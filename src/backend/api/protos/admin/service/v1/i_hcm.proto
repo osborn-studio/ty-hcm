@@ -1,0 +1,89 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/platform.proto";
+
+// 企业公共平台。所有身份和企业从平台会话取得。
+service HcmPlatform {
+  // 平台登录
+  rpc Login(hcm.service.v1.LoginRequest) returns (hcm.service.v1.TokenReply) {
+    option (google.api.http) = { post: "/admin/v1/login" body: "*" };
+  }
+  // 轮换登录会话
+  rpc Refresh(hcm.service.v1.RefreshRequest) returns (hcm.service.v1.TokenReply) {
+    option (google.api.http) = { post: "/admin/v1/refresh-token" body: "*" };
+  }
+  // 退出当前会话
+  rpc Logout(hcm.service.v1.Empty) returns (hcm.service.v1.Empty) {
+    option (google.api.http) = { post: "/admin/v1/logout" body: "*" };
+  }
+  // 本人信息
+  rpc Me(hcm.service.v1.Empty) returns (hcm.service.v1.Profile) {
+    option (google.api.http) = { get: "/admin/v1/me" };
+  }
+  // 有效权限码
+  rpc Permissions(hcm.service.v1.Empty) returns (hcm.service.v1.Codes) {
+    option (google.api.http) = { get: "/admin/v1/perm-codes" };
+  }
+  // 当前可用路由
+  rpc Menu(hcm.service.v1.Empty) returns (hcm.service.v1.Routes) {
+    option (google.api.http) = { get: "/admin/v1/routes" };
+  }
+  // 企业角色分页
+  rpc ListRoles(hcm.service.v1.RoleFilter) returns (hcm.service.v1.RoleList) {
+    option (google.api.http) = { get: "/admin/v1/hcm/roles" };
+  }
+  // 预览角色变化
+  rpc PreviewRole(hcm.service.v1.RoleChange) returns (hcm.service.v1.RoleImpact) {
+    option (google.api.http) = { post: "/admin/v1/hcm/roles/preview" body: "*" };
+  }
+  // 确认角色变化
+  rpc ChangeRole(hcm.service.v1.RoleChange) returns (hcm.service.v1.Role) {
+    option (google.api.http) = { post: "/admin/v1/hcm/roles/change" body: "*" };
+  }
+  // 企业账号分页
+  rpc ListAccounts(hcm.service.v1.AccountFilter) returns (hcm.service.v1.AccountList) {
+    option (google.api.http) = { get: "/admin/v1/hcm/accounts" };
+  }
+  // 账号详情与当前绑定
+  rpc GetAccount(hcm.service.v1.AccountRef) returns (hcm.service.v1.Account) {
+    option (google.api.http) = { get: "/admin/v1/hcm/accounts/{id}" };
+  }
+  // 可关联的已核准人员
+  rpc ListAccountPeople(hcm.service.v1.AccountPeopleFilter) returns (hcm.service.v1.AccountPeople) {
+    option (google.api.http) = { get: "/admin/v1/hcm/account-people" };
+  }
+  // 复核账号变更影响
+  rpc PreviewAccount(hcm.service.v1.AccountChange) returns (hcm.service.v1.AccountImpact) {
+    option (google.api.http) = { post: "/admin/v1/hcm/accounts/preview" body: "*" };
+  }
+  // 确认预览中已冻结的操作
+  rpc ChangeAccount(hcm.service.v1.AccountConfirm) returns (hcm.service.v1.AccountReceipt) {
+    option (google.api.http) = { post: "/admin/v1/hcm/accounts/change" body: "*" };
+  }
+  // 数据权限按本次获权的唯一账套核对。
+  rpc GetAllocation(hcm.service.v1.AllocationQuery) returns (hcm.service.v1.AllocationView) {
+    option (google.api.http) = { get: "/admin/v1/hcm/allocations" };
+  }
+  rpc PreviewAllocation(hcm.service.v1.AllocationInput) returns (hcm.service.v1.AllocationImpact) {
+    option (google.api.http) = { post: "/admin/v1/hcm/allocations/preview" body: "*" };
+  }
+  rpc ChangeAllocation(hcm.service.v1.AllocationConfirm) returns (hcm.service.v1.AllocationReceipt) {
+    option (google.api.http) = { post: "/admin/v1/hcm/allocations/change" body: "*" };
+  }
+  // 在当前管理范围核对人员与接替缺口。恢复仅限受控运维命令。
+  rpc GetAdminStatus(hcm.service.v1.AdminQuery) returns (hcm.service.v1.AdminStatus) {
+    option (google.api.http) = { get: "/admin/v1/hcm/administrators" };
+  }
+  rpc PreviewAdmin(hcm.service.v1.AdminInput) returns (hcm.service.v1.AdminImpact) {
+    option (google.api.http) = { post: "/admin/v1/hcm/administrators/preview" body: "*" };
+  }
+  rpc ChangeAdmin(hcm.service.v1.AdminConfirm) returns (hcm.service.v1.AdminReceipt) {
+    option (google.api.http) = { post: "/admin/v1/hcm/administrators/change" body: "*" };
+  }
+  rpc MyScopes(hcm.service.v1.Empty) returns (hcm.service.v1.PersonalScopes) {
+    option (google.api.http) = { get: "/admin/v1/hcm/my-scopes" };
+  }
+}

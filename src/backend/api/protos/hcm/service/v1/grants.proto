@@ -1,0 +1,134 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/role_template.proto";
+
+// 按本次选账读取一个可管理账号的权限。
+message AccessQuery {
+  uint32 user_id = 1;
+}
+
+// 原受理号用于撤销，前端没有传入角色或任意字段的入口。
+message DirectRecord {
+  int64 id = 1;
+  int64 version = 2;
+  string effect = 3;
+  string item_id = 4;
+  string object_id = 5;
+  string item_name = 6;
+  string object_name = 7;
+  string from = 8;
+  string until = 9;
+  string date_from = 10;
+  string date_to = 11;
+  string revoked_at = 12;
+  string reason = 13;
+  string status = 14;
+  string revoke_reason = 15;
+}
+
+// 可核查的对象由服务端核准，敏感值不随模拟请求或菜单进入浏览器。
+message AccessCase {
+  string id = 1;
+  string item_id = 2;
+  string object_id = 3;
+  string title = 4;
+  string day = 5;
+  string state = 6;
+  bool download = 7;
+}
+
+// 当前已经生效的授权来源，单独区分角色与个人。
+message AccessOrigin {
+  string source = 1;
+  int64 source_id = 2;
+  string label = 3;
+  string item_id = 4;
+  string object_id = 5;
+  string until = 6;
+}
+
+// 办理界面使用同一企业快照，变更与模拟相互独立。
+message AccessPanel {
+  uint32 user_id = 1;
+  string book_id = 2;
+  string time_zone = 3;
+  int64 guard_version = 4;
+  string revision = 5;
+  TemplateCatalog catalog = 6;
+  repeated DirectRecord direct = 7;
+  repeated AccessCase cases = 8;
+  repeated AccessOrigin current = 9;
+}
+
+// GRANT、DENY 均要求核准事项和对象，REVOKE 只接收原记录标识和版本。
+message DirectChange {
+  uint32 user_id = 1;
+  int64 guard_version = 2;
+  string revision = 3;
+  string request_key = 4;
+  string action = 5;
+  string item_id = 6;
+  string object_id = 7;
+  string from = 8;
+  string until = 9;
+  string date_from = 10;
+  string date_to = 11;
+  string reason = 12;
+  int64 record_id = 13;
+  int64 record_version = 14;
+}
+
+// 只描述待保存配置的影响，不用于展示模拟结果。
+message DirectImpact {
+  string action = 1;
+  string item_name = 2;
+  string object_name = 3;
+  string from = 4;
+  string until = 5;
+  int64 tasks = 6;
+  int64 affected = 7;
+  string effect = 8;
+}
+
+// 受理完成后只回读独立授权的编号与版本。
+message DirectReceipt {
+  int64 id = 1;
+  int64 version = 2;
+}
+
+// 模拟的对象和业务日期来自已核案例，at 是可选的核验时刻。
+message AccessSimulation {
+  uint32 user_id = 1;
+  string case_id = 2;
+  string at = 3;
+}
+
+// 只返回可审计判定及来源，绝不返回敏感字段的值。
+message AccessDecision {
+  bool allowed = 1;
+  string reason = 2;
+  AccessOrigin origin = 3;
+  string at = 4;
+  string audit_id = 5;
+}
+
+// 本人可访问的受控事项，按每条完整权限筛选。
+message MyAccess {
+  repeated AccessCase cases = 1;
+  int64 total = 2;
+}
+
+// 真实访问只允许指定原对象，禁止代入其他成员身份。
+message AccessRequest {
+  string case_id = 1;
+}
+
+// 文件只在本人实时通过下载鉴权后返回，传输层为 Base64。
+message AccessResult {
+  AccessDecision decision = 1;
+  string text = 2;
+  string filename = 3;
+  bytes content = 4;
+}

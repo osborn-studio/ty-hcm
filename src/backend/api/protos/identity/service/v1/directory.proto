@@ -1,0 +1,147 @@
+syntax = "proto3";
+package identity.service.v1;
+option go_package = "go-wind-admin/api/gen/go/identity/service/v1;identityv1";
+
+// Holo 通用目录的查询条件。客户身份始终由登录会话确定。
+message DirectoryQuery {
+  // 从一开始的页码
+  uint32 page = 1;
+  // 每页条数
+  uint32 page_size = 2;
+  // 名称或编码
+  string keyword = 3;
+  // 过滤启用状态
+  string status = 4;
+  // 组织及下级
+  uint32 org_unit_id = 5;
+  // 授权范围内的完整候选列表
+  bool all = 6;
+}
+
+// 组织、岗位、用户、角色和授权树的通用展示字段。每个资源仅接受声明的更新字段。
+message DirectoryItem {
+  // 编号
+  uint32 id = 1;
+  // 名称
+  string name = 2;
+  // 编码
+  string code = 3;
+  // 类别
+  string type = 4;
+  // 状态
+  string status = 5;
+  // 描述
+  string description = 6;
+  // 上级节点
+  uint32 parent_id = 7;
+  // 负责人
+  uint32 leader_id = 8;
+  // 所属组织
+  uint32 org_unit_id = 9;
+  // 排序
+  uint32 sort_order = 10;
+  // 编制数
+  uint32 headcount = 11;
+  // 树路径
+  string path = 12;
+  // 负责人姓名
+  string leader_name = 13;
+  // 组织名称
+  string org_unit_name = 14;
+  // 提交版本
+  string version = 15;
+  // 是否法人
+  bool is_legal_entity = 16;
+  // 注册编号
+  string registration_number = 17;
+  // 纳税标识
+  string tax_id = 18;
+  // 地址
+  string address = 19;
+  // 联系电话
+  string phone = 20;
+  // 电子邮箱
+  string email = 21;
+  // 登录名
+  string username = 22;
+  // 用户姓名
+  string realname = 23;
+  // 传输加密的初始口令仅用于开户
+  string password = 24;
+  // 成员组织
+  repeated uint32 org_unit_ids = 25;
+  // 成员岗位
+  repeated uint32 position_ids = 26;
+  // 成员角色
+  repeated uint32 role_ids = 27;
+  // 角色权限
+  repeated uint32 permission_ids = 28;
+  // 成员账号
+  repeated uint32 member_ids = 29;
+  // 受保护的身份
+  bool protected = 30;
+  // 主岗必须属于所选岗位集合，其余为兼岗。
+  uint32 primary_position_id = 31;
+}
+
+// 返回经过授权和筛选的集合。
+message DirectoryList {
+  // 数据行
+  repeated DirectoryItem items = 1;
+  // 分页前总数
+  uint64 total = 2;
+  // 组织森林根数
+  uint64 root_count = 3;
+}
+
+// 受控维护，更新必须显式声明改动范围。
+message DirectoryChange {
+  // 目标对象，创建时必须留空
+  uint32 id = 1;
+  // 修改内容
+  DirectoryItem data = 2;
+  // 更新字段
+  repeated string update_mask = 3;
+  // 编辑打开时的版本
+  string expected_version = 4;
+  // 单次操作的唯一请求标识
+  string request_key = 5;
+}
+
+// 最小结果，明细通过列表按当前权限重新读取。
+message DirectoryReceipt {
+  // 目标主键
+  uint32 id = 1;
+  // 提交时的审计版本
+  string version = 2;
+}
+
+// 通用目录领域服务。
+service Directory {
+  // 查询组织
+  rpc ListOrgUnits(DirectoryQuery) returns (DirectoryList);
+  // 新增组织
+  rpc CreateOrgUnit(DirectoryChange) returns (DirectoryReceipt);
+  // 更新组织
+  rpc UpdateOrgUnit(DirectoryChange) returns (DirectoryReceipt);
+  // 查询岗位
+  rpc ListPositions(DirectoryQuery) returns (DirectoryList);
+  // 新增岗位
+  rpc CreatePosition(DirectoryChange) returns (DirectoryReceipt);
+  // 更新岗位
+  rpc UpdatePosition(DirectoryChange) returns (DirectoryReceipt);
+  // 查询用户
+  rpc ListUsers(DirectoryQuery) returns (DirectoryList);
+  // 新增用户
+  rpc CreateUser(DirectoryChange) returns (DirectoryReceipt);
+  // 更新用户
+  rpc UpdateUser(DirectoryChange) returns (DirectoryReceipt);
+  // 查询角色
+  rpc ListRoles(DirectoryQuery) returns (DirectoryList);
+  // 新增角色
+  rpc CreateRole(DirectoryChange) returns (DirectoryReceipt);
+  // 更新角色
+  rpc UpdateRole(DirectoryChange) returns (DirectoryReceipt);
+  // 查询权限
+  rpc ListPermissions(DirectoryQuery) returns (DirectoryList);
+}

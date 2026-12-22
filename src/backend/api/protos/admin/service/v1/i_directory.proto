@@ -1,0 +1,61 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+import "google/api/annotations.proto";
+import "identity/service/v1/directory.proto";
+
+// 仅为独立通用验收实例公开目录操作。
+service PlatformDirectory {
+  // 查询组织
+  rpc ListOrgUnits(identity.service.v1.DirectoryQuery) returns (identity.service.v1.DirectoryList) {
+    option (google.api.http) = { get: "/admin/v1/org-units" };
+  }
+  // 新增组织
+  rpc CreateOrgUnit(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/org-units" body: "*" };
+  }
+  // 更新组织
+  rpc UpdateOrgUnit(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { put: "/admin/v1/org-units/{id}" body: "*" };
+  }
+  // 查询岗位
+  rpc ListPositions(identity.service.v1.DirectoryQuery) returns (identity.service.v1.DirectoryList) {
+    option (google.api.http) = { get: "/admin/v1/positions" };
+  }
+  // 新增岗位
+  rpc CreatePosition(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/positions" body: "*" };
+  }
+  // 更新岗位
+  rpc UpdatePosition(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { put: "/admin/v1/positions/{id}" body: "*" };
+  }
+  // 查询用户
+  rpc ListUsers(identity.service.v1.DirectoryQuery) returns (identity.service.v1.DirectoryList) {
+    option (google.api.http) = { get: "/admin/v1/users" };
+  }
+  // 新增用户
+  rpc CreateUser(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/users" body: "*" };
+  }
+  // 更新用户
+  rpc UpdateUser(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { put: "/admin/v1/users/{id}" body: "*" };
+  }
+  // 查询角色
+  rpc ListRoles(identity.service.v1.DirectoryQuery) returns (identity.service.v1.DirectoryList) {
+    option (google.api.http) = { get: "/admin/v1/roles" };
+  }
+  // 新增角色
+  rpc CreateRole(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/roles" body: "*" };
+  }
+  // 更新角色
+  rpc UpdateRole(identity.service.v1.DirectoryChange) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { put: "/admin/v1/roles/{id}" body: "*" };
+  }
+  // 查询权限
+  rpc ListPermissions(identity.service.v1.DirectoryQuery) returns (identity.service.v1.DirectoryList) {
+    option (google.api.http) = { get: "/admin/v1/permissions" };
+  }
+}

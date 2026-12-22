@@ -1,0 +1,29 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/grants.proto";
+
+// 个人授权办理、只读模拟和本人实际访问采用不同契约。
+service EnterpriseAccess {
+  rpc ReadAccess(hcm.service.v1.AccessQuery) returns (hcm.service.v1.AccessPanel) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-access/panel" };
+  }
+  rpc PreviewDirect(hcm.service.v1.DirectChange) returns (hcm.service.v1.DirectImpact) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-access/preview" body: "*" };
+  }
+  rpc ApplyDirect(hcm.service.v1.DirectChange) returns (hcm.service.v1.DirectReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-access/apply" body: "*" };
+  }
+  rpc Simulate(hcm.service.v1.AccessSimulation) returns (hcm.service.v1.AccessDecision) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-access/simulate" body: "*" };
+  }
+  rpc ListMyAccess(hcm.service.v1.Empty) returns (hcm.service.v1.MyAccess) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-access/mine" };
+  }
+  rpc UseAccess(hcm.service.v1.AccessRequest) returns (hcm.service.v1.AccessResult) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-access/use" body: "*" };
+  }
+}

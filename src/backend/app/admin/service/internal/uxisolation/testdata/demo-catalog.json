@@ -1,0 +1,52 @@
+[
+  {
+    "tenantId": 1,
+    "bookId": "1",
+    "version": "integration-0004",
+    "managers": [
+      {
+        "userId": 1,
+        "personKey": "demo-1"
+      }
+    ],
+    "items": [
+      {
+        "id": "org.audit",
+        "name": "组织办理审计",
+        "resource": "organization",
+        "action": "audit",
+        "objects": [
+          {
+            "id": "group-root",
+            "name": "天沐餐饮集团",
+            "kind": "GROUP",
+            "key": "1",
+            "group": ""
+          }
+        ]
+      },
+      {
+        "id": "schedule.view",
+        "name": "查看排班",
+        "resource": "schedule",
+        "action": "view",
+        "objects": [
+          {
+            "id": "river",
+            "name": "滨江店",
+            "kind": "STORE",
+            "key": "4",
+            "group": ""
+          },
+          {
+            "id": "west",
+            "name": "西湖店",
+            "kind": "STORE",
+            "key": "5",
+            "group": ""
+          }
+        ]
+      }
+    ]
+  }
+]

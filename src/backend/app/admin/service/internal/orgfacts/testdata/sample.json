@@ -1,0 +1,217 @@
+{
+  "rules": [
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-org-synthetic",
+      "duty": "PAYOR",
+      "party": "issuer",
+      "priority": 1,
+      "match": {
+        "employment": "contract",
+        "payGroup": "group",
+        "worksite": "site"
+      }
+    },
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-org-synthetic",
+      "duty": "EMPLOYER",
+      "party": "company",
+      "priority": 1,
+      "match": {
+        "employment": "contract",
+        "payGroup": "group",
+        "worksite": "site"
+      }
+    },
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-org-synthetic",
+      "duty": "OPERATOR",
+      "party": "operator",
+      "priority": 1,
+      "match": {
+        "employment": "contract",
+        "payGroup": "group",
+        "worksite": "site"
+      }
+    },
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-org-synthetic",
+      "duty": "WORKSITE",
+      "party": "site",
+      "priority": 1,
+      "match": {
+        "employment": "contract",
+        "payGroup": "group",
+        "worksite": "site"
+      }
+    },
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-org-synthetic",
+      "duty": "DECLARANT",
+      "party": "declarant",
+      "priority": 1,
+      "match": {
+        "employment": "contract",
+        "payGroup": "group",
+        "worksite": "site"
+      }
+    }
+  ],
+  "costs": [
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-cost-synthetic",
+      "source": "line",
+      "object": "expense",
+      "center": "A",
+      "currency": "CNY",
+      "ratio": "0.6"
+    },
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-cost-synthetic",
+      "source": "line",
+      "object": "expense",
+      "center": "B",
+      "currency": "CNY",
+      "ratio": "0.4"
+    }
+  ],
+  "assignments": [
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-person-synthetic",
+      "bookId": "9",
+      "person": "person",
+      "employment": "contract",
+      "segment": "segment",
+      "kind": "PRIMARY",
+      "share": "base",
+      "fte": "1",
+      "employer": "company",
+      "worksite": "site",
+      "position": "position",
+      "quota": "quota",
+      "occupancy": "occupancy",
+      "payGroup": "group",
+      "payor": "issuer",
+      "currency": "CNY"
+    }
+  ],
+  "references": [
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-reference-synthetic",
+      "segment": "segment",
+      "kind": "POSITION",
+      "id": "position"
+    },
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-reference-synthetic",
+      "segment": "segment",
+      "kind": "QUOTA",
+      "id": "quota",
+      "position": "position",
+      "occupancy": "occupancy"
+    },
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-reference-synthetic",
+      "segment": "segment",
+      "kind": "PAY_GROUP",
+      "id": "group",
+      "currency": "CNY",
+      "payor": "issuer"
+    }
+  ],
+  "postings": [
+    {
+      "tenantId": 1,
+      "orgId": 11,
+      "period": {
+        "from": "2028-02-01",
+        "until": "2028-03-01"
+      },
+      "revision": 1,
+      "evidence": "approval-result-synthetic",
+      "bookId": "9",
+      "primaryBookId": "3",
+      "business": "COST",
+      "source": "line",
+      "result": "approved",
+      "amount": "100.00",
+      "currency": "CNY"
+    }
+  ]
+}

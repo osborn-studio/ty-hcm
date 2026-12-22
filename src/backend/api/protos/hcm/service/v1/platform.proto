@@ -1,0 +1,387 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 无参数的登录态请求与空响应。
+message Empty {}
+// 登录及续期沿用平台 authentication 的 JSON 字段。
+message LoginRequest {
+  string username = 1;
+  string password = 2;
+  string grant_type = 3 [json_name = "grant_type"];
+}
+message RefreshRequest {
+  string refresh_token = 1 [json_name = "refresh_token"];
+  string grant_type = 2 [json_name = "grant_type"];
+}
+message TokenReply {
+  string access_token = 1 [json_name = "access_token"];
+  string refresh_token = 2 [json_name = "refresh_token"];
+  int64 expires_in = 3 [json_name = "expires_in"];
+  int64 refresh_expires_in = 4 [json_name = "refresh_expires_in"];
+}
+// 当前登录成员。角色编码只用于展示。
+message Profile {
+  uint32 id = 1;
+  string username = 2;
+  string realname = 3;
+  string home_path = 4;
+  repeated string roles = 5;
+  uint32 tenant_id = 6;
+  uint32 membership_id = 7;
+  // 仅解释管理范围。普通成员为空，受保护预设返回 ACTIVE、UNASSIGNED 或 SELECTION_REQUIRED。
+  string management_state = 8;
+  // 只有唯一且获准的管理账套可以返回名称。
+  string management_book_name = 9;
+}
+message Codes { repeated string codes = 1; }
+message RouteMeta { string title = 1; string icon = 2; }
+message Route {
+  string name = 1;
+  string path = 2;
+  string component = 3;
+  RouteMeta meta = 4;
+  repeated Route children = 5;
+  string redirect = 6;
+}
+message Routes { repeated Route items = 1; }
+// 按当前租户过滤，客户端不能指定租户。
+message RoleFilter {
+  uint32 page = 1;
+  uint32 page_size = 2;
+  string query = 3;
+}
+message Role {
+  uint32 id = 1;
+  string name = 2;
+  string code = 3;
+  string description = 4;
+  string kind = 5;
+  string state = 6;
+  int64 version = 7;
+}
+message RoleList {
+  repeated Role items = 1;
+  int64 total = 2;
+}
+// CREATE、EDIT、ENABLE、DISABLE、ARCHIVE 均先预览再提交。
+message RoleChange {
+  uint32 id = 1;
+  string name = 2;
+  string description = 3;
+  string action = 4;
+  string request_key = 5;
+  string reason = 6;
+  int64 expected_version = 7;
+  int64 guard_version = 8;
+  // 企业入口新增时填写，已保存编码不可修改。
+  string code = 9;
+}
+// 预览结果和提交时校验的企业配置版本。
+message RoleImpact {
+  Role row = 1;
+  int64 members = 2;
+  int64 rules = 3;
+  int64 tasks = 4;
+  int64 guard_version = 5;
+}
+
+// 筛选范围取自当前授权，账号列表和详情不返回凭据及核准文件。
+message AccountFilter {
+  uint32 page = 1;
+  uint32 page_size = 2;
+  string query = 3;
+  string status = 4;
+  uint32 role_id = 5;
+}
+message AccountRef { uint32 id = 1; }
+message Account {
+  uint32 id = 1;
+  string username = 2;
+  string realname = 3;
+  string status = 4;
+  int64 version = 5;
+  repeated string roles = 6;
+  string person_key = 7;
+  string start_at = 8;
+  string end_at = 9;
+  string bound_at = 10;
+  // 当前管理账套中未结束的角色分配数，包含预约分配。
+  int64 assignments = 11;
+}
+message AccountList {
+  repeated Account items = 1;
+  int64 total = 2;
+}
+// 同名人员通过稳定键区别，核准依据只在服务端使用。
+message AccountPerson {
+  string person_key = 1;
+  string name = 2;
+}
+message AccountPeopleFilter {
+  uint32 page = 1;
+  uint32 page_size = 2;
+  string query = 3;
+}
+message AccountPeople {
+  repeated AccountPerson items = 1;
+  int64 total = 2;
+}
+// 仅新增可提供平台加密口令。关联和换绑须从已获准人员中选择。
+message AccountChange {
+  uint32 id = 1;
+  string action = 2;
+  string request_key = 3;
+  string reason = 4;
+  int64 expected_version = 5;
+  string username = 6;
+  string realname = 7;
+  string password = 8;
+  string person_key = 9;
+}
+// 账号确认不能替换预览内容。
+message AccountConfirm {
+  uint32 id = 1;
+  string action = 2;
+  string request_key = 3;
+  string ticket = 4;
+}
+message AccountImpact {
+  string ticket = 1;
+  int64 guard_version = 2;
+  string action = 3;
+  string username = 4;
+  string realname = 5;
+  string status = 6;
+  string previous_person = 7;
+  string next_person = 8;
+  string next_name = 9;
+  int64 assignments = 10;
+  int64 delegations = 11;
+  bool invalidate_sessions = 12;
+  bool preserves_admin = 13;
+}
+// 确认返回受理版本。界面另行回读当前可见详情。
+message AccountReceipt {
+  uint32 id = 1;
+  string status = 2;
+  int64 version = 3;
+  bool bound = 4;
+  string action = 5;
+}
+
+// 成员与角色独立数据范围。操作者、企业、账套和核准凭证始终由服务端确定。
+message AllocationQuery {
+  uint32 role_id = 1;
+  uint32 user_id = 2;
+}
+// 对象的名称用于核对。业务键和工资组只读，提交时不接受改写。
+message ScopeObject {
+  string id = 1;
+  string name = 2;
+  string kind = 3;
+  string key = 4;
+  string group = 5;
+}
+message ScopeItem {
+  string id = 1;
+  string name = 2;
+  repeated ScopeObject objects = 3;
+  repeated string limit = 4;
+  repeated string selected = 5;
+  string until = 6;
+  bool usable = 7;
+  string date_from = 8;
+  string date_to = 9;
+}
+message AllocationView {
+  uint32 role_id = 1;
+  uint32 user_id = 2;
+  int64 guard_version = 3;
+  string role_name = 4;
+  bool assigned = 5;
+  string from = 6;
+  string until = 7;
+  repeated ScopeItem items = 8;
+  string source_version = 9;
+  // 仅提供当前已复验的选账快照。
+  ScopeContext context = 10;
+}
+message ScopeChoice {
+  string item_id = 1;
+  repeated string object_ids = 2;
+  string date_from = 3;
+  string date_to = 4;
+}
+message AllocationInput {
+  string action = 1;
+  uint32 role_id = 2;
+  uint32 user_id = 3;
+  int64 guard_version = 4;
+  string request_key = 5;
+  string reason = 6;
+  string from = 7;
+  string until = 8;
+  repeated ScopeChoice choices = 9;
+  string source_version = 10;
+}
+message AllocationImpact {
+  string ticket = 1;
+  int64 guard_version = 2;
+  repeated string before = 3;
+  repeated string after = 4;
+  int64 members = 5;
+  int64 rules = 6;
+  int64 tasks = 7;
+  string role_name = 8;
+  string from = 9;
+  string until = 10;
+  // 仅企业用户编辑的成员分配和撤回提供逐项核对。
+  MemberScopeReview review = 11;
+}
+
+// 每个角色一份核对结果，两侧均按原核准目录顺序。
+message MemberScopeReview {
+  // 核对时不写入动态判定时刻。
+  ScopeContext context = 1;
+  // 目标角色。
+  uint32 role_id = 2;
+  // 原申请动作。
+  string action = 3;
+  // 已复验的目录版本。
+  string source_version = 4;
+  // 当前可编辑段。
+  repeated MemberScopeLine before_rows = 5;
+  // 拟授范围。
+  repeated MemberScopeLine after_rows = 6;
+  // 变更前的完整条件数。
+  uint32 before_count = 7;
+  // 变更后的完整条件数。
+  uint32 after_count = 8;
+}
+
+// 已获权的单个叶级条件，不携带授权原件主键。
+message MemberScopeLine {
+  // 核准事项编号。
+  string item_id = 1;
+  // 核准事项名称。
+  string item_name = 2;
+  // 核准对象编号。
+  string object_id = 3;
+  // 核准对象名称。
+  string object_name = 4;
+  // 该对象原可见的附属工资组限制，展示前仍需核对来源。
+  string group = 5;
+  // 固定开始时刻，立即生效时为空。
+  string from = 6;
+  // 不包含的实际截止。
+  string until = 7;
+  // 首个业务日。
+  string date_from = 8;
+  // 末个业务日。
+  string date_to = 9;
+  // 仅新授予且未指定开始时刻时为真。
+  bool immediate = 10;
+}
+message AllocationConfirm {
+  string action = 1;
+  uint32 role_id = 2;
+  uint32 user_id = 3;
+  string request_key = 4;
+  string ticket = 5;
+}
+message AllocationReceipt {
+  int64 guard_version = 1;
+  int64 record_id = 2;
+  string action = 3;
+}
+// 仅返回本人的数据配置边界，不提供功能、字段和流程权限。
+message PersonalScope {
+  int64 role_id = 1;
+  string role_name = 2;
+  string item_id = 3;
+  string item_name = 4;
+  string object_id = 5;
+  string object_name = 6;
+  string kind = 7;
+  string key = 8;
+  string group = 9;
+  string until = 10;
+  // 当前有效条件的首个账套业务日，含当日。
+  string date_from = 11;
+  // 当前有效条件的最后一个账套业务日，含当日。
+  string date_to = 12;
+}
+// 已核权账套的同次读取上下文。
+message ScopeContext {
+  // 当前已选账套的十进制标识。
+  string book_id = 1;
+  // 本账套的核算时区。
+  string time_zone = 2;
+  // 仅在读取响应提供服务端判定时刻。
+  string evaluated_at = 3;
+}
+message PersonalScopes {
+  repeated PersonalScope items = 1;
+  int64 total = 2;
+  // 独立获权的空集也可核对账套。
+  ScopeContext context = 3;
+}
+
+// 仅查询登录管理人所在账套，账号可省略。
+message AdminQuery {
+  uint32 user_id = 1;
+}
+message AdminWindow {
+  string from = 1;
+  string until = 2;
+}
+// 返回本账套管理连续性和所选账号时段，不含其他管理员名单。
+message AdminStatus {
+  string book_name = 1;
+  int64 guard_version = 2;
+  string actor_until = 3;
+  string gap_at = 4;
+  uint32 user_id = 5;
+  string username = 6;
+  repeated AdminWindow windows = 7;
+  repeated string actions = 8;
+  string ceiling_until = 9;
+  string person_name = 10;
+  string person_key = 11;
+  bool self = 12;
+}
+// ADD 为其他核准人员增设管理权。HANDOVER 由本人交给已获权的接替人。REMOVE 撤下指定人。
+message AdminInput {
+  string action = 1;
+  uint32 user_id = 2;
+  string from = 3;
+  string until = 4;
+  string reason = 5;
+  int64 guard_version = 6;
+  string request_key = 7;
+}
+message AdminImpact {
+  string ticket = 1;
+  string action = 2;
+  string book_name = 3;
+  string username = 4;
+  string from = 5;
+  string until = 6;
+  string gap_before = 7;
+  string gap_after = 8;
+  int64 guard_version = 9;
+  string person_name = 10;
+  string person_key = 11;
+}
+message AdminConfirm {
+  string action = 1;
+  uint32 user_id = 2;
+  string request_key = 3;
+  string ticket = 4;
+}
+message AdminReceipt {
+  string action = 1;
+  int64 guard_version = 2;
+  bool released = 3;
+}

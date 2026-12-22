@@ -1,0 +1,565 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/workflow.proto";
+
+// 以当前会话核查人员和入职草稿，不接收外部身份、权限范围或授权版本。
+service Personnel {
+  rpc PublishPersonnelHistoryRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc PersonnelImportGroups(PersonnelImportBatchRequest) returns (PersonnelImportGroupsReply);
+  rpc PersonnelImportSelect(PersonnelImportSelectRequest) returns (PersonnelImportSelectionReply);
+  rpc PersonnelImportConfirm(PersonnelImportConfirmRequest) returns (PersonnelImportGroupsReply);
+  rpc PersonnelImportTemplate(PersonnelImportTemplateRequest) returns (PersonnelImportFileReply);
+  rpc UploadPersonnelImport(PersonnelImportPartRequest) returns (PersonnelImportProgressReply);
+  rpc PersonnelImportProgress(PersonnelImportQueryRequest) returns (PersonnelImportProgressReply);
+  rpc PersonnelImportReport(PersonnelImportQueryRequest) returns (PersonnelImportFileReply);
+  rpc CreatePersonnelResolution(PersonnelTermRequest) returns (PersonnelApprovalReceipt);
+  rpc PublishPersonnelResolutionRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc CreatePersonnelExit(PersonnelExitRequest) returns (PersonnelApprovalReceipt);
+  rpc PublishPersonnelExitRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc CreatePersonnelSecondment(PersonnelTermRequest) returns (PersonnelApprovalReceipt);
+  rpc PublishPersonnelSecondmentRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc CreatePersonnelTransfer(PersonnelTransferRequest) returns (PersonnelApprovalReceipt);
+  rpc PublishPersonnelTransferRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc CreatePersonnelTerm(PersonnelTermRequest) returns (PersonnelApprovalReceipt);
+  rpc PublishPersonnelTermRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc PersonnelRoster(PersonnelRosterQuery) returns (PersonnelRosterReply);
+  rpc PersonnelDetail(PersonnelRosterTarget) returns (PersonnelRosterReply);
+  rpc SavePersonnelNote(PersonnelNoteRequest) returns (PersonnelRosterItem);
+  rpc PersonnelRules(Empty) returns (WorkRules);
+  rpc PublishPersonnelRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc PreviewPersonnelApproval(PersonnelApprovalAction) returns (PersonnelApprovalReceipt);
+  rpc ChangePersonnelApproval(PersonnelApprovalAction) returns (PersonnelApprovalReceipt);
+  rpc PersonnelApprovalDesk(DeskQuery) returns (WorkDesk);
+  rpc CreatePersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc SavePersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc ReadPersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc PreviewPersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc VoidPersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc UploadPersonnelMaterial(PersonnelUploadRequest) returns (PersonnelDraftReply);
+  rpc DownloadPersonnelMaterial(PersonnelDownloadRequest) returns (PersonnelMaterialBody);
+  // 查重只读，来源正文由服务端按核准版本提取。
+  rpc MatchPersonnel(PersonnelMatchRequest) returns (PersonnelMatchReply);
+  rpc PendingPersonnel(PersonnelMatchRequest) returns (PersonnelMatchReply);
+  rpc PersonnelCapabilities(Empty) returns (PersonnelCapabilitiesReply);
+  // 薪资预览只读，按获权证据切片并冻结来源摘要，不生成工资。
+  rpc PersonnelPayrollPreview(PersonnelPayrollQuery) returns (PersonnelPayrollReply);
+}
+
+// 单一核准来源覆盖的操作和目录对象，失效时刻不含端点。
+message PersonnelCapability {
+  string action = 1;
+  string object_id = 2;
+  string until = 3;
+}
+
+// 仅供入口展示，实际查询、审批及下载必须分别重新核验。
+message PersonnelCapabilitiesReply {
+  repeated PersonnelCapability items = 1;
+}
+
+// 仅接受核准来源的行标识、版本和目录对象。
+message PersonnelMatchRequest {
+  string source_key = 1;
+  string source_version = 2;
+  string object_id = 3;
+  // 仅待核查询要求，初次查重禁止填写。
+  string trace_id = 4;
+}
+
+// 不同范围的命中只返回待核和跟踪号。
+message PersonnelMatchReply {
+  string outcome = 1;
+  oneof result {
+    string trace_id = 2;
+    PersonnelCandidates candidates = 3;
+  }
+}
+
+// 只在全部命中均获权时提供的脱敏候选。
+message PersonnelCandidates {
+  repeated PersonnelCandidate items = 1;
+}
+
+// 候选不携带数据库标识、证件或其他门店的资料。
+message PersonnelCandidate {
+  string masked_name = 1;
+  string masked_number = 2;
+  string basis = 3;
+}
+
+// 人工入职仅接受业务键，岗位等缺件可以后补，身份及核准资料来自服务器。
+message PersonnelDraftData {
+  optional string staff_no = 1;
+  optional string arrival_date = 2;
+  optional string employer_key = 3;
+  optional string relation = 4;
+  optional string worksite_key = 5;
+  optional string position_key = 6;
+  optional string pay_group = 7;
+  optional string quota_key = 8;
+  optional string occupancy_key = 9;
+  optional string note = 10;
+}
+
+// 手工来源与对象不可变。更新掩码为英文逗号分隔的 JSON 字段名。
+message PersonnelDraftRequest {
+  string object_id = 1;
+  string source_key = 2;
+  string source_version = 3;
+  string origin = 4;
+  string request_id = 5;
+  string revision_id = 6;
+  string revision_no = 7;
+  string expected_version = 8;
+  PersonnelDraftData data = 9;
+  string update_mask = 10;
+  bool confirm = 11;
+  bool clear_note = 12;
+}
+
+// 授权后仅返回文件的逻辑引用，不向客户端下发路径。
+message PersonnelMaterial {
+  string file_id = 1;
+  string file_version = 2;
+  string digest = 3;
+  string extension = 4;
+}
+
+// 段号只供材料及核准依据引用，缺件草稿不是有效任职。
+message PersonnelDraftReply {
+  string case_id = 1;
+  string revision_id = 2;
+  string revision_no = 3;
+  string version = 4;
+  string state = 5;
+  string segment_no = 6;
+  string object_id = 7;
+  string source_key = 8;
+  string source_version = 9;
+  PersonnelDraftData data = 10;
+  repeated string missing = 11;
+  repeated PersonnelMaterial materials = 12;
+}
+
+// 独立上传入口。JSON 按 Protobuf bytes 传输，解码后最多 20 MiB。
+message PersonnelUploadRequest {
+  PersonnelDraftRequest target = 1;
+  string file_name = 2;
+  bytes content = 3;
+}
+
+// 原件下载重新核验当前修订、来源、文件版本和摘要。
+message PersonnelDownloadRequest {
+  PersonnelDraftRequest target = 1;
+  PersonnelMaterial material = 2;
+}
+
+// 仅含重新核验后的字节与类型，客户端按受控扩展名保存。
+message PersonnelMaterialBody {
+  bytes content = 1;
+  string media_type = 2;
+  string extension = 3;
+}
+
+// 规则所属的门店和法人来自同账套核准范围。
+message PersonnelRuleRequest {
+  PersonnelMatchRequest source = 1;
+  RuleChange change = 2;
+}
+
+// 只接受已保存的当前单据，提交人与候选人由服务端确定。
+message PersonnelApprovalAction {
+  string action = 1;
+  string case_id = 2;
+  string revision_no = 3;
+  string expected_version = 4;
+  int32 generation = 5;
+  string reason = 6;
+  string request_id = 7;
+  string proof = 8;
+  // 执行动作另核原指令版本。
+  string execution_version = 9;
+}
+
+// 预览与受理仅显示当前可见的审批结果，不返回材料正文。
+message PersonnelApprovalReceipt {
+  string case_id = 1;
+  string revision_id = 2;
+  string revision_no = 3;
+  string version = 4;
+  int32 generation = 5;
+  string state = 6;
+  string proof = 7;
+  string accept_no = 8;
+  string execution = 9;
+  string segment_no = 10;
+  PersonnelDraftData data = 11;
+  string execution_version = 12;
+  string issue = 13;
+  // 获权异动回执只显示版本引用及交接编号。
+  string term_axis = 14;
+  string employment_no = 15;
+  string term_value = 16;
+  string handoff_id = 17;
+  string effective_on = 18;
+  PersonnelAssignmentView transfer_from = 19;
+  PersonnelAssignmentView transfer_to = 20;
+  bool handover_only = 21;
+  string receiving_employment_no = 22;
+  // 非主职的最后一个获准业务日。
+  string assignment_last = 23;
+  repeated PersonnelExitItem exit_items = 24;
+  repeated PersonnelResolutionItem resolution_items = 25;
+}
+
+
+// 按观察日、月份或首末日核对可见范围。二页起须出示首屏签发的快照。
+message PersonnelRosterQuery {
+  string day = 1;
+  string month = 2;
+  string first = 3;
+  string last = 4;
+  string view = 5;
+  string grain = 6;
+  int32 page = 7;
+  int32 size = 8;
+  string order_by = 9;
+  bool descending = 10;
+  string snapshot = 11;
+  // 仅可筛选有原文读权的字段。
+  string name = 12;
+  string person_no = 13;
+  string staff_no = 14;
+  string company = 15;
+  string store = 16;
+  string department = 17;
+  string pay_group = 18;
+  string relation = 19;
+  string status = 20;
+  string employment_no = 21;
+  string segment_no = 22;
+}
+
+// 结果只在同一快照内可用，未获原文权时不提供原值键。
+message PersonnelRosterItem {
+  string key = 1;
+  string name = 2;
+  string person_no = 3;
+  string staff_no = 4;
+  string company = 5;
+  string employment_no = 6;
+  string segment_no = 7;
+  string store = 8;
+  string department = 9;
+  string position = 10;
+  string pay_group = 11;
+  // 在职和待入职分别呈现。
+  string relation = 12;
+  string status = 13;
+  string first = 14;
+  string last = 15;
+  string case_id = 16;
+  string revision_no = 17;
+  string note = 18;
+  string version = 19;
+  string kind = 20;
+  string applied_at = 21;
+}
+
+// 总数是当前粒度的行数，另列实际可见的正式事实计数。
+message PersonnelRosterReply {
+  repeated PersonnelRosterItem items = 1;
+  string snapshot = 2;
+  int32 page = 3;
+  int32 size = 4;
+  int32 total = 5;
+  int32 people = 6;
+  int32 employments = 7;
+  int32 segments = 8;
+  // 仅对获准查询份额的正式期间返回。
+  repeated PersonnelFtePeriod fte_periods = 9;
+}
+
+// 详情和备注均从同一获权结果进入，行键本身不授予访问权。
+message PersonnelRosterTarget {
+  PersonnelRosterQuery query = 1;
+  string key = 2;
+}
+
+// 明确字段掩码，清空可选备注必须单独确认。
+message PersonnelNoteRequest {
+  PersonnelRosterTarget target = 1;
+  string request_id = 2;
+  string expected_version = 3;
+  string update_mask = 4;
+  optional string note = 5;
+  bool clear = 6;
+  bool confirm = 7;
+}
+
+// 异动只接受核准来源。雇佣、正式批准和版本值不从前端输入。
+message PersonnelTermRequest {
+  string object_id = 1;
+  string source_key = 2;
+  string source_version = 3;
+  string effective_on = 4;
+  string axis = 5;
+  string request_id = 6;
+}
+// 调动只引用批准的来源。接收范围、责任和名额按当期有效依据回查。
+message PersonnelTransferRequest {
+  string object_id = 1;
+  string source_key = 2;
+  string source_version = 3;
+  string effective_on = 4;
+  string request_id = 5;
+  // 承接单店暂存申请时指定原单，服务端核两侧当前权限。
+  string draft_case_id = 6;
+}
+
+// 只在同时获权后回读转出、接收和责任依据。
+message PersonnelAssignmentView {
+  string company = 1;
+  string store = 2;
+  string position = 3;
+  string worksite = 4;
+  string quota = 5;
+  string pay_group = 6;
+  string segment_no = 7;
+  string share_key = 8;
+  string payor = 9;
+  string effective_on = 10;
+}
+// 核准份额按可见期间切片，不跨期间相加。首末日均计入。
+message PersonnelFtePeriod {
+  string first = 1;
+  string last = 2;
+  string value = 3;
+}
+// 离职申请仅引用核准件，最后工作日计入在册。
+message PersonnelExitRequest {
+  string object_id = 1;
+  string source_key = 2;
+  string source_version = 3;
+  string last_day = 4;
+  string request_id = 5;
+}
+
+// 交接人、来源和状态仅向获权办理者展示。未接通不返回成功。
+message PersonnelExitItem {
+  string kind = 1;
+  string source_item = 2;
+  string period_key = 3;
+  string owner = 4;
+  string state = 5;
+  string proof = 6;
+  string receipt = 7;
+  string instruction = 8;
+  string prior_instruction = 9;
+}
+// 身份更正仅返回获权对象的稳定引用和逐项前后依据。
+message PersonnelResolutionItem {
+  string target_type = 1;
+  string target_key = 2;
+  string before_ref = 3;
+  string after_ref = 4;
+  string original_number = 5;
+  string corrected_number = 6;
+}
+// 仅返回指定类型的无数据模板。
+message PersonnelImportTemplateRequest {
+  string object_id = 1;
+  string tab = 2;
+  string format = 3;
+}
+
+// 每块最多 40 KiB，编号自一开始，摘要对应所有分块拼接的原始字节。
+message PersonnelImportPartRequest {
+  string object_id = 1;
+  string tab = 2;
+  string format = 3;
+  string version = 4;
+  string mode = 5;
+  string source = 6;
+  string first = 7;
+  string last = 8;
+  string request_id = 9;
+  string digest = 10;
+  uint32 part = 11;
+  uint32 parts = 12;
+  bytes content = 13;
+  map<string, string> mapping = 14;
+}
+
+// 根据原始请求回查，服务端再核账号、人员绑定、门店与账套。
+message PersonnelImportQueryRequest {
+  string object_id = 1;
+  string request_id = 2;
+}
+
+// 不返回内部路径或来源内容。
+message PersonnelImportFileReply {
+  string version = 1;
+  string name = 2;
+  bytes content = 3;
+  string digest = 4;
+}
+
+// 预检不能替代正式受理或审批，只有已签认版本才可进入确认。
+message PersonnelImportProgressReply {
+  string batch_id = 1;
+  string state = 2;
+  uint32 count = 3;
+  uint32 errors = 4;
+  bool eligible = 5;
+  string digest = 6;
+  string expires_at = 7;
+  uint32 received_part = 8;
+  string issue = 9;
+}
+// 经办人只能引用本人在当前账套和门店下的原始受理。
+message PersonnelImportBatchRequest {
+  string object_id = 1;
+  string request_id = 2;
+  string batch_id = 3;
+  string digest = 4;
+}
+
+// 可反复追加选组，每次都产生独立的选择引用。
+message PersonnelImportSelectRequest {
+  PersonnelImportBatchRequest batch = 1;
+  repeated string keys = 2;
+  string previous = 3;
+}
+
+message PersonnelImportSelectionReply {
+  string selection = 1;
+  uint32 count = 2;
+}
+
+// 留空选择引用时要求全批通过。
+message PersonnelImportConfirmRequest {
+  PersonnelImportBatchRequest batch = 1;
+  string command_id = 2;
+  string selection = 3;
+}
+
+// 仅回传受控组键与原单引用，不传源文件字段。
+message PersonnelImportGroup {
+  string key = 1;
+  string state = 2;
+  string case_id = 3;
+  string revision_id = 4;
+  string issue = 5;
+  uint32 rows = 6;
+}
+
+message PersonnelImportGroupsReply {
+  repeated PersonnelImportGroup groups = 1;
+  string state = 2;
+}
+
+// 按真实雇主、工资月、拟核对主核算账套和工资组核对切片，可见性由当前登录账套和门店授权决定。
+// 须持同一份 per.roster 完整授权：staffNo 为 read、name 为 masked，且 personNo、company、employmentNo、
+// segmentNo、position、payGroup、store、origin、period、kind、worksite、orgId、orgVersion、share、fte、
+// payor、currency、bookId 均为 read；缺必需字段返回 403，不跨角色拼接授权。
+message PersonnelPayrollQuery {
+  // 工资月，格式 YYYY-MM。
+  string month = 1;
+  // 真实雇主键。
+  string company = 2;
+  // 拟核对的主核算账套，十进制字符串；须在当前登录账套的获权范围内。
+  string book_id = 3;
+  // 工资组键，变更时拆分任职。
+  string pay_group = 4;
+  // 首屏签发的固定快照引用，二页起须出示。
+  string snapshot = 5;
+  // 页码自 1 开始，缺省为 1。
+  int32 page = 6;
+  // 每页行数，缺省为 20，最大 100。
+  int32 size = 7;
+}
+
+// 一行是同一人员在任职段内按计薪依据切出的月内片，所有首末日均含当天；只含获权片。
+message PersonnelPayrollRow {
+  // 永久人员号，不以登录账号替代。
+  string person_no = 1;
+  // 工号。
+  string staff_no = 2;
+  // 雇佣号。
+  string employment_no = 3;
+  // 本行的源任职段号，跨账展示同一源段号。
+  string segment_no = 4;
+  // 行类型受控代码，为主职、兼职或借调。
+  string kind = 5;
+  // 真实雇主键。
+  string company = 6;
+  // 归属门店键。
+  string store = 7;
+  // 实际工作地键。
+  string worksite = 8;
+  // 按业务日定位的生效组织稳定编号。
+  string org_id = 9;
+  // 对应的组织生效版本 ID。
+  string org_version = 10;
+  // 岗位键。
+  string position = 11;
+  // 计薪份额标识，不是十进制数值。
+  string share = 12;
+  // 折算全职当量，十进制字符串。
+  string fte = 13;
+  // 工资组键。
+  string pay_group = 14;
+  // 发薪主体键。
+  string payor = 15;
+  // 币种代码。
+  string currency = 16;
+  // 实际任职段首个业务日，YYYY-MM-DD，含当天。
+  string first = 17;
+  // 实际任职段最后业务日，含当天；开放段留空。
+  string last = 18;
+  // 月内片在工资月内的首日，含当天。
+  string month_first = 19;
+  // 月内片在工资月内的末日，含当天。
+  string month_last = 20;
+  // 冻结的任职父段号，借调等引用原段时填写，无引用为空。
+  string parent_segment = 21;
+  // 来源原单号。
+  string case_id = 22;
+  // 来源修订标识。
+  string revision_id = 23;
+  // 原单批准修订序号。
+  string approval_version = 24;
+  // 主核算账套，十进制字符串。
+  string book_id = 25;
+  // 覆盖批准依据的行摘要。
+  string digest = 26;
+  // 不可计薪行，仅供核对：借调行不重复计薪，另含依据缺失、重叠或待核。
+  bool non_payable = 27;
+}
+
+// 受控预览只提供获权片与受控问题，不生成工资。
+// 当前月整组可见性不完整时只提供获权片并给出不可采用结论，不透露隐藏段的字段与计数。
+message PersonnelPayrollReply {
+  // 获权的月内片行。
+  repeated PersonnelPayrollRow items = 1;
+  // 受控问题代码，不含隐藏段的字段或计数。
+  repeated string issues = 2;
+  // 可见人员数，并行雇佣和支援不重复统计。
+  uint32 people = 3;
+  // 可见雇佣数。
+  uint32 employments = 4;
+  // 可见任职正式段数。
+  uint32 segments = 5;
+  // 可见非借调行按雇佣和份额去重的组合数。
+  uint32 payable = 6;
+  // 输出行总数，与正式段和实际切片分开计数。
+  uint32 rows = 7;
+  // 仅表示本月该组资料完整且由当前账套主核算，不代表已获签发权；文件签发时另行复验权限。
+  bool eligible = 8;
+  // 本次结果的固定快照引用，二页起回传。
+  string snapshot = 9;
+}

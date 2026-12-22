@@ -1,0 +1,58 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 账套使用十进制字符串传递，防止浏览器丢失大整数精度。
+message BookOption {
+  string id = 1;
+  string name = 2;
+  // 当前会话是否在这个账套获准管理。
+  bool admin = 3;
+  // 所选业务类别，未核实映射时省略。
+  string business = 4;
+  // 仅包含本人有权查看的有效映射节点名称。
+  repeated string organization_names = 5;
+  // READY 表示可显示，RESTRICTED 表示无权，UNAVAILABLE 表示暂时无法核实。
+  string scope_state = 6;
+  // 具备共享配置资格，实际入口仍需当前菜单和操作授权。
+  bool enterprise_management = 7;
+}
+
+// 只列出该开账人经批准可选的组织、首管和时段组合。
+message BookApproval {
+  string approval_id = 1;
+  uint32 org_id = 2;
+  string org_name = 3;
+  uint32 admin_id = 4;
+  string admin_name = 5;
+  string from = 6;
+  string until = 7;
+  string purpose = 8;
+  bool include_children = 9;
+  string business = 10;
+}
+
+// 未选中时 selected_id 为空，失效后即使余一也需重选。
+message BookList {
+  repeated BookOption items = 1;
+  string selected_id = 2;
+  bool must_reselect = 3;
+  repeated BookApproval openings = 4;
+}
+
+// 当前会话选账，服务端全量复查。
+message BookSelection {
+  string book_id = 1;
+}
+
+// 开账必须匹配服务端批准记录，不能通过请求扩大授权。
+message BookOpening {
+  string approval_id = 1;
+  string code = 2;
+  string name = 3;
+  string request_key = 4;
+  uint32 org_id = 5;
+  uint32 admin_id = 6;
+  string from = 7;
+  string until = 8;
+}

@@ -1,0 +1,123 @@
+package directory
+
+import (
+	"context"
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"slices"
+	"strings"
+)
+
+// Desk 先鉴权再筛选和分页。快照变化时要求从首页重新读取。
+func (w Workflow) Desk(ctx context.Context, q *api.DeskQuery) (*api.WorkDesk, error) {
+	out := &api.WorkDesk{}
+	err := w.run(ctx, false, false, func(x *workSession) error {
+		out.BookId, out.Zone, out.CanConfigure = fmt.Sprint(x.Actor.BookID), x.team.Book.TimeZone, x.config
+		x.forms(out)
+		all, err := x.tickets(0)
+		if err != nil {
+			return err
+		}
+		for _, t := range all {
+			if t.current() && t.visible() {
+				addWork(out, q.Tab, t.item())
+			}
+		}
+		out.Snapshot = orgDigest(x.Actor.UserID, x.Actor.BookID, x.Guard, q.Tab, out)
+		return workPage(out, q)
+	})
+	return out, err
+}
+
+// forms 附件仅向具备对应发起资格的人员提供候选名称。
+func (x *workSession) forms(out *api.WorkDesk) {
+	for _, s := range x.scopes() {
+		t := x.blank(s)
+		if !t.canStart(x.me) {
+			continue
+		}
+		out.Forms = append(out.Forms, s)
+		if s.Business == "CREATE" {
+			out.Parents = append(out.Parents, s)
+		}
+		for key, v := range x.files {
+			if v.Business == s.Business && v.Object == s.Id {
+				out.Evidence = append(out.Evidence, &api.WorkChoice{Id: key, Name: v.Title, OrgId: s.OrgId, Business: s.Business})
+			}
+		}
+	}
+	slices.SortFunc(out.Evidence, func(a, b *api.WorkChoice) int { return strings.Compare(a.Id, b.Id) })
+}
+
+// addWork 所有数量基于可见记录，不泄露其他人的单据。
+func addWork(out *api.WorkDesk, tab string, v *api.WorkItem) {
+	blocked := v.State == "BLOCKED" || v.Issue != "" || v.Execution == "BLOCKED" || v.Execution == "CHECKING"
+	if v.Mine {
+		out.Mine++
+	}
+	if v.Handled {
+		out.Handled++
+	}
+	if v.Pending {
+		out.Pending++
+	}
+	if blocked {
+		out.Blocked++
+	}
+	if tab == "" || tab == "all" || tab == "mine" && v.Mine || tab == "pending" && v.Pending || tab == "handled" && v.Handled || tab == "blocked" && blocked {
+		out.Items = append(out.Items, v)
+	}
+}
+
+// workPage 拦截迟到的分页请求。
+func workPage(out *api.WorkDesk, q *api.DeskQuery) error {
+	if !slices.Contains([]string{"", "all", "mine", "pending", "handled", "blocked"}, q.Tab) || q.Page < 0 || q.PageSize < 0 || q.PageSize > 100 {
+		return ErrInvalid
+	}
+	if (q.Page > 1 || q.Snapshot != "") && q.Snapshot != out.Snapshot {
+		return ErrConflict
+	}
+	size := int64(q.PageSize)
+	if size == 0 {
+		size = 20
+	}
+	out.Total = int64(len(out.Items))
+	first := min(int64(max(q.Page-1, 0))*size, out.Total)
+	out.Items = out.Items[first:min(first+size, out.Total)]
+	return nil
+}
+
+// Detail 历史修订逐项重新鉴权，旧链接不能绕过回收。
+func (w Workflow) Detail(ctx context.Context, q *api.WorkQuery) (*api.WorkDetail, error) {
+	out := &api.WorkDetail{}
+	err := w.run(ctx, false, false, func(x *workSession) error {
+		t, all, err := x.find(q.CaseId, q.Revision)
+		if err != nil {
+			return err
+		}
+		if !t.visible() {
+			return ErrForbidden
+		}
+		t.showDetail(out, all)
+		return nil
+	})
+	return out, err
+}
+
+// showDetail 投影当前获权的原单和可追溯的历史版本。
+func (t *ticket) showDetail(out *api.WorkDetail, all []*ticket) {
+	out.Item, out.Form, out.CanAudit = t.item(), t.Form, t.canAudit()
+	_, ok := t.material()
+	out.CanDownload = ok && t.allow(t.me, "download")
+	for _, v := range all {
+		if v.visible() {
+			out.History = append(out.History, v.item())
+		}
+	}
+	if t.live() {
+		out.Reviewers = []string{t.describe(t.Value.Assignee)}
+	}
+	if e := t.execution; e != nil {
+		out.Instruction, out.Receipt = e.InstructionKey, valueOf(e.ReceiptKey)
+	}
+}

@@ -1,0 +1,120 @@
+// 动作、字段、状态、时间及门店必须由同一份现时许可覆盖。
+package directory
+
+import (
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/policy"
+	"go-wind-admin/app/admin/service/internal/scopecatalog"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
+)
+
+// permit 独立审批只读获准的工号和到岗日，不带原件读取权限。
+func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state string) bool {
+	if m == nil || m.Person == "" || t.body.Data == nil {
+		return false
+	}
+	q := t.approvalRequest(m, action, node, state)
+	if !t.storePermit(m, q, t.body.Store) {
+		return false
+	}
+	// 调动必须独立核对接收店。
+	if t.body.Term == nil || t.body.Term.Target == nil {
+		return true
+	}
+	d := t.body.Term.Target
+	q.Objects = []string{d.Object}
+	return t.entryStore(d.Object) == d.Store && t.storePermit(m, q, d.Store)
+}
+
+// storePermit 每一侧各有独立授权，不拼接两条不完整许可。
+func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, store string) bool {
+	node := q.Node
+	items := personnelItems(t.team.Catalog)
+	for _, row := range m.Rows {
+		it, ok := items[row.ItemID]
+		if !ok || it.Action != q.Action || row.ObjectID != q.Objects[0] || row.Kind != "STORE" || row.Key != store || row.Group != "" {
+			continue
+		}
+		p, err := scopecatalog.NormalizeProfile(it.Profile)
+		// 原始许可已由 TeamAt 批量排除明确拒绝。
+		if err == nil && p.Node == node && approvalAllowed(q, p, row) {
+			return true
+		}
+	}
+	return false
+}
+
+// approvalAllowed 按签发时的期限、动作和字段用途构造一份完整许可。
+func approvalAllowed(q policy.Request, p scopecatalog.Profile, row scopeproof.Row) bool {
+	g := policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until, First: row.First, Last: row.Last,
+		Enabled: true, Menu: q.Menu, Action: q.Action, Flow: p.Flow, Node: p.Node, State: p.States, Fields: p.Fields, Ceiling: q.Objects, Objects: q.Objects}
+	return policy.Allows(q, []policy.Grant{g})
+}
+
+// approvalRequest 核对审批或原经办授权的实际使用目的。
+func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, state string) policy.Request {
+	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now, Date: t.body.Data.GetArrivalDate(),
+		Menu: "personnel", Action: action, Flow: action, Node: node, State: state, Actor: m.Person, Objects: []string{t.body.Object},
+		Fields: map[string]string{"staffNo": "read", "arrivalDate": "read"}}
+	if action == "entry" {
+		q.Flow = "submit"
+		q.Fields = map[string]string{"name": "write", "staffNo": "write"}
+	}
+	// 处置和例外退回必须另行授权。
+	if action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" {
+		q.Flow = "confirm"
+	}
+	q.Maker = t.body.Owner
+	if t.body.Term != nil {
+		t.termFields(&q)
+	}
+	return q
+}
+
+// canAct 只有原经办人能递交或重送，审批、撤回、受阻处置分别核权。
+func (t *approvalTicket) canAct(action string) bool {
+	actor := workActor(t.me)
+	if action == "SUBMIT" || action == "REVISE" {
+		if t.body.Handover {
+			return false
+		}
+		return actor == t.Value.Owner && t.permit(t.me, "entry", "submit", "DRAFT")
+	}
+	// 撤回只允许原提交人办理。
+	if action == "WITHDRAW" {
+		return actor == t.Value.Submitter && t.permit(t.me, "withdraw", "approve", t.Value.State)
+	}
+	if t.fixed == nil || t.Value.Step < 1 || int(t.Value.Step) > len(t.fixed.rule.Nodes) {
+		return false
+	}
+	return t.canHandle(action, t.fixed.rule.Nodes[t.Value.Step-1])
+}
+
+// canHandle 下一个动作受原指派、核准节点和独立处置权限限制。
+func (t *approvalTicket) canHandle(action string, node flow.Node) bool {
+	actor := workActor(t.me)
+	// 退回也要保留原审批资格且有独立的退回许可。
+	switch action {
+	case "APPROVE", "RETURN":
+		return actor == t.Value.Assignee && t.permit(t.me, node.Action, node.Code, "PENDING") && (action != "RETURN" || t.permit(t.me, "return", node.Code, "PENDING"))
+	case "SUSPEND", "REASSIGN":
+		return t.independentHandler(actor) && t.permit(t.me, "recover", node.Code, t.Value.State)
+	case "EXCEPTION_RETURN":
+		return t.independentHandler(actor) && t.permit(t.me, "exception_return", node.Code, "BLOCKED")
+	}
+	return false
+}
+
+// independentHandler 例外退回也不能由原申请人的其他账号办理。
+func (t *approvalTicket) independentHandler(actor flow.Actor) bool {
+	r := flow.Resolution{TenantID: t.Actor.TenantID, BookID: t.Actor.BookID, BusinessCode: "PER", ScopeKey: t.body.Object,
+		NodeCode: "exception_return", OwnerKey: t.body.Owner, SubmitterKey: t.body.Owner, At: t.Now,
+		Candidates: []flow.Candidate{{Principal: actor, Assignee: actor, PrincipalAllowed: true, AssigneeAllowed: true}}}
+	aliases, err := t.routeAliases()
+	if err != nil {
+		return false
+	}
+	_, err = per.IndependentResolution(r, aliases)
+	return err == nil
+}

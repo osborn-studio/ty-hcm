@@ -1,0 +1,371 @@
+// 角色页挂载实际用户办理表单，只有经确认的业务变更才能发送。
+import type { Row } from '../../../directory/model';
+
+import { flushPromises, mount } from '@vue/test-utils';
+import { Checkbox } from 'ant-design-vue';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import RoleMembers from '../role-members.vue';
+
+const api = vi.hoisted(() => ({
+  readHcmAllocations: vi.fn(),
+  ReadEditor: vi.fn(),
+  PreviewEditor: vi.fn(),
+  ApplyEditor: vi.fn(),
+  listDirectory: vi.fn(),
+  saveDirectory: vi.fn(),
+  logout: vi.fn(),
+}));
+vi.mock('#/api/composables/directory', () => api);
+vi.mock('#/api/composables/hcm-allocations', () => api);
+vi.mock('#/api/client', () => ({ hcmApiClient: { enterpriseUsers: api } }));
+vi.mock('#/stores/password', () => ({ encryptPassword: vi.fn() }));
+vi.mock('#/stores/authentication.store', () => ({ useAuthStore: () => api }));
+vi.mock('#/api/composables/hcm-accounts', () => ({
+  listHcmAccountPeople: vi.fn(),
+}));
+vi.mock('@vben/locales', () => ({
+  useI18n: () => ({ t: (key: string) => key }),
+  $t: (key: string) => key,
+}));
+
+const accessCodes = [
+  'hcm:books:enabled',
+  'hcm:account:manage',
+  'directory:user:read',
+  'directory:user:write',
+  'directory:role:read',
+  'directory:role:write',
+];
+vi.mock('@vben/stores', () => ({ useAccessStore: () => ({ accessCodes }) }));
+const access = { actor: 3, readable: true, writable: true };
+const admin: Row = {
+  id: 7,
+  code: 'platform:admin',
+  name: '系统管理员',
+  status: 'ON',
+  version: '29',
+  protected: true,
+  memberIds: [5],
+};
+const member: Row = {
+  id: 5,
+  username: 'lead',
+  realname: '李四',
+  status: 'NORMAL',
+  version: '73',
+  roleIds: [7],
+  protected: true,
+};
+const snapshot = {
+  account: { ...member, personKey: 'EMP', version: '3' },
+  guardVersion: '9',
+  administrator: {
+    guardVersion: '9',
+    userId: 5,
+    personKey: 'EMP',
+    bookName: '甲',
+    actions: ['HANDOVER', 'REMOVE'],
+  },
+};
+// 只替换抽屉的传送容器，使用原有成员列表、办理表单与确认控件。
+async function open(role = admin, row = member) {
+  api.listDirectory.mockImplementation(async (kind: string) => ({
+    items: kind === 'user' ? [row] : [role],
+  }));
+  const view = mount(RoleMembers, {
+    props: { role, access },
+    global: {
+      stubs: {
+        ADrawer: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  });
+  await flushPromises();
+  return view;
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  api.ReadEditor.mockResolvedValue(snapshot);
+});
+
+const custom = { ...admin, code: 'store', protected: false, name: '店长' };
+const staff = { ...member, protected: false };
+
+it('管理员只读勾选用于核对成员，增设原始账号时仅提交核准期限，取消不写入', async () => {
+  const until = '2099-01-01T00:00:00.000Z';
+  api.ReadEditor.mockResolvedValue({
+    ...snapshot,
+    administrator: {
+      ...snapshot.administrator,
+      actions: ['ADD'],
+      ceilingUntil: until,
+    },
+  });
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    administrator: { action: 'ADD', bookName: '甲', personKey: 'EMP' },
+  });
+  const view = await open(
+    { ...admin, memberIds: [] },
+    { ...staff, roleIds: [] },
+  );
+  expect(view.text()).toContain('adminHint');
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  expect(view.find('[data-testid="user-scopes"]').exists()).toBe(false);
+  expect(view.find('[data-admin="REMOVE"]').exists()).toBe(false);
+  view.getComponent(Checkbox).vm.$emit('change');
+  await flushPromises();
+  await view.get('[data-testid="user-reason"]').setValue('增设系统管理员');
+  await view.get('[data-testid="member-preview"]').trigger('click');
+  await flushPromises();
+  expect(api.PreviewEditor).toHaveBeenCalledWith(
+    expect.objectContaining({
+      administrator: expect.objectContaining({
+        action: 'ADD',
+        userId: 5,
+        until,
+      }),
+      directory: expect.objectContaining({ updateMask: [] }),
+    }),
+  );
+  await view.get('[data-testid="cancel"]').trigger('click');
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  expect(api.saveDirectory).not.toHaveBeenCalled();
+  expect(view.find('[data-testid="member-editor"]').exists()).toBe(false);
+  view.unmount();
+});
+
+// 同一角色的分配和撤回必须使用目标账号的授权版本，不能修改其他角色。
+function bookChange(assigned: boolean) {
+  const assignments = assigned
+    ? [{ roleId: 7 }, { roleId: 8 }]
+    : [{ roleId: 8 }];
+  api.ReadEditor.mockResolvedValue({ ...snapshot, assignments });
+  api.readHcmAllocations.mockResolvedValue({
+    userId: 5,
+    roleId: 7,
+    assigned,
+    guardVersion: '9',
+    sourceVersion: 'role-source',
+    items: [
+      {
+        id: 'read',
+        name: '排班查看',
+        until: '2099-05-01T00:00:00Z',
+        usable: true,
+        limit: ['one'],
+        objects: [{ id: 'one', name: '一店' }],
+      },
+    ],
+  });
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    allocations: [{ roleName: '店长', members: '1', rules: '0', tasks: '0' }],
+  });
+  api.ApplyEditor.mockResolvedValue({ id: 5, version: '74' });
+}
+
+// 将预览和确认分开核对，原目录只在成功后重新读取。
+async function manageScope(action: 'ASSIGN' | 'REVOKE') {
+  const assign = action === 'ASSIGN';
+  bookChange(!assign);
+  const view = await open(
+    { ...custom, memberIds: assign ? [] : [5] },
+    { ...staff, roleIds: assign ? [8] : [7, 8] },
+  );
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  expect(view.find('[data-admin]').exists()).toBe(false);
+  expect(view.find('[data-identity]').exists()).toBe(false);
+  expect(view.find('[data-testid="user-scope-add"]').exists()).toBe(false);
+  await (assign
+    ? view
+        .get('input[data-object="one"],[data-object="one"] input')
+        .setValue(true)
+    : view.get('[data-testid="scope-revoke"]').trigger('click'));
+  await flushPromises();
+  expect(api.readHcmAllocations).toHaveBeenCalledTimes(1);
+  expect(api.readHcmAllocations).toHaveBeenCalledWith({ userId: 5, roleId: 7 });
+  if (assign)
+    await view
+      .get('[data-testid="user-scope-until"]')
+      .setValue('2098-01-01T10:00');
+  await view.get('[data-testid="user-reason"]').setValue('调整店长职责');
+  await view.get('[data-testid="member-preview"]').trigger('click');
+  await flushPromises();
+  return view;
+}
+
+it.each(['ASSIGN', 'REVOKE'] as const)(
+  '成员页办理 %s 只提交所选角色并回读双方',
+  async (action) => {
+    const view = await manageScope(action);
+    const assign = action === 'ASSIGN';
+    expect(api.PreviewEditor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountVersion: '3',
+        guardVersion: '9',
+        allocations: [
+          expect.objectContaining({
+            action,
+            roleId: 7,
+            userId: 5,
+            sourceVersion: 'role-source',
+          }),
+        ],
+        directory: expect.objectContaining({
+          id: 5,
+          expectedVersion: '73',
+          updateMask: [],
+        }),
+      }),
+    );
+    expect(api.ApplyEditor).not.toHaveBeenCalled();
+    api.listDirectory.mockImplementation(async (kind: string) => ({
+      items:
+        kind === 'user'
+          ? [{ ...staff, roleIds: assign ? [8, 7] : [8] }]
+          : [{ ...custom, memberIds: assign ? [5] : [] }],
+    }));
+    await view.get('[data-testid="user-confirm"]').trigger('click');
+    await flushPromises();
+    expect(api.ApplyEditor).toHaveBeenCalledTimes(1);
+    expect(api.saveDirectory).not.toHaveBeenCalled();
+    expect(view.getComponent(Checkbox).props('checked')).toBe(assign);
+    expect(view.emitted('saved')).toHaveLength(1);
+    view.unmount();
+  },
+);
+
+it('通用勾选提交时遇到服务端受控关系冲突，保留原关系并引导业务办理', async () => {
+  api.saveDirectory.mockRejectedValue({
+    code: 409,
+    reason: 'DIRECTORY_IN_USE',
+  });
+  const view = await open(custom, staff);
+  view.getComponent(Checkbox).vm.$emit('change');
+  await flushPromises();
+  await view.get('[data-testid="member-save"]').trigger('click');
+  await flushPromises();
+  expect(api.saveDirectory).toHaveBeenCalledTimes(1);
+  expect(view.getComponent(Checkbox).props('checked')).toBe(true);
+  expect(view.find('[data-testid="member-review"]').exists()).toBe(false);
+  expect(view.find('[data-testid="member-projection"]').exists()).toBe(true);
+  expect(view.find('[data-testid="member-business-5"]').exists()).toBe(true);
+  view.unmount();
+});
+
+it('管理员角色始终禁止通用勾选，不能依赖可能陈旧的保护标记', async () => {
+  const view = await open({ ...admin, protected: false }, staff);
+  expect(view.getComponent(Checkbox).props('disabled')).toBe(true);
+  expect(view.find('[data-testid="member-save"]').exists()).toBe(false);
+  expect(view.find('[data-testid="member-business-5"]').exists()).toBe(true);
+  view.unmount();
+});
+
+it('原有通用关系仍可勾选并双向回读，其他角色分配不受影响', async () => {
+  api.ReadEditor.mockResolvedValue({
+    ...snapshot,
+    assignments: [{ roleId: 8 }],
+  });
+  const view = await open(
+    { ...custom, memberIds: [] },
+    { ...staff, roleIds: [8] },
+  );
+  view.getComponent(Checkbox).vm.$emit('change');
+  await flushPromises();
+  api.listDirectory.mockImplementation(async (kind: string) => ({
+    items: kind === 'user' ? [{ ...staff, roleIds: [8, 7] }] : [custom],
+  }));
+  await view.get('[data-testid="member-save"]').trigger('click');
+  await flushPromises();
+  expect(api.saveDirectory).toHaveBeenCalledWith(
+    'user',
+    expect.objectContaining({
+      expectedVersion: '73',
+      updateMask: ['roleIds'],
+      data: { roleIds: [8, 7] },
+    }),
+  );
+  expect(view.getComponent(Checkbox).props('checked')).toBe(true);
+  expect(view.emitted('saved')).toHaveLength(1);
+  view.unmount();
+});
+
+it('本人、停用或只读场景不发出敏感读取，打开后失权立即释放表单', async () => {
+  const view = await open();
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  await view.setProps({ access: { ...access, writable: false } });
+  await flushPromises();
+  expect(view.find('[data-testid="user-business"]').exists()).toBe(false);
+  expect(view.emitted('denied')).toHaveLength(1);
+  view.unmount();
+  const self = await open({ ...admin, memberIds: [3] }, { ...member, id: 3 });
+  expect(self.find('[data-testid="member-business-3"]').exists()).toBe(false);
+  self.unmount();
+  const inactive = await open(admin, { ...member, status: 'DISABLED' });
+  expect(inactive.find('[data-testid="member-business-5"]').exists()).toBe(
+    false,
+  );
+  inactive.unmount();
+  expect(api.ReadEditor).toHaveBeenCalledTimes(1);
+});
+
+it('预约分配的成员取消通用勾选会引导至账套办理，不发起写请求', async () => {
+  api.ReadEditor.mockResolvedValue({
+    ...snapshot,
+    assignments: [{ roleId: 7, from: '2099-12-01T00:00:00Z' }],
+  });
+  const view = await open(custom, staff);
+  expect(api.ReadEditor).not.toHaveBeenCalled();
+  view.getComponent(Checkbox).vm.$emit('change');
+  await flushPromises();
+  expect(view.getComponent(Checkbox).props('checked')).toBe(true);
+  expect(view.find('[data-testid="member-review"]').exists()).toBe(false);
+  expect(view.get('[data-testid="member-projection"]').text()).toContain(
+    'managed',
+  );
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  expect(view.find('[data-testid="member-editor"]').exists()).toBe(true);
+  expect(api.saveDirectory).not.toHaveBeenCalled();
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it('受保护管理员从成员入口预览并确认交接，不写通用角色，立即交接释放原会话', async () => {
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    administrator: { action: 'HANDOVER', bookName: '甲', personKey: 'EMP' },
+  });
+  api.ApplyEditor.mockResolvedValue({ id: 5, version: '74' });
+  const view = await open();
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  expect(api.ReadEditor).toHaveBeenCalledWith({ userId: 5 });
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('已核对接任范围');
+  await view.get('[data-testid="member-preview"]').trigger('click');
+  await flushPromises();
+  expect(api.PreviewEditor).toHaveBeenCalledWith(
+    expect.objectContaining({
+      administrator: expect.objectContaining({ action: 'HANDOVER', userId: 5 }),
+      directory: expect.objectContaining({
+        id: 5,
+        expectedVersion: '73',
+        updateMask: [],
+      }),
+    }),
+  );
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  await view.get('[data-testid="user-confirm"]').trigger('click');
+  await flushPromises();
+  expect(api.ApplyEditor).toHaveBeenCalledTimes(1);
+  expect(api.saveDirectory).not.toHaveBeenCalled();
+  expect(api.logout).toHaveBeenCalledWith(false);
+  view.unmount();
+});

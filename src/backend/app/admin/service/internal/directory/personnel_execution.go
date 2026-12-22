@@ -1,0 +1,186 @@
+// 人事执行独立核验受理修订和执行版本，不从请求读取资格和处理结果。
+package directory
+
+import (
+	"context"
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/flowstore"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// executionAction 复用预览和确认的请求保护。
+func executionAction(q *api.PersonnelApprovalAction, write bool) bool {
+	switch q.Action {
+	case "DISPATCH", "CHECK", "RESTORE", "REOPEN":
+		if q.Reason != "" {
+			return false
+		}
+	case "CANCEL", "TERMINATE":
+		if !orgText(q.Reason) {
+			return false
+		}
+	default:
+		return false
+	}
+	// 确认必须绑定本次预览。
+	if write {
+		return validKey(q.RequestId) && len(q.Proof) == 64
+	}
+	return q.RequestId == "" && q.Proof == ""
+}
+
+// executionEntry 每次命令都从当前账套加载原批准及执行依据。
+func (w Workflow) executionEntry(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	var out *api.PersonnelApprovalReceipt
+	var delivery *entryDelivery
+	err := w.run(ctx, false, write, func(x *workSession) error {
+		t, err := x.executionTicket(id)
+		if err != nil {
+			return err
+		}
+		// 从本次登录的服务上下文获取处理方。
+		t.processor, _ = ctx.Value(entryProcessorKey{}).(EntryProcessor)
+		out, err = t.entryCommand(q, write)
+		delivery = t.delivery
+		return err
+	})
+	// 仅新登记且已经提交的投递才可调用处理方。
+	if err == nil && delivery != nil {
+		return w.deliverEntry(ctx, delivery, out), nil
+	}
+	return out, err
+}
+
+// executionTicket 核对原单、批准、不可变指令及处置所需资格。
+func (x *workSession) executionTicket(id int64) (*entryExecution, error) {
+	rows, err := x.approvalTickets(id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
+		return nil, roles.ErrNotFound
+	}
+	t := rows[0]
+	// 原人或独立办理人不得跨门店使用原号。
+	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
+		return nil, ErrForbidden
+	}
+	if t.Value.State != "APPROVED" || t.execution == nil || t.selectRule() != nil {
+		return nil, ErrConflict
+	}
+	// 原绑定永久终止必须有核准记录。
+	return t.readExecution()
+}
+
+// readExecution 对照不可变原单与执行身份。
+func (t *approvalTicket) readExecution() (*entryExecution, error) {
+	if err := t.markEnded([]*ticket{t.ticket}); err != nil {
+		return nil, err
+	}
+	e, err := flowstore.Read(t.execution, t.Value.Owner.PersonKey)
+	if err != nil || !t.validInstruction(e) {
+		return nil, ErrConflict
+	}
+	return &entryExecution{approvalTicket: t, current: e}, nil
+}
+
+// validInstruction 拒绝借用另一修订、执行方或原始身份。
+func (t *approvalTicket) validInstruction(e flow.Execution) bool {
+	k, v, r := e.Identity, t.Value, t.execution
+	return k.BookID == t.Actor.BookID && k.TenantID == t.Actor.TenantID && k.HandlerCode == t.handlerCode() && k.InstructionKey == t.revisionRef() &&
+		k.EffectKey == t.revisionRef() && k.InputDigest == v.Frozen.Digest && e.DueAt.Equal(v.Frozen.EffectiveAt) && r.RevisionID == t.row.ID &&
+		r.InitiatorBindingID == v.Owner.BindingID && r.OwnerMemberID == int64(v.Owner.MemberID) && r.ExecutorKey == k.HandlerCode
+}
+
+// entryExecution 当前请求锁内有效。
+type entryExecution struct {
+	*approvalTicket
+	current   flow.Execution // 本事务读取的指令
+	processor EntryProcessor // 应用装配的受控服务
+	term      *termChange    // 已重新核准的雇佣异动
+	local     *localEntry    // 当前事务的本地生效资料
+	delivery  *entryDelivery // 本次提交后唯一允许投递的尝试
+	gate      per.EntryGate  // 实时授权
+	facts     EntryFacts     // 到岗、服务资格或永久失效凭据
+}
+
+// entryOperator 当前经办资格与原身份必须同时满足。
+func (t *entryExecution) entryOperator(action string) bool {
+	actor := workActor(t.me)
+	edit := t.permit(t.me, "entry", "submit", "DRAFT")
+	owner := actor == t.Value.Owner && edit
+	switch action {
+	case "REOPEN":
+		return edit
+	case "CANCEL":
+		return owner
+	case "DISPATCH", "CHECK":
+		if owner {
+			return true
+		}
+	}
+	// 终止要求独立核准，执行授权不得替代。
+	op := "execute"
+	if action == "TERMINATE" {
+		op = "terminate"
+	}
+	return t.independentHandler(actor) && t.permit(t.me, op, "execute", t.current.State)
+}
+
+// entryCommand 重放同一命令不再调用处理方。
+func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	req := t.approvalCommand(q)
+	if !t.entryOperator(q.Action) {
+		return t.terminalReplay(q, req, write)
+	}
+	if write {
+		// 该原命令必须确由当前身份提交。
+		old, err := t.prior(req)
+		if err != nil {
+			return nil, err
+		}
+		if old != nil {
+			return t.receipt(), nil
+		}
+	}
+	return t.changeEntry(q, req, write)
+}
+
+// changeEntry 任一版本变更，必须重新核实。
+func (t *entryExecution) changeEntry(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if !t.validVersion(q) {
+		return nil, ErrConflict
+	}
+	if q.Action == "REOPEN" {
+		return t.reopen(q, req, write)
+	}
+	return t.planEntry(q, req, write)
+}
+
+// validVersion 执行不修改原批准结果。
+func (t *entryExecution) validVersion(q *api.PersonnelApprovalAction) bool {
+	v := t.Value
+	return q.RevisionNo == fmt.Sprint(v.Number) && q.ExpectedVersion == fmt.Sprint(v.Version) && q.Generation == v.Generation && q.ExecutionVersion == fmt.Sprint(t.current.Version)
+}
+
+// terminalReplay 原终止人仍有处置资格且请求与已登记命令一致时只回读状态。
+func (t *entryExecution) terminalReplay(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if !write || q.Action != "TERMINATE" || t.current.TerminateCommandID <= 0 {
+		return nil, ErrForbidden
+	}
+	if !t.independentHandler(workActor(t.me)) || !t.permit(t.me, "terminate", "execute", "BLOCKED") {
+		return nil, ErrForbidden
+	}
+	old, err := t.prior(req)
+	if err != nil {
+		return nil, err
+	}
+	// 只回读终止意图登记时的命令。
+	if old == nil || old.ID != t.current.TerminateCommandID {
+		return nil, ErrForbidden
+	}
+	return t.receipt(), nil
+}

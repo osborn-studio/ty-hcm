@@ -1,0 +1,86 @@
+// 调整组织或岗位时，锁内核查现有任职和两类已批待执行的接收承诺。
+package directory
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"time"
+)
+
+// personnelImpact 组织按整个分支匹配，岗位还需匹配原编码。
+type personnelImpact struct {
+	tx       *ent.Tx // 与目录修改共用事务
+	tenant   int64   // 企业锁范围，不局限于当前账套
+	units    []int64 // 受影响的组织
+	position string  // 留空表示整个分支
+}
+
+// check 截止于变动日的历史段不再占用。
+func (x personnelImpact) check(ctx context.Context, day string) error {
+	at, err := time.Parse(time.DateOnly, day)
+	if err != nil || len(x.units) == 0 {
+		return ErrConflict
+	}
+	q := x.tx.HcmPerSegment.Query().Where(s.TenantID(x.tenant), s.OrgIDIn(x.units...), s.ReplacedByIsNil(), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(at)))
+	// 组织调整需查整个分支，岗位调整只查指定编码。
+	if x.position != "" {
+		q.Where(s.PositionKey(x.position))
+	}
+	if err = orgInUse(q.Exist(ctx)); err != nil {
+		return err
+	}
+	return x.promises(ctx)
+}
+
+// promises 包含不预占名额的预约，永久终止和生效结果除外。
+func (x personnelImpact) promises(ctx context.Context) error {
+	var ids []int64
+	err := x.tx.HcmExecution.Query().Where(e.TenantID(x.tenant), e.StateNotIn("APPLIED", "TERMINATED")).Select(e.FieldRevisionID).Scan(ctx, &ids)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(ids...), r.FormKeyIn("entry", "transfer", "secondment"), r.ApprovalState("APPROVED")).Select(r.FieldPayload, r.FieldFormKey).All(ctx)
+	if err != nil {
+		return err
+	}
+	return x.checkRows(rows)
+}
+
+// checkRows 先一次性读取，再在内存中核对接收方。
+func (x personnelImpact) checkRows(rows []*ent.HcmRevision) error {
+	stores := map[string]bool{}
+	for _, id := range x.units {
+		stores[fmt.Sprint(id)] = true
+	}
+	for _, row := range rows {
+		if err := x.match(row, stores); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// match 原店由实际任职保护，调动预约按接收店和岗位检查。
+func (x personnelImpact) match(row *ent.HcmRevision, stores map[string]bool) error {
+	var p approvalPayload
+	if json.Unmarshal(row.Payload, &p) != nil || p.Data == nil {
+		return ErrConflict
+	}
+	store, position := p.Store, p.Data.GetPositionKey()
+	// 调动单的主体是原店，需要单独读取接收店。
+	if row.FormKey == "transfer" || row.FormKey == "secondment" {
+		if p.Term == nil || p.Term.Target == nil {
+			return ErrConflict
+		}
+		store, position = p.Term.Target.Store, p.Term.Target.Position
+	}
+	if store == "" || position == "" {
+		return ErrConflict
+	}
+	return orgInUse(stores[store] && (x.position == "" || x.position == position), nil)
+}

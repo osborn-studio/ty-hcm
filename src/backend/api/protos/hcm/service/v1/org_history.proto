@@ -1,0 +1,131 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "identity/service/v1/directory.proto";
+
+// 空日期表示企业当地今天。
+message OrgDay {
+  string day = 1;
+}
+
+// 同一 Holo 组织在一个业务日的核准版本，until 不含当日。
+message OrgSnapshot {
+  identity.service.v1.DirectoryItem node = 1;
+  string kind = 2;
+  string brand = 3;
+  string from = 4;
+  string until = 5;
+  string path_name = 6;
+  uint32 merge_id = 7;
+  int64 revision = 8;
+}
+
+// 核准件来自独立受控输入，客户端只能选择已批准事项。
+message OrgApproval {
+  string approval_id = 1;
+  string action = 2;
+  uint32 org_id = 3;
+  uint32 parent_id = 4;
+  string kind = 5;
+  string name = 6;
+  string code = 7;
+  string brand = 8;
+  uint32 leader_id = 9;
+  uint32 merge_id = 10;
+  string effective_on = 11;
+  string reason = 12;
+}
+
+// 责任主体取自已核准业务资料，无个人标识。
+message OrgParty {
+  uint32 org_id = 1;
+  string duty = 2;
+  string party = 3;
+  string from = 4;
+  string until = 5;
+  int64 revision = 6;
+}
+
+// 仅统计获权且有完整依据的任职和成本，缺项单独提示。
+message OrgFacts {
+  bool pending = 1;
+  int32 people = 2;
+  int32 employments = 3;
+  int32 segments = 4;
+  int32 costs = 5;
+  int32 postings = 6;
+  repeated OrgParty parties = 7;
+  string issue = 8;
+}
+
+// 现有通用目录原样保留，接入版本治理后原写入口受保护。
+message OrgTree {
+  bool managed = 1;
+  string day = 2;
+  string today = 3;
+  string time_zone = 4;
+  int64 guard_version = 5;
+  repeated OrgSnapshot items = 6;
+  repeated OrgApproval approvals = 7;
+  OrgFacts facts = 8;
+  repeated OrgDifference differences = 9;
+}
+
+// 新旧候选只按稳定编号核对，名称相同不自动合并。
+message OrgDifference {
+  uint32 org_id = 1;
+  string kind = 2;
+  string before = 3;
+  string after = 4;
+}
+
+// 申请只能引用核准件。预览、确认使用同一请求号及企业版本。
+message OrgApplication {
+  string approval_id = 1;
+  int64 guard_version = 2;
+  string request_key = 3;
+}
+
+// 预览显示生效日的原路径及目标路径，包含受影响的后代和映射。
+message OrgReview {
+  OrgApproval approval = 1;
+  string before = 2;
+  string after = 3;
+  int32 descendants = 4;
+  int32 books = 5;
+  bool scheduled = 6;
+  int64 guard_version = 7;
+  string effective_at = 8;
+  repeated string warnings = 9;
+}
+
+// 客户端只读树不携带核准件、审批人、全员统计和历史写入凭证。
+message VisibleOrgTree {
+  bool managed = 1;
+  string day = 2;
+  string today = 3;
+  string time_zone = 4;
+  repeated OrgSnapshot items = 5;
+  bool limited = 6;
+  bool history_allowed = 7;
+  bool leaders_visible = 8;
+  bool can_manage = 9;
+}
+
+// 申请只能描述拟办变更，不能携带审批编号、审批人或政策选择。
+message OrgIntent {
+  OrgApproval change = 1;
+  repeated string fields = 2;
+  bool clear_leader = 3;
+  int64 guard_version = 4;
+  string request_key = 5;
+}
+
+// 只有重新核验仍为 DIRECT 的预览可以使用直存入口。
+message OrgDecision {
+  OrgReview review = 1;
+  string route = 2;
+  string issue = 3;
+  string policy_version = 4;
+}

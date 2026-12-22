@@ -1,0 +1,196 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/org_history.proto";
+
+// 固定节点按角色、指定人员或主管解析。目标必须在同一企业。
+message FlowTarget {
+  string mode = 1;
+  string person_key = 2;
+  uint32 role_id = 3;
+}
+
+// 只支持预置表单及审批动作，不接收自定义流程脚本。
+message FixedRule {
+  int64 id = 1;
+  string business = 2;
+  string object_id = 3;
+  string from = 4;
+  string until = 5;
+  repeated FlowTarget nodes = 6;
+  int32 revision = 7;
+  string name = 8;
+}
+
+// 可选范围和目标按当前企业核对。
+message WorkChoice {
+  string id = 1;
+  string name = 2;
+  string business = 3;
+  uint32 org_id = 4;
+  string kind = 5;
+  string code = 6;
+  string brand = 7;
+}
+
+// 规则维护与业务处理分权。
+message WorkRules {
+  int64 guard = 1;
+  repeated FixedRule rules = 2;
+  repeated WorkChoice scopes = 3;
+  repeated WorkChoice people = 4;
+  repeated WorkChoice roles = 5;
+}
+
+// 保存新版本保留旧规则。
+message RuleChange {
+  string request_key = 1;
+  int64 guard = 2;
+  FixedRule rule = 3;
+  string reason = 4;
+}
+
+// 已核准申请资料的当前草稿。
+message WorkForm {
+  string business = 1;
+  string object_id = 2;
+  OrgApproval organization = 3;
+  string evidence_id = 4;
+  // 仅 UPDATE 允许显式局部修改。清空负责人必须单独确认。
+  repeated string fields = 5;
+  bool clear_leader = 6;
+  int64 guard_version = 7;
+}
+
+// 同一申请绑定当前修订与任务代次，执行版本独立。
+message WorkAction {
+  string action = 1;
+  int64 case_id = 2;
+  int32 revision = 3;
+  int64 version = 4;
+  int32 generation = 5;
+  string request_key = 6;
+  string reason = 7;
+  WorkForm form = 8;
+  string proof = 9;
+  int64 execution_version = 10;
+}
+
+// 只返回当前可见的审批路径、缺件和确认依据。
+message WorkPreview {
+  string proof = 1;
+  repeated string reviewers = 2;
+  repeated string missing = 3;
+  string issue = 4;
+  string target = 5;
+  int64 rule_id = 6;
+}
+
+// 受理和执行回执分别标识。
+message WorkReceipt {
+  int64 case_id = 1;
+  int32 revision = 2;
+  int64 version = 3;
+  string state = 4;
+  string accept_no = 5;
+  string execution = 6;
+  string result_ref = 7;
+  string issue = 8;
+  int64 event_id = 9;
+}
+
+// 仅对经过可见性核验的数据分页。
+message DeskQuery {
+  string tab = 1;
+  int32 page = 2;
+  int32 page_size = 3;
+  string snapshot = 4;
+}
+
+// 同一条原单最多一条当前记录，历史单独回读。
+message WorkItem {
+  int64 case_id = 1;
+  int32 revision = 2;
+  int64 version = 3;
+  string title = 4;
+  string state = 5;
+  string accept_no = 6;
+  int32 step = 7;
+  int32 generation = 8;
+  string issue = 9;
+  string execution = 10;
+  int64 execution_version = 11;
+  string effective_on = 12;
+  string updated_at = 13;
+  repeated string actions = 14;
+  string business = 15;
+  string result_ref = 16;
+  string reason = 17;
+  bool pending = 18;
+  bool mine = 19;
+  bool handled = 20;
+}
+
+// 固定表单、待办与计数使用统一获权快照。
+message WorkDesk {
+  string book_id = 1;
+  string zone = 2;
+  string snapshot = 3;
+  int64 total = 4;
+  int64 pending = 5;
+  int64 mine = 6;
+  int64 blocked = 7;
+  repeated WorkChoice forms = 8;
+  repeated WorkItem items = 9;
+  repeated WorkChoice evidence = 10;
+  repeated WorkChoice parents = 11;
+  int64 handled = 12;
+  bool can_configure = 13;
+}
+
+// 查询原单、指定历史修订或与该单关联的事件。
+message WorkQuery {
+  int64 case_id = 1;
+  int32 revision = 2;
+  string request_key = 3;
+}
+
+// 仍获权才可查看的原单及提交材料。
+message WorkDetail {
+  WorkItem item = 1;
+  WorkForm form = 2;
+  repeated WorkItem history = 3;
+  bool can_download = 4;
+  bool can_audit = 5;
+  repeated string reviewers = 6;
+  string instruction = 7;
+  string receipt = 8;
+}
+
+// 回查只投影操作元数据，不复制表单敏感字段。
+message WorkTrace {
+  int64 id = 1;
+  string action = 2;
+  string actor = 3;
+  string at = 4;
+  int32 revision = 5;
+  string outcome = 6;
+  string request_key = 7;
+  string reason_code = 8;
+  string trace_id = 9;
+  int64 previous_version = 10;
+  int64 version = 11;
+}
+
+// 原对象内按请求号筛选的审计结果。
+message WorkEvents {
+  repeated WorkTrace items = 1;
+}
+
+// 根据原单修订取已核准附件，禁止客户端文件路径。
+message WorkFile {
+  string filename = 1;
+  bytes content = 2;
+  string audit_id = 3;
+}

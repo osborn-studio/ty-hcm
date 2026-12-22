@@ -1,0 +1,274 @@
+// 异动审批和生效都复核相同雇佣、同一主职、属性前段与已核准的锁期。
+package directory
+
+import (
+	"errors"
+	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
+	// 复用业务期间和核算约束。
+	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// termChange 仅在持有企业锁的当前事务中使用。
+type termChange struct {
+	originalCase    *int64          // 已核准被更正的原单
+	correction      *identityChange // 身份纠错的全部锁内依据
+	access          *exitSources    // 离职来源
+	leaving         *transferChange // 离职复用关联合同截止核验
+	transfer        *transferChange // 调动双侧实际依赖
+	*approvalTicket                 // 受理及权限
+	// 核准后仍须核验的实际业务对象。
+	q        perstore.Lookup       // 服务端核验的查询
+	proof    perstore.TermProof    // 原批准行
+	source   *ent.HcmPerPolicy     // 原始版本
+	job      *ent.HcmPerEmployment // 指定雇佣
+	segment  *ent.HcmPerSegment    // 当期正式主职
+	previous *ent.HcmPerTerm       // 仅关闭该属性前段
+	digest   string                // 送审前身份与原件核验
+}
+
+// loadTerm 未接通的核准来源、锁期和组织范围不能自动放行。
+func (t *approvalTicket) loadTerm() (*termChange, error) {
+	q, err := t.termLookup()
+	if err != nil {
+		return nil, err
+	}
+	db := t.Tx.Client()
+	proof, row, err := q.TermOrigin(t.ctx, db, t.body.Term.Axis)
+	if err != nil {
+		return nil, err
+	}
+	v := &termChange{approvalTicket: t, q: q, proof: proof, source: row}
+	return v.reviewTerm()
+}
+
+// reviewTerm 只在来源和当期核算依据均有效时生成摘要。
+func (v *termChange) reviewTerm() (*termChange, error) {
+	row := v.source
+	check, err := v.q.TermPeriod(v.ctx, v.Tx.Client(), v.proof)
+	if err != nil {
+		return nil, err
+	}
+
+	// 先确认原店主职与核算账套。
+	if err = v.reviewOriginal(); err != nil {
+		return nil, err
+	}
+	v.digest = orgDigest(row.ID, row.Digest, row.ApprovalRef, check, v.job, v.segment, v.previous)
+	return v.reviewKind()
+}
+
+// reviewKind 按业务类型冻结补充依据。
+func (v *termChange) reviewKind() (*termChange, error) {
+	if c := v.correction; c != nil {
+		v.digest = orgDigest(v.digest, c.digest)
+	}
+	if x := v.leaving; x != nil {
+		v.digest = orgDigest(v.digest, x.original, x.basis, x.exit)
+		if v.access != nil {
+			v.digest = orgDigest(v.digest, v.access.links, v.access.revoke)
+		}
+	}
+	// 非离职表单继续核对两侧任职。
+	if additionalAssignment(v.proof.Axis) {
+		return v, v.reviewAdditional()
+	}
+	if v.proof.Target != nil {
+		return v, v.reviewTransfer()
+	}
+	return v, nil
+}
+
+// reviewOriginal 调动另核对全部期间，普通异动只变更核准的属性。
+func (v *termChange) reviewOriginal() error {
+	if additionalAssignment(v.proof.Axis) {
+		return v.additionalTarget()
+	}
+	if err := v.target(); err != nil {
+		return err
+	}
+	// 异动必须在当前核算主账办理。
+	if err := v.authority(); err != nil {
+		return err
+	}
+	return v.reviewPurpose()
+}
+
+// reviewPurpose 只读取本业务类型的补充依据。
+func (v *termChange) reviewPurpose() error {
+	if v.proof.Resolution != nil {
+		return v.reviewResolution()
+	}
+	if v.proof.Axis == "EXIT" {
+		return v.reviewExit()
+	}
+	if v.proof.Target == nil {
+		return v.previousTerm()
+	}
+	return nil
+}
+
+// target 同一人另一雇佣不参与本次变动。
+func (v *termChange) target() error {
+	p, q := v.proof, v.q
+	job, err := v.Tx.HcmPerEmployment.Query().Where(hcmperemployment.TenantID(q.Tenant), hcmperemployment.EmploymentNo(p.Job),
+		hcmperemployment.EmployerKey(p.Company), hcmperemployment.ValidFromLTE(q.Day), hcmperemployment.ValidUntilIsNil()).ForShare().Only(v.ctx)
+	if err != nil {
+		return termLookupError(err)
+	}
+	// 已预约后续主职的情况不能直接覆盖。
+	seg, err := v.Tx.HcmPerSegment.Query().Where(hcmpersegment.TenantID(q.Tenant), hcmpersegment.EmploymentID(job.ID), hcmpersegment.Kind("PRIMARY"),
+		hcmpersegment.ReplacedByIsNil(), hcmpersegment.ValidFromLTE(q.Day), hcmpersegment.ValidUntilIsNil()).ForShare().Only(v.ctx)
+	if err != nil {
+		return termLookupError(err)
+	}
+	if fmt.Sprint(seg.OrgID) != p.Store {
+		return roles.ErrForbidden
+	}
+	v.job, v.segment = job, seg
+	return nil
+}
+
+// termLookupError 不向其他门店泄露关系是否存在。
+func termLookupError(err error) error {
+	if ent.IsNotFound(err) {
+		return roles.ErrNotFound
+	}
+	return err
+}
+
+// authority 对照当期组织路径核对主核算，集团汇总无写入权。
+func (v *termChange) authority() error {
+	x := rosterSession{workSession: v.workSession}
+	x.access.q.Tenant = v.q.Tenant
+	if err := x.organization(); err != nil {
+		return err
+	}
+	if err := x.books(); err != nil {
+		return err
+	}
+	return v.checkBook(&x)
+}
+
+// checkBook 既要当日唯一核算，也要同一选账。
+func (v *termChange) checkBook(x *rosterSession) error {
+	span, err := per.BusinessPeriod(v.proof.Day, v.proof.Day)
+	if err != nil {
+		return err
+	}
+	a := orgfacts.Assignment{TenantID: v.Actor.TenantID, OrgID: uint32(v.segment.OrgID), Period: span}
+	// 只接受核算主账，排除集团统计账。
+	main, _ := x.bookPartitions()
+	books, err := per.ExpandBooks(a, x.org, "HR", main)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	for _, b := range books {
+		if b.BookID == v.q.Book && b.Period == span && !b.GroupOnly {
+			return nil
+		}
+	}
+	return roles.ErrForbidden
+}
+
+// previousTerm 已批准但未给出正式待遇依据时仅登记交接。
+func (v *termChange) previousTerm() error {
+	p, q := v.proof, v.q
+	if p.Axis == "PAY_BASIS" {
+		pay := per.PayTransfer{Instruction: q.Key, Authorized: v.ownerAllowed(), Approved: p.Proof != "", Proof: p.Proof, Basis: p.Value}
+		if _, err := pay.Resolve(); err != nil {
+			return err
+		}
+	}
+	return v.lookupTerms()
+}
+
+// lookupTerms 只查询未被合法更正替代的属性段。
+func (v *termChange) lookupTerms() error {
+	p, q := v.proof, v.q
+	rows, err := v.Tx.HcmPerTerm.Query().Where(hcmperterm.TenantID(q.Tenant), hcmperterm.EmploymentID(v.job.ID),
+		hcmperterm.Axis(p.Axis), hcmperterm.ReplacedByIsNil()).ForShare().All(v.ctx)
+	if err != nil {
+		return err
+	}
+	// 没有正式版本也要防止覆盖已核准后续安排。
+	w := perstore.TermWindow{Tenant: q.Tenant, Employment: v.job.ID, Axis: p.Axis, Value: p.Value, Day: p.Day}
+	if p.Axis == "PAY_BASIS" && p.Value == "" {
+		v.previous, err = w.PendingPay(rows)
+	} else {
+		v.previous, err = w.Previous(rows)
+	}
+	return err
+}
+
+// ownerAllowed 同一原经办人必须仍有调薪发起资格。
+func (v *termChange) ownerAllowed() bool {
+	m := v.me
+	if v.row != nil {
+		m = v.team.Members[v.Value.Owner.MemberID]
+	}
+	return v.permit(m, "entry", "submit", "DRAFT") && workActor(m).PersonKey == v.body.Owner
+}
+
+// termDigest 执行复验时使用原送审版本，不能把处理中的修订号混入。
+func (t *approvalTicket) termDigest(version int64) (string, error) {
+	v, err := t.loadTerm()
+	if err != nil {
+		return "", err
+	}
+	return v.frozenTerm(version)
+}
+
+// frozenTerm 只使用当前锁内的复核结果，无需反复读取批准原件。
+func (v *termChange) frozenTerm(version int64) (string, error) {
+	t := v.approvalTicket
+	p := t.body
+	if p.Digest != v.digest || orgDigest(p.Term) != orgDigest(v.proof) || p.Segment != v.approvedSegment() || p.Term.Company != t.record.CompanyKey {
+		return "", ErrConflict
+	}
+	// 在途的调动和原职属性不允许互相覆盖。
+	t.body.SourceSystem = "PER_TERM"
+	if t.row.FlowRuleID == nil {
+		if err := v.checkPending(); err != nil {
+			return "", err
+		}
+	}
+	return orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, p.entryPayload, v.digest), nil
+}
+
+// checkPending 调动切换主职，原职上的异动必须先核清。其他独立属性仍可并行。
+func (v *termChange) checkPending() error {
+	t := v.approvalTicket
+	q := t.Tx.HcmPerClaim.Query().Where(hcmperclaim.TenantID(v.q.Tenant), hcmperclaim.State("OPEN"),
+		hcmperclaim.SourceSystem("PER_TERM"), hcmperclaim.SourceKeyHasPrefix(t.termPrefix()))
+	if v.proof.Target == nil && v.proof.Axis != "EXIT" && v.correction == nil {
+		q.Where(hcmperclaim.SourceKindIn(t.sourceKind(), "TRANSFER", "EXIT", "RESOLUTION"))
+	}
+	busy, err := q.Exist(t.ctx)
+	if err == nil && busy {
+		return ErrConflict
+	}
+	return err
+}
+
+// inspectTerm 锁期、授权或批准发生变化只能阻断，数据库故障必须原样返回。
+func (t *entryExecution) inspectTerm() error {
+	t.facts = EntryFacts{Service: true}
+	v, err := t.loadTerm()
+	if errors.Is(err, roles.ErrNotFound) || errors.Is(err, roles.ErrConflict) || errors.Is(err, roles.ErrForbidden) || errors.Is(err, roles.ErrInvalid) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	t.term = v
+	t.facts.Arrived, t.facts.Evidence = true, v.digest
+	return nil
+}

@@ -1,0 +1,188 @@
+// 原单受理使用同一企业锁。预览与确认分别从服务器取得全部依赖。
+package directory
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// Approval 分离只读预览和实际确认，禁止草稿或组织操作进入。
+func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	id, err := per.RecordID(q.GetCaseId())
+	if err != nil || fmt.Sprint(id) != q.CaseId {
+		return nil, ErrInvalid
+	}
+	if q.ExecutionVersion != "" {
+		if !executionAction(q, write) {
+			return nil, ErrInvalid
+		}
+		return w.executionEntry(ctx, id, q, write)
+	}
+	// 执行以外的动作保持原审批边界。
+	if !validApproval(q, write) {
+		return nil, ErrInvalid
+	}
+	return w.approvalChange(ctx, id, q, write)
+}
+
+// approvalChange 审批操作不得借用执行版本。
+func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	var out *api.PersonnelApprovalReceipt
+	err := w.run(ctx, false, write, func(x *workSession) error {
+		rows, err := x.approvalTickets(id)
+		if err != nil {
+			return err
+		}
+		// 未获权不回显单据内容。
+		if len(rows) != 1 {
+			return roles.ErrNotFound
+		}
+		out, err = rows[0].respond(q, write)
+		return err
+	})
+	return out, err
+}
+
+// validApproval 预览不受理也不允许预先指定凭据。
+func validApproval(q *api.PersonnelApprovalAction, write bool) bool {
+	if !slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN", "WITHDRAW", "REVISE", "SUSPEND", "REASSIGN", "EXCEPTION_RETURN"}, q.Action) {
+		return false
+	}
+	reason := q.Action == "RETURN" || q.Action == "EXCEPTION_RETURN"
+	if reason != (q.Reason != "") || q.Generation < 0 || q.ExpectedVersion == "" || q.RevisionNo == "" {
+		return false
+	}
+	if write {
+		return validKey(q.RequestId) && len(q.Proof) == 64
+	}
+	return q.RequestId == "" && q.Proof == ""
+}
+
+// respond 重试必须属于原身份，同一请求号不得更换操作内容。
+func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
+		return nil, ErrForbidden
+	}
+	if err := t.selectRule(); err != nil {
+		return nil, err
+	}
+	req := t.approvalCommand(q)
+	if write {
+		return t.acceptApproval(q, req)
+	}
+	return t.newApproval(q, req, false)
+}
+
+// acceptApproval 先判定重复受理，避免把重发误判为迟到写入。
+func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	old, err := t.prior(req)
+	if err != nil {
+		return nil, err
+	}
+	if old != nil {
+		return t.replayed(q)
+	}
+	return t.newApproval(q, req, true)
+}
+
+// newApproval 只接受当前可见且版本一致的原单。
+func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
+	// 读写始终基于同一原单的当前版本。
+	if q.RevisionNo != fmt.Sprint(t.Value.Number) || q.ExpectedVersion != fmt.Sprint(t.Value.Version) || q.Generation != t.Value.Generation {
+		return nil, ErrConflict
+	}
+	if !t.canAct(q.Action) {
+		return nil, ErrForbidden
+	}
+	return t.perform(q, req, write)
+}
+
+// approvalCommand 冻结申请者账号、企业身份和绑定版本。
+func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) flow.Request {
+	req := t.request("PER_"+q.Action, q.RequestId, caseRef(t.record.ID), q)
+	req.ActorKey = fmt.Sprintf("u:%d:m:%d:b:%d", t.Actor.UserID, t.Actor.MembershipID, t.me.BindingID)
+	return req
+}
+
+// replayed 受理重试只回执获权结果，绝不重复派单。
+func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
+	if t.Value.Owner == workActor(t.me) && t.permit(t.me, "entry", "submit", "DRAFT") {
+		return t.receipt(), nil
+	}
+	if t.canAct(q.Action) {
+		return t.receipt(), nil
+	}
+	// 已办审批人仍需当前具备原步骤资格。
+	for _, r := range t.tasks {
+		if valueOf(r.HandledBy) != int64(t.Actor.UserID) || r.Generation != q.Generation {
+			continue
+		}
+		if q.Action == "APPROVE" && t.permit(t.me, r.NodeCode, r.NodeCode, "PENDING") {
+			return t.receipt(), nil
+		}
+		if q.Action == "RETURN" && t.permit(t.me, "return", r.NodeCode, "PENDING") {
+			return t.receipt(), nil
+		}
+	}
+	return nil, ErrForbidden
+}
+
+// perform 比对冻结摘要后才允许条件更新、预占及派单。
+func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
+	move, err := t.approvalDecision(q)
+	if err != nil {
+		return nil, err
+	}
+	if !write {
+		return t.previewReceipt(), nil
+	}
+	// 旧权限、路由、版本和原件都使旧预览失效。
+	if t.proof != q.Proof {
+		return nil, ErrConflict
+	}
+	before := t.Value.Version
+	if err = t.persistMove(move, q); err != nil {
+		return nil, err
+	}
+	if err = t.logApproval(req, before); err != nil {
+		return nil, err
+	}
+	return t.receipt(), nil
+}
+
+// receipt 不显示原件、私有存储键和审批人的账号。
+func (t *approvalTicket) receipt() *api.PersonnelApprovalReceipt {
+	v, r := t.Value, t.row
+	out := &api.PersonnelApprovalReceipt{CaseId: fmt.Sprint(r.CaseID), RevisionId: fmt.Sprint(r.ID), RevisionNo: fmt.Sprint(v.Number),
+		Version: fmt.Sprint(v.Version), Generation: v.Generation, State: v.State, AcceptNo: valueOf(r.AcceptNo), SegmentNo: t.body.Segment}
+	t.termReceipt(out)
+	if t.execution != nil {
+		out.Execution = t.execution.State
+		out.ExecutionVersion, out.Issue = fmt.Sprint(t.execution.Version), valueOf(t.execution.IssueCode)
+	}
+	return out
+}
+
+// logApproval 业务行、受理与事件必须同事务生效。
+func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
+	c, err := t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
+	if err != nil {
+		return err
+	}
+	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
+	return err
+}
+
+// previewReceipt 只投影批准范围内的字段。
+func (t *approvalTicket) previewReceipt() *api.PersonnelApprovalReceipt {
+	out := t.receipt()
+	out.Proof = t.proof
+	out.Data = &api.PersonnelDraftData{StaffNo: t.body.Data.StaffNo, ArrivalDate: t.body.Data.ArrivalDate}
+	return out
+}

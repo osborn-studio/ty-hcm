@@ -1,0 +1,5 @@
+version: v2
+plugins:
+  - local: protoc-gen-typescript-http
+    out: ../../frontend/admin/vue-vben/apps/admin/src/api/generated/hcm
+    strategy: all

@@ -1,0 +1,23 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/books.proto";
+
+// 企业账套仅在已开启账套隔离的整合实例提供。
+service EnterpriseBooks {
+  // 当前登录的可用账套及开账核准项
+  rpc ListBooks(hcm.service.v1.Empty) returns (hcm.service.v1.BookList) {
+    option (google.api.http) = { get: "/admin/v1/books" };
+  }
+  // 按已核准组织及首管新开账套
+  rpc OpenBook(hcm.service.v1.BookOpening) returns (hcm.service.v1.BookOption) {
+    option (google.api.http) = { post: "/admin/v1/books" body: "*" };
+  }
+  // 切换登录上下文并轮换当前会话
+  rpc SelectBook(hcm.service.v1.BookSelection) returns (hcm.service.v1.TokenReply) {
+    option (google.api.http) = { post: "/admin/v1/books/select" body: "*" };
+  }
+}

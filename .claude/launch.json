@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "admin-frontend",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "src/frontend/admin/vue-vben", "dev:antd"],
+      "port": 5666
+    },
+    {
+      "name": "store-frontend",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "src/frontend/store", "dev:h5"],
+      "port": 5174
+    }
+  ]
+}

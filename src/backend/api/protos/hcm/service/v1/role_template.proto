@@ -1,0 +1,99 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/platform.proto";
+
+// 仅读取当前企业内单个角色。
+message TemplateQuery {
+  uint32 role_id = 1;
+}
+
+// 每项保留核准的账套版本、授权对象和截止时刻。
+message TemplateRule {
+  string book_id = 1;
+  string source_version = 2;
+  string item_id = 3;
+  repeated string object_ids = 4;
+  string until = 5;
+}
+
+// 企业端只展示已审核的对象，不下发管理者身份。
+message TemplateObject {
+  string id = 1;
+  string name = 2;
+  string kind = 3;
+  string group = 4;
+}
+
+// 真实业务动作及可选对象。
+message TemplateItem {
+  string id = 1;
+  string name = 2;
+  repeated TemplateObject objects = 3;
+  string resource = 4;
+  string action = 5;
+  repeated TemplateField fields = 6;
+  repeated string states = 7;
+  string flow = 8;
+  string node = 9;
+}
+
+// 可转授权限中的字段名称与核准操作。
+message TemplateField {
+  string name = 1;
+  repeated string uses = 2;
+}
+
+// 账套核准目录的独立版本。
+message TemplateCatalog {
+  string book_id = 1;
+  string source_version = 2;
+  repeated TemplateItem items = 3;
+}
+
+// 历史版本只读，不作为当前授权。
+message TemplateHistory {
+  int64 version = 1;
+  string reason = 2;
+  string action = 3;
+  string at = 4;
+  repeated TemplateRule rules = 5;
+}
+
+// 本次读取的版本摘要包含角色、目录、可转授业务和核准依据。
+message RoleTemplate {
+  Role role = 1;
+  repeated TemplateCatalog catalogs = 2;
+  repeated TemplateRule current = 3;
+  repeated TemplateRule copyable = 4;
+  repeated TemplateRule defaults = 5;
+  string default_version = 6;
+  repeated TemplateHistory history = 7;
+  string revision = 8;
+}
+
+// EDIT、COPY 与 RESTORE 共用预览和确认，复制必须绑定源版本。
+message TemplateChange {
+  uint32 role_id = 1;
+  int64 expected_version = 2;
+  string revision = 3;
+  string action = 4;
+  uint32 source_id = 5;
+  string source_revision = 6;
+  repeated TemplateRule rules = 7;
+  string reason = 8;
+  string request_key = 9;
+  int64 guard_version = 10;
+}
+
+// 确认前展示涉及人数、账套数、范围数、在途任务数、规则数。
+message TemplateImpact {
+  int64 members = 1;
+  int64 books = 2;
+  int64 ranges = 3;
+  int64 tasks = 4;
+  int64 rules = 5;
+  int64 guard_version = 6;
+  repeated TemplateRule after = 7;
+}

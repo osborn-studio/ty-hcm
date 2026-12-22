@@ -1,0 +1,120 @@
+package directory
+
+import (
+	"context"
+	"errors"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
+	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// Workflow 对应一次当前登录的流程请求。
+type Workflow struct {
+	Endpoint string         // 后端固定接口名
+	User     identity.Actor // 原登录与选账代次
+	Editor   UserEditor     // 配置权限复验和 Holo 操作入口
+}
+
+// workSession 所有候选人和个人权限均取自同一事务。
+type workSession struct {
+	subject     identity.Actor // 已登录的目录身份
+	leaderCodes []string       // 只供已核验的负责人调整使用
+	roles.Editor
+	delegates     []flow.Delegation     // 真实已批委托
+	delegationIDs map[string]int64      // 委托原件索引
+	files         map[string]workFile   // 已核准材料
+	history       orgHistory            // 同一账套组织基线
+	ctx           context.Context       // 只在当前事务中使用
+	team          scopeproof.Team       // 当前企业有效身份和权限
+	me            *scopeproof.Colleague // 本人核实身份，可为空
+	config        bool                  // 本次核准配置资格
+	rules         []*workRule           // 已发布版本
+}
+
+// run 规则配置复用全企业管理资格，业务访问另行授权。
+func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSession) error) error {
+	a := w.Editor.Actor
+	if !w.User.ContextCurrent() || !a.SelectionEnabled || a.Choice == nil || config && !a.Admin {
+		return ErrForbidden
+	}
+	op := roles.AccountOperation{Write: write, Run: func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
+		x := &workSession{subject: w.User, ctx: viewer.NewSystemViewerContext(ctx), Editor: roles.Editor{Tx: tx, Actor: a, AccountSnapshot: s}}
+		if err := x.begin(w, config); err != nil {
+			return err
+		}
+		return fn(x)
+	}}
+	run := w.Editor.Access.WithWork
+	if config {
+		run = w.Editor.Access.WithAccounts
+	}
+	err := workError(run(ctx, a, op))
+	if errors.Is(err, ErrForbidden) {
+		return w.refusal(ctx)
+	}
+	return err
+}
+
+// begin 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
+func (x *workSession) begin(w Workflow, config bool) error {
+	db, a := x.Tx.Client(), x.Actor
+	if err := identity.RecheckBook(x.ctx, db, w.User); err != nil {
+		return ErrForbidden
+	}
+	if err := x.checkAdmin(w, config); err != nil {
+		return err
+	}
+	k := scopeproof.Key{TenantID: a.TenantID, BookID: a.BookID, MembershipID: a.MembershipID, UserID: a.UserID, Epoch: a.Epoch, Choice: a.Choice, At: x.Now}
+	var err error
+	if x.team, err = scopeproof.TeamAt(x.ctx, db, k); err != nil {
+		return err
+	}
+	x.me = x.team.Members[a.MembershipID]
+	if err = x.loadTree(); err != nil {
+		return err
+	}
+	if err = x.loadRules(); err != nil {
+		return err
+	}
+	return x.sources()
+}
+
+// workError 只暴露稳定业务错误，不向调用人回传数据库原文。
+func workError(err error) error {
+	var e flow.BizException
+	if !errors.As(err, &e) {
+		return err
+	}
+	switch e {
+	case flow.ErrForbidden:
+		return ErrForbidden
+	case flow.ErrInvalid, flow.ErrIncomplete:
+		return ErrInvalid
+	default:
+		return ErrConflict
+	}
+}
+
+// workActor 不从表单读取账号或人员键。
+func workActor(m *scopeproof.Colleague) flow.Actor {
+	if m == nil {
+		return flow.Actor{}
+	}
+	return flow.Actor{MemberID: m.MembershipID, PersonKey: m.Person, BindingID: m.BindingID}
+}
+
+// checkAdmin 核对配置资格。
+func (x *workSession) checkAdmin(w Workflow, config bool) error {
+	a := x.Actor
+	if a.Admin {
+		err := w.Editor.authority(x.ctx, x.Tx, &command{kind: "user", op: Operation{ID: a.UserID}}, true)
+		if err != nil && config {
+			return err
+		}
+		x.config = err == nil
+	}
+	return nil
+}
