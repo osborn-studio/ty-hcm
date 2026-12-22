@@ -1,0 +1,81 @@
+// Package server 在本机监听 Kratos HTTP 服务。
+package server
+
+import (
+	"log"
+	"os"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-kratos/kratos/v2/middleware/recovery"
+	"github.com/go-kratos/kratos/v2/transport/http"
+	admin "go-wind-admin/api/gen/go/admin/service/v1"
+	"go-wind-admin/app/admin/service/internal/service"
+	stdhttp "net/http"
+)
+
+// NewHTTP 只注册由 Protobuf 导出的接口。
+func NewHTTP(svc *service.Platform) *http.Server {
+	addr := "127.0.0.1:7788"
+	filter := limit
+	if svc.Directory() != nil {
+		if port, e := strconv.ParseUint(os.Getenv("PLAT_DIRECTORY_PORT"), 10, 16); e == nil && port > 0 {
+			addr = "127.0.0.1:" + strconv.FormatUint(port, 10)
+		}
+		if !svc.Workspace() {
+			filter = directoryOnly
+		}
+	}
+	s := http.NewServer(http.Address(addr), http.Timeout(10*time.Second),
+		http.Middleware(recovery.Recovery()), http.Filter(filter))
+	registerDirectory(s, svc)
+	admin.RegisterHcmPlatformHTTPServer(s, svc)
+	// 人员入口只在已启用选账的整合服务上注册。
+	if svc.Directory() != nil && svc.BooksEnabled() {
+		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
+	}
+	return s
+}
+
+// registerDirectory 选账模式独立启用共享的企业入口。
+func registerDirectory(s *http.Server, svc *service.Platform) {
+	if d := svc.Directory(); d != nil {
+		admin.RegisterPlatformDirectoryHTTPServer(s, d)
+		if svc.BooksEnabled() {
+			admin.RegisterEnterpriseBooksHTTPServer(s, svc)
+			admin.RegisterEnterpriseRolesHTTPServer(s, svc)
+			admin.RegisterEnterpriseUsersHTTPServer(s, svc)
+			admin.RegisterEnterpriseOrgHTTPServer(s, svc)
+			admin.RegisterEnterpriseAccessHTTPServer(s, svc)
+			admin.RegisterEnterpriseWorkflowHTTPServer(s, svc)
+		}
+	}
+}
+
+// directoryOnly 隔离实例仅开放通用管理和基础登录，不公开旧 HR 操作。
+func directoryOnly(next stdhttp.Handler) stdhttp.Handler {
+	limited := limit(next)
+	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		if strings.HasPrefix(r.URL.Path, "/admin/v1/hcm/") || path.Clean(r.URL.Path) != r.URL.Path {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(stdhttp.StatusNotFound)
+			_, _ = w.Write([]byte(`{"code":404,"reason":"NOT_AVAILABLE"}`))
+			return
+		}
+		limited.ServeHTTP(w, r)
+	})
+}
+
+// 限制消息体，禁止缓存身份与权限。只记录 HTTP 方法和受控路径。
+func limit(next stdhttp.Handler) stdhttp.Handler {
+	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !limitPersonnelBody(w, r) {
+			return
+		}
+		log.Printf("PLAT %s bytes=%d", r.Method, r.ContentLength)
+		next.ServeHTTP(w, r)
+	})
+}

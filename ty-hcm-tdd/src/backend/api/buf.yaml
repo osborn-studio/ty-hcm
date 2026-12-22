@@ -1,0 +1,6 @@
+version: v2
+modules:
+  - path: protos
+    excludes:
+      - protos/permission
+  - path: third_party

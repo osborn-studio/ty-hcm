@@ -1,0 +1,68 @@
+// 已提交的投递意图和回执落库分属两个事务。中断时按原号查实。
+package directory
+
+import (
+	"context"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
+)
+
+// entryDelivery 仅来自已提交的本次新尝试，重放不能创建。
+type entryDelivery struct {
+	caseID    int64           // 原单
+	command   *ent.HcmCommand // 处置命令
+	state     flow.Execution  // 已登记尝试
+	processor EntryProcessor  // 原服务
+}
+
+// deliverEntry 不在提交前发出。回执事务不明时，仍以已登记的待核状态响应。
+func (w Workflow) deliverEntry(ctx context.Context, d *entryDelivery, accepted *api.PersonnelApprovalReceipt) *api.PersonnelApprovalReceipt {
+	var out *api.PersonnelApprovalReceipt
+	err := w.run(ctx, false, true, func(x *workSession) error {
+		var err error
+		out, err = x.sendEntry(d)
+		return err
+	})
+	if err != nil {
+		return accepted
+	}
+	return out
+}
+
+// sendEntry 重新核验提交的唯一尝试及其依赖，防止二次派发。
+func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt, error) {
+	t, err := x.executionTicket(d.caseID)
+	if err != nil {
+		return nil, err
+	}
+	if t.current != d.state || !t.entryOperator("DISPATCH") {
+		return nil, ErrConflict
+	}
+	t.processor = d.processor
+	if err = t.inspectEntry("DISPATCH"); err != nil {
+		return nil, err
+	}
+	// 批准后至投递之间任一资格变更均阻止首次发送。
+	if t.entryIssue() != "" {
+		return nil, ErrConflict
+	}
+	return t.receiveEntry(d.command, "DISPATCH")
+}
+
+// receiveEntry 处理错误使本次事务回滚，不能把断连推断为未生效。
+func (t *entryExecution) receiveEntry(cmd *ent.HcmCommand, mode string) (*api.PersonnelApprovalReceipt, error) {
+	r, err := t.handleEntry(mode)
+	if err != nil {
+		return nil, err
+	}
+	result, err := per.ReconcileEntry(t.current, r)
+	if err != nil {
+		return nil, err
+	}
+	if err = t.saveEntry(cmd, result.Next); err != nil {
+		return nil, err
+	}
+	return t.receipt(), nil
+}

@@ -1,0 +1,127 @@
+// 人事审批沿用平台企业锁、管理资格和固定规则，只读取入职表单版本。
+package directory
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmflowrule"
+	"time"
+	// 复用已有流程规则和受控来源。
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+)
+
+// PersonnelRules 仅核准企业配置人员可读规则。
+func (w Workflow) PersonnelRules(ctx context.Context, _ *api.Empty) (*api.WorkRules, error) {
+	out := &api.WorkRules{}
+	err := w.run(ctx, true, false, func(x *workSession) error {
+		rules, err := x.approvalRules()
+		if err != nil {
+			return err
+		}
+		// 读取同一配置版本的规则视图。
+		out.Guard = x.Guard
+		for _, r := range rules {
+			out.Rules = append(out.Rules, r.view())
+		}
+		return nil
+	})
+	return out, err
+}
+
+// approvalRules 规则列表不混入原组织单。当前和旧版本按行标识区分。
+func (x *workSession) approvalRules() ([]*workRule, error) {
+	a := x.Actor
+	rows, err := x.Tx.HcmFlowRule.Query().Where(hcmflowrule.TenantID(int64(a.TenantID)), hcmflowrule.BookID(a.BookID),
+		hcmflowrule.BusinessCode("PER"), hcmflowrule.FormKey("entry")).Order(ent.Desc(hcmflowrule.FieldID)).All(x.ctx)
+	if err != nil {
+		return nil, err
+	}
+	var list []*workRule
+	// 不忽略缺损的已发布版本。
+	for _, row := range rows {
+		r := flow.Rule{TenantID: a.TenantID, BookID: a.BookID, CompanyKey: row.CompanyKey, BusinessCode: "PER", FormKey: "entry", Start: row.ValidFrom, End: row.ValidUntil}
+		if json.Unmarshal(row.ScopeSpec, &r.Scope) != nil || len(r.Scope) != 1 || json.Unmarshal(row.Nodes, &r.Nodes) != nil || flow.CheckRule(r, nil) != nil {
+			return nil, ErrConflict
+		}
+		list = append(list, &workRule{row: row, rule: r})
+	}
+	return list, nil
+}
+
+// PublishPersonnelRule 管理资格与审批资格分开验证。
+func (w Workflow) PublishPersonnelRule(ctx context.Context, in *api.PersonnelRuleRequest) (*api.FixedRule, error) {
+	var out *api.FixedRule
+	err := w.run(ctx, true, true, func(x *workSession) error {
+		var err error
+		out, err = x.publishApproval(in)
+		return err
+	})
+	return out, err
+}
+
+// publishApproval 仅接受人事管理人从授权来源定位的门店。
+func (x *workSession) publishApproval(in *api.PersonnelRuleRequest) (*api.FixedRule, error) {
+	q, s := in.GetChange(), in.GetSource()
+	r := q.GetRule()
+	if r == nil || s == nil || r.Business != "PER" || r.ObjectId != s.ObjectId || r.Id != 0 || r.Name != "" || r.Revision != 0 || !orgText(q.Reason) {
+		return nil, ErrInvalid
+	}
+	company, store, err := x.approvalCompany(s)
+	if err != nil {
+		return nil, err
+	}
+	// 同一公司和门店只允许一个有效审批窗口。
+	rules, err := x.approvalRules()
+	if err != nil {
+		return nil, err
+	}
+	req := x.request("PER_RULE", q.RequestKey, "entry:"+orgDigest(company, store)[:40], in)
+	return x.releaseApproval(q, req, company, rules)
+}
+
+// approvalCompany 以核准来源反查法人，防止伪造公司或跨店配置。
+func (x *workSession) approvalCompany(s *api.PersonnelMatchRequest) (string, string, error) {
+	store := x.entryStore(s.ObjectId)
+	v, err := per.RecordID(s.SourceVersion)
+	if store == "" || !matchKey(s.SourceKey) || s.TraceId != "" || err != nil || fmt.Sprint(v) != s.SourceVersion {
+		return "", "", ErrInvalid
+	}
+	loc, err := time.LoadLocation(x.team.Book.TimeZone)
+	if err != nil {
+		return "", "", err
+	}
+	// 规则发布日按业务账套时区计算。
+	day, err := time.Parse(time.DateOnly, x.Now.In(loc).Format(time.DateOnly))
+	if err != nil {
+		return "", "", err
+	}
+	src := perstore.Lookup{Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID, Day: day, Store: store, Key: s.SourceKey, Version: v}
+	company, _, err := src.DraftSource(x.ctx, x.Tx.Client())
+	return company, store, err
+}
+
+// entryStore 解析企业核准目录中的人工入职门店。
+func (x *workSession) entryStore(id string) string {
+	var key string
+	for _, it := range personnelItems(x.team.Catalog) {
+		if it.Action != "entry" {
+			continue
+		}
+		for _, o := range it.Objects {
+			// 门店与范围键必须唯一。
+			if o.ID != id || o.Kind != "STORE" || o.Group != "" {
+				continue
+			}
+			if key != "" && key != o.Key {
+				return ""
+			}
+			key = o.Key
+		}
+	}
+	return key
+}

@@ -1,0 +1,4725 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: ""
+    version: 0.0.1
+paths:
+    /admin/v1/books:
+        get:
+            tags:
+                - EnterpriseBooks
+            description: 当前登录的可用账套及开账核准项
+            operationId: EnterpriseBooks_ListBooks
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BookList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - EnterpriseBooks
+            description: 按已核准组织及首管新开账套
+            operationId: EnterpriseBooks_OpenBook
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BookOpening'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/BookOption'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/books/select:
+        post:
+            tags:
+                - EnterpriseBooks
+            description: 切换登录上下文并轮换当前会话
+            operationId: EnterpriseBooks_SelectBook
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/BookSelection'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/TokenReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/apply:
+        post:
+            tags:
+                - EnterpriseAccess
+            operationId: EnterpriseAccess_ApplyDirect
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/mine:
+        get:
+            tags:
+                - EnterpriseAccess
+            operationId: EnterpriseAccess_ListMyAccess
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyAccess'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/panel:
+        get:
+            tags:
+                - EnterpriseAccess
+            operationId: EnterpriseAccess_ReadAccess
+            parameters:
+                - name: userId
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AccessPanel'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/preview:
+        post:
+            tags:
+                - EnterpriseAccess
+            operationId: EnterpriseAccess_PreviewDirect
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/simulate:
+        post:
+            tags:
+                - EnterpriseAccess
+            operationId: EnterpriseAccess_Simulate
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AccessSimulation'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AccessDecision'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/use:
+        post:
+            tags:
+                - EnterpriseAccess
+            operationId: EnterpriseAccess_UseAccess
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AccessRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AccessResult'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-org/apply:
+        post:
+            tags:
+                - EnterpriseOrg
+            operationId: EnterpriseOrg_ApplyOrg
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OrgApplication'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-org/intent/apply:
+        post:
+            tags:
+                - EnterpriseOrg
+            operationId: EnterpriseOrg_ApplyIntent
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OrgIntent'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-org/intent/preview:
+        post:
+            tags:
+                - EnterpriseOrg
+            description: 业务人员提出变更，办理方式由服务端决定。
+            operationId: EnterpriseOrg_PreviewIntent
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OrgIntent'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OrgDecision'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-org/preview:
+        post:
+            tags:
+                - EnterpriseOrg
+            operationId: EnterpriseOrg_PreviewOrg
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OrgApplication'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OrgReview'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-org/tree:
+        get:
+            tags:
+                - EnterpriseOrg
+            operationId: EnterpriseOrg_ReadTree
+            parameters:
+                - name: day
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OrgTree'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-org/visible-tree:
+        get:
+            tags:
+                - EnterpriseOrg
+            description: 按当前账号与账套的目录权限独立读取，不能用该响应提交变更。
+            operationId: EnterpriseOrg_ReadVisibleTree
+            parameters:
+                - name: day
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/VisibleOrgTree'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/approvals/change:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_ChangePersonnelApproval
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelApprovalAction'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/approvals/desk:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PersonnelApprovalDesk
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeskQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkDesk'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/approvals/preview:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PreviewPersonnelApproval
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelApprovalAction'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/approvals/publish:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PublishPersonnelRule
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelRuleRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FixedRule'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/approvals/rules:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PersonnelRules
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/Empty'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkRules'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/capabilities:
+        get:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PersonnelCapabilities
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelCapabilitiesReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/create:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_CreatePersonnelDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/download:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_DownloadPersonnelMaterial
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelDownloadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelMaterialBody'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/preview:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PreviewPersonnelDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/read:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_ReadPersonnelDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/save:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_SavePersonnelDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/upload:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_UploadPersonnelMaterial
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelUploadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/void:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_VoidPersonnelDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/match:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_MatchPersonnel
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelMatchRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelMatchReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/pending:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PendingPersonnel
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelMatchRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelMatchReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/roster/detail:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PersonnelDetail
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelRosterTarget'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelRosterReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/roster/list:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_PersonnelRoster
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelRosterQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelRosterReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/roster/note:
+        post:
+            tags:
+                - EnterprisePersonnel
+            operationId: EnterprisePersonnel_SavePersonnelNote
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelNoteRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelRosterItem'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-roles:
+        get:
+            tags:
+                - EnterpriseRoles
+            description: 按企业列出定义及业务版本
+            operationId: EnterpriseRoles_ListDefinitions
+            parameters:
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: query
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RoleList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-roles/apply:
+        post:
+            tags:
+                - EnterpriseRoles
+            description: 明确确认并返回受理版本
+            operationId: EnterpriseRoles_ApplyDefinition
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RoleChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Role'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-roles/preview:
+        post:
+            tags:
+                - EnterpriseRoles
+            description: 预览角色生命周期变更
+            operationId: EnterpriseRoles_PreviewDefinition
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RoleChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RoleImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-roles/template:
+        get:
+            tags:
+                - EnterpriseRoles
+            description: 读取角色模板与历史版本
+            operationId: EnterpriseRoles_ReadTemplate
+            parameters:
+                - name: roleId
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RoleTemplate'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-roles/template/apply:
+        post:
+            tags:
+                - EnterpriseRoles
+            description: 确认业务版本并保存审计
+            operationId: EnterpriseRoles_ApplyTemplate
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/TemplateChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/TemplateImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-roles/template/preview:
+        post:
+            tags:
+                - EnterpriseRoles
+            description: 预览整批权限调整及引用
+            operationId: EnterpriseRoles_PreviewTemplate
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/TemplateChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/TemplateImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/editor:
+        get:
+            tags:
+                - EnterpriseUsers
+            description: 当前准入信息、人员历史与分配摘要
+            operationId: EnterpriseUsers_ReadEditor
+            parameters:
+                - name: userId
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UserEditor'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/editor/apply:
+        post:
+            tags:
+                - EnterpriseUsers
+            description: 对相同申请确认一次，资料和授权变化在一个事务中生效
+            operationId: EnterpriseUsers_ApplyEditor
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UserEdit'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/editor/preview:
+        post:
+            tags:
+                - EnterpriseUsers
+            description: 只试算当前申请，不提交任何用户变更
+            operationId: EnterpriseUsers_PreviewEditor
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UserEdit'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UserEditImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/change:
+        post:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowChange
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/WorkAction'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/desk:
+        get:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowDesk
+            parameters:
+                - name: tab
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: snapshot
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkDesk'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/detail:
+        get:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowDetail
+            parameters:
+                - name: caseId
+                  in: query
+                  schema:
+                    type: string
+                - name: revision
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: requestKey
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkDetail'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/events:
+        get:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowEvents
+            parameters:
+                - name: caseId
+                  in: query
+                  schema:
+                    type: string
+                - name: revision
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: requestKey
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkEvents'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/file:
+        post:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowFile
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/WorkQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkFile'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/preview:
+        post:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowPreview
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/WorkAction'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkPreview'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/rules:
+        get:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowRules
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WorkRules'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-workflow/save-rule:
+        post:
+            tags:
+                - EnterpriseWorkflow
+            operationId: EnterpriseWorkflow_WorkflowSaveRule
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RuleChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FixedRule'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/account-people:
+        get:
+            tags:
+                - HcmPlatform
+            description: 可关联的已核准人员
+            operationId: HcmPlatform_ListAccountPeople
+            parameters:
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: query
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AccountPeople'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/accounts:
+        get:
+            tags:
+                - HcmPlatform
+            description: 企业账号分页
+            operationId: HcmPlatform_ListAccounts
+            parameters:
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: query
+                  in: query
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  schema:
+                    type: string
+                - name: roleId
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AccountList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/accounts/change:
+        post:
+            tags:
+                - HcmPlatform
+            description: 确认预览中已冻结的操作
+            operationId: HcmPlatform_ChangeAccount
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AccountConfirm'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AccountReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/accounts/preview:
+        post:
+            tags:
+                - HcmPlatform
+            description: 复核账号变更影响
+            operationId: HcmPlatform_PreviewAccount
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AccountChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AccountImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/accounts/{id}:
+        get:
+            tags:
+                - HcmPlatform
+            description: 账号详情与当前绑定
+            operationId: HcmPlatform_GetAccount
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Account'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/administrators:
+        get:
+            tags:
+                - HcmPlatform
+            description: 在当前管理范围核对人员与接替缺口。恢复仅限受控运维命令。
+            operationId: HcmPlatform_GetAdminStatus
+            parameters:
+                - name: userId
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AdminStatus'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/administrators/change:
+        post:
+            tags:
+                - HcmPlatform
+            operationId: HcmPlatform_ChangeAdmin
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AdminConfirm'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AdminReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/administrators/preview:
+        post:
+            tags:
+                - HcmPlatform
+            operationId: HcmPlatform_PreviewAdmin
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AdminInput'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AdminImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/allocations:
+        get:
+            tags:
+                - HcmPlatform
+            description: 数据权限按本次获权的唯一账套核对。
+            operationId: HcmPlatform_GetAllocation
+            parameters:
+                - name: roleId
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: userId
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AllocationView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/allocations/change:
+        post:
+            tags:
+                - HcmPlatform
+            operationId: HcmPlatform_ChangeAllocation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AllocationConfirm'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AllocationReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/allocations/preview:
+        post:
+            tags:
+                - HcmPlatform
+            operationId: HcmPlatform_PreviewAllocation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AllocationInput'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AllocationImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/my-scopes:
+        get:
+            tags:
+                - HcmPlatform
+            operationId: HcmPlatform_MyScopes
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonalScopes'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/roles:
+        get:
+            tags:
+                - HcmPlatform
+            description: 企业角色分页
+            operationId: HcmPlatform_ListRoles
+            parameters:
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: query
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RoleList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/roles/change:
+        post:
+            tags:
+                - HcmPlatform
+            description: 确认角色变化
+            operationId: HcmPlatform_ChangeRole
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RoleChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Role'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/roles/preview:
+        post:
+            tags:
+                - HcmPlatform
+            description: 预览角色变化
+            operationId: HcmPlatform_PreviewRole
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RoleChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RoleImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/login:
+        post:
+            tags:
+                - HcmPlatform
+            description: 平台登录
+            operationId: HcmPlatform_Login
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/LoginRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/TokenReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/logout:
+        post:
+            tags:
+                - HcmPlatform
+            description: 退出当前会话
+            operationId: HcmPlatform_Logout
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/Empty'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Empty'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/me:
+        get:
+            tags:
+                - HcmPlatform
+            description: 本人信息
+            operationId: HcmPlatform_Me
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Profile'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/org-units:
+        get:
+            tags:
+                - PlatformDirectory
+            description: 查询组织
+            operationId: PlatformDirectory_ListOrgUnits
+            parameters:
+                - name: page
+                  in: query
+                  description: 从一开始的页码
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  description: 每页条数
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: keyword
+                  in: query
+                  description: 名称或编码
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  description: 过滤启用状态
+                  schema:
+                    type: string
+                - name: orgUnitId
+                  in: query
+                  description: 组织及下级
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: all
+                  in: query
+                  description: 授权范围内的完整候选列表
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - PlatformDirectory
+            description: 新增组织
+            operationId: PlatformDirectory_CreateOrgUnit
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/org-units/{id}:
+        put:
+            tags:
+                - PlatformDirectory
+            description: 更新组织
+            operationId: PlatformDirectory_UpdateOrgUnit
+            parameters:
+                - name: id
+                  in: path
+                  description: 目标对象，创建时必须留空
+                  required: true
+                  schema:
+                    type: integer
+                    format: uint32
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/perm-codes:
+        get:
+            tags:
+                - HcmPlatform
+            description: 有效权限码
+            operationId: HcmPlatform_Permissions
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Codes'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/permissions:
+        get:
+            tags:
+                - PlatformDirectory
+            description: 查询权限
+            operationId: PlatformDirectory_ListPermissions
+            parameters:
+                - name: page
+                  in: query
+                  description: 从一开始的页码
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  description: 每页条数
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: keyword
+                  in: query
+                  description: 名称或编码
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  description: 过滤启用状态
+                  schema:
+                    type: string
+                - name: orgUnitId
+                  in: query
+                  description: 组织及下级
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: all
+                  in: query
+                  description: 授权范围内的完整候选列表
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/positions:
+        get:
+            tags:
+                - PlatformDirectory
+            description: 查询岗位
+            operationId: PlatformDirectory_ListPositions
+            parameters:
+                - name: page
+                  in: query
+                  description: 从一开始的页码
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  description: 每页条数
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: keyword
+                  in: query
+                  description: 名称或编码
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  description: 过滤启用状态
+                  schema:
+                    type: string
+                - name: orgUnitId
+                  in: query
+                  description: 组织及下级
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: all
+                  in: query
+                  description: 授权范围内的完整候选列表
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - PlatformDirectory
+            description: 新增岗位
+            operationId: PlatformDirectory_CreatePosition
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/positions/{id}:
+        put:
+            tags:
+                - PlatformDirectory
+            description: 更新岗位
+            operationId: PlatformDirectory_UpdatePosition
+            parameters:
+                - name: id
+                  in: path
+                  description: 目标对象，创建时必须留空
+                  required: true
+                  schema:
+                    type: integer
+                    format: uint32
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/refresh-token:
+        post:
+            tags:
+                - HcmPlatform
+            description: 轮换登录会话
+            operationId: HcmPlatform_Refresh
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RefreshRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/TokenReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/roles:
+        get:
+            tags:
+                - PlatformDirectory
+            description: 查询角色
+            operationId: PlatformDirectory_ListRoles
+            parameters:
+                - name: page
+                  in: query
+                  description: 从一开始的页码
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  description: 每页条数
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: keyword
+                  in: query
+                  description: 名称或编码
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  description: 过滤启用状态
+                  schema:
+                    type: string
+                - name: orgUnitId
+                  in: query
+                  description: 组织及下级
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: all
+                  in: query
+                  description: 授权范围内的完整候选列表
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - PlatformDirectory
+            description: 新增角色
+            operationId: PlatformDirectory_CreateRole
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/roles/{id}:
+        put:
+            tags:
+                - PlatformDirectory
+            description: 更新角色
+            operationId: PlatformDirectory_UpdateRole
+            parameters:
+                - name: id
+                  in: path
+                  description: 目标对象，创建时必须留空
+                  required: true
+                  schema:
+                    type: integer
+                    format: uint32
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/routes:
+        get:
+            tags:
+                - HcmPlatform
+            description: 当前可用路由
+            operationId: HcmPlatform_Menu
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Routes'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/users:
+        get:
+            tags:
+                - PlatformDirectory
+            description: 查询用户
+            operationId: PlatformDirectory_ListUsers
+            parameters:
+                - name: page
+                  in: query
+                  description: 从一开始的页码
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  description: 每页条数
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: keyword
+                  in: query
+                  description: 名称或编码
+                  schema:
+                    type: string
+                - name: status
+                  in: query
+                  description: 过滤启用状态
+                  schema:
+                    type: string
+                - name: orgUnitId
+                  in: query
+                  description: 组织及下级
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: all
+                  in: query
+                  description: 授权范围内的完整候选列表
+                  schema:
+                    type: boolean
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - PlatformDirectory
+            description: 新增用户
+            operationId: PlatformDirectory_CreateUser
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/users/{id}:
+        put:
+            tags:
+                - PlatformDirectory
+            description: 更新用户
+            operationId: PlatformDirectory_UpdateUser
+            parameters:
+                - name: id
+                  in: path
+                  description: 目标对象，创建时必须留空
+                  required: true
+                  schema:
+                    type: integer
+                    format: uint32
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DirectoryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+components:
+    schemas:
+        AccessCase:
+            type: object
+            properties:
+                id:
+                    type: string
+                itemId:
+                    type: string
+                objectId:
+                    type: string
+                title:
+                    type: string
+                day:
+                    type: string
+                state:
+                    type: string
+                download:
+                    type: boolean
+            description: 可核查的对象由服务端核准，敏感值不随模拟请求或菜单进入浏览器。
+        AccessDecision:
+            type: object
+            properties:
+                allowed:
+                    type: boolean
+                reason:
+                    type: string
+                origin:
+                    $ref: '#/components/schemas/AccessOrigin'
+                at:
+                    type: string
+                auditId:
+                    type: string
+            description: 只返回可审计判定及来源，绝不返回敏感字段的值。
+        AccessOrigin:
+            type: object
+            properties:
+                source:
+                    type: string
+                sourceId:
+                    type: string
+                label:
+                    type: string
+                itemId:
+                    type: string
+                objectId:
+                    type: string
+                until:
+                    type: string
+            description: 当前已经生效的授权来源，单独区分角色与个人。
+        AccessPanel:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+                bookId:
+                    type: string
+                timeZone:
+                    type: string
+                guardVersion:
+                    type: string
+                revision:
+                    type: string
+                catalog:
+                    $ref: '#/components/schemas/TemplateCatalog'
+                direct:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DirectRecord'
+                cases:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AccessCase'
+                current:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AccessOrigin'
+            description: 办理界面使用同一企业快照，变更与模拟相互独立。
+        AccessRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+            description: 真实访问只允许指定原对象，禁止代入其他成员身份。
+        AccessResult:
+            type: object
+            properties:
+                decision:
+                    $ref: '#/components/schemas/AccessDecision'
+                text:
+                    type: string
+                filename:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+            description: 文件只在本人实时通过下载鉴权后返回，传输层为 Base64。
+        AccessSimulation:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+                caseId:
+                    type: string
+                at:
+                    type: string
+            description: 模拟的对象和业务日期来自已核案例，at 是可选的核验时刻。
+        Account:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: uint32
+                username:
+                    type: string
+                realname:
+                    type: string
+                status:
+                    type: string
+                version:
+                    type: string
+                roles:
+                    type: array
+                    items:
+                        type: string
+                personKey:
+                    type: string
+                startAt:
+                    type: string
+                endAt:
+                    type: string
+                boundAt:
+                    type: string
+                assignments:
+                    type: string
+                    description: 当前管理账套中未结束的角色分配数，包含预约分配。
+        AccountChange:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: uint32
+                action:
+                    type: string
+                requestKey:
+                    type: string
+                reason:
+                    type: string
+                expectedVersion:
+                    type: string
+                username:
+                    type: string
+                realname:
+                    type: string
+                password:
+                    type: string
+                personKey:
+                    type: string
+            description: 仅新增可提供平台加密口令。关联和换绑须从已获准人员中选择。
+        AccountConfirm:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: uint32
+                action:
+                    type: string
+                requestKey:
+                    type: string
+                ticket:
+                    type: string
+            description: 账号确认不能替换预览内容。
+        AccountImpact:
+            type: object
+            properties:
+                ticket:
+                    type: string
+                guardVersion:
+                    type: string
+                action:
+                    type: string
+                username:
+                    type: string
+                realname:
+                    type: string
+                status:
+                    type: string
+                previousPerson:
+                    type: string
+                nextPerson:
+                    type: string
+                nextName:
+                    type: string
+                assignments:
+                    type: string
+                delegations:
+                    type: string
+                invalidateSessions:
+                    type: boolean
+                preservesAdmin:
+                    type: boolean
+        AccountList:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Account'
+                total:
+                    type: string
+        AccountPeople:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AccountPerson'
+                total:
+                    type: string
+        AccountPerson:
+            type: object
+            properties:
+                personKey:
+                    type: string
+                name:
+                    type: string
+            description: 同名人员通过稳定键区别，核准依据只在服务端使用。
+        AccountReceipt:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: uint32
+                status:
+                    type: string
+                version:
+                    type: string
+                bound:
+                    type: boolean
+                action:
+                    type: string
+            description: 确认返回受理版本。界面另行回读当前可见详情。
+        AdminConfirm:
+            type: object
+            properties:
+                action:
+                    type: string
+                userId:
+                    type: integer
+                    format: uint32
+                requestKey:
+                    type: string
+                ticket:
+                    type: string
+        AdminImpact:
+            type: object
+            properties:
+                ticket:
+                    type: string
+                action:
+                    type: string
+                bookName:
+                    type: string
+                username:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                gapBefore:
+                    type: string
+                gapAfter:
+                    type: string
+                guardVersion:
+                    type: string
+                personName:
+                    type: string
+                personKey:
+                    type: string
+        AdminInput:
+            type: object
+            properties:
+                action:
+                    type: string
+                userId:
+                    type: integer
+                    format: uint32
+                from:
+                    type: string
+                until:
+                    type: string
+                reason:
+                    type: string
+                guardVersion:
+                    type: string
+                requestKey:
+                    type: string
+            description: ADD 为其他核准人员增设管理权。HANDOVER 由本人交给已获权的接替人。REMOVE 撤下指定人。
+        AdminReceipt:
+            type: object
+            properties:
+                action:
+                    type: string
+                guardVersion:
+                    type: string
+                released:
+                    type: boolean
+        AdminStatus:
+            type: object
+            properties:
+                bookName:
+                    type: string
+                guardVersion:
+                    type: string
+                actorUntil:
+                    type: string
+                gapAt:
+                    type: string
+                userId:
+                    type: integer
+                    format: uint32
+                username:
+                    type: string
+                windows:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AdminWindow'
+                actions:
+                    type: array
+                    items:
+                        type: string
+                ceilingUntil:
+                    type: string
+                personName:
+                    type: string
+                personKey:
+                    type: string
+                self:
+                    type: boolean
+            description: 返回本账套管理连续性和所选账号时段，不含其他管理员名单。
+        AdminWindow:
+            type: object
+            properties:
+                from:
+                    type: string
+                until:
+                    type: string
+        AllocationConfirm:
+            type: object
+            properties:
+                action:
+                    type: string
+                roleId:
+                    type: integer
+                    format: uint32
+                userId:
+                    type: integer
+                    format: uint32
+                requestKey:
+                    type: string
+                ticket:
+                    type: string
+        AllocationImpact:
+            type: object
+            properties:
+                ticket:
+                    type: string
+                guardVersion:
+                    type: string
+                before:
+                    type: array
+                    items:
+                        type: string
+                after:
+                    type: array
+                    items:
+                        type: string
+                members:
+                    type: string
+                rules:
+                    type: string
+                tasks:
+                    type: string
+                roleName:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                review:
+                    allOf:
+                        - $ref: '#/components/schemas/MemberScopeReview'
+                    description: 仅企业用户编辑的成员分配和撤回提供逐项核对。
+        AllocationInput:
+            type: object
+            properties:
+                action:
+                    type: string
+                roleId:
+                    type: integer
+                    format: uint32
+                userId:
+                    type: integer
+                    format: uint32
+                guardVersion:
+                    type: string
+                requestKey:
+                    type: string
+                reason:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                choices:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ScopeChoice'
+                sourceVersion:
+                    type: string
+        AllocationReceipt:
+            type: object
+            properties:
+                guardVersion:
+                    type: string
+                recordId:
+                    type: string
+                action:
+                    type: string
+        AllocationView:
+            type: object
+            properties:
+                roleId:
+                    type: integer
+                    format: uint32
+                userId:
+                    type: integer
+                    format: uint32
+                guardVersion:
+                    type: string
+                roleName:
+                    type: string
+                assigned:
+                    type: boolean
+                from:
+                    type: string
+                until:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ScopeItem'
+                sourceVersion:
+                    type: string
+                context:
+                    allOf:
+                        - $ref: '#/components/schemas/ScopeContext'
+                    description: 仅提供当前已复验的选账快照。
+        BookApproval:
+            type: object
+            properties:
+                approvalId:
+                    type: string
+                orgId:
+                    type: integer
+                    format: uint32
+                orgName:
+                    type: string
+                adminId:
+                    type: integer
+                    format: uint32
+                adminName:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                purpose:
+                    type: string
+                includeChildren:
+                    type: boolean
+                business:
+                    type: string
+            description: 只列出该开账人经批准可选的组织、首管和时段组合。
+        BookList:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BookOption'
+                selectedId:
+                    type: string
+                mustReselect:
+                    type: boolean
+                openings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BookApproval'
+            description: 未选中时 selected_id 为空，失效后即使余一也需重选。
+        BookOpening:
+            type: object
+            properties:
+                approvalId:
+                    type: string
+                code:
+                    type: string
+                name:
+                    type: string
+                requestKey:
+                    type: string
+                orgId:
+                    type: integer
+                    format: uint32
+                adminId:
+                    type: integer
+                    format: uint32
+                from:
+                    type: string
+                until:
+                    type: string
+            description: 开账必须匹配服务端批准记录，不能通过请求扩大授权。
+        BookOption:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                admin:
+                    type: boolean
+                    description: 当前会话是否在这个账套获准管理。
+                business:
+                    type: string
+                    description: 所选业务类别，未核实映射时省略。
+                organizationNames:
+                    type: array
+                    items:
+                        type: string
+                    description: 仅包含本人有权查看的有效映射节点名称。
+                scopeState:
+                    type: string
+                    description: READY 表示可显示，RESTRICTED 表示无权，UNAVAILABLE 表示暂时无法核实。
+                enterpriseManagement:
+                    type: boolean
+                    description: 具备共享配置资格，实际入口仍需当前菜单和操作授权。
+            description: 账套使用十进制字符串传递，防止浏览器丢失大整数精度。
+        BookSelection:
+            type: object
+            properties:
+                bookId:
+                    type: string
+            description: 当前会话选账，服务端全量复查。
+        Codes:
+            type: object
+            properties:
+                codes:
+                    type: array
+                    items:
+                        type: string
+        DeskQuery:
+            type: object
+            properties:
+                tab:
+                    type: string
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+                snapshot:
+                    type: string
+            description: 仅对经过可见性核验的数据分页。
+        DirectChange:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+                guardVersion:
+                    type: string
+                revision:
+                    type: string
+                requestKey:
+                    type: string
+                action:
+                    type: string
+                itemId:
+                    type: string
+                objectId:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                dateFrom:
+                    type: string
+                dateTo:
+                    type: string
+                reason:
+                    type: string
+                recordId:
+                    type: string
+                recordVersion:
+                    type: string
+            description: GRANT、DENY 均要求核准事项和对象，REVOKE 只接收原记录标识和版本。
+        DirectImpact:
+            type: object
+            properties:
+                action:
+                    type: string
+                itemName:
+                    type: string
+                objectName:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                tasks:
+                    type: string
+                affected:
+                    type: string
+                effect:
+                    type: string
+            description: 只描述待保存配置的影响，不用于展示模拟结果。
+        DirectReceipt:
+            type: object
+            properties:
+                id:
+                    type: string
+                version:
+                    type: string
+            description: 受理完成后只回读独立授权的编号与版本。
+        DirectRecord:
+            type: object
+            properties:
+                id:
+                    type: string
+                version:
+                    type: string
+                effect:
+                    type: string
+                itemId:
+                    type: string
+                objectId:
+                    type: string
+                itemName:
+                    type: string
+                objectName:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                dateFrom:
+                    type: string
+                dateTo:
+                    type: string
+                revokedAt:
+                    type: string
+                reason:
+                    type: string
+                status:
+                    type: string
+                revokeReason:
+                    type: string
+            description: 原受理号用于撤销，前端没有传入角色或任意字段的入口。
+        DirectoryChange:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    description: 目标对象，创建时必须留空
+                    format: uint32
+                data:
+                    allOf:
+                        - $ref: '#/components/schemas/DirectoryItem'
+                    description: 修改内容
+                updateMask:
+                    type: array
+                    items:
+                        type: string
+                    description: 更新字段
+                expectedVersion:
+                    type: string
+                    description: 编辑打开时的版本
+                requestKey:
+                    type: string
+                    description: 单次操作的唯一请求标识
+            description: 受控维护，更新必须显式声明改动范围。
+        DirectoryItem:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    description: 编号
+                    format: uint32
+                name:
+                    type: string
+                    description: 名称
+                code:
+                    type: string
+                    description: 编码
+                type:
+                    type: string
+                    description: 类别
+                status:
+                    type: string
+                    description: 状态
+                description:
+                    type: string
+                    description: 描述
+                parentId:
+                    type: integer
+                    description: 上级节点
+                    format: uint32
+                leaderId:
+                    type: integer
+                    description: 负责人
+                    format: uint32
+                orgUnitId:
+                    type: integer
+                    description: 所属组织
+                    format: uint32
+                sortOrder:
+                    type: integer
+                    description: 排序
+                    format: uint32
+                headcount:
+                    type: integer
+                    description: 编制数
+                    format: uint32
+                path:
+                    type: string
+                    description: 树路径
+                leaderName:
+                    type: string
+                    description: 负责人姓名
+                orgUnitName:
+                    type: string
+                    description: 组织名称
+                version:
+                    type: string
+                    description: 提交版本
+                isLegalEntity:
+                    type: boolean
+                    description: 是否法人
+                registrationNumber:
+                    type: string
+                    description: 注册编号
+                taxId:
+                    type: string
+                    description: 纳税标识
+                address:
+                    type: string
+                    description: 地址
+                phone:
+                    type: string
+                    description: 联系电话
+                email:
+                    type: string
+                    description: 电子邮箱
+                username:
+                    type: string
+                    description: 登录名
+                realname:
+                    type: string
+                    description: 用户姓名
+                password:
+                    type: string
+                    description: 传输加密的初始口令仅用于开户
+                orgUnitIds:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                    description: 成员组织
+                positionIds:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                    description: 成员岗位
+                roleIds:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                    description: 成员角色
+                permissionIds:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                    description: 角色权限
+                memberIds:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                    description: 成员账号
+                protected:
+                    type: boolean
+                    description: 受保护的身份
+                primaryPositionId:
+                    type: integer
+                    description: 主岗必须属于所选岗位集合，其余为兼岗。
+                    format: uint32
+            description: 组织、岗位、用户、角色和授权树的通用展示字段。每个资源仅接受声明的更新字段。
+        DirectoryList:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DirectoryItem'
+                    description: 数据行
+                total:
+                    type: string
+                    description: 分页前总数
+                rootCount:
+                    type: string
+                    description: 组织森林根数
+            description: 返回经过授权和筛选的集合。
+        DirectoryReceipt:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    description: 目标主键
+                    format: uint32
+                version:
+                    type: string
+                    description: 提交时的审计版本
+            description: 最小结果，明细通过列表按当前权限重新读取。
+        EditorAssignment:
+            type: object
+            properties:
+                roleId:
+                    type: integer
+                    format: uint32
+                from:
+                    type: string
+                until:
+                    type: string
+                revokedAt:
+                    type: string
+            description: 当前账套的未截止分配，包含已预约及预约撤回。
+        EditorBinding:
+            type: object
+            properties:
+                personKey:
+                    type: string
+                boundAt:
+                    type: string
+                endedAt:
+                    type: string
+            description: 仅提供已核验人员的稳定编号及身份区间。
+        Empty:
+            type: object
+            properties: {}
+            description: 无参数的登录态请求与空响应。
+        FixedRule:
+            type: object
+            properties:
+                id:
+                    type: string
+                business:
+                    type: string
+                objectId:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                nodes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FlowTarget'
+                revision:
+                    type: integer
+                    format: int32
+                name:
+                    type: string
+            description: 只支持预置表单及审批动作，不接收自定义流程脚本。
+        FlowTarget:
+            type: object
+            properties:
+                mode:
+                    type: string
+                personKey:
+                    type: string
+                roleId:
+                    type: integer
+                    format: uint32
+            description: 固定节点按角色、指定人员或主管解析。目标必须在同一企业。
+        GoogleProtobufAny:
+            type: object
+            properties:
+                '@type':
+                    type: string
+                    description: The type of the serialized message.
+            additionalProperties: true
+            description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        LoginRequest:
+            type: object
+            properties:
+                username:
+                    type: string
+                password:
+                    type: string
+                grant_type:
+                    type: string
+            description: 登录及续期沿用平台 authentication 的 JSON 字段。
+        MemberScopeLine:
+            type: object
+            properties:
+                itemId:
+                    type: string
+                    description: 核准事项编号。
+                itemName:
+                    type: string
+                    description: 核准事项名称。
+                objectId:
+                    type: string
+                    description: 核准对象编号。
+                objectName:
+                    type: string
+                    description: 核准对象名称。
+                group:
+                    type: string
+                    description: 该对象原可见的附属工资组限制，展示前仍需核对来源。
+                from:
+                    type: string
+                    description: 固定开始时刻，立即生效时为空。
+                until:
+                    type: string
+                    description: 不包含的实际截止。
+                dateFrom:
+                    type: string
+                    description: 首个业务日。
+                dateTo:
+                    type: string
+                    description: 末个业务日。
+                immediate:
+                    type: boolean
+                    description: 仅新授予且未指定开始时刻时为真。
+            description: 已获权的单个叶级条件，不携带授权原件主键。
+        MemberScopeReview:
+            type: object
+            properties:
+                context:
+                    allOf:
+                        - $ref: '#/components/schemas/ScopeContext'
+                    description: 核对时不写入动态判定时刻。
+                roleId:
+                    type: integer
+                    description: 目标角色。
+                    format: uint32
+                action:
+                    type: string
+                    description: 原申请动作。
+                sourceVersion:
+                    type: string
+                    description: 已复验的目录版本。
+                beforeRows:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/MemberScopeLine'
+                    description: 当前可编辑段。
+                afterRows:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/MemberScopeLine'
+                    description: 拟授范围。
+                beforeCount:
+                    type: integer
+                    description: 变更前的完整条件数。
+                    format: uint32
+                afterCount:
+                    type: integer
+                    description: 变更后的完整条件数。
+                    format: uint32
+            description: 每个角色一份核对结果，两侧均按原核准目录顺序。
+        MyAccess:
+            type: object
+            properties:
+                cases:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AccessCase'
+                total:
+                    type: string
+            description: 本人可访问的受控事项，按每条完整权限筛选。
+        OrgApplication:
+            type: object
+            properties:
+                approvalId:
+                    type: string
+                guardVersion:
+                    type: string
+                requestKey:
+                    type: string
+            description: 申请只能引用核准件。预览、确认使用同一请求号及企业版本。
+        OrgApproval:
+            type: object
+            properties:
+                approvalId:
+                    type: string
+                action:
+                    type: string
+                orgId:
+                    type: integer
+                    format: uint32
+                parentId:
+                    type: integer
+                    format: uint32
+                kind:
+                    type: string
+                name:
+                    type: string
+                code:
+                    type: string
+                brand:
+                    type: string
+                leaderId:
+                    type: integer
+                    format: uint32
+                mergeId:
+                    type: integer
+                    format: uint32
+                effectiveOn:
+                    type: string
+                reason:
+                    type: string
+            description: 核准件来自独立受控输入，客户端只能选择已批准事项。
+        OrgDecision:
+            type: object
+            properties:
+                review:
+                    $ref: '#/components/schemas/OrgReview'
+                route:
+                    type: string
+                issue:
+                    type: string
+                policyVersion:
+                    type: string
+            description: 只有重新核验仍为 DIRECT 的预览可以使用直存入口。
+        OrgDifference:
+            type: object
+            properties:
+                orgId:
+                    type: integer
+                    format: uint32
+                kind:
+                    type: string
+                before:
+                    type: string
+                after:
+                    type: string
+            description: 新旧候选只按稳定编号核对，名称相同不自动合并。
+        OrgFacts:
+            type: object
+            properties:
+                pending:
+                    type: boolean
+                people:
+                    type: integer
+                    format: int32
+                employments:
+                    type: integer
+                    format: int32
+                segments:
+                    type: integer
+                    format: int32
+                costs:
+                    type: integer
+                    format: int32
+                postings:
+                    type: integer
+                    format: int32
+                parties:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OrgParty'
+                issue:
+                    type: string
+            description: 仅统计获权且有完整依据的任职和成本，缺项单独提示。
+        OrgIntent:
+            type: object
+            properties:
+                change:
+                    $ref: '#/components/schemas/OrgApproval'
+                fields:
+                    type: array
+                    items:
+                        type: string
+                clearLeader:
+                    type: boolean
+                guardVersion:
+                    type: string
+                requestKey:
+                    type: string
+            description: 申请只能描述拟办变更，不能携带审批编号、审批人或政策选择。
+        OrgParty:
+            type: object
+            properties:
+                orgId:
+                    type: integer
+                    format: uint32
+                duty:
+                    type: string
+                party:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                revision:
+                    type: string
+            description: 责任主体取自已核准业务资料，无个人标识。
+        OrgReview:
+            type: object
+            properties:
+                approval:
+                    $ref: '#/components/schemas/OrgApproval'
+                before:
+                    type: string
+                after:
+                    type: string
+                descendants:
+                    type: integer
+                    format: int32
+                books:
+                    type: integer
+                    format: int32
+                scheduled:
+                    type: boolean
+                guardVersion:
+                    type: string
+                effectiveAt:
+                    type: string
+                warnings:
+                    type: array
+                    items:
+                        type: string
+            description: 预览显示生效日的原路径及目标路径，包含受影响的后代和映射。
+        OrgSnapshot:
+            type: object
+            properties:
+                node:
+                    $ref: '#/components/schemas/DirectoryItem'
+                kind:
+                    type: string
+                brand:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                pathName:
+                    type: string
+                mergeId:
+                    type: integer
+                    format: uint32
+                revision:
+                    type: string
+            description: 同一 Holo 组织在一个业务日的核准版本，until 不含当日。
+        OrgTree:
+            type: object
+            properties:
+                managed:
+                    type: boolean
+                day:
+                    type: string
+                today:
+                    type: string
+                timeZone:
+                    type: string
+                guardVersion:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OrgSnapshot'
+                approvals:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OrgApproval'
+                facts:
+                    $ref: '#/components/schemas/OrgFacts'
+                differences:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OrgDifference'
+            description: 现有通用目录原样保留，接入版本治理后原写入口受保护。
+        PersonalScope:
+            type: object
+            properties:
+                roleId:
+                    type: string
+                roleName:
+                    type: string
+                itemId:
+                    type: string
+                itemName:
+                    type: string
+                objectId:
+                    type: string
+                objectName:
+                    type: string
+                kind:
+                    type: string
+                key:
+                    type: string
+                group:
+                    type: string
+                until:
+                    type: string
+                dateFrom:
+                    type: string
+                    description: 当前有效条件的首个账套业务日，含当日。
+                dateTo:
+                    type: string
+                    description: 当前有效条件的最后一个账套业务日，含当日。
+            description: 仅返回本人的数据配置边界，不提供功能、字段和流程权限。
+        PersonalScopes:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonalScope'
+                total:
+                    type: string
+                context:
+                    allOf:
+                        - $ref: '#/components/schemas/ScopeContext'
+                    description: 独立获权的空集也可核对账套。
+        PersonnelApprovalAction:
+            type: object
+            properties:
+                action:
+                    type: string
+                caseId:
+                    type: string
+                revisionNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                reason:
+                    type: string
+                requestId:
+                    type: string
+                proof:
+                    type: string
+                executionVersion:
+                    type: string
+                    description: 执行动作另核原指令版本。
+            description: 只接受已保存的当前单据，提交人与候选人由服务端确定。
+        PersonnelApprovalReceipt:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                proof:
+                    type: string
+                acceptNo:
+                    type: string
+                execution:
+                    type: string
+                segmentNo:
+                    type: string
+                data:
+                    $ref: '#/components/schemas/PersonnelDraftData'
+                executionVersion:
+                    type: string
+                issue:
+                    type: string
+            description: 预览与受理仅显示当前可见的审批结果，不返回材料正文。
+        PersonnelCandidate:
+            type: object
+            properties:
+                maskedName:
+                    type: string
+                maskedNumber:
+                    type: string
+                basis:
+                    type: string
+            description: 候选不携带数据库标识、证件或其他门店的资料。
+        PersonnelCandidates:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelCandidate'
+            description: 只在全部命中均获权时提供的脱敏候选。
+        PersonnelCapabilitiesReply:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelCapability'
+            description: 仅供入口展示，实际查询、审批及下载必须分别重新核验。
+        PersonnelCapability:
+            type: object
+            properties:
+                action:
+                    type: string
+                objectId:
+                    type: string
+                until:
+                    type: string
+            description: 单一核准来源覆盖的操作和目录对象，失效时刻不含端点。
+        PersonnelDownloadRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
+                material:
+                    $ref: '#/components/schemas/PersonnelMaterial'
+            description: 原件下载重新核验当前修订、来源、文件版本和摘要。
+        PersonnelDraftData:
+            type: object
+            properties:
+                staffNo:
+                    type: string
+                arrivalDate:
+                    type: string
+                employerKey:
+                    type: string
+                relation:
+                    type: string
+                worksiteKey:
+                    type: string
+                positionKey:
+                    type: string
+                payGroup:
+                    type: string
+                quotaKey:
+                    type: string
+                occupancyKey:
+                    type: string
+                note:
+                    type: string
+            description: 人工入职仅接受业务键，岗位等缺件可以后补，身份及核准资料来自服务器。
+        PersonnelDraftReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                state:
+                    type: string
+                segmentNo:
+                    type: string
+                objectId:
+                    type: string
+                sourceKey:
+                    type: string
+                sourceVersion:
+                    type: string
+                data:
+                    $ref: '#/components/schemas/PersonnelDraftData'
+                missing:
+                    type: array
+                    items:
+                        type: string
+                materials:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelMaterial'
+            description: 段号只供材料及核准依据引用，缺件草稿不是有效任职。
+        PersonnelDraftRequest:
+            type: object
+            properties:
+                objectId:
+                    type: string
+                sourceKey:
+                    type: string
+                sourceVersion:
+                    type: string
+                origin:
+                    type: string
+                requestId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                data:
+                    $ref: '#/components/schemas/PersonnelDraftData'
+                updateMask:
+                    type: string
+                confirm:
+                    type: boolean
+                clearNote:
+                    type: boolean
+            description: 手工来源与对象不可变。更新掩码为英文逗号分隔的 JSON 字段名。
+        PersonnelMatchReply:
+            type: object
+            properties:
+                outcome:
+                    type: string
+                traceId:
+                    type: string
+                candidates:
+                    $ref: '#/components/schemas/PersonnelCandidates'
+            description: 不同范围的命中只返回待核和跟踪号。
+        PersonnelMatchRequest:
+            type: object
+            properties:
+                sourceKey:
+                    type: string
+                sourceVersion:
+                    type: string
+                objectId:
+                    type: string
+                traceId:
+                    type: string
+                    description: 仅待核查询要求，初次查重禁止填写。
+            description: 仅接受核准来源的行标识、版本和目录对象。
+        PersonnelMaterial:
+            type: object
+            properties:
+                fileId:
+                    type: string
+                fileVersion:
+                    type: string
+                digest:
+                    type: string
+                extension:
+                    type: string
+            description: 授权后仅返回文件的逻辑引用，不向客户端下发路径。
+        PersonnelMaterialBody:
+            type: object
+            properties:
+                content:
+                    type: string
+                    format: bytes
+                mediaType:
+                    type: string
+                extension:
+                    type: string
+            description: 仅含重新核验后的字节与类型，客户端按受控扩展名保存。
+        PersonnelNoteRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/PersonnelRosterTarget'
+                requestId:
+                    type: string
+                expectedVersion:
+                    type: string
+                updateMask:
+                    type: string
+                note:
+                    type: string
+                clear:
+                    type: boolean
+                confirm:
+                    type: boolean
+            description: 明确字段掩码，清空可选备注必须单独确认。
+        PersonnelRosterItem:
+            type: object
+            properties:
+                key:
+                    type: string
+                name:
+                    type: string
+                personNo:
+                    type: string
+                staffNo:
+                    type: string
+                company:
+                    type: string
+                employmentNo:
+                    type: string
+                segmentNo:
+                    type: string
+                store:
+                    type: string
+                department:
+                    type: string
+                position:
+                    type: string
+                payGroup:
+                    type: string
+                relation:
+                    type: string
+                    description: 在职和待入职分别呈现。
+                status:
+                    type: string
+                first:
+                    type: string
+                last:
+                    type: string
+                caseId:
+                    type: string
+                revisionNo:
+                    type: string
+                note:
+                    type: string
+                version:
+                    type: string
+                kind:
+                    type: string
+                appliedAt:
+                    type: string
+            description: 结果只在同一快照内可用，未获原文权时不提供原值键。
+        PersonnelRosterQuery:
+            type: object
+            properties:
+                day:
+                    type: string
+                month:
+                    type: string
+                first:
+                    type: string
+                last:
+                    type: string
+                view:
+                    type: string
+                grain:
+                    type: string
+                page:
+                    type: integer
+                    format: int32
+                size:
+                    type: integer
+                    format: int32
+                orderBy:
+                    type: string
+                descending:
+                    type: boolean
+                snapshot:
+                    type: string
+                name:
+                    type: string
+                    description: 仅可筛选有原文读权的字段。
+                personNo:
+                    type: string
+                staffNo:
+                    type: string
+                company:
+                    type: string
+                store:
+                    type: string
+                department:
+                    type: string
+                payGroup:
+                    type: string
+                relation:
+                    type: string
+                status:
+                    type: string
+                employmentNo:
+                    type: string
+                segmentNo:
+                    type: string
+            description: 按观察日、月份或首末日核对可见范围。二页起须出示首屏签发的快照。
+        PersonnelRosterReply:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelRosterItem'
+                snapshot:
+                    type: string
+                page:
+                    type: integer
+                    format: int32
+                size:
+                    type: integer
+                    format: int32
+                total:
+                    type: integer
+                    format: int32
+                people:
+                    type: integer
+                    format: int32
+                employments:
+                    type: integer
+                    format: int32
+                segments:
+                    type: integer
+                    format: int32
+            description: 总数是当前粒度的行数，另列实际可见的正式事实计数。
+        PersonnelRosterTarget:
+            type: object
+            properties:
+                query:
+                    $ref: '#/components/schemas/PersonnelRosterQuery'
+                key:
+                    type: string
+            description: 详情和备注均从同一获权结果进入，行键本身不授予访问权。
+        PersonnelRuleRequest:
+            type: object
+            properties:
+                source:
+                    $ref: '#/components/schemas/PersonnelMatchRequest'
+                change:
+                    $ref: '#/components/schemas/RuleChange'
+            description: 规则所属的门店和法人来自同账套核准范围。
+        PersonnelUploadRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
+                fileName:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+            description: 独立上传入口。JSON 按 Protobuf bytes 传输，解码后最多 20 MiB。
+        Profile:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: uint32
+                username:
+                    type: string
+                realname:
+                    type: string
+                homePath:
+                    type: string
+                roles:
+                    type: array
+                    items:
+                        type: string
+                tenantId:
+                    type: integer
+                    format: uint32
+                membershipId:
+                    type: integer
+                    format: uint32
+                managementState:
+                    type: string
+                    description: 仅解释管理范围。普通成员为空，受保护预设返回 ACTIVE、UNASSIGNED 或 SELECTION_REQUIRED。
+                managementBookName:
+                    type: string
+                    description: 只有唯一且获准的管理账套可以返回名称。
+            description: 当前登录成员。角色编码只用于展示。
+        RefreshRequest:
+            type: object
+            properties:
+                refresh_token:
+                    type: string
+                grant_type:
+                    type: string
+        Role:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: uint32
+                name:
+                    type: string
+                code:
+                    type: string
+                description:
+                    type: string
+                kind:
+                    type: string
+                state:
+                    type: string
+                version:
+                    type: string
+        RoleChange:
+            type: object
+            properties:
+                id:
+                    type: integer
+                    format: uint32
+                name:
+                    type: string
+                description:
+                    type: string
+                action:
+                    type: string
+                requestKey:
+                    type: string
+                reason:
+                    type: string
+                expectedVersion:
+                    type: string
+                guardVersion:
+                    type: string
+                code:
+                    type: string
+                    description: 企业入口新增时填写，已保存编码不可修改。
+            description: CREATE、EDIT、ENABLE、DISABLE、ARCHIVE 均先预览再提交。
+        RoleImpact:
+            type: object
+            properties:
+                row:
+                    $ref: '#/components/schemas/Role'
+                members:
+                    type: string
+                rules:
+                    type: string
+                tasks:
+                    type: string
+                guardVersion:
+                    type: string
+            description: 预览结果和提交时校验的企业配置版本。
+        RoleList:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Role'
+                total:
+                    type: string
+        RoleTemplate:
+            type: object
+            properties:
+                role:
+                    $ref: '#/components/schemas/Role'
+                catalogs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateCatalog'
+                current:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateRule'
+                copyable:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateRule'
+                defaults:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateRule'
+                defaultVersion:
+                    type: string
+                history:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateHistory'
+                revision:
+                    type: string
+            description: 本次读取的版本摘要包含角色、目录、可转授业务和核准依据。
+        Route:
+            type: object
+            properties:
+                name:
+                    type: string
+                path:
+                    type: string
+                component:
+                    type: string
+                meta:
+                    $ref: '#/components/schemas/RouteMeta'
+                children:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Route'
+                redirect:
+                    type: string
+        RouteMeta:
+            type: object
+            properties:
+                title:
+                    type: string
+                icon:
+                    type: string
+        Routes:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Route'
+        RuleChange:
+            type: object
+            properties:
+                requestKey:
+                    type: string
+                guard:
+                    type: string
+                rule:
+                    $ref: '#/components/schemas/FixedRule'
+                reason:
+                    type: string
+            description: 保存新版本保留旧规则。
+        ScopeChoice:
+            type: object
+            properties:
+                itemId:
+                    type: string
+                objectIds:
+                    type: array
+                    items:
+                        type: string
+                dateFrom:
+                    type: string
+                dateTo:
+                    type: string
+        ScopeContext:
+            type: object
+            properties:
+                bookId:
+                    type: string
+                    description: 当前已选账套的十进制标识。
+                timeZone:
+                    type: string
+                    description: 本账套的核算时区。
+                evaluatedAt:
+                    type: string
+                    description: 仅在读取响应提供服务端判定时刻。
+            description: 已核权账套的同次读取上下文。
+        ScopeItem:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                objects:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ScopeObject'
+                limit:
+                    type: array
+                    items:
+                        type: string
+                selected:
+                    type: array
+                    items:
+                        type: string
+                until:
+                    type: string
+                usable:
+                    type: boolean
+                dateFrom:
+                    type: string
+                dateTo:
+                    type: string
+        ScopeObject:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                kind:
+                    type: string
+                key:
+                    type: string
+                group:
+                    type: string
+            description: 对象的名称用于核对。业务键和工资组只读，提交时不接受改写。
+        Status:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+                    format: int32
+                message:
+                    type: string
+                    description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+                details:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GoogleProtobufAny'
+                    description: A list of messages that carry the error details.  There is a common set of message types for APIs to use.
+            description: 'The `Status` type defines a logical error model that is suitable for different programming environments, including REST APIs and RPC APIs. It is used by [gRPC](https://github.com/grpc). Each `Status` message contains three pieces of data: error code, error message, and error details. You can find out more about this error model and how to work with it in the [API Design Guide](https://cloud.google.com/apis/design/errors).'
+        TemplateCatalog:
+            type: object
+            properties:
+                bookId:
+                    type: string
+                sourceVersion:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateItem'
+            description: 账套核准目录的独立版本。
+        TemplateChange:
+            type: object
+            properties:
+                roleId:
+                    type: integer
+                    format: uint32
+                expectedVersion:
+                    type: string
+                revision:
+                    type: string
+                action:
+                    type: string
+                sourceId:
+                    type: integer
+                    format: uint32
+                sourceRevision:
+                    type: string
+                rules:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateRule'
+                reason:
+                    type: string
+                requestKey:
+                    type: string
+                guardVersion:
+                    type: string
+            description: EDIT、COPY 与 RESTORE 共用预览和确认，复制必须绑定源版本。
+        TemplateField:
+            type: object
+            properties:
+                name:
+                    type: string
+                uses:
+                    type: array
+                    items:
+                        type: string
+            description: 可转授权限中的字段名称与核准操作。
+        TemplateHistory:
+            type: object
+            properties:
+                version:
+                    type: string
+                reason:
+                    type: string
+                action:
+                    type: string
+                at:
+                    type: string
+                rules:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateRule'
+            description: 历史版本只读，不作为当前授权。
+        TemplateImpact:
+            type: object
+            properties:
+                members:
+                    type: string
+                books:
+                    type: string
+                ranges:
+                    type: string
+                tasks:
+                    type: string
+                rules:
+                    type: string
+                guardVersion:
+                    type: string
+                after:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateRule'
+            description: 确认前展示涉及人数、账套数、范围数、在途任务数、规则数。
+        TemplateItem:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                objects:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateObject'
+                resource:
+                    type: string
+                action:
+                    type: string
+                fields:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TemplateField'
+                states:
+                    type: array
+                    items:
+                        type: string
+                flow:
+                    type: string
+                node:
+                    type: string
+            description: 真实业务动作及可选对象。
+        TemplateObject:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                kind:
+                    type: string
+                group:
+                    type: string
+            description: 企业端只展示已审核的对象，不下发管理者身份。
+        TemplateRule:
+            type: object
+            properties:
+                bookId:
+                    type: string
+                sourceVersion:
+                    type: string
+                itemId:
+                    type: string
+                objectIds:
+                    type: array
+                    items:
+                        type: string
+                until:
+                    type: string
+            description: 每项保留核准的账套版本、授权对象和截止时刻。
+        TokenReply:
+            type: object
+            properties:
+                access_token:
+                    type: string
+                refresh_token:
+                    type: string
+                expires_in:
+                    type: string
+                refresh_expires_in:
+                    type: string
+        UserEdit:
+            type: object
+            properties:
+                directory:
+                    $ref: '#/components/schemas/DirectoryChange'
+                guardVersion:
+                    type: string
+                accountVersion:
+                    type: string
+                identityAction:
+                    type: string
+                personKey:
+                    type: string
+                reason:
+                    type: string
+                allocations:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AllocationInput'
+                administrator:
+                    $ref: '#/components/schemas/AdminInput'
+            description: 只有变化的事项进入申请。请求号、操作者和目标均取自同一目录请求及会话。
+        UserEditImpact:
+            type: object
+            properties:
+                guardVersion:
+                    type: string
+                identity:
+                    $ref: '#/components/schemas/AccountImpact'
+                allocations:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AllocationImpact'
+                administrator:
+                    $ref: '#/components/schemas/AdminImpact'
+            description: 返回可读影响，不签发可独立提交的下级票据。
+        UserEditor:
+            type: object
+            properties:
+                guardVersion:
+                    type: string
+                account:
+                    $ref: '#/components/schemas/Account'
+                administrator:
+                    $ref: '#/components/schemas/AdminStatus'
+                bindings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EditorBinding'
+                assignments:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EditorAssignment'
+                previousAssignments:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EditorAssignment'
+                    description: 仅当前身份在所选账套最近结束的分配，不能用于判断当前权限。
+                evaluatedAt:
+                    type: string
+                    description: 与服务器核准分配使用同一时钟。
+                context:
+                    allOf:
+                        - $ref: '#/components/schemas/ScopeContext'
+                    description: 仅供当前获权的用户编辑读取核对账套日历。
+            description: Holo 通用资料和当前办理资格按不同的版本核准。
+        VisibleOrgTree:
+            type: object
+            properties:
+                managed:
+                    type: boolean
+                day:
+                    type: string
+                today:
+                    type: string
+                timeZone:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OrgSnapshot'
+                limited:
+                    type: boolean
+                historyAllowed:
+                    type: boolean
+                leadersVisible:
+                    type: boolean
+                canManage:
+                    type: boolean
+            description: 客户端只读树不携带核准件、审批人、全员统计和历史写入凭证。
+        WorkAction:
+            type: object
+            properties:
+                action:
+                    type: string
+                caseId:
+                    type: string
+                revision:
+                    type: integer
+                    format: int32
+                version:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                requestKey:
+                    type: string
+                reason:
+                    type: string
+                form:
+                    $ref: '#/components/schemas/WorkForm'
+                proof:
+                    type: string
+                executionVersion:
+                    type: string
+            description: 同一申请绑定当前修订与任务代次，执行版本独立。
+        WorkChoice:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                business:
+                    type: string
+                orgId:
+                    type: integer
+                    format: uint32
+                kind:
+                    type: string
+                code:
+                    type: string
+                brand:
+                    type: string
+            description: 可选范围和目标按当前企业核对。
+        WorkDesk:
+            type: object
+            properties:
+                bookId:
+                    type: string
+                zone:
+                    type: string
+                snapshot:
+                    type: string
+                total:
+                    type: string
+                pending:
+                    type: string
+                mine:
+                    type: string
+                blocked:
+                    type: string
+                forms:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkChoice'
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkItem'
+                evidence:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkChoice'
+                parents:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkChoice'
+                handled:
+                    type: string
+                canConfigure:
+                    type: boolean
+            description: 固定表单、待办与计数使用统一获权快照。
+        WorkDetail:
+            type: object
+            properties:
+                item:
+                    $ref: '#/components/schemas/WorkItem'
+                form:
+                    $ref: '#/components/schemas/WorkForm'
+                history:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkItem'
+                canDownload:
+                    type: boolean
+                canAudit:
+                    type: boolean
+                reviewers:
+                    type: array
+                    items:
+                        type: string
+                instruction:
+                    type: string
+                receipt:
+                    type: string
+            description: 仍获权才可查看的原单及提交材料。
+        WorkEvents:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkTrace'
+            description: 原对象内按请求号筛选的审计结果。
+        WorkFile:
+            type: object
+            properties:
+                filename:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+                auditId:
+                    type: string
+            description: 根据原单修订取已核准附件，禁止客户端文件路径。
+        WorkForm:
+            type: object
+            properties:
+                business:
+                    type: string
+                objectId:
+                    type: string
+                organization:
+                    $ref: '#/components/schemas/OrgApproval'
+                evidenceId:
+                    type: string
+                fields:
+                    type: array
+                    items:
+                        type: string
+                    description: 仅 UPDATE 允许显式局部修改。清空负责人必须单独确认。
+                clearLeader:
+                    type: boolean
+                guardVersion:
+                    type: string
+            description: 已核准申请资料的当前草稿。
+        WorkItem:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revision:
+                    type: integer
+                    format: int32
+                version:
+                    type: string
+                title:
+                    type: string
+                state:
+                    type: string
+                acceptNo:
+                    type: string
+                step:
+                    type: integer
+                    format: int32
+                generation:
+                    type: integer
+                    format: int32
+                issue:
+                    type: string
+                execution:
+                    type: string
+                executionVersion:
+                    type: string
+                effectiveOn:
+                    type: string
+                updatedAt:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                business:
+                    type: string
+                resultRef:
+                    type: string
+                reason:
+                    type: string
+                pending:
+                    type: boolean
+                mine:
+                    type: boolean
+                handled:
+                    type: boolean
+            description: 同一条原单最多一条当前记录，历史单独回读。
+        WorkPreview:
+            type: object
+            properties:
+                proof:
+                    type: string
+                reviewers:
+                    type: array
+                    items:
+                        type: string
+                missing:
+                    type: array
+                    items:
+                        type: string
+                issue:
+                    type: string
+                target:
+                    type: string
+                ruleId:
+                    type: string
+            description: 只返回当前可见的审批路径、缺件和确认依据。
+        WorkQuery:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revision:
+                    type: integer
+                    format: int32
+                requestKey:
+                    type: string
+            description: 查询原单、指定历史修订或与该单关联的事件。
+        WorkReceipt:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revision:
+                    type: integer
+                    format: int32
+                version:
+                    type: string
+                state:
+                    type: string
+                acceptNo:
+                    type: string
+                execution:
+                    type: string
+                resultRef:
+                    type: string
+                issue:
+                    type: string
+                eventId:
+                    type: string
+            description: 受理和执行回执分别标识。
+        WorkRules:
+            type: object
+            properties:
+                guard:
+                    type: string
+                rules:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FixedRule'
+                scopes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkChoice'
+                people:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkChoice'
+                roles:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/WorkChoice'
+            description: 规则维护与业务处理分权。
+        WorkTrace:
+            type: object
+            properties:
+                id:
+                    type: string
+                action:
+                    type: string
+                actor:
+                    type: string
+                at:
+                    type: string
+                revision:
+                    type: integer
+                    format: int32
+                outcome:
+                    type: string
+                requestKey:
+                    type: string
+                reasonCode:
+                    type: string
+                traceId:
+                    type: string
+                previousVersion:
+                    type: string
+                version:
+                    type: string
+            description: 回查只投影操作元数据，不复制表单敏感字段。
+tags:
+    - name: EnterpriseAccess
+      description: 个人授权办理、只读模拟和本人实际访问采用不同契约。
+    - name: EnterpriseBooks
+      description: 企业账套仅在已开启账套隔离的整合实例提供。
+    - name: EnterpriseOrg
+      description: 已核准组织沿用 Holo 编号和原目录的组织树页面。
+    - name: EnterprisePersonnel
+      description: 企业员工与任职仅在选账工作区开放。
+    - name: EnterpriseRoles
+      description: 复用 Holo 目录，仅在启用选账的企业装配中注册。
+    - name: EnterpriseUsers
+      description: 企业用户编辑只在账户、目录和账套权限同时有效时开放。
+    - name: EnterpriseWorkflow
+      description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
+    - name: HcmPlatform
+      description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: PlatformDirectory
+      description: 仅为独立通用验收实例公开目录操作。

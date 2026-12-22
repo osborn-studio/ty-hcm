@@ -1,0 +1,66 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/personnel.proto";
+import "hcm/service/v1/workflow.proto";
+
+// 企业员工与任职仅在选账工作区开放。
+service EnterprisePersonnel {
+  rpc PersonnelRoster(hcm.service.v1.PersonnelRosterQuery) returns (hcm.service.v1.PersonnelRosterReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/roster/list" body: "*" };
+  }
+  rpc PersonnelDetail(hcm.service.v1.PersonnelRosterTarget) returns (hcm.service.v1.PersonnelRosterReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/roster/detail" body: "*" };
+  }
+  rpc SavePersonnelNote(hcm.service.v1.PersonnelNoteRequest) returns (hcm.service.v1.PersonnelRosterItem) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/roster/note" body: "*" };
+  }
+  rpc PersonnelRules(hcm.service.v1.Empty) returns (hcm.service.v1.WorkRules) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/approvals/rules" body: "*" };
+  }
+  rpc PublishPersonnelRule(hcm.service.v1.PersonnelRuleRequest) returns (hcm.service.v1.FixedRule) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/approvals/publish" body: "*" };
+  }
+  rpc PreviewPersonnelApproval(hcm.service.v1.PersonnelApprovalAction) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/approvals/preview" body: "*" };
+  }
+  rpc ChangePersonnelApproval(hcm.service.v1.PersonnelApprovalAction) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/approvals/change" body: "*" };
+  }
+  rpc PersonnelApprovalDesk(hcm.service.v1.DeskQuery) returns (hcm.service.v1.WorkDesk) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/approvals/desk" body: "*" };
+  }
+  rpc CreatePersonnelDraft(hcm.service.v1.PersonnelDraftRequest) returns (hcm.service.v1.PersonnelDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/create" body: "*" };
+  }
+  rpc SavePersonnelDraft(hcm.service.v1.PersonnelDraftRequest) returns (hcm.service.v1.PersonnelDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/save" body: "*" };
+  }
+  rpc ReadPersonnelDraft(hcm.service.v1.PersonnelDraftRequest) returns (hcm.service.v1.PersonnelDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/read" body: "*" };
+  }
+  rpc PreviewPersonnelDraft(hcm.service.v1.PersonnelDraftRequest) returns (hcm.service.v1.PersonnelDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/preview" body: "*" };
+  }
+  rpc VoidPersonnelDraft(hcm.service.v1.PersonnelDraftRequest) returns (hcm.service.v1.PersonnelDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/void" body: "*" };
+  }
+  rpc UploadPersonnelMaterial(hcm.service.v1.PersonnelUploadRequest) returns (hcm.service.v1.PersonnelDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/upload" body: "*" };
+  }
+  rpc DownloadPersonnelMaterial(hcm.service.v1.PersonnelDownloadRequest) returns (hcm.service.v1.PersonnelMaterialBody) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/download" body: "*" };
+  }
+  rpc MatchPersonnel(hcm.service.v1.PersonnelMatchRequest) returns (hcm.service.v1.PersonnelMatchReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/match" body: "*" };
+  }
+  rpc PendingPersonnel(hcm.service.v1.PersonnelMatchRequest) returns (hcm.service.v1.PersonnelMatchReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/pending" body: "*" };
+  }
+  rpc PersonnelCapabilities(hcm.service.v1.Empty) returns (hcm.service.v1.PersonnelCapabilitiesReply) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-personnel/capabilities" };
+  }
+}

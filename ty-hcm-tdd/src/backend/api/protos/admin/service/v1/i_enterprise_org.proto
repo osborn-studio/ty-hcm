@@ -1,0 +1,31 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "identity/service/v1/directory.proto";
+import "hcm/service/v1/org_history.proto";
+
+// 已核准组织沿用 Holo 编号和原目录的组织树页面。
+service EnterpriseOrg {
+  // 业务人员提出变更，办理方式由服务端决定。
+  rpc PreviewIntent(hcm.service.v1.OrgIntent) returns (hcm.service.v1.OrgDecision) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-org/intent/preview" body: "*" };
+  }
+  rpc ApplyIntent(hcm.service.v1.OrgIntent) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-org/intent/apply" body: "*" };
+  }
+  // 按当前账号与账套的目录权限独立读取，不能用该响应提交变更。
+  rpc ReadVisibleTree(hcm.service.v1.OrgDay) returns (hcm.service.v1.VisibleOrgTree) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-org/visible-tree" };
+  }
+  rpc ReadTree(hcm.service.v1.OrgDay) returns (hcm.service.v1.OrgTree) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-org/tree" };
+  }
+  rpc PreviewOrg(hcm.service.v1.OrgApplication) returns (hcm.service.v1.OrgReview) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-org/preview" body: "*" };
+  }
+  rpc ApplyOrg(hcm.service.v1.OrgApplication) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-org/apply" body: "*" };
+  }
+}

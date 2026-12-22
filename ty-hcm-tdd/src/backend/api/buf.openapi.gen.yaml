@@ -1,0 +1,7 @@
+version: v2
+plugins:
+  - local: protoc-gen-openapi
+    out: openapi
+    opt:
+      - naming=json
+    strategy: all

@@ -1,0 +1,23 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/user_editor.proto";
+import "identity/service/v1/directory.proto";
+
+// 企业用户编辑只在账户、目录和账套权限同时有效时开放。
+service EnterpriseUsers {
+  // 当前准入信息、人员历史与分配摘要
+  rpc ReadEditor(hcm.service.v1.EditorQuery) returns (hcm.service.v1.UserEditor) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-users/editor" };
+  }
+  // 只试算当前申请，不提交任何用户变更
+  rpc PreviewEditor(hcm.service.v1.UserEdit) returns (hcm.service.v1.UserEditImpact) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/editor/preview" body: "*" };
+  }
+  // 对相同申请确认一次，资料和授权变化在一个事务中生效
+  rpc ApplyEditor(hcm.service.v1.UserEdit) returns (identity.service.v1.DirectoryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/editor/apply" body: "*" };
+  }
+}

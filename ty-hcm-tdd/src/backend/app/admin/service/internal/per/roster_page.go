@@ -1,0 +1,127 @@
+// 先按获权范围统计，再按稳定键分页。待入职和历史原单不增加实际任职人数。
+package per
+
+import (
+	"cmp"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"slices"
+)
+
+// RosterItem 只含内部统计用键和可排序字段。
+type RosterItem struct {
+	Key, Store                  string // 安全行键和所属门店
+	Person, Employment, Segment string // 正式事实维度
+	Sort                        string // 已授权排序值
+}
+
+// RosterPage 分页前按各自口径去重。
+type RosterPage struct {
+	Keys                                 []string // 页内有序行
+	Total, People, Employments, Segments int      // 获权统计
+}
+
+// RosterQuery 粒度为空时默认每个事实段一行。
+type RosterQuery struct {
+	Stores     map[string]bool // 最终获权门店
+	Page, Size int             // 从一开始
+	Desc       bool            // 降序
+	Grain      string          // 人员、雇佣、任职段
+}
+
+// Select 不修改原始顺序，部分可见时统计仅使用实际命中行。
+func (q RosterQuery) Select(rows []RosterItem) (RosterPage, error) {
+	if len(q.Stores) == 0 {
+		return RosterPage{}, roles.ErrForbidden
+	}
+	if q.Size < 0 || q.Size > 100 || q.Page < 0 {
+		return RosterPage{}, roles.ErrInvalid
+	}
+	// 统计前剔除未获权门店。
+	visible, err := q.sorted(rows)
+	if err != nil {
+		return RosterPage{}, err
+	}
+	distinct, counts := q.group(visible)
+	counts.Total = len(distinct)
+	return q.slice(distinct, counts), nil
+}
+
+// slice 超出末页时保留总数。
+func (q RosterQuery) slice(distinct []string, counts RosterPage) RosterPage {
+	// 仅在有对应页时计算偏移，避免最大页号乘法溢出。
+	size, page := q.Size, max(1, q.Page)
+	if size == 0 {
+		size = 20
+	}
+	if len(distinct) == 0 || page-1 > (len(distinct)-1)/size {
+		return counts
+	}
+	start := (page - 1) * size
+	counts.Keys = distinct[start:min(start+size, len(distinct))]
+	return counts
+}
+
+// sorted 未授权行不参与校验和排序，避免向调用方暴露隐藏记录。
+func (q RosterQuery) sorted(rows []RosterItem) ([]RosterItem, error) {
+	seen := map[string]bool{}
+	var out []RosterItem
+	for _, r := range rows {
+		if !q.Stores[r.Store] {
+			continue
+		}
+		empty := r.Person == "" && r.Employment == "" && r.Segment == ""
+		if r.Key == "" || r.Store == "" || seen[r.Key] || !empty && (r.Person == "" || r.Employment == "" || r.Segment == "") {
+			return nil, roles.ErrConflict
+		}
+		seen[r.Key] = true
+		out = append(out, r)
+	}
+	// 同值时始终按稳定号升序。
+	slices.SortFunc(out, q.compare)
+	return out, nil
+}
+
+// compare 同值的次序不受升降序影响。
+func (q RosterQuery) compare(a, b RosterItem) int {
+	c := cmp.Compare(a.Sort, b.Sort)
+	if c == 0 {
+		return cmp.Compare(a.Key, b.Key)
+	}
+	if q.Desc {
+		return -c
+	}
+	return c
+
+}
+
+// group 同一雇佣允许跨多段，选择稳定顺序中首个可见代表行。
+func (q RosterQuery) group(rows []RosterItem) ([]string, RosterPage) {
+	people, jobs, segments := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	var keys []string
+	for _, r := range rows {
+		if r.Person == "" {
+			keys = append(keys, r.Key)
+			continue
+		}
+		// 在写入本行之前核对当前粒度。
+		repeat := q.repeated(people[r.Person], jobs[r.Employment], segments[r.Segment])
+		// 统计不随粒度、页码和排序方式改变。
+		people[r.Person], jobs[r.Employment], segments[r.Segment] = true, true, true
+		if !repeat {
+			keys = append(keys, r.Key)
+		}
+	}
+	return keys, RosterPage{People: len(people), Employments: len(jobs), Segments: len(segments)}
+}
+
+// repeated 仅按本次选择的一个口径去重。
+func (q RosterQuery) repeated(person, job, segment bool) bool {
+	switch q.Grain {
+	case "PERSON":
+		return person
+	case "EMPLOYMENT":
+		return job
+	default:
+		return segment
+	}
+}

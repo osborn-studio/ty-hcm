@@ -1,0 +1,91 @@
+// 派发和实际处理分属两个事务，两次都重新核对当前授权与原件。
+package directory
+
+import (
+	"encoding/json"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"time"
+)
+
+// entryCall 按指令本身构造请求，不接受外来尝试号。
+func (t *entryExecution) entryCall(mode string) EntryCall {
+	return EntryCall{Identity: t.current.Identity, Attempt: t.current.AttemptNo, Mode: mode, RevisionID: t.row.ID}
+}
+
+// inspectEntry 服务失联时不授予操作资格。未核准的到岗状态不能用于终止。
+func (t *entryExecution) inspectEntry(mode string) error {
+	if t.processor != nil {
+		facts, err := t.processor.Inspect(t.ctx, t.Tx, t.entryCall(mode))
+		if err != nil {
+			return err
+		}
+		t.facts = facts
+	} else if err := t.inspectLocal(); err != nil {
+		return err
+	}
+	t.buildGate()
+	return nil
+}
+
+// buildGate 原成员缺失、停用或绑定不符均不能沿用批准。
+func (t *entryExecution) buildGate() {
+	a := t.Value.Owner
+	m := t.team.Members[a.MemberID]
+	t.gate = per.EntryGate{Original: a, Current: workActor(m), Active: m != nil, Granted: t.permit(m, "entry", "submit", "DRAFT"),
+		Service: t.facts.Service, Dependencies: t.facts.Arrived && t.facts.Evidence != "", Permanent: t.ended}
+	if t.facts.Service && t.facts.Permanent && !t.facts.Arrived && t.facts.Evidence != "" {
+		t.gate.Permanent = true
+	}
+	// 已登记取消不得以滞后的到岗通知越过复核。
+	if t.current.IssueCode == "PER_CANCEL" {
+		t.gate.Dependencies = false
+	}
+	t.gate.Frozen = t.originalEntry()
+}
+
+// originalEntry 重建受理时的摘要，核对来源、名额凭据、材料和全部业务字段。
+func (t *entryExecution) originalEntry() bool {
+	var s struct {
+		DraftVersion int64              // 送审前的版本
+		Seat         perstore.SeatProof // 冻结的预占依据
+	}
+	if json.Unmarshal(t.row.Snapshot, &s) != nil || s.DraftVersion <= 0 {
+		return false
+	}
+	day, err := time.Parse(time.DateOnly, t.body.Data.GetArrivalDate())
+	if err != nil {
+		return false
+	}
+	// 使用当前事务的核准版本，失效资料不再认可。
+	t.day = day
+	clone := *t.approvalTicket
+	digest, err := clone.approvalDigest(s.DraftVersion)
+	return err == nil && digest == t.current.Identity.InputDigest && orgDigest(s.Seat) == orgDigest(clone.seat) && t.openClaim()
+}
+
+// openClaim 原业务行和受理内容仍属于本指令。
+func (t *entryExecution) openClaim() bool {
+	r, p := t.row, t.body
+	ok, err := t.Tx.HcmPerClaim.Query().Where(hcmperclaim.TenantID(r.TenantID), hcmperclaim.BookID(r.BookID), hcmperclaim.RevisionID(r.ID),
+		hcmperclaim.SourceSystem(p.SourceSystem), hcmperclaim.SourceKind("ENTRY"), hcmperclaim.SourceKey(p.Key), hcmperclaim.SourceVersion(p.Version),
+		hcmperclaim.Digest(t.claimDigest()), hcmperclaim.State("OPEN")).Exist(t.ctx)
+	return err == nil && ok
+}
+
+// entryIssue 只返回稳定业务类别，不泄露成员或材料。
+func (t *entryExecution) entryIssue() string {
+	g := t.gate
+	switch {
+	case !g.Active || g.Current != g.Original || !g.Granted:
+		return "PER_INITIATOR"
+	case !g.Service:
+		return "PER_SERVICE"
+	case !g.Frozen:
+		return "PER_FROZEN"
+	case !g.Dependencies || g.Permanent:
+		return "PER_ARRIVAL"
+	}
+	return ""
+}

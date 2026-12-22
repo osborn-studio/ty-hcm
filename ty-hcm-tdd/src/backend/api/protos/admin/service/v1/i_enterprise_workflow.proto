@@ -1,0 +1,35 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/workflow.proto";
+
+// 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
+service EnterpriseWorkflow {
+  rpc WorkflowDesk(hcm.service.v1.DeskQuery) returns (hcm.service.v1.WorkDesk) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-workflow/desk" };
+  }
+  rpc WorkflowRules(hcm.service.v1.Empty) returns (hcm.service.v1.WorkRules) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-workflow/rules" };
+  }
+  rpc WorkflowDetail(hcm.service.v1.WorkQuery) returns (hcm.service.v1.WorkDetail) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-workflow/detail" };
+  }
+  rpc WorkflowEvents(hcm.service.v1.WorkQuery) returns (hcm.service.v1.WorkEvents) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-workflow/events" };
+  }
+  rpc WorkflowSaveRule(hcm.service.v1.RuleChange) returns (hcm.service.v1.FixedRule) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-workflow/save-rule" body: "*" };
+  }
+  rpc WorkflowChange(hcm.service.v1.WorkAction) returns (hcm.service.v1.WorkReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-workflow/change" body: "*" };
+  }
+  rpc WorkflowPreview(hcm.service.v1.WorkAction) returns (hcm.service.v1.WorkPreview) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-workflow/preview" body: "*" };
+  }
+  rpc WorkflowFile(hcm.service.v1.WorkQuery) returns (hcm.service.v1.WorkFile) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-workflow/file" body: "*" };
+  }
+}

@@ -1,0 +1,61 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/platform.proto";
+import "identity/service/v1/directory.proto";
+
+// 新增时不传账号编号。
+message EditorQuery {
+  uint32 user_id = 1;
+}
+
+// 仅提供已核验人员的稳定编号及身份区间。
+message EditorBinding {
+  string person_key = 1;
+  string bound_at = 2;
+  string ended_at = 3;
+}
+
+// 当前账套的未截止分配，包含已预约及预约撤回。
+message EditorAssignment {
+  uint32 role_id = 1;
+  string from = 2;
+  string until = 3;
+  string revoked_at = 4;
+}
+
+// Holo 通用资料和当前办理资格按不同的版本核准。
+message UserEditor {
+  int64 guard_version = 1;
+  Account account = 2;
+  AdminStatus administrator = 3;
+  repeated EditorBinding bindings = 4;
+  repeated EditorAssignment assignments = 5;
+  // 仅当前身份在所选账套最近结束的分配，不能用于判断当前权限。
+  repeated EditorAssignment previous_assignments = 6;
+  // 与服务器核准分配使用同一时钟。
+  string evaluated_at = 7;
+  // 仅供当前获权的用户编辑读取核对账套日历。
+  ScopeContext context = 8;
+}
+
+// 只有变化的事项进入申请。请求号、操作者和目标均取自同一目录请求及会话。
+message UserEdit {
+  identity.service.v1.DirectoryChange directory = 1;
+  int64 guard_version = 2;
+  int64 account_version = 3;
+  string identity_action = 4;
+  string person_key = 5;
+  string reason = 6;
+  repeated AllocationInput allocations = 7;
+  AdminInput administrator = 8;
+}
+
+// 返回可读影响，不签发可独立提交的下级票据。
+message UserEditImpact {
+  int64 guard_version = 1;
+  AccountImpact identity = 2;
+  repeated AllocationImpact allocations = 3;
+  AdminImpact administrator = 4;
+}

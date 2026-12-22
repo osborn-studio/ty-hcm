@@ -1,0 +1,126 @@
+{
+    "$schema": "./manifest.schema.json",
+    "name": "coder_harness_pipline",
+    "_comment": "编码harness约束配置清单（约束文件路径相对 .harness/ 目录解析，约束文件统一放在 .harness/constraints/ 下）",
+    "version": "1.0.0",
+    "description": "编码团队约束包",
+    "encoding": "utf-8",
+    "constraints": {
+        "always": [
+            "constraints/GLOBAL.md"
+        ],
+        "preflight": {
+            "enabled": true,
+            "check": "读取 manifest.json 后，必须确认已加载对应任务的约束文件才能继续",
+            "action_on_miss": "ask_user"
+        },
+        "on_task": {
+            "do_plan": [
+                "constraints/PLAN.md",
+                "constraints/TECH_STACK.md"
+            ],
+            "write_code": [
+                "constraints/TECH_STACK.md",
+                "constraints/CODING.md",
+                "constraints/FEATURE.md"
+            ],
+            "review_code": [
+                "constraints/CODE_REVIEW.md",
+                "constraints/CODING.md"
+            ],
+            "commit_code": [
+                "constraints/COMMIT.md"
+            ],
+            "tech_stack": [
+                "constraints/TECH_STACK.md"
+            ]
+        }
+    },
+    "triggers": {
+        "review_code": {
+            "user_input": [
+                "review",
+                "检查",
+                "评审",
+                "audit",
+                "cr"
+            ],
+            "file_patterns": [
+                "**/*"
+            ]
+        },
+        "do_plan": {
+            "user_input": [
+                "计划",
+                "plan",
+                "规划",
+                "设计",
+                "拆解"
+            ],
+            "file_patterns": [
+                "**/*"
+            ]
+        },
+        "write_code": {
+            "extensions": [
+                ".java",
+                ".py",
+                ".ts",
+                ".js",
+                ".sql",
+                ".go",
+                ".rs"
+            ],
+            "file_patterns": [
+                "src/**/*",
+                "sql/**/*",
+                "scripts/**/*"
+            ]
+        },
+        "commit_code": {
+            "user_input": [
+                "提交",
+                "commit",
+                "push"
+            ],
+            "file_patterns": [
+                "**/*"
+            ]
+        },
+        "tech_stack": {
+            "user_input": [
+                "技术蓝图"
+            ],
+            "file_patterns": [
+                "**/*"
+            ]
+        }
+    },
+    "priority": {
+        "order": [
+            "constraints/GLOBAL.md",
+            "constraints/CODING.md",
+            "constraints/TECH_STACK.md",
+            "constraints/FEATURE.md"
+        ],
+        "rule": "higher_index_wins",
+        "default": "constraints/GLOBAL.md",
+        "description": "FEATURE.md 存在时覆盖 TECH_STACK.md 和 GLOBAL.md"
+    },
+    "fallback": {
+        "action": "ask_user",
+        "load": [
+            "constraints/GLOBAL.md"
+        ],
+        "description": "无法识别任务类型时，加载 GLOBAL.md 并向用户提问"
+    },
+    "file_checks": {
+        "enabled": true,
+        "on_missing": "warn",
+        "description": "约束文件缺失时打印警告，不中断执行"
+    },
+    "extend": {
+        "custom_rules_dir": ".harness/custom/",
+        "description": "项目特有约束放入 custom/ 目录，在 on_task 中引用"
+    }
+}

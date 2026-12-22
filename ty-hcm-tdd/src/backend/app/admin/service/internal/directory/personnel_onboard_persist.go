@@ -1,0 +1,134 @@
+// 生效行、占用、核准依据及业务变更统一依托执行回执的事务。
+package directory
+
+import (
+	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
+	term "go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
+)
+
+// persist 任一写入失败，原业务事务包括执行结果一起回滚。
+func (x *localEntry) persist(cmd, event int64) error {
+	person, err := x.registerPerson()
+	if err != nil {
+		return err
+	}
+
+	if err = x.coverage(person.PersonNo); err != nil {
+		return err
+	}
+	// 绑定原人和本次执行成功的业务事件。
+	x.rows.PersonID, x.rows.EventID = person.ID, event
+	emp, segment, err := x.rows.Insert(x.ctx, x.Tx)
+	if err != nil {
+		return err
+	}
+	return x.finalize(cmd, emp, segment)
+}
+
+// finalize 绑定到真实首职之后，再登记批准依据及业务审计。
+func (x *localEntry) finalize(cmd, emp, segment int64) error {
+	seat, err := x.occupy(segment)
+	if err != nil {
+		return err
+	}
+	log := entryChanges{localEntry: x, cmd: cmd}
+	if err = log.writeBasis(segment); err != nil {
+		return err
+	}
+	return log.recordRows(emp, segment, seat)
+}
+
+// registerPerson 只有新人新建档案，异雇主仅增加核准的公司域标识。
+func (x *localEntry) registerPerson() (*ent.HcmPerPerson, error) {
+	if x.person == nil {
+		return x.lookup.ConfirmNew(x.ctx, x.Tx, x.row.ID)
+	}
+	return x.person, x.lookup.BindEmployer(x.ctx, x.Tx, x.row.ID, x.person.ID)
+}
+
+// entryChanges 批量写入同一次事件的变更。
+type entryChanges struct {
+	*localEntry
+	cmd     int64                     // 业务受理
+	changes []*ent.HcmPerChangeCreate // 当前申请全部事实的版本
+}
+
+// writeBasis 将实际采用的原批准版本随任职归档，原件的摘要与正文相符。
+func (x *entryChanges) writeBasis(segment int64) error {
+	r, p := x.rows, x.policyRow
+	rows := make([]*ent.HcmPerBasisCreate, 0, 11)
+	add := func(kind, key string) {
+		rows = append(rows, x.Tx.HcmPerBasis.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentID(segment).
+			SetValidFrom(r.Day).SetKind(kind).SetSourceKey(p.PolicyKey).SetObjectKey(key).SetSourceVersion(p.RevisionNo).SetEvidence(r.Proof).SetDigest(p.Digest).SetFacts(p.Spec))
+	}
+	// 核心引用及逐项责任均可按原业务日回查。
+	add("ORG", x.proofRow.Org)
+	add("POSITION", r.Position)
+	add("QUOTA", r.Quota)
+	add("PAY_GROUP", r.PayGroup)
+	add("COST", x.proofRow.Center)
+	for _, rule := range x.duties(x.assignment(x.body.Key)) {
+		add("RESPONSIBILITY", rule.Duty)
+	}
+	return x.storeBasis(rows)
+}
+
+// storeBasis 由批量写入的实际主键形成受控后像。
+func (x *entryChanges) storeBasis(rows []*ent.HcmPerBasisCreate) error {
+	saved, err := x.Tx.HcmPerBasis.CreateBulk(rows...).Save(x.ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range saved {
+		x.add("BASIS", v.ID, 1)
+	}
+	return nil
+}
+
+// add 创建审计引用，不复制业务原文和证件标识。
+func (x *entryChanges) add(kind string, id, version int64) *ent.HcmPerChangeCreate {
+	r := x.rows
+	row := x.Tx.HcmPerChange.Create().SetTenantID(r.Tenant).SetBookID(r.Book).SetRevisionID(r.Revision).SetCommandID(x.cmd).SetEventID(r.EventID).
+		SetObjectKind(kind).SetObjectID(id).SetObjectVersion(version).SetAfterRef(fmt.Sprintf("%s:%d:%d", kind, id, version))
+	x.changes = append(x.changes, row)
+	return row
+}
+
+// recordRows 原有人员未修改时不重复登记，预占转实还须留存原版本。
+func (x *entryChanges) recordRows(emp, segment int64, seat *ent.HcmPerSeat) error {
+	if err := x.recordDetails(emp); err != nil {
+		return err
+	}
+	if x.person == nil {
+		x.add("PERSON", x.rows.PersonID, 1)
+	}
+	x.add("EMPLOYMENT", emp, 1)
+	x.add("SEGMENT", segment, 1)
+	// 预占更新须记录变更前的版本。
+	s := x.add("SEAT", seat.ID, seat.Version)
+	if x.held != nil {
+		s.SetBeforeRef(fmt.Sprintf("SEAT:%d:%d", x.held.ID, x.held.Version))
+	}
+	return x.Tx.HcmPerChange.CreateBulk(x.changes...).Exec(x.ctx)
+}
+
+// recordDetails 逐项登记新工号和其他新标识，状态用真实属性行号。
+func (x *entryChanges) recordDetails(emp int64) error {
+	r := x.rows
+	tid, err := x.Tx.HcmPerTerm.Query().Where(term.TenantID(r.Tenant), term.RevisionID(r.Revision), term.EmploymentID(emp), term.Axis("STATUS")).OnlyID(x.ctx)
+	if err != nil {
+		return err
+	}
+	x.add("STATUS", tid, 1)
+	// 原人的旧标识未被修改，不重复登记。
+	ids, err := x.Tx.HcmPerIdentifier.Query().Where(id.TenantID(r.Tenant), id.RevisionID(r.Revision), id.PersonID(r.PersonID)).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range ids {
+		x.add("IDENTIFIER", v.ID, v.Version)
+	}
+	return nil
+}

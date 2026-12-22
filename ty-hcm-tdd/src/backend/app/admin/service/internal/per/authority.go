@@ -1,0 +1,81 @@
+// 人事能力预检只信任服务端核准的动作目录，补齐条件后交统一授权判定。
+package per
+
+import (
+	"slices"
+	"strings"
+
+	"go-wind-admin/app/admin/service/internal/policy"
+)
+
+// personnelMenu 是人事模块在统一授权中的固定入口，不取自请求。
+const personnelMenu = "personnel"
+
+// personnelSpec 是服务端核准目录中一个人事动作必须满足的完整条件。
+type personnelSpec struct {
+	state  string            // 单据状态
+	flow   string            // 流程操作，空值表示没有流程
+	node   string            // 审批节点
+	fields map[string]string // 字段及其用途
+}
+
+// personnelCatalog 返回动作在服务端目录中的条件，未列入的动作没有可核验的条件。
+func personnelCatalog(action string) (personnelSpec, bool) {
+	// 每次返回新的条件副本，调用方改写请求不会影响目录。
+	switch action {
+	// 查重只显示掩码身份信息，不继承入职写权限。
+	case "match", "pending":
+		return personnelSpec{state: "STATELESS", fields: map[string]string{"personNo": "masked", "name": "masked"}}, true
+	// 名册查看不涉及流程，只读工号并按掩码查看姓名。
+	case "roster":
+		return personnelSpec{state: "STATELESS",
+			fields: map[string]string{"staffNo": "read", "name": "masked"}}, true
+	// 材料写入与原件读取分别核准，不继承办理资格。
+	case "upload":
+		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "write"}}, true
+	case "download":
+		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "original"}}, true
+	// 入职提交在草稿上写入工号和姓名，属于 submit 节点的 submit 操作。
+	case "entry":
+		return personnelSpec{state: "DRAFT", flow: "submit", node: "submit",
+			fields: map[string]string{"staffNo": "write", "name": "write"}}, true
+	}
+	return personnelSpec{}, false
+}
+
+// Allows 用服务端目录覆盖人事动作条件后交统一决策，未知动作、办理人或对象缺失、只有空白时拒绝。
+func Allows(q policy.Request, grants []policy.Grant) bool {
+	spec, known := personnelCatalog(q.Action)
+	// 目录之外没有可核验的条件；可信上下文的自然人键或对象缺失、只有空白时同样无法判定。
+	if !known || blankKey(q.Actor) || len(q.Objects) == 0 || slices.ContainsFunc(q.Objects, blankKey) {
+		return false
+	}
+	return policy.Decide(catalogRequest(q, spec), exactNodeGrants(grants, spec.node)).Allowed
+}
+
+// exactNodeGrants 对有流程的动作去掉未明确指定节点的批准授权，缺失节点不能作为通配符放行。
+func exactNodeGrants(grants []policy.Grant, node string) []policy.Grant {
+	// 没有流程的动作不限定节点，授权原样参与判定。
+	if node == "" {
+		return grants
+	}
+	kept := make([]policy.Grant, 0, len(grants))
+	for _, g := range grants {
+		// 拒绝授权保持原样，缺失节点不能令适用拒绝失效。
+		if g.Deny || g.Node == node {
+			kept = append(kept, g)
+		}
+	}
+	return kept
+}
+
+// blankKey 判断自然人键或对象键是否为空或只有空白，空白键等同于缺失。
+func blankKey(key string) bool {
+	return strings.TrimSpace(key) == ""
+}
+
+// catalogRequest 保留可信上下文，菜单、字段、状态和流程一律换成目录给定值。
+func catalogRequest(q policy.Request, spec personnelSpec) policy.Request {
+	q.Menu, q.State, q.Flow, q.Node, q.Fields = personnelMenu, spec.state, spec.flow, spec.node, spec.fields
+	return q
+}

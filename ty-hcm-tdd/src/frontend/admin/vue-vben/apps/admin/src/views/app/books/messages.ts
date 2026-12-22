@@ -1,0 +1,128 @@
+// 账套选择及开通核验的本地文案。
+export const bookMessages = {
+  'zh-CN': {
+    // 选择入口与真实授权。
+    title: '业务账套',
+    changeRange: '切换业务范围',
+    explain: '切换后，组织范围和可用菜单将按新账套的授权更新。',
+    switchWarning:
+      '将切换到「{name}」。本窗口及其他窗口尚未保存的内容会丢失，取消可继续编辑。',
+    confirmSwitch: '确认切换',
+    enterprise: '企业管理',
+    settings: '系统设置',
+    summary: '汇总',
+    primary: '主核算',
+    humanResources: '人力资源',
+    choose: '选择账套',
+    current: '当前账套',
+    open: '新开账套',
+    // 页面操作与资格标签。
+    workspace: '进入工作台',
+    details: '当前可用账套',
+    switch: '切换',
+    select: '进入',
+    admin: '管理权限',
+    standard: '业务权限',
+    // 选择和读取状态。
+    prompt: '请选择本次使用的业务范围。不同账套的组织和可用菜单会随授权变化。',
+    ready: '切换后将关闭当前页面，并清除尚未保存的内容。',
+    accessChanged: '当前权限已变化，请重新核对账套',
+    limited: '暂无可用账套，请联系企业管理员核对授权。',
+    loading: '正在核对账套权限…',
+    refresh: '刷新',
+    exit: '退出登录',
+    loadFailure: '暂时无法读取，请重试',
+    conflict: '当前选账状态与授权不一致，请刷新核实或退出登录。',
+    selectFailure: '未能切换账套，请刷新核对后再试。',
+    // 开账表单。
+    approval: '已核准的开账安排',
+    chooseApproval: '选择已核准的组织与首位管理员',
+    code: '账套编码',
+    codeHint: '以字母或数字开头，支持下划线和短横线，最多 64 位',
+    name: '账套名称',
+    nameHint: '最多 120 个字符',
+    org: '所属组织',
+    adminName: '首位管理员',
+    period: '首管期限',
+    purpose: '账套用途',
+    business: '核算业务',
+    // 核准范围及风险提示。
+    children: '含下级组织',
+    standalone: '仅本组织',
+    invalid: '请核对账套编码、名称和开账安排。',
+    next: '核对开账信息',
+    confirm: '确认开账',
+    back: '返回修改',
+    cancel: '取消',
+    review: '确认新开账套',
+    warning:
+      '开账后请重新选择账套。原账套权限不会自动沿用，首管、组织和期限均以本次核准结果为准。',
+    openFailure: '开账未完成，请核对输入。同一申请重试会沿用原请求号。',
+    created: '已开通「{name}」。请重新选账，新账套权限以核准结果为准。',
+  },
+  'en-US': {
+    // 工作台与选账。
+    title: 'Business books',
+    changeRange: 'Switch business scope',
+    explain:
+      'Organizations and menus depend on the permissions in the selected book.',
+    switchWarning:
+      'Switch to {name}? Unsaved changes in all windows will be lost. Cancel to keep editing.',
+    confirmSwitch: 'Confirm switch',
+    enterprise: 'Enterprise administration',
+    settings: 'System settings',
+    summary: 'Summary',
+    primary: 'Primary',
+    humanResources: 'Human resources',
+    choose: 'Select a book',
+    current: 'Current book',
+    open: 'Open a book',
+    // 页面操作与资格标签。
+    workspace: 'Enter workspace',
+    details: 'Available books',
+    switch: 'Switch',
+    select: 'Enter',
+    admin: 'Management access',
+    standard: 'Business access',
+    // 会话状态。
+    prompt: 'Select a book to see the actions available to you.',
+    ready: 'Switching closes this page and discards unsaved work.',
+    accessChanged: 'Your access changed. Review your book.',
+    limited:
+      'No books are available. Contact your administrator to check access.',
+    loading: 'Checking book access…',
+    refresh: 'Refresh',
+    exit: 'Sign out',
+    conflict: 'Your selection does not match your access. Refresh or sign out.',
+    loadFailure: 'Could not load your books. Refresh and try again.',
+    selectFailure: 'Could not switch books. Refresh and try again.',
+    // 核准与期限。
+    approval: 'Approved setup',
+    chooseApproval: 'Select an approved organization and administrator',
+    code: 'Book code',
+    codeHint:
+      'Start with a letter or digit. Use letters, digits, _ or - up to 64 characters.',
+    name: 'Book name',
+    nameHint: 'Up to 120 characters',
+    org: 'Organization',
+    adminName: 'Initial administrator',
+    period: 'Administrator term',
+    purpose: 'Purpose',
+    business: 'Business area',
+    // 确认与处理结果。
+    children: 'Includes child units',
+    standalone: 'This unit only',
+    invalid: 'Check the code, name and approved setup.',
+    next: 'Review setup',
+    confirm: 'Confirm and open',
+    back: 'Edit details',
+    cancel: 'Cancel',
+    review: 'Confirm new book',
+    // 再次确认和处理结果。
+    warning:
+      'Select a book again after setup. Permissions are not inherited. The approved organization, administrator and term will apply.',
+    openFailure:
+      'Could not confirm setup. Check your input. Retry uses the original request ID.',
+    created: 'Opened “{name}”. Select a book again to use the approved access.',
+  },
+};

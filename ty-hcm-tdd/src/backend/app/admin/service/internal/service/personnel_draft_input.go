@@ -1,0 +1,85 @@
+// 人事草稿参数仅接受当前动作允许的 JSON 字段及原始类型。
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"reflect"
+
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/scopecatalog"
+	// 消息描述与当前接口保持一致。
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+// draftBody 对照生成消息核对未知键、重复键、空值、别名和查询串覆盖。
+func draftBody(ctx context.Context, in proto.Message) bool {
+	r, ok := khttp.RequestFromServerContext(ctx)
+	if !ok || r.Body == nil || r.URL.RawQuery != "" {
+		return false
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 65537))
+	if err != nil || len(raw) > 65536 || !scopecatalog.ValidDocument(raw) {
+		return false
+	}
+	// 比对规范消息及原始键值，禁止利用解析器忽略字段。
+	standard, err := protojson.Marshal(in)
+	if err != nil {
+		return false
+	}
+	var a, b map[string]any
+	return json.Unmarshal(raw, &a) == nil && json.Unmarshal(standard, &b) == nil && reflect.DeepEqual(a, b)
+}
+
+// validDraftInput 创建、更新和作废分别限制传入字段，版本均为十进制文本。
+func validDraftInput(q *api.PersonnelDraftRequest, action string) bool {
+	if q == nil || q.SourceKey == "" || q.SourceVersion == "" || q.ObjectId == "" {
+		return false
+	}
+	hasRevision := q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != ""
+	if action == "CREATE" {
+		return q.Origin == "MANUAL" && q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == "" && q.RequestId != "" && validEntryFields(q)
+	}
+	// 非新建动作不再接收来源类型。
+	if !hasRevision || q.Origin != "" {
+		return false
+	}
+	if action == "SAVE" {
+		return q.RequestId != "" && q.UpdateMask != "" && validEntryFields(q)
+	}
+	return validDraftTarget(q, action)
+}
+
+// validDraftTarget 文件、读取和作废不得夹带业务字段。
+func validDraftTarget(q *api.PersonnelDraftRequest, action string) bool {
+	if q.Data != nil || q.UpdateMask != "" || q.ClearNote {
+		return false
+	}
+	if action == "UPLOAD" {
+		return q.RequestId != "" && !q.Confirm
+	}
+	if action == "VOID" {
+		return q.RequestId != "" && q.Confirm
+	}
+	return !q.Confirm && q.RequestId == ""
+}
+
+// validEntryFields 确认只对应单独清空备注，不能作为通用覆盖开关。
+func validEntryFields(q *api.PersonnelDraftRequest) bool {
+	if q.ClearNote {
+		return q.Confirm && q.UpdateMask == "note" && q.Data == nil && q.RevisionId != ""
+	}
+	return !q.Confirm && (q.UpdateMask == "") == (q.Data == nil)
+}
+
+// protectDraft 清理部分结果并隔离材料载荷，通用恢复层不能记录原始请求。
+func protectDraft[T any](result **T, failure *error) {
+	if recover() != nil {
+		*result = nil
+		*failure = personnelFailure(errors.New("人事草稿处理异常"))
+	}
+}

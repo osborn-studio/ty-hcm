@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["name", "version", "constraints", "triggers", "priority", "fallback"],
+  "properties": {
+    "name": { "type": "string" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "constraints": {
+      "type": "object",
+      "required": ["always", "on_task"],
+      "properties": {
+        "always": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "on_task": { "type": "object" }
+      }
+    },
+    "triggers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "extensions": { "type": "array", "items": { "type": "string" } },
+          "keywords": { "type": "array", "items": { "type": "string" } },
+          "file_patterns": { "type": "array", "items": { "type": "string" } },
+          "user_input": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "priority": {
+      "type": "object",
+      "required": ["order", "default"],
+      "properties": {
+        "order": { "type": "array", "items": { "type": "string" } },
+        "default": { "type": "string" }
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": { "type": "string", "enum": ["ask_user", "load_default"] },
+        "load": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "file_checks": {
+      "type": "object",
+      "required": ["enabled", "on_missing"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "on_missing": { "type": "string", "enum": ["warn", "error", "ignore"] }
+      }
+    },
+    "extend": {
+      "type": "object",
+      "required": ["custom_rules_dir"],
+      "properties": {
+        "custom_rules_dir": { "type": "string" }
+      }
+    }
+  }
+}

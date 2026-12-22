@@ -1,0 +1,177 @@
+// Package service 将平台统一身份和业务类型转换为 Protobuf 服务。
+package service
+
+import (
+	"context"
+	"errors"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"log"
+	"runtime/debug"
+	"strings"
+
+	kerr "github.com/go-kratos/kratos/v2/errors"
+	"github.com/go-kratos/kratos/v2/transport"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/accounts"
+	"go-wind-admin/app/admin/service/internal/adminchange"
+	"go-wind-admin/app/admin/service/internal/allocation"
+	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/loginname"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// Management 由 Wire 装配当前平台的两类授权办理入口。
+type Management struct {
+	Directory   *directory.Store   // 隔离通用目录
+	Allocations *allocation.Store  // 成员业务范围
+	Authority   *adminchange.Store // 管理人交接
+}
+
+// Platform 所有方法复用同一会话管理器和角色仓储。
+type Platform struct {
+	directory   *directory.Store   // 通用目录
+	authority   *adminchange.Store // 管理员变更
+	allocations *allocation.Store  // 业务上限与成员授权
+	auth        *identity.Manager
+	roles       *roles.Store    // 平台角色
+	accounts    *accounts.Store // 企业账号
+}
+
+// NewPlatform 从 Wire 注入共享组件。
+func NewPlatform(a *identity.Manager, r *roles.Store, u *accounts.Store, m Management) *Platform {
+	return &Platform{directory: m.Directory, auth: a, roles: r, accounts: u, allocations: m.Allocations, authority: m.Authority}
+}
+
+// token 只从请求头读取凭据，不接收查询参数。
+func token(ctx context.Context) string {
+	tr, ok := transport.FromServerContext(ctx)
+	if !ok {
+		return ""
+	}
+	parts := strings.Fields(tr.RequestHeader().Get("Authorization"))
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		return ""
+	}
+	return parts[1]
+}
+
+// 只向调用方返回分类错误。日志不写请求体、姓名、凭据或 SQL。
+func failure(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, identity.ErrUnauthenticated):
+		return kerr.Unauthorized("SESSION_INVALID", "登录信息无效或已失效")
+	case errors.Is(err, roles.ErrForbidden):
+		return kerr.Forbidden("ROLE_FORBIDDEN", "无角色管理权限")
+	case errors.Is(err, roles.ErrInvalid):
+		return kerr.BadRequest("ROLE_INVALID", "请检查角色内容和当前状态")
+	case errors.Is(err, roles.ErrNotFound):
+		return kerr.NotFound("ROLE_NOT_FOUND", "角色不存在或不可访问")
+	case errors.Is(err, roles.ErrPresets):
+		return kerr.Conflict("ROLE_PRESETS_REVIEW", "企业预设角色不完整或名称、编码冲突，请核对后再办理")
+	case errors.Is(err, roles.ErrConflict):
+		return kerr.Conflict("ROLE_CONFLICT", "角色重名、配置已更新或预览已过期，请刷新后重试")
+	default:
+		log.Printf("PLAT_UNAVAILABLE %T\n%s", err, debug.Stack())
+		return kerr.ServiceUnavailable("PLAT_UNAVAILABLE", "服务暂不可用，请稍后重试")
+	}
+}
+
+// 登录成功时只返回标准令牌字段。
+func reply(t identity.Tokens, err error) (*api.TokenReply, error) {
+	if err != nil {
+		return nil, failure(err)
+	}
+	return &api.TokenReply{AccessToken: t.Access, RefreshToken: t.Refresh, ExpiresIn: t.ExpiresIn, RefreshExpiresIn: t.RefreshExpiresIn}, nil
+}
+
+// Login 沿用平台账号与加密口令。
+func (s *Platform) Login(ctx context.Context, in *api.LoginRequest) (*api.TokenReply, error) {
+	if in.GrantType != "password" || !loginname.Valid(in.Username) || len(in.Password) > 1024 {
+		return nil, failure(identity.ErrUnauthenticated)
+	}
+	return reply(s.auth.Login(ctx, in.Username, in.Password))
+}
+
+// Refresh 校验并轮换会话。
+func (s *Platform) Refresh(ctx context.Context, in *api.RefreshRequest) (*api.TokenReply, error) {
+	if in.GrantType != "refresh_token" || len(in.RefreshToken) > 1024 {
+		return nil, failure(identity.ErrUnauthenticated)
+	}
+	return reply(s.auth.Refresh(ctx, in.RefreshToken))
+}
+
+// Logout 只注销当前设备的会话。
+func (s *Platform) Logout(ctx context.Context, _ *api.Empty) (*api.Empty, error) {
+	return &api.Empty{}, failure(s.auth.Logout(ctx, token(ctx)))
+}
+
+// 管理入口只取决于当前有效的管理能力。
+func home(a identity.Actor) string {
+	if a.Admin {
+		return "/hcm/roles"
+	}
+	return "/hcm/home"
+}
+
+// Me 只提供当前会话持有人的基础资料。
+func (s *Platform) Me(ctx context.Context, _ *api.Empty) (*api.Profile, error) {
+	a, err := s.auth.Resolve(ctx, token(ctx))
+	if err != nil {
+		return nil, failure(err)
+	}
+	landingPath, e := s.landing(ctx, a)
+	if e != nil {
+		return nil, e
+	}
+	return &api.Profile{Id: a.UserID, Username: a.Username, Realname: a.Realname, Roles: a.Roles,
+		TenantId: a.TenantID, MembershipId: a.MembershipID, HomePath: landingPath,
+		ManagementState: a.ManagementState, ManagementBookName: a.ManagementBookName}, nil
+}
+
+// Permissions 当前开放平台账号与角色管理，不授予业务数据。
+func (s *Platform) Permissions(ctx context.Context, _ *api.Empty) (*api.Codes, error) {
+	a, err := s.auth.Resolve(ctx, token(ctx))
+	if err != nil {
+		return nil, failure(err)
+	}
+	out := &api.Codes{}
+	if s.Directory() != nil {
+		out.Codes, err = s.directoryCodes(ctx, a)
+		return out, dirFailure(err)
+	}
+	if a.Admin {
+		out.Codes = []string{"hcm:role:read", "hcm:role:manage", "hcm:account:read", "hcm:account:manage"}
+	}
+	return out, nil
+}
+
+// Menu 服务端从同一份身份生成可访问路由。
+func (s *Platform) Menu(ctx context.Context, _ *api.Empty) (*api.Routes, error) {
+	a, err := s.auth.Resolve(ctx, token(ctx))
+	if err != nil {
+		return nil, failure(err)
+	}
+	if s.Directory() != nil {
+		codes, e := s.directoryCodes(ctx, a)
+		if e != nil {
+			return nil, dirFailure(e)
+		}
+		return &api.Routes{Items: []*api.Route{s.navigation(codes)}}, nil
+	}
+	root := &api.Route{Name: "Hcm", Path: "/hcm", Component: "BasicLayout", Redirect: home(a),
+		Meta: &api.RouteMeta{Title: "人事管理", Icon: "lucide:building-2"}}
+	root.Children = []*api.Route{route("HcmHome", "home", "工作台", "lucide:layout-dashboard")}
+	if a.Admin {
+		root.Children = append(root.Children, route("HcmRoles", "roles", "角色与权限", "lucide:users"),
+			route("HcmAccounts", "accounts", "用户管理", "lucide:contact-round"))
+	}
+	return &api.Routes{Items: []*api.Route{root}}, nil
+}
+
+// 页面路径和组件名称均为受控值。
+func route(name, slug, title, icon string) *api.Route {
+	p := "/hcm/" + slug
+	return &api.Route{Name: name, Path: p, Component: p + "/index", Meta: &api.RouteMeta{Title: title, Icon: icon}}
+}

@@ -1,0 +1,265 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/workflow.proto";
+
+// 以当前会话核查人员和入职草稿，不接收外部身份、权限范围或授权版本。
+service Personnel {
+  rpc PersonnelRoster(PersonnelRosterQuery) returns (PersonnelRosterReply);
+  rpc PersonnelDetail(PersonnelRosterTarget) returns (PersonnelRosterReply);
+  rpc SavePersonnelNote(PersonnelNoteRequest) returns (PersonnelRosterItem);
+  rpc PersonnelRules(Empty) returns (WorkRules);
+  rpc PublishPersonnelRule(PersonnelRuleRequest) returns (FixedRule);
+  rpc PreviewPersonnelApproval(PersonnelApprovalAction) returns (PersonnelApprovalReceipt);
+  rpc ChangePersonnelApproval(PersonnelApprovalAction) returns (PersonnelApprovalReceipt);
+  rpc PersonnelApprovalDesk(DeskQuery) returns (WorkDesk);
+  rpc CreatePersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc SavePersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc ReadPersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc PreviewPersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc VoidPersonnelDraft(PersonnelDraftRequest) returns (PersonnelDraftReply);
+  rpc UploadPersonnelMaterial(PersonnelUploadRequest) returns (PersonnelDraftReply);
+  rpc DownloadPersonnelMaterial(PersonnelDownloadRequest) returns (PersonnelMaterialBody);
+  // 查重只读，来源正文由服务端按核准版本提取。
+  rpc MatchPersonnel(PersonnelMatchRequest) returns (PersonnelMatchReply);
+  rpc PendingPersonnel(PersonnelMatchRequest) returns (PersonnelMatchReply);
+  rpc PersonnelCapabilities(Empty) returns (PersonnelCapabilitiesReply);
+}
+
+// 单一核准来源覆盖的操作和目录对象，失效时刻不含端点。
+message PersonnelCapability {
+  string action = 1;
+  string object_id = 2;
+  string until = 3;
+}
+
+// 仅供入口展示，实际查询、审批及下载必须分别重新核验。
+message PersonnelCapabilitiesReply {
+  repeated PersonnelCapability items = 1;
+}
+
+// 仅接受核准来源的行标识、版本和目录对象。
+message PersonnelMatchRequest {
+  string source_key = 1;
+  string source_version = 2;
+  string object_id = 3;
+  // 仅待核查询要求，初次查重禁止填写。
+  string trace_id = 4;
+}
+
+// 不同范围的命中只返回待核和跟踪号。
+message PersonnelMatchReply {
+  string outcome = 1;
+  oneof result {
+    string trace_id = 2;
+    PersonnelCandidates candidates = 3;
+  }
+}
+
+// 只在全部命中均获权时提供的脱敏候选。
+message PersonnelCandidates {
+  repeated PersonnelCandidate items = 1;
+}
+
+// 候选不携带数据库标识、证件或其他门店的资料。
+message PersonnelCandidate {
+  string masked_name = 1;
+  string masked_number = 2;
+  string basis = 3;
+}
+
+// 人工入职仅接受业务键，岗位等缺件可以后补，身份及核准资料来自服务器。
+message PersonnelDraftData {
+  optional string staff_no = 1;
+  optional string arrival_date = 2;
+  optional string employer_key = 3;
+  optional string relation = 4;
+  optional string worksite_key = 5;
+  optional string position_key = 6;
+  optional string pay_group = 7;
+  optional string quota_key = 8;
+  optional string occupancy_key = 9;
+  optional string note = 10;
+}
+
+// 手工来源与对象不可变。更新掩码为英文逗号分隔的 JSON 字段名。
+message PersonnelDraftRequest {
+  string object_id = 1;
+  string source_key = 2;
+  string source_version = 3;
+  string origin = 4;
+  string request_id = 5;
+  string revision_id = 6;
+  string revision_no = 7;
+  string expected_version = 8;
+  PersonnelDraftData data = 9;
+  string update_mask = 10;
+  bool confirm = 11;
+  bool clear_note = 12;
+}
+
+// 授权后仅返回文件的逻辑引用，不向客户端下发路径。
+message PersonnelMaterial {
+  string file_id = 1;
+  string file_version = 2;
+  string digest = 3;
+  string extension = 4;
+}
+
+// 段号只供材料及核准依据引用，缺件草稿不是有效任职。
+message PersonnelDraftReply {
+  string case_id = 1;
+  string revision_id = 2;
+  string revision_no = 3;
+  string version = 4;
+  string state = 5;
+  string segment_no = 6;
+  string object_id = 7;
+  string source_key = 8;
+  string source_version = 9;
+  PersonnelDraftData data = 10;
+  repeated string missing = 11;
+  repeated PersonnelMaterial materials = 12;
+}
+
+// 独立上传入口。JSON 按 Protobuf bytes 传输，解码后最多 20 MiB。
+message PersonnelUploadRequest {
+  PersonnelDraftRequest target = 1;
+  string file_name = 2;
+  bytes content = 3;
+}
+
+// 原件下载重新核验当前修订、来源、文件版本和摘要。
+message PersonnelDownloadRequest {
+  PersonnelDraftRequest target = 1;
+  PersonnelMaterial material = 2;
+}
+
+// 仅含重新核验后的字节与类型，客户端按受控扩展名保存。
+message PersonnelMaterialBody {
+  bytes content = 1;
+  string media_type = 2;
+  string extension = 3;
+}
+
+// 规则所属的门店和法人来自同账套核准范围。
+message PersonnelRuleRequest {
+  PersonnelMatchRequest source = 1;
+  RuleChange change = 2;
+}
+
+// 只接受已保存的当前单据，提交人与候选人由服务端确定。
+message PersonnelApprovalAction {
+  string action = 1;
+  string case_id = 2;
+  string revision_no = 3;
+  string expected_version = 4;
+  int32 generation = 5;
+  string reason = 6;
+  string request_id = 7;
+  string proof = 8;
+  // 执行动作另核原指令版本。
+  string execution_version = 9;
+}
+
+// 预览与受理仅显示当前可见的审批结果，不返回材料正文。
+message PersonnelApprovalReceipt {
+  string case_id = 1;
+  string revision_id = 2;
+  string revision_no = 3;
+  string version = 4;
+  int32 generation = 5;
+  string state = 6;
+  string proof = 7;
+  string accept_no = 8;
+  string execution = 9;
+  string segment_no = 10;
+  PersonnelDraftData data = 11;
+  string execution_version = 12;
+  string issue = 13;
+}
+
+
+// 按观察日、月份或首末日核对可见范围。二页起须出示首屏签发的快照。
+message PersonnelRosterQuery {
+  string day = 1;
+  string month = 2;
+  string first = 3;
+  string last = 4;
+  string view = 5;
+  string grain = 6;
+  int32 page = 7;
+  int32 size = 8;
+  string order_by = 9;
+  bool descending = 10;
+  string snapshot = 11;
+  // 仅可筛选有原文读权的字段。
+  string name = 12;
+  string person_no = 13;
+  string staff_no = 14;
+  string company = 15;
+  string store = 16;
+  string department = 17;
+  string pay_group = 18;
+  string relation = 19;
+  string status = 20;
+  string employment_no = 21;
+  string segment_no = 22;
+}
+
+// 结果只在同一快照内可用，未获原文权时不提供原值键。
+message PersonnelRosterItem {
+  string key = 1;
+  string name = 2;
+  string person_no = 3;
+  string staff_no = 4;
+  string company = 5;
+  string employment_no = 6;
+  string segment_no = 7;
+  string store = 8;
+  string department = 9;
+  string position = 10;
+  string pay_group = 11;
+  // 在职和待入职分别呈现。
+  string relation = 12;
+  string status = 13;
+  string first = 14;
+  string last = 15;
+  string case_id = 16;
+  string revision_no = 17;
+  string note = 18;
+  string version = 19;
+  string kind = 20;
+  string applied_at = 21;
+}
+
+// 总数是当前粒度的行数，另列实际可见的正式事实计数。
+message PersonnelRosterReply {
+  repeated PersonnelRosterItem items = 1;
+  string snapshot = 2;
+  int32 page = 3;
+  int32 size = 4;
+  int32 total = 5;
+  int32 people = 6;
+  int32 employments = 7;
+  int32 segments = 8;
+}
+
+// 详情和备注均从同一获权结果进入，行键本身不授予访问权。
+message PersonnelRosterTarget {
+  PersonnelRosterQuery query = 1;
+  string key = 2;
+}
+
+// 明确字段掩码，清空可选备注必须单独确认。
+message PersonnelNoteRequest {
+  PersonnelRosterTarget target = 1;
+  string request_id = 2;
+  string expected_version = 3;
+  string update_mask = 4;
+  optional string note = 5;
+  bool clear = 6;
+  bool confirm = 7;
+}

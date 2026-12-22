@@ -1,0 +1,91 @@
+# If you prefer the allow list template instead of the deny list, see community template:
+# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
+#
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+
+# Compiled Object files, Static and Dynamic libs (Shared Objects)
+*.o
+*.a
+
+# OS General
+Thumbs.db
+.DS_Store
+
+# project
+*.cert
+*.key
+*.log
+bin/
+
+# Develop tools
+.vscode/
+.idea/
+*.swp
+software/
+.zcode/
+
+# 设备端采集器运行产物（collector.exe/collector.log 已被 *.exe/*.log 覆盖）
+src/collector/config.yaml
+src/collector/ledger.json
+src/collector/ledger.json.*
+
+# ===== 前端依赖和构建产物（GoLand 索引排除） =====
+node_modules/
+dist/
+build/
+.next/
+.nuxt/
+.output/
+coverage/
+*.local
+.env.local
+.env.*.local
+
+# ===== 部署构建产物（只保留 configs/*.yaml + docker-compose.yaml + deploy.env + README.md） =====
+# 后端编译包
+src/deploy/backend/**/*.tar
+# 前端构建产物（Vite 打包输出）
+src/deploy/frontend/admin/assets/
+src/deploy/frontend/admin/js/
+src/deploy/frontend/admin/css/
+src/deploy/frontend/admin/*.html
+src/deploy/frontend/admin/*.ico
+src/deploy/frontend/dist.zip
+# 小程序编译产物（uni-app 构建输出）
+src/deploy/frontend/mini/**/*.wxss
+src/deploy/frontend/mini/**/*.wxml
+src/deploy/frontend/mini/**/*.js
+src/deploy/frontend/mini/**/*.json
+src/deploy/frontend/mini/**/*.png
+src/deploy/frontend/mini/**/*.webp
+src/deploy/frontend/mini/**/*.ttf
+
+# ===== 通用构建产物 =====
+*.tar
+*.tar.gz
+*.zip
+
+# ===== 截图 =====
+*.png
+screenshots/
+
+# ===== 测试截图与 UI 检查产物(不提交到 git) =====
+artifacts/
+test-screenshots/
+ui-check-*.png
+docs/testing/modules/c-doctor/screenshots/
+
+# ===== 管理后台多余前端模板(仅保留 vue-vben) =====
+src/frontend/admin/react/
+src/frontend/admin/vue-element/

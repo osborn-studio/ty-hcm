@@ -1,0 +1,35 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/role_template.proto";
+
+// 复用 Holo 目录，仅在启用选账的企业装配中注册。
+service EnterpriseRoles {
+  // 按企业列出定义及业务版本
+  rpc ListDefinitions(hcm.service.v1.RoleFilter) returns (hcm.service.v1.RoleList) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-roles" };
+  }
+  // 预览角色生命周期变更
+  rpc PreviewDefinition(hcm.service.v1.RoleChange) returns (hcm.service.v1.RoleImpact) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-roles/preview" body: "*" };
+  }
+  // 明确确认并返回受理版本
+  rpc ApplyDefinition(hcm.service.v1.RoleChange) returns (hcm.service.v1.Role) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-roles/apply" body: "*" };
+  }
+  // 读取角色模板与历史版本
+  rpc ReadTemplate(hcm.service.v1.TemplateQuery) returns (hcm.service.v1.RoleTemplate) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-roles/template" };
+  }
+  // 预览整批权限调整及引用
+  rpc PreviewTemplate(hcm.service.v1.TemplateChange) returns (hcm.service.v1.TemplateImpact) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-roles/template/preview" body: "*" };
+  }
+  // 确认业务版本并保存审计
+  rpc ApplyTemplate(hcm.service.v1.TemplateChange) returns (hcm.service.v1.TemplateImpact) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-roles/template/apply" body: "*" };
+  }
+}
