@@ -1,3 +1,5 @@
+**[HR 项目移交索引](HANDOFF.md)** · [104900 前端](plans/104900-20261223-plan.md) · [418255 后端](plans/418255-20261223-plan.md) · [0004 详情设计汇编](plans/104900/0004-详情设计汇编.md)
+
 # ai-harness-cheering-coder-alpha
 
 基于 **AI 编码约束体系（Harness）** 的全栈项目：后端 Go/Kratos（go-wind-admin，HTTP `:7788` / SSE `:7789`），前端 Vue3/Vben（`pnpm dev:antd`，`:5666`）。
