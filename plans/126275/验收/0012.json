@@ -1,0 +1,49 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "0b037e6a68456ff05ea33e4d0c72bf21977637eeaaf2d949b6beffef570b0d8f",
+  "计划": "126275",
+  "任务": "0012",
+  "定向记录": "〔环境或原始附件信息已省略〕",
+  "接口专项": [
+    "TestPERRosterHidden",
+    "TestPERRosterExit",
+    "TestPERRosterRevoke",
+    "TestPERRosterAudit",
+    "TestPERRosterDependency",
+    "TestPERRosterSwitch",
+    "TestPERRosterDaily",
+    "TestPERRosterViews",
+    "TestPERRosterBlocked",
+    "TestPERRosterFilters",
+    "TestPERRosterCounts",
+    "TestPERRosterNote"
+  ],
+  "领域与服务专项": [
+    "TestPERRosterPage",
+    "TestPERRosterLimits",
+    "TestPERRosterInvalid",
+    "TestPERRosterNoteNextChanges",
+    "TestPERRosterNoteNextNoop",
+    "TestPERRosterNoteNextMaskRejected",
+    "TestPERRosterNoteNextPatchRejected",
+    "TestPERRosterNoteNextSubjectRejected",
+    "TestPERRosterNoteSavePureReject",
+    "TestPERRosterFieldModes"
+  ],
+  "Go全量": {
+    "原用例": 1230,
+    "增加": 22,
+    "通过": 1252,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "与上一任务及本次专项并集一致"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新人事与管理协议，6 个生成文件差异，其他生成内容按原基线复核，生成前、两轮生成后、构建后分别核对 422 个文件。",
+  "范围": "只验隔离服务。历史离职和隐藏门店采用隔离事实样本，未替代调动、离职写流程或前端验收。未触碰现网及真实员工。"
+}

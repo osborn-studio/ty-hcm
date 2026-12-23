@@ -1,3 +1,5 @@
+> 01 界面整改批准依据为 [v0.2](../../prd/modules/ORG-01-组织与权限界面整改-v0.2-prd.md)。旧版评审和计划中有关 v0.3 的表述仅为历史记录。当前范围见[交付与待验项](../../handoff/01-验收范围.md)。
+
 # ORG-01 · 选账、本人范围和成员授权接口
 
 2026-12-21 · 后端 638767 · 01-01、01-02、01-03
@@ -19,6 +21,7 @@
 
 ## 通用约定
 
+- 路由前缀为 `/admin/v1`。管理 BFF 的[范围绑定](../../../src/backend/api/protos/admin/service/v1/i_hcm.proto)与[编辑绑定](../../../src/backend/api/protos/admin/service/v1/i_enterprise_users.proto)分别采用下列 GET 查询与 POST 整单 JSON。登录后使用 `Authorization: Bearer <本次访问凭据>`，POST 使用 `application/json`。企业、经办人、人员、账套和权限从当前会话与服务端事实取得。所有七口均无分页参数。关联的目录列表延续原分页，从 1 开始，默认 20，上限 100。
 - JSON 字段按 [platform.proto](../../../src/backend/api/protos/hcm/service/v1/platform.proto)、[user_editor.proto](../../../src/backend/api/protos/hcm/service/v1/user_editor.proto) 和 [directory.proto](../../../src/backend/api/protos/identity/service/v1/directory.proto) 映射。int64、uint64 在线上传十进制字符串，原 string 版号保持字符串，uint32 传整数。本人行 roleId 是 int64，候选、核对和编辑段的 roleId 是 uint32。live6 真实读回 `"9007199254740993"`，禁止先转 JS Number 再转回。空列表、零值、空字符串和缺少可选消息须分开处理。ProtoJSON 可省略默认值，实际网关也可能输出 0、false、空串、空数组或 null。没有完整响应前，不能按默认值展示。
 - `ScopeContext` 的 bookId#1 为十进制字符串，timeZone#2 为账套 IANA 时区，evaluatedAt#3 为读取判定瞬间。三次独立读取的判定时刻可不同。预演的 review.context 只核账套与时区，动态 evaluatedAt 留空，不进入请求。换账、更换身份或已知权限变化时，停止沿用原上下文。没有时区依据时禁止按浏览器时区或固定上海时间推算。
 - 授权时刻使用有偏移量的 RFC3339。输出按 UTC RFC3339Nano，可有小数秒，保留原精度。区间含 from、不含 until，即时开始由确认时钟确定。业务日期为 `YYYY-MM-DD`，首尾均含，同日有效。未填两日时按账套当地开始日和不含截止前的最后有效瞬间推导，午夜截止属于前一天。业务日和时刻两项均须成立。已有原单、预约撤销、可编辑终点、拟授逐行终点和当前生效终点分开读取。

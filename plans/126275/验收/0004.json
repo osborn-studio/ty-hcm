@@ -1,0 +1,48 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "5c834cbc178274a48d4135f37dbbe7134c8b42d0d49c1a1957ad8a460019d8a8",
+  "计划": "126275",
+  "任务": "0004",
+  "首轮异常": "55488 首次全量因资源不足退出。55504 专项通过但组织验收端口校验拒绝，未计全量通过。恢复原库后重新执行。前端单测进程中断后，首次重启并发参数冲突，改为 1 至 3 个 worker 后重新运行。",
+  "专项通过": [
+    "TestPEREffectStoreAccess",
+    "TestPEREffectStoreAudit",
+    "TestPEREffectStoreRollback",
+    "TestPEREffectStoreClaimRace",
+    "TestPEREffectStoreUnresolved",
+    "TestPEREffectStoreReturned",
+    "TestPEREffectStoreClaim",
+    "TestPEREffectStoreRequestBook",
+    "TestPEREffectStoreGuard",
+    "TestPEREffectStorePartial",
+    "TestPEREffectStoreGroup",
+    "TestPEREffectStoreEventOrigin",
+    "TestPEREffectStoreAtomicFailure",
+    "TestPEREffectStoreRepeat",
+    "TestPEREffectStoreReceipt",
+    "TestPEREffectStoreAdopt",
+    "TestPEREffectStoreHandoff",
+    "TestPEREffectStoreHandoffCorrection",
+    "TestPEREffectStoreRequestRace",
+    "TestPEREffectStoreRequest"
+  ],
+  "生成": {
+    "文件数": 419,
+    "两轮差异": 0,
+    "原依赖副本Ent文件": 389,
+    "纯任务生成增量": 43,
+    "清单摘要": "cb9cbe80c2c856a58f26209af4512f9bfd0443a86cfa00a527e2aded2435b9e2"
+  },
+  "后端回归": {
+    "顶层通过": 1002,
+    "失败": 0,
+    "跳过": 0
+  },
+  "前端回归": {
+    "文件数": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    1 cached, 1 total",
+    "管理端构建": "Cached:    11 cached, 11 total"
+  },
+  "范围": "验证受理、原子提交、审计引用和交接约束。未运行生产迁移、入职接口或外部交接。"
+}

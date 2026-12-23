@@ -1,0 +1,92 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "3f5e83a9dd8b8dc5e8577a41262f36276e4db8658b032ef6609ba3ea7a2e2fc5",
+  "独立回读": {
+    "来源": "隔离主机 run/0019-evidence，回环 HTTP，原始响应字节复制到隔离工作目录，以 openpyxl 重新打开。仅含合成资料。",
+    "文件": {
+      "template.xlsx": {
+        "sha256": "fbc2747e21db267d1ec12f414112d7cf47c251316b31f5a766c7e59e31ed2a4e",
+        "sheet": "人员",
+        "rows": [
+          [
+            "来源键",
+            "来源版本",
+            "人员号",
+            "姓名",
+            "证件类型",
+            "证件号",
+            "手机号",
+            "清除字段"
+          ]
+        ]
+      },
+      "report.xlsx": {
+        "sha256": "5f3bc8be97ce0b08018cb26ce84faed0ae3b7031a4eccd7dfe2571f034e2cc48",
+        "sheet": "错误清单",
+        "rows": [
+          [
+            "工作表",
+            "行",
+            "列",
+            "错误码",
+            "改正方法",
+            "行标识"
+          ],
+          [
+            "人员",
+            "3",
+            "3",
+            "TEXT_ID",
+            "使用文本编号，保留前导零，禁止科学计数法",
+            "R2"
+          ]
+        ]
+      }
+    }
+  },
+  "计划": "126275",
+  "任务": "0019",
+  "接口专项": [
+    "TestPERImportCheckDenied",
+    "TestPERImportCheckHTTP",
+    "TestPERImportCheckParts",
+    "TestPERImportCheckPolicy",
+    "TestPERImportCheckReject",
+    "TestPERImportCheckRestart",
+    "TestPERImportCheckSlow",
+    "TestPERImportCheckTemplate",
+    "TestPERImportCheckUploadBook",
+    "TestPERImportCheckUploadCSV"
+  ],
+  "文件专项": [
+    "TestPERImportCheckArchive",
+    "TestPERImportCheckBounds",
+    "TestPERImportCheckLimits",
+    "TestPERImportCheckCSV",
+    "TestPERImportCheckCSVBad",
+    "TestPERImportCheckTemplates",
+    "TestPERImportCheckUpdates",
+    "TestPERImportCheckReport",
+    "TestPERImportCheckFormula",
+    "TestPERImportCheckWorkbook",
+    "TestPERImportCheckCell"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/imports/ 下的 template、upload、progress 和 report。四种模板分别核实两种格式，回环服务器实传两种文件和错误报告。",
+  "权限": "旧版签认失效和未签认时无采用资格。仅有导入权无下载权时 403。独立对象跨店查询 403。超限普通消息拒绝。",
+  "Go全量": {
+    "原用例": 1365,
+    "增加": 21,
+    "通过": 1386,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "逐一对照上一任务远程通过用例与本次专项源码函数名"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新两个协议，六个生成文件差异。核对本机 457 个生成文件与服务器两轮生成后的 2638 个文件。",
+  "范围": "仅后端与合成数据。分组确认和正式申请由 0020 处理，当前不以预检结果修改任何正式关系。未执行客户库导入或页面验收。"
+}

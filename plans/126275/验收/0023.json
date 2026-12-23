@@ -1,0 +1,152 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "26c513e576d57b01d1ef2366ecd84c6d2191447da820add7130c65e2a850b5fc",
+  "计划": "126275",
+  "任务": "0023",
+  "基线": "080b4ae1 + 开工基线 B1",
+  "输入": {
+    "web": "19e9e1992b0de38c514ce248d8a52538cceecc7f18f07900dcb4b1d4fd2d757b",
+    "backend": "3572a8215efe4d02828a60b9516c48ad837e5e37d54061e675337408214f6474"
+  },
+  "手写代码": [
+    "src/backend/app/admin/service/internal/server/per_acceptance_account_check_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_account_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_authority_execution_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_authority_identity_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_calendar_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_card_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_contention_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_denial_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_faultaudit_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_faultdb_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_faultimport_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_livedb_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_liveprocess_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_livesmoke_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_livewire_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_load_metrics_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_load_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_overlay_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_people_review_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_people_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_publish_desk_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_publish_rules_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_publish_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_restore_db_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_restore_files_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_restore_process_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_restore_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_routes_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_uploadproof_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_upload_test.go",
+    "src/backend/app/admin/service/internal/server/per_acceptance_volume_test.go",
+    "src/backend/app/admin/service/internal/server/per_transfer_test.go",
+    "src/backend/app/admin/service/internal/data/migrations/per_acceptance_upgrade_test.go",
+    "src/backend/app/admin/service/internal/service/per_acceptance_concurrency_test.go",
+    "src/backend/app/admin/service/internal/service/personnel.go",
+    "src/backend/app/admin/service/internal/directory/personnel_roster.go",
+    "src/backend/app/admin/service/internal/directory/personnel_roster_card.go",
+    "src/backend/app/admin/service/internal/perstore/roster_card.go",
+    "src/backend/app/admin/service/internal/perstore/onboard_identity.go",
+    "src/backend/app/admin/service/internal/perstore/confirm.go",
+    "src/backend/app/admin/service/internal/perstore/distinct.go"
+  ],
+  "协议": "src/backend/api/protos/hcm/service/v1/personnel.proto",
+  "生成物": {
+    "value": [
+      {
+        "file": "src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/hcm/service/v1/index.ts",
+        "staged": "449f27f1",
+        "isolated": "d1dd3c52853d06a355829d8ea4206a5e314a8b283efa6d33c6f5cf348a15205b",
+        "working": "6ad2c8aa75d2bda310cb4f26b3e3aa749daedf7d9089f9061d29ab781563504f"
+      },
+      {
+        "file": "src/backend/api/gen/go/hcm/service/v1/personnel.pb.go",
+        "staged": "0f5a75f1",
+        "isolated": "76cccc64fcabe5069055df3ad43f4fc6d63e84d5758d3c7989076bdeb976e53c",
+        "working": "76cccc64fcabe5069055df3ad43f4fc6d63e84d5758d3c7989076bdeb976e53c"
+      },
+      {
+        "file": "src/backend/api/openapi/openapi.yaml",
+        "staged": "6170b06e",
+        "isolated": "5c0e80679f43861101906f20e412b5ae707f5aa3b0f1f507878c416458c1b549",
+        "working": "601af270abb3fb48e3d24e3900401fbbe6fb20a2de841934d704de9cfda2ccdd"
+      },
+      {
+        "file": "src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/admin/service/v1/index.ts",
+        "staged": "db0db7ec",
+        "isolated": "33f83621d474eb1896855af8af8aa183ce97af07ad1fce4958a531b6cbc04136",
+        "working": "173d0b0a7a0f8f9107a34829622f3d6ebd565970c23c57205b594ed78d4df4f3"
+      }
+    ],
+    "Count": 4
+  },
+  "服务专项": [
+    "TestPERAcceptanceAuthorityCancelExpiryInProcess",
+    "TestPERAcceptanceAuthorityReassignmentExternal",
+    "TestPERAcceptanceAuthorityRebindRestoreInProcess",
+    "TestPERAcceptanceAuthoritySamePersonExternal",
+    "TestPERAcceptanceAuthorityServiceRestoreRaceInProcess",
+    "TestPERAcceptanceC07MaskedNote",
+    "TestPERAcceptanceC39PreservePersonnel",
+    "TestPERAcceptanceDenialOrder",
+    "TestPERAcceptanceDenialStaleSession",
+    "TestPERAcceptanceP01DistinctCandidateVersion",
+    "TestPERAcceptanceP01DistinctRequired",
+    "TestPERAcceptanceP01DistinctReviewBinding",
+    "TestPERAcceptanceP01DistinctReviewExpired",
+    "TestPERAcceptanceP01DistinctReviewMerged",
+    "TestPERAcceptanceP01DistinctReviewMultiple",
+    "TestPERAcceptanceP01DistinctReviewer",
+    "TestPERAcceptanceP01DistinctStrongEvidence",
+    "TestPERAcceptanceP01History",
+    "TestPERAcceptanceP01SameNumber",
+    "TestPERAcceptanceP08CredentialOverlap",
+    "TestPERAcceptanceP12TransferExit",
+    "TestPERAcceptanceP19P23MonthBoundary",
+    "TestPERAcceptanceP23DaylightZero",
+    "TestPERAcceptanceP23MissingShare",
+    "TestPERAcceptancePublishDeniedThenPublished",
+    "TestPERAcceptancePublishDeskVisibility",
+    "TestPERAcceptancePublishRulesVisibility",
+    "TestPERAcceptanceRoutes"
+  ],
+  "包内专项": [
+    "TestPERAcceptanceConcurrency",
+    "TestPERAcceptanceUpgrade"
+  ],
+  "原有测试": 1470,
+  "Go全量": 1500,
+  "意外跳过": 0,
+  "前端": {
+    "文件": 106,
+    "用例": 684,
+    "类型检查缓存": "Cached:    0 cached, 1 total",
+    "构建缓存": "Cached:    0 cached, 11 total"
+  },
+  "独立联验": {
+    "服务": "0023-final",
+    "路由数": 40,
+    "实际独立请求": 13989,
+    "含独立请求用例": 198,
+    "仅进程内": [
+      "TestPERAccessContractOnlyBooksMode"
+    ],
+    "证据": "0023-http.json",
+    "摘要": "911f1d6d37b883345ce12e65f56615e991fb5e77253922f123262fca5d414896",
+    "说明": "witness 按路径与状态码取一条样本，依次记录批次、用例名、请求字节及 SHA-256、响应字节及 SHA-256。counts 只统计 OpenAPI 声明的方法。运行统计另含会话、配置、流程等请求。",
+    "故障": "独立进程的 7 个故障验证通过 PostgreSQL 专属模式注入，原进程内 7 个钩子用例保留在常规全量"
+  },
+  "预检": {
+    "批次": "0023-recover3",
+    "字节": 910089,
+    "分块": 23,
+    "回查": 5,
+    "批次总数": 1,
+    "合格组": 10000,
+    "合格行": 10000,
+    "错误": 0,
+    "耗时毫秒": 7058
+  },
+  "范围": "P01 至 P25 的 B2 后端部分，逐项行为与限制见 0023-后端联验矩阵.md。保留前端、正式密钥、真实下游、部署容量、备份频率及跨模块整体验收。"
+}

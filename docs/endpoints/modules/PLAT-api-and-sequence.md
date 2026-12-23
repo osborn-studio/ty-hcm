@@ -10,6 +10,7 @@
 
 **计划 205963**｜0002～0003 纯目录实例按[第 9 节](#directory)和[组织、岗位契约](ORG-api-and-sequence.md)执行，关闭原 HR 路径。0004 整合实例按[入口承接、回执与停用规则](PLAT-205963-入口承接.md)执行。第 1～8 节保留原平台的接口、路径及历史验收记录。
 
+B0 已交接登录、角色目录和账号管理接口。接口由 [两层 Protobuf](../../../src/backend/api/protos/admin/service/v1/i_hcm.proto) 生成。[OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 和 [TypeScript 客户端](../../../src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/admin/service/v1/index.ts) 同源。页面调用统一请求层。前缀 `/admin/v1`，除登录和刷新外均携带当前会话的 Bearer 凭据。
 
 ## 1. 交接范围
 
@@ -273,6 +274,7 @@
 | `GET /admin/v1/roles` | `ListRoles` | 角色查看权。按名称、编码或状态筛选企业角色，支持分页及完整候选。返回 `protected`、`permissionIds` 和获准可见的 `memberIds` |
 | `POST /admin/v1/roles` | `CreateRole` | 角色维护权。创建企业角色，保存所选权限及登录所需角色状态 |
 | `PUT /admin/v1/roles/{id}` | `UpdateRole` | 角色维护权。修改允许的字段、状态或整组权限。受保护角色不可编辑 |
+| `GET /admin/v1/permissions` | `ListPermissions` | 角色查看权。用 `all=true` 读取启用的菜单和动作树，按 `parentId` 组装。当前会话的生效码另从 `/perm-codes` 读取 |
 
 **关联可见性。** [读取层](../../../src/backend/app/admin/service/internal/directory/store.go) 依据关联目录的查看权裁剪结果。无用户查看权不返回负责人编号、姓名或角色成员编号。无组织查看权不返回用户的组织编号集合或岗位所属组织编号与名称。无岗位或角色查看权时，相应用户关联集合不可见。不可见字段不放入编辑掩码。列表不回传口令。候选加载失败时标明失败并保留原关联，禁止把失败当作清空选择。
 

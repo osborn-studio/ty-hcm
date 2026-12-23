@@ -1,0 +1,49 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "271c1b95f31c8e92ad2464bf42cd62418beb3033b0df56b507ed52099ca12310",
+  "计划": "126275",
+  "任务": "0022",
+  "接口专项": [
+    "TestPERExportBoundaryCrossBook",
+    "TestPERExportBoundaryQualifications",
+    "TestPERExportBoundaryRebind",
+    "TestPERExportBoundaryRosterViewLost",
+    "TestPERExportCleanupMismatch",
+    "TestPERExportCreateDenied",
+    "TestPERExportExpiredActive",
+    "TestPERExportExpiryCleanup",
+    "TestPERExportPayrollIssueDownloadLoopback",
+    "TestPERExportPreviewLimit",
+    "TestPERExportRosterFileLimit",
+    "TestPERExportRosterWorkbook"
+  ],
+  "文件专项": [
+    "TestPERExportPayrollWorkbook"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/exports/ 下 create、progress、download",
+  "独立回读": "真实认证、回环 HTTP 和 PostgreSQL。核对首次 RECEIVED、原号回查直至 COMPLETED、同号重放和冲突、版本与 SHA-256、普通名册工号 0007 和掩码、工资三表与实际期间、切片版本及归档引用。另用三段四行样本复核前导零、长号、文本和支援来源。",
+  "权限": "主账签发、汇总只读、切回、进程内重建服务、他人会话、独立撤销查看与签发和下载、恢复、同人复建绑定均由回环接口复验。同人复建绑定仅为隔离库合成样本，非正式换绑入口。",
+  "限制": "每账号每账套滚动一分钟 60 次工资预览和 10 个新文件批次。受理时刻起 24 小时截止，已归档工资文件及清单不随临时文件清理。使用既有私有材料库，限流文件依赖该目录及企业锁。未制定额外法定或企业保留年限。",
+  "失败与修订": [
+    "0022-slice-check 六次预览写入六条命令，改为私有目录的时间记录。0022-int2 预览 61 次限流、原预览只读断言同时通过。",
+    "0022-int2 工资切片失败。覆盖率定位原单投影漏选企业编号，0022-int3 实际 XLSX 与签发切片回读通过。",
+    "0022-int3 合成换绑后登录待选，重授后显式选账。0022-int4 同人重新绑定时旧文件受限、新签发正常。",
+    "0022-int4 新增未结批次到期和文件漂移用例均失败，0022-int5 及 0022-all 两轮复测通过，未结原批存在交付证据时仍须核清。"
+  ],
+  "Go全量": {
+    "原用例": 1457,
+    "增加": 13,
+    "通过": 1470,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "按上一卡通过清单与本次新增测试名逐个比对"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "两份协议、六项生成差异。本机核对 457 个生成文件，服务器在全量副本按 generate.ps1 的 Ent、Buf、Wire 参数分别执行两轮，核对产物与输入清单。",
+  "范围": "仅 02 后端。工资预检名册不执行发薪。服务级联验、迁移恢复和负载为 0023。未验收界面。"
+}

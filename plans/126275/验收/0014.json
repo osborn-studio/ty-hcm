@@ -1,0 +1,52 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "1889e00e6cc853cac99354dd5fdf78656b81aaa0118c3819fb3c53bf02ef94ab",
+  "计划": "126275",
+  "任务": "0014",
+  "定向记录": "〔环境或原始附件信息已省略〕",
+  "接口专项": [
+    "TestPERTransferAccess",
+    "TestPERTransferLocked",
+    "TestPERTransferPosition",
+    "TestPERTransferRevoke",
+    "TestPERTransferRestore",
+    "TestPERTransferExit",
+    "TestPERTransferCompanies",
+    "TestPERTransferRollback",
+    "TestPERTransferFuture",
+    "TestPERTransferHandover",
+    "TestPERTransferStores",
+    "TestPERTransferAppointment"
+  ],
+  "领域专项": [
+    "TestPERTransferSpan",
+    "TestPERTransferReject",
+    "TestPERTransferOrgImpact",
+    "TestPERTransferJobsSameEmployer",
+    "TestPERTransferJobsInvalidInput",
+    "TestPERTransferJobsSourceIdentity",
+    "TestPERTransferJobsSourceState",
+    "TestPERTransferJobsReceiverConflicts",
+    "TestPERTransferJobsReceiverCutoff",
+    "TestPERTransferJobsIsolation",
+    "TestPERTransferJobsInputUnchanged",
+    "TestPERTransferNested"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/transfers/publish 与 transfers/create。独立登录办理 approvals/preview、approvals/change 与名册回查，回读隔离数据库。",
+  "Go全量": {
+    "原用例": 1270,
+    "增加": 24,
+    "通过": 1294,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "与上一任务及本次专项并集一致"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新人事与管理协议，6 个生成文件差异，其他生成内容按原基线复核，生成前、两轮生成后、构建后分别核对 422 个文件。",
+  "范围": "隔离 PostgreSQL 和合成账号，已核准的人事来源及锁期依据使用隔离样本。未验证离职办理全流程、支援办理、正式计薪或前端页面。"
+}

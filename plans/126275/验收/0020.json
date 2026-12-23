@@ -1,0 +1,46 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "cf4a76ccf6cd7a33b8fedf6fc06bdf9eb636d7705f170f0ce84e5d1f2886de09",
+  "计划": "126275",
+  "任务": "0020",
+  "接口专项": [
+    "TestPERImportApplyAppend",
+    "TestPERImportApplyCrossFormat",
+    "TestPERImportApplyDependency",
+    "TestPERImportApplyDraft",
+    "TestPERImportApplyExecution",
+    "TestPERImportApplyExplicit",
+    "TestPERImportApplyGroups",
+    "TestPERImportApplyHistory",
+    "TestPERImportApplyHistoryProof",
+    "TestPERImportApplyHistoryScope",
+    "TestPERImportApplyIdentity",
+    "TestPERImportApplyLinked",
+    "TestPERImportApplyOriginal",
+    "TestPERImportApplyPending",
+    "TestPERImportApplyReorder",
+    "TestPERImportApplyReplay",
+    "TestPERImportApplyRevoked",
+    "TestPERImportApplyStale",
+    "TestPERImportApplyTooMany"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/imports/ 下的 groups、select、confirm 和 history/publish，复用原审批的预览及确认。",
+  "独立回读": "真实 HTTP 处理器和隔离数据库。上传 CSV 与 XLSX，检查原业务修订、实际授权、组回执、雇佣及执行结果。历史走独立固定审批，不重新建立当前雇佣。",
+  "权限": "到期模板、原依据变化、人员错配、授权被撤销和历史越期拒绝。重试沿用原命令，换内容拒绝。",
+  "Go全量": {
+    "原用例": 1386,
+    "增加": 34,
+    "通过": 1420,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "逐一对照上一任务远程通过用例与本次专项源码函数名"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新两个协议，六个生成文件差异。核对本机 457 个生成文件与服务器两轮生成后的全部 2669 个源文件。",
+  "范围": "仅后端与合成数据。预检和确认不直接建立正式关系。未执行客户库导入或页面验收。"
+}

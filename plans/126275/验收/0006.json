@@ -1,0 +1,105 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "ae336338db144e911a77947eb3b2823240dd579cda5228d940539818814fae0d",
+  "计划": "126275",
+  "任务": "0006",
+  "首轮异常": "0006a 首次 Ent 生成遇 Windows 映射占用。重生成后 422 项校验无差异，0006b 全量从头重跑。",
+  "专项通过": [
+    "TestPERMatchOutcomes",
+    "TestPERMatchHidden",
+    "TestPERMatchConfirmRace",
+    "TestPERMatchConfirmRollback",
+    "TestPERMatchConfirmGuard",
+    "TestPERMatchConfirmWrongPerson",
+    "TestPERMatchConfirmReplacement",
+    "TestPERMatchHistory",
+    "TestPERMatchAccess",
+    "TestPERMatchSourceMissing",
+    "TestPERMatchOverrides",
+    "TestPERMatchPreview",
+    "TestPERMatchInvalidSource",
+    "TestPERMatchEmpty",
+    "TestPERMatchUnique",
+    "TestPERMatchCandidates",
+    "TestPERMatchConflict",
+    "TestPERMatchInt64Precision",
+    "TestPERMatchMaxInt64",
+    "TestPERMatchInputUnchanged",
+    "TestPERMatchNumberFormat",
+    "TestPERMatchNumberRejected",
+    "TestPERMatchNumberLength",
+    "TestPERMatchRuleSeries",
+    "TestPERMatchRulePrefix",
+    "TestPERMatchRuleWidth",
+    "TestPERMatchRuleIdentity",
+    "TestPERMatchNextNumberNeedsTransaction"
+  ],
+  "实际回读": {
+    "入口": "POST /admin/v1/enterprise-personnel/match 和 pending",
+    "方式": "真实选账会话、处理器和隔离 PostgreSQL，历史工号另经回环 TCP 核对。",
+    "结果": "同一工号 0007 在两家公司分别返回 ***07 与 ***08。2021-01-01 首个失效日为 NONE。跨账命中只返回 PENDING 与随机跟踪号，另一账号获待核授权才可复查。",
+    "错误计数": {
+      "PER_UNAVAILABLE": 1,
+      "PER_CONFLICT": 4,
+      "PER_INVALID": 9,
+      "PER_NOT_FOUND": 2,
+      "PER_FORBIDDEN": 3,
+      "SESSION_INVALID": 1
+    }
+  },
+  "事务回读": "独立连接先开启事务再同步确认。同源并发、失败回滚各复测三次，回读均为一人两条归属、P0007，计数器 7 变 8，版本 1 变 2。错误绑定、过期策略与同版本来源替换均被拒绝。",
+  "生成": {
+    "文件数": 422,
+    "两轮差异": 0,
+    "副本增量前": 31,
+    "副本增量后": 31,
+    "本卡生成物": {
+      "value": [
+        {
+          "file": "src/backend/api/gen/go/admin/service/v1/i_enterprise_personnel.pb.go",
+          "staged": "99a331bd",
+          "mixed": "04dd636ec9d59fffffb181dfad966ef530f5ab5af65632f1fc075512c63ece74"
+        },
+        {
+          "file": "src/backend/api/gen/go/admin/service/v1/i_enterprise_personnel_http.pb.go",
+          "staged": "fde5599b",
+          "mixed": "76307c380302150cfdde6b95e1325fc2c4a2df1d8c808877ccf985233a94044b"
+        },
+        {
+          "file": "src/backend/api/gen/go/hcm/service/v1/personnel.pb.go",
+          "staged": "9f9a4754",
+          "mixed": "7445ccc038a3c357e322b69b504c628fad344d62592e93e069d4d322032e68ac"
+        },
+        {
+          "file": "src/backend/api/openapi/openapi.yaml",
+          "staged": "f4df13d0",
+          "mixed": "3cff969bd2264b38fec050fb899ec45369d5335de59bd07729dc94d688be85da"
+        },
+        {
+          "file": "src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/admin/service/v1/index.ts",
+          "staged": "7fd7599f",
+          "mixed": "67d55c990f6c4316638666a49f71363638882caf06b6546de430ba9ac6839ba6"
+        },
+        {
+          "file": "src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/hcm/service/v1/index.ts",
+          "staged": "a54c0c9a",
+          "mixed": "c10cd1cdc2a6d3f442cc6cc57a553028f5808df0f8557fa2df56c0612da263a6"
+        }
+      ],
+      "Count": 6
+    },
+    "清单摘要": "36882d360093ddfca3651de07edffdaa2ab7e39cd9b43f81c7c5a227eaa6049b"
+  },
+  "后端回归": {
+    "顶层通过": 1055,
+    "失败": 0,
+    "跳过": 0
+  },
+  "前端回归": {
+    "文件数": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    10 cached, 11 total"
+  },
+  "范围": "使用合成审批原件验证内部生效事务。未开通建档写接口，审批、在职生效和正式导入仍待后续卡。"
+}

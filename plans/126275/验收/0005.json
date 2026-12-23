@@ -1,0 +1,100 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "a9d7d5bae01cebf94ba042e91c6a705f1bc03bbaf1d5732dc2462cddca986af2",
+  "计划": "126275",
+  "任务": "0005",
+  "专项通过": [
+    "TestPERAccessRevoke",
+    "TestPERAccessContractRequiresSession",
+    "TestPERAccessContractAdminNeedsBusinessGrant",
+    "TestPERAccessContractRejectsSessionOverrides",
+    "TestPERAccessContractOnlyBooksMode",
+    "TestPERAccessRoles",
+    "TestPERAccessNetwork",
+    "TestPERAccessDependency",
+    "TestPERAccessExactNode",
+    "TestPERAccessEmptyActor",
+    "TestPERAccessMissingNodeDeny",
+    "TestPERAccessAllowsCatalogActions",
+    "TestPERAccessIgnoresRequestConditions",
+    "TestPERAccessRejectsUnknownAction",
+    "TestPERAccessRequiresActorAndObjects",
+    "TestPERAccessNoGrantComposition",
+    "TestPERAccessDenyPrecedesAllow",
+    "TestPERAccessServerFlowConditions",
+    "TestPERAccessServerStateAndFields",
+    "TestPERAccessTrustedContextMismatch",
+    "TestPERAccessReadOnly",
+    "TestPERAccessErrors",
+    "TestPERAccessBusy",
+    "TestPERAccessRejectOverload",
+    "TestPERAccessAutomationTarget"
+  ],
+  "实际回读": {
+    "入口": "GET /admin/v1/enterprise-personnel/capabilities",
+    "方式": "随机回环 HTTP 登录和查询。其余角色和撤权场景通过真实处理器及 PostgreSQL 验证。",
+    "成功": "仅门店 a 的动作、对象和失效时刻，禁止缓存。",
+    "错误计数": {
+      "SESSION_INVALID": 2,
+      "PER_FORBIDDEN": 9,
+      "PER_UNAVAILABLE": 1,
+      "PER_INVALID": 9
+    },
+    "撤权": "旧会话和续期均为 403，解除自然人绑定后旧会话为 401。",
+    "服务测试": "满载 429。资源缺失和冲突为错误翻译测试。目录、旧模式路由均为 404。"
+  },
+  "生成": {
+    "文件数": 422,
+    "两轮差异": 0,
+    "副本增量前": 28,
+    "副本增量后": 31,
+    "本卡生成物": {
+      "value": [
+        {
+          "file": "src/backend/api/gen/go/admin/service/v1/i_enterprise_personnel.pb.go",
+          "staged": "83c420f4",
+          "mixed": "572993f416118c8e53e9fbf0ede32314b1feb0aaa946717621b979944cc79eef"
+        },
+        {
+          "file": "src/backend/api/gen/go/admin/service/v1/i_enterprise_personnel_http.pb.go",
+          "staged": "5af986ab",
+          "mixed": "2f622d097f10ea51a875d0e6466df9350730381be52d21681355c4658a254ce8"
+        },
+        {
+          "file": "src/backend/api/gen/go/hcm/service/v1/personnel.pb.go",
+          "staged": "0433338e",
+          "mixed": "1cbbeb7ec85af35c5d0e1243813a30e6589c5f522709167410e98cab8bad1492"
+        },
+        {
+          "file": "src/backend/api/openapi/openapi.yaml",
+          "staged": "4f14e908",
+          "mixed": "3a7717c818eef1bde93dc341b42f5b885174f9a32977b83e3b3fe287081303b8"
+        },
+        {
+          "file": "src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/admin/service/v1/index.ts",
+          "staged": "a8a4d076",
+          "mixed": "449ec76d9227a0c2c4fd36446395ddcf3c5deeccdc2f3f9cb6b279117beb5168"
+        },
+        {
+          "file": "src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/hcm/service/v1/index.ts",
+          "staged": "81232067",
+          "mixed": "6ebab296456670a55c1ab1f5494e1633d6a761b1cd30994f9455920d00df2a6d"
+        }
+      ],
+      "Count": 6
+    },
+    "清单摘要": "8371ba61df13b5979d2125eb3d8c81b82e56ac8fc8c1f91dd4e3bfe2f3e9835b"
+  },
+  "后端回归": {
+    "顶层通过": 1027,
+    "失败": 0,
+    "跳过": 0
+  },
+  "前端回归": {
+    "文件数": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    10 cached, 11 total"
+  },
+  "范围": "只验当前选账会话的能力预检。人员写入、名册查询和文件操作仍需各自验权。未替换候选服务，未做前端页面联验。"
+}

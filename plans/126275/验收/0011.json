@@ -1,0 +1,51 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "7be2ee3d034e293326c9c78b2dd8c91be9d10b6151035a0b07c940783a711ece",
+  "计划": "126275",
+  "任务": "0011",
+  "定向记录": "〔环境或原始附件信息已省略〕",
+  "接口专项": [
+    "TestPEROnboardAudit",
+    "TestPEROnboardBlocked",
+    "TestPEROnboardHistory",
+    "TestPEROnboardOrgGuard",
+    "TestPEROnboardLastUnit",
+    "TestPEROnboardEmployers",
+    "TestPEROnboardReplay",
+    "TestPEROnboardAccount",
+    "TestPEROnboardAtomic"
+  ],
+  "领域与服务专项": [
+    "TestPEROnboardSeatCreatesFreeUnit",
+    "TestPEROnboardSeatConvertsOwnHold",
+    "TestPEROnboardSeatReplaysOwnSeat",
+    "TestPEROnboardSeatRejectsBlankRequest",
+    "TestPEROnboardSeatRejectsMissingHold",
+    "TestPEROnboardSeatRejectsIncompleteExisting",
+    "TestPEROnboardSeatRejectsCompetitor",
+    "TestPEROnboardSeatRejectsReleasedOrBadState",
+    "TestPEROnboardSeatRaceUnderSerialLock",
+    "TestPEROnboardSeatHoldRequiredBeforeRace",
+    "TestPEROnboardSeatHoldConvertsUnderSerialLock",
+    "TestPEROnboardRowsParameters",
+    "TestPEROnboardRowsStatus",
+    "TestPEROnboardRowsStaffLeadingZero",
+    "TestPEROnboardRowsFailureReceipt"
+  ],
+  "Go全量": {
+    "原用例": 1206,
+    "增加": 24,
+    "通过": 1230,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "与上一任务及本次专项并集一致"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "沿用 0010 契约，生成前、两轮生成后、构建后分别核对 422 个文件。",
+  "范围": "仅本地批准件和同库名额。重启指同一数据库上重建服务实例。未联系外部权威系统、未上线、未写真实员工或替代前端验收。"
+}

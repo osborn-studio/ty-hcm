@@ -1,0 +1,54 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "665df7536612d96b728f47e0f7f41c91f974c519afe2b678b8e34a2ac2aba1dc",
+  "计划": "126275",
+  "任务": "0010",
+  "定向记录": "〔环境或原始附件信息已省略〕",
+  "接口专项": [
+    "TestPERExecutionSuspended",
+    "TestPERExecutionOriginal",
+    "TestPERExecutionCancelRace",
+    "TestPERExecutionDesk",
+    "TestPERExecutionHandoff",
+    "TestPERExecutionRestore",
+    "TestPERExecutionCancel",
+    "TestPERExecutionEnd",
+    "TestPERExecutionRestart",
+    "TestPERExecutionRace",
+    "TestPERExecutionAdopt",
+    "TestPERExecutionSeal",
+    "TestPERExecutionLateSuccess",
+    "TestPERExecutionNoService"
+  ],
+  "领域与服务专项": [
+    "TestPERExecutionGateDue",
+    "TestPERExecutionGateBound",
+    "TestPERExecutionGateRestore",
+    "TestPERExecutionReceiptDisconnectUnknown",
+    "TestPERExecutionReceiptRestartQueriesOriginal",
+    "TestPERExecutionReceiptRejectsOldAttempt",
+    "TestPERExecutionReceiptRejectsOtherHandler",
+    "TestPERExecutionReceiptRejectsIncompleteSeal",
+    "TestPERExecutionReceiptReleasesCompletedSeal",
+    "TestPERExecutionReceiptAcceptsSuccessWhileSealing",
+    "TestPERExecutionReceiptSuccessReplayConflict",
+    "TestPERExecutionReceiptQueryRejectsResend"
+  ],
+  "补验": "同时领取只产生 1 次尝试，取消与派发只接受 1 个版本。原服务断连后重建身份和路由实例，原人重新登录按原号回查。已投递须整单封止才释放。晚到成功与来源采用、结果回执同事务。重开进入新草稿，换人不带出原字段和材料。",
+  "Go全量": {
+    "原用例": 1180,
+    "增加": 26,
+    "通过": 1206,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "与上一任务及本次专项并集一致"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "生成前、两轮全量生成后及构建后均核对 422 个文件。分别对比只含本次改动、B1 基线及含当前平台契约的生成物，均只涉及 4 个增量文件。原工作区 OpenAPI 保留平台字段，提交仅有人事变化。",
+  "范围": "仅在测试中注入受控处理方。重启覆盖同一数据库上重建服务实例。未做主机重启和正式人员生效，未接入生产调度。无可用处理方时明确受阻。"
+}

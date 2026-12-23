@@ -1,0 +1,46 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "0fe592f80403a827f71301a9897dec94bbb3495182324b61e38cab848827c07b",
+  "计划": "126275",
+  "任务": "0015",
+  "定向记录": "〔环境或原始附件信息已省略〕",
+  "接口专项": [
+    "TestPERSecondmentAccess",
+    "TestPERSecondmentPartTime",
+    "TestPERSecondmentGuards",
+    "TestPERSecondmentZero",
+    "TestPERSecondmentThreeStores",
+    "TestPERSecondmentSplit",
+    "TestPERSecondmentLoan",
+    "TestPERSecondmentPeriod",
+    "TestPERSecondmentHidden"
+  ],
+  "领域专项": [
+    "TestPERSecondmentSummary",
+    "TestPERSecondmentAdditional",
+    "TestPERSecondmentCollision",
+    "TestPERSecondmentParentAcceptsApprovedCoverage",
+    "TestPERSecondmentParentRejectsIdentityConflicts",
+    "TestPERSecondmentParentRejectsCredentialConflicts",
+    "TestPERSecondmentParentRejectsTermConflicts",
+    "TestPERSecondmentParentRejectsInvalidPeriods",
+    "TestPERSecondmentParentDoesNotModifyInputs"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/secondments/publish 与 secondments/create，复用原审批、派发、名册。独立授权及登录，真实回环名册和数据库回读。",
+  "Go全量": {
+    "原用例": 1294,
+    "增加": 18,
+    "通过": 1312,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "与上一任务及本次专项并集一致"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新人事与管理协议，6 个生成文件差异，其他生成内容按原基线复核，生成前、两轮生成后、构建后分别核对 422 个文件。",
+  "范围": "隔离 PostgreSQL 和合成账号，已核准的人事来源及锁期依据使用隔离样本。跨调店日支援按两份分别核准的来源办理。未验实际工时采用、正式计薪或前端页面。"
+}

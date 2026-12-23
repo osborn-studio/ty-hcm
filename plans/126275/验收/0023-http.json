@@ -1,0 +1,2156 @@
+{
+  "runs": {
+    "0023-final": {
+      "logSHA256": "e4423551b6530d4cf27a7ca3871cbf6b7990f3870aa63d4b8a82a55ef75ba541",
+      "manifestSHA256": "3572a8215efe4d02828a60b9516c48ad837e5e37d54061e675337408214f6474",
+      "tests": {
+        "TestPERAcceptanceC39PreservePersonnel": 179,
+        "TestPERAcceptanceAuthoritySamePersonExternal": 103,
+        "TestPERAcceptanceAuthorityReassignmentExternal": 82,
+        "TestPERAcceptanceP08CredentialOverlap": 126,
+        "TestPERAcceptanceP23MissingShare": 126,
+        "TestPERAcceptanceP19P23MonthBoundary": 139,
+        "TestPERAcceptanceP23DaylightZero": 140,
+        "TestPERAcceptanceC07MaskedNote": 165,
+        "TestPERAcceptanceP12TransferExit": 120,
+        "TestPERAcceptanceDenialOrder": 163,
+        "TestPERAcceptanceDenialStaleSession": 45,
+        "TestPERAcceptanceLiveAudit": 52,
+        "TestPERAcceptanceLiveRosterAudit": 60,
+        "TestPERAcceptanceLiveTermsAudit": 87,
+        "TestPERAcceptanceLiveTransferRollback": 117,
+        "TestPERAcceptanceLiveTransferRestore": 134,
+        "TestPERAcceptanceLiveSlow": 18,
+        "TestPERAcceptanceLiveRecovery": 23,
+        "TestPERAcceptanceLiveSession": 11,
+        "TestPERAcceptanceP01DistinctRequired": 60,
+        "TestPERAcceptanceP01DistinctCandidateVersion": 60,
+        "TestPERAcceptanceP01DistinctReviewer": 60,
+        "TestPERAcceptanceP01DistinctStrongEvidence": 60,
+        "TestPERAcceptanceP01DistinctReviewBinding": 600,
+        "TestPERAcceptanceP01DistinctReviewExpired": 60,
+        "TestPERAcceptanceP01DistinctReviewMerged": 60,
+        "TestPERAcceptanceP01DistinctReviewMultiple": 60,
+        "TestPERAcceptanceP01SameNumber": 67,
+        "TestPERAcceptanceP01History": 73,
+        "TestPERAcceptancePublishDeskVisibility": 56,
+        "TestPERAcceptancePublishRulesVisibility": 55,
+        "TestPERAcceptancePublishDeniedThenPublished": 122,
+        "TestPERAcceptanceRoutes": 244,
+        "TestPERAccessRevoke": 25,
+        "TestPERImportApplyTooMany": 31,
+        "TestPERImportApplyPending": 31,
+        "TestPERImportApplyRevoked": 26,
+        "TestPERImportApplyExplicit": 39,
+        "TestPERImportApplyCrossFormat": 36,
+        "TestPERImportApplyDependency": 31,
+        "TestPERImportApplyLinked": 31,
+        "TestPERImportApplyExecution": 57,
+        "TestPERImportApplyStale": 60,
+        "TestPERImportApplyIdentity": 30,
+        "TestPERImportApplyReplay": 32,
+        "TestPERImportApplyHistoryProof": 30,
+        "TestPERImportApplyHistoryScope": 48,
+        "TestPERImportApplyHistory": 53,
+        "TestPERImportApplyAppend": 39,
+        "TestPERImportApplyReorder": 36,
+        "TestPERImportApplyGroups": 30,
+        "TestPERImportApplyDraft": 32,
+        "TestPERImportApplyOriginal": 31,
+        "TestPERApprovalAgentScope": 53,
+        "TestPERApprovalRecovery": 70,
+        "TestPERApprovalExceptional": 65,
+        "TestPERApprovalSelf": 40,
+        "TestPERApprovalEvidence": 43,
+        "TestPERApprovalFrozen": 42,
+        "TestPERApprovalClaim": 45,
+        "TestPERApprovalDesk": 51,
+        "TestPERApprovalReturn": 51,
+        "TestPERApprovalWithdraw": 44,
+        "TestPERApprovalRace": 45,
+        "TestPERApprovalPublish": 18,
+        "TestPERApprovalBoundaries": 15,
+        "TestPERApprovalSubmit": 43,
+        "TestPERApprovalApprove": 44,
+        "TestPERMatchOutcomes": 14,
+        "TestPERMatchHidden": 24,
+        "TestPERMatchConfirmRace": 11,
+        "TestPERMatchConfirmRollback": 11,
+        "TestPERMatchConfirmGuard": 11,
+        "TestPERMatchConfirmWrongPerson": 11,
+        "TestPERMatchConfirmReplacement": 11,
+        "TestPERAccessContractRequiresSession": 1,
+        "TestPERAccessContractAdminNeedsBusinessGrant": 5,
+        "TestPERAccessContractRejectsSessionOverrides": 10,
+        "TestPERAccessContractOnlyBooksMode": 0,
+        "TestPERDraftMaterialTransfer": 26,
+        "TestPERDraftMaterialRights": 14,
+        "TestPERDraftOrdinaryLimit": 12,
+        "TestPERDraftRace": 15,
+        "TestPERDraftOtherOwner": 43,
+        "TestPERDraftRefresh": 17,
+        "TestPERDraftFileLimit": 19,
+        "TestPERDraftFileFailure": 20,
+        "TestPERDraftCreate": 12,
+        "TestPERDraftPreview": 14,
+        "TestPERDraftReplay": 14,
+        "TestPERDraftContract": 18,
+        "TestPERDraftSave": 16,
+        "TestPERDraftFields": 17,
+        "TestPERDraftVoid": 16,
+        "TestPERDraftNote": 16,
+        "TestPERExecutionNoService": 46,
+        "TestPERExitAccess": 88,
+        "TestPERExitLastAdmin": 76,
+        "TestPERExitRehire": 93,
+        "TestPERExitPending": 88,
+        "TestPERExitReceipts": 87,
+        "TestPERExitWrongDay": 77,
+        "TestPERExitFutureLoan": 138,
+        "TestPERExitShared": 96,
+        "TestPERExitDelegation": 114,
+        "TestPERExitScope": 77,
+        "TestPERExitTwoJobs": 96,
+        "TestPERExportBoundaryCrossBook": 106,
+        "TestPERExportBoundaryRebind": 104,
+        "TestPERExportBoundaryQualifications": 111,
+        "TestPERExportBoundaryRosterViewLost": 80,
+        "TestPERExportPayrollIssueDownloadLoopback": 75,
+        "TestPERExportRosterWorkbook": 68,
+        "TestPERExportRosterFileLimit": 89,
+        "TestPERExportCreateDenied": 52,
+        "TestPERExportPreviewLimit": 113,
+        "TestPERMatchHistory": 14,
+        "TestPERImportCheckParts": 22,
+        "TestPERImportCheckReject": 19,
+        "TestPERImportCheckHTTP": 25,
+        "TestPERImportCheckDenied": 16,
+        "TestPERImportCheckPolicy": 20,
+        "TestPERImportCheckTemplate": 18,
+        "TestPERImportCheckUploadCSV": 21,
+        "TestPERImportCheckUploadBook": 20,
+        "TestPERMatchAccess": 13,
+        "TestPERMatchSourceMissing": 16,
+        "TestPERMatchOverrides": 18,
+        "TestPEROnboardBlocked": 270,
+        "TestPEROnboardHistory": 45,
+        "TestPEROnboardOrgGuard": 28,
+        "TestPEROnboardLastUnit": 53,
+        "TestPEROnboardEmployers": 55,
+        "TestPEROnboardReplay": 54,
+        "TestPEROnboardAccount": 35,
+        "TestPEROnboardAtomic": 50,
+        "TestPERResolutionAccount": 105,
+        "TestPERResolutionDrift": 104,
+        "TestPERResolutionValidate": 90,
+        "TestPERResolutionNumberLookup": 98,
+        "TestPERResolutionLastAdmin": 86,
+        "TestPERResolutionEvidence": 94,
+        "TestPERResolutionDeny": 96,
+        "TestPERResolutionCrossTenant": 96,
+        "TestPERResolutionFuture": 106,
+        "TestPERResolutionEntryRace": 103,
+        "TestPERResolutionScope": 78,
+        "TestPERResolutionNumber": 87,
+        "TestPERResolutionMergeSplit": 107,
+        "TestPERAccessRoles": 126,
+        "TestPERRosterHidden": 70,
+        "TestPERRosterExit": 58,
+        "TestPERRosterRevoke": 72,
+        "TestPERRosterDependency": 58,
+        "TestPERRosterSwitch": 63,
+        "TestPERRosterDaily": 63,
+        "TestPERRosterViews": 57,
+        "TestPERRosterBlocked": 56,
+        "TestPERRosterFilters": 68,
+        "TestPERRosterCounts": 71,
+        "TestPERRosterNote": 68,
+        "TestPERSecondmentAccess": 36,
+        "TestPERSecondmentPartTime": 132,
+        "TestPERSecondmentGuards": 139,
+        "TestPERSecondmentZero": 138,
+        "TestPERSecondmentThreeStores": 164,
+        "TestPERSecondmentSplit": 172,
+        "TestPERSecondmentLoan": 140,
+        "TestPERSecondmentPeriod": 138,
+        "TestPERSecondmentHidden": 139,
+        "TestPERSlicesBooks": 71,
+        "TestPERSlicesCoverage": 105,
+        "TestPERSlicesGroup": 120,
+        "TestPERSlicesScope": 120,
+        "TestPERSlicesPreview": 171,
+        "TestPERMatchPreview": 13,
+        "TestPERMatchInvalidSource": 15,
+        "TestPERTermsGrade": 77,
+        "TestPERTermsPendingPay": 87,
+        "TestPERTermsPayProof": 81,
+        "TestPERTermsFuture": 78,
+        "TestPERTermsClosed": 136,
+        "TestPERTermsTwoJobs": 87,
+        "TestPERTermsNextGrade": 85,
+        "TestPERTermsExpired": 77,
+        "TestPERTermsRevoked": 87,
+        "TestPERTermsRegularize": 80,
+        "TestPERTransferAccess": 36,
+        "TestPERTransferLocked": 206,
+        "TestPERTransferPosition": 113,
+        "TestPERTransferRevoke": 115,
+        "TestPERTransferExit": 111,
+        "TestPERTransferCompanies": 126,
+        "TestPERTransferFuture": 110,
+        "TestPERTransferHandover": 114,
+        "TestPERTransferStores": 132,
+        "TestPERTransferAppointment": 123,
+        "TestPERAccessNetwork": 14,
+        "TestPERAccessDependency": 13
+      },
+      "requests": 13989
+    }
+  },
+  "counts": {
+    "/admin/v1/enterprise-personnel/approvals/change": {
+      "200": 668,
+      "409": 8,
+      "401": 6,
+      "400": 3,
+      "404": 3,
+      "403": 5
+    },
+    "/admin/v1/enterprise-personnel/approvals/desk": {
+      "401": 6,
+      "400": 5,
+      "200": 9,
+      "403": 1
+    },
+    "/admin/v1/enterprise-personnel/approvals/preview": {
+      "200": 657,
+      "403": 33,
+      "401": 5,
+      "400": 3,
+      "404": 3,
+      "409": 27
+    },
+    "/admin/v1/enterprise-personnel/approvals/publish": {
+      "200": 178,
+      "409": 3,
+      "401": 5,
+      "400": 9,
+      "403": 11
+    },
+    "/admin/v1/enterprise-personnel/approvals/rules": {
+      "200": 273,
+      "401": 6,
+      "400": 7,
+      "403": 4
+    },
+    "/admin/v1/enterprise-personnel/capabilities": {
+      "200": 24,
+      "401": 10,
+      "403": 12,
+      "400": 10,
+      "503": 1
+    },
+    "/admin/v1/enterprise-personnel/drafts/create": {
+      "200": 200,
+      "401": 5,
+      "400": 11,
+      "403": 2,
+      "409": 1
+    },
+    "/admin/v1/enterprise-personnel/drafts/download": {
+      "401": 5,
+      "400": 3,
+      "403": 3,
+      "200": 2,
+      "404": 3,
+      "409": 1
+    },
+    "/admin/v1/enterprise-personnel/drafts/preview": {
+      "401": 5,
+      "400": 3,
+      "403": 2,
+      "409": 1,
+      "200": 1
+    },
+    "/admin/v1/enterprise-personnel/drafts/read": {
+      "401": 5,
+      "400": 3,
+      "403": 2,
+      "200": 6,
+      "404": 1,
+      "409": 1
+    },
+    "/admin/v1/enterprise-personnel/drafts/save": {
+      "401": 5,
+      "400": 8,
+      "403": 3,
+      "200": 9,
+      "409": 4
+    },
+    "/admin/v1/enterprise-personnel/drafts/upload": {
+      "200": 187,
+      "401": 5,
+      "400": 5,
+      "403": 3,
+      "409": 1
+    },
+    "/admin/v1/enterprise-personnel/drafts/void": {
+      "401": 5,
+      "400": 4,
+      "403": 2,
+      "200": 2
+    },
+    "/admin/v1/enterprise-personnel/exits/create": {
+      "200": 14,
+      "401": 5,
+      "400": 4,
+      "403": 3,
+      "409": 4
+    },
+    "/admin/v1/enterprise-personnel/exits/publish": {
+      "200": 11,
+      "401": 5,
+      "400": 6,
+      "403": 6
+    },
+    "/admin/v1/enterprise-personnel/exports/create": {
+      "400": 5,
+      "200": 20,
+      "401": 5,
+      "403": 5,
+      "409": 2,
+      "429": 1
+    },
+    "/admin/v1/enterprise-personnel/exports/download": {
+      "403": 12,
+      "200": 16,
+      "401": 11,
+      "400": 3,
+      "404": 2,
+      "409": 1
+    },
+    "/admin/v1/enterprise-personnel/exports/progress": {
+      "200": 53,
+      "401": 11,
+      "400": 3,
+      "403": 5,
+      "404": 2
+    },
+    "/admin/v1/enterprise-personnel/imports/confirm": {
+      "401": 5,
+      "400": 3,
+      "403": 3,
+      "409": 11,
+      "200": 13
+    },
+    "/admin/v1/enterprise-personnel/imports/groups": {
+      "401": 5,
+      "400": 3,
+      "403": 3,
+      "200": 21
+    },
+    "/admin/v1/enterprise-personnel/imports/history/publish": {
+      "401": 5,
+      "400": 6,
+      "403": 6,
+      "200": 5
+    },
+    "/admin/v1/enterprise-personnel/imports/progress": {
+      "401": 5,
+      "400": 3,
+      "403": 3,
+      "200": 64
+    },
+    "/admin/v1/enterprise-personnel/imports/report": {
+      "401": 5,
+      "400": 3,
+      "403": 3,
+      "200": 3
+    },
+    "/admin/v1/enterprise-personnel/imports/select": {
+      "401": 5,
+      "400": 3,
+      "403": 2,
+      "200": 3,
+      "409": 1
+    },
+    "/admin/v1/enterprise-personnel/imports/template": {
+      "401": 5,
+      "400": 3,
+      "403": 3,
+      "200": 1
+    },
+    "/admin/v1/enterprise-personnel/imports/upload": {
+      "401": 5,
+      "400": 7,
+      "403": 2,
+      "200": 35,
+      "409": 2
+    },
+    "/admin/v1/enterprise-personnel/match": {
+      "401": 6,
+      "400": 12,
+      "403": 4,
+      "200": 11,
+      "404": 1,
+      "503": 1,
+      "409": 4
+    },
+    "/admin/v1/enterprise-personnel/payroll/preview": {
+      "401": 5,
+      "400": 5,
+      "403": 6,
+      "200": 92,
+      "429": 3,
+      "409": 7
+    },
+    "/admin/v1/enterprise-personnel/pending": {
+      "401": 5,
+      "400": 3,
+      "403": 3,
+      "200": 1,
+      "404": 1
+    },
+    "/admin/v1/enterprise-personnel/resolutions/create": {
+      "401": 5,
+      "400": 3,
+      "403": 4,
+      "200": 9,
+      "409": 9
+    },
+    "/admin/v1/enterprise-personnel/resolutions/publish": {
+      "401": 5,
+      "400": 6,
+      "403": 6,
+      "200": 15
+    },
+    "/admin/v1/enterprise-personnel/roster/detail": {
+      "200": 12,
+      "409": 9,
+      "403": 6,
+      "401": 5,
+      "400": 3,
+      "503": 1
+    },
+    "/admin/v1/enterprise-personnel/roster/list": {
+      "200": 94,
+      "403": 10,
+      "401": 5,
+      "400": 5,
+      "409": 4
+    },
+    "/admin/v1/enterprise-personnel/roster/note": {
+      "400": 6,
+      "200": 5,
+      "401": 6,
+      "403": 3,
+      "503": 1,
+      "409": 1
+    },
+    "/admin/v1/enterprise-personnel/secondments/create": {
+      "409": 10,
+      "200": 12,
+      "401": 5,
+      "400": 3,
+      "403": 3
+    },
+    "/admin/v1/enterprise-personnel/secondments/publish": {
+      "200": 18,
+      "401": 5,
+      "400": 6,
+      "403": 6
+    },
+    "/admin/v1/enterprise-personnel/terms/create": {
+      "401": 5,
+      "400": 5,
+      "403": 5,
+      "200": 27,
+      "409": 2
+    },
+    "/admin/v1/enterprise-personnel/terms/publish": {
+      "401": 5,
+      "400": 6,
+      "200": 17,
+      "403": 6
+    },
+    "/admin/v1/enterprise-personnel/transfers/create": {
+      "200": 27,
+      "401": 5,
+      "400": 3,
+      "403": 5,
+      "409": 2
+    },
+    "/admin/v1/enterprise-personnel/transfers/publish": {
+      "200": 31,
+      "401": 5,
+      "400": 6,
+      "403": 6
+    }
+  },
+  "witness": {
+    "/admin/v1/enterprise-personnel/approvals/change": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        187,
+        "ec052cecdb03bee6befdc55b14665c27e9454481ac8a031463550ca9220d26ef",
+        496,
+        "5c4475c4879eb61bdeb3040d1f75aeb4c1ddd41bf1615fd1933db56ddca72fa6"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERAcceptanceAuthorityReassignmentExternal",
+        203,
+        "7961c689958d3eecbb84aa33f6c0e073cfbbac7a6a36b423a1d0fa94c94304fc",
+        137,
+        "fb675e6e0ae518379332bf2c5774c57c64ba819417c1db393fd78d6931df4b13"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        168,
+        "92c33f90277ac08cf86e59db39dddca7b1053bdabc088e452bc9e4c2c478685c",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        168,
+        "92c33f90277ac08cf86e59db39dddca7b1053bdabc088e452bc9e4c2c478685c",
+        129,
+        "7f4cf36dfa83d60c3cb927b740240eb2caf8ba001b31118bb88e7e0db33db5a3"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERApprovalRecovery",
+        203,
+        "4d7493456f44ccf226a30cce237d58b2a163ae487b7de234bf0b07f07c11c1e6",
+        129,
+        "1bc713df2983638d49d7306a7b5441fdf0b3e17ed2b4946e718f06534f1a4a7e"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/approvals/desk": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        262,
+        "21208d6f7e256e57669e577c0c448c958832fb7df4babba45517461b74a5ac5f"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishDeskVisibility",
+        17,
+        "3d134cb61166e46b4ff99c42752fb28449c394aa817a61ea3a2f54bd7e9ac6b7",
+        129,
+        "80a3421ea9879bf4054676d9b52e58a1b8a16cede7006f4d7220b84bdf78e393"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/approvals/preview": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        71,
+        "1483e9c08eadce85cc8060c2bdba4a8e1560ff41ee890b8a8d33dc370dc88c8e",
+        570,
+        "8074cb3c325ef828fb2ea1bc371f89aa13ae517084c8e46462371b30faa19e4e"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceAuthoritySamePersonExternal",
+        87,
+        "29385edfc5b2f0afceb4b7527b7fe9bda8febc5124c49252f12eb9653bb25659",
+        129,
+        "d5e033304b2b40094367dd6ccfc206658ca3e2a4f0d41b92b3e386d3667b2810"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        77,
+        "c824d9e9bdb90a2330e33321c3337fedc6c3af95c0d3a8248a00c020a875984c",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        77,
+        "c824d9e9bdb90a2330e33321c3337fedc6c3af95c0d3a8248a00c020a875984c",
+        129,
+        "6a021af1caf53b4c90c51f24c0e6125e63240e7248acf4fc50eafacdc4d58836"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERAcceptanceP01DistinctRequired",
+        71,
+        "3ff90558cc681a91bbb04a78c3f933383b1bb8cf7a09a6e132f26d5b137f9690",
+        137,
+        "d75182ee1f53f0836893e35328754b07f8411015bb6fe15a502e9b7e4589f446"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/approvals/publish": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        320,
+        "be5c85d15f78b82550d06ce97daddcfd6efd20d5ebbcefe760fc5b994c6d5c1f",
+        199,
+        "edc2d025860dcd70e96d556f1f74eed7e0a455b1b830eeef4bf5750b11467f4a"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERAcceptanceAuthorityReassignmentExternal",
+        320,
+        "963a16b0f0155e3202875efbf16c19899d9d50af20acb7124863961e570171d5",
+        137,
+        "cd097aed7ca0de80fbd23e5f15eee854552633b8ff49e5826790d9ddcae6f321"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishRulesVisibility",
+        319,
+        "75c4bc808ba5e3fb6f55fd28da1c403f99b15a00a3edfec369d6e2241a25aa92",
+        129,
+        "b201efb54bc152be399dbbf60f863a50c789263c18e22522ac9695b2cdd943bd"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/approvals/rules": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        64,
+        "87c0988c09585e573812f32a3eade637df3b2bdf123879b9864679ba663d6a93"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishRulesVisibility",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        129,
+        "866ace1bffc37ecceed78b386fefa8f116b7741b96598645458b6952a4360ffe"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/capabilities": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        4,
+        "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        147,
+        "993ed90a241ef88136e8a9d9e4109c40074149aed2a2694abbf01e5e69192e1f"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        0,
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        122,
+        "e4514c65eba366ededdb28637b5c729be439d835bcf192e5b79c999a2a599249"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        0,
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        129,
+        "41ecb2b0642259587f68ef6d20b98254ac89dd724c0c9ae4cbc82270f64eceed"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceRoutes",
+        0,
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        124,
+        "d8a22d9f15417350bf92837e3ebd60030487daffc0d68a1595c1c8952f4663f5"
+      ],
+      "503": [
+        "0023-final",
+        "TestPERAccessDependency",
+        0,
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        131,
+        "666a796f7f6427bac5ef74d560f8e41a5086c5e0b16caaaa7fdc1f9dc2bda4ef"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/drafts/create": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        418,
+        "ed3c347f51134320485bc7e51f0267580921da994fbc67e270b3d4e6f56e241a",
+        423,
+        "5bdd85bcdab125d54e824bc7ca292c5bd1575c4a117daf8af68b26ea503997f0"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        90,
+        "67f78d10aef4c6fd88eb25587223e4dbbeb7635ea050f489b2d181d62f14d7a6",
+        122,
+        "af1e929adbc7d302e7e74ea7be22c90153fbb58cbf202322394395639607870e"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        90,
+        "67f78d10aef4c6fd88eb25587223e4dbbeb7635ea050f489b2d181d62f14d7a6",
+        129,
+        "7fc8da6c23dc496aa4fee15d8ccea491552704eaca6ce644d2bb6765c6903e1f"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERDraftReplay",
+        115,
+        "5e0b0d72508c521151ebfe055f61e8baf7f15b4a24f1ed392b89643dfda3bd11",
+        137,
+        "dcdbd610afd1869ec9b2b9541b2384dc9f46f20ed5b05c4ec27b716d535b155c"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/drafts/download": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        137,
+        "3df38467d527c749fba35ac313c091671b6c3674d2d9733801a1c868a24fa205",
+        122,
+        "759ef0e17d4073ad1d4a5625f34a8c505086464ad494fa5f5cec5b8870e181c0"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        137,
+        "3df38467d527c749fba35ac313c091671b6c3674d2d9733801a1c868a24fa205",
+        129,
+        "102d603f26f8eba8059c3c53029d6ed85bea9c6bd0c0b9365c646f454a3f8a0b"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERDraftMaterialTransfer",
+        286,
+        "e1be88e12bf107dab7dc835a62d8e3ac8cda3d93cd994d1abd6b47de709bb212",
+        235178,
+        "8638292fb1ff66fc87d7f6f4b1f792d8dfe1bc785d4a7f0cb3e9f35d2db4c283"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERDraftMaterialTransfer",
+        267,
+        "0636d60e514a516f0800fe7475922cd9625c3e5cf5fdbc8179a23265757bfa49",
+        129,
+        "44bd79602a8f1667f021657fe0d9974c6be59e9e8a716ab3da1e79856367553d"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERDraftOtherOwner",
+        286,
+        "b8507848082aeeedf574bbccdfcbc8b4ffe717a187f2a88063b08020405d72b9",
+        137,
+        "37b0c08ccc3937bc0ac843361b1767144d00191b2ff066798ec38e81db5e67f9"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/drafts/preview": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        112,
+        "bf6bf63df9ecd1992e00b77d9bcb73c7d244d024d5d60b7b507f246d1c115e36",
+        122,
+        "33768fb936b1bcf2f2cf0bc0b002fa21dc53e3f032c1411b78761f3c58c0f634"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        112,
+        "bf6bf63df9ecd1992e00b77d9bcb73c7d244d024d5d60b7b507f246d1c115e36",
+        129,
+        "8e77f6e86fff35cb3e45ff79167b17d55e13bd175d701441cff28f2d5603af0f"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERDraftRefresh",
+        112,
+        "8ee2f0a3dfedbbe769dbe48598b9ff17f4adfa5b2abf810633e01f3d27c013e1",
+        137,
+        "d1145d1419f8c1b9a5e8e999e116cd7cadc0cbdb91d062ee90be5907c83ecd1c"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERDraftPreview",
+        112,
+        "8ee2f0a3dfedbbe769dbe48598b9ff17f4adfa5b2abf810633e01f3d27c013e1",
+        344,
+        "c71367d5366d00d2e2a7bca4f00c24b4c492d0518e28ac7f3f805405ab8dfcf8"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/drafts/read": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        112,
+        "bf6bf63df9ecd1992e00b77d9bcb73c7d244d024d5d60b7b507f246d1c115e36",
+        122,
+        "6611465ef2cbbae5fb5a9403e979684dd28c7b7699e907769e195e12b0c4d496"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        112,
+        "bf6bf63df9ecd1992e00b77d9bcb73c7d244d024d5d60b7b507f246d1c115e36",
+        129,
+        "9c9cc6d55f0f0e1da286b956d15d7530037ba05a2ab0fb3de576ffa195497589"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERApprovalReturn",
+        112,
+        "b171e042a0c53974e2ae461a3f2cbe52e963039196d5f8255e6d055d35c93390",
+        567,
+        "af70b192522ef579c0507c431b1c69a683aa7cb48d612545ee67a753b85719d7"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERDraftOtherOwner",
+        112,
+        "cd5f040d148b9e784c29c9e40ca353fbca23811adbf2209250508bfe2a8d112e",
+        129,
+        "b8f8524c2a92245e66e9c690fb128adb2745cddb895c6792266ef57d2bba23af"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERDraftRefresh",
+        112,
+        "fb732b9036729ccb86bcc6edd7ac87e5b452fb6aa9f4eaf7571cd1dfb6b4f9c8",
+        137,
+        "395da1b74510f1268740a57d2a949014beb39daa44688afcf62597975bb54ce8"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/drafts/save": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        158,
+        "a9d3487e2bcfe3d778378aa675277534c4e7af4d46b77c03d2be1fd832d62c91",
+        122,
+        "10d1c7456e51e4752d90aa1cd4ea5c63a07d367065e9027162ccda6a7d1d3238"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        158,
+        "a9d3487e2bcfe3d778378aa675277534c4e7af4d46b77c03d2be1fd832d62c91",
+        129,
+        "a44231b68c22e8598eb32c143c4b15822c70db74a41acdabce5a93e6ddb2c9b1"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERImportApplyExecution",
+        456,
+        "4618dee9951a47b92655e5a561ac4674b3a30799b3febff1334d4d097f9bb1a7",
+        423,
+        "4a10c245b0ed6cef4d0e97621eef9ce4d5c8fd04c58d97895f4233ecdf0b7bac"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERDraftRace",
+        202,
+        "a7257f3bbcd913f55d59d5def5fa567e29dfe25128ea819d131f5c126d58b8dd",
+        137,
+        "1e745d1c08e4448729209dea8a20d439824a8f895c95bb8c5a534db9fe5c33e0"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/drafts/upload": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        235327,
+        "e4ec21a7e1d549a140f27a9407201e06654ded3dc666b58b4e50ecfc51e1d582",
+        567,
+        "349fcda54a3c08ba6d808a1073fb5578fb8321844f841888ce4461edf8149d6e"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        156,
+        "1abf0e8493bdcb00c64609ac117eba7536d49ba1600a1a3c265de5fb6416dc99",
+        122,
+        "1225fd628741a2ae29f65dcdc2dab0b8e72af8365124eb7eec74016aac1e470f"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        156,
+        "1abf0e8493bdcb00c64609ac117eba7536d49ba1600a1a3c265de5fb6416dc99",
+        129,
+        "575319f45efc08a873bb02d4da97f555c3b1043813b525ba9c33cba8fa79d281"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERDraftFileFailure",
+        235327,
+        "98406adb27ad75303d4d7a2f0dbae5b3b7c5a0d585c46b1df2ae3438f8664963",
+        137,
+        "7d5f69eb248561599364da49dd952b22c905923a0a006279864ed5193eb9fbf9"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/drafts/void": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        143,
+        "257e676b7928925294a721e9a368a298800d40a759d8428afa08f26e3aaa44a3",
+        122,
+        "363280e6ceb940c5109a84fbf6d70a840686c66a92c105b0d297dc2ce0abc363"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        143,
+        "257e676b7928925294a721e9a368a298800d40a759d8428afa08f26e3aaa44a3",
+        129,
+        "d1401f2f58d8e278bcff4a43fc4abb2baf729fa1fbf4d06af2d51411a42470bf"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERDraftVoid",
+        168,
+        "d3e6b5701c2d5daeb8a2b10bdd879266d47dc0a95961261c8dbe09b99f75b4a3",
+        343,
+        "9535f3548ab501a6f320ff4cd0c08f1c881bd93f976c1927dfaca446370deec6"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/exits/create": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceP12TransferExit",
+        147,
+        "e7556c901fe98826f3beee4f3f3a8cb74adcabd66f8ca590246b1460ef74f060",
+        1803,
+        "d8e86659bb2cc8a0ff8393e865041effce72d23f0c8797edcd11bdd86b1098b6"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        95,
+        "9bbb5568a3c8e2ad800cc042c398b1ab65e8b8159e79475e6515bbcb05a51145",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        95,
+        "9bbb5568a3c8e2ad800cc042c398b1ab65e8b8159e79475e6515bbcb05a51145",
+        129,
+        "5fa2c62b3825fa464820e2fa74b4b48a0d7754faf5c4887f36c0d8d73a141fb8"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERExitLastAdmin",
+        147,
+        "bc4a14f0ce8b92144498e0977478f5fc7b86608e649e8d32f446cf236747a684",
+        137,
+        "3f52339b80b589f67dc05e57761037610e7d047d039e817b831e137bacb7e0c9"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/exits/publish": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceP12TransferExit",
+        320,
+        "a40477789437c747bb00fd8d28bd04f4eb8425808293f240c92920bb466ad2e4",
+        199,
+        "b40e121df653b7e91808ebc3aa0832bead9323fcd8d02edb899b6f6ea4d8aba0"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        319,
+        "4a0763c6510682f90fb0a178370e3c2bc3de23136e86965c7654645d9a300975",
+        129,
+        "831925371f6cf6640991b7a8887e73da30fef67587a0f82423457ce7f98539bd"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/exports/create": {
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        215,
+        "9c50521111e65a04a0cf32051439ffc82ddc0d45dd9579433efb3db0780c614b",
+        124,
+        "d3919ec209d037cc4e62f92517fd014dfcfb47d51ebe6651df2dc5af3886caa8"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        211,
+        "8a9d6eccf97db4b6bfdac7479981d1779ea0adc8d1b07fc901750f2fc073844f",
+        204,
+        "70bbef2787aeb07d7205eb72dfd99816cb13e5901e54a748b6db0ff6efad62ab"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        59,
+        "c0a3dd2a1c2512dfd1124901b40aaafd5c973e7fd48db32901d13375e5aad720",
+        122,
+        "06ed1cd3bbfaf8c05b95dc9a14bf8defc7127d69ba1dbd6eb284899201012c0d"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        59,
+        "c0a3dd2a1c2512dfd1124901b40aaafd5c973e7fd48db32901d13375e5aad720",
+        129,
+        "cf084e4c1e01a38259511acc93aaf42c53aff48d9c8745e69b7c159de00dabf3"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERExportPayrollIssueDownloadLoopback",
+        214,
+        "e627851ba9419204639dc3bc2608ece825e82bf9153002d989a5386569f812ec",
+        137,
+        "dde156028a0b8635ce0ea6ff2c56099ce23f0fa14db3730fa1ec336189bed467"
+      ],
+      "429": [
+        "0023-final",
+        "TestPERExportRosterFileLimit",
+        211,
+        "15b587bdd1e75b37780722da840d4d7d04330cc64524daead270d463319797a8",
+        130,
+        "40fdacec2d42f9e85a86426782b550da8c15f8fde54f1e34a9faea4afc6aef13"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/exports/download": {
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        171,
+        "e95eba914de08a160f992daf99f92fa95d78786c70a6d913d6d7dc80333e6c7b",
+        129,
+        "e9d8802d4a681770af24dac831aeca159bc25e1eb0ef55e2fe6debcaa748a96c"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        171,
+        "e95eba914de08a160f992daf99f92fa95d78786c70a6d913d6d7dc80333e6c7b",
+        2223,
+        "c0dafd3e5fe6b18a3f755d581bf0f05652a0de5c07a9a4828c77e4005aac6c12"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        58,
+        "6dac4bc3fa28932cb4b3591b1a4af6467cfec91f55753f6c9e3707925e77ac3d",
+        122,
+        "f23a3d7e4c49d6e11cb52480e07cfcbdec062a7fe5f014da11c931a319af4d75"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERExportBoundaryCrossBook",
+        171,
+        "5a8537945dad5fb85e0fc2acc6c18dd2e6b00779a9ed78c5ce940df793e94e98",
+        129,
+        "f9d5b6568d6c8d102c5970f1232cd886def65e09280dbc427dee608c76dd3aa3"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERExportPayrollIssueDownloadLoopback",
+        171,
+        "810885554210867fc4b67a0708f0dc2d85cc2af24560edfa87eadb41007885fc",
+        137,
+        "296b8c112c14303b893c9ca054c536a14470cae6f221366ce5e467bc98c58b24"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/exports/progress": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        42,
+        "75c135fbb41be1ad7bc3da5a3d9809f3b1161cfa5f85a8fb4319d2cf7e2c5665",
+        206,
+        "4a286da1a3a166f487d24f333cbbd320653c201f7388be7571f36ec12495e00c"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        17,
+        "6007bd2fd256ab22b43adc9684ea0b0ea06e7769aaf038dacc299bf9b3bbf7c2",
+        122,
+        "793605686769ee165e2440841bb5877a926d287f0f1607f59ae5393c7161053c"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        17,
+        "6007bd2fd256ab22b43adc9684ea0b0ea06e7769aaf038dacc299bf9b3bbf7c2",
+        129,
+        "bb3705a2e3f1ad295c810fb2a375f667efc7a99589eb919b84c046b921dec26e"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERExportBoundaryCrossBook",
+        42,
+        "5adf89e68f54812165fbb3cf4c643c88e3aa2bc7044ba35d5d4211561340bad4",
+        129,
+        "0c56cfbe0242d461a7f896f32013dc9448b565b63f1d34c567cdef4b7af81560"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/confirm": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        28,
+        "79c57514006ee75876a1032c808363571e187e0ba879ba7f51f308ef21d2cd05",
+        122,
+        "5b05ac01b614dee825b20210d8764c2b2c9433e5c87805f88053f80b3c53c19b"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        28,
+        "79c57514006ee75876a1032c808363571e187e0ba879ba7f51f308ef21d2cd05",
+        129,
+        "b006ca2b515da827c2761f7fc4caedea75c6fa61a6c58bcae53c2eff1bfb6263"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERImportApplyTooMany",
+        198,
+        "9b8ac19ae00f631f0ffbf277d0ff95c0dc3a3718e764cf2da2ed9fe74ac82202",
+        137,
+        "56ff526ac6dc0ba6addc59856cd6a672d04456b98a281fdd2e72e7051cb83d6c"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERImportApplyExplicit",
+        277,
+        "9f22879a56a79d8d7d5fb13f02ca79c39be663c686c9f3d5ab55afde37ccf251",
+        336,
+        "801a0a921ff50150a7be42c3856828c9bacd4118b3cf47f081c6f1621e4d36cc"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/groups": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        122,
+        "9ab65bbbddb9bc0c695dd173940902f1c7785eab8b863ae438f2e049b0c30cc4"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        129,
+        "4b037f357dac4f1f5d5e7e4eb372cb19ba5a705788febfc817adfe0b8f1ca0c3"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERImportApplyTooMany",
+        147,
+        "cd2e8ac1ad70cb8087597f8fd7047b7f2fa0850efba30a4544e095eb6513e4a7",
+        187,
+        "8ee1be97990c29ca816e81e1adeb7393b01f56713b81debbf98d75b6913aadeb"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/history/publish": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        319,
+        "4d77bb4dd63162aa18668b52b37ce423576281c68503799a66cff01c10fde7a5",
+        129,
+        "06d730e20e298fe44f093c9e9b2f3f88e71521d11628d7ea6441f8c61cbf003a"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        320,
+        "37e8ef0f2f5ea72775572030d5956d310ea901d93a0afb4fbdd355e335c8de5d",
+        199,
+        "94210fbe4b6397c24d893131e931b42d5e4ec92e0db85aa57611e659e9cc5297"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/progress": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        122,
+        "a0cd10a6a26dd304016a624629927832190d41e2e57ae5a85a52f2f8268754a7"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        129,
+        "3b2270bf252281dfcdd1bc9e0e3458ff06f1cb3dc748aaf7c0908abde17e2c13"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceLiveSlow",
+        57,
+        "5d3cf44bd5a166b60c73809e0e418372b6ef9e859d3afcc93f5d51220ac7a118",
+        225,
+        "1e4a65d52bf569bde1d5ffbd7d3adca3f1c672c58a93189d08b8e24b6bea1add"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/report": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        122,
+        "4592f6ba966f054a5a762f0b1096e498fb216ca3cc1a04b72bb326708f4481e9"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        129,
+        "884cce15a98e9b7debdaf54752ecd79b74e7d312d88d2ab924cb9be05fb3886d"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERImportCheckHTTP",
+        57,
+        "3269a183f437e1ee60e31a533bf4fd7b34073b9b9e1874aac0fa685d32965b3f",
+        2414,
+        "6e3b011628721ae10397e0c4572c5ac5d32cb6e3863e75b3d8f1c2e0a01f3ed5"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/select": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        25,
+        "1c0473f653dad31dec0ffd29704f81c30ae670dcc324f01f9eaeccf46888b902",
+        122,
+        "b8d24c2a6b118db87af8de8918323ec95b9515794403fd5f48e8a689c07ab03a"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        25,
+        "1c0473f653dad31dec0ffd29704f81c30ae670dcc324f01f9eaeccf46888b902",
+        129,
+        "077639d22aeabab19975e62e1bfaa62b8fc2e550683ca362eaa1ddd1cfb665d5"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERImportApplyExplicit",
+        233,
+        "71f71d0e25e7fed6ff54230a5045e9bdc431e0c94fd0e19ac74a7a8c27ed2db8",
+        91,
+        "9e92d6782a4154c4c0cc152c0fa420e555ee28c378ba99ec9830e6ddc1c4b4ab"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERImportApplyAppend",
+        311,
+        "fa79800c887a414e429d1d42100345946c4436b5b7b2cadedb088849e63e96b2",
+        137,
+        "40e5d5f5ca29069e6b2516738c0018ca3854182704b2b9d30495086a3218e25b"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/template": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        122,
+        "c99ae39c184953dc40bfc0a7b01924c5cf951895320bd5c1ecd01b00e7b06cf0"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        129,
+        "1430ee16bbb09f20c89408567dcf64df4b362f98e210c19da4c095597e287ae3"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERImportCheckTemplate",
+        47,
+        "621bbf8390279e2ee893ee9b53d9f343361582dfc2fabe2758f97fee5d469d04",
+        2282,
+        "b3cbc3e0ff826aab7e76e540b38c66a1409913a46845b84956880156227014ea"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/imports/upload": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        155,
+        "e7409c7c01fb306b59fce084a4d3ba1e43a3ca224a99edb306310ce23a90595d",
+        122,
+        "0fdf202eedac3a5cadeb1c676e964a0caceb2b7817012e6c4056a5204dcacf36"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        155,
+        "e7409c7c01fb306b59fce084a4d3ba1e43a3ca224a99edb306310ce23a90595d",
+        129,
+        "f709da38d04d0e75fb880b8d1143fdaee5ddaa902eeca03771073b016532ded7"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceLiveSlow",
+        367,
+        "96430ce2799fc9455ea93b2e82f1a2bef3e39aa0947c5955d5eaa5d7c5d67693",
+        226,
+        "46a163d65093deac7db9cd78b7cdbc656d1024e4ba59fdec6103d1b9ba656f23"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERImportCheckParts",
+        54903,
+        "4381802815f3f20af4608b0e825edd975059faabcd4bd8ecf34316ed90ed1132",
+        137,
+        "e797a7631593fa96d95a3880f2d1d18d5ff6a31416c6785565edfef143f3dc58"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/match": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        56,
+        "16414d13349d57a8915570a6177aa54d5eb2c7a9c9b4bca9dbc56f6561561ac5",
+        122,
+        "f6187d5c4bc7a7d7a4352147bab4d3fac9c4f678b15ac14cb8e4d4803b8f4d53"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        56,
+        "16414d13349d57a8915570a6177aa54d5eb2c7a9c9b4bca9dbc56f6561561ac5",
+        129,
+        "4b00c9ad7d7d3d6904dc0c923f143ce9f584d84d4a2d4a2ee4270b20a7bc67bd"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceP01History",
+        66,
+        "89c22ea8e665ef7653cfe7872064000b5b1a6a9ba86b3685e406357599fcc0a0",
+        115,
+        "fa0d542623454c0b7c27258559acb6ec9e28409b9ec7218036c55b134d69ce0a"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERMatchSourceMissing",
+        56,
+        "16414d13349d57a8915570a6177aa54d5eb2c7a9c9b4bca9dbc56f6561561ac5",
+        129,
+        "ca7f905f90ff3bd89be884b2db07bd30dce31ac2909c7277fb5baf0e5be93c34"
+      ],
+      "503": [
+        "0023-final",
+        "TestPERMatchPreview",
+        56,
+        "16414d13349d57a8915570a6177aa54d5eb2c7a9c9b4bca9dbc56f6561561ac5",
+        131,
+        "8eb5a98ab77d4a310ca90ef250c2ca4853e41229d0e8ce7caf95200a22d197b8"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERMatchInvalidSource",
+        63,
+        "e1b6833d653dca9f399acebdef97aca1467fc585489ecd5f8102f3dc98a1585a",
+        137,
+        "0a20bd8f9210154311d0d5a62ab94803f7f404f8a236dd745419994b68d0ff14"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/payroll/preview": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        66,
+        "bd74e0bec3508560286b58a5e3b6a71b92315555d6621c9f23341b8089667727",
+        122,
+        "cda6d423904d687597eecbd427952a51120a99ee0aea26e8a89cef9813a8ff9f"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        66,
+        "bd74e0bec3508560286b58a5e3b6a71b92315555d6621c9f23341b8089667727",
+        129,
+        "de2266f75f586e0632584b1cc285075273e22059a3b9eb50efc46e192a35fb89"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERExportBoundaryCrossBook",
+        66,
+        "7d9e778a7879e89287726c9bc825e8842735a5b8c3d6119d29b2caa84ac1e4c8",
+        763,
+        "29ccff6b43a8d069b1539d3839c293dfe82d64feedb1efa5730509aa1ee432c1"
+      ],
+      "429": [
+        "0023-final",
+        "TestPERExportPreviewLimit",
+        66,
+        "7d9e778a7879e89287726c9bc825e8842735a5b8c3d6119d29b2caa84ac1e4c8",
+        130,
+        "05c71363ac9b433e0aa99cb94833ca8e0517ec54b342794f047e2291da9255d2"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERSlicesBooks",
+        144,
+        "9fc5c8290186d17812ba2b59be35071b337cfad5fbbc4ca0744ffd2f5fc67b8f",
+        137,
+        "3ab1e41fd33adcb24e1119c9da8164ae5185fb53a103a80f8c202ff2f794d164"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/pending": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        70,
+        "9f7481a28336e8cc277f0df2aadd9ef7077319218be014fffbb85a5a3b419365",
+        122,
+        "8edaaa86eae15040ee2203e417b7b002c62f061fa88930fe56b758fbec859914"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        70,
+        "9f7481a28336e8cc277f0df2aadd9ef7077319218be014fffbb85a5a3b419365",
+        129,
+        "e764a70872ca459cc6d887848cb361d2ec214f7305c317d8c722113ca56938e2"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERMatchHidden",
+        95,
+        "dc5f7760c2d36f7cd0350c0879d9d14a4193b2e957425ac96e982087dcee9835",
+        61,
+        "335cbeb4e5f14cfd0a61c4b4a3df893a217f7aa27a398da561fa13a3b1e35c38"
+      ],
+      "404": [
+        "0023-final",
+        "TestPERMatchHidden",
+        95,
+        "7573a61a561c48cc70331c3ed3addf94e81253c2ca9776c98e1d2091e62134a9",
+        129,
+        "bae162a670281e19df89dac5ac32b015cd0678b67bc254b554295922342f0a9d"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/resolutions/create": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        119,
+        "408ab83f9445bd24f696655bc21ab175b4dc58facf1bf42894ec2eb1deccb793",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        119,
+        "408ab83f9445bd24f696655bc21ab175b4dc58facf1bf42894ec2eb1deccb793",
+        129,
+        "b2c3c80d46574957e39e8e2bd30b95209af86cb60773951d2192a09db663e9f2"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERResolutionAccount",
+        169,
+        "b16a9d6e2066370a74bd9c86a2c42ca85eee31f156d860e3fdd6d1df896dc8ee",
+        1563,
+        "dd8e2750cf7e9109e219df1e50360f53ffea1c3d8672cd86cc96e7f4b2fba5fc"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERResolutionValidate",
+        169,
+        "344affa57b93ac326e0345cfcb99bf0f9904e355875f3178b84cb27387ffecae",
+        137,
+        "87795dd3e570782d08d821d56a63caa45d347ecea6232358da9e819f270264d2"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/resolutions/publish": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        319,
+        "b9a5ccbe48200dd8c9848d5c9c170ef92e508aa795db1149385a04ef8a555ebe",
+        129,
+        "8615c391246a688794729ebae6f025fbe79cec82f8a9a3e34efd98d3248277be"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        320,
+        "acd2f0832ca9d00ef33d6189043d771c1ec166923b5327d7bd212c914967499b",
+        199,
+        "780859d26429e1c28d7772fef81e6d4d63b9f8ba771e95317eedaf9eaba6c59e"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/roster/detail": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        181,
+        "8763b85856bba4a07051e150d563d1daf99aeda90cb45cc4baa531bb1499083c",
+        639,
+        "0c222a559a59941df1feb4ff4f1e8be7485fcde8aa45c16ecfae6c2a1011a68c"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        181,
+        "51b9b8938029b01ebb179767b5b687399614788b32e7be81b79a6b4b7a6df5ad",
+        137,
+        "a431925e826918d9318b2eb86197916baa4cdd992db285664b77c2f93f171341"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        181,
+        "51b9b8938029b01ebb179767b5b687399614788b32e7be81b79a6b4b7a6df5ad",
+        129,
+        "038ef56a9d563e8aa99e83273033bc82dfc0dbb1768f91b7af682a35c4ae97b6"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        30,
+        "e0e348c55356b511fb52452a58c20ac03b5218e0939c00f9c30dccfb64370198",
+        122,
+        "31320cc67aaf8a32e4259871e06db5d137e984ee5dedc632d64c37e7930253fa"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "503": [
+        "0023-final",
+        "TestPERRosterDependency",
+        181,
+        "9fa324610e6202b083f9d989ebfa4ee65335960255ef0ead9aa8eab8bfeeab3e",
+        131,
+        "aae9fa7e4e386d02f2f22fa1a15dda1a24109601feaff0463c736c356963c963"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/roster/list": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC39PreservePersonnel",
+        20,
+        "b35774f9bcf8f4c768325f1dee99156631845caa385aad099ca575a02ee7a6dd",
+        667,
+        "c39f900b4055dbf2701739533899ea1dc6a48d21797263cce7233cda13b86af6"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        37,
+        "4fcce3c66cbacfb9fad8a6ced46e740ef701daeadda5e17d57717ffa798e9abd",
+        129,
+        "d9399521b68cc7729188993349aa8f085c274a2d0c588e100ee109c00804f788"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        20,
+        "da2abcf29f8f39c3050175708150933fa7d3ed204e6225879016c80e577d2d5b",
+        122,
+        "36a7c3de3c47a7a5f3ee160d7124e6284a6edb38ea1f566557ef3f058b6bfc19"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERRosterCounts",
+        77,
+        "61269e3b089292bfa39e75e7d2588eda76e9171e72f0fb42d10f545439520b23",
+        137,
+        "6660bb039e54774fe5afc81bc5b73fd29aef2106b25be0d1c4b5ed2f652172e0"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/roster/note": {
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        293,
+        "4d36ee1e5730cb23b28a4bc72b0a120e51d06b5b70c511b67cf3d1d163608a0c",
+        124,
+        "a27ffa7630d4d95353f6438dfdb6085d9e74b63b203754274c0678d7b7e61e26"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceC07MaskedNote",
+        297,
+        "b835a684e4e9a90999e6394dbabc129b949c368167f83ccac11cf123a5768b8a",
+        467,
+        "fa6353867748c91e829ef4e7f82532d2acdde8ddeabef2e101eba8e9158713b6"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        57,
+        "0c1b6315271596d456ae38c312edbe17c941361ba1a560c7aaf70b43c133b9e7",
+        122,
+        "aed115c8459d0b5e95b78565996806952cce8a320532557f4220f198fe512a5a"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        57,
+        "0c1b6315271596d456ae38c312edbe17c941361ba1a560c7aaf70b43c133b9e7",
+        129,
+        "9cbf62443a8c9f04ab293fbc4b8dc3479e0ddd4bb64203aa1213bd9ba36a8ca3"
+      ],
+      "503": [
+        "0023-final",
+        "TestPERAcceptanceLiveRosterAudit",
+        297,
+        "d62535df7bb2877a135ca8d3b0a0a09bc24b1a43344fe468a0d14ff72ecffad2",
+        131,
+        "6ec11d656f1d5be2e9e26e2b103721471e2a7d9f0ce713690afd4e3311679488"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERAcceptanceLiveRosterAudit",
+        303,
+        "7883f8f08f0269006f95e04bf3b2af5bf78430b223b015ccf721f332aa29b7fd",
+        137,
+        "be3e5f46fbd871c024ce328ffb9c7622da570041b3870a675ead18d0417f926a"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/secondments/create": {
+      "409": [
+        "0023-final",
+        "TestPERAcceptanceP08CredentialOverlap",
+        168,
+        "ad8d0ec3f90aabef014022d64fc31e84dd775ee57a5e886179af7399f4bd3a5f",
+        137,
+        "bca663466c8116af3700cb52d680c6100c085caa0ff9f83d30687c9966084cb7"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceP19P23MonthBoundary",
+        168,
+        "8a9e34d7a3a05536fff282efed209f473d7c882de9f05f9dae07e1ac2e97aebf",
+        880,
+        "5e7c418a7ad34bd9f28605e4d5f12ca410474b656f242da865e51ef125687842"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        119,
+        "771c35cf04f599e4bbe219777d6d9c8ad1ecb4ad4fe5ca8b7a152c23cd7de275",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        119,
+        "771c35cf04f599e4bbe219777d6d9c8ad1ecb4ad4fe5ca8b7a152c23cd7de275",
+        129,
+        "cccbc64db508eca5e483383e97a8a63dc176010556b9464cc11a07da74d2d2ef"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/secondments/publish": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceP08CredentialOverlap",
+        320,
+        "5158bdce693b1759f92b7a5f5dd40847ae675153524eb2948acef3c2da027dce",
+        199,
+        "812cd7f1cb7e5d98f6ead335f9152db9d74e2f3ebf25a61eb18fa27f38852425"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        319,
+        "6a0e75c775c6aa3cd242c35d9ff042328c09455e343eefe2eaf41b1b7bde9a27",
+        129,
+        "a2f276065d4ec1671491895e41af810f093560d2e5efea8df8afe66063f32b0f"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/terms/create": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        115,
+        "422eb758b7b9f9e8b13e5243bc593f1b7e35b74fa296b4a3b5b2c55ac73a167e",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        115,
+        "422eb758b7b9f9e8b13e5243bc593f1b7e35b74fa296b4a3b5b2c55ac73a167e",
+        129,
+        "2be4bb91f39e3ec3b1575ed1a0bf567a99432c9ede8a02b3dfe3b1c8dd71294f"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceLiveTermsAudit",
+        171,
+        "f904aa46f69dc0ed11dded26c24f818e625d95b5cefbeacb875d9cecf9f8d2ad",
+        493,
+        "e288286e3a932d0fc89cffce7264cff5ad9a82a73f63de69dd0df2ce3efae911"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERTermsClosed",
+        167,
+        "146223b4d6508a554aa4adac64204923eb3640d99d498cab67707838acfa2e19",
+        137,
+        "3b6dec0988b6f46c876d6a495e69a9294cd30d83a6fbe848146585fb8d34f023"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/terms/publish": {
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceLiveTermsAudit",
+        320,
+        "7c8b7e9e2d59c3a021cffaeec174f4fb31628b33730395809720aeb346c26083",
+        199,
+        "a263051d7bc9793dfd05d58c076c5fc35623e4ec16ce2dc3ec3ca3e9fc8f4f8d"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        319,
+        "df4d2f87957ee9c40e837cfbe7318620cce715361de21a0446870349e3f10677",
+        129,
+        "e67bca53ebeda0beb70d157942930583bafd7112e6dff4f8aa228b119911fc0a"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/transfers/create": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceP12TransferExit",
+        150,
+        "eb706eec7fb39163b306d628a488ece8cfb4cdf6784b9b9b04a2d497fd54fe40",
+        870,
+        "c1463dfcd1b7b2c228b27ecd2905eba5fe6d8ae9daeb6edd924f97f87bbf155b"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        99,
+        "78177f745226771ca613b2b4831e1f426e78f9709622623c508a9f3f351b16b7",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        99,
+        "78177f745226771ca613b2b4831e1f426e78f9709622623c508a9f3f351b16b7",
+        129,
+        "8d3816502af8e4164c338c4bbc462dded33a17d48a07213c64d05e2c4c694acc"
+      ],
+      "409": [
+        "0023-final",
+        "TestPERTransferLocked",
+        150,
+        "e3c79f03364a99eb863266156695108aacc6c9bdffdc3cb2dbc94adeb0c6273f",
+        137,
+        "b42ae1de14659f1d77342440425464c8639539917fbff86cf2526c27812eaebc"
+      ]
+    },
+    "/admin/v1/enterprise-personnel/transfers/publish": {
+      "200": [
+        "0023-final",
+        "TestPERAcceptanceP08CredentialOverlap",
+        320,
+        "554513f527daaff9cc21c77f603dcf73a2cb794712e3815554446befc0a04cad",
+        199,
+        "93f6356df55f39b206e39fae51586dfe29facb12ce2084b9a0f657c6890e66a5"
+      ],
+      "401": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        2,
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        99,
+        "044f69ae44c046a6240f5733f1d49eb8731a97bdede21115459403f8fa1bb094"
+      ],
+      "400": [
+        "0023-final",
+        "TestPERAcceptanceDenialOrder",
+        5,
+        "ffb38b22ee3e0ca90325ebce953a9846990f292faf44c50498771602e31cb61f",
+        96,
+        "bb34c6050683c41145d45f66a5c55cf86d794348e2657af0a34aa39a63dd2900"
+      ],
+      "403": [
+        "0023-final",
+        "TestPERAcceptancePublishDeniedThenPublished",
+        319,
+        "69ef559e27013018367b93206a82bf25ebaa8450b2d69e6461251e86a499e03a",
+        129,
+        "f3984f99b74d8bee0aad3bd35e589afc25ef8501507a7a7ff9174cacdb88bcb9"
+      ]
+    }
+  }
+}

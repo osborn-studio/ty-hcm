@@ -1,0 +1,39 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "605a425e4a2ccd76dee0821cac2a06808eefe4272eed36c475dd80d61fc0f9a9",
+  "任务": "0002",
+  "计划": "126275",
+  "专项通过": [
+    "TestPERPersonStoreCorrection",
+    "TestPERPersonStoreCounter",
+    "TestPERPersonStoreIDGuard",
+    "TestPERPersonStoreStaff",
+    "TestPERPersonStoreInstall",
+    "TestPERPersonStorePerson",
+    "TestPERPersonStorePolicyGuard",
+    "TestPERPersonStorePolicy",
+    "TestPERPersonStoreResolution",
+    "TestPERPersonStoreRollback",
+    "TestPERPersonStoreSeries",
+    "TestPERPersonStoreRoot"
+  ],
+  "生成": {
+    "首次生成差异": 0,
+    "生成项": 349,
+    "再次生成差异": 0,
+    "清单摘要": "83304f5adf796f8e1bdb32d714e58cb931bf7ea8d7dae15d70361f813b303302"
+  },
+  "后端回归": {
+    "顶层通过": 969,
+    "失败": 0,
+    "跳过": 0
+  },
+  "前端回归": {
+    "文件数": 106,
+    "单测通过": 684,
+    "类型检查": "通过",
+    "管理端构建": "通过",
+    "缓存": "类型检查与管理端构建命中现有缓存。单测重新执行。"
+  },
+  "范围": "五张身份表及 PostgreSQL 约束，隔离模式真实测试。并发发号使用带锁事务验证存储语义，正式服务调用在后续任务交付。"
+}

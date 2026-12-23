@@ -1,0 +1,49 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "73d291a2038bdaa1746bd138eb1289d23bf20db54e3bb3f7fede95b9e265f739",
+  "计划": "126275",
+  "任务": "0017",
+  "接口专项": [
+    "TestPERResolutionAccount",
+    "TestPERResolutionCrossTenant",
+    "TestPERResolutionDeny",
+    "TestPERResolutionDrift",
+    "TestPERResolutionEntryRace",
+    "TestPERResolutionEvidence",
+    "TestPERResolutionFuture",
+    "TestPERResolutionLastAdmin",
+    "TestPERResolutionMergeSplit",
+    "TestPERResolutionNumber",
+    "TestPERResolutionNumberLookup",
+    "TestPERResolutionScope",
+    "TestPERResolutionValidate"
+  ],
+  "领域专项": [
+    "TestPERResolutionAliasApproval",
+    "TestPERResolutionAliasConflict",
+    "TestPERResolutionAcceptsMergeAndNumber",
+    "TestPERResolutionAcceptsReorderedSplit",
+    "TestPERResolutionRejectsInvalidRows",
+    "TestPERResolutionRejectsInvalidKindRules",
+    "TestPERResolutionRejectsInvalidSplit",
+    "TestPERResolutionDoesNotChangeInputs"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/resolutions/create 与 resolutions/publish，工作流审批、派发、重放使用真实路由。",
+  "权限": "无资格请求拒绝，跨企业影响、末位管理、显式拒绝均阻断。独立批准后解绑推进身份代次，旧登录和续期拒绝，预约直授及委托同步终止。本人和合并别名分别经 HTTP 与领域测试。",
+  "Go全量": {
+    "原用例": 1329,
+    "增加": 21,
+    "通过": 1350,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "逐一对照上一任务远程通过用例与本次专项源码函数名"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新两个协议，六个生成文件差异。核对本机 422 个生成文件与服务器两轮生成后的 2563 个文件。",
+  "范围": "整份合并按原清单逐项反向拆分。跨店、跨公司或跨账套的雇佣归属超出单一来源时拒绝，须另行核验。仅建立待交接事项，不更改封存工资和考勤。未验页面及真实业务。"
+}

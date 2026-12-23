@@ -1,0 +1,41 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "6c09bdd39bff1063cb825fe520dc56dbae693ac77b08f79146fe70369e0e19f1",
+  "任务": "0003",
+  "计划": "126275",
+  "专项通过": [
+    "TestPEREmploymentStoreBasis",
+    "TestPEREmploymentStoreHistory",
+    "TestPEREmploymentStoreSegmentHistory",
+    "TestPEREmploymentStoreOpen",
+    "TestPEREmploymentStorePrimary",
+    "TestPEREmploymentStoreContract",
+    "TestPEREmploymentStoreRelease",
+    "TestPEREmploymentStoreSeatProof",
+    "TestPEREmploymentStoreSeat〔历史环境〕",
+    "TestPEREmploymentStoreSeatRace",
+    "TestPEREmploymentStoreSupport",
+    "TestPEREmploymentStoreTerm",
+    "TestPEREmploymentStoreTimeline"
+  ],
+  "生成": {
+    "首次生成差异": 0,
+    "生成项": 384,
+    "再次生成差异": 0,
+    "清单摘要": "f7e3c1936c56c3df1ac809249c48980de8b5fb800e29945601a70d8712902143"
+  },
+  "后端回归": {
+    "顶层通过": 982,
+    "失败": 0,
+    "跳过": 0
+  },
+  "前端回归": {
+    "文件数": 106,
+    "单测通过": 684,
+    "类型检查": "通过",
+    "管理端构建": "通过",
+    "type缓存记录": "Cached:    1 cached, 1 total",
+    "build缓存记录": "Cached:    11 cached, 11 total"
+  },
+  "范围": "企业内五张任职相关表，真实 PostgreSQL 测试。没有运行生产迁移，未进行员工入职接口验收。"
+}

@@ -1,0 +1,48 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "01d494fc50e1584bb5fc784c771a05c63f03115626b605a4015e663f78ef8431",
+  "任务": "0001",
+  "计划": "126275",
+  "专项通过": [
+    "TestPERValuesDateBusinessPeriod",
+    "TestPERValuesDateBusinessPeriodInvalid",
+    "TestPERValuesDateInclusiveLast",
+    "TestPERValuesDateInclusiveLastInvalid",
+    "TestPERValuesDateMonthPeriod",
+    "TestPERValuesDateMonthPeriodInvalid",
+    "TestPERValuesDatePeriodBounds",
+    "TestPERValuesDatePeriodBoundsInvalid",
+    "TestPERValuesDatesRoundTrip",
+    "TestPERValuesDatesOpenGuard",
+    "TestPERValuesDateMissingMidnight",
+    "TestPERValuesIDKey",
+    "TestPERValuesIDInvalidKey",
+    "TestPERValuesIDPlatform",
+    "TestPERValuesIDRecord",
+    "TestPERValuesOrgFacts",
+    "TestPERValuesOrgFactsRejected"
+  ],
+  "生成": {
+    "首次生成差异": 0,
+    "生成项": 314,
+    "再次生成差异": 0,
+    "清单摘要": "908d1ec9d499000709d43bac7c6b3eefe3850078fd8a0f0c19591b31e2d31e31"
+  },
+  "后端回归": {
+    "顶层通过": 957,
+    "失败": 0,
+    "跳过": 0
+  },
+  "前端回归": {
+    "文件数": 106,
+    "单测通过": 684,
+    "类型检查": "通过",
+    "管理端构建": "通过"
+  },
+  "核验记录": [
+    "首轮未实现 BusinessKey、PlatformID、RecordID、Quantity、BusinessDates 的失败分别确认。",
+    "最小实现暴露了控制字符、超长及科学计数法被放行、缺量误报为非法及非法开放首日被接受。",
+    "Pacific/Apia 在 2011-12-30 跳日，America/Sao_Paulo 在 2018-11-04 跳过零点。原实现错误回拨至前一天。修复后均显式返回 ErrInvalid。",
+    "前端类型检查 1 项和构建 11 项命中缓存，单元测试重新运行。"
+  ]
+}

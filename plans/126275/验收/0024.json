@@ -1,0 +1,85 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "c9000e608201ec545c054bb4a943618a8de610575409a5a3fa330d672d073488",
+  "计划": "126275",
+  "任务": "0024",
+  "基线": "940df4db + 开工基线 B1",
+  "输入": {
+    "backend": "885af3d0d9cf21c48344ea5085638530033e6d54969cc2704ffeb07d4b398cb4",
+    "http": "911f1d6d37b883345ce12e65f56615e991fb5e77253922f123262fca5d414896",
+    "web": "19e9e1992b0de38c514ce248d8a52538cceecc7f18f07900dcb4b1d4fd2d757b",
+    "doc": "0e2377ef73c666b1f7261748bdb6660f9b01c66680ec0d99054e971563d217fc"
+  },
+  "手写测试": [
+    "src/backend/app/admin/service/internal/server/per_contract_routes_client_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_contract_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_descriptor_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_diff_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_doc_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_evidence_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_openapi_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_proto_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_register_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_stub_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_routes_test.go",
+    "src/backend/app/admin/service/internal/server/per_contract_example_test.go"
+  ],
+  "交接": "docs/endpoints/modules/PER-api-and-sequence.md",
+  "回执": "plans/126275/验收/0023-http.json",
+  "服务专项": [
+    "TestPERContractExample",
+    "TestPERContractHandoff",
+    "TestPERContractRoutes"
+  ],
+  "原有测试": 1500,
+  "Go全量": 1503,
+  "跳过": 0,
+  "前端": {
+    "文件": 106,
+    "单测": 684,
+    "类型检查缓存": "Cached:    0 cached, 1 total",
+    "构建缓存": "Cached:    0 cached, 11 total"
+  },
+  "共享生成文件复验": {
+    "批次": "0024-shared",
+    "测试": "TestPERContractRoutes",
+    "通过子项": 7,
+    "日志SHA256": "7e9c53ec49598643c348851e6e270d54951e44d57ab174117debdf1b95c53245",
+    "输入": [
+      "6ad2c8aa…  src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/hcm/service/v1/index.ts",
+      "601af270…  src/backend/api/openapi/openapi.yaml",
+      "173d0b0a…  src/frontend/admin/vue-vben/apps/admin/src/api/generated/hcm/admin/service/v1/index.ts"
+    ],
+    "范围": "另取主工作树 OpenAPI 和两份生成客户端，核对 40 条接口。其他并行改动未进入隔离全量。"
+  },
+  "契约": {
+    "接口数": 40,
+    "本地链接": 14,
+    "依据": "管理端协议、Go 描述符、HTTP 注册、OpenAPI、生成客户端、0023 回执、交接文档",
+    "状态码": [
+      200,
+      400,
+      401,
+      403
+    ]
+  },
+  "独立服务": {
+    "批次": "0024-live",
+    "运行": "独立编译服务，perlive 及 TestPERAcceptanceLabOverlay 产生的覆盖文件，server 包 -run ^TestPERContract -count=1",
+    "通过": [
+      "TestPERContractExample",
+      "TestPERContractHandoff",
+      "TestPERContractRoutes"
+    ],
+    "请求总数": 66,
+    "名册": {
+      "list 200": 2,
+      "detail 200": 1,
+      "detail 409": 1,
+      "note 200": 2,
+      "note 400": 1
+    },
+    "业务": "姓名脱敏，回执无卡尾，版本 1 到 2，旧快照拒绝，重启后存储留存，未确认清空被拒，再确认成功"
+  },
+  "限制": "仅后端及前端工程既有回归。全量、专项、独立服务共用相同源文件清单和两份交接输入。页面、正式客户数据和真实下游另验。"
+}

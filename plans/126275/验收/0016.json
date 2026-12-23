@@ -1,0 +1,47 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "50c268d59e9175d17d31cbd67f6a0a8cf9102b0f68ac951550942813094965fe",
+  "计划": "126275",
+  "任务": "0016",
+  "定向记录": "〔环境或原始附件信息已省略〕",
+  "接口专项": [
+    "TestPERExitAccess",
+    "TestPERExitLastAdmin",
+    "TestPERExitRehire",
+    "TestPERExitPending",
+    "TestPERExitReceipts",
+    "TestPERExitWrongDay",
+    "TestPERExitFutureLoan",
+    "TestPERExitShared",
+    "TestPERExitDelegation",
+    "TestPERExitScope",
+    "TestPERExitTwoJobs"
+  ],
+  "领域专项": [
+    "TestPERExitItemsAcceptsConfirmedChain",
+    "TestPERExitItemsRejectsInvalidItems",
+    "TestPERExitItemsRejectsDuplicates",
+    "TestPERExitRehireAcceptsExitedCompany",
+    "TestPERExitRehireRejectsInvalidRows",
+    "TestPERExitRehireRejectsInvalidInput"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/exits/publish 与 exits/create，复用原有工作流审批、派发及名册查询，合成账号独立登录。",
+  "交接": "未接通项目保持未结，未知结果待核，已单发留原凭据，补差回指同一项目和期间。错期被拒，重复确认后仍为 8 条实际交接与 1 条不适用依据。",
+  "Go全量": {
+    "跨平台": "Windows 与 隔离主机 Linux 比对测试名称一致",
+    "原用例": 1312,
+    "增加": 17,
+    "通过": 1329,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "与上一任务及本次专项并集一致"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新人事与管理协议，6 个生成文件差异，其他生成内容按原基线复核，本机生成前及两轮生成后核对 422 个文件。服务器独立生成两次及构建结束后复核 2,545 个文件。",
+  "范围": "两端隔离库和合成来源，跨账来源或含适用拒绝的角色分配须先另行复核。不猜测旧授权归属。未接通真实排班、费用或发薪系统，未付款，未验前端页面。"
+}

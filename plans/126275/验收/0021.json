@@ -1,0 +1,73 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "4284fe287080d44d235e2bdc4a0bd9a8afa54cea80e752162e1685753be5482a",
+  "计划": "126275",
+  "任务": "0021",
+  "接口专项": [
+    "TestPERSlicesBooks",
+    "TestPERSlicesCoverage",
+    "TestPERSlicesGroup",
+    "TestPERSlicesPreview",
+    "TestPERSlicesScope"
+  ],
+  "日历统计与依据专项": [
+    "TestPERSlicesEmpty",
+    "TestPERSlicesCountsDistinct",
+    "TestPERSlicesOnlySecondments",
+    "TestPERSlicesDigestOrderIndependent",
+    "TestPERSlicesDigestIncludesDuplicates",
+    "TestPERSlicesDigestCoversEveryField",
+    "TestPERSlicesRejectsEmptyIdentities",
+    "TestPERSlicesRejectsInvalidKinds",
+    "TestPERSlicesRejectsInvalidDigests",
+    "TestPERSlicesRejectsConflictingOwners",
+    "TestPERSlicesMonthNaturalBoundaries",
+    "TestPERSlicesMonthRejectsInvalidInput",
+    "TestPERSlicesPartsShanghaiSample",
+    "TestPERSlicesPartsBasisChangeOnlySplitsRows",
+    "TestPERSlicesPartsCutsByEveryBound",
+    "TestPERSlicesPartsWithoutIntersection",
+    "TestPERSlicesPartsRejectsInvalidInput",
+    "TestPERSlicesPartsKeepsInputsUnchanged",
+    "TestPERSlicesPrimaryTakesUniqueFullCover",
+    "TestPERSlicesPrimaryRejectsAmbiguity",
+    "TestPERSlicesPrimaryRejectsInvalidInput",
+    "TestPERSlicesPrimaryKeepsRowsUnchanged",
+    "TestPERSlicesPayrollBasisEntryValid",
+    "TestPERSlicesPayrollBasisResponsibilityValue",
+    "TestPERSlicesPayrollBasisMissingVersion",
+    "TestPERSlicesPayrollBasisOverlap",
+    "TestPERSlicesPayrollBasisCostTotal",
+    "TestPERSlicesPayrollBasisDigestTampered",
+    "TestPERSlicesPayrollBasisTermNested",
+    "TestPERSlicesPayrollBasisTermNestedMismatch",
+    "TestPERSlicesPayrollBasisAssociations",
+    "TestPERSlicesPayrollIndependentVersions"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/payroll/preview",
+  "独立回读": "实际路由、登录和隔离 PostgreSQL。核对雇主、段与期间、依据换版、可见份额及来源。测试的未来预约通过 memberwrite.Apply 建立，仅提供账号归属。当前资格经模板、成员分配 HTTP 和存储回读验证。",
+  "权限": "同组只看甲店时整组不可采用。补乙店授权旧快照失效，完整两段按一人一雇佣一份额核对。主核算缺口使整组不可采用。汇总账套选账前拒绝，正式获权后同一源段只读，主账快照失效。",
+  "失败与修订": [
+    "0021-all 复聘在上海零点后 409，服务包累计超时。rehire1 在 0020 和 0021 同时重现。项目组 统一按账套日历，0021-day1 复聘及关联用例共 11 项通过。",
+    "0021-int3 原单来源版本与政策修订误要求相等，合法样本被拒。0021-int4 重新核对通过。",
+    "0021-int3 月中停止主核算仍可采用，0021-group1 整段无映射仍可采用。0021-group2 双边界复测通过。",
+    "企业直授入口在分账 403，无本账归属的分配对象 404。保留权限边界，0021-books2 结合未来预约和实际授权通过。"
+  ],
+  "统计": "payable 为可见非借调行的雇佣与份额组合数。采用结论另看 eligible，受阻行核对 nonPayable。",
+  "Go全量": {
+    "原用例": 1420,
+    "增加": 37,
+    "通过": 1457,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "按上一卡通过清单与此次测试函数名逐个比对"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "两份协议、六项生成差异。本机逐项复核 457 个生成文件，服务器核对 2690 个源文件和两轮生成。",
+  "范围": "仅 02 后端预览与受控统计。无工资生成，工作簿签发下载为 0022，真实服务联验为 0023。未验收界面。"
+}

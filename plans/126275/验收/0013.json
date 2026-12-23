@@ -1,0 +1,46 @@
+{
+  "公开说明": "原记录脱敏摘录，来源 ec1bdbd。省略机器环境、原始日志、运行批次细节和协作标识。仅代表原任务当时记录。",
+  "原件SHA256": "4ebe9b389d6a990a070b74013a14a1c97b34ca4dfead62dda563118c40b1e4e7",
+  "计划": "126275",
+  "任务": "0013",
+  "定向记录": "〔环境或原始附件信息已省略〕",
+  "接口专项": [
+    "TestPERTermsGrade",
+    "TestPERTermsPendingPay",
+    "TestPERTermsPayProof",
+    "TestPERTermsFuture",
+    "TestPERTermsClosed",
+    "TestPERTermsTwoJobs",
+    "TestPERTermsNextGrade",
+    "TestPERTermsAudit",
+    "TestPERTermsExpired",
+    "TestPERTermsRevoked",
+    "TestPERTermsRegularize"
+  ],
+  "领域专项": [
+    "TestPERTermsPay",
+    "TestPERTermsRefs",
+    "TestPERTermsPreviousProbation",
+    "TestPERTermsPreviousInvalidInput",
+    "TestPERTermsChains",
+    "TestPERTermsConflicts",
+    "TestPERTermsValues"
+  ],
+  "接口": "POST /admin/v1/enterprise-personnel/terms/publish 与 terms/create，复用 approvals/preview 和 approvals/change。真实账号独立送审、批准和派发，原记录重放及名册按日回查。",
+  "Go全量": {
+    "原用例": 1252,
+    "增加": 18,
+    "通过": 1270,
+    "跳过": 0,
+    "失败": 0,
+    "名称对照": "与上一任务及本次专项并集一致"
+  },
+  "前端": {
+    "测试文件": 106,
+    "单测通过": 684,
+    "类型检查": "Cached:    0 cached, 1 total",
+    "管理端构建": "Cached:    0 cached, 11 total"
+  },
+  "生成校验": "更新人事与管理协议，6 个生成文件差异，其他生成内容按原基线复核，生成前、两轮生成后、构建后分别核对 422 个文件。",
+  "范围": "隔离 PostgreSQL 和合成账号，已核准的人事来源及锁期依据使用隔离样本。未向下游实际投递或计算工资，不含前端业务验收。"
+}
