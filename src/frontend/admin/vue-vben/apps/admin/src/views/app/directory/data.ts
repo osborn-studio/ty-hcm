@@ -36,6 +36,12 @@ export function status(error: unknown) {
   return Number((error as { code?: number } | null)?.code);
 }
 
+// 成功空集与筛选无匹配分别说明可见范围，不推断企业对象总数。
+export function directoryEmptyMessage(filtered: boolean, limited: boolean) {
+  if (filtered) return 'emptyScoped';
+  return limited ? 'scopeOnly' : 'empty';
+}
+
 // 用户切换筛选条件时，仅最近一次查询能更新数据和计数。
 export function useDirectory(kind: Resource) {
   const access = useAccessStore();
@@ -186,7 +192,9 @@ export function useDirectory(kind: Resource) {
 
   // 只读投影不拼接管理响应。兼容原展示组件所需的空字段。
   async function readBranch() {
-    const visible = await enterpriseOrg.ReadVisibleTree({ day: '' });
+    const visible = await enterpriseOrg.ReadVisibleTree({
+      day: businessDay.value,
+    });
     return {
       ...visible,
       guardVersion: undefined,

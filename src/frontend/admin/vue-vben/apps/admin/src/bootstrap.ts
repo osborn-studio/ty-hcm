@@ -8,6 +8,7 @@ import '@vben/styles/antd';
 
 import { useTitle } from '@vueuse/core';
 
+import { logout } from '#/api/composables/auth';
 import { $t, setupI18n } from '#/locales';
 import { setupVueQuery } from '#/plugins/vue-query';
 import { RequestClient } from '#/transport/rest';
@@ -17,6 +18,7 @@ import App from './app.vue';
 import { registerGlobComp } from './registerGlobComp';
 import { router } from './router';
 import { useAuthStore } from './stores';
+import { watchBook } from './stores/book-monitor';
 
 async function bootstrap(namespace: string) {
   // 初始化组件适配器
@@ -46,6 +48,8 @@ async function bootstrap(namespace: string) {
     onReAuthenticate: () => authStore.reauthenticate(),
     onError: () => console.error('[RequestClient] REQUEST_FAILED'),
   });
+
+  if (!(await watchBook(logout))) return;
 
   // 安装权限指令
   registerAccessDirective(app);

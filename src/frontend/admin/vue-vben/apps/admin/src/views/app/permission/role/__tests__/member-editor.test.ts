@@ -59,6 +59,7 @@ const member: Row = {
 };
 const snapshot = {
   account: { ...member, personKey: 'EMP', version: '3' },
+  context: { bookId: '1', timeZone: 'Asia/Shanghai', evaluatedAt: '' },
   guardVersion: '9',
   administrator: {
     guardVersion: '9',
@@ -138,6 +139,37 @@ it('管理员只读勾选用于核对成员，增设原始账号时仅提交核�
   view.unmount();
 });
 
+// 撤回保留原段，新增保留拟授段，合法零侧省略数组。
+function memberImpact(revoke: boolean) {
+  const until = '2098-01-01T02:00:00Z';
+  const line = {
+    itemId: 'read',
+    objectId: 'one',
+    until,
+    dateFrom: '2097-12-30',
+    dateTo: '2098-01-01',
+    immediate: !revoke,
+    from: revoke ? '2097-12-30T00:00:00Z' : '',
+  };
+  return {
+    roleName: '店长',
+    members: '1',
+    rules: '0',
+    tasks: '0',
+    until: revoke ? '' : until,
+    review: {
+      roleId: 7,
+      sourceVersion: 'role-source',
+      context: snapshot.context,
+      action: revoke ? 'REVOKE' : 'ASSIGN',
+      beforeCount: revoke ? 1 : 0,
+      beforeRows: revoke ? [line] : undefined,
+      afterCount: revoke ? 0 : 1,
+      afterRows: revoke ? undefined : [line],
+    },
+  };
+}
+
 // 同一角色的分配和撤回必须使用目标账号的授权版本，不能修改其他角色。
 function bookChange(assigned: boolean) {
   const assignments = assigned
@@ -145,6 +177,7 @@ function bookChange(assigned: boolean) {
     : [{ roleId: 8 }];
   api.ReadEditor.mockResolvedValue({ ...snapshot, assignments });
   api.readHcmAllocations.mockResolvedValue({
+    context: snapshot.context,
     userId: 5,
     roleId: 7,
     assigned,
@@ -163,7 +196,8 @@ function bookChange(assigned: boolean) {
   });
   api.PreviewEditor.mockResolvedValue({
     guardVersion: '9',
-    allocations: [{ roleName: '店长', members: '1', rules: '0', tasks: '0' }],
+    // 交接前的旧夹具缺少成员变更所必需的同源核对行。
+    allocations: [memberImpact(assigned)],
   });
   api.ApplyEditor.mockResolvedValue({ id: 5, version: '74' });
 }
@@ -334,6 +368,24 @@ it('预约分配的成员取消通用勾选会引导至账套办理，不发起�
   expect(view.find('[data-testid="member-editor"]').exists()).toBe(true);
   expect(api.saveDirectory).not.toHaveBeenCalled();
   expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it('成员办理表单独立滚动，原因与固定操作区同时保持可达', async () => {
+  const view = await open();
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  const content = view.get('[data-testid="member-form-scroll"]');
+  expect(content.classes()).toContain('overflow-y-auto');
+  expect(view.get('[data-testid=member-editor]').classes()).toContain(
+    'flex-col',
+  );
+  expect(content.classes()).toContain('flex-1');
+  expect(content.find('[data-testid="user-reason"]').exists()).toBe(true);
+  expect(view.get('[data-testid="member-actions"]').classes()).toContain(
+    'shrink-0',
+  );
   view.unmount();
 });
 

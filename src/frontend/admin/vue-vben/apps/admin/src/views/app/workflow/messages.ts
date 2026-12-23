@@ -1,7 +1,7 @@
 // 工作台审批、执行、回查和异常处置共用术语。
 export const messages = {
   'zh-CN': {
-    desk: '组织申请与审批',
+    desk: '流程待办',
     new: '新建申请',
     rules: '审批规则',
     refresh: '刷新',
@@ -41,7 +41,7 @@ export const messages = {
     version: '修订',
     history: '历史修订',
     changed: '版本或权限已变更，请重新核对',
-    failed: '无法核对当前数据，请刷新',
+    failed: '暂时无法读取，请重试',
     unknown: '结果待核对，请用原请求号查询',
     retry: '按原请求号核对',
     conflict: '保存冲突，请核对服务器最新版本和本次输入',

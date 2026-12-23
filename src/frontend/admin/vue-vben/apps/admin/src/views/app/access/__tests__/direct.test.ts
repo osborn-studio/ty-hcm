@@ -3,7 +3,13 @@ import type { AccessPanel } from '#/api/composables/enterprise-access';
 
 import { expect, it } from 'vitest';
 
-import { directChange, initialGrant, instant, validPanel } from '../direct';
+import {
+  closeIntent,
+  directChange,
+  initialGrant,
+  instant,
+  validPanel,
+} from '../direct';
 
 const panel = {
   userId: 31,
@@ -109,6 +115,27 @@ it('撤销预约或生效记录只发原编号和版本，不能重放过期或�
   expect(directChange(inactive, form)).toBeUndefined();
 });
 
+it.each([
+  ['ascii', 'a'],
+  ['非 BMP', '😀'],
+])('直授原因按 Unicode 码点接受 %s 500 字并拒绝 501 字', (_, char) => {
+  const form = { ...initialGrant(), ...grant, reason: char.repeat(500) };
+  expect(directChange(panel, form)?.reason).toBe(char.repeat(500));
+  expect(
+    directChange(panel, { ...form, reason: char.repeat(501) }),
+  ).toBeUndefined();
+});
+
+it('直授去除服务端识别的空白，保留 BOM、内部换行和原 NUL 规则', () => {
+  const change = (reason: string) =>
+    directChange(panel, { ...initialGrant(), ...grant, reason });
+  expect(change(' \u0085\t')).toBeUndefined();
+  const mixed = `\uFEFFa\n${'😀'.repeat(497)}`;
+  expect(change(` \u0085${mixed}\u0085 `)?.reason).toBe(mixed);
+  expect(change(`${mixed}a`)).toBeUndefined();
+  expect(change('a\u0000b')?.reason).toBe('a\u0000b');
+});
+
 it('预约撤销只带上独立选择的撤回时刻，不能把原始起点当成撤回时间', () => {
   const revokeAt = '2090-02-03T06:00';
   const form = {
@@ -123,5 +150,47 @@ it('预约撤销只带上独立选择的撤回时刻，不能把原始起点当�
   );
   expect(
     directChange(panel, { ...form, revokeAt: '2020-02-03T06:00' }),
+  ).toBeUndefined();
+});
+
+it('直授输入只按 panel 账套时区解释，缺失或歧义时禁止提交', () => {
+  const york = { ...panel, timeZone: 'America/New_York' };
+  const request = directChange(york, { ...initialGrant(), ...grant });
+  expect(request?.until).toBe('2099-01-04T00:00:00.000Z');
+  expect(instant('2026-11-01T01:30:00', 'America/New_York')).toBeUndefined();
+  expect(instant('2026-03-08T02:30:00', 'America/New_York')).toBeUndefined();
+  expect(validPanel({ ...panel, timeZone: '' }, 31)).toBe(false);
+  expect(validPanel({ ...panel, timeZone: 'Mars/Base' }, 31)).toBe(false);
+  expect(
+    directChange({ ...panel, timeZone: '' }, { ...initialGrant(), ...grant }),
+  ).toBeUndefined();
+});
+
+it('直授取消、关闭和 Esc 共用原值对照，提交中不得误关', () => {
+  const draft = initialGrant();
+  expect(closeIntent(draft, false)).toBe('close');
+  draft.reason = '原因';
+  expect(closeIntent(draft, false)).toBe('confirm');
+  expect(closeIntent(draft, true)).toBe('busy');
+  draft.reason = '';
+  draft.itemId = 'attend';
+  expect(closeIntent(draft, false)).toBe('confirm');
+  draft.itemId = '';
+  expect(closeIntent(draft, false)).toBe('close');
+});
+
+// 仅凭不同稳定键或普通页面折叠的空白不能区分对象。
+it.each(['GRANT', 'DENY'])('个人直授 %s 拒绝同名同组的回填草稿', (action) => {
+  const objects = [
+    { id: '1', name: '甲 店', kind: 'STORE', group: '甲组' },
+    { id: '2', name: '甲  店', kind: 'STORE', group: '甲组' },
+  ];
+  const items = panel.catalog?.items?.map((item) => ({ ...item, objects }));
+  const catalog = panel.catalog && { ...panel.catalog, items };
+  expect(
+    directChange(
+      { ...panel, catalog },
+      { ...initialGrant(), ...grant, action },
+    ),
   ).toBeUndefined();
 });

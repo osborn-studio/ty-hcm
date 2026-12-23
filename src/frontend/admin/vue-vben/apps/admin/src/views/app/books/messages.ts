@@ -5,7 +5,8 @@ export const bookMessages = {
     title: '业务账套',
     changeRange: '切换业务范围',
     explain: '切换后，组织范围和可用菜单将按新账套的授权更新。',
-    switchWarning: '将切换到「{name}」。尚未保存的内容会丢失，取消可继续编辑。',
+    switchWarning:
+      '将切换到「{name}」。本窗口及其他窗口尚未保存的内容会丢失，取消可继续编辑。',
     confirmSwitch: '确认切换',
     enterprise: '企业管理',
     settings: '系统设置',
@@ -15,6 +16,7 @@ export const bookMessages = {
     choose: '选择账套',
     current: '当前账套',
     open: '新开账套',
+    // 页面操作与资格标签。
     workspace: '进入工作台',
     details: '当前可用账套',
     switch: '切换',
@@ -24,11 +26,13 @@ export const bookMessages = {
     // 选择和读取状态。
     prompt: '请选择本次使用的业务范围。不同账套的组织和可用菜单会随授权变化。',
     ready: '切换后将关闭当前页面，并清除尚未保存的内容。',
-    limited: '当前没有可使用的账套，请联系企业管理员核对授权。',
+    accessChanged: '当前权限已变化，请重新核对账套',
+    limited: '暂无可用账套，请联系企业管理员核对授权。',
     loading: '正在核对账套权限…',
     refresh: '刷新',
     exit: '退出登录',
-    loadFailure: '暂时无法读取账套，请刷新后重试。',
+    loadFailure: '暂时无法读取，请重试',
+    conflict: '当前选账状态与授权不一致，请刷新核实或退出登录。',
     selectFailure: '未能切换账套，请刷新核对后再试。',
     // 开账表单。
     approval: '已核准的开账安排',
@@ -63,7 +67,7 @@ export const bookMessages = {
     explain:
       'Organizations and menus depend on the permissions in the selected book.',
     switchWarning:
-      'Switch to {name}? Unsaved changes will be lost. Cancel to keep editing.',
+      'Switch to {name}? Unsaved changes in all windows will be lost. Cancel to keep editing.',
     confirmSwitch: 'Confirm switch',
     enterprise: 'Enterprise administration',
     settings: 'System settings',
@@ -73,6 +77,7 @@ export const bookMessages = {
     choose: 'Select a book',
     current: 'Current book',
     open: 'Open a book',
+    // 页面操作与资格标签。
     workspace: 'Enter workspace',
     details: 'Available books',
     switch: 'Switch',
@@ -82,11 +87,13 @@ export const bookMessages = {
     // 会话状态。
     prompt: 'Select a book to see the actions available to you.',
     ready: 'Switching closes this page and discards unsaved work.',
+    accessChanged: 'Your access changed. Review your book.',
     limited:
       'No books are available. Contact your administrator to check access.',
     loading: 'Checking book access…',
     refresh: 'Refresh',
     exit: 'Sign out',
+    conflict: 'Your selection does not match your access. Refresh or sign out.',
     loadFailure: 'Could not load your books. Refresh and try again.',
     selectFailure: 'Could not switch books. Refresh and try again.',
     // 核准与期限。

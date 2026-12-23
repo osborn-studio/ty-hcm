@@ -2,7 +2,7 @@
 // 工作台只使用服务端已获权清单、计数和动作。
 import type { WorkItem } from '#/api/composables/enterprise-workflow';
 
-import { computed } from 'vue';
+import { computed, nextTick, watch } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
@@ -13,7 +13,14 @@ import WorkDetail from './work-detail.vue';
 import WorkEditor from './work-editor.vue';
 import WorkRules from './work-rules.vue';
 
-const props = defineProps<{ bookId: string }>();
+const props = defineProps<{ blocked?: Set<string>; bookId: string }>();
+const emit = defineEmits<{
+  checked: [pending: string, conflict: boolean];
+  failed: [];
+  loading: [];
+  lost: [reason: 'changed' | 'lost', id?: string];
+  zone: [timeZone: string | undefined];
+}>();
 const { t } = useI18n({ messages, useScope: 'local' });
 const {
   desk,
@@ -45,15 +52,41 @@ const {
   file,
   trace,
   previous,
-} = useWork(props.bookId);
+} = useWork(props.bookId, (id) => emit('lost', id ? 'lost' : 'changed', id));
 const tabs = ['all', 'pending', 'mine', 'handled', 'blocked'] as const;
 const expanded = computed(() =>
   Boolean(detail.value || editing.value || rules.value),
 );
 const restricted = computed(() => busy.value || issue.value === 'unknown');
-const rows = computed(() => desk.value?.items ?? []);
+const rows = computed(() =>
+  (desk.value?.items ?? []).filter(
+    (row) => row.caseId && !props.blocked?.has(row.caseId),
+  ),
+);
 const canCreate = computed(() =>
   desk.value?.forms?.some((choice) => legacyBusiness(choice.business)),
+);
+// useWork 已校验账套和请求代次。清单被撤回或切换时同步撤回第二来源。
+watch(
+  desk,
+  (value) =>
+    emit('zone', value?.bookId === props.bookId ? value.zone : undefined),
+  { flush: 'sync' },
+);
+
+// 仅在当前流程读取成功时回传服务端 pending，失败不构成零。
+watch(
+  () => [desk.value, busy.value, issue.value] as const,
+  ([value, pending, problem]) => {
+    if (problem) emit('failed');
+    if (!value || pending || problem) return emit('loading');
+    emit(
+      'checked',
+      value.pending ?? '0',
+      rows.value.length !== (value.items?.length ?? 0),
+    );
+  },
+  { flush: 'sync' },
 );
 
 // 草稿编辑使用副本，取消时仍可查看上次服务器原件。
@@ -82,6 +115,36 @@ function showAction(action: string) {
   if (action === 'SAVE') edit(detail.value?.item);
   else void check(action);
 }
+let returnFocus: HTMLElement | undefined;
+let returnTarget = '';
+let returnScroll = 0;
+
+// 打开详情前保存当前筛选所在位置，详情仍逐次重验。
+function openRow(row: Partial<WorkItem>) {
+  returnFocus = document.activeElement as HTMLElement;
+  returnTarget = returnFocus.dataset.testid ?? '';
+  returnScroll = document.documentElement.scrollTop;
+  void open(row);
+}
+
+// 返回只恢复同一获权列表的触发点和位置，失权清场时不复用。
+function close() {
+  closePanel();
+
+  void nextTick(() => {
+    const target = returnTarget
+      ? document.querySelector<HTMLElement>(`[data-testid="${returnTarget}"]`)
+      : undefined;
+    const focus = target ?? returnFocus;
+    if (focus?.isConnected) {
+      focus.focus({ preventScroll: true });
+      document.documentElement.scrollTop = returnScroll;
+    }
+    returnFocus = undefined;
+    returnTarget = '';
+  });
+}
+
 function accept() {
   if (preview.value?.proof && !preview.value.missing?.length)
     void send(pending.value);
@@ -97,7 +160,7 @@ function retry() {
 </script>
 <template>
   <section
-    class="work mb-5 rounded-lg border"
+    class="work mb-5 min-w-0 rounded-lg border"
     data-testid="workflow"
     :aria-busy="busy"
   >
@@ -155,7 +218,7 @@ function retry() {
           <button
             data-testid="work-close"
             :disabled="restricted"
-            @click="closePanel"
+            @click="close"
           >
             {{ t('back') }}
           </button>
@@ -210,7 +273,10 @@ function retry() {
             @click="list(k)"
           >
             {{ t(k) }}
-            <span v-if="k !== 'all'">
+            <span
+              v-if="k !== 'all'"
+              :data-testid="k === 'pending' ? 'workflow-pending' : undefined"
+            >
               {{ desk[k] || '0' }}
             </span>
           </button>
@@ -253,7 +319,7 @@ function retry() {
                   <button
                     :data-testid="`work-open-${row.caseId}`"
                     :disabled="busy"
-                    @click="open(row)"
+                    @click="openRow(row)"
                   >
                     {{ t('more') }}
                   </button>

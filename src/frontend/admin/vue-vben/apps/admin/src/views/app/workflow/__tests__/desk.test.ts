@@ -104,6 +104,33 @@ it('失去授权后不接收迟到的原单详情', async () => {
   page.unmount();
 });
 
+it('待办返回恢复原筛选、位置和触发焦点', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  document.documentElement.scrollTop = 120;
+  const page = mount(WorkflowDesk, {
+    props: { bookId: '1' },
+    attachTo: host,
+  });
+  await flushPromises();
+  const trigger = page.get('[data-testid="work-open-7"]');
+  (trigger.element as HTMLElement).focus();
+  await trigger.trigger('click');
+  await flushPromises();
+  await page.get('[data-testid="work-close"]').trigger('click');
+  await flushPromises();
+
+  expect(document.activeElement?.getAttribute('data-testid')).toBe(
+    'work-open-7',
+  );
+  expect(document.documentElement.scrollTop).toBe(120);
+  expect(
+    page.get('[data-testid="work-tab-all"]').attributes('aria-pressed'),
+  ).toBe('true');
+  page.unmount();
+  host.remove();
+});
+
 it('不同账套响应与无权限菜单不可见', async () => {
   const page = mount(WorkflowDesk, { props: { bookId: '2' } });
   await flushPromises();
@@ -241,3 +268,33 @@ it.each(['CREATE', 'MOVE'])('%s 草稿编辑不会丢失负责人', async (busin
   expect(saved.form.guardVersion).toBeUndefined();
   page.unmount();
 });
+
+// 当前节点动作每次取自详情，详情撤回立即抹掉旧标题。
+it('流程重复打开按当前节点动作，404 清场', async () => {
+  const page = mount(WorkflowDesk, { props: { bookId: '1' } });
+  await flushPromises();
+  await page.get('[data-testid=work-open-7]').trigger('click');
+  await flushPromises();
+  expect(page.find('[data-testid=work-APPROVE]').exists()).toBe(true);
+  await page.get('[data-testid=work-close]').trigger('click');
+  api.WorkflowDetail.mockRejectedValueOnce({ code: 404 });
+  await page.get('[data-testid=work-open-7]').trigger('click');
+  await flushPromises();
+  expect(api.WorkflowDetail).toHaveBeenCalledTimes(2);
+  expect(page.text()).not.toContain(item.title);
+  expect(page.find('[data-testid=work-APPROVE]').exists()).toBe(false);
+  expect(page.emitted('lost')).toBeTruthy();
+  page.unmount();
+});
+// 流程计数仅采用服务端十进制，不可解析时不显示假零。
+it.each(['-1', 'x', 1, null])(
+  '异常待办数字 %# 禁止作为组合零',
+  async (pending) => {
+    api.WorkflowDesk.mockResolvedValue({ ...desk, pending });
+    const page = mount(WorkflowDesk, { props: { bookId: '1' } });
+    await flushPromises();
+    expect(page.emitted('checked')).toBeUndefined();
+    expect(page.text()).toContain('failed');
+    page.unmount();
+  },
+);

@@ -150,16 +150,24 @@
     }
   },
   "personal": {
-    "title": "My data scope",
+    "changed": "Your access changed. Review your book.",
+    "expand": "Show all",
+    "fold": "Collapse",
+    "title": "My access scope",
     "count": "Active entries",
     "refresh": "Refresh",
-    "empty": "No data scopes are active.",
-    "failed": "Could not load scopes. Please refresh.",
+    "empty": "No active scope entries (0).",
+    "failed": "Temporarily unavailable. Please retry.",
     "loading": "Checking scopes…",
-    "until": "Valid until",
+    "until": "Currently valid until",
+    "dates": "Business dates (inclusive)",
+    "unverified": "Details require verification",
+    "zoneFailed": "The book time zone cannot be verified. Retry.",
     "group": "Payroll group",
     "key": "Business key",
-    "note": "Actions, fields and workflow permissions are checked separately."
+    "note": "Actions, fields and workflow permissions are checked separately.",
+    "pending": "Details need verification",
+    "timeZone": "The book time zone cannot be verified. Please retry."
   },
   "scope": {
     "accepted": "Change accepted. Refresh to verify the result without submitting again.",
@@ -175,6 +183,8 @@
     "start": "Start",
     "end": "End",
     "now": "On confirmation",
+    "afterConfirm": "Effective after confirmation",
+    "requestUntil": "Requested end (exclusive)",
     "reason": "Reason",
     "confirm": "Save changes",
     "back": "Back to edit",
@@ -206,7 +216,8 @@
     "stale": "Settings changed. Refresh before continuing.",
     "expired": "Preview expired. Preview again.",
     "retry": "Result unknown. Retry the same confirmation.",
-    "failed": "Could not load or preview. Retry later."
+    "failed": "Could not load or preview. Retry later.",
+    "unresolved": "Details need verification"
   },
   "admin": {
     "title": "Administrator coverage",

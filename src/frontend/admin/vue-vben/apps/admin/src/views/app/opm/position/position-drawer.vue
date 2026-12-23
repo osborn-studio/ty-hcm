@@ -2,12 +2,13 @@
 // 改自 Holo 13292f8c 的 opm/position/position-drawer.vue，沿用所属组织与编制人数。
 import type { DirectoryOptions, Row } from '#/views/app/directory/model';
 
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
 import { Form, InputNumber, TreeSelect } from 'ant-design-vue';
 
+import { closeCandidate } from '../../directory/drawer-layer';
 import DirectoryFields from '../org_unit/directory-fields.vue';
 import { messages } from '../org_unit/locales';
 import { orgTree } from '../org_unit/options';
@@ -30,6 +31,19 @@ const placement = computed(() =>
 const hint = computed(() =>
   placement.value.disabled ? t('empty') : t('select', { field: t('orgUnit') }),
 );
+const organization = ref();
+const candidateOpen = ref(false);
+
+// 组织候选优先消费 Esc，输入和已填岗位字段继续保留。
+function candidateEscape(event: KeyboardEvent) {
+  const control = organization.value?.$el?.querySelector('input');
+  closeCandidate(
+    event,
+    candidateOpen.value,
+    (value) => (candidateOpen.value = value),
+    control,
+  );
+}
 </script>
 
 <template>
@@ -47,9 +61,12 @@ const hint = computed(() =>
       ]"
     >
       <!-- 复用组织树的检索名称与层级 -->
-      <div data-testid="field-orgUnitId">
+      <div data-testid="field-orgUnitId" @keydown.capture="candidateEscape">
         <TreeSelect
+          ref="organization"
           v-model:value="model.orgUnitId"
+          :open="candidateOpen"
+          @dropdown-visible-change="candidateOpen = $event"
           :tree-data="organizations"
           :disabled="placement.disabled"
           :placeholder="hint"

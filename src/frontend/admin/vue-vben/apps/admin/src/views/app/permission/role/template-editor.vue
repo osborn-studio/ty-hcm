@@ -7,7 +7,7 @@ import type {
   TemplateRule,
 } from '#/api/composables/enterprise-roles';
 
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, toRaw, watch } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
@@ -18,6 +18,7 @@ import { localTime } from '#/views/hcm/allocations/scope-form';
 
 import Dimensions from '../../access/dimensions.vue';
 import { localZone } from '../../access/direct';
+import { draftChanged } from '../../directory/drawer-layer';
 import { zoneLabel } from '../../presentation';
 import { messages } from './definition-messages';
 import { useReview } from './review';
@@ -38,7 +39,13 @@ const props = defineProps<{
   source?: RoleTemplate;
   target: RoleTemplate;
 }>();
-const emit = defineEmits<{ cancel: []; denied: []; saved: [] }>();
+const emit = defineEmits<{
+  busy: [value: boolean];
+  cancel: [];
+  denied: [];
+  dirty: [value: boolean];
+  saved: [];
+}>();
 const { t, locale } = useI18n({ messages, useScope: 'local' });
 // 与本机时间输入使用同一时区，按当前界面语言解释。
 const inputZone = computed(() =>
@@ -49,6 +56,7 @@ const copying = props.action === 'COPY';
 const rules = ref<TemplateRule[]>(
   draftRules(props.action, props.target, props.source),
 );
+const originalRules = structuredClone(toRaw(rules.value));
 const reason = ref('');
 const books = computed(() =>
   props.target.catalogs?.map((row) => ({
@@ -66,6 +74,14 @@ const { busy, clear, confirm, impact, issue, preview } = useReview({
 const changes = computed(() =>
   ruleChanges(props.target.current, impact.value?.after),
 );
+// 规则与事由共用同一初值基线，父层只负责关闭保护。
+watch(
+  [rules, reason],
+  () =>
+    emit('dirty', !!reason.value || draftChanged(originalRules, rules.value)),
+  { deep: true },
+);
+watch(busy, (value) => emit('busy', value));
 
 // 账套切换时清空旧项目及其对象，重新绑定目录源版本。
 function setBook(rule: TemplateRule, id?: string) {
@@ -220,7 +236,12 @@ onBeforeUnmount(() => clear());
           :placeholder="t('objects')"
           :options="objects(rule)"
         />
-        <Dimensions :item="findItem(target, rule)" :ids="rule.objectIds" />
+        <!-- 模板配置保留五维原值，供管理核对。 -->
+        <Dimensions
+          advanced
+          :item="findItem(target, rule)"
+          :ids="rule.objectIds"
+        />
         <div class="flex flex-wrap items-end gap-3">
           <label class="flex-1 text-sm">
             <span>{{ t('until') }} · {{ inputZone }}</span>

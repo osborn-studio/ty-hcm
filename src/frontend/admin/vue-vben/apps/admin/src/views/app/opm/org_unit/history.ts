@@ -65,15 +65,21 @@ export function historyCell(
   >,
   key: string,
   t: (key: string) => string,
-  locale = 'zh-CN',
+  options: { limited?: boolean; locale?: string } | string = {},
 ) {
+  // 兼容只传语言的目录表格，受限标记来自本次读取。
+  const { locale = 'zh-CN', limited = false } =
+    typeof options === 'string' ? { locale: options } : options;
   const value = row.history;
   if (key === 'orgCategory')
     return value?.kind ? t(`orgKinds.${value.kind}`) : t('orgUnreadable');
-  if (key === 'orgBrand')
-    return value?.brand
-      ? row.brandName || t('orgUnverified')
-      : t('orgNotApplicable');
+  if (key === 'orgBrand') {
+    if (value?.brand) return row.brandName || t('orgUnverified');
+    // 只有明确不使用品牌的类型才报不适用，受限裁剪不得伪装成业务空值。
+    if (['GROUP', 'SINGLE'].includes(value?.kind ?? ''))
+      return t('orgNotApplicable');
+    return t(limited ? 'orgHidden' : 'orgUnverified');
+  }
   if (key === 'orgOwner') {
     if (row.leaderName) return ownerLabel(row.leaderName, 'ready', locale);
     return ownerLabel(undefined, row.leaderId ? 'failed' : 'empty', locale);

@@ -70,10 +70,47 @@ describe('统一办理入口', () => {
     expect(editorIssue(snapshot, intent)).toBeUndefined();
   });
 
+  it.each([
+    ' 首尾空白',
+    '首尾空白 ',
+    '含\u0000空字符',
+    '\u0085',
+    '\u0085a',
+    'a\u0085',
+  ])('整单原因严格拒绝非法原始输入 %j', (reason) => {
+    const intent = { ...initialIntent(), identity: 'DISABLE', reason };
+    expect(editorIssue(snapshot, intent)).toBe('reasonError');
+  });
+
+  it.each([
+    ['ascii', 'a'],
+    ['非 BMP', '😀'],
+  ])('整单原因按 Unicode 码点接受 %s 500 字并拒绝 501 字', (_, char) => {
+    const intent = {
+      ...initialIntent(),
+      identity: 'DISABLE',
+      reason: char.repeat(500),
+    };
+    expect(editorIssue(snapshot, intent)).toBeUndefined();
+    expect(editorChange(snapshot, intent, row).reason).toBe(char.repeat(500));
+    intent.reason = char.repeat(501);
+    expect(editorIssue(snapshot, intent)).toBe('reasonError');
+  });
+
+  it('整单按服务端空白集合保留 BOM 和内部换行，混排按码点计数', () => {
+    const reason = `\uFEFFa\n${'😀'.repeat(497)}`;
+    const intent = { ...initialIntent(), identity: 'DISABLE', reason };
+    expect(editorIssue(snapshot, intent)).toBeUndefined();
+    expect(editorChange(snapshot, intent, row).reason).toBe(reason);
+    expect(editorIssue(snapshot, { ...intent, reason: `${reason}a` })).toBe(
+      'reasonError',
+    );
+  });
+
   it('仅换绑时保留空目录掩码，账号、授权和目录三个版本互不覆盖', () => {
     const intent = {
       ...initialIntent(),
-      reason: ' 人员核对 ',
+      reason: '人员核对',
       identity: 'REBIND',
       personKey: 'lead',
     };

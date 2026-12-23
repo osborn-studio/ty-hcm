@@ -7,13 +7,18 @@ import type {
   TokenReply,
 } from '#/api/generated/hcm/hcm/service/v1';
 
-import { bookState, createBookFence } from '../../../store/book-selection';
+import {
+  available,
+  bookState,
+  ChoiceHistory,
+  createBookFence,
+} from '../../../store/book-selection';
 
 interface BookGateway {
   list: () => Promise<BookList>; // 实时获权的选择范围
   select: (id: string) => Promise<TokenReply>; // 切换会话
   open: (request: BookOpening) => Promise<BookOption>; // 开立新账套
-  adopt: (session: TokenReply) => void; // 清理当前环境后进入工作台
+  adopt?: (session: TokenReply) => void; // 清理当前环境后进入工作台
 }
 
 export interface BookForm {
@@ -47,15 +52,6 @@ function validFields({ code, name }: BookForm) {
   return size > 0 && size <= 120 && !/\p{Cc}/u.test(name);
 }
 
-// 账套标识全程使用十进制字符串，避免精度损失。
-function available(rows: BookOption[] = []) {
-  const items = new Map<string, BookOption>();
-  for (const row of rows) {
-    if (row.id && /^[1-9]\d*$/.test(row.id) && row.name) items.set(row.id, row);
-  }
-  return [...items.values()];
-}
-
 // 保存确认时的核准快照，服务端仍会根据编号核对原值。
 function opening(form: BookForm, approval: BookApproval): BookOpening {
   const { approvalId, orgId, adminId, from, until } = approval;
@@ -78,6 +74,7 @@ export class BookSession {
   private readonly fence = createBookFence(); // 单个视图实例独有
   private reselect = false; // 选择已撤销或需再次核对
   private selected = ''; // 当前会话的选择
+  private writing = false; // 聚焦只能替代读取，不能打断确认写入
   busy = false; // 处理中禁止二次提交
   created?: BookOption; // 本次开账回执
   expired = false; // 上次选择已被后端撤回
@@ -87,9 +84,28 @@ export class BookSession {
   review?: BookOpening; // 一次待确认的原始开账请求
 
   // 由页面注入生成的 API 和当前会话能力。
-  constructor(api: BookGateway, enabled: () => boolean) {
+  constructor(
+    api: BookGateway,
+    enabled: () => boolean,
+    private readonly history = new ChoiceHistory(),
+  ) {
     this.api = api;
     this.enabled = enabled;
+  }
+
+  // 只有候选和原选择一致时才允许显示当前可用内容。
+  private acceptList(
+    list: BookList,
+    items: BookOption[],
+    selected: string,
+    manual: boolean,
+  ) {
+    this.items = items;
+    this.selected = selected;
+    this.expired = Boolean(list.mustReselect);
+    this.reselect = manual || Boolean(this.created && !selected);
+    if (selected) this.openings = list.openings?.filter(validApproval) ?? [];
+    this.busy = false;
   }
 
   // 切换时或退出后保留的新请求才可接纳响应。
@@ -99,14 +115,20 @@ export class BookSession {
 
   // 仅第一次未选、只有一个候选且后端不要求重选时自动提交。
   private async listed(list: BookList, force: boolean) {
-    this.items = available(list.items);
-    this.openings = list.openings?.filter(validApproval) ?? [];
-    this.selected = list.selectedId ?? '';
-    this.expired = Boolean(list.mustReselect);
-    // 开账后的当前登录继续使用原选择，无原选择时需要手工选账。
-    this.reselect =
-      force || this.expired || Boolean(this.created && !this.selected);
-    this.busy = false;
+    const items = available(list.items);
+    const selected = list.selectedId ?? '';
+    const decision = this.history.decide(
+      items.map((row) => row.id ?? ''),
+      selected,
+      Boolean(list.mustReselect),
+      force,
+    );
+    if (decision === 'conflict') {
+      // 候选与原选择矛盾不代表服务已撤回，不标记失效，由页面保持受限。
+      this.issue = 'conflict';
+      return;
+    }
+    this.acceptList(list, items, selected, decision === 'manual');
     if (!this.selected && this.state.mode === 'ready')
       await this.select(this.state.bookId);
   }
@@ -137,6 +159,7 @@ export class BookSession {
     if (!approval || !validApproval(approval)) return this.load(true);
     const ticket = this.fence.capture();
     this.busy = true;
+    this.writing = true;
     try {
       // 只接纳当前确认指令的回执。
       const result = await this.api.open(this.review);
@@ -145,7 +168,10 @@ export class BookSession {
     } catch {
       if (this.accepts(ticket)) this.issue = 'openFailure';
     } finally {
-      if (this.accepts(ticket)) this.busy = false;
+      if (this.accepts(ticket)) {
+        this.writing = false;
+        this.busy = false;
+      }
     }
   }
 
@@ -161,7 +187,10 @@ export class BookSession {
       const reply = await this.api.list();
       if (this.accepts(ticket)) await this.listed(reply, force);
     } catch {
-      if (this.accepts(ticket)) this.issue = 'loadFailure';
+      if (this.accepts(ticket)) {
+        this.issue = 'loadFailure';
+        this.history.interrupt();
+      }
     } finally {
       if (this.accepts(ticket)) this.busy = false;
     }
@@ -180,9 +209,15 @@ export class BookSession {
     return true;
   }
 
+  // 旧的候选读取由 load 的票据作废，提交和开账确认期间不重查。
+  refreshPending() {
+    if (!this.writing && !this.review && !this.selected) return this.load();
+  }
+
   // 页面离开和主动刷新时不缓存候选、审批资料或待确认请求。
   reset() {
     this.fence.invalidate();
+    this.writing = false;
     this.selected = '';
     this.items = [];
     this.openings = [];
@@ -205,14 +240,18 @@ export class BookSession {
       return;
     const ticket = this.fence.capture();
     this.busy = true;
+    this.writing = true;
     // 切换回执不能用于已离开的页面。
     try {
       const reply = await this.api.select(id);
-      if (this.accepts(ticket)) this.api.adopt(reply);
+      if (this.accepts(ticket)) this.api.adopt?.(reply);
     } catch (error) {
       if (this.accepts(ticket)) await this.rejected(error);
     } finally {
-      if (this.accepts(ticket)) this.busy = false;
+      if (this.accepts(ticket)) {
+        this.writing = false;
+        this.busy = false;
+      }
     }
   }
 

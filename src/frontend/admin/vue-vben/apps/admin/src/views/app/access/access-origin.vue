@@ -29,7 +29,8 @@ const object = computed(() =>
     {{ origin.label }} · {{ item?.name || t('unavailableName') }} ·
     {{ object?.name || t('unavailableName') }}
     <p class="text-muted-foreground">
-      {{ t('until') }} · {{ timeLabel(origin.until, locale) }}
+      {{ t('currentUntil') }} ·
+      {{ timeLabel(origin.until, locale, panel.timeZone) }}
     </p>
   </div>
 </template>

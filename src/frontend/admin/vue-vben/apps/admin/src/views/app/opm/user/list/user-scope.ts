@@ -5,7 +5,73 @@ import type { HcmAccount, HcmAllocationView } from '#/api';
 
 import { editScope, objects } from '#/views/hcm/allocations/scope-form';
 
+import { ambiguousScopeIds } from '../../../permission/role/scope-label';
+import {
+  compareInstant,
+  contextIssue,
+  wallTime,
+  zonedInstant,
+} from '../../../permission/role/scope-time';
+
 export type AllocationDraft = ReturnType<typeof scopeDraft>;
+
+/** 当前草稿只使用已获权的账套时区。 */
+function draftZone(draft: AllocationDraft): string {
+  return draft.view.context?.timeZone ?? '';
+}
+
+/** 墙钟输入与同版原始上限相互转换。 */
+function draftInstant(
+  value: string,
+  draft: AllocationDraft,
+  preserve?: string,
+) {
+  const wall = value.length === 16 ? `${value}:00` : value;
+  return zonedInstant(wall, draftZone(draft), preserve);
+}
+
+// 只按已选事项和对象的组合核对，保留最早上限的纳秒原值。
+export function selectedLimit(draft: AllocationDraft) {
+  let limit: string | undefined;
+  for (const group of draft.groups) {
+    if (group.ids.length === 0) continue;
+    const items = draft.view.items?.filter((item) => item.id === group.id);
+    const item = items?.length === 1 ? items[0] : undefined;
+    if (
+      !item?.usable ||
+      !item.until ||
+      !Number.isFinite(compareInstant(item.until, item.until))
+    )
+      return;
+    const allowed = objects(item, false);
+    if (
+      group.ids.some(
+        (id) => allowed.filter((obj) => obj.id === id).length !== 1,
+      )
+    )
+      return;
+    if (!limit || compareInstant(item.until, limit) < 0) limit = item.until;
+  }
+  return limit;
+}
+
+// 既有截止不随重新勾选而延长；显式使用上限时取该上限。
+function originalUntil(draft: AllocationDraft) {
+  const limit = selectedLimit(draft);
+  const original = draft.view.userId ? draft.view.until : undefined;
+  const wall = draft.until.length === 16 ? `${draft.until}:00` : draft.until;
+  if (limit && wallTime(limit, draftZone(draft)) === wall) {
+    if (
+      !draft.useLimit &&
+      original &&
+      wallTime(original, draftZone(draft)) === wall &&
+      compareInstant(original, limit) < 0
+    )
+      return original;
+    return limit;
+  }
+  return original;
+}
 
 // 受保护的业务预设也可按范围分配，管理员必须走独立的增设与交接入口。
 export function availableRoles(rows: Row[], selected: number[]) {
@@ -34,6 +100,12 @@ export function scopeDraft(
   action: 'ASSIGN' | 'REVOKE',
 ) {
   const draft = editScope(view);
+  const zone = view.context?.timeZone ?? '';
+  const evaluated = view.context?.evaluatedAt || new Date().toISOString();
+  // 禁止复用共享表单的浏览器时区值。
+  draft.from =
+    compareInstant(view.from, evaluated) > 0 ? wallTime(view.from, zone) : '';
+  draft.until = wallTime(view.until, zone);
   if (!view.userId) {
     draft.until = '';
     draft.from = '';
@@ -43,7 +115,7 @@ export function scopeDraft(
       group.dateTo = '';
     }
   }
-  return { ...draft, action, view };
+  return { ...draft, action, view, useLimit: false };
 }
 
 // 无效的日历日期不允许被浏览器自动归一化。
@@ -60,15 +132,20 @@ function checkGroup(draft: AllocationDraft, index: number) {
   const group = draft.groups[index];
   if (!group?.ids.length) return;
   const item = draft.view.items?.[index];
+  if (!item) return 'outside';
+  const requestedUntil = draftInstant(draft.until, draft, originalUntil(draft));
   if (
-    !item ||
     item.id !== group.id ||
     !item.until ||
-    Date.parse(item.until) < Date.parse(draft.until)
+    !requestedUntil ||
+    !(compareInstant(item.until, requestedUntil) >= 0)
   )
     return 'outside';
   const allowed = new Set(objects(item, false).map((row) => row.id));
-  if (group.ids.some((id) => !allowed.has(id))) return 'outside';
+  // 除控件禁用外，再拦截回填或旧草稿中的歧义选择。
+  const ambiguous = ambiguousScopeIds(item);
+  if (group.ids.some((id) => !allowed.has(id) || ambiguous.has(id)))
+    return 'outside';
   const { dateFrom, dateTo } = group;
   if (
     (dateFrom || dateTo) &&
@@ -89,9 +166,15 @@ export function scopeProblem(draft: AllocationDraft, guardVersion?: string) {
     return 'stale';
   if (draft.action === 'REVOKE')
     return view.assigned ? undefined : 'rolesError';
-  const now = Date.now();
-  const start = draft.from ? Date.parse(draft.from) : now;
-  if (!(start >= now && Date.parse(draft.until) > start)) return 'timeError';
+  if (contextIssue(view.context)) return 'timeZone';
+  const now = view.context?.evaluatedAt || new Date().toISOString();
+  const from = draft.from
+    ? draftInstant(draft.from, draft, view.from)
+    : undefined;
+  const until = draftInstant(draft.until, draft, originalUntil(draft));
+  const start = draft.from ? from : now;
+  if (!(compareInstant(start, now) >= 0 && compareInstant(until, start) > 0))
+    return 'timeError';
   for (const index of draft.groups.keys()) {
     const issue = checkGroup(draft, index);
     if (issue) return issue;
@@ -106,9 +189,14 @@ export function scopeFields(draft: AllocationDraft) {
     action,
     roleId: view.roleId,
     sourceVersion: view.sourceVersion,
-    from: apply && draft.from ? new Date(draft.from).toISOString() : undefined,
+    from:
+      apply && draft.from
+        ? draftInstant(draft.from, draft, view.from)
+        : undefined,
     until:
-      apply && draft.until ? new Date(draft.until).toISOString() : undefined,
+      apply && draft.until
+        ? draftInstant(draft.until, draft, originalUntil(draft))
+        : undefined,
     choices: apply
       ? draft.groups
           .filter((group) => group.ids.length > 0)

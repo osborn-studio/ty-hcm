@@ -2,7 +2,11 @@
 // 只在获准的选账用户编辑抽屉中挂载，独立的账号版本与通用目录版本不能互换。
 import type { Row } from '../../../directory/model';
 
-import type { UserEdit, UserEditor } from '#/api/composables/enterprise-users';
+import type {
+  UserEdit,
+  UserEditImpact,
+  UserEditor,
+} from '#/api/composables/enterprise-users';
 import type { DirectoryChange } from '#/api/generated/hcm/identity/service/v1';
 
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
@@ -16,7 +20,17 @@ import {
   sealEditor,
 } from '#/api/composables/enterprise-users';
 
+import {
+  focusReason,
+  rememberPopup,
+  retainPopup,
+} from '../../../access/reason';
 import { useReview } from '../../../permission/role/review';
+import { resolveMemberReview } from '../../../permission/role/scope-label';
+import {
+  contextIssue,
+  formatScopeTime,
+} from '../../../permission/role/scope-time';
 import {
   editorChange,
   editorIssue,
@@ -50,6 +64,10 @@ const emit = defineEmits<{
 const { t } = useI18n({ messages, useScope: 'local' });
 const state = shallowRef<UserEditor>();
 const intent = ref(initialIntent());
+// 原目录草稿不含身份、分配和事由，关闭保护需同时核对该部分。
+const dirty = computed(
+  () => JSON.stringify(intent.value) !== JSON.stringify(initialIntent()),
+);
 const loading = ref(true);
 const loadingScope = ref(false);
 const waiting = computed(() => loading.value || loadingScope.value);
@@ -81,6 +99,7 @@ const general = computed(() =>
 let active = true;
 let request: undefined | UserEdit;
 const continuity = ref('');
+type ScopeImpact = NonNullable<UserEditImpact['allocations']>[number];
 
 // 区分最后一名管理员和未来管理空档，避免把两类处置要求显示为普通版本冲突。
 async function guarded<T>(operation: Promise<T>) {
@@ -100,7 +119,8 @@ async function guarded<T>(operation: Promise<T>) {
 const { impact, busy, issue, clear, preview, confirm } = useReview({
   preview: (input: UserEdit) => guarded(enterpriseUsers.PreviewEditor(input)),
   apply: (input: UserEdit) => guarded(enterpriseUsers.ApplyEditor(input)),
-  valid: (result) => Boolean(request && validReview(request, result)),
+  valid: (result) =>
+    Boolean(request && validReview(request, result, intent.value.allocations)),
   denied: () => emit('denied'),
   saved: () =>
     emit(
@@ -110,6 +130,20 @@ const { impact, busy, issue, clear, preview, confirm } = useReview({
           (intent.value.admin === 'HANDOVER' && !intent.value.from),
       ),
     ),
+});
+
+// 只细分拒绝提示，预览会话仍保持 blocked，不产生可提交命令。
+const issueLabel = computed(() => {
+  const scopes = impact.value?.allocations ?? [];
+  if (
+    issue.value === 'blocked' &&
+    scopes.some(
+      ({ review }) =>
+        review && contextIssue(state.value?.context, review.context),
+    )
+  )
+    return 'timeZone';
+  return issue.value;
 });
 
 // 首次读取只使用目标编号。失败时不允许旧的身份与管理资料继续操作。
@@ -133,6 +167,9 @@ async function read() {
   }
 }
 
+// 仅引用当前组件的原因输入区。
+const reasonLabel = ref<HTMLElement>();
+
 // 确认与重试保持原始密文、目录掩码、身份动作和同一授权版本。
 async function prepare(directory?: DirectoryChange) {
   if (
@@ -147,6 +184,7 @@ async function prepare(directory?: DirectoryChange) {
   const problem = editorIssue(state.value, intent.value);
   if (problem) {
     issue.value = problem;
+    if (problem === 'reasonError') await focusReason(reasonLabel.value);
     return;
   }
   try {
@@ -164,7 +202,47 @@ function back() {
   clear();
 }
 function date(value?: string) {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? formatScopeTime(value, state.value?.context) || '—' : '—';
+}
+
+/** 预览影响按稳定角色键寻找冻结请求。 */
+function scopeInput(scope: ScopeImpact) {
+  const roleId = scope.review?.roleId;
+  if (!roleId) return;
+  return request?.allocations?.find((item) => item.roleId === roleId);
+}
+
+/** 结构化行与原读取同版核对。 */
+function resolvedReview(scope: ScopeImpact) {
+  const input = scopeInput(scope);
+  const draft = intent.value.allocations.find(
+    (item) => item.view.roleId === input?.roleId,
+  );
+  if (!input || !draft || !scope.review || issue.value === 'blocked') return;
+  const fresh =
+    needsPerson(request?.identityAction ?? '') && !draft.view.userId;
+  return resolveMemberReview(
+    fresh ? { ...input, userId: 0 } : input,
+    scope.review,
+    draft.view,
+  );
+}
+
+/** 两侧结构化行统一供模板展示。 */
+function reviewSides(scope: ScopeImpact) {
+  const resolved = resolvedReview(scope);
+  return resolved
+    ? [
+        { name: 'before', rows: resolved.before },
+        { name: 'after', rows: resolved.after },
+      ]
+    : [];
+}
+
+/** 成员预览时刻只使用自己的 review 账套上下文。 */
+function scopeTime(value: string | undefined, scope: ScopeImpact) {
+  const context = scope.review?.context;
+  return value ? formatScopeTime(value, context) || '—' : '—';
 }
 
 onMounted(read);
@@ -173,6 +251,7 @@ onBeforeUnmount(() => {
   back();
 });
 defineExpose({
+  dirty,
   busy,
   impact,
   loading: waiting,
@@ -184,7 +263,11 @@ defineExpose({
 });
 </script>
 <template>
-  <section data-testid="user-business">
+  <section
+    data-testid="user-business"
+    @keydown.esc.capture="rememberPopup"
+    @keydown.esc="retainPopup"
+  >
     <Spin v-if="loading" />
     <div v-else-if="state && !impact" :inert="busy">
       <IdentityFields
@@ -219,12 +302,12 @@ defineExpose({
         @pending="loadingScope = $event"
         @denied="emit('denied')"
       />
-      <label v-if="sensitive" class="mb-4 block">
+      <label v-if="sensitive" ref="reasonLabel" class="mb-4 block">
         <span>{{ $t('hcm.account.reason') }} *</span>
         <Input.TextArea
           v-model:value="intent.reason"
+          class="scroll-mb-24"
           data-testid="user-reason"
-          :maxlength="500"
           :rows="2"
         />
       </label>
@@ -295,31 +378,50 @@ defineExpose({
       </div>
       <div
         v-for="(scope, n) in impact.allocations"
-        :key="n"
+        :key="scope.review?.roleId ?? n"
         class="space-y-2 rounded-lg border p-4"
       >
-        <h4 class="font-semibold">
-          {{ scope.roleName }} ·
-          {{ $t(`hcm.scope.${request?.allocations?.[n]?.action}`) }}
+        <h4 v-if="scope.review && issue !== 'blocked'" class="font-semibold">
+          {{ scope.roleName }} · {{ $t(`hcm.scope.${scope.review.action}`) }}
         </h4>
-        <p>
-          {{ $t('hcm.scope.before') }} ·
-          {{ scope.before?.join('、') || $t('hcm.scope.none') }}
-        </p>
-        <p>
-          {{ $t('hcm.scope.after') }} ·
-          {{ scope.after?.join('、') || $t('hcm.scope.none') }}
-        </p>
-        <p>{{ date(scope.from) }} – {{ date(scope.until) }}</p>
-        <template
-          v-for="(choice, k) in request?.allocations?.[n]?.choices"
-          :key="k"
-        >
-          <p v-if="choice.dateFrom">
-            {{ $t('hcm.scope.dates') }} · {{ choice.dateFrom }} –
-            {{ choice.dateTo }}
+        <template v-if="resolvedReview(scope)">
+          <p v-if="scope.review?.action === 'ASSIGN'">
+            {{ $t('hcm.scope.requestUntil') }} ·
+            {{ scopeTime(scope.until, scope) }}
           </p>
+          <section
+            v-for="side in reviewSides(scope)"
+            :key="side.name"
+            class="space-y-2"
+          >
+            <h5>{{ $t(`hcm.scope.${side.name}`) }}</h5>
+            <p v-if="side.rows.length === 0">{{ $t('hcm.scope.none') }}</p>
+            <article
+              v-for="line in side.rows"
+              v-else
+              :key="`${line.itemId}:${line.objectId}`"
+              class="rounded border p-2"
+            >
+              <p>
+                {{ line.itemName }} · {{ line.objectName }} ·
+                {{ line.group || '—' }}
+              </p>
+              <p>
+                {{
+                  line.immediate
+                    ? $t('hcm.scope.afterConfirm')
+                    : scopeTime(line.from, scope)
+                }}
+                – {{ scopeTime(line.until, scope) }}
+              </p>
+              <p>
+                {{ $t('hcm.scope.dates') }} · {{ line.dateFrom }} –
+                {{ line.dateTo }}
+              </p>
+            </article>
+          </section>
         </template>
+        <p v-else>{{ $t('hcm.scope.unresolved') }}</p>
         <p>
           {{ $t('hcm.scope.members') }} {{ scope.members }} ·
           {{ $t('hcm.scope.rules') }} {{ scope.rules }} ·
@@ -335,7 +437,7 @@ defineExpose({
       class="my-3"
       show-icon
       type="warning"
-      :message="continuity || t(issue)"
+      :message="continuity || t(issueLabel)"
       data-testid="user-issue"
     />
     <Button v-if="!state && !loading && issue !== 'stale'" @click="read">

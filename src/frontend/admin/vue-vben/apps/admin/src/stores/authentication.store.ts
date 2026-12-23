@@ -21,6 +21,7 @@ import { queryClient } from '#/plugins/vue-query';
 import { resetRoutes, router } from '#/router';
 import { permissionCodes } from '#/router/access-policy';
 
+import { bookEpoch } from './book-epoch';
 import { encryptPassword } from './password';
 
 type RefreshTokenFunc = () => Promise<string> | string;
@@ -82,6 +83,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       // 如果成功获取到 accessToken
       if (accessToken) {
+        bookEpoch.login();
         accessStore.setAccessToken(accessToken);
         accessStore.setAccessTokenExpireTime(expiresAt);
 
@@ -166,6 +168,8 @@ export const useAuthStore = defineStore('auth', () => {
    * @param redirect 是否重定向到登录页
    */
   async function _doLogout(redirect: boolean = true) {
+    if (!bookEpoch.current() || bookEpoch.capture()?.pending) return;
+    bookEpoch.logout();
     // 停止定时刷新
     _stopRefreshTimer();
 
@@ -202,6 +206,12 @@ export const useAuthStore = defineStore('auth', () => {
    * 刷新访问令牌
    */
   async function refreshToken(): Promise<string> {
+    return bookEpoch.run(renewSession).catch(() => '');
+  }
+
+  // 串行更新登录仓库，原页已过期时不写入、不登出。
+  async function renewSession(): Promise<string> {
+    const sent = bookEpoch.capture();
     if (!accessStore.refreshToken) {
       await reauthenticate();
       return '';
@@ -212,6 +222,7 @@ export const useAuthStore = defineStore('auth', () => {
         accessStore.refreshToken ?? '',
       );
 
+      if (!bookEpoch.current(sent)) return '';
       const newAccessToken = (resp as any).access_token;
       const newRefreshToken = (resp as any).refresh_token;
 
@@ -236,8 +247,11 @@ export const useAuthStore = defineStore('auth', () => {
       accessStore.setAccessToken(newAccessToken ?? null);
       accessStore.setRefreshToken(newRefreshToken ?? null);
 
+      accessStore.$persist();
+      bookEpoch.rotate();
       return newAccessToken ?? '';
     } catch {
+      if (!bookEpoch.current(sent)) return '';
       console.error('刷新 access token 失败');
       await reauthenticate();
       return '';
@@ -248,7 +262,11 @@ export const useAuthStore = defineStore('auth', () => {
    * 重新认证
    */
   async function reauthenticate(): Promise<void> {
-    if (isReauthenticating) {
+    if (
+      isReauthenticating ||
+      !bookEpoch.current() ||
+      bookEpoch.capture()?.pending
+    ) {
       return;
     }
     isReauthenticating = true;
@@ -284,9 +302,11 @@ export const useAuthStore = defineStore('auth', () => {
    * 拉取用户信息
    */
   async function fetchUserInfo() {
+    const sent = bookEpoch.capture();
     try {
       return (await fetchUserProfile()) as unknown as UserInfo;
     } catch {
+      if (!bookEpoch.current(sent)) return null;
       console.error('fetchUserInfo failed:');
       await _doLogout();
       return null;
@@ -350,6 +370,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const schedule = async () => {
       try {
+        if (!bookEpoch.current() || bookEpoch.capture()?.pending) return;
         // 在每次触发前再做两个检查：
         // 1) 是否还有 refresh token（没有则 reauthenticate）
         // 2) 如果 refresh token 快过期，直接 reauthenticate

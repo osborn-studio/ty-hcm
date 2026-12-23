@@ -9,11 +9,18 @@ import OrganizationPage from '../index.vue';
 
 const api = vi.hoisted(() => ({
   ReadTree: vi.fn(),
+  ReadVisibleTree: vi.fn(),
+  limited: false,
   PreviewOrg: vi.fn(),
   ApplyOrg: vi.fn(),
   listDirectory: vi.fn(),
   saveDirectory: vi.fn(),
   edit: vi.fn(),
+}));
+// 页面级联验使用空路由，不影响真实日期和目录请求。
+vi.mock('vue-router', async (original) => ({
+  ...(await original<typeof import('vue-router')>()),
+  useRoute: () => ({ query: {} }),
 }));
 vi.mock('#/api/client', () => ({ hcmApiClient: { enterpriseOrg: api } }));
 vi.mock('#/api/composables/enterprise-roles', () => ({
@@ -29,7 +36,7 @@ vi.mock('@vben/stores', () => ({
   useAccessStore: () => ({
     accessCodes: [
       'directory:org:read',
-      'directory:org:write',
+      ...(api.limited ? [] : ['directory:org:write']),
       'hcm:books:enabled',
     ],
   }),
@@ -37,12 +44,19 @@ vi.mock('@vben/stores', () => ({
 // 仅隔离页面外壳和不相关资源，组织列表、工具栏与抽屉使用原组件。
 vi.mock('@vben/common-ui', () => ({
   Page: { template: '<main><slot /></main>' },
-  useVbenDrawer: () => [
-    { template: '<div />' },
-    { open: api.edit, close: vi.fn() },
+  useVbenDrawer: (options: {
+    onBeforeClose: () => boolean;
+    onOpenChange: (open: boolean) => void;
+  }) => [
+    { template: '<div><slot /></div>' },
+    {
+      open: api.edit,
+      close: () => {
+        if (options.onBeforeClose()) options.onOpenChange(false);
+      },
+    },
   ],
 }));
-vi.mock('../org-drawer.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('../../user/list/user-business.vue', () => ({
   default: { template: '<div />' },
 }));
@@ -93,6 +107,7 @@ const today = {
 };
 beforeEach(() => {
   vi.resetAllMocks();
+  api.limited = false;
   api.ReadTree.mockResolvedValue(today);
   api.listDirectory.mockResolvedValue({ items: [node] });
   api.PreviewOrg.mockResolvedValue({
@@ -106,7 +121,12 @@ beforeEach(() => {
 // 完整加载原组织页。
 async function page() {
   const view = mount(OrganizationPage, {
-    global: { stubs: { ADrawer: { template: '<div><slot /></div>' } } },
+    global: {
+      stubs: {
+        RouterLink: { template: '<a><slot /></a>' },
+        ADrawer: { template: '<div><slot /></div>' },
+      },
+    },
   });
   await flushPromises();
   return view;
@@ -119,6 +139,30 @@ it('未接入企业沿用原组织目录及原新增按钮', async () => {
   expect(api.edit).toHaveBeenCalledOnce();
   view.unmount();
 });
+it('目录有稿取消先确认，继续保留输入，放弃后重开为空且零写', async () => {
+  api.ReadTree.mockResolvedValue({ managed: false });
+  const view = await page();
+  await view.get('[data-testid="create"]').trigger('click');
+  await view.get('[data-testid="field-name"] input').setValue('新店');
+  await view.get('[data-testid="cancel"]').trigger('click');
+  expect(view.find('[data-testid="drawer-discard"]').exists()).toBe(true);
+  expect(api.saveDirectory).not.toHaveBeenCalled();
+  await view.get('[data-testid="drawer-continue"]').trigger('click');
+  expect(
+    view.get<HTMLInputElement>('[data-testid="field-name"] input').element
+      .value,
+  ).toBe('新店');
+  await view.get('[data-testid="cancel"]').trigger('click');
+  await view.get('[data-testid="drawer-discard-confirm"]').trigger('click');
+  await view.get('[data-testid="create"]').trigger('click');
+  expect(
+    view.get<HTMLInputElement>('[data-testid="field-name"] input').element
+      .value,
+  ).toBe('');
+  expect(api.saveDirectory).not.toHaveBeenCalled();
+  view.unmount();
+});
+
 it('历史只读，返回今天再确认独立核准，回读企业树且不调用通用写入口', async () => {
   const view = await page();
   expect(view.find('[data-testid="create"]').exists()).toBe(false);
@@ -179,3 +223,30 @@ it('重新查询若失权，不保留核准内容或通用新增入口', async (
   expect(view.find('[data-testid="create"]').exists()).toBe(false);
   view.unmount();
 });
+
+// 使用真实受限读取，不允许用隐藏面板中的相同文字充当可见说明。
+it.each([false, true])(
+  '受限组织空态可见联系说明，搜索 %s',
+  async (filtered) => {
+    api.limited = true;
+    api.ReadVisibleTree.mockResolvedValue({
+      ...today,
+      limited: true,
+      items: filtered ? today.items : [],
+    });
+    const view = await page();
+    if (filtered) {
+      await view.get('[data-testid=keyword]').setValue('未命中');
+      await view.get('[data-testid=search]').trigger('click');
+      await flushPromises();
+    }
+    expect(view.get('[data-testid=empty]').isVisible()).toBe(true);
+    const help = view.get('[data-testid=limited-admin-help]');
+    expect(help.isVisible()).toBe(true);
+    // 无布局环境下额外核对祖先的 v-show，防止只检查说明自身。
+    expect(help.element.closest('[style*="display: none"]')).toBeNull();
+    expect(view.find('[data-testid=clear-filter]').exists()).toBe(filtered);
+    expect(api.ReadTree).not.toHaveBeenCalled();
+    view.unmount();
+  },
+);

@@ -5,6 +5,7 @@ import type { HcmAccount, HcmAccountImpact, HcmAdminStatus } from '#/api';
 import type {
   hcmservicev1_UserEdit as UserEdit,
   hcmservicev1_UserEditImpact as UserEditImpact,
+  hcmservicev1_UserEditor as UserEditor,
 } from '#/api/generated/hcm/admin/service/v1';
 import type {
   DirectoryChange,
@@ -14,11 +15,15 @@ import type {
 import { availableActions } from '#/views/hcm/accounts/account-form';
 import { localTime } from '#/views/hcm/allocations/scope-form';
 
+import { trimReason } from '../../../access/reason';
+import { verifiedImpact } from '../../../permission/role/scope-label';
+import { contextIssue } from '../../../permission/role/scope-time';
 import { type AllocationDraft, scopeFields, scopeProblem } from './user-scope';
 
 type Snapshot = {
   account?: Partial<HcmAccount>; // 受管账号
   administrator?: Partial<HcmAdminStatus>; // 服务端允许的办理窗口
+  context?: UserEditor['context']; // 同次已获权账套时间
   guardVersion?: string; // 当前授权版本
 };
 type Impact = {
@@ -114,15 +119,29 @@ function adminIssue(view: Snapshot, input: Intent) {
   if (!adminWindow(view, input)) return 'timeError';
 }
 
+// 整单原因严格保留原始边界，按 Unicode 码点校验且拒绝空字符。
+function validReason(value: string) {
+  return (
+    trimReason(value) === value &&
+    value.length > 0 &&
+    !value.includes('\u0000') &&
+    [...value].length <= 500
+  );
+}
+
 // 人员必须从当前可见目录选择。换绑须指向另一名核准人员。
 export function editorIssue(view: Snapshot, input: Intent) {
-  if (!input.reason.trim() || [...input.reason.trim()].length > 500)
-    return 'reasonError';
+  if (!validReason(input.reason)) return 'reasonError';
   if (input.admin) {
     const adminError = adminIssue(view, input);
     if (adminError) return adminError;
   }
   for (const draft of input.allocations) {
+    if (
+      draft.action === 'ASSIGN' &&
+      contextIssue(view.context, draft.view.context)
+    )
+      return 'timeZone';
     const issue = scopeProblem(draft, view.guardVersion);
     if (issue) return issue;
   }
@@ -180,7 +199,8 @@ export function editorChange(
 ): UserEdit {
   const directory = roleChanges(row, input, anchor(row, change));
   const guardVersion = view.guardVersion;
-  const reason = input.reason.trim();
+  // 整单已经严格校验，不再用 JS trim 误删正文。
+  const reason = input.reason;
   const common = {
     guardVersion,
     reason,
@@ -206,8 +226,39 @@ export function editorChange(
   };
 }
 
+// 结构化成员核对只按稳定角色键匹配，不使用服务端数组下标。
+function validMemberReviews(
+  command: UserEdit,
+  scopes: NonNullable<Impact['allocations']>,
+  drafts: AllocationDraft[],
+) {
+  const requests = command.allocations ?? [];
+  if (new Set(requests.map((row) => row.roleId)).size !== requests.length)
+    return false;
+  return requests.every((allocation) => {
+    const matches = drafts.filter(
+      (draft) => draft.view.roleId === allocation.roleId,
+    );
+    const draft = matches.length === 1 ? matches[0] : undefined;
+    const related = scopes.filter(
+      (scope) => scope.review?.roleId === allocation.roleId,
+    );
+    const scope = related[0];
+    if (!draft || !scope || related.length !== 1) return false;
+    // 换绑仅能使用上限目录，目标账号仍来自封存请求。
+    const fresh =
+      needsPerson(command.identityAction ?? '') && !draft.view.userId;
+    const source = fresh ? { ...allocation, userId: 0 } : allocation;
+    return verifiedImpact(source, scope, draft.view);
+  });
+}
+
 // 单项影响不签发独立票据。核对总版本、原动作和影响项数再允许整笔确认。
-export function validReview(command: UserEdit, impact: Impact) {
+export function validReview(
+  command: UserEdit,
+  impact: Impact,
+  drafts?: AllocationDraft[],
+) {
   const identity = impact.identity;
   if (!command.guardVersion || impact.guardVersion !== command.guardVersion)
     return false;
@@ -224,12 +275,11 @@ export function validReview(command: UserEdit, impact: Impact) {
   )
     return false;
   const scopes = impact.allocations ?? [];
-  return (
-    scopes.length === (command.allocations?.length ?? 0) &&
-    scopes.every((scope) =>
-      [scope.members, scope.rules, scope.tasks].every((count) =>
-        /^\d+$/u.test(count ?? ''),
-      ),
-    )
+  if (scopes.length !== (command.allocations?.length ?? 0)) return false;
+  const countsValid = scopes.every((scope) =>
+    [scope.members, scope.rules, scope.tasks].every((count) =>
+      /^\d+$/u.test(count ?? ''),
+    ),
   );
+  return countsValid && validMemberReviews(command, scopes, drafts ?? []);
 }

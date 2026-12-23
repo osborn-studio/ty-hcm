@@ -4,7 +4,17 @@ import { expect, it, vi } from 'vitest';
 
 import DirectoryGrid from '../directory-grid.vue';
 
-const grid = vi.hoisted(() => ({ title: '', locale: 'zh-CN' }));
+const grid = vi.hoisted(() => ({
+  title: '',
+  locale: 'zh-CN',
+  columns: [] as {
+    field: string;
+    fixed?: string;
+    minWidth?: number;
+    title: string;
+    width?: number;
+  }[],
+}));
 vi.mock('@vben/locales', () => ({
   useI18n: ({
     messages,
@@ -21,8 +31,11 @@ vi.mock('#/adapter/vxe-table', () => ({
   useVbenVxeGrid({
     gridOptions,
   }: {
-    gridOptions: { columns: { field: string; title: string }[] };
+    gridOptions: {
+      columns: { field: string; fixed?: string; title: string }[];
+    };
   }) {
+    grid.columns = gridOptions.columns;
     grid.title =
       gridOptions.columns.find(({ field }) => field === 'permissionIds')
         ?.title ?? '';
@@ -53,6 +66,32 @@ it.each([
       },
     });
     expect(grid.title).toBe(expected);
+    view.unmount();
+  },
+);
+
+it.each(['position', 'user'] as const)(
+  '%s 列表固定获权操作列并为长名称保留可读空间',
+  (resource) => {
+    const view = mount(DirectoryGrid, {
+      props: {
+        bookRole: false,
+        business: false,
+        definitions: false,
+        has: () => true,
+        inspectUser: resource === 'user',
+        members: false,
+        options: { org: [], permission: [], position: [], role: [], user: [] },
+        resource,
+        rows: [],
+        writable: true,
+      },
+    });
+    const actions = grid.columns.find(({ field }) => field === 'actions');
+    expect(actions).toMatchObject({ fixed: 'right' });
+    expect(actions?.width).toBeGreaterThan(0);
+    expect(grid.columns[0]).toMatchObject({ showOverflow: false });
+    expect(grid.columns[0]?.minWidth).toBeGreaterThanOrEqual(200);
     view.unmount();
   },
 );

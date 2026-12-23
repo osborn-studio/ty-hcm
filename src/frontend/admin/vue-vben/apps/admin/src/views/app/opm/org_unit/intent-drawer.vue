@@ -5,13 +5,20 @@ import type { IntentKind } from './intent';
 
 import type { OrgTree } from '#/api/composables/enterprise-org';
 
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
 import { Alert, Button, Checkbox, Drawer, Input, Select } from 'ant-design-vue';
 
-import { destinationRows } from './intent';
+import DrawerDiscard from '../../directory/drawer-discard.vue';
+import {
+  closeCandidate,
+  closeDecision,
+  draftChanged,
+  useDrawerKeys,
+} from '../../directory/drawer-layer';
+import { blankIntent, destinationRows } from './intent';
 import { intentLabels } from './intent-labels';
 import { useIntent } from './use-intent';
 
@@ -65,6 +72,66 @@ const confirmText = computed(() => {
   if (stage.value === 'submit') return 'submit';
   return receipt.value ? 'check' : 'draft';
 });
+const initialForm = blankIntent(props.kind, props.row, props.tree);
+const confirming = ref(false);
+const candidateOpen = ref(false);
+const leaderSelect = ref();
+const intentBody = ref<HTMLElement>();
+let priorFocus: HTMLElement | null = null;
+
+// 关闭、取消与 Drawer 的 Esc 共用同一草稿保护，不改变 preview/apply 链。
+function requestClose() {
+  const action = closeDecision({
+    busy: busy.value,
+    candidate: candidateOpen.value,
+    confirming: confirming.value,
+    // 已办回执可直接退出。结果未知时须明确提示，保留原请求可供重试。
+    dirty:
+      issue.value === 'unknown' ||
+      (props.kind === 'LEADER' &&
+        !receipt.value &&
+        draftChanged(initialForm, form)),
+  });
+  if (['blocked', 'candidate', 'continue'].includes(action)) return;
+  if (action === 'confirm') {
+    priorFocus = document.activeElement as HTMLElement | null;
+    confirming.value = true;
+    return;
+  }
+  emit('close');
+}
+
+// 继续只关闭确认层并恢复原焦点，放弃才通知父层卸载草稿。
+function continueEdit() {
+  confirming.value = false;
+  void nextTick(() => priorFocus?.focus());
+}
+function discard() {
+  confirming.value = false;
+  emit('close');
+}
+
+// 负责人候选先收层并回焦；其余 Tab 不离开当前抽屉。
+function candidateEscape(event: KeyboardEvent) {
+  const control = leaderSelect.value?.$el?.querySelector('input');
+  closeCandidate(
+    event,
+    candidateOpen.value,
+    (value) => (candidateOpen.value = value),
+    control,
+  );
+}
+// Ant 的过渡期间容器可能仍隐藏，完成后只补尚未进入表单的首焦点。
+function afterOpen(open: boolean) {
+  if (!open || props.kind !== 'LEADER' || stage.value !== 'edit') return;
+  const body = intentBody.value;
+  if (!body || confirming.value || body.contains(document.activeElement))
+    return;
+  leaderSelect.value?.focus();
+}
+
+// 活动层以真实容器为界，确认层有自己的按键处理。
+useDrawerKeys(intentBody, confirming, requestClose);
 </script>
 <template>
   <Drawer
@@ -72,11 +139,18 @@ const confirmText = computed(() => {
     :title="t(kind)"
     width="min(500px, 100vw)"
     :mask-closable="false"
+    :keyboard="false"
+    :autofocus="false"
     :closable="!busy"
-    :keyboard="!busy"
-    @close="emit('close')"
+    @after-open-change="afterOpen"
+    @close="requestClose"
   >
-    <div data-testid="org-intent" class="flex flex-col gap-4">
+    <div
+      ref="intentBody"
+      @keydown.capture="candidateEscape"
+      data-testid="org-intent"
+      class="relative flex flex-col gap-4"
+    >
       <div class="bg-accent rounded-lg px-4 py-3">
         <div class="text-muted-foreground text-xs">{{ t('before') }}</div>
         <strong>{{ row.history?.pathName }}</strong>
@@ -133,7 +207,10 @@ const confirmText = computed(() => {
             <label class="block">
               <span class="block">{{ t('leader') }}</span>
               <Select
+                ref="leaderSelect"
                 v-model:value="form.leader"
+                :open="candidateOpen"
+                @dropdown-visible-change="candidateOpen = $event"
                 data-testid="intent-leader"
                 class="mt-1 w-full"
                 allow-clear
@@ -274,7 +351,7 @@ const confirmText = computed(() => {
         <Button
           data-testid="intent-cancel"
           :disabled="busy"
-          @click="emit('close')"
+          @click="requestClose"
         >
           {{ t(receipt ? 'close' : 'cancel') }}
         </Button>
@@ -310,6 +387,12 @@ const confirmText = computed(() => {
           </Button>
         </template>
       </div>
+      <DrawerDiscard
+        :open="confirming"
+        :unknown="issue === 'unknown'"
+        @continue="continueEdit"
+        @discard="discard"
+      />
     </div>
   </Drawer>
 </template>

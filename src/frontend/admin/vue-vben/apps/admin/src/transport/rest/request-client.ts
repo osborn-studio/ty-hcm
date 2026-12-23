@@ -14,6 +14,7 @@ import type {
 import axios from 'axios';
 import { defu as merge } from 'defu';
 
+import { bookEpoch } from '../../stores/book-epoch';
 import { FileDownloader } from './modules/downloader';
 import { InterceptorManager } from './modules/interceptor';
 import { FileUploader } from './modules/uploader';
@@ -199,6 +200,14 @@ class RequestClient {
   private useResponseDataInterceptor() {
     this.addResponseInterceptor({
       fulfilled: (response) => {
+        const accepts = Reflect.get(response.config, 'acceptsBook');
+        if (accepts && !accepts()) throw new axios.CanceledError();
+        const version = Reflect.get(response.config, 'bookRotation');
+        if (
+          !bookEpoch.current() ||
+          (version && version !== bookEpoch.capture()?.rotation)
+        )
+          throw new axios.CanceledError();
         const { data: responseData, status } = response;
 
         if (status >= 200 && status < 400) {
@@ -231,6 +240,13 @@ class RequestClient {
   private useTokenInterceptor(callbacks: RequestClientCallbacks) {
     this.addRequestInterceptor({
       fulfilled: (config) => {
+        if (!bookEpoch.current() || config.signal?.aborted)
+          throw new axios.CanceledError();
+        const sent = bookEpoch.capture();
+        Object.assign(config, {
+          bookRotation: sent?.rotation,
+          acceptsBook: () => bookEpoch.current(sent),
+        });
         if (callbacks.getToken) {
           const token = callbacks.getToken();
           config.headers.Authorization = this.formatToken(token);

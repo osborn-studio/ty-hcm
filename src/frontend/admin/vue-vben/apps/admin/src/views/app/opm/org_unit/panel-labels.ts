@@ -2,6 +2,8 @@
 export const panelLabels = {
   'zh-CN': {
     scope: '仅显示当前获权组织',
+    limitedAdminHelp:
+      '如需核对岗位、负责人或人员资料，请联系企业管理员，说明门店、用途和所需期限',
     positions: '查看岗位',
     accounts: '关联账号',
     grants: '角色与授权',
@@ -35,6 +37,8 @@ export const panelLabels = {
     explain:
       'Includes child units. Linked accounts do not represent headcount.',
     scope: 'Authorized organizations only',
+    limitedAdminHelp:
+      'To review positions, managers or people, contact your enterprise administrator with the store, purpose and required period.',
     complete: 'Organization',
     expand: 'Expand all',
     collapse: 'Collapse all',

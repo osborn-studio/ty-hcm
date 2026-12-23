@@ -15,32 +15,80 @@ import { Alert, Button, Input, Select, Tag } from 'ant-design-vue';
 import { enterpriseAccess } from '#/api/composables/enterprise-access';
 
 import { useReview } from '../permission/role/review';
+import { compareInstant } from '../permission/role/scope-time';
 import { zoneLabel } from '../presentation';
 import Dimensions from './dimensions.vue';
 import {
+  closeIntent,
   directChange,
+  directItems,
+  directObjects,
+  directTarget,
   initialGrant,
-  localZone,
   revocable,
   timeLabel,
 } from './direct';
 import { messages } from './messages';
+import { focusReason, trimReason } from './reason';
 
 const props = defineProps<{ panel: AccessPanel; writable: boolean }>();
+
 const emit = defineEmits<{
+  cancel: []; // 由当前权限抽屉统一确认
   denied: [];
   pending: [value: boolean];
   saved: [];
 }>();
+
+// 直授与成员抽屉可以嵌套，只操作本层。
+const reasonLabel = ref<HTMLElement>();
+
 const { t, locale } = useI18n({ messages, useScope: 'local' });
-// 与本机时间输入使用同一时区，按当前界面语言解释。
+// 使用已核验的账套时区，按当前界面语言解释。
 const inputZone = computed(() =>
-  zoneLabel(localZone, locale?.value ?? 'zh-CN'),
+  zoneLabel(props.panel.timeZone ?? '', locale?.value ?? 'zh-CN'),
 );
 const form = ref(initialGrant());
-const item = computed(() =>
-  props.panel.catalog?.items?.find((row) => row.id === form.value.itemId),
+
+// 事项与申请共用核对结果。选项保留稳定键，不能用原子动作替代业务名称。
+const choices = computed(() => directItems(props.panel));
+const itemOptions = computed(() =>
+  choices.value.map(({ item, disabled }) => ({
+    label: [item.name, disabled && t('hcm.personal.pending')]
+      .filter(Boolean)
+      .join(' · '),
+    value: item.id,
+    disabled,
+  })),
 );
+const selected = computed(() =>
+  choices.value.find((row) => row.item.id === form.value.itemId),
+);
+const item = computed(() => selected.value?.item);
+// 禁选说明和工资组只使用既有语言资源和本次目录，不把内部号补成名称。
+const options = computed(() =>
+  directObjects(item.value).map((row) => ({
+    label: [row.name, row.group, row.disabled && t('hcm.personal.pending')]
+      .filter(Boolean)
+      .join(' · '),
+    value: row.id,
+    disabled: row.disabled,
+  })),
+);
+// 已移出候选的值不可交给选择器兜底展示内部键，保留其他输入供重新选择。
+const visibleItem = computed({
+  get: () => item.value?.id ?? '',
+  set: (id: string) => {
+    form.value.itemId = id;
+  },
+});
+const visibleObject = computed({
+  get: () =>
+    options.value.find((row) => row.value === form.value.objectId)?.value ?? '',
+  set: (id: string) => {
+    form.value.objectId = id;
+  },
+});
 const record = computed(() =>
   props.panel.direct?.find((row) => row.id === form.value.recordId),
 );
@@ -52,19 +100,92 @@ watch(
   },
 );
 
+// 新增取申请截止，撤销回显的是原记录的截止与效果。
+function expectedImpact(input: DirectChange) {
+  if (input.action !== 'REVOKE') {
+    const target = directTarget(props.panel, input);
+    if (!target) return;
+    return {
+      ...target,
+      effect: input.action === 'DENY' ? 'DENY' : 'ALLOW',
+      until: input.until,
+    };
+  }
+  // 撤销只接受本面板唯一且版本相同的原单。
+  const matches = props.panel.direct?.filter(
+    (row) => row.id === input.recordId,
+  );
+  const original = matches?.length === 1 ? matches[0] : undefined;
+  if (original && original.version === input.recordVersion) return original;
+}
+
+// 即时不接受固定起点，固定时刻按完整精度比较同一瞬间。
+function startMatches(from?: string, actual?: string) {
+  return from
+    ? compareInstant(actual, from) === 0
+    : actual === undefined || actual === '';
+}
+
+// 只关注本次所选事项和对象。撤销沿用原单及其版本，不依赖新增候选。
+const source = computed(() =>
+  form.value.action === 'REVOKE'
+    ? undefined
+    : directTarget(props.panel, form.value)?.source,
+);
+let generation = 0;
+
 // 直授批准签名包含原快照版本，预览响应不能替换原版本。
 async function prepare(input: DirectChange) {
+  const current = generation;
   const result = await enterpriseAccess.PreviewDirect(input);
+  const expected = expectedImpact(input);
+  // 仅新增和拒绝从获准目录取名称，撤销仍按原单及其版本核对。
   const checked =
-    result.action === input.action && !!result.objectName && !!result.itemName;
-  return { ...result, checked, guardVersion: input.guardVersion };
+    result.action === input.action &&
+    !!result.objectName &&
+    !!result.itemName &&
+    !!expected?.effect &&
+    result.effect === expected.effect &&
+    (input.action === 'REVOKE' ||
+      (result.itemName === expected.itemName &&
+        result.objectName === expected.objectName)) &&
+    startMatches(input.from, result.from) &&
+    compareInstant(result.until, expected.until) === 0;
+  // 预览协议没有组别，展示从原申请稳定键唯一定位的获权组，绝不回写。
+  const group = expected && 'group' in expected ? expected.group : undefined;
+  return {
+    ...result,
+    checked,
+    group,
+    current,
+    guardVersion: input.guardVersion,
+  };
 }
 const { busy, clear, confirm, impact, issue, preview } = useReview({
   preview: prepare,
   apply: enterpriseAccess.ApplyDirect,
-  valid: (result) => result.checked,
+  valid: (result) => result.checked && result.current === generation,
   denied: () => emit('denied'),
   saved: () => emit('saved'),
+});
+// 目录恢复原样也必须重新预览。已提交的请求只按原单核对，不重新选动作。
+watch(
+  source,
+  () => {
+    generation++;
+    if (impact.value?.checked && !busy.value && !issue.value)
+      issue.value = 'blocked';
+  },
+  { flush: 'sync' },
+);
+const canConfirm = computed(
+  () => impact.value?.checked && issue.value !== 'blocked',
+);
+
+// 仅暴露草稿意图和原单待核状态，不向外传递请求内容。
+defineExpose({
+  closing: () => closeIntent(form.value, busy.value),
+  awaitingReceipt: computed(() => issue.value === 'retry'),
 });
 watch(busy, (value) => emit('pending', value), { flush: 'sync' });
 onBeforeUnmount(() => clear());
@@ -87,6 +208,9 @@ function next() {
   const request = directChange(props.panel, form.value);
   if (!request) {
     issue.value = 'invalid';
+    // 其他字段无效时不将焦点错误地移入原因。
+    const value = trimReason(form.value.reason);
+    if (!value || [...value].length > 500) void focusReason(reasonLabel.value);
     return;
   }
   void preview(request);
@@ -124,8 +248,11 @@ function next() {
         </Button>
       </div>
       <p>
-        {{ timeLabel(entry.from, locale) }} –
-        {{ timeLabel(entry.until, locale) }}
+        {{ t('from') }} · {{ timeLabel(entry.from, locale, panel.timeZone) }}
+      </p>
+      <p>
+        {{ t('originalUntil') }} ·
+        {{ timeLabel(entry.until, locale, panel.timeZone) }}
       </p>
       <p>
         {{ t('dates') }} · {{ entry.dateFrom || '—' }} –
@@ -135,7 +262,7 @@ function next() {
       <p class="break-words">{{ t('reason') }} · {{ entry.reason }}</p>
       <p v-if="entry.revokedAt">
         {{ t(entry.status === 'REVOKED' ? 'REVOKED' : 'scheduled') }} ·
-        {{ timeLabel(entry.revokedAt, locale) }} ·
+        {{ timeLabel(entry.revokedAt, locale, panel.timeZone) }} ·
         {{ entry.revokeReason }}
       </p>
     </article>
@@ -183,31 +310,23 @@ function next() {
             <label>
               <span>{{ t('item') }}</span>
               <Select
-                v-model:value="form.itemId"
+                v-model:value="visibleItem"
                 data-testid="direct-item"
                 class="w-full"
                 :disabled="busy || issue === 'stale'"
-                :options="
-                  panel.catalog?.items?.map((row) => ({
-                    label: row.name,
-                    value: row.id,
-                  }))
-                "
+                :options="itemOptions"
               />
             </label>
             <label>
               <span>{{ t('object') }}</span>
               <Select
-                v-model:value="form.objectId"
+                v-model:value="visibleObject"
                 data-testid="direct-object"
                 class="w-full"
-                :disabled="!item || busy || issue === 'stale'"
-                :options="
-                  item?.objects?.map((row) => ({
-                    label: [row.name, row.group].filter(Boolean).join(' · '),
-                    value: row.id,
-                  }))
+                :disabled="
+                  !item || selected?.disabled || busy || issue === 'stale'
                 "
+                :options="options"
               />
             </label>
           </div>
@@ -266,34 +385,49 @@ function next() {
             /></label>
           </div>
         </template>
-        <label class="block">
+        <label ref="reasonLabel" class="block">
           <span>{{ t('reason') }}</span>
-          <Input
+          <Input.TextArea
+            :rows="2"
             v-model:value="form.reason"
+            class="scroll-mb-24"
             data-testid="direct-reason"
+            @focus="focusReason(reasonLabel)"
             required
-            :maxlength="500"
         /></label>
       </fieldset>
       <!-- 预览和模拟独立展示，确认仍发送原文。 -->
       <section
-        v-else-if="impact.checked"
+        v-else-if="canConfirm"
         data-testid="direct-impact"
         class="space-y-2 rounded-md border p-3"
       >
         <h3 class="font-semibold">{{ t('impact') }} · {{ t(form.action) }}</h3>
         <p>
           {{ impact.itemName }} · {{ impact.objectName }} ·
+          <span v-if="impact.group">{{ impact.group }} · </span>
           {{ t(impact.effect || 'unknown') }}
         </p>
         <p v-if="record">
           {{ t('revokeTime') }} ·
-          {{ impact.from ? timeLabel(impact.from, locale) : t('immediately') }}
+          {{
+            impact.from
+              ? timeLabel(impact.from, locale, panel.timeZone)
+              : t('immediately')
+          }}
         </p>
+        <!-- 新增与拒绝分列起点和申请截止：即时写确认后生效，预约写实际起点，截止不含端点。 -->
         <p v-else>
-          {{ impact.from ? timeLabel(impact.from, locale) : t('immediately') }}
-          –
-          {{ timeLabel(impact.until, locale) }}
+          {{ t('from') }} ·
+          {{
+            impact.from
+              ? timeLabel(impact.from, locale, panel.timeZone)
+              : t('immediately')
+          }}
+        </p>
+        <p v-if="!record">
+          {{ t('until') }} ·
+          {{ timeLabel(impact.until, locale, panel.timeZone) }}
         </p>
         <p v-if="!record">
           {{ t('dates') }} · {{ form.dateFrom }} – {{ form.dateTo }} ·
@@ -305,8 +439,26 @@ function next() {
         </p>
         <p>{{ t('reason') }} · {{ form.reason }}</p>
       </section>
-      <Alert v-if="issue" show-icon type="error" :message="t(issue)" />
-      <div class="flex justify-end gap-2">
+      <Alert
+        v-if="issue"
+        data-testid="direct-issue"
+        class="scroll-mb-24"
+        show-icon
+        type="error"
+        :message="t(issue)"
+      />
+      <div
+        data-testid="direct-actions"
+        class="bg-card sticky bottom-0 z-10 flex shrink-0 justify-end gap-2 border-t py-3"
+      >
+        <Button
+          v-if="!impact"
+          data-testid="direct-dismiss"
+          :disabled="busy"
+          @click="emit('cancel')"
+        >
+          {{ t('cancel') }}
+        </Button>
         <Button
           v-if="!impact"
           data-testid="direct-preview"
@@ -317,8 +469,9 @@ function next() {
         >
           {{ t('preview') }}
         </Button>
+        <!-- 核对不通过可退回原草稿，已提交但结果未知时只能按原请求重试。 -->
         <Button
-          v-if="impact && !issue"
+          v-if="impact && (!issue || issue === 'blocked')"
           :disabled="busy"
           data-testid="direct-back"
           @click="clear()"
@@ -326,11 +479,11 @@ function next() {
           {{ t('back') }}
         </Button>
         <Button
-          v-if="impact?.checked"
+          v-if="canConfirm"
           data-testid="direct-confirm"
           :loading="busy"
           type="primary"
-          @click="confirm()"
+          @click="canConfirm && confirm()"
         >
           {{ t('confirm') }}
         </Button>

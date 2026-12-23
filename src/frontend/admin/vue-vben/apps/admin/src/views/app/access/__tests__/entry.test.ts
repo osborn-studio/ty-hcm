@@ -2,7 +2,9 @@
 import { reactive } from 'vue';
 
 import { flushPromises, mount } from '@vue/test-utils';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { bookEpoch } from '#/stores/book-epoch';
 
 import Users from '../../opm/user/list/index.vue';
 
@@ -54,8 +56,12 @@ vi.mock('#/adapter/vxe-table', () => ({
     {},
   ],
 }));
+// 真实选账代次与权限面板同账，选择结束后销毁测试会话。
 beforeEach(() => {
   vi.resetAllMocks();
+  bookEpoch.login();
+  bookEpoch.begin();
+  bookEpoch.finish('4');
   api.listDirectory.mockResolvedValue({
     items: [{ id: 12, status: 'NORMAL', realname: '甲方' }],
   });
@@ -67,6 +73,7 @@ beforeEach(() => {
     timeZone: 'UTC',
   });
 });
+afterEach(() => bookEpoch.logout());
 // 仅模拟用户行，权限快照要等主动打开后再获取。
 async function page(codes: string[]) {
   access.accessCodes = codes;

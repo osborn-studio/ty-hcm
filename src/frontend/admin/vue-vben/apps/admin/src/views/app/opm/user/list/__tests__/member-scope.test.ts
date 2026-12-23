@@ -79,3 +79,12 @@ it('以服务端核定时刻区分预约、在期、期满和已撤销，不把�
   expect(periodState({ until: at }, at)).toBe('expiredGrant');
   expect(periodState({ revokedAt: at, until }, at)).toBe('revokedGrant');
 });
+
+// 相差一个纳秒的时点在同一毫秒内仍可区分。
+it('撤销和终止标签使用服务端时点的全部精度', () => {
+  const at = '2026-12-31T08:00:00.000000001Z';
+  const later = '2026-12-31T08:00:00.000000002Z';
+  expect(periodState({ revokedAt: later }, at)).toBe('currentGrant');
+  expect(periodState({ until: later }, at)).toBe('currentGrant');
+  expect(periodState({ from: later }, at)).toBe('futureGrant');
+});

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // 待选状态与已选后的切换入口共用同一目录，候选严格绑定本次登录。
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted } from 'vue';
+
 import { Page } from '@vben/common-ui';
 import { useI18n } from '@vben/locales';
 
@@ -7,8 +9,10 @@ import { Alert, Button, Modal, Tag } from 'ant-design-vue';
 
 import { useAuthStore } from '#/stores';
 
+import { bindPendingPage } from '../../../stores/book-monitor';
 import { bookSummary } from './book-summary';
 // 本页与工作台共用选账状态。
+import { hasChanged } from '../workbench/state';
 import Booking from './booking.vue';
 import { bookMessages } from './messages';
 import { useBooks } from './use-books';
@@ -16,17 +20,46 @@ import { useBooks } from './use-books';
 defineOptions({ name: 'EnterpriseBooks' });
 const { t, locale } = useI18n({ messages: bookMessages, useScope: 'local' });
 const auth = useAuthStore();
-const { enabled, session } = useBooks();
+const { enabled, session } = useBooks(true);
+const changed = hasChanged();
+let confirming = false;
+
+// 待选页重新获得焦点时核对当前候选，不能覆盖操作中的确认。
+function refreshPending() {
+  if (!document.hidden && !confirming) void session.refreshPending();
+}
+
+// 只监听活动中的账套页面，路由缓存不能替用户选账。
+function listen() {
+  bindPendingPage(refreshPending);
+  window.addEventListener('focus', refreshPending);
+}
+function detach() {
+  bindPendingPage(undefined);
+  window.removeEventListener('focus', refreshPending);
+}
+onMounted(listen);
+onActivated(listen);
+onDeactivated(detach);
+onBeforeUnmount(detach);
 
 // 首选直接进入，已有选择时须确认放弃未保存内容。
 function enter(id: string, name?: string) {
+  if (confirming || session.busy || session.review) return;
   if (!session.state.bookId) return session.select(id);
+  confirming = true;
   Modal.confirm({
     title: t('changeRange'),
     content: t('switchWarning', { name }),
     okText: t('confirmSwitch'),
     cancelText: t('cancel'),
-    onOk: () => session.select(id),
+    onCancel: () => {
+      confirming = false;
+    },
+    onOk: () => {
+      confirming = false;
+      return session.select(id);
+    },
   });
 }
 </script>
@@ -59,6 +92,14 @@ function enter(id: string, name?: string) {
           {{ t('exit') }}
         </Button>
       </header>
+      <p
+        v-if="changed"
+        data-testid="book-access-changed"
+        role="alert"
+        class="mt-4 text-amber-700"
+      >
+        {{ t('accessChanged') }}
+      </p>
       <!-- 识别开账成功与随后读取失败，避免重复开账。 -->
       <Alert
         v-if="session.created"
@@ -73,6 +114,7 @@ function enter(id: string, name?: string) {
         v-if="session.issue"
         class="mt-4"
         type="error"
+        role="alert"
         data-testid="book-error"
         :message="t(session.issue)"
         show-icon

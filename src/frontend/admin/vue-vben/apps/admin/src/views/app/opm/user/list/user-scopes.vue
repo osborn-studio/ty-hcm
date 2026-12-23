@@ -3,6 +3,7 @@
 import type { Row } from '../../../directory/model';
 import type { Intent } from './editor';
 
+import type { HcmScopeItem } from '#/api';
 import type { UserEditor } from '#/api/composables/enterprise-users';
 
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -12,8 +13,16 @@ import { $t, useI18n } from '@vben/locales';
 import { Alert, Button, Checkbox, Input, Select } from 'ant-design-vue';
 
 import { readHcmAllocations } from '#/api/composables/hcm-allocations';
-import { localTime, objects } from '#/views/hcm/allocations/scope-form';
+import { objects } from '#/views/hcm/allocations/scope-form';
 
+import { ambiguousScopeIds } from '../../../permission/role/scope-label';
+import {
+  contextIssue,
+  formatScopeTime,
+  wallTime,
+  zonedInstant,
+} from '../../../permission/role/scope-time';
+import { zoneLabel } from '../../../presentation';
 import { needsPerson } from './editor';
 import { messages } from './editor-messages';
 import { endLimit, periodState, prefill } from './member-scope';
@@ -33,6 +42,15 @@ const selected = ref<number | undefined>(props.focusRole?.id);
 const pending = ref(false);
 const issue = ref('');
 let active = true;
+
+// 沿用核准对象集合和稳定键，仅补充选择前可见的组别与待核对状态。
+function candidates(item: HcmScopeItem) {
+  const ambiguous = ambiguousScopeIds(item);
+  return objects(item, false).map((row) => ({
+    ...row,
+    pending: !!row.id && ambiguous.has(row.id),
+  }));
+}
 
 // 原身份的现有和预约分配供核对。换绑时只允许为新身份重新选择。
 const assignments = computed(() =>
@@ -103,6 +121,11 @@ async function add(action: 'ASSIGN' | 'REVOKE', roleId = selected.value) {
       issue.value = 'noCeiling';
       return;
     }
+    // 两次读取的时区必须相符，阻止依赖该时间的草稿回显。
+    if (contextIssue(props.view.context, view.context)) {
+      issue.value = 'timeZone';
+      return;
+    }
     const draft = scopeDraft(view, action);
     prefilled.value = !!props.focusRole && prefill(draft, props.origin);
     model.value.allocations.push(draft);
@@ -130,10 +153,32 @@ onMounted(() => {
 });
 function applyLimit(entry: (typeof model.value.allocations)[number]) {
   const end = endLimit(entry);
-  if (end) entry.until = localTime(new Date(end).toISOString());
+  const zone = entry.view.context?.timeZone ?? '';
+  if (end) {
+    entry.useLimit = true;
+    entry.until = wallTime(new Date(end).toISOString(), zone);
+  }
 }
 function date(value?: string) {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? formatScopeTime(value, props.view.context) || '—' : '—';
+}
+/** 墙钟草稿先按本项账套时区还原，再生成一致的显示文本。 */
+function entryDate(
+  value: string,
+  entry: (typeof model.value.allocations)[number],
+) {
+  const context = entry.view.context;
+  const wall = value.length === 16 ? `${value}:00` : value;
+  const instant = zonedInstant(wall, context?.timeZone ?? '');
+  return instant ? formatScopeTime(instant, context) || '—' : '—';
+}
+/** 输入旁只显示已获权时区的自然语言名称。 */
+function zoneName(context: UserEditor['context']) {
+  return context?.timeZone ? zoneLabel(context.timeZone, 'zh-CN') : '—';
+}
+/** 截止标签保持单行，避免格式化工具改变输入旁结构。 */
+function endLabel(entry: (typeof model.value.allocations)[number]) {
+  return `${$t('hcm.scope.requestUntil')} * · ${zoneName(entry.view.context)}`;
 }
 onBeforeUnmount(() => {
   active = false;
@@ -142,6 +187,12 @@ onBeforeUnmount(() => {
 <template>
   <section class="space-y-3 border-t py-4" data-testid="user-scopes">
     <h3 class="font-semibold">{{ t('assignment') }}</h3>
+    <Alert
+      v-if="contextIssue(view.context)"
+      type="warning"
+      show-icon
+      :message="t('timeZone')"
+    />
     <p v-if="origin" class="text-muted-foreground text-sm">
       {{ t('orgSource', { name: origin.name }) }} ·
       {{ t(prefilled ? 'sourceMatched' : 'chooseSource') }}
@@ -159,17 +210,28 @@ onBeforeUnmount(() => {
     >
       <summary>{{ t('closedGrants') }}</summary>
       <p v-for="(row, n) in previous" :key="n">
-        {{ name(row.roleId) }} · {{ t(periodState(row, view.evaluatedAt)) }} ·
-        {{ date(row.revokedAt || row.until) }}
+        {{ name(row.roleId) }} ·
+        {{ t(periodState(row, view.context?.evaluatedAt || view.evaluatedAt)) }}
+        · {{ t('originalUntil') }} {{ date(row.until) }}
+        <span v-if="row.revokedAt"> · {{ date(row.revokedAt) }}</span>
       </p>
     </details>
     <div v-for="(row, n) in assignments" :key="n" class="rounded-lg border p-3">
       <p>
-        {{ name(row.roleId) }} · {{ t(periodState(row, view.evaluatedAt)) }} ·
-        {{ date(row.from) }} – {{ date(row.until) }}
+        {{ name(row.roleId) }} ·
+        {{ t(periodState(row, view.context?.evaluatedAt || view.evaluatedAt)) }}
+        · {{ date(row.from) }} – {{ t('originalUntil') }} {{ date(row.until) }}
       </p>
       <p v-if="row.revokedAt">
-        {{ t('scheduled') }} · {{ date(row.revokedAt) }}
+        {{
+          t(
+            periodState(row, view.context?.evaluatedAt || view.evaluatedAt) ===
+              'revokedGrant'
+              ? 'revokedGrant'
+              : 'scheduled',
+          )
+        }}
+        · {{ date(row.revokedAt) }}
       </p>
       <div
         v-if="
@@ -273,7 +335,9 @@ onBeforeUnmount(() => {
         </p>
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <p>{{ $t('hcm.scope.start') }}</p>
+            <p>
+              {{ $t('hcm.scope.start') }} · {{ zoneName(entry.view.context) }}
+            </p>
             <Input
               v-model:value="entry.from"
               data-testid="user-scope-from"
@@ -283,7 +347,7 @@ onBeforeUnmount(() => {
           </div>
           <div>
             <div class="flex flex-wrap items-center justify-between">
-              <span>{{ $t('hcm.scope.end') }} *</span>
+              <span>{{ endLabel(entry) }}</span>
               <Button
                 type="link"
                 size="small"
@@ -307,7 +371,7 @@ onBeforeUnmount(() => {
           data-testid="scope-expiry"
           class="text-muted-foreground text-sm"
         >
-          {{ t('endsAt') }} · {{ date(entry.until) }}
+          {{ t('endsAt') }} · {{ entryDate(entry.until, entry) }}
         </p>
         <p v-if="!entry.view.items?.length">{{ $t('hcm.scope.noLimit') }}</p>
         <div
@@ -327,12 +391,17 @@ onBeforeUnmount(() => {
               class="flex flex-wrap gap-2"
             >
               <Checkbox
-                v-for="object in objects(item, false)"
+                v-for="object in candidates(item)"
                 :key="object.id"
+                :disabled="object.pending"
                 :value="object.id"
                 :data-object="object.id"
               >
                 {{ object.name }}
+                <span v-if="object.group"> · {{ object.group }}</span>
+                <span v-if="object.pending">
+                  {{ ` · ${$t('hcm.personal.pending')}` }}
+                </span>
               </Checkbox>
             </Checkbox.Group>
             <template v-if="entry.groups[index]!.ids.length > 0">

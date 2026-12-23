@@ -4,7 +4,7 @@ import type { DefinitionAction } from './definitions';
 
 import type { HcmRole } from '#/api';
 
-import { computed, onBeforeUnmount, reactive } from 'vue';
+import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
@@ -12,6 +12,7 @@ import { Alert, Form, Input } from 'ant-design-vue';
 
 import { enterpriseRoles } from '#/api/composables/enterprise-roles';
 
+import { draftChanged } from '../../directory/drawer-layer';
 import { messages } from './definition-messages';
 import {
   definitionChange,
@@ -26,7 +27,13 @@ const props = defineProps<{
   row?: HcmRole;
   source?: HcmRole;
 }>();
-const emit = defineEmits<{ cancel: []; denied: []; saved: [row: HcmRole] }>();
+const emit = defineEmits<{
+  busy: [value: boolean];
+  cancel: [];
+  denied: [];
+  dirty: [value: boolean];
+  saved: [row: HcmRole];
+}>();
 const { t } = useI18n({ messages, useScope: 'local' });
 const fields = reactive({
   name: props.row?.name ?? '',
@@ -34,6 +41,7 @@ const fields = reactive({
   description: props.row?.description ?? props.source?.description ?? '',
   reason: '',
 });
+const initialFields = { ...fields };
 const editable = ['CREATE', 'EDIT'].includes(props.action);
 const destructive = ['ARCHIVE', 'DELETE', 'DISABLE'].includes(props.action);
 const hints = {
@@ -60,6 +68,11 @@ const { busy, clear, confirm, impact, issue, preview } = useReview({
   saved: (row) => emit('saved', row),
 });
 const summary = computed(() => impact.value?.row);
+// 只向父抽屉报告差异和提交锁，不复用或改写提交逻辑。
+watch(fields, () => emit('dirty', draftChanged(initialFields, fields)), {
+  deep: true,
+});
+watch(busy, (value) => emit('busy', value));
 
 // 只有新增需要提交编码。启停、删除、归档都不夹带名称和职责编辑。
 function next() {

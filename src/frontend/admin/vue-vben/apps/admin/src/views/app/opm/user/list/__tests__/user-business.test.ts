@@ -38,6 +38,7 @@ const row = {
 };
 const snapshot = {
   account: { ...row, personKey: 'EMP', version: '3' },
+  context: { bookId: '1', timeZone: 'Asia/Shanghai', evaluatedAt: '' },
   guardVersion: '9',
   bindings: [{ personKey: 'EMP', boundAt: '2026-01-01T00:00:00Z' }],
   administrator: {
@@ -54,6 +55,7 @@ it('反向入口只显示目标业务角色，可预览当前账号的指定分�
   const role = { id: 13, code: 'hcm:hr', status: 'ON', name: 'HR 专员' };
   api.ReadEditor.mockResolvedValue(snapshot);
   api.GetAllocation.mockResolvedValue({
+    context: { bookId: '1', timeZone: 'Asia/Shanghai', evaluatedAt: '' },
     roleId: 13,
     userId: 5,
     guardVersion: '9',
@@ -196,6 +198,38 @@ it('新建并关联只加密一次，确认前不写入，失败重试仍使用�
   view.unmount();
 });
 
+it.each([
+  ['ascii', 'a'],
+  ['非 BMP', '😀'],
+])('整单原因 %s 500 字走原预览，501 字零预览和确认', async (_, char) => {
+  api.ReadEditor.mockResolvedValue(snapshot);
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    administrator: { action: 'HANDOVER', bookName: '甲', personKey: 'EMP' },
+  });
+  const view = mount(UserBusiness, { attachTo: document.body, props });
+  await flushPromises();
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  const reason = view.get('[data-testid="user-reason"]');
+  // 提交错误后自动回到理由，用户无需重新点击即可修正。
+  await view.vm.prepare();
+  await flushPromises();
+  expect(document.activeElement).toBe(reason.element);
+  expect(api.PreviewEditor).not.toHaveBeenCalled();
+  expect(reason.attributes('maxlength')).toBeUndefined();
+  await reason.setValue(char.repeat(500));
+  await view.vm.prepare();
+  await flushPromises();
+  expect(api.PreviewEditor).toHaveBeenCalledOnce();
+  expect(api.PreviewEditor.mock.calls[0]?.[0].reason).toBe(char.repeat(500));
+  await view.get('[data-testid="user-back"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue(char.repeat(501));
+  await view.vm.prepare();
+  expect(api.PreviewEditor).toHaveBeenCalledOnce();
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
 it('失权关闭办理区，不回填身份和资格', async () => {
   api.ReadEditor.mockRejectedValue({ code: 403 });
   const view = mount(UserBusiness, { props });
@@ -217,6 +251,221 @@ it.each([
   await view.get('[data-testid="user-reason"]').setValue('权限调整');
   await view.vm.prepare();
   expect(view.get('[data-testid="user-issue"]').text()).toContain(label);
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+/** 准备一份来自角色成员入口的结构化预览。 */
+async function structuredPreview(review: object | undefined, extra = {}) {
+  const role = { id: 13, code: 'hcm:hr', status: 'ON', name: 'HR 专员' };
+  api.ReadEditor.mockResolvedValue(snapshot);
+  api.GetAllocation.mockResolvedValue({
+    context: snapshot.context,
+    roleId: 13,
+    userId: 5,
+    guardVersion: '9',
+    sourceVersion: 'b',
+    items: [
+      {
+        id: 'read',
+        name: '排班查看',
+        until: '2099-05-01T00:00:00Z',
+        usable: true,
+        limit: ['one'],
+        objects: [{ id: 'one', name: '门店（12）' }],
+      },
+    ],
+  });
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    allocations: [
+      {
+        roleName: 'HR 专员',
+        members: '1',
+        rules: '0',
+        tasks: '0',
+        review,
+        until: '2098-01-01T02:00:00Z',
+        ...extra,
+      },
+    ],
+  });
+  const view = mount(UserBusiness, {
+    props: { ...props, canAssign: true, focusRole: role, roles: [role] },
+  });
+  await flushPromises();
+  await view
+    .get('input[data-object="one"],[data-object="one"] input')
+    .setValue(true);
+  await view
+    .get('[data-testid="user-scope-until"]')
+    .setValue('2098-01-01T10:00');
+  await view.get('[data-testid="user-reason"]').setValue('排班');
+  await view.vm.prepare();
+  await flushPromises();
+  return view;
+}
+
+const reviewLine = {
+  itemId: 'read',
+  itemName: '排班查看',
+  objectId: 'one',
+  objectName: '门店（12）',
+  group: '甲工资组',
+  immediate: true,
+  until: '2098-01-01T02:00:00Z',
+  dateFrom: '2098-01-01',
+  dateTo: '2098-01-02',
+};
+const review = {
+  context: snapshot.context,
+  roleId: 13,
+  action: 'ASSIGN',
+  sourceVersion: 'b',
+  beforeCount: 0,
+  afterCount: 1,
+  afterRows: [reviewLine],
+};
+
+it('结构化预览显示业务名、合法零侧和申请截止，确认仍发送原单', async () => {
+  const view = await structuredPreview(review);
+  expect(view.text()).toContain('hcm.scope.requestUntil');
+  expect(view.text()).toContain('排班查看');
+  expect(view.text()).toContain('门店（12）');
+  expect(view.text()).toContain('hcm.scope.none');
+  expect(view.text()).not.toContain('2098-01-01T02:00:00Z');
+  await view.get('[data-testid="user-confirm"]').trigger('click');
+  expect(api.ApplyEditor).toHaveBeenCalledWith(
+    api.PreviewEditor.mock.calls[0]?.[0],
+  );
+  view.unmount();
+});
+
+it('结构化预览正计数缺行停止确认并提示重新核对', async () => {
+  const view = await structuredPreview({ ...review, afterRows: undefined });
+  expect(view.get('[data-testid="user-issue"]').text()).toContain('blocked');
+  await view.get('[data-testid="user-confirm"]').trigger('click');
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+// 真实点击防重和预览拒绝在同一组件链断言。
+it.each([
+  undefined,
+  { ...review, roleId: 99 },
+  { ...review, sourceVersion: 'other' },
+  { ...review, action: 'REVOKE' },
+  { ...review, afterRows: [{ ...reviewLine, objectId: 'other' }] },
+  review,
+])('缺失或错配核对与服务端原文矛盾均不写入 %#', async (candidate) => {
+  const view = await structuredPreview(candidate, {
+    after: ['敏感 [STORE/123] 2098-01-01T02:00:00Z'],
+  });
+  expect(view.get('[data-testid="user-issue"]').text()).toContain('blocked');
+  expect(view.text()).not.toMatch(/STORE|敏感|T02:00:00Z/u);
+  await view.get('[data-testid="user-confirm"]').trigger('click');
+  expect(api.PreviewEditor).toHaveBeenCalledTimes(1);
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+// 原单历史同时核对原定截止和已发生的撤销，不用设备时钟决定状态。
+it('用户详情原截止与已撤销并列', async () => {
+  const evaluatedAt = '2026-12-31T08:00:00Z';
+  const previousAssignments = [
+    { roleId: 13, until: '2026-12-31T10:00:00Z', revokedAt: evaluatedAt },
+  ];
+  api.ReadEditor.mockResolvedValue({
+    ...snapshot,
+    context: { ...snapshot.context, evaluatedAt },
+    previousAssignments,
+  });
+  const view = mount(UserBusiness, { props: { ...props, canAssign: true } });
+  await flushPromises();
+  const history = view.get('[data-testid="grant-history"]').text();
+  expect(history).toContain('originalUntil');
+  expect(history).toContain('18:00:00');
+  expect(history).toContain('revokedGrant');
+  expect(history).toContain('16:00:00');
+  view.unmount();
+});
+
+// 有核对行但时区不可用须明确告知原因，不能只显示笼统拒绝。
+it.each(['', 'Bad/Zone', 'America/New_York'])(
+  '预览时区异常 %s 保持阻断并显示核对说明',
+  async (timeZone) => {
+    const view = await structuredPreview({
+      ...review,
+      context: { ...review.context, timeZone },
+    });
+    expect(view.get('[data-testid="user-issue"]').text()).toContain('timeZone');
+    expect(view.text()).not.toContain('2098-01-01 10:00');
+    await view.get('[data-testid="user-confirm"]').trigger('click');
+    expect(api.ApplyEditor).not.toHaveBeenCalled();
+    view.unmount();
+  },
+);
+
+// 只改独立授权表单也必须触发外层关闭保护。
+it('用户授权意图和原因独立标脏', async () => {
+  api.ReadEditor.mockResolvedValue(snapshot);
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  expect(view.vm.dirty).toBe(false);
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('仅本次授权');
+  expect(view.vm.dirty).toBe(true);
+  view.unmount();
+});
+
+// 在同一事项的核准集合中，只凭获权组别区分同名店。
+async function sameNamePage(group: string) {
+  const role = { id: 13, code: 'hcm:hr', status: 'ON', name: 'HR 专员' };
+  api.ReadEditor.mockResolvedValue(snapshot);
+  api.GetAllocation.mockResolvedValue({
+    context: snapshot.context,
+    roleId: 13,
+    userId: 5,
+    guardVersion: '9',
+    sourceVersion: 'b',
+    items: [
+      {
+        id: 'read',
+        name: '排班查看',
+        until: '2099-05-01T00:00:00Z',
+        usable: true,
+        limit: ['one', 'two'],
+        objects: [
+          { id: 'one', name: '同名店', group: '甲工资组' },
+          { id: 'two', name: '同名店', group },
+        ],
+      },
+    ],
+  });
+  const view = mount(UserBusiness, {
+    props: { ...props, canAssign: true, focusRole: role, roles: [role] },
+  });
+  await flushPromises();
+  return view;
+}
+
+it('两家同名店在勾选前可按已获权工资组区分', async () => {
+  const view = await sameNamePage('乙工资组');
+  expect(view.text()).toContain('甲工资组');
+  expect(view.text()).toContain('乙工资组');
+  expect(view.text()).not.toContain('STORE');
+  view.unmount();
+});
+
+it('完全同名同组的候选不能进入确认', async () => {
+  const view = await sameNamePage('甲工资组');
+  expect(view.text()).toContain('hcm.personal.pending');
+  expect(
+    view.get<HTMLInputElement>(
+      'input[data-object="one"],[data-object="one"] input',
+    ).element.disabled,
+  ).toBe(true);
+  expect(api.PreviewEditor).not.toHaveBeenCalled();
   expect(api.ApplyEditor).not.toHaveBeenCalled();
   view.unmount();
 });

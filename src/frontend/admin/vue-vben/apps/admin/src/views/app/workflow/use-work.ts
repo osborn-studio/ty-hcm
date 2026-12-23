@@ -25,12 +25,13 @@ import {
 import { workflow } from '#/api/composables/enterprise-workflow';
 import { createBookFence } from '#/store/book-selection';
 
+import { decimal } from '../workbench/state';
 import { download, lookup, request } from './requests';
 
 // 一次工作台挂载只服务一个账号和一个账套。
-export function useWork(bookId: string) {
+export function useWork(bookId: string, denied?: (id?: string) => void) {
   const state = workState();
-  const gate = useGate(state);
+  const gate = useGate(state, denied);
   const list = listActions(state, gate, bookId);
   const writing = writeActions(state, gate, list);
   const checking = inspectActions(state, gate);
@@ -99,7 +100,7 @@ function rejected(s: State, error: unknown, write: boolean) {
 }
 
 // 始终在当前票据有效时才提交响应。
-function useGate(s: State) {
+function useGate(s: State, denied?: (id?: string) => void) {
   const fence = createBookFence();
   function stop() {
     fence.invalidate();
@@ -112,6 +113,7 @@ function useGate(s: State) {
     fetch: () => Promise<T>,
     commit: (v: T) => void,
     write = false,
+    id?: string,
   ) {
     if (s.busy.value) return;
     const ticket = fence.capture();
@@ -121,7 +123,14 @@ function useGate(s: State) {
       const value = await fetch();
       if (fence.current(ticket)) commit(value);
     } catch (error) {
-      if (fence.current(ticket)) rejected(s, error, write);
+      if (!fence.current(ticket)) return;
+      const code = Number((error as { code?: number })?.code);
+      if (code === 403 || (id && code === 404)) {
+        stop();
+        s.tab.value = 'all';
+        s.issue.value = 'changed';
+        denied?.(id);
+      } else rejected(s, error, write);
     } finally {
       if (fence.current(ticket)) s.busy.value = false;
     }
@@ -144,6 +153,12 @@ function listActions(s: State, g: Gate, bookId: string) {
           s.issue.value = 'changed';
           return;
         }
+        // 只读取服务端待办数，协议允许省略零，拒绝显式非法值。
+        if (
+          (v.pending !== undefined && !decimal(v.pending)) ||
+          (v.items !== undefined && !Array.isArray(v.items))
+        )
+          throw new Error('流程待办数据异常');
         s.desk.value = v;
         s.page.value = page;
         s.tab.value = tab;
@@ -151,6 +166,7 @@ function listActions(s: State, g: Gate, bookId: string) {
     );
   }
   function reload() {
+    if (s.busy.value && !s.desk.value) return;
     g.stop();
     void list(s.tab.value);
   }
@@ -160,8 +176,12 @@ function listActions(s: State, g: Gate, bookId: string) {
     await g.run(
       () => workflow.WorkflowDetail(lookup(row)),
       (v) => {
-        if (row.caseId === v.item?.caseId) s.detail.value = v;
+        if (!row.caseId || row.caseId !== v.item?.caseId)
+          throw new Error('详情不一致');
+        s.detail.value = v;
       },
+      false,
+      row.caseId,
     );
   }
   return { list, reload, open, closePanel: () => close(s) };

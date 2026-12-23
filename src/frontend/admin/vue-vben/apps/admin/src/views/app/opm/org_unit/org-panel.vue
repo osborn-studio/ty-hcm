@@ -5,12 +5,13 @@ import type { IntentKind } from './intent';
 
 import type { OrgTree } from '#/api/composables/enterprise-org';
 
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
 import { Button, Dropdown, Menu, message, Tag, Tree } from 'ant-design-vue';
 
+import { restoreFocus } from '../../directory/drawer-layer';
 import { messages } from '../../directory/locales';
 import { historyCell } from './history';
 import IntentDrawer from './intent-drawer.vue';
@@ -52,13 +53,29 @@ const { t, locale } = useI18n({
 
 const selected = ref<number>();
 const editing = ref<IntentKind>();
-watch([selected, () => props.tree, () => props.review], () => {
-  editing.value = undefined;
-});
+const detailTitle = ref<HTMLElement>();
+let intentTrigger: HTMLElement | null = null;
+watch(
+  [selected, () => props.tree, () => props.review, () => props.leaders],
+  () => {
+    // 撤权或换树时不允许通过确认层恢复已失效的草稿。
+    if (editing.value) closeIntent();
+  },
+);
 function saved() {
-  editing.value = undefined;
+  closeIntent();
   message.success(t('intent.done'));
   emit('reload');
+}
+
+// 负责人关闭后回触发按钮；失权移除按钮时回当前组织标题。
+function openIntent(kind: IntentKind) {
+  intentTrigger = document.activeElement as HTMLElement | null;
+  editing.value = kind;
+}
+function closeIntent() {
+  editing.value = undefined;
+  void nextTick(() => restoreFocus(intentTrigger, detailTitle.value));
 }
 
 const expanded = ref<number[]>([]);
@@ -102,11 +119,21 @@ function choose(id?: number) {
   if (id && index.value.has(id)) selected.value = id;
 }
 function value(row: Row, key: string) {
-  return historyCell(row, key, t, locale?.value);
+  return historyCell(row, key, t, {
+    locale: locale?.value,
+    limited: props.limited,
+  });
 }
 </script>
 
 <template>
+  <p
+    v-if="limited"
+    class="text-muted-foreground mb-3 text-sm"
+    data-testid="limited-admin-help"
+  >
+    {{ t('limitedAdminHelp') }}
+  </p>
   <div v-if="current" class="org-split" data-testid="org-browser">
     <aside class="org-nav" :aria-label="t('org')">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -154,7 +181,13 @@ function value(row: Row, key: string) {
           <p class="text-muted-foreground mb-1 text-sm" data-testid="org-path">
             {{ current.history?.pathName }}
           </p>
-          <h3 class="inline text-xl font-semibold">{{ current.name }}</h3>
+          <h3
+            ref="detailTitle"
+            class="inline text-xl font-semibold"
+            tabindex="-1"
+          >
+            {{ current.name }}
+          </h3>
           <Tag
             :color="current.status === 'ON' ? 'green' : 'default'"
             class="ml-3"
@@ -188,7 +221,7 @@ function value(row: Row, key: string) {
         <Button
           v-if="leaders"
           data-testid="org-leader"
-          @click="editing = 'LEADER'"
+          @click="openIntent('LEADER')"
         >
           {{ t('intent.LEADER') }}
         </Button>
@@ -215,7 +248,7 @@ function value(row: Row, key: string) {
           :all="all"
           :leaders="leaders"
           :tree="tree"
-          @close="editing = undefined"
+          @close="closeIntent"
           @saved="saved"
         />
       </div>
@@ -250,6 +283,7 @@ function value(row: Row, key: string) {
                 "
                 size="small"
                 type="link"
+                data-testid="owner-retry"
                 @click="emit('reload')"
               >
                 {{ t('retryOwner') }}

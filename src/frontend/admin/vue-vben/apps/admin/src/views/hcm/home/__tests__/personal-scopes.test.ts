@@ -5,6 +5,8 @@ import { mount } from '@vue/test-utils';
 import { Alert, Button, Empty } from 'ant-design-vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { registerGlobComp } from '#/registerGlobComp';
+
 import PersonalScopes from '../personal-scopes.vue';
 
 // 请求替身只暴露任务约定的本人范围 mutation。
@@ -35,6 +37,22 @@ async function settle() {
   await nextTick();
   await Promise.resolve();
   await nextTick();
+}
+
+// 在同一虚拟时间轴模拟在途耗时和定时器，设备墙钟仍可独立回拨。
+function mockExpiryTime() {
+  vi.useFakeTimers({
+    toFake: [
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'setImmediate',
+      'clearImmediate',
+      'Date',
+      'performance',
+    ],
+  });
 }
 
 /** 挂载由 KeepAlive 缓存的工作台宿主。 */
@@ -81,9 +99,76 @@ afterEach(() => {
 });
 
 describe('个人数据范围展示', () => {
-  // 计数保持十进制字符串，角色、事项和对象身份完整可核对。
-  it('展示标题、大整数数量及全部范围字段', async () => {
+  // 数据层保留稳定标识和原始时刻，普通 DOM 只展示业务资料。
+  it('保留数据层精度且普通页面无内部编码或原始时刻', async () => {
+    const original = scopeRow();
     mine.mutateAsync.mockResolvedValue({
+      items: [original],
+      total: '9007199254740995',
+      context: {
+        bookId: '1',
+        timeZone: 'Asia/Shanghai',
+        evaluatedAt: '2026-12-18T00:00:00Z',
+      },
+    });
+    const view = mountScopes();
+    expect(view.text()).toContain('hcm.personal.loading');
+
+    await settle();
+
+    expect(mine.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(view.text()).toContain('hcm.personal.title');
+    expect(view.text()).toContain('hcm.personal.count');
+    expect(view.text()).toContain('9007199254740995');
+    expect(view.text()).toContain('合成店长');
+    expect(view.text()).toContain('工资查看');
+    expect(view.text()).toContain('合成门店甲');
+    expect(view.text()).toContain('hcm.personal.group');
+    expect(view.text()).toContain('合成工资组甲');
+    expect(view.text()).toContain('hcm.personal.until');
+    expect(view.text()).toContain('2027-01-01 00:00:00（北京时间）');
+    expect(view.text()).toContain('hcm.personal.note');
+    for (const internal of [
+      '9007199254740993',
+      'payroll-read',
+      'store-001',
+      'STORE',
+      'STORE-001',
+      '2027-01-01T00:00:00+08:00',
+    ]) {
+      expect(view.text()).not.toContain(internal);
+    }
+    expect(view.vm.snapshot).toEqual([original]);
+    expect(view.findAll('[data-personal="row"]')).toHaveLength(1);
+  });
+
+  // 名称无法由同版稳定键唯一补齐时，普通页面显示待核对且不暴露标识。
+  it('名称缺省显示资料待核对，数据层稳定标识不丢失', async () => {
+    const original = scopeRow({
+      itemName: '',
+      objectName: '',
+      roleName: '',
+      until: '',
+    });
+    mine.mutateAsync.mockResolvedValue({ items: [original] });
+    const view = mountScopes();
+    await settle();
+
+    expect(view.text()).toContain('hcm.personal.pending');
+    expect(view.text()).not.toContain('9007199254740993');
+    expect(view.text()).not.toContain('payroll-read');
+    expect(view.text()).not.toContain('store-001');
+    expect(view.vm.snapshot).toEqual([original]);
+    expect(view.get('[data-personal="count"]').text()).toContain('1');
+  });
+
+  it('展示大整数数量、业务名称和账套截止', async () => {
+    mine.mutateAsync.mockResolvedValue({
+      context: {
+        bookId: '1',
+        timeZone: 'Asia/Shanghai',
+        evaluatedAt: '2026-12-18T00:00:00Z',
+      },
       items: [scopeRow()],
       total: '9007199254740995',
     });
@@ -97,35 +182,41 @@ describe('个人数据范围展示', () => {
     expect(view.text()).toContain('hcm.personal.count');
     expect(view.text()).toContain('9007199254740995');
     expect(view.text()).toContain('合成店长');
-    expect(view.text()).toContain('9007199254740993');
+    expect(view.text()).not.toContain('9007199254740993');
     expect(view.text()).toContain('工资查看');
-    expect(view.text()).toContain('payroll-read');
+    expect(view.text()).not.toContain('payroll-read');
     expect(view.text()).toContain('合成门店甲');
-    expect(view.text()).toContain('store-001');
-    expect(view.text()).toContain('STORE');
-    expect(view.text()).toContain('hcm.personal.key');
-    expect(view.text()).toContain('STORE-001');
+    expect(view.text()).not.toContain('store-001');
+    expect(view.text()).not.toContain('STORE');
+    expect(view.text()).not.toContain('hcm.personal.key');
+    expect(view.text()).not.toContain('STORE-001');
     expect(view.text()).toContain('hcm.personal.group');
     expect(view.text()).toContain('合成工资组甲');
     expect(view.text()).toContain('hcm.personal.until');
-    expect(view.text()).toContain('2027-01-01T00:00:00+08:00');
+    expect(view.text()).toContain('2027-01-01 00:00:00');
+    expect(view.text()).not.toContain('2027-01-01T00:00:00+08:00');
     expect(view.text()).toContain('hcm.personal.note');
     expect(view.findAll('[data-personal="row"]')).toHaveLength(1);
   });
 
-  // 名称和总数为可选字段，缺省时仍须保留稳定标识并给出实际行数。
-  it('名称缺省显示稳定标识，总数缺省按条目数展示', async () => {
-    mine.mutateAsync.mockResolvedValue({
+  // 名称缺省时数据层保留稳定标识，普通展示不串人且给出实际行数。
+  it('名称缺省保留数据层稳定映射，普通页提示待核对', async () => {
+    const data = {
       items: [
         scopeRow({ itemName: '', objectName: '', roleName: '', until: '' }),
       ],
-    });
+    };
+    mine.mutateAsync.mockResolvedValue(data);
     const view = mountScopes();
     await settle();
 
-    expect(view.text()).toContain('9007199254740993');
-    expect(view.text()).toContain('payroll-read');
-    expect(view.text()).toContain('store-001');
+    expect(data.items[0]?.roleId).toBe('9007199254740993');
+    expect(data.items[0]?.itemId).toBe('payroll-read');
+    expect(data.items[0]?.objectId).toBe('store-001');
+    expect(view.text()).toContain('hcm.personal.pending');
+    expect(view.text()).not.toContain('9007199254740993');
+    expect(view.text()).not.toContain('payroll-read');
+    expect(view.text()).not.toContain('store-001');
     expect(view.get('[data-personal="count"]').text()).toContain('1');
   });
 
@@ -137,6 +228,29 @@ describe('个人数据范围展示', () => {
       const view = mountScopes();
       await settle();
 
+      expect(view.text()).toContain('hcm.personal.empty');
+      expect(view.text()).not.toContain('hcm.personal.failed');
+      expect(view.findAll('[data-personal="row"]')).toHaveLength(0);
+    },
+  );
+
+  // 与生产入口使用同一个注册函数，避免测试替身补齐缺失的空态组件。
+  it.each([{ items: [], total: '0' }, {}])(
+    '生产注册下同账零行展示空态正文 %#',
+    async (data) => {
+      mine.mutateAsync.mockResolvedValue({
+        ...data,
+        context: scopeContext('2026-12-18T00:00:00Z'),
+      });
+      const view = track(
+        mount(PersonalScopes, {
+          global: { plugins: [registerGlobComp] },
+          props: { bookId: '1', timeZone: 'Asia/Shanghai' },
+        }),
+      );
+      await settle();
+
+      expect(view.get('[data-personal="count"] span').text()).toBe('0');
       expect(view.text()).toContain('hcm.personal.empty');
       expect(view.text()).not.toContain('hcm.personal.failed');
       expect(view.findAll('[data-personal="row"]')).toHaveLength(0);
@@ -240,10 +354,15 @@ describe('个人数据范围生命周期', () => {
 
   // 多个截止时间只按最早时点触发，避免较晚授权掩盖先失效条目。
   it('最早授权截止时自动刷新', async () => {
-    vi.useFakeTimers();
+    mockExpiryTime();
     vi.setSystemTime(new Date('2026-12-18T00:00:00Z'));
     mine.mutateAsync
       .mockResolvedValueOnce({
+        context: {
+          bookId: '1',
+          timeZone: 'Asia/Shanghai',
+          evaluatedAt: '2026-12-18T00:00:00Z',
+        },
         items: [
           scopeRow({ until: '2026-12-18T00:02:00Z' }),
           scopeRow({ objectId: 'store-002', until: '2026-12-18T00:01:00Z' }),
@@ -321,6 +440,11 @@ describe('个人数据范围生命周期', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-18T00:00:00Z'));
     mine.mutateAsync.mockResolvedValue({
+      context: {
+        bookId: '1',
+        timeZone: 'Asia/Shanghai',
+        evaluatedAt: '2026-12-18T00:00:00Z',
+      },
       items: [scopeRow({ until: '2026-12-18T00:01:00Z' })],
       total: '1',
     });
@@ -346,4 +470,249 @@ it('直授只显示来源，无虚构角色编号', async () => {
   expect(view.findAll('*').some((node) => node.text().trim() === '0')).toBe(
     false,
   );
+});
+
+/** 构造同一账套不同服务端判定时刻。 */
+function scopeContext(evaluatedAt: string) {
+  return { bookId: '1', timeZone: 'Asia/Shanghai', evaluatedAt };
+}
+
+it('设备时间偏差不改变服务端相对到期，计时中修改时钟会保守重核', async () => {
+  mockExpiryTime();
+  vi.setSystemTime(new Date('2026-12-18T05:00:00Z'));
+  mine.mutateAsync
+    .mockResolvedValueOnce({
+      context: scopeContext('2026-12-18T00:00:00Z'),
+      items: [scopeRow({ until: '2026-12-18T00:01:00Z' })],
+      total: '1',
+    })
+    .mockResolvedValueOnce({
+      context: scopeContext('2026-12-18T00:01:00Z'),
+      items: [],
+      total: '0',
+    });
+  const view = mountScopes();
+  await settle();
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await settle();
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(2);
+  expect(view.emitted('expiry')?.[0]?.[0]).toMatchObject({ bookId: '1' });
+});
+
+it('到点先清旧行并发非敏感事件，再读取最新范围', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-18T00:00:00Z'));
+  mine.mutateAsync
+    .mockResolvedValueOnce({
+      context: scopeContext('2026-12-18T00:00:00Z'),
+      items: [scopeRow({ until: '2026-12-18T00:01:00Z' })],
+      total: '1',
+    })
+    .mockReturnValueOnce(new Promise(() => {}));
+  const view = mountScopes();
+  await settle();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(view.findAll('[data-personal="row"]')).toHaveLength(0);
+  expect(view.emitted('expiry')?.[0]?.[0]).toEqual({
+    bookId: '1',
+    generation: 1,
+  });
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(2);
+});
+
+it('矛盾的有效期限清场并自动重核一次，持续矛盾进入可重试失败态', async () => {
+  const invalid = {
+    context: scopeContext('2026-12-18T00:01:00Z'),
+    items: [scopeRow({ until: '2026-12-18T00:01:00Z' })],
+    total: '1',
+  };
+  mine.mutateAsync
+    .mockResolvedValueOnce(invalid)
+    .mockResolvedValueOnce(invalid);
+  const view = mountScopes();
+  await settle();
+  await settle();
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(2);
+  expect(view.findAll('[data-personal="row"]')).toHaveLength(0);
+  expect(view.emitted('expiry')).toHaveLength(2);
+  expect(view.text()).toContain('hcm.personal.failed');
+});
+
+it('15:59:59、16:00、18:00、20:00 分别保留独立来源', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-18T00:00:00Z'));
+  const direct = scopeRow({
+    roleId: '0',
+    roleName: '个人直接授权',
+    until: '2026-12-31T08:00:00Z',
+  });
+  const role = scopeRow({
+    objectId: 'store-002',
+    objectName: '角色门店',
+    until: '2026-12-31T12:00:00Z',
+  });
+  mine.mutateAsync
+    .mockResolvedValueOnce({
+      context: scopeContext('2026-12-31T07:00:00Z'),
+      items: [direct, role],
+      total: '2',
+    })
+    .mockResolvedValueOnce({
+      context: scopeContext('2026-12-31T08:00:00Z'),
+      items: [role],
+      total: '1',
+    })
+    .mockResolvedValueOnce({
+      context: scopeContext('2026-12-31T12:00:00Z'),
+      items: [],
+      total: '0',
+    });
+  const view = mountScopes();
+  await settle();
+  await vi.advanceTimersByTimeAsync(3_599_000);
+  expect(view.findAll('[data-personal="row"]')).toHaveLength(1);
+  await view.get('[data-testid=personal-expand]').trigger('click');
+  expect(view.findAll('[data-personal="row"]')).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1000);
+  await settle();
+  expect(view.text()).not.toContain('个人直接授权');
+  expect(view.text()).toContain('角色门店');
+  await vi.advanceTimersByTimeAsync(7_200_000);
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(2);
+  expect(view.text()).toContain('角色门店');
+  await vi.advanceTimersByTimeAsync(7_200_000);
+  await settle();
+  expect(view.findAll('[data-personal="row"]')).toHaveLength(0);
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(3);
+});
+
+// 以相同业务对象对照仅直授或另有角色的服务端响应，四时点分别回读。
+it.each([true, false])('四时点不互借期限，存在独立角色 %s', async (dual) => {
+  const direct = scopeRow({
+    roleId: '0',
+    roleName: '个人直接授权',
+    until: '2026-12-31T08:00:00Z',
+  });
+  const role = scopeRow({ until: '2026-12-31T12:00:00Z' });
+  const remaining = dual ? [role] : [];
+  for (const at of ['07:59:59', '08:00:00', '10:00:00', '12:00:00']) {
+    // 16 点至 20 点只剩独立角色，20 点后两组都清空。
+    const roles = at === '12:00:00' ? [] : remaining;
+    const items = at === '07:59:59' ? [direct, ...roles] : roles;
+    mine.mutateAsync.mockResolvedValueOnce({
+      context: scopeContext(`2026-12-31T${at}Z`),
+      items,
+      total: String(items.length),
+    });
+    const view = mountScopes();
+    await settle();
+    expect(view.vm.snapshot).toEqual(items);
+    if (items.length > 1)
+      await view.get('[data-testid=personal-expand]').trigger('click');
+    expect(view.text().includes('16:00:00')).toBe(items.includes(direct));
+    expect(view.text().includes('20:00:00')).toBe(items.includes(role));
+    expect(view.text()).not.toContain('18:00:00');
+    view.unmount();
+  }
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(4);
+});
+
+it('设备回拨不能延后分段计时，恢复可见与焦点同批只查一次', async () => {
+  mockExpiryTime();
+  const context = scopeContext('2026-12-01T00:00:00Z');
+  mine.mutateAsync.mockResolvedValue({
+    context,
+    items: [scopeRow({ until: '2026-12-26T00:00:00Z' })],
+  });
+  const view = mountScopes();
+  await settle();
+  vi.setSystemTime(new Date('2000-01-01'));
+  await vi.advanceTimersByTimeAsync(2_159_999_999);
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(view.emitted('expiry')).toHaveLength(1);
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(2);
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('focus'));
+  await settle();
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  ['2', 'Asia/Shanghai'],
+  ['1', 'America/New_York'],
+  ['1', 'Bad/Zone'],
+  ['1', ''],
+])('跨账或时区异常禁止旧范围且只重核一次 %s %s', async (bookId, timeZone) => {
+  const context = { ...scopeContext('2026-12-01T00:00:00Z'), bookId, timeZone };
+  mine.mutateAsync.mockResolvedValue({ context, items: [scopeRow()] });
+  const view = track(
+    mount(PersonalScopes, {
+      ...mountOptions,
+      props: { bookId: '1', timeZone: 'Asia/Shanghai' },
+    }),
+  );
+  await settle();
+  await settle();
+  expect(view.text()).not.toContain('合成门店甲');
+  expect(view.text()).toContain('hcm.personal.timeZone');
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(2);
+  expect(view.emitted('expiry')?.[0]?.[0]).toEqual({
+    bookId: '1',
+    generation: 1,
+  });
+});
+
+it('同对象在不同角色和事项下缺名不借用，并保留原始稳定键', async () => {
+  const unknown = scopeRow({
+    roleId: '9007199254740994',
+    itemId: 'audit',
+    objectName: '',
+  });
+  mine.mutateAsync.mockResolvedValue({
+    context: scopeContext('2026-12-01T00:00:00Z'),
+    items: [scopeRow(), unknown],
+  });
+  const view = mountScopes();
+  await settle();
+  expect(view.vm.snapshot[1]).toEqual(unknown);
+  expect(view.findAll('[data-personal="row"]')).toHaveLength(1);
+  await view.get('[data-testid=personal-expand]').trigger('click');
+  expect(view.findAll('[data-personal="row"]')[1]?.text()).toContain(
+    'hcm.personal.pending',
+  );
+});
+
+// 同一组件接到新账套时，立即作废仍在途的旧查询。
+it('切账在途请求不发旧账到期事件，不得覆盖新账', async () => {
+  const context = scopeContext('2026-12-01T00:00:00Z');
+  let resolveOld!: (value: unknown) => void;
+  mine.mutateAsync
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({
+      context: { ...context, bookId: '2' },
+      items: [scopeRow({ objectName: '乙账门店' })],
+    });
+  const onExpiry = vi.fn();
+  const view = track(
+    mount(PersonalScopes, {
+      ...mountOptions,
+      props: { bookId: '1', onExpiry },
+    }),
+  );
+  await view.setProps({ bookId: '2' });
+  await settle();
+  resolveOld({ context, items: [scopeRow()] });
+  await settle();
+  expect(mine.mutateAsync).toHaveBeenCalledTimes(2);
+  expect(view.text()).toContain('乙账门店');
+  expect(view.text()).not.toContain('合成门店甲');
+  expect(onExpiry).not.toHaveBeenCalled();
 });

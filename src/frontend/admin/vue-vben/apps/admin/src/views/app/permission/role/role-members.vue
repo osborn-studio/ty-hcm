@@ -33,6 +33,7 @@ import {
 import { enterpriseUsers } from '#/api/composables/enterprise-users';
 import { useAuthStore } from '#/stores/authentication.store';
 
+import { vGrantLayer } from '../../access/reason';
 import { editorAllowed, matchesEditor } from '../../opm/user/list/editor';
 import UserBusiness from '../../opm/user/list/user-business.vue';
 import { memberMessages } from './member-messages';
@@ -227,6 +228,11 @@ onBeforeUnmount(() => session.reset());
     :open="true"
     :title="t('title')"
     :width="account ? 600 : 520"
+    :body-style="
+      account
+        ? { display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        : undefined
+    "
     :mask-closable="false"
     :closable="!business?.busy"
     :keyboard="!business?.busy"
@@ -235,6 +241,8 @@ onBeforeUnmount(() => session.reset());
     <!-- 复用用户页原表单，限定当前成员和角色，无需跳转或复制办理逻辑。 -->
     <section
       v-if="account && session.role && canManage"
+      v-grant-layer
+      class="flex min-h-0 flex-1 flex-col"
       data-testid="member-editor"
     >
       <h3 class="mb-4 break-words text-base font-semibold">
@@ -263,20 +271,26 @@ onBeforeUnmount(() => session.reset());
           @close="inspecting = false"
         />
       </div>
-      <UserBusiness
-        :origin="origin"
-        ref="business"
-        :row="account"
-        :roles="[session.role]"
-        :focus-role="session.role"
-        :can-assign="canManage"
-        @denied="session.reset('denied')"
-        @saved="completed"
-        @cancel="account = undefined"
-      />
+      <div
+        data-testid="member-form-scroll"
+        class="min-h-0 flex-1 scroll-pb-6 overflow-y-auto overscroll-contain pr-2"
+      >
+        <UserBusiness
+          :origin="origin"
+          ref="business"
+          :row="account"
+          :roles="[session.role]"
+          :focus-role="session.role"
+          :can-assign="canManage"
+          @denied="session.reset('denied')"
+          @saved="completed"
+          @cancel="account = undefined"
+        />
+      </div>
       <footer
         v-if="!business?.impact"
-        class="bg-card sticky bottom-0 z-10 mt-4 flex justify-end gap-2 border-t py-3"
+        data-testid="member-actions"
+        class="bg-card sticky bottom-0 z-10 mt-4 flex shrink-0 justify-end gap-2 border-t py-3"
       >
         <Button
           data-testid="member-back"

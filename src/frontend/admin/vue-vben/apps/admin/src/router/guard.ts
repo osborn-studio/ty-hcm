@@ -27,6 +27,14 @@ function migrate(path: string) {
     '/app/permission/role',
     '/app/workbench',
   ].filter((p) => findMenuByPath(access.accessMenus, p));
+  // 失权的成员页从历史再次进入时回到仍获权的工作台。
+  if (
+    path === '/app/permission/role' &&
+    access.accessCodes.includes('hcm:books:enabled') &&
+    !paths.includes(path) &&
+    paths.includes('/app/workbench')
+  )
+    return { path: '/app/workbench', replace: true };
   const target = workspaceRedirect(path, access.accessCodes, paths);
   if (target) return { path: target, replace: true };
 }

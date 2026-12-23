@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router';
 import type { Component } from 'vue';
 import {
   computed,
+  nextTick,
   onActivated,
   onDeactivated,
   onMounted,
@@ -48,8 +49,16 @@ import { canEditTree, treeChange } from '../permission/role/definitions';
 import RoleMembers from '../permission/role/role-members.vue';
 import RoleWorkspace from '../permission/role/role-workspace.vue';
 import { canEditUserRole } from './capabilities';
-import { status, useDirectory } from './data';
+import { directoryEmptyMessage, status, useDirectory } from './data';
 import DirectoryGrid from './directory-grid.vue';
+import DrawerDiscard from './drawer-discard.vue';
+import {
+  closeDecision,
+  draftChanged,
+  focusFirst,
+  restoreFocus,
+  useDrawerKeys,
+} from './drawer-layer';
 import { messages } from './locales';
 import { bookUserChange, change, initial } from './model';
 
@@ -91,6 +100,9 @@ const {
   workspace,
   writable,
 } = useDirectory(kind);
+const failureMessage = computed(() =>
+  kind === 'role' && failure.value === 'denied' ? 'deniedRole' : failure.value,
+);
 // 独立权限详情不接受资料草稿，切换候选、离开或收权即清空。
 const inspected = shallowRef<Row>();
 watch([canInspectAccess, rows], ([allowed, current]) => {
@@ -127,7 +139,10 @@ watch([canReview, history], closeReview);
 const selectedRole = shallowRef<Row>();
 // 企业角色详情与通用权限树、成员编辑各用一个独立快照。
 const selectedDefinition = shallowRef<Row>();
+const heading = ref<HTMLElement>();
+let definitionTrigger: HTMLElement | null = null;
 function showDefinition(row: Row = {}) {
+  definitionTrigger = document.activeElement as HTMLElement | null;
   if (
     definitions.value &&
     !failure.value &&
@@ -136,7 +151,9 @@ function showDefinition(row: Row = {}) {
     selectedDefinition.value = row;
 }
 function closeDefinition() {
+  const open = !!selectedDefinition.value;
   selectedDefinition.value = undefined;
+  if (open) void nextTick(() => restoreFocus(definitionTrigger, heading.value));
 }
 watch([canManage, definitions, failure], closeDefinition);
 const canViewMembers = computed(
@@ -169,6 +186,12 @@ const hasTree = ['position', 'user'].includes(kind) && has('org');
 const form = ref<FormInstance>();
 const draft = ref<Row>({});
 const original = shallowRef<Row>({});
+const baseline = shallowRef<Row>({});
+const drawerBody = ref<HTMLElement>();
+const confirming = ref(false);
+let allowClose = false;
+let priorFocus: HTMLElement | null = null;
+let triggerFocus: HTMLElement | null = null;
 // 非本次授权的角色与工作台账号状态只读，不移除原有值。
 const extraFields = computed(() => {
   if (bookRole.value) return { permissionsOnly: true };
@@ -200,23 +223,62 @@ let submitted = '';
 function reset() {
   editingAccount.value = false;
   original.value = {};
+  baseline.value = {};
   draft.value = {};
+  confirming.value = false;
   error.value = '';
   key = '';
   submitted = '';
 }
+
+// 目录抽屉只拦截有稿关闭；保存成功或撤权清场使用受控直关。
+function beforeClose() {
+  if (allowClose) return true;
+  const decision = closeDecision({
+    busy: saving.value || !!userForm.value?.busy,
+    candidate: false,
+    confirming: confirming.value,
+    dirty: !!userForm.value?.dirty || draftChanged(baseline.value, draft.value),
+  });
+  if (decision === 'confirm') {
+    priorFocus = document.activeElement as HTMLElement | null;
+    confirming.value = true;
+  }
+  return decision === 'close';
+}
+function continueEdit() {
+  confirming.value = false;
+  void nextTick(() => priorFocus?.focus());
+}
 const [Drawer, drawer] = useVbenDrawer({
   closeOnClickModal: false,
+  closeOnPressEscape: false,
+  openAutoFocus: false,
   footer: false,
-  onBeforeClose: () => !saving.value && !userForm.value?.busy,
+  onBeforeClose: beforeClose,
   onOpenChange(open) {
-    if (!open) reset();
+    if (open) {
+      void nextTick(() => drawerBody.value && focusFirst(drawerBody.value));
+      return;
+    }
+    reset();
+    void nextTick(() => restoreFocus(triggerFocus, heading.value));
   },
 });
+// 活动层以真实容器为界，确认层有自己的按键处理。
+useDrawerKeys(drawerBody, confirming, () => drawer.close());
+// 明确放弃时绕开重复确认。
+function discard() {
+  allowClose = true;
+  confirming.value = false;
+  drawer.close();
+}
 
 // 编辑前补齐省略的零值。两个独立副本保证取消和掩码比较不受双向绑定影响。
 function edit(row?: Row) {
   if (!writable.value || saving.value) return;
+  allowClose = false;
+  triggerFocus = document.activeElement as HTMLElement | null;
   if (definitions.value && !row) return showDefinition();
   if (bookRole.value && !canEditTree(row)) return;
   reset();
@@ -227,6 +289,7 @@ function edit(row?: Row) {
   if (!row && kind === 'position' && branch.value)
     base.orgUnitId = branch.value;
   original.value = row ? structuredClone(base) : {};
+  baseline.value = structuredClone(base);
   draft.value = structuredClone(base);
   editingAccount.value = enterpriseUser.value;
   drawer.open();
@@ -282,6 +345,7 @@ async function submit() {
 
 // 本人身份或管理权限变化时退出旧会话，其余场景按当前权限回读列表。
 async function saved(release = false) {
+  allowClose = true;
   drawer.close();
   message.success(t('done'));
   if (release) return auth.logout(false);
@@ -314,12 +378,16 @@ async function save() {
 watch(writable, (ok) => {
   if (!ok) {
     editingAccount.value = false;
+    confirming.value = false;
+    allowClose = true;
     drawer.close();
   }
 });
 onDeactivated(() => {
   if (editingAccount.value) {
     editingAccount.value = false;
+    confirming.value = false;
+    allowClose = true;
     drawer.close();
   }
 });
@@ -373,7 +441,9 @@ onActivated(() => {
       class="bg-card flex h-full min-h-[420px] flex-col rounded-lg p-5"
     >
       <header class="mb-5 flex flex-wrap items-center gap-3">
-        <h2 class="text-lg font-semibold">{{ t(kind) }}</h2>
+        <h2 ref="heading" class="text-lg font-semibold" tabindex="-1">
+          {{ t(kind) }}
+        </h2>
         <RouterLink
           v-if="originId && kind !== 'org' && !failure && !loading && related"
           class="text-primary"
@@ -464,7 +534,7 @@ onActivated(() => {
         show-icon
         :data-testid="failure === 'denied' ? 'no-access' : 'load-error'"
         :type="failure === 'denied' ? 'warning' : 'error'"
-        :message="t(failure)"
+        :message="t(failureMessage)"
       >
         <template #action>
           <Button v-if="businessDay" data-testid="org-today" @click="observe()">
@@ -507,9 +577,28 @@ onActivated(() => {
             v-if="!loading && rows.length === 0"
             class="my-auto"
             data-testid="empty"
-            :description="t('empty')"
-          />
-          <div v-show="rows.length > 0" class="min-h-0 flex-1">
+            :description="
+              t(directoryEmptyMessage(!!keyword.trim(), !!history?.limited))
+            "
+          >
+            <Button
+              v-if="keyword.trim()"
+              data-testid="clear-filter"
+              @click="
+                keyword = '';
+                load();
+              "
+            >
+              {{ t('clearFilter') }}
+            </Button>
+          </Empty>
+          <!-- 受限空树只保留已有联系说明，零行时不显示组织详情。 -->
+          <div
+            v-show="
+              rows.length > 0 || (!loading && !failure && history?.limited)
+            "
+            class="min-h-0 flex-1"
+          >
             <OrgPanel
               :tree="history"
               v-if="history"
@@ -613,51 +702,68 @@ onActivated(() => {
       class="w-[560px] max-w-full"
       :title="t(kind + (original.id ? 'Edit' : 'Add'))"
     >
-      <Form ref="form" layout="vertical" :model="draft" :disabled="saving">
-        <component
-          v-if="!userForm?.impact"
-          :is="fields"
-          v-model="draft"
-          :options="options"
-          v-bind="extraFields"
-        />
-      </Form>
-      <UserBusiness
-        v-if="editingAccount && enterpriseUser"
-        ref="userForm"
-        :row="original"
-        :orgs="options.org"
-        :positions="options.position"
-        :roles="options.role"
-        :can-assign="members.writable"
-        @denied="clear('denied')"
-        @saved="saved"
-        @cancel="drawer.close()"
-      />
-      <Alert
-        v-if="error"
-        class="mb-3"
-        type="error"
-        :message="error"
-        show-icon
-      />
-      <footer
-        v-if="!userForm?.impact"
-        class="bg-card sticky bottom-0 z-10 flex justify-end gap-2 border-t py-3"
-      >
-        <Button data-testid="cancel" :disabled="saving" @click="drawer.close()">
-          {{ t('cancel') }}
-        </Button>
-        <Button
-          data-testid="save"
-          :disabled="userForm?.loading || userForm?.busy"
-          type="primary"
-          :loading="saving"
-          @click="save"
+      <div ref="drawerBody" class="relative" data-testid="directory-body">
+        <div
+          data-testid="directory-form-scroll"
+          class="max-h-[calc(100dvh-12rem)] min-h-0 scroll-pb-6 overflow-y-auto overscroll-contain pr-2"
         >
-          {{ t(userForm?.sensitive ? 'previewUser' : 'save') }}
-        </Button>
-      </footer>
+          <Form ref="form" layout="vertical" :model="draft" :disabled="saving">
+            <component
+              v-if="!userForm?.impact"
+              :is="fields"
+              v-model="draft"
+              :options="options"
+              v-bind="extraFields"
+            />
+          </Form>
+          <UserBusiness
+            v-if="editingAccount && enterpriseUser"
+            ref="userForm"
+            :row="original"
+            :orgs="options.org"
+            :positions="options.position"
+            :roles="options.role"
+            :can-assign="members.writable"
+            @denied="clear('denied')"
+            @saved="saved"
+            @cancel="drawer.close()"
+          />
+          <Alert
+            v-if="error"
+            class="mb-3 scroll-mb-24"
+            type="error"
+            :message="error"
+            show-icon
+          />
+        </div>
+        <footer
+          v-if="!userForm?.impact"
+          data-testid="directory-actions"
+          class="bg-card sticky bottom-0 z-10 flex shrink-0 justify-end gap-2 border-t py-3"
+        >
+          <Button
+            data-testid="cancel"
+            :disabled="saving"
+            @click="drawer.close()"
+          >
+            {{ t('cancel') }}
+          </Button>
+          <Button
+            data-testid="save"
+            :disabled="userForm?.loading || userForm?.busy"
+            type="primary"
+            :loading="saving"
+            @click="save"
+          >
+            {{ t(userForm?.sensitive ? 'previewUser' : 'save') }}
+          </Button>
+        </footer>
+        <DrawerDiscard
+          :open="confirming"
+          @continue="continueEdit"
+          @discard="discard"
+        />
+      </div>
     </Drawer>
   </Page>
 </template>

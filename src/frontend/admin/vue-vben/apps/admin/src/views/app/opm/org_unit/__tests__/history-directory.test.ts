@@ -193,3 +193,41 @@ it('分支只读使用独立读取，拒绝后不回退通用或管理目录', a
   expect(service.directory).not.toHaveBeenCalled();
   app.unmount();
 });
+
+it('受限只读的历史日只传 visible-tree，不降级管理树补查', async () => {
+  access.accessCodes = ['hcm:books:enabled', 'directory:org:read'];
+  service.visible.mockRejectedValue({ code: 403 });
+  const { app, directory } = host();
+  await directory.observe('2026-01-15');
+  expect(service.visible).toHaveBeenCalledWith({ day: '2026-01-15' });
+  expect(directory.failure.value).toBe('denied');
+  expect(service.tree).not.toHaveBeenCalled();
+  expect(service.directory).not.toHaveBeenCalled();
+  app.unmount();
+});
+
+// 普通只读账号只拿今天，历史请求被拒绝后连同旧计数和候选一起清除。
+it('普通 HR 今日、历史拒绝且不补查', async () => {
+  access.accessCodes = grants.slice(0, 2);
+  service.visible
+    .mockResolvedValueOnce({
+      ...snapshot,
+      day: snapshot.today,
+      limited: true,
+      historyAllowed: false,
+      leadersVisible: false,
+    })
+    .mockRejectedValueOnce({ code: 403 });
+  const { app, directory } = host();
+  await directory.load();
+  expect(directory.rows.value).toHaveLength(3);
+  await directory.observe(snapshot.day);
+  expect(service.visible).toHaveBeenLastCalledWith({ day: snapshot.day });
+  expect(directory.failure.value).toBe('denied');
+  expect(directory.options.value.org).toEqual([]);
+  expect(directory.roots.value).toBe('0');
+  expect(directory.total.value.size).toBe(0);
+  expect(service.tree).not.toHaveBeenCalled();
+  expect(service.directory).not.toHaveBeenCalled();
+  app.unmount();
+});

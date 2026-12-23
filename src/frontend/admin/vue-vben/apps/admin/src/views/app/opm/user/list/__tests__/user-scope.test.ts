@@ -14,7 +14,11 @@ import {
 
 const row = { id: 7, version: '1001', roleIds: [4, 15] };
 const account = { ...row, personKey: 'staff', version: '28', status: 'NORMAL' };
-const editor = { account, guardVersion: '42' };
+const editor = {
+  account,
+  context: { bookId: '1', timeZone: 'Asia/Shanghai', evaluatedAt: '' },
+  guardVersion: '42',
+};
 const until = '2098-01-01T00:00:00Z';
 const item = {
   id: 'read',
@@ -31,7 +35,7 @@ const item = {
   usable: true,
 };
 const view: HcmAllocationView = {
-  context: undefined,
+  context: { bookId: '1', timeZone: 'Asia/Shanghai', evaluatedAt: '' },
   guardVersion: '42',
   roleId: 15,
   roleName: '管理层',
@@ -124,7 +128,7 @@ it('关联时通用角色与多项业务分配同送，业务角色只进入 all
     reason: '入职',
     allocations: [entry],
   };
-  const fresh = { guardVersion: '42' };
+  const fresh = { context: view.context, guardVersion: '42' };
   expect(editorIssue(fresh, intent)).toBeUndefined();
   const input = bookUserChange(
     {},

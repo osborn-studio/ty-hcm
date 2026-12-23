@@ -3,6 +3,7 @@ import type { MakeErrorMessageFn, ResponseInterceptorConfig } from './types';
 
 import axios from 'axios';
 
+import { bookEpoch } from '../../stores/book-epoch';
 import { getDefaultErrorMsg } from './utils';
 
 /**
@@ -31,6 +32,14 @@ export const authenticateResponseInterceptor = ({
   return {
     rejected: async (error) => {
       const { config, response } = error;
+      // 已失效请求不参与续期和重新登录。
+      if (
+        config?.signal?.aborted ||
+        !bookEpoch.current() ||
+        (config?.bookRotation &&
+          config.bookRotation !== bookEpoch.capture()?.rotation)
+      )
+        throw new axios.CanceledError();
 
       // 判断是否为 401 认证错误：HTTP 401 或业务层 code=401
       const isHttp401 = response?.status === 401;
@@ -56,7 +65,7 @@ export const authenticateResponseInterceptor = ({
       const isLoginRequest =
         config.url?.includes('/login') && !isRefreshTokenRequest;
 
-      if (isLoginRequest) {
+      if (isLoginRequest || bookEpoch.capture()?.pending) {
         throw error;
       }
 
@@ -75,10 +84,22 @@ export const authenticateResponseInterceptor = ({
         });
       }
 
+      // 首项和等待队列都必须仍属于原选择。
+      const choice = bookEpoch.capture()?.choice;
+      const expired = () =>
+        config.signal?.aborted ||
+        !bookEpoch.current() ||
+        bookEpoch.capture()?.choice !== choice ||
+        bookEpoch.capture()?.pending;
+
       // 如果正在刷新 token，则将请求加入队列，等待刷新完成
       if (client.isRefreshing) {
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
           client.refreshTokenQueue.push((newToken: string) => {
+            if (!newToken || expired())
+              return reject(new axios.CanceledError());
+            config.acceptRenewal?.();
+            config.__isRetryRequest = true;
             config.headers.Authorization = formatToken(newToken);
             resolve(client.request(config.url, { ...config }));
           });
@@ -95,6 +116,7 @@ export const authenticateResponseInterceptor = ({
 
         // doRefreshToken 返回空字符串说明刷新已失败（refreshToken 内部 catch 了错误），
         // 此时 reauthenticate 已被执行，不应继续用空 token 重试原始请求
+        if (expired()) throw new axios.CanceledError();
         if (!newToken) {
           throw new Error('Refresh token returned empty');
         }
@@ -104,12 +126,19 @@ export const authenticateResponseInterceptor = ({
         // 清空队列
         client.refreshTokenQueue = [];
 
+        config.acceptRenewal?.();
         return client.request(error.config.url, { ...error.config });
       } catch {
         // 如果刷新 token 失败，处理错误（如强制登出或跳转登录页面）
         client.refreshTokenQueue.forEach((callback) => callback(''));
         client.refreshTokenQueue = [];
 
+        if (
+          expired() ||
+          (config.bookRotation &&
+            config.bookRotation !== bookEpoch.capture()?.rotation)
+        )
+          throw new axios.CanceledError();
         // 不输出异常对象中的请求头和请求正文。
         console.error('[RequestClient] AUTH_REFRESH_FAILED');
 

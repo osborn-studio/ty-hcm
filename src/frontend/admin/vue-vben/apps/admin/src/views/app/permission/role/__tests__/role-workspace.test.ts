@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import DefinitionEditor from '../definition-editor.vue';
 import RoleWorkspace from '../role-workspace.vue';
 
 vi.mock('@vben/locales', () => ({
@@ -159,6 +160,32 @@ describe('holo 角色详情', () => {
     );
     view.unmount();
   });
+
+  it('角色配置有稿取消先确认，继续保留输入，放弃才关闭且全程零写', async () => {
+    const view = mount(RoleWorkspace, {
+      props: { row, writable: true },
+      global,
+    });
+    await flushPromises();
+    await view.get('[data-role-action="COPY"]').trigger('click');
+    await view.get('[data-testid="role-name"]').setValue('门店培训专员');
+    await view.get('[data-testid="role-description"]').setValue('负责培训');
+    view.getComponent(DefinitionEditor).vm.$emit('cancel');
+    await view.vm.$nextTick();
+    expect(view.get('[data-testid="drawer-discard"]').isVisible()).toBe(true);
+    expect(view.emitted('close')).toBeUndefined();
+    await view.get('[data-testid="drawer-continue"]').trigger('click');
+    expect(
+      view.get<HTMLInputElement>('[data-testid="role-name"]').element.value,
+    ).toBe('门店培训专员');
+    view.getComponent(DefinitionEditor).vm.$emit('cancel');
+    await view.vm.$nextTick();
+    await view.get('[data-testid="drawer-discard-confirm"]').trigger('click');
+    expect(view.emitted('close')).toHaveLength(1);
+    expect(service.ApplyDefinition).not.toHaveBeenCalled();
+    expect(service.ApplyTemplate).not.toHaveBeenCalled();
+    view.unmount();
+  });
 });
 
 // 目录与跨账套模板分别核准，模板错误不能抹去目录，也不能伪装成已核实的空权限。
@@ -200,4 +227,22 @@ it('没有可见的核准账套时不得声称业务权限为空', async () => {
   expect(view.text()).toContain('emptyCatalog');
   expect(view.text()).not.toContain('emptyRules');
   view.unmount();
+});
+
+// 外部 Select 脱离当前抽屉时不能拦截本层取消。
+it('角色首焦点和其他实例的弹层互不干扰', async () => {
+  const other = document.createElement('div');
+  other.className = 'ant-select-dropdown';
+  document.body.append(other);
+  const view = mount(RoleWorkspace, {
+    attachTo: document.body,
+    global,
+    props: { writable: true },
+  });
+  await flushPromises();
+  expect(view.element.contains(document.activeElement)).toBe(true);
+  await view.get('[data-testid="role-cancel"]').trigger('click');
+  expect(view.emitted('close')).toHaveLength(1);
+  view.unmount();
+  other.remove();
 });

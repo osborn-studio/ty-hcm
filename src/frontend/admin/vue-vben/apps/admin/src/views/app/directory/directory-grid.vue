@@ -74,7 +74,7 @@ const labels: Record<string, keyof DirectoryOptions> = {
 
 // 短字段固定最小宽度，名称列优先占用空间。
 function width(field: string) {
-  if (field === 'actions' && props.inspectUser) return 170;
+  if (field === 'actions' && props.inspectUser) return 190;
   if (field === 'orgPath') return 260;
   if (field === 'orgPeriod') return 255;
   if (field === 'actions' && props.businessTree) return 144;
@@ -84,8 +84,8 @@ function width(field: string) {
   if (field === 'actions' && props.business)
     return props.resource === 'role' ? 260 : 200;
   if (field === 'actions' && props.members) return 155;
+  if (field === 'actions') return 116;
   return [
-    'actions',
     'headcount',
     'memberIds',
     'permissionIds',
@@ -110,6 +110,14 @@ function columns(): VxeGridProps<Row>['columns'] {
     ),
     field,
     treeNode: tree && index === 0,
+    // 常用操作固定在右侧，名称列保留独立换行空间。
+    // 名称按实际行高换行，避免全局省略配置裁切多行。
+    showOverflow:
+      index === 0 && ['position', 'user'].includes(props.resource)
+        ? false
+        : undefined,
+    fixed: field === 'actions' ? 'right' : undefined,
+    width: field === 'actions' ? width(field) : undefined,
     minWidth: index === 0 ? 200 : width(field),
     align: index === 0 ? 'left' : 'center',
     slots: { default: ['actions', 'status'].includes(field) ? field : 'entry' },
@@ -149,7 +157,9 @@ function edit(id: number) {
 const [Grid, api] = useVbenVxeGrid({
   gridOptions: {
     columns: columns(),
-    rowConfig: { isHover: true, keyField: 'id' },
+    // 仅平面岗位和用户列表需要长名称自适应行高。
+    showOverflow: !['position', 'user'].includes(props.resource),
+    rowConfig: { isHover: true, keyField: 'id', useKey: true },
     pagerConfig: { enabled: false },
     toolbarConfig: { enabled: false },
     proxyConfig: { enabled: false },
@@ -183,7 +193,28 @@ watch(() => props.rows, display, { flush: 'post' });
 </script>
 <template>
   <Grid>
-    <template #entry="{ row, column }">{{ cell(row, column.field) }}</template>
+    <template #entry="{ row, column }">
+      <span
+        :key="row.id"
+        class="focus-visible:outline-primary block whitespace-normal break-words focus-visible:rounded-sm focus-visible:outline-2"
+        :data-testid="
+          column.field === names[resource][0] ? 'directory-name' : undefined
+        "
+        :tabindex="column.field === names[resource][0] ? 0 : undefined"
+        :title="
+          column.field === names[resource][0]
+            ? String(cell(row, column.field))
+            : undefined
+        "
+        :aria-label="
+          column.field === names[resource][0]
+            ? String(cell(row, column.field))
+            : undefined
+        "
+      >
+        {{ cell(row, column.field) }}
+      </span>
+    </template>
     <template #status="{ row }">
       <Tag
         v-if="definitions"

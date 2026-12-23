@@ -7,7 +7,15 @@ import type { TemplateAction } from './template';
 import type { HcmRole } from '#/api';
 import type { RoleTemplate } from '#/api/composables/enterprise-roles';
 
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 
 import { useI18n } from '@vben/locales';
 
@@ -23,6 +31,12 @@ import {
 
 import { enterpriseRoles } from '#/api/composables/enterprise-roles';
 
+import DrawerDiscard from '../../directory/drawer-discard.vue';
+import {
+  closeDecision,
+  focusFirst,
+  useDrawerKeys,
+} from '../../directory/drawer-layer';
 import DefinitionEditor from './definition-editor.vue';
 import { messages } from './definition-messages';
 import { lifecycle } from './definitions';
@@ -69,6 +83,51 @@ const baseNames = computed(
 const loading = ref(false);
 const issue = ref('');
 let sequence = 0;
+const childBusy = ref(false);
+const childDirty = ref(false);
+const confirming = ref(false);
+const workspace = ref<HTMLElement>();
+let priorFocus: HTMLElement | null = null;
+
+// 关闭只保护当前编辑子件；详情和未改表单维持原直接退出。
+function requestClose() {
+  const decision = closeDecision({
+    busy: childBusy.value,
+    candidate: false,
+    confirming: confirming.value,
+    dirty: childDirty.value,
+  });
+  if (['blocked', 'candidate', 'continue'].includes(decision)) return;
+  if (decision === 'confirm') {
+    priorFocus = document.activeElement as HTMLElement | null;
+    confirming.value = true;
+    return;
+  }
+  emit('close');
+}
+
+// 继续编辑恢复原焦点，明确放弃才释放父子草稿。
+function continueEdit() {
+  confirming.value = false;
+  void nextTick(() => priorFocus?.focus());
+}
+function discard() {
+  confirming.value = false;
+  childDirty.value = false;
+  emit('close');
+}
+// 活动层以真实容器为界，确认层有自己的按键处理。
+useDrawerKeys(workspace, confirming, requestClose);
+watch([action, mode], () => {
+  childDirty.value = false;
+  confirming.value = false;
+});
+
+// 异步载入详情和切换编辑表单后，焦点跟随实际内容。
+watch([loading, action, mode], async () => {
+  await nextTick();
+  if (!loading.value && workspace.value) focusFirst(workspace.value);
+});
 
 // 每次进入详情和新草稿时回读。绝不将原目录版本作为业务版本。
 async function read(row: HcmRole, original?: HcmRole) {
@@ -165,9 +224,11 @@ onBeforeUnmount(() => {
     :width="640"
     :title="t(row ? 'roleDetail' : 'CREATE')"
     :mask-closable="false"
-    @close="emit('close')"
+    :keyboard="false"
+    :autofocus="false"
+    @close="requestClose"
   >
-    <section data-testid="role-workspace">
+    <section ref="workspace" class="relative" data-testid="role-workspace">
       <Spin v-if="loading" />
       <Alert
         v-else-if="
@@ -184,7 +245,9 @@ onBeforeUnmount(() => {
         :source="source?.role"
         @saved="created"
         @denied="emit('denied')"
-        @cancel="emit('close')"
+        @cancel="requestClose"
+        @dirty="childDirty = $event"
+        @busy="childBusy = $event"
       />
       <TemplateEditor
         v-else-if="mode && data && writable"
@@ -193,7 +256,9 @@ onBeforeUnmount(() => {
         :source="source"
         @saved="finish"
         @denied="emit('denied')"
-        @cancel="emit('close')"
+        @cancel="requestClose"
+        @dirty="childDirty = $event"
+        @busy="childBusy = $event"
       />
       <!-- 详情和历史只依赖当前授权内的模板，不根据角色名称决定权限。 -->
       <template v-else-if="role">
@@ -369,6 +434,11 @@ onBeforeUnmount(() => {
           </Collapse>
         </template>
       </template>
+      <DrawerDiscard
+        :open="confirming"
+        @continue="continueEdit"
+        @discard="discard"
+      />
     </section>
   </Drawer>
 </template>
