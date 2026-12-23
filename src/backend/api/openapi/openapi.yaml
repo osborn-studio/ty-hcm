@@ -710,6 +710,81 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/exports/create:
+        post:
+            tags:
+                - EnterprisePersonnel
+            description: 创建当前结果或正式工资名册的导出批次。
+            operationId: EnterprisePersonnel_CreatePersonnelExport
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelExportRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelExportReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/exports/download:
+        post:
+            tags:
+                - EnterprisePersonnel
+            description: 核对原批次版本和摘要后领取导出文件。
+            operationId: EnterprisePersonnel_DownloadPersonnelExport
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelExportDownloadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelImportFileReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/exports/progress:
+        post:
+            tags:
+                - EnterprisePersonnel
+            description: 按原受理幂等号查询导出批次进度。
+            operationId: EnterprisePersonnel_PersonnelExportProgress
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelExportQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelExportReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/imports/confirm:
         post:
             tags:
@@ -4096,6 +4171,11 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/PersonnelCapability'
+                rosterEntries:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelRosterEntry'
+                    description: 版本 1 的完整名册来源，不能用于推断具体人员范围。
             description: 仅供入口展示，实际查询、审批及下载必须分别重新核验。
         PersonnelCapability:
             type: object
@@ -4235,6 +4315,87 @@ components:
                 requestId:
                     type: string
             description: 离职申请仅引用核准件，最后工作日计入在册。
+        PersonnelExportDownloadRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                    description: 创建导出时使用的受理幂等号。
+                batchId:
+                    type: string
+                    description: 原受理返回的导出批次号。
+                version:
+                    type: string
+                    description: 原受理签发的文件版本，领取时不得变更。
+                digest:
+                    type: string
+                    description: 原受理签发的文件摘要。
+            description: 领取文件必须核对原批次、原版本和原摘要。
+        PersonnelExportQuery:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                    description: 创建导出时使用的受理幂等号。
+            description: 按原受理幂等号回查导出批次。
+        PersonnelExportReply:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                    description: 创建导出时使用的受理幂等号。
+                batchId:
+                    type: string
+                    description: 导出批次号。
+                state:
+                    type: string
+                    description: 导出批次状态代码。
+                kind:
+                    type: string
+                    description: 导出类型：EXPORT 或 PAYROLL。
+                version:
+                    type: string
+                    description: 签发文件版本。
+                digest:
+                    type: string
+                    description: 签发文件摘要。
+                generatedAt:
+                    type: string
+                    description: 文件生成时点，RFC3339 格式。
+                expiresAt:
+                    type: string
+                    description: 临时文件失效时点，RFC3339 格式。
+                issue:
+                    type: string
+                    description: 受控问题代码，不含隐藏资料。
+                rows:
+                    type: integer
+                    description: 导出数据行数。
+                    format: uint32
+            description: 返回导出批次状态、签发版本及受控问题。
+        PersonnelExportRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                    description: 客户端受理幂等号。
+                kind:
+                    type: string
+                    description: 导出类型：EXPORT 为当前结果，PAYROLL 为正式工资名册。
+                roster:
+                    allOf:
+                        - $ref: '#/components/schemas/PersonnelRosterQuery'
+                    description: 普通名册预览查询，仅 EXPORT 填写并携带预览快照。
+                payroll:
+                    allOf:
+                        - $ref: '#/components/schemas/PersonnelPayrollQuery'
+                    description: 工资名册预览查询，仅 PAYROLL 填写并携带预览快照。
+                fields:
+                    type: array
+                    items:
+                        type: string
+                    description: 仅普通名册可选择字段，且不得超出原获准字段。
+            description: 导出请求按类型只携带一种预览查询及其快照，签发时重新核验原范围和字段。
         PersonnelFtePeriod:
             type: object
             properties:
@@ -4644,6 +4805,18 @@ components:
                 correctedNumber:
                     type: string
             description: 身份更正仅返回获权对象的稳定引用和逐项前后依据。
+        PersonnelRosterEntry:
+            type: object
+            properties:
+                action:
+                    type: string
+                objectId:
+                    type: string
+                until:
+                    type: string
+                groupRestricted:
+                    type: boolean
+            description: 每份可见名册授权独立报告其有效期限。
         PersonnelRosterItem:
             type: object
             properties:
@@ -4690,6 +4863,9 @@ components:
                     type: string
                 appliedAt:
                     type: string
+                cardTail:
+                    type: string
+                    description: 仅同一获权详情返回独立签认的预掩码银行尾号。
             description: 结果只在同一快照内可用，未获原文权时不提供原值键。
         PersonnelRosterQuery:
             type: object
@@ -4990,6 +5166,8 @@ components:
                     type: string
                 icon:
                     type: string
+                hideInMenu:
+                    type: boolean
         Routes:
             type: object
             properties:

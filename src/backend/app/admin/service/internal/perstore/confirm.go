@@ -34,11 +34,18 @@ func (q Lookup) ConfirmNew(ctx context.Context, tx *ent.Tx, revision int64) (*en
 	return s.confirm(ctx, tx, revision)
 }
 
-// confirm 只接受没有候选的新人，或完全一致的本次事务重放。
+// confirm 只接受无候选新人、独立核准同名异人或完全一致的本次事务重放。
 func (s sourceSnapshot) confirm(ctx context.Context, tx *ent.Tx, revision int64) (*ent.HcmPerPerson, error) {
 	hits, err := s.lookup(ctx, tx.Client())
 	if err != nil {
 		return nil, err
+	}
+	// 同名弱候选须在企业锁内重新核验独立批准，再按新人取号。
+	if hits.outcome == "CANDIDATES" {
+		if err = s.distinctAllowed(ctx, tx.Client(), hits); err != nil {
+			return nil, err
+		}
+		return s.create(ctx, tx, revision)
 	}
 	if hits.outcome != "NONE" {
 		return s.replay(hits, revision)

@@ -173,6 +173,10 @@ func (x *rosterSession) detail(t *api.PersonnelRosterTarget) (*api.PersonnelRost
 	if row == nil {
 		return nil, roles.ErrForbidden
 	}
+	// 只有已核当前快照的可见详情才能追加卡尾投影。
+	if err := x.projectCard(row); err != nil {
+		return nil, err
+	}
 	return x.page(t.Key)
 }
 

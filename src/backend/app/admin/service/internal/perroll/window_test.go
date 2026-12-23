@@ -12,37 +12,57 @@ var openFebruary = Window{From: "2028-02-01"}
 // closedFebruary 是 2028 年 2 月整月的有限切片。
 var closedFebruary = Window{From: "2028-02-01", Until: "2028-03-01"}
 
+// wholeFebruary 是来源不切分时期望的整月单片结果。
+var wholeFebruary = []Window{closedFebruary}
+
 // monthCase 描述一个自然月的工资月、账套时区和期望窗口。
 type monthCase struct {
-	name  string // 场景名称
-	month string // 工资月
-	zone  string // 账套时区
-	want  Window // 期望的半开窗口
+	// name 是场景名称。
+	name string
+	// month 是工资月。
+	month string
+	// zone 是账套时区。
+	zone string
+	// want 是期望的半开窗口，非法输入场景不用。
+	want Window
 }
 
 // sliceCase 描述一次切片的月份、任职段、来源和期望结果。
 type sliceCase struct {
-	name    string   // 场景名称
-	month   string   // 工资月
-	segment Window   // 任职段，空止日表示持续
-	bounds  []Window // 全部来源的起止日
-	want    []Window // 期望切片，按日期升序，nil 表示期望为空
+	// name 是场景名称。
+	name string
+	// month 是工资月。
+	month string
+	// segment 是任职段，空止日表示持续。
+	segment Window
+	// bounds 是全部来源的起止日。
+	bounds []Window
+	// want 是期望切片，按日期升序，nil 表示期望为空。
+	want []Window
 }
 
 // primaryCase 描述一次应通过的主核算判定。
 type primaryCase struct {
-	name string // 场景名称
-	part Window // 待核对的切片
-	rows []Book // 账套行，顺序不保证
-	want int64  // 期望的唯一主核算账套编号
+	// name 是场景名称。
+	name string
+	// part 是待核对的切片。
+	part Window
+	// rows 是账套行，顺序不保证。
+	rows []Book
+	// want 是期望的唯一主核算账套编号。
+	want int64
 }
 
 // primaryErrorCase 描述一个应被拒绝的主核算判定。
 type primaryErrorCase struct {
-	name string // 场景名称
-	part Window // 待核对的切片
-	rows []Book // 账套行
-	want error  // 期望的错误分类
+	// name 是场景名称。
+	name string
+	// part 是待核对的切片。
+	part Window
+	// rows 是账套行。
+	rows []Book
+	// want 是期望的错误分类。
+	want error
 }
 
 // checkMonthBoundary 核对自然月窗口的首日和下月首日。
@@ -89,6 +109,7 @@ func assertSliceInvalid(t *testing.T, tc sliceCase) {
 func sliceParts(t *testing.T, month string, segment Window, bounds []Window) []Window {
 	t.Helper()
 	got, err := Parts(month, segment, bounds)
+	// 样例切片不应失败，失败即终止当前测试。
 	if err != nil {
 		t.Fatalf("Parts(%q, %+v, %+v) error = %v", month, segment, bounds, err)
 	}
@@ -128,13 +149,16 @@ func assertPrimaryError(t *testing.T, tc primaryErrorCase) {
 // monthBoundaryCases 返回含闰年、跨年、夏令时和海外日历的自然月场景。
 func monthBoundaryCases() []monthCase {
 	return []monthCase{
+		// 平闰年与大小月决定下月首日，闰日落在月内。
 		{name: "上海闰年二月含闰日且止于三月一日", month: "2028-02", zone: "Asia/Shanghai", want: Window{From: "2028-02-01", Until: "2028-03-01"}},
 		{name: "上海平年二月止于三月一日", month: "2027-02", zone: "Asia/Shanghai", want: Window{From: "2027-02-01", Until: "2027-03-01"}},
 		{name: "三十一天月份", month: "2028-01", zone: "Asia/Shanghai", want: Window{From: "2028-01-01", Until: "2028-02-01"}},
 		{name: "三十天月份", month: "2028-11", zone: "Asia/Shanghai", want: Window{From: "2028-11-01", Until: "2028-12-01"}},
+		// 跨年与海外日历都按当地日期起算，不随时区偏移改变月界。
 		{name: "十二月跨年", month: "2028-12", zone: "Asia/Shanghai", want: Window{From: "2028-12-01", Until: "2029-01-01"}},
 		{name: "UTC+14 海外日历按当地日期起算", month: "2028-02", zone: "Pacific/Kiritimati", want: Window{From: "2028-02-01", Until: "2028-03-01"}},
 		{name: "UTC-11 海外日历跨年按当地日期收尾", month: "2028-12", zone: "Pacific/Pago_Pago", want: Window{From: "2028-12-01", Until: "2029-01-01"}},
+		// 夏令时切换和最小正年份都不改变首末日。
 		{name: "夏令时开始月不受月中切换影响", month: "2028-03", zone: "America/New_York", want: Window{From: "2028-03-01", Until: "2028-04-01"}},
 		{name: "夏令时结束月不受月末切换影响", month: "2028-10", zone: "Europe/London", want: Window{From: "2028-10-01", Until: "2028-11-01"}},
 		{name: "最小正年份", month: "0001-01", zone: "UTC", want: Window{From: "0001-01-01", Until: "0001-02-01"}},
@@ -143,15 +167,30 @@ func monthBoundaryCases() []monthCase {
 
 // monthInvalidCases 返回应被拒绝的月份与时区组合。
 func monthInvalidCases() []monthCase {
+	// 月份格式与时区名称的非法输入归入同一张拒绝清单。
+	return append(monthInvalidMonthCases(), monthInvalidZoneCases()...)
+}
+
+// monthInvalidMonthCases 返回格式、范围或补零不合规的月份。
+func monthInvalidMonthCases() []monthCase {
 	return []monthCase{
+		// 空值、补零和范围不合规的月份一律拒绝。
 		{name: "空月份", month: "", zone: "Asia/Shanghai"},
 		{name: "月份未补零", month: "2028-2", zone: "Asia/Shanghai"},
 		{name: "月份超出范围", month: "2028-13", zone: "Asia/Shanghai"},
 		{name: "月份为零", month: "2028-00", zone: "Asia/Shanghai"},
+		// 夹带日期、零年、越界年份和首尾空格同样不是严格 YYYY-MM。
 		{name: "月份夹带日期", month: "2028-02-01", zone: "Asia/Shanghai"},
 		{name: "零年", month: "0000-01", zone: "Asia/Shanghai"},
 		{name: "下月首日超出四位年份", month: "9999-12", zone: "Asia/Shanghai"},
 		{name: "月份含前导空格", month: " 2028-02", zone: "Asia/Shanghai"},
+	}
+}
+
+// monthInvalidZoneCases 返回空名称、本机别名和无法解析的时区。
+func monthInvalidZoneCases() []monthCase {
+	return []monthCase{
+		// 空名称、本机别名、未知、大小写不符和首尾空格都不得回退为可用时区。
 		{name: "空时区", month: "2028-02", zone: ""},
 		{name: "本机时区别名", month: "2028-02", zone: "Local"},
 		{name: "未知时区", month: "2028-02", zone: "Mars/Olympus"},
@@ -187,43 +226,80 @@ func countSliceRows(t *testing.T, segments, bounds []Window) int {
 
 // partCutCases 返回按来源起止日切片的边界场景，月份均为 2028 年 2 月。
 func partCutCases() []sliceCase {
-	whole := []Window{{From: "2028-02-01", Until: "2028-03-01"}}
+	// 来源起止日决定的边界和任职段形状决定的裁剪归入同一张清单。
+	return append(partBoundCutCases(), partSegmentCutCases()...)
+}
+
+// partBoundCutCases 返回由来源起止日决定边界的切片场景。
+func partBoundCutCases() []sliceCase {
 	return []sliceCase{
-		{name: "无来源时整月为一片", month: "2028-02", segment: openFebruary, want: whole},
-		{name: "空来源列表同样不切", month: "2028-02", segment: openFebruary, bounds: []Window{}, want: whole},
+		// 没有来源时整月保持一片。
+		{name: "无来源时整月为一片", month: "2028-02", segment: openFebruary, want: wholeFebruary},
+		{name: "空来源列表同样不切", month: "2028-02", segment: openFebruary, bounds: []Window{}, want: wholeFebruary},
+		// 全部来源的起止日都参与切分，乱序和重复的切点只保留一份。
 		{name: "按全部来源起止日切开并排序去重", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-02-25"}, {From: "2028-02-01", Until: "2028-02-16"}, {From: "2028-02-16"}, {From: "2028-02-25", Until: "2028-03-01"}}, want: []Window{{From: "2028-02-01", Until: "2028-02-16"}, {From: "2028-02-16", Until: "2028-02-25"}, {From: "2028-02-25", Until: "2028-03-01"}}},
-		{name: "与月界重合的起止日不产生零长切片", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-01-01", Until: "2028-02-01"}, {From: "2028-03-01"}}, want: whole},
-		{name: "月份之外的来源起止日不参与切片", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-01-05", Until: "2028-01-10"}, {From: "2028-03-05", Until: "2028-03-10"}}, want: whole},
+		// 与月界重合或落在月份之外的起止日不产生零长切片或多余边界。
+		{name: "与月界重合的起止日不产生零长切片", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-01-01", Until: "2028-02-01"}, {From: "2028-03-01"}}, want: wholeFebruary},
+		{name: "月份之外的来源起止日不参与切片", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-01-05", Until: "2028-01-10"}, {From: "2028-03-05", Until: "2028-03-10"}}, want: wholeFebruary},
+		// 来源之间夹出的单日和任职段内部的切点都保留为独立切片。
 		{name: "两个来源之间夹出的单日照样保留", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-02-01", Until: "2028-02-20"}, {From: "2028-02-21"}}, want: []Window{{From: "2028-02-01", Until: "2028-02-20"}, {From: "2028-02-20", Until: "2028-02-21"}, {From: "2028-02-21", Until: "2028-03-01"}}},
+		{name: "任职段内部再按来源切开", month: "2028-02", segment: Window{From: "2028-02-10", Until: "2028-02-20"}, bounds: []Window{{From: "2028-02-01", Until: "2028-02-15"}, {From: "2028-02-15", Until: "2028-03-01"}}, want: []Window{{From: "2028-02-10", Until: "2028-02-15"}, {From: "2028-02-15", Until: "2028-02-20"}}},
+	}
+}
+
+// partSegmentCutCases 返回任职段形状与月界裁剪的切片场景。
+func partSegmentCutCases() []sliceCase {
+	return []sliceCase{
+		// 单日任职和闰日任职保留为一片，止于次日或三月一日。
 		{name: "单日任职保留为一片", month: "2028-02", segment: Window{From: "2028-02-21", Until: "2028-02-22"}, want: []Window{{From: "2028-02-21", Until: "2028-02-22"}}},
 		{name: "闰日单日任职止于三月一日", month: "2028-02", segment: Window{From: "2028-02-29", Until: "2028-03-01"}, want: []Window{{From: "2028-02-29", Until: "2028-03-01"}}},
-		{name: "任职段早于月份开始时裁到月界", month: "2028-02", segment: Window{From: "2027-12-01"}, want: whole},
+		// 任职段早于月份开始时裁到月界，晚于月份开始时从生效日切起。
+		{name: "任职段早于月份开始时裁到月界", month: "2028-02", segment: Window{From: "2027-12-01"}, want: wholeFebruary},
 		{name: "任职段晚于月份开始时从生效日切起", month: "2028-02", segment: Window{From: "2028-02-10"}, bounds: shanghaiBasisChange(), want: []Window{{From: "2028-02-10", Until: "2028-02-25"}, {From: "2028-02-25", Until: "2028-03-01"}}},
+		// 任职段在月内结束、恰好整月或落在平年二月时按实际天数裁剪。
 		{name: "任职段在月内结束时裁到最后生效日的次日", month: "2028-02", segment: Window{From: "2028-02-10", Until: "2028-02-20"}, want: []Window{{From: "2028-02-10", Until: "2028-02-20"}}},
-		{name: "任职段内部再按来源切开", month: "2028-02", segment: Window{From: "2028-02-10", Until: "2028-02-20"}, bounds: []Window{{From: "2028-02-01", Until: "2028-02-15"}, {From: "2028-02-15", Until: "2028-03-01"}}, want: []Window{{From: "2028-02-10", Until: "2028-02-15"}, {From: "2028-02-15", Until: "2028-02-20"}}},
-		{name: "任职段正好是整个月", month: "2028-02", segment: Window{From: "2028-02-01", Until: "2028-03-01"}, want: whole},
+		{name: "任职段正好是整个月", month: "2028-02", segment: closedFebruary, want: wholeFebruary},
 		{name: "平年二月止于三月一日", month: "2027-02", segment: Window{From: "2027-02-01"}, want: []Window{{From: "2027-02-01", Until: "2027-03-01"}}},
 	}
 }
 
 // partInvalidCases 返回月份、任职段或任一来源非法的切片场景。
 func partInvalidCases() []sliceCase {
+	// 月份与任职段的非法输入和来源的非法输入归入同一张拒绝清单。
+	return append(partInvalidPeriodCases(), partInvalidBoundCases()...)
+}
+
+// partInvalidPeriodCases 返回月份或任职段非法的切片场景。
+func partInvalidPeriodCases() []sliceCase {
 	return []sliceCase{
+		// 月份须为正年份的严格 YYYY-MM。
 		{name: "月份非法", month: "2028-13", segment: openFebruary},
 		{name: "月份为零年", month: "0000-01", segment: openFebruary},
+		// 任职段起日必填且为真实存在、补零的正年份日期。
 		{name: "任职段起日为空", month: "2028-02", segment: Window{}},
 		{name: "任职段起日不存在", month: "2028-02", segment: Window{From: "2028-02-30"}},
 		{name: "任职段起日未补零", month: "2028-02", segment: Window{From: "2028-2-01"}},
+		// 任职段止日可为空，非空时须为晚于起日的真实日期。
 		{name: "任职段止日不存在", month: "2027-02", segment: Window{From: "2027-02-01", Until: "2027-02-29"}},
 		{name: "任职段止日等于起日", month: "2028-02", segment: Window{From: "2028-02-10", Until: "2028-02-10"}},
 		{name: "任职段止日早于起日", month: "2028-02", segment: Window{From: "2028-02-10", Until: "2028-02-05"}},
+		// 零年日期无论落在起日还是止日都不是有效任职段。
 		{name: "任职段为零年日期", month: "2028-02", segment: Window{From: "0000-01-01"}},
+	}
+}
+
+// partInvalidBoundCases 返回任一来源非法的切片场景。
+func partInvalidBoundCases() []sliceCase {
+	return []sliceCase{
+		// 来源窗口须起日必填、止日真实且晚于起日。
 		{name: "来源起日为空", month: "2028-02", segment: openFebruary, bounds: []Window{{}}},
 		{name: "来源止日不存在", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-02-01", Until: "2028-02-30"}}},
 		{name: "来源为零长窗口", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-02-10", Until: "2028-02-10"}}},
 		{name: "来源止日早于起日", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-02-15", Until: "2028-02-12"}}},
+		// 只要有一个来源非法就整体拒绝，与是否和月份相交无关。
 		{name: "合法来源之外有一个非法来源即拒绝", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-02-01", Until: "2028-02-10"}, {From: "2028-02-15", Until: "2028-02-12"}}},
 		{name: "与月份不相交的来源同样须有效", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "2028-03-05", Until: "2028-03-04"}}},
+		// 来源为零年日期同样无效。
 		{name: "来源为零年日期", month: "2028-02", segment: openFebruary, bounds: []Window{{From: "0000-00-00"}}},
 	}
 }
@@ -231,38 +307,79 @@ func partInvalidCases() []sliceCase {
 // primaryValidCases 返回整月切片上应唯一确定的非汇总账套场景。
 func primaryValidCases() []primaryCase {
 	return []primaryCase{
+		// 单个账套持续、期间宽于或恰好等于切片时直接取该账套。
 		{name: "唯一账套自月初持续覆盖", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: 7},
 		{name: "账套期间宽于切片", part: closedFebruary, rows: []Book{sliceBook(7, "2027-01-01", "2029-01-01")}, want: 7},
 		{name: "账套期间恰等于切片", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-03-01")}, want: 7},
+		// 与切片不相交的账套和集团汇总行都不参与主核算。
 		{name: "与切片不相交的账套不参与", part: closedFebruary, rows: []Book{sliceBook(8, "2028-03-01", ""), sliceBook(7, "2028-02-01", "2028-03-01")}, want: 7},
 		{name: "集团汇总不取得主核算权", part: closedFebruary, rows: []Book{sliceSummary(9, "2028-02-01", ""), sliceBook(7, "2028-02-01", "")}, want: 7},
 		{name: "集团汇总编号为零不影响判定", part: closedFebruary, rows: []Book{sliceSummary(0, "2028-02-01", ""), sliceBook(7, "2028-02-01", "")}, want: 7},
+		// 同一账套相邻且不相交的多段期间算连续覆盖，与输入顺序无关。
 		{name: "同一账套相邻两段期间共同覆盖", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-16"), sliceBook(7, "2028-02-16", "")}, want: 7},
+		{name: "同一账套相邻两段乱序输入", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-16", ""), sliceBook(7, "2028-02-01", "2028-02-16")}, want: 7},
 		{name: "输入乱序不影响结果", part: closedFebruary, rows: []Book{sliceBook(8, "2028-03-01", ""), sliceBook(7, "2028-01-01", "2028-03-01")}, want: 7},
+		// 月中切片取覆盖它的账套，与切片不相交的账套不参与。
 		{name: "月中切片取覆盖它的账套", part: Window{From: "2028-02-16", Until: "2028-02-25"}, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-16"), sliceBook(8, "2028-02-16", "")}, want: 8},
 	}
 }
 
 // primaryRejectedCases 返回缺失、部分覆盖和重叠三类应拒绝的主核算场景。
 func primaryRejectedCases() []primaryErrorCase {
+	// 覆盖缺口与同日重叠分开列举，再合并为同一张拒绝清单。
+	return append(primaryGapRejectedCases(), primaryOverlapCases()...)
+}
+
+// primaryGapRejectedCases 返回缺失和部分覆盖两类应拒绝的主核算场景。
+func primaryGapRejectedCases() []primaryErrorCase {
 	return []primaryErrorCase{
+		// 没有非汇总账套与切片相交时缺失。
 		{name: "没有账套行", part: closedFebruary, rows: nil, want: ErrMissingBook},
 		{name: "账套都与切片不相交", part: closedFebruary, rows: []Book{sliceBook(8, "2028-03-01", "")}, want: ErrMissingBook},
 		{name: "只有集团汇总覆盖", part: closedFebruary, rows: []Book{sliceSummary(9, "2028-02-01", "")}, want: ErrMissingBook},
+		// 非汇总账套未覆盖整个切片时只是部分覆盖，首尾相接的不同账套同样如此。
 		{name: "账套只覆盖前半段", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-16")}, want: ErrPartialBook},
 		{name: "账套只覆盖后半段", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-16", "")}, want: ErrPartialBook},
 		{name: "两个账套首尾相接各覆盖一半", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-16"), sliceBook(8, "2028-02-16", "")}, want: ErrPartialBook},
 		{name: "同一账套中间缺一天", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-10"), sliceBook(7, "2028-02-11", "")}, want: ErrPartialBook},
+		// 集团汇总不能补足缺口，账套起日晚于切片起日同样留有缺口。
 		{name: "集团汇总不能补足缺口", part: closedFebruary, rows: []Book{sliceSummary(9, "2028-02-01", ""), sliceBook(7, "2028-02-01", "2028-02-16")}, want: ErrPartialBook},
 		{name: "账套自十六日起而切片自十日起", part: Window{From: "2028-02-10", Until: "2028-02-25"}, rows: []Book{sliceBook(8, "2028-02-16", "")}, want: ErrPartialBook},
+	}
+}
+
+// primaryOverlapCases 返回同日重叠的拒绝场景，不区分是否同一账套。
+func primaryOverlapCases() []primaryErrorCase {
+	return []primaryErrorCase{
+		// 不同账套在同一天同时负责时无法确定唯一责任方。
 		{name: "两个账套都完整覆盖", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", ""), sliceBook(8, "2028-02-01", "")}, want: ErrOverlapBook},
 		{name: "完整账套与局部账套同日重叠", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", ""), sliceBook(8, "2028-02-10", "2028-02-20")}, want: ErrOverlapBook},
 		{name: "两个局部账套在中部重叠", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-10"), sliceBook(8, "2028-02-05", "2028-02-20")}, want: ErrOverlapBook},
 		{name: "跨月账套与当月账套重叠", part: closedFebruary, rows: []Book{sliceBook(7, "2027-01-01", "2028-02-20"), sliceBook(8, "2028-02-10", "")}, want: ErrOverlapBook},
 		{name: "同一账套相邻两段与另一账套重叠", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-16"), sliceBook(7, "2028-02-16", ""), sliceBook(8, "2028-02-10", "2028-02-20")}, want: ErrOverlapBook},
+		// 同一账套的重复行、部分重叠行和包含行使责任不唯一，同样按重叠拒绝。
 		{name: "同一账套重复行", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", ""), sliceBook(7, "2028-02-01", "")}, want: ErrOverlapBook},
 		{name: "同一账套部分重叠", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", "2028-02-20"), sliceBook(7, "2028-02-10", "")}, want: ErrOverlapBook},
 		{name: "同一账套一段包含另一段", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", ""), sliceBook(7, "2028-02-10", "2028-02-20")}, want: ErrOverlapBook},
+	}
+}
+
+// primaryInvalidCases 返回切片或账套行不合规、应按无效输入拒绝的场景。
+func primaryInvalidCases() []primaryErrorCase {
+	return []primaryErrorCase{
+		// 切片必须是有限的严格有效窗口。
+		{name: "切片没有止日", part: openFebruary, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
+		{name: "切片为零长", part: Window{From: "2028-02-10", Until: "2028-02-10"}, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
+		{name: "切片止日早于起日", part: Window{From: "2028-02-10", Until: "2028-02-05"}, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
+		{name: "切片日期不存在", part: Window{From: "2028-02-01", Until: "2028-02-30"}, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
+		// 账套期间必须严格有效，与切片是否相交无关。
+		{name: "账套期间止日早于起日", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-15", "2028-02-12")}, want: ErrInvalidWindow},
+		{name: "账套期间为零长", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-10", "2028-02-10")}, want: ErrInvalidWindow},
+		{name: "账套期间日期不存在", part: closedFebruary, rows: []Book{sliceBook(7, "2027-02-29", "")}, want: ErrInvalidWindow},
+		{name: "与切片不相交的账套期间同样须有效", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", ""), sliceBook(8, "2028-03-05", "2028-03-04")}, want: ErrInvalidWindow},
+		// 非汇总账套编号必须为正整数。
+		{name: "非汇总账套编号为零", part: closedFebruary, rows: []Book{sliceBook(0, "2028-02-01", "")}, want: ErrInvalidWindow},
+		{name: "非汇总账套编号为负", part: closedFebruary, rows: []Book{sliceBook(-1, "2028-02-01", "")}, want: ErrInvalidWindow},
 	}
 }
 
@@ -286,8 +403,10 @@ func TestPERSlicesMonthRejectsInvalidInput(t *testing.T) {
 func TestPERSlicesPartsShanghaiSample(t *testing.T) {
 	segments := shanghaiSegments()
 	tests := []sliceCase{
+		// 甲店和乙店在不换依据时各自保持一行。
 		{name: "甲店裁到月界和调离日", month: "2028-02", segment: segments[0], bounds: shanghaiBasisChange(), want: []Window{{From: "2028-02-01", Until: "2028-02-16"}}},
 		{name: "乙店不换依据时一行覆盖闰日到三月一日", month: "2028-02", segment: segments[1], want: []Window{{From: "2028-02-16", Until: "2028-03-01"}}},
+		// 乙店换依据后拆成两行，丙店支援保持独立三日照。
 		{name: "乙店换依据后拆成两行", month: "2028-02", segment: segments[1], bounds: shanghaiBasisChange(), want: []Window{{From: "2028-02-16", Until: "2028-02-25"}, {From: "2028-02-25", Until: "2028-03-01"}}},
 		{name: "丙店支援保持独立三日照", month: "2028-02", segment: segments[2], bounds: shanghaiBasisChange(), want: []Window{{From: "2028-02-20", Until: "2028-02-23"}}},
 	}
@@ -320,10 +439,12 @@ func TestPERSlicesPartsCutsByEveryBound(t *testing.T) {
 // TestPERSlicesPartsWithoutIntersection 验证任职段与月份不相交时返回空切片且不报错。
 func TestPERSlicesPartsWithoutIntersection(t *testing.T) {
 	tests := []sliceCase{
+		// 任职段在月份之前或之后整段结束时都不相交。
 		{name: "任职段在月份开始前已结束", month: "2028-02", segment: Window{From: "2027-12-01", Until: "2028-02-01"}},
 		{name: "任职段整段在一月", month: "2028-02", segment: Window{From: "2028-01-01", Until: "2028-01-31"}},
 		{name: "任职段在月份结束后才开始", month: "2028-02", segment: Window{From: "2028-03-01"}},
 		{name: "任职段整段在三月", month: "2028-02", segment: Window{From: "2028-03-05", Until: "2028-03-10"}},
+		// 覆盖整月的来源不能让月份之外的任职段产生切片。
 		{name: "带有覆盖整月的来源仍为空", month: "2028-02", segment: Window{From: "2028-03-01"}, bounds: []Window{{From: "2028-02-01"}}},
 	}
 	// 期望全部为空切片。
@@ -366,7 +487,7 @@ func TestPERSlicesPrimaryTakesUniqueFullCover(t *testing.T) {
 
 // TestPERSlicesPrimaryRejectsAmbiguity 验证部分覆盖、重叠和缺失均被拒绝并各自分类。
 func TestPERSlicesPrimaryRejectsAmbiguity(t *testing.T) {
-	// 逐场景核对拒绝的错误分类。
+	// 逐场景核对拒绝的错误分类，同 ID 重叠与不同 ID 重叠同为 ErrOverlapBook。
 	for _, tc := range primaryRejectedCases() {
 		assertPrimaryError(t, tc)
 	}
@@ -374,20 +495,8 @@ func TestPERSlicesPrimaryRejectsAmbiguity(t *testing.T) {
 
 // TestPERSlicesPrimaryRejectsInvalidInput 验证切片和每个账套期间都须严格有效，非汇总账套编号须为正。
 func TestPERSlicesPrimaryRejectsInvalidInput(t *testing.T) {
-	tests := []primaryErrorCase{
-		{name: "切片没有止日", part: openFebruary, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
-		{name: "切片为零长", part: Window{From: "2028-02-10", Until: "2028-02-10"}, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
-		{name: "切片止日早于起日", part: Window{From: "2028-02-10", Until: "2028-02-05"}, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
-		{name: "切片日期不存在", part: Window{From: "2028-02-01", Until: "2028-02-30"}, rows: []Book{sliceBook(7, "2028-02-01", "")}, want: ErrInvalidWindow},
-		{name: "账套期间止日早于起日", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-15", "2028-02-12")}, want: ErrInvalidWindow},
-		{name: "账套期间为零长", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-10", "2028-02-10")}, want: ErrInvalidWindow},
-		{name: "账套期间日期不存在", part: closedFebruary, rows: []Book{sliceBook(7, "2027-02-29", "")}, want: ErrInvalidWindow},
-		{name: "与切片不相交的账套期间同样须有效", part: closedFebruary, rows: []Book{sliceBook(7, "2028-02-01", ""), sliceBook(8, "2028-03-05", "2028-03-04")}, want: ErrInvalidWindow},
-		{name: "非汇总账套编号为零", part: closedFebruary, rows: []Book{sliceBook(0, "2028-02-01", "")}, want: ErrInvalidWindow},
-		{name: "非汇总账套编号为负", part: closedFebruary, rows: []Book{sliceBook(-1, "2028-02-01", "")}, want: ErrInvalidWindow},
-	}
 	// 逐场景核对统一错误分类。
-	for _, tc := range tests {
+	for _, tc := range primaryInvalidCases() {
 		assertPrimaryError(t, tc)
 	}
 }

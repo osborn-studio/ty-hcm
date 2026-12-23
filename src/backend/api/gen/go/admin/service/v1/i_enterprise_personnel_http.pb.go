@@ -23,16 +23,19 @@ const _ = http.SupportPackageIsVersion1
 const OperationEnterprisePersonnelChangePersonnelApproval = "/admin.service.v1.EnterprisePersonnel/ChangePersonnelApproval"
 const OperationEnterprisePersonnelCreatePersonnelDraft = "/admin.service.v1.EnterprisePersonnel/CreatePersonnelDraft"
 const OperationEnterprisePersonnelCreatePersonnelExit = "/admin.service.v1.EnterprisePersonnel/CreatePersonnelExit"
+const OperationEnterprisePersonnelCreatePersonnelExport = "/admin.service.v1.EnterprisePersonnel/CreatePersonnelExport"
 const OperationEnterprisePersonnelCreatePersonnelResolution = "/admin.service.v1.EnterprisePersonnel/CreatePersonnelResolution"
 const OperationEnterprisePersonnelCreatePersonnelSecondment = "/admin.service.v1.EnterprisePersonnel/CreatePersonnelSecondment"
 const OperationEnterprisePersonnelCreatePersonnelTerm = "/admin.service.v1.EnterprisePersonnel/CreatePersonnelTerm"
 const OperationEnterprisePersonnelCreatePersonnelTransfer = "/admin.service.v1.EnterprisePersonnel/CreatePersonnelTransfer"
+const OperationEnterprisePersonnelDownloadPersonnelExport = "/admin.service.v1.EnterprisePersonnel/DownloadPersonnelExport"
 const OperationEnterprisePersonnelDownloadPersonnelMaterial = "/admin.service.v1.EnterprisePersonnel/DownloadPersonnelMaterial"
 const OperationEnterprisePersonnelMatchPersonnel = "/admin.service.v1.EnterprisePersonnel/MatchPersonnel"
 const OperationEnterprisePersonnelPendingPersonnel = "/admin.service.v1.EnterprisePersonnel/PendingPersonnel"
 const OperationEnterprisePersonnelPersonnelApprovalDesk = "/admin.service.v1.EnterprisePersonnel/PersonnelApprovalDesk"
 const OperationEnterprisePersonnelPersonnelCapabilities = "/admin.service.v1.EnterprisePersonnel/PersonnelCapabilities"
 const OperationEnterprisePersonnelPersonnelDetail = "/admin.service.v1.EnterprisePersonnel/PersonnelDetail"
+const OperationEnterprisePersonnelPersonnelExportProgress = "/admin.service.v1.EnterprisePersonnel/PersonnelExportProgress"
 const OperationEnterprisePersonnelPersonnelImportConfirm = "/admin.service.v1.EnterprisePersonnel/PersonnelImportConfirm"
 const OperationEnterprisePersonnelPersonnelImportGroups = "/admin.service.v1.EnterprisePersonnel/PersonnelImportGroups"
 const OperationEnterprisePersonnelPersonnelImportProgress = "/admin.service.v1.EnterprisePersonnel/PersonnelImportProgress"
@@ -62,16 +65,22 @@ type EnterprisePersonnelHTTPServer interface {
 	ChangePersonnelApproval(context.Context, *v1.PersonnelApprovalAction) (*v1.PersonnelApprovalReceipt, error)
 	CreatePersonnelDraft(context.Context, *v1.PersonnelDraftRequest) (*v1.PersonnelDraftReply, error)
 	CreatePersonnelExit(context.Context, *v1.PersonnelExitRequest) (*v1.PersonnelApprovalReceipt, error)
+	// CreatePersonnelExport 创建当前结果或正式工资名册的导出批次。
+	CreatePersonnelExport(context.Context, *v1.PersonnelExportRequest) (*v1.PersonnelExportReply, error)
 	CreatePersonnelResolution(context.Context, *v1.PersonnelTermRequest) (*v1.PersonnelApprovalReceipt, error)
 	CreatePersonnelSecondment(context.Context, *v1.PersonnelTermRequest) (*v1.PersonnelApprovalReceipt, error)
 	CreatePersonnelTerm(context.Context, *v1.PersonnelTermRequest) (*v1.PersonnelApprovalReceipt, error)
 	CreatePersonnelTransfer(context.Context, *v1.PersonnelTransferRequest) (*v1.PersonnelApprovalReceipt, error)
+	// DownloadPersonnelExport 核对原批次版本和摘要后领取导出文件。
+	DownloadPersonnelExport(context.Context, *v1.PersonnelExportDownloadRequest) (*v1.PersonnelImportFileReply, error)
 	DownloadPersonnelMaterial(context.Context, *v1.PersonnelDownloadRequest) (*v1.PersonnelMaterialBody, error)
 	MatchPersonnel(context.Context, *v1.PersonnelMatchRequest) (*v1.PersonnelMatchReply, error)
 	PendingPersonnel(context.Context, *v1.PersonnelMatchRequest) (*v1.PersonnelMatchReply, error)
 	PersonnelApprovalDesk(context.Context, *v1.DeskQuery) (*v1.WorkDesk, error)
 	PersonnelCapabilities(context.Context, *v1.Empty) (*v1.PersonnelCapabilitiesReply, error)
 	PersonnelDetail(context.Context, *v1.PersonnelRosterTarget) (*v1.PersonnelRosterReply, error)
+	// PersonnelExportProgress 按原受理幂等号查询导出批次进度。
+	PersonnelExportProgress(context.Context, *v1.PersonnelExportQuery) (*v1.PersonnelExportReply, error)
 	PersonnelImportConfirm(context.Context, *v1.PersonnelImportConfirmRequest) (*v1.PersonnelImportGroupsReply, error)
 	PersonnelImportGroups(context.Context, *v1.PersonnelImportBatchRequest) (*v1.PersonnelImportGroupsReply, error)
 	PersonnelImportProgress(context.Context, *v1.PersonnelImportQueryRequest) (*v1.PersonnelImportProgressReply, error)
@@ -138,6 +147,9 @@ func RegisterEnterprisePersonnelHTTPServer(s *http.Server, srv EnterprisePersonn
 	r.POST("/admin/v1/enterprise-personnel/pending", _EnterprisePersonnel_PendingPersonnel0_HTTP_Handler(srv))
 	r.GET("/admin/v1/enterprise-personnel/capabilities", _EnterprisePersonnel_PersonnelCapabilities0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel/payroll/preview", _EnterprisePersonnel_PersonnelPayrollPreview0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/exports/create", _EnterprisePersonnel_CreatePersonnelExport0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/exports/progress", _EnterprisePersonnel_PersonnelExportProgress0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/exports/download", _EnterprisePersonnel_DownloadPersonnelExport0_HTTP_Handler(srv))
 }
 
 func _EnterprisePersonnel_PublishPersonnelHistoryRule0_HTTP_Handler(srv EnterprisePersonnelHTTPServer) func(ctx http.Context) error {
@@ -951,20 +963,92 @@ func _EnterprisePersonnel_PersonnelPayrollPreview0_HTTP_Handler(srv EnterprisePe
 	}
 }
 
+func _EnterprisePersonnel_CreatePersonnelExport0_HTTP_Handler(srv EnterprisePersonnelHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelExportRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationEnterprisePersonnelCreatePersonnelExport)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.CreatePersonnelExport(ctx, req.(*v1.PersonnelExportRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelExportReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _EnterprisePersonnel_PersonnelExportProgress0_HTTP_Handler(srv EnterprisePersonnelHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelExportQuery
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationEnterprisePersonnelPersonnelExportProgress)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.PersonnelExportProgress(ctx, req.(*v1.PersonnelExportQuery))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelExportReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _EnterprisePersonnel_DownloadPersonnelExport0_HTTP_Handler(srv EnterprisePersonnelHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelExportDownloadRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationEnterprisePersonnelDownloadPersonnelExport)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.DownloadPersonnelExport(ctx, req.(*v1.PersonnelExportDownloadRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelImportFileReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type EnterprisePersonnelHTTPClient interface {
 	ChangePersonnelApproval(ctx context.Context, req *v1.PersonnelApprovalAction, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
 	CreatePersonnelDraft(ctx context.Context, req *v1.PersonnelDraftRequest, opts ...http.CallOption) (rsp *v1.PersonnelDraftReply, err error)
 	CreatePersonnelExit(ctx context.Context, req *v1.PersonnelExitRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
+	// CreatePersonnelExport 创建当前结果或正式工资名册的导出批次。
+	CreatePersonnelExport(ctx context.Context, req *v1.PersonnelExportRequest, opts ...http.CallOption) (rsp *v1.PersonnelExportReply, err error)
 	CreatePersonnelResolution(ctx context.Context, req *v1.PersonnelTermRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
 	CreatePersonnelSecondment(ctx context.Context, req *v1.PersonnelTermRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
 	CreatePersonnelTerm(ctx context.Context, req *v1.PersonnelTermRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
 	CreatePersonnelTransfer(ctx context.Context, req *v1.PersonnelTransferRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
+	// DownloadPersonnelExport 核对原批次版本和摘要后领取导出文件。
+	DownloadPersonnelExport(ctx context.Context, req *v1.PersonnelExportDownloadRequest, opts ...http.CallOption) (rsp *v1.PersonnelImportFileReply, err error)
 	DownloadPersonnelMaterial(ctx context.Context, req *v1.PersonnelDownloadRequest, opts ...http.CallOption) (rsp *v1.PersonnelMaterialBody, err error)
 	MatchPersonnel(ctx context.Context, req *v1.PersonnelMatchRequest, opts ...http.CallOption) (rsp *v1.PersonnelMatchReply, err error)
 	PendingPersonnel(ctx context.Context, req *v1.PersonnelMatchRequest, opts ...http.CallOption) (rsp *v1.PersonnelMatchReply, err error)
 	PersonnelApprovalDesk(ctx context.Context, req *v1.DeskQuery, opts ...http.CallOption) (rsp *v1.WorkDesk, err error)
 	PersonnelCapabilities(ctx context.Context, req *v1.Empty, opts ...http.CallOption) (rsp *v1.PersonnelCapabilitiesReply, err error)
 	PersonnelDetail(ctx context.Context, req *v1.PersonnelRosterTarget, opts ...http.CallOption) (rsp *v1.PersonnelRosterReply, err error)
+	// PersonnelExportProgress 按原受理幂等号查询导出批次进度。
+	PersonnelExportProgress(ctx context.Context, req *v1.PersonnelExportQuery, opts ...http.CallOption) (rsp *v1.PersonnelExportReply, err error)
 	PersonnelImportConfirm(ctx context.Context, req *v1.PersonnelImportConfirmRequest, opts ...http.CallOption) (rsp *v1.PersonnelImportGroupsReply, err error)
 	PersonnelImportGroups(ctx context.Context, req *v1.PersonnelImportBatchRequest, opts ...http.CallOption) (rsp *v1.PersonnelImportGroupsReply, err error)
 	PersonnelImportProgress(ctx context.Context, req *v1.PersonnelImportQueryRequest, opts ...http.CallOption) (rsp *v1.PersonnelImportProgressReply, err error)
@@ -1039,6 +1123,20 @@ func (c *EnterprisePersonnelHTTPClientImpl) CreatePersonnelExit(ctx context.Cont
 	return &out, nil
 }
 
+// CreatePersonnelExport 创建当前结果或正式工资名册的导出批次。
+func (c *EnterprisePersonnelHTTPClientImpl) CreatePersonnelExport(ctx context.Context, in *v1.PersonnelExportRequest, opts ...http.CallOption) (*v1.PersonnelExportReply, error) {
+	var out v1.PersonnelExportReply
+	pattern := "/admin/v1/enterprise-personnel/exports/create"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationEnterprisePersonnelCreatePersonnelExport))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *EnterprisePersonnelHTTPClientImpl) CreatePersonnelResolution(ctx context.Context, in *v1.PersonnelTermRequest, opts ...http.CallOption) (*v1.PersonnelApprovalReceipt, error) {
 	var out v1.PersonnelApprovalReceipt
 	pattern := "/admin/v1/enterprise-personnel/resolutions/create"
@@ -1083,6 +1181,20 @@ func (c *EnterprisePersonnelHTTPClientImpl) CreatePersonnelTransfer(ctx context.
 	pattern := "/admin/v1/enterprise-personnel/transfers/create"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationEnterprisePersonnelCreatePersonnelTransfer))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DownloadPersonnelExport 核对原批次版本和摘要后领取导出文件。
+func (c *EnterprisePersonnelHTTPClientImpl) DownloadPersonnelExport(ctx context.Context, in *v1.PersonnelExportDownloadRequest, opts ...http.CallOption) (*v1.PersonnelImportFileReply, error) {
+	var out v1.PersonnelImportFileReply
+	pattern := "/admin/v1/enterprise-personnel/exports/download"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationEnterprisePersonnelDownloadPersonnelExport))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {
@@ -1161,6 +1273,20 @@ func (c *EnterprisePersonnelHTTPClientImpl) PersonnelDetail(ctx context.Context,
 	pattern := "/admin/v1/enterprise-personnel/roster/detail"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationEnterprisePersonnelPersonnelDetail))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PersonnelExportProgress 按原受理幂等号查询导出批次进度。
+func (c *EnterprisePersonnelHTTPClientImpl) PersonnelExportProgress(ctx context.Context, in *v1.PersonnelExportQuery, opts ...http.CallOption) (*v1.PersonnelExportReply, error) {
+	var out v1.PersonnelExportReply
+	pattern := "/admin/v1/enterprise-personnel/exports/progress"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationEnterprisePersonnelPersonnelExportProgress))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

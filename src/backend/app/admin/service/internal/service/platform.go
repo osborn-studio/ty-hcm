@@ -149,6 +149,7 @@ func (s *Platform) Permissions(ctx context.Context, _ *api.Empty) (*api.Codes, e
 
 // Menu 服务端从同一份身份生成可访问路由。
 func (s *Platform) Menu(ctx context.Context, _ *api.Empty) (*api.Routes, error) {
+	log.Print("【平台-导航查询】请求={}")
 	a, err := s.auth.Resolve(ctx, token(ctx))
 	if err != nil {
 		return nil, failure(err)
@@ -158,7 +159,7 @@ func (s *Platform) Menu(ctx context.Context, _ *api.Empty) (*api.Routes, error) 
 		if e != nil {
 			return nil, dirFailure(e)
 		}
-		return &api.Routes{Items: []*api.Route{s.navigation(codes)}}, nil
+		return s.personnelNavigation(ctx, a, s.navigation(codes))
 	}
 	root := &api.Route{Name: "Hcm", Path: "/hcm", Component: "BasicLayout", Redirect: home(a),
 		Meta: &api.RouteMeta{Title: "人事管理", Icon: "lucide:building-2"}}

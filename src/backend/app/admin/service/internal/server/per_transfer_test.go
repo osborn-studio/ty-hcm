@@ -23,6 +23,8 @@ func TestPERTransferStores(t *testing.T) {
 	restartPersonnel(t, a.reader)
 	a.reader.call(t, approvalPath+"change", cmd, 200)
 	a.contiguous(t)
+	// 重启后接收店审批人须重新登录并替换旧会话。
+	a.checker = perLoginHTTP(t, a.fixture, a.checker.login)
 	a.stores(t)
 }
 

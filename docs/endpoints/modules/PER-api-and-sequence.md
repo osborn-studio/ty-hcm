@@ -1,0 +1,122 @@
+# 员工与任职接口及办理时序
+
+这是后端协议及调用说明。页面交付边界见 [移交清单](../../../HANDOFF-02.md)。协议和消息以 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_enterprise_personnel.proto)、[人员消息](../../../src/backend/api/protos/hcm/service/v1/personnel.proto) 和 [OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 为准。
+
+入口协商涉及两个 GET 请求，路径分别为 `/admin/v1/routes` 和 `/admin/v1/enterprise-personnel/capabilities`。新版服务仅在无查询参数且收到唯一的 `X-Hcm-Personnel-Entry: 1` 声明时识别该版本。权限、选账和有效期仍由服务端独立校验。联调前先阅读移交清单中的前端缺口。
+
+## 1. 会话与请求约定
+
+- 先登录、选账，再查询 `capabilities`。这是唯一的 GET，不附加查询参数。按 `items` 中的 `action`、`objectId` 和截止时刻 `until` 决定哪些动作可见，到达截止时刻即失效。用户管理资格与人事业务权限分别核实。
+- 其余请求用 POST 和 JSON，字段用 lowerCamelCase。不能在请求中指定另一个操作者、企业或当前登录账套。工资预览的 `bookId` 是要核对的主核算账套，仍受会话授权限制。
+- 人员号、工号、单据 ID、版本号、修订号按协议保留字符串。保留 `0007` 的前导零和长编号全部位数。页码、页大小和 `generation` 等按协议使用数值。不要把缺失字段补成 0、空字符串或已清空。
+- 业务日期用 `YYYY-MM-DD`，工资月用 `YYYY-MM`。按账套、工作地或核算依据规定的业务日传入，避免从浏览器的 UTC 日期截取。界面首末日都包含当天。服务端按当地日界判断，离职最后工作日仍在册，次日起退出。不要用增加固定 24 小时计算下一天。带时区时点展示时标明时区。
+- 写操作生成独立请求号 `requestId` 并和本次动作绑定。断连时保留原号及原内容，先查原单或批次。需要重放时请求号与内容均保持一致。修改内容须重新核实最新版本，再发新的动作。导入确认另有 `commandId`，不可与原批次号混用。
+
+## 2. 查名册和修改备注
+
+| 顺序 | 前端动作 | 预期响应和下一步 |
+| --- | --- | --- |
+| 1 | 用 `day`、`month` 或 `first` 与 `last` 中的一种查询期间，按需提供获权筛选和排序 | 从 `items` 取可见行。区分 `total`、`people`、`employments`、`segments`，分别对应当前粒度行数、人数、雇佣数、段数 |
+| 2 | `grain` 取 `PERSON`、`EMPLOYMENT` 或 `SEGMENT`。翻页保留筛选、排序、页大小与首页 `snapshot` | 条件改变时从首页重新取快照。一个人可以有多份雇佣。用 `employmentNo`、`segmentNo` 区分，不以工号代替行键 |
+| 3 | 用原查询连同快照和本行 `key` 请求详情 | 查看当前可见关系。展开第二雇佣时保留原期间、页签、行及返回位置。期间份额缺失与真实零值分别显示 |
+| 4 | 从该行取得 `version`，仅提交允许修改的 `note` | 成功后使用新版本并重取首页。旧详情及旧列表均可能返回 409。清空时省略 `note`，另外传 `clear=true` 与 `confirm=true` |
+
+姓名和卡尾号分别核权。只有同一条获权名册详情具有卡尾掩码权限，且存在与账套、人员、门店及观察日相符的签认记录，才可能返回 `cardTail`。格式为四个星号和四位数字。列表、备注回执与导出不携带尾号。禁止回写掩码或按不可见原文排序。来源签认异常时应停止展示，不能沿用缓存。
+
+## 3. 查重、草稿和独立审批
+
+1. **来源引用**由 `objectId`、`sourceKey` 和 `sourceVersion` 组成。查重首次不传 `traceId`。按结果分别处理未命中、唯一、候选、冲突和待核。待核只保留跟踪号，用原来源和 `traceId` 回查。不得从隐藏结果推断人数。只有可见候选才显示脱敏姓名、号码和依据。
+2. **同名核对**由受控来源独立核准。不能在客户端勾选“异人”绕过查重。同名且同工号时，按企业、原公司和观察日回查。已归并、多候选、强标识冲突或旧核准失效时，保持阻断并交核准人员处理。
+3. **人工草稿**以 `origin=MANUAL` 创建。保留 `caseId`、`revisionId`、`revisionNo`、`version`、`segmentNo`。按 `missing` 提示缺项。保存时带 `expectedVersion`，用英文逗号分隔的 `updateMask` 列明 `data` 中本次确实修改的字段。草稿段号用于关联材料，不计正式在职。
+4. **原件**用 `target`、`fileName` 和 Base64 的 `content` 上传。仅精确材料上传入口放宽普通 64 KiB 请求体限制，解码后原件上限 20 MiB。下载要提交原目标、文件 ID、版本、摘要和扩展名组成的材料引用。只保存受控字节及文件类型，不拼接服务器路径。
+5. **送审、批准和执行**沿用原单 `caseId`、`revisionNo` 与当前 `expectedVersion`，有待办代次时带 `generation`，执行动作另带 `executionVersion`。先用 `action` 预览，确认仍是原操作后追加该次 `proof` 和请求号再提交。经办人送审、独立审批人批准和执行投递均分别预览。禁止转交旧证明或用换号、代理绕过本人回避。
+6. **结果展示**分开读取审批 `state`、受理号 `acceptNo`、执行 `execution` 及 `issue`。批准后未到生效日继续显示预约。执行受阻时先按原单核清身份、来源、名额和投递状态。服务资格恢复仍须获权预览，发起人重新绑定后不能接管旧指令。终止后按新修订办理。只有执行已生效并回查到对应关系才计为正式变动。
+
+### 各类异动
+
+| 业务 | 提交时特别核对 | 生效后回查 |
+| --- | --- | --- |
+| 转正、调级等 | 受控来源、`axis`、`effectiveOn` 及选中雇佣 | 仅目标雇佣变动，核准待遇和实际工资另行处理 |
+| 调店与雇主变化 | 转出与接收双方资格、日期、名额和工资组。承接单店暂存时使用 `draftCaseId` | 比对 `transferFrom`、`transferTo`。同雇主调店旧段与新段连续。新店查看权独立申请 |
+| 借调、支援、兼职 | 期间、父段、份额与对应凭据，不能填补缺失份额 | 同份额借调不重复累加。按日核实门店、工资组和 `ftePeriods` |
+| 离职 | `lastDay`、在途变更及独立的结清和争议依据 | 看 `exitItems` 及交接编号，复聘沿用永久号、新建雇佣。月末补差待 B4 |
+| 合并与拆分 | 原公司、历史期间与独立批准来源 | 依 `resolutionItems` 追踪变更前后引用，原单、账号、权限和历史事实分别核对 |
+
+## 4. 分块导入与组确认
+
+| 阶段 | 客户端保留的内容 | 决策 |
+| --- | --- | --- |
+| 取模板 | `objectId`、`tab`、`format` 和返回的 `version` | 保留原始编号文本。区分缺列、空白、真实零和显式清空。CSV 与工作簿使用同一业务规则 |
+| 上传 | 原文件全部字节的 SHA-256、请求号、版本、办理模式、来源、期间和映射 | 文件上限 20 MiB，最多 10,000 行、100 列。按 Base64 编码前的原始字节数分块，每个非末块必须恰为 40 KiB（40,960 字节），末块须为 1 至 40,960 字节。各块分别编码为 Base64。按 `part` 从 1 到 `parts` 顺序传，不能把摘要改成某一块的摘要 |
+| 回查 | 非末块核对 `RECEIVING` 和 `receivedPart`，末块保留批次号和 `RECEIVED` | 用原 `objectId` 和 `requestId` 查进度，`CHECKING` 时继续等待。`WAITING` 时核对批次、错误和分组。不凭单一状态判定已入职 |
+| 纠错 | 领取报告需另验权限，解码 `content` 并校验 `digest` | 逐行提示原行号、列和问题。一个依赖组内任一行有错，整组不能采用。修正原文件后重新预检，不复用旧文件的请求号 |
+| 分组与采用 | 以对象、原请求号、批次号和摘要查组。显式传 `keys` 选组，追加时带前一次选择引用 `previous` | 确认携带 `batch`、新动作的 `commandId` 和 `selection`。不传选择引用时要求全批合格。逐组回查 `state`、`caseId`、`revisionId`、`issue`。模板、核准依据或权限变化时先重验 |
+
+隔离样本的 10,000 个合格组在预检后仍未新增正式人事事实。正式采用和历史记录发布分别受控。文件预检、报告下载、分组选择和确认各自可能被拒。
+
+## 5. 分段预览与按月下载
+
+1. 普通名册用当前列表的查询与快照。签发时 `kind=EXPORT`，只提供 `roster` 及获准的 `fields`。导出按原筛选范围取全部获权行。不要把当前页的行数当成文件总数。
+2. 工资名册先传 `month`、`company`、`bookId` 和 `payGroup` 预览。页码从 1 开始，默认 20 行，最多 100 行。第二页起回传首页快照。按月界、雇佣、份额和业务依据拆片，保留工号前导零。区分 `rows`、`segments`、`payable`，同份额支援不能重复计薪。存在 `issues` 时逐条处理。
+3. 检查 `eligible` 和签发资格。工资文件仅在当月资料完整、当前账套为主核算且另有签发资格时申请，传 `kind=PAYROLL`、带快照的 `payroll` 和新请求号。汇总查看不提供签发。每次切换月份均重新预览、授权和申请。工资名册只交接分段依据，正式算薪和锁薪留 B4。
+4. `RECEIVED` 表示已受理，`PROCESSING` 时用创建时的请求号继续查进度。仅 `COMPLETED` 后使用原 `requestId`、`batchId`、`version` 和 `digest` 领取。对返回的 Base64 内容解码并核对文件 SHA-256 后再保存。检查实际工作簿的行数、编号、月界和主核算归属。
+5. `FAILED` 时显示受控问题，`EXPIRED` 时重新预览。临时领取期限从受理时起算 24 小时，以返回的失效时刻为准。即使未到期，撤权、切账和绑定变化也会使旧入口不可用。不要在本地持久化可复用下载地址。
+
+## 6. 权限变化、差错和恢复
+
+| 结果 | 前端处理 |
+| --- | --- |
+| 200 | 核对业务状态和当前授权。只有明确成功且返回空集合时展示零条。待核、预检、审批、受理和实际生效分开提示 |
+| 400 / PER_INVALID | 校验字段、日期、更新掩码及当前操作。坏 JSON 可能先被传输层拒绝 |
+| 401 / SESSION_INVALID | 仅对发起请求时的当前会话处理。失效会话重新登录并选账。丢弃来自旧会话的迟到响应，避免覆盖新会话 |
+| 403 / PER_FORBIDDEN | 移除失权内容、入口、下载和相关缓存，提示重新核对权限。不显示旧姓名、计数或金额 |
+| 404 / PER_NOT_FOUND | 当前范围无可访问记录，返回原列表重查，不推断隐藏对象是否存在 |
+| 409 / PER_CONFLICT | 停止使用旧证明、快照或版本。重查原单和当前权限，核对差异后再预览。对未核清的写入不要换号重发 |
+| 413 / PER_FILE_TOO_LARGE | 原件超限时提示核对文件大小。其他入口沿用普通正文限制 |
+| 429 / PER_BUSY | 有 `Retry-After` 时按秒等待。当前同一账号同一账套滚动一分钟允许 60 次工资预览和 10 个新导出批次。人员服务并发名额耗尽时也会立即拒绝 |
+| 503 / PER_UNAVAILABLE 或网络中断 | 保留可见故障提示，避免使用缓存代替实时判断。先查原请求、审批单或文件进度，核实后再重试 |
+
+## 7. 接口索引
+
+| 方法 | 路径 | RPC | 请求 | 返回 | 场景及核验重点 |
+| --- | --- | --- | --- | --- | --- |
+| GET | /admin/v1/enterprise-personnel/capabilities | PersonnelCapabilities | Empty | PersonnelCapabilitiesReply | P03 当前用户实际获准的操作及范围 |
+| POST | /admin/v1/enterprise-personnel/match | MatchPersonnel | PersonnelMatchRequest | PersonnelMatchReply | P01 只按核准来源查重 |
+| POST | /admin/v1/enterprise-personnel/pending | PendingPersonnel | PersonnelMatchRequest | PersonnelMatchReply | P01 原跟踪号回查，不展示隐藏对象 |
+| POST | /admin/v1/enterprise-personnel/drafts/create | CreatePersonnelDraft | PersonnelDraftRequest | PersonnelDraftReply | P04 人工草稿、缺项及来源 |
+| POST | /admin/v1/enterprise-personnel/drafts/read | ReadPersonnelDraft | PersonnelDraftRequest | PersonnelDraftReply | P04 回查当前修订 |
+| POST | /admin/v1/enterprise-personnel/drafts/save | SavePersonnelDraft | PersonnelDraftRequest | PersonnelDraftReply | P04 按版本补件与字段变更 |
+| POST | /admin/v1/enterprise-personnel/drafts/preview | PreviewPersonnelDraft | PersonnelDraftRequest | PersonnelDraftReply | P04 提交前检查草稿 |
+| POST | /admin/v1/enterprise-personnel/drafts/upload | UploadPersonnelMaterial | PersonnelUploadRequest | PersonnelDraftReply | P04 材料原件与版本 |
+| POST | /admin/v1/enterprise-personnel/drafts/download | DownloadPersonnelMaterial | PersonnelDownloadRequest | PersonnelMaterialBody | P04 原件领取和失权复验 |
+| POST | /admin/v1/enterprise-personnel/drafts/void | VoidPersonnelDraft | PersonnelDraftRequest | PersonnelDraftReply | P04 作废前确认与旧版本拦截 |
+| POST | /admin/v1/enterprise-personnel/approvals/desk | PersonnelApprovalDesk | DeskQuery | WorkDesk | P17 可见待办与无权的区别 |
+| POST | /admin/v1/enterprise-personnel/approvals/rules | PersonnelRules | Empty | WorkRules | P17 规则查看权限 |
+| POST | /admin/v1/enterprise-personnel/approvals/publish | PublishPersonnelRule | PersonnelRuleRequest | FixedRule | P04 发布入职规则 |
+| POST | /admin/v1/enterprise-personnel/approvals/preview | PreviewPersonnelApproval | PersonnelApprovalAction | PersonnelApprovalReceipt | P17、P22 动作与独立审批人资格 |
+| POST | /admin/v1/enterprise-personnel/approvals/change | ChangePersonnelApproval | PersonnelApprovalAction | PersonnelApprovalReceipt | P05、P18、P22 原号确认、恢复与重放 |
+| POST | /admin/v1/enterprise-personnel/transfers/create | CreatePersonnelTransfer | PersonnelTransferRequest | PersonnelApprovalReceipt | P06、P12、P20 双侧核实与冲突 |
+| POST | /admin/v1/enterprise-personnel/transfers/publish | PublishPersonnelTransferRule | PersonnelRuleRequest | FixedRule | P06 发布调动规则 |
+| POST | /admin/v1/enterprise-personnel/terms/create | CreatePersonnelTerm | PersonnelTermRequest | PersonnelApprovalReceipt | P07、P25 转正和待遇依据 |
+| POST | /admin/v1/enterprise-personnel/terms/publish | PublishPersonnelTermRule | PersonnelRuleRequest | FixedRule | P25 发布异动规则 |
+| POST | /admin/v1/enterprise-personnel/secondments/create | CreatePersonnelSecondment | PersonnelTermRequest | PersonnelApprovalReceipt | P08、P21、P23 借调、兼职及期间份额 |
+| POST | /admin/v1/enterprise-personnel/secondments/publish | PublishPersonnelSecondmentRule | PersonnelRuleRequest | FixedRule | P08 发布借调与兼职规则 |
+| POST | /admin/v1/enterprise-personnel/resolutions/create | CreatePersonnelResolution | PersonnelTermRequest | PersonnelApprovalReceipt | P02 合并、拆分及身份更正 |
+| POST | /admin/v1/enterprise-personnel/resolutions/publish | PublishPersonnelResolutionRule | PersonnelRuleRequest | FixedRule | P02 发布更正规则 |
+| POST | /admin/v1/enterprise-personnel/exits/create | CreatePersonnelExit | PersonnelExitRequest | PersonnelApprovalReceipt | P12、P13、P14 最后工作日及交接 |
+| POST | /admin/v1/enterprise-personnel/exits/publish | PublishPersonnelExitRule | PersonnelRuleRequest | FixedRule | P13 发布离职规则 |
+| POST | /admin/v1/enterprise-personnel/roster/list | PersonnelRoster | PersonnelRosterQuery | PersonnelRosterReply | P06、P07、P11 粒度、范围及快照 |
+| POST | /admin/v1/enterprise-personnel/roster/detail | PersonnelDetail | PersonnelRosterTarget | PersonnelRosterReply | P10、P11 行权限与同人关系 |
+| POST | /admin/v1/enterprise-personnel/roster/note | SavePersonnelNote | PersonnelNoteRequest | PersonnelRosterItem | P10 掩码保护与版本推进 |
+| POST | /admin/v1/enterprise-personnel/imports/template | PersonnelImportTemplate | PersonnelImportTemplateRequest | PersonnelImportFileReply | P15 获取模板与版本 |
+| POST | /admin/v1/enterprise-personnel/imports/upload | UploadPersonnelImport | PersonnelImportPartRequest | PersonnelImportProgressReply | P15、P19 分块受理与原始摘要 |
+| POST | /admin/v1/enterprise-personnel/imports/progress | PersonnelImportProgress | PersonnelImportQueryRequest | PersonnelImportProgressReply | P15、P18 重启后原号回查 |
+| POST | /admin/v1/enterprise-personnel/imports/report | PersonnelImportReport | PersonnelImportQueryRequest | PersonnelImportFileReply | P15 错误报告与独立领取权限 |
+| POST | /admin/v1/enterprise-personnel/imports/groups | PersonnelImportGroups | PersonnelImportBatchRequest | PersonnelImportGroupsReply | P16 组状态和原单 |
+| POST | /admin/v1/enterprise-personnel/imports/select | PersonnelImportSelect | PersonnelImportSelectRequest | PersonnelImportSelectionReply | P16 显式选择独立合格组 |
+| POST | /admin/v1/enterprise-personnel/imports/confirm | PersonnelImportConfirm | PersonnelImportConfirmRequest | PersonnelImportGroupsReply | P16、P24 逐组受理与去重 |
+| POST | /admin/v1/enterprise-personnel/imports/history/publish | PublishPersonnelHistoryRule | PersonnelRuleRequest | FixedRule | P24 历史采用规则 |
+| POST | /admin/v1/enterprise-personnel/payroll/preview | PersonnelPayrollPreview | PersonnelPayrollQuery | PersonnelPayrollReply | P09、P19、P21 月内切片及主核算资格 |
+| POST | /admin/v1/enterprise-personnel/exports/create | CreatePersonnelExport | PersonnelExportRequest | PersonnelExportReply | P09 当前结果或正式分段名册 |
+| POST | /admin/v1/enterprise-personnel/exports/progress | PersonnelExportProgress | PersonnelExportQuery | PersonnelExportReply | P18、P19 原请求号查签发结果 |
+| POST | /admin/v1/enterprise-personnel/exports/download | DownloadPersonnelExport | PersonnelExportDownloadRequest | PersonnelImportFileReply | P09、P10、P19 版本、摘要与到期重验 |

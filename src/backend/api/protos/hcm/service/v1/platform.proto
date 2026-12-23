@@ -35,7 +35,11 @@ message Profile {
   string management_book_name = 9;
 }
 message Codes { repeated string codes = 1; }
-message RouteMeta { string title = 1; string icon = 2; }
+message RouteMeta {
+  string title = 1;
+  string icon = 2;
+  optional bool hide_in_menu = 3; // 只作路由匹配时显式为真，旧入口不赋值
+}
 message Route {
   string name = 1;
   string path = 2;

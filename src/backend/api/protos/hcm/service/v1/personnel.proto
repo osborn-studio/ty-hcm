@@ -46,6 +46,12 @@ service Personnel {
   rpc PersonnelCapabilities(Empty) returns (PersonnelCapabilitiesReply);
   // 薪资预览只读，按获权证据切片并冻结来源摘要，不生成工资。
   rpc PersonnelPayrollPreview(PersonnelPayrollQuery) returns (PersonnelPayrollReply);
+  // 创建当前结果或正式工资名册的导出批次。
+  rpc CreatePersonnelExport(PersonnelExportRequest) returns (PersonnelExportReply);
+  // 按原受理幂等号查询导出批次进度。
+  rpc PersonnelExportProgress(PersonnelExportQuery) returns (PersonnelExportReply);
+  // 核对原批次版本和摘要后领取导出文件。
+  rpc DownloadPersonnelExport(PersonnelExportDownloadRequest) returns (PersonnelImportFileReply);
 }
 
 // 单一核准来源覆盖的操作和目录对象，失效时刻不含端点。
@@ -58,6 +64,16 @@ message PersonnelCapability {
 // 仅供入口展示，实际查询、审批及下载必须分别重新核验。
 message PersonnelCapabilitiesReply {
   repeated PersonnelCapability items = 1;
+  // 版本 1 的完整名册来源，不能用于推断具体人员范围。
+  repeated PersonnelRosterEntry roster_entries = 2;
+}
+
+// 每份可见名册授权独立报告其有效期限。
+message PersonnelRosterEntry {
+  string action = 1; // 固定 roster
+  string object_id = 2; // 受控叶级目录标识
+  string until = 3; // 不含此 UTC 时刻
+  optional bool group_restricted = 4; // 必须区分显式 false 和缺失
 }
 
 // 仅接受核准来源的行标识、版本和目录对象。
@@ -267,6 +283,8 @@ message PersonnelRosterItem {
   string version = 19;
   string kind = 20;
   string applied_at = 21;
+  // 仅同一获权详情返回独立签认的预掩码银行尾号。
+  optional string card_tail = 22;
 }
 
 // 总数是当前粒度的行数，另列实际可见的正式事实计数。
@@ -562,4 +580,60 @@ message PersonnelPayrollReply {
   bool eligible = 8;
   // 本次结果的固定快照引用，二页起回传。
   string snapshot = 9;
+}
+
+// 导出请求按类型只携带一种预览查询及其快照，签发时重新核验原范围和字段。
+message PersonnelExportRequest {
+  // 客户端受理幂等号。
+  string request_id = 1;
+  // 导出类型：EXPORT 为当前结果，PAYROLL 为正式工资名册。
+  string kind = 2;
+  // 普通名册预览查询，仅 EXPORT 填写并携带预览快照。
+  PersonnelRosterQuery roster = 3;
+  // 工资名册预览查询，仅 PAYROLL 填写并携带预览快照。
+  PersonnelPayrollQuery payroll = 4;
+  // 仅普通名册可选择字段，且不得超出原获准字段。
+  repeated string fields = 5;
+}
+
+// 按原受理幂等号回查导出批次。
+message PersonnelExportQuery {
+  // 创建导出时使用的受理幂等号。
+  string request_id = 1;
+}
+
+// 领取文件必须核对原批次、原版本和原摘要。
+message PersonnelExportDownloadRequest {
+  // 创建导出时使用的受理幂等号。
+  string request_id = 1;
+  // 原受理返回的导出批次号。
+  string batch_id = 2;
+  // 原受理签发的文件版本，领取时不得变更。
+  string version = 3;
+  // 原受理签发的文件摘要。
+  string digest = 4;
+}
+
+// 返回导出批次状态、签发版本及受控问题。
+message PersonnelExportReply {
+  // 创建导出时使用的受理幂等号。
+  string request_id = 1;
+  // 导出批次号。
+  string batch_id = 2;
+  // 导出批次状态代码。
+  string state = 3;
+  // 导出类型：EXPORT 或 PAYROLL。
+  string kind = 4;
+  // 签发文件版本。
+  string version = 5;
+  // 签发文件摘要。
+  string digest = 6;
+  // 文件生成时点，RFC3339 格式。
+  string generated_at = 7;
+  // 临时文件失效时点，RFC3339 格式。
+  string expires_at = 8;
+  // 受控问题代码，不含隐藏资料。
+  string issue = 9;
+  // 导出数据行数。
+  uint32 rows = 10;
 }

@@ -1,4 +1,4 @@
-// 独立雇主只允许按已核准的永久号和验证标识复用同范围原人，不返回任何候选信息。
+// 人员复用仅允许同范围原人，同名异人只能凭独立核准分别建档。
 package perstore
 
 import (
@@ -24,11 +24,11 @@ func (q Lookup) EntryIdentity(ctx context.Context, tx *ent.Tx) (*ent.HcmPerPerso
 	if h.outcome == "NONE" && len(h.people) == 0 {
 		return nil, nil
 	}
-	// 换公司必须在受控原件中明确声明已核准的永久号，且证件核验一致。
-	if !s.sameVerified(h) {
-		return nil, roles.ErrConflict
+	// 原 sameVerified 复用不变，其余仅允许独立核准的同名异人新建。
+	if s.sameVerified(h) {
+		return s.lockIdentity(ctx, tx, h.people[0])
 	}
-	return s.lockIdentity(ctx, tx, h.people[0])
+	return nil, s.distinctAllowed(ctx, tx.Client(), h)
 }
 
 // sameVerified 单独的姓名、旧工号、外部编号或多个候选不能认领。

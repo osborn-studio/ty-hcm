@@ -37,7 +37,8 @@ func secondOrigin(t *testing.T, a *approvalEnv, company string) {
 func freeEntry(t *testing.T, a *approvalEnv, spec object, unit string) object {
 	t.Helper()
 	key, company := spec["sourceKey"], spec["company"]
-	day := time.Now().UTC().Format(time.DateOnly)
+	// 业务日以账套时区为准，避免与离职日期跨日错位。
+	day := accessFixtureDay(t, time.Now(), a.book.TimeZone)
 	q := draftCreate()
 	q["sourceKey"], q["updateMask"] = key, "staffNo,arrivalDate,employerKey,relation,worksiteKey,positionKey,payGroup,quotaKey,occupancyKey"
 	staff := "0007"
