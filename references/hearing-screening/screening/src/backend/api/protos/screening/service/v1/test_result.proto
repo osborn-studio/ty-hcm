@@ -1,0 +1,117 @@
+// 检测结果源领域协议：受试记录 × 测试条目的检测值(双轨:展示值+设备原始值留痕)。
+syntax = "proto3";
+package screening.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "screening/service/v1/subject_record.proto";
+
+// 展示值来源(MANUAL 优先级最高;值名与 ent NamedValues 精确对齐)
+enum ResultSource {
+  RESULT_SOURCE_UNSPECIFIED = 0; // 未指定
+  MANUAL = 1;                    // 人工录入/修正(设备回填不覆盖)
+  DEVICE = 2;                    // 设备回填
+  COMPUTED = 3;                  // 系统计算(PTA,拒收人工与设备写)
+}
+
+// 缺测原因(SM-02;值名与 ent NamedValues 精确对齐)
+enum MissingReason {
+  MISSING_REASON_UNSPECIFIED = 0; // 未指定
+  REFUSED = 1;                    // 受试者拒测
+  DEVICE_FAULT = 2;               // 设备故障
+  OTHER = 3;                      // 其他(必填备注)
+}
+
+// 检测结果服务 (gRPC)
+service TestResultService {
+  // 按受试记录查全部检测结果(检测录入页加载)
+  rpc ListBySubject (ListTestResultBySubjectRequest) returns (ListTestResultResponse) {}
+  // 批量保存检测结果(人工录入/修正/缺测标记;事务:绑定一致性+条目校验+PTA重算+状态推进)
+  rpc BatchSave (BatchSaveTestResultRequest) returns (BatchSaveTestResultResponse) {}
+  // 批量行数据(列表页按页装配:答卷单元格/检测结果/设备文件数;禁 N+1,计划 555193 契约补齐)
+  rpc BatchRowData (BatchRowDataRequest) returns (BatchRowDataResponse) {}
+}
+
+// 检测结果(一受试记录 × 一条目 = 一行)
+message TestResult {
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "结果ID"}];
+  optional uint32 subject_id = 2 [json_name = "subjectId", (gnostic.openapi.v3.property) = {description: "受试记录ID"}];
+  optional string activity_code = 3 [json_name = "activityCode", (gnostic.openapi.v3.property) = {description: "活动场次编码(冗余)"}];
+  optional uint32 item_id = 4 [json_name = "itemId", (gnostic.openapi.v3.property) = {description: "测试条目ID"}];
+  optional string item_code = 5 [json_name = "itemCode", (gnostic.openapi.v3.property) = {description: "条目编码(冗余锚点)"}];
+  optional double value_num = 6 [json_name = "valueNum", (gnostic.openapi.v3.property) = {description: "数值型展示值"}];
+  optional string value_str = 7 [json_name = "valueStr", (gnostic.openapi.v3.property) = {description: "字符串型展示值(ENUM选项value/TEXT)"}];
+  optional bool is_missing = 8 [json_name = "isMissing", (gnostic.openapi.v3.property) = {description: "缺测标记"}];
+  optional MissingReason missing_reason = 9 [json_name = "missingReason", (gnostic.openapi.v3.property) = {description: "缺测原因"}];
+  optional string missing_note = 10 [json_name = "missingNote", (gnostic.openapi.v3.property) = {description: "缺测原因备注"}];
+  optional ResultSource source = 11 [json_name = "source", (gnostic.openapi.v3.property) = {description: "展示值来源"}];
+  optional double device_value_num = 12 [json_name = "deviceValueNum", (gnostic.openapi.v3.property) = {description: "设备侧原始数值(留痕)"}];
+  optional string device_value_str = 13 [json_name = "deviceValueStr", (gnostic.openapi.v3.property) = {description: "设备侧原始字符串值(留痕)"}];
+  optional google.protobuf.Timestamp device_measured_at = 14 [json_name = "deviceMeasuredAt", (gnostic.openapi.v3.property) = {description: "设备测量时间(G-8幂等键)"}];
+  optional uint32 device_file_id = 15 [json_name = "deviceFileId", (gnostic.openapi.v3.property) = {description: "回填来源文件ID(0=无)"}];
+
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者ID"}];
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者ID"}];
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}];
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}];
+}
+
+// 按受试记录查结果请求(路径绑定 subject_id 为 plain 标量,RR-HTTP-01)
+message ListTestResultBySubjectRequest {
+  uint32 subject_id = 1 [json_name = "subjectId"];
+}
+
+// 检测结果列表响应
+message ListTestResultResponse {
+  repeated TestResult items = 1;
+}
+
+// 批量保存的单条目载荷(值与缺测互斥,Service 校验)
+message SaveResultItem {
+  uint32 item_id = 1 [json_name = "itemId", (gnostic.openapi.v3.property) = {description: "测试条目ID"}];
+  optional double value_num = 2 [json_name = "valueNum", (gnostic.openapi.v3.property) = {description: "数值型值(NUMBER条目)"}];
+  optional string value_str = 3 [json_name = "valueStr", (gnostic.openapi.v3.property) = {description: "字符串值(ENUM选项value/TEXT)"}];
+  bool is_missing = 4 [json_name = "isMissing", (gnostic.openapi.v3.property) = {description: "缺测标记(true时须填原因)"}];
+  optional MissingReason missing_reason = 5 [json_name = "missingReason", (gnostic.openapi.v3.property) = {description: "缺测原因(缺测时必填)"}];
+  optional string missing_note = 6 [json_name = "missingNote", (gnostic.openapi.v3.property) = {description: "缺测备注(OTHER时必填,≤200字)"}];
+}
+
+// 批量保存请求(路径绑定 subject_id 为 plain 标量,RR-HTTP-01)
+message BatchSaveTestResultRequest {
+  uint32 subject_id = 1 [json_name = "subjectId"];
+  uint32 combo_id = 2 [json_name = "comboId", (gnostic.openapi.v3.property) = {description: "客户端所见绑定组合ID(防中途换绑,服务端比对)"}];
+  uint32 lock_version = 3 [json_name = "lockVersion", (gnostic.openapi.v3.property) = {description: "受试记录乐观锁版本号"}];
+  repeated SaveResultItem items = 4 [json_name = "items"];
+}
+
+// 批量行数据请求(单次 ≤100 个受试记录,与列表页最大 pageSize 对齐)
+message BatchRowDataRequest {
+  repeated uint32 subject_ids = 1 [json_name = "subjectIds", (gnostic.openapi.v3.property) = {description: "受试记录ID集(≤100)"}];
+}
+
+// 答卷单元格(itemId 锚点 + 题干 + 展示值;题干按答卷自身问卷解析,非当前问卷答卷亦可呈现)
+message AnswerCell {
+  optional uint32 item_id = 1 [json_name = "itemId", (gnostic.openapi.v3.property) = {description: "问卷挂载条目ID(列对位锚点)"}];
+  optional string title = 2 [json_name = "title", (gnostic.openapi.v3.property) = {description: "题干(override→问题库→兜底)"}];
+  optional string value = 3 [json_name = "value", (gnostic.openapi.v3.property) = {description: "选项值锚点(单选/多选原始 value;复合为 map 串;保留不变,向后兼容)"}];
+  optional string label = 4 [json_name = "label", (gnostic.openapi.v3.property) = {description: "选项文案(单选/多选/复合;空=无选项概念或未匹配,前端回退 value)"}];
+}
+
+// 单受试记录行数据
+message SubjectRowData {
+  optional uint32 subject_id = 1 [json_name = "subjectId", (gnostic.openapi.v3.property) = {description: "受试记录ID"}];
+  repeated AnswerCell answers = 2 [json_name = "answers", (gnostic.openapi.v3.property) = {description: "答卷单元格(无答卷为空)"}];
+  repeated TestResult results = 3 [json_name = "results", (gnostic.openapi.v3.property) = {description: "检测结果行"}];
+  optional uint32 device_file_count = 4 [json_name = "deviceFileCount", (gnostic.openapi.v3.property) = {description: "已关联设备文件数"}];
+}
+
+// 批量行数据响应
+message BatchRowDataResponse {
+  repeated SubjectRowData items = 1 [json_name = "items"];
+}
+
+// 批量保存响应
+message BatchSaveTestResultResponse {
+  optional uint32 lock_version = 1 [json_name = "lockVersion", (gnostic.openapi.v3.property) = {description: "最新乐观锁版本号"}];
+  optional JourneyStatus journey_status = 2 [json_name = "journeyStatus", (gnostic.openapi.v3.property) = {description: "当前旅程状态"}];
+}

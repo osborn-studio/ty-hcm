@@ -1,0 +1,18 @@
+// DAT 场次-组合绑定 BFF REST 协议(过渡机制:ACT-04 落地后废弃)。
+syntax = "proto3";
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "screening/service/v1/session_binding.proto";
+
+// DAT 场次绑定服务 (REST)
+service DatSessionBindingService {
+  // 查询场次绑定(未绑定返回空 binding)
+  rpc Get (screening.service.v1.GetSessionBindingRequest) returns (screening.service.v1.GetSessionBindingResponse) {
+    option (google.api.http) = { get: "/admin/v1/dat/session-bindings/{activity_code}" };
+  }
+  // 绑定/换绑测试组合(PUBLISHED 校验;有检测数据禁换;绑定即补回填)
+  rpc Bind (screening.service.v1.BindSessionComboRequest) returns (screening.service.v1.SessionComboBinding) {
+    option (google.api.http) = { post: "/admin/v1/dat/session-bindings" body: "*" };
+  }
+}

@@ -1,0 +1,26 @@
+# 仅列出字段结构，所有值都须重新配置。
+authn:
+  type: ''
+  jwt:
+    method: ''
+    key: ''
+  oidc:
+    issuer_url: ''
+    audience: ''
+    method: ''
+  preshared_key:
+    valid_keys: []
+authz:
+  type: ''
+  casbin: ''
+  opa: ''
+  zanzibar:
+    type: ''
+    keto:
+      write_url: ''
+      read_url: ''
+      use_grpc: false
+    open_fga:
+      api_url: ''
+      store_id: ''
+      token: ''

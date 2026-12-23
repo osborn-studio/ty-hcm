@@ -1,0 +1,422 @@
+syntax = "proto3";
+
+package fol.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+
+import "pagination/v1/pagination.proto";
+
+// 回访预约管理服务（FOL 模块，PRD docs/prd/modules/fol-follow-up-appointment-prd.md v1.7，设计 docs/modules/fol-db-and-flow.md v1.1）
+// 管理端（主办方）服务；C 端受试者侧端点在 mobile/service/v1/i_follow_up.proto（service FollowUp）。
+service FollowUpService {
+  // 待回访名单（FOL-01，过滤：关键字[编号/手机号]、进入时间区间、最近回访结果；不含核销码明文）
+  rpc List (pagination.PagingRequest) returns (ListSubjectJourneyResponse) {}
+
+  // 受试者详情（FOL-02，基本信息+问卷结论+旅程状态+回访历史+writable；不含核销码明文）
+  rpc Get (GetSubjectJourneyRequest) returns (SubjectJourneyDetail) {}
+
+  // 执行回访（意愿+预约，原子事务，FOL-03/04/05；条件更新 PENDING_FOLLOWUP→APPOINTED/ENDED）
+  rpc Visit (VisitRequest) returns (VisitResponse) {}
+
+  // 改期（FOL-R12；APPOINTED→APPOINTED 不改状态，version+1）
+  rpc Reschedule (RescheduleRequest) returns (google.protobuf.Empty) {}
+
+  // 终止跟进（FOL-R14；APPOINTED→ENDED+TERMINATED，核销码失效）
+  rpc Terminate (TerminateRequest) returns (google.protobuf.Empty) {}
+
+  // 重新打开（FOL-R15；ENDED→PENDING_FOLLOWUP/APPOINTED，含改意愿 restoreTo）
+  rpc Reopen (ReopenRequest) returns (google.protobuf.Empty) {}
+
+  // 协办门店候选（FOL-04；复用 ACT ListStoreIDsByActivity，启用态）
+  rpc ListCandidateStores (ListCandidateStoresRequest) returns (ListCandidateStoresResponse) {}
+
+  // 核销码查看（FOL-R06/R09；分状态响应 NONE/ACTIVE/INACTIVE/VERIFIED，支持 regenerateImage）
+  rpc GetVerifyCode (GetVerifyCodeRequest) returns (VerifyCode) {}
+
+  // 优惠券发放（FOL-06/M2；从本活动配置选券发放，行锁方案①，PRD §5.6 FOL-R38~R44）
+  rpc IssueCoupon (IssueCouponRequest) returns (CouponIssue) {}
+
+  // 已发放券列表（FOL-06/M2；某受试者已发放券，券快照+状态+有效期）
+  rpc ListIssuedCoupons (ListIssuedCouponsRequest) returns (ListIssuedCouponsResponse) {}
+
+  // 活动候选券（FOL-06/M2；本活动可发放券配置 + 已发放/上限聚合，FOL-R40）
+  rpc ListIssuableCoupons (ListIssuableCouponsRequest) returns (ListIssuableCouponsResponse) {}
+
+  // 券使用登记（内部，VER-03 调；ISSUED→USED+usedAt，幂等，FOL-R42）
+  rpc RegisterCouponUse (RegisterCouponUseRequest) returns (google.protobuf.Empty) {}
+
+  // 券核销：按券码核销单张券（CV-02，复用 RegisterCouponUse 逻辑；ISSUED→USED，幂等，CV-R04）
+  rpc UseCouponByCode (UseCouponByCodeRequest) returns (UseCouponByCodeResponse) {}
+
+  // 券码反查（券核销确认页预览；只读，不下发内部 id，CV-R16）
+  rpc GetCouponByCode (GetCouponByCodeRequest) returns (CouponPreview) {}
+
+  // 优惠券发放记录列表（CV-03；按活动/受试者编号/状态过滤，绑定驱动可见性，不含券码明文 CV-R23）
+  rpc ListCouponIssues (pagination.PagingRequest) returns (ListCouponIssuesResponse) {}
+}
+
+// 核销码状态（FOL-R09；列表/详情不含 verify_code 明文，仅此状态字段）。
+// 提至文件级作用域：proto3 要求同一作用域内 enum 值名唯一，若嵌套于 SubjectJourney 则其 VERIFIED
+// 会与 JourneyStatus.VERIFIED 冲突；提到文件级即获独立作用域，枚举值回归干净 NONE/ACTIVE/INACTIVE/VERIFIED，
+// 与 ent NamedValues 一致，对外 JSON 直出无前缀（无需 repo 层剥前缀）。
+enum VerifyCodeStatus {
+  NONE = 0;       // 未预约（签到至待回访全程）
+  ACTIVE = 1;     // 有效（已预约）
+  INACTIVE = 2;   // 失效（终止跟进）
+  VERIFIED = 3;   // 已核销（终态，不可再激活）
+}
+
+// 受试记录旅程状态宿主（sys_fol_subject_journeys，10 态，FOL 直接驱动 PENDING_FOLLOWUP/APPOINTED/ENDED）
+message SubjectJourney {
+  // 旅程状态（设计 §3.1；前 7 态由上游写入、FOL 驱动后 3 态）
+  enum JourneyStatus {
+    REGISTERED = 0;            // 已登记（survey 签到）
+    QUESTIONNAIRE_FILLED = 1;  // 已填问卷
+    TESTING = 2;               // 检测中
+    TEST_COMPLETED = 3;        // 检测完成
+    REPORT_GENERATED = 4;      // 报告已生成（瞬时态）
+    PENDING_FOLLOWUP = 5;      // 待回访（SM-09 分流，写 enterPendingFollowupAt）
+    APPOINTED = 6;             // 已预约（FOL-05）
+    VERIFIED = 7;              // 已核销（VER-02）
+    PURCHASED = 8;             // 已购机（VER-03）
+    ENDED = 9;                 // 已结束（FOL/系统/报告域多入口）
+  }
+
+  // 结束原因（journey_status=ENDED 时必填，FOL-R15 reopen 仅受理 REJECT_VISIT/TERMINATED）
+  enum EndReason {
+    REJECT_VISIT = 0;            // 不愿到店（FOL-03）
+    TERMINATED = 1;              // 终止跟进（FOL-R14）
+    HEALTHY = 2;                 // 健康（SM-09，本期不产生）
+    NOT_ACCEPT_FOLLOWUP = 3;     // 不接受回访（SM-09）
+    AUTO_ENDED = 4;              // 自动结束（SM-07）
+    NO_PURCHASE = 5;             // 超期未购机（SM-07）
+  }
+
+  // 是否愿意到店（FOL-03 回访意愿）
+  enum WillingToVisit {
+    WILLING_VISIT = 0;     // 愿意
+    UNWILLING_VISIT = 1;   // 不愿意
+  }
+
+  // 最近回访结果（FOL-R03 口径，跳过 TERMINATE/REOPEN）。枚举值无前缀，与 ent NamedValues 一致（WILLING/UNWILLING/RESCHEDULE），对外 JSON 直出无前缀。
+  enum LastFollowupResult {
+    WILLING = 0;      // 愿意到店
+    UNWILLING = 1;    // 不愿到店
+    RESCHEDULE = 2;   // 改期
+  }
+
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "受试记录ID（=subjectRecordId）"}];  // 受试记录ID（对外契约 subjectRecordId）
+
+  optional uint32 subject_id = 2 [json_name = "subjectId", (gnostic.openapi.v3.property) = {description: "受试者签到记录ID（逻辑FK→sys_dat_subjects.id，1:1）"}];  // 签到记录ID
+  optional uint32 activity_id = 3 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "所属活动ID（冗余便于按场次查询）"}];  // 活动ID
+
+  optional JourneyStatus journey_status = 4 [json_name = "journeyStatus", (gnostic.openapi.v3.property) = {description: "旅程状态（10态）"}];  // 旅程状态
+  optional EndReason end_reason = 5 [json_name = "endReason", (gnostic.openapi.v3.property) = {description: "结束原因（ENDED时必填）"}];  // 结束原因
+
+  optional WillingToVisit willing_to_visit = 6 [json_name = "willingToVisit", (gnostic.openapi.v3.property) = {description: "是否愿意到店（回访后冗余）"}];  // 意愿
+
+  optional uint32 appointed_store_id = 7 [json_name = "appointedStoreId", (gnostic.openapi.v3.property) = {description: "预约门店ID（逻辑FK→sto_stores，意愿=愿意时必填）"}];  // 预约门店
+  optional google.protobuf.Timestamp appointment_time = 8 [json_name = "appointmentTime", (gnostic.openapi.v3.property) = {description: "预约到店时间（预约日00:00:00或精确点，≥当前口径）"}];  // 预约时间
+  optional string appointment_slot = 9 [json_name = "appointmentSlot", (gnostic.openapi.v3.property) = {description: "预约时间段code（MORNING/AFTERNOON/EVENING）"}];  // 预约时间段
+
+  optional VerifyCodeStatus verify_code_status = 10 [json_name = "verifyCodeStatus", (gnostic.openapi.v3.property) = {description: "核销码状态（列表/详情不含明文）"}];  // 核销码状态
+  optional string verify_qr_image_url = 11 [json_name = "verifyQrImageUrl", (gnostic.openapi.v3.property) = {description: "核销码二维码成品图OSS地址（异步生成回写）"}];  // 二维码图
+
+  optional google.protobuf.Timestamp last_followup_at = 12 [json_name = "lastFollowupAt", (gnostic.openapi.v3.property) = {description: "最近回访时间（名单排序）"}];  // 最近回访时间
+  optional LastFollowupResult last_followup_result = 13 [json_name = "lastFollowupResult", (gnostic.openapi.v3.property) = {description: "最近回访结果（名单展示）"}];  // 最近回访结果
+  optional google.protobuf.Timestamp enter_pending_followup_at = 14 [json_name = "enterPendingFollowupAt", (gnostic.openapi.v3.property) = {description: "进入待回访时间（SM-09写入）"}];  // 进入待回访时间
+
+  optional uint32 version = 15 [json_name = "version", (gnostic.openapi.v3.property) = {description: "乐观锁版本号（状态条件更新每次+1）"}];  // 乐观锁
+
+  optional uint32 tenant_id = 20 [json_name = "tenantId", (gnostic.openapi.v3.property) = {description: "租户ID"}];  // 租户ID
+
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者ID"}];
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者ID"}];
+
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}];
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}];
+}
+
+// 名单行（FOL-01 列表项；含 subject_no/手机号经 JOIN 补全，脱敏）
+message SubjectJourneyListItem {
+  optional uint32 subject_record_id = 1 [json_name = "subjectRecordId", (gnostic.openapi.v3.property) = {description: "受试记录ID"}];  // = SubjectJourney.id
+  optional string subject_no = 2 [json_name = "subjectNo", (gnostic.openapi.v3.property) = {description: "HS受试者编号（JOIN sys_dat_subjects）"}];  // HS 编号
+  optional string phone = 3 [json_name = "phone", (gnostic.openapi.v3.property) = {description: "手机号（经wechat_user_id→sys_users.mobile，脱敏）"}];  // 手机号（脱敏）
+  optional SubjectJourney.JourneyStatus journey_status = 4 [json_name = "journeyStatus"];  // 旅程状态
+  optional SubjectJourney.EndReason end_reason = 5 [json_name = "endReason", (gnostic.openapi.v3.property) = {description: "结束原因（仅ENDED返回）"}];  // 结束原因
+  optional SubjectJourney.LastFollowupResult last_followup_result = 6 [json_name = "lastFollowupResult"];  // 最近回访结果
+  optional google.protobuf.Timestamp last_followup_at = 7 [json_name = "lastFollowupAt"];  // 最近回访时间
+  optional google.protobuf.Timestamp enter_pending_followup_at = 8 [json_name = "enterPendingFollowupAt"];  // 进入待回访时间
+}
+
+// 回访留痕（sys_fol_follow_ups，append-only）
+message FollowUp {
+  // 回访动作类型（FOL-R03 累积推演）
+  enum ResultType {
+    WILLING = 0;     // 愿意到店+预约（→APPOINTED）
+    UNWILLING = 1;   // 不愿到店（→ENDED+REJECT_VISIT）
+    RESCHEDULE = 2;  // 改期（状态不变）
+    TERMINATE = 3;   // 终止跟进（→ENDED+TERMINATED）
+    REOPEN = 4;      // 重新打开（回溯至上一状态）
+  }
+
+  // 终止原因（result_type=TERMINATE 时必填，FOL-R14）
+  enum TerminateReason {
+    NO_SHOW = 0;      // 爽约
+    UNREACHABLE = 1;  // 联系不上
+    GIVE_UP = 2;      // 自愿放弃
+    OTHER = 3;        // 其他（remark 必填）
+  }
+
+  // 重新打开目标状态（result_type=REOPEN，改意愿场景前端带 PENDING_FOLLOWUP）
+  enum RestoreTo {
+    RESTORE_PENDING_FOLLOWUP = 0;  // 恢复至待回访
+    RESTORE_APPOINTED = 1;         // 恢复至已预约
+  }
+
+  optional uint32 id = 1 [json_name = "id"];
+  optional uint32 subject_record_id = 2 [json_name = "subjectRecordId", (gnostic.openapi.v3.property) = {description: "所属受试记录ID"}];
+  optional uint32 activity_id = 3 [json_name = "activityId"];
+  optional ResultType result_type = 4 [json_name = "resultType", (gnostic.openapi.v3.property) = {description: "回访动作类型"}];
+  optional SubjectJourney.WillingToVisit willing_to_visit = 5 [json_name = "willingToVisit"];
+  optional uint32 appointed_store_id = 6 [json_name = "appointedStoreId"];
+  optional google.protobuf.Timestamp appointment_time = 7 [json_name = "appointmentTime"];
+  optional string appointment_slot = 8 [json_name = "appointmentSlot"];
+  optional uint32 previous_store_id = 9 [json_name = "previousStoreId", (gnostic.openapi.v3.property) = {description: "改期前门店（RESCHEDULE留痕）"}];
+  optional google.protobuf.Timestamp previous_appointment_time = 10 [json_name = "previousAppointmentTime"];
+  optional string previous_slot = 11 [json_name = "previousSlot"];
+  optional TerminateReason terminate_reason = 12 [json_name = "terminateReason"];
+  optional string reopen_reason = 13 [json_name = "reopenReason", (gnostic.openapi.v3.property) = {description: "重新打开原因（REOPEN必填，≤200）"}];
+  optional RestoreTo restore_to = 14 [json_name = "restoreTo", (gnostic.openapi.v3.property) = {description: "重开目标状态（改意愿带PENDING_FOLLOWUP）"}];
+  optional string remark = 15 [json_name = "remark"];
+  optional uint32 operated_by = 16 [json_name = "operatedBy", (gnostic.openapi.v3.property) = {description: "操作人ID（回访人员ID）"}];
+  optional google.protobuf.Timestamp operated_at = 17 [json_name = "operatedAt", (gnostic.openapi.v3.property) = {description: "操作时间（回访时间）"}];
+}
+
+// 核销码信息（仅经 followup:qrcode:view 权限接口返回明文，FOL-R06）
+message VerifyCode {
+  optional uint32 subject_record_id = 1 [json_name = "subjectRecordId"];
+  optional string verify_code = 2 [json_name = "verifyCode", (gnostic.openapi.v3.property) = {description: "核销码明文8位纯数字（NONE/VERIFIED不返）"}];  // 明文（NONE/VERIFIED 不返）
+  optional string verify_qr_image_url = 3 [json_name = "verifyQrImageUrl", (gnostic.openapi.v3.property) = {description: "二维码图片地址（可能空，异步生成中）"}];  // 图片
+  optional VerifyCodeStatus verify_code_status = 4 [json_name = "verifyCodeStatus"];  // 状态
+  optional google.protobuf.Timestamp generated_at = 5 [json_name = "generatedAt", (gnostic.openapi.v3.property) = {description: "核销码生成时间"}];  // 生成时间
+}
+
+// 协办门店候选（FOL-04，复用 ACT，启用态简要信息）
+message CandidateStore {
+  optional uint32 id = 1 [json_name = "id"];
+  optional string name = 2 [json_name = "name"];
+  optional string code = 3 [json_name = "code"];
+  optional string address = 4 [json_name = "address"];
+  optional string phone = 5 [json_name = "phone"];
+}
+
+// ========== 名单 ==========
+message ListSubjectJourneyResponse {
+  repeated SubjectJourneyListItem items = 1;  // 名单列表
+  uint64 total = 2;                           // 总条数
+}
+
+// ========== 详情 ==========
+message GetSubjectJourneyRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId"];  // 受试记录ID（路径绑定，plain 标量 RR-HTTP-01）
+}
+
+// 详情响应（含问卷结论+回访历史+writable，FOL-R24）
+message SubjectJourneyDetail {
+  optional SubjectJourney journey = 1 [json_name = "journey"];  // 旅程状态
+  optional string subject_no = 2 [json_name = "subjectNo"];  // HS 编号（JOIN）
+  optional string phone = 3 [json_name = "phone"];  // 手机号（脱敏，wechat_user_id→user.mobile）
+  optional QuestionnaireConclusion conclusion = 4 [json_name = "conclusion"];  // 问卷结论（只读，来自QUE答卷）
+  repeated FollowUp follow_ups = 5 [json_name = "followUps"];  // 回访历史
+  optional bool writable = 6 [json_name = "writable", (gnostic.openapi.v3.property) = {description: "当前用户对核心字段是否可写（服务端按status+权限点计算）"}];  // 可编辑标记
+  optional string appointed_store_name = 7 [json_name = "appointedStoreName", (gnostic.openapi.v3.property) = {description: "预约门店名称（JOIN sys_sto_stores，service 层按 appointed_store_id 富化；未预约/无门店返回空）"}];  // 预约门店名称（富化字段，非DB列）
+}
+
+// 问卷结论（FOL-R24，来自 sys_dat_subject_answers，经 QUE service 注入）
+message QuestionnaireConclusion {
+  optional string level_code = 1 [json_name = "levelCode"];
+  optional string level_name = 2 [json_name = "levelName"];
+  optional string advice = 3 [json_name = "advice"];
+  optional string next_route = 4 [json_name = "nextRoute", (gnostic.openapi.v3.property) = {description: "good/doctor"}];
+}
+
+// ========== 回访（原子事务，FOL-03/04/05）==========
+message VisitRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId"];  // 路径绑定，plain 标量 RR-HTTP-01
+  SubjectJourney.WillingToVisit willing_to_visit = 2 [json_name = "willingToVisit"];  // 意愿（必填）
+  // 意愿=WILLING 时三者必填（FOL-R28）
+  optional uint32 appointed_store_id = 3 [json_name = "appointedStoreId"];
+  optional google.protobuf.Timestamp appointment_time = 4 [json_name = "appointmentTime"];
+  optional string appointment_slot = 5 [json_name = "appointmentSlot"];
+  uint32 version = 6 [json_name = "version", (gnostic.openapi.v3.property) = {description: "乐观锁版本号（必传，取自详情接口；签到后多次状态推进已自增，首次回访通常≥5）"}];  // 乐观锁
+}
+
+message VisitResponse {
+  optional bool verify_code_generated = 1 [json_name = "verifyCodeGenerated", (gnostic.openapi.v3.property) = {description: "核销码是否已生成（仅标记，明文须调GetVerifyCode获取）"}];  // 核销码生成标记
+  optional SubjectJourney.JourneyStatus journey_status = 2 [json_name = "journeyStatus"];  // 最终状态（APPOINTED/ENDED）
+}
+
+// ========== 改期 ==========
+message RescheduleRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId"];  // 路径绑定
+  optional uint32 appointed_store_id = 2 [json_name = "appointedStoreId"];
+  optional google.protobuf.Timestamp appointment_time = 3 [json_name = "appointmentTime"];
+  optional string appointment_slot = 4 [json_name = "appointmentSlot"];
+  google.protobuf.FieldMask update_mask = 5 [json_name = "updateMask", (gnostic.openapi.v3.property) = {description: "更新字段白名单 paths∈{appointed_store_id,appointment_time,appointment_slot}"}];
+  uint32 version = 6 [json_name = "version"];  // 乐观锁
+}
+
+// ========== 终止跟进 ==========
+message TerminateRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId"];  // 路径绑定
+  FollowUp.TerminateReason terminate_reason = 2 [json_name = "terminateReason"];  // 终止原因（必填）
+  optional string remark = 3 [json_name = "remark", (gnostic.openapi.v3.property) = {description: "备注（OTHER时必填）"}];
+  uint32 version = 4 [json_name = "version"];
+}
+
+// ========== 重新打开 ==========
+message ReopenRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId"];  // 路径绑定
+  string reopen_reason = 2 [json_name = "reopenReason", (gnostic.openapi.v3.property) = {description: "重新打开原因（必填，≤200）"}];
+  optional FollowUp.RestoreTo restore_to = 3 [json_name = "restoreTo", (gnostic.openapi.v3.property) = {description: "目标状态（改意愿场景前端带PENDING_FOLLOWUP）"}];
+  uint32 version = 4 [json_name = "version"];
+}
+
+// ========== 协办门店候选 ==========
+message ListCandidateStoresRequest {
+  uint32 activity_id = 1 [json_name = "activityId"];  // query
+}
+
+message ListCandidateStoresResponse {
+  repeated CandidateStore items = 1;
+}
+
+// ========== 核销码查看 ==========
+message GetVerifyCodeRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId"];  // 路径绑定
+  optional bool regenerate_image = 2 [json_name = "regenerateImage", (gnostic.openapi.v3.property) = {description: "true时重新触发二维码图片异步生成（FOL-R06）"}];
+}
+
+// ========== 优惠券发放（FOL-06/M2）==========
+// 券状态（FOL-R42 状态机：ISSUED→USED/EXPIRED）
+// 注：CouponIssueStatus 独占 CouponIssue message 作用域，ISSUED/USED/EXPIRED 与 ent NamedValues 同名，
+// enumConverterPairs 按名映射自然工作（无需手动映射）；follow_up.proto 内无同名 enum 值碰撞。
+message CouponIssue {
+  enum CouponIssueStatus {
+    ISSUED = 0;    // 已发放（默认）
+    USED = 1;      // 已登记使用（VER-03）
+    EXPIRED = 2;   // 已过期（系统每日任务）
+  }
+
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "发放记录ID"}];
+  optional uint32 subject_record_id = 2 [json_name = "subjectRecordId", (gnostic.openapi.v3.property) = {description: "所属受试记录ID"}];
+  optional uint32 activity_id = 3 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "所属活动ID（冗余）"}];
+  optional uint32 coupon_id = 4 [json_name = "couponId", (gnostic.openapi.v3.property) = {description: "券配置ID（逻辑FK→sys_act_coupons）"}];
+  optional string coupon_name = 5 [json_name = "couponName", (gnostic.openapi.v3.property) = {description: "券名快照（发放时固化，≤30）"}];
+  optional string benefit_desc = 6 [json_name = "benefitDesc", (gnostic.openapi.v3.property) = {description: "面额/权益说明快照（≤100）"}];
+  optional google.protobuf.Timestamp valid_from = 7 [json_name = "validFrom", (gnostic.openapi.v3.property) = {description: "有效期起（=发放时间）"}];
+  optional google.protobuf.Timestamp valid_until = 8 [json_name = "validUntil", (gnostic.openapi.v3.property) = {description: "有效期止（发放时固化计算，FOL-R44）"}];
+  optional CouponIssueStatus status = 9 [json_name = "status", (gnostic.openapi.v3.property) = {description: "券状态 ISSUED/USED/EXPIRED"}];
+  optional google.protobuf.Timestamp used_at = 10 [json_name = "usedAt", (gnostic.openapi.v3.property) = {description: "登记使用时间（VER-03写入）"}];
+  optional uint32 issued_by = 11 [json_name = "issuedBy", (gnostic.openapi.v3.property) = {description: "发放操作人ID"}];
+  optional google.protobuf.Timestamp issued_at = 12 [json_name = "issuedAt", (gnostic.openapi.v3.property) = {description: "发放时间"}];
+  // 券核销码（CV-R01，发券时生成；管理后台发放抽屉展示，发放记录页不下发）
+  optional string verify_code = 13 [json_name = "verifyCode", (gnostic.openapi.v3.property) = {description: "券核销码8位纯数字（发券时生成，CV-R01）"}];
+  optional string verify_qr_image_url = 14 [json_name = "verifyQrImageUrl", (gnostic.openapi.v3.property) = {description: "券二维码图片URL（异步生成回写，CV-R12）"}];
+}
+
+// 券核销请求（CV-02；coupon_code body 字段，核销只凭券码）
+message UseCouponByCodeRequest {
+  string coupon_code = 1 [json_name = "couponCode", (gnostic.openapi.v3.property) = {description: "券核销码8位纯数字"}];
+}
+
+// 券核销响应（CV-R17；幂等 already_used 区分本次成功/已被核销）
+message UseCouponByCodeResponse {
+  optional string coupon_name = 1 [json_name = "couponName", (gnostic.openapi.v3.property) = {description: "券名"}];
+  optional string subject_no = 2 [json_name = "subjectNo", (gnostic.openapi.v3.property) = {description: "受试者编号"}];
+  optional CouponIssue.CouponIssueStatus status = 3 [json_name = "status", (gnostic.openapi.v3.property) = {description: "券状态（USED）"}];
+  optional google.protobuf.Timestamp used_at = 4 [json_name = "usedAt", (gnostic.openapi.v3.property) = {description: "使用时间（幂等命中返历史值）"}];
+  optional bool already_used = 5 [json_name = "alreadyUsed", (gnostic.openapi.v3.property) = {description: "是否已核销（幂等命中，CV-R07）"}];
+}
+
+// 券码反查请求（CV-R16；coupon_code 路径绑定 plain 标量 RR-HTTP-01）
+message GetCouponByCodeRequest {
+  string coupon_code = 1 [json_name = "couponCode", (gnostic.openapi.v3.property) = {description: "券核销码8位纯数字（路径绑定）"}];
+}
+
+// 券预览（反查响应；只读，不下发 couponIssueId/subjectRecordId 内部 id）
+message CouponPreview {
+  optional string coupon_name = 1 [json_name = "couponName", (gnostic.openapi.v3.property) = {description: "券名"}];
+  optional string benefit_desc = 2 [json_name = "benefitDesc", (gnostic.openapi.v3.property) = {description: "面额/权益说明"}];
+  optional string subject_no = 3 [json_name = "subjectNo", (gnostic.openapi.v3.property) = {description: "受试者编号"}];
+  optional CouponIssue.CouponIssueStatus status = 4 [json_name = "status", (gnostic.openapi.v3.property) = {description: "券状态"}];
+  optional google.protobuf.Timestamp valid_until = 5 [json_name = "validUntil", (gnostic.openapi.v3.property) = {description: "有效期止"}];
+}
+
+// 优惠券发放记录（CV-03 展示用；不含券码明文 CV-R23，含 JOIN 字段 subject_no/activity_name/issued_by_name）
+message CouponIssueRecord {
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "发放记录ID"}];
+  optional string subject_no = 2 [json_name = "subjectNo", (gnostic.openapi.v3.property) = {description: "受试者编号（JOIN sys_dat_subjects）"}];
+  optional string activity_name = 3 [json_name = "activityName", (gnostic.openapi.v3.property) = {description: "活动名（JOIN sys_act_activities）"}];
+  optional uint32 activity_id = 4 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "活动ID"}];
+  optional string coupon_name = 5 [json_name = "couponName", (gnostic.openapi.v3.property) = {description: "券名"}];
+  optional string benefit_desc = 6 [json_name = "benefitDesc", (gnostic.openapi.v3.property) = {description: "面额/权益说明"}];
+  optional google.protobuf.Timestamp valid_from = 7 [json_name = "validFrom", (gnostic.openapi.v3.property) = {description: "有效期起"}];
+  optional google.protobuf.Timestamp valid_until = 8 [json_name = "validUntil", (gnostic.openapi.v3.property) = {description: "有效期止"}];
+  optional CouponIssue.CouponIssueStatus status = 9 [json_name = "status", (gnostic.openapi.v3.property) = {description: "券状态"}];
+  optional google.protobuf.Timestamp issued_at = 10 [json_name = "issuedAt", (gnostic.openapi.v3.property) = {description: "发放时间"}];
+  optional google.protobuf.Timestamp used_at = 11 [json_name = "usedAt", (gnostic.openapi.v3.property) = {description: "使用时间"}];
+  optional uint32 issued_by = 12 [json_name = "issuedBy", (gnostic.openapi.v3.property) = {description: "发放人ID"}];
+  optional string issued_by_name = 13 [json_name = "issuedByName", (gnostic.openapi.v3.property) = {description: "发放人姓名（JOIN sys_users）"}];
+}
+
+message ListCouponIssuesResponse {
+  repeated CouponIssueRecord items = 1;
+  uint64 total = 2;
+}
+
+// 活动候选券（FOL-R38/R40；本活动券配置 + 已发放/上限聚合）
+message IssuableCoupon {
+  optional uint32 coupon_id = 1 [json_name = "couponId", (gnostic.openapi.v3.property) = {description: "券配置ID"}];
+  optional string name = 2 [json_name = "name", (gnostic.openapi.v3.property) = {description: "券名"}];
+  optional string benefit_desc = 3 [json_name = "benefitDesc", (gnostic.openapi.v3.property) = {description: "面额/权益说明"}];
+  optional string validity_type = 4 [json_name = "validityType", (gnostic.openapi.v3.property) = {description: "有效期类型 FIXED_DATE/RELATIVE_DAYS（ACT-09 配置字符串）"}];
+  optional google.protobuf.Timestamp valid_until = 5 [json_name = "validUntil", (gnostic.openapi.v3.property) = {description: "固定截止日期（FIXED_DATE）"}];
+  optional uint32 valid_days = 6 [json_name = "validDays", (gnostic.openapi.v3.property) = {description: "领取后N天（RELATIVE_DAYS）"}];
+  optional uint32 issue_limit = 7 [json_name = "issueLimit", (gnostic.openapi.v3.property) = {description: "发放上限（ACT-09 配置）"}];
+  optional uint32 issued_count = 8 [json_name = "issuedCount", (gnostic.openapi.v3.property) = {description: "已发放数（本模块 CountIssuedByCouponIds 聚合，FOL-R40）"}];
+}
+
+// 发放请求（subject_record_id 路径绑定，plain 标量 RR-HTTP-01）
+message IssueCouponRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId", (gnostic.openapi.v3.property) = {description: "受试记录ID（路径绑定）"}];
+  uint32 coupon_id = 2 [json_name = "couponId", (gnostic.openapi.v3.property) = {description: "券配置ID（本活动候选券）"}];
+}
+
+// 已发放券列表
+message ListIssuedCouponsRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId", (gnostic.openapi.v3.property) = {description: "受试记录ID（路径绑定）"}];
+}
+
+message ListIssuedCouponsResponse {
+  repeated CouponIssue items = 1;
+}
+
+// 活动候选券（activity_id query）
+message ListIssuableCouponsRequest {
+  uint32 activity_id = 1 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "活动ID（query）"}];
+}
+
+message ListIssuableCouponsResponse {
+  repeated IssuableCoupon items = 1;
+}
+
+// 券使用登记（内部 VER-03 调；两路径绑定字段均 plain 标量 RR-HTTP-01）
+message RegisterCouponUseRequest {
+  uint32 subject_record_id = 1 [json_name = "subjectRecordId", (gnostic.openapi.v3.property) = {description: "受试记录ID（路径绑定）"}];
+  uint32 coupon_issue_id = 2 [json_name = "couponIssueId", (gnostic.openapi.v3.property) = {description: "发放记录ID（路径绑定）"}];
+}

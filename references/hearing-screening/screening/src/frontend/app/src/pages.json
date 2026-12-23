@@ -1,0 +1,107 @@
+{
+  "pages": [
+    {
+      "path": "pages/home/home",
+      "style": {
+        "navigationBarTitleText": "首页",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "登录"
+      }
+    },
+    {
+      "path": "pages/survey/checkin",
+      "style": {
+        "navigationBarTitleText": "活动签到"
+      }
+    },
+    {
+      "path": "pages/survey/consent",
+      "style": {
+        "navigationBarTitleText": "知情同意"
+      }
+    },
+    {
+      "path": "pages/survey/policy",
+      "style": {
+        "navigationBarTitleText": "用户协议与隐私政策"
+      }
+    },
+    {
+      "path": "pages/survey/survey",
+      "style": {
+        "navigationBarTitleText": "听力健康问卷"
+      }
+    },
+    {
+      "path": "pages/survey/result-good",
+      "style": {
+        "navigationBarTitleText": "筛查完成"
+      }
+    },
+    {
+      "path": "pages/survey/result-doctor",
+      "style": {
+        "navigationBarTitleText": "下一步指引"
+      }
+    },
+    {
+      "path": "pages/survey/verification",
+      "style": {
+        "navigationBarTitleText": "核销码"
+      }
+    },
+    {
+      "path": "pages/records/report-detail",
+      "style": {
+        "navigationBarTitleText": "报告详情"
+      }
+    },
+    {
+      "path": "pages/store/store-list",
+      "style": {
+        "navigationBarTitleText": "选择门店"
+      }
+    },
+    {
+      "path": "pages/store/index",
+      "style": {
+        "navigationBarTitleText": "门店到店"
+      }
+    },
+    {
+      "path": "pages/store/store-detail",
+      "style": {
+        "navigationBarTitleText": "门店详情"
+      }
+    },
+    {
+      "path": "pages/coupon/coupon-list",
+      "style": {
+        "navigationBarTitleText": "我的优惠券"
+      }
+    },
+    {
+      "path": "pages/coupon/coupon-detail",
+      "style": {
+        "navigationBarTitleText": "优惠券详情"
+      }
+    },
+    {
+      "path": "pages/followup/appointment",
+      "style": {
+        "navigationBarTitleText": "我的预约"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "holo-auri-care",
+    "navigationBarBackgroundColor": "#ffffff",
+    "backgroundColor": "#F8F8F8"
+  }
+}

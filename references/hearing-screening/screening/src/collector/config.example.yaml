@@ -1,0 +1,5 @@
+# 设备采集必须隔离，严禁指向真实设备、共享目录或原系统
+serverBaseUrl: "https://example.invalid"
+apiKey: ""
+deviceName: ""
+watchDir: ""

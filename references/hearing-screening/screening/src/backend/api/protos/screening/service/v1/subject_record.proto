@@ -1,0 +1,178 @@
+// 受试记录源领域协议：受试者签到扩展后的检测数据载体(基础信息+旅程状态)与场次信息。
+syntax = "proto3";
+package screening.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+import "pagination/v1/pagination.proto";
+
+// 受试者旅程状态(总 PRD §4.2 十态全集,本期仅前 4 态可达;值名与 ent NamedValues 精确对齐)
+enum JourneyStatus {
+  JOURNEY_STATUS_UNSPECIFIED = 0; // 未指定
+  REGISTERED = 1;                 // 已登记(签到建档)
+  SURVEYED = 2;                   // 已填问卷
+  TESTING = 3;                    // 检测中
+  TESTED = 4;                     // 检测完成(本期终态)
+  REPORTED = 5;                   // 报告已生成(占位,后续模块)
+  PENDING_FOLLOW_UP = 6;          // 待回访(占位)
+  RESERVED = 7;                   // 已预约(占位)
+  VERIFIED = 8;                   // 已核销(占位)
+  PURCHASED = 9;                  // 已购机(占位)
+  CLOSED = 10;                    // 已结束(占位,旁路终态)
+}
+
+// 性别(值名与 ent NamedValues 精确对齐)
+enum Gender {
+  GENDER_UNSPECIFIED = 0; // 未指定
+  MALE = 1;               // 男
+  FEMALE = 2;             // 女
+  UNKNOWN = 3;            // 未知(默认)
+}
+
+// 受试记录服务 (gRPC)
+service SubjectRecordService {
+  // 场次清单(库内 distinct 为主 + SurveyConfig 装饰,6 个月口径过滤)
+  rpc ListSessions (ListSessionRequest) returns (ListSessionResponse) {}
+  // 分页查询受试记录(默认脱敏:姓名留姓氏/手机号掩中间四位)
+  rpc List (pagination.PagingRequest) returns (ListSubjectRecordResponse) {}
+  // 分页查询受试记录(明文,每次调用写数据访问审计)
+  rpc ListPlain (pagination.PagingRequest) returns (ListSubjectRecordResponse) {}
+  // 查询受试记录详情(默认脱敏)
+  rpc Get (GetSubjectRecordRequest) returns (SubjectRecord) {}
+  // 查询受试记录详情(明文,写数据访问审计,编辑抽屉预填用)
+  rpc GetPlain (GetSubjectRecordRequest) returns (SubjectRecord) {}
+  // 编辑基础信息(仅基础信息组字段;乐观锁 lock_version;subject_no/状态/筛查时间拒改)
+  rpc Update (UpdateSubjectRecordRequest) returns (google.protobuf.Empty) {}
+  // 完成检测(SM-02:校验绑定组合每条目有值或缺测;幂等短路先于乐观锁)
+  rpc CompleteTest (CompleteTestRequest) returns (CompleteTestResponse) {}
+  // 九分组列结构(列表动态表头与导出同源装配;计划 555193 契约补齐)
+  rpc ListColumns (ListColumnsRequest) returns (ListColumnsResponse) {}
+}
+
+// 受试记录(sys_dat_subjects 扩展后的完整视图)
+message SubjectRecord {
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "受试记录ID"}];
+  optional string subject_no = 2 [json_name = "subjectNo", (gnostic.openapi.v3.property) = {description: "HS受试者编号(只读)"}];
+  optional uint32 wechat_user_id = 3 [json_name = "wechatUserId", (gnostic.openapi.v3.property) = {description: "微信用户ID"}];
+  optional uint32 activity_id = 4 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "活动ID(ACT未建恒空)"}];
+  optional string activity_code = 5 [json_name = "activityCode", (gnostic.openapi.v3.property) = {description: "活动场次编码"}];
+  optional uint32 questionnaire_id = 6 [json_name = "questionnaireId", (gnostic.openapi.v3.property) = {description: "签到绑定问卷ID"}];
+  optional google.protobuf.Timestamp consent_at = 7 [json_name = "consentAt", (gnostic.openapi.v3.property) = {description: "知情同意时间(空=未同意)"}];
+  optional string name = 8 [json_name = "name", (gnostic.openapi.v3.property) = {description: "姓名(默认脱敏留姓氏;空串=待补录)"}];
+  optional uint32 age = 9 [json_name = "age", (gnostic.openapi.v3.property) = {description: "年龄(0~150,空=未填)"}];
+  optional Gender gender = 10 [json_name = "gender", (gnostic.openapi.v3.property) = {description: "性别"}];
+  optional string phone = 11 [json_name = "phone", (gnostic.openapi.v3.property) = {description: "联系方式(默认脱敏掩中间四位)"}];
+  optional bool accept_follow_up = 12 [json_name = "acceptFollowUp", (gnostic.openapi.v3.property) = {description: "是否接受回访(空=未知)"}];
+  optional JourneyStatus journey_status = 13 [json_name = "journeyStatus", (gnostic.openapi.v3.property) = {description: "旅程状态(只读,流程动作驱动)"}];
+  optional google.protobuf.Timestamp screened_at = 14 [json_name = "screenedAt", (gnostic.openapi.v3.property) = {description: "筛查时间(完成检测时刻,只读)"}];
+  optional uint32 lock_version = 15 [json_name = "lockVersion", (gnostic.openapi.v3.property) = {description: "乐观锁版本号"}];
+  optional string activity_name = 16 [json_name = "activityName", (gnostic.openapi.v3.property) = {description: "活动中文名称(运行时解析自sys_act_activities.name,不落库)"}];
+
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者ID"}];
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者ID"}];
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "签到时间"}];
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}];
+}
+
+// 场次信息(activity_code 聚合视图,设计 D-7/D-8)
+message SessionInfo {
+  optional string activity_code = 1 [json_name = "activityCode", (gnostic.openapi.v3.property) = {description: "场次编码"}];
+  optional string name = 2 [json_name = "name", (gnostic.openapi.v3.property) = {description: "显示名(配置命中取配置,否则=编码原文)"}];
+  optional string location = 3 [json_name = "location", (gnostic.openapi.v3.property) = {description: "活动地点(配置装饰,可空)"}];
+  optional string start_date = 4 [json_name = "startDate", (gnostic.openapi.v3.property) = {description: "场次开始日期(yyyy-MM-dd,code日期段或最早签到兜底)"}];
+  optional uint32 subject_count = 5 [json_name = "subjectCount", (gnostic.openapi.v3.property) = {description: "受试人数"}];
+  optional uint32 combo_id = 6 [json_name = "comboId", (gnostic.openapi.v3.property) = {description: "绑定测试组合ID(0=未绑定)"}];
+  optional string combo_name = 7 [json_name = "comboName", (gnostic.openapi.v3.property) = {description: "绑定测试组合名"}];
+}
+
+// 场次清单请求(预留过滤参数位)
+message ListSessionRequest {}
+
+// 场次清单响应
+message ListSessionResponse {
+  repeated SessionInfo items = 1;
+}
+
+// 受试记录列表响应
+message ListSubjectRecordResponse {
+  repeated SubjectRecord items = 1;
+  uint64 total = 2;
+}
+
+// 受试记录详情请求
+message GetSubjectRecordRequest {
+  oneof query_by {
+    uint32 id = 1 [json_name = "id"];
+  }
+  optional google.protobuf.FieldMask view_mask = 100 [json_name = "viewMask"];
+}
+
+// 编辑基础信息请求(路径绑定 id 为 plain 标量,RR-HTTP-01)
+message UpdateSubjectRecordRequest {
+  uint32 id = 1 [json_name = "id"];
+  SubjectRecord data = 2 [json_name = "data"];
+  google.protobuf.FieldMask update_mask = 3 [json_name = "updateMask"];
+  uint32 lock_version = 4 [json_name = "lockVersion", (gnostic.openapi.v3.property) = {description: "乐观锁版本号(BR-06,不匹配返回冲突)"}];
+}
+
+// 完成检测请求(路径绑定 id 为 plain 标量,RR-HTTP-01)
+message CompleteTestRequest {
+  uint32 id = 1 [json_name = "id"];
+  uint32 lock_version = 2 [json_name = "lockVersion", (gnostic.openapi.v3.property) = {description: "乐观锁版本号(幂等短路时不校验)"}];
+}
+
+// 未处置条目(完成检测校验不通过时返回,前端逐条定位)
+message UnresolvedItem {
+  optional uint32 item_id = 1 [json_name = "itemId", (gnostic.openapi.v3.property) = {description: "条目ID"}];
+  optional string item_code = 2 [json_name = "itemCode", (gnostic.openapi.v3.property) = {description: "条目编码"}];
+  optional string item_name = 3 [json_name = "itemName", (gnostic.openapi.v3.property) = {description: "条目名称"}];
+}
+
+// 九分组列结构请求(场次维度;BFF 层经 query 参数传入)
+message ListColumnsRequest {
+  string activity_code = 1 [json_name = "activityCode", (gnostic.openapi.v3.property) = {description: "活动场次编码"}];
+}
+
+// 列头(key 约定:基础组=camelCase字段名 / 问卷动态列=q_{itemId} / 检测动态列=t_{itemId} / 占位组=空串)
+message ColumnHeader {
+  optional string key = 1 [json_name = "key", (gnostic.openapi.v3.property) = {description: "行数据取值键(占位组为空)"}];
+  optional string title = 2 [json_name = "title", (gnostic.openapi.v3.property) = {description: "列头显示名"}];
+}
+
+// 列分组(两级表头第一级;顺序即列顺序)
+message ColumnGroup {
+  optional string name = 1 [json_name = "name", (gnostic.openapi.v3.property) = {description: "分组名(九分组)"}];
+  repeated ColumnHeader headers = 2 [json_name = "headers", (gnostic.openapi.v3.property) = {description: "组内列头(两级表头第二级)"}];
+}
+
+// 问卷动态列(答卷 payload 的 itemId 锚点 ↔ 题干)
+message QueColumnInfo {
+  optional uint32 item_id = 1 [json_name = "itemId", (gnostic.openapi.v3.property) = {description: "问卷挂载条目ID(答卷值锚点)"}];
+  optional string title = 2 [json_name = "title", (gnostic.openapi.v3.property) = {description: "题干(override 优先)"}];
+}
+
+// 检测动态列(测试条目 ↔ 九分组归组)
+message TestColumnInfo {
+  optional uint32 item_id = 1 [json_name = "itemId", (gnostic.openapi.v3.property) = {description: "测试条目ID(检测结果锚点)"}];
+  optional string item_code = 2 [json_name = "itemCode", (gnostic.openapi.v3.property) = {description: "条目编码"}];
+  optional string name = 3 [json_name = "name", (gnostic.openapi.v3.property) = {description: "条目名(列头)"}];
+  optional string group_name = 4 [json_name = "groupName", (gnostic.openapi.v3.property) = {description: "归属分组名(问卷/听阈/言语/OAE+阻抗/其他检测)"}];
+}
+
+// 九分组列结构响应(groups 供渲染两级表头;que_items/test_items 供行数据按 itemId 对位)
+message ListColumnsResponse {
+  repeated ColumnGroup groups = 1 [json_name = "groups"];
+  repeated QueColumnInfo que_items = 2 [json_name = "queItems"];
+  repeated TestColumnInfo test_items = 3 [json_name = "testItems"];
+}
+
+// 完成检测响应
+message CompleteTestResponse {
+  optional bool completed = 1 [json_name = "completed", (gnostic.openapi.v3.property) = {description: "是否完成(false=存在未处置条目)"}];
+  repeated UnresolvedItem unresolved = 2 [json_name = "unresolved", (gnostic.openapi.v3.property) = {description: "未处置条目清单(completed=false时)"}];
+  optional JourneyStatus journey_status = 3 [json_name = "journeyStatus", (gnostic.openapi.v3.property) = {description: "当前旅程状态"}];
+  optional google.protobuf.Timestamp screened_at = 4 [json_name = "screenedAt", (gnostic.openapi.v3.property) = {description: "筛查时间"}];
+  optional uint32 lock_version = 5 [json_name = "lockVersion", (gnostic.openapi.v3.property) = {description: "最新乐观锁版本号"}];
+}

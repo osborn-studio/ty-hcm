@@ -1,0 +1,35 @@
+// 设备文件管理 BFF REST 协议：后台管理查询/关联/重解析（仅主办方使用）。
+syntax = "proto3";
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
+import "pagination/v1/pagination.proto";
+import "screening/service/v1/device_file.proto";
+
+// 设备文件管理服务 (REST)
+service DeviceFileService {
+  // 分页查询设备文件列表
+  rpc List (pagination.PagingRequest) returns (screening.service.v1.ListDeviceFileResponse) {
+    option (google.api.http) = { get: "/admin/v1/device-files" };
+  }
+  // 查询设备文件详情
+  rpc Get (screening.service.v1.GetDeviceFileRequest) returns (screening.service.v1.DeviceFile) {
+    option (google.api.http) = { get: "/admin/v1/device-files/{id}" };
+  }
+  // 查询文件解析结果列表
+  rpc ListActions (screening.service.v1.ListDeviceFileActionRequest) returns (screening.service.v1.ListDeviceFileActionResponse) {
+    option (google.api.http) = { get: "/admin/v1/device-files/{device_file_id}/actions" };
+  }
+  // 手动关联受试记录
+  rpc Associate (screening.service.v1.AssociateDeviceFileRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = { post: "/admin/v1/device-files/{id}/associate" body: "*" };
+  }
+  // 重新解析
+  rpc Reparse (screening.service.v1.ReparseDeviceFileRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = { post: "/admin/v1/device-files/{id}/reparse" body: "*" };
+  }
+  // 裁剪说明：Upload/Download 不在 BFF 暴露——
+  //   设备上传走手动注册的 /device/v1/files/upload multipart 路由（Task B8）；
+  //   原始文件下载走手动注册的 GET /admin/v1/device-files/{id}/download 文件流路由（Task B10）。
+}

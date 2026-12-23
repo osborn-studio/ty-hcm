@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
+
+import "pagination/v1/pagination.proto";
+
+import "store/service/v1/store_user.proto";
+
+// 门店用户管理服务（REST，PRD ver-store-verification-prd.md §8.4；STO 域，绑定驱动可见性 D-01 前置）
+// 仅主办方可用（建立/换绑/解绑绑定关系）；VER/DAT/HOM 后端经 service 注入只读消费 GetUserActiveStoreId。
+service StoreUserService {
+  // 绑定列表（过滤：storeId/userId/status）
+  rpc List (pagination.PagingRequest) returns (store.service.v1.ListStoreUserResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/store-users"
+    };
+  }
+
+  // 建立绑定
+  rpc Bind (store.service.v1.BindStoreUserRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/store-users:bind"
+      body: "*"
+    };
+  }
+
+  // 解除绑定
+  rpc Unbind (store.service.v1.UnbindStoreUserRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/store-users:unbind"
+      body: "*"
+    };
+  }
+
+  // 换绑
+  rpc Rebind (store.service.v1.RebindStoreUserRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/store-users:rebind"
+      body: "*"
+    };
+  }
+}

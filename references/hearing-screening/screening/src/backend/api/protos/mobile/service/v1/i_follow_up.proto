@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package mobile.service.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "gnostic/openapi/v3/annotations.proto";
+
+option go_package = "go-wind-admin/api/gen/go/mobile/service/v1;mobileV1";
+
+// C 端回访结果下发服务（受试者小程序端，FOL PRD §7.3；3 端点强制 JWT，受试者身份从 auth.FromContext 取）
+// M1 仅实现 GetMyVerifyCode；GetMyAppointment/GetMyCoupons 为 M2 预留（handler 返回空/M2未实现提示）。
+service FollowUp {
+  // 查看核销码（M1，按受试者身份查自己的核销码；NONE/ACTIVE/INACTIVE/VERIFIED 分态响应）
+  rpc GetMyVerifyCode(GetMyVerifyCodeRequest) returns (MyVerifyCode) {
+    option (google.api.http) = {
+      get: "/api/v1/followup/qrcode"
+    };
+  }
+
+  // 查看预约门店信息（M2 预留）
+  rpc GetMyAppointment(GetMyAppointmentRequest) returns (MyAppointment) {
+    option (google.api.http) = {
+      get: "/api/v1/followup/appointment"
+    };
+  }
+
+  // 查看优惠券（M2 预留）
+  rpc GetMyCoupons(GetMyCouponsRequest) returns (MyCouponsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/followup/coupons"
+    };
+  }
+
+  // 重新生成券二维码（CV-05 降级兜底：异步任务未完成时用户手动触发）
+  rpc RegenerateCouponQrCode(RegenerateCouponQrCodeRequest) returns (RegenerateCouponQrCodeResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/followup/coupons/{coupon_issue_id}/regenerate-qr"
+      body: "*"
+    };
+  }
+}
+
+// ========== 核销码（M1）==========
+message GetMyVerifyCodeRequest {}  // 受试者身份从 JWT 取，无入参
+
+message MyVerifyCode {
+  optional string verify_code = 1 [json_name = "verifyCode", (gnostic.openapi.v3.property) = {description: "核销码明文8位纯数字（NONE/VERIFIED/未到店不返）"}];  // 明文（NONE/VERIFIED/未到店 不返，VERIFIED 防重放）
+  optional string verify_qr_image_url = 2 [json_name = "verifyQrImageUrl", (gnostic.openapi.v3.property) = {description: "二维码图片地址（可能空，异步生成中，降级展示明文）"}];  // 图片
+  optional string verify_code_status = 3 [json_name = "verifyCodeStatus", (gnostic.openapi.v3.property) = {description: "核销码状态 NONE/ACTIVE/INACTIVE/VERIFIED"}];  // 状态
+  optional google.protobuf.Timestamp generated_at = 4 [json_name = "generatedAt", (gnostic.openapi.v3.property) = {description: "核销码生成时间"}];  // 生成时间
+  optional bool has_arrived_at_store = 5 [json_name = "hasArrivedAtStore", (gnostic.openapi.v3.property) = {description: "是否已扫门店码到店（true 时才展示核销码明文/二维码）"}];  // 到店前置条件
+}
+
+// ========== 预约门店（M2 预留）==========
+message GetMyAppointmentRequest {}
+
+message MyAppointment {
+  optional bool has_appointment = 1 [json_name = "hasAppointment"];  // 是否已预约
+  optional string store_name = 2 [json_name = "storeName"];
+  optional string store_address = 3 [json_name = "storeAddress"];
+  optional string store_phone = 4 [json_name = "storePhone"];
+  optional string customer_service_qr_url = 5 [json_name = "customerServiceQrUrl"];  // 客服二维码
+}
+
+// ========== 优惠券（M2 预留）==========
+message GetMyCouponsRequest {}
+
+message MyCoupon {
+  optional string coupon_name = 1 [json_name = "couponName"];
+  optional string benefit_desc = 2 [json_name = "benefitDesc"];
+  optional google.protobuf.Timestamp valid_from = 3 [json_name = "validFrom"];
+  optional google.protobuf.Timestamp valid_until = 4 [json_name = "validUntil"];
+  optional string status = 5 [json_name = "status", (gnostic.openapi.v3.property) = {description: "券状态 ISSUED/USED/EXPIRED"}];
+  // 券发放记录 ID（CV-05，C-mini 出示二维码定位券）
+  optional uint32 coupon_issue_id = 6 [json_name = "couponIssueId", (gnostic.openapi.v3.property) = {description: "券发放记录ID"}];
+  // 券核销码 + 二维码 URL（仅 ISSUED 下发，USED/EXPIRED 不下发防泄露已消耗券码，CV-R27）
+  optional string coupon_code = 7 [json_name = "couponCode", (gnostic.openapi.v3.property) = {description: "券核销码（仅ISSUED下发）"}];
+  optional string coupon_qr_image_url = 8 [json_name = "couponQrImageUrl", (gnostic.openapi.v3.property) = {description: "券二维码图片URL（仅ISSUED下发）"}];
+}
+
+message MyCouponsResponse {
+  repeated MyCoupon items = 1;
+}
+
+// 重新生成券二维码请求
+message RegenerateCouponQrCodeRequest {
+  uint32 coupon_issue_id = 1 [json_name = "couponIssueId", (gnostic.openapi.v3.property) = {description: "券发放记录ID"}];
+}
+
+message RegenerateCouponQrCodeResponse {
+  bool success = 1 [json_name = "success"];
+  string message = 2 [json_name = "message"];
+}

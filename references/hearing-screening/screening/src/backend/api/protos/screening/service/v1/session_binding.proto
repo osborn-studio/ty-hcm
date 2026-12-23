@@ -1,0 +1,43 @@
+// 场次-测试组合绑定源领域协议(过渡机制:ACT-04 落地后随绑定表一并废弃)。
+syntax = "proto3";
+package screening.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// 场次绑定服务 (gRPC)
+service SessionBindingService {
+  // 查询场次绑定(未绑定返回空 binding,属正常态)
+  rpc Get (GetSessionBindingRequest) returns (GetSessionBindingResponse) {}
+  // 绑定/换绑测试组合(校验 PUBLISHED 非模板;有检测数据后禁换绑;绑定即补回填)
+  rpc Bind (BindSessionComboRequest) returns (SessionComboBinding) {}
+}
+
+// 场次-组合绑定
+message SessionComboBinding {
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "绑定ID"}];
+  optional string activity_code = 2 [json_name = "activityCode", (gnostic.openapi.v3.property) = {description: "活动场次编码"}];
+  optional uint32 combo_id = 3 [json_name = "comboId", (gnostic.openapi.v3.property) = {description: "测试组合ID"}];
+  optional string combo_name = 4 [json_name = "comboName", (gnostic.openapi.v3.property) = {description: "组合名(Service联查填充)"}];
+  optional uint32 combo_item_count = 5 [json_name = "comboItemCount", (gnostic.openapi.v3.property) = {description: "组合条目数(Service联查填充)"}];
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者ID"}];
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者ID"}];
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}];
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}];
+}
+
+// 查询绑定请求(路径绑定 activity_code 为 plain 标量,RR-HTTP-01)
+message GetSessionBindingRequest {
+  string activity_code = 1 [json_name = "activityCode"];
+}
+
+// 查询绑定响应(binding 为空=该场次未绑定)
+message GetSessionBindingResponse {
+  optional SessionComboBinding binding = 1 [json_name = "binding"];
+}
+
+// 绑定/换绑请求
+message BindSessionComboRequest {
+  string activity_code = 1 [json_name = "activityCode", (gnostic.openapi.v3.property) = {description: "活动场次编码(须在合法场次清单内)"}];
+  uint32 combo_id = 2 [json_name = "comboId", (gnostic.openapi.v3.property) = {description: "测试组合ID(须已发布非模板)"}];
+}

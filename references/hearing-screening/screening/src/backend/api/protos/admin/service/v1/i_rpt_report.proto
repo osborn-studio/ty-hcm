@@ -1,0 +1,33 @@
+// 检测报告管理 BFF REST 协议：报告检索/生成/汇总(仅主办方使用,RPT 模块 PRD §7)。
+syntax = "proto3";
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "pagination/v1/pagination.proto";
+import "screening/service/v1/rpt_report.proto";
+
+// 检测报告管理服务 (REST)
+service RptReportService {
+  // 报告列表(受试记录主行,场次/关键字/时间窗/报告状态过滤)
+  rpc List (pagination.PagingRequest) returns (screening.service.v1.ListRptReportRowResponse) {
+    option (google.api.http) = { get: "/admin/v1/reports" };
+  }
+  // 某受试记录的报告版本历史
+  rpc ListVersions (screening.service.v1.ListRptReportVersionRequest) returns (screening.service.v1.ListRptReportVersionResponse) {
+    option (google.api.http) = { get: "/admin/v1/reports/subjects/{subject_record_id}/versions" };
+  }
+  // 生成/重新生成/失败重试(按当前状态分派)
+  rpc Generate (screening.service.v1.GenerateRptReportRequest) returns (screening.service.v1.GenerateRptReportResponse) {
+    option (google.api.http) = { post: "/admin/v1/reports/subjects/{subject_record_id}/generate" body: "*" };
+  }
+  // 报告内容汇总(三部分+结论实时聚合)
+  rpc GetSummary (screening.service.v1.GetRptReportSummaryRequest) returns (screening.service.v1.RptReportSummary) {
+    option (google.api.http) = { get: "/admin/v1/reports/subjects/{subject_record_id}/summary" };
+  }
+  // 存量分流补偿(一次性运维接口,平台管理员上线后执行一次;权限 report:generate,RD-15/计划 055937)
+  rpc DispatchBackfill (screening.service.v1.DispatchBackfillRequest) returns (screening.service.v1.DispatchBackfillResponse) {
+    option (google.api.http) = { post: "/admin/v1/reports/dispatch-backfill" body: "*" };
+  }
+  // 裁剪说明:Download 不在 BFF 暴露——
+  //   PDF 下载/预览走手动注册的 GET /admin/v1/reports/{reportId}/download 文件流路由(RPT-R24/R25,对齐 DeviceFile Download 先例)。
+}

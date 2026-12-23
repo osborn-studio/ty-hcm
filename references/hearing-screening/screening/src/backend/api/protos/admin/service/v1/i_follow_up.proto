@@ -1,0 +1,125 @@
+syntax = "proto3";
+
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
+
+import "pagination/v1/pagination.proto";
+
+import "fol/service/v1/follow_up.proto";
+
+// 回访预约管理服务（管理端 REST，PRD §7.1 接口 1~8；仅主办方可用）
+service FollowUpService {
+  // 待回访名单（FOL-01；过滤：activityId/关键字[编号/手机号]/进入时间区间）
+  rpc List (pagination.PagingRequest) returns (fol.service.v1.ListSubjectJourneyResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/followups"
+    };
+  }
+
+  // 受试者详情（FOL-02；基本信息+问卷结论+旅程状态+回访历史+writable；不含核销码明文）
+  rpc Get (fol.service.v1.GetSubjectJourneyRequest) returns (fol.service.v1.SubjectJourneyDetail) {
+    option (google.api.http) = {
+      get: "/admin/v1/followups/{subject_record_id}"
+    };
+  }
+
+  // 执行回访（意愿+预约，原子事务，FOL-03/04/05；对已预约记录拒绝，改期走 Reschedule）
+  rpc Visit (fol.service.v1.VisitRequest) returns (fol.service.v1.VisitResponse) {
+    option (google.api.http) = {
+      post: "/admin/v1/followups/{subject_record_id}/visit"
+      body: "*"
+    };
+  }
+
+  // 改期（FOL-R12；APPOINTED→APPOINTED 不改状态，核销码不变，updateMask）
+  rpc Reschedule (fol.service.v1.RescheduleRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/admin/v1/followups/{subject_record_id}/appointment"
+      body: "*"
+    };
+  }
+
+  // 终止跟进（FOL-R14；APPOINTED→ENDED+TERMINATED，核销码失效）
+  rpc Terminate (fol.service.v1.TerminateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/followups/{subject_record_id}/terminate"
+      body: "*"
+    };
+  }
+
+  // 重新打开（FOL-R15；ENDED→PENDING_FOLLOWUP/APPOINTED，含改意愿 restoreTo）
+  rpc Reopen (fol.service.v1.ReopenRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/followups/{subject_record_id}/reopen"
+      body: "*"
+    };
+  }
+
+  // 协办门店候选（FOL-04；自定义方法名避免越域，?activityId=，复用 ACT ListStoreIDsByActivity）
+  rpc ListCandidateStores (fol.service.v1.ListCandidateStoresRequest) returns (fol.service.v1.ListCandidateStoresResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/followups:candidate-stores"
+    };
+  }
+
+  // 核销码查看（FOL-R06/R09；分状态响应 NONE/ACTIVE/INACTIVE/VERIFIED，支持 regenerateImage）
+  rpc GetVerifyCode (fol.service.v1.GetVerifyCodeRequest) returns (fol.service.v1.VerifyCode) {
+    option (google.api.http) = {
+      get: "/admin/v1/followups/{subject_record_id}/qrcode"
+    };
+  }
+
+  // 优惠券发放（FOL-06/M2；从本活动配置选券发放，行锁方案①，FOL-R38~R44）
+  rpc IssueCoupon (fol.service.v1.IssueCouponRequest) returns (fol.service.v1.CouponIssue) {
+    option (google.api.http) = {
+      post: "/admin/v1/followups/{subject_record_id}/coupons"
+      body: "*"
+    };
+  }
+
+  // 已发放券列表（FOL-06/M2）
+  rpc ListIssuedCoupons (fol.service.v1.ListIssuedCouponsRequest) returns (fol.service.v1.ListIssuedCouponsResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/followups/{subject_record_id}/coupons"
+    };
+  }
+
+  // 活动候选券（FOL-06/M2；自定义方法名避免越域，?activityId=）
+  rpc ListIssuableCoupons (fol.service.v1.ListIssuableCouponsRequest) returns (fol.service.v1.ListIssuableCouponsResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/followups:issuable-coupons"
+    };
+  }
+
+  // 券使用登记（内部 VER-03 调；ISSUED→USED，幂等，FOL-R42）
+  rpc RegisterCouponUse (fol.service.v1.RegisterCouponUseRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/followups/{subject_record_id}/coupons/{coupon_issue_id}/use"
+      body: "*"
+    };
+  }
+
+  // 券核销：按券码核销单张券（CV-02，门店端 C-store 调；复用 RegisterCouponUse 逻辑）
+  rpc UseCouponByCode (fol.service.v1.UseCouponByCodeRequest) returns (fol.service.v1.UseCouponByCodeResponse) {
+    option (google.api.http) = {
+      post: "/admin/v1/coupon-verifications:verify"
+      body: "*"
+    };
+  }
+
+  // 券码反查（券核销确认页预览，只读，不下发内部 id）
+  rpc GetCouponByCode (fol.service.v1.GetCouponByCodeRequest) returns (fol.service.v1.CouponPreview) {
+    option (google.api.http) = {
+      get: "/admin/v1/coupon-verifications/by-code/{coupon_code}"
+    };
+  }
+
+  // 优惠券发放记录列表（CV-03；按活动/受试者编号/状态过滤，绑定驱动可见性）
+  rpc ListCouponIssues (pagination.PagingRequest) returns (fol.service.v1.ListCouponIssuesResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/coupon-issues"
+    };
+  }
+}

@@ -1,0 +1,435 @@
+syntax = "proto3";
+
+package hearingtest.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+
+import "pagination/v1/pagination.proto";
+import "hearingtest/service/v1/test_item.proto";
+
+// 测试组合生命周期状态
+// Test combo lifecycle status
+enum TestComboStatus {
+  TEST_COMBO_STATUS_UNSPECIFIED = 0; // 未指定
+  DRAFT = 1;     // 草稿
+  PUBLISHED = 2; // 已发布(仅此态可被ACT-04选择)
+  LOCKED = 3;    // 已锁定(终态,仅UI展示,权威性由编辑期isUsed兜底)
+}
+
+// 测试组合溯源类型
+// Test combo source type
+enum ComboSourceType {
+  COMBO_SOURCE_TYPE_UNSPECIFIED = 0; // 未指定
+  NEW = 1;      // 新建
+  TEMPLATE = 2; // 从模板创建
+  COPY = 3;     // 复制/转模板
+}
+
+// 测试组合管理服务(TST-05~TST-11)
+// Test combo management service
+service TestComboService {
+  // 分页查询测试组合列表
+  // Paginated list of test combos
+  rpc List (pagination.PagingRequest) returns (ListTestComboResponse) {}
+
+  // 统计测试组合数量
+  // Count test combos
+  rpc Count (pagination.PagingRequest) returns (CountTestComboResponse) {}
+
+  // 查询测试组合详情(含条目挂载与类型分组信息)
+  // Get test combo detail (with mounted items and type grouping)
+  rpc Get (GetTestComboRequest) returns (TestComboDetailResponse) {}
+
+  // 创建测试组合(TST-05)
+  // Create a test combo
+  rpc Create (CreateTestComboRequest) returns (google.protobuf.Empty) {}
+
+  // 更新组合元信息(TST-09, 名称/说明, lock_version 自增)
+  // Update a test combo (name/description, bumps lock_version)
+  rpc Update (UpdateTestComboRequest) returns (google.protobuf.Empty) {}
+
+  // 删除测试组合(批量,LOCKED/被引用/预置整批拒绝)
+  // Delete test combos in batch
+  rpc Delete (DeleteTestComboRequest) returns (google.protobuf.Empty) {}
+
+  // 全量替换组合条目(TST-05/09, 原子替换+struct_version+1)
+  // Replace all combo items atomically (bumps struct_version)
+  rpc ReplaceItems (ReplaceTestComboItemsRequest) returns (google.protobuf.Empty) {}
+
+  // 发布组合(DRAFT→PUBLISHED, 前置:条目>=1且全部启用)
+  // Publish a test combo
+  rpc Publish (PublishTestComboRequest) returns (google.protobuf.Empty) {}
+
+  // 撤回发布(PUBLISHED→DRAFT, 仅 isUsed==false)
+  // Unpublish a test combo
+  rpc Unpublish (UnpublishTestComboRequest) returns (google.protobuf.Empty) {}
+
+  // 转存为模板(TST-06, 深拷贝+字段重置)
+  // Save a test combo as template
+  rpc SaveAsTemplate (SaveComboAsTemplateRequest) returns (google.protobuf.Empty) {}
+
+  // 从模板创建组合(TST-07, 深拷贝, 响应含停用条目警告)
+  // Create a test combo from template
+  rpc FromTemplate (ComboFromTemplateRequest) returns (ComboFromTemplateResponse) {}
+
+  // 复制组合(TST-08, 含LOCKED, 深拷贝)
+  // Copy a test combo (LOCKED allowed)
+  rpc Copy (CopyTestComboRequest) returns (google.protobuf.Empty) {}
+
+  // 使用情况(TST-11, actDatEnabled=false 时降级返回)
+  // Get test combo usage (degraded when ACT/DAT disabled)
+  rpc GetUsage (GetTestComboUsageRequest) returns (TestComboUsageResponse) {}
+
+  // 跨模块钩子:标记组合已使用(DAT 首条检测数据回调,幂等;REST 仅平台运维)
+  // Cross-module hook: mark test combo used (idempotent)
+  rpc MarkUsed (MarkTestComboUsedRequest) returns (google.protobuf.Empty) {}
+}
+
+// 测试组合
+// Test combo entity
+message TestCombo {
+  optional uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "组合ID", read_only: true}
+  ]; // 组合ID
+
+  optional string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "组合名称(租户内模板/非模板命名空间各自唯一)"}
+  ]; // 组合名称
+
+  optional string description = 3 [
+    json_name = "description",
+    (gnostic.openapi.v3.property) = {description: "组合说明"}
+  ]; // 组合说明
+
+  optional bool is_template = 4 [
+    json_name = "isTemplate",
+    (gnostic.openapi.v3.property) = {description: "是否模板(模板恒DRAFT,永不发布/锁定)"}
+  ]; // 是否模板
+
+  optional TestComboStatus status = 5 [
+    json_name = "status",
+    (gnostic.openapi.v3.property) = {description: "生命周期态(仅UI展示)"}
+  ]; // 生命周期态(仅UI展示)
+
+  optional uint32 struct_version = 6 [
+    json_name = "structVersion",
+    (gnostic.openapi.v3.property) = {description: "结构版本号(条目构成/顺序变更+1,ACT快照锚点)"}
+  ]; // 结构版本号
+
+  optional uint32 lock_version = 7 [
+    json_name = "lockVersion",
+    (gnostic.openapi.v3.property) = {description: "乐观锁版本号(每次UPDATE+1,提交时回传)"}
+  ]; // 乐观锁版本号
+
+  optional ComboSourceType source_type = 8 [
+    json_name = "sourceType",
+    (gnostic.openapi.v3.property) = {description: "溯源类型"}
+  ]; // 溯源类型
+
+  optional uint32 source_id = 9 [
+    json_name = "sourceId",
+    (gnostic.openapi.v3.property) = {description: "来源组合/模板ID(NEW时为空,弱引用允许悬空)"}
+  ]; // 来源组合/模板ID
+
+  optional google.protobuf.Timestamp published_at = 10 [
+    json_name = "publishedAt",
+    (gnostic.openapi.v3.property) = {description: "发布时间(撤回保留,重发覆盖)"}
+  ]; // 发布时间
+
+  optional uint32 published_by = 11 [
+    json_name = "publishedBy",
+    (gnostic.openapi.v3.property) = {description: "发布人"}
+  ]; // 发布人
+
+  optional google.protobuf.Timestamp locked_at = 12 [
+    json_name = "lockedAt",
+    (gnostic.openapi.v3.property) = {description: "锁定时间(MarkUsed写入)"}
+  ]; // 锁定时间
+
+  optional bool is_preset = 13 [
+    json_name = "isPreset",
+    (gnostic.openapi.v3.property) = {description: "预置模板(不可编辑删除,可复制)", read_only: true}
+  ]; // 预置模板
+
+  optional bool is_enabled = 14 [
+    json_name = "isEnabled",
+    (gnostic.openapi.v3.property) = {description: "是否启用"}
+  ]; // 是否启用
+
+  // 租户段(field 50)
+  optional uint32 tenant_id = 50 [
+    json_name = "tenantId",
+    (gnostic.openapi.v3.property) = {description: "租户ID,0代表系统全局"}
+  ]; // 租户ID
+
+  // 操作人段(field 100-102)
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者用户ID"}]; // 创建者用户ID
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者用户ID"}]; // 更新者用户ID
+  optional uint32 deleted_by = 102 [json_name = "deletedBy", (gnostic.openapi.v3.property) = {description: "删除者用户ID"}]; // 删除者用户ID
+
+  // 时间段(field 200-202)
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}]; // 创建时间
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}]; // 更新时间
+  optional google.protobuf.Timestamp deleted_at = 202 [json_name = "deletedAt", (gnostic.openapi.v3.property) = {description: "删除时间"}]; // 删除时间
+}
+
+// 组合条目挂载明细(详情返回用,含条目全量与类型名)
+// Mounted item detail (returned in combo detail, enriched)
+message TestComboItemDetail {
+  optional uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "挂载ID", read_only: true}
+  ]; // 挂载ID
+
+  optional uint32 test_item_id = 2 [
+    json_name = "testItemId",
+    (gnostic.openapi.v3.property) = {description: "引用条目ID"}
+  ]; // 引用条目ID
+
+  optional uint32 sort_order = 3 [
+    json_name = "sortOrder",
+    (gnostic.openapi.v3.property) = {description: "条目顺序(=医生录入顺序)"}
+  ]; // 条目顺序
+
+  optional TestItem item = 4 [
+    json_name = "item",
+    (gnostic.openapi.v3.property) = {description: "条目全量信息(运行期JOIN组装)"}
+  ]; // 条目全量信息
+
+  optional string test_type_name = 5 [
+    json_name = "testTypeName",
+    (gnostic.openapi.v3.property) = {description: "所属类型名称(前端按类型自然分组用)"}
+  ]; // 所属类型名称
+}
+
+// 测试组合详情 - 回应(含条目挂载)
+// Test combo detail response (with items)
+message TestComboDetailResponse {
+  optional TestCombo data = 1 [json_name = "data"];
+  repeated TestComboItemDetail items = 2 [json_name = "items"]; // 按 sort_order 升序
+}
+
+// 测试组合列表 - 回应
+// Test combo list response
+message ListTestComboResponse {
+  repeated TestCombo items = 1 [json_name = "items"];
+  uint64 total = 2 [json_name = "total"];
+}
+
+// 测试组合数量 - 回应
+// Test combo count response
+message CountTestComboResponse {
+  int64 total = 1 [json_name = "total"];
+}
+
+// 查询测试组合详情 - 请求
+// Get test combo request
+message GetTestComboRequest {
+  oneof query_by {
+    uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "组合ID", read_only: true}]; // 组合ID
+  }
+
+  optional google.protobuf.FieldMask view_mask = 100 [
+    json_name = "viewMask",
+    (gnostic.openapi.v3.property) = {description: "视图字段过滤器,用于控制返回的字段"}
+  ]; // 详情列投影(view_mask, field 100)
+}
+
+// 创建测试组合 - 请求
+// Create test combo request
+message CreateTestComboRequest {
+  TestCombo data = 1 [json_name = "data"];
+}
+
+// 更新测试组合 - 请求(名称/说明;乐观锁经 data.lockVersion 回传)
+// Update test combo request
+message UpdateTestComboRequest {
+  uint32 id = 1 [json_name = "id"]; // 组合ID(路径绑定);须 plain uint32(RR-HTTP-01)
+
+  TestCombo data = 2 [json_name = "data"];
+
+  optional google.protobuf.FieldMask update_mask = 3 [
+    json_name = "updateMask",
+    (gnostic.openapi.v3.property) = {description: "要更新的字段列表", example: {yaml: "name,description,isEnabled"}}
+  ]; // 写入掩码(update_mask, field 3)
+
+  optional bool allow_missing = 4 [
+    json_name = "allowMissing",
+    (gnostic.openapi.v3.property) = {description: "true时资源不存在则新增(此时updateMask被忽略)"}
+  ]; // 不存在则新增(upsert)
+}
+
+// 删除测试组合 - 请求(批量,非 oneof)
+// Delete test combos request (batch, not oneof)
+message DeleteTestComboRequest {
+  repeated uint32 ids = 1 [json_name = "ids"]; // 要删除的ID列表
+}
+
+// 全量替换条目的单项输入
+// Replace item input
+message ReplaceComboItemInput {
+  uint32 test_item_id = 1 [
+    json_name = "testItemId",
+    (gnostic.openapi.v3.property) = {description: "条目ID"}
+  ]; // 条目ID
+
+  uint32 sort_order = 2 [
+    json_name = "sortOrder",
+    (gnostic.openapi.v3.property) = {description: "顺序(按值升序即执行顺序)"}
+  ]; // 顺序
+}
+
+// 全量替换组合条目 - 请求(TST-05/09)
+// Replace test combo items request (atomic full replacement)
+message ReplaceTestComboItemsRequest {
+  uint32 combo_id = 1 [
+    json_name = "comboId",
+    (gnostic.openapi.v3.property) = {description: "组合ID(路径绑定)"}
+  ]; // 组合ID(路径绑定);须 plain uint32:禁 optional→synthetic oneof(RR-HTTP-01)
+
+  repeated ReplaceComboItemInput items = 2 [
+    json_name = "items",
+    (gnostic.openapi.v3.property) = {description: "条目全集(1~200个,去重)"}
+  ]; // 条目全集
+
+  uint32 lock_version = 3 [
+    json_name = "lockVersion",
+    (gnostic.openapi.v3.property) = {description: "乐观锁版本号(BR-06,冲突返回409)"}
+  ]; // 乐观锁版本号
+}
+
+// 发布组合 - 请求
+// Publish test combo request
+message PublishTestComboRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "组合ID"}
+  ]; // 组合ID
+}
+
+// 撤回发布 - 请求
+// Unpublish test combo request
+message UnpublishTestComboRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "组合ID"}
+  ]; // 组合ID
+}
+
+// 转存为模板 - 请求(TST-06)
+// Save combo as template request
+message SaveComboAsTemplateRequest {
+  uint32 source_id = 1 [
+    json_name = "sourceId",
+    (gnostic.openapi.v3.property) = {description: "源组合ID"}
+  ]; // 源组合ID
+
+  string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "模板名称(默认{源名}-模板,重名追加序号)"}
+  ]; // 模板名称
+}
+
+// 从模板创建组合 - 请求(TST-07)
+// Create combo from template request
+message ComboFromTemplateRequest {
+  uint32 template_id = 1 [
+    json_name = "templateId",
+    (gnostic.openapi.v3.property) = {description: "模板组合ID"}
+  ]; // 模板组合ID
+
+  string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "新组合名称"}
+  ]; // 新组合名称
+}
+
+// 从模板创建组合 - 回应(含停用条目警告清单)
+// Create combo from template response (with disabled item warnings)
+message ComboFromTemplateResponse {
+  repeated uint32 disabled_item_ids = 1 [
+    json_name = "disabledItemIds",
+    (gnostic.openapi.v3.property) = {description: "模板中已停用的条目ID(警告,发布时强制校验)"}
+  ]; // 已停用条目ID警告清单
+}
+
+// 复制组合 - 请求(TST-08)
+// Copy test combo request
+message CopyTestComboRequest {
+  uint32 source_id = 1 [
+    json_name = "sourceId",
+    (gnostic.openapi.v3.property) = {description: "源组合ID(含LOCKED/预置)"}
+  ]; // 源组合ID
+
+  string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "副本名称(默认{源名}-副本,重名追加序号)"}
+  ]; // 副本名称
+}
+
+// 使用情况明细活动(场次)
+// Usage activity detail
+message TestComboUsageActivity {
+  optional uint32 activity_id = 1 [
+    json_name = "activityId",
+    (gnostic.openapi.v3.property) = {description: "活动/场次ID(ACT模块)"}
+  ]; // 活动ID
+
+  optional string activity_name = 2 [
+    json_name = "activityName",
+    (gnostic.openapi.v3.property) = {description: "活动名称"}
+  ]; // 活动名称
+
+  optional string session_range = 3 [
+    json_name = "sessionRange",
+    (gnostic.openapi.v3.property) = {description: "场次时间区间"}
+  ]; // 场次时间区间
+
+  optional uint32 subject_count = 4 [
+    json_name = "subjectCount",
+    (gnostic.openapi.v3.property) = {description: "该场次产生检测数据的受试人数"}
+  ]; // 使用人次
+}
+
+// 使用情况 - 回应(TST-11)
+// Test combo usage response
+message TestComboUsageResponse {
+  repeated TestComboUsageActivity activities = 1 [
+    json_name = "activities",
+    (gnostic.openapi.v3.property) = {description: "引用活动(场次)明细"}
+  ]; // 引用活动明细
+
+  optional uint64 total_subject_count = 2 [
+    json_name = "totalSubjectCount",
+    (gnostic.openapi.v3.property) = {description: "合计使用人次"}
+  ]; // 合计人次
+
+  optional bool degraded = 3 [
+    json_name = "degraded",
+    (gnostic.openapi.v3.property) = {description: "true=ACT/DAT未启用或熔断降级(空数据)"}
+  ]; // 降级标志
+}
+
+// 使用情况 - 请求
+// Get test combo usage request
+message GetTestComboUsageRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "组合ID"}
+  ]; // 组合ID
+}
+
+// 跨模块钩子:标记组合已使用 - 请求(DAT首条检测数据回调)
+// Cross-module hook: mark test combo used request
+message MarkTestComboUsedRequest {
+  uint32 combo_id = 1 [
+    json_name = "comboId",
+    (gnostic.openapi.v3.property) = {description: "组合ID"}
+  ]; // 组合ID
+}

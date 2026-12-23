@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package hearingtest.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+
+import "pagination/v1/pagination.proto";
+
+// 测试类型管理服务(TST-01)
+// Test type management service
+service TestTypeService {
+  // 分页查询测试类型列表(含条目计数)
+  // Paginated list of test types (with item counts)
+  rpc List (pagination.PagingRequest) returns (ListTestTypeResponse) {}
+
+  // 统计测试类型数量
+  // Count test types
+  rpc Count (pagination.PagingRequest) returns (CountTestTypeResponse) {}
+
+  // 查询测试类型详情
+  // Get test type detail
+  rpc Get (GetTestTypeRequest) returns (TestTypeDetailResponse) {}
+
+  // 创建测试类型
+  // Create a test type
+  rpc Create (CreateTestTypeRequest) returns (google.protobuf.Empty) {}
+
+  // 更新测试类型(code 不可改;预置类型 name 不可改)
+  // Update a test type (code immutable; preset name immutable)
+  rpc Update (UpdateTestTypeRequest) returns (google.protobuf.Empty) {}
+
+  // 删除测试类型(批量,被条目引用或预置的整批拒绝)
+  // Delete test types in batch (referenced/preset ones block the whole batch)
+  rpc Delete (DeleteTestTypeRequest) returns (google.protobuf.Empty) {}
+}
+
+// 测试类型
+// Test type entity
+message TestType {
+  optional uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "类型ID", read_only: true}
+  ]; // 类型ID
+
+  optional string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "类型名称(租户内唯一)"}
+  ]; // 类型名称(租户内唯一)
+
+  optional string code = 3 [
+    json_name = "code",
+    (gnostic.openapi.v3.property) = {description: "类型编码(建后不可改,稳定锚点)"}
+  ]; // 类型编码(建后不可改)
+
+  optional string description = 4 [
+    json_name = "description",
+    (gnostic.openapi.v3.property) = {description: "类型说明"}
+  ]; // 类型说明
+
+  optional bool is_preset = 5 [
+    json_name = "isPreset",
+    (gnostic.openapi.v3.property) = {description: "是否预置(预置不可删,name/code不可改)", read_only: true}
+  ]; // 是否预置
+
+  optional uint32 item_count = 6 [
+    json_name = "itemCount",
+    (gnostic.openapi.v3.property) = {description: "类型下条目数(聚合值,非DB列)", read_only: true}
+  ]; // 类型下条目数(聚合值,非DB列,列表展示用)
+
+  optional uint32 sort_order = 10 [
+    json_name = "sortOrder",
+    (gnostic.openapi.v3.property) = {description: "排序顺序,值越小越靠前"}
+  ]; // 排序顺序
+
+  optional bool is_enabled = 11 [
+    json_name = "isEnabled",
+    (gnostic.openapi.v3.property) = {description: "是否启用(停用后不可新建条目/不可被新组合勾选)"}
+  ]; // 是否启用
+
+  // 租户段(field 50)
+  optional uint32 tenant_id = 50 [
+    json_name = "tenantId",
+    (gnostic.openapi.v3.property) = {description: "租户ID,0代表系统全局"}
+  ]; // 租户ID
+
+  // 操作人段(field 100-102)
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者用户ID"}]; // 创建者用户ID
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者用户ID"}]; // 更新者用户ID
+  optional uint32 deleted_by = 102 [json_name = "deletedBy", (gnostic.openapi.v3.property) = {description: "删除者用户ID"}]; // 删除者用户ID
+
+  // 时间段(field 200-202)
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}]; // 创建时间
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}]; // 更新时间
+  optional google.protobuf.Timestamp deleted_at = 202 [json_name = "deletedAt", (gnostic.openapi.v3.property) = {description: "删除时间"}]; // 删除时间
+}
+
+// 测试类型详情 - 回应
+// Test type detail response
+message TestTypeDetailResponse {
+  optional TestType data = 1 [json_name = "data"];
+}
+
+// 测试类型列表 - 回应
+// Test type list response
+message ListTestTypeResponse {
+  repeated TestType items = 1 [json_name = "items"];
+  uint64 total = 2 [json_name = "total"];
+}
+
+// 测试类型数量 - 回应
+// Test type count response
+message CountTestTypeResponse {
+  int64 total = 1 [json_name = "total"];
+}
+
+// 查询测试类型详情 - 请求
+// Get test type request
+message GetTestTypeRequest {
+  oneof query_by {
+    uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "类型ID", read_only: true}]; // 类型ID
+  }
+
+  optional google.protobuf.FieldMask view_mask = 100 [
+    json_name = "viewMask",
+    (gnostic.openapi.v3.property) = {description: "视图字段过滤器,用于控制返回的字段"}
+  ]; // 详情列投影(view_mask, field 100)
+}
+
+// 创建测试类型 - 请求
+// Create test type request
+message CreateTestTypeRequest {
+  TestType data = 1 [json_name = "data"];
+}
+
+// 更新测试类型 - 请求
+// Update test type request
+message UpdateTestTypeRequest {
+  uint32 id = 1 [json_name = "id"]; // 类型ID(路径绑定);须 plain uint32(RR-HTTP-01)
+
+  TestType data = 2 [json_name = "data"];
+
+  optional google.protobuf.FieldMask update_mask = 3 [
+    json_name = "updateMask",
+    (gnostic.openapi.v3.property) = {description: "要更新的字段列表", example: {yaml: "name,description,isEnabled"}}
+  ]; // 写入掩码(update_mask, field 3)
+
+  optional bool allow_missing = 4 [
+    json_name = "allowMissing",
+    (gnostic.openapi.v3.property) = {description: "true时资源不存在则新增(此时updateMask被忽略)"}
+  ]; // 不存在则新增(upsert)
+}
+
+// 删除测试类型 - 请求(批量,非 oneof)
+// Delete test types request (batch, not oneof)
+message DeleteTestTypeRequest {
+  repeated uint32 ids = 1 [json_name = "ids"]; // 要删除的ID列表
+}

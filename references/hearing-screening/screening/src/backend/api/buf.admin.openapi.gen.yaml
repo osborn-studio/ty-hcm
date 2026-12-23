@@ -1,0 +1,42 @@
+version: v2
+
+clean: false
+
+managed:
+  enabled: true
+
+  disable:
+    - module: buf.build/googleapis/googleapis
+    - module: 'buf.build/envoyproxy/protoc-gen-validate'
+    - module: 'buf.build/kratos/apis'
+    - module: 'buf.build/gnostic/gnostic'
+    - module: 'buf.build/gogo/protobuf'
+    - module: 'buf.build/tx7do/pagination'
+    - module: 'buf.build/go-wind/redact'
+
+  override:
+    - file_option: go_package_prefix
+      value: go-wind-admin/api/gen/go
+
+inputs:
+  - directory: protos
+    paths:
+      - protos/admin/service/v1
+
+plugins:
+  # generate openapi v2 json doc
+  #  - local: protoc-gen-openapiv2
+  #    out: ../app/admin/service/cmd/server/assets
+  #    opt:
+  #      - json_names_for_fields=true
+  #      - logtostderr=true
+
+  # generate openapi v3 yaml doc
+  - local: protoc-gen-openapi
+    out: ../app/admin/service/cmd/server/assets
+    opt:
+      - naming=json
+      - depth=2
+      - default_response=false
+      - enum_type=string
+      - fq_schema_naming=false

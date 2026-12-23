@@ -1,0 +1,217 @@
+// 医生端源领域协议：工作台统计/受试者识别/全量结果聚合。
+// 复用 screening 域已有 SubjectRecord/TestResult 消息，仅定义医生专属的请求/响应。
+syntax = "proto3";
+package screening.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "hearingtest/service/v1/test_combo.proto";
+import "screening/service/v1/audiogram.proto";
+import "screening/service/v1/subject_record.proto";
+import "screening/service/v1/test_result.proto";
+
+option go_package = "go-wind-admin/screening/service/v1;screeningServiceV1";
+
+// 医生端服务(源领域 gRPC，无 HTTP 注解；BFF 层在 admin/service/v1/i_doctor.proto)
+service DoctorScreeningService {
+  // 获取工作台统计(今日待检/已检/异常)
+  rpc GetDashboardStats (GetDashboardStatsRequest) returns (GetDashboardStatsResponse);
+  // 按 HS 编号查找受试者(扫码识别)
+  rpc ResolveBySubjectNo (ResolveBySubjectNoRequest) returns (ResolveBySubjectNoResponse);
+  // 获取受试者全量检测结果(聚合问卷+检测数据)
+  rpc GetAllResults (GetAllResultsRequest) returns (GetAllResultsResponse);
+  // 获取耳镜图片列表(lazy-load,Base64 data URI;计划 134054)
+  rpc GetOtoscopyImages (GetOtoscopyImagesRequest) returns (GetOtoscopyImagesResponse);
+
+  // 获取医生可参与的活动列表
+  rpc ListActivities (ListActivitiesRequest) returns (ListActivitiesResponse);
+  // 根据测试组合 ID 获取检测项目类型
+  rpc GetTestTypesByComboId (GetTestTypesByComboIdRequest) returns (GetTestTypesByComboIdResponse);
+  // 获取受试者所在场次的检测条目定义(录入页动态渲染;combo_id 由服务端解析,前端不得自造)
+  rpc GetSubjectTestItems (GetSubjectTestItemsRequest) returns (GetSubjectTestItemsResponse);
+  // 受试者绑定活动
+  rpc BindSubjectToActivity (BindSubjectToActivityRequest) returns (BindSubjectToActivityResponse);
+}
+
+// 工作台统计
+message DoctorDashboardStats {
+  uint32 pending_count = 1;      // 今日待检数(journey_status=REGISTERED/SURVEYED)
+  uint32 completed_count = 2;    // 今日已检数(journey_status rank>=TESTED)
+  uint32 abnormal_count = 3;     // 异常数(听阈>25dB 或 SRS<80%)
+  string current_date = 4;       // 当前日期(yyyy-MM-dd)
+}
+
+message GetDashboardStatsRequest {
+  string activity_code = 1;      // 活动场次(可选;空=全部进行中活动)
+}
+
+message GetDashboardStatsResponse {
+  DoctorDashboardStats stats = 1;
+}
+
+// 按 HS 编号查找受试者
+message ResolveBySubjectNoRequest {
+  string subject_no = 1;         // HS 编号(如 HS-82739104)
+}
+
+message ResolveBySubjectNoResponse {
+  SubjectRecord subject = 1;     // 受试者记录(未找到时返回 nil)
+}
+
+// 获取全量检测结果
+message GetAllResultsRequest {
+  uint32 subject_id = 1;         // 受试者 ID
+}
+
+message GetAllResultsResponse {
+  SubjectRecord subject = 1;                              // 受试者基础信息
+  repeated TestResult test_results = 2;                   // 检测数据列表
+  repeated QuestionnaireAnswerInfo questionnaire_answers = 3; // 问卷答卷
+  optional Audiogram audiogram = 4 [json_name = "audiogram", (gnostic.openapi.v3.property) = {description: "最近一份有效设备纯音听力图"}];
+}
+
+// 问卷答案信息(结果页展示用)
+message QuestionnaireAnswerInfo {
+  string question_title = 1;     // 题目标题
+  string answer_value = 2;       // 答案值(已解码为可读文本)
+  uint32 question_order = 3;     // 题目序号
+}
+
+// 耳镜图片(lazy-load,Base64 data URI;计划 134054)
+message OtoscopyImage {
+  uint32 device_file_id = 1;   // 来源设备文件 ID
+  string side = 2;             // "left" | "right" | "unknown"
+  string data_uri = 3;         // "data:image/jpeg;base64,..."
+  string thumbnail_uri = 4;    // 缩略图(可选,前端按需使用;当前留空)
+  string action_time = 5;      // 测量时间(设备原文)
+  optional string comment = 6 [json_name = "comment", (gnostic.openapi.v3.property) = {description: "单张图片的可选注释"}];
+  optional string captured_at = 7 [json_name = "capturedAt", (gnostic.openapi.v3.property) = {description: "图片拍摄时间(设备原文)"}];
+}
+
+// 单个设备文件的耳镜图文报告
+message OtoscopyReport {
+  uint32 device_file_id = 1 [json_name = "deviceFileId", (gnostic.openapi.v3.property) = {description: "来源设备文件ID"}];
+  optional string file_name = 2 [json_name = "fileName", (gnostic.openapi.v3.property) = {description: "来源设备文件名"}];
+  optional string report_comment = 3 [json_name = "reportComment", (gnostic.openapi.v3.property) = {description: "文件级耳镜报告评语"}];
+  repeated OtoscopyImage images = 4 [json_name = "images", (gnostic.openapi.v3.property) = {description: "按设备动作和XML顺序排列的耳镜图片"}];
+}
+
+// 获取耳镜图片列表请求
+message GetOtoscopyImagesRequest {
+  uint32 subject_id = 1;       // 受试者 ID
+}
+
+// 获取耳镜图片列表响应
+message GetOtoscopyImagesResponse {
+  repeated OtoscopyImage images = 1;  // 耳镜图片列表(空=无数据)
+  repeated OtoscopyReport reports = 2 [json_name = "reports", (gnostic.openapi.v3.property) = {description: "按设备文件分组的耳镜图文报告"}];
+}
+
+// ==================== 活动适配改造（计划 614626）====================
+
+// 获取医生可参与的活动列表
+message ListActivitiesRequest {
+  repeated string status_filter = 1;  // 活动状态过滤（可选，默认 PUBLISHED + IN_PROGRESS）
+}
+
+message ListActivitiesResponse {
+  repeated ActivityBrief activities = 1;
+}
+
+// 活动简要信息
+message ActivityBrief {
+  uint32 id = 1;
+  string code = 2;
+  string name = 3;
+  string start_date = 4;
+  string end_date = 5;
+  string status = 6;
+  uint32 test_combo_id = 7;
+  string place_name = 8;
+}
+
+// 根据测试组合 ID 获取检测项目类型
+message GetTestTypesByComboIdRequest {
+  uint32 combo_id = 1;  // 测试组合 ID
+}
+
+message GetTestTypesByComboIdResponse {
+  repeated TestTypeBrief test_types = 1;
+}
+
+// 检测项目类型简要信息
+message TestTypeBrief {
+  string type_code = 1;   // 类型代码（PURE_TONE/EAR_EXAM/OAE_IMPEDANCE/SPEECH）
+  string type_name = 2;   // 类型名称（纯音测听/耳科检查/OAE+阻抗/言语测试）
+}
+
+// 受试者场次条目定义请求(录入页按测试类型取本场次可录条目)
+message GetSubjectTestItemsRequest {
+  uint32 subject_id = 1 [json_name = "subjectId"];  // 受试记录 ID
+  string type_code = 2 [json_name = "typeCode"];    // 测试类型编码过滤(如 EAR_EXAM);空=不过滤
+}
+
+// 受试者场次条目定义响应
+// combo_id 为服务端按「受试记录→活动场次→绑定组合」解析所得,是保存时防换绑比对的唯一权威来源;
+// 组合未绑定或本类型无挂载条目时 items 为空,前端须呈现空态而非渲染无锚点的表单。
+message GetSubjectTestItemsResponse {
+  uint32 combo_id = 1 [json_name = "comboId"];      // 场次绑定测试组合 ID(0=未绑定)
+  string combo_name = 2 [json_name = "comboName"];  // 组合名(空态文案用)
+  // 条目挂载明细(含条目全量与类型名),按 sort_order 升序
+  repeated hearingtest.service.v1.TestComboItemDetail items = 3 [json_name = "items"];
+}
+
+// 受试者绑定活动
+message BindSubjectToActivityRequest {
+  uint32 subject_id = 1;   // 受试者 ID
+  uint32 activity_id = 2;  // 活动 ID
+}
+
+message BindSubjectToActivityResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+// ========== 耳镜 PDF 报告存档（计划 203834 任务 0007）==========
+
+// 上传耳镜 PDF 报告（multipart 手动路由承载，file 走表单字段不进 body JSON）
+message UploadOtoscopyReportRequest {
+  uint32 subject_id = 1;   // 受试记录 ID（path 占位）
+  bytes file = 2;          // PDF 原件字节流（由 multipart handler 填充）
+  string file_name = 3;    // 原始文件名（展示用）
+}
+
+message UploadOtoscopyReportResponse {
+  OtoscopyReportInfo report = 1;   // 落库后的存档记录
+}
+
+// 耳镜 PDF 存档记录
+message OtoscopyReportInfo {
+  uint32 id = 1;
+  uint32 subject_id = 2;
+  string file_name = 3;      // 原始文件名
+  int64 file_size = 4;       // 字节数
+  int32 page_count = 5;      // 页数（解析失败为 0）
+  uint32 uploaded_by = 6;    // 上传人用户 ID
+  string created_at = 7;     // 上传时间（RFC3339）
+  string download_url = 8;   // 下载地址（预签名/直链，按 OSS 配置）
+}
+
+// 查询某受试记录的耳镜 PDF 存档列表（时间倒序）
+message ListOtoscopyReportsRequest {
+  uint32 subject_id = 1;   // 受试记录 ID（path 占位）
+}
+
+message ListOtoscopyReportsResponse {
+  repeated OtoscopyReportInfo items = 1;
+}
+
+// 下载耳镜 PDF 存档（附件流，手动路由承载）
+message DownloadOtoscopyReportRequest {
+  uint32 id = 1;           // 存档记录 ID（path 占位）
+}
+
+message DownloadOtoscopyReportResponse {
+  bytes file = 1;          // PDF 原件字节流
+  string file_name = 2;    // 原始文件名
+}

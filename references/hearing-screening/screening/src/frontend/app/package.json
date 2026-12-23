@@ -1,0 +1,39 @@
+{
+	"name": "holo-auri-care-app",
+	"version": "0.0.0",
+	"type": "module",
+	"scripts": {
+		"dev:mp-weixin": "uni -p mp-weixin",
+		"build:mp-weixin": "uni build -p mp-weixin",
+		"test": "vitest run",
+		"test:watch": "vitest"
+	},
+	"dependencies": {
+		"@dcloudio/uni-app": "3.0.0-5000620260331001",
+		"@dcloudio/uni-components": "3.0.0-5000620260331001",
+		"@dcloudio/uni-mp-weixin": "3.0.0-5000620260331001",
+		"@tailwindcss/vite": "^4.2.2",
+		"@vue/compiler-core": "3.5.39",
+		"@vue/compiler-dom": "3.5.39",
+		"@vue/compiler-sfc": "3.5.39",
+		"@vue/reactivity": "3.5.39",
+		"@vue/runtime-dom": "^3.5.39",
+		"@vue/server-renderer": "3.5.39",
+		"@vue/shared": "3.5.39",
+		"pinia": "^2.1.7",
+		"tailwindcss": "^4.2.2",
+		"vue": "^3.5.39",
+		"weapp-qrcode": "^1.0.0"
+	},
+	"devDependencies": {
+		"@dcloudio/types": "^3.4.8",
+		"@dcloudio/uni-automator": "3.0.0-5000620260331001",
+		"@dcloudio/uni-cli-shared": "3.0.0-5000620260331001",
+		"@dcloudio/uni-stacktracey": "3.0.0-5000620260331001",
+		"@dcloudio/vite-plugin-uni": "3.0.0-5000620260331001",
+		"@vue/runtime-core": "^3.5.39",
+		"sass": "^1.101.0",
+		"vite": "5.2.8",
+		"vitest": "^1.6.0"
+	}
+}

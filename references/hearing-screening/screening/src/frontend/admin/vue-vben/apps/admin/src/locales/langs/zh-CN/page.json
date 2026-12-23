@@ -1,0 +1,1172 @@
+{
+  "auth": {
+    "login": "登录",
+    "register": "注册",
+    "codeLogin": "验证码登录",
+    "qrcodeLogin": "二维码登录",
+    "forgetPassword": "忘记密码"
+  },
+  "dashboard": {
+    "title": "概览",
+    "analytics": "分析页",
+    "workspace": "工作台",
+    "hom": {
+      "title": "首页数据看板",
+      "refresh": "刷新",
+      "refreshing": "刷新中…",
+      "loading": "加载中…",
+      "loadFailed": "加载失败",
+      "retry": "重试",
+      "unboundTip": "您的账号尚未绑定门店，请联系主办方绑定后查看本店数据。",
+      "subjects": "受试者数量",
+      "verifications": "核验数量",
+      "purchases": "购机数量",
+      "purchaseDisabledTip": "购机转化本期未度量（VER-03 未上线）",
+      "today": "当日",
+      "thisMonth": "当月",
+      "total": "累计",
+      "chartsPlaceholder": "（检测地点分布图 / 听力健康分布图：后续版本）",
+      "locationDistribution": "检测地点分布图",
+      "noLocationData": "暂无地点数据",
+      "healthDistributionPlaceholder": "听力健康分布图：后续版本上线"
+    }
+  },
+  "analytics": {
+    "currentUserCount": "用户量",
+    "totalUserCount": "总用户量",
+    "currentTenantCount": "租户量",
+    "totalTenantCount": "总租户量",
+    "currentOrgUnitCount": "组织数",
+    "totalOrgUnitCount": "总组织数",
+    "currentPositionCount": "职位数",
+    "totalPositionCount": "总职位数",
+    "currentDownloadCount": "下载量",
+    "totalDownloadCount": "总下载量",
+    "currentUsageCount": "使用量",
+    "totalUsageCount": "总使用量",
+    "currentAccessCount": "访问量",
+    "totalAccessCount": "总访问量",
+    "accessCount": "访问数量",
+    "monthAccessCount": "月访问量",
+    "accessSource": "访问来源",
+    "trafficTrend": "访问趋势",
+    "month": "月"
+  },
+  "user": {
+    "moduleName": "用户",
+    "form": {
+      "username": "用户名",
+      "nickname": "昵称",
+      "realname": "真实姓名",
+      "email": "电子邮箱",
+      "mobile": "手机号码",
+      "tenant": "所属租户",
+      "role": "角色",
+      "orgUnit": "所属组织",
+      "position": "所属岗位",
+      "oldPassword": "旧密码",
+      "newPassword": "新密码",
+      "confirmPassword": "确认密码",
+      "status": "状态"
+    },
+    "table": {
+      "seq": "编号",
+      "username": "用户名",
+      "nickname": "昵称",
+      "realname": "姓名",
+      "password": "密码",
+      "avatar": "头像",
+      "email": "邮箱",
+      "mobile": "手机号",
+      "telephone": "座机号",
+      "gender": "性别",
+      "address": "住址",
+      "region": "国家地区",
+      "description": "个人描述",
+      "lastLoginAt": "最后登录时间",
+      "lastLoginIp": "最后登录IP",
+      "roleId": "角色",
+      "tenantId": "所属租户",
+      "orgUnitId": "所属组织",
+      "positionId": "所属岗位",
+      "workId": "工号",
+      "status": "状态"
+    },
+    "button": {
+      "create": "创建账号",
+      "editPassword": "修改密码",
+      "banAccount": "禁用账号",
+      "updateUserInfo": "更新基本信息",
+      "updatePassword": "更新密码"
+    },
+    "profile": {
+      "tab": {
+        "basicSettings": "基本设置",
+        "securitySettings": "安全设置",
+        "editPassword": "修改密码",
+        "accountBind": "账号绑定",
+        "notification": "消息通知"
+      }
+    },
+    "detail": {
+      "title": "用户{userId}的资料",
+      "tab": {
+        "basicInfo": "基础信息",
+        "permission": "权限信息",
+        "apiAuditLog": "API日志",
+        "internalMessage": "收件箱"
+      },
+      "desc": {
+        "username": "用户名",
+        "realname": "真实姓名",
+        "nickname": "昵称",
+        "gender": "性别",
+        "mobile": "手机号",
+        "email": "电子邮箱",
+        "region": "国家地区",
+        "address": "住址",
+        "roleNames": "角色列表",
+        "tenantName": "所属租户",
+        "orgUnitName": "所属组织",
+        "positionName": "所属岗位",
+        "lastLoginAt": "最后登录时间",
+        "lastLoginIp": "最后登录IP"
+      }
+    }
+  },
+  "role": {
+    "moduleName": "角色",
+    "name": "角色名称",
+    "code": "角色值",
+    "description": "角色描述",
+    "isProtected": "内置角色",
+    "apis": "分配API",
+    "permissions": "分配权限",
+    "tenantName": "所属租户",
+    "button": {
+      "create": "创建角色"
+    }
+  },
+  "permission": {
+    "moduleName": "权限",
+    "name": "权限名称",
+    "code": "权限编码",
+    "path": "树路径",
+    "groupId": "分组",
+    "groupName": "分组名称",
+    "menuIds": "分配菜单",
+    "apiIds": "分配API",
+    "description": "权限描述",
+    "button": {
+      "create": "创建权限",
+      "syncPermissions": "同步权限"
+    }
+  },
+  "permissionGroup": {
+    "moduleName": "权限分组",
+    "name": "分组名称",
+    "module": "业务模块",
+    "parentId": "上级分组",
+    "button": {
+      "create": "创建分组"
+    }
+  },
+  "dict": {
+    "moduleName": "字典",
+    "dictType": "字典类型",
+    "dictEntry": "字典项",
+    "dictTypeList": "字典类型列表",
+    "dictEntryList": "字典项列表",
+    "typeCode": "编码",
+    "typeName": "类型名称",
+    "entryLabel": "标签",
+    "entryValue": "值",
+    "numericValue": "数值",
+    "typeId": "字典类型",
+    "languageCode": "语言代码",
+    "languageName": "语言名称",
+    "button": {
+      "create": "新增"
+    }
+  },
+  "menu": {
+    "moduleName": "菜单",
+    "name": "标题",
+    "type": "类型",
+    "icon": "图标",
+    "path": "路由地址",
+    "component": "组件路径",
+    "show": "是否显示",
+    "isExt": "是否外链",
+    "keepAlive": "缓存标签页",
+    "affixTab": "固定在标签",
+    "hideInMenu": "隐藏菜单",
+    "hideChildrenInMenu": "隐藏子菜单",
+    "hideInTab": "在标签栏中不隐藏",
+    "hideInBreadcrumb": "在面包屑中隐藏",
+    "parentId": "上级菜单",
+    "authority": "权限标识",
+    "order": "排序",
+    "title": "菜单标题",
+    "advancedSettings": "其他设置",
+    "tips": {
+      "authority": "多个权限用逗号隔开，如：sys:user:add,sys:user:edit"
+    },
+    "button": {
+      "create": "创建菜单",
+      "sync": "同步菜单"
+    },
+    "text": {
+      "do_you_want_sync_menus": "将把本地静态路由全量同步到后端，可能会覆盖已有菜单数据，是否继续？"
+    }
+  },
+  "orgUnit": {
+    "moduleName": "组织列表",
+    "name": "组织名称",
+    "code": "唯一编码",
+    "parentId": "上级组织",
+    "type": "组织类型",
+    "isLegalEntity": "是否为法定主体",
+    "businessScope": "核心业务范围",
+    "registrationNumber": "注册号",
+    "taxId": "税号",
+    "address": "详细地址",
+    "phone": "联系电话",
+    "email": "联系邮箱",
+    "timezone": "时区",
+    "country": "地区代码",
+    "leaderId": "负责人ID",
+    "leaderName": "负责人名称",
+    "contactUserId": "业务联系人ID",
+    "contactUserName": "业务联系人名称",
+    "description": "组织描述",
+    "button": {
+      "create": "创建组织"
+    }
+  },
+  "position": {
+    "moduleName": "职位",
+    "name": "职位名称",
+    "parentId": "上级职位",
+    "orgUnit": "所属组织",
+    "orgUnitId": "所属组织ID",
+    "orgUnitName": "所属组织名称",
+    "description": "职责描述",
+    "type": "职位类型",
+    "code": "唯一编码",
+    "headcount": "编制人数",
+    "button": {
+      "create": "创建职位"
+    }
+  },
+  "tenant": {
+    "moduleName": "租户",
+    "name": "租户名称",
+    "code": "租户编码",
+    "type": "租户类型",
+    "auditStatus": "审核状态",
+    "adminSetting": "管理员账号配置",
+    "lastLoginAt": "最后登录时间",
+    "lastLoginIp": "最后登录IP",
+    "logoUrl": "LOGO地址",
+    "industry": "所属行业",
+    "subscriptionPlan": "订阅套餐",
+    "expiredAt": "到期时间",
+    "memberCount": "成员数量",
+    "subscriptionAt": "订阅时间",
+    "unsubscribeAt": "退订时间",
+    "adminUserName": "管理员用户名",
+    "adminPassword": "初始密码",
+    "adminPasswordConfirm": "确认密码",
+    "adminMobile": "手机号",
+    "adminEmail": "电子邮箱",
+    "button": {
+      "create": "创建租户"
+    },
+    "notification": {
+      "tenant_code_exists": "租户编码已存在，请更换后重新创建！",
+      "user_username_exists": "管理员用户名已存在，请更换后重新创建！"
+    }
+  },
+  "file": {
+    "moduleName": "文件",
+    "fileName": "原始文件名",
+    "saveFileName": "存储名",
+    "bucketName": "存储桶",
+    "fileDirectory": "目录",
+    "provider": "OSS提供商",
+    "fileGuid": "GUID",
+    "extension": "文件扩展名",
+    "size": "大小",
+    "createdBy": "上传人",
+    "createdAt": "上传时间",
+    "button": {
+      "create": "创建文件",
+      "upload": "上传文件",
+      "download": "下载文件"
+    }
+  },
+  "task": {
+    "moduleName": "任务",
+    "type": "调度类型",
+    "typeName": "调度方法",
+    "taskPayload": "任务数据",
+    "taskOptions": "任务选项",
+    "taskOptionsMaxRetry": "重试次数",
+    "taskOptionsTimeout": "超时时间",
+    "taskOptionsDeadline": "截止时间",
+    "taskOptionsProcessIn": "延迟时间",
+    "taskOptionsProcessAt": "执行时间",
+    "cronSpec": "cron表达式",
+    "enable": "启用状态",
+    "button": {
+      "create": "创建任务",
+      "start": "启动任务",
+      "restart": "重启任务",
+      "stop": "停止任务",
+      "startAll": "启动全部任务",
+      "restartAll": "重启全部任务",
+      "stopAll": "停止全部任务"
+    },
+    "text": {
+      "do_you_want_start_all_task": "您确定要启动全部任务吗？",
+      "do_you_want_restart_all_task": "您确定要重启全部任务吗？",
+      "do_you_want_stop_all_task": "您确定要停止全部任务吗？",
+      "do_you_want_start_task": "您确定要启动该任务吗？",
+      "do_you_want_restart_task": "您确定要重启该任务吗？",
+      "do_you_want_stop_task": "您确定要停止该任务吗？"
+    }
+  },
+  "internalMessage": {
+    "moduleName": "消息管理",
+    "title": "消息主题",
+    "content": "消息内容",
+    "type": "消息类型",
+    "status": "消息状态",
+    "categoryName": "消息分类",
+    "senderName": "发送者",
+    "categoryId": "消息分类",
+    "readAt": "读取时间",
+    "button": {
+      "create": "发布消息"
+    },
+    "drawer": {
+      "create": "发布消息",
+      "update": "修改消息"
+    }
+  },
+  "internalMessageCategory": {
+    "moduleName": "消息分类",
+    "name": "分类名称",
+    "code": "分类编码",
+    "parentId": "父节点",
+    "button": {
+      "create": "创建分类"
+    }
+  },
+  "privateMessage": {
+    "moduleName": "私信消息",
+    "subject": "私信主题",
+    "button": {
+      "create": "创建私信"
+    }
+  },
+  "loginAuditLog": {
+    "moduleName": "登录审计日志",
+    "username": "登录名",
+    "status": "登录状态",
+    "actionType": "事件动作",
+    "geoLocation": "地理位置",
+    "platform": "登录平台",
+    "ipAddress": "IP地址",
+    "failureReason": "失败原因",
+    "riskScore": "风险评分",
+    "riskLevel": "风险等级",
+    "riskFactors": "风险因素",
+    "createdAt": "日志时间"
+  },
+  "apiAuditLog": {
+    "moduleName": "API日志",
+    "username": "操作者名",
+    "success": "操作状态",
+    "geoLocation": "地理位置",
+    "platform": "操作平台",
+    "ipAddress": "IP地址",
+    "createdAt": "日志时间",
+    "path": "请求路径",
+    "httpMethod": "请求方法",
+    "latencyMs": "耗时（毫秒）"
+  },
+  "dataAccessAuditLog": {
+    "moduleName": "数据访问日志",
+    "createdAt": "日志时间",
+    "username": "操作者名",
+    "requestId": "请求ID",
+    "ipAddress": "IP地址",
+    "geoLocation": "地理位置",
+    "latencyMs": "耗时（毫秒）",
+    "success": "操作状态",
+    "sensitiveLevel": "敏感等级",
+    "dataSource": "数据源类型",
+    "tableName": "数据表名",
+    "dataId": "数据主键ID",
+    "accessType": "访问类型",
+    "sqlDigest": "SQL语句摘要",
+    "sqlText": "SQL语句",
+    "affectedRows": "影响行数",
+    "dataMasked": "是否已脱敏",
+    "maskingRules": "脱敏规则",
+    "businessPurpose": "业务处理目的",
+    "dataCategory": "数据分类",
+    "dbUser": "数据库用户"
+  },
+  "operationAuditLog": {
+    "moduleName": "操作日志",
+    "createdAt": "日志时间",
+    "username": "操作者名",
+    "resourceType": "资源类型",
+    "resourceId": "资源ID",
+    "action": "动作",
+    "beforeData": "动作",
+    "afterData": "动作",
+    "sensitiveLevel": "敏感等级",
+    "requestId": "请求ID",
+    "success": "操作状态",
+    "ipAddress": "IP地址",
+    "geoLocation": "地理位置"
+  },
+  "permissionAuditLog": {
+    "moduleName": "权限变更日志",
+    "createdAt": "日志时间",
+    "username": "操作者名",
+    "requestId": "请求ID",
+    "ipAddress": "IP地址",
+    "geoLocation": "地理位置",
+    "operatorId": "操作者ID",
+    "operatorName": "操作者用户名",
+    "targetType": "目标类型",
+    "targetId": "目标ID",
+    "targetName": "目标名称",
+    "action": "动作",
+    "reason": "变更原因"
+  },
+  "api": {
+    "moduleName": "API资源",
+    "path": "路径",
+    "method": "方法",
+    "module": "模块",
+    "moduleDescription": "模块描述",
+    "operation": "操作",
+    "button": {
+      "create": "创建API",
+      "sync": "同步API"
+    }
+  },
+  "loginPolicy": {
+    "moduleName": "登录策略",
+    "targetId": "目标用户ID",
+    "type": "限制类型",
+    "method": "限制方式",
+    "value": "限制值",
+    "reason": "限制原因",
+    "button": {
+      "create": "创建限制"
+    }
+  },
+  "language": {
+    "moduleName": "语言管理",
+    "languageName": "语言名称",
+    "languageCode": "语言代码",
+    "nativeName": "本地名称",
+    "isEnabled": "是否启用",
+    "isDefault": "是否默认",
+    "button": {
+      "create": "创建语言",
+      "update": "更新语言"
+    }
+  },
+  "store": {
+    "moduleName": "门店",
+    "name": "门店名称",
+    "code": "门店编码",
+    "codeHelp": "留空由系统自动生成，创建后不可修改",
+    "status": "门店状态",
+    "region": "省市区",
+    "address": "详细地址",
+    "fullAddress": "门店地址",
+    "longitude": "经度",
+    "latitude": "纬度",
+    "phone": "联系电话",
+    "customerServiceQr": "客服二维码",
+    "remark": "备注",
+    "keyword": "关键字",
+    "keywordPlaceholder": "名称/编码模糊匹配",
+    "updatedAt": "最近更新时间",
+    "button": {
+      "create": "新建门店",
+      "qrcode": "二维码",
+      "download": "下载",
+      "refreshQr": "刷新验证码"
+    },
+    "qr": {
+      "title": "门店二维码",
+      "verifyCode": "当前验证码",
+      "refreshedAt": "最近刷新时间",
+      "refreshedBy": "操作人",
+      "refreshSuccess": "验证码已刷新，旧码立即失效"
+    },
+    "confirm": {
+      "delete": "删除后不可恢复。确认删除该门店？",
+      "refreshQr": "刷新后已印刷/分发的旧二维码将立即失效，需重新下载并更换物料。确认刷新？"
+    },
+    "upload": {
+      "invalidFile": "仅支持 jpg/png 格式，大小不超过 10MB"
+    },
+    "group": {
+      "base": "基础信息",
+      "address": "门店地址",
+      "contact": "联系方式"
+    },
+    "geoOutOfChinaHint": "坐标似乎不在国内，请确认",
+    "map": {
+      "searchPlaceholder": "输入关键字搜索地点，回车定位",
+      "pickHint": "点击地图或拖拽标记选点，省市区与经纬度将自动回填，详细地址可手动修正",
+      "degradedHint": "地图服务未配置或加载失败，请手动选择省市区并填写经纬度",
+      "searchNoResult": "未找到该地点，请更换关键字重试"
+    }
+  },
+  "que": {
+    "moduleName": "问卷管理",
+    "problem": {
+      "moduleName": "问题库",
+      "title": "题目标题",
+      "questionType": "题型",
+      "options": "选项",
+      "optionsCount": "选项数",
+      "optionLabel": "选项文本",
+      "optionValue": "选项值",
+      "optionScore": "选项分值",
+      "config": "题目配置",
+      "scoring": "计分配置",
+      "scoringEnabled": "启用计分",
+      "weight": "分值权重",
+      "minSelect": "最少选择数",
+      "maxSelect": "最多选择数",
+      "minLen": "最小长度",
+      "maxLen": "最大长度",
+      "placeholder": "占位提示",
+      "maxCount": "最大数量",
+      "maxSizeMB": "最大体积(MB)",
+      "accept": "允许类型",
+      "multiSelectAgg": "多选聚合方式",
+      "multiSelectAggSum": "求和(sum)",
+      "multiSelectAggMax": "最大值(max)",
+      "multiSelectAggAvg": "平均值(avg)",
+      "fields": "子字段",
+      "fieldKey": "字段编码",
+      "fieldName": "字段名称",
+      "fieldType": "字段类型",
+      "fieldTypeSelect": "下拉选择",
+      "fieldTypeText": "文本",
+      "fieldTypeImage": "图片",
+      "referenceFiles": "参考文件",
+      "isEnabled": "是否启用",
+      "sortOrder": "排序",
+      "remark": "备注",
+      "anchored": "已被引用",
+      "tags": "标签",
+      "button": {
+        "create": "新建问题",
+        "addOption": "新增选项",
+        "addField": "新增字段",
+        "batchDelete": "批量删除",
+        "fromTemplate": "从模板创建",
+        "edit": "编辑",
+        "delete": "删除"
+      },
+      "tip": {
+        "anchored": "已被问卷引用，不可修改",
+        "selectFirst": "请先选择一行数据",
+        "optionValueRule": "只能包含字母、数字、下划线或连字符",
+        "optionValueDuplicate": "选项值不能重复",
+        "optionLabelRequired": "选项文本不能为空",
+        "maxCountExceed": "已超过最大数量限制",
+        "maxSizeExceed": "文件体积超过限制"
+      }
+    },
+    "problemTag": {
+      "moduleName": "问题标签",
+      "name": "标签名称",
+      "code": "标签编码",
+      "codeTip": "只能包含小写字母、数字、下划线或连字符，长度1-50",
+      "isEnabled": "是否启用",
+      "button": {
+        "create": "新建标签",
+        "viewProblems": "查看问题",
+        "edit": "编辑",
+        "more": "更多",
+        "delete": "删除"
+      },
+      "title": {
+        "viewProblems": "标签下的问题"
+      },
+      "text": {
+        "codeInvalid": "标签编码格式不正确",
+        "emptyProblems": "该标签下暂无问题"
+      }
+    },
+    "questionnaire": {
+      "moduleName": "问卷管理",
+      "listTitle": "问卷列表",
+      "name": "问卷名称",
+      "description": "问卷描述",
+      "isTemplate": "是否模板",
+      "status": "状态",
+      "structVersion": "结构版本",
+      "lockVersion": "锁版本",
+      "sourceType": "来源类型",
+      "publishedAt": "发布时间",
+      "publishedBy": "发布人",
+      "lockedAt": "锁定时间",
+      "scoringRules": "计分规则",
+      "editor": "问卷编辑"
+    },
+    "usage": {
+      "title": "使用情况",
+      "isUsed": "是否被使用",
+      "referencedActivityCount": "引用活动数",
+      "answerCount": "作答人次",
+      "sessions": "场次",
+      "activityName": "活动名称",
+      "sessionAnswerCount": "作答人次",
+      "lastAnsweredAt": "最后作答时间",
+      "degradedNote": "数据降级展示，仅供参考",
+      "noSessions": "暂无使用记录"
+    },
+    "tag": {
+      "template": "模板",
+      "used": "已使用",
+      "unused": "未使用"
+    },
+    "button": {
+      "create": "新建",
+      "publish": "发布",
+      "unpublish": "撤回",
+      "copy": "复制",
+      "saveAsTemplate": "转模板",
+      "usage": "使用情况",
+      "scoring": "计分配置",
+      "mountItem": "挂载题目",
+      "addOption": "新增选项",
+      "removeOption": "移除选项",
+      "addLevel": "新增等级",
+      "removeLevel": "移除等级",
+      "preview": "预览",
+      "fromTemplate": "从模板创建",
+      "more": "更多",
+      "edit": "编辑",
+      "delete": "删除"
+    },
+    "text": {
+      "anchored": "已被引用",
+      "locked": "已锁定",
+      "publishConfirm": "确定要发布该问卷吗？",
+      "unpublishConfirm": "确定要撤回该问卷吗？",
+      "deleteConfirm": "确定要删除该问卷吗？",
+      "do_you_want_publish": "确定要发布该问卷吗？发布后将无法修改结构。",
+      "do_you_want_unpublish": "确定要撤回该问卷吗？",
+      "copyName": "新问卷名称",
+      "templateName": "模板名称",
+      "fromTemplateName": "从模板创建问卷"
+    },
+    "tips": {
+      "anchored": "已被问卷引用，不可修改",
+      "locked": "问卷已锁定，不可编辑",
+      "publishConfirm": "确定要发布该问卷吗？发布后将无法修改结构。",
+      "unpublishConfirm": "确定要撤回该问卷吗？",
+      "deleteConfirm": "确定要删除该问卷吗？",
+      "deleteProblemConfirm": "确定要删除选中的问题吗？",
+      "deleteTagConfirm": "确定要删除选中的标签吗？",
+      "deleteItemConfirm": "确定要移除该题目挂载吗？",
+      "optionValueRule": "只能包含字母、数字、下划线或连字符",
+      "optionValueDuplicate": "选项值不能重复",
+      "optionLabelRequired": "选项文本不能为空",
+      "copyNamePlaceholder": "请输入新问卷名称",
+      "templateNamePlaceholder": "请输入模板名称"
+    },
+    "notification": {
+      "publish_success": "发布成功",
+      "publish_failed": "发布失败",
+      "unpublish_success": "撤回成功",
+      "unpublish_failed": "撤回失败",
+      "copy_success": "复制成功",
+      "copy_failed": "复制失败",
+      "saveAsTemplate_success": "转模板成功",
+      "saveAsTemplate_failed": "转模板失败",
+      "fromTemplate_success": "从模板创建成功",
+      "fromTemplate_failed": "从模板创建失败"
+    },
+    "editor": {
+      "title": "问卷编辑",
+      "back": "返回",
+      "basicInfo": "基本信息",
+      "questionnaireName": "问卷名称",
+      "questionnaireDesc": "问卷描述",
+      "itemList": "题目列表",
+      "mountItem": "挂载题目",
+      "item": "题目",
+      "colSeq": "序号",
+      "colTitle": "题干",
+      "colRequired": "必答",
+      "colOverrideTitle": "覆盖题干",
+      "colSortOrder": "排序",
+      "colAction": "操作",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "problem": "挂载题目",
+      "required": "必答",
+      "overrideTitle": "覆盖题干",
+      "sortOrder": "排序",
+      "overrideConfig": "覆盖配置",
+      "lockedBanner": "问卷已锁定，仅可查看",
+      "removeItemConfirm": "确定要移除该题目挂载吗？",
+      "mountSuccess": "挂载成功",
+      "noItems": "暂无题目，请先挂载",
+      "errorProblemNotAvailable": "题目不可用或已失效",
+      "errorProblemAlreadyMounted": "该题目已挂载"
+    },
+    "scoring": {
+      "title": "计分配置",
+      "enabled": "启用计分",
+      "levels": "计分等级",
+      "colCode": "等级编码",
+      "colName": "等级名称",
+      "colMin": "最低分",
+      "colMax": "最高分",
+      "colColor": "颜色",
+      "colAdvice": "建议",
+      "colAction": "操作",
+      "addLevel": "新增等级",
+      "preview": "计分预览",
+      "previewTitle": "计分预览",
+      "maxPossibleScore": "最大可能分",
+      "warning": "预警提示",
+      "noWarning": "无预警",
+      "lockedTip": "问卷已锁定，计分配置只读"
+    },
+    "placeholder": {
+      "selectTemplate": "请选择模板"
+    }
+  },
+  "deviceFile": {
+    "moduleName": "设备文件",
+    "subjectFilterTip": "当前按受试记录过滤",
+    "clearFilter": "清除过滤",
+    "fileName": "文件名",
+    "fileSize": "文件大小",
+    "fileHash": "文件哈希 (SHA-256)",
+    "deviceName": "来源设备",
+    "fileModifiedAt": "设备文件时间",
+    "receivedAt": "接收时间",
+    "patientClientId": "患者编号",
+    "patientName": "患者姓名",
+    "patientBirthDate": "出生日期",
+    "patientGender": "性别",
+    "sessionNamespaces": "格式命名空间",
+    "subjectRecordId": "受试记录ID",
+    "parseError": "失败原因",
+    "storageLocation": "存储位置",
+    "button": {
+      "detail": "详情",
+      "download": "下载",
+      "associate": "关联",
+      "reparse": "重新解析"
+    },
+    "detail": {
+      "title": "设备文件详情",
+      "basicTab": "基本信息",
+      "actionsTab": "解析结果",
+      "fileSection": "文件信息",
+      "patientSection": "患者信息",
+      "parseSection": "解析状态",
+      "noActions": "暂无解析结果",
+      "actionCount": "共 {count} 条测量记录"
+    },
+    "action": {
+      "category": "分类",
+      "dataType": "数据类型",
+      "description": "描述",
+      "actionTime": "测量时间",
+      "formatNamespace": "格式命名空间",
+      "typedView": "解析数据",
+      "genericView": "原始结构",
+      "parseJsonFailed": "解析结果反序列化失败，已按原文展示"
+    },
+    "audiogram": {
+      "title": "纯音听力图",
+      "side": "侧别",
+      "conduction": "传导方式",
+      "rightEar": "右耳",
+      "leftEar": "左耳",
+      "airConduction": "气导",
+      "boneConduction": "骨导",
+      "transducer": "换能器",
+      "output": "输出方式",
+      "maskingOutput": "掩蔽输出",
+      "maskingTransducer": "掩蔽换能器",
+      "freqHz": "频率 (Hz)",
+      "thresholdDb": "阈值 (dB HL)",
+      "maskingFreqHz": "掩蔽频率 (Hz)",
+      "maskingDb": "掩蔽强度 (dB HL)",
+      "airMasking": "气导掩蔽",
+      "boneMasking": "骨导掩蔽",
+      "responseStatus": "应答状态",
+      "normalResponse": "正常应答",
+      "noResponse": "无应答",
+      "noResponseHint": "向下箭头表示无应答；图下短线与数值表示掩蔽强度",
+      "curve": "曲线"
+    },
+    "impedance": {
+      "tympanogram": "鼓室图",
+      "tympType": "鼓室图类型",
+      "twDaPa": "梯度宽度 (daPa)",
+      "staticAdmittanceMmho": "静态声导纳 (mmho)",
+      "tppDaPa": "峰压 (daPa)",
+      "ecvMl": "外耳道容积 (ml)",
+      "probeToneFrequencyHz": "探测音频率 (Hz)",
+      "pressureDaPa": "压力 (daPa)",
+      "device": "设备",
+      "serialNo": "序列号",
+      "reflexTestCount": "声反射测试数",
+      "etfpTestCount": "咽鼓管功能测试数"
+    },
+    "oae": {
+      "dpGram": "DPGram",
+      "teOae": "TEOAE",
+      "result": "结果",
+      "timestamp": "时间",
+      "f1Hz": "F1 (Hz)",
+      "f2Hz": "F2 (Hz)",
+      "dp1LevelDb": "DP 幅值 (dB)",
+      "dp1NoiseDb": "噪声 (dB)",
+      "pointResult": "点结果",
+      "accepted": "接受",
+      "rejected": "拒绝",
+      "frequencyHz": "频率 (Hz)",
+      "emissionStrengthDb": "发射强度 (dB)",
+      "snRatioDb": "信噪比 (dB)"
+    },
+    "associate": {
+      "title": "关联受试记录",
+      "session": "所属场次",
+      "subjectRecord": "受试记录",
+      "subjectPlaceholder": "输入HS号/姓名/手机号前缀检索",
+      "success": "关联成功"
+    },
+    "reparse": {
+      "confirm": "确定要重新解析该文件吗？",
+      "submitted": "已提交重新解析，稍后自动刷新"
+    },
+    "download": {
+      "failed": "下载失败"
+    }
+  },
+  "report": {
+    "moduleName": "检测报告",
+    "subjectNo": "受试者编号",
+    "name": "姓名",
+    "journeyStatus": "旅程状态",
+    "screenedAt": "完成检测时间",
+    "latestReport": "最新报告",
+    "latestGeneratedAt": "最新生成时间",
+    "session": "活动场次",
+    "keyword": "关键字",
+    "reportStatus": "报告状态",
+    "version": "版本",
+    "trigger": "触发方式",
+    "finishedAt": "生成时间",
+    "errorMessage": "失败原因",
+    "action": {
+      "detail": "报告详情",
+      "generate": "生成报告",
+      "retry": "重试",
+      "regenerate": "重新生成",
+      "preview": "预览",
+      "download": "下载",
+      "viewInXml": "在 XML 报告检索中查看"
+    },
+    "confirm": {
+      "generate": "确认为该受试者生成报告？",
+      "retry": "确认重试生成该版本报告？",
+      "regenerate": "将生成新版本 v{version}，历史版本保留，确认重新生成？"
+    },
+    "tabs": {
+      "subject": "受试信息",
+      "survey": "问卷信息",
+      "test": "XML 数据详情",
+      "versions": "PDF 版本"
+    },
+    "otoscopy": {
+      "fileTitle": "耳镜报告：{name}",
+      "reportComment": "报告评语",
+      "leftEar": "左耳",
+      "rightEar": "右耳",
+      "unknownSide": "未标侧别"
+    },
+    "text": {
+      "snapshotHint": "PDF 内容为生成时刻快照，数据修正后请重新生成",
+      "empty": "暂无数据",
+      "previewFallback": "预览不可用，请下载查看",
+      "generateSubmitted": "生成任务已提交，稍后自动刷新",
+      "totalScore": "总分",
+      "levelName": "等级",
+      "advice": "建议",
+      "notGenerated": "未生成",
+      "activity": "活动",
+      "place": "地点",
+      "latestVersion": "最新版本"
+    }
+  },
+  "tst": {
+    "type": {
+      "moduleName": "测试类型",
+      "name": "类型名称",
+      "code": "类型编码",
+      "description": "说明",
+      "itemCount": "条目数",
+      "button": {
+        "create": "新建类型"
+      }
+    },
+    "item": {
+      "moduleName": "测试条目",
+      "name": "条目名称",
+      "code": "条目编码",
+      "testType": "所属类型",
+      "dataType": "数据类型",
+      "unit": "单位",
+      "side": "侧别",
+      "valueMin": "取值下限",
+      "valueMax": "取值上限",
+      "decimals": "小数位数",
+      "textMaxLen": "文本长度上限",
+      "enumOptions": "枚举选项",
+      "entryMode": "录入方式",
+      "refComboCount": "被引用数",
+      "guardTip": "该字段已被组合引用，不可修改",
+      "rangeConfirm": "修改取值范围不影响历史数据，是否继续？",
+      "button": {
+        "create": "新建条目",
+        "mapping": "配置映射"
+      }
+    },
+    "combo": {
+      "moduleName": "测试组合",
+      "name": "组合名称",
+      "description": "说明",
+      "isTemplate": "是否模板",
+      "status": "状态",
+      "lifecycle": "生命周期",
+      "enableStatus": "启用状态",
+      "sourceType": "来源",
+      "structVersion": "结构版本",
+      "lockedTip": "组合已使用锁定，可复制后修正",
+      "presetTip": "预置模板不可编辑",
+      "button": {
+        "create": "新建组合",
+        "editItems": "编排条目",
+        "publish": "发布",
+        "unpublish": "撤回",
+        "saveAsTemplate": "转存模板",
+        "fromTemplate": "从模板创建",
+        "copy": "复制",
+        "usage": "使用情况"
+      }
+    },
+    "mapping": {
+      "title": "XML 映射配置",
+      "nsPrefix": "命名空间前缀",
+      "source": "取数来源",
+      "metric": "强类型指标",
+      "valueKey": "取值键",
+      "selector": "定位",
+      "freqHz": "频点(Hz)",
+      "advancedJson": "高级 JSON 配置",
+      "onlyDeviceTip": "仅设备回填(DEVICE)条目可配置映射",
+      "nsPrefixTip": "按设备实际导出格式选择：真机声导抗(OTOsuite+Zodiac)为 HIMSA NOAH 格式，前缀填 admittance；impedance100 仅适用于协议文档格式",
+      "nsPrefixOption": {
+        "aud200": "aud200 - 纯音听力图",
+        "admittance": "admittance - 声导抗(真机 NOAH 格式)",
+        "impedance100": "impedance100 - 声导抗(协议 impedance100_x 格式)",
+        "dpgram": "dpgram - DP-Gram(OAE)",
+        "teoae": "teoae - TEOAE",
+        "rem200": "rem200 - 真耳测量"
+      },
+      "valueKeyNote": {
+        "twDaPa": "仅 impedance100_x 格式；真机 NOAH 格式不输出"
+      }
+    },
+    "preview": {
+      "title": "映射预览",
+      "uploadSample": "上传样例文件",
+      "deviceFileId": "设备文件 ID",
+      "run": "预览",
+      "hit": "命中",
+      "value": "取值",
+      "unit": "单位",
+      "matchedPath": "命中路径",
+      "error": "错误",
+      "actionCount": "测量数",
+      "namespaces": "命名空间"
+    },
+    "usage": {
+      "title": "使用情况",
+      "activityName": "活动名称",
+      "sessionRange": "场次时间",
+      "subjectCount": "使用人次",
+      "total": "合计人次",
+      "degradedTip": "活动/检测模块未启用，暂无使用数据"
+    }
+  },
+  "dat": {
+    "moduleName": "受试记录",
+    "session": {
+      "label": "场次",
+      "empty": "暂无活动数据",
+      "subjectCountUnit": "人",
+      "refresh": "刷新场次"
+    },
+    "binding": {
+      "title": "测试组合绑定",
+      "notBound": "未绑定测试组合",
+      "bind": "绑定组合",
+      "rebind": "换绑",
+      "combo": "测试组合",
+      "itemCountUnit": "项",
+      "rebindConfirm": "确认更换本场次的测试组合？绑定成功后将自动补回填该场次已关联的设备文件。",
+      "bindSuccess": "绑定成功",
+      "comboPlaceholder": "选择已发布的测试组合"
+    },
+    "subjectNo": "受试者编号",
+    "name": "姓名",
+    "age": "年龄",
+    "gender": "性别",
+    "phone": "联系方式",
+    "acceptFollowUp": "是否接受回访",
+    "journeyStatus": "旅程状态",
+    "createdAt": "签到时间",
+    "screenedAt": "筛查时间",
+    "pendingFill": "待补录",
+    "filter": {
+      "subjectNo": "受试者编号",
+      "subjectNoPlaceholder": "输入受试者编号前缀",
+      "hasDeviceFile": "设备文件",
+      "hasFile": "有关联文件",
+      "noFile": "无关联文件",
+      "sortBy": "排序",
+      "sortByCreated": "按签到时间",
+      "sortByScreened": "按筛查时间"
+    },
+    "masking": {
+      "plainSwitch": "明文显示",
+      "plainAuditTip": "明文访问将记录数据访问审计"
+    },
+    "columnGroups": "列组显隐",
+    "action": {
+      "edit": "编辑",
+      "entry": "检测录入",
+      "answerDetail": "答卷详情",
+      "deviceFiles": "设备文件"
+    },
+    "answerDrawer": {
+      "title": "答卷详情",
+      "empty": "暂无答卷"
+    },
+    "editDrawer": {
+      "title": "编辑基础信息",
+      "refresh": "重新加载",
+      "phoneInvalid": "手机号格式不正确",
+      "nameTooLong": "姓名长度超限(≤50)",
+      "unknownOption": "未知"
+    },
+    "entry": {
+      "title": "检测录入",
+      "back": "返回列表",
+      "save": "保存",
+      "saveSuccess": "保存成功",
+      "complete": "完成检测",
+      "completeConfirm": "确认完成检测？完成后将写入筛查时间。",
+      "completeSuccess": "已完成检测",
+      "unresolvedTitle": "以下条目尚未处置（有值或缺测原因）",
+      "missing": "缺测",
+      "missingReason": "缺测原因",
+      "missingNote": "缺测备注",
+      "missingNotePlaceholder": "原因为其他时必填（≤200字）",
+      "computedTag": "系统计算",
+      "deviceTrace": "设备原始值",
+      "measuredAt": "测量时间",
+      "sourceLabel": "来源",
+      "noBinding": "请先为本场次绑定测试组合",
+      "gotoBind": "返回列表绑定",
+      "unsavedTip": "存在未保存的修改，请先保存",
+      "noChange": "没有需要保存的修改",
+      "valueBelowMin": "低于下限",
+      "valueAboveMax": "超出上限",
+      "missingReasonRequired": "缺测原因必填",
+      "missingNoteRequired": "缺测原因为其他时必填备注"
+    },
+    "export": {
+      "button": "导出",
+      "records": "导出记录",
+      "confirmTip": "导出为明文全列 xlsx，确认导出当前筛选结果？",
+      "created": "导出任务已创建",
+      "download": "下载",
+      "expired": "已过期",
+      "retry": "重新发起",
+      "rowCount": "行数",
+      "fileName": "文件名",
+      "finishedAt": "完成时间",
+      "errorMessage": "失败原因",
+      "activityCode": "场次"
+    }
+  },
+  "verification": {
+    "moduleName": "门店核销",
+    "verifyCode": "核销码",
+    "actualStore": "核销门店",
+    "appointedStore": "预约门店",
+    "subjectNo": "受试者编号",
+    "phone": "手机号",
+    "appointmentTime": "预约时间",
+    "appointmentSlot": "时间段",
+    "verifyCodeStatus": "核销码状态",
+    "forceVerify": "强制核销",
+    "operatedBy": "核销店员",
+    "operatedAt": "核销时间",
+    "couponName": "券名",
+    "benefitDesc": "权益说明",
+    "validFrom": "有效期起",
+    "validUntil": "有效期止",
+    "status": "核销状态",
+    "issuedAt": "发放时间",
+    "usedAt": "使用时间",
+    "issuedByName": "发放人",
+    "remark": "备注",
+    "verifyPlaceholder": "输入8位核销码",
+    "alreadyVerifiedTip": "该受试者已核销",
+    "verifySuccess": "核销成功",
+    "storeMismatchTip": "预约门店不匹配，如需核销请使用强制核销",
+    "forceConfirm": "确认强制核销？受试者预约门店与所选门店不一致，将按所选门店留痕。"
+  },
+  "storeUser": {
+    "moduleName": "门店用户管理",
+    "userId": "店员",
+    "storeId": "门店",
+    "status": "状态",
+    "bindAt": "绑定时间",
+    "bind": "建立绑定",
+    "rebind": "换绑",
+    "unbind": "解绑",
+    "unbindConfirm": "确认解除该店员的门店绑定？"
+  }
+}

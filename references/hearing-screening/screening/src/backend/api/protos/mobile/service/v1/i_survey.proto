@@ -1,0 +1,154 @@
+syntax = "proto3";
+
+package mobile.service.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "go-wind-admin/api/gen/go/mobile/service/v1;mobileV1";
+
+// C 端问卷填写服务(受试者小程序端,6 个端点全部强制 JWT,0 白名单)
+service Survey {
+  // CQUE-01 扫码入场与活动识别
+  rpc ResolveActivity(GetActivityRequest) returns (ActivityInfo) {
+    option (google.api.http) = {
+      get: "/api/v1/survey/activities/{activity_code}"
+    };
+  }
+
+  // CQUE-02 签到与受试者身份建立(幂等)
+  rpc CheckIn(CheckInRequest) returns (CheckInResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/survey/activities/{activity_code}/check-in"
+      body: "*"
+    };
+  }
+
+  // CQUE-03 知情同意留痕(幂等)
+  rpc Consent(ConsentRequest) returns (ConsentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/survey/consent"
+      body: "*"
+    };
+  }
+
+  // CQUE-04 拉取已发布问卷快照(脱敏:剥离 score/weight)
+  rpc GetQuestionnaire(GetSurveyQuestionnaireRequest) returns (SurveyQuestionnaireSnapshot) {
+    option (google.api.http) = {
+      get: "/api/v1/survey/questionnaires/{questionnaire_id}"
+    };
+  }
+
+  // CQUE-06 提交答卷(服务端计分 + 风险分级 + D-06 触发,幂等)
+  rpc SubmitAnswers(SubmitAnswersRequest) returns (SurveyResult) {
+    option (google.api.http) = {
+      post: "/api/v1/survey/questionnaires/{questionnaire_id}/answers"
+      body: "*"
+    };
+  }
+
+  // CQUE-08 结果查询(重复提交拦截)
+  rpc GetResult(GetResultRequest) returns (SurveyResult) {
+    option (google.api.http) = {
+      get: "/api/v1/survey/subjects/{subject_id}/result"
+    };
+  }
+}
+
+// ========== CQUE-01 活动识别 ==========
+message GetActivityRequest {
+  string activity_code = 1 [json_name = "activityCode"];  // 活动码 ^ACT-\d{8}-\d{2,3}$
+}
+message ActivityInfo {
+  uint32 activity_id = 1 [json_name = "activityId"];
+  string activity_name = 2 [json_name = "activityName"];
+  uint32 questionnaire_id = 3 [json_name = "questionnaireId"];        // 未配置问卷时为 0
+  string questionnaire_name = 4 [json_name = "questionnaireName"];    // 未配置问卷时为空串
+  string location = 5 [json_name = "location"];
+  string questionnaire_status = 6 [json_name = "questionnaireStatus"];  // PUBLISHED / LOCKED；未配置问卷时为空串
+  // 本活动是否配置了问卷。false 时 C 端跳过作答，签到后直接走知情同意 → 移步检测室。
+  // 前端据此显式分流，不要靠 questionnaire_id == 0 推断（活动-问卷解耦，计划 203834）
+  bool has_questionnaire = 7 [json_name = "hasQuestionnaire"];
+}
+
+// ========== CQUE-02 签到 ==========
+message CheckInRequest {
+  string activity_code = 1 [json_name = "activityCode"];  // path 占位(与路由 {activity_code} 同名)
+}
+message CheckInResponse {
+  uint32 subject_id = 1 [json_name = "subjectId"];
+  string subject_no = 2 [json_name = "subjectNo"];        // HS-xxxxxxxx
+  uint32 questionnaire_id = 3 [json_name = "questionnaireId"];  // 未配置问卷时为 0
+  // 与 ActivityInfo.has_questionnaire 同义，签到响应直接下发，前端签到后据此分流
+  bool has_questionnaire = 4 [json_name = "hasQuestionnaire"];
+  // 本活动答卷是否已提交（幂等命中老受试者时回查答卷终态表；新签到恒 false）。
+  // 前端据此在重入场景跳过作答流程，直接按 consented/next_route 分流
+  bool answered = 5 [json_name = "answered"];
+  // 已提交时的分流去向 good/doctor（取答卷落库的 next_route；未提交为空串）
+  string next_route = 6 [json_name = "nextRoute"];
+  // 知情同意是否已留痕（subject.consent_at 非空）
+  bool consented = 7 [json_name = "consented"];
+}
+
+// ========== CQUE-03 知情同意 ==========
+message ConsentRequest {
+  uint32 subject_id = 1 [json_name = "subjectId"];
+  bool agreed = 2 [json_name = "agreed"];                 // 必须 true
+  string policy_version = 3 [json_name = "policyVersion"]; // 知情同意版本 ^v\d+\.\d+(-\d{8})?$
+}
+message ConsentResponse {
+  // 同意后的权威去向："good"=筛查完成页 / "doctor"=移步检测室页。
+  // 知情同意已后置到提交答卷之后，去向取答卷计分落库的 next_route（查不到兜底 "good"）。
+  string next = 1 [json_name = "next"];
+}
+
+// ========== CQUE-04 问卷快照 ==========
+message GetSurveyQuestionnaireRequest {
+  uint32 questionnaire_id = 1 [json_name = "questionnaireId"];  // path 占位
+  uint32 subject_id = 2 [json_name = "subjectId"];              // query:状态机守卫(已签到即可，同意已后置到答卷之后)
+}
+// 题目(脱敏:options 剥离 score,config 剥离 scoring.weight)
+message SurveyItem {
+  uint32 item_id = 1 [json_name = "itemId"];
+  uint32 problem_id = 2 [json_name = "problemId"];
+  uint32 sort_order = 3 [json_name = "sortOrder"];
+  bool required = 4 [json_name = "required"];
+  string title = 5 [json_name = "title"];                 // override_title 优先,缺省回退 problem.title
+  string question_type = 6 [json_name = "questionType"];  // SINGLE/MULTIPLE/TEXT/IMAGE/COMPOSITE
+  string options = 7 [json_name = "options"];             // JSON:[{label,value}](剥离 score)
+  string config = 8 [json_name = "config"];               // JSON(剥离 scoring.weight)
+}
+message SurveyQuestionnaireSnapshot {
+  uint32 questionnaire_id = 1 [json_name = "questionnaireId"];
+  uint32 struct_version = 2 [json_name = "structVersion"];
+  string name = 3 [json_name = "name"];
+  repeated SurveyItem items = 4 [json_name = "items"];
+}
+
+// ========== CQUE-06 提交答卷 ==========
+message SubmitAnswersRequest {
+  uint32 questionnaire_id = 1 [json_name = "questionnaireId"];  // path 占位
+  uint32 subject_id = 2 [json_name = "subjectId"];
+  uint32 struct_version = 3 [json_name = "structVersion"];      // 提交时锚定的结构版本
+  repeated SurveyAnswer answers = 4 [json_name = "answers"];
+  string client_request_id = 5 [json_name = "clientRequestId"]; // 幂等键(冗余,以 header 为准)
+}
+// 单题作答(value 为 JSON 串,按题型:SINGLE/TEXT=string, MULTIPLE=string[], COMPOSITE={fieldKey:value})
+message SurveyAnswer {
+  uint32 item_id = 1 [json_name = "itemId"];
+  uint32 problem_id = 2 [json_name = "problemId"];
+  string value = 3 [json_name = "value"];
+}
+message SurveyResult {
+  bool submitted = 1 [json_name = "submitted"];
+  int64 total_score = 2 [json_name = "totalScore"];
+  string level_code = 3 [json_name = "levelCode"];
+  string level_name = 4 [json_name = "levelName"];
+  string advice = 5 [json_name = "advice"];
+  string next_route = 6 [json_name = "nextRoute"];        // good / doctor
+  string submitted_at = 7 [json_name = "submittedAt"];    // RFC3339(空串=未提交)
+}
+
+// ========== CQUE-08 结果查询 ==========
+message GetResultRequest {
+  uint32 subject_id = 1 [json_name = "subjectId"];        // path 占位
+}

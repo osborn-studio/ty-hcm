@@ -1,5 +1,7 @@
 # HR 项目移交索引
 
+[听力筛查技术底座 · 两版源码和复用对照](references/hearing-screening/README.md)
+
 本次为文档补交。项目源码沿用 02 停工快照。[02 移交说明](HANDOFF-02.md) · [计划总表](plans/plan-list.md) · [后端总 PRD](docs/prd/backend-prd.md) · [功能清单](docs/prd/backend-feature-list.md) · [01 界面整改批准版 v0.2](docs/prd/modules/ORG-01-组织与权限界面整改-v0.2-prd.md)
 
 ## 按材料查找

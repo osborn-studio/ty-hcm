@@ -1,0 +1,588 @@
+syntax = "proto3";
+
+package questionnaire.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+
+import "pagination/v1/pagination.proto";
+
+// 问卷生命周期状态
+// Questionnaire lifecycle status
+enum QuestionnaireStatus {
+  QUESTIONNAIRE_STATUS_UNSPECIFIED = 0; // 未指定
+  DRAFT = 1;      // 草稿
+  PUBLISHED = 2;  // 已发布
+  LOCKED = 3;     // 已锁定(终态,仅UI展示,权威性由编辑期isUsed兜底)
+}
+
+// 问卷溯源类型
+// Questionnaire source type
+enum SourceType {
+  SOURCE_TYPE_UNSPECIFIED = 0; // 未指定
+  NEW = 1;       // 新建
+  TEMPLATE = 2;  // 从模板创建
+  COPY = 3;      // 复制/转模板
+}
+
+// 问卷管理服务(QUE-04~QUE-12)
+// Questionnaire management service
+service QuestionnaireService {
+  // 分页查询问卷列表
+  // Paginated list of questionnaires
+  rpc List (pagination.PagingRequest) returns (ListQuestionnaireResponse) {}
+
+  // 统计问卷数量
+  // Count questionnaires
+  rpc Count (pagination.PagingRequest) returns (CountQuestionnaireResponse) {}
+
+  // 查询问卷详情(含题目挂载)
+  // Get questionnaire detail (with items)
+  rpc Get (GetQuestionnaireRequest) returns (QuestionnaireDetailResponse) {}
+
+  // 创建问卷(QUE-04)
+  // Create a questionnaire
+  rpc Create (CreateQuestionnaireRequest) returns (google.protobuf.Empty) {}
+
+  // 更新问卷元信息/结构(QUE-08, struct_version/lock_version 自增)
+  // Update a questionnaire (bumps struct_version/lock_version)
+  rpc Update (UpdateQuestionnaireRequest) returns (google.protobuf.Empty) {}
+
+  // 删除问卷(批量,含LOCKED整批拒绝)
+  // Delete questionnaires in batch (LOCKED ones block the whole batch)
+  rpc Delete (DeleteQuestionnaireRequest) returns (google.protobuf.Empty) {}
+
+  // 新增单个题目挂载(QUE-08)
+  // Add one questionnaire item
+  rpc CreateItem (CreateQuestionnaireItemRequest) returns (google.protobuf.Empty) {}
+
+  // 批量新增题目挂载(QUE-08)
+  // Add questionnaire items in batch
+  rpc CreateItems (CreateQuestionnaireItemsRequest) returns (google.protobuf.Empty) {}
+
+  // 更新题目挂载(override/required/sort_order, struct_version+1)
+  // Update a questionnaire item
+  rpc UpdateItem (UpdateQuestionnaireItemRequest) returns (google.protobuf.Empty) {}
+
+  // 删除题目挂载(struct_version+1)
+  // Delete questionnaire items
+  rpc DeleteItem (DeleteQuestionnaireItemRequest) returns (google.protobuf.Empty) {}
+
+  // 发布问卷(QUE 生命周期, is_template=false 且 >=1 enabled 题)
+  // Publish a questionnaire
+  rpc Publish (PublishQuestionnaireRequest) returns (google.protobuf.Empty) {}
+
+  // 撤回发布(仅 isUsed==false 可撤回)
+  // Unpublish a questionnaire
+  rpc Unpublish (UnpublishQuestionnaireRequest) returns (google.protobuf.Empty) {}
+
+  // 转存为模板(QUE-05,深拷贝+字段重置)
+  // Save a questionnaire as template
+  rpc SaveAsTemplate (SaveAsTemplateRequest) returns (google.protobuf.Empty) {}
+
+  // 从模板创建问卷(QUE-06,深拷贝+字段重置)
+  // Create a questionnaire from template
+  rpc FromTemplate (FromTemplateRequest) returns (google.protobuf.Empty) {}
+
+  // 复制问卷(QUE-07,深拷贝+字段重置)
+  // Copy a questionnaire
+  rpc Copy (CopyQuestionnaireRequest) returns (google.protobuf.Empty) {}
+
+  // 使用情况(QUE-09/10, isUsed + 引用场次明细)
+  // Get questionnaire usage
+  rpc GetUsage (GetQuestionnaireUsageRequest) returns (QuestionnaireUsageResponse) {}
+
+  // 计分预览(QUE-11/12,模拟答卷算总分+等级)
+  // Scoring preview with mock answers
+  rpc ScoringPreview (ScoringPreviewRequest) returns (ScoringPreviewResponse) {}
+
+  // 跨模块钩子:标记问卷已使用(DAT 首答回调,幂等)
+  // Cross-module hook: mark questionnaire used (idempotent)
+  rpc MarkQuestionnaireUsed (MarkQuestionnaireUsedRequest) returns (google.protobuf.Empty) {}
+
+  // 跨模块钩子:标记问卷已发布(ACT 关联回调)
+  // Cross-module hook: mark questionnaire published
+  rpc MarkQuestionnairePublished (MarkQuestionnairePublishedRequest) returns (google.protobuf.Empty) {}
+}
+
+// 问卷
+// Questionnaire entity
+message Questionnaire {
+  optional uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "问卷ID", read_only: true}
+  ]; // 问卷ID
+
+  optional string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "问卷名称"}
+  ]; // 问卷名称(租户内模板/非模板命名空间各自唯一)
+
+  optional string description = 3 [
+    json_name = "description",
+    (gnostic.openapi.v3.property) = {description: "问卷说明"}
+  ]; // 问卷说明
+
+  optional bool is_template = 4 [
+    json_name = "isTemplate",
+    (gnostic.openapi.v3.property) = {description: "是否模板(模板恒DRAFT,永不锁定)"}
+  ]; // 是否模板
+
+  optional QuestionnaireStatus status = 5 [
+    json_name = "status",
+    (gnostic.openapi.v3.property) = {description: "生命周期态(仅UI展示)"}
+  ]; // 生命周期态(仅UI展示)
+
+  optional uint32 struct_version = 6 [
+    json_name = "structVersion",
+    (gnostic.openapi.v3.property) = {description: "结构版本号(结构变更+1,答卷快照锚点)"}
+  ]; // 结构版本号
+
+  optional uint32 lock_version = 7 [
+    json_name = "lockVersion",
+    (gnostic.openapi.v3.property) = {description: "乐观锁版本号(每次UPDATE+1)"}
+  ]; // 乐观锁版本号
+
+  optional SourceType source_type = 8 [
+    json_name = "sourceType",
+    (gnostic.openapi.v3.property) = {description: "溯源类型"}
+  ]; // 溯源类型
+
+  optional uint32 source_id = 9 [
+    json_name = "sourceId",
+    (gnostic.openapi.v3.property) = {description: "来源问卷/模板ID(NEW时为空)"}
+  ]; // 来源问卷/模板ID
+
+  optional google.protobuf.Timestamp published_at = 10 [
+    json_name = "publishedAt",
+    (gnostic.openapi.v3.property) = {description: "发布时间(撤回保留,重发覆盖)"}
+  ]; // 发布时间
+
+  optional uint32 published_by = 11 [
+    json_name = "publishedBy",
+    (gnostic.openapi.v3.property) = {description: "发布人"}
+  ]; // 发布人
+
+  optional google.protobuf.Timestamp locked_at = 12 [
+    json_name = "lockedAt",
+    (gnostic.openapi.v3.property) = {description: "锁定时间"}
+  ]; // 锁定时间
+
+  optional string scoring_rules = 13 [
+    json_name = "scoringRules",
+    (gnostic.openapi.v3.property) = {description: "计分与健康分级规则(JSON)"}
+  ]; // 计分与健康分级规则(JSON,属问卷结构)
+
+  optional bool is_enabled = 14 [
+    json_name = "isEnabled",
+    (gnostic.openapi.v3.property) = {description: "是否启用"}
+  ]; // 是否启用
+
+  // 租户段(field 50)
+  optional uint32 tenant_id = 50 [
+    json_name = "tenantId",
+    (gnostic.openapi.v3.property) = {description: "租户ID,0代表系统全局"}
+  ]; // 租户ID
+
+  // 操作人段(field 100-102)
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者用户ID"}]; // 创建者用户ID
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者用户ID"}]; // 更新者用户ID
+  optional uint32 deleted_by = 102 [json_name = "deletedBy", (gnostic.openapi.v3.property) = {description: "删除者用户ID"}]; // 删除者用户ID
+
+  // 时间段(field 200-202)
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}]; // 创建时间
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}]; // 更新时间
+  optional google.protobuf.Timestamp deleted_at = 202 [json_name = "deletedAt", (gnostic.openapi.v3.property) = {description: "删除时间"}]; // 删除时间
+}
+
+// 问卷题目挂载
+// Questionnaire item (mounts a problem into a questionnaire)
+message QuestionnaireItem {
+  optional uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "挂载ID", read_only: true}
+  ]; // 挂载ID
+
+  optional uint32 questionnaire_id = 2 [
+    json_name = "questionnaireId",
+    (gnostic.openapi.v3.property) = {description: "所属问卷ID"}
+  ]; // 所属问卷ID
+
+  optional uint32 problem_id = 3 [
+    json_name = "problemId",
+    (gnostic.openapi.v3.property) = {description: "引用的问题ID(RESTRICT,不冗余题干)"}
+  ]; // 引用的问题ID
+
+  optional bool required = 4 [
+    json_name = "required",
+    (gnostic.openapi.v3.property) = {description: "本问卷内是否必答"}
+  ]; // 是否必答
+
+  optional string override_title = 5 [
+    json_name = "overrideTitle",
+    (gnostic.openapi.v3.property) = {description: "题干覆盖(仅本问卷生效)"}
+  ]; // 题干覆盖
+
+  optional string override_config = 6 [
+    json_name = "overrideConfig",
+    (gnostic.openapi.v3.property) = {description: "配置覆盖(仅weight/multiSelectAgg,不得覆盖选项score)"}
+  ]; // 配置覆盖(JSON)
+
+  optional uint32 sort_order = 10 [
+    json_name = "sortOrder",
+    (gnostic.openapi.v3.property) = {description: "排序,越小越靠前(0-999999)"}
+  ]; // 排序顺序(复用SortOrder mixin)
+
+  // 租户段(field 50)
+  optional uint32 tenant_id = 50 [
+    json_name = "tenantId",
+    (gnostic.openapi.v3.property) = {description: "租户ID"}
+  ]; // 租户ID
+
+  // 操作人段(field 100-102)
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者用户ID"}]; // 创建者用户ID
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者用户ID"}]; // 更新者用户ID
+  optional uint32 deleted_by = 102 [json_name = "deletedBy", (gnostic.openapi.v3.property) = {description: "删除者用户ID"}]; // 删除者用户ID
+
+  // 时间段(field 200-202)
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}]; // 创建时间
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}]; // 更新时间
+  optional google.protobuf.Timestamp deleted_at = 202 [json_name = "deletedAt", (gnostic.openapi.v3.property) = {description: "删除时间"}]; // 删除时间
+}
+
+// 问卷详情 - 回应(含题目挂载)
+// Questionnaire detail response (with items)
+message QuestionnaireDetailResponse {
+  optional Questionnaire data = 1 [json_name = "data"];
+  repeated QuestionnaireItem items = 2 [json_name = "items"];
+}
+
+// 问卷列表 - 回应
+// Questionnaire list response
+message ListQuestionnaireResponse {
+  repeated Questionnaire items = 1 [json_name = "items"];
+  uint64 total = 2 [json_name = "total"];
+}
+
+// 问卷数量 - 回应
+// Questionnaire count response
+message CountQuestionnaireResponse {
+  int64 total = 1 [json_name = "total"];
+}
+
+// 查询问卷详情 - 请求
+// Get questionnaire request
+message GetQuestionnaireRequest {
+  oneof query_by {
+    uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "问卷ID", read_only: true}]; // 问卷ID
+  }
+
+  optional google.protobuf.FieldMask view_mask = 100 [
+    json_name = "viewMask",
+    (gnostic.openapi.v3.property) = {description: "视图字段过滤器,用于控制返回的字段"}
+  ]; // 详情列投影(view_mask, field 100)
+}
+
+// 创建问卷 - 请求
+// Create questionnaire request
+message CreateQuestionnaireRequest {
+  Questionnaire data = 1 [json_name = "data"];
+}
+
+// 更新问卷 - 请求
+// Update questionnaire request
+message UpdateQuestionnaireRequest {
+  uint32 id = 1 [json_name = "id"];
+
+  Questionnaire data = 2 [json_name = "data"];
+
+  optional google.protobuf.FieldMask update_mask = 3 [
+    json_name = "updateMask",
+    (gnostic.openapi.v3.property) = {description: "要更新的字段列表", example: {yaml: "name,description,scoringRules"}}
+  ]; // 写入掩码(update_mask, field 3)
+
+  optional bool allow_missing = 4 [
+    json_name = "allowMissing",
+    (gnostic.openapi.v3.property) = {description: "true时资源不存在则新增(此时updateMask被忽略)"}
+  ]; // 不存在则新增(upsert)
+}
+
+// 删除问卷 - 请求(批量,非 oneof)
+// Delete questionnaires request (batch, not oneof)
+message DeleteQuestionnaireRequest {
+  repeated uint32 ids = 1 [json_name = "ids"]; // 要删除的ID列表
+}
+
+// 新增单个题目挂载 - 请求
+// Create questionnaire item request
+message CreateQuestionnaireItemRequest {
+  uint32 questionnaire_id = 1 [
+    json_name = "questionnaireId",
+    (gnostic.openapi.v3.property) = {description: "所属问卷ID(路径绑定)"}
+  ]; // 所属问卷ID(路径绑定);须 plain uint32:禁 optional→synthetic oneof,否则 path 与 body:* 双绑触发 "field already set for oneof"(RR-HTTP-01)
+
+  QuestionnaireItem data = 2 [json_name = "data"];
+}
+
+// 批量新增题目挂载 - 请求
+// Create questionnaire items request
+message CreateQuestionnaireItemsRequest {
+  uint32 questionnaire_id = 1 [
+    json_name = "questionnaireId",
+    (gnostic.openapi.v3.property) = {description: "所属问卷ID(路径绑定)"}
+  ]; // 所属问卷ID(路径绑定);须 plain uint32:禁 optional→synthetic oneof,否则 path 与 body:* 双绑触发 "field already set for oneof"(RR-HTTP-01)
+
+  repeated QuestionnaireItem items = 2 [json_name = "items"]; // 挂载列表(须同问卷)
+}
+
+// 更新题目挂载 - 请求
+// Update questionnaire item request
+message UpdateQuestionnaireItemRequest {
+  uint32 id = 1 [json_name = "id"];
+
+  uint32 questionnaire_id = 5 [
+    json_name = "questionnaireId",
+    (gnostic.openapi.v3.property) = {description: "所属问卷ID(路径绑定,校验用)"}
+  ]; // 所属问卷ID(路径绑定);须 plain uint32(RR-HTTP-01,同上)
+
+  QuestionnaireItem data = 2 [json_name = "data"];
+
+  optional google.protobuf.FieldMask update_mask = 3 [
+    json_name = "updateMask",
+    (gnostic.openapi.v3.property) = {description: "要更新的字段列表", example: {yaml: "required,overrideTitle,sortOrder"}}
+  ]; // 写入掩码(update_mask, field 3)
+
+  optional bool allow_missing = 4 [
+    json_name = "allowMissing",
+    (gnostic.openapi.v3.property) = {description: "true时资源不存在则新增"}
+  ]; // 不存在则新增(upsert)
+}
+
+// 删除题目挂载 - 请求(单条,路径 {id} 绑定挂载ID)
+// Delete questionnaire item request (single, path {id} binds mount id)
+message DeleteQuestionnaireItemRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "挂载ID(路径绑定)"}
+  ]; // 挂载ID(路径绑定);须 plain uint32(RR-HTTP-01)
+
+  uint32 questionnaire_id = 2 [
+    json_name = "questionnaireId",
+    (gnostic.openapi.v3.property) = {description: "所属问卷ID(路径绑定,校验用)"}
+  ]; // 所属问卷ID(路径绑定);须 plain uint32(RR-HTTP-01)
+}
+
+// 发布问卷 - 请求
+// Publish questionnaire request
+message PublishQuestionnaireRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "问卷ID"}
+  ]; // 问卷ID
+}
+
+// 撤回发布 - 请求
+// Unpublish questionnaire request
+message UnpublishQuestionnaireRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "问卷ID"}
+  ]; // 问卷ID
+}
+
+// 转存为模板 - 请求(QUE-05)
+// Save as template request
+message SaveAsTemplateRequest {
+  uint32 source_id = 1 [
+    json_name = "sourceId",
+    (gnostic.openapi.v3.property) = {description: "源问卷ID"}
+  ]; // 源问卷ID
+
+  string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "模板名称(默认{源名}_模板)"}
+  ]; // 模板名称
+}
+
+// 从模板创建 - 请求(QUE-06)
+// Create from template request
+message FromTemplateRequest {
+  uint32 template_id = 1 [
+    json_name = "templateId",
+    (gnostic.openapi.v3.property) = {description: "模板问卷ID"}
+  ]; // 模板问卷ID
+
+  string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "新问卷名称"}
+  ]; // 新问卷名称
+}
+
+// 复制问卷 - 请求(QUE-07)
+// Copy questionnaire request
+message CopyQuestionnaireRequest {
+  uint32 source_id = 1 [
+    json_name = "sourceId",
+    (gnostic.openapi.v3.property) = {description: "源问卷ID"}
+  ]; // 源问卷ID
+
+  string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "副本名称(默认{源名}_副本)"}
+  ]; // 副本名称
+}
+
+// 使用情况明细场次
+// Usage session detail
+message QuestionnaireUsageSession {
+  optional uint32 activity_id = 1 [
+    json_name = "activityId",
+    (gnostic.openapi.v3.property) = {description: "场次/活动ID"}
+  ]; // 场次/活动ID(ACT模块)
+
+  optional string activity_name = 2 [
+    json_name = "activityName",
+    (gnostic.openapi.v3.property) = {description: "场次名称"}
+  ]; // 场次名称
+
+  optional uint32 answer_count = 3 [
+    json_name = "answerCount",
+    (gnostic.openapi.v3.property) = {description: "该场次答卷数"}
+  ]; // 该场次答卷数
+
+  optional google.protobuf.Timestamp last_answered_at = 4 [
+    json_name = "lastAnsweredAt",
+    (gnostic.openapi.v3.property) = {description: "最近答卷时间"}
+  ]; // 最近答卷时间
+}
+
+// 使用情况 - 回应(QUE-09/10)
+// Questionnaire usage response
+message QuestionnaireUsageResponse {
+  optional bool is_used = 1 [
+    json_name = "isUsed",
+    (gnostic.openapi.v3.property) = {description: "是否已使用(被场次引用且产生答卷)"}
+  ]; // 是否已使用
+
+  optional uint32 referenced_activity_count = 2 [
+    json_name = "referencedActivityCount",
+    (gnostic.openapi.v3.property) = {description: "引用该问卷的场次数"}
+  ]; // 引用该问卷的场次数
+
+  optional uint64 answer_count = 3 [
+    json_name = "answerCount",
+    (gnostic.openapi.v3.property) = {description: "覆盖受试者答卷总数"}
+  ]; // 覆盖受试者答卷总数
+
+  repeated QuestionnaireUsageSession sessions = 4 [
+    json_name = "sessions",
+    (gnostic.openapi.v3.property) = {description: "引用场次明细(cursor分页)"}
+  ]; // 引用场次明细
+
+  optional string next_page_token = 5 [
+    json_name = "nextPageToken",
+    (gnostic.openapi.v3.property) = {description: "下一页token(空表示无更多)"}
+  ]; // 下一页token
+}
+
+// 使用情况 - 请求
+// Get questionnaire usage request
+message GetQuestionnaireUsageRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "问卷ID"}
+  ]; // 问卷ID
+
+  optional uint32 page_size = 2 [
+    json_name = "pageSize",
+    (gnostic.openapi.v3.property) = {description: "sessions 明细分页大小"}
+  ]; // sessions明细分页大小
+
+  optional string page_token = 3 [
+    json_name = "pageToken",
+    (gnostic.openapi.v3.property) = {description: "sessions 明细分页token"}
+  ]; // sessions明细分页token
+}
+
+// 健康分级等级(用于 scoring_rules.levels 校验与预览展示)
+// Scoring level (for scoring_rules.levels validation & preview)
+message ScoringLevel {
+  optional string code = 1 [
+    json_name = "code",
+    (gnostic.openapi.v3.property) = {description: "等级编码"}
+  ]; // 等级编码
+
+  optional string name = 2 [
+    json_name = "name",
+    (gnostic.openapi.v3.property) = {description: "等级名称"}
+  ]; // 等级名称
+
+  optional string color = 3 [
+    json_name = "color",
+    (gnostic.openapi.v3.property) = {description: "展示颜色"}
+  ]; // 展示颜色
+
+  optional int64 min_score = 4 [
+    json_name = "minScore",
+    (gnostic.openapi.v3.property) = {description: "区间下限(含)"}
+  ]; // 区间下限(含)
+
+  optional int64 max_score = 5 [
+    json_name = "maxScore",
+    (gnostic.openapi.v3.property) = {description: "区间上限(含,空表+∞)"}
+  ]; // 区间上限(含,空表+∞)
+
+  optional string advice = 6 [
+    json_name = "advice",
+    (gnostic.openapi.v3.property) = {description: "建议"}
+  ]; // 建议
+}
+
+// 计分预览 - 回应(QUE-11/12, 结构性预览, 非模拟计分)
+// Scoring preview response (structural preview, not simulated scoring)
+message ScoringPreviewResponse {
+  optional int64 max_possible_score = 1 [
+    json_name = "maxPossibleScore",
+    (gnostic.openapi.v3.property) = {description: "最大可能得分=Σ(各计分题最大选项得分×weight)"}
+  ]; // 最大可能得分
+
+  repeated ScoringLevel levels = 2 [
+    json_name = "levels",
+    (gnostic.openapi.v3.property) = {description: "校验后的等级区间"}
+  ]; // 等级区间(校验后)
+
+  optional string warning = 3 [
+    json_name = "warning",
+    (gnostic.openapi.v3.property) = {description: "警告(如 no scorable questions)"}
+  ]; // 警告信息
+}
+
+// 计分预览 - 请求
+// Scoring preview request
+message ScoringPreviewRequest {
+  uint32 id = 1 [
+    json_name = "id",
+    (gnostic.openapi.v3.property) = {description: "问卷ID"}
+  ]; // 问卷ID
+}
+
+// 跨模块钩子:标记问卷已使用 - 请求(DAT回调)
+// Cross-module hook: mark questionnaire used request
+message MarkQuestionnaireUsedRequest {
+  uint32 questionnaire_id = 1 [
+    json_name = "questionnaireId",
+    (gnostic.openapi.v3.property) = {description: "问卷ID"}
+  ]; // 问卷ID
+}
+
+// 跨模块钩子:标记问卷已发布 - 请求(ACT回调)
+// Cross-module hook: mark questionnaire published request
+message MarkQuestionnairePublishedRequest {
+  uint32 questionnaire_id = 1 [
+    json_name = "questionnaireId",
+    (gnostic.openapi.v3.property) = {description: "问卷ID"}
+  ]; // 问卷ID
+}

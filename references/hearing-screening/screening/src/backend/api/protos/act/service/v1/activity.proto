@@ -1,0 +1,317 @@
+syntax = "proto3";
+
+package act.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+
+import "pagination/v1/pagination.proto";
+
+// 听筛活动管理服务（ACT 模块，PRD docs/prd/modules/act-activity-management-prd.md，设计 docs/modules/act-db-and-flow.md）
+service ActivityService {
+  // 活动列表（过滤：name 模糊、status 多选、场次时间区间）
+  rpc List (pagination.PagingRequest) returns (ListActivityResponse) {}
+
+  // 活动详情（不含验证码明文）
+  rpc Get (GetActivityRequest) returns (Activity) {}
+
+  // 新建活动（草稿，服务端生成 activityCode）
+  rpc Create (CreateActivityRequest) returns (CreateActivityResponse) {}
+
+  // 编辑活动（updateMask + version 乐观锁；按状态拦截不可改字段）
+  rpc Update (UpdateActivityRequest) returns (google.protobuf.Empty) {}
+
+  // 删除活动（仅草稿态，逻辑删除）
+  rpc Delete (DeleteActivityRequest) returns (google.protobuf.Empty) {}
+
+  // 发布活动（5 项校验 + 深拷贝快照 + 二维码 + 条件更新，事务）
+  rpc Publish (PublishActivityRequest) returns (PublishActivityResponse) {}
+
+  // 关闭活动（条件更新，二维码失效）
+  rpc Close (CloseActivityRequest) returns (google.protobuf.Empty) {}
+
+  // 协办门店列表（简要信息）
+  rpc ListActivityStores (ListActivityStoresRequest) returns (ListActivityStoresResponse) {}
+
+  // 新增协办门店（原子批量，发布后可增）
+  rpc AddActivityStores (AddActivityStoresRequest) returns (google.protobuf.Empty) {}
+
+  // 移除协办门店（仅草稿态）
+  rpc RemoveActivityStore (RemoveActivityStoreRequest) returns (google.protobuf.Empty) {}
+
+  // 查看活动二维码（仅 activity:qrcode:view）
+  rpc GetQrCode (GetActivityQrCodeRequest) returns (ActivityQrCode) {}
+
+  // 刷新活动验证码（旧码立即失效，成品图重绘）
+  rpc RefreshQrCode (RefreshActivityQrCodeRequest) returns (ActivityQrCode) {}
+
+  // 查看活动快照（发布固化的问卷/组合深拷贝内容）
+  rpc ViewSnapshot (ViewActivitySnapshotRequest) returns (ActivitySnapshot) {}
+
+  // 优惠券列表（M2，ACT-09）
+  rpc ListCoupons (ListActivityCouponsRequest) returns (ListActivityCouponsResponse) {}
+  // 新建优惠券（券名同活动内唯一）
+  rpc CreateCoupon (CreateActivityCouponRequest) returns (CreateActivityCouponResponse) {}
+  // 编辑优惠券（updateMask + version 乐观锁）
+  rpc UpdateCoupon (UpdateActivityCouponRequest) returns (google.protobuf.Empty) {}
+  // 删除优惠券（逻辑删除，不回收已发放，ACT-R54）
+  rpc DeleteCoupon (DeleteActivityCouponRequest) returns (google.protobuf.Empty) {}
+}
+
+// 活动（不含验证码类字段；验证码类字段独立于 ActivityQrCode 消息，保证权限隔离，PRD §7.1-1）
+message Activity {
+  // 活动状态（ACT-R01：新建默认草稿；状态机见设计 §3.1）
+  enum Status {
+    DRAFT = 0;          // 草稿
+    PUBLISHED = 1;      // 已发布
+    IN_PROGRESS = 2;    // 进行中
+    ENDED = 3;          // 已结束
+    CLOSED = 4;         // 已关闭
+  }
+
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+
+  optional string code = 2 [json_name = "code", (gnostic.openapi.v3.property) = {description: "活动编码 ^ACT-\\d{8}-\\d{2,3}$（服务端生成，创建后不可变）"}];  // 活动编码
+
+  optional string name = 3 [json_name = "name", (gnostic.openapi.v3.property) = {description: "活动名称，1～50字符"}];  // 活动名称
+
+  optional google.protobuf.Timestamp start_date = 4 [json_name = "startDate", (gnostic.openapi.v3.property) = {description: "场次开始日期（北京时间，日期语义，边界 startDate 00:00:00）"}];  // 场次开始
+
+  optional google.protobuf.Timestamp end_date = 5 [json_name = "endDate", (gnostic.openapi.v3.property) = {description: "场次结束日期（≥startDate，边界 endDate 次日 00:00:00）"}];  // 场次结束
+
+  optional Status status = 6 [json_name = "status", (gnostic.openapi.v3.property) = {description: "活动状态：DRAFT/PUBLISHED/IN_PROGRESS/ENDED/CLOSED"}];  // 活动状态
+
+  optional string place_name = 7 [json_name = "placeName", (gnostic.openapi.v3.property) = {description: "地点名称，1～50字符"}];  // 地点名称
+
+  optional string province = 8 [json_name = "province", (gnostic.openapi.v3.property) = {description: "省"}];  // 省
+  optional string city = 9 [json_name = "city", (gnostic.openapi.v3.property) = {description: "市"}];  // 市
+  optional string district = 10 [json_name = "district", (gnostic.openapi.v3.property) = {description: "区/县"}];  // 区/县
+
+  optional string address = 11 [json_name = "address", (gnostic.openapi.v3.property) = {description: "详细地址，1～200字符"}];  // 详细地址
+
+  optional double longitude = 12 [json_name = "longitude", (gnostic.openapi.v3.property) = {description: "经度，[-180,180]，6位小数"}];  // 经度
+  optional double latitude = 13 [json_name = "latitude", (gnostic.openapi.v3.property) = {description: "纬度，[-90,90]，6位小数"}];  // 纬度
+
+  optional string community_code = 14 [json_name = "communityCode", (gnostic.openapi.v3.property) = {description: "归属社区字典 code ^[A-Za-z0-9_]{1,32}$"}];  // 归属社区字典 code
+
+  optional uint32 questionnaire_id = 15 [json_name = "questionnaireId", (gnostic.openapi.v3.property) = {description: "关联问卷ID（发布前可换，发布后不可换）"}];  // 关联问卷
+  optional uint32 test_combo_id = 16 [json_name = "testComboId", (gnostic.openapi.v3.property) = {description: "关联测试组合ID（发布前可换，发布后不可换）"}];  // 关联测试组合
+
+  optional string remark = 17 [json_name = "remark", (gnostic.openapi.v3.property) = {description: "备注，≤200字符（选填）"}];  // 备注
+
+  optional uint32 version = 18 [json_name = "version", (gnostic.openapi.v3.property) = {description: "乐观锁版本号，编辑请求必须回传"}];  // 乐观锁版本号
+
+  optional uint32 tenant_id = 20 [json_name = "tenantId", (gnostic.openapi.v3.property) = {description: "租户ID"}];  // 租户ID
+
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者ID"}];
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者ID"}];
+
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}];
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}];
+
+  optional google.protobuf.Timestamp published_at = 202 [json_name = "publishedAt", (gnostic.openapi.v3.property) = {description: "发布时间"}];  // 发布时间
+  optional uint32 published_by = 203 [json_name = "publishedBy", (gnostic.openapi.v3.property) = {description: "发布操作人ID"}];  // 发布人
+
+  optional google.protobuf.Timestamp closed_at = 204 [json_name = "closedAt", (gnostic.openapi.v3.property) = {description: "关闭时间"}];  // 关闭时间
+  optional uint32 closed_by = 205 [json_name = "closedBy", (gnostic.openapi.v3.property) = {description: "关闭操作人ID"}];  // 关闭人
+}
+
+// 活动二维码信息（仅经 activity:qrcode:view / activity:qrcode:refresh 权限接口返回）
+message ActivityQrCode {
+  optional uint32 activity_id = 1 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+  optional string qr_image_url = 2 [json_name = "qrImageUrl", (gnostic.openapi.v3.property) = {description: "二维码成品图地址（≥1000×1000 PNG，承载 activityCode）"}];  // 二维码成品图地址
+  optional string verify_code = 3 [json_name = "verifyCode", (gnostic.openapi.v3.property) = {description: "当前验证码明文，8位[0-9a-z]（Q-A7 口径②下为空）"}];  // 当前验证码明文
+  optional google.protobuf.Timestamp qr_refreshed_at = 4 [json_name = "qrRefreshedAt", (gnostic.openapi.v3.property) = {description: "验证码最近刷新时间"}];  // 最近刷新时间
+  optional uint32 qr_refreshed_by = 5 [json_name = "qrRefreshedBy", (gnostic.openapi.v3.property) = {description: "最近刷新操作人ID"}];  // 最近刷新操作人ID
+  optional string qr_refreshed_by_name = 6 [json_name = "qrRefreshedByName", (gnostic.openapi.v3.property) = {description: "最近刷新操作人姓名（服务端关联用户表返回）"}];  // 最近刷新操作人姓名
+}
+
+// 协办门店（含门店简要信息供列表展示）
+message ActivityStore {
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "关联记录ID"}];  // 关联记录ID
+  optional uint32 activity_id = 2 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+  optional uint32 store_id = 3 [json_name = "storeId", (gnostic.openapi.v3.property) = {description: "门店ID"}];  // 门店ID
+  // 门店简要（服务端关联 sto_stores 返回，供列表展示）
+  optional string store_name = 4 [json_name = "storeName", (gnostic.openapi.v3.property) = {description: "门店名称（关联返回）"}];  // 门店名称
+  optional string store_code = 5 [json_name = "storeCode", (gnostic.openapi.v3.property) = {description: "门店编码（关联返回）"}];  // 门店编码
+  optional string store_status = 6 [json_name = "storeStatus", (gnostic.openapi.v3.property) = {description: "门店状态（关联返回，ENABLED/DISABLED）"}];  // 门店状态
+  optional uint32 added_by = 7 [json_name = "addedBy", (gnostic.openapi.v3.property) = {description: "添加操作人ID"}];  // 添加操作人
+  optional google.protobuf.Timestamp added_at = 8 [json_name = "addedAt", (gnostic.openapi.v3.property) = {description: "添加时间"}];  // 添加时间
+}
+
+// 活动快照（发布固化的问卷/组合深拷贝）
+message ActivitySnapshot {
+  // 快照类型
+  enum SnapshotType {
+    QUESTIONNAIRE = 0;   // 问卷快照
+    TEST_COMBO = 1;      // 测试组合快照
+  }
+
+  optional uint32 activity_id = 1 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+  optional SnapshotType type = 2 [json_name = "type", (gnostic.openapi.v3.property) = {description: "快照类型"}];  // 快照类型
+  optional uint32 source_id = 3 [json_name = "sourceId", (gnostic.openapi.v3.property) = {description: "来源问卷/组合ID（可追溯）"}];  // 来源ID
+  optional uint32 source_struct_version = 4 [json_name = "sourceStructVersion", (gnostic.openapi.v3.property) = {description: "来源结构版本号"}];  // 来源版本
+  optional string content = 5 [json_name = "content", (gnostic.openapi.v3.property) = {description: "深拷贝完整内容（JSON：题目/选项/条目/顺序/映射配置，ID 原值保留）"}];  // 快照内容
+  optional google.protobuf.Timestamp snapshot_at = 6 [json_name = "snapshotAt", (gnostic.openapi.v3.property) = {description: "快照生成时间（=发布时间）"}];  // 快照时间
+  optional uint32 snapshot_by = 7 [json_name = "snapshotBy", (gnostic.openapi.v3.property) = {description: "快照操作人（=发布人）"}];  // 快照操作人
+}
+
+// 活动列表 - 答复
+message ListActivityResponse {
+  repeated Activity items = 1;  // 活动列表
+  uint64 total = 2;             // 总条数
+}
+
+// 活动详情 - 请求
+message GetActivityRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+}
+
+// 创建活动 - 请求
+message CreateActivityRequest {
+  Activity data = 1;  // 活动可写字段（不含 id/code/version/qr*/发布关闭 系统字段）
+}
+
+// 创建活动 - 答复（接口 3：创建成功返回 id 与 code）
+message CreateActivityResponse {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "新建活动ID"}];  // 新建活动ID
+  string code = 2 [json_name = "code", (gnostic.openapi.v3.property) = {description: "活动编码（服务端生成 ^ACT-\\d{8}-\\d{2,3}$）"}];  // 活动编码
+}
+
+// 更新活动 - 请求（乐观锁；按状态拦截不可改字段：场次/问卷/组合发布后不可改）
+message UpdateActivityRequest {
+  uint32 id = 1 [json_name = "id"];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+
+  Activity data = 2;  // 更新字段载荷
+
+  google.protobuf.FieldMask update_mask = 3 [
+    json_name = "updateMask",
+    (gnostic.openapi.v3.property) = {description: "要更新的字段列表（白名单校验）", example: {yaml: "name,address,communityCode"}}
+  ];  // 要更新的字段列表
+
+  uint32 version = 4 [json_name = "version", (gnostic.openapi.v3.property) = {description: "乐观锁版本号（必传，取自详情接口）"}];  // 乐观锁版本号
+}
+
+// 删除活动 - 请求
+message DeleteActivityRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+}
+
+// 发布活动 - 请求
+message PublishActivityRequest {
+  uint32 id = 1 [json_name = "id"];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+}
+
+// 发布活动 - 答复（含运营提醒文案，ACT-R33）
+message PublishActivityResponse {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+  string reminder = 2 [json_name = "reminder", (gnostic.openapi.v3.property) = {description: "运营提醒文案（请确认现场执行医生所属门店已在协办门店列表中）"}];  // 运营提醒
+}
+
+// 关闭活动 - 请求
+message CloseActivityRequest {
+  uint32 id = 1 [json_name = "id"];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+}
+
+// 协办门店列表 - 请求
+message ListActivityStoresRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID（路径绑定）
+}
+
+// 协办门店列表 - 答复
+message ListActivityStoresResponse {
+  repeated ActivityStore items = 1;  // 协办门店列表
+}
+
+// 新增协办门店 - 请求（原子批量：任一 storeId 非启用或已存在则整批失败）
+message AddActivityStoresRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+  repeated uint32 store_ids = 2 [json_name = "storeIds", (gnostic.openapi.v3.property) = {description: "门店ID列表（启用状态）"}];  // 门店ID列表
+}
+
+// 移除协办门店 - 请求（仅草稿态）
+message RemoveActivityStoreRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+  uint32 store_id = 2 [json_name = "storeId", (gnostic.openapi.v3.property) = {description: "门店ID"}];  // 门店ID（路径绑定，plain 标量 RR-HTTP-01）
+}
+
+// 查看活动二维码 - 请求
+message GetActivityQrCodeRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+}
+
+// 刷新活动验证码 - 请求
+message RefreshActivityQrCodeRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID
+}
+
+// 查看活动快照 - 请求
+message ViewActivitySnapshotRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+  ActivitySnapshot.SnapshotType type = 2 [json_name = "type", (gnostic.openapi.v3.property) = {description: "快照类型 QUESTIONNAIRE/TEST_COMBO"}];  // 快照类型（query）
+}
+
+// 活动优惠券配置（M2，ACT-09）
+message ActivityCoupon {
+  // 有效期规则
+  enum ValidityType {
+    FIXED_DATE = 0;      // 固定截止日期
+    RELATIVE_DAYS = 1;   // 领取后 N 天
+  }
+
+  optional uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "券ID"}];  // 券ID
+  optional uint32 activity_id = 2 [json_name = "activityId", (gnostic.openapi.v3.property) = {description: "所属活动ID"}];  // 活动ID
+  optional string name = 3 [json_name = "name", (gnostic.openapi.v3.property) = {description: "券名，1～30字符，同活动内唯一"}];  // 券名
+  optional string benefit_desc = 4 [json_name = "benefitDesc", (gnostic.openapi.v3.property) = {description: "面额/权益说明，1～100字符"}];  // 面额/权益说明
+  optional ValidityType validity_type = 5 [json_name = "validityType", (gnostic.openapi.v3.property) = {description: "有效期规则 FIXED_DATE/RELATIVE_DAYS"}];  // 有效期类型
+  optional google.protobuf.Timestamp valid_until = 6 [json_name = "validUntil", (gnostic.openapi.v3.property) = {description: "固定截止日期（FIXED_DATE 时必填，≥今天）"}];  // 固定截止日期
+  optional uint32 valid_days = 7 [json_name = "validDays", (gnostic.openapi.v3.property) = {description: "领取后 N 天（RELATIVE_DAYS 时 ∈[1,365]）"}];  // 领取后N天
+  optional uint32 issue_limit = 8 [json_name = "issueLimit", (gnostic.openapi.v3.property) = {description: "发放上限，≥1；0=无上限"}];  // 发放上限（0=无上限）
+  optional uint32 version = 9 [json_name = "version", (gnostic.openapi.v3.property) = {description: "乐观锁版本号"}];  // 乐观锁
+  optional uint32 tenant_id = 20 [json_name = "tenantId", (gnostic.openapi.v3.property) = {description: "租户ID"}];  // 租户ID
+  optional uint32 created_by = 100 [json_name = "createdBy", (gnostic.openapi.v3.property) = {description: "创建者ID"}];
+  optional uint32 updated_by = 101 [json_name = "updatedBy", (gnostic.openapi.v3.property) = {description: "更新者ID"}];
+  optional google.protobuf.Timestamp created_at = 200 [json_name = "createdAt", (gnostic.openapi.v3.property) = {description: "创建时间"}];
+  optional google.protobuf.Timestamp updated_at = 201 [json_name = "updatedAt", (gnostic.openapi.v3.property) = {description: "更新时间"}];
+}
+
+// 优惠券列表 - 请求（活动 ID 路径绑定）
+message ListActivityCouponsRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+}
+
+// 优惠券列表 - 答复
+message ListActivityCouponsResponse {
+  repeated ActivityCoupon items = 1;  // 券列表
+}
+
+// 新建优惠券 - 请求
+message CreateActivityCouponRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+  ActivityCoupon data = 2;  // 券可写字段
+}
+
+// 新建优惠券 - 答复
+message CreateActivityCouponResponse {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "新建券ID"}];  // 新建券ID
+}
+
+// 编辑优惠券 - 请求（updateMask + version 乐观锁）
+message UpdateActivityCouponRequest {
+  uint32 id = 1 [json_name = "id"];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+  uint32 coupon_id = 2 [json_name = "couponId"];  // 券ID（路径绑定，plain 标量 RR-HTTP-01）
+  ActivityCoupon data = 3;  // 更新字段载荷
+  google.protobuf.FieldMask update_mask = 4 [
+    json_name = "updateMask",
+    (gnostic.openapi.v3.property) = {description: "要更新的字段列表", example: {yaml: "name,benefitDesc,issueLimit"}}
+  ];  // 字段白名单
+  uint32 version = 5 [json_name = "version", (gnostic.openapi.v3.property) = {description: "乐观锁版本号"}];  // 乐观锁
+}
+
+// 删除优惠券 - 请求（逻辑删除，不回收已发放，ACT-R54）
+message DeleteActivityCouponRequest {
+  uint32 id = 1 [json_name = "id", (gnostic.openapi.v3.property) = {description: "活动ID"}];  // 活动ID（路径绑定，plain 标量 RR-HTTP-01）
+  uint32 coupon_id = 2 [json_name = "couponId"];  // 券ID（路径绑定，plain 标量 RR-HTTP-01）
+}

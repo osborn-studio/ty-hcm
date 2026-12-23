@@ -1,0 +1,45 @@
+// 纯音听力图共享读模型：供医生结果、报告详情和 PDF 复用。
+syntax = "proto3";
+package screening.service.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+
+option go_package = "go-wind-admin/screening/service/v1;screeningServiceV1";
+
+// 纯音频点应答状态。
+enum AudiogramResponseStatus {
+  // 未指定；历史记录缺失状态时由装配器兼容为正常显示。
+  AUDIOGRAM_RESPONSE_STATUS_UNSPECIFIED = 0;
+  // 正常应答；包含设备 NoStatus 与 AlwaysResponse。
+  AUDIOGRAM_RESPONSE_STATUS_NORMAL = 1;
+  // 在当前输出强度下没有应答。
+  AUDIOGRAM_RESPONSE_STATUS_NO_RESPONSE = 2;
+}
+
+// 单个纯音频点。
+message AudiogramPoint {
+  double freq_hz = 1 [json_name = "freqHz", (gnostic.openapi.v3.property) = {description: "主测量频率(Hz)"}];
+  double threshold_db_hl = 2 [json_name = "thresholdDbHl", (gnostic.openapi.v3.property) = {description: "主听阈(dB HL)"}];
+  optional double masking_freq_hz = 3 [json_name = "maskingFreqHz", (gnostic.openapi.v3.property) = {description: "掩蔽频率(Hz)，缺失时展示层回退主频率"}];
+  optional double masking_db_hl = 4 [json_name = "maskingDbHl", (gnostic.openapi.v3.property) = {description: "掩蔽强度(dB HL)，可为0"}];
+  AudiogramResponseStatus response_status = 5 [json_name = "responseStatus", (gnostic.openapi.v3.property) = {description: "归一化应答状态"}];
+  optional string raw_status = 6 [json_name = "rawStatus", (gnostic.openapi.v3.property) = {description: "去枚举前缀后的设备状态尾值"}];
+}
+
+// 单条纯音曲线。
+message AudiogramCurve {
+  string side = 1 [json_name = "side", (gnostic.openapi.v3.property) = {description: "right/left/unknown"}];
+  string conduction = 2 [json_name = "conduction", (gnostic.openapi.v3.property) = {description: "air/bone/soundfield/unknown"}];
+  string output = 3 [json_name = "output", (gnostic.openapi.v3.property) = {description: "主输出设备枚举原值"}];
+  string transducer = 4 [json_name = "transducer", (gnostic.openapi.v3.property) = {description: "主换能器枚举原值"}];
+  optional string masking_output = 5 [json_name = "maskingOutput", (gnostic.openapi.v3.property) = {description: "掩蔽输出设备枚举原值"}];
+  optional string masking_transducer = 6 [json_name = "maskingTransducer", (gnostic.openapi.v3.property) = {description: "掩蔽换能器枚举原值"}];
+  repeated AudiogramPoint points = 7 [json_name = "points", (gnostic.openapi.v3.property) = {description: "按设备XML顺序保留的有效频点"}];
+}
+
+// 单个设备 Action 的纯音听力图。
+message Audiogram {
+  optional uint32 device_file_id = 1 [json_name = "deviceFileId", (gnostic.openapi.v3.property) = {description: "来源设备文件ID"}];
+  optional string action_time = 2 [json_name = "actionTime", (gnostic.openapi.v3.property) = {description: "设备测量时间原文"}];
+  repeated AudiogramCurve curves = 3 [json_name = "curves", (gnostic.openapi.v3.property) = {description: "左右耳气导/骨导曲线"}];
+}

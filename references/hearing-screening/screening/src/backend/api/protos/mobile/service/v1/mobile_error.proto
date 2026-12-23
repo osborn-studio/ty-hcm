@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package mobile.service.v1;
+
+import "errors/errors.proto";
+
+// 移动端错误定义
+enum MobileErrorReason {
+    option (errors.default_code) = 500;
+
+    // 400
+    BAD_REQUEST = 0 [(errors.code) = 400];
+    INVALID_PARAMETER = 1 [(errors.code) = 400];
+
+    // 401
+    UNAUTHORIZED = 100 [(errors.code) = 401];
+    TOKEN_EXPIRED = 101 [(errors.code) = 401];
+    TOKEN_INVALID = 102 [(errors.code) = 401];
+
+    // 403
+    FORBIDDEN = 200 [(errors.code) = 403];
+
+    // 404
+    NOT_FOUND = 300 [(errors.code) = 404];
+
+    // 409
+    CONFLICT = 400 [(errors.code) = 409];
+
+    // 412(本期新增:问卷未发布/未签到/未同意/活动已关闭等前置条件不满足)
+    PRECONDITION_FAILED = 1020 [(errors.code) = 412];
+
+    // 429(本期新增:防刷限流,Retry-After 秒数嵌 message)
+    TOO_MANY_REQUESTS = 1160 [(errors.code) = 429];
+
+    // 500
+    INTERNAL_SERVER_ERROR = 1000 [(errors.code) = 500];
+}

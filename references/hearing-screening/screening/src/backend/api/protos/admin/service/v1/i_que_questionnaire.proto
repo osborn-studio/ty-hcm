@@ -1,0 +1,140 @@
+syntax = "proto3";
+
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
+
+import "pagination/v1/pagination.proto";
+import "questionnaire/service/v1/questionnaire.proto";
+
+// 问卷管理 BFF 服务(QUE-04~QUE-12)
+// Questionnaire management BFF service
+service QuestionnaireService {
+  // 分页查询问卷列表
+  // Paginated list of questionnaires
+  rpc List (pagination.PagingRequest) returns (questionnaire.service.v1.ListQuestionnaireResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/que/questionnaires"
+    };
+  }
+
+  // 查询问卷详情(含题目挂载)
+  // Get questionnaire detail (with items)
+  rpc Get (questionnaire.service.v1.GetQuestionnaireRequest) returns (questionnaire.service.v1.QuestionnaireDetailResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/que/questionnaires/{id}"
+    };
+  }
+
+  // 创建问卷(QUE-04)
+  // Create a questionnaire
+  rpc Create (questionnaire.service.v1.CreateQuestionnaireRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/que/questionnaires"
+      body: "*"
+    };
+  }
+
+  // 更新问卷元信息/结构(QUE-08, struct_version/lock_version 自增)
+  // Update a questionnaire
+  rpc Update (questionnaire.service.v1.UpdateQuestionnaireRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/admin/v1/que/questionnaires/{id}"
+      body: "*"
+    };
+  }
+
+  // 删除问卷(批量,含 LOCKED 整批拒绝)
+  // Delete questionnaires in batch
+  rpc Delete (questionnaire.service.v1.DeleteQuestionnaireRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/admin/v1/que/questionnaires"
+    };
+  }
+
+  // 新增题目挂载(QUE-08)
+  // Add a questionnaire item
+  rpc CreateItem (questionnaire.service.v1.CreateQuestionnaireItemRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/que/questionnaires/{questionnaire_id}/items"
+      body: "*"
+    };
+  }
+
+  // 更新题目挂载(QUE-08, override/required/sort_order)
+  // Update a questionnaire item
+  rpc UpdateItem (questionnaire.service.v1.UpdateQuestionnaireItemRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/admin/v1/que/questionnaires/{questionnaire_id}/items/{id}"
+      body: "*"
+    };
+  }
+
+  // 删除题目挂载(QUE-08)
+  // Delete a questionnaire item
+  rpc DeleteItem (questionnaire.service.v1.DeleteQuestionnaireItemRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/admin/v1/que/questionnaires/{questionnaire_id}/items/{id}"
+    };
+  }
+
+  // 发布问卷(DRAFT→PUBLISHED, 需 >=1 enabled 题, 否则 428)
+  // Publish a questionnaire
+  rpc Publish (questionnaire.service.v1.PublishQuestionnaireRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/que/questionnaires/{id}/publish"
+    };
+  }
+
+  // 撤回发布(PUBLISHED→DRAFT, 仅 isUsed==false)
+  // Unpublish a questionnaire
+  rpc Unpublish (questionnaire.service.v1.UnpublishQuestionnaireRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/que/questionnaires/{id}/unpublish"
+    };
+  }
+
+  // 转存为模板(QUE-05, 锁定态允许)
+  // Save a questionnaire as template
+  rpc SaveAsTemplate (questionnaire.service.v1.SaveAsTemplateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/que/questionnaires/{source_id}/save-as-template"
+      body: "*"
+    };
+  }
+
+  // 从模板创建(QUE-06)
+  // Create a questionnaire from template
+  rpc FromTemplate (questionnaire.service.v1.FromTemplateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/que/questionnaires/from-template"
+      body: "*"
+    };
+  }
+
+  // 复制问卷(QUE-07, 锁定态允许复制)
+  // Copy a questionnaire
+  rpc Copy (questionnaire.service.v1.CopyQuestionnaireRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/que/questionnaires/{source_id}/copy"
+      body: "*"
+    };
+  }
+
+  // 使用情况(QUE-09/10)
+  // Get questionnaire usage
+  rpc GetUsage (questionnaire.service.v1.GetQuestionnaireUsageRequest) returns (questionnaire.service.v1.QuestionnaireUsageResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/que/questionnaires/{id}/usage"
+    };
+  }
+
+  // 计分预览(QUE-11/12, 最大可能得分 + 等级区间)
+  // Scoring preview (max possible score + level ranges)
+  rpc ScoringPreview (questionnaire.service.v1.ScoringPreviewRequest) returns (questionnaire.service.v1.ScoringPreviewResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/que/questionnaires/{id}/scoring-preview"
+    };
+  }
+}

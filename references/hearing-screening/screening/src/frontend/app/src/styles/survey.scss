@@ -1,0 +1,58 @@
+// src/frontend/app/src/styles/survey.scss
+// survey 模块橙色主题 tokens（原型 docs/design/modules/c-mini/*.html 的 #FF6B35 主题）
+// 仅 survey 页面 @import，不动既有 login/home 的绿色主题
+
+// 主色
+$orange-primary: #ff6b35;
+$orange-light: #ff9f67;
+$orange-50: #fff7ed;
+$orange-100: #ffedd5;
+$orange-200: #fed7aa;
+
+// 是/否双色（原型 survey.html yesno）
+$yes-bg: #fff7ed;
+$yes-color: #ea580c;
+$yes-border: #ffedd5;
+$yes-active-bg: #ea580c;
+
+$no-bg: #f0fdf4;
+$no-color: #16a34a;
+$no-border: #dcfce7;
+$no-active-bg: #16a34a;
+
+// 中性选项（three/choice）
+$neutral-bg: #f3f4f6;
+$neutral-color: #374151;
+$neutral-border: #e5e7eb;
+
+// 禁用
+$disabled-bg: #e5e7eb;
+$disabled-color: #9ca3af;
+
+// 渐变（原型 home/checkin/consent/survey/policy）
+@mixin orange-gradient {
+  background: linear-gradient(135deg, #ff6b35 0%, #ff9f67 100%);
+}
+
+// 橙色虚线卡片（原型 checkin.html HS 号展示）
+@mixin orange-dashed-card {
+  background: $orange-50;
+  border: 2rpx dashed $orange-200;
+  border-radius: 32rpx;
+}
+
+// 主按钮（橙色渐变 + 阴影）
+@mixin orange-primary-btn {
+  @include orange-gradient;
+  color: #ffffff;
+  border-radius: 24rpx;
+  box-shadow: 0 12rpx 30rpx rgba(255, 107, 53, 0.3);
+  font-weight: bold;
+}
+
+// 禁用按钮（未勾选同意 / 未答必答）
+@mixin disabled-btn {
+  background: $disabled-bg;
+  color: $disabled-color;
+  box-shadow: none;
+}

@@ -1,0 +1,82 @@
+// 医生端 BFF REST 协议：工作台/受试者识别/检测录入/结果查看。
+// 复用 screening 域消息，定义医生专属 REST 路由（/admin/v1/doctor/*）。
+syntax = "proto3";
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "pagination/v1/pagination.proto";
+import "screening/service/v1/subject_record.proto";
+import "screening/service/v1/test_result.proto";
+import "screening/service/v1/doctor.proto";
+
+// 医生端服务(REST)
+service DoctorService {
+  // 获取工作台统计
+  rpc GetDashboardStats (screening.service.v1.GetDashboardStatsRequest) returns (screening.service.v1.GetDashboardStatsResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/dashboard/stats" };
+  }
+  // 受试者列表(按活动场次/状态筛选；doctor 角色仅见本店范围)
+  rpc ListSubjects (pagination.PagingRequest) returns (screening.service.v1.ListSubjectRecordResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/subjects" };
+  }
+  // 受试者详情
+  rpc GetSubject (screening.service.v1.GetSubjectRecordRequest) returns (screening.service.v1.SubjectRecord) {
+    option (google.api.http) = { get: "/admin/v1/doctor/subjects/{id}" };
+  }
+  // 按 HS 编号查找受试者(扫码识别)
+  rpc ResolveBySubjectNo (screening.service.v1.ResolveBySubjectNoRequest) returns (screening.service.v1.ResolveBySubjectNoResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/subjects/resolve/{subject_no}" };
+  }
+  // 获取本场次可录检测条目定义(录入页动态渲染;combo_id 服务端解析)
+  rpc GetSubjectTestItems (screening.service.v1.GetSubjectTestItemsRequest) returns (screening.service.v1.GetSubjectTestItemsResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/subjects/{subject_id}/test-items" };
+  }
+  // 保存检测数据(批量)
+  rpc SaveTestResults (screening.service.v1.BatchSaveTestResultRequest) returns (screening.service.v1.BatchSaveTestResultResponse) {
+    option (google.api.http) = { post: "/admin/v1/doctor/subjects/{subject_id}/test-results" body: "*" };
+  }
+  // 获取全量检测结果(聚合问卷+检测)
+  rpc GetAllResults (screening.service.v1.GetAllResultsRequest) returns (screening.service.v1.GetAllResultsResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/subjects/{subject_id}/all-results" };
+  }
+  // 获取耳镜图片列表(lazy-load,Base64 data URI)
+  rpc GetOtoscopyImages (screening.service.v1.GetOtoscopyImagesRequest) returns (screening.service.v1.GetOtoscopyImagesResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/subjects/{subject_id}/otoscopy-images" };
+  }
+  // 完成检测(推进状态机 TESTING→TESTED)
+  rpc CompleteTest (screening.service.v1.CompleteTestRequest) returns (screening.service.v1.CompleteTestResponse) {
+    option (google.api.http) = { post: "/admin/v1/doctor/subjects/{id}/complete" body: "*" };
+  }
+
+  // ==================== 活动适配改造（计划 614626）====================
+
+  // 获取医生可参与的活动列表
+  rpc ListActivities (screening.service.v1.ListActivitiesRequest) returns (screening.service.v1.ListActivitiesResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/activities" };
+  }
+  // 根据测试组合 ID 获取检测项目类型
+  rpc GetTestTypesByComboId (screening.service.v1.GetTestTypesByComboIdRequest) returns (screening.service.v1.GetTestTypesByComboIdResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/test-types/by-combo/{combo_id}" };
+  }
+  // 受试者绑定活动
+  rpc BindSubjectToActivity (screening.service.v1.BindSubjectToActivityRequest) returns (screening.service.v1.BindSubjectToActivityResponse) {
+    option (google.api.http) = { post: "/admin/v1/doctor/subjects/{subject_id}/bind-activity" body: "*" };
+  }
+
+  // ==================== 耳镜 PDF 报告存档（计划 203834 任务 0007）====================
+
+  // 查询某受试记录的耳镜 PDF 存档列表（时间倒序）
+  rpc ListOtoscopyReports (screening.service.v1.ListOtoscopyReportsRequest) returns (screening.service.v1.ListOtoscopyReportsResponse) {
+    option (google.api.http) = { get: "/admin/v1/doctor/subjects/{subject_id}/otoscopy-reports" };
+  }
+  // 上传耳镜 PDF 报告（multipart）与下载耳镜 PDF 存档（附件流）。
+  //
+  // ⚠️ 二者**一律不声明 google.api.http**：file 字段无法走 JSON body、附件流也不是 JSON，
+  // 实际路由在 server/doctor_otoscopy_upload_handler.go 手动注册。
+  // 若在此加注解，生成器会为同一路径注册 JSON handler，而 Kratos 路由**先注册者优先**
+  // （生成物注册于 RegisterDoctorServiceHTTPServer，早于手动注册），multipart 请求会被
+  // JSON codec 提前拒掉并返回 `unregister Content-Type: multipart/form-data`。
+  // 设备文件上传/下载（device_upload_handler.go）同理，其 RPC 也不出现在本 BFF proto 中。
+  rpc UploadOtoscopyReport (screening.service.v1.UploadOtoscopyReportRequest) returns (screening.service.v1.UploadOtoscopyReportResponse);
+  rpc DownloadOtoscopyReport (screening.service.v1.DownloadOtoscopyReportRequest) returns (screening.service.v1.DownloadOtoscopyReportResponse);
+}

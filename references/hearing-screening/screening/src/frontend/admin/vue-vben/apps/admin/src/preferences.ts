@@ -1,0 +1,22 @@
+﻿import { defineOverridesPreferences } from '@vben/preferences';
+
+/**
+ * @description 项目配置文件
+ * 只需要覆盖项目中的一部分配置，不需要的配置不用覆盖，会自动使用默认配置
+ * !!! 更改配置后请清空缓存，否则可能不生效
+ */
+export const overridesPreferences = defineOverridesPreferences({
+  // overrides
+  app: {
+    name: import.meta.env.VITE_APP_TITLE,
+    accessMode: import.meta.env.VITE_ROUTER_ACCESS_MODE,
+  },
+  // 默认日间模式（vben 上游默认 dark，正式环境要求亮色）
+  theme: {
+    mode: 'light',
+  },
+  // logo 拼上 BASE_URL，避免部署在子路径(/admin/)时按根路径请求 404
+  logo: {
+    source: '',
+  },
+});

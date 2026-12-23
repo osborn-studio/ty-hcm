@@ -1,0 +1,145 @@
+syntax = "proto3";
+
+package mobile.service.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "go-wind-admin/api/gen/go/mobile/service/v1;mobileV1";
+
+// C 端受试者记录与报告服务(受试者小程序端,2 个端点全部强制 JWT,0 白名单)
+service MobileSubject {
+  // MHOME-06 筛查记录列表(按 created_at DESC,仅本人)
+  rpc ListMyRecords(ListMyRecordsRequest) returns (ListMyRecordsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/subjects/my-records"
+    };
+  }
+
+  // MHOME-08 报告详情(归属校验:wechat_user_id 必须匹配)
+  rpc GetReport(GetReportRequest) returns (GetReportResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/subjects/{subject_id}/report"
+    };
+  }
+}
+
+// ========== MHOME-06 筛查记录列表 ==========
+
+// 筛查记录列表请求
+message ListMyRecordsRequest {
+  int32 limit = 1 [json_name = "limit"];  // 返回条数上限,默认 20,最大 50
+}
+
+// 单条筛查记录
+message SubjectRecord {
+  uint32 subject_id = 1 [json_name = "subjectId"];                    // 受试记录 ID
+  string subject_no = 2 [json_name = "subjectNo"];                    // 受试者编号 HS-xxxxxxxx
+  string activity_code = 3 [json_name = "activityCode"];              // 活动码
+  string activity_name = 4 [json_name = "activityName"];              // 活动名称
+  string activity_place_name = 5 [json_name = "activityPlaceName"];   // 活动地点名称
+  string activity_address = 6 [json_name = "activityAddress"];        // 活动详细地址
+  string activity_start_date = 7 [json_name = "activityStartDate"];   // 活动开始日期 RFC3339
+  string activity_end_date = 8 [json_name = "activityEndDate"];       // 活动结束日期 RFC3339
+  string journey_status = 9 [json_name = "journeyStatus"];            // 旅程状态枚举
+  string created_at = 10 [json_name = "createdAt"];                   // 签到时间 RFC3339
+  bool has_answer = 11 [json_name = "hasAnswer"];                     // 是否已提交答卷
+  string level_code = 12 [json_name = "levelCode"];                   // 风险等级编码
+  string level_name = 13 [json_name = "levelName"];                   // 风险等级名称
+  string next_route = 14 [json_name = "nextRoute"];                   // 分流路由 good/doctor
+}
+
+// 筛查记录列表响应
+message ListMyRecordsResponse {
+  repeated SubjectRecord records = 1 [json_name = "records"];  // 记录列表
+}
+
+// ========== MHOME-08 报告详情 ==========
+
+// 报告详情请求
+message GetReportRequest {
+  uint32 subject_id = 1 [json_name = "subjectId"];  // 受试记录 ID(path 占位)
+}
+
+// 报告答案项(单题作答 + 题干)
+message ReportAnswer {
+  uint32 item_id = 1 [json_name = "itemId"];              // 问卷条目 ID
+  uint32 problem_id = 2 [json_name = "problemId"];        // 题目 ID
+  string title = 3 [json_name = "title"];                 // 题干内容
+  string question_type = 4 [json_name = "questionType"];  // 题型 SINGLE/MULTIPLE/TEXT/IMAGE/COMPOSITE
+  string value = 5 [json_name = "value"];                 // 作答值(JSON 串)
+  int32 sort_order = 6 [json_name = "sortOrder"];         // 排序序号
+  string value_display = 7 [json_name = "valueDisplay"];  // 作答展示文案(选项值已映射为选项文案;TEXT 为原文)
+}
+
+// 筛查地点(取活动地点信息,非门店)
+message ScreeningLocation {
+  string place_name = 1 [json_name = "placeName"];    // 地点名称
+  string address = 2 [json_name = "address"];         // 详细地址
+  double latitude = 3 [json_name = "latitude"];       // 纬度(decimal 10,6)
+  double longitude = 4 [json_name = "longitude"];     // 经度(decimal 10,6)
+}
+
+// 听力图单点(频率-阈值)
+message AudiogramPoint {
+  double freq_hz = 1 [json_name = "freqHz"];          // 频率(Hz)
+  double threshold_db = 2 [json_name = "thresholdDb"]; // 阈值(dB HL)
+  optional double masking_db = 3 [json_name = "maskingDb"];           // 掩蔽强度(dB;缺省=未掩蔽)
+  string response_status = 4 [json_name = "responseStatus"];          // normal | no_response
+  optional double masking_freq_hz = 5 [json_name = "maskingFreqHz"];  // 掩蔽噪声频率(Hz;缺省=同本频)
+}
+
+// 听力图曲线(侧别 × 传导方式)
+message AudiogramCurve {
+  string side = 1 [json_name = "side"];                          // "left" | "right"
+  string conduction = 2 [json_name = "conduction"];              // "air" | "bone" | "soundfield"
+  repeated AudiogramPoint points = 3 [json_name = "points"];     // 测量点列表
+}
+
+// OAE 摘要(耳声发射通过/未通过计数,无侧别归因)。
+// 说明:当前 OAE 原始 XML 解析未在曲线级别标注侧别,故仅给出总体统计,
+// 后续版本可结合设备侧别信息升级为分耳统计。
+message OaeSummary {
+  int32 dp_gram_pass_count = 1 [json_name = "dpGramPassCount"];   // DP-Gram 通过次数
+  int32 dp_gram_fail_count = 2 [json_name = "dpGramFailCount"];   // DP-Gram 未通过次数
+  int32 te_oae_accepted_count = 3 [json_name = "teOaeAcceptedCount"]; // TEOAE 接受频带数
+  int32 te_oae_rejected_count = 4 [json_name = "teOaeRejectedCount"]; // TEOAE 拒绝频带数
+  bool has_data = 5 [json_name = "hasData"];                      // 是否存在 OAE 数据
+}
+
+// 听力损失分级(WHO 1997,基于 PTA)。
+// PTA(pure tone average)= 500/1000/2000/4000Hz 四频均值;
+// 双耳中取较好耳作为综合等级评定依据。
+message HearingLossGrade {
+  double left_pta_db = 1 [json_name = "leftPtaDb"];               // 左耳 PTA(dB HL)
+  double right_pta_db = 2 [json_name = "rightPtaDb"];             // 右耳 PTA(dB HL)
+  int32 left_who_grade = 3 [json_name = "leftWhoGrade"];          // 左耳 WHO 等级(0-6,0=正常)
+  int32 right_who_grade = 4 [json_name = "rightWhoGrade"];        // 右耳 WHO 等级(0-6,0=正常)
+  string left_grade_name = 5 [json_name = "leftGradeName"];       // 左耳等级中文(正常/轻度/中度/中重度/重度/极重度)
+  string right_grade_name = 6 [json_name = "rightGradeName"];     // 右耳等级中文
+  int32 overall_who_grade = 7 [json_name = "overallWhoGrade"];    // 综合等级(取较好耳)
+  string overall_grade_name = 8 [json_name = "overallGradeName"]; // 综合等级中文
+  bool has_data = 9 [json_name = "hasData"];                      // 是否存在听阈数据
+}
+
+// 报告详情响应
+message GetReportResponse {
+  uint32 subject_id = 1 [json_name = "subjectId"];                    // 受试记录 ID
+  string subject_no = 2 [json_name = "subjectNo"];                    // 受试者编号
+  string activity_name = 3 [json_name = "activityName"];              // 活动名称
+  string activity_place_name = 4 [json_name = "activityPlaceName"];   // 活动地点名称
+  string activity_address = 5 [json_name = "activityAddress"];        // 活动详细地址
+  string activity_start_date = 6 [json_name = "activityStartDate"];   // 活动开始日期 RFC3339
+  string activity_end_date = 7 [json_name = "activityEndDate"];       // 活动结束日期 RFC3339
+  string created_at = 8 [json_name = "createdAt"];                    // 签到时间 RFC3339
+  string journey_status = 9 [json_name = "journeyStatus"];            // 旅程状态枚举
+  string level_code = 10 [json_name = "levelCode"];                   // 风险等级编码
+  string level_name = 11 [json_name = "levelName"];                   // 风险等级名称
+  int64 total_score = 12 [json_name = "totalScore"];                  // 总分
+  string advice = 13 [json_name = "advice"];                          // 健康建议
+  string next_route = 14 [json_name = "nextRoute"];                   // 分流路由
+  repeated ReportAnswer answers = 15 [json_name = "answers"];         // 作答详情
+  ScreeningLocation screening_location = 16 [json_name = "screeningLocation"];  // 筛查地点
+  repeated AudiogramCurve audiogram_curves = 17 [json_name = "audiogramCurves"]; // 听力图曲线(无数据时为空数组)
+  OaeSummary oae_summary = 18 [json_name = "oaeSummary"];                       // OAE 摘要(无数据时 hasData=false)
+  HearingLossGrade hearing_loss_grade = 19 [json_name = "hearingLossGrade"];    // 听力损失分级(无数据时 hasData=false)
+}

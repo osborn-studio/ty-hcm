@@ -1,0 +1,87 @@
+{
+	"pages": [
+		{
+			"path": "pages/login/login",
+			"style": {
+				"navigationBarTitleText": "登录",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/login/change-password",
+			"style": {
+				"navigationBarTitleText": "修改密码",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/home/home",
+			"style": {
+				"navigationBarTitleText": "工作台",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/scan/scan",
+			"style": {
+				"navigationBarTitleText": "扫码核销",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/verify/verify",
+			"style": {
+				"navigationBarTitleText": "核销确认",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/verify/success",
+			"style": {
+				"navigationBarTitleText": "核销成功",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/scan-coupon/scan-coupon",
+			"style": {
+				"navigationBarTitleText": "优惠券核销",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/verify-coupon/verify",
+			"style": {
+				"navigationBarTitleText": "券核销确认",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/verify-coupon/success",
+			"style": {
+				"navigationBarTitleText": "券核销成功",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/result/result",
+			"style": {
+				"navigationBarTitleText": "测试结果",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/records/records",
+			"style": {
+				"navigationBarTitleText": "核销记录",
+				"navigationStyle": "custom"
+			}
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "门店核销系统",
+		"navigationBarBackgroundColor": "#FF6B35",
+		"backgroundColor": "#F8F9FB"
+	}
+}

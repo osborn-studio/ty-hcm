@@ -1,0 +1,27 @@
+# 仅列出字段结构，所有值都须重新配置。
+logger:
+  type: ''
+  fluent:
+    endpoint: ''
+  zap:
+    level: ''
+    filename: ''
+    max_size: 0
+    max_age: 0
+    max_backups: 0
+  logrus:
+    level: ''
+    formatter: ''
+    timestamp_format: ''
+    disable_colors: false
+    disable_timestamp: false
+  aliyun:
+    endpoint: ''
+    project: ''
+    access_key: ''
+    access_secret: ''
+  tencent:
+    endpoint: ''
+    topic_id: ''
+    access_key: ''
+    access_secret: ''

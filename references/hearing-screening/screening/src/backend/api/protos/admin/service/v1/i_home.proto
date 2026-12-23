@@ -1,0 +1,19 @@
+// HOM 首页数据看板 BFF REST 协议：后台首页当日/当月/累计三指标 + 地点散点(M3)。
+// 复用 home 域消息，定义看板 REST 路由(/admin/v1/home/*)。
+syntax = "proto3";
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "home/service/v1/home.proto";
+
+// 首页数据看板服务(REST)
+service HomeService {
+  // 看板概览(当日/当月/累计三指标:受试/核销/购机)
+  rpc GetDashboard (home.service.v1.GetDashboardRequest) returns (home.service.v1.GetDashboardResponse) {
+    option (google.api.http) = { get: "/admin/v1/home/dashboard" };
+  }
+  // 检测地点分布(M3，本期仅占位定义不实现)
+  rpc GetLocationDistribution (home.service.v1.GetLocationDistributionRequest) returns (home.service.v1.GetLocationDistributionResponse) {
+    option (google.api.http) = { get: "/admin/v1/home/location-distribution" };
+  }
+}

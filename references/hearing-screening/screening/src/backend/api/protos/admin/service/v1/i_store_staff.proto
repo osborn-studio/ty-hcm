@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package admin.service.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
+
+import "pagination/v1/pagination.proto";
+
+import "store/service/v1/store_staff.proto";
+
+// 门店员工管理服务（REST，独立账号体系，对齐物业端 property_staff 模式）
+service StoreStaffService {
+  // 员工列表
+  rpc List (pagination.PagingRequest) returns (store.service.v1.ListStoreStaffResponse) {
+    option (google.api.http) = {
+      get: "/admin/v1/store-staff"
+    };
+  }
+
+  // 员工详情
+  rpc Get (store.service.v1.GetStoreStaffRequest) returns (store.service.v1.StoreStaff) {
+    option (google.api.http) = {
+      get: "/admin/v1/store-staff/{id}"
+    };
+  }
+
+  // 创建员工（设初始密码）
+  rpc Create (store.service.v1.CreateStoreStaffRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/store-staff"
+      body: "*"
+    };
+  }
+
+  // 更新员工（密码留空不修改）
+  rpc Update (store.service.v1.UpdateStoreStaffRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/admin/v1/store-staff/{id}"
+      body: "*"
+    };
+  }
+
+  // 删除员工（软删除）
+  rpc Delete (store.service.v1.DeleteStoreStaffRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/admin/v1/store-staff/{id}"
+    };
+  }
+
+  // 门店端登录（独立认证，验证 bcrypt 密码）
+  rpc Login (store.service.v1.StoreStaffLoginRequest) returns (store.service.v1.StoreStaffLoginResponse) {
+    option (google.api.http) = {
+      post: "/admin/v1/store-staff/login"
+      body: "*"
+    };
+  }
+
+  // 修改密码
+  rpc ChangePassword (store.service.v1.StoreStaffChangePasswordRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/admin/v1/store-staff/change-password"
+      body: "*"
+    };
+  }
+}
