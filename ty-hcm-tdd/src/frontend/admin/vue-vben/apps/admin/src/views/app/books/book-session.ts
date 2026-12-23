@@ -124,8 +124,8 @@ export class BookSession {
       force,
     );
     if (decision === 'conflict') {
+      // 候选与原选择矛盾不代表服务已撤回，不标记失效，由页面保持受限。
       this.issue = 'conflict';
-      this.expired = true;
       return;
     }
     this.acceptList(list, items, selected, decision === 'manual');

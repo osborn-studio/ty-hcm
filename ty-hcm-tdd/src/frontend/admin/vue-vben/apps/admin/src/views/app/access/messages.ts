@@ -40,7 +40,7 @@ export const messages = {
     mode: '授权方式',
     today: '留空即确认后生效',
     from: '生效时刻',
-    until: '失效时刻（不含）',
+    until: '申请截止（不含）',
     currentUntil: '当前有效截止',
     originalUntil: '原定截止',
     dates: '业务日期（含首尾）',
@@ -64,7 +64,7 @@ export const messages = {
     stale: '授权、组织或身份已变化，请刷新后重新核对。',
     invalid: '请核对核准事项、授权对象、有效期、业务日期及办理原因。',
     retry: '尚未收到确认结果，请按原申请重试。',
-    blocked: '影响资料不完整，请刷新后重新核对。',
+    blocked: '无法核对预览结果，请返回修改后重新预览。',
     self: '本人只能核查，不能为自己授权或撤销限制。',
     // 单用户模拟
     simulation: '授权模拟',
@@ -134,7 +134,7 @@ export const messages = {
     mode: 'Effect',
     today: 'Leave blank to start on confirmation',
     from: 'Start time',
-    until: 'End time (exclusive)',
+    until: 'Requested end (exclusive)',
     currentUntil: 'Current effective end',
     originalUntil: 'Original end',
     dates: 'Business dates (inclusive)',
@@ -159,7 +159,7 @@ export const messages = {
     invalid:
       'Check the item, object, validity period, business dates and reason.',
     retry: 'No response received. Retry the same request.',
-    blocked: 'The impact is incomplete. Refresh and review.',
+    blocked: 'Cannot verify the preview. Go back, edit and preview again.',
     self: 'You can review your own access but cannot change it.',
     // 单用户模拟
     simulation: 'Simulate access',

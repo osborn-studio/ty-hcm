@@ -6,10 +6,12 @@ import { router } from '#/router';
 import { releaseBookRequests } from '#/transport/rest';
 
 import { available } from '../store/book-selection';
+import { depart } from './book-departure';
 import { bookEpoch } from './book-epoch';
 
 let signOut: () => Promise<unknown>;
 let leaving = false; // 离开旧文档后不解除遮蔽
+let unverified = false; // 候选与已选菜单矛盾：保持受限直至主动刷新、退出或其他窗口完成选择
 let suspended = false; // 离开或被缓存时不因计时器恢复
 let restoreTicket = 0; // 新一轮恢复使迟到的核验失效
 let pendingPage: (() => void) | undefined;
@@ -29,7 +31,16 @@ export function shield() {
   document.body.style.setProperty('display', 'none', 'important');
   if (!panel) panel = createPanel();
   if (bookEpoch.conflict() && !panel.querySelector('[role="alert"]'))
-    showConflict(panel);
+    showConflict(panel, () => bookEpoch.exitConflict(signOut, clearAccess));
+}
+
+// 候选与已选菜单矛盾而服务未撤回原选择：不清菜单、不整页重入，只可刷新或退出。
+export function restrictContradiction() {
+  unverified = true;
+  shield();
+  releaseBookRequests();
+  if (panel && !panel.querySelector('[role="alert"]'))
+    showConflict(panel, exitUnverified);
 }
 
 function createPanel() {
@@ -49,7 +60,10 @@ function createPanel() {
 }
 
 // 启动阶段还没有挂载选账页，提示和两个操作必须始终在受限业务树之外。
-function showConflict(container: HTMLDivElement) {
+function showConflict(
+  container: HTMLDivElement,
+  exitAction: () => Promise<void>,
+) {
   const warning = document.createElement('p');
   warning.setAttribute('role', 'alert');
   warning.textContent = document.documentElement.lang.startsWith('en')
@@ -59,10 +73,24 @@ function showConflict(container: HTMLDivElement) {
   const exit = exitButton();
   exit.addEventListener('click', async () => {
     exit.disabled = true;
-    await bookEpoch.exitConflict(signOut, clearAccess);
+    await exitAction();
     window.location.reload();
   });
   container.append(exit);
+}
+
+// 退出只针对本页当时的登录和选择；请求期间另一窗口已换会话时保留其状态。
+// 退出请求遇 401 时认证仓库续期并轮换凭据代次，同一登录同一选择仍须清本地。
+async function exitUnverified() {
+  const seen = bookEpoch.capture();
+  if (!seen || !bookEpoch.current(seen)) return;
+  try {
+    await signOut();
+  } catch {
+    console.error('[选账] 未能确认服务端退出');
+  } finally {
+    if (bookEpoch.release(seen)) clearAccess();
+  }
 }
 
 // 认证仍存在而版本不可核实时只能刷新或明确退出，禁止生成新代次。
@@ -87,7 +115,9 @@ function exitButton() {
   return exit;
 }
 
+// 本地访问一旦清空即处于离开途中：能力码消失不能让业务区重新挂载。
 function clearAccess() {
+  depart();
   const access = useAccessStore();
   access.$reset();
   access.$persist();
@@ -103,6 +133,7 @@ function exitRestricted() {
 function reveal() {
   if (
     leaving ||
+    unverified ||
     suspended ||
     checking ||
     document.hidden ||
@@ -145,8 +176,9 @@ function inspect() {
 }
 
 // 恢复活动时先验证原账是否仍有权，异常时保留遮蔽和重新加载入口。
+// 候选矛盾时处于受限状态，只由主动刷新重新核验，页签恢复不轮询也不重入。
 async function restore() {
-  if (document.hidden || leaving) return;
+  if (document.hidden || leaving || unverified) return;
   const ticket = ++restoreTicket;
   suspended = false;
   checking = true;

@@ -236,7 +236,12 @@ onBeforeUnmount(() => clear());
           :placeholder="t('objects')"
           :options="objects(rule)"
         />
-        <Dimensions :item="findItem(target, rule)" :ids="rule.objectIds" />
+        <!-- 模板配置保留五维原值，供管理核对。 -->
+        <Dimensions
+          advanced
+          :item="findItem(target, rule)"
+          :ids="rule.objectIds"
+        />
         <div class="flex flex-wrap items-end gap-3">
           <label class="flex-1 text-sm">
             <span>{{ t('until') }} · {{ inputZone }}</span>

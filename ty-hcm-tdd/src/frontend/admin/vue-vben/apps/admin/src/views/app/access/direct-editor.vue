@@ -21,6 +21,7 @@ import Dimensions from './dimensions.vue';
 import {
   closeIntent,
   directChange,
+  directItems,
   directObjects,
   directTarget,
   initialGrant,
@@ -49,9 +50,21 @@ const inputZone = computed(() =>
 );
 const form = ref(initialGrant());
 
-const item = computed(() =>
-  props.panel.catalog?.items?.find((row) => row.id === form.value.itemId),
+// 事项与申请共用核对结果。选项保留稳定键，不能用原子动作替代业务名称。
+const choices = computed(() => directItems(props.panel));
+const itemOptions = computed(() =>
+  choices.value.map(({ item, disabled }) => ({
+    label: [item.name, disabled && t('hcm.personal.pending')]
+      .filter(Boolean)
+      .join(' · '),
+    value: item.id,
+    disabled,
+  })),
 );
+const selected = computed(() =>
+  choices.value.find((row) => row.item.id === form.value.itemId),
+);
+const item = computed(() => selected.value?.item);
 // 禁选说明和工资组只使用既有语言资源和本次目录，不把内部号补成名称。
 const options = computed(() =>
   directObjects(item.value).map((row) => ({
@@ -62,6 +75,20 @@ const options = computed(() =>
     disabled: row.disabled,
   })),
 );
+// 已移出候选的值不可交给选择器兜底展示内部键，保留其他输入供重新选择。
+const visibleItem = computed({
+  get: () => item.value?.id ?? '',
+  set: (id: string) => {
+    form.value.itemId = id;
+  },
+});
+const visibleObject = computed({
+  get: () =>
+    options.value.find((row) => row.value === form.value.objectId)?.value ?? '',
+  set: (id: string) => {
+    form.value.objectId = id;
+  },
+});
 const record = computed(() =>
   props.panel.direct?.find((row) => row.id === form.value.recordId),
 );
@@ -99,8 +126,17 @@ function startMatches(from?: string, actual?: string) {
     : actual === undefined || actual === '';
 }
 
+// 只关注本次所选事项和对象。撤销沿用原单及其版本，不依赖新增候选。
+const source = computed(() =>
+  form.value.action === 'REVOKE'
+    ? undefined
+    : directTarget(props.panel, form.value)?.source,
+);
+let generation = 0;
+
 // 直授批准签名包含原快照版本，预览响应不能替换原版本。
 async function prepare(input: DirectChange) {
+  const current = generation;
   const result = await enterpriseAccess.PreviewDirect(input);
   const expected = expectedImpact(input);
   // 仅新增和拒绝从获准目录取名称，撤销仍按原单及其版本核对。
@@ -117,17 +153,40 @@ async function prepare(input: DirectChange) {
     compareInstant(result.until, expected.until) === 0;
   // 预览协议没有组别，展示从原申请稳定键唯一定位的获权组，绝不回写。
   const group = expected && 'group' in expected ? expected.group : undefined;
-  return { ...result, checked, group, guardVersion: input.guardVersion };
+  return {
+    ...result,
+    checked,
+    group,
+    current,
+    guardVersion: input.guardVersion,
+  };
 }
 const { busy, clear, confirm, impact, issue, preview } = useReview({
   preview: prepare,
   apply: enterpriseAccess.ApplyDirect,
-  valid: (result) => result.checked,
+  valid: (result) => result.checked && result.current === generation,
   denied: () => emit('denied'),
   saved: () => emit('saved'),
 });
-// 仅暴露关闭意图，保留当前输入与预览。
-defineExpose({ closing: () => closeIntent(form.value, busy.value) });
+// 目录恢复原样也必须重新预览。已提交的请求只按原单核对，不重新选动作。
+watch(
+  source,
+  () => {
+    generation++;
+    if (impact.value?.checked && !busy.value && !issue.value)
+      issue.value = 'blocked';
+  },
+  { flush: 'sync' },
+);
+const canConfirm = computed(
+  () => impact.value?.checked && issue.value !== 'blocked',
+);
+
+// 仅暴露草稿意图和原单待核状态，不向外传递请求内容。
+defineExpose({
+  closing: () => closeIntent(form.value, busy.value),
+  awaitingReceipt: computed(() => issue.value === 'retry'),
+});
 watch(busy, (value) => emit('pending', value), { flush: 'sync' });
 onBeforeUnmount(() => clear());
 
@@ -251,25 +310,22 @@ function next() {
             <label>
               <span>{{ t('item') }}</span>
               <Select
-                v-model:value="form.itemId"
+                v-model:value="visibleItem"
                 data-testid="direct-item"
                 class="w-full"
                 :disabled="busy || issue === 'stale'"
-                :options="
-                  panel.catalog?.items?.map((row) => ({
-                    label: row.name,
-                    value: row.id,
-                  }))
-                "
+                :options="itemOptions"
               />
             </label>
             <label>
               <span>{{ t('object') }}</span>
               <Select
-                v-model:value="form.objectId"
+                v-model:value="visibleObject"
                 data-testid="direct-object"
                 class="w-full"
-                :disabled="!item || busy || issue === 'stale'"
+                :disabled="
+                  !item || selected?.disabled || busy || issue === 'stale'
+                "
                 :options="options"
               />
             </label>
@@ -342,7 +398,7 @@ function next() {
       </fieldset>
       <!-- 预览和模拟独立展示，确认仍发送原文。 -->
       <section
-        v-else-if="impact.checked"
+        v-else-if="canConfirm"
         data-testid="direct-impact"
         class="space-y-2 rounded-md border p-3"
       >
@@ -360,13 +416,17 @@ function next() {
               : t('immediately')
           }}
         </p>
+        <!-- 新增与拒绝分列起点和申请截止：即时写确认后生效，预约写实际起点，截止不含端点。 -->
         <p v-else>
+          {{ t('from') }} ·
           {{
             impact.from
               ? timeLabel(impact.from, locale, panel.timeZone)
               : t('immediately')
           }}
-          –
+        </p>
+        <p v-if="!record">
+          {{ t('until') }} ·
           {{ timeLabel(impact.until, locale, panel.timeZone) }}
         </p>
         <p v-if="!record">
@@ -409,8 +469,9 @@ function next() {
         >
           {{ t('preview') }}
         </Button>
+        <!-- 核对不通过可退回原草稿，已提交但结果未知时只能按原请求重试。 -->
         <Button
-          v-if="impact && !issue"
+          v-if="impact && (!issue || issue === 'blocked')"
           :disabled="busy"
           data-testid="direct-back"
           @click="clear()"
@@ -418,11 +479,11 @@ function next() {
           {{ t('back') }}
         </Button>
         <Button
-          v-if="impact?.checked"
+          v-if="canConfirm"
           data-testid="direct-confirm"
           :loading="busy"
           type="primary"
-          @click="confirm()"
+          @click="canConfirm && confirm()"
         >
           {{ t('confirm') }}
         </Button>

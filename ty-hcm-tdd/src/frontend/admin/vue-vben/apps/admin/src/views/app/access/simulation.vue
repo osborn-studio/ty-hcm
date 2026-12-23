@@ -38,6 +38,25 @@ const entry = computed(() =>
 const item = computed(() =>
   props.panel.catalog?.items?.find((row) => row.id === entry.value?.itemId),
 );
+// 后端对无状态事项固定回填 STATELESS（accesscase.Case.state），它不是业务状态，不进入普通展示。
+const STATELESS = 'STATELESS';
+// 有状态案例的 state 只有目录标识符（scopecatalog.validIdentifier），没有展示名。
+const identifier = /^[\w.-]+$/u;
+// 普通模拟只展示可读状态：仅有编码时提示待核对，保留存在状态限制的事实而不裸显编码。
+function stateLabel(state?: string) {
+  if (!state || state === STATELESS) return '';
+  return identifier.test(state) ? t('hcm.personal.pending') : state;
+}
+// 案例行只含业务日、账套时区和单据状态。
+const caseLine = computed(() =>
+  [
+    entry.value?.day,
+    zoneLabel(props.panel.timeZone ?? '', locale?.value ?? 'zh-CN'),
+    stateLabel(entry.value?.state),
+  ]
+    .filter(Boolean)
+    .join(' · '),
+);
 const reasons = new Set([
   'ALLOWED',
   'EXPLICIT_DENY',
@@ -131,11 +150,7 @@ async function simulate() {
         </label>
       </div>
       <template v-if="entry">
-        <p>
-          {{ entry.day }} ·
-          {{ zoneLabel(panel.timeZone ?? '', locale ?? 'zh-CN') }} ·
-          {{ entry.state }}
-        </p>
+        <p>{{ caseLine }}</p>
         <Dimensions
           :item="item"
           :ids="entry.objectId ? [entry.objectId] : []"

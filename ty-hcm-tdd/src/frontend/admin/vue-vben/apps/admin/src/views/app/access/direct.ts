@@ -86,6 +86,26 @@ function validDay(value: string) {
   );
 }
 
+// 普通视图按可见事项名核对动作。对象和工资组只能说明范围，不能用来猜测动作。
+export function directItems(panel: AccessPanel) {
+  const items = panel.catalog?.items ?? [];
+  const ids = new Map<string, number>();
+  const names = new Map<string, number>();
+  // 按普通文本折叠空白，保留业务名称中的数字和合法编码。
+  const rows = items.map((item) => {
+    const id = item.id ?? '';
+    const name = item.name?.trim().replaceAll(/\s+/gu, ' ') ?? '';
+    ids.set(id, (ids.get(id) ?? 0) + 1);
+    names.set(name, (names.get(name) ?? 0) + 1);
+    return { item, id, name };
+  });
+  // 不用内部号或原子动作消歧，其他可辨事项保持可用。
+  return rows.map(({ item, id, name }) => ({
+    item,
+    disabled: !id || !name || ids.get(id) !== 1 || names.get(name) !== 1,
+  }));
+}
+
 // 个人直授只读本次事项的核准目录。缺名或同名不可辨时不允许选择。
 export function directObjects(item?: TemplateItem) {
   const objects = item?.objects ?? [];
@@ -96,15 +116,33 @@ export function directObjects(item?: TemplateItem) {
   }));
 }
 
+// 仅在本地比对原申请的业务依据，不依赖行序或其他候选，不发送或渲染。
+function candidateSource(
+  panel: AccessPanel,
+  item: TemplateItem,
+  object: NonNullable<TemplateItem['objects']>[number],
+) {
+  const account = [panel.userId, panel.bookId, panel.timeZone];
+  const version = [
+    panel.guardVersion,
+    panel.revision,
+    panel.catalog?.sourceVersion,
+  ];
+  // 资源和原子动作只参与一致性检查。
+  const operation = [item.id, item.name, item.resource, item.action];
+  const target = [object.id, object.name, object.group, object.kind];
+  return JSON.stringify([account, version, operation, target]);
+}
+
 // 选择器、草稿及回包按同一组稳定键核对，不能凭显示名称反向选对象。
 export function directTarget(
   panel: AccessPanel,
   input: Pick<DirectChange, 'itemId' | 'objectId'>,
 ) {
   if (!input.itemId || !input.objectId) return;
-  const items = panel.catalog?.items?.filter((row) => row.id === input.itemId);
-  const item = items?.length === 1 ? items[0] : undefined;
-  if (!item?.name?.trim()) return;
+  const choice = directItems(panel).find((row) => row.item.id === input.itemId);
+  if (!choice || choice.disabled) return;
+  const { item } = choice;
   // 只在同一事项内定位唯一对象，歧义或无法辨认时不生成申请。
   const matches = directObjects(item).filter(
     (row) => row.id === input.objectId,
@@ -115,6 +153,7 @@ export function directTarget(
       itemName: item.name,
       objectName: object.name,
       group: object.group,
+      source: candidateSource(panel, item, object),
     };
 }
 

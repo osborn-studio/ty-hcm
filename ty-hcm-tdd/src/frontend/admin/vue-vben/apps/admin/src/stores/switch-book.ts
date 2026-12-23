@@ -8,9 +8,13 @@ import { queryClient } from '#/plugins/vue-query';
 import { resetRoutes, router } from '#/router';
 import { releaseBookRequests } from '#/transport/rest';
 
+import { depart } from './book-departure';
 import { bookEpoch } from './book-epoch';
 import { checkOriginal, leaveBook, shield } from './book-monitor';
 import { bookTransition } from './book-session';
+
+// 页面统一从本模块取整页级选账动作；候选矛盾时保持受限而不是重选。
+export { restrictContradiction } from './book-monitor';
 
 // 失效旧查询和计时器，清除角色、菜单、页签缓存与原有登录人。
 function clearSelection() {
@@ -28,7 +32,9 @@ function enterWorkspace(path = '/app/workbench') {
 }
 
 // 原选择被撤回时保留本人登录，丢弃旧业务缓存，按新菜单重新选账。
+// 清码到整页重载之间业务区不得重新挂载，也不因能力码清空再触发候选读取。
 export function reselectBook() {
+  depart();
   releaseBookRequests();
   queryClient.clear();
   const access = useAccessStore();

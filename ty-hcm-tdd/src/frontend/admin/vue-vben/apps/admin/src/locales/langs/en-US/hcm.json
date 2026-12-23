@@ -183,6 +183,8 @@
     "start": "Start",
     "end": "End",
     "now": "On confirmation",
+    "afterConfirm": "Effective after confirmation",
+    "requestUntil": "Requested end (exclusive)",
     "reason": "Reason",
     "confirm": "Save changes",
     "back": "Back to edit",
@@ -214,7 +216,8 @@
     "stale": "Settings changed. Refresh before continuing.",
     "expired": "Preview expired. Preview again.",
     "retry": "Result unknown. Retry the same confirmation.",
-    "failed": "Could not load or preview. Retry later."
+    "failed": "Could not load or preview. Retry later.",
+    "unresolved": "Details need verification"
   },
   "admin": {
     "title": "Administrator coverage",

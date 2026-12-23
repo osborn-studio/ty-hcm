@@ -190,6 +190,17 @@ export class BookEpoch {
     });
   }
 
+  // 退出只核对登录和选择：同次登录的凭据续期只轮换 rotation，不能让同一登录的退出漏清。
+  // 另一窗口已换登录或选账时返回假，共享版本已不存在时同样视为可清。
+  release(sent = this.local) {
+    const next = this.read();
+    if (next && (next.login !== sent?.login || next.choice !== sent.choice))
+      return false;
+    this.local = next;
+    this.logout();
+    return true;
+  }
+
   // 失败时只恢复自己的原选择。
   resume() {
     if (this.local?.pending && this.current())

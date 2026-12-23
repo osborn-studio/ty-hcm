@@ -36,30 +36,40 @@ const editor = ref<InstanceType<typeof DirectEditor>>();
 const promptBox = ref<HTMLDialogElement>();
 let restore: Element | null = null;
 
-// 已改草稿的取消、关闭与 Esc 统一处理。失权清理不经过询问。
-function requestClose(event?: Event) {
+// 用户主动刷新与关闭共用草稿确认。失权、换人和保存成功仍直接清场。
+let discardAction: 'close' | 'refresh' = 'close';
+function requestAction(action: 'close' | 'refresh', event?: Event) {
   // 触发确认的同一 Escape 不允许再触发浏览器原生 cancel。
   event?.preventDefault();
   if (busy.value || promptBox.value?.open) return;
+  // 原单待核时不能卸载编辑器，否则将丢失重试用的原请求号。
+  if (action === 'refresh' && (loading.value || editor.value?.awaitingReceipt))
+    return;
+  discardAction = action;
   if (editor.value?.closing() === 'confirm') {
     restore = document.activeElement;
     promptBox.value?.showModal();
     promptBox.value?.querySelector<HTMLButtonElement>('[autofocus]')?.focus();
     return;
   }
-  dismiss();
+  discard();
 }
 
 // 抽屉外层只接收关闭意图。候选先按原组件收起，避免打开确认。
 function handleEscape(event: KeyboardEvent) {
   if (retainPopup(event)) return;
   event.stopPropagation();
-  requestClose(event);
+  requestAction('close', event);
 }
 
-// 确认关闭时，先收起顶层，回到仍存在的原始触发器。
-function dismiss() {
+// 放弃后按本次意图重读或关闭，未改动时直接执行。
+function discard() {
   if (busy.value) return;
+  if (discardAction === 'refresh') {
+    void read();
+    return;
+  }
+  // 关闭时回到仍存在的原始触发器。
   promptBox.value?.close();
   emit('close');
   void nextTick(() => {
@@ -149,7 +159,7 @@ onBeforeUnmount(() => clear());
     :keyboard="!busy"
     :mask-closable="false"
     :title="t('access')"
-    @close="requestClose()"
+    @close="requestAction('close')"
   >
     <div
       class="max-h-[calc(100dvh-8rem)] min-h-0 scroll-pb-6 space-y-5 overflow-y-auto overscroll-contain pr-2"
@@ -163,8 +173,8 @@ onBeforeUnmount(() => clear());
         </h2>
         <Button
           data-testid="access-refresh"
-          :disabled="busy || loading"
-          @click="read"
+          :disabled="busy || loading || editor?.awaitingReceipt"
+          @click="requestAction('refresh')"
         >
           {{ t('refresh') }}
         </Button>
@@ -204,13 +214,13 @@ onBeforeUnmount(() => clear());
           >
             继续编辑
           </button>
-          <button type="button" data-testid="grant-discard" @click="dismiss">
+          <button type="button" data-testid="grant-discard" @click="discard">
             放弃更改
           </button>
         </dialog>
         <DirectEditor
           ref="editor"
-          @cancel="requestClose()"
+          @cancel="requestAction('close')"
           :panel="panel"
           :writable="actor > 0 && row.id !== actor"
           @pending="busy = $event"

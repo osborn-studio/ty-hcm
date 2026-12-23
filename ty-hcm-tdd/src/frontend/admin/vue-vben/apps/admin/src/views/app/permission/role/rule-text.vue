@@ -42,6 +42,7 @@ const names = computed(() =>
       {{ t('book', { id: rule.bookId }) }} ·
       {{ t('version', { n: rule.sourceVersion }) }} · {{ rule.itemId }}
     </details>
-    <Dimensions :item="item" :ids="rule.objectIds" />
+    <!-- 角色模板回显保留五维原值，供管理核对。 -->
+    <Dimensions advanced :item="item" :ids="rule.objectIds" />
   </div>
 </template>
