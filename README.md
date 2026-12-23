@@ -1,4 +1,4 @@
-**[HR 项目移交索引](HANDOFF.md)** · [全部 PRD](docs/handoff/PRD.md) · 文档清单（历史引用） · [104900 前端](plans/104900-20261223-plan.md) · [418255 后端](plans/418255-20261223-plan.md) · [0004 详情设计汇编](plans/104900/0004-详情设计汇编.md)
+**[HR 项目移交索引](HANDOFF.md)** · [全部 PRD](docs/handoff/PRD.md) · [文档清单](docs/handoff/全部资料.md) · [104900 前端](plans/104900-20261223-plan.md) · [418255 后端](plans/418255-20261223-plan.md) · [0004 详情设计汇编](plans/104900/0004-详情设计汇编.md)
 
 # ai-harness-cheering-coder-alpha
 

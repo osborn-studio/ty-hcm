@@ -4,7 +4,7 @@
 
 ## 按材料查找
 
-- [全部 PRD、业务分册与评审](docs/handoff/PRD.md) · 逐文件移交清单、来源和缺口（历史引用） · [项目技术蓝图](docs/architecture/HR-技术蓝图.md)
+- [全部 PRD、业务分册与评审](docs/handoff/PRD.md) · [逐文件移交清单、来源和缺口](docs/handoff/全部资料.md) · [项目技术蓝图](docs/architecture/HR-技术蓝图.md)
 - [01 组织与权限批准基线 v0.2](docs/prd/modules/ORG-01-组织与权限界面整改-v0.2-prd.md) · [22 条历史验收与后续说明](docs/handoff/01-验收范围.md) · [01 后端](plans/638767-20261221-plan.md) · [01 前端](plans/351322-20261221-plan.md)
 - [02 后端 24 卡收尾](plans/126275/tasks/task-list.md) · [0023 HTTP 回执](plans/126275/验收/0023-http.json) · [来源、摘要与覆盖](plans/126275/验收/公开说明.md) · [P01～P25 联验矩阵](plans/126275/验收/0023-后端联验矩阵.md)
 - [公共平台](plans/205963-20261218-plan.md) · [组织体验](plans/418422-20261220-plan.md) · [历史总 PRD](docs/history/hr-dev/docs/PRD/docs/prd/HCM人力资源系统产品需求文档.md) · [历史薪酬计划](docs/history/hr-dev/plans/170865-20261211-plan.md) · [历史页面目录](docs/history/hr-dev/docs/PRD/docs/design/pages.md)
