@@ -26,7 +26,7 @@ var File_admin_service_v1_i_enterprise_personnel_proto protoreflect.FileDescript
 
 const file_admin_service_v1_i_enterprise_personnel_proto_rawDesc = "" +
 	"\n" +
-	"-admin/service/v1/i_enterprise_personnel.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1dhcm/service/v1/platform.proto\x1a\x1ehcm/service/v1/personnel.proto\x1a\x1dhcm/service/v1/workflow.proto2\xd0.\n" +
+	"-admin/service/v1/i_enterprise_personnel.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1dhcm/service/v1/platform.proto\x1a\x1ehcm/service/v1/personnel.proto\x1a\x1dhcm/service/v1/workflow.proto2\xc82\n" +
 	"\x13EnterprisePersonnel\x12\xa1\x01\n" +
 	"\x1bPublishPersonnelHistoryRule\x12$.hcm.service.v1.PersonnelRuleRequest\x1a\x19.hcm.service.v1.FixedRule\"A\x82\xd3\xe4\x93\x02;:\x01*\"6/admin/v1/enterprise-personnel/imports/history/publish\x12\xaa\x01\n" +
 	"\x15PersonnelImportGroups\x12+.hcm.service.v1.PersonnelImportBatchRequest\x1a*.hcm.service.v1.PersonnelImportGroupsReply\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel/imports/groups\x12\xae\x01\n" +
@@ -64,7 +64,10 @@ const file_admin_service_v1_i_enterprise_personnel_proto_rawDesc = "" +
 	"\x0eMatchPersonnel\x12%.hcm.service.v1.PersonnelMatchRequest\x1a#.hcm.service.v1.PersonnelMatchReply\"/\x82\xd3\xe4\x93\x02):\x01*\"$/admin/v1/enterprise-personnel/match\x12\x91\x01\n" +
 	"\x10PendingPersonnel\x12%.hcm.service.v1.PersonnelMatchRequest\x1a#.hcm.service.v1.PersonnelMatchReply\"1\x82\xd3\xe4\x93\x02+:\x01*\"&/admin/v1/enterprise-personnel/pending\x12\x8f\x01\n" +
 	"\x15PersonnelCapabilities\x12\x15.hcm.service.v1.Empty\x1a*.hcm.service.v1.PersonnelCapabilitiesReply\"3\x82\xd3\xe4\x93\x02-\x12+/admin/v1/enterprise-personnel/capabilities\x12\xa2\x01\n" +
-	"\x17PersonnelPayrollPreview\x12%.hcm.service.v1.PersonnelPayrollQuery\x1a%.hcm.service.v1.PersonnelPayrollReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel/payroll/previewB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x17PersonnelPayrollPreview\x12%.hcm.service.v1.PersonnelPayrollQuery\x1a%.hcm.service.v1.PersonnelPayrollReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel/payroll/preview\x12\x9f\x01\n" +
+	"\x15CreatePersonnelExport\x12&.hcm.service.v1.PersonnelExportRequest\x1a$.hcm.service.v1.PersonnelExportReply\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel/exports/create\x12\xa1\x01\n" +
+	"\x17PersonnelExportProgress\x12$.hcm.service.v1.PersonnelExportQuery\x1a$.hcm.service.v1.PersonnelExportReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel/exports/progress\x12\xaf\x01\n" +
+	"\x17DownloadPersonnelExport\x12..hcm.service.v1.PersonnelExportDownloadRequest\x1a(.hcm.service.v1.PersonnelImportFileReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel/exports/downloadB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_enterprise_personnel_proto_goTypes = []any{
 	(*v1.PersonnelRuleRequest)(nil),           // 0: hcm.service.v1.PersonnelRuleRequest
@@ -88,21 +91,25 @@ var file_admin_service_v1_i_enterprise_personnel_proto_goTypes = []any{
 	(*v1.PersonnelDownloadRequest)(nil),       // 18: hcm.service.v1.PersonnelDownloadRequest
 	(*v1.PersonnelMatchRequest)(nil),          // 19: hcm.service.v1.PersonnelMatchRequest
 	(*v1.PersonnelPayrollQuery)(nil),          // 20: hcm.service.v1.PersonnelPayrollQuery
-	(*v1.FixedRule)(nil),                      // 21: hcm.service.v1.FixedRule
-	(*v1.PersonnelImportGroupsReply)(nil),     // 22: hcm.service.v1.PersonnelImportGroupsReply
-	(*v1.PersonnelImportSelectionReply)(nil),  // 23: hcm.service.v1.PersonnelImportSelectionReply
-	(*v1.PersonnelImportFileReply)(nil),       // 24: hcm.service.v1.PersonnelImportFileReply
-	(*v1.PersonnelImportProgressReply)(nil),   // 25: hcm.service.v1.PersonnelImportProgressReply
-	(*v1.PersonnelApprovalReceipt)(nil),       // 26: hcm.service.v1.PersonnelApprovalReceipt
-	(*v1.PersonnelRosterReply)(nil),           // 27: hcm.service.v1.PersonnelRosterReply
-	(*v1.PersonnelRosterItem)(nil),            // 28: hcm.service.v1.PersonnelRosterItem
-	(*v1.WorkRules)(nil),                      // 29: hcm.service.v1.WorkRules
-	(*v1.WorkDesk)(nil),                       // 30: hcm.service.v1.WorkDesk
-	(*v1.PersonnelDraftReply)(nil),            // 31: hcm.service.v1.PersonnelDraftReply
-	(*v1.PersonnelMaterialBody)(nil),          // 32: hcm.service.v1.PersonnelMaterialBody
-	(*v1.PersonnelMatchReply)(nil),            // 33: hcm.service.v1.PersonnelMatchReply
-	(*v1.PersonnelCapabilitiesReply)(nil),     // 34: hcm.service.v1.PersonnelCapabilitiesReply
-	(*v1.PersonnelPayrollReply)(nil),          // 35: hcm.service.v1.PersonnelPayrollReply
+	(*v1.PersonnelExportRequest)(nil),         // 21: hcm.service.v1.PersonnelExportRequest
+	(*v1.PersonnelExportQuery)(nil),           // 22: hcm.service.v1.PersonnelExportQuery
+	(*v1.PersonnelExportDownloadRequest)(nil), // 23: hcm.service.v1.PersonnelExportDownloadRequest
+	(*v1.FixedRule)(nil),                      // 24: hcm.service.v1.FixedRule
+	(*v1.PersonnelImportGroupsReply)(nil),     // 25: hcm.service.v1.PersonnelImportGroupsReply
+	(*v1.PersonnelImportSelectionReply)(nil),  // 26: hcm.service.v1.PersonnelImportSelectionReply
+	(*v1.PersonnelImportFileReply)(nil),       // 27: hcm.service.v1.PersonnelImportFileReply
+	(*v1.PersonnelImportProgressReply)(nil),   // 28: hcm.service.v1.PersonnelImportProgressReply
+	(*v1.PersonnelApprovalReceipt)(nil),       // 29: hcm.service.v1.PersonnelApprovalReceipt
+	(*v1.PersonnelRosterReply)(nil),           // 30: hcm.service.v1.PersonnelRosterReply
+	(*v1.PersonnelRosterItem)(nil),            // 31: hcm.service.v1.PersonnelRosterItem
+	(*v1.WorkRules)(nil),                      // 32: hcm.service.v1.WorkRules
+	(*v1.WorkDesk)(nil),                       // 33: hcm.service.v1.WorkDesk
+	(*v1.PersonnelDraftReply)(nil),            // 34: hcm.service.v1.PersonnelDraftReply
+	(*v1.PersonnelMaterialBody)(nil),          // 35: hcm.service.v1.PersonnelMaterialBody
+	(*v1.PersonnelMatchReply)(nil),            // 36: hcm.service.v1.PersonnelMatchReply
+	(*v1.PersonnelCapabilitiesReply)(nil),     // 37: hcm.service.v1.PersonnelCapabilitiesReply
+	(*v1.PersonnelPayrollReply)(nil),          // 38: hcm.service.v1.PersonnelPayrollReply
+	(*v1.PersonnelExportReply)(nil),           // 39: hcm.service.v1.PersonnelExportReply
 }
 var file_admin_service_v1_i_enterprise_personnel_proto_depIdxs = []int32{
 	0,  // 0: admin.service.v1.EnterprisePersonnel.PublishPersonnelHistoryRule:input_type -> hcm.service.v1.PersonnelRuleRequest
@@ -142,45 +149,51 @@ var file_admin_service_v1_i_enterprise_personnel_proto_depIdxs = []int32{
 	19, // 34: admin.service.v1.EnterprisePersonnel.PendingPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
 	13, // 35: admin.service.v1.EnterprisePersonnel.PersonnelCapabilities:input_type -> hcm.service.v1.Empty
 	20, // 36: admin.service.v1.EnterprisePersonnel.PersonnelPayrollPreview:input_type -> hcm.service.v1.PersonnelPayrollQuery
-	21, // 37: admin.service.v1.EnterprisePersonnel.PublishPersonnelHistoryRule:output_type -> hcm.service.v1.FixedRule
-	22, // 38: admin.service.v1.EnterprisePersonnel.PersonnelImportGroups:output_type -> hcm.service.v1.PersonnelImportGroupsReply
-	23, // 39: admin.service.v1.EnterprisePersonnel.PersonnelImportSelect:output_type -> hcm.service.v1.PersonnelImportSelectionReply
-	22, // 40: admin.service.v1.EnterprisePersonnel.PersonnelImportConfirm:output_type -> hcm.service.v1.PersonnelImportGroupsReply
-	24, // 41: admin.service.v1.EnterprisePersonnel.PersonnelImportTemplate:output_type -> hcm.service.v1.PersonnelImportFileReply
-	25, // 42: admin.service.v1.EnterprisePersonnel.UploadPersonnelImport:output_type -> hcm.service.v1.PersonnelImportProgressReply
-	25, // 43: admin.service.v1.EnterprisePersonnel.PersonnelImportProgress:output_type -> hcm.service.v1.PersonnelImportProgressReply
-	24, // 44: admin.service.v1.EnterprisePersonnel.PersonnelImportReport:output_type -> hcm.service.v1.PersonnelImportFileReply
-	26, // 45: admin.service.v1.EnterprisePersonnel.CreatePersonnelResolution:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	21, // 46: admin.service.v1.EnterprisePersonnel.PublishPersonnelResolutionRule:output_type -> hcm.service.v1.FixedRule
-	26, // 47: admin.service.v1.EnterprisePersonnel.CreatePersonnelExit:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	21, // 48: admin.service.v1.EnterprisePersonnel.PublishPersonnelExitRule:output_type -> hcm.service.v1.FixedRule
-	26, // 49: admin.service.v1.EnterprisePersonnel.CreatePersonnelSecondment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	21, // 50: admin.service.v1.EnterprisePersonnel.PublishPersonnelSecondmentRule:output_type -> hcm.service.v1.FixedRule
-	26, // 51: admin.service.v1.EnterprisePersonnel.CreatePersonnelTransfer:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	21, // 52: admin.service.v1.EnterprisePersonnel.PublishPersonnelTransferRule:output_type -> hcm.service.v1.FixedRule
-	26, // 53: admin.service.v1.EnterprisePersonnel.CreatePersonnelTerm:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	21, // 54: admin.service.v1.EnterprisePersonnel.PublishPersonnelTermRule:output_type -> hcm.service.v1.FixedRule
-	27, // 55: admin.service.v1.EnterprisePersonnel.PersonnelRoster:output_type -> hcm.service.v1.PersonnelRosterReply
-	27, // 56: admin.service.v1.EnterprisePersonnel.PersonnelDetail:output_type -> hcm.service.v1.PersonnelRosterReply
-	28, // 57: admin.service.v1.EnterprisePersonnel.SavePersonnelNote:output_type -> hcm.service.v1.PersonnelRosterItem
-	29, // 58: admin.service.v1.EnterprisePersonnel.PersonnelRules:output_type -> hcm.service.v1.WorkRules
-	21, // 59: admin.service.v1.EnterprisePersonnel.PublishPersonnelRule:output_type -> hcm.service.v1.FixedRule
-	26, // 60: admin.service.v1.EnterprisePersonnel.PreviewPersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	26, // 61: admin.service.v1.EnterprisePersonnel.ChangePersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	30, // 62: admin.service.v1.EnterprisePersonnel.PersonnelApprovalDesk:output_type -> hcm.service.v1.WorkDesk
-	31, // 63: admin.service.v1.EnterprisePersonnel.CreatePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	31, // 64: admin.service.v1.EnterprisePersonnel.SavePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	31, // 65: admin.service.v1.EnterprisePersonnel.ReadPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	31, // 66: admin.service.v1.EnterprisePersonnel.PreviewPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	31, // 67: admin.service.v1.EnterprisePersonnel.VoidPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	31, // 68: admin.service.v1.EnterprisePersonnel.UploadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelDraftReply
-	32, // 69: admin.service.v1.EnterprisePersonnel.DownloadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelMaterialBody
-	33, // 70: admin.service.v1.EnterprisePersonnel.MatchPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
-	33, // 71: admin.service.v1.EnterprisePersonnel.PendingPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
-	34, // 72: admin.service.v1.EnterprisePersonnel.PersonnelCapabilities:output_type -> hcm.service.v1.PersonnelCapabilitiesReply
-	35, // 73: admin.service.v1.EnterprisePersonnel.PersonnelPayrollPreview:output_type -> hcm.service.v1.PersonnelPayrollReply
-	37, // [37:74] is the sub-list for method output_type
-	0,  // [0:37] is the sub-list for method input_type
+	21, // 37: admin.service.v1.EnterprisePersonnel.CreatePersonnelExport:input_type -> hcm.service.v1.PersonnelExportRequest
+	22, // 38: admin.service.v1.EnterprisePersonnel.PersonnelExportProgress:input_type -> hcm.service.v1.PersonnelExportQuery
+	23, // 39: admin.service.v1.EnterprisePersonnel.DownloadPersonnelExport:input_type -> hcm.service.v1.PersonnelExportDownloadRequest
+	24, // 40: admin.service.v1.EnterprisePersonnel.PublishPersonnelHistoryRule:output_type -> hcm.service.v1.FixedRule
+	25, // 41: admin.service.v1.EnterprisePersonnel.PersonnelImportGroups:output_type -> hcm.service.v1.PersonnelImportGroupsReply
+	26, // 42: admin.service.v1.EnterprisePersonnel.PersonnelImportSelect:output_type -> hcm.service.v1.PersonnelImportSelectionReply
+	25, // 43: admin.service.v1.EnterprisePersonnel.PersonnelImportConfirm:output_type -> hcm.service.v1.PersonnelImportGroupsReply
+	27, // 44: admin.service.v1.EnterprisePersonnel.PersonnelImportTemplate:output_type -> hcm.service.v1.PersonnelImportFileReply
+	28, // 45: admin.service.v1.EnterprisePersonnel.UploadPersonnelImport:output_type -> hcm.service.v1.PersonnelImportProgressReply
+	28, // 46: admin.service.v1.EnterprisePersonnel.PersonnelImportProgress:output_type -> hcm.service.v1.PersonnelImportProgressReply
+	27, // 47: admin.service.v1.EnterprisePersonnel.PersonnelImportReport:output_type -> hcm.service.v1.PersonnelImportFileReply
+	29, // 48: admin.service.v1.EnterprisePersonnel.CreatePersonnelResolution:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	24, // 49: admin.service.v1.EnterprisePersonnel.PublishPersonnelResolutionRule:output_type -> hcm.service.v1.FixedRule
+	29, // 50: admin.service.v1.EnterprisePersonnel.CreatePersonnelExit:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	24, // 51: admin.service.v1.EnterprisePersonnel.PublishPersonnelExitRule:output_type -> hcm.service.v1.FixedRule
+	29, // 52: admin.service.v1.EnterprisePersonnel.CreatePersonnelSecondment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	24, // 53: admin.service.v1.EnterprisePersonnel.PublishPersonnelSecondmentRule:output_type -> hcm.service.v1.FixedRule
+	29, // 54: admin.service.v1.EnterprisePersonnel.CreatePersonnelTransfer:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	24, // 55: admin.service.v1.EnterprisePersonnel.PublishPersonnelTransferRule:output_type -> hcm.service.v1.FixedRule
+	29, // 56: admin.service.v1.EnterprisePersonnel.CreatePersonnelTerm:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	24, // 57: admin.service.v1.EnterprisePersonnel.PublishPersonnelTermRule:output_type -> hcm.service.v1.FixedRule
+	30, // 58: admin.service.v1.EnterprisePersonnel.PersonnelRoster:output_type -> hcm.service.v1.PersonnelRosterReply
+	30, // 59: admin.service.v1.EnterprisePersonnel.PersonnelDetail:output_type -> hcm.service.v1.PersonnelRosterReply
+	31, // 60: admin.service.v1.EnterprisePersonnel.SavePersonnelNote:output_type -> hcm.service.v1.PersonnelRosterItem
+	32, // 61: admin.service.v1.EnterprisePersonnel.PersonnelRules:output_type -> hcm.service.v1.WorkRules
+	24, // 62: admin.service.v1.EnterprisePersonnel.PublishPersonnelRule:output_type -> hcm.service.v1.FixedRule
+	29, // 63: admin.service.v1.EnterprisePersonnel.PreviewPersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	29, // 64: admin.service.v1.EnterprisePersonnel.ChangePersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	33, // 65: admin.service.v1.EnterprisePersonnel.PersonnelApprovalDesk:output_type -> hcm.service.v1.WorkDesk
+	34, // 66: admin.service.v1.EnterprisePersonnel.CreatePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	34, // 67: admin.service.v1.EnterprisePersonnel.SavePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	34, // 68: admin.service.v1.EnterprisePersonnel.ReadPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	34, // 69: admin.service.v1.EnterprisePersonnel.PreviewPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	34, // 70: admin.service.v1.EnterprisePersonnel.VoidPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	34, // 71: admin.service.v1.EnterprisePersonnel.UploadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelDraftReply
+	35, // 72: admin.service.v1.EnterprisePersonnel.DownloadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelMaterialBody
+	36, // 73: admin.service.v1.EnterprisePersonnel.MatchPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
+	36, // 74: admin.service.v1.EnterprisePersonnel.PendingPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
+	37, // 75: admin.service.v1.EnterprisePersonnel.PersonnelCapabilities:output_type -> hcm.service.v1.PersonnelCapabilitiesReply
+	38, // 76: admin.service.v1.EnterprisePersonnel.PersonnelPayrollPreview:output_type -> hcm.service.v1.PersonnelPayrollReply
+	39, // 77: admin.service.v1.EnterprisePersonnel.CreatePersonnelExport:output_type -> hcm.service.v1.PersonnelExportReply
+	39, // 78: admin.service.v1.EnterprisePersonnel.PersonnelExportProgress:output_type -> hcm.service.v1.PersonnelExportReply
+	27, // 79: admin.service.v1.EnterprisePersonnel.DownloadPersonnelExport:output_type -> hcm.service.v1.PersonnelImportFileReply
+	40, // [40:80] is the sub-list for method output_type
+	0,  // [0:40] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name

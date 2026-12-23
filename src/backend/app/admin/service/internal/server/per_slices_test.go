@@ -11,11 +11,13 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
+// payrollPreviewPath 工资预览的真实路由，不含管理端前缀。
 const payrollPreviewPath = "enterprise-personnel/payroll/preview"
 
 // TestPERSlicesPreview 以三组登录覆盖授权、原单回读和递进异常。
@@ -45,15 +47,77 @@ func payrollRosterItems(items []object) []object {
 func livePayrollRoster(t *testing.T) (*approvalEnv, object) {
 	t.Helper()
 	a := approvalAt(t, payrollRosterItems, "4001")
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	id := a.db.Client.User.Query().Where(user.Username(a.reader.login["username"].(string))).OnlyIDX(ctx)
-	perDirect(t, a.fixture, id, "roster")
+	// 默认业务日只有两日，入职当月和次月不可全读，改按批准覆盖上月到下月末。
+	payrollRosterGrant(t, a.fixture, payrollReaderID(t, a), a.book.TimeZone)
 	spec := onboardFixture(t, a)
 	out := executionReady(t, a)
 	authorizeOnboard(t, a, spec)
 	approvalConfirm(t, a.reader, entryAction(out, "DISPATCH"))
 	verifyOnboard(t, a)
+	requirePayrollRosterCoverage(t, a, spec)
 	return a, spec
+}
+
+// payrollReaderID 返回查阅人账号，名册直授只能发给本人。
+func payrollReaderID(t *testing.T, a *approvalEnv) uint32 {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	return a.db.Client.User.Query().Where(user.Username(a.reader.login["username"].(string))).OnlyIDX(ctx)
+}
+
+// payrollDays 名册直授按批准覆盖的业务日，含首尾。
+type payrollDays struct {
+	first string // 上月首日
+	last  string // 下月末
+}
+
+// payrollRosterDays 按账套当地日历给出上月首日至下月末，覆盖入职当月和次月整月。
+func payrollRosterDays(t *testing.T, zone string) payrollDays {
+	t.Helper()
+	today, err := time.Parse(time.DateOnly, accessFixtureDay(t, time.Now(), zone))
+	ensure(t, err)
+	// 月份运算由日历规范化，上月一日加三个月再退一日即下月末。
+	first := time.Date(today.Year(), today.Month()-1, 1, 0, 0, 0, 0, time.UTC)
+	last := first.AddDate(0, 3, 0).AddDate(0, 0, -1)
+	return payrollDays{first: first.Format(time.DateOnly), last: last.Format(time.DateOnly)}
+}
+
+// payrollRosterGrant 由管理员当前选中账套独立授予名册：业务日覆盖上月到下月末，授权时刻仍为当前短期。
+func payrollRosterGrant(t *testing.T, f *fixture, id uint32, zone string) object {
+	t.Helper()
+	q := directRequest(t, f, id, "GRANT")
+	q["itemId"] = "per.roster"
+	days := payrollRosterDays(t, zone)
+	q["dateFrom"], q["dateTo"] = days.first, days.last
+	receipt := directCommit(t, f, q)
+	requirePayrollRosterGrant(t, f, receipt, days)
+	return receipt
+}
+
+// requirePayrollRosterGrant 回读直授原件：业务日按批准覆盖上月到下月末，授权时刻仍是当前短期。
+func requirePayrollRosterGrant(t *testing.T, f *fixture, receipt object, days payrollDays) {
+	t.Helper()
+	id, err := strconv.ParseInt(fmt.Sprint(receipt["id"]), 10, 64)
+	ensure(t, err)
+	row := f.db.Client.HcmDirectGrant.GetX(viewer.NewSystemViewerContext(t.Context()), id)
+	if row.ItemID != "per.roster" || row.Effect != "ALLOW" || row.DateFrom.Format(time.DateOnly) != days.first || row.DateTo.Format(time.DateOnly) != days.last {
+		t.Fatal("名册直授未按批准覆盖上月到下月末", row.DateFrom, row.DateTo)
+	}
+	// 业务日放宽不得延长授权时刻，失效仍在当前一日之内。
+	if row.ValidUntil.Sub(row.ValidFrom) > 25*time.Hour || !row.ValidUntil.After(time.Now()) {
+		t.Fatal("名册直授时刻不是当前短期", row.ValidFrom, row.ValidUntil)
+	}
+}
+
+// requirePayrollRosterCoverage 名册业务日须覆盖入职当月及次月整月，否则当月和下月不可全读。
+func requirePayrollRosterCoverage(t *testing.T, a *approvalEnv, spec object) {
+	t.Helper()
+	month := spec["arrivalDate"].(string)[:7]
+	days := payrollRosterDays(t, a.book.TimeZone)
+	next := payrollNextMonthQuery(t, spec)["month"].(string)
+	if days.first > month+"-01" || days.last < payrollMonthEnd(t, next) {
+		t.Fatal("名册业务日未覆盖入职当月和次月", days)
+	}
 }
 
 // payrollQuery 以当前主核算账套和真实入职月份构造请求。
@@ -83,12 +147,14 @@ func testPayrollRequiredFields(t *testing.T) {
 // testPayrollValid 核对独立名册授权、审批越权、原单、分页和零写入。
 func testPayrollValid(t *testing.T) {
 	a, spec := livePayrollRoster(t)
+	// 审批资格不能代替名册授权。
 	payrollPreview(t, a.checker, payrollQuery(spec), 403)
 	before := payrollWriteCounts(t, a)
 	reply := payrollPreview(t, a.reader, payrollQuery(spec), 200)
 	checkPayrollReply(t, a, spec, reply)
 	checkPayrollPaging(t, a, spec)
 	checkPayrollEmpty(t, a, spec)
+	// 预览前后工资交付物与业务命令数量不变。
 	if after := payrollWriteCounts(t, a); after != before {
 		t.Fatal("工资预览产生了工资或命令写入", before, after)
 	}
@@ -110,6 +176,7 @@ func checkPayrollReply(t *testing.T, a *approvalEnv, spec, reply object) {
 			t.Fatal("工资预览统计错误", key, reply[key])
 		}
 	}
+	// 完整主核算预览必须可采用，并携带非空快照。
 	snapshot, ok := reply["snapshot"].(string)
 	if reply["eligible"] != true || sizeOf(reply["issues"]) != 0 || !ok || snapshot == "" {
 		t.Fatal("完整主核算预览不可采用或缺少快照")
@@ -129,9 +196,9 @@ func payrollSource(t *testing.T, a *approvalEnv, spec object) object {
 		"personNo": person.PersonNo, "staffNo": "0007",
 		"employmentNo": job.EmploymentNo, "segmentNo": segment.SegmentNo, "kind": segment.Kind,
 		"company": job.EmployerKey, "store": "4001", "worksite": segment.WorksiteKey,
-		"orgId": fmt.Sprint(segment.OrgID), "orgVersion": fmt.Sprint(org.ID), "position": segment.PositionKey,
-		"share": segment.ShareKey, "fte": segment.Fte,
+		"orgId": fmt.Sprint(segment.OrgID), "orgVersion": fmt.Sprint(org.ID), "position": segment.PositionKey, "share": segment.ShareKey, "fte": segment.Fte,
 		"payGroup": segment.PayGroup, "payor": segment.PayorKey, "currency": segment.Currency,
+		// 首末日含当天：实际段开放则 last 留空，月内片止于工资月末。
 		"first": segment.ValidFrom.Format(time.DateOnly), "last": "",
 		"monthFirst": spec["arrivalDate"], "monthLast": payrollMonthEnd(t, month),
 		"parentSegment": "", "caseId": fmt.Sprint(revision.CaseID),
@@ -247,7 +314,7 @@ func checkPayrollPageLimits(t *testing.T, a *approvalEnv, spec object) {
 	payrollPreview(t, a.reader, q, 400)
 }
 
-// checkPayrollEmpty 空集接纳省略的零值，只允许空行和不可采用结论。
+// checkPayrollEmpty 空集接纳省略的零值，只允许空行、不可采用结论和非空快照。
 func checkPayrollEmpty(t *testing.T, a *approvalEnv, spec object) {
 	t.Helper()
 	q := payrollQuery(spec)
@@ -258,14 +325,13 @@ func checkPayrollEmpty(t *testing.T, a *approvalEnv, spec object) {
 			t.Fatal("空集统计不为零", key, reply[key])
 		}
 	}
-	// 空行、零计数、不可采用结论及快照均按默认值规则核对。
+	// 空行、零计数及不可采用结论按默认值规则核对。
 	if sizeOf(reply["items"]) != 0 || reply["eligible"] != nil && reply["eligible"] != false {
 		t.Fatal("空集出现记录或可采用结论")
 	}
-	if snapshot := reply["snapshot"]; snapshot != nil {
-		if _, ok := snapshot.(string); !ok {
-			t.Fatal("空集快照不是字符串")
-		}
+	// 空集也必须签发非空快照，供后续翻页和权限复验。
+	if snapshot, ok := reply["snapshot"].(string); !ok || snapshot == "" {
+		t.Fatal("空集快照缺失或为空")
 	}
 }
 
@@ -358,6 +424,7 @@ func payrollIssueCodes(t *testing.T, reply object) []string {
 	if !ok {
 		t.Fatal("问题清单缺失或类型错误")
 	}
+	// 只收集约定的大写下划线代码，其余一律视为契约破坏。
 	codes := make([]string, 0, len(values))
 	allowed := []string{"MISSING_VERSION", "PENDING", "OVERLAP", "COST_UNBALANCED"}
 	for _, value := range values {
@@ -365,6 +432,7 @@ func payrollIssueCodes(t *testing.T, reply object) []string {
 		if !ok || !slices.Contains(allowed, code) {
 			t.Fatal("返回非受控问题代码", value)
 		}
+		// 受控代码按响应顺序保留，供调用方核对预期阻断。
 		codes = append(codes, code)
 	}
 	return codes

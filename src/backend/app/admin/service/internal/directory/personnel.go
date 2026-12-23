@@ -34,6 +34,26 @@ func (s SelfAccess) Personnel(ctx context.Context) (*api.PersonnelCapabilitiesRe
 	})
 }
 
+// PersonnelEntry 在同一次已核选账和目录快照中追加名册入口提示。
+func (s SelfAccess) PersonnelEntry(ctx context.Context) (*api.PersonnelCapabilitiesReply, error) {
+	return readPersonnel(ctx, s, func(_ context.Context, r personnelRead) (*api.PersonnelCapabilitiesReply, error) {
+		entries := r.entryScopes()
+		out, err := personnelProjection(r.q, r.cat, r.proof)
+		// 受限组不进通用项，仅在专用项完整且通用集合为空时允许单独返回。
+		if err == roles.ErrForbidden && len(entries) > 0 {
+			out = &api.PersonnelCapabilitiesReply{}
+		} else if err != nil {
+			return nil, err
+		}
+		// 布尔值必须显式序列化，即使整店未受工资组限制。
+		for _, e := range entries {
+			out.RosterEntries = append(out.RosterEntries, &api.PersonnelRosterEntry{Action: "roster",
+				ObjectId: e.object, GroupRestricted: &e.restricted, Until: e.until.Format(time.RFC3339Nano)})
+		}
+		return out, nil
+	})
+}
+
 // readPersonnel 在核准范围内完成业务读取，提交失败或选账变化时丢弃结果。
 func readPersonnel[T any](ctx context.Context, s SelfAccess, read func(context.Context, personnelRead) (*T, error)) (*T, error) {
 	a := s.User
@@ -100,7 +120,7 @@ func (s SelfAccess) personnelPrincipal(ctx context.Context, db *ent.Client, now 
 		return q, err
 	}
 	return policy.Request{Tenant: int64(a.TenantID), Book: a.BookID, Member: int64(a.MembershipID),
-		Actor: people[0].PersonKey, At: now, Date: now.In(loc).Format(time.DateOnly)}, nil
+		Actor: people[0].PersonKey, At: now.In(loc), Date: now.In(loc).Format(time.DateOnly)}, nil
 }
 
 // personnelLocation 账套由本次登录确认，不能使用客户端传入的账套或日期。

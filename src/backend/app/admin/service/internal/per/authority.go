@@ -50,6 +50,12 @@ func fileSpec(action string) (personnelSpec, bool) {
 		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "write"}}, true
 	case "import_download":
 		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "read"}}, true
+	// 名册生成与工资签发是各自的文件写入资格，不继承查看或导入资格。
+	case "export", "payroll_issue":
+		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "write"}}, true
+	// 两类文件的领取分别核准为文件读取资格，不继承生成或签发资格。
+	case "export_download", "payroll_download":
+		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "read"}}, true
 	}
 	return personnelSpec{}, false
 }

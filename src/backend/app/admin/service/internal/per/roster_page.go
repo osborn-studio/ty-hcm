@@ -125,3 +125,20 @@ func (q RosterQuery) repeated(person, job, segment bool) bool {
 		return segment
 	}
 }
+
+// SelectAll 与 Select 共用同一可见性校验、稳定排序和粒度去重，但不分页，供导出按原筛选和排序输出全部获权行。
+func (q RosterQuery) SelectAll(rows []RosterItem) (RosterPage, error) {
+	if len(q.Stores) == 0 {
+		return RosterPage{}, roles.ErrForbidden
+	}
+	// 复用同一套可见性校验与稳定次键排序。
+	visible, err := q.sorted(rows)
+	if err != nil {
+		return RosterPage{}, err
+	}
+	// 复用同一粒度去重，一次给出全部有序行键，统计口径与分页一致。
+	keys, counts := q.group(visible)
+	counts.Total = len(keys)
+	counts.Keys = keys
+	return counts, nil
+}

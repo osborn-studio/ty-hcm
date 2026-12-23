@@ -398,6 +398,7 @@ type RouteMeta struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
 	Icon          string                 `protobuf:"bytes,2,opt,name=icon,proto3" json:"icon,omitempty"`
+	HideInMenu    *bool                  `protobuf:"varint,3,opt,name=hide_in_menu,json=hideInMenu,proto3,oneof" json:"hide_in_menu,omitempty"` // 只作路由匹配时显式为真，旧入口不赋值
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -444,6 +445,13 @@ func (x *RouteMeta) GetIcon() string {
 		return x.Icon
 	}
 	return ""
+}
+
+func (x *RouteMeta) GetHideInMenu() bool {
+	if x != nil && x.HideInMenu != nil {
+		return *x.HideInMenu
+	}
+	return false
 }
 
 type Route struct {
@@ -3731,10 +3739,13 @@ const file_hcm_service_v1_platform_proto_rawDesc = "" +
 	"\x10management_state\x18\b \x01(\tR\x0fmanagementState\x120\n" +
 	"\x14management_book_name\x18\t \x01(\tR\x12managementBookName\"\x1d\n" +
 	"\x05Codes\x12\x14\n" +
-	"\x05codes\x18\x01 \x03(\tR\x05codes\"5\n" +
+	"\x05codes\x18\x01 \x03(\tR\x05codes\"m\n" +
 	"\tRouteMeta\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
-	"\x04icon\x18\x02 \x01(\tR\x04icon\"\xcb\x01\n" +
+	"\x04icon\x18\x02 \x01(\tR\x04icon\x12%\n" +
+	"\fhide_in_menu\x18\x03 \x01(\bH\x00R\n" +
+	"hideInMenu\x88\x01\x01B\x0f\n" +
+	"\r_hide_in_menu\"\xcb\x01\n" +
 	"\x05Route\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1c\n" +
@@ -4130,6 +4141,7 @@ func file_hcm_service_v1_platform_proto_init() {
 	if File_hcm_service_v1_platform_proto != nil {
 		return
 	}
+	file_hcm_service_v1_platform_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

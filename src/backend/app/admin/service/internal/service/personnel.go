@@ -13,7 +13,8 @@ import (
 )
 
 // personnelSlots 限制进程内同时进行的人员授权核验数，避免堆积等待账套锁。
-var personnelSlots = make(chan struct{}, 32)
+// 容量按 PRD 的五十并发取值，满载后的请求仍立即以 PER_BUSY 拒绝。
+var personnelSlots = make(chan struct{}, 50)
 
 // takePersonnelSlot 容量用尽时交由客户端稍后重试。
 func takePersonnelSlot(slots chan struct{}) bool {
@@ -46,7 +47,13 @@ func (s *Platform) checkPersonnel(ctx context.Context) (*api.PersonnelCapabiliti
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
 	// 每次重验所有来源，不能从角色名或前次响应恢复能力。
-	out, err := (directory.SelfAccess{Store: s.roles, User: a}).Personnel(ctx)
+	access := directory.SelfAccess{Store: s.roles, User: a}
+	read := access.Personnel
+	// 旧客户端沿用原通用能力。
+	if s.Workspace() && personnelEntryV1(ctx) {
+		read = access.PersonnelEntry
+	}
+	out, err := read(ctx)
 	if err != nil {
 		return nil, personnelFailure(err)
 	}

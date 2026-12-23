@@ -121,4 +121,16 @@ service EnterprisePersonnel {
   rpc PersonnelPayrollPreview(hcm.service.v1.PersonnelPayrollQuery) returns (hcm.service.v1.PersonnelPayrollReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel/payroll/preview" body: "*" };
   }
+  // 创建当前结果或正式工资名册的导出批次。
+  rpc CreatePersonnelExport(hcm.service.v1.PersonnelExportRequest) returns (hcm.service.v1.PersonnelExportReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/exports/create" body: "*" };
+  }
+  // 按原受理幂等号查询导出批次进度。
+  rpc PersonnelExportProgress(hcm.service.v1.PersonnelExportQuery) returns (hcm.service.v1.PersonnelExportReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/exports/progress" body: "*" };
+  }
+  // 核对原批次版本和摘要后领取导出文件。
+  rpc DownloadPersonnelExport(hcm.service.v1.PersonnelExportDownloadRequest) returns (hcm.service.v1.PersonnelImportFileReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/exports/download" body: "*" };
+  }
 }

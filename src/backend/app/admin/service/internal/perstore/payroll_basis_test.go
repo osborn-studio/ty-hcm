@@ -412,3 +412,28 @@ func TestPERSlicesPayrollBasisAssociations(t *testing.T) {
 		})
 	}
 }
+
+// payrollBasisIndependentVersion 按真实落库口径构造夹具，批准件记录原始来源版本，依据行记录批准政策修订号。
+func payrollBasisIndependentVersion(t *testing.T) *payrollBasisFixture {
+	t.Helper()
+	o := payrollBasisEntryOrigin()
+	// writeBasis 取批准政策行的 RevisionNo，EntryApproval 另把被审批的原始来源版本写入批准件。
+	o.Version = 12
+	p := payrollBasisEntryProof()
+	return payrollBasisNewFixture(t, p, payrollBasisJSON(t, p), o)
+}
+
+// TestPERSlicesPayrollIndependentVersions 验证原始来源版本与批准政策修订可以不等，缺批准版本仍拒绝。
+func TestPERSlicesPayrollIndependentVersions(t *testing.T) {
+	t.Run("版本独立应通过", func(t *testing.T) {
+		payrollBasisExpectValid(t, payrollBasisIndependentVersion(t))
+	})
+	t.Run("批准版本缺失拒绝", func(t *testing.T) {
+		f := payrollBasisIndependentVersion(t)
+		// 全部依据行均未记录批准政策修订号。
+		for _, row := range f.rows {
+			row.SourceVersion = 0
+		}
+		payrollBasisExpectError(t, f)
+	})
+}

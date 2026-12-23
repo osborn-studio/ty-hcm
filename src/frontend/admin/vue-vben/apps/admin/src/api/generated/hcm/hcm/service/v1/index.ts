@@ -75,6 +75,7 @@ export type Codes = {
 };
 
 export type RouteMeta = {
+  hideInMenu?: boolean;
   icon: string | undefined;
   title: string | undefined;
 };
@@ -1137,6 +1138,16 @@ export type PersonnelCapability = {
 // 仅供入口展示，实际查询、审批及下载必须分别重新核验。
 export type PersonnelCapabilitiesReply = {
   items: PersonnelCapability[] | undefined;
+  // 版本 1 的完整名册来源，不能用于推断具体人员范围。
+  rosterEntries: PersonnelRosterEntry[] | undefined;
+};
+
+// 每份可见名册授权独立报告其有效期限。
+export type PersonnelRosterEntry = {
+  action: string | undefined;
+  groupRestricted?: boolean;
+  objectId: string | undefined;
+  until: string | undefined;
 };
 
 // 仅接受核准来源的行标识、版本和目录对象。
@@ -1359,6 +1370,8 @@ export type PersonnelRosterQuery = {
 // 结果只在同一快照内可用，未获原文权时不提供原值键。
 export type PersonnelRosterItem = {
   appliedAt: string | undefined;
+  // 仅同一获权详情返回独立签认的预掩码银行尾号。
+  cardTail?: string;
   caseId: string | undefined;
   company: string | undefined;
   department: string | undefined;
@@ -1644,6 +1657,62 @@ export type PersonnelPayrollReply = {
   segments: number | undefined;
   // 本次结果的固定快照引用，二页起回传。
   snapshot: string | undefined;
+};
+
+// 导出请求按类型只携带一种预览查询及其快照，签发时重新核验原范围和字段。
+export type PersonnelExportRequest = {
+  // 仅普通名册可选择字段，且不得超出原获准字段。
+  fields: string[] | undefined;
+  // 导出类型：EXPORT 为当前结果，PAYROLL 为正式工资名册。
+  kind: string | undefined;
+  // 工资名册预览查询，仅 PAYROLL 填写并携带预览快照。
+  payroll: PersonnelPayrollQuery | undefined;
+  // 客户端受理幂等号。
+  requestId: string | undefined;
+  // 普通名册预览查询，仅 EXPORT 填写并携带预览快照。
+  roster: PersonnelRosterQuery | undefined;
+};
+
+// 按原受理幂等号回查导出批次。
+export type PersonnelExportQuery = {
+  // 创建导出时使用的受理幂等号。
+  requestId: string | undefined;
+};
+
+// 领取文件必须核对原批次、原版本和原摘要。
+export type PersonnelExportDownloadRequest = {
+  // 原受理返回的导出批次号。
+  batchId: string | undefined;
+  // 原受理签发的文件摘要。
+  digest: string | undefined;
+  // 创建导出时使用的受理幂等号。
+  requestId: string | undefined;
+  // 原受理签发的文件版本，领取时不得变更。
+  version: string | undefined;
+};
+
+// 返回导出批次状态、签发版本及受控问题。
+export type PersonnelExportReply = {
+  // 导出批次号。
+  batchId: string | undefined;
+  // 签发文件摘要。
+  digest: string | undefined;
+  // 临时文件失效时点，RFC3339 格式。
+  expiresAt: string | undefined;
+  // 文件生成时点，RFC3339 格式。
+  generatedAt: string | undefined;
+  // 受控问题代码，不含隐藏资料。
+  issue: string | undefined;
+  // 导出类型：EXPORT 或 PAYROLL。
+  kind: string | undefined;
+  // 创建导出时使用的受理幂等号。
+  requestId: string | undefined;
+  // 导出数据行数。
+  rows: number | undefined;
+  // 导出批次状态代码。
+  state: string | undefined;
+  // 签发文件版本。
+  version: string | undefined;
 };
 
 // 以当前会话核查人员和入职草稿，不接收外部身份、权限范围或授权版本。

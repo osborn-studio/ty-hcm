@@ -2,6 +2,9 @@
 package server
 
 import (
+	"encoding/json"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 	"log"
 	"os"
 	"path"
@@ -16,6 +19,23 @@ import (
 	stdhttp "net/http"
 )
 
+// encodeCapabilities 保持旧版能力响应只有原字段，避免默认补入空的名册专用集合。
+func encodeCapabilities(w stdhttp.ResponseWriter, r *stdhttp.Request, v any) error {
+	out, ok := v.(*api.PersonnelCapabilitiesReply)
+	// 其余请求与有专用项的应答保持原编码策略。
+	if ok && len(out.RosterEntries) == 0 {
+		codec, _ := http.CodecForRequest(r, "Accept")
+		if codec.Name() == "json" {
+			raw, err := protojson.Marshal(out)
+			if err != nil {
+				return err
+			}
+			v = json.RawMessage(raw)
+		}
+	}
+	return http.DefaultResponseEncoder(w, r, v)
+}
+
 // NewHTTP 只注册由 Protobuf 导出的接口。
 func NewHTTP(svc *service.Platform) *http.Server {
 	addr := "127.0.0.1:7788"
@@ -29,7 +49,7 @@ func NewHTTP(svc *service.Platform) *http.Server {
 		}
 	}
 	s := http.NewServer(http.Address(addr), http.Timeout(10*time.Second),
-		http.Middleware(recovery.Recovery()), http.Filter(filter))
+		http.Middleware(recovery.Recovery()), http.Filter(filter), http.ResponseEncoder(encodeCapabilities))
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
 	// 人员入口只在已启用选账的整合服务上注册。
