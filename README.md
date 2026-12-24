@@ -1,6 +1,6 @@
 **[HR 项目移交索引](HANDOFF.md)** · [全部 PRD](docs/handoff/PRD.md) · [文档清单](docs/handoff/全部资料.md) · [104900 前端](plans/104900-20261223-plan.md) · [418255 后端](plans/418255-20261223-plan.md) · [0004 详情设计汇编](plans/104900/0004-详情设计汇编.md)
 
-[听力筛查技术底座 · 两版源码和复用对照](references/hearing-screening/README.md)
+听力筛查参考项目只作参考，已移到 HR 仓库外单独保存，HR 源码和构建不依赖它。
 
 # ai-harness-cheering-coder-alpha
 
