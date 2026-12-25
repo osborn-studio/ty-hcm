@@ -1,0 +1,31 @@
+// PostgreSQL 17 恢复枚举常量时可能把整个数组的文本转换分配到每个元素。
+package migrations
+
+import (
+	"regexp"
+	"strings"
+)
+
+// 只识别系统目录中由大写枚举字面量组成的完整数组，不改表达式、函数体或任意类型转换。
+const perCheckElement = "'[A-Z0-9_]+'::character varying::text"
+const perIndexElement = "\\('[A-Z0-9_]+'::character varying\\)::text"
+
+// 两种反解格式分别来自约束和索引的系统目录函数。
+var perCheckArray = regexp.MustCompile("ARRAY\\[" + perCheckElement + "(, " + perCheckElement + ")*\\]")
+var perIndexArray = regexp.MustCompile("ARRAY\\[" + perIndexElement + "(, " + perIndexElement + ")*\\]")
+
+// perCatalogText 仅归一 PostgreSQL 已验证等价的两种枚举数组写法，保留顺序和每个元素的类型。
+func perCatalogText(item string) string {
+	if strings.HasPrefix(item, "constraint|") {
+		return perCheckArray.ReplaceAllStringFunc(item, func(part string) string {
+			return strings.ReplaceAll(part, "::text", "") + "::text[]"
+		})
+	}
+	if strings.HasPrefix(item, "index|") {
+		return perIndexArray.ReplaceAllStringFunc(item, func(part string) string {
+			raw := strings.NewReplacer("('", "'", ")::text", "").Replace(part)
+			return "(" + raw + ")::text[]"
+		})
+	}
+	return item
+}
