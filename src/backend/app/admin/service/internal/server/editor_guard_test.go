@@ -52,13 +52,13 @@ func TestEditorDisable(t *testing.T) {
 	editorAction(t, f, id, "UNBIND")
 }
 
-// editorAction 对目标身份执行一次全新的预览和确认。
-func editorAction(t *testing.T, f *fixture, id any, action string) {
+// editorAction 对目标身份执行一次全新的预览和确认，分别返回影响与回执。
+func editorAction(t *testing.T, f *fixture, id any, action string) (object, object) {
 	t.Helper()
 	in := editExisting(t, f, id)
 	in["identityAction"] = action
-	f.call(t, editorPath+"/preview", in, 200)
-	f.call(t, editorPath+"/apply", in, 200)
+	preview := f.call(t, editorPath+"/preview", in, 200)
+	return preview, f.call(t, editorPath+"/apply", in, 200)
 }
 
 // TestEditorLastManager 管理人仅剩一位时不允许停用账号。

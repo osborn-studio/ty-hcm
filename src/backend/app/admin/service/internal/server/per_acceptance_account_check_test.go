@@ -70,7 +70,7 @@ func c39Check(t *testing.T, e *c39Env, want c39Want) {
 func c39Unchanged(t *testing.T, e *c39Env) {
 	t.Helper()
 	if got := c39FactsOf(t, e.a); got != e.base.facts {
-		t.Fatalf("账号编辑改动了人事业务表：\n编辑前 %+v\n编辑后 %+v", e.base.facts, got)
+		t.Fatal("账号编辑改动了人事业务表")
 	}
 	// 经办人凭名册资格、本人凭自身账号分别回读同一业务日。
 	c39SameRoster(t, e, e.a.reader, e.base.reader)
@@ -82,7 +82,7 @@ func c39Unchanged(t *testing.T, e *c39Env) {
 func c39SameRoster(t *testing.T, e *c39Env, who *fixture, base object) {
 	t.Helper()
 	if got := c39Roster(t, who, e.day); !reflect.DeepEqual(got, base) {
-		t.Fatalf("账号 %v 的名册行被账号编辑改动：编辑前 %v，编辑后 %v", who.login["username"], base, got)
+		t.Fatal("账号编辑改动了当前会话可见的名册行")
 	}
 }
 
@@ -93,10 +93,10 @@ func c39Roster(t *testing.T, f *fixture, day any) object {
 	row := oneRoster(t, page)
 	// 人员数、雇佣数和任职段数只能来自正式生效事实。
 	if fmt.Sprint(page["people"], page["employments"], page["segments"]) != "1 1 1" {
-		t.Fatal("名册统计不再是 1 人、1 份雇佣、1 段任职", page["people"], page["employments"], page["segments"])
+		t.Fatal("名册统计不再是 1 人、1 份雇佣、1 段任职")
 	}
 	if row["personNo"] != "P0007" || row["store"] != "4001" || row["position"] != "post1" || row["payGroup"] != "pay1" {
-		t.Fatal("名册行的门店、岗位或工资组异常", row["store"], row["position"], row["payGroup"])
+		t.Fatal("名册行的门店、岗位或工资组异常")
 	}
 	return c39RosterFacts(row)
 }
@@ -135,16 +135,16 @@ func c39Links(t *testing.T, e *c39Env, want c39Want) {
 	c39Same(t, "成员角色", c39Sorted(want.roles), c39IDs(row["roleIds"]), m.roles)
 	// 主岗由成员表的显式标记决定，用户页回读的必须是同一个岗位。
 	if c39ID(row["primaryPositionId"]) != want.primary || m.primary != want.primary {
-		t.Fatalf("主岗不一致：用户页 %v，成员表 %d，预期 %d", row["primaryPositionId"], m.primary, want.primary)
+		t.Fatal("主岗在用户页或成员表中与预期不一致")
 	}
 }
 
-// c39Same 要求各处读数是同一组编号，任一处不同即报告全部读数。
+// c39Same 要求各处读数是同一组编号，差异只报告类别，避免回显原值。
 func c39Same(t *testing.T, name string, sides ...[]uint32) {
 	t.Helper()
 	for _, side := range sides[1:] {
 		if !slices.Equal(sides[0], side) {
-			t.Fatalf("%s 关系不一致：预期 %v，用户页 %v，成员表 %v", name, sides[0], sides[1], sides[2])
+			t.Fatalf("%s 关系与预期不一致", name)
 		}
 	}
 }
@@ -208,7 +208,7 @@ func c39Pair(t *testing.T, e *c39Env, want c39Want, roles ...uint32) {
 	for _, role := range roles {
 		user, item := object{"id": e.id}, object{"id": float64(role)}
 		if memberPair(t, e.a.fixture, item, user) != slices.Contains(want.roles, role) {
-			t.Fatalf("角色 %d 的成员列表与用户页角色集合不一致", role)
+			t.Fatal("角色的成员列表与用户页角色集合不一致")
 		}
 	}
 }
@@ -242,7 +242,7 @@ func c39Power(t *testing.T, e *c39Env, entry bool) {
 		want = want[1:]
 	}
 	if got := c39Projection(t, e.owner); !slices.Equal(got, want) {
-		t.Fatalf("本人能力投影变化：预期 %v，实际 %v", want, got)
+		t.Fatal("本人能力投影变化")
 	}
 }
 
@@ -283,7 +283,7 @@ func c39Expect(t *testing.T, r c39Rows) {
 	}
 	// 任职段只能保留入职核准值，不跟随账号所属组织或岗位。
 	if s.OrgID != 4001 || s.PositionKey != "post1" || s.WorksiteKey != "S1" || s.QuotaKey != "quota1" || s.PayGroup != "pay1" {
-		t.Fatalf("任职段被改写：组织 %d，岗位 %s，名额 %s，工资组 %s", s.OrgID, s.PositionKey, s.QuotaKey, s.PayGroup)
+		t.Fatal("任职段的组织、岗位、工作地、名额或工资组被改写")
 	}
 	if seat := r.seat; seat.State != "USED" || seat.SegmentID == nil || *seat.SegmentID != s.ID || seat.QuotaKey != "quota1" {
 		t.Fatal("名额占用与任职段不对应")
