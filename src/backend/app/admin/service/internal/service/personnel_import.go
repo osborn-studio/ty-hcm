@@ -7,13 +7,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"google.golang.org/protobuf/proto"
-	"log"
 )
 
 // importCall 分块传输仍须通过普通请求的 64 KiB 校验。
 func importCall[I proto.Message, O any](ctx context.Context, s *Platform, in I, run func(directory.SelfAccess, context.Context, I) (*O, error)) (result *O, failure error) {
 	defer protectDraft(&result, &failure)
-	log.Printf("【员工与任职-预检文件】操作=%T", in)
 	if !takePersonnelSlot(personnelSlots) {
 		return nil, personnelFailure(errPERBusy)
 	}

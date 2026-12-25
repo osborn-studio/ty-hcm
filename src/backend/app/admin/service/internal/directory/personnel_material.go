@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -34,7 +33,7 @@ func (s SelfAccess) AttachEntry(ctx context.Context, in *api.PersonnelUploadRequ
 	keep := false
 	defer func() {
 		if !keep {
-			cleanup.Finish(staged.Discard)
+			personnelCleanup(staged.Discard)
 		}
 	}()
 	out, err := s.entryOperation(ctx, "UPLOAD", in.Target, f)

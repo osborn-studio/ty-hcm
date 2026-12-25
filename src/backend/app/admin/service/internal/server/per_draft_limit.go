@@ -4,7 +4,6 @@ package server
 import (
 	"encoding/base64"
 	"go-wind-admin/app/admin/service/internal/per"
-	"log"
 	"net/http"
 )
 
@@ -17,9 +16,7 @@ func limitPersonnelBody(w http.ResponseWriter, r *http.Request) bool {
 		if r.ContentLength > int64(limit) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
-			if _, err := w.Write([]byte(`{"code":413,"reason":"PER_FILE_TOO_LARGE"}`)); err != nil {
-				log.Printf("PER_LIMIT_WRITE_FAILURE %T", err)
-			}
+			_, _ = w.Write([]byte(`{"code":413,"reason":"PER_FILE_TOO_LARGE"}`))
 			return false
 		}
 	}

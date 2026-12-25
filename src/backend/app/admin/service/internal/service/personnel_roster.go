@@ -7,13 +7,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"google.golang.org/protobuf/proto"
-	"log"
 )
 
 // rosterCall 限流并校验请求体，任何失败都不能返回残留字段。
 func rosterCall[T any](ctx context.Context, s *Platform, in proto.Message, run func(directory.SelfAccess) (*T, error)) (out *T, err error) {
 	defer protectDraft(&out, &err)
-	log.Print("【员工与任职-名册】请求={}")
 	if !takePersonnelSlot(personnelSlots) {
 		return nil, personnelFailure(errPERBusy)
 	}

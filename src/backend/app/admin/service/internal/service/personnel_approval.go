@@ -8,13 +8,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"google.golang.org/protobuf/proto"
-	"log"
 )
 
 // approvalCall 复用登录、限流和敏感请求保护。
 func approvalCall[T any](ctx context.Context, s *Platform, in proto.Message, run func(directory.Workflow) (*T, error)) (out *T, err error) {
 	defer protectDraft(&out, &err)
-	log.Print("【员工与任职-审批】请求={}")
 	if !takePersonnelSlot(personnelSlots) {
 		return nil, personnelFailure(errPERBusy)
 	}
@@ -27,7 +25,7 @@ func approvalCall[T any](ctx context.Context, s *Platform, in proto.Message, run
 	if !draftBody(ctx, in) {
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
-	out, err = run(w)
+	out, err = personnelDependency(ctx, func() (*T, error) { return run(w) })
 	if err != nil {
 		return nil, approvalError(err)
 	}

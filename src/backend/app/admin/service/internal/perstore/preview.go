@@ -4,7 +4,6 @@ package perstore
 import (
 	"context"
 	"encoding/json"
-	"log"
 	"regexp"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -31,10 +30,8 @@ func (q Lookup) Preview(ctx context.Context, db *ent.Client) (*api.PersonnelMatc
 	return s.project(ctx, db, hits)
 }
 
-// pending 记录同一个跟踪号，避免输出判定、人数和原始证据。
+// pending 仅返回原待核业务跟踪号，避免输出判定、人数和原始证据。
 func pending(trace string) *api.PersonnelMatchReply {
-
-	log.Printf("PER 身份待核 trace=%s", trace)
 	return &api.PersonnelMatchReply{Outcome: "PENDING", Result: &api.PersonnelMatchReply_TraceId{TraceId: trace}}
 }
 

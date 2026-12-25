@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log"
 
 	// 复用平台 HTTP 请求取证及会话授权。
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -17,13 +16,11 @@ import (
 
 // MatchPersonnel 在获得独立查重授权之前不解析来源。
 func (s *Platform) MatchPersonnel(ctx context.Context, in *api.PersonnelMatchRequest) (*api.PersonnelMatchReply, error) {
-	log.Print("【员工与任职-人员查重】请求={}")
 	return s.matchSource(ctx, in, false)
 }
 
 // PendingPersonnel 按独立待核权限回查当前状态。
 func (s *Platform) PendingPersonnel(ctx context.Context, in *api.PersonnelMatchRequest) (*api.PersonnelMatchReply, error) {
-	log.Print("【员工与任职-身份待核】请求={}")
 	return s.matchSource(ctx, in, true)
 }
 

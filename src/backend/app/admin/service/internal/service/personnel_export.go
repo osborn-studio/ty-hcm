@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"time"
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -21,7 +20,6 @@ import (
 
 // CreatePersonnelExport 校验当前会话和原预览请求后进入异步批次受理入口。
 func (s *Platform) CreatePersonnelExport(ctx context.Context, in *api.PersonnelExportRequest) (*api.PersonnelExportReply, error) {
-	log.Print("【员工与任职-导出创建】请求={}")
 	exportDefaults(ctx)
 	return exportCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelExportReply, error) {
 		return a.ExportCreate(ctx, in)
@@ -30,7 +28,6 @@ func (s *Platform) CreatePersonnelExport(ctx context.Context, in *api.PersonnelE
 
 // PersonnelExportProgress 按原受理号重新校验当前会话后查询进度。
 func (s *Platform) PersonnelExportProgress(ctx context.Context, in *api.PersonnelExportQuery) (*api.PersonnelExportReply, error) {
-	log.Print("【员工与任职-导出进度】请求={}")
 	return exportCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelExportReply, error) {
 		return a.ExportProgress(ctx, in)
 	})
@@ -38,7 +35,6 @@ func (s *Platform) PersonnelExportProgress(ctx context.Context, in *api.Personne
 
 // DownloadPersonnelExport 重新校验当前会话和原批次凭证后进入下载入口。
 func (s *Platform) DownloadPersonnelExport(ctx context.Context, in *api.PersonnelExportDownloadRequest) (*api.PersonnelImportFileReply, error) {
-	log.Print("【员工与任职-导出下载】请求={}")
 	return exportCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelImportFileReply, error) {
 		return a.ExportDownload(ctx, in)
 	})

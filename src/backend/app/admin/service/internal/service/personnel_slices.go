@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log"
 	// 请求体只用于核对显式零值，正文合法性沿用目录的重复键核对。
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -17,7 +16,6 @@ import (
 // PersonnelPayrollPreview 返回一页获权的月内片，不生成工资，也不写入任何业务数据；预览额度用尽时按频率限制返回并带重试提示。
 func (s *Platform) PersonnelPayrollPreview(ctx context.Context, in *api.PersonnelPayrollQuery) (*api.PersonnelPayrollReply, error) {
 	// 入口只记录受控业务名，不记录条件、快照凭据或账号。
-	log.Print("【员工与任职-工资预览】请求={}")
 	payrollDefaults(ctx)
 	out, wait, err := payrollCall(ctx, s, in)
 	// 只有预览额度用尽才带剩余等待时长，其余错误保持原有状态和类别。

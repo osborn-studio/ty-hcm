@@ -3,7 +3,6 @@ package service
 
 import (
 	"context"
-	"log"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -38,7 +37,6 @@ func (s *Platform) VoidPersonnelDraft(ctx context.Context, in *api.PersonnelDraf
 // personnelDraft 限流及认证优先于来源读取。
 func (s *Platform) personnelDraft(ctx context.Context, in *api.PersonnelDraftRequest, action string) (result *api.PersonnelDraftReply, failure error) {
 	defer protectDraft(&result, &failure)
-	log.Printf("【员工与任职-入职草稿】动作=%s", action)
 	if !takePersonnelSlot(personnelSlots) {
 		return nil, personnelFailure(errPERBusy)
 	}

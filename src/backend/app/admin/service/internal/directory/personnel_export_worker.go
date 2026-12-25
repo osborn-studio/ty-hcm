@@ -4,14 +4,13 @@ package directory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"log"
 	"sync"
 	"time"
 
 	// 生成协议、受控持久实体与私有文件库。
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -52,54 +51,29 @@ func (s SelfAccess) scheduleExport(request string, out *api.PersonnelExportReply
 // background 后台期限独立于请求，重复回查由数据库租约串行化。
 func (j *exportRun) background(s SelfAccess, key string) {
 	defer exportActive.Delete(key)
-	// 异常只记录固定标记和类型，不输出请求或文件内容。
-	defer func() {
-		if r := recover(); r != nil {
-			log.Printf("PER_EXPORT_INTERRUPTED %T", r)
-		}
-	}()
-	// 等待执行也计入后台期限。
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	select {
-	case exportWorkers <- struct{}{}:
-		defer func() { <-exportWorkers }()
-	case <-ctx.Done():
-		return
-	}
-	j.run(ctx, s)
+	runPersonnelJob("EXPORT", exportWorkers, func(ctx context.Context) error { return j.run(ctx, s) })
 }
 
 // run 生成失败只登记可回查失败，不把重取异常伪装成成功。
-func (j *exportRun) run(ctx context.Context, s SelfAccess) {
+func (j *exportRun) run(ctx context.Context, s SelfAccess) error {
 	// 领取被拒绝时不猜测状态，下一次回查将重新读取。
 	if err := s.exportClaim(ctx, j); err != nil {
-		log.Printf("PER_EXPORT_CLAIM_REFUSED %T", err)
-		return
+		return err
 	}
 	err := j.readOriginal()
 	if err == nil {
 		err = s.exportFinish(ctx, j)
 	}
-	// 生成成功时成品已随事务提交，不做任何清理。
+	// 成功时成品已随事务提交，不做任何清理。
 	if err == nil {
-		return
+		return nil
 	}
-	j.abort(ctx, s, err)
-}
-
-// abort 登记可回查失败，并只在确认未提交时清理暂存成品。
-func (j *exportRun) abort(ctx context.Context, s SelfAccess, cause error) {
-	// 只记录错误类别，不输出请求、人员或文件内容。
-	log.Printf("PER_EXPORT_FAILED %T", cause)
-	orphan, err := s.exportFailure(ctx, j)
-	if err != nil {
-		log.Printf("PER_EXPORT_FAILURE_NOT_RECORDED %T", err)
-	}
-	// 失败事务内已确认批次没有任何副作用才清理，可能已提交的文件绝不删除。
+	// 只在确认未提交时清理暂存成品，不丢失失败登记的结果。
+	orphan, recordErr := s.exportFailure(ctx, j)
 	if orphan {
-		cleanup.Finish(j.roster.Discard)
+		personnelCleanup(j.roster.Discard)
 	}
+	return errors.Join(err, recordErr)
 }
 
 // exportClaim 在独立写事务中领取原批次。

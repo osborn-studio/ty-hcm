@@ -4,7 +4,6 @@ package service
 import (
 	"context"
 	"io"
-	"log"
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -28,7 +27,6 @@ func takePersonnelSlot(slots chan struct{}) bool {
 
 // PersonnelCapabilities 不回显任何请求参数或账号，依赖当前选账状态。
 func (s *Platform) PersonnelCapabilities(ctx context.Context, _ *api.Empty) (*api.PersonnelCapabilitiesReply, error) {
-	log.Print("【员工与任职-能力查询】请求={}")
 	if !takePersonnelSlot(personnelSlots) {
 		return nil, personnelFailure(errPERBusy)
 	}

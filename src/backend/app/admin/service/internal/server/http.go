@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-kratos/kratos/v2/middleware/recovery"
 	"github.com/go-kratos/kratos/v2/transport/http"
 	admin "go-wind-admin/api/gen/go/admin/service/v1"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -48,8 +47,9 @@ func NewHTTP(svc *service.Platform) *http.Server {
 			filter = directoryOnly
 		}
 	}
+	// 先选择恢复策略，再按运行模式装配业务路由。
 	s := http.NewServer(http.Address(addr), http.Timeout(10*time.Second),
-		http.Middleware(recovery.Recovery()), http.Filter(filter), http.ResponseEncoder(encodeCapabilities))
+		http.Middleware(personnelRecovery()), http.Filter(filter), http.ResponseEncoder(encodeCapabilities))
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
 	// 人员入口只在已启用选账的整合服务上注册。
@@ -79,23 +79,39 @@ func directoryOnly(next stdhttp.Handler) stdhttp.Handler {
 	limited := limit(next)
 	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		if strings.HasPrefix(r.URL.Path, "/admin/v1/hcm/") || path.Clean(r.URL.Path) != r.URL.Path {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(stdhttp.StatusNotFound)
-			_, _ = w.Write([]byte(`{"code":404,"reason":"NOT_AVAILABLE"}`))
+			// 拒绝非规范人事路径时仍经过相同的安全追踪，不调用实际路由。
+			if isPersonnelHTTP(r) {
+				w.Header().Set("Cache-Control", "no-store")
+				servePersonnelHTTP(w, r, stdhttp.HandlerFunc(rejectDirectoryPath))
+			} else {
+				rejectDirectoryPath(w, r)
+			}
 			return
 		}
 		limited.ServeHTTP(w, r)
 	})
 }
 
-// 限制消息体，禁止缓存身份与权限。只记录 HTTP 方法和受控路径。
+// 限制消息体，禁止缓存身份与权限；人事链路另走受控追踪外层。
 func limit(next stdhttp.Handler) stdhttp.Handler {
 	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if isPersonnelHTTP(r) {
+			servePersonnelHTTP(w, r, next)
+			return
+		}
+		// 其他路由保留原有限流和日志行为。
 		if !limitPersonnelBody(w, r) {
 			return
 		}
 		log.Printf("PLAT %s bytes=%d", r.Method, r.ContentLength)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// rejectDirectoryPath 保留目录隔离模式原有的固定拒绝原因。
+func rejectDirectoryPath(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(stdhttp.StatusNotFound)
+	_, _ = w.Write([]byte(`{"code":404,"reason":"NOT_AVAILABLE"}`))
 }

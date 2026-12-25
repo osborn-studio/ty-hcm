@@ -57,6 +57,11 @@ func token(ctx context.Context) string {
 
 // 只向调用方返回分类错误。日志不写请求体、姓名、凭据或 SQL。
 func failure(err error) error {
+	return platformFailure(err, true)
+}
+
+// platformFailure 复用原平台分类，人事链路禁用含原始堆栈的通用故障日志。
+func platformFailure(err error, report bool) error {
 	switch {
 	case err == nil:
 		return nil
@@ -66,6 +71,7 @@ func failure(err error) error {
 		return kerr.Forbidden("ROLE_FORBIDDEN", "无角色管理权限")
 	case errors.Is(err, roles.ErrInvalid):
 		return kerr.BadRequest("ROLE_INVALID", "请检查角色内容和当前状态")
+		// 沿用原有的缺失、预置和冲突原因码。
 	case errors.Is(err, roles.ErrNotFound):
 		return kerr.NotFound("ROLE_NOT_FOUND", "角色不存在或不可访问")
 	case errors.Is(err, roles.ErrPresets):
@@ -73,9 +79,16 @@ func failure(err error) error {
 	case errors.Is(err, roles.ErrConflict):
 		return kerr.Conflict("ROLE_CONFLICT", "角色重名、配置已更新或预览已过期，请刷新后重试")
 	default:
-		log.Printf("PLAT_UNAVAILABLE %T\n%s", err, debug.Stack())
-		return kerr.ServiceUnavailable("PLAT_UNAVAILABLE", "服务暂不可用，请稍后重试")
+		return platformUnavailable(err, report)
 	}
+}
+
+// platformUnavailable 非人事调用保持原平台异常上报方式。
+func platformUnavailable(err error, report bool) error {
+	if report {
+		log.Printf("PLAT_UNAVAILABLE %T\n%s", err, debug.Stack())
+	}
+	return kerr.ServiceUnavailable("PLAT_UNAVAILABLE", "服务暂不可用，请稍后重试")
 }
 
 // 登录成功时只返回标准令牌字段。

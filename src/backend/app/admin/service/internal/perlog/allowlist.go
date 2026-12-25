@@ -1,0 +1,66 @@
+// 人事安全日志的静态动作许可表，只保存已登记的动作名，不接受任何自由文本。
+package perlog
+
+// allowedActions 是封闭的动作许可表：固定动作，以及生成文件
+// api/gen/go/admin/service/v1/i_enterprise_personnel_http.pb.go 中已注册的人事 RPC 方法名。
+// 生成物新增或改名方法时须重新生成并复核本表，这里只登记方法名，不登记路径和参数。
+var allowedActions = map[string]struct{}{
+	// 固定动作覆盖导入、导出、审批、清理及未细分的人事后台任务。
+	"APPROVAL":  {},
+	"CLEANUP":   {},
+	"EXPORT":    {},
+	"IMPORT":    {},
+	"PERSONNEL": {},
+	// 以下 40 项为已注册的人事 RPC 方法名。
+	"ChangePersonnelApproval":   {},
+	"CreatePersonnelDraft":      {},
+	"CreatePersonnelExit":       {},
+	"CreatePersonnelExport":     {},
+	"CreatePersonnelResolution": {},
+	"CreatePersonnelSecondment": {},
+	"CreatePersonnelTerm":       {},
+	"CreatePersonnelTransfer":   {},
+	// 导出、材料读取、查重及能力入口。
+	"DownloadPersonnelExport":   {},
+	"DownloadPersonnelMaterial": {},
+	"MatchPersonnel":            {},
+	"PendingPersonnel":          {},
+	"PersonnelApprovalDesk":     {},
+	"PersonnelCapabilities":     {},
+	"PersonnelDetail":           {},
+	"PersonnelExportProgress":   {},
+	// 导入处理、名册查询和预览。
+	"PersonnelImportConfirm":   {},
+	"PersonnelImportGroups":    {},
+	"PersonnelImportProgress":  {},
+	"PersonnelImportReport":    {},
+	"PersonnelImportSelect":    {},
+	"PersonnelImportTemplate":  {},
+	"PersonnelPayrollPreview":  {},
+	"PersonnelRoster":          {},
+	"PersonnelRules":           {},
+	"PreviewPersonnelApproval": {},
+	"PreviewPersonnelDraft":    {},
+	// 规则发布只接受生成协议中的动作。
+	"PublishPersonnelExitRule":       {},
+	"PublishPersonnelHistoryRule":    {},
+	"PublishPersonnelResolutionRule": {},
+	"PublishPersonnelRule":           {},
+	"PublishPersonnelSecondmentRule": {},
+	"PublishPersonnelTermRule":       {},
+	"PublishPersonnelTransferRule":   {},
+	// 草稿、备注写入与上传。
+	"ReadPersonnelDraft":      {},
+	"SavePersonnelDraft":      {},
+	"SavePersonnelNote":       {},
+	"UploadPersonnelImport":   {},
+	"UploadPersonnelMaterial": {},
+	"VoidPersonnelDraft":      {},
+}
+
+// allowed 判定动作是否为固定动作或已登记的人事 RPC 方法名。
+func allowed(action string) bool {
+	// 只做精确匹配，不做大小写、空白或前缀的宽松处理。
+	_, ok := allowedActions[action]
+	return ok
+}

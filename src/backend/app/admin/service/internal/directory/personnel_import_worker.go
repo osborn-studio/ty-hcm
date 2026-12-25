@@ -6,14 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/cleanup"
 	// 只读原批受理和受控文件。
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
-	"log"
 	"sync"
 	"time"
 )
@@ -52,34 +50,27 @@ func (s SelfAccess) scheduleImport(q *api.PersonnelImportQueryRequest, out *api.
 // background 处理期限独立于普通请求。意外退出后只能凭原受理恢复。
 func (j *importRun) background(s SelfAccess, key string) {
 	defer importActive.Delete(key)
-	defer func() {
-		if recover() != nil {
-			log.Print("PER_IMPORT_INTERRUPTED")
-		}
-	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	// 等待执行也计入后台期限。
-	defer cancel()
-	select {
-	case importWorkers <- struct{}{}:
-		defer func() { <-importWorkers }()
-	case <-ctx.Done():
-		return
-	}
-	j.run(ctx, s)
+	runPersonnelJob("IMPORT", importWorkers, func(ctx context.Context) error { return j.run(ctx, s) })
 }
 
 // run 领取失败时不猜测状态，下一次回查将重新读取。
-func (j *importRun) run(ctx context.Context, s SelfAccess) {
-	if err := s.fileWork(ctx, j.id, true, j.claim); err != nil || j.batch == 0 {
-		return
+func (j *importRun) run(ctx context.Context, s SelfAccess) error {
+	if err := s.fileWork(ctx, j.id, true, j.claim); err != nil {
+		return err
+	}
+	// 其他工作者持有租约时不继续处理。
+	if j.batch == 0 {
+		return roles.ErrForbidden
 	}
 	if err := j.process(); err != nil {
-		return
+		return err
 	}
-	if err := s.fileWork(ctx, j.id, true, j.finish); err != nil && j.report != nil {
-		cleanup.Finish(j.report.Discard)
+	// 完成失败仍清理未登记的报告。
+	err := s.fileWork(ctx, j.id, true, j.finish)
+	if err != nil && j.report != nil {
+		personnelCleanup(j.report.Discard)
 	}
+	return err
 }
 
 // claim 从原始命令取得批次，不接受任务调用方携带的文件或人员编号。

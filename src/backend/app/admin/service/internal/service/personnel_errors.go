@@ -4,7 +4,6 @@ package service
 import (
 	"crypto/rand"
 	"errors"
-	"log"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -14,11 +13,10 @@ import (
 // errPERBusy 表示同时进行的人员授权核验已达上限。
 var errPERBusy = errors.New("人员授权核验繁忙")
 
-// personnelFailure 只记录错误类型和跟踪号，不能记录原始请求、登录凭据与人员内容。
+// personnelFailure 为直接调用保留跟踪号，HTTP 传输层使用本次请求的统一跟踪号。
 func personnelFailure(err error) error {
 	e := personnelStatus(err)
 	trace := rand.Text()
-	log.Printf("PER error=%s trace=%s cause=%T", e.Reason, trace, err)
 	return e.WithMetadata(map[string]string{"traceId": trace})
 }
 

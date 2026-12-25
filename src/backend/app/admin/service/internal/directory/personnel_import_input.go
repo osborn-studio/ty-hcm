@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -78,13 +77,13 @@ func (u *importUpload) prepare(x *importSession) error {
 
 // discard 提交成功的原件仍供恢复读取，未关联的文件及时释放。
 func (u *importUpload) discard() {
-	cleanup.Finish(u.chunks.Remove)
+	personnelCleanup(u.chunks.Remove)
 	if u.keep {
 		return
 	}
-	cleanup.Finish(u.file.Discard)
+	personnelCleanup(u.file.Discard)
 	if u.meta != nil {
-		cleanup.Finish(u.meta.Discard)
+		personnelCleanup(u.meta.Discard)
 	}
 }
 

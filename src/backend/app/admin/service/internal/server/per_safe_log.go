@@ -1,0 +1,262 @@
+// 人事 HTTP 最外层统一收口追踪、异常隔离和响应元数据。
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/go-kratos/kratos/v2/middleware"
+	"github.com/go-kratos/kratos/v2/middleware/recovery"
+	"github.com/go-kratos/kratos/v2/transport"
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	admin "go-wind-admin/api/gen/go/admin/service/v1"
+	"go-wind-admin/app/admin/service/internal/perlog"
+)
+
+// perHTTPPrefix 是生成代码注册的全部人事路由及未知人事路由的共同前缀。
+const perHTTPPrefix = "/admin/v1/enterprise-personnel/"
+
+// perHTTPActions 以真实注册路径映射生成常量中的 RPC 方法名，拒绝请求自由文本。
+var perHTTPActions = map[string]string{
+	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
+	"/admin/v1/enterprise-personnel/imports/groups":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportGroups),
+	"/admin/v1/enterprise-personnel/imports/select":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportSelect),
+	"/admin/v1/enterprise-personnel/imports/confirm":         path.Base(admin.OperationEnterprisePersonnelPersonnelImportConfirm),
+	"/admin/v1/enterprise-personnel/imports/template":        path.Base(admin.OperationEnterprisePersonnelPersonnelImportTemplate),
+	"/admin/v1/enterprise-personnel/imports/upload":          path.Base(admin.OperationEnterprisePersonnelUploadPersonnelImport),
+	"/admin/v1/enterprise-personnel/imports/progress":        path.Base(admin.OperationEnterprisePersonnelPersonnelImportProgress),
+	"/admin/v1/enterprise-personnel/imports/report":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportReport),
+	// 人员异动与审批规则。
+	"/admin/v1/enterprise-personnel/resolutions/create":  path.Base(admin.OperationEnterprisePersonnelCreatePersonnelResolution),
+	"/admin/v1/enterprise-personnel/resolutions/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelResolutionRule),
+	"/admin/v1/enterprise-personnel/exits/create":        path.Base(admin.OperationEnterprisePersonnelCreatePersonnelExit),
+	"/admin/v1/enterprise-personnel/exits/publish":       path.Base(admin.OperationEnterprisePersonnelPublishPersonnelExitRule),
+	"/admin/v1/enterprise-personnel/secondments/create":  path.Base(admin.OperationEnterprisePersonnelCreatePersonnelSecondment),
+	"/admin/v1/enterprise-personnel/secondments/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelSecondmentRule),
+	"/admin/v1/enterprise-personnel/transfers/create":    path.Base(admin.OperationEnterprisePersonnelCreatePersonnelTransfer),
+	"/admin/v1/enterprise-personnel/transfers/publish":   path.Base(admin.OperationEnterprisePersonnelPublishPersonnelTransferRule),
+	"/admin/v1/enterprise-personnel/terms/create":        path.Base(admin.OperationEnterprisePersonnelCreatePersonnelTerm),
+	"/admin/v1/enterprise-personnel/terms/publish":       path.Base(admin.OperationEnterprisePersonnelPublishPersonnelTermRule),
+	// 名册及审批入口。
+	"/admin/v1/enterprise-personnel/roster/list":       path.Base(admin.OperationEnterprisePersonnelPersonnelRoster),
+	"/admin/v1/enterprise-personnel/roster/detail":     path.Base(admin.OperationEnterprisePersonnelPersonnelDetail),
+	"/admin/v1/enterprise-personnel/roster/note":       path.Base(admin.OperationEnterprisePersonnelSavePersonnelNote),
+	"/admin/v1/enterprise-personnel/approvals/rules":   path.Base(admin.OperationEnterprisePersonnelPersonnelRules),
+	"/admin/v1/enterprise-personnel/approvals/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelRule),
+	"/admin/v1/enterprise-personnel/approvals/preview": path.Base(admin.OperationEnterprisePersonnelPreviewPersonnelApproval),
+	"/admin/v1/enterprise-personnel/approvals/change":  path.Base(admin.OperationEnterprisePersonnelChangePersonnelApproval),
+	"/admin/v1/enterprise-personnel/approvals/desk":    path.Base(admin.OperationEnterprisePersonnelPersonnelApprovalDesk),
+	// 入职草稿与材料访问。
+	"/admin/v1/enterprise-personnel/drafts/create":   path.Base(admin.OperationEnterprisePersonnelCreatePersonnelDraft),
+	"/admin/v1/enterprise-personnel/drafts/save":     path.Base(admin.OperationEnterprisePersonnelSavePersonnelDraft),
+	"/admin/v1/enterprise-personnel/drafts/read":     path.Base(admin.OperationEnterprisePersonnelReadPersonnelDraft),
+	"/admin/v1/enterprise-personnel/drafts/preview":  path.Base(admin.OperationEnterprisePersonnelPreviewPersonnelDraft),
+	"/admin/v1/enterprise-personnel/drafts/void":     path.Base(admin.OperationEnterprisePersonnelVoidPersonnelDraft),
+	"/admin/v1/enterprise-personnel/drafts/upload":   path.Base(admin.OperationEnterprisePersonnelUploadPersonnelMaterial),
+	"/admin/v1/enterprise-personnel/drafts/download": path.Base(admin.OperationEnterprisePersonnelDownloadPersonnelMaterial),
+	// 查重、能力、工资及导出。
+	"/admin/v1/enterprise-personnel/match":            path.Base(admin.OperationEnterprisePersonnelMatchPersonnel),
+	"/admin/v1/enterprise-personnel/pending":          path.Base(admin.OperationEnterprisePersonnelPendingPersonnel),
+	"/admin/v1/enterprise-personnel/capabilities":     path.Base(admin.OperationEnterprisePersonnelPersonnelCapabilities),
+	"/admin/v1/enterprise-personnel/payroll/preview":  path.Base(admin.OperationEnterprisePersonnelPersonnelPayrollPreview),
+	"/admin/v1/enterprise-personnel/exports/create":   path.Base(admin.OperationEnterprisePersonnelCreatePersonnelExport),
+	"/admin/v1/enterprise-personnel/exports/progress": path.Base(admin.OperationEnterprisePersonnelPersonnelExportProgress),
+	"/admin/v1/enterprise-personnel/exports/download": path.Base(admin.OperationEnterprisePersonnelDownloadPersonnelExport),
+}
+
+// isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
+func isPersonnelHTTP(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, perHTTPPrefix)
+}
+
+// personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。
+func personnelAction(r *http.Request) string {
+	if action, ok := perHTTPActions[r.URL.Path]; ok {
+		return action
+	}
+	return "PERSONNEL"
+}
+
+// personnelRecovery 让人事 panic 到达受控 HTTP 外层，其他 RPC 保持原恢复行为。
+func personnelRecovery() middleware.Middleware {
+	original := recovery.Recovery()
+	return func(next middleware.Handler) middleware.Handler {
+		recovered := original(next)
+		return func(ctx context.Context, req any) (any, error) {
+			r, ok := khttp.RequestFromServerContext(ctx)
+			if ok && isPersonnelHTTP(r) {
+				return invokePersonnelRPC(ctx, req, next)
+			}
+			return recovered(ctx, req)
+		}
+	}
+}
+
+// invokePersonnelRPC 在 Kratos 取消内部计时器前记下真正的超时，不带出业务错误原值。
+func invokePersonnelRPC(ctx context.Context, req any, next middleware.Handler) (any, error) {
+	reply, err := next(ctx, req)
+	// 外层过滤器看不到路由内层设置的超时，必须在返回时读取。
+	if ctx.Err() == context.DeadlineExceeded {
+		tr, _ := transport.FromServerContext(ctx)
+		if h, ok := tr.(khttp.ResponseTransporter); ok {
+			if out, ok := h.Response().(*perHTTPWriter); ok {
+				out.timeout = true
+			}
+		}
+	}
+	return reply, err
+}
+
+// servePersonnelHTTP 先启动受控追踪，再进入正文限制和真实路由。
+func servePersonnelHTTP(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	ctx, err := perlog.Begin(r.Context(), personnelAction(r))
+	if err != nil {
+		writePersonnelUnavailable(w)
+		return
+	}
+	out := &perHTTPWriter{ResponseWriter: w}
+	r = r.WithContext(ctx)
+	// 崩溃原值不得离开本层，结束记录只使用固定分类。
+	defer func() {
+		recovered := recover()
+		if recovered != nil {
+			out.rejectPanic()
+		}
+		out.finish(perlog.Trace(ctx))
+		out.record(ctx, recovered != nil)
+	}()
+	if !limitPersonnelBody(out, r) {
+		return
+	}
+	next.ServeHTTP(out, r)
+}
+
+// writePersonnelUnavailable 在追踪未启动时固定拒绝，禁止无日志放行。
+func writePersonnelUnavailable(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = w.Write([]byte(`{"code":503,"reason":"PER_UNAVAILABLE","message":"人员服务暂不可用"}`))
+}
+
+// record 保留已发的真实状态码，额外区分崩溃、超时和未写完的下载。
+func (w *perHTTPWriter) record(ctx context.Context, panicked bool) {
+	var cause error
+	switch {
+	case panicked:
+		cause = perlog.ErrPanic
+	case w.timeout || ctx.Err() == context.DeadlineExceeded:
+		cause = context.DeadlineExceeded
+	case w.failed:
+		cause = io.ErrShortWrite
+	}
+	_ = perlog.Record(ctx, strconv.Itoa(w.status), cause)
+}
+
+// perHTTPWriter 缓冲错误响应以替换追踪号，成功响应仍直接写出。
+type perHTTPWriter struct {
+	timeout             bool         // 路由内部已超时
+	failed              bool         // 写入错误或短写，不保存驱动详情
+	http.ResponseWriter              // 原响应出口
+	status              int          // 本次 HTTP 状态
+	body                bytes.Buffer // 待对齐追踪号的错误正文
+}
+
+// WriteHeader 延迟发送错误头，成功头保持原行为。
+func (w *perHTTPWriter) WriteHeader(status int) {
+	if w.status != 0 {
+		return
+	}
+	w.status = status
+	if status < http.StatusBadRequest {
+		w.ResponseWriter.WriteHeader(status)
+	}
+}
+
+// Write 缓冲错误正文，成功正文不增加额外内存副本。
+func (w *perHTTPWriter) Write(data []byte) (int, error) {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.status >= http.StatusBadRequest {
+		return w.body.Write(data)
+	}
+	return w.send(data)
+}
+
+// Flush 只刷新已确定成功的响应，错误响应仍等待元数据对齐。
+func (w *perHTTPWriter) Flush() {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.status < http.StatusBadRequest {
+		if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+			flusher.Flush()
+		}
+	}
+}
+
+// Unwrap 支持标准 ResponseController 访问原出口。
+func (w *perHTTPWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+// rejectPanic 在尚未发送成功响应时改成固定 500，绝不记录崩溃原值。
+func (w *perHTTPWriter) rejectPanic() {
+	if w.status > 0 && w.status < http.StatusBadRequest {
+		return
+	}
+	w.status = 0
+	w.body.Reset()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusInternalServerError)
+	_, _ = w.Write([]byte(`{"code":500,"reason":"PER_UNAVAILABLE","message":"人员服务暂不可用"}`))
+}
+
+// finish 发送默认状态，并在错误出口写入同号 metadata.traceId。
+func (w *perHTTPWriter) finish(trace string) {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.status < http.StatusBadRequest {
+		return
+	}
+	body := perHTTPTraceBody(w.body.Bytes(), trace)
+	w.Header().Del("Content-Length")
+	w.ResponseWriter.WriteHeader(w.status)
+	_, _ = w.send(body)
+}
+
+// perHTTPTraceBody 保留原错误码、原因和消息，只替换或补充追踪元数据。
+func perHTTPTraceBody(body []byte, trace string) []byte {
+	var out map[string]any
+	if json.Unmarshal(body, &out) != nil || out == nil {
+		return body
+	}
+	// 仅处理已解码的错误对象，不读取请求数据。
+	metadata, ok := out["metadata"].(map[string]any)
+	if !ok {
+		metadata = make(map[string]any)
+		out["metadata"] = metadata
+	}
+	metadata["traceId"] = trace
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return body
+	}
+	return raw
+}
+
+// send 只保存失败标记，将原写入结果交还调用方，不打印正文和驱动错误。
+func (w *perHTTPWriter) send(data []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(data)
+	if err != nil || n != len(data) {
+		w.failed = true
+	}
+	return n, err
+}

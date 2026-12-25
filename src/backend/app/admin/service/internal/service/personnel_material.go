@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"io"
-	"log"
 
 	// 与普通草稿使用同一会话和限流机制。
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -20,7 +19,6 @@ import (
 // UploadPersonnelMaterial 登录后先核原始输入和长度，再独立核验上传权限。
 func (s *Platform) UploadPersonnelMaterial(ctx context.Context, in *api.PersonnelUploadRequest) (result *api.PersonnelDraftReply, failure error) {
 	defer protectDraft(&result, &failure)
-	log.Print("【员工与任职-上传材料】请求={}")
 	if !takePersonnelSlot(personnelSlots) {
 		return nil, personnelFailure(errPERBusy)
 	}
@@ -55,7 +53,6 @@ func validUpload(ctx context.Context, in *api.PersonnelUploadRequest) bool {
 // DownloadPersonnelMaterial 不接收内部文件路径，材料交付只依据本人获权原单。
 func (s *Platform) DownloadPersonnelMaterial(ctx context.Context, in *api.PersonnelDownloadRequest) (result *api.PersonnelMaterialBody, failure error) {
 	defer protectDraft(&result, &failure)
-	log.Print("【员工与任职-下载材料】请求={}")
 	if !takePersonnelSlot(personnelSlots) {
 		return nil, personnelFailure(errPERBusy)
 	}

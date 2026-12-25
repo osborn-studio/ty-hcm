@@ -6,7 +6,6 @@ import (
 
 	// 生成协议与受控持久实体。
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/file"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperartifact"
@@ -28,7 +27,7 @@ type exportArtifactInput struct {
 // discard 仅清理由本次失败受理暂存、尚未提交的清单。
 func (a *exportAcceptance) discard() {
 	if a != nil && a.manifest != nil {
-		cleanup.Finish(a.manifest.Discard)
+		personnelCleanup(a.manifest.Discard)
 	}
 }
 
