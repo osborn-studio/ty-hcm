@@ -15,12 +15,13 @@ import (
 
 // RetirementBlocked 只供维护任务查看，不含资料编号、主体、密钥、路径或摘要。
 type RetirementBlocked struct {
-	Inline   int // 待重封的库内密文
-	Objects  int // 尚未迁移的外置对象
-	Sealed   int // 仍需恢复复清的封闭件
-	Deleting int // 清除尚未提交
-	Other    int // 载体或状态不完整
-	Parts    int // 依赖旧版或无法核定的临时块
+	Inline      int // 待重封的库内密文
+	Objects     int // 尚未迁移的外置对象
+	Sealed      int // 仍需恢复复清的封闭件
+	Deleting    int // 清除尚未提交
+	Other       int // 载体或状态不完整
+	Parts       int // 依赖旧版或无法核定的临时块
+	NoSuccessor int // 本用途尚无后继写入记录
 }
 
 // Error 对外不提示可用于推断企业用量的信息。
@@ -28,19 +29,24 @@ func (*RetirementBlocked) Error() string { return "旧密钥仍有未清责任" 
 
 // keyFence 用独立的事务锁等待同企业已进入写入的事务，不占用组织事实行锁。
 func keyFence(ctx context.Context, tx *ent.Tx, tenant int64, exclusive bool) error {
-	var held []struct{ Held string } // PostgreSQL 锁函数的空结果
-	return tx.HcmPerSecret.Query().Modify(func(q *sql.Selector) {
+	var held []struct{ Held, Isolation string } // 锁结果和本事务可见性
+	err := tx.HcmPerSecret.Query().Modify(func(q *sql.Selector) {
 		// 空库也必须取得同一锁，模式和企业隔离，业务写共享、退役独占。
 		q.Select().From(sql.Select().AppendSelectExpr(sql.Raw("1")).As("scope"))
 		q.AppendSelectExprAs(sql.ExprFunc(func(b *sql.Builder) {
+			lock := "pg_advisory_xact_lock_shared("
 			if exclusive {
-				b.WriteString("pg_advisory_xact_lock(")
-			} else {
-				b.WriteString("pg_advisory_xact_lock_shared(")
+				lock = "pg_advisory_xact_lock("
 			}
-			b.WriteString("hashtextextended(current_schema() || '/per_secret/' || ").Arg(tenant).WriteString("::text, 756044))::text")
+			b.WriteString(lock).WriteString("hashtextextended(current_schema() || '/per_secret/' || ").Arg(tenant).WriteString("::text, 756044))::text")
 		}), "held")
+		q.AppendSelectExprAs(sql.Raw("current_setting('transaction_isolation')"), "isolation")
 	}).Scan(ctx, &held)
+	// 锁等待结束后必须能在下一条语句重取快照。
+	if err != nil || len(held) != 1 || held[0].Isolation != "read committed" {
+		return errSecretFault
+	}
+	return nil
 }
 
 // registered 退役前先验证登记，拒绝重复触发外部操作。
@@ -91,10 +97,7 @@ func (r SecretRepo) checkedUnload(ctx context.Context, tx *ent.Tx, e KeyEdition)
 			return errSecretFault
 		}
 	}
-	if b != (RetirementBlocked{}) {
-		return &b
-	}
-	return r.Keys.remove(ctx, tx, e)
+	return r.Keys.checkSuccessor(ctx, tx, e, b)
 }
 
 // remove 只在同企业写入排空、存量为零且事务已确认后卸载。

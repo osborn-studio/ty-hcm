@@ -54,7 +54,7 @@ func (r SecretRepo) rotateInTx(ctx context.Context, ref SecretRef, old int32) (S
 	}
 	defer cleanup.Finish(tx.Rollback)
 	// 在同一事务核原版并验读新版。
-	if err = keyFence(ctx, tx, ref.Tenant, false); err != nil {
+	if err = r.Keys.writer(ctx, tx, ref.Tenant, ref.Item); err != nil {
 		return SecretRef{}, err
 	}
 	next, err := r.Keys.rotate(ctx, tx, ref, old)

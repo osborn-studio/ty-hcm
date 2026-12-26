@@ -20,11 +20,9 @@ func TestPER0019PartBlocked(t *testing.T) {
 	if !errors.As(err, &blocked) || blocked.Parts != 1 {
 		t.Fatal("旧分块仍在却退钥")
 	}
-	// 清理未归属的过期旧件后即可重新核查。
+	// 旧件清理后仍需有同用途后继版的登记。
 	*now = now.Add(25 * time.Hour)
-	if _, err = u.Sweep(ctx, 1, 0); err != nil {
-		t.Fatal(err)
-	}
+	confirmNextPart19(t, ctx, u, next)
 	if err = next.Retire(ctx, "TEMP", 1, approved19); err != nil {
 		t.Fatal(err)
 	}
@@ -45,5 +43,25 @@ func TestPER0019PartDrain(t *testing.T) {
 	_, err = u.reserve(limited, part20(p, 1, []byte("x")))
 	if tx.Rollback() != nil || err == nil || limited.Err() == nil || u.Store.DB.HcmPerPart.Query().CountX(ctx) != 0 {
 		t.Fatal("退役中写入新分块")
+	}
+}
+
+// confirmNextPart19 实际登记新版分块，为退钥提供持久的版本下界。
+func confirmNextPart19(t *testing.T, ctx context.Context, u UploadRepo, next SecretRepo) {
+	if _, err := u.Sweep(ctx, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	var blocked *RetirementBlocked
+	if !errors.As(next.Retire(ctx, "TEMP", 1, approved19), &blocked) || blocked.NoSuccessor != 1 || blocked.Parts != 0 {
+		t.Fatal("临时块没有新版依据仍退钥")
+	}
+	// 核对新版登记后再重试卸载。
+	u.Store = next
+	raw := []byte("synthetic-successor")
+	p := plan20(raw)
+	p.Command++
+	begin20(t, ctx, u, p)
+	if _, err := u.Receive(ctx, part20(p, 1, raw)); err != nil {
+		t.Fatal(err)
 	}
 }

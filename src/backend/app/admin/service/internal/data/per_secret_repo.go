@@ -68,7 +68,7 @@ func (r SecretRepo) Write(ctx context.Context, tx *ent.Tx, w SecretWrite) (Secre
 	if tx == nil || !w.Use.valid(now) || (w.Item == "ID") != (w.Kind != "") {
 		return SecretRef{}, errSecret
 	}
-	if r.Keys == nil || r.Keys.tenant != w.Use.Tenant || keyFence(ctx, tx, w.Use.Tenant, false) != nil {
+	if r.Keys.guardWriter(ctx, tx, w.Use.Tenant, w.Item) != nil {
 		return SecretRef{}, errSecret
 	}
 	v, err := r.Keys.seal(envelope.SecretRef{Tenant: w.Use.Tenant, UID: rand.Text(), Item: w.Item}, w.Plain)

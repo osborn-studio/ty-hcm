@@ -26,6 +26,7 @@ func approved19(context.Context, KeyEdition) error { return nil }
 // TestPER0019RetireCheck 退役后重复操作不能再次请求库外核对。
 func TestPER0019RetireCheck(t *testing.T) {
 	ctx, _, r := editions19(t)
+	write19(t, ctx, r, []byte("synthetic-successor"))
 	if err := r.Retire(ctx, "ID", 1, approved19); err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +46,7 @@ func TestPER0019RetireCheck(t *testing.T) {
 // TestPER0019ConcurrentRetire 同一版本只可有一个进入库外核对和卸载。
 func TestPER0019ConcurrentRetire(t *testing.T) {
 	ctx, _, r := editions19(t)
+	write19(t, ctx, r, []byte("synthetic-successor"))
 	started, release := make(chan struct{}), make(chan struct{})
 	out := make(chan bool, 2)
 	check := func(context.Context, KeyEdition) error { close(started); <-release; return nil }

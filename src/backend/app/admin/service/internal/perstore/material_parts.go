@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"strconv"
 	"strings"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -25,8 +27,26 @@ func (a PartArea) prefix() string { return fmt.Sprintf("part-%d-%d-", a.Tenant, 
 // NewKey 只在占位或原子写入临时件时调用。
 func (a PartArea) NewKey() string { return a.prefix() + rand.Text() }
 
+// VersionKey 定宽版本只代表占位时的登记版本，实际载体仍按密文头和认证标签核实。
+func (a PartArea) VersionKey(version int32) string {
+	return fmt.Sprintf("v%010d-%s", version, a.NewKey())
+}
+
+// NewerPartRange 返回严格高于当前版的键范围，旧式 part 前缀不充当版本依据。
+func NewerPartRange(version int32) (string, string) {
+	return fmt.Sprintf("v%010d-", int64(version)+1), fmt.Sprintf("v%010d-", int64(math.MaxInt32)+1)
+}
+
 // valid 检查完整键，拒绝目录、别名和其他尝试的文件。
 func (a PartArea) valid(key string) bool {
+	if strings.HasPrefix(key, "v") {
+		head, rest, found := strings.Cut(key, "-")
+		n, err := strconv.ParseInt(head[1:], 10, 32)
+		if !found || err != nil || n <= 0 || head != fmt.Sprintf("v%010d", n) {
+			return false
+		}
+		key = rest
+	}
 	suffix, ok := strings.CutPrefix(key, a.prefix())
 	return a.Tenant > 0 && a.Upload > 0 && ok && traceText.MatchString(suffix)
 }

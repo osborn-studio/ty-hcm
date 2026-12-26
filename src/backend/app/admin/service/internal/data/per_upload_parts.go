@@ -57,19 +57,17 @@ func (r UploadRepo) Receive(ctx context.Context, q UploadPart) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err = r.acceptPart(q, row); err != nil {
-		return 0, err
-	}
-	return r.ready(ctx, q, row)
-}
-
-// acceptPart 首个字节只在声明持久化后读取。
-func (r UploadRepo) acceptPart(q UploadPart, row *ent.HcmPerPart) error {
+	// 首个字节只在声明持久化后读取，客户传输期间不持有数据库锁。
 	plain, err := io.ReadAll(io.LimitReader(q.Content, q.Size+1))
 	defer clear(plain)
 	if err != nil || int64(len(plain)) != q.Size || sumText(plain) != q.Digest {
-		return roles.ErrInvalid
+		return 0, roles.ErrInvalid
 	}
+	return r.ready(ctx, q, row, plain)
+}
+
+// acceptPart 仅在重取上传锁、密钥版本及当前占位之后落盘。
+func (r UploadRepo) acceptPart(row *ent.HcmPerPart, plain []byte) error {
 	// 已就绪的分块不再落盘。
 	if row.State == "PENDING" && r.storePart(row, plain) != nil {
 		return errSecret
@@ -88,11 +86,11 @@ func (r UploadRepo) reserve(ctx context.Context, q UploadPart) (*ent.HcmPerPart,
 	}
 	defer cleanup.Finish(tx.Rollback)
 	// 与旧版退钥互斥，登记后缺少可验密文的待存块也会阻止退钥。
-	if keyFence(ctx, tx, q.Plan.Tenant, false) != nil {
+	if r.Store.Keys.guardWriter(ctx, tx, q.Plan.Tenant, "TEMP") != nil {
 		return nil, errSecret
 	}
 	// 已提交占位才允许读取请求体。
-	row, err := q.claim(ctx, tx)
+	row, err := q.claim(ctx, tx, r.Store.Keys.active["TEMP"])
 	if err != nil {
 		return nil, err
 	}
@@ -103,12 +101,12 @@ func (r UploadRepo) reserve(ctx context.Context, q UploadPart) (*ent.HcmPerPart,
 }
 
 // claim 只允许声明完全相同的断点续传。
-func (q UploadPart) claim(ctx context.Context, tx *ent.Tx) (*ent.HcmPerPart, error) {
+func (q UploadPart) claim(ctx context.Context, tx *ent.Tx, version int32) (*ent.HcmPerPart, error) {
 	p := q.Plan
 	row, err := partsOf(tx, p).Where(part.Ordinal(q.Ordinal)).Only(ctx)
 	if ent.IsNotFound(err) {
 		return tx.HcmPerPart.Create().SetUploadID(p.Command).SetTenantID(p.Tenant).SetBookID(p.Book).
-			SetOrdinal(q.Ordinal).SetObjectKey(p.area().NewKey()).SetDigest(q.Digest).SetSizeBytes(q.Size).SetState("PENDING").Save(ctx)
+			SetOrdinal(q.Ordinal).SetObjectKey(p.area().VersionKey(version)).SetDigest(q.Digest).SetSizeBytes(q.Size).SetState("PENDING").Save(ctx)
 	}
 	// 不重开封闭或清除中的块。
 	if err != nil || row.Digest != q.Digest || row.SizeBytes != q.Size || (row.State != "READY" && row.State != "PENDING") {
@@ -156,16 +154,19 @@ func (r UploadRepo) readPart(row *ent.HcmPerPart) ([]byte, error) {
 	return plain, nil
 }
 
-// ready 外部写入完成后复核当前授权和状态，过期只留清理线索。
-func (r UploadRepo) ready(ctx context.Context, q UploadPart, row *ent.HcmPerPart) (int, error) {
+// ready 将落盘和就绪纳入同一上传锁和密钥检查，封闭之后不再生成迟到件。
+func (r UploadRepo) ready(ctx context.Context, q UploadPart, row *ent.HcmPerPart, plain []byte) (int, error) {
 	tx, upload, err := r.locked(ctx, q.Plan)
 	if err != nil {
 		return 0, err
 	}
 	defer cleanup.Finish(tx.Rollback)
+	if r.Store.Keys.guardWriter(ctx, tx, q.Plan.Tenant, "TEMP") != nil {
+		return 0, errSecret
+	}
 	// 并发重复块也必须匹配已占用的原对象。
 	live, err := partsOf(tx, q.Plan).Where(part.ID(row.ID), part.Digest(q.Digest), part.ObjectKey(row.ObjectKey), part.SizeBytes(q.Size)).Only(ctx)
-	if err != nil || markReady(ctx, tx, live) != nil {
+	if err != nil || r.acceptPart(live, plain) != nil || markReady(ctx, tx, live) != nil {
 		return 0, roles.ErrConflict
 	}
 	n, err := partsOf(tx, q.Plan).Where(part.State("READY")).Count(ctx)
