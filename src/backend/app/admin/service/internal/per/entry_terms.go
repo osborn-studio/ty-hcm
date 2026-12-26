@@ -69,7 +69,7 @@ func EntryAmount(raw string) (string, error) {
 // Resolve 核定必填项和派生字段，全程不发号或预占名额。
 func (v EntryTerms) Resolve(c EntryCatalog) (EntryOffer, error) {
 	// 岗位与工资组必须对应本单实际选择。
-	if !c.matches(v) || !v.validPeriod() || !v.validSeat(c) {
+	if !c.matches(v) || !v.ValidPeriod() || !v.validSeat(c) {
 		return EntryOffer{}, roles.ErrInvalid
 	}
 	// 金额和上级分别核定，不能依赖前端自动带入。
@@ -109,8 +109,8 @@ func (c EntryCatalog) supervisor(key string) string {
 	return key
 }
 
-// validPeriod 试用止日为含当日的日期，首日可等于末日。
-func (v EntryTerms) validPeriod() bool {
+// ValidPeriod 发单和改期共用试用期规则，试用止日含当日，首日可等于末日。
+func (v EntryTerms) ValidPeriod() bool {
 	if _, err := BusinessPeriod(v.Start, v.ProbationEnd); err != nil {
 		return false
 	}
