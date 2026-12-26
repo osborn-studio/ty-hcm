@@ -325,6 +325,74 @@ func (_u *HcmPerHandoffUpdate) ClearNextCheckAt() *HcmPerHandoffUpdate {
 	return _u
 }
 
+// SetFormatCode sets the "format_code" field.
+func (_u *HcmPerHandoffUpdate) SetFormatCode(v string) *HcmPerHandoffUpdate {
+	_u.mutation.SetFormatCode(v)
+	return _u
+}
+
+// SetNillableFormatCode sets the "format_code" field if the given value is not nil.
+func (_u *HcmPerHandoffUpdate) SetNillableFormatCode(v *string) *HcmPerHandoffUpdate {
+	if v != nil {
+		_u.SetFormatCode(*v)
+	}
+	return _u
+}
+
+// SetFollowupID sets the "followup_id" field.
+func (_u *HcmPerHandoffUpdate) SetFollowupID(v int64) *HcmPerHandoffUpdate {
+	_u.mutation.ResetFollowupID()
+	_u.mutation.SetFollowupID(v)
+	return _u
+}
+
+// SetNillableFollowupID sets the "followup_id" field if the given value is not nil.
+func (_u *HcmPerHandoffUpdate) SetNillableFollowupID(v *int64) *HcmPerHandoffUpdate {
+	if v != nil {
+		_u.SetFollowupID(*v)
+	}
+	return _u
+}
+
+// AddFollowupID adds value to the "followup_id" field.
+func (_u *HcmPerHandoffUpdate) AddFollowupID(v int64) *HcmPerHandoffUpdate {
+	_u.mutation.AddFollowupID(v)
+	return _u
+}
+
+// ClearFollowupID clears the value of the "followup_id" field.
+func (_u *HcmPerHandoffUpdate) ClearFollowupID() *HcmPerHandoffUpdate {
+	_u.mutation.ClearFollowupID()
+	return _u
+}
+
+// SetPaidBasisID sets the "paid_basis_id" field.
+func (_u *HcmPerHandoffUpdate) SetPaidBasisID(v int64) *HcmPerHandoffUpdate {
+	_u.mutation.ResetPaidBasisID()
+	_u.mutation.SetPaidBasisID(v)
+	return _u
+}
+
+// SetNillablePaidBasisID sets the "paid_basis_id" field if the given value is not nil.
+func (_u *HcmPerHandoffUpdate) SetNillablePaidBasisID(v *int64) *HcmPerHandoffUpdate {
+	if v != nil {
+		_u.SetPaidBasisID(*v)
+	}
+	return _u
+}
+
+// AddPaidBasisID adds value to the "paid_basis_id" field.
+func (_u *HcmPerHandoffUpdate) AddPaidBasisID(v int64) *HcmPerHandoffUpdate {
+	_u.mutation.AddPaidBasisID(v)
+	return _u
+}
+
+// ClearPaidBasisID clears the value of the "paid_basis_id" field.
+func (_u *HcmPerHandoffUpdate) ClearPaidBasisID() *HcmPerHandoffUpdate {
+	_u.mutation.ClearPaidBasisID()
+	return _u
+}
+
 // Mutation returns the HcmPerHandoffMutation object of the builder.
 func (_u *HcmPerHandoffUpdate) Mutation() *HcmPerHandoffMutation {
 	return _u.mutation
@@ -438,6 +506,21 @@ func (_u *HcmPerHandoffUpdate) check() error {
 			return &ValidationError{Name: "attempt", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.attempt": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.FormatCode(); ok {
+		if err := hcmperhandoff.FormatCodeValidator(v); err != nil {
+			return &ValidationError{Name: "format_code", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.format_code": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.FollowupID(); ok {
+		if err := hcmperhandoff.FollowupIDValidator(v); err != nil {
+			return &ValidationError{Name: "followup_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.followup_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.PaidBasisID(); ok {
+		if err := hcmperhandoff.PaidBasisIDValidator(v); err != nil {
+			return &ValidationError{Name: "paid_basis_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.paid_basis_id": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -539,6 +622,27 @@ func (_u *HcmPerHandoffUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	}
 	if _u.mutation.NextCheckAtCleared() {
 		_spec.ClearField(hcmperhandoff.FieldNextCheckAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FormatCode(); ok {
+		_spec.SetField(hcmperhandoff.FieldFormatCode, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.FollowupID(); ok {
+		_spec.SetField(hcmperhandoff.FieldFollowupID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedFollowupID(); ok {
+		_spec.AddField(hcmperhandoff.FieldFollowupID, field.TypeInt64, value)
+	}
+	if _u.mutation.FollowupIDCleared() {
+		_spec.ClearField(hcmperhandoff.FieldFollowupID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.PaidBasisID(); ok {
+		_spec.SetField(hcmperhandoff.FieldPaidBasisID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedPaidBasisID(); ok {
+		_spec.AddField(hcmperhandoff.FieldPaidBasisID, field.TypeInt64, value)
+	}
+	if _u.mutation.PaidBasisIDCleared() {
+		_spec.ClearField(hcmperhandoff.FieldPaidBasisID, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -858,6 +962,74 @@ func (_u *HcmPerHandoffUpdateOne) ClearNextCheckAt() *HcmPerHandoffUpdateOne {
 	return _u
 }
 
+// SetFormatCode sets the "format_code" field.
+func (_u *HcmPerHandoffUpdateOne) SetFormatCode(v string) *HcmPerHandoffUpdateOne {
+	_u.mutation.SetFormatCode(v)
+	return _u
+}
+
+// SetNillableFormatCode sets the "format_code" field if the given value is not nil.
+func (_u *HcmPerHandoffUpdateOne) SetNillableFormatCode(v *string) *HcmPerHandoffUpdateOne {
+	if v != nil {
+		_u.SetFormatCode(*v)
+	}
+	return _u
+}
+
+// SetFollowupID sets the "followup_id" field.
+func (_u *HcmPerHandoffUpdateOne) SetFollowupID(v int64) *HcmPerHandoffUpdateOne {
+	_u.mutation.ResetFollowupID()
+	_u.mutation.SetFollowupID(v)
+	return _u
+}
+
+// SetNillableFollowupID sets the "followup_id" field if the given value is not nil.
+func (_u *HcmPerHandoffUpdateOne) SetNillableFollowupID(v *int64) *HcmPerHandoffUpdateOne {
+	if v != nil {
+		_u.SetFollowupID(*v)
+	}
+	return _u
+}
+
+// AddFollowupID adds value to the "followup_id" field.
+func (_u *HcmPerHandoffUpdateOne) AddFollowupID(v int64) *HcmPerHandoffUpdateOne {
+	_u.mutation.AddFollowupID(v)
+	return _u
+}
+
+// ClearFollowupID clears the value of the "followup_id" field.
+func (_u *HcmPerHandoffUpdateOne) ClearFollowupID() *HcmPerHandoffUpdateOne {
+	_u.mutation.ClearFollowupID()
+	return _u
+}
+
+// SetPaidBasisID sets the "paid_basis_id" field.
+func (_u *HcmPerHandoffUpdateOne) SetPaidBasisID(v int64) *HcmPerHandoffUpdateOne {
+	_u.mutation.ResetPaidBasisID()
+	_u.mutation.SetPaidBasisID(v)
+	return _u
+}
+
+// SetNillablePaidBasisID sets the "paid_basis_id" field if the given value is not nil.
+func (_u *HcmPerHandoffUpdateOne) SetNillablePaidBasisID(v *int64) *HcmPerHandoffUpdateOne {
+	if v != nil {
+		_u.SetPaidBasisID(*v)
+	}
+	return _u
+}
+
+// AddPaidBasisID adds value to the "paid_basis_id" field.
+func (_u *HcmPerHandoffUpdateOne) AddPaidBasisID(v int64) *HcmPerHandoffUpdateOne {
+	_u.mutation.AddPaidBasisID(v)
+	return _u
+}
+
+// ClearPaidBasisID clears the value of the "paid_basis_id" field.
+func (_u *HcmPerHandoffUpdateOne) ClearPaidBasisID() *HcmPerHandoffUpdateOne {
+	_u.mutation.ClearPaidBasisID()
+	return _u
+}
+
 // Mutation returns the HcmPerHandoffMutation object of the builder.
 func (_u *HcmPerHandoffUpdateOne) Mutation() *HcmPerHandoffMutation {
 	return _u.mutation
@@ -984,6 +1156,21 @@ func (_u *HcmPerHandoffUpdateOne) check() error {
 			return &ValidationError{Name: "attempt", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.attempt": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.FormatCode(); ok {
+		if err := hcmperhandoff.FormatCodeValidator(v); err != nil {
+			return &ValidationError{Name: "format_code", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.format_code": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.FollowupID(); ok {
+		if err := hcmperhandoff.FollowupIDValidator(v); err != nil {
+			return &ValidationError{Name: "followup_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.followup_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.PaidBasisID(); ok {
+		if err := hcmperhandoff.PaidBasisIDValidator(v); err != nil {
+			return &ValidationError{Name: "paid_basis_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.paid_basis_id": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -1102,6 +1289,27 @@ func (_u *HcmPerHandoffUpdateOne) sqlSave(ctx context.Context) (_node *HcmPerHan
 	}
 	if _u.mutation.NextCheckAtCleared() {
 		_spec.ClearField(hcmperhandoff.FieldNextCheckAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.FormatCode(); ok {
+		_spec.SetField(hcmperhandoff.FieldFormatCode, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.FollowupID(); ok {
+		_spec.SetField(hcmperhandoff.FieldFollowupID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedFollowupID(); ok {
+		_spec.AddField(hcmperhandoff.FieldFollowupID, field.TypeInt64, value)
+	}
+	if _u.mutation.FollowupIDCleared() {
+		_spec.ClearField(hcmperhandoff.FieldFollowupID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.PaidBasisID(); ok {
+		_spec.SetField(hcmperhandoff.FieldPaidBasisID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedPaidBasisID(); ok {
+		_spec.AddField(hcmperhandoff.FieldPaidBasisID, field.TypeInt64, value)
+	}
+	if _u.mutation.PaidBasisIDCleared() {
+		_spec.ClearField(hcmperhandoff.FieldPaidBasisID, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmPerHandoff{config: _u.config}

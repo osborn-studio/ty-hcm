@@ -49,7 +49,9 @@ type HcmPerEmployment struct {
 	// 最新生效事件
 	LastEventID int64 `json:"last_event_id,omitempty"`
 	// 真实入职日
-	HiredOn      *time.Time `json:"hired_on,omitempty"`
+	HiredOn *time.Time `json:"hired_on,omitempty"`
+	// 原始报到键
+	EpisodeKey   *string `json:"episode_key,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -60,7 +62,7 @@ func (*HcmPerEmployment) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case hcmperemployment.FieldID, hcmperemployment.FieldTenantID, hcmperemployment.FieldOriginBookID, hcmperemployment.FieldRevisionID, hcmperemployment.FieldVersion, hcmperemployment.FieldPersonID, hcmperemployment.FieldLastEventID:
 			values[i] = new(sql.NullInt64)
-		case hcmperemployment.FieldEmploymentNo, hcmperemployment.FieldEmployerKey, hcmperemployment.FieldRelationKind, hcmperemployment.FieldRelationProof, hcmperemployment.FieldExitRef:
+		case hcmperemployment.FieldEmploymentNo, hcmperemployment.FieldEmployerKey, hcmperemployment.FieldRelationKind, hcmperemployment.FieldRelationProof, hcmperemployment.FieldExitRef, hcmperemployment.FieldEpisodeKey:
 			values[i] = new(sql.NullString)
 		case hcmperemployment.FieldCreatedAt, hcmperemployment.FieldValidFrom, hcmperemployment.FieldValidUntil, hcmperemployment.FieldUpdatedAt, hcmperemployment.FieldHiredOn:
 			values[i] = new(sql.NullTime)
@@ -184,6 +186,13 @@ func (_m *HcmPerEmployment) assignValues(columns []string, values []any) error {
 				_m.HiredOn = new(time.Time)
 				*_m.HiredOn = value.Time
 			}
+		case hcmperemployment.FieldEpisodeKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field episode_key", values[i])
+			} else if value.Valid {
+				_m.EpisodeKey = new(string)
+				*_m.EpisodeKey = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -272,6 +281,11 @@ func (_m *HcmPerEmployment) String() string {
 	if v := _m.HiredOn; v != nil {
 		builder.WriteString("hired_on=")
 		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.EpisodeKey; v != nil {
+		builder.WriteString("episode_key=")
+		builder.WriteString(*v)
 	}
 	builder.WriteByte(')')
 	return builder.String()

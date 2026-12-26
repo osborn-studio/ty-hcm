@@ -54,6 +54,10 @@ type Tx struct {
 	HcmPerActivation *HcmPerActivationClient
 	// HcmPerArchiveMap is the client for interacting with the HcmPerArchiveMap builders.
 	HcmPerArchiveMap *HcmPerArchiveMapClient
+	// HcmPerArrival is the client for interacting with the HcmPerArrival builders.
+	HcmPerArrival *HcmPerArrivalClient
+	// HcmPerArrivalCheck is the client for interacting with the HcmPerArrivalCheck builders.
+	HcmPerArrivalCheck *HcmPerArrivalCheckClient
 	// HcmPerArtifact is the client for interacting with the HcmPerArtifact builders.
 	HcmPerArtifact *HcmPerArtifactClient
 	// HcmPerAsset is the client for interacting with the HcmPerAsset builders.
@@ -70,6 +74,10 @@ type Tx struct {
 	HcmPerClaim *HcmPerClaimClient
 	// HcmPerCounter is the client for interacting with the HcmPerCounter builders.
 	HcmPerCounter *HcmPerCounterClient
+	// HcmPerDecision is the client for interacting with the HcmPerDecision builders.
+	HcmPerDecision *HcmPerDecisionClient
+	// HcmPerDelivery is the client for interacting with the HcmPerDelivery builders.
+	HcmPerDelivery *HcmPerDeliveryClient
 	// HcmPerDocket is the client for interacting with the HcmPerDocket builders.
 	HcmPerDocket *HcmPerDocketClient
 	// HcmPerEffect is the client for interacting with the HcmPerEffect builders.
@@ -82,8 +90,14 @@ type Tx struct {
 	HcmPerEvidence *HcmPerEvidenceClient
 	// HcmPerExclusion is the client for interacting with the HcmPerExclusion builders.
 	HcmPerExclusion *HcmPerExclusionClient
+	// HcmPerExitCurrent is the client for interacting with the HcmPerExitCurrent builders.
+	HcmPerExitCurrent *HcmPerExitCurrentClient
 	// HcmPerFieldPolicy is the client for interacting with the HcmPerFieldPolicy builders.
 	HcmPerFieldPolicy *HcmPerFieldPolicyClient
+	// HcmPerFollowup is the client for interacting with the HcmPerFollowup builders.
+	HcmPerFollowup *HcmPerFollowupClient
+	// HcmPerGrantBasis is the client for interacting with the HcmPerGrantBasis builders.
+	HcmPerGrantBasis *HcmPerGrantBasisClient
 	// HcmPerGroup is the client for interacting with the HcmPerGroup builders.
 	HcmPerGroup *HcmPerGroupClient
 	// HcmPerHandoff is the client for interacting with the HcmPerHandoff builders.
@@ -94,6 +108,8 @@ type Tx struct {
 	HcmPerIdentifier *HcmPerIdentifierClient
 	// HcmPerImportLine is the client for interacting with the HcmPerImportLine builders.
 	HcmPerImportLine *HcmPerImportLineClient
+	// HcmPerInstruction is the client for interacting with the HcmPerInstruction builders.
+	HcmPerInstruction *HcmPerInstructionClient
 	// HcmPerInvolvement is the client for interacting with the HcmPerInvolvement builders.
 	HcmPerInvolvement *HcmPerInvolvementClient
 	// HcmPerItem is the client for interacting with the HcmPerItem builders.
@@ -346,6 +362,8 @@ func (tx *Tx) init() {
 	tx.HcmPerAccessLink = NewHcmPerAccessLinkClient(tx.config)
 	tx.HcmPerActivation = NewHcmPerActivationClient(tx.config)
 	tx.HcmPerArchiveMap = NewHcmPerArchiveMapClient(tx.config)
+	tx.HcmPerArrival = NewHcmPerArrivalClient(tx.config)
+	tx.HcmPerArrivalCheck = NewHcmPerArrivalCheckClient(tx.config)
 	tx.HcmPerArtifact = NewHcmPerArtifactClient(tx.config)
 	tx.HcmPerAsset = NewHcmPerAssetClient(tx.config)
 	tx.HcmPerBasis = NewHcmPerBasisClient(tx.config)
@@ -354,18 +372,24 @@ func (tx *Tx) init() {
 	tx.HcmPerChange = NewHcmPerChangeClient(tx.config)
 	tx.HcmPerClaim = NewHcmPerClaimClient(tx.config)
 	tx.HcmPerCounter = NewHcmPerCounterClient(tx.config)
+	tx.HcmPerDecision = NewHcmPerDecisionClient(tx.config)
+	tx.HcmPerDelivery = NewHcmPerDeliveryClient(tx.config)
 	tx.HcmPerDocket = NewHcmPerDocketClient(tx.config)
 	tx.HcmPerEffect = NewHcmPerEffectClient(tx.config)
 	tx.HcmPerEmployment = NewHcmPerEmploymentClient(tx.config)
 	tx.HcmPerEntryAccess = NewHcmPerEntryAccessClient(tx.config)
 	tx.HcmPerEvidence = NewHcmPerEvidenceClient(tx.config)
 	tx.HcmPerExclusion = NewHcmPerExclusionClient(tx.config)
+	tx.HcmPerExitCurrent = NewHcmPerExitCurrentClient(tx.config)
 	tx.HcmPerFieldPolicy = NewHcmPerFieldPolicyClient(tx.config)
+	tx.HcmPerFollowup = NewHcmPerFollowupClient(tx.config)
+	tx.HcmPerGrantBasis = NewHcmPerGrantBasisClient(tx.config)
 	tx.HcmPerGroup = NewHcmPerGroupClient(tx.config)
 	tx.HcmPerHandoff = NewHcmPerHandoffClient(tx.config)
 	tx.HcmPerHold = NewHcmPerHoldClient(tx.config)
 	tx.HcmPerIdentifier = NewHcmPerIdentifierClient(tx.config)
 	tx.HcmPerImportLine = NewHcmPerImportLineClient(tx.config)
+	tx.HcmPerInstruction = NewHcmPerInstructionClient(tx.config)
 	tx.HcmPerInvolvement = NewHcmPerInvolvementClient(tx.config)
 	tx.HcmPerItem = NewHcmPerItemClient(tx.config)
 	tx.HcmPerNote = NewHcmPerNoteClient(tx.config)

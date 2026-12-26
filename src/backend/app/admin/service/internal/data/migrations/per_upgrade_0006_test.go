@@ -15,6 +15,7 @@ import (
 
 // withoutPeriods6 在独立副本剥离本组新增表列与反查索引。
 func withoutPeriods6(tables []*schema.Table) []*schema.Table {
+	tables = withoutActions7(tables)
 	cols := periodColumns6()
 	// 逐表排除本版新增列和反查索引。
 	for _, tb := range tables {

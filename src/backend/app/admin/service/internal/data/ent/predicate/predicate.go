@@ -69,6 +69,12 @@ type HcmPerActivation func(*sql.Selector)
 // HcmPerArchiveMap is the predicate function for hcmperarchivemap builders.
 type HcmPerArchiveMap func(*sql.Selector)
 
+// HcmPerArrival is the predicate function for hcmperarrival builders.
+type HcmPerArrival func(*sql.Selector)
+
+// HcmPerArrivalCheck is the predicate function for hcmperarrivalcheck builders.
+type HcmPerArrivalCheck func(*sql.Selector)
+
 // HcmPerArtifact is the predicate function for hcmperartifact builders.
 type HcmPerArtifact func(*sql.Selector)
 
@@ -93,6 +99,12 @@ type HcmPerClaim func(*sql.Selector)
 // HcmPerCounter is the predicate function for hcmpercounter builders.
 type HcmPerCounter func(*sql.Selector)
 
+// HcmPerDecision is the predicate function for hcmperdecision builders.
+type HcmPerDecision func(*sql.Selector)
+
+// HcmPerDelivery is the predicate function for hcmperdelivery builders.
+type HcmPerDelivery func(*sql.Selector)
+
 // HcmPerDocket is the predicate function for hcmperdocket builders.
 type HcmPerDocket func(*sql.Selector)
 
@@ -111,8 +123,17 @@ type HcmPerEvidence func(*sql.Selector)
 // HcmPerExclusion is the predicate function for hcmperexclusion builders.
 type HcmPerExclusion func(*sql.Selector)
 
+// HcmPerExitCurrent is the predicate function for hcmperexitcurrent builders.
+type HcmPerExitCurrent func(*sql.Selector)
+
 // HcmPerFieldPolicy is the predicate function for hcmperfieldpolicy builders.
 type HcmPerFieldPolicy func(*sql.Selector)
+
+// HcmPerFollowup is the predicate function for hcmperfollowup builders.
+type HcmPerFollowup func(*sql.Selector)
+
+// HcmPerGrantBasis is the predicate function for hcmpergrantbasis builders.
+type HcmPerGrantBasis func(*sql.Selector)
 
 // HcmPerGroup is the predicate function for hcmpergroup builders.
 type HcmPerGroup func(*sql.Selector)
@@ -128,6 +149,9 @@ type HcmPerIdentifier func(*sql.Selector)
 
 // HcmPerImportLine is the predicate function for hcmperimportline builders.
 type HcmPerImportLine func(*sql.Selector)
+
+// HcmPerInstruction is the predicate function for hcmperinstruction builders.
+type HcmPerInstruction func(*sql.Selector)
 
 // HcmPerInvolvement is the predicate function for hcmperinvolvement builders.
 type HcmPerInvolvement func(*sql.Selector)

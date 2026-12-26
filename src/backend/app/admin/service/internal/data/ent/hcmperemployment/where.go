@@ -134,6 +134,11 @@ func HiredOn(v time.Time) predicate.HcmPerEmployment {
 	return predicate.HcmPerEmployment(sql.FieldEQ(FieldHiredOn, v))
 }
 
+// EpisodeKey applies equality check predicate on the "episode_key" field. It's identical to EpisodeKeyEQ.
+func EpisodeKey(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldEQ(FieldEpisodeKey, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerEmployment {
 	return predicate.HcmPerEmployment(sql.FieldEQ(FieldCreatedAt, v))
@@ -927,6 +932,81 @@ func HiredOnIsNil() predicate.HcmPerEmployment {
 // HiredOnNotNil applies the NotNil predicate on the "hired_on" field.
 func HiredOnNotNil() predicate.HcmPerEmployment {
 	return predicate.HcmPerEmployment(sql.FieldNotNull(FieldHiredOn))
+}
+
+// EpisodeKeyEQ applies the EQ predicate on the "episode_key" field.
+func EpisodeKeyEQ(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldEQ(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyNEQ applies the NEQ predicate on the "episode_key" field.
+func EpisodeKeyNEQ(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldNEQ(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyIn applies the In predicate on the "episode_key" field.
+func EpisodeKeyIn(vs ...string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldIn(FieldEpisodeKey, vs...))
+}
+
+// EpisodeKeyNotIn applies the NotIn predicate on the "episode_key" field.
+func EpisodeKeyNotIn(vs ...string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldNotIn(FieldEpisodeKey, vs...))
+}
+
+// EpisodeKeyGT applies the GT predicate on the "episode_key" field.
+func EpisodeKeyGT(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldGT(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyGTE applies the GTE predicate on the "episode_key" field.
+func EpisodeKeyGTE(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldGTE(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyLT applies the LT predicate on the "episode_key" field.
+func EpisodeKeyLT(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldLT(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyLTE applies the LTE predicate on the "episode_key" field.
+func EpisodeKeyLTE(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldLTE(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyContains applies the Contains predicate on the "episode_key" field.
+func EpisodeKeyContains(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldContains(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyHasPrefix applies the HasPrefix predicate on the "episode_key" field.
+func EpisodeKeyHasPrefix(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldHasPrefix(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyHasSuffix applies the HasSuffix predicate on the "episode_key" field.
+func EpisodeKeyHasSuffix(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldHasSuffix(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyIsNil applies the IsNil predicate on the "episode_key" field.
+func EpisodeKeyIsNil() predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldIsNull(FieldEpisodeKey))
+}
+
+// EpisodeKeyNotNil applies the NotNil predicate on the "episode_key" field.
+func EpisodeKeyNotNil() predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldNotNull(FieldEpisodeKey))
+}
+
+// EpisodeKeyEqualFold applies the EqualFold predicate on the "episode_key" field.
+func EpisodeKeyEqualFold(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldEqualFold(FieldEpisodeKey, v))
+}
+
+// EpisodeKeyContainsFold applies the ContainsFold predicate on the "episode_key" field.
+func EpisodeKeyContainsFold(v string) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldContainsFold(FieldEpisodeKey, v))
 }
 
 // And groups predicates with the AND operator between them.

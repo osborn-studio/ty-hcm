@@ -45,6 +45,8 @@ const (
 	FieldLastEventID = "last_event_id"
 	// FieldHiredOn holds the string denoting the hired_on field in the database.
 	FieldHiredOn = "hired_on"
+	// FieldEpisodeKey holds the string denoting the episode_key field in the database.
+	FieldEpisodeKey = "episode_key"
 	// Table holds the table name of the hcmperemployment in the database.
 	Table = "hcm_per_employment"
 )
@@ -68,6 +70,7 @@ var Columns = []string{
 	FieldExitRef,
 	FieldLastEventID,
 	FieldHiredOn,
+	FieldEpisodeKey,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -111,6 +114,8 @@ var (
 	ExitRefValidator func(string) error
 	// LastEventIDValidator is a validator for the "last_event_id" field. It is called by the builders before save.
 	LastEventIDValidator func(int64) error
+	// EpisodeKeyValidator is a validator for the "episode_key" field. It is called by the builders before save.
+	EpisodeKeyValidator func(string) error
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )
@@ -201,4 +206,9 @@ func ByLastEventID(opts ...sql.OrderTermOption) OrderOption {
 // ByHiredOn orders the results by the hired_on field.
 func ByHiredOn(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldHiredOn, opts...).ToFunc()
+}
+
+// ByEpisodeKey orders the results by the episode_key field.
+func ByEpisodeKey(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEpisodeKey, opts...).ToFunc()
 }

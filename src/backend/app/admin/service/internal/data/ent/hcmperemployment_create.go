@@ -164,6 +164,20 @@ func (_c *HcmPerEmploymentCreate) SetNillableHiredOn(v *time.Time) *HcmPerEmploy
 	return _c
 }
 
+// SetEpisodeKey sets the "episode_key" field.
+func (_c *HcmPerEmploymentCreate) SetEpisodeKey(v string) *HcmPerEmploymentCreate {
+	_c.mutation.SetEpisodeKey(v)
+	return _c
+}
+
+// SetNillableEpisodeKey sets the "episode_key" field if the given value is not nil.
+func (_c *HcmPerEmploymentCreate) SetNillableEpisodeKey(v *string) *HcmPerEmploymentCreate {
+	if v != nil {
+		_c.SetEpisodeKey(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmPerEmploymentCreate) SetID(v int64) *HcmPerEmploymentCreate {
 	_c.mutation.SetID(v)
@@ -309,6 +323,11 @@ func (_c *HcmPerEmploymentCreate) check() error {
 			return &ValidationError{Name: "last_event_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerEmployment.last_event_id": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.EpisodeKey(); ok {
+		if err := hcmperemployment.EpisodeKeyValidator(v); err != nil {
+			return &ValidationError{Name: "episode_key", err: fmt.Errorf(`ent: validator failed for field "HcmPerEmployment.episode_key": %w`, err)}
+		}
+	}
 	if v, ok := _c.mutation.ID(); ok {
 		if err := hcmperemployment.IDValidator(v); err != nil {
 			return &ValidationError{Name: "id", err: fmt.Errorf(`ent: validator failed for field "HcmPerEmployment.id": %w`, err)}
@@ -409,6 +428,10 @@ func (_c *HcmPerEmploymentCreate) createSpec() (*HcmPerEmployment, *sqlgraph.Cre
 	if value, ok := _c.mutation.HiredOn(); ok {
 		_spec.SetField(hcmperemployment.FieldHiredOn, field.TypeTime, value)
 		_node.HiredOn = &value
+	}
+	if value, ok := _c.mutation.EpisodeKey(); ok {
+		_spec.SetField(hcmperemployment.FieldEpisodeKey, field.TypeString, value)
+		_node.EpisodeKey = &value
 	}
 	return _node, _spec
 }

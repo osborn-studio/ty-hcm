@@ -144,6 +144,21 @@ func NextCheckAt(v time.Time) predicate.HcmPerHandoff {
 	return predicate.HcmPerHandoff(sql.FieldEQ(FieldNextCheckAt, v))
 }
 
+// FormatCode applies equality check predicate on the "format_code" field. It's identical to FormatCodeEQ.
+func FormatCode(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldEQ(FieldFormatCode, v))
+}
+
+// FollowupID applies equality check predicate on the "followup_id" field. It's identical to FollowupIDEQ.
+func FollowupID(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldEQ(FieldFollowupID, v))
+}
+
+// PaidBasisID applies equality check predicate on the "paid_basis_id" field. It's identical to PaidBasisIDEQ.
+func PaidBasisID(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldEQ(FieldPaidBasisID, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerHandoff {
 	return predicate.HcmPerHandoff(sql.FieldEQ(FieldCreatedAt, v))
@@ -1102,6 +1117,171 @@ func NextCheckAtIsNil() predicate.HcmPerHandoff {
 // NextCheckAtNotNil applies the NotNil predicate on the "next_check_at" field.
 func NextCheckAtNotNil() predicate.HcmPerHandoff {
 	return predicate.HcmPerHandoff(sql.FieldNotNull(FieldNextCheckAt))
+}
+
+// FormatCodeEQ applies the EQ predicate on the "format_code" field.
+func FormatCodeEQ(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldEQ(FieldFormatCode, v))
+}
+
+// FormatCodeNEQ applies the NEQ predicate on the "format_code" field.
+func FormatCodeNEQ(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNEQ(FieldFormatCode, v))
+}
+
+// FormatCodeIn applies the In predicate on the "format_code" field.
+func FormatCodeIn(vs ...string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldIn(FieldFormatCode, vs...))
+}
+
+// FormatCodeNotIn applies the NotIn predicate on the "format_code" field.
+func FormatCodeNotIn(vs ...string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNotIn(FieldFormatCode, vs...))
+}
+
+// FormatCodeGT applies the GT predicate on the "format_code" field.
+func FormatCodeGT(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldGT(FieldFormatCode, v))
+}
+
+// FormatCodeGTE applies the GTE predicate on the "format_code" field.
+func FormatCodeGTE(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldGTE(FieldFormatCode, v))
+}
+
+// FormatCodeLT applies the LT predicate on the "format_code" field.
+func FormatCodeLT(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldLT(FieldFormatCode, v))
+}
+
+// FormatCodeLTE applies the LTE predicate on the "format_code" field.
+func FormatCodeLTE(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldLTE(FieldFormatCode, v))
+}
+
+// FormatCodeContains applies the Contains predicate on the "format_code" field.
+func FormatCodeContains(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldContains(FieldFormatCode, v))
+}
+
+// FormatCodeHasPrefix applies the HasPrefix predicate on the "format_code" field.
+func FormatCodeHasPrefix(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldHasPrefix(FieldFormatCode, v))
+}
+
+// FormatCodeHasSuffix applies the HasSuffix predicate on the "format_code" field.
+func FormatCodeHasSuffix(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldHasSuffix(FieldFormatCode, v))
+}
+
+// FormatCodeEqualFold applies the EqualFold predicate on the "format_code" field.
+func FormatCodeEqualFold(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldEqualFold(FieldFormatCode, v))
+}
+
+// FormatCodeContainsFold applies the ContainsFold predicate on the "format_code" field.
+func FormatCodeContainsFold(v string) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldContainsFold(FieldFormatCode, v))
+}
+
+// FollowupIDEQ applies the EQ predicate on the "followup_id" field.
+func FollowupIDEQ(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldEQ(FieldFollowupID, v))
+}
+
+// FollowupIDNEQ applies the NEQ predicate on the "followup_id" field.
+func FollowupIDNEQ(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNEQ(FieldFollowupID, v))
+}
+
+// FollowupIDIn applies the In predicate on the "followup_id" field.
+func FollowupIDIn(vs ...int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldIn(FieldFollowupID, vs...))
+}
+
+// FollowupIDNotIn applies the NotIn predicate on the "followup_id" field.
+func FollowupIDNotIn(vs ...int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNotIn(FieldFollowupID, vs...))
+}
+
+// FollowupIDGT applies the GT predicate on the "followup_id" field.
+func FollowupIDGT(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldGT(FieldFollowupID, v))
+}
+
+// FollowupIDGTE applies the GTE predicate on the "followup_id" field.
+func FollowupIDGTE(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldGTE(FieldFollowupID, v))
+}
+
+// FollowupIDLT applies the LT predicate on the "followup_id" field.
+func FollowupIDLT(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldLT(FieldFollowupID, v))
+}
+
+// FollowupIDLTE applies the LTE predicate on the "followup_id" field.
+func FollowupIDLTE(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldLTE(FieldFollowupID, v))
+}
+
+// FollowupIDIsNil applies the IsNil predicate on the "followup_id" field.
+func FollowupIDIsNil() predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldIsNull(FieldFollowupID))
+}
+
+// FollowupIDNotNil applies the NotNil predicate on the "followup_id" field.
+func FollowupIDNotNil() predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNotNull(FieldFollowupID))
+}
+
+// PaidBasisIDEQ applies the EQ predicate on the "paid_basis_id" field.
+func PaidBasisIDEQ(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldEQ(FieldPaidBasisID, v))
+}
+
+// PaidBasisIDNEQ applies the NEQ predicate on the "paid_basis_id" field.
+func PaidBasisIDNEQ(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNEQ(FieldPaidBasisID, v))
+}
+
+// PaidBasisIDIn applies the In predicate on the "paid_basis_id" field.
+func PaidBasisIDIn(vs ...int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldIn(FieldPaidBasisID, vs...))
+}
+
+// PaidBasisIDNotIn applies the NotIn predicate on the "paid_basis_id" field.
+func PaidBasisIDNotIn(vs ...int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNotIn(FieldPaidBasisID, vs...))
+}
+
+// PaidBasisIDGT applies the GT predicate on the "paid_basis_id" field.
+func PaidBasisIDGT(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldGT(FieldPaidBasisID, v))
+}
+
+// PaidBasisIDGTE applies the GTE predicate on the "paid_basis_id" field.
+func PaidBasisIDGTE(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldGTE(FieldPaidBasisID, v))
+}
+
+// PaidBasisIDLT applies the LT predicate on the "paid_basis_id" field.
+func PaidBasisIDLT(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldLT(FieldPaidBasisID, v))
+}
+
+// PaidBasisIDLTE applies the LTE predicate on the "paid_basis_id" field.
+func PaidBasisIDLTE(v int64) predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldLTE(FieldPaidBasisID, v))
+}
+
+// PaidBasisIDIsNil applies the IsNil predicate on the "paid_basis_id" field.
+func PaidBasisIDIsNil() predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldIsNull(FieldPaidBasisID))
+}
+
+// PaidBasisIDNotNil applies the NotNil predicate on the "paid_basis_id" field.
+func PaidBasisIDNotNil() predicate.HcmPerHandoff {
+	return predicate.HcmPerHandoff(sql.FieldNotNull(FieldPaidBasisID))
 }
 
 // And groups predicates with the AND operator between them.

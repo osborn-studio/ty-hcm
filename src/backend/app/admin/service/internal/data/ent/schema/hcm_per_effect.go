@@ -141,13 +141,14 @@ func (HcmPerHandoff) Annotations() []schema.Annotation {
 // Fields 工作项只保存受控明细引用，补差另立指令并关联原项。
 func (HcmPerHandoff) Fields() []ent.Field {
 	cols := append(hcmBookFields(), hcmVersioned()...)
-	return append(cols,
+	cols = append(cols,
 		field.Int64("revision_id").Positive().Immutable().Comment("业务修订"),
 		field.Int64("employment_id").Positive().Optional().Nillable().Comment("目标雇佣"),
 		hcmText("kind", "交接对象", 24),
 		hcmText("source_item", "来源项目", 128),
 		hcmText("period_key", "业务期间", 64),
 		hcmText("owner_key", "责任人或受控队列", 64),
+		// 重试沿用同号，回执与前件均可追溯。
 		hcmText("instruction_key", "稳定交接号", 128),
 		hcmText("state", "投递与核验状态", 24),
 		hcmText("payload_ref", "受控明细引用", 128),
@@ -156,11 +157,24 @@ func (HcmPerHandoff) Fields() []ent.Field {
 		field.Int32("attempt").NonNegative().Default(0).Comment("尝试次数"),
 		field.Time("next_check_at").Optional().Nillable().Comment("下次核验时刻"),
 	)
+	return append(cols, perHandoffFormat()...)
+}
+
+// perHandoffFormat 将逐日事项及实际单发依据分列，原月件不补写来源。
+func perHandoffFormat() []ent.Field {
+	return []ent.Field{
+		field.String("format_code").NotEmpty().MaxRuneLen(24).SchemaType(hcmVarchar(24)).Default("LEGACY").Comment("月件或逐日格式"),
+		perOptionalRef("followup_id", "逐日来源事项"),
+		perOptionalRef("paid_basis_id", "已确认的实际单发依据"),
+	}
 }
 
 // Indexes 同一指令只确认一笔业务义务，一个修订不能换号重复投递。
 func (HcmPerHandoff) Indexes() []ent.Index {
-	return append(hcmBookIndexes(),
+	return append(perBookRefs("handoff", "paid_basis_id"),
+		hcmUniqueWhere("ux_per_handoff_followup", "followup_id IS NOT NULL", "tenant_id", "followup_id"),
+		hcmUniqueWhere("ux_per_handoff_prior", "format_code = 'PER_DAY' AND prior_id IS NOT NULL", "tenant_id", "book_id", "prior_id"),
+		index.Fields("tenant_id", "book_id", "employment_id", "period_key", "kind").StorageKey("ix_per_handoff_period"),
 		index.Fields("tenant_id", "instruction_key").Unique().StorageKey("ux_per_handoff_number"),
 		index.Fields("tenant_id", "book_id", "revision_id", "kind", "source_item", "period_key").Unique().StorageKey("ux_per_handoff_item"),
 		index.Fields("tenant_id", "book_id", "state", "next_check_at", "id").StorageKey("ix_per_handoff_check"),

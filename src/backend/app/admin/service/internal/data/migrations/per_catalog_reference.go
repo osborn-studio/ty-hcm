@@ -12,3 +12,6 @@ const per0005TrustedFingerprint = "acb8726276aa204876e9e7d218228fcf4f098adb5f023
 
 // per0006TrustedFingerprint 期间扩展保留三列席位键，空库和升级重装同构。
 const per0006TrustedFingerprint = "716e62418b9f740226b3711ef3f58afb09e9fb12bf1463c448e8a2f366f4c2fd"
+
+// per0007TrustedFingerprint 报到交接扩展的新装、重复安装和旧版升级应同构。
+const per0007TrustedFingerprint = "d78e7db62276838e20ae4caace70cc8086ac3ee9eeb23c24e184021fb52405ba"

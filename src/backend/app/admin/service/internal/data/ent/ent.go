@@ -27,6 +27,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperactivation"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarchivemap"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperartifact"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
@@ -35,18 +37,24 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperchange"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfieldpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhold"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernote"
@@ -184,6 +192,8 @@ func checkColumn(t, c string) error {
 			hcmperaccesslink.Table:   hcmperaccesslink.ValidColumn,
 			hcmperactivation.Table:   hcmperactivation.ValidColumn,
 			hcmperarchivemap.Table:   hcmperarchivemap.ValidColumn,
+			hcmperarrival.Table:      hcmperarrival.ValidColumn,
+			hcmperarrivalcheck.Table: hcmperarrivalcheck.ValidColumn,
 			hcmperartifact.Table:     hcmperartifact.ValidColumn,
 			hcmperasset.Table:        hcmperasset.ValidColumn,
 			hcmperbasis.Table:        hcmperbasis.ValidColumn,
@@ -192,18 +202,24 @@ func checkColumn(t, c string) error {
 			hcmperchange.Table:       hcmperchange.ValidColumn,
 			hcmperclaim.Table:        hcmperclaim.ValidColumn,
 			hcmpercounter.Table:      hcmpercounter.ValidColumn,
+			hcmperdecision.Table:     hcmperdecision.ValidColumn,
+			hcmperdelivery.Table:     hcmperdelivery.ValidColumn,
 			hcmperdocket.Table:       hcmperdocket.ValidColumn,
 			hcmpereffect.Table:       hcmpereffect.ValidColumn,
 			hcmperemployment.Table:   hcmperemployment.ValidColumn,
 			hcmperentryaccess.Table:  hcmperentryaccess.ValidColumn,
 			hcmperevidence.Table:     hcmperevidence.ValidColumn,
 			hcmperexclusion.Table:    hcmperexclusion.ValidColumn,
+			hcmperexitcurrent.Table:  hcmperexitcurrent.ValidColumn,
 			hcmperfieldpolicy.Table:  hcmperfieldpolicy.ValidColumn,
+			hcmperfollowup.Table:     hcmperfollowup.ValidColumn,
+			hcmpergrantbasis.Table:   hcmpergrantbasis.ValidColumn,
 			hcmpergroup.Table:        hcmpergroup.ValidColumn,
 			hcmperhandoff.Table:      hcmperhandoff.ValidColumn,
 			hcmperhold.Table:         hcmperhold.ValidColumn,
 			hcmperidentifier.Table:   hcmperidentifier.ValidColumn,
 			hcmperimportline.Table:   hcmperimportline.ValidColumn,
+			hcmperinstruction.Table:  hcmperinstruction.ValidColumn,
 			hcmperinvolvement.Table:  hcmperinvolvement.ValidColumn,
 			hcmperitem.Table:         hcmperitem.ValidColumn,
 			hcmpernote.Table:         hcmpernote.ValidColumn,

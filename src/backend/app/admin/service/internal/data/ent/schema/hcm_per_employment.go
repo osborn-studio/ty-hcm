@@ -34,6 +34,7 @@ func (HcmPerEmployment) Fields() []ent.Field {
 		hcmOptionalText("exit_ref", "离职原单", 128),
 		field.Int64("last_event_id").Positive().Comment("最新生效事件"),
 		hcmDate("hired_on", "真实入职日", true),
+		hcmOptionalText("episode_key", "原始报到键", 64),
 	)
 }
 
@@ -41,6 +42,7 @@ func (HcmPerEmployment) Fields() []ent.Field {
 func (HcmPerEmployment) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "id").Unique(),
+		hcmUniqueWhere("ux_per_employment_episode", "episode_key IS NOT NULL", "tenant_id", "episode_key"),
 		index.Fields("tenant_id", "employment_no").Unique().StorageKey("ux_per_employment_number"),
 		index.Fields("tenant_id", "employer_key", "relation_proof").Unique().StorageKey("ux_per_employment_proof"),
 		index.Fields("tenant_id", "person_id", "employer_key", "valid_from", "valid_until").StorageKey("ix_per_employment_dates"),

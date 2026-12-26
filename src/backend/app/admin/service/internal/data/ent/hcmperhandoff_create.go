@@ -192,6 +192,48 @@ func (_c *HcmPerHandoffCreate) SetNillableNextCheckAt(v *time.Time) *HcmPerHando
 	return _c
 }
 
+// SetFormatCode sets the "format_code" field.
+func (_c *HcmPerHandoffCreate) SetFormatCode(v string) *HcmPerHandoffCreate {
+	_c.mutation.SetFormatCode(v)
+	return _c
+}
+
+// SetNillableFormatCode sets the "format_code" field if the given value is not nil.
+func (_c *HcmPerHandoffCreate) SetNillableFormatCode(v *string) *HcmPerHandoffCreate {
+	if v != nil {
+		_c.SetFormatCode(*v)
+	}
+	return _c
+}
+
+// SetFollowupID sets the "followup_id" field.
+func (_c *HcmPerHandoffCreate) SetFollowupID(v int64) *HcmPerHandoffCreate {
+	_c.mutation.SetFollowupID(v)
+	return _c
+}
+
+// SetNillableFollowupID sets the "followup_id" field if the given value is not nil.
+func (_c *HcmPerHandoffCreate) SetNillableFollowupID(v *int64) *HcmPerHandoffCreate {
+	if v != nil {
+		_c.SetFollowupID(*v)
+	}
+	return _c
+}
+
+// SetPaidBasisID sets the "paid_basis_id" field.
+func (_c *HcmPerHandoffCreate) SetPaidBasisID(v int64) *HcmPerHandoffCreate {
+	_c.mutation.SetPaidBasisID(v)
+	return _c
+}
+
+// SetNillablePaidBasisID sets the "paid_basis_id" field if the given value is not nil.
+func (_c *HcmPerHandoffCreate) SetNillablePaidBasisID(v *int64) *HcmPerHandoffCreate {
+	if v != nil {
+		_c.SetPaidBasisID(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmPerHandoffCreate) SetID(v int64) *HcmPerHandoffCreate {
 	_c.mutation.SetID(v)
@@ -248,6 +290,10 @@ func (_c *HcmPerHandoffCreate) defaults() {
 	if _, ok := _c.mutation.Attempt(); !ok {
 		v := hcmperhandoff.DefaultAttempt
 		_c.mutation.SetAttempt(v)
+	}
+	if _, ok := _c.mutation.FormatCode(); !ok {
+		v := hcmperhandoff.DefaultFormatCode
+		_c.mutation.SetFormatCode(v)
 	}
 }
 
@@ -364,6 +410,24 @@ func (_c *HcmPerHandoffCreate) check() error {
 			return &ValidationError{Name: "attempt", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.attempt": %w`, err)}
 		}
 	}
+	if _, ok := _c.mutation.FormatCode(); !ok {
+		return &ValidationError{Name: "format_code", err: errors.New(`ent: missing required field "HcmPerHandoff.format_code"`)}
+	}
+	if v, ok := _c.mutation.FormatCode(); ok {
+		if err := hcmperhandoff.FormatCodeValidator(v); err != nil {
+			return &ValidationError{Name: "format_code", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.format_code": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.FollowupID(); ok {
+		if err := hcmperhandoff.FollowupIDValidator(v); err != nil {
+			return &ValidationError{Name: "followup_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.followup_id": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.PaidBasisID(); ok {
+		if err := hcmperhandoff.PaidBasisIDValidator(v); err != nil {
+			return &ValidationError{Name: "paid_basis_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.paid_basis_id": %w`, err)}
+		}
+	}
 	if v, ok := _c.mutation.ID(); ok {
 		if err := hcmperhandoff.IDValidator(v); err != nil {
 			return &ValidationError{Name: "id", err: fmt.Errorf(`ent: validator failed for field "HcmPerHandoff.id": %w`, err)}
@@ -472,6 +536,18 @@ func (_c *HcmPerHandoffCreate) createSpec() (*HcmPerHandoff, *sqlgraph.CreateSpe
 	if value, ok := _c.mutation.NextCheckAt(); ok {
 		_spec.SetField(hcmperhandoff.FieldNextCheckAt, field.TypeTime, value)
 		_node.NextCheckAt = &value
+	}
+	if value, ok := _c.mutation.FormatCode(); ok {
+		_spec.SetField(hcmperhandoff.FieldFormatCode, field.TypeString, value)
+		_node.FormatCode = value
+	}
+	if value, ok := _c.mutation.FollowupID(); ok {
+		_spec.SetField(hcmperhandoff.FieldFollowupID, field.TypeInt64, value)
+		_node.FollowupID = &value
+	}
+	if value, ok := _c.mutation.PaidBasisID(); ok {
+		_spec.SetField(hcmperhandoff.FieldPaidBasisID, field.TypeInt64, value)
+		_node.PaidBasisID = &value
 	}
 	return _node, _spec
 }

@@ -53,7 +53,13 @@ type HcmPerHandoff struct {
 	// 尝试次数
 	Attempt int32 `json:"attempt,omitempty"`
 	// 下次核验时刻
-	NextCheckAt  *time.Time `json:"next_check_at,omitempty"`
+	NextCheckAt *time.Time `json:"next_check_at,omitempty"`
+	// 月件或逐日格式
+	FormatCode string `json:"format_code,omitempty"`
+	// 逐日来源事项
+	FollowupID *int64 `json:"followup_id,omitempty"`
+	// 已确认的实际单发依据
+	PaidBasisID  *int64 `json:"paid_basis_id,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -62,9 +68,9 @@ func (*HcmPerHandoff) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case hcmperhandoff.FieldID, hcmperhandoff.FieldTenantID, hcmperhandoff.FieldBookID, hcmperhandoff.FieldVersion, hcmperhandoff.FieldRevisionID, hcmperhandoff.FieldEmploymentID, hcmperhandoff.FieldPriorID, hcmperhandoff.FieldAttempt:
+		case hcmperhandoff.FieldID, hcmperhandoff.FieldTenantID, hcmperhandoff.FieldBookID, hcmperhandoff.FieldVersion, hcmperhandoff.FieldRevisionID, hcmperhandoff.FieldEmploymentID, hcmperhandoff.FieldPriorID, hcmperhandoff.FieldAttempt, hcmperhandoff.FieldFollowupID, hcmperhandoff.FieldPaidBasisID:
 			values[i] = new(sql.NullInt64)
-		case hcmperhandoff.FieldKind, hcmperhandoff.FieldSourceItem, hcmperhandoff.FieldPeriodKey, hcmperhandoff.FieldOwnerKey, hcmperhandoff.FieldInstructionKey, hcmperhandoff.FieldState, hcmperhandoff.FieldPayloadRef, hcmperhandoff.FieldReceiptRef:
+		case hcmperhandoff.FieldKind, hcmperhandoff.FieldSourceItem, hcmperhandoff.FieldPeriodKey, hcmperhandoff.FieldOwnerKey, hcmperhandoff.FieldInstructionKey, hcmperhandoff.FieldState, hcmperhandoff.FieldPayloadRef, hcmperhandoff.FieldReceiptRef, hcmperhandoff.FieldFormatCode:
 			values[i] = new(sql.NullString)
 		case hcmperhandoff.FieldCreatedAt, hcmperhandoff.FieldUpdatedAt, hcmperhandoff.FieldNextCheckAt:
 			values[i] = new(sql.NullTime)
@@ -201,6 +207,26 @@ func (_m *HcmPerHandoff) assignValues(columns []string, values []any) error {
 				_m.NextCheckAt = new(time.Time)
 				*_m.NextCheckAt = value.Time
 			}
+		case hcmperhandoff.FieldFormatCode:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field format_code", values[i])
+			} else if value.Valid {
+				_m.FormatCode = value.String
+			}
+		case hcmperhandoff.FieldFollowupID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field followup_id", values[i])
+			} else if value.Valid {
+				_m.FollowupID = new(int64)
+				*_m.FollowupID = value.Int64
+			}
+		case hcmperhandoff.FieldPaidBasisID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field paid_basis_id", values[i])
+			} else if value.Valid {
+				_m.PaidBasisID = new(int64)
+				*_m.PaidBasisID = value.Int64
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -297,6 +323,19 @@ func (_m *HcmPerHandoff) String() string {
 	if v := _m.NextCheckAt; v != nil {
 		builder.WriteString("next_check_at=")
 		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("format_code=")
+	builder.WriteString(_m.FormatCode)
+	builder.WriteString(", ")
+	if v := _m.FollowupID; v != nil {
+		builder.WriteString("followup_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.PaidBasisID; v != nil {
+		builder.WriteString("paid_basis_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')
 	return builder.String()

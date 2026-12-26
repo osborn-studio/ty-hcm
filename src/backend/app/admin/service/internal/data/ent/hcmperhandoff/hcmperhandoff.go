@@ -49,6 +49,12 @@ const (
 	FieldAttempt = "attempt"
 	// FieldNextCheckAt holds the string denoting the next_check_at field in the database.
 	FieldNextCheckAt = "next_check_at"
+	// FieldFormatCode holds the string denoting the format_code field in the database.
+	FieldFormatCode = "format_code"
+	// FieldFollowupID holds the string denoting the followup_id field in the database.
+	FieldFollowupID = "followup_id"
+	// FieldPaidBasisID holds the string denoting the paid_basis_id field in the database.
+	FieldPaidBasisID = "paid_basis_id"
 	// Table holds the table name of the hcmperhandoff in the database.
 	Table = "hcm_per_handoff"
 )
@@ -74,6 +80,9 @@ var Columns = []string{
 	FieldPriorID,
 	FieldAttempt,
 	FieldNextCheckAt,
+	FieldFormatCode,
+	FieldFollowupID,
+	FieldPaidBasisID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -127,6 +136,14 @@ var (
 	DefaultAttempt int32
 	// AttemptValidator is a validator for the "attempt" field. It is called by the builders before save.
 	AttemptValidator func(int32) error
+	// DefaultFormatCode holds the default value on creation for the "format_code" field.
+	DefaultFormatCode string
+	// FormatCodeValidator is a validator for the "format_code" field. It is called by the builders before save.
+	FormatCodeValidator func(string) error
+	// FollowupIDValidator is a validator for the "followup_id" field. It is called by the builders before save.
+	FollowupIDValidator func(int64) error
+	// PaidBasisIDValidator is a validator for the "paid_basis_id" field. It is called by the builders before save.
+	PaidBasisIDValidator func(int64) error
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )
@@ -227,4 +244,19 @@ func ByAttempt(opts ...sql.OrderTermOption) OrderOption {
 // ByNextCheckAt orders the results by the next_check_at field.
 func ByNextCheckAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldNextCheckAt, opts...).ToFunc()
+}
+
+// ByFormatCode orders the results by the format_code field.
+func ByFormatCode(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFormatCode, opts...).ToFunc()
+}
+
+// ByFollowupID orders the results by the followup_id field.
+func ByFollowupID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFollowupID, opts...).ToFunc()
+}
+
+// ByPaidBasisID orders the results by the paid_basis_id field.
+func ByPaidBasisID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPaidBasisID, opts...).ToFunc()
 }

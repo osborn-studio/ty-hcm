@@ -305,6 +305,26 @@ func (_u *HcmPerEmploymentUpdate) ClearHiredOn() *HcmPerEmploymentUpdate {
 	return _u
 }
 
+// SetEpisodeKey sets the "episode_key" field.
+func (_u *HcmPerEmploymentUpdate) SetEpisodeKey(v string) *HcmPerEmploymentUpdate {
+	_u.mutation.SetEpisodeKey(v)
+	return _u
+}
+
+// SetNillableEpisodeKey sets the "episode_key" field if the given value is not nil.
+func (_u *HcmPerEmploymentUpdate) SetNillableEpisodeKey(v *string) *HcmPerEmploymentUpdate {
+	if v != nil {
+		_u.SetEpisodeKey(*v)
+	}
+	return _u
+}
+
+// ClearEpisodeKey clears the value of the "episode_key" field.
+func (_u *HcmPerEmploymentUpdate) ClearEpisodeKey() *HcmPerEmploymentUpdate {
+	_u.mutation.ClearEpisodeKey()
+	return _u
+}
+
 // Mutation returns the HcmPerEmploymentMutation object of the builder.
 func (_u *HcmPerEmploymentUpdate) Mutation() *HcmPerEmploymentMutation {
 	return _u.mutation
@@ -403,6 +423,11 @@ func (_u *HcmPerEmploymentUpdate) check() error {
 			return &ValidationError{Name: "last_event_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerEmployment.last_event_id": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.EpisodeKey(); ok {
+		if err := hcmperemployment.EpisodeKeyValidator(v); err != nil {
+			return &ValidationError{Name: "episode_key", err: fmt.Errorf(`ent: validator failed for field "HcmPerEmployment.episode_key": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -498,6 +523,12 @@ func (_u *HcmPerEmploymentUpdate) sqlSave(ctx context.Context) (_node int, err e
 	}
 	if _u.mutation.HiredOnCleared() {
 		_spec.ClearField(hcmperemployment.FieldHiredOn, field.TypeTime)
+	}
+	if value, ok := _u.mutation.EpisodeKey(); ok {
+		_spec.SetField(hcmperemployment.FieldEpisodeKey, field.TypeString, value)
+	}
+	if _u.mutation.EpisodeKeyCleared() {
+		_spec.ClearField(hcmperemployment.FieldEpisodeKey, field.TypeString)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -797,6 +828,26 @@ func (_u *HcmPerEmploymentUpdateOne) ClearHiredOn() *HcmPerEmploymentUpdateOne {
 	return _u
 }
 
+// SetEpisodeKey sets the "episode_key" field.
+func (_u *HcmPerEmploymentUpdateOne) SetEpisodeKey(v string) *HcmPerEmploymentUpdateOne {
+	_u.mutation.SetEpisodeKey(v)
+	return _u
+}
+
+// SetNillableEpisodeKey sets the "episode_key" field if the given value is not nil.
+func (_u *HcmPerEmploymentUpdateOne) SetNillableEpisodeKey(v *string) *HcmPerEmploymentUpdateOne {
+	if v != nil {
+		_u.SetEpisodeKey(*v)
+	}
+	return _u
+}
+
+// ClearEpisodeKey clears the value of the "episode_key" field.
+func (_u *HcmPerEmploymentUpdateOne) ClearEpisodeKey() *HcmPerEmploymentUpdateOne {
+	_u.mutation.ClearEpisodeKey()
+	return _u
+}
+
 // Mutation returns the HcmPerEmploymentMutation object of the builder.
 func (_u *HcmPerEmploymentUpdateOne) Mutation() *HcmPerEmploymentMutation {
 	return _u.mutation
@@ -906,6 +957,11 @@ func (_u *HcmPerEmploymentUpdateOne) check() error {
 	if v, ok := _u.mutation.LastEventID(); ok {
 		if err := hcmperemployment.LastEventIDValidator(v); err != nil {
 			return &ValidationError{Name: "last_event_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerEmployment.last_event_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.EpisodeKey(); ok {
+		if err := hcmperemployment.EpisodeKeyValidator(v); err != nil {
+			return &ValidationError{Name: "episode_key", err: fmt.Errorf(`ent: validator failed for field "HcmPerEmployment.episode_key": %w`, err)}
 		}
 	}
 	return nil
@@ -1020,6 +1076,12 @@ func (_u *HcmPerEmploymentUpdateOne) sqlSave(ctx context.Context) (_node *HcmPer
 	}
 	if _u.mutation.HiredOnCleared() {
 		_spec.ClearField(hcmperemployment.FieldHiredOn, field.TypeTime)
+	}
+	if value, ok := _u.mutation.EpisodeKey(); ok {
+		_spec.SetField(hcmperemployment.FieldEpisodeKey, field.TypeString, value)
+	}
+	if _u.mutation.EpisodeKeyCleared() {
+		_spec.ClearField(hcmperemployment.FieldEpisodeKey, field.TypeString)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmPerEmployment{config: _u.config}

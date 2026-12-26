@@ -56,12 +56,17 @@ SELECT tenant_id, 'hcm_per_effect' AS source, sha256(convert_to(to_jsonb(r)::tex
 UNION ALL
 -- 仅折算 employment 完整的兼容默认值。
 SELECT tenant_id, 'hcm_per_employment' AS source, sha256(convert_to((CASE
- WHEN to_jsonb(r) @> '{"hired_on":null}'::jsonb
+ WHEN to_jsonb(r) @> '{"hired_on":null,"episode_key":null}'::jsonb THEN to_jsonb(r)-ARRAY['hired_on','episode_key']
+ WHEN to_jsonb(r) @> '{"episode_key":null}'::jsonb THEN to_jsonb(r)-'episode_key'
+ WHEN to_jsonb(r) @> '{"hired_on":null}'::jsonb AND NOT (to_jsonb(r) ? 'episode_key')
  THEN to_jsonb(r)-ARRAY['hired_on'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_employment r
 UNION ALL
 SELECT tenant_id, 'hcm_per_group' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_group r
 UNION ALL
-SELECT tenant_id, 'hcm_per_handoff' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_handoff r
+-- 仅当三个列同时为完整兼容值时才折算。
+SELECT tenant_id, 'hcm_per_handoff' AS source, sha256(convert_to((CASE
+ WHEN to_jsonb(r) @> '{"format_code":"LEGACY","followup_id":null,"paid_basis_id":null}'::jsonb
+ THEN to_jsonb(r)-ARRAY['format_code','followup_id','paid_basis_id'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_handoff r
 UNION ALL
 SELECT tenant_id, 'hcm_per_identifier' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_identifier r
 UNION ALL
@@ -243,6 +248,27 @@ UNION ALL
 SELECT tenant_id,'hcm_per_slice_proof',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_slice_proof r
 `
 
+// perLedgerActions 交接与报到事实按企业单独计入，包含尝试、代次和原授权来源。
+const perLedgerActions = `
+UNION ALL
+SELECT tenant_id,'hcm_per_arrival',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_arrival r
+UNION ALL
+SELECT tenant_id,'hcm_per_arrival_check',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_arrival_check r
+UNION ALL
+SELECT tenant_id,'hcm_per_decision',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_decision r
+UNION ALL
+SELECT tenant_id,'hcm_per_exit_current',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_exit_current r
+-- 执行与承接可在不同阶段形成，按实际记录核对。
+UNION ALL
+SELECT tenant_id,'hcm_per_instruction',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_instruction r
+UNION ALL
+SELECT tenant_id,'hcm_per_grant_basis',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_grant_basis r
+UNION ALL
+SELECT tenant_id,'hcm_per_followup',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_followup r
+UNION ALL
+SELECT tenant_id,'hcm_per_delivery',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_delivery r
+`
+
 // perLedgerTotals 对新旧目录使用同一比较口径。
 const perLedgerTotals = `
 -- 固定来源与行摘要顺序，不依赖物理存储顺序。
@@ -281,6 +307,8 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 func perLedgerQuery(fp string) string {
 	query := perLedgerBase + perLedgerCases + perLedgerTotals
 	switch fp {
+	case per0007TrustedFingerprint:
+		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerActions + perLedgerTotals
 	case per0006TrustedFingerprint:
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerTotals
 	case per0005TrustedFingerprint:
