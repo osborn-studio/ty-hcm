@@ -136,3 +136,41 @@ func TestPER0043Correction(t *testing.T) {
 	v.Execution = "APPLIED"
 	require.Equal(t, "DENY", v.Correction(g, "确认有误", true))
 }
+
+// TestPER0043AbsenceReopen 确认真未到后原单留下事实、核实依据及登记时间，可以依法重开。
+func TestPER0043AbsenceReopen(t *testing.T) {
+	v, g, q := absenceSample()
+	require.Equal(t, "CANCEL", v.Absent(g, q))
+	v.Execution, v.Review.Stage = "TERMINATED", "CANCELLED"
+	v.Fact.ID, v.Fact.Edition, v.Fact.Source, v.Fact.ReportedAt = 82, 1, q.Evidence, v.Now
+	v.Version++
+	s := reissueSample()
+	s.Source = v
+	p, err := s.Plan()
+	require.NoError(t, err)
+	require.Equal(t, v.Version, p.Key.EndVersion)
+	require.Empty(t, p.Episode)
+	// 未到结论与实到日期或报到凭证矛盾时不能沿用。
+	s.Source.Fact.Actual = "2028-02-24"
+	_, err = s.Plan()
+	require.Error(t, err)
+	s.Source.Fact.Actual, s.Source.Fact.Episode = "", "visited"
+	_, err = s.Plan()
+	require.Error(t, err)
+}
+
+// TestPER0043QueryOrder 关联改期先查，原执行次之，均不产生释放计划。
+func TestPER0043QueryOrder(t *testing.T) {
+	for _, state := range []string{"CHECKING", "UNKNOWN"} {
+		c := closureSample()
+		c.Case.Change, c.Case.Execution = state, state
+		require.Equal(t, EntryClosePlan{Action: "QUERY_CHANGE"}, c.Decide())
+		c.Case.Execution = "BLOCKED"
+		require.Equal(t, EntryClosePlan{Action: "QUERY_CHANGE"}, c.Decide())
+		c.Case.Change, c.Case.Execution = "NONE", state
+		require.Equal(t, EntryClosePlan{Action: "QUERY_ENTRY"}, c.Decide())
+	}
+	c := closureSample()
+	c.Attempts = "UNKNOWN"
+	require.Equal(t, EntryClosePlan{Action: "QUERY_ENTRY"}, c.Decide())
+}

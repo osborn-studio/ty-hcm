@@ -28,7 +28,9 @@ func (v ArrivalCase) Absent(g ArrivalGrant, q Absence) string {
 
 // noVisit 必须有明确未到结论，不能把没有读取到资料当作没来。
 func (v ArrivalCase) noVisit() bool {
-	return v.Fact == (ArrivalFact{State: "ABSENT"}) && v.Inspection == (ArrivalInspection{}) && v.Saved == nil
+	f := v.Fact
+	// 真未到入账后也有编号、版次、来源与登记时刻。
+	return f.State == "ABSENT" && f.Actual == "" && f.Episode == "" && v.Inspection == (ArrivalInspection{}) && v.Saved == nil
 }
 
 // Correction 已批准的实质错误先转执行受阻；核实无误仍按原单异议规则处理。
@@ -136,18 +138,27 @@ func (v ArrivalCase) verifiedVisit() bool {
 // outcome 任一结果不明先查，已生效或已封单不得再释放。
 func (c EntryClosure) outcome() string {
 	v := c.Case
+	// 关联改期先回查，再核原入职的各次执行。
+	if v.Change == "UNKNOWN" || v.Change == "CHECKING" {
+		return "QUERY_CHANGE"
+	}
 	if v.Execution == "TERMINATED" || v.Execution == "APPLIED" {
 		return "REPLAY"
 	}
-	if v.Execution == "CHECKING" || v.Execution == "UNKNOWN" || c.Attempts == "UNKNOWN" || v.Change == "UNKNOWN" {
-		return "QUERY"
+	if v.Execution == "CHECKING" || v.Execution == "UNKNOWN" || c.Attempts == "UNKNOWN" {
+		return "QUERY_ENTRY"
 	}
-	if v.Execution != "BLOCKED" || v.Change != "NONE" || !c.Sealed || !c.Unique {
+	return c.closable()
+}
+
+// closable 持有未决改期或未完成封止的受阻单须先等互斥事项办完。
+func (c EntryClosure) closable() string {
+	if c.Case.Execution != "BLOCKED" || c.Case.Change != "NONE" || !c.Sealed || !c.Unique {
 		return "WAIT"
 	}
 	// 声称没有发出过也必须先由受理记录核清。
 	if c.Attempts != "NOT_APPLIED" && c.Attempts != "NEVER_SENT" {
-		return "QUERY"
+		return "QUERY_ENTRY"
 	}
 	return ""
 }
