@@ -31,6 +31,7 @@ type approvalTicket struct {
 	seat     perstore.SeatProof // 受控预占依据
 	proof    string             // 服务器生成的预览摘要
 	pool     *personnelTaskPool // 有当版登记的多人任务及当前来源。
+	owners   *caseOwners        // 同根历代经办及现时办理身份。
 }
 
 // approvalTickets 仅读当前修订，工作台和具体办理复用同一选账限定。
@@ -69,6 +70,10 @@ func (x *workSession) approvalRows(ids []int64, byID map[int64]*ent.HcmCase) ([]
 
 // currentApprovals 历史修订不参与当前指派。
 func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*ent.HcmCase) ([]*approvalTicket, error) {
+	owners, err := x.caseOwners(byID)
+	if err != nil {
+		return nil, err
+	}
 	var out []*approvalTicket
 	for _, r := range rows {
 		c := byID[r.CaseID]
@@ -76,7 +81,7 @@ func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*
 			continue
 		}
 		// 单据必须与库内关联身份一致。
-		t := &approvalTicket{ticket: &ticket{workSession: x, record: c, row: r}}
+		t := &approvalTicket{ticket: &ticket{workSession: x, record: c, row: r}, owners: owners[c.ID]}
 		if !t.decode() || r.FormKey != t.body.form() || ((r.FormKey == "transfer" || r.FormKey == "secondment") && t.body.Term.Target == nil) {
 			return nil, ErrConflict
 		}
@@ -92,6 +97,22 @@ func (t *approvalTicket) decode() bool {
 		return false
 	}
 	owner := flow.Actor{MemberID: uint32(r.OwnerMemberID), BindingID: r.OwnerBindingID, PersonKey: t.body.Owner}
+	// 草稿用现经办，冻结后仍用提交时记录，同一行的原创建绑定不动。
+	if t.owners != nil && t.owners.docket.OwnerEpoch > 1 {
+		owner = t.owners.forRevision(r)
+		if owner.BindingID == 0 || t.owners.docket.RevisionID != r.ID || (r.ApprovalState == "DRAFT" && int64(owner.MemberID) != t.owners.docket.OwnerMember) {
+			return false
+		}
+		if r.ApprovalState == "DRAFT" {
+			t.body.Owner = owner.PersonKey
+		}
+	}
+	return t.decodeProgress(owner)
+}
+
+// decodeProgress 检查冻结申请的提交者和本次修订是否一致。
+func (t *approvalTicket) decodeProgress(owner flow.Actor) bool {
+	r := t.row
 	t.Value = flow.Revision{Number: r.RevisionNo, Version: r.Version, Owner: owner, State: r.ApprovalState}
 	// 仅未送审草稿和作废草稿没有审批进度。
 	if r.ApprovalState == "DRAFT" || r.ApprovalState == "VOID" {

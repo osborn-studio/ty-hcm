@@ -8,6 +8,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -45,8 +46,23 @@ func (e *entrySession) readOwned(n int64) (entryRecord, error) {
 	if json.Unmarshal(row.Payload, &out.body) != nil || out.body.Data == nil {
 		return out, roles.ErrConflict
 	}
+	// 旧协议无经办代次，即使原人重新获权也不能续用已交接的材料链接。
+	if err = e.checkLegacyOwner(row); err != nil {
+		return out, err
+	}
 	out.row = row
 	return out, e.checkCurrent(out)
+}
+
+// checkLegacyOwner 旧读、下载、编辑和同键回查都在同一事务中核对办理登记。
+func (e *entrySession) checkLegacyOwner(r *ent.HcmRevision) error {
+	changed, err := e.Tx.HcmPerDocket.Query().Where(docket.TenantID(r.TenantID), docket.BookID(r.BookID), docket.CaseID(r.CaseID),
+		docket.Or(docket.OwnerEpochNEQ(1), docket.OwnerBindingIDNEQ(e.owner.BindingID), docket.OwnerMemberNEQ(int64(e.owner.MemberID)), docket.RevisionIDNEQ(r.ID))).Exist(e.ctx)
+	// 隐藏无权原单，不能借冲突状态判断其存在。
+	if changed {
+		return roles.ErrNotFound
+	}
+	return err
 }
 
 // checkCurrent 原单不能跨企业、公司或来源版本复用。

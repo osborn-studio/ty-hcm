@@ -20,6 +20,7 @@ type PERApprovalScope struct {
 	Tenant      int64         // 已登录企业。
 	Book        int64         // 当前获准账套。
 	Case        int64         // 操作原单。
+	Takeover    uint32        // 仅接手命令指定的同企业成员，资格在锁内重验。
 	Source      PERTermSource // 新建异动的核准来源。
 	jobs        []string      // 需要核验的原雇佣。
 	numbers     []string      // 身份纠错涉及的双方。
@@ -27,6 +28,7 @@ type PERApprovalScope struct {
 	members     []uint32      // 授权、委托及直接分配的成员。
 	cases       []int64       // 同一根下实际相关的原单。
 	revisions   []int64       // 当前和历次冻结依据。
+	reviews     []int64       // 本单及关联改期的核对。
 	bindings    []int64       // 受理及审批各方的真实绑定。
 	versions    [][2]int64    // 原经办、候选及委托绑定的主键与版本。
 	people      []int64       // 涉及的档案。
@@ -35,7 +37,11 @@ type PERApprovalScope struct {
 
 // Related 按当前修订、接手记录和委托定位账号，返回顺序仅按关联键，不依赖 SQL 默认顺序。
 func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
-	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source}
+	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source, Takeover: s.Takeover}
+	// 接手候选须先锁其成员所指的真实账号。
+	if s.Takeover != 0 {
+		s.members = append(s.members, s.Takeover)
+	}
 	if err := s.discover(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -55,6 +61,9 @@ func (s *PERApprovalScope) discover(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	if err := s.owners(ctx, tx); err != nil {
+		return err
+	}
+	if err := s.participantKeys(ctx, tx); err != nil {
 		return err
 	}
 	return s.assignees(ctx, tx)
@@ -165,7 +174,7 @@ func (s *PERApprovalScope) assignees(ctx context.Context, tx *ent.Tx) error {
 
 // SameKeys 两次发现的依赖及绑定代次都必须一致。每轮从空切片开始，不覆盖上一轮快照。
 func (s *PERApprovalScope) SameKeys(other PERApprovalScope) bool {
-	return slices.Equal(s.versions, other.versions) && slices.Equal(s.bindings, other.bindings) &&
+	return slices.Equal(s.reviews, other.reviews) && slices.Equal(s.versions, other.versions) && slices.Equal(s.bindings, other.bindings) &&
 		slices.Equal(s.cases, other.cases) && slices.Equal(s.revisions, other.revisions) &&
 		slices.Equal(s.people, other.people) && slices.Equal(s.units, other.units) && slices.Equal(s.members, other.members) && slices.Equal(s.employments, other.employments)
 }
