@@ -185,9 +185,15 @@ func (v EntryVerification) Returns() map[string]string {
 
 // Ready 仅表示资料项齐全，审批、冲突、工号和编制另在上游检查。
 func (v EntryVerification) Ready() bool {
-	if v.Stage != "VERIFY" && v.Stage != "RETURNED" || !v.DuplicateClear || !v.validDates() || v.Answer.State != "" {
+	return (v.Stage == "VERIFY" || v.Stage == "RETURNED") && v.checkedItems()
+}
+
+// checkedItems 当前核验依据在送审和审批时都必须逐项有效。
+func (v EntryVerification) checkedItems() bool {
+	if !v.DuplicateClear || !v.validDates() || v.Answer.State != "" {
 		return false
 	}
+	// 只沿用同一负责人的同代结论。
 	for _, key := range v.Items() {
 		item := v.Results[key]
 		if !item.Pass || item.Field != key || item.Generation != v.generation(key) || item.SeenBy != v.Owner || !item.SeenBy.valid() {
