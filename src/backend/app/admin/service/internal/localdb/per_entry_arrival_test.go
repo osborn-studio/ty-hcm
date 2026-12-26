@@ -26,7 +26,7 @@ func (f entryGuard) arrivalDraft(t *testing.T) data.ArrivalWrite {
 	d = c.HcmPerDocket.UpdateOne(d).SetStage("PENDING_ARRIVAL").ClearWriterRef().AddVersion(1).SaveX(ctx)
 	return data.ArrivalWrite{Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID, Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID,
 		Expected: d.Version, Member: d.OwnerMember, Binding: d.OwnerBindingID, Actor: "operator", Command: f.command("arrive", "operator"), Source: 31,
-		Actual: "2028-02-24", Zone: "Asia/Shanghai", At: at.Add(time.Hour), Basis: d.BasisDigest}
+		Actual: "2028-02-24", Zone: "Asia/Shanghai", At: at.Add(time.Hour), Basis: d.BasisDigest, CheckView: f.arrivalView}
 }
 
 // arrive 单独提交报到或亲验，后续流程另起事务。

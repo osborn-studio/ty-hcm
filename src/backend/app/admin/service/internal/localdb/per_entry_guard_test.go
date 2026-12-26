@@ -119,8 +119,8 @@ func (f entryGuard) compete(t *testing.T, fn func(*ent.Tx, int64) error, actor s
 	return f.race(t, func(tx *ent.Tx) error { return fn(tx, first) }, func(tx *ent.Tx) error { return fn(tx, second) })
 }
 
-// race 各持一个连接后同时争用本单，不能先提交再启动另一方。
-func (f entryGuard) race(t *testing.T, one, two func(*ent.Tx) error) error {
+// twoTransactions 各持一个连接后同时争用本单，不能先提交再启动另一方。
+func (f entryGuard) twoTransactions(t *testing.T, one, two func(*ent.Tx) error) (error, error) {
 	t.Helper()
 	start, done := make(chan struct{}), make(chan error, 2)
 	for _, fn := range []func(*ent.Tx) error{one, two} {
@@ -130,7 +130,13 @@ func (f entryGuard) race(t *testing.T, one, two func(*ent.Tx) error) error {
 	}
 	// 两个事务都已取得连接，再打开起点。
 	close(start)
-	a, b := <-done, <-done
+	return <-done, <-done
+}
+
+// race 不同命令争用同一版本时仍须恰有一方成功。
+func (f entryGuard) race(t *testing.T, one, two func(*ent.Tx) error) error {
+	t.Helper()
+	a, b := f.twoTransactions(t, one, two)
 	require.NotEqual(t, a == nil, b == nil)
 	if a != nil {
 		return a
