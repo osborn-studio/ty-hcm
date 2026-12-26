@@ -63,14 +63,19 @@ func parseApproval(raw []byte) (policySpec, error) {
 	if json.Unmarshal(raw, &area) != nil || !area.validArea() || len(area.Books) == 0 || len(area.Units) == 0 {
 		return policySpec{}, roles.ErrInvalid
 	}
-	s := policySpec{policyArea: area}
-	switch area.Subtype {
+	return (policySpec{policyArea: area}).parseBusiness(raw)
+}
+
+// parseBusiness 启用与核算分别签认，不能拿核算组当作雇主编号。
+func (s policySpec) parseBusiness(raw []byte) (policySpec, error) {
+	switch s.Subtype {
 	case "PAYROLL":
 		s.pay = &payPolicy{}
 		a := s.pay
 		if decode(raw, a) != nil || !keys(a.Group, a.Payor, a.Unit) || a.Responsibility <= 0 || len(a.Currency) != 3 || !uppercasePrefix(a.Currency) {
 			return policySpec{}, roles.ErrInvalid
 		}
+	// 启用日与原政策起日的比较留到发布时。
 	case "ENABLE":
 		s.enable = &enablePolicy{}
 		if decode(raw, s.enable) != nil || !keys(s.enable.Employer) || s.enable.From == "" {
@@ -87,6 +92,14 @@ func (s policySpec) parseLinked(raw []byte) (policySpec, error) {
 	if len(s.Books) != 1 {
 		return policySpec{}, roles.ErrInvalid
 	}
+	if s.Subtype == "APPROVAL" {
+		return s.parseRoute(raw)
+	}
+	return s.parseRegister(raw)
+}
+
+// parseRegister 期间锁或岗位及编制名册使用真实业务键。
+func (s policySpec) parseRegister(raw []byte) (policySpec, error) {
 	switch s.Subtype {
 	case "LOCK":
 		s.lock = &lockPolicy{}
@@ -98,15 +111,22 @@ func (s policySpec) parseLinked(raw []byte) (policySpec, error) {
 		if decode(raw, s.post) != nil || !s.post.valid() {
 			return policySpec{}, roles.ErrInvalid
 		}
+	// 额度须位于同一岗位名册版的有效期间内。
 	case "CAPACITY":
-		s.capacity = &capacityPolicy{}
-		c := s.capacity
-		if decode(raw, c) != nil || len(s.Units) != 1 || c.Revision <= 0 || c.Post <= 0 || c.Limit == nil || *c.Limit < 0 || !keys(c.Quota, c.Position) {
-			return policySpec{}, roles.ErrInvalid
-		}
+		return s.parseCapacity(raw)
 	default:
 		return policySpec{}, roles.ErrInvalid
 	}
+	return s, nil
+}
+
+// parseCapacity 零额度仍必须有真实签认的数量。
+func (s policySpec) parseCapacity(raw []byte) (policySpec, error) {
+	c := &capacityPolicy{}
+	if decode(raw, c) != nil || len(s.Units) != 1 || c.Revision <= 0 || c.Post <= 0 || c.Limit == nil || *c.Limit < 0 || !keys(c.Quota, c.Position) {
+		return policySpec{}, roles.ErrInvalid
+	}
+	s.capacity = c
 	return s, nil
 }
 

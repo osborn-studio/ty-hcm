@@ -37,12 +37,17 @@ func (x *policyDesk) distinctPeople(people []*ent.HcmPersonBinding) error {
 	if err != nil {
 		return err
 	}
-	// 由绑定原号区分两位当事人，不依赖数据库返回顺序。
+	return x.identities(people, aliases)
+}
+
+// identities 由绑定原号区分两位当事人，不依赖数据库返回顺序。
+func (x *policyDesk) identities(people []*ent.HcmPersonBinding, aliases map[string]string) error {
 	for _, v := range people {
-		key := policyPerson(v.PersonKey, aliases)
+		key := PolicyPerson(v.PersonKey, aliases)
 		if key == "" {
 			return roles.ErrForbidden
 		}
+		// 核对前同时保留两个归并后的键。
 		if v.ID == x.Binding {
 			x.actor = key
 		} else {
@@ -72,6 +77,11 @@ func (x *policyDesk) aliases(merged []*ent.HcmPerPerson) (map[string]string, err
 	if err != nil {
 		return nil, err
 	}
+	return policyNames(merged, rows), nil
+}
+
+// policyNames 目标不在同企业时保留空键，由自然人核验拒绝。
+func policyNames(merged, rows []*ent.HcmPerPerson) map[string]string {
 	names := map[int64]string{}
 	for _, v := range rows {
 		names[v.ID] = v.PersonKey
@@ -80,11 +90,11 @@ func (x *policyDesk) aliases(merged []*ent.HcmPerPerson) (map[string]string, err
 	for _, v := range merged {
 		out[v.PersonKey] = names[*v.CanonicalID]
 	}
-	return out, nil
+	return out
 }
 
-// policyPerson 链中断或成环时没有可核实的自然人。
-func policyPerson(key string, aliases map[string]string) string {
+// PolicyPerson 链中断或成环时没有可核实的自然人。
+func PolicyPerson(key string, aliases map[string]string) string {
 	for steps := 0; steps <= len(aliases); steps++ {
 		next, ok := aliases[key]
 		if !ok {

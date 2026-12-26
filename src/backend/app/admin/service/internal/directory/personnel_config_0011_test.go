@@ -41,7 +41,12 @@ func TestPER0011ConfigGrant(t *testing.T) {
 		t.Fatal("允许自然人复核自己")
 	}
 	g.Maker = "B"
-	// 同一角色同一批准项的两次分配也不能拼成一次授权。
+	noConfigMerge(t, r, g)
+}
+
+// noConfigMerge 同一角色同一批准项的两次分配也不能拼成一次授权。
+func noConfigMerge(t *testing.T, r personnelRead, g perstore.PolicyGrant) {
+	t.Helper()
 	r.proof.Rows[1].AssignmentID++
 	if r.canConfigure(g) {
 		t.Fatal("发起人拼接两份不同分配")
@@ -62,11 +67,18 @@ func TestPER0011ConfigScope(t *testing.T) {
 	if !r.canConfigure(g) {
 		t.Fatal("独立直授被拒")
 	}
+	// 限组只证明该组，不代表全店。
 	row.Group = "payroll"
 	if r.canConfigure(g) {
 		t.Fatal("限组授权被扩大")
 	}
 	row.Group = ""
+	noOtherScope(t, r, g)
+}
+
+// noOtherScope 账套及组织不能复用另一范围的授权。
+func noOtherScope(t *testing.T, r personnelRead, g perstore.PolicyGrant) {
+	t.Helper()
 	g.Books = []int64{1, 2}
 	if r.canConfigure(g) {
 		t.Fatal("跨账套授权")

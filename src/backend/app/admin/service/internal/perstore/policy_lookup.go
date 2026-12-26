@@ -105,13 +105,17 @@ func (q Lookup) allowPolicy(r PolicyRead, v policyVersion, check policyContext) 
 	if v.state == "LEGACY" {
 		return nil
 	}
-	// 在同一企业内也不得把另一账套或另一门店的授权拿来套用。
-	spec, err := parsePolicy(r.Kind, []byte(v.spec))
+	return q.authorizedScope(v, check, selectDay.newWrite)
+}
+
+// authorizedScope 在同一企业内也不得把另一账套或另一门店的授权拿来套用。
+func (q Lookup) authorizedScope(v policyVersion, check policyContext, newWrite bool) error {
+	spec, err := parsePolicy(v.scope.kind, []byte(v.spec))
 	unit, parseErr := strconv.ParseInt(q.Store, 10, 64)
 	if err != nil || parseErr != nil || !slices.Contains(spec.Books, q.Book) || !slices.Contains(spec.Units, unit) {
 		return roles.ErrForbidden
 	}
-	if selectDay.newWrite {
+	if newWrite {
 		return check.scope(spec.policyArea, q.Day)
 	}
 	return nil

@@ -35,6 +35,7 @@ func checkReviews11(t *testing.T, p *publishActors, reviews []any) {
 		}
 		forms[fmt.Sprint(r["ruleId"])] = fmt.Sprint(r["formKey"])
 	}
+	// 以原回执逐项核对。
 	for i, f := range publishForms() {
 		if forms[fmt.Sprint(p.done[i].reply.body["id"])] != f.form {
 			t.Fatal("缺失本次发布的原号或类型")

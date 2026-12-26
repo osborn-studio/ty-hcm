@@ -18,6 +18,11 @@ func (x *workSession) policyReviews(out *api.WorkRules, rules []*workRule) error
 	if err != nil {
 		return err
 	}
+	return x.reviewRows(out, rules, rows)
+}
+
+// reviewRows 新政策核对状态和已签发流程分别按原版标记。
+func (x *workSession) reviewRows(out *api.WorkRules, rules []*workRule, rows []*ent.HcmPerPolicy) error {
 	confirmed := map[policyApproval]*api.PersonnelRuleReview{}
 	for _, row := range rows {
 		v, err := x.policySummary(row)

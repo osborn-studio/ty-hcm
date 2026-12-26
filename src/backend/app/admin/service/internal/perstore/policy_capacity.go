@@ -23,11 +23,20 @@ func (x *policyDesk) coverage(s *capacityPolicy) error {
 	if !x.covers(row.ValidFrom, row.ValidUntil) {
 		return roles.ErrConflict
 	}
-	// 取名册实际依据，不能仅凭一条同名岗位。
+	return x.rosterCoverage(s, row)
+}
+
+// rosterCoverage 取名册实际依据，不能仅凭一条同名岗位。
+func (x *policyDesk) rosterCoverage(s *capacityPolicy, row *ent.HcmPerPostVersion) error {
 	v, err := x.tx.HcmPerPolicy.Query().Where(p.TenantID(x.Tenant), p.ID(row.PolicyID), p.Kind("APPROVAL"), p.State("CONFIRMED"),
 		p.RevisionNo(s.Revision)).ForShare().Only(x.ctx)
 	if err != nil {
 		return err
+	}
+	// 按单据原文重算，不能只接受表面版本。
+	body, err := normalizedSpec(v.Spec)
+	if err != nil || digest(body) != v.Digest {
+		return roles.ErrConflict
 	}
 	spec, err := parsePolicy(v.Kind, v.Spec)
 	if err != nil || spec.post == nil || spec.post.OrgVersion != row.OrgVersionID || spec.post.Quota != s.Quota || !x.covers(v.ValidFrom, v.ValidUntil) {

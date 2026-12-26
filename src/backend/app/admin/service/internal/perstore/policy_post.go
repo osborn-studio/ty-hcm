@@ -24,7 +24,11 @@ func (x *policyDesk) currentPost(s *postPolicy) error {
 	if !x.covers(org.ValidFrom, org.ValidUntil) {
 		return roles.ErrConflict
 	}
-	// 原有岗位必须在本企业和已核准组织内启用。
+	return x.position(s)
+}
+
+// position 原有岗位必须在本企业和已核准组织内启用。
+func (x *policyDesk) position(s *postPolicy) error {
 	v, err := x.tx.Position.Query().Where(j.TenantID(uint32(x.Tenant)), j.ID(uint32(s.PositionID)), j.OrgUnitID(uint32(s.Dept)),
 		j.Code(s.Position), j.StatusEQ(j.StatusOn), j.DeletedAtIsNil()).ForShare().Only(x.ctx)
 	if err != nil {
@@ -47,7 +51,11 @@ func (x *policyDesk) postDependencies(s *postPolicy) error {
 	if clash {
 		return roles.ErrConflict
 	}
-	// 已发额度不能越过被收短的岗位版本。
+	return x.postCommitments(s)
+}
+
+// postCommitments 已发额度不能越过被收短的岗位版本。
+func (x *policyDesk) postCommitments(s *postPolicy) error {
 	if x.prior != nil {
 		busy, err := x.tx.HcmPerCapacity.Query().Where(c.TenantID(x.Tenant), c.QuotaKey(s.Quota), c.SupersededByIsNil(),
 			c.Or(c.ValidUntilIsNil(), c.ValidUntilGT(x.next.ValidFrom))).Exist(x.ctx)
@@ -72,6 +80,7 @@ func (x *policyDesk) reportsTo(s *postPolicy) error {
 	if err != nil {
 		return err
 	}
+	// 有效区间不能因跨账套或上级异动漏掉后半段。
 	if !x.covers(v.ValidFrom, v.ValidUntil) {
 		return roles.ErrConflict
 	}

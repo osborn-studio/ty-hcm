@@ -12,14 +12,11 @@ import (
 
 // publish 核实依赖后方可改变任一行，后续拒绝均返回给事务所有者回滚。
 func (x *policyDesk) publish(d PolicyDecision, s policySpec) (*ent.HcmPerPolicy, error) {
-	if err := x.checkRelease(s); err != nil {
-		return nil, err
-	}
 	counter, err := x.prepareCounter(s)
 	if err != nil {
 		return nil, err
 	}
-	if err = x.closePrior(d); err != nil {
+	if err = x.checkedClose(d, s); err != nil {
 		return nil, err
 	}
 	// 先核准后发布才能通过数据库的真实采用检查。
@@ -33,9 +30,28 @@ func (x *policyDesk) publish(d PolicyDecision, s policySpec) (*ent.HcmPerPolicy,
 	return v, nil
 }
 
+// checkedClose 在开始修改任何一行前核实已批依赖和前版。
+func (x *policyDesk) checkedClose(d PolicyDecision, s policySpec) error {
+	if err := x.checkRelease(s); err != nil {
+		return err
+	}
+	// 启用、锁期、岗位、容量、核算没有完成原预约复核就不能发布。
+	if x.Impact == nil && x.next.Kind == "APPROVAL" && s.route == nil {
+		return roles.ErrForbidden
+	}
+	if x.Impact != nil {
+		if err := x.Impact(s.impact(x)); err != nil {
+			return err
+		}
+	}
+	return x.closePrior(d)
+}
+
 // publishLinks 原事务中落关联事实，任一步失败都不能交付成功结果。
 func (x *policyDesk) publishLinks(s policySpec, c policyCounter) error {
 	switch {
+	case s.route != nil:
+		return x.publishFlow(s.route)
 	case s.lock != nil:
 		return x.period(s.lock)
 	case s.post != nil:

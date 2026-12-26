@@ -62,10 +62,16 @@ func (o office11) race11(t *testing.T, issue bool) {
 		checkOK(t, first.Rollback())
 		t.Fatal(err)
 	}
+	o.waitSecond(t, ctx, first, !issue)
+}
+
+// waitSecond 只在第二笔确认等待后才释放第一笔。
+func (o office11) waitSecond(t *testing.T, ctx context.Context, first *ent.Tx, issue bool) {
+	t.Helper()
 	second, err := o.client.Tx(ctx)
 	checkOK(t, err)
 	done := make(chan error, 1)
-	go func() { done <- o.issueOrMove(ctx, second, !issue) }()
+	go func() { done <- o.issueOrMove(ctx, second, issue) }()
 	// 只等本临时模式对应的保护行，绝不根据固定睡眠推测次序。
 	waited := o.blocked11(ctx)
 	checkOK(t, first.Commit())
@@ -128,6 +134,7 @@ func TestPER0011OrgPost(t *testing.T) {
 	checkOK(t, o.decide11(t, 2, a))
 	tx, err := o.client.Tx(o.ctx)
 	checkOK(t, err)
+	// 组织调整、原岗与无关岗位分别核对。
 	for _, key := range []string{"", "P12", "other"} {
 		q := directory.PersonnelChange{Tenant: 1, Units: []int64{12}, Position: key, Day: "2028-02-01"}
 		err = directory.CheckPersonnelChange(o.ctx, tx, q)

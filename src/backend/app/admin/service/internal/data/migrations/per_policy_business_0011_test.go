@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -70,7 +71,9 @@ func (o office11) decide11(t *testing.T, who int64, d perstore.PolicyDecision) e
 	t.Helper()
 	tx, err := o.client.Tx(o.ctx)
 	checkOK(t, err)
-	if _, err = person11(who).Decide(o.ctx, tx, d); err != nil {
+	s := person11(who)
+	s.Impact = directory.PolicyDependencies(o.ctx, tx, s.Tenant)
+	if _, err = s.Decide(o.ctx, tx, d); err != nil {
 		checkOK(t, tx.Rollback())
 		return err
 	}

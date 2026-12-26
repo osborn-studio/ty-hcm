@@ -36,12 +36,23 @@ func (s policySpec) sameTarget(old policySpec) bool {
 		return false
 	}
 	switch {
+	case s.route != nil:
+		return s.route.Form == old.route.Form && s.route.Object == old.route.Object
+	// 岗位和额度不能另起业务键。
 	case s.post != nil:
 		return s.post.Position == old.post.Position && s.post.Quota == old.post.Quota && s.post.Employer == old.post.Employer
 	case s.capacity != nil:
 		return s.capacity.Position == old.capacity.Position && s.capacity.Quota == old.capacity.Quota
 	case s.lock != nil:
 		return s.lock.Code == old.lock.Code
+	default:
+		return s.sameBusiness(old)
+	}
+}
+
+// sameBusiness 启用主体与核算组也只能在原键上续版。
+func (s policySpec) sameBusiness(old policySpec) bool {
+	switch {
 	case s.enable != nil:
 		return s.enable.Employer == old.enable.Employer
 	case s.pay != nil:

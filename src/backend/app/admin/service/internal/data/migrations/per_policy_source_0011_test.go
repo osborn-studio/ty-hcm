@@ -19,6 +19,7 @@ func TestPER0011LegacyImport(t *testing.T) {
 	seatWrite9(t, tx, `INSERT INTO hcm_per_policy(tenant_id,id,kind,policy_key,revision_no,spec,approval_ref,digest,valid_from,state)
  VALUES(1,92,'TEMPLATE','old',3,$1,'source',$2,'2028-01-01','LEGACY')`, raw, sum)
 	checkOK(t, tx.Commit())
+	// 冻结签名包含原号、修订、核准来源和规范化摘要。
 	old := fmt.Sprintf("%x", sha256.Sum256([]byte("92/3/source/"+sum)))
 	q := perstore.Lookup{Tenant: 1, Book: 1, Store: "12", Day: time.Date(2028, 1, 2, 0, 0, 0, 0, time.UTC), Key: "old"}
 	checkSigned11(t, o, q, old)

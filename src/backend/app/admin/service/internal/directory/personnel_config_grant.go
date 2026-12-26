@@ -18,7 +18,7 @@ func (r personnelRead) canConfigure(g perstore.PolicyGrant) bool {
 	if q.Tenant != g.Tenant || q.Book != g.Book || !slices.Equal(g.Books, []int64{q.Book}) || len(g.Units) == 0 {
 		return false
 	}
-	if g.Action != per.ConfigLoad && g.Action != per.ConfigConfirm {
+	if !slices.Contains([]string{per.ConfigLoad, per.ConfigConfirm}, g.Action) {
 		return false
 	}
 	q.Action, q.Actor, q.Maker = g.Action, g.Actor, g.Maker
@@ -28,10 +28,7 @@ func (r personnelRead) canConfigure(g perstore.PolicyGrant) bool {
 			continue
 		}
 		q.Objects = configObjects(it, g.Units)
-		if len(q.Objects) != len(g.Units) {
-			return false
-		}
-		return r.configSource(q, it)
+		return len(q.Objects) == len(g.Units) && r.configSource(q, it)
 	}
 	return false
 }
@@ -40,15 +37,18 @@ func (r personnelRead) canConfigure(g perstore.PolicyGrant) bool {
 func configObjects(it scopecatalog.Item, units []int64) []string {
 	ids := map[string]string{}
 	for _, o := range it.Objects {
-		if o.Kind != "STORE" || o.Group != "" {
-			continue
+		if o.Kind == "STORE" && o.Group == "" {
+			if ids[o.Key] != "" {
+				return nil
+			}
+			ids[o.Key] = o.ID
 		}
-		if ids[o.Key] != "" {
-			return nil
-		}
-		ids[o.Key] = o.ID
 	}
-	// 一个对象缺失就停，不能用剩余子集申请。
+	return configUnits(ids, units)
+}
+
+// configUnits 一个对象缺失就停，不能用剩余子集申请。
+func configUnits(ids map[string]string, units []int64) []string {
 	out := make([]string, 0, len(units))
 	for _, id := range units {
 		v := ids[strconv.FormatInt(id, 10)]
@@ -62,7 +62,7 @@ func configObjects(it scopecatalog.Item, units []int64) []string {
 
 // configSource 角色修订和分配缺一不可。直授使用独立原件，不能与任何角色合并。
 func (r personnelRead) configSource(q policy.Request, it scopecatalog.Item) bool {
-	sources := map[[4]int64]map[string]bool{}
+	grants := map[[4]int64]policy.Grant{}
 	for _, v := range r.proof.Rows {
 		if v.ItemID != it.ID || !slices.Contains(q.Objects, v.ObjectID) {
 			continue
@@ -73,19 +73,43 @@ func (r personnelRead) configSource(q policy.Request, it scopecatalog.Item) bool
 		if !configLeaf(q, it, v) {
 			continue
 		}
-		// 分别核过每个叶子的上限、期间及用途，再按同一原件核对整份覆盖。
+		// 四列同时相同才属于同一来源，取各叶子有效期交集。
 		key := [4]int64{v.DirectID, v.RoleID, v.GrantID, v.AssignmentID}
-		if sources[key] == nil {
-			sources[key] = map[string]bool{}
-		}
-		sources[key][v.ObjectID] = true
+		grants[key] = extendConfigGrant(grants[key], q, it, v)
 	}
-	for _, v := range sources {
-		if len(v) == len(q.Objects) {
+	return configAllowed(q, grants)
+}
+
+// configAllowed 一份授予须独立覆盖整笔动作。不得把不完整的几份授予相加。
+func configAllowed(q policy.Request, grants map[[4]int64]policy.Grant) bool {
+	for _, g := range grants {
+		if per.Allows(q, []policy.Grant{g}) {
 			return true
 		}
 	}
 	return false
+}
+
+// extendConfigGrant 只合并同一分配的实际范围。单个叶子已经核实当前节点及业务日。
+func extendConfigGrant(g policy.Grant, q policy.Request, it scopecatalog.Item, v scopeproof.Row) policy.Grant {
+	if len(g.Objects) == 0 {
+		p, err := scopecatalog.NormalizeProfile(it.Profile)
+		if err != nil {
+			return policy.Grant{}
+		}
+		g = policy.Grant{Tenant: q.Tenant, Book: q.Book, Member: q.Member, From: q.At, Until: v.Until, Enabled: true, First: v.First, Last: v.Last,
+			Menu: it.Resource, Action: it.Action, Flow: p.Flow, Node: p.Node, State: p.States, Fields: p.Fields}
+	}
+	// 共同有效的窗口中，所有叶子都需完整覆盖。
+	if v.Until.Before(g.Until) {
+		g.Until = v.Until
+	}
+	g.First, g.Last = max(g.First, v.First), min(g.Last, v.Last)
+	if !slices.Contains(g.Objects, v.ObjectID) {
+		g.Objects = append(g.Objects, v.ObjectID)
+	}
+	g.Ceiling = g.Objects
+	return g
 }
 
 // configLeaf 授权判定沿用当前角色目录，动作对应的状态和核对节点由 per 统一给出。

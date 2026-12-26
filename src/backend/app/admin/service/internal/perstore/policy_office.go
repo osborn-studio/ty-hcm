@@ -17,12 +17,14 @@ import (
 
 // PolicySession 只由锁内复验通过的会话构造，不接受文件指定的操作人。
 type PolicySession struct {
-	Tenant  int64        // 授权企业
-	Book    int64        // 办理账套
-	User    int64        // 当前账号
-	Binding int64        // 当前生效绑定
-	Now     time.Time    // 锁内数据库时刻
-	Permit  PolicyPermit // 本次会话锁内授权，缺失时拒绝
+	Tenant  int64                    // 授权企业
+	Book    int64                    // 办理账套
+	User    int64                    // 当前账号
+	Binding int64                    // 当前生效绑定
+	Now     time.Time                // 锁内数据库时刻
+	Permit  PolicyPermit             // 本次会话锁内授权，缺失时拒绝
+	Qualify func(PolicyRoute) bool   // 再核当前有效节点处理人
+	Impact  func(PolicyImpact) error // 已批准预约和未办结单的锁内复核
 }
 
 // PolicyPermit 由授予目录在当前事务核对整份配置的权限，不能按门店拆开拼权。

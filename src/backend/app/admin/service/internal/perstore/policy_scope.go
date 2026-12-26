@@ -34,6 +34,7 @@ type policySpec struct {
 	capacity      *capacityPolicy // 编制限额
 	enable        *enablePolicy   // 雇主启用
 	pay           *payPolicy      // 工资组合
+	route         *routePolicy    // 固定审批规则
 }
 
 // policyNumbers 仅编号类允许发号参数。
@@ -54,6 +55,7 @@ func parsePolicy(kind string, raw []byte) (policySpec, error) {
 	if kind == "TEMPLATE" || kind == "MATCH" {
 		return parseMaterial(kind, raw)
 	}
+	// 序列前缀按既有发号器的格式复核。
 	if kind != "NUMBER" || decode(raw, &spec) != nil || !spec.validArea() || !keys(spec.Evidence, spec.Series) {
 		return policySpec{}, roles.ErrInvalid
 	}
