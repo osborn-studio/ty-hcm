@@ -164,7 +164,7 @@ func (q takeoverInput) allowedStage() bool {
 	switch q.kind {
 	case draftFormKey:
 		return q.entryStage()
-	case "transfer", "exit":
+	case "term", "secondment", "transfer", "exit":
 		return q.stage == "SUBMIT" && q.fillMode == "NONE" &&
 			(q.approval == draftState || q.approval == "RETURNED" || q.approval == "WITHDRAWN")
 	}
