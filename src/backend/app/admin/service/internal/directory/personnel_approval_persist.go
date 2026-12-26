@@ -50,7 +50,7 @@ func (t *approvalTicket) sourceAndSeat(move per.ApprovalMove, q *api.PersonnelAp
 		if err := t.closeClaim("RELEASED"); err != nil {
 			return err
 		}
-		return t.releaseHeld(orgDigest(q))
+		return t.releaseDocket(orgDigest(q))
 	}
 	return nil
 }
@@ -120,8 +120,13 @@ func (t *approvalTicket) applyProgress(u *ent.HcmRevisionUpdateOne, action strin
 // freeze 保留当前批准所需的身份、来源、原件内容摘要及名额依据。
 func (t *approvalTicket) freeze(u *ent.HcmRevisionUpdateOne) error {
 	p, v := t.body, t.Value
-	raw, err := json.Marshal(map[string]any{"company": t.record.CompanyKey, "store": p.Store, "sourceKey": p.Key, "sourceVersion": p.Version,
-		"draftVersion": t.row.Version, "sourceSystem": p.SourceSystem, "fileDigest": p.Digest, "entry": p.entryPayload, "seat": t.seat, "owner": v.Owner, "submitter": v.Submitter, "basis": v.Frozen, "rule": t.fixed.rule})
+	snapshot := map[string]any{"company": t.record.CompanyKey, "store": p.Store, "sourceKey": p.Key, "sourceVersion": p.Version,
+		"draftVersion": t.row.Version, "sourceSystem": p.SourceSystem, "fileDigest": p.Digest, "entry": p.entryPayload, "seat": t.seat, "owner": v.Owner, "submitter": v.Submitter, "basis": v.Frozen, "rule": t.fixed.rule}
+	// 无办理登记的存量原单不改变原快照结构。
+	if t.docketBasis != nil {
+		snapshot["docket"] = t.docketBasis
+	}
+	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		return err
 	}
