@@ -1,4 +1,4 @@
-// 识别限本服务进程内执行，不传递会话、地址、卡号或填写数据给引擎。
+// 识别限本机受控执行，不传递会话、地址、卡号或填写数据给引擎。
 package service
 
 import (
@@ -26,7 +26,7 @@ type localReader interface {
 // LocalRecognition 仅由服务启动时选配，未装引擎默认人工。
 type LocalRecognition struct {
 	Enabled bool          // 本机开关
-	Reader  localReader   // 进程内实现
+	Reader  localReader   // 受控的本机实现
 	Version string        // 已核准的部署版本
 	Timeout time.Duration // 单次执行限时
 }
