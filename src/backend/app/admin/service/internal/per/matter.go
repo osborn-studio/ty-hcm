@@ -128,7 +128,7 @@ func (a Matter) blocks(b Matter) bool {
 		return a.transferConflict(b)
 	}
 	if a.Kind == "WORK" && same {
-		return (b.entry() || b.Kind == "ROSTER" && !b.SameNumber) && intersectsWindow(a.Period, b.Period)
+		return a.workConflict(b)
 	}
 	return same && a.exit() && (b.exit() || b.Kind == "ROSTER")
 }
@@ -142,4 +142,9 @@ func (a Matter) transferConflict(b Matter) bool {
 		return a.Company == b.Company && b.exit()
 	}
 	return b.entry() || b.Kind == "ROSTER" || b.exit() || b.Kind == "WORK" && intersectsWindow(a.Period, b.Period)
+}
+
+// workConflict 同公司实际工作有交集时，仅允许按原工号补齐缺项。
+func (a Matter) workConflict(b Matter) bool {
+	return (b.entry() || b.Kind == "ROSTER" && !b.SameNumber) && intersectsWindow(a.Period, b.Period)
 }

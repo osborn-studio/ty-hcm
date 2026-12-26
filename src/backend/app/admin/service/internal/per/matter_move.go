@@ -35,8 +35,12 @@ func (a Matter) moveConflict(b Matter) bool {
 		return true
 	}
 	payConflict := a.Kind == "PAY" && (b.GroupChange || b.UnitChange || b.Kind == "TRANSFER")
-	// 影响期截到下一次已生效变更，兼岗取其新增或删去的日期。
-	return payConflict || a.Kind == "TYPE" && (b.Kind == "ADD_PART" || b.Kind == "END_PART") && intersectsWindow(a.Period, b.Period)
+	return payConflict || a.typePartConflict(b)
+}
+
+// typePartConflict 影响期截到下一次已生效变更，兼岗取其新增或删去的日期。
+func (a Matter) typePartConflict(b Matter) bool {
+	return a.Kind == "TYPE" && (b.Kind == "ADD_PART" || b.Kind == "END_PART") && intersectsWindow(a.Period, b.Period)
 }
 
 // supportConflict 已经实际结束的不挡后续，在途时不得预约切断派出岗位。
