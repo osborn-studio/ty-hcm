@@ -48,17 +48,29 @@ func (q RosterQuery) Select(rows []RosterItem) (RosterPage, error) {
 
 // slice 超出末页时保留总数。
 func (q RosterQuery) slice(distinct []string, counts RosterPage) RosterPage {
-	// 仅在有对应页时计算偏移，避免最大页号乘法溢出。
-	size, page := q.Size, max(1, q.Page)
+	counts.Keys = rosterWindow(distinct, q.Page, q.Size)
+	return counts
+}
+
+// rosterWindow 新旧名册共用同一分页边界，算偏移前排除超大页码。
+func rosterWindow[T any](rows []T, page, size int) []T {
+	page = max(1, page)
 	if size == 0 {
 		size = 20
 	}
-	if len(distinct) == 0 || page-1 > (len(distinct)-1)/size {
-		return counts
+	if len(rows) == 0 || page-1 > (len(rows)-1)/size {
+		return nil
 	}
 	start := (page - 1) * size
-	counts.Keys = distinct[start:min(start+size, len(distinct))]
-	return counts
+	return rows[start:min(start+size, len(rows))]
+}
+
+// Window 只切已校验条件、已排序并按人去重的结果。
+func (l DailyList) Window(page, size int) []DailyLine {
+	if size < 0 || size > 100 || page < 1 {
+		return nil
+	}
+	return rosterWindow(l.Lines, page, size)
 }
 
 // sorted 未授权行不参与校验和排序，避免向调用方暴露隐藏记录。

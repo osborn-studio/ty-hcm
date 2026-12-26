@@ -5,7 +5,9 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perroll"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -79,4 +81,74 @@ func (p rosterPermit) mask(r *api.PersonnelRosterItem) {
 	if p.mode("status") != "read" {
 		r.Kind = ""
 	}
+}
+
+// RosterBasis 接收当前绑定下经 0012 整行裁剪的关系及事实水位，不能用前端行或缓存组装。
+type RosterBasis struct {
+	Shares    *perroll.DailyShares // 无汇总权时不加载
+	Today     string               // 账套当地业务日
+	Principal string               // 企业账套及当前身份、绑定摘要
+	Scope     string               // 本次可见范围摘要
+	Epoch     string               // 当前权限代次
+	Watermark string               // 有权事实水位
+	Works     []per.DailyWork      // 只含单份完整授权内的列和历史号
+}
+
+// RosterView 对外仅投影显示列与获权标签。
+type RosterView struct {
+	Support    []string          // 实际支援店
+	Reentering bool              // 可见重入标签
+	Progress   string            // 有效待入职的处理进度
+	Fields     map[string]string // 获权的业务列
+	Multiple   bool              // 同时任职标签
+}
+
+// DailyPage 保留授权后而非页内的总数。
+type DailyPage struct {
+	FTE      string       // 空为不展示，明确零保留
+	Segments int          // 命中的在职段
+	Page     int          // 实际返回页
+	Snapshot string       // 当前查询、身份和事实凭据
+	Reset    bool         // 失效后回到第一页
+	Items    []RosterView // 一人一条
+	Total    int          // 可见总人数
+	Jobs     int          // 命中工作数
+}
+
+// Page 只按一日的完整授权投影计算，不混入旧入口的段明细。
+func (b RosterBasis) Page(q per.DailyQuery) (DailyPage, error) {
+	list, snapshot, err := b.currentList(q)
+	if err != nil {
+		return DailyPage{}, err
+	}
+	amount, err := b.Shares.Total(list)
+	if err != nil {
+		return DailyPage{}, err
+	}
+	out := DailyPage{FTE: amount, Segments: len(list.Active), Total: len(list.Lines), Jobs: list.Jobs, Page: max(1, q.Page), Snapshot: snapshot}
+	// 旧页失效只返回当前授权下的首页，不能沿用旧位置。
+	if (q.Snapshot != "" || q.Page > 1) && q.Snapshot != snapshot {
+		out.Reset, out.Page = true, 1
+	}
+	for _, line := range list.Window(out.Page, q.Size) {
+		out.Items = append(out.Items, RosterView{Support: line.Support, Fields: line.Work.Display(), Multiple: line.Multiple, Reentering: line.Reentering, Progress: line.Work.Progress})
+	}
+	return out, nil
+}
+
+// currentList 名册与导出共用全量筛选，凭据绑定授权范围、事实水位和排序。
+func (b RosterBasis) currentList(q per.DailyQuery) (per.DailyList, string, error) {
+	if b.Principal == "" || b.Epoch == "" || b.Scope == "" || b.Watermark == "" {
+		return per.DailyList{}, "", roles.ErrForbidden
+	}
+	if q.Day == "" {
+		q.Day = b.Today
+	}
+	list, err := q.Collect(b.Works)
+	if err != nil {
+		return per.DailyList{}, "", err
+	}
+	// 页码不影响同一份结果集的快照。
+	q.Page, q.Snapshot = 0, ""
+	return list, rosterSeal("daily", b.Principal, b.Scope, b.Epoch, b.Watermark, q), nil
 }
