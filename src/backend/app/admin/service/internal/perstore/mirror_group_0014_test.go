@@ -27,11 +27,12 @@ import (
 
 // mirrorFixture14 保存两个真实业务账套的原单、修订、核对和登记组。
 type mirrorFixture14 struct {
-	test  *testing.T
-	ctx   context.Context
-	db    *ent.Client
-	rows  []MirrorReview
-	group int64
+	test     *testing.T
+	ctx      context.Context
+	db       *ent.Client
+	rows     []MirrorReview
+	group    int64
+	evidence int
 }
 
 // TestPER0014MirrorGroup 全组只写一次共享凭据，任一失权均整组回滚。
@@ -75,6 +76,8 @@ func TestPER0014MirrorGroup(t *testing.T) {
 			f.db.HcmPerImportLine.Update().Where(hcmperimportline.RevisionID(f.rows[1].Revision.Revision)).SetCommandID(99999).ExecX(f.ctx)
 		}, flow.ErrForbidden},
 		{"核对复用原命令", func(f *mirrorFixture14) { f.rows[1].Checker.Command = f.rows[1].Maker.Command }, flow.ErrConflict},
+		{"整组漏账套", func(f *mirrorFixture14) { f.rows = f.rows[:1] }, flow.ErrConflict},
+		{"借用另账授权", func(f *mirrorFixture14) { f.rows[1].Checker.Areas = f.rows[0].Checker.Areas }, flow.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMirrorFixture14(t)
@@ -86,6 +89,18 @@ func TestPER0014MirrorGroup(t *testing.T) {
 			f.checkRolledBack()
 		})
 	}
+	t.Run("第二份写入失败", func(t *testing.T) {
+		f := newMirrorFixture14(t)
+		second := f.rows[1]
+		f.db.HcmPerEvidence.Create().SetTenantID(1).SetBookID(second.Revision.Book).SetMemberID(30).SetBindingID(40).
+			SetActorKey("checker").SetCommandID(second.Checker.Command).SetRevisionID(second.Revision.Revision).
+			SetEventKey("REVIEW").SetEdition(1).SetBasis([]byte("{}")).SetDigest(strings.Repeat("1", 64)).SaveX(f.ctx)
+		f.evidence = 1
+		if _, err := f.decide(f.rows); err == nil {
+			t.Fatal("第二份证据写入失败仍整组受理")
+		}
+		f.checkRolledBack()
+	})
 }
 
 // TestPER0014MirrorGroupPostgres 真实驱动下验证共享决定和失权整组回滚。
@@ -162,7 +177,7 @@ func (f *mirrorFixture14) checkCommitted(proof string) {
 // checkRolledBack 失败组不得激活预写资料或留下部分决定。
 func (f *mirrorFixture14) checkRolledBack() {
 	f.t().Helper()
-	if f.db.HcmPerEvidence.Query().CountX(f.ctx) != 0 || f.db.HcmPerReview.Query().Where(hcmperreview.StateNEQ("PENDING")).ExistX(f.ctx) ||
+	if f.db.HcmPerEvidence.Query().CountX(f.ctx) != f.evidence || f.db.HcmPerReview.Query().Where(hcmperreview.StateNEQ("PENDING")).ExistX(f.ctx) ||
 		f.db.HcmRevision.Query().Where(hcmrevision.ApprovalStateNEQ("PENDING")).ExistX(f.ctx) {
 		f.t().Fatal("失败组留下部分核对结果")
 	}

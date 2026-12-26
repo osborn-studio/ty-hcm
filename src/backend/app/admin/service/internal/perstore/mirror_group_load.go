@@ -104,8 +104,7 @@ func (g *mirrorGroup) readCases(ctx context.Context, tx *ent.Tx) error {
 
 // readLines 按登记组和镜像批量读取关联，再读取对应的待核事项。
 func (g *mirrorGroup) readLines(ctx context.Context, tx *ent.Tx) error {
-	ids := mirrorIDs(g.rows, func(r mirrorLoaded) int64 { return r.input.Revision.Revision })
-	lines, err := tx.HcmPerImportLine.Query().Where(hcmperimportline.TenantID(g.tenant()), hcmperimportline.GroupID(g.group()), hcmperimportline.RevisionIDIn(ids...)).All(ctx)
+	lines, err := tx.HcmPerImportLine.Query().Where(hcmperimportline.TenantID(g.tenant()), hcmperimportline.GroupID(g.group())).All(ctx)
 	if err != nil {
 		return err
 	}
