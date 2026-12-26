@@ -43,7 +43,7 @@ func (s *Takeover) ReadNames(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	for _, v := range rows {
-		if v.MatchEpoch == nil || *v.MatchEpoch != d.MatchEpoch || v.SetDigest == nil || v.CandidateID == nil || v.Generation >= math.MaxInt32 || *v.SetDigest != *rows[0].SetDigest {
+		if v.MatchEpoch == nil || *v.MatchEpoch != d.MatchEpoch || v.SetDigest == nil || v.CandidateID == nil || v.Generation == math.MaxInt32 || *v.SetDigest != *rows[0].SetDigest {
 			return flow.ErrConflict
 		}
 	}
