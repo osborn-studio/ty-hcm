@@ -62,6 +62,11 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		return err
 	}
 	if len(rows) == 0 {
+		// 普通异动和离职以核准的任职依据受理，可以没有附件。入职等仍须原件。
+		switch old.FormKey {
+		case "term", "secondment", "transfer", "exit":
+			return nil
+		}
 		return ErrConflict
 	}
 	builders := make([]*ent.HcmFileRefCreate, 0, len(rows))
