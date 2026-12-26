@@ -319,11 +319,14 @@ func (l DailyLine) prefer(w DailyWork, state string) bool {
 	if state == "EXITED" && w.LastDay != current.LastDay {
 		return w.LastDay > current.LastDay
 	}
-	// 同日用公司数字编号，不用名称或字典顺序。
+	// 跨公司先按入职日和数字编号选公司，避免其他公司的主岗改变结果。
+	if order := cmp.Or(cmp.Compare(w.Entry, current.Entry), cmp.Compare(w.CompanyID, current.CompanyID)); order != 0 {
+		return order < 0
+	}
 	if w.Kind != current.Kind && (w.Kind == "PRIMARY" || current.Kind == "PRIMARY") {
 		return w.Kind == "PRIMARY"
 	}
-	return cmp.Or(cmp.Compare(w.Entry, current.Entry), cmp.Compare(w.CompanyID, current.CompanyID), cmp.Compare(w.ID, current.ID)) < 0
+	return w.ID < current.ID
 }
 
 // dailyLines 同一人只输出选中的一行。

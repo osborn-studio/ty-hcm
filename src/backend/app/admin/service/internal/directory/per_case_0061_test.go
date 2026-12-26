@@ -328,3 +328,19 @@ func TestPER0061TabProjection(t *testing.T) {
 		t.Fatal("已离职标签或进度错误")
 	}
 }
+
+// TestPER0061CompanyBeforeKind 跨公司先选最早入职和最小公司号，在同一工作内才优先主岗。
+func TestPER0061CompanyBeforeKind(t *testing.T) {
+	a, b := rosterSample(7, 2, "甲", "0007"), rosterSample(8, 10, "乙", "0008")
+	a.Kind = "PART_TIME"
+	for _, entry := range []string{"2025-12-31", "2026-01-01"} {
+		a.Entry = entry
+		// 后来公司有主岗不能掩盖先入职公司的可见兼岗。
+		for _, x := range []RosterBasis{rosterBasis(a, b), rosterBasis(b, a)} {
+			p, err := x.Page(per.DailyQuery{})
+			if err != nil || p.Total != 1 || p.Jobs != 2 || len(p.Items) != 1 || p.Items[0].Fields["staffNo"] != "0007" {
+				t.Fatalf("选公司误受岗位类型影响 %s %v", entry, err)
+			}
+		}
+	}
+}
