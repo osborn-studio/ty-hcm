@@ -498,3 +498,18 @@ func TestPER0065Elsewhere(t *testing.T) {
 	p.Book = 9
 	assertNoSlices(t, p, 5)
 }
+
+// TestPER0065BrokenHandover 交接时漏一天或重一天，两个账套均不得出任何半月结果。
+func TestPER0065BrokenHandover(t *testing.T) {
+	for i, start := range []string{"2028-02-11", "2028-02-09"} {
+		p := monthWork()
+		p.Posts[0].Books[0].Period.Until = "2028-02-10"
+		next := perroll.Book{ID: 5, Period: perroll.Window{From: start, Until: "2028-03-02"}}
+		p.Posts[0].Books = append(p.Posts[0].Books, next)
+		// 每一方都须先检查整月责任是否完整唯一。
+		for _, book := range []int64{2, 5} {
+			p.Book = book
+			assertNoSlices(t, p, i)
+		}
+	}
+}
