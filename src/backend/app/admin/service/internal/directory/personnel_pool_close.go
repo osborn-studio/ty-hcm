@@ -59,6 +59,14 @@ func (t *approvalTicket) resolvePoolTask(b *ent.HcmTaskUpdateOne, action string)
 
 // finishPoolTask 本人绑定和真实处理账号均随决定落库。
 func (t *approvalTicket) finishPoolTask(b *ent.HcmTaskUpdateOne, action string) error {
+	// 受理重试用原步骤的凭据定位，不与同代的另一节点混用。
+	if s := t.pool.chosen; s != nil && action != "EXCEPTION_RETURN" {
+		raw, err := json.Marshal(poolResult{Pool: s.ID, Proof: t.proof, Dispatch: t.pool.task.Resolution})
+		if err != nil {
+			return err
+		}
+		b.SetResolution(raw)
+	}
 	b.SetAssigneeMemberID(int64(t.me.MembershipID)).SetAssigneeBindingID(t.me.BindingID)
 	if action == "APPROVE" {
 		return b.SetState("APPROVED").Exec(t.ctx)

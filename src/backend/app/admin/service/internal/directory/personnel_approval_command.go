@@ -55,7 +55,7 @@ func validApproval(q *api.PersonnelApprovalAction, write bool) bool {
 		return false
 	}
 	reason := q.Action == "RETURN" || q.Action == "EXCEPTION_RETURN"
-	if reason != (q.Reason != "") || q.Generation < 0 || q.ExpectedVersion == "" || q.RevisionNo == "" {
+	if q.Action != "REASSIGN" && reason != (q.Reason != "") || q.Generation < 0 || q.ExpectedVersion == "" || q.RevisionNo == "" {
 		return false
 	}
 	if write {
@@ -71,6 +71,10 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 	}
 	if err := t.selectRule(); err != nil {
 		return nil, err
+	}
+	// 旧指派不接收重派说明，新池不允许无理由替换。
+	if q.Action == "REASSIGN" && (t.pool != nil) != (q.Reason != "") {
+		return nil, ErrInvalid
 	}
 	// 原委托也必须在本次会话有效。
 	req, err := t.approvalCommand(q)
@@ -118,6 +122,12 @@ func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.R
 
 // replayed 受理重试只回执获权结果，绝不重复派单。
 func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
+	if t.pool != nil && (q.Action == "APPROVE" || q.Action == "RETURN") {
+		if t.pool.replay == nil {
+			return nil, ErrForbidden
+		}
+		return t.receipt(), nil
+	}
 	if t.Value.Owner == workActor(t.me) && t.permit(t.me, "entry", "submit", "DRAFT") {
 		return t.receipt(), nil
 	}

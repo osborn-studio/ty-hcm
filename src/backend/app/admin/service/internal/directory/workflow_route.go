@@ -51,6 +51,12 @@ func (x *workSession) delegate(r *ent.HcmDelegation) error {
 	}
 	x.delegates = append(x.delegates, d)
 	x.delegationIDs[orgDigest(d)] = r.ID
+	if r.BusinessCode == "PER" {
+		if x.delegationVersions == nil {
+			x.delegationVersions = map[int64]int64{}
+		}
+		x.delegationVersions[r.ID] = r.Version
+	}
 	return nil
 }
 
