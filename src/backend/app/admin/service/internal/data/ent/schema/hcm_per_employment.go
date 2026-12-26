@@ -196,17 +196,17 @@ func (HcmPerSeat) Fields() []ent.Field {
 		field.Int64("segment_id").Positive().Optional().Nillable().Comment("实际任职段"),
 		hcmOptionalText("release_ref", "核准释放依据", 128),
 		field.Time("released_at").Optional().Nillable().Comment("释放时刻"),
-		// 兼容阶段仍按原三列唯一，旧段占用第一片。
+		// 旧段占用第一片，完成保护切换后允许同一段分片。
 		field.Int32("slice_no").Positive().Default(1).Comment("名额切片序号"),
 		perOptionalRef("superseded_by", "替代修订"),
 	)
 }
 
-// Indexes 一份修订对同一预留段只登记一次。
+// Indexes 同一修订的每个预留段按片唯一。
 func (HcmPerSeat) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "id").Unique(),
-		index.Fields("tenant_id", "revision_id", "segment_no").Unique().StorageKey("ux_per_seat_revision"),
+		index.Fields("tenant_id", "revision_id", "segment_no", "slice_no").Unique().StorageKey("ux_per_seat_revision"),
 		index.Fields("tenant_id", "segment_no").StorageKey("ix_per_seat_segment"),
 		index.Fields("tenant_id", "superseded_by").StorageKey("ix_per_seat_superseded"),
 	}

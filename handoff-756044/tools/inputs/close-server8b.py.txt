@@ -1,0 +1,91 @@
+from pathlib import Path as P
+import hashlib,json,subprocess as sp,re,sys
+card='0008'
+snap=sys.argv[1]
+assert re.fullmatch('per0008-candidate[0-9]+',snap)
+def h(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def path(p): return P('logs/'+snap+'-'+p)
+def locate(s):
+ a=list(P('logs').glob(snap+'-'+s+'-*.start'))
+ assert len(a)==1
+ return str(a[0])[:-6]
+def fingerprint(name):return {k[2:]:v for v,k in (l.split('  ',1) for l in P('logs/'+name+'-manifest').read_text().splitlines())}
+def run(*args):return sp.check_output(args).decode()
+p=locate('gates-lead')
+i=locate('independent-target-independent')
+for key in ('accept','launch','dsh','parallel','migration-channel','build-channel','vet-channel','lint-channel'):
+ assert path(key+'.exit').read_text().strip()=='0',key
+base='logs/per0007-candidate1-gates-lead-20261226-200840.names.json'
+def review(lane):
+ a=json.loads(run('python3','inputs/verify-0008.py',lane))
+ assert a==json.loads(P(lane+'.summary.json').read_text())
+ assert a['snapshot']==h(path('manifest'))
+ return a
+m,d=review(p),review(i)
+assert m['snapshot']=='c2502c96f7bcc659573c64bdcdb7dfb534f1df52241cb37abf912aa6062a6e22'
+channels=dict(line.split() for line in P(p+'.channels').read_text().splitlines())
+assert set(channels)=={'build','vet','migration','lint'}
+for mode,origin in channels.items():
+ assert h(origin+'.start')==h(origin+'.end')==m['snapshot']
+ assert P(origin+'.exit').read_text().strip()==P(origin+'.'+mode+'.log.exit').read_text().strip()=='0'
+ assert h(origin+'.'+mode+'.log')==m[mode]['sha']
+ if mode=='migration':
+  assert P(origin+'.identity').read_text().strip()==m['identity']
+  assert 'shut down' in P(origin+'.stop').read_text() and P(origin+'.schemas').read_text().strip()=='0'
+print(run('python3','-IB','inputs/offline-check8.py',snap,'full'))
+assert m['tests']==d['tests'] and len(m['tests'])==m['target']['passed']==d['target']['passed']==15
+assert m['migration']['passed']==174 and m['full']['passed']==1724 and m['full']['targets']==9 and m['full']['combos']==120 and m['full']['acceptance']==40
+assert '0 issues.' in P(p+'.lint.log').read_text()
+assert m['full']['packages']==56
+a=json.loads(run('python3','inputs/audit-added-tests.py',p,base,'0008'))
+assert a['previous']==1709 and a['current']==1724 and a['missing']==0 and a['sha256']==m['full']['sha']
+for stage in ('migration','full'):
+ s=P(p+'.'+stage+'.log').read_text()
+ for t in ['TestPERBatchStoreInstall','TestPERBatchStoreRepair','TestPERAcceptanceUpgrade','TestPER0004Upgrade','TestPER0004SQLiteDefaults','TestPER0004RepeatedCatalog','TestPER0005LegacyFiles','TestPER0005UploadCommand','TestPER0005ViewProof','TestPER0005OwnerContinuity','TestPER0005Part','TestPER0005Uses']:
+  assert s.count('--- PASS: '+t+' (')==1,t
+ assert s.count('兼容目录指纹 d78e7db62276838e20ae4caace70cc8086ac3ee9eeb23c24e184021fb52405ba')==4
+ assert s.count('升级目录指纹 d78e7db62276838e20ae4caace70cc8086ac3ee9eeb23c24e184021fb52405ba')==4
+ for test in [t for t in m['tests'] if stage=='full' or t not in ('TestPER0008Envelope','TestPER0008Marker')]+[t for t in json.loads(P(base).read_text())['go-wind-admin/app/admin/service/internal/data/migrations'] if t.startswith(('TestPER0006','TestPER0007'))]:assert s.count('--- PASS: '+test+' (')==1
+for lane in [p,i]:
+ env=P(lane+'.env').read_text()
+ assert all(k in env for k in ('go1.25.7 linux/amd64','jsonv2','PostgreSQL) 17.11','golangci-lint has version 2.16.0'))
+assert len(json.loads(P('delivery-0008/validation.json').read_text()))==36
+probe='logs/per0008-check16-probe-independent-20261226-221817'
+assert h(probe+'.start')==h(probe+'.end')==m['snapshot']
+assert P(probe+'.schemas').read_text().strip()==P(probe+'.exit').read_text().strip()=='0'
+assert 'shut down' in P(probe+'.stop').read_text() and h(probe+'.probe.log') in P(probe+'.sums').read_text()
+assert 'verified 120 paired scans, 80 peer recreations' in P(probe+'.probe.log').read_text()
+old=fingerprint('dev-de7c039')
+curr=fingerprint(snap)
+actual={p.relative_to('dev').as_posix():h(p) for p in P('dev').rglob('*') if p.is_file()}
+assert actual==curr and old.keys()<=curr.keys()
+codes=json.loads(P('delivery-0008/'+snap+'-code.json').read_text())
+assert {k:[old.get(k),v] for k,v in curr.items() if old.get(k)!=v and k.startswith('src/backend/')}==codes
+assert len(codes)==26
+assert sum('/data/ent/' in k and '/schema/' not in k for k in codes)==0
+print('evidence',snap,m['snapshot'],a)
+if sys.argv[2]!='close':sys.exit(0)
+def edit(name,transform):
+ f=P('dev/plans/756044/tasks',name)
+ data=f.read_bytes()
+ src=data.decode().replace('\r\n','\n')
+ dest=transform(src)
+ assert dest!=src
+ f.write_bytes((dest.replace('\n','\r\n') if b'\r\n' in data else dest).encode())
+note=f"""
+## 隔离验收记录
+
+- 服务器基线 de7c039。旧库迁移回归 161 项、原材料和恢复回归 8 项。Kimi 核号主与原册，ZCode 核授权、编制与回执，两线在隔离副本先测后实现并交叉审查。Codex 负责密封与验读、核准迁出、复清、只读试算、差异反例及主验。两次角色包循环依赖预检中，首轮 lint 失败，拆分后复查通过。
+- 候选一保留原始目录查询失败记录。check15 在独立副本按当前模式先筛目录再核键序和谓词，0004 两项及 0006、0007 关联用例共 4 项通过。第一版报错对象归属未能追溯，旧作业确认无测试模式和连接后仅结束剩余 server.test，专库正常关闭，原退出码 1、外层 95，不计通过。check16 使用同一版两条查询，同库另一模式 80 次重建期间各核 120 次，缺索引、列序错误和谓词错误各两项均检出，回滚后恢复。下列正式结果只计候选二。
+- 分企业核对仅在已冻结且无未核租约的批准结构上执行。旧主号按历史根和工作全期核查，归属冲突、重复受理号、水位不符和自批均列出差异。工作型核到原授权，编制连同未结束的占用逐片核，原月件不能推断日回执。HANDLER 与 APPROVER 表示经办与批准，未识别的旧角色停留待核。
+- 已核单人原附件及签发件经独立签章、密钥用途和实际密文回读后方可清旧。中断重入复用映射，恢复旧件重新报差异并复清。共享或无法核实的原件、无映射条目和切片、含未核内容的不可改快照继续隔离，不给出切换许可。不自动修改原记录，不触发实际保护切换。
+- Go 1.25.7 jsonv2、PostgreSQL 17.11、golangci-lint 2.16.0。冻结 {snap}，快照 SHA256 {m['snapshot']}。项目外证据见 {p}、{i} 和 delivery-0008/validation.json。保留 36 份分线与专项运行结果。主验、DeepSeek 独验分别 15/15，迁移 174/174，专库均正常关闭，测试模式剩余 0。
+- 26 份手写后端文件，未变更实体或接口，无需重新生成。构建、vet、lint 通过。全测 56 包 1724/1724，旧 1709 项逐包逐名保留，指定 9 项、120 组合、40 路径核齐。正式命令均退出 0，无失败或跳过。全测日志 SHA256 {m['full']['sha']}。
+- 未接生产数据、外部通知或真实业务写入，未代签业务验收。
+"""
+def close(s):
+ assert s.count('任务进行中')==1 and s.count('- [ ]')==3
+ return s.replace('任务进行中','任务已完成').replace('- [ ]','- [x]')+note
+edit('0008-756044-task.md',close)
+edit('task-list.md',lambda s:''.join(l.replace('| 进行中 |','| 已完成 |') if l.startswith('| 0008 |') else l for l in s.splitlines(True)))
+

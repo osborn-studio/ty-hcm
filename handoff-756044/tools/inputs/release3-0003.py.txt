@@ -1,0 +1,43 @@
+from pathlib import Path as P
+import hashlib,sys,json,re,subprocess,time
+s=sys.argv[1]
+expected=sys.argv[2]
+assert re.fullmatch('per0003-candidate[0-9]+',s)
+def waitone(match):
+ for i in range(450):
+  found=list(P('logs').glob(match))
+  if len(found)==1 and found[0].stat().st_size>0:return found[0]
+  time.sleep(2)
+ raise TimeoutError(match)
+def sha(file):return hashlib.sha256(file.read_bytes()).hexdigest()
+def read(name):return P(name).read_text()
+assert sha(P(f'logs/{s}-manifest'))==sha(P(f'logs/{s}-independent-manifest'))==expected
+f=waitone(s+'-independent-target-independent-*.exit')
+ind=str(next(P('logs').glob(s+'-independent-target-independent-*.start')))[:-6]
+while not P(ind+'.exit').exists():time.sleep(1)
+checked=subprocess.check_output(['python3','inputs/verify-0003.py',ind])
+P('delivery-0003/'+s+'-independent-rechecked.json').write_bytes(checked)
+report=json.loads(checked)
+assert report['snapshot']==expected and len(report['tests'])==23
+lead=str(waitone(s+'-gates-lead-*.start'))[:-6]
+assert sha(P(lead+'.start'))==expected and read(lead+'.identity').strip()=='plat_test|55488|f|on|on|on|0'
+for name in [lead,ind]:
+ assert waitone(P(name).name+'.target.log.exit').read_text().strip()=='0'
+ lines=read(name+'.target.log')
+ assert sorted(re.findall(r'^--- PASS: (Test\w+) ',lines,re.M))==report['tests']
+ assert not re.search(r'^\s*--- (SKIP|FAIL):',lines,re.M)
+ assert 'TestPER0003UnlistedSession' in report['tests']
+ for case,count in [('OtherObjects',4),('CatalogAccess',5),('RejectCatalogMutation',2),('InspectPERCatalogDamage',6),('FenceQualifiedInstaller',11)]:
+  matches=re.findall('^ +--- PASS: TestPER0003'+case+r'/([^ ]+) ',lines,re.M)
+  assert len(set(matches))==len(matches)==count,(case,matches)
+ print(name,sha(P(name+'.target.log')),len(report['tests']),'target pass',flush=True)
+for stage in ['migration','build','vet','lint']:
+ path=waitone(P(lead).name+'.'+stage+'.log.exit')
+ assert path.read_text().strip()=='0'
+ raw=read(lead+'.'+stage+'.log')
+ if stage=='migration':
+  assert len(re.findall(r'^--- PASS:',raw,re.M))==82 and '--- PASS: TestPERAcceptanceUpgrade ' in raw
+  assert not re.search(r'^\s*--- (SKIP|FAIL):',raw,re.M)
+ print(stage,'verified',flush=True)
+with P('delivery-0003/'+s+'-release').open('x') as f:f.write(expected+'\n')
+print('full released',expected)

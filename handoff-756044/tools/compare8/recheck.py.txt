@@ -1,0 +1,23 @@
+"""在已核准目录重算证据。不接库、不运行 Go，不补写缺失的证据。"""
+import sys,json,subprocess as sp
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p, gate as g,verify
+
+# 禁止复核时借用其他版本的先验清单。核准报告指纹由主负责人传入。
+def recheck(label,sha):
+    home=p.caseDir(label)
+    sp.run(['sha256sum','-c','--quiet','scripts.sha256'],cwd=p.HERE,check=True)
+    g.digestEqual(p.digest(home/'report.json'),sha)
+    for key in ('actual.tsv','expected.tsv','original.end'):
+        g.need((home/key).is_file() and not (home/key).is_symlink(),'MISSING_EVIDENCE')
+    # 只从上次预检记录取得上卡与定向原证据的独立指纹。
+    prior=[] if label=='r8' else json.loads((home/'preflight.json').read_text())['prior']
+    verify.verify(home,prior)
+    if label=='r8':
+        raw=sp.check_output([sys.executable,'-IB',p.HERE/'audit.py',label])
+        g.need(json.loads(raw)==json.loads((home/'audit.json').read_bytes()),'AUDIT_DRIFT')
+    print('RECHECKED',label,sha)
+
+if __name__=='__main__':
+    recheck(*sys.argv[1:])

@@ -1,0 +1,47 @@
+from pathlib import Path as P
+import hashlib,sys,json,re,subprocess,time
+s=sys.argv[1]
+expected=sys.argv[2]
+assert re.fullmatch('per0006-candidate[0-9]+',s)
+def waitone(match):
+ for i in range(450):
+  found=list(P('logs').glob(match))
+  if len(found)==1 and found[0].stat().st_size>0:return found[0]
+  time.sleep(2)
+ raise TimeoutError(match)
+def sha(file):return hashlib.sha256(file.read_bytes()).hexdigest()
+def read(name):return P(name).read_text()
+waitone(s+'-independent-manifest')
+assert sha(P(f'logs/{s}-manifest'))==sha(P(f'logs/{s}-independent-manifest'))==expected
+f=waitone(s+'-independent-target-independent-*.target.log.exit')
+ind=str(next(P('logs').glob(s+'-independent-target-independent-*.start')))[:-6]
+while not P(ind+'.exit').exists() or P(ind+'.exit').stat().st_size==0:time.sleep(1)
+checked=subprocess.check_output(['python3','inputs/verify-0006.py',ind])
+P('delivery-0006/'+s+'-independent-rechecked.json').write_bytes(checked)
+report=json.loads(checked)
+assert report['snapshot']==expected and len(report['tests'])==int(sys.argv[3])
+lead=str(waitone(s+'-gates-lead-*.start'))[:-6]
+assert sha(P(lead+'.start'))==expected and read(lead+'.identity').strip()=='plat_test|55488|f|on|on|on|0'
+for name in [lead,ind]:
+ assert waitone(P(name).name+'.target.log.exit').read_text().strip()=='0'
+ lines=read(name+'.target.log')
+ assert sorted(re.findall(r'^--- PASS: (Test\w+) ',lines,re.M))==report['tests']
+ assert not re.search(r'^\s*--- (SKIP|FAIL):',lines,re.M)
+ for case in 'PayPeriod NumberHold HistoryLinks OwnerTimeline PermanentOwner ReservationGuard PeriodColumns HistoryKeys CompatibilityKeys Upgrade LegacyPeriod Ledger Exclusions'.split():
+  assert 'TestPER0006'+case in report['tests']
+ print(name,sha(P(name+'.target.log')),len(report['tests']),'target pass',flush=True)
+for stage in ['migration','build','vet','lint']:
+ path=waitone(P(lead).name+'.'+stage+'.log.exit')
+ assert path.read_text().strip()=='0'
+ raw=read(lead+'.'+stage+'.log')
+ if stage=='migration':
+  assert len(re.findall(r'^--- PASS:',raw,re.M))==129+len(report["tests"]) and '--- PASS: TestPERAcceptanceUpgrade ' in raw
+  assert sorted(re.findall(r"^--- PASS: (TestPER0006\w+) ",raw,re.M))==report["tests"]
+  assert not re.search(r'^\s*--- (SKIP|FAIL):',raw,re.M)
+ print(stage,'verified',flush=True)
+for stage in ['target','migration','build','vet','lint']:
+ assert P(lead+'.'+stage+'.log.exit').read_text().strip()=='0'
+assert sha(P('logs/'+s+'-entcheck-manifest'))==expected
+subprocess.run(['python3','inputs/compare-ent6.py',s+'-entcheck'],check=True)
+with P('delivery-0006/'+s+'-release').open('x') as f:f.write(expected+'\n')
+print('full released',expected)

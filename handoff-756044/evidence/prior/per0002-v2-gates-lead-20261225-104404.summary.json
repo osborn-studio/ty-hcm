@@ -1,0 +1,43 @@
+{
+ "exit": 91,
+ "schemas": "1",
+ "shutdown": true,
+ "target": {
+  "sha": "a625d23b784ca2a1b4128711c71b62d805f3e795bbd3be3e0b680b72143aaad9",
+  "exit": 0,
+  "started": 16,
+  "passed": 16,
+  "failed": [],
+  "skipped": [],
+  "packages": 53,
+  "server": [
+   "2.102"
+  ],
+  "missing_or_duplicate": []
+ },
+ "build": {
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "exit": 0
+ },
+ "vet": {
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "exit": 0
+ },
+ "lint": {
+  "sha": "92beed2a87f5cb0cd99fbc93bdfdb203ccd70321e391162003bd2eba6fa10053",
+  "exit": 0
+ },
+ "full": {
+  "sha": "282057092896c52dfe5afa9e4dbb4f2dbfd87c415406b6b038decb34e0735ae0",
+  "exit": 1,
+  "started": 1550,
+  "passed": 1549,
+  "failed": [],
+  "skipped": [],
+  "packages": 55,
+  "server": [],
+  "missing_or_duplicate": [],
+  "inventory": 120,
+  "acceptance": 3
+ }
+}

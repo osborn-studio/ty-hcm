@@ -1,0 +1,119 @@
+"""失败证据单独逐项盘点。绝不写通过状态，也不启动任何测试。"""
+import sys, json, collections, re, os, shlex
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p, gate as g, launch, verify as v, evidence as e
+from gate import need
+from collections import Counter,defaultdict
+
+def compare(home):
+    plan=p.build(home)
+    need(plan['manifest']==p.SNAP and v.read(home/'plan.json')==plan,'PLAN')
+    need(v.read(home/'launch.json')['plan']==p.digest(home/'plan.json'),'LAUNCH_SHA')
+    ref=e.baseline()
+    expected=e.checks(home,ref,plan)
+    v.snapshot(home,plan)
+    launch.check(home,plan)
+    proc=v.read(home/'process.json')
+    need(proc['codes']==dict(rest=1,s1=0,s2=0,s3=0,s4=0) and (home/'launch.exit').read_text()=='1\n','EXIT')
+    rows=defaultdict(Counter)
+    sources={}
+    lanes={}
+    packages=Counter()
+    pkgstatus=Counter()
+    oldrows={(pkg,n):e for pkg,part in ref.tested.items() for n,e in g.validate(part).items()}
+    serverRef=g.oneServer(ref.tested[g.SERVER])
+    events=[]
+    start=v.read(home/'launch.json')
+    bare=set()
+    for i,key in enumerate(p.CONFIG):
+        job=home/key
+        for file in ['schemas','others','sessions']:
+            g.exitZero((job/file).read_bytes())
+        need(not (job/'db/postmaster.pid').exists() and 'server stopped' in (job/'stop').read_text() and re.search(r'(?m)^Database cluster state:\s+shut down$',(job/'stop').read_text()),'STOP')
+        need(all((job/file).read_text().strip()==str(proc['codes'][key]) for file in ('wrapper.exit','full.log.exit')),'STATUS')
+        need(p.digest(job/'last')==plan['manifest'],'SHA')
+        need(shlex.split((job/'command').read_text())==['go','test','-mod=readonly','-count=1','-v','-timeout=150m']+p.arguments(plan,key),'CMD')
+        sha=p.digest(job/'full.log')
+        need((job/'sums').read_text().strip()==sha+'  full.log','LOG')
+        t1,t2=[v.number(job/a) for a in ('start','end')]
+        lanes[key]=dict(exit=proc['codes'][key],start=t1,end=t2,wall=round(t2-t1,3),sha256=sha,schemas=0,otherSchemas=0,sessions=0,shutdown=True,sourceDrift=0)
+        if key!='rest':
+            suite,control=v.laneEvidence(home,plan,key,start['started'],start['deadline'])
+            part=suite.tested[g.SERVER]
+            need(not suite.bare and len(suite.tested)==1 and {name for name,x in g.validate(part).items() if x.depth==0}==set(plan['groups'][i-1]),'ASSIGNMENT')
+            events.extend(part.events)
+            lanes[key].update(control)
+        acc=[]
+        with (job/'full.log').open('rb') as stream:
+            for raw in stream:
+                s=raw.rstrip(b'\r\n')
+                if s.startswith(b'=== RUN '):
+                    acc.append(('RUN',s.split()[2].decode(),-1,''))
+                elif m:=re.fullmatch(rb'( *)--- (PASS|SKIP|FAIL): (\S+) \(([0-9.]+)s\)',s):
+                    acc.append((m[2].decode(),m[3].decode(),len(m[1])//4,m[4].decode()))
+                elif s.startswith((b'ok ',b'ok\t',b'FAIL\t',b'? ',b'?\t')):
+                    pkg=s.split()[1].decode()
+                    status=s.split()[0].decode()
+                    packages[pkg]+=1
+                    pkgstatus[status]+=1
+                    if status=='?':
+                        bare.add(pkg)
+                    for kind,n,depth,seconds in acc:
+                        item=(pkg,n)
+                        rows[item][kind]+=1
+                        if kind!='RUN':
+                            sources[item]=(key,depth,seconds)
+                    acc=[]
+        need(not acc,'UNBOUND')
+    serverNow=g.oneServer(g.Part(tuple(events),None))
+    g.same(serverRef,serverNow)
+    need(bare==ref.bare and packages==Counter({k:(4 if k==g.SERVER else 1) for k in plan['names']}),'PKG')
+    details=[]
+    counts=Counter()
+    for k in sorted(set(rows)|set(oldrows)):
+        pkg,n=k
+        old=oldrows.get(k)
+        row=rows[k]
+        lane,depth,seconds=sources.get(k,('',-1,''))
+        if old:
+            counts['expected']+=1
+        for status in ('RUN','PASS','FAIL','SKIP'):
+            counts[status]+=row[status]
+            counts['duplicate']+=max(row[status]-1,0)
+        counts['extra']+=int(not old)
+        counts['missingRun']+=int(old is not None and not row['RUN'])
+        counts['missingPass']+=int(old is not None and not row['PASS'])
+        if old and row['RUN']:
+            counts['topRun' if old.depth==0 else 'childRun']+=1
+        if old and row['PASS']:
+            counts['topPass' if old.depth==0 else 'childPass']+=1
+        if row['PASS'] and old:
+            need(depth==old.depth,'DEPTH')
+        details.append([pkg,n,str(old.depth if old else '-'),lane,str(row['RUN']),str(row['PASS']),str(row['FAIL']),str(row['SKIP']),seconds])
+    for name,allrows in [('observed-failed.tsv',details),('diff.tsv',[x for x in details if x[4:8]!=['1','1','0','0']])]:
+        data='package\tfull_name\texpected_depth\tlane\tRUN\tPASS\tFAIL\tSKIP\tseconds\n'+''.join('\t'.join(item)+'\n' for item in allrows)
+        if (home/name).exists():
+            need((home/name).read_text()==data,'TSV')
+        else:
+            with (home/name).open('x') as f:
+                f.write(data)
+    if not (home/'expected.tsv').exists():
+        e.write_names(home/'expected.tsv',ref,lambda pkg,name:'reference')
+    tops=Counter(n for (pkg,n),row in rows.items() if '/' not in n and row['PASS']==1)
+    counts['requiredPassed']=sum(tops[n]==1 for n in e.TARGETS)
+    counts['combosPassed']=sum(n.startswith('TestPER0001InventoryModes/') and n.count('/')==2 and row['PASS']==1 for (pkg,n),row in rows.items() if pkg==g.SERVER)
+    counts['pathsPassed']=sum(n.startswith('TestPERAcceptanceRoutes/') and row['PASS']==1 for (pkg,n),row in rows.items() if pkg==g.SERVER)
+    elapsed=max(x['end'] for x in lanes.values())-min(x['start'] for x in lanes.values())
+    out=dict(result='NO_RELEASE',snapshot=plan['manifest'],shaOriginalFull=p.SHA,manifestCount=len((home/'manifest').read_bytes().splitlines()),original=expected,
+             observed=counts,packages=pkgstatus,lanes=lanes,serverReference=g.coverage(serverRef),serverActual=g.coverage(serverNow),serverEqual=True,serverTop=487,serverChildren=318,
+             fullWallFailed=round(elapsed,3),launchToShutdown=round(proc['finished']-v.number(home/'launch.start'),3),discovery=round(v.number(home/'prepend')-v.number(home/'prepstart'),3),
+             evidence={k:p.digest(home/k) for k in ['original.start','original.end','plan.json','expected.tsv','observed-failed.tsv','diff.tsv']})
+    if (home/'NO_RELEASE.json').exists():
+        need(v.read(home/'NO_RELEASE.json')==out,'CHANGED')
+    else:
+        p.save(home/'NO_RELEASE.json',out)
+    print('NO_RELEASE',counts,pkgstatus,out['fullWallFailed'],out['launchToShutdown'],out['discovery'],p.digest(home/'NO_RELEASE.json'))
+if __name__=='__main__':
+    os.umask(0o077)
+    compare(p.caseDir('v8'))

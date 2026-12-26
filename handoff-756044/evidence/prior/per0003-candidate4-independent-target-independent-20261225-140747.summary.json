@@ -1,0 +1,39 @@
+{
+ "snapshot": "043049042042eb84f010398332c106164347ef363a5f3eefd14084f4fc41ecaa",
+ "exit": 0,
+ "shutdown": true,
+ "schemas": 0,
+ "tests": [
+  "TestPER0003AccountWatermark",
+  "TestPER0003ActualLease",
+  "TestPER0003ApprovedInstall",
+  "TestPER0003CatalogAccess",
+  "TestPER0003FenceQualifiedInstaller",
+  "TestPER0003FenceRejectsIdentityMismatch",
+  "TestPER0003FenceRetiredWriters",
+  "TestPER0003GuardIntegrity",
+  "TestPER0003InspectPERCatalogDamage",
+  "TestPER0003InspectPERFingerprint",
+  "TestPER0003InspectPERStages",
+  "TestPER0003InstallProof",
+  "TestPER0003NoPermission",
+  "TestPER0003OtherObjects",
+  "TestPER0003Registry",
+  "TestPER0003RejectCatalogMutation",
+  "TestPER0003ResignedDamage",
+  "TestPER0003Restart",
+  "TestPER0003RestoredLedger",
+  "TestPER0003SurvivingConnection",
+  "TestPER0003TenantSnapshot",
+  "TestPER0003UnlistedSession",
+  "TestPER0003UnlistedWriter"
+ ],
+ "target": {
+  "sha": "b1f60e78bd27dfc9f4085b9fd59628e0247933efa02dbad1eeac3296c158d0df",
+  "exit": 0,
+  "started": 23,
+  "passed": 23,
+  "failed": 0,
+  "skipped": 0
+ }
+}

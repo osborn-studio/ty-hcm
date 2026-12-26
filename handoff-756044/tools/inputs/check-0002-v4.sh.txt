@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+echo '13022dadc5ed6e8b2fd964e31b27ad9f384a4058daa53e8b84372e4fba29c0af  inputs/run-next.sh' |sha256sum -c -
+echo '22f63ee519e24aa30e3bd8db070d44440e8de3bb558a310f7178cb8568d3a63b  logs/per0002-v4-manifest'|sha256sum -c -
+s=per0002-v4-independent
+test ! -e run/$s
+cp -a run/per0002-v4 run/$s
+cp logs/per0002-v4-manifest logs/$s-manifest
+(cd run/$s;sha256sum -c --quiet ../../logs/$s-manifest; sha256sum AGENTS.md .harness/manifest.json .harness/constraints/{GLOBAL,CODING,CODE_REVIEW,TECH_STACK}.md .harness/skills/module-dev-lifecycle/SKILL.md;grep -E '^# |^- \[ |^go test .*\-run' plans/756044/tasks/0002-756044-task.md)
+result=0
+flock -sn run/exclusive unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/run-next.sh "$s" target independent || result=$?
+b=$(ls logs/$s-target-independent-*.start)
+b=${b%.start}
+grep -E '^--- (PASS|SKIP|FAIL): TestPER0002' "$b.target.log" || :
+python3 inputs/server-check-v2.py "$b" || exit 1
+exit "$result"

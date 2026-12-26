@@ -30,8 +30,8 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='PER_SEQUENCE_REWIND';
    END IF;
    -- 核对已有计数器。正常发号在同一事务中推进两项水位和序列。
-   IF EXISTS(SELECT FROM hcm_per_counter c WHERE c.tenant_id=NEW.tenant_id AND c.id=NEW.counter_id
-       AND NEW.verified_max<c.next_value-1) THEN
+   IF NEW.verified_max<(SELECT c.next_value-1 FROM hcm_per_counter c
+       WHERE c.tenant_id=NEW.tenant_id AND c.id=NEW.counter_id FOR SHARE) THEN
     RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='PER_COUNTER_AHEAD';
    END IF;
    RETURN NEW;
@@ -152,6 +152,12 @@ BEGIN
  -- 缺失对象由复合外键处理，这里只检查存在但语义错配的情况。
  CREATE FUNCTION per_proof_versions() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN
+  -- 对应的期间和工作在签发完成前不得被并发改变。
+  PERFORM 1 FROM hcm_per_staff_use WHERE tenant_id=NEW.tenant_id AND id=NEW.use_id FOR SHARE;
+  PERFORM 1 FROM hcm_per_pay WHERE tenant_id=NEW.tenant_id AND id=NEW.pay_id FOR SHARE;
+  PERFORM 1 FROM hcm_per_slice s JOIN hcm_per_segment g ON g.tenant_id=s.tenant_id AND g.id=s.segment_id
+   WHERE (s.tenant_id,s.book_id,s.id)=(NEW.tenant_id,NEW.book_id,NEW.slice_id) FOR SHARE OF s,g;
+  -- 锁定依据后，再核对工作归属和签发区间。
   IF EXISTS (SELECT FROM hcm_per_slice s JOIN hcm_per_segment g ON g.tenant_id=s.tenant_id AND g.id=s.segment_id
      JOIN hcm_per_staff_use u ON u.tenant_id=s.tenant_id AND u.id=NEW.use_id
      JOIN hcm_per_pay p ON p.tenant_id=s.tenant_id AND p.id=NEW.pay_id

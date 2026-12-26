@@ -1,0 +1,33 @@
+import sys,re,json,hashlib,tarfile,io
+from pathlib import Path as P
+snap,ident=sys.argv[1:]
+assert re.fullmatch(r'per\d{4}-candidate\d+',snap)
+card=snap[3:7]
+folder=P('delivery-'+card)
+def sha(b):return hashlib.sha256(b).hexdigest()
+def manifest(x):return {p.removeprefix('./'):h for h,p in (l.split('  ',1) for l in P('logs/'+x+'-manifest').read_text().splitlines())}
+base=manifest('dev-'+ident)
+current=manifest(snap)
+actual={str(p.relative_to('dev')):sha(p.read_bytes()) for p in P('dev').rglob('*') if p.is_file() and not p.is_symlink()}
+docs=json.loads((folder/'transfer.json').read_text())
+assert set(docs)=={'plans/756044/tasks/'+card+'-756044-task.md','plans/756044/tasks/task-list.md'}
+assert not base.keys()-current.keys()
+code=json.loads((folder/(snap+'-code.json')).read_text())
+assert {k:[base.get(k),v] for k,v in current.items() if v!=base.get(k) and k not in docs}==code
+assert {k:v for k,v in actual.items() if k not in docs}=={k:v for k,v in current.items() if k not in docs}
+transfer=code.copy()
+for path,(b,h) in docs.items():
+ assert base[path]==b and actual[path]!=h
+ transfer[path]=[h,actual[path]]
+assert all(k in docs or (k.startswith("src/backend/") and (k.endswith(".go") or k=='src/backend/app/admin/service/internal/data/migrations/per_material_references.sql')) for k in transfer)
+dest=folder/(snap+'-delivery.tar.gz')
+with tarfile.open(dest,'x:gz') as t:
+ data=json.dumps(transfer,indent=2,sort_keys=True).encode()
+ info=tarfile.TarInfo('transfer.json')
+ info.size=len(data)
+ t.addfile(info,io.BytesIO(data))
+ for path,(_,expected) in transfer.items():
+  f=P('dev',path)
+  assert f.is_file() and not f.is_symlink() and sha(f.read_bytes())==expected
+  t.add(f,arcname=path,recursive=False)
+print(len(transfer),dest,sha(dest.read_bytes()))

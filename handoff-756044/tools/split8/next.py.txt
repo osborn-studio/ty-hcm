@@ -1,0 +1,42 @@
+"""仅由主负责人编排后续全量阶段。必须先完成同版定向和前置门禁，按卡冻结唯一标签。"""
+import os,sys,subprocess as sp, json, time
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p, evidence, gate as g
+
+def main(argv):
+    g.need(len(argv)==7,'LABEL SNAPSHOT SHA PRIOR_LABEL PRIOR_REPORT_SHA TARGET_LOG TARGET_LOG_SHA')
+    label,snapshot,sha,prev,prior_sha,target,target_sha=argv
+    g.need(sha!=p.SNAP and str(snapshot).startswith('per') and snapshot[3:7].isdecimal() and int(snapshot[3:7])>=9,'FUTURE_ONLY')
+    prior=[prev,prior_sha,str(P(target).absolute()),target_sha]
+    past=p.caseDir(prev)
+    g.digestEqual(p.digest(past/'report.json'),prior_sha)
+    g.need(P(target).absolute().parent==p.BASE/'logs' and P(target).name.startswith(snapshot+'-') and P(target).name.endswith('.target.log'),'TARGET_PATH')
+    g.need(not P(target).is_symlink(),'TARGET_LINK')
+    g.digestEqual(p.digest(P(target)),target_sha)
+    os.chdir(p.HERE)
+    sp.run(['sha256sum','--quiet','-c','scripts.sha256'],check=True)
+    sp.run(['/bin/bash','prepare.sh',label,snapshot,sha],check=True)
+    home=p.caseDir(label)
+    plan=p.build(home)
+    desired=evidence.expected(home,plan,prior)
+    expected=evidence.checks(home,desired,plan)
+    p.save(home/'preflight.json',dict(prior=prior,expected=expected))
+    p.save(home/'plan.json',plan)
+    print('prepared',label,expected['top'],expected['children'],list(map(len,plan['groups'])),flush=True)
+    with (home/'launch.out').open('xb') as out:
+        run=sp.run([sys.executable,'-IB','launch.py',label],stdout=out,stderr=sp.STDOUT)
+    p.save(home/'launch.exit',run.returncode)
+    run.check_returncode()
+    sp.run([sys.executable,'-IB','verify.py',label,*prior],check=True)
+    g.need(json.loads((home/'report.json').read_text())['counts']==expected,'COUNTS')
+    sp.run(['sha256sum','--quiet','-c','scripts.sha256'],check=True)
+    print('FULL_ONLY',label,p.digest(home/'report.json'))
+
+if __name__=='__main__':
+    os.umask(0o077)
+    try:
+        main(sys.argv[1:])
+    except Exception:
+        print('NO_RELEASE',file=sys.stderr)
+        raise

@@ -35,7 +35,7 @@ func seedBaseOrg(t *testing.T, db *sql.DB) {
 // orgInstall 测试使用与启动一致的表及约束安装顺序。
 func orgInstall(t *testing.T, db *sql.DB) {
 	t.Helper()
-	checkOK(t, migrate.NewSchema(entsql.OpenDB(dialect.Postgres, db)).Create(t.Context()))
+	checkOK(t, CreatePERCompatible(t.Context(), migrate.NewSchema(entsql.OpenDB(dialect.Postgres, db))))
 	checkOK(t, Apply(t.Context(), db))
 }
 

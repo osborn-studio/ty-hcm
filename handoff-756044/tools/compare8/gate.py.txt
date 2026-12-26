@@ -1,0 +1,243 @@
+"""只读解析标准 Go -v 顺序日志。禁止用作执行器或正式验收状态写入器。"""
+import hashlib
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+
+# 标识必须包含模块与完整包路径，防止把同名的 cmd/server 混进来。
+SERVER = 'go-wind-admin/app/admin/service/internal/server'
+RUN = re.compile(r'=== RUN\s+((?:Test|Example|Fuzz|Benchmark)\S*)')
+PASSED = re.compile(r'( *)--- PASS: (\S+) \((\d+\.\d+)s\)')
+OK = re.compile(r'ok\s+([A-Za-z0-9._/-]+)\s+(\d+\.\d+)s')
+BARE = re.compile(r'\?\s+([A-Za-z0-9._/-]+)\s+\[no test files\]')
+ERROR = re.compile(r'^(?:---\s+(?:SKIP|FAIL)\b|FAIL\b|SKIP\b|panic:|fatal error:|exit status\b|'
+                   r'go: (?:error|failed)|testing: (?:warning: no tests|panic:)|.*\[build failed\]$)')
+
+
+# 只返回白名单内的诊断码与统计，拒绝向终端复述原始日志载荷。
+class Rejected(Exception):
+    """证据不完整或不一致。"""
+
+
+# 显式判定，即使启用 Python 优化也不能绕过。
+def need(condition, code):
+    if not condition:
+        raise Rejected(code)
+
+
+# 只允许一条零退出码，不接受拼接或伪造的成功文本。
+def exitZero(raw):
+    need(raw in (b'0', b'0\n', b'0\r\n'), 'BAD_EXIT')
+
+
+# 与已知的外部指纹比对，不能用本次计算值充当可信基准。
+def digestEqual(actual, expected):
+    need(re.fullmatch('[0-9a-f]{64}', expected) and actual == expected, 'DIGEST')
+
+
+@dataclass(frozen=True)
+class Event:
+    kind: str  # run 或 pass
+    name: str  # Go 输出的完整名字，保留斜杠、Unicode 和自动编号
+    depth: int  # RUN 为 -1，其余根据 Go 的缩进判定
+    seconds: str  # 保留原计时，不重复叠加子项
+
+
+@dataclass(frozen=True)
+class Part:
+    events: tuple  # 同一包的原始有序结构事件
+    seconds: str | None  # 模拟分组没有独立包实测时间
+
+
+@dataclass(frozen=True)
+class Suite:
+    tested: dict  # 包路径到 Part 的映射
+    bare: frozenset  # 报 no test files 的包
+
+
+# 父子关系按缩进与名前缀核验，子项自身也可能带有斜杠。
+def nesting(event, parents):
+    depth = event.depth
+    need(depth <= len(parents), 'BAD_PARENT')
+    if depth:
+        need(event.name.startswith(parents[depth - 1] + '/'), 'BAD_PARENT')
+    else:
+        need('/' not in event.name, 'BAD_PARENT')
+    parents[depth:] = [event.name]
+
+
+# 只接受本轮原生串行顶层记录，不猜测并发交错的归属。
+def validate(part):
+    runs, passed, parents = {}, {}, []
+    for event in part.events:
+        name = event.name
+        if event.kind == 'run':
+            need(name not in runs, 'DUP_RUN')
+            checkRun(name, runs, passed)
+            runs[name] = True
+        else:
+            need(name not in passed, 'DUP_PASS')
+            need(name in runs, 'RUN_PASS_MISMATCH')
+            nesting(event, parents)
+            passed[name] = event
+    need(runs, 'EMPTY_PACKAGE')
+    need(runs.keys() == passed.keys(), 'INCOMPLETE_CASE')
+    need(list(runs) == list(passed), 'EVENT_ORDER')
+    return passed
+
+
+# 子项必须归属于已经启动、尚未结束的同一个顶层测试。
+def checkRun(name, runs, passed):
+    if '/' not in name:
+        need(len(runs) == len(passed), 'INCOMPLETE_CASE')
+        return
+    root = name.split('/', 1)[0]
+    need(root in runs and root not in passed, 'BAD_PARENT')
+
+
+# 屏蔽无关业务日志，仅保留受支持的结构标记。
+def marker(line):
+    clean = line.strip()
+    if not clean:
+        return None
+    if clean.startswith(('---', 'FAIL', 'SKIP', 'panic:', 'fatal error:', 'exit status', 'go:', 'testing:')):
+        need(not ERROR.match(clean), 'NEGATIVE_STATUS')
+    if match := RUN.fullmatch(line):
+        return Event('run', match[1], -1, '')
+    if match := PASSED.fullmatch(line):
+        need(len(match[1]) % 4 == 0, 'BAD_PARENT')
+        return Event('pass', match[2], len(match[1]) // 4, match[3])
+    # NAME 只是 Go 的输出归属提示。其他未识别的控制行拒绝。
+    if re.fullmatch(r'=== NAME\s+\S+', line):
+        return None
+    need(not re.match(r'^(?:===|---\s+(?:PASS|SKIP|FAIL)|PASS\b)', clean), 'BAD_MARKER')
+    need(not re.match(r'^(?:ok\b|\?[\t ])', clean), 'BAD_SUMMARY')
+    return None
+
+
+# 检查整包 PASS、ok 与无测包的互斥关系，禁止复用上包状态。
+def endPackage(summary, suites, events, closed):
+    pkg = summary[1]
+    need(pkg not in suites.tested and pkg not in suites.bare, 'DUP_PACKAGE')
+    if summary.re is BARE:
+        need(not events and not closed, 'BAD_SUMMARY')
+        return Suite(suites.tested, suites.bare | {pkg})
+    need(closed, 'NO_PACKAGE_PASS')
+    part = Part(tuple(events), summary[2])
+    validate(part)
+    suites.tested[pkg] = part
+    return suites
+
+
+# 不落业务日志。每个包只在看到可信结构结尾后加入结果。
+def parse(lines):
+    suite, events, closed = Suite({}, frozenset()), [], False
+    for line in lines:
+        if match := OK.fullmatch(line) or BARE.fullmatch(line):
+            suite = endPackage(match, suite, events, closed)
+            events, closed = [], False
+        elif line == 'PASS':
+            need(not closed, 'DUP_PACKAGE_PASS')
+            closed = True
+        elif event := marker(line):
+            need(not closed, 'EVENT_AFTER_PASS')
+            events.append(event)
+    need(not events and not closed, 'TRUNCATED')
+    need(suite.tested or suite.bare, 'EMPTY_LOG')
+    return suite
+
+
+# 同一字节流既参与摘要计算也提供结构行，禁止原文写出。
+def stream(handle, digest):
+    for raw in handle:
+        digest.update(raw)
+        if raw.lstrip().startswith((b'===', b'---', b'PASS', b'ok', b'?', b'FAIL', b'SKIP',
+                                    b'panic:', b'fatal error:', b'exit status', b'go:', b'testing:')):
+            yield raw.rstrip(b'\r\n').decode('utf-8')
+
+
+# 只打开显式给出的完整日志及其紧邻退出码。
+def readLog(path, expected):
+    path = Path(path)
+    exitPath = Path(str(path) + '.exit')
+    need(all(f.is_file() and not f.is_symlink() for f in (path, exitPath)), 'INVALID_INPUT')
+    exitZero(exitPath.read_bytes())
+    digest = hashlib.sha256()
+    with path.open('rb') as handle:
+        suite = parse(stream(handle, digest))
+    digestEqual(digest.hexdigest(), expected)
+    need(suite.tested, 'EMPTY_PACKAGE')
+    return suite
+
+
+# 汇总按包保存的完整测试名、深度、RUN 与 PASS，不以时长作为身份。
+def identities(suite):
+    keys = [('bare', pkg, '', -1) for pkg in suite.bare]
+    for pkg, part in suite.tested.items():
+        validate(part)
+        keys.extend((e.kind, pkg, e.name, e.depth) for e in part.events)
+    return sorted(keys)
+
+
+# 规范化覆盖摘要只用于比较名称与次数，不等于原日志指纹。
+def coverage(suite):
+    import json
+    raw = json.dumps(identities(suite), ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+
+
+# 精确核对每个包，差异仅打印可信包路径和数量，不输出日志载荷。
+def same(ref, found):
+    missing = ref.tested.keys() - found.tested.keys()
+    extra = found.tested.keys() - ref.tested.keys()
+    packages = (len(missing), len(extra), len(ref.bare - found.bare), len(found.bare - ref.bare))
+    changes = []
+    for pkg in sorted(ref.tested.keys() & found.tested.keys()):
+        prev, now = validate(ref.tested[pkg]), validate(found.tested[pkg])
+        lost, added = prev.keys() - now.keys(), now.keys() - prev.keys()
+        if lost or added:
+            changes.append(f'{pkg} missing={len(lost)} extra={len(added)}')
+        else:
+            need(all(e.depth == now[name].depth for name, e in prev.items()), 'BAD_PARENT')
+    detail = ' '.join(changes)
+    need(not any(packages), f'PACKAGES testedLostAdded/bareLostAdded={packages} {detail}')
+    need(not changes, 'NAMES ' + detail)
+    need(identities(ref) == identities(found), 'IDENTITIES')
+
+
+# 模拟分片的包计时始终为空，不生成真实执行成功标记。
+def oneServer(part):
+    return Suite({SERVER: part}, frozenset())
+
+
+# 拆分只移动真实 RUN 与 PASS 事件，同一顶层及后代必须留在同组。
+def partition(ref, plan):
+    lanes = [[] for _ in range(len(plan))]
+    owner = {name: i for i, names in enumerate(plan) for name in names}
+    need(len(owner) == sum(map(len, plan)), 'ASSIGNMENT')
+    for e in ref.tested[SERVER].events:
+        top = e.name.split('/', 1)[0]
+        need(top in owner, 'UNASSIGNED')
+        lanes[owner[top]].append(e)
+    rest = Suite({k: v for k, v in ref.tested.items() if k != SERVER}, ref.bare)
+    return [rest] + [oneServer(Part(tuple(rows), None)) for rows in lanes]
+
+
+# 先校验每路，再校验并集，禁止把重复事件用集合去重掩盖。
+def merge(ref, lanes, plan=None):
+    rest, *sides = lanes
+    need(len(sides) in (2, 4, 8) and (plan is None or len(sides) == len(plan)), 'LANES')
+    need(SERVER not in rest.tested and SERVER not in rest.bare, 'MIXED_REST')
+    events, tops = [], []
+    for side in sides:
+        need(not side.bare and set(side.tested) == {SERVER}, 'MIXED_LANE')
+        part = side.tested[SERVER]
+        names = validate(part)
+        tops.append({name for name, row in names.items() if row.depth == 0})
+        events.extend(part.events)
+    found = Suite({**rest.tested, SERVER: Part(tuple(events), None)}, rest.bare)
+    same(ref, found)
+    if plan is not None:
+        need(tops == [set(group) for group in plan], 'ASSIGNMENT')
+    return found

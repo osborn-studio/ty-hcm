@@ -1,0 +1,17 @@
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+dir=$1
+trap 'echo $? >logs/per0004-sqlite.exit' EXIT
+python3 - <<'PY'
+from pathlib import Path
+p=Path('dev/src/backend/app/admin/service/internal/data/ent/schema/hcm_identity.go')
+s=p.read_text()
+assert s.count("'[]'::jsonb")==1
+p.write_text(s.replace("'[]'::jsonb","'[]'"))
+PY
+bash inputs/freeze.sh per0004-gen13
+flock -n run/ent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/ent-0004.sh per0004-gen13
+python3 inputs/sync-ent4.py per0004-gen13
+bash inputs/freeze.sh per0004-sqlite
+flock -n run/independent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0004.sh per0004-sqlite unit independent '^TestScheduledDirectory$' "$dir"

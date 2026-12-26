@@ -1,0 +1,74 @@
+import os, sys, re, subprocess as sp, json, fcntl, shutil, time, socket
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p
+from gate import need
+
+def check(home,plan):
+    # 排除调度器所在网络，要求五路互不相同。
+    nets={(home/'parent.net').read_text().strip()}
+    systems=set()
+    for i,(lane,cpu) in enumerate(p.CONFIG.items()):
+        job=home/lane
+        need(not job.is_symlink() and (job/'ready').is_file(),'NOT_READY')
+        address,net,mask=(job/'network').read_text().splitlines()
+        need(address.split()[0]=='lo' and '127.0.0.1/8' in address and re.fullmatch(r'net:\[\d+\]',net) and net not in nets,'NETWORK')
+        nets.add(net)
+        need(mask.split()==['Cpus_allowed_list:',cpu],'CPUS')
+        need(p.digest(job/'first')==plan['manifest'] and p.digest(job/'versions')==p.digest(p.HERE/'versions.ref'),'SOURCE_OR_TOOLS')
+        need((job/'identity').read_text().strip()=='plat_test|55488|f|on|on|on|0','IDENTITY')
+        location=(job/'location').read_text().strip().split('|')
+        need(location==['perlab','127.0.0.1','55488',str(job/'db'),str(job/'db')],'PG_LOCATION')
+        pg,buf,ip,ident=(job/'system').read_text().strip().split('|')
+        need([pg,buf,ip]==['170011','32MB','127.0.0.1'] and ident.isdigit() and ident not in systems,'PG_CLUSTER')
+        systems.add(ident)
+        need((job/'args').read_text().splitlines()==p.arguments(plan,lane),'ARGS')
+
+def launch(home):
+    need(socket.gethostname()=='TEST_HOST' and os.getuid()!=0,'HOST')
+    plan=json.loads((home/'plan.json').read_text())
+    need(plan==p.build(home),'PLAN_CHANGED')
+    need(shutil.disk_usage(home).free>65*2**30,'SPACE')
+    need(int(re.search(r'MemAvailable:\s+(\d+)',P('/proc/meminfo').read_text())[1])>48*2**20,'MEM')
+    need(set(range(24))<=os.sched_getaffinity(0),'CPU')
+    need(not any((home/key).exists() for key in [*p.CONFIG,'go','abort','launch.start']),'USED')
+    with (p.BASE/'run/exclusive').open('rb') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        p.save(home/'launch.start',time.time())
+        # 将父网络标识传给工作进程，必须在建库之前先确认已离开父网络。
+        with (home/'parent.net').open('x') as file:
+            print(os.readlink('/proc/self/ns/net'),file=file)
+        children={}
+        try:
+            for lane,cpu in p.CONFIG.items():
+                job=home/lane
+                job.mkdir(mode=0o700)
+                for folder in ('src','cache'):
+                    sp.run(['cp','-a','--reflink=auto',home/'discover'/folder,job/folder],check=True)
+                with (job/'args').open('x') as file:
+                    file.writelines(x+'\n' for x in p.arguments(plan,lane))
+            deadline=int(time.time())+9000
+            for i,(lane,cpu) in enumerate(p.CONFIG.items()):
+                job=home/lane
+                argv=['taskset','-c',cpu,'unshare','--map-current-user','--net','--keep-caps','env','-i','PATH=/usr/sbin:/usr/bin:/bin','/bin/bash',p.HERE/'lane.sh','55488',str(deadline)]
+                with (job/'wrapper.log').open('xb') as log:
+                    children[lane]=sp.Popen(argv,cwd=job,stdout=log,stderr=sp.STDOUT,stdin=sp.DEVNULL)
+            limit=time.monotonic()+165
+            while not all((home/key/'ready').exists() for key in children):
+                need(all(proc.poll() is None for proc in children.values()),'PRECHECK_FAILED')
+                need(time.monotonic()<limit,'NOT_READY_IN_TIME')
+                time.sleep(.2)
+            check(home,plan)
+            need(all(proc.poll() is None for proc in children.values()),'EARLY_EXIT')
+            p.save(home/'launch.json',dict(deadline=deadline,started=time.time(),plan=p.digest(home/'plan.json')))
+            (home/'go').touch(exist_ok=False)
+            print('started',time.time(),flush=True)
+        finally:
+            if not (home/'go').exists():
+                (home/'abort').touch(exist_ok=False)
+            codes={k:v.wait() for k,v in children.items()}
+            p.save(home/'process.json',dict(codes=codes,finished=time.time()))
+        need(set(codes)==set(p.CONFIG) and not any(codes.values()),'LANE_FAILED')
+if __name__=='__main__':
+    os.umask(0o077)
+    launch(p.caseDir(sys.argv[1]))

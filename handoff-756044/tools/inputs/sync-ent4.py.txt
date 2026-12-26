@@ -1,0 +1,22 @@
+from pathlib import Path as P
+import sys,hashlib,re
+s=sys.argv[1]
+assert re.fullmatch('per0004-[a-z0-9-]+',s)
+def read(n):return {k.removeprefix('./'):h for h,k in [l.split('  ',1)for l in P('logs/'+s+n).read_text().splitlines()]}
+a,b=read('-manifest'),read('-ent.end')
+assert not a.keys()-b.keys()
+assert P('logs/'+s+'-ent.exit').read_text().strip()=='0'
+c=[k for k in b if b[k]!=a.get(k)]
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+transfer=[]
+for k in c:
+ assert k.startswith('src/backend/app/admin/service/internal/data/ent/') and '/schema/' not in k and k.endswith('.go') and '..' not in k,k
+ p,q=P('dev',k),P('run',s,k)
+ assert not p.is_symlink() and not q.is_symlink() and sha(q)==b[k]
+ assert (not p.exists() and k not in a) or sha(p)==a.get(k),k
+ if p.exists() and p.read_bytes().replace(b'\r\n',b'\n')==q.read_bytes():continue
+ transfer.append((p,q))
+for p,q in transfer:
+ p.parent.mkdir(parents=True,exist_ok=True)
+ p.write_bytes(q.read_bytes())
+print('ent delivery',len(transfer),'generated changes, ignore CRLF only',len(c)-len(transfer))

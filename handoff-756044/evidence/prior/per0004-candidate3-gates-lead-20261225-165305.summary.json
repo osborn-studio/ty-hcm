@@ -1,0 +1,80 @@
+{
+ "snapshot": "3c90f0682e3f80f87c13075512737ddecffff1524304dcd512514c2d67849582",
+ "exit": 0,
+ "shutdown": true,
+ "schemas": 0,
+ "tests": [
+  "TestPER0004AccountReferenceIndexes",
+  "TestPER0004BindingOwner",
+  "TestPER0004CurrentCandidate",
+  "TestPER0004Docket",
+  "TestPER0004DocketOwner",
+  "TestPER0004EvidenceScope",
+  "TestPER0004Exclusion",
+  "TestPER0004Involvement",
+  "TestPER0004LedgerDefaults",
+  "TestPER0004LedgerFacts",
+  "TestPER0004LegacyCredentialAndStopSourceCompatibility",
+  "TestPER0004LogicalReferences",
+  "TestPER0004ModelColumns",
+  "TestPER0004PoolBoundary",
+  "TestPER0004PoolTarget",
+  "TestPER0004ReferenceScope",
+  "TestPER0004RegistrationEntryActivation",
+  "TestPER0004RegistrationReference",
+  "TestPER0004RegistrationUniqueness",
+  "TestPER0004RepeatedCatalog",
+  "TestPER0004ReverseParticipants",
+  "TestPER0004ReviewGeneration",
+  "TestPER0004ReviewPool",
+  "TestPER0004ReviewScope",
+  "TestPER0004SQLiteDefaults",
+  "TestPER0004SameBookCase",
+  "TestPER0004SecondChecker",
+  "TestPER0004TaskGeneration",
+  "TestPER0004TaskPoolModeDefault",
+  "TestPER0004TemplatePolicy",
+  "TestPER0004TrialRepeat",
+  "TestPER0004Upgrade"
+ ],
+ "target": {
+  "sha": "6045668c4863f53275c9358aff572e527598f0fd2c6a1b0091dcde4f19cd776a",
+  "exit": 0,
+  "started": 32,
+  "passed": 32,
+  "failed": 0,
+  "skipped": 0
+ },
+ "migration": {
+  "sha": "750930967871ea61d3022708eada14a5a257d8fff5ea7c26dde89407b4693bd8",
+  "exit": 0,
+  "started": 114,
+  "passed": 114,
+  "failed": 0,
+  "skipped": 0
+ },
+ "build": {
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "exit": 0
+ },
+ "vet": {
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "exit": 0
+ },
+ "lint": {
+  "sha": "92beed2a87f5cb0cd99fbc93bdfdb203ccd70321e391162003bd2eba6fa10053",
+  "exit": 0
+ },
+ "full": {
+  "sha": "d169a29bfe321a9e461054644847a6be4512fba0ebfbdd8ea46e0d67f338a55f",
+  "exit": 0,
+  "started": 1661,
+  "passed": 1661,
+  "failed": 0,
+  "skipped": 0,
+  "targets": 9,
+  "combos": 120,
+  "acceptance": 40,
+  "packages": 56
+ }
+}
