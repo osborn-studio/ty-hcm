@@ -48,8 +48,8 @@ type termPeriod struct {
 // TermOrigin 在生效日查唯一有效批准行，正文不得混入额外字段。
 func (q Lookup) TermOrigin(ctx context.Context, db *ent.Client, axis string) (TermProof, *ent.HcmPerPolicy, error) {
 	var t TermProof
-	prefix, service := termSourceKind(axis)
-	row, err := q.policy(ctx, db, "APPROVAL", prefix+q.Key)
+	_, service := termSourceKind(axis)
+	row, err := q.policy(ctx, db, "APPROVAL", TermPolicyKey(axis, q.Key))
 	if err != nil {
 		return t, nil, err
 	}
@@ -65,6 +65,9 @@ func (q Lookup) TermOrigin(ctx context.Context, db *ent.Client, axis string) (Te
 	}
 	return t, row, nil
 }
+
+// TermPolicyKey 锁前发现和锁内读取使用同一核准来源键。
+func TermPolicyKey(axis, key string) string { prefix, _ := termSourceKind(axis); return prefix + key }
 
 // termSourceKind 调动必须由独立接收来源批准。
 func termSourceKind(axis string) (string, string) {

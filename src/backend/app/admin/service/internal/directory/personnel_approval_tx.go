@@ -13,14 +13,19 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// runPERAction 预览沿用只读流程。写入先查原单涉及的账号，企业锁内核对后才能开启审批会话。
+// runPERAction 先查原单涉及的账号，企业锁内核对后才能开启审批会话。
 func (w Workflow) runPERAction(ctx context.Context, id int64, write bool, fn func(*workSession) error) error {
-	if !write {
-		return w.run(ctx, false, false, fn)
-	}
+	return w.runPERScope(ctx, &data.PERApprovalScope{Case: id}, write, fn)
+}
+
+// runPERScope 预览也会核查合并和清退的真实权限，先取同序锁。预览不创建命令或事件。
+func (w Workflow) runPERScope(ctx context.Context, scope *data.PERApprovalScope, write bool, fn func(*workSession) error) error {
 	a := w.Editor.Actor
-	scope := &data.PERApprovalScope{Tenant: int64(a.TenantID), Book: a.BookID, Case: id}
-	cmd := &perstore.Command{}
+	scope.Tenant, scope.Book = int64(a.TenantID), a.BookID
+	var cmd *perstore.Command
+	if write {
+		cmd = &perstore.Command{}
+	}
 	work := commandWork{cmd: cmd, op: roles.AccountOperation{Write: true, Related: approvalSubjects(scope), Run: w.perActionWork(scope, cmd, fn)}}
 	err := workError(work.execute(ctx, SelfAccess{User: w.User, Store: w.Editor.Access}, a))
 	// 无办理绑定时不暴露另一账套是否有此原单。
@@ -36,7 +41,7 @@ func (w Workflow) runPERAction(ctx context.Context, id int64, write bool, fn fun
 // perActionWork 重试时丢弃上次的权限、委托、草稿和决定，按同一锁序重新读取。
 func (w Workflow) perActionWork(scope *data.PERApprovalScope, cmd *perstore.Command, fn func(*workSession) error) func(context.Context, *ent.Tx, roles.AccountSnapshot) error {
 	return func(ctx context.Context, tx *ent.Tx, v roles.AccountSnapshot) error {
-		if !cmd.LookupOnly() {
+		if cmd == nil || !cmd.LookupOnly() {
 			if err := checkPersonnelLock(scope.Lock(ctx, tx)); err != nil {
 				return err
 			}

@@ -85,7 +85,7 @@ func ruleRef(id int64) string { return fmt.Sprintf("rule:%d", id) }
 // priorRow 新审批命中 0009 的命令域。存量委托不含代理后缀，已在生成受理键前按任务代次核实委托原件。
 func (x *workSession) priorRow(q flow.Request) (*ent.HcmCommand, error) {
 	actor := hcmcommand.And(hcmcommand.ActorKey(q.ActorKey), hcmcommand.ActionCode(q.ActionCode))
-	if x.command != nil && strings.HasPrefix(q.ObjectKey, "case:") && strings.HasPrefix(q.ActionCode, "PER_") {
+	if x.command != nil && (strings.HasPrefix(q.ObjectKey, "case:") || q.ActionCode == "PER_TERM_CREATE") && strings.HasPrefix(q.ActionCode, "PER_") {
 		oldKey, _, _ := strings.Cut(q.ActorKey, ":d:")
 		actor = hcmcommand.Or(actor, hcmcommand.And(hcmcommand.ActorKey(oldKey), hcmcommand.ActionCode("WF_"+q.ActionCode)))
 	}
