@@ -80,18 +80,19 @@ func (f EntryFacts) view() (SelfView, error) {
 		Supervisor: a.Supervisor, Employment: a.Employment, Start: a.Start, PreviousStart: f.PreviousStart, ProbationEnd: a.ProbationEnd,
 		NoProbation: a.NoProbation, Amount: a.Amount, Currency: a.Currency, Unit: a.Unit}
 	v.Values, v.Target = selfFields(f.Values), f.Form.Target
-	v.responseActions(f)
 	if err := v.supplements(f); err != nil {
 		return SelfView{}, err
 	}
+	v.responseActions(f)
 	return v, nil
 }
 
 // responseActions 代录后本人可核对但不开放修改，未处理的异议须等 HR 核实。
 func (v *SelfView) responseActions(f EntryFacts) {
 	review := EntryVerification{Stage: f.Form.Stage, Mode: f.Form.Mode}
-	if f.pendingDispute() && (v.Stage == "FILL" || v.Stage == "SUPPLEMENT" || review.responseOpen()) {
-		v.Next, v.Message, v.Actions, v.Allowed = "HR", "等待 HR 核实", nil, nil
+	if f.disputeBlocks("CONFIRM") && (v.Stage == "FILL" || v.Stage == "SUPPLEMENT" || review.responseOpen()) {
+		v.Next, v.Message, v.Confirm = "HR", "等待 HR 核实", nil
+		v.Actions = slices.DeleteFunc(v.Actions, f.disputeBlocks)
 		return
 	}
 	// 本人只能回应当前仍开放的任务。
@@ -109,7 +110,7 @@ func (v *SelfView) responseActions(f EntryFacts) {
 var selfMessages = map[string]string{
 	"VERIFY": "等待 HR 核验", "RETURNED": "等待 HR 处理", "APPROVING": "公司正在审批", "APPROVAL_BLOCKED": "公司正在审批",
 	"PENDING_ARRIVAL": "待到岗", "RESULT_UNKNOWN": "公司正在核实办理结果", "DATE_PENDING": "公司正在核实办理结果", "DATE_APPROVING": "公司正在审批",
-	"BLOCKED": "已报到，正在办理", "DATE_BLOCKED": "已报到，公司正在核实入职日期", "TERMINATED": "本次入职未办成，请联系 HR",
+	"BLOCKED": "正在办理", "DATE_BLOCKED": "公司正在核实入职日期", "TERMINATED": "本次入职未办成，请联系 HR",
 	"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",
 }
 
@@ -120,7 +121,7 @@ func (v *SelfView) status(f EntryFacts) error {
 	}
 	// 只在有实到事实时说明已经报到。
 	v.Message = selfMessages[v.Stage]
-	if v.Stage == "TERMINATED" && f.ArrivalState == "PRESENT" {
+	if f.ArrivalState == "PRESENT" && (v.Stage == "TERMINATED" || v.Stage == "BLOCKED" || v.Stage == "DATE_BLOCKED") {
 		v.Message = "已报到，" + v.Message
 	}
 	if v.Message == "" {
