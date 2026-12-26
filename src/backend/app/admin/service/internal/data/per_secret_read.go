@@ -1,0 +1,124 @@
+// 逐件复核当前用途和读取资格，已提交许可才可返回正文。
+package data
+
+import (
+	"context"
+	"crypto/rand"
+	"regexp"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/cleanup"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/per/envelope"
+	"go-wind-admin/app/admin/service/internal/perlog"
+)
+
+// SecretRead 仅用于非审批查阅，禁止代替逐件审批核看。
+type SecretRead struct {
+	Ref     SecretRef // 必须完全匹配
+	Book    int64     // 业务账套
+	Scope   string    // 授准事项
+	User    int64     // 已登录账号
+	Binding int64     // 当前绑定
+	Purpose string    // 读取动作
+}
+
+// digestCode 校验服务端生成的规范摘要。
+var digestCode = regexp.MustCompile("^[a-f0-9]{64}$")
+
+// Read 查阅事务失败一律不返回正文。
+func (r SecretRepo) Read(ctx context.Context, q SecretRead) ([]byte, error) {
+	ctx, err := perlog.Begin(ctx, "PERSONNEL")
+	if err != nil {
+		return nil, errSecret
+	}
+	body, err := r.read(ctx, q)
+	// 只记白名单结果，拒绝记录失败和任何内部错误。
+	if err != nil {
+		_ = perlog.Record(ctx, "REFUSED", errSecret)
+		return nil, errSecret
+	}
+	if perlog.Record(ctx, "OK", nil) != nil {
+		clear(body)
+		return nil, errSecret
+	}
+	return body, nil
+}
+
+// read 由业务授权方先锁定当前身份与业务对象，再锁资料。
+func (r SecretRepo) read(ctx context.Context, q SecretRead) ([]byte, error) {
+	if r.DB == nil || r.Authorize == nil || q.Purpose != "DETAIL" || q.User <= 0 || q.Binding <= 0 || q.Book <= 0 || q.Scope == "" {
+		return nil, errSecret
+	}
+	tx, err := r.DB.Tx(ctx)
+	if err != nil {
+		return nil, errSecret
+	}
+	defer cleanup.Finish(tx.Rollback)
+	// 旧凭据不可代替实时判定。
+	scope, err := r.Authorize(ctx, tx, q)
+	if err != nil || !digestCode.MatchString(scope) {
+		return nil, errSecret
+	}
+	row, err := q.Ref.lock(ctx, tx)
+	if err != nil {
+		return nil, errSecret
+	}
+	return r.deliver(ctx, tx, delivery{q, row, scope})
+}
+
+// lock 严格限定当前资料版本，拒绝删除中、清除失败和不完整载体。
+func (ref SecretRef) lock(ctx context.Context, tx *ent.Tx) (*ent.HcmPerSecret, error) {
+	return tx.HcmPerSecret.Query().Where(s.TenantID(ref.Tenant), s.ID(ref.ID), s.UID(ref.UID), s.Item(ref.Item),
+		s.Version(ref.Version), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForUpdate().Only(ctx)
+}
+
+// delivery 仅保留已复核的密文和许可摘要。
+type delivery struct {
+	request SecretRead        // 本次请求
+	row     *ent.HcmPerSecret // 目标密文
+	scope   string            // 实时授权摘要
+}
+
+// deliver 先复核左闭右开期限，查阅持久化失败即擦除内存。
+func (r SecretRepo) deliver(ctx context.Context, tx *ent.Tx, d delivery) ([]byte, error) {
+	q := d.request
+	use, err := tx.HcmPerRetention.Query().Where(u.TenantID(q.Ref.Tenant), u.SecretID(q.Ref.ID), u.BookID(q.Book),
+		u.ScopeKey(q.Scope), u.State("OPEN"), u.ClosedAtIsNil()).ForUpdate().Only(ctx)
+	if err != nil || !usable(use) {
+		return nil, errSecret
+	}
+	body, err := r.Keys.verify(d.row)
+	// 提交跨过期限也不能返回原文。
+	if err != nil || d.grant(ctx, tx) != nil || tx.Commit() != nil || !usable(use) {
+		clear(body)
+		return nil, errSecret
+	}
+	return body, nil
+}
+
+// usable 到期拒读与清除任务进度无关。
+func usable(row *ent.HcmPerRetention) bool {
+	now := time.Now().UTC()
+	return !now.Before(row.FromAt) && (row.UseUntil == nil || now.Before(*row.UseUntil)) && (row.DueAt == nil || now.Before(*row.DueAt))
+}
+
+// verify 新写资料核对密文摘要后按登记版本验读。
+func (k *SecretKeys) verify(row *ent.HcmPerSecret) ([]byte, error) {
+	if row.Cipher == nil || row.Digest != sumText(*row.Cipher) {
+		return nil, errSecret
+	}
+	ref := envelope.SecretRef{Tenant: row.TenantID, UID: row.UID, Item: row.Item, Version: row.KeyVersion}
+	return k.open(sealedValue{ref, *row.Cipher})
+}
+
+// grant 普通查看只记授准，不提供审批所需的展示凭据。
+func (d delivery) grant(ctx context.Context, tx *ent.Tx) error {
+	q := d.request
+	return tx.HcmPerViewLog.Create().SetTenantID(q.Ref.Tenant).SetBookID(q.Book).SetUserID(q.User).
+		SetBindingID(q.Binding).SetPurpose(q.Purpose).SetNillableCaseID(d.row.CaseID).SetNillablePersonID(d.row.PersonID).
+		SetFieldCode(q.Ref.Item).SetSecretID(q.Ref.ID).SetTraceKey(perlog.Trace(ctx)).SetScopeDigest(d.scope).
+		SetReadKey(rand.Text()).SetPhase("GRANTED").Exec(ctx)
+}
