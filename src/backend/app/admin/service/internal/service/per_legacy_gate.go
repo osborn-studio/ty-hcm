@@ -12,7 +12,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"google.golang.org/protobuf/proto"
-	"slices"
 )
 
 // legacyOff 只有显式的进程配置 1 才切换。
@@ -29,8 +28,6 @@ func disabledAfter(err error) error {
 // legacyAdmission 旧发布及五种异动方法在真实服务绑定处截断，不能调用原受理。
 func legacyAdmission(ctx context.Context, w directory.Workflow, in proto.Message) error {
 	switch q := in.(type) {
-	case *api.PersonnelApprovalAction:
-		return legacySettlement(ctx, w, q)
 	case *api.PersonnelRuleRequest:
 		return disabledAfter(w.LegacyRuleAccess(ctx, q))
 	case *api.PersonnelTermRequest, *api.PersonnelTransferRequest, *api.PersonnelExitRequest:
@@ -88,19 +85,6 @@ func legacyAxis(op, axis string) bool {
 	return false
 }
 
-// legacySettlement 旧批准只按冻结指令完成、查证、独立终止，审批中只允许原提交人撤回。
-func legacySettlement(ctx context.Context, w directory.Workflow, q *api.PersonnelApprovalAction) error {
-	if legacyClosing(q.Action) {
-		return nil
-	}
-	tr, ok := transport.FromServerContext(ctx)
-	if !ok {
-		return personnelFailure(roles.ErrForbidden)
-	}
-	write := tr.Operation() == admin.OperationEnterprisePersonnelChangePersonnelApproval
-	return disabledAfter(w.LegacyApprovalAccess(ctx, q, write))
-}
-
 // legacyClosing 处置资格、冻结依据、未知状态及是否可撤回仍由原事务逐一核对。
 func legacyClosing(action string) bool {
 	switch action {
@@ -108,11 +92,4 @@ func legacyClosing(action string) bool {
 		return true
 	}
 	return false
-}
-
-// closingActions 工作台只展示服务端仍能办理的收尾动作。
-func closingActions(page *api.WorkDesk) {
-	for _, item := range page.Items {
-		item.Actions = slices.DeleteFunc(item.Actions, func(action string) bool { return !legacyClosing(action) })
-	}
 }

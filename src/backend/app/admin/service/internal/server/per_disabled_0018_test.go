@@ -75,6 +75,9 @@ func legacyBefore18(t *testing.T, a *approvalEnv) map[string]object {
 	for _, prefix := range []string{"imports/history", "resolutions", "exits", "secondments", "transfers", "terms", "approvals"} {
 		entries[prefix+"/publish"] = rule
 	}
+	if len(entries) != 17 {
+		t.Fatal("缺少停用操作")
+	}
 	return entries
 }
 
@@ -92,9 +95,6 @@ func legacyCounts18(t *testing.T, f *fixture) []int64 {
 func TestPER0018Disabled17(t *testing.T) {
 	a := legacyFixture18(t)
 	entries := legacyBefore18(t, a)
-	if len(entries) != 17 {
-		t.Fatal("缺少停用操作")
-	}
 	cutover18(t, a)
 	before := legacyCounts18(t, a.fixture)
 	for path, q := range entries {

@@ -14,9 +14,10 @@ import (
 
 // Workflow 对应一次当前登录的流程请求。
 type Workflow struct {
-	Endpoint string         // 后端固定接口名
-	User     identity.Actor // 原登录与选账代次
-	Editor   UserEditor     // 配置权限复验和 Holo 操作入口
+	LegacyClosing func(string) bool // 由服务层设置，仅在锁内认定为旧审批时限制动作。
+	Endpoint      string            // 后端固定接口名
+	User          identity.Actor    // 原登录与选账代次
+	Editor        UserEditor        // 配置权限复验和 Holo 操作入口
 }
 
 // workSession 所有候选人和个人权限均取自同一事务。

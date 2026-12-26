@@ -87,13 +87,7 @@ func TestPER0018JSON(t *testing.T) {
 	before := legacyCounts18(t, a.fixture)
 	read := draftPath + "read"
 	body := rawCase18{read, target18, 200, ""}.send18(t, a.reader)
-	var raw map[string]json.RawMessage
-	ensure(t, json.Unmarshal(body, &raw))
-	for key, want := range map[string]string{"caseId": "9007199254740993", "revisionId": "9007199254740995", "version": "9007199254740997", "revisionNo": "1", "sourceVersion": "1"} {
-		if string(raw[key]) != "\""+want+"\"" {
-			t.Fatal("编号未作为十进制文本传输", key)
-		}
-	}
+	checkNumbers18(t, body)
 	guest := *a.reader
 	guest.token = ""
 	rawCase18{read, target18, 401, "SESSION_INVALID"}.send18(t, &guest)
@@ -160,5 +154,17 @@ func TestPER0018StoppedVersions(t *testing.T) {
 				t.Fatal("错误版本未拒绝")
 			}
 		})
+	}
+}
+
+// checkNumbers18 检查原文字节中的双引号，不能经浮点数再转回文本。
+func checkNumbers18(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]json.RawMessage
+	ensure(t, json.Unmarshal(body, &raw))
+	for key, want := range map[string]string{"caseId": "9007199254740993", "revisionId": "9007199254740995", "version": "9007199254740997", "revisionNo": "1", "sourceVersion": "1"} {
+		if string(raw[key]) != "\""+want+"\"" {
+			t.Fatal("编号未作为十进制文本传输", key)
+		}
 	}
 }

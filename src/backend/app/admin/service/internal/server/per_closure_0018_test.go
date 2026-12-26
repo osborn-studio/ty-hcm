@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -167,4 +168,37 @@ func TestPER0018ImportReplay(t *testing.T) {
 	if !slices.Equal(before, legacyCounts18(t, m.fixture)) {
 		t.Fatal("旧确认回读仍有写入")
 	}
+}
+
+// TestPER0018NewPool 新登记的单据仍按真实候选池办理，旧入口开关不影响新的授权。
+func TestPER0018NewPool(t *testing.T) {
+	a, draft, _ := docketTerms14(t)
+	cutover18(t, a.approvalEnv)
+	q := approvalAction(draft, "SUBMIT")
+	out := approvalConfirm(t, a.reader, q)
+	a.reader.call(t, approvalPath+"change", q, 200)
+	page := a.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
+	if sizeOf(page["items"]) != 1 || !slices.Contains(page["items"].([]any)[0].(object)["actions"].([]any), any("APPROVE")) {
+		t.Fatal("新任务审批动作被旧入口开关隐藏")
+	}
+	if approvalConfirm(t, a.checker, approvalAction(out, "APPROVE"))["state"] != "APPROVED" {
+		t.Fatal("新审批池无法完成")
+	}
+}
+
+// TestPER0018NewTakeover 新登记单据仍可由独立处置人接手，原人不得从旧页签读取文件。
+func TestPER0018NewTakeover(t *testing.T) {
+	a := takeoverFixture(t)
+	g := a.db.Client.HcmDirectGrant.Query().Where(hcmdirectgrant.MembershipID(a.docket.OwnerMember), hcmdirectgrant.ItemID("per.entry")).OnlyX(viewer.NewSystemViewerContext(t.Context()))
+	perDirect(t, a.fixture, float64(g.UserID), "download")
+	saved := a.owned(t)
+	link := object{"target": draftTarget(saved), "material": saved["materials"].([]any)[0]}
+	cutover18(t, a.approvalEnv)
+	a.officer = perLoginHTTP(t, a.fixture, a.officer.login)
+	a.reader.call(t, draftPath+"download", link, 200)
+	a.revokeEntry0016(t)
+	approvalConfirm(t, a.officer, a.in)
+	a.reader.call(t, draftPath+"download", link, 403)
+	perDirect(t, a.fixture, float64(g.UserID), "entry")
+	a.reader.call(t, draftPath+"download", link, 404)
 }

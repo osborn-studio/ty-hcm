@@ -15,7 +15,7 @@ import (
 )
 
 // legacyReceipt 重用受理重放判定，按账号、原绑定、企业账套、请求号及规范摘要核对。
-func (x *workSession) legacyReceipt(req flow.Request) (*ent.HcmCommand, error) {
+func (x *workSession) legacyReceipt(req flow.Request, prefix string) (*ent.HcmCommand, error) {
 	if strings.HasPrefix(req.ActionCode, "PER_") {
 		x.command = &perstore.Command{}
 	}
@@ -29,9 +29,13 @@ func (x *workSession) legacyReceipt(req flow.Request) (*ent.HcmCommand, error) {
 	if saved.Outcome != "COMPLETED" || saved.ResultRef == "" || saved.BookID == nil {
 		return nil, ErrConflict
 	}
-	// 兼容命令不能凭孤立的结果编号发放回执。
+	return x.legacyEvent(saved, prefix+saved.ResultRef)
+}
+
+// legacyEvent 兼容命令必须有指向同一实际结果的审计，不凭孤立编号发放回执。
+func (x *workSession) legacyEvent(saved *ent.HcmCommand, object string) (*ent.HcmCommand, error) {
 	ok, err := x.Tx.HcmEvent.Query().Where(e.TenantID(saved.TenantID), e.BookID(*saved.BookID), e.CommandID(saved.ID), e.EventCode(saved.ActionCode),
-		e.TraceID(saved.TraceID), e.ActorKey(saved.ActorKey), e.Outcome(saved.Outcome)).Exist(x.ctx)
+		e.ObjectKey(object), e.TraceID(saved.TraceID), e.ActorKey(saved.ActorKey), e.Outcome(saved.Outcome)).Exist(x.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +60,7 @@ func (a SelfAccess) LegacyDraftReceipt(ctx context.Context, q *api.PersonnelDraf
 		if err := draft.patchEntry(&api.PersonnelDraftData{}); err != nil {
 			return nil, err
 		}
-		cmd, err := x.legacyReceipt(draft.entryRequest(action))
+		cmd, err := x.legacyReceipt(draft.entryRequest(action), "revision:")
 		if err != nil {
 			return nil, err
 		}
@@ -80,30 +84,38 @@ func (e *entrySession) legacyDraftResult(cmd *ent.HcmCommand) (*api.PersonnelLeg
 	return out, nil
 }
 
-// LegacyTermReceipt 对应新旧 PER_TERM_CREATE、PER_TRANSFER_TAKE 两组命令，不调用创建或接手。
-func (w Workflow) LegacyTermReceipt(ctx context.Context, q *api.PersonnelTermRequest, take *api.PersonnelTransferRequest) (*api.PersonnelLegacyReceipt, error) {
+// legacyLookup 所有结果仅在读事务和原授权均复核通过后返回。
+func (w Workflow) legacyLookup(ctx context.Context, admin bool, run func(*workSession) (*api.PersonnelLegacyReceipt, error)) (*api.PersonnelLegacyReceipt, error) {
 	var out *api.PersonnelLegacyReceipt
-	err := w.legacyWork(ctx, false, func(x *workSession) error {
-		t, err := x.termTicket(q)
-		if err != nil {
-			return err
-		}
-		if take.GetDraftCaseId() != "" {
-			if err = x.checkLegacyTake(take); err != nil {
-				return err
-			}
-		}
-		saved, err := x.legacyReceipt(x.termReadKey(q, take))
-		if err != nil {
-			return err
-		}
-		out, err = t.legacyTermResult(saved, q, take)
+	err := w.legacyWork(ctx, admin, func(x *workSession) error {
+		var err error
+		out, err = run(x)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// LegacyTermReceipt 对应新旧 PER_TERM_CREATE、PER_TRANSFER_TAKE 两组命令，不调用创建或接手。
+func (w Workflow) LegacyTermReceipt(ctx context.Context, q *api.PersonnelTermRequest, take *api.PersonnelTransferRequest) (*api.PersonnelLegacyReceipt, error) {
+	return w.legacyLookup(ctx, false, func(x *workSession) (*api.PersonnelLegacyReceipt, error) {
+		t, err := x.termTicket(q)
+		if err != nil {
+			return nil, err
+		}
+		if take.GetDraftCaseId() != "" {
+			if err = x.checkLegacyTake(take); err != nil {
+				return nil, err
+			}
+		}
+		saved, err := x.legacyReceipt(x.termReadKey(q, take), "case:")
+		if err != nil {
+			return nil, err
+		}
+		return t.legacyTermResult(saved, q, take)
+	})
 }
 
 // termReadKey 使用原来源或承接原单键。priorRow 同时识别升级前的 WF_ 命令。
@@ -137,28 +149,22 @@ func (t *approvalTicket) legacyTermResult(cmd *ent.HcmCommand, q *api.PersonnelT
 
 // LegacyRuleReceipt 只回读原发布标识及版本。不选择现行窗口，不重建审批池。
 func (w Workflow) LegacyRuleReceipt(ctx context.Context, q *api.PersonnelRuleRequest, form string) (*api.PersonnelLegacyReceipt, error) {
-	var out *api.PersonnelLegacyReceipt
-	err := w.legacyWork(ctx, true, func(x *workSession) error {
+	return w.legacyLookup(ctx, true, func(x *workSession) (*api.PersonnelLegacyReceipt, error) {
 		r, s := q.GetChange().GetRule(), q.GetSource()
 		if form == "" || s == nil || r == nil || r.Business != "PER" || r.ObjectId != s.ObjectId {
-			return ErrInvalid
+			return nil, ErrInvalid
 		}
 		company, store, err := x.approvalCompany(s)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		req := x.request(publicationCode(form), q.Change.RequestKey, form+":"+orgDigest(company, store)[:40], q)
-		saved, err := x.legacyReceipt(req)
+		saved, err := x.legacyReceipt(req, "")
 		if err != nil {
-			return err
+			return nil, err
 		}
-		out, err = x.legacyRuleResult(saved, form, company)
-		return err
+		return x.legacyRuleResult(saved, form, company)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 // legacyRuleResult 原规则须仍在当前企业账套内且与原配置表单相符。

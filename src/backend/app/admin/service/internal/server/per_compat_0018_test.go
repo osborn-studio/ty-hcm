@@ -251,3 +251,13 @@ func per0018Hold(t *testing.T, c perCompatCase, action string) {
 	c.handlers, c.unapplied = 1, false
 	per0018SettlePair(t, c, action, perCompatHold)
 }
+
+// TestPER0018CommandDomains 服务绑定升级后仍只认原操作，两个域均须有同号受理。
+func TestPER0018CommandDomains(t *testing.T) {
+	for _, domain := range []string{"WF_PER_TERM_CREATE", "PER_TERM_CREATE", "WF_PER_TRANSFER_TAKE", "PER_TRANSFER_TAKE"} {
+		op := per0018Prefix + "CreatePersonnelTransfer"
+		r := per0018Receipt(op, domain)
+		per0018Expect(t, r.lookup(op, r.saved, true), perCompatLookup)
+		per0018Expect(t, r.lookup(per0018Prefix+"CreatePersonnelTerm", r.saved, true), perCompatDenied)
+	}
+}

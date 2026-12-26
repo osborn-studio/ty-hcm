@@ -129,12 +129,12 @@ func (r perCompatReceipt) matches(op string) bool {
 		return false
 	}
 	// 调动承接单只认原登记动作。
-	if op == admin.OperationEnterprisePersonnelCreatePersonnelTransfer && r.saved.ActionCode == "WF_PER_TRANSFER_TAKE" {
+	if op == admin.OperationEnterprisePersonnelCreatePersonnelTransfer && (r.saved.ActionCode == "WF_PER_TRANSFER_TAKE" || r.saved.ActionCode == "PER_TRANSFER_TAKE") {
 		return true
 	}
 	// 未登记命令的旧只读操作没有受理结果。
 	_, code := perCompatOperation(op)
-	return code != "" && code == r.saved.ActionCode
+	return code != "" && code == r.saved.ActionCode || code == "WF_PER_TERM_CREATE" && r.saved.ActionCode == "PER_TERM_CREATE"
 }
 
 // lookup 复用工作流的主体、请求键及内容校验，成功时也只允许回查。

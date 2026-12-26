@@ -43,11 +43,7 @@ func (s *Platform) matchSource(ctx context.Context, in *api.PersonnelMatchReques
 	if s.legacyDisabled {
 		return nil, disabledAfter(access.LegacyMatchAccess(ctx, in))
 	}
-	out, err := access.MatchPersonnel(ctx, in)
-	if err != nil {
-		return nil, personnelFailure(err)
-	}
-	return out, nil
+	return draftResult(access.MatchPersonnel(ctx, in))
 }
 
 // validMatchRequest 对照 Kratos 保留的原始正文，避免未知字段被忽略或由查询串覆盖。

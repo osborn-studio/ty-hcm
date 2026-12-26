@@ -26,6 +26,7 @@ func approvalCall[T any](ctx context.Context, s *Platform, in proto.Message, run
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
 	if s.legacyDisabled {
+		w.LegacyClosing = legacyClosing
 		if err = legacyAdmission(ctx, w, in); err != nil {
 			return nil, err
 		}
@@ -86,10 +87,6 @@ func (s *Platform) ChangePersonnelApproval(ctx context.Context, in *api.Personne
 // PersonnelApprovalDesk 按最新权限回读我的待办。
 func (s *Platform) PersonnelApprovalDesk(ctx context.Context, in *api.DeskQuery) (*api.WorkDesk, error) {
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.WorkDesk, error) {
-		page, err := w.PersonnelApprovalDesk(ctx, in)
-		if err == nil && s.legacyDisabled {
-			closingActions(page)
-		}
-		return page, err
+		return w.PersonnelApprovalDesk(ctx, in)
 	})
 }

@@ -141,12 +141,36 @@ func TestPER0018DraftRuleLookup(t *testing.T) {
 		t.Fatal("草稿回查越界")
 	}
 	a.checker.call(t, legacyLookup18, lookup, 403)
-	lookup = object{"operation": "PublishPersonnelRule", "rule": rule}
+	assertRule18(t, a, rule, published)
+	if !slices.Equal(before, legacyCounts18(t, a.fixture)) {
+		t.Fatal("回查重复发布或创建")
+	}
+}
+
+// TestPER0018EventKey 历史审计引用不属于受理结果时禁止仅凭命令返回。
+func TestPER0018EventKey(t *testing.T) {
+	a := termsSetup(t)
+	a.allowPeriod(t, "", "")
+	q := a.termSource(t, "STATUS", "REGULAR", 0)
+	a.reader.call(t, termPath+"create", q, 200)
+	req := maps.Clone(q)
+	req["requestId"] = rand.Text()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	orig := db.HcmCommand.Query().Where(c.RequestKey(q["requestId"].(string)), c.ActionCode("PER_TERM_CREATE")).OnlyX(ctx)
+	cmd := db.HcmCommand.Create().SetTenantID(orig.TenantID).SetBookID(*orig.BookID).SetActorKey(orig.ActorKey).SetActionCode("WF_PER_TERM_CREATE").
+		SetObjectKey(orig.ObjectKey).SetRequestKey(req["requestId"].(string)).SetRequestDigest(historicDigest18(t, req, "PER_TERM_CREATE")).SetTraceID(rand.Text()).SetOutcome(orig.Outcome).SetResultRef(orig.ResultRef).SaveX(ctx)
+	db.HcmEvent.Create().SetTenantID(cmd.TenantID).SetBookID(*cmd.BookID).SetCommandID(cmd.ID).SetActorKey(cmd.ActorKey).SetObjectKey("case:9007199254740997").
+		SetEventCode(cmd.ActionCode).SetDetails([]byte("{}")).SetTraceID(cmd.TraceID).SetOutcome(cmd.Outcome).ExecX(ctx)
+	cutover18(t, a.approvalEnv)
+	a.reader.call(t, legacyLookup18, object{"operation": "CreatePersonnelTerm", "term": req}, 409)
+}
+
+// assertRule18 发布者可以回读原版本，业务经办没有发布回查资格。
+func assertRule18(t *testing.T, a *approvalEnv, rule, published object) {
+	t.Helper()
+	lookup := object{"operation": "PublishPersonnelRule", "rule": rule}
 	if a.call(t, legacyLookup18, lookup, 200)["ruleId"] != published["id"] {
 		t.Fatal("未读回发布版本")
 	}
 	a.reader.call(t, legacyLookup18, lookup, 403)
-	if !slices.Equal(before, legacyCounts18(t, a.fixture)) {
-		t.Fatal("回查重复发布或创建")
-	}
 }

@@ -4,9 +4,9 @@ package directory
 import (
 	"context"
 	"errors"
+	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -41,53 +41,43 @@ func (a SelfAccess) LegacyImportReceipt(ctx context.Context, q *api.PersonnelImp
 	return a.ImportGroups(ctx, q.Batch)
 }
 
-// LegacyApprovalAccess 禁止用旧提交、重送、重新指派或重开代替新流程，先核原动作权限。
-func (w Workflow) LegacyApprovalAccess(ctx context.Context, q *api.PersonnelApprovalAction, write bool) error {
-	id, err := per.RecordID(q.GetCaseId())
-	if err != nil || !legacyNumber(q.CaseId) {
-		return ErrInvalid
-	}
-	return w.legacyWork(ctx, false, func(x *workSession) error {
-		if q.ExecutionVersion != "" {
-			if !executionAction(q, write) {
-				return ErrInvalid
-			}
-			exec, err := x.executionTicket(id)
-			if err != nil {
-				return err
-			}
-			if !exec.entryOperator(q.Action) {
-				return ErrForbidden
-			}
-			return nil
-		}
-		if !validApproval(q, write) {
-			return ErrInvalid
-		}
-		return x.legacyActor(id, q.Action)
-	})
+// restrictLegacy 新任务有本账当版原单和候选池，旧指派即使补充了历史登记也不转为池。
+func (w Workflow) restrictLegacy(t *approvalTicket, action string) bool {
+	return w.LegacyClosing != nil && t.pool == nil && !w.LegacyClosing(action)
 }
 
-// legacyActor 原绑定和独立授权须在旧原单上同时成立。未送审的原稿无需重新选规则。
-func (x *workSession) legacyActor(id int64, action string) error {
-	rows, err := x.approvalTickets(id)
-	if err != nil {
-		return err
-	}
-	if len(rows) != 1 {
-		return roles.ErrNotFound
-	}
-	t := rows[0]
-	if x.me == nil || x.entryStore(t.body.Object) != t.body.Store {
-		return ErrForbidden
+// legacyActor 在已锁定的原单上复查原绑定和独立授权。未送审的原稿无需重新选规则。
+func (t *approvalTicket) legacyActor(action string) error {
+	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
+		return roles.ErrForbidden
 	}
 	if t.row.FlowRuleID != nil {
-		if err = t.selectRule(); err != nil {
+		if err := t.selectRule(); err != nil {
 			return err
 		}
 	}
-	if !t.canAct(action) {
-		return ErrForbidden
+	return legacyDecision(t.canAct(action))
+}
+
+// legacyDecision 停用前先验权，拒绝时不触发原流程写入。
+func legacyDecision(allowed bool) error {
+	if !allowed {
+		return roles.ErrForbidden
 	}
-	return nil
+	return ErrLegacyDisabled
+}
+
+// legacyActions 仅过滤旧指派并在生成工作台快照之前完成，不另查一遍授权和原单。
+func (w Workflow) legacyActions(t *approvalTicket, item *api.WorkItem) {
+	if w.LegacyClosing != nil && t.pool == nil {
+		item.Actions = slices.DeleteFunc(item.Actions, func(a string) bool { return !w.LegacyClosing(a) })
+	}
+}
+
+// allowedEntry 旧执行操作不得重开或续发，合法收尾和新流程仍交给原指令判定。
+func (w Workflow) allowedEntry(t *entryExecution, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if w.restrictLegacy(t.approvalTicket, q.Action) {
+		return nil, legacyDecision(t.entryOperator(q.Action))
+	}
+	return t.entryCommand(q, write)
 }
