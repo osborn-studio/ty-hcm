@@ -12,7 +12,7 @@ import (
 func earlyPart() AdditionalEnd {
 	a := coverageAssignment()
 	a.Kind, a.Segment, a.Period.Until = "PART_TIME", "extra", "2028-02-25"
-	return AdditionalEnd{Segment: a, Work: coverageTerm().Period, Submitted: "2028-02-23", LastDay: "2028-02-23"}
+	return AdditionalEnd{DispatchComplete: true, LockedComplete: true, Segment: a, Work: coverageTerm().Period, Submitted: "2028-02-23", LastDay: "2028-02-23"}
 }
 
 // additionalSeats 同单位从 25 日已安排给另一人，主岗不受影响。
@@ -172,5 +172,37 @@ func TestPER0045Partial(t *testing.T) {
 	}
 	if _, err := q.Plan(q.Submitted, "APPROVED", []SeatPart{row, row}); err == nil {
 		t.Fatal("重复释放")
+	}
+}
+
+// TestPER0045Incomplete 漏装支援或锁期与已经核实没有记录不同。
+func TestPER0045Incomplete(t *testing.T) {
+	full := earlyPart()
+	q := AdditionalEnd{Segment: full.Segment, Work: full.Work, Submitted: full.Submitted, LastDay: full.LastDay}
+	if _, err := q.Plan(q.Submitted, "SUBMIT", nil); err != orgfacts.ErrMissing {
+		t.Fatal("漏装仍准提交", err)
+	}
+}
+
+// TestPER0045DispatchKind 调岗即使带父段号也不属于派出支援，应交给在办单核对。
+func TestPER0045DispatchKind(t *testing.T) {
+	q := earlyPart()
+	move := pendingCase(2, "MOVE", q.Segment.Employer)
+	move.ParentSegment = q.Segment.Segment
+	q.Dispatch = []Matter{move}
+	if _, err := q.Plan(q.Submitted, "SUBMIT", nil); err != orgfacts.ErrInvalid {
+		t.Fatal("错误归类", err)
+	}
+}
+
+// TestPER0045Empty 已查全为空时可办，缺任一来源都不按空集放行。
+func TestPER0045Empty(t *testing.T) {
+	q := earlyPart()
+	expectNoRelease(t, q, "SUBMIT", "SUBMIT")
+	for _, dispatch := range []bool{true, false} {
+		q.DispatchComplete, q.LockedComplete = dispatch, !dispatch
+		if _, err := q.Plan(q.Submitted, "SUBMIT", nil); err != orgfacts.ErrMissing {
+			t.Fatal(dispatch, err)
+		}
 	}
 }

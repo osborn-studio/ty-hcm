@@ -5,12 +5,14 @@ import "go-wind-admin/app/admin/service/internal/orgfacts"
 
 // AdditionalEnd 同一工作的原段和最新核实的锁期。
 type AdditionalEnd struct {
-	Dispatch  []Matter            // 同一工作的派出支援及在办异动
-	Segment   orgfacts.Assignment // 当前兼岗或支援段
-	Work      orgfacts.Period     // 工作有效期间
-	Submitted string              // 实际首次提交日
-	LastDay   string              // 申请保留的最后一天
-	Locked    []orgfacts.Period   // 已启用的适用锁定期间
+	DispatchComplete bool                // 已查全派出支援，含未决及预约
+	LockedComplete   bool                // 已查全适用锁期
+	Dispatch         []Matter            // 仅含派出支援，其他在办异动由调用方用 CheckMatters 核对
+	Segment          orgfacts.Assignment // 当前兼岗或支援段
+	Work             orgfacts.Period     // 工作有效期间
+	Submitted        string              // 实际首次提交日
+	LastDay          string              // 申请保留的最后一天
+	Locked           []orgfacts.Period   // 已启用的适用锁定期间
 }
 
 // AdditionalEndPlan 只计算当次可采用的变化，不直接释放单位或关闭审批。
@@ -22,6 +24,10 @@ type AdditionalEndPlan struct {
 
 // Plan 调用方重读原结果；未知和已成功结果均不能再次释放。
 func (q AdditionalEnd) Plan(today, stage string, occupied []SeatPart) (AdditionalEndPlan, error) {
+	// 漏查不能按空集作决定。
+	if !q.DispatchComplete || !q.LockedComplete {
+		return AdditionalEndPlan{}, orgfacts.ErrMissing
+	}
 	switch stage {
 	case "UNKNOWN":
 		return AdditionalEndPlan{Action: "CHECK"}, nil
@@ -169,7 +175,7 @@ func (q AdditionalEnd) checkDispatch(today string) error {
 		return nil
 	}
 	for _, r := range q.Dispatch {
-		if !r.valid() || r.ParentSegment == "" {
+		if r.Kind != "SUPPORT" || !r.valid() || r.ParentSegment == "" {
 			return orgfacts.ErrInvalid
 		}
 		if !r.active() || r.ParentSegment != q.Segment.Segment {
