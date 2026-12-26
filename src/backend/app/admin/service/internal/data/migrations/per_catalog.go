@@ -63,7 +63,7 @@ func perStage(count int, fingerprint string) string {
 	stage := "PARTIAL"
 	if count == 0 {
 		stage = "EMPTY"
-	} else if fingerprint == per0011TrustedFingerprint {
+	} else if fingerprint == per0011TrustedFingerprint || fingerprint == PERGuardFingerprint() {
 		stage = "0011"
 	} else if fingerprint == per0010TrustedFingerprint || fingerprint == per0004TrustedFingerprint ||
 		fingerprint == per0005TrustedFingerprint || fingerprint == per0006TrustedFingerprint || fingerprint == per0007TrustedFingerprint {

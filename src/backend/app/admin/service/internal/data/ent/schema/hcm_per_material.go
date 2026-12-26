@@ -76,6 +76,8 @@ func (HcmPerSecret) Indexes() []ent.Index {
 	return append(keys,
 		index.Fields("tenant_id", "uid").Unique().StorageKey("ux_per_secret_uid"),
 		index.Fields("tenant_id", "person_id", "item").StorageKey("ix_per_secret_person"),
+		// 写入前按企业和资料类别检查更高密钥版本。
+		index.Fields("tenant_id", "item", "key_version").StorageKey("ix_per_secret_key_version"),
 		index.Fields("tenant_id", "marker").StorageKey("ix_per_secret_marker"),
 	)
 }
