@@ -28,6 +28,32 @@ var effectDDL string
 //go:embed 0010_per_batch.sql
 var batchDDL string
 
+// guardMarkers 交叉核对切换专属的函数、触发器与跨组外键，不依赖单一标记。
+const guardMarkers = `SELECT EXISTS(SELECT FROM pg_trigger WHERE
+ (tgrelid=to_regclass('hcm_task') AND tgname='per_pool_revision') OR
+ (tgrelid=to_regclass('hcm_per_policy') AND tgname='tr_per_policy_continuity'))
+ OR EXISTS(SELECT FROM pg_proc WHERE pronamespace=current_schema()::regnamespace
+  AND proname IN ('per_policy_continuity','per_policy_transition','per_seat_replacement','per_seat_owned'))
+ OR EXISTS(SELECT FROM pg_constraint WHERE connamespace=current_schema()::regnamespace
+  AND conname IN ('fk_per_docket_parent','fk_per_secret_person_id','fk_per_policy_closed','ck_decision_roles'))`
+
+// resumeOrInstall 常规路径只重装已切换的结构，绝不把兼容库提前升级。
+func resumeOrInstall(ctx context.Context, tx *sql.Tx) error {
+	// 与显式切换先取同一把锁，等前一事务提交后才判定安装路径。
+	if _, err := tx.ExecContext(ctx, "LOCK TABLE hcm_tenant_guard IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return fmt.Errorf("锁定 HCM 表，请先完成 Ent 迁移: %w", err)
+	}
+	var guarded bool
+	if err := tx.QueryRowContext(ctx, guardMarkers).Scan(&guarded); err != nil {
+		return err
+	}
+	// 任何剩余保护都必须按目标目录重核。
+	if guarded {
+		return installGuarded(ctx, tx)
+	}
+	return install(ctx, tx)
+}
+
 // installPER 只执行项目随包提供的固定人事增量。
 func installPER(ctx context.Context, tx *sql.Tx) error {
 	// 任一身份约束失败，整个安装事务回滚。

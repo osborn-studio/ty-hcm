@@ -46,7 +46,7 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	}
 	// 所有 DDL 都在事务内。已提交事务不需要再次回滚。
 	defer cleanup.Finish(tx.Rollback)
-	if err = install(ctx, tx); err != nil {
+	if err = resumeOrInstall(ctx, tx); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {
@@ -66,10 +66,15 @@ func install(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, flowDDL); err != nil {
 		return fmt.Errorf("审批与审计约束: %w", err)
 	}
+	// 基础身份和审批就绪后再核账套引用。
 	if _, err := tx.ExecContext(ctx, booksDDL); err != nil {
 		return fmt.Errorf("核算映射约束: %w", err)
 	}
-	// 组织历史和账套映射使用同一安装事务。
+	return installOrganization(ctx, tx)
+}
+
+// installOrganization 组织历史和账套映射使用同一安装事务。
+func installOrganization(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, orgDDL); err != nil {
 		return fmt.Errorf("组织历史约束: %w", err)
 	}

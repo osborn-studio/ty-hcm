@@ -39,7 +39,17 @@ SELECT current_user=session_user AND session_user=$1
 
 // VerifyPERFence 禁止空名单、角色替换、版本不符、旧进程可登录或租约状态不清的安装。
 func VerifyPERFence(ctx context.Context, db *sql.DB, f PERFence) error {
-	if db == nil || !f.Frozen || f.InFlight != 0 || f.Version != "0010" || f.Installer == "" || len(f.Retired) == 0 {
+	if db == nil {
+		return errPERGate
+	}
+	return checkPERFence(ctx, db, f, "0010")
+}
+
+// checkPERFence 对调用方指定的单一阶段检查身份，目标切换复用当前锁表事务。
+func checkPERFence(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, f PERFence, stage string) error {
+	if !f.Frozen || f.InFlight != 0 || f.Version != stage || f.Installer == "" || len(f.Retired) == 0 {
 		return errPERGate
 	}
 	var allowed bool

@@ -121,7 +121,7 @@ func (d *Database) PERInventory(ctx context.Context) (migrations.PERInventory, e
 
 // Prepare 仅本进程 OpenTest 创建且负责销毁的随机模式沿用独立测试安装流程。
 func (d *Database) Prepare(ctx context.Context) error {
-	create := func() error { return d.Client.Schema.Create(ctx) }
+	create := func() error { return migrations.CreatePERCompatible(ctx, d.Client.Schema) }
 	if d.cleanup != nil {
 		if err := create(); err != nil {
 			return err
@@ -135,7 +135,7 @@ func (d *Database) Prepare(ctx context.Context) error {
 	}
 	// 原增量已安装的手写约束不能被建表步骤提前移除。保留 Ent 默认的列和索引保护。
 	return d.prepareRecorded(ctx, p, func() error {
-		return d.Client.Schema.Create(ctx, schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey))
+		return migrations.CreatePERCompatible(ctx, d.Client.Schema, schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey))
 	})
 }
 

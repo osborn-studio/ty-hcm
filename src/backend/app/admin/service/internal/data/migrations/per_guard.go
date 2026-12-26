@@ -1,0 +1,92 @@
+// 兼容结构到 0011 只有一个提交点。旧迁移脚本的同名函数必须在提交前覆盖。
+package migrations
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"fmt"
+)
+
+// lockGuardDDL 按固定顺序锁全部待转换表及相关账面。
+//
+//go:embed per_install_lock.sql
+var lockGuardDDL string
+
+// docketGuardDDL 汇合办理、审核和任务池约束。
+//
+//go:embed per_docket_references.sql
+var docketGuardDDL string
+
+// materialGuardDDL 按归属核实旧件、查阅与保留期。
+//
+//go:embed per_material_references.sql
+var materialGuardDDL string
+
+// periodGuardDDL 引用已安装的历史保护函数。
+//
+//go:embed per_period_references.sql
+var periodGuardDDL string
+
+// actionGuardDDL 补齐查验、交接和决定的复合引用。
+//
+//go:embed per_action_references.sql
+var actionGuardDDL string
+
+// guardDDL 统一复核待办和席位键，失败时回滚前述全部增量。
+//
+//go:embed 0011_per_guard.sql
+var guardDDL string
+
+// policyGuardDDL 覆盖旧政策版本函数和监听列。
+//
+//go:embed per_policy_guard.sql
+var policyGuardDDL string
+
+// seatGuardDDL 保护原发号、核准切片及替代占用。
+//
+//go:embed per_seat_guard.sql
+var seatGuardDDL string
+
+// installGuarded 只有显式切换或已经安装保护的实例进入本阶段。
+func installGuarded(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, lockGuardDDL); err != nil {
+		return fmt.Errorf("冻结切换表: %w", err)
+	}
+	before, err := inspectPER(ctx, tx)
+	if err != nil || (before.Fingerprint != per0007TrustedFingerprint && before.Stage != "0011") {
+		return errPERGate
+	}
+	// 顺序固定，旧触发器即使重新定义也不对外可见。
+	if err = install(ctx, tx); err != nil {
+		return err
+	}
+	if err = installGuardDDL(ctx, tx); err != nil {
+		return err
+	}
+	return verifyGuard(ctx, tx)
+}
+
+// verifyGuard 全部保护重建完毕后再核验规范目录。
+func verifyGuard(ctx context.Context, tx *sql.Tx) error {
+	after, err := inspectPER(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if after.Stage != "0011" {
+		return fmt.Errorf("未核准保护目录 %s: %w", after.Fingerprint, errPERGate)
+	}
+	return nil
+}
+
+// installGuardDDL 仅执行编译时嵌入的固定脚本，不接收外部 SQL 片段。
+func installGuardDDL(ctx context.Context, tx *sql.Tx) error {
+	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
+	ddl := docketGuardDDL + "\n" + materialGuardDDL + "\n" + periodGuardDDL + "\n" + actionGuardDDL
+	// 旧定义覆盖必须位于 0010 和扩展引用之后。
+	_, err := tx.ExecContext(ctx, ddl+"\n"+guardDDL+"\n"+policyGuardDDL+"\n"+seatGuardDDL+end)
+	if err != nil {
+		return fmt.Errorf("安装人事保护: %w", err)
+	}
+	return nil
+}

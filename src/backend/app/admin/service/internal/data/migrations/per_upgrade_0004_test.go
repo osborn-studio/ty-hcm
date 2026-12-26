@@ -99,6 +99,6 @@ func checkPERTableNames(t *testing.T, db *sql.DB) {
 // upgradePERStore 保留历史表中的列、索引与手写约束。
 func upgradePERStore(t *testing.T, db *sql.DB) {
 	sc := migrate.NewSchema(entsql.OpenDB(dialect.Postgres, db))
-	checkOK(t, sc.Create(t.Context(), schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey)))
+	checkOK(t, CreatePERCompatible(t.Context(), sc, schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey)))
 	checkOK(t, Apply(t.Context(), db))
 }

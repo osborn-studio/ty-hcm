@@ -1,0 +1,25 @@
+-- 安装者先锁企业保护，再按名称冻结业务表和受影响的平台表，读请求仍可核查旧账。
+LOCK TABLE
+ hcm_tenant_guard, hcm_account_epoch, hcm_assignment, hcm_book,
+ hcm_book_org, hcm_case, hcm_command, hcm_delegation,
+ hcm_direct_grant, hcm_event, hcm_execution, hcm_file_ref,
+ hcm_flow_rule, hcm_grant, hcm_member_scope, hcm_org_version,
+ hcm_per_access_link, hcm_per_activation, hcm_per_archive_map, hcm_per_arrival,
+ hcm_per_arrival_check, hcm_per_artifact, hcm_per_asset, hcm_per_basis,
+ hcm_per_batch, hcm_per_capacity, hcm_per_change, hcm_per_claim,
+ hcm_per_counter, hcm_per_decision, hcm_per_delivery, hcm_per_docket,
+ hcm_per_effect, hcm_per_employment, hcm_per_entry_access, hcm_per_evidence,
+ hcm_per_exclusion, hcm_per_exit_current, hcm_per_field_policy, hcm_per_followup,
+ hcm_per_grant_basis, hcm_per_group, hcm_per_handoff, hcm_per_hold,
+ hcm_per_identifier, hcm_per_import_line, hcm_per_instruction, hcm_per_involvement,
+ hcm_per_item, hcm_per_note, hcm_per_number_hold, hcm_per_part,
+ hcm_per_pay, hcm_per_period_lock, hcm_per_person, hcm_per_policy,
+ hcm_per_post_version, hcm_per_profile, hcm_per_recognition, hcm_per_registration,
+ hcm_per_resolution, hcm_per_retention, hcm_per_review, hcm_per_seat,
+ hcm_per_secret, hcm_per_segment, hcm_per_series, hcm_per_slice,
+ hcm_per_slice_proof, hcm_per_staff_owner, hcm_per_staff_use, hcm_per_stewardship,
+ hcm_per_task_pool, hcm_per_term, hcm_per_upload, hcm_per_view_log,
+ hcm_person_binding, hcm_provision, hcm_revision, hcm_role_profile,
+ hcm_task, sys_tenants, sys_users, sys_memberships,
+ sys_org_units, sys_user_credentials, files
+ IN SHARE ROW EXCLUSIVE MODE;
