@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=per0009-$1
+[[ $1 =~ ^(red|green|check)[0-9]+[a-z]*$ && $2 =~ ^[A-Za-z0-9\^\$\(\)\|]+$ ]]
+test -s delivery-0009/lines-enabled
+test ! -e pg/$s-lead
+exec 8>run/quick9
+flock -w 180 8
+bash inputs/freeze.sh "$s"
+taskset -c 36,37,38,39 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0009.sh "$s" unit lead "$2" data/migrations

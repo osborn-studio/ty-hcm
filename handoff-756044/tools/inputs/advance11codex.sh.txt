@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+card=$1; phase=$2; name=$3
+case "$card" in
+0010) cpu=24,25,26,27; pkg=perstore; old='^TestPERDraftEdit';;
+0011) cpu=28,29,30,31; pkg=perstore; old='^TestPERMatchRule';;
+0012) cpu=32,33,34,35; pkg=per; old='^TestPERAccess';;
+*) exit 1;;
+esac
+s=per$card-ahead-$phase
+[[ "$phase" =~ ^(baseline|red[1-9][0-9]?|green[1-9][0-9]?)$ ]]
+test "$card" = 0011;d=ahead-0011-codex
+exec 9>run/$card-ahead-lock
+flock -n 9
+if [[ $phase == baseline ]];then
+ regex=$old
+else
+ test -s delivery-$card/ahead-ready
+ [[ $name =~ ^TestPER${card}[A-Za-z0-9]+$ ]]
+ regex="^$name$"
+fi
+test ! -e run/$s && test ! -e logs/$s-manifest && test ! -e pg/$s-independent || exit 2
+test -z "$(find "$d" -type l -print -quit)"
+(cd "$d";find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) >logs/$s-manifest
+cp -a "$d" "run/$s"
+(cd "run/$s";sha256sum -c --quiet "../../logs/$s-manifest")
+rc=0
+taskset -c "$cpu" unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-channel.sh "$s" unit independent "$regex" "$pkg" >logs/$s.out 2>&1 ||rc=$?
+tail -3 logs/$s.out|cut -c1-145
+p=$(ls logs/$s-unit-independent-*.start);p=${p%.start}
+cmp "$p.start" "$p.end"
+test "$(cat "$p.schemas")" = 0
+grep -q 'shut down' "$p.stop"
+if [[ $phase == red* ]];then
+ grep -E 'undefined:|^--- FAIL:' "$p.unit.log"|head -6|cut -c1-145
+ test "$rc" != 0 && test "$(cat "$p.unit.log.exit")" = 1
+ ! grep -Eq '^\s*--- SKIP:' "$p.unit.log"
+else
+ test "$rc" = 0 && test "$(cat "$p.unit.log.exit")" = 0 || exit 4
+ grep -q '^--- PASS:' "$p.unit.log"
+ if [[ $phase == baseline ]];then sha256sum "$p.start" >delivery-$card/ahead-ready;fi
+fi

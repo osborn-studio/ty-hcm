@@ -1,0 +1,18 @@
+{
+ "exit": 0,
+ "schemas": "0",
+ "shutdown": true,
+ "target": {
+  "sha": "48075661337af87dd54f0aaed8f5080cb74ccaee05aee7ad6f3eea04e16af629",
+  "exit": 0,
+  "started": 20,
+  "passed": 20,
+  "failed": [],
+  "skipped": [],
+  "packages": 53,
+  "server": [
+   "2.243"
+  ],
+  "missing_or_duplicate": []
+ }
+}

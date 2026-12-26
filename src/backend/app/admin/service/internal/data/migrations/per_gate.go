@@ -58,9 +58,14 @@ func (p PERPermit) valid() bool {
 	if p.Expires <= time.Now().Unix() || p.Database == "" || p.Schema == "" {
 		return false
 	}
-	if p.Before.Stage != "EMPTY" && p.Before.Stage != "0010" {
+	if p.Fence.Version == "0011" {
+		if !p.guardTarget() {
+			return false
+		}
+	} else if p.Before.Stage != "EMPTY" && p.Before.Stage != "0010" {
 		return false
 	}
+	// 每一个阶段均须列明规范结构摘要。
 	for _, digest := range []string{p.Created, p.Installed, p.Before.Fingerprint} {
 		if _, err := hex.DecodeString(digest); len(digest) != 64 || err != nil {
 			return false
@@ -82,7 +87,7 @@ func (p PERPermit) matches(got PERInventory) bool {
 	return true
 }
 
-// PreparePER 外层事务仅持有安装互斥，建表与补充约束仍按原边界分别提交。
+// PreparePER 扩展期维持既有提交边界，保护切换在单独一次加锁事务内完成。
 func PreparePER(ctx context.Context, db *sql.DB, p PERPermit, create func() error) error {
 	if db == nil || create == nil || !p.valid() {
 		return errPERGate
@@ -92,16 +97,25 @@ func PreparePER(ctx context.Context, db *sql.DB, p PERPermit, create func() erro
 		return errPERGate
 	}
 	defer cleanup.Finish(lock.Rollback)
-	if !p.acquire(ctx, lock) || !p.ready(ctx, db) { // 安装锁覆盖两个提交阶段，任一检查失败即停止。
-		return errPERGate
+	if p.Fence.Version == "0011" {
+		return p.activateGuard(ctx, lock)
 	}
-	if err = create(); err != nil {
-		return errPERGate
-	}
-	if err = p.finish(ctx, db); err != nil {
+	// 旧许可仍然走兼容扩展，不能进入目标切换。
+	if err = p.expand(ctx, lock, db, create); err != nil {
 		return err
 	}
 	return lock.Commit()
+}
+
+// expand 保留旧版先建表、再补保护的许可边界。
+func (p PERPermit) expand(ctx context.Context, lock *sql.Tx, db *sql.DB, create func() error) error {
+	if !p.acquire(ctx, lock) || !p.ready(ctx, db) { // 安装锁覆盖两个提交阶段，任一检查失败即停止。
+		return errPERGate
+	}
+	if err := create(); err != nil {
+		return errPERGate
+	}
+	return p.finish(ctx, db)
 }
 
 // acquire 固定实际库、模式与安装者，锁由事务结束自动释放。

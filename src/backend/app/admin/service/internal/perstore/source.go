@@ -60,6 +60,8 @@ type sourceSnapshot struct {
 // policy 只加载当前企业业务日内唯一有效的核准版本。
 func (q Lookup) policy(ctx context.Context, db *ent.Client, kind, key string) (*ent.HcmPerPolicy, error) {
 	row, err := db.HcmPerPolicy.Query().Where(p.TenantID(q.Tenant), p.Kind(kind), p.PolicyKey(key),
+		// 只用于旧流程的核准来源，待核、拒绝或作废版本不参与择期。
+		p.StateIn("LEGACY", "CONFIRMED"),
 		p.ValidFromLTE(q.Day), p.Or(p.ValidUntilIsNil(), p.ValidUntilGT(q.Day))).ForShare().Only(ctx)
 	// 来源不存在与底层存储故障分别处理。
 	if ent.IsNotFound(err) {

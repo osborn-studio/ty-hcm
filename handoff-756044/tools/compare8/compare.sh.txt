@@ -1,0 +1,21 @@
+#!/bin/bash
+# 只启动一次对照。原全量作逐名基准，不读任何上轮分组运行结果。
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+test ! -e r8/launch.start
+test ! -e r8/launch.exit
+trap 'echo $? > r8/launch.exit' EXIT
+# 只等待本目录这一次测试发现，不异步重试失败。
+for ((i=0;i<400;i++)); do
+  [[ ! -e discovery.exit ]] || break
+  sleep 1
+done
+test "$(cat discovery.exit)" = 0
+test ! -s r8/discover/list.errors
+test ! -s r8/discover/discover.errors
+sha256sum --quiet -c tools.sha256
+sha256sum --quiet -c execution.sha256
+# 开跑前再核对原 0008 的退出、首尾、指定项、组合与路径。
+python3 -IB -c 'import sys;sys.path.insert(0,".");import plan,evidence;h=plan.caseDir("r8");print(evidence.checks(h,evidence.baseline(),plan.build(h))["total"])'
+python3 -IB launch.py r8

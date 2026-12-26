@@ -1,0 +1,55 @@
+"""仅读取上一版完整日志和本卡主验的原始证据，比较各包顶层及子项。"""
+from pathlib import Path as P
+import json,sys,hashlib,subprocess
+from collections import Counter
+root=P("offline-0005-0006").resolve()
+subprocess.run(["sha256sum","-c","--quiet","SHA256SUMS"],cwd=root,check=True)
+sys.path.insert(0,str(root))
+import gate
+old='logs/per0008-candidate2-gates-lead-20261226-221405'
+snap=sys.argv[1]
+lead,=P("logs").glob(snap+"-gates-lead-*.start")
+lead=str(lead)[:-6]
+def read(prefix,stage):
+ path=prefix+'.'+stage+'.log'
+ hashes=[v.split()[0] for v in P(prefix+'.sums').read_text().splitlines() if v.endswith('/'+P(path).name) or v.endswith('  '+path)]
+ assert len(hashes)==1
+ split=P(prefix+'.full-root')
+ if stage!='full' or not split.exists():return gate.readLog(path,hashes[0])
+ home=P(split.read_text().strip())
+ assert home.parent==P('compare8')
+ h=P(prefix+'.full-report.sha').read_text().strip()
+ subprocess.run(['python3','-IB',str(home.parent/'recheck.py'),home.name,h],check=True)
+ report=json.loads((home/'report.json').read_text())
+ lanes=['rest','s1','s2','s3','s4']
+ suites=[gate.readLog(home/key/'full.log',report['lanes'][key]['sha256']) for key in lanes]
+ digest=hashlib.sha256()
+ for k in lanes:digest.update((home/k/'full.log').read_bytes())
+ assert digest.hexdigest()==hashes[0]==hashlib.sha256(P(path).read_bytes()).hexdigest()
+ merged=dict(suites[0].tested)
+ assert gate.SERVER not in merged
+ merged[gate.SERVER]=gate.Part(tuple(event for lane in suites[1:] for event in lane.tested[gate.SERVER].events),None)
+ combined=gate.Suite(merged,suites[0].bare)
+ assert gate.coverage(combined)==report['counts']['coverage']
+ return combined
+ref=read(old,'full')
+part=read(lead,'migration')
+data={}
+def inspect(stage,tested,prev):
+ keys=Counter(gate.identities(tested))
+ lost=prev-keys
+ added=keys-prev
+ assert not any(k[0]=='bare' for k in added)
+ assert not lost and added and all(k[2].startswith("TestPER0009") for k in added),(len(lost),len(added))
+ additions=sorted(n for (kind,pkg,n,d) in added if kind=='run' and '/' not in n)
+ assert additions==P('delivery-0009/'+snap+'-cases.txt').read_text().splitlines()
+ data[stage]=dict(previous=sum(prev.values()),events=sum(keys.values()),new=additions,missing=0,coverage=gate.coverage(tested))
+ print(stage,len(prev),len(keys),len(additions),data[stage]['coverage'])
+prev=Counter(gate.identities(ref))
+inspect('migration',part,Counter({k:v for k,v in prev.items() if k[1].endswith('/internal/data/migrations')}))
+if len(sys.argv)>2 and sys.argv[2]=='full':
+ inspect('full',read(lead,'full'),prev)
+ assert sorted(data['full']['new'])==sorted(data['migration']['new'])
+ out=P('delivery-0009/'+snap+'-offline.json')
+ if out.exists():assert json.loads(out.read_text())==data
+ else:out.write_text(json.dumps(data,indent=2)+'\n')

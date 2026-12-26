@@ -1,0 +1,14 @@
+# 人事迁移的多行函数沿用核准的 CRLF 表示，安装和盘点另按完整正文复核。
+src/backend/app/admin/service/internal/data/migrations/0007_person.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/0008_employment.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/0009_per_effect.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/0010_per_batch.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/per_docket_references.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/per_material_references.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/per_period_references.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/per_action_references.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/per_policy_guard.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/per_seat_guard.sql text eol=crlf
+src/backend/app/admin/service/internal/data/migrations/per_integrity_guard.sql text eol=crlf
+# 外键复验清单只有固定查询，保持清单逐项比对时的换行。
+src/backend/app/admin/service/internal/data/migrations/per_reference_check.sql text eol=lf

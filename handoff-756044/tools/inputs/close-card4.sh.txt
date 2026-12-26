@@ -1,0 +1,51 @@
+set -euo pipefail
+s=per0004-candidate2
+p=logs/$s-gates-lead-20261225-161446
+i=logs/$s-independent-target-independent-20261225-161534
+test "$(cat logs/$s-accept.exit)" = 0
+test "$(cat logs/$s-dsh.exit)" = 0
+cmp logs/$s-manifest logs/$s-entcheck-manifest
+python3 inputs/compare-ent4.py "$s-entcheck"
+python3 inputs/verify-0004.py "$p" >delivery-0004/rechecked-2-main.json
+python3 inputs/verify-0004.py "$i" >delivery-0004/rechecked-2-independent.json
+python3 inputs/audit-added-tests.py "$p" logs/per0003-candidate4-gates-lead-20261225-140546.names.json 0004
+python3 - <<'PY'
+from pathlib import Path as P
+import hashlib,json
+manifest={}
+def edit(f,func):
+ p=P('dev',f);b=p.read_bytes();s=b.decode();out=func(s.replace('\r\n','\n'))
+ assert s.replace('\r\n','\n')!=out
+ nb=(out.replace('\n','\r\n') if b'\r\n' in b else out).encode()
+ manifest[f]=[hashlib.sha256(x).hexdigest() for x in (b,nb)]
+ p.write_bytes(nb)
+def status(no,old,new):
+ edit('plans/756044/tasks/task-list.md',lambda s:''.join(l.replace('| '+old+' |','| '+new+' |') if l.startswith('| '+no+' |')else l for l in s.splitlines(True)))
+import re
+p='logs/per0004-candidate2-gates-lead-20261225-161446'
+i='logs/per0004-candidate2-independent-target-independent-20261225-161534'
+m,d=[json.loads(P('delivery-0004/rechecked-2-'+tag+'.json').read_text()) for tag in ('main','independent')]
+assert m['snapshot']==d['snapshot']=='d958c778ace52241716357a83bfad0de0a1576436d817b13731907348b238763'
+assert m['tests']==d['tests'] and len(m['tests'])==m['target']['passed']==d['target']['passed']==30
+assert m['migration']['passed']==112 and m['full']['passed']==1659 and m['full']['targets']==9 and m['full']['combos']==120 and m['full']['acceptance']==40
+assert '0 issues.' in P(p+'.lint.log').read_text()
+full=P(p+'.full.log').read_text()
+for test in ('TestPERAcceptanceUpgrade','TestPERBatchStoreInstall','TestPERBatchStoreRepair','TestPER0003RestoredLedger','TestPER0003Restart'):
+ assert full.count('--- PASS: '+test+' (')==1
+for x in (p,i):
+ assert P(x+'.target.log').read_text().count('兼容目录指纹 8153ca19fb25e0c1eb4c40d6e279ca63017c24e9e59f4a2049b29065f36f4639')==4
+assert len(json.loads(P('delivery-0004/per0004-candidate2-code.json').read_text()))==109
+note=f"""### 同版验收
+
+- TEST_HOST 第二候选 per0004-candidate2 清单 `{m['snapshot']}`，原始证据位于项目外 `{p}` 和 `{i}`。主验及独验初末一致。两次分别使用回环专库 plat_test 的 55488 与 55647，合成数据，停库完成且残留模式均为 0。
+- 交付含 85 个生成文件、24 个手写文件。生成复核在独立相同快照执行 make ent，退出 0，无内容差异，保留原有换行。Go 1.25.7 开启 jsonv2。按本卡原命令，主验及 DeepSeek 独验定向各 30/30，迁移 112/112，build、vet 和 make lint 均为 0，完整回归 {m['full']['packages']} 包 1659/1659。全流程无跳过、无失败、退出 0。原 1629 项按包逐名保留，九项指定检查、三种装配 120 个组合和 40 个入口身份场景齐全。完整日志摘要 `{m['full']['sha']}`。
+- Kimi 负责旧凭据、登记与核验模型及用例，交叉审查引用和账面。ZCode 负责指定人及分代池项用例，交叉审查登记和待办模型。Codex 负责办理与参与模型、引用及池化保护定义、旧库升级、账实比较、补测、整合及复验。独立复验由 DeepSeek 完成。
+- 仅验证本卡兼容模型及隔离试装。外键和保护定义在 per_docket_references.sql，只有测试引用，未接入 Apply。跨组保护与统一安装联验归 0009。未启用实际开户、审批及业务写入，未使用真实人员、外发或生产服务。"""
+card='plans/756044/tasks/0004-756044-task.md'
+def close(s):
+ assert s.count('任务进行中')==1 and s.count('- [ ]')==3 and s.count('## 验收测试清单')==1
+ return s.replace('任务进行中','任务已完成').replace('- [ ]','- [x]').replace('## 验收测试清单',note+'\n\n## 验收测试清单')
+edit(card,close)
+status('0004','进行中','已完成')
+PY
+python3 inputs/pack-checked-delivery-0004.py "$s" 8573407

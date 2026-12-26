@@ -1,0 +1,11 @@
+set -euo pipefail
+cd ~/PROJECT_ROOT
+s=per0004-candidate1
+b=logs/$s-independent-target-independent-20261225-160926
+for i in {1..90};do test ! -s "$b.exit"||break;sleep 2;done
+sha256sum logs/$s-manifest "$b.start" "$b.end" "$b.target.log"
+cmp "$b.start" "$b.end"
+cmp "$b.end" logs/$s-manifest
+cat "$b.identity" "$b.stop" "$b.schemas" "$b.target.log.exit" "$b.exit"
+python3 inputs/verify-0004.py "$b"
+grep -E '^--- PASS: TestPER0004' "$b.target.log"

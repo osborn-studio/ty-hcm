@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=$1
+[[ $s =~ ^per0004-candidate[0-9]+$ ]]
+trap 'echo $? > "logs/$s-accept.exit"' EXIT
+test ! -e logs/$s-accept.exit
+sha256sum "logs/$s-manifest"
+(cd run/"$s";sha256sum -c --quiet "../../logs/$s-manifest")
+flock -n run/exclusive taskset -c 60,62,64,66 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0004.sh "$s" gates lead
+b=$(ls logs/$s-gates-lead-*.start)
+b=${b%.start}
+python3 inputs/verify-0004.py "$b" |tee "$b.summary.json"
+python3 inputs/audit-added-tests.py "$b" logs/per0003-candidate4-gates-lead-20261225-140546.names.json 0004

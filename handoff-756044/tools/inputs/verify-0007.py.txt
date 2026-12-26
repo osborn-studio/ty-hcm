@@ -1,0 +1,43 @@
+"""Read only the current card's isolated results. Never print application payloads."""
+from pathlib import Path
+import collections,hashlib,re,sys,json
+b=Path(sys.argv[1])
+assert b.parent==Path('logs') and re.fullmatch('per0007-[a-z0-9-]+',b.name)
+def file(s):return Path(str(b)+'.'+s)
+def read(s):return file(s).read_text().strip()
+def sha(s):return hashlib.sha256(file(s).read_bytes()).hexdigest()
+snap=b.name.split('-gates-')[0].split('-target-')[0]
+root=Path('run')/snap/'src/backend/app/admin/service/internal'
+names=sorted(n for f in root.rglob('*_test.go') for n in re.findall(r'^func (TestPER0007\w+)\(',f.read_text(),re.M))
+assert len(names)==len(set(names))>=10
+assert read('identity')==('plat_test|55647|f|on|on|on|0' if '-independent-' in b.name else 'plat_test|55488|f|on|on|on|0')
+assert read('exit')==read('schemas')=='0' and 'shut down' in read('stop')
+assert sha('start')==sha('end')==hashlib.sha256(Path('logs/'+snap+'-manifest').read_bytes()).hexdigest()
+result=dict(snapshot=sha('start'),identity=read('identity'),exit=0,shutdown=True,schemas=0,tests=names)
+targets="""TestOrgUXIsolationSample TestPERAccessAutomationTarget TestOrgUXIsolationValidateTarget TestOrgUXIsolationErrorsHideCredentials TestCutoverRehearsal TestRoleMigration TestRoleMigrationDrift TestDirectBoundary TestPERAcceptanceRoutes""".split()
+stages=['target','migration','build','vet','lint','full'] if '-gates-' in b.name else ['target']
+for step in stages:
+ log=step+'.log'
+ assert read(log+'.exit')=='0' and sha(log) in read('sums')
+ item=result[step]=dict(sha=sha(log),exit=0)
+ if step in ('build','vet','lint'):continue
+ raw=read(log)
+ runs=re.findall(r'^=== RUN   ([^/ \n]+)$',raw,re.M)
+ passed=re.findall(r'^--- PASS: ([^/ \n]+) ',raw,re.M)
+ assert sorted(runs)==sorted(passed) and len(passed)>0 and not re.search(r'^\s*(--- (FAIL|SKIP):|FAIL\s)',raw,re.M)
+ assert not re.search(r'\[no tests to run\]',raw) if step=='full' else True
+ item.update(started=len(runs),passed=len(passed),failed=0,skipped=0)
+ if step=='migration':
+  assert 'TestPERAcceptanceUpgrade' in passed and len(passed)==146+len(names) and sorted(n for n in passed if n.startswith('TestPER0007'))==names
+ else:
+  assert sorted(n for n in passed if n.startswith('TestPER0007'))==names
+ if step=='full':
+  assert len(runs)==1694+len(names)
+  assert all(passed.count(n)==1 for n in targets)
+  combos=re.findall(r'^\s+--- PASS: TestPER0001InventoryModes/([^/ ]+)/([^/ ]+) ',raw,re.M)
+  paths=re.findall(r'^\s+--- PASS: TestPERAcceptanceRoutes/([^ \n]+) ',raw,re.M)
+  routes=(root.parents[3]/'api/gen/go/admin/service/v1/i_enterprise_personnel_http.pb.go').read_text()
+  assert sorted(paths)==sorted(re.findall(r'r\.(?:GET|POST)\("/admin/v1/enterprise-personnel/([^"]+)"',routes)) and len(set(paths))==40
+  assert len(set(combos))==len(combos)==120 and sorted(collections.Counter(m for m,n in combos).values())==[40]*3
+  item.update(targets=9,combos=120,acceptance=40,packages=len(re.findall(r'^ok\s+',raw,re.M)))
+print(json.dumps(result,ensure_ascii=False))
