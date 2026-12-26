@@ -47,43 +47,55 @@ func (m *Manager) entryPurpose(ctx context.Context, a Actor, s *session) (Actor,
 
 // EntrySession 只接受访问凭据，每次读取结束时重新确认尚未退出或轮换。
 func (m *Manager) EntrySession(ctx context.Context, token string, caseID int64, action string) (EntryScope, error) {
+	return withEntrySession(ctx, m, token, func(ctx context.Context, view *Manager, k EntryScope) (EntryScope, error) {
+		k.Case = caseID
+		return view.entryAccess(ctx, k, action)
+	})
+}
+
+// entryRead 身份只来自当前会话，列表及逐单读取共享快照。
+type entryRead[T any] func(context.Context, *Manager, EntryScope) (T, error)
+
+// withEntrySession 读取前后都检查令牌，退出或轮换不能带出任何信息。
+func withEntrySession[T any](ctx context.Context, m *Manager, token string, read entryRead[T]) (T, error) {
+	var zero T
 	k := sha256.Sum256([]byte(token))
 	s := m.lookup(k)
 	if s == nil || s.access != k || !m.now().Before(s.expires) {
-		return EntryScope{}, ErrUnauthenticated
+		return zero, ErrUnauthenticated
 	}
 	// 传入的单号不能用来切换成员、账套或绑定。
-	out, err := m.entrySnapshot(viewer.NewSystemViewerContext(ctx), s, caseID, action)
+	out, err := entrySnapshot(viewer.NewSystemViewerContext(ctx), m, s, read)
 	if m.lookup(k) != s || !m.now().Before(s.expires) {
-		return EntryScope{}, ErrUnauthenticated
+		return zero, ErrUnauthenticated
 	}
 	return out, err
 }
 
 // entrySnapshot 在同一只读快照验证平台账号、成员、代次和入口。
-func (m *Manager) entrySnapshot(ctx context.Context, s *session, id int64, action string) (EntryScope, error) {
+func entrySnapshot[T any](ctx context.Context, m *Manager, s *session, read entryRead[T]) (T, error) {
+	var zero T
 	tx, err := m.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
-		return EntryScope{}, queryError(err)
+		return zero, queryError(err)
 	}
 	defer cleanup.Finish(tx.Rollback)
 	view := &Manager{db: tx.Client(), now: m.now}
 	a, err := view.verified(ctx, s)
 	if err != nil {
-		return EntryScope{}, err
+		return zero, err
 	}
 	// 未核绑定即使持有登录凭据也不能读单。
 	if s.binding <= 0 || a.MembershipID == 0 {
-		return EntryScope{}, ErrUnauthenticated
+		return zero, ErrUnauthenticated
 	}
-	scope := EntryScope{Tenant: a.TenantID, User: a.UserID, Member: a.MembershipID, Binding: s.binding, Epoch: a.Epoch, Case: id}
-	return view.entryAccess(ctx, scope, action)
+	scope := EntryScope{Tenant: a.TenantID, User: a.UserID, Member: a.MembershipID, Binding: s.binding, Epoch: a.Epoch}
+	return read(ctx, view, scope)
 }
 
 // entryAccess 先按当前身份限定集合，缺失与他人单据同样拒绝。
 func (m *Manager) entryAccess(ctx context.Context, k EntryScope, action string) (EntryScope, error) {
-	row, err := m.db.HcmPerEntryAccess.Query().Where(e.TenantID(int64(k.Tenant)), e.UserID(int64(k.User)), e.MemberID(int64(k.Member)),
-		e.Epoch(k.Epoch), e.BindingID(k.Binding), e.CaseID(k.Case), e.StateNEQ("INVALID"), e.Or(e.ExpiresAtIsNil(), e.ExpiresAtGT(m.now()))).Only(ctx)
+	row, err := m.myEntries(k).Where(e.CaseID(k.Case)).Only(ctx)
 	if err != nil {
 		return EntryScope{}, entryError(err)
 	}
