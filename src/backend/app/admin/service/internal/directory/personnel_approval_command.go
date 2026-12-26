@@ -81,6 +81,9 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
+	if write && t.previousDocket(q) {
+		return t.replayDocket(q)
+	}
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
@@ -171,7 +174,7 @@ func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction) (*api.Perso
 
 // perform 比对冻结摘要后才允许条件更新、预占及派单。
 func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	move, err := t.approvalDecision(q)
+	move, err := t.docketMove(q)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +229,7 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 	if err != nil {
 		return err
 	}
-	return t.recordDocket(c)
+	return t.finishDocket(c)
 }
 
 // previewReceipt 只投影批准范围内的字段。
