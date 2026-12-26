@@ -33,11 +33,13 @@ func verifyEntryGuard(t *testing.T, d *Database) {
 	p := perPermitFixture(t, d)
 	p.Before = perRead(t, d)
 	p.Restored, p.Fence.Version, p.Created = p.Before, "0011", p.Before.Fingerprint
-	// 取 0009 已登记的 0011 目录指纹，待迁移包提供只读入口后统一引用。
-	p.Installed = "2fffed19f5c2e677b992f912b0dd2adbcf30d1f9bd6eaead71c5268d2e48fd17"
+	// 许可目标仅取迁移包登记值，安装与重启后再独立核对实际目录。
+	p.Installed = migrations.PERGuardFingerprint()
 	signPERPermit(t, p)
 	require.NoError(t, d.Prepare(ctx))
-	require.Equal(t, "0011", perRead(t, d).Stage)
+	after := perRead(t, d)
+	require.Equal(t, "0011", after.Stage)
+	require.Equal(t, migrations.PERGuardFingerprint(), after.Fingerprint)
 }
 
 // entryGuard 只持有合成的经办和事务依赖。
