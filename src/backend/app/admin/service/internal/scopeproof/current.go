@@ -19,21 +19,22 @@ import (
 
 // Row 是当前时刻和账套当日的一条独立数据范围，并非业务执行授权。
 type Row struct {
-	DirectID   int64     // 直授原件标识
-	GrantID    int64     // 角色授权修订标识
-	First      string    // 首个业务日
-	Last       string    // 末个业务日
-	BookID     int64     // 唯一账套
-	RoleID     int64     // 平台角色
-	ItemID     string    // 核准事项标识
-	ItemName   string    // 核准事项名称
-	RoleName   string    // 当前角色名称
-	ObjectID   string    // 目录叶级对象标识
-	ObjectName string    // 目录显示名称
-	Kind       string    // 稳定对象类型
-	Key        string    // 业务对象键
-	Group      string    // 附带工资组限制
-	Until      time.Time // 当前条件最早失效时刻
+	AssignmentID int64     // 角色分配原件，仅用于判断多个对象是否属于同一分配
+	DirectID     int64     // 直授原件标识
+	GrantID      int64     // 角色授权修订标识
+	First        string    // 首个业务日
+	Last         string    // 末个业务日
+	BookID       int64     // 唯一账套
+	RoleID       int64     // 平台角色
+	ItemID       string    // 核准事项标识
+	ItemName     string    // 核准事项名称
+	RoleName     string    // 当前角色名称
+	ObjectID     string    // 目录叶级对象标识
+	ObjectName   string    // 目录显示名称
+	Kind         string    // 稳定对象类型
+	Key          string    // 业务对象键
+	Group        string    // 附带工资组限制
+	Until        time.Time // 当前条件最早失效时刻
 }
 
 // Current 仅用当前成员的账号和会话版本查询，同一调用须使用只读事务客户端。
@@ -107,7 +108,7 @@ func (s *reader) row(sc *ent.HcmMemberScope, p permission) (Row, bool) {
 	if !ok {
 		return Row{}, false
 	}
-	return Row{BookID: s.book.ID, GrantID: sc.GrantID, First: sc.DateFrom.Format(time.DateOnly), Last: sc.DateTo.Format(time.DateOnly), RoleID: sc.RoleID, RoleName: s.roleNames[sc.RoleID], ItemID: p.item.ID, ItemName: p.item.Name,
+	return Row{BookID: s.book.ID, AssignmentID: sc.AssignmentID, GrantID: sc.GrantID, First: sc.DateFrom.Format(time.DateOnly), Last: sc.DateTo.Format(time.DateOnly), RoleID: sc.RoleID, RoleName: s.roleNames[sc.RoleID], ItemID: p.item.ID, ItemName: p.item.Name,
 		ObjectID: o.ID, ObjectName: o.Name, Kind: o.Kind, Key: o.Key, Group: o.Group, Until: end.UTC()}, true
 }
 

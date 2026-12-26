@@ -23,15 +23,13 @@ func (w Workflow) PersonnelRules(ctx context.Context, _ *api.Empty) (*api.WorkRu
 		if err != nil {
 			return err
 		}
-		// 读取同一配置版本的规则视图。
+		// 同一账套按实际发布原号回查所有表单，历史签发不能推定为双人核准。
 		out.Guard = x.Guard
-		for _, r := range rules {
-			if r.rule.FormKey == "entry" {
-				out.Rules = append(out.Rules, r.view())
-			}
-		}
-		return nil
+		return x.policyReviews(out, rules)
 	})
+	if err != nil {
+		return nil, err
+	}
 	return out, err
 }
 

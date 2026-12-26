@@ -41,6 +41,21 @@ message WorkRules {
   repeated WorkChoice scopes = 3;
   repeated WorkChoice people = 4;
   repeated WorkChoice roles = 5;
+  // 人事规则按原类型和修订列出核对结果，不输出规则内容和办理人身份。
+  repeated PersonnelRuleReview reviews = 6;
+}
+
+// 固定审批原号和企业政策原号分别标识，旧规则没有双人核准记录。
+message PersonnelRuleReview {
+  int64 rule_id = 1;
+  string form_key = 2;
+  string kind = 3;
+  string subtype = 4;
+  string state = 5;
+  int64 policy_id = 6;
+  int64 revision = 7;
+  string from = 8;
+  string until = 9;
 }
 
 // 保存新版本保留旧规则。
