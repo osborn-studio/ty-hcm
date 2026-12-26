@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/app/admin/service/internal/perlog"
 )
@@ -66,7 +67,7 @@ func (r SecretRepo) read(ctx context.Context, q SecretRead) ([]byte, error) {
 	if err != nil {
 		return nil, errSecret
 	}
-	return r.deliver(ctx, tx, delivery{q, row, scope})
+	return r.deliver(ctx, tx, delivery{request: q, row: row, scope: scope})
 }
 
 // lock 严格限定当前资料版本，拒绝删除中、清除失败和不完整载体。
@@ -80,13 +81,12 @@ type delivery struct {
 	request SecretRead        // 本次请求
 	row     *ent.HcmPerSecret // 目标密文
 	scope   string            // 实时授权摘要
+	lease   *per.PhotoLease   // 仅识别使用，绑定本次领取及材料
 }
 
 // deliver 先复核左闭右开期限，查阅持久化失败即擦除内存。
 func (r SecretRepo) deliver(ctx context.Context, tx *ent.Tx, d delivery) ([]byte, error) {
-	q := d.request
-	use, err := tx.HcmPerRetention.Query().Where(u.TenantID(q.Ref.Tenant), u.SecretID(q.Ref.ID), u.BookID(q.Book),
-		u.ScopeKey(q.Scope), u.State("OPEN"), u.ClosedAtIsNil()).ForUpdate().Only(ctx)
+	use, err := d.request.lockUse(ctx, tx)
 	if err != nil || !usable(use) {
 		return nil, errSecret
 	}
@@ -97,6 +97,12 @@ func (r SecretRepo) deliver(ctx context.Context, tx *ent.Tx, d delivery) ([]byte
 		return nil, errSecret
 	}
 	return body, nil
+}
+
+// lockUse 查阅和识别采纳都须复核资料未封闭。
+func (q SecretRead) lockUse(ctx context.Context, tx *ent.Tx) (*ent.HcmPerRetention, error) {
+	return tx.HcmPerRetention.Query().Where(u.TenantID(q.Ref.Tenant), u.SecretID(q.Ref.ID), u.BookID(q.Book),
+		u.ScopeKey(q.Scope), u.State("OPEN"), u.ClosedAtIsNil()).ForUpdate().Only(ctx)
 }
 
 // usable 到期拒读与清除任务进度无关。
@@ -117,8 +123,14 @@ func (k *SecretKeys) verify(row *ent.HcmPerSecret) ([]byte, error) {
 // grant 普通查看只记授准，不提供审批所需的展示凭据。
 func (d delivery) grant(ctx context.Context, tx *ent.Tx) error {
 	q := d.request
-	return tx.HcmPerViewLog.Create().SetTenantID(q.Ref.Tenant).SetBookID(q.Book).SetUserID(q.User).
+	row := tx.HcmPerViewLog.Create().SetTenantID(q.Ref.Tenant).SetBookID(q.Book).SetUserID(q.User).
 		SetBindingID(q.Binding).SetPurpose(q.Purpose).SetNillableCaseID(d.row.CaseID).SetNillablePersonID(d.row.PersonID).
-		SetFieldCode(q.Ref.Item).SetSecretID(q.Ref.ID).SetTraceKey(perlog.Trace(ctx)).SetScopeDigest(d.scope).
-		SetReadKey(rand.Text()).SetPhase("GRANTED").Exec(ctx)
+		SetFieldCode(q.Ref.Item).SetSecretID(q.Ref.ID).SetTraceKey(perlog.Trace(ctx)).SetScopeDigest(d.scope)
+	key := rand.Text()
+	// 识别查阅额外绑定原件、字段和领取版，不混入审批任务。
+	if l := d.lease; l != nil {
+		row.SetAssetID(l.Job.Asset).SetRevisionID(l.Job.Revision).SetFieldCode(string(l.Job.Field))
+		key = readingPrefix(*l) + key
+	}
+	return row.SetReadKey(key).SetPhase("GRANTED").Exec(ctx)
 }
