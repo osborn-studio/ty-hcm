@@ -144,6 +144,16 @@ func ReleasedAt(v time.Time) predicate.HcmPerSeat {
 	return predicate.HcmPerSeat(sql.FieldEQ(FieldReleasedAt, v))
 }
 
+// SliceNo applies equality check predicate on the "slice_no" field. It's identical to SliceNoEQ.
+func SliceNo(v int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldEQ(FieldSliceNo, v))
+}
+
+// SupersededBy applies equality check predicate on the "superseded_by" field. It's identical to SupersededByEQ.
+func SupersededBy(v int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldEQ(FieldSupersededBy, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerSeat {
 	return predicate.HcmPerSeat(sql.FieldEQ(FieldCreatedAt, v))
@@ -1102,6 +1112,96 @@ func ReleasedAtIsNil() predicate.HcmPerSeat {
 // ReleasedAtNotNil applies the NotNil predicate on the "released_at" field.
 func ReleasedAtNotNil() predicate.HcmPerSeat {
 	return predicate.HcmPerSeat(sql.FieldNotNull(FieldReleasedAt))
+}
+
+// SliceNoEQ applies the EQ predicate on the "slice_no" field.
+func SliceNoEQ(v int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldEQ(FieldSliceNo, v))
+}
+
+// SliceNoNEQ applies the NEQ predicate on the "slice_no" field.
+func SliceNoNEQ(v int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldNEQ(FieldSliceNo, v))
+}
+
+// SliceNoIn applies the In predicate on the "slice_no" field.
+func SliceNoIn(vs ...int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldIn(FieldSliceNo, vs...))
+}
+
+// SliceNoNotIn applies the NotIn predicate on the "slice_no" field.
+func SliceNoNotIn(vs ...int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldNotIn(FieldSliceNo, vs...))
+}
+
+// SliceNoGT applies the GT predicate on the "slice_no" field.
+func SliceNoGT(v int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldGT(FieldSliceNo, v))
+}
+
+// SliceNoGTE applies the GTE predicate on the "slice_no" field.
+func SliceNoGTE(v int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldGTE(FieldSliceNo, v))
+}
+
+// SliceNoLT applies the LT predicate on the "slice_no" field.
+func SliceNoLT(v int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldLT(FieldSliceNo, v))
+}
+
+// SliceNoLTE applies the LTE predicate on the "slice_no" field.
+func SliceNoLTE(v int32) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldLTE(FieldSliceNo, v))
+}
+
+// SupersededByEQ applies the EQ predicate on the "superseded_by" field.
+func SupersededByEQ(v int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldEQ(FieldSupersededBy, v))
+}
+
+// SupersededByNEQ applies the NEQ predicate on the "superseded_by" field.
+func SupersededByNEQ(v int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldNEQ(FieldSupersededBy, v))
+}
+
+// SupersededByIn applies the In predicate on the "superseded_by" field.
+func SupersededByIn(vs ...int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldIn(FieldSupersededBy, vs...))
+}
+
+// SupersededByNotIn applies the NotIn predicate on the "superseded_by" field.
+func SupersededByNotIn(vs ...int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldNotIn(FieldSupersededBy, vs...))
+}
+
+// SupersededByGT applies the GT predicate on the "superseded_by" field.
+func SupersededByGT(v int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldGT(FieldSupersededBy, v))
+}
+
+// SupersededByGTE applies the GTE predicate on the "superseded_by" field.
+func SupersededByGTE(v int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldGTE(FieldSupersededBy, v))
+}
+
+// SupersededByLT applies the LT predicate on the "superseded_by" field.
+func SupersededByLT(v int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldLT(FieldSupersededBy, v))
+}
+
+// SupersededByLTE applies the LTE predicate on the "superseded_by" field.
+func SupersededByLTE(v int64) predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldLTE(FieldSupersededBy, v))
+}
+
+// SupersededByIsNil applies the IsNil predicate on the "superseded_by" field.
+func SupersededByIsNil() predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldIsNull(FieldSupersededBy))
+}
+
+// SupersededByNotNil applies the NotNil predicate on the "superseded_by" field.
+func SupersededByNotNil() predicate.HcmPerSeat {
+	return predicate.HcmPerSeat(sql.FieldNotNull(FieldSupersededBy))
 }
 
 // And groups predicates with the AND operator between them.

@@ -33,6 +33,7 @@ func (HcmPerEmployment) Fields() []ent.Field {
 		hcmText("relation_proof", "独立用工凭证", 128),
 		hcmOptionalText("exit_ref", "离职原单", 128),
 		field.Int64("last_event_id").Positive().Comment("最新生效事件"),
+		hcmDate("hired_on", "真实入职日", true),
 	)
 }
 
@@ -87,6 +88,11 @@ func perSegmentTerms() []ent.Field {
 		hcmText("currency", "核准币种", 3),
 		hcmText("proof_ref", "核准凭证", 128),
 		perReplaced(),
+		// 旧段无新组织归属，不自动免占。
+		hcmOptionalPlatform("department_id", "归属部门"),
+		perOptionalRef("supervisor_id", "主管人员"),
+		field.Bool("seat_exempt").Default(false).Comment("是否免占名额"),
+		perOptionalRef("exempt_ref", "免占说明引用"),
 	}
 }
 
@@ -101,6 +107,10 @@ func (HcmPerSegment) Indexes() []ent.Index {
 		index.Fields("tenant_id", "employment_id", "valid_from", "id").StorageKey("ix_per_segment_dates"),
 		index.Fields("tenant_id", "pay_group", "payor_key", "valid_from", "id").StorageKey("ix_per_segment_pay"),
 		index.Fields("tenant_id", "parent_id").StorageKey("ix_per_segment_parent"),
+		// 仅补反查，旧任职段与历史份额索引不变。
+		index.Fields("tenant_id", "department_id").StorageKey("ix_per_segment_department"),
+		index.Fields("tenant_id", "supervisor_id").StorageKey("ix_per_segment_supervisor"),
+		index.Fields("tenant_id", "exempt_ref").StorageKey("ix_per_segment_exempt"),
 	}
 }
 
@@ -124,6 +134,7 @@ func (HcmPerBasis) Fields() []ent.Field {
 		hcmJSON("facts", "本期采用的结构化事实"),
 		hcmText("digest", "核准内容摘要", 64),
 		perReplaced(),
+		hcmDefault("proof_schema", "依据格式版本", "LEGACY"),
 	)
 }
 
@@ -152,6 +163,7 @@ func (HcmPerTerm) Fields() []ent.Field {
 		hcmText("value_key", "状态或受控版本", 64),
 		hcmText("proof_ref", "核准证明", 128),
 		perReplaced(),
+		hcmDate("planned_until", "试用期预计首个失效日", true),
 	)
 }
 
@@ -182,6 +194,9 @@ func (HcmPerSeat) Fields() []ent.Field {
 		field.Int64("segment_id").Positive().Optional().Nillable().Comment("实际任职段"),
 		hcmOptionalText("release_ref", "核准释放依据", 128),
 		field.Time("released_at").Optional().Nillable().Comment("释放时刻"),
+		// 兼容阶段仍按原三列唯一，旧段占用第一片。
+		field.Int32("slice_no").Positive().Default(1).Comment("名额切片序号"),
+		perOptionalRef("superseded_by", "替代修订"),
 	)
 }
 
@@ -191,5 +206,6 @@ func (HcmPerSeat) Indexes() []ent.Index {
 		index.Fields("tenant_id", "id").Unique(),
 		index.Fields("tenant_id", "revision_id", "segment_no").Unique().StorageKey("ux_per_seat_revision"),
 		index.Fields("tenant_id", "segment_no").StorageKey("ix_per_seat_segment"),
+		index.Fields("tenant_id", "superseded_by").StorageKey("ix_per_seat_superseded"),
 	}
 }

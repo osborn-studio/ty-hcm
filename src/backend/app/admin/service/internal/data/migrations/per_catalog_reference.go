@@ -9,3 +9,6 @@ const per0004TrustedFingerprint = "02edb9c1bf71c5c2be8054f69975d10e5854dd498169c
 
 // per0005TrustedFingerprint 资料兼容表在两模式重装和历史升级后同构。
 const per0005TrustedFingerprint = "acb8726276aa204876e9e7d218228fcf4f098adb5f02315f4683b5085226d17c"
+
+// per0006TrustedFingerprint 期间扩展保留三列席位键，空库和升级重装同构。
+const per0006TrustedFingerprint = "716e62418b9f740226b3711ef3f58afb09e9fb12bf1463c448e8a2f366f4c2fd"

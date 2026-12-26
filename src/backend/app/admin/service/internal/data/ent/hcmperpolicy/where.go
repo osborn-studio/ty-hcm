@@ -99,6 +99,41 @@ func Digest(v string) predicate.HcmPerPolicy {
 	return predicate.HcmPerPolicy(sql.FieldEQ(FieldDigest, v))
 }
 
+// Version applies equality check predicate on the "version" field. It's identical to VersionEQ.
+func Version(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldVersion, v))
+}
+
+// ClosedBy applies equality check predicate on the "closed_by" field. It's identical to ClosedByEQ.
+func ClosedBy(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldClosedBy, v))
+}
+
+// State applies equality check predicate on the "state" field. It's identical to StateEQ.
+func State(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldState, v))
+}
+
+// MakerBindingID applies equality check predicate on the "maker_binding_id" field. It's identical to MakerBindingIDEQ.
+func MakerBindingID(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldMakerBindingID, v))
+}
+
+// CheckerBindingID applies equality check predicate on the "checker_binding_id" field. It's identical to CheckerBindingIDEQ.
+func CheckerBindingID(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldCheckerBindingID, v))
+}
+
+// DecisionAt applies equality check predicate on the "decision_at" field. It's identical to DecisionAtEQ.
+func DecisionAt(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldDecisionAt, v))
+}
+
+// VoidedAt applies equality check predicate on the "voided_at" field. It's identical to VoidedAtEQ.
+func VoidedAt(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldVoidedAt, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerPolicy {
 	return predicate.HcmPerPolicy(sql.FieldEQ(FieldCreatedAt, v))
@@ -567,6 +602,361 @@ func DigestEqualFold(v string) predicate.HcmPerPolicy {
 // DigestContainsFold applies the ContainsFold predicate on the "digest" field.
 func DigestContainsFold(v string) predicate.HcmPerPolicy {
 	return predicate.HcmPerPolicy(sql.FieldContainsFold(FieldDigest, v))
+}
+
+// VersionEQ applies the EQ predicate on the "version" field.
+func VersionEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldVersion, v))
+}
+
+// VersionNEQ applies the NEQ predicate on the "version" field.
+func VersionNEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNEQ(FieldVersion, v))
+}
+
+// VersionIn applies the In predicate on the "version" field.
+func VersionIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIn(FieldVersion, vs...))
+}
+
+// VersionNotIn applies the NotIn predicate on the "version" field.
+func VersionNotIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotIn(FieldVersion, vs...))
+}
+
+// VersionGT applies the GT predicate on the "version" field.
+func VersionGT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGT(FieldVersion, v))
+}
+
+// VersionGTE applies the GTE predicate on the "version" field.
+func VersionGTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGTE(FieldVersion, v))
+}
+
+// VersionLT applies the LT predicate on the "version" field.
+func VersionLT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLT(FieldVersion, v))
+}
+
+// VersionLTE applies the LTE predicate on the "version" field.
+func VersionLTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLTE(FieldVersion, v))
+}
+
+// ClosedByEQ applies the EQ predicate on the "closed_by" field.
+func ClosedByEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldClosedBy, v))
+}
+
+// ClosedByNEQ applies the NEQ predicate on the "closed_by" field.
+func ClosedByNEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNEQ(FieldClosedBy, v))
+}
+
+// ClosedByIn applies the In predicate on the "closed_by" field.
+func ClosedByIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIn(FieldClosedBy, vs...))
+}
+
+// ClosedByNotIn applies the NotIn predicate on the "closed_by" field.
+func ClosedByNotIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotIn(FieldClosedBy, vs...))
+}
+
+// ClosedByGT applies the GT predicate on the "closed_by" field.
+func ClosedByGT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGT(FieldClosedBy, v))
+}
+
+// ClosedByGTE applies the GTE predicate on the "closed_by" field.
+func ClosedByGTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGTE(FieldClosedBy, v))
+}
+
+// ClosedByLT applies the LT predicate on the "closed_by" field.
+func ClosedByLT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLT(FieldClosedBy, v))
+}
+
+// ClosedByLTE applies the LTE predicate on the "closed_by" field.
+func ClosedByLTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLTE(FieldClosedBy, v))
+}
+
+// ClosedByIsNil applies the IsNil predicate on the "closed_by" field.
+func ClosedByIsNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIsNull(FieldClosedBy))
+}
+
+// ClosedByNotNil applies the NotNil predicate on the "closed_by" field.
+func ClosedByNotNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotNull(FieldClosedBy))
+}
+
+// StateEQ applies the EQ predicate on the "state" field.
+func StateEQ(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldState, v))
+}
+
+// StateNEQ applies the NEQ predicate on the "state" field.
+func StateNEQ(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNEQ(FieldState, v))
+}
+
+// StateIn applies the In predicate on the "state" field.
+func StateIn(vs ...string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIn(FieldState, vs...))
+}
+
+// StateNotIn applies the NotIn predicate on the "state" field.
+func StateNotIn(vs ...string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotIn(FieldState, vs...))
+}
+
+// StateGT applies the GT predicate on the "state" field.
+func StateGT(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGT(FieldState, v))
+}
+
+// StateGTE applies the GTE predicate on the "state" field.
+func StateGTE(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGTE(FieldState, v))
+}
+
+// StateLT applies the LT predicate on the "state" field.
+func StateLT(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLT(FieldState, v))
+}
+
+// StateLTE applies the LTE predicate on the "state" field.
+func StateLTE(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLTE(FieldState, v))
+}
+
+// StateContains applies the Contains predicate on the "state" field.
+func StateContains(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldContains(FieldState, v))
+}
+
+// StateHasPrefix applies the HasPrefix predicate on the "state" field.
+func StateHasPrefix(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldHasPrefix(FieldState, v))
+}
+
+// StateHasSuffix applies the HasSuffix predicate on the "state" field.
+func StateHasSuffix(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldHasSuffix(FieldState, v))
+}
+
+// StateEqualFold applies the EqualFold predicate on the "state" field.
+func StateEqualFold(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEqualFold(FieldState, v))
+}
+
+// StateContainsFold applies the ContainsFold predicate on the "state" field.
+func StateContainsFold(v string) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldContainsFold(FieldState, v))
+}
+
+// MakerBindingIDEQ applies the EQ predicate on the "maker_binding_id" field.
+func MakerBindingIDEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldMakerBindingID, v))
+}
+
+// MakerBindingIDNEQ applies the NEQ predicate on the "maker_binding_id" field.
+func MakerBindingIDNEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNEQ(FieldMakerBindingID, v))
+}
+
+// MakerBindingIDIn applies the In predicate on the "maker_binding_id" field.
+func MakerBindingIDIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIn(FieldMakerBindingID, vs...))
+}
+
+// MakerBindingIDNotIn applies the NotIn predicate on the "maker_binding_id" field.
+func MakerBindingIDNotIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotIn(FieldMakerBindingID, vs...))
+}
+
+// MakerBindingIDGT applies the GT predicate on the "maker_binding_id" field.
+func MakerBindingIDGT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGT(FieldMakerBindingID, v))
+}
+
+// MakerBindingIDGTE applies the GTE predicate on the "maker_binding_id" field.
+func MakerBindingIDGTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGTE(FieldMakerBindingID, v))
+}
+
+// MakerBindingIDLT applies the LT predicate on the "maker_binding_id" field.
+func MakerBindingIDLT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLT(FieldMakerBindingID, v))
+}
+
+// MakerBindingIDLTE applies the LTE predicate on the "maker_binding_id" field.
+func MakerBindingIDLTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLTE(FieldMakerBindingID, v))
+}
+
+// MakerBindingIDIsNil applies the IsNil predicate on the "maker_binding_id" field.
+func MakerBindingIDIsNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIsNull(FieldMakerBindingID))
+}
+
+// MakerBindingIDNotNil applies the NotNil predicate on the "maker_binding_id" field.
+func MakerBindingIDNotNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotNull(FieldMakerBindingID))
+}
+
+// CheckerBindingIDEQ applies the EQ predicate on the "checker_binding_id" field.
+func CheckerBindingIDEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldCheckerBindingID, v))
+}
+
+// CheckerBindingIDNEQ applies the NEQ predicate on the "checker_binding_id" field.
+func CheckerBindingIDNEQ(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNEQ(FieldCheckerBindingID, v))
+}
+
+// CheckerBindingIDIn applies the In predicate on the "checker_binding_id" field.
+func CheckerBindingIDIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIn(FieldCheckerBindingID, vs...))
+}
+
+// CheckerBindingIDNotIn applies the NotIn predicate on the "checker_binding_id" field.
+func CheckerBindingIDNotIn(vs ...int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotIn(FieldCheckerBindingID, vs...))
+}
+
+// CheckerBindingIDGT applies the GT predicate on the "checker_binding_id" field.
+func CheckerBindingIDGT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGT(FieldCheckerBindingID, v))
+}
+
+// CheckerBindingIDGTE applies the GTE predicate on the "checker_binding_id" field.
+func CheckerBindingIDGTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGTE(FieldCheckerBindingID, v))
+}
+
+// CheckerBindingIDLT applies the LT predicate on the "checker_binding_id" field.
+func CheckerBindingIDLT(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLT(FieldCheckerBindingID, v))
+}
+
+// CheckerBindingIDLTE applies the LTE predicate on the "checker_binding_id" field.
+func CheckerBindingIDLTE(v int64) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLTE(FieldCheckerBindingID, v))
+}
+
+// CheckerBindingIDIsNil applies the IsNil predicate on the "checker_binding_id" field.
+func CheckerBindingIDIsNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIsNull(FieldCheckerBindingID))
+}
+
+// CheckerBindingIDNotNil applies the NotNil predicate on the "checker_binding_id" field.
+func CheckerBindingIDNotNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotNull(FieldCheckerBindingID))
+}
+
+// DecisionAtEQ applies the EQ predicate on the "decision_at" field.
+func DecisionAtEQ(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldDecisionAt, v))
+}
+
+// DecisionAtNEQ applies the NEQ predicate on the "decision_at" field.
+func DecisionAtNEQ(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNEQ(FieldDecisionAt, v))
+}
+
+// DecisionAtIn applies the In predicate on the "decision_at" field.
+func DecisionAtIn(vs ...time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIn(FieldDecisionAt, vs...))
+}
+
+// DecisionAtNotIn applies the NotIn predicate on the "decision_at" field.
+func DecisionAtNotIn(vs ...time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotIn(FieldDecisionAt, vs...))
+}
+
+// DecisionAtGT applies the GT predicate on the "decision_at" field.
+func DecisionAtGT(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGT(FieldDecisionAt, v))
+}
+
+// DecisionAtGTE applies the GTE predicate on the "decision_at" field.
+func DecisionAtGTE(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGTE(FieldDecisionAt, v))
+}
+
+// DecisionAtLT applies the LT predicate on the "decision_at" field.
+func DecisionAtLT(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLT(FieldDecisionAt, v))
+}
+
+// DecisionAtLTE applies the LTE predicate on the "decision_at" field.
+func DecisionAtLTE(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLTE(FieldDecisionAt, v))
+}
+
+// DecisionAtIsNil applies the IsNil predicate on the "decision_at" field.
+func DecisionAtIsNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIsNull(FieldDecisionAt))
+}
+
+// DecisionAtNotNil applies the NotNil predicate on the "decision_at" field.
+func DecisionAtNotNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotNull(FieldDecisionAt))
+}
+
+// VoidedAtEQ applies the EQ predicate on the "voided_at" field.
+func VoidedAtEQ(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldEQ(FieldVoidedAt, v))
+}
+
+// VoidedAtNEQ applies the NEQ predicate on the "voided_at" field.
+func VoidedAtNEQ(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNEQ(FieldVoidedAt, v))
+}
+
+// VoidedAtIn applies the In predicate on the "voided_at" field.
+func VoidedAtIn(vs ...time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIn(FieldVoidedAt, vs...))
+}
+
+// VoidedAtNotIn applies the NotIn predicate on the "voided_at" field.
+func VoidedAtNotIn(vs ...time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotIn(FieldVoidedAt, vs...))
+}
+
+// VoidedAtGT applies the GT predicate on the "voided_at" field.
+func VoidedAtGT(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGT(FieldVoidedAt, v))
+}
+
+// VoidedAtGTE applies the GTE predicate on the "voided_at" field.
+func VoidedAtGTE(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldGTE(FieldVoidedAt, v))
+}
+
+// VoidedAtLT applies the LT predicate on the "voided_at" field.
+func VoidedAtLT(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLT(FieldVoidedAt, v))
+}
+
+// VoidedAtLTE applies the LTE predicate on the "voided_at" field.
+func VoidedAtLTE(v time.Time) predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldLTE(FieldVoidedAt, v))
+}
+
+// VoidedAtIsNil applies the IsNil predicate on the "voided_at" field.
+func VoidedAtIsNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldIsNull(FieldVoidedAt))
+}
+
+// VoidedAtNotNil applies the NotNil predicate on the "voided_at" field.
+func VoidedAtNotNil() predicate.HcmPerPolicy {
+	return predicate.HcmPerPolicy(sql.FieldNotNull(FieldVoidedAt))
 }
 
 // And groups predicates with the AND operator between them.

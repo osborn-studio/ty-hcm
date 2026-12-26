@@ -38,10 +38,16 @@ func materialColumns5() map[string]string {
 
 // TestPER0005MaterialColumns 所有列名、类型、可空性、默认值逐一与数据库核对。
 func TestPER0005MaterialColumns(t *testing.T) {
+	checkPERModelColumns(t, materialColumns5())
+}
+
+// checkPERModelColumns 对当前组逐一消去已匹配的列名及其预期定义。
+func checkPERModelColumns(t *testing.T, columns map[string]string) {
+	t.Helper()
 	var names []string
 	want := make(map[string]string)
 	// 设计简记中的类型空格只在默认表达式里展开。
-	for suffix, cols := range materialColumns5() {
+	for suffix, cols := range columns {
 		name := "hcm_per_" + suffix
 		names = append(names, name)
 		for _, col := range strings.Fields(cols) {
@@ -52,6 +58,6 @@ func TestPER0005MaterialColumns(t *testing.T) {
 	// 复用真实目录查询，同时拒绝缺列和多列。
 	consume0004Columns(t, names, want)
 	for name := range want {
-		t.Error("未找到资料列", name)
+		t.Error("未找到模型列", name)
 	}
 }

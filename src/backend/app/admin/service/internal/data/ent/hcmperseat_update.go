@@ -332,6 +332,54 @@ func (_u *HcmPerSeatUpdate) ClearReleasedAt() *HcmPerSeatUpdate {
 	return _u
 }
 
+// SetSliceNo sets the "slice_no" field.
+func (_u *HcmPerSeatUpdate) SetSliceNo(v int32) *HcmPerSeatUpdate {
+	_u.mutation.ResetSliceNo()
+	_u.mutation.SetSliceNo(v)
+	return _u
+}
+
+// SetNillableSliceNo sets the "slice_no" field if the given value is not nil.
+func (_u *HcmPerSeatUpdate) SetNillableSliceNo(v *int32) *HcmPerSeatUpdate {
+	if v != nil {
+		_u.SetSliceNo(*v)
+	}
+	return _u
+}
+
+// AddSliceNo adds value to the "slice_no" field.
+func (_u *HcmPerSeatUpdate) AddSliceNo(v int32) *HcmPerSeatUpdate {
+	_u.mutation.AddSliceNo(v)
+	return _u
+}
+
+// SetSupersededBy sets the "superseded_by" field.
+func (_u *HcmPerSeatUpdate) SetSupersededBy(v int64) *HcmPerSeatUpdate {
+	_u.mutation.ResetSupersededBy()
+	_u.mutation.SetSupersededBy(v)
+	return _u
+}
+
+// SetNillableSupersededBy sets the "superseded_by" field if the given value is not nil.
+func (_u *HcmPerSeatUpdate) SetNillableSupersededBy(v *int64) *HcmPerSeatUpdate {
+	if v != nil {
+		_u.SetSupersededBy(*v)
+	}
+	return _u
+}
+
+// AddSupersededBy adds value to the "superseded_by" field.
+func (_u *HcmPerSeatUpdate) AddSupersededBy(v int64) *HcmPerSeatUpdate {
+	_u.mutation.AddSupersededBy(v)
+	return _u
+}
+
+// ClearSupersededBy clears the value of the "superseded_by" field.
+func (_u *HcmPerSeatUpdate) ClearSupersededBy() *HcmPerSeatUpdate {
+	_u.mutation.ClearSupersededBy()
+	return _u
+}
+
 // Mutation returns the HcmPerSeatMutation object of the builder.
 func (_u *HcmPerSeatUpdate) Mutation() *HcmPerSeatMutation {
 	return _u.mutation
@@ -440,6 +488,16 @@ func (_u *HcmPerSeatUpdate) check() error {
 			return &ValidationError{Name: "release_ref", err: fmt.Errorf(`ent: validator failed for field "HcmPerSeat.release_ref": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.SliceNo(); ok {
+		if err := hcmperseat.SliceNoValidator(v); err != nil {
+			return &ValidationError{Name: "slice_no", err: fmt.Errorf(`ent: validator failed for field "HcmPerSeat.slice_no": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.SupersededBy(); ok {
+		if err := hcmperseat.SupersededByValidator(v); err != nil {
+			return &ValidationError{Name: "superseded_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerSeat.superseded_by": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -541,6 +599,21 @@ func (_u *HcmPerSeatUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	}
 	if _u.mutation.ReleasedAtCleared() {
 		_spec.ClearField(hcmperseat.FieldReleasedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.SliceNo(); ok {
+		_spec.SetField(hcmperseat.FieldSliceNo, field.TypeInt32, value)
+	}
+	if value, ok := _u.mutation.AddedSliceNo(); ok {
+		_spec.AddField(hcmperseat.FieldSliceNo, field.TypeInt32, value)
+	}
+	if value, ok := _u.mutation.SupersededBy(); ok {
+		_spec.SetField(hcmperseat.FieldSupersededBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSupersededBy(); ok {
+		_spec.AddField(hcmperseat.FieldSupersededBy, field.TypeInt64, value)
+	}
+	if _u.mutation.SupersededByCleared() {
+		_spec.ClearField(hcmperseat.FieldSupersededBy, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -867,6 +940,54 @@ func (_u *HcmPerSeatUpdateOne) ClearReleasedAt() *HcmPerSeatUpdateOne {
 	return _u
 }
 
+// SetSliceNo sets the "slice_no" field.
+func (_u *HcmPerSeatUpdateOne) SetSliceNo(v int32) *HcmPerSeatUpdateOne {
+	_u.mutation.ResetSliceNo()
+	_u.mutation.SetSliceNo(v)
+	return _u
+}
+
+// SetNillableSliceNo sets the "slice_no" field if the given value is not nil.
+func (_u *HcmPerSeatUpdateOne) SetNillableSliceNo(v *int32) *HcmPerSeatUpdateOne {
+	if v != nil {
+		_u.SetSliceNo(*v)
+	}
+	return _u
+}
+
+// AddSliceNo adds value to the "slice_no" field.
+func (_u *HcmPerSeatUpdateOne) AddSliceNo(v int32) *HcmPerSeatUpdateOne {
+	_u.mutation.AddSliceNo(v)
+	return _u
+}
+
+// SetSupersededBy sets the "superseded_by" field.
+func (_u *HcmPerSeatUpdateOne) SetSupersededBy(v int64) *HcmPerSeatUpdateOne {
+	_u.mutation.ResetSupersededBy()
+	_u.mutation.SetSupersededBy(v)
+	return _u
+}
+
+// SetNillableSupersededBy sets the "superseded_by" field if the given value is not nil.
+func (_u *HcmPerSeatUpdateOne) SetNillableSupersededBy(v *int64) *HcmPerSeatUpdateOne {
+	if v != nil {
+		_u.SetSupersededBy(*v)
+	}
+	return _u
+}
+
+// AddSupersededBy adds value to the "superseded_by" field.
+func (_u *HcmPerSeatUpdateOne) AddSupersededBy(v int64) *HcmPerSeatUpdateOne {
+	_u.mutation.AddSupersededBy(v)
+	return _u
+}
+
+// ClearSupersededBy clears the value of the "superseded_by" field.
+func (_u *HcmPerSeatUpdateOne) ClearSupersededBy() *HcmPerSeatUpdateOne {
+	_u.mutation.ClearSupersededBy()
+	return _u
+}
+
 // Mutation returns the HcmPerSeatMutation object of the builder.
 func (_u *HcmPerSeatUpdateOne) Mutation() *HcmPerSeatMutation {
 	return _u.mutation
@@ -988,6 +1109,16 @@ func (_u *HcmPerSeatUpdateOne) check() error {
 			return &ValidationError{Name: "release_ref", err: fmt.Errorf(`ent: validator failed for field "HcmPerSeat.release_ref": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.SliceNo(); ok {
+		if err := hcmperseat.SliceNoValidator(v); err != nil {
+			return &ValidationError{Name: "slice_no", err: fmt.Errorf(`ent: validator failed for field "HcmPerSeat.slice_no": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.SupersededBy(); ok {
+		if err := hcmperseat.SupersededByValidator(v); err != nil {
+			return &ValidationError{Name: "superseded_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerSeat.superseded_by": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -1106,6 +1237,21 @@ func (_u *HcmPerSeatUpdateOne) sqlSave(ctx context.Context) (_node *HcmPerSeat, 
 	}
 	if _u.mutation.ReleasedAtCleared() {
 		_spec.ClearField(hcmperseat.FieldReleasedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.SliceNo(); ok {
+		_spec.SetField(hcmperseat.FieldSliceNo, field.TypeInt32, value)
+	}
+	if value, ok := _u.mutation.AddedSliceNo(); ok {
+		_spec.AddField(hcmperseat.FieldSliceNo, field.TypeInt32, value)
+	}
+	if value, ok := _u.mutation.SupersededBy(); ok {
+		_spec.SetField(hcmperseat.FieldSupersededBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSupersededBy(); ok {
+		_spec.AddField(hcmperseat.FieldSupersededBy, field.TypeInt64, value)
+	}
+	if _u.mutation.SupersededByCleared() {
+		_spec.ClearField(hcmperseat.FieldSupersededBy, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmPerSeat{config: _u.config}

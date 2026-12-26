@@ -39,7 +39,9 @@ type HcmPerTerm struct {
 	// 核准证明
 	ProofRef string `json:"proof_ref,omitempty"`
 	// 替代修订
-	ReplacedBy   *int64 `json:"replaced_by,omitempty"`
+	ReplacedBy *int64 `json:"replaced_by,omitempty"`
+	// 试用期预计首个失效日
+	PlannedUntil *time.Time `json:"planned_until,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -52,7 +54,7 @@ func (*HcmPerTerm) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case hcmperterm.FieldAxis, hcmperterm.FieldValueKey, hcmperterm.FieldProofRef:
 			values[i] = new(sql.NullString)
-		case hcmperterm.FieldCreatedAt, hcmperterm.FieldValidFrom, hcmperterm.FieldValidUntil:
+		case hcmperterm.FieldCreatedAt, hcmperterm.FieldValidFrom, hcmperterm.FieldValidUntil, hcmperterm.FieldPlannedUntil:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -143,6 +145,13 @@ func (_m *HcmPerTerm) assignValues(columns []string, values []any) error {
 				_m.ReplacedBy = new(int64)
 				*_m.ReplacedBy = value.Int64
 			}
+		case hcmperterm.FieldPlannedUntil:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field planned_until", values[i])
+			} else if value.Valid {
+				_m.PlannedUntil = new(time.Time)
+				*_m.PlannedUntil = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -214,6 +223,11 @@ func (_m *HcmPerTerm) String() string {
 	if v := _m.ReplacedBy; v != nil {
 		builder.WriteString("replaced_by=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.PlannedUntil; v != nil {
+		builder.WriteString("planned_until=")
+		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteByte(')')
 	return builder.String()

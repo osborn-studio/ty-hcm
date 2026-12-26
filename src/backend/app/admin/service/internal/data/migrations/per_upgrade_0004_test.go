@@ -74,7 +74,7 @@ func comparePER0004Upgrade(t *testing.T, db *sql.DB, before PERInventory) {
 	}
 }
 
-// checkPERTableNames 原二十张、开户九张与资料十四张分别逐名核实，同数异名同样拒绝。
+// checkPERTableNames 原二十张、开户九张、资料十四张及期间九张分别逐名核实，同数异名同样拒绝。
 func checkPERTableNames(t *testing.T, db *sql.DB) {
 	t.Helper()
 	const check = `SELECT count(*) FILTER (WHERE name IN
@@ -83,14 +83,15 @@ func checkPERTableNames(t *testing.T, db *sql.DB) {
  count(*) FILTER (WHERE name IN
  ('registration','entry_access','activation','docket','involvement','exclusion','review','task_pool','evidence')),
  count(*) FILTER (WHERE name IN ('profile','secret','asset','recognition','view_log','stewardship','field_policy',
- 'retention','upload','part','import_line','hold','note','archive_map'))
+ 'retention','upload','part','import_line','hold','note','archive_map')),
+ count(*) FILTER (WHERE name IN ('series','staff_owner','number_hold','capacity','pay','period_lock','staff_use','post_version','slice_proof'))
  FROM (SELECT substr(tablename,9) AS name FROM pg_tables
  WHERE schemaname=current_schema() AND starts_with(tablename,'hcm_per_')) names`
-	var old, added, material int
-	checkOK(t, db.QueryRowContext(t.Context(), check).Scan(&old, &added, &material))
+	var old, added, material, periods int
+	checkOK(t, db.QueryRowContext(t.Context(), check).Scan(&old, &added, &material, &periods))
 	// 每个模式内表名唯一，缺一不可。
-	if old != 20 || added != 9 || material != 14 {
-		t.Fatal("既有或扩展人事表名不符", old, added, material)
+	if old != 20 || added != 9 || material != 14 || periods != 9 {
+		t.Fatal("既有或扩展人事表名不符", old, added, material, periods)
 	}
 }
 

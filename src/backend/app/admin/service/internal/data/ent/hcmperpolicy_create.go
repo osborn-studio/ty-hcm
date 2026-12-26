@@ -97,6 +97,104 @@ func (_c *HcmPerPolicyCreate) SetDigest(v string) *HcmPerPolicyCreate {
 	return _c
 }
 
+// SetVersion sets the "version" field.
+func (_c *HcmPerPolicyCreate) SetVersion(v int64) *HcmPerPolicyCreate {
+	_c.mutation.SetVersion(v)
+	return _c
+}
+
+// SetNillableVersion sets the "version" field if the given value is not nil.
+func (_c *HcmPerPolicyCreate) SetNillableVersion(v *int64) *HcmPerPolicyCreate {
+	if v != nil {
+		_c.SetVersion(*v)
+	}
+	return _c
+}
+
+// SetClosedBy sets the "closed_by" field.
+func (_c *HcmPerPolicyCreate) SetClosedBy(v int64) *HcmPerPolicyCreate {
+	_c.mutation.SetClosedBy(v)
+	return _c
+}
+
+// SetNillableClosedBy sets the "closed_by" field if the given value is not nil.
+func (_c *HcmPerPolicyCreate) SetNillableClosedBy(v *int64) *HcmPerPolicyCreate {
+	if v != nil {
+		_c.SetClosedBy(*v)
+	}
+	return _c
+}
+
+// SetState sets the "state" field.
+func (_c *HcmPerPolicyCreate) SetState(v string) *HcmPerPolicyCreate {
+	_c.mutation.SetState(v)
+	return _c
+}
+
+// SetNillableState sets the "state" field if the given value is not nil.
+func (_c *HcmPerPolicyCreate) SetNillableState(v *string) *HcmPerPolicyCreate {
+	if v != nil {
+		_c.SetState(*v)
+	}
+	return _c
+}
+
+// SetMakerBindingID sets the "maker_binding_id" field.
+func (_c *HcmPerPolicyCreate) SetMakerBindingID(v int64) *HcmPerPolicyCreate {
+	_c.mutation.SetMakerBindingID(v)
+	return _c
+}
+
+// SetNillableMakerBindingID sets the "maker_binding_id" field if the given value is not nil.
+func (_c *HcmPerPolicyCreate) SetNillableMakerBindingID(v *int64) *HcmPerPolicyCreate {
+	if v != nil {
+		_c.SetMakerBindingID(*v)
+	}
+	return _c
+}
+
+// SetCheckerBindingID sets the "checker_binding_id" field.
+func (_c *HcmPerPolicyCreate) SetCheckerBindingID(v int64) *HcmPerPolicyCreate {
+	_c.mutation.SetCheckerBindingID(v)
+	return _c
+}
+
+// SetNillableCheckerBindingID sets the "checker_binding_id" field if the given value is not nil.
+func (_c *HcmPerPolicyCreate) SetNillableCheckerBindingID(v *int64) *HcmPerPolicyCreate {
+	if v != nil {
+		_c.SetCheckerBindingID(*v)
+	}
+	return _c
+}
+
+// SetDecisionAt sets the "decision_at" field.
+func (_c *HcmPerPolicyCreate) SetDecisionAt(v time.Time) *HcmPerPolicyCreate {
+	_c.mutation.SetDecisionAt(v)
+	return _c
+}
+
+// SetNillableDecisionAt sets the "decision_at" field if the given value is not nil.
+func (_c *HcmPerPolicyCreate) SetNillableDecisionAt(v *time.Time) *HcmPerPolicyCreate {
+	if v != nil {
+		_c.SetDecisionAt(*v)
+	}
+	return _c
+}
+
+// SetVoidedAt sets the "voided_at" field.
+func (_c *HcmPerPolicyCreate) SetVoidedAt(v time.Time) *HcmPerPolicyCreate {
+	_c.mutation.SetVoidedAt(v)
+	return _c
+}
+
+// SetNillableVoidedAt sets the "voided_at" field if the given value is not nil.
+func (_c *HcmPerPolicyCreate) SetNillableVoidedAt(v *time.Time) *HcmPerPolicyCreate {
+	if v != nil {
+		_c.SetVoidedAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmPerPolicyCreate) SetID(v int64) *HcmPerPolicyCreate {
 	_c.mutation.SetID(v)
@@ -141,6 +239,14 @@ func (_c *HcmPerPolicyCreate) defaults() {
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := hcmperpolicy.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
+	}
+	if _, ok := _c.mutation.Version(); !ok {
+		v := hcmperpolicy.DefaultVersion
+		_c.mutation.SetVersion(v)
+	}
+	if _, ok := _c.mutation.State(); !ok {
+		v := hcmperpolicy.DefaultState
+		_c.mutation.SetState(v)
 	}
 }
 
@@ -198,6 +304,37 @@ func (_c *HcmPerPolicyCreate) check() error {
 	if v, ok := _c.mutation.Digest(); ok {
 		if err := hcmperpolicy.DigestValidator(v); err != nil {
 			return &ValidationError{Name: "digest", err: fmt.Errorf(`ent: validator failed for field "HcmPerPolicy.digest": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Version(); !ok {
+		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "HcmPerPolicy.version"`)}
+	}
+	if v, ok := _c.mutation.Version(); ok {
+		if err := hcmperpolicy.VersionValidator(v); err != nil {
+			return &ValidationError{Name: "version", err: fmt.Errorf(`ent: validator failed for field "HcmPerPolicy.version": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.ClosedBy(); ok {
+		if err := hcmperpolicy.ClosedByValidator(v); err != nil {
+			return &ValidationError{Name: "closed_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerPolicy.closed_by": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.State(); !ok {
+		return &ValidationError{Name: "state", err: errors.New(`ent: missing required field "HcmPerPolicy.state"`)}
+	}
+	if v, ok := _c.mutation.State(); ok {
+		if err := hcmperpolicy.StateValidator(v); err != nil {
+			return &ValidationError{Name: "state", err: fmt.Errorf(`ent: validator failed for field "HcmPerPolicy.state": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.MakerBindingID(); ok {
+		if err := hcmperpolicy.MakerBindingIDValidator(v); err != nil {
+			return &ValidationError{Name: "maker_binding_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerPolicy.maker_binding_id": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.CheckerBindingID(); ok {
+		if err := hcmperpolicy.CheckerBindingIDValidator(v); err != nil {
+			return &ValidationError{Name: "checker_binding_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerPolicy.checker_binding_id": %w`, err)}
 		}
 	}
 	if v, ok := _c.mutation.ID(); ok {
@@ -276,6 +413,34 @@ func (_c *HcmPerPolicyCreate) createSpec() (*HcmPerPolicy, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.Digest(); ok {
 		_spec.SetField(hcmperpolicy.FieldDigest, field.TypeString, value)
 		_node.Digest = value
+	}
+	if value, ok := _c.mutation.Version(); ok {
+		_spec.SetField(hcmperpolicy.FieldVersion, field.TypeInt64, value)
+		_node.Version = value
+	}
+	if value, ok := _c.mutation.ClosedBy(); ok {
+		_spec.SetField(hcmperpolicy.FieldClosedBy, field.TypeInt64, value)
+		_node.ClosedBy = &value
+	}
+	if value, ok := _c.mutation.State(); ok {
+		_spec.SetField(hcmperpolicy.FieldState, field.TypeString, value)
+		_node.State = value
+	}
+	if value, ok := _c.mutation.MakerBindingID(); ok {
+		_spec.SetField(hcmperpolicy.FieldMakerBindingID, field.TypeInt64, value)
+		_node.MakerBindingID = &value
+	}
+	if value, ok := _c.mutation.CheckerBindingID(); ok {
+		_spec.SetField(hcmperpolicy.FieldCheckerBindingID, field.TypeInt64, value)
+		_node.CheckerBindingID = &value
+	}
+	if value, ok := _c.mutation.DecisionAt(); ok {
+		_spec.SetField(hcmperpolicy.FieldDecisionAt, field.TypeTime, value)
+		_node.DecisionAt = &value
+	}
+	if value, ok := _c.mutation.VoidedAt(); ok {
+		_spec.SetField(hcmperpolicy.FieldVoidedAt, field.TypeTime, value)
+		_node.VoidedAt = &value
 	}
 	return _node, _spec
 }

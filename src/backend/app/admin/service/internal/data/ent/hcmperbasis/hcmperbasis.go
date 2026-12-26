@@ -43,6 +43,8 @@ const (
 	FieldDigest = "digest"
 	// FieldReplacedBy holds the string denoting the replaced_by field in the database.
 	FieldReplacedBy = "replaced_by"
+	// FieldProofSchema holds the string denoting the proof_schema field in the database.
+	FieldProofSchema = "proof_schema"
 	// Table holds the table name of the hcmperbasis in the database.
 	Table = "hcm_per_basis"
 )
@@ -65,6 +67,7 @@ var Columns = []string{
 	FieldFacts,
 	FieldDigest,
 	FieldReplacedBy,
+	FieldProofSchema,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -102,6 +105,10 @@ var (
 	DigestValidator func(string) error
 	// ReplacedByValidator is a validator for the "replaced_by" field. It is called by the builders before save.
 	ReplacedByValidator func(int64) error
+	// DefaultProofSchema holds the default value on creation for the "proof_schema" field.
+	DefaultProofSchema string
+	// ProofSchemaValidator is a validator for the "proof_schema" field. It is called by the builders before save.
+	ProofSchemaValidator func(string) error
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )
@@ -182,4 +189,9 @@ func ByDigest(opts ...sql.OrderTermOption) OrderOption {
 // ByReplacedBy orders the results by the replaced_by field.
 func ByReplacedBy(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReplacedBy, opts...).ToFunc()
+}
+
+// ByProofSchema orders the results by the proof_schema field.
+func ByProofSchema(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProofSchema, opts...).ToFunc()
 }

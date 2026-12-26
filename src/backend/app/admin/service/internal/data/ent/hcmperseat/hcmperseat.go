@@ -49,6 +49,10 @@ const (
 	FieldReleaseRef = "release_ref"
 	// FieldReleasedAt holds the string denoting the released_at field in the database.
 	FieldReleasedAt = "released_at"
+	// FieldSliceNo holds the string denoting the slice_no field in the database.
+	FieldSliceNo = "slice_no"
+	// FieldSupersededBy holds the string denoting the superseded_by field in the database.
+	FieldSupersededBy = "superseded_by"
 	// Table holds the table name of the hcmperseat in the database.
 	Table = "hcm_per_seat"
 )
@@ -74,6 +78,8 @@ var Columns = []string{
 	FieldSegmentID,
 	FieldReleaseRef,
 	FieldReleasedAt,
+	FieldSliceNo,
+	FieldSupersededBy,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -121,6 +127,12 @@ var (
 	SegmentIDValidator func(int64) error
 	// ReleaseRefValidator is a validator for the "release_ref" field. It is called by the builders before save.
 	ReleaseRefValidator func(string) error
+	// DefaultSliceNo holds the default value on creation for the "slice_no" field.
+	DefaultSliceNo int32
+	// SliceNoValidator is a validator for the "slice_no" field. It is called by the builders before save.
+	SliceNoValidator func(int32) error
+	// SupersededByValidator is a validator for the "superseded_by" field. It is called by the builders before save.
+	SupersededByValidator func(int64) error
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )
@@ -221,4 +233,14 @@ func ByReleaseRef(opts ...sql.OrderTermOption) OrderOption {
 // ByReleasedAt orders the results by the released_at field.
 func ByReleasedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReleasedAt, opts...).ToFunc()
+}
+
+// BySliceNo orders the results by the slice_no field.
+func BySliceNo(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSliceNo, opts...).ToFunc()
+}
+
+// BySupersededBy orders the results by the superseded_by field.
+func BySupersededBy(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSupersededBy, opts...).ToFunc()
 }

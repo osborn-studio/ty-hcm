@@ -43,6 +43,8 @@ const (
 	FieldExitRef = "exit_ref"
 	// FieldLastEventID holds the string denoting the last_event_id field in the database.
 	FieldLastEventID = "last_event_id"
+	// FieldHiredOn holds the string denoting the hired_on field in the database.
+	FieldHiredOn = "hired_on"
 	// Table holds the table name of the hcmperemployment in the database.
 	Table = "hcm_per_employment"
 )
@@ -65,6 +67,7 @@ var Columns = []string{
 	FieldRelationProof,
 	FieldExitRef,
 	FieldLastEventID,
+	FieldHiredOn,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -193,4 +196,9 @@ func ByExitRef(opts ...sql.OrderTermOption) OrderOption {
 // ByLastEventID orders the results by the last_event_id field.
 func ByLastEventID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLastEventID, opts...).ToFunc()
+}
+
+// ByHiredOn orders the results by the hired_on field.
+func ByHiredOn(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHiredOn, opts...).ToFunc()
 }

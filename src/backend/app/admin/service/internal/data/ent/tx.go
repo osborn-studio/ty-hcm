@@ -62,6 +62,8 @@ type Tx struct {
 	HcmPerBasis *HcmPerBasisClient
 	// HcmPerBatch is the client for interacting with the HcmPerBatch builders.
 	HcmPerBatch *HcmPerBatchClient
+	// HcmPerCapacity is the client for interacting with the HcmPerCapacity builders.
+	HcmPerCapacity *HcmPerCapacityClient
 	// HcmPerChange is the client for interacting with the HcmPerChange builders.
 	HcmPerChange *HcmPerChangeClient
 	// HcmPerClaim is the client for interacting with the HcmPerClaim builders.
@@ -98,12 +100,20 @@ type Tx struct {
 	HcmPerItem *HcmPerItemClient
 	// HcmPerNote is the client for interacting with the HcmPerNote builders.
 	HcmPerNote *HcmPerNoteClient
+	// HcmPerNumberHold is the client for interacting with the HcmPerNumberHold builders.
+	HcmPerNumberHold *HcmPerNumberHoldClient
 	// HcmPerPart is the client for interacting with the HcmPerPart builders.
 	HcmPerPart *HcmPerPartClient
+	// HcmPerPay is the client for interacting with the HcmPerPay builders.
+	HcmPerPay *HcmPerPayClient
+	// HcmPerPeriodLock is the client for interacting with the HcmPerPeriodLock builders.
+	HcmPerPeriodLock *HcmPerPeriodLockClient
 	// HcmPerPerson is the client for interacting with the HcmPerPerson builders.
 	HcmPerPerson *HcmPerPersonClient
 	// HcmPerPolicy is the client for interacting with the HcmPerPolicy builders.
 	HcmPerPolicy *HcmPerPolicyClient
+	// HcmPerPostVersion is the client for interacting with the HcmPerPostVersion builders.
+	HcmPerPostVersion *HcmPerPostVersionClient
 	// HcmPerProfile is the client for interacting with the HcmPerProfile builders.
 	HcmPerProfile *HcmPerProfileClient
 	// HcmPerRecognition is the client for interacting with the HcmPerRecognition builders.
@@ -122,8 +132,16 @@ type Tx struct {
 	HcmPerSecret *HcmPerSecretClient
 	// HcmPerSegment is the client for interacting with the HcmPerSegment builders.
 	HcmPerSegment *HcmPerSegmentClient
+	// HcmPerSeries is the client for interacting with the HcmPerSeries builders.
+	HcmPerSeries *HcmPerSeriesClient
 	// HcmPerSlice is the client for interacting with the HcmPerSlice builders.
 	HcmPerSlice *HcmPerSliceClient
+	// HcmPerSliceProof is the client for interacting with the HcmPerSliceProof builders.
+	HcmPerSliceProof *HcmPerSliceProofClient
+	// HcmPerStaffOwner is the client for interacting with the HcmPerStaffOwner builders.
+	HcmPerStaffOwner *HcmPerStaffOwnerClient
+	// HcmPerStaffUse is the client for interacting with the HcmPerStaffUse builders.
+	HcmPerStaffUse *HcmPerStaffUseClient
 	// HcmPerStewardship is the client for interacting with the HcmPerStewardship builders.
 	HcmPerStewardship *HcmPerStewardshipClient
 	// HcmPerTaskPool is the client for interacting with the HcmPerTaskPool builders.
@@ -332,6 +350,7 @@ func (tx *Tx) init() {
 	tx.HcmPerAsset = NewHcmPerAssetClient(tx.config)
 	tx.HcmPerBasis = NewHcmPerBasisClient(tx.config)
 	tx.HcmPerBatch = NewHcmPerBatchClient(tx.config)
+	tx.HcmPerCapacity = NewHcmPerCapacityClient(tx.config)
 	tx.HcmPerChange = NewHcmPerChangeClient(tx.config)
 	tx.HcmPerClaim = NewHcmPerClaimClient(tx.config)
 	tx.HcmPerCounter = NewHcmPerCounterClient(tx.config)
@@ -350,9 +369,13 @@ func (tx *Tx) init() {
 	tx.HcmPerInvolvement = NewHcmPerInvolvementClient(tx.config)
 	tx.HcmPerItem = NewHcmPerItemClient(tx.config)
 	tx.HcmPerNote = NewHcmPerNoteClient(tx.config)
+	tx.HcmPerNumberHold = NewHcmPerNumberHoldClient(tx.config)
 	tx.HcmPerPart = NewHcmPerPartClient(tx.config)
+	tx.HcmPerPay = NewHcmPerPayClient(tx.config)
+	tx.HcmPerPeriodLock = NewHcmPerPeriodLockClient(tx.config)
 	tx.HcmPerPerson = NewHcmPerPersonClient(tx.config)
 	tx.HcmPerPolicy = NewHcmPerPolicyClient(tx.config)
+	tx.HcmPerPostVersion = NewHcmPerPostVersionClient(tx.config)
 	tx.HcmPerProfile = NewHcmPerProfileClient(tx.config)
 	tx.HcmPerRecognition = NewHcmPerRecognitionClient(tx.config)
 	tx.HcmPerRegistration = NewHcmPerRegistrationClient(tx.config)
@@ -362,7 +385,11 @@ func (tx *Tx) init() {
 	tx.HcmPerSeat = NewHcmPerSeatClient(tx.config)
 	tx.HcmPerSecret = NewHcmPerSecretClient(tx.config)
 	tx.HcmPerSegment = NewHcmPerSegmentClient(tx.config)
+	tx.HcmPerSeries = NewHcmPerSeriesClient(tx.config)
 	tx.HcmPerSlice = NewHcmPerSliceClient(tx.config)
+	tx.HcmPerSliceProof = NewHcmPerSliceProofClient(tx.config)
+	tx.HcmPerStaffOwner = NewHcmPerStaffOwnerClient(tx.config)
+	tx.HcmPerStaffUse = NewHcmPerStaffUseClient(tx.config)
 	tx.HcmPerStewardship = NewHcmPerStewardshipClient(tx.config)
 	tx.HcmPerTaskPool = NewHcmPerTaskPoolClient(tx.config)
 	tx.HcmPerTerm = NewHcmPerTermClient(tx.config)

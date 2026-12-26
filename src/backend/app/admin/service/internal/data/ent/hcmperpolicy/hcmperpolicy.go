@@ -33,6 +33,20 @@ const (
 	FieldApprovalRef = "approval_ref"
 	// FieldDigest holds the string denoting the digest field in the database.
 	FieldDigest = "digest"
+	// FieldVersion holds the string denoting the version field in the database.
+	FieldVersion = "version"
+	// FieldClosedBy holds the string denoting the closed_by field in the database.
+	FieldClosedBy = "closed_by"
+	// FieldState holds the string denoting the state field in the database.
+	FieldState = "state"
+	// FieldMakerBindingID holds the string denoting the maker_binding_id field in the database.
+	FieldMakerBindingID = "maker_binding_id"
+	// FieldCheckerBindingID holds the string denoting the checker_binding_id field in the database.
+	FieldCheckerBindingID = "checker_binding_id"
+	// FieldDecisionAt holds the string denoting the decision_at field in the database.
+	FieldDecisionAt = "decision_at"
+	// FieldVoidedAt holds the string denoting the voided_at field in the database.
+	FieldVoidedAt = "voided_at"
 	// Table holds the table name of the hcmperpolicy in the database.
 	Table = "hcm_per_policy"
 )
@@ -50,6 +64,13 @@ var Columns = []string{
 	FieldSpec,
 	FieldApprovalRef,
 	FieldDigest,
+	FieldVersion,
+	FieldClosedBy,
+	FieldState,
+	FieldMakerBindingID,
+	FieldCheckerBindingID,
+	FieldDecisionAt,
+	FieldVoidedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -77,6 +98,20 @@ var (
 	ApprovalRefValidator func(string) error
 	// DigestValidator is a validator for the "digest" field. It is called by the builders before save.
 	DigestValidator func(string) error
+	// DefaultVersion holds the default value on creation for the "version" field.
+	DefaultVersion int64
+	// VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	VersionValidator func(int64) error
+	// ClosedByValidator is a validator for the "closed_by" field. It is called by the builders before save.
+	ClosedByValidator func(int64) error
+	// DefaultState holds the default value on creation for the "state" field.
+	DefaultState string
+	// StateValidator is a validator for the "state" field. It is called by the builders before save.
+	StateValidator func(string) error
+	// MakerBindingIDValidator is a validator for the "maker_binding_id" field. It is called by the builders before save.
+	MakerBindingIDValidator func(int64) error
+	// CheckerBindingIDValidator is a validator for the "checker_binding_id" field. It is called by the builders before save.
+	CheckerBindingIDValidator func(int64) error
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )
@@ -132,4 +167,39 @@ func ByApprovalRef(opts ...sql.OrderTermOption) OrderOption {
 // ByDigest orders the results by the digest field.
 func ByDigest(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDigest, opts...).ToFunc()
+}
+
+// ByVersion orders the results by the version field.
+func ByVersion(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVersion, opts...).ToFunc()
+}
+
+// ByClosedBy orders the results by the closed_by field.
+func ByClosedBy(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldClosedBy, opts...).ToFunc()
+}
+
+// ByState orders the results by the state field.
+func ByState(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldState, opts...).ToFunc()
+}
+
+// ByMakerBindingID orders the results by the maker_binding_id field.
+func ByMakerBindingID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMakerBindingID, opts...).ToFunc()
+}
+
+// ByCheckerBindingID orders the results by the checker_binding_id field.
+func ByCheckerBindingID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCheckerBindingID, opts...).ToFunc()
+}
+
+// ByDecisionAt orders the results by the decision_at field.
+func ByDecisionAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDecisionAt, opts...).ToFunc()
+}
+
+// ByVoidedAt orders the results by the voided_at field.
+func ByVoidedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVoidedAt, opts...).ToFunc()
 }

@@ -63,6 +63,14 @@ const (
 	FieldProofRef = "proof_ref"
 	// FieldReplacedBy holds the string denoting the replaced_by field in the database.
 	FieldReplacedBy = "replaced_by"
+	// FieldDepartmentID holds the string denoting the department_id field in the database.
+	FieldDepartmentID = "department_id"
+	// FieldSupervisorID holds the string denoting the supervisor_id field in the database.
+	FieldSupervisorID = "supervisor_id"
+	// FieldSeatExempt holds the string denoting the seat_exempt field in the database.
+	FieldSeatExempt = "seat_exempt"
+	// FieldExemptRef holds the string denoting the exempt_ref field in the database.
+	FieldExemptRef = "exempt_ref"
 	// Table holds the table name of the hcmpersegment in the database.
 	Table = "hcm_per_segment"
 )
@@ -95,6 +103,10 @@ var Columns = []string{
 	FieldCurrency,
 	FieldProofRef,
 	FieldReplacedBy,
+	FieldDepartmentID,
+	FieldSupervisorID,
+	FieldSeatExempt,
+	FieldExemptRef,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -158,6 +170,14 @@ var (
 	ProofRefValidator func(string) error
 	// ReplacedByValidator is a validator for the "replaced_by" field. It is called by the builders before save.
 	ReplacedByValidator func(int64) error
+	// DepartmentIDValidator is a validator for the "department_id" field. It is called by the builders before save.
+	DepartmentIDValidator func(int64) error
+	// SupervisorIDValidator is a validator for the "supervisor_id" field. It is called by the builders before save.
+	SupervisorIDValidator func(int64) error
+	// DefaultSeatExempt holds the default value on creation for the "seat_exempt" field.
+	DefaultSeatExempt bool
+	// ExemptRefValidator is a validator for the "exempt_ref" field. It is called by the builders before save.
+	ExemptRefValidator func(int64) error
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )
@@ -293,4 +313,24 @@ func ByProofRef(opts ...sql.OrderTermOption) OrderOption {
 // ByReplacedBy orders the results by the replaced_by field.
 func ByReplacedBy(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReplacedBy, opts...).ToFunc()
+}
+
+// ByDepartmentID orders the results by the department_id field.
+func ByDepartmentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDepartmentID, opts...).ToFunc()
+}
+
+// BySupervisorID orders the results by the supervisor_id field.
+func BySupervisorID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSupervisorID, opts...).ToFunc()
+}
+
+// BySeatExempt orders the results by the seat_exempt field.
+func BySeatExempt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSeatExempt, opts...).ToFunc()
+}
+
+// ByExemptRef orders the results by the exempt_ref field.
+func ByExemptRef(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExemptRef, opts...).ToFunc()
 }

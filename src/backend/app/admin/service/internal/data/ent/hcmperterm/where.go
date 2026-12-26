@@ -109,6 +109,11 @@ func ReplacedBy(v int64) predicate.HcmPerTerm {
 	return predicate.HcmPerTerm(sql.FieldEQ(FieldReplacedBy, v))
 }
 
+// PlannedUntil applies equality check predicate on the "planned_until" field. It's identical to PlannedUntilEQ.
+func PlannedUntil(v time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldEQ(FieldPlannedUntil, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerTerm {
 	return predicate.HcmPerTerm(sql.FieldEQ(FieldCreatedAt, v))
@@ -642,6 +647,56 @@ func ReplacedByIsNil() predicate.HcmPerTerm {
 // ReplacedByNotNil applies the NotNil predicate on the "replaced_by" field.
 func ReplacedByNotNil() predicate.HcmPerTerm {
 	return predicate.HcmPerTerm(sql.FieldNotNull(FieldReplacedBy))
+}
+
+// PlannedUntilEQ applies the EQ predicate on the "planned_until" field.
+func PlannedUntilEQ(v time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldEQ(FieldPlannedUntil, v))
+}
+
+// PlannedUntilNEQ applies the NEQ predicate on the "planned_until" field.
+func PlannedUntilNEQ(v time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldNEQ(FieldPlannedUntil, v))
+}
+
+// PlannedUntilIn applies the In predicate on the "planned_until" field.
+func PlannedUntilIn(vs ...time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldIn(FieldPlannedUntil, vs...))
+}
+
+// PlannedUntilNotIn applies the NotIn predicate on the "planned_until" field.
+func PlannedUntilNotIn(vs ...time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldNotIn(FieldPlannedUntil, vs...))
+}
+
+// PlannedUntilGT applies the GT predicate on the "planned_until" field.
+func PlannedUntilGT(v time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldGT(FieldPlannedUntil, v))
+}
+
+// PlannedUntilGTE applies the GTE predicate on the "planned_until" field.
+func PlannedUntilGTE(v time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldGTE(FieldPlannedUntil, v))
+}
+
+// PlannedUntilLT applies the LT predicate on the "planned_until" field.
+func PlannedUntilLT(v time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldLT(FieldPlannedUntil, v))
+}
+
+// PlannedUntilLTE applies the LTE predicate on the "planned_until" field.
+func PlannedUntilLTE(v time.Time) predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldLTE(FieldPlannedUntil, v))
+}
+
+// PlannedUntilIsNil applies the IsNil predicate on the "planned_until" field.
+func PlannedUntilIsNil() predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldIsNull(FieldPlannedUntil))
+}
+
+// PlannedUntilNotNil applies the NotNil predicate on the "planned_until" field.
+func PlannedUntilNotNil() predicate.HcmPerTerm {
+	return predicate.HcmPerTerm(sql.FieldNotNull(FieldPlannedUntil))
 }
 
 // And groups predicates with the AND operator between them.

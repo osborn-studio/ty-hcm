@@ -135,6 +135,20 @@ func (_c *HcmPerBasisCreate) SetNillableReplacedBy(v *int64) *HcmPerBasisCreate 
 	return _c
 }
 
+// SetProofSchema sets the "proof_schema" field.
+func (_c *HcmPerBasisCreate) SetProofSchema(v string) *HcmPerBasisCreate {
+	_c.mutation.SetProofSchema(v)
+	return _c
+}
+
+// SetNillableProofSchema sets the "proof_schema" field if the given value is not nil.
+func (_c *HcmPerBasisCreate) SetNillableProofSchema(v *string) *HcmPerBasisCreate {
+	if v != nil {
+		_c.SetProofSchema(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmPerBasisCreate) SetID(v int64) *HcmPerBasisCreate {
 	_c.mutation.SetID(v)
@@ -179,6 +193,10 @@ func (_c *HcmPerBasisCreate) defaults() {
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := hcmperbasis.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
+	}
+	if _, ok := _c.mutation.ProofSchema(); !ok {
+		v := hcmperbasis.DefaultProofSchema
+		_c.mutation.SetProofSchema(v)
 	}
 }
 
@@ -273,6 +291,14 @@ func (_c *HcmPerBasisCreate) check() error {
 	if v, ok := _c.mutation.ReplacedBy(); ok {
 		if err := hcmperbasis.ReplacedByValidator(v); err != nil {
 			return &ValidationError{Name: "replaced_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerBasis.replaced_by": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.ProofSchema(); !ok {
+		return &ValidationError{Name: "proof_schema", err: errors.New(`ent: missing required field "HcmPerBasis.proof_schema"`)}
+	}
+	if v, ok := _c.mutation.ProofSchema(); ok {
+		if err := hcmperbasis.ProofSchemaValidator(v); err != nil {
+			return &ValidationError{Name: "proof_schema", err: fmt.Errorf(`ent: validator failed for field "HcmPerBasis.proof_schema": %w`, err)}
 		}
 	}
 	if v, ok := _c.mutation.ID(); ok {
@@ -371,6 +397,10 @@ func (_c *HcmPerBasisCreate) createSpec() (*HcmPerBasis, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ReplacedBy(); ok {
 		_spec.SetField(hcmperbasis.FieldReplacedBy, field.TypeInt64, value)
 		_node.ReplacedBy = &value
+	}
+	if value, ok := _c.mutation.ProofSchema(); ok {
+		_spec.SetField(hcmperbasis.FieldProofSchema, field.TypeString, value)
+		_node.ProofSchema = value
 	}
 	return _node, _spec
 }

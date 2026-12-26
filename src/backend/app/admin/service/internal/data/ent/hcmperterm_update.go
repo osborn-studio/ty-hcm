@@ -230,6 +230,26 @@ func (_u *HcmPerTermUpdate) ClearReplacedBy() *HcmPerTermUpdate {
 	return _u
 }
 
+// SetPlannedUntil sets the "planned_until" field.
+func (_u *HcmPerTermUpdate) SetPlannedUntil(v time.Time) *HcmPerTermUpdate {
+	_u.mutation.SetPlannedUntil(v)
+	return _u
+}
+
+// SetNillablePlannedUntil sets the "planned_until" field if the given value is not nil.
+func (_u *HcmPerTermUpdate) SetNillablePlannedUntil(v *time.Time) *HcmPerTermUpdate {
+	if v != nil {
+		_u.SetPlannedUntil(*v)
+	}
+	return _u
+}
+
+// ClearPlannedUntil clears the value of the "planned_until" field.
+func (_u *HcmPerTermUpdate) ClearPlannedUntil() *HcmPerTermUpdate {
+	_u.mutation.ClearPlannedUntil()
+	return _u
+}
+
 // Mutation returns the HcmPerTermMutation object of the builder.
 func (_u *HcmPerTermUpdate) Mutation() *HcmPerTermMutation {
 	return _u.mutation
@@ -378,6 +398,12 @@ func (_u *HcmPerTermUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	}
 	if _u.mutation.ReplacedByCleared() {
 		_spec.ClearField(hcmperterm.FieldReplacedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.PlannedUntil(); ok {
+		_spec.SetField(hcmperterm.FieldPlannedUntil, field.TypeTime, value)
+	}
+	if _u.mutation.PlannedUntilCleared() {
+		_spec.ClearField(hcmperterm.FieldPlannedUntil, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -602,6 +628,26 @@ func (_u *HcmPerTermUpdateOne) ClearReplacedBy() *HcmPerTermUpdateOne {
 	return _u
 }
 
+// SetPlannedUntil sets the "planned_until" field.
+func (_u *HcmPerTermUpdateOne) SetPlannedUntil(v time.Time) *HcmPerTermUpdateOne {
+	_u.mutation.SetPlannedUntil(v)
+	return _u
+}
+
+// SetNillablePlannedUntil sets the "planned_until" field if the given value is not nil.
+func (_u *HcmPerTermUpdateOne) SetNillablePlannedUntil(v *time.Time) *HcmPerTermUpdateOne {
+	if v != nil {
+		_u.SetPlannedUntil(*v)
+	}
+	return _u
+}
+
+// ClearPlannedUntil clears the value of the "planned_until" field.
+func (_u *HcmPerTermUpdateOne) ClearPlannedUntil() *HcmPerTermUpdateOne {
+	_u.mutation.ClearPlannedUntil()
+	return _u
+}
+
 // Mutation returns the HcmPerTermMutation object of the builder.
 func (_u *HcmPerTermUpdateOne) Mutation() *HcmPerTermMutation {
 	return _u.mutation
@@ -780,6 +826,12 @@ func (_u *HcmPerTermUpdateOne) sqlSave(ctx context.Context) (_node *HcmPerTerm, 
 	}
 	if _u.mutation.ReplacedByCleared() {
 		_spec.ClearField(hcmperterm.FieldReplacedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.PlannedUntil(); ok {
+		_spec.SetField(hcmperterm.FieldPlannedUntil, field.TypeTime, value)
+	}
+	if _u.mutation.PlannedUntilCleared() {
+		_spec.ClearField(hcmperterm.FieldPlannedUntil, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmPerTerm{config: _u.config}

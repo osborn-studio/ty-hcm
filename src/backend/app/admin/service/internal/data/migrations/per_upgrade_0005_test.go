@@ -15,7 +15,7 @@ import (
 // withoutMaterials 仅从测试副本中排除本卡的新表。
 func withoutMaterials(tables []*schema.Table) []*schema.Table {
 	cols := materialColumns5()
-	return slices.DeleteFunc(tables, func(tb *schema.Table) bool {
+	return slices.DeleteFunc(withoutPeriods6(tables), func(tb *schema.Table) bool {
 		_, found := cols[strings.TrimPrefix(tb.Name, "hcm_per_")]
 		return found && strings.HasPrefix(tb.Name, "hcm_per_")
 	})

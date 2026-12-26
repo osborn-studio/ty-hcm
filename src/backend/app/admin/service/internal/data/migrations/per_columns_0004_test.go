@@ -40,7 +40,7 @@ const columnQuery0004 = `SELECT table_name,column_name,
  CASE data_type WHEN 'bigint' THEN 'I' WHEN 'integer' THEN 'N' WHEN 'boolean' THEN 'B'
  WHEN 'timestamp with time zone' THEN 'Z' WHEN 'date' THEN 'D' WHEN 'jsonb' THEN 'J'
  WHEN 'character varying' THEN CASE character_maximum_length WHEN 24 THEN 'S' WHEN 64 THEN 'K'
- WHEN 128 THEN 'L' ELSE '其他宽度' END ELSE data_type END ||
+ WHEN 128 THEN 'L' WHEN 3 THEN 'C3' WHEN 59 THEN 'C59' ELSE '其他宽度' END ELSE data_type END ||
  CASE WHEN is_nullable='YES' THEN '?' ELSE '' END ||
  CASE WHEN column_name='id' AND (is_identity='YES' OR column_default LIKE 'nextval(%') THEN ''
  WHEN column_name='id' THEN '=无自增' WHEN column_default IS NULL THEN ''

@@ -81,6 +81,9 @@ type HcmPerBasis func(*sql.Selector)
 // HcmPerBatch is the predicate function for hcmperbatch builders.
 type HcmPerBatch func(*sql.Selector)
 
+// HcmPerCapacity is the predicate function for hcmpercapacity builders.
+type HcmPerCapacity func(*sql.Selector)
+
 // HcmPerChange is the predicate function for hcmperchange builders.
 type HcmPerChange func(*sql.Selector)
 
@@ -135,14 +138,26 @@ type HcmPerItem func(*sql.Selector)
 // HcmPerNote is the predicate function for hcmpernote builders.
 type HcmPerNote func(*sql.Selector)
 
+// HcmPerNumberHold is the predicate function for hcmpernumberhold builders.
+type HcmPerNumberHold func(*sql.Selector)
+
 // HcmPerPart is the predicate function for hcmperpart builders.
 type HcmPerPart func(*sql.Selector)
+
+// HcmPerPay is the predicate function for hcmperpay builders.
+type HcmPerPay func(*sql.Selector)
+
+// HcmPerPeriodLock is the predicate function for hcmperperiodlock builders.
+type HcmPerPeriodLock func(*sql.Selector)
 
 // HcmPerPerson is the predicate function for hcmperperson builders.
 type HcmPerPerson func(*sql.Selector)
 
 // HcmPerPolicy is the predicate function for hcmperpolicy builders.
 type HcmPerPolicy func(*sql.Selector)
+
+// HcmPerPostVersion is the predicate function for hcmperpostversion builders.
+type HcmPerPostVersion func(*sql.Selector)
 
 // HcmPerProfile is the predicate function for hcmperprofile builders.
 type HcmPerProfile func(*sql.Selector)
@@ -171,8 +186,20 @@ type HcmPerSecret func(*sql.Selector)
 // HcmPerSegment is the predicate function for hcmpersegment builders.
 type HcmPerSegment func(*sql.Selector)
 
+// HcmPerSeries is the predicate function for hcmperseries builders.
+type HcmPerSeries func(*sql.Selector)
+
 // HcmPerSlice is the predicate function for hcmperslice builders.
 type HcmPerSlice func(*sql.Selector)
+
+// HcmPerSliceProof is the predicate function for hcmpersliceproof builders.
+type HcmPerSliceProof func(*sql.Selector)
+
+// HcmPerStaffOwner is the predicate function for hcmperstaffowner builders.
+type HcmPerStaffOwner func(*sql.Selector)
+
+// HcmPerStaffUse is the predicate function for hcmperstaffuse builders.
+type HcmPerStaffUse func(*sql.Selector)
 
 // HcmPerStewardship is the predicate function for hcmperstewardship builders.
 type HcmPerStewardship func(*sql.Selector)

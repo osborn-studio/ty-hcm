@@ -47,7 +47,9 @@ type HcmPerEmployment struct {
 	// 离职原单
 	ExitRef *string `json:"exit_ref,omitempty"`
 	// 最新生效事件
-	LastEventID  int64 `json:"last_event_id,omitempty"`
+	LastEventID int64 `json:"last_event_id,omitempty"`
+	// 真实入职日
+	HiredOn      *time.Time `json:"hired_on,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -60,7 +62,7 @@ func (*HcmPerEmployment) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case hcmperemployment.FieldEmploymentNo, hcmperemployment.FieldEmployerKey, hcmperemployment.FieldRelationKind, hcmperemployment.FieldRelationProof, hcmperemployment.FieldExitRef:
 			values[i] = new(sql.NullString)
-		case hcmperemployment.FieldCreatedAt, hcmperemployment.FieldValidFrom, hcmperemployment.FieldValidUntil, hcmperemployment.FieldUpdatedAt:
+		case hcmperemployment.FieldCreatedAt, hcmperemployment.FieldValidFrom, hcmperemployment.FieldValidUntil, hcmperemployment.FieldUpdatedAt, hcmperemployment.FieldHiredOn:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -175,6 +177,13 @@ func (_m *HcmPerEmployment) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.LastEventID = value.Int64
 			}
+		case hcmperemployment.FieldHiredOn:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field hired_on", values[i])
+			} else if value.Valid {
+				_m.HiredOn = new(time.Time)
+				*_m.HiredOn = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -259,6 +268,11 @@ func (_m *HcmPerEmployment) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("last_event_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.LastEventID))
+	builder.WriteString(", ")
+	if v := _m.HiredOn; v != nil {
+		builder.WriteString("hired_on=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

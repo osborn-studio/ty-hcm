@@ -36,6 +36,14 @@ func (HcmPerPolicy) Fields() []ent.Field {
 		hcmJSON("spec", "已核准的格式及适用条件"),
 		hcmText("approval_ref", "核准依据", 128),
 		hcmText("digest", "规则版本摘要", 64),
+		// 旧版不推定已经双人确认。
+		field.Int64("version").Positive().Default(1).Comment("规则状态版本"),
+		perOptionalRef("closed_by", "后继政策"),
+		hcmDefault("state", "规则核准状态", "LEGACY"),
+		perOptionalRef("maker_binding_id", "制单人绑定"),
+		perOptionalRef("checker_binding_id", "核准人绑定"),
+		field.Time("decision_at").Optional().Nillable().Comment("核准或拒绝时刻"),
+		field.Time("voided_at").Optional().Nillable().Comment("作废时刻"),
 	)
 }
 
@@ -44,7 +52,16 @@ func (HcmPerPolicy) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "id").Unique(),
 		index.Fields("tenant_id", "kind", "policy_key", "revision_no").Unique().StorageKey("ux_hcm_per_policy_version"),
+		hcmUniqueWhere("ux_per_policy_requested", "state = 'REQUESTED'", "tenant_id", "kind", "policy_key"),
+		index.Fields("tenant_id", "closed_by").StorageKey("ix_per_policy_closed"),
+		index.Fields("tenant_id", "maker_binding_id").StorageKey("ix_per_policy_maker"),
+		index.Fields("tenant_id", "checker_binding_id").StorageKey("ix_per_policy_checker"),
 	}
+}
+
+// perOptionalRef 未知的旧引用保持空值，不用零指代已核事实。
+func perOptionalRef(name, comment string) ent.Field {
+	return field.Int64(name).Positive().Optional().Nillable().Comment(comment)
 }
 
 // perOrigin 为跨账套共享的人事记录留存原经办账套及原单修订。
@@ -143,6 +160,7 @@ func (HcmPerIdentifier) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "id").Unique(),
 		index.Fields("tenant_id", "person_id", "kind", "valid_from").StorageKey("ix_per_identifier_owner"),
+		index.Fields("tenant_id", "kind", "namespace", "value_key").StorageKey("ix_per_identifier_lookup"),
 	}
 }
 

@@ -31,6 +31,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercapacity"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperchange"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
@@ -49,9 +50,13 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernote"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpart"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperiodlock"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpostversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperrecognition"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
@@ -61,8 +66,12 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseries"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperslice"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersliceproof"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstewardship"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
@@ -179,6 +188,7 @@ func checkColumn(t, c string) error {
 			hcmperasset.Table:        hcmperasset.ValidColumn,
 			hcmperbasis.Table:        hcmperbasis.ValidColumn,
 			hcmperbatch.Table:        hcmperbatch.ValidColumn,
+			hcmpercapacity.Table:     hcmpercapacity.ValidColumn,
 			hcmperchange.Table:       hcmperchange.ValidColumn,
 			hcmperclaim.Table:        hcmperclaim.ValidColumn,
 			hcmpercounter.Table:      hcmpercounter.ValidColumn,
@@ -197,9 +207,13 @@ func checkColumn(t, c string) error {
 			hcmperinvolvement.Table:  hcmperinvolvement.ValidColumn,
 			hcmperitem.Table:         hcmperitem.ValidColumn,
 			hcmpernote.Table:         hcmpernote.ValidColumn,
+			hcmpernumberhold.Table:   hcmpernumberhold.ValidColumn,
 			hcmperpart.Table:         hcmperpart.ValidColumn,
+			hcmperpay.Table:          hcmperpay.ValidColumn,
+			hcmperperiodlock.Table:   hcmperperiodlock.ValidColumn,
 			hcmperperson.Table:       hcmperperson.ValidColumn,
 			hcmperpolicy.Table:       hcmperpolicy.ValidColumn,
+			hcmperpostversion.Table:  hcmperpostversion.ValidColumn,
 			hcmperprofile.Table:      hcmperprofile.ValidColumn,
 			hcmperrecognition.Table:  hcmperrecognition.ValidColumn,
 			hcmperregistration.Table: hcmperregistration.ValidColumn,
@@ -209,7 +223,11 @@ func checkColumn(t, c string) error {
 			hcmperseat.Table:         hcmperseat.ValidColumn,
 			hcmpersecret.Table:       hcmpersecret.ValidColumn,
 			hcmpersegment.Table:      hcmpersegment.ValidColumn,
+			hcmperseries.Table:       hcmperseries.ValidColumn,
 			hcmperslice.Table:        hcmperslice.ValidColumn,
+			hcmpersliceproof.Table:   hcmpersliceproof.ValidColumn,
+			hcmperstaffowner.Table:   hcmperstaffowner.ValidColumn,
+			hcmperstaffuse.Table:     hcmperstaffuse.ValidColumn,
 			hcmperstewardship.Table:  hcmperstewardship.ValidColumn,
 			hcmpertaskpool.Table:     hcmpertaskpool.ValidColumn,
 			hcmperterm.Table:         hcmperterm.ValidColumn,

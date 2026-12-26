@@ -53,7 +53,11 @@ type HcmPerSeat struct {
 	// 核准释放依据
 	ReleaseRef *string `json:"release_ref,omitempty"`
 	// 释放时刻
-	ReleasedAt   *time.Time `json:"released_at,omitempty"`
+	ReleasedAt *time.Time `json:"released_at,omitempty"`
+	// 名额切片序号
+	SliceNo int32 `json:"slice_no,omitempty"`
+	// 替代修订
+	SupersededBy *int64 `json:"superseded_by,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -62,7 +66,7 @@ func (*HcmPerSeat) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case hcmperseat.FieldID, hcmperseat.FieldTenantID, hcmperseat.FieldOriginBookID, hcmperseat.FieldRevisionID, hcmperseat.FieldVersion, hcmperseat.FieldSegmentID:
+		case hcmperseat.FieldID, hcmperseat.FieldTenantID, hcmperseat.FieldOriginBookID, hcmperseat.FieldRevisionID, hcmperseat.FieldVersion, hcmperseat.FieldSegmentID, hcmperseat.FieldSliceNo, hcmperseat.FieldSupersededBy:
 			values[i] = new(sql.NullInt64)
 		case hcmperseat.FieldSegmentNo, hcmperseat.FieldQuotaKey, hcmperseat.FieldUnitKey, hcmperseat.FieldOccupancyKey, hcmperseat.FieldShareKey, hcmperseat.FieldAmount, hcmperseat.FieldState, hcmperseat.FieldReleaseRef:
 			values[i] = new(sql.NullString)
@@ -201,6 +205,19 @@ func (_m *HcmPerSeat) assignValues(columns []string, values []any) error {
 				_m.ReleasedAt = new(time.Time)
 				*_m.ReleasedAt = value.Time
 			}
+		case hcmperseat.FieldSliceNo:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field slice_no", values[i])
+			} else if value.Valid {
+				_m.SliceNo = int32(value.Int64)
+			}
+		case hcmperseat.FieldSupersededBy:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field superseded_by", values[i])
+			} else if value.Valid {
+				_m.SupersededBy = new(int64)
+				*_m.SupersededBy = value.Int64
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -297,6 +314,14 @@ func (_m *HcmPerSeat) String() string {
 	if v := _m.ReleasedAt; v != nil {
 		builder.WriteString("released_at=")
 		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("slice_no=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SliceNo))
+	builder.WriteString(", ")
+	if v := _m.SupersededBy; v != nil {
+		builder.WriteString("superseded_by=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')
 	return builder.String()

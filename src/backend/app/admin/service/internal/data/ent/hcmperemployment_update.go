@@ -285,6 +285,26 @@ func (_u *HcmPerEmploymentUpdate) AddLastEventID(v int64) *HcmPerEmploymentUpdat
 	return _u
 }
 
+// SetHiredOn sets the "hired_on" field.
+func (_u *HcmPerEmploymentUpdate) SetHiredOn(v time.Time) *HcmPerEmploymentUpdate {
+	_u.mutation.SetHiredOn(v)
+	return _u
+}
+
+// SetNillableHiredOn sets the "hired_on" field if the given value is not nil.
+func (_u *HcmPerEmploymentUpdate) SetNillableHiredOn(v *time.Time) *HcmPerEmploymentUpdate {
+	if v != nil {
+		_u.SetHiredOn(*v)
+	}
+	return _u
+}
+
+// ClearHiredOn clears the value of the "hired_on" field.
+func (_u *HcmPerEmploymentUpdate) ClearHiredOn() *HcmPerEmploymentUpdate {
+	_u.mutation.ClearHiredOn()
+	return _u
+}
+
 // Mutation returns the HcmPerEmploymentMutation object of the builder.
 func (_u *HcmPerEmploymentUpdate) Mutation() *HcmPerEmploymentMutation {
 	return _u.mutation
@@ -472,6 +492,12 @@ func (_u *HcmPerEmploymentUpdate) sqlSave(ctx context.Context) (_node int, err e
 	}
 	if value, ok := _u.mutation.AddedLastEventID(); ok {
 		_spec.AddField(hcmperemployment.FieldLastEventID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.HiredOn(); ok {
+		_spec.SetField(hcmperemployment.FieldHiredOn, field.TypeTime, value)
+	}
+	if _u.mutation.HiredOnCleared() {
+		_spec.ClearField(hcmperemployment.FieldHiredOn, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -751,6 +777,26 @@ func (_u *HcmPerEmploymentUpdateOne) AddLastEventID(v int64) *HcmPerEmploymentUp
 	return _u
 }
 
+// SetHiredOn sets the "hired_on" field.
+func (_u *HcmPerEmploymentUpdateOne) SetHiredOn(v time.Time) *HcmPerEmploymentUpdateOne {
+	_u.mutation.SetHiredOn(v)
+	return _u
+}
+
+// SetNillableHiredOn sets the "hired_on" field if the given value is not nil.
+func (_u *HcmPerEmploymentUpdateOne) SetNillableHiredOn(v *time.Time) *HcmPerEmploymentUpdateOne {
+	if v != nil {
+		_u.SetHiredOn(*v)
+	}
+	return _u
+}
+
+// ClearHiredOn clears the value of the "hired_on" field.
+func (_u *HcmPerEmploymentUpdateOne) ClearHiredOn() *HcmPerEmploymentUpdateOne {
+	_u.mutation.ClearHiredOn()
+	return _u
+}
+
 // Mutation returns the HcmPerEmploymentMutation object of the builder.
 func (_u *HcmPerEmploymentUpdateOne) Mutation() *HcmPerEmploymentMutation {
 	return _u.mutation
@@ -968,6 +1014,12 @@ func (_u *HcmPerEmploymentUpdateOne) sqlSave(ctx context.Context) (_node *HcmPer
 	}
 	if value, ok := _u.mutation.AddedLastEventID(); ok {
 		_spec.AddField(hcmperemployment.FieldLastEventID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.HiredOn(); ok {
+		_spec.SetField(hcmperemployment.FieldHiredOn, field.TypeTime, value)
+	}
+	if _u.mutation.HiredOnCleared() {
+		_spec.ClearField(hcmperemployment.FieldHiredOn, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmPerEmployment{config: _u.config}

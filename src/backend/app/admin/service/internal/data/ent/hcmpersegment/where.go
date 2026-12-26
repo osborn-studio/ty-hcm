@@ -179,6 +179,26 @@ func ReplacedBy(v int64) predicate.HcmPerSegment {
 	return predicate.HcmPerSegment(sql.FieldEQ(FieldReplacedBy, v))
 }
 
+// DepartmentID applies equality check predicate on the "department_id" field. It's identical to DepartmentIDEQ.
+func DepartmentID(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldDepartmentID, v))
+}
+
+// SupervisorID applies equality check predicate on the "supervisor_id" field. It's identical to SupervisorIDEQ.
+func SupervisorID(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldSupervisorID, v))
+}
+
+// SeatExempt applies equality check predicate on the "seat_exempt" field. It's identical to SeatExemptEQ.
+func SeatExempt(v bool) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldSeatExempt, v))
+}
+
+// ExemptRef applies equality check predicate on the "exempt_ref" field. It's identical to ExemptRefEQ.
+func ExemptRef(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldExemptRef, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerSegment {
 	return predicate.HcmPerSegment(sql.FieldEQ(FieldCreatedAt, v))
@@ -1532,6 +1552,166 @@ func ReplacedByIsNil() predicate.HcmPerSegment {
 // ReplacedByNotNil applies the NotNil predicate on the "replaced_by" field.
 func ReplacedByNotNil() predicate.HcmPerSegment {
 	return predicate.HcmPerSegment(sql.FieldNotNull(FieldReplacedBy))
+}
+
+// DepartmentIDEQ applies the EQ predicate on the "department_id" field.
+func DepartmentIDEQ(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldDepartmentID, v))
+}
+
+// DepartmentIDNEQ applies the NEQ predicate on the "department_id" field.
+func DepartmentIDNEQ(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNEQ(FieldDepartmentID, v))
+}
+
+// DepartmentIDIn applies the In predicate on the "department_id" field.
+func DepartmentIDIn(vs ...int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldIn(FieldDepartmentID, vs...))
+}
+
+// DepartmentIDNotIn applies the NotIn predicate on the "department_id" field.
+func DepartmentIDNotIn(vs ...int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNotIn(FieldDepartmentID, vs...))
+}
+
+// DepartmentIDGT applies the GT predicate on the "department_id" field.
+func DepartmentIDGT(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldGT(FieldDepartmentID, v))
+}
+
+// DepartmentIDGTE applies the GTE predicate on the "department_id" field.
+func DepartmentIDGTE(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldGTE(FieldDepartmentID, v))
+}
+
+// DepartmentIDLT applies the LT predicate on the "department_id" field.
+func DepartmentIDLT(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldLT(FieldDepartmentID, v))
+}
+
+// DepartmentIDLTE applies the LTE predicate on the "department_id" field.
+func DepartmentIDLTE(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldLTE(FieldDepartmentID, v))
+}
+
+// DepartmentIDIsNil applies the IsNil predicate on the "department_id" field.
+func DepartmentIDIsNil() predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldIsNull(FieldDepartmentID))
+}
+
+// DepartmentIDNotNil applies the NotNil predicate on the "department_id" field.
+func DepartmentIDNotNil() predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNotNull(FieldDepartmentID))
+}
+
+// SupervisorIDEQ applies the EQ predicate on the "supervisor_id" field.
+func SupervisorIDEQ(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldSupervisorID, v))
+}
+
+// SupervisorIDNEQ applies the NEQ predicate on the "supervisor_id" field.
+func SupervisorIDNEQ(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNEQ(FieldSupervisorID, v))
+}
+
+// SupervisorIDIn applies the In predicate on the "supervisor_id" field.
+func SupervisorIDIn(vs ...int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldIn(FieldSupervisorID, vs...))
+}
+
+// SupervisorIDNotIn applies the NotIn predicate on the "supervisor_id" field.
+func SupervisorIDNotIn(vs ...int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNotIn(FieldSupervisorID, vs...))
+}
+
+// SupervisorIDGT applies the GT predicate on the "supervisor_id" field.
+func SupervisorIDGT(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldGT(FieldSupervisorID, v))
+}
+
+// SupervisorIDGTE applies the GTE predicate on the "supervisor_id" field.
+func SupervisorIDGTE(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldGTE(FieldSupervisorID, v))
+}
+
+// SupervisorIDLT applies the LT predicate on the "supervisor_id" field.
+func SupervisorIDLT(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldLT(FieldSupervisorID, v))
+}
+
+// SupervisorIDLTE applies the LTE predicate on the "supervisor_id" field.
+func SupervisorIDLTE(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldLTE(FieldSupervisorID, v))
+}
+
+// SupervisorIDIsNil applies the IsNil predicate on the "supervisor_id" field.
+func SupervisorIDIsNil() predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldIsNull(FieldSupervisorID))
+}
+
+// SupervisorIDNotNil applies the NotNil predicate on the "supervisor_id" field.
+func SupervisorIDNotNil() predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNotNull(FieldSupervisorID))
+}
+
+// SeatExemptEQ applies the EQ predicate on the "seat_exempt" field.
+func SeatExemptEQ(v bool) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldSeatExempt, v))
+}
+
+// SeatExemptNEQ applies the NEQ predicate on the "seat_exempt" field.
+func SeatExemptNEQ(v bool) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNEQ(FieldSeatExempt, v))
+}
+
+// ExemptRefEQ applies the EQ predicate on the "exempt_ref" field.
+func ExemptRefEQ(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldEQ(FieldExemptRef, v))
+}
+
+// ExemptRefNEQ applies the NEQ predicate on the "exempt_ref" field.
+func ExemptRefNEQ(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNEQ(FieldExemptRef, v))
+}
+
+// ExemptRefIn applies the In predicate on the "exempt_ref" field.
+func ExemptRefIn(vs ...int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldIn(FieldExemptRef, vs...))
+}
+
+// ExemptRefNotIn applies the NotIn predicate on the "exempt_ref" field.
+func ExemptRefNotIn(vs ...int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNotIn(FieldExemptRef, vs...))
+}
+
+// ExemptRefGT applies the GT predicate on the "exempt_ref" field.
+func ExemptRefGT(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldGT(FieldExemptRef, v))
+}
+
+// ExemptRefGTE applies the GTE predicate on the "exempt_ref" field.
+func ExemptRefGTE(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldGTE(FieldExemptRef, v))
+}
+
+// ExemptRefLT applies the LT predicate on the "exempt_ref" field.
+func ExemptRefLT(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldLT(FieldExemptRef, v))
+}
+
+// ExemptRefLTE applies the LTE predicate on the "exempt_ref" field.
+func ExemptRefLTE(v int64) predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldLTE(FieldExemptRef, v))
+}
+
+// ExemptRefIsNil applies the IsNil predicate on the "exempt_ref" field.
+func ExemptRefIsNil() predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldIsNull(FieldExemptRef))
+}
+
+// ExemptRefNotNil applies the NotNil predicate on the "exempt_ref" field.
+func ExemptRefNotNil() predicate.HcmPerSegment {
+	return predicate.HcmPerSegment(sql.FieldNotNull(FieldExemptRef))
 }
 
 // And groups predicates with the AND operator between them.

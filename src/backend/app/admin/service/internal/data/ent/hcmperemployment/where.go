@@ -129,6 +129,11 @@ func LastEventID(v int64) predicate.HcmPerEmployment {
 	return predicate.HcmPerEmployment(sql.FieldEQ(FieldLastEventID, v))
 }
 
+// HiredOn applies equality check predicate on the "hired_on" field. It's identical to HiredOnEQ.
+func HiredOn(v time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldEQ(FieldHiredOn, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerEmployment {
 	return predicate.HcmPerEmployment(sql.FieldEQ(FieldCreatedAt, v))
@@ -872,6 +877,56 @@ func LastEventIDLT(v int64) predicate.HcmPerEmployment {
 // LastEventIDLTE applies the LTE predicate on the "last_event_id" field.
 func LastEventIDLTE(v int64) predicate.HcmPerEmployment {
 	return predicate.HcmPerEmployment(sql.FieldLTE(FieldLastEventID, v))
+}
+
+// HiredOnEQ applies the EQ predicate on the "hired_on" field.
+func HiredOnEQ(v time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldEQ(FieldHiredOn, v))
+}
+
+// HiredOnNEQ applies the NEQ predicate on the "hired_on" field.
+func HiredOnNEQ(v time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldNEQ(FieldHiredOn, v))
+}
+
+// HiredOnIn applies the In predicate on the "hired_on" field.
+func HiredOnIn(vs ...time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldIn(FieldHiredOn, vs...))
+}
+
+// HiredOnNotIn applies the NotIn predicate on the "hired_on" field.
+func HiredOnNotIn(vs ...time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldNotIn(FieldHiredOn, vs...))
+}
+
+// HiredOnGT applies the GT predicate on the "hired_on" field.
+func HiredOnGT(v time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldGT(FieldHiredOn, v))
+}
+
+// HiredOnGTE applies the GTE predicate on the "hired_on" field.
+func HiredOnGTE(v time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldGTE(FieldHiredOn, v))
+}
+
+// HiredOnLT applies the LT predicate on the "hired_on" field.
+func HiredOnLT(v time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldLT(FieldHiredOn, v))
+}
+
+// HiredOnLTE applies the LTE predicate on the "hired_on" field.
+func HiredOnLTE(v time.Time) predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldLTE(FieldHiredOn, v))
+}
+
+// HiredOnIsNil applies the IsNil predicate on the "hired_on" field.
+func HiredOnIsNil() predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldIsNull(FieldHiredOn))
+}
+
+// HiredOnNotNil applies the NotNil predicate on the "hired_on" field.
+func HiredOnNotNil() predicate.HcmPerEmployment {
+	return predicate.HcmPerEmployment(sql.FieldNotNull(FieldHiredOn))
 }
 
 // And groups predicates with the AND operator between them.

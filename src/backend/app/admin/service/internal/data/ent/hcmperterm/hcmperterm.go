@@ -35,6 +35,8 @@ const (
 	FieldProofRef = "proof_ref"
 	// FieldReplacedBy holds the string denoting the replaced_by field in the database.
 	FieldReplacedBy = "replaced_by"
+	// FieldPlannedUntil holds the string denoting the planned_until field in the database.
+	FieldPlannedUntil = "planned_until"
 	// Table holds the table name of the hcmperterm in the database.
 	Table = "hcm_per_term"
 )
@@ -53,6 +55,7 @@ var Columns = []string{
 	FieldValueKey,
 	FieldProofRef,
 	FieldReplacedBy,
+	FieldPlannedUntil,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -149,4 +152,9 @@ func ByProofRef(opts ...sql.OrderTermOption) OrderOption {
 // ByReplacedBy orders the results by the replaced_by field.
 func ByReplacedBy(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReplacedBy, opts...).ToFunc()
+}
+
+// ByPlannedUntil orders the results by the planned_until field.
+func ByPlannedUntil(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPlannedUntil, opts...).ToFunc()
 }

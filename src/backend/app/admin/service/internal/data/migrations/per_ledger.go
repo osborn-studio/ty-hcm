@@ -38,7 +38,10 @@ UNION ALL
 -- 按企业合并其余受控事实，不拼接外部表名。
 SELECT tenant_id, 'hcm_per_artifact' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_artifact r
 UNION ALL
-SELECT tenant_id, 'hcm_per_basis' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_basis r
+-- 仅折算 basis 完整的兼容默认值。
+SELECT tenant_id, 'hcm_per_basis' AS source, sha256(convert_to((CASE
+ WHEN to_jsonb(r) @> '{"proof_schema":"LEGACY"}'::jsonb
+ THEN to_jsonb(r)-ARRAY['proof_schema'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_basis r
 UNION ALL
 SELECT tenant_id, 'hcm_per_batch' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_batch r
 UNION ALL
@@ -51,7 +54,10 @@ UNION ALL
 -- 按企业合并其余受控事实，不拼接外部表名。
 SELECT tenant_id, 'hcm_per_effect' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_effect r
 UNION ALL
-SELECT tenant_id, 'hcm_per_employment' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_employment r
+-- 仅折算 employment 完整的兼容默认值。
+SELECT tenant_id, 'hcm_per_employment' AS source, sha256(convert_to((CASE
+ WHEN to_jsonb(r) @> '{"hired_on":null}'::jsonb
+ THEN to_jsonb(r)-ARRAY['hired_on'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_employment r
 UNION ALL
 SELECT tenant_id, 'hcm_per_group' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_group r
 UNION ALL
@@ -64,18 +70,30 @@ UNION ALL
 -- 按企业合并其余受控事实，不拼接外部表名。
 SELECT tenant_id, 'hcm_per_person' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_person r
 UNION ALL
-SELECT tenant_id, 'hcm_per_policy' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_policy r
+-- 仅折算 policy 完整的兼容默认值。
+SELECT tenant_id, 'hcm_per_policy' AS source, sha256(convert_to((CASE
+ WHEN to_jsonb(r) @> '{"version":1,"state":"LEGACY","closed_by":null,"maker_binding_id":null,"checker_binding_id":null,"decision_at":null,"voided_at":null}'::jsonb
+ THEN to_jsonb(r)-ARRAY['version','state','closed_by','maker_binding_id','checker_binding_id','decision_at','voided_at'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_policy r
 UNION ALL
 SELECT tenant_id, 'hcm_per_resolution' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_resolution r
 UNION ALL
-SELECT tenant_id, 'hcm_per_seat' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_seat r
+-- 仅折算 seat 完整的兼容默认值。
+SELECT tenant_id, 'hcm_per_seat' AS source, sha256(convert_to((CASE
+ WHEN to_jsonb(r) @> '{"slice_no":1,"superseded_by":null}'::jsonb
+ THEN to_jsonb(r)-ARRAY['slice_no','superseded_by'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_seat r
 UNION ALL
-SELECT tenant_id, 'hcm_per_segment' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_segment r
+-- 仅折算 segment 完整的兼容默认值。
+SELECT tenant_id, 'hcm_per_segment' AS source, sha256(convert_to((CASE
+ WHEN to_jsonb(r) @> '{"department_id":null,"supervisor_id":null,"seat_exempt":false,"exempt_ref":null}'::jsonb
+ THEN to_jsonb(r)-ARRAY['department_id','supervisor_id','seat_exempt','exempt_ref'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_segment r
 UNION ALL
 SELECT tenant_id, 'hcm_per_slice' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_slice r
 UNION ALL
 -- 按企业合并其余受控事实，不拼接外部表名。
-SELECT tenant_id, 'hcm_per_term' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_per_term r
+-- 仅折算 term 完整的兼容默认值。
+SELECT tenant_id, 'hcm_per_term' AS source, sha256(convert_to((CASE
+ WHEN to_jsonb(r) @> '{"planned_until":null}'::jsonb
+ THEN to_jsonb(r)-ARRAY['planned_until'] ELSE to_jsonb(r) END)::text,'UTF8')) AS value FROM hcm_per_term r
 UNION ALL
 -- 比对组织、审批、角色授权及账号配置，敏感行仅在库内参与摘要。
 SELECT tenant_id,'directory_changes',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM directory_changes r
@@ -202,6 +220,29 @@ UNION ALL
 SELECT tenant_id,'hcm_per_archive_map',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_archive_map r
 `
 
+// perLedgerPeriods 兼容切换期间仍须按企业计入号主和期间依据。
+const perLedgerPeriods = `
+UNION ALL
+SELECT tenant_id,'hcm_per_series',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_series r
+UNION ALL
+SELECT tenant_id,'hcm_per_staff_owner',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_staff_owner r
+UNION ALL
+SELECT tenant_id,'hcm_per_number_hold',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_number_hold r
+UNION ALL
+SELECT tenant_id,'hcm_per_capacity',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_capacity r
+UNION ALL
+SELECT tenant_id,'hcm_per_pay',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_pay r
+-- 闭锁、工号用途与岗位和签发版本分别计入。
+UNION ALL
+SELECT tenant_id,'hcm_per_period_lock',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_period_lock r
+UNION ALL
+SELECT tenant_id,'hcm_per_staff_use',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_staff_use r
+UNION ALL
+SELECT tenant_id,'hcm_per_post_version',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_post_version r
+UNION ALL
+SELECT tenant_id,'hcm_per_slice_proof',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_slice_proof r
+`
+
 // perLedgerTotals 对新旧目录使用同一比较口径。
 const perLedgerTotals = `
 -- 固定来源与行摘要顺序，不依赖物理存储顺序。
@@ -228,20 +269,26 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 	if _, err := tx.ExecContext(ctx, "SET LOCAL TIME ZONE 'UTC'"); err != nil {
 		return nil, err
 	}
-	// 只为已核准的原始目录选择不含新表的查询。
-	query := perLedgerBase + perLedgerCases + perLedgerTotals
-	switch fp {
-	case per0005TrustedFingerprint:
-		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerTotals
-	case per0010TrustedFingerprint:
-		query = perLedgerBase + perLedgerTotals
-	}
-	rows, err := tx.QueryContext(ctx, query)
+	rows, err := tx.QueryContext(ctx, perLedgerQuery(fp))
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup.Finish(rows.Close)
 	return scanPERTenants(rows, fp)
+}
+
+// perLedgerQuery 按冻结目录选择已存在的表，旧版不尝试读取新增表。
+func perLedgerQuery(fp string) string {
+	query := perLedgerBase + perLedgerCases + perLedgerTotals
+	switch fp {
+	case per0006TrustedFingerprint:
+		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerTotals
+	case per0005TrustedFingerprint:
+		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerTotals
+	case per0010TrustedFingerprint:
+		query = perLedgerBase + perLedgerTotals
+	}
+	return query
 }
 
 // scanPERTenants 逐行核实租户和摘要。

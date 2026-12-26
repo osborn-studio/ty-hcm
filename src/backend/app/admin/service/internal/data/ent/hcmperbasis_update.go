@@ -293,6 +293,20 @@ func (_u *HcmPerBasisUpdate) ClearReplacedBy() *HcmPerBasisUpdate {
 	return _u
 }
 
+// SetProofSchema sets the "proof_schema" field.
+func (_u *HcmPerBasisUpdate) SetProofSchema(v string) *HcmPerBasisUpdate {
+	_u.mutation.SetProofSchema(v)
+	return _u
+}
+
+// SetNillableProofSchema sets the "proof_schema" field if the given value is not nil.
+func (_u *HcmPerBasisUpdate) SetNillableProofSchema(v *string) *HcmPerBasisUpdate {
+	if v != nil {
+		_u.SetProofSchema(*v)
+	}
+	return _u
+}
+
 // Mutation returns the HcmPerBasisMutation object of the builder.
 func (_u *HcmPerBasisUpdate) Mutation() *HcmPerBasisMutation {
 	return _u.mutation
@@ -380,6 +394,11 @@ func (_u *HcmPerBasisUpdate) check() error {
 	if v, ok := _u.mutation.ReplacedBy(); ok {
 		if err := hcmperbasis.ReplacedByValidator(v); err != nil {
 			return &ValidationError{Name: "replaced_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerBasis.replaced_by": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ProofSchema(); ok {
+		if err := hcmperbasis.ProofSchemaValidator(v); err != nil {
+			return &ValidationError{Name: "proof_schema", err: fmt.Errorf(`ent: validator failed for field "HcmPerBasis.proof_schema": %w`, err)}
 		}
 	}
 	return nil
@@ -476,6 +495,9 @@ func (_u *HcmPerBasisUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if _u.mutation.ReplacedByCleared() {
 		_spec.ClearField(hcmperbasis.FieldReplacedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.ProofSchema(); ok {
+		_spec.SetField(hcmperbasis.FieldProofSchema, field.TypeString, value)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -761,6 +783,20 @@ func (_u *HcmPerBasisUpdateOne) ClearReplacedBy() *HcmPerBasisUpdateOne {
 	return _u
 }
 
+// SetProofSchema sets the "proof_schema" field.
+func (_u *HcmPerBasisUpdateOne) SetProofSchema(v string) *HcmPerBasisUpdateOne {
+	_u.mutation.SetProofSchema(v)
+	return _u
+}
+
+// SetNillableProofSchema sets the "proof_schema" field if the given value is not nil.
+func (_u *HcmPerBasisUpdateOne) SetNillableProofSchema(v *string) *HcmPerBasisUpdateOne {
+	if v != nil {
+		_u.SetProofSchema(*v)
+	}
+	return _u
+}
+
 // Mutation returns the HcmPerBasisMutation object of the builder.
 func (_u *HcmPerBasisUpdateOne) Mutation() *HcmPerBasisMutation {
 	return _u.mutation
@@ -861,6 +897,11 @@ func (_u *HcmPerBasisUpdateOne) check() error {
 	if v, ok := _u.mutation.ReplacedBy(); ok {
 		if err := hcmperbasis.ReplacedByValidator(v); err != nil {
 			return &ValidationError{Name: "replaced_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerBasis.replaced_by": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ProofSchema(); ok {
+		if err := hcmperbasis.ProofSchemaValidator(v); err != nil {
+			return &ValidationError{Name: "proof_schema", err: fmt.Errorf(`ent: validator failed for field "HcmPerBasis.proof_schema": %w`, err)}
 		}
 	}
 	return nil
@@ -974,6 +1015,9 @@ func (_u *HcmPerBasisUpdateOne) sqlSave(ctx context.Context) (_node *HcmPerBasis
 	}
 	if _u.mutation.ReplacedByCleared() {
 		_spec.ClearField(hcmperbasis.FieldReplacedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.ProofSchema(); ok {
+		_spec.SetField(hcmperbasis.FieldProofSchema, field.TypeString, value)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmPerBasis{config: _u.config}

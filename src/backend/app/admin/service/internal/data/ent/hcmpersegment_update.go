@@ -445,6 +445,101 @@ func (_u *HcmPerSegmentUpdate) ClearReplacedBy() *HcmPerSegmentUpdate {
 	return _u
 }
 
+// SetDepartmentID sets the "department_id" field.
+func (_u *HcmPerSegmentUpdate) SetDepartmentID(v int64) *HcmPerSegmentUpdate {
+	_u.mutation.ResetDepartmentID()
+	_u.mutation.SetDepartmentID(v)
+	return _u
+}
+
+// SetNillableDepartmentID sets the "department_id" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdate) SetNillableDepartmentID(v *int64) *HcmPerSegmentUpdate {
+	if v != nil {
+		_u.SetDepartmentID(*v)
+	}
+	return _u
+}
+
+// AddDepartmentID adds value to the "department_id" field.
+func (_u *HcmPerSegmentUpdate) AddDepartmentID(v int64) *HcmPerSegmentUpdate {
+	_u.mutation.AddDepartmentID(v)
+	return _u
+}
+
+// ClearDepartmentID clears the value of the "department_id" field.
+func (_u *HcmPerSegmentUpdate) ClearDepartmentID() *HcmPerSegmentUpdate {
+	_u.mutation.ClearDepartmentID()
+	return _u
+}
+
+// SetSupervisorID sets the "supervisor_id" field.
+func (_u *HcmPerSegmentUpdate) SetSupervisorID(v int64) *HcmPerSegmentUpdate {
+	_u.mutation.ResetSupervisorID()
+	_u.mutation.SetSupervisorID(v)
+	return _u
+}
+
+// SetNillableSupervisorID sets the "supervisor_id" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdate) SetNillableSupervisorID(v *int64) *HcmPerSegmentUpdate {
+	if v != nil {
+		_u.SetSupervisorID(*v)
+	}
+	return _u
+}
+
+// AddSupervisorID adds value to the "supervisor_id" field.
+func (_u *HcmPerSegmentUpdate) AddSupervisorID(v int64) *HcmPerSegmentUpdate {
+	_u.mutation.AddSupervisorID(v)
+	return _u
+}
+
+// ClearSupervisorID clears the value of the "supervisor_id" field.
+func (_u *HcmPerSegmentUpdate) ClearSupervisorID() *HcmPerSegmentUpdate {
+	_u.mutation.ClearSupervisorID()
+	return _u
+}
+
+// SetSeatExempt sets the "seat_exempt" field.
+func (_u *HcmPerSegmentUpdate) SetSeatExempt(v bool) *HcmPerSegmentUpdate {
+	_u.mutation.SetSeatExempt(v)
+	return _u
+}
+
+// SetNillableSeatExempt sets the "seat_exempt" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdate) SetNillableSeatExempt(v *bool) *HcmPerSegmentUpdate {
+	if v != nil {
+		_u.SetSeatExempt(*v)
+	}
+	return _u
+}
+
+// SetExemptRef sets the "exempt_ref" field.
+func (_u *HcmPerSegmentUpdate) SetExemptRef(v int64) *HcmPerSegmentUpdate {
+	_u.mutation.ResetExemptRef()
+	_u.mutation.SetExemptRef(v)
+	return _u
+}
+
+// SetNillableExemptRef sets the "exempt_ref" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdate) SetNillableExemptRef(v *int64) *HcmPerSegmentUpdate {
+	if v != nil {
+		_u.SetExemptRef(*v)
+	}
+	return _u
+}
+
+// AddExemptRef adds value to the "exempt_ref" field.
+func (_u *HcmPerSegmentUpdate) AddExemptRef(v int64) *HcmPerSegmentUpdate {
+	_u.mutation.AddExemptRef(v)
+	return _u
+}
+
+// ClearExemptRef clears the value of the "exempt_ref" field.
+func (_u *HcmPerSegmentUpdate) ClearExemptRef() *HcmPerSegmentUpdate {
+	_u.mutation.ClearExemptRef()
+	return _u
+}
+
 // Mutation returns the HcmPerSegmentMutation object of the builder.
 func (_u *HcmPerSegmentUpdate) Mutation() *HcmPerSegmentMutation {
 	return _u.mutation
@@ -593,6 +688,21 @@ func (_u *HcmPerSegmentUpdate) check() error {
 			return &ValidationError{Name: "replaced_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.replaced_by": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DepartmentID(); ok {
+		if err := hcmpersegment.DepartmentIDValidator(v); err != nil {
+			return &ValidationError{Name: "department_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.department_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.SupervisorID(); ok {
+		if err := hcmpersegment.SupervisorIDValidator(v); err != nil {
+			return &ValidationError{Name: "supervisor_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.supervisor_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ExemptRef(); ok {
+		if err := hcmpersegment.ExemptRefValidator(v); err != nil {
+			return &ValidationError{Name: "exempt_ref", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.exempt_ref": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -721,6 +831,36 @@ func (_u *HcmPerSegmentUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	}
 	if _u.mutation.ReplacedByCleared() {
 		_spec.ClearField(hcmpersegment.FieldReplacedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.DepartmentID(); ok {
+		_spec.SetField(hcmpersegment.FieldDepartmentID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedDepartmentID(); ok {
+		_spec.AddField(hcmpersegment.FieldDepartmentID, field.TypeInt64, value)
+	}
+	if _u.mutation.DepartmentIDCleared() {
+		_spec.ClearField(hcmpersegment.FieldDepartmentID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.SupervisorID(); ok {
+		_spec.SetField(hcmpersegment.FieldSupervisorID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSupervisorID(); ok {
+		_spec.AddField(hcmpersegment.FieldSupervisorID, field.TypeInt64, value)
+	}
+	if _u.mutation.SupervisorIDCleared() {
+		_spec.ClearField(hcmpersegment.FieldSupervisorID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.SeatExempt(); ok {
+		_spec.SetField(hcmpersegment.FieldSeatExempt, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ExemptRef(); ok {
+		_spec.SetField(hcmpersegment.FieldExemptRef, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedExemptRef(); ok {
+		_spec.AddField(hcmpersegment.FieldExemptRef, field.TypeInt64, value)
+	}
+	if _u.mutation.ExemptRefCleared() {
+		_spec.ClearField(hcmpersegment.FieldExemptRef, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -1160,6 +1300,101 @@ func (_u *HcmPerSegmentUpdateOne) ClearReplacedBy() *HcmPerSegmentUpdateOne {
 	return _u
 }
 
+// SetDepartmentID sets the "department_id" field.
+func (_u *HcmPerSegmentUpdateOne) SetDepartmentID(v int64) *HcmPerSegmentUpdateOne {
+	_u.mutation.ResetDepartmentID()
+	_u.mutation.SetDepartmentID(v)
+	return _u
+}
+
+// SetNillableDepartmentID sets the "department_id" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdateOne) SetNillableDepartmentID(v *int64) *HcmPerSegmentUpdateOne {
+	if v != nil {
+		_u.SetDepartmentID(*v)
+	}
+	return _u
+}
+
+// AddDepartmentID adds value to the "department_id" field.
+func (_u *HcmPerSegmentUpdateOne) AddDepartmentID(v int64) *HcmPerSegmentUpdateOne {
+	_u.mutation.AddDepartmentID(v)
+	return _u
+}
+
+// ClearDepartmentID clears the value of the "department_id" field.
+func (_u *HcmPerSegmentUpdateOne) ClearDepartmentID() *HcmPerSegmentUpdateOne {
+	_u.mutation.ClearDepartmentID()
+	return _u
+}
+
+// SetSupervisorID sets the "supervisor_id" field.
+func (_u *HcmPerSegmentUpdateOne) SetSupervisorID(v int64) *HcmPerSegmentUpdateOne {
+	_u.mutation.ResetSupervisorID()
+	_u.mutation.SetSupervisorID(v)
+	return _u
+}
+
+// SetNillableSupervisorID sets the "supervisor_id" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdateOne) SetNillableSupervisorID(v *int64) *HcmPerSegmentUpdateOne {
+	if v != nil {
+		_u.SetSupervisorID(*v)
+	}
+	return _u
+}
+
+// AddSupervisorID adds value to the "supervisor_id" field.
+func (_u *HcmPerSegmentUpdateOne) AddSupervisorID(v int64) *HcmPerSegmentUpdateOne {
+	_u.mutation.AddSupervisorID(v)
+	return _u
+}
+
+// ClearSupervisorID clears the value of the "supervisor_id" field.
+func (_u *HcmPerSegmentUpdateOne) ClearSupervisorID() *HcmPerSegmentUpdateOne {
+	_u.mutation.ClearSupervisorID()
+	return _u
+}
+
+// SetSeatExempt sets the "seat_exempt" field.
+func (_u *HcmPerSegmentUpdateOne) SetSeatExempt(v bool) *HcmPerSegmentUpdateOne {
+	_u.mutation.SetSeatExempt(v)
+	return _u
+}
+
+// SetNillableSeatExempt sets the "seat_exempt" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdateOne) SetNillableSeatExempt(v *bool) *HcmPerSegmentUpdateOne {
+	if v != nil {
+		_u.SetSeatExempt(*v)
+	}
+	return _u
+}
+
+// SetExemptRef sets the "exempt_ref" field.
+func (_u *HcmPerSegmentUpdateOne) SetExemptRef(v int64) *HcmPerSegmentUpdateOne {
+	_u.mutation.ResetExemptRef()
+	_u.mutation.SetExemptRef(v)
+	return _u
+}
+
+// SetNillableExemptRef sets the "exempt_ref" field if the given value is not nil.
+func (_u *HcmPerSegmentUpdateOne) SetNillableExemptRef(v *int64) *HcmPerSegmentUpdateOne {
+	if v != nil {
+		_u.SetExemptRef(*v)
+	}
+	return _u
+}
+
+// AddExemptRef adds value to the "exempt_ref" field.
+func (_u *HcmPerSegmentUpdateOne) AddExemptRef(v int64) *HcmPerSegmentUpdateOne {
+	_u.mutation.AddExemptRef(v)
+	return _u
+}
+
+// ClearExemptRef clears the value of the "exempt_ref" field.
+func (_u *HcmPerSegmentUpdateOne) ClearExemptRef() *HcmPerSegmentUpdateOne {
+	_u.mutation.ClearExemptRef()
+	return _u
+}
+
 // Mutation returns the HcmPerSegmentMutation object of the builder.
 func (_u *HcmPerSegmentUpdateOne) Mutation() *HcmPerSegmentMutation {
 	return _u.mutation
@@ -1321,6 +1556,21 @@ func (_u *HcmPerSegmentUpdateOne) check() error {
 			return &ValidationError{Name: "replaced_by", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.replaced_by": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DepartmentID(); ok {
+		if err := hcmpersegment.DepartmentIDValidator(v); err != nil {
+			return &ValidationError{Name: "department_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.department_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.SupervisorID(); ok {
+		if err := hcmpersegment.SupervisorIDValidator(v); err != nil {
+			return &ValidationError{Name: "supervisor_id", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.supervisor_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ExemptRef(); ok {
+		if err := hcmpersegment.ExemptRefValidator(v); err != nil {
+			return &ValidationError{Name: "exempt_ref", err: fmt.Errorf(`ent: validator failed for field "HcmPerSegment.exempt_ref": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -1466,6 +1716,36 @@ func (_u *HcmPerSegmentUpdateOne) sqlSave(ctx context.Context) (_node *HcmPerSeg
 	}
 	if _u.mutation.ReplacedByCleared() {
 		_spec.ClearField(hcmpersegment.FieldReplacedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.DepartmentID(); ok {
+		_spec.SetField(hcmpersegment.FieldDepartmentID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedDepartmentID(); ok {
+		_spec.AddField(hcmpersegment.FieldDepartmentID, field.TypeInt64, value)
+	}
+	if _u.mutation.DepartmentIDCleared() {
+		_spec.ClearField(hcmpersegment.FieldDepartmentID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.SupervisorID(); ok {
+		_spec.SetField(hcmpersegment.FieldSupervisorID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSupervisorID(); ok {
+		_spec.AddField(hcmpersegment.FieldSupervisorID, field.TypeInt64, value)
+	}
+	if _u.mutation.SupervisorIDCleared() {
+		_spec.ClearField(hcmpersegment.FieldSupervisorID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.SeatExempt(); ok {
+		_spec.SetField(hcmpersegment.FieldSeatExempt, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ExemptRef(); ok {
+		_spec.SetField(hcmpersegment.FieldExemptRef, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedExemptRef(); ok {
+		_spec.AddField(hcmpersegment.FieldExemptRef, field.TypeInt64, value)
+	}
+	if _u.mutation.ExemptRefCleared() {
+		_spec.ClearField(hcmpersegment.FieldExemptRef, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmPerSegment{config: _u.config}

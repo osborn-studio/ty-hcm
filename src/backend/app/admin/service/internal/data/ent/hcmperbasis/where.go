@@ -124,6 +124,11 @@ func ReplacedBy(v int64) predicate.HcmPerBasis {
 	return predicate.HcmPerBasis(sql.FieldEQ(FieldReplacedBy, v))
 }
 
+// ProofSchema applies equality check predicate on the "proof_schema" field. It's identical to ProofSchemaEQ.
+func ProofSchema(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldEQ(FieldProofSchema, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmPerBasis {
 	return predicate.HcmPerBasis(sql.FieldEQ(FieldCreatedAt, v))
@@ -827,6 +832,71 @@ func ReplacedByIsNil() predicate.HcmPerBasis {
 // ReplacedByNotNil applies the NotNil predicate on the "replaced_by" field.
 func ReplacedByNotNil() predicate.HcmPerBasis {
 	return predicate.HcmPerBasis(sql.FieldNotNull(FieldReplacedBy))
+}
+
+// ProofSchemaEQ applies the EQ predicate on the "proof_schema" field.
+func ProofSchemaEQ(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldEQ(FieldProofSchema, v))
+}
+
+// ProofSchemaNEQ applies the NEQ predicate on the "proof_schema" field.
+func ProofSchemaNEQ(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldNEQ(FieldProofSchema, v))
+}
+
+// ProofSchemaIn applies the In predicate on the "proof_schema" field.
+func ProofSchemaIn(vs ...string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldIn(FieldProofSchema, vs...))
+}
+
+// ProofSchemaNotIn applies the NotIn predicate on the "proof_schema" field.
+func ProofSchemaNotIn(vs ...string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldNotIn(FieldProofSchema, vs...))
+}
+
+// ProofSchemaGT applies the GT predicate on the "proof_schema" field.
+func ProofSchemaGT(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldGT(FieldProofSchema, v))
+}
+
+// ProofSchemaGTE applies the GTE predicate on the "proof_schema" field.
+func ProofSchemaGTE(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldGTE(FieldProofSchema, v))
+}
+
+// ProofSchemaLT applies the LT predicate on the "proof_schema" field.
+func ProofSchemaLT(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldLT(FieldProofSchema, v))
+}
+
+// ProofSchemaLTE applies the LTE predicate on the "proof_schema" field.
+func ProofSchemaLTE(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldLTE(FieldProofSchema, v))
+}
+
+// ProofSchemaContains applies the Contains predicate on the "proof_schema" field.
+func ProofSchemaContains(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldContains(FieldProofSchema, v))
+}
+
+// ProofSchemaHasPrefix applies the HasPrefix predicate on the "proof_schema" field.
+func ProofSchemaHasPrefix(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldHasPrefix(FieldProofSchema, v))
+}
+
+// ProofSchemaHasSuffix applies the HasSuffix predicate on the "proof_schema" field.
+func ProofSchemaHasSuffix(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldHasSuffix(FieldProofSchema, v))
+}
+
+// ProofSchemaEqualFold applies the EqualFold predicate on the "proof_schema" field.
+func ProofSchemaEqualFold(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldEqualFold(FieldProofSchema, v))
+}
+
+// ProofSchemaContainsFold applies the ContainsFold predicate on the "proof_schema" field.
+func ProofSchemaContainsFold(v string) predicate.HcmPerBasis {
+	return predicate.HcmPerBasis(sql.FieldContainsFold(FieldProofSchema, v))
 }
 
 // And groups predicates with the AND operator between them.

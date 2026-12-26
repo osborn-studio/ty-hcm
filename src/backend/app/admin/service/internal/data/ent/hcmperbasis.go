@@ -49,7 +49,9 @@ type HcmPerBasis struct {
 	// 核准内容摘要
 	Digest string `json:"digest,omitempty"`
 	// 替代修订
-	ReplacedBy   *int64 `json:"replaced_by,omitempty"`
+	ReplacedBy *int64 `json:"replaced_by,omitempty"`
+	// 依据格式版本
+	ProofSchema  string `json:"proof_schema,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -62,7 +64,7 @@ func (*HcmPerBasis) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case hcmperbasis.FieldID, hcmperbasis.FieldTenantID, hcmperbasis.FieldOriginBookID, hcmperbasis.FieldRevisionID, hcmperbasis.FieldSegmentID, hcmperbasis.FieldSourceVersion, hcmperbasis.FieldReplacedBy:
 			values[i] = new(sql.NullInt64)
-		case hcmperbasis.FieldKind, hcmperbasis.FieldSourceKey, hcmperbasis.FieldObjectKey, hcmperbasis.FieldEvidence, hcmperbasis.FieldDigest:
+		case hcmperbasis.FieldKind, hcmperbasis.FieldSourceKey, hcmperbasis.FieldObjectKey, hcmperbasis.FieldEvidence, hcmperbasis.FieldDigest, hcmperbasis.FieldProofSchema:
 			values[i] = new(sql.NullString)
 		case hcmperbasis.FieldCreatedAt, hcmperbasis.FieldValidFrom, hcmperbasis.FieldValidUntil:
 			values[i] = new(sql.NullTime)
@@ -181,6 +183,12 @@ func (_m *HcmPerBasis) assignValues(columns []string, values []any) error {
 				_m.ReplacedBy = new(int64)
 				*_m.ReplacedBy = value.Int64
 			}
+		case hcmperbasis.FieldProofSchema:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field proof_schema", values[i])
+			} else if value.Valid {
+				_m.ProofSchema = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -265,6 +273,9 @@ func (_m *HcmPerBasis) String() string {
 		builder.WriteString("replaced_by=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("proof_schema=")
+	builder.WriteString(_m.ProofSchema)
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -110,6 +110,20 @@ func (_c *HcmPerTermCreate) SetNillableReplacedBy(v *int64) *HcmPerTermCreate {
 	return _c
 }
 
+// SetPlannedUntil sets the "planned_until" field.
+func (_c *HcmPerTermCreate) SetPlannedUntil(v time.Time) *HcmPerTermCreate {
+	_c.mutation.SetPlannedUntil(v)
+	return _c
+}
+
+// SetNillablePlannedUntil sets the "planned_until" field if the given value is not nil.
+func (_c *HcmPerTermCreate) SetNillablePlannedUntil(v *time.Time) *HcmPerTermCreate {
+	if v != nil {
+		_c.SetPlannedUntil(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmPerTermCreate) SetID(v int64) *HcmPerTermCreate {
 	_c.mutation.SetID(v)
@@ -303,6 +317,10 @@ func (_c *HcmPerTermCreate) createSpec() (*HcmPerTerm, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ReplacedBy(); ok {
 		_spec.SetField(hcmperterm.FieldReplacedBy, field.TypeInt64, value)
 		_node.ReplacedBy = &value
+	}
+	if value, ok := _c.mutation.PlannedUntil(); ok {
+		_spec.SetField(hcmperterm.FieldPlannedUntil, field.TypeTime, value)
+		_node.PlannedUntil = &value
 	}
 	return _node, _spec
 }

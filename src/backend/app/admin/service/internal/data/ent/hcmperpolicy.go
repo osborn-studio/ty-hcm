@@ -39,7 +39,21 @@ type HcmPerPolicy struct {
 	// 核准依据
 	ApprovalRef string `json:"approval_ref,omitempty"`
 	// 规则版本摘要
-	Digest       string `json:"digest,omitempty"`
+	Digest string `json:"digest,omitempty"`
+	// 规则状态版本
+	Version int64 `json:"version,omitempty"`
+	// 后继政策
+	ClosedBy *int64 `json:"closed_by,omitempty"`
+	// 规则核准状态
+	State string `json:"state,omitempty"`
+	// 制单人绑定
+	MakerBindingID *int64 `json:"maker_binding_id,omitempty"`
+	// 核准人绑定
+	CheckerBindingID *int64 `json:"checker_binding_id,omitempty"`
+	// 核准或拒绝时刻
+	DecisionAt *time.Time `json:"decision_at,omitempty"`
+	// 作废时刻
+	VoidedAt     *time.Time `json:"voided_at,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -50,11 +64,11 @@ func (*HcmPerPolicy) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case hcmperpolicy.FieldSpec:
 			values[i] = new([]byte)
-		case hcmperpolicy.FieldID, hcmperpolicy.FieldTenantID, hcmperpolicy.FieldRevisionNo:
+		case hcmperpolicy.FieldID, hcmperpolicy.FieldTenantID, hcmperpolicy.FieldRevisionNo, hcmperpolicy.FieldVersion, hcmperpolicy.FieldClosedBy, hcmperpolicy.FieldMakerBindingID, hcmperpolicy.FieldCheckerBindingID:
 			values[i] = new(sql.NullInt64)
-		case hcmperpolicy.FieldKind, hcmperpolicy.FieldPolicyKey, hcmperpolicy.FieldApprovalRef, hcmperpolicy.FieldDigest:
+		case hcmperpolicy.FieldKind, hcmperpolicy.FieldPolicyKey, hcmperpolicy.FieldApprovalRef, hcmperpolicy.FieldDigest, hcmperpolicy.FieldState:
 			values[i] = new(sql.NullString)
-		case hcmperpolicy.FieldCreatedAt, hcmperpolicy.FieldValidFrom, hcmperpolicy.FieldValidUntil:
+		case hcmperpolicy.FieldCreatedAt, hcmperpolicy.FieldValidFrom, hcmperpolicy.FieldValidUntil, hcmperpolicy.FieldDecisionAt, hcmperpolicy.FieldVoidedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -140,6 +154,53 @@ func (_m *HcmPerPolicy) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Digest = value.String
 			}
+		case hcmperpolicy.FieldVersion:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field version", values[i])
+			} else if value.Valid {
+				_m.Version = value.Int64
+			}
+		case hcmperpolicy.FieldClosedBy:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field closed_by", values[i])
+			} else if value.Valid {
+				_m.ClosedBy = new(int64)
+				*_m.ClosedBy = value.Int64
+			}
+		case hcmperpolicy.FieldState:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field state", values[i])
+			} else if value.Valid {
+				_m.State = value.String
+			}
+		case hcmperpolicy.FieldMakerBindingID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field maker_binding_id", values[i])
+			} else if value.Valid {
+				_m.MakerBindingID = new(int64)
+				*_m.MakerBindingID = value.Int64
+			}
+		case hcmperpolicy.FieldCheckerBindingID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field checker_binding_id", values[i])
+			} else if value.Valid {
+				_m.CheckerBindingID = new(int64)
+				*_m.CheckerBindingID = value.Int64
+			}
+		case hcmperpolicy.FieldDecisionAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field decision_at", values[i])
+			} else if value.Valid {
+				_m.DecisionAt = new(time.Time)
+				*_m.DecisionAt = value.Time
+			}
+		case hcmperpolicy.FieldVoidedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field voided_at", values[i])
+			} else if value.Valid {
+				_m.VoidedAt = new(time.Time)
+				*_m.VoidedAt = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -207,6 +268,37 @@ func (_m *HcmPerPolicy) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("digest=")
 	builder.WriteString(_m.Digest)
+	builder.WriteString(", ")
+	builder.WriteString("version=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Version))
+	builder.WriteString(", ")
+	if v := _m.ClosedBy; v != nil {
+		builder.WriteString("closed_by=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("state=")
+	builder.WriteString(_m.State)
+	builder.WriteString(", ")
+	if v := _m.MakerBindingID; v != nil {
+		builder.WriteString("maker_binding_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.CheckerBindingID; v != nil {
+		builder.WriteString("checker_binding_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.DecisionAt; v != nil {
+		builder.WriteString("decision_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.VoidedAt; v != nil {
+		builder.WriteString("voided_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

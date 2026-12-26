@@ -67,7 +67,15 @@ type HcmPerSegment struct {
 	// 核准凭证
 	ProofRef string `json:"proof_ref,omitempty"`
 	// 替代修订
-	ReplacedBy   *int64 `json:"replaced_by,omitempty"`
+	ReplacedBy *int64 `json:"replaced_by,omitempty"`
+	// 归属部门
+	DepartmentID *int64 `json:"department_id,omitempty"`
+	// 主管人员
+	SupervisorID *int64 `json:"supervisor_id,omitempty"`
+	// 是否免占名额
+	SeatExempt bool `json:"seat_exempt,omitempty"`
+	// 免占说明引用
+	ExemptRef    *int64 `json:"exempt_ref,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -76,7 +84,9 @@ func (*HcmPerSegment) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case hcmpersegment.FieldID, hcmpersegment.FieldTenantID, hcmpersegment.FieldOriginBookID, hcmpersegment.FieldRevisionID, hcmpersegment.FieldVersion, hcmpersegment.FieldEmploymentID, hcmpersegment.FieldParentID, hcmpersegment.FieldOrgID, hcmpersegment.FieldReplacedBy:
+		case hcmpersegment.FieldSeatExempt:
+			values[i] = new(sql.NullBool)
+		case hcmpersegment.FieldID, hcmpersegment.FieldTenantID, hcmpersegment.FieldOriginBookID, hcmpersegment.FieldRevisionID, hcmpersegment.FieldVersion, hcmpersegment.FieldEmploymentID, hcmpersegment.FieldParentID, hcmpersegment.FieldOrgID, hcmpersegment.FieldReplacedBy, hcmpersegment.FieldDepartmentID, hcmpersegment.FieldSupervisorID, hcmpersegment.FieldExemptRef:
 			values[i] = new(sql.NullInt64)
 		case hcmpersegment.FieldSegmentNo, hcmpersegment.FieldKind, hcmpersegment.FieldWorksiteKey, hcmpersegment.FieldSiteZone, hcmpersegment.FieldPositionKey, hcmpersegment.FieldShareKey, hcmpersegment.FieldFte, hcmpersegment.FieldQuotaKey, hcmpersegment.FieldOccupancyKey, hcmpersegment.FieldPayGroup, hcmpersegment.FieldPayorKey, hcmpersegment.FieldCurrency, hcmpersegment.FieldProofRef:
 			values[i] = new(sql.NullString)
@@ -256,6 +266,33 @@ func (_m *HcmPerSegment) assignValues(columns []string, values []any) error {
 				_m.ReplacedBy = new(int64)
 				*_m.ReplacedBy = value.Int64
 			}
+		case hcmpersegment.FieldDepartmentID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field department_id", values[i])
+			} else if value.Valid {
+				_m.DepartmentID = new(int64)
+				*_m.DepartmentID = value.Int64
+			}
+		case hcmpersegment.FieldSupervisorID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field supervisor_id", values[i])
+			} else if value.Valid {
+				_m.SupervisorID = new(int64)
+				*_m.SupervisorID = value.Int64
+			}
+		case hcmpersegment.FieldSeatExempt:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field seat_exempt", values[i])
+			} else if value.Valid {
+				_m.SeatExempt = value.Bool
+			}
+		case hcmpersegment.FieldExemptRef:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field exempt_ref", values[i])
+			} else if value.Valid {
+				_m.ExemptRef = new(int64)
+				*_m.ExemptRef = value.Int64
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -370,6 +407,24 @@ func (_m *HcmPerSegment) String() string {
 	builder.WriteString(", ")
 	if v := _m.ReplacedBy; v != nil {
 		builder.WriteString("replaced_by=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.DepartmentID; v != nil {
+		builder.WriteString("department_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.SupervisorID; v != nil {
+		builder.WriteString("supervisor_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("seat_exempt=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SeatExempt))
+	builder.WriteString(", ")
+	if v := _m.ExemptRef; v != nil {
+		builder.WriteString("exempt_ref=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')

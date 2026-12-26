@@ -150,6 +150,20 @@ func (_c *HcmPerEmploymentCreate) SetLastEventID(v int64) *HcmPerEmploymentCreat
 	return _c
 }
 
+// SetHiredOn sets the "hired_on" field.
+func (_c *HcmPerEmploymentCreate) SetHiredOn(v time.Time) *HcmPerEmploymentCreate {
+	_c.mutation.SetHiredOn(v)
+	return _c
+}
+
+// SetNillableHiredOn sets the "hired_on" field if the given value is not nil.
+func (_c *HcmPerEmploymentCreate) SetNillableHiredOn(v *time.Time) *HcmPerEmploymentCreate {
+	if v != nil {
+		_c.SetHiredOn(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmPerEmploymentCreate) SetID(v int64) *HcmPerEmploymentCreate {
 	_c.mutation.SetID(v)
@@ -391,6 +405,10 @@ func (_c *HcmPerEmploymentCreate) createSpec() (*HcmPerEmployment, *sqlgraph.Cre
 	if value, ok := _c.mutation.LastEventID(); ok {
 		_spec.SetField(hcmperemployment.FieldLastEventID, field.TypeInt64, value)
 		_node.LastEventID = value
+	}
+	if value, ok := _c.mutation.HiredOn(); ok {
+		_spec.SetField(hcmperemployment.FieldHiredOn, field.TypeTime, value)
+		_node.HiredOn = &value
 	}
 	return _node, _spec
 }
