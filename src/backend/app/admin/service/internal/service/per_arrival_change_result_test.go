@@ -15,7 +15,8 @@ func changeProgress() ArrivalProgress {
 	v.Change = "APPROVED"
 	a := DateAmendment{Original: v.Key, Revision: 17, Day: v.Fact.Actual, Kind: "ACTUAL", Signed: v.Inspection}
 	r := DateReceipt{Revision: 17, Execution: 21, Generation: 1, State: "READY"}
-	return ArrivalProgress{Current: v, Change: a, Receipt: r, Instruction: DateInstruction{Execution: 21, Generation: 1}, ExtraHeld: true, Signer: g}
+	held := []orgfacts.Period{{From: a.Day, Until: a.Original.Day}}
+	return ArrivalProgress{Current: v, Change: a, Receipt: r, Instruction: DateInstruction{Execution: 21, Generation: 1}, HoldsChecked: true, ExtraHeld: held, Signer: g}
 }
 
 // appliedChange 已有改期成功回执和新代，尚未尝试原入职执行。
@@ -82,10 +83,10 @@ func TestPER0041Return(t *testing.T) {
 		got := p.Decide()
 		require.Equal(t, "REINSPECT", got.Action)
 		require.Equal(t, p.Change.Original, got.Effective)
-		require.Equal(t, orgfacts.Period{From: p.Change.Day, Until: p.Change.Original.Day}, got.ReturnExtra)
+		require.Equal(t, []orgfacts.Period{{From: p.Change.Day, Until: p.Change.Original.Day}}, got.ReturnExtra)
 		require.True(t, got.Invalidate)
 		// 连点或已退不重退。
-		p.ExtraHeld = false
+		p.ExtraHeld = nil
 		require.Empty(t, p.Decide().ReturnExtra)
 		require.Equal(t, "PRESENT", p.Current.Fact.State)
 	}

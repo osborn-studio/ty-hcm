@@ -61,7 +61,8 @@ func (v ArrivalCase) pendingProposal() string {
 	if v.Review.Answer.State != "" || v.Review.ArrivalIssue || !v.Review.DuplicateClear {
 		return "DENY"
 	}
-	return ""
+	// 已查明的号尽先登记受阻，等待重核不能当作号尽。
+	return v.numberStep("")
 }
 
 // submission 计划改期不形成原执行受阻，已到按实际查验和真实日核定。

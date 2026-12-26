@@ -2,7 +2,9 @@
 package service
 
 import (
+	"cmp"
 	"math"
+	"slices"
 
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -36,23 +38,24 @@ type DateReceipt struct {
 
 // ArrivalProgress 两步结果在同一企业锁内按指令读取。原批准复核包括本次批准链。
 type ArrivalProgress struct {
-	Current     ArrivalCase     // 当前有效原单及入职执行状态
-	Change      DateAmendment   // 关联的改期
-	Instruction DateInstruction // 改期已存指令
-	Receipt     DateReceipt     // 改期结果
-	Signer      ArrivalGrant    // 当前重查的原亲验人资格
-	ExtraHeld   bool            // 本改期是否仍有未退的新增编制
-	EntryProof  int64           // 原入职的受阻或最终回执
+	Current      ArrivalCase       // 当前有效原单及入职执行状态
+	Change       DateAmendment     // 关联的改期
+	Instruction  DateInstruction   // 改期已存指令
+	Receipt      DateReceipt       // 改期结果
+	Signer       ArrivalGrant      // 当前重查的原亲验人资格
+	HoldsChecked bool              // 已在当前锁内按本次改期核清未退占用
+	ExtraHeld    []orgfacts.Period // 本次改期仍占的各段新增日期
+	EntryProof   int64             // 原入职的受阻或最终回执
 }
 
 // ArrivalRoute 提供处理目标，只有退回或核清终止的改期才计算新增退还范围。
 type ArrivalRoute struct {
-	Action      string          // 仅回查、继续改期、等待查验或按新代办理
-	Execution   int64           // 回查执行号
-	Generation  int64           // 回查指令代
-	Effective   ArrivalKey      // 当前有效日与原执行
-	Invalidate  bool            // 原亲验追加失效记录，保留报到
-	ReturnExtra orgfacts.Period // 原单所占日期绝不在此退还
+	Action      string            // 仅回查、继续改期、等待查验或按新代办理
+	Execution   int64             // 回查执行号
+	Generation  int64             // 回查指令代
+	Effective   ArrivalKey        // 当前有效日与原执行
+	Invalidate  bool              // 原亲验追加失效记录，保留报到
+	ReturnExtra []orgfacts.Period // 原单所占日期绝不在此退还
 }
 
 // Decide 先核改期，再核原执行。任一在途时只能按同一指令回查。
@@ -142,7 +145,7 @@ func (p ArrivalProgress) beforeWrite() ArrivalRoute {
 	case "READY":
 		// 已批未落实也要核原查验，不能等写入新日以后才发现换绑。
 		if v.Approved && v.Change == "APPROVED" && v.Execution == "READY" && p.readyToChange() {
-			return ArrivalRoute{Action: "APPLY_CHANGE", Effective: v.Key}
+			return ArrivalRoute{Action: v.numberStep("APPLY_CHANGE"), Effective: v.Key}
 		}
 	}
 	return ArrivalRoute{Action: "WAIT"}
@@ -154,18 +157,37 @@ func (p ArrivalProgress) reverted() ArrivalRoute {
 	if r.Proof <= 0 || (r.State == "TERMINATED" || r.State == "APPROVAL_TERMINATED") && r.Decision <= 0 {
 		return ArrivalRoute{Action: "WAIT"}
 	}
-	out := ArrivalRoute{Action: "REINSPECT", Effective: a.Original, Invalidate: a.Kind == "ACTUAL"}
+	out := p.releaseWindow()
+	if out.Action != "" {
+		return out
+	}
+	// 余量查清后才决定是否重新查验。
+	out.Action, out.Invalidate = "REINSPECT", a.Kind == "ACTUAL"
 	if p.Current.noVisit() {
 		out.Action = "PENDING_ARRIVAL"
 	}
 	if p.Current.Execution == "BLOCKED" {
 		out.Action = "BLOCKED_ENTRY"
 	}
-	// 只退仍占用的增量，没有保留或已经退过不再操作。
-	if p.ExtraHeld && a.Day < a.Original.Day {
-		out.ReturnExtra = orgfacts.Period{From: a.Day, Until: a.Original.Day}
-	}
 	return out
+}
+
+// releaseWindow 核清并校验每一段剩余占用，不允许推算整段，也不修改原快照。
+func (p ArrivalProgress) releaseWindow() ArrivalRoute {
+	if !p.HoldsChecked {
+		return ArrivalRoute{Action: "QUERY_HOLDS", Effective: p.Change.Original}
+	}
+	rows := slices.Clone(p.ExtraHeld)
+	slices.SortFunc(rows, func(a, b orgfacts.Period) int { return cmp.Compare(a.From, b.From) })
+	// 相邻允许，在上一段结束前又起一段或超过原计划首日均拒绝。
+	start := p.Change.Day
+	for _, row := range rows {
+		if _, err := per.InclusiveLast(row); err != nil || row.From < start || row.Until > p.Change.Original.Day {
+			return ArrivalRoute{Action: "STALE"}
+		}
+		start = row.Until
+	}
+	return ArrivalRoute{Effective: p.Change.Original, ReturnExtra: rows}
 }
 
 // afterWrite 原入职失败也按当前新日处置，整单独立终止资格交 0043 判定。
@@ -203,7 +225,7 @@ func (p ArrivalProgress) entryStep() string {
 	}
 	// 新日已落实时，用原亲验继续，不能补签一份确认。
 	if p.readyToChange() {
-		return "AUTO_ENTRY"
+		return v.numberStep("AUTO_ENTRY")
 	}
 	return "WAIT"
 }
