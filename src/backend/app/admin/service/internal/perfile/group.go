@@ -112,3 +112,89 @@ func hashValue(value any) string {
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(raw))
 }
+
+// ImportIdentity 由登记、本人和公司原号批量核实，账套取真实工作。
+type ImportIdentity struct {
+	Subject string // 已核人员或登记的稳定主体
+	Company string // 已核公司键
+	RegKey  string // 新人企业登记号
+	StaffNo string // 名单原工号
+	Book    int64  // 实际业务账套
+}
+
+// Origin 改错前后同一行由业务键回指，登记号不绑定物理行。
+func (v ImportIdentity) Origin(tenant int64) string {
+	if v.RegKey != "" {
+		return hashValue([]any{"REG", tenant, v.RegKey})
+	}
+	return hashValue([]any{"STAFF", tenant, v.Company, v.StaffNo})
+}
+
+// matches 复核服务器结论与本次上传行，未知模板绝不降级。
+func (v ImportIdentity) matches(l ImportLayout, row Row) bool {
+	if v.Book <= 0 || v.Subject == "" || v.Company == "" || v.Company != row.Values["公司"] {
+		return false
+	}
+	switch l {
+	case HireLayout:
+		return v.StaffNo == "" && v.RegKey != "" && v.RegKey == row.Values["入职登记号"]
+	case OpeningLayout:
+		return v.RegKey == "" && v.StaffNo != "" && v.StaffNo == row.Values["原工号"]
+	}
+	return false
+}
+
+// Bind 预检后按企业登记或核实的同一人员成组。保留坏行以阻止默认整批提交。
+func (l ImportLayout) Bind(tenant int64, rows []Row, facts map[int]ImportIdentity) ([]Group, error) {
+	if tenant < 1 || len(rows) < 1 || len(rows) > MaxRows || l.columns() == nil {
+		return nil, ErrFormat
+	}
+	seen := map[int]bool{}
+	buckets := map[string][]Row{}
+	for _, r := range rows {
+		if r.Line < 2 || seen[r.Line] || r.Tab != string(l) {
+			return nil, ErrFormat
+		}
+		seen[r.Line] = true
+		// 只有已有错误的行可以没有核实依据，不能将其改判为新人员。
+		key := l.groupKey(tenant, r, facts[r.Line])
+		if key == "" {
+			return nil, ErrFormat
+		}
+		buckets[key] = append(buckets[key], r)
+	}
+	return boundGroups(buckets, facts), nil
+}
+
+// boundGroups 沿用原组排序，追加跨账套核实依据。
+func boundGroups(buckets map[string][]Row, facts map[int]ImportIdentity) []Group {
+	groups := sortedGroups(buckets)
+	for i := range groups {
+		groups[i].routeDigest(facts)
+	}
+	return groups
+}
+
+// groupKey 未能核实且已有问题的行仅作报告，能识别人组时仍阻断整组。
+func (l ImportLayout) groupKey(tenant int64, r Row, v ImportIdentity) string {
+	if !v.matches(l, r) && len(r.Issues) == 0 {
+		return ""
+	}
+	if l == HireLayout && r.Values["入职登记号"] != "" {
+		return hashValue([]any{"REG", tenant, r.Values["入职登记号"]})
+	}
+	if l == OpeningLayout && v.Subject != "" {
+		return hashValue([]any{"OPENING", tenant, v.Subject})
+	}
+	return hashValue([]any{"UNVERIFIED", tenant, r.Sum()})
+}
+
+// routeDigest 逐行签入已核本人和实际业务账套，仍与文件行号无关。
+func (g *Group) routeDigest(facts map[int]ImportIdentity) {
+	parts := make([]string, len(g.Rows))
+	for i, r := range g.Rows {
+		parts[i] = hashValue([]any{r.Sum(), facts[r.Line]})
+	}
+	slices.Sort(parts)
+	g.Digest = hashValue([]any{g.Digest, parts})
+}
