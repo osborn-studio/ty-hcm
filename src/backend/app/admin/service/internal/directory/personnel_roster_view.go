@@ -10,7 +10,7 @@ import (
 )
 
 // project 先核对授权和期间，再做筛选、投影与计数。
-func (x *rosterSession) project(f rosterFact, p rosterPermit, span orgfacts.Period) error {
+func (x *rosterSession) project(f rosterFact, p rosterProjection, span orgfacts.Period) error {
 	r := proto.Clone(f.raw).(*api.PersonnelRosterItem)
 	var err error
 	if r.Department, err = x.department(f.org, span.From); err != nil {
@@ -27,15 +27,15 @@ func (x *rosterSession) project(f rosterFact, p rosterPermit, span orgfacts.Peri
 			return nil
 		}
 	}
-	x.addVisibleShare(f, p, span)
+	x.addVisibleShare(f, p.single(x.query), span)
 	x.line(r, f, p, values[x.query.OrderBy])
 	return nil
 }
 
 // line 同一段的多个授权不可重复计数。
-func (x *rosterSession) line(r *api.PersonnelRosterItem, f rosterFact, p rosterPermit, order string) {
+func (x *rosterSession) line(r *api.PersonnelRosterItem, f rosterFact, p rosterProjection, order string) {
 	r.Key = rosterSeal("line", x.identity, r.SegmentNo, r.CaseId, r.RevisionNo)
-	line := &rosterLine{output: r, person: f.person, permit: p, primary: f.primary, currentOrg: f.currentOrg, group: r.PayGroup, day: r.First}
+	line := &rosterLine{output: r, person: f.person, view: p, permit: p.single(x.query), primary: f.primary, currentOrg: f.currentOrg, group: r.PayGroup, day: r.First}
 	line.item = per.RosterItem{Key: r.Key, Store: r.Store, Sort: order}
 	if f.person != nil {
 		line.item.Person, line.item.Employment, line.item.Segment = r.PersonNo, r.EmploymentNo, r.SegmentNo
@@ -43,15 +43,15 @@ func (x *rosterSession) line(r *api.PersonnelRosterItem, f rosterFact, p rosterP
 	x.collect(line)
 }
 
-// collect 多个可见交集稳定选取最早命中，不能合并不同授权字段。
+// collect 同一段只计一次，按最早可见期间展示，同日优先采用本账主核算。
 func (x *rosterSession) collect(line *rosterLine) {
 	r := line.output
 	x.sources = append(x.sources, orgDigest(r))
 	old := x.rows[r.Key]
-	if old != nil && (old.day < line.day || old.day == line.day && orgDigest(old.permit) <= orgDigest(line.permit)) {
+	if old != nil && (old.day < line.day || old.day == line.day && (old.primary || !line.primary)) {
 		return
 	}
-	line.permit.mask(r)
+	line.view.mask(r)
 	x.rows[r.Key] = line
 }
 
@@ -62,7 +62,7 @@ func rosterValues(r *api.PersonnelRosterItem) map[string]string {
 }
 
 // mask 每个字段均独立按获准的用途投影，禁止直出内部摘要。
-func (p rosterPermit) mask(r *api.PersonnelRosterItem) {
+func (p rosterProjection) mask(r *api.PersonnelRosterItem) {
 	fields := map[string]*string{"name": &r.Name, "personNo": &r.PersonNo, "staffNo": &r.StaffNo, "company": &r.Company,
 		"store": &r.Store, "department": &r.Department, "payGroup": &r.PayGroup, "relation": &r.Relation, "status": &r.Status,
 		"employmentNo": &r.EmploymentNo, "segmentNo": &r.SegmentNo, "position": &r.Position, "note": &r.Note}

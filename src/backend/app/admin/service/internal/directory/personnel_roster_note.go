@@ -48,8 +48,8 @@ func (x *rosterSession) noteTarget(key string) (*rosterLine, error) {
 	if !line.primary || line.person == nil || line.currentOrg == 0 || rosterState(x.query.View) != "ACTIVE" {
 		return nil, roles.ErrForbidden
 	}
-	// 旧字段只对原名册动作保留，不由新增查阅动作推导旧备注资格。
-	if line.permit.Action != "roster" || x.query.Day == "" || x.query.Day > x.access.q.Date {
+	// 备注由上方独立写授权核准，实际观察日与当前主核算仍需复查。
+	if x.query.Day == "" || x.query.Day > x.access.q.Date {
 		return nil, roles.ErrForbidden
 	}
 	return line, x.noteBook(line.currentOrg)
@@ -110,7 +110,7 @@ func (line *rosterLine) noteReply(row *ent.HcmPerPerson) *api.PersonnelRosterIte
 	out := line.output
 	out.Version, out.Note = fmt.Sprint(row.Version), ""
 	if row.Note != nil {
-		out.Note = perstore.RosterField(*row.Note, line.permit.mode("note"))
+		out.Note = perstore.RosterField(*row.Note, line.view.mode("note"))
 	}
 	return out
 }

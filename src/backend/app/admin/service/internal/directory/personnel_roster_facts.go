@@ -184,22 +184,37 @@ func (f *rosterFacts) receipts(tenant int64, ids []int64) error {
 	return nil
 }
 
-// emit 缺失必要依赖应返回失败，不可用旧值补齐。
+// emit 只对本行有查阅与查询资格的期间核对生效凭据，避免以错误暴露隐藏段。
 func (f *rosterFacts) emit(s *ent.HcmPerSegment) error {
-	j, r, e := f.jobs[s.EmploymentID], f.revisions[s.RevisionID], f.effects[s.RevisionID]
-	if j == nil || r == nil || e == nil || r.BookID != s.OriginBookID || e.BookID != r.BookID {
+	j := f.jobs[s.EmploymentID]
+	if j == nil || f.people[j.PersonID] == nil {
 		return roles.ErrConflict
 	}
 	p := f.people[j.PersonID]
-	if p == nil || p.State != "ACTIVE" {
-		return roles.ErrConflict
-	}
-	// 截止边界由观察口径决定。
 	span, ok := f.observation(s, j)
-	if !ok {
+	if !ok || !f.queryable(s, p, span) {
 		return nil
 	}
+	// 获准查阅的记录仍须有同账套完整来源，不能用历史值补齐。
+	r, e := f.revisions[s.RevisionID], f.effects[s.RevisionID]
+	if p.State != "ACTIVE" || r == nil || e == nil || r.BookID != s.OriginBookID || e.BookID != r.BookID {
+		return roles.ErrConflict
+	}
 	return f.emitPeriod(s, j, p, span)
+}
+
+// queryable 先核验本段真实归属，不读待筛选的原文，工号、状态切片后再次按交集判定。
+func (f *rosterFacts) queryable(s *ent.HcmPerSegment, p *ent.HcmPerPerson, span orgfacts.Period) bool {
+	raw := &api.PersonnelRosterItem{Store: fmt.Sprint(s.OrgID), PayGroup: s.PayGroup}
+	fact := rosterFact{raw: raw, person: p, span: span, assignment: orgfacts.Assignment{Kind: s.Kind}}
+	readers, bounds := f.observationReaders(fact)
+	for i := 1; i < len(bounds); i++ {
+		view := readers.covering(orgfacts.Period{From: bounds[i-1], Until: bounds[i]})
+		if len(view) > 0 && view.canQuery(f.query) {
+			return true
+		}
+	}
+	return false
 }
 
 // emitPeriod 不在其他账套投影原单引用。

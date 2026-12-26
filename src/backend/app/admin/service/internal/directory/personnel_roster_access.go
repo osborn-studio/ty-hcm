@@ -1,4 +1,4 @@
-// 名册当前授权与业务观察期分开判定，不跨授权拼接字段。
+// 名册每份授权独立核准，仅同一任职、门店和有效期间的查阅职责可以逐字段取并集。
 package directory
 
 import (
@@ -51,20 +51,16 @@ func (r personnelRead) rosterPermits(q *api.PersonnelRosterQuery) ([]rosterPermi
 	return validatePermits(list, q)
 }
 
-// validatePermits 所有可能命中的门店都要具备筛选和排序原文权。
+// validatePermits 查询前只判断功能和列是否开放，不用隐藏行决定是否返回拒绝。
 func validatePermits(list []rosterPermit, q *api.PersonnelRosterQuery) ([]rosterPermit, error) {
-	read := false
+	var readers rosterProjection
 	for _, p := range list {
-		if !rosterReader(p.Action) {
-			continue
+		if rosterReader(p.Action) {
+			readers = append(readers, p)
 		}
-		if !p.canQuery(q) {
-			return nil, roles.ErrForbidden
-		}
-		read = true
 	}
-	// 单独的备注授权不能用于读取。
-	if !read {
+	// 备注不能授予查阅资格。对象、组别和每一段观察期间还要重新检查各列。
+	if len(readers) == 0 || !readers.canQuery(q) {
 		return nil, roles.ErrForbidden
 	}
 	return list, nil
@@ -153,8 +149,8 @@ func rosterFilters(q *api.PersonnelRosterQuery) map[string]string {
 		"payGroup": q.PayGroup, "relation": q.Relation, "status": q.Status, "employmentNo": q.EmploymentNo, "segmentNo": q.SegmentNo}
 }
 
-// canQuery 列白名单与原文资格同时生效。
-func (p rosterPermit) canQuery(q *api.PersonnelRosterQuery) bool {
+// canQuery 白名单内每个查询列均须在当前可用的查阅职责中获准读取原文。
+func (p rosterProjection) canQuery(q *api.PersonnelRosterQuery) bool {
 	fields := rosterFilters(q)
 	if _, ok := fields[q.OrderBy]; q.OrderBy != "" && !ok {
 		return false

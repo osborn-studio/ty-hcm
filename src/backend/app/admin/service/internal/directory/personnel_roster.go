@@ -47,7 +47,8 @@ type rosterLine struct {
 	item       per.RosterItem           // 统计粒度和排序
 	output     *api.PersonnelRosterItem // 已脱敏结果
 	person     *ent.HcmPerPerson        // 备注更新目标
-	permit     rosterPermit             // 原始授权
+	permit     rosterPermit             // 单独覆盖本行查询的原授权，不能取合并结果。
+	view       rosterProjection         // 本行同一期间内获准展示的各份职责。
 	group      string                   // 独立工资组
 	primary    bool                     // 观察日的本账套主核算
 	currentOrg uint32                   // 业务今日仍然有效的主职门店，其余为零
