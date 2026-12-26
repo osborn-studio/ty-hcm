@@ -78,3 +78,19 @@ func checkDailyKeys(t *testing.T) {
 		t.Fatal("空编号")
 	}
 }
+
+// TestPER0038Bound 闰年可一次登记，跨日越界在逐日展开前整笔拒绝。
+func TestPER0038Bound(t *testing.T) {
+	s := originalSource()
+	span := orgfacts.Period{From: "2028-01-01", Until: "2029-01-01"}
+	days, err := s.Days(span, "America/New_York")
+	if err != nil || len(days) != 366 || days[365].Period != "D20281231" {
+		t.Fatal(len(days), err)
+	}
+	// 多一天应给出明确分段提示，不能截断返回。
+	span.Until = "2029-01-02"
+	days, err = s.Days(span, "America/New_York")
+	if len(days) != 0 || err == nil || err.Error() != "单次最多登记 366 天，请分段登记" {
+		t.Fatal(len(days), err)
+	}
+}

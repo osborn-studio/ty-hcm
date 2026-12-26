@@ -3,6 +3,7 @@ package perstore
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -61,11 +62,18 @@ func (s FollowupSource) Days(span orgfacts.Period, zone string) ([]FollowupDay, 
 	return splitFollowup(item, from, until)
 }
 
+// ErrFollowupSpan 在逐日分配内存前拒绝过大的日期范围。
+var ErrFollowupSpan = errors.New("单次最多登记 366 天，请分段登记")
+
 // splitFollowup 跨夏令时也不能漏日或把缺失零点归到前一天。
 func splitFollowup(item string, from, until time.Time) ([]FollowupDay, error) {
 	var days []FollowupDay
 	first := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
 	end := time.Date(until.Year(), until.Month(), until.Day(), 0, 0, 0, 0, time.UTC)
+	// 以自然日比较，跨夏令时或闰日不能按小时取整。
+	if end.After(first.AddDate(0, 0, 366)) {
+		return nil, ErrFollowupSpan
+	}
 	for d := first; d.Before(end); d = d.AddDate(0, 0, 1) {
 		// 按每一片的当地日回查，拒绝发生过整日跳变的时区。
 		local := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, from.Location())
