@@ -51,7 +51,7 @@ func TestPER0023Limits(t *testing.T) {
 
 // rejectEntryNames 在写库前拦截无效值。
 func rejectEntryNames(t *testing.T, tx *ent.Tx, in EntryAccount) {
-	for _, s := range []string{"", " ", strings.Repeat("名", 121), "名\x00", "\xff"} {
+	for _, s := range []string{"", " ", strings.Repeat("名", 121), "名\x00", "\xff", "姓\n名", "甲\u007f乙"} {
 		in.Name = s
 		_, err := CreatePending(sysContext(t), tx, in)
 		expect(t, err, ErrInvalid)

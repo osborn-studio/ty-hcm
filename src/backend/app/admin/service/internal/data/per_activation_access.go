@@ -9,6 +9,7 @@ import (
 	epoch "go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	entry "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 )
 
 // pendingEntries 一次锁定全部未失效关联，歧义时不签发。
@@ -35,11 +36,33 @@ func (a Activation) pendingEntries(ctx context.Context, tx *ent.Tx) ([]*ent.HcmP
 
 // verifySubjects 由原登记验证每张单属同一个已核主体。
 func (a Activation) verifySubjects(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerEntryAccess, ids []int64) error {
+	if err := a.checkMember(ctx, tx, rows[0].MemberID); err != nil {
+		return err
+	}
 	list, err := tx.HcmPerRegistration.Query().Where(reg.IDIn(ids...), reg.TenantID(int64(a.Tenant)), reg.SubjectKey(a.Subject),
 		reg.State("ACCEPTED"), reg.VerifiedRefNotNil(), reg.CaseIDNotNil()).Order(ent.Asc(reg.FieldID)).ForUpdate().All(ctx)
 	if err != nil {
 		return err
 	}
+	return verifyEntryCases(rows, list)
+}
+
+// checkMember 已换绑、停用或非本人主成员不得凭旧票签发或设密。
+func (a Activation) checkMember(ctx context.Context, tx *ent.Tx, member int64) error {
+	if member <= 0 || int64(uint32(member)) != member {
+		return accountwrite.ErrForbidden
+	}
+	o := EntryOwner{User: a.User, Member: uint32(member)}
+	if err := o.activeMember(ctx, tx, a.Tenant, a.At); err != nil {
+		return err
+	}
+	// 待激活专号不应存在其他活跃绑定。
+	rows, err := tx.HcmPersonBinding.Query().Where(binding.UserID(int64(a.User)), binding.EndedAtIsNil()).ForUpdate().IDs(ctx)
+	return entryProof(len(rows) == 0, err)
+}
+
+// verifyEntryCases 在内存中对齐原登记与访问来源。
+func verifyEntryCases(rows []*ent.HcmPerEntryAccess, list []*ent.HcmPerRegistration) error {
 	cases := make(map[int64]*ent.HcmPerRegistration, len(list))
 	for _, r := range list {
 		cases[r.ID] = r

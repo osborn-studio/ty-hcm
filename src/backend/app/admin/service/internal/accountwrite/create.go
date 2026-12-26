@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	crudViewer "github.com/tx7do/go-crud/viewer"
@@ -74,7 +75,7 @@ func createInputOK(tx *ent.Tx, in Input) bool {
 	limit, credentialOK := 64, in.Action == "CREATE" && bcryptOK(in.PasswordHash)
 	// 仅专用入口能够构造此分支，普通 Apply 仍须满足散列要求。
 	if in.Action == "ENTRY_PENDING" {
-		limit, credentialOK = 120, in.PasswordHash == ""
+		limit, credentialOK = 120, in.PasswordHash == "" && strings.IndexFunc(in.Realname, unicode.IsControl) < 0
 	}
 	nameOK := strings.TrimSpace(in.Realname) == in.Realname && in.Realname != "" &&
 		utf8.ValidString(in.Realname) && !strings.ContainsRune(in.Realname, 0) && utf8.RuneCountInString(in.Realname) <= limit

@@ -72,14 +72,22 @@ func (in EntryRegistration) accountState(ctx context.Context, tx *ent.Tx, e *ent
 // checkOwner 任何错误都不能退回到新建账号。
 func (in EntryRegistration) checkOwner(ctx context.Context, tx *ent.Tx) error {
 	o := in.Owner
-	live, err := tx.Membership.Query().Where(m.ID(o.Member), m.UserID(o.User), m.TenantID(in.Tenant), m.IsPrimary(true),
-		m.DeletedAtIsNil(), m.StatusEQ(m.StatusActive), m.Or(m.StartAtIsNil(), m.StartAtLTE(in.At)), m.Or(m.EndAtIsNil(), m.EndAtGT(in.At))).Exist(ctx)
-	if err = entryProof(live, err); err != nil {
+	if err := o.activeMember(ctx, tx, in.Tenant, in.At); err != nil {
 		return err
 	}
 	// 同一人的已核身份必须与发单时锁定的原绑定一致。
 	return entryProof(tx.HcmPersonBinding.Query().Where(binding.ID(o.Binding), binding.UserID(int64(o.User)), binding.PersonKey(in.Subject),
 		binding.BoundAtLTE(in.At), binding.EndedAtIsNil()).Exist(ctx))
+}
+
+// activeMember 受理、签发和消费都锁定本人有效主成员。
+func (o EntryOwner) activeMember(ctx context.Context, tx *ent.Tx, tenant uint32, at time.Time) error {
+	_, err := tx.Membership.Query().Where(m.ID(o.Member), m.UserID(o.User), m.TenantID(tenant), m.IsPrimary(true),
+		m.DeletedAtIsNil(), m.StatusEQ(m.StatusActive), m.Or(m.StartAtIsNil(), m.StartAtLTE(at)), m.Or(m.EndAtIsNil(), m.EndAtGT(at))).ForUpdate().OnlyID(ctx)
+	if ent.IsNotFound(err) {
+		return accountwrite.ErrForbidden
+	}
+	return err
 }
 
 // entryProof 区分系统故障与核实依据不足。
