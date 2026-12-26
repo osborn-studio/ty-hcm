@@ -15,8 +15,8 @@ import (
 
 // withoutActions7 仅在传入的表副本中还原交接表并排除本卡八表。
 func withoutActions7(tables []*schema.Table) []*schema.Table {
-	// 所有早期目录均以原来的三列唯一键为起点。
-	restoreSeatKey(tables)
+	// 所有早期目录均以原来的三列唯一键和未增加密钥查版索引的模型为起点。
+	restoreCompatibleIndexes(tables)
 	trimActionColumns7(tables)
 	added := actionColumns7()
 	return slices.DeleteFunc(tables, func(table *schema.Table) bool {

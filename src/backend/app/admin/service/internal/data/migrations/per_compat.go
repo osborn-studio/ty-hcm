@@ -1,8 +1,10 @@
-// 目标 Ent 只保留切片唯一键。扩展阶段从独立副本还原旧键，不改进程共享元数据。
+// 兼容扩展从独立副本还原旧索引，不改生成模型的共享元数据。
 package migrations
 
 import (
 	"context"
+	"slices"
+
 	"entgo.io/ent/dialect/sql/schema"
 	"go-wind-admin/app/admin/service/internal/data/ent/migrate"
 )
@@ -13,19 +15,39 @@ func CreatePERCompatible(ctx context.Context, sc *migrate.Schema, opts ...schema
 	if err != nil {
 		return err
 	}
-	if !restoreSeatKey(tables) {
+	if !restoreCompatibleIndexes(tables) {
 		return errPERGate
 	}
 	return migrate.Create(ctx, sc, tables, opts...)
 }
 
-// restoreSeatKey 只裁剪目标键的末列，生成定义漂移时拒绝继续。
-func restoreSeatKey(tables []*schema.Table) bool {
+// restoreCompatibleIndexes 兼容库只含三列席位键，查版索引留待受控升级。
+func restoreCompatibleIndexes(tables []*schema.Table) bool {
+	var seat, secret bool
 	for _, table := range tables {
-		if table.Name != "hcm_per_seat" {
+		switch table.Name {
+		case "hcm_per_seat":
+			seat = trimSeatIndex(table)
+		case "hcm_per_secret":
+			secret = trimSecretIndex(table)
+		}
+	}
+	return seat && secret
+}
+
+// trimSecretIndex 仅从独立副本移除本次查版索引，拒绝同名异义的模型。
+func trimSecretIndex(table *schema.Table) bool {
+	for i, idx := range table.Indexes {
+		if idx.Name != "ix_per_secret_key_version" {
 			continue
 		}
-		return trimSeatIndex(table)
+		// 旧索引顺序与定义都不改变。
+		c := idx.Columns
+		if idx.Unique || len(c) != 3 || c[0].Name != "tenant_id" || c[1].Name != "item" || c[2].Name != "key_version" {
+			return false
+		}
+		table.Indexes = slices.Delete(table.Indexes, i, i+1)
+		return true
 	}
 	return false
 }
