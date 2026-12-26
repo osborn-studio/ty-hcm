@@ -14,7 +14,7 @@ type RetentionClock struct {
 
 // RetentionDeadline 零值表示本份尚未起算或本工作的计时已撤销。
 type RetentionDeadline struct {
-	At time.Time // 到期当地零点
+	At time.Time // 到期日首个有效当地时刻
 }
 
 // Due 迟办按正式日期补算，不从实际确认时刻重新起算。
@@ -38,9 +38,9 @@ func (c RetentionClock) Application(a ApplicationEnd) (RetentionDeadline, error)
 	if err != nil {
 		return RetentionDeadline{}, err
 	}
-	// 单据结束次日为第一天，第三十一天零点到期。
+	// 单据结束次日为第一天，第三十一天开始时到期。
 	start := day.AddDate(0, 0, 1)
-	return c.period(start, start.AddDate(0, 0, 30))
+	return c.deadline(start.AddDate(0, 0, 30))
 }
 
 // first 对同份原件取最早的正式结束日，拒绝用新日掩盖不明旧日。
@@ -59,14 +59,38 @@ func (a ApplicationEnd) first() (time.Time, error) {
 	return day, nil
 }
 
-// period 先按公历求出两端日期，再分别求当地零点，不能平移固定小时数。
-func (c RetentionClock) period(start, due time.Time) (RetentionDeadline, error) {
-	span := orgfacts.Period{From: start.Format(time.DateOnly), Until: due.Format(time.DateOnly)}
-	_, at, err := PeriodBounds(span, c.Zone)
-	if err != nil {
-		return RetentionDeadline{}, err
+// deadline 计期只使用到期日，不要求起算日存在有效零点。
+func (c RetentionClock) deadline(due time.Time) (RetentionDeadline, error) {
+	if c.Zone == "" || c.Zone == "Local" || due.Year() > 9999 {
+		return RetentionDeadline{}, orgfacts.ErrInvalid
 	}
-	return RetentionDeadline{At: at}, nil
+	loc, err := time.LoadLocation(c.Zone)
+	if err != nil {
+		return RetentionDeadline{}, orgfacts.ErrInvalid
+	}
+	return firstRetentionInstant(due, loc)
+}
+
+// firstRetentionInstant 在目标公历日前后覆盖所有当地偏移，按时序取首个真实时刻。
+func firstRetentionInstant(day time.Time, loc *time.Location) (RetentionDeadline, error) {
+	for at := day.AddDate(0, 0, -1).In(loc); at.Before(day.AddDate(0, 0, 1)); {
+		_, offset := at.Zone()
+		_, end := at.ZoneBounds()
+		// 每个恒定偏移区间取当地零点与区间首时刻中较晚者，跳过不存在的时段。
+		first := day.Add(-time.Duration(offset) * time.Second).In(loc)
+		if first.Before(at) {
+			first = at
+		}
+		if (end.IsZero() || first.Before(end)) && first.Format(time.DateOnly) == day.Format(time.DateOnly) {
+			return RetentionDeadline{At: first}, nil
+		}
+		if end.IsZero() || !end.After(at) {
+			break
+		}
+		at = end
+	}
+	// 整个日期被跳过时不猜测一个其他日期。
+	return RetentionDeadline{}, orgfacts.ErrInvalid
 }
 
 // ExitCorrection 仅当更正实际办成时采用，办理时刻不参与到期计算。
@@ -84,7 +108,7 @@ func (c RetentionClock) Work(last string, change ExitCorrection) (RetentionDeadl
 	}
 	// 起算日与最后工作日必须分开计算。
 	start := day.AddDate(0, 0, 1)
-	return c.period(start, sixMonthsFrom(start))
+	return c.deadline(sixMonthsFrom(start))
 }
 
 // day 原日期须能核实，撤销不能同时延后，未生效的改期不参与计算。

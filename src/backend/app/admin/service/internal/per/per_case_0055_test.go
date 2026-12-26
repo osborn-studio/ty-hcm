@@ -16,7 +16,7 @@ func checkRetention(t *testing.T, got per.RetentionDeadline, err error, want str
 		t.Fatalf("期望 %s，实际 %v，错误 %v", want, got.At, err)
 	}
 	if got.Due(got.At.Add(-time.Nanosecond)) || !got.Due(got.At.UTC()) || !got.Due(got.At.AddDate(0, 0, 1)) {
-		t.Fatal("期限边界应当在当地零点切换")
+		t.Fatal("期限边界应当在到期日首个当地时刻切换")
 	}
 }
 
@@ -58,9 +58,9 @@ func TestPER0055Daylight(t *testing.T) {
 	}
 }
 
-// TestPER0055Invalid 拒绝不存在的公司零点及无法表示的业务日。
+// TestPER0055Invalid 拒绝整日不存在及无法表示的业务日期。
 func TestPER0055Invalid(t *testing.T) {
-	for zone, day := range map[string]string{"": "2026-12-01", "Local": "2026-12-01", "Bad/Zone": "2026-12-01", "UTC": "9999-12-01", "Pacific/Apia": "2011-11-29", "America/Sao_Paulo": "2018-10-04"} {
+	for zone, day := range map[string]string{"": "2026-12-01", "Local": "2026-12-01", "Bad/Zone": "2026-12-01", "UTC": "9999-12-01", "Pacific/Apia": "2011-11-29"} {
 		c := per.RetentionClock{Zone: zone}
 		got, err := c.Application(per.ApplicationEnd{Day: day, Final: true})
 		if err != orgfacts.ErrInvalid || !got.At.IsZero() {
@@ -143,4 +143,28 @@ func TestPER0055CorrectionGuard(t *testing.T) {
 	if d, e := c.Application(per.ApplicationEnd{FirstEnd: "不明", Day: "2026-11-30", Final: true}); e != orgfacts.ErrInvalid || !d.At.IsZero() {
 		t.Fatal("原结束日未核清")
 	}
+}
+
+// TestPER0055MidnightGap 南美两个时区在进入夏令时的日期从当地一点开始。
+func TestPER0055MidnightGap(t *testing.T) {
+	for _, v := range []struct{ zone, day, want string }{
+		{"America/Sao_Paulo", "2018-10-04", "2018-11-04T01:00:00-02:00"},
+		{"America/Santiago", "2019-08-08", "2019-09-08T01:00:00-03:00"},
+		// 只有起算日缺少零点，不影响正常到期日。
+		{"America/Sao_Paulo", "2018-11-03", "2018-12-04T00:00:00-02:00"},
+		{"America/Santiago", "2019-09-07", "2019-10-08T00:00:00-03:00"},
+	} {
+		c := per.RetentionClock{Zone: v.zone}
+		got, e := c.Application(per.ApplicationEnd{Day: v.day, Final: true})
+		checkRetention(t, got, e, v.want)
+	}
+}
+
+// TestPER0055WorkGap 六个自然月也只看实际到期日，不能从起算时分平移。
+func TestPER0055WorkGap(t *testing.T) {
+	c := per.RetentionClock{Zone: "America/Sao_Paulo"}
+	due, e := c.Work("2018-05-03", per.ExitCorrection{})
+	checkRetention(t, due, e, "2018-11-04T01:00:00-02:00")
+	due, e = c.Work("2018-11-03", per.ExitCorrection{})
+	checkRetention(t, due, e, "2019-05-04T00:00:00-03:00")
 }
