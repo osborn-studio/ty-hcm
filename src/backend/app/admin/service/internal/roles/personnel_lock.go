@@ -15,6 +15,11 @@ func LockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation
 	if a.UserID == 0 || a.TenantID == 0 {
 		return 0, ErrForbidden
 	}
+	return lockPersonnel(ctx, tx, a, op)
+}
+
+// lockPersonnel 人员与服务来源分别校验后共享同一段账号及企业锁。
+func lockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) (int64, error) {
 	ids, err := op.workAccounts(ctx, tx)
 	if err != nil {
 		return 0, err
@@ -36,6 +41,9 @@ func LockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation
 
 // lockIdentities 账号和创建时的登录名始终位于企业控制行之前。
 func (op AccountOperation) lockIdentities(ctx context.Context, tx *ent.Tx, a Actor, ids []uint32) error {
+	if a.UserID == 0 && op.Related == nil {
+		return nil
+	}
 	if err := lockAccounts(ctx, tx, a, ids...); err != nil {
 		return err
 	}
