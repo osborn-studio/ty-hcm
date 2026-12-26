@@ -113,7 +113,7 @@ func (q FollowupRequest) register(ctx context.Context, tx *ent.Tx, days []persto
 	if err != nil {
 		return nil, err
 	}
-	return plan.save(ctx, tx)
+	return plan.saveInOrder(ctx, tx)
 }
 
 // loadHistory 按最初来源而非后继修订回查全部版。
