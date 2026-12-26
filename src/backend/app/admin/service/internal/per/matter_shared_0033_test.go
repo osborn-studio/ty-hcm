@@ -3,9 +3,10 @@ package per
 
 import (
 	"errors"
-	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"slices"
 	"testing"
+
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
 // TestPER0033Shared 合拆查两根，共用修改只在送审及之后挡入职。
@@ -93,4 +94,21 @@ func TestPER0033RelatedActions(t *testing.T) {
 	}
 	entry.Stage = "UNKNOWN"
 	checkPair(t, entry, change, true)
+}
+
+// TestPER0033Finished 名单或恢复已办成后按实际工作核对，不再用原流程长期挡单。
+func TestPER0033Finished(t *testing.T) {
+	entry := pendingCase(1, "ENTRY", "A")
+	for _, kind := range []string{"RESTORE", "ROSTER"} {
+		done := pendingCase(2, kind, "A")
+		done.Stage = "EFFECTIVE"
+		checkPair(t, entry, done, false)
+		checkPair(t, pendingCase(3, "PROFILE", "A"), done, false)
+		// 写入后的实际在职不能被忽略。
+		work := pendingCase(4, "WORK", "A")
+		work.Stage = "EFFECTIVE"
+		if _, err := CheckMatters(entry, []Matter{done, work}); !errors.Is(err, orgfacts.ErrConflict) {
+			t.Fatal("漏核已生效的同公司工作")
+		}
+	}
 }

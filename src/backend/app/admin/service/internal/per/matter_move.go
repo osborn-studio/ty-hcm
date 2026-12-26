@@ -63,12 +63,14 @@ func limitTypePeriod(p orgfacts.Period, changes []Matter) (orgfacts.Period, erro
 		if row.Kind != "TYPE" || !row.valid() {
 			return orgfacts.Period{}, orgfacts.ErrInvalid
 		}
+		// 已退回等失效改动不限制当前影响期。
 		if row.Stage != "EFFECTIVE" && !row.active() {
 			continue
 		}
 		if row.Stage != "EFFECTIVE" || row.Period.From == p.From {
 			return orgfacts.Period{}, orgfacts.ErrConflict
 		}
+		// 晚于本次的最近生效日是新边界。
 		if row.Period.From > p.From && (p.Until == "" || row.Period.From < p.Until) {
 			p.Until = row.Period.From
 		}

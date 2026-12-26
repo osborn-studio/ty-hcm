@@ -7,6 +7,7 @@ import "testing"
 func TestPER0033MoveMatrix(t *testing.T) {
 	for _, kind := range []string{"MOVE", "PROMOTE", "TYPE", "ADD_PART", "END_PART", "SUPPORT", "END_SUPPORT", "PAY", "PROBATION", "TRANSFER"} {
 		a, b := pendingCase(1, kind, "A"), pendingCase(2, kind, "A")
+		// 跨公司填真实目标，支援必须给出止日。
 		if kind == "TRANSFER" {
 			a.Target, b.Target = "B", "C"
 		}
@@ -14,6 +15,7 @@ func TestPER0033MoveMatrix(t *testing.T) {
 			a.Period.Until, b.Period.Until = "2026-12-28", "2026-12-28"
 		}
 		checkPair(t, a, b, true)
+		// 再交换异动与离职的在办先后。
 		for _, exit := range []string{"EXIT", "EXIT_DATE", "RESTORE"} {
 			checkPair(t, a, pendingCase(3, exit, "A"), true)
 			checkPair(t, a, pendingCase(3, exit, "D"), false)
@@ -39,6 +41,7 @@ func TestPER0033TypePeriod(t *testing.T) {
 		part.Period.From = "2026-12-20"
 		part.Period.Until = "2026-12-23"
 		checkPair(t, change, part, false)
+		// 越过边界一天即有交集。
 		part.Period.Until = "2026-12-24"
 		checkPair(t, change, part, true)
 		part.Period.From, part.Period.Until = "2026-12-27", ""
@@ -82,6 +85,7 @@ func TestPER0033Support(t *testing.T) {
 		if kind == "TRANSFER" {
 			move.Target = "B"
 		}
+		// 结束支援父段和切换工资组都要核交集。
 		move.CutsParent = kind == "END_PART"
 		move.GroupChange = kind == "PAY"
 		checkSupportPeriod(t, support, move)

@@ -47,22 +47,19 @@ func (a Matter) blocked(day string) MatterResult {
 
 // conflict 仅有后认同人及外公司恢复存在先后优先级，其余双向复核。
 func (r *MatterResult) conflict(a, b Matter) bool {
-	if a.entry() && b.Kind == "ROSTER" && b.LateMatch {
-		// 留下未明记录，禁止用退回动作抹掉可能已采用的名单。
-		if b.Stage == "EFFECTIVE" {
+	// 办成的流程仅提示按现状复核，实际的工作或支援必须作为独立事实参与。
+	if b.finishedProcess() || a.finishedProcess() {
+		if a.entry() && b.finishedProcess() && (b.recoveryImpact(a) || b.Kind == "ROSTER" && b.LateMatch) {
 			r.Recheck = true
-			return false
 		}
-		if b.Stage == "PENDING" {
-			if !slices.Contains(r.ReturnGroups, b.ID) {
-				r.ReturnGroups = append(r.ReturnGroups, b.ID)
-			}
-			return false
-		}
+		return false
 	}
-	// 他司恢复先办成则重核，待恢复不能反向挤掉已送审入职。
-	if a.entry() && b.recoveryImpact(a) && b.Stage == "EFFECTIVE" {
-		r.Recheck = true
+	// 未明记录先回查，只有核清未写入的名单组允许退回。
+	if a.entry() && b.Kind == "ROSTER" && b.LateMatch && b.Stage == "PENDING" {
+		if !slices.Contains(r.ReturnGroups, b.ID) {
+			r.ReturnGroups = append(r.ReturnGroups, b.ID)
+		}
+		return false
 	}
 	return a.recoveryImpact(b) || a.blocks(b) || b.blocks(a)
 }
@@ -71,4 +68,9 @@ func (r *MatterResult) conflict(a, b Matter) bool {
 func (a Matter) recoveryImpact(b Matter) bool {
 	return a.Kind == "RESTORE" && a.ChangesShared && a.Company != b.Company && b.entry() &&
 		b.Stage != "ISSUED" && b.Stage != "RETURNED" && b.Stage != "WITHDRAWN"
+}
+
+// finishedProcess 名单和恢复均在流程结束后释放在办限制。
+func (a Matter) finishedProcess() bool {
+	return a.Stage == "EFFECTIVE" && (a.Kind == "ROSTER" || a.Kind == "RESTORE")
 }
