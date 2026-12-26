@@ -23,13 +23,18 @@ type NameCommand struct {
 
 // RecordName 对齐原修订和组代，仅未处理的当前待办可以提交。
 func RecordName(ctx context.Context, tx *ent.Tx, in NameCommand) error {
-	s, k := in.Set, in.Check
+	s, k, g := in.Set, in.Check, in.Check.Grant
 	if tx == nil || in.Review <= 0 || in.Expected <= 0 || in.Generation <= 0 || in.Command <= 0 || in.At.IsZero() || !digestOK(s.Basis) {
 		return roles.ErrInvalid
 	}
 	verdict := s.Check(k)
 	if verdict != "SAME" && verdict != "DIFFERENT" {
 		return roles.ErrConflict
+	}
+	// 同一核对人办理别的修订时留下的依据也不能借用。
+	proof := reviewProofScope{tenant: s.Tenant, book: s.Book, revision: s.Revision, member: g.Member, binding: g.Binding, actor: g.Actor, principal: g.Principal}
+	if err := proof.verify(ctx, tx, k.Proof); err != nil {
+		return err
 	}
 	u := tx.HcmPerReview.Update().Where(r.TenantID(s.Tenant), r.BookID(s.Book), r.RevisionID(s.Revision),
 		r.ID(in.Review), r.Version(in.Expected), r.Generation(in.Generation), r.Kind("NAME"), r.State("PENDING"),

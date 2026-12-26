@@ -65,6 +65,9 @@ func nameCommand(ctx context.Context, c *ent.Client) NameCommand {
 		SetGeneration(1).SetMatchEpoch(s.Epoch).SetCandidateID(p.ID).SetSetDigest(s.Digest()).SetPhotoState("AVAILABLE").
 		SetState("PENDING").SetBasisDigest(b).SetCommandID(1).SetMemberID(7).SetBindingID(8).SetActorKey("maker").SaveX(ctx)
 	grant := per.ProfileGrant{Action: "checkName", Actor: "checker", Member: 11, Binding: 12, Works: []int64{1}, Authority: "current"}
+	// 不同核对人必须持有本人实际取得的凭据。
+	seededReviewProof(ctx, c, s.Revision, ReviewClaim{Proof: 41, Book: s.Book, Member: 11, Binding: 12, Actor: "checker"})
+	seededReviewProof(ctx, c, s.Revision, ReviewClaim{Proof: 42, Book: s.Book, Member: 13, Binding: 14, Actor: "second"})
 	return NameCommand{Set: s, Review: row.ID, Expected: row.Version, Generation: 1, Command: 3, At: time.Now(),
 		Check: perstore.NameCheck{Candidate: p.ID, Version: p.Version, Set: s.Digest(), Bound: 12, Source: "current", Proof: 41, Reason: 21,
 			Grant: grant, Verdict: "DIFFERENT", Allowed: true, Viewed: true, NewID: true}}
@@ -91,9 +94,11 @@ func TestPER0028Claim(t *testing.T) {
 	in := nameCommand(ctx, c)
 	for _, edit := range []func(*NameCommand){
 		func(k *NameCommand) { k.Set.Epoch++ }, func(k *NameCommand) { k.Check.Proof = 0 }, func(k *NameCommand) { k.Generation++ },
+		func(k *NameCommand) { k.Check.Proof = 42 },
 		func(k *NameCommand) { k.Set.Handlers = []string{"other"}; k.Check.Set = k.Set.Digest() },
 		func(k *NameCommand) { k.Check.Grant.Principal = "maker"; k.Check.Grant.PrincipalWorks = []int64{1} },
 	} {
+		// 拦下的每次尝试都回滚，不得提前抢占。
 		bad := in
 		edit(&bad)
 		require.Error(t, claimName(ctx, c, bad))
