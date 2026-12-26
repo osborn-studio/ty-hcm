@@ -26,12 +26,20 @@ func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) 
 	if err := q.merge(f); err != nil {
 		return err
 	}
-	// 代录提交不生成本人真实性勾选。
+	return q.finishProxy(ctx, tx, f)
+}
+
+// finishProxy 代录提交不生成本人真实性勾选，须核实全部退回项。
+func (q EntryReviewCommand) finishProxy(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
 	f.Content.Truth = 0
 	if q.Action == "PROXY_SUBMIT" {
+		if !f.CompleteReturns(q.Checked) {
+			return roles.ErrConflict
+		}
 		f.Stage, f.Allowed, f.Content.Returns = "VERIFY", nil, nil
 	}
-	return invalidateItems(ctx, tx, q.Target.Revision, q.Values)
+	k := entryReviewScope{tenant: q.Tenant, book: q.Book, revision: q.Target.Revision}
+	return k.invalidateItems(ctx, tx, q.Values)
 }
 
 // merge 只修改有权处理的字段，保留原受控值的历史依据。
@@ -55,8 +63,15 @@ func entryMatchChanged(values map[string]int64) bool {
 	return changed
 }
 
-// invalidateItems 仅撤销本次锁定修订的关联核验，修订主键全局唯一。
-func invalidateItems(ctx context.Context, tx *ent.Tx, revision int64, values map[string]int64) error {
+// entryReviewScope 本次命令已核准的原单范围。
+type entryReviewScope struct {
+	tenant   int64 // 原企业
+	book     int64 // 原账套
+	revision int64 // 当前修订
+}
+
+// invalidateItems 只撤销本企业、原账套下同一修订的关联核验。
+func (k entryReviewScope) invalidateItems(ctx context.Context, tx *ent.Tx, values map[string]int64) error {
 	if len(values) == 0 {
 		return nil
 	}
@@ -65,7 +80,7 @@ func invalidateItems(ctx context.Context, tx *ent.Tx, revision int64, values map
 		return err
 	}
 	// 旧操作人、决定及实际核看证据仍在原行。
-	return tx.HcmPerReview.Update().Where(r.RevisionID(revision), r.Kind("FIELD"), r.ObjectKeyIn(keys...), r.StateNEQ("INVALID")).
+	return tx.HcmPerReview.Update().Where(r.TenantID(k.tenant), r.BookID(k.book), r.RevisionID(k.revision), r.Kind("FIELD"), r.ObjectKeyIn(keys...), r.StateNEQ("INVALID")).
 		SetState("INVALID").AddVersion(1).Exec(ctx)
 }
 

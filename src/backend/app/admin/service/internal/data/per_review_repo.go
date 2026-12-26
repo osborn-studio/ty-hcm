@@ -16,6 +16,7 @@ import (
 
 // EntryReviewCommand 来自上游权限、原件、命令和本人范围复核，拒绝客户端自报身份。
 type EntryReviewCommand struct {
+	Checked    map[string]int64    // 经办核实的只读版本，不生成本人确认
 	Tenant     int64               // 用户企业
 	Book       int64               // 目的账套
 	Member     int64               // 当前经办成员
@@ -97,6 +98,9 @@ func (q EntryReviewCommand) apply(ctx context.Context, tx *ent.Tx, k reviewDocke
 
 // change 审核依据和变更字段不能在同一命令混送。
 func (q EntryReviewCommand) change(ctx context.Context, tx *ent.Tx, form *EntryForm) error {
+	if q.Action != "PROXY_SUBMIT" && len(q.Checked) > 0 {
+		return roles.ErrInvalid
+	}
 	switch q.Action {
 	case "TO_SELF", "TO_PROXY":
 		return q.switchWriter(form)

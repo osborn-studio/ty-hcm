@@ -13,6 +13,7 @@ import (
 
 // ProxyInput 只允许代录选择、说明及明示修改的字段。
 type ProxyInput struct {
+	Checked map[string]int64  // 经办核过的本版只读项
 	Target  data.FormTarget   // 当前办理版本
 	Request string            // 命令请求号
 	Action  string            // 切换、保存或提交
@@ -128,7 +129,7 @@ func (out ProxyChange) applyEdit(edit EntryEdit) (ProxyChange, error) {
 // toggle 切换填写方时保留原值，作废旧确认。
 func (c ProxyChange) toggle(q ProxyInput) (ProxyChange, error) {
 	v := &c.Review
-	if len(q.Mask)+len(q.Values) > 0 || v.Stage != "FILL" && v.Stage != "SUPPLEMENT" {
+	if len(q.Mask)+len(q.Values)+len(q.Checked) > 0 || v.Stage != "FILL" && v.Stage != "SUPPLEMENT" {
 		return ProxyChange{}, roles.ErrConflict
 	}
 	mode := "SELF"
@@ -158,7 +159,8 @@ func (k ProxyScope) fields(q ProxyInput, rules ProfileRules) (EntryEdit, error) 
 	}
 	// 只允许切换命令选择代录原因，修改时不能覆盖。
 	e := EntryEdit{Target: q.Target, Request: q.Request, Mask: slices.Clone(q.Mask), Values: selfFields(f.Values), Submit: q.Action == "PROXY_SUBMIT"}
-	if !e.Submit && len(e.Mask) == 0 {
+	e.Confirm = maps.Clone(q.Checked)
+	if !e.Submit && (len(e.Mask) == 0 || len(e.Confirm) > 0) {
 		return EntryEdit{}, roles.ErrInvalid
 	}
 	if err := f.applyFields(&e, q.Values); err != nil {

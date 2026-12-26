@@ -142,3 +142,39 @@ func assertReviewReturns(t *testing.T, row *ent.HcmPerDocket, target FormTarget)
 	require.Equal(t, int64(32), f.Content.Returns["identity.photo"].Reason)
 	require.ElementsMatch(t, []string{"phone", "identity.photo"}, f.Allowed)
 }
+
+// TestPER0036ReviewScope 即使旧数据存在误挂修订的异账套记录，也不能按修订号跨账套失效。
+func TestPER0036ReviewScope(t *testing.T) {
+	ctx, c, _ := formFixture(t)
+	reviewedProxy(t, ctx, c)
+	q := reviewCommand(ctx, c)
+	other := c.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book + 1).SetRevisionID(q.Target.Revision).
+		SetKind("FIELD").SetGeneration(30).SetObjectKey("identity.number").SetState("PASSED").SetBasisDigest(q.Digest).
+		SetActorKey("other").SetMemberID(8).SetBindingID(9).SetCommandID(21).SaveX(ctx)
+	q.Action, q.Values = "PROXY_SAVE", map[string]int64{"identity.photo": 77}
+	require.NoError(t, reviewTx(ctx, c, q))
+	after := c.HcmPerReview.GetX(ctx, other.ID)
+	require.Equal(t, "PASSED", after.State)
+	require.Equal(t, other.Version, after.Version)
+}
+
+// TestPER0036Concurrent 换照片和核照片竞争同一版，只有先锁住当前稿的一方能提交。
+func TestPER0036Concurrent(t *testing.T) {
+	ctx, c, _ := formFixture(t)
+	reviewedProxy(t, ctx, c)
+	change := reviewCommand(ctx, c)
+	check := change
+	change.Action, change.Values = "PROXY_SAVE", map[string]int64{"identity.photo": 78}
+	check.Action, check.Command, check.Items = "CHECK", 23, []EntryItemDecision{{Key: "identity.photo", Generation: 1, Proof: 31, Pass: true}}
+	results := make(chan error, 2)
+	go func() { results <- reviewTx(ctx, c, change) }()
+	go func() { results <- reviewTx(ctx, c, check) }()
+	// 胜者不固定，版本只许前进一次。
+	a, b := <-results, <-results
+	if a != nil {
+		a, b = b, a
+	}
+	require.NoError(t, a)
+	require.Error(t, b)
+	require.Equal(t, change.Target.Version+1, c.HcmPerDocket.Query().OnlyX(ctx).Version)
+}

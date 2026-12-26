@@ -23,7 +23,8 @@ func SaveEntryForm(ctx context.Context, tx *ent.Tx, w SelfWrite) error {
 		return err
 	}
 	// 修改后关联核验逐项失效，不可再用旧原件结论。
-	if err = invalidateItems(ctx, tx, w.Target.Revision, w.Values); err != nil {
+	k := entryReviewScope{tenant: int64(w.Session.Tenant), book: w.Session.Book, revision: w.Target.Revision}
+	if err = k.invalidateItems(ctx, tx, w.Values); err != nil {
 		return err
 	}
 	return w.finish(ctx, tx, f)

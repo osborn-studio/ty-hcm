@@ -121,3 +121,23 @@ func TestPER0036ArrivalMismatch(t *testing.T) {
 	require.True(t, v.MayArrive(arrivalActor()))
 	require.Equal(t, "PENDING_ARRIVAL", v.Stage)
 }
+
+// TestPER0036SharedProxy 代录只读资料核实需逐版确认，但不得生成本人认可。
+func TestPER0036SharedProxy(t *testing.T) {
+	f, s, q := proxySample()
+	f.locked.Review.Stage, f.locked.Review.Mode = "SUPPLEMENT", "PROXY"
+	f.locked.Facts.Plan = perstore.EntryPlan{Stage: "SUPPLEMENT", ReadOnly: true, Reconfirm: true}
+	form := &f.locked.Facts.Form
+	form.Stage, form.Mode = "SUPPLEMENT", "PROXY"
+	form.Content.Returns = map[string]data.FormReturn{"name": {Reason: 11, Edition: 4, ReadOnly: true}}
+	form.Content.Fields = map[string]data.FormValue{"name": {Ref: 42, Edition: 4, Source: "SHARED"}}
+	// 代录人只能核实已经出示的版本，没有本人确认。
+	q.Action = "PROXY_SUBMIT"
+	require.Error(t, s.Change(t.Context(), &ent.Tx{}, q))
+	q.Checked = map[string]int64{"name": 3}
+	require.Error(t, s.Change(t.Context(), &ent.Tx{}, q))
+	q.Checked["name"] = 4
+	require.NoError(t, s.Change(t.Context(), &ent.Tx{}, q))
+	require.False(t, f.changes[0].Review.Confirmed())
+	require.Equal(t, "VERIFY", f.changes[0].Review.Stage)
+}
