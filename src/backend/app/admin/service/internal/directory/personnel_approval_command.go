@@ -34,7 +34,7 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 // approvalChange 审批操作不得借用执行版本。
 func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
-	err := w.run(ctx, false, write, func(x *workSession) error {
+	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
 		rows, err := x.approvalTickets(id)
 		if err != nil {
 			return err
@@ -72,7 +72,11 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
-	req := t.approvalCommand(q)
+	// 原委托也必须在本次会话有效。
+	req, err := t.approvalCommand(q)
+	if err != nil {
+		return nil, err
+	}
 	if write {
 		return t.acceptApproval(q, req)
 	}
@@ -104,10 +108,12 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 }
 
 // approvalCommand 冻结申请者账号、企业身份和绑定版本。
-func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) flow.Request {
-	req := t.request("PER_"+q.Action, q.RequestId, caseRef(t.record.ID), q)
-	req.ActorKey = fmt.Sprintf("u:%d:m:%d:b:%d", t.Actor.UserID, t.Actor.MembershipID, t.me.BindingID)
-	return req
+func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.Request, error) {
+	req := t.request(q.Action, q.RequestId, caseRef(t.record.ID), q)
+	req.ActionCode = "PER_" + q.Action
+	actor, err := t.approvalActor(q)
+	req.ActorKey = actor
+	return req, err
 }
 
 // replayed 受理重试只回执获权结果，绝不重复派单。

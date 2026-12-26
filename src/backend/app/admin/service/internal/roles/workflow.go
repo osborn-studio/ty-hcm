@@ -24,19 +24,14 @@ func validWork(a Actor, op AccountOperation) bool {
 
 // lockedWork 读写复用平台的账号和企业控制行，写入总是先锁账号。
 func lockedWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {
-	// 账号停用、绑定和人事写入采用相同顺序。
+	var v int64
+	var err error
 	if op.Write {
-		if err := lockAccounts(ctx, tx, a, a.UserID); err != nil {
-			return err
-		}
+		v, err = LockPersonnel(ctx, tx, a, op)
+	} else {
+		v, err = guard(ctx, tx, a.TenantID, false)
 	}
-	return runWork(ctx, tx, a, op)
-}
-
-// runWork 取得锁后读取当前时间和选账上下文。
-func runWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {
-
-	v, err := guard(ctx, tx, a.TenantID, op.Write)
+	// 获取控制行后才重新读取同一数据库时刻和选账上下文。
 	if err != nil {
 		return err
 	}
@@ -44,12 +39,9 @@ func runWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) erro
 	if err != nil {
 		return err
 	}
-	if err = op.Run(viewer.NewSystemViewerContext(ctx), tx, AccountSnapshot{Now: now, Guard: v}); err != nil {
-		return err
-	}
-	if !a.Choice.Current(a.BookID) {
+	err = op.Run(viewer.NewSystemViewerContext(ctx), tx, AccountSnapshot{Now: now, Guard: v})
+	if err == nil && !a.Choice.Current(a.BookID) {
 		return ErrForbidden
 	}
-	return nil
-
+	return err
 }

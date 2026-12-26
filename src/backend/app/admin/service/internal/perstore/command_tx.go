@@ -32,6 +32,9 @@ func (c *Command) Run(ctx context.Context, store *roles.Store, a roles.Actor, op
 			c.lookup, op.Write = true, false
 			return store.WithWork(ctx, a, op)
 		default:
+			if outcome.Retryable() {
+				return roles.ErrConflict
+			}
 			return outcome.Err
 		}
 	}
@@ -39,7 +42,7 @@ func (c *Command) Run(ctx context.Context, store *roles.Store, a roles.Actor, op
 
 // after 区分尚未形成受理键的取锁失败和已复核请求，业务错误保留原分类。
 func (c *Command) after(result roles.WorkAttempt, retries uint8) commandAction {
-	a := commandAttempt{original: c.original, readable: true, retries: retries, retryLimit: 2,
+	a := commandAttempt{original: c.original, readable: true, retries: retries, retryLimit: roles.RetryLimit,
 		commitUnknown: result.CommitUnknown, rollbackConfirmed: result.RolledBack}
 	a.sqlState = sqlFailure(result.Err)
 	// 锁集合已过期时还没有业务命令，必须整笔回滚并在相同限额内重新取键。
@@ -102,3 +105,6 @@ func checkReceipt(q flow.Request, saved *ent.HcmCommand) error {
 	}
 	return nil
 }
+
+// LookupOnly 指示本次调用只可核权并查原回执，不能再试业务写入。
+func (c *Command) LookupOnly() bool { return c.lookup }
