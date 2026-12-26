@@ -14,7 +14,7 @@ import (
 // seededReviewProof 既有轻量夹具同样建立同修订、同人的合成凭据行。
 func seededReviewProof(ctx context.Context, c *ent.Client, rev int64, k ReviewClaim) {
 	c.HcmPerEvidence.Create().SetID(k.Proof).SetTenantID(1).SetBookID(k.Book).SetRevisionID(rev).SetCommandID(1).
-		SetMemberID(k.Member).SetBindingID(k.Binding).SetActorKey(k.Actor).SetEventKey("proof-" + k.Actor).SetEdition(1).
+		SetMemberID(k.Member).SetBindingID(k.Binding).SetActorKey(k.Actor).SetEventKey("proof-" + k.Actor).SetEdition(k.Proof).
 		SetBasis([]byte("{}")).SetDigest(strings.Repeat("d", 64)).ExecX(ctx)
 }
 

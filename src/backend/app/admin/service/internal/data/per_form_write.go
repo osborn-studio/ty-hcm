@@ -30,10 +30,29 @@ func SaveEntryForm(ctx context.Context, tx *ent.Tx, w SelfWrite) error {
 	return w.finish(ctx, tx, f)
 }
 
+// verifyTruth 本人只能使用同修订本人留下的声明，不接受代办、其他原单或历史绑定。
+func (w SelfWrite) verifyTruth(ctx context.Context, tx *ent.Tx) error {
+	s := w.Session
+	b, err := tx.HcmPersonBinding.Get(ctx, s.Binding)
+	if err != nil {
+		return err
+	}
+	if b.UserID != int64(s.User) || b.EndedAt != nil || b.BoundAt.After(w.At) {
+		return roles.ErrConflict
+	}
+	// 读取时已由本人入口核对账号、成员、账号代次及该绑定。
+	k := reviewProofScope{tenant: int64(s.Tenant), book: s.Book, revision: w.Target.Revision, member: int64(s.Member), binding: s.Binding, actor: b.PersonKey}
+	return k.verify(ctx, tx, w.Truth)
+}
+
 // finish 只有本版真实勾选才可切到核验。
 func (w SelfWrite) finish(ctx context.Context, tx *ent.Tx, f EntryForm) error {
 	f.Content.Truth = w.Truth
 	if w.Submit {
+		// 先核本人的真实勾选，再复核要求重认的只读资料。
+		if err := w.verifyTruth(ctx, tx); err != nil {
+			return err
+		}
 		if !f.CompleteReturns(w.Confirm) {
 			return roles.ErrConflict
 		}

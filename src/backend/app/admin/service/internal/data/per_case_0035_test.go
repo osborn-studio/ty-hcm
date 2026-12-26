@@ -21,6 +21,11 @@ func formFixture(t *testing.T) (context.Context, *ent.Client, SelfWrite) {
 	d := c.HcmPerDocket.Query().OnlyX(ctx)
 	e := c.HcmPerEntryAccess.Query().OnlyX(ctx)
 	e = e.Update().SetBindingID(81).SetState("WRITABLE").AddVersion(1).SaveX(ctx)
+	c.HcmPersonBinding.Create().SetID(81).SetUserID(e.UserID).SetPersonKey("employee").SetBoundAt(v.Registration.At).SetEvidenceRef("activated").ExecX(ctx)
+	// 所有提交夹具均须有本人的同版声明，不能只给一个正数。
+	for _, id := range []int64{55, 61, 80} {
+		seededReviewProof(ctx, c, d.RevisionID, ReviewClaim{Proof: id, Book: e.BookID, Member: e.MemberID, Binding: 81, Actor: "employee"})
+	}
 	// 模拟 EntrySession 经核的受限会话。
 	s := identity.EntryScope{Tenant: v.Registration.Tenant, Book: e.BookID, Case: e.CaseID, Access: e.ID, Version: e.Version,
 		Binding: *e.BindingID, Epoch: e.Epoch, Member: uint32(e.MemberID), User: uint32(e.UserID)}
