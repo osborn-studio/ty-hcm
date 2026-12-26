@@ -8,6 +8,17 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
+// staleClosure 版本过期的关闭确认只重查并保存失效结果，不签发或执行新决定。
+func (t *entryExecution) staleClosure(q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.loadRegistered(q.Action); err != nil {
+		return nil, err
+	}
+	if err := t.registered.ReviewClosure(t.ctx, t.Tx, &t.closing); err != nil {
+		return nil, err
+	}
+	return t.rejectSignature(q, req)
+}
+
 // closureCommand 已生效、在途或原 claim 已关闭时，不能靠申请原因变更终态。
 func (t *entryExecution) closureCommand(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	e, v := t.current, t.registered
@@ -125,6 +136,11 @@ func (t *entryExecution) finishClosure(cmd *ent.HcmCommand, next flow.Execution,
 		}
 	} else if err := t.newDecision(cmd, action, "COMPLETED"); err != nil {
 		return err
+	}
+	if action == "NO_SHOW" {
+		if err := t.recordNoShow(cmd); err != nil {
+			return err
+		}
 	}
 	if _, err := t.executionEvidence(cmd, "CLOSE", next.Version, next); err != nil {
 		return err

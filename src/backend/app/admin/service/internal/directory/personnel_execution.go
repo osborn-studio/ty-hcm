@@ -171,7 +171,12 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 // changeEntry 任一版本变更，必须重新核实。
 func (t *entryExecution) changeEntry(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	if !t.validVersion(q) {
-		return nil, ErrConflict
+		// 仅已登记关闭的确认写可独立留失效结果，预览和其他写仍直接拒绝。
+		staleClose := write && t.owners != nil && (q.Action == "TERMINATE" || q.Action == "CONFIRM_CANCEL")
+		if !staleClose {
+			return nil, ErrConflict
+		}
+		return t.staleClosure(q, req)
 	}
 	if t.owners != nil {
 		return t.changeRegistered(q, req, write)

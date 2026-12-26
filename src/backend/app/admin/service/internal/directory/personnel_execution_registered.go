@@ -46,7 +46,7 @@ func (t *entryExecution) registeredOperator(action string) bool {
 	case "CONFIRM_CANCEL":
 		return t.permit(t.me, "cancel_confirm", "execute", state)
 	case "NO_SHOW":
-		return t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT") || t.permit(t.me, "execute", "execute", state)
+		return t.permit(t.me, "execute", "execute", state)
 	case "TERMINATE":
 		return t.permit(t.me, "terminate", "execute", state)
 	case "DISPATCH", "CHECK", "RESTORE", "BLOCK":

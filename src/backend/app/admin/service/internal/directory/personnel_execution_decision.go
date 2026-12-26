@@ -18,6 +18,15 @@ func (t *entryExecution) noArrival() bool {
 	return err == nil && !reported && t.facts.Service && !t.facts.Arrived && t.facts.Permanent && t.facts.Evidence != ""
 }
 
+// recordNoShow 未到决定与不可变事实同事务保存，不伪造实际报到日。
+func (t *entryExecution) recordNoShow(cmd *ent.HcmCommand) error {
+	r, m := t.row, t.registered.Actor
+	return t.Tx.HcmPerArrival.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCaseID(r.CaseID).
+		SetMemberID(int64(m.MemberID)).SetBindingID(m.BindingID).SetActorKey(m.PersonKey).SetCommandID(cmd.ID).
+		SetKind("NO_SHOW").SetEpisodeKey(orgDigest(r.CaseID, "NO_SHOW")).SetFactNo(1).
+		SetProofRef(t.proof).SetBasisDigest(t.closing.Basis).Exec(t.ctx)
+}
+
 // closureRecord 合法接受后封存原始说明，失败由命令事务整笔回滚。
 func (t *entryExecution) closureRecord(req flow.Request, reason string) (*ent.HcmCommand, error) {
 	cmd, err := t.workSession.record(req, t.revisionRef(), "COMPLETED")
@@ -60,7 +69,7 @@ func (t *entryExecution) expireCancellations() error {
 
 // rejectSignature 不复活旧签署。先落失效和事件，再由外层响应冲突。
 func (t *entryExecution) rejectSignature(q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
-	term := q.Action == "TERMINATE" && t.closing.Block != nil
+	term := q.Action == "TERMINATE"
 	cancel := q.Action == "CONFIRM_CANCEL" && t.closing.Waiting != nil
 	if !term && !cancel {
 		return nil, ErrConflict

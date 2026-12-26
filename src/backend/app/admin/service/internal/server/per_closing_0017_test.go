@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/pkg/entgo/viewer"
 	"testing"
@@ -157,6 +158,7 @@ func (a *closing0017) relock(t *testing.T, b, old object, first *ent.HcmPerInstr
 	if *first.CurrentBlockID == *second.CurrentBlockID {
 		t.Fatal("同因再锁沿用旧受阻证明")
 	}
+	a.officer.call(t, approvalPath+"preview", endRequest(b), 409)
 	a.officer.call(t, approvalPath+"change", old, 409)
 	a.blocked(t, again)
 	if db.HcmPerDecision.Query().CountX(ctx) != 1 {
@@ -169,6 +171,24 @@ func cancel0017(v object, action string) object {
 	q := entryAction(v, action)
 	q["reason"] = "核对本次异动取消"
 	return q
+}
+
+// TestPER0017RestoreInvalidates 先恢复再收到旧终止签名，也必须独立留下失效结果。
+func TestPER0017RestoreInvalidates(t *testing.T) {
+	a := move0017(t)
+	lock := a.lock(t)
+	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+	old := pendingAction(t, a.officer, endRequest(blocked))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	approvalConfirm(t, a.officer, entryAction(blocked, "RESTORE"))
+	a.officer.call(t, approvalPath+"change", old, 409)
+	a.officer.call(t, approvalPath+"change", old, 409)
+	decision := db.HcmPerDecision.Query().OnlyX(ctx)
+	if decision.State != "INVALID" {
+		t.Fatal("恢复后的旧终止签名未留下失效决定")
+	}
+	db.HcmPerEvidence.Query().Where(hcmperevidence.CommandID(decision.CommandID)).OnlyX(ctx)
 }
 
 // TestPER0017Cancel 按原范围双人取消，先取消完成后来的锁不得改变已封原单。
