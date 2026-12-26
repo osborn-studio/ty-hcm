@@ -95,16 +95,31 @@ func reviewedProxy(t *testing.T, ctx context.Context, c *ent.Client) {
 	require.Error(t, reviewTx(ctx, c, q))
 }
 
-// TestPER0036AccessGuard 经办办理自有权限，本人只读不阻断核验，停用、关闭不得恢复写入。
+// TestPER0036AccessGuard 用真实取消和到期动作取得两种关闭状态，均不得恢复写入。
 func TestPER0036AccessGuard(t *testing.T) {
 	ctx, c, _ := formFixture(t)
 	a := c.HcmPerEntryAccess.Query().OnlyX(ctx)
 	q := reviewCommand(ctx, c)
 	q.Action, q.Reason = "TO_PROXY", 87
-	for _, state := range []string{"DISABLED", "CLOSED"} {
-		c.HcmPerEntryAccess.UpdateOne(a).SetState(state).ExecX(ctx)
+	k := EntryExpiry{Tenant: uint32(a.TenantID), User: uint32(a.UserID), Epoch: a.Epoch, Access: a.ID, Version: a.Version, Command: 26, At: q.At, Employed: true}
+	for i, state := range []string{"CANCELLED", "INVALID"} {
+		tx, err := c.Tx(ctx)
+		require.NoError(t, err)
+		// 沿用取消及到期任务的真实入口状态。
+		change := []func(context.Context, *ent.Tx, EntryExpiry) error{CancelEntry, ExpireEntry}
+		require.NoError(t, change[i](ctx, tx, k))
+		require.NoError(t, tx.Commit())
+		require.Equal(t, state, c.HcmPerEntryAccess.GetX(ctx, a.ID).State)
 		require.Error(t, reviewTx(ctx, c, q))
+		k.Version++
+		k.At, k.Command = k.At.Add(30*24*time.Hour), k.Command+1
 	}
+}
+
+// TestPER0036ReadOnlyAccess 经办办理自有权限，本人只读不阻断核验。
+func TestPER0036ReadOnlyAccess(t *testing.T) {
+	ctx, c, _ := formFixture(t)
+	a := c.HcmPerEntryAccess.Query().OnlyX(ctx)
 	// 本人仍只读，整条代录、提交和逐项核验链均可办理。
 	c.HcmPerEntryAccess.UpdateOne(a).SetState("READ_ONLY").ExecX(ctx)
 	reviewedProxy(t, ctx, c)

@@ -81,7 +81,7 @@ func TestPER0036MeetingCorrected(t *testing.T) {
 	q.Fields = []string{"bank.holder", "identity.expiry"}
 	require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
 	v := &f.state
-	require.NoError(t, v.Changed([]string{"name"}))
+	require.NoError(t, v.Changed([]string{"name", "identity.photo"}))
 	v.LoginUnavailable, v.Stage = true, "PENDING_ARRIVAL"
 	m := fullMeeting(*v)
 	for _, a := range []map[string]int32{nil, {"bank.holder": 2}, {"bank.holder": 2, "identity.expiry": 1}, {"bank.holder": 2, "phone": 1}} {
@@ -131,4 +131,58 @@ func TestPER0036ProxyWhole(t *testing.T) {
 	f.locked.Actor.Card, f.locked.Actor.Original = true, false
 	require.Error(t, s.Change(t.Context(), &ent.Tx{}, q))
 	require.Len(t, f.changes, 1)
+}
+
+// TestPER0036UnresolvedFields 关联项须重核，但不抵消对具体资料的异议。
+func TestPER0036UnresolvedFields(t *testing.T) {
+	for _, field := range []string{"identity.photo", "name", "bank.photo", "identity.kind", "start"} {
+		f, s, q := sampleResponse(t)
+		q.Fields = []string{"identity.number", "bank.number"}
+		require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
+		v := &f.state
+		require.NoError(t, v.Changed([]string{field}))
+		require.Equal(t, "CHECK", v.Answer.State, field)
+		require.Equal(t, q.Fields, v.Answer.Keys, field)
+		// 逐项纠正后仍须本人认可。
+		require.NoError(t, v.Changed([]string{"identity.number"}))
+		require.Equal(t, []string{"bank.number"}, v.Answer.Keys)
+		require.NoError(t, v.Changed([]string{"bank.number"}))
+		require.Equal(t, "ACCEPT", v.Answer.State)
+		require.Equal(t, q.Fields, v.Answer.Disputed)
+	}
+}
+
+// TestPER0036DirectSource 改日期和改银行不能替代重交证件与银行卡原件。
+func TestPER0036DirectSource(t *testing.T) {
+	f, s, q := sampleResponse(t)
+	q.Fields = []string{"identity.expiry", "bank.holder"}
+	require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
+	v := &f.state
+	require.NoError(t, v.Changed([]string{"start", "bank.name"}))
+	require.Equal(t, q.Fields, v.Answer.Keys)
+	require.Equal(t, int32(2), v.generation("identity.expiry"))
+	require.Equal(t, int32(2), v.generation("bank.number"))
+	// 新卡图只回应持卡人项，证件有效期仍待核实。
+	require.NoError(t, v.Changed([]string{"bank.photo"}))
+	require.Equal(t, []string{"identity.expiry"}, v.Answer.Keys)
+	require.Equal(t, "CHECK", v.Answer.State)
+	require.NoError(t, v.Changed([]string{"identity.photo"}))
+	require.Equal(t, "ACCEPT", v.Answer.State)
+}
+
+// TestPER0036NameOnly 姓名直接决定持卡人，但不能核销卡号和证件有效期的异议。
+func TestPER0036NameOnly(t *testing.T) {
+	f, s, q := sampleResponse(t)
+	q.Fields = []string{"bank.holder", "bank.number", "identity.expiry"}
+	require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
+	v := &f.state
+	require.NoError(t, v.Changed([]string{"name"}))
+	require.Equal(t, []string{"bank.number", "identity.expiry"}, v.Answer.Keys)
+	require.Equal(t, "CHECK", v.Answer.State)
+	// 不逐项改动时须写明核实结果，之后仍要本人认可。
+	require.Error(t, v.Resolve(reviewHR(), "", false))
+	require.NoError(t, v.Resolve(reviewHR(), "两项均已核实无误", false))
+	require.Equal(t, "ACCEPT", v.Answer.State)
+	require.Equal(t, q.Fields, v.Answer.Disputed)
+	require.False(t, v.Confirmed())
 }

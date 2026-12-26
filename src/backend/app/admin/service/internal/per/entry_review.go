@@ -59,3 +59,20 @@ func affectedEntry(field string) ([]string, bool) {
 		return nil, false
 	}
 }
+
+// EntryCorrectionField 补交和异议核实共用可重交原件与本人字段的对应关系。
+func EntryCorrectionField(key string) string {
+	switch key {
+	case "bank.holder":
+		return "bank.photo"
+	case "identity.expiry":
+		return "identity.photo"
+	default:
+		return key
+	}
+}
+
+// EntryCorrected 仅实际更正的项及其直接派生项可转待认可。持卡人固定为本人姓名。
+func EntryCorrected(item string, changed []string) bool {
+	return slices.Contains(changed, EntryCorrectionField(item)) || item == "bank.holder" && slices.Contains(changed, "name")
+}

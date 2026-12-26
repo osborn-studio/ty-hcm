@@ -148,7 +148,7 @@ func (q EntryReviewCommand) currentItems(current []*ent.HcmPerReview) error {
 
 // reopen 持卡人及有效期只能重新交照片或原件，不能把派生字段交给本人修改。
 func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
-	key := item.writable()
+	key := per.EntryCorrectionField(item.Key)
 	if !entryField(key) || !slices.Contains(q.Permitted, key) {
 		return false
 	}
@@ -163,18 +163,6 @@ func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 	f.Stage = "SUPPLEMENT"
 	f.Allowed = append(f.Allowed, key)
 	return true
-}
-
-// writable 只退给员工可以更新的原件或本人字段。
-func (item EntryItemDecision) writable() string {
-	switch item.Key {
-	case "bank.holder":
-		return "bank.photo"
-	case "identity.expiry":
-		return "identity.photo"
-	default:
-		return item.Key
-	}
 }
 
 // row 核验人和实际命令由上层身份锁确定，原件说明一律只存引用。

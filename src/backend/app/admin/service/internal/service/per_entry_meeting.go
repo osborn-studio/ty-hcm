@@ -3,7 +3,6 @@ package service
 
 import (
 	"maps"
-	"slices"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/per"
@@ -162,10 +161,10 @@ func (v *EntryVerification) resetAnswer(changed []string) {
 	if v.Answer.State != "CHECK" {
 		return
 	}
-	// 本次不相关的项目继续保留异议。
+	// 仅触发关联重核的项目仍保留原异议。
 	var pending []string
 	for _, key := range v.Answer.Keys {
-		if !slices.Contains(changed, key) {
+		if !per.EntryCorrected(key, changed) {
 			pending = append(pending, key)
 		}
 	}

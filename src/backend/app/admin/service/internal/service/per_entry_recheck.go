@@ -43,7 +43,7 @@ func (v *EntryVerification) Changed(keys []string) error {
 	}
 	// 仅旧证据失效，不能清除未决争议。
 	v.invalidate(fields)
-	v.resetAnswer(fields)
+	v.resetAnswer(keys)
 	if match {
 		v.DuplicateClear = false
 	}
