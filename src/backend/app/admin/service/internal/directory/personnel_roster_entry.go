@@ -34,7 +34,7 @@ func (r personnelRead) entryContextValid() bool {
 	items := personnelItems(r.cat)
 	// 已核来源必须具有可用的截止和对象。
 	for _, row := range r.proof.Rows {
-		if items[row.ItemID].Action == "roster" && (row.Until.IsZero() || row.ObjectID == "") {
+		if rosterReader(items[row.ItemID].Action) && (row.Until.IsZero() || row.ObjectID == "") {
 			return false
 		}
 	}
@@ -60,7 +60,7 @@ func sortedEntryScopes(permits []rosterPermit, at time.Time) []entryScope {
 	var entries []entryScope
 	// 备注授权不能提供入口。
 	for _, p := range permits {
-		if p.Action == "roster" {
+		if rosterReader(p.Action) {
 			until := p.Row.Until
 			if end.Before(until) {
 				until = end

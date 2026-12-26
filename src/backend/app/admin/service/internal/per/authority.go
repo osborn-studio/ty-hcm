@@ -96,3 +96,20 @@ func catalogRequest(q policy.Request, spec personnelSpec) policy.Request {
 	q.Menu, q.State, q.Flow, q.Node, q.Fields = personnelMenu, spec.state, spec.flow, spec.node, spec.fields
 	return q
 }
+
+// RosterReadFields 在筛选前只保留名册可表达且被当前职责核准的原文字段。
+// 旧人员备注尚未证明工作归属，不能转授给新动作。原单、卡尾和内部键也不继承。
+func RosterReadFields(action, state string, approved map[string][]string) map[string][]string {
+	step := fieldSteps[action]
+	if action != "handle" && action != "storeView" || !slices.Contains(step.states, state) {
+		return nil
+	}
+	allowed := map[string][]string{}
+	// 限定实际任职可直接证明的列，其他字段另查原始依据。
+	for _, key := range []string{"staffNo", "name", "status", "company", "store", "department", "position", "relation", "payGroup"} {
+		if fieldLimits[key].viewers&step.duty != 0 && slices.Contains(approved[key], "read") {
+			allowed[key] = []string{"read"}
+		}
+	}
+	return allowed
+}

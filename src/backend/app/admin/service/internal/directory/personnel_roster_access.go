@@ -1,4 +1,4 @@
-// 名册当前授权与业务观察期分开判定，不跨授权拼接字段。
+// 名册每份授权独立核准，仅同一任职、门店和有效期间的查阅职责可以逐字段取并集。
 package directory
 
 import (
@@ -15,7 +15,8 @@ import (
 // rosterPermit 保留整份独立批准依据。
 type rosterPermit struct {
 	Row    scopeproof.Row      // 已核原始来源
-	Action string              // 名册或独立备注
+	Action string              // 名册、经办、本店查看或独立备注
+	State  string              // 已与目录状态核对的实际视图
 	Fields map[string][]string // 目录和平台共同核准的列
 	Period orgfacts.Period     // 观察日期上限
 }
@@ -41,7 +42,7 @@ func (r personnelRead) rosterPermits(q *api.PersonnelRosterQuery) ([]rosterPermi
 			continue
 		}
 		// 每次只处理一份授权。
-		p, ok := r.rosterPermit(row, it)
+		p, ok := r.rosterPermit(row, it, q.View)
 		if !ok {
 			continue
 		}
@@ -50,55 +51,96 @@ func (r personnelRead) rosterPermits(q *api.PersonnelRosterQuery) ([]rosterPermi
 	return validatePermits(list, q)
 }
 
-// validatePermits 所有可能命中的门店都要具备筛选和排序原文权。
+// validatePermits 查询前只判断功能和列是否开放，不用隐藏行决定是否返回拒绝。
 func validatePermits(list []rosterPermit, q *api.PersonnelRosterQuery) ([]rosterPermit, error) {
-	read := false
+	var readers rosterProjection
 	for _, p := range list {
-		if p.Action != "roster" {
-			continue
+		if rosterReader(p.Action) {
+			readers = append(readers, p)
 		}
-		if !p.canQuery(q) {
-			return nil, roles.ErrForbidden
-		}
-		read = true
 	}
-	// 单独的备注授权不能用于读取。
-	if !read {
+	// 备注不能授予查阅资格。对象、组别和每一段观察期间还要重新检查各列。
+	if len(readers) == 0 || !readers.canQuery(q) {
 		return nil, roles.ErrForbidden
 	}
 	return list, nil
 }
 
-// rosterPermit 当前有效期、业务日、独立对象和字段同时命中。
-func (r personnelRead) rosterPermit(row scopeproof.Row, it scopecatalog.Item) (rosterPermit, bool) {
+// rosterReader 仅允许明确核准的三类查阅，不从审批、下载或备注资格推导。
+func rosterReader(action string) bool {
+	return action == "roster" || action == "handle" || action == "storeView"
+}
+
+// rosterPermit 先核实目录条件，再校验完整角色资料，不用掩码替代新动作原文。
+func (r personnelRead) rosterPermit(row scopeproof.Row, it scopecatalog.Item, view string) (rosterPermit, bool) {
 	profile, err := scopecatalog.NormalizeProfile(it.Profile)
-	if err != nil || it.Action != "roster" && it.Action != "note" {
+	// 流程节点的职责不能直接用于名册查询。
+	if err != nil || it.Resource != "personnel" || profile.Flow != "" || profile.Node != "" {
 		return rosterPermit{}, false
 	}
+	// 按原授予的首尾日建立可查区间。
 	period, err := per.BusinessPeriod(row.First, row.Last)
 	if err != nil {
 		return rosterPermit{}, false
 	}
-	p := rosterPermit{row, it.Action, profile.Fields, period}
-	return p, p.allowed(r.q, it, profile)
+	p := rosterPermit{Row: row, Action: it.Action, State: "STATELESS", Fields: profile.Fields, Period: period}
+	// 新增职责须先核到实际授权叶子，再按当前视图限制字段。
+	if it.Action != "roster" && it.Action != "note" {
+		if !rosterReader(it.Action) || !matchesRosterLeaf(it, row) {
+			return rosterPermit{}, false
+		}
+		p.State = rosterState(view)
+		p.Fields = per.RosterReadFields(it.Action, p.State, p.Fields)
+	}
+	// 目录状态和授权行都须覆盖当前请求。
+	return p, slices.Contains(profile.States, p.State) && p.allowed(r.q)
 }
 
-// allowed 完整角色资料只能参与本次对象判定。
-func (p rosterPermit) allowed(q policy.Request, it scopecatalog.Item, profile scopecatalog.Profile) bool {
-	row := p.Row
-	q.Menu, q.Action, q.State, q.Objects, q.Group = "personnel", it.Action, "STATELESS", []string{row.ObjectID}, row.Group
+// matchesRosterLeaf 受控对象编号、动态门店与工资组必须来自同一条授权依据。
+func matchesRosterLeaf(it scopecatalog.Item, row scopeproof.Row) bool {
+	if row.Key == "" || row.ObjectID == "" || row.ItemID != it.ID || (row.DirectID > 0) == (row.GrantID > 0) {
+		return false
+	}
+	for _, o := range it.Objects {
+		if o.ID == row.ObjectID {
+			return o.Kind == "STORE" && o.Key == row.Key && o.Group == row.Group
+		}
+	}
+	return false
+}
+
+// rosterState 没有真实人员的待入职单不能借用当前主职资格。
+func rosterState(view string) string {
+	switch view {
+	case "", "ACTIVE":
+		return "ACTIVE"
+	case "EXITED":
+		return "EXIT"
+	}
+	return ""
+}
+
+// allowed 查看至少需要同一份工号和姓名权限，独立备注只核本动作。
+func (p rosterPermit) allowed(q policy.Request) bool {
+	q.Menu, q.Action, q.State, q.Objects, q.Group = "personnel", p.Action, p.State, []string{p.Row.ObjectID}, p.Row.Group
 	q.Fields = map[string]string{"note": "write"}
-	if it.Action == "roster" {
+	if rosterReader(p.Action) {
 		q.Fields = map[string]string{"staffNo": "read", "name": p.mode("name")}
 	}
-	// 禁止借用其他角色的原文字段或流程权限。
+	return policy.Decide(q, []policy.Grant{p.grant(q)}).Allowed
+}
+
+// grant 所有上限只取自同一条角色分配或直授，不能把另一份的字段带进来。
+func (p rosterPermit) grant(q policy.Request) policy.Grant {
+	row := p.Row
+	objects := []string{row.ObjectID}
 	g := policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until,
-		First: row.First, Last: row.Last, Enabled: true, Menu: it.Resource, Action: it.Action, Flow: profile.Flow,
-		Node: profile.Node, State: profile.States, Fields: p.Fields, Ceiling: q.Objects, Objects: q.Objects}
+		First: row.First, Last: row.Last, Enabled: true, Menu: "personnel", Action: p.Action,
+		State: []string{p.State}, Fields: p.Fields, Ceiling: objects, Objects: objects}
 	if row.Group != "" {
 		g.Groups = []string{row.Group}
 	}
-	return policy.Decide(q, []policy.Grant{g}).Allowed
+	return g
 }
 
 // rosterFilters 只允许业务定义的原文查询列。
@@ -107,8 +149,8 @@ func rosterFilters(q *api.PersonnelRosterQuery) map[string]string {
 		"payGroup": q.PayGroup, "relation": q.Relation, "status": q.Status, "employmentNo": q.EmploymentNo, "segmentNo": q.SegmentNo}
 }
 
-// canQuery 列白名单与原文资格同时生效。
-func (p rosterPermit) canQuery(q *api.PersonnelRosterQuery) bool {
+// canQuery 白名单内每个查询列均须在当前可用的查阅职责中获准读取原文。
+func (p rosterProjection) canQuery(q *api.PersonnelRosterQuery) bool {
 	fields := rosterFilters(q)
 	if _, ok := fields[q.OrderBy]; q.OrderBy != "" && !ok {
 		return false
@@ -148,4 +190,37 @@ func rosterClip(span orgfacts.Period, limits ...orgfacts.Period) (orgfacts.Perio
 		}
 	}
 	return span, span.Until != "" && span.From < span.Until
+}
+
+// visible 先核当事人、实际主店和时点，再筛选、排序、去重及计数，不能由浏览器指定职责。
+func (p rosterPermit) visible(q policy.Request, f rosterFact, day string) bool {
+	// 未建档原单仍按旧名册条件判断。
+	if f.person == nil {
+		return p.Action == "roster"
+	}
+	// 拒绝无归属的人员和归并后的本人。
+	if f.person.PersonKey == "" || f.person.PersonKey == q.Actor {
+		return false
+	}
+	// 旧协议保留原查看范围，其他职责只认有效主职。
+	if p.Action == "roster" {
+		return true
+	}
+	if f.assignment.Kind != "PRIMARY" || f.person.State != "ACTIVE" {
+		return false
+	}
+	return p.authorizedFields(q, f, day)
+}
+
+// authorizedFields 整行的用途与部门归属取自当前任职，不接收请求中的对象号。
+func (p rosterPermit) authorizedFields(q policy.Request, f rosterFact, day string) bool {
+	q.Action, q.State, q.Date = p.Action, p.State, day
+	q.Objects, q.Group = []string{p.Row.ObjectID}, f.raw.PayGroup
+	// 只逐项投影此前已与职责求交的原文，整行仍由同一条授权覆盖。
+	q.Fields = make(map[string]string, len(p.Fields))
+	for key := range p.Fields {
+		q.Fields[key] = "read"
+	}
+	access := per.FieldAccess{Subject: f.person.PersonKey}
+	return access.Allows(q, []policy.Grant{p.grant(q)})
 }

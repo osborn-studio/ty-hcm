@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"strings"
 )
 
 // request 绑定企业、账套、实际发起账号和操作摘要。
@@ -20,13 +21,16 @@ func (x *workSession) prior(q flow.Request) (*ent.HcmCommand, error) {
 	if !validKey(q.RequestKey) {
 		return nil, ErrInvalid
 	}
-	c, err := x.Tx.HcmCommand.Query().Where(hcmcommand.TenantID(int64(q.TenantID)), hcmcommand.BookID(q.BookID), hcmcommand.ActorKey(q.ActorKey),
-		hcmcommand.ActionCode(q.ActionCode), hcmcommand.RequestKey(q.RequestKey)).Only(x.ctx)
-	if ent.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
+	c, err := x.priorRow(q)
+	if err != nil && !ent.IsNotFound(err) {
 		return nil, err
+	}
+	// 提交未明时查空也不能当作首次受理。
+	if x.command != nil {
+		return c, entryEditError(x.command.Prior(q, c))
+	}
+	if c == nil {
+		return nil, nil
 	}
 	saved := q
 	saved.Digest, saved.ObjectKey = c.RequestDigest, c.ObjectKey
@@ -57,6 +61,7 @@ func (x *workSession) log(c *ent.HcmCommand, obj string, l workLog) (int64, erro
 	}
 	b := x.Tx.HcmEvent.Create().SetTenantID(c.TenantID).SetBookID(x.Actor.BookID).SetCommandID(c.ID).SetTraceID(c.TraceID).SetEventCode(c.ActionCode).
 		SetActorKey(c.ActorKey).SetObjectKey(obj).SetOutcome(c.Outcome).SetDetails(payload)
+	// 只为实际有依据的版本写入前后值。
 	if l.Before > 0 {
 		b.SetPreviousVersion(l.Before)
 	}
@@ -66,6 +71,7 @@ func (x *workSession) log(c *ent.HcmCommand, obj string, l workLog) (int64, erro
 	if l.Reason != "" {
 		b.SetReasonCode(l.Reason)
 	}
+	// 事件写入失败必须让外层事务回滚。
 	e, err := b.Save(x.ctx)
 	if err != nil {
 		return 0, err
@@ -75,3 +81,18 @@ func (x *workSession) log(c *ent.HcmCommand, obj string, l workLog) (int64, erro
 
 // ruleRef 统一规则审计对象。
 func ruleRef(id int64) string { return fmt.Sprintf("rule:%d", id) }
+
+// priorRow 新审批命中 0009 的命令域。存量委托不含代理后缀，已在生成受理键前按任务代次核实委托原件。
+func (x *workSession) priorRow(q flow.Request) (*ent.HcmCommand, error) {
+	actor := hcmcommand.And(hcmcommand.ActorKey(q.ActorKey), hcmcommand.ActionCode(q.ActionCode))
+	if x.command != nil && strings.HasPrefix(q.ObjectKey, "case:") && strings.HasPrefix(q.ActionCode, "PER_") {
+		oldKey, _, _ := strings.Cut(q.ActorKey, ":d:")
+		actor = hcmcommand.Or(actor, hcmcommand.And(hcmcommand.ActorKey(oldKey), hcmcommand.ActionCode("WF_"+q.ActionCode)))
+	}
+	row, err := x.Tx.HcmCommand.Query().Where(hcmcommand.TenantID(int64(q.TenantID)), hcmcommand.BookID(q.BookID), actor, hcmcommand.RequestKey(q.RequestKey)).Only(x.ctx)
+	// 历史同号多对象不猜测，禁止再写。
+	if ent.IsNotSingular(err) {
+		return nil, ErrConflict
+	}
+	return row, err
+}

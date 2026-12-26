@@ -36,7 +36,7 @@ func executionAction(q *api.PersonnelApprovalAction, write bool) bool {
 func (w Workflow) executionEntry(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
 	var delivery *entryDelivery
-	err := w.run(ctx, false, write, func(x *workSession) error {
+	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
 		t, err := x.executionTicket(id)
 		if err != nil {
 			return err
@@ -132,7 +132,10 @@ func (t *entryExecution) entryOperator(action string) bool {
 
 // entryCommand 重放同一命令不再调用处理方。
 func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	req := t.approvalCommand(q)
+	req, err := t.approvalCommand(q)
+	if err != nil {
+		return nil, err
+	}
 	if !t.entryOperator(q.Action) {
 		return t.terminalReplay(q, req, write)
 	}

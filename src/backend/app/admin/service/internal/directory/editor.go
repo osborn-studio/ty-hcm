@@ -37,9 +37,8 @@ func (u UserEditor) Edit(ctx context.Context, in *api.UserEdit, write bool) (*ap
 	if err := x.prepare(); err != nil {
 		return nil, nil, err
 	}
-	op := x.cmd.target()
-	op.Write, op.Run = true, x.execute
-	err := u.Access.WithAccounts(ctx, u.Actor, op)
+	// 回滚后的试算凭据才可供正式确认使用。
+	err := x.transact(ctx)
 	if !write && errors.Is(err, errEditorTrial) {
 		err = u.Access.ReviewEditor(u.Actor, x.proof, false)
 	}
@@ -86,6 +85,7 @@ func (x *editorRequest) execute(ctx context.Context, tx *ent.Tx, s roles.Account
 	if err != nil {
 		return err
 	}
+	// 目录锁内再次核验授权，不能以管理角色替代。
 	if err = x.authority(ctx, tx, &x.cmd, x.input.Administrator != nil || len(x.input.Allocations) > 0); err != nil {
 		return err
 	}
@@ -104,6 +104,7 @@ func (x *editorRequest) process(ctx context.Context, e roles.Editor) error {
 	if err != nil {
 		return err
 	}
+	// 本轮影响不得跨事务沿用。
 	x.impact = &api.UserEditImpact{GuardVersion: e.Guard}
 	if err = x.apply(ctx, e, id); err != nil {
 		return err
@@ -120,6 +121,7 @@ func (x *editorRequest) check(ctx context.Context, e roles.Editor) error {
 	if err != nil {
 		return err
 	}
+	// 回查既有账号只返回当前仍可见的结果。
 	if prior != nil {
 		if !x.write {
 			return ErrConflict
@@ -137,6 +139,7 @@ func (x *editorRequest) versions(ctx context.Context, e roles.Editor) error {
 	if e.Guard != x.input.GuardVersion {
 		return ErrConflict
 	}
+	// 新建没有历史账号版本。
 	if id := x.cmd.op.ID; id != 0 {
 		row, err := editorRow(ctx, e, id)
 		if err != nil {
@@ -183,6 +186,7 @@ func (x *editorRequest) finish(ctx context.Context, e roles.Editor, id uint32) e
 	if err := e.Tx.HcmTenantGuard.UpdateOneID(int64(x.Actor.TenantID)).AddVersion(1).Exec(ctx); err != nil {
 		return err
 	}
+	// 审计与流程使用同一事务，试算也须完整走完。
 	row, err := x.cmd.audit(ctx, e.Tx, id)
 	if err != nil {
 		return err
@@ -192,4 +196,49 @@ func (x *editorRequest) finish(ctx context.Context, e roles.Editor, id uint32) e
 	}
 	x.receipt = receipt(row)
 	return nil
+}
+
+// transact 预览与确认每次在新的事务内复核，丢弃已回滚的影响摘要和临时账号编号。
+func (x *editorRequest) transact(ctx context.Context) error {
+	op := x.cmd.target()
+	op.Write = true
+	for retry := 0; ; retry++ {
+		next := *x
+		op.Run = next.execute
+		attempt := x.Access.TryAccounts(ctx, x.Actor, op)
+		if attempt.CommitUnknown {
+			return x.lookup(ctx)
+		}
+		if !attempt.Retryable() {
+			*x = next
+			return attempt.BusinessError()
+		}
+		// 已知回滚只在同一请求内共用一次预算。
+		if retry >= roles.RetryLimit {
+			return roles.ErrConflict
+		}
+	}
+}
+
+// lookup 提交回执未知时只查已提交的账号和目录受理，不能再次进入编辑步骤。
+func (x *editorRequest) lookup(ctx context.Context) error {
+	return x.Access.WithAccounts(ctx, x.Actor, roles.AccountOperation{Run: func(c context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
+		c = viewer.NewSystemViewerContext(c)
+		if err := x.authority(c, tx, &x.cmd, x.input.Administrator != nil || len(x.input.Allocations) > 0); err != nil {
+			return err
+		}
+		prior, err := x.cmd.replay(c, tx)
+		if err != nil {
+			return err
+		}
+		if prior == nil {
+			return ErrConflict
+		}
+		// 对已经失去访问权的账号不能回显旧受理编号。
+		e := roles.Editor{Actor: x.Actor, Tx: tx, AccountSnapshot: s, Digest: x.cmd.digest}
+		if _, err = editorRow(c, e, prior.Id); err == nil {
+			x.receipt = prior
+		}
+		return err
+	}})
 }

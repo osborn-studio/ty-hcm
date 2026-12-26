@@ -8,24 +8,30 @@ import (
 
 // WithWork 普通经办人只锁当前企业和本人账号，业务权限由回调在事务内解析。
 func (s *Store) WithWork(ctx context.Context, a Actor, op AccountOperation) error {
-	if !a.SelectionEnabled || a.BookID < 1 || a.Choice == nil || !a.Choice.Current(a.BookID) || op.Run == nil {
+	if !validWork(a, op) {
 		return ErrForbidden
 	}
 	ctx = viewer.WithMember(ctx, a.UserID, a.TenantID)
 	return s.inTx(ctx, func(tx *ent.Tx) error {
-		if op.Write {
-			if err := lockAccounts(ctx, tx, a, a.UserID); err != nil {
-				return err
-			}
-		}
-		return runWork(ctx, tx, a, op)
+		return lockedWork(ctx, tx, a, op)
 	})
 }
 
-// runWork 取得锁后读取当前时间和选账上下文。
-func runWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {
+// validWork 在获取平台锁之前排除无效选账及空回调。
+func validWork(a Actor, op AccountOperation) bool {
+	return a.SelectionEnabled && a.BookID > 0 && a.Choice != nil && a.Choice.Current(a.BookID) && op.Run != nil
+}
 
-	v, err := guard(ctx, tx, a.TenantID, op.Write)
+// lockedWork 读写复用平台的账号和企业控制行，写入总是先锁账号。
+func lockedWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {
+	var v int64
+	var err error
+	if op.Write {
+		v, err = LockPersonnel(ctx, tx, a, op)
+	} else {
+		v, err = guard(ctx, tx, a.TenantID, false)
+	}
+	// 获取控制行后才重新读取同一数据库时刻和选账上下文。
 	if err != nil {
 		return err
 	}
@@ -33,12 +39,9 @@ func runWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) erro
 	if err != nil {
 		return err
 	}
-	if err = op.Run(viewer.NewSystemViewerContext(ctx), tx, AccountSnapshot{Now: now, Guard: v}); err != nil {
-		return err
-	}
-	if !a.Choice.Current(a.BookID) {
+	err = op.Run(viewer.NewSystemViewerContext(ctx), tx, AccountSnapshot{Now: now, Guard: v})
+	if err == nil && !a.Choice.Current(a.BookID) {
 		return ErrForbidden
 	}
-	return nil
-
+	return err
 }

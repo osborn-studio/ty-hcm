@@ -54,29 +54,70 @@ func (s *Store) Change(ctx context.Context, token, kind string, in *api.Director
 
 // transact 按账号、企业授权、企业行的顺序串行化写入，原业务侧的预览与授权受同一控制。
 func (s *Store) transact(ctx context.Context, token string, c *command, a identity.Actor) (*api.DirectoryReceipt, error) {
+	c.op.Workspace = s.Workspace
+	for retry := 0; ; retry++ {
+		// 原命令每轮独立复制，不能沿用上一事务生成的编号或权限。
+		current := *c
+		out, result := s.directoryAttempt(ctx, token, &current, a)
+		if result.CommitUnknown {
+			return s.readDirectoryReceipt(ctx, token, c, a)
+		}
+		if !result.Retryable() {
+			return out, result.Err
+		}
+		if retry >= roles.RetryLimit {
+			return nil, ErrConflict
+		}
+	}
+}
+
+// directoryAttempt 账号、会话、角色授权均须在等待写锁后重新核对。
+func (s *Store) directoryAttempt(ctx context.Context, token string, c *command, a identity.Actor) (*api.DirectoryReceipt, roles.WorkAttempt) {
+	var out *api.DirectoryReceipt
+	result := roles.AttemptTransaction(ctx, s.db, func(tx *ent.Tx) error {
+		if err := c.lock(ctx, tx, a); err != nil {
+			return err
+		}
+		if err := s.authorize(ctx, tx, token, c); err != nil {
+			return err
+		}
+		var err error
+		// 业务审计成功后由事务控制层统一提交。
+		out, err = c.commit(ctx, tx)
+		return err
+	})
+	if result.Err != nil {
+		return nil, result
+	}
+	return out, result
+}
+
+// readDirectoryReceipt 未知提交时仅查原号。主库查空不再发起变更。
+func (s *Store) readDirectoryReceipt(ctx context.Context, token string, c *command, a identity.Actor) (*api.DirectoryReceipt, error) {
 	tx, err := s.db.Tx(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup.Finish(tx.Rollback)
-	c.op.Workspace = s.Workspace
 	if err = c.lock(ctx, tx, a); err != nil {
 		return nil, err
 	}
-	// 账号、会话、角色授权均须在等待写锁后重新核对。
 	if err = s.authorize(ctx, tx, token, c); err != nil {
 		return nil, err
 	}
-	return c.commit(ctx, tx)
+	// 未找到记录不能推断原命令已回滚。
+	out, err := c.replay(ctx, tx)
+	if err == nil && out == nil {
+		return nil, ErrConflict
+	}
+	return out, err
 }
 
-// lock 整合模式先锁定账号及企业授权，再与原目录编辑共用企业锁。
+// lock 独立目录和整合模式统一先取账号、登录名和企业控制行，随后才能锁原目录企业行。
 func (c *command) lock(ctx context.Context, tx *ent.Tx, a identity.Actor) error {
-	if c.op.Workspace {
-		actor := roles.Actor{UserID: a.UserID, TenantID: a.TenantID}
-		if err := roles.LockDirectory(ctx, tx, actor, c.target()); err != nil {
-			return err
-		}
+	actor := roles.Actor{UserID: a.UserID, TenantID: a.TenantID}
+	if err := roles.LockDirectory(ctx, tx, actor, c.target()); err != nil {
+		return err
 	}
 	_, err := tx.Tenant.Query().Where(tenant.ID(a.TenantID)).ForUpdate().Only(ctx)
 	return err
@@ -230,9 +271,6 @@ func (c *command) record(ctx context.Context, tx *ent.Tx, id uint32) (*api.Direc
 	// 目录审计编号同时是下一次提交使用的期望版本。
 	row, err := c.audit(ctx, tx, id)
 	if err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	return receipt(row), nil
