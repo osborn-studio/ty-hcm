@@ -35,8 +35,8 @@ func (t *approvalTicket) currentOwner() bool {
 	if t.owners == nil {
 		return actor == t.Value.Owner
 	}
-	row := t.owners.docket
-	return row.OwnerMember == int64(actor.MemberID) && row.OwnerBindingID == actor.BindingID && row.RevisionID == t.row.ID
+	handler, ok := t.currentHandler()
+	return ok && actor == handler
 }
 
 // excluded 别名与历史原键同时核查。
@@ -90,7 +90,7 @@ func (x *workSession) registerOwners(owners map[int64]*caseOwners, roots map[int
 // registerOwner 参与身份按当时绑定记录，后续更名不改变回避链。
 func registerOwner(o *caseOwners, seen map[string]bool, row *ent.HcmPerInvolvement) {
 	switch row.RoleCode {
-	case "APPROVE", "APPROVER", "APPROVED", "RECEIVE", "REVIEW", "CHECK_NAME", "INSPECT", "INSPECTOR":
+	case "APPROVE", "APPROVER", "APPROVED", "RECEIVE", "REVIEW", "CHECK_NAME", "INSPECT", "INSPECTOR", "RETURN", "EXCEPTION_RETURN", "WITHDRAW", "SUSPEND", "REASSIGN":
 		return
 	}
 	seen[row.RolePersonKey] = true
@@ -175,7 +175,7 @@ func (t *approvalTicket) submitDocket() error {
 		if row.Stage != "VERIFY" && row.Stage != "RETURNED" {
 			return ErrConflict
 		}
-	} else if row.Stage != "SUBMIT" {
+	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
 		return ErrConflict
 	}
 	return t.namesReady()
@@ -197,4 +197,41 @@ func (t *approvalTicket) namesReady() error {
 		}
 	}
 	return nil
+}
+
+// currentHandler 按当前办理代和历史绑定还原经办。已批准后的交接不影响 t.Value.Owner。
+func (t *approvalTicket) currentHandler() (flow.Actor, bool) {
+	if t.owners == nil {
+		return t.Value.Owner, true
+	}
+	row := t.owners.docket
+	v, ok := t.owners.assigned[row.OwnerBindingID]
+	return v, ok && row.RevisionID == t.row.ID && row.OwnerMember == int64(v.MemberID) && row.OwnerBindingID == v.BindingID && v.PersonKey != ""
+}
+
+// recordDocket 旧意见和池资格落账后才切办理记录，在新修订内记录实际经办。
+func (t *approvalTicket) recordDocket(c *ent.HcmCommand) error {
+	if t.owners == nil {
+		return nil
+	}
+	if err := t.advanceDocket(); err != nil {
+		return err
+	}
+	if c.ActionCode != "PER_SUBMIT" && t.Value.State != "DRAFT" {
+		return nil
+	}
+	// 自动开稿和重送均使用办理人，不将退回人误记为经办。
+	row := *t.owners.docket
+	row.RevisionID = t.row.ID
+	v := t.Value.Owner
+	if v.BindingID != row.OwnerBindingID || int64(v.MemberID) != row.OwnerMember {
+		return ErrConflict
+	}
+	exists, err := t.Tx.HcmPerInvolvement.Query().Where(i.TenantID(row.TenantID), i.BookID(row.BookID), i.RevisionID(row.RevisionID),
+		i.CaseID(row.CaseID), i.OwnerEpoch(row.OwnerEpoch), i.RoleCode("HANDLER"), i.RoleBindingID(v.BindingID), i.RoleMemberID(row.OwnerMember), i.RolePersonKey(v.PersonKey)).Exist(t.ctx)
+	if err != nil || exists {
+		return err
+	}
+	r := perstore.DocketParticipant{Docket: &row, CommandID: c.ID, Actor: v, Role: "HANDLER"}
+	return r.Add(t.ctx, t.Tx)
 }

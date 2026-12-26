@@ -92,7 +92,7 @@ func (p *Parties) addRole(row *ent.HcmPerInvolvement) {
 		p.Approvers = append(p.Approvers, keys...)
 	case "INSPECT", "INSPECTOR":
 		p.Inspectors = append(p.Inspectors, keys...)
-	case "REVIEW", "CHECK_NAME", "RECEIVE":
+	case "REVIEW", "CHECK_NAME", "RECEIVE", "RETURN", "EXCEPTION_RETURN", "WITHDRAW", "SUSPEND", "REASSIGN":
 		return
 	default:
 		p.Handlers = append(p.Handlers, keys...)

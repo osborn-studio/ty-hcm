@@ -186,10 +186,6 @@ func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.Pe
 	if err := t.logApproval(req, before); err != nil {
 		return nil, err
 	}
-	// 冻结旧意见后，同事务切换已经登记的原单。
-	if err := t.advanceDocket(); err != nil {
-		return nil, err
-	}
 	return t.receipt(), nil
 }
 
@@ -216,7 +212,10 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 		return err
 	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
-	return err
+	if err != nil {
+		return err
+	}
+	return t.recordDocket(c)
 }
 
 // previewReceipt 只投影批准范围内的字段。
