@@ -3,6 +3,7 @@ package data
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -65,5 +66,39 @@ func TestPER0031ReuseIdentifier(t *testing.T) {
 	q.Lookup.History = []perstore.StaffWork{{TenantID: 1, Company: claim.Company, Root: claim.Subject, Number: claim.Number, Period: claim.Period, Confirmed: true}}
 	if err := reserveNumber(t.Context(), c, q); !errors.Is(err, orgfacts.ErrConflict) {
 		t.Fatal("按号主绕过异人标识", err)
+	}
+}
+
+// TestPER0030Permanent 即使没有现行标识，永久号主仍独立阻断同公司同号转给他人。
+func TestPER0030Permanent(t *testing.T) {
+	c, db := guardedSeats(t)
+	seedFollowup(t, db, followupParents)
+	ctx, q := t.Context(), archiveClaim()
+	q.RevisionID, q.Company = 1, "A"
+	if err := tryOwner(ctx, c, q); err != nil {
+		t.Fatal(err)
+	}
+	// 没有 STAFF 行可用作拦截，只改变申请人。
+	q.Subject = "other"
+	if err := tryOwner(ctx, c, q); !errors.Is(err, orgfacts.ErrConflict) {
+		t.Fatal("丢失永久号主", err)
+	}
+	if h := c.HcmPerStaffOwner.Query().OnlyX(ctx); h.SubjectKey != "worker" {
+		t.Fatal(h)
+	}
+}
+
+// TestPER0030Unapproved 未经核准的修订不能给旧标识挂替代标记。
+func TestPER0030Unapproved(t *testing.T) {
+	c, _ := guardedSeats(t)
+	seedStaffIdentity(t, c, 12, "A")
+	ctx := t.Context()
+	row := c.HcmPerIdentifier.Query().OnlyX(ctx)
+	err := c.HcmPerIdentifier.UpdateOne(row).SetReplacedBy(1).AddVersion(1).Exec(ctx)
+	if err == nil || !strings.Contains(err.Error(), "未核准号码更正") {
+		t.Fatal("未拦未核修订", err)
+	}
+	if c.HcmPerIdentifier.GetX(ctx, row.ID).ReplacedBy != nil {
+		t.Fatal("留下错误替代标记")
 	}
 }
