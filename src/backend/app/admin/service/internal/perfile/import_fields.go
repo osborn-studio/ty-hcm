@@ -12,7 +12,6 @@ import (
 )
 
 var (
-	salaryText = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,2})?$`)       // 十进制金额，不转浮点
 	phoneText  = regexp.MustCompile(`^\+?[0-9]{6,15}$`)                  // 区号和本地号码总位数
 	cardText   = regexp.MustCompile(`^[0-9]{12,19}$`)                    // 保留开头的零
 	phoneSpace = strings.NewReplacer(" ", "", "-", "", "(", "", ")", "") // 手机号码分隔符
@@ -61,7 +60,7 @@ func importCode(key, value string, numeric bool) string {
 func importValueCode(key, v string) string {
 	switch key {
 	case "工资金额":
-		return issueWhen(!salaryText.MatchString(v) || strings.Trim(v, "0.") == "", "SALARY")
+		return issueWhen(!per.ValidSalaryAmount(v), "SALARY")
 	case "手机号":
 		return issueWhen(!phoneText.MatchString(phoneSpace.Replace(v)), "MOBILE")
 	case "银行卡号":
