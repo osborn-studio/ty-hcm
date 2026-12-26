@@ -94,6 +94,9 @@ func (t *approvalTicket) canAct(action string) bool {
 // canHandle 下一个动作受原指派、核准节点和独立处置权限限制。
 func (t *approvalTicket) canHandle(action string, node flow.Node) bool {
 	actor := workActor(t.me)
+	if t.pool != nil {
+		return t.canHandlePool(action, node)
+	}
 	// 退回也要保留原审批资格且有独立的退回许可。
 	switch action {
 	case "APPROVE", "RETURN":

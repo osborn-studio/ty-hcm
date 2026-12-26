@@ -181,6 +181,9 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 	if err != nil {
 		return err
 	}
+	if err = t.poolEvidence(c); err != nil {
+		return err
+	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
 	return err
 }

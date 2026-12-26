@@ -160,6 +160,9 @@ func (t *approvalTicket) selectRule() error {
 	if t.fixed == nil || !t.matchesFrozen() {
 		return ErrConflict
 	}
+	if t.pool != nil && t.row.FlowRuleID != nil {
+		return t.preparePool()
+	}
 	return nil
 }
 
