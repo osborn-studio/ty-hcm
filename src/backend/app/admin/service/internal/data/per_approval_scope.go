@@ -21,11 +21,11 @@ import (
 
 // Lock 完成主库查键后才取业务锁，返回假表示必须全退重取，不能逆序补取依赖。
 func (s *PERApprovalScope) Lock(ctx context.Context, tx *ent.Tx) (bool, error) {
-	if len(s.revisions) == 0 {
-		return true, nil
-	}
 	if err := s.lockPeople(ctx, tx); err != nil {
 		return false, err
+	}
+	if len(s.revisions) == 0 {
+		return true, nil
 	}
 	// 本企业原单批量锁定后，保证修订集合和查键阶段一致。
 	roots, err := tx.HcmCase.Query().Where(c.TenantID(s.Tenant), c.BusinessCode("PER"), c.IDIn(s.cases...)).Order(ent.Asc(c.FieldID)).ForUpdate().IDs(ctx)
