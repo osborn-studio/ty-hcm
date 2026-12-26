@@ -16,5 +16,13 @@ const per0006TrustedFingerprint = "716e62418b9f740226b3711ef3f58afb09e9fb12bf146
 // per0007TrustedFingerprint 报到交接扩展的新装、重复安装和旧版升级应同构。
 const per0007TrustedFingerprint = "d78e7db62276838e20ae4caace70cc8086ac3ee9eeb23c24e184021fb52405ba"
 
-// per0011TrustedFingerprint 对照两个独立模式的安装摘要，重启前后均须一致。
+// per0011TrustedFingerprint 保留第一批 948ec78 的保护目录，作为受控增量起点。
 const per0011TrustedFingerprint = "2fffed19f5c2e677b992f912b0dd2adbcf30d1f9bd6eaead71c5268d2e48fd17"
+
+// per0011IncrementFingerprint 同次登记查版索引和编号改挂保护，席位排他定义不变。
+const per0011IncrementFingerprint = "d8e4fb6263f0899989108a4ca7f302d1120fc7c9db11b8e5e1f06ca5f84432a2"
+
+// PERGuardFingerprint 返回签发保护阶段许可的登记目标，独立于任何待检数据库。
+func PERGuardFingerprint() string {
+	return per0011IncrementFingerprint
+}
