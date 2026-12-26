@@ -203,14 +203,15 @@ func fenceLabDB(t *testing.T) *fenceLab {
 	return lab
 }
 
-// fenceTarget 临时角色只允许建立在本轮隔离的 55488 或 55647 plat_test。
+// fenceTarget 只允许已登记的本机测试库，第 1 批使用独立的 IPv4 回环实例。
 func fenceTarget(t *testing.T) *url.URL {
 	t.Helper()
 	target := isolatedDSN(t)
 	port := target.Port()
 	// 端口或库名不符即失败，不建立也不释放任何角色。
-	if target.Path != "/plat_test" || (port != "55488" && port != "55647") {
-		t.Fatal("临时角色仅限本轮隔离的 55488 或 55647 plat_test")
+	batchOne := target.Hostname() == "127.0.0.1" && port == "55489"
+	if target.Path != "/plat_test" || (port != "55488" && port != "55647" && !batchOne) {
+		t.Fatal("临时角色仅限已登记的本机隔离测试库")
 	}
 	return target
 }

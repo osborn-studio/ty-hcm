@@ -158,7 +158,9 @@ const perCatalogQuery = `WITH catalog(item) AS (
   ||'|'||p.prosecdef||'|'||l.lanname||'|'||pg_get_function_identity_arguments(p.oid)
   -- 对函数取定义及参数，不能只按名称比对。
   ||'|'||pg_get_function_result(p.oid)||'|'
-  ||replace(replace(pg_get_functiondef(p.oid),'"'||current_schema()||'".',''),current_schema()||'.','')
+  -- 仅移除反解声明开头的本模式限定名，正文内相同文本（包括字面量）必须参与比对。
+  ||regexp_replace(pg_get_functiondef(p.oid),
+    '^CREATE OR REPLACE FUNCTION ("([^"]|"")*"|[[:alnum:]_]+)\.', 'CREATE OR REPLACE FUNCTION ')
  FROM pg_proc p
  JOIN pg_language l ON l.oid=p.prolang
  WHERE p.pronamespace=current_schema()::regnamespace

@@ -57,19 +57,19 @@ func resumeOrInstall(ctx context.Context, tx *sql.Tx) error {
 // installPER 只执行项目随包提供的固定人事增量。
 func installPER(ctx context.Context, tx *sql.Tx) error {
 	// 任一身份约束失败，整个安装事务回滚。
-	if _, err := tx.ExecContext(ctx, personDDL); err != nil {
+	if _, err := tx.ExecContext(ctx, perInstallSQL(personDDL)); err != nil {
 		return fmt.Errorf("人员与号码约束: %w", err)
 	}
 	// 以已有人员为锚点安装雇佣与占用约束。
-	if _, err := tx.ExecContext(ctx, employmentDDL); err != nil {
+	if _, err := tx.ExecContext(ctx, perInstallSQL(employmentDDL)); err != nil {
 		return fmt.Errorf("雇佣与任职约束: %w", err)
 	}
 	// 受理依赖平台审批和人事任职表。
-	if _, err := tx.ExecContext(ctx, effectDDL); err != nil {
+	if _, err := tx.ExecContext(ctx, perInstallSQL(effectDDL)); err != nil {
 		return fmt.Errorf("人事受理与审计: %w", err)
 	}
 	// 文件批次依赖命令、原修订和任职段。
-	if _, err := tx.ExecContext(ctx, batchDDL); err != nil {
+	if _, err := tx.ExecContext(ctx, perInstallSQL(batchDDL)); err != nil {
 		return fmt.Errorf("人事文件批次约束: %w", err)
 	}
 	return nil

@@ -84,7 +84,7 @@ func installGuardDDL(ctx context.Context, tx *sql.Tx) error {
 	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
 	ddl := docketGuardDDL + "\n" + materialGuardDDL + "\n" + periodGuardDDL + "\n" + actionGuardDDL
 	// 旧定义覆盖必须位于 0010 和扩展引用之后。
-	_, err := tx.ExecContext(ctx, ddl+"\n"+guardDDL+"\n"+policyGuardDDL+"\n"+seatGuardDDL+end)
+	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+"\n"+guardDDL+"\n"+policyGuardDDL+"\n"+seatGuardDDL+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)
 	}
