@@ -12,7 +12,7 @@ import (
 
 // typeRequest 试用期已满但未转正的劳务工作 23 日变更。
 func typeRequest() RelationChange {
-	return RelationChange{Application: pendingCase(1, "TYPE", "A"), Work: orgfacts.Period{From: "2026-12-01"},
+	return RelationChange{MattersComplete: true, LockedComplete: true, Application: pendingCase(1, "TYPE", "A"), Work: orgfacts.Period{From: "2026-12-01"},
 		Kind: "FULL_TIME", Status: "PROBATION", Trial: orgfacts.Period{From: "2026-12-01", Until: "2026-12-21"}}
 }
 
@@ -160,6 +160,30 @@ func TestPER0046Invalid(t *testing.T) {
 		change(&q)
 		if _, err := q.Plan(jobs, conversionLimits(jobs), nil); err == nil {
 			t.Errorf("错误受理 %v", q)
+		}
+	}
+}
+
+// TestPER0046Incomplete 不得把未查锁期或在办单的零值当作通过。
+func TestPER0046Incomplete(t *testing.T) {
+	full, jobs := typeRequest(), conversionJobs()
+	q := RelationChange{Application: full.Application, Work: full.Work, Kind: full.Kind, Status: full.Status, Trial: full.Trial}
+	if _, err := q.Plan(jobs, conversionLimits(jobs), nil); !errors.Is(err, orgfacts.ErrMissing) {
+		t.Fatal("缺在办和锁期", err)
+	}
+}
+
+// TestPER0046Empty 即使传来部分有效记录，缺完整性标志仍然拒绝。
+func TestPER0046Empty(t *testing.T) {
+	q, jobs := typeRequest(), conversionJobs()
+	if _, err := q.Plan(jobs, conversionLimits(jobs), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, matters := range []bool{true, false} {
+		q.MattersComplete, q.LockedComplete = matters, !matters
+		q.Locked = []orgfacts.Period{{From: "2026-02-01", Until: "2026-02-02"}}
+		if _, err := q.Plan(jobs, conversionLimits(jobs), nil); !errors.Is(err, orgfacts.ErrMissing) {
+			t.Fatal(matters, err)
 		}
 	}
 }

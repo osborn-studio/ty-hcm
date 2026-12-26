@@ -5,14 +5,16 @@ import "go-wind-admin/app/admin/service/internal/orgfacts"
 
 // RelationChange 使用同一工作的核准快照，岗位清单含过去、现在与已生效的未来段。
 type RelationChange struct {
-	Matters     []Matter          // 同一工作历史变更及其他在办单
-	Locked      []orgfacts.Period // 当前已启用且适用的锁定期间
-	Application Matter            // 本次变更申请
-	Work        orgfacts.Period   // 原工作有效期间
-	Kind        string            // 拟变更的用工类型
-	Status      string            // 当前转正状态
-	Trial       orgfacts.Period   // 原试用期间
-	Exemptions  map[string]string // 本次逐岗位来源申请免占的理由
+	MattersComplete bool              // 已查全历史及在办异动
+	LockedComplete  bool              // 已查全适用锁期
+	Matters         []Matter          // 同一工作历史变更及其他在办单
+	Locked          []orgfacts.Period // 当前已启用且适用的锁定期间
+	Application     Matter            // 本次变更申请
+	Work            orgfacts.Period   // 原工作有效期间
+	Kind            string            // 拟变更的用工类型
+	Status          string            // 当前转正状态
+	Trial           orgfacts.Period   // 原试用期间
+	Exemptions      map[string]string // 本次逐岗位来源申请免占的理由
 }
 
 // RelationWindow 按有效日确定类型，与岗位类别相互独立。
@@ -91,6 +93,10 @@ func (q RelationChange) applyExemptions(needs []SeatNeed) bool {
 
 // impact 从本次改写首日截到下一次生效变更，整段重验冲突和锁期。
 func (q RelationChange) impact(jobs []SeatNeed) (orgfacts.Period, error) {
+	// 部分查询结果与未装载都不能用于计算。
+	if !q.MattersComplete || !q.LockedComplete {
+		return orgfacts.Period{}, orgfacts.ErrMissing
+	}
 	app := q.Application
 	if !q.valid() || !app.active() {
 		return orgfacts.Period{}, orgfacts.ErrInvalid
