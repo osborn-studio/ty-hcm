@@ -63,7 +63,7 @@ func (p personnelExecutionReview) validate(e Execution) error {
 	// 公共检查仍负责动作授权、时钟、指令和期望版本。
 	err := e.check(p.Request)
 	// 旧封止在途时允许核对迟到的成功回执。
-	if err != nil && !(err == ErrState && e.TerminateCommandID > 0 && p.Request.Action == "CHECK") {
+	if err != nil && (err != ErrState || e.TerminateCommandID <= 0 || p.Request.Action != "CHECK") {
 		return err
 	}
 	// 不能将审批受阻、其他处理方或缺失依据当作人事执行。
