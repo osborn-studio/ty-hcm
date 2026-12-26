@@ -55,6 +55,7 @@ func (q SeriesApproval) check(ctx context.Context, tx *ent.Tx) (perstore.NumberR
 	if err != nil {
 		return perstore.NumberRule{}, err
 	}
+	// 首次建序列必须核对企业内其他公司的全部简称。
 	prefixes := make(map[string]string)
 	for _, row := range companies {
 		if row.CompanyKey == q.Review.Company {

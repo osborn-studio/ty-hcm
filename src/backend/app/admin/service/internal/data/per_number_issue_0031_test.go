@@ -43,6 +43,7 @@ func TestPER0031Issue(t *testing.T) {
 	if err != nil || got.Number != "J99999" || got.OwnerID <= 0 {
 		t.Fatal("末号未发", got, err)
 	}
+	// 模拟提交成功但客户端没有收到回执。
 	x.Phase = "UNKNOWN"
 	replay, err := issueNumber(t, c, x, nil)
 	if err != nil || replay.Number != got.Number || replay.OwnerID != got.OwnerID {
@@ -76,11 +77,18 @@ func checkNotIssued(t *testing.T, c *ent.Client, x NumberExecution) {
 			t.Fatal("提前发号", phase)
 		}
 	}
+	// 执行时主体不得与已批自然人不同。
 	bad := x
 	bad.Request.Lookup.Root = "changed"
 	if _, err := issueNumber(t, c, bad, nil); err == nil {
 		t.Fatal("换人借号")
 	}
+	checkIssueRollback(t, c, x)
+}
+
+// checkIssueRollback 模拟写工作失败，前面的取号也必须回滚。
+func checkIssueRollback(t *testing.T, c *ent.Client, x NumberExecution) {
+	t.Helper()
 	if _, err := issueNumber(t, c, x, orgfacts.ErrMissing); !errors.Is(err, orgfacts.ErrMissing) {
 		t.Fatal("未到达回滚点", err)
 	}
@@ -107,6 +115,7 @@ func checkFrozen(t *testing.T, c *ent.Client, x NumberExecution) {
 	if err != nil || s.State != "FROZEN" || s.Generation != 2 || s.MaxIssued != 0 {
 		t.Fatal("冻结不完整", err)
 	}
+	// 发现碰撞不允许尝试下一号。
 	counter, err := c.HcmPerCounter.Query().Only(ctx)
 	if err != nil || counter.NextValue != 43 {
 		t.Fatal("撞号后跳号", err)

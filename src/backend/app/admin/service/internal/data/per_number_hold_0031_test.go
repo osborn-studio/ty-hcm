@@ -42,10 +42,12 @@ func TestPER0031Race(t *testing.T) {
 	c, ctx := prepareNumbers(t, 99998), t.Context()
 	requests := []NumberRequest{newApplication(1, "ENTRY"), newApplication(2, "TRANSFER")}
 	checkContest(t, c, requests)
+	// 两笔受理仅可留下一个未指定具体号码的记录。
 	hold, err := c.HcmPerNumberHold.Query().Only(ctx)
 	if err != nil || hold.AcceptSeq != 1 || hold.State != "RESERVED" || hold.OwnerID != nil {
 		t.Fatal("超留", err)
 	}
+	// 改期仍使用第一次送审修订。
 	winner := requests[hold.CaseID-1]
 	winner.Lookup.Start = "2026-12-26"
 	if err = reserveNumber(ctx, c, winner); err != nil {
@@ -59,9 +61,11 @@ func checkContest(t *testing.T, c *ent.Client, requests []NumberRequest) {
 	t.Helper()
 	ctx := t.Context()
 	results := make(chan error, 2)
+	// 两条独立连接同时走送审校验。
 	for _, q := range requests {
 		go func() { results <- reserveNumber(ctx, c, q) }()
 	}
+	// 对齐乱序返回的两个结果，不指定谁先到。
 	first, second := <-results, <-results
 	if first != nil {
 		first, second = second, first
@@ -89,11 +93,13 @@ func TestPER0031Return(t *testing.T) {
 	if err := reserveNumber(ctx, c, q); err != nil {
 		t.Fatal(err)
 	}
+	// 流程未结束不得提前归还。
 	for _, reason := range []string{"CHANGE", "UNKNOWN", "BLOCKED"} {
 		if releaseNumber(ctx, c, q, reason) == nil {
 			t.Fatal("错误退还", reason)
 		}
 	}
+	// 按原修订重复撤回须幂等。
 	for range 2 {
 		if err := releaseNumber(ctx, c, q, "WITHDRAW"); err != nil {
 			t.Fatal(err)
@@ -109,6 +115,7 @@ func checkResubmit(t *testing.T, c *ent.Client, q NumberRequest) {
 	if reserveNumber(ctx, c, q) == nil {
 		t.Fatal("复活旧修订")
 	}
+	// 退回后再次送审需换新修订和受理号。
 	q.Revision, q.AcceptNo = 200, "resend"
 	if err := reserveNumber(ctx, c, q); err != nil {
 		t.Fatal(err)

@@ -15,6 +15,7 @@ func TestPER0031LateClaim(t *testing.T) {
 	if err := tryOwner(ctx, c, q); err != nil {
 		t.Fatal(err)
 	}
+	// 同一公司不能在补录与双核之间继续受理。
 	if err := reserveNumber(ctx, c, newApplication(1, "ENTRY")); err == nil {
 		t.Fatal("补录后继续收新单")
 	}

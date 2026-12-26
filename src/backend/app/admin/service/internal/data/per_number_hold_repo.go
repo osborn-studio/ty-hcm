@@ -84,6 +84,7 @@ func (q NumberRequest) reserve(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSer
 	if _, err := lockedStaffRule(ctx, tx, s, q.At); err != nil {
 		return NumberReservation{}, err
 	}
+	// 已有修订先读原资格，未受理时才核新收余额。
 	hold, err := q.hold(ctx, tx, s)
 	if ent.IsNotFound(err) {
 		return q.accept(ctx, tx, s)
@@ -112,10 +113,12 @@ func (q NumberRequest) accept(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeri
 	if err := q.checkBalance(ctx, tx, s); err != nil {
 		return NumberReservation{}, err
 	}
+	// 计数只推进受理序，发号上限保持不变。
 	n, err := seriesUpdate(tx, s).SetLastSeq(s.LastSeq + 1).Save(ctx)
 	if err = oneStaffRow(n, err); err != nil {
 		return NumberReservation{}, err
 	}
+	// 修订、原始受理时刻与数量在同一事务落下。
 	h, err := tx.HcmPerNumberHold.Create().SetTenantID(s.TenantID).SetCaseID(q.CaseID).SetSeriesID(s.ID).
 		SetRevisionID(q.Revision).SetAcceptNo(q.AcceptNo).SetAcceptedAt(q.At).SetAcceptSeq(int64(s.LastSeq) + 1).
 		SetGeneration(s.Generation).SetState("RESERVED").Save(ctx)
@@ -182,6 +185,7 @@ func (q NumberRequest) reuse(ctx context.Context, tx *ent.Tx, no string) (Number
 			subject = w.OriginalSubject
 		}
 	}
+	// 以首位主体回查永久号主，不能把别名直接当作号主。
 	_, err := tx.HcmPerStaffOwner.Query().Where(hcmperstaffowner.TenantID(lookup.TenantID),
 		hcmperstaffowner.CompanyKey(lookup.Company), hcmperstaffowner.SubjectKey(subject), hcmperstaffowner.StaffNo(no)).Only(ctx)
 	if err != nil {

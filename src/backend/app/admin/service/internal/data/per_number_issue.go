@@ -34,10 +34,12 @@ func IssueNumber(ctx context.Context, tx *ent.Tx, x NumberExecution) (NumberOutc
 	if err := q.lock(ctx, tx); err != nil {
 		return NumberOutcome{}, err
 	}
+	// 企业锁后再锁公司，不允许跨公司回读原结果。
 	s, err := q.lockSeries(ctx, tx)
 	if err != nil {
 		return NumberOutcome{}, err
 	}
+	// 由原单和送审修订定位唯一预留。
 	h, err := q.hold(ctx, tx, s)
 	if err != nil {
 		return NumberOutcome{}, err
@@ -74,9 +76,11 @@ func (x NumberExecution) issue(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSer
 	if err != nil {
 		return NumberOutcome{}, err
 	}
+	// 临时核回旧号须先重新核定原批准及预留。
 	if no != "" {
 		return NumberOutcome{}, perstore.ErrSeriesChanged
 	}
+	// 计数器和有效编号政策都必须与号段一致。
 	rule, err := lockedStaffRule(ctx, tx, s, x.Request.At)
 	if err != nil {
 		return NumberOutcome{}, err
@@ -124,6 +128,7 @@ func (x NumberExecution) consume(ctx context.Context, tx *ent.Tx, src issueSourc
 	if no != src.candidate {
 		return NumberOutcome{}, perstore.ErrSeriesChanged
 	}
+	// 永久号主按本次核定的原主体落账。
 	s := src.series
 	owner, err := tx.HcmPerStaffOwner.Create().SetTenantID(s.TenantID).SetCompanyKey(s.CompanyKey).SetStaffNo(no).
 		SetSubjectKey(x.ApprovedRoot).SetRevisionID(x.Request.Revision).SetProofKey(x.Proof).Save(ctx)

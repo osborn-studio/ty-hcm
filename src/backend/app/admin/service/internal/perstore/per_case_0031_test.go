@@ -62,6 +62,7 @@ func checkQueueErrors(t *testing.T, r StaffSeriesReview) {
 		func(r *StaffSeriesReview, q []NumberCandidate) { q[1].AcceptNo = q[0].AcceptNo },
 		func(r *StaffSeriesReview, q []NumberCandidate) { q[1].CaseID = q[0].CaseID },
 	} {
+		// 每轮只改变一个条件，不延续上轮冲突。
 		copyReview, q := r, waitingNumbers()
 		change(&copyReview, q)
 		if d, e := ReviewNumberQueue(copyReview, q); e == nil || len(d.Results) != 0 {

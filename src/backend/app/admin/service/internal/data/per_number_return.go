@@ -19,6 +19,7 @@ func ReturnNumber(ctx context.Context, tx *ent.Tx, q NumberRequest, reason strin
 	if err := q.lock(ctx, tx); err != nil {
 		return err
 	}
+	// 锁目标公司后按原受理修订核可退状态。
 	s, err := q.lockSeries(ctx, tx)
 	if err != nil {
 		return err
@@ -57,12 +58,14 @@ func promoteWaiting(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) error 
 	next, err := tx.HcmPerNumberHold.Query().Where(hcmpernumberhold.TenantID(s.TenantID),
 		hcmpernumberhold.SeriesID(s.ID), hcmpernumberhold.State("WAITING"), hcmpernumberhold.EndedAtIsNil()).
 		Order(ent.Asc(hcmpernumberhold.FieldAcceptedAt, hcmpernumberhold.FieldAcceptSeq)).ForUpdate().First(ctx)
+	// 无人等待就保留余额供下一单使用。
 	if ent.IsNotFound(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	// 代次不一致须重核，不能把旧单误当作本代资格。
 	if next.Generation != s.Generation || next.OwnerID != nil {
 		return perstore.ErrSeriesChanged
 	}

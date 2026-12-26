@@ -15,12 +15,14 @@ import (
 func freezeAfterClaim(ctx context.Context, tx *ent.Tx, owner *ent.HcmPerStaffOwner) error {
 	s, err := tx.HcmPerSeries.Query().Where(hcmperseries.TenantID(owner.TenantID), hcmperseries.CompanyKey(owner.CompanyKey)).
 		ForUpdate().Only(ctx)
+	// 未核准建序列的公司在首次核号时统一审查。
 	if ent.IsNotFound(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	// 已经停收的公司无需在补录重放时再次升代。
 	if s.State != "NORMAL" || perstore.StaffHistoryCovered(s.Prefix, s.VerifiedMax, []string{owner.StaffNo}) {
 		return nil
 	}

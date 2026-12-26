@@ -82,6 +82,7 @@ func checkFailedReview(t *testing.T, c *ent.Client, q NumberRecheck) {
 		func(v *NumberRecheck) { v.Rows[0].Seq++ },
 		func(v *NumberRecheck) { v.Rows[0].At = v.Rows[0].At.Add(time.Second) },
 	} {
+		// 每次仅污染一处受理证据，其他条件保持有效。
 		bad := q
 		bad.Rows = []perstore.NumberCandidate{q.Rows[0]}
 		change(&bad)
@@ -99,6 +100,7 @@ func TestPER0031Legacy(t *testing.T) {
 	if err := tryOwner(t.Context(), c, claim); err != nil {
 		t.Fatal(err)
 	}
+	// 按同一时刻的原受理序排队，输入故意乱序。
 	a, b := newApplication(7, "ENTRY"), newApplication(8, "TRANSFER")
 	last := oldNumber(newApplication(9, "ENTRY"), 3)
 	last.Approved = false
@@ -121,6 +123,12 @@ func checkLegacyHolds(t *testing.T, c *ent.Client, a, b NumberRequest) {
 	if err != nil || got.Number != "J99999" {
 		t.Fatal("未按原始资格办成", got, err)
 	}
+	checkExhausted(t, c, b)
+}
+
+// checkExhausted 末号发出后再核尚未办成的已批单。
+func checkExhausted(t *testing.T, c *ent.Client, b NumberRequest) {
+	t.Helper()
 	q := reviewedNumbers(t, c, 99999, []perstore.NumberCandidate{oldNumber(b, 2)})
 	queue, err := recheckNumbers(t, c, q)
 	if err != nil || !queue.Exhausted || queue.Results[b.Revision] != "BLOCKED" {

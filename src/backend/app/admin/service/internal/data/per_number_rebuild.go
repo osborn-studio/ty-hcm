@@ -20,6 +20,7 @@ func (p *numberRebuild) rebuild(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 比对原受理证据后才允许批写。
 	batch, err := p.compare(rows, tx)
 	if err != nil {
 		return err
@@ -125,6 +126,7 @@ func (p *numberRebuild) writeBatch(ctx context.Context, tx *ent.Tx, b numberBatc
 	if err := p.apply(ctx, tx, "RESERVED", b.existing["RESERVED"]); err != nil {
 		return err
 	}
+	// 最后补历史缺行，保证新旧记录共用同一代次。
 	if len(b.missing) == 0 {
 		return nil
 	}
@@ -138,9 +140,11 @@ func (p *numberRebuild) apply(ctx context.Context, tx *ent.Tx, state string, row
 	}
 	update := tx.HcmPerNumberHold.Update().Where(hcmpernumberhold.TenantID(p.series.TenantID), hcmpernumberhold.SeriesID(p.series.ID),
 		hcmpernumberhold.EndedAtIsNil(), hcmpernumberhold.Or(rows...)).SetGeneration(p.Generation).SetState(state).AddVersion(1)
+	// 仅退还结束有效期，等候与预留继续保留原受理。
 	if state == "RETURNED" {
 		update.SetEndedAt(p.Approval.CheckedAt)
 	}
+	// 更新行数与锁定行数须完全一致。
 	n, err := update.Save(ctx)
 	if err != nil {
 		return err
@@ -161,6 +165,7 @@ func (p *numberRebuild) readBack(ctx context.Context, tx *ent.Tx) error {
 	if len(live) != p.liveCount() {
 		return perstore.ErrSeriesChanged
 	}
+	// 总数相同仍需防范不同修订互换资格。
 	for _, h := range live {
 		if h.Generation != p.Generation || h.State != p.holdState(h.RevisionID) || h.OwnerID != nil {
 			return perstore.ErrSeriesChanged

@@ -72,6 +72,7 @@ func (p *numberRebuild) validate(ctx context.Context, tx *ent.Tx) error {
 	if r.VerifiedMax < max(s.VerifiedMax, s.MaxIssued) || int64(r.VerifiedMax)+1 < p.counter.NextValue {
 		return perstore.ErrSeriesChanged
 	}
+	// 换政策不允许更换本公司简称以绕开已发上限。
 	rule, err := r.Check(nil)
 	if err != nil {
 		return err
@@ -79,6 +80,7 @@ func (p *numberRebuild) validate(ctx context.Context, tx *ent.Tx) error {
 	if rule.Prefix != s.Prefix {
 		return perstore.ErrSeriesPolicy
 	}
+	// 复核库内旧号，不以报来的历史替代。
 	if err = p.Approval.verify(ctx, tx, rule); err != nil {
 		return err
 	}

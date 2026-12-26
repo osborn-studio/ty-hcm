@@ -48,10 +48,12 @@ func TestPER0031Promote(t *testing.T) {
 	if err := reserveNumber(ctx, c, q); err != nil {
 		t.Fatal(err)
 	}
+	// 注入两笔已批等候，先验证新单无法插队。
 	waiting := seedWaiting(t, c)
 	if err := reserveNumber(ctx, c, newApplication(7, "ENTRY")); err == nil {
 		t.Fatal("新单挤走旧单")
 	}
+	// 原额释放后再查先到的那一笔。
 	if err := releaseNumber(ctx, c, q, "CANCEL"); err != nil {
 		t.Fatal(err)
 	}

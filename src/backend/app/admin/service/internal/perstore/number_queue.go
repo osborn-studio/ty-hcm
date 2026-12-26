@@ -80,6 +80,7 @@ func (q *NumberQueue) assign(c NumberCandidate) string {
 	case q.Available > 0:
 		q.Available--
 		return "RESERVED"
+	// 未批且不足直接退回，已批还要区分暂缺与用尽。
 	case !c.Approved:
 		return "RETURNED"
 	case q.Exhausted:

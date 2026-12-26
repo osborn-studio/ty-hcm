@@ -20,6 +20,7 @@ func testSeries(t *testing.T, c *ent.Client, company string, maximum int32) Seri
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 核准证据与号段同企业且两人绑定不同。
 	policy, err := c.HcmPerPolicy.Create().SetTenantID(1).SetKind("NUMBER").SetPolicyKey(key).
 		SetValidFrom(at).SetRevisionNo(1).SetApprovalRef("proof").SetDigest(strings.Repeat("a", 64)).SetSpec(spec).
 		SetMakerBindingID(21).SetCheckerBindingID(22).SetState("CONFIRMED").SetDecisionAt(at).Save(t.Context())
@@ -48,6 +49,7 @@ func TestPER0031Open(t *testing.T) {
 	if startSeries(t, c, bad) == nil {
 		t.Fatal("同人核准建号段")
 	}
+	// 持有效核准也不能换目标公司。
 	bad = req
 	bad.Review.Company = "Y"
 	if startSeries(t, c, bad) == nil {
