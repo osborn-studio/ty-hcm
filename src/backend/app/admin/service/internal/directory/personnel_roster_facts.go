@@ -126,7 +126,8 @@ func (f *rosterFacts) identities() error {
 		ids = append(ids, j.PersonID)
 	}
 	tenant := f.access.q.Tenant
-	people, err := f.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(tenant), hcmperperson.IDIn(ids...)).All(f.ctx)
+	subjects := hcmperperson.Or(hcmperperson.IDIn(ids...), hcmperperson.PersonKey(f.access.q.Actor))
+	people, err := f.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(tenant), subjects).All(f.ctx)
 	if err != nil {
 		return err
 	}
@@ -134,6 +135,7 @@ func (f *rosterFacts) identities() error {
 	if err := f.resolvePeople(people); err != nil {
 		return err
 	}
+	f.resolveActor(people)
 	return f.staffNumbers(tenant, ids)
 }
 
@@ -212,7 +214,9 @@ func (f *rosterFacts) emitPeriod(s *ent.HcmPerSegment, j *ent.HcmPerEmployment, 
 		raw.CaseId, raw.RevisionNo, raw.AppliedAt = fmt.Sprint(r.CaseID), fmt.Sprint(r.RevisionNo), e.AppliedAt.UTC().Format(time.RFC3339Nano)
 	}
 	f.sources = append(f.sources, orgDigest(r, e.ID))
-	return f.status(rosterFact{raw: raw, person: p, span: span, org: uint32(s.OrgID), assignment: formalAssignment(s, j, p.PersonNo)}, j)
+	fact := rosterFact{raw: raw, person: p, span: span, org: uint32(s.OrgID), assignment: formalAssignment(s, j, p.PersonNo)}
+	fact.currentOrg = fact.activeStore(f.access.q.Date, rosterSpan(j.ValidFrom, j.ValidUntil))
+	return f.status(fact, j)
 }
 
 // observation 已结束的原段和已离职雇佣不能在后一天计入在职。

@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"slices"
@@ -43,13 +44,14 @@ type rosterSession struct {
 
 // rosterLine 行键不含任何可逆业务号。
 type rosterLine struct {
-	item    per.RosterItem           // 统计粒度和排序
-	output  *api.PersonnelRosterItem // 已脱敏结果
-	person  *ent.HcmPerPerson        // 备注更新目标
-	permit  rosterPermit             // 原始授权
-	group   string                   // 独立工资组
-	primary bool                     // 本账套核算可写
-	day     string                   // 观察首日
+	item       per.RosterItem           // 统计粒度和排序
+	output     *api.PersonnelRosterItem // 已脱敏结果
+	person     *ent.HcmPerPerson        // 备注更新目标
+	permit     rosterPermit             // 原始授权
+	group      string                   // 独立工资组
+	primary    bool                     // 观察日的本账套主核算
+	currentOrg uint32                   // 业务今日仍然有效的主职门店，其余为零
+	day        string                   // 观察首日
 }
 
 // rosterSecret 进程重启须重新取首页。
@@ -124,7 +126,7 @@ func (x *rosterSession) principal() error {
 	var proofs []string
 	for _, p := range x.permits {
 		proofs = append(proofs, orgDigest(p))
-		if p.Action == "roster" {
+		if rosterReader(p.Action) {
 			x.stores[p.Row.Key] = true
 		}
 	}
@@ -165,15 +167,30 @@ func (x *rosterSession) detail(t *api.PersonnelRosterTarget) (*api.PersonnelRost
 	if err := x.current(true); err != nil {
 		return nil, err
 	}
-	row := x.rows[t.Key]
-	if row == nil {
-		return nil, roles.ErrForbidden
+	row, err := x.target(t.Key)
+	if err != nil {
+		return nil, err
 	}
 	// 只有已核当前快照的可见详情才能追加卡尾投影。
 	if err := x.projectCard(row); err != nil {
 		return nil, err
 	}
 	return x.page(t.Key)
+}
+
+// target 未携带合法行凭据的请求仍拒绝。有效格式下只看获权集合，不另查对象是否存在。
+func (x *rosterSession) target(key string) (*rosterLine, error) {
+	if len(key) != hex.EncodedLen(sha256.Size) {
+		return nil, roles.ErrForbidden
+	}
+	if _, err := hex.DecodeString(key); err != nil {
+		return nil, roles.ErrForbidden
+	}
+	line := x.rows[key]
+	if line == nil {
+		return nil, roles.ErrNotFound
+	}
+	return line, nil
 }
 
 // page 只能对获权行去重和计数。

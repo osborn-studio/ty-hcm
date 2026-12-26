@@ -76,17 +76,18 @@ type rosterFact struct {
 	person              *ent.HcmPerPerson        // 未生效为空
 	span                orgfacts.Period          // 实际有效期间
 	primary             bool                     // 来自当前主核算
+	currentOrg          uint32                   // 仍然在职且本段是当前主职时才可单验备注
 	org                 uint32                   // 历史工作组织
 }
 
 // include 仅在同一门店与工资组均覆盖时查找核算归属。
 func (x *rosterSession) include(f rosterFact) error {
 	for _, p := range x.permits {
-		if p.Action != "roster" || !p.matches(f.raw.Store, f.raw.PayGroup) {
+		if !rosterReader(p.Action) || !p.matches(f.raw.Store, f.raw.PayGroup) {
 			continue
 		}
 		span, ok := rosterClip(x.span, p.Period, f.span)
-		if !ok {
+		if !ok || !p.visible(x.access.q, f, span.From) {
 			continue
 		}
 		a := orgfacts.Assignment{TenantID: x.Actor.TenantID, OrgID: f.org, Period: span}

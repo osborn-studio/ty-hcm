@@ -77,3 +77,15 @@ func (f *rosterFacts) oldNumber(n *ent.HcmPerIdentifier) string {
 func (f rosterFact) matchesFilter(key, query, value string) bool {
 	return query == "" || value == query || key == "personNo" && query == f.oldPerson || key == "staffNo" && query == f.oldStaff
 }
+
+// resolveActor 绑定仍按原登录键验证，资料判定使用同批核实的有效根，防止合并后以别名自办。
+func (f *rosterFacts) resolveActor(people []*ent.HcmPerPerson) {
+	for _, p := range people {
+		if p.PersonKey == f.access.q.Actor {
+			root := f.people[p.ID]
+			f.access.q.Actor = root.PersonKey
+			f.sources = append(f.sources, orgDigest(p.ID, p.Version, root.ID, root.Version))
+			return
+		}
+	}
+}

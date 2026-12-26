@@ -8,9 +8,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"slices"
 )
 
 // RosterNote 选择、写权限和查询依赖都在排他锁中重验。
@@ -23,12 +25,34 @@ func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest
 			return nil, err
 		}
 		// 行键不代替门店写权限。
-		line := x.rows[in.Target.Key]
-		if line == nil || !line.primary || line.person == nil || !x.writable(line) {
-			return nil, roles.ErrForbidden
+		line, err := x.noteTarget(in.Target.Key)
+		if err != nil {
+			return nil, err
 		}
 		return x.saveNote(in, line)
 	})
+}
+
+// noteTarget 先判功能，旧行键不能探测范围外人员，历史、未来和汇总视图均禁止写入。
+func (x *rosterSession) noteTarget(key string) (*rosterLine, error) {
+	if !slices.ContainsFunc(x.permits, func(p rosterPermit) bool { return p.Action == "note" }) {
+		return nil, roles.ErrForbidden
+	}
+	line, err := x.target(key)
+	if err != nil {
+		return nil, err
+	}
+	if !x.writable(line) {
+		return nil, roles.ErrNotFound
+	}
+	if !line.primary || line.person == nil || line.currentOrg == 0 || rosterState(x.query.View) != "ACTIVE" {
+		return nil, roles.ErrForbidden
+	}
+	// 旧字段只对原名册动作保留，不由新增查阅动作推导旧备注资格。
+	if line.permit.Action != "roster" || x.query.Day == "" || x.query.Day > x.access.q.Date {
+		return nil, roles.ErrForbidden
+	}
+	return line, x.noteBook(line.currentOrg)
 }
 
 // writable 独立动作须覆盖相同门店、工资组和观察日。
@@ -105,4 +129,36 @@ func (x *rosterSession) recordNote(req flow.Request, old, row *ent.HcmPerPerson)
 	// 未改动不推进人员版本和企业事实水位。
 	return x.Tx.HcmPerChange.Create().SetTenantID(row.TenantID).SetBookID(x.Actor.BookID).SetCommandID(cmd.ID).SetEventID(event).
 		SetObjectKind("PERSON").SetObjectID(row.ID).SetObjectVersion(row.Version).SetBeforeRef(fmt.Sprintf("%s:%d", req.ObjectKey, old.Version)).SetAfterRef(after).Exec(x.ctx)
+}
+
+// activeStore 使用实际雇佣和主职段的未裁剪期间。旧段、兼岗、支援均不产生当前主店资格。
+func (f rosterFact) activeStore(day string, job orgfacts.Period) uint32 {
+	if f.assignment.Kind != "PRIMARY" {
+		return 0
+	}
+	for _, period := range []orgfacts.Period{job, f.assignment.Period} {
+		if period.From == "" || period.From > day || period.Until != "" && period.Until <= day {
+			return 0
+		}
+	}
+	return f.org
+}
+
+// noteBook 原观察日与今日可能分属不同账套，必须用今天的组织树再次核定主核算。
+func (x *rosterSession) noteBook(store uint32) error {
+	day := x.access.q.Date
+	span, err := per.BusinessPeriod(day, day)
+	if err != nil {
+		return err
+	}
+	links, err := x.visibleBooks(orgfacts.Assignment{TenantID: x.Actor.TenantID, OrgID: store, Period: span})
+	if err != nil {
+		return err
+	}
+	for _, l := range links {
+		if !l.GroupOnly && l.BookID == x.Actor.BookID && l.Period == span {
+			return nil
+		}
+	}
+	return roles.ErrForbidden
 }
