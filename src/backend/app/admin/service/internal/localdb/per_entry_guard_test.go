@@ -113,12 +113,18 @@ func finishEntryTx(tx *ent.Tx, err error) error {
 // compete 两个独立连接持有各自命令，同时处理同一版本，只能提交一个。
 func (f entryGuard) compete(t *testing.T, fn func(*ent.Tx, int64) error, actor string) error {
 	t.Helper()
+	first, second := f.command("first", actor), f.command("second", actor)
+	return f.race(t, func(tx *ent.Tx) error { return fn(tx, first) }, func(tx *ent.Tx) error { return fn(tx, second) })
+}
+
+// race 各持一个连接后同时争用本单，不能先提交再启动另一方。
+func (f entryGuard) race(t *testing.T, one, two func(*ent.Tx) error) error {
+	t.Helper()
 	start, done := make(chan struct{}), make(chan error, 2)
-	ids := []int64{f.command("first", actor), f.command("second", actor)}
-	for _, id := range ids {
+	for _, fn := range []func(*ent.Tx) error{one, two} {
 		tx, err := f.db.Client.Tx(f.ctx)
 		require.NoError(t, err)
-		go func() { <-start; done <- finishEntryTx(tx, fn(tx, id)) }()
+		go func() { <-start; done <- finishEntryTx(tx, fn(tx)) }()
 	}
 	// 两个事务都已取得连接，再打开起点。
 	close(start)

@@ -71,6 +71,13 @@ func assertSwitch(t *testing.T, ctx context.Context, c *ent.Client, q EntryRevie
 	require.JSONEq(t, string(d.Form), string(after.Form))
 }
 
+// seedItemProof 不以虚构编号代替原单经办人已留的同版证据。
+func seedItemProof(ctx context.Context, c *ent.Client, q EntryReviewCommand, ids ...int64) {
+	for _, id := range ids {
+		seededReviewProof(ctx, c, q.Target.Revision, ReviewClaim{Proof: id, Book: q.Book, Member: q.Member, Binding: q.Binding, Actor: q.Actor})
+	}
+}
+
 // reviewedProxy 手工核验两项后，只有重拍相关项应失效。
 func reviewedProxy(t *testing.T, ctx context.Context, c *ent.Client) {
 	q := reviewCommand(ctx, c)
@@ -81,6 +88,7 @@ func reviewedProxy(t *testing.T, ctx context.Context, c *ent.Client) {
 	require.NoError(t, reviewTx(ctx, c, q))
 	q = reviewCommand(ctx, c)
 	q.Action = "CHECK"
+	seedItemProof(ctx, c, q, 9, 10, 31)
 	q.Items = []EntryItemDecision{{Key: "identity.number", Proof: 9, Generation: 1, Pass: true}, {Key: "phone", Proof: 10, Generation: 1, Pass: true}}
 	require.NoError(t, reviewTx(ctx, c, q))
 	q.Target = reviewCommand(ctx, c).Target
@@ -138,6 +146,7 @@ func TestPER0036Return(t *testing.T) {
 	require.NoError(t, formTx(ctx, c, w))
 	q := reviewCommand(ctx, c)
 	q.Action = "CHECK"
+	seedItemProof(ctx, c, q, 3, 4)
 	q.Items = []EntryItemDecision{{Key: "phone", Proof: 3, Reason: 31, Generation: 1}, {Key: "identity.photo", Proof: 4, Generation: 1}}
 	require.Error(t, reviewTx(ctx, c, q))
 	require.Zero(t, c.HcmPerReview.Query().CountX(ctx))

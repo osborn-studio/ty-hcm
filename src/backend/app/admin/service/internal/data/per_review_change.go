@@ -95,7 +95,7 @@ func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, f *EntryForm)
 	rows := make([]*ent.HcmPerReviewCreate, 0, len(q.Items))
 	// 整批校验通过后再写，退回项不能缺少说明。
 	for _, item := range q.Items {
-		if item.Proof <= 0 || item.Generation <= 0 || item.Reason < 0 || !item.Pass && item.Reason == 0 {
+		if item.Generation <= 0 || item.Reason < 0 || !item.Pass && item.Reason == 0 {
 			return roles.ErrInvalid
 		}
 		if !item.Pass && f.Mode == "SELF" && !q.reopen(f, item) {
@@ -112,7 +112,19 @@ func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx) error
 	if err != nil {
 		return err
 	}
-	return q.currentItems(current)
+	if err = q.currentItems(current); err != nil {
+		return err
+	}
+	// 对应同一修订和核验人，一次核完本批实际证据。
+	ids := make([]int64, 0, len(q.Items))
+	for _, item := range q.Items {
+		if item.Proof <= 0 {
+			return roles.ErrInvalid
+		}
+		ids = append(ids, item.Proof)
+	}
+	k := reviewProofScope{tenant: q.Tenant, book: q.Book, revision: q.Target.Revision, member: q.Member, binding: q.Binding, actor: q.Actor, principal: q.Principal}
+	return k.verify(ctx, tx, ids...)
 }
 
 // currentItems 有效旧记录不可覆盖，已作废的核验须改代。
