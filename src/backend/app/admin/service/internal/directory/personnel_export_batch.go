@@ -247,20 +247,9 @@ func exportScopeFields(q *api.PersonnelExportRequest) []string {
 
 // checkExportCapacity 企业写锁内执行全类型分钟额度和同范围互斥。
 func (x *rosterSession) checkExportCapacity(kind, scope string) error {
-	q := x.Tx.HcmPerBatch.Query().Where(hcmperbatch.TenantID(int64(x.Actor.TenantID)), hcmperbatch.BookID(x.Actor.BookID))
-	// 同人同账套的滚动窗口内全部种类合计不超过文件额度。
-	used, err := q.Clone().Where(hcmperbatch.OwnerID(int64(x.Actor.UserID)), hcmperbatch.CreatedAtGT(x.Now.Add(-ExportWindow))).Count(x.ctx)
-	if err != nil {
-		return err
-	}
-	if used >= 10 {
-		return ErrImportLimit
-	}
-	// 同类同范围仍有未结批次时拒绝，防止并发重复生成。
-	busy, err := q.Where(hcmperbatch.Kind(kind), hcmperbatch.ScopeDigest(scope),
-		hcmperbatch.StateIn("RECEIVED", "PROCESSING")).Exist(x.ctx)
-	if err == nil && busy {
-		return roles.ErrConflict
+	wait, err := x.exportQuota().File(x.ctx, x.Tx, kind, scope)
+	if err == nil && wait > 0 {
+		return ExportLimited{Wait: wait}
 	}
 	return err
 }

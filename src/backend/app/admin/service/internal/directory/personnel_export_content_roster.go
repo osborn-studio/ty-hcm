@@ -127,6 +127,10 @@ func rosterExportOrder(fields []string) ([]string, error) {
 		if _, known := rosterExportColumns[key]; !known {
 			return nil, roles.ErrInvalid
 		}
+		// 旧协议可以回查受理，但禁止用早先支持的内部列新发或下载文件。
+		if _, err := perfile.DailyColumns([]string{key}); err != nil {
+			return nil, roles.ErrForbidden
+		}
 		// 重复列只保留首次出现的位置。
 		if !slices.Contains(order, key) {
 			order = append(order, key)

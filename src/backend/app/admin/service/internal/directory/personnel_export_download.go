@@ -4,7 +4,9 @@ package directory
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -218,4 +220,21 @@ func (x *rosterSession) auditExportDownload(t *exportDownloadTicket) error {
 	}
 	_, err = x.log(cmd, fmt.Sprint(t.batch.ID), workLog{After: t.batch.Version, Receipt: t.roster.Digest})
 	return err
+}
+
+// Download 新版文件只交还本人核权后的原始字节，重读时不得另行组装。
+func (f *DailyFile) Download(now time.Time, check ExportRecheck) ([]byte, error) {
+	if f == nil || now.Before(f.generated) || f.digest != sha256.Sum256(f.raw) {
+		return nil, roles.ErrConflict
+	}
+	// 由受控下载事务复核原生成权、独立下载权和查看记录。
+	if _, err := f.source.original(now, "DOWNLOAD", check); err != nil {
+		return nil, err
+	}
+	return slices.Clone(f.raw), nil
+}
+
+// Name 沿用固定中文名，不读取姓名、工号和客户端文件名。
+func (f *DailyFile) Name() string {
+	return exportRequestName(&api.PersonnelExportRequest{Kind: "EXPORT"})
 }

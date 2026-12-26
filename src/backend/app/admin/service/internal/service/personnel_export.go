@@ -50,6 +50,10 @@ func exportCall[T any](ctx context.Context, s *Platform, in proto.Message, run f
 
 // exportError 把文件频率限制转换为名册入口可识别的限流错误。
 func exportError(ctx context.Context, err error) error {
+	if wait, limited := directory.ExportWait(err); limited {
+		personnelRetryAfter(ctx, wait)
+		return errPERBusy
+	}
 	if !errors.Is(err, directory.ErrImportLimit) {
 		return err
 	}
