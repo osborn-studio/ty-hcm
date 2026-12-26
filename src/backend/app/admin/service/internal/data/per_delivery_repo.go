@@ -157,11 +157,28 @@ func (d lockedDelivery) handoff(ctx context.Context, tx *ent.Tx, state, ref stri
 	if d.item.HandoffID == nil {
 		return nil
 	}
-	u := tx.HcmPerHandoff.UpdateOneID(*d.item.HandoffID).Where(hcmperhandoff.TenantID(d.item.TenantID),
-		hcmperhandoff.BookID(d.item.BookID), hcmperhandoff.FollowupID(d.item.ID), hcmperhandoff.StateNEQ("CONFIRMED")).
-		SetState(state).AddVersion(1)
+	// 核对原账、原事项和具体交接，不能把错配的零行更新当成重放。
+	row, err := tx.HcmPerHandoff.Query().Where(hcmperhandoff.ID(*d.item.HandoffID), hcmperhandoff.TenantID(d.item.TenantID),
+		hcmperhandoff.BookID(d.item.BookID), hcmperhandoff.FollowupID(d.item.ID)).ForUpdate().Only(ctx)
+	if ent.IsNotFound(err) {
+		return roles.ErrConflict
+	}
+	if err != nil || row.State == "CONFIRMED" {
+		return err
+	}
+	return setHandoffState(ctx, row, state, ref)
+}
+
+// setHandoffState 只有未确认且版本未变的原行允许推进。
+func setHandoffState(ctx context.Context, row *ent.HcmPerHandoff, state, ref string) error {
+	u := row.Update().Where(hcmperhandoff.Version(row.Version), hcmperhandoff.State(row.State)).SetState(state).AddVersion(1)
 	if ref != "" {
 		u.SetReceiptRef(ref)
 	}
-	return u.Exec(ctx)
+	// 版本或状态变化需整笔回滚后重查。
+	err := u.Exec(ctx)
+	if ent.IsNotFound(err) {
+		return roles.ErrConflict
+	}
+	return err
 }
