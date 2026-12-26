@@ -184,16 +184,16 @@ func (p approvalPool) checkSubmission() (int32, error) {
 	return 0, nil
 }
 
-// checkTarget 只接受当前开放的池化步骤，已接收的步骤不再重走。
-func (p approvalPool) checkTarget(c Decision, step int32) error {
+// checkStep 核对普通办理和无人处置共同的范围、节点和接收记录。
+func (p approvalPool) checkStep(c Decision, step int32) error {
 	r, q := p.revision, c.Route
 	// 使用当前登录范围复核原单，切账后的旧页不能继续。
 	if q.TenantID != p.base.TenantID || q.BookID != p.base.BookID || q.BusinessCode != p.base.BusinessCode || q.ScopeKey != p.base.ScopeKey {
 		return ErrForbidden
 	}
 	// 单人任务、关闭任务、无效代次或无接收依据的第二步不得竞争。
-	if r.State != "PENDING" || r.Assignee != (Actor{}) || r.Generation < 1 || r.Step < 1 ||
-		r.Step > r.Frozen.Steps || p.received != (r.Step == 2) || c.Action != "APPROVE" && c.Action != "RETURN" {
+	if r.Assignee != (Actor{}) || r.Generation < 1 || r.Step < 1 ||
+		r.Step > r.Frozen.Steps || p.received != (r.Step == 2) {
 		return ErrState
 	}
 	// 不能以另一节点的动作越步。
@@ -219,7 +219,11 @@ func (p approvalPool) checkDecision(c Decision, step int32, key string) error {
 		return ErrInvalid
 	}
 	// 只复核当前步，已完成的接收不因事后人员变化失效。
-	if err := p.checkTarget(c, step); err != nil {
+	if p.revision.State != "PENDING" || c.Action != "APPROVE" && c.Action != "RETURN" {
+		return ErrState
+	}
+	// 限于同账套同对象的当前步骤。
+	if err := p.checkStep(c, step); err != nil {
 		return err
 	}
 	return p.checkSource(c, key, blocked)

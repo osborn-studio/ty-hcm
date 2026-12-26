@@ -60,3 +60,60 @@ func TestPER0015PoolSubmission(t *testing.T) {
 	c.Pool = &PersonnelPool{approvalPool: p}
 	rejected(t, r, c, ErrNoApprover)
 }
+
+// TestPER0015PoolRecovery 能处理时不换人，原有人都看不了入职原件也必须重查。
+func TestPER0015PoolRecovery(t *testing.T) {
+	p := pool0015(entryApproval)
+	r := p.revision
+	c := act(r, "SUSPEND", distinct(20, "handler"))
+	c.Route = p.resolution(p.steps[0])
+	c.Pool = &PersonnelPool{approvalPool: p, Step: 1}
+	rejected(t, r, c, ErrState)
+	// 只有未分派的新授权可以看原件，不暂停，能直接按理由换代。
+	fresh := p.steps[0].sources[0]
+	fresh.generation = 2
+	c.Pool.recheck = []approvalSource{fresh}
+	p.steps[0].sources[0].viewSet = ""
+	rejected(t, r, c, ErrState)
+	c.Action = "REASSIGN"
+	rejected(t, r, c, ErrInvalid)
+	c.Reason = "原审批人失权"
+	next := transition(t, r, c, "PENDING")
+	if next.Generation != 2 || next.Step != 1 || next.Assignee != (Actor{}) {
+		t.Fatal("原步骤没有按新代组池")
+	}
+}
+
+// TestPER0015PoolBlocked 没有任何可看件的人时，须先暂停，再由独立者核实仍无人。
+func TestPER0015PoolBlocked(t *testing.T) {
+	p := pool0015(entryApproval)
+	p.steps[0].sources[0].viewSet = ""
+	c := act(p.revision, "SUSPEND", distinct(20, "handler"))
+	c.Route = p.resolution(p.steps[0])
+	c.Pool = &PersonnelPool{approvalPool: p, Step: 1}
+	r := transition(t, p.revision, c, "BLOCKED")
+	// 无人不是处置授权，独立处置者也需要确认当前仍无人。
+	c.Action, c.ExpectedVersion, c.Reason = "EXCEPTION_RETURN", r.Version, "核实缺人"
+	rejected(t, r, c, ErrForbidden)
+	c.Exceptional = true
+	transition(t, r, c, "RETURNED")
+	c.Actor = distinct(33, "past")
+	rejected(t, r, c, ErrForbidden)
+	c.Actor = distinct(20, "handler")
+	src := p.steps[0].sources[0]
+	src.generation, src.viewSet = 2, "original"
+	c.Pool.recheck = []approvalSource{src}
+	rejected(t, r, c, ErrState)
+	c.Action = "REASSIGN"
+	transition(t, r, c, "PENDING")
+}
+
+// TestPER0015ReceiveBlocked 接收获准时后续已无人，保留已处理的一步。
+func TestPER0015ReceiveBlocked(t *testing.T) {
+	p := crossPool0015(temporarySupport)
+	p.steps[1].sources = nil
+	r := transition(t, p.revision, poolDecision0015(p, p.revision), "BLOCKED")
+	if r.Step != 2 || r.Generation != 1 || r.IssueCode == "" {
+		t.Fatal("接收后重走了第一步")
+	}
+}
