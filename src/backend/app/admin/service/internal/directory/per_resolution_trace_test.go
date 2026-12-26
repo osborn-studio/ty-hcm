@@ -10,6 +10,7 @@ import (
 func splitFiles() ResolutionReview {
 	k := resolutionSample()
 	k.Kind, k.Maker.Action, k.Approver.Action = "SPLIT", "SPLIT", "APPROVE_SPLIT"
+	k.Submission = submittedPair("SPLIT")
 	k.From, k.To = k.To, k.From
 	k.Aliases = map[string]string{"current": "former"}
 	k.Prior, k.History = k.History, resolutionRows("SPLIT", 11, 12)

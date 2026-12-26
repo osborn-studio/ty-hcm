@@ -16,11 +16,11 @@ func resolutionSample() ResolutionReview {
 		Verified: true, Confirmed: true, ValidUntil: at.Add(time.Hour), Jobs: []ResolutionJob{{ID: 101, Company: "A", Owner: 21, From: "2025-01-01", Until: "2026-01-01"}}}
 	right := ResolutionFile{ID: 12, Key: "current", Document: 32, Use: "AVAILABLE", Authorized: true, Viewed: true, Correct: true,
 		Verified: true, Confirmed: true, CurrentID: true, Card: 51, CardBasis: "equal", Jobs: []ResolutionJob{{ID: 102, Company: "B", Owner: 22, From: "2025-10-01", Active: true}}}
-	maker := per.ProfileGrant{Member: 1, Binding: 3, Actor: "maker", Action: "MERGE", Authority: "now", Works: []int64{101, 102}}
+	maker := per.ProfileGrant{Member: 1, Binding: 3, Epoch: 2, Actor: "maker", Action: "MERGE", Authority: "now", Works: []int64{101, 102}}
 	approver := per.ProfileGrant{Member: 2, Binding: 4, Actor: "independent", Action: "APPROVE_MERGE", Authority: "now", Works: []int64{101, 102}}
 	return ResolutionReview{Tenant: 1, Book: 3, Kind: "MERGE", Step: "APPROVING", At: at, From: right, To: left, Selected: 32,
 		Traces: []ResolutionTrace{{Table: "CARD", Record: 51, Version: 1, Owner: 12, Root: 11, Usage: "work", Before: 4, After: 5}},
-		Maker:  maker, Approver: approver, Handlers: []string{"prior"}, Continuity: true, History: resolutionRows("MERGE", 12, 11)}
+		Maker:  maker, Submission: submittedPair("MERGE"), Approver: approver, Handlers: []string{"prior"}, Continuity: true, History: resolutionRows("MERGE", 12, 11)}
 }
 
 // resolutionRows 原归属清单的工作、账号和交接均须能逐项还原。
@@ -121,6 +121,7 @@ func TestPER0029Expired(t *testing.T) {
 func TestPER0029Split(t *testing.T) {
 	k := resolutionSample()
 	k.Kind, k.Maker.Action, k.Approver.Action = "SPLIT", "SPLIT", "APPROVE_SPLIT"
+	k.Submission = submittedPair("SPLIT")
 	k.From, k.To = k.To, k.From
 	k.Aliases = map[string]string{"current": "former"}
 	// 按原核准清单逐行反向接续。

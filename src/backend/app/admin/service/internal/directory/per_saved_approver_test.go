@@ -13,6 +13,7 @@ func approvedPair(kind string) ResolutionReview {
 	k.Step, k.Result = "APPROVED", "PENDING"
 	if kind == "SPLIT" {
 		k.Kind, k.Maker.Action, k.Approver.Action = kind, kind, "APPROVE_SPLIT"
+		k.Submission = submittedPair("SPLIT")
 		k.From, k.To = k.To, k.From
 		k.Aliases = map[string]string{"current": "former"}
 		k.Prior, k.History = k.History, resolutionRows("SPLIT", 11, 12)

@@ -22,6 +22,7 @@ type ResolutionReview struct {
 	To         ResolutionFile          // 接受归属
 	Selected   int64                   // 已选正确原号引用，零为仅归属
 	Maker      per.ProfileGrant        // 当前经办或提交人的完整授权
+	Submission ResolutionArchive       // 只读原修订提交记录
 	Approver   per.ProfileGrant        // 当前实际审批人，已批准不得替换
 	Archive    per.ApprovalArchive     // 只读原修订批准记录
 	Handlers   []string                // 历次经办及代理
@@ -123,6 +124,11 @@ func (k ResolutionReview) authorized() bool {
 	if k.Step == "DRAFT" {
 		return true
 	}
+	return k.originalMaker() && k.approverEligible(parties, works)
+}
+
+// approverEligible 历任经办和本次提交的实际人、委托人均不得审批。
+func (k ResolutionReview) approverEligible(parties []string, works []int64) bool {
 	excluded := append(parties, k.Handlers...)
 	excluded = append(excluded, k.Maker.Actor)
 	if k.Maker.Principal != "" {
@@ -159,4 +165,32 @@ func (k ResolutionReview) historyMatches() bool {
 	h := k.History[0]
 	return h.TenantID == k.Tenant && h.BookID == k.Book && h.Kind == k.Kind &&
 		*h.OldPersonID == k.From.ID && *h.NewPersonID == k.To.ID
+}
+
+// ResolutionSubmission 保存提交时冻结的实际经办、委托双方和授权依据。
+type ResolutionSubmission struct {
+	Key   per.ApprovalKey  // 原企业、办理账套、修订及合拆方向
+	ID    int64            // 提交记录
+	Grant per.ProfileGrant // 提交时经办授权
+}
+
+// ResolutionArchive 在办理事务中从原修订读取实际提交，不能拿当前经办回填。
+type ResolutionArchive interface {
+	// ReadSubmission 只按原修订读取已保存的提交证据。
+	ReadSubmission(per.ApprovalKey) (ResolutionSubmission, error)
+}
+
+// originalMaker 每次审批、办理和重试都重读原提交，缺失或换绑不能继续。
+func (k ResolutionReview) originalMaker() bool {
+	if k.Submission == nil || k.Tenant <= 0 || k.Book <= 0 || len(k.History) == 0 || k.History[0] == nil || k.History[0].RevisionID <= 0 {
+		return false
+	}
+	h := k.History[0]
+	if h.TenantID != k.Tenant || h.BookID != k.Book || h.Kind != k.Kind {
+		return false
+	}
+	// 提交和批准独立取证，不能借用另一个修订的经办。
+	key := per.ApprovalKey{Tenant: k.Tenant, Book: k.Book, Revision: h.RevisionID, Kind: k.Kind}
+	old, err := k.Submission.ReadSubmission(key)
+	return err == nil && old.ID > 0 && old.Key == key && old.Grant.SameAuthority(k.Maker)
 }
