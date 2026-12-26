@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseries"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -47,7 +48,7 @@ func ReserveNumber(ctx context.Context, tx *ent.Tx, q NumberRequest) (NumberRese
 		return NumberReservation{}, err
 	}
 	if no != "" {
-		return NumberReservation{Reuse: no}, nil
+		return q.reuse(ctx, tx, no)
 	}
 	series, err := q.lockSeries(ctx, tx)
 	if err != nil {
@@ -166,4 +167,25 @@ func (q NumberRequest) lock(ctx context.Context, tx *ent.Tx) error {
 		return perstore.ErrNumberRule
 	}
 	return lockStaffTenant(ctx, tx, q.Lookup.TenantID)
+}
+
+// reuse 按当前根核实原始号主，历史归属仍保留在首位主体。
+func (q NumberRequest) reuse(ctx context.Context, tx *ent.Tx, no string) (NumberReservation, error) {
+	lookup := q.Lookup
+	subject := lookup.Root
+	// 合并过的号码必须由已核准的工作映射指回首位主体。
+	for _, w := range lookup.History {
+		if w.TenantID == lookup.TenantID && w.Company == lookup.Company && w.Root == lookup.Root && w.Number == no && w.OriginalSubject != "" {
+			if subject != lookup.Root && subject != w.OriginalSubject {
+				return NumberReservation{}, perstore.ErrSeriesChanged
+			}
+			subject = w.OriginalSubject
+		}
+	}
+	_, err := tx.HcmPerStaffOwner.Query().Where(hcmperstaffowner.TenantID(lookup.TenantID),
+		hcmperstaffowner.CompanyKey(lookup.Company), hcmperstaffowner.SubjectKey(subject), hcmperstaffowner.StaffNo(no)).Only(ctx)
+	if err != nil {
+		return NumberReservation{}, err
+	}
+	return NumberReservation{Reuse: no}, nil
 }

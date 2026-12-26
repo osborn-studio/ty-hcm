@@ -11,12 +11,13 @@ import (
 
 // StaffWork 由历史工作、工作主号和未替代的原主映射还原。
 type StaffWork struct {
-	TenantID  int64           // 工作所属企业
-	Company   string          // 真实公司
-	Root      string          // 原号主和原工作核对一致的当前根
-	Number    string          // 原格式号码
-	Period    orgfacts.Period // 原工作有效期
-	Confirmed bool            // 归属明确且已确认离职
+	TenantID        int64           // 工作所属企业
+	Company         string          // 真实公司
+	Root            string          // 原号主和原工作核对一致的当前根
+	OriginalSubject string          // 合并前经核准映射的首位号主，未合并时沿用当前根
+	Number          string          // 原格式号码
+	Period          orgfacts.Period // 原工作有效期
+	Confirmed       bool            // 归属明确且已确认离职
 }
 
 // StaffLookup 用于锁内复查目标公司历史，不依赖账号或门店。

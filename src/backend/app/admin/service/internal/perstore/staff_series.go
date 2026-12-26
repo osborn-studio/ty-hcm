@@ -80,3 +80,11 @@ func (r StaffSeriesReview) coversHistory(prefix string) bool {
 	}
 	return true
 }
+
+// StaffCandidate 仅用于锁内排查拟发号码是否撞号，不作为提交预留或发号结果。
+func StaffCandidate(rule NumberRule, maximum int32) (string, error) {
+	if rule.Width != 5 || !staffPrefix.MatchString(rule.Prefix) || !uppercasePrefix(rule.Prefix) || maximum < 0 {
+		return "", ErrNumberRule
+	}
+	return formatNumber(rule, int64(maximum)+1)
+}

@@ -27,22 +27,44 @@ func ReturnNumber(ctx context.Context, tx *ent.Tx, q NumberRequest, reason strin
 	if err != nil {
 		return err
 	}
-	return q.release(ctx, tx, h)
+	return q.release(ctx, tx, h, s)
 }
 
 // release 不会让已用数量重新可领，也不删除原始受理时刻。
-func (q NumberRequest) release(ctx context.Context, tx *ent.Tx, h *ent.HcmPerNumberHold) error {
+func (q NumberRequest) release(ctx context.Context, tx *ent.Tx, h *ent.HcmPerNumberHold, s *ent.HcmPerSeries) error {
 	if h.State == "RETURNED" && h.EndedAt != nil {
 		return nil
 	}
 	if h.OwnerID != nil || h.EndedAt != nil || h.State != "RESERVED" && h.State != "WAITING" {
 		return perstore.ErrSeriesChanged
 	}
-	return oneStaffRow(holdUpdate(tx, h).SetState("RETURNED").SetEndedAt(q.At).Save(ctx))
+	err := oneStaffRow(holdUpdate(tx, h).SetState("RETURNED").SetEndedAt(q.At).Save(ctx))
+	// 只有真实可用的本代额度才能立即补给旧单。
+	if err != nil || h.State != "RESERVED" || s.State != "NORMAL" || h.Generation != s.Generation {
+		return err
+	}
+	return promoteWaiting(ctx, tx, s)
 }
 
 // holdUpdate 待退与用毕均按原行的状态和版本保护。
 func holdUpdate(tx *ent.Tx, h *ent.HcmPerNumberHold) *ent.HcmPerNumberHoldUpdate {
 	return tx.HcmPerNumberHold.Update().Where(hcmpernumberhold.TenantID(h.TenantID), hcmpernumberhold.ID(h.ID),
 		hcmpernumberhold.Version(h.Version), hcmpernumberhold.State(h.State), hcmpernumberhold.EndedAtIsNil()).AddVersion(1)
+}
+
+// promoteWaiting 持有公司号段锁，未核清旧代次时不补扣也不抢发。
+func promoteWaiting(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) error {
+	next, err := tx.HcmPerNumberHold.Query().Where(hcmpernumberhold.TenantID(s.TenantID),
+		hcmpernumberhold.SeriesID(s.ID), hcmpernumberhold.State("WAITING"), hcmpernumberhold.EndedAtIsNil()).
+		Order(ent.Asc(hcmpernumberhold.FieldAcceptedAt, hcmpernumberhold.FieldAcceptSeq)).ForUpdate().First(ctx)
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if next.Generation != s.Generation || next.OwnerID != nil {
+		return perstore.ErrSeriesChanged
+	}
+	return oneStaffRow(holdUpdate(tx, next).SetState("RESERVED").Save(ctx))
 }
