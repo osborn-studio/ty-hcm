@@ -119,3 +119,18 @@ func compareCard22(t *testing.T, got PayCard) {
 		t.Fatal("卡号空格误报")
 	}
 }
+
+// TestPER0022CardFragment 缺角后前段、中段、尾段即使有十二位以上也不是完整卡号。
+func TestPER0022CardFragment(t *testing.T) {
+	target := PhotoTarget{Field: CardNumber, Value: "0000000012345678"}
+	for _, sample := range []Observation{
+		{Text: "0000 0000 1234 56"}, {Text: "000000123456"}, {Text: "0000 1234 5678"},
+		{Text: "5678"}, {Text: "0000 0000 1234", Obscured: true},
+	} {
+		hint, err := target.Compare(sample)
+		// 缺损标识和正常格式的截短读数均应提示人工，不依靠识别引擎打分。
+		if err != nil || !hint.Exception() || (hint.Result != Different && hint.Result != Obscured) {
+			t.Fatal("把截短卡号或局部读数当作完整匹配")
+		}
+	}
+}
