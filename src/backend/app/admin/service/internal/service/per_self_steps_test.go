@@ -75,6 +75,42 @@ func TestPER0035Save(t *testing.T) {
 	require.NotContains(t, missing, "name")
 }
 
+// TestPER0035DisputeGuard 直接提交或补交也必须复核处理状态，暂存仍然可用。
+func TestPER0035DisputeGuard(t *testing.T) {
+	for _, state := range []string{"CHECK", "REOPEN"} {
+		for _, action := range []string{"SUBMIT", "SUPPLEMENT"} {
+			f, s, q := sampleSelf()
+			f.facts.AnswerState = state
+			q.Action, q.Mask, q.Values = action, []string{"phone"}, map[string]string{"phone": "0012345678912"}
+			if action == "SUPPLEMENT" {
+				f.facts.Form.Stage, f.facts.Plan.Stage, f.facts.Plan.Collect = "SUPPLEMENT", "SUPPLEMENT", perstore.PhoneValue
+				f.facts.Form.Content.Returns = map[string]data.FormReturn{"phone": {Reason: 2, Edition: 1}}
+			}
+			// 本人表单仍可写，不能跳过异议处理。
+			require.Error(t, s.Change(t.Context(), &ent.Tx{}, q), "%s %s", state, action)
+			require.Empty(t, f.saved)
+			q.Action, q.Truth = "SAVE", false
+			require.NoError(t, s.Change(t.Context(), &ent.Tx{}, q))
+		}
+	}
+}
+
+// TestPER0035NoArrivalFact 缺报到证据不作已报到声明。
+func TestPER0035NoArrivalFact(t *testing.T) {
+	f, s, q := sampleSelf()
+	f.facts.Form.Stage = "TERMINATED"
+	v, err := s.Read(t.Context(), &ent.Tx{}, q.Token, q.Target.Case)
+	require.NoError(t, err)
+	require.NotContains(t, v.Message, "已报到")
+	require.Contains(t, v.Message, "联系 HR")
+	require.Empty(t, v.Values)
+	require.Empty(t, v.Actions)
+	f.facts.ArrivalState = "ABSENT"
+	v, err = s.Read(t.Context(), &ent.Tx{}, q.Token, q.Target.Case)
+	require.NoError(t, err)
+	require.Equal(t, "本次入职未办成，请联系 HR", v.Message)
+}
+
 // TestPER0035Status 终态和受阻提示只带本人可见结果，已取消不再取资料。
 func TestPER0035Status(t *testing.T) {
 	for stage, want := range map[string]string{
@@ -83,7 +119,7 @@ func TestPER0035Status(t *testing.T) {
 		"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",
 	} {
 		f, s, q := sampleSelf()
-		f.facts.Form.Stage, f.facts.Staff = stage, "00123"
+		f.facts.Form.Stage, f.facts.Staff, f.facts.ArrivalState = stage, "00123", "PRESENT"
 		v, err := s.Read(t.Context(), &ent.Tx{}, q.Token, q.Target.Case)
 		require.NoError(t, err)
 		require.Equal(t, want, v.Message)

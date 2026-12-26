@@ -54,9 +54,17 @@ func (f EntryFacts) writable(key string) bool {
 	return f.Plan.AllowChange(entryProfileKeys[key])
 }
 
+// pendingDispute 尚未核实和必须重开的异议都不能跳过。
+func (f EntryFacts) pendingDispute() bool {
+	return f.AnswerState == "CHECK" || f.AnswerState == "REOPEN"
+}
+
 // prepare 只接收当前步骤及精确字段掩码。
 func (f EntryFacts) prepare(q SelfInput, rules ProfileRules) (EntryEdit, error) {
 	form := f.Form
+	if q.Action != "SAVE" && f.pendingDispute() {
+		return EntryEdit{}, roles.ErrConflict
+	}
 	if !form.Writable || form.Mode != "SELF" || form.Target != q.Target || form.Stage != f.Plan.Stage {
 		return EntryEdit{}, roles.ErrConflict
 	}
