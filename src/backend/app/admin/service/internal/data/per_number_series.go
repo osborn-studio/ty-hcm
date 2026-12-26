@@ -66,7 +66,15 @@ func (q SeriesApproval) check(ctx context.Context, tx *ent.Tx) (perstore.NumberR
 	if err != nil {
 		return perstore.NumberRule{}, err
 	}
-	return rule, checkStaffPolicy(ctx, tx, rule, staffPolicyScope{q.Review.Company, q.CheckedAt})
+	return rule, q.verify(ctx, tx, rule)
+}
+
+// verify 首建与双人重核共用同一份历史、政策检查。
+func (q SeriesApproval) verify(ctx context.Context, tx *ent.Tx, rule perstore.NumberRule) error {
+	if err := checkStoredHistory(ctx, tx, q.Review); err != nil {
+		return err
+	}
+	return checkStaffPolicy(ctx, tx, rule, staffPolicyScope{q.Review.Company, q.CheckedAt})
 }
 
 // staffPolicyScope 当地业务日必须由核准时区确定。

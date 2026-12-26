@@ -57,7 +57,15 @@ func ClaimRosterOwner(ctx context.Context, tx *ent.Tx, q RosterClaim) (*ent.HcmP
 	if err := lockStaffTenant(ctx, tx, q.TenantID); err != nil {
 		return nil, err
 	}
-	return q.recordOwner(ctx, tx.HcmPerStaffOwner)
+	owner, err := q.recordOwner(ctx, tx.HcmPerStaffOwner)
+	if err != nil {
+		return nil, err
+	}
+	// 不影响旧号原主，若抬高了核准下限须立即暂停发放新号。
+	if err = freezeAfterClaim(ctx, tx, owner); err != nil {
+		return nil, err
+	}
+	return owner, nil
 }
 
 // recordOwner 认领键不含门店和账套。

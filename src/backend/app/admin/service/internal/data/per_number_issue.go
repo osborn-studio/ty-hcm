@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
@@ -91,25 +90,15 @@ func (x NumberExecution) issue(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSer
 
 // preflight 碰撞不进入写工作步骤，计数器与预留保持不变。
 func (x NumberExecution) preflight(ctx context.Context, tx *ent.Tx, src issueSource) (NumberOutcome, error) {
-	occupied, err := staffCollision(ctx, tx, src.series, src.candidate)
+	r := perstore.StaffSeriesReview{Rule: src.rule, Company: src.series.CompanyKey, VerifiedMax: src.series.VerifiedMax}
+	covered, err := storedHistoryCovered(ctx, tx, r)
 	if err != nil {
 		return NumberOutcome{}, err
 	}
-	if occupied {
+	if !covered {
 		return freezeStaff(ctx, tx, src.series)
 	}
 	return x.consume(ctx, tx, src)
-}
-
-// staffCollision 旧号和别号即使已离职或替代仍永久禁重发。
-func staffCollision(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries, no string) (bool, error) {
-	found, err := tx.HcmPerStaffOwner.Query().Where(hcmperstaffowner.TenantID(s.TenantID),
-		hcmperstaffowner.CompanyKey(s.CompanyKey), hcmperstaffowner.StaffNo(no)).Exist(ctx)
-	if err != nil || found {
-		return found, err
-	}
-	return tx.HcmPerIdentifier.Query().Where(hcmperidentifier.TenantID(s.TenantID), hcmperidentifier.Kind("STAFF"),
-		hcmperidentifier.Namespace(s.CompanyKey), hcmperidentifier.ValueKey(no)).Exist(ctx)
 }
 
 // freezeStaff 先升代停发，业务调用方须将阻碍与回查意图一并提交。

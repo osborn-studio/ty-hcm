@@ -64,8 +64,15 @@ func (r StaffSeriesReview) coversHistory(prefix string) bool {
 	if !r.Complete || r.VerifiedMax > StaffLimit || r.PreviousMax < 0 || r.VerifiedMax < r.PreviousMax {
 		return false
 	}
-	// 已离职人员和仅作别号的号码也不允许复用。
-	for _, no := range r.History {
+	return StaffHistoryCovered(prefix, r.VerifiedMax, r.History)
+}
+
+// StaffHistoryCovered 查核准水位是否覆盖旧号，离职人员和仅作别号的号码也永久保留。
+func StaffHistoryCovered(prefix string, maximum int32, history []string) bool {
+	if !staffPrefix.MatchString(prefix) || maximum < 0 || maximum > StaffLimit {
+		return false
+	}
+	for _, no := range history {
 		if !staffKey(no) {
 			return false
 		}
@@ -74,7 +81,7 @@ func (r StaffSeriesReview) coversHistory(prefix string) bool {
 		}
 		// 只把五位数字作为本规则的下限，不能改写旧号。
 		value, err := strconv.ParseUint(no[len(prefix):], 10, 32)
-		if err == nil && value > uint64(r.VerifiedMax) {
+		if err == nil && value > uint64(maximum) {
 			return false
 		}
 	}

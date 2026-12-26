@@ -89,13 +89,9 @@ func checkNotIssued(t *testing.T, c *ent.Client, x NumberExecution) {
 
 // TestPER0031Collision 在预留后补录碰撞旧号，不能跳号试发或漏掉冻结代次。
 func TestPER0031Collision(t *testing.T) {
-	c, ctx := prepareNumbers(t, 42), t.Context()
+	c := prepareNumbers(t, 42)
 	x := pendingIssue(t, c)
-	claim := archiveClaim()
-	claim.Number = "J00043"
-	if err := tryOwner(ctx, c, claim); err != nil {
-		t.Fatal(err)
-	}
+	legacyOwner(t, c, "J00043")
 	r, err := issueNumber(t, c, x, nil)
 	if err != nil || !r.Frozen || r.Number != "" {
 		t.Fatal("撞号未停发", r, err)
