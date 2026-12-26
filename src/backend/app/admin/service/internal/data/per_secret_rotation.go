@@ -20,6 +20,8 @@ type KeyEdition struct {
 }
 
 // Reseal 只供停旧写后的受控轮换任务调用，保持原编号、标记和期限。
+// 维护事务不交出原文、不改变用途，不按业务准读资格跳过待核或混件，否则旧钥无法退役。
+// SEALED、DELETING 已封闭件不重封。未清完前 Retire 拦截退役，必须保留旧密钥。
 func (r SecretRepo) Reseal(ctx context.Context, ref SecretRef, old int32) (SecretRef, error) {
 	ctx, err := perlog.Begin(ctx, "PERSONNEL")
 	if err != nil {

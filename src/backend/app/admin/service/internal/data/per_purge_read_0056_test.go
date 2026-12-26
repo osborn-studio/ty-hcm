@@ -115,3 +115,20 @@ func TestPER0056ReadMixedEnd(t *testing.T) {
 		t.Fatal("混件最早截止未覆盖")
 	}
 }
+
+// TestPER0056PendingReseal 未决件可在维护事务内重封，更新引用后也不能越过拒读。
+func TestPER0056PendingReseal(t *testing.T) {
+	ctx, old, current := editions19(t)
+	q := write19(t, ctx, old, []byte("synthetic-pending"))
+	current.Uses.Clock = clock56(PurgePending)
+	denied19(t, ctx, current, q)
+	q.Ref = rotate19(t, ctx, current, q.Ref)
+	denied19(t, ctx, current, q)
+	// 证明新引用可用，前面的拒绝源于未决而非密钥或版本错误。
+	current.Uses.Clock = clock56(PurgeKeep)
+	body, err := current.Read(ctx, q)
+	defer clear(body)
+	if err != nil || string(body) != "synthetic-pending" {
+		t.Fatal("重封后的新引用不能正常验读")
+	}
+}
