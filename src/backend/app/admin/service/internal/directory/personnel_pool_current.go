@@ -96,7 +96,6 @@ func (p *personnelTaskPool) include(step int32, s *poolAssignment) bool {
 		if p.task.State == "OPEN" && r.ClosedAt == nil && r.Generation == p.task.Generation && s.matches(r) {
 			s.ID, s.Version = r.ID, r.Version
 			s.Generation, s.Recheck = r.Generation, false
-			p.readProof(s, r)
 			return p.plan.Include(step, s.PoolSource)
 		}
 	}
@@ -122,12 +121,9 @@ func (t *approvalTicket) selectSource(step int32, rows []poolAssignment) {
 	}
 	// 不能拿同人的新授权顶替原池行。
 	for i, s := range rows {
-		if s.ID != 0 && s.Candidate.Assignee == workActor(t.me) && (p.chosen == nil || s.Viewed || p.chosen.ViewSet == "" && s.ViewSet != "") {
+		if s.ID != 0 && s.Candidate.Assignee == workActor(t.me) && (p.chosen == nil || p.chosen.ViewSet == "" && s.ViewSet != "") {
 			p.chosen = &rows[i]
 			p.plan.SourceKey = s.Key
-			if s.Viewed {
-				return
-			}
 		}
 	}
 }
