@@ -8,6 +8,7 @@ type personnelExecutionBasis struct {
 	Generation   int64  // 当前未封指令代次。
 	BlockID      int64  // 本代当前受阻证据号，解除后清零。
 	Business     string // 从冻结事项归类的业务，关联改动与原离职分开。
+	RootBusiness string // 仅关联改动取冻结原单的业务分类，与本次签署一并复核。
 	State        string // 签署所依据的执行前态。
 	InputDigest  string // 指令保留的原批准摘要。
 	BasisDigest  string // 含改期、亲验及代次的有效依据摘要。
@@ -84,14 +85,18 @@ func (k personnelExecutionBasis) validFor(handler string) bool {
 	if k.RevisionID <= 0 || k.ExecutionID <= 0 || k.Generation <= 0 || !validDigest(k.BasisDigest) {
 		return false
 	}
-	// 关联改动单独识别，不能以改动代替原安排。
-	switch handler {
-	case "PER_ENTRY":
-		// 入职处理方仅认入职及其关联改动。
-		return k.Business == "ENTRY" || k.Business == "AMEND"
-	case "PER_TERM":
-		// 任职处理方依原单类别区分异动和离职。
-		return k.Business == "MOVE" || k.Business == "TRANSFER" || k.Business == "EXIT" || k.Business == "AMEND"
+	// 关联改动只能走冻结原单的处理方，其他业务不接受附带的根分类。
+	business := k.Business
+	if business == "AMEND" {
+		business = k.RootBusiness
+	} else if k.RootBusiness != "" {
+		return false
+	}
+	switch business {
+	case "ENTRY":
+		return handler == "PER_ENTRY"
+	case "MOVE", "TRANSFER", "EXIT":
+		return handler == "PER_TERM"
 	}
 	return false
 }
@@ -173,7 +178,10 @@ func (p personnelExecutionReview) validObstacle() bool {
 	b := p.Current.Business
 	switch p.Obstacle {
 	case "PER_PERIOD_LOCK":
-		// 锁期须确实覆盖办理日期。
+		// 原离职和关联改动只可登记受阻，不以锁期作为这两类单的通用终止理由。
+		if b == "EXIT" || b == "AMEND" {
+			return p.Request.Action == "BLOCK" || p.Request.Action == "CHECK"
+		}
 		return b == "ENTRY" || b == "MOVE" || b == "TRANSFER"
 	case "PER_NUMBER_EXHAUSTED":
 		// 只核准需要新号的入职或调入。
