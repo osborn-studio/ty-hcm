@@ -271,6 +271,7 @@ func TestPER0016Submit(t *testing.T) {
 	if *r.SubmitterBindingID != d.OwnerBindingID || r.OwnerBindingID != a.before.OwnerBindingID || db.HcmExecution.Query().OnlyX(ctx).InitiatorBindingID != d.OwnerBindingID {
 		t.Fatal("挪用原人身份或覆盖最初创建证据")
 	}
+	handler0016(t, a.approvalEnv, d)
 }
 
 // TestPER0016History 接手前经办即使恢复审批权，也不能成为原单或关联改期的候选。
@@ -321,6 +322,7 @@ func (a *takeoverSample) verifyReturned(t *testing.T, fresh, q object) {
 	if d.Stage != "RETURNED" || d.RevisionID == old.ID || fresh["revisionNo"] != "2" || old.DecisionReason == nil || *old.DecisionReason != "修正工号" {
 		t.Fatal("退回未保留原审批意见或未切新修订")
 	}
+	handler0016(t, a.approvalEnv, d)
 	take := approvalAction(fresh, "TAKEOVER")
 	take["reason"], take["takeoverMemberId"] = q["reason"], q["takeoverMemberId"]
 	got := approvalConfirm(t, a.officer, take)
