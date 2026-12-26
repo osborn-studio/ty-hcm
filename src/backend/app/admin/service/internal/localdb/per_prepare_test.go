@@ -114,7 +114,7 @@ func rehearsePER(t *testing.T, d *Database) migrations.PERPermit {
 	p := perPermitFixture(t, d)
 	p.Before = perRead(t, d)
 	p.Restored = perRead(t, ref)
-	if err := ref.Client.Schema.Create(t.Context()); err != nil {
+	if err := migrations.CreatePERCompatible(t.Context(), ref.Client.Schema); err != nil {
 		t.Fatal("演练建表失败")
 	}
 	// 分别记录两次提交的结构，不能混用指纹。

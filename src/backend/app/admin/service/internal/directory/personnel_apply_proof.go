@@ -19,7 +19,7 @@ func (x *importSession) proofs(groups []perfile.Group) (applyProof, error) {
 	}
 	day := x.validToday()
 	rows, err := x.Tx.HcmPerPolicy.Query().Where(hcmperpolicy.TenantID(x.access.q.Tenant),
-		hcmperpolicy.Kind("APPROVAL"), hcmperpolicy.PolicyKeyIn(keys...), hcmperpolicy.ValidFromLTE(day),
+		hcmperpolicy.Kind("APPROVAL"), hcmperpolicy.StateIn("LEGACY", "CONFIRMED"), hcmperpolicy.PolicyKeyIn(keys...), hcmperpolicy.ValidFromLTE(day),
 		// 企业内匹配的批准依据必须仍在有效期内。
 		hcmperpolicy.Or(hcmperpolicy.ValidUntilIsNil(), hcmperpolicy.ValidUntilGT(day))).ForShare().All(x.ctx)
 	if err != nil {
