@@ -2,8 +2,9 @@
 package per
 
 import (
-	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"testing"
+
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
 // jobVersions 同一任职的岗位和待遇可以分别换版。
@@ -45,12 +46,19 @@ func TestPER0032MissingSources(t *testing.T) {
 		func(v []StaffingVersion) { v[1].Period = orgfacts.Period{From: "2028-02-02"} },
 		func(v []StaffingVersion) { v[0].Period.Until = "2028-03-01" },
 	} {
+		// 每次从完整的两类依据中只改变一项。
 		versions := jobVersions()
 		change(versions)
 		if coverageProposal().CheckStaffing(versions) == nil {
 			t.Fatal("错误岗位或待遇仍通过")
 		}
 	}
+	checkDuplicatePost(t)
+}
+
+// checkDuplicatePost 同一日存在两个相同的核准版也不能默认选择一份。
+func checkDuplicatePost(t *testing.T) {
+	t.Helper()
 	v := jobVersions()
 	if coverageProposal().CheckStaffing(append(v, v[0])) == nil {
 		t.Fatal("重复核准版")

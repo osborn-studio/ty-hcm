@@ -2,9 +2,10 @@
 package perstore
 
 import (
-	"go-wind-admin/app/admin/service/internal/per"
 	"slices"
 	"testing"
+
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // TestPER0032Retro 转全职追溯至下一实际变更，含同日结束和已结束的兼岗。
@@ -65,6 +66,7 @@ func TestPER0032Replacement(t *testing.T) {
 	if err := per.CheckSeatReplacement(before, after, delta); err != nil || !slices.Equal(before, orig) {
 		t.Fatal("正确差额被拒或原行被改", err)
 	}
+	// 替代行偷换任职或缩短一天都不能通过。
 	for _, change := range []func(*per.SeatPart){
 		func(r *per.SeatPart) { r.Job = "b" }, func(r *per.SeatPart) { r.Period.From = "2026-12-25" },
 		func(r *per.SeatPart) { r.Period.From = "2026-12-27" }, func(r *per.SeatPart) { r.Unit = 2 },

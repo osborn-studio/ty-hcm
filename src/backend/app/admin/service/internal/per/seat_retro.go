@@ -27,7 +27,6 @@ func FullTimeSeats(impact orgfacts.Period, jobs []SeatNeed) ([]SeatNeed, error) 
 func fullTimeJobs(impact orgfacts.Period, jobs []SeatNeed) ([]SeatNeed, []orgfacts.Period, error) {
 	var result []SeatNeed
 	var primary []orgfacts.Period
-	// 只减去支援，不能按今天仍在岗过滤。
 	for _, q := range jobs {
 		if _, err := q.required(); err != nil {
 			return nil, nil, err
@@ -35,6 +34,7 @@ func fullTimeJobs(impact orgfacts.Period, jobs []SeatNeed) ([]SeatNeed, []orgfac
 		if q.Kind == "SECONDMENT" || !intersectsWindow(impact, q.Period) {
 			continue
 		}
+		// 只排除支援和不相交的期间，不能按今天是否仍在岗过滤。
 		q.Period = q.intersection(impact)
 		q.Scope, q.Labor, q.Exempt, q.Reason = orgfacts.Period{}, false, false, ""
 		if q.Kind == "PRIMARY" {

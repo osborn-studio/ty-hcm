@@ -2,9 +2,10 @@
 package perstore
 
 import (
-	"go-wind-admin/app/admin/service/internal/per"
 	"slices"
 	"testing"
+
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // TestPER0032Conversions 在原岗四种占免转换各核一次。
@@ -14,6 +15,7 @@ func TestPER0032Conversions(t *testing.T) {
 			req := jobNeed()
 			req.Labor, req.Exempt, req.Reason = true, !now, "核准"
 			var rows []per.SeatPart
+			// 从旧占用和目标占用分别推导应增、应退数量。
 			if was {
 				rows = []per.SeatPart{heldSeat("job", 1, req.Period.From, "")}
 			}

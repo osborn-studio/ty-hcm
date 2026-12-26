@@ -3,9 +3,10 @@ package perstore
 
 import (
 	"errors"
+	"testing"
+
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
-	"testing"
 )
 
 // seatSpan 合成当地日半开区间。
@@ -51,6 +52,7 @@ func TestPER0032Exempt(t *testing.T) {
 	if _, err := per.PlanSeats([]per.SeatNeed{req}, nil, nil); err == nil {
 		t.Fatal("全职免占")
 	}
+	// 劳务符合免占类型后仍须有明确依据。
 	req.Labor = true
 	assertNoSeat(t, req)
 	req.Reason = "  "

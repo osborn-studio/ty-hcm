@@ -54,6 +54,7 @@ func checkStaffingSegment(a orgfacts.Assignment, versions []StaffingVersion) err
 		}
 		bounds = append(bounds, v.Period)
 	}
+	// 按两种来源的全部边界拆片，每片独立核验。
 	parts, err := timelineParts(a.Period, bounds)
 	if err != nil {
 		return err
@@ -74,6 +75,7 @@ func (v StaffingVersion) matches(a orgfacts.Assignment) bool {
 	if v.Version <= 0 || v.Policy <= 0 {
 		return false
 	}
+	// 岗位核稳定额度，待遇核工资组、币种与密封引用。
 	switch v.Kind {
 	case "POST":
 		return v.Position == a.Position && v.Quota == a.Quota
@@ -91,6 +93,7 @@ func checkStaffingPart(p orgfacts.Period, versions []StaffingVersion) error {
 		if !periodCovers(v.Period, p) {
 			continue
 		}
+		// 每种来源在同一切片上只允许一个版本。
 		if seen[v.Kind] {
 			return orgfacts.ErrConflict
 		}

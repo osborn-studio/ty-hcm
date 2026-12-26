@@ -2,8 +2,9 @@
 package perstore
 
 import (
-	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"testing"
+
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
 // previousStaff 是旧号归属与原离职已核清的返聘样本。
@@ -41,6 +42,7 @@ func TestPER0030Uncertain(t *testing.T) {
 		func(q *StaffLookup) { q.History[1].Company = "J" }, func(q *StaffLookup) { q.History[2].Period = q.History[0].Period },
 		func(q *StaffLookup) { q.History[0].Period.Until = "" }, func(q *StaffLookup) { q.History[0].Period.From = "bad" },
 	} {
+		// 逐个还原独立历史，不让上个失败影响本次判断。
 		q := previousStaff()
 		change(&q)
 		if got, err := q.Resolve(); err == nil || got != "" {

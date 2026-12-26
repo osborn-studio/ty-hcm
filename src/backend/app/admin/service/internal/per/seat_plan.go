@@ -2,8 +2,9 @@
 package per
 
 import (
-	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"strings"
+
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
 // SeatNeed 由同一企业的核准工作还原，Job 跨改期保持不变，兼岗与主岗分别计算。
@@ -98,6 +99,7 @@ func (q SeatNeed) limit(limits []SeatLimit) (int32, error) {
 		if l.Quota != q.Quota || !periodCovers(l.Period, q.Period) {
 			continue
 		}
+		// 同一额度在该期间只能有一个有效核准上限。
 		if n != 0 || l.Version < 1 || l.Limit <= 0 {
 			return 0, orgfacts.ErrConflict
 		}

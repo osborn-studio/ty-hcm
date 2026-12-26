@@ -2,8 +2,9 @@
 package per
 
 import (
-	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"slices"
+
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
 // seatWindow 核准上限和占用在单个切片内保持不变。
@@ -33,6 +34,7 @@ func (d *SeatDelta) allocate(q SeatNeed, limits []SeatLimit, windows []seatWindo
 			d.Keep = append(d.Keep, SeatPart{q.Job, q.Quota, w.own, w.period})
 			continue
 		}
+		// 没有可保留的原单位时优先选择可贯穿的空闲单位。
 		unit := w.selectUnit(preferred)
 		if unit == 0 {
 			return &SeatGap{q.Quota, w.period, orgfacts.ErrConflict}
@@ -72,6 +74,7 @@ func (q SeatNeed) windows(limits []SeatLimit, rows []SeatPart) ([]seatWindow, er
 		return nil, err
 	}
 	var windows []seatWindow
+	// 逐片检查容量及占用，记录第一个无法覆盖的日期。
 	for _, part := range parts {
 		q.Period = part
 		w, err := q.window(limits, rows)
@@ -110,6 +113,7 @@ func (q SeatNeed) window(limits []SeatLimit, rows []SeatPart) (seatWindow, error
 		if s.Quota != q.Quota || !intersectsWindow(s.Period, q.Period) {
 			continue
 		}
+		// 范围内出现无效单位时不能当作空闲。
 		if s.Job == "" || s.Unit < 1 || s.Unit > n || w.busy[s.Unit] {
 			return seatWindow{}, orgfacts.ErrConflict
 		}
