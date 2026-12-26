@@ -157,3 +157,38 @@ func TestPER0040Proxy(t *testing.T) {
 	v.Review.Answer.State = "CHECK"
 	require.Equal(t, "DENY", v.Confirm(a, q))
 }
+
+// TestPER0040Exhausted 号尽不能按计划确认、改期或续办，报到亲验仍独立有效。
+func TestPER0040Exhausted(t *testing.T) {
+	v, a, q := arrivalSample()
+	v.NumberExhausted = true
+	require.True(t, v.CanInspect(a))
+	require.Equal(t, "BLOCKED", v.Confirm(a, q))
+	v.Saved = &ArrivalConfirmation{ID: 15, Request: q, By: a.Actor.Stamp(), Fact: v.Fact.ID, Edition: v.Fact.Edition}
+	require.Equal(t, "BLOCKED", v.Resume(a))
+	v.Execution = "CHECKING"
+	require.Equal(t, "QUERY", v.Confirm(a, q))
+	require.Equal(t, "QUERY", v.Resume(a))
+	// 提前实到不走按原日确认。
+	v, a, _ = arrivalEarly()
+	v.NumberExhausted = true
+	require.Equal(t, "BLOCKED", v.Confirm(a, arrivalRequest(v)))
+	require.True(t, v.verifiedVisit())
+}
+
+// TestPER0040AwaitNumber 仅等待重核时保留原单和真实未到入口，核出本人原号即可继续。
+func TestPER0040AwaitNumber(t *testing.T) {
+	v, a, q := arrivalSample()
+	v.NumberWaiting = true
+	require.Equal(t, "WAIT", v.Confirm(a, q))
+	v.Saved = &ArrivalConfirmation{ID: 15, Request: q, By: a.Actor.Stamp(), Fact: v.Fact.ID, Edition: v.Fact.Edition}
+	require.Equal(t, "WAIT", v.Resume(a))
+	v.Change = "UNKNOWN"
+	require.Equal(t, "QUERY", v.Resume(a))
+	// 工号侧已核到本人原号，不再等待新号。
+	v.Change, v.NumberWaiting = "NONE", false
+	require.Equal(t, "RESUME", v.Resume(a))
+	x, g, absent := absenceSample()
+	x.NumberWaiting = true
+	require.Equal(t, "CANCEL", x.Absent(g, absent))
+}

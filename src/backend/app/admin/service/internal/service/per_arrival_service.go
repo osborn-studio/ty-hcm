@@ -77,7 +77,8 @@ type ArrivalConfirmation struct {
 
 // ArrivalCase 由命令端锁内装配，判定结果不能单独授权写正式任职。
 type ArrivalCase struct {
-	NumberExhausted bool                 // 已查实无新号且无本人原号，仅等待核号时为否
+	NumberExhausted bool                 // 工号侧已核准最大号 99999 且无本人旧号
+	NumberWaiting   bool                 // 等待核号或余额，核出本人原号后两项均为否
 	Key             ArrivalKey           // 已落实指令
 	Version         int64                // 受理版本
 	Zone            string               // 核准的当地业务时区
@@ -135,7 +136,7 @@ func (v ArrivalCase) Confirm(a ArrivalGrant, q ArrivalRequest) string {
 		return "DENY"
 	}
 	// 先核权再查已有回执，原指令未明时只回查。
-	if v.Execution == "CHECKING" || v.Execution == "UNKNOWN" {
+	if v.unresolved() {
 		return "QUERY"
 	}
 	if v.Saved != nil {
@@ -153,9 +154,20 @@ func (v ArrivalCase) firstConfirmation(a ArrivalGrant, q ArrivalRequest) string 
 		return "DENY"
 	}
 	if q.Actual != v.Key.Day {
-		return "CHANGE_DATE"
+		return v.numberStep("CHANGE_DATE")
 	}
-	return "CONFIRM"
+	return v.numberStep("CONFIRM")
+}
+
+// numberStep 工号端按原号、最大号及在途记录核定，只拦继续办理，不阻止独立报到和亲验。
+func (v ArrivalCase) numberStep(next string) string {
+	if v.NumberExhausted {
+		return "BLOCKED"
+	}
+	if v.NumberWaiting {
+		return "WAIT"
+	}
+	return next
 }
 
 // recorded 连点只读同一人、同一事实版本和同一内容已确认的结果。
@@ -200,16 +212,13 @@ func arrivalTime(day string, at, now time.Time, zone string) bool {
 
 // Resume 唯有已恢复为可执行并保有原确认者资格的当前指令能继续，照片无需重新开放。
 func (v ArrivalCase) Resume(original ArrivalGrant) string {
-	switch v.Execution {
-	case "CHECKING", "UNKNOWN":
+	if v.unresolved() {
 		return "QUERY"
-	case "APPLIED":
-		return "REPLAY"
-	case "READY":
-	default:
-		return "WAIT"
 	}
-	if !v.canResume(original) {
+	if v.Execution == "APPLIED" {
+		return "REPLAY"
+	}
+	if v.Execution != "READY" || !v.canResume(original) {
 		return "WAIT"
 	}
 	// 查验人与经办即便是同一人，也不能凭经办权代替原到岗资格。
@@ -217,7 +226,7 @@ func (v ArrivalCase) Resume(original ArrivalGrant) string {
 	if q.Key != v.Key || !v.recorded(original, q) || !v.examined(original, q) || !v.Review.arrivalAccepted() {
 		return "WAIT"
 	}
-	return "RESUME"
+	return v.numberStep("RESUME")
 }
 
 // canResume 受阻恢复仍要核待到岗或办理中，不能用单独的可执行状态绕过终态。
