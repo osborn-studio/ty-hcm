@@ -290,3 +290,22 @@ func TestPER0062NoInternalFields(t *testing.T) {
 		t.Fatal("重复项被接受")
 	}
 }
+
+// TestPER0062ClosedNote 只封闭受限备注，不泄露原文，不退回前版，保留其他详情。
+func TestPER0062ClosedNote(t *testing.T) {
+	q, b := detailFixture()
+	b.Notes = append(b.Notes, perstore.WorkNoteVersion{Employment: 8, Edition: 3, On: q.Target.Day, Value: "联系 138-0000-0000", Legacy: true, Proven: true})
+	got, e := q.Read(readDetail(b))
+	if e != nil || got.Note.Edition != 3 || !got.Note.Unavailable || got.Note.Value != "" || got.Note.Cleared || got.Fields["staffNo"] != "0008" || len(got.Private) != 1 {
+		t.Fatal("备注不应阻断详情", e)
+	}
+	// 有歧义的版本和错误的生效日仍是结构损坏。
+	b.Notes[1].Edition = 2
+	if _, e = q.Read(readDetail(b)); !errors.Is(e, roles.ErrConflict) {
+		t.Fatal("重复版本", e)
+	}
+	b.Notes[1].Edition, b.Notes[1].On = 3, "2026-02-30"
+	if _, e = q.Read(readDetail(b)); !errors.Is(e, roles.ErrConflict) {
+		t.Fatal("非法日期", e)
+	}
+}

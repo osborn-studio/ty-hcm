@@ -11,51 +11,66 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// noteNumber 拒绝连续编号、独立数值和金额，保留正常日期或交接时间的文本语义。
-var noteNumber = regexp.MustCompile(`\p{N}(?:[.．,，]*\p{N}){5}|^[\p{N}.,，．+-]+$|\p{N}+[.．]\p{N}{1,2}([^\p{N}]|$)`)
+// noteNumber 排除连续号码和纯金额，保留报销等非工资场景的普通数值。
+var noteNumber = regexp.MustCompile(`\p{N}{6}|^[\p{N}.,，．+-]+$`)
 
 // noteRate 金额后直接带工资单位的简写也要在去掉分隔符前拒绝。
 var noteRate = regexp.MustCompile(`\p{N}[[:space:]]*[/／][[:space:]]*(月|天|日|小时|时|年)`)
 
-// noteDay 只识别完整独立的公历日期，不能把一串号码的一部分替换掉。
-var noteDay = regexp.MustCompile(`(?:^|[^\p{N}])([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[^\p{N}]|$)`)
+// noteDay 只识别完整日期，数字连续时不能把号码中间的日期替换掉。
+var noteDay = regexp.MustCompile(`[0-9]{4}(?:-[0-9]{2}-[0-9]{2}|\.[0-9]{2}\.[0-9]{2}|/[0-9]{2}/[0-9]{2}|年[0-9]{2}月[0-9]{2}日)`)
 
-// noteDates 用于风险筛查的临时副本，仅略过真实日期，原备注保持原样。
+// noteDayParts 仅在核对日期的临时副本里转换格式。
+var noteDayParts = strings.NewReplacer(".", "-", "/", "-", "年", "-", "月", "-", "日", "")
+
+// noteLeft 与 noteRight 排除紧邻编号和由日期形态拼成的卡号、手机号。
+var noteLeft = regexp.MustCompile(`(?:\p{N}|\p{N}{3}[\s./-]+)$`)
+var noteRight = regexp.MustCompile(`^(?:\p{N}|[\s./-]+\p{N}{3})`)
+
+// noteDates 只忽略确实存在的独立公历日期，保留相邻日期间的分隔符。
 func noteDates(value string) string {
-	return noteDay.ReplaceAllStringFunc(value, func(part string) string {
-		day := noteDay.FindStringSubmatch(part)[1]
-		if _, err := per.BusinessPeriod(day, ""); err != nil {
-			return part
+	var result strings.Builder
+	last := 0
+	for _, pos := range noteDay.FindAllStringIndex(value, -1) {
+		i, j := pos[0], pos[1]
+		if noteLeft.MatchString(value[:i]) || noteRight.MatchString(value[j:]) {
+			continue
 		}
-		return strings.Replace(part, day, "日期", 1)
-	})
+		day := noteDayParts.Replace(value[i:j])
+		if _, err := per.BusinessPeriod(day, ""); err != nil {
+			continue
+		}
+		// 日期本身不受限，前后的内容仍须完整检查。
+		result.WriteString(value[last:i])
+		result.WriteString("日期")
+		last = j
+	}
+	result.WriteString(value[last:])
+	return result.String()
 }
 
-// restrictedNote 先排除掩码、不可见控制与货币符号，再检查去分隔符后的疑似号码。
+// noteDocument 有证件或卡号标签和具体编码才拦截，不拒绝资料交接说明。
+var noteDocument = regexp.MustCompile(`(?:证件号?|身份证号?|卡号|银行卡号?|护照号?|手机号|passport|bankcard)[:：=]?[a-z\p{N}]{4,}`)
+
+// restrictedNote 排除星号、不可见控制字符，保留项目符号的普通用法。
 func restrictedNote(value string) bool {
 	var compact strings.Builder
 	for _, r := range noteDates(value) {
-		if unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Sc, r) || strings.ContainsRune("*＊﹡∗●•", r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune("*＊﹡∗", r) {
 			return true
 		}
-		// 手机、卡号和证件不能靠分隔符绕过检查。
-		if !unicode.IsSpace(r) && !strings.ContainsRune("-_()（）/–—", r) {
+		// 分隔符不能把卡、证件和手机分成多段。
+		if !unicode.IsSpace(r) && !unicode.Is(unicode.Sc, r) && !strings.ContainsRune("-_()（）/／–—•●.．,，", r) {
 			compact.WriteRune(r)
 		}
 	}
 	s := strings.ToLower(compact.String())
-	return noteRate.MatchString(value) || noteNumber.MatchString(s) || notePrivateText(s)
+	return noteRate.MatchString(value) || noteNumber.MatchString(s) || noteDocument.MatchString(s) || noteSalary(s)
 }
 
-// notePrivateText 受限字段标签后既可能是号码，也可能是非数字证件内容。
-func notePrivateText(s string) bool {
-	for _, key := range []string{"证件号", "身份证", "卡号", "银行卡", "护照", "手机号", "工资金额", "salary", "passport", "bankcard"} {
-		if strings.Contains(s, key) {
-			return true
-		}
-	}
-	// 带有金额语义的中英文大小写数字亦不得混入备注。
-	if !strings.ContainsAny(s, "薪酬元圆块萬万千仟") && !strings.Contains(s, "工资") && !strings.Contains(s, "调资") && !strings.Contains(s, "证件") {
+// noteSalary 工资、计酬等表述要与金额同时出现，不靠单个“元”字判断。
+func noteSalary(s string) bool {
+	if !strings.ContainsAny(s, "薪酬") && !strings.Contains(s, "工资") && !strings.Contains(s, "调资") && !strings.Contains(s, "salary") {
 		return false
 	}
 	return strings.IndexFunc(s, unicode.IsNumber) >= 0 || strings.ContainsAny(s, "零〇一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾佰仟百千万")
@@ -94,13 +109,14 @@ type WorkNoteChange struct {
 
 // WorkNoteVersion 仅在已核权内存中使用。持久化须另用受控密文引用。
 type WorkNoteVersion struct {
-	Employment int64  // 本次工作
-	Edition    int64  // 按工作递增的独立版本
-	On         string // 生效业务日
-	Value      string // 仅在受控内存持有
-	Cleared    bool   // 明确清空，不能退回前版
-	Legacy     bool   // 来自原人员字段
-	Proven     bool   // 原人员字段已核归属、有效日期和版本
+	Employment  int64  // 本次工作
+	Edition     int64  // 按工作递增的独立版本
+	On          string // 生效业务日
+	Value       string // 仅在受控内存持有
+	Unavailable bool   // 正文受限时仅提示暂不可显示，不等同明确清空
+	Cleared     bool   // 明确清空，不能退回前版
+	Legacy      bool   // 来自原人员字段
+	Proven      bool   // 原人员字段已核归属、有效日期和版本
 }
 
 // Next 仅计算追加行，不更新人员表，不拿人员版本充当备注版本。
@@ -163,13 +179,13 @@ func (v WorkNoteVersion) valid() bool {
 
 // visible 已清空的版本和查无记录都不带旧值，异常敏感原文保持封闭。
 func (v WorkNoteVersion) visible() (WorkNoteVersion, error) {
-	if v.Cleared || v.Edition == 0 {
+	if v.Unavailable || v.Cleared || v.Edition == 0 {
 		v.Value = ""
 		return v, nil
 	}
 	p := per.NotePatch{Value: &v.Value}
 	if _, err := noteValue(p, "", true); err != nil {
-		return WorkNoteVersion{}, roles.ErrConflict
+		v.Value, v.Unavailable = "", true
 	}
 	return v, nil
 }

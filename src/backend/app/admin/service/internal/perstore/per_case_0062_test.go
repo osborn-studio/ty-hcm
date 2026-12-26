@@ -153,3 +153,47 @@ func TestPER0062SensitiveSeparators(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0062Ordinary 新旧入口均接受日期、项目符号、非工资报销和不带号码的证件说明。
+func TestPER0062Ordinary(t *testing.T) {
+	for _, text := range []string{"2026-12-23 已交接", "2026.12.23 已交接", "2026/12/23 已交接", "2026年12月23日 已交接", "2028.02.29 和 2028/03/01", "• 已交接", "● 复核完毕", "身份证照片已收", "请核对护照和手机号", "报销 3 元", "报销 3.50 元", "银行卡号待补", "工资资料于2026/12/23补齐"} {
+		s, q := noteState()
+		q.Patch.Value = &text
+		got, e := q.Next(s)
+		if e != nil || got.Value != text {
+			t.Error("误拒工作备注", text, e)
+		}
+		// 在线的旧入口与新备注统一判定。
+		n := perRosterNote()
+		n.Patch.Value = &text
+		perRosterCheck(t, n, perRosterRow(), perRosterWant{value: text, changed: true})
+	}
+}
+
+// TestPER0062StillRestricted 普通日期和项目符号不能掩盖号码、工资和控制字符。
+func TestPER0062StillRestricted(t *testing.T) {
+	for i, text := range []string{"2026/12/23 联系 138-1234-5678", "● 6222 2026 1223 4567", "身份证 110101-1990-01-01-000X", "2026.02.30", "● 月工资 5200 元", "salary 500", "请查护照 AB1234567", "交接\u0007完成", "交接\u200b完成", "前后＊号", "联系 138•1234•5678"} {
+		s, q := noteState()
+		q.Patch.Value = &text
+		if got, e := q.Next(s); !errors.Is(e, roles.ErrInvalid) || got.Value != "" {
+			t.Errorf("受限值 %d 漏检", i)
+		}
+	}
+}
+
+// TestPER0062Adjacent 明确的两次日期不合成号码，数字前缀紧连的号码也不能借日期绕过。
+func TestPER0062Adjacent(t *testing.T) {
+	s, q := noteState()
+	for _, text := range []string{"2026.12.23、2026.12.24 完成交接", "报销￥3.5元", "2028/02/28，2028/02/29 均在店"} {
+		q.Patch.Value = &text
+		if _, e := q.Next(s); e != nil {
+			t.Error("普通说明被拒", text)
+		}
+	}
+	for _, text := range []string{"联系 138-2026-12-23", "6222 2026-12-23 0000", "工资￥3.5元"} {
+		q.Patch.Value = &text
+		if _, e := q.Next(s); e == nil {
+			t.Error("日期或报销格式遮盖受限值")
+		}
+	}
+}
