@@ -65,6 +65,10 @@ func (x *workSession) makeApprovalRule(q *api.FixedRule, scope approvalScope) (f
 	if err != nil {
 		return r, err
 	}
+	// 三类跨店表单的第一步只核接收，第二步才是终审。
+	if len(r.Nodes) == 2 && (scope.form == "transfer" || scope.form == "secondment") {
+		r.Nodes[0].Code, r.Nodes[0].Action = "receive", "receive"
+	}
 	// 半开区间使用整秒，避免数据库精度变化。
 	r.Start, err = time.Parse(time.RFC3339, q.From)
 	if err != nil || r.Start.Nanosecond() != 0 {

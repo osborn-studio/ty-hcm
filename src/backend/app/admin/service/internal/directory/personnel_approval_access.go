@@ -69,8 +69,8 @@ func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, 
 		q.Flow = "submit"
 		q.Fields = map[string]string{"name": "write", "staffNo": "write"}
 	}
-	// 处置和例外退回必须另行授权。
-	if action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" || action == "takeover" {
+	// 接收、处置和例外退回必须分别使用确认用途的独立授权。
+	if action == "receive" || action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" || action == "takeover" {
 		q.Flow = "confirm"
 	}
 	q.Maker = t.body.Owner

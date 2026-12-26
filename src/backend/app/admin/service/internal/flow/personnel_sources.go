@@ -5,8 +5,15 @@ package flow
 func NewPersonnelPool(base Resolution, employee string, nodes []Node, kind string) *PersonnelPool {
 	p := approvalPool{base: base, employee: employee, kind: singleApproval}
 	// 只认经核准的表单业务分类。
-	if kind == "ENTRY" {
+	switch kind {
+	case "ENTRY":
 		p.kind = entryApproval
+	case "TRANSFER":
+		p.kind = storeTransfer
+	case "PART_TIME":
+		p.kind = otherStorePost
+	case "SECONDMENT":
+		p.kind = temporarySupport
 	}
 	// 首代和重派都不能改变已冻结的节点顺序。
 	for _, node := range nodes {
