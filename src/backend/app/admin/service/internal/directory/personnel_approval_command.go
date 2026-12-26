@@ -81,6 +81,9 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
+	if write && t.previousDocket(q) {
+		return t.replayDocket(q)
+	}
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
@@ -120,6 +123,9 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 	if !t.canAct(q.Action) {
 		return nil, ErrForbidden
 	}
+	if err := t.prepareDocket(q.Action); err != nil {
+		return nil, err
+	}
 	return t.perform(q, req, write)
 }
 
@@ -140,13 +146,18 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 		}
 		return t.receipt(), nil
 	}
+	// 接手之后按当前办理身份限制回查。
 	if t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT") {
 		return t.receipt(), nil
 	}
 	if t.canAct(q.Action) {
 		return t.receipt(), nil
 	}
-	// 已办审批人仍需当前具备原步骤资格。
+	return t.pastReceipt(q)
+}
+
+// pastReceipt 已办审批人仍需当前具备原步骤资格。
+func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
 	for _, r := range t.tasks {
 		if valueOf(r.HandledBy) != int64(t.Actor.UserID) || r.Generation != q.Generation {
 			continue
@@ -163,9 +174,12 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 
 // perform 比对冻结摘要后才允许条件更新、预占及派单。
 func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	move, err := t.approvalDecision(q)
+	move, err := t.docketMove(q)
 	if err != nil {
 		return nil, err
+	}
+	if t.docketBasis != nil {
+		t.proof = orgDigest(t.proof, t.docketBasis)
 	}
 	if !write {
 		return t.previewReceipt(), nil
@@ -208,14 +222,14 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 	if err != nil {
 		return err
 	}
-	if err = t.poolEvidence(c); err != nil {
+	if err = t.docketParticipation(c); err != nil {
 		return err
 	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
 	if err != nil {
 		return err
 	}
-	return t.recordDocket(c)
+	return t.finishDocket(c)
 }
 
 // previewReceipt 只投影批准范围内的字段。
