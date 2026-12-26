@@ -18,14 +18,16 @@ type per0004ReverseIndexExpectation struct {
 // per0004ReverseIndexQuery 以系统目录核对有效索引的列序和谓词，一次返回全部缺口。
 const per0004ReverseIndexQuery = `WITH expected AS (
  SELECT * FROM unnest($1::text[],$2::text[],$3::boolean[]) AS e(table_name,column_list,live_only)
+), scoped AS MATERIALIZED (
+ -- 先限定本模式，隔离其他测试同时拆除的索引。
+ SELECT c.relname,i.indexrelid,i.indrelid,i.indnkeyatts,i.indpred,i.indisunique
+ FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid
+ JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname=current_schema() AND i.indisvalid AND i.indisready
 )
 SELECT string_agg(e.table_name||'('||e.column_list||')',',' ORDER BY e.table_name,e.column_list)
 FROM expected e WHERE NOT EXISTS (
- SELECT FROM pg_index i
- JOIN pg_class c ON c.oid=i.indrelid
- JOIN pg_namespace n ON n.oid=c.relnamespace
- WHERE n.nspname=current_schema() AND c.relname=e.table_name
- AND i.indisvalid AND i.indisready
+ SELECT FROM scoped i WHERE i.relname=e.table_name
  -- 按真实键顺序逐列聚合，不把列名中的下划线当通配符。
  AND (SELECT string_agg(pg_get_indexdef(i.indexrelid,n,true),', ' ORDER BY n)
  FROM generate_series(1,i.indnkeyatts) AS n)=e.column_list

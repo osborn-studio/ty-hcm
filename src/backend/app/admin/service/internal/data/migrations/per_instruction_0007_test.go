@@ -154,11 +154,15 @@ const per0007UniqueQuery = `WITH expected(table_name,column_list,predicate) AS (
  ('hcm_per_instruction'::text,'tenant_id, book_id, execution_id'::text,'(sealed_at IS NULL)'::text),
  ('hcm_per_grant_basis'::text,'tenant_id, book_id, kind, grant_row_id, source_key, start_at'::text,NULL::text),
  ('hcm_per_exit_current'::text,'tenant_id, employment_id'::text,'((state)::text = ''PENDING''::text)'::text),
- ('hcm_per_exit_current'::text,'tenant_id, book_id, revision_id'::text,NULL::text))
+ ('hcm_per_exit_current'::text,'tenant_id, book_id, revision_id'::text,NULL::text)),
+ scoped AS MATERIALIZED (
+  -- 只反解当前模式内已就绪的有效唯一索引。
+  SELECT c.relname,i.indrelid,i.indexrelid,i.indpred,i.indnkeyatts
+  FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname=current_schema() AND i.indisvalid AND i.indisready AND i.indisunique)
  SELECT string_agg(e.table_name||'('||e.column_list||')',',' ORDER BY e.table_name,e.column_list) FROM expected e
  WHERE NOT EXISTS (
-  SELECT FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid JOIN pg_namespace n ON n.oid=c.relnamespace
-  WHERE n.nspname=current_schema() AND c.relname=e.table_name AND i.indisvalid AND i.indisready AND i.indisunique
+  SELECT FROM scoped i WHERE i.relname=e.table_name
   AND pg_get_expr(i.indpred,i.indrelid) IS NOT DISTINCT FROM e.predicate
   AND (SELECT string_agg(pg_get_indexdef(i.indexrelid,n,true),', ' ORDER BY n)
    FROM generate_series(1,i.indnkeyatts) AS n)=e.column_list)`
