@@ -22,6 +22,10 @@ func SaveEntryForm(ctx context.Context, tx *ent.Tx, w SelfWrite) error {
 	if err = w.merge(f); err != nil {
 		return err
 	}
+	// 修改后关联核验逐项失效，不可再用旧原件结论。
+	if err = invalidateItems(ctx, tx, w.Target.Revision, w.Values); err != nil {
+		return err
+	}
 	return w.finish(ctx, tx, f)
 }
 
@@ -92,6 +96,10 @@ func (w SelfWrite) persist(ctx context.Context, tx *ent.Tx, raw []byte) error {
 	update := tx.HcmPerDocket.Update().Where(d.TenantID(int64(s.Tenant)), d.BookID(s.Book), d.CaseID(s.Case),
 		d.RevisionID(t.Revision), d.FillEpoch(t.Epoch), d.Version(t.Version), d.FillMode("SELF"), d.StageIn("FILL", "SUPPLEMENT")).
 		SetForm(raw).SetBasisDigest(w.Digest).AddVersion(1).SetUpdatedAt(w.At)
+	// 旧候选集不得覆盖新的身份信息。
+	if entryMatchChanged(w.Values) {
+		update.AddMatchEpoch(1)
+	}
 	if w.Submit {
 		update.SetStage("VERIFY").AddFillEpoch(1).SetAllowedFields([]byte("[]")).ClearWriterRef()
 	}

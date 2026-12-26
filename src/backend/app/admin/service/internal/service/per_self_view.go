@@ -80,16 +80,38 @@ func (f EntryFacts) view() (SelfView, error) {
 		Supervisor: a.Supervisor, Employment: a.Employment, Start: a.Start, PreviousStart: f.PreviousStart, ProbationEnd: a.ProbationEnd,
 		NoProbation: a.NoProbation, Amount: a.Amount, Currency: a.Currency, Unit: a.Unit}
 	v.Values, v.Target = selfFields(f.Values), f.Form.Target
+	v.responseActions(f)
 	if err := v.supplements(f); err != nil {
 		return SelfView{}, err
 	}
 	return v, nil
 }
 
+// responseActions 代录后本人可核对但不开放修改，未处理的异议须等 HR 核实。
+func (v *SelfView) responseActions(f EntryFacts) {
+	if !f.CanRespond {
+		return
+	}
+	review := EntryVerification{Stage: f.Form.Stage, Mode: f.Form.Mode}
+	if !review.responseOpen() {
+		return
+	}
+	// 不能用新的确认覆盖尚未解决的异议。
+	if f.AnswerState == "CHECK" || f.AnswerState == "REOPEN" {
+		v.Next, v.Message, v.Actions, v.Allowed = "HR", "等待 HR 核实", nil, nil
+		return
+	}
+	if f.Form.Mode == "PROXY" {
+		v.Actions = []string{"CONFIRM", "DISPUTE"}
+	} else if len(f.Form.Content.Returns) > 0 {
+		v.Actions = append(v.Actions, "DISPUTE")
+	}
+}
+
 // selfMessages 对本人不公开办理受阻的内部意见和核查资料。
 var selfMessages = map[string]string{
 	"VERIFY": "等待 HR 核验", "RETURNED": "等待 HR 处理", "APPROVING": "公司正在审批", "APPROVAL_BLOCKED": "公司正在审批",
-	"PENDING_ARRIVAL": "待到岗", "RESULT_UNKNOWN": "公司正在核实办理结果", "DATE_PENDING": "公司正在核实办理结果",
+	"PENDING_ARRIVAL": "待到岗", "RESULT_UNKNOWN": "公司正在核实办理结果", "DATE_PENDING": "公司正在核实办理结果", "DATE_APPROVING": "公司正在审批",
 	"BLOCKED": "已报到，正在办理", "DATE_BLOCKED": "已报到，公司正在核实入职日期", "TERMINATED": "已报到，本次入职未办成，请联系 HR",
 	"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",
 }

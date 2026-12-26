@@ -1,0 +1,168 @@
+// 代录与本人保存共用核验依赖。逐项保留历史，不覆盖原核验人。
+package data
+
+import (
+	"context"
+	"maps"
+	"slices"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// edit 代录在待核验或退回允许改错，已批不得修改。
+func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
+	if f.Mode != "PROXY" || f.Content.Reason <= 0 || f.Content.ProxyBy != q.Binding || q.Reason != 0 || len(q.Items) != 0 {
+		return roles.ErrForbidden
+	}
+	if f.Stage != "FILL" && f.Stage != "SUPPLEMENT" && f.Stage != "VERIFY" && f.Stage != "RETURNED" {
+		return roles.ErrConflict
+	}
+	if q.Action == "PROXY_SAVE" && len(q.Values) == 0 {
+		return roles.ErrInvalid
+	}
+	if err := q.merge(f); err != nil {
+		return err
+	}
+	// 代录提交不生成本人真实性勾选。
+	f.Content.Truth = 0
+	if q.Action == "PROXY_SUBMIT" {
+		f.Stage, f.Allowed, f.Content.Returns = "VERIFY", nil, nil
+	}
+	return invalidateItems(ctx, tx, q.Target.Revision, q.Values)
+}
+
+// merge 只修改有权处理的字段，保留原受控值的历史依据。
+func (q EntryReviewCommand) merge(f *EntryForm) error {
+	for key, ref := range q.Values {
+		old := f.Content.Fields[key]
+		if !entryField(key) || !slices.Contains(q.Permitted, key) || ref <= 0 || ref == old.Ref {
+			return roles.ErrInvalid
+		}
+		if (f.Stage == "FILL" || f.Stage == "SUPPLEMENT") && !f.CanEdit(key) {
+			return roles.ErrForbidden
+		}
+		f.Content.Fields[key] = FormValue{Ref: ref, Source: "PROXY", Edition: old.Edition + 1}
+	}
+	return nil
+}
+
+// entryMatchChanged 查重组随身份依据变动升代。
+func entryMatchChanged(values map[string]int64) bool {
+	_, changed, _ := per.EntryRecheck(slices.Collect(maps.Keys(values)))
+	return changed
+}
+
+// invalidateItems 仅撤销本次锁定修订的关联核验，修订主键全局唯一。
+func invalidateItems(ctx context.Context, tx *ent.Tx, revision int64, values map[string]int64) error {
+	if len(values) == 0 {
+		return nil
+	}
+	keys, _, err := per.EntryRecheck(slices.Collect(maps.Keys(values)))
+	if err != nil {
+		return err
+	}
+	// 旧操作人、决定及实际核看证据仍在原行。
+	return tx.HcmPerReview.Update().Where(r.RevisionID(revision), r.Kind("FIELD"), r.ObjectKeyIn(keys...), r.StateNEQ("INVALID")).
+		SetState("INVALID").AddVersion(1).Exec(ctx)
+}
+
+// check 一次核验批量写入，不能在同一次提交中更改值或覆盖之前的结论。
+func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
+	if f.Stage != "VERIFY" && f.Stage != "RETURNED" || len(q.Values) != 0 || q.Reason != 0 || len(q.Items) == 0 {
+		return roles.ErrInvalid
+	}
+	if err := q.checkVersions(ctx, tx); err != nil {
+		return err
+	}
+	rows := make([]*ent.HcmPerReviewCreate, 0, len(q.Items))
+	// 整批校验通过后再写，退回项不能缺少说明。
+	for _, item := range q.Items {
+		if item.Proof <= 0 || item.Generation <= 0 || item.Reason < 0 || !item.Pass && item.Reason == 0 {
+			return roles.ErrInvalid
+		}
+		if !item.Pass && f.Mode == "SELF" && !q.reopen(f, item) {
+			return roles.ErrInvalid
+		}
+		rows = append(rows, q.row(tx, item))
+	}
+	return tx.HcmPerReview.CreateBulk(rows...).Exec(ctx)
+}
+
+// checkVersions 通过和退回均不能被追加核验覆盖，旧代审查件不可复活。
+func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx) error {
+	current, err := tx.HcmPerReview.Query().Where(r.TenantID(q.Tenant), r.BookID(q.Book), r.RevisionID(q.Target.Revision), r.Kind("FIELD")).ForUpdate().All(ctx)
+	if err != nil {
+		return err
+	}
+	return q.currentItems(current)
+}
+
+// currentItems 有效旧记录不可覆盖，已作废的核验须改代。
+func (q EntryReviewCommand) currentItems(current []*ent.HcmPerReview) error {
+	latest := map[string]int32{}
+	for _, row := range current {
+		latest[row.ObjectKey] = max(latest[row.ObjectKey], row.Generation)
+		if row.State != "INVALID" {
+			latest[row.ObjectKey] = 1<<31 - 1
+		}
+	}
+	// 一次只能核同一项一次。
+	for _, item := range q.Items {
+		if !slices.Contains(per.EntryReviewItems(true, true), item.Key) || latest[item.Key] >= item.Generation {
+			return roles.ErrConflict
+		}
+		latest[item.Key] = 1<<31 - 1
+	}
+	return nil
+}
+
+// reopen 持卡人及有效期只能重新交照片或原件，不能把派生字段交给本人修改。
+func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
+	key := item.writable()
+	if !entryField(key) || !slices.Contains(q.Permitted, key) {
+		return false
+	}
+	// 补件原因和退回时版次成对保存。
+	if f.Content.Returns == nil {
+		f.Content.Returns = map[string]FormReturn{}
+	}
+	if _, exists := f.Content.Returns[key]; exists {
+		return false
+	}
+	f.Content.Returns[key] = FormReturn{Reason: item.Reason, Edition: f.Content.Fields[key].Edition}
+	f.Stage = "SUPPLEMENT"
+	f.Allowed = append(f.Allowed, key)
+	return true
+}
+
+// writable 只退给员工可以更新的原件或本人字段。
+func (item EntryItemDecision) writable() string {
+	switch item.Key {
+	case "bank.holder":
+		return "bank.photo"
+	case "identity.expiry":
+		return "identity.photo"
+	default:
+		return item.Key
+	}
+}
+
+// row 核验人和实际命令由上层身份锁确定，原件说明一律只存引用。
+func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerReviewCreate {
+	b := tx.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetRevisionID(q.Target.Revision).
+		SetKind("FIELD").SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(q.Digest).SetProofID(item.Proof).
+		SetActorKey(q.Actor).SetMemberID(q.Member).SetBindingID(q.Binding).SetCommandID(q.Command).SetDecidedAt(q.At)
+	if item.Reason > 0 {
+		b.SetReasonRef(item.Reason)
+	}
+	if q.Principal != "" {
+		b.SetPrincipalKey(q.Principal)
+	}
+	if item.Pass {
+		return b.SetVerdict("CONFIRMED").SetState("PASSED")
+	}
+	return b.SetVerdict("RETURNED").SetState("RETURNED")
+}

@@ -37,6 +37,8 @@ type SelfService struct {
 
 // EntryFacts 仅由本单服务在锁内装配，绝不整包返回。
 type EntryFacts struct {
+	CanRespond    bool               // 本人仍具备确认和报错资格
+	AnswerState   string             // 待核实、待认可或须重开
 	Form          data.EntryForm     // 允许项与资料版本
 	Plan          perstore.EntryPlan // 其他公司在职时只读共用资料
 	Values        map[string]string  `json:"-"` // 本人现值和可用材料票据
