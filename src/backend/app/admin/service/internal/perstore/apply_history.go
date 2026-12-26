@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	policy "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -19,7 +20,7 @@ type historyApproval struct {
 
 // HistorySource 使用批准依据和原内容摘要再次校验签认。
 func (q Lookup) HistorySource(ctx context.Context, db *ent.Client, basis HistoryProof) (string, error) {
-	p, err := q.policy(ctx, db, "APPROVAL", q.Key)
+	p, err := q.approvedPolicy(ctx, db, policyScope{q.Tenant, "APPROVAL", q.Key}, policy.StateIn("LEGACY", "CONFIRMED"))
 	if err != nil {
 		return "", err
 	}

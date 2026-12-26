@@ -38,7 +38,7 @@ func (q Lookup) PolicyAt(ctx context.Context, db *ent.Client, r PolicyRead) (*en
 	if err != nil {
 		return nil, err
 	}
-	if err = q.allowPolicy(r, v); err != nil {
+	if err = q.allowPolicy(r, v, policyContext{ctx, db, q.Tenant, q.Book}); err != nil {
 		return nil, err
 	}
 	return row, nil
@@ -93,7 +93,7 @@ func (v policyVersion) withReview(ctx context.Context, db *ent.Client, row *ent.
 }
 
 // allowPolicy 旧读必须精确匹配冻结摘要，新写还要验证已核准的实际范围。
-func (q Lookup) allowPolicy(r PolicyRead, v policyVersion) error {
+func (q Lookup) allowPolicy(r PolicyRead, v policyVersion, check policyContext) error {
 	selectDay := policySelection{scope: v.scope, day: q.Day.Format(time.DateOnly), approvedRead: policyRef{r.ID, r.Revision}}
 	selectDay.newWrite = r.ID == 0 && r.Revision == 0 && r.Digest == ""
 	if _, err := selectDay.selectVersion([]policyVersion{v}); err != nil {
@@ -110,6 +110,9 @@ func (q Lookup) allowPolicy(r PolicyRead, v policyVersion) error {
 	unit, parseErr := strconv.ParseInt(q.Store, 10, 64)
 	if err != nil || parseErr != nil || !slices.Contains(spec.Books, q.Book) || !slices.Contains(spec.Units, unit) {
 		return roles.ErrForbidden
+	}
+	if selectDay.newWrite {
+		return check.scope(spec.policyArea, q.Day)
 	}
 	return nil
 }

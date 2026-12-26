@@ -4967,6 +4967,28 @@ components:
                 change:
                     $ref: '#/components/schemas/RuleChange'
             description: 规则所属的门店和法人来自同账套核准范围。
+        PersonnelRuleReview:
+            type: object
+            properties:
+                ruleId:
+                    type: string
+                formKey:
+                    type: string
+                kind:
+                    type: string
+                subtype:
+                    type: string
+                state:
+                    type: string
+                policyId:
+                    type: string
+                revision:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+            description: 固定审批原号和企业政策原号分别标识，旧规则没有双人核准记录。
         PersonnelTermRequest:
             type: object
             properties:
@@ -5784,6 +5806,11 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/WorkChoice'
+                reviews:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelRuleReview'
+                    description: 人事规则按原类型和修订列出核对结果，不输出规则内容和办理人身份。
             description: 规则维护与业务处理分权。
         WorkTrace:
             type: object

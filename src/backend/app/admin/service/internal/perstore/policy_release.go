@@ -12,6 +12,9 @@ import (
 
 // publish 核实依赖后方可改变任一行，后续拒绝均返回给事务所有者回滚。
 func (x *policyDesk) publish(d PolicyDecision, s policySpec) (*ent.HcmPerPolicy, error) {
+	if err := x.checkRelease(s); err != nil {
+		return nil, err
+	}
 	counter, err := x.prepareCounter(s)
 	if err != nil {
 		return nil, err
@@ -24,10 +27,24 @@ func (x *policyDesk) publish(d PolicyDecision, s policySpec) (*ent.HcmPerPolicy,
 	if err != nil {
 		return nil, err
 	}
-	if err = counter.publish(x); err != nil {
+	if err = x.publishLinks(s, counter); err != nil {
 		return nil, err
 	}
 	return v, nil
+}
+
+// publishLinks 原事务中落关联事实，任一步失败都不能交付成功结果。
+func (x *policyDesk) publishLinks(s policySpec, c policyCounter) error {
+	switch {
+	case s.lock != nil:
+		return x.period(s.lock)
+	case s.post != nil:
+		return x.roster(s.post)
+	case s.capacity != nil:
+		return x.limit(s.capacity)
+	default:
+		return c.publish(x)
+	}
 }
 
 // closePrior 前后日期相同只允许一次明确的未采用作废。有限期原件不得改写。

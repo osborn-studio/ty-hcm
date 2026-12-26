@@ -30,6 +30,8 @@ type PolicyPermit func(context.Context, *ent.Tx, PolicyGrant) bool
 
 // PolicyGrant 只提供相应操作和生效范围，不向授权方暴露原始配置。
 type PolicyGrant struct {
+	Actor   string  // 锁内归并后的经办自然人
+	Maker   string  // 核对时从待核原件取得的准备人
 	Tenant  int64   // 企业
 	Book    int64   // 当前账套
 	User    int64   // 真实账号
@@ -76,6 +78,8 @@ type policyDesk struct {
 	rows          []*ent.HcmPerPolicy // 同键全版，按修订升序
 	prior         *ent.HcmPerPolicy   // 最后有效版
 	next          *ent.HcmPerPolicy   // 唯一待核件
+	actor         string              // 当前自然人
+	maker         string              // 原准备人
 }
 
 // lock 调用方已按平台顺序锁定账号。企业行覆盖首版空集和并发发单，随后取同键全版锁。
@@ -174,7 +178,7 @@ func (x *policyDesk) saveDraft(create *ent.HcmPerPolicyCreate, d PolicyDraft, fr
 		create.SetValidUntil(until)
 	}
 	// 先核验企业、账套和业务日。
-	if _, err := x.checkedPolicy("config_load", d.Spec, from); err != nil {
+	if _, err := x.checkedPolicy(per.ConfigLoad, d.Spec, from); err != nil {
 		return nil, err
 	}
 	// JSONB 换序、空白和数字按原政策查询同一口径处理。
@@ -195,7 +199,7 @@ func (s PolicySession) Decide(ctx context.Context, tx *ent.Tx, d PolicyDecision)
 		return nil, err
 	}
 	// 在改动前再次核对范围与生效依据。
-	spec, err := x.checkedPolicy("config_confirm", x.next.Spec, x.next.ValidFrom)
+	spec, err := x.checkedPolicy(per.ConfigConfirm, x.next.Spec, x.next.ValidFrom)
 	if err != nil {
 		return nil, err
 	}
@@ -211,12 +215,16 @@ func (x *policyDesk) checkedPolicy(action string, raw []byte, from time.Time) (p
 	if err != nil {
 		return policySpec{}, err
 	}
-	grant := PolicyGrant{Tenant: x.Tenant, Book: x.Book, User: x.User, Binding: x.Binding, Kind: x.key.kind, Key: x.key.key,
+	if err = x.principals(action); err != nil {
+		return policySpec{}, err
+	}
+	grant := PolicyGrant{Actor: x.actor, Maker: x.maker, Tenant: x.Tenant, Book: x.Book, User: x.User, Binding: x.Binding, Kind: x.key.kind, Key: x.key.key,
 		Action: action, Subtype: spec.Subtype, Company: spec.Company, Books: slices.Clone(spec.Books), Units: slices.Clone(spec.Units)}
 	if x.Permit == nil || !x.Permit(x.ctx, x.tx, grant) {
 		return policySpec{}, roles.ErrForbidden
 	}
-	return spec, x.scope(spec.policyArea, from)
+	// 准备与核对均取该事务内的实际依赖。
+	return spec, (policyContext{x.ctx, x.tx.Client(), x.Tenant, x.Book}).scope(spec.policyArea, from)
 }
 
 // review 同时核对冻结依据与独立身份，不能因旧账号换绑就视为另一个人。
@@ -231,19 +239,6 @@ func (x *policyDesk) review(d PolicyDecision) error {
 	body, err := normalizedSpec(n.Spec)
 	if err != nil || digest(body) != d.Digest || !keys(n.ApprovalRef) {
 		return roles.ErrConflict
-	}
-	return x.independent()
-}
-
-// independent 两个原始账号和两个终身自然人键均须不同。
-func (x *policyDesk) independent() error {
-	n := x.next
-	people, err := x.tx.HcmPersonBinding.Query().Where(b.IDIn(*n.MakerBindingID, x.Binding)).All(x.ctx)
-	if err != nil {
-		return err
-	}
-	if len(people) != 2 || people[0].UserID == people[1].UserID || people[0].PersonKey == people[1].PersonKey {
-		return roles.ErrForbidden
 	}
 	return nil
 }

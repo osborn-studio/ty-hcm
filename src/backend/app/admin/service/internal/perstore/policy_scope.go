@@ -2,6 +2,7 @@
 package perstore
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -26,8 +27,13 @@ type policyArea struct {
 
 // policySpec 只读固定字段，零值不能代替必填的子类内容。
 type policySpec struct {
-	policyArea    // 适用范围
-	policyNumbers // 编号内容
+	policyArea                    // 适用范围
+	policyNumbers                 // 编号内容
+	lock          *lockPolicy     // 锁定账套及期间
+	post          *postPolicy     // 双签岗位名册
+	capacity      *capacityPolicy // 编制限额
+	enable        *enablePolicy   // 雇主启用
+	pay           *payPolicy      // 工资组合
 }
 
 // policyNumbers 仅编号类允许发号参数。
@@ -42,6 +48,9 @@ type policyNumbers struct {
 // parsePolicy 复用严格键名、拒绝重复字段和未知内容的来源解析。
 func parsePolicy(kind string, raw []byte) (policySpec, error) {
 	var spec policySpec
+	if kind == "APPROVAL" {
+		return parseApproval(raw)
+	}
 	if kind == "TEMPLATE" || kind == "MATCH" {
 		return parseMaterial(kind, raw)
 	}
@@ -54,8 +63,16 @@ func parsePolicy(kind string, raw []byte) (policySpec, error) {
 	return spec, nil
 }
 
+// policyContext 供核准和发单在各自企业锁内重新查证同一份依赖。
+type policyContext struct {
+	ctx    context.Context // 当前企业身份
+	tx     *ent.Client     // 锁内访问
+	Tenant int64           // 企业号
+	Book   int64           // 当前账套
+}
+
 // scope 账套和组织均按实际记录全数核实，禁止空集、重复编号或隐式借用其他企业的时区。
-func (x *policyDesk) scope(a policyArea, day time.Time) error {
+func (x policyContext) scope(a policyArea, day time.Time) error {
 	if !slices.Contains(a.Books, x.Book) || len(a.Units) == 0 || a.Zone == "" || a.Zone == "Local" {
 		return roles.ErrInvalid
 	}
@@ -72,7 +89,7 @@ func (x *policyDesk) scope(a policyArea, day time.Time) error {
 }
 
 // books 校验文件声明的时区与各实际账套一致。
-func (x *policyDesk) books(a policyArea) error {
+func (x policyContext) books(a policyArea) error {
 	rows, err := x.tx.HcmBook.Query().Where(book.TenantID(x.Tenant), book.IDIn(a.Books...), book.Status("ENABLED"), book.TimeZone(a.Zone)).
 		Order(ent.Asc(book.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
@@ -85,7 +102,7 @@ func (x *policyDesk) books(a policyArea) error {
 }
 
 // units 一次取全部组织及其人事主账，按同一键对照，不用第一个匹配项。
-func (x *policyDesk) units(a policyArea, day, at time.Time) error {
+func (x policyContext) units(a policyArea, day, at time.Time) error {
 	rows, err := x.tx.HcmOrgVersion.Query().Where(org.TenantID(x.Tenant), org.OrgIDIn(a.Units...), org.Status("ON"),
 		org.ValidFromLTE(day), org.Or(org.ValidUntilIsNil(), org.ValidUntilGT(day))).Order(ent.Asc(org.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
@@ -98,7 +115,7 @@ func (x *policyDesk) units(a policyArea, day, at time.Time) error {
 }
 
 // primaryBooks 每个组织在生效日均须有范围内的主账。
-func (x *policyDesk) primaryBooks(a policyArea, at time.Time) error {
+func (x policyContext) primaryBooks(a policyArea, at time.Time) error {
 	links, err := x.tx.HcmBookOrg.Query().Where(link.TenantID(x.Tenant), link.BookIDIn(a.Books...), link.OrgIDIn(a.Units...),
 		link.Business("HR"), link.Purpose("PRIMARY"), link.ValidFromLTE(at), link.Or(link.ValidUntilIsNil(), link.ValidUntilGT(at))).
 		Order(ent.Asc(link.FieldID)).ForShare().All(x.ctx)

@@ -54,3 +54,14 @@ func allowPolicy11(ctx context.Context, tx *ent.Tx, g perstore.PolicyGrant) bool
 	}
 	return loadOnly11(ctx, tx, g)
 }
+
+// TestPER0011MergedReviewer 两个不同账号在起草后发生自然人归并，核对仍属于自审。
+func TestPER0011MergedReviewer(t *testing.T) {
+	o := setup11(t)
+	mustExec(t, o.db, perInsertPerson+`(11,1,1,1,'A','0007','甲','ACTIVE','E1'),
+	(12,1,2,2,'B','0008','乙','ACTIVE','E2')`)
+	d := o.draft11(t, template11(1))
+	mustExec(t, o.db, `UPDATE hcm_per_person SET state='MERGED',canonical_id=12 WHERE id=11`)
+	o.reject11(t, 2, d)
+	requireRollbackRows9(t, o.db, `SELECT state='REQUESTED' AND checker_binding_id IS NULL FROM hcm_per_policy WHERE id=$1`, d.ID)
+}
