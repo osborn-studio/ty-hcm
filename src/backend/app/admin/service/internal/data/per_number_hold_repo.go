@@ -193,7 +193,16 @@ func (q NumberRequest) reuse(ctx context.Context, tx *ent.Tx, no string) (Number
 			subject = w.OriginalSubject
 		}
 	}
-	// 以首位主体回查永久号主，不能把别名直接当作号主。
+	return q.checkReuse(ctx, tx, subject, no)
+}
+
+// checkReuse 以首位主体回查永久号主，不能把别名直接当作号主。
+func (q NumberRequest) checkReuse(ctx context.Context, tx *ent.Tx, subject, no string) (NumberReservation, error) {
+	lookup := q.Lookup
+	k := staffIdentity{tenant: lookup.TenantID, company: lookup.Company, number: no, owner: subject, current: lookup.Root}
+	if err := k.check(ctx, tx); err != nil {
+		return NumberReservation{}, err
+	}
 	_, err := tx.HcmPerStaffOwner.Query().Where(hcmperstaffowner.TenantID(lookup.TenantID),
 		hcmperstaffowner.CompanyKey(lookup.Company), hcmperstaffowner.SubjectKey(subject), hcmperstaffowner.StaffNo(no)).Only(ctx)
 	if err != nil {

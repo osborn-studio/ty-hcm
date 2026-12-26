@@ -57,6 +57,15 @@ func ClaimRosterOwner(ctx context.Context, tx *ent.Tx, q RosterClaim) (*ent.HcmP
 	if err := lockStaffTenant(ctx, tx, q.TenantID); err != nil {
 		return nil, err
 	}
+	return q.claimLocked(ctx, tx)
+}
+
+// claimLocked 原册认领先核存量标识，再写首位号主。
+func (q RosterClaim) claimLocked(ctx context.Context, tx *ent.Tx) (*ent.HcmPerStaffOwner, error) {
+	k := staffIdentity{tenant: q.TenantID, company: q.Company, number: q.Number, owner: q.Subject}
+	if err := k.check(ctx, tx); err != nil {
+		return nil, err
+	}
 	owner, err := q.recordOwner(ctx, tx.HcmPerStaffOwner)
 	if err != nil {
 		return nil, err
