@@ -84,6 +84,9 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
+	if write && t.previousDocket(q) {
+		return t.replayDocket(q)
+	}
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
@@ -174,7 +177,7 @@ func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction) (*api.Perso
 
 // perform 比对冻结摘要后才允许条件更新、预占及派单。
 func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	move, err := t.approvalDecision(q)
+	move, err := t.docketMove(q)
 	if err != nil {
 		return nil, err
 	}
@@ -198,10 +201,6 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 // finishApproval 原事件和新办理进度同事务落账。
 func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.PersonnelApprovalReceipt, error) {
 	if err := t.logApproval(req, before); err != nil {
-		return nil, err
-	}
-	// 冻结旧意见后，同事务切换已经登记的原单。
-	if err := t.advanceDocket(); err != nil {
 		return nil, err
 	}
 	return t.receipt(), nil
@@ -230,7 +229,10 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 		return err
 	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
-	return err
+	if err != nil {
+		return err
+	}
+	return t.finishDocket(c)
 }
 
 // previewReceipt 只投影批准范围内的字段。

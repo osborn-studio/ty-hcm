@@ -14,6 +14,7 @@ import (
 
 // Workflow 对应一次当前登录的流程请求。
 type Workflow struct {
+	ApprovalViews ApprovalViews     // 本次真实审批的必看件核对，不从请求体取值。
 	LegacyClosing func(string) bool // 由服务层设置，仅在锁内认定为旧审批时限制动作。
 	Endpoint      string            // 后端固定接口名
 	User          identity.Actor    // 原登录与选账代次
@@ -22,9 +23,10 @@ type Workflow struct {
 
 // workSession 所有候选人和个人权限均取自同一事务。
 type workSession struct {
-	command     *perstore.Command // 仅已接入人事受理保护的命令使用。
-	subject     identity.Actor    // 已登录的目录身份
-	leaderCodes []string          // 只供已核验的负责人调整使用
+	approvalViews ApprovalViews     // 沿用同笔企业锁与事务。
+	command       *perstore.Command // 仅已接入人事受理保护的命令使用。
+	subject       identity.Actor    // 已登录的目录身份
+	leaderCodes   []string          // 只供已核验的负责人调整使用
 	roles.Editor
 	delegates          []flow.Delegation     // 真实已批委托
 	delegationIDs      map[string]int64      // 委托原件索引
@@ -64,6 +66,7 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 
 // loadWorkTeam 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
 func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
+	x.approvalViews = w.ApprovalViews
 	db, a := x.Tx.Client(), x.Actor
 	if err := identity.RecheckBook(x.ctx, db, w.User); err != nil {
 		return ErrForbidden

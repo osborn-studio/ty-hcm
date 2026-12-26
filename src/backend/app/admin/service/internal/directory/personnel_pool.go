@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -17,17 +16,18 @@ import (
 
 // personnelTaskPool 在同一事务中读取和比较可竞争来源。按节点保存首代与重查的完整来源。
 type personnelTaskPool struct {
-	excluded map[string]bool                 // 员工、经办和提出人含历史绑定及其代理双方。
-	replay   *ent.HcmTask                    // 已受理回查定位到原步骤，不按同一代号猜测。
-	docket   *ent.HcmPerDocket               // 原单的当前修订和员工。
-	plan     *flow.PersonnelPool             // 交由平台 Decide 的同一组事实。
-	routes   [][]poolAssignment              // 按冻结步号排列的候选来源。
-	stored   map[int64][]*ent.HcmPerTaskPool // 原修订内各代已派发的全部来源。
-	task     *ent.HcmTask                    // 当前锁定的单步任务。
-	current  flow.Resolution                 // 由真实步骤得到的核验范围。
-	chosen   *poolAssignment                 // 本人待办内固定到一条仍有资格的来源。
-	live     bool                            // 原池还有人能办。
-	fresh    bool                            // 按原规则可派新代。
+	poolDocuments                                 // 当前两级资料范围及审批原件。
+	excluded      map[string]bool                 // 员工、经办和提出人含历史绑定及其代理双方。
+	replay        *ent.HcmTask                    // 已受理回查定位到原步骤，不按同一代号猜测。
+	docket        *ent.HcmPerDocket               // 原单的当前修订和员工。
+	plan          *flow.PersonnelPool             // 交由平台 Decide 的同一组事实。
+	routes        [][]poolAssignment              // 按冻结步号排列的候选来源。
+	stored        map[int64][]*ent.HcmPerTaskPool // 原修订内各代已派发的全部来源。
+	task          *ent.HcmTask                    // 当前锁定的单步任务。
+	current       flow.Resolution                 // 由真实步骤得到的核验范围。
+	chosen        *poolAssignment                 // 本人待办内固定到一条仍有资格的来源。
+	live          bool                            // 原池还有人能办。
+	fresh         bool                            // 按原规则可派新代。
 }
 
 // poolAssignment 保留一条可独立重查的授权，按池行唯一标识。
@@ -40,25 +40,26 @@ type poolAssignment struct {
 
 // attachPools 先按账套批量查登记，再依当前修订分派，办公列表不逐行访问数据库。
 func (x *workSession) attachPools(all []*approvalTicket) error {
-	cases := make([]int64, 0, len(all))
+	var rows []*ent.HcmPerDocket
 	tickets := make(map[int64]*approvalTicket, len(all))
-	// 一张原单仅一条当前办理进度。
+	// 沿用接手流程已经还原的原单登记，避免两套当前经办判断。
 	for _, t := range all {
-		cases = append(cases, t.record.ID)
-		tickets[t.record.ID] = t
-	}
-	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.CaseIDIn(cases...)).All(x.ctx)
-	if err != nil {
-		return err
-	}
-	// 既有单人受理按原规则完成，不因新增登记而改派。
-	for _, row := range rows {
-		if err = tickets[row.CaseID].bindPool(row); err != nil {
+		if t.owners == nil {
+			continue
+		}
+		if err := t.bindPool(t.owners.docket); err != nil {
 			return err
+		}
+		if t.pool != nil {
+			rows = append(rows, t.pool.docket)
+			tickets[t.record.ID] = t
 		}
 	}
 	if len(rows) > 0 {
-		if err = x.poolHistory(rows, tickets); err != nil {
+		if err := x.poolHistory(rows, tickets); err != nil {
+			return err
+		}
+		if err := x.poolMaterials(all); err != nil {
 			return err
 		}
 	}
@@ -71,8 +72,10 @@ func (t *approvalTicket) bindPool(row *ent.HcmPerDocket) error {
 	if len(t.tasks) > 0 && !t.tasks[0].PoolMode {
 		return nil
 	}
-	if row.RevisionID != t.row.ID || row.CompanyKey != t.record.CompanyKey || row.SubjectKey == "" ||
-		row.OwnerBindingID != t.row.OwnerBindingID || row.OwnerMember != t.row.OwnerMemberID {
+	// 批准后接手保留原受理人，当前办理人只认 0016 按历史还原的身份。
+	owner, ok := t.currentHandler()
+	if !ok || row.CaseID != t.record.ID || row.RevisionID != t.row.ID || row.CompanyKey != t.record.CompanyKey || row.SubjectKey == "" ||
+		row.OwnerBindingID != owner.BindingID || row.OwnerMember != int64(owner.MemberID) || owner.PersonKey == "" || !t.owners.people[row.SubjectKey] {
 		return ErrConflict
 	}
 	t.pool = &personnelTaskPool{docket: row, stored: map[int64][]*ent.HcmPerTaskPool{}}
@@ -83,7 +86,10 @@ func (t *approvalTicket) bindPool(row *ent.HcmPerDocket) error {
 func (t *approvalTicket) preparePool() error {
 	p := t.pool
 	base := flow.Resolution{TenantID: t.Actor.TenantID, BookID: t.Actor.BookID, BusinessCode: "PER", ScopeKey: t.body.Object,
-		OwnerKey: t.Value.Owner.PersonKey, SubmitterKey: t.Value.Owner.PersonKey, At: t.Now}
+		OwnerKey: t.Value.Owner.PersonKey, SubmitterKey: t.Value.Submitter.PersonKey, At: t.Now}
+	if t.Value.State == "DRAFT" {
+		base.SubmitterKey = base.OwnerKey
+	}
 	// 按稳定顺序构造服务器预览凭据。
 	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, t.fixed.rule.Nodes, t.sourceKind())
 	if err := t.currentPool(); err != nil {
@@ -134,6 +140,7 @@ func (t *approvalTicket) poolAssignments(step int32, r flow.Resolution, n flow.N
 		m := t.team.Members[c.Assignee.MemberID]
 		for _, row := range t.poolGrants(m, n) {
 			s := t.poolSource(n, c, row)
+			t.originalScope(&s, n, row)
 			if t.pool.include(step, &s) {
 				rows = append(rows, s)
 			}
@@ -190,6 +197,9 @@ func (t *approvalTicket) poolMove(c flow.Decision) (per.ApprovalMove, error) {
 		}
 	}
 	c.Pool, c.Route, c.Exceptional = t.pool.plan, t.pool.current, c.Action == "EXCEPTION_RETURN"
+	if c.Action == "APPROVE" && t.sourceKind() == "ENTRY" {
+		t.approvalViewed()
+	}
 	// 同一张原单的预览绑定规则、修订、登记版与实际来源。
 	move, err := per.MoveApproval(t.Value, c, valueOf(t.seat.Reserve))
 	// 经办人有送审资格但候选缺必看资料，返回配置冲突。

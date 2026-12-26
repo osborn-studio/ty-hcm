@@ -6,7 +6,10 @@ import (
 	"strings"
 	"time"
 
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -21,7 +24,7 @@ func (t *approvalTicket) matchesDocket(d *ent.HcmPerDocket) bool {
 		return false
 	}
 	// 门店来自原单，不从申请参数取。未建档时允许登记键，没有正式人员编号。
-	if d.Kind != strings.ToUpper(r.FormKey) || d.CompanyKey != c.CompanyKey || d.OrgID <= 0 || fmt.Sprint(d.OrgID) != t.body.Store ||
+	if !docketKind(r.FormKey, d.Kind) || d.CompanyKey != c.CompanyKey || d.OrgID <= 0 || fmt.Sprint(d.OrgID) != t.body.Store ||
 		d.SubjectKey == "" || d.SubjectKey != strings.TrimSpace(d.SubjectKey) || d.OwnerEpoch <= 0 || d.FillEpoch <= 0 || d.MatchEpoch <= 0 {
 		return false
 	}
@@ -33,6 +36,11 @@ func (t *approvalTicket) matchesDocket(d *ent.HcmPerDocket) bool {
 		return t.owners != nil && d.ID == t.owners.docket.ID && t.owners.forRevision(r) == t.Value.Owner && t.Value.Owner.BindingID > 0
 	}
 	return r.ApprovalState != "DRAFT" || d.OwnerBindingID == r.OwnerBindingID && d.OwnerMember == r.OwnerMemberID
+}
+
+// docketKind 已登记的异动允许统一 MOVE 类别，仍由原修订区分异动、调动和支援步骤。
+func docketKind(form, kind string) bool {
+	return kind == strings.ToUpper(form) || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
 }
 
 // docketSnapshot 仅冻结版本、稳定引用和授权依据摘要，不把新的明文抄入原件。
@@ -122,4 +130,28 @@ func (t *approvalTicket) docketProof(d *ent.HcmPerDocket) *docketSnapshot {
 		Scope:  orgDigest(q, d.CompanyKey, d.OrgID, d.OtherOrgID, t.me.Rows),
 		Source: orgDigest(d.RootCaseID, d.CaseID, d.RevisionID, t.sourceKind(), t.body.Key, t.body.Version, t.body.Digest),
 		Form:   orgDigest(d.SubjectKey, d.PersonID, d.EmploymentID, d.Stage, d.AllowedFields, d.Form)}
+}
+
+// docketMove 新审批池在关闭原修订前再核对原件、办理代次和后继号，预览及确认共用。
+func (t *approvalTicket) docketMove(q *api.PersonnelApprovalAction) (per.ApprovalMove, error) {
+	move, err := t.approvalDecision(q)
+	if err != nil || t.pool == nil || !move.ReleaseSeat {
+		return move, err
+	}
+	v := t.Value
+	owner, ok := t.currentHandler()
+	if !ok {
+		return per.ApprovalMove{}, ErrConflict
+	}
+	// 固定流程给出的关单结果与按不可变原件还原的进度必须完全一致。
+	r := perstore.DocketRevision{Record: t.record, Row: t.row, Docket: t.owners.docket, Progress: v, Owner: owner}
+	closed, err := r.Return(flow.Decision{Action: q.Action, Actor: workActor(t.me), Authorized: true, Number: v.Number, ExpectedVersion: v.Version,
+		Generation: v.Generation, Reason: q.Reason, Pool: t.pool.plan, Route: t.pool.current, Exceptional: q.Action == "EXCEPTION_RETURN"})
+	if err != nil {
+		return per.ApprovalMove{}, err
+	}
+	if closed != move.Next {
+		return per.ApprovalMove{}, ErrConflict
+	}
+	return move, nil
 }

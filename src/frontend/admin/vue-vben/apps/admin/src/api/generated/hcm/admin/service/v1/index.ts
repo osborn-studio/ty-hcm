@@ -1891,6 +1891,8 @@ export type hcmservicev1_PersonnelNoteRequest = {
 export type hcmservicev1_WorkRules = {
   guard: string | undefined;
   people: hcmservicev1_WorkChoice[] | undefined;
+  // 人事规则按原类型和修订列出核对结果，不输出规则内容和办理人身份。
+  reviews: hcmservicev1_PersonnelRuleReview[] | undefined;
   roles: hcmservicev1_WorkChoice[] | undefined;
   rules: hcmservicev1_FixedRule[] | undefined;
   scopes: hcmservicev1_WorkChoice[] | undefined;
@@ -1905,6 +1907,19 @@ export type hcmservicev1_WorkChoice = {
   kind: string | undefined;
   name: string | undefined;
   orgId: number | undefined;
+};
+
+// 固定审批原号和企业政策原号分别标识，旧规则没有双人核准记录。
+export type hcmservicev1_PersonnelRuleReview = {
+  formKey: string | undefined;
+  from: string | undefined;
+  kind: string | undefined;
+  policyId: string | undefined;
+  revision: string | undefined;
+  ruleId: string | undefined;
+  state: string | undefined;
+  subtype: string | undefined;
+  until: string | undefined;
 };
 
 // 只接受已保存的当前单据，提交人与候选人由服务端确定。

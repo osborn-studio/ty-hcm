@@ -9,6 +9,7 @@ import (
 	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	task "go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // closeTask 按原任务版本原子认领，仍保留组织和旧单原有的单人路径。
@@ -137,11 +138,14 @@ func (t *approvalTicket) winner(role string) (int64, *string) {
 
 // participate 保留处理人和委托人的历史身份，后续接手不能冒作独立经办人。
 func (t *approvalTicket) participate(command int64, role string, principal *string) error {
-	d := t.pool.docket
-	a := workActor(t.me)
-	return t.Tx.HcmPerInvolvement.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRootCaseID(d.RootCaseID).
-		SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).SetCommandID(command).SetRoleCode(role).SetOwnerEpoch(d.OwnerEpoch).
-		SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).SetNillablePrincipalKey(principal).
-		SetRoleMemberID(int64(a.MemberID)).SetRoleBindingID(a.BindingID).SetRolePersonKey(a.PersonKey).SetNillableRolePrincipalKey(principal).
-		SetBasisDigest(t.proof).Exec(t.ctx)
+	// 事件沿用动作名，参与角色遵循 0008 的批准核对口径。
+	switch role {
+	case "APPROVE":
+		role = "APPROVER"
+	case "RECEIVE", "HANDLER", "SUBMITTER":
+	default:
+		return nil
+	}
+	i := perstore.DocketParticipant{Docket: t.pool.docket, CommandID: command, Actor: workActor(t.me), Role: role, Principal: valueOf(principal)}
+	return i.Add(t.ctx, t.Tx)
 }

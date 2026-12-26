@@ -971,9 +971,24 @@ export type WorkChoice = {
 export type WorkRules = {
   guard: string | undefined;
   people: undefined | WorkChoice[];
+  // 人事规则按原类型和修订列出核对结果，不输出规则内容和办理人身份。
+  reviews: PersonnelRuleReview[] | undefined;
   roles: undefined | WorkChoice[];
   rules: FixedRule[] | undefined;
   scopes: undefined | WorkChoice[];
+};
+
+// 固定审批原号和企业政策原号分别标识，旧规则没有双人核准记录。
+export type PersonnelRuleReview = {
+  formKey: string | undefined;
+  from: string | undefined;
+  kind: string | undefined;
+  policyId: string | undefined;
+  revision: string | undefined;
+  ruleId: string | undefined;
+  state: string | undefined;
+  subtype: string | undefined;
+  until: string | undefined;
 };
 
 // 保存新版本保留旧规则。

@@ -4,7 +4,6 @@ package directory
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
-	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -54,23 +53,32 @@ func (t *approvalTicket) releaseDocket(proof string) error {
 	return q.Release(t.ctx, t.Tx)
 }
 
-// docketParticipation 首次受理补齐本修订真实经办，已有发起或接手证据不重复记同一个人。
+// docketParticipation 首次办理和自动开稿的 HANDLER 由 recordDocket 按经办代次核准，另存实际送审人。
 func (t *approvalTicket) docketParticipation(c *ent.HcmCommand) error {
 	if t.pool == nil || c.ActionCode != "PER_SUBMIT" {
 		return t.poolEvidence(c)
 	}
-	d := t.pool.docket
-	known, err := t.Tx.HcmPerInvolvement.Query().Where(i.TenantID(d.TenantID), i.BookID(d.BookID), i.CaseID(d.CaseID),
-		i.RevisionID(d.RevisionID), i.RoleCode("HANDLER"), i.RoleMemberID(d.OwnerMember), i.RoleBindingID(d.OwnerBindingID),
-		i.RolePersonKey(t.me.Person), i.OwnerEpoch(d.OwnerEpoch)).Exist(t.ctx)
-	if err != nil {
+	return t.participate(c.ID, "SUBMITTER", nil)
+}
+
+// finishDocket 新稿沿用原入职在办，不得重新占位或让竞争发起插入间隙。
+func (t *approvalTicket) finishDocket(c *ent.HcmCommand) error {
+	if err := t.recordDocket(c); err != nil {
 		return err
 	}
-	// 身份一致方能沿用本修订既有的经办凭据。
-	if !known {
-		if err = t.participate(c.ID, "HANDLER", nil); err != nil {
-			return err
-		}
+	if t.owners == nil || t.Value.State != "DRAFT" || t.row.FormKey != "entry" {
+		return nil
 	}
-	return t.participate(c.ID, "SUBMITTER", nil)
+	d := t.owners.docket
+	if d.RevisionID == t.row.ID || t.row.PreviousID == nil || *t.row.PreviousID != d.RevisionID {
+		return ErrConflict
+	}
+	// 同一事务条件切换原单当前版本与该主体所有未关闭的入职在办。
+	n, err := t.Tx.HcmPerExclusion.Update().Where(e.TenantID(d.TenantID), e.CaseID(d.CaseID), e.RevisionID(d.RevisionID),
+		e.CompanyKey(d.CompanyKey), e.SubjectKey(d.SubjectKey), e.Kind("ENTRY"), e.ClosedAtIsNil()).
+		SetRevisionID(t.row.ID).SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
+	if err == nil && n != 1 {
+		return ErrConflict
+	}
+	return err
 }

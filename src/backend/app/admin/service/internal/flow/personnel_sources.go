@@ -17,6 +17,7 @@ func NewPersonnelPool(base Resolution, employee string, nodes []Node, kind strin
 
 // PoolSource 标记一条独立审批授权，绝不把同人的其他来源拼接进来。
 type PoolSource struct {
+	ViewSet    string    // 当前来源有资格核看的完整原件范围。
 	Candidate  Candidate // 核实绑定和权限后的实际人、应办人。
 	Key        string    // 直接或委托授权证明。
 	Generation int32     // 目标任务代次。
@@ -36,7 +37,7 @@ func (p *PersonnelPool) Include(step int32, s PoolSource) bool {
 	if !s.Candidate.eligible(base) || s.Candidate.Assignee.PersonKey == p.employee || s.Candidate.Principal.PersonKey == p.employee {
 		return false
 	}
-	row := approvalSource{candidate: s.Candidate, key: s.Key, generation: s.Generation}
+	row := approvalSource{candidate: s.Candidate, key: s.Key, generation: s.Generation, viewSet: s.ViewSet}
 	if s.Recheck {
 		p.recheck = append(p.recheck, row)
 	} else {
@@ -73,4 +74,18 @@ func (p PersonnelPool) Availability() (live, fresh bool, err error) {
 		return false, false, nil
 	}
 	return false, err == nil, err
+}
+
+// ConfirmViewed 只在原件端复核成功后标记本人本步的同一份授权，不复制到重派来源。
+func (p *PersonnelPool) ConfirmViewed(actor Actor, set string) {
+	if p.Step < 1 || int(p.Step) > len(p.steps) || set == "" {
+		return
+	}
+	step := &p.steps[p.Step-1]
+	for i, s := range step.sources {
+		if s.key == p.SourceKey && s.candidate.Assignee == actor && s.generation == p.revision.Generation && s.viewSet == set {
+			step.sources[i].viewed = approvalView{actor: actor, sourceKey: s.key, number: p.revision.Number, generation: s.generation, setDigest: set}
+			return
+		}
+	}
 }

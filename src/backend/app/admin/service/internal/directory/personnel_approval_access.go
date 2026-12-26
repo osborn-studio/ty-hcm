@@ -51,9 +51,13 @@ func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, 
 
 // approvalAllowed 按签发时的期限、动作和字段用途构造一份完整许可。
 func approvalAllowed(q policy.Request, p scopecatalog.Profile, row scopeproof.Row) bool {
-	g := policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until, First: row.First, Last: row.Last,
+	return policy.Allows(q, []policy.Grant{approvalGrant(q, p, row)})
+}
+
+// approvalGrant 保留同一份许可的范围、时效、流程和字段用途，原件另验当前资料版。
+func approvalGrant(q policy.Request, p scopecatalog.Profile, row scopeproof.Row) policy.Grant {
+	return policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until, First: row.First, Last: row.Last,
 		Enabled: true, Menu: q.Menu, Action: q.Action, Flow: p.Flow, Node: p.Node, State: p.States, Fields: p.Fields, Ceiling: q.Objects, Objects: q.Objects}
-	return policy.Allows(q, []policy.Grant{g})
 }
 
 // approvalRequest 核对审批或原经办授权的实际使用目的。

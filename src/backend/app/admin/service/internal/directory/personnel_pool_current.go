@@ -121,10 +121,9 @@ func (t *approvalTicket) selectSource(step int32, rows []poolAssignment) {
 	}
 	// 不能拿同人的新授权顶替原池行。
 	for i, s := range rows {
-		if s.ID != 0 && s.Candidate.Assignee == workActor(t.me) {
+		if s.ID != 0 && s.Candidate.Assignee == workActor(t.me) && (p.chosen == nil || p.chosen.ViewSet == "" && s.ViewSet != "") {
 			p.chosen = &rows[i]
 			p.plan.SourceKey = s.Key
-			return
 		}
 	}
 }
@@ -136,6 +135,9 @@ func (t *approvalTicket) canHandlePool(action string, node flow.Node) bool {
 		return false
 	}
 	if action == "APPROVE" || action == "RETURN" {
+		if action == "APPROVE" && t.sourceKind() == "ENTRY" && (p.chosen == nil || p.chosen.ViewSet == "") {
+			return false
+		}
 		return p.live && p.chosen != nil && (action != "RETURN" || t.permit(t.me, "return", node.Code, "PENDING"))
 	}
 	// 旧池还有人时不能无理由换人。
