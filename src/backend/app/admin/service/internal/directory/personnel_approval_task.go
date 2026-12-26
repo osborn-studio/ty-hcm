@@ -21,6 +21,10 @@ func (t *approvalTicket) openApproval() error {
 	if node.RoleID > 0 {
 		b.SetRoleID(int64(node.RoleID))
 	}
+	// 新原单一代一任务，决定前不指定任何实办人。
+	if t.pool != nil {
+		return t.openPool(b)
+	}
 	if v.State == "BLOCKED" {
 		return b.SetState("BLOCKED").SetIssueCode(v.IssueCode).SetResolution([]byte("{}")).Exec(t.ctx)
 	}
@@ -96,4 +100,44 @@ func (t *approvalTicket) releaseHeld(proof string) error {
 	// 已经转实或变更版本不能再次释放。
 	return t.Tx.HcmPerSeat.UpdateOne(seat).Where(hcmperseat.State("HELD"), hcmperseat.Version(seat.Version), hcmperseat.SegmentIDIsNil()).
 		SetState("RELEASED").SetReleaseRef(proof).SetReleasedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
+}
+
+// openPool 仅当前活动步建真实待办。整组失败时由命令事务一并回滚。
+func (t *approvalTicket) openPool(b *ent.HcmTaskCreate) error {
+	v := t.Value
+	rows := t.pool.routes[v.Step-1]
+	proof, err := json.Marshal(map[string]any{"rule": v.Frozen.RuleID, "proof": orgDigest(rows)})
+	if err != nil {
+		return err
+	}
+	// 任务仅保存分派摘要，实际候选分别留在本人或委托的池行。
+	b.SetResolution(proof).SetPoolMode(true)
+	if v.State == "BLOCKED" {
+		return b.SetState("BLOCKED").SetIssueCode(v.IssueCode).Exec(t.ctx)
+	}
+	if len(rows) == 0 {
+		return ErrConflict
+	}
+	task, err := b.SetState("OPEN").Save(t.ctx)
+	if err != nil {
+		return err
+	}
+	return t.insertPool(task, rows)
+}
+
+// insertPool 批量登记同一步的有效来源，授权原件和代次逐行绑定。
+func (t *approvalTicket) insertPool(task *ent.HcmTask, rows []poolAssignment) error {
+	builders := make([]*ent.HcmPerTaskPoolCreate, 0, len(rows))
+	// 身份取当前正式成员，绝不使用预览提供的账号。
+	for _, s := range rows {
+		a := s.Candidate.Assignee
+		b := t.Tx.HcmPerTaskPool.Create().SetTenantID(task.TenantID).SetBookID(task.BookID).SetTaskID(task.ID).
+			SetGeneration(task.Generation).SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).
+			SetSourceKey(s.Key).SetBasisDigest(s.Basis)
+		if s.Candidate.Delegation != nil {
+			b.SetPrincipalKey(s.Candidate.Principal.PersonKey)
+		}
+		builders = append(builders, b)
+	}
+	return t.Tx.HcmPerTaskPool.CreateBulk(builders...).Exec(t.ctx)
 }

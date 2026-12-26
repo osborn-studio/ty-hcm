@@ -30,6 +30,7 @@ type approvalTicket struct {
 	day      time.Time          // 实际到岗业务日
 	seat     perstore.SeatProof // 受控预占依据
 	proof    string             // 服务器生成的预览摘要
+	pool     *personnelTaskPool // 有当版登记的多人任务及当前来源。
 }
 
 // approvalTickets 仅读当前修订，工作台和具体办理复用同一选账限定。
@@ -134,7 +135,11 @@ func (x *workSession) attachApprovals(all []*approvalTicket, rules []*workRule, 
 		ids = append(ids, t.row.ID)
 		byID[t.row.ID] = t.ticket
 	}
-	return x.attach(ids, byID)
+	// 新旧任务先按真实修订和池化标志分离。
+	if err := x.attach(ids, byID); err != nil {
+		return err
+	}
+	return x.attachPools(all)
 }
 
 // selectRule 新送审选择唯一生效窗口，旧单按不可更换的冻结行处理。
