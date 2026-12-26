@@ -19,6 +19,7 @@ type ExitMovement struct {
 // ExitDateBasis 只接受服务端按同一工作和公司、账套、离职业务筛出的当前事实。
 type ExitDateBasis struct {
 	First     string            // 本次雇佣的第一天。
+	Until     string            // 雇佣原期间首个失效日，未定止日时为空。
 	Effective []ExitMovement    // 已生效变动，含历史支援和兼岗。
 	Locked    []orgfacts.Period // 已核准且已启用的适用锁期，首尾按半开区间保存。
 }

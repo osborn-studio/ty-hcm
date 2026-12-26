@@ -106,3 +106,25 @@ func TestPER0012InvisibleFault(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0012CombinedShare 只有两份职责合用才能查姓名及人员号时，汇总不得拼接期间和核准量。
+func TestPER0012CombinedShare(t *testing.T) {
+	v := projection0012()
+	q := &api.PersonnelRosterQuery{Name: "合成姓名", PersonNo: "P7"}
+	span := v[1].Period
+	f := rosterFact{person: &ent.HcmPerPerson{ID: 7}, assignment: orgfacts.Assignment{Kind: "PRIMARY", FTE: "1"}}
+	for _, reverse := range []bool{false, true} {
+		if reverse {
+			slices.Reverse(v)
+		}
+		// 先证明确有展示权限，再核对计量和汇总。
+		if !v.canQuery(q) || v.mode("fte") != "read" || v.mode("period") != "read" {
+			t.Fatal("同一日期的可见字段不足以验证跨职责计量")
+		}
+		x := &rosterSession{query: q}
+		x.addVisibleShare(f, v.single(q), span)
+		if len(x.shares) != 0 || !x.withholdFTE {
+			t.Fatal("跨职责查询被计入汇总份额")
+		}
+	}
+}

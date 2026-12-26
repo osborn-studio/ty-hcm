@@ -25,7 +25,7 @@ func (v rosterProjection) mode(key string) string {
 	return mode
 }
 
-// single 计量、原单独立凭据和导出只使用能独自覆盖查询的授权，优先保留原名册用途。
+// single 计量和导出仅用一份可独自覆盖查询的授权，优先原名册。原单信息按同一行的列权限展示。
 func (v rosterProjection) single(q *api.PersonnelRosterQuery) rosterPermit {
 	for _, action := range []string{"roster", "handle", "storeView"} {
 		for _, p := range v {

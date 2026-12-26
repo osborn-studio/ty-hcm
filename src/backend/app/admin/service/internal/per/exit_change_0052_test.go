@@ -190,7 +190,7 @@ func TestPER0052CrossDay(t *testing.T) {
 // TestPER0052Recheck 批准后首次跨日、申请人失权和已过期的同日草稿都不得直接执行。
 func TestPER0052Recheck(t *testing.T) {
 	c, p := pending0052(t, "2026-12-27")
-	check := ExitRecheck{BindingID: 22, Authorized: true}
+	check := ExitRecheck{BindingID: 22, Authorized: true, Dates: change0052().Dates}
 	if c.CanApply(p, check) {
 		t.Fatal("跨日未重查现卡和全部范围却直接恢复")
 	}
@@ -199,7 +199,7 @@ func TestPER0052Recheck(t *testing.T) {
 		t.Fatal("本次提出人核清恢复仍不能办理")
 	}
 	// 不能借用原提交人或他人权限，也不能在结果待核时重复执行。
-	for _, bad := range []ExitRecheck{{BindingID: 11, Authorized: true, RecoveryVerified: true}, {BindingID: 22, RecoveryVerified: true}} {
+	for _, bad := range []ExitRecheck{{BindingID: 11, Authorized: true, RecoveryVerified: true, Dates: check.Dates}, {BindingID: 22, RecoveryVerified: true, Dates: check.Dates}} {
 		if c.CanApply(p, bad) {
 			t.Fatal("沿用失效身份")
 		}
@@ -234,5 +234,95 @@ func TestPER0052EarlyCutoff(t *testing.T) {
 	want := ExitChangeDecision{LastDay: "2026-12-22", HistoryOnly: true}
 	if err != nil || got != want {
 		t.Fatalf("过期的提前改动判定错误 %+v，错误 %v", got, err)
+	}
+}
+
+// TestPER0052MissingExecutionDates 原申请送审时的资料不能代表本次办理仍可改写。
+func TestPER0052MissingExecutionDates(t *testing.T) {
+	for _, last := range []string{"2026-12-31", ""} {
+		c, p := pending0052(t, last)
+		if c.CanApply(p, ExitRecheck{BindingID: 22, Authorized: true, RecoveryVerified: true}) {
+			t.Errorf("日期依据缺失仍可办理 %q", last)
+		}
+	}
+}
+
+// TestPER0052SubmitMiddleLock 受影响的整段有锁时不能送审，含取消后重新开放的工作。
+func TestPER0052SubmitMiddleLock(t *testing.T) {
+	for _, last := range []string{"2026-12-31", ""} {
+		q := change0052()
+		q.NewDay = last
+		if last == "" {
+			q.Action = "CANCEL_EXIT"
+		}
+		q.Dates.Locked = []orgfacts.Period{{From: "2026-12-26", Until: "2026-12-27"}}
+		denySubmit0052(t, q)
+	}
+}
+
+// TestPER0052ExecutionLocks 提交后才启用的锁期逐段核查，紧邻改写区间的锁期不误拦。
+func TestPER0052ExecutionLocks(t *testing.T) {
+	for _, tc := range []struct {
+		name  string // 锁期在改写区间中的位置。
+		last  string // 新最后工作日，空表示取消。
+		lock  string // 锁定的单个业务日。
+		allow bool   // 是否不影响办理。
+	}{
+		{"延后中段", "2026-12-31", "2026-12-27", false}, {"新最后日", "2026-12-31", "2026-12-31", false},
+		{"延后紧邻左侧", "2026-12-31", "2026-12-24", true}, {"延后紧邻右侧", "2026-12-31", "2027-01-01", true},
+		{"提前中段", "2026-12-22", "2026-12-23", false}, {"提前新末日", "2026-12-22", "2026-12-22", false},
+		{"提前原末日", "2026-12-22", "2026-12-24", false}, {"提前范围外", "2026-12-22", "2026-12-25", true},
+		{"取消首日", "", "2026-12-25", false}, {"取消后续", "", "2027-01-15", false}, {"取消范围外", "", "2026-12-24", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkLock0052(t, tc.last, tc.lock, tc.allow) })
+	}
+}
+
+// checkLock0052 审批和发起身份均有效，只改变本次办理时的锁期事实。
+func checkLock0052(t *testing.T, last, lock string, allow bool) {
+	t.Helper()
+	c, p := pending0052(t, last)
+	locked, err := BusinessPeriod(lock, lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := ExitRecheck{BindingID: 22, Authorized: true, RecoveryVerified: true, Dates: change0052().Dates}
+	check.Dates.Locked = []orgfacts.Period{locked}
+	if c.CanApply(p, check) != allow {
+		t.Fatalf("末日 %q、锁定日 %s 预期可办 %t", last, lock, allow)
+	}
+}
+
+// TestPER0052ExecutionFacts 办理前新增生效任职或日期事实有损时，旧的批准不再足以执行。
+func TestPER0052ExecutionFacts(t *testing.T) {
+	c, p := pending0052(t, "2026-12-22")
+	check := ExitRecheck{BindingID: 22, Authorized: true, RecoveryVerified: true, Dates: change0052().Dates}
+	check.Dates.Effective = []ExitMovement{{Kind: "SECONDMENT", Day: "2026-12-23"}}
+	if c.CanApply(p, check) {
+		t.Fatal("支援生效后仍能改到生效前")
+	}
+	// 回店不提高可选下界。
+	check.Dates.Effective[0].Kind = "RETURN"
+	if !c.CanApply(p, check) {
+		t.Fatal("回店误阻改期")
+	}
+	check.Dates.Locked = []orgfacts.Period{{From: "2026-02-31"}}
+	if c.CanApply(p, check) {
+		t.Fatal("无效锁期被当作无锁")
+	}
+}
+
+// TestPER0052CancelFinite 确定雇佣自然止日时，取消只检查实际恢复的期间。
+func TestPER0052CancelFinite(t *testing.T) {
+	c, p := pending0052(t, "")
+	check := ExitRecheck{BindingID: 22, Authorized: true, RecoveryVerified: true, Dates: change0052().Dates}
+	check.Dates.Until = "2027-01-01"
+	check.Dates.Locked = []orgfacts.Period{{From: "2027-01-01"}}
+	if !c.CanApply(p, check) {
+		t.Fatal("自然结束后的锁期不应影响取消")
+	}
+	check.Dates.Locked[0].From = "2026-12-31"
+	if c.CanApply(p, check) {
+		t.Fatal("恢复范围内有锁仍能取消")
 	}
 }

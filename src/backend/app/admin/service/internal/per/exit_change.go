@@ -84,16 +84,15 @@ func (q ExitChangeRequest) checkDay(today string) error {
 		if q.NewDay != "" {
 			return orgfacts.ErrInvalid
 		}
-		return nil
 	case "RESCHEDULE":
 		// 不能早于提交日，也不能借改期绕开锁定或已有的生效变动。
 		if q.NewDay == "" || q.NewDay < today {
 			return orgfacts.ErrConflict
 		}
-		_, err := q.Dates.Check(q.NewDay)
-		return err
+	default:
+		return orgfacts.ErrInvalid
 	}
-	return orgfacts.ErrInvalid
+	return q.Dates.CheckChange(q.Source.LastDay, q.NewDay)
 }
 
 // ExitProgress 锁内读取本次申请的进度，成功回查的时间以原实际生效时刻为准。
@@ -117,9 +116,10 @@ type ExitChangeDecision struct {
 
 // ExitRecheck 提出人资格和跨日恢复依据都须由本次办理方重新核准。
 type ExitRecheck struct {
-	BindingID        int64 // 本次改动提交人的当前绑定。
-	Authorized       bool  // 该人仍具有此工作离职办理权。
-	RecoveryVerified bool  // 原批准已覆盖恢复且所需依据至实际办理时仍有效。
+	Dates            ExitDateBasis // 办理时锁内重读的原雇佣期间、所有生效变动及适用锁期。
+	BindingID        int64         // 本次改动提交人的当前绑定。
+	Authorized       bool          // 该人仍具有此工作离职办理权。
+	RecoveryVerified bool          // 原批准已覆盖恢复且所需依据至实际办理时仍有效。
 }
 
 // CanApply 只判断本次是否可办理，已成功或未知的执行不能重投。
@@ -130,7 +130,8 @@ func (c ExitChange) CanApply(p ExitProgress, check ExitRecheck) bool {
 	// 以此刻重算跨日情况，不沿用批准当日的结论。
 	d, err := c.Progress(p)
 	// 即使新截止已过，只要本次批准包含恢复，仍须复查原审批人和办理依据。
-	return err == nil && (check.RecoveryVerified || !d.NeedsRecovery && !p.IncludesRecovery)
+	return err == nil && (check.RecoveryVerified || !d.NeedsRecovery && !p.IncludesRecovery) &&
+		check.Dates.CheckChange(c.original.LastDay, c.newDay) == nil
 }
 
 // Progress 关联申请不改原提交人，也不靠批准本身推定改期或取消已生效。
@@ -196,4 +197,53 @@ func (d *ExitChangeDecision) applyDates(last, today string, applied bool) {
 	d.LastDay, d.SealOriginal = last, last == ""
 	// 提前改动也可能等到新日之后才生效，此时原截止尚未过去。
 	d.HistoryOnly = last != "" && last < today
+}
+
+// CheckChange 新最后日要能单独作为离职日，另核对在册与任职状态实际改变的所有日期。
+func (b ExitDateBasis) CheckChange(last, next string) error {
+	before, err := BusinessPeriod(last, last)
+	work := orgfacts.Period{From: b.First, Until: b.Until}
+	if err != nil || !validWindow(work) || !exitDayIn(work, last) {
+		return orgfacts.ErrInvalid
+	}
+	// 取消恢复原雇佣，未定自然止日时检查开放期间。
+	if next == "" {
+		if _, err = b.latestChange(); err != nil {
+			return err
+		}
+		return b.checkLocks(orgfacts.Period{From: before.Until, Until: b.Until})
+	}
+	return b.revisedLocks(work, before.Until, next)
+}
+
+// revisedLocks 改期先按新最后日核最近生效变动，再核两个截止之间的半开区间。
+func (b ExitDateBasis) revisedLocks(work orgfacts.Period, before, next string) error {
+	if _, err := b.Check(next); err != nil {
+		return err
+	}
+	// 不得借延后跨过原工作自然止日。
+	if !exitDayIn(work, next) {
+		return orgfacts.ErrConflict
+	}
+	// 提前比原截止更早，延后则从原截止补起。
+	after, err := BusinessPeriod(next, next)
+	if err != nil {
+		return err
+	}
+	return b.checkLocks(orgfacts.Period{From: min(before, after.Until), Until: max(before, after.Until)})
+}
+
+// checkLocks 新旧末日相同不改写在册日期，仍须拒绝损坏的锁期依据。
+func (b ExitDateBasis) checkLocks(span orgfacts.Period) error {
+	for _, lock := range b.Locked {
+		// 无法验证的锁期不能当作未锁定。
+		if !validWindow(lock) {
+			return orgfacts.ErrInvalid
+		}
+		// 相接的锁期没有覆盖改写日。
+		if span.From != span.Until && intersectsWindow(span, lock) {
+			return orgfacts.ErrConflict
+		}
+	}
+	return nil
 }

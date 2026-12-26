@@ -9,7 +9,7 @@ func TestPER0054RecoveryApproval(t *testing.T) {
 	progress.IncludesRecovery = true
 	// 二十七日批准恢复，二十九日续办时只补历史，不能跳过原审批人现权。
 	progress.At = tick0052(29)
-	check := ExitRecheck{BindingID: 22, Authorized: true}
+	check := ExitRecheck{BindingID: 22, Authorized: true, Dates: change0052().Dates}
 	if change.CanApply(progress, check) {
 		t.Fatal("批准人的恢复资格尚未复核，新截止已过仍不能续办")
 	}
