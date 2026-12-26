@@ -21,7 +21,10 @@ func bookFixture(t *testing.T) *fixture {
 	auth := identity.New(db, f.key)
 	rs := roles.New(db)
 	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, rs), Authority: adminchange.New(rs)}
-	f.http = server.NewHTTP(service.NewPlatform(auth, rs, accounts.New(rs, auth), m))
+	svc := service.NewPlatform(auth, rs, accounts.New(rs, auth), m)
+	f.views = &views0015{}
+	svc.ApprovalViews = f.views
+	f.http = server.NewHTTP(svc)
 	return f
 }
 
