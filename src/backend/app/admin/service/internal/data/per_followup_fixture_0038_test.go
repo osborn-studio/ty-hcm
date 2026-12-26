@@ -1,4 +1,4 @@
-// 仅在 localdb 的独立合成模式复用已有 0004～0007 试装约束，不更改项目安装清单。
+// 仅在 localdb 的随机模式装入完整 0011，交接和席位共用原始的跨组保护。
 package data
 
 import (
@@ -12,6 +12,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/migrations"
 )
 
 // 原样加载清单、资料、期间与交接约束。
@@ -37,15 +38,9 @@ var followupActionDDL string
 // followupDatabase 借用既有专库夹具，固定连接只指向当次隔离模式。
 func followupDatabase(t *testing.T) *ent.Client {
 	t.Helper()
-	c := staffDatabase(t)
-	db := followupFixtureConn(t, c)
+	c, db := guardedSeats(t)
 	seedFollowup(t, db, followupParents)
 	seedFollowup(t, db, followupWork)
-	// 各组试装顺序同 0007，依赖加载后再登记原报到事实。
-	seedFollowup(t, db, followupDocketDDL)
-	seedFollowup(t, db, followupMaterialDDL)
-	seedFollowup(t, db, followupPeriodDDL)
-	seedFollowup(t, db, followupActionDDL)
 	seedFollowup(t, db, followupArrival)
 	return c
 }
@@ -126,6 +121,11 @@ const followupArrival = `INSERT INTO hcm_per_arrival (id,tenant_id,book_id,case_
 // TestPER0038Fixture 先核实际试装，缺失归属或约束不能算作业务验证。
 func TestPER0038Fixture(t *testing.T) {
 	c := followupDatabase(t)
+	checked, err := migrations.InspectPER(t.Context(), followupFixtureConn(t, c))
+	if err != nil || checked.Stage != "0011" {
+		t.Fatal("交接应装完整保护", checked.Stage, err)
+	}
+	// 仍须由原来的工作归属约束拦住缺项。
 	if err := c.HcmPerFollowup.Create().SetTenantID(1).SetBookID(1).SetCaseID(1).SetRevisionID(1).SetEpisodeKey("episode").
 		SetCompanyKey("A").SetSubjectKey("person").SetKind("PAY").SetRouting("WORK").SetEdition(1).SetOriginLineKey("line").
 		SetItemKey("item").SetOwnerMember(1).SetProofRef("proof").SetStatus("PENDING").Exec(t.Context()); err == nil || !strings.Contains(err.Error(), "ck_followup_route") {
