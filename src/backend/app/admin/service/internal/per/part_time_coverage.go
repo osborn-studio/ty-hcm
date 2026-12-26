@@ -51,8 +51,8 @@ func (q RelationChange) Plan(jobs []SeatNeed, limits []SeatLimit, rows []SeatPar
 	return RelationPlan{Relation: RelationWindow{Period: impact, Kind: q.Kind}, Status: q.Status, Trial: q.Trial, Needs: needs, Seats: delta}, nil
 }
 
-// knownRelation 只接受首批四种已核准用工类型。
-func knownRelation(kind string) bool {
+// IsKnownRelation 供 0046 用工转换与 0048 跨公司调入共用，只接受首批四种已核准用工类型。
+func IsKnownRelation(kind string) bool {
 	switch kind {
 	case "LABOR", "PART_TIME", "INTERN", "FULL_TIME":
 		return true
@@ -63,7 +63,7 @@ func knownRelation(kind string) bool {
 
 // valid 已正式可保留历史试用日期，仍在试用必须有完整的原起止。
 func (q RelationChange) valid() bool {
-	if !q.Application.valid() || q.Application.Kind != "TYPE" || !knownRelation(q.Kind) {
+	if !q.Application.valid() || q.Application.Kind != "TYPE" || !IsKnownRelation(q.Kind) {
 		return false
 	}
 	if q.Status != "PROBATION" && q.Status != "REGULAR" {
@@ -170,7 +170,7 @@ func (n *SeatNeed) classify(terms []RelationWindow, exempt []SeatExemption) erro
 		if !periodCovers(term.Period, n.Period) {
 			continue
 		}
-		if kind != "" || !knownRelation(term.Kind) {
+		if kind != "" || !IsKnownRelation(term.Kind) {
 			return orgfacts.ErrConflict
 		}
 		kind = term.Kind
