@@ -48,6 +48,16 @@ var policyGuardDDL string
 //go:embed per_seat_guard.sql
 var seatGuardDDL string
 
+// integrityGuardDDL 从关联另一侧和重启账面复核触发器保护的业务关系。
+//
+//go:embed per_integrity_guard.sql
+var integrityGuardDDL string
+
+// referenceCheckDDL 在已有外键的恢复库也逐项核验原件，不删除或重建外键。
+//
+//go:embed per_reference_check.sql
+var referenceCheckDDL string
+
 // installGuarded 只有显式切换或已经安装保护的实例进入本阶段。
 func installGuarded(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, lockGuardDDL); err != nil {
@@ -84,7 +94,8 @@ func installGuardDDL(ctx context.Context, tx *sql.Tx) error {
 	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
 	ddl := docketGuardDDL + "\n" + materialGuardDDL + "\n" + periodGuardDDL + "\n" + actionGuardDDL
 	// 旧定义覆盖必须位于 0010 和扩展引用之后。
-	_, err := tx.ExecContext(ctx, ddl+"\n"+guardDDL+"\n"+policyGuardDDL+"\n"+seatGuardDDL+end)
+	guards := referenceCheckDDL + "\n" + guardDDL + "\n" + policyGuardDDL + "\n" + seatGuardDDL + "\n" + integrityGuardDDL
+	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+"\n"+guards+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)
 	}
