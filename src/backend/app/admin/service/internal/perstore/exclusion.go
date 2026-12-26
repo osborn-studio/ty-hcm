@@ -13,18 +13,18 @@ import (
 // MatterReader 按锁序批量读取归根后的其他单据、相关工作及支援，不能使用预览缓存。
 type MatterReader func(context.Context, *ent.Tx) ([]per.Matter, error)
 
-// RecheckMatters 持锁至调用方事务结束。退名单和重核信号须在占位前处理，失败整单回滚。
-func RecheckMatters(ctx context.Context, tx *ent.Tx, next per.Matter, load MatterReader) (per.MatterResult, error) {
+// RecheckMatters 第二个返回值仅供同事务执行，禁止下发。退名单和重核信号须在占位前处理，失败整单回滚。
+func RecheckMatters(ctx context.Context, tx *ent.Tx, next per.Matter, load MatterReader) (per.MatterResult, []int64, error) {
 	if tx == nil || load == nil || next.Tenant < 1 {
-		return per.MatterResult{}, orgfacts.ErrInvalid
+		return per.MatterResult{}, nil, orgfacts.ErrInvalid
 	}
 	// 尚未建立的跨账套排他项也由企业锁保护，不能只锁已有记录。
 	if _, err := tx.HcmTenantGuard.Query().Where(hcmtenantguard.ID(next.Tenant)).ForUpdate().Only(ctx); err != nil {
-		return per.MatterResult{}, err
+		return per.MatterResult{}, nil, err
 	}
 	rows, err := load(ctx, tx)
 	if err != nil {
-		return per.MatterResult{}, err
+		return per.MatterResult{}, nil, err
 	}
-	return per.CheckMatters(next, rows)
+	return per.PlanMatterReturns(next, rows)
 }

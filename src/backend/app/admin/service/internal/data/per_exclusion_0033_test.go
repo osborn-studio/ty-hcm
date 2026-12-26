@@ -37,7 +37,7 @@ func readMatters(ctx context.Context, tx *ent.Tx) ([]per.Matter, error) {
 // occupyMatter 在调用事务中完成重查和模拟发单登记。
 func occupyMatter(ctx context.Context, c *ent.Client, q per.Matter) error {
 	return staffTransaction(ctx, c, func(tx *ent.Tx) error {
-		if _, err := perstore.RecheckMatters(ctx, tx, q, readMatters); err != nil {
+		if _, _, err := perstore.RecheckMatters(ctx, tx, q, readMatters); err != nil {
 			return err
 		}
 		// 不同业务键的互斥由矩阵决定，不能依赖数据库同键唯一。
@@ -66,4 +66,29 @@ func TestPER0033Concurrent(t *testing.T) {
 	if n, err := c.HcmPerExclusion.Query().Count(ctx); err != nil || n != 1 || blocked != 2 {
 		t.Fatal("并发互斥失效", n, blocked, err)
 	}
+}
+
+// TestPER0033LockReturns 锁内返回完整退组信号，可见结果不能暴露隐藏组号。
+func TestPER0033LockReturns(t *testing.T) {
+	c, ctx := staffDatabase(t), t.Context()
+	q := entryMatter(1, "ENTRY")
+	// 企业锁和读取均在同一事务。
+	err := staffTransaction(ctx, c, func(tx *ent.Tx) error {
+		shown, all, err := perstore.RecheckMatters(ctx, tx, q, loadLateGroups)
+		if len(shown.ReturnGroups) != 1 || shown.ReturnGroups[0] != 3 || len(all) != 2 || all[0] != 2 || all[1] != 3 {
+			t.Errorf("退组遗漏或泄露 %v %v", shown, all)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// loadLateGroups 一组不可见，重复命中仍退一次。
+func loadLateGroups(context.Context, *ent.Tx) ([]per.Matter, error) {
+	hidden, visible := entryMatter(2, "ROSTER"), entryMatter(3, "ROSTER")
+	hidden.Company, visible.Company = "other", "other"
+	hidden.LateMatch, visible.LateMatch, visible.Visible = true, true, true
+	return []per.Matter{hidden, visible, hidden}, nil
 }
