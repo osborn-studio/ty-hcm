@@ -1926,9 +1926,44 @@ export function createPersonnelFieldsClient(
   return {
   };
 }
+// 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
+export type PersonnelLegacyQuery = {
+  draft: PersonnelDraftRequest | undefined;
+  exit: PersonnelExitRequest | undefined;
+  operation: string | undefined;
+  rule: PersonnelRuleRequest | undefined;
+  term: PersonnelTermRequest | undefined;
+  transfer: PersonnelTransferRequest | undefined;
+};
+
+// 回执只给原请求标识、原单、修订或规则编号和状态，不含业务明细。
+export type PersonnelLegacyReceipt = {
+  acceptNo: string | undefined;
+  caseId: string | undefined;
+  commandId: string | undefined;
+  outcome: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  ruleId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 兼容期存量命令只读回查。
+export interface PersonnelLegacy {
+}
+
+export function createPersonnelLegacyClient(
+  transport: ClientTransport,
+): PersonnelLegacy {
+  return {
+  };
+}
 export class ApiClient {
   private _personnel?: Personnel;
   private _personnelFields?: PersonnelFields;
+  private _personnelLegacy?: PersonnelLegacy;
   private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
 
@@ -1942,6 +1977,10 @@ export class ApiClient {
 
   get personnelFields(): PersonnelFields {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelLegacy(): PersonnelLegacy {
+    return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

@@ -25,7 +25,17 @@ func approvalCall[T any](ctx context.Context, s *Platform, in proto.Message, run
 	if !draftBody(ctx, in) {
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
-	out, err = personnelDependency(ctx, func() (*T, error) { return run(w) })
+	if s.legacyDisabled {
+		if err = legacyAdmission(ctx, w, in); err != nil {
+			return nil, err
+		}
+	}
+	return approvedCall(ctx, w, run)
+}
+
+// approvedCall 通过登录、原文核验和旧入口准入后才运行原操作。
+func approvedCall[T any](ctx context.Context, w directory.Workflow, run func(directory.Workflow) (*T, error)) (*T, error) {
+	out, err := personnelDependency(ctx, func() (*T, error) { return run(w) })
 	if err != nil {
 		return nil, approvalError(err)
 	}
@@ -76,6 +86,10 @@ func (s *Platform) ChangePersonnelApproval(ctx context.Context, in *api.Personne
 // PersonnelApprovalDesk 按最新权限回读我的待办。
 func (s *Platform) PersonnelApprovalDesk(ctx context.Context, in *api.DeskQuery) (*api.WorkDesk, error) {
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.WorkDesk, error) {
-		return w.PersonnelApprovalDesk(ctx, in)
+		page, err := w.PersonnelApprovalDesk(ctx, in)
+		if err == nil && s.legacyDisabled {
+			closingActions(page)
+		}
+		return page, err
 	})
 }

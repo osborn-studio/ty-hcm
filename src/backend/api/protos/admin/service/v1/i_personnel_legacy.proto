@@ -1,0 +1,13 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_legacy.proto";
+
+// 兼容期存量命令只读回查。
+service PersonnelLegacy {
+  rpc ReadLegacyReceipt(hcm.service.v1.PersonnelLegacyQuery) returns (hcm.service.v1.PersonnelLegacyReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-legacy/receipt" body: "*" };
+  }
+}

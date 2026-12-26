@@ -3758,6 +3758,51 @@ export type hcmservicev1_FieldNoticeList = {
   changedAt: string[] | undefined;
 };
 
+// 兼容期存量命令只读回查。
+export interface PersonnelLegacy {
+  ReadLegacyReceipt(
+    request: hcmservicev1_PersonnelLegacyQuery,
+  ): Promise<hcmservicev1_PersonnelLegacyReceipt>;
+}
+
+export function createPersonnelLegacyClient(
+  transport: ClientTransport,
+): PersonnelLegacy {
+  return {
+    ReadLegacyReceipt(request) {
+      const path = `/admin/v1/enterprise-personnel-legacy/receipt`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelLegacy',
+        method: 'ReadLegacyReceipt',
+      }) as Promise<hcmservicev1_PersonnelLegacyReceipt>;
+    },
+  };
+}
+// 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
+export type hcmservicev1_PersonnelLegacyQuery = {
+  draft: hcmservicev1_PersonnelDraftRequest | undefined;
+  exit: hcmservicev1_PersonnelExitRequest | undefined;
+  operation: string | undefined;
+  rule: hcmservicev1_PersonnelRuleRequest | undefined;
+  term: hcmservicev1_PersonnelTermRequest | undefined;
+  transfer: hcmservicev1_PersonnelTransferRequest | undefined;
+};
+
+// 回执只给原请求标识、原单、修订或规则编号和状态，不含业务明细。
+export type hcmservicev1_PersonnelLegacyReceipt = {
+  acceptNo: string | undefined;
+  caseId: string | undefined;
+  commandId: string | undefined;
+  outcome: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  ruleId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -3768,6 +3813,7 @@ export class ApiClient {
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
   private _personnelFields?: PersonnelFields;
+  private _personnelLegacy?: PersonnelLegacy;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -3810,6 +3856,10 @@ export class ApiClient {
 
   get personnelFields(): PersonnelFields {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelLegacy(): PersonnelLegacy {
+    return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

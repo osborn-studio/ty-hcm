@@ -39,7 +39,11 @@ func (s *Platform) matchSource(ctx context.Context, in *api.PersonnelMatchReques
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
 	// 查重在当前选账事务内完成，异常只发布错误分类。
-	out, err := (directory.SelfAccess{Store: s.roles, User: a}).MatchPersonnel(ctx, in)
+	access := directory.SelfAccess{Store: s.roles, User: a}
+	if s.legacyDisabled {
+		return nil, disabledAfter(access.LegacyMatchAccess(ctx, in))
+	}
+	out, err := access.MatchPersonnel(ctx, in)
 	if err != nil {
 		return nil, personnelFailure(err)
 	}

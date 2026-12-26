@@ -24,6 +24,16 @@ const perHTTPPrefix = "/admin/v1/enterprise-personnel/"
 
 // perHTTPActions 以真实注册路径映射生成常量中的 RPC 方法名，拒绝请求自由文本。
 var perHTTPActions = map[string]string{
+	// 资料权限与存量回查只使用独立方法名。
+	"/admin/v1/enterprise-personnel-fields/stewards/read": path.Base(admin.OperationPersonnelStewardsReadStewards),
+	"/admin/v1/enterprise-personnel-fields/stewards/set":  path.Base(admin.OperationPersonnelStewardsSetStewards),
+	"/admin/v1/enterprise-personnel-fields/read":          path.Base(admin.OperationPersonnelFieldsReadFieldMatrix),
+	"/admin/v1/enterprise-personnel-fields/preview":       path.Base(admin.OperationPersonnelFieldsPreviewFieldMatrix),
+	"/admin/v1/enterprise-personnel-fields/save":          path.Base(admin.OperationPersonnelFieldsSaveFieldMatrix),
+	"/admin/v1/enterprise-personnel-fields/history":       path.Base(admin.OperationPersonnelFieldsFieldHistory),
+	"/admin/v1/enterprise-personnel-fields/notices":       path.Base(admin.OperationPersonnelFieldsFieldNotices),
+	"/admin/v1/enterprise-personnel-legacy/receipt":       path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
+	// 原始四十项操作。
 	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
 	"/admin/v1/enterprise-personnel/imports/groups":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportGroups),
 	"/admin/v1/enterprise-personnel/imports/select":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportSelect),
@@ -72,7 +82,7 @@ var perHTTPActions = map[string]string{
 
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
 func isPersonnelHTTP(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/")
+	return strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/")
 }
 
 // personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。

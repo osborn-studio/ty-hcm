@@ -524,6 +524,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-legacy/receipt:
+        post:
+            tags:
+                - PersonnelLegacy
+            operationId: PersonnelLegacy_ReadLegacyReceipt
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelLegacyQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelLegacyReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/approvals/change:
         post:
             tags:
@@ -4908,6 +4932,46 @@ components:
                 format:
                     type: string
             description: 仅返回指定类型的无数据模板。
+        PersonnelLegacyQuery:
+            type: object
+            properties:
+                operation:
+                    type: string
+                draft:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
+                term:
+                    $ref: '#/components/schemas/PersonnelTermRequest'
+                transfer:
+                    $ref: '#/components/schemas/PersonnelTransferRequest'
+                exit:
+                    $ref: '#/components/schemas/PersonnelExitRequest'
+                rule:
+                    $ref: '#/components/schemas/PersonnelRuleRequest'
+            description: 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
+        PersonnelLegacyReceipt:
+            type: object
+            properties:
+                commandId:
+                    type: string
+                requestId:
+                    type: string
+                outcome:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                state:
+                    type: string
+                ruleId:
+                    type: string
+                acceptNo:
+                    type: string
+            description: 回执只给原请求标识、原单、修订或规则编号和状态，不含业务明细。
         PersonnelMatchReply:
             type: object
             properties:
@@ -6212,6 +6276,8 @@ tags:
       description: 企业公共平台。所有身份和企业从平台会话取得。
     - name: PersonnelFields
       description: 只有有效的负责人能读取或保存矩阵。
+    - name: PersonnelLegacy
+      description: 兼容期存量命令只读回查。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
     - name: PlatformDirectory

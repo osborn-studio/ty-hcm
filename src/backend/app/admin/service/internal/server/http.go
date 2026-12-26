@@ -57,6 +57,7 @@ func NewHTTP(svc *service.Platform) *http.Server {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
+		admin.RegisterPersonnelLegacyHTTPServer(s, svc)
 	}
 	return s
 }
