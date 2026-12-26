@@ -38,6 +38,9 @@ func (a PayAmendment) authorize(g MoveGuard, r SalaryReview) (PayDifference, err
 // matches 不能复用其他单号、日期或待遇，新金额须另起受控引用。
 func (r PayRevision) matches(ref MoveRef, d PayDifference) bool {
 	old, next, b := r.Previous, r.Next, r.Basis
+	if old.ID <= 0 || old.Revision <= 0 {
+		return false
+	}
 	if old.Terms != r.Change.Before || next.Terms != r.Change.After || old.ID == next.ID || next.ID <= 0 || next.Revision != ref.Revision {
 		return false
 	}

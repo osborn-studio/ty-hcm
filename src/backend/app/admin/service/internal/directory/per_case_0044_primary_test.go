@@ -248,3 +248,16 @@ func TestPER0044SameSeat(t *testing.T) {
 	m.Recheck = func(FirstDay) error { return roles.ErrConflict }
 	denyPrimary(t, g, m)
 }
+
+// TestPER0044PayOrigin 同公司换组也不能拿缺少原版本的待遇参与联动。
+func TestPER0044PayOrigin(t *testing.T) {
+	g, m := primaryChange()
+	_, _, pay := groupReplacement(false)
+	g.Ref.Day, m.Target.Period.From = pay.Next.Period.From, pay.Next.Period.From
+	m.Target.Terms, m.Pay = pay.Next.Terms, &pay
+	if _, e := m.Primary(g); e != nil {
+		t.Fatal("原待遇完整", e)
+	}
+	pay.Previous.Revision = 0
+	denyPrimary(t, g, m)
+}

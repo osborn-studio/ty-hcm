@@ -104,7 +104,7 @@ func (m PostMove) payDifference(g MoveGuard, r PayRevision) (PayDifference, erro
 // join 前岗含批准日前一天，新岗从批准日接续，不覆盖下一次已生效的任职段。
 func (m PostMove) join(ref MoveRef) (PrimaryChange, error) {
 	a, b := m.Original, m.Target
-	if !a.validPrimary() || !b.validPrimary() || a.Number != ref.Segment || a.Company != ref.Company || a.Job != ref.Job || a.Number == b.Number {
+	if !a.validPost("PRIMARY") || !b.validPost("PRIMARY") || a.Number != ref.Segment || a.Company != ref.Company || a.Job != ref.Job || a.Number == b.Number {
 		return PrimaryChange{}, roles.ErrConflict
 	}
 	prev, next, err := per.SplitTransfer(a.Period, ref.Day)
@@ -133,9 +133,9 @@ func (m PostMove) primaryResult(a MovePost, keep bool) (PrimaryChange, error) {
 	return c, nil
 }
 
-// validPrimary 区分明确免占与缺失名额，免占资格由编制服务复核。
-func (p MovePost) validPrimary() bool {
-	if p.Job <= 0 || p.Kind != "PRIMARY" || !moveKeys(p.Number, p.Company, p.Store, p.Department, p.Position, p.Share) {
+// validPost 区分明确免占与缺失名额，免占资格由编制服务复核。
+func (p MovePost) validPost(kind string) bool {
+	if p.Job <= 0 || p.Kind != kind || !moveKeys(p.Number, p.Company, p.Store, p.Department, p.Position, p.Share) {
 		return false
 	}
 	if !p.Terms.valid() || payrollQuantity(p.FTE) == "" {
