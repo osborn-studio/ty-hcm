@@ -16,7 +16,7 @@ func signGuard9(t *testing.T, db *sql.DB) PERPermit {
 	c, key := conversion8(t, db, PERPiece{})
 	before := captureTrial8(t, db)
 	p := PERPermit{Database: c.Database, Schema: c.Schema, Fence: c.Fence, Before: before, Restored: before,
-		Expires: time.Now().Add(time.Minute).Unix(), Created: before.Fingerprint, Installed: per0011TrustedFingerprint}
+		Expires: time.Now().Add(time.Minute).Unix(), Created: before.Fingerprint, Installed: PERGuardFingerprint()}
 	p.Fence.Version = "0011"
 	body, err := json.Marshal(p)
 	checkOK(t, err)

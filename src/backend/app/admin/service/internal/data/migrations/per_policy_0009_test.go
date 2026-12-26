@@ -4,7 +4,6 @@ package migrations
 import (
 	"database/sql"
 	"errors"
-	"go-wind-admin/app/admin/service/internal/cleanup"
 	"strings"
 	"testing"
 )
@@ -70,6 +69,7 @@ func checkPER0009Successor(t *testing.T, db *sql.DB) {
 	insertPER0009(t, db, perPolicy0009{id: 2, key: "permanent", from: "2028-02-01", state: "REQUESTED"})
 	expectPER0009(t, db, perConfirm0009, "23514", "CONFIRMED", 2, "2028-02-02", 1, 2, "REQUESTED")
 	replacePolicy9(t, db, 2, false)
+	requireCounter(t, db, 2, 1)
 	expectPER0009(t, db, `UPDATE hcm_per_policy SET digest=$1,version=version+1 WHERE tenant_id=$2 AND id=$3`, "23514", strings.Repeat("b", 64), 1, 2)
 }
 
@@ -91,18 +91,18 @@ func confirmPER0009(t *testing.T, db *sql.DB, id int64) {
 // replacePolicy9 在同一事务先收口或作废，再以独立身份核准后继。
 func replacePolicy9(t *testing.T, db *sql.DB, id int64, sameDay bool) {
 	t.Helper()
-	tx, err := db.BeginTx(t.Context(), nil)
-	checkOK(t, err)
-	defer cleanup.Finish(tx.Rollback)
+	tx := seatTx9(t, db)
 	if sameDay {
-		_, err = tx.ExecContext(t.Context(), perVoid0009, "VOIDED", "2028-03-02", 1, id-1)
+		seatWrite9(t, tx, perVoid0009, "VOIDED", "2028-03-02", 1, id-1)
 	} else {
-		_, err = tx.ExecContext(t.Context(), closePolicy9, "2028-02-01", id, 1, id-1)
+		seatWrite9(t, tx, closePolicy9, "2028-02-01", id, 1, id-1)
 	}
-	checkOK(t, err)
-	// 最终连续性由提交时的延迟检查保证。
-	_, err = tx.ExecContext(t.Context(), perConfirm0009, "CONFIRMED", 2, "2028-01-02", 1, id, "REQUESTED")
-	checkOK(t, err)
+	seatWrite9(t, tx, perConfirm0009, "CONFIRMED", 2, "2028-01-02", 1, id, "REQUESTED")
+	// 收口已有计数器的编号规则时，全部计数器随规则在同一笔里改挂。
+	if !sameDay {
+		_, err := tx.ExecContext(t.Context(), `UPDATE hcm_per_counter SET policy_id=$1 WHERE tenant_id=1 AND policy_id=$2`, id, id-1)
+		checkOK(t, err)
+	}
 	checkOK(t, tx.Commit())
 }
 
