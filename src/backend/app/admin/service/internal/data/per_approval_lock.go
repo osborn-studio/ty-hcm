@@ -17,30 +17,47 @@ import (
 
 // PERApprovalScope 只接受当次选账下的原单。关联账套仅用于查键与并发保护，不授予读取权。
 type PERApprovalScope struct {
-	Tenant    int64      // 已登录企业。
-	Book      int64      // 当前获准账套。
-	Case      int64      // 操作原单。
-	cases     []int64    // 同一根下实际相关的原单。
-	revisions []int64    // 当前和历次冻结依据。
-	bindings  []int64    // 受理及审批各方的真实绑定。
-	versions  [][2]int64 // 原经办、候选及委托绑定的主键与版本。
-	people    []int64    // 涉及的档案。
-	units     []uint32   // 原店与接收店。
+	Tenant      int64         // 已登录企业。
+	Book        int64         // 当前获准账套。
+	Case        int64         // 操作原单。
+	Source      PERTermSource // 新建异动的核准来源。
+	jobs        []string      // 需要核验的原雇佣。
+	numbers     []string      // 身份纠错涉及的双方。
+	employments []int64       // 有权限清退可能的雇佣。
+	members     []uint32      // 授权、委托及直接分配的成员。
+	cases       []int64       // 同一根下实际相关的原单。
+	revisions   []int64       // 当前和历次冻结依据。
+	bindings    []int64       // 受理及审批各方的真实绑定。
+	versions    [][2]int64    // 原经办、候选及委托绑定的主键与版本。
+	people      []int64       // 涉及的档案。
+	units       []uint32      // 原店与接收店。
 }
 
 // Related 按当前修订、接手记录和委托定位账号，返回顺序仅按关联键，不依赖 SQL 默认顺序。
 func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
-	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, cases: []int64{s.Case}}
-	if err := s.dockets(ctx, tx); err != nil {
+	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source}
+	if err := s.discover(ctx, tx); err != nil {
 		return nil, err
 	}
-	if err := s.owners(ctx, tx); err != nil {
-		return nil, err
-	}
-	if err := s.assignees(ctx, tx); err != nil {
+	if err := s.termAccounts(ctx, tx); err != nil {
 		return nil, err
 	}
 	return s.accounts(ctx, tx)
+}
+
+// discover 原单形成前只查受控来源，形成后按修订、待办与真实委托取得关联。
+func (s *PERApprovalScope) discover(ctx context.Context, tx *ent.Tx) error {
+	if s.Case == 0 {
+		return s.discoverTermSource(ctx, tx)
+	}
+	s.cases = []int64{s.Case}
+	if err := s.dockets(ctx, tx); err != nil {
+		return err
+	}
+	if err := s.owners(ctx, tx); err != nil {
+		return err
+	}
+	return s.assignees(ctx, tx)
 }
 
 // accounts 仅读取由同一企业真实业务行引用的绑定，不允许界面指定账号。
@@ -58,7 +75,7 @@ func (s *PERApprovalScope) accounts(ctx context.Context, tx *ent.Tx) ([]uint32, 
 		s.versions = append(s.versions, [2]int64{row.ID, row.Version})
 		users = append(users, uint32(row.UserID))
 	}
-	return users, nil
+	return s.addMembers(ctx, tx, users)
 }
 
 // dockets 先查本账真实根，再按企业查同根关联，旧稿尚无办理登记时保留原单键。
@@ -105,12 +122,13 @@ func (s *PERApprovalScope) owners(ctx context.Context, tx *ent.Tx) error {
 	if len(s.cases) == 1 {
 		q.Where(r.BookID(s.Book))
 	}
-	rows, err := q.Select(r.FieldID, r.FieldOwnerBindingID, r.FieldSubmitterBindingID).Order(ent.Asc(r.FieldID)).All(ctx)
+	rows, err := q.Select(r.FieldID, r.FieldPayload, r.FieldOwnerBindingID, r.FieldSubmitterBindingID).Order(ent.Asc(r.FieldID)).All(ctx)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
 		// 冻结后的提交人可能已经与当前经办分离。
+		s.revisionKeys(row.Payload)
 		s.revisions = append(s.revisions, row.ID)
 		s.bindings = append(s.bindings, row.OwnerBindingID)
 		if row.SubmitterBindingID != nil {
@@ -149,5 +167,5 @@ func (s *PERApprovalScope) assignees(ctx context.Context, tx *ent.Tx) error {
 func (s *PERApprovalScope) SameKeys(other PERApprovalScope) bool {
 	return slices.Equal(s.versions, other.versions) && slices.Equal(s.bindings, other.bindings) &&
 		slices.Equal(s.cases, other.cases) && slices.Equal(s.revisions, other.revisions) &&
-		slices.Equal(s.people, other.people) && slices.Equal(s.units, other.units)
+		slices.Equal(s.people, other.people) && slices.Equal(s.units, other.units) && slices.Equal(s.members, other.members) && slices.Equal(s.employments, other.employments)
 }
