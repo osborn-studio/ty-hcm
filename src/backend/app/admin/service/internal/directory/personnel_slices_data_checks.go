@@ -456,10 +456,23 @@ func (p PayrollMonth) rate(part perroll.Window, key string, post PayPost) (PayRa
 	return found, nil
 }
 
-// acceptsRate 兼岗独立核对工资组，不再取得本工作的金额。
+// acceptsRate 主岗须完整对应工作待遇。兼岗单独核准，不再向它分发金额。
 func (post PayPost) acceptsRate(terms PayTerms) bool {
-	if post.Kind == "PART_TIME" {
-		terms.Group = post.Terms.Group
+	return terms.valid() && (post.Kind == "PART_TIME" || terms == post.Terms)
+}
+
+// partTerms 兼岗及其支援必须从各自生效的组合取得单位、币种和发薪方。
+func (post PayPost) partTerms(origin PayPost, rows []PayAxis) bool {
+	if origin.Kind != "PART_TIME" {
+		return post.covered(rows)
 	}
-	return terms == post.Terms && terms.Unit != "" && terms.Currency != ""
+	if !post.Terms.valid() || !post.covered(rows) {
+		return false
+	}
+	for _, v := range rows {
+		if v.Name == "PAY_GROUP" {
+			return v.Currency == post.Terms.Currency && v.Unit == post.Terms.Unit
+		}
+	}
+	return false
 }

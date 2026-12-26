@@ -297,22 +297,22 @@ func payrollID[T ~int | ~int32 | ~int64 | ~uint32](value T) string {
 
 // project 独立核对主核算与工作轴，不能把工作主号、权限放入原 basis_ids。
 func (p PayrollMonth) project(post, parent PayPost, part perroll.Window) (PaySlice, error) {
-	book, err := perroll.Primary(part, post.Books)
-	if err != nil || book != p.Book {
-		return PaySlice{}, perroll.ErrMissingBook
-	}
 	axes := activePay(p.Axes, part)
 	evidence := activePay(post.Sources, part)
-	if !validPayAxes(axes) || !post.covered(evidence) {
+	origin := post.payOrigin(parent)
+	if !validPayAxes(axes) || !post.partTerms(origin, evidence) {
 		return PaySlice{}, perroll.ErrInvalidWindow
 	}
 	// 各轴和实付版本各自唯一且相互对应。
-	rate, err := p.rate(part, payObject(axes, "PAY_BASIS"), post.payOrigin(parent))
+	rate, err := p.rate(part, payObject(axes, "PAY_BASIS"), origin)
 	if err != nil {
 		return PaySlice{}, err
 	}
 	r := PaySlice{Period: part, Segment: post.Number, Staff: payObject(axes, "STAFF"), Sources: axes, Parent: post.Parent}
 	r.ParentSources = activePay(parent.Sources, part)
+	if origin.Kind == "PART_TIME" && post.Parent != 0 && !parent.partTerms(origin, r.ParentSources) {
+		return PaySlice{}, perroll.ErrInvalidWindow
+	}
 	return p.freezeSlice(post, rate, r, evidence), nil
 }
 
@@ -330,6 +330,10 @@ func (p PayrollMonth) freezeSlice(post PayPost, rate PayRate, r PaySlice, eviden
 	r.PayID = rate.ID
 	r.Share, r.Kind, r.Terms = post.Share, post.Kind, post.Terms
 	r.CountFTE, r.CountPay = post.Kind != "SECONDMENT", post.Kind == "PRIMARY"
+	// 非主岗仅跟随工作轴版本，不携带金额引用。
+	if !r.CountPay {
+		rate.AmountID = 0
+	}
 	for _, a := range evidence {
 		if a.Name != "SCOPE" {
 			r.BasisIDs = append(r.BasisIDs, a.ID)

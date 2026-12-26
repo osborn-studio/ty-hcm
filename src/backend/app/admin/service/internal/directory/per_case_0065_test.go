@@ -27,20 +27,29 @@ func payAxis(name, value string, id int64, span perroll.Window) PayAxis {
 
 // monthPost 成本行由既有成本核验器先核守恒，授权只提供获准的交集。
 func monthPost(span perroll.Window, terms PayTerms) PayPost {
-	post := PayPost{ID: 101, Number: "00001", Kind: "PRIMARY", Share: "原额", FTE: "1.0", Terms: terms, Period: span}
+	post := PayPost{Job: 9007199254740993, ID: 101, Number: "00001", Kind: "PRIMARY", Share: "原额", FTE: "1.0", Terms: terms, Period: span}
 	post.Books = []perroll.Book{{ID: 2, Period: span}, {ID: 9, Period: span, GroupOnly: true}}
 	for i, k := range []string{"ORG", "POSITION", "QUOTA", "PAY_GROUP", "EMPLOYER", "PAYOR", "WORKSITE", "OPERATOR", "DECLARANT", "LEGAL", "COST", "SCOPE"} {
 		// 用实际工资组和支付主体构造来源。
-		value := k
-		if k == "PAY_GROUP" {
-			value = terms.Group
-		}
-		if k == "PAYOR" {
-			value = terms.Payor
-		}
-		post.Sources = append(post.Sources, payAxis(k, value, int64(i+10), span))
+		post.Sources = append(post.Sources, monthAxis(k, int64(i+10), span, terms))
 	}
 	return post
+}
+
+// monthAxis 兼岗只信本段工资组版本自带的币种和单位。
+func monthAxis(k string, id int64, span perroll.Window, terms PayTerms) PayAxis {
+	value := k
+	if k == "PAY_GROUP" {
+		value = terms.Group
+	}
+	if k == "PAYOR" {
+		value = terms.Payor
+	}
+	axis := payAxis(k, value, id, span)
+	if k == "PAY_GROUP" {
+		axis.Unit, axis.Currency = terms.Unit, terms.Currency
+	}
+	return axis
 }
 
 // TestPER0065Month 同日换两项只切一次，月末单日保留零份额、长号和工号前零。
@@ -298,8 +307,22 @@ func TestPER0065SwitchBook(t *testing.T) {
 	if e != nil || len(got) != 2 {
 		t.Fatal("主核算版本未切", e)
 	}
+	checkSplitBooks(t, p, v.Period.From)
+}
+
+// checkSplitBooks 分别从本次主核算账套取得交接两侧的范围。
+func checkSplitBooks(t *testing.T, p PayrollMonth, day string) {
+	t.Helper()
 	p.Posts[0].Books[2].ID = 5
-	assertNoSlices(t, p, 0)
+	first, e := p.Preview()
+	if e != nil || len(first) != 1 || first[0].Period.Until != day {
+		t.Fatal("原账套缺交接前的天数", e)
+	}
+	p.Book = 5
+	next, e := p.Preview()
+	if e != nil || len(next) != 1 || next[0].Period.From != day {
+		t.Fatal("接收账套缺交接后的天数", e)
+	}
 }
 
 // TestPER0065PartSupport 兼岗跨店派出，支援跟随派出岗工资组及份额，不再承担工作金额。
@@ -340,4 +363,138 @@ func checkPartSupport(t *testing.T, p PayrollMonth) {
 			t.Fatal("支援未采用派出岗组合")
 		}
 	}
+}
+
+// TestPER0065DailyBooks 汇总两本主账，当月每一天只能且必须有一份工作工资。
+func TestPER0065DailyBooks(t *testing.T) {
+	p := monthWork()
+	p.Posts[0].Books[0].Period.Until = "2028-02-10"
+	p.Posts[0].Books = append(p.Posts[0].Books, perroll.Book{ID: 5, Period: perroll.Window{From: "2028-02-10", Until: "2028-03-02"}})
+	// 分账套读取，再按自然日合并检查。
+	count := map[string]int{}
+	for _, book := range []int64{2, 5} {
+		p.Book = book
+		rows, e := p.Preview()
+		if e != nil {
+			t.Fatal(e)
+		}
+		countPayrollDays(t, rows, count)
+	}
+	checkDayCounts(t, count)
+}
+
+// checkDayCounts 验证每天只承担一次金额。
+func checkDayCounts(t *testing.T, count map[string]int) {
+	t.Helper()
+	if len(count) != 29 {
+		t.Fatal("闰月缺日")
+	}
+	for _, n := range count {
+		if n != 1 {
+			t.Fatal("跨账套重复发放")
+		}
+	}
+}
+
+// countPayrollDays 按每个真实自然日累加，不用固定秒数推下一天。
+func countPayrollDays(t *testing.T, rows []PaySlice, count map[string]int) {
+	t.Helper()
+	for _, row := range rows {
+		if !row.CountPay {
+			t.Fatal("非工资片")
+		}
+		for d := payrollTime(row.Period.From); d.Before(payrollTime(row.Period.Until)); d = d.AddDate(0, 0, 1) {
+			count[d.Format("2006-01-02")]++
+		}
+	}
+}
+
+// TestPER0065Historical 无交集的历史和未来来源不影响本月，月内空区间仍须拒绝。
+func TestPER0065Historical(t *testing.T) {
+	for _, day := range []string{"2028-01-28", "2028-03-01", "2028-02-01", "2028-02-20"} {
+		for _, extra := range []func(*PayrollMonth, perroll.Window){
+			func(p *PayrollMonth, w perroll.Window) { p.Axes = append(p.Axes, PayAxis{Period: w}) },
+			func(p *PayrollMonth, w perroll.Window) { p.Rates = append(p.Rates, PayRate{Period: w}) },
+			func(p *PayrollMonth, w perroll.Window) {
+				p.Posts[0].Sources = append(p.Posts[0].Sources, PayAxis{Period: w})
+			},
+			func(p *PayrollMonth, w perroll.Window) {
+				p.Posts[0].Books = append(p.Posts[0].Books, perroll.Book{Period: w})
+			},
+		} {
+			// 旧版不参与摘要，月内问题不能静默吃掉。
+			p := monthWork()
+			extra(&p, perroll.Window{From: day, Until: day})
+			checkSourceMonth(t, p, day)
+		}
+	}
+}
+
+// checkSourceMonth 正常结果须与原投影逐片一致。
+func checkSourceMonth(t *testing.T, p PayrollMonth, day string) {
+	t.Helper()
+	if day >= "2028-02-01" && day < "2028-03-01" {
+		assertNoSlices(t, p, 1)
+		return
+	}
+	want, _ := monthWork().Preview()
+	got, e := p.Preview()
+	if e != nil || len(got) != 1 || got[0].Digest != want[0].Digest {
+		t.Error("无关月份影响本月", day, e)
+	}
+}
+
+// TestPER0065PartTerms 兼岗有独立发薪方、工资组、币种及单位，工作仍只有主岗一份金额。
+func TestPER0065PartTerms(t *testing.T) {
+	p := monthWork()
+	additionalPost(&p, "PART_TIME")
+	post := &p.Posts[1]
+	post.Terms = PayTerms{Group: "兼岗", Payor: "乙", Unit: "时", Currency: "USD"}
+	post.Sources[3].Value, post.Sources[5].Value = post.Terms.Group, post.Terms.Payor
+	post.Sources[3].Unit, post.Sources[3].Currency = post.Terms.Unit, post.Terms.Currency
+	got, e := p.Preview()
+	if e != nil || len(got) != 2 || !got[0].CountPay || got[1].CountPay || !got[1].CountFTE || got[1].Terms != post.Terms || len(p.Rates) != 1 {
+		t.Fatal("兼岗组合错误", e)
+	}
+	// 独立的来源缺失、错配均不可拿主岗组合补齐。
+	post.Sources[3].Currency = "CNY"
+	assertNoSlices(t, p, 1)
+	post.Sources[3].Currency, post.Sources[3].Unit = "USD", ""
+	assertNoSlices(t, p, 2)
+}
+
+// TestPER0065MissingPart 即使刚好与主岗相同也必须有兼岗自己的核准单位和币种。
+func TestPER0065MissingPart(t *testing.T) {
+	p := monthWork()
+	additionalPost(&p, "PART_TIME")
+	p.Posts[1].Sources[3].Currency = ""
+	assertNoSlices(t, p, 3)
+	p.Posts[1].Sources[3].Currency, p.Posts[1].Sources[3].Unit = "CNY", "年"
+	assertNoSlices(t, p, 4)
+}
+
+// TestPER0065OtherJob 禁止其他雇佣补足本工作缺失的后半月，支援同样核对。
+func TestPER0065OtherJob(t *testing.T) {
+	p := monthWork()
+	a := p.Posts[0]
+	p.Posts[0].Period.Until = "2028-02-09"
+	a.ID, a.Number, a.Period.From = 102, "00002", "2028-02-09"
+	a.Job++
+	p.Posts = append(p.Posts, a)
+	assertNoSlices(t, p, 1)
+	p = monthWork()
+	additionalPost(&p, "SECONDMENT")
+	p.Posts[1].Job++
+	assertNoSlices(t, p, 2)
+}
+
+// TestPER0065Elsewhere 整月已有其他唯一主核算时视为本账没有行，不能把授权仅限汇总当作主核算。
+func TestPER0065Elsewhere(t *testing.T) {
+	p := monthWork()
+	p.Book = 5
+	if rows, e := p.Preview(); e != nil || len(rows) != 0 {
+		t.Fatal("其他账套不得进入本组", e)
+	}
+	p.Book = 9
+	assertNoSlices(t, p, 5)
 }

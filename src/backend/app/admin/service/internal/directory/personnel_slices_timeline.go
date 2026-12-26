@@ -11,13 +11,14 @@ import (
 
 // PayAxis 来自真实有效行和其独立核准的版本，不接受外部请求拼接。
 type PayAxis struct {
-	Name     string         // 工作轴、批准类别、责任种类或获权范围
-	Value    string         // 已核准的对象，PAY_BASIS 为待遇行号文本
-	ID       int64          // 实际行号
-	Revision int64          // 原单修订
-	Version  int64          // 版本
-	Period   perroll.Window // 本行核准期间
-	Digest   string         // 上游核验过的依据摘要
+	Unit, Currency string         // 由本段 PAY_GROUP 版本核准的单位和币种，缺失不可核兼岗
+	Name           string         // 工作轴、批准类别、责任种类或获权范围
+	Value          string         // 已核准的对象，PAY_BASIS 为待遇行号文本
+	ID             int64          // 实际行号
+	Revision       int64          // 原单修订
+	Version        int64          // 版本
+	Period         perroll.Window // 本行核准期间
+	Digest         string         // 上游核验过的依据摘要
 }
 
 // PayTerms 按工资组合的核准版本比较，不根据名称拼接。
@@ -39,6 +40,7 @@ type PayRate struct {
 
 // PayPost 由原段、核准依据、历史账套和当前获权范围组成。
 type PayPost struct {
+	Job     int64          // 原段所属真实雇佣
 	ID      int64          // 本段行号
 	Number  string         // 段号文本
 	Kind    string         // 主岗、支援或兼岗
@@ -86,12 +88,15 @@ type PaySlice struct {
 
 // Preview 复用账套所在时区校验及自然月切片，任何缺口均不得形成可签发结果。
 func (p PayrollMonth) Preview() ([]PaySlice, error) {
-	if _, err := perroll.Month(p.Month, p.Zone); err != nil {
+	month, err := perroll.Month(p.Month, p.Zone)
+	if err != nil {
 		return nil, err
 	}
 	if p.Tenant <= 0 || p.Book <= 0 || p.Job <= 0 || p.Employment == "" {
 		return nil, roles.ErrConflict
 	}
+	// 先裁掉确定与本月无关的证据，仍在相关日期的异常照常阻断。
+	p = p.forMonth(month)
 	parents, err := p.postIndex()
 	if err != nil {
 		return nil, err
@@ -114,6 +119,10 @@ func (p PayrollMonth) collect(parents map[int64]PayPost) ([]PaySlice, error) {
 		}
 		out = append(out, rows...)
 	}
+	// 只有汇总责任时禁止作为主账签发，整月归其他主账则本账无行。
+	if len(out) == 0 && p.groupBook() {
+		return nil, perroll.ErrMissingBook
+	}
 	return out, nil
 }
 
@@ -125,15 +134,14 @@ func (p PayrollMonth) postSlices(post, parent PayPost) ([]PaySlice, error) {
 	}
 	var out []PaySlice
 	for _, part := range parts {
-		// 雇佣边界也是切点，因此只需保留整个落在雇佣内的片。
-		if !coversPay(p.Period, part) {
-			continue
+		// 缺失或部分覆盖的主账仍是错误。正常交接只保留本账的片。
+		row, owned, e := p.ownedSlice(post, parent, part)
+		if e != nil {
+			return nil, e
 		}
-		row, err := p.project(post, parent, part)
-		if err != nil {
-			return nil, err
+		if owned {
+			out = append(out, row)
 		}
-		out = append(out, row)
 	}
 	return out, nil
 }
@@ -188,7 +196,7 @@ func (p PayrollMonth) postIndex() (map[int64]PayPost, error) {
 	index := map[int64]PayPost{}
 	shares := map[string][]perroll.Window{}
 	for _, v := range p.Posts {
-		if _, exists := index[v.ID]; exists || v.ID <= 0 {
+		if _, exists := index[v.ID]; exists || v.ID <= 0 || v.Job != p.Job {
 			return nil, roles.ErrConflict
 		}
 		index[v.ID] = v
@@ -258,6 +266,58 @@ func (post PayPost) matchesParent(parent PayPost) bool {
 		return post.Parent > 0 && parent.ID == post.Parent && parent.Kind != "SECONDMENT" && post.Period.Until != "" &&
 			coversPay(parent.Period, post.Period) && parent.Share == post.Share && parent.Terms == post.Terms &&
 			payrollQuantity(post.FTE) == payrollQuantity(parent.FTE)
+	}
+	return false
+}
+
+// ownedSlice 在检查本账明细前先确定唯一主核算，不能因另一账套无查看权丢掉本账天数。
+func (p PayrollMonth) ownedSlice(post, parent PayPost, part perroll.Window) (PaySlice, bool, error) {
+	if !coversPay(p.Period, part) {
+		return PaySlice{}, false, nil
+	}
+	book, err := perroll.Primary(part, post.Books)
+	if err != nil || book != p.Book {
+		return PaySlice{}, false, err
+	}
+	row, err := p.project(post, parent, part)
+	return row, err == nil, err
+}
+
+// forMonth 在副本上排除历史及未来证据，不能让一月核算影响另一月复算。
+func (p PayrollMonth) forMonth(month perroll.Window) PayrollMonth {
+	axes := func(a PayAxis) perroll.Window { return a.Period }
+	p.Axes = monthPayRows(p.Axes, month, axes)
+	p.Rates = monthPayRows(p.Rates, month, func(r PayRate) perroll.Window { return r.Period })
+	p.Posts = slices.Clone(p.Posts)
+	// 每个主岗、兼岗与派出段分别核对来源。
+	for i := range p.Posts {
+		post := &p.Posts[i]
+		post.Sources = monthPayRows(post.Sources, month, axes)
+		post.Books = monthPayRows(post.Books, month, func(b perroll.Book) perroll.Window { return b.Period })
+	}
+	return p
+}
+
+// monthPayRows 只排除两个端点明确位于同一侧的来源，月首零长、倒置跨月及无法定位者仍交严格校验。
+func monthPayRows[T any](rows []T, month perroll.Window, span func(T) perroll.Window) []T {
+	out := make([]T, 0, len(rows))
+	for _, row := range rows {
+		w := span(row)
+		if !w.Outside(month) {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// groupBook 汇总账套不能凭其他责任版取得该工作的主核算预检。
+func (p PayrollMonth) groupBook() bool {
+	for _, post := range p.Posts {
+		for _, b := range post.Books {
+			if b.ID == p.Book && b.GroupOnly {
+				return true
+			}
+		}
 	}
 	return false
 }
