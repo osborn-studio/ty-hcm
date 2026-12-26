@@ -17,15 +17,23 @@ import (
 
 // personnelTaskPool 在同一事务中读取和比较可竞争来源。按节点保存首代与重查的完整来源。
 type personnelTaskPool struct {
-	docket *ent.HcmPerDocket   // 原单的当前修订和员工。
-	plan   *flow.PersonnelPool // 交由平台 Decide 的同一组事实。
-	routes [][]poolAssignment  // 按冻结步号排列的候选来源。
+	docket  *ent.HcmPerDocket               // 原单的当前修订和员工。
+	plan    *flow.PersonnelPool             // 交由平台 Decide 的同一组事实。
+	routes  [][]poolAssignment              // 按冻结步号排列的候选来源。
+	stored  map[int64][]*ent.HcmPerTaskPool // 原修订内各代已派发的全部来源。
+	task    *ent.HcmTask                    // 当前锁定的单步任务。
+	current flow.Resolution                 // 由真实步骤得到的核验范围。
+	chosen  *poolAssignment                 // 本人待办内固定到一条仍有资格的来源。
+	live    bool                            // 原池还有人能办。
+	fresh   bool                            // 按原规则可派新代。
 }
 
 // poolAssignment 保留一条可独立重查的授权，按池行唯一标识。
 type poolAssignment struct {
 	flow.PoolSource        // 实际及应办双方和不可替换的来源。
 	Basis           string // 绑定资格、授权证明和当前规则的摘要。
+	ID              int64  // 本次选定的真实池行，初派前为零。
+	Version         int64  // 原行条件更新版本。
 }
 
 // attachPools 先按账套批量查登记，再依当前修订分派，办公列表不逐行访问数据库。
@@ -47,7 +55,7 @@ func (x *workSession) attachPools(all []*approvalTicket) error {
 			return err
 		}
 	}
-	return nil
+	return x.attachPoolRows(all)
 }
 
 // bindPool 登记修订、公司与经办人必须真实对应当前原单，不能回落旧路径。
@@ -60,7 +68,7 @@ func (t *approvalTicket) bindPool(row *ent.HcmPerDocket) error {
 		row.OwnerBindingID != t.row.OwnerBindingID || row.OwnerMember != t.row.OwnerMemberID {
 		return ErrConflict
 	}
-	t.pool = &personnelTaskPool{docket: row}
+	t.pool = &personnelTaskPool{docket: row, stored: map[int64][]*ent.HcmPerTaskPool{}}
 	return nil
 }
 
@@ -71,6 +79,9 @@ func (t *approvalTicket) preparePool() error {
 		OwnerKey: t.Value.Owner.PersonKey, SubmitterKey: t.Value.Owner.PersonKey, At: t.Now}
 	// 按稳定顺序构造服务器预览凭据。
 	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, t.fixed.rule.Nodes, t.sourceKind())
+	if err := t.currentPool(); err != nil {
+		return err
+	}
 	for i, n := range t.fixed.rule.Nodes {
 		base.NodeCode = n.Code
 		route, err := t.poolRoute(base, n)
@@ -80,7 +91,7 @@ func (t *approvalTicket) preparePool() error {
 		rows := t.poolAssignments(int32(i+1), route, n)
 		p.routes = append(p.routes, rows)
 	}
-	return nil
+	return p.availability()
 }
 
 // poolRoute 保留同一节点的全部候选，组织单人流程仍自行解析唯一人。
@@ -113,12 +124,14 @@ func (t *approvalTicket) poolAssignments(step int32, r flow.Resolution, n flow.N
 		m := t.team.Members[c.Assignee.MemberID]
 		for _, row := range t.poolGrants(m, n) {
 			source := flow.PoolSource{Candidate: c, Key: poolSourceKey(row), Generation: 1}
-			if t.pool.plan.Include(step, source) {
-				rows = append(rows, poolAssignment{PoolSource: source, Basis: orgDigest(t.fixed.row.ID, n, c, row)})
+			s := poolAssignment{PoolSource: source, Basis: orgDigest(t.fixed.row.ID, n, c, row)}
+			if t.pool.include(step, &s) {
+				rows = append(rows, s)
 			}
 		}
 	}
 	slices.SortFunc(rows, orderPoolAssignments)
+	t.selectSource(step, rows)
 	return rows
 }
 
@@ -159,10 +172,12 @@ func (t *approvalTicket) poolGrants(m *scopeproof.Colleague, n flow.Node) []scop
 
 // poolMove 复用原审批的版本推进和信号，不使用组织的单人解析。
 func (t *approvalTicket) poolMove(c flow.Decision) (per.ApprovalMove, error) {
-	if err := t.preparePool(); err != nil {
-		return per.ApprovalMove{}, err
+	if t.pool.plan == nil {
+		if err := t.preparePool(); err != nil {
+			return per.ApprovalMove{}, err
+		}
 	}
-	c.Pool = t.pool.plan
+	c.Pool, c.Route, c.Exceptional = t.pool.plan, t.pool.current, c.Action == "EXCEPTION_RETURN"
 	// 同一张原单的预览绑定规则、修订、登记版与实际来源。
 	move, err := per.MoveApproval(t.Value, c, valueOf(t.seat.Reserve))
 	// 经办人有送审资格但候选缺必看资料，返回配置冲突。
@@ -173,6 +188,6 @@ func (t *approvalTicket) poolMove(c flow.Decision) (per.ApprovalMove, error) {
 		return per.ApprovalMove{}, err
 	}
 	t.proof = orgDigest(t.Guard, t.record.Version, t.row.ID, t.Value, c.Actor, c.Action, c.Reason, move.Next, t.fixed.row.ID, t.fixed.rule,
-		t.pool.docket.Version, t.pool.routes)
+		t.pool.docket.Version, t.pool.routes, t.pool.chosen)
 	return move, nil
 }

@@ -51,6 +51,9 @@ func (t *approvalTicket) approvalItem() *api.WorkItem {
 
 // approvalActions 不将管理员视为当然审批人或恢复人员。
 func (t *approvalTicket) approvalActions(out *api.WorkItem) {
+	if t.poolActions(out) {
+		return
+	}
 	if out.State != "PENDING" && out.State != "BLOCKED" {
 		return
 	}
