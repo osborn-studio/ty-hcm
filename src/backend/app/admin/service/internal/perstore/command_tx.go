@@ -37,7 +37,7 @@ func (c *Command) Run(ctx context.Context, store *roles.Store, a roles.Actor, op
 	}
 }
 
-// after 只允许使用已复核请求，业务错误保留原分类。
+// after 区分尚未形成受理键的取锁失败和已复核请求，业务错误保留原分类。
 func (c *Command) after(result roles.WorkAttempt, retries uint8) commandAction {
 	a := commandAttempt{original: c.original, readable: true, retries: retries, retryLimit: 2,
 		commitUnknown: result.CommitUnknown, rollbackConfirmed: result.RolledBack}
@@ -49,6 +49,10 @@ func (c *Command) after(result roles.WorkAttempt, retries uint8) commandAction {
 	// 普通失败或回滚结果不明不能触发另一笔写入。
 	if !a.commitUnknown && (!a.rollbackConfirmed || a.sqlState == "") {
 		return commandStop
+	}
+	// 初次 Prior 之前还没有可比较的请求。只有已证实回滚才可按同一限额从头核权。
+	if a.original == (flow.Request{}) && a.retryableRollback() {
+		return commandRetry
 	}
 	action, _, err := a.decide(c.original)
 	if err != nil {

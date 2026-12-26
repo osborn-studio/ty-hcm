@@ -47,12 +47,18 @@ func (a commandAttempt) decide(current flow.Request) (commandAction, string, err
 	return a.resolve()
 }
 
+// retryableRollback 取键前和已受理后共用同一重试分类，不能从提交失联推定回滚。
+func (a commandAttempt) retryableRollback() bool {
+	return a.rollbackConfirmed && !a.commitUnknown && a.primaryRef == "" && a.retries < a.retryLimit &&
+		(a.sqlState == "40P01" || a.sqlState == "40001")
+}
+
 // resolve 仅在已验权、原请求一致且排除提交失联后调用。
 func (a commandAttempt) resolve() (commandAction, string, error) {
 	// 确认回滚且不存在矛盾回执时，才检查失败类别及剩余次数。
 	if a.rollbackConfirmed && a.primaryRef == "" {
 		// 仅死锁或序列化失败允许在限额内从头办理。
-		if (a.sqlState == "40P01" || a.sqlState == "40001") && a.retries < a.retryLimit {
+		if a.retryableRollback() {
 			return commandRetry, "", nil
 		}
 		// 原事务失败由调用方保留，处置判定禁止继续重试。
