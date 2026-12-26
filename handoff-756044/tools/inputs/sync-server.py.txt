@@ -1,0 +1,50 @@
+from pathlib import Path as P
+import hashlib,json,sys,subprocess as sp,re
+def g(*args):return sp.check_output(['git','-C','github',*args])
+def digest(b):return hashlib.sha256(b).hexdigest()
+def walk(root):
+ return {p.relative_to(root).as_posix():digest(p.read_bytes()) for p in P(root).rglob('*') if p.is_file() and not p.is_symlink()}
+def read_manifest(tag):
+ return {k[2:]:v for v,k in (l.split('  ',1) for l in P('logs/'+tag+'-manifest').read_text().splitlines())}
+def norm(b):return b.replace(b'\r\n',b'\n')
+base,card=sys.argv[1:3]
+assert re.fullmatch('[0-9a-f]{7}',base) and re.fullmatch('00[0-7][0-9]',card)
+assert g('rev-parse','HEAD').decode().startswith(base)
+assert g('branch','--show-current').strip()==b'codex/per-756044'
+assert not g('diff','--cached','--name-only')
+old=read_manifest('dev-'+base)
+new=walk('dev')
+assert not old.keys()-new.keys()
+delta={k:v for k,v in new.items() if old.get(k)!=v}
+docs={'plans/756044/tasks/task-list.md','plans/756044/tasks/'+card+'-756044-task.md'}
+if card=='0009':docs.update(['plans/756044-20261224-plan.md', 'plans/756044/tasks/0010-756044-task.md', 'plans/756044/tasks/0011-756044-task.md', 'plans/756044/tasks/0012-756044-task.md', 'plans/756044/tasks/0013-756044-task.md', 'plans/756044/tasks/0014-756044-task.md', 'plans/756044/tasks/0015-756044-task.md', 'plans/756044/tasks/0016-756044-task.md', 'plans/756044/tasks/0017-756044-task.md', 'plans/756044/tasks/0018-756044-task.md', 'plans/756044/tasks/0019-756044-task.md', 'plans/756044/tasks/0020-756044-task.md', 'plans/756044/tasks/0021-756044-task.md', 'plans/756044/tasks/0022-756044-task.md', 'plans/756044/tasks/0023-756044-task.md', 'plans/756044/tasks/0024-756044-task.md', 'plans/756044/tasks/0025-756044-task.md', 'plans/756044/tasks/0026-756044-task.md', 'plans/756044/tasks/0027-756044-task.md', 'plans/756044/tasks/0028-756044-task.md', 'plans/756044/tasks/0029-756044-task.md', 'plans/756044/tasks/0030-756044-task.md', 'plans/756044/tasks/0031-756044-task.md', 'plans/756044/tasks/0032-756044-task.md', 'plans/756044/tasks/0033-756044-task.md', 'plans/756044/tasks/0034-756044-task.md', 'plans/756044/tasks/0035-756044-task.md', 'plans/756044/tasks/0036-756044-task.md', 'plans/756044/tasks/0037-756044-task.md', 'plans/756044/tasks/0038-756044-task.md', 'plans/756044/tasks/0039-756044-task.md', 'plans/756044/tasks/0040-756044-task.md', 'plans/756044/tasks/0041-756044-task.md', 'plans/756044/tasks/0042-756044-task.md', 'plans/756044/tasks/0043-756044-task.md', 'plans/756044/tasks/0044-756044-task.md', 'plans/756044/tasks/0045-756044-task.md', 'plans/756044/tasks/0046-756044-task.md', 'plans/756044/tasks/0047-756044-task.md', 'plans/756044/tasks/0048-756044-task.md', 'plans/756044/tasks/0049-756044-task.md', 'plans/756044/tasks/0050-756044-task.md', 'plans/756044/tasks/0051-756044-task.md', 'plans/756044/tasks/0052-756044-task.md', 'plans/756044/tasks/0053-756044-task.md', 'plans/756044/tasks/0054-756044-task.md', 'plans/756044/tasks/0055-756044-task.md', 'plans/756044/tasks/0056-756044-task.md', 'plans/756044/tasks/0057-756044-task.md', 'plans/756044/tasks/0058-756044-task.md', 'plans/756044/tasks/0059-756044-task.md', 'plans/756044/tasks/0060-756044-task.md', 'plans/756044/tasks/0061-756044-task.md', 'plans/756044/tasks/0062-756044-task.md', 'plans/756044/tasks/0063-756044-task.md', 'plans/756044/tasks/0064-756044-task.md', 'plans/756044/tasks/0065-756044-task.md', 'plans/756044/tasks/0066-756044-task.md', 'plans/756044/tasks/0067-756044-task.md', 'plans/756044/tasks/0068-756044-task.md', 'plans/756044/tasks/0069-756044-task.md', 'plans/756044/tasks/0070-756044-task.md', 'plans/756044/tasks/0071-756044-task.md', 'plans/756044/tasks/0072-756044-task.md'])
+assert docs<=delta.keys()
+allowed=r'src/backend/app/admin/service/internal/data/(?:ent|migrations)/[a-zA-Z0-9_./-]+\.go'
+def safe(k):return k in docs or (card=="0009" and k in (['plans/756044-20261224-plan.md', 'plans/756044/tasks/0010-756044-task.md', 'plans/756044/tasks/0011-756044-task.md', 'plans/756044/tasks/0012-756044-task.md', 'plans/756044/tasks/0013-756044-task.md', 'plans/756044/tasks/0014-756044-task.md', 'plans/756044/tasks/0015-756044-task.md', 'plans/756044/tasks/0016-756044-task.md', 'plans/756044/tasks/0017-756044-task.md', 'plans/756044/tasks/0018-756044-task.md', 'plans/756044/tasks/0019-756044-task.md', 'plans/756044/tasks/0020-756044-task.md', 'plans/756044/tasks/0021-756044-task.md', 'plans/756044/tasks/0022-756044-task.md', 'plans/756044/tasks/0023-756044-task.md', 'plans/756044/tasks/0024-756044-task.md', 'plans/756044/tasks/0025-756044-task.md', 'plans/756044/tasks/0026-756044-task.md', 'plans/756044/tasks/0027-756044-task.md', 'plans/756044/tasks/0028-756044-task.md', 'plans/756044/tasks/0029-756044-task.md', 'plans/756044/tasks/0030-756044-task.md', 'plans/756044/tasks/0031-756044-task.md', 'plans/756044/tasks/0032-756044-task.md', 'plans/756044/tasks/0033-756044-task.md', 'plans/756044/tasks/0034-756044-task.md', 'plans/756044/tasks/0035-756044-task.md', 'plans/756044/tasks/0036-756044-task.md', 'plans/756044/tasks/0037-756044-task.md', 'plans/756044/tasks/0038-756044-task.md', 'plans/756044/tasks/0039-756044-task.md', 'plans/756044/tasks/0040-756044-task.md', 'plans/756044/tasks/0041-756044-task.md', 'plans/756044/tasks/0042-756044-task.md', 'plans/756044/tasks/0043-756044-task.md', 'plans/756044/tasks/0044-756044-task.md', 'plans/756044/tasks/0045-756044-task.md', 'plans/756044/tasks/0046-756044-task.md', 'plans/756044/tasks/0047-756044-task.md', 'plans/756044/tasks/0048-756044-task.md', 'plans/756044/tasks/0049-756044-task.md', 'plans/756044/tasks/0050-756044-task.md', 'plans/756044/tasks/0051-756044-task.md', 'plans/756044/tasks/0052-756044-task.md', 'plans/756044/tasks/0053-756044-task.md', 'plans/756044/tasks/0054-756044-task.md', 'plans/756044/tasks/0055-756044-task.md', 'plans/756044/tasks/0056-756044-task.md', 'plans/756044/tasks/0057-756044-task.md', 'plans/756044/tasks/0058-756044-task.md', 'plans/756044/tasks/0059-756044-task.md', 'plans/756044/tasks/0060-756044-task.md', 'plans/756044/tasks/0061-756044-task.md', 'plans/756044/tasks/0062-756044-task.md', 'plans/756044/tasks/0063-756044-task.md', 'plans/756044/tasks/0064-756044-task.md', 'plans/756044/tasks/0065-756044-task.md', 'plans/756044/tasks/0066-756044-task.md', 'plans/756044/tasks/0067-756044-task.md', 'plans/756044/tasks/0068-756044-task.md', 'plans/756044/tasks/0069-756044-task.md', 'plans/756044/tasks/0070-756044-task.md', 'plans/756044/tasks/0071-756044-task.md', 'plans/756044/tasks/0072-756044-task.md', 'src/backend/app/admin/service/internal/data/migrations/0011_per_guard.sql', 'src/backend/app/admin/service/internal/data/migrations/per_install_lock.sql', 'src/backend/app/admin/service/internal/data/migrations/per_policy_guard.sql', 'src/backend/app/admin/service/internal/data/migrations/per_seat_guard.sql', 'src/backend/app/admin/service/internal/directory/personnel_apply_proof.go', 'src/backend/app/admin/service/internal/localdb/local.go', 'src/backend/app/admin/service/internal/localdb/per_prepare_test.go', 'src/backend/app/admin/service/internal/perstore/source.go'])) or (card=='0008' and k in ('src/backend/app/admin/service/internal/per/secret_envelope.go','src/backend/app/admin/service/internal/per/secret_envelope_0008_test.go','src/backend/app/admin/service/internal/per/envelope/secret.go')) or (card=='0005' and k in ('src/backend/app/admin/service/internal/perlog/perlog.go','src/backend/app/admin/service/internal/perlog/trace_0005_test.go')) or re.fullmatch(allowed,k) or k=='src/backend/app/admin/service/internal/data/migrations/per_material_references.sql' or (card=='0006' and k=='src/backend/app/admin/service/internal/data/migrations/per_period_references.sql') or (card=='0007' and k=='src/backend/app/admin/service/internal/data/migrations/per_action_references.sql')
+assert all(safe(k) and '..' not in k for k in delta)
+state=P('preserved','git-sync-'+card+'.json')
+prev=json.loads(state.read_text()) if state.exists() else {}
+assert set(prev)<=delta.keys()
+tracked=set(g('diff','--name-only').decode().splitlines())|set(g('ls-files','--others','--exclude-standard').decode().splitlines())
+assert tracked<=prev.keys(),tracked-prev.keys()
+updates={}
+for k,h in delta.items():
+ p=P('github',k)
+ assert not p.is_symlink() and p.resolve().is_relative_to(P('github').resolve())
+ if k in prev:assert digest(p.read_bytes())==prev[k],k
+ elif k in old:
+  b=p.read_bytes()
+  assert old[k] in (digest(b),digest(norm(b).replace(b'\n',b'\r\n'))),k
+ else:assert not p.exists(),k
+ b=P('dev',k).read_bytes()
+ assert digest(b)==h and b'\0' not in b
+ updates[k]=norm(b)
+for k,b in updates.items():
+ p=P('github',k)
+ p.parent.mkdir(parents=True,exist_ok=True)
+ if not p.exists() or p.read_bytes()!=b:p.write_bytes(b)
+rec={k:digest(v)for k,v in updates.items()}
+assert all(digest(P('github',k).read_bytes())==h for k,h in rec.items())
+state.write_text(json.dumps(rec,sort_keys=True,indent=1))
+print('git workspace checked',len(rec),len(tracked))
+

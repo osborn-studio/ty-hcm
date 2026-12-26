@@ -1,0 +1,90 @@
+"""用独立计数器重读逐路原始事件，另用内存反例验证拒收路径。不运行 Go。"""
+from pathlib import Path as P
+import sys,re,collections,json,hashlib
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p,gate as g,evidence as ev
+from gate import need
+from collections import Counter
+
+def tally(log):
+    count=Counter()
+    pending=[]
+    bare=Counter()
+    pkgs=Counter()
+    closed=0
+    with log.open('rb') as file:
+        for raw in file:
+            s=raw.rstrip(b'\r\n')
+            if s.startswith(b'=== RUN '):
+                pending.append(('run',s.split(maxsplit=2)[2].decode(),-1))
+            elif s.lstrip(b' ').startswith(b'--- PASS: '):
+                pending.append(('pass',s.split()[2].decode(),(len(s)-len(s.lstrip(b' ')))//4))
+            elif s==b'PASS':
+                closed+=1
+            elif s.startswith((b'ok ',b'ok\t')):
+                pkg=s.split()[1].decode()
+                need(closed==1 and pending,'INVALID_PACKAGE')
+                pkgs[pkg]+=1
+                count.update((pkg,*x) for x in pending)
+                pending=[]
+                closed=0
+            elif s.startswith(b'?'):
+                bare[s.split()[1].decode()]+=1
+            elif re.match(rb'^\s*(?:--- (?:FAIL|SKIP):|FAIL\b|panic:|exit status )',s):
+                raise g.Rejected('NEGATIVE')
+    need(not pending and closed==0,'OPEN')
+    return count,pkgs,bare
+
+def audit(home):
+    plan=p.build(home)
+    ref=ev.baseline()
+    need(plan['manifest']==p.SNAP,'COMPARISON_ONLY')
+    counts,pkgs,bare=tally(p.FULL)
+    result=Counter()
+    checked=Counter()
+    empty=Counter()
+    suites=[]
+    for key in p.CONFIG:
+        job=home/key
+        side,summary,no=tally(job/'full.log')
+        result.update(side)
+        checked.update(summary)
+        empty.update(no)
+        suites.append(g.readLog(job/'full.log',(job/'sums').read_text().split()[0]))
+    want=pkgs.copy()
+    want[g.SERVER]+=len(plan['groups'])-1
+    need(want==checked and bare==empty and result==counts and set(result.values())=={1} and len(result)==7102,'INDEPENDENT_COUNTER')
+    g.merge(ref,suites,plan['groups'])
+    # 原始日志只读。以下反例只构造内存对象。
+    def substitute(events):
+        side=g.oneServer(g.Part(events,None))
+        g.merge(ref,[suites[0],side]+suites[2:],plan['groups'])
+    events=suites[1].tested[g.SERVER].events
+    child=next(e.name for e in events if e.depth>0)
+    parent=next(e.name for e in events if e.depth==0)
+    bad={
+        'missing-child':lambda:substitute(tuple(e for e in events if e.name!=child)),
+        'lost-top':lambda:substitute(tuple(e for e in events if e.name.split('/',1)[0]!=parent)),
+        'duplicate':lambda:substitute(events+events[:1]),
+        'orphan':lambda:substitute(events[1:]),
+        'wrong-lane':lambda:g.merge(ref,suites[:1]+[suites[2],suites[1]]+suites[3:],plan['groups']),
+        'skip':lambda:g.parse(['=== RUN   TestX','--- SKIP: TestX (0.00s)','PASS','ok  example  0.01s']),
+        'failure':lambda:g.parse(['=== RUN   TestX','--- FAIL: TestX (0.00s)','PASS','ok  example  0.01s']),
+        'false-pass':lambda:g.parse(['PASS','ok  example  0.01s']),
+        'cached':lambda:g.parse(['PASS','ok  example  (cached)']),
+        'wrong-exit':lambda:g.exitZero(b'1\n'),
+    }
+    rejected={}
+    for key,trial in bad.items():
+        try:
+            trial()
+        except g.Rejected as e:
+            rejected[key]=str(e).split()[0]
+        else:
+            raise g.Rejected('ACCEPTED_BAD_INPUT')
+    print(json.dumps(dict(run=sum(v for (pkg,k,name,d),v in result.items() if k=='run'),
+        passed=sum(v for (pkg,k,name,d),v in result.items() if k=='pass'),packages=len(pkgs),okLines=sum(checked.values()),
+        bare=len(bare),missing=sum((counts-result).values()),extra=sum((result-counts).values()),negativeControls=rejected),indent=2))
+
+if __name__=='__main__':
+    audit(p.caseDir(sys.argv[1]))

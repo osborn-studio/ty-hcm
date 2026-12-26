@@ -1,0 +1,31 @@
+# 汇集各通道的同名证据，保留来源、首末清单、各进程时间与命令。
+set -euo pipefail
+s=$1
+b=$2
+root=$PWD
+for n in {1..600};do [[ -s "logs/$s-parallel.exit" ]] && break; sleep 2; done
+test "$(cat "logs/$s-parallel.exit")" = 0
+for mode in migration build vet lint;do
+ fragment=$s-$mode
+ test "$(cat logs/$fragment-channel.exit)" = 0
+ p=$(ls logs/$fragment-$mode-lead-*.start)
+ p=${p%.start}
+ cmp "$p.start" "$p.end"
+ cmp "$p.start" "$b.start"
+ cmp "$p.start" "logs/$fragment-manifest"
+ test "$(cat "$p.exit")" = 0
+ test "$(cat "$p.$mode.log.exit")" = 0
+ sha256sum -c --quiet "$p.sums"
+ if [[ $mode == migration ]];then
+  test "$(cat "$p.identity")" = 'plat_test|55488|f|on|on|on|0'
+  test "$(cat "$p.schemas")" = 0
+  grep -q 'shut down' "$p.stop"
+ fi
+ echo "$mode $p" >> "$b.channels"
+ cat "$p.cmd" >>"$b.cmd"
+ cp -n "$p.$mode.log" "$b.$mode.log"
+ cmp "$p.$mode.log" "$b.$mode.log"
+ sha256sum "$b.$mode.log" >> "$b.sums"
+ cp -n "$p.$mode.log.exit" "$b.$mode.log.exit"
+ cat "logs/$fragment-channel.out"
+done

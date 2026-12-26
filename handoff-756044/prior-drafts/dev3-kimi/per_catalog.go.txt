@@ -1,0 +1,142 @@
+// PER 升级前目录盘点只读取 PostgreSQL 系统目录，不读取或修改业务行。
+package migrations
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+
+	"go-wind-admin/app/admin/service/internal/cleanup"
+)
+
+// PERInventory 汇总当前模式的安装阶段和结构指纹。
+type PERInventory struct {
+	// Stage 区分空目录、完整 0010 和可读残缺目录。
+	Stage string
+	// Fingerprint 是不含模式名、OID 和业务行的规范结构摘要。
+	Fingerprint string
+	// Tenants 预留给独立的企业明细盘点，本结构阶段保持为空。
+	Tenants []PERTenantInventory
+}
+
+// InspectPER 在独立只读事务中盘点当前模式。
+func InspectPER(ctx context.Context, db *sql.DB) (PERInventory, error) {
+	if db == nil {
+		return PERInventory{}, errors.New("缺少 PostgreSQL 连接")
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return PERInventory{}, fmt.Errorf("开始 PER 只读盘点事务: %w", err)
+	}
+	defer cleanup.Finish(tx.Rollback)
+	inventory, err := inspectPER(ctx, tx)
+	if err != nil {
+		return PERInventory{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return PERInventory{}, fmt.Errorf("提交 PER 只读盘点事务: %w", err)
+	}
+	return inventory, nil
+}
+
+// inspectPER 复用调用方事务，使目录结构与其他只读检查共享同一快照。
+func inspectPER(ctx context.Context, tx *sql.Tx) (PERInventory, error) {
+	if tx == nil {
+		return PERInventory{}, errors.New("缺少 PostgreSQL 事务")
+	}
+	rows, err := readPERCatalog(ctx, tx)
+	if err != nil {
+		return PERInventory{}, err
+	}
+	fingerprint := fingerprintPERCatalog(rows)
+	stage := "PARTIAL"
+	if len(rows) == 0 {
+		stage = "EMPTY"
+	} else if fingerprint == per0010TrustedFingerprint {
+		stage = "0010"
+	}
+	return PERInventory{Stage: stage, Fingerprint: fingerprint}, nil
+}
+
+// readPERCatalog 单次读取并扫描全部规范目录行，避免逐对象查询。
+func readPERCatalog(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, perCatalogQuery)
+	if err != nil {
+		return nil, fmt.Errorf("读取 PER 系统目录: %w", err)
+	}
+	defer cleanup.Finish(rows.Close)
+	var items []string
+	for rows.Next() {
+		var item string
+		if err = rows.Scan(&item); err != nil {
+			return nil, fmt.Errorf("扫描 PER 系统目录: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("完成 PER 系统目录读取: %w", err)
+	}
+	return items, nil
+}
+
+// fingerprintPERCatalog 以长度前缀分隔目录行，输出稳定的小写 SHA-256。
+func fingerprintPERCatalog(rows []string) string {
+	digest := sha256.New()
+	var size [8]byte
+	for _, row := range rows {
+		binary.BigEndian.PutUint64(size[:], uint64(len(row)))
+		_, _ = digest.Write(size[:])
+		_, _ = digest.Write([]byte(row))
+	}
+	return hex.EncodeToString(digest.Sum(nil))
+}
+
+// perCatalogQuery 仅投影规范结构文本，所有排序键均与随机模式名和 OID 无关。
+const perCatalogQuery = `WITH catalog(item) AS (
+ SELECT 'table|'||c.relname||'|'||c.relkind||'|'||c.relpersistence||'|'||coalesce(array_to_string(c.reloptions,','),'')
+ FROM pg_class c
+ WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('r','p')
+ UNION ALL
+ SELECT 'column|'||c.relname||'|'||a.attname||'|'||format_type(a.atttypid,a.atttypmod)
+  ||'|'||a.attnotnull||'|'||a.attidentity||'|'||a.attgenerated||'|'
+  ||coalesce(replace(replace(pg_get_expr(d.adbin,d.adrelid),'"'||current_schema()||'".',''),current_schema()||'.',''),'')
+ FROM pg_attribute a
+ JOIN pg_class c ON c.oid=a.attrelid
+ LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+ WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('r','p')
+  AND a.attnum>0 AND NOT a.attisdropped
+ UNION ALL
+ SELECT 'constraint|'||c.conname||'|'||c.contype||'|'||c.convalidated
+  ||'|'||c.condeferrable||'|'||c.condeferred||'|'||coalesce(tc.relname,'')||'|'
+  ||replace(replace(pg_get_constraintdef(c.oid,true),'"'||current_schema()||'".',''),current_schema()||'.','')
+ FROM pg_constraint c
+ LEFT JOIN pg_class tc ON tc.oid=c.conrelid
+ WHERE c.connamespace=current_schema()::regnamespace
+ UNION ALL
+ SELECT 'index|'||ic.relname||'|'||tc.relname||'|'||i.indisunique||'|'||i.indisprimary
+  ||'|'||i.indisexclusion||'|'||i.indimmediate||'|'||i.indisvalid||'|'||i.indisready||'|'
+  ||replace(replace(pg_get_indexdef(i.indexrelid),'"'||current_schema()||'".',''),current_schema()||'.','')
+ FROM pg_index i
+ JOIN pg_class ic ON ic.oid=i.indexrelid
+ JOIN pg_class tc ON tc.oid=i.indrelid
+ WHERE tc.relnamespace=current_schema()::regnamespace
+ UNION ALL
+ SELECT 'trigger|'||t.tgname||'|'||c.relname||'|'||t.tgenabled||'|'
+  ||replace(replace(pg_get_triggerdef(t.oid,true),'"'||current_schema()||'".',''),current_schema()||'.','')
+ FROM pg_trigger t
+ JOIN pg_class c ON c.oid=t.tgrelid
+ WHERE c.relnamespace=current_schema()::regnamespace AND NOT t.tgisinternal
+ UNION ALL
+ SELECT 'function|'||p.proname||'|'||p.prokind||'|'||p.provolatile||'|'||p.proisstrict
+  ||'|'||p.prosecdef||'|'||l.lanname||'|'||pg_get_function_identity_arguments(p.oid)
+  ||'|'||pg_get_function_result(p.oid)||'|'
+  ||replace(replace(pg_get_functiondef(p.oid),'"'||current_schema()||'".',''),current_schema()||'.','')
+ FROM pg_proc p
+ JOIN pg_language l ON l.oid=p.prolang
+ WHERE p.pronamespace=current_schema()::regnamespace
+)
+SELECT item FROM catalog ORDER BY item`

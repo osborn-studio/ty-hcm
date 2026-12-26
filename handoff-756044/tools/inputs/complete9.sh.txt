@@ -1,0 +1,7 @@
+set -eu
+for i in {1..140}; do
+ if grep -q 'wrapper=0' logs/per0009-base-migration.out && grep -q 'wrapper=0' logs/per0009-restore.out; then
+ python3 inputs/verify-complete9.py 85011615d03254175d1cf36b5a93e4bcb55e33db; exit;fi
+ sleep 3
+done
+exit 1

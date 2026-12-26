@@ -1,0 +1,33 @@
+{
+ "snapshot": "01c1e9aebe71fe5449c56c19ab1e769b1c1225d58788db1b40c3041b1d720b1f",
+ "exit": 0,
+ "shutdown": true,
+ "schemas": 0,
+ "tests": [
+  "TestPER0006CompatibilityKeys",
+  "TestPER0006Exclusions",
+  "TestPER0006HistoryKeys",
+  "TestPER0006HistoryLinks",
+  "TestPER0006Ledger",
+  "TestPER0006LegacyPeriod",
+  "TestPER0006LegacyReferences",
+  "TestPER0006NumberHold",
+  "TestPER0006OwnerTimeline",
+  "TestPER0006PayPeriod",
+  "TestPER0006PeriodColumns",
+  "TestPER0006PermanentOwner",
+  "TestPER0006Recheck",
+  "TestPER0006ReservationGuard",
+  "TestPER0006SeriesOwner",
+  "TestPER0006Upgrade",
+  "TestPER0006VersionGuard"
+ ],
+ "target": {
+  "sha": "432a8077388ac61fa87033b556ee3903acdac54b14359257f01f3dc62c1433fd",
+  "exit": 0,
+  "started": 17,
+  "passed": 17,
+  "failed": 0,
+  "skipped": 0
+ }
+}

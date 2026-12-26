@@ -1,0 +1,5 @@
+set -euo pipefail
+umask 077
+bash inputs/freeze.sh per0004-confirm16
+flock -n run/independent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0004.sh per0004-confirm16 unit independent '^(TestPER0004(SQLiteDefaults|LegacyCredentialAndStopSourceCompatibility|TaskPoolModeDefault|Upgrade|LedgerDefaults|RepeatedCatalog|LogicalReferences|PoolTarget)|TestPERAcceptanceUpgrade|TestPERBatchStoreInstall|TestPERBatchStoreRepair)$' data/migrations || echo wrapper=$?
+grep -hE -- '^--- (FAIL|PASS|SKIP)|_test.go:[0-9]+:|undefined:' logs/per0004-confirm16-unit-*.unit.log|head -25||:

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# 仅供已开卡且基线已通过的分线红测；禁用正式验收通道和生成操作。
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+card=$1; owner=$2; tag=$3; testname=$4
+[[ $card =~ ^00[0-7][0-9]$ && $tag =~ ^red[0-9]{1,3}$ && $testname =~ ^TestPER$card[A-Za-z0-9]+$ ]]
+case "$owner" in
+ kimi) cpu=53,55,57,59;;
+ zcode) cpu=69,71,73,75;;
+ *) exit 45;;
+esac
+active=delivery-$card/lines-enabled
+test -s "$active"
+test "$(git -C github rev-parse HEAD)" = "$(cat "$active")"
+test "$(git -C github branch --show-current)" = codex/per-756044
+s=per$card-$owner-$tag
+work=dev$((10#$card))-$owner
+d=src/backend/app/admin/service/internal/data/migrations
+test -d "$work/$d"
+test ! -e "$work/.git"
+test ! -e "pg/$s-independent"
+test ! -e "run/$s"
+test ! -e "logs/$s-manifest"
+test ! -e "logs/$s.out"
+test -z "$(find "$work" -type l -print -quit)"
+test -z "$(find "$work" -type f \( -name '*.secret' -o -name '.env*' -o -name '*.key' -o -name '*.pem' -o -name '*.pass' \) -print -quit)"
+test "$(grep -hE "^func $testname\\(" "$work/$d/"*_test.go|wc -l)" = 1
+exec 8>"run/channels/$owner/lock"
+flock -n 8
+( cd "$work"; find . -type f -print0| LC_ALL=C sort -z|xargs -0 sha256sum ) >"logs/$s-manifest"
+cp -a "$work" "run/$s"
+( cd "run/$s";sha256sum -c --quiet "../../logs/$s-manifest" )
+# 专用 CPU、独立网络和全新集群，Unix 套接字也随库分开。
+rc=0
+taskset -c "$cpu" unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-channel.sh "$s" unit independent "^$testname$" data/migrations >"logs/$s.out" 2>&1 || rc=$?
+head -4 "logs/$s.out"|cut -c1-160
+p=$(ls "logs/$s-unit-independent-"*.start)
+p=${p%.start}
+cmp "$p.start" "$p.end"
+cmp "$p.start" "logs/$s-manifest"
+test "$(cat "$p.schemas")" = 0
+grep -q 'shut down' "$p.stop"
+test "$(cat "$p.identity")" = 'plat_test|55647|f|on|on|on|0'
+test "$(cat "$p.unit.log.exit")" = 1
+test "$rc" = 94
+test "$(cat "$p.exit")" = 94
+test "$(grep -c '^=== RUN   [^/]*$' "$p.unit.log")" = 1
+grep -Fqx "=== RUN   $testname" "$p.unit.log"
+grep -F -- "--- FAIL: $testname (" "$p.unit.log" |cut -c1-125
+! grep -E '^\s*--- SKIP:' "$p.unit.log"
+# 仍需人工核实预期原因后再写实现。
+sha256sum "$p.unit.log" "$p.end"
+echo "$testname expected failure recorded, verify reason before implementation"

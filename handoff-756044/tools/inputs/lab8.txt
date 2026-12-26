@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+s=per0008-$1
+shift
+bash inputs/freeze.sh "$s"
+case "$1" in
+ materials) lock=run/aux8;cpu=44,46,48,50;;
+ *) lock=run/exclusive;cpu=60,62,64,66;;
+esac
+flock -w 90 "$lock" taskset -c "$cpu" unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0008.sh "$s" "$@"

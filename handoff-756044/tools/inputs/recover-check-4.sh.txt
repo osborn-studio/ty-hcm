@@ -1,0 +1,43 @@
+set -euo pipefail
+s=per0004-candidate3
+p=logs/$s-gates-lead-20261225-165305
+i=logs/$s-independent-target-independent-20261225-165659
+test "$(cat logs/$s-accept.exit)" = 0
+test "$(cat logs/$s-dsh.exit)" = 0
+cmp logs/$s-manifest logs/$s-entcheck-manifest
+python3 inputs/compare-ent4.py "$s-entcheck"
+python3 inputs/verify-0004.py "$p" >delivery-0004/rechecked-3-main.json
+python3 inputs/verify-0004.py "$i" >delivery-0004/rechecked-3-independent.json
+python3 inputs/audit-added-tests.py "$p" logs/per0003-candidate4-gates-lead-20261225-140546.names.json 0004
+python3 - <<'PY'
+from pathlib import Path as P
+import hashlib,json
+manifest={}
+def edit(f,func):
+ p=P('dev',f);b=p.read_bytes();s=b.decode();out=func(s.replace('\r\n','\n'))
+ assert s.replace('\r\n','\n')!=out
+ nb=(out.replace('\n','\r\n') if b'\r\n' in b else out).encode()
+ manifest[f]=[hashlib.sha256(x).hexdigest() for x in (b,nb)]
+ p.write_bytes(nb)
+def status(no,old,new):
+ edit('plans/756044/tasks/task-list.md',lambda s:''.join(l.replace('| '+old+' |','| '+new+' |') if l.startswith('| '+no+' |')else l for l in s.splitlines(True)))
+import re
+p='logs/per0004-candidate3-gates-lead-20261225-165305'
+i='logs/per0004-candidate3-independent-target-independent-20261225-165659'
+m,d=[json.loads(P('delivery-0004/rechecked-3-'+tag+'.json').read_text()) for tag in ('main','independent')]
+assert m['snapshot']==d['snapshot']=='3c90f0682e3f80f87c13075512737ddecffff1524304dcd512514c2d67849582'
+assert m['tests']==d['tests'] and len(m['tests'])==m['target']['passed']==d['target']['passed']==32
+assert m['migration']['passed']==114 and m['full']['passed']==1661 and m['full']['targets']==9 and m['full']['combos']==120 and m['full']['acceptance']==40
+assert '0 issues.' in P(p+'.lint.log').read_text()
+full=P(p+'.full.log').read_text()
+for test in ('TestPERAcceptanceUpgrade','TestPERBatchStoreInstall','TestPERBatchStoreRepair','TestPER0003RestoredLedger','TestPER0003Restart'):
+ assert full.count('--- PASS: '+test+' (')==1
+for x in (p,i):
+ assert P(x+'.target.log').read_text().count('兼容目录指纹 02edb9c1bf71c5c2be8054f69975d10e5854dd498169ce3bd8430d75d1924a46')==4
+assert len(json.loads(P('delivery-0004/per0004-candidate3-code.json').read_text()))==110
+assert m['full']['sha']=='d169a29bfe321a9e461054644847a6be4512fba0ebfbdd8ea46e0d67f338a55f'
+assert m['full']['packages']==56 and d['target']['passed']==32
+assert 'failed on candidate2 315 rechecked 315 passed 389 missing 0' in P('logs/per0004-candidate3-affected.log').read_text()
+assert P('logs/per0004-candidate3-affected.exit').read_text().strip()=='0'
+print('review',m['full'],d['target'])
+PY

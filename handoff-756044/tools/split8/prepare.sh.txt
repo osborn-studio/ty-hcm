@@ -1,0 +1,36 @@
+#!/bin/bash
+# 仅复制冻结快照，任一源文件改变即停止。每次尝试需独立目录。
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd -P)
+root=$(dirname "$here")
+test "$(hostname)" = TEST_HOST
+cd "$here"
+test "$#" = 3
+label=$1; snapshot=$2; expected=$3
+[[ $label =~ ^[a-z0-9-]{1,12}$ && $snapshot =~ ^per[0-9]{4}-[a-z0-9-]+$ && $expected =~ ^[0-9a-f]{64}$ ]]
+orig=$root/run/$snapshot
+test -d "$orig" && test ! -L "$orig"
+test "$(realpath "$orig")" = "$orig"
+test -z "$(find "$orig" ! -type f ! -type d -print -quit)"
+mkdir "$label"
+cd "$label"
+trap 'echo $? > "$here/$label/prepare.exit"' EXIT
+printf '%s\n' "$snapshot" "$expected" > source
+date +%s.%N > prepstart
+cp "$root/logs/$snapshot-manifest" manifest
+echo "$expected  manifest" | sha256sum -c --quiet
+(cd "$orig"; find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) > original.start
+cmp manifest original.start
+mkdir discover
+cp -a "$orig" discover/src
+# 冻结依赖只复制一次，绝不向主工程的 module/build 缓存写入。
+if [[ ! -d $here/deps ]]; then
+ mkdir "$here/deps.stage"
+ cp -a --reflink=auto "$root/run/mod/." "$here/deps.stage/"
+ mv -T "$here/deps.stage" "$here/deps"
+fi
+cd discover
+taskset -c 0-23 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin /bin/bash "$here/discover.sh"
+cd ..
+date +%s.%N > prepend

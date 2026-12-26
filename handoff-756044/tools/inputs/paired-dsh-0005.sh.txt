@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd ~/PROJECT_ROOT
+umask 077
+origin=$1
+[[ "$origin" =~ ^per0005-candidate[0-9]+$ ]]
+s=$origin-independent
+[[ $2 =~ ^[0-9a-f]{64}$ ]]
+echo "$2  logs/$origin-manifest"|sha256sum -c -
+test ! -e run/$s
+cp -a run/$origin run/$s
+cp logs/$origin-manifest logs/$s-manifest
+(cd run/$s;sha256sum -c --quiet ../../logs/$s-manifest; sha256sum AGENTS.md .harness/manifest.json .harness/constraints/{GLOBAL,CODING,CODE_REVIEW,TECH_STACK}.md .harness/skills/module-dev-lifecycle/SKILL.md;grep -E '^# |^- \[ |^go test .*\-run' plans/756044/tasks/0005-756044-task.md)
+flock -n run/independent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0005.sh "$s" target independent
+b=$(ls logs/$s-target-independent-*.start)
+b=${b%.start}
+python3 inputs/verify-0005.py "$b" | tee "$b.summary.json"
+grep -E '^--- PASS: TestPER0005' "$b.target.log"
+sha256sum "$b.start" "$b.end"

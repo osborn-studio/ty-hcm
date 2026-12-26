@@ -1,0 +1,98 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root=$PWD
+export PATH="$root/tools/go/bin:$root/tools/usr/bin:$root/tools:/usr/lib/postgresql/17/bin:/usr/bin:/bin" HOME="$root/run" GOMODCACHE="$root/run/mod" GOPATH="$root/run/gopath" GOCACHE="$root/run/cache" GOTOOLCHAIN=local GOMAXPROCS=4 GOFLAGS=-p=2 GOEXPERIMENT=jsonv2 GOWORK=off GOENV=off GOTELEMETRY=off TMPDIR="$root/run/tmp" GOPROXY=off GOMEMLIMIT=6GiB
+export LC_ALL=C.UTF-8 TZ=Asia/Shanghai POWERSHELL_TELEMETRY_OPTOUT=1 POWERSHELL_UPDATECHECK=Off
+snapshot=$1
+stage=$2
+lane=${3:-lead}
+[[ $lane == lead || $lane == independent ]]
+[[ "$snapshot" =~ ^[a-zA-Z0-9-]+$ && "$stage" =~ ^[a-zA-Z0-9-]+$ ]]
+src="$root/run/$snapshot"
+base="$root/logs/$snapshot-$stage-$lane-$(date +%Y%m%d-%H%M%S)"
+db="$root/pg/$snapshot-$lane"
+port=55488
+[[ $lane == lead ]] || port=55647
+[[ $(id -u) -ne 0 ]]
+[[ $(ip -o link show | cut -d: -f2 | tr -d " ") == lo ]]
+ip link set lo up
+[[ $(ip -br a |wc -l) == 1 ]]
+[[ $(go version) == "go version go1.25.7 linux/amd64" ]]
+[[ $(go env GOEXPERIMENT) == jsonv2 ]]
+[[ $(pg_ctl --version) == *"17.11"* ]]
+[[ -d $src/src/backend ]]
+manifest(){ (cd "$src";find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum); }
+manifest > "$base.start"
+cmp "$base.start" "$root/logs/$snapshot-manifest"
+echo "$base"
+{
+date -Iseconds;go version;go env GOEXPERIMENT CGO_ENABLED GOFLAGS GOWORK
+for x in pg_ctl pg_dump pg_restore psql;do "$x" --version;done
+golangci-lint version;make --version|sed -n '1p';ip -br address;sha256sum "$base.start"
+} > "$base.env"
+live=0
+finish(){
+ local ret=$?
+ trap - EXIT
+ set +e
+ if [[ $live == 1 ]];then
+  psql -XwAt -d plat_test -c "select count(*) from pg_namespace where nspname like 'plat_%' or nspname like 'hcm_test_%'" > "$base.schemas" || ret=90
+  [[ $(cat "$base.schemas") == 0 ]] || ret=91
+  pg_ctl -D "$db" stop -m smart -t 80 -w > "$base.stop" 2>&1 || ret=92
+  pg_controldata "$db" | grep 'Database cluster state' >> "$base.stop"
+ fi
+ manifest > "$base.end"
+ cmp "$base.start" "$base.end" || ret=93
+ date -Iseconds >> "$base.env"
+ echo "$ret" > "$base.exit"
+ echo "wrapper=$ret"
+ exit "$ret"
+}
+trap finish EXIT
+if [[ ! -e "$db" ]];then
+ head -c32 /dev/urandom | od -An -tx1|tr -d ' \n' > "$root/pg/$snapshot-$lane.pass"
+ initdb -U perlab -D "$db" -A scram-sha-256 --pwfile="$root/pg/$snapshot-$lane.pass" -E UTF8 --locale=C > "$base.init"
+fi
+export PGHOST=127.0.0.1 PGPORT=$port PGUSER=perlab PGPASSWORD="$(cat "$root/pg/$snapshot-$lane.pass")"
+pg_ctl -D "$db" -l "$base.pg" -o "-k $root/pg -h 127.0.0.1 -p $port -c shared_buffers=32MB -c log_min_error_statement=panic -c log_statement=none -c log_parameter_max_length_on_error=0" start -w > "$base.startdb"
+live=1
+[[ "$(psql -XwAt -d postgres -c 'show data_directory')" == "$db" ]]
+[[ $(psql -XwAt -d postgres -c "select 1 from pg_database where datname='plat_test'") == 1 ]] || createdb -w plat_test
+psql -XwAt -d plat_test -c "select current_database(),inet_server_port(),pg_is_in_recovery(),current_setting('fsync'),current_setting('full_page_writes'),current_setting('synchronous_commit'),count(*) from pg_namespace where nspname like 'plat_%' or nspname like 'hcm_test_%'" > "$base.identity"
+[[ $(cat "$base.identity") == "plat_test|$port|f|on|on|on|0" ]]
+export PLAT_TEST_DSN="${ISOLATED_TEST_DSN}"
+
+cd "$src/src/backend"
+run(){
+ local name=$1 code=0
+ shift
+ local log="$base.$name.log"
+ printf '%q ' "$@" >> "$base.cmd";echo >> "$base.cmd"
+ (unset PGPASSWORD PGHOST PGPORT PGUSER; "$@") > "$log" 2>&1 || code=$?
+ echo "$code" > "$log.exit"
+ echo "$name exit=$code pass=$(grep -c '^--- PASS:' "$log" || :) fail=$(grep -c -E '^\s*--- FAIL:' "$log" || :) skip=$(grep -c -E '^\s*--- SKIP:' "$log" || :)"
+ sha256sum "$log" >> "$base.sums"
+ if [[ $2 == test ]];then
+  grep -q '^--- PASS:' "$log" || return 94
+  ! grep -qE '^\s*--- (SKIP|FAIL):' "$log" || return 95
+ fi
+ return "$code"
+}
+common=(go test -mod=readonly -count=1 -v -timeout=30m)
+i=./app/admin/service/internal
+migration(){ run migration go test -mod=readonly -v -count=1 -timeout=30m "$i/data/migrations"; }
+target(){ run target "${common[@]}" -run '^TestPER0003' "$i/..."; }
+case "$stage" in
+ baseline) migration;;
+ fast) run fast "${common[@]}" -run "^TestPER0003" "$i/data/migrations" "$i/localdb" "$i/reconcile";;
+ red|target) target;;
+ gates)
+ target
+ migration
+ run build go build -mod=readonly ./...
+ run vet go vet -mod=readonly ./...
+ run lint make lint
+ run full go test -mod=readonly -count=1 -v -timeout=150m ./...;;
+ *) exit 97;;
+esac

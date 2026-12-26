@@ -1,0 +1,109 @@
+"""只读核名。未来版本的新项目必须另有同快照定向日志佐证。"""
+import sys, json, re, hashlib, collections
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p, gate as g
+from gate import need
+
+TARGETS="""TestOrgUXIsolationSample TestPERAccessAutomationTarget TestOrgUXIsolationValidateTarget TestOrgUXIsolationErrorsHideCredentials TestCutoverRehearsal TestRoleMigration TestRoleMigrationDrift TestDirectBoundary TestPERAcceptanceRoutes""".split()
+
+def baseline():
+    stem=str(p.FULL).removesuffix('full.log')
+    path=lambda key:P(stem+key)
+    for key in ('start','end'):
+        g.digestEqual(p.digest(path(key)),p.SNAP)
+    for key in ('exit','schemas'):
+        g.exitZero(path(key).read_bytes())
+    need('shut down' in path('stop').read_text() and p.SHA in path('sums').read_text(),'BASELINE_EVIDENCE')
+    return g.readLog(p.FULL,p.SHA)
+
+def checks(home,suite,plan):
+    tops={k:[n for n,e in g.validate(v).items() if e.depth==0] for k,v in suite.tested.items()}
+    tops.update({k:[] for k in suite.bare})
+    need({k:sorted(v) for k,v in tops.items()}=={k:sorted(v) for k,v in plan['names'].items()},'NOT_DISCOVERED')
+    names=sum(tops.values(),[])
+    need(all(names.count(t)==1 for t in TARGETS),'NINE_REQUIRED')
+    srv=g.validate(suite.tested[g.SERVER])
+    combos=[tuple(n.split('/')[1:]) for n,e in srv.items() if e.depth==2 and n.startswith('TestPER0001InventoryModes/')]
+    need(len(combos)==len(set(combos))==120 and sorted(collections.Counter(a for a,b in combos).values())==[40]*3,'COMBINATIONS')
+    paths=[n.split('/',1)[1] for n,e in srv.items() if e.depth==1 and n.startswith('TestPERAcceptanceRoutes/')]
+    source=home/'discover/src/src/backend/api/gen/go/admin/service/v1/i_enterprise_personnel_http.pb.go'
+    routes=re.findall(r'r\.(?:GET|POST)\("/admin/v1/enterprise-personnel/([^"]+)"',source.read_text())
+    need(sorted(paths)==sorted(routes) and len(set(paths))==40,'PATHS')
+    card=(home/'source').read_text().splitlines()[0][3:7]
+    prefix='TestPER'+card
+    root=home/'discover/src/src/backend/app/admin/service/internal'
+    declared=sorted(n for f in root.rglob('*_test.go') for n in re.findall(r'(?m)^func ('+prefix+r'\w+)\(',f.read_text()))
+    need(declared and sorted(n for n in names if n.startswith(prefix))==declared and len(set(declared))==len(declared),'CARD_TESTS')
+    children=sum(len(g.validate(v)) for v in suite.tested.values())-len(names)
+    if plan['manifest']==p.SNAP:
+        need((len(tops),len(names),children,len(declared))==(170,1724,1827,15),'COUNT')
+    return dict(top=len(names),children=children,total=len(names)+children,tested=len(suite.tested),bare=len(suite.bare),
+                required=TARGETS,combos=len(combos),paths=len(paths),cardTests=declared,serverTop=len(tops[g.SERVER]),
+                serverChildren=len(srv)-len(tops[g.SERVER]),coverage=g.coverage(suite))
+
+# 仅定向证据允许 Go 原生的无匹配包三行。全量解析从不调用这个过滤器。
+def targeted(log,sha,home):
+    snapshot,snapsha=(home/'source').read_text().splitlines()
+    need(log.parent.resolve()==p.BASE/'logs' and log.name.startswith(snapshot+'-') and log.name.endswith('.target.log') and not log.is_symlink(),'TARGET_LOCATION')
+    stem=str(log).removesuffix('target.log')
+    g.digestEqual(p.digest(P(stem+'start')),snapsha)
+    g.exitZero(P(str(log)+'.exit').read_bytes())
+    digest=hashlib.sha256()
+    with log.open('rb') as f:
+        seq=iter(g.stream(f,digest))
+        lines=[]
+        for line in seq:
+            if line=='testing: warning: no tests to run':
+                need(next(seq)=='PASS' and re.fullmatch(r'ok\s+[A-Za-z0-9._/-]+\s+\d+\.\d+s \[no tests to run\]',next(seq)),'TARGET_FORMAT')
+            else:
+                lines.append(line)
+    g.digestEqual(digest.hexdigest(),sha)
+    return g.parse(lines)
+
+# 前卡全名不准减少。新增父项与子项必须匹配同版独立定向证据。
+def expected(home,plan,prior):
+    ref=baseline()
+    if plan['manifest']==p.SNAP:
+        need(not prior,'ONLY_EXACT_BASELINE')
+        return ref
+    need(len(prior)==4,'PRIOR_AND_TARGET_REQUIRED')
+    label,sha,target,target_sha=prior
+    past=p.caseDir(label)
+    need(home!=past,'SELF_REFERENCE')
+    oldcard=int((past/'source').read_text().splitlines()[0][3:7])
+    card=int((home/'source').read_text().splitlines()[0][3:7])
+    need(oldcard+1==card,'PREVIOUS_CARD')
+    g.digestEqual(p.digest(past/'report.json'),sha)
+    report=json.loads((past/'report.json').read_text())
+    need(report['result']=='EXACT' and report['snapshot']==p.digest(past/'manifest'),'PRIOR_FAILED')
+    previous=[g.readLog(past/key/'full.log',report['lanes'][key]['sha256']) for key in p.CONFIG]
+    entries=dict(previous[0].tested)
+    entries[g.SERVER]=g.Part(tuple(e for s in previous[1:] for e in s.tested[g.SERVER].events),None)
+    old=g.Suite(entries.copy(),previous[0].bare)
+    g.digestEqual(g.coverage(old),report['counts']['coverage'])
+    add=targeted(P(target).absolute(),target_sha,home)
+    for pkg,part in add.tested.items():
+        oldrows=g.validate(entries[pkg]) if pkg in entries else {}
+        newrows=g.validate(part)
+        overlap=set(newrows)&set(oldrows)
+        need(all(newrows[n].depth==oldrows[n].depth for n in overlap),'CHANGED_DEPTH')
+        newtops={n for n,e in newrows.items() if not e.depth and n not in oldrows}
+        need(all(n.startswith('TestPER%04d'%card) for n in newtops),'UNEXPECTED_NEW_TOP')
+        need(all(n in oldrows or n.split('/',1)[0] in newtops for n in newrows),'UNEXPECTED_NEW_CHILD')
+        extra=tuple(e for e in part.events if e.name.split('/',1)[0] in newtops)
+        if extra:
+            prior_events=entries[pkg].events if pkg in entries else ()
+            entries[pkg]=g.Part(prior_events+extra,None)
+    bare=frozenset(k for k,v in plan['names'].items() if not v)
+    need(old.bare<=bare|entries.keys(),'LOST_BARE_PACKAGE')
+    return g.Suite(entries,bare)
+
+def write_names(file,suite,owner):
+    with file.open('x',encoding='utf-8') as out:
+        print('package\tfull_name\tdepth\trun\tpass\tseconds\tlane',file=out)
+        for pkg in sorted(suite.tested):
+            for name,e in sorted(g.validate(suite.tested[pkg]).items()):
+                print(pkg,name,e.depth,1,1,e.seconds,owner(pkg,name.split('/',1)[0]),sep='\t',file=out)
+        for pkg in sorted(suite.bare):
+            print(pkg,'','-',0,0,'',owner(pkg,''),sep='\t',file=out)

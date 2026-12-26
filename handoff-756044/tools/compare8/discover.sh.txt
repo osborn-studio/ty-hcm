@@ -1,0 +1,12 @@
+#!/bin/bash
+# 当前版本先行发现，-list 不执行用例，不连接任何专库。
+source "$(dirname "$0")/env.sh"
+manifest src > first
+cmp first ../manifest
+cd src/src/backend
+go list -mod=readonly -f '{{.ImportPath}} {{.Dir}} {{join .TestGoFiles ","}} {{join .XTestGoFiles ","}}' ./... > "$job/package-list" 2>"$job/list.errors"
+go test -mod=readonly -count=1 -timeout=150m -list=. ./... > "$job/discovered.log" 2>"$job/discover.errors"
+cd "$job"
+manifest src > last
+cmp last ../manifest
+sha256sum -c --quiet "$here/tools.sha256"

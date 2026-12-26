@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+s=per0009-$1
+shift
+bash inputs/freeze.sh "$s"
+case "$1" in
+ gen)
+  flock -w 90 run/ent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/ent-0009.sh "$s"
+  python3 inputs/sync-ent9.py "$s"
+  exit 0;;
+ onboard) lock=run/aux9;cpu=44,46,48,50;;
+ *) lock=run/exclusive;cpu=60,62,64,66;;
+esac
+flock -w 90 "$lock" taskset -c "$cpu" unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0009.sh "$s" "$@"

@@ -1,0 +1,68 @@
+// 旧名册与永久号主、现行主号和受理序的只读集合对账。
+package migrations
+
+import (
+	"context"
+	"database/sql"
+)
+
+// staffGapsQuery8 仅读取稳定键和受理序，不读取名册原文或实名资料。
+const staffGapsQuery8 = `WITH roots AS (
+ -- 永久人员根保留历史键，合并后只解析当前根。
+ SELECT tenant_id,id,person_key,coalesce(canonical_id,id) AS root_id
+ FROM hcm_per_person WHERE tenant_id=$1
+), matched AS (
+ -- 同号必须同公司且原册与号主的当前根一致，历史冲突不自动推断。
+ SELECT l.id AS line_id,o.id AS owner_id,o.company_key,op.root_id
+ FROM hcm_per_import_line l
+ JOIN hcm_per_staff_owner o ON o.tenant_id=l.tenant_id
+  AND o.company_key=l.company_key AND o.staff_no=l.staff_no
+ JOIN roots rp ON rp.tenant_id=l.tenant_id AND rp.person_key=l.subject_key
+ JOIN roots op ON op.tenant_id=o.tenant_id AND op.person_key=o.subject_key
+ WHERE l.tenant_id=$1 AND l.staff_no IS NOT NULL AND rp.root_id=op.root_id
+), use_gaps AS (
+ -- 每个已核号主必须有指向当前根的未替代工作主号或公司主号。
+ SELECT m.line_id FROM matched m WHERE NOT EXISTS (
+  SELECT 1 FROM hcm_per_staff_use u WHERE u.tenant_id=$1
+   AND u.owner_id=m.owner_id AND u.company_key=m.company_key AND u.person_id=m.root_id
+   AND u.role IN ('WORK','COMPANY') AND u.replaced_by IS NULL
+ )
+), accept_gaps AS (
+ -- 原册号主必须有本公司的已用受理记录，可选旧单号不作为猜测依据。
+ SELECT m.line_id FROM matched m WHERE NOT EXISTS (
+  SELECT 1 FROM hcm_per_number_hold h JOIN hcm_per_series s
+   ON s.tenant_id=h.tenant_id AND s.id=h.series_id AND s.company_key=m.company_key
+  WHERE h.tenant_id=$1 AND h.owner_id=m.owner_id AND h.state='USED'
+ )
+), ordered AS (
+ -- 真实受理时刻和唯一受理号共同决定次序，重复受理号也须隔离。
+ SELECT h.id,h.series_id,h.accept_seq,
+  row_number() OVER(PARTITION BY h.series_id ORDER BY h.accepted_at,h.accept_no,h.id) AS expected_seq,
+  count(*) OVER(PARTITION BY h.series_id,h.accept_no) AS same_no
+ FROM hcm_per_number_hold h WHERE h.tenant_id=$1
+), accept_conflicts AS (
+ SELECT id FROM ordered WHERE accept_seq<>expected_seq OR same_no>1
+)
+SELECT
+ (SELECT count(*) FROM hcm_per_import_line WHERE tenant_id=$1 AND staff_no IS NULL),
+ (SELECT count(*) FROM hcm_per_import_line l WHERE l.tenant_id=$1 AND l.staff_no IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM matched m WHERE m.line_id=l.id)),
+ (SELECT count(*) FROM use_gaps),
+ (SELECT count(*) FROM accept_gaps)+(SELECT count(*) FROM accept_conflicts)`
+
+// staffGaps8 在一次事务内按企业返回非零差异，不提交或修改任何数据。
+func staffGaps8(ctx context.Context, tx *sql.Tx, tenant int64) (map[string]int64, error) {
+	var roster, owner, use, accept int64
+	err := tx.QueryRowContext(ctx, staffGapsQuery8, tenant).Scan(&roster, &owner, &use, &accept)
+	if err != nil {
+		return nil, err
+	}
+	gaps := make(map[string]int64)
+	// 仅返回实际缺项或冲突，空企业自然得到空集合。
+	for key, count := range map[string]int64{"ROSTER": roster, "STAFF_OWNER": owner, "STAFF_USE": use, "ACCEPT_ORDER": accept} {
+		if count > 0 {
+			gaps[key] = count
+		}
+	}
+	return gaps, nil
+}

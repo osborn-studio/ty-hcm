@@ -1,0 +1,72 @@
+from pathlib import Path as P
+import hashlib,json,subprocess as sp,re,sys
+card='0005'
+snap=sys.argv[1]
+assert re.fullmatch('per0005-candidate[0-9]+',snap)
+def h(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def path(p): return P('logs/'+snap+'-'+p)
+def locate(s):
+ a=list(P('logs').glob(snap+'-'+s+'-*.start'))
+ assert len(a)==1
+ return str(a[0])[:-6]
+def fingerprint(name):return {k[2:]:v for v,k in (l.split('  ',1) for l in P('logs/'+name+'-manifest').read_text().splitlines())}
+def run(*args):return sp.check_output(args).decode()
+p=locate('gates-lead')
+i=locate('independent-target-independent')
+for key in ('accept','launch','dsh'):
+ assert path(key+'.exit').read_text().strip()=='0',key
+assert path('entcheck-ent.exit').read_text().strip()=='0'
+assert path('entcheck-manifest').read_bytes()==path('manifest').read_bytes()
+print(run('python3','inputs/compare-ent5.py',snap+'-entcheck').strip())
+base='logs/per0004-candidate3-gates-lead-20261225-165305.names.json'
+def review(lane):
+ a=json.loads(run('python3','inputs/verify-0005.py',lane))
+ assert a==json.loads(P(lane+'.summary.json').read_text())
+ assert a['snapshot']==h(path('manifest'))
+ return a
+m,d=review(p),review(i)
+assert m['tests']==d['tests'] and len(m['tests'])==m['target']['passed']==d['target']['passed']==16
+assert m['migration']['passed']==129 and m['full']['passed']==1677 and m['full']['targets']==9 and m['full']['combos']==120 and m['full']['acceptance']==40
+assert '0 issues.' in P(p+'.lint.log').read_text()
+assert m['full']['packages']==56
+a=json.loads(run('python3','inputs/audit-added-tests.py',p,base,'0005'))
+assert a['previous']==1661 and a['current']==1677 and a['missing']==0 and a['sha256']==m['full']['sha']
+for stage in ('migration','full'):
+ s=P(p+'.'+stage+'.log').read_text()
+ for t in ['TestPERBatchStoreInstall','TestPERBatchStoreRepair','TestPERAcceptanceUpgrade','TestPER0004Upgrade','TestPER0004SQLiteDefaults','TestPER0004RepeatedCatalog','TestPER0005LegacyFiles','TestPER0005UploadCommand','TestPER0005ViewProof','TestPER0005OwnerContinuity','TestPER0005Part','TestPER0005Uses']:
+  assert s.count('--- PASS: '+t+' (')==1,t
+ assert s.count('兼容目录指纹 acb8726276aa204876e9e7d218228fcf4f098adb5f02315f4683b5085226d17c')==4
+old=fingerprint('dev-55afc7c')
+curr=fingerprint(snap)
+actual={p.relative_to('dev').as_posix():h(p) for p in P('dev').rglob('*') if p.is_file()}
+assert actual==curr and old.keys()<=curr.keys()
+codes=json.loads(P('delivery-0005/'+snap+'-code.json').read_text())
+assert {k:[old.get(k),v] for k,v in curr.items() if old.get(k)!=v and k.startswith('src/backend/')}==codes
+assert len(codes)==133
+assert sum('/data/ent/' in k and '/schema/' not in k for k in codes)==106
+print('evidence',snap,m['snapshot'],a)
+if sys.argv[2]!='close':sys.exit(0)
+def edit(name,transform):
+ f=P('dev/plans/756044/tasks',name)
+ data=f.read_bytes()
+ src=data.decode().replace('\r\n','\n')
+ dest=transform(src)
+ assert dest!=src
+ f.write_bytes((dest.replace('\n','\r\n') if b'\r\n' in data else dest).encode())
+note=f"""
+## 隔离验收记录
+
+- 以 55afc7c 为基线。旧迁移 114 项、上传、重启、导出和切片入口 5 项先行通过。分块、用途和逐列检查 red1～3 先因缺表或缺列失败。两个企业的合成数据只在相应作用域参与盘点，同一企业两人四个版本保留五份用途，重复序号、对象键和用途均按 23505 拒绝。按主体和到期队列核验真实索引、部分谓词与完整键序。
+- probe4 与 red4 揭示旧清单、旧库构造和新目录尚未核准。保留原 20 表和开户 9 表，另逐名核对 14 表。0004 冻结指纹 02edb9c1，升级及重复安装后与两份全新模式一致为 acb87262，0010 原指纹仍保留。升级前后核对物理行、签发文件、切片的摘要和引用，受理组、批次完成态及版本不变。red5 证实新增资料未进入账实比对，修正后仅改变有新事实的企业。
+- red6～14 在隔离试装中先发现区间、载体、导入来源、公司策略、密文归属、关联保护、查阅凭据、主体变化及上传命令没有按预期拒绝。各轮证据保留在项目外 logs/per0005-*。核实 23P01、23514、23503 及 23505，原拒绝条件保留，最后的跨账命令由正式定向与独验共同复验。
+- Codex 编写模型、试装 SQL、账实比对和测试，整合后独立复核。Kimi 审旧批次及资料归属，ZCode 审企业与账套前缀、特殊索引及安装边界。DeepSeek 同版独测。TEST_HOST 候选 {snap}，清单 `{m['snapshot']}`，主验 `{p}`，独测 `{i}`。Go 1.25.7、jsonv2，两个独立回环 PostgreSQL 17 合成库，55488 与 55647 均已正常关闭、剩余测试模式 0。首末清单一致。
+- 首候选同版双库 15、迁移 129、构建和 vet 通过，lint 报 QF1003 退出 2，未启动全测，失败记录保留在项目外 logs/per0005-candidate1-*。第二候选仅将目录指纹的条件分支改为 switch，断言未改。第二候选 7082e787 全量 1675/1676，Go 退出 1，封装退出 95，证据 logs/per0005-candidate2-*。导入确认的错误追踪号因随机字符组合触发敏感标记检查。red15 首次验证编码失败，改为 160 位随机值的小写十六进制表示。green15 单独回归全部 20 项安全日志、编码及 40 个入口。原敏感扫描、拒绝体和同号断言保留。
+- 新增和变更 27 份手写文件、106 份生成文件。make ent 复核无内容差异。按本卡命令两库各 16/16，迁移 129/129，构建、vet、lint 无错误，完整回归 56 包 1677/1677，旧 1661 项逐包逐名保留，9 指定、120 组合与 40 身份齐全，无失败、无跳过，全程正式命令退出 0。全测日志 SHA256 `{m['full']['sha']}`。
+- 核对 PRD 和设计，追踪号仍符合原字符串契约，接口字段不变。per_material_references.sql 只由测试加载，依照设计 15.2、15.9 在 0009 与其他组统一安装，暂不开放新写。后续跟进表、原件查阅授权、密钥和备份复清仍按各自卡验收。未使用真实人事数据、外部通知或生产服务。
+"""
+def close(s):
+ assert s.count('任务进行中')==1 and s.count('- [ ]')==3
+ return s.replace('任务进行中','任务已完成').replace('- [ ]','- [x]')+note
+edit('0005-756044-task.md',close)
+edit('task-list.md',lambda s:''.join(l.replace('| 进行中 |','| 已完成 |') if l.startswith('| 0005 |') else l for l in s.splitlines(True)))
+

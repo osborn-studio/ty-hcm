@@ -1,0 +1,14 @@
+set -euo pipefail
+umask 077
+root=$PWD
+e=src/backend/app/admin/service/internal/data/ent/schema
+sed -i 's/num_nonnulls(task_id, review_id) = 1/(task_id IS NULL) <> (review_id IS NULL)/' dev/$e/hcm_per_review.go
+bash inputs/freeze.sh per0004-gen14
+flock -n run/ent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/ent-0004.sh per0004-gen14
+python3 inputs/sync-ent4.py per0004-gen14
+bash inputs/freeze.sh per0004-sqlite14
+for part in accountdirectory data/migrations; do
+ if [[ $part == accountdirectory ]];then snap=per0004-sqlite14; pattern='^TestScheduledDirectory$';else snap=per0004-postgres14; pattern='^TestPER0004(LogicalReferences|RepeatedCatalog|Upgrade|ModelColumns|PoolTarget|ReviewPool|LedgerDefaults)$';fi
+ flock -n run/independent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0004.sh "$snap" unit independent "$pattern" "$part" || echo wrapper=$?
+ if [[ "$part" == accountdirectory ]];then bash inputs/freeze.sh per0004-postgres14; fi
+done
