@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -17,7 +18,7 @@ func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest
 	if in.GetTarget() == nil || !validKey(in.RequestId) {
 		return nil, roles.ErrInvalid
 	}
-	return rosterWork(ctx, s, true, func(x *rosterSession) (*api.PersonnelRosterItem, error) {
+	return rosterTransaction(ctx, s, personnelCommand, func(x *rosterSession) (*api.PersonnelRosterItem, error) {
 		if err := x.load(s, in.Target.Query); err != nil {
 			return nil, err
 		}
@@ -46,12 +47,12 @@ func (x *rosterSession) saveNote(in *api.PersonnelNoteRequest, line *rosterLine)
 	if err != nil {
 		return nil, roles.ErrInvalid
 	}
-	obj := fmt.Sprintf("PERSON:%d", line.person.ID)
 	// 本人、原内容和原目标须一致。
-	req := x.request("PER_NOTE", in.RequestId, obj, in)
+	req := x.request("PER_NOTE", in.RequestId, fmt.Sprintf("PERSON:%d", line.person.ID), in)
+	req.ActionCode, req.ActorKey = "PER_NOTE", x.personnelActor(x.binding)
 	prior, err := x.prior(req)
 	if err != nil {
-		return nil, roles.ErrConflict
+		return nil, err
 	}
 	if prior != nil {
 		return line.output, nil
@@ -64,6 +65,10 @@ func (x *rosterSession) saveNote(in *api.PersonnelNoteRequest, line *rosterLine)
 
 // applyNote 由领域补丁判断明确清空、保留和非法占位值。
 func (x *rosterSession) applyNote(req flow.Request, in *api.PersonnelNoteRequest, line *rosterLine, id int64) (*api.PersonnelRosterItem, error) {
+	// 原查询只能用于取键，锁内重核人员版本与归并状态。
+	if err := checkPersonnelLock(data.LockPERPerson(x.ctx, x.Tx, line.person)); err != nil {
+		return nil, err
+	}
 	write := perstore.RosterNote{Tenant: x.access.q.Tenant, PersonID: line.person.ID, Version: id, Mask: in.UpdateMask, Now: x.Now, Writable: true,
 		Patch: per.NotePatch{Value: in.Note, Clear: in.Clear, Confirm: in.Confirm}}
 	row, err := write.Save(x.ctx, x.Tx, line.person)

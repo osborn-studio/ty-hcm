@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -20,8 +21,9 @@ type Workflow struct {
 
 // workSession 所有候选人和个人权限均取自同一事务。
 type workSession struct {
-	subject     identity.Actor // 已登录的目录身份
-	leaderCodes []string       // 只供已核验的负责人调整使用
+	command     *perstore.Command // 仅已接入人事受理保护的命令使用。
+	subject     identity.Actor    // 已登录的目录身份
+	leaderCodes []string          // 只供已核验的负责人调整使用
 	roles.Editor
 	delegates     []flow.Delegation     // 真实已批委托
 	delegationIDs map[string]int64      // 委托原件索引

@@ -21,6 +21,7 @@ import (
 
 // rosterSession 只在本次操作有效，身份和选账均由平台提供。
 type rosterSession struct {
+	binding      int64                 // 当前自然人绑定代次，受理域只使用本次复核结果。
 	visibleLoans map[string]bool       // 只在全部筛选和授权通过后核验父段
 	shares       []orgfacts.Assignment // 正式任职的获权交集
 	withholdFTE  bool                  // 不公开缺少任一字段权的汇总
@@ -76,24 +77,18 @@ func (s SelfAccess) Roster(ctx context.Context, q *api.PersonnelRosterQuery, t *
 
 // rosterWork 企业共享读和排他写均须重验选账并安全提交。
 func rosterWork[T any](ctx context.Context, s SelfAccess, write bool, run func(*rosterSession) (*T, error)) (*T, error) {
-	a := s.User
-	if !a.ContextCurrent() || a.MembershipID == 0 || !a.SelectionEnabled {
-		return nil, roles.ErrForbidden
+	mode := personnelReadOnly
+	if write {
+		mode = personnelWrite
 	}
-	actor := roles.Actor{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, BookID: a.BookID, Choice: a.Choice, SelectionEnabled: true}
-	var out *T
-	// 复用工作流的企业锁、授权版本和受理事务。
-	op := roles.AccountOperation{Write: write}
-	op.Run = func(ctx context.Context, tx *ent.Tx, v roles.AccountSnapshot) error {
-		w := &workSession{ctx: ctx, subject: a, Editor: roles.Editor{Tx: tx, Actor: actor, AccountSnapshot: v}}
-		var err error
-		out, err = run(&rosterSession{workSession: w, rows: map[string]*rosterLine{}, stores: map[string]bool{}})
-		return err
-	}
-	if err := s.Store.WithWork(ctx, actor, op); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return rosterTransaction(ctx, s, mode, run)
+}
+
+// rosterTransaction 每次办理都按当前快照重建可见行和门店。
+func rosterTransaction[T any](ctx context.Context, s SelfAccess, mode personnelMode, run func(*rosterSession) (*T, error)) (*T, error) {
+	return personnelWork(ctx, s, mode, func(w *workSession) (*T, error) {
+		return run(&rosterSession{workSession: w, rows: map[string]*rosterLine{}, stores: map[string]bool{}})
+	})
 }
 
 // load 重新加载获权事实后才能判断快照是否可用。
@@ -135,6 +130,7 @@ func (x *rosterSession) principal() error {
 	}
 	// 数据库返回顺序不能改变快照。
 	slices.Sort(proofs)
+	x.binding = id
 	x.identity = rosterSeal("actor", a.TenantID, a.BookID, a.MembershipID, a.UserID, a.Epoch, a.Choice.Revision(), id, r.q.Actor, r.q.Date, x.Guard, r.cat.Version, proofs)
 	return nil
 }

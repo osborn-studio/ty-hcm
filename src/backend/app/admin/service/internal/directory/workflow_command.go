@@ -22,11 +22,15 @@ func (x *workSession) prior(q flow.Request) (*ent.HcmCommand, error) {
 	}
 	c, err := x.Tx.HcmCommand.Query().Where(hcmcommand.TenantID(int64(q.TenantID)), hcmcommand.BookID(q.BookID), hcmcommand.ActorKey(q.ActorKey),
 		hcmcommand.ActionCode(q.ActionCode), hcmcommand.RequestKey(q.RequestKey)).Only(x.ctx)
-	if ent.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
+	if err != nil && !ent.IsNotFound(err) {
 		return nil, err
+	}
+	// 提交未明时查空也不能当作首次受理。
+	if x.command != nil {
+		return c, entryEditError(x.command.Prior(q, c))
+	}
+	if c == nil {
+		return nil, nil
 	}
 	saved := q
 	saved.Digest, saved.ObjectKey = c.RequestDigest, c.ObjectKey
