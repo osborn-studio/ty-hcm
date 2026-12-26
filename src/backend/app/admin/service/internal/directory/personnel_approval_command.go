@@ -18,13 +18,25 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if err != nil || fmt.Sprint(id) != q.CaseId {
 		return nil, ErrInvalid
 	}
+	// 接手只变更办理记录，不执行审批的换人重开逻辑。
+	if q.Action == "TAKEOVER" {
+		return w.takeover(ctx, id, q, write)
+	}
+	// 其他动作不能夹带接手对象。
+	if q.TakeoverMemberId != 0 {
+		return nil, ErrInvalid
+	}
 	if q.ExecutionVersion != "" {
 		if !executionAction(q, write) {
 			return nil, ErrInvalid
 		}
 		return w.executionEntry(ctx, id, q, write)
 	}
-	// 执行以外的动作保持原审批边界。
+	return w.standardApproval(ctx, id, q, write)
+}
+
+// standardApproval 执行以外的动作保持原审批边界。
+func (w Workflow) standardApproval(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	if !validApproval(q, write) {
 		return nil, ErrInvalid
 	}
@@ -118,7 +130,7 @@ func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.R
 
 // replayed 受理重试只回执获权结果，绝不重复派单。
 func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
-	if t.Value.Owner == workActor(t.me) && t.permit(t.me, "entry", "submit", "DRAFT") {
+	if t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT") {
 		return t.receipt(), nil
 	}
 	if t.canAct(q.Action) {
@@ -156,7 +168,16 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err = t.persistMove(move, q); err != nil {
 		return nil, err
 	}
-	if err = t.logApproval(req, before); err != nil {
+	return t.finishApproval(req, before)
+}
+
+// finishApproval 原事件和新办理进度同事务落账。
+func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.logApproval(req, before); err != nil {
+		return nil, err
+	}
+	// 冻结旧意见后，同事务切换已经登记的原单。
+	if err := t.advanceDocket(); err != nil {
 		return nil, err
 	}
 	return t.receipt(), nil
