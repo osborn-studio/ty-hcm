@@ -1,6 +1,8 @@
 """只在隔离容器内用既有合成样本测试真实 Unix 管道和独立进程。"""
+from contextlib import contextmanager
 import os
 from pathlib import Path
+import shutil
 import signal
 import socket
 import subprocess
@@ -8,8 +10,40 @@ import sys
 import time
 import unittest
 
+# 模型的异常副本只在空白试验挂载内创建，套接字使用独立目录。
 ROOT = Path("/run/per-ocr")
 SOCKET = ROOT / "reader.sock"
+FILES = ("det.onnx", "det.yml", "rec.onnx", "rec.yml")
+MODELS = Path("/models")
+REFERENCE = Path("/reference")
+
+
+def copy_models(case):
+    """故障试验只在单独挂载的空白内存盘操作，原始模型和字典始终只读。"""
+    case.assertTrue(MODELS.is_mount())
+    case.assertFalse(any(MODELS.iterdir()), "必须挂载空白试验目录")
+    for name in FILES:
+        path = MODELS / name
+        shutil.copyfile(REFERENCE / name, path)
+        case.addCleanup(path.unlink, missing_ok=True)
+
+
+@contextmanager
+def model_fault(name, missing):
+    """暂时移走一件试验副本或改动等长内容，检查完毕即还原。"""
+    path = MODELS / name
+    if missing:
+        path.unlink()
+    else:
+        # 名称、权限和大小都不变，只有内容不同。
+        with path.open("r+b") as stream:
+            byte = stream.read(1)[0]
+            stream.seek(0)
+            stream.write(bytes([byte ^ 1]))
+    try:
+        yield
+    finally:
+        shutil.copyfile(REFERENCE / name, path)
 
 
 def connect():
@@ -35,6 +69,9 @@ class Offline(unittest.TestCase):
 
     def setUp(self):
         """测试程序只收集子进程的日志是否为空，不输出捕获内容。"""
+        # 启动后再破坏副本，独立验证子进程没有沿用启动时的结论。
+        if os.getenv("EXPECT_UNAVAILABLE"):
+            copy_models(self)
         self.proc = subprocess.Popen([sys.executable, "-B", "worker.py"],
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.addCleanup(self.stop)
@@ -59,12 +96,15 @@ class Offline(unittest.TestCase):
         return (Path("/samples") / "clean-front.png").read_bytes()
 
     def test_sample(self):
-        """正常与替换、缺失模型分开启动两类容器。"""
-        response = request(self.sample())
+        """启动后缺失或改动任一文件均不得返回读数，恢复后原进程仍然可用。"""
         if os.getenv("EXPECT_UNAVAILABLE"):
-            self.assertFalse(response)
-        else:
-            self.assertTrue(response == "=林样甲".encode(), "合成原件核对失败")
+            for name in FILES:
+                for missing in (True, False):
+                    with self.subTest(name=name, missing=missing), model_fault(name, missing):
+                        self.assertFalse(bool(request(self.sample())), "文件异常时返回了读数")
+        # 合成图只在内存中比对，不输出识别结果。
+        response = request(self.sample())
+        self.assertTrue(response == "=林样甲".encode(), "合成原件核对失败")
 
     def test_input(self):
         """非图片和超限声明均不能形成有效读数。"""

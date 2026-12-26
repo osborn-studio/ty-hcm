@@ -1,7 +1,5 @@
 """PP-OCRv5 mobile 的本机推理和单项提取，不接收员工填写值。"""
-import hashlib
 import math
-from pathlib import Path
 import re
 
 import cv2
@@ -9,15 +7,7 @@ import numpy as np
 import onnxruntime as ort
 import yaml
 
-
-def verified(name):
-    """只加载这份发布清单中的固定文件，推理直接使用验证过的字节。"""
-    manifest = Path(__file__).with_name("SHA256SUMS").read_text().splitlines()
-    hashes = {path: digest for digest, path in (line.split() for line in manifest)}
-    data = (Path("/models") / name).read_bytes()
-    if hashlib.sha256(data).hexdigest() != hashes["models/" + name]:
-        raise ValueError
-    return data
+from model_files import verified
 
 
 def model(part):

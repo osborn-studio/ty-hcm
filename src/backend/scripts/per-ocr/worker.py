@@ -6,6 +6,8 @@ import select
 import signal
 import socket
 
+from model_files import verify_models
+
 ADDRESS = Path("/run/per-ocr/reader.sock")
 LIMIT = 20 << 20
 
@@ -112,6 +114,11 @@ def stop(signum, frame):
 def main():
     """启动失败时保持关闭，绝不改用远端地址或抢占其他进程的套接字。"""
     configure()
+    # 先核验全部模型及配置，失败时不创建套接字，也不泄露文件信息。
+    try:
+        verify_models()
+    except (OSError, ValueError):
+        raise SystemExit(1) from None
     signal.signal(signal.SIGTERM, stop)
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(str(ADDRESS))
