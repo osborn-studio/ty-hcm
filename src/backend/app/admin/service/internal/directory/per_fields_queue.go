@@ -21,6 +21,7 @@ type fieldQueue struct {
 	reviews    map[int64][]*ent.HcmPerReview // 未办结核对
 	pool       []*ent.HcmPerTaskPool         // 任务或核对的当前候选
 	tickets    map[int64]*approvalTicket     // 池化任务和待提交登记对应的真实原单
+	ready      map[int64]bool                // 真实原单当前满足办理前提并已选定规则
 }
 
 // recount 即便两个预览总数相同也要检查原单、候选和授权的代次。

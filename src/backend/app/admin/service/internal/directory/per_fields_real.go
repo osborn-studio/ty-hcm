@@ -60,10 +60,9 @@ func (x *fieldQueue) loadTickets() error {
 	if err != nil {
 		return err
 	}
-	x.tickets = make(map[int64]*approvalTicket, len(all))
+	x.tickets, x.ready = make(map[int64]*approvalTicket, len(all)), make(map[int64]bool, len(all))
 	for _, t := range all {
-		x.tickets[t.row.ID] = t
-		x.proposedFields(t)
+		x.tickets[t.row.ID], x.ready[t.row.ID] = t, x.prepare(t)
 	}
 	return nil
 }
@@ -71,6 +70,13 @@ func (x *fieldQueue) loadTickets() error {
 // unrestorable 只有登记自身不自洽才视为无法还原，数据库等系统错误照常返回。
 func (x *fieldQueue) unrestorable(err error) bool {
 	return errors.Is(err, ErrConflict) || errors.Is(err, ErrForbidden)
+}
+
+// prepare 先换入拟采用的资料版，再按真实办理的前提选定当前规则。同一修订的多张登记只装配一次。
+func (x *fieldQueue) prepare(t *approvalTicket) bool {
+	x.proposedFields(t)
+	// 与真实办理相同：门店已映射到当前组织，冻结或现行的规则仍然适用，否则当前无人能办。
+	return t.entryStore(t.body.Object) == t.body.Store && t.selectRule() == nil
 }
 
 // proposedFields 受影响门店按拟采用的矩阵核对审批原件，未变动的门店沿用现行版。
@@ -83,8 +89,7 @@ func (x *fieldQueue) proposedFields(t *approvalTicket) {
 // realSources 只认真实原单当前的办理来源。无法还原的原单不推断任何候选人。
 func (x *fieldQueue) realSources(row *ent.HcmPerDocket, people map[string]bool) bool {
 	t := x.tickets[row.RevisionID]
-	// 与真实办理相同：门店已映射、规则仍适用，否则当前无人能办。
-	if t == nil || t.record.ID != row.CaseID || t.entryStore(t.body.Object) != t.body.Store || t.selectRule() != nil {
+	if t == nil || t.record.ID != row.CaseID || !x.ready[row.RevisionID] {
 		return false
 	}
 	if t.pool != nil && t.pool.task != nil {

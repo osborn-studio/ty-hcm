@@ -3,6 +3,26 @@ package per
 
 import "testing"
 
+// TestPER0013CellSemantics 改含看：可改必可看。关看同步关改：隐藏的格子不能借修改动作放行，只读也不能改。
+func TestPER0013CellSemantics(t *testing.T) {
+	base := InitialFieldMatrix()
+	// 逐列逐格核对初始值的读写关系。
+	for _, column := range []string{"handle", "approvalView", "storeView", "arrivalView", "selfView"} {
+		for key, right := range base[column] {
+			read, edit := base.Allows(column, key, false), base.Allows(column, key, true)
+			if edit && !read || right == "none" && (read || edit) || right == "read" && edit {
+				t.Fatalf("%s.%s=%s 读 %v 改 %v", column, key, right, read, edit)
+			}
+		}
+		// 任一格改为隐藏后，同格的查看和修改一并关闭，不因职责不同而保留修改。
+		closed := InitialFieldMatrix()
+		closed[column]["phone"] = "none"
+		if closed.Allows(column, "phone", false) || closed.Allows(column, "phone", true) {
+			t.Fatalf("%s 关看后仍可看或可改", column)
+		}
+	}
+}
+
 // TestPER0013MatrixBounds 核准初始列、可选查看及不能授予的修改。
 func TestPER0013MatrixBounds(t *testing.T) {
 	base := InitialFieldMatrix()
