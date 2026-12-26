@@ -31,11 +31,17 @@ type ExportRecheck func(string, per.DailyQuery, []string) (ExportProjection, err
 
 // FrozenRoster 仅在服务端使用，受理后应与原命令、受控清单一起保存。
 type FrozenRoster struct {
-	request  DailyExport // 不复用客户端可变切片
-	owner    string      // 账号、账套和原绑定
-	coverage []string    // 原获权范围
-	marks    []string    // 按原排序逐行冻结
-	created  time.Time   // 最初受理时点
+	request  DailyExport     // 不复用客户端可变切片
+	owner    string          // 账号、账套和原绑定
+	coverage []string        // 原获权范围
+	marks    []exportRowMark // 按原排序逐行冻结
+	created  time.Time       // 最初受理时点
+}
+
+// exportRowMark 同一对象和冻结字段分别留摘要，核清全部原行后才能报告值变化。
+type exportRowMark struct {
+	identity string // 工作、人员和段的稳定标识
+	digest   string // 所选列、原文与行标识的摘要
 }
 
 // clone 独立冻结列序和筛选，重验只读取原始意图。
@@ -133,17 +139,18 @@ func (f *FrozenRoster) freezeMarks(list per.DailyList) (*FrozenRoster, error) {
 }
 
 // mark 原工作和字段值一起签入行摘要，不能以同名同值的新行替换旧行。
-func (f *FrozenRoster) mark(w per.DailyWork) (string, map[string]string, error) {
-	values := w.Display()
+func (f *FrozenRoster) mark(w per.DailyWork) (exportRowMark, map[string]string, error) {
+	values := w.ExportFields()
 	if v, ok := w.Fields["phone"]; ok {
 		values["phone"] = v
 	}
 	selected, err := perfile.DailyValues(f.request.Fields, values)
 	if err != nil {
-		return "", nil, roles.ErrForbidden
+		return exportRowMark{}, nil, roles.ErrForbidden
 	}
 	// 不把新增授权列写入清单。
-	return orgDigest("dailyExport", w.ID, w.Root, w.CompanyID, w.Job, w.Segment, f.request.Fields, selected), values, nil
+	id := orgDigest("dailyExport", w.ID, w.Root, w.CompanyID, w.Job, w.Segment)
+	return exportRowMark{identity: id, digest: orgDigest(id, f.request.Fields, selected)}, values, nil
 }
 
 // original 按原范围、原人、原始筛选条件重新核对，任何缺口都拒绝整份。
@@ -162,22 +169,34 @@ func (f *FrozenRoster) original(now time.Time, action string, check ExportRechec
 	return f.resolve(list)
 }
 
-// resolve 新增对象不要求沿用原列；原结果须逐一回到相同岗位、相同值。
+// resolve 全部原工作和所选列仍获权时，内容变化按版本冲突要求重新导出。
 func (f *FrozenRoster) resolve(list per.DailyList) ([]map[string]string, error) {
-	visible := make(map[string]map[string]string, len(list.Lines))
+	visible := make(map[exportRowMark]map[string]string, len(list.Lines))
+	authorized := make(map[string]bool, len(list.Lines))
 	for _, line := range list.Lines {
-		// 缺列行不能作为旧行凭据，新增行不参与原结果。
 		mark, values, err := f.mark(line.Work)
 		if err == nil {
+			authorized[mark.identity] = true
 			visible[mark] = values
 		}
 	}
-	rows := make([]map[string]string, len(f.marks))
-	for i, key := range f.marks {
-		if visible[key] == nil {
+	// 原工作缺失和缺列统一拒取，先检查整份，防止用较早行的冲突探测后续撤权。
+	for _, mark := range f.marks {
+		if !authorized[mark.identity] {
 			return nil, roles.ErrForbidden
 		}
-		rows[i] = visible[key]
+	}
+	return f.unchanged(visible)
+}
+
+// unchanged 严格沿用原行序及原列，不把新增获权行写进旧文件。
+func (f *FrozenRoster) unchanged(visible map[exportRowMark]map[string]string) ([]map[string]string, error) {
+	rows := make([]map[string]string, len(f.marks))
+	for i, mark := range f.marks {
+		if visible[mark] == nil {
+			return nil, roles.ErrConflict
+		}
+		rows[i] = visible[mark]
 	}
 	return rows, nil
 }

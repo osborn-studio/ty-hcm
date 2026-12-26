@@ -26,7 +26,7 @@ type DailyWork struct {
 	From, Until string            // 已裁剪的半开有效期间
 	Entry       string            // 真实入职日
 	Kind        string            // 主岗、兼岗或支援
-	Fields      map[string]string // 0012 逐叶投影，只传获权列
+	Fields      map[string]string // 0012 逐叶投影，缺键无权，已获权但无值传空串
 }
 
 // DailyQuery 按服务端业务日观察获权工作。
@@ -98,11 +98,11 @@ func (c dailyCollection) include(q DailyQuery, w DailyWork) error {
 	if state == "" || !q.accepts(state) {
 		return nil
 	}
-	// 页签先裁剪列，再进入搜索、排序和导出。
-	w = w.forTab(state)
+	// 先按裁剪前的键检查权限，再按页签去值；待入职缺值不等于无权。
 	if !q.readable(w) {
 		return roles.ErrForbidden
 	}
+	w = w.forTab(state)
 	if !q.matches(w) {
 		return nil
 	}
@@ -131,11 +131,21 @@ func (w DailyWork) forTab(state string) DailyWork {
 	return w
 }
 
-// dropEmploymentFields 待入职仅保留已获权的办理列。
+// employmentColumns 正式工作才可使用的列，在待入职上既不展示也不参与匹配。
+var employmentColumns = []string{"staffNo", "department", "payGroup"}
+
+// dropEmploymentFields 只保留获权键供导出复核，不把缺权的键补成空值。
 func (w DailyWork) dropEmploymentFields() {
-	for _, key := range []string{"staffNo", "department", "payGroup"} {
-		delete(w.Fields, key)
+	for _, key := range employmentColumns {
+		if _, ok := w.Fields[key]; ok {
+			w.Fields[key] = ""
+		}
 	}
+}
+
+// pendingColumn 即使来源有旧工作原文，待入职也不能使用该列。
+func (w DailyWork) pendingColumn(k string) bool {
+	return w.Kind == "ENTRY" && slices.Contains(employmentColumns, k)
 }
 
 // add 只向同一人的候选集合追加当前可见行。
@@ -239,7 +249,7 @@ func (w DailyWork) Display() map[string]string {
 	fields := map[string]string{}
 	for _, k := range dailyColumns {
 		v, ok := w.Fields[k]
-		if !ok {
+		if !ok || w.pendingColumn(k) {
 			continue
 		}
 		// 名称为空不能回退到内部编号。
@@ -247,6 +257,19 @@ func (w DailyWork) Display() map[string]string {
 			v = "名称未设置"
 		}
 		fields[k] = v
+	}
+	return fields
+}
+
+// ExportFields 待入职的已获权正式列在工作簿中留空。无权键始终缺失，交给逐行复核拒绝。
+func (w DailyWork) ExportFields() map[string]string {
+	fields := w.Display()
+	if w.Kind == "ENTRY" {
+		for _, k := range employmentColumns {
+			if _, ok := w.Fields[k]; ok {
+				fields[k] = ""
+			}
+		}
 	}
 	return fields
 }
@@ -344,6 +367,13 @@ func (q DailyQuery) dailyLines(people map[string]*dailyPerson, jobs int) DailyLi
 
 // compareLines 同值取内部数字键，主排序降序也不翻转次键。
 func (q DailyQuery) compareLines(a, b DailyLine) int {
+	// 不适用的列无论升降序都排在有值工作之后，同组仍由稳定键打破同值。
+	if left, right := a.Work.pendingColumn(q.OrderBy), b.Work.pendingColumn(q.OrderBy); left != right {
+		if left {
+			return 1
+		}
+		return -1
+	}
 	order := cmp.Compare(a.Work.Fields[q.OrderBy], b.Work.Fields[q.OrderBy])
 	if q.Descending {
 		order = -order
