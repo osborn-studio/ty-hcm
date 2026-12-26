@@ -66,7 +66,7 @@ func (x NumberExecution) readOwner(ctx context.Context, tx *ent.Tx, id int64) (N
 		hcmperstaffowner.CompanyKey(q.Lookup.Company), hcmperstaffowner.SubjectKey(x.ApprovedRoot),
 		hcmperstaffowner.RevisionID(q.Revision), hcmperstaffowner.ProofKey(x.Proof)).Only(ctx)
 	if err != nil {
-		return NumberOutcome{}, err
+		return NumberOutcome{}, staffMissing(err, perstore.ErrStaffOwnerMissing)
 	}
 	return NumberOutcome{Number: owner.StaffNo, OwnerID: id}, nil
 }
@@ -82,7 +82,7 @@ func (x NumberExecution) issue(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSer
 		return NumberOutcome{}, perstore.ErrSeriesChanged
 	}
 	// 计数器和有效编号政策都必须与号段一致。
-	rule, err := lockedStaffRule(ctx, tx, s, x.Request.At)
+	rule, err := x.Request.lockedStaffRule(ctx, tx, s)
 	if err != nil {
 		return NumberOutcome{}, err
 	}

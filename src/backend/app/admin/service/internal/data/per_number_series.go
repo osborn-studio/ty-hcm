@@ -14,6 +14,7 @@ import (
 
 // SeriesApproval 上层已核权并绑定到核号原册和公司编号政策。
 type SeriesApproval struct {
+	Zone      string                     // 核准的公司业务时区
 	Review    perstore.StaffSeriesReview // 实际主体和历史上限证据
 	Revision  int64                      // 核号修订
 	CheckedAt time.Time                  // 已核对的当地时刻
@@ -75,11 +76,12 @@ func (q SeriesApproval) verify(ctx context.Context, tx *ent.Tx, rule perstore.Nu
 	if err := checkStoredHistory(ctx, tx, q.Review); err != nil {
 		return err
 	}
-	return checkStaffPolicy(ctx, tx, rule, staffPolicyScope{q.Review.Company, q.CheckedAt})
+	return checkStaffPolicy(ctx, tx, rule, staffPolicyScope{company: q.Review.Company, at: q.CheckedAt, zone: q.Zone})
 }
 
 // staffPolicyScope 当地业务日必须由核准时区确定。
 type staffPolicyScope struct {
+	zone    string    // 核准时区，不采用服务器默认值
 	company string    // 目标公司
 	at      time.Time // 当地办理时刻
 }
@@ -96,8 +98,7 @@ func checkStaffPolicy(ctx context.Context, tx *ent.Tx, r perstore.NumberRule, sc
 
 // validate 按办理地点的业务日和双人凭据核对政策。
 func (scope staffPolicyScope) validate(row *ent.HcmPerPolicy, r perstore.NumberRule) error {
-	day := scope.at.Format(time.DateOnly)
-	if row.ValidFrom.Format(time.DateOnly) > day || row.ValidUntil != nil && row.ValidUntil.Format(time.DateOnly) <= day {
+	if !scope.effective(row) {
 		return perstore.ErrSeriesPolicy
 	}
 	// 双人绑定、决定时刻和核准格式都不可缺。
@@ -122,4 +123,17 @@ func (q SeriesApproval) open(ctx context.Context, tx *ent.Tx, rule perstore.Numb
 		SetPrefix(rule.Prefix).SetCounterID(counter).SetVerifiedMax(q.Review.VerifiedMax).
 		SetPolicyID(rule.PolicyID).SetState(state).SetGeneration(1).SetCheckRevisionID(q.Revision).
 		SetCheckedAt(q.CheckedAt).SetMaxIssued(0).Exec(ctx)
+}
+
+// effective 首末字段为 PostgreSQL 的 date，只有办理瞬间需换算到核准时区。
+func (scope staffPolicyScope) effective(row *ent.HcmPerPolicy) bool {
+	if scope.zone == "" || scope.zone == "Local" || scope.at.IsZero() || row.ValidFrom.IsZero() {
+		return false
+	}
+	loc, err := time.LoadLocation(scope.zone)
+	if err != nil {
+		return false
+	}
+	day := scope.at.In(loc).Format(time.DateOnly)
+	return row.ValidFrom.Format(time.DateOnly) <= day && (row.ValidUntil == nil || day < row.ValidUntil.Format(time.DateOnly))
 }

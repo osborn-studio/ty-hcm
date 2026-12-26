@@ -14,9 +14,27 @@ import (
 // testSeries 仅创建已由两个独立身份确认的合成政策。
 func testSeries(t *testing.T, c *ent.Client, company string, maximum int32) SeriesApproval {
 	t.Helper()
+	return createTestSeries(t, c, company, seriesSpec{company, maximum})
+}
+
+// seriesSpec 核准简称可以与公司键不同。
+type seriesSpec struct {
+	prefix  string // 受控简称
+	maximum int32  // 核准最大
+}
+
+// seriesWithPrefix 为争同一简称的不同公司分别核准政策。
+func seriesWithPrefix(t *testing.T, c *ent.Client, company, prefix string) SeriesApproval {
+	t.Helper()
+	return createTestSeries(t, c, company, seriesSpec{prefix, 0})
+}
+
+// createTestSeries 生成测试声明，不改变落库政策。
+func createTestSeries(t *testing.T, c *ent.Client, company string, approval seriesSpec) SeriesApproval {
+	t.Helper()
 	key := "staff-no-" + company
 	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
-	spec, err := json.Marshal(map[string]any{"seriesKey": key, "prefix": company, "companyKey": company, "width": 5})
+	spec, err := json.Marshal(map[string]any{"seriesKey": key, "prefix": approval.prefix, "companyKey": company, "width": 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,9 +45,9 @@ func testSeries(t *testing.T, c *ent.Client, company string, maximum int32) Seri
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule := perstore.NumberRule{TenantID: 1, PolicyID: policy.ID, Series: key, Prefix: strings.ToLower(company), Width: 5}
-	review := perstore.StaffSeriesReview{Company: company, Rule: rule, PreparedBy: "maker", CheckedBy: "checker", Complete: true, VerifiedMax: maximum}
-	return SeriesApproval{Review: review, Revision: policy.ID, CheckedAt: at}
+	rule := perstore.NumberRule{TenantID: 1, PolicyID: policy.ID, Series: key, Prefix: strings.ToLower(approval.prefix), Width: 5}
+	review := perstore.StaffSeriesReview{Company: company, Rule: rule, PreparedBy: "maker", CheckedBy: "checker", Complete: true, VerifiedMax: approval.maximum}
+	return SeriesApproval{Zone: "Asia/Shanghai", Review: review, Revision: policy.ID, CheckedAt: at}
 }
 
 // startSeries 用外层事务一并提交公司号段和计数器。

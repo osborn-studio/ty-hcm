@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 // NumberRequest 由服务端从已锁定的原单及完整归属还原，改期须沿用原受理修订。
 type NumberRequest struct {
+	Zone     string               // 企业核准的公司业务时区
 	Lookup   perstore.StaffLookup // 权限和别名已核验的历史
 	CaseID   int64                // 原单
 	Revision int64                // 本次送审修订
@@ -59,12 +61,13 @@ func ReserveNumber(ctx context.Context, tx *ent.Tx, q NumberRequest) (NumberRese
 
 // lockSeries 锁住目标公司，尚不存在的号段不得自动创建。
 func (q NumberRequest) lockSeries(ctx context.Context, tx *ent.Tx) (*ent.HcmPerSeries, error) {
-	return tx.HcmPerSeries.Query().Where(hcmperseries.TenantID(q.Lookup.TenantID),
+	s, err := tx.HcmPerSeries.Query().Where(hcmperseries.TenantID(q.Lookup.TenantID),
 		hcmperseries.CompanyKey(q.Lookup.Company)).ForUpdate().Only(ctx)
+	return s, staffMissing(err, perstore.ErrSeriesMissing)
 }
 
 // lockedStaffRule 以锁定的号段核计数器、政策及当前水位。
-func lockedStaffRule(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries, at time.Time) (perstore.NumberRule, error) {
+func (q NumberRequest) lockedStaffRule(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) (perstore.NumberRule, error) {
 	counter, err := tx.HcmPerCounter.Query().Where(hcmpercounter.TenantID(s.TenantID), hcmpercounter.ID(s.CounterID)).ForUpdate().Only(ctx)
 	if err != nil {
 		return perstore.NumberRule{}, err
@@ -73,26 +76,34 @@ func lockedStaffRule(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries, at ti
 		return perstore.NumberRule{}, perstore.ErrSeriesChanged
 	}
 	rule := perstore.NumberRule{TenantID: s.TenantID, PolicyID: s.PolicyID, Series: counter.SeriesKey, Prefix: s.Prefix, Width: 5}
-	return rule, checkStaffPolicy(ctx, tx, rule, staffPolicyScope{s.CompanyKey, at})
+	return rule, checkStaffPolicy(ctx, tx, rule, staffPolicyScope{company: s.CompanyKey, at: q.At, zone: q.Zone})
 }
 
 // reserve 不重扣有效预留，旧修订已经退还时禁止复活。
 func (q NumberRequest) reserve(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) (NumberReservation, error) {
-	if s.State != "NORMAL" {
-		return NumberReservation{}, perstore.ErrSeriesChanged
+	if err := staffAvailability(s); err != nil {
+		return NumberReservation{}, err
 	}
-	if _, err := lockedStaffRule(ctx, tx, s, q.At); err != nil {
+	if _, err := q.lockedStaffRule(ctx, tx, s); err != nil {
 		return NumberReservation{}, err
 	}
 	// 已有修订先读原资格，未受理时才核新收余额。
 	hold, err := q.hold(ctx, tx, s)
-	if ent.IsNotFound(err) {
+	if errors.Is(err, perstore.ErrNumberHoldMissing) {
 		return q.accept(ctx, tx, s)
 	}
 	if err != nil {
 		return NumberReservation{}, err
 	}
-	if hold.State != "RESERVED" || hold.Generation != s.Generation || hold.EndedAt != nil {
+	return currentReservation(hold, s.Generation)
+}
+
+// currentReservation 同代未结束的旧单可区分等待和已正式留额。
+func currentReservation(hold *ent.HcmPerNumberHold, generation int64) (NumberReservation, error) {
+	if hold.Generation == generation && hold.EndedAt == nil && hold.State == "WAITING" {
+		return NumberReservation{}, perstore.ErrNumberWaiting
+	}
+	if hold.State != "RESERVED" || hold.Generation != generation || hold.EndedAt != nil {
 		return NumberReservation{}, perstore.ErrSeriesChanged
 	}
 	return NumberReservation{HoldID: hold.ID}, nil
@@ -105,7 +116,7 @@ func (q NumberRequest) hold(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries
 	if err == nil && (h.CaseID != q.CaseID || h.AcceptNo != q.AcceptNo) {
 		return nil, perstore.ErrSeriesChanged
 	}
-	return h, err
+	return h, staffMissing(err, perstore.ErrNumberHoldMissing)
 }
 
 // accept 原单新修订须重新取序，受理与预留同成败。
@@ -143,11 +154,21 @@ func (q NumberRequest) checkBalance(ctx context.Context, tx *ent.Tx, s *ent.HcmP
 	if err != nil {
 		return err
 	}
-	// 已用受理号不能给另一修订重新排队。
+	return q.checkQueue(rows, s)
+}
+
+// checkQueue 已用受理号不能给另一修订重新排队。
+func (q NumberRequest) checkQueue(rows []*ent.HcmPerNumberHold, s *ent.HcmPerSeries) error {
+	waiting := false
 	for _, h := range rows {
-		if h.CaseID == q.CaseID || h.AcceptNo == q.AcceptNo || h.Generation != s.Generation || h.State != "RESERVED" {
+		if h.CaseID == q.CaseID || h.AcceptNo == q.AcceptNo || h.Generation != s.Generation || h.State != "RESERVED" && h.State != "WAITING" {
 			return perstore.ErrSeriesChanged
 		}
+		waiting = waiting || h.State == "WAITING"
+	}
+	// 等候旧单优先于新申请，不能按真实耗尽处置。
+	if waiting {
+		return perstore.ErrNumberWaiting
 	}
 	if s.LastSeq == math.MaxInt32 || len(rows) >= perstore.StaffLimit-int(s.VerifiedMax) {
 		return perstore.ErrNumberOverflow
@@ -206,7 +227,29 @@ func (q NumberRequest) checkReuse(ctx context.Context, tx *ent.Tx, subject, no s
 	_, err := tx.HcmPerStaffOwner.Query().Where(hcmperstaffowner.TenantID(lookup.TenantID),
 		hcmperstaffowner.CompanyKey(lookup.Company), hcmperstaffowner.SubjectKey(subject), hcmperstaffowner.StaffNo(no)).Only(ctx)
 	if err != nil {
-		return NumberReservation{}, err
+		return NumberReservation{}, staffMissing(err, perstore.ErrStaffOwnerMissing)
 	}
 	return NumberReservation{Reuse: no}, nil
+}
+
+// staffMissing 仅替换已知缺失，真实数据库故障保持原样。
+func staffMissing(err, missing error) error {
+	if ent.IsNotFound(err) {
+		return missing
+	}
+	return err
+}
+
+// staffAvailability 真实用尽、暂停与未知状态分别处置。
+func staffAvailability(s *ent.HcmPerSeries) error {
+	switch s.State {
+	case "NORMAL":
+		return nil
+	case "FROZEN", "RECHECK":
+		return perstore.ErrSeriesSuspended
+	case "EXHAUSTED":
+		return perstore.ErrNumberOverflow
+	default:
+		return perstore.ErrSeriesChanged
+	}
 }

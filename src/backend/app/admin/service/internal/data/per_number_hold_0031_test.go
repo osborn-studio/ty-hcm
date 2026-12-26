@@ -15,7 +15,7 @@ import (
 // newApplication 入口均已核清本人在目标公司的完整历史。
 func newApplication(id int64, kind string) NumberRequest {
 	key := strconv.FormatInt(id, 10)
-	return NumberRequest{Lookup: perstore.StaffLookup{TenantID: 1, Company: "J", Root: "person-" + key, Complete: true, Start: "2026-12-24"},
+	return NumberRequest{Zone: "Asia/Shanghai", Lookup: perstore.StaffLookup{TenantID: 1, Company: "J", Root: "person-" + key, Complete: true, Start: "2026-12-24"},
 		CaseID: id, Revision: id + 100, AcceptNo: "accept-" + key, Kind: kind, At: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)}
 }
 

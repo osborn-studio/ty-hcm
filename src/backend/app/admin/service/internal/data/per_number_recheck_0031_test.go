@@ -18,7 +18,7 @@ func reviewedNumbers(t *testing.T, c *ent.Client, maxNo int32, rows []perstore.N
 	}
 	rule := perstore.NumberRule{TenantID: 1, PolicyID: s.PolicyID, Series: "staff-no-J", Prefix: "J", Width: 5}
 	r := perstore.StaffSeriesReview{Rule: rule, Company: "J", PreparedBy: "staff-config", CheckedBy: "checker", Complete: true, VerifiedMax: maxNo}
-	approval := SeriesApproval{Review: r, Revision: s.CheckRevisionID + 1, CheckedAt: newApplication(1, "ENTRY").At.Add(time.Hour)}
+	approval := SeriesApproval{Zone: "Asia/Shanghai", Review: r, Revision: s.CheckRevisionID + 1, CheckedAt: newApplication(1, "ENTRY").At.Add(time.Hour)}
 	return NumberRecheck{Approval: approval, Generation: s.Generation, Rows: rows}
 }
 
