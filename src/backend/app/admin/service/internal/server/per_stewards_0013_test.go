@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstewardship"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
+	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -34,7 +35,7 @@ func newFieldLab13(t *testing.T) *fieldLab13 {
 	t.Helper()
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
 	a := approvalChecker(t, entryAt(t, personnelFixture(t, fieldCatalog13), "4001", "upload", "withdraw", "verify"))
-	onboardFixture(t, a)
+	fieldOrigin13(t, a)
 	(&transferEnv{termEnv: &termEnv{approvalEnv: a}}).receivingOrg(t)
 	// 管理人与被指定人都要有独立自然人绑定。
 	lab := &fieldLab13{approvalEnv: a, plain: a.http}
@@ -122,5 +123,32 @@ func (l *fieldLab13) checkStewards13(t *testing.T) {
 	list := l.call(t, fieldsPath13+"stewards/read", object{"companyKey": "A"}, 200)
 	if list["needsBackup"] != true || len(list["memberIds"].([]any)) != 1 {
 		t.Fatal("被动失权未提示管理员")
+	}
+}
+
+// fieldOrigin13 创建与 onboardFixture 一致的真实门店，不预建资料版本。
+func fieldOrigin13(t *testing.T, a *approvalEnv) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	parent := db.OrgUnit.Query().Where(orgunit.Code("A")).OnlyIDX(ctx)
+	db.OrgUnit.Create().SetID(4001).SetTenantID(1).SetParentID(parent).SetCode("S1").SetName("一店").SetType("DIVISION").SaveX(ctx)
+	start := onboardTree(t, a)
+	db.HcmBookOrg.Create().SetTenantID(1).SetBookID(a.book.ID).SetOrgID(4001).SetPurpose("PRIMARY").SetBusiness("HR").SetValidFrom(start).SetEvidence("批准范围").ExecX(ctx)
+}
+
+// TestPER0013Employer 同店管理须对应真实雇主，不能按组织编码猜另一家公司。
+func TestPER0013Employer(t *testing.T) {
+	l := newFieldLab13(t)
+	l.call(t, fieldsPath13+"stewards/read", object{"companyKey": "unknown"}, 404)
+	q := object{"companyKey": "co1", "memberIds": l.ids, "reason": "雇主明确指定", "requestKey": rand.Text(), "updateMask": "memberIds"}
+	l.call(t, fieldsPath13+"stewards/set", q, 200)
+	l.reader.call(t, fieldsPath13+"read", object{"companyKey": "A"}, 403)
+	l.reader.call(t, fieldsPath13+"read", object{"companyKey": "co1", "orgId": 4002}, 404)
+	old := l.reader.call(t, fieldsPath13+"read", object{"companyKey": "co1"}, 200)
+	in := object{"scope": object{"companyKey": "co1"}, "data": old["data"], "mode": "INDEPENDENT", "updateMask": "data,mode"}
+	preview13(t, l.reader, in)
+	save13(t, l.reader, in)
+	if l.reader.call(t, fieldsPath13+"read", object{"companyKey": "co1", "orgId": 4001}, 200)["companyVersion"] != "1" {
+		t.Fatal("未沿用本店实际雇主版本")
 	}
 }

@@ -187,7 +187,7 @@ func (x *fieldQueue) atStore(row *ent.HcmPerDocket, step fieldStep, m *scopeproo
 	if row.EffectiveOn != nil {
 		q.Date = row.EffectiveOn.Format(time.DateOnly)
 	}
-	return x.canActAt(m, step, q, fieldSubject{fieldPerson(row.SubjectKey, x.aliases), fmt.Sprint(org)})
+	return x.canActAt(m, step, q, fieldSubject{fieldPerson(row.SubjectKey, x.aliases), fmt.Sprint(org), matrix})
 }
 
 // available 原件不可退化为结论，写权限不能退为查看。
@@ -207,8 +207,9 @@ func (s fieldStep) available(matrix per.FieldMatrix) bool {
 
 // fieldSubject 已核对的当事人和业务门店。
 type fieldSubject struct {
-	subject string // 当事人
-	store   string // 业务门店键
+	subject string          // 当事人
+	store   string          // 业务门店键
+	matrix  per.FieldMatrix // 门店实际生效值
 }
 
 // canActAt 角色或直授必须单份完整，不按角色名推断资格。
@@ -226,7 +227,7 @@ func (x *fieldQueue) canActAt(m *scopeproof.Colleague, s fieldStep, q policy.Req
 		g := rosterPermit{Row: r, Action: q.Action, State: q.State, Fields: profile.Fields}.grant(q)
 		g.Flow, g.Node = profile.Flow, profile.Node
 		q.Objects = g.Objects
-		if s.allowed(target.subject, q, g) {
+		if s.allowed(target, q, g) {
 			return true
 		}
 	}
@@ -234,8 +235,8 @@ func (x *fieldQueue) canActAt(m *scopeproof.Colleague, s fieldStep, q policy.Req
 }
 
 // allowed 共用资料授权和明确拒绝判定，预检只构造叶子形状，不加载个人内容。
-func (s fieldStep) allowed(subject string, q policy.Request, g policy.Grant) bool {
-	a := per.FieldAccess{Subject: subject, Fillable: s.writes, UpdateMask: s.writes}
+func (s fieldStep) allowed(target fieldSubject, q policy.Request, g policy.Grant) bool {
+	a := per.FieldAccess{Subject: target.subject, Fillable: s.writes, UpdateMask: s.writes}
 	if len(s.writes) > 0 {
 		a.Data = map[string]any{}
 		for _, key := range s.writes {
@@ -247,7 +248,7 @@ func (s fieldStep) allowed(subject string, q policy.Request, g policy.Grant) boo
 	} else {
 		q.Fields = s.reads()
 	}
-	return a.Allows(q, []policy.Grant{g})
+	return a.AllowsVersion(q, []policy.Grant{g}, target.matrix)
 }
 
 // reads 原件只接受明确的原件权限。

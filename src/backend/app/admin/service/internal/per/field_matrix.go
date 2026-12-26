@@ -127,7 +127,7 @@ func mandatoryField(d fieldDuty, key string) bool {
 	case handling:
 		switch key {
 		case "name", "phone", "identity.kind", "identity.number", "identity.photo", "registration", "materials",
-			"bank.name", "bank.number", "bank.holder", "bank.photo", "salary", "payGroup", "company", "department", "store",
+			"bank.name", "bank.number", "bank.holder", "bank.photo", "salary", "company", "department", "store",
 			"position", "date", "relation", "supervisor", "verification", "confirmation", "confirmationDetail", "proxyReason":
 			return true
 		}

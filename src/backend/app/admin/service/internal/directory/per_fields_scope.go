@@ -48,7 +48,7 @@ func (s *fieldSession) fieldStores() (map[string][]uint32, error) {
 		return nil, err
 	}
 	s.orgProof = orgDigest(x.sources, day)
-	return fieldUnits(&x, tree, day), nil
+	return s.includeEmployers(fieldUnits(&x, tree, day))
 }
 
 // fieldUnits 不借用其他公司的同名门店。
