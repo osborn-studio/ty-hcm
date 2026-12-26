@@ -74,13 +74,14 @@ func protectedFact0012() (*rosterFacts, *ent.HcmPerSegment) {
 	for i := range v {
 		v[i].Row, v[i].Period = r.proof.Rows[0], span
 		v[i].Row.Key = "1"
+		v[i].Company, v[i].matrix = "co1", per.InitialFieldMatrix()
 	}
 	// 工资组 X 的主职有姓名原文，名册掩码不够参与排序。
 	v[1].State = "ACTIVE"
 	delete(v[1].Fields, "period")
 	q := &api.PersonnelRosterQuery{Day: r.q.Date, OrderBy: "name"}
 	x := &rosterSession{access: r, permits: v, query: q, span: span}
-	f := &rosterFacts{rosterSession: x, jobs: map[int64]*ent.HcmPerEmployment{7: {PersonID: 8, ValidFrom: start}},
+	f := &rosterFacts{rosterSession: x, jobs: map[int64]*ent.HcmPerEmployment{7: {PersonID: 8, EmployerKey: "co1", ValidFrom: start}},
 		people: map[int64]*ent.HcmPerPerson{8: {State: "ACTIVE", PersonKey: "other"}}}
 	return f, &ent.HcmPerSegment{EmploymentID: 7, OrgID: 1, Kind: "PRIMARY", PayGroup: "X", ValidFrom: start}
 }
