@@ -70,7 +70,12 @@ func (in EntryRegistration) accept(ctx context.Context, tx *ent.Tx, row *ent.Hcm
 
 // valid 校验原单与核实依据完整性。
 func (in EntryRegistration) valid() bool {
-	return in.Tenant > 0 && in.Issuer > 0 && in.Book > 0 && in.Case > 0 && in.Command > 0 && !in.At.IsZero() &&
+	return in.Case > 0 && in.validScope()
+}
+
+// validScope 直接发起尚未得到原单号，查重前也必须核全登记及办理上下文。
+func (in EntryRegistration) validScope() bool {
+	return in.Tenant > 0 && in.Issuer > 0 && in.Book > 0 && in.Command > 0 && !in.At.IsZero() &&
 		strings.TrimSpace(in.VerifiedRef) != "" && strings.TrimSpace(in.Key) != "" && strings.TrimSpace(in.Subject) != "" &&
 		strings.TrimSpace(in.Company) != "" && digestOK(in.BodyDigest) && digestOK(in.ScopeDigest)
 }
