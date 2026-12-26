@@ -94,6 +94,9 @@ func workError(err error) error {
 	if !errors.As(err, &e) {
 		return err
 	}
+	if e == flow.ErrVaultUnavailable {
+		return err
+	}
 	switch e {
 	case flow.ErrForbidden:
 		return ErrForbidden

@@ -21,8 +21,11 @@ func WithPersonnelVault(ctx context.Context, vault *per.Envelope) context.Contex
 // RecordReason 不向事件、回执或错误写入说明原文。
 func RecordReason(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, reason string) (int64, error) {
 	v, _ := ctx.Value(personnelVaultKey{}).(*per.Envelope)
-	if v == nil || reason == "" {
+	if reason == "" {
 		return 0, flow.ErrForbidden
+	}
+	if v == nil {
+		return 0, flow.ErrVaultUnavailable
 	}
 	ref := per.SecretRef{Tenant: cmd.TenantID, UID: rand.Text(), Item: "DECISION_REASON", Version: v.Version()}
 	newer, err := tx.HcmPerSecret.Query().Where(k.TenantID(ref.Tenant), k.Item(ref.Item), k.KeyVersionGT(ref.Version)).Exist(ctx)

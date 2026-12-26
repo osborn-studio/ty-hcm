@@ -9,6 +9,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -31,6 +32,10 @@ func (w Workflow) runPERScope(ctx context.Context, scope *data.PERApprovalScope,
 	// 无办理绑定时不暴露另一账套是否有此原单。
 	if errors.Is(err, roles.ErrWorkBinding) {
 		return roles.ErrNotFound
+	}
+	// 密钥未装配的拒绝不追加通用越权事件，保证本次命令完全无写入。
+	if errors.Is(err, flow.ErrVaultUnavailable) {
+		return ErrForbidden
 	}
 	if errors.Is(err, ErrForbidden) {
 		return w.refusal(ctx)

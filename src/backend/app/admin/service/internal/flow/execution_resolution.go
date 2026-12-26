@@ -52,8 +52,8 @@ func resolvePersonnelExecution(e Execution, p personnelExecutionReview) (Executi
 	if !p.unapplied(e) {
 		return e, ErrState
 	}
-	// 未投递也必须先留下独立的受阻版本。
-	if p.Request.Action == "BLOCK" && e.State == "READY" {
+	// 未投递先留受阻；已受阻依据变化也只追加重记。
+	if p.Request.Action == "BLOCK" && (e.State == "READY" || e.State == "BLOCKED") {
 		return p.block(e)
 	}
 	return p.close(e)
@@ -138,7 +138,14 @@ func (p personnelExecutionReview) unapplied(e Execution) bool {
 // block 独立登记真实阻碍，未到日、核号等待均不构成受阻证据。
 func (p personnelExecutionReview) block(e Execution) (Execution, error) {
 	// 新阻碍必须有独立证据，不能覆盖上一条阻碍。
-	if p.Current.BlockID != 0 || p.NewBlockID <= 0 || !p.validObstacle() {
+	if p.NewBlockID <= 0 || !p.validObstacle() {
+		return e, ErrInvalid
+	}
+	// 已受阻仅在本次动作明确重记新证据时推进版本。
+	if e.State == "BLOCKED" {
+		return p.reblock(e)
+	}
+	if p.Current.BlockID != 0 {
 		return e, ErrInvalid
 	}
 	// 待核沿用公共封止检查，仅细化已查实的阻碍类别。
@@ -152,6 +159,22 @@ func (p personnelExecutionReview) block(e Execution) (Execution, error) {
 		return next, nil
 	}
 	return p.blockReady(e)
+}
+
+// reblock 保留旧证据及尝试，只把当前阻碍推进到本次核实版本。
+func (p personnelExecutionReview) reblock(e Execution) (Execution, error) {
+	if p.Request.Action != "BLOCK" || p.Current.BlockID <= 0 || p.NewBlockID <= 0 || e.IssueCode == "" {
+		return e, ErrState
+	}
+	// 未投递的执行以最新受阻证明作为关闭前核据。
+	if e.AttemptNo == 0 {
+		if !present(p.Request.EvidenceRef, 64) {
+			return e, ErrState
+		}
+		e.EvidenceRef = p.Request.EvidenceRef
+	}
+	e.IssueCode = p.Obstacle
+	return e.progress(e, nil)
 }
 
 // blockReady 未到生效日也可查实受阻，不制造一次虚假投递。

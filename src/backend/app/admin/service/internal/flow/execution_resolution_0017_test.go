@@ -11,6 +11,7 @@ func TestPER0017ExecutionResolution(t *testing.T) {
 	// 回查不派发，批准和未知均不等于实际成功。
 	t.Run("Reconcile", checkPersonnelReceipts)
 	t.Run("BlockEvidence", checkPersonnelBlocks)
+	t.Run("Reblock", checkPersonnelReblock)
 	// 正常关闭按业务逐项放行。
 	t.Run("MoveCancellation", checkMoveCancellation)
 	t.Run("NoShow", checkNoShow)
@@ -129,6 +130,25 @@ func checkPersonnelBlocks(t *testing.T) {
 	want.State, want.IssueCode, want.EvidenceRef, want.Version = "BLOCKED", p.Obstacle, p.Request.EvidenceRef, e.Version+1
 	assertPersonnelResult(t, e, p, want)
 	checkMissingBlockProof(t, e, p)
+}
+
+// checkPersonnelReblock 已受阻可换新证据，离职仍不得借重记走通用终止。
+func checkPersonnelReblock(t *testing.T) {
+	e, p := personnelStage("BLOCKED")
+	p.Request.Action, p.NewBlockID, p.Obstacle = "BLOCK", 24, "PER_IDENTITY_LOST"
+	want := e
+	want.Version, want.IssueCode = e.Version+1, p.Obstacle
+	assertPersonnelResult(t, e, p, want)
+	// 原离职可重记最新阻碍，但通用终止始终封闭。
+	e, p = personnelStage("BLOCKED")
+	p.Current.Business, p.Signed.Business = "EXIT", "EXIT"
+	p.Request.Action, p.NewBlockID, p.Obstacle = "BLOCK", 24, "PER_IDENTITY_LOST"
+	want = e
+	want.Version, want.IssueCode = e.Version+1, p.Obstacle
+	assertPersonnelResult(t, e, p, want)
+	p.Current.BlockID, p.Signed.BlockID = 24, 24
+	p.Request.Action, p.Request.ExpectedVersion, p.NewBlockID = "TERMINATE", want.Version, 0
+	rejectPersonnelResult(t, want, p)
 }
 
 // checkMissingBlockProof 逐项去掉实质阻碍、证据或未发起证明。

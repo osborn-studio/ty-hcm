@@ -53,7 +53,7 @@ func (t *entryExecution) nextClosure(q *api.PersonnelApprovalAction, id int64) (
 	p := t.closeReview(q.Action, q.Reason, id)
 	switch q.Action {
 	case "BLOCK":
-		if c.Cause == "" || e.State != "READY" {
+		if c.Cause == "" || e.State != "READY" && !t.changedBlock() {
 			return e, ErrConflict
 		}
 		p.NewBlockID = id

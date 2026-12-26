@@ -3,10 +3,13 @@ package server_test
 
 import (
 	"crypto/rand"
+	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -36,10 +39,18 @@ type closing0017 struct {
 // move0017 本单由系统实际建稿、送审和批准，只有办理登记由合成夹具提供。
 func move0017(t *testing.T) *closing0017 {
 	t.Helper()
+	return move0017Vault(t, true)
+}
+
+// move0017Vault 按用例选择是否装配说明密封设施，其他原单路径完全相同。
+func move0017Vault(t *testing.T, sealed bool) *closing0017 {
+	t.Helper()
 	a := setupTermCatalog(t, closingItems0017)
 	officer := a.approvalAgent(t, "term_cancel_confirm", "term_execute", "term_terminate")
-	reasonVault0016(t, officer)
-	reasonVault0016(t, a.checker)
+	if sealed {
+		reasonVault0016(t, officer)
+		reasonVault0016(t, a.checker)
+	}
 	perDirect(t, a.fixture, a.account, "term_cancel")
 	a.allowPeriod(t, "", "")
 	a.publishTerms(t)
@@ -121,7 +132,7 @@ func (a *closing0017) closed(t *testing.T) {
 	if e.State != "TERMINATED" || e.TerminateCommandID == nil || e.FinishedAt == nil || e.TerminateRequestedAt == nil || ins.SealedAt == nil || c.State != "RELEASED" || db.HcmPerSeat.Query().OnlyX(ctx).State == "RELEASED" {
 		t.Fatal("终止、来源、有效代和原在职占用不一致")
 	}
-	decision := db.HcmPerDecision.Query().OnlyX(ctx)
+	decision := db.HcmPerDecision.Query().Where(hcmperdecision.State("COMPLETED")).OnlyX(ctx)
 	if decision.State != "COMPLETED" || decision.ReasonRef == nil || db.HcmPerSecret.GetX(ctx, *decision.ReasonRef).Cipher == nil {
 		t.Fatal("缺少真实关闭决定")
 	}
@@ -189,6 +200,106 @@ func TestPER0017RestoreInvalidates(t *testing.T) {
 		t.Fatal("恢复后的旧终止签名未留下失效决定")
 	}
 	db.HcmPerEvidence.Query().Where(hcmperevidence.CommandID(decision.CommandID)).OnlyX(ctx)
+}
+
+// TestPER0017Reblock 受阻依据变化时换证据留痕，不能把旧理由用于关闭。
+func TestPER0017Reblock(t *testing.T) {
+	t.Run("LockReplacement", func(t *testing.T) {
+		a := move0017(t)
+		first := a.lock(t)
+		blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+		old := pendingAction(t, a.officer, endRequest(blocked))
+		a.officer.call(t, approvalPath+"preview", entryAction(blocked, "BLOCK"), 409)
+		db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+		db.HcmPerPeriodLock.UpdateOne(first).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+		a.lock(t)
+		again := a.requireReblock(t, blocked, "PER_PERIOD_LOCK")
+		a.officer.call(t, approvalPath+"change", old, 409)
+		if db.HcmPerDecision.Query().Where(hcmperdecision.State("INVALID")).CountX(ctx) != 1 {
+			t.Fatal("重记后旧终止签署未失效留证")
+		}
+		approvalConfirm(t, a.officer, endRequest(again))
+		a.closed(t)
+	})
+	t.Run("IdentityLost", func(t *testing.T) {
+		a := move0017(t)
+		lock := a.lock(t)
+		blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+		db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+		db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+		db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetEndedAt(time.Now().UTC().Add(-time.Second)).SetEvidenceRef("identity-ended").ExecX(ctx)
+		a.requireReblock(t, blocked, "PER_IDENTITY_LOST")
+	})
+	t.Run("Dependency", func(t *testing.T) {
+		a := move0017(t)
+		lock := a.lock(t)
+		blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+		db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+		db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+		db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetPersonKey("temporary-binding").ExecX(ctx)
+		again := a.requireReblock(t, blocked, "PER_DEPENDENCY")
+		a.officer.call(t, approvalPath+"preview", endRequest(again), 403)
+		if db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx).TerminateCommandID != nil {
+			t.Fatal("仅依赖缺失被错误终止")
+		}
+	})
+}
+
+// TestPER0017ReceivingBookLock 接收店主账独立时，执行仍须查该账套的期间锁。
+func TestPER0017ReceivingBookLock(t *testing.T) {
+	a := setupTransferItems(t, true, transferItems)
+	a.allowPeriod(t, "", "")
+	a.transferGrant(t, a.account, "transfer_execute", "a")
+	a.transferGrant(t, a.account, "transfer_execute", "b")
+	saved := a.reader.call(t, transferPath+"create", a.source(t, "co1", a.day), 200)
+	sent := approvalConfirm(t, a.reader, approvalAction(saved, "SUBMIT"))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	r := db.HcmRevision.Query().Where(hcmrevision.FormKey("transfer")).OnlyX(ctx)
+	p := db.HcmPerPerson.Query().OnlyX(ctx)
+	db.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).SetRevisionID(r.ID).
+		SetKind("TRANSFER").SetSubjectKey(p.PersonKey).SetPersonID(p.ID).SetCompanyKey("co1").SetOrgID(4001).SetOtherOrgID(4002).
+		SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).SetStage("PENDING").SetFillMode("NONE").SetFillEpoch(1).
+		SetAllowedFields([]byte("[]")).SetBasisDigest("frozen").SetForm([]byte("{}")).ExecX(ctx)
+	book := db.HcmBook.Create().SetTenantID(1).SetCode("receiving").SetName("接收核算").SetStatus("ENABLED").SetTimeZone(a.book.TimeZone).SaveX(ctx)
+	db.HcmBookOrg.Update().Where(hcmbookorg.TenantID(1), hcmbookorg.OrgID(4002)).SetBookID(book.ID).ExecX(ctx)
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	a.receivingLock0017(t, r, book.ID)
+	blocked := approvalConfirm(t, a.checker, entryAction(ready, "BLOCK"))
+	if blocked["execution"] != "BLOCKED" || blocked["issue"] != "PER_PERIOD_LOCK" {
+		t.Fatal("接收方账套锁未阻断调动", blocked["execution"], blocked["issue"])
+	}
+}
+
+// receivingLock0017 在接收方真实账套保存双人核准的调动锁。
+func (a *transferEnv) receivingLock0017(t *testing.T, r *ent.HcmRevision, book int64) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	other := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.transfer_approve")).FirstX(ctx)
+	when := time.Now().UTC().Add(-time.Second)
+	raw, digest := digestSpec(t, object{"bookId": fmt.Sprint(book), "company": "co1", "business": "TRANSFER", "from": a.day.Format(time.DateOnly)})
+	policy := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("receiving-period-" + rand.Text()).
+		SetRevisionNo(1).SetApprovalRef("approved-receiving-lock").SetValidFrom(a.day).SetSpec(raw).SetDigest(digest).
+		SetState("REQUESTED").SetMakerBindingID(r.OwnerBindingID).SaveX(ctx)
+	db.HcmPerPolicy.UpdateOne(policy).SetState("CONFIRMED").SetCheckerBindingID(other.BindingID).SetDecisionAt(when).AddVersion(1).ExecX(ctx)
+	db.HcmPerPeriodLock.Create().SetTenantID(1).SetBookID(book).SetCompanyKey("co1").SetBusinessCode("TRANSFER").
+		SetPolicyID(policy.ID).SetActivatedAt(when).SetProofKey("approved-receiving-lock").SetValidFrom(a.day).SetValidUntil(a.day.AddDate(0, 0, 1)).ExecX(ctx)
+}
+
+// requireReblock 重记只推进一个执行版本，新旧受阻证据均保留。
+func (a *closing0017) requireReblock(t *testing.T, blocked object, issue string) object {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	before := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
+	oldBlock := db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID
+	out := approvalConfirm(t, a.officer, entryAction(blocked, "BLOCK"))
+	after := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
+	newBlock := db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID
+	if out["execution"] != "BLOCKED" || out["issue"] != issue || after.Version != before.Version+1 || after.IssueCode == nil || *after.IssueCode != issue || oldBlock == nil || newBlock == nil || *oldBlock == *newBlock {
+		t.Fatal("受阻重记未换证据或未保持执行状态")
+	}
+	db.HcmPerEvidence.GetX(ctx, *oldBlock)
+	db.HcmPerEvidence.GetX(ctx, *newBlock)
+	return out
 }
 
 // TestPER0017Cancel 按原范围双人取消，先取消完成后来的锁不得改变已封原单。
