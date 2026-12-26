@@ -1,0 +1,25 @@
+#!/bin/bash
+# 等待本目录唯一对照进程收尾。这里只验收，不再开测试。
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+set -C
+test ! -e r8/confirm.start
+date +%s.%N > r8/confirm.start
+trap 'echo $? > r8/confirm.exit' EXIT
+# 收齐子进程、清场与退出码，再做两次独立的原始记录核对。
+for ((n=0;n<4600;n++)); do
+    test ! -f r8/launch.exit || break
+    sleep 2
+done
+test "$(cat r8/launch.exit)" = 0
+date +%s.%N > r8/verify.start
+sha256sum -c --quiet execution.sha256
+sha256sum -c --quiet controls.sha256
+python3 -IB verify.py r8 > r8/verify.out
+python3 -IB audit.py r8 > r8/audit.json
+# 复算前后逐文件、逐包、逐名和工具摘要，拒绝状态变动。
+python3 -IB verify.py r8 > r8/verify.again
+cmp r8/verify.out r8/verify.again
+sha256sum -c --quiet controls.sha256
+date +%s.%N > r8/verified

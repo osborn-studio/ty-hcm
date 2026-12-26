@@ -1,0 +1,31 @@
+{
+ "snapshot": "4ec015e553febdde0e77f35ebbce17dc11fedb3aeedfad794933fb109f12614c",
+ "exit": 0,
+ "shutdown": true,
+ "schemas": 0,
+ "tests": [
+  "TestPER0007ActionColumns",
+  "TestPER0007ActionIndexes",
+  "TestPER0007ActionKeys",
+  "TestPER0007ArrivalCheck",
+  "TestPER0007CheckScope",
+  "TestPER0007DailyChain",
+  "TestPER0007Episode",
+  "TestPER0007ExecutionSource",
+  "TestPER0007Instruction",
+  "TestPER0007Ledger",
+  "TestPER0007LegacyHandoff",
+  "TestPER0007NoWork",
+  "TestPER0007NullDate",
+  "TestPER0007PendingExit",
+  "TestPER0007Upgrade"
+ ],
+ "target": {
+  "sha": "f8aa57cc72b2eff586ee4029ee956083af6c09c56a25879eac6c994c42780f93",
+  "exit": 0,
+  "started": 15,
+  "passed": 15,
+  "failed": 0,
+  "skipped": 0
+ }
+}

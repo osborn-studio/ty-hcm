@@ -1,0 +1,5 @@
+// 完整 0010 的可信结构基准由专用隔离库实测后锁定。
+package migrations
+
+// per0010TrustedFingerprint 填入完整 0010 的 InspectPER.Fingerprint；空值时非空目录保守报 PARTIAL。
+const per0010TrustedFingerprint = ""

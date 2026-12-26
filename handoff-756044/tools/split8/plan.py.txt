@@ -1,0 +1,140 @@
+"""从当前版本发现清单分配四组。旧清单只提供核对依据与历史权重。"""
+import hashlib, json, re, statistics, sys
+from pathlib import Path as P
+HERE = P(__file__).resolve().parent
+sys.path.insert(0,str(HERE))
+import gate as g
+BASE = HERE.parent
+FULL = BASE/'logs/per0008-candidate2-gates-lead-20261226-221405.full.log'
+SHA = '9519522b46d462bdbccc005be255baee7fe8a1505a9f3cb9b765adb346538917'
+SNAP = 'c2502c96f7bcc659573c64bdcdb7dfb534f1df52241cb37abf912aa6062a6e22'
+CONFIG = {'rest':'16-23','s1':'0,2,4,6','s2':'1,3,5,7','s3':'8,10,12,14','s4':'9,11,13,15'}
+
+
+# 文件摘要和独占写，既有证据不覆盖。
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def save(path, obj):
+    with path.open('x') as file:
+        json.dump(obj,file,ensure_ascii=False,indent=2)
+        file.write('\n')
+
+
+# 在指定私有目录内取冻结指纹，拒绝标签越界。
+def caseDir(label):
+    g.need(re.fullmatch('[a-z0-9-]{1,12}',label), 'LABEL')
+    home=HERE/label
+    g.need(home.is_dir() and not home.is_symlink(),'CASE_DIR')
+    g.exitZero((home/'prepare.exit').read_bytes())
+    snapshot,sha=(home/'source').read_text().splitlines()
+    g.need(re.fullmatch('per[0-9]{4}-[a-z0-9-]+',snapshot),'SNAPSHOT')
+    for path in ['manifest','original.start','discover/first','discover/last']:
+        g.digestEqual(digest(home/path),sha)
+    g.digestEqual(digest(BASE/'logs'/(snapshot+'-manifest')),sha)
+    return home
+
+
+# 全包当前编译条件下的实际测试文件，不猜测构建标签。
+def packages(home):
+    items={}
+    base=home/'discover/src/src/backend'
+    for line in (home/'discover/package-list').read_text().splitlines():
+        name,folder,test,xtest=line.split(' ')
+        path=P(folder)
+        g.need(path.is_relative_to(base) and name not in items and re.fullmatch(r'go-wind-admin(?:/[\w.-]+)*',name),'PACKAGES')
+        items[name]=[path/file for file in (test+','+xtest).split(',') if file]
+    return items
+
+
+# go test -list 结果按包绑定，包括无测试文件的包。
+def discover(home):
+    names,pending={},[]
+    for line in (home/'discover/discovered.log').read_text().splitlines():
+        if re.fullmatch(r'(Test|Fuzz|Example|Benchmark)\w*',line):
+            pending.append(line)
+            continue
+        summary=g.OK.fullmatch(line) or g.BARE.fullmatch(line)
+        g.need(summary and summary[1] not in names,'DISCOVERY_OUTPUT')
+        g.need(bool(pending)==(summary.re is g.OK) and len(pending)==len(set(pending)),'EMPTY_OR_DUPLICATE')
+        names[summary[1]],pending=pending,[]
+    g.need(not pending and names.keys()==packages(home).keys(),'DISCOVERY_PACKAGES')
+    return names
+
+
+# 只允许当前包内有唯一声明的顶层名字。子项留给父项执行。
+def mappings(home, names):
+    mapping={}
+    for f in packages(home)[g.SERVER]:
+        for name in re.findall(r'(?m)^func\s+(\w+)\s*\(',f.read_text()):
+            if name in names[g.SERVER]:
+                g.need(name not in mapping,'DUPLICATE_FILE')
+                mapping[name]=f.name
+    g.need(set(mapping)==set(names[g.SERVER]),'UNMAPPED')
+    return mapping
+
+
+# 对照时必须和第八卡逐包一致。以后卡片保留历史，新增项必须属于当卡。
+def validateNames(home,names,reference):
+    snapshot,sha=(home/'source').read_text().splitlines()
+    baseline={p:{k for k in g.validate(v) if '/' not in k} for p,v in reference.tested.items()}
+    baseline.update({k:set() for k in reference.bare})
+    g.need(set(baseline)<=set(names),'MISSING_PACKAGE')
+    for pkg,old in baseline.items():
+        g.need(old<=set(names[pkg]),'MISSING_BASELINE_TEST')
+    if sha==SNAP:
+        g.need({k:set(v) for k,v in names.items()}==baseline,'NAME_CHANGE')
+        g.need(sum(map(len,names.values()))==1724 and len(names[g.SERVER])==487,'BASELINE')
+    else:
+        g.need(not snapshot.startswith('per0008-'),'WRONG_0008_SNAPSHOT')
+
+
+# 以当版文件为单位按旧有例时长降序装入最轻组，新增项取中位数。
+def groups(home,names,reference):
+    rows=g.validate(reference.tested[g.SERVER])
+    weights={k:float(v.seconds) for k,v in rows.items() if v.depth==0}
+    median=statistics.median(weights.values())
+    files=mappings(home,names)
+    byFile={}
+    for k in names[g.SERVER]:
+        byFile.setdefault(files[k],[]).append(k)
+    mass={file:sum(weights.get(k,median) for k in keys) for file,keys in byFile.items()}
+    assignment={}; loads=[0.0]*4
+    for f in sorted(mass,key=lambda f:-mass[f]):
+        i=min(range(4),key=loads.__getitem__)
+        assignment[f]=i
+        loads[i]+=mass[f]
+    lanes=[[k for k in names[g.SERVER] if assignment[files[k]]==i] for i in range(4)]
+    g.need(all(lanes) and sorted(sum(lanes,[]))==sorted(names[g.SERVER]),'SHARDS')
+    return dict(groups=lanes,files=files,seconds=loads)
+
+
+# 余包按 go list 顺序全部保留，无包名通配符和隐式筛选。
+def arguments(plan,lane):
+    if lane=='rest':
+        return [x for x in plan['names'] if x!=g.SERVER]
+    keys=plan['groups'][int(lane[1:])-1]
+    regex='^('+'|'.join(keys)+')$'
+    g.need([n for n in plan['names'][g.SERVER] if re.fullmatch(regex,n)]==keys,'REGEX')
+    return ['-run',regex,g.SERVER]
+
+
+# 第八卡原始证据、当版发现与清单在开跑前全部一致。
+def build(home):
+    reference=g.readLog(FULL,SHA)
+    names=discover(home)
+    validateNames(home,names,reference)
+    plan=groups(home,names,reference)
+    plan.update(names=names,manifest=digest(home/'manifest'),reference=SHA,cpus=CONFIG)
+    if plan['manifest']==SNAP:
+        g.merge(reference,g.partition(reference,plan['groups']),plan['groups'])
+        g.need(len(reference.tested)==56 and len(reference.bare)==114,'COVERAGE')
+    return plan
+
+
+if __name__=='__main__':
+    home=caseDir(sys.argv[1])
+    plan=build(home)
+    save(home/'plan.json',plan)
+    print('top',sum(map(len,plan['names'].values())),'group sizes',list(map(len,plan['groups'])),'weights',plan['seconds'])

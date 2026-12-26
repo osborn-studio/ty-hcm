@@ -1,0 +1,319 @@
+"""再现历史分组并核对清单，不启动 Go、数据库、网络服务或新卡。"""
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+# -I 禁止隐式加载工作目录，仅从本私有目录加载固定的配套代码。
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import checks
+import gate as g
+
+
+ROOT = HERE.parent
+SIZES = (2, 4, 8)
+SOURCE = 'src/backend/app/admin/service/internal/server'
+TREE = '1dddfff88b952a504e6201612eaf206285768dd5'
+# 原始摘要来自两张任务卡，键为版本、日志文件、日志摘要、顶层数、无测包数。
+ORIGINAL = {
+    '0005': ('56b356a9ceccb79060fa520d444ffc8be9f41eab',
+             'per0005-candidate3-gates-lead-20261226-170911.full.log',
+             'a01a326e024bc8cbf2ff0fdd3a1f745b34d10b713ba7bb0a4bd89911c9676702', 1677, 96),
+    '0006': ('e69ca029c190c27ec5250f0b87646ce51c4f21e2',
+             'per0006-candidate1-gates-lead-20261226-184100.full.log',
+             'd3c0f7f6834c16072c2b2d896cbccbc97fdd2620da714e264f92f6a55d7fe7ab', 1694, 105),
+}
+
+
+# 仅读固定提交的 Git 对象，不碰索引、当前工作树或外部分支。
+def git(*args):
+    cmd = ['git', '--no-optional-locks', '-C', str(ROOT / 'github'), *args]
+    return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL).strip()
+
+
+# 两版目录树一致，仅提取本轮默认构建中出现的顶层测试定义。
+def sourceMap():
+    for commit, *_ in ORIGINAL.values():
+        g.need(git('rev-parse', commit + ':' + SOURCE) == TREE, 'SOURCE_TREE')
+    matches = git('grep', '-nE', r'^(func Test[[:alnum:]_]+\(|//go:build )', TREE, '--', '*_test.go')
+    tagged, result = set(), {}
+    for row in matches.splitlines():
+        _, filename, number, line = row.split(':', 3)
+        if line.startswith('//go:build '):
+            tagged.add(filename)
+            continue
+        if filename not in tagged:
+            name = line[5:].split('(', 1)[0]
+            g.need(name not in result, 'DUP_SOURCE')
+            result[name] = (filename, int(number))
+    g.need(len(result) == 487 and len(tagged) == 18, 'SOURCE_SCOPE')
+    return result
+
+
+# 原命令墙钟取日志出生时间至退出码写入时间，保留毫秒。
+def wallSeconds(path):
+    birth = subprocess.check_output(['stat', '-c', '%w', path], text=True).strip()
+    start = datetime.strptime(birth[:26], '%Y-%m-%d %H:%M:%S.%f').replace(tzinfo=timezone.utc)
+    g.need(birth.endswith('+0000'), 'TIMESTAMP_ZONE')
+    return round(Path(str(path) + '.exit').stat().st_mtime - start.timestamp(), 3)
+
+
+# 按出现顺序提取顶层时间。子项已含在父项耗时中。
+def topTimes(part):
+    return {name: float(e.seconds) for name, e in g.validate(part).items() if e.depth == 0}
+
+
+# 合并同一个源码文件中的顶层例，避免拆散文件内的用例。
+def byFile(mapping, durations):
+    g.need(mapping.keys() == durations.keys(), 'SOURCE_NAMES')
+    result = {}
+    for name, value in durations.items():
+        file = mapping[name][0]
+        result[file] = result.get(file, 0) + value
+    return result
+
+
+# 只用 0005 分配工作量。降序稳定排序，同权依原日志顺序，空闲相同取小组号。
+def allocate(mapping, training, size):
+    weights = byFile(mapping, training)
+    totals, owners = [0.0] * size, {}
+    for file in sorted(weights, key=lambda item: -weights[item]):
+        index = min(range(size), key=totals.__getitem__)
+        totals[index] += weights[file]
+        owners[file] = index
+    groups = [[] for _ in range(size)]
+    for name in training:
+        groups[owners[mapping[name][0]]].append(name)
+    g.need(all(groups), 'EMPTY_GROUP')
+    return groups
+
+
+# 各组持有原顶层全名，其全部子项按原 ID 留在父例所在组。
+def plansFor(reference, mapping):
+    training = topTimes(reference.tested[g.SERVER])
+    return {size: allocate(mapping, training, size) for size in SIZES}
+
+
+# 每个顶层名映射到 2、4、8 组方案下从一开始的组号。
+def owners(plans):
+    return {n: {t: j for j, names in enumerate(p, 1) for t in names} for n, p in plans.items()}
+
+
+# 清单只保存测试标识、事件次数和时间，不保存任何原始日志行。
+def testLine(pkg, event, mapping, routing):
+    root = event.name.split('/', 1)[0]
+    server = pkg == g.SERVER
+    file, line = mapping[root] if server else ('', '')
+    groups = [routing[n][root] if server else 'rest' for n in SIZES]
+    kind = 'top' if event.depth == 0 else 'sub'
+    return [pkg, event.name, kind, event.depth, 1, 1, event.seconds, file, line, *groups]
+
+
+# 对无测试文件的包也留独立清单，禁止将其当作成功的执行包。
+def tables(suite, mapping, plans):
+    tests = [['package', 'fullName', 'kind', 'depth', 'RUN', 'PASS', 'seconds',
+              'serverFile', 'line', 'group2', 'group4', 'group8']]
+    packages = [['package', 'status', 'top', 'sub', 'RUN', 'PASS', 'packageSeconds', 'lane']]
+    routing = owners(plans)
+    for pkg, part in suite.tested.items():
+        records = g.validate(part)
+        total = len(records)
+        tops = sum(row.depth == 0 for row in records.values())
+        lane = 'split' if pkg == g.SERVER else 'rest'
+        packages.append([pkg, 'ok', tops, total - tops, total, total, part.seconds, lane])
+        tests.extend(testLine(pkg, row, mapping, routing) for row in records.values())
+    for pkg in sorted(suite.bare):
+        packages.append([pkg, 'no_test_files', 0, 0, 0, 0, '', 'rest'])
+    return tsv(tests), tsv(packages)
+
+
+# 名字不做大小写转换或子串匹配，逐字段保持原样。
+def tsv(rows):
+    return ''.join('\t'.join(map(str, row)) + '\n' for row in rows)
+
+
+# 顶层及子项都要唯一且各有一条 RUN 和 PASS。
+def totals(suite):
+    top = sub = 0
+    for part in suite.tested.values():
+        names = g.validate(part)
+        roots = sum(e.depth == 0 for e in names.values())
+        top += roots
+        sub += len(names) - roots
+    return dict(packages=len(suite.tested), noTestFiles=len(suite.bare), top=top, sub=sub,
+                RUN=top + sub, PASS=top + sub, coverageSha256=g.coverage(suite))
+
+
+# 计算条件界限，时间仅取旧例权重，绝不当成分组实跑记录。
+def estimates(times, fileMax, laneTimes, residual):
+    slow = max(laneTimes)
+    lower = max(sum(times.values()) / len(laneTimes), fileMax)
+    return dict(idealServerFloorSec=round(lower, 3), longestLaneSec=round(slow, 2),
+                longestLaneMin=round(slow / 60, 3),
+                fullIfResidualUnchangedMin=round((slow + residual) / 60, 3))
+
+
+# 只按顶层计时。拆分后单路不具备独立执行的实测凭据。
+def laneInfo(lane, mapping):
+    part = lane.tested[g.SERVER]
+    times = topTimes(part)
+    return dict(files=len(byFileSubset(mapping, times)), top=len(times),
+                sub=len(g.validate(part)) - len(times), weightSec=round(sum(times.values()), 2))
+
+
+# 计算具体一路覆盖的源文件集合。
+def byFileSubset(mapping, durations):
+    return {mapping[name][0] for name in durations}
+
+
+# 在原解析事件上分区再合并，检查精确所属和规范化事件摘要。
+def replay(suite, mapping, plan, residual):
+    lanes = g.partition(suite, plan)
+    merged = g.merge(suite, lanes, plan)
+    weights = [laneInfo(lane, mapping) for lane in lanes[1:]]
+    times = topTimes(suite.tested[g.SERVER])
+    bySource = byFile(mapping, times)
+    g.need(sum(row['files'] for row in weights) == len(bySource), 'FILE_SPLIT')
+    forecast = estimates(times, max(bySource.values()), [row['weightSec'] for row in weights], residual)
+    return dict(lanes=weights, rest=totals(lanes[0]), union=totals(merged),
+                forecast=forecast, rejectedMutations=checks.shards(suite, lanes, plan))
+
+
+# 0005 / 0006 交叉检查，仍按 (包, 全名, 深度) 比对。
+def growth(suites):
+    previous, current = [set(g.identities(suites[c])) for c in ORIGINAL]
+    g.need(not previous - current, 'HISTORICAL_LOSS')
+    newNames = sorted((pkg, name) for kind, pkg, name, _ in current - previous if kind == 'run')
+    newBare = sorted(suites['0006'].bare - suites['0005'].bare)
+    g.need(len(newNames) == 17 and len(newBare) == 9, 'UNEXPECTED_DELTA')
+    g.need(all(package.endswith('/data/migrations') for package, _ in newNames), 'UNEXPECTED_PACKAGE')
+    return dict(addedTests=newNames, addedNoTestFiles=newBare, lost=0)
+
+
+# 余包各耗时不能直接视为并行作业的实测墙钟。
+def restLoad(suite):
+    times = {p: float(x.seconds) for p, x in suite.tested.items() if p != g.SERVER}
+    return dict(sumPackageSec=round(sum(times.values()), 3), maxPackageSec=max(times.values()),
+                slowestPackage=max(times, key=times.get))
+
+
+# 复核已知历史总数与包内子项，并核对源文件覆盖。
+def baseReport(card, suite, mapping):
+    commit, file, digest, count, zero = ORIGINAL[card]
+    stats = totals(suite)
+    g.need((stats['packages'], stats['top'], stats['sub'], stats['noTestFiles']) ==
+           (56, count, 1827, zero), 'HISTORICAL_TOTAL')
+    part = suite.tested[g.SERVER]
+    times = topTimes(part)
+    files = byFile(mapping, times)
+    g.need(len(times) == 487 and len(g.validate(part)) == 805 and len(files) == 186, 'SERVER_SCOPE')
+    wall = wallSeconds(ROOT / 'logs' / file)
+    residual = round(wall - float(part.seconds), 3)
+    g.need(residual > 0, 'WALL_TIME')
+    return dict(commit=commit, file=file, logSha256=digest, historical=stats, wallSec=wall,
+                serverSec=float(part.seconds), serverTopSec=round(sum(times.values()), 2),
+                biggestFileSec=round(max(files.values()), 2), residualSec=residual, restLoad=restLoad(suite))
+
+
+# 输出稳定顺序，便于复核历史清单和核对结果。
+def encoded(obj):
+    return json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+
+
+# 外部比对须显式传入独立可信的摘要，不自动把候选作为预期。
+def load(spec):
+    if spec in ORIGINAL:
+        _, filename, sha, *_ = ORIGINAL[spec]
+        return g.readLog(ROOT / 'logs' / filename, sha)
+    sha, sep, path = spec.partition('@')
+    g.need(sep and path and re.fullmatch('[0-9a-f]{64}', sha), 'EXPECTED_SHA_AT_PATH')
+    return g.readLog(path, sha)
+
+
+# 复核全部清单及内存故障注入。此函数本身不写任何文件。
+def reproduce():
+    mapping = sourceMap()
+    suites = {card: load(card) for card in ORIGINAL}
+    plans = plansFor(suites['0005'], mapping)
+    output = {'groups.json': encoded(dict(training='0005', server=g.SERVER, topNames=plans))}
+    report = dict(mode='OFFLINE_ONLY', sourceTree=TREE, delta=growth(suites),
+                  rejectedMutations=checks.basic(), history={})
+    for card, suite in suites.items():
+        output[card + '.tests.tsv'], output[card + '.packages.tsv'] = tables(suite, mapping, plans)
+        info = baseReport(card, suite, mapping)
+        info['simulation'] = {n: replay(suite, mapping, p, info['residualSec']) for n, p in plans.items()}
+        report['history'][card] = info
+    output['report.json'] = encoded(report)
+    return output, report
+
+
+# 初始化只允许排他创建本目录的新文件。verify 仅重算、比对，不改旧结果。
+def archive(mode, output):
+    if mode == 'init':
+        g.need(not any((HERE / name).exists() for name in output), 'ALREADY_EXISTS')
+    for name, value in output.items():
+        dest = HERE / name
+        if mode == 'init':
+            with dest.open('xb') as file:
+                file.write(value.encode('utf-8'))
+        else:
+            g.need(not dest.is_symlink() and dest.read_bytes() == value.encode('utf-8'), 'ARTIFACT ' + name)
+
+
+# 后续可对可信的独立全量参考与新日志核名，不替代同版和隔离检查。
+def compare(specs):
+    g.need(len(specs) in (2, 4, 6, 10), 'INPUT_COUNT')
+    # 同一份输出或按字节复制的日志不能充当另一份对照。
+    digests = [ORIGINAL[s][2] if s in ORIGINAL else s.partition('@')[0] for s in specs]
+    g.need(len(set(digests)) == len(digests), 'REPLAYED_LOG')
+    ref, *candidates = [load(spec) for spec in specs]
+    if len(candidates) == 1:
+        g.same(ref, candidates[0])
+    else:
+        plan = None
+        if specs[0] in ORIGINAL:
+            plan = plansFor(load('0005'), sourceMap())[len(candidates) - 1]
+        g.merge(ref, candidates, plan)
+    print('OFFLINE_NAME_MATCH_ONLY', encoded(totals(ref)))
+
+
+# 摘要仅给出历史耗时与分组回算，所有输出明确标记离线。
+def show(report):
+    count = len(report['rejectedMutations'])
+    for card, info in report['history'].items():
+        stats = info['historical']
+        print(card, 'historical', stats['top'], 'top', stats['sub'], 'sub', stats['coverageSha256'])
+        for size, obj in info['simulation'].items():
+            count += len(obj['rejectedMutations'])
+            print('  lanes', size, 'weightsSec', [x['weightSec'] for x in obj['lanes']],
+                  'unionEqual', obj['union'] == stats, 'model', obj['forecast'])
+    print('OFFLINE_ONLY rejected_mutations=', count, 'no Go test executed')
+
+
+# 所有子命令均为历史证据分析，没有启动 Go 或数据库的入口。
+def main():
+    parser = argparse.ArgumentParser(description='Offline Go transcript audit. No Go or database execution.')
+    parser.add_argument('mode', choices=('init', 'verify', 'compare'))
+    parser.add_argument('inputs', nargs='*', help='0005, 0006 or SHA256@LOG; compare REF FULL or REF REST S1 ... SN')
+    args = parser.parse_args()
+    if args.mode == 'compare':
+        compare(args.inputs)
+        return
+    g.need(not args.inputs, 'UNEXPECTED_INPUTS')
+    output, report = reproduce()
+    archive(args.mode, output)
+    show(report)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except g.Rejected as error:
+        sys.exit('OFFLINE_REJECT ' + str(error))
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as error:
+        sys.exit('OFFLINE_INPUT_ERROR ' + type(error).__name__)

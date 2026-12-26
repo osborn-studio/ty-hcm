@@ -1,0 +1,14 @@
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=$1
+test ! -e logs/$s-accept.log
+bash inputs/freeze.sh "$s"
+python3 inputs/pack-code-0005.py "$s" 55afc7c
+nohup bash inputs/accept-0005.sh "$s" >logs/$s-accept.log 2>&1 </dev/null &
+echo "$!" >logs/$s-accept.pid
+bash inputs/freeze.sh "$s-entcheck"
+flock -n run/ent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/ent-0005.sh "$s-entcheck"
+cmp logs/$s-manifest logs/$s-entcheck-manifest
+python3 inputs/compare-ent5.py "$s-entcheck"
+python3 inputs/release-0005.py "$s" "$(sha256sum logs/$s-manifest |cut -d' ' -f1)" "$(grep -h -E '^func[[:space:]]TestPER0005' dev/src/backend/app/admin/service/internal/{data/migrations,perlog}/*_test.go | wc -l)"

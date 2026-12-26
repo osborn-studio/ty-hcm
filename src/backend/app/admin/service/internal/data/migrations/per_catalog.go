@@ -15,7 +15,7 @@ import (
 
 // PERInventory 汇总当前模式的安装阶段和结构指纹。
 type PERInventory struct {
-	// Stage 区分空目录、完整 0010 和可读残缺目录。
+	// Stage 区分空目录、完整 0010、0011 和可读残缺目录。
 	Stage string
 	// Fingerprint 是不含模式名、OID 和业务行的规范结构摘要。
 	Fingerprint string
@@ -55,14 +55,21 @@ func inspectPER(ctx context.Context, tx *sql.Tx) (PERInventory, error) {
 	}
 	// 未知非空结构按部分安装处置。
 	fingerprint := fingerprintPERCatalog(rows)
+	return PERInventory{Stage: perStage(len(rows), fingerprint), Fingerprint: fingerprint}, nil
+}
+
+// perStage 只接受实测登记过的完整版本。
+func perStage(count int, fingerprint string) string {
 	stage := "PARTIAL"
-	if len(rows) == 0 {
+	if count == 0 {
 		stage = "EMPTY"
+	} else if fingerprint == per0011TrustedFingerprint {
+		stage = "0011"
 	} else if fingerprint == per0010TrustedFingerprint || fingerprint == per0004TrustedFingerprint ||
 		fingerprint == per0005TrustedFingerprint || fingerprint == per0006TrustedFingerprint || fingerprint == per0007TrustedFingerprint {
 		stage = "0010"
 	}
-	return PERInventory{Stage: stage, Fingerprint: fingerprint}, nil
+	return stage
 }
 
 // readPERCatalog 单次读取并扫描全部规范目录行，避免逐对象查询。
@@ -140,11 +147,20 @@ const perCatalogQuery = `WITH catalog(item) AS (
  JOIN pg_class c ON c.oid=t.tgrelid
  WHERE c.relnamespace=current_schema()::regnamespace AND NOT t.tgisinternal
  UNION ALL
+ -- 内部触发器名随 OID 改变。仅归档非正常启用状态，不把标识号写入摘要。
+ SELECT 'internal|'||c.relname||'|'||coalesce(k.conname,'')||'|'||t.tgtype||'|'||t.tgenabled::text
+ FROM pg_trigger t
+ JOIN pg_class c ON c.oid=t.tgrelid
+ LEFT JOIN pg_constraint k ON k.oid=t.tgconstraint
+ WHERE c.relnamespace=current_schema()::regnamespace AND t.tgisinternal AND t.tgenabled<>'O'
+ UNION ALL
  SELECT 'function|'||p.proname||'|'||p.prokind::text||'|'||p.provolatile::text||'|'||p.proisstrict
   ||'|'||p.prosecdef||'|'||l.lanname||'|'||pg_get_function_identity_arguments(p.oid)
   -- 对函数取定义及参数，不能只按名称比对。
   ||'|'||pg_get_function_result(p.oid)||'|'
-  ||replace(replace(pg_get_functiondef(p.oid),'"'||current_schema()||'".',''),current_schema()||'.','')
+  -- 仅移除反解声明开头的本模式限定名，正文内相同文本（包括字面量）必须参与比对。
+  ||regexp_replace(pg_get_functiondef(p.oid),
+    '^CREATE OR REPLACE FUNCTION ("([^"]|"")*"|[[:alnum:]_]+)\.', 'CREATE OR REPLACE FUNCTION ')
  FROM pg_proc p
  JOIN pg_language l ON l.oid=p.prolang
  WHERE p.pronamespace=current_schema()::regnamespace

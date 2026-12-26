@@ -1,0 +1,31 @@
+{
+ "snapshot": "7c15fb7eeef37ffab334b0d10317a2e5aec36411a9fdf02f9822da87a11bc9ce",
+ "exit": 0,
+ "shutdown": true,
+ "schemas": 0,
+ "tests": [
+  "TestPER0008ApprovalRoles",
+  "TestPER0008ApprovedFile",
+  "TestPER0008ArchiveRestart",
+  "TestPER0008ArchiveRetire",
+  "TestPER0008Envelope",
+  "TestPER0008ImmutableSnapshot",
+  "TestPER0008LateReference",
+  "TestPER0008Marker",
+  "TestPER0008Reconcile",
+  "TestPER0008RestoreGap",
+  "TestPER0008RestorePurge",
+  "TestPER0008SeatCoverage",
+  "TestPER0008StaffHistory",
+  "TestPER0008StaffReconcile",
+  "TestPER0008WorkReconcile"
+ ],
+ "target": {
+  "sha": "c822d88ad4814c3a2964cd9d3a1354d27d7207edf906692a192910e51d2246ae",
+  "exit": 0,
+  "started": 15,
+  "passed": 15,
+  "failed": 0,
+  "skipped": 0
+ }
+}

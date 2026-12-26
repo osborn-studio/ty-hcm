@@ -1,0 +1,35 @@
+# 仅分析原全测已有的匿名指标，时间与资源原样保留，性能对照不改变运行参数。
+from pathlib import Path as P
+from collections import Counter
+import sys,re,json
+s=sys.argv[1]
+assert re.fullmatch('per0008-candidate[0-9]+',s)
+d=P('delivery-0008')
+samples=[];wait=Counter()
+for line in (d/(s+'-monitor.log')).read_text().splitlines():
+ vals={k:v for k,v in re.findall(r'(\w+)=(\S+)',line)}
+ if line.startswith('time='):
+  samples.append(dict(time=vals['time'],phase=vals['phase'],wait=[]))
+ elif line.startswith('wait '):
+  samples[-1]['wait'].append(vals)
+  wait[(vals['type'],vals['event'])]+=int(vals['count'])
+ elif line.startswith('catalog name=pg_attribute '):
+  samples[-1]['columns']=[int(vals[k]) for k in ('live_est','dead_est')]
+ elif line.startswith('cpu_ticks '):
+  samples[-1]['ticks']=list(map(int,line.split()[-8:]))
+ elif line.startswith('loadavg '):
+  samples[-1]['load1']=float(line.split()[1])
+ elif line.startswith('disk device=sda '):
+  samples[-1]['disk']={k:int(vals[k]) for k in ('io_ms','read_sectors','write_sectors')}
+ elif line.startswith('server_io '):
+  samples[-1]['server']={k:int(vals[k]) for k in ('read_bytes','write_bytes','rchar','wchar')}
+first,last=samples[0],samples[-1]
+print('samples',len(samples),'times',first['time'],last['time'],'wait',wait.most_common(4))
+valid=[x for x in samples if 'ticks' in x]
+if len(valid)>=2:
+ diff=[b-a for a,b in zip(valid[0]['ticks'],valid[-1]['ticks'])]
+ print('host iowait%',round(100*diff[4]/sum(diff),4),'load1 range',min(x['load1'] for x in valid),max(x['load1'] for x in valid))
+ print('max observed pg_attribute dead estimate',max(x.get('columns',[0,0])[1] for x in valid))
+if 'save' in sys.argv:
+ assert P('logs/'+s+'-accept.exit').read_text().strip()=='0'
+ with (d/(s+'-stats.json')).open('x') as f:json.dump(samples,f,indent=2)

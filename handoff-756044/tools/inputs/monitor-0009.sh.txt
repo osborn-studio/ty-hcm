@@ -1,0 +1,185 @@
+#!/bin/bash
+# 仅观察主验全量阶段。输出为时间点和累积计数，调用方负责留存。
+set +x
+set -uo pipefail
+export PATH=/usr/bin:/bin LC_ALL=C TZ=Asia/Shanghai
+
+if (( $# != 1 )) || [[ ! $1 =~ ^per0009-candidate[0-9]+$ ]]; then
+    printf 'usage: bash inputs/monitor-0009.sh per0009-candidateN\n' >&2
+    exit 64
+fi
+candidate=$1
+root=$(cd -P -- "$(dirname -- "$0")/.." && pwd -P) || exit 65
+logs=$root/logs
+db=$root/pg/$candidate-lead
+src=$root/run/$candidate/src/backend
+tmp=$root/run/$candidate-tmp
+port=55488
+sock=$db/.s.PGSQL.$port
+prefix=$logs/$candidate-gates-lead-
+[[ $root =~ ^/[a-zA-Z0-9_/.-]+/PROJECT_ROOT$ && -d $logs && ! -L $logs && ! -L $root/pg ]] || exit 65
+shopt -s nullglob
+
+# 只提取主验脚本里的固定角色标识。绝不执行脚本或加载其环境。
+role=$(sed -nE 's/.*[[:space:]]PGUSER=([[:alpha:]_][[:alnum:]_]*)[[:space:]].*/\1/p' "$root/inputs/paired-0009.sh")
+[[ $role =~ ^[a-zA-Z_][a-zA-Z_0-9]*$ ]] || exit 65
+
+# 锁定本候选最新一次 lead，之后不跨批次追随新进程。
+choose_gate() {
+    local file stem stamp
+    for file in "$prefix"*.start "$prefix"*.full-env; do
+        [[ -f $file && ! -L $file ]] || continue
+        stem=${file%.*}
+        stamp=${stem#"$prefix"}
+        [[ $stamp =~ ^[0-9]{8}-[0-9]{6}$ && $stem > $base ]] && base=$stem
+    done
+}
+
+# 主验和独验可能使用相同的包名。只统计专属源码和编译目录中的测试进程。
+server_stats() {
+    local pid proc cwd exe count=0
+    while read -r pid; do
+        [[ $pid =~ ^[1-9][0-9]*$ ]] || continue
+        proc=/proc/$pid
+        cwd=$(readlink -e "$proc/cwd") || continue
+        exe=$(readlink "$proc/exe") || continue
+        [[ $cwd == "$src/"* && $exe == "$tmp/"*/server.test ]] || continue
+        awk '$2=="(server.test)" {
+            printf "server pid=%s state=%s utime_ticks=%s stime_ticks=%s threads=%s start_ticks=%s rss_pages=%s\n",$1,$3,$14,$15,$20,$22,$24
+        }' "$proc/stat"
+        awk -v id="$pid" 'BEGIN{printf "server_io pid=%s",id}
+            /^(rchar|wchar|syscr|syscw|read_bytes|write_bytes): / {sub(/:$/,"",$1); printf " %s=%s",$1,$2}
+            END{print ""}' "$proc/io"
+        (( count += 1 ))
+    done < <(ps -C server.test -o pid=)
+    printf 'server_count=%d\n' "$count"
+}
+
+# 内核累计计数保留原单位，块设备分列，避免上下层设备相加。
+host_stats() {
+    awk '{print "loadavg",$1,$2,$3}' /proc/loadavg
+    awk '$1=="cpu" {print "cpu_ticks user nice system idle iowait irq softirq steal",$2,$3,$4,$5,$6,$7,$8,$9; exit}' /proc/stat
+    awk '$3 ~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+|md[0-9]+|dm-[0-9]+)$/ {
+        printf "disk device=%s reads=%s read_sectors=%s writes=%s write_sectors=%s inflight=%s io_ms=%s\n",$3,$4,$6,$8,$10,$12,$13
+    }' /proc/diskstats
+    server_stats
+}
+
+# 从本候选的私有目录校验 PG17 进程、端口、套接字和启动代次。
+match_cluster() {
+    local lock_pid pid
+    local -a pm
+    [[ -d $db && -O $db && ! -L $db && -f $db/PG_VERSION && ! -L $db/PG_VERSION ]] || return 1
+    [[ $(<"$db/PG_VERSION") == 17 && -f $db/postmaster.pid && ! -L $db/postmaster.pid ]] || return 1
+    [[ -S $sock && -O $sock && ! -L $sock && -f $sock.lock && ! -L $sock.lock ]] || return 1
+    mapfile -t -n 8 pm < "$db/postmaster.pid" || return 1
+    (( ${#pm[@]} == 8 )) || return 1
+    pid=${pm[0]}
+    [[ $pid =~ ^[1-9][0-9]*$ && ${pm[1]} == "$db" && ${pm[2]} =~ ^[0-9]+$ ]] || return 1
+    [[ ${pm[3]} == "$port" && ${pm[4]} == "$db" && ${pm[7]} == ready* ]] || return 1
+    read -r lock_pid < "$sock.lock" || return 1
+    [[ $pid == "$lock_pid" && $(readlink -e "/proc/$pid/cwd") == "$db" ]] || return 1
+    [[ $(<"/proc/$pid/comm") == postgres ]] || return 1
+    [[ -z $master || $master == "$pid:${pm[2]}" ]] || return 1
+    master=$pid:${pm[2]}
+}
+
+# 同一只读会话先核身份，再取固定系统目录估值与本库等待聚合。
+# 文本由标准输入送入 psql，输出不含语句、应用名、账号或业务对象。
+sql="SELECT current_database()='plat_test'
+        AND current_setting('server_version_num')::int BETWEEN 170000 AND 179999
+        AND current_setting('data_directory')=:'pgdir'
+        AND current_setting('unix_socket_directories')=:'pgdir'
+        AND current_setting('port')='55488' AND inet_server_addr() IS NULL
+        AND current_setting('transaction_read_only')='on' AND NOT pg_is_in_recovery() AS ok
+\gset
+\if :ok
+SELECT 'pg_verified';
+SELECT 'catalog',c.relname,c.reltuples::bigint,s.n_live_tup,s.n_dead_tup
+  FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_stat_sys_tables s ON s.relid=c.oid
+ WHERE s.schemaname='pg_catalog'
+   AND c.relname IN ('pg_class','pg_attribute','pg_depend','pg_type','pg_constraint',
+                     'pg_index','pg_namespace','pg_attrdef','pg_trigger','pg_proc')
+ ORDER BY c.relname;
+SELECT 'wait',coalesce(wait_event_type,'none'),
+       CASE WHEN wait_event_type IN ('Extension','InjectionPoint') THEN 'other'
+            ELSE coalesce(wait_event,'none') END,count(*)
+  FROM pg_catalog.pg_stat_activity
+ WHERE datname=current_database() AND pid<>pg_backend_pid()
+ GROUP BY 2,3 ORDER BY 2,3;
+SELECT 'pg_complete';
+\endif"
+
+# 在空环境内由短生命周期的客户端子进程读本候选的凭据。禁用交互、启动文件和回退连接。
+pg_stats() {
+    local result
+    [[ -f $db.pass && -O $db.pass && ! -L $db.pass && -s $db.pass ]] || return 1
+    result=$(printf '%s\n' "$sql" | env -i PATH=/usr/bin:/bin LC_ALL=C \
+        PGCONNECT_TIMEOUT=3 PGPASSFILE=/dev/null PGAPPNAME=per0009_monitor \
+        PGOPTIONS='-c default_transaction_read_only=on -c search_path=pg_catalog -c statement_timeout=2500ms -c lock_timeout=400ms -c idle_in_transaction_session_timeout=3000ms' \
+        timeout 10s /bin/bash --noprofile --norc -c '
+            IFS= read -r PGPASSWORD < "$1.pass" || [[ -n $PGPASSWORD ]] || exit 1
+            export PGPASSWORD
+            exec /usr/lib/postgresql/17/bin/psql -XwqAtn -P pager=off -v ON_ERROR_STOP=1 \
+                -h "$1" -p "$2" -U "$3" -d plat_test -v pgdir="$1"
+        ' monitor "$db" "$port" "$role") || return 1
+    [[ $result == pg_verified$'\n'*$'\n'pg_complete ]] || return 1
+    printf '%s\n' "$result" | awk -F'|' '
+        $1=="catalog" && NF==5 && $2~/^pg_[a-z]+$/ && $3~/^-?[0-9]+$/ && $4~/^[0-9]+$/ && $5~/^[0-9]+$/ {
+            printf "catalog name=%s reltuples=%s live_est=%s dead_est=%s\n",$2,$3,$4,$5
+        }
+        $1=="wait" && NF==4 && $2~/^[A-Za-z]+$/ && $3~/^[A-Za-z0-9_]+$/ && $4~/^[0-9]+$/ {
+            printf "wait type=%s event=%s count=%s\n",$2,$3,$4; n+=$4
+        }
+        END{printf "pg_sessions=%d\n",n}'
+}
+
+# 末次尽量赶在主验关闭专库之前，遇到停库或身份失配只给出状态。
+sample() {
+    printf 'time=%s phase=%s elapsed_s=%d\n' "$(date -Iseconds)" "$1" "$SECONDS"
+    if [[ -e $base.stop || -e $base.exit ]] || ! match_cluster; then
+        printf 'pg=stopped_or_unverified\n'
+        host_stats
+        return 1
+    fi
+    pg_stats || printf 'pg=unavailable_or_unverified\n'
+    host_stats
+}
+
+# 上限四小时，包含等待主验的时间。每秒只检查结束标志，采样间隔三分钟。
+base= master= next=0
+SECONDS=0
+limit=14400
+while (( SECONDS < limit )); do
+    if [[ -z $base ]]; then
+        choose_gate
+    fi
+    if [[ -n $base ]]; then
+        if [[ -e $base.full.log.exit || -e $base.exit || -e $base.stop ]]; then
+            if [[ -f $base.full-env && ! -L $base.full-env ]]; then
+                sample last 2>/dev/null
+            fi
+            printf 'end=gate_finished time=%s\n' "$(date -Iseconds)"
+            exit 0
+        fi
+        if [[ -f $base.full-env && ! -L $base.full-env ]]; then
+            if (( next == 0 )); then
+                next=$((SECONDS + 180))
+                sample first 2>/dev/null || break
+            elif [[ ! -S $sock || ! -f $db/postmaster.pid || ! -d /proc/${master%%:*} ]]; then
+                sample last 2>/dev/null
+                break
+            elif (( SECONDS >= next )); then
+                next=$((next + 180))
+                sample interval 2>/dev/null || break
+            fi
+        fi
+    fi
+    sleep 1
+done
+if (( SECONDS >= limit )); then
+    printf 'end=limit time=%s\n' "$(date -Iseconds)"
+else
+    printf 'end=cluster_stopped_or_unverified time=%s\n' "$(date -Iseconds)"
+fi

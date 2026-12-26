@@ -1,0 +1,56 @@
+from pathlib import Path as P
+import subprocess as sp,json,sys,hashlib,re
+def g(*args):return sp.check_output(['git','-C','github',*args])
+def digest(b):return hashlib.sha256(b).hexdigest()
+def norm(b):return b.replace(b'\r\n',b'\n')
+card,head,snap,mode=sys.argv[1:]
+assert re.fullmatch('00[0-7][0-9]',card)
+assert re.fullmatch('per'+card+'-candidate[0-9]+',snap)
+assert re.fullmatch('[0-9a-f]{40}',head)
+assert mode in ['precheck','commit']
+assert g('rev-parse','HEAD').decode().strip()==head
+assert g('branch','--show-current').strip()==b'codex/per-756044'
+data=json.loads(P('preserved/git-sync-'+card+'.json').read_text())
+codes=json.loads(P('delivery-'+card+'/'+snap+'-code.json').read_text())
+docs={'plans/756044/tasks/task-list.md','plans/756044/tasks/'+card+'-756044-task.md'}
+if card=='0009':docs.update(['plans/756044-20261224-plan.md', 'plans/756044/tasks/0010-756044-task.md', 'plans/756044/tasks/0011-756044-task.md', 'plans/756044/tasks/0012-756044-task.md', 'plans/756044/tasks/0013-756044-task.md', 'plans/756044/tasks/0014-756044-task.md', 'plans/756044/tasks/0015-756044-task.md', 'plans/756044/tasks/0016-756044-task.md', 'plans/756044/tasks/0017-756044-task.md', 'plans/756044/tasks/0018-756044-task.md', 'plans/756044/tasks/0019-756044-task.md', 'plans/756044/tasks/0020-756044-task.md', 'plans/756044/tasks/0021-756044-task.md', 'plans/756044/tasks/0022-756044-task.md', 'plans/756044/tasks/0023-756044-task.md', 'plans/756044/tasks/0024-756044-task.md', 'plans/756044/tasks/0025-756044-task.md', 'plans/756044/tasks/0026-756044-task.md', 'plans/756044/tasks/0027-756044-task.md', 'plans/756044/tasks/0028-756044-task.md', 'plans/756044/tasks/0029-756044-task.md', 'plans/756044/tasks/0030-756044-task.md', 'plans/756044/tasks/0031-756044-task.md', 'plans/756044/tasks/0032-756044-task.md', 'plans/756044/tasks/0033-756044-task.md', 'plans/756044/tasks/0034-756044-task.md', 'plans/756044/tasks/0035-756044-task.md', 'plans/756044/tasks/0036-756044-task.md', 'plans/756044/tasks/0037-756044-task.md', 'plans/756044/tasks/0038-756044-task.md', 'plans/756044/tasks/0039-756044-task.md', 'plans/756044/tasks/0040-756044-task.md', 'plans/756044/tasks/0041-756044-task.md', 'plans/756044/tasks/0042-756044-task.md', 'plans/756044/tasks/0043-756044-task.md', 'plans/756044/tasks/0044-756044-task.md', 'plans/756044/tasks/0045-756044-task.md', 'plans/756044/tasks/0046-756044-task.md', 'plans/756044/tasks/0047-756044-task.md', 'plans/756044/tasks/0048-756044-task.md', 'plans/756044/tasks/0049-756044-task.md', 'plans/756044/tasks/0050-756044-task.md', 'plans/756044/tasks/0051-756044-task.md', 'plans/756044/tasks/0052-756044-task.md', 'plans/756044/tasks/0053-756044-task.md', 'plans/756044/tasks/0054-756044-task.md', 'plans/756044/tasks/0055-756044-task.md', 'plans/756044/tasks/0056-756044-task.md', 'plans/756044/tasks/0057-756044-task.md', 'plans/756044/tasks/0058-756044-task.md', 'plans/756044/tasks/0059-756044-task.md', 'plans/756044/tasks/0060-756044-task.md', 'plans/756044/tasks/0061-756044-task.md', 'plans/756044/tasks/0062-756044-task.md', 'plans/756044/tasks/0063-756044-task.md', 'plans/756044/tasks/0064-756044-task.md', 'plans/756044/tasks/0065-756044-task.md', 'plans/756044/tasks/0066-756044-task.md', 'plans/756044/tasks/0067-756044-task.md', 'plans/756044/tasks/0068-756044-task.md', 'plans/756044/tasks/0069-756044-task.md', 'plans/756044/tasks/0070-756044-task.md', 'plans/756044/tasks/0071-756044-task.md', 'plans/756044/tasks/0072-756044-task.md'])
+assert set(data)==set(codes)|docs
+expected={k[2:]:v for v,k in (l.split('  ',1)for l in P('logs/'+snap+'-manifest').read_text().splitlines())}
+assert all(v[1]==expected[k] for k,v in codes.items())
+changed=set(g('diff','--name-only','HEAD').decode().splitlines())|set(g('ls-files','--others','--exclude-standard').decode().splitlines())
+assert changed==set(data),changed^set(data)
+for k,h in data.items():
+ b=P('dev',k).read_bytes()
+ assert k in docs or digest(b)==expected[k],k
+ assert P('github',k).read_bytes()==norm(b) and h==digest(norm(b)),k
+assert not g('diff','--cached','--name-only')
+g('diff','--check')
+print('verified',len(codes),len(docs))
+if mode=='precheck':sys.exit(0)
+assert all(P('logs/'+snap+'-'+step+'.exit').read_text().strip()=='0' for step in ('dsh','launch','accept'))
+for k in docs:
+ s=P('github',k).read_text()
+ if k.endswith('task-list.md'):
+  row=next(l for l in s.splitlines() if l.startswith('| '+card+' |'))
+  assert row.endswith('| 已完成 |')
+ elif k.endswith('/'+card+'-756044-task.md'):
+  assert '任务已完成' in s and '- [ ]' not in s and '- [x]' in s
+  assert digest(P('logs/'+snap+'-manifest').read_bytes()) in s
+ else:
+  assert card=='0009' and '决定单 47' in s and digest(P('dev',k).read_bytes())==expected[k]
+g('add','--',*sorted(data))
+assert set(g('diff','--cached','--name-only').decode().splitlines())==set(data)
+g('diff','--cached','--check')
+assert not g('diff','--name-only')
+for k,h in data.items():
+ assert digest(g('show',':'+k))==h,k
+title={'0009':'安装人事切换约束并验证重启','0005':'扩展人事资料用途与文件归属','0006':'扩展号主与任职期间','0007':'扩展报到与交接记录','0008':'核对旧值并隔离迁出旧资料'}[card]
+print(g('-c','user.name=Codex','-c','user.email=codex@localhost.invalid','commit','-m','feat:'+title,'-m','完成 756044 第 '+card+' 卡，更新任务清单、升级和隔离验收记录。').decode().splitlines()[:2])
+assert g('rev-parse','HEAD^').decode().strip()==head
+assert not g('status','--porcelain')
+ident=g('rev-parse','HEAD').decode().strip()
+print(ident,head,g('rev-parse','HEAD^{tree}').decode().strip())
+new=P('logs/dev-'+ident[:7]+'-manifest')
+with new.open('xb') as f:sp.run(['bash','-o','pipefail','-c','cd dev;find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum'],check=True,stdout=f)
+print('dev manifest',digest(new.read_bytes()))
+

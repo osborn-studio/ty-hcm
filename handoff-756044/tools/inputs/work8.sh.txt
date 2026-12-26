@@ -1,0 +1,16 @@
+set -euo pipefail
+umask 077
+root=$PWD
+m=src/backend/app/admin/service/internal/data/migrations
+for tag in green1;do
+ s=per0008-work-$tag
+ test ! -e "run/$s"
+ 
+ cp -a dev8-zcode run/$s
+ (cd run/$s;find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) >logs/$s-manifest
+ rc=0
+ taskset -c 69,71,73,75 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-channel.sh "$s" unit independent '^TestPER0008WorkReconcile$' data/migrations >logs/$s.out 2>&1 ||rc=$?
+ f=$(ls logs/$s-unit-independent-*.start);f=${f%.start}
+ cmp "$f.start" "$f.end";test "$(cat "$f.schemas")" = 0;grep -q 'shut down' "$f.stop"
+ if [[ $tag == red2 ]];then test "$rc" = 94; grep -q 'undefined: staffGaps8' "$f.unit.log";else test "$rc" = 0;fi
+done

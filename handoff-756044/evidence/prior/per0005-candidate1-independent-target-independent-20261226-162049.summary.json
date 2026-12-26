@@ -1,0 +1,31 @@
+{
+ "snapshot": "d490e1c565478a65282a0787e160dcd864b0c30d63fcd0decca7769dee73d75c",
+ "exit": 0,
+ "shutdown": true,
+ "schemas": 0,
+ "tests": [
+  "TestPER0005ImportScope",
+  "TestPER0005Ledger",
+  "TestPER0005LegacyFiles",
+  "TestPER0005LookupKeys",
+  "TestPER0005MaterialColumns",
+  "TestPER0005MaterialScope",
+  "TestPER0005OwnerContinuity",
+  "TestPER0005Part",
+  "TestPER0005PolicyScope",
+  "TestPER0005ProfilePeriod",
+  "TestPER0005References",
+  "TestPER0005SecretStorage",
+  "TestPER0005UploadCommand",
+  "TestPER0005Uses",
+  "TestPER0005ViewProof"
+ ],
+ "target": {
+  "sha": "e402c25c1ef18f3ac9164e5c445a2d485f812a2f8888c77fa7d654254d99e943",
+  "exit": 0,
+  "started": 15,
+  "passed": 15,
+  "failed": 0,
+  "skipped": 0
+ }
+}
