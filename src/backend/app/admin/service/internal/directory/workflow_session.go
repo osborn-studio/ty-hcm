@@ -25,15 +25,16 @@ type workSession struct {
 	subject     identity.Actor    // 已登录的目录身份
 	leaderCodes []string          // 只供已核验的负责人调整使用
 	roles.Editor
-	delegates     []flow.Delegation     // 真实已批委托
-	delegationIDs map[string]int64      // 委托原件索引
-	files         map[string]workFile   // 已核准材料
-	history       orgHistory            // 同一账套组织基线
-	ctx           context.Context       // 只在当前事务中使用
-	team          scopeproof.Team       // 当前企业有效身份和权限
-	me            *scopeproof.Colleague // 本人核实身份，可为空
-	config        bool                  // 本次核准配置资格
-	rules         []*workRule           // 已发布版本
+	delegates          []flow.Delegation     // 真实已批委托
+	delegationIDs      map[string]int64      // 委托原件索引
+	delegationVersions map[int64]int64       // 人事按真实委托版本区分来源。
+	files              map[string]workFile   // 已核准材料
+	history            orgHistory            // 同一账套组织基线
+	ctx                context.Context       // 只在当前事务中使用
+	team               scopeproof.Team       // 当前企业有效身份和权限
+	me                 *scopeproof.Colleague // 本人核实身份，可为空
+	config             bool                  // 本次核准配置资格
+	rules              []*workRule           // 已发布版本
 }
 
 // run 规则配置复用全企业管理资格，业务访问另行授权。

@@ -4425,6 +4425,10 @@ components:
                 executionVersion:
                     type: string
                     description: 执行动作另核原指令版本。
+                takeoverMemberId:
+                    type: integer
+                    description: 仅接手时指定新经办成员，绑定和资格由服务器重查。
+                    format: uint32
             description: 只接受已保存的当前单据，提交人与候选人由服务端确定。
         PersonnelApprovalReceipt:
             type: object

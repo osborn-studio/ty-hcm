@@ -1270,6 +1270,8 @@ export type PersonnelApprovalAction = {
   reason: string | undefined;
   requestId: string | undefined;
   revisionNo: string | undefined;
+  // 仅接手时指定新经办成员，绑定和资格由服务器重查。
+  takeoverMemberId: number | undefined;
 };
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。

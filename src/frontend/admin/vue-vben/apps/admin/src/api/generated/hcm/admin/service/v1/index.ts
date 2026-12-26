@@ -1919,6 +1919,8 @@ export type hcmservicev1_PersonnelApprovalAction = {
   reason: string | undefined;
   requestId: string | undefined;
   revisionNo: string | undefined;
+  // 仅接手时指定新经办成员，绑定和资格由服务器重查。
+  takeoverMemberId: number | undefined;
 };
 
 // 仅对经过可见性核验的数据分页。

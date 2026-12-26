@@ -14,6 +14,10 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 	if m == nil || m.Person == "" || t.body.Data == nil {
 		return false
 	}
+	// 冻结规则产生的实办人与委托人都通过本方法验权，历史经办双向回避。
+	if t.owners != nil && (action == "approve" || action == "return") && t.owners.excluded(m.Person, t.aliases) {
+		return false
+	}
 	q := t.approvalRequest(m, action, node, state)
 	if !t.storePermit(m, q, t.body.Store) {
 		return false
@@ -62,7 +66,7 @@ func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, 
 		q.Fields = map[string]string{"name": "write", "staffNo": "write"}
 	}
 	// 处置和例外退回必须另行授权。
-	if action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" {
+	if action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" || action == "takeover" {
 		q.Flow = "confirm"
 	}
 	q.Maker = t.body.Owner
@@ -94,6 +98,9 @@ func (t *approvalTicket) canAct(action string) bool {
 // canHandle 下一个动作受原指派、核准节点和独立处置权限限制。
 func (t *approvalTicket) canHandle(action string, node flow.Node) bool {
 	actor := workActor(t.me)
+	if t.pool != nil {
+		return t.canHandlePool(action, node)
+	}
 	// 退回也要保留原审批资格且有独立的退回许可。
 	switch action {
 	case "APPROVE", "RETURN":

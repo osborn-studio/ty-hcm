@@ -1,0 +1,97 @@
+// 交接须同时核实公司和门店资料矩阵、具体办理动作与代录字段。
+package directory
+
+import (
+	"encoding/json"
+	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
+	"time"
+)
+
+// handoverFields 缺少版本时不能推断任何办理资料已授权。
+func (t *approvalTicket) handoverFields(d *ent.HcmPerDocket, m *scopeproof.Colleague) (perstore.FieldVersion, error) {
+	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, []string{d.CompanyKey})
+	if err != nil {
+		return perstore.FieldVersion{}, err
+	}
+	fields, ok := versions.Resolve(d.CompanyKey, d.OrgID)
+	if !ok || !fields.Matrix.Allows("handle", "name", false) || !fields.Matrix.Allows("handle", "staffNo", false) {
+		return fields, ErrForbidden
+	}
+	// 已批后仅核实资料，不把交接当成代录授权。
+	if d.FillMode == "PROXY" && d.Stage != "ARRIVAL" && !t.proxyHandover(d, m, fields) {
+		return fields, ErrForbidden
+	}
+	return fields, nil
+}
+
+// proxyHandover 重新核实本步可填写集合和一条完整代录授权。
+func (t *approvalTicket) proxyHandover(d *ent.HcmPerDocket, m *scopeproof.Colleague, fields perstore.FieldVersion) bool {
+	var keys []string
+	if json.Unmarshal(d.AllowedFields, &keys) != nil || len(keys) == 0 {
+		return false
+	}
+	req := t.approvalRequest(m, "proxyFill", "", d.Stage)
+	req.Flow = ""
+	req.Fields = map[string]string{}
+	for _, k := range keys {
+		if !fields.Matrix.Allows("proxyFill", k, true) {
+			return false
+		}
+		req.Fields[k] = "write"
+	}
+	return t.storePermit(m, req, t.body.Store)
+}
+
+// candidateStores 只对同名全组取当前主店和关联登记，不按申请侧可见范围裁剪。
+func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmPerPerson) error {
+	zone, err := time.LoadLocation(t.team.Book.TimeZone)
+	if err != nil {
+		return err
+	}
+	now := t.Now.In(zone)
+	set := perstore.CandidateScope{Tenant: t.row.TenantID, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
+	for _, v := range rows {
+		set.People = append(set.People, v.ID)
+		if v.CanonicalID != nil {
+			set.People = append(set.People, *v.CanonicalID)
+		}
+	}
+	if err = set.Load(t.ctx, t.Tx); err != nil {
+		return err
+	}
+	op.Stores = set.Stores
+	if !t.coversCandidates(t.team.Members[op.Next.MemberID], set.Stores) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// coversCandidates 逐门店分别核对完整授权，不能从本单权推定另一店资格。
+func (t *approvalTicket) coversCandidates(m *scopeproof.Colleague, stores []int64) bool {
+	for _, id := range stores {
+		if id == t.owners.docket.OrgID {
+			continue
+		}
+		if m == nil || !t.coversStore(m, fmt.Sprint(id)) {
+			return false
+		}
+	}
+	return true
+}
+
+// coversStore 门店号须存在于核准目录，才能向对应授权发起许可判断。
+func (t *approvalTicket) coversStore(m *scopeproof.Colleague, store string) bool {
+	req := t.approvalRequest(m, "entry", "submit", "DRAFT")
+	for _, row := range m.Rows {
+		if row.Kind == "STORE" && row.Key == store && row.Group == "" && t.entryStore(row.ObjectID) == store {
+			req.Objects = []string{row.ObjectID}
+			if t.storePermit(m, req, store) {
+				return true
+			}
+		}
+	}
+	return false
+}

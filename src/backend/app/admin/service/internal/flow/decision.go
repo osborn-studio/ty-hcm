@@ -39,20 +39,21 @@ type Revision struct {
 
 // Decision 中的授权和身份由后端在事务内提供，界面不得直接填入。
 type Decision struct {
-	Action          string     // 要执行的操作。
-	Actor           Actor      // 实际当前操作者。
-	Authorized      bool       // 当前动作的完整权限，含操作范围和本人限制。
-	Number          int32      // 目标修订号。
-	ExpectedVersion int64      // 条件更新前的行版本。
-	Generation      int32      // 旧任务代次。
-	Complete        bool       // 服务端已验证条件必填、附件和有效来源。
-	Preview         Basis      // 前次预览依据。
-	Current         Basis      // 服务端确认时重新计算的依据。
-	Route           Resolution // 当前节点按冻结规则重新解析的候选人。
-	Next            Resolution // 待指派节点的实时候选人。
-	Exceptional     bool       // 双方无法办理或有必须改版的依据。
-	Terminated      bool       // 仓储核实执行指令已不可逆地终止。
-	Reason          string     // 退回原因。
+	Action          string         // 要执行的操作。
+	Actor           Actor          // 实际当前操作者。
+	Authorized      bool           // 当前动作的完整权限，含操作范围和本人限制。
+	Number          int32          // 目标修订号。
+	ExpectedVersion int64          // 条件更新前的行版本。
+	Generation      int32          // 旧任务代次。
+	Complete        bool           // 服务端已验证条件必填、附件和有效来源。
+	Preview         Basis          // 前次预览依据。
+	Current         Basis          // 服务端确认时重新计算的依据。
+	Route           Resolution     // 当前节点按冻结规则重新解析的候选人。
+	Next            Resolution     // 待指派节点的实时候选人。
+	Pool            *PersonnelPool // 仅有原单登记的新人事任务按池处理，旧指派与组织不传。
+	Exceptional     bool           // 双方无法办理或有必须改版的依据。
+	Terminated      bool           // 仓储核实执行指令已不可逆地终止。
+	Reason          string         // 退回原因。
 }
 
 // Decide 不修改输入。返回版本须由仓储在相同原单及当前修订条件下原子更新。
@@ -100,6 +101,10 @@ func advance(r Revision, c Decision) (Revision, error) {
 	// 批准前撤回由原提交人办理，独立于审批人操作。
 	if c.Action == "WITHDRAW" && (r.State == "PENDING" || r.State == "BLOCKED") {
 		return withdraw(r, c.Actor)
+	}
+	// 人事多人竞争仍由同一修订版本、授权和受理流程推进。
+	if c.Pool != nil && r.State != "DRAFT" {
+		return c.Pool.decide(r, c)
 	}
 	// 只开放明确列出的状态。
 	switch r.State {
@@ -165,6 +170,11 @@ func submit(r Revision, c Decision) (Revision, error) {
 	// 旧预览不允许提交。
 	if err := c.Current.checkPreview(c.Preview); err != nil {
 		return r, err
+	}
+	// 多人任务提交前同时验证所有节点，首步不预选胜者。
+	if c.Pool != nil {
+		r.Submitter, r.Frozen = c.Actor, c.Current
+		return c.Pool.submit(r)
 	}
 	// 首节点未解析成功时不得生成受理号、冻结记录或可办任务。
 	person, err := resolveFor(c.Next, r.Owner, c.Actor)
