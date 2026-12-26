@@ -2,7 +2,10 @@
 package directory
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"time"
+
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -65,4 +68,73 @@ func (j *importRun) plan() (importPlan, error) {
 		return p, roles.ErrConflict
 	}
 	return p, nil
+}
+
+// ImportPreflight 使用上传根及核准模板提供的服务端事实，不能由客户端自报。
+type ImportPreflight struct {
+	Layout   perfile.ImportLayout // 核准模板和列版本
+	Revision string               // 校验规则版本
+	Scope    string               // 本次身份及获权范围摘要
+	First    time.Time            // 根上传的首次接收时点
+	Digest   [32]byte             // 全件验签后的预期摘要
+}
+
+// ImportReview 由批量读取的字段授权、登记归属、公司岗位、账号和资料核验产生。
+type ImportReview struct {
+	Checked        bool // 0012 整行核权和业务依据均通过
+	VerifyPerson   bool // 存疑登记或同名同安排，须先核实
+	NeedSupervisor bool // 送审前须指定上级
+	Shortage       bool // 新人只提醒，启用名单不可写
+}
+
+// CheckedImport 仅在受控内存使用，原文和报告交由上传方加密、继承原截止。
+type CheckedImport struct {
+	Rows    []perfile.Row        // 物理位置及问题
+	Reviews map[int]ImportReview // 逐行待补项
+	Report  []byte               // 只含受控位置、原因和改法的工作簿
+}
+
+// ImportReviewer 整批核对，无写入能力；未给出结论的行一律拒绝。
+type ImportReviewer func([]perfile.Row) (map[int]ImportReview, error)
+
+// Parse 在锁外验证文件，核对过程中不发单、不开户、不延长首次上传期限。
+func (p ImportPreflight) Parse(raw []byte, now time.Time, review ImportReviewer) (CheckedImport, error) {
+	if p.First.IsZero() || now.Before(p.First) || !now.Before(p.First.Add(24*time.Hour)) {
+		return CheckedImport{}, roles.ErrConflict
+	}
+	// 校验真实字节之后才向业务层提交已解析行。
+	if review == nil || p.Scope == "" || p.Revision == "" || len(raw) > perfile.MaxFile || sha256.Sum256(raw) != p.Digest {
+		return CheckedImport{}, roles.ErrInvalid
+	}
+	rows, err := p.Layout.Check(raw)
+	if err != nil {
+		return CheckedImport{}, roles.ErrInvalid
+	}
+	// 核权由 0012 统一提供，登记与账号由 0023 批量核实。
+	reviews, err := review(rows)
+	if err != nil {
+		return CheckedImport{}, err
+	}
+	return p.checked(rows, reviews)
+}
+
+// checked 同一行可以有多列问题，提示不允许夹带业务值。
+func (p ImportPreflight) checked(rows []perfile.Row, reviews map[int]ImportReview) (CheckedImport, error) {
+	for i, row := range rows {
+		v := reviews[row.Line]
+		switch {
+		case !v.Checked:
+			rows[i].Issues = append(row.Issues, perfile.Issue{Column: 1, Code: "SCOPE"})
+		case v.VerifyPerson:
+			rows[i].Issues = append(row.Issues, perfile.Issue{Column: 1, Code: "VERIFY"})
+		case v.Shortage && p.Layout == perfile.OpeningLayout:
+			rows[i].Issues = append(row.Issues, perfile.Issue{Column: 19, Code: "CAPACITY"})
+		}
+	}
+	// 报告生成失败不得发布可受理的部分结果。
+	report, err := p.Layout.Report(rows)
+	if err != nil {
+		return CheckedImport{}, err
+	}
+	return CheckedImport{Rows: rows, Reviews: reviews, Report: report}, nil
 }

@@ -95,6 +95,13 @@ func matchTab(tab string, sheets []Sheet) ([]Sheet, error) {
 
 // 修正说明只能来自服务器枚举。
 var hints = map[string]string{
+	"CAPACITY":    "请先核实并调整本岗位可用编制",
+	"SALARY":      "填写 0.01 至 999999999.99 的十进制金额，最多两位小数",
+	"TRIAL":       "试用期结束日不早于入职日，全职须在结束日和没有试用期之间二选一",
+	"SEAT":        "只有获准劳务可免占，免占须填写原因，占用时留空",
+	"MOBILE":      "按文字填写含区号共 6 至 15 位的电话号码",
+	"CARD":        "按文字填写 12 至 19 位银行卡号，保留前导零",
+	"VERIFY":      "核实本人、登记及原单后重新检查",
 	"TEXT_ID":     "使用文本编号，保留前导零，禁止科学计数法",
 	"REQUIRED":    "补齐必填列和对应值",
 	"DATE":        "按年-月-日填写并核对起止顺序和允许期间",
@@ -127,4 +134,76 @@ func Report(rows []Row) ([]byte, error) {
 		}
 	}
 	return Workbook([]Sheet{table})
+}
+
+// ImportLayout 用工作表名称标识用途与列版本，由已核准的服务端配置指定。
+type ImportLayout string
+
+const (
+	HireLayout    ImportLayout = "新人入职-v1" // 新人只收安排和可选账号
+	OpeningLayout ImportLayout = "启用名单-v1" // 在职录入使用各公司的原工号
+)
+
+// columns 两种版本只有明确声明的工作表列可以参与预检。
+func (l ImportLayout) columns() []string {
+	// 两种导入共用试用期和编制选择，禁止自行增列。
+	tail := []string{"试用期结束日期", "没有试用期", "是否占用编制", "不占用的原因"}
+	switch l {
+	case HireLayout:
+		return slices.Concat([]string{"入职登记号", "姓名", "登录账号", "公司", "门店", "岗位", "用工类型", "工资组", "工资金额", "入职日期"}, tail)
+	case OpeningLayout:
+		return slices.Concat([]string{"姓名", "手机号", "证件类型", "证件号码", "原工号", "公司", "部门", "门店", "岗位", "用工类型", "工资组", "工资金额", "开户银行", "银行卡号", "入职日期", "员工状态"}, tail)
+	}
+	return nil
+}
+
+// Template 仅消费登记服务给出的预发号，不生成号码或绑定人员。
+func (l ImportLayout) Template(registrations []string) ([]byte, error) {
+	cols := l.columns()
+	// 名单只给出表头，新人必须逐行预发。
+	if cols == nil || (l == HireLayout) != (len(registrations) > 0) || len(registrations) > MaxRows {
+		return nil, ErrFormat
+	}
+	sheet := Sheet{Name: string(l), Rows: [][]string{cols}}
+	seen := make(map[string]bool, len(registrations))
+	// 每行只填写一个有效的原始文本编号。
+	for _, id := range registrations {
+		if seen[id] || unsafeText(id) || keyCode(id, false) != "" {
+			return nil, ErrFormat
+		}
+		seen[id] = true
+		sheet.Rows = append(sheet.Rows, []string{id})
+	}
+	return Workbook([]Sheet{sheet})
+}
+
+// Report 新版问题清单只保留位置和安全字典，既不抄原值也不采纳外部文案。
+func (l ImportLayout) Report(rows []Row) ([]byte, error) {
+	width := len(l.columns())
+	if width == 0 || len(rows) == 0 || len(rows) > MaxRows {
+		return nil, ErrFormat
+	}
+	sheet := Sheet{Name: "问题清单", Rows: [][]string{{"行", "列", "原因", "改法"}}}
+	// 拒绝跨用途行和越界位置。
+	for _, row := range rows {
+		if row.Tab != string(l) || row.Line < 2 || row.Line > MaxRows+1 {
+			return nil, ErrFormat
+		}
+		if !sheet.addIssues(row, width) {
+			return nil, ErrFormat
+		}
+	}
+	return Workbook([]Sheet{sheet})
+}
+
+// addIssues 错误原因只从服务端枚举读取。
+func (s *Sheet) addIssues(row Row, width int) bool {
+	for _, issue := range row.Issues {
+		fix := hints[issue.Code]
+		if issue.Column < 1 || issue.Column > width || fix == "" {
+			return false
+		}
+		s.Rows = append(s.Rows, []string{strconv.Itoa(row.Line), strconv.Itoa(issue.Column), issue.Code, fix})
+	}
+	return true
 }
