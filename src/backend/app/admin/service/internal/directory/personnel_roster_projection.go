@@ -43,7 +43,7 @@ func (x *rosterSession) observationReaders(f rosterFact) (rosterProjection, []st
 	var readers rosterProjection
 	var bounds []string
 	for _, p := range x.permits {
-		if !rosterReader(p.Action) || !p.matches(f.raw.Store, f.raw.PayGroup) {
+		if p.Company == "" || p.Company != f.raw.Company || !rosterReader(p.Action) || !p.matches(f.raw.Store, f.raw.PayGroup) {
 			continue
 		}
 		period, ok := rosterClip(x.span, p.Period, f.span)

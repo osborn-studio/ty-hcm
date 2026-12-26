@@ -14,11 +14,15 @@ import (
 
 // rosterPermit 保留整份独立批准依据。
 type rosterPermit struct {
-	Row    scopeproof.Row      // 已核原始来源
-	Action string              // 名册、经办、本店查看或独立备注
-	State  string              // 已与目录状态核对的实际视图
-	Fields map[string][]string // 目录和平台共同核准的列
-	Period orgfacts.Period     // 观察日期上限
+	Row     scopeproof.Row      // 已核原始来源
+	Action  string              // 名册、经办、本店查看或独立备注
+	State   string              // 已与目录状态核对的实际视图
+	Fields  map[string][]string // 目录和平台共同核准的列
+	Period  orgfacts.Period     // 观察日期上限
+	Company string              // 仅用于匹配本行真实雇主。
+	Base    int64               // 公司版号。
+	Edition int64               // 门店授权版号。
+	matrix  per.FieldMatrix     // 同事务只读的当前版。
 }
 
 // mode 未知模式与无权都不发布字段。
@@ -222,5 +226,5 @@ func (p rosterPermit) authorizedFields(q policy.Request, f rosterFact, day strin
 		q.Fields[key] = "read"
 	}
 	access := per.FieldAccess{Subject: f.person.PersonKey}
-	return access.Allows(q, []policy.Grant{p.grant(q)})
+	return access.AllowsVersion(q, []policy.Grant{p.grant(q)}, p.matrix)
 }

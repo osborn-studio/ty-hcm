@@ -58,7 +58,7 @@ func (x *rosterSession) noteTarget(key string) (*rosterLine, error) {
 // writable 独立动作须覆盖相同门店、工资组和观察日。
 func (x *rosterSession) writable(line *rosterLine) bool {
 	for _, p := range x.permits {
-		if p.Action == "note" && p.matches(line.item.Store, line.group) && p.Period.From <= line.day && line.day < p.Period.Until {
+		if p.Action == "note" && p.Company != "" && p.Company == line.company && p.matches(line.item.Store, line.group) && p.Period.From <= line.day && line.day < p.Period.Until {
 			return true
 		}
 	}

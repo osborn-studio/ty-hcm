@@ -205,7 +205,7 @@ func (f *rosterFacts) emit(s *ent.HcmPerSegment) error {
 
 // queryable 先核验本段真实归属，不读待筛选的原文，工号、状态切片后再次按交集判定。
 func (f *rosterFacts) queryable(s *ent.HcmPerSegment, p *ent.HcmPerPerson, span orgfacts.Period) bool {
-	raw := &api.PersonnelRosterItem{Store: fmt.Sprint(s.OrgID), PayGroup: s.PayGroup}
+	raw := &api.PersonnelRosterItem{Company: f.jobs[s.EmploymentID].EmployerKey, Store: fmt.Sprint(s.OrgID), PayGroup: s.PayGroup}
 	fact := rosterFact{raw: raw, person: p, span: span, assignment: orgfacts.Assignment{Kind: s.Kind}}
 	readers, bounds := f.observationReaders(fact)
 	for i := 1; i < len(bounds); i++ {
