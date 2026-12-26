@@ -2,8 +2,11 @@
 package perstore
 
 import (
+	"strconv"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // ExitItem 原件使用清单内从一开始的行序号关联已单发项目。
@@ -71,4 +74,13 @@ func (i ExitItem) valid() bool {
 // checkRow 仅供内存校验，保存时由实际回写的主键替换行号。
 func (i ExitItem) checkRow(id int64) *ent.HcmPerHandoff {
 	return &ent.HcmPerHandoff{ID: id, Kind: i.Kind, SourceItem: i.Item, PeriodKey: i.Period, State: i.State, ReceiptRef: &i.Receipt, PriorID: &i.Prior}
+}
+
+// FollowupKeys 只接受逐日版本的持久行号。旧月件继续按原清单行号核验。
+func FollowupKeys(id int64) (string, string, error) {
+	if id <= 0 {
+		return "", "", roles.ErrInvalid
+	}
+	n := strconv.FormatInt(id, 10)
+	return "FR7." + n, "PF7." + n, nil
 }

@@ -1,0 +1,161 @@
+// 新旧交接按可核日覆盖对照，不能按同月或同一工作猜测已付金额。
+package data
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// LegacyCoverage 由上层从同一原来源按日核实，旧件仍按月份保存。
+type LegacyCoverage struct {
+	Handoff    int64  `json:"handoff"`    // 旧月交接
+	Receipt    string `json:"receipt"`    // 旧回执
+	State      string `json:"state"`      // 本日已结或未结
+	Proof      string `json:"proof"`      // 日覆盖核实凭据
+	Difference string `json:"difference"` // 本日未结差异
+}
+
+// validKind 不开放客户端自行指定补差，单发仅限真实工作。
+func (q FollowupRequest) validKind() bool {
+	switch q.Source.Kind {
+	case "ATTENDANCE", "PAY", "DISPUTE", "HANDOFF", "ACCESS", "CUSTOM":
+		return q.Change == nil || q.Change.PaidBasis == 0
+	case "PAID":
+		return q.routing() == "WORK" && (q.Change == nil || q.Change.PaidBasis > 0)
+	default:
+		return false
+	}
+}
+
+// validBasis 与已确认单发逐项核对，不以同一修订或字面来源相同代替。
+func (q FollowupRequest) validBasis(day perstore.FollowupDay, rows []*ent.HcmPerFollowup, h followupLedger) bool {
+	id := q.Change.PaidBasis
+	if id == 0 {
+		return true
+	}
+	original := h.handoffs[id]
+	if original == nil || original.BookID != q.BookID || original.TenantID != q.Source.TenantID || followupID(original.EmploymentID) != q.EmploymentID {
+		return false
+	}
+	if original.Kind != "PAID" || original.State != "CONFIRMED" || original.ReceiptRef == nil || original.PeriodKey != day.Period {
+		return false
+	}
+	// 原单发必须属于同一明细的当日历史。
+	for _, row := range rows {
+		if followupID(row.HandoffID) == id {
+			return true
+		}
+	}
+	return false
+}
+
+// checkLegacy 同一来源可能跨月，按原账、工作和来源批量查旧指令。
+func (q FollowupRequest) checkLegacy(ctx context.Context, tx *ent.Tx, days []perstore.FollowupDay) error {
+	if q.EmploymentID == 0 && len(q.Legacy) == 0 {
+		return nil
+	}
+	kind := q.Source.Kind
+	if kind == "PAY" {
+		kind = "SETTLEMENT"
+	}
+	rows, err := tx.HcmPerHandoff.Query().Where(hcmperhandoff.TenantID(q.Source.TenantID), hcmperhandoff.BookID(q.BookID),
+		hcmperhandoff.EmploymentID(q.EmploymentID), hcmperhandoff.FormatCode("LEGACY"), hcmperhandoff.SourceItem(q.Source.Origin),
+		hcmperhandoff.Kind(kind)).ForUpdate().All(ctx)
+	if err != nil {
+		return err
+	}
+	// 同月多版须逐版核清，不自行择一投递。
+	return q.coveredDays(days, rows)
+}
+
+// coveredDays 缺逐日证据、对方仍在途或单据对应错误时暂停整个范围。
+func (q FollowupRequest) coveredDays(days []perstore.FollowupDay, rows []*ent.HcmPerHandoff) error {
+	byMonth := make(map[string]*ent.HcmPerHandoff)
+	for _, h := range rows {
+		key := strings.ReplaceAll(h.PeriodKey, "-", "")
+		if byMonth[key] != nil {
+			return roles.ErrConflict
+		}
+		byMonth[key] = h
+	}
+	return q.matchMonths(days, byMonth)
+}
+
+// matchMonths 已选旧证据必须能回指原月件。
+func (q FollowupRequest) matchMonths(days []perstore.FollowupDay, byMonth map[string]*ent.HcmPerHandoff) error {
+	for _, d := range days {
+		cover, ok := q.Legacy[d.Period]
+		if d.From == nil {
+			if ok || len(byMonth) > 0 {
+				return roles.ErrConflict
+			}
+			continue
+		}
+		// 同月各日分别采用核过的结论。
+		old := byMonth[d.From.Format("200601")]
+		if ok != (old != nil) || ok && !cover.matches(old) {
+			return roles.ErrConflict
+		}
+	}
+	return nil
+}
+
+// matches 只接受已确认且回执完全对应的旧交接，未知日或待查日不发。
+func (c LegacyCoverage) matches(h *ent.HcmPerHandoff) bool {
+	if c.Handoff != h.ID || h.State != "CONFIRMED" || h.ReceiptRef == nil || *h.ReceiptRef != c.Receipt || !perstore.FollowupRef(c.Proof) {
+		return false
+	}
+	return c.State == "CLOSED" && c.Difference == "" || c.State == "OPEN" && perstore.FollowupRef(c.Difference) && c.Difference != h.PayloadRef
+}
+
+// newDay 没有前项不得凭空建立更正。
+func (q FollowupRequest) newDay(day perstore.FollowupDay) (*dailyFollowup, int64, error) {
+	if q.Change != nil || q.Resume {
+		return nil, 0, roles.ErrConflict
+	}
+	if q.Legacy[day.Period].State == "CLOSED" {
+		return nil, 0, nil
+	}
+	return &dailyFollowup{day: day}, 0, nil
+}
+
+// payload 只交接已核实的本次差额，原件凭据仍留证据链。
+func (q FollowupRequest) payload(period string) string {
+	if q.Change != nil {
+		return q.Change.Difference
+	}
+	if c, ok := q.Legacy[period]; ok {
+		return c.Difference
+	}
+	return q.Proof
+}
+
+// verifyWork 真实雇佣必须与原报到、企业、人员和公司一致，未归根的跨账映射先停。
+func (q FollowupRequest) verifyWork(ctx context.Context, tx *ent.Tx) error {
+	if q.EmploymentID == 0 {
+		return nil
+	}
+	s := q.Source
+	work, err := tx.HcmPerEmployment.Query().Where(hcmperemployment.TenantID(s.TenantID), hcmperemployment.ID(q.EmploymentID), hcmperemployment.EmployerKey(q.Company), hcmperemployment.OriginBookID(q.BookID)).ForShare().Only(ctx)
+	if err != nil {
+		return err
+	}
+	// 无报到依据时，按企业内稳定工作主键单列命名空间。
+	key := "WORK." + strconv.FormatInt(work.ID, 10)
+	if work.EpisodeKey != nil {
+		key = *work.EpisodeKey
+	}
+	if s.Episode != key {
+		return roles.ErrConflict
+	}
+	_, err = tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(s.TenantID), hcmperperson.ID(work.PersonID), hcmperperson.PersonKey(q.Subject)).Only(ctx)
+	return err
+}
