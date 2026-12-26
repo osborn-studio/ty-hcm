@@ -77,39 +77,50 @@ type ArrivalConfirmation struct {
 
 // ArrivalCase 由命令端锁内装配，判定结果不能单独授权写正式任职。
 type ArrivalCase struct {
-	Key        ArrivalKey           // 已落实指令
-	Version    int64                // 受理版本
-	Zone       string               // 核准的当地业务时区
-	Now        time.Time            // 服务器时刻
-	Subject    string               // 本人自然人
-	Aliases    map[string]string    // 已核准归属
-	Approved   bool                 // 已批准且原批准依据经当前复核
-	Execution  string               // 原执行状态
-	Change     string               // 关联改期进度
-	Review     EntryVerification    // 当前本人认可、核卡及查重结论
-	Fact       ArrivalFact          // 已保存的实际报到或消息
-	Inspection ArrivalInspection    // 本次亲验依据
-	Saved      *ArrivalConfirmation // 原确认回执
+	NumberExhausted bool                 // 已查实无新号且无本人原号，仅等待核号时为否
+	Key             ArrivalKey           // 已落实指令
+	Version         int64                // 受理版本
+	Zone            string               // 核准的当地业务时区
+	Now             time.Time            // 服务器时刻
+	Subject         string               // 本人自然人
+	Aliases         map[string]string    // 已核准归属
+	Approved        bool                 // 已批准且原批准依据经当前复核
+	Execution       string               // 原执行状态
+	Change          string               // 关联改期进度
+	Review          EntryVerification    // 当前本人认可、核卡及查重结论
+	Fact            ArrivalFact          // 已保存的实际报到或消息
+	Inspection      ArrivalInspection    // 本次亲验依据
+	Saved           *ArrivalConfirmation // 原确认回执
 }
 
 // valid 当前指令须具备完整业务归属和严格日期。
 func (k ArrivalKey) valid() bool {
+	return k.original() && k.Execution > 0 && k.Generation > 0
+}
+
+// original 送审前取消的原稿也有业务归属和修订。
+func (k ArrivalKey) original() bool {
 	s := k.Scope
 	company, err := per.BusinessKey(s.Company)
 	if err != nil || company != s.Company || s.Tenant <= 0 || s.Book <= 0 || s.Store <= 0 {
 		return false
 	}
 	_, err = per.BusinessPeriod(k.Day, "")
-	return err == nil && k.Case > 0 && k.Revision > 0 && k.Execution > 0 && k.Generation > 0
+	return err == nil && k.Case > 0 && k.Revision > 0
 }
 
 // permits 范围及本人回避按原键、代理双方和核准别名检查。
 func (v ArrivalCase) permits(a ArrivalGrant) bool {
+	return v.Key.valid() && v.inScope(a)
+}
+
+// inScope 身份回避同样适用于尚无执行记录的取消稿。
+func (v ArrivalCase) inScope(a ArrivalGrant) bool {
 	if a.Scope != v.Key.Scope || a.Role != "HR" && a.Role != "STORE" || !a.Actor.Stamp().valid() {
 		return false
 	}
 	g := per.ProfileGrant{Actor: a.Actor.Actor, Principal: a.Actor.Principal}
-	return v.Key.valid() && v.Version > 0 && g.Independent(v.Aliases, []string{v.Subject})
+	return v.Key.original() && v.Version > 0 && g.Independent(v.Aliases, []string{v.Subject})
 }
 
 // CanInspect 只有待到岗的一人可按本店到岗权查看本单查验材料。
