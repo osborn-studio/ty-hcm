@@ -43,7 +43,7 @@ func sampleResponse(t *testing.T) (*responseFixture, ResponseService, SelfRespon
 
 // fullMeeting 逐项核卡、证件和非照片项，核对者以独立回执为准。
 func fullMeeting(v EntryVerification) Meeting {
-	m := Meeting{By: reviewHR().Stamp(), Proof: 3, At: time.Now().UTC(), Version: v.Version, Items: map[string]int32{}}
+	m := Meeting{LoginReason: "本人设备不可用", By: reviewHR().Stamp(), Proof: 3, At: time.Now().UTC(), Version: v.Version, Items: map[string]int32{}}
 	for _, key := range v.Items() {
 		m.Items[key] = v.generation(key)
 	}
@@ -84,7 +84,7 @@ func TestPER0036ApprovedDispute(t *testing.T) {
 	require.Equal(t, reviewHR().Stamp(), f.state.Answer.CheckedBy)
 	require.False(t, f.state.MayArrive(ReviewActor{Arrival: true}))
 	require.Error(t, f.state.Meet(reviewHR(), fullMeeting(f.state)))
-	// 只能由本人认可核实结果。
+	// 能登录时由本人认可核实结果。
 	q.Action, q.Fields, q.Reason = "CONFIRM", nil, ""
 	require.NoError(t, s.Respond(t.Context(), tx, q))
 	require.True(t, f.state.MayArrive(arrivalActor()))
@@ -115,7 +115,7 @@ func TestPER0036Reopen(t *testing.T) {
 func TestPER0036Meeting(t *testing.T) {
 	v := verifiedSample(t)
 	require.Equal(t, "本人未确认", v.ConfirmationLabel())
-	v.Stage = "PENDING_ARRIVAL"
+	v.Stage, v.LoginUnavailable = "PENDING_ARRIVAL", true
 	require.False(t, v.MayArrive(arrivalActor()))
 	m := fullMeeting(v)
 	require.Error(t, v.Meet(arrivalActor(), m))
@@ -189,7 +189,7 @@ func TestPER0036ConfirmReassignment(t *testing.T) {
 // TestPER0036NoDelegate 处理本人异议时，改动其他项及当面查验都不能恢复到岗。
 func TestPER0036NoDelegate(t *testing.T) {
 	f, s, q := sampleResponse(t)
-	f.state.Stage = "PENDING_ARRIVAL"
+	f.state.Stage, f.state.LoginUnavailable = "PENDING_ARRIVAL", true
 	require.NoError(t, f.state.Meet(reviewHR(), fullMeeting(f.state)))
 	require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
 	require.False(t, f.state.MayArrive(arrivalActor()))

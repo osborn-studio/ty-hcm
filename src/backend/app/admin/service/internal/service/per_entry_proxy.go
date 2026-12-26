@@ -66,7 +66,7 @@ func (s ProxyService) Change(ctx context.Context, tx *ent.Tx, in ProxyInput) err
 		if err != nil {
 			return false, err
 		}
-		if !k.allows(in.Target) {
+		if !k.allows(in) {
 			return false, roles.ErrForbidden
 		}
 		return s.record(ctx, tx, k, in)
@@ -87,10 +87,31 @@ func (s ProxyService) record(ctx context.Context, tx *ent.Tx, k ProxyScope, in P
 }
 
 // allows 不能由仅有到岗查验资格的员工代核工资卡。
-func (k ProxyScope) allows(target data.FormTarget) bool {
+func (k ProxyScope) allows(q ProxyInput) bool {
 	a, f := k.Actor, k.Facts.Form
-	return a.Handle && a.Original && a.Card && a.Stamp().valid() && k.Review.Owner == a.Stamp() && target == f.Target &&
+	return a.Handle && a.proxyItems(q) && a.Stamp().valid() && k.Review.Owner == a.Stamp() && q.Target == f.Target &&
 		k.Review.Stage == f.Stage && k.Facts.Plan.Stage == f.Stage && k.Review.Mode == f.Mode
+}
+
+// proxyItems 整单提交核全套项目，局部保存只复核本次实际接触的资料。
+func (a ReviewActor) proxyItems(q ProxyInput) bool {
+	if q.Action == "PROXY_SUBMIT" {
+		return a.Card && a.Original
+	}
+	// 只有办理权时也可切换填写方式或改手机号。
+	for _, field := range q.Mask {
+		switch field {
+		case "identity.kind", "identity.number", "identity.photo", "registration", "materials":
+			if !a.Original {
+				return false
+			}
+		case "bank.name", "bank.number", "bank.photo":
+			if !a.Card {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // prepare 不在事务成功前改变已冻结的原记录。
@@ -158,7 +179,7 @@ func (k ProxyScope) fields(q ProxyInput, rules ProfileRules) (EntryEdit, error) 
 		return EntryEdit{}, roles.ErrConflict
 	}
 	// 只允许切换命令选择代录原因，修改时不能覆盖。
-	e := EntryEdit{Target: q.Target, Request: q.Request, Mask: slices.Clone(q.Mask), Values: selfFields(f.Values), Submit: q.Action == "PROXY_SUBMIT"}
+	e := EntryEdit{Target: q.Target, Request: q.Request, Mask: slices.Clone(q.Mask), Values: q.existing(f.Values), Submit: q.Action == "PROXY_SUBMIT"}
 	e.Confirm = maps.Clone(q.Checked)
 	if !e.Submit && (len(e.Mask) == 0 || len(e.Confirm) > 0) {
 		return EntryEdit{}, roles.ErrInvalid
@@ -169,9 +190,21 @@ func (k ProxyScope) fields(q ProxyInput, rules ProfileRules) (EntryEdit, error) 
 	return f.validateEdit(e, rules)
 }
 
+// existing 保存单项时不带出其他原件或工资卡，证件类型与号码仍须合验。
+func (q ProxyInput) existing(values map[string]string) map[string]string {
+	if q.Action == "PROXY_SUBMIT" {
+		return selfFields(values)
+	}
+	if slices.Contains(q.Mask, "identity.kind") || slices.Contains(q.Mask, "identity.number") {
+		return map[string]string{"identity.kind": values["identity.kind"], "identity.number": values["identity.number"]}
+	}
+	return map[string]string{}
+}
+
 // checkFiles 切换不接受新件，代录与本人交件的规则相同。
 func (s ProxyService) checkFiles(ctx context.Context, tx *ent.Tx, c ProxyChange) error {
-	if c.Action == "TO_SELF" || c.Action == "TO_PROXY" {
+	if !c.Edit.Submit && c.Edit.Values["identity.photo"] == "" && c.Edit.Values["bank.photo"] == "" &&
+		c.Edit.Values["registration"] == "" && c.Edit.Values["materials"] == "" {
 		return nil
 	}
 	files, err := s.Port.ProxyFiles(ctx, tx, c.Edit.Target, c.Edit.Values)

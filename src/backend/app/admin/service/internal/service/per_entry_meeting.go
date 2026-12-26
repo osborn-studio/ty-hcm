@@ -12,11 +12,13 @@ import (
 
 // Meeting 当面核对记录由已核对完整内容的 HR 留下。
 type Meeting struct {
-	By      ReviewStamp      // 实际逐项核对人
-	Proof   int64            // 本次核实依据
-	At      time.Time        // 核对时间
-	Version int64            // 实际核对的资料版
-	Items   map[string]int32 // 各项确认代次
+	LoginReason  string           `json:"-"` // 本人无法登录的原因，由原单证据端密封
+	Acknowledged map[string]int32 // 本人当面认可的原异议项及当前代次
+	By           ReviewStamp      // 实际逐项核对人
+	Proof        int64            // 本次核实依据
+	At           time.Time        // 核对时间
+	Version      int64            // 实际核对的资料版
+	Items        map[string]int32 // 各项确认代次
 }
 
 // complete 当面核对必须包含本版全部项，不能仅凭一个勾选放行。
@@ -30,18 +32,39 @@ func (m Meeting) complete(v EntryVerification) bool {
 			return false
 		}
 	}
+	return m.consent(v)
+}
+
+// consent 原异议项即使已经改正，也应保留本人对当前内容的逐项认可。
+func (m Meeting) consent(v EntryVerification) bool {
+	keys := v.Answer.Disputed
+	if _, ok := per.ProfileText(m.LoginReason, 500); !ok || len(m.Acknowledged) != len(keys) {
+		return false
+	}
+	if v.Answer.State == "ACCEPT" && len(keys) == 0 {
+		return false
+	}
+	// 异议与核对凭据必须能追溯到同一批项目。
+	for _, key := range keys {
+		if m.Items[key] <= 0 || m.Acknowledged[key] != m.Items[key] {
+			return false
+		}
+	}
 	return true
 }
 
-// Meet “有误”即便已写说明也不能用当面核对代本人认可。
+// Meet 本人无法登录且原异议已逐项处理时，方可当场取得本人认可。
 func (v *EntryVerification) Meet(a ReviewActor, m Meeting) error {
-	if v.Mode != "PROXY" || v.Stage != "PENDING_ARRIVAL" || v.Answer.State != "" {
+	if v.Mode != "PROXY" || v.Stage != "PENDING_ARRIVAL" || v.Answer.State != "" && v.Answer.State != "ACCEPT" {
 		return roles.ErrConflict
 	}
-	if !a.Handle || !a.Card || !a.Original || !a.Meet || a.Stamp() != m.By || !m.complete(*v) {
+	if !v.LoginUnavailable || !a.Handle || !a.Card || !a.Original || !a.Meet || a.Stamp() != m.By || !m.complete(*v) {
 		return roles.ErrForbidden
 	}
-	m.Items = maps.Clone(m.Items)
+	// 保留本人认可项目和待密封原因，不冒充线上确认。
+	m.Items, m.Acknowledged = maps.Clone(m.Items), maps.Clone(m.Acknowledged)
+	m.LoginReason, _ = per.ProfileText(m.LoginReason, 500)
+	v.Answer.State, v.Answer.Keys = "", nil
 	v.Meeting = m
 	return nil
 }
@@ -154,6 +177,12 @@ func (v *EntryVerification) resetAnswer(changed []string) {
 
 // Reassign 仅变更接手身份和下一代依据，不产生新的审批或替换原审批人。
 func (v *EntryVerification) Reassign(a ReviewActor) error {
+	switch v.Stage {
+	case "DRAFT", "FILL", "VERIFY", "SUPPLEMENT", "RETURNED", "PENDING_ARRIVAL":
+		// 在审、结果不明和终态均不能交接。
+	default:
+		return roles.ErrConflict
+	}
 	if !a.Handle || !a.Stamp().valid() || a.Stamp() == v.Owner {
 		return roles.ErrForbidden
 	}

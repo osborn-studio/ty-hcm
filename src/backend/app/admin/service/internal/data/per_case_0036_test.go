@@ -87,6 +87,22 @@ func reviewedProxy(t *testing.T, ctx context.Context, c *ent.Client) {
 	require.Error(t, reviewTx(ctx, c, q))
 }
 
+// TestPER0036AccessGuard 经办办理自有权限，本人只读不阻断核验，停用、关闭不得恢复写入。
+func TestPER0036AccessGuard(t *testing.T) {
+	ctx, c, _ := formFixture(t)
+	a := c.HcmPerEntryAccess.Query().OnlyX(ctx)
+	q := reviewCommand(ctx, c)
+	q.Action, q.Reason = "TO_PROXY", 87
+	for _, state := range []string{"DISABLED", "CLOSED"} {
+		c.HcmPerEntryAccess.UpdateOne(a).SetState(state).ExecX(ctx)
+		require.Error(t, reviewTx(ctx, c, q))
+	}
+	// 本人仍只读，整条代录、提交和逐项核验链均可办理。
+	c.HcmPerEntryAccess.UpdateOne(a).SetState("READ_ONLY").ExecX(ctx)
+	reviewedProxy(t, ctx, c)
+	require.Equal(t, "READ_ONLY", c.HcmPerEntryAccess.GetX(ctx, a.ID).State)
+}
+
 // TestPER0036Invalidate 换图只撤回关联结论，电话和原按项证据继续保留。
 func TestPER0036Invalidate(t *testing.T) {
 	ctx, c, _ := formFixture(t)

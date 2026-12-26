@@ -77,22 +77,23 @@ type ItemResult struct {
 
 // EntryVerification 持锁读取当前步骤、已核字段和本人确认依据。
 type EntryVerification struct {
-	ArrivalIssue   bool                  // 现场查验有异，与本人异议分开
-	ArrivalNote    string                `json:"-"` // 现场核实说明，交外层按项留证
-	ArrivalBy      ReviewStamp           // 本次现场报错或核实的实际操作人
-	Answer         EntryAnswer           // 当前本人决定与异议
-	Meeting        Meeting               // 当前当面证据
-	Stage          string                // 当前办理阶段
-	Mode           string                // 本人或代录
-	Start          string                // 入职日
-	ValidThrough   string                // 证件截止日
-	Version        int64                 // 资料版本
-	Owner          ReviewStamp           // 本次办理身份
-	Registration   bool                  // 有入职登记表
-	Materials      bool                  // 有其他材料
-	DuplicateClear bool                  // 已排除同名或重复冲突
-	Generations    map[string]int32      // 逐项有效代次
-	Results        map[string]ItemResult // 逐项核验结果
+	LoginUnavailable bool                  // 本人当前无法登录，由办理端核实
+	ArrivalIssue     bool                  // 现场查验有异，与本人异议分开
+	ArrivalNote      string                `json:"-"` // 现场核实说明，交外层按项留证
+	ArrivalBy        ReviewStamp           // 本次现场报错或核实的实际操作人
+	Answer           EntryAnswer           // 当前本人决定与异议
+	Meeting          Meeting               // 当前当面证据
+	Stage            string                // 当前办理阶段
+	Mode             string                // 本人或代录
+	Start            string                // 入职日
+	ValidThrough     string                // 证件截止日
+	Version          int64                 // 资料版本
+	Owner            ReviewStamp           // 本次办理身份
+	Registration     bool                  // 有入职登记表
+	Materials        bool                  // 有其他材料
+	DuplicateClear   bool                  // 已排除同名或重复冲突
+	Generations      map[string]int32      // 逐项有效代次
+	Results          map[string]ItemResult // 逐项核验结果
 }
 
 // Items 补交非必需项时也对已有材料核验。

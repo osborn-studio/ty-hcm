@@ -148,7 +148,7 @@ func TestPER0040Terminal(t *testing.T) {
 // TestPER0040Proxy 门店可引用已核完整的 HR 面核结论，但不能代其核卡。
 func TestPER0040Proxy(t *testing.T) {
 	v, a, q := arrivalSample()
-	v.Review.Mode = "PROXY"
+	v.Review.Mode, v.Review.LoginUnavailable = "PROXY", true
 	a.Role, a.Actor = "STORE", arrivalActor()
 	v.Inspection.By = a.Actor.Stamp()
 	require.Equal(t, "DENY", v.Confirm(a, q))

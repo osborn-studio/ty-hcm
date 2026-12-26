@@ -111,7 +111,7 @@ func TestPER0036NoOverwrite(t *testing.T) {
 // TestPER0036ArrivalMismatch 现场查验异议并非本人报错，由获权 HR 留核实结果，不能重派继承旧查验。
 func TestPER0036ArrivalMismatch(t *testing.T) {
 	v := verifiedSample(t)
-	v.Stage = "PENDING_ARRIVAL"
+	v.Stage, v.LoginUnavailable = "PENDING_ARRIVAL", true
 	require.NoError(t, v.Meet(reviewHR(), fullMeeting(v)))
 	require.NoError(t, v.FlagArrival(arrivalActor(), "证件对不上"))
 	require.False(t, v.MayArrive(arrivalActor()))

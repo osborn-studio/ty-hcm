@@ -50,7 +50,7 @@ func RecordEntryReview(ctx context.Context, tx *ent.Tx, q EntryReviewCommand) er
 		return roles.ErrInvalid
 	}
 	access, err := tx.HcmPerEntryAccess.Query().Where(e.TenantID(q.Tenant), e.BookID(q.Book), e.CaseID(q.Target.Case),
-		e.StateIn("WRITABLE", "PENDING")).ForUpdate().Only(ctx)
+		e.StateIn("WRITABLE", "PENDING", "READ_ONLY")).ForUpdate().Only(ctx)
 	if err != nil {
 		return err
 	}

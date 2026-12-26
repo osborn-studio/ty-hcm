@@ -24,6 +24,7 @@ type SelfResponse struct {
 
 // EntryAnswer 由当前修订留证还原，旧版确认不能沿用。
 type EntryAnswer struct {
+	Disputed  []string            // 本次异议全部项目，更正后供当面逐项认可
 	Finding   string              `json:"-"` // 本次核实说明，写受控证据
 	CheckedBy ReviewStamp         // 核实代录异议的实际经办
 	State     string              // 待核实、待认可或须终止重开
@@ -116,7 +117,7 @@ func (v *EntryVerification) respond(s identity.EntryScope, q SelfResponse) error
 	if v.Answer.State == "CHECK" || !v.known(q.Fields) {
 		return roles.ErrInvalid
 	}
-	v.Answer = EntryAnswer{State: "CHECK", Keys: slices.Clone(q.Fields)}
+	v.Answer = EntryAnswer{State: "CHECK", Keys: slices.Clone(q.Fields), Disputed: slices.Clone(q.Fields)}
 	v.Meeting = Meeting{}
 	return nil
 }
