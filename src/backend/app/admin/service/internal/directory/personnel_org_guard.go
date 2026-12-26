@@ -9,5 +9,5 @@ func (h *orgHistory) unassigned(ctx context.Context, ids map[uint32]bool, day st
 	for id := range ids {
 		x.units = append(x.units, int64(id))
 	}
-	return x.check(ctx, day) == nil
+	return x.docketsClear(ctx) && x.check(ctx, day) == nil
 }
