@@ -112,3 +112,31 @@ func TestPER0033Finished(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0033HiddenGroup 已归根但无权查看的名单组不能进入对外结果。
+func TestPER0033HiddenGroup(t *testing.T) {
+	entry, group := pendingCase(1, "ENTRY", "A"), pendingCase(2, "ROSTER", "B")
+	group.LateMatch, group.Visible = true, false
+	hit, err := CheckMatters(entry, []Matter{group, group})
+	if err != nil || len(hit.ReturnGroups) > 0 || hit.CaseID != 0 || hit.Day != "" {
+		t.Fatal("透露名单组号", hit, err)
+	}
+}
+
+// TestPER0033InternalGroup 内部按整组执行，公开结果只保留可见部分，冲突时不执行半份。
+func TestPER0033InternalGroup(t *testing.T) {
+	entry, group := pendingCase(1, "ENTRY", "A"), pendingCase(2, "ROSTER", "B")
+	group.LateMatch, group.Visible = true, false
+	visible := group
+	visible.ID, visible.Visible = 3, true
+	rows := []Matter{group, visible, group}
+	hit, actions, err := PlanMatterReturns(entry, rows)
+	if err != nil || !slices.Equal(hit.ReturnGroups, []int64{3}) || !slices.Equal(actions, []int64{2, 3}) {
+		t.Fatal("内外名单未分开", hit, actions, err)
+	}
+	// 后续发现其他冲突，整组动作全部撤销。
+	_, actions, err = PlanMatterReturns(entry, append(rows, pendingCase(5, "ENTRY", "A")))
+	if err == nil || len(actions) != 0 {
+		t.Fatal("仍下达部分退组", actions, err)
+	}
+}

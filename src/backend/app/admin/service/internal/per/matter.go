@@ -29,7 +29,7 @@ type Matter struct {
 // MatterResult 只提供获权查看的冲突定位。
 type MatterResult struct {
 	CaseID       int64   // 对方原单
-	ReturnGroups []int64 // 只能由服务端在同事务退回的名单组
+	ReturnGroups []int64 // 当前获权查看的名单组，不能作为办理全集
 	Recheck      bool    // 先补核现状，禁止沿用旧资料送审
 	Day          string  // 涉及日期
 }
@@ -91,23 +91,35 @@ func (a Matter) validCompany() bool {
 
 // CheckMatters 发单、送审、确认及续办都在最新全量快照中复查。
 func CheckMatters(a Matter, rows []Matter) (MatterResult, error) {
-	var result MatterResult
+	result, _, err := PlanMatterReturns(a, rows)
+	return result, err
+}
+
+// matterCheck 退回指令不依赖查看范围，内部处理完成后仅返回获权结果。
+type matterCheck struct {
+	MatterResult         // 可见定位
+	groups       []int64 // 同事务完整退组清单
+}
+
+// PlanMatterReturns 第二个返回值仅供服务端同事务执行，遇到任何其他冲突整批取消。
+func PlanMatterReturns(a Matter, rows []Matter) (MatterResult, []int64, error) {
+	var result matterCheck
 	if !a.valid() {
-		return result, orgfacts.ErrInvalid
+		return MatterResult{}, nil, orgfacts.ErrInvalid
 	}
 	// 同根事项不能按账套或可见性预先裁剪。
 	for _, b := range rows {
 		if !b.valid() {
-			return MatterResult{}, orgfacts.ErrInvalid
+			return MatterResult{}, nil, orgfacts.ErrInvalid
 		}
 		if !a.related(b) || a.origin(b) || b.origin(a) {
 			continue
 		}
 		if result.conflict(a, b) {
-			return b.blocked(a.Period.From), orgfacts.ErrConflict
+			return b.blocked(a.Period.From), nil, orgfacts.ErrConflict
 		}
 	}
-	return result, nil
+	return result.MatterResult, result.groups, nil
 }
 
 // entry 包括重入及改期，均沿用根单限制。

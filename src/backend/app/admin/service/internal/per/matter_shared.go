@@ -46,7 +46,7 @@ func (a Matter) blocked(day string) MatterResult {
 }
 
 // conflict 仅有后认同人及外公司恢复存在先后优先级，其余双向复核。
-func (r *MatterResult) conflict(a, b Matter) bool {
+func (r *matterCheck) conflict(a, b Matter) bool {
 	// 办成的流程仅提示按现状复核，实际的工作或支援必须作为独立事实参与。
 	if b.finishedProcess() || a.finishedProcess() {
 		if a.entry() && b.finishedProcess() && (b.recoveryImpact(a) || b.Kind == "ROSTER" && b.LateMatch) {
@@ -56,9 +56,7 @@ func (r *MatterResult) conflict(a, b Matter) bool {
 	}
 	// 未明记录先回查，只有核清未写入的名单组允许退回。
 	if a.entry() && b.Kind == "ROSTER" && b.LateMatch && b.Stage == "PENDING" {
-		if !slices.Contains(r.ReturnGroups, b.ID) {
-			r.ReturnGroups = append(r.ReturnGroups, b.ID)
-		}
+		r.returnGroup(b)
 		return false
 	}
 	return a.recoveryImpact(b) || a.blocks(b) || b.blocks(a)
@@ -73,4 +71,14 @@ func (a Matter) recoveryImpact(b Matter) bool {
 // finishedProcess 名单和恢复均在流程结束后释放在办限制。
 func (a Matter) finishedProcess() bool {
 	return a.Stage == "EFFECTIVE" && (a.Kind == "ROSTER" || a.Kind == "RESTORE")
+}
+
+// returnGroup 完整退组信号与可见列表各自去重，不从显示结果反推事务办理范围。
+func (r *matterCheck) returnGroup(b Matter) {
+	if !slices.Contains(r.groups, b.ID) {
+		r.groups = append(r.groups, b.ID)
+	}
+	if b.Visible && !slices.Contains(r.ReturnGroups, b.ID) {
+		r.ReturnGroups = append(r.ReturnGroups, b.ID)
+	}
 }
