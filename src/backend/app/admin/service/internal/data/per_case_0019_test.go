@@ -42,7 +42,7 @@ func repo19(t *testing.T, db *ent.Client, keys []SecretKey) SecretRepo {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return SecretRepo{DB: db, Keys: ring, Authorize: func(context.Context, *ent.Tx, SecretRead) (string, error) {
+	return SecretRepo{DB: db, Keys: ring, Uses: UseGuard{Clock: clock56(PurgeKeep), Scopes: scope56}, Authorize: func(context.Context, *ent.Tx, SecretRead) (string, error) {
 		return strings.Repeat("b", 64), nil
 	}}
 }

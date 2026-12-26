@@ -146,7 +146,11 @@ func (r RecognitionRepo) Claim(ctx context.Context, j per.PhotoRequest) (per.Pho
 	defer cleanup.Finish(t.Rollback)
 	// 先提交租约再开始读取资料。
 	row, err := t.claim(ctx, time.Now().UTC().Add(r.Lease))
-	if err != nil || t.Commit() != nil {
+	if err != nil {
+		return per.PhotoLease{}, errSecret
+	}
+	// 先锁本次领取行，再按取图和采纳相同的顺序核资料、用途。
+	if _, err = t.currentUse(ctx); err != nil || t.Commit() != nil {
 		return per.PhotoLease{}, errSecret
 	}
 	return per.PhotoLease{Job: j, ID: row.ID, Version: row.Version, Manual: !t.Target.Automatic()}, nil

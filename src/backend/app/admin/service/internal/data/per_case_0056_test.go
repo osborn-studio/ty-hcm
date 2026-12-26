@@ -33,7 +33,14 @@ func fixture56(t *testing.T) *trial56 {
 	f.repo = PurgeRepo{Store: r, Clock: f, Record: f.record, Guard: func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
 		return f.scope, nil
 	}}
+	// 清除和读取使用同一份业务判据。
+	f.repo.Store.Uses = UseGuard{Clock: f, Scopes: f.scopes}
 	return f
+}
+
+// scopes 只对本次夹具的实际资料返回混件核实结果。
+func (f *trial56) scopes(_ context.Context, _ *ent.Tx, _ []SecretLink) (map[SecretLink]per.PurgeScope, error) {
+	return map[SecretLink]per.PurgeScope{f.q.Ref.Freeze(): f.scope}, nil
 }
 
 // Classify 模拟 0055 按每份用途和版本核对后的结论，无日期计算。

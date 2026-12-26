@@ -41,8 +41,7 @@ type purgePlan struct {
 
 // inspect 清除前再次锁定最新用途，含早先已关闭但新添暂缓的记录。
 func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
-	rows, err := p.HcmPerRetention.Query().Where(u.TenantID(p.key.Tenant), u.SecretID(p.key.ID)).
-		Order(u.ByID()).ForUpdate().All(ctx)
+	rows, err := lockedUses(ctx, p.Tx, p.key.Tenant, []int64{p.key.ID})
 	if err != nil || len(rows) == 0 {
 		return purgePlan{}, errSecret
 	}
@@ -56,7 +55,7 @@ func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
 	if err != nil || len(decisions) != len(rows) {
 		return purgePlan{}, errSecret
 	}
-	return p.evaluate(rows, decisions, held)
+	return (useRules{p.scope, p.key.Epoch}).evaluate(rows, decisions, held)
 }
 
 // purgeUses 只把本次锁定的用途定位传给期限计算方。
@@ -70,11 +69,22 @@ func purgeUses(rows []*ent.HcmPerRetention) ([]PurgeUse, []int64) {
 	return uses, ids
 }
 
+// useRules 读和清除共用逐份判定，不以封读任务是否执行或成功作为允许依据。
+type useRules struct {
+	scope per.PurgeScope // 已核实的混件状态
+	epoch int32          // 清除代次，业务读取只能在零代
+}
+
+// lockedUses 在资料锁之后一次按用途编号加锁，不跨事务缓存。
+func lockedUses(ctx context.Context, tx *ent.Tx, tenant int64, ids []int64) ([]*ent.HcmPerRetention, error) {
+	return tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretIDIn(ids...)).Order(u.ByID()).ForUpdate().All(ctx)
+}
+
 // mixedDue 清单扫描不能提前封闭所有份额都仍在有效期的混件。
-func (p *purgeTxn) mixedDue(decisions map[PurgeUse]PurgeDecision) bool {
+func (p useRules) mixedDue(rows []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision) bool {
 	if p.scope.Mixed && !p.scope.Preserved {
-		for _, d := range decisions {
-			if d != PurgeKeep {
+		for _, row := range rows {
+			if decisions[PurgeUse{row.TenantID, row.ID, row.Version}] != PurgeKeep {
 				return true
 			}
 		}
@@ -83,8 +93,8 @@ func (p *purgeTxn) mixedDue(decisions map[PurgeUse]PurgeDecision) bool {
 }
 
 // evaluate 关闭记录永不重开。混件未拆清时连同仍需保全的份额一起禁止旧读。
-func (p *purgeTxn) evaluate(rows []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision, held bool) (purgePlan, error) {
-	plan := purgePlan{ready: p.scope.Ready() && !held, mixed: p.mixedDue(decisions)}
+func (p useRules) evaluate(rows []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision, held bool) (purgePlan, error) {
+	plan := purgePlan{ready: p.scope.Ready() && !held, mixed: p.mixedDue(rows, decisions)}
 	for _, row := range rows {
 		k := PurgeUse{row.TenantID, row.ID, row.Version}
 		d := decisions[k]
@@ -93,7 +103,7 @@ func (p *purgeTxn) evaluate(rows []*ent.HcmPerRetention, decisions map[PurgeUse]
 			return purgePlan{}, errSecret
 		}
 		// 未结与仍有效的用途均不允许擦除。删除阶段不得出现未封闭的新用途。
-		if d != PurgeExpired || (open && p.key.Epoch > 0) {
+		if d != PurgeExpired || (open && p.epoch > 0) {
 			plan.ready = false
 		}
 		if open && (d != PurgeKeep || plan.mixed) {

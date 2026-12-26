@@ -124,14 +124,10 @@ func (t *recognitionTx) finish(ctx context.Context, l per.PhotoLease, o per.Obse
 // currentUse 原件变更、清除或期限到达均立即阻断结果采纳。
 func (t *recognitionTx) currentUse(ctx context.Context) (*ent.HcmPerRetention, error) {
 	q := t.request()
-	if _, err := q.Ref.lock(ctx, t.Tx); err != nil {
+	if ref, err := q.Ref.Freeze().Resolve(ctx, t.Tx); err != nil || ref != q.Ref {
 		return nil, errSecret
 	}
-	use, err := q.lockUse(ctx, t.Tx)
-	if err != nil || !usable(use) {
-		return nil, errSecret
-	}
-	return use, nil
+	return t.store.Uses.current(ctx, t.Tx, q)
 }
 
 // saveResult 独立用途密封读数，与当前领取任务的结论同时提交。

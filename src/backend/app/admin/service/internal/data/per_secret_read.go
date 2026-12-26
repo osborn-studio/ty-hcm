@@ -9,7 +9,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
@@ -79,7 +79,7 @@ func (r SecretRepo) authorizedRead(ctx context.Context, tx *ent.Tx, q SecretRead
 // lock 严格限定当前资料版本，拒绝删除中、清除失败和不完整载体。
 func (ref SecretRef) lock(ctx context.Context, tx *ent.Tx) (*ent.HcmPerSecret, error) {
 	return tx.HcmPerSecret.Query().Where(s.TenantID(ref.Tenant), s.ID(ref.ID), s.UID(ref.UID), s.Item(ref.Item),
-		s.Version(ref.Version), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForUpdate().Only(ctx)
+		s.Version(ref.Version), s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForUpdate().Only(ctx)
 }
 
 // delivery 仅保留已复核的密文和许可摘要。
@@ -92,7 +92,7 @@ type delivery struct {
 
 // deliver 先复核左闭右开期限，查阅持久化失败即擦除内存。
 func (r SecretRepo) deliver(ctx context.Context, tx *ent.Tx, d delivery) ([]byte, error) {
-	use, err := d.request.lockUse(ctx, tx)
+	use, err := r.Uses.current(ctx, tx, d.request)
 	if err != nil {
 		return nil, err
 	}
@@ -122,12 +122,6 @@ func (d delivery) commit(ctx context.Context, tx *ent.Tx, use *ent.HcmPerRetenti
 	out := body
 	body = nil
 	return out, nil
-}
-
-// lockUse 查阅和识别采纳都须复核资料未封闭。
-func (q SecretRead) lockUse(ctx context.Context, tx *ent.Tx) (*ent.HcmPerRetention, error) {
-	return tx.HcmPerRetention.Query().Where(u.TenantID(q.Ref.Tenant), u.SecretID(q.Ref.ID), u.BookID(q.Book),
-		u.ScopeKey(q.Scope), u.State("OPEN"), u.ClosedAtIsNil()).ForUpdate().Only(ctx)
 }
 
 // usable 到期拒读与清除任务进度无关。
