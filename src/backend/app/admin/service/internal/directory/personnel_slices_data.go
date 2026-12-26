@@ -307,13 +307,21 @@ func (p PayrollMonth) project(post, parent PayPost, part perroll.Window) (PaySli
 		return PaySlice{}, perroll.ErrInvalidWindow
 	}
 	// 各轴和实付版本各自唯一且相互对应。
-	rate, err := p.rate(part, payObject(axes, "PAY_BASIS"), post)
+	rate, err := p.rate(part, payObject(axes, "PAY_BASIS"), post.payOrigin(parent))
 	if err != nil {
 		return PaySlice{}, err
 	}
 	r := PaySlice{Period: part, Segment: post.Number, Staff: payObject(axes, "STAFF"), Sources: axes, Parent: post.Parent}
 	r.ParentSources = activePay(parent.Sources, part)
 	return p.freezeSlice(post, rate, r, evidence), nil
+}
+
+// payOrigin 支援已与父段核过整期组合，是否按兼岗核组取决于实际派出岗。
+func (post PayPost) payOrigin(parent PayPost) PayPost {
+	if post.Kind == "SECONDMENT" {
+		return parent
+	}
+	return post
 }
 
 // freezeSlice 摘要只含本片真正采用的版本，之后的换版不重算历史。

@@ -301,3 +301,43 @@ func TestPER0065SwitchBook(t *testing.T) {
 	p.Posts[0].Books[2].ID = 5
 	assertNoSlices(t, p, 0)
 }
+
+// TestPER0065PartSupport 兼岗跨店派出，支援跟随派出岗工资组及份额，不再承担工作金额。
+func TestPER0065PartSupport(t *testing.T) {
+	p := monthWork()
+	additionalPost(&p, "PART_TIME")
+	parent := &p.Posts[1]
+	parent.Terms.Group, parent.Sources[3].Value = "兼岗组", "兼岗组"
+	child := monthPost(parent.Period, parent.Terms)
+	child.ID, child.Number, child.Kind, child.Parent = 103, "00003", "SECONDMENT", parent.ID
+	child.Share, child.FTE = parent.Share, parent.FTE
+	for i := range child.Sources {
+		child.Sources[i].ID += 3000
+	}
+	p.Posts = append(p.Posts, child)
+	// 父子期间内调薪各自切片，整份工作仍只有一个金额来源。
+	raiseInMonth(&p)
+	checkPartSupport(t, p)
+	p.Posts[2].Terms.Group = "另一组"
+	p.Posts[2].Sources[3].Value = "另一组"
+	assertNoSlices(t, p, 0)
+}
+
+// checkPartSupport 子片只取派出组并保持与同日主岗相同的待遇版本。
+func checkPartSupport(t *testing.T, p PayrollMonth) {
+	t.Helper()
+	got, err := p.Preview()
+	if err != nil || len(got) != 6 {
+		t.Fatal("兼岗派出后支援片缺失", err)
+	}
+	for i := range 2 {
+		base, side, support := got[i], got[i+2], got[i+4]
+		if !base.CountPay || side.CountPay || !side.CountFTE || support.CountFTE || support.CountPay {
+			t.Fatal("支援重复计薪或份额")
+		}
+		// 调薪前后均应引用派出兼岗的已核组。
+		if support.Terms.Group != "兼岗组" || support.Terms != side.Terms || support.PayID != base.PayID || support.Parent != 102 {
+			t.Fatal("支援未采用派出岗组合")
+		}
+	}
+}
