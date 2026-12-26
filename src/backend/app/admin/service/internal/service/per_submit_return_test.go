@@ -77,6 +77,49 @@ func TestPER0037Recheck(t *testing.T) {
 	require.Equal(t, q.Holds, got.Release)
 }
 
+// assertViewerPlan 只有确认无人并独立退回才能退本版预留，根单继续在办。
+func assertViewerPlan(t *testing.T, plan EntryReturnPlan, want string, holds EntryHolds) {
+	t.Helper()
+	require.Equal(t, want, plan.Action)
+	require.Equal(t, want == "EXCEPTION_RETURN", plan.KeepOpen)
+	if plan.KeepOpen {
+		require.Equal(t, holds, plan.Release)
+	} else {
+		require.Empty(t, plan.Release)
+	}
+}
+
+// TestPER0037RecheckViewer 旧候选都不能看原件时按原规则重查，只在确认无人时退回。
+func TestPER0037RecheckViewer(t *testing.T) {
+	s, q, p := returnSample(t)
+	q.Action, s.Review.Stage = "EXCEPTION_RETURN", "APPROVAL_BLOCKED"
+	old := p
+	old.Sources = p.Sources[:1]
+	empty := EntryPool{Round: s.Round, Checked: true}
+	// 回查只允许原规则、原代次。
+	for _, c := range []struct {
+		pool EntryPool
+		want string
+	}{
+		{p, "REASSIGN"}, {empty, "EXCEPTION_RETURN"}, {old, "WAIT"}, {EntryPool{Round: s.Round}, "WAIT"},
+	} {
+		calls := 0
+		plan := s.End(q, old, func(k EntryRound) EntryPool { calls++; require.Equal(t, s.Round, k); return c.pool })
+		require.Equal(t, 1, calls)
+		assertViewerPlan(t, plan, c.want, q.Holds)
+	}
+}
+
+// TestPER0037NoLookup 成员尚有效或查询本身失败时不能执行第二次查询。
+func TestPER0037NoLookup(t *testing.T) {
+	s, q, p := returnSample(t)
+	q.Action, s.Review.Stage = "EXCEPTION_RETURN", "APPROVAL_BLOCKED"
+	lookup := func(EntryRound) EntryPool { t.Fatal("不可重查"); return EntryPool{} }
+	require.Equal(t, "WAIT", s.End(q, p, lookup).Action)
+	p.Checked = false
+	require.Equal(t, "WAIT", s.End(q, p, lookup).Action)
+}
+
 // TestPER0037Stay 原候选仍有一位或查到合格新人时均不得释放，缺查看资格须先补权限。
 func TestPER0037Stay(t *testing.T) {
 	s, q, p := returnSample(t)
@@ -86,6 +129,7 @@ func TestPER0037Stay(t *testing.T) {
 	lookup := func(EntryRound) EntryPool { return empty }
 	require.Empty(t, s.End(q, p, lookup).Release)
 	p.Sources = p.Sources[:1]
+	empty.Sources = p.Sources
 	require.Empty(t, s.End(q, p, lookup).Release)
 	empty.Checked = false
 	require.Empty(t, s.End(q, EntryPool{Round: s.Round, Checked: true}, lookup).Release)

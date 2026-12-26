@@ -99,9 +99,10 @@ func (s EntrySubmission) endStep(q EntryEnd, p EntryPool, refresh EntryRecheck) 
 	return "DENY"
 }
 
-// noApprover 仍有人则维持旧任务，全部失效才重查。未能查清或仅缺原件权限都不能终止。
+// noApprover 旧池无人或全员缺原件资格时重查。重查仍缺查看权或未查清均不能终止。
 func (s EntrySubmission) noApprover(p EntryPool, refresh EntryRecheck) string {
-	if s.candidates(p) != "NO_APPROVER" || refresh == nil {
+	state := s.candidates(p)
+	if refresh == nil || state != "NO_APPROVER" && state != "NO_VIEWER" {
 		return "WAIT"
 	}
 	switch s.candidates(refresh(s.Round)) {
