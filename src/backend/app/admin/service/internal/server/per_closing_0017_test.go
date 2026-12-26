@@ -1,0 +1,205 @@
+// 异动采用已入职合成人员和真实原单，期间锁按核准策略及生效窗口复验。
+package server_test
+
+import (
+	"crypto/rand"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/pkg/entgo/viewer"
+	"testing"
+	"time"
+)
+
+// closingItems0017 发起取消、复核、终止和恢复各自核权。
+func closingItems0017(items []object) []object {
+	items = termItems(items)
+	for _, action := range []string{"term_cancel", "term_cancel_confirm", "term_execute", "term_terminate"} {
+		fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "term": []string{"read"}}
+		profile := object{"node": "execute", "flow": "confirm", "fields": fields, "states": []string{"READY", "CHECKING", "BLOCKED"}}
+		items = append(items, object{"id": "per." + action, "resource": "personnel", "action": action, "name": "异动" + action, "objects": items[0]["objects"], "profile": profile})
+	}
+	return items
+}
+
+// closing0017 原提出人与独立复核来自不同登录会话。
+type closing0017 struct {
+	*termEnv                  // 昨日入职的本店员工。
+	officer  *fixture         // 独立处置人。
+	row      *ent.HcmRevision // 异动修订。
+	ready    object           // 终审结果。
+}
+
+// move0017 本单由系统实际建稿、送审和批准，只有办理登记由合成夹具提供。
+func move0017(t *testing.T) *closing0017 {
+	t.Helper()
+	a := setupTermCatalog(t, closingItems0017)
+	officer := a.approvalAgent(t, "term_cancel_confirm", "term_execute", "term_terminate")
+	reasonVault0016(t, officer)
+	reasonVault0016(t, a.checker)
+	perDirect(t, a.fixture, a.account, "term_cancel")
+	a.allowPeriod(t, "", "")
+	a.publishTerms(t)
+	q := a.termSource(t, "STATUS", "REGULAR", 0)
+	draft := a.reader.call(t, termPath+"create", q, 200)
+	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	r := db.HcmRevision.Query().Where(hcmrevision.FormKey("term")).OnlyX(ctx)
+	c := &closing0017{termEnv: a, officer: officer, row: r}
+	c.register(t)
+	c.ready = approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	return c
+}
+
+// register 沿用真实雇佣和原单，经办不是被调人员。
+func (a *closing0017) register(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	r := a.row
+	p := db.HcmPerPerson.Query().OnlyX(ctx)
+	db.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).SetRevisionID(r.ID).
+		SetKind("TERM").SetSubjectKey(p.PersonKey).SetPersonID(p.ID).SetCompanyKey("co1").SetOrgID(4001).SetOwnerMember(r.OwnerMemberID).
+		SetOwnerBindingID(r.OwnerBindingID).SetStage("PENDING").SetFillMode("NONE").SetFillEpoch(1).
+		SetAllowedFields([]byte("[]")).SetBasisDigest("frozen").SetForm([]byte("{}")).ExecX(ctx)
+}
+
+// lock 从受理日至次日的有效区间，按实际绑定保留双人核准。
+func (a *closing0017) lock(t *testing.T) *ent.HcmPerPeriodLock {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	other := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.term_approve")).OnlyX(ctx)
+	when := time.Now().UTC().Add(-time.Second)
+	raw, digest := digestSpec(t, object{"bookId": "1", "company": "co1", "business": "MOVE", "from": a.day.Format(time.DateOnly)})
+	p := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("period-" + rand.Text()).
+		SetRevisionNo(1).SetApprovalRef("approved-lock").SetValidFrom(a.day).SetSpec(raw).SetDigest(digest).
+		SetState("REQUESTED").SetMakerBindingID(a.row.OwnerBindingID).SaveX(ctx)
+	db.HcmPerPolicy.UpdateOne(p).SetState("CONFIRMED").SetCheckerBindingID(other.BindingID).SetDecisionAt(when).AddVersion(1).ExecX(ctx)
+	return db.HcmPerPeriodLock.Create().SetTenantID(1).SetBookID(1).SetCompanyKey("co1").SetBusinessCode("MOVE").
+		SetPolicyID(p.ID).SetActivatedAt(when).SetProofKey("approved-lock").SetValidFrom(a.day).SetValidUntil(a.day.AddDate(0, 0, 1)).SaveX(ctx)
+}
+
+// TestPER0017Blocked 批准未受阻不得异常终止，已核锁期先写受阻记录，审计失败整笔退回。
+func TestPER0017Blocked(t *testing.T) {
+	a := move0017(t)
+	a.officer.call(t, approvalPath+"preview", endRequest(a.ready), 409)
+	a.lock(t)
+	b := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+	a.blocked(t, b)
+	q := pendingAction(t, a.officer, endRequest(b))
+	db := a.db.Client
+	rejectPER0010Event(db)
+	a.officer.call(t, approvalPath+"change", q, 503)
+	a.blocked(t, b)
+	a.officer.call(t, approvalPath+"change", q, 200)
+	a.officer.call(t, approvalPath+"change", q, 200)
+	a.closed(t)
+}
+
+// blocked 未尝试不得伪造投递号，核查阶段无终止意图且原占用保持。
+func (a *closing0017) blocked(t *testing.T, out object) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
+	ins := db.HcmPerInstruction.Query().OnlyX(ctx)
+	c := db.HcmPerClaim.Query().Where(hcmperclaim.RevisionID(a.row.ID)).OnlyX(ctx)
+	if out["execution"] != "BLOCKED" || out["issue"] != "PER_PERIOD_LOCK" || e.AttemptNo != 0 || e.State != "BLOCKED" || e.TerminateCommandID != nil || ins.CurrentBlockID == nil || ins.SealedAt != nil || c.State != "OPEN" {
+		t.Fatal("受阻漏记或提前关单")
+	}
+	db.HcmPerEvidence.GetX(ctx, *ins.CurrentBlockID)
+}
+
+// closed 終止、封代、释放和处置人均唯一可查，原在职事实不能被释放。
+func (a *closing0017) closed(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
+	c := db.HcmPerClaim.Query().Where(hcmperclaim.RevisionID(a.row.ID)).OnlyX(ctx)
+	ins := db.HcmPerInstruction.Query().OnlyX(ctx)
+	if e.State != "TERMINATED" || e.TerminateCommandID == nil || e.FinishedAt == nil || e.TerminateRequestedAt == nil || ins.SealedAt == nil || c.State != "RELEASED" || db.HcmPerSeat.Query().OnlyX(ctx).State == "RELEASED" {
+		t.Fatal("终止、来源、有效代和原在职占用不一致")
+	}
+	decision := db.HcmPerDecision.Query().OnlyX(ctx)
+	if decision.State != "COMPLETED" || decision.ReasonRef == nil || db.HcmPerSecret.GetX(ctx, *decision.ReasonRef).Cipher == nil {
+		t.Fatal("缺少真实关闭决定")
+	}
+}
+
+// TestPER0017StaleLock 旧核准解锁后拒签留证，恢复再锁须重新签署，即使原因同名。
+func TestPER0017StaleLock(t *testing.T) {
+	a := move0017(t)
+	lock := a.lock(t)
+	b := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+	old := pendingAction(t, a.officer, endRequest(b))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	first := db.HcmPerInstruction.Query().OnlyX(ctx)
+	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	a.officer.call(t, approvalPath+"change", old, 409)
+	a.officer.call(t, approvalPath+"change", old, 409)
+	if db.HcmPerDecision.Query().OnlyX(ctx).State != "INVALID" {
+		t.Fatal("失效决定被冲突响应一并回滚")
+	}
+	a.relock(t, b, old, first)
+}
+
+// relock 执行版本和阻碍记录须重新建立，旧命令不能复活。
+func (a *closing0017) relock(t *testing.T, b, old object, first *ent.HcmPerInstruction) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	ready := approvalConfirm(t, a.officer, entryAction(b, "RESTORE"))
+	if ready["execution"] != "READY" || db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID != nil {
+		t.Fatal("恢复未清当前阻碍")
+	}
+	a.lock(t)
+	again := approvalConfirm(t, a.officer, entryAction(ready, "BLOCK"))
+	second := db.HcmPerInstruction.Query().OnlyX(ctx)
+	if *first.CurrentBlockID == *second.CurrentBlockID {
+		t.Fatal("同因再锁沿用旧受阻证明")
+	}
+	a.officer.call(t, approvalPath+"change", old, 409)
+	a.blocked(t, again)
+	if db.HcmPerDecision.Query().CountX(ctx) != 1 {
+		t.Fatal("重复受理旧签名")
+	}
+}
+
+// cancel0017 把取消与异常终止明确区分。
+func cancel0017(v object, action string) object {
+	q := entryAction(v, action)
+	q["reason"] = "核对本次异动取消"
+	return q
+}
+
+// TestPER0017Cancel 按原范围双人取消，先取消完成后来的锁不得改变已封原单。
+func TestPER0017Cancel(t *testing.T) {
+	a := move0017(t)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	q := cancel0017(a.ready, "CANCEL")
+	a.reader.call(t, approvalPath+"preview", q, 403)
+	waiting := approvalConfirm(t, a.checker, q)
+	if waiting["execution"] != "READY" || db.HcmPerDecision.Query().OnlyX(ctx).State != "WAITING" {
+		t.Fatal("首人取消意图提前释放")
+	}
+	second := cancel0017(waiting, "CONFIRM_CANCEL")
+	a.checker.call(t, approvalPath+"preview", second, 403)
+	approvalConfirm(t, a.officer, second)
+	a.lock(t)
+	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "BLOCK"), 409)
+	a.closed(t)
+}
+
+// TestPER0017LockWins 先核实双人锁定须同事务作废尚未完成的异动取消。
+func TestPER0017LockWins(t *testing.T) {
+	a := move0017(t)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	waiting := approvalConfirm(t, a.checker, cancel0017(a.ready, "CANCEL"))
+	stale := pendingAction(t, a.officer, cancel0017(waiting, "CONFIRM_CANCEL"))
+	a.lock(t)
+	blocked := approvalConfirm(t, a.officer, entryAction(waiting, "BLOCK"))
+	a.blocked(t, blocked)
+	a.officer.call(t, approvalPath+"change", stale, 409)
+	if db.HcmPerDecision.Query().OnlyX(ctx).State != "INVALID" {
+		t.Fatal("先受阻仍保留双人取消资格")
+	}
+}

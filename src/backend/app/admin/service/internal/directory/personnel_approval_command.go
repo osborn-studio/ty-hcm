@@ -200,6 +200,10 @@ func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.Pe
 	if err := t.logApproval(req, before); err != nil {
 		return nil, err
 	}
+	// 终审先由 readyEntry 建立唯一执行，再关联人事有效代。
+	if err := t.instructApproved(); err != nil {
+		return nil, err
+	}
 	return t.receipt(), nil
 }
 

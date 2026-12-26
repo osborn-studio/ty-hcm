@@ -1,0 +1,111 @@
+// 关闭的提出、核实和失效分列保存，原单经办与独立处置人不能相互代办。
+package directory
+
+import (
+	"encoding/json"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/perstore"
+)
+
+// noArrival 真未到必须有独立核准且没有任何已到或尚待核实的报到事实。
+func (t *entryExecution) noArrival() bool {
+	r := t.row
+	reported, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(r.TenantID), a.BookID(r.BookID), a.CaseID(r.CaseID), a.KindNEQ("NO_SHOW")).Exist(t.ctx)
+	return err == nil && !reported && t.facts.Service && !t.facts.Arrived && t.facts.Permanent && t.facts.Evidence != ""
+}
+
+// closureRecord 合法接受后封存原始说明，失败由命令事务整笔回滚。
+func (t *entryExecution) closureRecord(req flow.Request, reason string) (*ent.HcmCommand, error) {
+	cmd, err := t.workSession.record(req, t.revisionRef(), "COMPLETED")
+	if err != nil || reason == "" {
+		return cmd, err
+	}
+	t.closing.ReasonID, err = perstore.RecordReason(t.ctx, t.Tx, cmd, reason)
+	return cmd, err
+}
+
+// newDecision 不改写已办决定，关闭依据包含执行前态、有效代、阻碍与核实版本。
+func (t *entryExecution) newDecision(cmd *ent.HcmCommand, kind, state string) error {
+	r, x, v := t.row, t.registered, t.registered.Instruction
+	m := x.Actor
+	u := t.Tx.HcmPerDecision.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).
+		SetMemberID(int64(m.MemberID)).SetBindingID(m.BindingID).SetActorKey(m.PersonKey).SetCommandID(cmd.ID).
+		SetKind(kind).SetExecutionID(t.execution.ID).SetExecutionVersion(t.current.Version).SetInstructionGeneration(v.Generation).
+		SetNillableBlockID(v.CurrentBlockID).SetState(state).SetReasonRef(t.closing.ReasonID).SetBasisDigest(t.closing.Basis).SetEvidenceRef(t.proof)
+	if state != "WAITING" {
+		u.SetDecidedAt(t.Now)
+	}
+	return u.Exec(t.ctx)
+}
+
+// confirmDecision 原提出与独立复核各自保留真实身份。
+func (t *entryExecution) confirmDecision(cmd *ent.HcmCommand) error {
+	x, old := t.registered.Actor, t.closing.Waiting
+	return t.Tx.HcmPerDecision.UpdateOne(old).Where(d.State("WAITING"), d.Version(old.Version), d.ExecutionVersion(t.current.Version),
+		d.InstructionGeneration(t.registered.Instruction.Generation), d.BasisDigest(t.closing.Basis)).
+		SetCheckMemberID(int64(x.MemberID)).SetCheckBindingID(x.BindingID).SetCheckActorKey(x.PersonKey).SetCheckCommandID(cmd.ID).
+		SetState("COMPLETED").SetEvidenceRef(t.proof).SetDecidedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
+}
+
+// expireCancellations 已取得执行权或已受阻时关闭全部未决取消，不丢失原申请。
+func (t *entryExecution) expireCancellations() error {
+	r := t.row
+	return t.Tx.HcmPerDecision.Update().Where(d.TenantID(r.TenantID), d.BookID(r.BookID), d.RevisionID(r.ID), d.ExecutionID(t.execution.ID),
+		d.Kind("CANCEL"), d.State("WAITING")).SetState("INVALID").SetUpdatedAt(t.Now).SetDecidedAt(t.Now).AddVersion(1).Exec(t.ctx)
+}
+
+// rejectSignature 不复活旧签署。先落失效和事件，再由外层响应冲突。
+func (t *entryExecution) rejectSignature(q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	term := q.Action == "TERMINATE" && t.closing.Block != nil
+	cancel := q.Action == "CONFIRM_CANCEL" && t.closing.Waiting != nil
+	if !term && !cancel {
+		return nil, ErrConflict
+	}
+	cmd, err := t.closureRecord(req, q.Reason)
+	if err != nil {
+		return nil, err
+	}
+	if term {
+		err = t.newDecision(cmd, "TERMINATE", "INVALID")
+	} else {
+		err = t.expireCancellations()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err = t.executionEvidence(cmd, "INVALID", cmd.ID, q.Proof); err != nil {
+		return nil, err
+	}
+	t.rejected = true
+	_, err = t.log(cmd, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: t.current.Version, After: t.current.Version, Reason: "INVALID", ReasonDigest: q.Proof, Receipt: "INVALID"})
+	return nil, err
+}
+
+// invalidClosure 同键重试已失效的签署仍然拒绝。
+func (t *entryExecution) invalidClosure(id int64) bool {
+	exists, err := t.Tx.HcmPerDecision.Query().Where(d.TenantID(t.row.TenantID), d.BookID(t.row.BookID), d.CommandID(id), d.State("INVALID")).Exist(t.ctx)
+	return err != nil || exists
+}
+
+// recordBlock 先关未决取消，再记录本版受阻的核准来源、交集和旧尝试。
+func (t *entryExecution) recordBlock(cmd *ent.HcmCommand, next flow.Execution) error {
+	if err := t.expireCancellations(); err != nil {
+		return err
+	}
+	c := t.closing
+	raw, err := json.Marshal(map[string]any{"prior": t.current.State, "state": next.State, "issue": next.IssueCode, "generation": t.registered.Instruction.Generation,
+		"from": c.Periods.From, "until": c.Periods.Until, "companies": c.Periods.Companies, "locks": c.Periods.Locks, "last": c.Last, "cancelled": c.Waiting != nil, "input": t.current.Identity.InputDigest})
+	if err != nil {
+		return err
+	}
+	ev := perstore.ExecutionEvidence{Kind: "BLOCK", Edition: next.Version, Digest: c.Basis, Basis: json.RawMessage(raw)}
+	proof, err := t.registered.Evidence(t.ctx, t.Tx, cmd, ev)
+	if err != nil {
+		return err
+	}
+	return t.registered.SetBlock(t.ctx, t.Tx, proof.ID)
+}

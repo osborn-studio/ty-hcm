@@ -8,17 +8,18 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowstore"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // executionAction 复用预览和确认的请求保护。
 func executionAction(q *api.PersonnelApprovalAction, write bool) bool {
 	switch q.Action {
-	case "DISPATCH", "CHECK", "RESTORE", "REOPEN":
+	case "DISPATCH", "CHECK", "RESTORE", "REOPEN", "BLOCK":
 		if q.Reason != "" {
 			return false
 		}
-	case "CANCEL", "TERMINATE":
+	case "CANCEL", "TERMINATE", "CONFIRM_CANCEL", "NO_SHOW":
 		if !orgText(q.Reason) {
 			return false
 		}
@@ -36,6 +37,7 @@ func executionAction(q *api.PersonnelApprovalAction, write bool) bool {
 func (w Workflow) executionEntry(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
 	var delivery *entryDelivery
+	var rejected bool
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
 		t, err := x.executionTicket(id)
 		if err != nil {
@@ -45,8 +47,13 @@ func (w Workflow) executionEntry(ctx context.Context, id int64, q *api.Personnel
 		t.processor, _ = ctx.Value(entryProcessorKey{}).(EntryProcessor)
 		out, err = t.entryCommand(q, write)
 		delivery = t.delivery
+		rejected = t.rejected
 		return err
 	})
+	// 失效决定独立留证并已提交，此时才向原签署返回冲突。
+	if err == nil && rejected {
+		return nil, ErrConflict
+	}
 	// 仅新登记且已经提交的投递才可调用处理方。
 	if err == nil && delivery != nil {
 		return w.deliverEntry(ctx, delivery, out), nil
@@ -98,17 +105,23 @@ func (t *approvalTicket) validInstruction(e flow.Execution) bool {
 // entryExecution 当前请求锁内有效。
 type entryExecution struct {
 	*approvalTicket
-	current   flow.Execution // 本事务读取的指令
-	processor EntryProcessor // 应用装配的受控服务
-	term      *termChange    // 已重新核准的雇佣异动
-	local     *localEntry    // 当前事务的本地生效资料
-	delivery  *entryDelivery // 本次提交后唯一允许投递的尝试
-	gate      per.EntryGate  // 实时授权
-	facts     EntryFacts     // 到岗、服务资格或永久失效凭据
+	current    flow.Execution            // 本事务读取的指令
+	processor  EntryProcessor            // 应用装配的受控服务
+	term       *termChange               // 已重新核准的雇佣异动
+	local      *localEntry               // 当前事务的本地生效资料
+	delivery   *entryDelivery            // 本次提交后唯一允许投递的尝试
+	gate       per.EntryGate             // 实时授权
+	facts      EntryFacts                // 到岗、服务资格或永久失效凭据
+	registered *perstore.ExecutionRecord // 已登记原单的有效指令和签署。
+	closing    perstore.Closure          // 经核实的期间、未生效证明和原始签署人。
+	rejected   bool                      // 保留失效决定后才返回拒绝。
 }
 
 // entryOperator 当前经办资格与原身份必须同时满足。
 func (t *entryExecution) entryOperator(action string) bool {
+	if t.owners != nil {
+		return t.registeredOperator(action)
+	}
 	actor := workActor(t.me)
 	edit := t.permit(t.me, "entry", "submit", "DRAFT")
 	owner := actor == t.Value.Owner && edit
@@ -146,6 +159,9 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 			return nil, err
 		}
 		if old != nil {
+			if t.owners != nil && t.invalidClosure(old.ID) {
+				return nil, ErrConflict
+			}
 			return t.receipt(), nil
 		}
 	}
@@ -156,6 +172,12 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 func (t *entryExecution) changeEntry(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	if !t.validVersion(q) {
 		return nil, ErrConflict
+	}
+	if t.owners != nil {
+		return t.changeRegistered(q, req, write)
+	}
+	if q.Action == "BLOCK" || q.Action == "CONFIRM_CANCEL" || q.Action == "NO_SHOW" {
+		return nil, ErrInvalid
 	}
 	if q.Action == "REOPEN" {
 		return t.reopen(q, req, write)

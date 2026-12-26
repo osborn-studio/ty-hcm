@@ -13,6 +13,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmflowrule"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -44,6 +45,7 @@ func takeoverFixture(t *testing.T) *takeoverSample {
 	t.Helper()
 	a := approvalAt(t, takeoverItems, "4001")
 	officer := a.approvalAgent(t, "takeover")
+	reasonVault0016(t, officer)
 	perDirect(t, a.fixture, a.account, "entry")
 	onboardFixture(t, a)
 	saved := a.completeEntry(t, true)
@@ -61,10 +63,16 @@ func takeoverFixture(t *testing.T) *takeoverSample {
 func seedDocket0016(t *testing.T, a *approvalEnv, r *ent.HcmRevision) *ent.HcmPerDocket {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	return a.db.Client.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).SetRevisionID(r.ID).
+	tx, err := a.db.Client.Tx(ctx)
+	ensure(t, err)
+	defer cleanup.Finish(tx.Rollback)
+	d := tx.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).SetRevisionID(r.ID).
 		SetKind("ENTRY").SetSubjectKey("registered").SetCompanyKey("co1").SetOrgID(4001).SetOwnerMember(r.OwnerMemberID).
 		SetOwnerBindingID(r.OwnerBindingID).SetStage("VERIFY").SetFillMode("SELF").SetWriterRef("employee").SetFillEpoch(1).
 		SetAllowedFields([]byte(`["name"]`)).SetBasisDigest("registration").SetForm([]byte(`{"front":"asset"}`)).SaveX(ctx)
+	ensure(t, perstore.ReserveDocket(ctx, tx, d))
+	ensure(t, tx.Commit())
+	return d.Unwrap()
 }
 
 // revokeEntry0016 仅撤销原门店经办权，保留账号本身。
@@ -87,6 +95,7 @@ func TestPER0016TakeoverRace(t *testing.T) {
 	other["requestId"] = rand.Text()
 	// 复用两个回环连接的竞争测试。
 	pair := *a.approvalEnv
+	pair.http = a.officer.http
 	pair.reader, pair.checker = a.officer, a.officer
 	pair.compete(t, q, other)
 	a.checkTakeover(t)
@@ -99,6 +108,9 @@ func (a *takeoverSample) checkTakeover(t *testing.T) {
 	d := db.HcmPerDocket.Query().OnlyX(ctx)
 	r := db.HcmRevision.Query().OnlyX(ctx)
 	h := db.HcmPerInvolvement.Query().OnlyX(ctx)
+	if h.ReasonRef == nil || db.HcmPerSecret.GetX(ctx, *h.ReasonRef).Cipher == nil {
+		t.Fatal("指派说明未密封关联参与人")
+	}
 	if d.OwnerMember != a.in["takeoverMemberId"] || d.OwnerBindingID != h.RoleBindingID || d.OwnerEpoch != 2 || d.FillEpoch != 2 || d.Version != 2 || *d.WriterRef != "employee" {
 		t.Fatal("接手未唯一升代或转走本人填写权")
 	}
@@ -157,6 +169,7 @@ func (a *takeoverSample) rollback(t *testing.T, q object) {
 func TestPER0016Approved(t *testing.T) {
 	a := approvalAt(t, takeoverItems, "4001")
 	officer := a.approvalAgent(t, "takeover", "entry")
+	reasonVault0016(t, officer)
 	perDirect(t, a.fixture, a.account, "entry")
 	onboardFixture(t, a)
 	out := executionReady(t, a)
@@ -297,6 +310,7 @@ func TestPER0016History(t *testing.T) {
 func TestPER0016Returned(t *testing.T) {
 	a := approvalAt(t, takeoverItems, "4001")
 	officer := a.approvalAgent(t, "takeover", "entry")
+	reasonVault0016(t, officer)
 	onboardFixture(t, a)
 	out := a.submitApproval(t)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -337,6 +351,7 @@ func (a *takeoverSample) verifyReturned(t *testing.T, fresh, q object) {
 func TestPER0016Confirmed(t *testing.T) {
 	a := approvalAt(t, takeoverItems, "4001")
 	officer := a.approvalAgent(t, "takeover", "entry")
+	reasonVault0016(t, officer)
 	onboardFixture(t, a)
 	out := executionReady(t, a)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
