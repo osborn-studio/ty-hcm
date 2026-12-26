@@ -1,0 +1,128 @@
+// 复用隔离测试库和签名安装入口，验证 0009 完整保护下本线事务。
+package localdb
+
+import (
+	"context"
+	"crypto/rand"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/migrations"
+	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// entryGuardDB 先建兼容目录，再凭本次模式的停写与签名证据启用正式目录。
+func entryGuardDB(t *testing.T) *Database {
+	t.Helper()
+	d := perInstallFixture(t)
+	ctx := t.Context()
+	require.NoError(t, migrations.CreatePERCompatible(ctx, d.Client.Schema))
+	require.NoError(t, migrations.Apply(ctx, d.db))
+	verifyEntryGuard(t, d)
+	return d
+}
+
+// verifyEntryGuard 用当前真实账面重签许可，在安装或重启检查中批量核对全部人事引用。
+func verifyEntryGuard(t *testing.T, d *Database) {
+	t.Helper()
+	ctx := t.Context()
+	p := perPermitFixture(t, d)
+	p.Before = perRead(t, d)
+	p.Restored, p.Fence.Version, p.Created = p.Before, "0011", p.Before.Fingerprint
+	// 取 0009 已登记的 0011 目录指纹，待迁移包提供只读入口后统一引用。
+	p.Installed = "2fffed19f5c2e677b992f912b0dd2adbcf30d1f9bd6eaead71c5268d2e48fd17"
+	signPERPermit(t, p)
+	require.NoError(t, d.Prepare(ctx))
+	require.Equal(t, "0011", perRead(t, d).Stage)
+}
+
+// entryGuard 只持有合成的经办和事务依赖。
+type entryGuard struct {
+	db    *Database       // 本测试独占随机模式
+	ctx   context.Context // 系统身份只供夹具使用
+	hr    Account         // 经办人
+	draft data.EntryIssue // 核定发单内容
+}
+
+// guardedEntry 提供实际的企业、账套、门店和经办绑定。
+func guardedEntry(t *testing.T) entryGuard {
+	t.Helper()
+	f := entryGuard{db: entryGuardDB(t), ctx: viewer.NewSystemViewerContext(t.Context())}
+	a, err := f.db.Account(f.ctx, "entryowner", rand.Text())
+	require.NoError(t, err)
+	f.hr = a
+	c, ctx := f.db.Client, f.ctx
+	c.HcmTenantGuard.Create().SetID(int64(a.TenantID)).ExecX(ctx)
+	b := c.HcmBook.Create().SetTenantID(int64(a.TenantID)).SetCode("primary").SetName("合成账套").SetStatus("ENABLED").SetTimeZone("Asia/Shanghai").SaveX(ctx)
+	// 必须使用同一企业的实际组织和经办成员。
+	org := c.OrgUnit.Create().SetTenantID(a.TenantID).SetCode("branch").SetName("合成门店").SetStatus("ON").SaveX(ctx)
+	binding := c.HcmPersonBinding.Create().SetUserID(int64(a.UserID)).SetPersonKey("operator").SetBoundAt(time.Now().Add(-time.Hour)).SetEvidenceRef("proof").SaveX(ctx)
+	f.draft = data.EntryIssue{Registration: f.registration(b.ID), Binding: binding.ID, Store: org.ID, Start: "2028-02-29", Mode: "SELF",
+		Writable: []string{"name", "phone", "identity.number", "identity.kind", "identity.photo"}}
+	f.draft.Registration.Command = f.command("issue", "operator")
+	return f
+}
+
+// checker 在同一企业创建独立人员，保留实际账号、成员和绑定。
+func (f entryGuard) checker() (int64, int64) {
+	c, ctx := f.db.Client, f.ctx
+	u := c.User.Create().SetTenantID(f.hr.TenantID).SetUsername("other").SaveX(ctx)
+	c.HcmAccountEpoch.Create().SetID(int64(u.ID)).ExecX(ctx)
+	m := c.Membership.Create().SetTenantID(f.hr.TenantID).SetUserID(u.ID).SetIsPrimary(true).SaveX(ctx)
+	b := c.HcmPersonBinding.Create().SetUserID(int64(u.ID)).SetPersonKey("other").SetBoundAt(f.draft.Registration.At).SetEvidenceRef("other").SaveX(ctx)
+	return int64(m.ID), b.ID
+}
+
+// registration 不预分配原单、正式工作、员工或工号。
+func (f entryGuard) registration(book int64) data.EntryRegistration {
+	return data.EntryRegistration{Tenant: f.hr.TenantID, Book: book, Issuer: f.hr.MembershipID, Company: "company", Key: "registration", Subject: "registration",
+		VerifiedRef: "verified", BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: "employee", Name: "合成员工", At: time.Now().UTC().Truncate(time.Second)}
+}
+
+// command 验证仓储真实命令引用，不模拟外层授权和重试流程。
+func (f entryGuard) command(action, actor string) int64 {
+	a := f.draft.Registration
+	return f.db.Client.HcmCommand.Create().SetTenantID(int64(a.Tenant)).SetBookID(a.Book).SetActorKey(actor).SetActionCode(action).
+		SetObjectKey(a.Key).SetRequestKey(rand.Text()).SetRequestDigest(a.BodyDigest).SetTraceID(rand.Text()).SetOutcome("ACCEPTED").SetResultRef("accepted").SaveX(f.ctx).ID
+}
+
+// write 每次尝试都独立提交，包含延迟约束的检查。
+func (f entryGuard) write(fn func(*ent.Tx) error) error {
+	tx, err := f.db.Client.Tx(f.ctx)
+	if err != nil {
+		return err
+	}
+	if err = fn(tx); err != nil {
+		if rollback := tx.Rollback(); rollback != nil {
+			return rollback
+		}
+		return err
+	}
+	return tx.Commit()
+}
+
+// issue 只在已核准的发单条件下触发受限开户。
+func (f entryGuard) issue() (int64, error) {
+	var id int64
+	err := f.write(func(tx *ent.Tx) error {
+		var err error
+		id, err = data.IssueEntry(f.ctx, tx, f.draft, f.seal)
+		return err
+	})
+	return id, err
+}
+
+// seal 只建立合成的密封引用，不实现资料加密或上传。
+func (f entryGuard) seal(ctx context.Context, tx *ent.Tx, id int64) (data.EntryRefs, error) {
+	a := f.draft.Registration
+	row, err := tx.HcmPerSecret.Create().SetTenantID(int64(a.Tenant)).SetCaseID(id).SetCommandID(a.Command).SetItem("offer").
+		SetUID(rand.Text()).SetCipher([]byte(rand.Text())).SetKeyVersion(1).SetDigest(a.BodyDigest).Save(ctx)
+	if err != nil {
+		return data.EntryRefs{}, err
+	}
+	return data.EntryRefs{Offer: row.ID}, nil
+}
