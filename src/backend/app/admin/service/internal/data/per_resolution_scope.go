@@ -21,6 +21,7 @@ func (l *resolutionLock) jobs() error {
 	if err != nil {
 		return err
 	}
+	// 已离职的正式工作同样属于核查清单。
 	seen := map[int64]bool{}
 	for _, j := range rows {
 		seen[j.PersonID] = true

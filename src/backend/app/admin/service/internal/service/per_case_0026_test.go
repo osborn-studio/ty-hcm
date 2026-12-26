@@ -78,6 +78,7 @@ func TestPER0026Guard(t *testing.T) {
 		func(k *ProfileContext) { k.Submitter.Principal = "other"; k.Submitter.PrincipalWorks = []int64{2} },
 		func(k *ProfileContext) { k.EntrySubmitted = true },
 	} {
+		// 每种越权均应阻止资料落库。
 		f := newProfileFixture("changePhone")
 		edit(&f.scope)
 		s := ProfileService{Repo: f, Rules: f}

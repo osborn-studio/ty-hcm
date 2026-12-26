@@ -70,6 +70,7 @@ func (s ProfileService) Change(ctx context.Context, tx *ent.Tx, in Correction) e
 		if err != nil {
 			return false, err
 		}
+		// 授权及字段均满足后才可持久化。
 		w, err := s.authorized(in, k)
 		if err != nil {
 			return false, err

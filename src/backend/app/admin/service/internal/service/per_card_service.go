@@ -51,6 +51,7 @@ func (s CardService) Submit(ctx context.Context, tx *ent.Tx, in CardChange) erro
 		if err != nil {
 			return false, err
 		}
+		// 写入前核对整卡、本人和全部在职范围。
 		normalized, err := k.normalize(in)
 		if err != nil {
 			return false, err

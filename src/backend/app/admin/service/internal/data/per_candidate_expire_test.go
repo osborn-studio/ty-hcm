@@ -13,6 +13,7 @@ func TestPER0028Expire(t *testing.T) {
 	require.NoError(t, claimName(ctx, c, in))
 	tx, err := c.Tx(ctx)
 	require.NoError(t, err)
+	// 整组失效后仍能查回原意见。
 	expired, err := ExpireNameReviews(ctx, tx, in.Set)
 	require.NoError(t, tx.Commit())
 	require.NoError(t, err)

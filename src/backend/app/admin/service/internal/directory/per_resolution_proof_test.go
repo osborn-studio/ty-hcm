@@ -24,6 +24,7 @@ func TestPER0029Proof(t *testing.T) {
 		k.From.Use = use
 		raw := []byte("synthetic")
 		var checked []int64
+		// 核两份标记后检查临时输入已清空。
 		result := k.VerifyInPerson(raw, func(id int64, v []byte) string {
 			checked = append(checked, id)
 			require.Equal(t, "synthetic", string(v))
@@ -43,6 +44,7 @@ func TestPER0029Missing(t *testing.T) {
 	require.Equal(t, "RETURN", verify())
 	k.From.LinkProof = true
 	require.Equal(t, "READY", verify())
+	// 证件变更还须单独的变更依据。
 	k.From.Changed = true
 	require.Equal(t, "RETURN", verify())
 	k.From.ChangeProof = true

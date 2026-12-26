@@ -83,6 +83,7 @@ func TestPER0026ForeignSecret(t *testing.T) {
 	} {
 		in := original
 		edit(&in)
+		// 错误归属必须在原版落库前终止。
 		tx, err := c.Tx(ctx)
 		require.NoError(t, err)
 		_, err = AdoptProfile(ctx, tx, in)

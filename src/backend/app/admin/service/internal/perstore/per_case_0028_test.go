@@ -34,6 +34,7 @@ func TestPER0028Match(t *testing.T) {
 	require.Equal(t, "CANDIDATES", s.Project().State)
 	s.Rows[0].Strong = true
 	require.Equal(t, MatchProjection{State: "PENDING"}, s.Project())
+	// 多个标记指向同根才可沿用原档。
 	s.Rows[1].Strong = true
 	require.Equal(t, MatchProjection{State: "PENDING"}, s.Project())
 	s.Rows[1].Root, s.Rows[1].Owner = 1, "A"
@@ -68,6 +69,7 @@ func TestPER0028Proof(t *testing.T) {
 	cs := nameChecks(s)
 	cs[0].Allowed = false
 	require.Equal(t, "TRANSFER", s.Check(cs[0]))
+	// 逐项去除缺件替代证据，确认不能认定异人。
 	for _, edit := range []func(*NameCheck){
 		func(k *NameCheck) { k.NewID = false }, func(k *NameCheck) { k.Marker = false }, func(k *NameCheck) { k.History = false },
 		func(k *NameCheck) { k.Register = false }, func(k *NameCheck) { k.MissingProof = false }, func(k *NameCheck) { k.Reason = 0 },
@@ -105,6 +107,7 @@ func TestPER0028Stale(t *testing.T) {
 		func(s *CandidateSet) { s.Epoch++ }, func(s *CandidateSet) { s.Basis = "updated" },
 		func(s *CandidateSet) { s.Handlers = append(s.Handlers, "takeover") }, func(s *CandidateSet) { s.Binding++ },
 	} {
+		// 原组任一依赖失效都要逐项重核。
 		s := nameSet()
 		a := nameChecks(s)[0]
 		edit(&s)

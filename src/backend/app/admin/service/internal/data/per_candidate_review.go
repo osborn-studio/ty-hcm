@@ -46,7 +46,7 @@ func (in NameCommand) claim(ctx context.Context, u *ent.HcmPerReviewUpdate) erro
 		keys = append(keys, g.Principal)
 		u.SetCheckPrincipalKey(g.Principal)
 	}
-	state := "PASSED"
+	state := "PASSED" // 同人意见退回经办，禁止按异人通过。
 	if k.Verdict == "SAME" {
 		state = "RETURNED"
 	}
@@ -70,7 +70,7 @@ func ExpireNameReviews(ctx context.Context, tx *ent.Tx, old perstore.CandidateSe
 	for _, row := range old.Rows {
 		people = append(people, row.ID)
 	}
-	ids, err := tx.HcmPerReview.Query().Where(r.TenantID(old.Tenant), r.BookID(old.Book), r.RevisionID(old.Revision),
+	ids, err := tx.HcmPerReview.Query().Where(r.TenantID(old.Tenant), r.BookID(old.Book), r.RevisionID(old.Revision), // 按组代及摘要锁住全部原核查行。
 		r.Kind("NAME"), r.MatchEpoch(old.Epoch), r.SetDigest(digest), r.CandidateIDIn(people...), r.StateNEQ("INVALID")).
 		Order(ent.Asc(r.FieldID)).ForUpdate().IDs(ctx)
 	if err != nil {

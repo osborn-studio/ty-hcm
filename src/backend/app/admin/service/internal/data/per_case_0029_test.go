@@ -48,7 +48,7 @@ func TestPER0029Lock(t *testing.T) {
 		Uses: []ProfileUse{{Work: 2, Company: "UTC", Book: 2}}}
 	profile.Secret = profileSecret(ctx, c, profile)
 	firstProfile(t, ctx, c, profile)
-	facts, err := lockedResolution(ctx, c, q)
+	facts, err := lockedResolution(ctx, c, q) // 重新持锁加载两方的工作、号主与期间。
 	require.NoError(t, err)
 	require.Equal(t, q.From, facts.From.ID)
 	require.Len(t, facts.Jobs, 2)
@@ -68,6 +68,7 @@ func TestPER0029Direction(t *testing.T) {
 	c.HcmPerPerson.UpdateOneID(q.From).SetCanonicalID(q.To).SetState("MERGED").ExecX(ctx)
 	_, err := lockedResolution(ctx, c, q)
 	require.ErrorIs(t, err, roles.ErrConflict)
+	// 原方向不能直接用作反向拆回。
 	q.Kind = "SPLIT"
 	_, err = lockedResolution(ctx, c, q)
 	require.ErrorIs(t, err, roles.ErrConflict)

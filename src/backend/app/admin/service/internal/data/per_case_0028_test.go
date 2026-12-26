@@ -22,6 +22,7 @@ func TestPER0028Find(t *testing.T) {
 	id := profileSecret(ctx, c, ProfileAdoption{Tenant: 1, Field: "ID", Person: a.ID, Command: 1})
 	q := CandidateQuery{Tenant: 1, Name: p.DisplayName, Document: "CN_ID", Marker: strings.Repeat("d", 64)}
 	c.HcmPerSecret.UpdateOneID(id).SetMarker(q.Marker).SetPurgedAt(time.Now()).ClearCipher().SetEraseState("PURGED").ExecX(ctx)
+	// 核对时只应接触原档和根的引用。
 	tx, err := c.Tx(ctx)
 	require.NoError(t, err)
 	rows, err := LockCandidates(ctx, tx, q)
@@ -41,6 +42,7 @@ func TestPER0028History(t *testing.T) {
 		SetNamespace(q.Document).SetValueKey(q.Marker).SetSourceKey("origin").SetProofRef("ok").SetValidFrom(time.Now()).ExecX(ctx)
 	tx, err := c.Tx(ctx)
 	require.NoError(t, err)
+	// 同一标记不能命中另一企业的人员。
 	rows, err := LockCandidates(ctx, tx, q)
 	q.Tenant = 2
 	other, err2 := LockCandidates(ctx, tx, q)

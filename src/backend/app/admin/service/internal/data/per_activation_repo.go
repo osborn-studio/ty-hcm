@@ -64,6 +64,7 @@ func (a Activation) lock(ctx context.Context, tx *ent.Tx) (activationLock, error
 	if tx == nil || !a.valid() {
 		return l, accountwrite.ErrInvalid
 	}
+	// 锁定原代次后再核验平台主凭据。
 	_, err := tx.HcmAccountEpoch.Query().Where(epoch.ID(int64(a.User)), epoch.Version(a.Epoch)).ForUpdate().Only(ctx)
 	if err != nil {
 		return l, err
@@ -108,6 +109,7 @@ func (l activationLock) issue(ctx context.Context, tx *ent.Tx) (ActivationTicket
 	if err != nil {
 		return ActivationTicket{}, err
 	}
+	// 每次生成独立随机值，表内只保留摘要。
 	token := rand.Text()
 	err = tx.UserCredential.UpdateOne(l.key).SetIssueNo(no).SetIssueEpoch(l.Epoch).SetActivateTokenExpiresAt(l.Expires).
 		SetActivateTokenHash(ticketDigest(token)).ClearResetTokenHash().ClearResetTokenExpiresAt().Exec(ctx)

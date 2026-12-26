@@ -50,6 +50,7 @@ func checkWorkTimes(t *testing.T, ctx context.Context, c *ent.Client, q ProfileW
 	require.NoError(t, err)
 	before := q
 	before.At = q.At.Add(-time.Microsecond)
+	// 分别按各工作所属账套的次日零点核查。
 	both, err := LockProfileWorks(ctx, tx, before)
 	require.NoError(t, err)
 	require.Len(t, both, 2)

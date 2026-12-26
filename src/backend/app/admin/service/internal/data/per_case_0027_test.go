@@ -51,6 +51,7 @@ func TestPER0027Race(t *testing.T) {
 	for range 2 {
 		go func() { results <- confirmTx(ctx, c, in) }()
 	}
+	// 不依赖两个事务的实际先后顺序。
 	a, b := <-results, <-results
 	if a == nil {
 		a, b = b, a

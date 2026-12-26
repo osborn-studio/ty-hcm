@@ -77,11 +77,17 @@ func createInputOK(tx *ent.Tx, in Input) bool {
 	if in.Action == "ENTRY_PENDING" {
 		limit, credentialOK = 120, in.PasswordHash == "" && strings.IndexFunc(in.Realname, unicode.IsControl) < 0
 	}
-	nameOK := strings.TrimSpace(in.Realname) == in.Realname && in.Realname != "" &&
-		utf8.ValidString(in.Realname) && !strings.ContainsRune(in.Realname, 0) && utf8.RuneCountInString(in.Realname) <= limit
+	// 两种入口共用基础姓名校验，保留各自长度上限。
+	nameOK := validCreateName(in.Realname, limit)
 	return tx != nil && credentialOK && in.TenantID != 0 && !in.At.IsZero() &&
 		in.UserID == 0 && in.MembershipID == 0 && in.ExpectedVersion == 0 && in.PersonKey == "" && in.EvidenceRef == "" &&
 		loginname.Valid(in.Username) && nameOK
+}
+
+// validCreateName 姓名必须是规范非空文本并符合该动作的字符上限。
+func validCreateName(name string, limit int) bool {
+	return strings.TrimSpace(name) == name && name != "" && utf8.ValidString(name) &&
+		!strings.ContainsRune(name, 0) && utf8.RuneCountInString(name) <= limit
 }
 
 // bcryptOK 严格检查散列长度、版本、成本和 Base64 字符集。

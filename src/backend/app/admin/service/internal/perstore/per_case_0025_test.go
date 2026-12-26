@@ -12,6 +12,7 @@ func TestPER0025Shared(t *testing.T) {
 	p := k.Reconcile()
 	require.True(t, p.ReadOnly)
 	require.Equal(t, CardPhoto, p.Collect)
+	// 只开放缺失的照片，拒绝夹带正式资料。
 	require.False(t, p.AllowChange(CardValue))
 	require.True(t, p.AllowChange(CardPhoto))
 	require.False(t, p.AllowChange(IDPhoto))
@@ -34,6 +35,7 @@ func TestPER0025Exit(t *testing.T) {
 		require.Equal(t, PhoneValue|IDPhoto|CardPhoto, p.Collect)
 		require.True(t, p.RevokeSession && p.Reconfirm && !p.ReadOnly && !p.MaySubmit)
 	}
+	// 重开和已送审时不能沿用普通待补步骤。
 	k.Stage = "REOPEN"
 	require.Equal(t, "FILL", k.Reconcile().Stage)
 	k.Stage = "APPROVING"

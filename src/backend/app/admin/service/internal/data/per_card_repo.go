@@ -58,6 +58,7 @@ func (k ReviewClaim) recordCard(ctx context.Context, u *ent.HcmPerReviewUpdate, 
 		persons = append(persons, k.Principal)
 		u.SetCheckPrincipalKey(k.Principal)
 	}
+	// 抢占时再次排除提交人和代理来源。
 	n, err := u.Where(r.ActorKeyNotIn(persons...), r.Or(r.PrincipalKeyIsNil(), r.PrincipalKeyNotIn(persons...))).
 		SetCheckMemberID(k.Member).SetCheckBindingID(k.Binding).SetCheckActorKey(k.Actor).SetCheckCommandID(a.Command).
 		SetProofID(k.Proof).SetVerdict("CONFIRMED").SetState("PASSED").SetDecidedAt(a.At).AddVersion(1).Save(ctx)

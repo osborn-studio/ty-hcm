@@ -120,6 +120,7 @@ func (k EntryProfile) openPlan(p EntryPlan) EntryPlan {
 		}
 		p.Collect &= profilePhotos
 	}
+	// 重开重新确认，原待核结论不得带入。
 	if k.Stage == "REOPEN" {
 		p.Stage = "VERIFY"
 		if p.Collect != 0 || p.RevokeSession {

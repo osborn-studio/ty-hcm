@@ -59,6 +59,7 @@ func TestPER0029Blocked(t *testing.T) {
 		func(k *ResolutionReview) {
 			k.To.Jobs[0] = ResolutionJob{ID: 101, Company: "B", From: "2026-01-01", Owner: 21, Active: true}
 		},
+		// 不同的两张在用卡须另走换卡流程。
 		func(k *ResolutionReview) {
 			k.To.Jobs[0].Active = true
 			k.To.Jobs[0].Until = ""
@@ -81,6 +82,7 @@ func TestPER0029Authority(t *testing.T) {
 		func(k *ResolutionReview) { k.Approver.Works = []int64{102} },
 		func(k *ResolutionReview) { k.Approver.Actor = "prior" },
 		func(k *ResolutionReview) { k.Maker.Actor = "current" },
+		// 代理不能代替经办人核准自己的单据。
 		func(k *ResolutionReview) {
 			k.Approver.Principal = "maker"
 			k.Approver.PrincipalWorks = []int64{101, 102}
@@ -99,6 +101,7 @@ func TestPER0029Expired(t *testing.T) {
 	k.At = k.To.ValidUntil
 	k.Selected = 31
 	require.Equal(t, "RETURN", k.Review().State)
+	// 已批单先确认是否已有有效结果。
 	k.Step, k.Result = "APPROVED", "UNKNOWN"
 	require.Equal(t, "QUERY", k.Review().State)
 	k.Result = "NOT_APPLIED"
@@ -119,6 +122,7 @@ func TestPER0029Split(t *testing.T) {
 	k.Kind, k.Maker.Action, k.Approver.Action = "SPLIT", "SPLIT", "APPROVE_SPLIT"
 	k.From, k.To = k.To, k.From
 	k.Aliases = map[string]string{"current": "former"}
+	// 按原核准清单逐行反向接续。
 	k.Prior, k.History = k.History, resolutionRows("SPLIT", 11, 12)
 	k.Original, k.Traces = k.Traces, []ResolutionTrace{{Table: "CARD", Record: 51, Version: 1, Owner: 12, Root: 12, Usage: "work", Before: 5, After: 7}}
 	k.Selected = 0

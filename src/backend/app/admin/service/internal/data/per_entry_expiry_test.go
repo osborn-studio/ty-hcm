@@ -16,6 +16,7 @@ func cancelledEntry(t *testing.T) (context.Context, *ent.Client, EntryExpiry) {
 	a.Command++
 	a.Operator = a.User
 	require.NoError(t, consumeForEntry(ctx, c, a, ticket))
+	// 激活后取消按新代次计算。
 	tx, err := c.Tx(ctx)
 	require.NoError(t, err)
 	row := tx.HcmPerEntryAccess.Query().Order(ent.Desc("id")).FirstX(ctx)

@@ -73,6 +73,7 @@ func (q ProfileWorkQuery) rootIDs(rows []*ent.HcmPerPerson) ([]int64, error) {
 		}
 		ids = append(ids, r.ID)
 	}
+	// 缺少生效根时禁止把全部工作视为已离职。
 	if !found {
 		return nil, roles.ErrConflict
 	}
@@ -107,6 +108,7 @@ func (q ProfileWorkQuery) cutoffs(ctx context.Context, tx *ent.Tx, jobs []*ent.H
 	if err != nil {
 		return nil, err
 	}
+	// 不允许同一工作出现两个未关闭截止。
 	cuts := map[int64]*ent.HcmPerExitCurrent{}
 	for _, r := range rows {
 		if cuts[r.EmploymentID] != nil || r.State != "PENDING" {
@@ -145,7 +147,7 @@ func profileUntil(j *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent, zone stri
 	if j.ValidUntil != nil {
 		day = j.ValidUntil.Format(time.DateOnly)
 	}
-	if cut != nil {
+	if cut != nil { // 先排除跨账套的错误截止。
 		if cut.BookID != j.OriginBookID {
 			return nil, roles.ErrConflict
 		}

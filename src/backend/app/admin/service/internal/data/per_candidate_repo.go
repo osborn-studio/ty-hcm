@@ -30,6 +30,7 @@ func LockCandidates(ctx context.Context, tx *ent.Tx, q CandidateQuery) ([]persto
 	if err != nil {
 		return nil, err
 	}
+	// 证件命中和姓名线索合为一次人员查询。
 	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.Or(
 		p.IDIn(slices.Sorted(maps.Keys(hits))...), p.DisplayName(q.Name))).Order(ent.Asc(p.FieldID)).ForUpdate().All(ctx)
 	if err != nil {
@@ -112,6 +113,7 @@ func candidateRows(rows []*ent.HcmPerPerson, roots map[int64]*ent.HcmPerPerson, 
 			Root: owner.ID, RootVersion: owner.Version, Owner: owner.PersonKey})
 		delete(hits, r.ID)
 	}
+	// 剩余标记未匹配到本企人员时停止。
 	if len(hits) != 0 {
 		return nil, roles.ErrConflict
 	}

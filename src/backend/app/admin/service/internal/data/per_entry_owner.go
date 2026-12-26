@@ -60,6 +60,7 @@ func (in EntryRegistration) accountState(ctx context.Context, tx *ent.Tx, e *ent
 	if u.Status == nil {
 		return 0, accountwrite.ErrForbidden
 	}
+	// 已启用者保持原工作权限和代次。
 	if *u.Status == user.StatusNormal {
 		return e.Version, nil
 	}

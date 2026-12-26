@@ -96,6 +96,7 @@ func TestPER0024Consume(t *testing.T) {
 	ticket := issueForEntry(t, ctx, c, a)
 	a.Command++
 	a.Operator = a.User
+	// 旧票、过期票在进入并发场景前一律无效。
 	require.Error(t, consumeForEntry(ctx, c, a, old))
 	expired := a
 	expired.At = a.Expires

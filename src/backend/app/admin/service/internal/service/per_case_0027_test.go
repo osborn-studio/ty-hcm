@@ -39,6 +39,7 @@ func TestPER0027Card(t *testing.T) {
 	s := CardService{Repo: f}
 	require.NoError(t, s.Submit(t.Context(), &ent.Tx{}, in))
 	require.Equal(t, "000012345678", f.saved[0].Number)
+	// 缺失任一必要项都不得进入待核。
 	for _, edit := range []func(*CardChange){
 		func(v *CardChange) { v.Holder = "他人" }, func(v *CardChange) { v.Bank += "行" }, func(v *CardChange) { v.Bank = " " },
 		func(v *CardChange) { v.Photo = 0 }, func(v *CardChange) { v.Edition++ }, func(v *CardChange) { v.Number = "12345678901" },
@@ -68,6 +69,7 @@ func TestPER0027Review(t *testing.T) {
 		r.Checker.Actor = actor
 		require.Equal(t, "DENY", r.Next())
 	}
+	// 被代理人也要回避并具备完整权限。
 	r = goodReview()
 	r.Checker.Principal, r.Checker.PrincipalWorks = "handler", []int64{2, 3}
 	require.Equal(t, "DENY", r.Next())
@@ -86,6 +88,7 @@ func TestPER0027Photo(t *testing.T) {
 	r.PhotoViewed = false
 	require.Equal(t, "DENY", r.Next())
 	r.PhotoViewed = true
+	// 模糊、无姓名和材料差异均需额外核实。
 	for _, state := range []string{"DIFFERENCE", "BLURRED", "UNNAMED", "UNAVAILABLE"} {
 		r.Recognition, r.Explanation = state, ""
 		require.Equal(t, "SUPPLEMENT", r.Next())

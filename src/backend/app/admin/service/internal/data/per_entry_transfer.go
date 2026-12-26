@@ -57,6 +57,7 @@ func (k EntryTransfer) retire(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEntr
 	if len(other) > 0 {
 		return accountwrite.ErrConflict
 	}
+	// 收回原绑定和该单入口后才能停用。
 	if err = k.endBinding(ctx, tx, r); err != nil {
 		return err
 	}

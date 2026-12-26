@@ -63,6 +63,7 @@ func (k ResolutionReview) proofState() string {
 		if !f.Verified || k.Step != "DRAFT" && !f.Confirmed {
 			return k.supplement()
 		}
+		// 缺一方可用原件须分别核验归属。
 		if state := k.fileState(f); state != "" {
 			return state
 		}
@@ -123,7 +124,7 @@ func (k ResolutionReview) selection() string {
 		return ""
 	}
 	if k.Kind == "MERGE" {
-		available := false
+		available := false // 仅合并记录须确认没有可选的正确原号。
 		for _, f := range []ResolutionFile{k.From, k.To} {
 			if f.Use == "AVAILABLE" && f.Correct {
 				available = true
@@ -147,6 +148,7 @@ func (k ResolutionReview) missingID() bool {
 			continue
 		}
 		active = true
+		// 核对所选原件有无当前工作的合法用途。
 		valid := f.CurrentID && f.Use == "AVAILABLE" && f.Correct
 		if k.Kind == "SPLIT" && !valid {
 			return true

@@ -73,6 +73,7 @@ func (k NameCheck) prove(photo string) string {
 		if !k.Viewed {
 			return "SUPPLEMENT"
 		}
+	// 例外情形须证明未收或到期清除。
 	case "NEVER", "PURGED":
 		if !k.MissingProof || !k.Marker || !k.Register || !k.History {
 			return "SUPPLEMENT"
@@ -92,6 +93,7 @@ func (s CandidateSet) Resume(checks []NameCheck, step string) string {
 	if g.digest == "" || len(checks) == 0 || len(checks) != len(g.index) {
 		return "REVIEW"
 	}
+	// 每位候选恰好核对一次。
 	for _, k := range checks {
 		switch result := g.check(k); result {
 		case "SAME":

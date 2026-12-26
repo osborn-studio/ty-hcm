@@ -30,6 +30,7 @@ func traceIndex(rows []ResolutionTrace) map[traceKey]ResolutionTrace {
 		default:
 			return nil
 		}
+		// 每份用途只能对应一条受控去向。
 		key := traceKey{r.Table, r.Record, r.Usage}
 		if r.Record <= 0 || r.Version <= 0 || r.Usage == "" || r.Before <= 0 || r.After <= 0 || r.Before == r.After || index[key].Record != 0 {
 			return nil
@@ -45,6 +46,7 @@ func (k ResolutionReview) traceable(card int64) bool {
 	if !k.complete(old, next) {
 		return false
 	}
+	// 当前在用卡必须有未封闭的原版记录。
 	present := card == 0
 	for key, r := range next {
 		if r.Owner != k.From.ID && r.Owner != k.To.ID {

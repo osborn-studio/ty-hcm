@@ -54,6 +54,7 @@ func (s CandidateSet) Project() MatchProjection {
 		return pending
 	}
 	var strong, weak []int64
+	// 有一位不可见即停止整组投影。
 	for _, r := range s.Rows {
 		if !r.Visible {
 			return pending
@@ -85,12 +86,17 @@ func (s CandidateSet) valid() bool {
 	}
 	seen := map[int64]bool{}
 	for _, r := range s.Rows {
-		if r.ID <= 0 || r.Root <= 0 || r.Version <= 0 || r.RootVersion <= 0 || r.Person == "" || r.Owner == "" || seen[r.ID] {
+		if !r.identified() || seen[r.ID] {
 			return false
 		}
 		seen[r.ID] = true
 	}
 	return true
+}
+
+// identified 只有原档和当前根均已核准时才可进入本轮核对。
+func (r Candidate) identified() bool {
+	return r.ID > 0 && r.Root > 0 && r.Version > 0 && r.RootVersion > 0 && r.Person != "" && r.Owner != ""
 }
 
 // Digest 绑定同代全集。权限按人重验，不以某次可见结果作为整组依据。
@@ -100,6 +106,7 @@ func (s CandidateSet) Digest() string {
 	}
 	s.Rows = slices.Clone(s.Rows)
 	slices.SortFunc(s.Rows, func(a, b Candidate) int { return cmp.Compare(a.ID, b.ID) })
+	// 核对人不同不应改变被冻结的身份集合。
 	for i := range s.Rows {
 		s.Rows[i].Visible = false
 	}

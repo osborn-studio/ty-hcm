@@ -15,6 +15,7 @@ func TestPER0026Name(t *testing.T) {
 	require.Error(t, s.Change(t.Context(), &ent.Tx{}, in))
 	f.scope.Checks = IdentityChecks{ProofRef: 1, DocumentName: true, MatchClear: true}
 	require.Error(t, s.Change(t.Context(), &ent.Tx{}, in))
+	// 核持卡人后仍需重新查重。
 	f.scope.Checks.Holder = true
 	f.scope.Checks.MatchClear = false
 	require.Error(t, s.Change(t.Context(), &ent.Tx{}, in))

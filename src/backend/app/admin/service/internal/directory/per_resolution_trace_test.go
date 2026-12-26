@@ -40,6 +40,7 @@ func TestPER0029Trace(t *testing.T) {
 		func(k *ResolutionReview) { k.To.Card = 52 },
 		func(k *ResolutionReview) { k.Original[0].Closed = true },
 	} {
+		// 分别验证每种错误都不会放行。
 		k := splitFiles()
 		edit(&k)
 		require.Equal(t, "BLOCKED", k.Review().State)

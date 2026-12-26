@@ -41,6 +41,7 @@ func (k ResolutionReview) currentCard() (int64, bool) {
 	if !b.active() {
 		b.Card = 0
 	}
+	// 无法查明在用版本时停止处理。
 	if a.Card < 0 || b.Card < 0 {
 		return 0, false
 	}

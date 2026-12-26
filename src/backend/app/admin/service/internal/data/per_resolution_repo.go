@@ -76,6 +76,7 @@ func (l *resolutionLock) selectPair(rows []*ent.HcmPerPerson) error {
 			l.facts.To = r
 		}
 	}
+	// 任一方缺失不向发起人透露另一方详情。
 	if l.facts.From == nil || l.facts.To == nil {
 		return roles.ErrForbidden
 	}

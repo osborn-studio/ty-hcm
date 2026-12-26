@@ -52,6 +52,7 @@ func (k ResolutionReview) Review() ResolutionPlan {
 	if state := k.proofState(); state != "" {
 		return ResolutionPlan{State: state}
 	}
+	// 公司主号及在用卡不能通过归并随意替换。
 	owners, state := k.owners()
 	if state != "" {
 		return ResolutionPlan{State: state}
@@ -88,6 +89,7 @@ func (k ResolutionReview) currentResult() string {
 		if k.Result == "UNKNOWN" {
 			return "QUERY"
 		}
+		// 已办成只保留原归属和结果。
 		if k.Result == "APPLIED" {
 			return "KEEP"
 		}
@@ -110,6 +112,7 @@ func (k ResolutionReview) authorized() bool {
 	if !k.Maker.Covers(k.Kind, works) || !k.Maker.Independent(k.Aliases, parties) {
 		return false
 	}
+	// 送审时先查经办，审批开始后另验实际审批人。
 	if k.Step == "DRAFT" {
 		return true
 	}

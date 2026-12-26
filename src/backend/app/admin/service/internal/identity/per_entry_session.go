@@ -136,6 +136,7 @@ func entryAction(r *ent.HcmPerEntryAccess, action string) bool {
 	if r.State != "WRITABLE" && r.State != "READ_ONLY" {
 		return false
 	}
+	// 只读单不允许补交或确认。
 	switch action {
 	case "STATUS", "DETAIL", "DOWNLOAD":
 		return true
