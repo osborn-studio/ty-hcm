@@ -22,7 +22,7 @@ type mirrorGroup struct {
 	dockets   map[int64]*ent.HcmPerDocket
 	revisions map[int64]*ent.HcmRevision
 	cases     map[int64]*ent.HcmCase
-	lines     map[int64]*ent.HcmPerImportLine
+	lines     map[int64][]*ent.HcmPerImportLine
 	reviews   map[int64]*ent.HcmPerReview
 	commands  map[int64]*ent.HcmCommand
 }
@@ -30,7 +30,7 @@ type mirrorGroup struct {
 // loadMirrorGroup 先排序并收集全部键，再按表批量读取，禁止循环查库。
 func loadMirrorGroup(ctx context.Context, tx *ent.Tx, input []MirrorReview) (*mirrorGroup, error) {
 	g := &mirrorGroup{dockets: map[int64]*ent.HcmPerDocket{}, revisions: map[int64]*ent.HcmRevision{}, cases: map[int64]*ent.HcmCase{},
-		lines: map[int64]*ent.HcmPerImportLine{}, reviews: map[int64]*ent.HcmPerReview{}, commands: map[int64]*ent.HcmCommand{}}
+		lines: map[int64][]*ent.HcmPerImportLine{}, reviews: map[int64]*ent.HcmPerReview{}, commands: map[int64]*ent.HcmCommand{}}
 	if err := g.order(input); err != nil {
 		return nil, err
 	}
@@ -109,7 +109,13 @@ func (g *mirrorGroup) readLines(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	for _, row := range lines {
-		g.lines[*row.RevisionID] = row
+		if row.RevisionID == nil {
+			return flow.ErrConflict
+		}
+		g.lines[*row.RevisionID] = append(g.lines[*row.RevisionID], row)
+	}
+	for id := range g.lines {
+		slices.SortFunc(g.lines[id], func(a, b *ent.HcmPerImportLine) int { return int(a.ID - b.ID) })
 	}
 	return g.readReviews(ctx, tx)
 }
@@ -117,9 +123,11 @@ func (g *mirrorGroup) readLines(ctx context.Context, tx *ent.Tx) error {
 // readReviews 批量读取登记组关联的待核事项。
 func (g *mirrorGroup) readReviews(ctx context.Context, tx *ent.Tx) error {
 	var reviewIDs []int64
-	for _, line := range g.lines {
-		if line.ReviewID != nil {
-			reviewIDs = append(reviewIDs, *line.ReviewID)
+	for _, lines := range g.lines {
+		for _, line := range lines {
+			if line.ReviewID != nil {
+				reviewIDs = append(reviewIDs, *line.ReviewID)
+			}
 		}
 	}
 	rows, err := tx.HcmPerReview.Query().Where(hcmperreview.TenantID(g.tenant()), hcmperreview.IDIn(reviewIDs...)).All(ctx)
@@ -192,28 +200,38 @@ func (g *mirrorGroup) validateMirror(row *mirrorLoaded) error {
 // attach 将批量结果一一对应，任何缺失都不能补造镜像。
 func (g *mirrorGroup) attach(row *mirrorLoaded) error {
 	ref := row.input.Revision
-	row.docket, row.revision, row.line = g.dockets[ref.Revision], g.revisions[ref.Revision], g.lines[ref.Revision]
-	if row.docket == nil || row.revision == nil || row.line == nil || row.line.ReviewID == nil {
+	row.docket, row.revision, row.lines = g.dockets[ref.Revision], g.revisions[ref.Revision], g.lines[ref.Revision]
+	if row.docket == nil || row.revision == nil || len(row.lines) == 0 || row.lines[0].ReviewID == nil {
 		return flow.ErrConflict
 	}
-	row.review = g.reviews[*row.line.ReviewID]
+	row.review = g.reviews[*row.lines[0].ReviewID]
 	if row.review == nil {
 		return flow.ErrConflict
+	}
+	for _, line := range row.lines {
+		if line.ReviewID == nil || *line.ReviewID != row.review.ID {
+			return flow.ErrConflict
+		}
 	}
 	return nil
 }
 
 // validateBusiness 镜像、登记组、员工、公司和原单必须一致且仍待核。
 func (g *mirrorGroup) validateBusiness(row *mirrorLoaded) error {
-	ref, d, r, v, line := row.input.Revision, row.docket, row.revision, row.review, row.line
+	ref, d, r, v := row.input.Revision, row.docket, row.revision, row.review
 	c := g.cases[ref.Case]
 	if c == nil || c.BusinessCode != "PER" || c.CompanyKey != d.CompanyKey || c.CurrentNo != r.RevisionNo || d.CaseID != ref.Case || d.RevisionID != ref.Revision ||
 		r.CaseID != ref.Case || r.BookID != ref.Book || r.Version != ref.Expected || r.ApprovalState != "PENDING" || r.CurrentStep == nil || *r.CurrentStep != 1 ||
-		r.FlowRuleID == nil || r.SubmittedAt == nil || r.SubmitterBindingID == nil || r.Snapshot == nil || r.AcceptNo == nil || line.State != "PENDING" ||
-		line.CaseID == nil || *line.CaseID != ref.Case || line.BookID != ref.Book || line.SubjectKey != d.SubjectKey || line.CompanyKey != d.CompanyKey ||
+		r.FlowRuleID == nil || r.SubmittedAt == nil || r.SubmitterBindingID == nil || r.Snapshot == nil || r.AcceptNo == nil ||
 		v.BookID != ref.Book || v.RevisionID != ref.Revision || v.Version != ref.Expected || v.State != "PENDING" || v.ProofID != nil ||
 		v.CheckMemberID != nil || v.CheckBindingID != nil || v.CheckActorKey != nil || v.CheckPrincipalKey != nil || v.CheckCommandID != nil {
 		return flow.ErrConflict
+	}
+	for _, line := range row.lines {
+		if line.State != "PENDING" || line.CaseID == nil || *line.CaseID != ref.Case || line.BookID != ref.Book ||
+			line.SubjectKey != d.SubjectKey || line.CompanyKey == "" || line.ReviewID == nil || *line.ReviewID != v.ID {
+			return flow.ErrConflict
+		}
 	}
 	return g.validateSameGroup(row)
 }
@@ -235,12 +253,18 @@ func (g *mirrorGroup) validateAuthority(row *mirrorLoaded) error {
 	m, c, v := row.input.Maker, row.input.Checker, row.review
 	if v.MemberID != m.Member || v.BindingID != m.Binding || v.ActorKey != m.Actor || v.CommandID != m.Command || stringValue(v.PrincipalKey) != m.Principal ||
 		row.revision.OwnerMemberID != m.Member || row.revision.OwnerBindingID != m.Binding || row.revision.SubmitterBindingID == nil || *row.revision.SubmitterBindingID != m.Binding ||
-		row.docket.OwnerMember != m.Member || row.docket.OwnerBindingID != m.Binding || row.line.CommandID == nil || *row.line.CommandID != m.Command {
+		row.docket.OwnerMember != m.Member || row.docket.OwnerBindingID != m.Binding {
 		return flow.ErrForbidden
 	}
-	areas := []MirrorArea{{Book: row.docket.BookID, Company: row.docket.CompanyKey, Store: row.docket.OrgID}}
-	if row.docket.OtherOrgID != nil {
-		areas = append(areas, MirrorArea{Book: row.docket.BookID, Company: row.docket.CompanyKey, Store: *row.docket.OtherOrgID})
+	var areas []MirrorArea
+	for _, line := range row.lines {
+		if line.CommandID == nil || *line.CommandID != m.Command {
+			return flow.ErrForbidden
+		}
+		areas = append(areas, MirrorArea{Book: row.docket.BookID, Company: line.CompanyKey, Store: row.docket.OrgID})
+		if row.docket.OtherOrgID != nil {
+			areas = append(areas, MirrorArea{Book: row.docket.BookID, Company: line.CompanyKey, Store: *row.docket.OtherOrgID})
+		}
 	}
 	excluded := append(slices.Clone(row.input.Excluded), row.docket.SubjectKey)
 	if !m.covers(areas) || !c.covers(areas) || !m.independent(excluded, c) || !c.independent(excluded, m) {

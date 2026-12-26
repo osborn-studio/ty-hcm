@@ -12,8 +12,12 @@ import (
 
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/lib/pq"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/migrations"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -77,12 +81,46 @@ func guardDocket14(t *testing.T, f *fixture) {
 	}
 }
 
+// confirmSources14 把旧夹具补成有真实双人绑定和决定时刻的核准来源。
+func confirmSources14(t *testing.T, a *approvalEnv) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	bindings := a.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.PersonKeyIn("m1", "m2"), hcmpersonbinding.EndedAtIsNil()).AllX(ctx)
+	if len(bindings) != 2 {
+		t.Fatal("缺少独立核准人")
+	}
+	byPerson := map[string]int64{}
+	for _, row := range bindings {
+		byPerson[row.PersonKey] = row.ID
+	}
+	rows := a.db.Client.HcmPerPolicy.Query().Where(hcmperpolicy.KindIn("APPROVAL", "MATCH")).AllX(ctx)
+	ensure(t, roles.AttemptTransaction(ctx, a.db.Client, func(tx *ent.Tx) error {
+		for _, row := range rows {
+			from := row.ValidFrom.AddDate(0, 0, 1)
+			next := tx.HcmPerPolicy.Create().SetTenantID(row.TenantID).SetKind(row.Kind).SetPolicyKey(row.PolicyKey).
+				SetRevisionNo(row.RevisionNo + 1).SetValidFrom(from).SetApprovalRef(row.ApprovalRef).SetDigest(row.Digest).SetSpec(row.Spec).
+				SetState("REQUESTED").SetMakerBindingID(byPerson["m1"]).SaveX(ctx)
+			tx.HcmPerPolicy.UpdateOne(row).SetValidUntil(from).SetClosedBy(next.ID).AddVersion(1).ExecX(ctx)
+			tx.HcmPerPolicy.UpdateOne(next).SetState("CONFIRMED").SetCheckerBindingID(byPerson["m2"]).SetDecisionAt(time.Now()).AddVersion(1).ExecX(ctx)
+		}
+		return nil
+	}).Err)
+}
+
+// draftCreate14 新写只选择刚核准的第二版，不直接改原草稿或受理断言。
+func draftCreate14() object {
+	q := draftCreate()
+	q["sourceVersion"] = "2"
+	return q
+}
+
 // TestPER0014Guard 整组保护下仍可保存未送草稿，不提前立受理和占用。
 func TestPER0014Guard(t *testing.T) {
 	a := rosterFixture(t)
 	a.db.Client.OrgUnit.Create().SetID(4001).SetTenantID(1).SetCode("S1").SetName("一店").SetType("DIVISION").ExecX(viewer.NewSystemViewerContext(t.Context()))
 	guardDocket14(t, a.fixture)
-	a.reader.call(t, draftPath+"create", draftCreate(), 200)
+	confirmSources14(t, a)
+	a.reader.call(t, draftPath+"create", draftCreate14(), 200)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	if db.HcmRevision.Query().OnlyX(ctx).ApprovalState != "DRAFT" || db.HcmPerExclusion.Query().ExistX(ctx) || db.HcmPerClaim.Query().ExistX(ctx) {
 		t.Fatal("保存草稿提前立了在办或来源")

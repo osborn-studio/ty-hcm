@@ -7,23 +7,23 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/flow"
 )
 
 // commit 先形成共享摘要，再逐镜像写证据和条件更新，任一失败由调用事务回滚。
-func (g *mirrorGroup) commit(ctx context.Context, tx *ent.Tx) (string, error) {
+func (g *mirrorGroup) commit(ctx context.Context, tx *ent.Tx, now time.Time) (string, error) {
 	proof, basis, err := g.proof()
 	if err != nil {
 		return "", err
 	}
-	now, err := tx.HcmTenantGuard.Get(ctx, g.tenant())
-	if err != nil || now.UpdatedAt.IsZero() {
+	if now.IsZero() {
 		return "", flow.ErrConflict
 	}
 	for i := range g.rows {
-		if err := g.commitMirror(ctx, tx, &g.rows[i], proof, basis, now.UpdatedAt); err != nil {
+		if err := g.commitMirror(ctx, tx, &g.rows[i], proof, basis, now); err != nil {
 			return "", err
 		}
 	}
@@ -58,7 +58,7 @@ func (g *mirrorGroup) proof() (string, []byte, error) {
 
 // commitMirror 证据、核对决定和修订进度均绑定原版本。
 func (g *mirrorGroup) commitMirror(ctx context.Context, tx *ent.Tx, row *mirrorLoaded, proof string, basis []byte, at time.Time) error {
-	evidence, err := g.createProof(ctx, tx, row, proof, basis)
+	evidence, err := g.createProof(ctx, tx, row, proof, basis, at)
 	if err != nil {
 		return err
 	}
@@ -66,11 +66,11 @@ func (g *mirrorGroup) commitMirror(ctx context.Context, tx *ent.Tx, row *mirrorL
 }
 
 // createProof 各账套保存自己的证据行，摘要与全组一致。
-func (g *mirrorGroup) createProof(ctx context.Context, tx *ent.Tx, row *mirrorLoaded, proof string, basis []byte) (*ent.HcmPerEvidence, error) {
+func (g *mirrorGroup) createProof(ctx context.Context, tx *ent.Tx, row *mirrorLoaded, proof string, basis []byte, now time.Time) (*ent.HcmPerEvidence, error) {
 	c := row.input.Checker
 	b := tx.HcmPerEvidence.Create().SetTenantID(row.input.Revision.Tenant).SetBookID(row.input.Revision.Book).
 		SetMemberID(c.Member).SetBindingID(c.Binding).SetActorKey(c.Actor).SetCommandID(c.Command).SetRevisionID(row.input.Revision.Revision).
-		SetEventKey("REVIEW").SetEdition(1).SetBasis(basis).SetDigest(proof)
+		SetEventKey("REVIEW").SetEdition(1).SetBasis(basis).SetDigest(proof).SetCreatedAt(now)
 	if c.Principal != "" {
 		b.SetPrincipalKey(c.Principal)
 	}
@@ -89,7 +89,22 @@ func (g *mirrorGroup) saveDecision(ctx context.Context, tx *ent.Tx, row *mirrorL
 	if err := b.Exec(ctx); err != nil {
 		return mirrorConflict(err)
 	}
+	if err := g.saveLines(ctx, tx, row, at); err != nil {
+		return err
+	}
 	return g.saveRevision(ctx, tx, row, at)
+}
+
+// saveLines 同一修订的全部来源行按各自原版本一起完成。
+func (g *mirrorGroup) saveLines(ctx context.Context, tx *ent.Tx, row *mirrorLoaded, at time.Time) error {
+	for _, line := range row.lines {
+		err := tx.HcmPerImportLine.UpdateOne(line).Where(hcmperimportline.Version(line.Version), hcmperimportline.State("PENDING"), hcmperimportline.ReviewID(row.review.ID)).
+			SetState("APPROVED").AddVersion(1).SetUpdatedAt(at).Exec(ctx)
+		if err != nil {
+			return mirrorConflict(err)
+		}
+	}
+	return nil
 }
 
 // saveRevision 核对通过只更新原镜像，不生成执行或业务行。

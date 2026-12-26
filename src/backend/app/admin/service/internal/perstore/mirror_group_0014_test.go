@@ -103,6 +103,85 @@ func TestPER0014MirrorGroup(t *testing.T) {
 	})
 }
 
+// TestPER0014MirrorLines 同一修订的全部明细逐条参与核对并完成，不能由最后读取的一行代替。
+func TestPER0014MirrorLines(t *testing.T) {
+	t.Run("全部明细一起完成", func(t *testing.T) {
+		f := newMirrorFixture14(t)
+		f.addMirrorLine(1, 3, "co1")
+		proof, err := f.decide(f.rows)
+		if err != nil {
+			t.Fatalf("同账套多明细核对失败 %v", err)
+		}
+		f.checkCommitted(proof)
+	})
+	for _, tc := range []struct {
+		name string
+		edit func(*testing.T, *mirrorFixture14, *ent.HcmPerImportLine)
+		want error
+	}{
+		{"第二份状态不符", func(t *testing.T, f *mirrorFixture14, line *ent.HcmPerImportLine) {
+			f.db.HcmPerImportLine.UpdateOne(line).SetState("RETURNED").ExecX(f.ctx)
+		}, flow.ErrConflict},
+		{"第二份审核引用不符", func(t *testing.T, f *mirrorFixture14, line *ent.HcmPerImportLine) {
+			f.db.HcmPerImportLine.UpdateOne(line).SetReviewID(99999).ExecX(f.ctx)
+		}, flow.ErrConflict},
+		{"第二份命令不符", func(t *testing.T, f *mirrorFixture14, line *ent.HcmPerImportLine) {
+			f.db.HcmPerImportLine.UpdateOne(line).SetCommandID(99999).ExecX(f.ctx)
+		}, flow.ErrForbidden},
+		{"第二份公司越权", func(t *testing.T, f *mirrorFixture14, line *ent.HcmPerImportLine) {
+			f.db.HcmPerImportLine.UpdateOne(line).SetCompanyKey("other-company").ExecX(f.ctx)
+		}, flow.ErrForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMirrorFixture14(t)
+			line := f.addMirrorLine(1, 3, "co1")
+			tc.edit(t, f, line)
+			_, err := f.decide(f.rows)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("得到 %v，预期 %v", err, tc.want)
+			}
+			f.checkRolledBack()
+		})
+	}
+	for _, rowNo := range []int32{1, 3} {
+		t.Run("任意排列状态不符/"+strconv.FormatInt(int64(rowNo), 10), func(t *testing.T) {
+			f := newMirrorFixture14(t)
+			f.addMirrorLine(1, 3, "co1")
+			f.db.HcmPerImportLine.Update().Where(hcmperimportline.BookID(1), hcmperimportline.RowNo(rowNo)).SetState("RETURNED").ExecX(f.ctx)
+			if _, err := f.decide(f.rows); !errors.Is(err, flow.ErrConflict) {
+				t.Fatalf("第 %d 行不符时得到 %v", rowNo, err)
+			}
+			f.checkRolledBack()
+		})
+	}
+}
+
+// TestPER0014MirrorTime 各账套决定与证据都使用本次事务核权时刻，不能沿用旧水位时间。
+func TestPER0014MirrorTime(t *testing.T) {
+	f := newMirrorFixture14(t)
+	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	f.db.HcmTenantGuard.UpdateOneID(1).SetUpdatedAt(old).SaveX(f.ctx)
+	proof, err := f.decide(f.rows)
+	if err != nil || len(proof) != 64 {
+		t.Fatalf("核准失败 %v", err)
+	}
+	checkMirrorTime14(f, old)
+}
+
+// checkMirrorTime14 所有账套共用一次数据库核权时刻，且明显晚于旧水位。
+func checkMirrorTime14(f *mirrorFixture14, old time.Time) {
+	f.t().Helper()
+	for _, row := range f.rows {
+		r := f.db.HcmRevision.GetX(f.ctx, row.Revision.Revision)
+		v := f.db.HcmPerReview.Query().Where(hcmperreview.RevisionID(row.Revision.Revision)).OnlyX(f.ctx)
+		e := f.db.HcmPerEvidence.GetX(f.ctx, *v.ProofID)
+		if r.DecidedAt == nil || v.DecidedAt == nil || !r.DecidedAt.Equal(*v.DecidedAt) ||
+			!r.UpdatedAt.Equal(v.UpdatedAt) || !r.DecidedAt.Equal(r.UpdatedAt) || !r.DecidedAt.Equal(e.CreatedAt) || !r.DecidedAt.After(old) {
+			f.t().Fatal("决定或证据没有使用本次事务核权时刻")
+		}
+	}
+}
+
 // TestPER0014MirrorGroupPostgres 真实驱动下验证共享决定和失权整组回滚。
 func TestPER0014MirrorGroupPostgres(t *testing.T) {
 	raw := os.Getenv("PLAT_TEST_DSN")
@@ -121,6 +200,8 @@ func TestPER0014MirrorGroupPostgres(t *testing.T) {
 				t.Fatal(err)
 			}
 			f := newMirrorFixture14DB(t, db.Client)
+			old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+			f.db.HcmTenantGuard.UpdateOneID(1).SetUpdatedAt(old).SaveX(f.ctx)
 			f.rows[1].Checker.Areas = nil
 			if !failed {
 				f.rows[1].Checker.Areas = f.rows[1].Maker.Areas
@@ -137,6 +218,7 @@ func TestPER0014MirrorGroupPostgres(t *testing.T) {
 				t.Fatalf("真实数据库未形成共享决定 %v", err)
 			}
 			f.checkCommitted(proof)
+			checkMirrorTime14(f, old)
 		})
 	}
 }
@@ -167,6 +249,15 @@ func (f *mirrorFixture14) checkCommitted(proof string) {
 		e := f.db.HcmPerEvidence.GetX(f.ctx, *v.ProofID)
 		if e.Digest != proof || e.RevisionID != r.ID || e.BookID != r.BookID {
 			f.t().Fatal("核对凭据未对应真实镜像")
+		}
+		lines := f.db.HcmPerImportLine.Query().Where(hcmperimportline.RevisionID(row.Revision.Revision)).AllX(f.ctx)
+		if len(lines) == 0 {
+			f.t().Fatal("镜像没有真实明细")
+		}
+		for _, line := range lines {
+			if line.State != "APPROVED" {
+				f.t().Fatalf("明细 %d 未随整组完成", line.ID)
+			}
 		}
 	}
 	if f.db.HcmCase.Query().CountX(f.ctx) != 2 || f.db.HcmRevision.Query().CountX(f.ctx) != 2 || f.db.HcmPerDocket.Query().CountX(f.ctx) != 2 {
@@ -221,6 +312,25 @@ func newMirrorFixture14DB(t *testing.T, client *ent.Client) *mirrorFixture14 {
 		f.addMirror(book)
 	}
 	return f
+}
+
+// addMirrorLine 在同一真实修订上增加一条独立来源明细，不新增业务原单或修订。
+func (f *mirrorFixture14) addMirrorLine(book, rowNo int64, company string) *ent.HcmPerImportLine {
+	f.test.Helper()
+	row := f.rows[0]
+	for _, candidate := range f.rows {
+		if candidate.Revision.Book == book {
+			row = candidate
+		}
+	}
+	original := f.db.HcmPerImportLine.Query().Where(hcmperimportline.RevisionID(row.Revision.Revision)).OnlyX(f.ctx)
+	itemID := int64(100 + rowNo)
+	f.db.HcmPerItem.Create().SetID(itemID).SetTenantID(1).SetBookID(1).SetGroupID(f.group).SetSourceSystem("TEST").SetSourceKind("REVIEW").
+		SetSourceKey("mirror").SetSourceVersion("1").SetSheetKey("sheet").SetRowNo(int32(rowNo)).SetDigest(strings.Repeat("f", 64)).
+		SetDataRef("synthetic").SetIssues([]byte("[]")).SaveX(f.ctx)
+	return f.db.HcmPerImportLine.Create().SetTenantID(1).SetAttemptKey("attempt").SetSubjectKey("employee").SetCompanyKey(company).SetBatchID(1).SetGroupID(f.group).
+		SetItemID(itemID).SetRowNo(int32(rowNo)).SetBookID(book).SetSourceBookID(book).SetCommandID(row.Maker.Command).
+		SetCaseID(row.Revision.Case).SetRevisionID(row.Revision.Revision).SetReviewID(*original.ReviewID).SetState("PENDING").SaveX(f.ctx)
 }
 
 // addMirror 每账套恰有一份真实原单、修订、办理记录和待核事项。

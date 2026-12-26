@@ -28,6 +28,14 @@ type MirrorArea struct {
 	Store   int64  // 门店
 }
 
+// MirrorLine 是调用方从冻结 item 解出并在企业锁内核实的一条明细范围。
+type MirrorLine struct {
+	Line   int64        // import_line 标识
+	Item   int64        // 冻结 item 标识
+	Digest string       // 冻结 item 摘要
+	Areas  []MirrorArea // 本条明细的全部门店，调动含接收店
+}
+
 // MirrorAuthority 保存权限层已核实的一份授权及实际身份。
 type MirrorAuthority struct {
 	Action    string       // 已核准动作
@@ -54,7 +62,7 @@ type mirrorLoaded struct {
 	docket   *ent.HcmPerDocket
 	revision *ent.HcmRevision
 	review   *ent.HcmPerReview
-	line     *ent.HcmPerImportLine
+	lines    []*ent.HcmPerImportLine
 }
 
 // DecideMirrorGroup 在统一企业锁内批量回读并一次决定，禁止新增原单或修订。
@@ -69,7 +77,11 @@ func DecideMirrorGroup(ctx context.Context, tx *ent.Tx, actor roles.Actor, rows 
 	if err != nil {
 		return "", err
 	}
-	return group.commit(ctx, tx)
+	now, err := roles.CurrentTime(ctx, tx, actor.TenantID)
+	if err != nil {
+		return "", err
+	}
+	return group.commit(ctx, tx, now)
 }
 
 // validRef 同组只能有一个企业和登记组，每账套恰一份镜像。
