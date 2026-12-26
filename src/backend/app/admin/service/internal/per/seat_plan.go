@@ -2,6 +2,7 @@
 package per
 
 import (
+	"errors"
 	"strings"
 
 	"go-wind-admin/app/admin/service/internal/orgfacts"
@@ -92,21 +93,27 @@ func (q SeatNeed) duplicates(prior []SeatNeed) bool {
 	return false
 }
 
-// limit 单个日期切片必须有唯一核准版，缺失容量按零处理。
+// ErrZeroCapacity 表示有且仅有一个有效核准版且额度明确为零。
+var ErrZeroCapacity = errors.New("编制为 0")
+
+// limit 单个日期切片必须有唯一核准版，区分未核准和明确的零额度。
 func (q SeatNeed) limit(limits []SeatLimit) (int32, error) {
-	var n int32
+	n := int32(-1)
 	for _, l := range limits {
 		if l.Quota != q.Quota || !periodCovers(l.Period, q.Period) {
 			continue
 		}
 		// 同一额度在该期间只能有一个有效核准上限。
-		if n != 0 || l.Version < 1 || l.Limit <= 0 {
+		if n >= 0 || l.Version < 1 || l.Limit < 0 {
 			return 0, orgfacts.ErrConflict
 		}
 		n = l.Limit
 	}
-	if n == 0 {
+	if n < 0 {
 		return 0, orgfacts.ErrMissing
+	}
+	if n == 0 {
+		return 0, ErrZeroCapacity
 	}
 	return n, nil
 }
@@ -115,11 +122,16 @@ func (q SeatNeed) limit(limits []SeatLimit) (int32, error) {
 type SeatGap struct {
 	Quota  string          // 缺额的稳定额度
 	Period orgfacts.Period // 最早的缺口
-	Cause  error           // 缺版、满额或既有占用冲突
+	Cause  error           // 零额度、缺版、满额或既有占用冲突
 }
 
 // Error 仅暴露固定原因。
-func (g *SeatGap) Error() string { return "岗位编制不可用" }
+func (g *SeatGap) Error() string {
+	if errors.Is(g.Cause, ErrZeroCapacity) {
+		return ErrZeroCapacity.Error()
+	}
+	return "岗位编制不可用"
+}
 
 // Unwrap 支持调用方按原因分类。
 func (g *SeatGap) Unwrap() error { return g.Cause }
