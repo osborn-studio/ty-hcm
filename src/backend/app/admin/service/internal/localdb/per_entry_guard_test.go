@@ -96,13 +96,38 @@ func (f entryGuard) write(fn func(*ent.Tx) error) error {
 	if err != nil {
 		return err
 	}
-	if err = fn(tx); err != nil {
+	return finishEntryTx(tx, fn(tx))
+}
+
+// finishEntryTx 在工作协程内先结束事务，再由测试主协程检查结果。
+func finishEntryTx(tx *ent.Tx, err error) error {
+	if err != nil {
 		if rollback := tx.Rollback(); rollback != nil {
 			return rollback
 		}
 		return err
 	}
 	return tx.Commit()
+}
+
+// compete 两个独立连接持有各自命令，同时处理同一版本，只能提交一个。
+func (f entryGuard) compete(t *testing.T, fn func(*ent.Tx, int64) error, actor string) error {
+	t.Helper()
+	start, done := make(chan struct{}), make(chan error, 2)
+	ids := []int64{f.command("first", actor), f.command("second", actor)}
+	for _, id := range ids {
+		tx, err := f.db.Client.Tx(f.ctx)
+		require.NoError(t, err)
+		go func() { <-start; done <- finishEntryTx(tx, fn(tx, id)) }()
+	}
+	// 两个事务都已取得连接，再打开起点。
+	close(start)
+	a, b := <-done, <-done
+	require.NotEqual(t, a == nil, b == nil)
+	if a != nil {
+		return a
+	}
+	return b
 }
 
 // issue 只在已核准的发单条件下触发受限开户。
