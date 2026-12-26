@@ -12,7 +12,7 @@ type Matter struct {
 	Stage         string          // 在办阶段或已生效事实
 	Company       string          // 实际公司，调动时为调出方
 	Target        string          // 跨公司调入方
-	Period        orgfacts.Period // 受影响业务期间
+	Period        orgfacts.Period // 受影响业务期间，恢复取原截止次日起拟补回的日期
 	SameNumber    bool            // 按原工作原号补缺
 	Other         string          // 合并或拆回涉及的另一根
 	Parent        int64           // 关联动作所对应的原单
@@ -70,9 +70,15 @@ func (a Matter) valid() bool {
 
 // validCompany 调入须明确两个不同公司。
 func (a Matter) validCompany() bool {
+	if a.Kind == "RESTORE" && a.Period.From == a.Period.Until {
+		// 已核实无需补回日期时保留其他在办限制，未知日期仍拒绝。
+		_, err := parseDay(a.Period.From)
+		return a.Company != "" && err == nil
+	}
 	if a.Company == "" || !validWindow(a.Period) {
 		return false
 	}
+	// 有实际期间时按各类申请区分办理公司。
 	switch a.Kind {
 	case "TRANSFER":
 		return a.Target != "" && a.Target != a.Company
@@ -144,7 +150,10 @@ func (a Matter) transferConflict(b Matter) bool {
 	return b.entry() || b.Kind == "ROSTER" || b.exit() || b.Kind == "WORK" && intersectsWindow(a.Period, b.Period)
 }
 
-// workConflict 同公司实际工作有交集时，仅允许按原工号补齐缺项。
+// workConflict 恢复仅比较原截止次日起拟补回的半开区间，原工作的已生效部分不在内。
 func (a Matter) workConflict(b Matter) bool {
+	if b.Kind == "RESTORE" {
+		return b.Period.From != b.Period.Until && intersectsWindow(a.Period, b.Period)
+	}
 	return (b.entry() || b.Kind == "ROSTER" && !b.SameNumber) && intersectsWindow(a.Period, b.Period)
 }
