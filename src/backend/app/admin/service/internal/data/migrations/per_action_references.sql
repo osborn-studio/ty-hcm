@@ -117,6 +117,7 @@ BEGIN
    PERFORM per_action_chain(q) FROM hcm_per_followup q
     WHERE q.tenant_id=OLD.tenant_id AND (q.id=OLD.followup_id OR q.employment_id=OLD.employment_id);
   END IF;
+  -- 删除只需复查旧链，新增与变更还要复查最终事项。
   IF TG_OP='DELETE' THEN RETURN NULL; END IF;
   IF TG_TABLE_NAME='hcm_per_followup' THEN key_id:=NEW.id; ELSE key_id:=NEW.followup_id; END IF;
   IF key_id IS NOT NULL THEN

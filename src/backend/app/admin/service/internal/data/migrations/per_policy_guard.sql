@@ -41,12 +41,36 @@ CREATE OR REPLACE FUNCTION per_policy_record(p hcm_per_policy) RETURNS boolean L
  END
 $guard$;
 
+-- 无收口记录只能是有效末版，或两份兼容期留下的首尾相接旧版。未核和作废不参与择期。
+CREATE OR REPLACE FUNCTION per_policy_tail(p hcm_per_policy) RETURNS boolean LANGUAGE sql STABLE AS $guard$
+ SELECT NOT EXISTS (SELECT FROM (
+  SELECT q.state,q.valid_from FROM hcm_per_policy q
+  WHERE (q.tenant_id,q.kind,q.policy_key)=(p.tenant_id,p.kind,p.policy_key)
+   AND q.state IN ('LEGACY','CONFIRMED') AND q.valid_from>p.valid_from
+  ORDER BY q.valid_from LIMIT 1) successor
+ WHERE p.state<>'LEGACY' OR successor.state<>'LEGACY' OR p.valid_until IS DISTINCT FROM successor.valid_from)
+$guard$;
+
+-- 收口只指向最初的后继。后继已作废时，以同键、同日起更高版号找到实际生效版。
+CREATE OR REPLACE FUNCTION per_policy_follows(p hcm_per_policy,n hcm_per_policy)
+ RETURNS boolean LANGUAGE sql STABLE AS $guard$
+ SELECT EXISTS (SELECT FROM hcm_per_policy first_version
+  WHERE (first_version.tenant_id,first_version.kind,first_version.policy_key,first_version.id)=
+   (p.tenant_id,p.kind,p.policy_key,p.closed_by)
+   AND first_version.valid_from=p.valid_until AND first_version.revision_no>p.revision_no
+   AND (first_version.tenant_id,first_version.kind,first_version.policy_key,first_version.valid_from)=
+    (n.tenant_id,n.kind,n.policy_key,n.valid_from)
+   AND (first_version.id=n.id OR
+    (first_version.state='VOIDED' AND first_version.revision_no<n.revision_no)))
+$guard$;
+
 -- 既有收口和作废分别追溯已核准的跨日后继、同日起后继，不能仅凭状态字面值。
 CREATE OR REPLACE FUNCTION per_policy_link(p hcm_per_policy) RETURNS boolean LANGUAGE sql STABLE AS $guard$
- SELECT (p.closed_by IS NULL AND p.state<>'VOIDED') OR EXISTS (
+ SELECT (p.closed_by IS NULL AND p.state<>'VOIDED' AND
+  (p.state NOT IN ('LEGACY','CONFIRMED') OR per_policy_tail(p))) OR EXISTS (
   SELECT FROM hcm_per_policy q WHERE (q.tenant_id,q.kind,q.policy_key)=(p.tenant_id,p.kind,p.policy_key)
    AND q.state='CONFIRMED' AND q.revision_no>p.revision_no AND
-   ((p.closed_by=q.id AND q.valid_from=p.valid_until AND q.valid_from>p.valid_from)
+   ((p.closed_by IS NOT NULL AND q.valid_from=p.valid_until AND per_policy_follows(p,q))
     OR (p.state='VOIDED' AND p.valid_from=q.valid_from)))
 $guard$;
 
@@ -150,20 +174,22 @@ CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id
 
 -- 新核准版本必须接续已收口前版，同日起作废换版保留原收口链。
 CREATE OR REPLACE FUNCTION per_policy_confirm(n hcm_per_policy) RETURNS void LANGUAGE plpgsql AS $guard$
-DECLARE previous hcm_per_policy; replacement hcm_per_policy;
+DECLARE previous hcm_per_policy;
 BEGIN
- SELECT * INTO replacement FROM hcm_per_policy p WHERE p.tenant_id=n.tenant_id AND p.kind=n.kind
-  AND p.policy_key=n.policy_key AND p.valid_from=n.valid_from AND p.state='VOIDED' ORDER BY p.revision_no DESC LIMIT 1;
+ -- 同键只有一个待核版本，锁定已有版本后同时复核其前后两个方向。
+ PERFORM 1 FROM hcm_per_policy p WHERE (p.tenant_id,p.kind,p.policy_key)=(n.tenant_id,n.kind,n.policy_key)
+  ORDER BY p.revision_no FOR UPDATE;
  SELECT * INTO previous FROM hcm_per_policy p WHERE p.tenant_id=n.tenant_id AND p.kind=n.kind
   AND p.policy_key=n.policy_key AND p.valid_from<n.valid_from AND p.state IN ('LEGACY','CONFIRMED')
   ORDER BY p.valid_from DESC,p.revision_no DESC LIMIT 1;
- IF previous.id IS NOT NULL AND (previous.valid_until IS DISTINCT FROM n.valid_from
-  OR previous.closed_by IS DISTINCT FROM coalesce(replacement.id,n.id)) THEN
+ IF previous.id IS NOT NULL AND NOT per_policy_follows(previous,n) THEN
   RAISE EXCEPTION '后继核准前必须精确收口前版' USING ERRCODE='23514';
  END IF;
- IF EXISTS(SELECT FROM hcm_per_policy p WHERE p.tenant_id=n.tenant_id AND p.kind=n.kind
-  AND p.policy_key=n.policy_key AND p.id<>n.id AND p.valid_from=n.valid_from AND p.state IN ('LEGACY','CONFIRMED')) THEN
-  RAISE EXCEPTION '同日起有效政策必须先作废未采用旧版' USING ERRCODE='23514';
+ -- 不允许倒序补入，已作废的同日起版本也不能逆向使用较小版号。
+ IF EXISTS(SELECT FROM hcm_per_policy p WHERE (p.tenant_id,p.kind,p.policy_key)=(n.tenant_id,n.kind,n.policy_key)
+  AND ((p.valid_from>=n.valid_from AND p.state IN ('LEGACY','CONFIRMED'))
+   OR (p.valid_from=n.valid_from AND p.state='VOIDED' AND p.revision_no>=n.revision_no))) THEN
+  RAISE EXCEPTION '不得在有效后版之前补插，或绕过同日起作废' USING ERRCODE='23514';
  END IF;
 END
 $guard$;
@@ -178,6 +204,7 @@ BEGIN
      (o.maker_binding_id,o.checker_binding_id,o.decision_at,o.voided_at) THEN
   RAISE EXCEPTION '政策收口只能登记一次后继并缩短有效期' USING ERRCODE='23514';
  END IF;
+ -- 收口先发生，此时后继必须仍为待核，提交时再检查最终决定。
  SELECT * INTO successor FROM hcm_per_policy p WHERE p.tenant_id=n.tenant_id AND p.id=n.closed_by;
  IF successor.id IS NULL OR successor.kind<>o.kind OR successor.policy_key<>o.policy_key
   OR successor.valid_from IS DISTINCT FROM n.valid_until OR successor.state<>'REQUESTED' OR successor.revision_no<=o.revision_no THEN
@@ -193,8 +220,8 @@ BEGIN
   RETURN false;
  END IF;
  PERFORM 1 FROM hcm_per_policy WHERE (tenant_id,id)=(p.tenant_id,p.id) FOR UPDATE;
- RETURN FOUND AND NOT per_policy_adopted(p)
-  AND NOT EXISTS(SELECT FROM hcm_per_policy q WHERE q.tenant_id=p.tenant_id AND q.closed_by=p.id);
+ -- 前版对本版的收口指针是换版依据，真实采用由七张引用表判定。
+ RETURN FOUND AND NOT per_policy_adopted(p);
 END
 $guard$;
 
@@ -209,6 +236,7 @@ BEGIN
   IF n.state='CONFIRMED' THEN PERFORM per_policy_confirm(n); END IF;
   RETURN;
  END IF;
+ -- 作废只补记时间，保留原双人核准证据及有效期。
  IF o.state='CONFIRMED' AND n.state='VOIDED' AND n.voided_at IS NOT NULL AND o.closed_by IS NULL
   AND (n.valid_until,n.closed_by,n.maker_binding_id,n.checker_binding_id,n.decision_at) IS NOT DISTINCT FROM
       (o.valid_until,o.closed_by,o.maker_binding_id,o.checker_binding_id,o.decision_at)
@@ -221,15 +249,14 @@ $guard$;
 -- 同名函数统一入口，所有更新先验版本和内容，再分流到收口或状态机。
 CREATE OR REPLACE FUNCTION check_per_policy_version() RETURNS trigger LANGUAGE plpgsql AS $guard$
 BEGIN
- IF TG_OP='DELETE' THEN
-  RAISE EXCEPTION '不得删除政策历史' USING ERRCODE='23514';
- ELSIF TG_OP='INSERT' THEN
-  IF NEW.state<>'REQUESTED' OR NEW.version<>1 OR NEW.maker_binding_id IS NULL
-   OR num_nonnulls(NEW.checker_binding_id,NEW.closed_by,NEW.decision_at,NEW.voided_at)>0 THEN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION '不得删除政策历史' USING ERRCODE='23514'; END IF;
+ IF TG_OP='INSERT' THEN
+  IF NEW.state<>'REQUESTED' OR NOT per_policy_record(NEW) THEN
    RAISE EXCEPTION '新政策必须先提交待核版本' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
  END IF;
+ -- 收口和决定都只能基于上一份不可变内容推进一版。
  IF NEW.version<>OLD.version+1 OR NOT per_policy_content_unchanged(OLD,NEW) THEN
   RAISE EXCEPTION '核准政策内容不得改写' USING ERRCODE='23514';
  END IF;
@@ -249,16 +276,11 @@ CREATE TRIGGER tr_per_policy_version BEFORE INSERT OR UPDATE OR DELETE ON hcm_pe
 -- 独立提交前版收口或作废会造成择期空窗，推迟到提交阶段核准实际后继。
 CREATE OR REPLACE FUNCTION per_policy_continuity() RETURNS trigger LANGUAGE plpgsql AS $guard$
 BEGIN
- IF NEW.closed_by IS DISTINCT FROM OLD.closed_by AND NOT EXISTS (
- SELECT FROM hcm_per_policy p WHERE (p.tenant_id,p.kind,p.policy_key,p.id)=
- (NEW.tenant_id,NEW.kind,NEW.policy_key,NEW.closed_by)
- AND p.valid_from=NEW.valid_until AND p.state='CONFIRMED') THEN
+ -- 同事务若又发生同日起更正，原收口与重启均追溯最终有效版。
+ IF NEW.closed_by IS DISTINCT FROM OLD.closed_by AND NOT per_policy_link(NEW) THEN
   RAISE EXCEPTION '未核准后继不能收口' USING ERRCODE='23514';
  END IF;
- IF NEW.state='VOIDED' AND (per_policy_adopted(NEW) OR NOT EXISTS (
- SELECT FROM hcm_per_policy p WHERE (p.tenant_id,p.kind,p.policy_key,p.valid_from)=
- (NEW.tenant_id,NEW.kind,NEW.policy_key,NEW.valid_from)
- AND p.id<>NEW.id AND p.state='CONFIRMED' AND p.revision_no>NEW.revision_no)) THEN
+ IF NEW.state='VOIDED' AND (per_policy_adopted(NEW) OR NOT per_policy_link(NEW)) THEN
   RAISE EXCEPTION '同日起替换须核准新版本' USING ERRCODE='23514';
  END IF;
  RETURN NULL;

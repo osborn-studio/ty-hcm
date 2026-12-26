@@ -157,6 +157,7 @@ BEGIN
   PERFORM 1 FROM hcm_per_pay WHERE tenant_id=NEW.tenant_id AND id=NEW.pay_id FOR SHARE;
   PERFORM 1 FROM hcm_per_slice s JOIN hcm_per_segment g ON g.tenant_id=s.tenant_id AND g.id=s.segment_id
    WHERE (s.tenant_id,s.book_id,s.id)=(NEW.tenant_id,NEW.book_id,NEW.slice_id) FOR SHARE OF s,g;
+  -- 锁定依据后，再核对工作归属和签发区间。
   IF EXISTS (SELECT FROM hcm_per_slice s JOIN hcm_per_segment g ON g.tenant_id=s.tenant_id AND g.id=s.segment_id
      JOIN hcm_per_staff_use u ON u.tenant_id=s.tenant_id AND u.id=NEW.use_id
      JOIN hcm_per_pay p ON p.tenant_id=s.tenant_id AND p.id=NEW.pay_id

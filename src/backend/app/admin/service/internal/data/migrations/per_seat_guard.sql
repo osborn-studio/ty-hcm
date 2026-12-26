@@ -199,7 +199,6 @@ BEGIN
      (NEW.superseded_by IS NOT NULL AND NOT per_seat_replacement(NEW)) THEN
    RAISE EXCEPTION '席位替代与核准范围、逐片证据或执行结果不符' USING ERRCODE='23514';
   END IF;
-  -- 与任职侧更新互斥，保持原有并发归属检查。
   IF NEW.segment_id IS NULL THEN RETURN NULL; END IF;
   PERFORM 1 FROM hcm_per_segment WHERE tenant_id=NEW.tenant_id AND id=NEW.segment_id FOR UPDATE;
  END IF;
@@ -292,6 +291,7 @@ RETURNS boolean LANGUAGE sql STABLE AS $archive$
  WITH plan AS (SELECT proof.basis->(src.id::text) AS item), pieces AS (
   SELECT key,value,daterange((value->>'validFrom')::date,(value->>'validUntil')::date,'[)') AS span
   FROM plan,jsonb_each(item->'after'))
+ -- 每片回查被冻结的占用及变更记录，释放后的原片还要保持释放依据。
  SELECT bool_and((per_seat_preserved(u,p.value) AND p.value->>'state'=src.state AND g.employment_id=o.employment_id
     AND ch.after_ref=format('SEAT:%s:%s',p.key,p.value->>'version')
     AND (src.state<>'RELEASED' OR (u.quota_key,u.unit_key,u.release_ref,u.released_at)

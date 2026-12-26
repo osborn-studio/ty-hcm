@@ -43,32 +43,20 @@ CREATE CONSTRAINT TRIGGER tr_per_pool_origin AFTER UPDATE OF generation ON hcm_p
 -- 与各组 per_check_actor 的成员、绑定列成对登记，统一批量核对，不能用其他角色补位。
 CREATE OR REPLACE FUNCTION per_actor_pairs() RETURNS TABLE(enterprise bigint,member_no bigint,binding_no bigint)
  LANGUAGE sql STABLE AS $actors$
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_arrival
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_decision
- UNION ALL
- SELECT tenant_id::bigint,check_member_id::bigint,check_binding_id::bigint FROM hcm_per_decision
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_field_policy
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_note
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_stewardship
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_upload
- UNION ALL
- SELECT tenant_id::bigint,owner_member::bigint,owner_binding_id::bigint FROM hcm_per_docket
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_involvement
- UNION ALL
- SELECT tenant_id::bigint,role_member_id::bigint,role_binding_id::bigint FROM hcm_per_involvement
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_review
- UNION ALL
- SELECT tenant_id::bigint,check_member_id::bigint,check_binding_id::bigint FROM hcm_per_review
- UNION ALL
- SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_task_pool
- UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_arrival UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_decision UNION ALL
+ SELECT tenant_id::bigint,check_member_id::bigint,check_binding_id::bigint FROM hcm_per_decision UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_field_policy UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_note UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_stewardship UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_upload UNION ALL
+ -- 原单、参与人及复核人都要回查其成员与账号绑定。
+ SELECT tenant_id::bigint,owner_member::bigint,owner_binding_id::bigint FROM hcm_per_docket UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_involvement UNION ALL
+ SELECT tenant_id::bigint,role_member_id::bigint,role_binding_id::bigint FROM hcm_per_involvement UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_review UNION ALL
+ SELECT tenant_id::bigint,check_member_id::bigint,check_binding_id::bigint FROM hcm_per_review UNION ALL
+ SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_task_pool UNION ALL
  SELECT tenant_id::bigint,member_id::bigint,binding_id::bigint FROM hcm_per_evidence
 $actors$;
 
@@ -143,6 +131,7 @@ BEGIN
   JOIN hcm_per_segment g ON (g.tenant_id,g.id)=(b.tenant_id,s.segment_id)
   JOIN hcm_per_staff_use u ON (u.tenant_id,u.id)=(b.tenant_id,b.use_id)
   JOIN hcm_per_pay p ON (p.tenant_id,p.id)=(b.tenant_id,b.pay_id)
+  -- 全库复核和任职变更反查遵守相同的工作归属与期间要求。
   WHERE (enterprise IS NULL OR b.tenant_id=enterprise) AND
    (u.role<>'WORK' OR u.employment_id IS DISTINCT FROM g.employment_id OR p.employment_id<>g.employment_id
     OR NOT daterange(s.from_day,s.until_day,'[)') <@ daterange(u.valid_from,u.valid_until,'[)')
