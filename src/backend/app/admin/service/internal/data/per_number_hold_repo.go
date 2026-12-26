@@ -113,14 +113,22 @@ func (q NumberRequest) accept(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeri
 	if err := q.checkBalance(ctx, tx, s); err != nil {
 		return NumberReservation{}, err
 	}
+	at, err := lockedAcceptance(ctx, tx, s)
+	if err != nil {
+		return NumberReservation{}, err
+	}
 	// 计数只推进受理序，发号上限保持不变。
 	n, err := seriesUpdate(tx, s).SetLastSeq(s.LastSeq + 1).Save(ctx)
 	if err = oneStaffRow(n, err); err != nil {
 		return NumberReservation{}, err
 	}
-	// 修订、原始受理时刻与数量在同一事务落下。
+	return q.recordAcceptance(ctx, tx, s, at)
+}
+
+// recordAcceptance 修订、原始受理时刻与数量在同一事务落下。
+func (q NumberRequest) recordAcceptance(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries, at time.Time) (NumberReservation, error) {
 	h, err := tx.HcmPerNumberHold.Create().SetTenantID(s.TenantID).SetCaseID(q.CaseID).SetSeriesID(s.ID).
-		SetRevisionID(q.Revision).SetAcceptNo(q.AcceptNo).SetAcceptedAt(q.At).SetAcceptSeq(int64(s.LastSeq) + 1).
+		SetRevisionID(q.Revision).SetAcceptNo(q.AcceptNo).SetAcceptedAt(at).SetAcceptSeq(int64(s.LastSeq) + 1).
 		SetGeneration(s.Generation).SetState("RESERVED").Save(ctx)
 	if err != nil {
 		return NumberReservation{}, err

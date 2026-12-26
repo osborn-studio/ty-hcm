@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
@@ -92,7 +93,7 @@ func (x NumberExecution) issue(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSer
 	return x.preflight(ctx, tx, issueSource{s, h, rule, candidate})
 }
 
-// preflight 碰撞不进入写工作步骤，计数器与预留保持不变。
+// preflight 碰撞不进入写工作步骤，计数器不变，旧代预留暂停。
 func (x NumberExecution) preflight(ctx context.Context, tx *ent.Tx, src issueSource) (NumberOutcome, error) {
 	r := perstore.StaffSeriesReview{Rule: src.rule, Company: src.series.CompanyKey, VerifiedMax: src.series.VerifiedMax}
 	covered, err := storedHistoryCovered(ctx, tx, r)
@@ -108,6 +109,12 @@ func (x NumberExecution) preflight(ctx context.Context, tx *ent.Tx, src issueSou
 // freezeStaff 先升代停发，业务调用方须将阻碍与回查意图一并提交。
 func freezeStaff(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) (NumberOutcome, error) {
 	err := oneStaffRow(seriesUpdate(tx, s).SetState("FROZEN").AddGeneration(1).Save(ctx))
+	if err != nil {
+		return NumberOutcome{}, err
+	}
+	// 仍保留原代和原受理顺序，双核后才按新代恢复。
+	err = tx.HcmPerNumberHold.Update().Where(hcmpernumberhold.TenantID(s.TenantID), hcmpernumberhold.SeriesID(s.ID),
+		hcmpernumberhold.EndedAtIsNil(), hcmpernumberhold.State("RESERVED")).SetState("WAITING").AddVersion(1).Exec(ctx)
 	return NumberOutcome{Frozen: err == nil}, err
 }
 

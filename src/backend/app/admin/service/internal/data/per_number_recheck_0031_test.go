@@ -48,7 +48,8 @@ func TestPER0031Recheck(t *testing.T) {
 	if err := tryOwner(t.Context(), c, claim); err != nil {
 		t.Fatal(err)
 	}
-	q := reviewedNumbers(t, c, 48, []perstore.NumberCandidate{oldNumber(x.Request, 1)})
+	// 取锁内受理时刻，不能用进入系统的请求时刻替代原凭据。
+	q := reviewPending(t, c, x)
 	checkFailedReview(t, c, q)
 	checkFrozen(t, c, x)
 	checkResumedIssue(t, c, q, x)

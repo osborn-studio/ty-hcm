@@ -64,6 +64,9 @@ func (p *numberRebuild) compare(rows []*ent.HcmPerNumberHold, tx *ent.Tx) (numbe
 			return b, err
 		}
 	}
+	if err := checkLegacyOrder(rows, pending); err != nil {
+		return b, err
+	}
 	for _, r := range pending {
 		b.missing = append(b.missing, p.createLegacy(tx, r))
 	}
