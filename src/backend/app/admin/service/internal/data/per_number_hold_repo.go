@@ -1,0 +1,169 @@
+// 工号按公司跨门店、账套统一受理。调用方在同一事务处理编制、命令及审计。
+package data
+
+import (
+	"context"
+	"math"
+	"strings"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseries"
+	"go-wind-admin/app/admin/service/internal/perstore"
+)
+
+// NumberRequest 由服务端从已锁定的原单及完整归属还原，改期须沿用原受理修订。
+type NumberRequest struct {
+	Lookup   perstore.StaffLookup // 权限和别名已核验的历史
+	CaseID   int64                // 原单
+	Revision int64                // 本次送审修订
+	AcceptNo string               // 原始受理号
+	Kind     string               // 入职或跨公司调入
+	At       time.Time            // 公司当地办理时刻
+}
+
+// NumberReservation 只返回已核旧号或预留行，不给新人提前指定具体号码。
+type NumberReservation struct {
+	HoldID int64  // 新号预留编号
+	Reuse  string // 本人的公司旧号
+}
+
+// valid 核原单业务及受理键，导入、草稿不占。
+func (q NumberRequest) valid() bool {
+	return (q.Kind == "ENTRY" || q.Kind == "TRANSFER") && q.CaseID > 0 && q.Revision > 0 && !q.At.IsZero() &&
+		q.Lookup.TenantID > 0 && q.Lookup.Company != "" && strings.TrimSpace(q.AcceptNo) != "" && len(q.AcceptNo) <= 128
+}
+
+// ReserveNumber 送审前在企业锁内判断是否沿用，免占编制也必须经过此处。
+func ReserveNumber(ctx context.Context, tx *ent.Tx, q NumberRequest) (NumberReservation, error) {
+	if err := q.lock(ctx, tx); err != nil {
+		return NumberReservation{}, err
+	}
+	// 原号不消耗新号，不因该公司余量为零而拒绝。
+	no, err := q.Lookup.Resolve()
+	if err != nil {
+		return NumberReservation{}, err
+	}
+	if no != "" {
+		return NumberReservation{Reuse: no}, nil
+	}
+	series, err := q.lockSeries(ctx, tx)
+	if err != nil {
+		return NumberReservation{}, err
+	}
+	return q.reserve(ctx, tx, series)
+}
+
+// lockSeries 锁住目标公司，尚不存在的号段不得自动创建。
+func (q NumberRequest) lockSeries(ctx context.Context, tx *ent.Tx) (*ent.HcmPerSeries, error) {
+	return tx.HcmPerSeries.Query().Where(hcmperseries.TenantID(q.Lookup.TenantID),
+		hcmperseries.CompanyKey(q.Lookup.Company)).ForUpdate().Only(ctx)
+}
+
+// lockedStaffRule 以锁定的号段核计数器、政策及当前水位。
+func lockedStaffRule(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries, at time.Time) (perstore.NumberRule, error) {
+	counter, err := tx.HcmPerCounter.Query().Where(hcmpercounter.TenantID(s.TenantID), hcmpercounter.ID(s.CounterID)).ForUpdate().Only(ctx)
+	if err != nil {
+		return perstore.NumberRule{}, err
+	}
+	if counter.PolicyID != s.PolicyID || s.MaxIssued > s.VerifiedMax || counter.NextValue != int64(s.VerifiedMax)+1 {
+		return perstore.NumberRule{}, perstore.ErrSeriesChanged
+	}
+	rule := perstore.NumberRule{TenantID: s.TenantID, PolicyID: s.PolicyID, Series: counter.SeriesKey, Prefix: s.Prefix, Width: 5}
+	return rule, checkStaffPolicy(ctx, tx, rule, staffPolicyScope{s.CompanyKey, at})
+}
+
+// reserve 不重扣有效预留，旧修订已经退还时禁止复活。
+func (q NumberRequest) reserve(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) (NumberReservation, error) {
+	if s.State != "NORMAL" {
+		return NumberReservation{}, perstore.ErrSeriesChanged
+	}
+	if _, err := lockedStaffRule(ctx, tx, s, q.At); err != nil {
+		return NumberReservation{}, err
+	}
+	hold, err := q.hold(ctx, tx, s)
+	if ent.IsNotFound(err) {
+		return q.accept(ctx, tx, s)
+	}
+	if err != nil {
+		return NumberReservation{}, err
+	}
+	if hold.State != "RESERVED" || hold.Generation != s.Generation || hold.EndedAt != nil {
+		return NumberReservation{}, perstore.ErrSeriesChanged
+	}
+	return NumberReservation{HoldID: hold.ID}, nil
+}
+
+// hold 以原送审修订回读，禁止换单号、受理号借用别人的预留。
+func (q NumberRequest) hold(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) (*ent.HcmPerNumberHold, error) {
+	h, err := tx.HcmPerNumberHold.Query().Where(hcmpernumberhold.TenantID(s.TenantID), hcmpernumberhold.SeriesID(s.ID),
+		hcmpernumberhold.RevisionID(q.Revision)).ForUpdate().Only(ctx)
+	if err == nil && (h.CaseID != q.CaseID || h.AcceptNo != q.AcceptNo) {
+		return nil, perstore.ErrSeriesChanged
+	}
+	return h, err
+}
+
+// accept 原单新修订须重新取序，受理与预留同成败。
+func (q NumberRequest) accept(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) (NumberReservation, error) {
+	if err := q.checkBalance(ctx, tx, s); err != nil {
+		return NumberReservation{}, err
+	}
+	n, err := seriesUpdate(tx, s).SetLastSeq(s.LastSeq + 1).Save(ctx)
+	if err = oneStaffRow(n, err); err != nil {
+		return NumberReservation{}, err
+	}
+	h, err := tx.HcmPerNumberHold.Create().SetTenantID(s.TenantID).SetCaseID(q.CaseID).SetSeriesID(s.ID).
+		SetRevisionID(q.Revision).SetAcceptNo(q.AcceptNo).SetAcceptedAt(q.At).SetAcceptSeq(int64(s.LastSeq) + 1).
+		SetGeneration(s.Generation).SetState("RESERVED").Save(ctx)
+	if err != nil {
+		return NumberReservation{}, err
+	}
+	return NumberReservation{HoldID: h.ID}, nil
+}
+
+// checkBalance 等待补留的旧单优先，核号代次不同不能假定其已退还。
+func (q NumberRequest) checkBalance(ctx context.Context, tx *ent.Tx, s *ent.HcmPerSeries) error {
+	rows, err := tx.HcmPerNumberHold.Query().Where(hcmpernumberhold.TenantID(s.TenantID), hcmpernumberhold.SeriesID(s.ID),
+		hcmpernumberhold.Or(hcmpernumberhold.EndedAtIsNil(), hcmpernumberhold.AcceptNo(q.AcceptNo))).All(ctx)
+	if err != nil {
+		return err
+	}
+	// 已用受理号不能给另一修订重新排队。
+	for _, h := range rows {
+		if h.CaseID == q.CaseID || h.AcceptNo == q.AcceptNo || h.Generation != s.Generation || h.State != "RESERVED" {
+			return perstore.ErrSeriesChanged
+		}
+	}
+	if s.LastSeq == math.MaxInt32 || len(rows) >= perstore.StaffLimit-int(s.VerifiedMax) {
+		return perstore.ErrNumberOverflow
+	}
+	return nil
+}
+
+// seriesUpdate 所有号段写都核对原版本和企业。
+func seriesUpdate(tx *ent.Tx, s *ent.HcmPerSeries) *ent.HcmPerSeriesUpdate {
+	return tx.HcmPerSeries.Update().Where(hcmperseries.ID(s.ID), hcmperseries.TenantID(s.TenantID),
+		hcmperseries.Version(s.Version)).AddVersion(1)
+}
+
+// oneStaffRow 不丢数据库错误，也不把零行视为成功。
+func oneStaffRow(n int, err error) error {
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return perstore.ErrSeriesChanged
+	}
+	return nil
+}
+
+// lock 保护跨账套、跨店新受理和同键回查。
+func (q NumberRequest) lock(ctx context.Context, tx *ent.Tx) error {
+	if !q.valid() {
+		return perstore.ErrNumberRule
+	}
+	return lockStaffTenant(ctx, tx, q.Lookup.TenantID)
+}
