@@ -1,0 +1,25 @@
+#!/bin/bash
+# 从唯一冻结版分出只读来源，各自独立网络、工作树、运行目录和日志。
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=$1
+[[ $s =~ ^per0007-candidate[0-9]+$ ]]
+launch(){
+ local name=$1 cpu=$2 n=$s-$1 ret=0
+ test ! -e run/$n
+ test ! -e logs/$n-manifest
+ cp -a run/$s run/$n
+ cp logs/$s-manifest logs/$n-manifest
+ (cd run/$n;sha256sum -c --quiet ../../logs/$n-manifest)
+ taskset -c "$cpu" unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0007.sh "$n" "$name" lead >"logs/$n-channel.out" 2>&1 || ret=$?
+ echo "$ret" >"logs/$n-channel.exit"
+ return "$ret"
+}
+launch migration 44,46,48,50 & m=$!
+launch build 52,54,56,58 & b=$!
+launch vet 45,47,49,51 & v=$!
+launch lint 61,63,65,67 & l=$!
+rc=0
+for p in "$m" "$b" "$v" "$l";do wait "$p" || rc=$?;done
+exit "$rc"

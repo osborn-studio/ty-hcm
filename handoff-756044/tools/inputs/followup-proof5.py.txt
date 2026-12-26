@@ -1,0 +1,52 @@
+from pathlib import Path as P
+import json,sys,hashlib,re,collections
+def h(f):return hashlib.sha256(f.read_bytes()).hexdigest()
+proof={}
+for prefix,kind,wanted,rawexit,wrapper in [
+ ('candidate2-gates','full',1675,1,95),
+ ('red15-unit','unit',0,1,94),
+ ('green15-unit','unit',22,0,0),
+ ('candidate3-independent-target','target',16,0,0)]:
+ a,=P('logs').glob('per0005-'+prefix+'-*.start')
+ def f(k):return P(str(a)[:-5]+k)
+ def text(k):return f(k).read_text().strip()
+ manifest=P('logs/per0005-'+prefix.rsplit('-',1)[0]+'-manifest')
+ assert f('start').read_bytes()==f('end').read_bytes()==manifest.read_bytes()
+ assert text('schemas')=='0' and 'shut down' in text('stop')
+ assert text('identity')=='plat_test|'+('55647' if 'independent' in prefix else '55488')+'|f|on|on|on|0'
+ assert text('exit')==str(wrapper) and text(kind+'.log.exit')==str(rawexit)
+ assert h(f(kind+'.log')) in text('sums')
+ content=text(kind+'.log')
+ passed=re.findall(r'^--- PASS: (\S+) ',content,re.M)
+ failed=re.findall(r'^--- FAIL: (\S+) ',content,re.M)
+ assert len(passed)==wanted and not re.search(r'^\s*--- SKIP:',content,re.M)
+ assert sorted(passed+failed)==sorted(re.findall(r'^=== RUN   ([^/ \n]+)$',content,re.M))
+ assert failed=={'full':['TestPERAcceptanceRoutes'],'unit':['TestPER0005TraceAlphabet'] if rawexit else [],'target':[]}[kind]
+ entry=proof[prefix]=dict(snapshot=h(manifest),stage=kind,sha256=h(f(kind+'.log')),passed=len(passed),failed=failed,skipped=0,go=rawexit,wrapper=wrapper,stop=True,schemas=0)
+ if kind=='full':
+  assert re.findall(r'^\s+--- FAIL: (\S+) ',content,re.M)==['TestPERAcceptanceRoutes/imports/confirm']
+  case=content.split('=== RUN   TestPERAcceptanceRoutes/imports/confirm\n')[1].split('=== RUN')[0]
+  assert '响应包含敏感标记 wage' in case
+  lines=[json.loads(line) for line in case.splitlines() if line.startswith('{"time"')]
+  pair=lines[-2:]
+  assert [e['result'] for e in pair]==['START','400'] and pair[0]['traceId']==pair[1]['traceId'] and 'WAGE' in pair[0]['traceId']
+  assert all(e['action']=='PersonnelImportConfirm' for e in pair)
+  entry['sameTraceMarker']=True
+ if kind=='unit' and not rawexit:
+  assert len([n for n in passed if n.startswith('TestPER0002')])==20
+  assert 'TestPER0005TraceAlphabet' in passed and 'TestPERAcceptanceRoutes' in passed
+  assert len(set(re.findall(r'^\s+--- PASS: TestPERAcceptanceRoutes/(\S+) ',content,re.M)))==40
+  entry.update(tests=passed,paths=40)
+ if prefix.startswith('red'):assert '随机追踪号须完整编码' in content
+ assert 'go version go1.25.7 linux/amd64' in text('env') and 'jsonv2' in text('env') and '17.11' in text('env')
+ print(prefix,entry['snapshot'][:8],len(passed),failed,rawexit,wrapper)
+def manifest(s):
+ return {k[2:]:v for v,k in (l.split('  ',1)for l in P('logs/per0005-'+s+'-manifest').read_text().splitlines())}
+a,b,c=map(manifest,['candidate2','red15','green15'])
+assert a.keys()<=b.keys() and b.keys()==c.keys()
+assert [k.split('/')[-1] for k,v in b.items()if a.get(k)!=v and k.startswith('src/')]==['trace_0005_test.go']
+assert [k.split('/')[-1] for k,v in c.items()if b.get(k)!=v]==['perlog.go']
+assert c==manifest('candidate3')==manifest('candidate3-independent')
+path=P('delivery-0005/trace-followup.json')
+if path.exists():assert json.loads(path.read_text())==proof
+else:path.write_text(json.dumps(proof,indent=2))

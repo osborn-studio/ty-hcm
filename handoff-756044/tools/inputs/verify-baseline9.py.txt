@@ -1,0 +1,26 @@
+# 只使用本卡私有原库的真实回归，核对每一个旧名，核对完毕才发出测试许可。
+from pathlib import Path as P
+import subprocess as sp,hashlib,json,re,sys
+base=sys.argv[1]
+assert re.fullmatch('[a-f0-9]{40}',base)
+assert sp.check_output(['git','-C','github','rev-parse','HEAD']).decode().strip()==base
+
+def f(name):return P(str(p)[:-5]+name)
+def val(name):return f(name).read_text().strip()
+previous=json.loads(P('logs/per0008-candidate2-gates-lead-20261226-221405.names.json').read_text())
+for stage,pkg,count in [('migration','data/migrations',174),('onboard','server',11)]:
+ tag='base-baseline' if stage=='migration' else 'old-onboard'
+ p,=P('logs').glob('per0009-'+tag+'-lead-*.start')
+ assert val('exit')==val('schemas')=='0' and 'shut down' in val('stop')
+ assert val('identity')=='plat_test|55488|f|on|on|on|0'
+ assert p.read_bytes()==f('end').read_bytes()==P('logs/per0009-'+tag.split('-')[0]+'-manifest').read_bytes()==P('delivery-0009/kimi-start').read_bytes()==P('delivery-0009/zcode-start').read_bytes()
+ key='go-wind-admin/app/admin/service/internal/'+pkg
+ old=previous[key]
+ if stage=='onboard':old=[n for n in old if re.match('^TestPER(OnboardAudit|OnboardBlocked|OnboardHistory|OnboardOrgGuard|OnboardLastUnit|OnboardEmployers|OnboardReplay|OnboardAccount|OnboardAtomic|ExecutionRestore|AcceptanceRestore)$',n)]
+ log=val(stage+'.log')
+ assert val(stage+'.log.exit')=='0' and hashlib.sha256(f(stage+'.log').read_bytes()).hexdigest() in val('sums')
+ assert not re.search(r'^\s*(--- (SKIP|FAIL):|FAIL\s)',log,re.M)
+ passes=re.findall(r'^--- PASS: (\S+) ',log,re.M)
+ assert len(passes)==count and sorted(passes)==sorted(old)==sorted(re.findall(r'^=== RUN   ([^/ \n]+)$',log,re.M))
+ print(stage,len(passes),flush=True)
+with P('delivery-0009/lines-enabled').open('x') as f:f.write(base+'\n')

@@ -1,0 +1,21 @@
+"""Export only reviewed file content, never credentials, caches or repository history."""
+import json,hashlib,tarfile,sys,re
+from pathlib import Path as P
+name,base=sys.argv[1:]
+assert re.fullmatch('per[0-9]{4}-candidate[0-9]+',name)
+assert re.fullmatch('[a-f0-9]{7,40}',base)
+folder=P('delivery-'+name[3:7])
+def manifest(f):
+ return {k.removeprefix('./'):v for v,k in (line.split('  ',1) for line in P('logs/'+f+'-manifest').read_text().splitlines())}
+cur=manifest(name)
+prev=manifest('dev-'+base)
+assert not prev.keys()-cur.keys()
+code={k:[prev.get(k),v] for k,v in cur.items() if prev.get(k)!=v and k.startswith('src/backend/')}
+assert code and all(re.fullmatch('[A-Za-z0-9./_-]+',k) and '..' not in k and k.endswith('.go') for k in code)
+with tarfile.open(folder/(name+'-code.tar.gz'),'x:gz') as tar:
+ for k,(_,h) in code.items():
+  p=P('run')/name/k
+  assert p.is_file() and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest()==h and p.read_bytes()==P('dev',k).read_bytes()
+  tar.add(p,arcname=k,recursive=False)
+(folder/(name+'-code.json')).write_text(json.dumps(code,indent=2))
+print(name,'verified',len(code),'backend files',sum(f.endswith('_test.go') for f in code),'test files')

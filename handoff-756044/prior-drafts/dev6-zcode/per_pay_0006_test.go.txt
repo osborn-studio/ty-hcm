@@ -1,0 +1,302 @@
+// 编制额度、待遇时间线和期间闭锁沿同一任职连成一条业务链，在真实 PostgreSQL 中核对换版衔接与历史反查。
+package migrations
+
+import (
+	"database/sql"
+	"strings"
+	"testing"
+)
+
+// 设计 15.2 的字段简记沿用上卡记号；三字符币种在共用目录查询中记为其他宽度，精确宽度由反例核对。
+const (
+	per0006CapacityColumns = tenant0004 + version0004 + "valid_from:D valid_until:D? company_key:K org_id:I position_key:K quota_key:K limit_count:N policy_id:I superseded_by:I?"
+	per0006PayColumns      = tenant0004 + "valid_from:D valid_until:D? origin_book_id:I revision_id:I employment_id:I pay_group:K currency:其他宽度 unit_key:K amount_id:I policy_id:I replaced_by:I?"
+	per0006LockColumns     = book0004 + version0004 + "valid_from:D valid_until:D? company_key:K business_code:K policy_id:I activated_at:Z revoked_at:Z? proof_key:L"
+)
+
+// per0006ReverseWants 关联列按企业或账套前缀反查，另含设计规定的额度键与生效时刻扫描索引。
+var per0006ReverseWants = []per0004ReverseIndexExpectation{
+	// 编制：公司、门店、岗位、政策和替代标记均带企业前缀。
+	{table: "hcm_per_capacity", columns: "tenant_id, company_key"},
+	{table: "hcm_per_capacity", columns: "tenant_id, org_id"},
+	{table: "hcm_per_capacity", columns: "tenant_id, position_key"},
+	{table: "hcm_per_capacity", columns: "tenant_id, policy_id"},
+	{table: "hcm_per_capacity", columns: "tenant_id, superseded_by"},
+	{table: "hcm_per_capacity", columns: "tenant_id, quota_key, valid_from"},
+	// 待遇：所属雇佣、原单账套与修订、密封金额、政策和替代修订。
+	{table: "hcm_per_pay", columns: "tenant_id, employment_id"},
+	{table: "hcm_per_pay", columns: "tenant_id, pay_group"},
+	{table: "hcm_per_pay", columns: "tenant_id, unit_key"},
+	{table: "hcm_per_pay", columns: "tenant_id, amount_id"},
+	{table: "hcm_per_pay", columns: "tenant_id, policy_id"},
+	{table: "hcm_per_pay", columns: "tenant_id, replaced_by"},
+	{table: "hcm_per_pay", columns: "tenant_id, origin_book_id"},
+	{table: "hcm_per_pay", columns: "tenant_id, revision_id"},
+	// 闭锁：公司、业务和政策带账套前缀，历史按生效时刻和编号扫描。
+	{table: "hcm_per_period_lock", columns: "tenant_id, book_id, company_key"},
+	{table: "hcm_per_period_lock", columns: "tenant_id, book_id, business_code"},
+	{table: "hcm_per_period_lock", columns: "tenant_id, book_id, policy_id"},
+	{table: "hcm_per_period_lock", columns: "tenant_id, book_id, activated_at, id"},
+}
+
+// per0006DayState 描述一个观察日应有的有效编制、现行待遇和生效闭锁。
+type per0006DayState struct {
+	day    string // 观察日
+	limit  int    // 有效编制数量，零表示当日没有有效版本
+	amount int    // 现行待遇引用的密封记录，零表示当日没有待遇
+	locks  int    // 生效中的闭锁数量
+}
+
+// per0006PolicyWrite 同一企业的容量、待遇和锁定政策分别使用不同政策键。
+const per0006PolicyWrite = `INSERT INTO hcm_per_policy
+ (id,tenant_id,kind,policy_key,revision_no,spec,approval_ref,digest,valid_from,valid_until)
+ VALUES($1,1,'APPROVAL',$2,$3,$4::jsonb,$5,$6,$7,$8)`
+
+// per0006RevisionWrite 更正修订接在同一原单首版之后，待遇换版据此留痕。
+const per0006RevisionWrite = `INSERT INTO hcm_revision
+ (id,tenant_id,book_id,case_id,revision_no,previous_id,owner_member_id,owner_binding_id,form_key,form_version,payload)
+ VALUES(4,1,1,1,2,1,1,1,'entry','v1','{}')`
+
+// per0006SecretWrite 工资金额只保存密封对象引用，不写入任何工资源文。
+const per0006SecretWrite = `INSERT INTO hcm_per_secret(id,tenant_id,uid,item,person_id,object_key,key_version,digest)
+ VALUES($1,1,$2,'SALARY',11,$3,1,$4)`
+
+// per0006SeedPolicies 容量、待遇和锁定各用一个政策键，容量首版止于换版日。
+func per0006SeedPolicies(t *testing.T, db *sql.DB) {
+	t.Helper()
+	digest := strings.Repeat("a", 64)
+	// 同键两版按日期精确交接，其余政策长期有效。
+	checkOK(t, execPER0004(t, db, per0006PolicyWrite, 61, "capacity", 1, `{"subtype":"CAPACITY"}`, "approve-61", digest, "2028-01-01", "2028-02-16"))
+	checkOK(t, execPER0004(t, db, per0006PolicyWrite, 64, "capacity", 2, `{"subtype":"CAPACITY"}`, "approve-64", digest, "2028-02-16", nil))
+	checkOK(t, execPER0004(t, db, per0006PolicyWrite, 62, "pay", 1, `{"subtype":"PAY"}`, "approve-62", digest, "2028-01-01", nil))
+	checkOK(t, execPER0004(t, db, per0006PolicyWrite, 63, "lock", 1, `{"subtype":"LOCK"}`, "approve-63", digest, "2028-01-01", nil))
+}
+
+// per0006SeedChain 复用原单、人员与任职段夹具，再补政策、更正修订和两版金额密封记录。
+func per0006SeedChain(t *testing.T, db *sql.DB) {
+	t.Helper()
+	seedPERRevisions(t, db)
+	seedPERPeople(t, db)
+	seedPERTimeline(t, db)
+	per0006SeedPolicies(t, db)
+	checkOK(t, execPER0004(t, db, per0006RevisionWrite))
+	// 两版金额只保存密封对象引用。
+	digest := strings.Repeat("a", 64)
+	checkOK(t, execPER0004(t, db, per0006SecretWrite, 71, "amount-71", "sealed-71", digest))
+	checkOK(t, execPER0004(t, db, per0006SecretWrite, 72, "amount-72", "sealed-72", digest))
+}
+
+// per0006CapacityWrite 额度版本归属企业、门店和稳定岗位，长期末段不填失效日。
+const per0006CapacityWrite = `INSERT INTO hcm_per_capacity
+ (id,tenant_id,company_key,org_id,position_key,quota_key,limit_count,policy_id,valid_from,valid_until)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`
+
+// per0006CapacitySupersede 只写一次替代标记，被替代的额度版本其余原值不动。
+const per0006CapacitySupersede = `UPDATE hcm_per_capacity SET superseded_by=$1 WHERE tenant_id=1 AND id=$2`
+
+// per0006WriteCapacity 首版被新政策替代时原行原值保留，另写全部仍有效的切片。
+func per0006WriteCapacity(t *testing.T, db *sql.DB) {
+	t.Helper()
+	// 首版长期有效，随后由换版政策标记替代。
+	checkOK(t, execPER0004(t, db, per0006CapacityWrite, 81, 1, "C1", 11, "P11", "Q1", 3, 61, "2028-02-01", nil))
+	checkOK(t, execPER0004(t, db, per0006CapacitySupersede, 64, 81))
+	// 前段沿用原数量与原政策，换版日起承接新政策的数量。
+	checkOK(t, execPER0004(t, db, per0006CapacityWrite, 82, 1, "C1", 11, "P11", "Q1", 3, 61, "2028-02-01", "2028-02-16"))
+	checkOK(t, execPER0004(t, db, per0006CapacityWrite, 83, 1, "C1", 11, "P11", "Q1", 5, 64, "2028-02-16", nil))
+}
+
+// per0006PayWrite 待遇版本引用原单修订和密封金额，不保存工资原文。
+const per0006PayWrite = `INSERT INTO hcm_per_pay
+ (id,tenant_id,origin_book_id,revision_id,employment_id,pay_group,currency,unit_key,amount_id,policy_id,valid_from,valid_until)
+ VALUES($1,1,1,$2,31,'G1','CNY','unit-1',$3,62,$4,$5)`
+
+// per0006PayReplace 以原单的更正修订标记被替代的待遇版本。
+const per0006PayReplace = `UPDATE hcm_per_pay SET replaced_by=$1 WHERE tenant_id=1 AND id=$2`
+
+// per0006WritePay 原待遇由更正修订替代后另写两段，换版日之后的段引用新版密封金额。
+func per0006WritePay(t *testing.T, db *sql.DB) {
+	t.Helper()
+	checkOK(t, execPER0004(t, db, per0006PayWrite, 91, 1, 71, "2028-02-01", nil))
+	checkOK(t, execPER0004(t, db, per0006PayReplace, 4, 91))
+	// 前段沿用原金额，后段自换版日起采用更正后的金额。
+	checkOK(t, execPER0004(t, db, per0006PayWrite, 92, 4, 71, "2028-02-01", "2028-02-16"))
+	checkOK(t, execPER0004(t, db, per0006PayWrite, 93, 4, 72, "2028-02-16", nil))
+}
+
+// per0006LockWrite 闭锁按账套、公司和业务登记，每版保留生效时刻与核准凭据。
+const per0006LockWrite = `INSERT INTO hcm_per_period_lock
+ (id,tenant_id,book_id,company_key,business_code,policy_id,activated_at,proof_key,valid_from)
+ VALUES($1,1,1,'C1','PER',63,$2,$3,$4)`
+
+// per0006LockRevoke 撤销只补撤销时刻，旧版闭锁留作历史。
+const per0006LockRevoke = `UPDATE hcm_per_period_lock SET revoked_at=$1 WHERE tenant_id=1 AND id=$2`
+
+// per0006WriteLock 先撤销原闭锁再换版，新闭锁自换版日起生效，旧版仅供历史回查。
+func per0006WriteLock(t *testing.T, db *sql.DB) {
+	t.Helper()
+	checkOK(t, execPER0004(t, db, per0006LockWrite, 101, "2028-01-20 09:00:00+00", "lock-101", "2028-02-01"))
+	checkOK(t, execPER0004(t, db, per0006LockRevoke, "2028-02-10 09:00:00+00", 101))
+	checkOK(t, execPER0004(t, db, per0006LockWrite, 102, "2028-02-14 09:00:00+00", "lock-102", "2028-02-16"))
+}
+
+// per0006EffectiveDay 同一任职在一个观察日的有效编制、现行待遇和生效闭锁，各项至多一行。
+const per0006EffectiveDay = `SELECT
+ (SELECT limit_count FROM hcm_per_capacity WHERE tenant_id=1 AND quota_key='Q1' AND superseded_by IS NULL
+  AND valid_from<=$1 AND (valid_until IS NULL OR valid_until>$1)),
+ (SELECT amount_id FROM hcm_per_pay WHERE tenant_id=1 AND employment_id=31 AND replaced_by IS NULL
+  AND valid_from<=$1 AND (valid_until IS NULL OR valid_until>$1)),
+ (SELECT count(*) FROM hcm_per_period_lock WHERE tenant_id=1 AND book_id=1 AND company_key='C1' AND business_code='PER'
+  AND revoked_at IS NULL AND valid_from<=$1 AND (valid_until IS NULL OR valid_until>$1))`
+
+// per0006Zero 空值表示当日没有有效版本，按设计缺省为零。
+func per0006Zero(value sql.NullInt64) int {
+	if !value.Valid {
+		return 0
+	}
+	return int(value.Int64)
+}
+
+// per0006RequireDay 按观察日回读三张表，版本衔接或替代标记有误时至少一项偏离。
+func per0006RequireDay(t *testing.T, db *sql.DB, want per0006DayState) {
+	t.Helper()
+	var limit, amount sql.NullInt64
+	var locks int
+	checkOK(t, db.QueryRowContext(t.Context(), per0006EffectiveDay, want.day).Scan(&limit, &amount, &locks))
+	// 三张表必须给出同一业务链在该日的版本。
+	if per0006Zero(limit) != want.limit || per0006Zero(amount) != want.amount || locks != want.locks {
+		t.Fatalf("观察日 %s：编制=%d 待遇=%d 闭锁=%d，期望 %d/%d/%d",
+			want.day, per0006Zero(limit), per0006Zero(amount), locks, want.limit, want.amount, want.locks)
+	}
+}
+
+// per0006VerifyDays 闭锁自二月一日起生效、二月十日撤销，换版日为二月十六日，前后版本各司其职。
+func per0006VerifyDays(t *testing.T, db *sql.DB) {
+	t.Helper()
+	// 换版前按原版执行，撤销闭锁到换版之间仍按原版，新版自换版日起生效。
+	for _, want := range []per0006DayState{
+		{day: "2028-01-31", limit: 0, amount: 0, locks: 0},
+		{day: "2028-02-05", limit: 3, amount: 71, locks: 1},
+		{day: "2028-02-10", limit: 3, amount: 71, locks: 0},
+		{day: "2028-02-20", limit: 5, amount: 72, locks: 1},
+	} {
+		per0006RequireDay(t, db, want)
+	}
+}
+
+// per0006History 替代标记、原单修订、密封金额、政策和生效时刻各自回到同一业务链的历史版本。
+const per0006History = `SELECT
+ (SELECT count(*) FROM hcm_per_capacity WHERE tenant_id=1 AND policy_id=61),
+ (SELECT id FROM hcm_per_capacity WHERE tenant_id=1 AND superseded_by=64),
+ (SELECT id FROM hcm_per_pay WHERE tenant_id=1 AND replaced_by=4),
+ (SELECT count(*) FROM hcm_per_pay WHERE tenant_id=1 AND revision_id=4 AND replaced_by IS NULL),
+ (SELECT id FROM hcm_per_pay WHERE tenant_id=1 AND amount_id=72),
+ (SELECT count(*) FROM hcm_per_period_lock WHERE tenant_id=1 AND book_id=1 AND policy_id=63),
+ (SELECT count(*) FROM hcm_per_period_lock WHERE tenant_id=1 AND book_id=1 AND company_key='C1'
+  AND business_code='PER' AND revoked_at IS NOT NULL),
+ (SELECT string_agg(id::text,',' ORDER BY activated_at,id) FROM hcm_per_period_lock
+  WHERE tenant_id=1 AND book_id=1 AND company_key='C1' AND business_code='PER')`
+
+// per0006VerifyHistory 被替代的编制与待遇各留一行原值，撤销的闭锁仍在历史序列之中。
+func per0006VerifyHistory(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var byPolicy, current, lockPolicy, revoked int
+	var superseded, replaced, corrected sql.NullInt64
+	var order sql.NullString
+	checkOK(t, db.QueryRowContext(t.Context(), per0006History).Scan(
+		&byPolicy, &superseded, &replaced, &current, &corrected, &lockPolicy, &revoked, &order))
+	// 首版政策留下首版编制与承接前段，更正修订替代首版待遇并给出两段现行版本。
+	if byPolicy != 2 || superseded.Int64 != 81 || replaced.Int64 != 91 || current != 2 ||
+		corrected.Int64 != 93 || lockPolicy != 2 || revoked != 1 || order.String != "101,102" {
+		t.Fatalf("历史反查 编制政策=%d 被替代编制=%d 被替代待遇=%d 现行待遇=%d 更正金额=%d 闭锁政策=%d 已撤销=%d 顺序=%s",
+			byPolicy, superseded.Int64, replaced.Int64, current, corrected.Int64, lockPolicy, revoked, order.String)
+	}
+}
+
+// per0006NoPolicyWrite 编制缺少核准政策。
+const per0006NoPolicyWrite = `INSERT INTO hcm_per_capacity
+ (id,tenant_id,company_key,org_id,position_key,quota_key,limit_count,valid_from) VALUES($1,1,'C1',11,'P11','Q1',3,$2)`
+
+// per0006NoEmploymentWrite 待遇缺少所属雇佣。
+const per0006NoEmploymentWrite = `INSERT INTO hcm_per_pay
+ (id,tenant_id,origin_book_id,revision_id,pay_group,currency,unit_key,amount_id,policy_id,valid_from)
+ VALUES($1,1,1,1,'G1','CNY','unit-1',$2,62,$3)`
+
+// per0006NoBookWrite 闭锁缺少账套。
+const per0006NoBookWrite = `INSERT INTO hcm_per_period_lock
+ (id,tenant_id,company_key,business_code,policy_id,activated_at,proof_key,valid_from)
+ VALUES($1,1,'C1','PER',63,$2,$3,$4)`
+
+// per0006WideCurrency 币种超出三位，由列宽拒绝。
+const per0006WideCurrency = `INSERT INTO hcm_per_pay
+ (id,tenant_id,origin_book_id,revision_id,employment_id,pay_group,currency,unit_key,amount_id,policy_id,valid_from)
+ VALUES(95,1,1,1,31,'G1','USDX','unit-1',71,62,'2028-03-01')`
+
+// per0006Counts 三张表在企业一的留存行数。
+const per0006Counts = `SELECT (SELECT count(*) FROM hcm_per_capacity WHERE tenant_id=1),
+ (SELECT count(*) FROM hcm_per_pay WHERE tenant_id=1),
+ (SELECT count(*) FROM hcm_per_period_lock WHERE tenant_id=1)`
+
+// per0006RequireCounts 失败写入之后三张表仍只保留业务链写入的版本。
+func per0006RequireCounts(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var capacity, pay, lock int
+	checkOK(t, db.QueryRowContext(t.Context(), per0006Counts).Scan(&capacity, &pay, &lock))
+	// 编制三版、待遇三版、闭锁两版，多出的行说明反例落库。
+	if capacity != 3 || pay != 3 || lock != 2 {
+		t.Fatalf("留存行数 编制=%d 待遇=%d 闭锁=%d，期望 3/3/2", capacity, pay, lock)
+	}
+}
+
+// per0006RejectInvalid 关联列必填、币种宽度和主键唯一由表定义直接保证，失败写入不留下记录。
+func per0006RejectInvalid(t *testing.T, db *sql.DB) {
+	t.Helper()
+	// 缺核准政策、缺所属雇佣和缺账套分别触发非空约束。
+	requirePER0004SQLState(t, execPER0004(t, db, per0006NoPolicyWrite, 85, "2028-02-01"), "23502")
+	requirePER0004SQLState(t, execPER0004(t, db, per0006NoEmploymentWrite, 95, 71, "2028-02-01"), "23502")
+	requirePER0004SQLState(t, execPER0004(t, db, per0006NoBookWrite, 105, "2028-02-01 09:00:00+00", "lock-105", "2028-02-01"), "23502")
+	// 币种超出三位由列宽拒绝，重用已有主键不得覆盖历史版本。
+	requirePER0004SQLState(t, execPER0004(t, db, per0006WideCurrency), "22001")
+	requirePER0004SQLState(t, execPER0004(t, db, per0006CapacityWrite, 81, 1, "C1", 11, "P11", "Q1", 3, 61, "2028-02-01", nil), "23505")
+	per0006RequireCounts(t, db)
+}
+
+// per0006ColumnWants 把三张表的字段简记展开为目录比对键。
+func per0006ColumnWants() (map[string]string, []string) {
+	want := make(map[string]string)
+	// 表名与简记一一对应，缺表时其全部字段都会留在预期中。
+	for name, line := range map[string]string{
+		"hcm_per_capacity": per0006CapacityColumns, "hcm_per_pay": per0006PayColumns, "hcm_per_period_lock": per0006LockColumns,
+	} {
+		for _, column := range strings.Fields(line) {
+			key, spec, _ := strings.Cut(column, ":")
+			want[name+"."+key] = spec
+		}
+	}
+	return want, []string{"hcm_per_capacity", "hcm_per_pay", "hcm_per_period_lock"}
+}
+
+// per0006VerifyColumns 逐列核对名称、类型、可空性和默认值，缺列或多列均拒绝。
+func per0006VerifyColumns(t *testing.T) {
+	t.Helper()
+	want, names := per0006ColumnWants()
+	consume0004Columns(t, names, want)
+	for key := range want {
+		t.Error("缺列", key)
+	}
+}
+
+// TestPER0006PayPeriod 编制与待遇沿同一任职换版，期间闭锁先撤销再重开，历史版本可反查且反例不落库。
+func TestPER0006PayPeriod(t *testing.T) {
+	db := orgDB(t)
+	per0006SeedChain(t, db)
+	// 首条新表写入先证明缺表，后续核对只在三张表存在后执行。
+	per0006WriteCapacity(t, db)
+	per0006WritePay(t, db)
+	per0006WriteLock(t, db)
+	per0006VerifyDays(t, db)
+	per0006VerifyHistory(t, db)
+	// 反例不得改动已写入的版本。
+	per0006RejectInvalid(t, db)
+	requirePER0004ReverseIndexes(t, db, per0006ReverseWants)
+	per0006VerifyColumns(t)
+}

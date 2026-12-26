@@ -70,7 +70,7 @@ BEGIN
  IF NOT EXISTS (SELECT FROM hcm_revision r JOIN hcm_case c
  ON (r.tenant_id,r.book_id,r.case_id)=(c.tenant_id,c.book_id,c.id)
  WHERE (r.tenant_id,r.book_id,r.id)=(NEW.tenant_id,NEW.book_id,NEW.revision_id)
- AND c.business_code='PER') THEN
+ AND c.business_code='PER' FOR SHARE OF r,c) THEN
   RAISE EXCEPTION '任务池须引用人事修订' USING ERRCODE='23514';
  END IF;
  RETURN NULL;
@@ -124,7 +124,7 @@ BEGIN
  IF member_no IS NOT NULL AND binding_no IS NOT NULL AND NOT EXISTS (
   SELECT FROM sys_memberships m JOIN hcm_person_binding b ON b.user_id=m.user_id
   JOIN sys_users u ON (u.tenant_id,u.id)=(m.tenant_id,m.user_id)
-  WHERE m.tenant_id=NEW.tenant_id AND m.id=member_no AND b.id=binding_no) THEN
+  WHERE m.tenant_id=NEW.tenant_id AND m.id=member_no AND b.id=binding_no FOR SHARE OF m,b,u) THEN
   RAISE EXCEPTION '办理成员与绑定账号不一致' USING ERRCODE='23503';
  END IF;
  RETURN NEW;
@@ -148,11 +148,11 @@ CREATE TRIGGER per_evidence_member_id BEFORE INSERT OR UPDATE OF tenant_id,membe
 CREATE FUNCTION per_check_pool_generation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.task_id IS NOT NULL AND NOT EXISTS (SELECT FROM hcm_task t
-  WHERE (t.tenant_id,t.book_id,t.id,t.generation)=(NEW.tenant_id,NEW.book_id,NEW.task_id,NEW.generation) AND t.pool_mode) THEN
+  WHERE (t.tenant_id,t.book_id,t.id,t.generation)=(NEW.tenant_id,NEW.book_id,NEW.task_id,NEW.generation) AND t.pool_mode FOR SHARE) THEN
   RAISE EXCEPTION '待办目标或代次不符' USING ERRCODE='23503';
  END IF;
  IF NEW.review_id IS NOT NULL AND NOT EXISTS (SELECT FROM hcm_per_review r
-  WHERE (r.tenant_id,r.book_id,r.id,r.generation)=(NEW.tenant_id,NEW.book_id,NEW.review_id,NEW.generation)) THEN
+  WHERE (r.tenant_id,r.book_id,r.id,r.generation)=(NEW.tenant_id,NEW.book_id,NEW.review_id,NEW.generation) FOR SHARE) THEN
   RAISE EXCEPTION '核查目标或代次不符' USING ERRCODE='23503';
  END IF;
  RETURN NEW;

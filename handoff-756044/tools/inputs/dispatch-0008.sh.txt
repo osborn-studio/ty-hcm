@@ -1,0 +1,16 @@
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=$1; h=$2
+[[ $s =~ ^per0008-candidate[0-9]+$ && $h =~ ^[a-f0-9]{64}$ ]]
+log=logs/$s-dsh
+if [[ ! -e $log.log ]]; then
+ test ! -e "run/$s-independent"
+ (set -C;: > "$log.log")
+ nohup bash -c 'set +e; bash inputs/paired-dsh-0008.sh "$1" "$2"; echo $? > "logs/$1-dsh.exit"' bash "$s" "$h" >"$log.log" 2>&1 </dev/null &
+ echo $! > "$log.pid"
+fi
+for i in {1..300};do test ! -s "$log.exit" || break;sleep 2;done
+grep -E '^--- (PASS|SKIP|FAIL)|^target exit=|^wrapper=|^\{"snapshot"|\.start$|\.end$|manifest: OK' "$log.log" || :
+echo "script exit=$(cat "$log.exit")"
+test "$(cat "$log.exit")" = 0

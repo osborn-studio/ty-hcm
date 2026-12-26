@@ -14,8 +14,11 @@ const perIndexElement = "\\('[A-Z0-9_]+'::character varying\\)::text"
 var perCheckArray = regexp.MustCompile("ARRAY\\[" + perCheckElement + "(, " + perCheckElement + ")*\\]")
 var perIndexArray = regexp.MustCompile("ARRAY\\[" + perIndexElement + "(, " + perIndexElement + ")*\\]")
 
-// perCatalogText 仅归一 PostgreSQL 已验证等价的两种枚举数组写法，保留顺序和每个元素的类型。
+// perCatalogText 按目录类型归一核准的函数体行尾或枚举数组，保留其他定义。
 func perCatalogText(item string) string {
+	if strings.HasPrefix(item, "function|") {
+		return perCatalogFunction(item)
+	}
 	if strings.HasPrefix(item, "constraint|") {
 		return perCheckArray.ReplaceAllStringFunc(item, func(part string) string {
 			return strings.ReplaceAll(part, "::text", "") + "::text[]"

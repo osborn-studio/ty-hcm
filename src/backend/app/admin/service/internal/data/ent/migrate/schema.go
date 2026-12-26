@@ -4462,7 +4462,7 @@ var (
 			{
 				Name:    "ux_per_seat_revision",
 				Unique:  true,
-				Columns: []*schema.Column{HcmPerSeatColumns[2], HcmPerSeatColumns[6], HcmPerSeatColumns[9]},
+				Columns: []*schema.Column{HcmPerSeatColumns[2], HcmPerSeatColumns[6], HcmPerSeatColumns[9], HcmPerSeatColumns[19]},
 			},
 			{
 				Name:    "ix_per_seat_segment",

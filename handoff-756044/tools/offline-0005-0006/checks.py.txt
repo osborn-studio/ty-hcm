@@ -1,0 +1,111 @@
+"""离线故障注入。只操作内存中的合成记录和旧日志事件副本。"""
+from dataclasses import replace
+
+import gate as g
+import hashlib
+import io
+
+
+# 使用已知包和合成的同名子项，覆盖冒充包成功及父子关系。
+SAMPLE = """=== RUN   TestOne
+=== RUN   TestOne/child
+--- PASS: TestOne (1.00s)
+    --- PASS: TestOne/child (0.10s)
+=== RUN   TestTwo
+--- PASS: TestTwo (0.20s)
+PASS
+ok  	go-wind-admin/offline	1.221s
+?   	go-wind-admin/empty	[no test files]
+"""
+
+
+# 必须命中预期拒绝类型，异常崩溃不算拦截。
+def reject(label, code, callback, record):
+    try:
+        callback()
+    except g.Rejected as error:
+        g.need(str(error).split()[0] == code, 'WRONG_REJECTION ' + label + ' ' + str(error))
+        record[label] = code
+        return
+    raise g.Rejected('NEGATIVE_ACCEPTED ' + label)
+
+
+# 合成的损坏输入不写入文件，不使用旧日志中的载荷。
+def badLines():
+    yield 'missing_run', 'RUN_PASS_MISMATCH', SAMPLE.replace('=== RUN   TestTwo\n', '')
+    yield 'missing_pass', 'INCOMPLETE_CASE', SAMPLE.replace('--- PASS: TestTwo (0.20s)\n', '')
+    yield 'run_twice', 'DUP_RUN', SAMPLE.replace('=== RUN   TestTwo','=== RUN   TestTwo\n=== RUN   TestTwo')
+    yield 'pass_twice', 'DUP_PASS', SAMPLE.replace('PASS\nok', '--- PASS: TestTwo (0.20s)\nPASS\nok')
+    yield 'bad_depth', 'BAD_PARENT', SAMPLE.replace('    --- PASS:', '        --- PASS:')
+    yield 'orphan', 'BAD_PARENT', SAMPLE.replace('TestOne/child', 'TestOther/child')
+    yield 'spoof_ok', 'EMPTY_PACKAGE', 'PASS\nok  go-wind-admin/offline  0.01s\n'
+    yield 'spoof_pass', 'NO_PACKAGE_PASS', SAMPLE.replace('PASS\nok', 'ok')
+    yield 'pass_no_ok', 'TRUNCATED', SAMPLE.split('ok  ')[0]
+    yield 'duplicated_package', 'DUP_PACKAGE', SAMPLE + SAMPLE
+    yield 'duplicated_build', 'DUP_PACKAGE', SAMPLE + SAMPLE.splitlines()[-1] + '\n'
+    yield 'cached', 'BAD_SUMMARY', SAMPLE.replace('1.221s', '(cached)')
+    yield 'garbled_marker', 'BAD_MARKER', SAMPLE.replace('--- PASS: TestTwo (0.20s)', '--- PASS: TestTwo')
+    # 尾部追加伪阳性不能覆盖已经出现的失败、跳过、崩溃或空匹配。
+    for status in ('FAIL', 'SKIP'):
+        yield status, 'NEGATIVE_STATUS', SAMPLE.replace('--- PASS: TestOne/child', '--- ' + status + ': TestOne/child')
+    for index, marker in enumerate(('FAIL', 'panic: synthetic', 'testing: warning: no tests to run', 'fatal error: synthetic')):
+        yield 'late_error_' + str(index), 'NEGATIVE_STATUS', SAMPLE + marker + '\n'
+
+
+# 独立检查读取、解析与精确比对，测试数据仅存在于内存。
+def filtered(lines):
+    digest = hashlib.sha256()
+    return g.parse(g.stream(io.BytesIO(lines.encode('utf-8')), digest))
+
+
+# 自检与历史日志使用完全相同的结构行筛选。
+def basic():
+    record = {}
+    ref = g.parse(SAMPLE.splitlines())
+    g.same(ref, g.parse(SAMPLE.splitlines()))
+    for label, code, lines in badLines():
+        reject(label, code, lambda: filtered(lines), record)
+    reject('nonzero_exit', 'BAD_EXIT', lambda: g.exitZero(b'1\n'), record)
+    reject('fake_exit', 'BAD_EXIT', lambda: g.exitZero(b'0\n1\n'), record)
+    reject('bad_sha', 'DIGEST', lambda: g.digestEqual('a' * 64, 'b' * 64), record)
+    # 完整删除一对 RUN 和 PASS、等量改名或谎报无测试文件也必须被基准拦截。
+    for fragment, code, tag in comparisonCases():
+        reject(tag, code, lambda: g.same(ref, g.parse(fragment.splitlines())), record)
+    return record
+
+
+# 这些样本单独看有合法结尾，只有核完整清单才能发现。
+def comparisonCases():
+    for name in ('TestOne/child', 'TestTwo'):
+        reduced = '\n'.join(line for line in SAMPLE.splitlines() if name not in line)
+        yield reduced, 'NAMES', 'lost_' + name
+    yield SAMPLE.replace('TestTwo', 'TestNew'), 'NAMES', 'same_count_renamed'
+    yield SAMPLE.split('?')[0], 'PACKAGES', 'build_package_lost'
+    yield SAMPLE.replace('/offline', '/other'), 'PACKAGES', 'wrong_package'
+    yield '? go-wind-admin/offline [no test files]\n' + SAMPLE.splitlines()[-1], 'PACKAGES', 'fake_no_tests'
+
+
+# 从历史分组事件删除指定顶层及其子树，或只删除一个子项。
+def dropCase(part, child):
+    name = next(e.name for e in part.events if ('/' in e.name) == child)
+    kept = tuple(e for e in part.events if e.name != name and not e.name.startswith(name + '/'))
+    return replace(part, events=kept)
+
+
+# 遍历真实旧名分组，在副本中模拟缺项、重复、错组和漏包。
+def shards(ref, lanes, plan):
+    record = {}
+    rest, *parts = lanes
+    first = parts[0].tested[g.SERVER]
+    # 不只依赖行数。缺整例与缺单个子项分别复核。
+    for child in (False, True):
+        changed = g.oneServer(dropCase(first, child))
+        damaged = [rest, changed, *parts[1:]]
+        reject('missing_child' if child else 'missing_top', 'NAMES', lambda: g.merge(ref, damaged, plan), record)
+    wrong = [rest, parts[1], parts[0], *parts[2:]]
+    reject('wrong_lane', 'ASSIGNMENT', lambda: g.merge(ref, wrong, plan), record)
+    reject('overlap', 'DUP_RUN', lambda: g.merge(ref, [rest, parts[0], parts[0], *parts[2:]], plan), record)
+    reject('missing_lane', 'LANES', lambda: g.merge(ref, lanes[:-1], plan), record)
+    emptyRest = replace(rest, bare=frozenset())
+    reject('missing_no_tests', 'PACKAGES', lambda: g.merge(ref, [emptyRest, *parts], plan), record)
+    return record

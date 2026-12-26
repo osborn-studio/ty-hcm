@@ -1,0 +1,8 @@
+set -euo pipefail
+umask 077
+s=per0004-candidate3
+for n in {1..180};do [[ ! -e logs/$s-affected.exit ]] || break; sleep 2; done
+test -s logs/$s-affected.exit
+if test ! -e logs/$s-dsh.log && test ! -e run/$s-independent;then
+ bash inputs/dispatch-0004.sh "$s" 3c90f0682e3f80f87c13075512737ddecffff1524304dcd512514c2d67849582
+fi

@@ -1,0 +1,22 @@
+package	full_name	expected_depth	lane	RUN	PASS	FAIL	SKIP	seconds
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller	0	rest	1	0	1	0	0.00
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/在途数为负	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/安装者为空	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/安装者混入旧写者	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/旧写者名单为空	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/旧写者零长度	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/版本_0009	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/版本_0011	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/版本不补零	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/版本为空	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/租约在途	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceQualifiedInstaller/部署未冻结	1		0	0	0	0	
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceRejectsIdentityMismatch	0	rest	1	0	1	0	0.00
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003FenceRetiredWriters	0	rest	1	0	1	0	0.00
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003SurvivingConnection	0	rest	1	0	1	0	0.02
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003UnlistedSession	0	rest	1	0	1	0	0.00
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0003UnlistedWriter	0	rest	1	0	1	0	0.00
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0008ApprovedFile	0	rest	1	0	1	0	1.01
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0008Reconcile	0	rest	1	0	1	0	1.05
+go-wind-admin/app/admin/service/internal/data/migrations	TestPER0008RestoreGap	0	rest	1	0	1	0	1.21
+go-wind-admin/app/admin/service/internal/localdb	TestOrgUXIsolationSample	0	rest	1	0	1	0	0.00

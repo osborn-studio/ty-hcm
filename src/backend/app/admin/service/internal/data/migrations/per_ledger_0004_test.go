@@ -22,7 +22,7 @@ func TestPER0004LedgerDefaults(t *testing.T) {
 	before := ledger0004Read(t, db)
 	// 相同旧行沿正式兼容建表路径扩展。
 	sc := migrate.NewSchema(entsql.OpenDB(dialect.Postgres, db))
-	checkOK(t, sc.Create(t.Context(), schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey)))
+	checkOK(t, CreatePERCompatible(t.Context(), sc, schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey)))
 	checkOK(t, Apply(t.Context(), db))
 	after := ledger0004Read(t, db)
 	if !slices.Equal(before, after) {

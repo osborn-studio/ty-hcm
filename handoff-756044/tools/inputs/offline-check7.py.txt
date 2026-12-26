@@ -1,0 +1,42 @@
+"""仅读取上一版完整日志和本卡主验的原始证据，比较各包顶层及子项。"""
+from pathlib import Path as P
+import json,sys,hashlib,subprocess
+from collections import Counter
+root=P("offline-0005-0006").resolve()
+subprocess.run(["sha256sum","-c","--quiet","SHA256SUMS"],cwd=root,check=True)
+sys.path.insert(0,str(root))
+import gate
+old='logs/per0006-candidate1-gates-lead-20261226-184100'
+snap=sys.argv[1]
+lead,=P("logs").glob(snap+"-gates-lead-*.start")
+lead=str(lead)[:-6]
+def read(prefix,stage):
+ path=prefix+'.'+stage+'.log'
+ hashes=[v.split()[0] for v in P(prefix+'.sums').read_text().splitlines() if v.endswith('/'+P(path).name) or v.endswith('  '+path)]
+ assert len(hashes)==1
+ return gate.readLog(path,hashes[0])
+ref=read(old,'full')
+part=read(lead,'migration')
+data={}
+def inspect(stage,tested,prev):
+ keys=Counter(gate.identities(tested))
+ lost=prev-keys
+ added=keys-prev
+ # 新实体包的 [no test files] 必须逐个等于本卡八表，和运行事件分开核对。
+ bare=Counter(k for k in added if k[0]=='bare')
+ expected=Counter(('bare','go-wind-admin/app/admin/service/internal/data/ent/hcmper'+n,'',-1) for n in 'arrival arrivalcheck decision delivery exitcurrent followup grantbasis instruction'.split()) if stage=='full' else Counter()
+ assert bare==expected and all(added[k]==1 for k in bare)
+ added-=bare
+ assert not lost and added and all(k[2].startswith("TestPER0007") for k in added),(len(lost),len(added))
+ additions=sorted(n for (kind,pkg,n,d) in added if kind=='run' and '/' not in n)
+ assert len(additions)==15
+ data[stage]=dict(previous=sum(prev.values()),events=sum(keys.values()),new=additions,missing=0,coverage=gate.coverage(tested))
+ print(stage,len(prev),len(keys),len(additions),data[stage]['coverage'])
+prev=Counter(gate.identities(ref))
+inspect('migration',part,Counter({k:v for k,v in prev.items() if k[1].endswith('/internal/data/migrations')}))
+if len(sys.argv)>2 and sys.argv[2]=='full':
+ inspect('full',read(lead,'full'),prev)
+ assert data['full']['new']==data['migration']['new']
+ out=P('delivery-0007/'+snap+'-offline.json')
+ if out.exists():assert json.loads(out.read_text())==data
+ else:out.write_text(json.dumps(data,indent=2)+'\n')

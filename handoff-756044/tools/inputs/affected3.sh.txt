@@ -1,0 +1,32 @@
+set -euo pipefail
+umask 077
+s=per0004-candidate3
+trap 'echo $? > logs/$s-affected.exit' EXIT
+mapfile -t pkgs < <(awk '$1=="FAIL" && $2 ~ /^go-wind-admin\/app\/admin\/service\/internal\/[a-z]+$/ {print $2}' logs/per0004-candidate2-gates-*.full.log |sort -u)
+test "${#pkgs[@]}" = 14
+test ! -e delivery-0004/$s-release
+flock -w 200 run/independent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/affected-0004.sh "$s-affected" affected independent "${pkgs[@]}"
+b=$(ls logs/$s-affected-affected-*.start)
+b=${b%.start}
+cmp "$b.start" "$b.end"
+cmp "$b.start" logs/$s-manifest
+test "$(cat "$b.schemas")" = 0
+grep -q 'shut down' "$b.stop"
+python3 - <<'PY'
+from pathlib import Path as P
+import re
+old=next(P('logs').glob('per0004-candidate2-gates-*.full.log')).read_text()
+new=next(P('logs').glob('per0004-candidate3-affected-affected-*.affected.log')).read_text()
+def names(t,token):
+ result=set()
+ pending=[]
+ for line in t.splitlines():
+  if line.startswith('--- '+token+': '):pending.append(line.split()[2])
+  if re.match(r'^(?:FAIL|ok)\s+go-wind',line):
+   result.update((line.split()[1],n) for n in pending);pending=[]
+ return result
+a=names(old,'FAIL')
+b=names(new,'PASS')
+print('failed on candidate2',len(a),'rechecked',len(a&b),'passed',len(b),'missing',len(a-b))
+assert len(a)==315 and not a-b
+PY

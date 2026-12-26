@@ -109,6 +109,16 @@ BEGIN
  CREATE FUNCTION per_action_link() RETURNS trigger LANGUAGE plpgsql AS $fn$
  DECLARE f hcm_per_followup; key_id bigint;
  BEGIN
+  -- 上一版改写、末版移除都要回查关联的相邻事项。
+  IF TG_TABLE_NAME='hcm_per_followup' AND TG_OP<>'INSERT' THEN
+   PERFORM per_action_chain(q) FROM hcm_per_followup q
+    WHERE q.tenant_id=OLD.tenant_id AND (q.id=OLD.prior_id OR q.prior_id=OLD.id);
+  ELSIF TG_TABLE_NAME='hcm_per_handoff' AND TG_OP<>'INSERT' THEN
+   PERFORM per_action_chain(q) FROM hcm_per_followup q
+    WHERE q.tenant_id=OLD.tenant_id AND (q.id=OLD.followup_id OR q.employment_id=OLD.employment_id);
+  END IF;
+  -- 删除只需复查旧链，新增与变更还要复查最终事项。
+  IF TG_OP='DELETE' THEN RETURN NULL; END IF;
   IF TG_TABLE_NAME='hcm_per_followup' THEN key_id:=NEW.id; ELSE key_id:=NEW.followup_id; END IF;
   IF key_id IS NOT NULL THEN
    SELECT * INTO STRICT f FROM hcm_per_followup WHERE tenant_id=NEW.tenant_id AND id=key_id;
@@ -116,9 +126,9 @@ BEGIN
   END IF;
   RETURN NULL;
  END $fn$;
- CREATE CONSTRAINT TRIGGER per_action_item AFTER INSERT OR UPDATE ON hcm_per_followup
+ CREATE CONSTRAINT TRIGGER per_action_item AFTER INSERT OR UPDATE OR DELETE ON hcm_per_followup
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION per_action_link();
- CREATE CONSTRAINT TRIGGER per_action_transfer AFTER INSERT OR UPDATE ON hcm_per_handoff
+ CREATE CONSTRAINT TRIGGER per_action_transfer AFTER INSERT OR UPDATE OR DELETE ON hcm_per_handoff
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION per_action_link();
  CREATE CONSTRAINT TRIGGER per_action_dispatch AFTER INSERT OR UPDATE ON hcm_per_delivery
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION per_action_link();

@@ -1,0 +1,42 @@
+"""Check only this run's counts, digests, exit codes and named targets; never copy raw application data."""
+from pathlib import Path
+import sys, re, hashlib, json
+b=Path(sys.argv[1])
+assert b.parent==Path("logs") and re.fullmatch(r"[a-z0-9-]+",b.name)
+def read(ext):
+ return Path(str(b)+"."+ext).read_text().strip()
+def digest(ext):
+ return hashlib.sha256(Path(str(b)+"."+ext).read_bytes()).hexdigest()
+def count(raw):
+ matches=re.findall(r"^=== RUN   ([^/ \n]+)$",raw,re.M)
+ passed=re.findall(r"^--- PASS: ([^/ \n]+) ",raw,re.M)
+ failed=re.findall(r"^\s*--- FAIL: ([^ ]+)",raw,re.M)
+ skipped=re.findall(r"^\s*--- SKIP: ([^ ]+)",raw,re.M)
+ packages=re.findall(r"^ok\s+(\S+)\s+([0-9.]+)s",raw,re.M)
+ return dict(started=len(matches),passed=len(passed),failed=failed,skipped=skipped,packages=len(packages),server=[s for n,s in packages if n.endswith("/internal/server")])
+targets="""TestOrgUXIsolationSample TestPERAccessAutomationTarget TestOrgUXIsolationValidateTarget TestOrgUXIsolationErrorsHideCredentials TestCutoverRehearsal TestRoleMigration TestRoleMigrationDrift TestDirectBoundary TestPERAcceptanceRoutes""".split()
+expected="""JobRefusal CleanupFailure CleanupPanic DriverRetry Collector Allowlist CollectorConcurrent PendingTrace TransportPanic OversizeLog StrictSafeLogs FailClosed PanicClass ApprovalDependency ApprovalPanic WorkflowAuth""".split()
+cases=["TestPER0002"+x for x in expected]
+report={"name":b.name,"start":digest("start"),"end":digest("end"),"exit":int(read("exit")),"identity":read("identity"),"schemas":read("schemas"),"shutdown":"shut down" in read("stop")}
+valid=report["start"]==report["end"] and report["exit"]==0 and report["identity"] in ("plat_test|55488|f|on|on|on|0","plat_test|55647|f|on|on|on|0") and report["schemas"]=="0" and report["shutdown"]
+stages=["target"] if "-gates-" not in b.name else ["target","build","vet","lint","full"]
+for step in stages:
+ ext=step+".log"
+ if not Path(str(b)+"."+ext+".exit").exists():
+  report[step]="not run";valid=False;continue
+ log=read(ext)
+ d={"sha":digest(ext),"exit":int(read(ext+".exit"))}
+ valid &= d["exit"]==0
+ if step in ("target","full"):
+  d.update(count(log))
+  wanted=cases+(targets if step=="full" else [])
+  d["missing_or_duplicate"]=[name for name in wanted if len(re.findall("^--- PASS: "+name+" ",log,re.M))!=1]
+  valid &= not d["missing_or_duplicate"] and not d["skipped"] and not d["failed"] and d["started"]==d["passed"]>0
+  if step=="full":
+   d["inventory"]=len(re.findall(r"^\s+--- PASS: TestPER0001InventoryModes/[^/ ]+/[^/ ]+ ",log,re.M))
+   d["acceptance"]=len(re.findall(r"^\s+--- PASS: TestPERAcceptanceRoutes/[^/ ]+ ",log,re.M))
+   valid &= d["inventory"]==120 and d["acceptance"]==40
+ report[step]=d
+report["verified"]=valid
+print(json.dumps(report,ensure_ascii=False))
+sys.exit(0 if valid else 1)

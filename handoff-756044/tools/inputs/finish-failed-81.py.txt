@@ -1,0 +1,47 @@
+# 只对已失败且被替换的单个候选，观察无会话无模式的测试间隙。失败则保持原作业。
+import os,signal,subprocess,time
+from pathlib import Path as P
+tag='per0008-candidate1';pid=3270929;parent=3260400
+root=P.cwd()
+b='logs/'+tag+'-gates-lead-20261226-215403'
+assert P(b+'.identity').read_text().strip()=='plat_test|55488|f|on|on|on|0'
+assert P(b+'.start').read_bytes()==P('logs/'+tag+'-manifest').read_bytes()
+assert '--- FAIL: TestPER0004LogicalReferences' in P(b+'.full.log').read_text()
+assert P('logs/per0008-check15-manifest').read_bytes()!=P(b+'.start').read_bytes()
+db=root/'pg'/(tag+'-lead')
+assert str(db.resolve())==str(db) and db.is_dir() and not db.is_symlink()
+base=root/'run'/tag/'src/backend'
+def exact():
+ assert not P(b+'.exit').exists() and not P(b+'.full.log.exit').exists()
+ assert P(f'/proc/{pid}/cwd').resolve()==base/'app/admin/service/internal/server'
+ assert P(f'/proc/{pid}/exe').resolve().is_relative_to(root/'run'/(tag+'-tmp'))
+ assert P(f'/proc/{parent}/cwd').resolve()==base
+ assert P(f'/proc/{pid}/stat').read_text().split()[3]==str(parent)
+ assert P(f'/proc/{pid}/comm').read_text().strip()=='server.test'
+ assert P(f'/proc/{parent}/comm').read_text().strip()=='go'
+ assert [v for t in P(f'/proc/{parent}/task').glob('*/children') for v in t.read_text().split()]==[str(pid)]
+def clear():
+ sql="""SELECT current_setting('data_directory')=:'dbdir' AND current_setting('port')='55488'
+ AND inet_server_addr() IS NULL AND current_database()='plat_test' AND current_setting('transaction_read_only')='on'
+ AND NOT EXISTS(SELECT FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg_%')
+ AND NOT EXISTS(SELECT FROM pg_catalog.pg_stat_activity WHERE pid<>pg_backend_pid() AND backend_type='client backend');"""
+ r=subprocess.run(['/usr/lib/postgresql/17/bin/psql','-XwqAt','-U','perlab','-h',str(db),'-p','55488','-d','plat_test','-v','ON_ERROR_STOP=1','-v','dbdir='+str(db)],input=sql,text=True,capture_output=True,timeout=4,env=dict(PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=1000',PGPASSWORD=P(str(db)+'.pass').read_text().strip()))
+ assert r.returncode==0
+ return r.stdout.strip()=='t'
+fd=os.pidfd_open(pid)
+def send(sig):signal.pidfd_send_signal(fd,sig)
+for k in range(180):
+ exact()
+ if clear():
+  try:
+   send(signal.SIGSTOP)
+   time.sleep(.02)
+   exact()
+   if P(f'/proc/{pid}/stat').read_text().split()[2]=='T' and clear():
+    print('Confirmed old failed candidate only, schemas=0 other clients=0, stop test, leave Go and wrapper to close',time.time(),flush=True)
+    send(signal.SIGTERM)
+    break
+  finally:
+   send(signal.SIGCONT)
+ time.sleep(.5)
+else:print('no confirmed safe gap, original still running')
