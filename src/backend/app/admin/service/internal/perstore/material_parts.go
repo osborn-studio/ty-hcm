@@ -1,0 +1,133 @@
+// 加密分块复用材料根和落盘同步，只允许由上传编号和服务端随机值定位。
+package perstore
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"go-wind-admin/app/admin/service/internal/cleanup"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// PartArea 每个上传尝试独占自己的前缀。
+type PartArea struct {
+	Tenant int64 // 企业
+	Upload int64 // 尝试编号
+}
+
+// prefix 分隔数字边界，避免清理相邻编号。
+func (a PartArea) prefix() string { return fmt.Sprintf("part-%d-%d-", a.Tenant, a.Upload) }
+
+// NewKey 只在占位或原子写入临时件时调用。
+func (a PartArea) NewKey() string { return a.prefix() + rand.Text() }
+
+// valid 检查完整键，拒绝目录、别名和其他尝试的文件。
+func (a PartArea) valid(key string) bool {
+	suffix, ok := strings.CutPrefix(key, a.prefix())
+	return a.Tenant > 0 && a.Upload > 0 && ok && traceText.MatchString(suffix)
+}
+
+// Put 独占写临时键再原子链接，已存在时由调用者重新验读。
+func (a PartArea) Put(key string, sealed []byte) error {
+	if !a.valid(key) || len(sealed) == 0 || len(sealed) > ChunkSize+32 {
+		return roles.ErrInvalid
+	}
+	root, err := materialRoot()
+	if err != nil {
+		return err
+	}
+	defer cleanup.Finish(root.Close)
+	return a.link(root, key, sealed)
+}
+
+// link 临时键也受同前缀到期扫描保护。
+func (a PartArea) link(root *os.Root, key string, sealed []byte) error {
+	tmp := a.NewKey()
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	defer cleanup.Finish(func() error { return root.Remove(tmp) })
+	if err = flushMaterial(f, sealed); err != nil {
+		return err
+	}
+	// 已存在时不能覆盖，由调用方重新验读原对象。
+	err = root.Link(tmp, key)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	return err
+}
+
+// Sealed 限制版本、随机数和认证标签的总开销，禁止直接发给客户端。
+func (a PartArea) Sealed(key string) ([]byte, error) {
+	if !a.valid(key) {
+		return nil, roles.ErrInvalid
+	}
+	root, err := materialRoot()
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup.Finish(root.Close)
+	// 仅访问本次受控对象。
+	f, err := root.Open(key)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup.Finish(f.Close)
+	return io.ReadAll(io.LimitReader(f, ChunkSize+33))
+}
+
+// SweepParts 单轮只遍历一次私有根，删除已封闭上传的完整前缀及随机版本键。
+func SweepParts(tenant int64, ids []int64) error {
+	root, err := materialRoot()
+	if err != nil {
+		return err
+	}
+	defer cleanup.Finish(root.Close)
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer cleanup.Finish(dir.Close)
+	return scanParts(root, dir, tenant, ids)
+}
+
+// scanParts 逐页扫描，目录之外和不合规范的键一律不动。
+func scanParts(root *os.Root, dir *os.File, tenant int64, ids []int64) error {
+	for {
+		entries, read := dir.ReadDir(256)
+		if read != nil && !errors.Is(read, io.EOF) {
+			return read
+		}
+		if err := sweepEntries(root, tenant, ids, entries); err != nil {
+			return err
+		}
+		if errors.Is(read, io.EOF) {
+			return nil
+		}
+	}
+}
+
+// sweepEntries 同名重复清除安全，其他错误保留封闭状态供下轮重试。
+func sweepEntries(root *os.Root, tenant int64, ids []int64, entries []os.DirEntry) error {
+	for _, entry := range entries {
+		// 仅匹配当前企业的专用分块键。
+		for _, id := range ids {
+			a := PartArea{Tenant: tenant, Upload: id}
+			if !a.valid(entry.Name()) {
+				continue
+			}
+			err := root.Remove(entry.Name())
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			break
+		}
+	}
+	return nil
+}
