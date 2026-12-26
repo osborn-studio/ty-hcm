@@ -84,11 +84,12 @@ func (s ProfileService) validDocument(kind, number string) bool {
 
 // ProfileDecision 只解释审批侧核准状态，APPROVED 须重验原实际审批人。
 type ProfileDecision struct {
-	Field    string           // 申请字段
-	Stage    string           // 审批或执行阶段
-	Frozen   ProfileContext   // 提交冻结依据
-	Current  ProfileContext   // 锁内复验
-	Approver per.ProfileGrant // 本步处理人完整授权
+	Field    string              // 申请字段
+	Stage    string              // 审批或执行阶段
+	Frozen   ProfileContext      // 提交冻结依据
+	Current  ProfileContext      // 锁内复验
+	Approver per.ProfileGrant    // 本步处理人完整授权
+	Archive  per.ApprovalArchive // 已持久化的批准回执
 }
 
 // Next 审批中原依据变化退回，已批不得换人套用，未明先查。
@@ -103,12 +104,19 @@ func (p ProfileDecision) Next() string {
 	independent := p.Current.independent(p.Approver, "approve")
 	// 已批后不能通过重派修改核准依据。
 	if p.Stage == "APPROVED" {
-		if !valid || !independent {
+		if !valid || !independent || !p.originalApprover() {
 			return "BLOCKED"
 		}
 		return "APPLY"
 	}
 	return p.review(valid, independent)
+}
+
+// originalApprover 对照原单的已批准修订，任何缺项、查无或替换均停办。
+func (p ProfileDecision) originalApprover() bool {
+	f, c := p.Frozen, p.Current
+	key := per.ApprovalKey{Tenant: f.Tenant, Book: f.Book, Revision: f.Revision, Kind: p.Field}
+	return f.Tenant == c.Tenant && f.Book == c.Book && f.Revision == c.Revision && key.Matches(p.Archive, p.Approver)
 }
 
 // review 在审修改有依据变化则退回，单纯审批人失权由上游重查池。

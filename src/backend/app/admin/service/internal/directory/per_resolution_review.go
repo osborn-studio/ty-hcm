@@ -23,6 +23,7 @@ type ResolutionReview struct {
 	Selected   int64                   // 已选正确原号引用，零为仅归属
 	Maker      per.ProfileGrant        // 当前经办或提交人的完整授权
 	Approver   per.ProfileGrant        // 当前实际审批人，已批准不得替换
+	Archive    per.ApprovalArchive     // 只读原修订批准记录
 	Handlers   []string                // 历次经办及代理
 	Aliases    map[string]string       // 已核准归属
 	Continuity bool                    // 已验证管理连续性和拒绝项
@@ -75,10 +76,16 @@ func (k ResolutionReview) gate() string {
 		}
 		return "TRANSFER"
 	}
-	if !k.validPair() {
+	if !k.validPair() || k.Step == "APPROVED" && !k.originalApprover() {
 		return "BLOCKED"
 	}
 	return ""
+}
+
+// originalApprover 凭已核清单的修订定位批准回执，合并和拆回各验各的。
+func (k ResolutionReview) originalApprover() bool {
+	key := per.ApprovalKey{Tenant: k.Tenant, Book: k.Book, Revision: k.History[0].RevisionID, Kind: k.Kind}
+	return key.Matches(k.Archive, k.Approver)
 }
 
 // currentResult 结果未知或已有事实时不得尝试重新执行。

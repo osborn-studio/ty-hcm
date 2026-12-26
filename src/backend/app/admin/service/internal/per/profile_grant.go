@@ -10,14 +10,16 @@ import (
 
 // ProfileGrant 是权限层已核一份授权的结果，Works 每项代表已核公司、门店、期间和字段的工作。
 type ProfileGrant struct {
-	Actor          string  // 实际自然人
-	Principal      string  // 被代理人，直接办理时为空
-	Member         int64   // 当前成员
-	Binding        int64   // 本次绑定
-	Action         string  // 完整授权动作
-	Authority      string  // 授权版本依据
-	Works          []int64 // 实际经办的授权范围
-	PrincipalWorks []int64 // 被代理人自己的授权范围
+	Actor          string            // 实际自然人
+	Principal      string            // 被代理人，直接办理时为空
+	Member         int64             // 当前成员
+	Binding        int64             // 本次绑定
+	Epoch          int64             // 绑定代次，已批准后不可缺失
+	Delegation     ProfileDelegation // 批准时委托人的绑定及授权
+	Action         string            // 完整授权动作
+	Authority      string            // 授权版本依据
+	Works          []int64           // 实际经办的授权范围
+	PrincipalWorks []int64           // 被代理人自己的授权范围
 }
 
 // Covers 不能拼接不同角色、成员或代理的局部授权。

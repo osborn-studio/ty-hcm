@@ -60,8 +60,8 @@ func TestPER0026Other(t *testing.T) {
 
 // TestPER0026Decision 变权退回，批准后受阻，未知只查，未重核审批双方不能写。
 func TestPER0026Decision(t *testing.T) {
-	k := newProfileFixture("requestName").scope
-	p := ProfileDecision{Field: "NAME", Frozen: k, Current: k, Approver: profileGrant("approve", "reviewer"), Stage: "APPROVED"}
+	p := approvedName()
+	k := p.Frozen
 	require.Equal(t, "APPLY", p.Next())
 	p.Approver.Actor = k.Submitter.Actor
 	require.Equal(t, "BLOCKED", p.Next())

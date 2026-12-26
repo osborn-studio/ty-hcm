@@ -64,6 +64,21 @@ func TestPER0027Race(t *testing.T) {
 	checkProfileUses(t, c, in.Adoption, next)
 }
 
+// TestPER0027AfterPass 核对与采用同事务生效，新核对人不得在通过后接手或改写。
+func TestPER0027AfterPass(t *testing.T) {
+	ctx, c := entryDB(t)
+	in := cardCommand(t, ctx, c)
+	require.NoError(t, confirmTx(ctx, c, in))
+	before := c.HcmPerReview.Query().OnlyX(ctx)
+	in.Claim.Actor, in.Claim.Binding, in.Claim.Member = "another", 21, 22
+	in.Claim.Expected = before.Version
+	require.ErrorIs(t, confirmTx(ctx, c, in), roles.ErrConflict)
+	after := c.HcmPerReview.Query().OnlyX(ctx)
+	require.Equal(t, "checker", *after.CheckActorKey)
+	require.Equal(t, before.Version, after.Version)
+	require.Equal(t, 2, c.HcmPerProfile.Query().CountX(ctx))
+}
+
 // TestPER0027Guard 错代、经办代理自核或现值变化，旧卡与待核记录都保持原状。
 func TestPER0027Guard(t *testing.T) {
 	ctx, c := entryDB(t)

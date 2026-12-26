@@ -103,6 +103,7 @@ func TestPER0029Expired(t *testing.T) {
 	require.Equal(t, "RETURN", k.Review().State)
 	// 已批单先确认是否已有有效结果。
 	k.Step, k.Result = "APPROVED", "UNKNOWN"
+	k.Approver.Epoch, k.Archive = 3, approvalArchive{savedPair("MERGE")}
 	require.Equal(t, "QUERY", k.Review().State)
 	k.Result = "NOT_APPLIED"
 	require.Equal(t, "BLOCKED", k.Review().State)

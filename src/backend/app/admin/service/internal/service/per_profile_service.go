@@ -12,6 +12,9 @@ import (
 
 // ProfileContext 已核资料、在职范围与原提交人各自的权限依据。
 type ProfileContext struct {
+	Tenant         int64             // 资料企业
+	Book           int64             // 原办理账套
+	Revision       int64             // 对应审批修订
 	Checks         IdentityChecks    // 证件与核名的锁内证据
 	Subject        string            // 已核员工自然人
 	Works          []int64           // 全部受影响的在职工作
