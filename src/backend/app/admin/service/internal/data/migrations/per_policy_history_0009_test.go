@@ -28,7 +28,11 @@ func TestPER0009CounterMove(t *testing.T) {
 	insertPER0009(t, db, perPolicy0009{id: 5, key: "other", from: "2028-02-01", state: "REQUESTED"})
 	confirmPER0009(t, db, 5)
 	expectPER0009(t, db, counterChoice9, "23514", 5, 3)
-	replacePolicy9(t, db, 4, false)
+	// 新保护已禁止只收口不改挂。模拟旧库恢复，仍需独立拒绝事后补挂。
+	tx := recoveryTx9(t, db)
+	confirmSuccessor(t, tx)
+	checkOK(t, tx.Commit())
+	requireCounter(t, db, 3, 1)
 	expectPER0009(t, db, counterChoice9, "23514", 4, 3)
 }
 

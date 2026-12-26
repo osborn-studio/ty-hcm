@@ -43,6 +43,11 @@ var guardDDL string
 //go:embed per_policy_guard.sql
 var policyGuardDDL string
 
+// seatExclusionDDL 仅在兼容目录初次切换时替换旧排他。
+//
+//go:embed per_seat_exclusion.sql
+var seatExclusionDDL string
+
 // seatGuardDDL 保护原发号、核准切片及替代占用。
 //
 //go:embed per_seat_guard.sql
@@ -52,6 +57,11 @@ var seatGuardDDL string
 //
 //go:embed per_integrity_guard.sql
 var integrityGuardDDL string
+
+// incrementGuardDDL 集中登记密封资料索引与计数器改挂的增量。
+//
+//go:embed per_increment_guard.sql
+var incrementGuardDDL string
 
 // referenceCheckDDL 在已有外键的恢复库也逐项核验原件，不删除或重建外键。
 //
@@ -71,7 +81,7 @@ func installGuarded(ctx context.Context, tx *sql.Tx) error {
 	if err = install(ctx, tx); err != nil {
 		return err
 	}
-	if err = installGuardDDL(ctx, tx); err != nil {
+	if err = installGuardDDL(ctx, tx, before.Fingerprint); err != nil {
 		return err
 	}
 	return verifyGuard(ctx, tx)
@@ -83,19 +93,28 @@ func verifyGuard(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	if after.Stage != "0011" {
+	if after.Stage != "0011" || after.Fingerprint != PERGuardFingerprint() {
 		return fmt.Errorf("未核准保护目录 %s: %w", after.Fingerprint, errPERGate)
 	}
 	return nil
 }
 
-// installGuardDDL 仅执行编译时嵌入的固定脚本，不接收外部 SQL 片段。
-func installGuardDDL(ctx context.Context, tx *sql.Tx) error {
-	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
+// baseGuardSQL 仅在锁内预检命中完整目录后调用，旧保护与新保护共用席位排他定义。
+func baseGuardSQL(first bool) string {
 	ddl := docketGuardDDL + "\n" + materialGuardDDL + "\n" + periodGuardDDL + "\n" + actionGuardDDL
-	// 旧定义覆盖必须位于 0010 和扩展引用之后。
-	guards := referenceCheckDDL + "\n" + guardDDL + "\n" + policyGuardDDL + "\n" + seatGuardDDL + "\n" + integrityGuardDDL
-	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+"\n"+guards+end))
+	// 已核准的保护目录包含谓词、校验位和索引就绪状态，重启仍须复查所有存量事实。
+	guards := referenceCheckDDL + "\n" + guardDDL + "\n" + policyGuardDDL
+	if first {
+		guards += "\n" + seatExclusionDDL
+	}
+	return ddl + "\n" + guards + "\n" + seatGuardDDL + "\n" + integrityGuardDDL
+}
+
+// installGuardDDL 仅执行编译时嵌入的固定脚本，不接收外部 SQL 片段。
+func installGuardDDL(ctx context.Context, tx *sql.Tx, before string) error {
+	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
+	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL
+	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)
 	}
