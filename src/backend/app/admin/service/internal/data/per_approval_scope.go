@@ -40,6 +40,9 @@ func (s *PERApprovalScope) Lock(ctx context.Context, tx *ent.Tx) (bool, error) {
 	if err = s.lockDecisions(ctx, tx); err != nil {
 		return false, err
 	}
+	if err = s.lockParticipants(ctx, tx); err != nil {
+		return false, err
+	}
 	return true, s.lockResources(ctx, tx)
 }
 
