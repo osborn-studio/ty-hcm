@@ -307,7 +307,7 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 func perLedgerQuery(fp string) string {
 	query := perLedgerBase + perLedgerCases + perLedgerTotals
 	switch fp {
-	case per0007TrustedFingerprint, per0011TrustedFingerprint:
+	case per0007TrustedFingerprint, per0011TrustedFingerprint, per0011IncrementFingerprint:
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerActions + perLedgerTotals
 	case per0006TrustedFingerprint:
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerTotals

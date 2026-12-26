@@ -6,13 +6,13 @@ import (
 	"database/sql"
 )
 
-// guardTarget 不接收未扩展目录、第三种指纹或旧建表步骤的结果。
+// guardTarget 起点限末版兼容库和两代保护库，签发目标只允许本次增量。
 func (p PERPermit) guardTarget() bool {
-	if p.Installed != per0011TrustedFingerprint || p.Created != p.Before.Fingerprint {
+	if p.Installed != PERGuardFingerprint() || p.Created != p.Before.Fingerprint {
 		return false
 	}
 	return (p.Before.Stage == "0010" && p.Created == per0007TrustedFingerprint) ||
-		(p.Before.Stage == "0011" && p.Created == per0011TrustedFingerprint)
+		(p.Before.Stage == "0011" && (p.Created == per0011TrustedFingerprint || p.Created == PERGuardFingerprint()))
 }
 
 // activateGuard 在已持有安装互斥的事务内冻结当前结构、账面和全部写者。

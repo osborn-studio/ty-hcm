@@ -1,0 +1,237 @@
+// 一次装配同根当前经办与历史经办，工作台、预览、决定均不逐单查库。
+package directory
+
+import (
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"maps"
+	"slices"
+)
+
+// caseOwners 旧协议无办理记录时仍沿用原绑定。
+type caseOwners struct {
+	docket   *ent.HcmPerDocket    // 本单当前办理权。
+	people   map[string]bool      // 整条原单的历任经办、本人及被代理人。
+	assigned map[int64]flow.Actor // 对本单历次指派身份的校验。
+}
+
+// forRevision 原单未送稿按现经办，已批后转办不替换原提交人。
+func (o *caseOwners) forRevision(r *ent.HcmRevision) flow.Actor {
+	key := o.docket.OwnerBindingID
+	if r.SubmitterBindingID != nil {
+		key = *r.SubmitterBindingID
+	}
+	return o.assigned[key]
+}
+
+// currentOwner 已批后仍用当前办理权展示核实事项，不沿用原人读权。
+func (t *approvalTicket) currentOwner() bool {
+	actor := workActor(t.me)
+	if t.owners == nil {
+		return actor == t.Value.Owner
+	}
+	handler, ok := t.currentHandler()
+	return ok && actor == handler
+}
+
+// excluded 别名与历史原键同时核查。
+func (o *caseOwners) excluded(key string, aliases map[string]string) bool {
+	if root := aliases[key]; root != "" {
+		key = root
+	}
+	for k := range o.people {
+		if k == key || aliases[k] == key {
+			return true
+		}
+	}
+	return false
+}
+
+// caseOwners 首先按工作台已加载的本账原单取根，再收齐同根事实。
+func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseOwners, error) {
+	ids := slices.Collect(maps.Keys(cases))
+	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.CaseIDIn(ids...)).All(x.ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	owners := map[int64]*caseOwners{}
+	roots := map[int64]map[string]bool{}
+	for _, row := range rows {
+		if roots[row.RootCaseID] == nil {
+			roots[row.RootCaseID] = map[string]bool{}
+		}
+		roots[row.RootCaseID][row.SubjectKey] = true
+		owners[row.CaseID] = &caseOwners{row, roots[row.RootCaseID], map[int64]flow.Actor{}}
+	}
+	if err = x.registerOwners(owners, roots); err != nil {
+		return nil, err
+	}
+	return owners, x.registerCreators(owners, roots)
+}
+
+// registerOwners 参与者与指派人职责分开，不把指派人误作经办。
+func (x *workSession) registerOwners(owners map[int64]*caseOwners, roots map[int64]map[string]bool) error {
+	ids := slices.Collect(maps.Keys(roots))
+	rows, err := x.Tx.HcmPerInvolvement.Query().Where(i.TenantID(int64(x.Actor.TenantID)), i.BookID(x.Actor.BookID), i.RootCaseIDIn(ids...)).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		registerOwner(owners[row.CaseID], roots[row.RootCaseID], row)
+	}
+	return nil
+}
+
+// registerOwner 参与身份按当时绑定记录，后续更名不改变回避链。
+func registerOwner(o *caseOwners, seen map[string]bool, row *ent.HcmPerInvolvement) {
+	switch row.RoleCode {
+	case "APPROVE", "APPROVER", "APPROVED", "RECEIVE", "REVIEW", "CHECK_NAME", "INSPECT", "INSPECTOR", "RETURN", "EXCEPTION_RETURN", "WITHDRAW", "SUSPEND", "REASSIGN":
+		return
+	}
+	seen[row.RolePersonKey] = true
+	if row.RolePrincipalKey != nil {
+		seen[*row.RolePrincipalKey] = true
+	}
+	if o != nil && row.RoleCode == "TAKEOVER" && row.OwnerEpoch <= o.docket.OwnerEpoch {
+		o.assigned[row.RoleBindingID] = flow.Actor{BindingID: row.RoleBindingID, MemberID: uint32(row.RoleMemberID), PersonKey: row.RolePersonKey}
+	}
+}
+
+// registerCreators 旧修订的创建和提交绑定不能因后续改期或换号从回避链消失。
+func (x *workSession) registerCreators(owners map[int64]*caseOwners, roots map[int64]map[string]bool) error {
+	ids := slices.Collect(maps.Keys(roots))
+	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.RootCaseIDIn(ids...)).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	byCase := map[int64]int64{}
+	var cases []int64
+	for _, row := range rows {
+		cases = append(cases, row.CaseID)
+		byCase[row.CaseID] = row.RootCaseID
+	}
+	revs, err := x.Tx.HcmRevision.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.CaseIDIn(cases...)).
+		Select(r.FieldCaseID, r.FieldOwnerBindingID, r.FieldOwnerMemberID, r.FieldSubmitterBindingID).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	return x.applyCreators(owners, roots, byCase, revs)
+}
+
+// applyCreators 人不在当前团队时仍按旧绑定还原身份。
+func (x *workSession) applyCreators(owners map[int64]*caseOwners, roots map[int64]map[string]bool, byCase map[int64]int64, revs []*ent.HcmRevision) error {
+	keys, err := x.creatorBindings(revs)
+	if err != nil {
+		return err
+	}
+	for _, v := range revs {
+		people := roots[byCase[v.CaseID]]
+		people[keys[v.OwnerBindingID]] = true
+		if v.SubmitterBindingID != nil {
+			people[keys[*v.SubmitterBindingID]] = true
+		}
+		if people[""] {
+			return ErrConflict
+		}
+		if o := owners[v.CaseID]; o != nil {
+			o.assigned[v.OwnerBindingID] = flow.Actor{BindingID: v.OwnerBindingID, MemberID: uint32(v.OwnerMemberID), PersonKey: keys[v.OwnerBindingID]}
+		}
+	}
+	return nil
+}
+
+// creatorBindings 一次按主键回查所有历史绑定。
+func (x *workSession) creatorBindings(revs []*ent.HcmRevision) (map[int64]string, error) {
+	var ids []int64
+	for _, v := range revs {
+		ids = append(ids, v.OwnerBindingID)
+		if v.SubmitterBindingID != nil {
+			ids = append(ids, *v.SubmitterBindingID)
+		}
+	}
+	rows, err := x.Tx.HcmPersonBinding.Query().Where(b.IDIn(ids...)).All(x.ctx)
+	keys := map[int64]string{}
+	for _, v := range rows {
+		keys[v.ID] = v.PersonKey
+	}
+	return keys, err
+}
+
+// submitDocket 接手只延续原步骤，补交中、填写中或未核同名不得送审。
+func (t *approvalTicket) submitDocket() error {
+	if t.owners == nil {
+		return nil
+	}
+	row := t.owners.docket
+	if !t.currentOwner() {
+		return ErrForbidden
+	}
+	if t.row.FormKey == "entry" {
+		if row.Stage != "VERIFY" && row.Stage != "RETURNED" {
+			return ErrConflict
+		}
+	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
+		return ErrConflict
+	}
+	return t.namesReady()
+}
+
+// namesReady 核对当前代次每个候选，缺结论或结论未决均停止。
+func (t *approvalTicket) namesReady() error {
+	row := t.owners.docket
+	op := perstore.Takeover{Docket: row}
+	if err := op.ReadNames(t.ctx, t.Tx); err != nil {
+		return err
+	}
+	for _, r := range op.Names {
+		if r.State != "COMPLETED" || valueOf(r.Verdict) != "DISTINCT" || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
+			return ErrConflict
+		}
+		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
+// currentHandler 按当前办理代和历史绑定还原经办。已批准后的交接不影响 t.Value.Owner。
+func (t *approvalTicket) currentHandler() (flow.Actor, bool) {
+	if t.owners == nil {
+		return t.Value.Owner, true
+	}
+	row := t.owners.docket
+	v, ok := t.owners.assigned[row.OwnerBindingID]
+	return v, ok && row.RevisionID == t.row.ID && row.OwnerMember == int64(v.MemberID) && row.OwnerBindingID == v.BindingID && v.PersonKey != ""
+}
+
+// recordDocket 旧意见和池资格落账后才切办理记录，在新修订内记录实际经办。
+func (t *approvalTicket) recordDocket(c *ent.HcmCommand) error {
+	if t.owners == nil {
+		return nil
+	}
+	if err := t.advanceDocket(); err != nil {
+		return err
+	}
+	if c.ActionCode != "PER_SUBMIT" && t.Value.State != "DRAFT" {
+		return nil
+	}
+	// 自动开稿和重送均使用办理人，不将退回人误记为经办。
+	row := *t.owners.docket
+	row.RevisionID = t.row.ID
+	v := t.Value.Owner
+	if v.BindingID != row.OwnerBindingID || int64(v.MemberID) != row.OwnerMember {
+		return ErrConflict
+	}
+	exists, err := t.Tx.HcmPerInvolvement.Query().Where(i.TenantID(row.TenantID), i.BookID(row.BookID), i.RevisionID(row.RevisionID),
+		i.CaseID(row.CaseID), i.OwnerEpoch(row.OwnerEpoch), i.RoleCode("HANDLER"), i.RoleBindingID(v.BindingID), i.RoleMemberID(row.OwnerMember), i.RolePersonKey(v.PersonKey)).Exist(t.ctx)
+	if err != nil || exists {
+		return err
+	}
+	r := perstore.DocketParticipant{Docket: &row, CommandID: c.ID, Actor: v, Role: "HANDLER"}
+	return r.Add(t.ctx, t.Tx)
+}

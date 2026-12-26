@@ -18,6 +18,7 @@ func (w Workflow) PersonnelApprovalDesk(ctx context.Context, q *api.DeskQuery) (
 		out.BookId, out.Zone = fmt.Sprint(x.Actor.BookID), x.team.Book.TimeZone
 		for _, t := range all {
 			if item := t.approvalItem(); item != nil {
+				w.legacyActions(t, item)
 				addWork(out, q.Tab, item)
 			}
 		}
@@ -31,13 +32,14 @@ func (w Workflow) PersonnelApprovalDesk(ctx context.Context, q *api.DeskQuery) (
 // approvalItem 受阻或已失效的代理任务绝不进入可批准列表。
 func (t *approvalTicket) approvalItem() *api.WorkItem {
 	v := t.Value
-	if t.entryStore(t.body.Object) != t.body.Store || t.row.FlowRuleID == nil || t.selectRule() != nil {
+	draft := t.owners != nil && v.State == "DRAFT"
+	if t.entryStore(t.body.Object) != t.body.Store || !draft && (t.row.FlowRuleID == nil || t.selectRule() != nil) {
 		return nil
 	}
 	item := &api.WorkItem{CaseId: t.record.ID, Revision: v.Number, Version: v.Version, State: v.State, AcceptNo: valueOf(t.row.AcceptNo),
 		Step: v.Step, Generation: v.Generation, Title: t.personnelTitle(), Business: "PER", EffectiveOn: t.body.Data.GetArrivalDate()}
 	t.decorateApproval(item)
-	item.Mine = workActor(t.me) == v.Owner && t.permit(t.me, "entry", "submit", "DRAFT")
+	item.Mine = t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")
 	if item.Mine && (v.State == "RETURNED" || v.State == "WITHDRAWN") {
 		item.Actions = append(item.Actions, "REVISE")
 	}
@@ -51,6 +53,9 @@ func (t *approvalTicket) approvalItem() *api.WorkItem {
 
 // approvalActions 不将管理员视为当然审批人或恢复人员。
 func (t *approvalTicket) approvalActions(out *api.WorkItem) {
+	if t.poolActions(out) {
+		return
+	}
 	if out.State != "PENDING" && out.State != "BLOCKED" {
 		return
 	}

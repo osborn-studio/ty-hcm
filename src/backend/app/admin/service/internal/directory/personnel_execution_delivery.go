@@ -20,7 +20,8 @@ type entryDelivery struct {
 // deliverEntry 不在提交前发出。回执事务不明时，仍以已登记的待核状态响应。
 func (w Workflow) deliverEntry(ctx context.Context, d *entryDelivery, accepted *api.PersonnelApprovalReceipt) *api.PersonnelApprovalReceipt {
 	var out *api.PersonnelApprovalReceipt
-	err := w.run(ctx, false, true, func(x *workSession) error {
+	// 用同一原单预查账号，但不重试含外部投递的回调。
+	err := w.runPERAction(ctx, d.caseID, false, func(x *workSession) error {
 		var err error
 		out, err = x.sendEntry(d)
 		return err

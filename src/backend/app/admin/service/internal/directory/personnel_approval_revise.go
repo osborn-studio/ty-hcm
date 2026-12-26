@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
@@ -16,6 +18,13 @@ func (t *approvalTicket) reviseEntry() error {
 	original := t.row
 	p := t.body.entryPayload
 	same := t.Value.Owner.BindingID == original.OwnerBindingID && p.Owner == t.Value.Owner.PersonKey && int64(t.Value.Owner.MemberID) == original.OwnerMemberID
+	// 登记原单按当前办理身份开新稿，接手不能清空原表单。
+	if t.owners != nil {
+		if t.Value.Owner.BindingID != t.owners.docket.OwnerBindingID {
+			return ErrConflict
+		}
+		p.Owner, same = t.Value.Owner.PersonKey, true
+	}
 	if !same {
 		// 接手人须重新提供业务字段和私有材料，原件始终保留在旧修订。
 		p.Owner, p.Data = t.Value.Owner.PersonKey, &api.PersonnelDraftData{}
@@ -53,12 +62,17 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		return err
 	}
 	if len(rows) == 0 {
+		// 普通异动和离职以核准的任职依据受理，可以没有附件。入职等仍须原件。
+		switch old.FormKey {
+		case "term", "secondment", "transfer", "exit":
+			return nil
+		}
 		return ErrConflict
 	}
 	builders := make([]*ent.HcmFileRefCreate, 0, len(rows))
 	// 循环只建立语句，统一提交。
 	for _, row := range rows {
-		b, err := t.rebindOriginal(row)
+		b, err := t.rebindOriginal(row, old.OwnerBindingID)
 		if err != nil {
 			return err
 		}
@@ -68,19 +82,61 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 }
 
 // rebindOriginal 同一段号的原件不允许更换来源或绑定。
-func (t *approvalTicket) rebindOriginal(r *ent.HcmFileRef) (*ent.HcmFileRefCreate, error) {
+func (t *approvalTicket) rebindOriginal(r *ent.HcmFileRef, owner int64) (*ent.HcmFileRefCreate, error) {
 	var original per.MaterialRef
-	ref := per.MaterialRef{Tenant: r.TenantID, Book: r.BookID, Revision: r.RevisionID, Binding: t.Value.Owner.BindingID, File: r.FileID,
+	ref := per.MaterialRef{Tenant: r.TenantID, Book: r.BookID, Revision: r.RevisionID, Binding: owner, File: r.FileID,
 		Source: t.body.Key, SourceVersion: t.body.Version, FileVersion: r.FileVersion, Digest: r.ContentDigest}
 	if json.Unmarshal(r.Coverage, &original) != nil || !ref.Matches(original) {
 		return nil, ErrConflict
 	}
 	// 仅重建修订关联，原件内容保持不变。
-	ref.Revision = t.row.ID
+	ref.Revision, ref.Binding = t.row.ID, t.Value.Owner.BindingID
 	raw, err := json.Marshal(ref)
 	if err != nil {
 		return nil, err
 	}
 	return t.Tx.HcmFileRef.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(t.row.ID).SetFileID(r.FileID).
 		SetFileVersion(r.FileVersion).SetSlotKey(r.SlotKey).SetContentDigest(r.ContentDigest).SetCoverage(raw), nil
+}
+
+// advanceDocket 已登记的原单撤回或退回时保留原审批终态，另开新修订。
+func (t *approvalTicket) advanceDocket() error {
+	if t.owners == nil {
+		return nil
+	}
+	row := t.owners.docket
+	stage := t.Value.State
+	switch stage {
+	case "RETURNED", "WITHDRAWN":
+		if t.row.FormKey != "entry" {
+			stage = "SUBMIT"
+		} else if stage == "WITHDRAWN" {
+			stage = "VERIFY"
+		}
+		if err := t.reopenDocket(); err != nil {
+			return err
+		}
+	case "APPROVED":
+		if t.row.FormKey == "entry" {
+			stage = "ARRIVAL"
+		}
+	}
+	return t.moveDocket(row, stage)
+}
+
+// moveDocket 条件更新防止锁内切错原稿或覆盖新经办。
+func (t *approvalTicket) moveDocket(row *ent.HcmPerDocket, stage string) error {
+	return t.Tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), d.OwnerEpoch(row.OwnerEpoch)).
+		SetRevisionID(t.row.ID).SetStage(stage).AddVersion(1).SetUpdatedAt(t.Now).Exec(t.ctx)
+}
+
+// reopenDocket 使用已核实的原经办身份建立后继，退回人不取得经办身份。
+func (t *approvalTicket) reopenDocket() error {
+	v := t.Value
+	next, err := flow.Decide(v, flow.Decision{Action: "REVISE", Actor: v.Owner, Authorized: true, Number: v.Number, ExpectedVersion: v.Version, Generation: v.Generation})
+	if err != nil {
+		return err
+	}
+	t.Value = next
+	return t.reviseEntry()
 }

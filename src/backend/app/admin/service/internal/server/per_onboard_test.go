@@ -19,6 +19,7 @@ func onboardFixture(t *testing.T, a *approvalEnv) object {
 	org := db.OrgUnit.Create().SetID(4001).SetTenantID(1).SetParentID(parent).SetCode("S1").SetName("一店").SetType("DIVISION").SaveX(ctx).ID
 	db.Position.Create().SetTenantID(1).SetOrgUnitID(org).SetCode("post1").SetName("合成店员").SetStatus("ON").ExecX(ctx)
 	start := onboardTree(t, a)
+	seedMatrix12(t, a, "co1")
 	db.HcmBookOrg.Create().SetTenantID(1).SetBookID(a.book.ID).SetOrgID(int64(org)).SetPurpose("PRIMARY").SetBusiness("HR").
 		SetValidFrom(start).SetEvidence("批准范围").ExecX(ctx)
 	// 企业批准的独立人员编号序列。

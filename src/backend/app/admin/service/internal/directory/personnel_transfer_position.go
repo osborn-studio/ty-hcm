@@ -51,5 +51,5 @@ func (x personnelImpact) positionDay(ctx context.Context, at time.Time) error {
 	if err != nil {
 		return ErrConflict
 	}
-	return x.check(ctx, day)
+	return CheckPersonnelChange(ctx, x.tx, PersonnelChange{Tenant: x.tenant, Units: x.units, Position: x.position, Day: day})
 }

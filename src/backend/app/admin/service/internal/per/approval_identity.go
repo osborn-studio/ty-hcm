@@ -16,6 +16,17 @@ const independentBusiness = "PER"
 // 再把剩余候选交 flow.Resolve 统一核对越店、有效期、授权、无人和歧义。不修改入参；核对未通过时仍返回
 // 过滤后的候选，便于调用方沿用固定流程的原因。
 func IndependentResolution(r flow.Resolution, aliases map[string]string) (flow.Resolution, error) {
+	out, err := IndependentCandidates(r, aliases)
+	if err != nil {
+		return flow.Resolution{}, err
+	}
+	// 原指派和组织流程仍要求唯一办理人。
+	_, err = flow.Resolve(out)
+	return out, err
+}
+
+// IndependentCandidates 在独立身份校验后保留全部候选，不在多人任务提前指定办理人。
+func IndependentCandidates(r flow.Resolution, aliases map[string]string) (flow.Resolution, error) {
 	// 人事之外的申请不能借本入口取得回避后的候选。
 	if r.BusinessCode != independentBusiness {
 		return flow.Resolution{}, flow.ErrInvalid
@@ -24,13 +35,7 @@ func IndependentResolution(r flow.Resolution, aliases map[string]string) (flow.R
 	if err := independentAliases(aliases); err != nil {
 		return flow.Resolution{}, err
 	}
-	out, err := independentCandidates(r, aliases)
-	if err != nil {
-		return flow.Resolution{}, err
-	}
-	// 其余核对全部留给固定流程，结果随过滤后的原样候选一并返回。
-	_, err = flow.Resolve(out)
-	return out, err
+	return independentCandidates(r, aliases)
 }
 
 // independentCandidates 另建候选切片，只保留双方都与经办、提交不是同一自然人的候选；委托双方同一人也滤去。

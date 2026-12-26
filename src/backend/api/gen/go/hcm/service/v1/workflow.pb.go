@@ -278,12 +278,14 @@ func (x *WorkChoice) GetBrand() string {
 
 // 规则维护与业务处理分权。
 type WorkRules struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Guard         int64                  `protobuf:"varint,1,opt,name=guard,proto3" json:"guard,omitempty"`
-	Rules         []*FixedRule           `protobuf:"bytes,2,rep,name=rules,proto3" json:"rules,omitempty"`
-	Scopes        []*WorkChoice          `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	People        []*WorkChoice          `protobuf:"bytes,4,rep,name=people,proto3" json:"people,omitempty"`
-	Roles         []*WorkChoice          `protobuf:"bytes,5,rep,name=roles,proto3" json:"roles,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Guard  int64                  `protobuf:"varint,1,opt,name=guard,proto3" json:"guard,omitempty"`
+	Rules  []*FixedRule           `protobuf:"bytes,2,rep,name=rules,proto3" json:"rules,omitempty"`
+	Scopes []*WorkChoice          `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	People []*WorkChoice          `protobuf:"bytes,4,rep,name=people,proto3" json:"people,omitempty"`
+	Roles  []*WorkChoice          `protobuf:"bytes,5,rep,name=roles,proto3" json:"roles,omitempty"`
+	// 人事规则按原类型和修订列出核对结果，不输出规则内容和办理人身份。
+	Reviews       []*PersonnelRuleReview `protobuf:"bytes,6,rep,name=reviews,proto3" json:"reviews,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -353,6 +355,122 @@ func (x *WorkRules) GetRoles() []*WorkChoice {
 	return nil
 }
 
+func (x *WorkRules) GetReviews() []*PersonnelRuleReview {
+	if x != nil {
+		return x.Reviews
+	}
+	return nil
+}
+
+// 固定审批原号和企业政策原号分别标识，旧规则没有双人核准记录。
+type PersonnelRuleReview struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RuleId        int64                  `protobuf:"varint,1,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"`
+	FormKey       string                 `protobuf:"bytes,2,opt,name=form_key,json=formKey,proto3" json:"form_key,omitempty"`
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Subtype       string                 `protobuf:"bytes,4,opt,name=subtype,proto3" json:"subtype,omitempty"`
+	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	PolicyId      int64                  `protobuf:"varint,6,opt,name=policy_id,json=policyId,proto3" json:"policy_id,omitempty"`
+	Revision      int64                  `protobuf:"varint,7,opt,name=revision,proto3" json:"revision,omitempty"`
+	From          string                 `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`
+	Until         string                 `protobuf:"bytes,9,opt,name=until,proto3" json:"until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PersonnelRuleReview) Reset() {
+	*x = PersonnelRuleReview{}
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelRuleReview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelRuleReview) ProtoMessage() {}
+
+func (x *PersonnelRuleReview) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelRuleReview.ProtoReflect.Descriptor instead.
+func (*PersonnelRuleReview) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *PersonnelRuleReview) GetRuleId() int64 {
+	if x != nil {
+		return x.RuleId
+	}
+	return 0
+}
+
+func (x *PersonnelRuleReview) GetFormKey() string {
+	if x != nil {
+		return x.FormKey
+	}
+	return ""
+}
+
+func (x *PersonnelRuleReview) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *PersonnelRuleReview) GetSubtype() string {
+	if x != nil {
+		return x.Subtype
+	}
+	return ""
+}
+
+func (x *PersonnelRuleReview) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *PersonnelRuleReview) GetPolicyId() int64 {
+	if x != nil {
+		return x.PolicyId
+	}
+	return 0
+}
+
+func (x *PersonnelRuleReview) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *PersonnelRuleReview) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *PersonnelRuleReview) GetUntil() string {
+	if x != nil {
+		return x.Until
+	}
+	return ""
+}
+
 // 保存新版本保留旧规则。
 type RuleChange struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -366,7 +484,7 @@ type RuleChange struct {
 
 func (x *RuleChange) Reset() {
 	*x = RuleChange{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -378,7 +496,7 @@ func (x *RuleChange) String() string {
 func (*RuleChange) ProtoMessage() {}
 
 func (x *RuleChange) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -391,7 +509,7 @@ func (x *RuleChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuleChange.ProtoReflect.Descriptor instead.
 func (*RuleChange) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RuleChange) GetRequestKey() string {
@@ -439,7 +557,7 @@ type WorkForm struct {
 
 func (x *WorkForm) Reset() {
 	*x = WorkForm{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -451,7 +569,7 @@ func (x *WorkForm) String() string {
 func (*WorkForm) ProtoMessage() {}
 
 func (x *WorkForm) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -464,7 +582,7 @@ func (x *WorkForm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkForm.ProtoReflect.Descriptor instead.
 func (*WorkForm) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *WorkForm) GetBusiness() string {
@@ -535,7 +653,7 @@ type WorkAction struct {
 
 func (x *WorkAction) Reset() {
 	*x = WorkAction{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -547,7 +665,7 @@ func (x *WorkAction) String() string {
 func (*WorkAction) ProtoMessage() {}
 
 func (x *WorkAction) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -560,7 +678,7 @@ func (x *WorkAction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkAction.ProtoReflect.Descriptor instead.
 func (*WorkAction) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WorkAction) GetAction() string {
@@ -648,7 +766,7 @@ type WorkPreview struct {
 
 func (x *WorkPreview) Reset() {
 	*x = WorkPreview{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +778,7 @@ func (x *WorkPreview) String() string {
 func (*WorkPreview) ProtoMessage() {}
 
 func (x *WorkPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +791,7 @@ func (x *WorkPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkPreview.ProtoReflect.Descriptor instead.
 func (*WorkPreview) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *WorkPreview) GetProof() string {
@@ -736,7 +854,7 @@ type WorkReceipt struct {
 
 func (x *WorkReceipt) Reset() {
 	*x = WorkReceipt{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -748,7 +866,7 @@ func (x *WorkReceipt) String() string {
 func (*WorkReceipt) ProtoMessage() {}
 
 func (x *WorkReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -761,7 +879,7 @@ func (x *WorkReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkReceipt.ProtoReflect.Descriptor instead.
 func (*WorkReceipt) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{8}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *WorkReceipt) GetCaseId() int64 {
@@ -840,7 +958,7 @@ type DeskQuery struct {
 
 func (x *DeskQuery) Reset() {
 	*x = DeskQuery{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[9]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -852,7 +970,7 @@ func (x *DeskQuery) String() string {
 func (*DeskQuery) ProtoMessage() {}
 
 func (x *DeskQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[9]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -865,7 +983,7 @@ func (x *DeskQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeskQuery.ProtoReflect.Descriptor instead.
 func (*DeskQuery) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{9}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeskQuery) GetTab() string {
@@ -925,7 +1043,7 @@ type WorkItem struct {
 
 func (x *WorkItem) Reset() {
 	*x = WorkItem{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[10]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -937,7 +1055,7 @@ func (x *WorkItem) String() string {
 func (*WorkItem) ProtoMessage() {}
 
 func (x *WorkItem) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[10]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -950,7 +1068,7 @@ func (x *WorkItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkItem.ProtoReflect.Descriptor instead.
 func (*WorkItem) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{10}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WorkItem) GetCaseId() int64 {
@@ -1115,7 +1233,7 @@ type WorkDesk struct {
 
 func (x *WorkDesk) Reset() {
 	*x = WorkDesk{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1127,7 +1245,7 @@ func (x *WorkDesk) String() string {
 func (*WorkDesk) ProtoMessage() {}
 
 func (x *WorkDesk) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1140,7 +1258,7 @@ func (x *WorkDesk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkDesk.ProtoReflect.Descriptor instead.
 func (*WorkDesk) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{11}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WorkDesk) GetBookId() string {
@@ -1246,7 +1364,7 @@ type WorkQuery struct {
 
 func (x *WorkQuery) Reset() {
 	*x = WorkQuery{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1258,7 +1376,7 @@ func (x *WorkQuery) String() string {
 func (*WorkQuery) ProtoMessage() {}
 
 func (x *WorkQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1271,7 +1389,7 @@ func (x *WorkQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkQuery.ProtoReflect.Descriptor instead.
 func (*WorkQuery) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{12}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *WorkQuery) GetCaseId() int64 {
@@ -1312,7 +1430,7 @@ type WorkDetail struct {
 
 func (x *WorkDetail) Reset() {
 	*x = WorkDetail{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[13]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1324,7 +1442,7 @@ func (x *WorkDetail) String() string {
 func (*WorkDetail) ProtoMessage() {}
 
 func (x *WorkDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[13]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1337,7 +1455,7 @@ func (x *WorkDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkDetail.ProtoReflect.Descriptor instead.
 func (*WorkDetail) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{13}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *WorkDetail) GetItem() *WorkItem {
@@ -1416,7 +1534,7 @@ type WorkTrace struct {
 
 func (x *WorkTrace) Reset() {
 	*x = WorkTrace{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[14]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1428,7 +1546,7 @@ func (x *WorkTrace) String() string {
 func (*WorkTrace) ProtoMessage() {}
 
 func (x *WorkTrace) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[14]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1441,7 +1559,7 @@ func (x *WorkTrace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkTrace.ProtoReflect.Descriptor instead.
 func (*WorkTrace) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{14}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *WorkTrace) GetId() int64 {
@@ -1531,7 +1649,7 @@ type WorkEvents struct {
 
 func (x *WorkEvents) Reset() {
 	*x = WorkEvents{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[15]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1543,7 +1661,7 @@ func (x *WorkEvents) String() string {
 func (*WorkEvents) ProtoMessage() {}
 
 func (x *WorkEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[15]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1556,7 +1674,7 @@ func (x *WorkEvents) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkEvents.ProtoReflect.Descriptor instead.
 func (*WorkEvents) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{15}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *WorkEvents) GetItems() []*WorkTrace {
@@ -1578,7 +1696,7 @@ type WorkFile struct {
 
 func (x *WorkFile) Reset() {
 	*x = WorkFile{}
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1590,7 +1708,7 @@ func (x *WorkFile) String() string {
 func (*WorkFile) ProtoMessage() {}
 
 func (x *WorkFile) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_workflow_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_workflow_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1603,7 +1721,7 @@ func (x *WorkFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkFile.ProtoReflect.Descriptor instead.
 func (*WorkFile) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{16}
+	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *WorkFile) GetFilename() string {
@@ -1655,13 +1773,24 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\x06org_id\x18\x04 \x01(\rR\x05orgId\x12\x12\n" +
 	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04code\x18\x06 \x01(\tR\x04code\x12\x14\n" +
-	"\x05brand\x18\a \x01(\tR\x05brand\"\xec\x01\n" +
+	"\x05brand\x18\a \x01(\tR\x05brand\"\xab\x02\n" +
 	"\tWorkRules\x12\x14\n" +
 	"\x05guard\x18\x01 \x01(\x03R\x05guard\x12/\n" +
 	"\x05rules\x18\x02 \x03(\v2\x19.hcm.service.v1.FixedRuleR\x05rules\x122\n" +
 	"\x06scopes\x18\x03 \x03(\v2\x1a.hcm.service.v1.WorkChoiceR\x06scopes\x122\n" +
 	"\x06people\x18\x04 \x03(\v2\x1a.hcm.service.v1.WorkChoiceR\x06people\x120\n" +
-	"\x05roles\x18\x05 \x03(\v2\x1a.hcm.service.v1.WorkChoiceR\x05roles\"\x8a\x01\n" +
+	"\x05roles\x18\x05 \x03(\v2\x1a.hcm.service.v1.WorkChoiceR\x05roles\x12=\n" +
+	"\areviews\x18\x06 \x03(\v2#.hcm.service.v1.PersonnelRuleReviewR\areviews\"\xf0\x01\n" +
+	"\x13PersonnelRuleReview\x12\x17\n" +
+	"\arule_id\x18\x01 \x01(\x03R\x06ruleId\x12\x19\n" +
+	"\bform_key\x18\x02 \x01(\tR\aformKey\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x18\n" +
+	"\asubtype\x18\x04 \x01(\tR\asubtype\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\x12\x1b\n" +
+	"\tpolicy_id\x18\x06 \x01(\x03R\bpolicyId\x12\x1a\n" +
+	"\brevision\x18\a \x01(\x03R\brevision\x12\x12\n" +
+	"\x04from\x18\b \x01(\tR\x04from\x12\x14\n" +
+	"\x05until\x18\t \x01(\tR\x05until\"\x8a\x01\n" +
 	"\n" +
 	"RuleChange\x12\x1f\n" +
 	"\vrequest_key\x18\x01 \x01(\tR\n" +
@@ -1808,26 +1937,27 @@ func file_hcm_service_v1_workflow_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_workflow_proto_rawDescData
 }
 
-var file_hcm_service_v1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_hcm_service_v1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_hcm_service_v1_workflow_proto_goTypes = []any{
-	(*FlowTarget)(nil),  // 0: hcm.service.v1.FlowTarget
-	(*FixedRule)(nil),   // 1: hcm.service.v1.FixedRule
-	(*WorkChoice)(nil),  // 2: hcm.service.v1.WorkChoice
-	(*WorkRules)(nil),   // 3: hcm.service.v1.WorkRules
-	(*RuleChange)(nil),  // 4: hcm.service.v1.RuleChange
-	(*WorkForm)(nil),    // 5: hcm.service.v1.WorkForm
-	(*WorkAction)(nil),  // 6: hcm.service.v1.WorkAction
-	(*WorkPreview)(nil), // 7: hcm.service.v1.WorkPreview
-	(*WorkReceipt)(nil), // 8: hcm.service.v1.WorkReceipt
-	(*DeskQuery)(nil),   // 9: hcm.service.v1.DeskQuery
-	(*WorkItem)(nil),    // 10: hcm.service.v1.WorkItem
-	(*WorkDesk)(nil),    // 11: hcm.service.v1.WorkDesk
-	(*WorkQuery)(nil),   // 12: hcm.service.v1.WorkQuery
-	(*WorkDetail)(nil),  // 13: hcm.service.v1.WorkDetail
-	(*WorkTrace)(nil),   // 14: hcm.service.v1.WorkTrace
-	(*WorkEvents)(nil),  // 15: hcm.service.v1.WorkEvents
-	(*WorkFile)(nil),    // 16: hcm.service.v1.WorkFile
-	(*OrgApproval)(nil), // 17: hcm.service.v1.OrgApproval
+	(*FlowTarget)(nil),          // 0: hcm.service.v1.FlowTarget
+	(*FixedRule)(nil),           // 1: hcm.service.v1.FixedRule
+	(*WorkChoice)(nil),          // 2: hcm.service.v1.WorkChoice
+	(*WorkRules)(nil),           // 3: hcm.service.v1.WorkRules
+	(*PersonnelRuleReview)(nil), // 4: hcm.service.v1.PersonnelRuleReview
+	(*RuleChange)(nil),          // 5: hcm.service.v1.RuleChange
+	(*WorkForm)(nil),            // 6: hcm.service.v1.WorkForm
+	(*WorkAction)(nil),          // 7: hcm.service.v1.WorkAction
+	(*WorkPreview)(nil),         // 8: hcm.service.v1.WorkPreview
+	(*WorkReceipt)(nil),         // 9: hcm.service.v1.WorkReceipt
+	(*DeskQuery)(nil),           // 10: hcm.service.v1.DeskQuery
+	(*WorkItem)(nil),            // 11: hcm.service.v1.WorkItem
+	(*WorkDesk)(nil),            // 12: hcm.service.v1.WorkDesk
+	(*WorkQuery)(nil),           // 13: hcm.service.v1.WorkQuery
+	(*WorkDetail)(nil),          // 14: hcm.service.v1.WorkDetail
+	(*WorkTrace)(nil),           // 15: hcm.service.v1.WorkTrace
+	(*WorkEvents)(nil),          // 16: hcm.service.v1.WorkEvents
+	(*WorkFile)(nil),            // 17: hcm.service.v1.WorkFile
+	(*OrgApproval)(nil),         // 18: hcm.service.v1.OrgApproval
 }
 var file_hcm_service_v1_workflow_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.FixedRule.nodes:type_name -> hcm.service.v1.FlowTarget
@@ -1835,22 +1965,23 @@ var file_hcm_service_v1_workflow_proto_depIdxs = []int32{
 	2,  // 2: hcm.service.v1.WorkRules.scopes:type_name -> hcm.service.v1.WorkChoice
 	2,  // 3: hcm.service.v1.WorkRules.people:type_name -> hcm.service.v1.WorkChoice
 	2,  // 4: hcm.service.v1.WorkRules.roles:type_name -> hcm.service.v1.WorkChoice
-	1,  // 5: hcm.service.v1.RuleChange.rule:type_name -> hcm.service.v1.FixedRule
-	17, // 6: hcm.service.v1.WorkForm.organization:type_name -> hcm.service.v1.OrgApproval
-	5,  // 7: hcm.service.v1.WorkAction.form:type_name -> hcm.service.v1.WorkForm
-	2,  // 8: hcm.service.v1.WorkDesk.forms:type_name -> hcm.service.v1.WorkChoice
-	10, // 9: hcm.service.v1.WorkDesk.items:type_name -> hcm.service.v1.WorkItem
-	2,  // 10: hcm.service.v1.WorkDesk.evidence:type_name -> hcm.service.v1.WorkChoice
-	2,  // 11: hcm.service.v1.WorkDesk.parents:type_name -> hcm.service.v1.WorkChoice
-	10, // 12: hcm.service.v1.WorkDetail.item:type_name -> hcm.service.v1.WorkItem
-	5,  // 13: hcm.service.v1.WorkDetail.form:type_name -> hcm.service.v1.WorkForm
-	10, // 14: hcm.service.v1.WorkDetail.history:type_name -> hcm.service.v1.WorkItem
-	14, // 15: hcm.service.v1.WorkEvents.items:type_name -> hcm.service.v1.WorkTrace
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	4,  // 5: hcm.service.v1.WorkRules.reviews:type_name -> hcm.service.v1.PersonnelRuleReview
+	1,  // 6: hcm.service.v1.RuleChange.rule:type_name -> hcm.service.v1.FixedRule
+	18, // 7: hcm.service.v1.WorkForm.organization:type_name -> hcm.service.v1.OrgApproval
+	6,  // 8: hcm.service.v1.WorkAction.form:type_name -> hcm.service.v1.WorkForm
+	2,  // 9: hcm.service.v1.WorkDesk.forms:type_name -> hcm.service.v1.WorkChoice
+	11, // 10: hcm.service.v1.WorkDesk.items:type_name -> hcm.service.v1.WorkItem
+	2,  // 11: hcm.service.v1.WorkDesk.evidence:type_name -> hcm.service.v1.WorkChoice
+	2,  // 12: hcm.service.v1.WorkDesk.parents:type_name -> hcm.service.v1.WorkChoice
+	11, // 13: hcm.service.v1.WorkDetail.item:type_name -> hcm.service.v1.WorkItem
+	6,  // 14: hcm.service.v1.WorkDetail.form:type_name -> hcm.service.v1.WorkForm
+	11, // 15: hcm.service.v1.WorkDetail.history:type_name -> hcm.service.v1.WorkItem
+	15, // 16: hcm.service.v1.WorkEvents.items:type_name -> hcm.service.v1.WorkTrace
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_workflow_proto_init() }
@@ -1865,7 +1996,7 @@ func file_hcm_service_v1_workflow_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_workflow_proto_rawDesc), len(file_hcm_service_v1_workflow_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

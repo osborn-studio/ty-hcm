@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"io"
 )
@@ -46,7 +47,7 @@ func policySignature(row *ent.HcmPerPolicy) string {
 
 // CurrentImportRule 只核原版，后续新签认的规则不能追认旧批。
 func (q Lookup) CurrentImportRule(ctx context.Context, db *ent.Client, approved string) (bool, error) {
-	row, err := q.policy(ctx, db, "TEMPLATE", q.Key)
+	row, err := q.approvedPolicy(ctx, db, policyScope{q.Tenant, "TEMPLATE", q.Key}, p.StateIn("LEGACY", "CONFIRMED"))
 	if errors.Is(err, roles.ErrNotFound) || errors.Is(err, roles.ErrConflict) || ent.IsNotSingular(err) {
 		return false, nil
 	}

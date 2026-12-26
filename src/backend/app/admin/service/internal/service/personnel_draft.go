@@ -49,7 +49,11 @@ func (s *Platform) personnelDraft(ctx context.Context, in *api.PersonnelDraftReq
 	if !draftBody(ctx, in) || !validDraftInput(in, action) {
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
-	return draftResult((directory.SelfAccess{Store: s.roles, User: a}).Draft(ctx, action, in))
+	access := directory.SelfAccess{Store: s.roles, User: a}
+	if s.legacyDisabled && action != "READ" && action != "VOID" {
+		return nil, disabledAfter(access.LegacyDraftAccess(ctx, in, action))
+	}
+	return draftResult(access.Draft(ctx, action, in))
 }
 
 // draftResult 对外统一业务原因和跟踪号。

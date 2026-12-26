@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -13,25 +14,30 @@ import (
 
 // Workflow 对应一次当前登录的流程请求。
 type Workflow struct {
-	Endpoint string         // 后端固定接口名
-	User     identity.Actor // 原登录与选账代次
-	Editor   UserEditor     // 配置权限复验和 Holo 操作入口
+	ApprovalViews ApprovalViews     // 本次真实审批的必看件核对，不从请求体取值。
+	LegacyClosing func(string) bool // 由服务层设置，仅在锁内认定为旧审批时限制动作。
+	Endpoint      string            // 后端固定接口名
+	User          identity.Actor    // 原登录与选账代次
+	Editor        UserEditor        // 配置权限复验和 Holo 操作入口
 }
 
 // workSession 所有候选人和个人权限均取自同一事务。
 type workSession struct {
-	subject     identity.Actor // 已登录的目录身份
-	leaderCodes []string       // 只供已核验的负责人调整使用
+	approvalViews ApprovalViews     // 沿用同笔企业锁与事务。
+	command       *perstore.Command // 仅已接入人事受理保护的命令使用。
+	subject       identity.Actor    // 已登录的目录身份
+	leaderCodes   []string          // 只供已核验的负责人调整使用
 	roles.Editor
-	delegates     []flow.Delegation     // 真实已批委托
-	delegationIDs map[string]int64      // 委托原件索引
-	files         map[string]workFile   // 已核准材料
-	history       orgHistory            // 同一账套组织基线
-	ctx           context.Context       // 只在当前事务中使用
-	team          scopeproof.Team       // 当前企业有效身份和权限
-	me            *scopeproof.Colleague // 本人核实身份，可为空
-	config        bool                  // 本次核准配置资格
-	rules         []*workRule           // 已发布版本
+	delegates          []flow.Delegation     // 真实已批委托
+	delegationIDs      map[string]int64      // 委托原件索引
+	delegationVersions map[int64]int64       // 人事按真实委托版本区分来源。
+	files              map[string]workFile   // 已核准材料
+	history            orgHistory            // 同一账套组织基线
+	ctx                context.Context       // 只在当前事务中使用
+	team               scopeproof.Team       // 当前企业有效身份和权限
+	me                 *scopeproof.Colleague // 本人核实身份，可为空
+	config             bool                  // 本次核准配置资格
+	rules              []*workRule           // 已发布版本
 }
 
 // run 规则配置复用全企业管理资格，业务访问另行授权。
@@ -58,8 +64,9 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 	return err
 }
 
-// begin 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
-func (x *workSession) begin(w Workflow, config bool) error {
+// loadWorkTeam 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
+func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
+	x.approvalViews = w.ApprovalViews
 	db, a := x.Tx.Client(), x.Actor
 	if err := identity.RecheckBook(x.ctx, db, w.User); err != nil {
 		return ErrForbidden
@@ -73,10 +80,18 @@ func (x *workSession) begin(w Workflow, config bool) error {
 		return err
 	}
 	x.me = x.team.Members[a.MembershipID]
-	if err = x.loadTree(); err != nil {
+	return nil
+}
+
+// begin 仅需办理流程时再读取流程树与批准规则。
+func (x *workSession) begin(w Workflow, config bool) error {
+	if err := x.loadWorkTeam(w, config); err != nil {
 		return err
 	}
-	if err = x.loadRules(); err != nil {
+	if err := x.loadTree(); err != nil {
+		return err
+	}
+	if err := x.loadRules(); err != nil {
 		return err
 	}
 	return x.sources()
