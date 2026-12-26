@@ -34,6 +34,9 @@ func (x personnelImpact) check(ctx context.Context, day string) error {
 	if err = orgInUse(q.Exist(ctx)); err != nil {
 		return err
 	}
+	if err = x.scheduled(ctx, at); err != nil {
+		return err
+	}
 	return x.promises(ctx)
 }
 

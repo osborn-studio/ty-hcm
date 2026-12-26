@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // applyProof 对同一键的多个有效版本拒绝取任意一个。
@@ -19,7 +20,7 @@ func (x *importSession) proofs(groups []perfile.Group) (applyProof, error) {
 	}
 	day := x.validToday()
 	rows, err := x.Tx.HcmPerPolicy.Query().Where(hcmperpolicy.TenantID(x.access.q.Tenant),
-		hcmperpolicy.Kind("APPROVAL"), hcmperpolicy.StateIn("LEGACY", "CONFIRMED"), hcmperpolicy.PolicyKeyIn(keys...), hcmperpolicy.ValidFromLTE(day),
+		hcmperpolicy.Kind("APPROVAL"), perstore.PolicyForUse(), hcmperpolicy.PolicyKeyIn(keys...), hcmperpolicy.ValidFromLTE(day),
 		// 企业内匹配的批准依据必须仍在有效期内。
 		hcmperpolicy.Or(hcmperpolicy.ValidUntilIsNil(), hcmperpolicy.ValidUntilGT(day))).ForShare().All(x.ctx)
 	if err != nil {
