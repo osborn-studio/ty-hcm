@@ -17,15 +17,17 @@ import (
 
 // personnelTaskPool 在同一事务中读取和比较可竞争来源。按节点保存首代与重查的完整来源。
 type personnelTaskPool struct {
-	docket  *ent.HcmPerDocket               // 原单的当前修订和员工。
-	plan    *flow.PersonnelPool             // 交由平台 Decide 的同一组事实。
-	routes  [][]poolAssignment              // 按冻结步号排列的候选来源。
-	stored  map[int64][]*ent.HcmPerTaskPool // 原修订内各代已派发的全部来源。
-	task    *ent.HcmTask                    // 当前锁定的单步任务。
-	current flow.Resolution                 // 由真实步骤得到的核验范围。
-	chosen  *poolAssignment                 // 本人待办内固定到一条仍有资格的来源。
-	live    bool                            // 原池还有人能办。
-	fresh   bool                            // 按原规则可派新代。
+	excluded map[string]bool                 // 员工、经办和提出人含历史绑定及其代理双方。
+	replay   *ent.HcmTask                    // 已受理回查定位到原步骤，不按同一代号猜测。
+	docket   *ent.HcmPerDocket               // 原单的当前修订和员工。
+	plan     *flow.PersonnelPool             // 交由平台 Decide 的同一组事实。
+	routes   [][]poolAssignment              // 按冻结步号排列的候选来源。
+	stored   map[int64][]*ent.HcmPerTaskPool // 原修订内各代已派发的全部来源。
+	task     *ent.HcmTask                    // 当前锁定的单步任务。
+	current  flow.Resolution                 // 由真实步骤得到的核验范围。
+	chosen   *poolAssignment                 // 本人待办内固定到一条仍有资格的来源。
+	live     bool                            // 原池还有人能办。
+	fresh    bool                            // 按原规则可派新代。
 }
 
 // poolAssignment 保留一条可独立重查的授权，按池行唯一标识。
@@ -52,6 +54,11 @@ func (x *workSession) attachPools(all []*approvalTicket) error {
 	// 既有单人受理按原规则完成，不因新增登记而改派。
 	for _, row := range rows {
 		if err = tickets[row.CaseID].bindPool(row); err != nil {
+			return err
+		}
+	}
+	if len(rows) > 0 {
+		if err = x.poolHistory(rows, tickets); err != nil {
 			return err
 		}
 	}
@@ -121,12 +128,17 @@ func (t *approvalTicket) poolAssignments(step int32, r flow.Resolution, n flow.N
 	var rows []poolAssignment
 	// 每份授权均保留自身编号和范围。
 	for _, c := range r.Candidates {
+		if t.pool.excluded[c.Assignee.PersonKey] || t.pool.excluded[c.Principal.PersonKey] {
+			continue
+		}
 		m := t.team.Members[c.Assignee.MemberID]
 		for _, row := range t.poolGrants(m, n) {
-			source := flow.PoolSource{Candidate: c, Key: poolSourceKey(row), Generation: 1}
-			s := poolAssignment{PoolSource: source, Basis: orgDigest(t.fixed.row.ID, n, c, row)}
+			s := t.poolSource(n, c, row)
 			if t.pool.include(step, &s) {
 				rows = append(rows, s)
+			}
+			if c.Delegation != nil {
+				break
 			}
 		}
 	}
@@ -181,7 +193,7 @@ func (t *approvalTicket) poolMove(c flow.Decision) (per.ApprovalMove, error) {
 	// 同一张原单的预览绑定规则、修订、登记版与实际来源。
 	move, err := per.MoveApproval(t.Value, c, valueOf(t.seat.Reserve))
 	// 经办人有送审资格但候选缺必看资料，返回配置冲突。
-	if c.Action == "SUBMIT" && err == flow.ErrForbidden {
+	if c.Action == "SUBMIT" && (err == flow.ErrForbidden || err == flow.ErrNoApprover) {
 		return per.ApprovalMove{}, ErrConflict
 	}
 	if err != nil {

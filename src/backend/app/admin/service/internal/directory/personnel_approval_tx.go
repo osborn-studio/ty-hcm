@@ -60,6 +60,9 @@ func (t *approvalTicket) approvalActor(q *api.PersonnelApprovalAction) (string, 
 	if q.Action != "APPROVE" && q.Action != "RETURN" {
 		return key, nil
 	}
+	if t.pool != nil {
+		return t.poolActor(q, key)
+	}
 	for _, row := range t.tasks {
 		if row.Generation != q.Generation || valueOf(row.AssigneeBindingID) != t.me.BindingID || row.DelegationID == nil {
 			continue

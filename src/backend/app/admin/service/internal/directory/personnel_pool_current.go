@@ -139,7 +139,7 @@ func (t *approvalTicket) canHandlePool(action string, node flow.Node) bool {
 		return p.live && p.chosen != nil && (action != "RETURN" || t.permit(t.me, "return", node.Code, "PENDING"))
 	}
 	// 旧池还有人时不能无理由换人。
-	if p.live || !t.independentHandler(workActor(t.me)) {
+	if p.live || p.excluded[t.me.Person] || !t.independentHandler(workActor(t.me)) {
 		return false
 	}
 	if action == "EXCEPTION_RETURN" {
