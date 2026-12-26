@@ -87,6 +87,10 @@ func (r UploadRepo) reserve(ctx context.Context, q UploadPart) (*ent.HcmPerPart,
 		return nil, err
 	}
 	defer cleanup.Finish(tx.Rollback)
+	// 与旧版退钥互斥，登记后缺少可验密文的待存块也会阻止退钥。
+	if keyFence(ctx, tx, q.Plan.Tenant, false) != nil {
+		return nil, errSecret
+	}
 	// 已提交占位才允许读取请求体。
 	row, err := q.claim(ctx, tx)
 	if err != nil {

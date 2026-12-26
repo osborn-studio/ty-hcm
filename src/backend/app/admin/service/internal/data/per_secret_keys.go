@@ -18,10 +18,11 @@ type SecretKey struct {
 
 // SecretKeys 按企业装载，最高已核版本新写，其余仅供回读。
 type SecretKeys struct {
-	mu       sync.RWMutex                            // 退役与验读互斥
-	tenant   int64                                   // 唯一所属企业
-	versions map[string]map[int32]*envelope.Envelope // 用途内各可读版本
-	active   map[string]int32                        // 各用途写入版本
+	retirement sync.Mutex                              // 同一密钥簿串行核对和卸载，防止重复请求库外设施
+	mu         sync.RWMutex                            // 退役与验读互斥
+	tenant     int64                                   // 唯一所属企业
+	versions   map[string]map[int32]*envelope.Envelope // 用途内各可读版本
+	active     map[string]int32                        // 各用途写入版本
 }
 
 // sealedValue 不向接口、快照和日志暴露内容。
@@ -36,7 +37,7 @@ var errSecret = errors.New("资料核验未通过，拒绝使用")
 // itemCode 限制可登记的业务用途和证件种类。
 var itemCode = regexp.MustCompile("^[A-Z][A-Z0-9_]{0,23}$")
 
-// NewSecretKeys 只接受同企业同匹配键的完整、独立的加密登记，不留原始配置。
+// NewSecretKeys 只接受同企业同匹配键的独立登记。调用方持有输入，使用完必须 clear(rows)。
 func NewSecretKeys(rows []SecretKey) (*SecretKeys, error) {
 	// 未提供外部登记时关闭读写。
 	if len(rows) == 0 {
@@ -45,6 +46,7 @@ func NewSecretKeys(rows []SecretKey) (*SecretKeys, error) {
 	first := rows[0].Keys
 	k := &SecretKeys{tenant: first.Tenant, versions: make(map[string]map[int32]*envelope.Envelope), active: make(map[string]int32)}
 	seen := make(map[[32]byte]bool)
+	defer clear(seen)
 	// 每个用途、版本分别核对，任一错误都不返回残缺登记簿。
 	for _, r := range rows {
 		v := r.Keys

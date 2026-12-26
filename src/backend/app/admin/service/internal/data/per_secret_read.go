@@ -38,8 +38,7 @@ func (r SecretRepo) Read(ctx context.Context, q SecretRead) ([]byte, error) {
 	body, err := r.read(ctx, q)
 	// 只记白名单结果，拒绝记录失败和任何内部错误。
 	if err != nil {
-		_ = perlog.Record(ctx, "REFUSED", errSecret)
-		return nil, errSecret
+		return nil, secretFailure(ctx, err)
 	}
 	if perlog.Record(ctx, "OK", nil) != nil {
 		clear(body)
@@ -50,22 +49,29 @@ func (r SecretRepo) Read(ctx context.Context, q SecretRead) ([]byte, error) {
 
 // read 由业务授权方先锁定当前身份与业务对象，再锁资料。
 func (r SecretRepo) read(ctx context.Context, q SecretRead) ([]byte, error) {
-	if r.DB == nil || r.Authorize == nil || q.Purpose != "DETAIL" || q.User <= 0 || q.Binding <= 0 || q.Book <= 0 || q.Scope == "" {
+	if r.DB == nil || r.Keys == nil {
+		return nil, errSecretFault
+	}
+	if r.Authorize == nil || q.Purpose != "DETAIL" || q.User <= 0 || q.Binding <= 0 || q.Book <= 0 || q.Scope == "" {
 		return nil, errSecret
 	}
 	tx, err := r.DB.Tx(ctx)
 	if err != nil {
-		return nil, errSecret
+		return nil, err
 	}
 	defer cleanup.Finish(tx.Rollback)
-	// 旧凭据不可代替实时判定。
+	return r.authorizedRead(ctx, tx, q)
+}
+
+// authorizedRead 旧凭据不可代替实时判定。
+func (r SecretRepo) authorizedRead(ctx context.Context, tx *ent.Tx, q SecretRead) ([]byte, error) {
 	scope, err := r.Authorize(ctx, tx, q)
 	if err != nil || !digestCode.MatchString(scope) {
-		return nil, errSecret
+		return nil, secretDenied(err)
 	}
 	row, err := q.Ref.lock(ctx, tx)
 	if err != nil {
-		return nil, errSecret
+		return nil, err
 	}
 	return r.deliver(ctx, tx, delivery{request: q, row: row, scope: scope})
 }
@@ -87,16 +93,35 @@ type delivery struct {
 // deliver 先复核左闭右开期限，查阅持久化失败即擦除内存。
 func (r SecretRepo) deliver(ctx context.Context, tx *ent.Tx, d delivery) ([]byte, error) {
 	use, err := d.request.lockUse(ctx, tx)
-	if err != nil || !usable(use) {
+	if err != nil {
+		return nil, err
+	}
+	if !usable(use) {
 		return nil, errSecret
 	}
 	body, err := r.Keys.verify(d.row)
-	// 提交跨过期限也不能返回原文。
-	if err != nil || d.grant(ctx, tx) != nil || tx.Commit() != nil || !usable(use) {
-		clear(body)
+	if err != nil {
+		return nil, errSecretFault
+	}
+	return d.commit(ctx, tx, use, body)
+}
+
+// commit 一旦交付中断、超时、提交失败或异常退出，清除未交出的正文。
+func (d delivery) commit(ctx context.Context, tx *ent.Tx, use *ent.HcmPerRetention, body []byte) ([]byte, error) {
+	defer func() { clear(body) }()
+	if err := d.grant(ctx, tx); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	// 可信提交后仍须复核截止和取消。
+	if ctx.Err() != nil || !usable(use) {
 		return nil, errSecret
 	}
-	return body, nil
+	out := body
+	body = nil
+	return out, nil
 }
 
 // lockUse 查阅和识别采纳都须复核资料未封闭。

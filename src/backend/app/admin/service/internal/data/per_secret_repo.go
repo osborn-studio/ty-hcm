@@ -32,7 +32,7 @@ type SecretUse struct {
 	Due     *time.Time // 有保留截止的用途必须指定
 }
 
-// SecretWrite 敏感入参只在受控事务内短暂存在。
+// SecretWrite 敏感入参只在受控事务内短暂存在。ID 的 Plain 必须是已按种类规范化的完整号码，禁止结构化载荷。
 type SecretWrite struct {
 	Use   SecretUse // 核准用途
 	Item  string    // 资料类别
@@ -40,13 +40,13 @@ type SecretWrite struct {
 	Plain []byte    `json:"-"` // 调用者负责用完清除
 }
 
-// SecretRef 仅在受控快照中保存，密钥版本独立于资料修订。
+// SecretRef 带当前行版本，仅用于本次事务。冻结快照使用 Freeze 保存不变定位。
 type SecretRef struct {
-	Tenant  int64  `json:"tenant,string"`  // 企业
-	ID      int64  `json:"id,string"`      // 密文行
-	UID     string `json:"uid"`            // 不变编号
-	Item    string `json:"item"`           // 资料用途
-	Version int64  `json:"version,string"` // 期望行版本
+	Tenant  int64  `json:"tenant,string"` // 企业
+	ID      int64  `json:"id,string"`     // 密文行
+	UID     string `json:"uid"`           // 不变编号
+	Item    string `json:"item"`          // 资料用途
+	Version int64  `json:"-"`             // 期望行版本
 }
 
 // sumText 仅对密文或有独立核对要求的文件做摘要。
@@ -66,6 +66,9 @@ func (r SecretRepo) Write(ctx context.Context, tx *ent.Tx, w SecretWrite) (Secre
 	now := time.Now().UTC()
 	// 只接受合法用途，禁止为非证件资料生成证件标记。
 	if tx == nil || !w.Use.valid(now) || (w.Item == "ID") != (w.Kind != "") {
+		return SecretRef{}, errSecret
+	}
+	if r.Keys == nil || r.Keys.tenant != w.Use.Tenant || keyFence(ctx, tx, w.Use.Tenant, false) != nil {
 		return SecretRef{}, errSecret
 	}
 	v, err := r.Keys.seal(envelope.SecretRef{Tenant: w.Use.Tenant, UID: rand.Text(), Item: w.Item}, w.Plain)
