@@ -2,6 +2,7 @@
 package per
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -131,13 +132,52 @@ func TestPER0049Feedback(t *testing.T) {
 	f := lockFacts()
 	f.Result = "APPLIED"
 	d, err := m.Decide(f, a)
-	if err != nil || d.Action != "READ" || d.ReleaseRevision != 0 {
-		t.Fatal("查实成功仍重复处理", d.Action, err)
+	if err != nil || d.Action != "READ" || d.State != "APPLIED" || d.ReleaseRevision != 0 {
+		t.Fatal("查实成功未回读生效终态", d, err)
 	}
 	// 只有锁期和原段自然到期由本规则处置。
 	m = blockedMove(t, pendingMove(), lockFacts(), 3)
 	m.Block = MoveBlock{Issue: "PER_DEPENDENCY"}
 	refuseMove(t, m, moveFacts(), termination(m))
+}
+
+// TestPER0049CancelWon 双人取消先成功，仍持待生效快照的确认请求只能回读。
+func TestPER0049CancelWon(t *testing.T) {
+	m, cancel := cancelRequest(t, pendingMove())
+	checkConcurrentClose(t, m, moveFacts(), cancel)
+}
+
+// TestPER0049TerminationWon 独立终止先成功，本地尚为受阻时也不能再次释放。
+func TestPER0049TerminationWon(t *testing.T) {
+	f := lockFacts()
+	m := blockedMove(t, pendingMove(), f, 3)
+	checkConcurrentClose(t, m, f, termination(m))
+}
+
+// checkConcurrentClose 用另一请求实际办成的结果回查，故意保留旧请求的本地前态。
+func checkConcurrentClose(t *testing.T, m MoveCase, f MoveFacts, first MoveAction) {
+	t.Helper()
+	closed, err := m.Decide(f, first)
+	if err != nil || closed.Action != first.Action || closed.State != "TERMINATED" || closed.ReleaseRevision != m.Current.Revision {
+		t.Fatal("先办请求未关闭原修订", closed, err)
+	}
+	// 回读只给终态，不夹带退额、作废或其他写入信号。
+	f.Result = closed.State
+	got, err := m.Decide(f, moveAction(m, "past", "CONFIRM"))
+	if err != nil || !reflect.DeepEqual(got, MoveDecision{Action: "READ", State: "TERMINATED"}) {
+		t.Fatal("未回读并发关闭终态", got, err)
+	}
+}
+
+// TestPER0049UnverifiedTermination 未核实的关闭结果不能改变当前状态，仍须查原指令。
+func TestPER0049UnverifiedTermination(t *testing.T) {
+	m, cancel := cancelRequest(t, pendingMove())
+	f := moveFacts()
+	f.Result, f.Verified = "TERMINATED", false
+	got, err := m.Decide(f, cancel)
+	if err != nil || !reflect.DeepEqual(got, MoveDecision{Action: "QUERY", State: "READY"}) {
+		t.Fatal("误认未核实的终态", got, err)
+	}
 }
 
 // TestPER0049SecondLost 有效第二人签署后至提交前失权，作废原请求，未绑定的冒名操作不得作废合法请求。

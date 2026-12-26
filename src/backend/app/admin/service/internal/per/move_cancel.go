@@ -90,18 +90,26 @@ func (m MoveCase) Decide(f MoveFacts, a MoveAction) (MoveDecision, error) {
 	if !m.valid() {
 		return MoveDecision{}, orgfacts.ErrInvalid
 	}
-	k := m.Current
-	if k.State == "TERMINATED" || k.State == "APPLIED" || f.Verified && f.Result == "APPLIED" {
-		return MoveDecision{Action: "READ", State: k.State}, nil
+	// 并发办理结果可能先于本地执行状态更新，查实后只回读该终态。
+	if f.Verified && isMoveTerminal(f.Result) {
+		return MoveDecision{Action: "READ", State: f.Result}, nil
+	}
+	if isMoveTerminal(m.Current.State) {
+		return MoveDecision{Action: "READ", State: m.Current.State}, nil
 	}
 	// 查证永远先于抢取消、确认或处置权。
-	if k.State == "CHECKING" || !f.Verified || !f.Sealed || f.Result != "NOT_APPLIED" {
-		return MoveDecision{Action: "QUERY", State: k.State}, nil
+	if m.Current.State == "CHECKING" || !f.Verified || !f.Sealed || f.Result != "NOT_APPLIED" {
+		return MoveDecision{Action: "QUERY", State: m.Current.State}, nil
 	}
-	if k != a.Expected {
+	if m.Current != a.Expected {
 		return MoveDecision{}, orgfacts.ErrConflict
 	}
 	return m.transition(f, a)
+}
+
+// isMoveTerminal 已生效、已取消或已独立终止的异动不再产生释放动作。
+func isMoveTerminal(state string) bool {
+	return state == "APPLIED" || state == "TERMINATED"
 }
 
 // valid 只认异动，不给入职、离职或审批受阻套用取消。
