@@ -11,6 +11,13 @@ import (
 	"time"
 )
 
+// seededReviewProof 既有轻量夹具同样建立同修订、同人的合成凭据行。
+func seededReviewProof(ctx context.Context, c *ent.Client, rev int64, k ReviewClaim) {
+	c.HcmPerEvidence.Create().SetID(k.Proof).SetTenantID(1).SetBookID(k.Book).SetRevisionID(rev).SetCommandID(1).
+		SetMemberID(k.Member).SetBindingID(k.Binding).SetActorKey(k.Actor).SetEventKey("proof-" + k.Actor).SetEdition(1).
+		SetBasis([]byte("{}")).SetDigest(strings.Repeat("d", 64)).ExecX(ctx)
+}
+
 // cardCommand 构造第一版在用卡、后一版密文和独立待核修订。
 func cardCommand(t *testing.T, ctx context.Context, c *ent.Client) CardCommand {
 	in := profileChange(ctx, c, "CARD")
@@ -24,8 +31,10 @@ func cardCommand(t *testing.T, ctx context.Context, c *ent.Client) CardCommand {
 	row := c.HcmPerReview.Create().SetTenantID(in.Tenant).SetBookID(5).SetRevisionID(next).SetKind("CARD").SetObjectKey("card").
 		SetGeneration(1).SetState("PENDING").SetBasisDigest(strings.Repeat("b", 64)).SetCommandID(1).SetMemberID(7).SetBindingID(8).SetActorKey("handler").SaveX(ctx)
 	require.Nil(t, c.HcmPerProfile.Query().OnlyX(ctx).ActiveUntil)
-	return CardCommand{Adoption: in, Claim: ReviewClaim{ID: row.ID, Book: row.BookID, Expected: row.Version, Generation: 1, Basis: row.BasisDigest,
-		Proof: 41, Member: 11, Binding: 12, Actor: "checker"}}
+	k := ReviewClaim{ID: row.ID, Book: row.BookID, Expected: row.Version, Generation: 1, Basis: row.BasisDigest,
+		Proof: 41, Member: 11, Binding: 12, Actor: "checker"}
+	seededReviewProof(ctx, c, next, k)
+	return CardCommand{Adoption: in, Claim: k}
 }
 
 // confirmTx 在单独事务提交，失败回滚整笔核对。
@@ -77,6 +86,21 @@ func TestPER0027AfterPass(t *testing.T) {
 	require.Equal(t, "checker", *after.CheckActorKey)
 	require.Equal(t, before.Version, after.Version)
 	require.Equal(t, 2, c.HcmPerProfile.Query().CountX(ctx))
+}
+
+// TestPER0027ProofGuard 不得拿原查看人凭据改用另一身份或委托人。
+func TestPER0027ProofGuard(t *testing.T) {
+	ctx, c := entryDB(t)
+	in := cardCommand(t, ctx, c)
+	for _, edit := range []func(*ReviewClaim){
+		func(k *ReviewClaim) { k.Actor = "different" }, func(k *ReviewClaim) { k.Principal = "principal" },
+		func(k *ReviewClaim) { k.Binding++ }, func(k *ReviewClaim) { k.Member++ }, func(k *ReviewClaim) { k.Proof++ },
+	} {
+		bad := in
+		edit(&bad.Claim)
+		require.ErrorIs(t, confirmTx(ctx, c, bad), roles.ErrConflict)
+	}
+	require.Equal(t, "PENDING", c.HcmPerReview.Query().OnlyX(ctx).State)
 }
 
 // TestPER0027Guard 错代、经办代理自核或现值变化，旧卡与待核记录都保持原状。

@@ -34,6 +34,10 @@ func ConfirmCard(ctx context.Context, tx *ent.Tx, in CardCommand) error {
 	if tx == nil || a.Field != "CARD" || !a.valid() || !k.valid() {
 		return roles.ErrInvalid
 	}
+	proof := reviewProofScope{tenant: a.Tenant, book: k.Book, revision: *a.Revision, member: k.Member, binding: k.Binding, actor: k.Actor, principal: k.Principal}
+	if err := proof.verify(ctx, tx, k.Proof); err != nil {
+		return err
+	}
 	// 当前代次只有一个胜者，只有其写入的核对意见可以保留。
 	update := tx.HcmPerReview.Update().Where(r.TenantID(a.Tenant), r.BookID(k.Book), r.ID(k.ID),
 		r.Version(k.Expected), r.Generation(k.Generation), r.RevisionID(*a.Revision), r.Kind("CARD"),
