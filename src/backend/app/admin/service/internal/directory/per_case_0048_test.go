@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
@@ -24,11 +25,17 @@ func companyMove() (MoveGuard, CompanyTransfer) {
 	m.Target.Company, m.Target.Job, m.Target.Terms, m.Target.Period.From = "乙", 99, pay.Next.Terms, g.Ref.Day
 	m.Pay, m.Route = &pay, moveApproval(g, m.Target, true)
 	old := &ent.HcmPerEmployment{ID: g.Ref.Job, TenantID: 1, PersonID: 9, EmployerKey: "甲", EmploymentNo: "00009", ValidFrom: payrollTime(m.Original.Period.From)}
-	target := TransferWork{Job: 99, Person: 9, Company: "乙", Employment: "00010", Period: orgfacts.Period{From: g.Ref.Day}, Status: "REGULAR", Relation: "全职"}
+	target := TransferWork{Job: 99, Person: 9, Company: "乙", Employment: "00010", Period: orgfacts.Period{From: g.Ref.Day}, Status: "REGULAR", Relation: "FULL_TIME"}
 	return g, CompanyTransfer{Jobs: []*ent.HcmPerEmployment{old}, Target: target, Main: m, Complete: true,
+		Clock: TransferClock{At: payrollTime(g.Today), Source: "UTC", Target: "Asia/Shanghai"}, KnownRelation: knownForTest,
 		Side: func(MoveRef, string) error { return nil }, Number: func(ref MoveRef) (TransferNumber, error) {
 			return TransferNumber{Ref: ref, Action: "RESERVED", HoldID: 601}, nil
 		}}
+}
+
+// knownForTest 仅为 0046 注入合成核准定义，业务代码不复制类型清单。
+func knownForTest(kind string) bool {
+	return slices.Contains([]string{"LABOR", "PART_TIME", "INTERN", "FULL_TIME"}, kind)
 }
 
 // sidePost 只生成原工作附属段，免占不伪造单位。
@@ -65,7 +72,7 @@ func checkTransferOutput(t *testing.T, x CompanyTransfer, got TransferPlan, g Mo
 	if got.RevokeJob != g.Ref.Job || got.Primary.Last != "2028-02-14" || got.Primary.KeepSeat || got.Primary.After.Job != 99 || got.Primary.PayID != 72 || got.PreviousPay != x.Main.Pay.Previous.ID {
 		t.Fatal("主岗、撤权或待遇交接")
 	}
-	if !slices.Equal(got.Release, []string{"01", "位03"}) || len(got.Ended) != 2 || got.Ended[0].Period.Until != g.Ref.Day || got.Ended[1].Period.Until != g.Ref.Day {
+	if !slices.Equal(got.Release, []MoveSeat{{Company: "甲", Quota: "原名额", Unit: "01"}, {Company: "甲", Quota: "原名额", Unit: "位03"}}) || len(got.Ended) != 2 || got.Ended[0].Period.Until != g.Ref.Day || got.Ended[1].Period.Until != g.Ref.Day {
 		t.Fatal("重复退、漏退或延长兼岗")
 	}
 }
@@ -172,6 +179,7 @@ func TestPER0048Basis(t *testing.T) {
 func TestPER0048Leap(t *testing.T) {
 	g, x := companyMove()
 	g.Ref.Day, g.Today = "2028-03-01", "2028-03-02"
+	x.Clock.At = payrollTime(g.Today)
 	x.Main.Target.Period.From, x.Target.Period.From = g.Ref.Day, g.Ref.Day
 	x.Main.Pay.Next.Period.From, x.Main.Pay.Basis.Period.From = g.Ref.Day, g.Ref.Day
 	x.Other = []MovePost{sidePost("03")}
@@ -187,5 +195,60 @@ func TestPER0048InvalidHistory(t *testing.T) {
 	until := payrollTime(g.Ref.Day)
 	row := &ent.HcmPerEmployment{ID: 51, TenantID: 1, PersonID: 9, EmployerKey: "乙", EmploymentNo: "00071", ValidFrom: payrollTime("2028-02-21"), ValidUntil: &until}
 	x.Jobs = append(x.Jobs, row)
+	rejectTransfer(t, g, x)
+}
+
+// TestPER0048OwnSeat 原工作与新公司的单位、份额文本允许相同。
+func TestPER0048OwnSeat(t *testing.T) {
+	g, x := companyMove()
+	from := x.Main.Original
+	x.Main.Target.Quota, x.Main.Target.Unit, x.Main.Target.Share = from.Quota, from.Unit, from.Share
+	part := sidePost("03")
+	part.Unit, part.Quota = from.Unit, "第二名额"
+	x.Other = []MovePost{part}
+	got, e := x.Plan(g)
+	if e != nil || len(got.Release) != 2 || !slices.Contains(got.Release, from.seat()) || !slices.Contains(got.Release, part.seat()) {
+		t.Fatal("跨雇佣误拒或漏退", e)
+	}
+	// 同一工作中的同一占用仍然不能退两次。
+	x.Other[0].Quota = from.Quota
+	rejectTransfer(t, g, x)
+}
+
+// TestPER0048Relation 非空文本不是已核准的关系类别。
+func TestPER0048Relation(t *testing.T) {
+	g, x := companyMove()
+	for _, kind := range []string{"TEMPORARY", "全职", "OTHER", "FULL_TIME "} {
+		x.Target.Relation = kind
+		rejectTransfer(t, g, x)
+	}
+}
+
+// TestPER0048Zones 两店处于不同时区时，任何一侧仍是前一天都不能确认。
+func TestPER0048Zones(t *testing.T) {
+	for _, zones := range [][2]string{{"Asia/Shanghai", "America/Los_Angeles"}, {"America/Los_Angeles", "Asia/Shanghai"}} {
+		g, x := companyMove()
+		x.Clock = TransferClock{At: payrollTime(g.Ref.Day), Source: zones[0], Target: zones[1]}
+		rejectTransfer(t, g, x)
+		// 两家公司当地都进入生效日后，仍按原批准日切段。
+		x.Clock.At = x.Clock.At.Add(8 * time.Hour)
+		if got, e := x.Plan(g); e != nil || got.Source.Period.Until != g.Ref.Day || got.Target.Period.From != g.Ref.Day {
+			t.Fatal("双方已到日", e)
+		}
+		x.Clock.Target = "Local"
+		rejectTransfer(t, g, x)
+	}
+}
+
+// TestPER0048KnownRelation 缺少 0046 核准定义不能放行，四类逐项交给同一接点。
+func TestPER0048KnownRelation(t *testing.T) {
+	g, x := companyMove()
+	for _, v := range []string{"LABOR", "PART_TIME", "INTERN", "FULL_TIME"} {
+		x.Target.Relation = v
+		if _, e := x.Plan(g); e != nil {
+			t.Error("已核准用工类型", v, e)
+		}
+	}
+	x.KnownRelation = nil
 	rejectTransfer(t, g, x)
 }

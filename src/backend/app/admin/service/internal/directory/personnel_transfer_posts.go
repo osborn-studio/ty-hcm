@@ -11,27 +11,28 @@ import (
 
 // transferShares 同一工作各实际段必须能单独定位原份额，不借支援重复释放。
 type transferShares struct {
-	segments map[string]bool // 段号
-	units    map[string]bool // 编制单位
-	shares   map[string]bool // 任职份额
+	segments map[string]bool   // 段号
+	units    map[MoveSeat]bool // 编制单位
+	shares   map[string]bool   // 任职份额
 }
 
 // add 免占段保留任职份额，既不占用也不退还编制。
 func (s transferShares) add(v MovePost) bool {
-	if s.segments[v.Number] || s.shares[v.Share] || s.units[v.Unit] {
+	if s.segments[v.Number] || s.shares[v.Share] || s.units[v.seat()] {
 		return false
 	}
 	s.segments[v.Number], s.shares[v.Share] = true, true
 	if !v.Exempt {
-		s.units[v.Unit] = true
+		s.units[v.seat()] = true
 	}
 	return true
 }
 
 // closeOthers 仅处理原雇佣的完整附属段集合，已结束的不延长。
 func (p *TransferPlan) closeOthers(rows []MovePost) error {
-	seen := transferShares{segments: map[string]bool{}, units: map[string]bool{}, shares: map[string]bool{}}
-	if !seen.add(p.Primary.Before) || !seen.add(p.Primary.After) {
+	seen := transferShares{segments: map[string]bool{}, units: map[MoveSeat]bool{}, shares: map[string]bool{}}
+	// 份额去重只覆盖原工作，接收方首段不参与释放。
+	if !seen.add(p.Primary.Before) {
 		return roles.ErrConflict
 	}
 	p.releaseUnit(p.Primary.Before)
@@ -41,7 +42,9 @@ func (p *TransferPlan) closeOthers(rows []MovePost) error {
 		}
 	}
 	// 明确顺序，不因仓储装载顺序改变交接。
-	slices.Sort(p.Release)
+	slices.SortFunc(p.Release, func(a, b MoveSeat) int {
+		return cmp.Or(cmp.Compare(a.Company, b.Company), cmp.Compare(a.Quota, b.Quota), cmp.Compare(a.Unit, b.Unit))
+	})
 	slices.SortFunc(p.Ended, func(a, b MovePost) int { return cmp.Compare(a.Number, b.Number) })
 	return nil
 }
@@ -71,6 +74,6 @@ func (p *TransferPlan) closeOne(v MovePost, seen transferShares) error {
 // releaseUnit 调出后的剩余名额只按原先实占统计。
 func (p *TransferPlan) releaseUnit(v MovePost) {
 	if !v.Exempt {
-		p.Release = append(p.Release, v.Unit)
+		p.Release = append(p.Release, v.seat())
 	}
 }

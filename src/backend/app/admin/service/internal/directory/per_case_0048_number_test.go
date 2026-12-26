@@ -78,7 +78,7 @@ func TestPER0048Additional(t *testing.T) {
 	for _, change := range []func(*MovePost){
 		func(p *MovePost) { p.Kind = "SECONDMENT" }, func(p *MovePost) { p.Kind = "PRIMARY" }, func(p *MovePost) { p.Kind = "未知" },
 		func(p *MovePost) { p.Period.From = g.Ref.Day }, func(p *MovePost) { p.Job++ }, func(p *MovePost) { p.Share = a.Share },
-		func(p *MovePost) { p.Unit = x.Main.Original.Unit }, func(p *MovePost) { p.Unit = x.Main.Target.Unit }, func(p *MovePost) { p.Number = a.Number },
+		func(p *MovePost) { p.Unit = x.Main.Original.Unit }, func(p *MovePost) { p.Unit = a.Unit }, func(p *MovePost) { p.Number = a.Number },
 	} {
 		x.Other = []MovePost{a, b}
 		change(&x.Other[1])

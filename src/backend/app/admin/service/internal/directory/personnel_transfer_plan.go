@@ -29,13 +29,15 @@ type TransferNumber struct {
 
 // CompanyTransfer 输入由同一企业锁内一次加载，禁止填入未经核准的录用来源。
 type CompanyTransfer struct {
-	Jobs     []*ent.HcmPerEmployment               // 本人全部相关工作，含历史和并行
-	Target   TransferWork                          // 目标核准工作
-	Main     PostMove                              // 跨公司原主岗、新公司首段和待遇
-	Other    []MovePost                            // 原工作其他段，含原有兼岗与支援
-	Complete bool                                  // 相关工作、任职及依据均已查全
-	Side     func(MoveRef, string) error           // 逐公司重核授权、锁定及原授权关闭条件
-	Number   func(MoveRef) (TransferNumber, error) // 只读核实原号或独占预留
+	Clock         TransferClock                         // 两家公司在同一瞬间各自的业务日
+	KnownRelation func(string) bool                     // 0046 共享的核准用工类型判定，缺失时拒绝
+	Jobs          []*ent.HcmPerEmployment               // 本人全部相关工作，含历史和并行
+	Target        TransferWork                          // 目标核准工作
+	Main          PostMove                              // 跨公司原主岗、新公司首段和待遇
+	Other         []MovePost                            // 原工作其他段，含原有兼岗与支援
+	Complete      bool                                  // 相关工作、任职及依据均已查全
+	Side          func(MoveRef, string) error           // 逐公司重核授权、锁定及原授权关闭条件
+	Number        func(MoveRef) (TransferNumber, error) // 只读核实原号或独占预留
 }
 
 // TransferPlan 全部核实后作为整体交给同一事务，按原单和修订作幂等回查。
@@ -45,7 +47,7 @@ type TransferPlan struct {
 	Primary        PrimaryChange  // 同一日切换的主岗和待遇
 	PreviousPay    int64          // 原公司待遇版本
 	Ended          []MovePost     // 截至前一日的原兼岗
-	Release        []string       // 仅实际占用，每个单位一次
+	Release        []MoveSeat     // 仅实际占用，每个单位一次
 	RevokeJob      int64          // 只关闭原工作授权，不向新公司复制
 	Number         TransferNumber // 沿用依据或新发号前提
 }
@@ -86,6 +88,9 @@ func (x CompanyTransfer) allowed(g MoveGuard) error {
 		return err
 	}
 	r := g.Ref
+	if !x.Clock.due(r.Day) {
+		return roles.ErrConflict
+	}
 	if r.Kind != "TRANSFER" || !x.Complete || x.Side == nil || x.Number == nil {
 		return roles.ErrConflict
 	}
@@ -157,6 +162,9 @@ func (x CompanyTransfer) matches(r MoveRef) bool {
 	if w.Company != r.Target || w.Job <= 0 || w.Job == r.Job || !moveKeys(w.Employment, w.Relation) {
 		return false
 	}
+	if x.KnownRelation == nil || !x.KnownRelation(w.Relation) {
+		return false
+	}
 	if w.Status != "PROBATION" && w.Status != "REGULAR" {
 		return false
 	}
@@ -184,4 +192,28 @@ func (x CompanyTransfer) checkedNumber(r MoveRef) (TransferNumber, error) {
 		return n, nil
 	}
 	return TransferNumber{}, roles.ErrConflict
+}
+
+// TransferClock 从服务端同一时刻读取双方核准账套时区，不接受客户端换算的日期。
+type TransferClock struct {
+	At             time.Time // 锁内核实时刻
+	Source, Target string    // 调出与接收公司业务时区
+}
+
+// due 两边当地日都已到期才可共同生效，迟办时仍采用原批准日。
+func (c TransferClock) due(day string) bool {
+	if c.At.IsZero() {
+		return false
+	}
+	// 两侧分别取业务日，不沿用调出方的当天日期。
+	for _, zone := range []string{c.Source, c.Target} {
+		if zone == "" || zone == "Local" {
+			return false
+		}
+		location, err := time.LoadLocation(zone)
+		if err != nil || c.At.In(location).Format(time.DateOnly) < day {
+			return false
+		}
+	}
+	return true
 }
