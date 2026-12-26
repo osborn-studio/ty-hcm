@@ -77,10 +77,16 @@ func readPayrollProof(row *ent.HcmPerBasis) (payrollProof, error) {
 		return payrollProof{entry: entry}, nil
 	}
 	var term TermProof
-	if decode(row.Facts, &term) != nil || term.Target == nil {
+	if decode(row.Facts, &term) != nil || !legacyPayrollTarget(term.Target) {
 		return payrollProof{}, errPayrollInvalid
 	}
 	return payrollProof{entry: term.Target.EntryProof, term: &term}, nil
+}
+
+// legacyPayrollTarget 原调动和支援的接收行没有独立的入职凭据，禁止混用两套正文。
+func legacyPayrollTarget(d *TransferTarget) bool {
+	return d != nil && d.Service == "" && d.Authority == "" && d.Org == "" && d.Attendance == "" && d.State == "" &&
+		d.Revision == "" && d.Source == "" && d.Version == "" && d.Book == "" && d.Arrival == ""
 }
 
 // proofVersion 按真实批准件类型核对原单及生效版本。
@@ -197,4 +203,23 @@ func (c *payrollCheck) primaryContent(row *ent.HcmPerBasis) error {
 func payrollID(raw string) (int64, bool) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == raw
+}
+
+// PayrollBasisVersion 原件与同一行的 proof_schema 必须由仓储同时装入。
+type PayrollBasisVersion struct {
+	Schema string           // 旧表无标识，新表默认 LEGACY
+	Row    *ent.HcmPerBasis // 真实依据，包含原始正文和摘要
+}
+
+// CheckLegacyPayrollBasis 禁止将带其他标识的正文试读为旧入职或调动凭据。
+func CheckLegacyPayrollBasis(job *ent.HcmPerEmployment, seg *ent.HcmPerSegment, versions []PayrollBasisVersion) error {
+	rows := make([]*ent.HcmPerBasis, len(versions))
+	for i, v := range versions {
+		// 只接受原始未标记行和数据库明确标注的兼容行。
+		if v.Schema != "" && v.Schema != "LEGACY" {
+			return errPayrollInvalid
+		}
+		rows[i] = v.Row
+	}
+	return CheckPayrollBasis(job, seg, rows)
 }

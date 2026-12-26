@@ -294,3 +294,41 @@ func payrollStore(segment *ent.HcmPerSegment) string {
 func payrollID[T ~int | ~int32 | ~int64 | ~uint32](value T) string {
 	return fmt.Sprint(value)
 }
+
+// project 独立核对主核算与工作轴，不能把工作主号、权限放入原 basis_ids。
+func (p PayrollMonth) project(post, parent PayPost, part perroll.Window) (PaySlice, error) {
+	book, err := perroll.Primary(part, post.Books)
+	if err != nil || book != p.Book {
+		return PaySlice{}, perroll.ErrMissingBook
+	}
+	axes := activePay(p.Axes, part)
+	evidence := activePay(post.Sources, part)
+	if !validPayAxes(axes) || !post.covered(evidence) {
+		return PaySlice{}, perroll.ErrInvalidWindow
+	}
+	// 各轴和实付版本各自唯一且相互对应。
+	rate, err := p.rate(part, payObject(axes, "PAY_BASIS"), post)
+	if err != nil {
+		return PaySlice{}, err
+	}
+	r := PaySlice{Period: part, Segment: post.Number, Staff: payObject(axes, "STAFF"), Sources: axes, Parent: post.Parent}
+	r.ParentSources = activePay(parent.Sources, part)
+	return p.freezeSlice(post, rate, r, evidence), nil
+}
+
+// freezeSlice 摘要只含本片真正采用的版本，之后的换版不重算历史。
+func (p PayrollMonth) freezeSlice(post PayPost, rate PayRate, r PaySlice, evidence []PayAxis) PaySlice {
+	r.FTE = payrollQuantity(post.FTE)
+	r.PayID = rate.ID
+	r.Share, r.Kind, r.Terms = post.Share, post.Kind, post.Terms
+	r.CountFTE, r.CountPay = post.Kind != "SECONDMENT", post.Kind == "PRIMARY"
+	for _, a := range evidence {
+		if a.Name != "SCOPE" {
+			r.BasisIDs = append(r.BasisIDs, a.ID)
+		}
+	}
+	// 保留完整来源，不把其他片的批准号混入。
+	r.Sources = append(r.Sources, evidence...)
+	r.Digest = orgDigest("paySlice", p.Tenant, p.Book, p.Job, p.Employment, post.ID, post.Share, r, rate)
+	return r
+}
