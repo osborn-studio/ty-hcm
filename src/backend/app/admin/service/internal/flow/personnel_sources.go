@@ -17,6 +17,8 @@ func NewPersonnelPool(base Resolution, employee string, nodes []Node, kind strin
 
 // PoolSource 标记一条独立审批授权，绝不把同人的其他来源拼接进来。
 type PoolSource struct {
+	ViewSet    string    // 当前来源有资格核看的完整原件范围。
+	Viewed     bool      // 本人是否已逐件完成本任务的三阶段核看。
 	Candidate  Candidate // 核实绑定和权限后的实际人、应办人。
 	Key        string    // 直接或委托授权证明。
 	Generation int32     // 目标任务代次。
@@ -36,7 +38,10 @@ func (p *PersonnelPool) Include(step int32, s PoolSource) bool {
 	if !s.Candidate.eligible(base) || s.Candidate.Assignee.PersonKey == p.employee || s.Candidate.Principal.PersonKey == p.employee {
 		return false
 	}
-	row := approvalSource{candidate: s.Candidate, key: s.Key, generation: s.Generation}
+	row := approvalSource{candidate: s.Candidate, key: s.Key, generation: s.Generation, viewSet: s.ViewSet}
+	if s.Viewed && !s.Recheck {
+		row.viewed = approvalView{actor: s.Candidate.Assignee, sourceKey: s.Key, number: p.revision.Number, generation: s.Generation, setDigest: s.ViewSet}
+	}
 	if s.Recheck {
 		p.recheck = append(p.recheck, row)
 	} else {

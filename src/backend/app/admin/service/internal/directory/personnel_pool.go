@@ -17,21 +17,23 @@ import (
 
 // personnelTaskPool 在同一事务中读取和比较可竞争来源。按节点保存首代与重查的完整来源。
 type personnelTaskPool struct {
-	excluded map[string]bool                 // 员工、经办和提出人含历史绑定及其代理双方。
-	replay   *ent.HcmTask                    // 已受理回查定位到原步骤，不按同一代号猜测。
-	docket   *ent.HcmPerDocket               // 原单的当前修订和员工。
-	plan     *flow.PersonnelPool             // 交由平台 Decide 的同一组事实。
-	routes   [][]poolAssignment              // 按冻结步号排列的候选来源。
-	stored   map[int64][]*ent.HcmPerTaskPool // 原修订内各代已派发的全部来源。
-	task     *ent.HcmTask                    // 当前锁定的单步任务。
-	current  flow.Resolution                 // 由真实步骤得到的核验范围。
-	chosen   *poolAssignment                 // 本人待办内固定到一条仍有资格的来源。
-	live     bool                            // 原池还有人能办。
-	fresh    bool                            // 按原规则可派新代。
+	poolDocuments                                 // 当前两级资料范围及审批原件。
+	excluded      map[string]bool                 // 员工、经办和提出人含历史绑定及其代理双方。
+	replay        *ent.HcmTask                    // 已受理回查定位到原步骤，不按同一代号猜测。
+	docket        *ent.HcmPerDocket               // 原单的当前修订和员工。
+	plan          *flow.PersonnelPool             // 交由平台 Decide 的同一组事实。
+	routes        [][]poolAssignment              // 按冻结步号排列的候选来源。
+	stored        map[int64][]*ent.HcmPerTaskPool // 原修订内各代已派发的全部来源。
+	task          *ent.HcmTask                    // 当前锁定的单步任务。
+	current       flow.Resolution                 // 由真实步骤得到的核验范围。
+	chosen        *poolAssignment                 // 本人待办内固定到一条仍有资格的来源。
+	live          bool                            // 原池还有人能办。
+	fresh         bool                            // 按原规则可派新代。
 }
 
 // poolAssignment 保留一条可独立重查的授权，按池行唯一标识。
 type poolAssignment struct {
+	userID          int64  // 来源对应的真实账号，用于核对本人查阅。
 	flow.PoolSource        // 实际及应办双方和不可替换的来源。
 	Basis           string // 绑定资格、授权证明和当前规则的摘要。
 	ID              int64  // 本次选定的真实池行，初派前为零。
@@ -59,6 +61,9 @@ func (x *workSession) attachPools(all []*approvalTicket) error {
 	}
 	if len(rows) > 0 {
 		if err = x.poolHistory(rows, tickets); err != nil {
+			return err
+		}
+		if err = x.poolMaterials(all); err != nil {
 			return err
 		}
 	}
@@ -134,6 +139,8 @@ func (t *approvalTicket) poolAssignments(step int32, r flow.Resolution, n flow.N
 		m := t.team.Members[c.Assignee.MemberID]
 		for _, row := range t.poolGrants(m, n) {
 			s := t.poolSource(n, c, row)
+			s.userID = int64(m.UserID)
+			t.originalScope(&s, n, row)
 			if t.pool.include(step, &s) {
 				rows = append(rows, s)
 			}
