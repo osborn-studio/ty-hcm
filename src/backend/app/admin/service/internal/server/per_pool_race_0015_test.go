@@ -74,7 +74,7 @@ func checkWinner0015(t *testing.T, db *ent.Client, d *ent.HcmPerDocket) {
 		t.Fatal("竞争来源未全部关闭")
 	}
 	proof := db.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(d.RevisionID), hcmperevidence.EventKey("APPROVE")).OnlyX(ctx)
-	who := db.HcmPerInvolvement.Query().Where(hcmperinvolvement.RevisionID(d.RevisionID), hcmperinvolvement.RoleCode("APPROVE")).OnlyX(ctx)
+	who := db.HcmPerInvolvement.Query().Where(hcmperinvolvement.RevisionID(d.RevisionID), hcmperinvolvement.RoleCode("APPROVER")).OnlyX(ctx)
 	if who.BindingID != *task.AssigneeBindingID || who.BindingID != proof.BindingID || proof.CommandID != who.CommandID {
 		t.Fatal("竞争者身份与已办记录不一致")
 	}

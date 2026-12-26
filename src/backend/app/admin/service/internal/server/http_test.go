@@ -28,6 +28,7 @@ type object = map[string]any
 
 // 同一连接池上替换服务实例，核对持久化数据。
 type fixture struct {
+	views *views0015 // 仅测试注入，独立实例的核看替身。
 	db    *localdb.Database
 	http  http.Handler
 	login object

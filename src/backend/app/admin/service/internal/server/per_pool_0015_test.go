@@ -13,6 +13,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -59,13 +61,43 @@ func docket0015(t *testing.T, a *approvalEnv, form, subject string) *ent.HcmPerD
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	r := db.HcmRevision.Query().Where(hcmrevision.FormKey(form), hcmrevision.ApprovalState("DRAFT")).OnlyX(ctx)
-	// 真实店号、原经办、当版绑定与根单一并登记。
-	d := db.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
-		SetRevisionID(r.ID).SetKind(strings.ToUpper(form)).SetSubjectKey(subject).SetCompanyKey("co1").SetOrgID(4001).
-		SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).SetStage("VERIFY").SetFillMode("NONE").SetFillEpoch(1).
-		SetAllowedFields([]byte("[]")).SetBasisDigest(strings.Repeat("a", 64)).SetForm([]byte("{}")).SaveX(ctx)
+	stage := "SUBMIT"
+	if form == "entry" {
+		stage = "VERIFY"
+	}
+	f := issueInput(t, a, r)
+	f.subject = subject
+	var d *ent.HcmPerDocket
+	// 登记与企业在办同成败。
+	attempt := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+		if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
+			return err
+		}
+		var err error
+		d, err = f.handling0015(t, tx, stage)
+		return err
+	})
+	ensure(t, attempt.Err)
 	installPool0015(t, a.fixture)
 	return d
+}
+
+// handling0015 真实店号、原经办、当版绑定与根单一并登记，入职同时建立在办。
+func (f issueInput14) handling0015(t *testing.T, tx *ent.Tx, stage string) (*ent.HcmPerDocket, error) {
+	t.Helper()
+	ctx, r := viewer.NewSystemViewerContext(t.Context()), f.revision
+	b := tx.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
+		SetRevisionID(r.ID).SetKind(strings.ToUpper(r.FormKey)).SetSubjectKey(f.subject).SetCompanyKey("co1").SetOrgID(4001).
+		SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).SetStage(stage).SetFillMode("NONE").SetFillEpoch(1).
+		SetAllowedFields([]byte("[]")).SetBasisDigest(strings.Repeat("a", 64)).SetForm([]byte("{}"))
+	if r.FormKey == "entry" {
+		b.SetFillMode("SELF").SetWriterRef(f.subject)
+	}
+	d, err := b.Save(ctx)
+	if err == nil && r.FormKey == "entry" {
+		err = perstore.ReserveDocket(ctx, tx, d)
+	}
+	return d, err
 }
 
 // termDocket0015 昨日合成入职仍属旧流程，今日异动有独立登记。

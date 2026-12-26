@@ -29,12 +29,13 @@ type Management struct {
 
 // Platform 所有方法复用同一会话管理器和角色仓储。
 type Platform struct {
-	directory   *directory.Store   // 通用目录
-	authority   *adminchange.Store // 管理员变更
-	allocations *allocation.Store  // 业务上限与成员授权
-	auth        *identity.Manager
-	roles       *roles.Store    // 平台角色
-	accounts    *accounts.Store // 企业账号
+	ApprovalViews directory.ApprovalViews // 批次 3 接入材料服务，未接入时不认定核看。
+	directory     *directory.Store        // 通用目录
+	authority     *adminchange.Store      // 管理员变更
+	allocations   *allocation.Store       // 业务上限与成员授权
+	auth          *identity.Manager
+	roles         *roles.Store    // 平台角色
+	accounts      *accounts.Store // 企业账号
 }
 
 // NewPlatform 从 Wire 注入共享组件。

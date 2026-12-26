@@ -46,6 +46,12 @@ func (x *workSession) poolHistory(rows []*ent.HcmPerDocket, tickets map[int64]*a
 			return err
 		}
 		t.pool.excluded = h.exclusions(d, aliases)
+		// 复用 0016 已核实的原创建、历任经办和实际提出人，不把指派人视作接手者。
+		for _, m := range x.team.Members {
+			if t.owners.excluded(m.Person, aliases) {
+				t.pool.excluded[m.Person] = true
+			}
+		}
 	}
 	return nil
 }
@@ -78,11 +84,13 @@ func (h *poolParties) participants(x *workSession) error {
 		return err
 	}
 	for _, r := range rows {
-		if slices.Contains([]string{"RECEIVE", "APPROVE", "RETURN", "WITHDRAW", "SUSPEND", "REASSIGN", "EXCEPTION_RETURN", "REVIEW", "CHECK"}, r.RoleCode) {
+		if slices.Contains([]string{"RECEIVE", "APPROVE", "APPROVER", "APPROVED", "RETURN", "WITHDRAW", "SUSPEND", "REASSIGN", "EXCEPTION_RETURN", "REVIEW", "CHECK", "CHECK_NAME", "INSPECT", "INSPECTOR"}, r.RoleCode) {
 			continue
 		}
-		h.add(r.RootCaseID, r.ActorKey, valueOf(r.PrincipalKey), r.RolePersonKey, valueOf(r.RolePrincipalKey),
-			poolBindingKey(r.BindingID), poolBindingKey(r.RoleBindingID))
+		h.add(r.RootCaseID, r.RolePersonKey, valueOf(r.RolePrincipalKey), poolBindingKey(r.RoleBindingID))
+		if r.RoleCode != "TAKEOVER" {
+			h.add(r.RootCaseID, r.ActorKey, valueOf(r.PrincipalKey), poolBindingKey(r.BindingID))
+		}
 	}
 	// 早期受理可能尚无参与记录，另取旧版真实经办与提交绑定。
 	return h.revisions(x)

@@ -2,22 +2,32 @@
 package server_test
 
 import (
-	"crypto/rand"
+	"context"
+	"errors"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"slices"
 	"testing"
-	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmfileref"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/perstore"
+
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // originalCatalog0015 审批同一来源必须同时覆盖工作台和所有必看资料，含原件用途。
 func originalCatalog0015(items []object) []object {
-	items = rosterItems(items)
+	return grantOriginal0015(rosterItems(items))
+}
+
+// grantOriginal0015 已装配的不同合成目录共用本卡审批必看项。
+func grantOriginal0015(items []object) []object {
 	for _, it := range items {
 		if it["action"] == "approve" {
 			p := it["profile"].(object)
@@ -29,15 +39,45 @@ func originalCatalog0015(items []object) []object {
 	return items
 }
 
-// asset0015 为已上传的合成材料登记双面同件，全程只用随机标识及合成数据。
-func asset0015(t *testing.T, a *approvalEnv, d *ent.HcmPerDocket) *ent.HcmPerAsset {
+// views0015 仅注入测试服务，材料详情与逐件日志判断由 0021 独立验证。
+type views0015 struct {
+	full     int64         // 当前拥有完整材料的合成修订。
+	accepted per.ViewRoute // 本人同一来源下材料服务已核实的完整查看。
+	fail     bool          // 模拟核看服务查询失败。
+}
+
+// CompleteOriginals 合成库只标明本修订集合是否完整。
+func (v *views0015) CompleteOriginals(_ context.Context, tx *ent.Tx, q directory.ApprovalRevisions) (map[int64]bool, error) {
+	if tx == nil || q.Tenant != 1 || q.Book != 1 || !slices.Contains(q.IDs, v.full) {
+		return nil, nil
+	}
+	return map[int64]bool{v.full: true}, nil
+}
+
+// RequireViewed 查询错误和其他步骤、代次、绑定、来源上的已看记录不能通过。
+func (v *views0015) RequireViewed(_ context.Context, tx *ent.Tx, r per.ViewRoute) error {
+	if tx == nil || v.fail || !r.Valid() || r != v.accepted {
+		return errors.New("未完成本次核看")
+	}
+	return nil
+}
+
+// asset0015 仅声明本修订具备必看件，不创建材料或查看记录。
+func asset0015(t *testing.T, a *approvalEnv, d *ent.HcmPerDocket) {
+	t.Helper()
+	a.views.full = d.RevisionID
+}
+
+// completeView0015 从原单读取当前任务与来源，模拟同一实际人在材料侧已逐件核看。
+func completeView0015(t *testing.T, a *approvalEnv, username string) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	ref := db.HcmFileRef.Query().Where(hcmfileref.RevisionID(d.RevisionID), hcmfileref.RemovedAtIsNil()).OnlyX(ctx)
-	secret := db.HcmPerSecret.Create().SetTenantID(d.TenantID).SetCaseID(d.CaseID).SetUID(rand.Text()).
-		SetItem("identity.photo").SetObjectKey(rand.Text()).SetKeyVersion(1).SetDigest(ref.ContentDigest).SaveX(ctx)
-	return db.HcmPerAsset.Create().SetTenantID(d.TenantID).SetFileRefID(ref.ID).SetSecretID(secret.ID).
-		SetCategory("ID_BOTH").SetEdition(1).SetSeq(1).SetFirstAt(time.Now()).SetSizeBytes(1).SetFieldSet([]byte(`["identity.photo"]`)).SaveX(ctx)
+	d := db.HcmPerDocket.Query().OnlyX(ctx)
+	task := db.HcmTask.Query().Where(hcmtask.RevisionID(d.RevisionID), hcmtask.State("OPEN")).OnlyX(ctx)
+	row := db.HcmPerTaskPool.Query().Where(hcmpertaskpool.TaskID(task.ID), hcmpertaskpool.ClosedAtIsNil()).OnlyX(ctx)
+	uid := db.User.Query().Where(user.Username(username)).OnlyIDX(ctx)
+	a.views.accepted = per.ViewRoute{Tenant: d.TenantID, Book: d.BookID, User: int64(uid), Binding: row.BindingID, Case: d.CaseID, Revision: d.RevisionID,
+		OwnerEpoch: d.OwnerEpoch, Task: task.ID, Step: task.StepNo, Pool: row.ID, Generation: task.Generation, Purpose: "APPROVAL"}
 }
 
 // submitEntry0015 缺少材料与具备原件查看资格是两个独立前提。
@@ -71,43 +111,60 @@ func TestPER0015OriginalBlocked(t *testing.T) {
 	q := approvalAction(blocked, "EXCEPTION_RETURN")
 	q["reason"] = "重查仍无人可以核看，退回本次申请"
 	approvalConfirm(t, agent, q)
-	a.released(t, "RETURNED")
+	checkReturned0015(t, db, d)
 }
 
-// viewLog0015 在隔离库按材料读取约定生成单件单阶段证据，不制作或读取任何真实密文。
-func viewLog0015(t *testing.T, a *approvalEnv, read perstore.ApprovalRead, phase string) {
+// checkReturned0015 后继草稿不能改写原受理的退回结果和释放凭据。
+func checkReturned0015(t *testing.T, db *ent.Client, d *ent.HcmPerDocket) {
 	t.Helper()
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	proof, err := perstore.LoadApprovalOriginals(ctx, db, perstore.ApprovalRange{Tenant: 1, Book: a.book.ID, Revisions: []int64{read.Docket.RevisionID}})
-	ensure(t, err)
-	material := proof[read.Docket.RevisionID]
-	scope, set := read.Digests(material)
-	piece := material.Pieces[0]
-	// 三个阶段必须来自同一账号、一次完整读取和同一任务行。
-	db.HcmPerViewLog.Create().SetTenantID(1).SetBookID(a.book.ID).SetUserID(read.UserID).SetBindingID(read.Pool.BindingID).
-		SetPurpose("APPROVAL").SetFieldCode("identity.photo").SetTraceKey(rand.Text()).SetScopeDigest(scope).SetSetDigest(set).
-		SetTaskID(read.Task.ID).SetGeneration(read.Task.Generation).SetPoolID(read.Pool.ID).SetRevisionID(read.Docket.RevisionID).
-		SetCaseID(read.Docket.CaseID).SetAssetID(piece.AssetID).SetSecretID(piece.SecretID).SetReadKey(read.ReadKey).SetPhase(phase).ExecX(ctx)
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	r := db.HcmRevision.GetX(ctx, d.RevisionID)
+	seat := db.HcmPerSeat.Query().Where(hcmperseat.RevisionID(d.RevisionID)).OnlyX(ctx)
+	if r.ApprovalState != "RETURNED" || seat.State != "RELEASED" || seat.Version != 2 || seat.ReleasedAt == nil || db.HcmExecution.Query().Where(hcmexecution.RevisionID(d.RevisionID)).CountX(ctx) != 0 {
+		t.Fatal("原修订未正确释放或错误发出执行")
+	}
+	if db.HcmRevision.Query().Where(hcmrevision.PreviousID(d.RevisionID), hcmrevision.ApprovalState("DRAFT")).CountX(ctx) != 1 {
+		t.Fatal("退回未生成唯一后继草稿")
+	}
 }
 
-// TestPER0015OriginalProof 缺少完整返回、展示确认或跨读取拼接均不能通过。
+// TestPER0015OriginalProof 查询失败、核看不全、不同来源都不能通过。
 func TestPER0015OriginalProof(t *testing.T) {
 	a := approvalAt(t, originalCatalog0015, "4001")
-	out, d := submitEntry0015(t, a)
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	read := perstore.ApprovalRead{Docket: d, Task: db.HcmTask.Query().OnlyX(ctx), Pool: db.HcmPerTaskPool.Query().OnlyX(ctx),
-		UserID: int64(db.User.Query().Where(user.Username("independent_checker")).OnlyIDX(ctx)), Company: 1, ReadKey: rand.Text()}
+	out, _ := submitEntry0015(t, a)
 	q := approvalAction(out, "APPROVE")
-	viewLog0015(t, a, read, "AUTHORIZED")
 	a.checker.call(t, approvalPath+"preview", q, 400)
-	viewLog0015(t, a, read, "DELIVERED")
-	other := read
-	other.ReadKey = rand.Text()
-	viewLog0015(t, a, other, "CONFIRMED")
+	completeView0015(t, a, "independent_checker")
+	a.views.accepted.Pool++
 	a.checker.call(t, approvalPath+"preview", q, 400)
-	viewLog0015(t, a, read, "CONFIRMED")
+	completeView0015(t, a, "independent_checker")
+	a.views.fail = true
+	a.checker.call(t, approvalPath+"preview", q, 400)
+	a.views.fail = false
 	approvalConfirm(t, a.checker, q)
-	if db.HcmExecution.Query().CountX(ctx) != 1 || db.HcmPerViewLog.Query().CountX(ctx) != 4 {
+	if a.db.Client.HcmExecution.Query().CountX(viewer.NewSystemViewerContext(t.Context())) != 1 {
 		t.Fatal("没有按本人本次完整核看批准")
 	}
+}
+
+// TestPER0015OriginalAgain 恢复资格后原代已关闭，重新派给同一人也要重新看。
+func TestPER0015OriginalAgain(t *testing.T) {
+	a := approvalAt(t, originalCatalog0015, "4001")
+	agent := a.approvalAgent(t, "recover", "exception_return")
+	out, _ := submitEntry0015(t, a)
+	completeView0015(t, a, "independent_checker")
+	old := pendingAction(t, a.checker, approvalAction(out, "APPROVE"))
+	m := matrixRecord12{4001, "INDEPENDENT", per.InitialFieldMatrix()}
+	m.fields["approvalView"]["identity.photo"] = "none"
+	m.save(t, a)
+	blocked := approvalConfirm(t, agent, approvalAction(out, "SUSPEND"))
+	m.fields = per.InitialFieldMatrix()
+	m.save(t, a)
+	q := approvalAction(blocked, "REASSIGN")
+	q["reason"] = "已恢复原件查看资格"
+	next := approvalConfirm(t, agent, q)
+	a.checker.call(t, approvalPath+"change", old, 409)
+	a.checker.call(t, approvalPath+"preview", approvalAction(next, "APPROVE"), 400)
+	completeView0015(t, a, "independent_checker")
+	approvalConfirm(t, a.checker, approvalAction(next, "APPROVE"))
 }
