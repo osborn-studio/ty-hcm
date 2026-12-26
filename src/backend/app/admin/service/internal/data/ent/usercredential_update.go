@@ -396,6 +396,60 @@ func (_u *UserCredentialUpdate) ClearResetTokenUsedAt() *UserCredentialUpdate {
 	return _u
 }
 
+// SetIssueNo sets the "issue_no" field.
+func (_u *UserCredentialUpdate) SetIssueNo(v int64) *UserCredentialUpdate {
+	_u.mutation.ResetIssueNo()
+	_u.mutation.SetIssueNo(v)
+	return _u
+}
+
+// SetNillableIssueNo sets the "issue_no" field if the given value is not nil.
+func (_u *UserCredentialUpdate) SetNillableIssueNo(v *int64) *UserCredentialUpdate {
+	if v != nil {
+		_u.SetIssueNo(*v)
+	}
+	return _u
+}
+
+// AddIssueNo adds value to the "issue_no" field.
+func (_u *UserCredentialUpdate) AddIssueNo(v int64) *UserCredentialUpdate {
+	_u.mutation.AddIssueNo(v)
+	return _u
+}
+
+// ClearIssueNo clears the value of the "issue_no" field.
+func (_u *UserCredentialUpdate) ClearIssueNo() *UserCredentialUpdate {
+	_u.mutation.ClearIssueNo()
+	return _u
+}
+
+// SetIssueEpoch sets the "issue_epoch" field.
+func (_u *UserCredentialUpdate) SetIssueEpoch(v int64) *UserCredentialUpdate {
+	_u.mutation.ResetIssueEpoch()
+	_u.mutation.SetIssueEpoch(v)
+	return _u
+}
+
+// SetNillableIssueEpoch sets the "issue_epoch" field if the given value is not nil.
+func (_u *UserCredentialUpdate) SetNillableIssueEpoch(v *int64) *UserCredentialUpdate {
+	if v != nil {
+		_u.SetIssueEpoch(*v)
+	}
+	return _u
+}
+
+// AddIssueEpoch adds value to the "issue_epoch" field.
+func (_u *UserCredentialUpdate) AddIssueEpoch(v int64) *UserCredentialUpdate {
+	_u.mutation.AddIssueEpoch(v)
+	return _u
+}
+
+// ClearIssueEpoch clears the value of the "issue_epoch" field.
+func (_u *UserCredentialUpdate) ClearIssueEpoch() *UserCredentialUpdate {
+	_u.mutation.ClearIssueEpoch()
+	return _u
+}
+
 // Mutation returns the UserCredentialMutation object of the builder.
 func (_u *UserCredentialUpdate) Mutation() *UserCredentialMutation {
 	return _u.mutation
@@ -463,6 +517,16 @@ func (_u *UserCredentialUpdate) check() error {
 	if v, ok := _u.mutation.ResetTokenHash(); ok {
 		if err := usercredential.ResetTokenHashValidator(v); err != nil {
 			return &ValidationError{Name: "reset_token_hash", err: fmt.Errorf(`ent: validator failed for field "UserCredential.reset_token_hash": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.IssueNo(); ok {
+		if err := usercredential.IssueNoValidator(v); err != nil {
+			return &ValidationError{Name: "issue_no", err: fmt.Errorf(`ent: validator failed for field "UserCredential.issue_no": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.IssueEpoch(); ok {
+		if err := usercredential.IssueEpochValidator(v); err != nil {
+			return &ValidationError{Name: "issue_epoch", err: fmt.Errorf(`ent: validator failed for field "UserCredential.issue_epoch": %w`, err)}
 		}
 	}
 	return nil
@@ -602,6 +666,24 @@ func (_u *UserCredentialUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if _u.mutation.ResetTokenUsedAtCleared() {
 		_spec.ClearField(usercredential.FieldResetTokenUsedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.IssueNo(); ok {
+		_spec.SetField(usercredential.FieldIssueNo, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedIssueNo(); ok {
+		_spec.AddField(usercredential.FieldIssueNo, field.TypeInt64, value)
+	}
+	if _u.mutation.IssueNoCleared() {
+		_spec.ClearField(usercredential.FieldIssueNo, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.IssueEpoch(); ok {
+		_spec.SetField(usercredential.FieldIssueEpoch, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedIssueEpoch(); ok {
+		_spec.AddField(usercredential.FieldIssueEpoch, field.TypeInt64, value)
+	}
+	if _u.mutation.IssueEpochCleared() {
+		_spec.ClearField(usercredential.FieldIssueEpoch, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -992,6 +1074,60 @@ func (_u *UserCredentialUpdateOne) ClearResetTokenUsedAt() *UserCredentialUpdate
 	return _u
 }
 
+// SetIssueNo sets the "issue_no" field.
+func (_u *UserCredentialUpdateOne) SetIssueNo(v int64) *UserCredentialUpdateOne {
+	_u.mutation.ResetIssueNo()
+	_u.mutation.SetIssueNo(v)
+	return _u
+}
+
+// SetNillableIssueNo sets the "issue_no" field if the given value is not nil.
+func (_u *UserCredentialUpdateOne) SetNillableIssueNo(v *int64) *UserCredentialUpdateOne {
+	if v != nil {
+		_u.SetIssueNo(*v)
+	}
+	return _u
+}
+
+// AddIssueNo adds value to the "issue_no" field.
+func (_u *UserCredentialUpdateOne) AddIssueNo(v int64) *UserCredentialUpdateOne {
+	_u.mutation.AddIssueNo(v)
+	return _u
+}
+
+// ClearIssueNo clears the value of the "issue_no" field.
+func (_u *UserCredentialUpdateOne) ClearIssueNo() *UserCredentialUpdateOne {
+	_u.mutation.ClearIssueNo()
+	return _u
+}
+
+// SetIssueEpoch sets the "issue_epoch" field.
+func (_u *UserCredentialUpdateOne) SetIssueEpoch(v int64) *UserCredentialUpdateOne {
+	_u.mutation.ResetIssueEpoch()
+	_u.mutation.SetIssueEpoch(v)
+	return _u
+}
+
+// SetNillableIssueEpoch sets the "issue_epoch" field if the given value is not nil.
+func (_u *UserCredentialUpdateOne) SetNillableIssueEpoch(v *int64) *UserCredentialUpdateOne {
+	if v != nil {
+		_u.SetIssueEpoch(*v)
+	}
+	return _u
+}
+
+// AddIssueEpoch adds value to the "issue_epoch" field.
+func (_u *UserCredentialUpdateOne) AddIssueEpoch(v int64) *UserCredentialUpdateOne {
+	_u.mutation.AddIssueEpoch(v)
+	return _u
+}
+
+// ClearIssueEpoch clears the value of the "issue_epoch" field.
+func (_u *UserCredentialUpdateOne) ClearIssueEpoch() *UserCredentialUpdateOne {
+	_u.mutation.ClearIssueEpoch()
+	return _u
+}
+
 // Mutation returns the UserCredentialMutation object of the builder.
 func (_u *UserCredentialUpdateOne) Mutation() *UserCredentialMutation {
 	return _u.mutation
@@ -1072,6 +1208,16 @@ func (_u *UserCredentialUpdateOne) check() error {
 	if v, ok := _u.mutation.ResetTokenHash(); ok {
 		if err := usercredential.ResetTokenHashValidator(v); err != nil {
 			return &ValidationError{Name: "reset_token_hash", err: fmt.Errorf(`ent: validator failed for field "UserCredential.reset_token_hash": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.IssueNo(); ok {
+		if err := usercredential.IssueNoValidator(v); err != nil {
+			return &ValidationError{Name: "issue_no", err: fmt.Errorf(`ent: validator failed for field "UserCredential.issue_no": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.IssueEpoch(); ok {
+		if err := usercredential.IssueEpochValidator(v); err != nil {
+			return &ValidationError{Name: "issue_epoch", err: fmt.Errorf(`ent: validator failed for field "UserCredential.issue_epoch": %w`, err)}
 		}
 	}
 	return nil
@@ -1228,6 +1374,24 @@ func (_u *UserCredentialUpdateOne) sqlSave(ctx context.Context) (_node *UserCred
 	}
 	if _u.mutation.ResetTokenUsedAtCleared() {
 		_spec.ClearField(usercredential.FieldResetTokenUsedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.IssueNo(); ok {
+		_spec.SetField(usercredential.FieldIssueNo, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedIssueNo(); ok {
+		_spec.AddField(usercredential.FieldIssueNo, field.TypeInt64, value)
+	}
+	if _u.mutation.IssueNoCleared() {
+		_spec.ClearField(usercredential.FieldIssueNo, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.IssueEpoch(); ok {
+		_spec.SetField(usercredential.FieldIssueEpoch, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedIssueEpoch(); ok {
+		_spec.AddField(usercredential.FieldIssueEpoch, field.TypeInt64, value)
+	}
+	if _u.mutation.IssueEpochCleared() {
+		_spec.ClearField(usercredential.FieldIssueEpoch, field.TypeInt64)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &UserCredential{config: _u.config}

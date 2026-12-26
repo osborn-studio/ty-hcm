@@ -3,3 +3,6 @@ package migrations
 
 // per0010TrustedFingerprint 仅对应冻结的 0010，后续扩展阶段另行核准。
 const per0010TrustedFingerprint = "cb40405762467b69a5dc6074640c679afc1da1170569bf20ac50047f243cdcb9"
+
+// per0004TrustedFingerprint 对应同一迁移版本的兼容扩展，未启用后续业务约束。
+const per0004TrustedFingerprint = "02edb9c1bf71c5c2be8054f69975d10e5854dd498169ce3bd8430d75d1924a46"

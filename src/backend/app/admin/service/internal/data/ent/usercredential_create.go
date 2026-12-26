@@ -299,6 +299,34 @@ func (_c *UserCredentialCreate) SetNillableResetTokenUsedAt(v *time.Time) *UserC
 	return _c
 }
 
+// SetIssueNo sets the "issue_no" field.
+func (_c *UserCredentialCreate) SetIssueNo(v int64) *UserCredentialCreate {
+	_c.mutation.SetIssueNo(v)
+	return _c
+}
+
+// SetNillableIssueNo sets the "issue_no" field if the given value is not nil.
+func (_c *UserCredentialCreate) SetNillableIssueNo(v *int64) *UserCredentialCreate {
+	if v != nil {
+		_c.SetIssueNo(*v)
+	}
+	return _c
+}
+
+// SetIssueEpoch sets the "issue_epoch" field.
+func (_c *UserCredentialCreate) SetIssueEpoch(v int64) *UserCredentialCreate {
+	_c.mutation.SetIssueEpoch(v)
+	return _c
+}
+
+// SetNillableIssueEpoch sets the "issue_epoch" field if the given value is not nil.
+func (_c *UserCredentialCreate) SetNillableIssueEpoch(v *int64) *UserCredentialCreate {
+	if v != nil {
+		_c.SetIssueEpoch(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *UserCredentialCreate) SetID(v uint32) *UserCredentialCreate {
 	_c.mutation.SetID(v)
@@ -400,6 +428,16 @@ func (_c *UserCredentialCreate) check() error {
 	if v, ok := _c.mutation.ResetTokenHash(); ok {
 		if err := usercredential.ResetTokenHashValidator(v); err != nil {
 			return &ValidationError{Name: "reset_token_hash", err: fmt.Errorf(`ent: validator failed for field "UserCredential.reset_token_hash": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.IssueNo(); ok {
+		if err := usercredential.IssueNoValidator(v); err != nil {
+			return &ValidationError{Name: "issue_no", err: fmt.Errorf(`ent: validator failed for field "UserCredential.issue_no": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.IssueEpoch(); ok {
+		if err := usercredential.IssueEpochValidator(v); err != nil {
+			return &ValidationError{Name: "issue_epoch", err: fmt.Errorf(`ent: validator failed for field "UserCredential.issue_epoch": %w`, err)}
 		}
 	}
 	if v, ok := _c.mutation.ID(); ok {
@@ -518,6 +556,14 @@ func (_c *UserCredentialCreate) createSpec() (*UserCredential, *sqlgraph.CreateS
 	if value, ok := _c.mutation.ResetTokenUsedAt(); ok {
 		_spec.SetField(usercredential.FieldResetTokenUsedAt, field.TypeTime, value)
 		_node.ResetTokenUsedAt = &value
+	}
+	if value, ok := _c.mutation.IssueNo(); ok {
+		_spec.SetField(usercredential.FieldIssueNo, field.TypeInt64, value)
+		_node.IssueNo = &value
+	}
+	if value, ok := _c.mutation.IssueEpoch(); ok {
+		_spec.SetField(usercredential.FieldIssueEpoch, field.TypeInt64, value)
+		_node.IssueEpoch = &value
 	}
 	return _node, _spec
 }

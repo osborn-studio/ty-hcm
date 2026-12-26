@@ -149,6 +149,11 @@ func Reason(v string) predicate.HcmTask {
 	return predicate.HcmTask(sql.FieldEQ(FieldReason, v))
 }
 
+// PoolMode applies equality check predicate on the "pool_mode" field. It's identical to PoolModeEQ.
+func PoolMode(v bool) predicate.HcmTask {
+	return predicate.HcmTask(sql.FieldEQ(FieldPoolMode, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.HcmTask {
 	return predicate.HcmTask(sql.FieldEQ(FieldCreatedAt, v))
@@ -1097,6 +1102,16 @@ func ReasonEqualFold(v string) predicate.HcmTask {
 // ReasonContainsFold applies the ContainsFold predicate on the "reason" field.
 func ReasonContainsFold(v string) predicate.HcmTask {
 	return predicate.HcmTask(sql.FieldContainsFold(FieldReason, v))
+}
+
+// PoolModeEQ applies the EQ predicate on the "pool_mode" field.
+func PoolModeEQ(v bool) predicate.HcmTask {
+	return predicate.HcmTask(sql.FieldEQ(FieldPoolMode, v))
+}
+
+// PoolModeNEQ applies the NEQ predicate on the "pool_mode" field.
+func PoolModeNEQ(v bool) predicate.HcmTask {
+	return predicate.HcmTask(sql.FieldNEQ(FieldPoolMode, v))
 }
 
 // And groups predicates with the AND operator between them.

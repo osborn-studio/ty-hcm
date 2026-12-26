@@ -245,6 +245,20 @@ func (_c *HcmTaskCreate) SetNillableReason(v *string) *HcmTaskCreate {
 	return _c
 }
 
+// SetPoolMode sets the "pool_mode" field.
+func (_c *HcmTaskCreate) SetPoolMode(v bool) *HcmTaskCreate {
+	_c.mutation.SetPoolMode(v)
+	return _c
+}
+
+// SetNillablePoolMode sets the "pool_mode" field if the given value is not nil.
+func (_c *HcmTaskCreate) SetNillablePoolMode(v *bool) *HcmTaskCreate {
+	if v != nil {
+		_c.SetPoolMode(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmTaskCreate) SetID(v int64) *HcmTaskCreate {
 	_c.mutation.SetID(v)
@@ -301,6 +315,10 @@ func (_c *HcmTaskCreate) defaults() {
 	if _, ok := _c.mutation.Generation(); !ok {
 		v := hcmtask.DefaultGeneration
 		_c.mutation.SetGeneration(v)
+	}
+	if _, ok := _c.mutation.PoolMode(); !ok {
+		v := hcmtask.DefaultPoolMode
+		_c.mutation.SetPoolMode(v)
 	}
 }
 
@@ -412,6 +430,9 @@ func (_c *HcmTaskCreate) check() error {
 		if err := hcmtask.ReasonValidator(v); err != nil {
 			return &ValidationError{Name: "reason", err: fmt.Errorf(`ent: validator failed for field "HcmTask.reason": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.PoolMode(); !ok {
+		return &ValidationError{Name: "pool_mode", err: errors.New(`ent: missing required field "HcmTask.pool_mode"`)}
 	}
 	if v, ok := _c.mutation.ID(); ok {
 		if err := hcmtask.IDValidator(v); err != nil {
@@ -529,6 +550,10 @@ func (_c *HcmTaskCreate) createSpec() (*HcmTask, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Reason(); ok {
 		_spec.SetField(hcmtask.FieldReason, field.TypeString, value)
 		_node.Reason = &value
+	}
+	if value, ok := _c.mutation.PoolMode(); ok {
+		_spec.SetField(hcmtask.FieldPoolMode, field.TypeBool, value)
+		_node.PoolMode = value
 	}
 	return _node, _spec
 }

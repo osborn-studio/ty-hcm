@@ -3,6 +3,7 @@
 package hcmaccountepoch
 
 import (
+	"encoding/json/jsontext"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -19,6 +20,8 @@ const (
 	FieldUpdatedAt = "updated_at"
 	// FieldInvalidatedAt holds the string denoting the invalidated_at field in the database.
 	FieldInvalidatedAt = "invalidated_at"
+	// FieldStopSources holds the string denoting the stop_sources field in the database.
+	FieldStopSources = "stop_sources"
 	// Table holds the table name of the hcmaccountepoch in the database.
 	Table = "hcm_account_epoch"
 )
@@ -29,6 +32,7 @@ var Columns = []string{
 	FieldVersion,
 	FieldUpdatedAt,
 	FieldInvalidatedAt,
+	FieldStopSources,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -50,6 +54,8 @@ var (
 	DefaultUpdatedAt func() time.Time
 	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
 	UpdateDefaultUpdatedAt func() time.Time
+	// DefaultStopSources holds the default value on creation for the "stop_sources" field.
+	DefaultStopSources func() jsontext.Value
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )

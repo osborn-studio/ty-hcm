@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
@@ -62,6 +63,12 @@ func (_c *HcmAccountEpochCreate) SetNillableInvalidatedAt(v *time.Time) *HcmAcco
 	return _c
 }
 
+// SetStopSources sets the "stop_sources" field.
+func (_c *HcmAccountEpochCreate) SetStopSources(v jsontext.Value) *HcmAccountEpochCreate {
+	_c.mutation.SetStopSources(v)
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *HcmAccountEpochCreate) SetID(v int64) *HcmAccountEpochCreate {
 	_c.mutation.SetID(v)
@@ -110,6 +117,10 @@ func (_c *HcmAccountEpochCreate) defaults() {
 	if _, ok := _c.mutation.UpdatedAt(); !ok {
 		v := hcmaccountepoch.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
+	}
+	if _, ok := _c.mutation.StopSources(); !ok {
+		v := hcmaccountepoch.DefaultStopSources()
+		_c.mutation.SetStopSources(v)
 	}
 }
 
@@ -171,6 +182,10 @@ func (_c *HcmAccountEpochCreate) createSpec() (*HcmAccountEpoch, *sqlgraph.Creat
 	if value, ok := _c.mutation.InvalidatedAt(); ok {
 		_spec.SetField(hcmaccountepoch.FieldInvalidatedAt, field.TypeTime, value)
 		_node.InvalidatedAt = &value
+	}
+	if value, ok := _c.mutation.StopSources(); ok {
+		_spec.SetField(hcmaccountepoch.FieldStopSources, field.TypeJSON, value)
+		_node.StopSources = value
 	}
 	return _node, _spec
 }

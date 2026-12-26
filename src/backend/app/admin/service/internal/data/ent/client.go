@@ -30,25 +30,34 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperactivation"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperartifact"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperchange"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperresolution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperslice"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmprovision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
@@ -120,6 +129,8 @@ type Client struct {
 	HcmOrgVersion *HcmOrgVersionClient
 	// HcmPerAccessLink is the client for interacting with the HcmPerAccessLink builders.
 	HcmPerAccessLink *HcmPerAccessLinkClient
+	// HcmPerActivation is the client for interacting with the HcmPerActivation builders.
+	HcmPerActivation *HcmPerActivationClient
 	// HcmPerArtifact is the client for interacting with the HcmPerArtifact builders.
 	HcmPerArtifact *HcmPerArtifactClient
 	// HcmPerBasis is the client for interacting with the HcmPerBasis builders.
@@ -132,30 +143,46 @@ type Client struct {
 	HcmPerClaim *HcmPerClaimClient
 	// HcmPerCounter is the client for interacting with the HcmPerCounter builders.
 	HcmPerCounter *HcmPerCounterClient
+	// HcmPerDocket is the client for interacting with the HcmPerDocket builders.
+	HcmPerDocket *HcmPerDocketClient
 	// HcmPerEffect is the client for interacting with the HcmPerEffect builders.
 	HcmPerEffect *HcmPerEffectClient
 	// HcmPerEmployment is the client for interacting with the HcmPerEmployment builders.
 	HcmPerEmployment *HcmPerEmploymentClient
+	// HcmPerEntryAccess is the client for interacting with the HcmPerEntryAccess builders.
+	HcmPerEntryAccess *HcmPerEntryAccessClient
+	// HcmPerEvidence is the client for interacting with the HcmPerEvidence builders.
+	HcmPerEvidence *HcmPerEvidenceClient
+	// HcmPerExclusion is the client for interacting with the HcmPerExclusion builders.
+	HcmPerExclusion *HcmPerExclusionClient
 	// HcmPerGroup is the client for interacting with the HcmPerGroup builders.
 	HcmPerGroup *HcmPerGroupClient
 	// HcmPerHandoff is the client for interacting with the HcmPerHandoff builders.
 	HcmPerHandoff *HcmPerHandoffClient
 	// HcmPerIdentifier is the client for interacting with the HcmPerIdentifier builders.
 	HcmPerIdentifier *HcmPerIdentifierClient
+	// HcmPerInvolvement is the client for interacting with the HcmPerInvolvement builders.
+	HcmPerInvolvement *HcmPerInvolvementClient
 	// HcmPerItem is the client for interacting with the HcmPerItem builders.
 	HcmPerItem *HcmPerItemClient
 	// HcmPerPerson is the client for interacting with the HcmPerPerson builders.
 	HcmPerPerson *HcmPerPersonClient
 	// HcmPerPolicy is the client for interacting with the HcmPerPolicy builders.
 	HcmPerPolicy *HcmPerPolicyClient
+	// HcmPerRegistration is the client for interacting with the HcmPerRegistration builders.
+	HcmPerRegistration *HcmPerRegistrationClient
 	// HcmPerResolution is the client for interacting with the HcmPerResolution builders.
 	HcmPerResolution *HcmPerResolutionClient
+	// HcmPerReview is the client for interacting with the HcmPerReview builders.
+	HcmPerReview *HcmPerReviewClient
 	// HcmPerSeat is the client for interacting with the HcmPerSeat builders.
 	HcmPerSeat *HcmPerSeatClient
 	// HcmPerSegment is the client for interacting with the HcmPerSegment builders.
 	HcmPerSegment *HcmPerSegmentClient
 	// HcmPerSlice is the client for interacting with the HcmPerSlice builders.
 	HcmPerSlice *HcmPerSliceClient
+	// HcmPerTaskPool is the client for interacting with the HcmPerTaskPool builders.
+	HcmPerTaskPool *HcmPerTaskPoolClient
 	// HcmPerTerm is the client for interacting with the HcmPerTerm builders.
 	HcmPerTerm *HcmPerTermClient
 	// HcmPersonBinding is the client for interacting with the HcmPersonBinding builders.
@@ -230,24 +257,33 @@ func (c *Client) init() {
 	c.HcmMemberScope = NewHcmMemberScopeClient(c.config)
 	c.HcmOrgVersion = NewHcmOrgVersionClient(c.config)
 	c.HcmPerAccessLink = NewHcmPerAccessLinkClient(c.config)
+	c.HcmPerActivation = NewHcmPerActivationClient(c.config)
 	c.HcmPerArtifact = NewHcmPerArtifactClient(c.config)
 	c.HcmPerBasis = NewHcmPerBasisClient(c.config)
 	c.HcmPerBatch = NewHcmPerBatchClient(c.config)
 	c.HcmPerChange = NewHcmPerChangeClient(c.config)
 	c.HcmPerClaim = NewHcmPerClaimClient(c.config)
 	c.HcmPerCounter = NewHcmPerCounterClient(c.config)
+	c.HcmPerDocket = NewHcmPerDocketClient(c.config)
 	c.HcmPerEffect = NewHcmPerEffectClient(c.config)
 	c.HcmPerEmployment = NewHcmPerEmploymentClient(c.config)
+	c.HcmPerEntryAccess = NewHcmPerEntryAccessClient(c.config)
+	c.HcmPerEvidence = NewHcmPerEvidenceClient(c.config)
+	c.HcmPerExclusion = NewHcmPerExclusionClient(c.config)
 	c.HcmPerGroup = NewHcmPerGroupClient(c.config)
 	c.HcmPerHandoff = NewHcmPerHandoffClient(c.config)
 	c.HcmPerIdentifier = NewHcmPerIdentifierClient(c.config)
+	c.HcmPerInvolvement = NewHcmPerInvolvementClient(c.config)
 	c.HcmPerItem = NewHcmPerItemClient(c.config)
 	c.HcmPerPerson = NewHcmPerPersonClient(c.config)
 	c.HcmPerPolicy = NewHcmPerPolicyClient(c.config)
+	c.HcmPerRegistration = NewHcmPerRegistrationClient(c.config)
 	c.HcmPerResolution = NewHcmPerResolutionClient(c.config)
+	c.HcmPerReview = NewHcmPerReviewClient(c.config)
 	c.HcmPerSeat = NewHcmPerSeatClient(c.config)
 	c.HcmPerSegment = NewHcmPerSegmentClient(c.config)
 	c.HcmPerSlice = NewHcmPerSliceClient(c.config)
+	c.HcmPerTaskPool = NewHcmPerTaskPoolClient(c.config)
 	c.HcmPerTerm = NewHcmPerTermClient(c.config)
 	c.HcmPersonBinding = NewHcmPersonBindingClient(c.config)
 	c.HcmProvision = NewHcmProvisionClient(c.config)
@@ -381,24 +417,33 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		HcmMemberScope:     NewHcmMemberScopeClient(cfg),
 		HcmOrgVersion:      NewHcmOrgVersionClient(cfg),
 		HcmPerAccessLink:   NewHcmPerAccessLinkClient(cfg),
+		HcmPerActivation:   NewHcmPerActivationClient(cfg),
 		HcmPerArtifact:     NewHcmPerArtifactClient(cfg),
 		HcmPerBasis:        NewHcmPerBasisClient(cfg),
 		HcmPerBatch:        NewHcmPerBatchClient(cfg),
 		HcmPerChange:       NewHcmPerChangeClient(cfg),
 		HcmPerClaim:        NewHcmPerClaimClient(cfg),
 		HcmPerCounter:      NewHcmPerCounterClient(cfg),
+		HcmPerDocket:       NewHcmPerDocketClient(cfg),
 		HcmPerEffect:       NewHcmPerEffectClient(cfg),
 		HcmPerEmployment:   NewHcmPerEmploymentClient(cfg),
+		HcmPerEntryAccess:  NewHcmPerEntryAccessClient(cfg),
+		HcmPerEvidence:     NewHcmPerEvidenceClient(cfg),
+		HcmPerExclusion:    NewHcmPerExclusionClient(cfg),
 		HcmPerGroup:        NewHcmPerGroupClient(cfg),
 		HcmPerHandoff:      NewHcmPerHandoffClient(cfg),
 		HcmPerIdentifier:   NewHcmPerIdentifierClient(cfg),
+		HcmPerInvolvement:  NewHcmPerInvolvementClient(cfg),
 		HcmPerItem:         NewHcmPerItemClient(cfg),
 		HcmPerPerson:       NewHcmPerPersonClient(cfg),
 		HcmPerPolicy:       NewHcmPerPolicyClient(cfg),
+		HcmPerRegistration: NewHcmPerRegistrationClient(cfg),
 		HcmPerResolution:   NewHcmPerResolutionClient(cfg),
+		HcmPerReview:       NewHcmPerReviewClient(cfg),
 		HcmPerSeat:         NewHcmPerSeatClient(cfg),
 		HcmPerSegment:      NewHcmPerSegmentClient(cfg),
 		HcmPerSlice:        NewHcmPerSliceClient(cfg),
+		HcmPerTaskPool:     NewHcmPerTaskPoolClient(cfg),
 		HcmPerTerm:         NewHcmPerTermClient(cfg),
 		HcmPersonBinding:   NewHcmPersonBindingClient(cfg),
 		HcmProvision:       NewHcmProvisionClient(cfg),
@@ -459,24 +504,33 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		HcmMemberScope:     NewHcmMemberScopeClient(cfg),
 		HcmOrgVersion:      NewHcmOrgVersionClient(cfg),
 		HcmPerAccessLink:   NewHcmPerAccessLinkClient(cfg),
+		HcmPerActivation:   NewHcmPerActivationClient(cfg),
 		HcmPerArtifact:     NewHcmPerArtifactClient(cfg),
 		HcmPerBasis:        NewHcmPerBasisClient(cfg),
 		HcmPerBatch:        NewHcmPerBatchClient(cfg),
 		HcmPerChange:       NewHcmPerChangeClient(cfg),
 		HcmPerClaim:        NewHcmPerClaimClient(cfg),
 		HcmPerCounter:      NewHcmPerCounterClient(cfg),
+		HcmPerDocket:       NewHcmPerDocketClient(cfg),
 		HcmPerEffect:       NewHcmPerEffectClient(cfg),
 		HcmPerEmployment:   NewHcmPerEmploymentClient(cfg),
+		HcmPerEntryAccess:  NewHcmPerEntryAccessClient(cfg),
+		HcmPerEvidence:     NewHcmPerEvidenceClient(cfg),
+		HcmPerExclusion:    NewHcmPerExclusionClient(cfg),
 		HcmPerGroup:        NewHcmPerGroupClient(cfg),
 		HcmPerHandoff:      NewHcmPerHandoffClient(cfg),
 		HcmPerIdentifier:   NewHcmPerIdentifierClient(cfg),
+		HcmPerInvolvement:  NewHcmPerInvolvementClient(cfg),
 		HcmPerItem:         NewHcmPerItemClient(cfg),
 		HcmPerPerson:       NewHcmPerPersonClient(cfg),
 		HcmPerPolicy:       NewHcmPerPolicyClient(cfg),
+		HcmPerRegistration: NewHcmPerRegistrationClient(cfg),
 		HcmPerResolution:   NewHcmPerResolutionClient(cfg),
+		HcmPerReview:       NewHcmPerReviewClient(cfg),
 		HcmPerSeat:         NewHcmPerSeatClient(cfg),
 		HcmPerSegment:      NewHcmPerSegmentClient(cfg),
 		HcmPerSlice:        NewHcmPerSliceClient(cfg),
+		HcmPerTaskPool:     NewHcmPerTaskPoolClient(cfg),
 		HcmPerTerm:         NewHcmPerTermClient(cfg),
 		HcmPersonBinding:   NewHcmPersonBindingClient(cfg),
 		HcmProvision:       NewHcmProvisionClient(cfg),
@@ -531,16 +585,18 @@ func (c *Client) Use(hooks ...Hook) {
 		c.Api, c.DirectoryChange, c.File, c.HcmAccountEpoch, c.HcmAssignment, c.HcmBook,
 		c.HcmBookOrg, c.HcmCase, c.HcmCommand, c.HcmDelegation, c.HcmDirectGrant,
 		c.HcmEvent, c.HcmExecution, c.HcmFileRef, c.HcmFlowRule, c.HcmGrant,
-		c.HcmMemberScope, c.HcmOrgVersion, c.HcmPerAccessLink, c.HcmPerArtifact,
-		c.HcmPerBasis, c.HcmPerBatch, c.HcmPerChange, c.HcmPerClaim, c.HcmPerCounter,
-		c.HcmPerEffect, c.HcmPerEmployment, c.HcmPerGroup, c.HcmPerHandoff,
-		c.HcmPerIdentifier, c.HcmPerItem, c.HcmPerPerson, c.HcmPerPolicy,
-		c.HcmPerResolution, c.HcmPerSeat, c.HcmPerSegment, c.HcmPerSlice, c.HcmPerTerm,
-		c.HcmPersonBinding, c.HcmProvision, c.HcmRevision, c.HcmRoleProfile, c.HcmTask,
-		c.HcmTenantGuard, c.Membership, c.MembershipOrgUnit, c.MembershipPosition,
-		c.MembershipRole, c.Menu, c.OrgUnit, c.Permission, c.PermissionApi,
-		c.PermissionMenu, c.Position, c.Role, c.RolePermission, c.Tenant, c.User,
-		c.UserCredential,
+		c.HcmMemberScope, c.HcmOrgVersion, c.HcmPerAccessLink, c.HcmPerActivation,
+		c.HcmPerArtifact, c.HcmPerBasis, c.HcmPerBatch, c.HcmPerChange, c.HcmPerClaim,
+		c.HcmPerCounter, c.HcmPerDocket, c.HcmPerEffect, c.HcmPerEmployment,
+		c.HcmPerEntryAccess, c.HcmPerEvidence, c.HcmPerExclusion, c.HcmPerGroup,
+		c.HcmPerHandoff, c.HcmPerIdentifier, c.HcmPerInvolvement, c.HcmPerItem,
+		c.HcmPerPerson, c.HcmPerPolicy, c.HcmPerRegistration, c.HcmPerResolution,
+		c.HcmPerReview, c.HcmPerSeat, c.HcmPerSegment, c.HcmPerSlice, c.HcmPerTaskPool,
+		c.HcmPerTerm, c.HcmPersonBinding, c.HcmProvision, c.HcmRevision,
+		c.HcmRoleProfile, c.HcmTask, c.HcmTenantGuard, c.Membership,
+		c.MembershipOrgUnit, c.MembershipPosition, c.MembershipRole, c.Menu, c.OrgUnit,
+		c.Permission, c.PermissionApi, c.PermissionMenu, c.Position, c.Role,
+		c.RolePermission, c.Tenant, c.User, c.UserCredential,
 	} {
 		n.Use(hooks...)
 	}
@@ -553,16 +609,18 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.Api, c.DirectoryChange, c.File, c.HcmAccountEpoch, c.HcmAssignment, c.HcmBook,
 		c.HcmBookOrg, c.HcmCase, c.HcmCommand, c.HcmDelegation, c.HcmDirectGrant,
 		c.HcmEvent, c.HcmExecution, c.HcmFileRef, c.HcmFlowRule, c.HcmGrant,
-		c.HcmMemberScope, c.HcmOrgVersion, c.HcmPerAccessLink, c.HcmPerArtifact,
-		c.HcmPerBasis, c.HcmPerBatch, c.HcmPerChange, c.HcmPerClaim, c.HcmPerCounter,
-		c.HcmPerEffect, c.HcmPerEmployment, c.HcmPerGroup, c.HcmPerHandoff,
-		c.HcmPerIdentifier, c.HcmPerItem, c.HcmPerPerson, c.HcmPerPolicy,
-		c.HcmPerResolution, c.HcmPerSeat, c.HcmPerSegment, c.HcmPerSlice, c.HcmPerTerm,
-		c.HcmPersonBinding, c.HcmProvision, c.HcmRevision, c.HcmRoleProfile, c.HcmTask,
-		c.HcmTenantGuard, c.Membership, c.MembershipOrgUnit, c.MembershipPosition,
-		c.MembershipRole, c.Menu, c.OrgUnit, c.Permission, c.PermissionApi,
-		c.PermissionMenu, c.Position, c.Role, c.RolePermission, c.Tenant, c.User,
-		c.UserCredential,
+		c.HcmMemberScope, c.HcmOrgVersion, c.HcmPerAccessLink, c.HcmPerActivation,
+		c.HcmPerArtifact, c.HcmPerBasis, c.HcmPerBatch, c.HcmPerChange, c.HcmPerClaim,
+		c.HcmPerCounter, c.HcmPerDocket, c.HcmPerEffect, c.HcmPerEmployment,
+		c.HcmPerEntryAccess, c.HcmPerEvidence, c.HcmPerExclusion, c.HcmPerGroup,
+		c.HcmPerHandoff, c.HcmPerIdentifier, c.HcmPerInvolvement, c.HcmPerItem,
+		c.HcmPerPerson, c.HcmPerPolicy, c.HcmPerRegistration, c.HcmPerResolution,
+		c.HcmPerReview, c.HcmPerSeat, c.HcmPerSegment, c.HcmPerSlice, c.HcmPerTaskPool,
+		c.HcmPerTerm, c.HcmPersonBinding, c.HcmProvision, c.HcmRevision,
+		c.HcmRoleProfile, c.HcmTask, c.HcmTenantGuard, c.Membership,
+		c.MembershipOrgUnit, c.MembershipPosition, c.MembershipRole, c.Menu, c.OrgUnit,
+		c.Permission, c.PermissionApi, c.PermissionMenu, c.Position, c.Role,
+		c.RolePermission, c.Tenant, c.User, c.UserCredential,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -609,6 +667,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.HcmOrgVersion.mutate(ctx, m)
 	case *HcmPerAccessLinkMutation:
 		return c.HcmPerAccessLink.mutate(ctx, m)
+	case *HcmPerActivationMutation:
+		return c.HcmPerActivation.mutate(ctx, m)
 	case *HcmPerArtifactMutation:
 		return c.HcmPerArtifact.mutate(ctx, m)
 	case *HcmPerBasisMutation:
@@ -621,30 +681,46 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.HcmPerClaim.mutate(ctx, m)
 	case *HcmPerCounterMutation:
 		return c.HcmPerCounter.mutate(ctx, m)
+	case *HcmPerDocketMutation:
+		return c.HcmPerDocket.mutate(ctx, m)
 	case *HcmPerEffectMutation:
 		return c.HcmPerEffect.mutate(ctx, m)
 	case *HcmPerEmploymentMutation:
 		return c.HcmPerEmployment.mutate(ctx, m)
+	case *HcmPerEntryAccessMutation:
+		return c.HcmPerEntryAccess.mutate(ctx, m)
+	case *HcmPerEvidenceMutation:
+		return c.HcmPerEvidence.mutate(ctx, m)
+	case *HcmPerExclusionMutation:
+		return c.HcmPerExclusion.mutate(ctx, m)
 	case *HcmPerGroupMutation:
 		return c.HcmPerGroup.mutate(ctx, m)
 	case *HcmPerHandoffMutation:
 		return c.HcmPerHandoff.mutate(ctx, m)
 	case *HcmPerIdentifierMutation:
 		return c.HcmPerIdentifier.mutate(ctx, m)
+	case *HcmPerInvolvementMutation:
+		return c.HcmPerInvolvement.mutate(ctx, m)
 	case *HcmPerItemMutation:
 		return c.HcmPerItem.mutate(ctx, m)
 	case *HcmPerPersonMutation:
 		return c.HcmPerPerson.mutate(ctx, m)
 	case *HcmPerPolicyMutation:
 		return c.HcmPerPolicy.mutate(ctx, m)
+	case *HcmPerRegistrationMutation:
+		return c.HcmPerRegistration.mutate(ctx, m)
 	case *HcmPerResolutionMutation:
 		return c.HcmPerResolution.mutate(ctx, m)
+	case *HcmPerReviewMutation:
+		return c.HcmPerReview.mutate(ctx, m)
 	case *HcmPerSeatMutation:
 		return c.HcmPerSeat.mutate(ctx, m)
 	case *HcmPerSegmentMutation:
 		return c.HcmPerSegment.mutate(ctx, m)
 	case *HcmPerSliceMutation:
 		return c.HcmPerSlice.mutate(ctx, m)
+	case *HcmPerTaskPoolMutation:
+		return c.HcmPerTaskPool.mutate(ctx, m)
 	case *HcmPerTermMutation:
 		return c.HcmPerTerm.mutate(ctx, m)
 	case *HcmPersonBindingMutation:
@@ -3222,6 +3298,139 @@ func (c *HcmPerAccessLinkClient) mutate(ctx context.Context, m *HcmPerAccessLink
 	}
 }
 
+// HcmPerActivationClient is a client for the HcmPerActivation schema.
+type HcmPerActivationClient struct {
+	config
+}
+
+// NewHcmPerActivationClient returns a client for the HcmPerActivation from the given config.
+func NewHcmPerActivationClient(c config) *HcmPerActivationClient {
+	return &HcmPerActivationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperactivation.Hooks(f(g(h())))`.
+func (c *HcmPerActivationClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerActivation = append(c.hooks.HcmPerActivation, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperactivation.Intercept(f(g(h())))`.
+func (c *HcmPerActivationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerActivation = append(c.inters.HcmPerActivation, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerActivation entity.
+func (c *HcmPerActivationClient) Create() *HcmPerActivationCreate {
+	mutation := newHcmPerActivationMutation(c.config, OpCreate)
+	return &HcmPerActivationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerActivation entities.
+func (c *HcmPerActivationClient) CreateBulk(builders ...*HcmPerActivationCreate) *HcmPerActivationCreateBulk {
+	return &HcmPerActivationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerActivationClient) MapCreateBulk(slice any, setFunc func(*HcmPerActivationCreate, int)) *HcmPerActivationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerActivationCreateBulk{err: fmt.Errorf("calling to HcmPerActivationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerActivationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerActivationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerActivation.
+func (c *HcmPerActivationClient) Update() *HcmPerActivationUpdate {
+	mutation := newHcmPerActivationMutation(c.config, OpUpdate)
+	return &HcmPerActivationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerActivationClient) UpdateOne(_m *HcmPerActivation) *HcmPerActivationUpdateOne {
+	mutation := newHcmPerActivationMutation(c.config, OpUpdateOne, withHcmPerActivation(_m))
+	return &HcmPerActivationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerActivationClient) UpdateOneID(id int64) *HcmPerActivationUpdateOne {
+	mutation := newHcmPerActivationMutation(c.config, OpUpdateOne, withHcmPerActivationID(id))
+	return &HcmPerActivationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerActivation.
+func (c *HcmPerActivationClient) Delete() *HcmPerActivationDelete {
+	mutation := newHcmPerActivationMutation(c.config, OpDelete)
+	return &HcmPerActivationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerActivationClient) DeleteOne(_m *HcmPerActivation) *HcmPerActivationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerActivationClient) DeleteOneID(id int64) *HcmPerActivationDeleteOne {
+	builder := c.Delete().Where(hcmperactivation.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerActivationDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerActivation.
+func (c *HcmPerActivationClient) Query() *HcmPerActivationQuery {
+	return &HcmPerActivationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerActivation},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerActivation entity by its id.
+func (c *HcmPerActivationClient) Get(ctx context.Context, id int64) (*HcmPerActivation, error) {
+	return c.Query().Where(hcmperactivation.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerActivationClient) GetX(ctx context.Context, id int64) *HcmPerActivation {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerActivationClient) Hooks() []Hook {
+	return c.hooks.HcmPerActivation
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerActivationClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerActivation
+}
+
+func (c *HcmPerActivationClient) mutate(ctx context.Context, m *HcmPerActivationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerActivationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerActivationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerActivationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerActivationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerActivation mutation op: %q", m.Op())
+	}
+}
+
 // HcmPerArtifactClient is a client for the HcmPerArtifact schema.
 type HcmPerArtifactClient struct {
 	config
@@ -4020,6 +4229,139 @@ func (c *HcmPerCounterClient) mutate(ctx context.Context, m *HcmPerCounterMutati
 	}
 }
 
+// HcmPerDocketClient is a client for the HcmPerDocket schema.
+type HcmPerDocketClient struct {
+	config
+}
+
+// NewHcmPerDocketClient returns a client for the HcmPerDocket from the given config.
+func NewHcmPerDocketClient(c config) *HcmPerDocketClient {
+	return &HcmPerDocketClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperdocket.Hooks(f(g(h())))`.
+func (c *HcmPerDocketClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerDocket = append(c.hooks.HcmPerDocket, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperdocket.Intercept(f(g(h())))`.
+func (c *HcmPerDocketClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerDocket = append(c.inters.HcmPerDocket, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerDocket entity.
+func (c *HcmPerDocketClient) Create() *HcmPerDocketCreate {
+	mutation := newHcmPerDocketMutation(c.config, OpCreate)
+	return &HcmPerDocketCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerDocket entities.
+func (c *HcmPerDocketClient) CreateBulk(builders ...*HcmPerDocketCreate) *HcmPerDocketCreateBulk {
+	return &HcmPerDocketCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerDocketClient) MapCreateBulk(slice any, setFunc func(*HcmPerDocketCreate, int)) *HcmPerDocketCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerDocketCreateBulk{err: fmt.Errorf("calling to HcmPerDocketClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerDocketCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerDocketCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerDocket.
+func (c *HcmPerDocketClient) Update() *HcmPerDocketUpdate {
+	mutation := newHcmPerDocketMutation(c.config, OpUpdate)
+	return &HcmPerDocketUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerDocketClient) UpdateOne(_m *HcmPerDocket) *HcmPerDocketUpdateOne {
+	mutation := newHcmPerDocketMutation(c.config, OpUpdateOne, withHcmPerDocket(_m))
+	return &HcmPerDocketUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerDocketClient) UpdateOneID(id int64) *HcmPerDocketUpdateOne {
+	mutation := newHcmPerDocketMutation(c.config, OpUpdateOne, withHcmPerDocketID(id))
+	return &HcmPerDocketUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerDocket.
+func (c *HcmPerDocketClient) Delete() *HcmPerDocketDelete {
+	mutation := newHcmPerDocketMutation(c.config, OpDelete)
+	return &HcmPerDocketDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerDocketClient) DeleteOne(_m *HcmPerDocket) *HcmPerDocketDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerDocketClient) DeleteOneID(id int64) *HcmPerDocketDeleteOne {
+	builder := c.Delete().Where(hcmperdocket.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerDocketDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerDocket.
+func (c *HcmPerDocketClient) Query() *HcmPerDocketQuery {
+	return &HcmPerDocketQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerDocket},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerDocket entity by its id.
+func (c *HcmPerDocketClient) Get(ctx context.Context, id int64) (*HcmPerDocket, error) {
+	return c.Query().Where(hcmperdocket.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerDocketClient) GetX(ctx context.Context, id int64) *HcmPerDocket {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerDocketClient) Hooks() []Hook {
+	return c.hooks.HcmPerDocket
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerDocketClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerDocket
+}
+
+func (c *HcmPerDocketClient) mutate(ctx context.Context, m *HcmPerDocketMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerDocketCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerDocketUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerDocketUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerDocketDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerDocket mutation op: %q", m.Op())
+	}
+}
+
 // HcmPerEffectClient is a client for the HcmPerEffect schema.
 type HcmPerEffectClient struct {
 	config
@@ -4283,6 +4625,405 @@ func (c *HcmPerEmploymentClient) mutate(ctx context.Context, m *HcmPerEmployment
 		return (&HcmPerEmploymentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown HcmPerEmployment mutation op: %q", m.Op())
+	}
+}
+
+// HcmPerEntryAccessClient is a client for the HcmPerEntryAccess schema.
+type HcmPerEntryAccessClient struct {
+	config
+}
+
+// NewHcmPerEntryAccessClient returns a client for the HcmPerEntryAccess from the given config.
+func NewHcmPerEntryAccessClient(c config) *HcmPerEntryAccessClient {
+	return &HcmPerEntryAccessClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperentryaccess.Hooks(f(g(h())))`.
+func (c *HcmPerEntryAccessClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerEntryAccess = append(c.hooks.HcmPerEntryAccess, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperentryaccess.Intercept(f(g(h())))`.
+func (c *HcmPerEntryAccessClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerEntryAccess = append(c.inters.HcmPerEntryAccess, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerEntryAccess entity.
+func (c *HcmPerEntryAccessClient) Create() *HcmPerEntryAccessCreate {
+	mutation := newHcmPerEntryAccessMutation(c.config, OpCreate)
+	return &HcmPerEntryAccessCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerEntryAccess entities.
+func (c *HcmPerEntryAccessClient) CreateBulk(builders ...*HcmPerEntryAccessCreate) *HcmPerEntryAccessCreateBulk {
+	return &HcmPerEntryAccessCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerEntryAccessClient) MapCreateBulk(slice any, setFunc func(*HcmPerEntryAccessCreate, int)) *HcmPerEntryAccessCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerEntryAccessCreateBulk{err: fmt.Errorf("calling to HcmPerEntryAccessClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerEntryAccessCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerEntryAccessCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerEntryAccess.
+func (c *HcmPerEntryAccessClient) Update() *HcmPerEntryAccessUpdate {
+	mutation := newHcmPerEntryAccessMutation(c.config, OpUpdate)
+	return &HcmPerEntryAccessUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerEntryAccessClient) UpdateOne(_m *HcmPerEntryAccess) *HcmPerEntryAccessUpdateOne {
+	mutation := newHcmPerEntryAccessMutation(c.config, OpUpdateOne, withHcmPerEntryAccess(_m))
+	return &HcmPerEntryAccessUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerEntryAccessClient) UpdateOneID(id int64) *HcmPerEntryAccessUpdateOne {
+	mutation := newHcmPerEntryAccessMutation(c.config, OpUpdateOne, withHcmPerEntryAccessID(id))
+	return &HcmPerEntryAccessUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerEntryAccess.
+func (c *HcmPerEntryAccessClient) Delete() *HcmPerEntryAccessDelete {
+	mutation := newHcmPerEntryAccessMutation(c.config, OpDelete)
+	return &HcmPerEntryAccessDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerEntryAccessClient) DeleteOne(_m *HcmPerEntryAccess) *HcmPerEntryAccessDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerEntryAccessClient) DeleteOneID(id int64) *HcmPerEntryAccessDeleteOne {
+	builder := c.Delete().Where(hcmperentryaccess.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerEntryAccessDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerEntryAccess.
+func (c *HcmPerEntryAccessClient) Query() *HcmPerEntryAccessQuery {
+	return &HcmPerEntryAccessQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerEntryAccess},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerEntryAccess entity by its id.
+func (c *HcmPerEntryAccessClient) Get(ctx context.Context, id int64) (*HcmPerEntryAccess, error) {
+	return c.Query().Where(hcmperentryaccess.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerEntryAccessClient) GetX(ctx context.Context, id int64) *HcmPerEntryAccess {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerEntryAccessClient) Hooks() []Hook {
+	return c.hooks.HcmPerEntryAccess
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerEntryAccessClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerEntryAccess
+}
+
+func (c *HcmPerEntryAccessClient) mutate(ctx context.Context, m *HcmPerEntryAccessMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerEntryAccessCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerEntryAccessUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerEntryAccessUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerEntryAccessDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerEntryAccess mutation op: %q", m.Op())
+	}
+}
+
+// HcmPerEvidenceClient is a client for the HcmPerEvidence schema.
+type HcmPerEvidenceClient struct {
+	config
+}
+
+// NewHcmPerEvidenceClient returns a client for the HcmPerEvidence from the given config.
+func NewHcmPerEvidenceClient(c config) *HcmPerEvidenceClient {
+	return &HcmPerEvidenceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperevidence.Hooks(f(g(h())))`.
+func (c *HcmPerEvidenceClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerEvidence = append(c.hooks.HcmPerEvidence, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperevidence.Intercept(f(g(h())))`.
+func (c *HcmPerEvidenceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerEvidence = append(c.inters.HcmPerEvidence, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerEvidence entity.
+func (c *HcmPerEvidenceClient) Create() *HcmPerEvidenceCreate {
+	mutation := newHcmPerEvidenceMutation(c.config, OpCreate)
+	return &HcmPerEvidenceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerEvidence entities.
+func (c *HcmPerEvidenceClient) CreateBulk(builders ...*HcmPerEvidenceCreate) *HcmPerEvidenceCreateBulk {
+	return &HcmPerEvidenceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerEvidenceClient) MapCreateBulk(slice any, setFunc func(*HcmPerEvidenceCreate, int)) *HcmPerEvidenceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerEvidenceCreateBulk{err: fmt.Errorf("calling to HcmPerEvidenceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerEvidenceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerEvidenceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerEvidence.
+func (c *HcmPerEvidenceClient) Update() *HcmPerEvidenceUpdate {
+	mutation := newHcmPerEvidenceMutation(c.config, OpUpdate)
+	return &HcmPerEvidenceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerEvidenceClient) UpdateOne(_m *HcmPerEvidence) *HcmPerEvidenceUpdateOne {
+	mutation := newHcmPerEvidenceMutation(c.config, OpUpdateOne, withHcmPerEvidence(_m))
+	return &HcmPerEvidenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerEvidenceClient) UpdateOneID(id int64) *HcmPerEvidenceUpdateOne {
+	mutation := newHcmPerEvidenceMutation(c.config, OpUpdateOne, withHcmPerEvidenceID(id))
+	return &HcmPerEvidenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerEvidence.
+func (c *HcmPerEvidenceClient) Delete() *HcmPerEvidenceDelete {
+	mutation := newHcmPerEvidenceMutation(c.config, OpDelete)
+	return &HcmPerEvidenceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerEvidenceClient) DeleteOne(_m *HcmPerEvidence) *HcmPerEvidenceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerEvidenceClient) DeleteOneID(id int64) *HcmPerEvidenceDeleteOne {
+	builder := c.Delete().Where(hcmperevidence.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerEvidenceDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerEvidence.
+func (c *HcmPerEvidenceClient) Query() *HcmPerEvidenceQuery {
+	return &HcmPerEvidenceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerEvidence},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerEvidence entity by its id.
+func (c *HcmPerEvidenceClient) Get(ctx context.Context, id int64) (*HcmPerEvidence, error) {
+	return c.Query().Where(hcmperevidence.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerEvidenceClient) GetX(ctx context.Context, id int64) *HcmPerEvidence {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerEvidenceClient) Hooks() []Hook {
+	return c.hooks.HcmPerEvidence
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerEvidenceClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerEvidence
+}
+
+func (c *HcmPerEvidenceClient) mutate(ctx context.Context, m *HcmPerEvidenceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerEvidenceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerEvidenceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerEvidenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerEvidenceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerEvidence mutation op: %q", m.Op())
+	}
+}
+
+// HcmPerExclusionClient is a client for the HcmPerExclusion schema.
+type HcmPerExclusionClient struct {
+	config
+}
+
+// NewHcmPerExclusionClient returns a client for the HcmPerExclusion from the given config.
+func NewHcmPerExclusionClient(c config) *HcmPerExclusionClient {
+	return &HcmPerExclusionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperexclusion.Hooks(f(g(h())))`.
+func (c *HcmPerExclusionClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerExclusion = append(c.hooks.HcmPerExclusion, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperexclusion.Intercept(f(g(h())))`.
+func (c *HcmPerExclusionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerExclusion = append(c.inters.HcmPerExclusion, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerExclusion entity.
+func (c *HcmPerExclusionClient) Create() *HcmPerExclusionCreate {
+	mutation := newHcmPerExclusionMutation(c.config, OpCreate)
+	return &HcmPerExclusionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerExclusion entities.
+func (c *HcmPerExclusionClient) CreateBulk(builders ...*HcmPerExclusionCreate) *HcmPerExclusionCreateBulk {
+	return &HcmPerExclusionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerExclusionClient) MapCreateBulk(slice any, setFunc func(*HcmPerExclusionCreate, int)) *HcmPerExclusionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerExclusionCreateBulk{err: fmt.Errorf("calling to HcmPerExclusionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerExclusionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerExclusionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerExclusion.
+func (c *HcmPerExclusionClient) Update() *HcmPerExclusionUpdate {
+	mutation := newHcmPerExclusionMutation(c.config, OpUpdate)
+	return &HcmPerExclusionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerExclusionClient) UpdateOne(_m *HcmPerExclusion) *HcmPerExclusionUpdateOne {
+	mutation := newHcmPerExclusionMutation(c.config, OpUpdateOne, withHcmPerExclusion(_m))
+	return &HcmPerExclusionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerExclusionClient) UpdateOneID(id int64) *HcmPerExclusionUpdateOne {
+	mutation := newHcmPerExclusionMutation(c.config, OpUpdateOne, withHcmPerExclusionID(id))
+	return &HcmPerExclusionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerExclusion.
+func (c *HcmPerExclusionClient) Delete() *HcmPerExclusionDelete {
+	mutation := newHcmPerExclusionMutation(c.config, OpDelete)
+	return &HcmPerExclusionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerExclusionClient) DeleteOne(_m *HcmPerExclusion) *HcmPerExclusionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerExclusionClient) DeleteOneID(id int64) *HcmPerExclusionDeleteOne {
+	builder := c.Delete().Where(hcmperexclusion.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerExclusionDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerExclusion.
+func (c *HcmPerExclusionClient) Query() *HcmPerExclusionQuery {
+	return &HcmPerExclusionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerExclusion},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerExclusion entity by its id.
+func (c *HcmPerExclusionClient) Get(ctx context.Context, id int64) (*HcmPerExclusion, error) {
+	return c.Query().Where(hcmperexclusion.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerExclusionClient) GetX(ctx context.Context, id int64) *HcmPerExclusion {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerExclusionClient) Hooks() []Hook {
+	return c.hooks.HcmPerExclusion
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerExclusionClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerExclusion
+}
+
+func (c *HcmPerExclusionClient) mutate(ctx context.Context, m *HcmPerExclusionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerExclusionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerExclusionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerExclusionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerExclusionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerExclusion mutation op: %q", m.Op())
 	}
 }
 
@@ -4685,6 +5426,139 @@ func (c *HcmPerIdentifierClient) mutate(ctx context.Context, m *HcmPerIdentifier
 	}
 }
 
+// HcmPerInvolvementClient is a client for the HcmPerInvolvement schema.
+type HcmPerInvolvementClient struct {
+	config
+}
+
+// NewHcmPerInvolvementClient returns a client for the HcmPerInvolvement from the given config.
+func NewHcmPerInvolvementClient(c config) *HcmPerInvolvementClient {
+	return &HcmPerInvolvementClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperinvolvement.Hooks(f(g(h())))`.
+func (c *HcmPerInvolvementClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerInvolvement = append(c.hooks.HcmPerInvolvement, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperinvolvement.Intercept(f(g(h())))`.
+func (c *HcmPerInvolvementClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerInvolvement = append(c.inters.HcmPerInvolvement, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerInvolvement entity.
+func (c *HcmPerInvolvementClient) Create() *HcmPerInvolvementCreate {
+	mutation := newHcmPerInvolvementMutation(c.config, OpCreate)
+	return &HcmPerInvolvementCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerInvolvement entities.
+func (c *HcmPerInvolvementClient) CreateBulk(builders ...*HcmPerInvolvementCreate) *HcmPerInvolvementCreateBulk {
+	return &HcmPerInvolvementCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerInvolvementClient) MapCreateBulk(slice any, setFunc func(*HcmPerInvolvementCreate, int)) *HcmPerInvolvementCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerInvolvementCreateBulk{err: fmt.Errorf("calling to HcmPerInvolvementClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerInvolvementCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerInvolvementCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerInvolvement.
+func (c *HcmPerInvolvementClient) Update() *HcmPerInvolvementUpdate {
+	mutation := newHcmPerInvolvementMutation(c.config, OpUpdate)
+	return &HcmPerInvolvementUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerInvolvementClient) UpdateOne(_m *HcmPerInvolvement) *HcmPerInvolvementUpdateOne {
+	mutation := newHcmPerInvolvementMutation(c.config, OpUpdateOne, withHcmPerInvolvement(_m))
+	return &HcmPerInvolvementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerInvolvementClient) UpdateOneID(id int64) *HcmPerInvolvementUpdateOne {
+	mutation := newHcmPerInvolvementMutation(c.config, OpUpdateOne, withHcmPerInvolvementID(id))
+	return &HcmPerInvolvementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerInvolvement.
+func (c *HcmPerInvolvementClient) Delete() *HcmPerInvolvementDelete {
+	mutation := newHcmPerInvolvementMutation(c.config, OpDelete)
+	return &HcmPerInvolvementDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerInvolvementClient) DeleteOne(_m *HcmPerInvolvement) *HcmPerInvolvementDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerInvolvementClient) DeleteOneID(id int64) *HcmPerInvolvementDeleteOne {
+	builder := c.Delete().Where(hcmperinvolvement.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerInvolvementDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerInvolvement.
+func (c *HcmPerInvolvementClient) Query() *HcmPerInvolvementQuery {
+	return &HcmPerInvolvementQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerInvolvement},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerInvolvement entity by its id.
+func (c *HcmPerInvolvementClient) Get(ctx context.Context, id int64) (*HcmPerInvolvement, error) {
+	return c.Query().Where(hcmperinvolvement.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerInvolvementClient) GetX(ctx context.Context, id int64) *HcmPerInvolvement {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerInvolvementClient) Hooks() []Hook {
+	return c.hooks.HcmPerInvolvement
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerInvolvementClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerInvolvement
+}
+
+func (c *HcmPerInvolvementClient) mutate(ctx context.Context, m *HcmPerInvolvementMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerInvolvementCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerInvolvementUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerInvolvementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerInvolvementDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerInvolvement mutation op: %q", m.Op())
+	}
+}
+
 // HcmPerItemClient is a client for the HcmPerItem schema.
 type HcmPerItemClient struct {
 	config
@@ -5084,6 +5958,139 @@ func (c *HcmPerPolicyClient) mutate(ctx context.Context, m *HcmPerPolicyMutation
 	}
 }
 
+// HcmPerRegistrationClient is a client for the HcmPerRegistration schema.
+type HcmPerRegistrationClient struct {
+	config
+}
+
+// NewHcmPerRegistrationClient returns a client for the HcmPerRegistration from the given config.
+func NewHcmPerRegistrationClient(c config) *HcmPerRegistrationClient {
+	return &HcmPerRegistrationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperregistration.Hooks(f(g(h())))`.
+func (c *HcmPerRegistrationClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerRegistration = append(c.hooks.HcmPerRegistration, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperregistration.Intercept(f(g(h())))`.
+func (c *HcmPerRegistrationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerRegistration = append(c.inters.HcmPerRegistration, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerRegistration entity.
+func (c *HcmPerRegistrationClient) Create() *HcmPerRegistrationCreate {
+	mutation := newHcmPerRegistrationMutation(c.config, OpCreate)
+	return &HcmPerRegistrationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerRegistration entities.
+func (c *HcmPerRegistrationClient) CreateBulk(builders ...*HcmPerRegistrationCreate) *HcmPerRegistrationCreateBulk {
+	return &HcmPerRegistrationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerRegistrationClient) MapCreateBulk(slice any, setFunc func(*HcmPerRegistrationCreate, int)) *HcmPerRegistrationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerRegistrationCreateBulk{err: fmt.Errorf("calling to HcmPerRegistrationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerRegistrationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerRegistrationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerRegistration.
+func (c *HcmPerRegistrationClient) Update() *HcmPerRegistrationUpdate {
+	mutation := newHcmPerRegistrationMutation(c.config, OpUpdate)
+	return &HcmPerRegistrationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerRegistrationClient) UpdateOne(_m *HcmPerRegistration) *HcmPerRegistrationUpdateOne {
+	mutation := newHcmPerRegistrationMutation(c.config, OpUpdateOne, withHcmPerRegistration(_m))
+	return &HcmPerRegistrationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerRegistrationClient) UpdateOneID(id int64) *HcmPerRegistrationUpdateOne {
+	mutation := newHcmPerRegistrationMutation(c.config, OpUpdateOne, withHcmPerRegistrationID(id))
+	return &HcmPerRegistrationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerRegistration.
+func (c *HcmPerRegistrationClient) Delete() *HcmPerRegistrationDelete {
+	mutation := newHcmPerRegistrationMutation(c.config, OpDelete)
+	return &HcmPerRegistrationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerRegistrationClient) DeleteOne(_m *HcmPerRegistration) *HcmPerRegistrationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerRegistrationClient) DeleteOneID(id int64) *HcmPerRegistrationDeleteOne {
+	builder := c.Delete().Where(hcmperregistration.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerRegistrationDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerRegistration.
+func (c *HcmPerRegistrationClient) Query() *HcmPerRegistrationQuery {
+	return &HcmPerRegistrationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerRegistration},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerRegistration entity by its id.
+func (c *HcmPerRegistrationClient) Get(ctx context.Context, id int64) (*HcmPerRegistration, error) {
+	return c.Query().Where(hcmperregistration.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerRegistrationClient) GetX(ctx context.Context, id int64) *HcmPerRegistration {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerRegistrationClient) Hooks() []Hook {
+	return c.hooks.HcmPerRegistration
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerRegistrationClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerRegistration
+}
+
+func (c *HcmPerRegistrationClient) mutate(ctx context.Context, m *HcmPerRegistrationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerRegistrationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerRegistrationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerRegistrationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerRegistrationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerRegistration mutation op: %q", m.Op())
+	}
+}
+
 // HcmPerResolutionClient is a client for the HcmPerResolution schema.
 type HcmPerResolutionClient struct {
 	config
@@ -5214,6 +6221,139 @@ func (c *HcmPerResolutionClient) mutate(ctx context.Context, m *HcmPerResolution
 		return (&HcmPerResolutionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown HcmPerResolution mutation op: %q", m.Op())
+	}
+}
+
+// HcmPerReviewClient is a client for the HcmPerReview schema.
+type HcmPerReviewClient struct {
+	config
+}
+
+// NewHcmPerReviewClient returns a client for the HcmPerReview from the given config.
+func NewHcmPerReviewClient(c config) *HcmPerReviewClient {
+	return &HcmPerReviewClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmperreview.Hooks(f(g(h())))`.
+func (c *HcmPerReviewClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerReview = append(c.hooks.HcmPerReview, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmperreview.Intercept(f(g(h())))`.
+func (c *HcmPerReviewClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerReview = append(c.inters.HcmPerReview, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerReview entity.
+func (c *HcmPerReviewClient) Create() *HcmPerReviewCreate {
+	mutation := newHcmPerReviewMutation(c.config, OpCreate)
+	return &HcmPerReviewCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerReview entities.
+func (c *HcmPerReviewClient) CreateBulk(builders ...*HcmPerReviewCreate) *HcmPerReviewCreateBulk {
+	return &HcmPerReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerReviewClient) MapCreateBulk(slice any, setFunc func(*HcmPerReviewCreate, int)) *HcmPerReviewCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerReviewCreateBulk{err: fmt.Errorf("calling to HcmPerReviewClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerReviewCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerReview.
+func (c *HcmPerReviewClient) Update() *HcmPerReviewUpdate {
+	mutation := newHcmPerReviewMutation(c.config, OpUpdate)
+	return &HcmPerReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerReviewClient) UpdateOne(_m *HcmPerReview) *HcmPerReviewUpdateOne {
+	mutation := newHcmPerReviewMutation(c.config, OpUpdateOne, withHcmPerReview(_m))
+	return &HcmPerReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerReviewClient) UpdateOneID(id int64) *HcmPerReviewUpdateOne {
+	mutation := newHcmPerReviewMutation(c.config, OpUpdateOne, withHcmPerReviewID(id))
+	return &HcmPerReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerReview.
+func (c *HcmPerReviewClient) Delete() *HcmPerReviewDelete {
+	mutation := newHcmPerReviewMutation(c.config, OpDelete)
+	return &HcmPerReviewDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerReviewClient) DeleteOne(_m *HcmPerReview) *HcmPerReviewDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerReviewClient) DeleteOneID(id int64) *HcmPerReviewDeleteOne {
+	builder := c.Delete().Where(hcmperreview.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerReviewDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerReview.
+func (c *HcmPerReviewClient) Query() *HcmPerReviewQuery {
+	return &HcmPerReviewQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerReview},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerReview entity by its id.
+func (c *HcmPerReviewClient) Get(ctx context.Context, id int64) (*HcmPerReview, error) {
+	return c.Query().Where(hcmperreview.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerReviewClient) GetX(ctx context.Context, id int64) *HcmPerReview {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerReviewClient) Hooks() []Hook {
+	return c.hooks.HcmPerReview
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerReviewClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerReview
+}
+
+func (c *HcmPerReviewClient) mutate(ctx context.Context, m *HcmPerReviewMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerReviewCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerReviewDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerReview mutation op: %q", m.Op())
 	}
 }
 
@@ -5613,6 +6753,139 @@ func (c *HcmPerSliceClient) mutate(ctx context.Context, m *HcmPerSliceMutation) 
 		return (&HcmPerSliceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown HcmPerSlice mutation op: %q", m.Op())
+	}
+}
+
+// HcmPerTaskPoolClient is a client for the HcmPerTaskPool schema.
+type HcmPerTaskPoolClient struct {
+	config
+}
+
+// NewHcmPerTaskPoolClient returns a client for the HcmPerTaskPool from the given config.
+func NewHcmPerTaskPoolClient(c config) *HcmPerTaskPoolClient {
+	return &HcmPerTaskPoolClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmpertaskpool.Hooks(f(g(h())))`.
+func (c *HcmPerTaskPoolClient) Use(hooks ...Hook) {
+	c.hooks.HcmPerTaskPool = append(c.hooks.HcmPerTaskPool, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmpertaskpool.Intercept(f(g(h())))`.
+func (c *HcmPerTaskPoolClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmPerTaskPool = append(c.inters.HcmPerTaskPool, interceptors...)
+}
+
+// Create returns a builder for creating a HcmPerTaskPool entity.
+func (c *HcmPerTaskPoolClient) Create() *HcmPerTaskPoolCreate {
+	mutation := newHcmPerTaskPoolMutation(c.config, OpCreate)
+	return &HcmPerTaskPoolCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmPerTaskPool entities.
+func (c *HcmPerTaskPoolClient) CreateBulk(builders ...*HcmPerTaskPoolCreate) *HcmPerTaskPoolCreateBulk {
+	return &HcmPerTaskPoolCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmPerTaskPoolClient) MapCreateBulk(slice any, setFunc func(*HcmPerTaskPoolCreate, int)) *HcmPerTaskPoolCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmPerTaskPoolCreateBulk{err: fmt.Errorf("calling to HcmPerTaskPoolClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmPerTaskPoolCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmPerTaskPoolCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmPerTaskPool.
+func (c *HcmPerTaskPoolClient) Update() *HcmPerTaskPoolUpdate {
+	mutation := newHcmPerTaskPoolMutation(c.config, OpUpdate)
+	return &HcmPerTaskPoolUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmPerTaskPoolClient) UpdateOne(_m *HcmPerTaskPool) *HcmPerTaskPoolUpdateOne {
+	mutation := newHcmPerTaskPoolMutation(c.config, OpUpdateOne, withHcmPerTaskPool(_m))
+	return &HcmPerTaskPoolUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmPerTaskPoolClient) UpdateOneID(id int64) *HcmPerTaskPoolUpdateOne {
+	mutation := newHcmPerTaskPoolMutation(c.config, OpUpdateOne, withHcmPerTaskPoolID(id))
+	return &HcmPerTaskPoolUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmPerTaskPool.
+func (c *HcmPerTaskPoolClient) Delete() *HcmPerTaskPoolDelete {
+	mutation := newHcmPerTaskPoolMutation(c.config, OpDelete)
+	return &HcmPerTaskPoolDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmPerTaskPoolClient) DeleteOne(_m *HcmPerTaskPool) *HcmPerTaskPoolDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmPerTaskPoolClient) DeleteOneID(id int64) *HcmPerTaskPoolDeleteOne {
+	builder := c.Delete().Where(hcmpertaskpool.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmPerTaskPoolDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmPerTaskPool.
+func (c *HcmPerTaskPoolClient) Query() *HcmPerTaskPoolQuery {
+	return &HcmPerTaskPoolQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmPerTaskPool},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmPerTaskPool entity by its id.
+func (c *HcmPerTaskPoolClient) Get(ctx context.Context, id int64) (*HcmPerTaskPool, error) {
+	return c.Query().Where(hcmpertaskpool.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmPerTaskPoolClient) GetX(ctx context.Context, id int64) *HcmPerTaskPool {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmPerTaskPoolClient) Hooks() []Hook {
+	return c.hooks.HcmPerTaskPool
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmPerTaskPoolClient) Interceptors() []Interceptor {
+	return c.inters.HcmPerTaskPool
+}
+
+func (c *HcmPerTaskPoolClient) mutate(ctx context.Context, m *HcmPerTaskPoolMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmPerTaskPoolCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmPerTaskPoolUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmPerTaskPoolUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmPerTaskPoolDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmPerTaskPool mutation op: %q", m.Op())
 	}
 }
 
@@ -8622,10 +9895,12 @@ type (
 		Api, DirectoryChange, File, HcmAccountEpoch, HcmAssignment, HcmBook, HcmBookOrg,
 		HcmCase, HcmCommand, HcmDelegation, HcmDirectGrant, HcmEvent, HcmExecution,
 		HcmFileRef, HcmFlowRule, HcmGrant, HcmMemberScope, HcmOrgVersion,
-		HcmPerAccessLink, HcmPerArtifact, HcmPerBasis, HcmPerBatch, HcmPerChange,
-		HcmPerClaim, HcmPerCounter, HcmPerEffect, HcmPerEmployment, HcmPerGroup,
-		HcmPerHandoff, HcmPerIdentifier, HcmPerItem, HcmPerPerson, HcmPerPolicy,
-		HcmPerResolution, HcmPerSeat, HcmPerSegment, HcmPerSlice, HcmPerTerm,
+		HcmPerAccessLink, HcmPerActivation, HcmPerArtifact, HcmPerBasis, HcmPerBatch,
+		HcmPerChange, HcmPerClaim, HcmPerCounter, HcmPerDocket, HcmPerEffect,
+		HcmPerEmployment, HcmPerEntryAccess, HcmPerEvidence, HcmPerExclusion,
+		HcmPerGroup, HcmPerHandoff, HcmPerIdentifier, HcmPerInvolvement, HcmPerItem,
+		HcmPerPerson, HcmPerPolicy, HcmPerRegistration, HcmPerResolution, HcmPerReview,
+		HcmPerSeat, HcmPerSegment, HcmPerSlice, HcmPerTaskPool, HcmPerTerm,
 		HcmPersonBinding, HcmProvision, HcmRevision, HcmRoleProfile, HcmTask,
 		HcmTenantGuard, Membership, MembershipOrgUnit, MembershipPosition,
 		MembershipRole, Menu, OrgUnit, Permission, PermissionApi, PermissionMenu,
@@ -8635,10 +9910,12 @@ type (
 		Api, DirectoryChange, File, HcmAccountEpoch, HcmAssignment, HcmBook, HcmBookOrg,
 		HcmCase, HcmCommand, HcmDelegation, HcmDirectGrant, HcmEvent, HcmExecution,
 		HcmFileRef, HcmFlowRule, HcmGrant, HcmMemberScope, HcmOrgVersion,
-		HcmPerAccessLink, HcmPerArtifact, HcmPerBasis, HcmPerBatch, HcmPerChange,
-		HcmPerClaim, HcmPerCounter, HcmPerEffect, HcmPerEmployment, HcmPerGroup,
-		HcmPerHandoff, HcmPerIdentifier, HcmPerItem, HcmPerPerson, HcmPerPolicy,
-		HcmPerResolution, HcmPerSeat, HcmPerSegment, HcmPerSlice, HcmPerTerm,
+		HcmPerAccessLink, HcmPerActivation, HcmPerArtifact, HcmPerBasis, HcmPerBatch,
+		HcmPerChange, HcmPerClaim, HcmPerCounter, HcmPerDocket, HcmPerEffect,
+		HcmPerEmployment, HcmPerEntryAccess, HcmPerEvidence, HcmPerExclusion,
+		HcmPerGroup, HcmPerHandoff, HcmPerIdentifier, HcmPerInvolvement, HcmPerItem,
+		HcmPerPerson, HcmPerPolicy, HcmPerRegistration, HcmPerResolution, HcmPerReview,
+		HcmPerSeat, HcmPerSegment, HcmPerSlice, HcmPerTaskPool, HcmPerTerm,
 		HcmPersonBinding, HcmProvision, HcmRevision, HcmRoleProfile, HcmTask,
 		HcmTenantGuard, Membership, MembershipOrgUnit, MembershipPosition,
 		MembershipRole, Menu, OrgUnit, Permission, PermissionApi, PermissionMenu,

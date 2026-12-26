@@ -439,6 +439,20 @@ func (_u *HcmTaskUpdate) ClearReason() *HcmTaskUpdate {
 	return _u
 }
 
+// SetPoolMode sets the "pool_mode" field.
+func (_u *HcmTaskUpdate) SetPoolMode(v bool) *HcmTaskUpdate {
+	_u.mutation.SetPoolMode(v)
+	return _u
+}
+
+// SetNillablePoolMode sets the "pool_mode" field if the given value is not nil.
+func (_u *HcmTaskUpdate) SetNillablePoolMode(v *bool) *HcmTaskUpdate {
+	if v != nil {
+		_u.SetPoolMode(*v)
+	}
+	return _u
+}
+
 // Mutation returns the HcmTaskMutation object of the builder.
 func (_u *HcmTaskUpdate) Mutation() *HcmTaskMutation {
 	return _u.mutation
@@ -710,6 +724,9 @@ func (_u *HcmTaskUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ReasonCleared() {
 		_spec.ClearField(hcmtask.FieldReason, field.TypeString)
+	}
+	if value, ok := _u.mutation.PoolMode(); ok {
+		_spec.SetField(hcmtask.FieldPoolMode, field.TypeBool, value)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -1141,6 +1158,20 @@ func (_u *HcmTaskUpdateOne) ClearReason() *HcmTaskUpdateOne {
 	return _u
 }
 
+// SetPoolMode sets the "pool_mode" field.
+func (_u *HcmTaskUpdateOne) SetPoolMode(v bool) *HcmTaskUpdateOne {
+	_u.mutation.SetPoolMode(v)
+	return _u
+}
+
+// SetNillablePoolMode sets the "pool_mode" field if the given value is not nil.
+func (_u *HcmTaskUpdateOne) SetNillablePoolMode(v *bool) *HcmTaskUpdateOne {
+	if v != nil {
+		_u.SetPoolMode(*v)
+	}
+	return _u
+}
+
 // Mutation returns the HcmTaskMutation object of the builder.
 func (_u *HcmTaskUpdateOne) Mutation() *HcmTaskMutation {
 	return _u.mutation
@@ -1442,6 +1473,9 @@ func (_u *HcmTaskUpdateOne) sqlSave(ctx context.Context) (_node *HcmTask, err er
 	}
 	if _u.mutation.ReasonCleared() {
 		_spec.ClearField(hcmtask.FieldReason, field.TypeString)
+	}
+	if value, ok := _u.mutation.PoolMode(); ok {
+		_spec.SetField(hcmtask.FieldPoolMode, field.TypeBool, value)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmTask{config: _u.config}

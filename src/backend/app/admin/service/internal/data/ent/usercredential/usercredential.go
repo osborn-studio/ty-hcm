@@ -54,6 +54,10 @@ const (
 	FieldResetTokenExpiresAt = "reset_token_expires_at"
 	// FieldResetTokenUsedAt holds the string denoting the reset_token_used_at field in the database.
 	FieldResetTokenUsedAt = "reset_token_used_at"
+	// FieldIssueNo holds the string denoting the issue_no field in the database.
+	FieldIssueNo = "issue_no"
+	// FieldIssueEpoch holds the string denoting the issue_epoch field in the database.
+	FieldIssueEpoch = "issue_epoch"
 	// Table holds the table name of the usercredential in the database.
 	Table = "sys_user_credentials"
 )
@@ -81,6 +85,8 @@ var Columns = []string{
 	FieldResetTokenHash,
 	FieldResetTokenExpiresAt,
 	FieldResetTokenUsedAt,
+	FieldIssueNo,
+	FieldIssueEpoch,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -113,6 +119,10 @@ var (
 	ActivateTokenHashValidator func(string) error
 	// ResetTokenHashValidator is a validator for the "reset_token_hash" field. It is called by the builders before save.
 	ResetTokenHashValidator func(string) error
+	// IssueNoValidator is a validator for the "issue_no" field. It is called by the builders before save.
+	IssueNoValidator func(int64) error
+	// IssueEpochValidator is a validator for the "issue_epoch" field. It is called by the builders before save.
+	IssueEpochValidator func(int64) error
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(uint32) error
 )
@@ -336,4 +346,14 @@ func ByResetTokenExpiresAt(opts ...sql.OrderTermOption) OrderOption {
 // ByResetTokenUsedAt orders the results by the reset_token_used_at field.
 func ByResetTokenUsedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldResetTokenUsedAt, opts...).ToFunc()
+}
+
+// ByIssueNo orders the results by the issue_no field.
+func ByIssueNo(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldIssueNo, opts...).ToFunc()
+}
+
+// ByIssueEpoch orders the results by the issue_epoch field.
+func ByIssueEpoch(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldIssueEpoch, opts...).ToFunc()
 }

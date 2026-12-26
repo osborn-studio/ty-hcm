@@ -58,7 +58,7 @@ func inspectPER(ctx context.Context, tx *sql.Tx) (PERInventory, error) {
 	stage := "PARTIAL"
 	if len(rows) == 0 {
 		stage = "EMPTY"
-	} else if fingerprint == per0010TrustedFingerprint {
+	} else if fingerprint == per0010TrustedFingerprint || fingerprint == per0004TrustedFingerprint {
 		stage = "0010"
 	}
 	return PERInventory{Stage: stage, Fingerprint: fingerprint}, nil

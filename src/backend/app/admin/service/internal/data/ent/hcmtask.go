@@ -59,7 +59,9 @@ type HcmTask struct {
 	// 处置时刻
 	HandledAt *time.Time `json:"handled_at,omitempty"`
 	// 退回或关闭原因
-	Reason       *string `json:"reason,omitempty"`
+	Reason *string `json:"reason,omitempty"`
+	// 是否按人事候选池办理
+	PoolMode     bool `json:"pool_mode,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -70,6 +72,8 @@ func (*HcmTask) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case hcmtask.FieldResolution:
 			values[i] = new([]byte)
+		case hcmtask.FieldPoolMode:
+			values[i] = new(sql.NullBool)
 		case hcmtask.FieldID, hcmtask.FieldTenantID, hcmtask.FieldBookID, hcmtask.FieldVersion, hcmtask.FieldRevisionID, hcmtask.FieldStepNo, hcmtask.FieldGeneration, hcmtask.FieldRoleID, hcmtask.FieldPrincipalMemberID, hcmtask.FieldAssigneeMemberID, hcmtask.FieldAssigneeBindingID, hcmtask.FieldDelegationID, hcmtask.FieldHandledBy:
 			values[i] = new(sql.NullInt64)
 		case hcmtask.FieldNodeCode, hcmtask.FieldState, hcmtask.FieldIssueCode, hcmtask.FieldReason:
@@ -228,6 +232,12 @@ func (_m *HcmTask) assignValues(columns []string, values []any) error {
 				_m.Reason = new(string)
 				*_m.Reason = value.String
 			}
+		case hcmtask.FieldPoolMode:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field pool_mode", values[i])
+			} else if value.Valid {
+				_m.PoolMode = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -341,6 +351,9 @@ func (_m *HcmTask) String() string {
 		builder.WriteString("reason=")
 		builder.WriteString(*v)
 	}
+	builder.WriteString(", ")
+	builder.WriteString("pool_mode=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PoolMode))
 	builder.WriteByte(')')
 	return builder.String()
 }

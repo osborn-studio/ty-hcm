@@ -53,6 +53,8 @@ const (
 	FieldHandledAt = "handled_at"
 	// FieldReason holds the string denoting the reason field in the database.
 	FieldReason = "reason"
+	// FieldPoolMode holds the string denoting the pool_mode field in the database.
+	FieldPoolMode = "pool_mode"
 	// Table holds the table name of the hcmtask in the database.
 	Table = "hcm_task"
 )
@@ -80,6 +82,7 @@ var Columns = []string{
 	FieldHandledBy,
 	FieldHandledAt,
 	FieldReason,
+	FieldPoolMode,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -135,6 +138,8 @@ var (
 	HandledByValidator func(int64) error
 	// ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
 	ReasonValidator func(string) error
+	// DefaultPoolMode holds the default value on creation for the "pool_mode" field.
+	DefaultPoolMode bool
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(int64) error
 )
@@ -240,4 +245,9 @@ func ByHandledAt(opts ...sql.OrderTermOption) OrderOption {
 // ByReason orders the results by the reason field.
 func ByReason(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReason, opts...).ToFunc()
+}
+
+// ByPoolMode orders the results by the pool_mode field.
+func ByPoolMode(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPoolMode, opts...).ToFunc()
 }

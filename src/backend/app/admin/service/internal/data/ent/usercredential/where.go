@@ -139,6 +139,16 @@ func ResetTokenUsedAt(v time.Time) predicate.UserCredential {
 	return predicate.UserCredential(sql.FieldEQ(FieldResetTokenUsedAt, v))
 }
 
+// IssueNo applies equality check predicate on the "issue_no" field. It's identical to IssueNoEQ.
+func IssueNo(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldEQ(FieldIssueNo, v))
+}
+
+// IssueEpoch applies equality check predicate on the "issue_epoch" field. It's identical to IssueEpochEQ.
+func IssueEpoch(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldEQ(FieldIssueEpoch, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.UserCredential {
 	return predicate.UserCredential(sql.FieldEQ(FieldCreatedAt, v))
@@ -1222,6 +1232,106 @@ func ResetTokenUsedAtIsNil() predicate.UserCredential {
 // ResetTokenUsedAtNotNil applies the NotNil predicate on the "reset_token_used_at" field.
 func ResetTokenUsedAtNotNil() predicate.UserCredential {
 	return predicate.UserCredential(sql.FieldNotNull(FieldResetTokenUsedAt))
+}
+
+// IssueNoEQ applies the EQ predicate on the "issue_no" field.
+func IssueNoEQ(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldEQ(FieldIssueNo, v))
+}
+
+// IssueNoNEQ applies the NEQ predicate on the "issue_no" field.
+func IssueNoNEQ(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldNEQ(FieldIssueNo, v))
+}
+
+// IssueNoIn applies the In predicate on the "issue_no" field.
+func IssueNoIn(vs ...int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldIn(FieldIssueNo, vs...))
+}
+
+// IssueNoNotIn applies the NotIn predicate on the "issue_no" field.
+func IssueNoNotIn(vs ...int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldNotIn(FieldIssueNo, vs...))
+}
+
+// IssueNoGT applies the GT predicate on the "issue_no" field.
+func IssueNoGT(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldGT(FieldIssueNo, v))
+}
+
+// IssueNoGTE applies the GTE predicate on the "issue_no" field.
+func IssueNoGTE(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldGTE(FieldIssueNo, v))
+}
+
+// IssueNoLT applies the LT predicate on the "issue_no" field.
+func IssueNoLT(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldLT(FieldIssueNo, v))
+}
+
+// IssueNoLTE applies the LTE predicate on the "issue_no" field.
+func IssueNoLTE(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldLTE(FieldIssueNo, v))
+}
+
+// IssueNoIsNil applies the IsNil predicate on the "issue_no" field.
+func IssueNoIsNil() predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldIsNull(FieldIssueNo))
+}
+
+// IssueNoNotNil applies the NotNil predicate on the "issue_no" field.
+func IssueNoNotNil() predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldNotNull(FieldIssueNo))
+}
+
+// IssueEpochEQ applies the EQ predicate on the "issue_epoch" field.
+func IssueEpochEQ(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldEQ(FieldIssueEpoch, v))
+}
+
+// IssueEpochNEQ applies the NEQ predicate on the "issue_epoch" field.
+func IssueEpochNEQ(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldNEQ(FieldIssueEpoch, v))
+}
+
+// IssueEpochIn applies the In predicate on the "issue_epoch" field.
+func IssueEpochIn(vs ...int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldIn(FieldIssueEpoch, vs...))
+}
+
+// IssueEpochNotIn applies the NotIn predicate on the "issue_epoch" field.
+func IssueEpochNotIn(vs ...int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldNotIn(FieldIssueEpoch, vs...))
+}
+
+// IssueEpochGT applies the GT predicate on the "issue_epoch" field.
+func IssueEpochGT(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldGT(FieldIssueEpoch, v))
+}
+
+// IssueEpochGTE applies the GTE predicate on the "issue_epoch" field.
+func IssueEpochGTE(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldGTE(FieldIssueEpoch, v))
+}
+
+// IssueEpochLT applies the LT predicate on the "issue_epoch" field.
+func IssueEpochLT(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldLT(FieldIssueEpoch, v))
+}
+
+// IssueEpochLTE applies the LTE predicate on the "issue_epoch" field.
+func IssueEpochLTE(v int64) predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldLTE(FieldIssueEpoch, v))
+}
+
+// IssueEpochIsNil applies the IsNil predicate on the "issue_epoch" field.
+func IssueEpochIsNil() predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldIsNull(FieldIssueEpoch))
+}
+
+// IssueEpochNotNil applies the NotNil predicate on the "issue_epoch" field.
+func IssueEpochNotNil() predicate.UserCredential {
+	return predicate.UserCredential(sql.FieldNotNull(FieldIssueEpoch))
 }
 
 // And groups predicates with the AND operator between them.

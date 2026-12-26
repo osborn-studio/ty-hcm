@@ -236,6 +236,18 @@ func (f HcmPerAccessLinkFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.V
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerAccessLinkMutation", m)
 }
 
+// The HcmPerActivationFunc type is an adapter to allow the use of ordinary
+// function as HcmPerActivation mutator.
+type HcmPerActivationFunc func(context.Context, *ent.HcmPerActivationMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerActivationFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerActivationMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerActivationMutation", m)
+}
+
 // The HcmPerArtifactFunc type is an adapter to allow the use of ordinary
 // function as HcmPerArtifact mutator.
 type HcmPerArtifactFunc func(context.Context, *ent.HcmPerArtifactMutation) (ent.Value, error)
@@ -308,6 +320,18 @@ func (f HcmPerCounterFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Valu
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerCounterMutation", m)
 }
 
+// The HcmPerDocketFunc type is an adapter to allow the use of ordinary
+// function as HcmPerDocket mutator.
+type HcmPerDocketFunc func(context.Context, *ent.HcmPerDocketMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerDocketFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerDocketMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerDocketMutation", m)
+}
+
 // The HcmPerEffectFunc type is an adapter to allow the use of ordinary
 // function as HcmPerEffect mutator.
 type HcmPerEffectFunc func(context.Context, *ent.HcmPerEffectMutation) (ent.Value, error)
@@ -330,6 +354,42 @@ func (f HcmPerEmploymentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.V
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerEmploymentMutation", m)
+}
+
+// The HcmPerEntryAccessFunc type is an adapter to allow the use of ordinary
+// function as HcmPerEntryAccess mutator.
+type HcmPerEntryAccessFunc func(context.Context, *ent.HcmPerEntryAccessMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerEntryAccessFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerEntryAccessMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerEntryAccessMutation", m)
+}
+
+// The HcmPerEvidenceFunc type is an adapter to allow the use of ordinary
+// function as HcmPerEvidence mutator.
+type HcmPerEvidenceFunc func(context.Context, *ent.HcmPerEvidenceMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerEvidenceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerEvidenceMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerEvidenceMutation", m)
+}
+
+// The HcmPerExclusionFunc type is an adapter to allow the use of ordinary
+// function as HcmPerExclusion mutator.
+type HcmPerExclusionFunc func(context.Context, *ent.HcmPerExclusionMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerExclusionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerExclusionMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerExclusionMutation", m)
 }
 
 // The HcmPerGroupFunc type is an adapter to allow the use of ordinary
@@ -368,6 +428,18 @@ func (f HcmPerIdentifierFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.V
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerIdentifierMutation", m)
 }
 
+// The HcmPerInvolvementFunc type is an adapter to allow the use of ordinary
+// function as HcmPerInvolvement mutator.
+type HcmPerInvolvementFunc func(context.Context, *ent.HcmPerInvolvementMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerInvolvementFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerInvolvementMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerInvolvementMutation", m)
+}
+
 // The HcmPerItemFunc type is an adapter to allow the use of ordinary
 // function as HcmPerItem mutator.
 type HcmPerItemFunc func(context.Context, *ent.HcmPerItemMutation) (ent.Value, error)
@@ -404,6 +476,18 @@ func (f HcmPerPolicyFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerPolicyMutation", m)
 }
 
+// The HcmPerRegistrationFunc type is an adapter to allow the use of ordinary
+// function as HcmPerRegistration mutator.
+type HcmPerRegistrationFunc func(context.Context, *ent.HcmPerRegistrationMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerRegistrationFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerRegistrationMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerRegistrationMutation", m)
+}
+
 // The HcmPerResolutionFunc type is an adapter to allow the use of ordinary
 // function as HcmPerResolution mutator.
 type HcmPerResolutionFunc func(context.Context, *ent.HcmPerResolutionMutation) (ent.Value, error)
@@ -414,6 +498,18 @@ func (f HcmPerResolutionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.V
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerResolutionMutation", m)
+}
+
+// The HcmPerReviewFunc type is an adapter to allow the use of ordinary
+// function as HcmPerReview mutator.
+type HcmPerReviewFunc func(context.Context, *ent.HcmPerReviewMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerReviewFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerReviewMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerReviewMutation", m)
 }
 
 // The HcmPerSeatFunc type is an adapter to allow the use of ordinary
@@ -450,6 +546,18 @@ func (f HcmPerSliceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerSliceMutation", m)
+}
+
+// The HcmPerTaskPoolFunc type is an adapter to allow the use of ordinary
+// function as HcmPerTaskPool mutator.
+type HcmPerTaskPoolFunc func(context.Context, *ent.HcmPerTaskPoolMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmPerTaskPoolFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmPerTaskPoolMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmPerTaskPoolMutation", m)
 }
 
 // The HcmPerTermFunc type is an adapter to allow the use of ordinary

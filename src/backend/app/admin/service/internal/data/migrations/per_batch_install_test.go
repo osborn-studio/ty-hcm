@@ -27,6 +27,7 @@ func TestPERBatchStoreInstall(t *testing.T) {
 // checkBatchSchema 核验当前模式的总数以及每个新增表的业务索引与约束。
 func checkBatchSchema(t *testing.T, db *sql.DB) {
 	t.Helper()
+	checkPERTableNames(t, db)
 	var tables, indexes, guards int
 	checkOK(t, db.QueryRowContext(t.Context(), `SELECT
  (SELECT count(*) FROM pg_tables WHERE schemaname=current_schema() AND tablename LIKE 'hcm\_per\_%'),
@@ -37,7 +38,7 @@ func checkBatchSchema(t *testing.T, db *sql.DB) {
  ('ck_per_batch','ck_per_group','ck_per_item','ck_per_artifact','ck_per_slice','fk_per_batch_command','fk_per_batch_binding',
  'fk_per_group_batch','fk_per_group_case','fk_per_group_revision','fk_per_item_group','fk_per_artifact_batch','fk_per_slice_batch','fk_per_slice_segment','fk_per_slice_book'))`).Scan(&tables, &indexes, &guards))
 	// 不接受数量缺失。
-	if tables != 20 || indexes != 12 || guards != 15 {
+	if tables != 20+9 || indexes != 12 || guards != 15 {
 		t.Fatal("人事表、专项索引或约束缺失", tables, indexes, guards)
 	}
 }

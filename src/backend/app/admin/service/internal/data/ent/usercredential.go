@@ -58,7 +58,11 @@ type UserCredential struct {
 	ResetTokenExpiresAt *time.Time `json:"reset_token_expires_at,omitempty"`
 	// 重置令牌使用时间
 	ResetTokenUsedAt *time.Time `json:"reset_token_used_at,omitempty"`
-	selectValues     sql.SelectValues
+	// 凭据发行序号
+	IssueNo *int64 `json:"issue_no,omitempty"`
+	// 凭据发行时的账号代次
+	IssueEpoch   *int64 `json:"issue_epoch,omitempty"`
+	selectValues sql.SelectValues
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -68,7 +72,7 @@ func (*UserCredential) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case usercredential.FieldIsPrimary:
 			values[i] = new(sql.NullBool)
-		case usercredential.FieldID, usercredential.FieldTenantID, usercredential.FieldUserID:
+		case usercredential.FieldID, usercredential.FieldTenantID, usercredential.FieldUserID, usercredential.FieldIssueNo, usercredential.FieldIssueEpoch:
 			values[i] = new(sql.NullInt64)
 		case usercredential.FieldIdentityType, usercredential.FieldIdentifier, usercredential.FieldCredentialType, usercredential.FieldCredential, usercredential.FieldStatus, usercredential.FieldExtraInfo, usercredential.FieldProvider, usercredential.FieldProviderAccountID, usercredential.FieldActivateTokenHash, usercredential.FieldResetTokenHash:
 			values[i] = new(sql.NullString)
@@ -235,6 +239,20 @@ func (_m *UserCredential) assignValues(columns []string, values []any) error {
 				_m.ResetTokenUsedAt = new(time.Time)
 				*_m.ResetTokenUsedAt = value.Time
 			}
+		case usercredential.FieldIssueNo:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field issue_no", values[i])
+			} else if value.Valid {
+				_m.IssueNo = new(int64)
+				*_m.IssueNo = value.Int64
+			}
+		case usercredential.FieldIssueEpoch:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field issue_epoch", values[i])
+			} else if value.Valid {
+				_m.IssueEpoch = new(int64)
+				*_m.IssueEpoch = value.Int64
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -369,6 +387,16 @@ func (_m *UserCredential) String() string {
 	if v := _m.ResetTokenUsedAt; v != nil {
 		builder.WriteString("reset_token_used_at=")
 		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.IssueNo; v != nil {
+		builder.WriteString("issue_no=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.IssueEpoch; v != nil {
+		builder.WriteString("issue_epoch=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')
 	return builder.String()

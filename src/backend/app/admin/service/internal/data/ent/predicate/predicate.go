@@ -63,6 +63,9 @@ type HcmOrgVersion func(*sql.Selector)
 // HcmPerAccessLink is the predicate function for hcmperaccesslink builders.
 type HcmPerAccessLink func(*sql.Selector)
 
+// HcmPerActivation is the predicate function for hcmperactivation builders.
+type HcmPerActivation func(*sql.Selector)
+
 // HcmPerArtifact is the predicate function for hcmperartifact builders.
 type HcmPerArtifact func(*sql.Selector)
 
@@ -81,11 +84,23 @@ type HcmPerClaim func(*sql.Selector)
 // HcmPerCounter is the predicate function for hcmpercounter builders.
 type HcmPerCounter func(*sql.Selector)
 
+// HcmPerDocket is the predicate function for hcmperdocket builders.
+type HcmPerDocket func(*sql.Selector)
+
 // HcmPerEffect is the predicate function for hcmpereffect builders.
 type HcmPerEffect func(*sql.Selector)
 
 // HcmPerEmployment is the predicate function for hcmperemployment builders.
 type HcmPerEmployment func(*sql.Selector)
+
+// HcmPerEntryAccess is the predicate function for hcmperentryaccess builders.
+type HcmPerEntryAccess func(*sql.Selector)
+
+// HcmPerEvidence is the predicate function for hcmperevidence builders.
+type HcmPerEvidence func(*sql.Selector)
+
+// HcmPerExclusion is the predicate function for hcmperexclusion builders.
+type HcmPerExclusion func(*sql.Selector)
 
 // HcmPerGroup is the predicate function for hcmpergroup builders.
 type HcmPerGroup func(*sql.Selector)
@@ -96,6 +111,9 @@ type HcmPerHandoff func(*sql.Selector)
 // HcmPerIdentifier is the predicate function for hcmperidentifier builders.
 type HcmPerIdentifier func(*sql.Selector)
 
+// HcmPerInvolvement is the predicate function for hcmperinvolvement builders.
+type HcmPerInvolvement func(*sql.Selector)
+
 // HcmPerItem is the predicate function for hcmperitem builders.
 type HcmPerItem func(*sql.Selector)
 
@@ -105,8 +123,14 @@ type HcmPerPerson func(*sql.Selector)
 // HcmPerPolicy is the predicate function for hcmperpolicy builders.
 type HcmPerPolicy func(*sql.Selector)
 
+// HcmPerRegistration is the predicate function for hcmperregistration builders.
+type HcmPerRegistration func(*sql.Selector)
+
 // HcmPerResolution is the predicate function for hcmperresolution builders.
 type HcmPerResolution func(*sql.Selector)
+
+// HcmPerReview is the predicate function for hcmperreview builders.
+type HcmPerReview func(*sql.Selector)
 
 // HcmPerSeat is the predicate function for hcmperseat builders.
 type HcmPerSeat func(*sql.Selector)
@@ -116,6 +140,9 @@ type HcmPerSegment func(*sql.Selector)
 
 // HcmPerSlice is the predicate function for hcmperslice builders.
 type HcmPerSlice func(*sql.Selector)
+
+// HcmPerTaskPool is the predicate function for hcmpertaskpool builders.
+type HcmPerTaskPool func(*sql.Selector)
 
 // HcmPerTerm is the predicate function for hcmperterm builders.
 type HcmPerTerm func(*sql.Selector)

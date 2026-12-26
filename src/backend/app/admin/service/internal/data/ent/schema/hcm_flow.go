@@ -122,7 +122,6 @@ func hcmRevisionDetails() []ent.Field {
 		hcmOptionalText("issue_code", "受阻原因", 64),
 		field.Time("issue_at").Optional().Nillable().Comment("受阻时刻"),
 		field.Time("decided_at").Optional().Nillable().Comment("决定时刻"),
-		// 草稿和冻结修订的其余属性。
 		hcmOptionalText("decision_reason", "决定原因", 500),
 	}
 }
@@ -215,6 +214,8 @@ func hcmTaskDetails() []ent.Field {
 		field.Time("handled_at").Optional().Nillable().Comment("处置时刻"),
 		// 审批任务与指派代次的其余属性。
 		hcmOptionalText("reason", "退回或关闭原因", 500),
+		// 指定人仍是默认行为，池化资格仅在人事流程另行核准。
+		field.Bool("pool_mode").Default(false).Comment("是否按人事候选池办理"),
 	}
 }
 

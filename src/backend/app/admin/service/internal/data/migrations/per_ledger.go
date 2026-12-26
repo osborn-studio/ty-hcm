@@ -21,8 +21,8 @@ type PERTenantInventory struct {
 	Digest      string // 企业账簿及人事事实的稳定摘要
 }
 
-// perLedger 对每行在库内取摘要，排序后聚合。固定 UTC 避免会话时区改变同一事实的表示。
-const perLedger = `WITH ledger AS (
+// perLedgerBase 对每行在库内取摘要，排序后聚合。固定 UTC 避免会话时区改变同一事实的表示。
+const perLedgerBase = `WITH ledger AS (
 SELECT tenant_id, 'hcm_book' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_book r
 UNION ALL
 SELECT tenant_id, 'hcm_case' AS source, sha256(convert_to(to_jsonb(r)::text,'UTF8')) AS value FROM hcm_case r
@@ -108,7 +108,8 @@ SELECT tenant_id,'hcm_provision',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FR
 UNION ALL
 SELECT tenant_id,'hcm_role_profile',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_role_profile r
 UNION ALL
-SELECT tenant_id,'hcm_task',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_task r
+-- 仅兼容默认值等同旧列缺省，已有值仍按原样核验。
+SELECT tenant_id,'hcm_task',sha256(convert_to((CASE WHEN to_jsonb(r)->'pool_mode'='false'::jsonb THEN to_jsonb(r)-'pool_mode' ELSE to_jsonb(r) END)::text,'UTF8')) FROM hcm_task r
 UNION ALL
 SELECT tenant_id,'hcm_tenant_guard',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_tenant_guard r
 UNION ALL
@@ -132,13 +133,42 @@ UNION ALL
 -- 比对组织、审批、角色授权及账号配置，敏感行仅在库内参与摘要。
 SELECT tenant_id,'sys_users',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM sys_users r
 UNION ALL
-SELECT tenant_id,'sys_user_credentials',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM sys_user_credentials r
+-- 仅兼容默认值等同旧列缺省，已有值仍按原样核验。
+SELECT tenant_id,'sys_user_credentials',sha256(convert_to((CASE WHEN to_jsonb(r)->'issue_no'='null'::jsonb AND to_jsonb(r)->'issue_epoch'='null'::jsonb THEN to_jsonb(r)-'issue_no'-'issue_epoch' ELSE to_jsonb(r) END)::text,'UTF8')) FROM sys_user_credentials r
 UNION ALL
 SELECT id,'sys_tenants',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM sys_tenants r
 UNION ALL
 SELECT u.tenant_id,'hcm_person_binding',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_person_binding r LEFT JOIN sys_users u ON u.id=r.user_id
 UNION ALL
-SELECT u.tenant_id,'hcm_account_epoch',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_account_epoch r LEFT JOIN sys_users u ON u.id=r.user_id
+-- 仅兼容默认值等同旧列缺省，已有值仍按原样核验。
+SELECT u.tenant_id,'hcm_account_epoch',sha256(convert_to((CASE WHEN to_jsonb(r)->'stop_sources'='[]'::jsonb THEN to_jsonb(r)-'stop_sources' ELSE to_jsonb(r) END)::text,'UTF8')) FROM hcm_account_epoch r LEFT JOIN sys_users u ON u.id=r.user_id
+`
+
+// perLedgerCases 是兼容扩展中的新增事实，旧结构不读取这些表。
+const perLedgerCases = `
+UNION ALL
+SELECT tenant_id,'hcm_per_registration',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_registration r
+UNION ALL
+SELECT tenant_id,'hcm_per_entry_access',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_entry_access r
+UNION ALL
+SELECT tenant_id,'hcm_per_activation',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_activation r
+UNION ALL
+SELECT tenant_id,'hcm_per_docket',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_docket r
+UNION ALL
+SELECT tenant_id,'hcm_per_involvement',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_involvement r
+-- 排他、核查与逐次处置依据也须逐企业比较。
+UNION ALL
+SELECT tenant_id,'hcm_per_exclusion',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_exclusion r
+UNION ALL
+SELECT tenant_id,'hcm_per_review',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_review r
+UNION ALL
+SELECT tenant_id,'hcm_per_task_pool',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_task_pool r
+UNION ALL
+SELECT tenant_id,'hcm_per_evidence',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_evidence r
+`
+
+// perLedgerTotals 对两种目录使用同一比较口径。
+const perLedgerTotals = `
 -- 固定来源与行摘要顺序，不依赖物理存储顺序。
 ), totals AS (
  SELECT tenant_id,encode(sha256(convert_to(string_agg(source||encode(value,'hex'),'' ORDER BY source COLLATE "C",value),'UTF8')),'hex') AS digest
@@ -163,16 +193,26 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 	if _, err := tx.ExecContext(ctx, "SET LOCAL TIME ZONE 'UTC'"); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, perLedger)
+	// 只为已核准的原始目录选择不含新表的查询。
+	query := perLedgerBase + perLedgerCases + perLedgerTotals
+	if fp == per0010TrustedFingerprint {
+		query = perLedgerBase + perLedgerTotals
+	}
+	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup.Finish(rows.Close)
+	return scanPERTenants(rows, fp)
+}
+
+// scanPERTenants 逐行核实租户和摘要。
+func scanPERTenants(rows *sql.Rows, fp string) ([]PERTenantInventory, error) {
 	var result []PERTenantInventory
 	// 企业标识不明时不得返回残缺或伪造的空盘点。
 	for rows.Next() {
 		row := PERTenantInventory{Fingerprint: fp}
-		if err = rows.Scan(&row.Tenant, &row.People, &row.Watermark, &row.Leases, &row.NextNumber, &row.Digest); err != nil || row.Tenant <= 0 {
+		if err := rows.Scan(&row.Tenant, &row.People, &row.Watermark, &row.Leases, &row.NextNumber, &row.Digest); err != nil || row.Tenant <= 0 {
 			return nil, errors.New("无法核定企业账面")
 		}
 		result = append(result, row)

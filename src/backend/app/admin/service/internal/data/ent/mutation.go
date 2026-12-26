@@ -27,25 +27,34 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperactivation"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperartifact"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperchange"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperresolution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperslice"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmprovision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
@@ -103,24 +112,33 @@ const (
 	TypeHcmMemberScope     = "HcmMemberScope"
 	TypeHcmOrgVersion      = "HcmOrgVersion"
 	TypeHcmPerAccessLink   = "HcmPerAccessLink"
+	TypeHcmPerActivation   = "HcmPerActivation"
 	TypeHcmPerArtifact     = "HcmPerArtifact"
 	TypeHcmPerBasis        = "HcmPerBasis"
 	TypeHcmPerBatch        = "HcmPerBatch"
 	TypeHcmPerChange       = "HcmPerChange"
 	TypeHcmPerClaim        = "HcmPerClaim"
 	TypeHcmPerCounter      = "HcmPerCounter"
+	TypeHcmPerDocket       = "HcmPerDocket"
 	TypeHcmPerEffect       = "HcmPerEffect"
 	TypeHcmPerEmployment   = "HcmPerEmployment"
+	TypeHcmPerEntryAccess  = "HcmPerEntryAccess"
+	TypeHcmPerEvidence     = "HcmPerEvidence"
+	TypeHcmPerExclusion    = "HcmPerExclusion"
 	TypeHcmPerGroup        = "HcmPerGroup"
 	TypeHcmPerHandoff      = "HcmPerHandoff"
 	TypeHcmPerIdentifier   = "HcmPerIdentifier"
+	TypeHcmPerInvolvement  = "HcmPerInvolvement"
 	TypeHcmPerItem         = "HcmPerItem"
 	TypeHcmPerPerson       = "HcmPerPerson"
 	TypeHcmPerPolicy       = "HcmPerPolicy"
+	TypeHcmPerRegistration = "HcmPerRegistration"
 	TypeHcmPerResolution   = "HcmPerResolution"
+	TypeHcmPerReview       = "HcmPerReview"
 	TypeHcmPerSeat         = "HcmPerSeat"
 	TypeHcmPerSegment      = "HcmPerSegment"
 	TypeHcmPerSlice        = "HcmPerSlice"
+	TypeHcmPerTaskPool     = "HcmPerTaskPool"
 	TypeHcmPerTerm         = "HcmPerTerm"
 	TypeHcmPersonBinding   = "HcmPersonBinding"
 	TypeHcmProvision       = "HcmProvision"
@@ -4190,17 +4208,19 @@ func (m *FileMutation) ResetEdge(name string) error {
 // HcmAccountEpochMutation represents an operation that mutates the HcmAccountEpoch nodes in the graph.
 type HcmAccountEpochMutation struct {
 	config
-	op             Op
-	typ            string
-	id             *int64
-	version        *int64
-	addversion     *int64
-	updated_at     *time.Time
-	invalidated_at *time.Time
-	clearedFields  map[string]struct{}
-	done           bool
-	oldValue       func(context.Context) (*HcmAccountEpoch, error)
-	predicates     []predicate.HcmAccountEpoch
+	op                 Op
+	typ                string
+	id                 *int64
+	version            *int64
+	addversion         *int64
+	updated_at         *time.Time
+	invalidated_at     *time.Time
+	stop_sources       *jsontext.Value
+	appendstop_sources jsontext.Value
+	clearedFields      map[string]struct{}
+	done               bool
+	oldValue           func(context.Context) (*HcmAccountEpoch, error)
+	predicates         []predicate.HcmAccountEpoch
 }
 
 var _ ent.Mutation = (*HcmAccountEpochMutation)(nil)
@@ -4448,6 +4468,57 @@ func (m *HcmAccountEpochMutation) ResetInvalidatedAt() {
 	delete(m.clearedFields, hcmaccountepoch.FieldInvalidatedAt)
 }
 
+// SetStopSources sets the "stop_sources" field.
+func (m *HcmAccountEpochMutation) SetStopSources(j jsontext.Value) {
+	m.stop_sources = &j
+	m.appendstop_sources = nil
+}
+
+// StopSources returns the value of the "stop_sources" field in the mutation.
+func (m *HcmAccountEpochMutation) StopSources() (r jsontext.Value, exists bool) {
+	v := m.stop_sources
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStopSources returns the old "stop_sources" field's value of the HcmAccountEpoch entity.
+// If the HcmAccountEpoch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAccountEpochMutation) OldStopSources(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStopSources is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStopSources requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStopSources: %w", err)
+	}
+	return oldValue.StopSources, nil
+}
+
+// AppendStopSources adds j to the "stop_sources" field.
+func (m *HcmAccountEpochMutation) AppendStopSources(j jsontext.Value) {
+	m.appendstop_sources = append(m.appendstop_sources, j...)
+}
+
+// AppendedStopSources returns the list of values that were appended to the "stop_sources" field in this mutation.
+func (m *HcmAccountEpochMutation) AppendedStopSources() (jsontext.Value, bool) {
+	if len(m.appendstop_sources) == 0 {
+		return nil, false
+	}
+	return m.appendstop_sources, true
+}
+
+// ResetStopSources resets all changes to the "stop_sources" field.
+func (m *HcmAccountEpochMutation) ResetStopSources() {
+	m.stop_sources = nil
+	m.appendstop_sources = nil
+}
+
 // Where appends a list predicates to the HcmAccountEpochMutation builder.
 func (m *HcmAccountEpochMutation) Where(ps ...predicate.HcmAccountEpoch) {
 	m.predicates = append(m.predicates, ps...)
@@ -4482,7 +4553,7 @@ func (m *HcmAccountEpochMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *HcmAccountEpochMutation) Fields() []string {
-	fields := make([]string, 0, 3)
+	fields := make([]string, 0, 4)
 	if m.version != nil {
 		fields = append(fields, hcmaccountepoch.FieldVersion)
 	}
@@ -4491,6 +4562,9 @@ func (m *HcmAccountEpochMutation) Fields() []string {
 	}
 	if m.invalidated_at != nil {
 		fields = append(fields, hcmaccountepoch.FieldInvalidatedAt)
+	}
+	if m.stop_sources != nil {
+		fields = append(fields, hcmaccountepoch.FieldStopSources)
 	}
 	return fields
 }
@@ -4506,6 +4580,8 @@ func (m *HcmAccountEpochMutation) Field(name string) (ent.Value, bool) {
 		return m.UpdatedAt()
 	case hcmaccountepoch.FieldInvalidatedAt:
 		return m.InvalidatedAt()
+	case hcmaccountepoch.FieldStopSources:
+		return m.StopSources()
 	}
 	return nil, false
 }
@@ -4521,6 +4597,8 @@ func (m *HcmAccountEpochMutation) OldField(ctx context.Context, name string) (en
 		return m.OldUpdatedAt(ctx)
 	case hcmaccountepoch.FieldInvalidatedAt:
 		return m.OldInvalidatedAt(ctx)
+	case hcmaccountepoch.FieldStopSources:
+		return m.OldStopSources(ctx)
 	}
 	return nil, fmt.Errorf("unknown HcmAccountEpoch field %s", name)
 }
@@ -4550,6 +4628,13 @@ func (m *HcmAccountEpochMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetInvalidatedAt(v)
+		return nil
+	case hcmaccountepoch.FieldStopSources:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStopSources(v)
 		return nil
 	}
 	return fmt.Errorf("unknown HcmAccountEpoch field %s", name)
@@ -4632,6 +4717,9 @@ func (m *HcmAccountEpochMutation) ResetField(name string) error {
 		return nil
 	case hcmaccountepoch.FieldInvalidatedAt:
 		m.ResetInvalidatedAt()
+		return nil
+	case hcmaccountepoch.FieldStopSources:
+		m.ResetStopSources()
 		return nil
 	}
 	return fmt.Errorf("unknown HcmAccountEpoch field %s", name)
@@ -26217,6 +26305,1058 @@ func (m *HcmPerAccessLinkMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmPerAccessLink edge %s", name)
 }
 
+// HcmPerActivationMutation represents an operation that mutates the HcmPerActivation nodes in the graph.
+type HcmPerActivationMutation struct {
+	config
+	op               Op
+	typ              string
+	id               *int64
+	created_at       *time.Time
+	tenant_id        *int64
+	addtenant_id     *int64
+	user_id          *int64
+	adduser_id       *int64
+	credential_id    *int64
+	addcredential_id *int64
+	epoch            *int64
+	addepoch         *int64
+	issue_no         *int64
+	addissue_no      *int64
+	kind             *string
+	command_id       *int64
+	addcommand_id    *int64
+	operator_id      *int64
+	addoperator_id   *int64
+	expires_at       *time.Time
+	clearedFields    map[string]struct{}
+	done             bool
+	oldValue         func(context.Context) (*HcmPerActivation, error)
+	predicates       []predicate.HcmPerActivation
+}
+
+var _ ent.Mutation = (*HcmPerActivationMutation)(nil)
+
+// hcmperactivationOption allows management of the mutation configuration using functional options.
+type hcmperactivationOption func(*HcmPerActivationMutation)
+
+// newHcmPerActivationMutation creates new mutation for the HcmPerActivation entity.
+func newHcmPerActivationMutation(c config, op Op, opts ...hcmperactivationOption) *HcmPerActivationMutation {
+	m := &HcmPerActivationMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerActivation,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerActivationID sets the ID field of the mutation.
+func withHcmPerActivationID(id int64) hcmperactivationOption {
+	return func(m *HcmPerActivationMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerActivation
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerActivation, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerActivation.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerActivation sets the old HcmPerActivation of the mutation.
+func withHcmPerActivation(node *HcmPerActivation) hcmperactivationOption {
+	return func(m *HcmPerActivationMutation) {
+		m.oldValue = func(context.Context) (*HcmPerActivation, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerActivationMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerActivationMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerActivation entities.
+func (m *HcmPerActivationMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerActivationMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerActivationMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerActivation.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerActivationMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerActivationMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerActivationMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerActivationMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerActivationMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerActivationMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerActivationMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerActivationMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *HcmPerActivationMutation) SetUserID(i int64) {
+	m.user_id = &i
+	m.adduser_id = nil
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *HcmPerActivationMutation) UserID() (r int64, exists bool) {
+	v := m.user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// AddUserID adds i to the "user_id" field.
+func (m *HcmPerActivationMutation) AddUserID(i int64) {
+	if m.adduser_id != nil {
+		*m.adduser_id += i
+	} else {
+		m.adduser_id = &i
+	}
+}
+
+// AddedUserID returns the value that was added to the "user_id" field in this mutation.
+func (m *HcmPerActivationMutation) AddedUserID() (r int64, exists bool) {
+	v := m.adduser_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *HcmPerActivationMutation) ResetUserID() {
+	m.user_id = nil
+	m.adduser_id = nil
+}
+
+// SetCredentialID sets the "credential_id" field.
+func (m *HcmPerActivationMutation) SetCredentialID(i int64) {
+	m.credential_id = &i
+	m.addcredential_id = nil
+}
+
+// CredentialID returns the value of the "credential_id" field in the mutation.
+func (m *HcmPerActivationMutation) CredentialID() (r int64, exists bool) {
+	v := m.credential_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredentialID returns the old "credential_id" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldCredentialID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredentialID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredentialID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredentialID: %w", err)
+	}
+	return oldValue.CredentialID, nil
+}
+
+// AddCredentialID adds i to the "credential_id" field.
+func (m *HcmPerActivationMutation) AddCredentialID(i int64) {
+	if m.addcredential_id != nil {
+		*m.addcredential_id += i
+	} else {
+		m.addcredential_id = &i
+	}
+}
+
+// AddedCredentialID returns the value that was added to the "credential_id" field in this mutation.
+func (m *HcmPerActivationMutation) AddedCredentialID() (r int64, exists bool) {
+	v := m.addcredential_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCredentialID resets all changes to the "credential_id" field.
+func (m *HcmPerActivationMutation) ResetCredentialID() {
+	m.credential_id = nil
+	m.addcredential_id = nil
+}
+
+// SetEpoch sets the "epoch" field.
+func (m *HcmPerActivationMutation) SetEpoch(i int64) {
+	m.epoch = &i
+	m.addepoch = nil
+}
+
+// Epoch returns the value of the "epoch" field in the mutation.
+func (m *HcmPerActivationMutation) Epoch() (r int64, exists bool) {
+	v := m.epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEpoch returns the old "epoch" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEpoch: %w", err)
+	}
+	return oldValue.Epoch, nil
+}
+
+// AddEpoch adds i to the "epoch" field.
+func (m *HcmPerActivationMutation) AddEpoch(i int64) {
+	if m.addepoch != nil {
+		*m.addepoch += i
+	} else {
+		m.addepoch = &i
+	}
+}
+
+// AddedEpoch returns the value that was added to the "epoch" field in this mutation.
+func (m *HcmPerActivationMutation) AddedEpoch() (r int64, exists bool) {
+	v := m.addepoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetEpoch resets all changes to the "epoch" field.
+func (m *HcmPerActivationMutation) ResetEpoch() {
+	m.epoch = nil
+	m.addepoch = nil
+}
+
+// SetIssueNo sets the "issue_no" field.
+func (m *HcmPerActivationMutation) SetIssueNo(i int64) {
+	m.issue_no = &i
+	m.addissue_no = nil
+}
+
+// IssueNo returns the value of the "issue_no" field in the mutation.
+func (m *HcmPerActivationMutation) IssueNo() (r int64, exists bool) {
+	v := m.issue_no
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIssueNo returns the old "issue_no" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldIssueNo(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIssueNo is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIssueNo requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIssueNo: %w", err)
+	}
+	return oldValue.IssueNo, nil
+}
+
+// AddIssueNo adds i to the "issue_no" field.
+func (m *HcmPerActivationMutation) AddIssueNo(i int64) {
+	if m.addissue_no != nil {
+		*m.addissue_no += i
+	} else {
+		m.addissue_no = &i
+	}
+}
+
+// AddedIssueNo returns the value that was added to the "issue_no" field in this mutation.
+func (m *HcmPerActivationMutation) AddedIssueNo() (r int64, exists bool) {
+	v := m.addissue_no
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetIssueNo resets all changes to the "issue_no" field.
+func (m *HcmPerActivationMutation) ResetIssueNo() {
+	m.issue_no = nil
+	m.addissue_no = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *HcmPerActivationMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *HcmPerActivationMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *HcmPerActivationMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetCommandID sets the "command_id" field.
+func (m *HcmPerActivationMutation) SetCommandID(i int64) {
+	m.command_id = &i
+	m.addcommand_id = nil
+}
+
+// CommandID returns the value of the "command_id" field in the mutation.
+func (m *HcmPerActivationMutation) CommandID() (r int64, exists bool) {
+	v := m.command_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCommandID returns the old "command_id" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldCommandID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCommandID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCommandID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCommandID: %w", err)
+	}
+	return oldValue.CommandID, nil
+}
+
+// AddCommandID adds i to the "command_id" field.
+func (m *HcmPerActivationMutation) AddCommandID(i int64) {
+	if m.addcommand_id != nil {
+		*m.addcommand_id += i
+	} else {
+		m.addcommand_id = &i
+	}
+}
+
+// AddedCommandID returns the value that was added to the "command_id" field in this mutation.
+func (m *HcmPerActivationMutation) AddedCommandID() (r int64, exists bool) {
+	v := m.addcommand_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCommandID resets all changes to the "command_id" field.
+func (m *HcmPerActivationMutation) ResetCommandID() {
+	m.command_id = nil
+	m.addcommand_id = nil
+}
+
+// SetOperatorID sets the "operator_id" field.
+func (m *HcmPerActivationMutation) SetOperatorID(i int64) {
+	m.operator_id = &i
+	m.addoperator_id = nil
+}
+
+// OperatorID returns the value of the "operator_id" field in the mutation.
+func (m *HcmPerActivationMutation) OperatorID() (r int64, exists bool) {
+	v := m.operator_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOperatorID returns the old "operator_id" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldOperatorID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOperatorID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOperatorID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOperatorID: %w", err)
+	}
+	return oldValue.OperatorID, nil
+}
+
+// AddOperatorID adds i to the "operator_id" field.
+func (m *HcmPerActivationMutation) AddOperatorID(i int64) {
+	if m.addoperator_id != nil {
+		*m.addoperator_id += i
+	} else {
+		m.addoperator_id = &i
+	}
+}
+
+// AddedOperatorID returns the value that was added to the "operator_id" field in this mutation.
+func (m *HcmPerActivationMutation) AddedOperatorID() (r int64, exists bool) {
+	v := m.addoperator_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOperatorID resets all changes to the "operator_id" field.
+func (m *HcmPerActivationMutation) ResetOperatorID() {
+	m.operator_id = nil
+	m.addoperator_id = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *HcmPerActivationMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *HcmPerActivationMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the HcmPerActivation entity.
+// If the HcmPerActivation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerActivationMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *HcmPerActivationMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// Where appends a list predicates to the HcmPerActivationMutation builder.
+func (m *HcmPerActivationMutation) Where(ps ...predicate.HcmPerActivation) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerActivationMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerActivationMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerActivation, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerActivationMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerActivationMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerActivation).
+func (m *HcmPerActivationMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerActivationMutation) Fields() []string {
+	fields := make([]string, 0, 10)
+	if m.created_at != nil {
+		fields = append(fields, hcmperactivation.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperactivation.FieldTenantID)
+	}
+	if m.user_id != nil {
+		fields = append(fields, hcmperactivation.FieldUserID)
+	}
+	if m.credential_id != nil {
+		fields = append(fields, hcmperactivation.FieldCredentialID)
+	}
+	if m.epoch != nil {
+		fields = append(fields, hcmperactivation.FieldEpoch)
+	}
+	if m.issue_no != nil {
+		fields = append(fields, hcmperactivation.FieldIssueNo)
+	}
+	if m.kind != nil {
+		fields = append(fields, hcmperactivation.FieldKind)
+	}
+	if m.command_id != nil {
+		fields = append(fields, hcmperactivation.FieldCommandID)
+	}
+	if m.operator_id != nil {
+		fields = append(fields, hcmperactivation.FieldOperatorID)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, hcmperactivation.FieldExpiresAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerActivationMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperactivation.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperactivation.FieldTenantID:
+		return m.TenantID()
+	case hcmperactivation.FieldUserID:
+		return m.UserID()
+	case hcmperactivation.FieldCredentialID:
+		return m.CredentialID()
+	case hcmperactivation.FieldEpoch:
+		return m.Epoch()
+	case hcmperactivation.FieldIssueNo:
+		return m.IssueNo()
+	case hcmperactivation.FieldKind:
+		return m.Kind()
+	case hcmperactivation.FieldCommandID:
+		return m.CommandID()
+	case hcmperactivation.FieldOperatorID:
+		return m.OperatorID()
+	case hcmperactivation.FieldExpiresAt:
+		return m.ExpiresAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerActivationMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperactivation.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperactivation.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperactivation.FieldUserID:
+		return m.OldUserID(ctx)
+	case hcmperactivation.FieldCredentialID:
+		return m.OldCredentialID(ctx)
+	case hcmperactivation.FieldEpoch:
+		return m.OldEpoch(ctx)
+	case hcmperactivation.FieldIssueNo:
+		return m.OldIssueNo(ctx)
+	case hcmperactivation.FieldKind:
+		return m.OldKind(ctx)
+	case hcmperactivation.FieldCommandID:
+		return m.OldCommandID(ctx)
+	case hcmperactivation.FieldOperatorID:
+		return m.OldOperatorID(ctx)
+	case hcmperactivation.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerActivation field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerActivationMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperactivation.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperactivation.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperactivation.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case hcmperactivation.FieldCredentialID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredentialID(v)
+		return nil
+	case hcmperactivation.FieldEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEpoch(v)
+		return nil
+	case hcmperactivation.FieldIssueNo:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIssueNo(v)
+		return nil
+	case hcmperactivation.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case hcmperactivation.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCommandID(v)
+		return nil
+	case hcmperactivation.FieldOperatorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOperatorID(v)
+		return nil
+	case hcmperactivation.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerActivation field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerActivationMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperactivation.FieldTenantID)
+	}
+	if m.adduser_id != nil {
+		fields = append(fields, hcmperactivation.FieldUserID)
+	}
+	if m.addcredential_id != nil {
+		fields = append(fields, hcmperactivation.FieldCredentialID)
+	}
+	if m.addepoch != nil {
+		fields = append(fields, hcmperactivation.FieldEpoch)
+	}
+	if m.addissue_no != nil {
+		fields = append(fields, hcmperactivation.FieldIssueNo)
+	}
+	if m.addcommand_id != nil {
+		fields = append(fields, hcmperactivation.FieldCommandID)
+	}
+	if m.addoperator_id != nil {
+		fields = append(fields, hcmperactivation.FieldOperatorID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerActivationMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperactivation.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperactivation.FieldUserID:
+		return m.AddedUserID()
+	case hcmperactivation.FieldCredentialID:
+		return m.AddedCredentialID()
+	case hcmperactivation.FieldEpoch:
+		return m.AddedEpoch()
+	case hcmperactivation.FieldIssueNo:
+		return m.AddedIssueNo()
+	case hcmperactivation.FieldCommandID:
+		return m.AddedCommandID()
+	case hcmperactivation.FieldOperatorID:
+		return m.AddedOperatorID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerActivationMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperactivation.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperactivation.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUserID(v)
+		return nil
+	case hcmperactivation.FieldCredentialID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCredentialID(v)
+		return nil
+	case hcmperactivation.FieldEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddEpoch(v)
+		return nil
+	case hcmperactivation.FieldIssueNo:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIssueNo(v)
+		return nil
+	case hcmperactivation.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCommandID(v)
+		return nil
+	case hcmperactivation.FieldOperatorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOperatorID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerActivation numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerActivationMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerActivationMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerActivationMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown HcmPerActivation nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerActivationMutation) ResetField(name string) error {
+	switch name {
+	case hcmperactivation.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperactivation.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperactivation.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case hcmperactivation.FieldCredentialID:
+		m.ResetCredentialID()
+		return nil
+	case hcmperactivation.FieldEpoch:
+		m.ResetEpoch()
+		return nil
+	case hcmperactivation.FieldIssueNo:
+		m.ResetIssueNo()
+		return nil
+	case hcmperactivation.FieldKind:
+		m.ResetKind()
+		return nil
+	case hcmperactivation.FieldCommandID:
+		m.ResetCommandID()
+		return nil
+	case hcmperactivation.FieldOperatorID:
+		m.ResetOperatorID()
+		return nil
+	case hcmperactivation.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerActivation field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerActivationMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerActivationMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerActivationMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerActivationMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerActivationMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerActivationMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerActivationMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerActivation unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerActivationMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerActivation edge %s", name)
+}
+
 // HcmPerArtifactMutation represents an operation that mutates the HcmPerArtifact nodes in the graph.
 type HcmPerArtifactMutation struct {
 	config
@@ -33386,6 +34526,2480 @@ func (m *HcmPerCounterMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmPerCounter edge %s", name)
 }
 
+// HcmPerDocketMutation represents an operation that mutates the HcmPerDocket nodes in the graph.
+type HcmPerDocketMutation struct {
+	config
+	op                    Op
+	typ                   string
+	id                    *int64
+	created_at            *time.Time
+	tenant_id             *int64
+	addtenant_id          *int64
+	book_id               *int64
+	addbook_id            *int64
+	version               *int64
+	addversion            *int64
+	updated_at            *time.Time
+	case_id               *int64
+	addcase_id            *int64
+	root_case_id          *int64
+	addroot_case_id       *int64
+	revision_id           *int64
+	addrevision_id        *int64
+	parent_revision_id    *int64
+	addparent_revision_id *int64
+	kind                  *string
+	subject_key           *string
+	person_id             *int64
+	addperson_id          *int64
+	employment_id         *int64
+	addemployment_id      *int64
+	company_key           *string
+	org_id                *int64
+	addorg_id             *int64
+	other_org_id          *int64
+	addother_org_id       *int64
+	owner_member          *int64
+	addowner_member       *int64
+	owner_binding_id      *int64
+	addowner_binding_id   *int64
+	owner_epoch           *int64
+	addowner_epoch        *int64
+	match_epoch           *int64
+	addmatch_epoch        *int64
+	effective_on          *time.Time
+	stage                 *string
+	fill_mode             *string
+	writer_ref            *string
+	fill_epoch            *int64
+	addfill_epoch         *int64
+	allowed_fields        *jsontext.Value
+	appendallowed_fields  jsontext.Value
+	basis_digest          *string
+	form                  *jsontext.Value
+	appendform            jsontext.Value
+	clearedFields         map[string]struct{}
+	done                  bool
+	oldValue              func(context.Context) (*HcmPerDocket, error)
+	predicates            []predicate.HcmPerDocket
+}
+
+var _ ent.Mutation = (*HcmPerDocketMutation)(nil)
+
+// hcmperdocketOption allows management of the mutation configuration using functional options.
+type hcmperdocketOption func(*HcmPerDocketMutation)
+
+// newHcmPerDocketMutation creates new mutation for the HcmPerDocket entity.
+func newHcmPerDocketMutation(c config, op Op, opts ...hcmperdocketOption) *HcmPerDocketMutation {
+	m := &HcmPerDocketMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerDocket,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerDocketID sets the ID field of the mutation.
+func withHcmPerDocketID(id int64) hcmperdocketOption {
+	return func(m *HcmPerDocketMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerDocket
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerDocket, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerDocket.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerDocket sets the old HcmPerDocket of the mutation.
+func withHcmPerDocket(node *HcmPerDocket) hcmperdocketOption {
+	return func(m *HcmPerDocketMutation) {
+		m.oldValue = func(context.Context) (*HcmPerDocket, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerDocketMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerDocketMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerDocket entities.
+func (m *HcmPerDocketMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerDocketMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerDocketMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerDocket.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerDocketMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerDocketMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerDocketMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerDocketMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerDocketMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerDocketMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerDocketMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetBookID sets the "book_id" field.
+func (m *HcmPerDocketMutation) SetBookID(i int64) {
+	m.book_id = &i
+	m.addbook_id = nil
+}
+
+// BookID returns the value of the "book_id" field in the mutation.
+func (m *HcmPerDocketMutation) BookID() (r int64, exists bool) {
+	v := m.book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookID returns the old "book_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldBookID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookID: %w", err)
+	}
+	return oldValue.BookID, nil
+}
+
+// AddBookID adds i to the "book_id" field.
+func (m *HcmPerDocketMutation) AddBookID(i int64) {
+	if m.addbook_id != nil {
+		*m.addbook_id += i
+	} else {
+		m.addbook_id = &i
+	}
+}
+
+// AddedBookID returns the value that was added to the "book_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedBookID() (r int64, exists bool) {
+	v := m.addbook_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBookID resets all changes to the "book_id" field.
+func (m *HcmPerDocketMutation) ResetBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *HcmPerDocketMutation) SetVersion(i int64) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *HcmPerDocketMutation) Version() (r int64, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldVersion(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *HcmPerDocketMutation) AddVersion(i int64) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *HcmPerDocketMutation) AddedVersion() (r int64, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *HcmPerDocketMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *HcmPerDocketMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *HcmPerDocketMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *HcmPerDocketMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetCaseID sets the "case_id" field.
+func (m *HcmPerDocketMutation) SetCaseID(i int64) {
+	m.case_id = &i
+	m.addcase_id = nil
+}
+
+// CaseID returns the value of the "case_id" field in the mutation.
+func (m *HcmPerDocketMutation) CaseID() (r int64, exists bool) {
+	v := m.case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCaseID returns the old "case_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldCaseID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCaseID: %w", err)
+	}
+	return oldValue.CaseID, nil
+}
+
+// AddCaseID adds i to the "case_id" field.
+func (m *HcmPerDocketMutation) AddCaseID(i int64) {
+	if m.addcase_id != nil {
+		*m.addcase_id += i
+	} else {
+		m.addcase_id = &i
+	}
+}
+
+// AddedCaseID returns the value that was added to the "case_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedCaseID() (r int64, exists bool) {
+	v := m.addcase_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCaseID resets all changes to the "case_id" field.
+func (m *HcmPerDocketMutation) ResetCaseID() {
+	m.case_id = nil
+	m.addcase_id = nil
+}
+
+// SetRootCaseID sets the "root_case_id" field.
+func (m *HcmPerDocketMutation) SetRootCaseID(i int64) {
+	m.root_case_id = &i
+	m.addroot_case_id = nil
+}
+
+// RootCaseID returns the value of the "root_case_id" field in the mutation.
+func (m *HcmPerDocketMutation) RootCaseID() (r int64, exists bool) {
+	v := m.root_case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRootCaseID returns the old "root_case_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldRootCaseID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRootCaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRootCaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRootCaseID: %w", err)
+	}
+	return oldValue.RootCaseID, nil
+}
+
+// AddRootCaseID adds i to the "root_case_id" field.
+func (m *HcmPerDocketMutation) AddRootCaseID(i int64) {
+	if m.addroot_case_id != nil {
+		*m.addroot_case_id += i
+	} else {
+		m.addroot_case_id = &i
+	}
+}
+
+// AddedRootCaseID returns the value that was added to the "root_case_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedRootCaseID() (r int64, exists bool) {
+	v := m.addroot_case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRootCaseID resets all changes to the "root_case_id" field.
+func (m *HcmPerDocketMutation) ResetRootCaseID() {
+	m.root_case_id = nil
+	m.addroot_case_id = nil
+}
+
+// SetRevisionID sets the "revision_id" field.
+func (m *HcmPerDocketMutation) SetRevisionID(i int64) {
+	m.revision_id = &i
+	m.addrevision_id = nil
+}
+
+// RevisionID returns the value of the "revision_id" field in the mutation.
+func (m *HcmPerDocketMutation) RevisionID() (r int64, exists bool) {
+	v := m.revision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevisionID returns the old "revision_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldRevisionID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevisionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevisionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevisionID: %w", err)
+	}
+	return oldValue.RevisionID, nil
+}
+
+// AddRevisionID adds i to the "revision_id" field.
+func (m *HcmPerDocketMutation) AddRevisionID(i int64) {
+	if m.addrevision_id != nil {
+		*m.addrevision_id += i
+	} else {
+		m.addrevision_id = &i
+	}
+}
+
+// AddedRevisionID returns the value that was added to the "revision_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedRevisionID() (r int64, exists bool) {
+	v := m.addrevision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevisionID resets all changes to the "revision_id" field.
+func (m *HcmPerDocketMutation) ResetRevisionID() {
+	m.revision_id = nil
+	m.addrevision_id = nil
+}
+
+// SetParentRevisionID sets the "parent_revision_id" field.
+func (m *HcmPerDocketMutation) SetParentRevisionID(i int64) {
+	m.parent_revision_id = &i
+	m.addparent_revision_id = nil
+}
+
+// ParentRevisionID returns the value of the "parent_revision_id" field in the mutation.
+func (m *HcmPerDocketMutation) ParentRevisionID() (r int64, exists bool) {
+	v := m.parent_revision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParentRevisionID returns the old "parent_revision_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldParentRevisionID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParentRevisionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParentRevisionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParentRevisionID: %w", err)
+	}
+	return oldValue.ParentRevisionID, nil
+}
+
+// AddParentRevisionID adds i to the "parent_revision_id" field.
+func (m *HcmPerDocketMutation) AddParentRevisionID(i int64) {
+	if m.addparent_revision_id != nil {
+		*m.addparent_revision_id += i
+	} else {
+		m.addparent_revision_id = &i
+	}
+}
+
+// AddedParentRevisionID returns the value that was added to the "parent_revision_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedParentRevisionID() (r int64, exists bool) {
+	v := m.addparent_revision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearParentRevisionID clears the value of the "parent_revision_id" field.
+func (m *HcmPerDocketMutation) ClearParentRevisionID() {
+	m.parent_revision_id = nil
+	m.addparent_revision_id = nil
+	m.clearedFields[hcmperdocket.FieldParentRevisionID] = struct{}{}
+}
+
+// ParentRevisionIDCleared returns if the "parent_revision_id" field was cleared in this mutation.
+func (m *HcmPerDocketMutation) ParentRevisionIDCleared() bool {
+	_, ok := m.clearedFields[hcmperdocket.FieldParentRevisionID]
+	return ok
+}
+
+// ResetParentRevisionID resets all changes to the "parent_revision_id" field.
+func (m *HcmPerDocketMutation) ResetParentRevisionID() {
+	m.parent_revision_id = nil
+	m.addparent_revision_id = nil
+	delete(m.clearedFields, hcmperdocket.FieldParentRevisionID)
+}
+
+// SetKind sets the "kind" field.
+func (m *HcmPerDocketMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *HcmPerDocketMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *HcmPerDocketMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetSubjectKey sets the "subject_key" field.
+func (m *HcmPerDocketMutation) SetSubjectKey(s string) {
+	m.subject_key = &s
+}
+
+// SubjectKey returns the value of the "subject_key" field in the mutation.
+func (m *HcmPerDocketMutation) SubjectKey() (r string, exists bool) {
+	v := m.subject_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubjectKey returns the old "subject_key" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldSubjectKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubjectKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubjectKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubjectKey: %w", err)
+	}
+	return oldValue.SubjectKey, nil
+}
+
+// ResetSubjectKey resets all changes to the "subject_key" field.
+func (m *HcmPerDocketMutation) ResetSubjectKey() {
+	m.subject_key = nil
+}
+
+// SetPersonID sets the "person_id" field.
+func (m *HcmPerDocketMutation) SetPersonID(i int64) {
+	m.person_id = &i
+	m.addperson_id = nil
+}
+
+// PersonID returns the value of the "person_id" field in the mutation.
+func (m *HcmPerDocketMutation) PersonID() (r int64, exists bool) {
+	v := m.person_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPersonID returns the old "person_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldPersonID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPersonID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPersonID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPersonID: %w", err)
+	}
+	return oldValue.PersonID, nil
+}
+
+// AddPersonID adds i to the "person_id" field.
+func (m *HcmPerDocketMutation) AddPersonID(i int64) {
+	if m.addperson_id != nil {
+		*m.addperson_id += i
+	} else {
+		m.addperson_id = &i
+	}
+}
+
+// AddedPersonID returns the value that was added to the "person_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedPersonID() (r int64, exists bool) {
+	v := m.addperson_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPersonID clears the value of the "person_id" field.
+func (m *HcmPerDocketMutation) ClearPersonID() {
+	m.person_id = nil
+	m.addperson_id = nil
+	m.clearedFields[hcmperdocket.FieldPersonID] = struct{}{}
+}
+
+// PersonIDCleared returns if the "person_id" field was cleared in this mutation.
+func (m *HcmPerDocketMutation) PersonIDCleared() bool {
+	_, ok := m.clearedFields[hcmperdocket.FieldPersonID]
+	return ok
+}
+
+// ResetPersonID resets all changes to the "person_id" field.
+func (m *HcmPerDocketMutation) ResetPersonID() {
+	m.person_id = nil
+	m.addperson_id = nil
+	delete(m.clearedFields, hcmperdocket.FieldPersonID)
+}
+
+// SetEmploymentID sets the "employment_id" field.
+func (m *HcmPerDocketMutation) SetEmploymentID(i int64) {
+	m.employment_id = &i
+	m.addemployment_id = nil
+}
+
+// EmploymentID returns the value of the "employment_id" field in the mutation.
+func (m *HcmPerDocketMutation) EmploymentID() (r int64, exists bool) {
+	v := m.employment_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmploymentID returns the old "employment_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldEmploymentID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmploymentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmploymentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmploymentID: %w", err)
+	}
+	return oldValue.EmploymentID, nil
+}
+
+// AddEmploymentID adds i to the "employment_id" field.
+func (m *HcmPerDocketMutation) AddEmploymentID(i int64) {
+	if m.addemployment_id != nil {
+		*m.addemployment_id += i
+	} else {
+		m.addemployment_id = &i
+	}
+}
+
+// AddedEmploymentID returns the value that was added to the "employment_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedEmploymentID() (r int64, exists bool) {
+	v := m.addemployment_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearEmploymentID clears the value of the "employment_id" field.
+func (m *HcmPerDocketMutation) ClearEmploymentID() {
+	m.employment_id = nil
+	m.addemployment_id = nil
+	m.clearedFields[hcmperdocket.FieldEmploymentID] = struct{}{}
+}
+
+// EmploymentIDCleared returns if the "employment_id" field was cleared in this mutation.
+func (m *HcmPerDocketMutation) EmploymentIDCleared() bool {
+	_, ok := m.clearedFields[hcmperdocket.FieldEmploymentID]
+	return ok
+}
+
+// ResetEmploymentID resets all changes to the "employment_id" field.
+func (m *HcmPerDocketMutation) ResetEmploymentID() {
+	m.employment_id = nil
+	m.addemployment_id = nil
+	delete(m.clearedFields, hcmperdocket.FieldEmploymentID)
+}
+
+// SetCompanyKey sets the "company_key" field.
+func (m *HcmPerDocketMutation) SetCompanyKey(s string) {
+	m.company_key = &s
+}
+
+// CompanyKey returns the value of the "company_key" field in the mutation.
+func (m *HcmPerDocketMutation) CompanyKey() (r string, exists bool) {
+	v := m.company_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCompanyKey returns the old "company_key" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldCompanyKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCompanyKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCompanyKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCompanyKey: %w", err)
+	}
+	return oldValue.CompanyKey, nil
+}
+
+// ResetCompanyKey resets all changes to the "company_key" field.
+func (m *HcmPerDocketMutation) ResetCompanyKey() {
+	m.company_key = nil
+}
+
+// SetOrgID sets the "org_id" field.
+func (m *HcmPerDocketMutation) SetOrgID(i int64) {
+	m.org_id = &i
+	m.addorg_id = nil
+}
+
+// OrgID returns the value of the "org_id" field in the mutation.
+func (m *HcmPerDocketMutation) OrgID() (r int64, exists bool) {
+	v := m.org_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOrgID returns the old "org_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldOrgID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOrgID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOrgID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOrgID: %w", err)
+	}
+	return oldValue.OrgID, nil
+}
+
+// AddOrgID adds i to the "org_id" field.
+func (m *HcmPerDocketMutation) AddOrgID(i int64) {
+	if m.addorg_id != nil {
+		*m.addorg_id += i
+	} else {
+		m.addorg_id = &i
+	}
+}
+
+// AddedOrgID returns the value that was added to the "org_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedOrgID() (r int64, exists bool) {
+	v := m.addorg_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOrgID resets all changes to the "org_id" field.
+func (m *HcmPerDocketMutation) ResetOrgID() {
+	m.org_id = nil
+	m.addorg_id = nil
+}
+
+// SetOtherOrgID sets the "other_org_id" field.
+func (m *HcmPerDocketMutation) SetOtherOrgID(i int64) {
+	m.other_org_id = &i
+	m.addother_org_id = nil
+}
+
+// OtherOrgID returns the value of the "other_org_id" field in the mutation.
+func (m *HcmPerDocketMutation) OtherOrgID() (r int64, exists bool) {
+	v := m.other_org_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOtherOrgID returns the old "other_org_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldOtherOrgID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOtherOrgID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOtherOrgID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOtherOrgID: %w", err)
+	}
+	return oldValue.OtherOrgID, nil
+}
+
+// AddOtherOrgID adds i to the "other_org_id" field.
+func (m *HcmPerDocketMutation) AddOtherOrgID(i int64) {
+	if m.addother_org_id != nil {
+		*m.addother_org_id += i
+	} else {
+		m.addother_org_id = &i
+	}
+}
+
+// AddedOtherOrgID returns the value that was added to the "other_org_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedOtherOrgID() (r int64, exists bool) {
+	v := m.addother_org_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearOtherOrgID clears the value of the "other_org_id" field.
+func (m *HcmPerDocketMutation) ClearOtherOrgID() {
+	m.other_org_id = nil
+	m.addother_org_id = nil
+	m.clearedFields[hcmperdocket.FieldOtherOrgID] = struct{}{}
+}
+
+// OtherOrgIDCleared returns if the "other_org_id" field was cleared in this mutation.
+func (m *HcmPerDocketMutation) OtherOrgIDCleared() bool {
+	_, ok := m.clearedFields[hcmperdocket.FieldOtherOrgID]
+	return ok
+}
+
+// ResetOtherOrgID resets all changes to the "other_org_id" field.
+func (m *HcmPerDocketMutation) ResetOtherOrgID() {
+	m.other_org_id = nil
+	m.addother_org_id = nil
+	delete(m.clearedFields, hcmperdocket.FieldOtherOrgID)
+}
+
+// SetOwnerMember sets the "owner_member" field.
+func (m *HcmPerDocketMutation) SetOwnerMember(i int64) {
+	m.owner_member = &i
+	m.addowner_member = nil
+}
+
+// OwnerMember returns the value of the "owner_member" field in the mutation.
+func (m *HcmPerDocketMutation) OwnerMember() (r int64, exists bool) {
+	v := m.owner_member
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOwnerMember returns the old "owner_member" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldOwnerMember(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOwnerMember is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOwnerMember requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOwnerMember: %w", err)
+	}
+	return oldValue.OwnerMember, nil
+}
+
+// AddOwnerMember adds i to the "owner_member" field.
+func (m *HcmPerDocketMutation) AddOwnerMember(i int64) {
+	if m.addowner_member != nil {
+		*m.addowner_member += i
+	} else {
+		m.addowner_member = &i
+	}
+}
+
+// AddedOwnerMember returns the value that was added to the "owner_member" field in this mutation.
+func (m *HcmPerDocketMutation) AddedOwnerMember() (r int64, exists bool) {
+	v := m.addowner_member
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOwnerMember resets all changes to the "owner_member" field.
+func (m *HcmPerDocketMutation) ResetOwnerMember() {
+	m.owner_member = nil
+	m.addowner_member = nil
+}
+
+// SetOwnerBindingID sets the "owner_binding_id" field.
+func (m *HcmPerDocketMutation) SetOwnerBindingID(i int64) {
+	m.owner_binding_id = &i
+	m.addowner_binding_id = nil
+}
+
+// OwnerBindingID returns the value of the "owner_binding_id" field in the mutation.
+func (m *HcmPerDocketMutation) OwnerBindingID() (r int64, exists bool) {
+	v := m.owner_binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOwnerBindingID returns the old "owner_binding_id" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldOwnerBindingID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOwnerBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOwnerBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOwnerBindingID: %w", err)
+	}
+	return oldValue.OwnerBindingID, nil
+}
+
+// AddOwnerBindingID adds i to the "owner_binding_id" field.
+func (m *HcmPerDocketMutation) AddOwnerBindingID(i int64) {
+	if m.addowner_binding_id != nil {
+		*m.addowner_binding_id += i
+	} else {
+		m.addowner_binding_id = &i
+	}
+}
+
+// AddedOwnerBindingID returns the value that was added to the "owner_binding_id" field in this mutation.
+func (m *HcmPerDocketMutation) AddedOwnerBindingID() (r int64, exists bool) {
+	v := m.addowner_binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOwnerBindingID resets all changes to the "owner_binding_id" field.
+func (m *HcmPerDocketMutation) ResetOwnerBindingID() {
+	m.owner_binding_id = nil
+	m.addowner_binding_id = nil
+}
+
+// SetOwnerEpoch sets the "owner_epoch" field.
+func (m *HcmPerDocketMutation) SetOwnerEpoch(i int64) {
+	m.owner_epoch = &i
+	m.addowner_epoch = nil
+}
+
+// OwnerEpoch returns the value of the "owner_epoch" field in the mutation.
+func (m *HcmPerDocketMutation) OwnerEpoch() (r int64, exists bool) {
+	v := m.owner_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOwnerEpoch returns the old "owner_epoch" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldOwnerEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOwnerEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOwnerEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOwnerEpoch: %w", err)
+	}
+	return oldValue.OwnerEpoch, nil
+}
+
+// AddOwnerEpoch adds i to the "owner_epoch" field.
+func (m *HcmPerDocketMutation) AddOwnerEpoch(i int64) {
+	if m.addowner_epoch != nil {
+		*m.addowner_epoch += i
+	} else {
+		m.addowner_epoch = &i
+	}
+}
+
+// AddedOwnerEpoch returns the value that was added to the "owner_epoch" field in this mutation.
+func (m *HcmPerDocketMutation) AddedOwnerEpoch() (r int64, exists bool) {
+	v := m.addowner_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOwnerEpoch resets all changes to the "owner_epoch" field.
+func (m *HcmPerDocketMutation) ResetOwnerEpoch() {
+	m.owner_epoch = nil
+	m.addowner_epoch = nil
+}
+
+// SetMatchEpoch sets the "match_epoch" field.
+func (m *HcmPerDocketMutation) SetMatchEpoch(i int64) {
+	m.match_epoch = &i
+	m.addmatch_epoch = nil
+}
+
+// MatchEpoch returns the value of the "match_epoch" field in the mutation.
+func (m *HcmPerDocketMutation) MatchEpoch() (r int64, exists bool) {
+	v := m.match_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMatchEpoch returns the old "match_epoch" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldMatchEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMatchEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMatchEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMatchEpoch: %w", err)
+	}
+	return oldValue.MatchEpoch, nil
+}
+
+// AddMatchEpoch adds i to the "match_epoch" field.
+func (m *HcmPerDocketMutation) AddMatchEpoch(i int64) {
+	if m.addmatch_epoch != nil {
+		*m.addmatch_epoch += i
+	} else {
+		m.addmatch_epoch = &i
+	}
+}
+
+// AddedMatchEpoch returns the value that was added to the "match_epoch" field in this mutation.
+func (m *HcmPerDocketMutation) AddedMatchEpoch() (r int64, exists bool) {
+	v := m.addmatch_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMatchEpoch resets all changes to the "match_epoch" field.
+func (m *HcmPerDocketMutation) ResetMatchEpoch() {
+	m.match_epoch = nil
+	m.addmatch_epoch = nil
+}
+
+// SetEffectiveOn sets the "effective_on" field.
+func (m *HcmPerDocketMutation) SetEffectiveOn(t time.Time) {
+	m.effective_on = &t
+}
+
+// EffectiveOn returns the value of the "effective_on" field in the mutation.
+func (m *HcmPerDocketMutation) EffectiveOn() (r time.Time, exists bool) {
+	v := m.effective_on
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEffectiveOn returns the old "effective_on" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldEffectiveOn(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEffectiveOn is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEffectiveOn requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEffectiveOn: %w", err)
+	}
+	return oldValue.EffectiveOn, nil
+}
+
+// ClearEffectiveOn clears the value of the "effective_on" field.
+func (m *HcmPerDocketMutation) ClearEffectiveOn() {
+	m.effective_on = nil
+	m.clearedFields[hcmperdocket.FieldEffectiveOn] = struct{}{}
+}
+
+// EffectiveOnCleared returns if the "effective_on" field was cleared in this mutation.
+func (m *HcmPerDocketMutation) EffectiveOnCleared() bool {
+	_, ok := m.clearedFields[hcmperdocket.FieldEffectiveOn]
+	return ok
+}
+
+// ResetEffectiveOn resets all changes to the "effective_on" field.
+func (m *HcmPerDocketMutation) ResetEffectiveOn() {
+	m.effective_on = nil
+	delete(m.clearedFields, hcmperdocket.FieldEffectiveOn)
+}
+
+// SetStage sets the "stage" field.
+func (m *HcmPerDocketMutation) SetStage(s string) {
+	m.stage = &s
+}
+
+// Stage returns the value of the "stage" field in the mutation.
+func (m *HcmPerDocketMutation) Stage() (r string, exists bool) {
+	v := m.stage
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStage returns the old "stage" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldStage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStage: %w", err)
+	}
+	return oldValue.Stage, nil
+}
+
+// ResetStage resets all changes to the "stage" field.
+func (m *HcmPerDocketMutation) ResetStage() {
+	m.stage = nil
+}
+
+// SetFillMode sets the "fill_mode" field.
+func (m *HcmPerDocketMutation) SetFillMode(s string) {
+	m.fill_mode = &s
+}
+
+// FillMode returns the value of the "fill_mode" field in the mutation.
+func (m *HcmPerDocketMutation) FillMode() (r string, exists bool) {
+	v := m.fill_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFillMode returns the old "fill_mode" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldFillMode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFillMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFillMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFillMode: %w", err)
+	}
+	return oldValue.FillMode, nil
+}
+
+// ResetFillMode resets all changes to the "fill_mode" field.
+func (m *HcmPerDocketMutation) ResetFillMode() {
+	m.fill_mode = nil
+}
+
+// SetWriterRef sets the "writer_ref" field.
+func (m *HcmPerDocketMutation) SetWriterRef(s string) {
+	m.writer_ref = &s
+}
+
+// WriterRef returns the value of the "writer_ref" field in the mutation.
+func (m *HcmPerDocketMutation) WriterRef() (r string, exists bool) {
+	v := m.writer_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWriterRef returns the old "writer_ref" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldWriterRef(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWriterRef is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWriterRef requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWriterRef: %w", err)
+	}
+	return oldValue.WriterRef, nil
+}
+
+// ClearWriterRef clears the value of the "writer_ref" field.
+func (m *HcmPerDocketMutation) ClearWriterRef() {
+	m.writer_ref = nil
+	m.clearedFields[hcmperdocket.FieldWriterRef] = struct{}{}
+}
+
+// WriterRefCleared returns if the "writer_ref" field was cleared in this mutation.
+func (m *HcmPerDocketMutation) WriterRefCleared() bool {
+	_, ok := m.clearedFields[hcmperdocket.FieldWriterRef]
+	return ok
+}
+
+// ResetWriterRef resets all changes to the "writer_ref" field.
+func (m *HcmPerDocketMutation) ResetWriterRef() {
+	m.writer_ref = nil
+	delete(m.clearedFields, hcmperdocket.FieldWriterRef)
+}
+
+// SetFillEpoch sets the "fill_epoch" field.
+func (m *HcmPerDocketMutation) SetFillEpoch(i int64) {
+	m.fill_epoch = &i
+	m.addfill_epoch = nil
+}
+
+// FillEpoch returns the value of the "fill_epoch" field in the mutation.
+func (m *HcmPerDocketMutation) FillEpoch() (r int64, exists bool) {
+	v := m.fill_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFillEpoch returns the old "fill_epoch" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldFillEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFillEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFillEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFillEpoch: %w", err)
+	}
+	return oldValue.FillEpoch, nil
+}
+
+// AddFillEpoch adds i to the "fill_epoch" field.
+func (m *HcmPerDocketMutation) AddFillEpoch(i int64) {
+	if m.addfill_epoch != nil {
+		*m.addfill_epoch += i
+	} else {
+		m.addfill_epoch = &i
+	}
+}
+
+// AddedFillEpoch returns the value that was added to the "fill_epoch" field in this mutation.
+func (m *HcmPerDocketMutation) AddedFillEpoch() (r int64, exists bool) {
+	v := m.addfill_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFillEpoch resets all changes to the "fill_epoch" field.
+func (m *HcmPerDocketMutation) ResetFillEpoch() {
+	m.fill_epoch = nil
+	m.addfill_epoch = nil
+}
+
+// SetAllowedFields sets the "allowed_fields" field.
+func (m *HcmPerDocketMutation) SetAllowedFields(j jsontext.Value) {
+	m.allowed_fields = &j
+	m.appendallowed_fields = nil
+}
+
+// AllowedFields returns the value of the "allowed_fields" field in the mutation.
+func (m *HcmPerDocketMutation) AllowedFields() (r jsontext.Value, exists bool) {
+	v := m.allowed_fields
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAllowedFields returns the old "allowed_fields" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldAllowedFields(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAllowedFields is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAllowedFields requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAllowedFields: %w", err)
+	}
+	return oldValue.AllowedFields, nil
+}
+
+// AppendAllowedFields adds j to the "allowed_fields" field.
+func (m *HcmPerDocketMutation) AppendAllowedFields(j jsontext.Value) {
+	m.appendallowed_fields = append(m.appendallowed_fields, j...)
+}
+
+// AppendedAllowedFields returns the list of values that were appended to the "allowed_fields" field in this mutation.
+func (m *HcmPerDocketMutation) AppendedAllowedFields() (jsontext.Value, bool) {
+	if len(m.appendallowed_fields) == 0 {
+		return nil, false
+	}
+	return m.appendallowed_fields, true
+}
+
+// ResetAllowedFields resets all changes to the "allowed_fields" field.
+func (m *HcmPerDocketMutation) ResetAllowedFields() {
+	m.allowed_fields = nil
+	m.appendallowed_fields = nil
+}
+
+// SetBasisDigest sets the "basis_digest" field.
+func (m *HcmPerDocketMutation) SetBasisDigest(s string) {
+	m.basis_digest = &s
+}
+
+// BasisDigest returns the value of the "basis_digest" field in the mutation.
+func (m *HcmPerDocketMutation) BasisDigest() (r string, exists bool) {
+	v := m.basis_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBasisDigest returns the old "basis_digest" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldBasisDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBasisDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBasisDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBasisDigest: %w", err)
+	}
+	return oldValue.BasisDigest, nil
+}
+
+// ResetBasisDigest resets all changes to the "basis_digest" field.
+func (m *HcmPerDocketMutation) ResetBasisDigest() {
+	m.basis_digest = nil
+}
+
+// SetForm sets the "form" field.
+func (m *HcmPerDocketMutation) SetForm(j jsontext.Value) {
+	m.form = &j
+	m.appendform = nil
+}
+
+// Form returns the value of the "form" field in the mutation.
+func (m *HcmPerDocketMutation) Form() (r jsontext.Value, exists bool) {
+	v := m.form
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldForm returns the old "form" field's value of the HcmPerDocket entity.
+// If the HcmPerDocket object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerDocketMutation) OldForm(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldForm is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldForm requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldForm: %w", err)
+	}
+	return oldValue.Form, nil
+}
+
+// AppendForm adds j to the "form" field.
+func (m *HcmPerDocketMutation) AppendForm(j jsontext.Value) {
+	m.appendform = append(m.appendform, j...)
+}
+
+// AppendedForm returns the list of values that were appended to the "form" field in this mutation.
+func (m *HcmPerDocketMutation) AppendedForm() (jsontext.Value, bool) {
+	if len(m.appendform) == 0 {
+		return nil, false
+	}
+	return m.appendform, true
+}
+
+// ResetForm resets all changes to the "form" field.
+func (m *HcmPerDocketMutation) ResetForm() {
+	m.form = nil
+	m.appendform = nil
+}
+
+// Where appends a list predicates to the HcmPerDocketMutation builder.
+func (m *HcmPerDocketMutation) Where(ps ...predicate.HcmPerDocket) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerDocketMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerDocketMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerDocket, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerDocketMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerDocketMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerDocket).
+func (m *HcmPerDocketMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerDocketMutation) Fields() []string {
+	fields := make([]string, 0, 28)
+	if m.created_at != nil {
+		fields = append(fields, hcmperdocket.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperdocket.FieldTenantID)
+	}
+	if m.book_id != nil {
+		fields = append(fields, hcmperdocket.FieldBookID)
+	}
+	if m.version != nil {
+		fields = append(fields, hcmperdocket.FieldVersion)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, hcmperdocket.FieldUpdatedAt)
+	}
+	if m.case_id != nil {
+		fields = append(fields, hcmperdocket.FieldCaseID)
+	}
+	if m.root_case_id != nil {
+		fields = append(fields, hcmperdocket.FieldRootCaseID)
+	}
+	if m.revision_id != nil {
+		fields = append(fields, hcmperdocket.FieldRevisionID)
+	}
+	if m.parent_revision_id != nil {
+		fields = append(fields, hcmperdocket.FieldParentRevisionID)
+	}
+	if m.kind != nil {
+		fields = append(fields, hcmperdocket.FieldKind)
+	}
+	if m.subject_key != nil {
+		fields = append(fields, hcmperdocket.FieldSubjectKey)
+	}
+	if m.person_id != nil {
+		fields = append(fields, hcmperdocket.FieldPersonID)
+	}
+	if m.employment_id != nil {
+		fields = append(fields, hcmperdocket.FieldEmploymentID)
+	}
+	if m.company_key != nil {
+		fields = append(fields, hcmperdocket.FieldCompanyKey)
+	}
+	if m.org_id != nil {
+		fields = append(fields, hcmperdocket.FieldOrgID)
+	}
+	if m.other_org_id != nil {
+		fields = append(fields, hcmperdocket.FieldOtherOrgID)
+	}
+	if m.owner_member != nil {
+		fields = append(fields, hcmperdocket.FieldOwnerMember)
+	}
+	if m.owner_binding_id != nil {
+		fields = append(fields, hcmperdocket.FieldOwnerBindingID)
+	}
+	if m.owner_epoch != nil {
+		fields = append(fields, hcmperdocket.FieldOwnerEpoch)
+	}
+	if m.match_epoch != nil {
+		fields = append(fields, hcmperdocket.FieldMatchEpoch)
+	}
+	if m.effective_on != nil {
+		fields = append(fields, hcmperdocket.FieldEffectiveOn)
+	}
+	if m.stage != nil {
+		fields = append(fields, hcmperdocket.FieldStage)
+	}
+	if m.fill_mode != nil {
+		fields = append(fields, hcmperdocket.FieldFillMode)
+	}
+	if m.writer_ref != nil {
+		fields = append(fields, hcmperdocket.FieldWriterRef)
+	}
+	if m.fill_epoch != nil {
+		fields = append(fields, hcmperdocket.FieldFillEpoch)
+	}
+	if m.allowed_fields != nil {
+		fields = append(fields, hcmperdocket.FieldAllowedFields)
+	}
+	if m.basis_digest != nil {
+		fields = append(fields, hcmperdocket.FieldBasisDigest)
+	}
+	if m.form != nil {
+		fields = append(fields, hcmperdocket.FieldForm)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerDocketMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperdocket.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperdocket.FieldTenantID:
+		return m.TenantID()
+	case hcmperdocket.FieldBookID:
+		return m.BookID()
+	case hcmperdocket.FieldVersion:
+		return m.Version()
+	case hcmperdocket.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case hcmperdocket.FieldCaseID:
+		return m.CaseID()
+	case hcmperdocket.FieldRootCaseID:
+		return m.RootCaseID()
+	case hcmperdocket.FieldRevisionID:
+		return m.RevisionID()
+	case hcmperdocket.FieldParentRevisionID:
+		return m.ParentRevisionID()
+	case hcmperdocket.FieldKind:
+		return m.Kind()
+	case hcmperdocket.FieldSubjectKey:
+		return m.SubjectKey()
+	case hcmperdocket.FieldPersonID:
+		return m.PersonID()
+	case hcmperdocket.FieldEmploymentID:
+		return m.EmploymentID()
+	case hcmperdocket.FieldCompanyKey:
+		return m.CompanyKey()
+	case hcmperdocket.FieldOrgID:
+		return m.OrgID()
+	case hcmperdocket.FieldOtherOrgID:
+		return m.OtherOrgID()
+	case hcmperdocket.FieldOwnerMember:
+		return m.OwnerMember()
+	case hcmperdocket.FieldOwnerBindingID:
+		return m.OwnerBindingID()
+	case hcmperdocket.FieldOwnerEpoch:
+		return m.OwnerEpoch()
+	case hcmperdocket.FieldMatchEpoch:
+		return m.MatchEpoch()
+	case hcmperdocket.FieldEffectiveOn:
+		return m.EffectiveOn()
+	case hcmperdocket.FieldStage:
+		return m.Stage()
+	case hcmperdocket.FieldFillMode:
+		return m.FillMode()
+	case hcmperdocket.FieldWriterRef:
+		return m.WriterRef()
+	case hcmperdocket.FieldFillEpoch:
+		return m.FillEpoch()
+	case hcmperdocket.FieldAllowedFields:
+		return m.AllowedFields()
+	case hcmperdocket.FieldBasisDigest:
+		return m.BasisDigest()
+	case hcmperdocket.FieldForm:
+		return m.Form()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerDocketMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperdocket.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperdocket.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperdocket.FieldBookID:
+		return m.OldBookID(ctx)
+	case hcmperdocket.FieldVersion:
+		return m.OldVersion(ctx)
+	case hcmperdocket.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case hcmperdocket.FieldCaseID:
+		return m.OldCaseID(ctx)
+	case hcmperdocket.FieldRootCaseID:
+		return m.OldRootCaseID(ctx)
+	case hcmperdocket.FieldRevisionID:
+		return m.OldRevisionID(ctx)
+	case hcmperdocket.FieldParentRevisionID:
+		return m.OldParentRevisionID(ctx)
+	case hcmperdocket.FieldKind:
+		return m.OldKind(ctx)
+	case hcmperdocket.FieldSubjectKey:
+		return m.OldSubjectKey(ctx)
+	case hcmperdocket.FieldPersonID:
+		return m.OldPersonID(ctx)
+	case hcmperdocket.FieldEmploymentID:
+		return m.OldEmploymentID(ctx)
+	case hcmperdocket.FieldCompanyKey:
+		return m.OldCompanyKey(ctx)
+	case hcmperdocket.FieldOrgID:
+		return m.OldOrgID(ctx)
+	case hcmperdocket.FieldOtherOrgID:
+		return m.OldOtherOrgID(ctx)
+	case hcmperdocket.FieldOwnerMember:
+		return m.OldOwnerMember(ctx)
+	case hcmperdocket.FieldOwnerBindingID:
+		return m.OldOwnerBindingID(ctx)
+	case hcmperdocket.FieldOwnerEpoch:
+		return m.OldOwnerEpoch(ctx)
+	case hcmperdocket.FieldMatchEpoch:
+		return m.OldMatchEpoch(ctx)
+	case hcmperdocket.FieldEffectiveOn:
+		return m.OldEffectiveOn(ctx)
+	case hcmperdocket.FieldStage:
+		return m.OldStage(ctx)
+	case hcmperdocket.FieldFillMode:
+		return m.OldFillMode(ctx)
+	case hcmperdocket.FieldWriterRef:
+		return m.OldWriterRef(ctx)
+	case hcmperdocket.FieldFillEpoch:
+		return m.OldFillEpoch(ctx)
+	case hcmperdocket.FieldAllowedFields:
+		return m.OldAllowedFields(ctx)
+	case hcmperdocket.FieldBasisDigest:
+		return m.OldBasisDigest(ctx)
+	case hcmperdocket.FieldForm:
+		return m.OldForm(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerDocket field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerDocketMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperdocket.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperdocket.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperdocket.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookID(v)
+		return nil
+	case hcmperdocket.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case hcmperdocket.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case hcmperdocket.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCaseID(v)
+		return nil
+	case hcmperdocket.FieldRootCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRootCaseID(v)
+		return nil
+	case hcmperdocket.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevisionID(v)
+		return nil
+	case hcmperdocket.FieldParentRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParentRevisionID(v)
+		return nil
+	case hcmperdocket.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case hcmperdocket.FieldSubjectKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubjectKey(v)
+		return nil
+	case hcmperdocket.FieldPersonID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPersonID(v)
+		return nil
+	case hcmperdocket.FieldEmploymentID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmploymentID(v)
+		return nil
+	case hcmperdocket.FieldCompanyKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCompanyKey(v)
+		return nil
+	case hcmperdocket.FieldOrgID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOrgID(v)
+		return nil
+	case hcmperdocket.FieldOtherOrgID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOtherOrgID(v)
+		return nil
+	case hcmperdocket.FieldOwnerMember:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOwnerMember(v)
+		return nil
+	case hcmperdocket.FieldOwnerBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOwnerBindingID(v)
+		return nil
+	case hcmperdocket.FieldOwnerEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOwnerEpoch(v)
+		return nil
+	case hcmperdocket.FieldMatchEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMatchEpoch(v)
+		return nil
+	case hcmperdocket.FieldEffectiveOn:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEffectiveOn(v)
+		return nil
+	case hcmperdocket.FieldStage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStage(v)
+		return nil
+	case hcmperdocket.FieldFillMode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFillMode(v)
+		return nil
+	case hcmperdocket.FieldWriterRef:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWriterRef(v)
+		return nil
+	case hcmperdocket.FieldFillEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFillEpoch(v)
+		return nil
+	case hcmperdocket.FieldAllowedFields:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAllowedFields(v)
+		return nil
+	case hcmperdocket.FieldBasisDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBasisDigest(v)
+		return nil
+	case hcmperdocket.FieldForm:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetForm(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerDocket field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerDocketMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperdocket.FieldTenantID)
+	}
+	if m.addbook_id != nil {
+		fields = append(fields, hcmperdocket.FieldBookID)
+	}
+	if m.addversion != nil {
+		fields = append(fields, hcmperdocket.FieldVersion)
+	}
+	if m.addcase_id != nil {
+		fields = append(fields, hcmperdocket.FieldCaseID)
+	}
+	if m.addroot_case_id != nil {
+		fields = append(fields, hcmperdocket.FieldRootCaseID)
+	}
+	if m.addrevision_id != nil {
+		fields = append(fields, hcmperdocket.FieldRevisionID)
+	}
+	if m.addparent_revision_id != nil {
+		fields = append(fields, hcmperdocket.FieldParentRevisionID)
+	}
+	if m.addperson_id != nil {
+		fields = append(fields, hcmperdocket.FieldPersonID)
+	}
+	if m.addemployment_id != nil {
+		fields = append(fields, hcmperdocket.FieldEmploymentID)
+	}
+	if m.addorg_id != nil {
+		fields = append(fields, hcmperdocket.FieldOrgID)
+	}
+	if m.addother_org_id != nil {
+		fields = append(fields, hcmperdocket.FieldOtherOrgID)
+	}
+	if m.addowner_member != nil {
+		fields = append(fields, hcmperdocket.FieldOwnerMember)
+	}
+	if m.addowner_binding_id != nil {
+		fields = append(fields, hcmperdocket.FieldOwnerBindingID)
+	}
+	if m.addowner_epoch != nil {
+		fields = append(fields, hcmperdocket.FieldOwnerEpoch)
+	}
+	if m.addmatch_epoch != nil {
+		fields = append(fields, hcmperdocket.FieldMatchEpoch)
+	}
+	if m.addfill_epoch != nil {
+		fields = append(fields, hcmperdocket.FieldFillEpoch)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerDocketMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperdocket.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperdocket.FieldBookID:
+		return m.AddedBookID()
+	case hcmperdocket.FieldVersion:
+		return m.AddedVersion()
+	case hcmperdocket.FieldCaseID:
+		return m.AddedCaseID()
+	case hcmperdocket.FieldRootCaseID:
+		return m.AddedRootCaseID()
+	case hcmperdocket.FieldRevisionID:
+		return m.AddedRevisionID()
+	case hcmperdocket.FieldParentRevisionID:
+		return m.AddedParentRevisionID()
+	case hcmperdocket.FieldPersonID:
+		return m.AddedPersonID()
+	case hcmperdocket.FieldEmploymentID:
+		return m.AddedEmploymentID()
+	case hcmperdocket.FieldOrgID:
+		return m.AddedOrgID()
+	case hcmperdocket.FieldOtherOrgID:
+		return m.AddedOtherOrgID()
+	case hcmperdocket.FieldOwnerMember:
+		return m.AddedOwnerMember()
+	case hcmperdocket.FieldOwnerBindingID:
+		return m.AddedOwnerBindingID()
+	case hcmperdocket.FieldOwnerEpoch:
+		return m.AddedOwnerEpoch()
+	case hcmperdocket.FieldMatchEpoch:
+		return m.AddedMatchEpoch()
+	case hcmperdocket.FieldFillEpoch:
+		return m.AddedFillEpoch()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerDocketMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperdocket.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperdocket.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookID(v)
+		return nil
+	case hcmperdocket.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	case hcmperdocket.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCaseID(v)
+		return nil
+	case hcmperdocket.FieldRootCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRootCaseID(v)
+		return nil
+	case hcmperdocket.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevisionID(v)
+		return nil
+	case hcmperdocket.FieldParentRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddParentRevisionID(v)
+		return nil
+	case hcmperdocket.FieldPersonID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPersonID(v)
+		return nil
+	case hcmperdocket.FieldEmploymentID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddEmploymentID(v)
+		return nil
+	case hcmperdocket.FieldOrgID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOrgID(v)
+		return nil
+	case hcmperdocket.FieldOtherOrgID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOtherOrgID(v)
+		return nil
+	case hcmperdocket.FieldOwnerMember:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOwnerMember(v)
+		return nil
+	case hcmperdocket.FieldOwnerBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOwnerBindingID(v)
+		return nil
+	case hcmperdocket.FieldOwnerEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOwnerEpoch(v)
+		return nil
+	case hcmperdocket.FieldMatchEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMatchEpoch(v)
+		return nil
+	case hcmperdocket.FieldFillEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFillEpoch(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerDocket numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerDocketMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmperdocket.FieldParentRevisionID) {
+		fields = append(fields, hcmperdocket.FieldParentRevisionID)
+	}
+	if m.FieldCleared(hcmperdocket.FieldPersonID) {
+		fields = append(fields, hcmperdocket.FieldPersonID)
+	}
+	if m.FieldCleared(hcmperdocket.FieldEmploymentID) {
+		fields = append(fields, hcmperdocket.FieldEmploymentID)
+	}
+	if m.FieldCleared(hcmperdocket.FieldOtherOrgID) {
+		fields = append(fields, hcmperdocket.FieldOtherOrgID)
+	}
+	if m.FieldCleared(hcmperdocket.FieldEffectiveOn) {
+		fields = append(fields, hcmperdocket.FieldEffectiveOn)
+	}
+	if m.FieldCleared(hcmperdocket.FieldWriterRef) {
+		fields = append(fields, hcmperdocket.FieldWriterRef)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerDocketMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerDocketMutation) ClearField(name string) error {
+	switch name {
+	case hcmperdocket.FieldParentRevisionID:
+		m.ClearParentRevisionID()
+		return nil
+	case hcmperdocket.FieldPersonID:
+		m.ClearPersonID()
+		return nil
+	case hcmperdocket.FieldEmploymentID:
+		m.ClearEmploymentID()
+		return nil
+	case hcmperdocket.FieldOtherOrgID:
+		m.ClearOtherOrgID()
+		return nil
+	case hcmperdocket.FieldEffectiveOn:
+		m.ClearEffectiveOn()
+		return nil
+	case hcmperdocket.FieldWriterRef:
+		m.ClearWriterRef()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerDocket nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerDocketMutation) ResetField(name string) error {
+	switch name {
+	case hcmperdocket.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperdocket.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperdocket.FieldBookID:
+		m.ResetBookID()
+		return nil
+	case hcmperdocket.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case hcmperdocket.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case hcmperdocket.FieldCaseID:
+		m.ResetCaseID()
+		return nil
+	case hcmperdocket.FieldRootCaseID:
+		m.ResetRootCaseID()
+		return nil
+	case hcmperdocket.FieldRevisionID:
+		m.ResetRevisionID()
+		return nil
+	case hcmperdocket.FieldParentRevisionID:
+		m.ResetParentRevisionID()
+		return nil
+	case hcmperdocket.FieldKind:
+		m.ResetKind()
+		return nil
+	case hcmperdocket.FieldSubjectKey:
+		m.ResetSubjectKey()
+		return nil
+	case hcmperdocket.FieldPersonID:
+		m.ResetPersonID()
+		return nil
+	case hcmperdocket.FieldEmploymentID:
+		m.ResetEmploymentID()
+		return nil
+	case hcmperdocket.FieldCompanyKey:
+		m.ResetCompanyKey()
+		return nil
+	case hcmperdocket.FieldOrgID:
+		m.ResetOrgID()
+		return nil
+	case hcmperdocket.FieldOtherOrgID:
+		m.ResetOtherOrgID()
+		return nil
+	case hcmperdocket.FieldOwnerMember:
+		m.ResetOwnerMember()
+		return nil
+	case hcmperdocket.FieldOwnerBindingID:
+		m.ResetOwnerBindingID()
+		return nil
+	case hcmperdocket.FieldOwnerEpoch:
+		m.ResetOwnerEpoch()
+		return nil
+	case hcmperdocket.FieldMatchEpoch:
+		m.ResetMatchEpoch()
+		return nil
+	case hcmperdocket.FieldEffectiveOn:
+		m.ResetEffectiveOn()
+		return nil
+	case hcmperdocket.FieldStage:
+		m.ResetStage()
+		return nil
+	case hcmperdocket.FieldFillMode:
+		m.ResetFillMode()
+		return nil
+	case hcmperdocket.FieldWriterRef:
+		m.ResetWriterRef()
+		return nil
+	case hcmperdocket.FieldFillEpoch:
+		m.ResetFillEpoch()
+		return nil
+	case hcmperdocket.FieldAllowedFields:
+		m.ResetAllowedFields()
+		return nil
+	case hcmperdocket.FieldBasisDigest:
+		m.ResetBasisDigest()
+		return nil
+	case hcmperdocket.FieldForm:
+		m.ResetForm()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerDocket field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerDocketMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerDocketMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerDocketMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerDocketMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerDocketMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerDocketMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerDocketMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerDocket unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerDocketMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerDocket edge %s", name)
+}
+
 // HcmPerEffectMutation represents an operation that mutates the HcmPerEffect nodes in the graph.
 type HcmPerEffectMutation struct {
 	config
@@ -35775,6 +39389,4295 @@ func (m *HcmPerEmploymentMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *HcmPerEmploymentMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmPerEmployment edge %s", name)
+}
+
+// HcmPerEntryAccessMutation represents an operation that mutates the HcmPerEntryAccess nodes in the graph.
+type HcmPerEntryAccessMutation struct {
+	config
+	op                 Op
+	typ                string
+	id                 *int64
+	created_at         *time.Time
+	tenant_id          *int64
+	addtenant_id       *int64
+	book_id            *int64
+	addbook_id         *int64
+	version            *int64
+	addversion         *int64
+	updated_at         *time.Time
+	case_id            *int64
+	addcase_id         *int64
+	registration_id    *int64
+	addregistration_id *int64
+	user_id            *int64
+	adduser_id         *int64
+	member_id          *int64
+	addmember_id       *int64
+	binding_id         *int64
+	addbinding_id      *int64
+	epoch              *int64
+	addepoch           *int64
+	dedicated          *bool
+	state              *string
+	expires_at         *time.Time
+	clearedFields      map[string]struct{}
+	done               bool
+	oldValue           func(context.Context) (*HcmPerEntryAccess, error)
+	predicates         []predicate.HcmPerEntryAccess
+}
+
+var _ ent.Mutation = (*HcmPerEntryAccessMutation)(nil)
+
+// hcmperentryaccessOption allows management of the mutation configuration using functional options.
+type hcmperentryaccessOption func(*HcmPerEntryAccessMutation)
+
+// newHcmPerEntryAccessMutation creates new mutation for the HcmPerEntryAccess entity.
+func newHcmPerEntryAccessMutation(c config, op Op, opts ...hcmperentryaccessOption) *HcmPerEntryAccessMutation {
+	m := &HcmPerEntryAccessMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerEntryAccess,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerEntryAccessID sets the ID field of the mutation.
+func withHcmPerEntryAccessID(id int64) hcmperentryaccessOption {
+	return func(m *HcmPerEntryAccessMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerEntryAccess
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerEntryAccess, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerEntryAccess.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerEntryAccess sets the old HcmPerEntryAccess of the mutation.
+func withHcmPerEntryAccess(node *HcmPerEntryAccess) hcmperentryaccessOption {
+	return func(m *HcmPerEntryAccessMutation) {
+		m.oldValue = func(context.Context) (*HcmPerEntryAccess, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerEntryAccessMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerEntryAccessMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerEntryAccess entities.
+func (m *HcmPerEntryAccessMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerEntryAccessMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerEntryAccessMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerEntryAccess.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerEntryAccessMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerEntryAccessMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerEntryAccessMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerEntryAccessMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerEntryAccessMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerEntryAccessMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerEntryAccessMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetBookID sets the "book_id" field.
+func (m *HcmPerEntryAccessMutation) SetBookID(i int64) {
+	m.book_id = &i
+	m.addbook_id = nil
+}
+
+// BookID returns the value of the "book_id" field in the mutation.
+func (m *HcmPerEntryAccessMutation) BookID() (r int64, exists bool) {
+	v := m.book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookID returns the old "book_id" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldBookID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookID: %w", err)
+	}
+	return oldValue.BookID, nil
+}
+
+// AddBookID adds i to the "book_id" field.
+func (m *HcmPerEntryAccessMutation) AddBookID(i int64) {
+	if m.addbook_id != nil {
+		*m.addbook_id += i
+	} else {
+		m.addbook_id = &i
+	}
+}
+
+// AddedBookID returns the value that was added to the "book_id" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedBookID() (r int64, exists bool) {
+	v := m.addbook_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBookID resets all changes to the "book_id" field.
+func (m *HcmPerEntryAccessMutation) ResetBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *HcmPerEntryAccessMutation) SetVersion(i int64) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *HcmPerEntryAccessMutation) Version() (r int64, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldVersion(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *HcmPerEntryAccessMutation) AddVersion(i int64) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedVersion() (r int64, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *HcmPerEntryAccessMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *HcmPerEntryAccessMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *HcmPerEntryAccessMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *HcmPerEntryAccessMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetCaseID sets the "case_id" field.
+func (m *HcmPerEntryAccessMutation) SetCaseID(i int64) {
+	m.case_id = &i
+	m.addcase_id = nil
+}
+
+// CaseID returns the value of the "case_id" field in the mutation.
+func (m *HcmPerEntryAccessMutation) CaseID() (r int64, exists bool) {
+	v := m.case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCaseID returns the old "case_id" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldCaseID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCaseID: %w", err)
+	}
+	return oldValue.CaseID, nil
+}
+
+// AddCaseID adds i to the "case_id" field.
+func (m *HcmPerEntryAccessMutation) AddCaseID(i int64) {
+	if m.addcase_id != nil {
+		*m.addcase_id += i
+	} else {
+		m.addcase_id = &i
+	}
+}
+
+// AddedCaseID returns the value that was added to the "case_id" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedCaseID() (r int64, exists bool) {
+	v := m.addcase_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCaseID resets all changes to the "case_id" field.
+func (m *HcmPerEntryAccessMutation) ResetCaseID() {
+	m.case_id = nil
+	m.addcase_id = nil
+}
+
+// SetRegistrationID sets the "registration_id" field.
+func (m *HcmPerEntryAccessMutation) SetRegistrationID(i int64) {
+	m.registration_id = &i
+	m.addregistration_id = nil
+}
+
+// RegistrationID returns the value of the "registration_id" field in the mutation.
+func (m *HcmPerEntryAccessMutation) RegistrationID() (r int64, exists bool) {
+	v := m.registration_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRegistrationID returns the old "registration_id" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldRegistrationID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRegistrationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRegistrationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRegistrationID: %w", err)
+	}
+	return oldValue.RegistrationID, nil
+}
+
+// AddRegistrationID adds i to the "registration_id" field.
+func (m *HcmPerEntryAccessMutation) AddRegistrationID(i int64) {
+	if m.addregistration_id != nil {
+		*m.addregistration_id += i
+	} else {
+		m.addregistration_id = &i
+	}
+}
+
+// AddedRegistrationID returns the value that was added to the "registration_id" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedRegistrationID() (r int64, exists bool) {
+	v := m.addregistration_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRegistrationID resets all changes to the "registration_id" field.
+func (m *HcmPerEntryAccessMutation) ResetRegistrationID() {
+	m.registration_id = nil
+	m.addregistration_id = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *HcmPerEntryAccessMutation) SetUserID(i int64) {
+	m.user_id = &i
+	m.adduser_id = nil
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *HcmPerEntryAccessMutation) UserID() (r int64, exists bool) {
+	v := m.user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// AddUserID adds i to the "user_id" field.
+func (m *HcmPerEntryAccessMutation) AddUserID(i int64) {
+	if m.adduser_id != nil {
+		*m.adduser_id += i
+	} else {
+		m.adduser_id = &i
+	}
+}
+
+// AddedUserID returns the value that was added to the "user_id" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedUserID() (r int64, exists bool) {
+	v := m.adduser_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *HcmPerEntryAccessMutation) ResetUserID() {
+	m.user_id = nil
+	m.adduser_id = nil
+}
+
+// SetMemberID sets the "member_id" field.
+func (m *HcmPerEntryAccessMutation) SetMemberID(i int64) {
+	m.member_id = &i
+	m.addmember_id = nil
+}
+
+// MemberID returns the value of the "member_id" field in the mutation.
+func (m *HcmPerEntryAccessMutation) MemberID() (r int64, exists bool) {
+	v := m.member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemberID returns the old "member_id" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldMemberID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemberID: %w", err)
+	}
+	return oldValue.MemberID, nil
+}
+
+// AddMemberID adds i to the "member_id" field.
+func (m *HcmPerEntryAccessMutation) AddMemberID(i int64) {
+	if m.addmember_id != nil {
+		*m.addmember_id += i
+	} else {
+		m.addmember_id = &i
+	}
+}
+
+// AddedMemberID returns the value that was added to the "member_id" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedMemberID() (r int64, exists bool) {
+	v := m.addmember_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMemberID resets all changes to the "member_id" field.
+func (m *HcmPerEntryAccessMutation) ResetMemberID() {
+	m.member_id = nil
+	m.addmember_id = nil
+}
+
+// SetBindingID sets the "binding_id" field.
+func (m *HcmPerEntryAccessMutation) SetBindingID(i int64) {
+	m.binding_id = &i
+	m.addbinding_id = nil
+}
+
+// BindingID returns the value of the "binding_id" field in the mutation.
+func (m *HcmPerEntryAccessMutation) BindingID() (r int64, exists bool) {
+	v := m.binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBindingID returns the old "binding_id" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldBindingID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBindingID: %w", err)
+	}
+	return oldValue.BindingID, nil
+}
+
+// AddBindingID adds i to the "binding_id" field.
+func (m *HcmPerEntryAccessMutation) AddBindingID(i int64) {
+	if m.addbinding_id != nil {
+		*m.addbinding_id += i
+	} else {
+		m.addbinding_id = &i
+	}
+}
+
+// AddedBindingID returns the value that was added to the "binding_id" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedBindingID() (r int64, exists bool) {
+	v := m.addbinding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBindingID clears the value of the "binding_id" field.
+func (m *HcmPerEntryAccessMutation) ClearBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+	m.clearedFields[hcmperentryaccess.FieldBindingID] = struct{}{}
+}
+
+// BindingIDCleared returns if the "binding_id" field was cleared in this mutation.
+func (m *HcmPerEntryAccessMutation) BindingIDCleared() bool {
+	_, ok := m.clearedFields[hcmperentryaccess.FieldBindingID]
+	return ok
+}
+
+// ResetBindingID resets all changes to the "binding_id" field.
+func (m *HcmPerEntryAccessMutation) ResetBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+	delete(m.clearedFields, hcmperentryaccess.FieldBindingID)
+}
+
+// SetEpoch sets the "epoch" field.
+func (m *HcmPerEntryAccessMutation) SetEpoch(i int64) {
+	m.epoch = &i
+	m.addepoch = nil
+}
+
+// Epoch returns the value of the "epoch" field in the mutation.
+func (m *HcmPerEntryAccessMutation) Epoch() (r int64, exists bool) {
+	v := m.epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEpoch returns the old "epoch" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEpoch: %w", err)
+	}
+	return oldValue.Epoch, nil
+}
+
+// AddEpoch adds i to the "epoch" field.
+func (m *HcmPerEntryAccessMutation) AddEpoch(i int64) {
+	if m.addepoch != nil {
+		*m.addepoch += i
+	} else {
+		m.addepoch = &i
+	}
+}
+
+// AddedEpoch returns the value that was added to the "epoch" field in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedEpoch() (r int64, exists bool) {
+	v := m.addepoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetEpoch resets all changes to the "epoch" field.
+func (m *HcmPerEntryAccessMutation) ResetEpoch() {
+	m.epoch = nil
+	m.addepoch = nil
+}
+
+// SetDedicated sets the "dedicated" field.
+func (m *HcmPerEntryAccessMutation) SetDedicated(b bool) {
+	m.dedicated = &b
+}
+
+// Dedicated returns the value of the "dedicated" field in the mutation.
+func (m *HcmPerEntryAccessMutation) Dedicated() (r bool, exists bool) {
+	v := m.dedicated
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDedicated returns the old "dedicated" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldDedicated(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDedicated is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDedicated requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDedicated: %w", err)
+	}
+	return oldValue.Dedicated, nil
+}
+
+// ResetDedicated resets all changes to the "dedicated" field.
+func (m *HcmPerEntryAccessMutation) ResetDedicated() {
+	m.dedicated = nil
+}
+
+// SetState sets the "state" field.
+func (m *HcmPerEntryAccessMutation) SetState(s string) {
+	m.state = &s
+}
+
+// State returns the value of the "state" field in the mutation.
+func (m *HcmPerEntryAccessMutation) State() (r string, exists bool) {
+	v := m.state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldState returns the old "state" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldState(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldState: %w", err)
+	}
+	return oldValue.State, nil
+}
+
+// ResetState resets all changes to the "state" field.
+func (m *HcmPerEntryAccessMutation) ResetState() {
+	m.state = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *HcmPerEntryAccessMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *HcmPerEntryAccessMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the HcmPerEntryAccess entity.
+// If the HcmPerEntryAccess object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEntryAccessMutation) OldExpiresAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ClearExpiresAt clears the value of the "expires_at" field.
+func (m *HcmPerEntryAccessMutation) ClearExpiresAt() {
+	m.expires_at = nil
+	m.clearedFields[hcmperentryaccess.FieldExpiresAt] = struct{}{}
+}
+
+// ExpiresAtCleared returns if the "expires_at" field was cleared in this mutation.
+func (m *HcmPerEntryAccessMutation) ExpiresAtCleared() bool {
+	_, ok := m.clearedFields[hcmperentryaccess.FieldExpiresAt]
+	return ok
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *HcmPerEntryAccessMutation) ResetExpiresAt() {
+	m.expires_at = nil
+	delete(m.clearedFields, hcmperentryaccess.FieldExpiresAt)
+}
+
+// Where appends a list predicates to the HcmPerEntryAccessMutation builder.
+func (m *HcmPerEntryAccessMutation) Where(ps ...predicate.HcmPerEntryAccess) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerEntryAccessMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerEntryAccessMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerEntryAccess, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerEntryAccessMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerEntryAccessMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerEntryAccess).
+func (m *HcmPerEntryAccessMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerEntryAccessMutation) Fields() []string {
+	fields := make([]string, 0, 14)
+	if m.created_at != nil {
+		fields = append(fields, hcmperentryaccess.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldTenantID)
+	}
+	if m.book_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldBookID)
+	}
+	if m.version != nil {
+		fields = append(fields, hcmperentryaccess.FieldVersion)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, hcmperentryaccess.FieldUpdatedAt)
+	}
+	if m.case_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldCaseID)
+	}
+	if m.registration_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldRegistrationID)
+	}
+	if m.user_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldUserID)
+	}
+	if m.member_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldMemberID)
+	}
+	if m.binding_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldBindingID)
+	}
+	if m.epoch != nil {
+		fields = append(fields, hcmperentryaccess.FieldEpoch)
+	}
+	if m.dedicated != nil {
+		fields = append(fields, hcmperentryaccess.FieldDedicated)
+	}
+	if m.state != nil {
+		fields = append(fields, hcmperentryaccess.FieldState)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, hcmperentryaccess.FieldExpiresAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerEntryAccessMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperentryaccess.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperentryaccess.FieldTenantID:
+		return m.TenantID()
+	case hcmperentryaccess.FieldBookID:
+		return m.BookID()
+	case hcmperentryaccess.FieldVersion:
+		return m.Version()
+	case hcmperentryaccess.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case hcmperentryaccess.FieldCaseID:
+		return m.CaseID()
+	case hcmperentryaccess.FieldRegistrationID:
+		return m.RegistrationID()
+	case hcmperentryaccess.FieldUserID:
+		return m.UserID()
+	case hcmperentryaccess.FieldMemberID:
+		return m.MemberID()
+	case hcmperentryaccess.FieldBindingID:
+		return m.BindingID()
+	case hcmperentryaccess.FieldEpoch:
+		return m.Epoch()
+	case hcmperentryaccess.FieldDedicated:
+		return m.Dedicated()
+	case hcmperentryaccess.FieldState:
+		return m.State()
+	case hcmperentryaccess.FieldExpiresAt:
+		return m.ExpiresAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerEntryAccessMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperentryaccess.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperentryaccess.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperentryaccess.FieldBookID:
+		return m.OldBookID(ctx)
+	case hcmperentryaccess.FieldVersion:
+		return m.OldVersion(ctx)
+	case hcmperentryaccess.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case hcmperentryaccess.FieldCaseID:
+		return m.OldCaseID(ctx)
+	case hcmperentryaccess.FieldRegistrationID:
+		return m.OldRegistrationID(ctx)
+	case hcmperentryaccess.FieldUserID:
+		return m.OldUserID(ctx)
+	case hcmperentryaccess.FieldMemberID:
+		return m.OldMemberID(ctx)
+	case hcmperentryaccess.FieldBindingID:
+		return m.OldBindingID(ctx)
+	case hcmperentryaccess.FieldEpoch:
+		return m.OldEpoch(ctx)
+	case hcmperentryaccess.FieldDedicated:
+		return m.OldDedicated(ctx)
+	case hcmperentryaccess.FieldState:
+		return m.OldState(ctx)
+	case hcmperentryaccess.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerEntryAccess field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerEntryAccessMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperentryaccess.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperentryaccess.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperentryaccess.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookID(v)
+		return nil
+	case hcmperentryaccess.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case hcmperentryaccess.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case hcmperentryaccess.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCaseID(v)
+		return nil
+	case hcmperentryaccess.FieldRegistrationID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRegistrationID(v)
+		return nil
+	case hcmperentryaccess.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case hcmperentryaccess.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemberID(v)
+		return nil
+	case hcmperentryaccess.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBindingID(v)
+		return nil
+	case hcmperentryaccess.FieldEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEpoch(v)
+		return nil
+	case hcmperentryaccess.FieldDedicated:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDedicated(v)
+		return nil
+	case hcmperentryaccess.FieldState:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetState(v)
+		return nil
+	case hcmperentryaccess.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEntryAccess field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerEntryAccessMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldTenantID)
+	}
+	if m.addbook_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldBookID)
+	}
+	if m.addversion != nil {
+		fields = append(fields, hcmperentryaccess.FieldVersion)
+	}
+	if m.addcase_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldCaseID)
+	}
+	if m.addregistration_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldRegistrationID)
+	}
+	if m.adduser_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldUserID)
+	}
+	if m.addmember_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldMemberID)
+	}
+	if m.addbinding_id != nil {
+		fields = append(fields, hcmperentryaccess.FieldBindingID)
+	}
+	if m.addepoch != nil {
+		fields = append(fields, hcmperentryaccess.FieldEpoch)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerEntryAccessMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperentryaccess.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperentryaccess.FieldBookID:
+		return m.AddedBookID()
+	case hcmperentryaccess.FieldVersion:
+		return m.AddedVersion()
+	case hcmperentryaccess.FieldCaseID:
+		return m.AddedCaseID()
+	case hcmperentryaccess.FieldRegistrationID:
+		return m.AddedRegistrationID()
+	case hcmperentryaccess.FieldUserID:
+		return m.AddedUserID()
+	case hcmperentryaccess.FieldMemberID:
+		return m.AddedMemberID()
+	case hcmperentryaccess.FieldBindingID:
+		return m.AddedBindingID()
+	case hcmperentryaccess.FieldEpoch:
+		return m.AddedEpoch()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerEntryAccessMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperentryaccess.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperentryaccess.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookID(v)
+		return nil
+	case hcmperentryaccess.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	case hcmperentryaccess.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCaseID(v)
+		return nil
+	case hcmperentryaccess.FieldRegistrationID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRegistrationID(v)
+		return nil
+	case hcmperentryaccess.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUserID(v)
+		return nil
+	case hcmperentryaccess.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMemberID(v)
+		return nil
+	case hcmperentryaccess.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBindingID(v)
+		return nil
+	case hcmperentryaccess.FieldEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddEpoch(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEntryAccess numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerEntryAccessMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmperentryaccess.FieldBindingID) {
+		fields = append(fields, hcmperentryaccess.FieldBindingID)
+	}
+	if m.FieldCleared(hcmperentryaccess.FieldExpiresAt) {
+		fields = append(fields, hcmperentryaccess.FieldExpiresAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerEntryAccessMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerEntryAccessMutation) ClearField(name string) error {
+	switch name {
+	case hcmperentryaccess.FieldBindingID:
+		m.ClearBindingID()
+		return nil
+	case hcmperentryaccess.FieldExpiresAt:
+		m.ClearExpiresAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEntryAccess nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerEntryAccessMutation) ResetField(name string) error {
+	switch name {
+	case hcmperentryaccess.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperentryaccess.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperentryaccess.FieldBookID:
+		m.ResetBookID()
+		return nil
+	case hcmperentryaccess.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case hcmperentryaccess.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case hcmperentryaccess.FieldCaseID:
+		m.ResetCaseID()
+		return nil
+	case hcmperentryaccess.FieldRegistrationID:
+		m.ResetRegistrationID()
+		return nil
+	case hcmperentryaccess.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case hcmperentryaccess.FieldMemberID:
+		m.ResetMemberID()
+		return nil
+	case hcmperentryaccess.FieldBindingID:
+		m.ResetBindingID()
+		return nil
+	case hcmperentryaccess.FieldEpoch:
+		m.ResetEpoch()
+		return nil
+	case hcmperentryaccess.FieldDedicated:
+		m.ResetDedicated()
+		return nil
+	case hcmperentryaccess.FieldState:
+		m.ResetState()
+		return nil
+	case hcmperentryaccess.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEntryAccess field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerEntryAccessMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerEntryAccessMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerEntryAccessMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerEntryAccessMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerEntryAccessMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerEntryAccessMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerEntryAccess unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerEntryAccessMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerEntryAccess edge %s", name)
+}
+
+// HcmPerEvidenceMutation represents an operation that mutates the HcmPerEvidence nodes in the graph.
+type HcmPerEvidenceMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *int64
+	created_at     *time.Time
+	tenant_id      *int64
+	addtenant_id   *int64
+	book_id        *int64
+	addbook_id     *int64
+	member_id      *int64
+	addmember_id   *int64
+	binding_id     *int64
+	addbinding_id  *int64
+	actor_key      *string
+	principal_key  *string
+	command_id     *int64
+	addcommand_id  *int64
+	reason_ref     *int64
+	addreason_ref  *int64
+	revision_id    *int64
+	addrevision_id *int64
+	event_key      *string
+	edition        *int64
+	addedition     *int64
+	basis          *jsontext.Value
+	appendbasis    jsontext.Value
+	digest         *string
+	followup_id    *int64
+	addfollowup_id *int64
+	proof_kind     *string
+	proof_key      *string
+	reply_to       *int64
+	addreply_to    *int64
+	clearedFields  map[string]struct{}
+	done           bool
+	oldValue       func(context.Context) (*HcmPerEvidence, error)
+	predicates     []predicate.HcmPerEvidence
+}
+
+var _ ent.Mutation = (*HcmPerEvidenceMutation)(nil)
+
+// hcmperevidenceOption allows management of the mutation configuration using functional options.
+type hcmperevidenceOption func(*HcmPerEvidenceMutation)
+
+// newHcmPerEvidenceMutation creates new mutation for the HcmPerEvidence entity.
+func newHcmPerEvidenceMutation(c config, op Op, opts ...hcmperevidenceOption) *HcmPerEvidenceMutation {
+	m := &HcmPerEvidenceMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerEvidence,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerEvidenceID sets the ID field of the mutation.
+func withHcmPerEvidenceID(id int64) hcmperevidenceOption {
+	return func(m *HcmPerEvidenceMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerEvidence
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerEvidence, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerEvidence.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerEvidence sets the old HcmPerEvidence of the mutation.
+func withHcmPerEvidence(node *HcmPerEvidence) hcmperevidenceOption {
+	return func(m *HcmPerEvidenceMutation) {
+		m.oldValue = func(context.Context) (*HcmPerEvidence, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerEvidenceMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerEvidenceMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerEvidence entities.
+func (m *HcmPerEvidenceMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerEvidenceMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerEvidenceMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerEvidence.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerEvidenceMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerEvidenceMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerEvidenceMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerEvidenceMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerEvidenceMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerEvidenceMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerEvidenceMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetBookID sets the "book_id" field.
+func (m *HcmPerEvidenceMutation) SetBookID(i int64) {
+	m.book_id = &i
+	m.addbook_id = nil
+}
+
+// BookID returns the value of the "book_id" field in the mutation.
+func (m *HcmPerEvidenceMutation) BookID() (r int64, exists bool) {
+	v := m.book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookID returns the old "book_id" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldBookID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookID: %w", err)
+	}
+	return oldValue.BookID, nil
+}
+
+// AddBookID adds i to the "book_id" field.
+func (m *HcmPerEvidenceMutation) AddBookID(i int64) {
+	if m.addbook_id != nil {
+		*m.addbook_id += i
+	} else {
+		m.addbook_id = &i
+	}
+}
+
+// AddedBookID returns the value that was added to the "book_id" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedBookID() (r int64, exists bool) {
+	v := m.addbook_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBookID resets all changes to the "book_id" field.
+func (m *HcmPerEvidenceMutation) ResetBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+}
+
+// SetMemberID sets the "member_id" field.
+func (m *HcmPerEvidenceMutation) SetMemberID(i int64) {
+	m.member_id = &i
+	m.addmember_id = nil
+}
+
+// MemberID returns the value of the "member_id" field in the mutation.
+func (m *HcmPerEvidenceMutation) MemberID() (r int64, exists bool) {
+	v := m.member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemberID returns the old "member_id" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldMemberID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemberID: %w", err)
+	}
+	return oldValue.MemberID, nil
+}
+
+// AddMemberID adds i to the "member_id" field.
+func (m *HcmPerEvidenceMutation) AddMemberID(i int64) {
+	if m.addmember_id != nil {
+		*m.addmember_id += i
+	} else {
+		m.addmember_id = &i
+	}
+}
+
+// AddedMemberID returns the value that was added to the "member_id" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedMemberID() (r int64, exists bool) {
+	v := m.addmember_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMemberID resets all changes to the "member_id" field.
+func (m *HcmPerEvidenceMutation) ResetMemberID() {
+	m.member_id = nil
+	m.addmember_id = nil
+}
+
+// SetBindingID sets the "binding_id" field.
+func (m *HcmPerEvidenceMutation) SetBindingID(i int64) {
+	m.binding_id = &i
+	m.addbinding_id = nil
+}
+
+// BindingID returns the value of the "binding_id" field in the mutation.
+func (m *HcmPerEvidenceMutation) BindingID() (r int64, exists bool) {
+	v := m.binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBindingID returns the old "binding_id" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldBindingID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBindingID: %w", err)
+	}
+	return oldValue.BindingID, nil
+}
+
+// AddBindingID adds i to the "binding_id" field.
+func (m *HcmPerEvidenceMutation) AddBindingID(i int64) {
+	if m.addbinding_id != nil {
+		*m.addbinding_id += i
+	} else {
+		m.addbinding_id = &i
+	}
+}
+
+// AddedBindingID returns the value that was added to the "binding_id" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedBindingID() (r int64, exists bool) {
+	v := m.addbinding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBindingID resets all changes to the "binding_id" field.
+func (m *HcmPerEvidenceMutation) ResetBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+}
+
+// SetActorKey sets the "actor_key" field.
+func (m *HcmPerEvidenceMutation) SetActorKey(s string) {
+	m.actor_key = &s
+}
+
+// ActorKey returns the value of the "actor_key" field in the mutation.
+func (m *HcmPerEvidenceMutation) ActorKey() (r string, exists bool) {
+	v := m.actor_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActorKey returns the old "actor_key" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldActorKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActorKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActorKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActorKey: %w", err)
+	}
+	return oldValue.ActorKey, nil
+}
+
+// ResetActorKey resets all changes to the "actor_key" field.
+func (m *HcmPerEvidenceMutation) ResetActorKey() {
+	m.actor_key = nil
+}
+
+// SetPrincipalKey sets the "principal_key" field.
+func (m *HcmPerEvidenceMutation) SetPrincipalKey(s string) {
+	m.principal_key = &s
+}
+
+// PrincipalKey returns the value of the "principal_key" field in the mutation.
+func (m *HcmPerEvidenceMutation) PrincipalKey() (r string, exists bool) {
+	v := m.principal_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPrincipalKey returns the old "principal_key" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldPrincipalKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPrincipalKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPrincipalKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPrincipalKey: %w", err)
+	}
+	return oldValue.PrincipalKey, nil
+}
+
+// ClearPrincipalKey clears the value of the "principal_key" field.
+func (m *HcmPerEvidenceMutation) ClearPrincipalKey() {
+	m.principal_key = nil
+	m.clearedFields[hcmperevidence.FieldPrincipalKey] = struct{}{}
+}
+
+// PrincipalKeyCleared returns if the "principal_key" field was cleared in this mutation.
+func (m *HcmPerEvidenceMutation) PrincipalKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperevidence.FieldPrincipalKey]
+	return ok
+}
+
+// ResetPrincipalKey resets all changes to the "principal_key" field.
+func (m *HcmPerEvidenceMutation) ResetPrincipalKey() {
+	m.principal_key = nil
+	delete(m.clearedFields, hcmperevidence.FieldPrincipalKey)
+}
+
+// SetCommandID sets the "command_id" field.
+func (m *HcmPerEvidenceMutation) SetCommandID(i int64) {
+	m.command_id = &i
+	m.addcommand_id = nil
+}
+
+// CommandID returns the value of the "command_id" field in the mutation.
+func (m *HcmPerEvidenceMutation) CommandID() (r int64, exists bool) {
+	v := m.command_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCommandID returns the old "command_id" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldCommandID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCommandID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCommandID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCommandID: %w", err)
+	}
+	return oldValue.CommandID, nil
+}
+
+// AddCommandID adds i to the "command_id" field.
+func (m *HcmPerEvidenceMutation) AddCommandID(i int64) {
+	if m.addcommand_id != nil {
+		*m.addcommand_id += i
+	} else {
+		m.addcommand_id = &i
+	}
+}
+
+// AddedCommandID returns the value that was added to the "command_id" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedCommandID() (r int64, exists bool) {
+	v := m.addcommand_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCommandID resets all changes to the "command_id" field.
+func (m *HcmPerEvidenceMutation) ResetCommandID() {
+	m.command_id = nil
+	m.addcommand_id = nil
+}
+
+// SetReasonRef sets the "reason_ref" field.
+func (m *HcmPerEvidenceMutation) SetReasonRef(i int64) {
+	m.reason_ref = &i
+	m.addreason_ref = nil
+}
+
+// ReasonRef returns the value of the "reason_ref" field in the mutation.
+func (m *HcmPerEvidenceMutation) ReasonRef() (r int64, exists bool) {
+	v := m.reason_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReasonRef returns the old "reason_ref" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldReasonRef(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReasonRef is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReasonRef requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReasonRef: %w", err)
+	}
+	return oldValue.ReasonRef, nil
+}
+
+// AddReasonRef adds i to the "reason_ref" field.
+func (m *HcmPerEvidenceMutation) AddReasonRef(i int64) {
+	if m.addreason_ref != nil {
+		*m.addreason_ref += i
+	} else {
+		m.addreason_ref = &i
+	}
+}
+
+// AddedReasonRef returns the value that was added to the "reason_ref" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedReasonRef() (r int64, exists bool) {
+	v := m.addreason_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearReasonRef clears the value of the "reason_ref" field.
+func (m *HcmPerEvidenceMutation) ClearReasonRef() {
+	m.reason_ref = nil
+	m.addreason_ref = nil
+	m.clearedFields[hcmperevidence.FieldReasonRef] = struct{}{}
+}
+
+// ReasonRefCleared returns if the "reason_ref" field was cleared in this mutation.
+func (m *HcmPerEvidenceMutation) ReasonRefCleared() bool {
+	_, ok := m.clearedFields[hcmperevidence.FieldReasonRef]
+	return ok
+}
+
+// ResetReasonRef resets all changes to the "reason_ref" field.
+func (m *HcmPerEvidenceMutation) ResetReasonRef() {
+	m.reason_ref = nil
+	m.addreason_ref = nil
+	delete(m.clearedFields, hcmperevidence.FieldReasonRef)
+}
+
+// SetRevisionID sets the "revision_id" field.
+func (m *HcmPerEvidenceMutation) SetRevisionID(i int64) {
+	m.revision_id = &i
+	m.addrevision_id = nil
+}
+
+// RevisionID returns the value of the "revision_id" field in the mutation.
+func (m *HcmPerEvidenceMutation) RevisionID() (r int64, exists bool) {
+	v := m.revision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevisionID returns the old "revision_id" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldRevisionID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevisionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevisionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevisionID: %w", err)
+	}
+	return oldValue.RevisionID, nil
+}
+
+// AddRevisionID adds i to the "revision_id" field.
+func (m *HcmPerEvidenceMutation) AddRevisionID(i int64) {
+	if m.addrevision_id != nil {
+		*m.addrevision_id += i
+	} else {
+		m.addrevision_id = &i
+	}
+}
+
+// AddedRevisionID returns the value that was added to the "revision_id" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedRevisionID() (r int64, exists bool) {
+	v := m.addrevision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevisionID resets all changes to the "revision_id" field.
+func (m *HcmPerEvidenceMutation) ResetRevisionID() {
+	m.revision_id = nil
+	m.addrevision_id = nil
+}
+
+// SetEventKey sets the "event_key" field.
+func (m *HcmPerEvidenceMutation) SetEventKey(s string) {
+	m.event_key = &s
+}
+
+// EventKey returns the value of the "event_key" field in the mutation.
+func (m *HcmPerEvidenceMutation) EventKey() (r string, exists bool) {
+	v := m.event_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEventKey returns the old "event_key" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldEventKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEventKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEventKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEventKey: %w", err)
+	}
+	return oldValue.EventKey, nil
+}
+
+// ResetEventKey resets all changes to the "event_key" field.
+func (m *HcmPerEvidenceMutation) ResetEventKey() {
+	m.event_key = nil
+}
+
+// SetEdition sets the "edition" field.
+func (m *HcmPerEvidenceMutation) SetEdition(i int64) {
+	m.edition = &i
+	m.addedition = nil
+}
+
+// Edition returns the value of the "edition" field in the mutation.
+func (m *HcmPerEvidenceMutation) Edition() (r int64, exists bool) {
+	v := m.edition
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEdition returns the old "edition" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldEdition(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEdition is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEdition requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEdition: %w", err)
+	}
+	return oldValue.Edition, nil
+}
+
+// AddEdition adds i to the "edition" field.
+func (m *HcmPerEvidenceMutation) AddEdition(i int64) {
+	if m.addedition != nil {
+		*m.addedition += i
+	} else {
+		m.addedition = &i
+	}
+}
+
+// AddedEdition returns the value that was added to the "edition" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedEdition() (r int64, exists bool) {
+	v := m.addedition
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetEdition resets all changes to the "edition" field.
+func (m *HcmPerEvidenceMutation) ResetEdition() {
+	m.edition = nil
+	m.addedition = nil
+}
+
+// SetBasis sets the "basis" field.
+func (m *HcmPerEvidenceMutation) SetBasis(j jsontext.Value) {
+	m.basis = &j
+	m.appendbasis = nil
+}
+
+// Basis returns the value of the "basis" field in the mutation.
+func (m *HcmPerEvidenceMutation) Basis() (r jsontext.Value, exists bool) {
+	v := m.basis
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBasis returns the old "basis" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldBasis(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBasis is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBasis requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBasis: %w", err)
+	}
+	return oldValue.Basis, nil
+}
+
+// AppendBasis adds j to the "basis" field.
+func (m *HcmPerEvidenceMutation) AppendBasis(j jsontext.Value) {
+	m.appendbasis = append(m.appendbasis, j...)
+}
+
+// AppendedBasis returns the list of values that were appended to the "basis" field in this mutation.
+func (m *HcmPerEvidenceMutation) AppendedBasis() (jsontext.Value, bool) {
+	if len(m.appendbasis) == 0 {
+		return nil, false
+	}
+	return m.appendbasis, true
+}
+
+// ResetBasis resets all changes to the "basis" field.
+func (m *HcmPerEvidenceMutation) ResetBasis() {
+	m.basis = nil
+	m.appendbasis = nil
+}
+
+// SetDigest sets the "digest" field.
+func (m *HcmPerEvidenceMutation) SetDigest(s string) {
+	m.digest = &s
+}
+
+// Digest returns the value of the "digest" field in the mutation.
+func (m *HcmPerEvidenceMutation) Digest() (r string, exists bool) {
+	v := m.digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDigest returns the old "digest" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDigest: %w", err)
+	}
+	return oldValue.Digest, nil
+}
+
+// ResetDigest resets all changes to the "digest" field.
+func (m *HcmPerEvidenceMutation) ResetDigest() {
+	m.digest = nil
+}
+
+// SetFollowupID sets the "followup_id" field.
+func (m *HcmPerEvidenceMutation) SetFollowupID(i int64) {
+	m.followup_id = &i
+	m.addfollowup_id = nil
+}
+
+// FollowupID returns the value of the "followup_id" field in the mutation.
+func (m *HcmPerEvidenceMutation) FollowupID() (r int64, exists bool) {
+	v := m.followup_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFollowupID returns the old "followup_id" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldFollowupID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFollowupID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFollowupID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFollowupID: %w", err)
+	}
+	return oldValue.FollowupID, nil
+}
+
+// AddFollowupID adds i to the "followup_id" field.
+func (m *HcmPerEvidenceMutation) AddFollowupID(i int64) {
+	if m.addfollowup_id != nil {
+		*m.addfollowup_id += i
+	} else {
+		m.addfollowup_id = &i
+	}
+}
+
+// AddedFollowupID returns the value that was added to the "followup_id" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedFollowupID() (r int64, exists bool) {
+	v := m.addfollowup_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearFollowupID clears the value of the "followup_id" field.
+func (m *HcmPerEvidenceMutation) ClearFollowupID() {
+	m.followup_id = nil
+	m.addfollowup_id = nil
+	m.clearedFields[hcmperevidence.FieldFollowupID] = struct{}{}
+}
+
+// FollowupIDCleared returns if the "followup_id" field was cleared in this mutation.
+func (m *HcmPerEvidenceMutation) FollowupIDCleared() bool {
+	_, ok := m.clearedFields[hcmperevidence.FieldFollowupID]
+	return ok
+}
+
+// ResetFollowupID resets all changes to the "followup_id" field.
+func (m *HcmPerEvidenceMutation) ResetFollowupID() {
+	m.followup_id = nil
+	m.addfollowup_id = nil
+	delete(m.clearedFields, hcmperevidence.FieldFollowupID)
+}
+
+// SetProofKind sets the "proof_kind" field.
+func (m *HcmPerEvidenceMutation) SetProofKind(s string) {
+	m.proof_kind = &s
+}
+
+// ProofKind returns the value of the "proof_kind" field in the mutation.
+func (m *HcmPerEvidenceMutation) ProofKind() (r string, exists bool) {
+	v := m.proof_kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProofKind returns the old "proof_kind" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldProofKind(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProofKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProofKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProofKind: %w", err)
+	}
+	return oldValue.ProofKind, nil
+}
+
+// ClearProofKind clears the value of the "proof_kind" field.
+func (m *HcmPerEvidenceMutation) ClearProofKind() {
+	m.proof_kind = nil
+	m.clearedFields[hcmperevidence.FieldProofKind] = struct{}{}
+}
+
+// ProofKindCleared returns if the "proof_kind" field was cleared in this mutation.
+func (m *HcmPerEvidenceMutation) ProofKindCleared() bool {
+	_, ok := m.clearedFields[hcmperevidence.FieldProofKind]
+	return ok
+}
+
+// ResetProofKind resets all changes to the "proof_kind" field.
+func (m *HcmPerEvidenceMutation) ResetProofKind() {
+	m.proof_kind = nil
+	delete(m.clearedFields, hcmperevidence.FieldProofKind)
+}
+
+// SetProofKey sets the "proof_key" field.
+func (m *HcmPerEvidenceMutation) SetProofKey(s string) {
+	m.proof_key = &s
+}
+
+// ProofKey returns the value of the "proof_key" field in the mutation.
+func (m *HcmPerEvidenceMutation) ProofKey() (r string, exists bool) {
+	v := m.proof_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProofKey returns the old "proof_key" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldProofKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProofKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProofKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProofKey: %w", err)
+	}
+	return oldValue.ProofKey, nil
+}
+
+// ClearProofKey clears the value of the "proof_key" field.
+func (m *HcmPerEvidenceMutation) ClearProofKey() {
+	m.proof_key = nil
+	m.clearedFields[hcmperevidence.FieldProofKey] = struct{}{}
+}
+
+// ProofKeyCleared returns if the "proof_key" field was cleared in this mutation.
+func (m *HcmPerEvidenceMutation) ProofKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperevidence.FieldProofKey]
+	return ok
+}
+
+// ResetProofKey resets all changes to the "proof_key" field.
+func (m *HcmPerEvidenceMutation) ResetProofKey() {
+	m.proof_key = nil
+	delete(m.clearedFields, hcmperevidence.FieldProofKey)
+}
+
+// SetReplyTo sets the "reply_to" field.
+func (m *HcmPerEvidenceMutation) SetReplyTo(i int64) {
+	m.reply_to = &i
+	m.addreply_to = nil
+}
+
+// ReplyTo returns the value of the "reply_to" field in the mutation.
+func (m *HcmPerEvidenceMutation) ReplyTo() (r int64, exists bool) {
+	v := m.reply_to
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplyTo returns the old "reply_to" field's value of the HcmPerEvidence entity.
+// If the HcmPerEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerEvidenceMutation) OldReplyTo(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplyTo is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplyTo requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplyTo: %w", err)
+	}
+	return oldValue.ReplyTo, nil
+}
+
+// AddReplyTo adds i to the "reply_to" field.
+func (m *HcmPerEvidenceMutation) AddReplyTo(i int64) {
+	if m.addreply_to != nil {
+		*m.addreply_to += i
+	} else {
+		m.addreply_to = &i
+	}
+}
+
+// AddedReplyTo returns the value that was added to the "reply_to" field in this mutation.
+func (m *HcmPerEvidenceMutation) AddedReplyTo() (r int64, exists bool) {
+	v := m.addreply_to
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearReplyTo clears the value of the "reply_to" field.
+func (m *HcmPerEvidenceMutation) ClearReplyTo() {
+	m.reply_to = nil
+	m.addreply_to = nil
+	m.clearedFields[hcmperevidence.FieldReplyTo] = struct{}{}
+}
+
+// ReplyToCleared returns if the "reply_to" field was cleared in this mutation.
+func (m *HcmPerEvidenceMutation) ReplyToCleared() bool {
+	_, ok := m.clearedFields[hcmperevidence.FieldReplyTo]
+	return ok
+}
+
+// ResetReplyTo resets all changes to the "reply_to" field.
+func (m *HcmPerEvidenceMutation) ResetReplyTo() {
+	m.reply_to = nil
+	m.addreply_to = nil
+	delete(m.clearedFields, hcmperevidence.FieldReplyTo)
+}
+
+// Where appends a list predicates to the HcmPerEvidenceMutation builder.
+func (m *HcmPerEvidenceMutation) Where(ps ...predicate.HcmPerEvidence) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerEvidenceMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerEvidenceMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerEvidence, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerEvidenceMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerEvidenceMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerEvidence).
+func (m *HcmPerEvidenceMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerEvidenceMutation) Fields() []string {
+	fields := make([]string, 0, 18)
+	if m.created_at != nil {
+		fields = append(fields, hcmperevidence.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperevidence.FieldTenantID)
+	}
+	if m.book_id != nil {
+		fields = append(fields, hcmperevidence.FieldBookID)
+	}
+	if m.member_id != nil {
+		fields = append(fields, hcmperevidence.FieldMemberID)
+	}
+	if m.binding_id != nil {
+		fields = append(fields, hcmperevidence.FieldBindingID)
+	}
+	if m.actor_key != nil {
+		fields = append(fields, hcmperevidence.FieldActorKey)
+	}
+	if m.principal_key != nil {
+		fields = append(fields, hcmperevidence.FieldPrincipalKey)
+	}
+	if m.command_id != nil {
+		fields = append(fields, hcmperevidence.FieldCommandID)
+	}
+	if m.reason_ref != nil {
+		fields = append(fields, hcmperevidence.FieldReasonRef)
+	}
+	if m.revision_id != nil {
+		fields = append(fields, hcmperevidence.FieldRevisionID)
+	}
+	if m.event_key != nil {
+		fields = append(fields, hcmperevidence.FieldEventKey)
+	}
+	if m.edition != nil {
+		fields = append(fields, hcmperevidence.FieldEdition)
+	}
+	if m.basis != nil {
+		fields = append(fields, hcmperevidence.FieldBasis)
+	}
+	if m.digest != nil {
+		fields = append(fields, hcmperevidence.FieldDigest)
+	}
+	if m.followup_id != nil {
+		fields = append(fields, hcmperevidence.FieldFollowupID)
+	}
+	if m.proof_kind != nil {
+		fields = append(fields, hcmperevidence.FieldProofKind)
+	}
+	if m.proof_key != nil {
+		fields = append(fields, hcmperevidence.FieldProofKey)
+	}
+	if m.reply_to != nil {
+		fields = append(fields, hcmperevidence.FieldReplyTo)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerEvidenceMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperevidence.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperevidence.FieldTenantID:
+		return m.TenantID()
+	case hcmperevidence.FieldBookID:
+		return m.BookID()
+	case hcmperevidence.FieldMemberID:
+		return m.MemberID()
+	case hcmperevidence.FieldBindingID:
+		return m.BindingID()
+	case hcmperevidence.FieldActorKey:
+		return m.ActorKey()
+	case hcmperevidence.FieldPrincipalKey:
+		return m.PrincipalKey()
+	case hcmperevidence.FieldCommandID:
+		return m.CommandID()
+	case hcmperevidence.FieldReasonRef:
+		return m.ReasonRef()
+	case hcmperevidence.FieldRevisionID:
+		return m.RevisionID()
+	case hcmperevidence.FieldEventKey:
+		return m.EventKey()
+	case hcmperevidence.FieldEdition:
+		return m.Edition()
+	case hcmperevidence.FieldBasis:
+		return m.Basis()
+	case hcmperevidence.FieldDigest:
+		return m.Digest()
+	case hcmperevidence.FieldFollowupID:
+		return m.FollowupID()
+	case hcmperevidence.FieldProofKind:
+		return m.ProofKind()
+	case hcmperevidence.FieldProofKey:
+		return m.ProofKey()
+	case hcmperevidence.FieldReplyTo:
+		return m.ReplyTo()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerEvidenceMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperevidence.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperevidence.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperevidence.FieldBookID:
+		return m.OldBookID(ctx)
+	case hcmperevidence.FieldMemberID:
+		return m.OldMemberID(ctx)
+	case hcmperevidence.FieldBindingID:
+		return m.OldBindingID(ctx)
+	case hcmperevidence.FieldActorKey:
+		return m.OldActorKey(ctx)
+	case hcmperevidence.FieldPrincipalKey:
+		return m.OldPrincipalKey(ctx)
+	case hcmperevidence.FieldCommandID:
+		return m.OldCommandID(ctx)
+	case hcmperevidence.FieldReasonRef:
+		return m.OldReasonRef(ctx)
+	case hcmperevidence.FieldRevisionID:
+		return m.OldRevisionID(ctx)
+	case hcmperevidence.FieldEventKey:
+		return m.OldEventKey(ctx)
+	case hcmperevidence.FieldEdition:
+		return m.OldEdition(ctx)
+	case hcmperevidence.FieldBasis:
+		return m.OldBasis(ctx)
+	case hcmperevidence.FieldDigest:
+		return m.OldDigest(ctx)
+	case hcmperevidence.FieldFollowupID:
+		return m.OldFollowupID(ctx)
+	case hcmperevidence.FieldProofKind:
+		return m.OldProofKind(ctx)
+	case hcmperevidence.FieldProofKey:
+		return m.OldProofKey(ctx)
+	case hcmperevidence.FieldReplyTo:
+		return m.OldReplyTo(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerEvidence field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerEvidenceMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperevidence.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperevidence.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperevidence.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookID(v)
+		return nil
+	case hcmperevidence.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemberID(v)
+		return nil
+	case hcmperevidence.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBindingID(v)
+		return nil
+	case hcmperevidence.FieldActorKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActorKey(v)
+		return nil
+	case hcmperevidence.FieldPrincipalKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPrincipalKey(v)
+		return nil
+	case hcmperevidence.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCommandID(v)
+		return nil
+	case hcmperevidence.FieldReasonRef:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReasonRef(v)
+		return nil
+	case hcmperevidence.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevisionID(v)
+		return nil
+	case hcmperevidence.FieldEventKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEventKey(v)
+		return nil
+	case hcmperevidence.FieldEdition:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEdition(v)
+		return nil
+	case hcmperevidence.FieldBasis:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBasis(v)
+		return nil
+	case hcmperevidence.FieldDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDigest(v)
+		return nil
+	case hcmperevidence.FieldFollowupID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFollowupID(v)
+		return nil
+	case hcmperevidence.FieldProofKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProofKind(v)
+		return nil
+	case hcmperevidence.FieldProofKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProofKey(v)
+		return nil
+	case hcmperevidence.FieldReplyTo:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplyTo(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEvidence field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerEvidenceMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperevidence.FieldTenantID)
+	}
+	if m.addbook_id != nil {
+		fields = append(fields, hcmperevidence.FieldBookID)
+	}
+	if m.addmember_id != nil {
+		fields = append(fields, hcmperevidence.FieldMemberID)
+	}
+	if m.addbinding_id != nil {
+		fields = append(fields, hcmperevidence.FieldBindingID)
+	}
+	if m.addcommand_id != nil {
+		fields = append(fields, hcmperevidence.FieldCommandID)
+	}
+	if m.addreason_ref != nil {
+		fields = append(fields, hcmperevidence.FieldReasonRef)
+	}
+	if m.addrevision_id != nil {
+		fields = append(fields, hcmperevidence.FieldRevisionID)
+	}
+	if m.addedition != nil {
+		fields = append(fields, hcmperevidence.FieldEdition)
+	}
+	if m.addfollowup_id != nil {
+		fields = append(fields, hcmperevidence.FieldFollowupID)
+	}
+	if m.addreply_to != nil {
+		fields = append(fields, hcmperevidence.FieldReplyTo)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerEvidenceMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperevidence.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperevidence.FieldBookID:
+		return m.AddedBookID()
+	case hcmperevidence.FieldMemberID:
+		return m.AddedMemberID()
+	case hcmperevidence.FieldBindingID:
+		return m.AddedBindingID()
+	case hcmperevidence.FieldCommandID:
+		return m.AddedCommandID()
+	case hcmperevidence.FieldReasonRef:
+		return m.AddedReasonRef()
+	case hcmperevidence.FieldRevisionID:
+		return m.AddedRevisionID()
+	case hcmperevidence.FieldEdition:
+		return m.AddedEdition()
+	case hcmperevidence.FieldFollowupID:
+		return m.AddedFollowupID()
+	case hcmperevidence.FieldReplyTo:
+		return m.AddedReplyTo()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerEvidenceMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperevidence.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperevidence.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookID(v)
+		return nil
+	case hcmperevidence.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMemberID(v)
+		return nil
+	case hcmperevidence.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBindingID(v)
+		return nil
+	case hcmperevidence.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCommandID(v)
+		return nil
+	case hcmperevidence.FieldReasonRef:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReasonRef(v)
+		return nil
+	case hcmperevidence.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevisionID(v)
+		return nil
+	case hcmperevidence.FieldEdition:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddEdition(v)
+		return nil
+	case hcmperevidence.FieldFollowupID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFollowupID(v)
+		return nil
+	case hcmperevidence.FieldReplyTo:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReplyTo(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEvidence numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerEvidenceMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmperevidence.FieldPrincipalKey) {
+		fields = append(fields, hcmperevidence.FieldPrincipalKey)
+	}
+	if m.FieldCleared(hcmperevidence.FieldReasonRef) {
+		fields = append(fields, hcmperevidence.FieldReasonRef)
+	}
+	if m.FieldCleared(hcmperevidence.FieldFollowupID) {
+		fields = append(fields, hcmperevidence.FieldFollowupID)
+	}
+	if m.FieldCleared(hcmperevidence.FieldProofKind) {
+		fields = append(fields, hcmperevidence.FieldProofKind)
+	}
+	if m.FieldCleared(hcmperevidence.FieldProofKey) {
+		fields = append(fields, hcmperevidence.FieldProofKey)
+	}
+	if m.FieldCleared(hcmperevidence.FieldReplyTo) {
+		fields = append(fields, hcmperevidence.FieldReplyTo)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerEvidenceMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerEvidenceMutation) ClearField(name string) error {
+	switch name {
+	case hcmperevidence.FieldPrincipalKey:
+		m.ClearPrincipalKey()
+		return nil
+	case hcmperevidence.FieldReasonRef:
+		m.ClearReasonRef()
+		return nil
+	case hcmperevidence.FieldFollowupID:
+		m.ClearFollowupID()
+		return nil
+	case hcmperevidence.FieldProofKind:
+		m.ClearProofKind()
+		return nil
+	case hcmperevidence.FieldProofKey:
+		m.ClearProofKey()
+		return nil
+	case hcmperevidence.FieldReplyTo:
+		m.ClearReplyTo()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEvidence nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerEvidenceMutation) ResetField(name string) error {
+	switch name {
+	case hcmperevidence.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperevidence.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperevidence.FieldBookID:
+		m.ResetBookID()
+		return nil
+	case hcmperevidence.FieldMemberID:
+		m.ResetMemberID()
+		return nil
+	case hcmperevidence.FieldBindingID:
+		m.ResetBindingID()
+		return nil
+	case hcmperevidence.FieldActorKey:
+		m.ResetActorKey()
+		return nil
+	case hcmperevidence.FieldPrincipalKey:
+		m.ResetPrincipalKey()
+		return nil
+	case hcmperevidence.FieldCommandID:
+		m.ResetCommandID()
+		return nil
+	case hcmperevidence.FieldReasonRef:
+		m.ResetReasonRef()
+		return nil
+	case hcmperevidence.FieldRevisionID:
+		m.ResetRevisionID()
+		return nil
+	case hcmperevidence.FieldEventKey:
+		m.ResetEventKey()
+		return nil
+	case hcmperevidence.FieldEdition:
+		m.ResetEdition()
+		return nil
+	case hcmperevidence.FieldBasis:
+		m.ResetBasis()
+		return nil
+	case hcmperevidence.FieldDigest:
+		m.ResetDigest()
+		return nil
+	case hcmperevidence.FieldFollowupID:
+		m.ResetFollowupID()
+		return nil
+	case hcmperevidence.FieldProofKind:
+		m.ResetProofKind()
+		return nil
+	case hcmperevidence.FieldProofKey:
+		m.ResetProofKey()
+		return nil
+	case hcmperevidence.FieldReplyTo:
+		m.ResetReplyTo()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerEvidence field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerEvidenceMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerEvidenceMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerEvidenceMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerEvidenceMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerEvidenceMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerEvidenceMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerEvidenceMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerEvidence unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerEvidenceMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerEvidence edge %s", name)
+}
+
+// HcmPerExclusionMutation represents an operation that mutates the HcmPerExclusion nodes in the graph.
+type HcmPerExclusionMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *int64
+	created_at     *time.Time
+	tenant_id      *int64
+	addtenant_id   *int64
+	version        *int64
+	addversion     *int64
+	updated_at     *time.Time
+	subject_key    *string
+	company_key    *string
+	case_id        *int64
+	addcase_id     *int64
+	revision_id    *int64
+	addrevision_id *int64
+	kind           *string
+	slot_key       *string
+	from_day       *time.Time
+	until_day      *time.Time
+	closed_at      *time.Time
+	clearedFields  map[string]struct{}
+	done           bool
+	oldValue       func(context.Context) (*HcmPerExclusion, error)
+	predicates     []predicate.HcmPerExclusion
+}
+
+var _ ent.Mutation = (*HcmPerExclusionMutation)(nil)
+
+// hcmperexclusionOption allows management of the mutation configuration using functional options.
+type hcmperexclusionOption func(*HcmPerExclusionMutation)
+
+// newHcmPerExclusionMutation creates new mutation for the HcmPerExclusion entity.
+func newHcmPerExclusionMutation(c config, op Op, opts ...hcmperexclusionOption) *HcmPerExclusionMutation {
+	m := &HcmPerExclusionMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerExclusion,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerExclusionID sets the ID field of the mutation.
+func withHcmPerExclusionID(id int64) hcmperexclusionOption {
+	return func(m *HcmPerExclusionMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerExclusion
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerExclusion, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerExclusion.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerExclusion sets the old HcmPerExclusion of the mutation.
+func withHcmPerExclusion(node *HcmPerExclusion) hcmperexclusionOption {
+	return func(m *HcmPerExclusionMutation) {
+		m.oldValue = func(context.Context) (*HcmPerExclusion, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerExclusionMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerExclusionMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerExclusion entities.
+func (m *HcmPerExclusionMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerExclusionMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerExclusionMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerExclusion.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerExclusionMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerExclusionMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerExclusionMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerExclusionMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerExclusionMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerExclusionMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerExclusionMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerExclusionMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *HcmPerExclusionMutation) SetVersion(i int64) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *HcmPerExclusionMutation) Version() (r int64, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldVersion(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *HcmPerExclusionMutation) AddVersion(i int64) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *HcmPerExclusionMutation) AddedVersion() (r int64, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *HcmPerExclusionMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *HcmPerExclusionMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *HcmPerExclusionMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *HcmPerExclusionMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetSubjectKey sets the "subject_key" field.
+func (m *HcmPerExclusionMutation) SetSubjectKey(s string) {
+	m.subject_key = &s
+}
+
+// SubjectKey returns the value of the "subject_key" field in the mutation.
+func (m *HcmPerExclusionMutation) SubjectKey() (r string, exists bool) {
+	v := m.subject_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubjectKey returns the old "subject_key" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldSubjectKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubjectKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubjectKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubjectKey: %w", err)
+	}
+	return oldValue.SubjectKey, nil
+}
+
+// ResetSubjectKey resets all changes to the "subject_key" field.
+func (m *HcmPerExclusionMutation) ResetSubjectKey() {
+	m.subject_key = nil
+}
+
+// SetCompanyKey sets the "company_key" field.
+func (m *HcmPerExclusionMutation) SetCompanyKey(s string) {
+	m.company_key = &s
+}
+
+// CompanyKey returns the value of the "company_key" field in the mutation.
+func (m *HcmPerExclusionMutation) CompanyKey() (r string, exists bool) {
+	v := m.company_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCompanyKey returns the old "company_key" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldCompanyKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCompanyKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCompanyKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCompanyKey: %w", err)
+	}
+	return oldValue.CompanyKey, nil
+}
+
+// ClearCompanyKey clears the value of the "company_key" field.
+func (m *HcmPerExclusionMutation) ClearCompanyKey() {
+	m.company_key = nil
+	m.clearedFields[hcmperexclusion.FieldCompanyKey] = struct{}{}
+}
+
+// CompanyKeyCleared returns if the "company_key" field was cleared in this mutation.
+func (m *HcmPerExclusionMutation) CompanyKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperexclusion.FieldCompanyKey]
+	return ok
+}
+
+// ResetCompanyKey resets all changes to the "company_key" field.
+func (m *HcmPerExclusionMutation) ResetCompanyKey() {
+	m.company_key = nil
+	delete(m.clearedFields, hcmperexclusion.FieldCompanyKey)
+}
+
+// SetCaseID sets the "case_id" field.
+func (m *HcmPerExclusionMutation) SetCaseID(i int64) {
+	m.case_id = &i
+	m.addcase_id = nil
+}
+
+// CaseID returns the value of the "case_id" field in the mutation.
+func (m *HcmPerExclusionMutation) CaseID() (r int64, exists bool) {
+	v := m.case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCaseID returns the old "case_id" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldCaseID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCaseID: %w", err)
+	}
+	return oldValue.CaseID, nil
+}
+
+// AddCaseID adds i to the "case_id" field.
+func (m *HcmPerExclusionMutation) AddCaseID(i int64) {
+	if m.addcase_id != nil {
+		*m.addcase_id += i
+	} else {
+		m.addcase_id = &i
+	}
+}
+
+// AddedCaseID returns the value that was added to the "case_id" field in this mutation.
+func (m *HcmPerExclusionMutation) AddedCaseID() (r int64, exists bool) {
+	v := m.addcase_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCaseID resets all changes to the "case_id" field.
+func (m *HcmPerExclusionMutation) ResetCaseID() {
+	m.case_id = nil
+	m.addcase_id = nil
+}
+
+// SetRevisionID sets the "revision_id" field.
+func (m *HcmPerExclusionMutation) SetRevisionID(i int64) {
+	m.revision_id = &i
+	m.addrevision_id = nil
+}
+
+// RevisionID returns the value of the "revision_id" field in the mutation.
+func (m *HcmPerExclusionMutation) RevisionID() (r int64, exists bool) {
+	v := m.revision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevisionID returns the old "revision_id" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldRevisionID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevisionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevisionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevisionID: %w", err)
+	}
+	return oldValue.RevisionID, nil
+}
+
+// AddRevisionID adds i to the "revision_id" field.
+func (m *HcmPerExclusionMutation) AddRevisionID(i int64) {
+	if m.addrevision_id != nil {
+		*m.addrevision_id += i
+	} else {
+		m.addrevision_id = &i
+	}
+}
+
+// AddedRevisionID returns the value that was added to the "revision_id" field in this mutation.
+func (m *HcmPerExclusionMutation) AddedRevisionID() (r int64, exists bool) {
+	v := m.addrevision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevisionID resets all changes to the "revision_id" field.
+func (m *HcmPerExclusionMutation) ResetRevisionID() {
+	m.revision_id = nil
+	m.addrevision_id = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *HcmPerExclusionMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *HcmPerExclusionMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *HcmPerExclusionMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetSlotKey sets the "slot_key" field.
+func (m *HcmPerExclusionMutation) SetSlotKey(s string) {
+	m.slot_key = &s
+}
+
+// SlotKey returns the value of the "slot_key" field in the mutation.
+func (m *HcmPerExclusionMutation) SlotKey() (r string, exists bool) {
+	v := m.slot_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSlotKey returns the old "slot_key" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldSlotKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSlotKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSlotKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSlotKey: %w", err)
+	}
+	return oldValue.SlotKey, nil
+}
+
+// ResetSlotKey resets all changes to the "slot_key" field.
+func (m *HcmPerExclusionMutation) ResetSlotKey() {
+	m.slot_key = nil
+}
+
+// SetFromDay sets the "from_day" field.
+func (m *HcmPerExclusionMutation) SetFromDay(t time.Time) {
+	m.from_day = &t
+}
+
+// FromDay returns the value of the "from_day" field in the mutation.
+func (m *HcmPerExclusionMutation) FromDay() (r time.Time, exists bool) {
+	v := m.from_day
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFromDay returns the old "from_day" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldFromDay(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFromDay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFromDay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFromDay: %w", err)
+	}
+	return oldValue.FromDay, nil
+}
+
+// ClearFromDay clears the value of the "from_day" field.
+func (m *HcmPerExclusionMutation) ClearFromDay() {
+	m.from_day = nil
+	m.clearedFields[hcmperexclusion.FieldFromDay] = struct{}{}
+}
+
+// FromDayCleared returns if the "from_day" field was cleared in this mutation.
+func (m *HcmPerExclusionMutation) FromDayCleared() bool {
+	_, ok := m.clearedFields[hcmperexclusion.FieldFromDay]
+	return ok
+}
+
+// ResetFromDay resets all changes to the "from_day" field.
+func (m *HcmPerExclusionMutation) ResetFromDay() {
+	m.from_day = nil
+	delete(m.clearedFields, hcmperexclusion.FieldFromDay)
+}
+
+// SetUntilDay sets the "until_day" field.
+func (m *HcmPerExclusionMutation) SetUntilDay(t time.Time) {
+	m.until_day = &t
+}
+
+// UntilDay returns the value of the "until_day" field in the mutation.
+func (m *HcmPerExclusionMutation) UntilDay() (r time.Time, exists bool) {
+	v := m.until_day
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUntilDay returns the old "until_day" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldUntilDay(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUntilDay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUntilDay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUntilDay: %w", err)
+	}
+	return oldValue.UntilDay, nil
+}
+
+// ClearUntilDay clears the value of the "until_day" field.
+func (m *HcmPerExclusionMutation) ClearUntilDay() {
+	m.until_day = nil
+	m.clearedFields[hcmperexclusion.FieldUntilDay] = struct{}{}
+}
+
+// UntilDayCleared returns if the "until_day" field was cleared in this mutation.
+func (m *HcmPerExclusionMutation) UntilDayCleared() bool {
+	_, ok := m.clearedFields[hcmperexclusion.FieldUntilDay]
+	return ok
+}
+
+// ResetUntilDay resets all changes to the "until_day" field.
+func (m *HcmPerExclusionMutation) ResetUntilDay() {
+	m.until_day = nil
+	delete(m.clearedFields, hcmperexclusion.FieldUntilDay)
+}
+
+// SetClosedAt sets the "closed_at" field.
+func (m *HcmPerExclusionMutation) SetClosedAt(t time.Time) {
+	m.closed_at = &t
+}
+
+// ClosedAt returns the value of the "closed_at" field in the mutation.
+func (m *HcmPerExclusionMutation) ClosedAt() (r time.Time, exists bool) {
+	v := m.closed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClosedAt returns the old "closed_at" field's value of the HcmPerExclusion entity.
+// If the HcmPerExclusion object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerExclusionMutation) OldClosedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClosedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClosedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClosedAt: %w", err)
+	}
+	return oldValue.ClosedAt, nil
+}
+
+// ClearClosedAt clears the value of the "closed_at" field.
+func (m *HcmPerExclusionMutation) ClearClosedAt() {
+	m.closed_at = nil
+	m.clearedFields[hcmperexclusion.FieldClosedAt] = struct{}{}
+}
+
+// ClosedAtCleared returns if the "closed_at" field was cleared in this mutation.
+func (m *HcmPerExclusionMutation) ClosedAtCleared() bool {
+	_, ok := m.clearedFields[hcmperexclusion.FieldClosedAt]
+	return ok
+}
+
+// ResetClosedAt resets all changes to the "closed_at" field.
+func (m *HcmPerExclusionMutation) ResetClosedAt() {
+	m.closed_at = nil
+	delete(m.clearedFields, hcmperexclusion.FieldClosedAt)
+}
+
+// Where appends a list predicates to the HcmPerExclusionMutation builder.
+func (m *HcmPerExclusionMutation) Where(ps ...predicate.HcmPerExclusion) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerExclusionMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerExclusionMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerExclusion, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerExclusionMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerExclusionMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerExclusion).
+func (m *HcmPerExclusionMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerExclusionMutation) Fields() []string {
+	fields := make([]string, 0, 13)
+	if m.created_at != nil {
+		fields = append(fields, hcmperexclusion.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperexclusion.FieldTenantID)
+	}
+	if m.version != nil {
+		fields = append(fields, hcmperexclusion.FieldVersion)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, hcmperexclusion.FieldUpdatedAt)
+	}
+	if m.subject_key != nil {
+		fields = append(fields, hcmperexclusion.FieldSubjectKey)
+	}
+	if m.company_key != nil {
+		fields = append(fields, hcmperexclusion.FieldCompanyKey)
+	}
+	if m.case_id != nil {
+		fields = append(fields, hcmperexclusion.FieldCaseID)
+	}
+	if m.revision_id != nil {
+		fields = append(fields, hcmperexclusion.FieldRevisionID)
+	}
+	if m.kind != nil {
+		fields = append(fields, hcmperexclusion.FieldKind)
+	}
+	if m.slot_key != nil {
+		fields = append(fields, hcmperexclusion.FieldSlotKey)
+	}
+	if m.from_day != nil {
+		fields = append(fields, hcmperexclusion.FieldFromDay)
+	}
+	if m.until_day != nil {
+		fields = append(fields, hcmperexclusion.FieldUntilDay)
+	}
+	if m.closed_at != nil {
+		fields = append(fields, hcmperexclusion.FieldClosedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerExclusionMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperexclusion.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperexclusion.FieldTenantID:
+		return m.TenantID()
+	case hcmperexclusion.FieldVersion:
+		return m.Version()
+	case hcmperexclusion.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case hcmperexclusion.FieldSubjectKey:
+		return m.SubjectKey()
+	case hcmperexclusion.FieldCompanyKey:
+		return m.CompanyKey()
+	case hcmperexclusion.FieldCaseID:
+		return m.CaseID()
+	case hcmperexclusion.FieldRevisionID:
+		return m.RevisionID()
+	case hcmperexclusion.FieldKind:
+		return m.Kind()
+	case hcmperexclusion.FieldSlotKey:
+		return m.SlotKey()
+	case hcmperexclusion.FieldFromDay:
+		return m.FromDay()
+	case hcmperexclusion.FieldUntilDay:
+		return m.UntilDay()
+	case hcmperexclusion.FieldClosedAt:
+		return m.ClosedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerExclusionMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperexclusion.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperexclusion.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperexclusion.FieldVersion:
+		return m.OldVersion(ctx)
+	case hcmperexclusion.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case hcmperexclusion.FieldSubjectKey:
+		return m.OldSubjectKey(ctx)
+	case hcmperexclusion.FieldCompanyKey:
+		return m.OldCompanyKey(ctx)
+	case hcmperexclusion.FieldCaseID:
+		return m.OldCaseID(ctx)
+	case hcmperexclusion.FieldRevisionID:
+		return m.OldRevisionID(ctx)
+	case hcmperexclusion.FieldKind:
+		return m.OldKind(ctx)
+	case hcmperexclusion.FieldSlotKey:
+		return m.OldSlotKey(ctx)
+	case hcmperexclusion.FieldFromDay:
+		return m.OldFromDay(ctx)
+	case hcmperexclusion.FieldUntilDay:
+		return m.OldUntilDay(ctx)
+	case hcmperexclusion.FieldClosedAt:
+		return m.OldClosedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerExclusion field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerExclusionMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperexclusion.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperexclusion.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperexclusion.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case hcmperexclusion.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case hcmperexclusion.FieldSubjectKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubjectKey(v)
+		return nil
+	case hcmperexclusion.FieldCompanyKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCompanyKey(v)
+		return nil
+	case hcmperexclusion.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCaseID(v)
+		return nil
+	case hcmperexclusion.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevisionID(v)
+		return nil
+	case hcmperexclusion.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case hcmperexclusion.FieldSlotKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSlotKey(v)
+		return nil
+	case hcmperexclusion.FieldFromDay:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFromDay(v)
+		return nil
+	case hcmperexclusion.FieldUntilDay:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUntilDay(v)
+		return nil
+	case hcmperexclusion.FieldClosedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClosedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerExclusion field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerExclusionMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperexclusion.FieldTenantID)
+	}
+	if m.addversion != nil {
+		fields = append(fields, hcmperexclusion.FieldVersion)
+	}
+	if m.addcase_id != nil {
+		fields = append(fields, hcmperexclusion.FieldCaseID)
+	}
+	if m.addrevision_id != nil {
+		fields = append(fields, hcmperexclusion.FieldRevisionID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerExclusionMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperexclusion.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperexclusion.FieldVersion:
+		return m.AddedVersion()
+	case hcmperexclusion.FieldCaseID:
+		return m.AddedCaseID()
+	case hcmperexclusion.FieldRevisionID:
+		return m.AddedRevisionID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerExclusionMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperexclusion.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperexclusion.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	case hcmperexclusion.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCaseID(v)
+		return nil
+	case hcmperexclusion.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevisionID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerExclusion numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerExclusionMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmperexclusion.FieldCompanyKey) {
+		fields = append(fields, hcmperexclusion.FieldCompanyKey)
+	}
+	if m.FieldCleared(hcmperexclusion.FieldFromDay) {
+		fields = append(fields, hcmperexclusion.FieldFromDay)
+	}
+	if m.FieldCleared(hcmperexclusion.FieldUntilDay) {
+		fields = append(fields, hcmperexclusion.FieldUntilDay)
+	}
+	if m.FieldCleared(hcmperexclusion.FieldClosedAt) {
+		fields = append(fields, hcmperexclusion.FieldClosedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerExclusionMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerExclusionMutation) ClearField(name string) error {
+	switch name {
+	case hcmperexclusion.FieldCompanyKey:
+		m.ClearCompanyKey()
+		return nil
+	case hcmperexclusion.FieldFromDay:
+		m.ClearFromDay()
+		return nil
+	case hcmperexclusion.FieldUntilDay:
+		m.ClearUntilDay()
+		return nil
+	case hcmperexclusion.FieldClosedAt:
+		m.ClearClosedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerExclusion nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerExclusionMutation) ResetField(name string) error {
+	switch name {
+	case hcmperexclusion.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperexclusion.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperexclusion.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case hcmperexclusion.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case hcmperexclusion.FieldSubjectKey:
+		m.ResetSubjectKey()
+		return nil
+	case hcmperexclusion.FieldCompanyKey:
+		m.ResetCompanyKey()
+		return nil
+	case hcmperexclusion.FieldCaseID:
+		m.ResetCaseID()
+		return nil
+	case hcmperexclusion.FieldRevisionID:
+		m.ResetRevisionID()
+		return nil
+	case hcmperexclusion.FieldKind:
+		m.ResetKind()
+		return nil
+	case hcmperexclusion.FieldSlotKey:
+		m.ResetSlotKey()
+		return nil
+	case hcmperexclusion.FieldFromDay:
+		m.ResetFromDay()
+		return nil
+	case hcmperexclusion.FieldUntilDay:
+		m.ResetUntilDay()
+		return nil
+	case hcmperexclusion.FieldClosedAt:
+		m.ResetClosedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerExclusion field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerExclusionMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerExclusionMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerExclusionMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerExclusionMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerExclusionMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerExclusionMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerExclusionMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerExclusion unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerExclusionMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerExclusion edge %s", name)
 }
 
 // HcmPerGroupMutation represents an operation that mutates the HcmPerGroup nodes in the graph.
@@ -39935,6 +47838,1770 @@ func (m *HcmPerIdentifierMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmPerIdentifier edge %s", name)
 }
 
+// HcmPerInvolvementMutation represents an operation that mutates the HcmPerInvolvement nodes in the graph.
+type HcmPerInvolvementMutation struct {
+	config
+	op                 Op
+	typ                string
+	id                 *int64
+	created_at         *time.Time
+	tenant_id          *int64
+	addtenant_id       *int64
+	book_id            *int64
+	addbook_id         *int64
+	member_id          *int64
+	addmember_id       *int64
+	binding_id         *int64
+	addbinding_id      *int64
+	actor_key          *string
+	principal_key      *string
+	command_id         *int64
+	addcommand_id      *int64
+	reason_ref         *int64
+	addreason_ref      *int64
+	case_id            *int64
+	addcase_id         *int64
+	revision_id        *int64
+	addrevision_id     *int64
+	root_case_id       *int64
+	addroot_case_id    *int64
+	role_code          *string
+	role_binding_id    *int64
+	addrole_binding_id *int64
+	role_member_id     *int64
+	addrole_member_id  *int64
+	role_person_key    *string
+	role_principal_key *string
+	owner_epoch        *int64
+	addowner_epoch     *int64
+	basis_digest       *string
+	clearedFields      map[string]struct{}
+	done               bool
+	oldValue           func(context.Context) (*HcmPerInvolvement, error)
+	predicates         []predicate.HcmPerInvolvement
+}
+
+var _ ent.Mutation = (*HcmPerInvolvementMutation)(nil)
+
+// hcmperinvolvementOption allows management of the mutation configuration using functional options.
+type hcmperinvolvementOption func(*HcmPerInvolvementMutation)
+
+// newHcmPerInvolvementMutation creates new mutation for the HcmPerInvolvement entity.
+func newHcmPerInvolvementMutation(c config, op Op, opts ...hcmperinvolvementOption) *HcmPerInvolvementMutation {
+	m := &HcmPerInvolvementMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerInvolvement,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerInvolvementID sets the ID field of the mutation.
+func withHcmPerInvolvementID(id int64) hcmperinvolvementOption {
+	return func(m *HcmPerInvolvementMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerInvolvement
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerInvolvement, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerInvolvement.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerInvolvement sets the old HcmPerInvolvement of the mutation.
+func withHcmPerInvolvement(node *HcmPerInvolvement) hcmperinvolvementOption {
+	return func(m *HcmPerInvolvementMutation) {
+		m.oldValue = func(context.Context) (*HcmPerInvolvement, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerInvolvementMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerInvolvementMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerInvolvement entities.
+func (m *HcmPerInvolvementMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerInvolvementMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerInvolvementMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerInvolvement.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerInvolvementMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerInvolvementMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerInvolvementMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerInvolvementMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerInvolvementMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerInvolvementMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetBookID sets the "book_id" field.
+func (m *HcmPerInvolvementMutation) SetBookID(i int64) {
+	m.book_id = &i
+	m.addbook_id = nil
+}
+
+// BookID returns the value of the "book_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) BookID() (r int64, exists bool) {
+	v := m.book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookID returns the old "book_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldBookID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookID: %w", err)
+	}
+	return oldValue.BookID, nil
+}
+
+// AddBookID adds i to the "book_id" field.
+func (m *HcmPerInvolvementMutation) AddBookID(i int64) {
+	if m.addbook_id != nil {
+		*m.addbook_id += i
+	} else {
+		m.addbook_id = &i
+	}
+}
+
+// AddedBookID returns the value that was added to the "book_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedBookID() (r int64, exists bool) {
+	v := m.addbook_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBookID resets all changes to the "book_id" field.
+func (m *HcmPerInvolvementMutation) ResetBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+}
+
+// SetMemberID sets the "member_id" field.
+func (m *HcmPerInvolvementMutation) SetMemberID(i int64) {
+	m.member_id = &i
+	m.addmember_id = nil
+}
+
+// MemberID returns the value of the "member_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) MemberID() (r int64, exists bool) {
+	v := m.member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemberID returns the old "member_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldMemberID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemberID: %w", err)
+	}
+	return oldValue.MemberID, nil
+}
+
+// AddMemberID adds i to the "member_id" field.
+func (m *HcmPerInvolvementMutation) AddMemberID(i int64) {
+	if m.addmember_id != nil {
+		*m.addmember_id += i
+	} else {
+		m.addmember_id = &i
+	}
+}
+
+// AddedMemberID returns the value that was added to the "member_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedMemberID() (r int64, exists bool) {
+	v := m.addmember_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMemberID resets all changes to the "member_id" field.
+func (m *HcmPerInvolvementMutation) ResetMemberID() {
+	m.member_id = nil
+	m.addmember_id = nil
+}
+
+// SetBindingID sets the "binding_id" field.
+func (m *HcmPerInvolvementMutation) SetBindingID(i int64) {
+	m.binding_id = &i
+	m.addbinding_id = nil
+}
+
+// BindingID returns the value of the "binding_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) BindingID() (r int64, exists bool) {
+	v := m.binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBindingID returns the old "binding_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldBindingID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBindingID: %w", err)
+	}
+	return oldValue.BindingID, nil
+}
+
+// AddBindingID adds i to the "binding_id" field.
+func (m *HcmPerInvolvementMutation) AddBindingID(i int64) {
+	if m.addbinding_id != nil {
+		*m.addbinding_id += i
+	} else {
+		m.addbinding_id = &i
+	}
+}
+
+// AddedBindingID returns the value that was added to the "binding_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedBindingID() (r int64, exists bool) {
+	v := m.addbinding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBindingID resets all changes to the "binding_id" field.
+func (m *HcmPerInvolvementMutation) ResetBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+}
+
+// SetActorKey sets the "actor_key" field.
+func (m *HcmPerInvolvementMutation) SetActorKey(s string) {
+	m.actor_key = &s
+}
+
+// ActorKey returns the value of the "actor_key" field in the mutation.
+func (m *HcmPerInvolvementMutation) ActorKey() (r string, exists bool) {
+	v := m.actor_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActorKey returns the old "actor_key" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldActorKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActorKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActorKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActorKey: %w", err)
+	}
+	return oldValue.ActorKey, nil
+}
+
+// ResetActorKey resets all changes to the "actor_key" field.
+func (m *HcmPerInvolvementMutation) ResetActorKey() {
+	m.actor_key = nil
+}
+
+// SetPrincipalKey sets the "principal_key" field.
+func (m *HcmPerInvolvementMutation) SetPrincipalKey(s string) {
+	m.principal_key = &s
+}
+
+// PrincipalKey returns the value of the "principal_key" field in the mutation.
+func (m *HcmPerInvolvementMutation) PrincipalKey() (r string, exists bool) {
+	v := m.principal_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPrincipalKey returns the old "principal_key" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldPrincipalKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPrincipalKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPrincipalKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPrincipalKey: %w", err)
+	}
+	return oldValue.PrincipalKey, nil
+}
+
+// ClearPrincipalKey clears the value of the "principal_key" field.
+func (m *HcmPerInvolvementMutation) ClearPrincipalKey() {
+	m.principal_key = nil
+	m.clearedFields[hcmperinvolvement.FieldPrincipalKey] = struct{}{}
+}
+
+// PrincipalKeyCleared returns if the "principal_key" field was cleared in this mutation.
+func (m *HcmPerInvolvementMutation) PrincipalKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperinvolvement.FieldPrincipalKey]
+	return ok
+}
+
+// ResetPrincipalKey resets all changes to the "principal_key" field.
+func (m *HcmPerInvolvementMutation) ResetPrincipalKey() {
+	m.principal_key = nil
+	delete(m.clearedFields, hcmperinvolvement.FieldPrincipalKey)
+}
+
+// SetCommandID sets the "command_id" field.
+func (m *HcmPerInvolvementMutation) SetCommandID(i int64) {
+	m.command_id = &i
+	m.addcommand_id = nil
+}
+
+// CommandID returns the value of the "command_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) CommandID() (r int64, exists bool) {
+	v := m.command_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCommandID returns the old "command_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldCommandID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCommandID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCommandID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCommandID: %w", err)
+	}
+	return oldValue.CommandID, nil
+}
+
+// AddCommandID adds i to the "command_id" field.
+func (m *HcmPerInvolvementMutation) AddCommandID(i int64) {
+	if m.addcommand_id != nil {
+		*m.addcommand_id += i
+	} else {
+		m.addcommand_id = &i
+	}
+}
+
+// AddedCommandID returns the value that was added to the "command_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedCommandID() (r int64, exists bool) {
+	v := m.addcommand_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCommandID resets all changes to the "command_id" field.
+func (m *HcmPerInvolvementMutation) ResetCommandID() {
+	m.command_id = nil
+	m.addcommand_id = nil
+}
+
+// SetReasonRef sets the "reason_ref" field.
+func (m *HcmPerInvolvementMutation) SetReasonRef(i int64) {
+	m.reason_ref = &i
+	m.addreason_ref = nil
+}
+
+// ReasonRef returns the value of the "reason_ref" field in the mutation.
+func (m *HcmPerInvolvementMutation) ReasonRef() (r int64, exists bool) {
+	v := m.reason_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReasonRef returns the old "reason_ref" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldReasonRef(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReasonRef is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReasonRef requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReasonRef: %w", err)
+	}
+	return oldValue.ReasonRef, nil
+}
+
+// AddReasonRef adds i to the "reason_ref" field.
+func (m *HcmPerInvolvementMutation) AddReasonRef(i int64) {
+	if m.addreason_ref != nil {
+		*m.addreason_ref += i
+	} else {
+		m.addreason_ref = &i
+	}
+}
+
+// AddedReasonRef returns the value that was added to the "reason_ref" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedReasonRef() (r int64, exists bool) {
+	v := m.addreason_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearReasonRef clears the value of the "reason_ref" field.
+func (m *HcmPerInvolvementMutation) ClearReasonRef() {
+	m.reason_ref = nil
+	m.addreason_ref = nil
+	m.clearedFields[hcmperinvolvement.FieldReasonRef] = struct{}{}
+}
+
+// ReasonRefCleared returns if the "reason_ref" field was cleared in this mutation.
+func (m *HcmPerInvolvementMutation) ReasonRefCleared() bool {
+	_, ok := m.clearedFields[hcmperinvolvement.FieldReasonRef]
+	return ok
+}
+
+// ResetReasonRef resets all changes to the "reason_ref" field.
+func (m *HcmPerInvolvementMutation) ResetReasonRef() {
+	m.reason_ref = nil
+	m.addreason_ref = nil
+	delete(m.clearedFields, hcmperinvolvement.FieldReasonRef)
+}
+
+// SetCaseID sets the "case_id" field.
+func (m *HcmPerInvolvementMutation) SetCaseID(i int64) {
+	m.case_id = &i
+	m.addcase_id = nil
+}
+
+// CaseID returns the value of the "case_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) CaseID() (r int64, exists bool) {
+	v := m.case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCaseID returns the old "case_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldCaseID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCaseID: %w", err)
+	}
+	return oldValue.CaseID, nil
+}
+
+// AddCaseID adds i to the "case_id" field.
+func (m *HcmPerInvolvementMutation) AddCaseID(i int64) {
+	if m.addcase_id != nil {
+		*m.addcase_id += i
+	} else {
+		m.addcase_id = &i
+	}
+}
+
+// AddedCaseID returns the value that was added to the "case_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedCaseID() (r int64, exists bool) {
+	v := m.addcase_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCaseID resets all changes to the "case_id" field.
+func (m *HcmPerInvolvementMutation) ResetCaseID() {
+	m.case_id = nil
+	m.addcase_id = nil
+}
+
+// SetRevisionID sets the "revision_id" field.
+func (m *HcmPerInvolvementMutation) SetRevisionID(i int64) {
+	m.revision_id = &i
+	m.addrevision_id = nil
+}
+
+// RevisionID returns the value of the "revision_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) RevisionID() (r int64, exists bool) {
+	v := m.revision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevisionID returns the old "revision_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldRevisionID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevisionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevisionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevisionID: %w", err)
+	}
+	return oldValue.RevisionID, nil
+}
+
+// AddRevisionID adds i to the "revision_id" field.
+func (m *HcmPerInvolvementMutation) AddRevisionID(i int64) {
+	if m.addrevision_id != nil {
+		*m.addrevision_id += i
+	} else {
+		m.addrevision_id = &i
+	}
+}
+
+// AddedRevisionID returns the value that was added to the "revision_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedRevisionID() (r int64, exists bool) {
+	v := m.addrevision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevisionID resets all changes to the "revision_id" field.
+func (m *HcmPerInvolvementMutation) ResetRevisionID() {
+	m.revision_id = nil
+	m.addrevision_id = nil
+}
+
+// SetRootCaseID sets the "root_case_id" field.
+func (m *HcmPerInvolvementMutation) SetRootCaseID(i int64) {
+	m.root_case_id = &i
+	m.addroot_case_id = nil
+}
+
+// RootCaseID returns the value of the "root_case_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) RootCaseID() (r int64, exists bool) {
+	v := m.root_case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRootCaseID returns the old "root_case_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldRootCaseID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRootCaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRootCaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRootCaseID: %w", err)
+	}
+	return oldValue.RootCaseID, nil
+}
+
+// AddRootCaseID adds i to the "root_case_id" field.
+func (m *HcmPerInvolvementMutation) AddRootCaseID(i int64) {
+	if m.addroot_case_id != nil {
+		*m.addroot_case_id += i
+	} else {
+		m.addroot_case_id = &i
+	}
+}
+
+// AddedRootCaseID returns the value that was added to the "root_case_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedRootCaseID() (r int64, exists bool) {
+	v := m.addroot_case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRootCaseID resets all changes to the "root_case_id" field.
+func (m *HcmPerInvolvementMutation) ResetRootCaseID() {
+	m.root_case_id = nil
+	m.addroot_case_id = nil
+}
+
+// SetRoleCode sets the "role_code" field.
+func (m *HcmPerInvolvementMutation) SetRoleCode(s string) {
+	m.role_code = &s
+}
+
+// RoleCode returns the value of the "role_code" field in the mutation.
+func (m *HcmPerInvolvementMutation) RoleCode() (r string, exists bool) {
+	v := m.role_code
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRoleCode returns the old "role_code" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldRoleCode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRoleCode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRoleCode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRoleCode: %w", err)
+	}
+	return oldValue.RoleCode, nil
+}
+
+// ResetRoleCode resets all changes to the "role_code" field.
+func (m *HcmPerInvolvementMutation) ResetRoleCode() {
+	m.role_code = nil
+}
+
+// SetRoleBindingID sets the "role_binding_id" field.
+func (m *HcmPerInvolvementMutation) SetRoleBindingID(i int64) {
+	m.role_binding_id = &i
+	m.addrole_binding_id = nil
+}
+
+// RoleBindingID returns the value of the "role_binding_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) RoleBindingID() (r int64, exists bool) {
+	v := m.role_binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRoleBindingID returns the old "role_binding_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldRoleBindingID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRoleBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRoleBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRoleBindingID: %w", err)
+	}
+	return oldValue.RoleBindingID, nil
+}
+
+// AddRoleBindingID adds i to the "role_binding_id" field.
+func (m *HcmPerInvolvementMutation) AddRoleBindingID(i int64) {
+	if m.addrole_binding_id != nil {
+		*m.addrole_binding_id += i
+	} else {
+		m.addrole_binding_id = &i
+	}
+}
+
+// AddedRoleBindingID returns the value that was added to the "role_binding_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedRoleBindingID() (r int64, exists bool) {
+	v := m.addrole_binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRoleBindingID resets all changes to the "role_binding_id" field.
+func (m *HcmPerInvolvementMutation) ResetRoleBindingID() {
+	m.role_binding_id = nil
+	m.addrole_binding_id = nil
+}
+
+// SetRoleMemberID sets the "role_member_id" field.
+func (m *HcmPerInvolvementMutation) SetRoleMemberID(i int64) {
+	m.role_member_id = &i
+	m.addrole_member_id = nil
+}
+
+// RoleMemberID returns the value of the "role_member_id" field in the mutation.
+func (m *HcmPerInvolvementMutation) RoleMemberID() (r int64, exists bool) {
+	v := m.role_member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRoleMemberID returns the old "role_member_id" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldRoleMemberID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRoleMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRoleMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRoleMemberID: %w", err)
+	}
+	return oldValue.RoleMemberID, nil
+}
+
+// AddRoleMemberID adds i to the "role_member_id" field.
+func (m *HcmPerInvolvementMutation) AddRoleMemberID(i int64) {
+	if m.addrole_member_id != nil {
+		*m.addrole_member_id += i
+	} else {
+		m.addrole_member_id = &i
+	}
+}
+
+// AddedRoleMemberID returns the value that was added to the "role_member_id" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedRoleMemberID() (r int64, exists bool) {
+	v := m.addrole_member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRoleMemberID resets all changes to the "role_member_id" field.
+func (m *HcmPerInvolvementMutation) ResetRoleMemberID() {
+	m.role_member_id = nil
+	m.addrole_member_id = nil
+}
+
+// SetRolePersonKey sets the "role_person_key" field.
+func (m *HcmPerInvolvementMutation) SetRolePersonKey(s string) {
+	m.role_person_key = &s
+}
+
+// RolePersonKey returns the value of the "role_person_key" field in the mutation.
+func (m *HcmPerInvolvementMutation) RolePersonKey() (r string, exists bool) {
+	v := m.role_person_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRolePersonKey returns the old "role_person_key" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldRolePersonKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRolePersonKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRolePersonKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRolePersonKey: %w", err)
+	}
+	return oldValue.RolePersonKey, nil
+}
+
+// ResetRolePersonKey resets all changes to the "role_person_key" field.
+func (m *HcmPerInvolvementMutation) ResetRolePersonKey() {
+	m.role_person_key = nil
+}
+
+// SetRolePrincipalKey sets the "role_principal_key" field.
+func (m *HcmPerInvolvementMutation) SetRolePrincipalKey(s string) {
+	m.role_principal_key = &s
+}
+
+// RolePrincipalKey returns the value of the "role_principal_key" field in the mutation.
+func (m *HcmPerInvolvementMutation) RolePrincipalKey() (r string, exists bool) {
+	v := m.role_principal_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRolePrincipalKey returns the old "role_principal_key" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldRolePrincipalKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRolePrincipalKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRolePrincipalKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRolePrincipalKey: %w", err)
+	}
+	return oldValue.RolePrincipalKey, nil
+}
+
+// ClearRolePrincipalKey clears the value of the "role_principal_key" field.
+func (m *HcmPerInvolvementMutation) ClearRolePrincipalKey() {
+	m.role_principal_key = nil
+	m.clearedFields[hcmperinvolvement.FieldRolePrincipalKey] = struct{}{}
+}
+
+// RolePrincipalKeyCleared returns if the "role_principal_key" field was cleared in this mutation.
+func (m *HcmPerInvolvementMutation) RolePrincipalKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperinvolvement.FieldRolePrincipalKey]
+	return ok
+}
+
+// ResetRolePrincipalKey resets all changes to the "role_principal_key" field.
+func (m *HcmPerInvolvementMutation) ResetRolePrincipalKey() {
+	m.role_principal_key = nil
+	delete(m.clearedFields, hcmperinvolvement.FieldRolePrincipalKey)
+}
+
+// SetOwnerEpoch sets the "owner_epoch" field.
+func (m *HcmPerInvolvementMutation) SetOwnerEpoch(i int64) {
+	m.owner_epoch = &i
+	m.addowner_epoch = nil
+}
+
+// OwnerEpoch returns the value of the "owner_epoch" field in the mutation.
+func (m *HcmPerInvolvementMutation) OwnerEpoch() (r int64, exists bool) {
+	v := m.owner_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOwnerEpoch returns the old "owner_epoch" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldOwnerEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOwnerEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOwnerEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOwnerEpoch: %w", err)
+	}
+	return oldValue.OwnerEpoch, nil
+}
+
+// AddOwnerEpoch adds i to the "owner_epoch" field.
+func (m *HcmPerInvolvementMutation) AddOwnerEpoch(i int64) {
+	if m.addowner_epoch != nil {
+		*m.addowner_epoch += i
+	} else {
+		m.addowner_epoch = &i
+	}
+}
+
+// AddedOwnerEpoch returns the value that was added to the "owner_epoch" field in this mutation.
+func (m *HcmPerInvolvementMutation) AddedOwnerEpoch() (r int64, exists bool) {
+	v := m.addowner_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOwnerEpoch resets all changes to the "owner_epoch" field.
+func (m *HcmPerInvolvementMutation) ResetOwnerEpoch() {
+	m.owner_epoch = nil
+	m.addowner_epoch = nil
+}
+
+// SetBasisDigest sets the "basis_digest" field.
+func (m *HcmPerInvolvementMutation) SetBasisDigest(s string) {
+	m.basis_digest = &s
+}
+
+// BasisDigest returns the value of the "basis_digest" field in the mutation.
+func (m *HcmPerInvolvementMutation) BasisDigest() (r string, exists bool) {
+	v := m.basis_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBasisDigest returns the old "basis_digest" field's value of the HcmPerInvolvement entity.
+// If the HcmPerInvolvement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerInvolvementMutation) OldBasisDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBasisDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBasisDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBasisDigest: %w", err)
+	}
+	return oldValue.BasisDigest, nil
+}
+
+// ResetBasisDigest resets all changes to the "basis_digest" field.
+func (m *HcmPerInvolvementMutation) ResetBasisDigest() {
+	m.basis_digest = nil
+}
+
+// Where appends a list predicates to the HcmPerInvolvementMutation builder.
+func (m *HcmPerInvolvementMutation) Where(ps ...predicate.HcmPerInvolvement) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerInvolvementMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerInvolvementMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerInvolvement, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerInvolvementMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerInvolvementMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerInvolvement).
+func (m *HcmPerInvolvementMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerInvolvementMutation) Fields() []string {
+	fields := make([]string, 0, 19)
+	if m.created_at != nil {
+		fields = append(fields, hcmperinvolvement.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldTenantID)
+	}
+	if m.book_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldBookID)
+	}
+	if m.member_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldMemberID)
+	}
+	if m.binding_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldBindingID)
+	}
+	if m.actor_key != nil {
+		fields = append(fields, hcmperinvolvement.FieldActorKey)
+	}
+	if m.principal_key != nil {
+		fields = append(fields, hcmperinvolvement.FieldPrincipalKey)
+	}
+	if m.command_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldCommandID)
+	}
+	if m.reason_ref != nil {
+		fields = append(fields, hcmperinvolvement.FieldReasonRef)
+	}
+	if m.case_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldCaseID)
+	}
+	if m.revision_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRevisionID)
+	}
+	if m.root_case_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRootCaseID)
+	}
+	if m.role_code != nil {
+		fields = append(fields, hcmperinvolvement.FieldRoleCode)
+	}
+	if m.role_binding_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRoleBindingID)
+	}
+	if m.role_member_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRoleMemberID)
+	}
+	if m.role_person_key != nil {
+		fields = append(fields, hcmperinvolvement.FieldRolePersonKey)
+	}
+	if m.role_principal_key != nil {
+		fields = append(fields, hcmperinvolvement.FieldRolePrincipalKey)
+	}
+	if m.owner_epoch != nil {
+		fields = append(fields, hcmperinvolvement.FieldOwnerEpoch)
+	}
+	if m.basis_digest != nil {
+		fields = append(fields, hcmperinvolvement.FieldBasisDigest)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerInvolvementMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperinvolvement.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperinvolvement.FieldTenantID:
+		return m.TenantID()
+	case hcmperinvolvement.FieldBookID:
+		return m.BookID()
+	case hcmperinvolvement.FieldMemberID:
+		return m.MemberID()
+	case hcmperinvolvement.FieldBindingID:
+		return m.BindingID()
+	case hcmperinvolvement.FieldActorKey:
+		return m.ActorKey()
+	case hcmperinvolvement.FieldPrincipalKey:
+		return m.PrincipalKey()
+	case hcmperinvolvement.FieldCommandID:
+		return m.CommandID()
+	case hcmperinvolvement.FieldReasonRef:
+		return m.ReasonRef()
+	case hcmperinvolvement.FieldCaseID:
+		return m.CaseID()
+	case hcmperinvolvement.FieldRevisionID:
+		return m.RevisionID()
+	case hcmperinvolvement.FieldRootCaseID:
+		return m.RootCaseID()
+	case hcmperinvolvement.FieldRoleCode:
+		return m.RoleCode()
+	case hcmperinvolvement.FieldRoleBindingID:
+		return m.RoleBindingID()
+	case hcmperinvolvement.FieldRoleMemberID:
+		return m.RoleMemberID()
+	case hcmperinvolvement.FieldRolePersonKey:
+		return m.RolePersonKey()
+	case hcmperinvolvement.FieldRolePrincipalKey:
+		return m.RolePrincipalKey()
+	case hcmperinvolvement.FieldOwnerEpoch:
+		return m.OwnerEpoch()
+	case hcmperinvolvement.FieldBasisDigest:
+		return m.BasisDigest()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerInvolvementMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperinvolvement.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperinvolvement.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperinvolvement.FieldBookID:
+		return m.OldBookID(ctx)
+	case hcmperinvolvement.FieldMemberID:
+		return m.OldMemberID(ctx)
+	case hcmperinvolvement.FieldBindingID:
+		return m.OldBindingID(ctx)
+	case hcmperinvolvement.FieldActorKey:
+		return m.OldActorKey(ctx)
+	case hcmperinvolvement.FieldPrincipalKey:
+		return m.OldPrincipalKey(ctx)
+	case hcmperinvolvement.FieldCommandID:
+		return m.OldCommandID(ctx)
+	case hcmperinvolvement.FieldReasonRef:
+		return m.OldReasonRef(ctx)
+	case hcmperinvolvement.FieldCaseID:
+		return m.OldCaseID(ctx)
+	case hcmperinvolvement.FieldRevisionID:
+		return m.OldRevisionID(ctx)
+	case hcmperinvolvement.FieldRootCaseID:
+		return m.OldRootCaseID(ctx)
+	case hcmperinvolvement.FieldRoleCode:
+		return m.OldRoleCode(ctx)
+	case hcmperinvolvement.FieldRoleBindingID:
+		return m.OldRoleBindingID(ctx)
+	case hcmperinvolvement.FieldRoleMemberID:
+		return m.OldRoleMemberID(ctx)
+	case hcmperinvolvement.FieldRolePersonKey:
+		return m.OldRolePersonKey(ctx)
+	case hcmperinvolvement.FieldRolePrincipalKey:
+		return m.OldRolePrincipalKey(ctx)
+	case hcmperinvolvement.FieldOwnerEpoch:
+		return m.OldOwnerEpoch(ctx)
+	case hcmperinvolvement.FieldBasisDigest:
+		return m.OldBasisDigest(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerInvolvement field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerInvolvementMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperinvolvement.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperinvolvement.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperinvolvement.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookID(v)
+		return nil
+	case hcmperinvolvement.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemberID(v)
+		return nil
+	case hcmperinvolvement.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBindingID(v)
+		return nil
+	case hcmperinvolvement.FieldActorKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActorKey(v)
+		return nil
+	case hcmperinvolvement.FieldPrincipalKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPrincipalKey(v)
+		return nil
+	case hcmperinvolvement.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCommandID(v)
+		return nil
+	case hcmperinvolvement.FieldReasonRef:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReasonRef(v)
+		return nil
+	case hcmperinvolvement.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCaseID(v)
+		return nil
+	case hcmperinvolvement.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevisionID(v)
+		return nil
+	case hcmperinvolvement.FieldRootCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRootCaseID(v)
+		return nil
+	case hcmperinvolvement.FieldRoleCode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRoleCode(v)
+		return nil
+	case hcmperinvolvement.FieldRoleBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRoleBindingID(v)
+		return nil
+	case hcmperinvolvement.FieldRoleMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRoleMemberID(v)
+		return nil
+	case hcmperinvolvement.FieldRolePersonKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRolePersonKey(v)
+		return nil
+	case hcmperinvolvement.FieldRolePrincipalKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRolePrincipalKey(v)
+		return nil
+	case hcmperinvolvement.FieldOwnerEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOwnerEpoch(v)
+		return nil
+	case hcmperinvolvement.FieldBasisDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBasisDigest(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerInvolvement field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerInvolvementMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldTenantID)
+	}
+	if m.addbook_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldBookID)
+	}
+	if m.addmember_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldMemberID)
+	}
+	if m.addbinding_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldBindingID)
+	}
+	if m.addcommand_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldCommandID)
+	}
+	if m.addreason_ref != nil {
+		fields = append(fields, hcmperinvolvement.FieldReasonRef)
+	}
+	if m.addcase_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldCaseID)
+	}
+	if m.addrevision_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRevisionID)
+	}
+	if m.addroot_case_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRootCaseID)
+	}
+	if m.addrole_binding_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRoleBindingID)
+	}
+	if m.addrole_member_id != nil {
+		fields = append(fields, hcmperinvolvement.FieldRoleMemberID)
+	}
+	if m.addowner_epoch != nil {
+		fields = append(fields, hcmperinvolvement.FieldOwnerEpoch)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerInvolvementMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperinvolvement.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperinvolvement.FieldBookID:
+		return m.AddedBookID()
+	case hcmperinvolvement.FieldMemberID:
+		return m.AddedMemberID()
+	case hcmperinvolvement.FieldBindingID:
+		return m.AddedBindingID()
+	case hcmperinvolvement.FieldCommandID:
+		return m.AddedCommandID()
+	case hcmperinvolvement.FieldReasonRef:
+		return m.AddedReasonRef()
+	case hcmperinvolvement.FieldCaseID:
+		return m.AddedCaseID()
+	case hcmperinvolvement.FieldRevisionID:
+		return m.AddedRevisionID()
+	case hcmperinvolvement.FieldRootCaseID:
+		return m.AddedRootCaseID()
+	case hcmperinvolvement.FieldRoleBindingID:
+		return m.AddedRoleBindingID()
+	case hcmperinvolvement.FieldRoleMemberID:
+		return m.AddedRoleMemberID()
+	case hcmperinvolvement.FieldOwnerEpoch:
+		return m.AddedOwnerEpoch()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerInvolvementMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperinvolvement.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperinvolvement.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookID(v)
+		return nil
+	case hcmperinvolvement.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMemberID(v)
+		return nil
+	case hcmperinvolvement.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBindingID(v)
+		return nil
+	case hcmperinvolvement.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCommandID(v)
+		return nil
+	case hcmperinvolvement.FieldReasonRef:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReasonRef(v)
+		return nil
+	case hcmperinvolvement.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCaseID(v)
+		return nil
+	case hcmperinvolvement.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevisionID(v)
+		return nil
+	case hcmperinvolvement.FieldRootCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRootCaseID(v)
+		return nil
+	case hcmperinvolvement.FieldRoleBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRoleBindingID(v)
+		return nil
+	case hcmperinvolvement.FieldRoleMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRoleMemberID(v)
+		return nil
+	case hcmperinvolvement.FieldOwnerEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOwnerEpoch(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerInvolvement numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerInvolvementMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmperinvolvement.FieldPrincipalKey) {
+		fields = append(fields, hcmperinvolvement.FieldPrincipalKey)
+	}
+	if m.FieldCleared(hcmperinvolvement.FieldReasonRef) {
+		fields = append(fields, hcmperinvolvement.FieldReasonRef)
+	}
+	if m.FieldCleared(hcmperinvolvement.FieldRolePrincipalKey) {
+		fields = append(fields, hcmperinvolvement.FieldRolePrincipalKey)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerInvolvementMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerInvolvementMutation) ClearField(name string) error {
+	switch name {
+	case hcmperinvolvement.FieldPrincipalKey:
+		m.ClearPrincipalKey()
+		return nil
+	case hcmperinvolvement.FieldReasonRef:
+		m.ClearReasonRef()
+		return nil
+	case hcmperinvolvement.FieldRolePrincipalKey:
+		m.ClearRolePrincipalKey()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerInvolvement nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerInvolvementMutation) ResetField(name string) error {
+	switch name {
+	case hcmperinvolvement.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperinvolvement.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperinvolvement.FieldBookID:
+		m.ResetBookID()
+		return nil
+	case hcmperinvolvement.FieldMemberID:
+		m.ResetMemberID()
+		return nil
+	case hcmperinvolvement.FieldBindingID:
+		m.ResetBindingID()
+		return nil
+	case hcmperinvolvement.FieldActorKey:
+		m.ResetActorKey()
+		return nil
+	case hcmperinvolvement.FieldPrincipalKey:
+		m.ResetPrincipalKey()
+		return nil
+	case hcmperinvolvement.FieldCommandID:
+		m.ResetCommandID()
+		return nil
+	case hcmperinvolvement.FieldReasonRef:
+		m.ResetReasonRef()
+		return nil
+	case hcmperinvolvement.FieldCaseID:
+		m.ResetCaseID()
+		return nil
+	case hcmperinvolvement.FieldRevisionID:
+		m.ResetRevisionID()
+		return nil
+	case hcmperinvolvement.FieldRootCaseID:
+		m.ResetRootCaseID()
+		return nil
+	case hcmperinvolvement.FieldRoleCode:
+		m.ResetRoleCode()
+		return nil
+	case hcmperinvolvement.FieldRoleBindingID:
+		m.ResetRoleBindingID()
+		return nil
+	case hcmperinvolvement.FieldRoleMemberID:
+		m.ResetRoleMemberID()
+		return nil
+	case hcmperinvolvement.FieldRolePersonKey:
+		m.ResetRolePersonKey()
+		return nil
+	case hcmperinvolvement.FieldRolePrincipalKey:
+		m.ResetRolePrincipalKey()
+		return nil
+	case hcmperinvolvement.FieldOwnerEpoch:
+		m.ResetOwnerEpoch()
+		return nil
+	case hcmperinvolvement.FieldBasisDigest:
+		m.ResetBasisDigest()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerInvolvement field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerInvolvementMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerInvolvementMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerInvolvementMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerInvolvementMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerInvolvementMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerInvolvementMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerInvolvementMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerInvolvement unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerInvolvementMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerInvolvement edge %s", name)
+}
+
 // HcmPerItemMutation represents an operation that mutates the HcmPerItem nodes in the graph.
 type HcmPerItemMutation struct {
 	config
@@ -43181,6 +52848,1502 @@ func (m *HcmPerPolicyMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmPerPolicy edge %s", name)
 }
 
+// HcmPerRegistrationMutation represents an operation that mutates the HcmPerRegistration nodes in the graph.
+type HcmPerRegistrationMutation struct {
+	config
+	op               Op
+	typ              string
+	id               *int64
+	created_at       *time.Time
+	tenant_id        *int64
+	addtenant_id     *int64
+	version          *int64
+	addversion       *int64
+	updated_at       *time.Time
+	reg_key          *string
+	company_key      *string
+	subject_key      *string
+	issue_book_id    *int64
+	addissue_book_id *int64
+	issuer_member    *int64
+	addissuer_member *int64
+	template_id      *int64
+	addtemplate_id   *int64
+	scope_digest     *string
+	verified_ref     *string
+	body_digest      *string
+	case_id          *int64
+	addcase_id       *int64
+	alias_id         *int64
+	addalias_id      *int64
+	state            *string
+	clearedFields    map[string]struct{}
+	done             bool
+	oldValue         func(context.Context) (*HcmPerRegistration, error)
+	predicates       []predicate.HcmPerRegistration
+}
+
+var _ ent.Mutation = (*HcmPerRegistrationMutation)(nil)
+
+// hcmperregistrationOption allows management of the mutation configuration using functional options.
+type hcmperregistrationOption func(*HcmPerRegistrationMutation)
+
+// newHcmPerRegistrationMutation creates new mutation for the HcmPerRegistration entity.
+func newHcmPerRegistrationMutation(c config, op Op, opts ...hcmperregistrationOption) *HcmPerRegistrationMutation {
+	m := &HcmPerRegistrationMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerRegistration,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerRegistrationID sets the ID field of the mutation.
+func withHcmPerRegistrationID(id int64) hcmperregistrationOption {
+	return func(m *HcmPerRegistrationMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerRegistration
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerRegistration, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerRegistration.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerRegistration sets the old HcmPerRegistration of the mutation.
+func withHcmPerRegistration(node *HcmPerRegistration) hcmperregistrationOption {
+	return func(m *HcmPerRegistrationMutation) {
+		m.oldValue = func(context.Context) (*HcmPerRegistration, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerRegistrationMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerRegistrationMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerRegistration entities.
+func (m *HcmPerRegistrationMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerRegistrationMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerRegistrationMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerRegistration.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerRegistrationMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerRegistrationMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerRegistrationMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerRegistrationMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerRegistrationMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerRegistrationMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerRegistrationMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerRegistrationMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *HcmPerRegistrationMutation) SetVersion(i int64) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *HcmPerRegistrationMutation) Version() (r int64, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldVersion(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *HcmPerRegistrationMutation) AddVersion(i int64) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *HcmPerRegistrationMutation) AddedVersion() (r int64, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *HcmPerRegistrationMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *HcmPerRegistrationMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *HcmPerRegistrationMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *HcmPerRegistrationMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetRegKey sets the "reg_key" field.
+func (m *HcmPerRegistrationMutation) SetRegKey(s string) {
+	m.reg_key = &s
+}
+
+// RegKey returns the value of the "reg_key" field in the mutation.
+func (m *HcmPerRegistrationMutation) RegKey() (r string, exists bool) {
+	v := m.reg_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRegKey returns the old "reg_key" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldRegKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRegKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRegKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRegKey: %w", err)
+	}
+	return oldValue.RegKey, nil
+}
+
+// ResetRegKey resets all changes to the "reg_key" field.
+func (m *HcmPerRegistrationMutation) ResetRegKey() {
+	m.reg_key = nil
+}
+
+// SetCompanyKey sets the "company_key" field.
+func (m *HcmPerRegistrationMutation) SetCompanyKey(s string) {
+	m.company_key = &s
+}
+
+// CompanyKey returns the value of the "company_key" field in the mutation.
+func (m *HcmPerRegistrationMutation) CompanyKey() (r string, exists bool) {
+	v := m.company_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCompanyKey returns the old "company_key" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldCompanyKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCompanyKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCompanyKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCompanyKey: %w", err)
+	}
+	return oldValue.CompanyKey, nil
+}
+
+// ClearCompanyKey clears the value of the "company_key" field.
+func (m *HcmPerRegistrationMutation) ClearCompanyKey() {
+	m.company_key = nil
+	m.clearedFields[hcmperregistration.FieldCompanyKey] = struct{}{}
+}
+
+// CompanyKeyCleared returns if the "company_key" field was cleared in this mutation.
+func (m *HcmPerRegistrationMutation) CompanyKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperregistration.FieldCompanyKey]
+	return ok
+}
+
+// ResetCompanyKey resets all changes to the "company_key" field.
+func (m *HcmPerRegistrationMutation) ResetCompanyKey() {
+	m.company_key = nil
+	delete(m.clearedFields, hcmperregistration.FieldCompanyKey)
+}
+
+// SetSubjectKey sets the "subject_key" field.
+func (m *HcmPerRegistrationMutation) SetSubjectKey(s string) {
+	m.subject_key = &s
+}
+
+// SubjectKey returns the value of the "subject_key" field in the mutation.
+func (m *HcmPerRegistrationMutation) SubjectKey() (r string, exists bool) {
+	v := m.subject_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubjectKey returns the old "subject_key" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldSubjectKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubjectKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubjectKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubjectKey: %w", err)
+	}
+	return oldValue.SubjectKey, nil
+}
+
+// ResetSubjectKey resets all changes to the "subject_key" field.
+func (m *HcmPerRegistrationMutation) ResetSubjectKey() {
+	m.subject_key = nil
+}
+
+// SetIssueBookID sets the "issue_book_id" field.
+func (m *HcmPerRegistrationMutation) SetIssueBookID(i int64) {
+	m.issue_book_id = &i
+	m.addissue_book_id = nil
+}
+
+// IssueBookID returns the value of the "issue_book_id" field in the mutation.
+func (m *HcmPerRegistrationMutation) IssueBookID() (r int64, exists bool) {
+	v := m.issue_book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIssueBookID returns the old "issue_book_id" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldIssueBookID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIssueBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIssueBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIssueBookID: %w", err)
+	}
+	return oldValue.IssueBookID, nil
+}
+
+// AddIssueBookID adds i to the "issue_book_id" field.
+func (m *HcmPerRegistrationMutation) AddIssueBookID(i int64) {
+	if m.addissue_book_id != nil {
+		*m.addissue_book_id += i
+	} else {
+		m.addissue_book_id = &i
+	}
+}
+
+// AddedIssueBookID returns the value that was added to the "issue_book_id" field in this mutation.
+func (m *HcmPerRegistrationMutation) AddedIssueBookID() (r int64, exists bool) {
+	v := m.addissue_book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetIssueBookID resets all changes to the "issue_book_id" field.
+func (m *HcmPerRegistrationMutation) ResetIssueBookID() {
+	m.issue_book_id = nil
+	m.addissue_book_id = nil
+}
+
+// SetIssuerMember sets the "issuer_member" field.
+func (m *HcmPerRegistrationMutation) SetIssuerMember(i int64) {
+	m.issuer_member = &i
+	m.addissuer_member = nil
+}
+
+// IssuerMember returns the value of the "issuer_member" field in the mutation.
+func (m *HcmPerRegistrationMutation) IssuerMember() (r int64, exists bool) {
+	v := m.issuer_member
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIssuerMember returns the old "issuer_member" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldIssuerMember(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIssuerMember is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIssuerMember requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIssuerMember: %w", err)
+	}
+	return oldValue.IssuerMember, nil
+}
+
+// AddIssuerMember adds i to the "issuer_member" field.
+func (m *HcmPerRegistrationMutation) AddIssuerMember(i int64) {
+	if m.addissuer_member != nil {
+		*m.addissuer_member += i
+	} else {
+		m.addissuer_member = &i
+	}
+}
+
+// AddedIssuerMember returns the value that was added to the "issuer_member" field in this mutation.
+func (m *HcmPerRegistrationMutation) AddedIssuerMember() (r int64, exists bool) {
+	v := m.addissuer_member
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetIssuerMember resets all changes to the "issuer_member" field.
+func (m *HcmPerRegistrationMutation) ResetIssuerMember() {
+	m.issuer_member = nil
+	m.addissuer_member = nil
+}
+
+// SetTemplateID sets the "template_id" field.
+func (m *HcmPerRegistrationMutation) SetTemplateID(i int64) {
+	m.template_id = &i
+	m.addtemplate_id = nil
+}
+
+// TemplateID returns the value of the "template_id" field in the mutation.
+func (m *HcmPerRegistrationMutation) TemplateID() (r int64, exists bool) {
+	v := m.template_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTemplateID returns the old "template_id" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldTemplateID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTemplateID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTemplateID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTemplateID: %w", err)
+	}
+	return oldValue.TemplateID, nil
+}
+
+// AddTemplateID adds i to the "template_id" field.
+func (m *HcmPerRegistrationMutation) AddTemplateID(i int64) {
+	if m.addtemplate_id != nil {
+		*m.addtemplate_id += i
+	} else {
+		m.addtemplate_id = &i
+	}
+}
+
+// AddedTemplateID returns the value that was added to the "template_id" field in this mutation.
+func (m *HcmPerRegistrationMutation) AddedTemplateID() (r int64, exists bool) {
+	v := m.addtemplate_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearTemplateID clears the value of the "template_id" field.
+func (m *HcmPerRegistrationMutation) ClearTemplateID() {
+	m.template_id = nil
+	m.addtemplate_id = nil
+	m.clearedFields[hcmperregistration.FieldTemplateID] = struct{}{}
+}
+
+// TemplateIDCleared returns if the "template_id" field was cleared in this mutation.
+func (m *HcmPerRegistrationMutation) TemplateIDCleared() bool {
+	_, ok := m.clearedFields[hcmperregistration.FieldTemplateID]
+	return ok
+}
+
+// ResetTemplateID resets all changes to the "template_id" field.
+func (m *HcmPerRegistrationMutation) ResetTemplateID() {
+	m.template_id = nil
+	m.addtemplate_id = nil
+	delete(m.clearedFields, hcmperregistration.FieldTemplateID)
+}
+
+// SetScopeDigest sets the "scope_digest" field.
+func (m *HcmPerRegistrationMutation) SetScopeDigest(s string) {
+	m.scope_digest = &s
+}
+
+// ScopeDigest returns the value of the "scope_digest" field in the mutation.
+func (m *HcmPerRegistrationMutation) ScopeDigest() (r string, exists bool) {
+	v := m.scope_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldScopeDigest returns the old "scope_digest" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldScopeDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldScopeDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldScopeDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldScopeDigest: %w", err)
+	}
+	return oldValue.ScopeDigest, nil
+}
+
+// ResetScopeDigest resets all changes to the "scope_digest" field.
+func (m *HcmPerRegistrationMutation) ResetScopeDigest() {
+	m.scope_digest = nil
+}
+
+// SetVerifiedRef sets the "verified_ref" field.
+func (m *HcmPerRegistrationMutation) SetVerifiedRef(s string) {
+	m.verified_ref = &s
+}
+
+// VerifiedRef returns the value of the "verified_ref" field in the mutation.
+func (m *HcmPerRegistrationMutation) VerifiedRef() (r string, exists bool) {
+	v := m.verified_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVerifiedRef returns the old "verified_ref" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldVerifiedRef(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVerifiedRef is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVerifiedRef requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVerifiedRef: %w", err)
+	}
+	return oldValue.VerifiedRef, nil
+}
+
+// ClearVerifiedRef clears the value of the "verified_ref" field.
+func (m *HcmPerRegistrationMutation) ClearVerifiedRef() {
+	m.verified_ref = nil
+	m.clearedFields[hcmperregistration.FieldVerifiedRef] = struct{}{}
+}
+
+// VerifiedRefCleared returns if the "verified_ref" field was cleared in this mutation.
+func (m *HcmPerRegistrationMutation) VerifiedRefCleared() bool {
+	_, ok := m.clearedFields[hcmperregistration.FieldVerifiedRef]
+	return ok
+}
+
+// ResetVerifiedRef resets all changes to the "verified_ref" field.
+func (m *HcmPerRegistrationMutation) ResetVerifiedRef() {
+	m.verified_ref = nil
+	delete(m.clearedFields, hcmperregistration.FieldVerifiedRef)
+}
+
+// SetBodyDigest sets the "body_digest" field.
+func (m *HcmPerRegistrationMutation) SetBodyDigest(s string) {
+	m.body_digest = &s
+}
+
+// BodyDigest returns the value of the "body_digest" field in the mutation.
+func (m *HcmPerRegistrationMutation) BodyDigest() (r string, exists bool) {
+	v := m.body_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBodyDigest returns the old "body_digest" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldBodyDigest(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBodyDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBodyDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBodyDigest: %w", err)
+	}
+	return oldValue.BodyDigest, nil
+}
+
+// ClearBodyDigest clears the value of the "body_digest" field.
+func (m *HcmPerRegistrationMutation) ClearBodyDigest() {
+	m.body_digest = nil
+	m.clearedFields[hcmperregistration.FieldBodyDigest] = struct{}{}
+}
+
+// BodyDigestCleared returns if the "body_digest" field was cleared in this mutation.
+func (m *HcmPerRegistrationMutation) BodyDigestCleared() bool {
+	_, ok := m.clearedFields[hcmperregistration.FieldBodyDigest]
+	return ok
+}
+
+// ResetBodyDigest resets all changes to the "body_digest" field.
+func (m *HcmPerRegistrationMutation) ResetBodyDigest() {
+	m.body_digest = nil
+	delete(m.clearedFields, hcmperregistration.FieldBodyDigest)
+}
+
+// SetCaseID sets the "case_id" field.
+func (m *HcmPerRegistrationMutation) SetCaseID(i int64) {
+	m.case_id = &i
+	m.addcase_id = nil
+}
+
+// CaseID returns the value of the "case_id" field in the mutation.
+func (m *HcmPerRegistrationMutation) CaseID() (r int64, exists bool) {
+	v := m.case_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCaseID returns the old "case_id" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldCaseID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCaseID: %w", err)
+	}
+	return oldValue.CaseID, nil
+}
+
+// AddCaseID adds i to the "case_id" field.
+func (m *HcmPerRegistrationMutation) AddCaseID(i int64) {
+	if m.addcase_id != nil {
+		*m.addcase_id += i
+	} else {
+		m.addcase_id = &i
+	}
+}
+
+// AddedCaseID returns the value that was added to the "case_id" field in this mutation.
+func (m *HcmPerRegistrationMutation) AddedCaseID() (r int64, exists bool) {
+	v := m.addcase_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearCaseID clears the value of the "case_id" field.
+func (m *HcmPerRegistrationMutation) ClearCaseID() {
+	m.case_id = nil
+	m.addcase_id = nil
+	m.clearedFields[hcmperregistration.FieldCaseID] = struct{}{}
+}
+
+// CaseIDCleared returns if the "case_id" field was cleared in this mutation.
+func (m *HcmPerRegistrationMutation) CaseIDCleared() bool {
+	_, ok := m.clearedFields[hcmperregistration.FieldCaseID]
+	return ok
+}
+
+// ResetCaseID resets all changes to the "case_id" field.
+func (m *HcmPerRegistrationMutation) ResetCaseID() {
+	m.case_id = nil
+	m.addcase_id = nil
+	delete(m.clearedFields, hcmperregistration.FieldCaseID)
+}
+
+// SetAliasID sets the "alias_id" field.
+func (m *HcmPerRegistrationMutation) SetAliasID(i int64) {
+	m.alias_id = &i
+	m.addalias_id = nil
+}
+
+// AliasID returns the value of the "alias_id" field in the mutation.
+func (m *HcmPerRegistrationMutation) AliasID() (r int64, exists bool) {
+	v := m.alias_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAliasID returns the old "alias_id" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldAliasID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAliasID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAliasID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAliasID: %w", err)
+	}
+	return oldValue.AliasID, nil
+}
+
+// AddAliasID adds i to the "alias_id" field.
+func (m *HcmPerRegistrationMutation) AddAliasID(i int64) {
+	if m.addalias_id != nil {
+		*m.addalias_id += i
+	} else {
+		m.addalias_id = &i
+	}
+}
+
+// AddedAliasID returns the value that was added to the "alias_id" field in this mutation.
+func (m *HcmPerRegistrationMutation) AddedAliasID() (r int64, exists bool) {
+	v := m.addalias_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearAliasID clears the value of the "alias_id" field.
+func (m *HcmPerRegistrationMutation) ClearAliasID() {
+	m.alias_id = nil
+	m.addalias_id = nil
+	m.clearedFields[hcmperregistration.FieldAliasID] = struct{}{}
+}
+
+// AliasIDCleared returns if the "alias_id" field was cleared in this mutation.
+func (m *HcmPerRegistrationMutation) AliasIDCleared() bool {
+	_, ok := m.clearedFields[hcmperregistration.FieldAliasID]
+	return ok
+}
+
+// ResetAliasID resets all changes to the "alias_id" field.
+func (m *HcmPerRegistrationMutation) ResetAliasID() {
+	m.alias_id = nil
+	m.addalias_id = nil
+	delete(m.clearedFields, hcmperregistration.FieldAliasID)
+}
+
+// SetState sets the "state" field.
+func (m *HcmPerRegistrationMutation) SetState(s string) {
+	m.state = &s
+}
+
+// State returns the value of the "state" field in the mutation.
+func (m *HcmPerRegistrationMutation) State() (r string, exists bool) {
+	v := m.state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldState returns the old "state" field's value of the HcmPerRegistration entity.
+// If the HcmPerRegistration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerRegistrationMutation) OldState(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldState: %w", err)
+	}
+	return oldValue.State, nil
+}
+
+// ResetState resets all changes to the "state" field.
+func (m *HcmPerRegistrationMutation) ResetState() {
+	m.state = nil
+}
+
+// Where appends a list predicates to the HcmPerRegistrationMutation builder.
+func (m *HcmPerRegistrationMutation) Where(ps ...predicate.HcmPerRegistration) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerRegistrationMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerRegistrationMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerRegistration, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerRegistrationMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerRegistrationMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerRegistration).
+func (m *HcmPerRegistrationMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerRegistrationMutation) Fields() []string {
+	fields := make([]string, 0, 16)
+	if m.created_at != nil {
+		fields = append(fields, hcmperregistration.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperregistration.FieldTenantID)
+	}
+	if m.version != nil {
+		fields = append(fields, hcmperregistration.FieldVersion)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, hcmperregistration.FieldUpdatedAt)
+	}
+	if m.reg_key != nil {
+		fields = append(fields, hcmperregistration.FieldRegKey)
+	}
+	if m.company_key != nil {
+		fields = append(fields, hcmperregistration.FieldCompanyKey)
+	}
+	if m.subject_key != nil {
+		fields = append(fields, hcmperregistration.FieldSubjectKey)
+	}
+	if m.issue_book_id != nil {
+		fields = append(fields, hcmperregistration.FieldIssueBookID)
+	}
+	if m.issuer_member != nil {
+		fields = append(fields, hcmperregistration.FieldIssuerMember)
+	}
+	if m.template_id != nil {
+		fields = append(fields, hcmperregistration.FieldTemplateID)
+	}
+	if m.scope_digest != nil {
+		fields = append(fields, hcmperregistration.FieldScopeDigest)
+	}
+	if m.verified_ref != nil {
+		fields = append(fields, hcmperregistration.FieldVerifiedRef)
+	}
+	if m.body_digest != nil {
+		fields = append(fields, hcmperregistration.FieldBodyDigest)
+	}
+	if m.case_id != nil {
+		fields = append(fields, hcmperregistration.FieldCaseID)
+	}
+	if m.alias_id != nil {
+		fields = append(fields, hcmperregistration.FieldAliasID)
+	}
+	if m.state != nil {
+		fields = append(fields, hcmperregistration.FieldState)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerRegistrationMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperregistration.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperregistration.FieldTenantID:
+		return m.TenantID()
+	case hcmperregistration.FieldVersion:
+		return m.Version()
+	case hcmperregistration.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case hcmperregistration.FieldRegKey:
+		return m.RegKey()
+	case hcmperregistration.FieldCompanyKey:
+		return m.CompanyKey()
+	case hcmperregistration.FieldSubjectKey:
+		return m.SubjectKey()
+	case hcmperregistration.FieldIssueBookID:
+		return m.IssueBookID()
+	case hcmperregistration.FieldIssuerMember:
+		return m.IssuerMember()
+	case hcmperregistration.FieldTemplateID:
+		return m.TemplateID()
+	case hcmperregistration.FieldScopeDigest:
+		return m.ScopeDigest()
+	case hcmperregistration.FieldVerifiedRef:
+		return m.VerifiedRef()
+	case hcmperregistration.FieldBodyDigest:
+		return m.BodyDigest()
+	case hcmperregistration.FieldCaseID:
+		return m.CaseID()
+	case hcmperregistration.FieldAliasID:
+		return m.AliasID()
+	case hcmperregistration.FieldState:
+		return m.State()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerRegistrationMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperregistration.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperregistration.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperregistration.FieldVersion:
+		return m.OldVersion(ctx)
+	case hcmperregistration.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case hcmperregistration.FieldRegKey:
+		return m.OldRegKey(ctx)
+	case hcmperregistration.FieldCompanyKey:
+		return m.OldCompanyKey(ctx)
+	case hcmperregistration.FieldSubjectKey:
+		return m.OldSubjectKey(ctx)
+	case hcmperregistration.FieldIssueBookID:
+		return m.OldIssueBookID(ctx)
+	case hcmperregistration.FieldIssuerMember:
+		return m.OldIssuerMember(ctx)
+	case hcmperregistration.FieldTemplateID:
+		return m.OldTemplateID(ctx)
+	case hcmperregistration.FieldScopeDigest:
+		return m.OldScopeDigest(ctx)
+	case hcmperregistration.FieldVerifiedRef:
+		return m.OldVerifiedRef(ctx)
+	case hcmperregistration.FieldBodyDigest:
+		return m.OldBodyDigest(ctx)
+	case hcmperregistration.FieldCaseID:
+		return m.OldCaseID(ctx)
+	case hcmperregistration.FieldAliasID:
+		return m.OldAliasID(ctx)
+	case hcmperregistration.FieldState:
+		return m.OldState(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerRegistration field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerRegistrationMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperregistration.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperregistration.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperregistration.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case hcmperregistration.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case hcmperregistration.FieldRegKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRegKey(v)
+		return nil
+	case hcmperregistration.FieldCompanyKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCompanyKey(v)
+		return nil
+	case hcmperregistration.FieldSubjectKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubjectKey(v)
+		return nil
+	case hcmperregistration.FieldIssueBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIssueBookID(v)
+		return nil
+	case hcmperregistration.FieldIssuerMember:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIssuerMember(v)
+		return nil
+	case hcmperregistration.FieldTemplateID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTemplateID(v)
+		return nil
+	case hcmperregistration.FieldScopeDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetScopeDigest(v)
+		return nil
+	case hcmperregistration.FieldVerifiedRef:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVerifiedRef(v)
+		return nil
+	case hcmperregistration.FieldBodyDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBodyDigest(v)
+		return nil
+	case hcmperregistration.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCaseID(v)
+		return nil
+	case hcmperregistration.FieldAliasID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAliasID(v)
+		return nil
+	case hcmperregistration.FieldState:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetState(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerRegistration field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerRegistrationMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperregistration.FieldTenantID)
+	}
+	if m.addversion != nil {
+		fields = append(fields, hcmperregistration.FieldVersion)
+	}
+	if m.addissue_book_id != nil {
+		fields = append(fields, hcmperregistration.FieldIssueBookID)
+	}
+	if m.addissuer_member != nil {
+		fields = append(fields, hcmperregistration.FieldIssuerMember)
+	}
+	if m.addtemplate_id != nil {
+		fields = append(fields, hcmperregistration.FieldTemplateID)
+	}
+	if m.addcase_id != nil {
+		fields = append(fields, hcmperregistration.FieldCaseID)
+	}
+	if m.addalias_id != nil {
+		fields = append(fields, hcmperregistration.FieldAliasID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerRegistrationMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperregistration.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperregistration.FieldVersion:
+		return m.AddedVersion()
+	case hcmperregistration.FieldIssueBookID:
+		return m.AddedIssueBookID()
+	case hcmperregistration.FieldIssuerMember:
+		return m.AddedIssuerMember()
+	case hcmperregistration.FieldTemplateID:
+		return m.AddedTemplateID()
+	case hcmperregistration.FieldCaseID:
+		return m.AddedCaseID()
+	case hcmperregistration.FieldAliasID:
+		return m.AddedAliasID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerRegistrationMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperregistration.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperregistration.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	case hcmperregistration.FieldIssueBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIssueBookID(v)
+		return nil
+	case hcmperregistration.FieldIssuerMember:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIssuerMember(v)
+		return nil
+	case hcmperregistration.FieldTemplateID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTemplateID(v)
+		return nil
+	case hcmperregistration.FieldCaseID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCaseID(v)
+		return nil
+	case hcmperregistration.FieldAliasID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAliasID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerRegistration numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerRegistrationMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmperregistration.FieldCompanyKey) {
+		fields = append(fields, hcmperregistration.FieldCompanyKey)
+	}
+	if m.FieldCleared(hcmperregistration.FieldTemplateID) {
+		fields = append(fields, hcmperregistration.FieldTemplateID)
+	}
+	if m.FieldCleared(hcmperregistration.FieldVerifiedRef) {
+		fields = append(fields, hcmperregistration.FieldVerifiedRef)
+	}
+	if m.FieldCleared(hcmperregistration.FieldBodyDigest) {
+		fields = append(fields, hcmperregistration.FieldBodyDigest)
+	}
+	if m.FieldCleared(hcmperregistration.FieldCaseID) {
+		fields = append(fields, hcmperregistration.FieldCaseID)
+	}
+	if m.FieldCleared(hcmperregistration.FieldAliasID) {
+		fields = append(fields, hcmperregistration.FieldAliasID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerRegistrationMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerRegistrationMutation) ClearField(name string) error {
+	switch name {
+	case hcmperregistration.FieldCompanyKey:
+		m.ClearCompanyKey()
+		return nil
+	case hcmperregistration.FieldTemplateID:
+		m.ClearTemplateID()
+		return nil
+	case hcmperregistration.FieldVerifiedRef:
+		m.ClearVerifiedRef()
+		return nil
+	case hcmperregistration.FieldBodyDigest:
+		m.ClearBodyDigest()
+		return nil
+	case hcmperregistration.FieldCaseID:
+		m.ClearCaseID()
+		return nil
+	case hcmperregistration.FieldAliasID:
+		m.ClearAliasID()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerRegistration nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerRegistrationMutation) ResetField(name string) error {
+	switch name {
+	case hcmperregistration.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperregistration.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperregistration.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case hcmperregistration.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case hcmperregistration.FieldRegKey:
+		m.ResetRegKey()
+		return nil
+	case hcmperregistration.FieldCompanyKey:
+		m.ResetCompanyKey()
+		return nil
+	case hcmperregistration.FieldSubjectKey:
+		m.ResetSubjectKey()
+		return nil
+	case hcmperregistration.FieldIssueBookID:
+		m.ResetIssueBookID()
+		return nil
+	case hcmperregistration.FieldIssuerMember:
+		m.ResetIssuerMember()
+		return nil
+	case hcmperregistration.FieldTemplateID:
+		m.ResetTemplateID()
+		return nil
+	case hcmperregistration.FieldScopeDigest:
+		m.ResetScopeDigest()
+		return nil
+	case hcmperregistration.FieldVerifiedRef:
+		m.ResetVerifiedRef()
+		return nil
+	case hcmperregistration.FieldBodyDigest:
+		m.ResetBodyDigest()
+		return nil
+	case hcmperregistration.FieldCaseID:
+		m.ResetCaseID()
+		return nil
+	case hcmperregistration.FieldAliasID:
+		m.ResetAliasID()
+		return nil
+	case hcmperregistration.FieldState:
+		m.ResetState()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerRegistration field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerRegistrationMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerRegistrationMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerRegistrationMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerRegistrationMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerRegistrationMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerRegistrationMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerRegistrationMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerRegistration unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerRegistrationMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerRegistration edge %s", name)
+}
+
 // HcmPerResolutionMutation represents an operation that mutates the HcmPerResolution nodes in the graph.
 type HcmPerResolutionMutation struct {
 	config
@@ -44403,6 +55566,2697 @@ func (m *HcmPerResolutionMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *HcmPerResolutionMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmPerResolution edge %s", name)
+}
+
+// HcmPerReviewMutation represents an operation that mutates the HcmPerReview nodes in the graph.
+type HcmPerReviewMutation struct {
+	config
+	op                  Op
+	typ                 string
+	id                  *int64
+	created_at          *time.Time
+	tenant_id           *int64
+	addtenant_id        *int64
+	book_id             *int64
+	addbook_id          *int64
+	version             *int64
+	addversion          *int64
+	updated_at          *time.Time
+	member_id           *int64
+	addmember_id        *int64
+	binding_id          *int64
+	addbinding_id       *int64
+	actor_key           *string
+	principal_key       *string
+	command_id          *int64
+	addcommand_id       *int64
+	reason_ref          *int64
+	addreason_ref       *int64
+	revision_id         *int64
+	addrevision_id      *int64
+	kind                *string
+	object_key          *string
+	candidate_id        *int64
+	addcandidate_id     *int64
+	match_epoch         *int64
+	addmatch_epoch      *int64
+	set_digest          *string
+	photo_state         *string
+	proof_id            *int64
+	addproof_id         *int64
+	basis_digest        *string
+	generation          *int32
+	addgeneration       *int32
+	verdict             *string
+	source_key          *string
+	state               *string
+	check_member_id     *int64
+	addcheck_member_id  *int64
+	check_binding_id    *int64
+	addcheck_binding_id *int64
+	check_actor_key     *string
+	check_principal_key *string
+	check_command_id    *int64
+	addcheck_command_id *int64
+	decided_at          *time.Time
+	clearedFields       map[string]struct{}
+	done                bool
+	oldValue            func(context.Context) (*HcmPerReview, error)
+	predicates          []predicate.HcmPerReview
+}
+
+var _ ent.Mutation = (*HcmPerReviewMutation)(nil)
+
+// hcmperreviewOption allows management of the mutation configuration using functional options.
+type hcmperreviewOption func(*HcmPerReviewMutation)
+
+// newHcmPerReviewMutation creates new mutation for the HcmPerReview entity.
+func newHcmPerReviewMutation(c config, op Op, opts ...hcmperreviewOption) *HcmPerReviewMutation {
+	m := &HcmPerReviewMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerReview,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerReviewID sets the ID field of the mutation.
+func withHcmPerReviewID(id int64) hcmperreviewOption {
+	return func(m *HcmPerReviewMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerReview
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerReview, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerReview.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerReview sets the old HcmPerReview of the mutation.
+func withHcmPerReview(node *HcmPerReview) hcmperreviewOption {
+	return func(m *HcmPerReviewMutation) {
+		m.oldValue = func(context.Context) (*HcmPerReview, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerReviewMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerReviewMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerReview entities.
+func (m *HcmPerReviewMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerReviewMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerReviewMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerReview.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerReviewMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerReviewMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerReviewMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerReviewMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerReviewMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerReviewMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerReviewMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetBookID sets the "book_id" field.
+func (m *HcmPerReviewMutation) SetBookID(i int64) {
+	m.book_id = &i
+	m.addbook_id = nil
+}
+
+// BookID returns the value of the "book_id" field in the mutation.
+func (m *HcmPerReviewMutation) BookID() (r int64, exists bool) {
+	v := m.book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookID returns the old "book_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldBookID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookID: %w", err)
+	}
+	return oldValue.BookID, nil
+}
+
+// AddBookID adds i to the "book_id" field.
+func (m *HcmPerReviewMutation) AddBookID(i int64) {
+	if m.addbook_id != nil {
+		*m.addbook_id += i
+	} else {
+		m.addbook_id = &i
+	}
+}
+
+// AddedBookID returns the value that was added to the "book_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedBookID() (r int64, exists bool) {
+	v := m.addbook_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBookID resets all changes to the "book_id" field.
+func (m *HcmPerReviewMutation) ResetBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *HcmPerReviewMutation) SetVersion(i int64) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *HcmPerReviewMutation) Version() (r int64, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldVersion(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *HcmPerReviewMutation) AddVersion(i int64) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *HcmPerReviewMutation) AddedVersion() (r int64, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *HcmPerReviewMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *HcmPerReviewMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *HcmPerReviewMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *HcmPerReviewMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetMemberID sets the "member_id" field.
+func (m *HcmPerReviewMutation) SetMemberID(i int64) {
+	m.member_id = &i
+	m.addmember_id = nil
+}
+
+// MemberID returns the value of the "member_id" field in the mutation.
+func (m *HcmPerReviewMutation) MemberID() (r int64, exists bool) {
+	v := m.member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemberID returns the old "member_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldMemberID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemberID: %w", err)
+	}
+	return oldValue.MemberID, nil
+}
+
+// AddMemberID adds i to the "member_id" field.
+func (m *HcmPerReviewMutation) AddMemberID(i int64) {
+	if m.addmember_id != nil {
+		*m.addmember_id += i
+	} else {
+		m.addmember_id = &i
+	}
+}
+
+// AddedMemberID returns the value that was added to the "member_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedMemberID() (r int64, exists bool) {
+	v := m.addmember_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMemberID resets all changes to the "member_id" field.
+func (m *HcmPerReviewMutation) ResetMemberID() {
+	m.member_id = nil
+	m.addmember_id = nil
+}
+
+// SetBindingID sets the "binding_id" field.
+func (m *HcmPerReviewMutation) SetBindingID(i int64) {
+	m.binding_id = &i
+	m.addbinding_id = nil
+}
+
+// BindingID returns the value of the "binding_id" field in the mutation.
+func (m *HcmPerReviewMutation) BindingID() (r int64, exists bool) {
+	v := m.binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBindingID returns the old "binding_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldBindingID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBindingID: %w", err)
+	}
+	return oldValue.BindingID, nil
+}
+
+// AddBindingID adds i to the "binding_id" field.
+func (m *HcmPerReviewMutation) AddBindingID(i int64) {
+	if m.addbinding_id != nil {
+		*m.addbinding_id += i
+	} else {
+		m.addbinding_id = &i
+	}
+}
+
+// AddedBindingID returns the value that was added to the "binding_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedBindingID() (r int64, exists bool) {
+	v := m.addbinding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBindingID resets all changes to the "binding_id" field.
+func (m *HcmPerReviewMutation) ResetBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+}
+
+// SetActorKey sets the "actor_key" field.
+func (m *HcmPerReviewMutation) SetActorKey(s string) {
+	m.actor_key = &s
+}
+
+// ActorKey returns the value of the "actor_key" field in the mutation.
+func (m *HcmPerReviewMutation) ActorKey() (r string, exists bool) {
+	v := m.actor_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActorKey returns the old "actor_key" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldActorKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActorKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActorKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActorKey: %w", err)
+	}
+	return oldValue.ActorKey, nil
+}
+
+// ResetActorKey resets all changes to the "actor_key" field.
+func (m *HcmPerReviewMutation) ResetActorKey() {
+	m.actor_key = nil
+}
+
+// SetPrincipalKey sets the "principal_key" field.
+func (m *HcmPerReviewMutation) SetPrincipalKey(s string) {
+	m.principal_key = &s
+}
+
+// PrincipalKey returns the value of the "principal_key" field in the mutation.
+func (m *HcmPerReviewMutation) PrincipalKey() (r string, exists bool) {
+	v := m.principal_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPrincipalKey returns the old "principal_key" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldPrincipalKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPrincipalKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPrincipalKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPrincipalKey: %w", err)
+	}
+	return oldValue.PrincipalKey, nil
+}
+
+// ClearPrincipalKey clears the value of the "principal_key" field.
+func (m *HcmPerReviewMutation) ClearPrincipalKey() {
+	m.principal_key = nil
+	m.clearedFields[hcmperreview.FieldPrincipalKey] = struct{}{}
+}
+
+// PrincipalKeyCleared returns if the "principal_key" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) PrincipalKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldPrincipalKey]
+	return ok
+}
+
+// ResetPrincipalKey resets all changes to the "principal_key" field.
+func (m *HcmPerReviewMutation) ResetPrincipalKey() {
+	m.principal_key = nil
+	delete(m.clearedFields, hcmperreview.FieldPrincipalKey)
+}
+
+// SetCommandID sets the "command_id" field.
+func (m *HcmPerReviewMutation) SetCommandID(i int64) {
+	m.command_id = &i
+	m.addcommand_id = nil
+}
+
+// CommandID returns the value of the "command_id" field in the mutation.
+func (m *HcmPerReviewMutation) CommandID() (r int64, exists bool) {
+	v := m.command_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCommandID returns the old "command_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCommandID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCommandID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCommandID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCommandID: %w", err)
+	}
+	return oldValue.CommandID, nil
+}
+
+// AddCommandID adds i to the "command_id" field.
+func (m *HcmPerReviewMutation) AddCommandID(i int64) {
+	if m.addcommand_id != nil {
+		*m.addcommand_id += i
+	} else {
+		m.addcommand_id = &i
+	}
+}
+
+// AddedCommandID returns the value that was added to the "command_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedCommandID() (r int64, exists bool) {
+	v := m.addcommand_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCommandID resets all changes to the "command_id" field.
+func (m *HcmPerReviewMutation) ResetCommandID() {
+	m.command_id = nil
+	m.addcommand_id = nil
+}
+
+// SetReasonRef sets the "reason_ref" field.
+func (m *HcmPerReviewMutation) SetReasonRef(i int64) {
+	m.reason_ref = &i
+	m.addreason_ref = nil
+}
+
+// ReasonRef returns the value of the "reason_ref" field in the mutation.
+func (m *HcmPerReviewMutation) ReasonRef() (r int64, exists bool) {
+	v := m.reason_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReasonRef returns the old "reason_ref" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldReasonRef(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReasonRef is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReasonRef requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReasonRef: %w", err)
+	}
+	return oldValue.ReasonRef, nil
+}
+
+// AddReasonRef adds i to the "reason_ref" field.
+func (m *HcmPerReviewMutation) AddReasonRef(i int64) {
+	if m.addreason_ref != nil {
+		*m.addreason_ref += i
+	} else {
+		m.addreason_ref = &i
+	}
+}
+
+// AddedReasonRef returns the value that was added to the "reason_ref" field in this mutation.
+func (m *HcmPerReviewMutation) AddedReasonRef() (r int64, exists bool) {
+	v := m.addreason_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearReasonRef clears the value of the "reason_ref" field.
+func (m *HcmPerReviewMutation) ClearReasonRef() {
+	m.reason_ref = nil
+	m.addreason_ref = nil
+	m.clearedFields[hcmperreview.FieldReasonRef] = struct{}{}
+}
+
+// ReasonRefCleared returns if the "reason_ref" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) ReasonRefCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldReasonRef]
+	return ok
+}
+
+// ResetReasonRef resets all changes to the "reason_ref" field.
+func (m *HcmPerReviewMutation) ResetReasonRef() {
+	m.reason_ref = nil
+	m.addreason_ref = nil
+	delete(m.clearedFields, hcmperreview.FieldReasonRef)
+}
+
+// SetRevisionID sets the "revision_id" field.
+func (m *HcmPerReviewMutation) SetRevisionID(i int64) {
+	m.revision_id = &i
+	m.addrevision_id = nil
+}
+
+// RevisionID returns the value of the "revision_id" field in the mutation.
+func (m *HcmPerReviewMutation) RevisionID() (r int64, exists bool) {
+	v := m.revision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevisionID returns the old "revision_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldRevisionID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevisionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevisionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevisionID: %w", err)
+	}
+	return oldValue.RevisionID, nil
+}
+
+// AddRevisionID adds i to the "revision_id" field.
+func (m *HcmPerReviewMutation) AddRevisionID(i int64) {
+	if m.addrevision_id != nil {
+		*m.addrevision_id += i
+	} else {
+		m.addrevision_id = &i
+	}
+}
+
+// AddedRevisionID returns the value that was added to the "revision_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedRevisionID() (r int64, exists bool) {
+	v := m.addrevision_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevisionID resets all changes to the "revision_id" field.
+func (m *HcmPerReviewMutation) ResetRevisionID() {
+	m.revision_id = nil
+	m.addrevision_id = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *HcmPerReviewMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *HcmPerReviewMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *HcmPerReviewMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetObjectKey sets the "object_key" field.
+func (m *HcmPerReviewMutation) SetObjectKey(s string) {
+	m.object_key = &s
+}
+
+// ObjectKey returns the value of the "object_key" field in the mutation.
+func (m *HcmPerReviewMutation) ObjectKey() (r string, exists bool) {
+	v := m.object_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldObjectKey returns the old "object_key" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldObjectKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldObjectKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldObjectKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldObjectKey: %w", err)
+	}
+	return oldValue.ObjectKey, nil
+}
+
+// ResetObjectKey resets all changes to the "object_key" field.
+func (m *HcmPerReviewMutation) ResetObjectKey() {
+	m.object_key = nil
+}
+
+// SetCandidateID sets the "candidate_id" field.
+func (m *HcmPerReviewMutation) SetCandidateID(i int64) {
+	m.candidate_id = &i
+	m.addcandidate_id = nil
+}
+
+// CandidateID returns the value of the "candidate_id" field in the mutation.
+func (m *HcmPerReviewMutation) CandidateID() (r int64, exists bool) {
+	v := m.candidate_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCandidateID returns the old "candidate_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCandidateID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCandidateID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCandidateID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCandidateID: %w", err)
+	}
+	return oldValue.CandidateID, nil
+}
+
+// AddCandidateID adds i to the "candidate_id" field.
+func (m *HcmPerReviewMutation) AddCandidateID(i int64) {
+	if m.addcandidate_id != nil {
+		*m.addcandidate_id += i
+	} else {
+		m.addcandidate_id = &i
+	}
+}
+
+// AddedCandidateID returns the value that was added to the "candidate_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedCandidateID() (r int64, exists bool) {
+	v := m.addcandidate_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearCandidateID clears the value of the "candidate_id" field.
+func (m *HcmPerReviewMutation) ClearCandidateID() {
+	m.candidate_id = nil
+	m.addcandidate_id = nil
+	m.clearedFields[hcmperreview.FieldCandidateID] = struct{}{}
+}
+
+// CandidateIDCleared returns if the "candidate_id" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) CandidateIDCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldCandidateID]
+	return ok
+}
+
+// ResetCandidateID resets all changes to the "candidate_id" field.
+func (m *HcmPerReviewMutation) ResetCandidateID() {
+	m.candidate_id = nil
+	m.addcandidate_id = nil
+	delete(m.clearedFields, hcmperreview.FieldCandidateID)
+}
+
+// SetMatchEpoch sets the "match_epoch" field.
+func (m *HcmPerReviewMutation) SetMatchEpoch(i int64) {
+	m.match_epoch = &i
+	m.addmatch_epoch = nil
+}
+
+// MatchEpoch returns the value of the "match_epoch" field in the mutation.
+func (m *HcmPerReviewMutation) MatchEpoch() (r int64, exists bool) {
+	v := m.match_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMatchEpoch returns the old "match_epoch" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldMatchEpoch(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMatchEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMatchEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMatchEpoch: %w", err)
+	}
+	return oldValue.MatchEpoch, nil
+}
+
+// AddMatchEpoch adds i to the "match_epoch" field.
+func (m *HcmPerReviewMutation) AddMatchEpoch(i int64) {
+	if m.addmatch_epoch != nil {
+		*m.addmatch_epoch += i
+	} else {
+		m.addmatch_epoch = &i
+	}
+}
+
+// AddedMatchEpoch returns the value that was added to the "match_epoch" field in this mutation.
+func (m *HcmPerReviewMutation) AddedMatchEpoch() (r int64, exists bool) {
+	v := m.addmatch_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearMatchEpoch clears the value of the "match_epoch" field.
+func (m *HcmPerReviewMutation) ClearMatchEpoch() {
+	m.match_epoch = nil
+	m.addmatch_epoch = nil
+	m.clearedFields[hcmperreview.FieldMatchEpoch] = struct{}{}
+}
+
+// MatchEpochCleared returns if the "match_epoch" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) MatchEpochCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldMatchEpoch]
+	return ok
+}
+
+// ResetMatchEpoch resets all changes to the "match_epoch" field.
+func (m *HcmPerReviewMutation) ResetMatchEpoch() {
+	m.match_epoch = nil
+	m.addmatch_epoch = nil
+	delete(m.clearedFields, hcmperreview.FieldMatchEpoch)
+}
+
+// SetSetDigest sets the "set_digest" field.
+func (m *HcmPerReviewMutation) SetSetDigest(s string) {
+	m.set_digest = &s
+}
+
+// SetDigest returns the value of the "set_digest" field in the mutation.
+func (m *HcmPerReviewMutation) SetDigest() (r string, exists bool) {
+	v := m.set_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSetDigest returns the old "set_digest" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldSetDigest(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSetDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSetDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSetDigest: %w", err)
+	}
+	return oldValue.SetDigest, nil
+}
+
+// ClearSetDigest clears the value of the "set_digest" field.
+func (m *HcmPerReviewMutation) ClearSetDigest() {
+	m.set_digest = nil
+	m.clearedFields[hcmperreview.FieldSetDigest] = struct{}{}
+}
+
+// SetDigestCleared returns if the "set_digest" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) SetDigestCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldSetDigest]
+	return ok
+}
+
+// ResetSetDigest resets all changes to the "set_digest" field.
+func (m *HcmPerReviewMutation) ResetSetDigest() {
+	m.set_digest = nil
+	delete(m.clearedFields, hcmperreview.FieldSetDigest)
+}
+
+// SetPhotoState sets the "photo_state" field.
+func (m *HcmPerReviewMutation) SetPhotoState(s string) {
+	m.photo_state = &s
+}
+
+// PhotoState returns the value of the "photo_state" field in the mutation.
+func (m *HcmPerReviewMutation) PhotoState() (r string, exists bool) {
+	v := m.photo_state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPhotoState returns the old "photo_state" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldPhotoState(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPhotoState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPhotoState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPhotoState: %w", err)
+	}
+	return oldValue.PhotoState, nil
+}
+
+// ClearPhotoState clears the value of the "photo_state" field.
+func (m *HcmPerReviewMutation) ClearPhotoState() {
+	m.photo_state = nil
+	m.clearedFields[hcmperreview.FieldPhotoState] = struct{}{}
+}
+
+// PhotoStateCleared returns if the "photo_state" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) PhotoStateCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldPhotoState]
+	return ok
+}
+
+// ResetPhotoState resets all changes to the "photo_state" field.
+func (m *HcmPerReviewMutation) ResetPhotoState() {
+	m.photo_state = nil
+	delete(m.clearedFields, hcmperreview.FieldPhotoState)
+}
+
+// SetProofID sets the "proof_id" field.
+func (m *HcmPerReviewMutation) SetProofID(i int64) {
+	m.proof_id = &i
+	m.addproof_id = nil
+}
+
+// ProofID returns the value of the "proof_id" field in the mutation.
+func (m *HcmPerReviewMutation) ProofID() (r int64, exists bool) {
+	v := m.proof_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProofID returns the old "proof_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldProofID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProofID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProofID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProofID: %w", err)
+	}
+	return oldValue.ProofID, nil
+}
+
+// AddProofID adds i to the "proof_id" field.
+func (m *HcmPerReviewMutation) AddProofID(i int64) {
+	if m.addproof_id != nil {
+		*m.addproof_id += i
+	} else {
+		m.addproof_id = &i
+	}
+}
+
+// AddedProofID returns the value that was added to the "proof_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedProofID() (r int64, exists bool) {
+	v := m.addproof_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearProofID clears the value of the "proof_id" field.
+func (m *HcmPerReviewMutation) ClearProofID() {
+	m.proof_id = nil
+	m.addproof_id = nil
+	m.clearedFields[hcmperreview.FieldProofID] = struct{}{}
+}
+
+// ProofIDCleared returns if the "proof_id" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) ProofIDCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldProofID]
+	return ok
+}
+
+// ResetProofID resets all changes to the "proof_id" field.
+func (m *HcmPerReviewMutation) ResetProofID() {
+	m.proof_id = nil
+	m.addproof_id = nil
+	delete(m.clearedFields, hcmperreview.FieldProofID)
+}
+
+// SetBasisDigest sets the "basis_digest" field.
+func (m *HcmPerReviewMutation) SetBasisDigest(s string) {
+	m.basis_digest = &s
+}
+
+// BasisDigest returns the value of the "basis_digest" field in the mutation.
+func (m *HcmPerReviewMutation) BasisDigest() (r string, exists bool) {
+	v := m.basis_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBasisDigest returns the old "basis_digest" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldBasisDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBasisDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBasisDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBasisDigest: %w", err)
+	}
+	return oldValue.BasisDigest, nil
+}
+
+// ResetBasisDigest resets all changes to the "basis_digest" field.
+func (m *HcmPerReviewMutation) ResetBasisDigest() {
+	m.basis_digest = nil
+}
+
+// SetGeneration sets the "generation" field.
+func (m *HcmPerReviewMutation) SetGeneration(i int32) {
+	m.generation = &i
+	m.addgeneration = nil
+}
+
+// Generation returns the value of the "generation" field in the mutation.
+func (m *HcmPerReviewMutation) Generation() (r int32, exists bool) {
+	v := m.generation
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGeneration returns the old "generation" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldGeneration(ctx context.Context) (v int32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGeneration is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGeneration requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGeneration: %w", err)
+	}
+	return oldValue.Generation, nil
+}
+
+// AddGeneration adds i to the "generation" field.
+func (m *HcmPerReviewMutation) AddGeneration(i int32) {
+	if m.addgeneration != nil {
+		*m.addgeneration += i
+	} else {
+		m.addgeneration = &i
+	}
+}
+
+// AddedGeneration returns the value that was added to the "generation" field in this mutation.
+func (m *HcmPerReviewMutation) AddedGeneration() (r int32, exists bool) {
+	v := m.addgeneration
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetGeneration resets all changes to the "generation" field.
+func (m *HcmPerReviewMutation) ResetGeneration() {
+	m.generation = nil
+	m.addgeneration = nil
+}
+
+// SetVerdict sets the "verdict" field.
+func (m *HcmPerReviewMutation) SetVerdict(s string) {
+	m.verdict = &s
+}
+
+// Verdict returns the value of the "verdict" field in the mutation.
+func (m *HcmPerReviewMutation) Verdict() (r string, exists bool) {
+	v := m.verdict
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVerdict returns the old "verdict" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldVerdict(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVerdict is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVerdict requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVerdict: %w", err)
+	}
+	return oldValue.Verdict, nil
+}
+
+// ClearVerdict clears the value of the "verdict" field.
+func (m *HcmPerReviewMutation) ClearVerdict() {
+	m.verdict = nil
+	m.clearedFields[hcmperreview.FieldVerdict] = struct{}{}
+}
+
+// VerdictCleared returns if the "verdict" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) VerdictCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldVerdict]
+	return ok
+}
+
+// ResetVerdict resets all changes to the "verdict" field.
+func (m *HcmPerReviewMutation) ResetVerdict() {
+	m.verdict = nil
+	delete(m.clearedFields, hcmperreview.FieldVerdict)
+}
+
+// SetSourceKey sets the "source_key" field.
+func (m *HcmPerReviewMutation) SetSourceKey(s string) {
+	m.source_key = &s
+}
+
+// SourceKey returns the value of the "source_key" field in the mutation.
+func (m *HcmPerReviewMutation) SourceKey() (r string, exists bool) {
+	v := m.source_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSourceKey returns the old "source_key" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldSourceKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSourceKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSourceKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSourceKey: %w", err)
+	}
+	return oldValue.SourceKey, nil
+}
+
+// ClearSourceKey clears the value of the "source_key" field.
+func (m *HcmPerReviewMutation) ClearSourceKey() {
+	m.source_key = nil
+	m.clearedFields[hcmperreview.FieldSourceKey] = struct{}{}
+}
+
+// SourceKeyCleared returns if the "source_key" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) SourceKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldSourceKey]
+	return ok
+}
+
+// ResetSourceKey resets all changes to the "source_key" field.
+func (m *HcmPerReviewMutation) ResetSourceKey() {
+	m.source_key = nil
+	delete(m.clearedFields, hcmperreview.FieldSourceKey)
+}
+
+// SetState sets the "state" field.
+func (m *HcmPerReviewMutation) SetState(s string) {
+	m.state = &s
+}
+
+// State returns the value of the "state" field in the mutation.
+func (m *HcmPerReviewMutation) State() (r string, exists bool) {
+	v := m.state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldState returns the old "state" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldState(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldState: %w", err)
+	}
+	return oldValue.State, nil
+}
+
+// ResetState resets all changes to the "state" field.
+func (m *HcmPerReviewMutation) ResetState() {
+	m.state = nil
+}
+
+// SetCheckMemberID sets the "check_member_id" field.
+func (m *HcmPerReviewMutation) SetCheckMemberID(i int64) {
+	m.check_member_id = &i
+	m.addcheck_member_id = nil
+}
+
+// CheckMemberID returns the value of the "check_member_id" field in the mutation.
+func (m *HcmPerReviewMutation) CheckMemberID() (r int64, exists bool) {
+	v := m.check_member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckMemberID returns the old "check_member_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCheckMemberID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckMemberID: %w", err)
+	}
+	return oldValue.CheckMemberID, nil
+}
+
+// AddCheckMemberID adds i to the "check_member_id" field.
+func (m *HcmPerReviewMutation) AddCheckMemberID(i int64) {
+	if m.addcheck_member_id != nil {
+		*m.addcheck_member_id += i
+	} else {
+		m.addcheck_member_id = &i
+	}
+}
+
+// AddedCheckMemberID returns the value that was added to the "check_member_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedCheckMemberID() (r int64, exists bool) {
+	v := m.addcheck_member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearCheckMemberID clears the value of the "check_member_id" field.
+func (m *HcmPerReviewMutation) ClearCheckMemberID() {
+	m.check_member_id = nil
+	m.addcheck_member_id = nil
+	m.clearedFields[hcmperreview.FieldCheckMemberID] = struct{}{}
+}
+
+// CheckMemberIDCleared returns if the "check_member_id" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) CheckMemberIDCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldCheckMemberID]
+	return ok
+}
+
+// ResetCheckMemberID resets all changes to the "check_member_id" field.
+func (m *HcmPerReviewMutation) ResetCheckMemberID() {
+	m.check_member_id = nil
+	m.addcheck_member_id = nil
+	delete(m.clearedFields, hcmperreview.FieldCheckMemberID)
+}
+
+// SetCheckBindingID sets the "check_binding_id" field.
+func (m *HcmPerReviewMutation) SetCheckBindingID(i int64) {
+	m.check_binding_id = &i
+	m.addcheck_binding_id = nil
+}
+
+// CheckBindingID returns the value of the "check_binding_id" field in the mutation.
+func (m *HcmPerReviewMutation) CheckBindingID() (r int64, exists bool) {
+	v := m.check_binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckBindingID returns the old "check_binding_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCheckBindingID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckBindingID: %w", err)
+	}
+	return oldValue.CheckBindingID, nil
+}
+
+// AddCheckBindingID adds i to the "check_binding_id" field.
+func (m *HcmPerReviewMutation) AddCheckBindingID(i int64) {
+	if m.addcheck_binding_id != nil {
+		*m.addcheck_binding_id += i
+	} else {
+		m.addcheck_binding_id = &i
+	}
+}
+
+// AddedCheckBindingID returns the value that was added to the "check_binding_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedCheckBindingID() (r int64, exists bool) {
+	v := m.addcheck_binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearCheckBindingID clears the value of the "check_binding_id" field.
+func (m *HcmPerReviewMutation) ClearCheckBindingID() {
+	m.check_binding_id = nil
+	m.addcheck_binding_id = nil
+	m.clearedFields[hcmperreview.FieldCheckBindingID] = struct{}{}
+}
+
+// CheckBindingIDCleared returns if the "check_binding_id" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) CheckBindingIDCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldCheckBindingID]
+	return ok
+}
+
+// ResetCheckBindingID resets all changes to the "check_binding_id" field.
+func (m *HcmPerReviewMutation) ResetCheckBindingID() {
+	m.check_binding_id = nil
+	m.addcheck_binding_id = nil
+	delete(m.clearedFields, hcmperreview.FieldCheckBindingID)
+}
+
+// SetCheckActorKey sets the "check_actor_key" field.
+func (m *HcmPerReviewMutation) SetCheckActorKey(s string) {
+	m.check_actor_key = &s
+}
+
+// CheckActorKey returns the value of the "check_actor_key" field in the mutation.
+func (m *HcmPerReviewMutation) CheckActorKey() (r string, exists bool) {
+	v := m.check_actor_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckActorKey returns the old "check_actor_key" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCheckActorKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckActorKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckActorKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckActorKey: %w", err)
+	}
+	return oldValue.CheckActorKey, nil
+}
+
+// ClearCheckActorKey clears the value of the "check_actor_key" field.
+func (m *HcmPerReviewMutation) ClearCheckActorKey() {
+	m.check_actor_key = nil
+	m.clearedFields[hcmperreview.FieldCheckActorKey] = struct{}{}
+}
+
+// CheckActorKeyCleared returns if the "check_actor_key" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) CheckActorKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldCheckActorKey]
+	return ok
+}
+
+// ResetCheckActorKey resets all changes to the "check_actor_key" field.
+func (m *HcmPerReviewMutation) ResetCheckActorKey() {
+	m.check_actor_key = nil
+	delete(m.clearedFields, hcmperreview.FieldCheckActorKey)
+}
+
+// SetCheckPrincipalKey sets the "check_principal_key" field.
+func (m *HcmPerReviewMutation) SetCheckPrincipalKey(s string) {
+	m.check_principal_key = &s
+}
+
+// CheckPrincipalKey returns the value of the "check_principal_key" field in the mutation.
+func (m *HcmPerReviewMutation) CheckPrincipalKey() (r string, exists bool) {
+	v := m.check_principal_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckPrincipalKey returns the old "check_principal_key" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCheckPrincipalKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckPrincipalKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckPrincipalKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckPrincipalKey: %w", err)
+	}
+	return oldValue.CheckPrincipalKey, nil
+}
+
+// ClearCheckPrincipalKey clears the value of the "check_principal_key" field.
+func (m *HcmPerReviewMutation) ClearCheckPrincipalKey() {
+	m.check_principal_key = nil
+	m.clearedFields[hcmperreview.FieldCheckPrincipalKey] = struct{}{}
+}
+
+// CheckPrincipalKeyCleared returns if the "check_principal_key" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) CheckPrincipalKeyCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldCheckPrincipalKey]
+	return ok
+}
+
+// ResetCheckPrincipalKey resets all changes to the "check_principal_key" field.
+func (m *HcmPerReviewMutation) ResetCheckPrincipalKey() {
+	m.check_principal_key = nil
+	delete(m.clearedFields, hcmperreview.FieldCheckPrincipalKey)
+}
+
+// SetCheckCommandID sets the "check_command_id" field.
+func (m *HcmPerReviewMutation) SetCheckCommandID(i int64) {
+	m.check_command_id = &i
+	m.addcheck_command_id = nil
+}
+
+// CheckCommandID returns the value of the "check_command_id" field in the mutation.
+func (m *HcmPerReviewMutation) CheckCommandID() (r int64, exists bool) {
+	v := m.check_command_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckCommandID returns the old "check_command_id" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldCheckCommandID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckCommandID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckCommandID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckCommandID: %w", err)
+	}
+	return oldValue.CheckCommandID, nil
+}
+
+// AddCheckCommandID adds i to the "check_command_id" field.
+func (m *HcmPerReviewMutation) AddCheckCommandID(i int64) {
+	if m.addcheck_command_id != nil {
+		*m.addcheck_command_id += i
+	} else {
+		m.addcheck_command_id = &i
+	}
+}
+
+// AddedCheckCommandID returns the value that was added to the "check_command_id" field in this mutation.
+func (m *HcmPerReviewMutation) AddedCheckCommandID() (r int64, exists bool) {
+	v := m.addcheck_command_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearCheckCommandID clears the value of the "check_command_id" field.
+func (m *HcmPerReviewMutation) ClearCheckCommandID() {
+	m.check_command_id = nil
+	m.addcheck_command_id = nil
+	m.clearedFields[hcmperreview.FieldCheckCommandID] = struct{}{}
+}
+
+// CheckCommandIDCleared returns if the "check_command_id" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) CheckCommandIDCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldCheckCommandID]
+	return ok
+}
+
+// ResetCheckCommandID resets all changes to the "check_command_id" field.
+func (m *HcmPerReviewMutation) ResetCheckCommandID() {
+	m.check_command_id = nil
+	m.addcheck_command_id = nil
+	delete(m.clearedFields, hcmperreview.FieldCheckCommandID)
+}
+
+// SetDecidedAt sets the "decided_at" field.
+func (m *HcmPerReviewMutation) SetDecidedAt(t time.Time) {
+	m.decided_at = &t
+}
+
+// DecidedAt returns the value of the "decided_at" field in the mutation.
+func (m *HcmPerReviewMutation) DecidedAt() (r time.Time, exists bool) {
+	v := m.decided_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDecidedAt returns the old "decided_at" field's value of the HcmPerReview entity.
+// If the HcmPerReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerReviewMutation) OldDecidedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDecidedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDecidedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDecidedAt: %w", err)
+	}
+	return oldValue.DecidedAt, nil
+}
+
+// ClearDecidedAt clears the value of the "decided_at" field.
+func (m *HcmPerReviewMutation) ClearDecidedAt() {
+	m.decided_at = nil
+	m.clearedFields[hcmperreview.FieldDecidedAt] = struct{}{}
+}
+
+// DecidedAtCleared returns if the "decided_at" field was cleared in this mutation.
+func (m *HcmPerReviewMutation) DecidedAtCleared() bool {
+	_, ok := m.clearedFields[hcmperreview.FieldDecidedAt]
+	return ok
+}
+
+// ResetDecidedAt resets all changes to the "decided_at" field.
+func (m *HcmPerReviewMutation) ResetDecidedAt() {
+	m.decided_at = nil
+	delete(m.clearedFields, hcmperreview.FieldDecidedAt)
+}
+
+// Where appends a list predicates to the HcmPerReviewMutation builder.
+func (m *HcmPerReviewMutation) Where(ps ...predicate.HcmPerReview) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerReviewMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerReviewMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerReview, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerReviewMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerReviewMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerReview).
+func (m *HcmPerReviewMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerReviewMutation) Fields() []string {
+	fields := make([]string, 0, 30)
+	if m.created_at != nil {
+		fields = append(fields, hcmperreview.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmperreview.FieldTenantID)
+	}
+	if m.book_id != nil {
+		fields = append(fields, hcmperreview.FieldBookID)
+	}
+	if m.version != nil {
+		fields = append(fields, hcmperreview.FieldVersion)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, hcmperreview.FieldUpdatedAt)
+	}
+	if m.member_id != nil {
+		fields = append(fields, hcmperreview.FieldMemberID)
+	}
+	if m.binding_id != nil {
+		fields = append(fields, hcmperreview.FieldBindingID)
+	}
+	if m.actor_key != nil {
+		fields = append(fields, hcmperreview.FieldActorKey)
+	}
+	if m.principal_key != nil {
+		fields = append(fields, hcmperreview.FieldPrincipalKey)
+	}
+	if m.command_id != nil {
+		fields = append(fields, hcmperreview.FieldCommandID)
+	}
+	if m.reason_ref != nil {
+		fields = append(fields, hcmperreview.FieldReasonRef)
+	}
+	if m.revision_id != nil {
+		fields = append(fields, hcmperreview.FieldRevisionID)
+	}
+	if m.kind != nil {
+		fields = append(fields, hcmperreview.FieldKind)
+	}
+	if m.object_key != nil {
+		fields = append(fields, hcmperreview.FieldObjectKey)
+	}
+	if m.candidate_id != nil {
+		fields = append(fields, hcmperreview.FieldCandidateID)
+	}
+	if m.match_epoch != nil {
+		fields = append(fields, hcmperreview.FieldMatchEpoch)
+	}
+	if m.set_digest != nil {
+		fields = append(fields, hcmperreview.FieldSetDigest)
+	}
+	if m.photo_state != nil {
+		fields = append(fields, hcmperreview.FieldPhotoState)
+	}
+	if m.proof_id != nil {
+		fields = append(fields, hcmperreview.FieldProofID)
+	}
+	if m.basis_digest != nil {
+		fields = append(fields, hcmperreview.FieldBasisDigest)
+	}
+	if m.generation != nil {
+		fields = append(fields, hcmperreview.FieldGeneration)
+	}
+	if m.verdict != nil {
+		fields = append(fields, hcmperreview.FieldVerdict)
+	}
+	if m.source_key != nil {
+		fields = append(fields, hcmperreview.FieldSourceKey)
+	}
+	if m.state != nil {
+		fields = append(fields, hcmperreview.FieldState)
+	}
+	if m.check_member_id != nil {
+		fields = append(fields, hcmperreview.FieldCheckMemberID)
+	}
+	if m.check_binding_id != nil {
+		fields = append(fields, hcmperreview.FieldCheckBindingID)
+	}
+	if m.check_actor_key != nil {
+		fields = append(fields, hcmperreview.FieldCheckActorKey)
+	}
+	if m.check_principal_key != nil {
+		fields = append(fields, hcmperreview.FieldCheckPrincipalKey)
+	}
+	if m.check_command_id != nil {
+		fields = append(fields, hcmperreview.FieldCheckCommandID)
+	}
+	if m.decided_at != nil {
+		fields = append(fields, hcmperreview.FieldDecidedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerReviewMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperreview.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmperreview.FieldTenantID:
+		return m.TenantID()
+	case hcmperreview.FieldBookID:
+		return m.BookID()
+	case hcmperreview.FieldVersion:
+		return m.Version()
+	case hcmperreview.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case hcmperreview.FieldMemberID:
+		return m.MemberID()
+	case hcmperreview.FieldBindingID:
+		return m.BindingID()
+	case hcmperreview.FieldActorKey:
+		return m.ActorKey()
+	case hcmperreview.FieldPrincipalKey:
+		return m.PrincipalKey()
+	case hcmperreview.FieldCommandID:
+		return m.CommandID()
+	case hcmperreview.FieldReasonRef:
+		return m.ReasonRef()
+	case hcmperreview.FieldRevisionID:
+		return m.RevisionID()
+	case hcmperreview.FieldKind:
+		return m.Kind()
+	case hcmperreview.FieldObjectKey:
+		return m.ObjectKey()
+	case hcmperreview.FieldCandidateID:
+		return m.CandidateID()
+	case hcmperreview.FieldMatchEpoch:
+		return m.MatchEpoch()
+	case hcmperreview.FieldSetDigest:
+		return m.SetDigest()
+	case hcmperreview.FieldPhotoState:
+		return m.PhotoState()
+	case hcmperreview.FieldProofID:
+		return m.ProofID()
+	case hcmperreview.FieldBasisDigest:
+		return m.BasisDigest()
+	case hcmperreview.FieldGeneration:
+		return m.Generation()
+	case hcmperreview.FieldVerdict:
+		return m.Verdict()
+	case hcmperreview.FieldSourceKey:
+		return m.SourceKey()
+	case hcmperreview.FieldState:
+		return m.State()
+	case hcmperreview.FieldCheckMemberID:
+		return m.CheckMemberID()
+	case hcmperreview.FieldCheckBindingID:
+		return m.CheckBindingID()
+	case hcmperreview.FieldCheckActorKey:
+		return m.CheckActorKey()
+	case hcmperreview.FieldCheckPrincipalKey:
+		return m.CheckPrincipalKey()
+	case hcmperreview.FieldCheckCommandID:
+		return m.CheckCommandID()
+	case hcmperreview.FieldDecidedAt:
+		return m.DecidedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerReviewMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmperreview.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmperreview.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmperreview.FieldBookID:
+		return m.OldBookID(ctx)
+	case hcmperreview.FieldVersion:
+		return m.OldVersion(ctx)
+	case hcmperreview.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case hcmperreview.FieldMemberID:
+		return m.OldMemberID(ctx)
+	case hcmperreview.FieldBindingID:
+		return m.OldBindingID(ctx)
+	case hcmperreview.FieldActorKey:
+		return m.OldActorKey(ctx)
+	case hcmperreview.FieldPrincipalKey:
+		return m.OldPrincipalKey(ctx)
+	case hcmperreview.FieldCommandID:
+		return m.OldCommandID(ctx)
+	case hcmperreview.FieldReasonRef:
+		return m.OldReasonRef(ctx)
+	case hcmperreview.FieldRevisionID:
+		return m.OldRevisionID(ctx)
+	case hcmperreview.FieldKind:
+		return m.OldKind(ctx)
+	case hcmperreview.FieldObjectKey:
+		return m.OldObjectKey(ctx)
+	case hcmperreview.FieldCandidateID:
+		return m.OldCandidateID(ctx)
+	case hcmperreview.FieldMatchEpoch:
+		return m.OldMatchEpoch(ctx)
+	case hcmperreview.FieldSetDigest:
+		return m.OldSetDigest(ctx)
+	case hcmperreview.FieldPhotoState:
+		return m.OldPhotoState(ctx)
+	case hcmperreview.FieldProofID:
+		return m.OldProofID(ctx)
+	case hcmperreview.FieldBasisDigest:
+		return m.OldBasisDigest(ctx)
+	case hcmperreview.FieldGeneration:
+		return m.OldGeneration(ctx)
+	case hcmperreview.FieldVerdict:
+		return m.OldVerdict(ctx)
+	case hcmperreview.FieldSourceKey:
+		return m.OldSourceKey(ctx)
+	case hcmperreview.FieldState:
+		return m.OldState(ctx)
+	case hcmperreview.FieldCheckMemberID:
+		return m.OldCheckMemberID(ctx)
+	case hcmperreview.FieldCheckBindingID:
+		return m.OldCheckBindingID(ctx)
+	case hcmperreview.FieldCheckActorKey:
+		return m.OldCheckActorKey(ctx)
+	case hcmperreview.FieldCheckPrincipalKey:
+		return m.OldCheckPrincipalKey(ctx)
+	case hcmperreview.FieldCheckCommandID:
+		return m.OldCheckCommandID(ctx)
+	case hcmperreview.FieldDecidedAt:
+		return m.OldDecidedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerReview field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerReviewMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmperreview.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmperreview.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmperreview.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookID(v)
+		return nil
+	case hcmperreview.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case hcmperreview.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case hcmperreview.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemberID(v)
+		return nil
+	case hcmperreview.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBindingID(v)
+		return nil
+	case hcmperreview.FieldActorKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActorKey(v)
+		return nil
+	case hcmperreview.FieldPrincipalKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPrincipalKey(v)
+		return nil
+	case hcmperreview.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCommandID(v)
+		return nil
+	case hcmperreview.FieldReasonRef:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReasonRef(v)
+		return nil
+	case hcmperreview.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevisionID(v)
+		return nil
+	case hcmperreview.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case hcmperreview.FieldObjectKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetObjectKey(v)
+		return nil
+	case hcmperreview.FieldCandidateID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCandidateID(v)
+		return nil
+	case hcmperreview.FieldMatchEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMatchEpoch(v)
+		return nil
+	case hcmperreview.FieldSetDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSetDigest(v)
+		return nil
+	case hcmperreview.FieldPhotoState:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPhotoState(v)
+		return nil
+	case hcmperreview.FieldProofID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProofID(v)
+		return nil
+	case hcmperreview.FieldBasisDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBasisDigest(v)
+		return nil
+	case hcmperreview.FieldGeneration:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGeneration(v)
+		return nil
+	case hcmperreview.FieldVerdict:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVerdict(v)
+		return nil
+	case hcmperreview.FieldSourceKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSourceKey(v)
+		return nil
+	case hcmperreview.FieldState:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetState(v)
+		return nil
+	case hcmperreview.FieldCheckMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckMemberID(v)
+		return nil
+	case hcmperreview.FieldCheckBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckBindingID(v)
+		return nil
+	case hcmperreview.FieldCheckActorKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckActorKey(v)
+		return nil
+	case hcmperreview.FieldCheckPrincipalKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckPrincipalKey(v)
+		return nil
+	case hcmperreview.FieldCheckCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckCommandID(v)
+		return nil
+	case hcmperreview.FieldDecidedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDecidedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerReview field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerReviewMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmperreview.FieldTenantID)
+	}
+	if m.addbook_id != nil {
+		fields = append(fields, hcmperreview.FieldBookID)
+	}
+	if m.addversion != nil {
+		fields = append(fields, hcmperreview.FieldVersion)
+	}
+	if m.addmember_id != nil {
+		fields = append(fields, hcmperreview.FieldMemberID)
+	}
+	if m.addbinding_id != nil {
+		fields = append(fields, hcmperreview.FieldBindingID)
+	}
+	if m.addcommand_id != nil {
+		fields = append(fields, hcmperreview.FieldCommandID)
+	}
+	if m.addreason_ref != nil {
+		fields = append(fields, hcmperreview.FieldReasonRef)
+	}
+	if m.addrevision_id != nil {
+		fields = append(fields, hcmperreview.FieldRevisionID)
+	}
+	if m.addcandidate_id != nil {
+		fields = append(fields, hcmperreview.FieldCandidateID)
+	}
+	if m.addmatch_epoch != nil {
+		fields = append(fields, hcmperreview.FieldMatchEpoch)
+	}
+	if m.addproof_id != nil {
+		fields = append(fields, hcmperreview.FieldProofID)
+	}
+	if m.addgeneration != nil {
+		fields = append(fields, hcmperreview.FieldGeneration)
+	}
+	if m.addcheck_member_id != nil {
+		fields = append(fields, hcmperreview.FieldCheckMemberID)
+	}
+	if m.addcheck_binding_id != nil {
+		fields = append(fields, hcmperreview.FieldCheckBindingID)
+	}
+	if m.addcheck_command_id != nil {
+		fields = append(fields, hcmperreview.FieldCheckCommandID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerReviewMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmperreview.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmperreview.FieldBookID:
+		return m.AddedBookID()
+	case hcmperreview.FieldVersion:
+		return m.AddedVersion()
+	case hcmperreview.FieldMemberID:
+		return m.AddedMemberID()
+	case hcmperreview.FieldBindingID:
+		return m.AddedBindingID()
+	case hcmperreview.FieldCommandID:
+		return m.AddedCommandID()
+	case hcmperreview.FieldReasonRef:
+		return m.AddedReasonRef()
+	case hcmperreview.FieldRevisionID:
+		return m.AddedRevisionID()
+	case hcmperreview.FieldCandidateID:
+		return m.AddedCandidateID()
+	case hcmperreview.FieldMatchEpoch:
+		return m.AddedMatchEpoch()
+	case hcmperreview.FieldProofID:
+		return m.AddedProofID()
+	case hcmperreview.FieldGeneration:
+		return m.AddedGeneration()
+	case hcmperreview.FieldCheckMemberID:
+		return m.AddedCheckMemberID()
+	case hcmperreview.FieldCheckBindingID:
+		return m.AddedCheckBindingID()
+	case hcmperreview.FieldCheckCommandID:
+		return m.AddedCheckCommandID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerReviewMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmperreview.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmperreview.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookID(v)
+		return nil
+	case hcmperreview.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	case hcmperreview.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMemberID(v)
+		return nil
+	case hcmperreview.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBindingID(v)
+		return nil
+	case hcmperreview.FieldCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCommandID(v)
+		return nil
+	case hcmperreview.FieldReasonRef:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReasonRef(v)
+		return nil
+	case hcmperreview.FieldRevisionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevisionID(v)
+		return nil
+	case hcmperreview.FieldCandidateID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCandidateID(v)
+		return nil
+	case hcmperreview.FieldMatchEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMatchEpoch(v)
+		return nil
+	case hcmperreview.FieldProofID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddProofID(v)
+		return nil
+	case hcmperreview.FieldGeneration:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddGeneration(v)
+		return nil
+	case hcmperreview.FieldCheckMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCheckMemberID(v)
+		return nil
+	case hcmperreview.FieldCheckBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCheckBindingID(v)
+		return nil
+	case hcmperreview.FieldCheckCommandID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCheckCommandID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerReview numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerReviewMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmperreview.FieldPrincipalKey) {
+		fields = append(fields, hcmperreview.FieldPrincipalKey)
+	}
+	if m.FieldCleared(hcmperreview.FieldReasonRef) {
+		fields = append(fields, hcmperreview.FieldReasonRef)
+	}
+	if m.FieldCleared(hcmperreview.FieldCandidateID) {
+		fields = append(fields, hcmperreview.FieldCandidateID)
+	}
+	if m.FieldCleared(hcmperreview.FieldMatchEpoch) {
+		fields = append(fields, hcmperreview.FieldMatchEpoch)
+	}
+	if m.FieldCleared(hcmperreview.FieldSetDigest) {
+		fields = append(fields, hcmperreview.FieldSetDigest)
+	}
+	if m.FieldCleared(hcmperreview.FieldPhotoState) {
+		fields = append(fields, hcmperreview.FieldPhotoState)
+	}
+	if m.FieldCleared(hcmperreview.FieldProofID) {
+		fields = append(fields, hcmperreview.FieldProofID)
+	}
+	if m.FieldCleared(hcmperreview.FieldVerdict) {
+		fields = append(fields, hcmperreview.FieldVerdict)
+	}
+	if m.FieldCleared(hcmperreview.FieldSourceKey) {
+		fields = append(fields, hcmperreview.FieldSourceKey)
+	}
+	if m.FieldCleared(hcmperreview.FieldCheckMemberID) {
+		fields = append(fields, hcmperreview.FieldCheckMemberID)
+	}
+	if m.FieldCleared(hcmperreview.FieldCheckBindingID) {
+		fields = append(fields, hcmperreview.FieldCheckBindingID)
+	}
+	if m.FieldCleared(hcmperreview.FieldCheckActorKey) {
+		fields = append(fields, hcmperreview.FieldCheckActorKey)
+	}
+	if m.FieldCleared(hcmperreview.FieldCheckPrincipalKey) {
+		fields = append(fields, hcmperreview.FieldCheckPrincipalKey)
+	}
+	if m.FieldCleared(hcmperreview.FieldCheckCommandID) {
+		fields = append(fields, hcmperreview.FieldCheckCommandID)
+	}
+	if m.FieldCleared(hcmperreview.FieldDecidedAt) {
+		fields = append(fields, hcmperreview.FieldDecidedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerReviewMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerReviewMutation) ClearField(name string) error {
+	switch name {
+	case hcmperreview.FieldPrincipalKey:
+		m.ClearPrincipalKey()
+		return nil
+	case hcmperreview.FieldReasonRef:
+		m.ClearReasonRef()
+		return nil
+	case hcmperreview.FieldCandidateID:
+		m.ClearCandidateID()
+		return nil
+	case hcmperreview.FieldMatchEpoch:
+		m.ClearMatchEpoch()
+		return nil
+	case hcmperreview.FieldSetDigest:
+		m.ClearSetDigest()
+		return nil
+	case hcmperreview.FieldPhotoState:
+		m.ClearPhotoState()
+		return nil
+	case hcmperreview.FieldProofID:
+		m.ClearProofID()
+		return nil
+	case hcmperreview.FieldVerdict:
+		m.ClearVerdict()
+		return nil
+	case hcmperreview.FieldSourceKey:
+		m.ClearSourceKey()
+		return nil
+	case hcmperreview.FieldCheckMemberID:
+		m.ClearCheckMemberID()
+		return nil
+	case hcmperreview.FieldCheckBindingID:
+		m.ClearCheckBindingID()
+		return nil
+	case hcmperreview.FieldCheckActorKey:
+		m.ClearCheckActorKey()
+		return nil
+	case hcmperreview.FieldCheckPrincipalKey:
+		m.ClearCheckPrincipalKey()
+		return nil
+	case hcmperreview.FieldCheckCommandID:
+		m.ClearCheckCommandID()
+		return nil
+	case hcmperreview.FieldDecidedAt:
+		m.ClearDecidedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerReview nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerReviewMutation) ResetField(name string) error {
+	switch name {
+	case hcmperreview.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmperreview.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmperreview.FieldBookID:
+		m.ResetBookID()
+		return nil
+	case hcmperreview.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case hcmperreview.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case hcmperreview.FieldMemberID:
+		m.ResetMemberID()
+		return nil
+	case hcmperreview.FieldBindingID:
+		m.ResetBindingID()
+		return nil
+	case hcmperreview.FieldActorKey:
+		m.ResetActorKey()
+		return nil
+	case hcmperreview.FieldPrincipalKey:
+		m.ResetPrincipalKey()
+		return nil
+	case hcmperreview.FieldCommandID:
+		m.ResetCommandID()
+		return nil
+	case hcmperreview.FieldReasonRef:
+		m.ResetReasonRef()
+		return nil
+	case hcmperreview.FieldRevisionID:
+		m.ResetRevisionID()
+		return nil
+	case hcmperreview.FieldKind:
+		m.ResetKind()
+		return nil
+	case hcmperreview.FieldObjectKey:
+		m.ResetObjectKey()
+		return nil
+	case hcmperreview.FieldCandidateID:
+		m.ResetCandidateID()
+		return nil
+	case hcmperreview.FieldMatchEpoch:
+		m.ResetMatchEpoch()
+		return nil
+	case hcmperreview.FieldSetDigest:
+		m.ResetSetDigest()
+		return nil
+	case hcmperreview.FieldPhotoState:
+		m.ResetPhotoState()
+		return nil
+	case hcmperreview.FieldProofID:
+		m.ResetProofID()
+		return nil
+	case hcmperreview.FieldBasisDigest:
+		m.ResetBasisDigest()
+		return nil
+	case hcmperreview.FieldGeneration:
+		m.ResetGeneration()
+		return nil
+	case hcmperreview.FieldVerdict:
+		m.ResetVerdict()
+		return nil
+	case hcmperreview.FieldSourceKey:
+		m.ResetSourceKey()
+		return nil
+	case hcmperreview.FieldState:
+		m.ResetState()
+		return nil
+	case hcmperreview.FieldCheckMemberID:
+		m.ResetCheckMemberID()
+		return nil
+	case hcmperreview.FieldCheckBindingID:
+		m.ResetCheckBindingID()
+		return nil
+	case hcmperreview.FieldCheckActorKey:
+		m.ResetCheckActorKey()
+		return nil
+	case hcmperreview.FieldCheckPrincipalKey:
+		m.ResetCheckPrincipalKey()
+		return nil
+	case hcmperreview.FieldCheckCommandID:
+		m.ResetCheckCommandID()
+		return nil
+	case hcmperreview.FieldDecidedAt:
+		m.ResetDecidedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerReview field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerReviewMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerReviewMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerReviewMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerReviewMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerReviewMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerReviewMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerReviewMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerReview unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerReviewMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerReview edge %s", name)
 }
 
 // HcmPerSeatMutation represents an operation that mutates the HcmPerSeat nodes in the graph.
@@ -49142,6 +62996,1442 @@ func (m *HcmPerSliceMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *HcmPerSliceMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmPerSlice edge %s", name)
+}
+
+// HcmPerTaskPoolMutation represents an operation that mutates the HcmPerTaskPool nodes in the graph.
+type HcmPerTaskPoolMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *int64
+	created_at    *time.Time
+	tenant_id     *int64
+	addtenant_id  *int64
+	book_id       *int64
+	addbook_id    *int64
+	version       *int64
+	addversion    *int64
+	updated_at    *time.Time
+	task_id       *int64
+	addtask_id    *int64
+	review_id     *int64
+	addreview_id  *int64
+	generation    *int32
+	addgeneration *int32
+	member_id     *int64
+	addmember_id  *int64
+	binding_id    *int64
+	addbinding_id *int64
+	actor_key     *string
+	principal_key *string
+	source_key    *string
+	basis_digest  *string
+	closed_at     *time.Time
+	clearedFields map[string]struct{}
+	done          bool
+	oldValue      func(context.Context) (*HcmPerTaskPool, error)
+	predicates    []predicate.HcmPerTaskPool
+}
+
+var _ ent.Mutation = (*HcmPerTaskPoolMutation)(nil)
+
+// hcmpertaskpoolOption allows management of the mutation configuration using functional options.
+type hcmpertaskpoolOption func(*HcmPerTaskPoolMutation)
+
+// newHcmPerTaskPoolMutation creates new mutation for the HcmPerTaskPool entity.
+func newHcmPerTaskPoolMutation(c config, op Op, opts ...hcmpertaskpoolOption) *HcmPerTaskPoolMutation {
+	m := &HcmPerTaskPoolMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmPerTaskPool,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmPerTaskPoolID sets the ID field of the mutation.
+func withHcmPerTaskPoolID(id int64) hcmpertaskpoolOption {
+	return func(m *HcmPerTaskPoolMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmPerTaskPool
+		)
+		m.oldValue = func(ctx context.Context) (*HcmPerTaskPool, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmPerTaskPool.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmPerTaskPool sets the old HcmPerTaskPool of the mutation.
+func withHcmPerTaskPool(node *HcmPerTaskPool) hcmpertaskpoolOption {
+	return func(m *HcmPerTaskPoolMutation) {
+		m.oldValue = func(context.Context) (*HcmPerTaskPool, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmPerTaskPoolMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmPerTaskPoolMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmPerTaskPool entities.
+func (m *HcmPerTaskPoolMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmPerTaskPoolMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmPerTaskPoolMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmPerTaskPool.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmPerTaskPoolMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmPerTaskPoolMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmPerTaskPoolMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmPerTaskPoolMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmPerTaskPoolMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmPerTaskPoolMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmPerTaskPoolMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetBookID sets the "book_id" field.
+func (m *HcmPerTaskPoolMutation) SetBookID(i int64) {
+	m.book_id = &i
+	m.addbook_id = nil
+}
+
+// BookID returns the value of the "book_id" field in the mutation.
+func (m *HcmPerTaskPoolMutation) BookID() (r int64, exists bool) {
+	v := m.book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookID returns the old "book_id" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldBookID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookID: %w", err)
+	}
+	return oldValue.BookID, nil
+}
+
+// AddBookID adds i to the "book_id" field.
+func (m *HcmPerTaskPoolMutation) AddBookID(i int64) {
+	if m.addbook_id != nil {
+		*m.addbook_id += i
+	} else {
+		m.addbook_id = &i
+	}
+}
+
+// AddedBookID returns the value that was added to the "book_id" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedBookID() (r int64, exists bool) {
+	v := m.addbook_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBookID resets all changes to the "book_id" field.
+func (m *HcmPerTaskPoolMutation) ResetBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *HcmPerTaskPoolMutation) SetVersion(i int64) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *HcmPerTaskPoolMutation) Version() (r int64, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldVersion(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *HcmPerTaskPoolMutation) AddVersion(i int64) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedVersion() (r int64, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *HcmPerTaskPoolMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *HcmPerTaskPoolMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *HcmPerTaskPoolMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *HcmPerTaskPoolMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTaskID sets the "task_id" field.
+func (m *HcmPerTaskPoolMutation) SetTaskID(i int64) {
+	m.task_id = &i
+	m.addtask_id = nil
+}
+
+// TaskID returns the value of the "task_id" field in the mutation.
+func (m *HcmPerTaskPoolMutation) TaskID() (r int64, exists bool) {
+	v := m.task_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTaskID returns the old "task_id" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldTaskID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTaskID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTaskID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTaskID: %w", err)
+	}
+	return oldValue.TaskID, nil
+}
+
+// AddTaskID adds i to the "task_id" field.
+func (m *HcmPerTaskPoolMutation) AddTaskID(i int64) {
+	if m.addtask_id != nil {
+		*m.addtask_id += i
+	} else {
+		m.addtask_id = &i
+	}
+}
+
+// AddedTaskID returns the value that was added to the "task_id" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedTaskID() (r int64, exists bool) {
+	v := m.addtask_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearTaskID clears the value of the "task_id" field.
+func (m *HcmPerTaskPoolMutation) ClearTaskID() {
+	m.task_id = nil
+	m.addtask_id = nil
+	m.clearedFields[hcmpertaskpool.FieldTaskID] = struct{}{}
+}
+
+// TaskIDCleared returns if the "task_id" field was cleared in this mutation.
+func (m *HcmPerTaskPoolMutation) TaskIDCleared() bool {
+	_, ok := m.clearedFields[hcmpertaskpool.FieldTaskID]
+	return ok
+}
+
+// ResetTaskID resets all changes to the "task_id" field.
+func (m *HcmPerTaskPoolMutation) ResetTaskID() {
+	m.task_id = nil
+	m.addtask_id = nil
+	delete(m.clearedFields, hcmpertaskpool.FieldTaskID)
+}
+
+// SetReviewID sets the "review_id" field.
+func (m *HcmPerTaskPoolMutation) SetReviewID(i int64) {
+	m.review_id = &i
+	m.addreview_id = nil
+}
+
+// ReviewID returns the value of the "review_id" field in the mutation.
+func (m *HcmPerTaskPoolMutation) ReviewID() (r int64, exists bool) {
+	v := m.review_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReviewID returns the old "review_id" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldReviewID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReviewID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReviewID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReviewID: %w", err)
+	}
+	return oldValue.ReviewID, nil
+}
+
+// AddReviewID adds i to the "review_id" field.
+func (m *HcmPerTaskPoolMutation) AddReviewID(i int64) {
+	if m.addreview_id != nil {
+		*m.addreview_id += i
+	} else {
+		m.addreview_id = &i
+	}
+}
+
+// AddedReviewID returns the value that was added to the "review_id" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedReviewID() (r int64, exists bool) {
+	v := m.addreview_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearReviewID clears the value of the "review_id" field.
+func (m *HcmPerTaskPoolMutation) ClearReviewID() {
+	m.review_id = nil
+	m.addreview_id = nil
+	m.clearedFields[hcmpertaskpool.FieldReviewID] = struct{}{}
+}
+
+// ReviewIDCleared returns if the "review_id" field was cleared in this mutation.
+func (m *HcmPerTaskPoolMutation) ReviewIDCleared() bool {
+	_, ok := m.clearedFields[hcmpertaskpool.FieldReviewID]
+	return ok
+}
+
+// ResetReviewID resets all changes to the "review_id" field.
+func (m *HcmPerTaskPoolMutation) ResetReviewID() {
+	m.review_id = nil
+	m.addreview_id = nil
+	delete(m.clearedFields, hcmpertaskpool.FieldReviewID)
+}
+
+// SetGeneration sets the "generation" field.
+func (m *HcmPerTaskPoolMutation) SetGeneration(i int32) {
+	m.generation = &i
+	m.addgeneration = nil
+}
+
+// Generation returns the value of the "generation" field in the mutation.
+func (m *HcmPerTaskPoolMutation) Generation() (r int32, exists bool) {
+	v := m.generation
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGeneration returns the old "generation" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldGeneration(ctx context.Context) (v int32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGeneration is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGeneration requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGeneration: %w", err)
+	}
+	return oldValue.Generation, nil
+}
+
+// AddGeneration adds i to the "generation" field.
+func (m *HcmPerTaskPoolMutation) AddGeneration(i int32) {
+	if m.addgeneration != nil {
+		*m.addgeneration += i
+	} else {
+		m.addgeneration = &i
+	}
+}
+
+// AddedGeneration returns the value that was added to the "generation" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedGeneration() (r int32, exists bool) {
+	v := m.addgeneration
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetGeneration resets all changes to the "generation" field.
+func (m *HcmPerTaskPoolMutation) ResetGeneration() {
+	m.generation = nil
+	m.addgeneration = nil
+}
+
+// SetMemberID sets the "member_id" field.
+func (m *HcmPerTaskPoolMutation) SetMemberID(i int64) {
+	m.member_id = &i
+	m.addmember_id = nil
+}
+
+// MemberID returns the value of the "member_id" field in the mutation.
+func (m *HcmPerTaskPoolMutation) MemberID() (r int64, exists bool) {
+	v := m.member_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemberID returns the old "member_id" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldMemberID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemberID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemberID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemberID: %w", err)
+	}
+	return oldValue.MemberID, nil
+}
+
+// AddMemberID adds i to the "member_id" field.
+func (m *HcmPerTaskPoolMutation) AddMemberID(i int64) {
+	if m.addmember_id != nil {
+		*m.addmember_id += i
+	} else {
+		m.addmember_id = &i
+	}
+}
+
+// AddedMemberID returns the value that was added to the "member_id" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedMemberID() (r int64, exists bool) {
+	v := m.addmember_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMemberID resets all changes to the "member_id" field.
+func (m *HcmPerTaskPoolMutation) ResetMemberID() {
+	m.member_id = nil
+	m.addmember_id = nil
+}
+
+// SetBindingID sets the "binding_id" field.
+func (m *HcmPerTaskPoolMutation) SetBindingID(i int64) {
+	m.binding_id = &i
+	m.addbinding_id = nil
+}
+
+// BindingID returns the value of the "binding_id" field in the mutation.
+func (m *HcmPerTaskPoolMutation) BindingID() (r int64, exists bool) {
+	v := m.binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBindingID returns the old "binding_id" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldBindingID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBindingID: %w", err)
+	}
+	return oldValue.BindingID, nil
+}
+
+// AddBindingID adds i to the "binding_id" field.
+func (m *HcmPerTaskPoolMutation) AddBindingID(i int64) {
+	if m.addbinding_id != nil {
+		*m.addbinding_id += i
+	} else {
+		m.addbinding_id = &i
+	}
+}
+
+// AddedBindingID returns the value that was added to the "binding_id" field in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedBindingID() (r int64, exists bool) {
+	v := m.addbinding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBindingID resets all changes to the "binding_id" field.
+func (m *HcmPerTaskPoolMutation) ResetBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+}
+
+// SetActorKey sets the "actor_key" field.
+func (m *HcmPerTaskPoolMutation) SetActorKey(s string) {
+	m.actor_key = &s
+}
+
+// ActorKey returns the value of the "actor_key" field in the mutation.
+func (m *HcmPerTaskPoolMutation) ActorKey() (r string, exists bool) {
+	v := m.actor_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActorKey returns the old "actor_key" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldActorKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActorKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActorKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActorKey: %w", err)
+	}
+	return oldValue.ActorKey, nil
+}
+
+// ResetActorKey resets all changes to the "actor_key" field.
+func (m *HcmPerTaskPoolMutation) ResetActorKey() {
+	m.actor_key = nil
+}
+
+// SetPrincipalKey sets the "principal_key" field.
+func (m *HcmPerTaskPoolMutation) SetPrincipalKey(s string) {
+	m.principal_key = &s
+}
+
+// PrincipalKey returns the value of the "principal_key" field in the mutation.
+func (m *HcmPerTaskPoolMutation) PrincipalKey() (r string, exists bool) {
+	v := m.principal_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPrincipalKey returns the old "principal_key" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldPrincipalKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPrincipalKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPrincipalKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPrincipalKey: %w", err)
+	}
+	return oldValue.PrincipalKey, nil
+}
+
+// ClearPrincipalKey clears the value of the "principal_key" field.
+func (m *HcmPerTaskPoolMutation) ClearPrincipalKey() {
+	m.principal_key = nil
+	m.clearedFields[hcmpertaskpool.FieldPrincipalKey] = struct{}{}
+}
+
+// PrincipalKeyCleared returns if the "principal_key" field was cleared in this mutation.
+func (m *HcmPerTaskPoolMutation) PrincipalKeyCleared() bool {
+	_, ok := m.clearedFields[hcmpertaskpool.FieldPrincipalKey]
+	return ok
+}
+
+// ResetPrincipalKey resets all changes to the "principal_key" field.
+func (m *HcmPerTaskPoolMutation) ResetPrincipalKey() {
+	m.principal_key = nil
+	delete(m.clearedFields, hcmpertaskpool.FieldPrincipalKey)
+}
+
+// SetSourceKey sets the "source_key" field.
+func (m *HcmPerTaskPoolMutation) SetSourceKey(s string) {
+	m.source_key = &s
+}
+
+// SourceKey returns the value of the "source_key" field in the mutation.
+func (m *HcmPerTaskPoolMutation) SourceKey() (r string, exists bool) {
+	v := m.source_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSourceKey returns the old "source_key" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldSourceKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSourceKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSourceKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSourceKey: %w", err)
+	}
+	return oldValue.SourceKey, nil
+}
+
+// ResetSourceKey resets all changes to the "source_key" field.
+func (m *HcmPerTaskPoolMutation) ResetSourceKey() {
+	m.source_key = nil
+}
+
+// SetBasisDigest sets the "basis_digest" field.
+func (m *HcmPerTaskPoolMutation) SetBasisDigest(s string) {
+	m.basis_digest = &s
+}
+
+// BasisDigest returns the value of the "basis_digest" field in the mutation.
+func (m *HcmPerTaskPoolMutation) BasisDigest() (r string, exists bool) {
+	v := m.basis_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBasisDigest returns the old "basis_digest" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldBasisDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBasisDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBasisDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBasisDigest: %w", err)
+	}
+	return oldValue.BasisDigest, nil
+}
+
+// ResetBasisDigest resets all changes to the "basis_digest" field.
+func (m *HcmPerTaskPoolMutation) ResetBasisDigest() {
+	m.basis_digest = nil
+}
+
+// SetClosedAt sets the "closed_at" field.
+func (m *HcmPerTaskPoolMutation) SetClosedAt(t time.Time) {
+	m.closed_at = &t
+}
+
+// ClosedAt returns the value of the "closed_at" field in the mutation.
+func (m *HcmPerTaskPoolMutation) ClosedAt() (r time.Time, exists bool) {
+	v := m.closed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClosedAt returns the old "closed_at" field's value of the HcmPerTaskPool entity.
+// If the HcmPerTaskPool object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmPerTaskPoolMutation) OldClosedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClosedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClosedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClosedAt: %w", err)
+	}
+	return oldValue.ClosedAt, nil
+}
+
+// ClearClosedAt clears the value of the "closed_at" field.
+func (m *HcmPerTaskPoolMutation) ClearClosedAt() {
+	m.closed_at = nil
+	m.clearedFields[hcmpertaskpool.FieldClosedAt] = struct{}{}
+}
+
+// ClosedAtCleared returns if the "closed_at" field was cleared in this mutation.
+func (m *HcmPerTaskPoolMutation) ClosedAtCleared() bool {
+	_, ok := m.clearedFields[hcmpertaskpool.FieldClosedAt]
+	return ok
+}
+
+// ResetClosedAt resets all changes to the "closed_at" field.
+func (m *HcmPerTaskPoolMutation) ResetClosedAt() {
+	m.closed_at = nil
+	delete(m.clearedFields, hcmpertaskpool.FieldClosedAt)
+}
+
+// Where appends a list predicates to the HcmPerTaskPoolMutation builder.
+func (m *HcmPerTaskPoolMutation) Where(ps ...predicate.HcmPerTaskPool) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmPerTaskPoolMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmPerTaskPoolMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmPerTaskPool, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmPerTaskPoolMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmPerTaskPoolMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmPerTaskPool).
+func (m *HcmPerTaskPoolMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmPerTaskPoolMutation) Fields() []string {
+	fields := make([]string, 0, 15)
+	if m.created_at != nil {
+		fields = append(fields, hcmpertaskpool.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldTenantID)
+	}
+	if m.book_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldBookID)
+	}
+	if m.version != nil {
+		fields = append(fields, hcmpertaskpool.FieldVersion)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, hcmpertaskpool.FieldUpdatedAt)
+	}
+	if m.task_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldTaskID)
+	}
+	if m.review_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldReviewID)
+	}
+	if m.generation != nil {
+		fields = append(fields, hcmpertaskpool.FieldGeneration)
+	}
+	if m.member_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldMemberID)
+	}
+	if m.binding_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldBindingID)
+	}
+	if m.actor_key != nil {
+		fields = append(fields, hcmpertaskpool.FieldActorKey)
+	}
+	if m.principal_key != nil {
+		fields = append(fields, hcmpertaskpool.FieldPrincipalKey)
+	}
+	if m.source_key != nil {
+		fields = append(fields, hcmpertaskpool.FieldSourceKey)
+	}
+	if m.basis_digest != nil {
+		fields = append(fields, hcmpertaskpool.FieldBasisDigest)
+	}
+	if m.closed_at != nil {
+		fields = append(fields, hcmpertaskpool.FieldClosedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmPerTaskPoolMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmpertaskpool.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmpertaskpool.FieldTenantID:
+		return m.TenantID()
+	case hcmpertaskpool.FieldBookID:
+		return m.BookID()
+	case hcmpertaskpool.FieldVersion:
+		return m.Version()
+	case hcmpertaskpool.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case hcmpertaskpool.FieldTaskID:
+		return m.TaskID()
+	case hcmpertaskpool.FieldReviewID:
+		return m.ReviewID()
+	case hcmpertaskpool.FieldGeneration:
+		return m.Generation()
+	case hcmpertaskpool.FieldMemberID:
+		return m.MemberID()
+	case hcmpertaskpool.FieldBindingID:
+		return m.BindingID()
+	case hcmpertaskpool.FieldActorKey:
+		return m.ActorKey()
+	case hcmpertaskpool.FieldPrincipalKey:
+		return m.PrincipalKey()
+	case hcmpertaskpool.FieldSourceKey:
+		return m.SourceKey()
+	case hcmpertaskpool.FieldBasisDigest:
+		return m.BasisDigest()
+	case hcmpertaskpool.FieldClosedAt:
+		return m.ClosedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmPerTaskPoolMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmpertaskpool.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmpertaskpool.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmpertaskpool.FieldBookID:
+		return m.OldBookID(ctx)
+	case hcmpertaskpool.FieldVersion:
+		return m.OldVersion(ctx)
+	case hcmpertaskpool.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case hcmpertaskpool.FieldTaskID:
+		return m.OldTaskID(ctx)
+	case hcmpertaskpool.FieldReviewID:
+		return m.OldReviewID(ctx)
+	case hcmpertaskpool.FieldGeneration:
+		return m.OldGeneration(ctx)
+	case hcmpertaskpool.FieldMemberID:
+		return m.OldMemberID(ctx)
+	case hcmpertaskpool.FieldBindingID:
+		return m.OldBindingID(ctx)
+	case hcmpertaskpool.FieldActorKey:
+		return m.OldActorKey(ctx)
+	case hcmpertaskpool.FieldPrincipalKey:
+		return m.OldPrincipalKey(ctx)
+	case hcmpertaskpool.FieldSourceKey:
+		return m.OldSourceKey(ctx)
+	case hcmpertaskpool.FieldBasisDigest:
+		return m.OldBasisDigest(ctx)
+	case hcmpertaskpool.FieldClosedAt:
+		return m.OldClosedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmPerTaskPool field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerTaskPoolMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmpertaskpool.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmpertaskpool.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmpertaskpool.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookID(v)
+		return nil
+	case hcmpertaskpool.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case hcmpertaskpool.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case hcmpertaskpool.FieldTaskID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTaskID(v)
+		return nil
+	case hcmpertaskpool.FieldReviewID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReviewID(v)
+		return nil
+	case hcmpertaskpool.FieldGeneration:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGeneration(v)
+		return nil
+	case hcmpertaskpool.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemberID(v)
+		return nil
+	case hcmpertaskpool.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBindingID(v)
+		return nil
+	case hcmpertaskpool.FieldActorKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActorKey(v)
+		return nil
+	case hcmpertaskpool.FieldPrincipalKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPrincipalKey(v)
+		return nil
+	case hcmpertaskpool.FieldSourceKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSourceKey(v)
+		return nil
+	case hcmpertaskpool.FieldBasisDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBasisDigest(v)
+		return nil
+	case hcmpertaskpool.FieldClosedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClosedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerTaskPool field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmPerTaskPoolMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldTenantID)
+	}
+	if m.addbook_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldBookID)
+	}
+	if m.addversion != nil {
+		fields = append(fields, hcmpertaskpool.FieldVersion)
+	}
+	if m.addtask_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldTaskID)
+	}
+	if m.addreview_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldReviewID)
+	}
+	if m.addgeneration != nil {
+		fields = append(fields, hcmpertaskpool.FieldGeneration)
+	}
+	if m.addmember_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldMemberID)
+	}
+	if m.addbinding_id != nil {
+		fields = append(fields, hcmpertaskpool.FieldBindingID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmPerTaskPoolMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmpertaskpool.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmpertaskpool.FieldBookID:
+		return m.AddedBookID()
+	case hcmpertaskpool.FieldVersion:
+		return m.AddedVersion()
+	case hcmpertaskpool.FieldTaskID:
+		return m.AddedTaskID()
+	case hcmpertaskpool.FieldReviewID:
+		return m.AddedReviewID()
+	case hcmpertaskpool.FieldGeneration:
+		return m.AddedGeneration()
+	case hcmpertaskpool.FieldMemberID:
+		return m.AddedMemberID()
+	case hcmpertaskpool.FieldBindingID:
+		return m.AddedBindingID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmPerTaskPoolMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmpertaskpool.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmpertaskpool.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookID(v)
+		return nil
+	case hcmpertaskpool.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	case hcmpertaskpool.FieldTaskID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTaskID(v)
+		return nil
+	case hcmpertaskpool.FieldReviewID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReviewID(v)
+		return nil
+	case hcmpertaskpool.FieldGeneration:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddGeneration(v)
+		return nil
+	case hcmpertaskpool.FieldMemberID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMemberID(v)
+		return nil
+	case hcmpertaskpool.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBindingID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerTaskPool numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmPerTaskPoolMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmpertaskpool.FieldTaskID) {
+		fields = append(fields, hcmpertaskpool.FieldTaskID)
+	}
+	if m.FieldCleared(hcmpertaskpool.FieldReviewID) {
+		fields = append(fields, hcmpertaskpool.FieldReviewID)
+	}
+	if m.FieldCleared(hcmpertaskpool.FieldPrincipalKey) {
+		fields = append(fields, hcmpertaskpool.FieldPrincipalKey)
+	}
+	if m.FieldCleared(hcmpertaskpool.FieldClosedAt) {
+		fields = append(fields, hcmpertaskpool.FieldClosedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmPerTaskPoolMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmPerTaskPoolMutation) ClearField(name string) error {
+	switch name {
+	case hcmpertaskpool.FieldTaskID:
+		m.ClearTaskID()
+		return nil
+	case hcmpertaskpool.FieldReviewID:
+		m.ClearReviewID()
+		return nil
+	case hcmpertaskpool.FieldPrincipalKey:
+		m.ClearPrincipalKey()
+		return nil
+	case hcmpertaskpool.FieldClosedAt:
+		m.ClearClosedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerTaskPool nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmPerTaskPoolMutation) ResetField(name string) error {
+	switch name {
+	case hcmpertaskpool.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmpertaskpool.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmpertaskpool.FieldBookID:
+		m.ResetBookID()
+		return nil
+	case hcmpertaskpool.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case hcmpertaskpool.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case hcmpertaskpool.FieldTaskID:
+		m.ResetTaskID()
+		return nil
+	case hcmpertaskpool.FieldReviewID:
+		m.ResetReviewID()
+		return nil
+	case hcmpertaskpool.FieldGeneration:
+		m.ResetGeneration()
+		return nil
+	case hcmpertaskpool.FieldMemberID:
+		m.ResetMemberID()
+		return nil
+	case hcmpertaskpool.FieldBindingID:
+		m.ResetBindingID()
+		return nil
+	case hcmpertaskpool.FieldActorKey:
+		m.ResetActorKey()
+		return nil
+	case hcmpertaskpool.FieldPrincipalKey:
+		m.ResetPrincipalKey()
+		return nil
+	case hcmpertaskpool.FieldSourceKey:
+		m.ResetSourceKey()
+		return nil
+	case hcmpertaskpool.FieldBasisDigest:
+		m.ResetBasisDigest()
+		return nil
+	case hcmpertaskpool.FieldClosedAt:
+		m.ResetClosedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmPerTaskPool field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmPerTaskPoolMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmPerTaskPoolMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmPerTaskPoolMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmPerTaskPoolMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmPerTaskPoolMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmPerTaskPoolMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerTaskPool unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmPerTaskPoolMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmPerTaskPool edge %s", name)
 }
 
 // HcmPerTermMutation represents an operation that mutates the HcmPerTerm nodes in the graph.
@@ -55336,6 +70626,7 @@ type HcmTaskMutation struct {
 	addhandled_by          *int64
 	handled_at             *time.Time
 	reason                 *string
+	pool_mode              *bool
 	clearedFields          map[string]struct{}
 	done                   bool
 	oldValue               func(context.Context) (*HcmTask, error)
@@ -56544,6 +71835,42 @@ func (m *HcmTaskMutation) ResetReason() {
 	delete(m.clearedFields, hcmtask.FieldReason)
 }
 
+// SetPoolMode sets the "pool_mode" field.
+func (m *HcmTaskMutation) SetPoolMode(b bool) {
+	m.pool_mode = &b
+}
+
+// PoolMode returns the value of the "pool_mode" field in the mutation.
+func (m *HcmTaskMutation) PoolMode() (r bool, exists bool) {
+	v := m.pool_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPoolMode returns the old "pool_mode" field's value of the HcmTask entity.
+// If the HcmTask object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmTaskMutation) OldPoolMode(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPoolMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPoolMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPoolMode: %w", err)
+	}
+	return oldValue.PoolMode, nil
+}
+
+// ResetPoolMode resets all changes to the "pool_mode" field.
+func (m *HcmTaskMutation) ResetPoolMode() {
+	m.pool_mode = nil
+}
+
 // Where appends a list predicates to the HcmTaskMutation builder.
 func (m *HcmTaskMutation) Where(ps ...predicate.HcmTask) {
 	m.predicates = append(m.predicates, ps...)
@@ -56578,7 +71905,7 @@ func (m *HcmTaskMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *HcmTaskMutation) Fields() []string {
-	fields := make([]string, 0, 20)
+	fields := make([]string, 0, 21)
 	if m.created_at != nil {
 		fields = append(fields, hcmtask.FieldCreatedAt)
 	}
@@ -56639,6 +71966,9 @@ func (m *HcmTaskMutation) Fields() []string {
 	if m.reason != nil {
 		fields = append(fields, hcmtask.FieldReason)
 	}
+	if m.pool_mode != nil {
+		fields = append(fields, hcmtask.FieldPoolMode)
+	}
 	return fields
 }
 
@@ -56687,6 +72017,8 @@ func (m *HcmTaskMutation) Field(name string) (ent.Value, bool) {
 		return m.HandledAt()
 	case hcmtask.FieldReason:
 		return m.Reason()
+	case hcmtask.FieldPoolMode:
+		return m.PoolMode()
 	}
 	return nil, false
 }
@@ -56736,6 +72068,8 @@ func (m *HcmTaskMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldHandledAt(ctx)
 	case hcmtask.FieldReason:
 		return m.OldReason(ctx)
+	case hcmtask.FieldPoolMode:
+		return m.OldPoolMode(ctx)
 	}
 	return nil, fmt.Errorf("unknown HcmTask field %s", name)
 }
@@ -56884,6 +72218,13 @@ func (m *HcmTaskMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetReason(v)
+		return nil
+	case hcmtask.FieldPoolMode:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPoolMode(v)
 		return nil
 	}
 	return fmt.Errorf("unknown HcmTask field %s", name)
@@ -57197,6 +72538,9 @@ func (m *HcmTaskMutation) ResetField(name string) error {
 		return nil
 	case hcmtask.FieldReason:
 		m.ResetReason()
+		return nil
+	case hcmtask.FieldPoolMode:
+		m.ResetPoolMode()
 		return nil
 	}
 	return fmt.Errorf("unknown HcmTask field %s", name)
@@ -81655,6 +96999,10 @@ type UserCredentialMutation struct {
 	reset_token_hash          *string
 	reset_token_expires_at    *time.Time
 	reset_token_used_at       *time.Time
+	issue_no                  *int64
+	addissue_no               *int64
+	issue_epoch               *int64
+	addissue_epoch            *int64
 	clearedFields             map[string]struct{}
 	done                      bool
 	oldValue                  func(context.Context) (*UserCredential, error)
@@ -82787,6 +98135,146 @@ func (m *UserCredentialMutation) ResetResetTokenUsedAt() {
 	delete(m.clearedFields, usercredential.FieldResetTokenUsedAt)
 }
 
+// SetIssueNo sets the "issue_no" field.
+func (m *UserCredentialMutation) SetIssueNo(i int64) {
+	m.issue_no = &i
+	m.addissue_no = nil
+}
+
+// IssueNo returns the value of the "issue_no" field in the mutation.
+func (m *UserCredentialMutation) IssueNo() (r int64, exists bool) {
+	v := m.issue_no
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIssueNo returns the old "issue_no" field's value of the UserCredential entity.
+// If the UserCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserCredentialMutation) OldIssueNo(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIssueNo is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIssueNo requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIssueNo: %w", err)
+	}
+	return oldValue.IssueNo, nil
+}
+
+// AddIssueNo adds i to the "issue_no" field.
+func (m *UserCredentialMutation) AddIssueNo(i int64) {
+	if m.addissue_no != nil {
+		*m.addissue_no += i
+	} else {
+		m.addissue_no = &i
+	}
+}
+
+// AddedIssueNo returns the value that was added to the "issue_no" field in this mutation.
+func (m *UserCredentialMutation) AddedIssueNo() (r int64, exists bool) {
+	v := m.addissue_no
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearIssueNo clears the value of the "issue_no" field.
+func (m *UserCredentialMutation) ClearIssueNo() {
+	m.issue_no = nil
+	m.addissue_no = nil
+	m.clearedFields[usercredential.FieldIssueNo] = struct{}{}
+}
+
+// IssueNoCleared returns if the "issue_no" field was cleared in this mutation.
+func (m *UserCredentialMutation) IssueNoCleared() bool {
+	_, ok := m.clearedFields[usercredential.FieldIssueNo]
+	return ok
+}
+
+// ResetIssueNo resets all changes to the "issue_no" field.
+func (m *UserCredentialMutation) ResetIssueNo() {
+	m.issue_no = nil
+	m.addissue_no = nil
+	delete(m.clearedFields, usercredential.FieldIssueNo)
+}
+
+// SetIssueEpoch sets the "issue_epoch" field.
+func (m *UserCredentialMutation) SetIssueEpoch(i int64) {
+	m.issue_epoch = &i
+	m.addissue_epoch = nil
+}
+
+// IssueEpoch returns the value of the "issue_epoch" field in the mutation.
+func (m *UserCredentialMutation) IssueEpoch() (r int64, exists bool) {
+	v := m.issue_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIssueEpoch returns the old "issue_epoch" field's value of the UserCredential entity.
+// If the UserCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserCredentialMutation) OldIssueEpoch(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIssueEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIssueEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIssueEpoch: %w", err)
+	}
+	return oldValue.IssueEpoch, nil
+}
+
+// AddIssueEpoch adds i to the "issue_epoch" field.
+func (m *UserCredentialMutation) AddIssueEpoch(i int64) {
+	if m.addissue_epoch != nil {
+		*m.addissue_epoch += i
+	} else {
+		m.addissue_epoch = &i
+	}
+}
+
+// AddedIssueEpoch returns the value that was added to the "issue_epoch" field in this mutation.
+func (m *UserCredentialMutation) AddedIssueEpoch() (r int64, exists bool) {
+	v := m.addissue_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearIssueEpoch clears the value of the "issue_epoch" field.
+func (m *UserCredentialMutation) ClearIssueEpoch() {
+	m.issue_epoch = nil
+	m.addissue_epoch = nil
+	m.clearedFields[usercredential.FieldIssueEpoch] = struct{}{}
+}
+
+// IssueEpochCleared returns if the "issue_epoch" field was cleared in this mutation.
+func (m *UserCredentialMutation) IssueEpochCleared() bool {
+	_, ok := m.clearedFields[usercredential.FieldIssueEpoch]
+	return ok
+}
+
+// ResetIssueEpoch resets all changes to the "issue_epoch" field.
+func (m *UserCredentialMutation) ResetIssueEpoch() {
+	m.issue_epoch = nil
+	m.addissue_epoch = nil
+	delete(m.clearedFields, usercredential.FieldIssueEpoch)
+}
+
 // Where appends a list predicates to the UserCredentialMutation builder.
 func (m *UserCredentialMutation) Where(ps ...predicate.UserCredential) {
 	m.predicates = append(m.predicates, ps...)
@@ -82821,7 +98309,7 @@ func (m *UserCredentialMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserCredentialMutation) Fields() []string {
-	fields := make([]string, 0, 20)
+	fields := make([]string, 0, 22)
 	if m.created_at != nil {
 		fields = append(fields, usercredential.FieldCreatedAt)
 	}
@@ -82882,6 +98370,12 @@ func (m *UserCredentialMutation) Fields() []string {
 	if m.reset_token_used_at != nil {
 		fields = append(fields, usercredential.FieldResetTokenUsedAt)
 	}
+	if m.issue_no != nil {
+		fields = append(fields, usercredential.FieldIssueNo)
+	}
+	if m.issue_epoch != nil {
+		fields = append(fields, usercredential.FieldIssueEpoch)
+	}
 	return fields
 }
 
@@ -82930,6 +98424,10 @@ func (m *UserCredentialMutation) Field(name string) (ent.Value, bool) {
 		return m.ResetTokenExpiresAt()
 	case usercredential.FieldResetTokenUsedAt:
 		return m.ResetTokenUsedAt()
+	case usercredential.FieldIssueNo:
+		return m.IssueNo()
+	case usercredential.FieldIssueEpoch:
+		return m.IssueEpoch()
 	}
 	return nil, false
 }
@@ -82979,6 +98477,10 @@ func (m *UserCredentialMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldResetTokenExpiresAt(ctx)
 	case usercredential.FieldResetTokenUsedAt:
 		return m.OldResetTokenUsedAt(ctx)
+	case usercredential.FieldIssueNo:
+		return m.OldIssueNo(ctx)
+	case usercredential.FieldIssueEpoch:
+		return m.OldIssueEpoch(ctx)
 	}
 	return nil, fmt.Errorf("unknown UserCredential field %s", name)
 }
@@ -83128,6 +98630,20 @@ func (m *UserCredentialMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetResetTokenUsedAt(v)
 		return nil
+	case usercredential.FieldIssueNo:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIssueNo(v)
+		return nil
+	case usercredential.FieldIssueEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIssueEpoch(v)
+		return nil
 	}
 	return fmt.Errorf("unknown UserCredential field %s", name)
 }
@@ -83142,6 +98658,12 @@ func (m *UserCredentialMutation) AddedFields() []string {
 	if m.adduser_id != nil {
 		fields = append(fields, usercredential.FieldUserID)
 	}
+	if m.addissue_no != nil {
+		fields = append(fields, usercredential.FieldIssueNo)
+	}
+	if m.addissue_epoch != nil {
+		fields = append(fields, usercredential.FieldIssueEpoch)
+	}
 	return fields
 }
 
@@ -83154,6 +98676,10 @@ func (m *UserCredentialMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedTenantID()
 	case usercredential.FieldUserID:
 		return m.AddedUserID()
+	case usercredential.FieldIssueNo:
+		return m.AddedIssueNo()
+	case usercredential.FieldIssueEpoch:
+		return m.AddedIssueEpoch()
 	}
 	return nil, false
 }
@@ -83176,6 +98702,20 @@ func (m *UserCredentialMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddUserID(v)
+		return nil
+	case usercredential.FieldIssueNo:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIssueNo(v)
+		return nil
+	case usercredential.FieldIssueEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIssueEpoch(v)
 		return nil
 	}
 	return fmt.Errorf("unknown UserCredential numeric field %s", name)
@@ -83244,6 +98784,12 @@ func (m *UserCredentialMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(usercredential.FieldResetTokenUsedAt) {
 		fields = append(fields, usercredential.FieldResetTokenUsedAt)
+	}
+	if m.FieldCleared(usercredential.FieldIssueNo) {
+		fields = append(fields, usercredential.FieldIssueNo)
+	}
+	if m.FieldCleared(usercredential.FieldIssueEpoch) {
+		fields = append(fields, usercredential.FieldIssueEpoch)
 	}
 	return fields
 }
@@ -83319,6 +98865,12 @@ func (m *UserCredentialMutation) ClearField(name string) error {
 	case usercredential.FieldResetTokenUsedAt:
 		m.ClearResetTokenUsedAt()
 		return nil
+	case usercredential.FieldIssueNo:
+		m.ClearIssueNo()
+		return nil
+	case usercredential.FieldIssueEpoch:
+		m.ClearIssueEpoch()
+		return nil
 	}
 	return fmt.Errorf("unknown UserCredential nullable field %s", name)
 }
@@ -83386,6 +98938,12 @@ func (m *UserCredentialMutation) ResetField(name string) error {
 		return nil
 	case usercredential.FieldResetTokenUsedAt:
 		m.ResetResetTokenUsedAt()
+		return nil
+	case usercredential.FieldIssueNo:
+		m.ResetIssueNo()
+		return nil
+	case usercredential.FieldIssueEpoch:
+		m.ResetIssueEpoch()
 		return nil
 	}
 	return fmt.Errorf("unknown UserCredential field %s", name)

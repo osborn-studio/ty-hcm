@@ -3,6 +3,8 @@
 package ent
 
 import (
+	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	"strings"
@@ -24,7 +26,9 @@ type HcmAccountEpoch struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// 最近失效时刻
 	InvalidatedAt *time.Time `json:"invalidated_at,omitempty"`
-	selectValues  sql.SelectValues
+	// 账号停止来源历史
+	StopSources  jsontext.Value `json:"stop_sources,omitempty"`
+	selectValues sql.SelectValues
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -32,6 +36,8 @@ func (*HcmAccountEpoch) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case hcmaccountepoch.FieldStopSources:
+			values[i] = new([]byte)
 		case hcmaccountepoch.FieldID, hcmaccountepoch.FieldVersion:
 			values[i] = new(sql.NullInt64)
 		case hcmaccountepoch.FieldUpdatedAt, hcmaccountepoch.FieldInvalidatedAt:
@@ -75,6 +81,14 @@ func (_m *HcmAccountEpoch) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.InvalidatedAt = new(time.Time)
 				*_m.InvalidatedAt = value.Time
+			}
+		case hcmaccountepoch.FieldStopSources:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field stop_sources", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.StopSources); err != nil {
+					return fmt.Errorf("unmarshal field stop_sources: %w", err)
+				}
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -122,6 +136,9 @@ func (_m *HcmAccountEpoch) String() string {
 		builder.WriteString("invalidated_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("stop_sources=")
+	builder.WriteString(fmt.Sprintf("%v", _m.StopSources))
 	builder.WriteByte(')')
 	return builder.String()
 }

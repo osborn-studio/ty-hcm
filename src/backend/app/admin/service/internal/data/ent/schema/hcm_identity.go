@@ -2,7 +2,10 @@
 package schema
 
 import (
+	"encoding/json"
+
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -67,6 +70,9 @@ func (HcmAccountEpoch) Fields() []ent.Field {
 	cols = append(cols, hcmVersioned()...)
 	return append(cols,
 		field.Time("invalidated_at").Optional().Nillable().Comment("最近失效时刻"),
+		// 每次新增独立构造空数组，旧式 SQL 插入也使用相同数据库默认值。
+		field.JSON("stop_sources", json.RawMessage{}).Default(func() json.RawMessage { return json.RawMessage("[]") }).
+			Annotations(entsql.DefaultExpr("'[]'")).Comment("账号停止来源历史"),
 	)
 }
 

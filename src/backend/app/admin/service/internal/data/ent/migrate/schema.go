@@ -179,6 +179,7 @@ var (
 		{Name: "version", Type: field.TypeInt64, Comment: "并发控制版本", Default: 1},
 		{Name: "updated_at", Type: field.TypeTime, Comment: "更新时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
 		{Name: "invalidated_at", Type: field.TypeTime, Nullable: true, Comment: "最近失效时刻"},
+		{Name: "stop_sources", Type: field.TypeJSON, Comment: "账号停止来源历史", Default: schema.Expr("'[]'")},
 	}
 	// HcmAccountEpochTable holds the schema information for the "hcm_account_epoch" table.
 	HcmAccountEpochTable = &schema.Table{
@@ -1032,6 +1033,54 @@ var (
 			},
 		},
 	}
+	// HcmPerActivationColumns holds the columns for the "hcm_per_activation" table.
+	HcmPerActivationColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "user_id", Type: field.TypeInt64, Comment: "凭据所属账号标识"},
+		{Name: "credential_id", Type: field.TypeInt64, Comment: "平台凭据标识"},
+		{Name: "epoch", Type: field.TypeInt64, Comment: "发行时的账号代次"},
+		{Name: "issue_no", Type: field.TypeInt64, Comment: "凭据发行序号"},
+		{Name: "kind", Type: field.TypeString, Size: 24, Comment: "发行事件类型", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "command_id", Type: field.TypeInt64, Comment: "发行命令标识"},
+		{Name: "operator_id", Type: field.TypeInt64, Comment: "发行操作账号标识"},
+		{Name: "expires_at", Type: field.TypeTime, Comment: "本次发行到期时刻"},
+	}
+	// HcmPerActivationTable holds the schema information for the "hcm_per_activation" table.
+	HcmPerActivationTable = &schema.Table{
+		Name:       "hcm_per_activation",
+		Comment:    "凭据发行历史",
+		Columns:    HcmPerActivationColumns,
+		PrimaryKey: []*schema.Column{HcmPerActivationColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "ux_per_activation_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerActivationColumns[2], HcmPerActivationColumns[0]},
+			},
+			{
+				Name:    "ux_per_activation_issue",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerActivationColumns[2], HcmPerActivationColumns[4], HcmPerActivationColumns[6], HcmPerActivationColumns[7]},
+			},
+			{
+				Name:    "ix_per_activation_user",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerActivationColumns[2], HcmPerActivationColumns[3], HcmPerActivationColumns[5]},
+			},
+			{
+				Name:    "ix_per_activation_operator_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerActivationColumns[2], HcmPerActivationColumns[9]},
+			},
+			{
+				Name:    "ix_per_activation_command_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerActivationColumns[2], HcmPerActivationColumns[8]},
+			},
+		},
+	}
 	// HcmPerArtifactColumns holds the columns for the "hcm_per_artifact" table.
 	HcmPerArtifactColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
@@ -1303,6 +1352,127 @@ var (
 			},
 		},
 	}
+	// HcmPerDocketColumns holds the columns for the "hcm_per_docket" table.
+	HcmPerDocketColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "book_id", Type: field.TypeInt64, Comment: "账套标识"},
+		{Name: "version", Type: field.TypeInt64, Comment: "并发控制版本", Default: 1},
+		{Name: "updated_at", Type: field.TypeTime, Comment: "更新时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "case_id", Type: field.TypeInt64, Comment: "当前原单"},
+		{Name: "root_case_id", Type: field.TypeInt64, Comment: "最初原单"},
+		{Name: "revision_id", Type: field.TypeInt64, Comment: "当前修订"},
+		{Name: "parent_revision_id", Type: field.TypeInt64, Nullable: true, Comment: "父修订"},
+		{Name: "kind", Type: field.TypeString, Size: 24, Comment: "业务类别", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "subject_key", Type: field.TypeString, Size: 64, Comment: "办理对象键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "person_id", Type: field.TypeInt64, Nullable: true, Comment: "正式档案"},
+		{Name: "employment_id", Type: field.TypeInt64, Nullable: true, Comment: "工作关系"},
+		{Name: "company_key", Type: field.TypeString, Size: 64, Comment: "公司键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "org_id", Type: field.TypeInt64, Comment: "原门店"},
+		{Name: "other_org_id", Type: field.TypeInt64, Nullable: true, Comment: "另一门店"},
+		{Name: "owner_member", Type: field.TypeInt64, Comment: "当前经办成员"},
+		{Name: "owner_binding_id", Type: field.TypeInt64, Comment: "经办绑定"},
+		{Name: "owner_epoch", Type: field.TypeInt64, Comment: "经办代次", Default: 1},
+		{Name: "match_epoch", Type: field.TypeInt64, Comment: "候选组代次", Default: 1},
+		{Name: "effective_on", Type: field.TypeTime, Nullable: true, Comment: "业务生效日", SchemaType: map[string]string{"postgres": "date"}},
+		{Name: "stage", Type: field.TypeString, Size: 24, Comment: "当前填写步骤", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "fill_mode", Type: field.TypeString, Size: 24, Comment: "填写方式", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "writer_ref", Type: field.TypeString, Nullable: true, Size: 128, Comment: "实际填写资格", SchemaType: map[string]string{"postgres": "varchar(128)"}},
+		{Name: "fill_epoch", Type: field.TypeInt64, Comment: "填写代次"},
+		{Name: "allowed_fields", Type: field.TypeJSON, Comment: "允许填写字段", SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "basis_digest", Type: field.TypeString, Size: 64, Comment: "依据摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "form", Type: field.TypeJSON, Comment: "字段版本和受控引用", SchemaType: map[string]string{"postgres": "jsonb"}},
+	}
+	// HcmPerDocketTable holds the schema information for the "hcm_per_docket" table.
+	HcmPerDocketTable = &schema.Table{
+		Name:       "hcm_per_docket",
+		Comment:    "人事原单办理记录",
+		Columns:    HcmPerDocketColumns,
+		PrimaryKey: []*schema.Column{HcmPerDocketColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "hcmperdocket_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[0]},
+			},
+			{
+				Name:    "hcmperdocket_tenant_id_book_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[0]},
+			},
+			{
+				Name:    "ix_per_docket_writer_ref",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[24]},
+			},
+			{
+				Name:    "ix_per_docket_company_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[14]},
+			},
+			{
+				Name:    "ix_per_docket_revision_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[8]},
+			},
+			{
+				Name:    "ix_per_docket_parent_revision_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[9]},
+			},
+			{
+				Name:    "ix_per_docket_person_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[12]},
+			},
+			{
+				Name:    "ix_per_docket_employment_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[13]},
+			},
+			{
+				Name:    "ix_per_docket_org_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[15]},
+			},
+			{
+				Name:    "ix_per_docket_other_org_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[16]},
+			},
+			{
+				Name:    "ix_per_docket_owner_member",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[17]},
+			},
+			{
+				Name:    "ux_per_docket_case",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[6]},
+			},
+			{
+				Name:    "ix_per_docket_org",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[10], HcmPerDocketColumns[15], HcmPerDocketColumns[21], HcmPerDocketColumns[0]},
+			},
+			{
+				Name:    "ix_per_docket_root",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[7], HcmPerDocketColumns[0]},
+			},
+			{
+				Name:    "ix_per_docket_subject",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[11], HcmPerDocketColumns[0]},
+			},
+			{
+				Name:    "ix_per_docket_owner",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerDocketColumns[2], HcmPerDocketColumns[3], HcmPerDocketColumns[18], HcmPerDocketColumns[22], HcmPerDocketColumns[0]},
+			},
+		},
+	}
 	// HcmPerEffectColumns holds the columns for the "hcm_per_effect" table.
 	HcmPerEffectColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
@@ -1398,6 +1568,244 @@ var (
 				Name:    "ix_per_employment_dates",
 				Unique:  false,
 				Columns: []*schema.Column{HcmPerEmploymentColumns[2], HcmPerEmploymentColumns[10], HcmPerEmploymentColumns[11], HcmPerEmploymentColumns[3], HcmPerEmploymentColumns[4]},
+			},
+		},
+	}
+	// HcmPerEntryAccessColumns holds the columns for the "hcm_per_entry_access" table.
+	HcmPerEntryAccessColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "book_id", Type: field.TypeInt64, Comment: "账套标识"},
+		{Name: "version", Type: field.TypeInt64, Comment: "并发控制版本", Default: 1},
+		{Name: "updated_at", Type: field.TypeTime, Comment: "更新时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "case_id", Type: field.TypeInt64, Comment: "所属原单标识"},
+		{Name: "registration_id", Type: field.TypeInt64, Comment: "所属登记标识"},
+		{Name: "user_id", Type: field.TypeInt64, Comment: "本人账号标识"},
+		{Name: "member_id", Type: field.TypeInt64, Comment: "本人成员标识"},
+		{Name: "binding_id", Type: field.TypeInt64, Nullable: true, Comment: "已核人员绑定标识"},
+		{Name: "epoch", Type: field.TypeInt64, Comment: "账号代次"},
+		{Name: "dedicated", Type: field.TypeBool, Comment: "是否本人专用入口", Default: false},
+		{Name: "state", Type: field.TypeString, Size: 24, Comment: "入口状态", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "expires_at", Type: field.TypeTime, Nullable: true, Comment: "入口到期时刻"},
+	}
+	// HcmPerEntryAccessTable holds the schema information for the "hcm_per_entry_access" table.
+	HcmPerEntryAccessTable = &schema.Table{
+		Name:       "hcm_per_entry_access",
+		Comment:    "本人办理入口",
+		Columns:    HcmPerEntryAccessColumns,
+		PrimaryKey: []*schema.Column{HcmPerEntryAccessColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "hcmperentryaccess_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[0]},
+			},
+			{
+				Name:    "hcmperentryaccess_tenant_id_book_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[3], HcmPerEntryAccessColumns[0]},
+			},
+			{
+				Name:    "ix_per_entry_access_registration_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[3], HcmPerEntryAccessColumns[7]},
+			},
+			{
+				Name:    "ix_per_entry_access_member_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[3], HcmPerEntryAccessColumns[9]},
+			},
+			{
+				Name:    "ix_per_entry_access_binding_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[3], HcmPerEntryAccessColumns[10]},
+			},
+			{
+				Name:    "ux_per_entry_access_epoch",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[3], HcmPerEntryAccessColumns[6], HcmPerEntryAccessColumns[8], HcmPerEntryAccessColumns[11]},
+			},
+			{
+				Name:    "ux_per_entry_access_live",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[3], HcmPerEntryAccessColumns[6]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "state <> 'INVALID'",
+				},
+			},
+			{
+				Name:    "ix_per_entry_access_user",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEntryAccessColumns[2], HcmPerEntryAccessColumns[3], HcmPerEntryAccessColumns[8], HcmPerEntryAccessColumns[13], HcmPerEntryAccessColumns[14]},
+			},
+		},
+	}
+	// HcmPerEvidenceColumns holds the columns for the "hcm_per_evidence" table.
+	HcmPerEvidenceColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "book_id", Type: field.TypeInt64, Comment: "账套标识"},
+		{Name: "member_id", Type: field.TypeInt64, Comment: "经办成员"},
+		{Name: "binding_id", Type: field.TypeInt64, Comment: "经办绑定"},
+		{Name: "actor_key", Type: field.TypeString, Size: 64, Comment: "经办自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "principal_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "被代理自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "command_id", Type: field.TypeInt64, Comment: "来源命令"},
+		{Name: "reason_ref", Type: field.TypeInt64, Nullable: true, Comment: "说明引用"},
+		{Name: "revision_id", Type: field.TypeInt64, Comment: "证据修订"},
+		{Name: "event_key", Type: field.TypeString, Size: 64, Comment: "证据事件键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "edition", Type: field.TypeInt64, Comment: "事件版本"},
+		{Name: "basis", Type: field.TypeJSON, Comment: "受控证据依据", SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "digest", Type: field.TypeString, Size: 64, Comment: "证据摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "followup_id", Type: field.TypeInt64, Nullable: true, Comment: "关联交接事项"},
+		{Name: "proof_kind", Type: field.TypeString, Nullable: true, Size: 24, Comment: "交接证明类型", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "proof_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "交接证明键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "reply_to", Type: field.TypeInt64, Nullable: true, Comment: "被处置的待核证据"},
+	}
+	// HcmPerEvidenceTable holds the schema information for the "hcm_per_evidence" table.
+	HcmPerEvidenceTable = &schema.Table{
+		Name:       "hcm_per_evidence",
+		Comment:    "人事逐版证据",
+		Columns:    HcmPerEvidenceColumns,
+		PrimaryKey: []*schema.Column{HcmPerEvidenceColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "hcmperevidence_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[0]},
+			},
+			{
+				Name:    "hcmperevidence_tenant_id_book_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[0]},
+			},
+			{
+				Name:    "ix_per_evidence_revision_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[10]},
+			},
+			{
+				Name:    "ix_per_evidence_followup_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[15]},
+			},
+			{
+				Name:    "ix_per_evidence_reply_to",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[18]},
+			},
+			{
+				Name:    "ix_per_evidence_member_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[4]},
+			},
+			{
+				Name:    "ix_per_evidence_binding_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[5]},
+			},
+			{
+				Name:    "ix_per_evidence_actor_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[6]},
+			},
+			{
+				Name:    "ix_per_evidence_principal_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[7]},
+			},
+			{
+				Name:    "ix_per_evidence_command_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[8]},
+			},
+			{
+				Name:    "ix_per_evidence_reason_ref",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[9]},
+			},
+			{
+				Name:    "ix_per_evidence_proof_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[17]},
+			},
+			{
+				Name:    "ux_per_evidence_event",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[10], HcmPerEvidenceColumns[11], HcmPerEvidenceColumns[12]},
+			},
+			{
+				Name:    "ux_per_evidence_handoff",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[15], HcmPerEvidenceColumns[16], HcmPerEvidenceColumns[17]},
+			},
+			{
+				Name:    "ux_per_evidence_reply",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerEvidenceColumns[2], HcmPerEvidenceColumns[3], HcmPerEvidenceColumns[18]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "reply_to IS NOT NULL",
+				},
+			},
+		},
+	}
+	// HcmPerExclusionColumns holds the columns for the "hcm_per_exclusion" table.
+	HcmPerExclusionColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "所属企业"},
+		{Name: "version", Type: field.TypeInt64, Comment: "并发控制版本", Default: 1},
+		{Name: "updated_at", Type: field.TypeTime, Comment: "更新时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "subject_key", Type: field.TypeString, Size: 64, Comment: "办理对象键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "company_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "公司键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "case_id", Type: field.TypeInt64, Comment: "原单"},
+		{Name: "revision_id", Type: field.TypeInt64, Comment: "办理修订"},
+		{Name: "kind", Type: field.TypeString, Size: 24, Comment: "排他类别", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "slot_key", Type: field.TypeString, Size: 64, Comment: "业务冲突键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "from_day", Type: field.TypeTime, Nullable: true, Comment: "起始日", SchemaType: map[string]string{"postgres": "date"}},
+		{Name: "until_day", Type: field.TypeTime, Nullable: true, Comment: "首个失效日", SchemaType: map[string]string{"postgres": "date"}},
+		{Name: "closed_at", Type: field.TypeTime, Nullable: true, Comment: "解除占用时刻"},
+	}
+	// HcmPerExclusionTable holds the schema information for the "hcm_per_exclusion" table.
+	HcmPerExclusionTable = &schema.Table{
+		Name:       "hcm_per_exclusion",
+		Comment:    "人事冲突占用记录",
+		Columns:    HcmPerExclusionColumns,
+		PrimaryKey: []*schema.Column{HcmPerExclusionColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "hcmperexclusion_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerExclusionColumns[2], HcmPerExclusionColumns[0]},
+			},
+			{
+				Name:    "ux_per_exclusion_live",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerExclusionColumns[2], HcmPerExclusionColumns[10]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "closed_at IS NULL",
+				},
+			},
+			{
+				Name:    "ix_per_exclusion_subject",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerExclusionColumns[2], HcmPerExclusionColumns[5], HcmPerExclusionColumns[6], HcmPerExclusionColumns[9]},
+			},
+			{
+				Name:    "ix_per_exclusion_case",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerExclusionColumns[2], HcmPerExclusionColumns[7], HcmPerExclusionColumns[8]},
+			},
+			{
+				Name:    "ix_per_exclusion_revision",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerExclusionColumns[2], HcmPerExclusionColumns[8]},
+			},
+			{
+				Name:    "ix_per_exclusion_company",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerExclusionColumns[2], HcmPerExclusionColumns[6]},
 			},
 		},
 	}
@@ -1541,6 +1949,126 @@ var (
 			},
 		},
 	}
+	// HcmPerInvolvementColumns holds the columns for the "hcm_per_involvement" table.
+	HcmPerInvolvementColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "book_id", Type: field.TypeInt64, Comment: "账套标识"},
+		{Name: "member_id", Type: field.TypeInt64, Comment: "经办成员"},
+		{Name: "binding_id", Type: field.TypeInt64, Comment: "经办绑定"},
+		{Name: "actor_key", Type: field.TypeString, Size: 64, Comment: "经办自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "principal_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "被代理自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "command_id", Type: field.TypeInt64, Comment: "来源命令"},
+		{Name: "reason_ref", Type: field.TypeInt64, Nullable: true, Comment: "说明引用"},
+		{Name: "case_id", Type: field.TypeInt64, Comment: "原单"},
+		{Name: "revision_id", Type: field.TypeInt64, Comment: "参与时修订"},
+		{Name: "root_case_id", Type: field.TypeInt64, Comment: "根单"},
+		{Name: "role_code", Type: field.TypeString, Size: 24, Comment: "参与角色", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "role_binding_id", Type: field.TypeInt64, Comment: "参与人绑定"},
+		{Name: "role_member_id", Type: field.TypeInt64, Comment: "参与成员"},
+		{Name: "role_person_key", Type: field.TypeString, Size: 64, Comment: "参与自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "role_principal_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "参与人所代理的自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "owner_epoch", Type: field.TypeInt64, Comment: "经办代次"},
+		{Name: "basis_digest", Type: field.TypeString, Size: 64, Comment: "参与依据摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+	}
+	// HcmPerInvolvementTable holds the schema information for the "hcm_per_involvement" table.
+	HcmPerInvolvementTable = &schema.Table{
+		Name:       "hcm_per_involvement",
+		Comment:    "人事原单参与记录",
+		Columns:    HcmPerInvolvementColumns,
+		PrimaryKey: []*schema.Column{HcmPerInvolvementColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "hcmperinvolvement_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[0]},
+			},
+			{
+				Name:    "hcmperinvolvement_tenant_id_book_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[0]},
+			},
+			{
+				Name:    "ix_per_involve_role_person_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[16]},
+			},
+			{
+				Name:    "ix_per_involve_role_principal_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[17]},
+			},
+			{
+				Name:    "ix_per_involve_actor_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[6]},
+			},
+			{
+				Name:    "ix_per_involve_principal_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[7]},
+			},
+			{
+				Name:    "ix_per_involve_case_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[10]},
+			},
+			{
+				Name:    "ix_per_involve_revision_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[11]},
+			},
+			{
+				Name:    "ix_per_involve_member_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[4]},
+			},
+			{
+				Name:    "ix_per_involve_binding_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[5]},
+			},
+			{
+				Name:    "ix_per_involve_role_member_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[15]},
+			},
+			{
+				Name:    "ix_per_involve_role_binding_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[14]},
+			},
+			{
+				Name:    "ix_per_involve_reason_ref",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[9]},
+			},
+			{
+				Name:    "ux_per_involve_command",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[8], HcmPerInvolvementColumns[10], HcmPerInvolvementColumns[13], HcmPerInvolvementColumns[6]},
+			},
+			{
+				Name:    "ux_per_involve_takeover",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[10], HcmPerInvolvementColumns[18]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "role_code = 'TAKEOVER'",
+				},
+			},
+			{
+				Name:    "ix_per_involve_role",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[12], HcmPerInvolvementColumns[16], HcmPerInvolvementColumns[13]},
+			},
+			{
+				Name:    "ix_per_involve_principal",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerInvolvementColumns[2], HcmPerInvolvementColumns[3], HcmPerInvolvementColumns[12], HcmPerInvolvementColumns[17], HcmPerInvolvementColumns[13]},
+			},
+		},
+	}
 	// HcmPerItemColumns holds the columns for the "hcm_per_item" table.
 	HcmPerItemColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
@@ -1666,6 +2194,88 @@ var (
 			},
 		},
 	}
+	// HcmPerRegistrationColumns holds the columns for the "hcm_per_registration" table.
+	HcmPerRegistrationColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "version", Type: field.TypeInt64, Comment: "并发控制版本", Default: 1},
+		{Name: "updated_at", Type: field.TypeTime, Comment: "更新时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "reg_key", Type: field.TypeString, Size: 64, Comment: "企业内登记号", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "company_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "公司标识", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "subject_key", Type: field.TypeString, Size: 64, Comment: "登记或已核人员稳定关联键", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "issue_book_id", Type: field.TypeInt64, Comment: "签发账套标识"},
+		{Name: "issuer_member", Type: field.TypeInt64, Comment: "签发成员标识"},
+		{Name: "template_id", Type: field.TypeInt64, Nullable: true, Comment: "模板政策标识"},
+		{Name: "scope_digest", Type: field.TypeString, Size: 64, Comment: "授权范围摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "verified_ref", Type: field.TypeString, Nullable: true, Size: 128, Comment: "核实记录引用", SchemaType: map[string]string{"postgres": "varchar(128)"}},
+		{Name: "body_digest", Type: field.TypeString, Nullable: true, Size: 64, Comment: "登记正文摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "case_id", Type: field.TypeInt64, Nullable: true, Comment: "关联原单标识"},
+		{Name: "alias_id", Type: field.TypeInt64, Nullable: true, Comment: "原登记标识"},
+		{Name: "state", Type: field.TypeString, Size: 24, Comment: "登记状态", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+	}
+	// HcmPerRegistrationTable holds the schema information for the "hcm_per_registration" table.
+	HcmPerRegistrationTable = &schema.Table{
+		Name:       "hcm_per_registration",
+		Comment:    "入职登记",
+		Columns:    HcmPerRegistrationColumns,
+		PrimaryKey: []*schema.Column{HcmPerRegistrationColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "ux_per_registration_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[0]},
+			},
+			{
+				Name:    "ux_per_registration_key",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[5]},
+			},
+			{
+				Name:    "ux_per_registration_case",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[14]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "case_id IS NOT NULL",
+				},
+			},
+			{
+				Name:    "ix_per_registration_subject",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[7], HcmPerRegistrationColumns[16]},
+			},
+			{
+				Name:    "ix_per_registration_company_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[6]},
+			},
+			{
+				Name:    "ix_per_registration_issue_book_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[8]},
+			},
+			{
+				Name:    "ix_per_registration_issuer_member",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[9]},
+			},
+			{
+				Name:    "ix_per_registration_template_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[10]},
+			},
+			{
+				Name:    "ix_per_registration_alias_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[15]},
+			},
+			{
+				Name:    "ix_per_registration_verified_ref",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerRegistrationColumns[2], HcmPerRegistrationColumns[12]},
+			},
+		},
+	}
 	// HcmPerResolutionColumns holds the columns for the "hcm_per_resolution" table.
 	HcmPerResolutionColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
@@ -1709,6 +2319,157 @@ var (
 				Name:    "ix_per_resolution_target",
 				Unique:  false,
 				Columns: []*schema.Column{HcmPerResolutionColumns[2], HcmPerResolutionColumns[3], HcmPerResolutionColumns[7], HcmPerResolutionColumns[8], HcmPerResolutionColumns[0]},
+			},
+		},
+	}
+	// HcmPerReviewColumns holds the columns for the "hcm_per_review" table.
+	HcmPerReviewColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "book_id", Type: field.TypeInt64, Comment: "账套标识"},
+		{Name: "version", Type: field.TypeInt64, Comment: "并发控制版本", Default: 1},
+		{Name: "updated_at", Type: field.TypeTime, Comment: "更新时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "member_id", Type: field.TypeInt64, Comment: "经办成员"},
+		{Name: "binding_id", Type: field.TypeInt64, Comment: "经办绑定"},
+		{Name: "actor_key", Type: field.TypeString, Size: 64, Comment: "经办自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "principal_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "被代理自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "command_id", Type: field.TypeInt64, Comment: "来源命令"},
+		{Name: "reason_ref", Type: field.TypeInt64, Nullable: true, Comment: "说明引用"},
+		{Name: "revision_id", Type: field.TypeInt64, Comment: "核查修订"},
+		{Name: "kind", Type: field.TypeString, Size: 24, Comment: "核查类别", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "object_key", Type: field.TypeString, Size: 128, Comment: "核查对象或字段", SchemaType: map[string]string{"postgres": "varchar(128)"}},
+		{Name: "candidate_id", Type: field.TypeInt64, Nullable: true, Comment: "候选人员"},
+		{Name: "match_epoch", Type: field.TypeInt64, Nullable: true, Comment: "同名候选组代次"},
+		{Name: "set_digest", Type: field.TypeString, Nullable: true, Size: 64, Comment: "候选集合摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "photo_state", Type: field.TypeString, Nullable: true, Size: 24, Comment: "照片核验状态", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "proof_id", Type: field.TypeInt64, Nullable: true, Comment: "核查证据"},
+		{Name: "basis_digest", Type: field.TypeString, Size: 64, Comment: "核查依据摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "generation", Type: field.TypeInt32, Comment: "核查代次"},
+		{Name: "verdict", Type: field.TypeString, Nullable: true, Size: 24, Comment: "核查结论", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "source_key", Type: field.TypeString, Nullable: true, Size: 128, Comment: "核查来源", SchemaType: map[string]string{"postgres": "varchar(128)"}},
+		{Name: "state", Type: field.TypeString, Size: 24, Comment: "核查状态", SchemaType: map[string]string{"postgres": "varchar(24)"}},
+		{Name: "check_member_id", Type: field.TypeInt64, Nullable: true, Comment: "复核成员"},
+		{Name: "check_binding_id", Type: field.TypeInt64, Nullable: true, Comment: "复核绑定"},
+		{Name: "check_actor_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "复核自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "check_principal_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "复核被代理人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "check_command_id", Type: field.TypeInt64, Nullable: true, Comment: "复核命令"},
+		{Name: "decided_at", Type: field.TypeTime, Nullable: true, Comment: "结论时刻"},
+	}
+	// HcmPerReviewTable holds the schema information for the "hcm_per_review" table.
+	HcmPerReviewTable = &schema.Table{
+		Name:       "hcm_per_review",
+		Comment:    "人事核查记录",
+		Columns:    HcmPerReviewColumns,
+		PrimaryKey: []*schema.Column{HcmPerReviewColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "hcmperreview_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[0]},
+			},
+			{
+				Name:    "hcmperreview_tenant_id_book_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[0]},
+			},
+			{
+				Name:    "ix_per_review_revision_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[12]},
+			},
+			{
+				Name:    "ix_per_review_candidate_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[15]},
+			},
+			{
+				Name:    "ix_per_review_proof_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[19]},
+			},
+			{
+				Name:    "ix_per_review_member_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[6]},
+			},
+			{
+				Name:    "ix_per_review_binding_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[7]},
+			},
+			{
+				Name:    "ix_per_review_actor_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[8]},
+			},
+			{
+				Name:    "ix_per_review_principal_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[9]},
+			},
+			{
+				Name:    "ix_per_review_command_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[10]},
+			},
+			{
+				Name:    "ix_per_review_reason_ref",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[11]},
+			},
+			{
+				Name:    "ix_per_review_source_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[23]},
+			},
+			{
+				Name:    "ix_per_review_check_member_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[25]},
+			},
+			{
+				Name:    "ix_per_review_check_binding_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[26]},
+			},
+			{
+				Name:    "ix_per_review_check_actor_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[27]},
+			},
+			{
+				Name:    "ix_per_review_check_principal_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[28]},
+			},
+			{
+				Name:    "ix_per_review_check_command_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[29]},
+			},
+			{
+				Name:    "ux_per_review_object",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[12], HcmPerReviewColumns[13], HcmPerReviewColumns[14], HcmPerReviewColumns[21]},
+			},
+			{
+				Name:    "ix_per_review_state",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[24], HcmPerReviewColumns[13], HcmPerReviewColumns[0]},
+			},
+			{
+				Name:    "ix_per_review_name",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[12], HcmPerReviewColumns[16], HcmPerReviewColumns[15]},
+			},
+			{
+				Name:    "ux_per_review_name_live",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerReviewColumns[2], HcmPerReviewColumns[3], HcmPerReviewColumns[12], HcmPerReviewColumns[15]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "kind = 'NAME' AND state <> 'INVALID'",
+				},
 			},
 		},
 	}
@@ -1885,6 +2646,100 @@ var (
 				Name:    "ix_per_slice_segment",
 				Unique:  false,
 				Columns: []*schema.Column{HcmPerSliceColumns[2], HcmPerSliceColumns[3], HcmPerSliceColumns[6], HcmPerSliceColumns[4]},
+			},
+		},
+	}
+	// HcmPerTaskPoolColumns holds the columns for the "hcm_per_task_pool" table.
+	HcmPerTaskPoolColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "book_id", Type: field.TypeInt64, Comment: "账套标识"},
+		{Name: "version", Type: field.TypeInt64, Comment: "并发控制版本", Default: 1},
+		{Name: "updated_at", Type: field.TypeTime, Comment: "更新时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "task_id", Type: field.TypeInt64, Nullable: true, Comment: "目标任务"},
+		{Name: "review_id", Type: field.TypeInt64, Nullable: true, Comment: "目标核查"},
+		{Name: "generation", Type: field.TypeInt32, Comment: "目标代次"},
+		{Name: "member_id", Type: field.TypeInt64, Comment: "应办成员"},
+		{Name: "binding_id", Type: field.TypeInt64, Comment: "应办绑定"},
+		{Name: "actor_key", Type: field.TypeString, Size: 64, Comment: "应办自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "principal_key", Type: field.TypeString, Nullable: true, Size: 64, Comment: "被代理自然人", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "source_key", Type: field.TypeString, Size: 128, Comment: "直接或委托来源", SchemaType: map[string]string{"postgres": "varchar(128)"}},
+		{Name: "basis_digest", Type: field.TypeString, Size: 64, Comment: "分派依据摘要", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "closed_at", Type: field.TypeTime, Nullable: true, Comment: "待办关闭时刻"},
+	}
+	// HcmPerTaskPoolTable holds the schema information for the "hcm_per_task_pool" table.
+	HcmPerTaskPoolTable = &schema.Table{
+		Name:       "hcm_per_task_pool",
+		Comment:    "人事多人待办池",
+		Columns:    HcmPerTaskPoolColumns,
+		PrimaryKey: []*schema.Column{HcmPerTaskPoolColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "hcmpertaskpool_tenant_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[0]},
+			},
+			{
+				Name:    "hcmpertaskpool_tenant_id_book_id_id",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[0]},
+			},
+			{
+				Name:    "ix_per_pool_task_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[6]},
+			},
+			{
+				Name:    "ix_per_pool_review_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[7]},
+			},
+			{
+				Name:    "ix_per_pool_member_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[9]},
+			},
+			{
+				Name:    "ix_per_pool_binding_id",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[10]},
+			},
+			{
+				Name:    "ix_per_pool_actor_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[11]},
+			},
+			{
+				Name:    "ix_per_pool_principal_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[12]},
+			},
+			{
+				Name:    "ix_per_pool_source_key",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[13]},
+			},
+			{
+				Name:    "ux_per_pool_task",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[6], HcmPerTaskPoolColumns[8], HcmPerTaskPoolColumns[9], HcmPerTaskPoolColumns[10], HcmPerTaskPoolColumns[13]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "task_id IS NOT NULL",
+				},
+			},
+			{
+				Name:    "ux_per_pool_review",
+				Unique:  true,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[7], HcmPerTaskPoolColumns[8], HcmPerTaskPoolColumns[9], HcmPerTaskPoolColumns[10], HcmPerTaskPoolColumns[13]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "review_id IS NOT NULL",
+				},
+			},
+			{
+				Name:    "ix_per_pool_member",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerTaskPoolColumns[2], HcmPerTaskPoolColumns[3], HcmPerTaskPoolColumns[9], HcmPerTaskPoolColumns[15]},
 			},
 		},
 	}
@@ -2166,6 +3021,7 @@ var (
 		{Name: "handled_by", Type: field.TypeInt64, Nullable: true, Comment: "处置账号"},
 		{Name: "handled_at", Type: field.TypeTime, Nullable: true, Comment: "处置时刻"},
 		{Name: "reason", Type: field.TypeString, Nullable: true, Size: 500, Comment: "退回或关闭原因", SchemaType: map[string]string{"postgres": "varchar(500)"}},
+		{Name: "pool_mode", Type: field.TypeBool, Comment: "是否按人事候选池办理", Default: false},
 	}
 	// HcmTaskTable holds the schema information for the "hcm_task" table.
 	HcmTaskTable = &schema.Table{
@@ -3435,6 +4291,8 @@ var (
 		{Name: "reset_token_hash", Type: field.TypeString, Nullable: true, Size: 255, Comment: "重置密码令牌哈希（不要存明文）"},
 		{Name: "reset_token_expires_at", Type: field.TypeTime, Nullable: true, Comment: "重置令牌到期时间"},
 		{Name: "reset_token_used_at", Type: field.TypeTime, Nullable: true, Comment: "重置令牌使用时间"},
+		{Name: "issue_no", Type: field.TypeInt64, Nullable: true, Comment: "凭据发行序号"},
+		{Name: "issue_epoch", Type: field.TypeInt64, Nullable: true, Comment: "凭据发行时的账号代次"},
 	}
 	// SysUserCredentialsTable holds the schema information for the "sys_user_credentials" table.
 	SysUserCredentialsTable = &schema.Table{
@@ -3506,24 +4364,33 @@ var (
 		HcmMemberScopeTable,
 		HcmOrgVersionTable,
 		HcmPerAccessLinkTable,
+		HcmPerActivationTable,
 		HcmPerArtifactTable,
 		HcmPerBasisTable,
 		HcmPerBatchTable,
 		HcmPerChangeTable,
 		HcmPerClaimTable,
 		HcmPerCounterTable,
+		HcmPerDocketTable,
 		HcmPerEffectTable,
 		HcmPerEmploymentTable,
+		HcmPerEntryAccessTable,
+		HcmPerEvidenceTable,
+		HcmPerExclusionTable,
 		HcmPerGroupTable,
 		HcmPerHandoffTable,
 		HcmPerIdentifierTable,
+		HcmPerInvolvementTable,
 		HcmPerItemTable,
 		HcmPerPersonTable,
 		HcmPerPolicyTable,
+		HcmPerRegistrationTable,
 		HcmPerResolutionTable,
+		HcmPerReviewTable,
 		HcmPerSeatTable,
 		HcmPerSegmentTable,
 		HcmPerSliceTable,
+		HcmPerTaskPoolTable,
 		HcmPerTermTable,
 		HcmPersonBindingTable,
 		HcmProvisionTable,
@@ -3608,6 +4475,9 @@ func init() {
 	HcmPerAccessLinkTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_access_link",
 	}
+	HcmPerActivationTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_activation",
+	}
 	HcmPerArtifactTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_artifact",
 	}
@@ -3626,11 +4496,23 @@ func init() {
 	HcmPerCounterTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_counter",
 	}
+	HcmPerDocketTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_docket",
+	}
 	HcmPerEffectTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_effect",
 	}
 	HcmPerEmploymentTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_employment",
+	}
+	HcmPerEntryAccessTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_entry_access",
+	}
+	HcmPerEvidenceTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_evidence",
+	}
+	HcmPerExclusionTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_exclusion",
 	}
 	HcmPerGroupTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_group",
@@ -3641,6 +4523,9 @@ func init() {
 	HcmPerIdentifierTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_identifier",
 	}
+	HcmPerInvolvementTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_involvement",
+	}
 	HcmPerItemTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_item",
 	}
@@ -3650,8 +4535,14 @@ func init() {
 	HcmPerPolicyTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_policy",
 	}
+	HcmPerRegistrationTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_registration",
+	}
 	HcmPerResolutionTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_resolution",
+	}
+	HcmPerReviewTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_review",
 	}
 	HcmPerSeatTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_seat",
@@ -3661,6 +4552,12 @@ func init() {
 	}
 	HcmPerSliceTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_slice",
+	}
+	HcmPerTaskPoolTable.Annotation = &entsql.Annotation{
+		Table: "hcm_per_task_pool",
+	}
+	HcmPerTaskPoolTable.Annotation.Checks = map[string]string{
+		"ck_per_pool_target": "CASE WHEN task_id IS NULL THEN review_id IS NOT NULL ELSE review_id IS NULL END",
 	}
 	HcmPerTermTable.Annotation = &entsql.Annotation{
 		Table: "hcm_per_term",

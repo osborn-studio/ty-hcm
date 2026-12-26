@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
@@ -12,6 +13,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 )
 
@@ -73,6 +75,18 @@ func (_u *HcmAccountEpochUpdate) SetNillableInvalidatedAt(v *time.Time) *HcmAcco
 // ClearInvalidatedAt clears the value of the "invalidated_at" field.
 func (_u *HcmAccountEpochUpdate) ClearInvalidatedAt() *HcmAccountEpochUpdate {
 	_u.mutation.ClearInvalidatedAt()
+	return _u
+}
+
+// SetStopSources sets the "stop_sources" field.
+func (_u *HcmAccountEpochUpdate) SetStopSources(v jsontext.Value) *HcmAccountEpochUpdate {
+	_u.mutation.SetStopSources(v)
+	return _u
+}
+
+// AppendStopSources appends value to the "stop_sources" field.
+func (_u *HcmAccountEpochUpdate) AppendStopSources(v jsontext.Value) *HcmAccountEpochUpdate {
+	_u.mutation.AppendStopSources(v)
 	return _u
 }
 
@@ -160,6 +174,14 @@ func (_u *HcmAccountEpochUpdate) sqlSave(ctx context.Context) (_node int, err er
 	if _u.mutation.InvalidatedAtCleared() {
 		_spec.ClearField(hcmaccountepoch.FieldInvalidatedAt, field.TypeTime)
 	}
+	if value, ok := _u.mutation.StopSources(); ok {
+		_spec.SetField(hcmaccountepoch.FieldStopSources, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedStopSources(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, hcmaccountepoch.FieldStopSources, value)
+		})
+	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -226,6 +248,18 @@ func (_u *HcmAccountEpochUpdateOne) SetNillableInvalidatedAt(v *time.Time) *HcmA
 // ClearInvalidatedAt clears the value of the "invalidated_at" field.
 func (_u *HcmAccountEpochUpdateOne) ClearInvalidatedAt() *HcmAccountEpochUpdateOne {
 	_u.mutation.ClearInvalidatedAt()
+	return _u
+}
+
+// SetStopSources sets the "stop_sources" field.
+func (_u *HcmAccountEpochUpdateOne) SetStopSources(v jsontext.Value) *HcmAccountEpochUpdateOne {
+	_u.mutation.SetStopSources(v)
+	return _u
+}
+
+// AppendStopSources appends value to the "stop_sources" field.
+func (_u *HcmAccountEpochUpdateOne) AppendStopSources(v jsontext.Value) *HcmAccountEpochUpdateOne {
+	_u.mutation.AppendStopSources(v)
 	return _u
 }
 
@@ -342,6 +376,14 @@ func (_u *HcmAccountEpochUpdateOne) sqlSave(ctx context.Context) (_node *HcmAcco
 	}
 	if _u.mutation.InvalidatedAtCleared() {
 		_spec.ClearField(hcmaccountepoch.FieldInvalidatedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.StopSources(); ok {
+		_spec.SetField(hcmaccountepoch.FieldStopSources, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedStopSources(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, hcmaccountepoch.FieldStopSources, value)
+		})
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &HcmAccountEpoch{config: _u.config}

@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"go-wind-admin/app/admin/service/internal/data/ent/api"
 	"go-wind-admin/app/admin/service/internal/data/ent/directorychange"
 	"go-wind-admin/app/admin/service/internal/data/ent/file"
@@ -23,25 +24,34 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperactivation"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperartifact"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperchange"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperresolution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperslice"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmprovision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
@@ -159,6 +169,10 @@ func init() {
 	hcmaccountepoch.DefaultUpdatedAt = hcmaccountepochDescUpdatedAt.Default.(func() time.Time)
 	// hcmaccountepoch.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	hcmaccountepoch.UpdateDefaultUpdatedAt = hcmaccountepochDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// hcmaccountepochDescStopSources is the schema descriptor for stop_sources field.
+	hcmaccountepochDescStopSources := hcmaccountepochFields[4].Descriptor()
+	// hcmaccountepoch.DefaultStopSources holds the default value on creation for the stop_sources field.
+	hcmaccountepoch.DefaultStopSources = hcmaccountepochDescStopSources.Default.(func() jsontext.Value)
 	// hcmaccountepochDescID is the schema descriptor for id field.
 	hcmaccountepochDescID := hcmaccountepochFields[0].Descriptor()
 	// hcmaccountepoch.IDValidator is a validator for the "id" field. It is called by the builders before save.
@@ -2079,6 +2093,62 @@ func init() {
 	hcmperaccesslinkDescID := hcmperaccesslinkFields[0].Descriptor()
 	// hcmperaccesslink.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmperaccesslink.IDValidator = hcmperaccesslinkDescID.Validators[0].(func(int64) error)
+	hcmperactivationFields := schema.HcmPerActivation{}.Fields()
+	_ = hcmperactivationFields
+	// hcmperactivationDescCreatedAt is the schema descriptor for created_at field.
+	hcmperactivationDescCreatedAt := hcmperactivationFields[1].Descriptor()
+	// hcmperactivation.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperactivation.DefaultCreatedAt = hcmperactivationDescCreatedAt.Default.(func() time.Time)
+	// hcmperactivationDescTenantID is the schema descriptor for tenant_id field.
+	hcmperactivationDescTenantID := hcmperactivationFields[2].Descriptor()
+	// hcmperactivation.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperactivation.TenantIDValidator = hcmperactivationDescTenantID.Validators[0].(func(int64) error)
+	// hcmperactivationDescUserID is the schema descriptor for user_id field.
+	hcmperactivationDescUserID := hcmperactivationFields[3].Descriptor()
+	// hcmperactivation.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	hcmperactivation.UserIDValidator = hcmperactivationDescUserID.Validators[0].(func(int64) error)
+	// hcmperactivationDescCredentialID is the schema descriptor for credential_id field.
+	hcmperactivationDescCredentialID := hcmperactivationFields[4].Descriptor()
+	// hcmperactivation.CredentialIDValidator is a validator for the "credential_id" field. It is called by the builders before save.
+	hcmperactivation.CredentialIDValidator = hcmperactivationDescCredentialID.Validators[0].(func(int64) error)
+	// hcmperactivationDescEpoch is the schema descriptor for epoch field.
+	hcmperactivationDescEpoch := hcmperactivationFields[5].Descriptor()
+	// hcmperactivation.EpochValidator is a validator for the "epoch" field. It is called by the builders before save.
+	hcmperactivation.EpochValidator = hcmperactivationDescEpoch.Validators[0].(func(int64) error)
+	// hcmperactivationDescIssueNo is the schema descriptor for issue_no field.
+	hcmperactivationDescIssueNo := hcmperactivationFields[6].Descriptor()
+	// hcmperactivation.IssueNoValidator is a validator for the "issue_no" field. It is called by the builders before save.
+	hcmperactivation.IssueNoValidator = hcmperactivationDescIssueNo.Validators[0].(func(int64) error)
+	// hcmperactivationDescKind is the schema descriptor for kind field.
+	hcmperactivationDescKind := hcmperactivationFields[7].Descriptor()
+	// hcmperactivation.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	hcmperactivation.KindValidator = func() func(string) error {
+		validators := hcmperactivationDescKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(kind string) error {
+			for _, fn := range fns {
+				if err := fn(kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperactivationDescCommandID is the schema descriptor for command_id field.
+	hcmperactivationDescCommandID := hcmperactivationFields[8].Descriptor()
+	// hcmperactivation.CommandIDValidator is a validator for the "command_id" field. It is called by the builders before save.
+	hcmperactivation.CommandIDValidator = hcmperactivationDescCommandID.Validators[0].(func(int64) error)
+	// hcmperactivationDescOperatorID is the schema descriptor for operator_id field.
+	hcmperactivationDescOperatorID := hcmperactivationFields[9].Descriptor()
+	// hcmperactivation.OperatorIDValidator is a validator for the "operator_id" field. It is called by the builders before save.
+	hcmperactivation.OperatorIDValidator = hcmperactivationDescOperatorID.Validators[0].(func(int64) error)
+	// hcmperactivationDescID is the schema descriptor for id field.
+	hcmperactivationDescID := hcmperactivationFields[0].Descriptor()
+	// hcmperactivation.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperactivation.IDValidator = hcmperactivationDescID.Validators[0].(func(int64) error)
 	hcmperartifactFields := schema.HcmPerArtifact{}.Fields()
 	_ = hcmperartifactFields
 	// hcmperartifactDescCreatedAt is the schema descriptor for created_at field.
@@ -2707,6 +2777,204 @@ func init() {
 	hcmpercounterDescID := hcmpercounterFields[0].Descriptor()
 	// hcmpercounter.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmpercounter.IDValidator = hcmpercounterDescID.Validators[0].(func(int64) error)
+	hcmperdocketFields := schema.HcmPerDocket{}.Fields()
+	_ = hcmperdocketFields
+	// hcmperdocketDescCreatedAt is the schema descriptor for created_at field.
+	hcmperdocketDescCreatedAt := hcmperdocketFields[1].Descriptor()
+	// hcmperdocket.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperdocket.DefaultCreatedAt = hcmperdocketDescCreatedAt.Default.(func() time.Time)
+	// hcmperdocketDescTenantID is the schema descriptor for tenant_id field.
+	hcmperdocketDescTenantID := hcmperdocketFields[2].Descriptor()
+	// hcmperdocket.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperdocket.TenantIDValidator = hcmperdocketDescTenantID.Validators[0].(func(int64) error)
+	// hcmperdocketDescBookID is the schema descriptor for book_id field.
+	hcmperdocketDescBookID := hcmperdocketFields[3].Descriptor()
+	// hcmperdocket.BookIDValidator is a validator for the "book_id" field. It is called by the builders before save.
+	hcmperdocket.BookIDValidator = hcmperdocketDescBookID.Validators[0].(func(int64) error)
+	// hcmperdocketDescVersion is the schema descriptor for version field.
+	hcmperdocketDescVersion := hcmperdocketFields[4].Descriptor()
+	// hcmperdocket.DefaultVersion holds the default value on creation for the version field.
+	hcmperdocket.DefaultVersion = hcmperdocketDescVersion.Default.(int64)
+	// hcmperdocket.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	hcmperdocket.VersionValidator = hcmperdocketDescVersion.Validators[0].(func(int64) error)
+	// hcmperdocketDescUpdatedAt is the schema descriptor for updated_at field.
+	hcmperdocketDescUpdatedAt := hcmperdocketFields[5].Descriptor()
+	// hcmperdocket.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	hcmperdocket.DefaultUpdatedAt = hcmperdocketDescUpdatedAt.Default.(func() time.Time)
+	// hcmperdocket.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	hcmperdocket.UpdateDefaultUpdatedAt = hcmperdocketDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// hcmperdocketDescCaseID is the schema descriptor for case_id field.
+	hcmperdocketDescCaseID := hcmperdocketFields[6].Descriptor()
+	// hcmperdocket.CaseIDValidator is a validator for the "case_id" field. It is called by the builders before save.
+	hcmperdocket.CaseIDValidator = hcmperdocketDescCaseID.Validators[0].(func(int64) error)
+	// hcmperdocketDescRootCaseID is the schema descriptor for root_case_id field.
+	hcmperdocketDescRootCaseID := hcmperdocketFields[7].Descriptor()
+	// hcmperdocket.RootCaseIDValidator is a validator for the "root_case_id" field. It is called by the builders before save.
+	hcmperdocket.RootCaseIDValidator = hcmperdocketDescRootCaseID.Validators[0].(func(int64) error)
+	// hcmperdocketDescRevisionID is the schema descriptor for revision_id field.
+	hcmperdocketDescRevisionID := hcmperdocketFields[8].Descriptor()
+	// hcmperdocket.RevisionIDValidator is a validator for the "revision_id" field. It is called by the builders before save.
+	hcmperdocket.RevisionIDValidator = hcmperdocketDescRevisionID.Validators[0].(func(int64) error)
+	// hcmperdocketDescParentRevisionID is the schema descriptor for parent_revision_id field.
+	hcmperdocketDescParentRevisionID := hcmperdocketFields[9].Descriptor()
+	// hcmperdocket.ParentRevisionIDValidator is a validator for the "parent_revision_id" field. It is called by the builders before save.
+	hcmperdocket.ParentRevisionIDValidator = hcmperdocketDescParentRevisionID.Validators[0].(func(int64) error)
+	// hcmperdocketDescKind is the schema descriptor for kind field.
+	hcmperdocketDescKind := hcmperdocketFields[10].Descriptor()
+	// hcmperdocket.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	hcmperdocket.KindValidator = func() func(string) error {
+		validators := hcmperdocketDescKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(kind string) error {
+			for _, fn := range fns {
+				if err := fn(kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperdocketDescSubjectKey is the schema descriptor for subject_key field.
+	hcmperdocketDescSubjectKey := hcmperdocketFields[11].Descriptor()
+	// hcmperdocket.SubjectKeyValidator is a validator for the "subject_key" field. It is called by the builders before save.
+	hcmperdocket.SubjectKeyValidator = func() func(string) error {
+		validators := hcmperdocketDescSubjectKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(subject_key string) error {
+			for _, fn := range fns {
+				if err := fn(subject_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperdocketDescPersonID is the schema descriptor for person_id field.
+	hcmperdocketDescPersonID := hcmperdocketFields[12].Descriptor()
+	// hcmperdocket.PersonIDValidator is a validator for the "person_id" field. It is called by the builders before save.
+	hcmperdocket.PersonIDValidator = hcmperdocketDescPersonID.Validators[0].(func(int64) error)
+	// hcmperdocketDescEmploymentID is the schema descriptor for employment_id field.
+	hcmperdocketDescEmploymentID := hcmperdocketFields[13].Descriptor()
+	// hcmperdocket.EmploymentIDValidator is a validator for the "employment_id" field. It is called by the builders before save.
+	hcmperdocket.EmploymentIDValidator = hcmperdocketDescEmploymentID.Validators[0].(func(int64) error)
+	// hcmperdocketDescCompanyKey is the schema descriptor for company_key field.
+	hcmperdocketDescCompanyKey := hcmperdocketFields[14].Descriptor()
+	// hcmperdocket.CompanyKeyValidator is a validator for the "company_key" field. It is called by the builders before save.
+	hcmperdocket.CompanyKeyValidator = func() func(string) error {
+		validators := hcmperdocketDescCompanyKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(company_key string) error {
+			for _, fn := range fns {
+				if err := fn(company_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperdocketDescOrgID is the schema descriptor for org_id field.
+	hcmperdocketDescOrgID := hcmperdocketFields[15].Descriptor()
+	// hcmperdocket.OrgIDValidator is a validator for the "org_id" field. It is called by the builders before save.
+	hcmperdocket.OrgIDValidator = hcmperdocketDescOrgID.Validators[0].(func(int64) error)
+	// hcmperdocketDescOtherOrgID is the schema descriptor for other_org_id field.
+	hcmperdocketDescOtherOrgID := hcmperdocketFields[16].Descriptor()
+	// hcmperdocket.OtherOrgIDValidator is a validator for the "other_org_id" field. It is called by the builders before save.
+	hcmperdocket.OtherOrgIDValidator = hcmperdocketDescOtherOrgID.Validators[0].(func(int64) error)
+	// hcmperdocketDescOwnerMember is the schema descriptor for owner_member field.
+	hcmperdocketDescOwnerMember := hcmperdocketFields[17].Descriptor()
+	// hcmperdocket.OwnerMemberValidator is a validator for the "owner_member" field. It is called by the builders before save.
+	hcmperdocket.OwnerMemberValidator = hcmperdocketDescOwnerMember.Validators[0].(func(int64) error)
+	// hcmperdocketDescOwnerBindingID is the schema descriptor for owner_binding_id field.
+	hcmperdocketDescOwnerBindingID := hcmperdocketFields[18].Descriptor()
+	// hcmperdocket.OwnerBindingIDValidator is a validator for the "owner_binding_id" field. It is called by the builders before save.
+	hcmperdocket.OwnerBindingIDValidator = hcmperdocketDescOwnerBindingID.Validators[0].(func(int64) error)
+	// hcmperdocketDescOwnerEpoch is the schema descriptor for owner_epoch field.
+	hcmperdocketDescOwnerEpoch := hcmperdocketFields[19].Descriptor()
+	// hcmperdocket.DefaultOwnerEpoch holds the default value on creation for the owner_epoch field.
+	hcmperdocket.DefaultOwnerEpoch = hcmperdocketDescOwnerEpoch.Default.(int64)
+	// hcmperdocket.OwnerEpochValidator is a validator for the "owner_epoch" field. It is called by the builders before save.
+	hcmperdocket.OwnerEpochValidator = hcmperdocketDescOwnerEpoch.Validators[0].(func(int64) error)
+	// hcmperdocketDescMatchEpoch is the schema descriptor for match_epoch field.
+	hcmperdocketDescMatchEpoch := hcmperdocketFields[20].Descriptor()
+	// hcmperdocket.DefaultMatchEpoch holds the default value on creation for the match_epoch field.
+	hcmperdocket.DefaultMatchEpoch = hcmperdocketDescMatchEpoch.Default.(int64)
+	// hcmperdocket.MatchEpochValidator is a validator for the "match_epoch" field. It is called by the builders before save.
+	hcmperdocket.MatchEpochValidator = hcmperdocketDescMatchEpoch.Validators[0].(func(int64) error)
+	// hcmperdocketDescStage is the schema descriptor for stage field.
+	hcmperdocketDescStage := hcmperdocketFields[22].Descriptor()
+	// hcmperdocket.StageValidator is a validator for the "stage" field. It is called by the builders before save.
+	hcmperdocket.StageValidator = func() func(string) error {
+		validators := hcmperdocketDescStage.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(stage string) error {
+			for _, fn := range fns {
+				if err := fn(stage); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperdocketDescFillMode is the schema descriptor for fill_mode field.
+	hcmperdocketDescFillMode := hcmperdocketFields[23].Descriptor()
+	// hcmperdocket.FillModeValidator is a validator for the "fill_mode" field. It is called by the builders before save.
+	hcmperdocket.FillModeValidator = func() func(string) error {
+		validators := hcmperdocketDescFillMode.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(fill_mode string) error {
+			for _, fn := range fns {
+				if err := fn(fill_mode); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperdocketDescWriterRef is the schema descriptor for writer_ref field.
+	hcmperdocketDescWriterRef := hcmperdocketFields[24].Descriptor()
+	// hcmperdocket.WriterRefValidator is a validator for the "writer_ref" field. It is called by the builders before save.
+	hcmperdocket.WriterRefValidator = hcmperdocketDescWriterRef.Validators[0].(func(string) error)
+	// hcmperdocketDescFillEpoch is the schema descriptor for fill_epoch field.
+	hcmperdocketDescFillEpoch := hcmperdocketFields[25].Descriptor()
+	// hcmperdocket.FillEpochValidator is a validator for the "fill_epoch" field. It is called by the builders before save.
+	hcmperdocket.FillEpochValidator = hcmperdocketDescFillEpoch.Validators[0].(func(int64) error)
+	// hcmperdocketDescBasisDigest is the schema descriptor for basis_digest field.
+	hcmperdocketDescBasisDigest := hcmperdocketFields[27].Descriptor()
+	// hcmperdocket.BasisDigestValidator is a validator for the "basis_digest" field. It is called by the builders before save.
+	hcmperdocket.BasisDigestValidator = func() func(string) error {
+		validators := hcmperdocketDescBasisDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(basis_digest string) error {
+			for _, fn := range fns {
+				if err := fn(basis_digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperdocketDescID is the schema descriptor for id field.
+	hcmperdocketDescID := hcmperdocketFields[0].Descriptor()
+	// hcmperdocket.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperdocket.IDValidator = hcmperdocketDescID.Validators[0].(func(int64) error)
 	hcmpereffectFields := schema.HcmPerEffect{}.Fields()
 	_ = hcmpereffectFields
 	// hcmpereffectDescCreatedAt is the schema descriptor for created_at field.
@@ -2959,6 +3227,290 @@ func init() {
 	hcmperemploymentDescID := hcmperemploymentFields[0].Descriptor()
 	// hcmperemployment.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmperemployment.IDValidator = hcmperemploymentDescID.Validators[0].(func(int64) error)
+	hcmperentryaccessFields := schema.HcmPerEntryAccess{}.Fields()
+	_ = hcmperentryaccessFields
+	// hcmperentryaccessDescCreatedAt is the schema descriptor for created_at field.
+	hcmperentryaccessDescCreatedAt := hcmperentryaccessFields[1].Descriptor()
+	// hcmperentryaccess.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperentryaccess.DefaultCreatedAt = hcmperentryaccessDescCreatedAt.Default.(func() time.Time)
+	// hcmperentryaccessDescTenantID is the schema descriptor for tenant_id field.
+	hcmperentryaccessDescTenantID := hcmperentryaccessFields[2].Descriptor()
+	// hcmperentryaccess.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperentryaccess.TenantIDValidator = hcmperentryaccessDescTenantID.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescBookID is the schema descriptor for book_id field.
+	hcmperentryaccessDescBookID := hcmperentryaccessFields[3].Descriptor()
+	// hcmperentryaccess.BookIDValidator is a validator for the "book_id" field. It is called by the builders before save.
+	hcmperentryaccess.BookIDValidator = hcmperentryaccessDescBookID.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescVersion is the schema descriptor for version field.
+	hcmperentryaccessDescVersion := hcmperentryaccessFields[4].Descriptor()
+	// hcmperentryaccess.DefaultVersion holds the default value on creation for the version field.
+	hcmperentryaccess.DefaultVersion = hcmperentryaccessDescVersion.Default.(int64)
+	// hcmperentryaccess.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	hcmperentryaccess.VersionValidator = hcmperentryaccessDescVersion.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescUpdatedAt is the schema descriptor for updated_at field.
+	hcmperentryaccessDescUpdatedAt := hcmperentryaccessFields[5].Descriptor()
+	// hcmperentryaccess.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	hcmperentryaccess.DefaultUpdatedAt = hcmperentryaccessDescUpdatedAt.Default.(func() time.Time)
+	// hcmperentryaccess.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	hcmperentryaccess.UpdateDefaultUpdatedAt = hcmperentryaccessDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// hcmperentryaccessDescCaseID is the schema descriptor for case_id field.
+	hcmperentryaccessDescCaseID := hcmperentryaccessFields[6].Descriptor()
+	// hcmperentryaccess.CaseIDValidator is a validator for the "case_id" field. It is called by the builders before save.
+	hcmperentryaccess.CaseIDValidator = hcmperentryaccessDescCaseID.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescRegistrationID is the schema descriptor for registration_id field.
+	hcmperentryaccessDescRegistrationID := hcmperentryaccessFields[7].Descriptor()
+	// hcmperentryaccess.RegistrationIDValidator is a validator for the "registration_id" field. It is called by the builders before save.
+	hcmperentryaccess.RegistrationIDValidator = hcmperentryaccessDescRegistrationID.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescUserID is the schema descriptor for user_id field.
+	hcmperentryaccessDescUserID := hcmperentryaccessFields[8].Descriptor()
+	// hcmperentryaccess.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	hcmperentryaccess.UserIDValidator = hcmperentryaccessDescUserID.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescMemberID is the schema descriptor for member_id field.
+	hcmperentryaccessDescMemberID := hcmperentryaccessFields[9].Descriptor()
+	// hcmperentryaccess.MemberIDValidator is a validator for the "member_id" field. It is called by the builders before save.
+	hcmperentryaccess.MemberIDValidator = hcmperentryaccessDescMemberID.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescBindingID is the schema descriptor for binding_id field.
+	hcmperentryaccessDescBindingID := hcmperentryaccessFields[10].Descriptor()
+	// hcmperentryaccess.BindingIDValidator is a validator for the "binding_id" field. It is called by the builders before save.
+	hcmperentryaccess.BindingIDValidator = hcmperentryaccessDescBindingID.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescEpoch is the schema descriptor for epoch field.
+	hcmperentryaccessDescEpoch := hcmperentryaccessFields[11].Descriptor()
+	// hcmperentryaccess.EpochValidator is a validator for the "epoch" field. It is called by the builders before save.
+	hcmperentryaccess.EpochValidator = hcmperentryaccessDescEpoch.Validators[0].(func(int64) error)
+	// hcmperentryaccessDescDedicated is the schema descriptor for dedicated field.
+	hcmperentryaccessDescDedicated := hcmperentryaccessFields[12].Descriptor()
+	// hcmperentryaccess.DefaultDedicated holds the default value on creation for the dedicated field.
+	hcmperentryaccess.DefaultDedicated = hcmperentryaccessDescDedicated.Default.(bool)
+	// hcmperentryaccessDescState is the schema descriptor for state field.
+	hcmperentryaccessDescState := hcmperentryaccessFields[13].Descriptor()
+	// hcmperentryaccess.StateValidator is a validator for the "state" field. It is called by the builders before save.
+	hcmperentryaccess.StateValidator = func() func(string) error {
+		validators := hcmperentryaccessDescState.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(state string) error {
+			for _, fn := range fns {
+				if err := fn(state); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperentryaccessDescID is the schema descriptor for id field.
+	hcmperentryaccessDescID := hcmperentryaccessFields[0].Descriptor()
+	// hcmperentryaccess.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperentryaccess.IDValidator = hcmperentryaccessDescID.Validators[0].(func(int64) error)
+	hcmperevidenceFields := schema.HcmPerEvidence{}.Fields()
+	_ = hcmperevidenceFields
+	// hcmperevidenceDescCreatedAt is the schema descriptor for created_at field.
+	hcmperevidenceDescCreatedAt := hcmperevidenceFields[1].Descriptor()
+	// hcmperevidence.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperevidence.DefaultCreatedAt = hcmperevidenceDescCreatedAt.Default.(func() time.Time)
+	// hcmperevidenceDescTenantID is the schema descriptor for tenant_id field.
+	hcmperevidenceDescTenantID := hcmperevidenceFields[2].Descriptor()
+	// hcmperevidence.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperevidence.TenantIDValidator = hcmperevidenceDescTenantID.Validators[0].(func(int64) error)
+	// hcmperevidenceDescBookID is the schema descriptor for book_id field.
+	hcmperevidenceDescBookID := hcmperevidenceFields[3].Descriptor()
+	// hcmperevidence.BookIDValidator is a validator for the "book_id" field. It is called by the builders before save.
+	hcmperevidence.BookIDValidator = hcmperevidenceDescBookID.Validators[0].(func(int64) error)
+	// hcmperevidenceDescMemberID is the schema descriptor for member_id field.
+	hcmperevidenceDescMemberID := hcmperevidenceFields[4].Descriptor()
+	// hcmperevidence.MemberIDValidator is a validator for the "member_id" field. It is called by the builders before save.
+	hcmperevidence.MemberIDValidator = hcmperevidenceDescMemberID.Validators[0].(func(int64) error)
+	// hcmperevidenceDescBindingID is the schema descriptor for binding_id field.
+	hcmperevidenceDescBindingID := hcmperevidenceFields[5].Descriptor()
+	// hcmperevidence.BindingIDValidator is a validator for the "binding_id" field. It is called by the builders before save.
+	hcmperevidence.BindingIDValidator = hcmperevidenceDescBindingID.Validators[0].(func(int64) error)
+	// hcmperevidenceDescActorKey is the schema descriptor for actor_key field.
+	hcmperevidenceDescActorKey := hcmperevidenceFields[6].Descriptor()
+	// hcmperevidence.ActorKeyValidator is a validator for the "actor_key" field. It is called by the builders before save.
+	hcmperevidence.ActorKeyValidator = func() func(string) error {
+		validators := hcmperevidenceDescActorKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(actor_key string) error {
+			for _, fn := range fns {
+				if err := fn(actor_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperevidenceDescPrincipalKey is the schema descriptor for principal_key field.
+	hcmperevidenceDescPrincipalKey := hcmperevidenceFields[7].Descriptor()
+	// hcmperevidence.PrincipalKeyValidator is a validator for the "principal_key" field. It is called by the builders before save.
+	hcmperevidence.PrincipalKeyValidator = hcmperevidenceDescPrincipalKey.Validators[0].(func(string) error)
+	// hcmperevidenceDescCommandID is the schema descriptor for command_id field.
+	hcmperevidenceDescCommandID := hcmperevidenceFields[8].Descriptor()
+	// hcmperevidence.CommandIDValidator is a validator for the "command_id" field. It is called by the builders before save.
+	hcmperevidence.CommandIDValidator = hcmperevidenceDescCommandID.Validators[0].(func(int64) error)
+	// hcmperevidenceDescReasonRef is the schema descriptor for reason_ref field.
+	hcmperevidenceDescReasonRef := hcmperevidenceFields[9].Descriptor()
+	// hcmperevidence.ReasonRefValidator is a validator for the "reason_ref" field. It is called by the builders before save.
+	hcmperevidence.ReasonRefValidator = hcmperevidenceDescReasonRef.Validators[0].(func(int64) error)
+	// hcmperevidenceDescRevisionID is the schema descriptor for revision_id field.
+	hcmperevidenceDescRevisionID := hcmperevidenceFields[10].Descriptor()
+	// hcmperevidence.RevisionIDValidator is a validator for the "revision_id" field. It is called by the builders before save.
+	hcmperevidence.RevisionIDValidator = hcmperevidenceDescRevisionID.Validators[0].(func(int64) error)
+	// hcmperevidenceDescEventKey is the schema descriptor for event_key field.
+	hcmperevidenceDescEventKey := hcmperevidenceFields[11].Descriptor()
+	// hcmperevidence.EventKeyValidator is a validator for the "event_key" field. It is called by the builders before save.
+	hcmperevidence.EventKeyValidator = func() func(string) error {
+		validators := hcmperevidenceDescEventKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(event_key string) error {
+			for _, fn := range fns {
+				if err := fn(event_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperevidenceDescEdition is the schema descriptor for edition field.
+	hcmperevidenceDescEdition := hcmperevidenceFields[12].Descriptor()
+	// hcmperevidence.EditionValidator is a validator for the "edition" field. It is called by the builders before save.
+	hcmperevidence.EditionValidator = hcmperevidenceDescEdition.Validators[0].(func(int64) error)
+	// hcmperevidenceDescDigest is the schema descriptor for digest field.
+	hcmperevidenceDescDigest := hcmperevidenceFields[14].Descriptor()
+	// hcmperevidence.DigestValidator is a validator for the "digest" field. It is called by the builders before save.
+	hcmperevidence.DigestValidator = func() func(string) error {
+		validators := hcmperevidenceDescDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(digest string) error {
+			for _, fn := range fns {
+				if err := fn(digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperevidenceDescFollowupID is the schema descriptor for followup_id field.
+	hcmperevidenceDescFollowupID := hcmperevidenceFields[15].Descriptor()
+	// hcmperevidence.FollowupIDValidator is a validator for the "followup_id" field. It is called by the builders before save.
+	hcmperevidence.FollowupIDValidator = hcmperevidenceDescFollowupID.Validators[0].(func(int64) error)
+	// hcmperevidenceDescProofKind is the schema descriptor for proof_kind field.
+	hcmperevidenceDescProofKind := hcmperevidenceFields[16].Descriptor()
+	// hcmperevidence.ProofKindValidator is a validator for the "proof_kind" field. It is called by the builders before save.
+	hcmperevidence.ProofKindValidator = hcmperevidenceDescProofKind.Validators[0].(func(string) error)
+	// hcmperevidenceDescProofKey is the schema descriptor for proof_key field.
+	hcmperevidenceDescProofKey := hcmperevidenceFields[17].Descriptor()
+	// hcmperevidence.ProofKeyValidator is a validator for the "proof_key" field. It is called by the builders before save.
+	hcmperevidence.ProofKeyValidator = hcmperevidenceDescProofKey.Validators[0].(func(string) error)
+	// hcmperevidenceDescReplyTo is the schema descriptor for reply_to field.
+	hcmperevidenceDescReplyTo := hcmperevidenceFields[18].Descriptor()
+	// hcmperevidence.ReplyToValidator is a validator for the "reply_to" field. It is called by the builders before save.
+	hcmperevidence.ReplyToValidator = hcmperevidenceDescReplyTo.Validators[0].(func(int64) error)
+	// hcmperevidenceDescID is the schema descriptor for id field.
+	hcmperevidenceDescID := hcmperevidenceFields[0].Descriptor()
+	// hcmperevidence.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperevidence.IDValidator = hcmperevidenceDescID.Validators[0].(func(int64) error)
+	hcmperexclusionFields := schema.HcmPerExclusion{}.Fields()
+	_ = hcmperexclusionFields
+	// hcmperexclusionDescCreatedAt is the schema descriptor for created_at field.
+	hcmperexclusionDescCreatedAt := hcmperexclusionFields[1].Descriptor()
+	// hcmperexclusion.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperexclusion.DefaultCreatedAt = hcmperexclusionDescCreatedAt.Default.(func() time.Time)
+	// hcmperexclusionDescTenantID is the schema descriptor for tenant_id field.
+	hcmperexclusionDescTenantID := hcmperexclusionFields[2].Descriptor()
+	// hcmperexclusion.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperexclusion.TenantIDValidator = hcmperexclusionDescTenantID.Validators[0].(func(int64) error)
+	// hcmperexclusionDescVersion is the schema descriptor for version field.
+	hcmperexclusionDescVersion := hcmperexclusionFields[3].Descriptor()
+	// hcmperexclusion.DefaultVersion holds the default value on creation for the version field.
+	hcmperexclusion.DefaultVersion = hcmperexclusionDescVersion.Default.(int64)
+	// hcmperexclusion.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	hcmperexclusion.VersionValidator = hcmperexclusionDescVersion.Validators[0].(func(int64) error)
+	// hcmperexclusionDescUpdatedAt is the schema descriptor for updated_at field.
+	hcmperexclusionDescUpdatedAt := hcmperexclusionFields[4].Descriptor()
+	// hcmperexclusion.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	hcmperexclusion.DefaultUpdatedAt = hcmperexclusionDescUpdatedAt.Default.(func() time.Time)
+	// hcmperexclusion.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	hcmperexclusion.UpdateDefaultUpdatedAt = hcmperexclusionDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// hcmperexclusionDescSubjectKey is the schema descriptor for subject_key field.
+	hcmperexclusionDescSubjectKey := hcmperexclusionFields[5].Descriptor()
+	// hcmperexclusion.SubjectKeyValidator is a validator for the "subject_key" field. It is called by the builders before save.
+	hcmperexclusion.SubjectKeyValidator = func() func(string) error {
+		validators := hcmperexclusionDescSubjectKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(subject_key string) error {
+			for _, fn := range fns {
+				if err := fn(subject_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperexclusionDescCompanyKey is the schema descriptor for company_key field.
+	hcmperexclusionDescCompanyKey := hcmperexclusionFields[6].Descriptor()
+	// hcmperexclusion.CompanyKeyValidator is a validator for the "company_key" field. It is called by the builders before save.
+	hcmperexclusion.CompanyKeyValidator = hcmperexclusionDescCompanyKey.Validators[0].(func(string) error)
+	// hcmperexclusionDescCaseID is the schema descriptor for case_id field.
+	hcmperexclusionDescCaseID := hcmperexclusionFields[7].Descriptor()
+	// hcmperexclusion.CaseIDValidator is a validator for the "case_id" field. It is called by the builders before save.
+	hcmperexclusion.CaseIDValidator = hcmperexclusionDescCaseID.Validators[0].(func(int64) error)
+	// hcmperexclusionDescRevisionID is the schema descriptor for revision_id field.
+	hcmperexclusionDescRevisionID := hcmperexclusionFields[8].Descriptor()
+	// hcmperexclusion.RevisionIDValidator is a validator for the "revision_id" field. It is called by the builders before save.
+	hcmperexclusion.RevisionIDValidator = hcmperexclusionDescRevisionID.Validators[0].(func(int64) error)
+	// hcmperexclusionDescKind is the schema descriptor for kind field.
+	hcmperexclusionDescKind := hcmperexclusionFields[9].Descriptor()
+	// hcmperexclusion.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	hcmperexclusion.KindValidator = func() func(string) error {
+		validators := hcmperexclusionDescKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(kind string) error {
+			for _, fn := range fns {
+				if err := fn(kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperexclusionDescSlotKey is the schema descriptor for slot_key field.
+	hcmperexclusionDescSlotKey := hcmperexclusionFields[10].Descriptor()
+	// hcmperexclusion.SlotKeyValidator is a validator for the "slot_key" field. It is called by the builders before save.
+	hcmperexclusion.SlotKeyValidator = func() func(string) error {
+		validators := hcmperexclusionDescSlotKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(slot_key string) error {
+			for _, fn := range fns {
+				if err := fn(slot_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperexclusionDescID is the schema descriptor for id field.
+	hcmperexclusionDescID := hcmperexclusionFields[0].Descriptor()
+	// hcmperexclusion.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperexclusion.IDValidator = hcmperexclusionDescID.Validators[0].(func(int64) error)
 	hcmpergroupFields := schema.HcmPerGroup{}.Fields()
 	_ = hcmpergroupFields
 	// hcmpergroupDescCreatedAt is the schema descriptor for created_at field.
@@ -3369,6 +3921,144 @@ func init() {
 	hcmperidentifierDescID := hcmperidentifierFields[0].Descriptor()
 	// hcmperidentifier.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmperidentifier.IDValidator = hcmperidentifierDescID.Validators[0].(func(int64) error)
+	hcmperinvolvementFields := schema.HcmPerInvolvement{}.Fields()
+	_ = hcmperinvolvementFields
+	// hcmperinvolvementDescCreatedAt is the schema descriptor for created_at field.
+	hcmperinvolvementDescCreatedAt := hcmperinvolvementFields[1].Descriptor()
+	// hcmperinvolvement.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperinvolvement.DefaultCreatedAt = hcmperinvolvementDescCreatedAt.Default.(func() time.Time)
+	// hcmperinvolvementDescTenantID is the schema descriptor for tenant_id field.
+	hcmperinvolvementDescTenantID := hcmperinvolvementFields[2].Descriptor()
+	// hcmperinvolvement.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperinvolvement.TenantIDValidator = hcmperinvolvementDescTenantID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescBookID is the schema descriptor for book_id field.
+	hcmperinvolvementDescBookID := hcmperinvolvementFields[3].Descriptor()
+	// hcmperinvolvement.BookIDValidator is a validator for the "book_id" field. It is called by the builders before save.
+	hcmperinvolvement.BookIDValidator = hcmperinvolvementDescBookID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescMemberID is the schema descriptor for member_id field.
+	hcmperinvolvementDescMemberID := hcmperinvolvementFields[4].Descriptor()
+	// hcmperinvolvement.MemberIDValidator is a validator for the "member_id" field. It is called by the builders before save.
+	hcmperinvolvement.MemberIDValidator = hcmperinvolvementDescMemberID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescBindingID is the schema descriptor for binding_id field.
+	hcmperinvolvementDescBindingID := hcmperinvolvementFields[5].Descriptor()
+	// hcmperinvolvement.BindingIDValidator is a validator for the "binding_id" field. It is called by the builders before save.
+	hcmperinvolvement.BindingIDValidator = hcmperinvolvementDescBindingID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescActorKey is the schema descriptor for actor_key field.
+	hcmperinvolvementDescActorKey := hcmperinvolvementFields[6].Descriptor()
+	// hcmperinvolvement.ActorKeyValidator is a validator for the "actor_key" field. It is called by the builders before save.
+	hcmperinvolvement.ActorKeyValidator = func() func(string) error {
+		validators := hcmperinvolvementDescActorKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(actor_key string) error {
+			for _, fn := range fns {
+				if err := fn(actor_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperinvolvementDescPrincipalKey is the schema descriptor for principal_key field.
+	hcmperinvolvementDescPrincipalKey := hcmperinvolvementFields[7].Descriptor()
+	// hcmperinvolvement.PrincipalKeyValidator is a validator for the "principal_key" field. It is called by the builders before save.
+	hcmperinvolvement.PrincipalKeyValidator = hcmperinvolvementDescPrincipalKey.Validators[0].(func(string) error)
+	// hcmperinvolvementDescCommandID is the schema descriptor for command_id field.
+	hcmperinvolvementDescCommandID := hcmperinvolvementFields[8].Descriptor()
+	// hcmperinvolvement.CommandIDValidator is a validator for the "command_id" field. It is called by the builders before save.
+	hcmperinvolvement.CommandIDValidator = hcmperinvolvementDescCommandID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescReasonRef is the schema descriptor for reason_ref field.
+	hcmperinvolvementDescReasonRef := hcmperinvolvementFields[9].Descriptor()
+	// hcmperinvolvement.ReasonRefValidator is a validator for the "reason_ref" field. It is called by the builders before save.
+	hcmperinvolvement.ReasonRefValidator = hcmperinvolvementDescReasonRef.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescCaseID is the schema descriptor for case_id field.
+	hcmperinvolvementDescCaseID := hcmperinvolvementFields[10].Descriptor()
+	// hcmperinvolvement.CaseIDValidator is a validator for the "case_id" field. It is called by the builders before save.
+	hcmperinvolvement.CaseIDValidator = hcmperinvolvementDescCaseID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescRevisionID is the schema descriptor for revision_id field.
+	hcmperinvolvementDescRevisionID := hcmperinvolvementFields[11].Descriptor()
+	// hcmperinvolvement.RevisionIDValidator is a validator for the "revision_id" field. It is called by the builders before save.
+	hcmperinvolvement.RevisionIDValidator = hcmperinvolvementDescRevisionID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescRootCaseID is the schema descriptor for root_case_id field.
+	hcmperinvolvementDescRootCaseID := hcmperinvolvementFields[12].Descriptor()
+	// hcmperinvolvement.RootCaseIDValidator is a validator for the "root_case_id" field. It is called by the builders before save.
+	hcmperinvolvement.RootCaseIDValidator = hcmperinvolvementDescRootCaseID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescRoleCode is the schema descriptor for role_code field.
+	hcmperinvolvementDescRoleCode := hcmperinvolvementFields[13].Descriptor()
+	// hcmperinvolvement.RoleCodeValidator is a validator for the "role_code" field. It is called by the builders before save.
+	hcmperinvolvement.RoleCodeValidator = func() func(string) error {
+		validators := hcmperinvolvementDescRoleCode.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(role_code string) error {
+			for _, fn := range fns {
+				if err := fn(role_code); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperinvolvementDescRoleBindingID is the schema descriptor for role_binding_id field.
+	hcmperinvolvementDescRoleBindingID := hcmperinvolvementFields[14].Descriptor()
+	// hcmperinvolvement.RoleBindingIDValidator is a validator for the "role_binding_id" field. It is called by the builders before save.
+	hcmperinvolvement.RoleBindingIDValidator = hcmperinvolvementDescRoleBindingID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescRoleMemberID is the schema descriptor for role_member_id field.
+	hcmperinvolvementDescRoleMemberID := hcmperinvolvementFields[15].Descriptor()
+	// hcmperinvolvement.RoleMemberIDValidator is a validator for the "role_member_id" field. It is called by the builders before save.
+	hcmperinvolvement.RoleMemberIDValidator = hcmperinvolvementDescRoleMemberID.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescRolePersonKey is the schema descriptor for role_person_key field.
+	hcmperinvolvementDescRolePersonKey := hcmperinvolvementFields[16].Descriptor()
+	// hcmperinvolvement.RolePersonKeyValidator is a validator for the "role_person_key" field. It is called by the builders before save.
+	hcmperinvolvement.RolePersonKeyValidator = func() func(string) error {
+		validators := hcmperinvolvementDescRolePersonKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(role_person_key string) error {
+			for _, fn := range fns {
+				if err := fn(role_person_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperinvolvementDescRolePrincipalKey is the schema descriptor for role_principal_key field.
+	hcmperinvolvementDescRolePrincipalKey := hcmperinvolvementFields[17].Descriptor()
+	// hcmperinvolvement.RolePrincipalKeyValidator is a validator for the "role_principal_key" field. It is called by the builders before save.
+	hcmperinvolvement.RolePrincipalKeyValidator = hcmperinvolvementDescRolePrincipalKey.Validators[0].(func(string) error)
+	// hcmperinvolvementDescOwnerEpoch is the schema descriptor for owner_epoch field.
+	hcmperinvolvementDescOwnerEpoch := hcmperinvolvementFields[18].Descriptor()
+	// hcmperinvolvement.OwnerEpochValidator is a validator for the "owner_epoch" field. It is called by the builders before save.
+	hcmperinvolvement.OwnerEpochValidator = hcmperinvolvementDescOwnerEpoch.Validators[0].(func(int64) error)
+	// hcmperinvolvementDescBasisDigest is the schema descriptor for basis_digest field.
+	hcmperinvolvementDescBasisDigest := hcmperinvolvementFields[19].Descriptor()
+	// hcmperinvolvement.BasisDigestValidator is a validator for the "basis_digest" field. It is called by the builders before save.
+	hcmperinvolvement.BasisDigestValidator = func() func(string) error {
+		validators := hcmperinvolvementDescBasisDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(basis_digest string) error {
+			for _, fn := range fns {
+				if err := fn(basis_digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperinvolvementDescID is the schema descriptor for id field.
+	hcmperinvolvementDescID := hcmperinvolvementFields[0].Descriptor()
+	// hcmperinvolvement.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperinvolvement.IDValidator = hcmperinvolvementDescID.Validators[0].(func(int64) error)
 	hcmperitemFields := schema.HcmPerItem{}.Fields()
 	_ = hcmperitemFields
 	// hcmperitemDescCreatedAt is the schema descriptor for created_at field.
@@ -3743,6 +4433,150 @@ func init() {
 	hcmperpolicyDescID := hcmperpolicyFields[0].Descriptor()
 	// hcmperpolicy.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmperpolicy.IDValidator = hcmperpolicyDescID.Validators[0].(func(int64) error)
+	hcmperregistrationFields := schema.HcmPerRegistration{}.Fields()
+	_ = hcmperregistrationFields
+	// hcmperregistrationDescCreatedAt is the schema descriptor for created_at field.
+	hcmperregistrationDescCreatedAt := hcmperregistrationFields[1].Descriptor()
+	// hcmperregistration.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperregistration.DefaultCreatedAt = hcmperregistrationDescCreatedAt.Default.(func() time.Time)
+	// hcmperregistrationDescTenantID is the schema descriptor for tenant_id field.
+	hcmperregistrationDescTenantID := hcmperregistrationFields[2].Descriptor()
+	// hcmperregistration.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperregistration.TenantIDValidator = hcmperregistrationDescTenantID.Validators[0].(func(int64) error)
+	// hcmperregistrationDescVersion is the schema descriptor for version field.
+	hcmperregistrationDescVersion := hcmperregistrationFields[3].Descriptor()
+	// hcmperregistration.DefaultVersion holds the default value on creation for the version field.
+	hcmperregistration.DefaultVersion = hcmperregistrationDescVersion.Default.(int64)
+	// hcmperregistration.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	hcmperregistration.VersionValidator = hcmperregistrationDescVersion.Validators[0].(func(int64) error)
+	// hcmperregistrationDescUpdatedAt is the schema descriptor for updated_at field.
+	hcmperregistrationDescUpdatedAt := hcmperregistrationFields[4].Descriptor()
+	// hcmperregistration.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	hcmperregistration.DefaultUpdatedAt = hcmperregistrationDescUpdatedAt.Default.(func() time.Time)
+	// hcmperregistration.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	hcmperregistration.UpdateDefaultUpdatedAt = hcmperregistrationDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// hcmperregistrationDescRegKey is the schema descriptor for reg_key field.
+	hcmperregistrationDescRegKey := hcmperregistrationFields[5].Descriptor()
+	// hcmperregistration.RegKeyValidator is a validator for the "reg_key" field. It is called by the builders before save.
+	hcmperregistration.RegKeyValidator = func() func(string) error {
+		validators := hcmperregistrationDescRegKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(reg_key string) error {
+			for _, fn := range fns {
+				if err := fn(reg_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperregistrationDescCompanyKey is the schema descriptor for company_key field.
+	hcmperregistrationDescCompanyKey := hcmperregistrationFields[6].Descriptor()
+	// hcmperregistration.CompanyKeyValidator is a validator for the "company_key" field. It is called by the builders before save.
+	hcmperregistration.CompanyKeyValidator = hcmperregistrationDescCompanyKey.Validators[0].(func(string) error)
+	// hcmperregistrationDescSubjectKey is the schema descriptor for subject_key field.
+	hcmperregistrationDescSubjectKey := hcmperregistrationFields[7].Descriptor()
+	// hcmperregistration.SubjectKeyValidator is a validator for the "subject_key" field. It is called by the builders before save.
+	hcmperregistration.SubjectKeyValidator = func() func(string) error {
+		validators := hcmperregistrationDescSubjectKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(subject_key string) error {
+			for _, fn := range fns {
+				if err := fn(subject_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperregistrationDescIssueBookID is the schema descriptor for issue_book_id field.
+	hcmperregistrationDescIssueBookID := hcmperregistrationFields[8].Descriptor()
+	// hcmperregistration.IssueBookIDValidator is a validator for the "issue_book_id" field. It is called by the builders before save.
+	hcmperregistration.IssueBookIDValidator = hcmperregistrationDescIssueBookID.Validators[0].(func(int64) error)
+	// hcmperregistrationDescIssuerMember is the schema descriptor for issuer_member field.
+	hcmperregistrationDescIssuerMember := hcmperregistrationFields[9].Descriptor()
+	// hcmperregistration.IssuerMemberValidator is a validator for the "issuer_member" field. It is called by the builders before save.
+	hcmperregistration.IssuerMemberValidator = hcmperregistrationDescIssuerMember.Validators[0].(func(int64) error)
+	// hcmperregistrationDescTemplateID is the schema descriptor for template_id field.
+	hcmperregistrationDescTemplateID := hcmperregistrationFields[10].Descriptor()
+	// hcmperregistration.TemplateIDValidator is a validator for the "template_id" field. It is called by the builders before save.
+	hcmperregistration.TemplateIDValidator = hcmperregistrationDescTemplateID.Validators[0].(func(int64) error)
+	// hcmperregistrationDescScopeDigest is the schema descriptor for scope_digest field.
+	hcmperregistrationDescScopeDigest := hcmperregistrationFields[11].Descriptor()
+	// hcmperregistration.ScopeDigestValidator is a validator for the "scope_digest" field. It is called by the builders before save.
+	hcmperregistration.ScopeDigestValidator = func() func(string) error {
+		validators := hcmperregistrationDescScopeDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(scope_digest string) error {
+			for _, fn := range fns {
+				if err := fn(scope_digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperregistrationDescVerifiedRef is the schema descriptor for verified_ref field.
+	hcmperregistrationDescVerifiedRef := hcmperregistrationFields[12].Descriptor()
+	// hcmperregistration.VerifiedRefValidator is a validator for the "verified_ref" field. It is called by the builders before save.
+	hcmperregistration.VerifiedRefValidator = hcmperregistrationDescVerifiedRef.Validators[0].(func(string) error)
+	// hcmperregistrationDescBodyDigest is the schema descriptor for body_digest field.
+	hcmperregistrationDescBodyDigest := hcmperregistrationFields[13].Descriptor()
+	// hcmperregistration.BodyDigestValidator is a validator for the "body_digest" field. It is called by the builders before save.
+	hcmperregistration.BodyDigestValidator = func() func(string) error {
+		validators := hcmperregistrationDescBodyDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(body_digest string) error {
+			for _, fn := range fns {
+				if err := fn(body_digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperregistrationDescCaseID is the schema descriptor for case_id field.
+	hcmperregistrationDescCaseID := hcmperregistrationFields[14].Descriptor()
+	// hcmperregistration.CaseIDValidator is a validator for the "case_id" field. It is called by the builders before save.
+	hcmperregistration.CaseIDValidator = hcmperregistrationDescCaseID.Validators[0].(func(int64) error)
+	// hcmperregistrationDescAliasID is the schema descriptor for alias_id field.
+	hcmperregistrationDescAliasID := hcmperregistrationFields[15].Descriptor()
+	// hcmperregistration.AliasIDValidator is a validator for the "alias_id" field. It is called by the builders before save.
+	hcmperregistration.AliasIDValidator = hcmperregistrationDescAliasID.Validators[0].(func(int64) error)
+	// hcmperregistrationDescState is the schema descriptor for state field.
+	hcmperregistrationDescState := hcmperregistrationFields[16].Descriptor()
+	// hcmperregistration.StateValidator is a validator for the "state" field. It is called by the builders before save.
+	hcmperregistration.StateValidator = func() func(string) error {
+		validators := hcmperregistrationDescState.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(state string) error {
+			for _, fn := range fns {
+				if err := fn(state); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperregistrationDescID is the schema descriptor for id field.
+	hcmperregistrationDescID := hcmperregistrationFields[0].Descriptor()
+	// hcmperregistration.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperregistration.IDValidator = hcmperregistrationDescID.Validators[0].(func(int64) error)
 	hcmperresolutionFields := schema.HcmPerResolution{}.Fields()
 	_ = hcmperresolutionFields
 	// hcmperresolutionDescCreatedAt is the schema descriptor for created_at field.
@@ -3885,6 +4719,198 @@ func init() {
 	hcmperresolutionDescID := hcmperresolutionFields[0].Descriptor()
 	// hcmperresolution.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmperresolution.IDValidator = hcmperresolutionDescID.Validators[0].(func(int64) error)
+	hcmperreviewFields := schema.HcmPerReview{}.Fields()
+	_ = hcmperreviewFields
+	// hcmperreviewDescCreatedAt is the schema descriptor for created_at field.
+	hcmperreviewDescCreatedAt := hcmperreviewFields[1].Descriptor()
+	// hcmperreview.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmperreview.DefaultCreatedAt = hcmperreviewDescCreatedAt.Default.(func() time.Time)
+	// hcmperreviewDescTenantID is the schema descriptor for tenant_id field.
+	hcmperreviewDescTenantID := hcmperreviewFields[2].Descriptor()
+	// hcmperreview.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmperreview.TenantIDValidator = hcmperreviewDescTenantID.Validators[0].(func(int64) error)
+	// hcmperreviewDescBookID is the schema descriptor for book_id field.
+	hcmperreviewDescBookID := hcmperreviewFields[3].Descriptor()
+	// hcmperreview.BookIDValidator is a validator for the "book_id" field. It is called by the builders before save.
+	hcmperreview.BookIDValidator = hcmperreviewDescBookID.Validators[0].(func(int64) error)
+	// hcmperreviewDescVersion is the schema descriptor for version field.
+	hcmperreviewDescVersion := hcmperreviewFields[4].Descriptor()
+	// hcmperreview.DefaultVersion holds the default value on creation for the version field.
+	hcmperreview.DefaultVersion = hcmperreviewDescVersion.Default.(int64)
+	// hcmperreview.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	hcmperreview.VersionValidator = hcmperreviewDescVersion.Validators[0].(func(int64) error)
+	// hcmperreviewDescUpdatedAt is the schema descriptor for updated_at field.
+	hcmperreviewDescUpdatedAt := hcmperreviewFields[5].Descriptor()
+	// hcmperreview.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	hcmperreview.DefaultUpdatedAt = hcmperreviewDescUpdatedAt.Default.(func() time.Time)
+	// hcmperreview.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	hcmperreview.UpdateDefaultUpdatedAt = hcmperreviewDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// hcmperreviewDescMemberID is the schema descriptor for member_id field.
+	hcmperreviewDescMemberID := hcmperreviewFields[6].Descriptor()
+	// hcmperreview.MemberIDValidator is a validator for the "member_id" field. It is called by the builders before save.
+	hcmperreview.MemberIDValidator = hcmperreviewDescMemberID.Validators[0].(func(int64) error)
+	// hcmperreviewDescBindingID is the schema descriptor for binding_id field.
+	hcmperreviewDescBindingID := hcmperreviewFields[7].Descriptor()
+	// hcmperreview.BindingIDValidator is a validator for the "binding_id" field. It is called by the builders before save.
+	hcmperreview.BindingIDValidator = hcmperreviewDescBindingID.Validators[0].(func(int64) error)
+	// hcmperreviewDescActorKey is the schema descriptor for actor_key field.
+	hcmperreviewDescActorKey := hcmperreviewFields[8].Descriptor()
+	// hcmperreview.ActorKeyValidator is a validator for the "actor_key" field. It is called by the builders before save.
+	hcmperreview.ActorKeyValidator = func() func(string) error {
+		validators := hcmperreviewDescActorKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(actor_key string) error {
+			for _, fn := range fns {
+				if err := fn(actor_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperreviewDescPrincipalKey is the schema descriptor for principal_key field.
+	hcmperreviewDescPrincipalKey := hcmperreviewFields[9].Descriptor()
+	// hcmperreview.PrincipalKeyValidator is a validator for the "principal_key" field. It is called by the builders before save.
+	hcmperreview.PrincipalKeyValidator = hcmperreviewDescPrincipalKey.Validators[0].(func(string) error)
+	// hcmperreviewDescCommandID is the schema descriptor for command_id field.
+	hcmperreviewDescCommandID := hcmperreviewFields[10].Descriptor()
+	// hcmperreview.CommandIDValidator is a validator for the "command_id" field. It is called by the builders before save.
+	hcmperreview.CommandIDValidator = hcmperreviewDescCommandID.Validators[0].(func(int64) error)
+	// hcmperreviewDescReasonRef is the schema descriptor for reason_ref field.
+	hcmperreviewDescReasonRef := hcmperreviewFields[11].Descriptor()
+	// hcmperreview.ReasonRefValidator is a validator for the "reason_ref" field. It is called by the builders before save.
+	hcmperreview.ReasonRefValidator = hcmperreviewDescReasonRef.Validators[0].(func(int64) error)
+	// hcmperreviewDescRevisionID is the schema descriptor for revision_id field.
+	hcmperreviewDescRevisionID := hcmperreviewFields[12].Descriptor()
+	// hcmperreview.RevisionIDValidator is a validator for the "revision_id" field. It is called by the builders before save.
+	hcmperreview.RevisionIDValidator = hcmperreviewDescRevisionID.Validators[0].(func(int64) error)
+	// hcmperreviewDescKind is the schema descriptor for kind field.
+	hcmperreviewDescKind := hcmperreviewFields[13].Descriptor()
+	// hcmperreview.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	hcmperreview.KindValidator = func() func(string) error {
+		validators := hcmperreviewDescKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(kind string) error {
+			for _, fn := range fns {
+				if err := fn(kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperreviewDescObjectKey is the schema descriptor for object_key field.
+	hcmperreviewDescObjectKey := hcmperreviewFields[14].Descriptor()
+	// hcmperreview.ObjectKeyValidator is a validator for the "object_key" field. It is called by the builders before save.
+	hcmperreview.ObjectKeyValidator = func() func(string) error {
+		validators := hcmperreviewDescObjectKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(object_key string) error {
+			for _, fn := range fns {
+				if err := fn(object_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperreviewDescCandidateID is the schema descriptor for candidate_id field.
+	hcmperreviewDescCandidateID := hcmperreviewFields[15].Descriptor()
+	// hcmperreview.CandidateIDValidator is a validator for the "candidate_id" field. It is called by the builders before save.
+	hcmperreview.CandidateIDValidator = hcmperreviewDescCandidateID.Validators[0].(func(int64) error)
+	// hcmperreviewDescMatchEpoch is the schema descriptor for match_epoch field.
+	hcmperreviewDescMatchEpoch := hcmperreviewFields[16].Descriptor()
+	// hcmperreview.MatchEpochValidator is a validator for the "match_epoch" field. It is called by the builders before save.
+	hcmperreview.MatchEpochValidator = hcmperreviewDescMatchEpoch.Validators[0].(func(int64) error)
+	// hcmperreviewDescSetDigest is the schema descriptor for set_digest field.
+	hcmperreviewDescSetDigest := hcmperreviewFields[17].Descriptor()
+	// hcmperreview.SetDigestValidator is a validator for the "set_digest" field. It is called by the builders before save.
+	hcmperreview.SetDigestValidator = hcmperreviewDescSetDigest.Validators[0].(func(string) error)
+	// hcmperreviewDescPhotoState is the schema descriptor for photo_state field.
+	hcmperreviewDescPhotoState := hcmperreviewFields[18].Descriptor()
+	// hcmperreview.PhotoStateValidator is a validator for the "photo_state" field. It is called by the builders before save.
+	hcmperreview.PhotoStateValidator = hcmperreviewDescPhotoState.Validators[0].(func(string) error)
+	// hcmperreviewDescProofID is the schema descriptor for proof_id field.
+	hcmperreviewDescProofID := hcmperreviewFields[19].Descriptor()
+	// hcmperreview.ProofIDValidator is a validator for the "proof_id" field. It is called by the builders before save.
+	hcmperreview.ProofIDValidator = hcmperreviewDescProofID.Validators[0].(func(int64) error)
+	// hcmperreviewDescBasisDigest is the schema descriptor for basis_digest field.
+	hcmperreviewDescBasisDigest := hcmperreviewFields[20].Descriptor()
+	// hcmperreview.BasisDigestValidator is a validator for the "basis_digest" field. It is called by the builders before save.
+	hcmperreview.BasisDigestValidator = func() func(string) error {
+		validators := hcmperreviewDescBasisDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(basis_digest string) error {
+			for _, fn := range fns {
+				if err := fn(basis_digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperreviewDescVerdict is the schema descriptor for verdict field.
+	hcmperreviewDescVerdict := hcmperreviewFields[22].Descriptor()
+	// hcmperreview.VerdictValidator is a validator for the "verdict" field. It is called by the builders before save.
+	hcmperreview.VerdictValidator = hcmperreviewDescVerdict.Validators[0].(func(string) error)
+	// hcmperreviewDescSourceKey is the schema descriptor for source_key field.
+	hcmperreviewDescSourceKey := hcmperreviewFields[23].Descriptor()
+	// hcmperreview.SourceKeyValidator is a validator for the "source_key" field. It is called by the builders before save.
+	hcmperreview.SourceKeyValidator = hcmperreviewDescSourceKey.Validators[0].(func(string) error)
+	// hcmperreviewDescState is the schema descriptor for state field.
+	hcmperreviewDescState := hcmperreviewFields[24].Descriptor()
+	// hcmperreview.StateValidator is a validator for the "state" field. It is called by the builders before save.
+	hcmperreview.StateValidator = func() func(string) error {
+		validators := hcmperreviewDescState.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(state string) error {
+			for _, fn := range fns {
+				if err := fn(state); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmperreviewDescCheckMemberID is the schema descriptor for check_member_id field.
+	hcmperreviewDescCheckMemberID := hcmperreviewFields[25].Descriptor()
+	// hcmperreview.CheckMemberIDValidator is a validator for the "check_member_id" field. It is called by the builders before save.
+	hcmperreview.CheckMemberIDValidator = hcmperreviewDescCheckMemberID.Validators[0].(func(int64) error)
+	// hcmperreviewDescCheckBindingID is the schema descriptor for check_binding_id field.
+	hcmperreviewDescCheckBindingID := hcmperreviewFields[26].Descriptor()
+	// hcmperreview.CheckBindingIDValidator is a validator for the "check_binding_id" field. It is called by the builders before save.
+	hcmperreview.CheckBindingIDValidator = hcmperreviewDescCheckBindingID.Validators[0].(func(int64) error)
+	// hcmperreviewDescCheckActorKey is the schema descriptor for check_actor_key field.
+	hcmperreviewDescCheckActorKey := hcmperreviewFields[27].Descriptor()
+	// hcmperreview.CheckActorKeyValidator is a validator for the "check_actor_key" field. It is called by the builders before save.
+	hcmperreview.CheckActorKeyValidator = hcmperreviewDescCheckActorKey.Validators[0].(func(string) error)
+	// hcmperreviewDescCheckPrincipalKey is the schema descriptor for check_principal_key field.
+	hcmperreviewDescCheckPrincipalKey := hcmperreviewFields[28].Descriptor()
+	// hcmperreview.CheckPrincipalKeyValidator is a validator for the "check_principal_key" field. It is called by the builders before save.
+	hcmperreview.CheckPrincipalKeyValidator = hcmperreviewDescCheckPrincipalKey.Validators[0].(func(string) error)
+	// hcmperreviewDescCheckCommandID is the schema descriptor for check_command_id field.
+	hcmperreviewDescCheckCommandID := hcmperreviewFields[29].Descriptor()
+	// hcmperreview.CheckCommandIDValidator is a validator for the "check_command_id" field. It is called by the builders before save.
+	hcmperreview.CheckCommandIDValidator = hcmperreviewDescCheckCommandID.Validators[0].(func(int64) error)
+	// hcmperreviewDescID is the schema descriptor for id field.
+	hcmperreviewDescID := hcmperreviewFields[0].Descriptor()
+	// hcmperreview.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmperreview.IDValidator = hcmperreviewDescID.Validators[0].(func(int64) error)
 	hcmperseatFields := schema.HcmPerSeat{}.Fields()
 	_ = hcmperseatFields
 	// hcmperseatDescCreatedAt is the schema descriptor for created_at field.
@@ -4429,6 +5455,110 @@ func init() {
 	hcmpersliceDescID := hcmpersliceFields[0].Descriptor()
 	// hcmperslice.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmperslice.IDValidator = hcmpersliceDescID.Validators[0].(func(int64) error)
+	hcmpertaskpoolFields := schema.HcmPerTaskPool{}.Fields()
+	_ = hcmpertaskpoolFields
+	// hcmpertaskpoolDescCreatedAt is the schema descriptor for created_at field.
+	hcmpertaskpoolDescCreatedAt := hcmpertaskpoolFields[1].Descriptor()
+	// hcmpertaskpool.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmpertaskpool.DefaultCreatedAt = hcmpertaskpoolDescCreatedAt.Default.(func() time.Time)
+	// hcmpertaskpoolDescTenantID is the schema descriptor for tenant_id field.
+	hcmpertaskpoolDescTenantID := hcmpertaskpoolFields[2].Descriptor()
+	// hcmpertaskpool.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmpertaskpool.TenantIDValidator = hcmpertaskpoolDescTenantID.Validators[0].(func(int64) error)
+	// hcmpertaskpoolDescBookID is the schema descriptor for book_id field.
+	hcmpertaskpoolDescBookID := hcmpertaskpoolFields[3].Descriptor()
+	// hcmpertaskpool.BookIDValidator is a validator for the "book_id" field. It is called by the builders before save.
+	hcmpertaskpool.BookIDValidator = hcmpertaskpoolDescBookID.Validators[0].(func(int64) error)
+	// hcmpertaskpoolDescVersion is the schema descriptor for version field.
+	hcmpertaskpoolDescVersion := hcmpertaskpoolFields[4].Descriptor()
+	// hcmpertaskpool.DefaultVersion holds the default value on creation for the version field.
+	hcmpertaskpool.DefaultVersion = hcmpertaskpoolDescVersion.Default.(int64)
+	// hcmpertaskpool.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	hcmpertaskpool.VersionValidator = hcmpertaskpoolDescVersion.Validators[0].(func(int64) error)
+	// hcmpertaskpoolDescUpdatedAt is the schema descriptor for updated_at field.
+	hcmpertaskpoolDescUpdatedAt := hcmpertaskpoolFields[5].Descriptor()
+	// hcmpertaskpool.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	hcmpertaskpool.DefaultUpdatedAt = hcmpertaskpoolDescUpdatedAt.Default.(func() time.Time)
+	// hcmpertaskpool.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	hcmpertaskpool.UpdateDefaultUpdatedAt = hcmpertaskpoolDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// hcmpertaskpoolDescTaskID is the schema descriptor for task_id field.
+	hcmpertaskpoolDescTaskID := hcmpertaskpoolFields[6].Descriptor()
+	// hcmpertaskpool.TaskIDValidator is a validator for the "task_id" field. It is called by the builders before save.
+	hcmpertaskpool.TaskIDValidator = hcmpertaskpoolDescTaskID.Validators[0].(func(int64) error)
+	// hcmpertaskpoolDescReviewID is the schema descriptor for review_id field.
+	hcmpertaskpoolDescReviewID := hcmpertaskpoolFields[7].Descriptor()
+	// hcmpertaskpool.ReviewIDValidator is a validator for the "review_id" field. It is called by the builders before save.
+	hcmpertaskpool.ReviewIDValidator = hcmpertaskpoolDescReviewID.Validators[0].(func(int64) error)
+	// hcmpertaskpoolDescMemberID is the schema descriptor for member_id field.
+	hcmpertaskpoolDescMemberID := hcmpertaskpoolFields[9].Descriptor()
+	// hcmpertaskpool.MemberIDValidator is a validator for the "member_id" field. It is called by the builders before save.
+	hcmpertaskpool.MemberIDValidator = hcmpertaskpoolDescMemberID.Validators[0].(func(int64) error)
+	// hcmpertaskpoolDescBindingID is the schema descriptor for binding_id field.
+	hcmpertaskpoolDescBindingID := hcmpertaskpoolFields[10].Descriptor()
+	// hcmpertaskpool.BindingIDValidator is a validator for the "binding_id" field. It is called by the builders before save.
+	hcmpertaskpool.BindingIDValidator = hcmpertaskpoolDescBindingID.Validators[0].(func(int64) error)
+	// hcmpertaskpoolDescActorKey is the schema descriptor for actor_key field.
+	hcmpertaskpoolDescActorKey := hcmpertaskpoolFields[11].Descriptor()
+	// hcmpertaskpool.ActorKeyValidator is a validator for the "actor_key" field. It is called by the builders before save.
+	hcmpertaskpool.ActorKeyValidator = func() func(string) error {
+		validators := hcmpertaskpoolDescActorKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(actor_key string) error {
+			for _, fn := range fns {
+				if err := fn(actor_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmpertaskpoolDescPrincipalKey is the schema descriptor for principal_key field.
+	hcmpertaskpoolDescPrincipalKey := hcmpertaskpoolFields[12].Descriptor()
+	// hcmpertaskpool.PrincipalKeyValidator is a validator for the "principal_key" field. It is called by the builders before save.
+	hcmpertaskpool.PrincipalKeyValidator = hcmpertaskpoolDescPrincipalKey.Validators[0].(func(string) error)
+	// hcmpertaskpoolDescSourceKey is the schema descriptor for source_key field.
+	hcmpertaskpoolDescSourceKey := hcmpertaskpoolFields[13].Descriptor()
+	// hcmpertaskpool.SourceKeyValidator is a validator for the "source_key" field. It is called by the builders before save.
+	hcmpertaskpool.SourceKeyValidator = func() func(string) error {
+		validators := hcmpertaskpoolDescSourceKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(source_key string) error {
+			for _, fn := range fns {
+				if err := fn(source_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmpertaskpoolDescBasisDigest is the schema descriptor for basis_digest field.
+	hcmpertaskpoolDescBasisDigest := hcmpertaskpoolFields[14].Descriptor()
+	// hcmpertaskpool.BasisDigestValidator is a validator for the "basis_digest" field. It is called by the builders before save.
+	hcmpertaskpool.BasisDigestValidator = func() func(string) error {
+		validators := hcmpertaskpoolDescBasisDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(basis_digest string) error {
+			for _, fn := range fns {
+				if err := fn(basis_digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmpertaskpoolDescID is the schema descriptor for id field.
+	hcmpertaskpoolDescID := hcmpertaskpoolFields[0].Descriptor()
+	// hcmpertaskpool.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmpertaskpool.IDValidator = hcmpertaskpoolDescID.Validators[0].(func(int64) error)
 	hcmpertermFields := schema.HcmPerTerm{}.Fields()
 	_ = hcmpertermFields
 	// hcmpertermDescCreatedAt is the schema descriptor for created_at field.
@@ -5057,6 +6187,10 @@ func init() {
 	hcmtaskDescReason := hcmtaskFields[20].Descriptor()
 	// hcmtask.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
 	hcmtask.ReasonValidator = hcmtaskDescReason.Validators[0].(func(string) error)
+	// hcmtaskDescPoolMode is the schema descriptor for pool_mode field.
+	hcmtaskDescPoolMode := hcmtaskFields[21].Descriptor()
+	// hcmtask.DefaultPoolMode holds the default value on creation for the pool_mode field.
+	hcmtask.DefaultPoolMode = hcmtaskDescPoolMode.Default.(bool)
 	// hcmtaskDescID is the schema descriptor for id field.
 	hcmtaskDescID := hcmtaskFields[0].Descriptor()
 	// hcmtask.IDValidator is a validator for the "id" field. It is called by the builders before save.
@@ -5524,6 +6658,14 @@ func init() {
 	usercredentialDescResetTokenHash := usercredentialFields[13].Descriptor()
 	// usercredential.ResetTokenHashValidator is a validator for the "reset_token_hash" field. It is called by the builders before save.
 	usercredential.ResetTokenHashValidator = usercredentialDescResetTokenHash.Validators[0].(func(string) error)
+	// usercredentialDescIssueNo is the schema descriptor for issue_no field.
+	usercredentialDescIssueNo := usercredentialFields[16].Descriptor()
+	// usercredential.IssueNoValidator is a validator for the "issue_no" field. It is called by the builders before save.
+	usercredential.IssueNoValidator = usercredentialDescIssueNo.Validators[0].(func(int64) error)
+	// usercredentialDescIssueEpoch is the schema descriptor for issue_epoch field.
+	usercredentialDescIssueEpoch := usercredentialFields[17].Descriptor()
+	// usercredential.IssueEpochValidator is a validator for the "issue_epoch" field. It is called by the builders before save.
+	usercredential.IssueEpochValidator = usercredentialDescIssueEpoch.Validators[0].(func(int64) error)
 	// usercredentialDescID is the schema descriptor for id field.
 	usercredentialDescID := usercredentialMixinFields1[0].Descriptor()
 	// usercredential.IDValidator is a validator for the "id" field. It is called by the builders before save.

@@ -50,6 +50,8 @@ type Tx struct {
 	HcmOrgVersion *HcmOrgVersionClient
 	// HcmPerAccessLink is the client for interacting with the HcmPerAccessLink builders.
 	HcmPerAccessLink *HcmPerAccessLinkClient
+	// HcmPerActivation is the client for interacting with the HcmPerActivation builders.
+	HcmPerActivation *HcmPerActivationClient
 	// HcmPerArtifact is the client for interacting with the HcmPerArtifact builders.
 	HcmPerArtifact *HcmPerArtifactClient
 	// HcmPerBasis is the client for interacting with the HcmPerBasis builders.
@@ -62,30 +64,46 @@ type Tx struct {
 	HcmPerClaim *HcmPerClaimClient
 	// HcmPerCounter is the client for interacting with the HcmPerCounter builders.
 	HcmPerCounter *HcmPerCounterClient
+	// HcmPerDocket is the client for interacting with the HcmPerDocket builders.
+	HcmPerDocket *HcmPerDocketClient
 	// HcmPerEffect is the client for interacting with the HcmPerEffect builders.
 	HcmPerEffect *HcmPerEffectClient
 	// HcmPerEmployment is the client for interacting with the HcmPerEmployment builders.
 	HcmPerEmployment *HcmPerEmploymentClient
+	// HcmPerEntryAccess is the client for interacting with the HcmPerEntryAccess builders.
+	HcmPerEntryAccess *HcmPerEntryAccessClient
+	// HcmPerEvidence is the client for interacting with the HcmPerEvidence builders.
+	HcmPerEvidence *HcmPerEvidenceClient
+	// HcmPerExclusion is the client for interacting with the HcmPerExclusion builders.
+	HcmPerExclusion *HcmPerExclusionClient
 	// HcmPerGroup is the client for interacting with the HcmPerGroup builders.
 	HcmPerGroup *HcmPerGroupClient
 	// HcmPerHandoff is the client for interacting with the HcmPerHandoff builders.
 	HcmPerHandoff *HcmPerHandoffClient
 	// HcmPerIdentifier is the client for interacting with the HcmPerIdentifier builders.
 	HcmPerIdentifier *HcmPerIdentifierClient
+	// HcmPerInvolvement is the client for interacting with the HcmPerInvolvement builders.
+	HcmPerInvolvement *HcmPerInvolvementClient
 	// HcmPerItem is the client for interacting with the HcmPerItem builders.
 	HcmPerItem *HcmPerItemClient
 	// HcmPerPerson is the client for interacting with the HcmPerPerson builders.
 	HcmPerPerson *HcmPerPersonClient
 	// HcmPerPolicy is the client for interacting with the HcmPerPolicy builders.
 	HcmPerPolicy *HcmPerPolicyClient
+	// HcmPerRegistration is the client for interacting with the HcmPerRegistration builders.
+	HcmPerRegistration *HcmPerRegistrationClient
 	// HcmPerResolution is the client for interacting with the HcmPerResolution builders.
 	HcmPerResolution *HcmPerResolutionClient
+	// HcmPerReview is the client for interacting with the HcmPerReview builders.
+	HcmPerReview *HcmPerReviewClient
 	// HcmPerSeat is the client for interacting with the HcmPerSeat builders.
 	HcmPerSeat *HcmPerSeatClient
 	// HcmPerSegment is the client for interacting with the HcmPerSegment builders.
 	HcmPerSegment *HcmPerSegmentClient
 	// HcmPerSlice is the client for interacting with the HcmPerSlice builders.
 	HcmPerSlice *HcmPerSliceClient
+	// HcmPerTaskPool is the client for interacting with the HcmPerTaskPool builders.
+	HcmPerTaskPool *HcmPerTaskPoolClient
 	// HcmPerTerm is the client for interacting with the HcmPerTerm builders.
 	HcmPerTerm *HcmPerTermClient
 	// HcmPersonBinding is the client for interacting with the HcmPersonBinding builders.
@@ -280,24 +298,33 @@ func (tx *Tx) init() {
 	tx.HcmMemberScope = NewHcmMemberScopeClient(tx.config)
 	tx.HcmOrgVersion = NewHcmOrgVersionClient(tx.config)
 	tx.HcmPerAccessLink = NewHcmPerAccessLinkClient(tx.config)
+	tx.HcmPerActivation = NewHcmPerActivationClient(tx.config)
 	tx.HcmPerArtifact = NewHcmPerArtifactClient(tx.config)
 	tx.HcmPerBasis = NewHcmPerBasisClient(tx.config)
 	tx.HcmPerBatch = NewHcmPerBatchClient(tx.config)
 	tx.HcmPerChange = NewHcmPerChangeClient(tx.config)
 	tx.HcmPerClaim = NewHcmPerClaimClient(tx.config)
 	tx.HcmPerCounter = NewHcmPerCounterClient(tx.config)
+	tx.HcmPerDocket = NewHcmPerDocketClient(tx.config)
 	tx.HcmPerEffect = NewHcmPerEffectClient(tx.config)
 	tx.HcmPerEmployment = NewHcmPerEmploymentClient(tx.config)
+	tx.HcmPerEntryAccess = NewHcmPerEntryAccessClient(tx.config)
+	tx.HcmPerEvidence = NewHcmPerEvidenceClient(tx.config)
+	tx.HcmPerExclusion = NewHcmPerExclusionClient(tx.config)
 	tx.HcmPerGroup = NewHcmPerGroupClient(tx.config)
 	tx.HcmPerHandoff = NewHcmPerHandoffClient(tx.config)
 	tx.HcmPerIdentifier = NewHcmPerIdentifierClient(tx.config)
+	tx.HcmPerInvolvement = NewHcmPerInvolvementClient(tx.config)
 	tx.HcmPerItem = NewHcmPerItemClient(tx.config)
 	tx.HcmPerPerson = NewHcmPerPersonClient(tx.config)
 	tx.HcmPerPolicy = NewHcmPerPolicyClient(tx.config)
+	tx.HcmPerRegistration = NewHcmPerRegistrationClient(tx.config)
 	tx.HcmPerResolution = NewHcmPerResolutionClient(tx.config)
+	tx.HcmPerReview = NewHcmPerReviewClient(tx.config)
 	tx.HcmPerSeat = NewHcmPerSeatClient(tx.config)
 	tx.HcmPerSegment = NewHcmPerSegmentClient(tx.config)
 	tx.HcmPerSlice = NewHcmPerSliceClient(tx.config)
+	tx.HcmPerTaskPool = NewHcmPerTaskPoolClient(tx.config)
 	tx.HcmPerTerm = NewHcmPerTermClient(tx.config)
 	tx.HcmPersonBinding = NewHcmPersonBindingClient(tx.config)
 	tx.HcmProvision = NewHcmProvisionClient(tx.config)
