@@ -98,10 +98,11 @@ func (q ExitChangeRequest) checkDay(today string) error {
 
 // ExitProgress 锁内读取本次申请的进度，成功回查的时间以原实际生效时刻为准。
 type ExitProgress struct {
-	Current   ExitArrangement // 本次申请关联的当前有效原单。
-	At        time.Time       // 核查时刻，成功回执用已核实的原办理时刻。
-	Approval  string          // 本次改动的审批状态。
-	Execution string          // 仅已批准的改动有执行状态。
+	Current          ExitArrangement // 本次申请关联的当前有效原单。
+	At               time.Time       // 核查时刻，成功回执用已核实的原办理时刻。
+	Approval         string          // 本次改动的审批状态。
+	Execution        string          // 仅已批准的改动有执行状态。
+	IncludesRecovery bool            // 本次原批准已包含恢复核查，跨日不得跳过原审批人复权。
 }
 
 // ExitChangeDecision 原截止和本次办理结果分开，恢复在职不意味着恢复旧权限。
@@ -128,7 +129,8 @@ func (c ExitChange) CanApply(p ExitProgress, check ExitRecheck) bool {
 	}
 	// 以此刻重算跨日情况，不沿用批准当日的结论。
 	d, err := c.Progress(p)
-	return err == nil && (!d.NeedsRecovery || check.RecoveryVerified)
+	// 即使新截止已过，只要本次批准包含恢复，仍须复查原审批人和办理依据。
+	return err == nil && (check.RecoveryVerified || !d.NeedsRecovery && !p.IncludesRecovery)
 }
 
 // Progress 关联申请不改原提交人，也不靠批准本身推定改期或取消已生效。
