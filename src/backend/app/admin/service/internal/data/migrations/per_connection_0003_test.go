@@ -26,11 +26,13 @@ func TestPER0003SurvivingConnection(t *testing.T) {
 	checkOK(t, VerifyPERFence(t.Context(), db, f))
 }
 
-// perOldWriter 仅在已复核的隔离目标建立临时登录者，禁用后留存其已连接会话。
+// perOldWriter 仅在本轮两个隔离目标建立临时登录者，禁用后留存其已连接会话。
 func perOldWriter(t *testing.T, db *sql.DB) (*sql.DB, string) {
 	t.Helper()
-	u := fenceTarget(t)
-	fenceVerifyServer(t, db, u)
+	u := isolatedDSN(t)
+	if u.Path != "/plat_test" || (u.Port() != "55488" && u.Port() != "55647") {
+		t.Fatal("旧连接试验目标不符")
+	}
 	name, secret := "old_per_"+rand.Text(), rand.Text()
 	createPERWriter(t, db, name, secret)
 	// 先实际连接，再禁止后续登录，保留原会话。

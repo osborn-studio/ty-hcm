@@ -26,6 +26,56 @@ CREATE OR REPLACE FUNCTION per_policy_adopted(p hcm_per_policy)
   OR EXISTS(SELECT FROM hcm_per_period_lock x WHERE x.tenant_id=p.tenant_id AND x.policy_id=p.id)
 $guard$;
 
+-- 恢复可能先装数据再启用触发器。旧引用允许保留，未核准或已作废的引用必须隔离。
+DO $adopted$
+BEGIN
+ IF EXISTS (SELECT FROM hcm_per_policy p WHERE p.state NOT IN ('LEGACY','CONFIRMED')
+  AND per_policy_adopted(p)) THEN
+  RAISE EXCEPTION '存量引用指向不可采用的政策' USING ERRCODE='23514',CONSTRAINT='ck_per_policy_adoption';
+ END IF;
+END
+$adopted$;
+
+-- 新采用须与同版作废互斥。保留原历史引用时不重新授予采用资格。
+CREATE OR REPLACE FUNCTION per_policy_reference() RETURNS trigger LANGUAGE plpgsql AS $guard$
+DECLARE chosen bigint := (to_jsonb(NEW)->>TG_ARGV[0])::bigint; status text;
+BEGIN
+ IF chosen IS NULL OR (TG_OP='UPDATE' AND NEW.tenant_id=OLD.tenant_id
+  AND chosen=(to_jsonb(OLD)->>TG_ARGV[0])::bigint) THEN RETURN NEW; END IF;
+ -- 非键更新与共享锁互斥，防止并发作废和采用分别读到旧状态。
+ SELECT state INTO status FROM hcm_per_policy
+  WHERE tenant_id=NEW.tenant_id AND id=chosen FOR SHARE;
+ IF NOT FOUND THEN
+  RAISE EXCEPTION '引用政策不存在' USING ERRCODE='23503';
+ ELSIF status<>'CONFIRMED' THEN
+  RAISE EXCEPTION '仅可新采用已核准政策' USING ERRCODE='23514',CONSTRAINT='ck_per_policy_adoption';
+ END IF;
+ RETURN NEW;
+END
+$guard$;
+
+-- 与作废检查的七张引用表逐列对应；可空的后继政策与原政策分别核验。
+CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_counter
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_series
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,template_id ON hcm_per_registration
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('template_id');
+-- 岗位、编制的历史行亦不得借替代字段采用已作废版本。
+CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_post_version
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_policy_next BEFORE INSERT OR UPDATE OF tenant_id,replaced_by ON hcm_per_post_version
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('replaced_by');
+CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_capacity
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_policy_next BEFORE INSERT OR UPDATE OF tenant_id,superseded_by ON hcm_per_capacity
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('superseded_by');
+-- 待遇和期间闭锁都按各自采用的政策版本保存历史。
+CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_pay
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_period_lock
+ FOR EACH ROW EXECUTE FUNCTION per_policy_reference('policy_id');
+
 -- 新核准版本必须接续已收口前版，同日起作废换版保留原收口链。
 CREATE OR REPLACE FUNCTION per_policy_confirm(n hcm_per_policy) RETURNS void LANGUAGE plpgsql AS $guard$
 DECLARE previous hcm_per_policy; replacement hcm_per_policy;

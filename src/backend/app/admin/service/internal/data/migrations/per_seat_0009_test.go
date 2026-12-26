@@ -8,16 +8,11 @@ import (
 
 // TestPER0009Seat 在空业务库重装约束，再使用真实原单、人员和任职。
 func TestPER0009Seat(t *testing.T) {
-	db := orgDB(t)
-	checkOK(t, applyPERGuard(t.Context(), db))
-	// 装入跨账套原单、人员、相邻主岗和命令事件。
-	seedPERRevisions(t, db)
-	seedPERPeople(t, db)
-	seedPERTimeline(t, db)
+	db := seatBoundaryDB9(t)
+	// 在同一组原单和相邻主岗上追加命令事件。
 	seedPERAudit(t, db)
 	seed0004Memberships(t, db)
 	// 同一额度先实占再释放第二段，历史期间仍受保护。
-	seedSeats9(t, db)
 	checkOwners9(t, db)
 	// 同一原单的普通核准不能冒充逐片核准。
 	perApproveBasis(t, db)
