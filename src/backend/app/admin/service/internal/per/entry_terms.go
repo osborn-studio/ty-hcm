@@ -54,6 +54,10 @@ var entryCurrency = regexp.MustCompile("^[A-Z]{3}$")
 
 // EntryAmount 十进制文本保留前导零及原精度，全程不舍入。
 func EntryAmount(raw string) (string, error) {
+	// 仅接收 ASCII 数字和小数点，解析前先限制输入长度。
+	if len(raw) > 32 {
+		return "", roles.ErrInvalid
+	}
 	whole, fraction, dot := strings.Cut(raw, ".")
 	// 必须有整数部分，出现小数点则须有一到两位小数。
 	if !ProfileDigits(whole) || dot && (!ProfileDigits(fraction) || len(fraction) > 2) {
@@ -66,6 +70,20 @@ func EntryAmount(raw string) (string, error) {
 	return raw, nil
 }
 
+// canonicalAmount 只处理通过精度限制的金额，去掉冗余整数零，小数只补零。
+func canonicalAmount(raw string) (string, error) {
+	text, err := EntryAmount(raw)
+	if err != nil {
+		return "", err
+	}
+	whole, fraction, _ := strings.Cut(text, ".")
+	whole = strings.TrimLeft(whole, "0")
+	if whole == "" {
+		whole = "0"
+	}
+	return whole + "." + fraction + strings.Repeat("0", 2-len(fraction)), nil
+}
+
 // Resolve 核定必填项和派生字段，全程不发号或预占名额。
 func (v EntryTerms) Resolve(c EntryCatalog) (EntryOffer, error) {
 	// 岗位与工资组必须对应本单实际选择。
@@ -73,9 +91,11 @@ func (v EntryTerms) Resolve(c EntryCatalog) (EntryOffer, error) {
 		return EntryOffer{}, roles.ErrInvalid
 	}
 	// 金额和上级分别核定，不能依赖前端自动带入。
-	if _, err := EntryAmount(v.Amount); err != nil {
+	amount, err := canonicalAmount(v.Amount)
+	if err != nil {
 		return EntryOffer{}, err
 	}
+	v.Amount = amount
 	v.Supervisor = c.supervisor(v.Supervisor)
 	if v.Supervisor == "" {
 		return EntryOffer{}, roles.ErrInvalid

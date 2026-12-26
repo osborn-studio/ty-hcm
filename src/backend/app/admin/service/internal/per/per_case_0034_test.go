@@ -23,6 +23,28 @@ func TestPER0034Amount(t *testing.T) {
 	}
 }
 
+// TestPER0034Length 工资在解析前限长，哪怕都是前导零也不能超过 32 个字符。
+func TestPER0034Length(t *testing.T) {
+	text := strings.Repeat("0", 28) + "1.23"
+	_, err := EntryAmount(text)
+	require.NoError(t, err)
+	for _, p := range []string{"0", strings.Repeat("0", 1<<16)} {
+		_, err = EntryAmount(p + text)
+		require.Error(t, err)
+	}
+}
+
+// TestPER0034Canonical 密封与本人展示共用两位小数金额，不用输入原文。
+func TestPER0034Canonical(t *testing.T) {
+	v, c := issueExample()
+	for text, want := range map[string]string{"001": "1.00", "001.2": "1.20", "000.01": "0.01", "000999999999.99": "999999999.99"} {
+		v.Amount = text
+		offer, err := v.Resolve(c)
+		require.NoError(t, err)
+		require.Equal(t, want, offer.Amount)
+	}
+}
+
 // issueExample 唯一上级从岗位带出，工资单位和工作地均为核准结果。
 func issueExample() (EntryTerms, EntryCatalog) {
 	v := EntryTerms{Company: "A", Store: 2, Position: "P01", Start: "2028-02-29", Employment: "FULL", NoProbation: true, Seat: "COUNT", PayGroup: "monthly", Amount: "1200.50"}
