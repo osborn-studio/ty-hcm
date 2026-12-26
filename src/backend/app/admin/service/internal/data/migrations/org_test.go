@@ -20,10 +20,16 @@ func orgDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := isolatedDB(t)
 	orgInstall(t, db)
+	seedBaseOrg(t, db)
+	return db
+}
+
+// seedBaseOrg 为不同目录版本装入相同合成事实，不改变原夹具顺序。
+func seedBaseOrg(t *testing.T, db *sql.DB) {
+	t.Helper()
 	mustExec(t, db, `INSERT INTO sys_org_units(id,tenant_id,name,code) VALUES
  (11,1,'甲店','A'),(12,1,'乙店','B'),(21,2,'甲店','A')`)
 	mustExec(t, db, orgRevision+`(1,11,'STORE','甲店','A','ON','2028-01-01','2028-02-01','2027-12-31 16:00Z','initial-11',1,'approved')`)
-	return db
 }
 
 // orgInstall 测试使用与启动一致的表及约束安装顺序。

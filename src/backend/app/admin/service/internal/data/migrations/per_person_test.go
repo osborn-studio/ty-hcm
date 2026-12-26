@@ -10,6 +10,13 @@ import (
 func perRevisionDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := orgDB(t)
+	seedPERRevisions(t, db)
+	return db
+}
+
+// seedPERRevisions 为不同目录版本装入相同合成事实，不改变原夹具顺序。
+func seedPERRevisions(t *testing.T, db *sql.DB) {
+	t.Helper()
 	seedBook(t, db)
 	// 原单与当前修订互相引用，必须一次提交。
 	mustExec(t, db, `BEGIN;
@@ -19,7 +26,6 @@ func perRevisionDB(t *testing.T) *sql.DB {
     INSERT INTO hcm_revision(id,tenant_id,book_id,case_id,revision_no,owner_member_id,owner_binding_id,form_key,form_version,payload)
     VALUES (1,1,1,1,1,1,1,'entry','v1','{}'),(2,1,2,2,1,1,1,'entry','v1','{}'),(3,2,3,3,1,2,2,'entry','v1','{}');
     COMMIT;`)
-	return db
 }
 
 // perInsertPerson 只使用合成姓名和人事凭据，不读取平台人员资料。
@@ -30,9 +36,15 @@ const perInsertPerson = `INSERT INTO hcm_per_person
 func perPeople(t *testing.T) *sql.DB {
 	t.Helper()
 	db := perRevisionDB(t)
+	seedPERPeople(t, db)
+	return db
+}
+
+// seedPERPeople 为不同目录版本装入相同合成事实，不改变原夹具顺序。
+func seedPERPeople(t *testing.T, db *sql.DB) {
+	t.Helper()
 	mustExec(t, db, perInsertPerson+`(11,1,1,1,'P1','0007','李雨','ACTIVE','E1'),
     (12,1,2,2,'P2','0008','叶青','ACTIVE','E2'),(21,2,3,3,'P1','0007','许然','ACTIVE','E3')`)
-	return db
 }
 
 // TestPERPersonStorePerson 永久号和稳定键不得因切换账套而失去企业级唯一性。

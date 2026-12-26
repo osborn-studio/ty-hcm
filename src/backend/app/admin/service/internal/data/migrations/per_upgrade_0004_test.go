@@ -23,9 +23,7 @@ func TestPER0004Upgrade(t *testing.T) {
 		t.Fatal("未复现冻结的旧版 0010")
 	}
 	// 部署只允许添表添列，手写约束和外键必须保留。
-	sc := migrate.NewSchema(entsql.OpenDB(dialect.Postgres, db))
-	checkOK(t, sc.Create(t.Context(), schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey)))
-	checkOK(t, Apply(t.Context(), db))
+	upgradePERStore(t, db)
 	comparePER0004Upgrade(t, db, before)
 	requirePER0004LegacyCredential(t, readPER0004LegacyCredential(t, db))
 }
@@ -38,7 +36,7 @@ func priorPER0004(t *testing.T) *sql.DB {
 	checkOK(t, err)
 	extra := []string{"hcm_per_registration", "hcm_per_entry_access", "hcm_per_activation", "hcm_per_docket",
 		"hcm_per_involvement", "hcm_per_exclusion", "hcm_per_review", "hcm_per_task_pool", "hcm_per_evidence"}
-	tables = slices.DeleteFunc(tables, func(table *schema.Table) bool { return slices.Contains(extra, table.Name) })
+	tables = slices.DeleteFunc(withoutMaterials(tables), func(table *schema.Table) bool { return slices.Contains(extra, table.Name) })
 	// 旧表只删除本卡新增列，原有列序和约束不重新定义。
 	for _, table := range tables {
 		trimPER0004Columns(table)
@@ -76,20 +74,29 @@ func comparePER0004Upgrade(t *testing.T, db *sql.DB, before PERInventory) {
 	}
 }
 
-// checkPERTableNames 原二十张与新增九张分别逐名核实，同数异名同样拒绝。
+// checkPERTableNames 原二十张、开户九张与资料十四张分别逐名核实，同数异名同样拒绝。
 func checkPERTableNames(t *testing.T, db *sql.DB) {
 	t.Helper()
 	const check = `SELECT count(*) FILTER (WHERE name IN
  ('access_link','artifact','basis','batch','change','claim','counter','effect','employment','group',
  'handoff','identifier','item','person','policy','resolution','seat','segment','slice','term')),
  count(*) FILTER (WHERE name IN
- ('registration','entry_access','activation','docket','involvement','exclusion','review','task_pool','evidence'))
+ ('registration','entry_access','activation','docket','involvement','exclusion','review','task_pool','evidence')),
+ count(*) FILTER (WHERE name IN ('profile','secret','asset','recognition','view_log','stewardship','field_policy',
+ 'retention','upload','part','import_line','hold','note','archive_map'))
  FROM (SELECT substr(tablename,9) AS name FROM pg_tables
  WHERE schemaname=current_schema() AND starts_with(tablename,'hcm_per_')) names`
-	var old, added int
-	checkOK(t, db.QueryRowContext(t.Context(), check).Scan(&old, &added))
+	var old, added, material int
+	checkOK(t, db.QueryRowContext(t.Context(), check).Scan(&old, &added, &material))
 	// 每个模式内表名唯一，缺一不可。
-	if old != 20 || added != 9 {
-		t.Fatal("既有或扩展人事表名不符", old, added)
+	if old != 20 || added != 9 || material != 14 {
+		t.Fatal("既有或扩展人事表名不符", old, added, material)
 	}
+}
+
+// upgradePERStore 保留历史表中的列、索引与手写约束。
+func upgradePERStore(t *testing.T, db *sql.DB) {
+	sc := migrate.NewSchema(entsql.OpenDB(dialect.Postgres, db))
+	checkOK(t, sc.Create(t.Context(), schema.WithSkipChanges(schema.DropColumn|schema.DropIndex|schema.DropCheck|schema.DropForeignKey)))
+	checkOK(t, Apply(t.Context(), db))
 }

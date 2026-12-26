@@ -26,7 +26,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperactivation"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarchivemap"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperartifact"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperchange"
@@ -38,22 +40,34 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfieldpolicy"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhold"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernote"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpart"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperrecognition"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperresolution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperslice"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstewardship"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperupload"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmprovision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmroleprofile"
@@ -160,7 +174,9 @@ func checkColumn(t, c string) error {
 			hcmorgversion.Table:      hcmorgversion.ValidColumn,
 			hcmperaccesslink.Table:   hcmperaccesslink.ValidColumn,
 			hcmperactivation.Table:   hcmperactivation.ValidColumn,
+			hcmperarchivemap.Table:   hcmperarchivemap.ValidColumn,
 			hcmperartifact.Table:     hcmperartifact.ValidColumn,
+			hcmperasset.Table:        hcmperasset.ValidColumn,
 			hcmperbasis.Table:        hcmperbasis.ValidColumn,
 			hcmperbatch.Table:        hcmperbatch.ValidColumn,
 			hcmperchange.Table:       hcmperchange.ValidColumn,
@@ -172,21 +188,33 @@ func checkColumn(t, c string) error {
 			hcmperentryaccess.Table:  hcmperentryaccess.ValidColumn,
 			hcmperevidence.Table:     hcmperevidence.ValidColumn,
 			hcmperexclusion.Table:    hcmperexclusion.ValidColumn,
+			hcmperfieldpolicy.Table:  hcmperfieldpolicy.ValidColumn,
 			hcmpergroup.Table:        hcmpergroup.ValidColumn,
 			hcmperhandoff.Table:      hcmperhandoff.ValidColumn,
+			hcmperhold.Table:         hcmperhold.ValidColumn,
 			hcmperidentifier.Table:   hcmperidentifier.ValidColumn,
+			hcmperimportline.Table:   hcmperimportline.ValidColumn,
 			hcmperinvolvement.Table:  hcmperinvolvement.ValidColumn,
 			hcmperitem.Table:         hcmperitem.ValidColumn,
+			hcmpernote.Table:         hcmpernote.ValidColumn,
+			hcmperpart.Table:         hcmperpart.ValidColumn,
 			hcmperperson.Table:       hcmperperson.ValidColumn,
 			hcmperpolicy.Table:       hcmperpolicy.ValidColumn,
+			hcmperprofile.Table:      hcmperprofile.ValidColumn,
+			hcmperrecognition.Table:  hcmperrecognition.ValidColumn,
 			hcmperregistration.Table: hcmperregistration.ValidColumn,
 			hcmperresolution.Table:   hcmperresolution.ValidColumn,
+			hcmperretention.Table:    hcmperretention.ValidColumn,
 			hcmperreview.Table:       hcmperreview.ValidColumn,
 			hcmperseat.Table:         hcmperseat.ValidColumn,
+			hcmpersecret.Table:       hcmpersecret.ValidColumn,
 			hcmpersegment.Table:      hcmpersegment.ValidColumn,
 			hcmperslice.Table:        hcmperslice.ValidColumn,
+			hcmperstewardship.Table:  hcmperstewardship.ValidColumn,
 			hcmpertaskpool.Table:     hcmpertaskpool.ValidColumn,
 			hcmperterm.Table:         hcmperterm.ValidColumn,
+			hcmperupload.Table:       hcmperupload.ValidColumn,
+			hcmperviewlog.Table:      hcmperviewlog.ValidColumn,
 			hcmpersonbinding.Table:   hcmpersonbinding.ValidColumn,
 			hcmprovision.Table:       hcmprovision.ValidColumn,
 			hcmrevision.Table:        hcmrevision.ValidColumn,

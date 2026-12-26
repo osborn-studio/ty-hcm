@@ -83,13 +83,17 @@ func (HcmPerInvolvement) Annotations() []schema.Annotation {
 
 // perCaseActor 记录命令经办人及其代理身份。
 func perCaseActor() []ent.Field {
+	return append(perActorFields(), field.Int64("reason_ref").Positive().Optional().Nillable().Comment("说明引用"))
+}
+
+// perActorFields 共用设计中的记录人五列，说明引用仅按具体业务追加。
+func perActorFields() []ent.Field {
 	return []ent.Field{
 		hcmPlatform("member_id", "经办成员"),
 		field.Int64("binding_id").Positive().Comment("经办绑定"),
 		hcmText("actor_key", "经办自然人", 64),
 		hcmOptionalText("principal_key", "被代理自然人", 64),
 		field.Int64("command_id").Positive().Comment("来源命令"),
-		field.Int64("reason_ref").Positive().Optional().Nillable().Comment("说明引用"),
 	}
 }
 

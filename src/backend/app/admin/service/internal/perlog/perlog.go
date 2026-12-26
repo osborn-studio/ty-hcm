@@ -4,6 +4,7 @@ package perlog
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 )
 
@@ -53,7 +54,12 @@ func Begin(ctx context.Context, action string) (context.Context, error) {
 // start 生成随机追踪号并写出首行 START，失败时追踪号作废。
 func start(current *trace) error {
 	// 追踪号只来自密码学随机源，失败也不改用其他来源。
-	current.id = rand.Text()
+	// 十六进制避免随机号本身拼出薪酬等敏感标记，保留 160 位随机性。
+	var random [20]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return errSink
+	}
+	current.id = hex.EncodeToString(random[:])
 	// 首行是普通记录，不带分类原因和位置栈。
 	return emit(classify(*current, resultStart, nil))
 }

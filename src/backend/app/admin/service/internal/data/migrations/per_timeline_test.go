@@ -22,6 +22,13 @@ const perInsertSegment = `INSERT INTO hcm_per_segment
 func perTimeline(t *testing.T) *sql.DB {
 	t.Helper()
 	db := perPeople(t)
+	seedPERTimeline(t, db)
+	return db
+}
+
+// seedPERTimeline 为不同目录版本装入相同合成事实，不改变原夹具顺序。
+func seedPERTimeline(t *testing.T, db *sql.DB) {
+	t.Helper()
 	tx, err := db.BeginTx(t.Context(), nil)
 	checkOK(t, err)
 	_, err = tx.ExecContext(t.Context(), perInsertEmployment+
@@ -32,7 +39,6 @@ func perTimeline(t *testing.T) *sql.DB {
 	 (42,1,1,1,'S2',31,'PRIMARY',12,'W12','Asia/Shanghai','P12','A','1','Q1','O1','G1','C1','CNY','R1','2028-02-16','2028-03-01')`)
 	checkOK(t, err)
 	checkOK(t, tx.Commit())
-	return db
 }
 
 // TestPEREmploymentStoreTimeline 相接主职可提交，推迟后段造成空档则提交失败且原段保持。

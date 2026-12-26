@@ -15,6 +15,13 @@ const perChangeInsert = `INSERT INTO hcm_per_change(id,tenant_id,book_id,command
 func perAuditDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := perTimeline(t)
+	seedPERAudit(t, db)
+	return db
+}
+
+// seedPERAudit 为不同目录版本装入相同合成事实，不改变原夹具顺序。
+func seedPERAudit(t *testing.T, db *sql.DB) {
+	t.Helper()
 	mustExec(t, db, perCommandInsert+"(1,1,1,'U1','PER_EDIT','A'"+perRequestTail+
 		",(2,1,2,'U1','PER_EDIT','B'"+perRequestTail+",(3,1,1,'U2','PER_EDIT','C'"+perRequestTail)
 	mustExec(t, db, `INSERT INTO hcm_event(id,tenant_id,book_id,command_id,trace_id,object_key,
@@ -22,7 +29,6 @@ func perAuditDB(t *testing.T) *sql.DB {
  (1,1,1,1,'trace','A','PER_EDIT','U1','OK','{}',1,2),
  (2,1,2,2,'trace','B','PER_EDIT','U1','OK','{}',1,2),
  (3,1,1,3,'trace','C','PER_EDIT','U2','OK','{}',1,2)`)
-	return db
 }
 
 // TestPEREffectStoreAudit 不能拼接不同命令、事件或修订，不能覆盖已写入的前后像。

@@ -10,8 +10,14 @@ import (
 func batchDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := perAuditDB(t)
-	mustExec(t, db, batchRow+batchOne+`,(72,1,1,3,1,1,'PAYROLL',repeat('a',64),0,'{"version":1}',repeat('a',64),'RECEIVED',now()+interval '1 day')`)
+	seedPERBatches(t, db)
 	return db
+}
+
+// seedPERBatches 为不同目录版本装入相同合成事实，不改变原夹具顺序。
+func seedPERBatches(t *testing.T, db *sql.DB) {
+	t.Helper()
+	mustExec(t, db, batchRow+batchOne+`,(72,1,1,3,1,1,'PAYROLL',repeat('a',64),0,'{"version":1}',repeat('a',64),'RECEIVED',now()+interval '1 day')`)
 }
 
 // TestPERBatchStoreItems 同一来源位置唯一，错误资料只留受控引用与安全定位。

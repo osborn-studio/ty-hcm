@@ -167,7 +167,42 @@ UNION ALL
 SELECT tenant_id,'hcm_per_evidence',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_evidence r
 `
 
-// perLedgerTotals 对两种目录使用同一比较口径。
+// perLedgerMaterials 仅比较各企业资料事实的单向摘要，不外传密文或引用。
+const perLedgerMaterials = `
+UNION ALL
+SELECT tenant_id,'hcm_per_profile',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_profile r
+UNION ALL
+SELECT tenant_id,'hcm_per_secret',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_secret r
+UNION ALL
+SELECT tenant_id,'hcm_per_asset',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_asset r
+UNION ALL
+SELECT tenant_id,'hcm_per_recognition',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_recognition r
+-- 逐项保留来源，跨表相同摘要不可相互抵消。
+UNION ALL
+SELECT tenant_id,'hcm_per_view_log',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_view_log r
+UNION ALL
+SELECT tenant_id,'hcm_per_stewardship',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_stewardship r
+UNION ALL
+SELECT tenant_id,'hcm_per_field_policy',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_field_policy r
+UNION ALL
+SELECT tenant_id,'hcm_per_retention',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_retention r
+-- 逐项保留来源，跨表相同摘要不可相互抵消。
+UNION ALL
+SELECT tenant_id,'hcm_per_upload',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_upload r
+UNION ALL
+SELECT tenant_id,'hcm_per_part',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_part r
+UNION ALL
+SELECT tenant_id,'hcm_per_import_line',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_import_line r
+UNION ALL
+SELECT tenant_id,'hcm_per_hold',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_hold r
+-- 逐项保留来源，跨表相同摘要不可相互抵消。
+UNION ALL
+SELECT tenant_id,'hcm_per_note',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_note r
+UNION ALL
+SELECT tenant_id,'hcm_per_archive_map',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_archive_map r
+`
+
+// perLedgerTotals 对新旧目录使用同一比较口径。
 const perLedgerTotals = `
 -- 固定来源与行摘要顺序，不依赖物理存储顺序。
 ), totals AS (
@@ -195,7 +230,10 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 	}
 	// 只为已核准的原始目录选择不含新表的查询。
 	query := perLedgerBase + perLedgerCases + perLedgerTotals
-	if fp == per0010TrustedFingerprint {
+	switch fp {
+	case per0005TrustedFingerprint:
+		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerTotals
+	case per0010TrustedFingerprint:
 		query = perLedgerBase + perLedgerTotals
 	}
 	rows, err := tx.QueryContext(ctx, query)
