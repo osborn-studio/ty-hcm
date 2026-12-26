@@ -54,7 +54,12 @@ func (v EntryVerification) Confirmed() bool {
 
 // MayArrive 只判资料前提，查验人还须单独具备当前现场权限。
 func (v EntryVerification) MayArrive(a ReviewActor) bool {
-	if !a.Arrival || !a.Stamp().valid() || v.Stage != "PENDING_ARRIVAL" || v.Answer.State != "" || v.ArrivalIssue {
+	return a.Arrival && a.Stamp().valid() && v.Stage == "PENDING_ARRIVAL" && v.arrivalAccepted()
+}
+
+// arrivalAccepted 本人及现场异议在查验和续办时都须重新核对。
+func (v EntryVerification) arrivalAccepted() bool {
+	if v.Answer.State != "" || v.ArrivalIssue {
 		return false
 	}
 	return v.Mode == "SELF" || v.Mode == "PROXY" && (v.Confirmed() || v.Meeting.complete(v))
