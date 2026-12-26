@@ -46,4 +46,6 @@ func TestPER0009UnapprovedPiece(t *testing.T) {
 	// 只提前执行归属约束，确认拒绝发生在本次核验。
 	_, err := tx.ExecContext(t.Context(), "SET CONSTRAINTS tr_per_seat_owner IMMEDIATE")
 	requirePER0004SQLState(t, err, "23514")
+	// 在测试上下文取消前结束已拒绝的事务，避免驱动取消与清理回滚竞争。
+	checkOK(t, tx.Rollback())
 }

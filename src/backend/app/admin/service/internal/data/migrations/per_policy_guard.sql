@@ -26,9 +26,36 @@ CREATE OR REPLACE FUNCTION per_policy_adopted(p hcm_per_policy)
   OR EXISTS(SELECT FROM hcm_per_period_lock x WHERE x.tenant_id=p.tenant_id AND x.policy_id=p.id)
 $guard$;
 
+-- 版本只能由提交、决定、收口或作废各推进一次，恢复时也必须保留独立双人依据。
+CREATE OR REPLACE FUNCTION per_policy_record(p hcm_per_policy) RETURNS boolean LANGUAGE sql STABLE AS $guard$
+ SELECT CASE p.state
+  WHEN 'LEGACY' THEN p.version=1+(p.closed_by IS NOT NULL)::int
+   AND num_nonnulls(p.maker_binding_id,p.checker_binding_id,p.decision_at,p.voided_at)=0
+  WHEN 'REQUESTED' THEN p.version=1 AND p.maker_binding_id IS NOT NULL
+   AND num_nonnulls(p.checker_binding_id,p.decision_at,p.voided_at,p.closed_by)=0
+  ELSE p.version=2+(p.closed_by IS NOT NULL)::int+(p.state='VOIDED')::int
+   AND (p.state='CONFIRMED' OR p.closed_by IS NULL) AND (p.state='VOIDED')=(p.voided_at IS NOT NULL)
+   AND p.decision_at IS NOT NULL AND EXISTS (
+    SELECT FROM hcm_person_binding a JOIN hcm_person_binding b ON a.user_id<>b.user_id AND a.person_key<>b.person_key
+    WHERE a.id=p.maker_binding_id AND b.id=p.checker_binding_id)
+ END
+$guard$;
+
+-- 既有收口和作废分别追溯已核准的跨日后继、同日起后继，不能仅凭状态字面值。
+CREATE OR REPLACE FUNCTION per_policy_link(p hcm_per_policy) RETURNS boolean LANGUAGE sql STABLE AS $guard$
+ SELECT (p.closed_by IS NULL AND p.state<>'VOIDED') OR EXISTS (
+  SELECT FROM hcm_per_policy q WHERE (q.tenant_id,q.kind,q.policy_key)=(p.tenant_id,p.kind,p.policy_key)
+   AND q.state='CONFIRMED' AND q.revision_no>p.revision_no AND
+   ((p.closed_by=q.id AND q.valid_from=p.valid_until AND q.valid_from>p.valid_from)
+    OR (p.state='VOIDED' AND p.valid_from=q.valid_from)))
+$guard$;
+
 -- 恢复可能先装数据再启用触发器。旧引用允许保留，未核准或已作废的引用必须隔离。
 DO $adopted$
 BEGIN
+ IF EXISTS (SELECT FROM hcm_per_policy p WHERE NOT per_policy_record(p) OR NOT per_policy_link(p)) THEN
+  RAISE EXCEPTION '政策缺少核准或换版依据' USING ERRCODE='23514',CONSTRAINT='ck_per_policy_record';
+ END IF;
  IF EXISTS (SELECT FROM hcm_per_policy p WHERE p.state NOT IN ('LEGACY','CONFIRMED')
   AND per_policy_adopted(p)) THEN
   RAISE EXCEPTION '存量引用指向不可采用的政策' USING ERRCODE='23514',CONSTRAINT='ck_per_policy_adoption';
@@ -36,18 +63,43 @@ BEGIN
 END
 $adopted$;
 
+-- 计数器换挂须在同一事务内先收口再核准。两个元组必须由本事务写入，不能事后补挂。
+CREATE OR REPLACE FUNCTION per_counter_successor(enterprise bigint,prior bigint,chosen bigint)
+ RETURNS boolean LANGUAGE sql VOLATILE AS $guard$
+ SELECT EXISTS (SELECT FROM hcm_per_policy p JOIN hcm_per_policy q
+  ON (q.tenant_id,q.kind,q.policy_key,q.id)=(p.tenant_id,p.kind,p.policy_key,p.closed_by)
+  WHERE (p.tenant_id,p.id,q.id)=(enterprise,prior,chosen) AND p.kind='NUMBER'
+   AND p.state IN ('LEGACY','CONFIRMED') AND q.state='CONFIRMED' AND p.valid_until=q.valid_from
+   AND p.xmin=pg_current_xact_id()::xid AND q.xmin=pg_current_xact_id()::xid)
+$guard$;
+
+-- 同一引用一经写入就不得删改，模板和后继等可空列只允许首次登记。
+CREATE OR REPLACE FUNCTION per_policy_keep() RETURNS trigger LANGUAGE plpgsql AS $guard$
+DECLARE prior bigint := (to_jsonb(OLD)->>TG_ARGV[0])::bigint;
+BEGIN
+ IF prior IS NULL THEN RETURN coalesce(NEW,OLD); END IF;
+ IF TG_OP='UPDATE' AND (NEW.tenant_id,NEW.id)=(OLD.tenant_id,OLD.id) THEN
+  IF prior=(to_jsonb(NEW)->>TG_ARGV[0])::bigint THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME='hcm_per_counter' THEN
+   IF per_counter_successor(OLD.tenant_id,prior,NEW.policy_id) THEN RETURN NEW; END IF;
+  END IF;
+ END IF;
+ RAISE EXCEPTION '政策采用历史不得移除或改挂' USING ERRCODE='23514',CONSTRAINT='ck_per_policy_history';
+END
+$guard$;
+
 -- 新采用须与同版作废互斥。保留原历史引用时不重新授予采用资格。
 CREATE OR REPLACE FUNCTION per_policy_reference() RETURNS trigger LANGUAGE plpgsql AS $guard$
-DECLARE chosen bigint := (to_jsonb(NEW)->>TG_ARGV[0])::bigint; status text;
+DECLARE chosen bigint := (to_jsonb(NEW)->>TG_ARGV[0])::bigint; policy hcm_per_policy;
 BEGIN
  IF chosen IS NULL OR (TG_OP='UPDATE' AND NEW.tenant_id=OLD.tenant_id
   AND chosen=(to_jsonb(OLD)->>TG_ARGV[0])::bigint) THEN RETURN NEW; END IF;
  -- 非键更新与共享锁互斥，防止并发作废和采用分别读到旧状态。
- SELECT state INTO status FROM hcm_per_policy
+ SELECT * INTO policy FROM hcm_per_policy
   WHERE tenant_id=NEW.tenant_id AND id=chosen FOR SHARE;
  IF NOT FOUND THEN
   RAISE EXCEPTION '引用政策不存在' USING ERRCODE='23503';
- ELSIF status<>'CONFIRMED' THEN
+ ELSIF policy.state<>'CONFIRMED' OR NOT per_policy_record(policy) THEN
   RAISE EXCEPTION '仅可新采用已核准政策' USING ERRCODE='23514',CONSTRAINT='ck_per_policy_adoption';
  END IF;
  RETURN NEW;
@@ -55,6 +107,26 @@ END
 $guard$;
 
 -- 与作废检查的七张引用表逐列对应；可空的后继政策与原政策分别核验。
+CREATE OR REPLACE TRIGGER tr_per_keep_policy_id BEFORE UPDATE OF id,tenant_id,policy_id OR DELETE ON hcm_per_counter
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_keep_policy_id BEFORE UPDATE OF id,tenant_id,policy_id OR DELETE ON hcm_per_series
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_keep_template_id BEFORE UPDATE OF id,tenant_id,template_id OR DELETE ON hcm_per_registration
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('template_id');
+CREATE OR REPLACE TRIGGER tr_per_keep_policy_id BEFORE UPDATE OF id,tenant_id,policy_id OR DELETE ON hcm_per_post_version
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_keep_replaced_by BEFORE UPDATE OF id,tenant_id,replaced_by OR DELETE ON hcm_per_post_version
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('replaced_by');
+CREATE OR REPLACE TRIGGER tr_per_keep_policy_id BEFORE UPDATE OF id,tenant_id,policy_id OR DELETE ON hcm_per_capacity
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_keep_superseded_by BEFORE UPDATE OF id,tenant_id,superseded_by OR DELETE ON hcm_per_capacity
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('superseded_by');
+CREATE OR REPLACE TRIGGER tr_per_keep_policy_id BEFORE UPDATE OF id,tenant_id,policy_id OR DELETE ON hcm_per_pay
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('policy_id');
+CREATE OR REPLACE TRIGGER tr_per_keep_policy_id BEFORE UPDATE OF id,tenant_id,policy_id OR DELETE ON hcm_per_period_lock
+ FOR EACH ROW EXECUTE FUNCTION per_policy_keep('policy_id');
+
+-- 只有新的政策编号需要验证采用资格并持有政策行共享锁。
 CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_counter
  FOR EACH ROW EXECUTE FUNCTION per_policy_reference('policy_id');
 CREATE OR REPLACE TRIGGER tr_per_policy_use BEFORE INSERT OR UPDATE OF tenant_id,policy_id ON hcm_per_series
@@ -114,6 +186,18 @@ BEGIN
 END
 $guard$;
 
+-- 采用只持共享锁。作废拿到同一行的排他锁后，用新的语句快照核查所有引用。
+CREATE OR REPLACE FUNCTION per_policy_unused(p hcm_per_policy) RETURNS boolean LANGUAGE plpgsql VOLATILE AS $guard$
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed' OR p.closed_by IS NOT NULL THEN
+  RETURN false;
+ END IF;
+ PERFORM 1 FROM hcm_per_policy WHERE (tenant_id,id)=(p.tenant_id,p.id) FOR UPDATE;
+ RETURN FOUND AND NOT per_policy_adopted(p)
+  AND NOT EXISTS(SELECT FROM hcm_per_policy q WHERE q.tenant_id=p.tenant_id AND q.closed_by=p.id);
+END
+$guard$;
+
 -- 状态机只接受双人核准或拒绝，以及未采用版本的受控作废。
 CREATE OR REPLACE FUNCTION per_policy_transition(o hcm_per_policy,n hcm_per_policy) RETURNS void LANGUAGE plpgsql AS $guard$
 BEGIN
@@ -128,7 +212,7 @@ BEGIN
  IF o.state='CONFIRMED' AND n.state='VOIDED' AND n.voided_at IS NOT NULL AND o.closed_by IS NULL
   AND (n.valid_until,n.closed_by,n.maker_binding_id,n.checker_binding_id,n.decision_at) IS NOT DISTINCT FROM
       (o.valid_until,o.closed_by,o.maker_binding_id,o.checker_binding_id,o.decision_at)
-  AND NOT per_policy_adopted(o) AND NOT EXISTS(SELECT FROM hcm_per_policy p WHERE p.tenant_id=o.tenant_id AND p.closed_by=o.id) THEN RETURN;
+  AND per_policy_unused(o) THEN RETURN;
  END IF;
  RAISE EXCEPTION '政策状态变更不符合核准或作废约束' USING ERRCODE='23514';
 END
@@ -171,10 +255,10 @@ BEGIN
  AND p.valid_from=NEW.valid_until AND p.state='CONFIRMED') THEN
   RAISE EXCEPTION '未核准后继不能收口' USING ERRCODE='23514';
  END IF;
- IF NEW.state='VOIDED' AND NOT EXISTS (
+ IF NEW.state='VOIDED' AND (per_policy_adopted(NEW) OR NOT EXISTS (
  SELECT FROM hcm_per_policy p WHERE (p.tenant_id,p.kind,p.policy_key,p.valid_from)=
  (NEW.tenant_id,NEW.kind,NEW.policy_key,NEW.valid_from)
- AND p.id<>NEW.id AND p.state='CONFIRMED' AND p.revision_no>NEW.revision_no) THEN
+ AND p.id<>NEW.id AND p.state='CONFIRMED' AND p.revision_no>NEW.revision_no)) THEN
   RAISE EXCEPTION '同日起替换须核准新版本' USING ERRCODE='23514';
  END IF;
  RETURN NULL;
