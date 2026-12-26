@@ -82,6 +82,19 @@ func TestPER0027Review(t *testing.T) {
 	require.Equal(t, "INVALID", r.Next())
 }
 
+// TestPER0027SubmitterChange 核卡前重查原提交人的代次和每一项委托依据。
+func TestPER0027SubmitterChange(t *testing.T) {
+	for _, edit := range approvalEdits() {
+		r := goodReview()
+		r.Frozen.Scope.Submitter.Epoch = 2
+		delegateApprover(&r.Frozen.Scope.Submitter)
+		r.Current.Scope.Submitter = r.Frozen.Scope.Submitter
+		require.Equal(t, "APPLY", r.Next())
+		edit(&r.Current.Scope.Submitter)
+		require.Equal(t, "INVALID", r.Next())
+	}
+}
+
 // TestPER0027Photo 自动识别不替代核看，差异须核本人并写原因，非本人卡始终退回。
 func TestPER0027Photo(t *testing.T) {
 	r := goodReview()
