@@ -152,3 +152,12 @@
 | POST | /admin/v1/enterprise-personnel/exports/create | CreatePersonnelExport | PersonnelExportRequest | PersonnelExportReply | P09 当前结果或正式分段名册 |
 | POST | /admin/v1/enterprise-personnel/exports/progress | PersonnelExportProgress | PersonnelExportQuery | PersonnelExportReply | P18、P19 原请求号查签发结果 |
 | POST | /admin/v1/enterprise-personnel/exports/download | DownloadPersonnelExport | PersonnelExportDownloadRequest | PersonnelImportFileReply | P09、P10、P19 版本、摘要与到期重验 |
+
+### 756044 第 2 批 · 资料权限服务（分线联调，未切换）
+
+以下为 0013 按生成协议注册的独立 POST 方法。原有 EnterprisePersonnel 40 条契约和历史验收表保持原样。路径以 `/admin/v1/enterprise-personnel-fields/` 为前缀，均需当前选账会话，缺少库外密封器不能提交新版本。
+
+- `stewards/read` 和 `stewards/set` 仅系统管理员办理，按 companyKey 读有效名单和版本。指定、取消均整组提交 memberIds、updateMask（memberIds）、reason 和 requestKey，已有任期须回传 expectedVersion。被动失权不足两人时 needsBackup 为真。
+- `read` 接收公司编码 companyKey，单店或总部另传正数 orgId。`preview` 传 scope、公司版和店版、mode 及 updateMask，独立设置使用 INDEPENDENT 和 data,mode，并交五个职责列的全部单格。恢复用 INHERIT 和 mode，不传 data。版号均为十进制文本，尚无版本则省略。返回差异、受影响和未变化的组织、在办和受阻单数、合格人数及 proof。
+- `save` 传原预览请求及 proof、reason、requestKey。提交前重新计算身份、版本、实际门店、在办步骤及资格。过期或受阻返回 409，重新读取、核对后另号提交。断开重试使用原号及相同内容，按当前权限回读。
+- `history` 按 scope 查历史，可按时段、成员、职责、字段、原值、新值和原因筛选。`notices` 按当前公司和原绑定返回最近的提示时点，不含原因、个人资料或确认动作。两者只向有效负责人开放。

@@ -72,7 +72,7 @@ var perHTTPActions = map[string]string{
 
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
 func isPersonnelHTTP(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, perHTTPPrefix)
+	return strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/")
 }
 
 // personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。

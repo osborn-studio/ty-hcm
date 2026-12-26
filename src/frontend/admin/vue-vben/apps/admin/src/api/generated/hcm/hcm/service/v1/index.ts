@@ -1794,8 +1794,142 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 只传公司稳定键，操作者及账套由服务端复核。
+export type StewardQuery = {
+  companyKey: string | undefined;
+};
+
+// 负责人整组指定和撤销。
+export type StewardChange = {
+  companyKey: string | undefined;
+  expectedVersion: string | undefined;
+  memberIds: number[] | undefined;
+  reason: string | undefined;
+  requestKey: string | undefined;
+  updateMask: string | undefined;
+};
+
+// 实际有效的负责人，不提供员工资料。
+export type StewardList = {
+  commandId: string | undefined;
+  memberIds: number[] | undefined;
+  needsBackup: boolean | undefined;
+  version: string | undefined;
+};
+
+// 缺门店号表示公司。
+export type FieldScope = {
+  companyKey: string | undefined;
+  orgId?: number;
+};
+
+// 职责列的完整设置，单格 none、read、write。
+export type FieldColumn = {
+  cells: { [key: string]: string } | undefined;
+  duty: string | undefined;
+};
+
+// 整份替换或恢复沿用。确认时回传预览依据。
+export type FieldChange = {
+  companyVersion: string | undefined;
+  data: FieldColumn[] | undefined;
+  mode: string | undefined;
+  proof: string | undefined;
+  reason: string | undefined;
+  requestKey: string | undefined;
+  scope: FieldScope | undefined;
+  storeVersion: string | undefined;
+  updateMask: string | undefined;
+};
+
+// 单格变化不含个人信息。
+export type FieldDifference = {
+  after: string | undefined;
+  before: string | undefined;
+  duty: string | undefined;
+  field: string | undefined;
+};
+
+// 最新权限、差异和在途影响。
+export type FieldPreview = {
+  affected: number[] | undefined;
+  blocked: number | undefined;
+  commandId: string | undefined;
+  companyVersion: string | undefined;
+  data: FieldColumn[] | undefined;
+  differences: FieldDifference[] | undefined;
+  eligible: number | undefined;
+  inProgress: number | undefined;
+  mandatoryViolation: boolean | undefined;
+  mode: string | undefined;
+  proof: string | undefined;
+  storeVersion: string | undefined;
+  unchanged: number[] | undefined;
+};
+
+// 变更记录限现任负责人按公司和范围查询。
+export type FieldHistoryQuery = {
+  after: string | undefined;
+  before: string | undefined;
+  duty: string | undefined;
+  field: string | undefined;
+  from: string | undefined;
+  memberId: number | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  reason: string | undefined;
+  scope: FieldScope | undefined;
+  until: string | undefined;
+};
+
+// 记录只读，不提供修改和删除入口。
+export type FieldRecord = {
+  affected: number[] | undefined;
+  changedAt: string | undefined;
+  commandId: string | undefined;
+  companyVersion: string | undefined;
+  differences: FieldDifference[] | undefined;
+  memberId: number | undefined;
+  mode: string | undefined;
+  reason: string | undefined;
+  storeVersion: string | undefined;
+};
+
+// 同一作用域内按时间倒序。
+export type FieldHistoryPage = {
+  items: FieldRecord[] | undefined;
+  total: string | undefined;
+};
+
+// 公司内的状态提示，按当前绑定核验，不带姓名或改动内容。
+export type FieldNoticeList = {
+  changedAt: string[] | undefined;
+};
+
+// 员工资料权限管理，复用当前企业和账套。
+export interface PersonnelStewards {
+}
+
+export function createPersonnelStewardsClient(
+  transport: ClientTransport,
+): PersonnelStewards {
+  return {
+  };
+}
+// 只有有效的负责人能读取或保存矩阵。
+export interface PersonnelFields {
+}
+
+export function createPersonnelFieldsClient(
+  transport: ClientTransport,
+): PersonnelFields {
+  return {
+  };
+}
 export class ApiClient {
   private _personnel?: Personnel;
+  private _personnelFields?: PersonnelFields;
+  private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
 
   constructor(transport: ClientTransport) {
@@ -1804,6 +1938,14 @@ export class ApiClient {
 
   get personnel(): Personnel {
     return this._personnel ??= createPersonnelClient(this._transport);
+  }
+
+  get personnelFields(): PersonnelFields {
+    return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelStewards(): PersonnelStewards {
+    return this._personnelStewards ??= createPersonnelStewardsClient(this._transport);
   }
 }
 

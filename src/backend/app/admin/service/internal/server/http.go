@@ -55,6 +55,8 @@ func NewHTTP(svc *service.Platform) *http.Server {
 	// 人员入口只在已启用选账的整合服务上注册。
 	if svc.Directory() != nil && svc.BooksEnabled() {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
+		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
+		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
 	}
 	return s
 }

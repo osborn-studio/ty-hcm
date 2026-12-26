@@ -60,8 +60,8 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 	return err
 }
 
-// begin 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
-func (x *workSession) begin(w Workflow, config bool) error {
+// loadWorkTeam 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
+func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 	db, a := x.Tx.Client(), x.Actor
 	if err := identity.RecheckBook(x.ctx, db, w.User); err != nil {
 		return ErrForbidden
@@ -75,10 +75,18 @@ func (x *workSession) begin(w Workflow, config bool) error {
 		return err
 	}
 	x.me = x.team.Members[a.MembershipID]
-	if err = x.loadTree(); err != nil {
+	return nil
+}
+
+// begin 仅需办理流程时再读取流程树与批准规则。
+func (x *workSession) begin(w Workflow, config bool) error {
+	if err := x.loadWorkTeam(w, config); err != nil {
 		return err
 	}
-	if err = x.loadRules(); err != nil {
+	if err := x.loadTree(); err != nil {
+		return err
+	}
+	if err := x.loadRules(); err != nil {
 		return err
 	}
 	return x.sources()
