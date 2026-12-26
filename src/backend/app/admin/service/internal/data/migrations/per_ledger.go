@@ -307,7 +307,7 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 func perLedgerQuery(fp string) string {
 	query := perLedgerBase + perLedgerCases + perLedgerTotals
 	switch fp {
-	case per0007TrustedFingerprint:
+	case per0007TrustedFingerprint, per0011TrustedFingerprint:
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerActions + perLedgerTotals
 	case per0006TrustedFingerprint:
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerTotals
@@ -373,7 +373,7 @@ func CapturePER(ctx context.Context, db *sql.DB) (PERInventory, error) {
 	defer cleanup.Finish(tx.Rollback)
 	inv, err := inspectPER(ctx, tx)
 	// 部分结构不能访问未核准的业务表。
-	if err == nil && inv.Stage == "0010" {
+	if err == nil && (inv.Stage == "0010" || inv.Stage == "0011") {
 		inv.Tenants, err = readPERTenants(ctx, tx, inv.Fingerprint)
 	}
 	if err != nil {

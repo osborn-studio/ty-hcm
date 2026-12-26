@@ -1,0 +1,125 @@
+"""读取已完成的五路日志。仅证明全量阶段，不替代主工程其他门禁。"""
+import sys, os, subprocess as sp, time, re, json, shlex, io
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p, gate as g, launch, evidence
+from gate import need
+
+def number(file):
+    return float(file.read_text().strip())
+
+def read(file):
+    return json.loads(file.read_text())
+
+def snapshot(home,plan):
+    name,sha=(home/'source').read_text().splitlines()
+    orig=p.BASE/'run'/name
+    need(orig.resolve()==orig and not orig.is_symlink(),'SOURCE_LINK')
+    cmd="set -eo pipefail; test -z \"$(find . ! -type d ! -type f -print -quit)\"; find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum"
+    raw=sp.check_output(['/bin/bash','-c',cmd],cwd=orig)
+    need(raw==(home/'manifest').read_bytes(),'SOURCE_DRIFT')
+    if (home/'original.end').exists():
+        need((home/'original.end').read_bytes()==raw,'END_CHANGED')
+    else:
+        with (home/'original.end').open('xb') as f:
+            f.write(raw)
+    for name in ('original.end','original.start','manifest'):
+        g.digestEqual(p.digest(home/name),sha)
+    sp.run(['sha256sum','--quiet','-c',p.HERE/'tools.sha256'],check=True)
+    need(plan['manifest']==sha,'SNAPSHOT')
+
+def laneEvidence(home,plan,key,t0,deadline):
+    job=home/key
+    need(not (job/'db/postmaster.pid').exists() and re.search(r'(?m)^Database cluster state:\s+shut down$',(job/'stop').read_text()),'STOP')
+    need('server stopped' in (job/'stop').read_text(),'PG_CTL_STOP')
+    for k in ('schemas','others','sessions','wrapper.exit','full.log.exit'):
+        g.exitZero((job/k).read_bytes())
+    for k in ('first','last'):
+        g.digestEqual(p.digest(job/k),plan['manifest'])
+    command=shlex.split((job/'command').read_text())
+    need(command==['go','test','-mod=readonly','-count=1','-v','-timeout=150m']+p.arguments(plan,key),'ACTUAL_COMMAND')
+    t1,t2,t3=[number(job/a) for a in ('start','end','finished')]
+    need(t0<=t1<t2<=t3 and t2<=deadline and t2-t1<=9000,'TIMING')
+    summary=(job/'sums').read_text().splitlines()
+    need(len(summary)==1 and re.fullmatch('[a-f0-9]{64}  full.log',summary[0]),'SUM')
+    sha=summary[0][:64]
+    found=g.readLog(job/'full.log',sha)
+    with (job/'full.log').open('rb') as f:
+        need(not any(b'[no tests to run]' in line or b'(cached)' in line or re.match(rb'^\s*(?:--- (?:FAIL|SKIP):|FAIL\b)',line) for line in f),'FILTERED_OR_SKIPPED')
+    parts={pkg:float(part.seconds) for pkg,part in found.tested.items()}
+    top=sum(e.depth==0 for part in found.tested.values() for e in part.events)
+    child=sum(e.depth>0 for part in found.tested.values() for e in part.events)
+    return found,dict(sha256=sha,command=p.digest(job/'command'),cpu=p.CONFIG[key],namespace=(job/'network').read_text().splitlines()[1],
+        identity=(job/'identity').read_text().strip(),system=(job/'system').read_text().strip(),top=top,children=child,
+        packageSeconds=parts,start=t1,end=t2,wall=round(t2-t1,3),finished=t3,exit=0,wrapper=0,schemas=0,otherSchemas=0,sessions=0,stopped=True)
+
+def verify(home,prior):
+    plan=read(home/'plan.json')
+    need(p.build(home)==plan,'PLAN')
+    expected=evidence.expected(home,plan,prior)
+    baseline=evidence.checks(home,expected,plan)
+    start=read(home/'launch.json')
+    need(start['plan']==p.digest(home/'plan.json'),'LAUNCH_PLAN')
+    need(not (home/'abort').exists() and (home/'go').exists(),'ABORTED')
+    process=read(home/'process.json')
+    need(process['codes']=={k:0 for k in p.CONFIG},'PROCESS')
+    if (home/'launch.exit').exists():
+        g.exitZero((home/'launch.exit').read_bytes())
+    launch.check(home,plan)
+    snapshot(home,plan)
+    lanes={}
+    suites=[]
+    for key in p.CONFIG:
+        found,lanes[key]=laneEvidence(home,plan,key,start['started'],start['deadline'])
+        suites.append(found)
+    merged=g.merge(expected,suites,plan['groups'])
+    counts=evidence.checks(home,merged,plan)
+    need(counts==baseline and counts['coverage']==g.coverage(expected),'COVERAGE')
+    tmin=min(s['start'] for s in lanes.values())
+    tmax=max(s['end'] for s in lanes.values())
+    tdone=process['finished']
+    need(tmax-tmin<=9000 and tdone>=max(s['finished'] for s in lanes.values()),'WALL_LIMIT')
+    owners={name:'s'+str(i+1) for i,group in enumerate(plan['groups']) for name in group}
+    def owner(pkg,name):
+        return owners[name] if pkg==g.SERVER else 'rest'
+    for suite,label,func in [(expected,'expected.tsv',lambda pkg,name:'reference'),(merged,'actual.tsv',owner)]:
+        file=home/label
+        if not file.exists():
+            evidence.write_names(file,suite,func)
+        else:
+            rows=file.read_text().splitlines()[1:]
+            want=[[pkg,n,str(e.depth),'1','1',e.seconds,func(pkg,n.split('/',1)[0])] for pkg,part in sorted(suite.tested.items()) for n,e in sorted(g.validate(part).items())]
+            want.extend([[pkg,'','-','0','0','',func(pkg,'')] for pkg in sorted(suite.bare)])
+            need([row.split('\t') for row in rows]==want,'TSV_DRIFT')
+    prep=number(home/'prepend')-number(home/'prepstart')
+    wall=tdone-number(home/'launch.start')
+    timing=dict(prep=round(prep,3),execute=round(tmax-tmin,3),launchThroughCleanup=round(wall,3),
+                prepPlusLaunch=round(prep+wall,3),elapsedFromPrepInclManualWait=round(tdone-number(home/'prepstart'),3),
+                startSpread=round(max(s['start'] for s in lanes.values())-tmin,3))
+    if plan['manifest']==p.SNAP:
+        startlog=int(sp.check_output(['stat','-c','%W',p.FULL]))
+        # 原日志创建时间保留纳秒，非 Go 包内计时。只适用该份未搬移的本轮原日志。
+        birth=sp.check_output(['stat','-c','%w',p.FULL],text=True).strip()
+        need(startlog==1798294748 and birth.split('.')[1].startswith('017367545'),'ORIGINAL_BIRTH')
+        original=(P(str(p.FULL)+'.exit').stat().st_mtime_ns - (startlog*10**9+17367545))/1e9
+        timing.update(originalWall=round(original,3),originalServer=float(expected.tested[g.SERVER].seconds),
+                      ratio=round(original/(tmax-tmin),3),savingIncludingPrep=round(original-prep-wall,3))
+    out=dict(result='EXACT',scope='parallel full test only',snapshot=plan['manifest'],files=len((home/'manifest').read_bytes().splitlines()),
+             prior=prior or [p.FULL.name,p.SHA],planSha256=p.digest(home/'plan.json'),toolsSha256=p.digest(p.HERE/'tools.sha256'),
+             originalCoverage=g.coverage(expected),counts=counts,lanes=lanes,times=timing,
+             comparisons={k:p.digest(home/k) for k in ('expected.tsv','actual.tsv')},
+             missing=0,extra=0,duplicate=0,failed=0,skipped=0,sourceDrift=0)
+    path=home/'report.json'
+    if path.exists():
+        need(read(path)==out,'REPORT_CHANGED')
+    else:
+        p.save(path,out)
+    print('FULL_STAGE_EXACT',counts['top'],counts['children'],counts['coverage'],timing,'report',p.digest(path))
+
+if __name__=='__main__':
+    os.umask(0o077)
+    try:
+        verify(p.caseDir(sys.argv[1]),sys.argv[2:])
+    except Exception:
+        print('NO_RELEASE',file=sys.stderr)
+        raise

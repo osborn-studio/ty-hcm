@@ -1,0 +1,12 @@
+set -euo pipefail
+base=$1
+test "$(git -C github rev-parse HEAD)" = "$base"
+test ! -e delivery-0009/lines-enabled
+test -s delivery-0009/kimi-start
+test -s delivery-0009/zcode-start
+bash inputs/lab9 base baseline lead >logs/per0009-base-migration.out 2>&1 & a=$!
+bash inputs/lab9 old onboard lead >logs/per0009-base-onboard.out 2>&1 & b=$!
+rc=0
+for pid in "$a" "$b";do wait "$pid"||rc=$?;done
+test "$rc" = 0
+python3 inputs/verify-baseline9.py "$base"

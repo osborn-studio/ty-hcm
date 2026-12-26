@@ -1,0 +1,11 @@
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=$1
+test ! -e logs/$s-accept.log
+bash inputs/freeze.sh "$s"
+python3 inputs/pack-code-0008.py "$s" de7c039
+nohup bash inputs/accept-0008.sh "$s" >logs/$s-accept.log 2>&1 </dev/null &
+echo "$!" >logs/$s-accept.pid
+n=$(find run/"$s"/src/backend/app/admin/service/internal -name '*_test.go' -exec grep -hE '^func TestPER0008[A-Za-z0-9]+\(' {} +|wc -l)
+python3 inputs/release-0008.py "$s" "$(sha256sum logs/$s-manifest |cut -d' ' -f1)" "$n"

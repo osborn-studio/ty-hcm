@@ -15,7 +15,19 @@ import (
 
 // withoutActions7 仅在传入的表副本中还原交接表并排除本卡八表。
 func withoutActions7(tables []*schema.Table) []*schema.Table {
-	added := actionColumns7() // 其余旧表保留
+	// 所有早期目录均以原来的三列唯一键为起点。
+	restoreSeatKey(tables)
+	trimActionColumns7(tables)
+	added := actionColumns7()
+	return slices.DeleteFunc(tables, func(table *schema.Table) bool {
+		name, per := strings.CutPrefix(table.Name, "hcm_per_")
+		_, found := added[name]
+		return per && found
+	})
+}
+
+// trimActionColumns7 仅还原受本组增列影响的两张旧表。
+func trimActionColumns7(tables []*schema.Table) {
 	for _, table := range tables {
 		// 旧雇佣没有原始报到键。
 		if table.Name == "hcm_per_employment" {
@@ -27,12 +39,6 @@ func withoutActions7(tables []*schema.Table) []*schema.Table {
 			trimActionHandoff7(table)
 		}
 	}
-	// 同时匹配人事前缀与本次新增表名。
-	return slices.DeleteFunc(tables, func(table *schema.Table) bool {
-		name, per := strings.CutPrefix(table.Name, "hcm_per_")
-		_, found := added[name]
-		return per && found
-	})
 }
 
 // trimActionHandoff7 按确切名称排除新索引和新列，保留原有指令键与事项键。

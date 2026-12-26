@@ -1,0 +1,41 @@
+#!/bin/bash
+# 前置门禁完成且同版独验通过后，仅接入已对照的五路全量。
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=$1
+b=$2
+label=r9c${s##*candidate}
+tool=compare8
+test "$b" = "$(ls logs/"$s"-gates-lead-*.start|sed 's/\.start$//')"
+hash(){ sha256sum "$1"|cut -d' ' -f1; }
+sourcehash=$(hash logs/"$s"-manifest)
+test "$sourcehash" = "$(cat delivery-0009/"$s"-release)"
+cmp "$b.start" "$b.end"
+cmp "$b.start" logs/"$s"-manifest
+test "$(cat "$b.exit")" = 0
+test "$(cat "$b.schemas")" = 0
+grep -q 'shut down' "$b.stop"
+sha256sum -c --quiet "$b.sums"
+t=$(ls logs/"$s"-independent-target-independent-*.target.log)
+python3 inputs/verify-0009.py "${t%.target.log}" |cmp - delivery-0009/"$s"-independent-rechecked.json
+read -r prior tools <delivery-0009/approved-split
+test "$prior" = "$(hash "$tool/r8/report.json")"
+test "$tools" = "$(hash "$tool/scripts.sha256")"
+printf '%s\n' "$tool/$label" > "$b.full-root"
+rc=0
+python3 -IB "$tool/next.py" "$label" "$s" "$sourcehash" r8 "$prior" "$t" "$(hash "$t")" > "$b.full-stage" 2>&1 || rc=$?
+echo "$rc" > "$b.full-stage.exit"
+test "$rc" = 0
+full=$tool/$label
+test ! -e "$b.full.log"
+hash "$full/report.json" > "$b.full-report.sha"
+# 原始日志按路顺序只拼接字节，保留四次 server 的真实包尾、耗时和来源。
+for lane in rest s1 s2 s3 s4;do
+ f=$full/$lane/full.log
+ sha256sum "$f" >> "$b.full-segments"
+ cat "$f" >> "$b.full.log"
+done
+sha256sum "$b.full.log" >> "$b.sums"
+cat "$b.full-stage.exit" > "$b.full.log.exit"
+cat "$b.full-stage" | tail -2

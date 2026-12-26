@@ -1,0 +1,32 @@
+from pathlib import Path as P
+import json,sys,hashlib,re
+lane=sys.argv[1]
+suffix,test={'kimi':('number','NumberHold'),'zcode':('pay','PayPeriod')}[lane]
+d='src/backend/app/admin/service/internal/data/'
+a=d+'migrations/per_'+suffix+'_0006_test.go'
+b=d+'ent/schema/hcm_per_'+suffix+'.go'
+owner=P('dev6-'+lane)
+def h(f):return hashlib.sha256(f.read_bytes()).hexdigest()
+def manifest(p):return {k[2:]:v for v,k in (l.split('  ',1)for l in p.read_text().splitlines())}
+orig=manifest(P('delivery-0006',lane+'-start'))
+cur={k.relative_to(owner).as_posix():h(k) for k in owner.rglob('*') if k.is_file()}
+assert orig.keys()<=cur.keys() and not any(k.is_symlink() for k in owner.rglob('*'))
+delta={k:v for k,v in cur.items() if orig.get(k)!=v}
+print('delta',list(delta))
+assert delta.keys()=={a,b}
+snap='per0006-'+lane+('-red2' if lane=='kimi' else '-red1')
+start,=P('logs').glob(snap+'-unit-independent-*.start')
+def f(k):return P(str(start)[:-5]+k)
+def read(k):return f(k).read_text().strip()
+assert manifest(start)==orig|{a:delta[a]}
+assert start.read_bytes()==f('end').read_bytes()==P('logs/'+snap+'-manifest').read_bytes()
+assert read('schemas')=='0' and 'shut down' in read('stop') and read('identity')=='plat_test|55647|f|on|on|on|0'
+assert read('exit')=='94' and read('unit.log.exit')=='1' and h(f('unit.log')) in read('sums')
+assert '--- FAIL: TestPER0006'+test+' (' in read('unit.log') and '--- SKIP' not in read('unit.log')
+print(h(start),h(f('unit.log')))
+if sys.argv[2]=='merge':
+ for k in delta:assert not P('dev',k).exists()
+ for k in delta:
+  with P('dev',k).open('xb') as out:out.write((owner/k).read_bytes())
+  assert h(P('dev',k))==delta[k]
+ P('delivery-0006/'+lane+'-merged.json').write_text(json.dumps(delta))

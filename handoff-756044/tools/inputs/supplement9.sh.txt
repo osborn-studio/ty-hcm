@@ -1,0 +1,4 @@
+set -euo pipefail
+s=per0009-restore
+bash inputs/freeze.sh "$s"
+flock -w 90 run/aux9 taskset -c 44,46,48,50 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0009.sh "$s" unit lead '^TestPER(AcceptanceAuthorityRebindRestoreInProcess|AcceptanceAuthorityServiceRestoreRaceInProcess|TransferRestore)$' server

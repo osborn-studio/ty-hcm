@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+s=$1
+[[ $s =~ ^per0007-candidate[0-9]+$ ]]
+trap 'echo $? > "logs/$s-accept.exit"' EXIT
+test ! -e logs/$s-accept.exit
+sha256sum "logs/$s-manifest"
+(cd run/"$s";sha256sum -c --quiet "../../logs/$s-manifest")
+exec 9>run/exclusive
+flock -n 9
+(bash inputs/parallel-0007.sh "$s" && echo 0 >logs/$s-parallel.exit || echo 1 >logs/$s-parallel.exit) > logs/$s-parallel.out 2>&1 &
+taskset -c 60,62,64,66,68,78 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0007.sh "$s" gates lead
+b=$(ls logs/$s-gates-lead-*.start)
+b=${b%.start}
+python3 inputs/verify-0007.py "$b" |tee "$b.summary.json"
+python3 inputs/audit-added-tests.py "$b" logs/per0006-candidate1-gates-lead-20261226-184100.names.json 0007

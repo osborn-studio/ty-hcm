@@ -1,0 +1,41 @@
+from pathlib import Path as P
+from collections import Counter
+import json,sys,re,hashlib
+prefix,baseline,card=sys.argv[1:]
+assert re.fullmatch(r'logs/per[0-9]{4}-[a-z0-9-]+',prefix)
+assert re.fullmatch(r'logs/per[0-9]{4}-[a-z0-9-]+\.names\.json',baseline)
+assert re.fullmatch(r'\d{4}',card)
+def f(t):return P(prefix+'.'+t)
+assert f("full.log.exit").read_text().strip()=='0'
+raw=f('full.log').read_bytes()
+names={}
+starts=[]
+passes=[]
+for line in raw.decode().splitlines():
+ if line.startswith('=== RUN   '):
+  n=line[10:].strip()
+  if '/' not in n:starts.append(n)
+ elif line.startswith('--- PASS: '):
+  n=line.split()[2]
+  if '/' not in n:passes.append(n)
+ elif re.match(r'^ok\s+',line):
+  pkg=line.split()[1]
+  if pkg in names:
+   assert pkg=='go-wind-admin/app/admin/service/internal/server' and not set(starts).intersection(names[pkg])
+  assert len(starts)>0 and Counter(starts)==Counter(passes) and len(starts)==len(set(starts)),pkg
+  names.setdefault(pkg,[]).extend(starts)
+  starts=[];passes=[]
+ elif re.match(r'^\s*(?:--- (?:SKIP|FAIL):|FAIL\s)',line):raise ValueError("failure or skip")
+assert not starts and not passes
+prev=json.loads(P(baseline).read_text())
+diff={pkg:sorted(set(tests)-set(names.get(pkg,()))) for pkg,tests in prev.items() if set(tests)-set(names.get(pkg,()))}
+assert not diff,diff
+new={pkg:sorted(set(tests)-set(prev.get(pkg,()))) for pkg,tests in names.items() if set(tests)-set(prev.get(pkg,()))}
+extra=[t for tests in new.values() for t in tests]
+assert all(n.startswith('TestPER'+card) for n in extra)
+report={'previous':sum(map(len,prev.values())),'current':sum(map(len,names.values())),'packages':len(names),'additions':len(extra),'missing':sum(map(len,diff.values())),'sha256':hashlib.sha256(raw).hexdigest()}
+print(json.dumps(report))
+for key,value in [('names.json',names),('delta.json',dict(report,added=new))]:
+ data=json.dumps(value,ensure_ascii=False,indent=2)+'\n'
+ if f(key).exists():assert json.loads(f(key).read_text())==value
+ else:f(key).write_text(data)

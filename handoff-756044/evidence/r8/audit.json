@@ -1,0 +1,30 @@
+{
+  "run": 3551,
+  "passed": 3551,
+  "packages": 56,
+  "okLines": 59,
+  "portChecks": {
+    "migrationTops": 9,
+    "localTops": 1,
+    "installerChildren": 11
+  },
+  "targetChecks": {
+    "sha": "ae8c2c494b99ed6830942f14172a66358dc11c43fd3e26fd0cb883e063824a36",
+    "matchingTops": 15
+  },
+  "bare": 114,
+  "missing": 0,
+  "extra": 0,
+  "negativeControls": {
+    "missing-child": "NAMES",
+    "lost-top": "NAMES",
+    "duplicate": "DUP_RUN",
+    "orphan": "RUN_PASS_MISMATCH",
+    "wrong-lane": "ASSIGNMENT",
+    "skip": "NEGATIVE_STATUS",
+    "failure": "NEGATIVE_STATUS",
+    "false-pass": "EMPTY_PACKAGE",
+    "cached": "BAD_SUMMARY",
+    "wrong-exit": "BAD_EXIT"
+  }
+}

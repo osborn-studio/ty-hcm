@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+s=per0005-$1
+shift
+bash inputs/freeze.sh "$s"
+if [[ $1 == gen ]];then
+ flock -w 90 run/ent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/ent-0005.sh "$s"
+ python3 inputs/sync-ent5.py "$s"
+else
+ flock -w 90 run/exclusive taskset -c 60,62,64,66 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0005.sh "$s" "$@"
+fi

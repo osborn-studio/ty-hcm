@@ -1,0 +1,56 @@
+# 只使用受控合成对象。原查询取自候选清单，绝不修改被测文件。
+import subprocess as sp, pathlib as pp, re, sys,time,hashlib
+src=pp.Path('app/admin/service/internal/data/migrations')
+def query(name,part):
+ s=(src/name).read_text()
+ q=re.search('const '+part+r' = `([^`]+)`',s)[1]
+ assert 'scoped AS MATERIALIZED' in q
+ print(part,hashlib.sha256(q.encode()).hexdigest())
+ return q+';'
+a=query('per_reverse_0004_test.go','per0004ReverseIndexQuery')
+b=query('per_instruction_0007_test.go','per0007UniqueQuery')
+options=['psql','-XqAtw','-d','plat_test','-v','ON_ERROR_STOP=1','-P','null=clean']
+def run(q):
+ r=sp.run(options,input=q,text=True,capture_output=True,timeout=60)
+ assert not r.returncode, r.returncode
+ return r.stdout.splitlines()
+assert run("SELECT current_database(),inet_server_port()")==['plat_test|55647']
+ddl="""CREATE TABLE hcm_per_entry_access(tenant_id int,book_id int,case_id int,state varchar(24));
+CREATE UNIQUE INDEX live ON hcm_per_entry_access(tenant_id,book_id,case_id) WHERE state<>'INVALID';
+CREATE TABLE hcm_per_instruction(tenant_id int,book_id int,execution_id int,generation int,sealed_at timestamp);
+CREATE UNIQUE INDEX ig ON hcm_per_instruction(tenant_id,book_id,execution_id,generation);
+CREATE UNIQUE INDEX io ON hcm_per_instruction(tenant_id,book_id,execution_id) WHERE sealed_at IS NULL;
+CREATE TABLE hcm_per_grant_basis(tenant_id int,book_id int,kind text,grant_row_id int,source_key text,start_at timestamp);
+CREATE UNIQUE INDEX g ON hcm_per_grant_basis(tenant_id,book_id,kind,grant_row_id,source_key,start_at);
+CREATE TABLE hcm_per_exit_current(tenant_id int,book_id int,employment_id int,state varchar(24),revision_id int);
+CREATE UNIQUE INDEX ep ON hcm_per_exit_current(tenant_id,employment_id) WHERE state='PENDING';
+CREATE UNIQUE INDEX er ON hcm_per_exit_current(tenant_id,book_id,revision_id);"""
+prepare="SET search_path=plat_focus;PREPARE rev(text[],text[],boolean[]) AS "+a+" PREPARE uq AS "+b
+calls="EXECUTE rev(ARRAY['hcm_per_entry_access'],ARRAY['tenant_id, book_id, case_id'],ARRAY[true]);EXECUTE uq;"
+run('CREATE SCHEMA plat_focus;SET search_path=plat_focus;'+ddl)
+try:
+ changes=["DROP INDEX live;DROP INDEX ep;",
+ "DROP INDEX live;CREATE UNIQUE INDEX bad ON hcm_per_entry_access(book_id,tenant_id,case_id) WHERE state<>'INVALID';DROP INDEX ig;CREATE UNIQUE INDEX ib ON hcm_per_instruction(book_id,tenant_id,execution_id,generation);",
+ "DROP INDEX live;CREATE UNIQUE INDEX bad ON hcm_per_entry_access(tenant_id,book_id,case_id) WHERE state='INVALID';DROP INDEX ep;CREATE UNIQUE INDEX eb ON hcm_per_exit_current(tenant_id,employment_id) WHERE state='CLOSED';"]
+ sql=prepare+calls+''.join('BEGIN;'+change+calls+'ROLLBACK;' for change in changes)+calls
+ out=run(sql)
+ assert len(out)==10 and out[:2]==out[-2:]==['clean']*2 and all('hcm_per_entry_access(' in x for x in out[2:8:2]) and all(x.startswith('hcm_per_') for x in out[3:8:2]),out
+ print('baseline and rollback passed; missing, key order and predicate both detected')
+ # 同一库中另一模式不断重建同名对象。第一份查询在该模式稳定后发起。
+ peer=sp.Popen(options,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL,text=True)
+ peer.stdin.write("CREATE SCHEMA plat_peer; SET search_path=plat_peer;"+ddl+"SELECT 1;\n")
+ peer.stdin.flush()
+ assert peer.stdout.readline().strip()=='1'
+ def cycle():
+  return 'DROP SCHEMA plat_peer CASCADE;CREATE SCHEMA plat_peer;SET search_path=plat_peer;'+ddl+'\n'
+ start=time.monotonic()
+ from concurrent.futures import ThreadPoolExecutor
+ with ThreadPoolExecutor(max_workers=1) as x:
+  f=x.submit(peer.communicate,cycle()*80+'DROP SCHEMA plat_peer CASCADE;')
+  result=run(prepare+calls*120)
+  concurrent=not f.done()
+  f.result(timeout=40)
+ assert result==['clean']*240 and peer.returncode==0
+ print('verified 120 paired scans, 80 peer recreations, peer active on final scan',concurrent,'seconds',round(time.monotonic()-start,2))
+finally:
+ run('DROP SCHEMA IF EXISTS plat_peer CASCADE;DROP SCHEMA plat_focus CASCADE;')

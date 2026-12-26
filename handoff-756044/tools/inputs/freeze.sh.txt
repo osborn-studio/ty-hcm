@@ -1,0 +1,15 @@
+#!/bin/bash
+# Snapshot allowlisted project files in the private run directory, never including a .git or local credentials.
+set -euo pipefail
+umask 077
+s=$1
+[[ "$s" =~ ^per[0-9]{4}-[a-z0-9-]+$ ]]
+test ! -e "run/$s"
+test ! -e "logs/$s-manifest"
+test ! -e dev/.git
+test -z "$(find dev -type l -print -quit)"
+test -z "$(find dev -type f \( -name '*.secret' -o -name '.env*' -o -name '*.key' -o -name '*.pem' -o -name '*.pass' \) -print -quit)"
+(cd dev;find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "logs/$s-manifest"
+cp -a dev "run/$s"
+(cd "run/$s";sha256sum -c --quiet "../../logs/$s-manifest")
+sha256sum "logs/$s-manifest"

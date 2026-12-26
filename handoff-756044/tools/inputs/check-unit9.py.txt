@@ -1,0 +1,28 @@
+"""保留全部红绿、重构与分线的真实结果，不以中间版替代正式同版结论。"""
+from pathlib import Path as P
+import json,re,hashlib
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+units={}
+for start in sorted(P('logs').glob('per0009-*-unit-*.start')):
+ tag=start.name.split('-unit-')[0]
+ def file(ext):return P(str(start)[:-5]+ext)
+ def read(ext):return file(ext).read_text().strip()
+ assert tag not in units
+ assert sha(start)==sha(file('end'))==sha(P('logs/'+tag+'-manifest')),tag
+ assert 'shut down' in read('stop') and read('schemas')=='0'
+ port='55647' if '-independent-' in start.name else '55488'
+ assert read('identity')=='plat_test|'+port+'|f|on|on|on|0'
+ log=read('unit.log')
+ assert sha(file('unit.log')) in read('sums')
+ passed=re.findall(r'^--- PASS: (Test\w+) ',log,re.M)
+ failed=re.findall(r'^--- FAIL: (Test\w+) ',log,re.M)
+ skipped=re.findall(r'^\s*--- SKIP: (\S+) ',log,re.M)
+ units[tag]={'prefix':str(start)[:-6],'source':sha(start),'log':sha(file('unit.log')),'db':port,'shutdown':True,'wrapper':int(read('exit')),'exit':int(read('unit.log.exit')),'passed':passed,'failed':failed,'skips':skipped}
+ print(tag[8:],read('exit'),read('unit.log.exit'),len(passed),len(failed),len(skipped))
+for tag,n in [('green1',7),('green2',2),('green4',2),('green5',2),('green6',8),('green8',2),('check4',8),('restore',3)]:
+ v=units['per0009-'+tag]
+ assert v['exit']==v['wrapper']==0 and len(v['passed'])==n and not v['skips'] and not v['failed']
+for tag in ['kimi-red1','seat-red1']+['red'+str(t) for t in range(1,9)]:
+ v=units['per0009-'+tag]
+ assert v['exit']==1 and v['wrapper']==94 and not v['skips']
+P('delivery-0009/validation.json').write_text(json.dumps(units,ensure_ascii=False,indent=2)+'\n')

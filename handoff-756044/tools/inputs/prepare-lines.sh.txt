@@ -1,0 +1,30 @@
+#!/bin/bash
+# 前卡合格提交后才可以从服务器工作镜像为下一张卡建立分线副本。
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+card=$1
+based=$2
+[[ $card =~ ^00[0-7][0-9]$ && $based =~ ^[0-9a-f]{40}$ ]]
+test "$(git -C github rev-parse HEAD)" = "$based"
+test "$(git -C github branch --show-current)" = codex/per-756044
+test -z "$(git -C github status --porcelain)"
+prev=$(printf '%04d' "$((10#$card-1))")
+grep "^| $prev |" github/plans/756044/tasks/task-list.md|grep -F '已完成'
+grep "^| $card |" dev/plans/756044/tasks/task-list.md|grep -F '进行中'
+test -d delivery-"$card"
+test ! -e delivery-"$card"/lines-enabled
+test ! -e dev/.git
+test -z "$(find dev -type l -print -quit)"
+ref=$PWD/logs/dev-${based:0:7}-manifest
+# 仅允许开卡登记两份任务文件的变化。
+(cd dev;grep -v -e "/$card-756044-task.md$" -e '/task-list.md$' "$ref"|sha256sum -c --quiet -)
+test "$(find dev -type f|wc -l)" = "$(wc -l< "$ref")"
+for owner in kimi zcode;do
+ work=dev$((10#$card))-$owner
+ test ! -e "$work"
+ cp -a dev "$work"
+ (cd "$work";find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) >"delivery-$card/$owner-start"
+done
+cmp "delivery-$card/kimi-start" "delivery-$card/zcode-start"
+sha256sum "delivery-$card/kimi-start"

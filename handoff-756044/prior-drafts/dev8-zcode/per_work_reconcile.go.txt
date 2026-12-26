@@ -1,0 +1,144 @@
+// 冻结窗口按企业核对旧值来源链与现行记录，只读计数，不读业务原文。
+package migrations
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+)
+
+// workGapScan8 承载一次企业核对的事务与差异表，六类核对共用。
+type workGapScan8 struct {
+	ctx    context.Context  // 核对使用的上下文
+	tx     *sql.Tx          // 调用方持有的事务，只读使用，不提交
+	tenant int64            // 本次核对的企业
+	gaps   map[string]int64 // 仅登记非零差异的类别计数
+}
+
+// workGaps8 按企业集合核实原权限、参与链、预约、现行段岗位与编制、旧日交接回执，只回传每类缺项或冲突数。
+func workGaps8(ctx context.Context, tx *sql.Tx, tenant int64) (map[string]int64, error) {
+	gaps := map[string]int64{}
+	scan := workGapScan8{ctx: ctx, tx: tx, tenant: tenant, gaps: gaps}
+	// 先核来源链：原权限、参与链与预约。
+	if err := scan.source(); err != nil {
+		return nil, err
+	}
+	// 再核现行记录：现行段岗位、编制容量与逐日交接回执。
+	if err := scan.record(); err != nil {
+		return nil, err
+	}
+	return gaps, nil
+}
+
+// add 执行一条按企业聚合的集合查询，只回传计数，零值不登记。
+func (s workGapScan8) add(key, query string) error {
+	var n int64
+	// 参数绑定企业，只读计数，不读取业务原文，也不带出实名信息。
+	if err := s.tx.QueryRowContext(s.ctx, query, s.tenant).Scan(&n); err != nil {
+		return fmt.Errorf("人事旧值核对 %s: %w", key, err)
+	}
+	// 只登记非零差异。
+	if n > 0 {
+		s.gaps[key] = n
+	}
+	return nil
+}
+
+// source 核对来源链三类，每类一条集合查询，不在循环中查库。
+func (s workGapScan8) source() error {
+	// 原权限与授权依据。
+	if err := s.add("ACCESS", workAccessGaps8); err != nil {
+		return err
+	}
+	// 经办与批准参与链。
+	if err := s.add("PARTICIPANT", workParticipantGaps8); err != nil {
+		return err
+	}
+	// 号段预约。
+	return s.add("RESERVATION", workReservationGaps8)
+}
+
+// record 核对现行记录三类，每类一条集合查询，不在循环中查库。
+func (s workGapScan8) record() error {
+	// 现行段的岗位版本。
+	if err := s.add("POST", workPostGaps8); err != nil {
+		return err
+	}
+	// 现行段的编制容量。
+	if err := s.add("CAPACITY", workCapacityGaps8); err != nil {
+		return err
+	}
+	// 逐日交接与回执。
+	return s.add("DAILY_RECEIPT", workDailyGaps8)
+}
+
+// workAccessGaps8 有效链接的原授权行缺失、没有工作依据，依据超出已结束链接或来源类别不符，逐行各计一条。
+const workAccessGaps8 = `SELECT count(*) FROM (
+ SELECT l.id FROM hcm_per_access_link l
+ WHERE l.tenant_id=$1 AND l.ended_at IS NULL AND NOT EXISTS (
+  SELECT 1 FROM hcm_assignment a
+   WHERE l.kind='ASSIGNMENT' AND (a.tenant_id,a.book_id,a.id)=(l.tenant_id,l.book_id,l.grant_row_id)
+  UNION ALL SELECT 1 FROM hcm_direct_grant g
+   WHERE l.kind='DIRECT_GRANT' AND (g.tenant_id,g.book_id,g.id)=(l.tenant_id,l.book_id,l.grant_row_id)
+  UNION ALL SELECT 1 FROM hcm_delegation d
+   WHERE l.kind='DELEGATION' AND (d.tenant_id,d.book_id,d.id)=(l.tenant_id,l.book_id,l.grant_row_id))
+ UNION ALL
+ SELECT l.id FROM hcm_per_access_link l
+ WHERE l.tenant_id=$1 AND l.ended_at IS NULL AND NOT EXISTS (
+  SELECT 1 FROM hcm_per_grant_basis b
+   WHERE b.tenant_id=l.tenant_id AND b.book_id=l.book_id AND b.access_link_id=l.id AND b.state='WORK' AND b.end_at IS NULL)
+ UNION ALL
+ SELECT b.id FROM hcm_per_grant_basis b LEFT JOIN hcm_per_access_link l ON l.tenant_id=b.tenant_id AND l.id=b.access_link_id
+ WHERE b.tenant_id=$1 AND b.state='WORK' AND b.end_at IS NULL
+  AND (l.id IS NULL OR l.ended_at IS NOT NULL OR l.kind IS DISTINCT FROM b.source_key)
+) gap`
+
+// workParticipantGaps8 已批准的人事修订没有任何参与证据，或参与记录的根单不在原单更正链上，各计一条。
+const workParticipantGaps8 = `WITH RECURSIVE root AS (
+ SELECT c.id,c.tenant_id,c.id AS root_id,0 AS depth FROM hcm_case c
+ WHERE c.correction_of_id IS NULL AND c.tenant_id=$1
+ UNION ALL
+ SELECT k.id,k.tenant_id,r.root_id,r.depth+1 FROM hcm_case k JOIN root r ON k.correction_of_id=r.id AND k.tenant_id=r.tenant_id)
+SELECT count(*) FROM (
+ SELECT r.id FROM hcm_revision r JOIN hcm_case c ON (c.tenant_id,c.book_id,c.id)=(r.tenant_id,r.book_id,r.case_id)
+ WHERE r.tenant_id=$1 AND c.business_code='PER' AND r.approval_state='APPROVED' AND NOT EXISTS (
+  SELECT 1 FROM hcm_per_involvement i
+   WHERE (i.tenant_id,i.book_id,i.case_id,i.revision_id)=(r.tenant_id,r.book_id,r.case_id,r.id))
+ UNION ALL
+ SELECT i.id FROM hcm_per_involvement i LEFT JOIN root x ON (x.tenant_id,x.id)=(i.tenant_id,i.case_id)
+ WHERE i.tenant_id=$1 AND (x.id IS NULL OR x.root_id IS DISTINCT FROM i.root_case_id)
+) gap`
+
+// workReservationGaps8 未结束的保留找不到号段，或受理序超出号段已核上界，预约占用与余量对不上，逐行各计一条。
+const workReservationGaps8 = `SELECT count(*) FROM hcm_per_number_hold h
+ LEFT JOIN hcm_per_series s ON (s.tenant_id,s.id)=(h.tenant_id,h.series_id)
+ WHERE h.tenant_id=$1 AND h.ended_at IS NULL AND (s.id IS NULL OR h.accept_seq>s.verified_max)`
+
+// workPostGaps8 现行主职段没有被覆盖整段的现行岗位版本，逐段计一条。
+const workPostGaps8 = `SELECT count(*) FROM hcm_per_segment s
+ JOIN hcm_per_employment e ON (e.tenant_id,e.id)=(s.tenant_id,s.employment_id)
+ WHERE s.tenant_id=$1 AND s.kind='PRIMARY' AND s.replaced_by IS NULL AND NOT EXISTS (
+  SELECT 1 FROM hcm_per_post_version p WHERE p.tenant_id=s.tenant_id AND p.company_key=e.employer_key
+   AND p.org_id=s.org_id AND p.position_key=s.position_key AND p.replaced_by IS NULL
+   AND daterange(p.valid_from,p.valid_until,'[)') @> daterange(s.valid_from,s.valid_until,'[)'))`
+
+// workCapacityGaps8 现行主职段没有被覆盖整段的现行编制，逐段计一条。
+const workCapacityGaps8 = `SELECT count(*) FROM hcm_per_segment s
+ JOIN hcm_per_employment e ON (e.tenant_id,e.id)=(s.tenant_id,s.employment_id)
+ WHERE s.tenant_id=$1 AND s.kind='PRIMARY' AND s.replaced_by IS NULL AND NOT EXISTS (
+  SELECT 1 FROM hcm_per_capacity c WHERE c.tenant_id=s.tenant_id AND c.company_key=e.employer_key
+   AND c.org_id=s.org_id AND c.position_key=s.position_key AND c.superseded_by IS NULL
+   AND daterange(c.valid_from,c.valid_until,'[)') @> daterange(s.valid_from,s.valid_until,'[)'))`
+
+// workDailyGaps8 已确认逐日交接没有同事项的成功回执计一条，声明区间内每个缺证日各计一条，不按前后日推断。
+const workDailyGaps8 = `SELECT
+ (SELECT count(*) FROM hcm_per_handoff h
+  WHERE h.tenant_id=$1 AND h.format_code='PER_DAY' AND h.state='CONFIRMED' AND NOT EXISTS (
+   SELECT 1 FROM hcm_per_delivery d WHERE d.tenant_id=h.tenant_id AND d.book_id=h.book_id AND d.followup_id=h.followup_id
+    AND d.kind='HANDOFF' AND d.state='SUCCESS' AND d.receipt_key=h.receipt_ref))
+ +(SELECT count(*) FROM hcm_per_followup f
+   CROSS JOIN LATERAL generate_series(f.from_day::timestamp,(f.until_day-1)::timestamp,interval '1 day') AS gap(missing)
+   WHERE f.tenant_id=$1 AND f.routing='WORK' AND f.employment_id IS NOT NULL
+    AND f.from_day IS NOT NULL AND f.until_day IS NOT NULL AND NOT EXISTS (
+     SELECT 1 FROM hcm_per_handoff h WHERE h.tenant_id=f.tenant_id AND h.employment_id=f.employment_id
+      AND h.format_code='PER_DAY' AND h.state='CONFIRMED' AND h.period_key=to_char(gap.missing::date,'"D"YYYYMMDD')))`

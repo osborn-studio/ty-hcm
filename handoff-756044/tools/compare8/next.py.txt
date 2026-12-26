@@ -1,0 +1,71 @@
+"""仅由主负责人编排后续全量阶段。必须先完成同版定向和前置门禁，按卡冻结唯一标签。"""
+import os,sys,subprocess as sp, json, time
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+import plan as p, evidence, gate as g
+
+# 新卡入口只接受已完成双重核对的基准和可用通道。
+def validatedBaseline():
+    sp.run(['sha256sum','--quiet','-c','scripts.sha256'],check=True)
+    report=json.loads((p.HERE/'r8/report.json').read_text())
+    audit=json.loads((p.HERE/'r8/audit.json').read_text())
+    g.need(report['result']=='EXACT' and report['snapshot']==p.SNAP,'COMPARISON_REQUIRED')
+    g.need(audit['run']==audit['passed']==3551 and audit['missing']==audit['extra']==0,'AUDIT')
+    g.need(len(audit['negativeControls'])==10,'NEGATIVE_CONTROLS')
+    # 磁盘、内存、CPU 在启动时由 launch.py 再次检查。
+    import shutil
+    g.need(shutil.disk_usage(p.HERE).free>70*2**30,'SPACE_BEFORE_DISCOVERY')
+    g.need(set(range(24))<=os.sched_getaffinity(0),'CPU_BEFORE_DISCOVERY')
+
+
+# 必须重新发现当前快照全包，先与独立证据比对再开库。
+def prepare(label,snapshot,sha,prior):
+    sp.run(['/bin/bash','prepare.sh',label,snapshot,sha],check=True)
+    home=p.caseDir(label)
+    for file in ('discover/list.errors','discover/discover.errors'):
+        g.need((home/file).read_bytes()==b'','DISCOVERY_WARNING')
+    plan=p.build(home)
+    desired=evidence.expected(home,plan,prior)
+    expected=evidence.checks(home,desired,plan)
+    p.save(home/'preflight.json',dict(prior=prior,expected=expected))
+    p.save(home/'plan.json',plan)
+    print('prepared',label,expected['top'],expected['children'],list(map(len,plan['groups'])),flush=True)
+    return home,expected
+
+
+# 只接受上卡核准摘要和本卡同版独立定向证据。
+def arguments(argv):
+    g.need(len(argv)==7,'LABEL SNAPSHOT SHA PRIOR_LABEL PRIOR_REPORT_SHA TARGET_LOG TARGET_LOG_SHA')
+    label,snapshot,sha,prev,prior_sha,target,target_sha=argv
+    g.need(sha!=p.SNAP and str(snapshot).startswith('per') and snapshot[3:7].isdecimal() and int(snapshot[3:7])>=9,'FUTURE_ONLY')
+    prior=[prev,prior_sha,str(P(target).absolute()),target_sha]
+    past=p.caseDir(prev)
+    g.digestEqual(p.digest(past/'report.json'),prior_sha)
+    g.need(P(target).absolute().parent==p.BASE/'logs' and P(target).name.startswith(snapshot+'-') and P(target).name.endswith('.target.log'),'TARGET_PATH')
+    g.need(not P(target).is_symlink(),'TARGET_LINK')
+    g.digestEqual(p.digest(P(target)),target_sha)
+    return label,snapshot,sha,prior
+
+
+# 控制器失败时停止，禁止自动补跑或拼接日志。
+def main(argv):
+    label,snapshot,sha,prior=arguments(argv)
+    os.chdir(p.HERE)
+    validatedBaseline()
+    home,expected=prepare(label,snapshot,sha,prior)
+    with (home/'launch.out').open('xb') as out:
+        run=sp.run([sys.executable,'-IB','launch.py',label],stdout=out,stderr=sp.STDOUT)
+    p.save(home/'launch.exit',run.returncode)
+    run.check_returncode()
+    sp.run([sys.executable,'-IB','verify.py',label,*prior],check=True)
+    g.need(json.loads((home/'report.json').read_text())['counts']==expected,'COUNTS')
+    sp.run(['sha256sum','--quiet','-c','scripts.sha256'],check=True)
+    print('FULL_ONLY',label,p.digest(home/'report.json'))
+
+if __name__=='__main__':
+    os.umask(0o077)
+    try:
+        main(sys.argv[1:])
+    except Exception:
+        print('NO_RELEASE',file=sys.stderr)
+        raise

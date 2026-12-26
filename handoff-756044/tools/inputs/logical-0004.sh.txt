@@ -1,0 +1,31 @@
+set -euo pipefail
+umask 077
+cd ~/PROJECT_ROOT
+root=$PWD
+e=src/backend/app/admin/service/internal/data/ent/schema
+trap 'echo $? >logs/per0004-logical.exit' EXIT
+grep -q '关联列反查索引缺失' logs/per0004-refsfinal-unit-*.unit.log
+test ! -e logs/per0004-gen12-manifest
+python3 - <<'PY'
+from pathlib import Path as P
+d=P('dev/src/backend/app/admin/service/internal/data/ent/schema')
+p=d/'hcm_per_registration.go'
+s=p.read_text()
+x='index.Fields("tenant_id", "alias_id").StorageKey("ix_per_registration_alias_id"),'
+assert s.count(x)==1
+s=s.replace(x,x+'\n// 核实记录独立于原单和模板归档。\nindex.Fields("tenant_id", "verified_ref").StorageKey("ix_per_registration_verified_ref"),')
+p.write_text(s)
+p=d/'hcm_per_case.go'
+s=p.read_text().replace('perBookRefs("docket",','perBookRefs("docket", "writer_ref", "company_key",').replace('perBookRefs("involve",','perBookRefs("involve", "role_person_key", "role_principal_key",')
+x='index.Fields("tenant_id", "revision_id").StorageKey("ix_per_exclusion_revision"),'
+assert s.count(x)==1
+s=s.replace(x,x+'\nindex.Fields("tenant_id", "company_key").StorageKey("ix_per_exclusion_company"),')
+p.write_text(s)
+PY
+tools/go/bin/gofmt -w dev/$e/hcm_per_{registration,case}.go
+bash inputs/freeze.sh per0004-gen12
+flock -n run/ent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/ent-0004.sh per0004-gen12
+python3 inputs/sync-ent4.py per0004-gen12
+bash inputs/freeze.sh per0004-refcheck
+flock -n run/independent taskset -c 70,72,74,76 unshare --map-current-user --net --keep-caps env -i PATH=/usr/sbin:/usr/bin:/bin bash inputs/paired-0004.sh per0004-refcheck unit independent '^TestPER0004(LogicalReferences|RepeatedCatalog|Upgrade|ModelColumns)$' data/migrations || echo wrapper=$?
+grep -hE -- '^--- (FAIL|PASS|SKIP)|_test.go:[0-9]+:|undefined:' logs/per0004-refcheck-unit-*.unit.log|head -25||:
