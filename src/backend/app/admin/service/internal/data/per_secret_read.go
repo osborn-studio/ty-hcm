@@ -139,12 +139,17 @@ func (k *SecretKeys) verify(row *ent.HcmPerSecret) ([]byte, error) {
 	return k.open(sealedValue{ref, *row.Cipher})
 }
 
-// grant 普通查看只记授准，不提供审批所需的展示凭据。
-func (d delivery) grant(ctx context.Context, tx *ent.Tx) error {
+// entry 资料查阅、识别与逐件核看共用操作者、授权范围和密文依据。
+func (d delivery) entry(ctx context.Context, tx *ent.Tx) *ent.HcmPerViewLogCreate {
 	q := d.request
-	row := tx.HcmPerViewLog.Create().SetTenantID(q.Ref.Tenant).SetBookID(q.Book).SetUserID(q.User).
+	return tx.HcmPerViewLog.Create().SetTenantID(q.Ref.Tenant).SetBookID(q.Book).SetUserID(q.User).
 		SetBindingID(q.Binding).SetPurpose(q.Purpose).SetNillableCaseID(d.row.CaseID).SetNillablePersonID(d.row.PersonID).
 		SetFieldCode(q.Ref.Item).SetSecretID(q.Ref.ID).SetTraceKey(perlog.Trace(ctx)).SetScopeDigest(d.scope)
+}
+
+// grant 普通查看只记授准，不提供审批所需的展示凭据。
+func (d delivery) grant(ctx context.Context, tx *ent.Tx) error {
+	row := d.entry(ctx, tx)
 	key := rand.Text()
 	// 识别查阅额外绑定原件、字段和领取版，不混入审批任务。
 	if l := d.lease; l != nil {

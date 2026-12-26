@@ -1,0 +1,160 @@
+// 原件传输不缓存正文，分块重验，不把完整传输等同于已核看。
+package service
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perlog"
+	"go-wind-admin/app/admin/service/internal/perstore"
+)
+
+// ViewStore 授准、传输及展示各自独立提交，失去权限不再发出下一块。
+type ViewStore interface {
+	Start(context.Context, per.ViewRequest) (per.ViewContent, error)
+	Continue(context.Context, per.ViewTicket) (time.Time, error)
+	Returned(context.Context, per.ViewTicket) error
+	Failed(context.Context, per.ViewTicket) error
+	Shown(context.Context, per.ViewTicket) error
+}
+
+// ViewService 在原件交付边界接入实时复核，不装配旧草稿下载。
+type ViewService struct {
+	Store ViewStore // 受控资料库
+}
+
+// ViewWriter 必须同步交付并遵守取消、截止，禁止留存切片或先排入缓存再报成功。
+type ViewWriter func(context.Context, []byte) (int, error)
+
+// errView 对外不提示是否存在目标或具体哪一项资格失效。
+var errView = errors.New("原件当前不可核看")
+
+// Download 仅在首末两笔记录都提交后向调用者交出查阅键。
+func (s ViewService) Download(ctx context.Context, q per.ViewRequest, send ViewWriter) (string, error) {
+	ctx, err := perlog.Begin(ctx, "PERSONNEL")
+	if err != nil {
+		return "", errView
+	}
+	key, err := s.download(ctx, q, send)
+	if err != nil {
+		return "", viewFailure(ctx, err)
+	}
+	if perlog.Record(ctx, "OK", nil) != nil {
+		return "", errView
+	}
+	return key, nil
+}
+
+// download 第一次读取前已有授准凭据，任何中断都清除未交付的正文。
+func (s ViewService) download(ctx context.Context, q per.ViewRequest, send ViewWriter) (string, error) {
+	if s.Store == nil || send == nil || !q.Valid() || ctx.Err() != nil {
+		return "", errView
+	}
+	d, err := s.Store.Start(ctx, q)
+	defer clear(d.Bytes)
+	if err != nil || d.Ticket.Request != q || d.Ticket.ReadKey == "" {
+		return "", errors.Join(errView, err)
+	}
+	return s.deliver(ctx, d, send)
+}
+
+// deliver 不允许部分写入或提交失败后的展示回执。
+func (s ViewService) deliver(ctx context.Context, d per.ViewContent, send ViewWriter) (string, error) {
+	complete := false
+	defer func() {
+		if !complete {
+			s.abort(ctx, d.Ticket)
+		}
+	}()
+	// 已授准的传输即使未发出首块也需要记录中断。
+	if len(d.Bytes) == 0 || len(d.Bytes) > per.MaterialLimit {
+		return "", errView
+	}
+	if err := s.transfer(ctx, d, send); err != nil {
+		return "", err
+	}
+	if err := s.Store.Returned(ctx, d.Ticket); err != nil {
+		return "", err
+	}
+	complete = true
+	return d.Ticket.ReadKey, nil
+}
+
+// abort 连接中断时仍给失败事件一个独立的有界提交机会，失败也不会交出查阅键。
+func (s ViewService) abort(ctx context.Context, ticket per.ViewTicket) {
+	audit, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := s.Store.Failed(audit, ticket); err != nil {
+		_ = viewFailure(audit, err)
+	}
+}
+
+// transfer 每一块都须重核。上一块已经发出不能成为续传授权。
+func (s ViewService) transfer(ctx context.Context, d per.ViewContent, send ViewWriter) error {
+	for len(d.Bytes) > 0 {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		until, err := s.Store.Continue(ctx, d.Ticket)
+		if err != nil {
+			return err
+		}
+		// 限制容量，单次写入无法读取下一段。
+		n := min(perstore.ChunkSize, len(d.Bytes))
+		if err = send.chunk(ctx, until, d.Bytes[:n:n]); err != nil {
+			return err
+		}
+		d.Bytes = d.Bytes[n:]
+	}
+	return ctx.Err()
+}
+
+// chunk 有效期取授权与用途的最早截止，短写不得算作完整传输。
+func (send ViewWriter) chunk(ctx context.Context, until time.Time, b []byte) error {
+	if !until.IsZero() {
+		bounded, cancel := context.WithDeadline(ctx, until)
+		defer cancel()
+		ctx = bounded
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	// 写入期间到期或断开也不能签完整回执。
+	n, err := send(ctx, b)
+	if err != nil || n != len(b) {
+		return errors.Join(errView, err)
+	}
+	return ctx.Err()
+}
+
+// Displayed 仅处理客户端确认已经完整展示的审批原件。
+func (s ViewService) Displayed(ctx context.Context, t per.ViewTicket) error {
+	ctx, err := perlog.Begin(ctx, "PERSONNEL")
+	if err != nil {
+		return errView
+	}
+	if s.Store == nil || !t.Request.Valid() || ctx.Err() != nil || t.Request.Route.Purpose != "APPROVAL" || t.ReadKey == "" {
+		return viewFailure(ctx, errView)
+	}
+	// 仓储重验当前完整来源并锁定全部必看件。
+	if err = s.Store.Shown(ctx, t); err != nil {
+		return viewFailure(ctx, err)
+	}
+	if perlog.Record(ctx, "OK", nil) != nil {
+		return errView
+	}
+	return nil
+}
+
+// viewFailure 只记录允许的安全类别。
+func viewFailure(ctx context.Context, err error) error {
+	code := "FAILED"
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		code = "TIMEOUT"
+	}
+	// 采集失败时仍只返回同一个安全错误。
+	_ = perlog.Record(ctx, code, errView)
+	return errView
+}
