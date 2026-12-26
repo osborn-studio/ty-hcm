@@ -38,7 +38,7 @@ type ApprovalArchive interface {
 
 // Matches 每次办理、续办和重试均回查冻结事实，不缓存前一次结论。
 func (k ApprovalKey) Matches(source ApprovalArchive, current ProfileGrant) bool {
-	if source == nil || k.Tenant <= 0 || k.Book <= 0 || k.Revision <= 0 || k.Kind == "" || !current.completeApprover() {
+	if source == nil || k.Tenant <= 0 || k.Book <= 0 || k.Revision <= 0 || k.Kind == "" || !current.completeGrant() {
 		return false
 	}
 	record, err := source.ReadApproved(k)
@@ -46,15 +46,30 @@ func (k ApprovalKey) Matches(source ApprovalArchive, current ProfileGrant) bool 
 		return false
 	}
 	// 当前授权和回避仍须由业务按本次全部范围重验。
-	old := record.Grant
-	return old.Member == current.Member && old.Binding == current.Binding && old.Epoch == current.Epoch &&
-		old.Actor == current.Actor && old.Principal == current.Principal && old.Delegation == current.Delegation &&
-		old.Authority == current.Authority && old.Action == current.Action && slices.Equal(old.Works, current.Works) &&
-		slices.Equal(old.PrincipalWorks, current.PrincipalWorks)
+	return record.Grant.SameAuthority(current)
 }
 
-// completeApprover 直接批准不带任何委托，代理批准须有双方绑定代次。
-func (g ProfileGrant) completeApprover() bool {
+// SameAuthority 复用提交、换卡和批准双方的代次、授权与委托凭据比对。
+func (old ProfileGrant) SameAuthority(current ProfileGrant) bool {
+	if !old.completeGrant() || !current.completeGrant() {
+		return false
+	}
+	return old.Member == current.Member && old.Binding == current.Binding && old.Epoch == current.Epoch &&
+		old.Actor == current.Actor && old.Principal == current.Principal && old.Delegation == current.Delegation &&
+		old.Authority == current.Authority && old.Action == current.Action && SameProfileWorks(old.Works, current.Works) &&
+		SameProfileWorks(old.PrincipalWorks, current.PrincipalWorks)
+}
+
+// SameProfileWorks 工作按编号排序比较，保留原数组与重复次数，不改写历史回执。
+func SameProfileWorks(old, current []int64) bool {
+	a, b := slices.Clone(old), slices.Clone(current)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
+}
+
+// completeGrant 直接办理不带任何委托，代理办理须有双方绑定代次。
+func (g ProfileGrant) completeGrant() bool {
 	if g.Epoch <= 0 || g.Member <= 0 || g.Binding <= 0 || !independentPerson(g.Actor) || strings.TrimSpace(g.Authority) == "" {
 		return false
 	}

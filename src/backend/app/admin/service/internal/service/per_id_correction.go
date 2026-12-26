@@ -2,7 +2,6 @@
 package service
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -137,9 +136,8 @@ func (p ProfileDecision) review(valid, independent bool) string {
 func (k ProfileContext) unchanged(now ProfileContext, action string) bool {
 	old, current := k.Submitter, now.Submitter
 	return k.Subject == now.Subject && k.Basis == now.Basis && k.Profile == now.Profile && k.Checks == now.Checks &&
-		!now.EntrySubmitted && k.allows(action) && now.allows(action) && slices.Equal(k.Works, now.Works) &&
-		old.Member == current.Member && old.Binding == current.Binding && old.Actor == current.Actor &&
-		old.Principal == current.Principal && old.Authority == current.Authority
+		!now.EntrySubmitted && k.allows(action) && now.allows(action) && per.SameProfileWorks(k.Works, now.Works) &&
+		old.SameAuthority(current)
 }
 
 // independent 双方各自覆盖所有工作且按代理和别名回避。

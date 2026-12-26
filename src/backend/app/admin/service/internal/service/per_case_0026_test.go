@@ -45,7 +45,9 @@ func profileGrant(action, actor string) per.ProfileGrant {
 
 // newProfileFixture 两家公司均在职，当前没有送审单。
 func newProfileFixture(action string) *profileFixture {
-	return &profileFixture{scope: ProfileContext{Subject: "employee", Works: []int64{2, 3}, Submitter: profileGrant(action, "handler"),
+	submitter := profileGrant(action, "handler")
+	submitter.Epoch = 1
+	return &profileFixture{scope: ProfileContext{Subject: "employee", Works: []int64{2, 3}, Submitter: submitter,
 		Aliases: map[string]string{"alias": "employee"}, Basis: "scope", Profile: "v1"}}
 }
 

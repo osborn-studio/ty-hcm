@@ -34,6 +34,45 @@ func TestPER0026ApprovalSource(t *testing.T) {
 	}
 }
 
+// TestPER0026OrderedWorks 代理双方范围次序变化不影响审批，原切片不可原地重排。
+func TestPER0026OrderedWorks(t *testing.T) {
+	p := approvedName()
+	saved := savedName()
+	delegateApprover(&saved.Grant)
+	delegateApprover(&p.Approver)
+	saved.Grant.Works = []int64{3, 2}
+	p.Approver.PrincipalWorks = []int64{3, 2}
+	p.Archive = approvalArchive{saved}
+	require.Equal(t, "APPLY", p.Next())
+	require.Equal(t, []int64{3, 2}, saved.Grant.Works)
+	require.Equal(t, []int64{3, 2}, p.Approver.PrincipalWorks)
+	// 不能顺带放宽实际授权的变化。
+	p.Approver.PrincipalWorks = []int64{2, 3, 4}
+	require.Equal(t, "BLOCKED", p.Next())
+}
+
+// TestPER0026SubmitterChange 提交人代次或委托关系改变后，在审退回，已批准停办。
+func TestPER0026SubmitterChange(t *testing.T) {
+	for _, edit := range approvalEdits() {
+		p := approvedName()
+		p.Frozen.Submitter.Epoch = 2
+		delegateApprover(&p.Frozen.Submitter)
+		p.Current.Submitter = p.Frozen.Submitter
+		require.Equal(t, "APPLY", p.Next())
+		edit(&p.Current.Submitter)
+		require.Equal(t, "BLOCKED", p.Next())
+		p.Stage = "REVIEW"
+		require.Equal(t, "RETURNED", p.Next())
+	}
+}
+
+// TestPER0026MissingSubmitterEpoch 两侧都缺代次也不能视为相同。
+func TestPER0026MissingSubmitterEpoch(t *testing.T) {
+	p := approvedName()
+	p.Current.Submitter.Epoch, p.Frozen.Submitter.Epoch = 0, 0
+	require.Equal(t, "BLOCKED", p.Next())
+}
+
 // TestPER0026DelegatedWorks 代理人另有授权不影响双方已覆盖的工作，不能因此拒办。
 func TestPER0026DelegatedWorks(t *testing.T) {
 	p := approvedName()
