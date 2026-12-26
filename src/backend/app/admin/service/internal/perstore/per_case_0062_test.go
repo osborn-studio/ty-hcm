@@ -197,3 +197,54 @@ func TestPER0062Adjacent(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0062Dashes 手机、证件、银行卡拆成短组且没有标签时也要阻断。
+func TestPER0062Dashes(t *testing.T) {
+	for i, value := range []string{
+		"联系 138－1234－5678", "核实 1101\u20100119\u20109001\u20100100\u20101X",
+		"转交 6222\u20111234\u20115678\u20119012", "联系 138\u22121234\u22125678",
+		"联系 138－2026-12-23", "联系 138\n1234\r\n5678", "核实 6222\t1234\t5678\t9012",
+		"记录\u000b交接", "记录\f交接", "记录\u200d交接",
+	} {
+		refuseNote62(t, i, value)
+	}
+}
+
+// TestPER0062Salary 计薪单位、工资或税前税后金额均只走获准字段。
+func TestPER0062Salary(t *testing.T) {
+	for i, value := range []string{
+		"5000 元/月", "约 600 元 ／ 天", "每月 5000", "每月 90 元", "每月 5,000",
+		"月薪 5000", "月收入 5000", "税前 4500", "税后 3500", "到手 3000", "待遇 4000", "4500 元税前",
+	} {
+		refuseNote62(t, i, value)
+	}
+}
+
+// refuseNote62 老入口与工作备注均不能放行受限内容，失败不得返回正文。
+func refuseNote62(t *testing.T, i int, value string) {
+	t.Helper()
+	s, q := noteState()
+	q.Patch.Value = &value
+	if got, e := q.Next(s); !errors.Is(e, roles.ErrInvalid) || got != (WorkNoteVersion{}) {
+		t.Errorf("工作备注放行 %d", i)
+	}
+	n := perRosterNote()
+	n.Patch.Value = &value
+	if got, changed, e := n.Next(perRosterRow()); !errors.Is(e, roles.ErrInvalid) || changed || got != "" {
+		t.Errorf("旧入口放行 %d", i)
+	}
+}
+
+// TestPER0062LineBreak 内部排版原样保留，常规次数不能被视为每月工资。
+func TestPER0062LineBreak(t *testing.T) {
+	for _, value := range []string{"已到店\n第二行", "已到店\r继续办理", "交接\r\n已核", "门店\t完成", "报销 3 元", "每月交接 2 次", "每月交接三次", "待遇说明已交接", "税后资料待核"} {
+		s, q := noteState()
+		q.Patch.Value = &value
+		if got, e := q.Next(s); e != nil || got.Value != value {
+			t.Error("普通备注被拒绝或改写", value)
+		}
+		n := perRosterNote()
+		n.Patch.Value = &value
+		perRosterCheck(t, n, perRosterRow(), perRosterWant{value: value, changed: true})
+	}
+}

@@ -15,7 +15,7 @@ import (
 var noteNumber = regexp.MustCompile(`\p{N}{6}|^[\p{N}.,，．+-]+$`)
 
 // noteRate 金额后直接带工资单位的简写也要在去掉分隔符前拒绝。
-var noteRate = regexp.MustCompile(`\p{N}[[:space:]]*[/／][[:space:]]*(月|天|日|小时|时|年)`)
+var noteRate = regexp.MustCompile(`\p{N}[[:space:]]*(?:元[[:space:]]*)?[/／][[:space:]]*(月|天|日|小时|时|年)`)
 
 // noteDay 只识别完整日期，数字连续时不能把号码中间的日期替换掉。
 var noteDay = regexp.MustCompile(`[0-9]{4}(?:-[0-9]{2}-[0-9]{2}|\.[0-9]{2}\.[0-9]{2}|/[0-9]{2}/[0-9]{2}|年[0-9]{2}月[0-9]{2}日)`)
@@ -52,10 +52,16 @@ func noteDates(value string) string {
 // noteDocument 有证件或卡号标签和具体编码才拦截，不拒绝资料交接说明。
 var noteDocument = regexp.MustCompile(`(?:证件号?|身份证号?|卡号|银行卡号?|护照号?|手机号|passport|bankcard)[:：=]?[a-z\p{N}]{4,}`)
 
+// noteDashes 输入法生成的连字符先统一，避免数字前后借日期格式断开。
+var noteDashes = strings.NewReplacer("－", "-", "\u2010", "-", "\u2011", "-", "\u2212", "-")
+
 // restrictedNote 排除星号、不可见控制字符，保留项目符号的普通用法。
 func restrictedNote(value string) bool {
 	var compact strings.Builder
-	for _, r := range noteDates(value) {
+	for _, r := range noteDates(noteDashes.Replace(value)) {
+		if r == '\n' || r == '\r' || r == '\t' {
+			continue
+		}
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune("*＊﹡∗", r) {
 			return true
 		}
@@ -68,12 +74,23 @@ func restrictedNote(value string) bool {
 	return noteRate.MatchString(value) || noteNumber.MatchString(s) || noteDocument.MatchString(s) || noteSalary(s)
 }
 
+// monthAmount 每月交接次数等小数值只在标明元时作为金额处理。
+var monthAmount = regexp.MustCompile(`\p{N}{4}`)
+
 // noteSalary 工资、计酬等表述要与金额同时出现，不靠单个“元”字判断。
 func noteSalary(s string) bool {
-	if !strings.ContainsAny(s, "薪酬") && !strings.Contains(s, "工资") && !strings.Contains(s, "调资") && !strings.Contains(s, "salary") {
+	if strings.IndexFunc(s, unicode.IsNumber) < 0 && !strings.ContainsAny(s, "零〇一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾佰仟百千万") {
 		return false
 	}
-	return strings.IndexFunc(s, unicode.IsNumber) >= 0 || strings.ContainsAny(s, "零〇一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾佰仟百千万")
+	if strings.ContainsAny(s, "薪酬") {
+		return true
+	}
+	for _, tag := range []string{"工资", "调资", "salary", "月收入", "税前", "税后", "到手", "待遇"} {
+		if strings.Contains(s, tag) {
+			return true
+		}
+	}
+	return strings.Contains(s, "每月") && (strings.Contains(s, "元") || monthAmount.MatchString(s))
 }
 
 // noteValue 新旧入口先复用明确清空、占位和长度校验，再核对受限正文。
