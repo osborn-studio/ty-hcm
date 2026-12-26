@@ -9,6 +9,7 @@ import (
 
 // MovePost 保留实际工作、任职、工资组合和份额，以核准版本为准。
 type MovePost struct {
+	Quota                 string          // 岗位对应的核准名额键，单位仅在本名额下唯一
 	Job                   int64           // 所属雇佣
 	Company, Number, Kind string          // 公司、段号和任职类别
 	Store, Department     string          // 门店与部门
@@ -144,18 +145,28 @@ func (p MovePost) validPost(kind string) bool {
 	if p.Exempt {
 		return p.Unit == ""
 	}
-	return moveKeys(p.Unit)
+	return moveKeys(p.Quota, p.Unit)
 }
+
+// MoveSeat 原占用、预留与释放均按真实公司、名额和单位定位。
+type MoveSeat struct {
+	Company string // 真实雇主
+	Quota   string // 名额键
+	Unit    string // 名额内的单位键
+}
+
+// seat 单位号相同不代表来自同一名额。
+func (p MovePost) seat() MoveSeat { return MoveSeat{Company: p.Company, Quota: p.Quota, Unit: p.Unit} }
 
 // checkFirstDay 同公司、门店和岗位都不变且继续占用，才保留原名额。
 func (m PostMove) checkFirstDay(ref MoveRef) (bool, error) {
 	a, b := m.Original, m.Target
 	keep := a.Company == b.Company && a.Store == b.Store && a.Position == b.Position && !a.Exempt && !b.Exempt
-	if keep && (a.Unit != b.Unit || a.Share != b.Share || payrollQuantity(a.FTE) != payrollQuantity(b.FTE)) {
+	if keep && (a.seat() != b.seat() || a.Share != b.Share || payrollQuantity(a.FTE) != payrollQuantity(b.FTE)) {
 		return false, roles.ErrConflict
 	}
 	// 换岗不能沿用刚退的实占编号，按原修订重新核准，免占不编造编号。
-	if !keep && a.Unit != "" && a.Unit == b.Unit || m.Recheck == nil {
+	if !keep && !a.Exempt && a.seat() == b.seat() || m.Recheck == nil {
 		return false, roles.ErrConflict
 	}
 	return keep, m.Recheck(FirstDay{Ref: ref, Original: a, Target: b, KeepSeat: keep})

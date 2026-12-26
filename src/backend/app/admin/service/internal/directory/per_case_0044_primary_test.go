@@ -34,10 +34,11 @@ func primaryChange() (MoveGuard, PostMove) {
 	g := confirmedMove()
 	g.Ref.Kind, g.Ref.Day, g.Today = "MOVE", "2028-02-16", "2028-02-17"
 	p := monthWork().Posts[0]
-	old := MovePost{Job: g.Ref.Job, Company: "甲", Number: p.Number, Kind: p.Kind, Store: "原店", Department: "一部", Position: "前台", Grade: "一级", Terms: p.Terms, Share: p.Share, FTE: p.FTE, Unit: "01"}
+	old := MovePost{Job: g.Ref.Job, Company: "甲", Number: p.Number, Kind: p.Kind, Store: "原店", Department: "一部", Position: "前台", Grade: "一级", Terms: p.Terms, Share: p.Share, FTE: p.FTE, Quota: "原名额", Unit: "01"}
 	old.Period.From = p.Period.From
 	// 新岗同一天衔接，编制单位来自新店。
 	next := old
+	next.Quota = "新名额"
 	next.Number, next.Store, next.Share, next.Unit, next.Period.From = "00002", "新店", "新份额", "02", g.Ref.Day
 	return g, PostMove{Original: old, Target: next, Route: moveApproval(g, next, true), Recheck: func(FirstDay) error { return nil }}
 }
@@ -146,6 +147,7 @@ func promotionFixture(mode string) (MoveGuard, PostMove) {
 	m.Target.Store, m.Target.Grade = m.Original.Store, "二级"
 	switch mode {
 	case "沿用":
+		m.Target.Quota = m.Original.Quota
 		m.Target.Unit, m.Target.Share = m.Original.Unit, m.Original.Share
 	case "换岗":
 		m.Target.Position = "店长"
@@ -237,6 +239,7 @@ func TestPER0044Unrelated(t *testing.T) {
 func TestPER0044SameSeat(t *testing.T) {
 	g, m := primaryChange()
 	m.Target.Store = m.Original.Store
+	m.Target.Quota = m.Original.Quota
 	m.Route = moveApproval(g, m.Target, false)
 	denyPrimary(t, g, m)
 	m.Target.Unit = m.Original.Unit
@@ -259,5 +262,21 @@ func TestPER0044PayOrigin(t *testing.T) {
 		t.Fatal("原待遇完整", e)
 	}
 	pay.Previous.Revision = 0
+	denyPrimary(t, g, m)
+}
+
+// TestPER0044QuotaScope 各名额均从单位 01 开始，单位只在同一公司同一名额下唯一。
+func TestPER0044QuotaScope(t *testing.T) {
+	g, m := primaryChange()
+	m.Target.Unit = m.Original.Unit
+	m.Target.Quota = "新名额"
+	got, e := m.Primary(g)
+	if e != nil || got.KeepSeat || got.After.Quota != "新名额" || got.After.Unit != "01" {
+		t.Fatal("不同名额可使用相同编号", e)
+	}
+	// 换岗复用同一名额下已占的单位仍冲突。
+	m.Target.Quota = m.Original.Quota
+	denyPrimary(t, g, m)
+	m.Target.Quota = ""
 	denyPrimary(t, g, m)
 }
