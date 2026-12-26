@@ -16,7 +16,7 @@ var perBodies = registeredPERBodies()
 func registeredPERBodies() map[[2]string]string {
 	bodies := make(map[[2]string]string)
 	for _, ddl := range []string{personDDL, employmentDDL, effectDDL, batchDDL, docketGuardDDL,
-		materialGuardDDL, periodGuardDDL, actionGuardDDL, policyGuardDDL, seatGuardDDL} {
+		materialGuardDDL, periodGuardDDL, actionGuardDDL, policyGuardDDL, seatGuardDDL, integrityGuardDDL} {
 		// 以名称和整个正文匹配，不对未知正文、混排行尾或多余回车做容错。
 		mapPERBodies(ddl, func(name, body string) string {
 			lf := strings.ReplaceAll(body, "\r\n", "\n")

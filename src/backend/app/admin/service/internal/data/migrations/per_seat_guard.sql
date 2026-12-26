@@ -192,6 +192,8 @@ $insert$;
 CREATE OR REPLACE FUNCTION check_per_seat_owner() RETURNS trigger LANGUAGE plpgsql AS $owner$
 BEGIN
  IF TG_TABLE_NAME='hcm_per_seat' THEN
+  -- 与修订提交互斥，防止在对方快照中同时看不到预占和替代清单。
+  PERFORM 1 FROM hcm_revision WHERE (tenant_id,book_id,id)=(NEW.tenant_id,NEW.origin_book_id,NEW.revision_id) FOR SHARE;
   -- 新增与替代都看最终清单，预占也不能混入已核准的替代结果。
   IF (TG_OP='INSERT' AND NOT per_seat_insert_allowed(NEW)) OR
      (NEW.superseded_by IS NOT NULL AND NOT per_seat_replacement(NEW)) THEN
@@ -233,14 +235,75 @@ DROP TRIGGER IF EXISTS tr_per_seat_proof ON hcm_per_evidence;
 CREATE TRIGGER tr_per_seat_proof BEFORE UPDATE OR DELETE ON hcm_per_evidence FOR EACH ROW
  WHEN (OLD.event_key='SEAT_REPLACE') EXECUTE FUNCTION per_material_history();
 
+-- 从修订、原单和执行侧回查，不能先提交预占再写入清单，或事后撤掉替代依据。
+CREATE OR REPLACE FUNCTION per_seat_origin() RETURNS trigger LANGUAGE plpgsql AS $origin$
+BEGIN
+ IF TG_TABLE_NAME='hcm_revision' AND EXISTS (
+  SELECT FROM hcm_per_seat u WHERE (u.tenant_id,u.origin_book_id,u.revision_id)=(NEW.tenant_id,NEW.book_id,NEW.id)
+   AND NOT per_seat_insert_allowed(u)) THEN
+  RAISE EXCEPTION '已有占用超出核准清单' USING ERRCODE='23514',CONSTRAINT='ck_per_seat_manifest';
+ END IF;
+ -- 当前原单、修订和执行回执必须始终支持已经标记的原件。
+ IF EXISTS (SELECT FROM hcm_per_seat src WHERE src.tenant_id=OLD.tenant_id AND src.origin_book_id=OLD.book_id
+  AND src.superseded_by IS NOT NULL AND (per_seat_authority(src)).id IS NULL) THEN
+  RAISE EXCEPTION '已有替代失去原单或执行依据' USING ERRCODE='23514';
+ END IF;
+ RETURN NULL;
+END
+$origin$;
+
+DROP TRIGGER IF EXISTS tr_per_revision_seats ON hcm_revision;
+CREATE CONSTRAINT TRIGGER tr_per_revision_seats AFTER UPDATE OF snapshot,case_id,approval_state,revision_no ON hcm_revision
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION per_seat_origin();
+DROP TRIGGER IF EXISTS tr_per_case_seats ON hcm_case;
+CREATE CONSTRAINT TRIGGER tr_per_case_seats AFTER UPDATE OF business_code,company_key,correction_of_id,current_no ON hcm_case
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION per_seat_origin();
+DROP TRIGGER IF EXISTS tr_per_execution_seats ON hcm_execution;
+CREATE CONSTRAINT TRIGGER tr_per_execution_seats AFTER UPDATE OF state,revision_id,tenant_id,book_id OR DELETE ON hcm_execution
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION per_seat_origin();
+
 -- 重装时也要检查没有任何原件指向的替代修订，不能仅从已标记原件反查。
 DO $manifest$
 BEGIN
  IF EXISTS (SELECT FROM hcm_per_seat u WHERE NOT per_seat_insert_allowed(u)) THEN
   RAISE EXCEPTION '存量占用不在核准清单内' USING ERRCODE='23514',CONSTRAINT='ck_per_seat_manifest';
  END IF;
+ IF EXISTS (SELECT FROM hcm_per_seat u WHERE u.segment_id IS NOT NULL AND NOT per_seat_owned(u.tenant_id,u.segment_no)) THEN
+  RAISE EXCEPTION '占用与任职归属不符' USING ERRCODE='23514',CONSTRAINT='ck_per_seat_owner';
+ END IF;
 END
 $manifest$;
+
+-- 原核准的单位、段号、起日等永久保留。仅允许后续版本真实释放并缩短截至日或再度更正。
+CREATE OR REPLACE FUNCTION per_seat_preserved(u hcm_per_seat, frozen jsonb)
+RETURNS boolean LANGUAGE sql STABLE AS $preserved$
+ SELECT CASE WHEN u.version=v THEN per_seat_image(u,v)=frozen AND u.superseded_by IS NULL
+  ELSE u.version>v AND (per_seat_image(u,v)-'state'-'validUntil')=(frozen-'state'-'validUntil')
+   AND ((u.state=frozen->>'state' AND u.valid_until IS NOT DISTINCT FROM until_day)
+    OR (frozen->>'state'='USED' AND u.state='RELEASED'
+     AND (until_day IS NULL OR u.valid_until<=until_day)))
+ END
+ FROM (SELECT (frozen->>'version')::bigint v,(frozen->>'validUntil')::date until_day) approved
+$preserved$;
+
+-- 由证据展开当时各片，复核原命令的后像、雇佣和日期差额，不借用之后的审计版本。
+CREATE OR REPLACE FUNCTION per_seat_archive(src hcm_per_seat, proof hcm_per_evidence)
+RETURNS boolean LANGUAGE sql STABLE AS $archive$
+ WITH plan AS (SELECT proof.basis->(src.id::text) AS item), pieces AS (
+  SELECT key,value,daterange((value->>'validFrom')::date,(value->>'validUntil')::date,'[)') AS span
+  FROM plan,jsonb_each(item->'after'))
+ SELECT bool_and((per_seat_preserved(u,p.value) AND p.value->>'state'=src.state AND g.employment_id=o.employment_id
+    AND ch.after_ref=format('SEAT:%s:%s',p.key,p.value->>'version')
+    AND (src.state<>'RELEASED' OR (u.quota_key,u.unit_key,u.release_ref,u.released_at)
+      IS NOT DISTINCT FROM (src.quota_key,src.unit_key,src.release_ref,src.released_at))) IS TRUE)
+  AND per_seat_delta(src,(SELECT item FROM plan),range_agg(p.span))
+ FROM pieces p LEFT JOIN hcm_per_seat u ON u.tenant_id=src.tenant_id AND u.id::text=p.key
+ LEFT JOIN hcm_per_segment g ON (g.tenant_id,g.id)=(u.tenant_id,u.segment_id)
+ LEFT JOIN hcm_per_segment o ON (o.tenant_id,o.id)=(src.tenant_id,src.segment_id)
+ LEFT JOIN hcm_per_change ch ON (ch.tenant_id,ch.book_id,ch.revision_id,ch.command_id)=
+   (proof.tenant_id,proof.book_id,proof.revision_id,proof.command_id)
+  AND (ch.object_kind,ch.object_id,ch.object_version)=('SEAT',u.id,(p.value->>'version')::bigint)
+$archive$;
 
 -- 安装前已有的隐藏行也须有原件、核准和不可变更的命令前后像。
 -- 重启时新片可能已正常释放或另行更正，核对冻结版与编号，不要求后续版本回退。
@@ -256,11 +319,12 @@ BEGIN
   -- 旧脚本未保护替代号时，缺少任一依据就让整次安装回滚。
   WHERE src.superseded_by IS NOT NULL AND (src.segment_id IS NULL OR e.id IS NULL
     OR (per_seat_authority(src)).id IS DISTINCT FROM e.id OR NOT per_seat_members(e)
+    OR per_seat_archive(src,e) IS NOT TRUE
     OR e.basis->(src.id::text)->'before' IS DISTINCT FROM per_seat_image(src,src.version-1)
     OR ch.before_ref IS DISTINCT FROM format('SEAT:%s:%s',src.id,src.version-1)
     OR ch.after_ref IS DISTINCT FROM format('SEAT:%s:%s',src.id,src.version))
  ) THEN
-  RAISE EXCEPTION '存量席位缺少核准替代依据' USING ERRCODE='23514';
+  RAISE EXCEPTION '存量席位缺少核准替代依据' USING ERRCODE='23514',CONSTRAINT='ck_per_seat_evidence';
  END IF;
 END
 $installed$;

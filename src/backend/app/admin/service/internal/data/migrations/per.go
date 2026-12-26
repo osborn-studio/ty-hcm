@@ -35,7 +35,11 @@ const guardMarkers = `SELECT EXISTS(SELECT FROM pg_trigger WHERE
  OR EXISTS(SELECT FROM pg_proc WHERE pronamespace=current_schema()::regnamespace
   AND proname IN ('per_policy_continuity','per_policy_transition','per_seat_replacement','per_seat_owned'))
  OR EXISTS(SELECT FROM pg_constraint WHERE connamespace=current_schema()::regnamespace
-  AND conname IN ('fk_per_docket_parent','fk_per_secret_person_id','fk_per_policy_closed','ck_decision_roles'))`
+  AND conname IN ('fk_per_docket_parent','fk_per_secret_person_id','fk_per_policy_closed','ck_decision_roles',
+                  'ex_per_seat_segment'))
+ -- Ent 初装也有四列键，仅凭键宽不能证明完成过受控切换。
+ OR EXISTS(SELECT FROM pg_proc WHERE pronamespace=current_schema()::regnamespace
+  AND proname ~ '^per_(policy_|seat_|pool_|actor_|series_floor|slice_origin)')`
 
 // resumeOrInstall 常规路径只重装已切换的结构，绝不把兼容库提前升级。
 func resumeOrInstall(ctx context.Context, tx *sql.Tx) error {

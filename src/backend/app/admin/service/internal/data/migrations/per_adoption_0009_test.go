@@ -17,7 +17,10 @@ func TestPER0009PolicyAdoption(t *testing.T) {
 	checkOK(t, execPER0004(t, db, counter, 1, 100, "accepted", 1, 4))
 	rejectPolicyLinks9(t, db)
 	// 既有 LEGACY 引用正常推进，改用新核准版本后不能转回旧版。
-	checkOK(t, execPER0004(t, db, `UPDATE hcm_per_counter SET next_value=$1 WHERE policy_id=$2`, 8, 81))
+	tx := seatTx9(t, db)
+	seatWrite9(t, tx, `UPDATE hcm_per_counter SET next_value=$1 WHERE policy_id=$2`, 8, 81)
+	seatWrite9(t, tx, `UPDATE hcm_per_series SET verified_max=$1,max_issued=$1 WHERE id=$2`, 7, 11)
+	checkOK(t, tx.Commit())
 	checkOK(t, Apply(t.Context(), db))
 	rejectInactivePolicy9(t, db)
 }

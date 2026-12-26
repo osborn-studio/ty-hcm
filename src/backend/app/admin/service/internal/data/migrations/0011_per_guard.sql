@@ -1,14 +1,3 @@
--- 四组外键、排他和检查约束已按顺序验证既有行。触发器只管新写，另行复核存量。
-DO $switch$
-BEGIN
- IF EXISTS (SELECT FROM hcm_task t JOIN hcm_revision r
- ON (t.tenant_id,t.book_id,t.revision_id)=(r.tenant_id,r.book_id,r.id)
- JOIN hcm_case c ON (r.tenant_id,r.book_id,r.case_id)=(c.tenant_id,c.book_id,c.id)
- WHERE t.pool_mode AND c.business_code IS DISTINCT FROM 'PER') THEN
-  RAISE EXCEPTION '非人事待办不得使用任务池' USING ERRCODE='23514';
- END IF;
-END $switch$;
-
 -- 原政策和占用的新增字段在兼容期未受保护，须在同一事务内先验再换键。
 DO $legacy_key$
 BEGIN

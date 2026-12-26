@@ -21,5 +21,5 @@ LOCK TABLE
  hcm_per_task_pool, hcm_per_term, hcm_per_upload, hcm_per_view_log,
  hcm_person_binding, hcm_provision, hcm_revision, hcm_role_profile,
  hcm_task, sys_tenants, sys_users, sys_memberships,
- sys_org_units, sys_user_credentials, files
+ sys_org_units, sys_positions, sys_user_credentials, files
  IN SHARE ROW EXCLUSIVE MODE;
