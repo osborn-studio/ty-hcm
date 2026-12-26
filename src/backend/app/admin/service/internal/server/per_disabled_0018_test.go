@@ -2,8 +2,12 @@
 package server_test
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -39,9 +43,59 @@ func legacyFixture18(t *testing.T) *approvalEnv {
 func cutover18(t *testing.T, a *approvalEnv) {
 	t.Helper()
 	t.Setenv(legacySwitch18, "1")
+	restartSwitch18(t, a)
+}
+
+// restartSwitch18 按当前环境变量重建隔离服务，三个登录身份均重新取令牌。
+func restartSwitch18(t *testing.T, a *approvalEnv) {
+	t.Helper()
 	restartPersonnel(t, a.fixture)
 	a.reader = perLoginHTTP(t, a.fixture, a.reader.login)
 	a.checker = perLoginHTTP(t, a.fixture, a.checker.login)
+}
+
+// switchedHeader18 携带伪造的停用请求头发送，只返回状态码。
+func switchedHeader18(t *testing.T, f *fixture, path string, q object, value string) int {
+	t.Helper()
+	body, err := json.Marshal(q)
+	ensure(t, err)
+	r := httptest.NewRequest(http.MethodPost, "/admin/v1/"+path, bytes.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+f.token)
+	r.Header.Set(legacySwitch18, value)
+	out := httptest.NewRecorder()
+	f.http.ServeHTTP(out, r)
+	return out.Code
+}
+
+// TestPER0018SwitchDefault 开关默认关闭。未设置或非 1 的服务端取值都不切换，请求头不能开关，
+// 只有创建服务前的 1 才停用，切换后运行中改环境也不重开旧写。
+func TestPER0018SwitchDefault(t *testing.T) {
+	a := legacyFixture18(t)
+	entries := legacyBefore18(t, a)
+	probe, target := draftPath+"preview", entries["drafts/preview"]
+	for _, value := range []string{"", "0", "true", "01", " 1", "yes"} {
+		t.Run("取值_"+value, func(t *testing.T) {
+			t.Setenv(legacySwitch18, value)
+			restartSwitch18(t, a)
+			// 旧预览照常办理，伪造的请求头也不能打开停用。
+			a.reader.call(t, probe, target, 200)
+			if got := switchedHeader18(t, a.reader, probe, target, "1"); got != 200 {
+				t.Fatalf("请求头改变了停用状态，实际 %d", got)
+			}
+		})
+	}
+	// 只有启动前设置的服务端取值 1 才切换。
+	t.Setenv(legacySwitch18, "1")
+	restartSwitch18(t, a)
+	if out := a.reader.call(t, probe, target, 409); out["reason"] != "PER_LEGACY_DISABLED" {
+		t.Fatal("切换后未明确停用", out["reason"])
+	}
+	// 已创建的服务在运行中改环境或带请求头都不恢复旧写。
+	t.Setenv(legacySwitch18, "")
+	if got := switchedHeader18(t, a.reader, probe, target, "0"); got != 409 {
+		t.Fatalf("运行中恢复了旧写，实际 %d", got)
+	}
 }
 
 // legacyChanges18 业务动作和路由对应，独立表单不能借同一异动入口旁路。

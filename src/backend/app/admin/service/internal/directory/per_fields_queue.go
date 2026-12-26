@@ -16,9 +16,11 @@ import (
 type fieldQueue struct {
 	*fieldPlan                               // 作用范围和核权依据
 	docketRefs                               // 当前单据引用
+	rows       []*ent.HcmPerDocket           // 受影响范围内尚未办结的登记
 	tasks      map[int64][]*ent.HcmTask      // 修订上的未结束任务
 	reviews    map[int64][]*ent.HcmPerReview // 未办结核对
 	pool       []*ent.HcmPerTaskPool         // 任务或核对的当前候选
+	tickets    map[int64]*approvalTicket     // 池化任务和待提交登记对应的真实原单
 }
 
 // recount 即便两个预览总数相同也要检查原单、候选和授权的代次。
@@ -31,6 +33,10 @@ func (p *fieldPlan) recount() (string, error) {
 		return "", err
 	}
 	if err = x.loadQueue(); err != nil {
+		return "", err
+	}
+	// 池化任务和待提交登记另取真实原单的办理来源。
+	if err = x.loadTickets(); err != nil {
 		return "", err
 	}
 	var proofs []string
@@ -59,6 +65,7 @@ func (x *fieldQueue) openDockets() ([]*ent.HcmPerDocket, error) {
 		x.cases = append(x.cases, row.CaseID)
 		x.revisions = append(x.revisions, row.RevisionID)
 	}
+	x.rows = rows
 	return rows, nil
 }
 

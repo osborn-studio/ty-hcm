@@ -29,6 +29,10 @@ type fieldStep struct {
 // candidates 原指派、核对和实际送审池各自独立，不能拼资格。
 func (x *fieldQueue) candidates(row *ent.HcmPerDocket, people map[string]bool) bool {
 	tasks, reviews := x.tasks[row.RevisionID], x.reviews[row.RevisionID]
+	// 已接入真实流程的池化任务和待提交登记只认真实原单当前的办理来源。
+	if x.pooled(row, tasks) {
+		return x.realSources(row, people)
+	}
 	for _, task := range tasks {
 		if !x.taskCandidates(row, task, people) {
 			return false
