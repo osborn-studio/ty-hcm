@@ -35,7 +35,7 @@ func (x *rosterSession) project(f rosterFact, p rosterProjection, span orgfacts.
 // line 同一段的多个授权不可重复计数。
 func (x *rosterSession) line(r *api.PersonnelRosterItem, f rosterFact, p rosterProjection, order string) {
 	r.Key = rosterSeal("line", x.identity, r.SegmentNo, r.CaseId, r.RevisionNo)
-	line := &rosterLine{output: r, person: f.person, view: p, permit: p.single(x.query), primary: f.primary, currentOrg: f.currentOrg, group: r.PayGroup, day: r.First}
+	line := &rosterLine{output: r, person: f.person, view: p, permit: p.single(x.query), primary: f.primary, currentOrg: f.currentOrg, group: r.PayGroup, company: r.Company, day: r.First}
 	line.item = per.RosterItem{Key: r.Key, Store: r.Store, Sort: order}
 	if f.person != nil {
 		line.item.Person, line.item.Employment, line.item.Segment = r.PersonNo, r.EmploymentNo, r.SegmentNo

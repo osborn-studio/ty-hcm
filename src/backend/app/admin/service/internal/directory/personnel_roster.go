@@ -50,6 +50,7 @@ type rosterLine struct {
 	permit     rosterPermit             // 单独覆盖本行查询的原授权，不能取合并结果。
 	view       rosterProjection         // 本行同一期间内获准展示的各份职责。
 	group      string                   // 独立工资组
+	company    string                   // 真实雇主，投影隐藏公司后仍可核对原权限。
 	primary    bool                     // 观察日的本账套主核算
 	currentOrg uint32                   // 业务今日仍然有效的主职门店，其余为零
 	day        string                   // 观察首日
@@ -108,7 +109,7 @@ func (x *rosterSession) load(s SelfAccess, q *api.PersonnelRosterQuery) error {
 		return err
 	}
 	// 按固定顺序对所有依赖做版本核对。
-	for _, step := range []func() error{x.principal, x.organization, x.books, x.facts, x.applications, x.seal} {
+	for _, step := range []func() error{x.organization, x.books, x.fieldPolicies, x.principal, x.facts, x.applications, x.seal} {
 		if err = step(); err != nil {
 			return err
 		}
