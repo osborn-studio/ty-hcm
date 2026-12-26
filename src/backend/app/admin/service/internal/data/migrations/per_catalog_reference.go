@@ -17,4 +17,4 @@ const per0006TrustedFingerprint = "716e62418b9f740226b3711ef3f58afb09e9fb12bf146
 const per0007TrustedFingerprint = "d78e7db62276838e20ae4caace70cc8086ac3ee9eeb23c24e184021fb52405ba"
 
 // per0011TrustedFingerprint 对照两个独立模式的安装摘要，重启前后均须一致。
-const per0011TrustedFingerprint = "167f0b3013e8efb3c2182bffa4907893f521433685c26db55b1a25846559a023"
+const per0011TrustedFingerprint = "2b0af6ea6b19850da49f0a44c07d72ec5d6627614c70f0794be663c9381292ed"

@@ -24,6 +24,9 @@ func TestPER0009Seat(t *testing.T) {
 	approveSeats9(t, db)
 	rejectSeats9(t, db)
 	applySeats9(t, db)
+	// 重装必须保留经审批的原件、两片新占用及释放历史。
+	checkOK(t, Apply(t.Context(), db))
+	readSeats9(t, db)
 }
 
 // seatTx9 即使写入中途失败也归还事务连接。

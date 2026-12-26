@@ -5,6 +5,12 @@ ALTER TABLE hcm_per_seat ADD CONSTRAINT ex_per_seat_unit
     daterange(valid_from,valid_until,'[)') WITH &&)
  WHERE (superseded_by IS NULL AND (state IN ('HELD','USED') OR segment_id IS NOT NULL));
 
+-- 同一企业的稳定段号在任一业务日仅占一次，换单位、换修订或换片号不能重复占用。
+ALTER TABLE hcm_per_seat DROP CONSTRAINT IF EXISTS ex_per_seat_segment;
+ALTER TABLE hcm_per_seat ADD CONSTRAINT ex_per_seat_segment
+ EXCLUDE USING gist (tenant_id WITH =,segment_no WITH =,daterange(valid_from,valid_until,'[)') WITH &&)
+ WHERE (superseded_by IS NULL AND (state IN ('HELD','USED') OR segment_id IS NOT NULL));
+
 -- 普通流转保留原段、起日及核准单位，只有实际释放才能收短已用期间。
 CREATE OR REPLACE FUNCTION per_seat_transition(prior hcm_per_seat, fresh hcm_per_seat)
 RETURNS boolean LANGUAGE sql STABLE AS $transition$
@@ -167,16 +173,19 @@ RETURNS boolean LANGUAGE sql STABLE AS $owned$
       OR NOT daterange(s.valid_from,s.valid_until,'[)') @> daterange(u.valid_from,u.valid_until,'[)')))
 $owned$;
 
--- 同一替代修订不能事后增补未经批准的行，即便新单位与现有排他不冲突。
+-- 从冻结快照识别替代修订，不能以尚未标记原件为由提前占用或事后夹带。
 CREATE OR REPLACE FUNCTION per_seat_insert_allowed(u hcm_per_seat)
 RETURNS boolean LANGUAGE sql STABLE AS $insert$
  SELECT NOT EXISTS (
-  SELECT FROM hcm_per_seat src
-  WHERE src.tenant_id=u.tenant_id AND src.superseded_by=u.revision_id
+  SELECT FROM hcm_revision r
+  WHERE (r.tenant_id,r.book_id,r.id)=(u.tenant_id,u.origin_book_id,u.revision_id)
+    AND r.snapshot ? 'seatReplacements'
     AND NOT EXISTS (
-     SELECT FROM hcm_per_evidence e
-     WHERE (e.tenant_id,e.book_id,e.revision_id)=(u.tenant_id,u.origin_book_id,u.revision_id)
-       AND e.event_key='SEAT_REPLACE' AND e.edition=1 AND per_seat_members(e)))
+     SELECT FROM hcm_per_evidence e JOIN hcm_per_seat src
+       ON (src.tenant_id,src.origin_book_id,src.superseded_by)=(e.tenant_id,e.book_id,e.revision_id)
+     WHERE (e.tenant_id,e.book_id,e.revision_id)=(r.tenant_id,r.book_id,r.id)
+       AND e.event_key='SEAT_REPLACE' AND e.edition=1 AND e.basis=r.snapshot->'seatReplacements'
+       AND per_seat_members(e)))
 $insert$;
 
 -- 仍由原来的两个延迟触发器双向复核，允许同一事务先关原段再补片。
@@ -223,6 +232,15 @@ CREATE TRIGGER tr_per_seat_plan BEFORE UPDATE ON hcm_revision FOR EACH ROW
 DROP TRIGGER IF EXISTS tr_per_seat_proof ON hcm_per_evidence;
 CREATE TRIGGER tr_per_seat_proof BEFORE UPDATE OR DELETE ON hcm_per_evidence FOR EACH ROW
  WHEN (OLD.event_key='SEAT_REPLACE') EXECUTE FUNCTION per_material_history();
+
+-- 重装时也要检查没有任何原件指向的替代修订，不能仅从已标记原件反查。
+DO $manifest$
+BEGIN
+ IF EXISTS (SELECT FROM hcm_per_seat u WHERE NOT per_seat_insert_allowed(u)) THEN
+  RAISE EXCEPTION '存量占用不在核准清单内' USING ERRCODE='23514',CONSTRAINT='ck_per_seat_manifest';
+ END IF;
+END
+$manifest$;
 
 -- 安装前已有的隐藏行也须有原件、核准和不可变更的命令前后像。
 -- 重启时新片可能已正常释放或另行更正，核对冻结版与编号，不要求后续版本回退。
