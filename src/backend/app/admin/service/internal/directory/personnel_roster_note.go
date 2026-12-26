@@ -151,10 +151,12 @@ func (x *rosterSession) noteBook(store uint32) error {
 	if err != nil {
 		return err
 	}
+	// 复查当前这一天门店对应的完整账套范围。
 	links, err := x.visibleBooks(orgfacts.Assignment{TenantID: x.Actor.TenantID, OrgID: store, Period: span})
 	if err != nil {
 		return err
 	}
+	// 集团汇总可见不能替代主核算账套的写入资格。
 	for _, l := range links {
 		if !l.GroupOnly && l.BookID == x.Actor.BookID && l.Period == span {
 			return nil

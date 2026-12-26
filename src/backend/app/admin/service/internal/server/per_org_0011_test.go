@@ -74,11 +74,13 @@ func registerDocket(t *testing.T, x *orgFixture, owner orgDocketOwner, d orgDock
 	tx, err := db.Tx(ctx)
 	ensure(t, err)
 	defer cleanup.Finish(tx.Rollback)
+	// 建立同一账套的原单与当前修订，尚不生成正式人员。
 	key := "reg-" + d.state
 	c := tx.HcmCase.Create().SetTenantID(1).SetBookID(1).SetObjectKey(key).SetBusinessCode("PER").SetCompanyKey("co1").SaveX(ctx)
 	r := tx.HcmRevision.Create().SetTenantID(1).SetBookID(1).SetCaseID(c.ID).SetRevisionNo(c.CurrentNo).
 		SetOwnerMemberID(owner.member).SetOwnerBindingID(owner.binding).SetFormKey("entry").SetFormVersion("1").
 		SetSubjectKey(key).SetPayload([]byte("{}")).SetApprovalState(d.state).SaveX(ctx)
+	// 单独保留受影响门店和接收门店以覆盖双向依赖。
 	tx.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(c.ID).SetRootCaseID(c.ID).SetRevisionID(r.ID).
 		SetKind("ENTRY").SetSubjectKey(key).SetCompanyKey(c.CompanyKey).SetOrgID(d.store).SetNillableOtherOrgID(d.other).
 		SetOwnerMember(owner.member).SetOwnerBindingID(owner.binding).SetStage("INIT").SetFillMode("NONE").SetFillEpoch(1).

@@ -78,14 +78,17 @@ func rosterReader(action string) bool {
 // rosterPermit 先核实目录条件，再校验完整角色资料，不用掩码替代新动作原文。
 func (r personnelRead) rosterPermit(row scopeproof.Row, it scopecatalog.Item, view string) (rosterPermit, bool) {
 	profile, err := scopecatalog.NormalizeProfile(it.Profile)
+	// 流程节点的职责不能直接用于名册查询。
 	if err != nil || it.Resource != "personnel" || profile.Flow != "" || profile.Node != "" {
 		return rosterPermit{}, false
 	}
+	// 按原授予的首尾日建立可查区间。
 	period, err := per.BusinessPeriod(row.First, row.Last)
 	if err != nil {
 		return rosterPermit{}, false
 	}
 	p := rosterPermit{Row: row, Action: it.Action, State: "STATELESS", Fields: profile.Fields, Period: period}
+	// 新增职责须先核到实际授权叶子，再按当前视图限制字段。
 	if it.Action != "roster" && it.Action != "note" {
 		if !rosterReader(it.Action) || !matchesRosterLeaf(it, row) {
 			return rosterPermit{}, false
@@ -93,6 +96,7 @@ func (r personnelRead) rosterPermit(row scopeproof.Row, it scopecatalog.Item, vi
 		p.State = rosterState(view)
 		p.Fields = per.RosterReadFields(it.Action, p.State, p.Fields)
 	}
+	// 目录状态和授权行都须覆盖当前请求。
 	return p, slices.Contains(profile.States, p.State) && p.allowed(r.q)
 }
 
@@ -194,12 +198,15 @@ func rosterClip(span orgfacts.Period, limits ...orgfacts.Period) (orgfacts.Perio
 
 // visible 先核当事人、实际主店和时点，再筛选、排序、去重及计数，不能由浏览器指定职责。
 func (p rosterPermit) visible(q policy.Request, f rosterFact, day string) bool {
+	// 未建档原单仍按旧名册条件判断。
 	if f.person == nil {
 		return p.Action == "roster"
 	}
+	// 拒绝无归属的人员和归并后的本人。
 	if f.person.PersonKey == "" || f.person.PersonKey == q.Actor {
 		return false
 	}
+	// 旧协议保留原查看范围，其他职责只认有效主职。
 	if p.Action == "roster" {
 		return true
 	}

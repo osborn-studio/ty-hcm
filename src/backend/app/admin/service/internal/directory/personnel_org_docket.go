@@ -59,17 +59,21 @@ type docketRefs struct {
 func (x personnelImpact) docketsClear(ctx context.Context) bool {
 	rows, err := x.tx.HcmPerDocket.Query().Where(d.TenantID(x.tenant), d.Or(d.OrgIDIn(x.units...), d.OtherOrgIDIn(x.units...))).
 		Order(ent.Asc(d.FieldID)).Select(d.FieldID, d.FieldBookID, d.FieldTenantID, d.FieldCaseID, d.FieldRevisionID).All(ctx)
+	// 查询失败时不能把空结果当作没有依赖。
 	if err != nil || len(rows) == 0 {
 		return err == nil
 	}
+	// 先收集整批原单和修订标识，不在查键时零散取锁。
 	refs := docketRefs{personnelImpact: x, roots: map[int64]*ent.HcmCase{}, versions: map[int64]*ent.HcmRevision{}, actions: map[int64]*ent.HcmExecution{}}
 	for _, row := range rows {
 		refs.cases = append(refs.cases, row.CaseID)
 		refs.revisions = append(refs.revisions, row.RevisionID)
 	}
+	// 固定先原单与修订再执行，缺任一批次时停止办理。
 	if refs.lockCases(ctx) != nil || refs.lockActions(ctx) != nil {
 		return false
 	}
+	// 每条办理记录都要有同一当前修订的办结依据。
 	for _, row := range rows {
 		if !docketFinished(row, refs.roots[row.CaseID], refs.versions[row.RevisionID], refs.actions[row.RevisionID]) {
 			return false
@@ -85,14 +89,17 @@ func (x docketRefs) lockCases(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// 按原单主键保留当前修订指针，后续与办理登记逐项比对。
 	for _, root := range roots {
 		x.roots[root.ID] = root
 	}
+	// 持有原单锁后再一次性锁定所有被引用的修订。
 	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(x.revisions...)).Order(ent.Asc(r.FieldID)).ForShare().
 		Select(r.FieldID, r.FieldTenantID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldApprovalState).All(ctx)
 	if err != nil {
 		return err
 	}
+	// 不能仅用同一原单的其他修订替代被引用版本。
 	for _, row := range rows {
 		x.versions[row.ID] = row
 	}

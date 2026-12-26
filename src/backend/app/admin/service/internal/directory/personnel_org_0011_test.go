@@ -61,13 +61,16 @@ func docketTermination(t *testing.T, row *ent.HcmPerDocket, c *ent.HcmCase, r *e
 	now := time.Date(2026, 12, 25, 16, 0, 0, 0, time.UTC)
 	proof := "approved"
 	e := &ent.HcmExecution{TenantID: 1, BookID: 2, RevisionID: r.ID, State: "TERMINATED", FinishedAt: &now}
+	// 仅有终态和结束时间不足以证明可以解除组织限制。
 	if docketFinished(row, c, r, e) {
 		t.Fatal("无封止依据却判断终止")
 	}
+	// 补齐当前账套证据后才应放行。
 	e.EvidenceRef = &proof
 	if !docketFinished(row, c, r, e) {
 		t.Fatal("有据终止仍阻断")
 	}
+	// 其他账套的证明不能关闭本单。
 	e.BookID++
 	if docketFinished(row, c, r, e) {
 		t.Fatal("串账终止仍通过")

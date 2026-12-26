@@ -20,6 +20,7 @@ func TestPER0010BeforePrior(t *testing.T) {
 	var calls atomic.Int32
 	m.db.Client.HcmCommand.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
 		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			// 先后注入两类取键失败，第三次才执行主库查询。
 			switch calls.Add(1) {
 			case 1:
 				return nil, &pq.Error{Code: "40P01"}
@@ -29,6 +30,7 @@ func TestPER0010BeforePrior(t *testing.T) {
 			return next.Query(ctx, q)
 		})
 	}))
+	// 一次 HTTP 请求应耗尽两次重试预算，仅留下唯一结果。
 	q := draftCreate()
 	m.reader.call(t, draftPath+"create", q, 200)
 	checkPER0010Draft(t, m, q, calls.Load() == 3)

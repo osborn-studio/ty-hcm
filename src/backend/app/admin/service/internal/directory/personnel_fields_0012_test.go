@@ -16,12 +16,14 @@ func TestPER0012DuplicateItem(t *testing.T) {
 	for _, sameID := range []bool{true, false} {
 		r := entryFixture()
 		item := r.cat.Items[0]
+		// 分别制造跨资源标识复用、同一动作重复登记。
 		if sameID {
 			item.Resource = "other"
 		} else {
 			item.ID = "per.other"
 		}
 		r.cat.Items = append(r.cat.Items, item)
+		// 任一歧义都不能选择第一条继续授权。
 		if len(r.entryScopes()) != 0 {
 			t.Fatal("重复目录仍然提供名册入口")
 		}
@@ -68,10 +70,12 @@ func TestPER0012NoteScope(t *testing.T) {
 	read := &rosterLine{item: per.RosterItem{Store: "store-b"}, permit: rosterPermit{Action: "roster"},
 		day: r.q.Date, primary: true, currentOrg: 2, person: &ent.HcmPerPerson{ID: 31}}
 	x := rosterSession{access: r, rows: map[string]*rosterLine{key: read}, query: &api.PersonnelRosterQuery{Day: r.q.Date}}
+	// 尚无独立写权限时不得进入对象查询。
 	if _, err := x.noteTarget(key); err != roles.ErrForbidden {
 		t.Fatal("没有备注动作却能定位人员")
 	}
 	x.permits = []rosterPermit{write}
+	// 另店的写权不能用来区分真实键和虚构键。
 	for _, k := range []string{key, strings.Repeat("b", 64)} {
 		if _, err := x.noteTarget(k); err != roles.ErrNotFound {
 			t.Fatal("备注可枚举范围外对象")

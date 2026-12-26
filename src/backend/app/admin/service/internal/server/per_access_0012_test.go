@@ -105,13 +105,16 @@ func TestPER0012StoreMove(t *testing.T) {
 	in := noteInput(t, a, spec["arrivalDate"])
 	target := in["target"].(object)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	// 在独立库中将人员真实工作移出已授权门店。
 	db.OrgUnit.Create().SetTenantID(1).SetID(4002).SetCode("S2").SetName("二店").SetType("DIVISION").ExecX(ctx)
 	db.HcmPerSegment.UpdateOne(db.HcmPerSegment.Query().OnlyX(ctx)).SetOrgID(4002).ExecX(ctx)
 	fieldClosed(t, a.reader.call(t, rosterPath+"detail", target, 409))
+	// 重新取得的可见集合应不含移走的人员及计数。
 	page := rosterQuery(t, a.reader, object{"day": spec["arrivalDate"]})
 	if sizeOf(page["items"]) != 0 || page["people"] != nil && page["people"] != float64(0) {
 		t.Fatal("移出门店后仍可计数")
 	}
+	// 即使用新快照也不得凭旧键读取或更新。
 	target["query"].(object)["snapshot"] = page["snapshot"]
 	fieldMissing(t, a.reader, in)
 	if db.HcmPerPerson.Query().OnlyX(ctx).Version != 1 {
@@ -125,9 +128,11 @@ func fieldMissing(t *testing.T, f *fixture, in object) {
 	target := in["target"].(object)
 	seen := f.call(t, rosterPath+"detail", target, 404)
 	fieldClosed(t, f.call(t, rosterPath+"note", in, 404))
+	// 将旧行换成相同格式的不存在行，比较读写错误。
 	target["key"] = strings.Repeat("0", 64)
 	missing := f.call(t, rosterPath+"detail", target, 404)
 	fieldClosed(t, f.call(t, rosterPath+"note", in, 404))
+	// 忽略每次请求独有的跟踪信息，其余拒绝内容须完全一致。
 	for _, out := range []object{seen, missing} {
 		fieldClosed(t, out)
 		delete(out, "metadata")
@@ -160,6 +165,7 @@ func TestPER0012DuplicateBody(t *testing.T) {
 	ensure(t, err)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	count := db.HcmCommand.Query().CountX(ctx)
+	// 从合法请求分别构造顶层重复、嵌套重复及额外字段。
 	for _, v := range [][2]string{{`"note":`, `"note":"先写","note":`}, {`"day":`, `"day":"2025-01-01","day":`}, {`"query":`, `"salary":10,"query":`}} {
 		invalid := bytes.Replace(raw, []byte(v[0]), []byte(v[1]), 1)
 		if bytes.Equal(raw, invalid) {
@@ -167,6 +173,7 @@ func TestPER0012DuplicateBody(t *testing.T) {
 		}
 		fieldBadBody(t, a.reader, invalid)
 	}
+	// 解析失败应发生在受理和人员版本更新之前。
 	if db.HcmCommand.Query().CountX(ctx) != count || db.HcmPerPerson.Query().OnlyX(ctx).Version != 1 {
 		t.Fatal("无效请求仍写入命令或人员")
 	}
@@ -192,9 +199,11 @@ func TestPER0012Write(t *testing.T) {
 	in := noteInput(t, a, today)
 	in["note"] = "合成备注"
 	saved := a.reader.call(t, rosterPath+"note", in, 200)
+	// 当前有效工作允许写入一次。
 	if saved["note"] != "合成备注" || saved["version"] != "2" {
 		t.Fatal("获权备注未按当前主职写入")
 	}
+	// 次日页面可读，但不能提前写入或推进人员版本。
 	day, err := time.Parse(time.DateOnly, today)
 	ensure(t, err)
 	future := noteInput(t, a, day.AddDate(0, 0, 1).Format(time.DateOnly))
