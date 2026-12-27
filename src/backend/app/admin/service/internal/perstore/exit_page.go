@@ -112,6 +112,14 @@ func (v *LockedExit) confirmation(q exitConfirmation, f exitConfirmationView) (e
 	if err != nil || v.cut.State != "PENDING" || v.cut.CutAt == nil || !v.cut.CutAt.Equal(f.cut.at) || e.Version != q.version {
 		return exitConfirmationPlan{}, roles.ErrConflict
 	}
+	status, err := q.source.arrangement.At(f.duty.at)
+	if err != nil || f.cut.at.Before(status.Cutoff) {
+		return exitConfirmationPlan{}, roles.ErrConflict
+	}
+	// 经另审改期后，仅用当前截止做派发日期校验。旧指令仍按原批准保留。
+	if v.cut.ApprovalID > 0 && v.cut.ApprovalID != v.cut.RevisionID {
+		e.DueAt = status.Cutoff
+	}
 	f.execution = e
 	return q.plan(f)
 }

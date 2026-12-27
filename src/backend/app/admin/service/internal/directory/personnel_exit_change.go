@@ -40,12 +40,12 @@ type exitReview struct {
 
 // exitAction 固定新动作域，不能接受未知前后缀。
 func exitAction(action string) bool {
-	return action == "RESCHEDULE_EXIT" || action == "CANCEL_EXIT"
+	return action == "RESCHEDULE_EXIT" || action == "CANCEL_EXIT" || action == "CONFIRM_EXIT"
 }
 
 // exitAction 复用审批命令、预览和不明提交的主库查证机制。
 func (w Workflow) exitAction(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if !actionProof(q, write) || !orgText(q.Reason) || q.ExecutionVersion == "" || q.RevisionNo == "" || q.ExpectedVersion == "" || q.Generation < 0 {
+	if !actionProof(q, write) || !exitReason(q) || q.ExecutionVersion == "" || q.RevisionNo == "" || q.ExpectedVersion == "" || q.Generation < 0 {
 		return nil, ErrInvalid
 	}
 	var out *api.PersonnelApprovalReceipt
@@ -81,7 +81,7 @@ func (t *approvalTicket) authorizedExit(a flow.Actor, action string) bool {
 
 // requestExit 先验权回查，旧请求不按新截止再次办理。
 func (v *exitReview) requestExit(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if !v.authorizedExit(workActor(v.me), q.Action) {
+	if !v.exitPermit(q.Action) {
 		return nil, ErrForbidden
 	}
 	req, err := v.approvalCommand(q)
@@ -110,15 +110,22 @@ func (v *exitReview) beginExit(q *api.PersonnelApprovalAction, req flow.Request,
 	if err = v.lockExit(0); err != nil {
 		return nil, err
 	}
+	if q.Action == "CONFIRM_EXIT" {
+		return v.confirmExit(q, req, write)
+	}
 	return v.propose(q, req, write)
 }
 
 // exitReplay 从受理命令反查关联原件，禁止借旧号查看他人申请。
 func (v *exitReview) exitReplay(ref, action string) (*api.PersonnelApprovalReceipt, error) {
+	if action == "CONFIRM_EXIT" {
+		return v.replayConfirmation(ref)
+	}
 	id, err := per.RecordID(ref)
 	if err != nil {
 		return nil, ErrConflict
 	}
+	// 关联原单与审批人不可跨次借用回执。
 	rows, err := v.approvalTickets(id)
 	if err != nil {
 		return nil, err

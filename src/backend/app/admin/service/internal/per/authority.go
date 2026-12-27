@@ -65,7 +65,7 @@ func configOrFileSpec(action string) (personnelSpec, bool) {
 // exitOrFileSpec 替代核实和替代申请均只读冻结的离职内容，分别独立授权。
 func exitOrFileSpec(action string) (personnelSpec, bool) {
 	switch action {
-	case "verify_exit_replacement", "exit_replace":
+	case "verify_exit_replacement", "exit_replace", "confirm_exit":
 		return personnelSpec{state: "READY", flow: "confirm", node: "execute", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}}, true
 	}
 	return fileSpec(action)
