@@ -70,6 +70,9 @@ var groupRejections14 = []struct {
 	{"原经办不符", func(f *mirrorFixture14) {
 		f.db.HcmRevision.UpdateOneID(f.rows[1].Revision.Revision).SetOwnerMemberID(99).ExecX(f.ctx)
 	}, flow.ErrForbidden},
+	{"提交绑定缺失", func(f *mirrorFixture14) {
+		f.db.HcmRevision.UpdateOneID(f.rows[1].Revision.Revision).ClearSubmitterBindingID().ExecX(f.ctx)
+	}, flow.ErrConflict},
 	{"提交绑定不符", func(f *mirrorFixture14) {
 		f.db.HcmRevision.UpdateOneID(f.rows[1].Revision.Revision).SetSubmitterBindingID(99).ExecX(f.ctx)
 	}, flow.ErrForbidden},
@@ -102,18 +105,75 @@ func TestPER0014MirrorGroup(t *testing.T) {
 	t.Run("第二份写入失败", rejectSecondProof14)
 }
 
+// TestPER0014MirrorRegistration 只有选定后挂上受理账套真实修订的组才能继续核对。
+func TestPER0014MirrorRegistration(t *testing.T) {
+	for name, edit := range invalidRegistrations14() {
+		t.Run(name, func(t *testing.T) {
+			f := newMirrorFixture14(t)
+			change := f.db.HcmPerGroup.UpdateOneID(f.group)
+			edit(change)
+			change.ExecX(f.ctx)
+			f.reject(flow.ErrConflict)
+		})
+	}
+	// 已受理组仍可核对待核镜像，不得混同已采用组。
+	t.Run("已受理待核", func(t *testing.T) {
+		f := newMirrorFixture14(t)
+		f.db.HcmPerGroup.UpdateOneID(f.group).SetState("ACCEPTED").ExecX(f.ctx)
+		proof, err := f.decide(f.rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.checkCommitted(proof)
+	})
+}
+
+// invalidRegistrations14 分开验证原单、修订和状态，防止一个错误掩盖另一个。
+func invalidRegistrations14() map[string]func(*ent.HcmPerGroupUpdateOne) {
+	return map[string]func(*ent.HcmPerGroupUpdateOne){
+		"原单修订皆空": func(g *ent.HcmPerGroupUpdateOne) { g.ClearCaseID().ClearRevisionID() },
+		"缺原单":    func(g *ent.HcmPerGroupUpdateOne) { g.ClearCaseID() },
+		"缺修订":    func(g *ent.HcmPerGroupUpdateOne) { g.ClearRevisionID() },
+		"原单错挂":   func(g *ent.HcmPerGroupUpdateOne) { g.SetCaseID(999) },
+		"修订错挂":   func(g *ent.HcmPerGroupUpdateOne) { g.SetRevisionID(999) },
+		// 仅保留原单和修订引用不足以说明登记组仍可办理。
+		"未选定":   func(g *ent.HcmPerGroupUpdateOne) { g.SetState("PENDING") },
+		"候选未选":  func(g *ent.HcmPerGroupUpdateOne) { g.SetState("ELIGIBLE") },
+		"无选定时间": func(g *ent.HcmPerGroupUpdateOne) { g.ClearSelectedAt() },
+		"已失败":   func(g *ent.HcmPerGroupUpdateOne) { g.SetState("FAILED") },
+		"已采用":   func(g *ent.HcmPerGroupUpdateOne) { g.SetState("APPLIED") },
+	}
+}
+
 // rejectSecondProof14 让第二镜像的证据插入遇到唯一冲突，首份结果也必须撤销。
 func rejectSecondProof14(t *testing.T) {
 	f := newMirrorFixture14(t)
 	second := f.rows[1]
+	// 冲突证据使用另一命令，保证本次核对能通过命令占用检查并真正尝试第二次写入。
+	old := f.reviewCommand(f.db.HcmRevision.GetX(f.ctx, second.Revision.Revision), "old-proof")
 	f.db.HcmPerEvidence.Create().SetTenantID(1).SetBookID(second.Revision.Book).SetMemberID(30).SetBindingID(40).
-		SetActorKey("checker").SetCommandID(second.Checker.Command).SetRevisionID(second.Revision.Revision).
+		SetActorKey("checker").SetCommandID(old.ID).SetRevisionID(second.Revision.Revision).
 		SetEventKey("REVIEW").SetEdition(1).SetBasis([]byte("{}")).SetDigest(strings.Repeat("1", 64)).SaveX(f.ctx)
 	f.evidence = 1
+	var writes int
+	f.db.HcmPerEvidence.Use(countMirrorWrites14(&writes))
 	if _, err := f.decide(f.rows); err == nil {
 		t.Fatal("第二份证据写入失败仍整组受理")
 	}
+	if writes != 2 {
+		t.Fatalf("未真正尝试写入第二份证据，共写入 %d 次", writes)
+	}
 	f.checkRolledBack()
+}
+
+// countMirrorWrites14 在事务回滚前统计写入尝试，区分预检拒绝和写入后回滚。
+func countMirrorWrites14(count *int) ent.Hook {
+	return func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			(*count)++
+			return next.Mutate(ctx, m)
+		})
+	}
 }
 
 // detailRejections14 定义独立反例，每个场景使用全新合成数据库。
@@ -227,10 +287,21 @@ func rejectEitherLine14(t *testing.T) {
 // reject 同时检查错误类型和事务结束后的全部状态。
 func (f *mirrorFixture14) reject(want error) {
 	f.t().Helper()
+	f.rejectBeforeWrite(want)
+	f.checkRolledBack()
+}
+
+// rejectBeforeWrite 预检失败不能先写再回滚，已有历史组的决定也须保持原状。
+func (f *mirrorFixture14) rejectBeforeWrite(want error) {
+	f.t().Helper()
+	var writes int
+	f.db.Use(countMirrorWrites14(&writes))
 	if _, err := f.decide(f.rows); !errors.Is(err, want) {
 		f.t().Fatalf("得到 %v，预期 %v", err, want)
 	}
-	f.checkRolledBack()
+	if writes != 0 || !slices.Equal(f.before, f.snapshot()) {
+		f.t().Fatalf("拒绝前发生 %d 次写入或原有数据已改变", writes)
+	}
 }
 
 // TestPER0014MirrorOrigins 第二账套只挂镜像。就算原件与来源账套一起错挂，也必须按原组识别。
@@ -577,6 +648,11 @@ func (f *mirrorFixture14) decide(rows []MirrorReview) (string, error) {
 func (f *mirrorFixture14) snapshot() []byte {
 	f.t().Helper()
 	raw, err := json.Marshal([]any{
+		f.db.HcmPerGroup.Query().Order(ent.Asc("id")).AllX(f.ctx),
+		f.db.HcmCommand.Query().Order(ent.Asc("id")).AllX(f.ctx),
+		f.db.HcmCase.Query().Order(ent.Asc("id")).AllX(f.ctx),
+		f.db.HcmPerDocket.Query().Order(ent.Asc("id")).AllX(f.ctx),
+		// 逐表按原号比较，任何账套都不能留下行状态、审核或证据的部分变化。
 		f.db.HcmPerImportLine.Query().Order(ent.Asc(hcmperimportline.FieldID)).AllX(f.ctx),
 		f.db.HcmRevision.Query().Order(ent.Asc(hcmrevision.FieldID)).AllX(f.ctx),
 		f.db.HcmPerReview.Query().Order(ent.Asc(hcmperreview.FieldID)).AllX(f.ctx),
@@ -803,10 +879,9 @@ func (f *mirrorFixture14) addMirror(book int64) {
 		company = "co2"
 	}
 	c, r := f.pendingMirror(book, company)
-	maker := db.HcmCommand.Create().SetTenantID(1).SetBookID(book).SetActorKey("maker").SetActionCode("PER_SUBMIT").SetObjectKey("case").
-		SetRequestKey("maker").SetRequestDigest(strings.Repeat("b", 64)).SetTraceID("maker").SetOutcome("ACCEPTED").SetResultRef("case").SaveX(ctx)
-	checker := db.HcmCommand.Create().SetTenantID(1).SetBookID(book).SetActorKey("checker").SetActionCode("PER_REVIEW").SetObjectKey("case").
-		SetRequestKey("checker").SetRequestDigest(strings.Repeat("c", 64)).SetTraceID("checker").SetOutcome("ACCEPTED").SetResultRef("case").SaveX(ctx)
+	// 按受理格式分别覆盖原单对象、修订对象和对应修订号回执。
+	maker := f.submitCommand(r, "maker")
+	checker := f.reviewCommand(r, "checker")
 	review := db.HcmPerReview.Create().SetTenantID(1).SetBookID(book).SetVersion(3).SetMemberID(10).SetBindingID(20).SetActorKey("maker").
 		SetCommandID(maker.ID).SetRevisionID(r.ID).SetKind("REVIEW").SetObjectKey("employee").SetBasisDigest(strings.Repeat("d", 64)).SetGeneration(1).SetState("PENDING").SaveX(ctx)
 	// 仅受理账套创建批次和登记组。
@@ -814,6 +889,21 @@ func (f *mirrorFixture14) addMirror(book int64) {
 		f.receiveGroup(c.ID, r.ID, maker.ID)
 	}
 	f.addReviewInput(review, checker.ID, c.ID, company)
+}
+
+// submitCommand 以原单为对象，每次提交回执对应实际修订。
+func (f *mirrorFixture14) submitCommand(r *ent.HcmRevision, key string) *ent.HcmCommand {
+	return f.db.HcmCommand.Create().SetTenantID(1).SetBookID(r.BookID).SetActorKey("maker").SetActionCode("PER_SUBMIT").
+		SetObjectKey("case:" + strconv.FormatInt(r.CaseID, 10)).SetRequestKey(key).SetRequestDigest(strings.Repeat("b", 64)).
+		SetTraceID(key).SetOutcome("ACCEPTED").SetResultRef(strconv.FormatInt(r.ID, 10)).SaveX(f.ctx)
+}
+
+// reviewCommand 核对命令以真实修订为对象，独立请求可投向同一修订。
+func (f *mirrorFixture14) reviewCommand(r *ent.HcmRevision, key string) *ent.HcmCommand {
+	id := strconv.FormatInt(r.ID, 10)
+	return f.db.HcmCommand.Create().SetTenantID(1).SetBookID(r.BookID).SetActorKey("checker").SetActionCode("PER_REVIEW").
+		SetObjectKey("revision:" + id).SetRequestKey(key).SetRequestDigest(strings.Repeat("c", 64)).
+		SetTraceID(key).SetOutcome("ACCEPTED").SetResultRef(id).SaveX(f.ctx)
 }
 
 // pendingMirror 原单与当前修订在同一笔事务建立。
@@ -829,7 +919,8 @@ func (f *mirrorFixture14) pendingMirror(book int64, company string) (*ent.HcmCas
 		SetValidFrom(time.Now().Add(-time.Hour)).SetValidUntil(time.Now().Add(time.Hour)).SetPublishedAt(time.Now()).SetPublishedBy(1).SaveX(ctx)
 	// 原单和当前修订在同一事务创建，提交时校验冻结的受理依据。
 	c := tx.HcmCase.Create().SetTenantID(1).SetBookID(book).SetBusinessCode("PER").SetObjectKey("mirror").SetCompanyKey(company).SetCurrentNo(1).SaveX(ctx)
-	r := tx.HcmRevision.Create().SetTenantID(1).SetBookID(book).SetCaseID(c.ID).SetRevisionNo(1).SetOwnerMemberID(10).SetOwnerBindingID(20).
+	// 修订和原单使用不同编号，防止把两个引用互换而误过测试。
+	r := tx.HcmRevision.Create().SetID(100 + book).SetTenantID(1).SetBookID(book).SetCaseID(c.ID).SetRevisionNo(1).SetOwnerMemberID(10).SetOwnerBindingID(20).
 		SetSubjectKey("employee").SetFormKey("review").SetFormVersion("1").SetPayload([]byte("{}")).SetFlowRuleID(book).SetSnapshot([]byte("{}")).
 		SetSubmittedAt(time.Now()).SetSubmitterBindingID(20).SetAcceptNo("mirror-accept").SetApprovalState("PENDING").SetCurrentStep(1).SetVersion(3).SaveX(ctx)
 	if err = tx.Commit(); err != nil {
