@@ -12,6 +12,7 @@ import (
 
 // NameCommand 整组及核实来源须在持锁事务中重新计算。
 type NameCommand struct {
+	ProofFor   NameProofCheck        `json:"-"` // 0021 对同一候选的核实
 	Set        perstore.CandidateSet // 当前全集
 	Check      perstore.NameCheck    // 经权限和逐人证据核实后的意见
 	Review     int64                 // 原核查号
@@ -33,7 +34,7 @@ func RecordName(ctx context.Context, tx *ent.Tx, in NameCommand) error {
 	}
 	// 同一核对人办理别的修订时留下的依据也不能借用。
 	proof := reviewProofScope{tenant: s.Tenant, book: s.Book, revision: s.Revision, member: g.Member, binding: g.Binding, actor: g.Actor, principal: g.Principal}
-	if err := proof.verify(ctx, tx, k.Proof); err != nil {
+	if err := proof.verifyName(ctx, tx, in); err != nil {
 		return err
 	}
 	u := tx.HcmPerReview.Update().Where(r.TenantID(s.Tenant), r.BookID(s.Book), r.RevisionID(s.Revision),

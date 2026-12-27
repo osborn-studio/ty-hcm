@@ -68,7 +68,13 @@ func nameCommand(ctx context.Context, c *ent.Client) NameCommand {
 	// 不同核对人必须持有本人实际取得的凭据。
 	seededReviewProof(ctx, c, s.Revision, ReviewClaim{Proof: 41, Book: s.Book, Member: 11, Binding: 12, Actor: "checker"})
 	seededReviewProof(ctx, c, s.Revision, ReviewClaim{Proof: 42, Book: s.Book, Member: 13, Binding: 14, Actor: "second"})
-	return NameCommand{Set: s, Review: row.ID, Expected: row.Version, Generation: 1, Command: 3, At: time.Now(),
+	proofFor := func(_ context.Context, _ *ent.Tx, e NameEvidence) error {
+		if e.Candidate != p.ID || e.Version != p.Version || e.Review != row.ID || e.Digest != s.Digest() || e.Proof != 41 && e.Proof != 42 {
+			return roles.ErrConflict
+		}
+		return nil
+	}
+	return NameCommand{ProofFor: proofFor, Set: s, Review: row.ID, Expected: row.Version, Generation: 1, Command: 3, At: time.Now(),
 		Check: perstore.NameCheck{Candidate: p.ID, Version: p.Version, Set: s.Digest(), Bound: 12, Source: "current", Proof: 41, Reason: 21,
 			Grant: grant, Verdict: "DIFFERENT", Allowed: true, Viewed: true, NewID: true}}
 }
