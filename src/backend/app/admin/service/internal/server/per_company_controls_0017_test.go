@@ -51,6 +51,7 @@ func TestPER0017CompanyControl(t *testing.T) {
 func companyApproved17(t *testing.T) *companyControl17 {
 	t.Helper()
 	a, _ := readyRoute15(t)
+	// 真实调出必须能核到本份工作的原号和独立公司主号。
 	originalUse0033(t, a.termEnv)
 	a.companyRights15(t, true)
 	seedMatrix12(t, a.approvalEnv, "co2")
@@ -85,15 +86,24 @@ func (a *companyControl17) request(t *testing.T, action string) object {
 	}
 	a.grant = a.companies(t, a.account, "transfer_execute")
 	if action == "CHECK" {
-		// 提交派发后，处理方变更审计故障必须保留原尝试。
-		failed := failOnboardAudit(a.approvalEnv)
-		got := approvalConfirm(t, a.checker, entryAction(a.ready, "DISPATCH"))
-		if !failed.Load() || got["execution"] != "CHECKING" {
-			t.Fatal("未形成可回查的派发", got["execution"], got["issue"], failed.Load())
-		}
-		return entryAction(got, action)
+		return a.failedDispatch17(t)
 	}
 	return entryAction(a.ready, action)
+}
+
+// failedDispatch17 提交派发后，处理方变更审计故障必须保留原尝试。
+func (a *companyControl17) failedDispatch17(t *testing.T) object {
+	t.Helper()
+	before := a.numbers17(t)
+	failed := failOnboardAudit(a.approvalEnv)
+	got := approvalConfirm(t, a.checker, entryAction(a.ready, "DISPATCH"))
+	if !failed.Load() || got["execution"] != "CHECKING" {
+		t.Fatal("未形成可回查的派发")
+	}
+	if a.numbers17(t) != before {
+		t.Fatal("审计失败改变了调出或接收工号")
+	}
+	return entryAction(got, "CHECK")
 }
 
 // companies 保留两份完整独立的公司授权，以实际回执撤销目标侧。
@@ -165,8 +175,21 @@ func (a *companyControl17) facts(t *testing.T) string {
 		"revisions": db.HcmRevision.Query().Order(ent.Asc("id")).AllX(ctx), "executions": db.HcmExecution.Query().Order(ent.Asc("id")).AllX(ctx),
 		"instruction": db.HcmPerInstruction.Query().OnlyX(ctx), "decisions": db.HcmPerDecision.Query().Order(ent.Asc("id")).AllX(ctx),
 		"evidence": db.HcmPerEvidence.Query().Order(ent.Asc("id")).AllX(ctx), "secrets": db.HcmPerSecret.Query().Order(ent.Asc("id")).AllX(ctx),
-		"jobs": db.HcmPerEmployment.Query().Order(ent.Asc("id")).AllX(ctx), "seats": db.HcmPerSeat.Query().Order(ent.Asc("id")).AllX(ctx),
+		"numbers": a.numbers17(t), "jobs": db.HcmPerEmployment.Query().Order(ent.Asc("id")).AllX(ctx), "seats": db.HcmPerSeat.Query().Order(ent.Asc("id")).AllX(ctx),
 		"claims": db.HcmPerClaim.Query().Order(ent.Asc("id")).AllX(ctx), "effects": db.HcmPerEffect.Query().Order(ent.Asc("id")).AllX(ctx),
+	})
+	return sum
+}
+
+// numbers17 失败投递和失权拒绝都不得改变原工作用途或提前产生接收号。
+func (a *companyControl17) numbers17(t *testing.T) string {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	_, sum := digestSpec(t, object{
+		"identifiers": db.HcmPerIdentifier.Query().Order(ent.Asc("id")).AllX(ctx),
+		"owners":      db.HcmPerStaffOwner.Query().Order(ent.Asc("id")).AllX(ctx),
+		"uses":        db.HcmPerStaffUse.Query().Order(ent.Asc("id")).AllX(ctx),
+		"holds":       db.HcmPerNumberHold.Query().Order(ent.Asc("id")).AllX(ctx),
 	})
 	return sum
 }

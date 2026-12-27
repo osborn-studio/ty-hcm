@@ -29,7 +29,8 @@ func (q FollowupRequest) validKind() bool {
 	case "ATTENDANCE", "PAY", "DISPUTE", "HANDOFF", "ACCESS", "CUSTOM":
 		return q.Change == nil || q.Change.PaidBasis == 0
 	case "PAID":
-		return q.routing() == "WORK" && (q.Change == nil || q.Change.PaidBasis > 0)
+		// 拒收后的单发接续不带补差依据，锁内按真实前件判定。
+		return q.routing() == "WORK" && (q.Change == nil || q.Change.PaidBasis >= 0)
 	default:
 		return false
 	}
@@ -37,24 +38,36 @@ func (q FollowupRequest) validKind() bool {
 
 // validBasis 与已确认单发逐项核对，不以同一修订或字面来源相同代替。
 func (q FollowupRequest) validBasis(day perstore.FollowupDay, rows []*ent.HcmPerFollowup, h followupLedger) bool {
-	id := q.Change.PaidBasis
-	if id == 0 {
+	if q.Source.Kind != "PAID" {
 		return true
 	}
-	original := h.handoffs[id]
+	// 无补差依据只能接续明确拒收的单发，旧版重试仍回查当时的前件。
+	id := q.Change.PaidBasis
+	for _, row := range rows {
+		if id == 0 && row.ID == q.Change.Prior || id != 0 && followupID(row.HandoffID) == id {
+			return q.paidResult(day, row, h)
+		}
+	}
+	return false
+}
+
+// paidResult 交接确认只证明指令已知，结清状态取同一明细的实际回执结果。
+func (q FollowupRequest) paidResult(day perstore.FollowupDay, row *ent.HcmPerFollowup, h followupLedger) bool {
+	original := h.handoffs[followupID(row.HandoffID)]
 	if original == nil || original.BookID != q.BookID || original.TenantID != q.Source.TenantID || followupID(original.EmploymentID) != q.EmploymentID {
 		return false
 	}
 	if original.Kind != "PAID" || original.State != "CONFIRMED" || original.ReceiptRef == nil || original.PeriodKey != day.Period {
 		return false
 	}
-	// 原单发必须属于同一明细的当日历史。
-	for _, row := range rows {
-		if followupID(row.HandoffID) == id {
-			return true
-		}
+	// 交接已确认且投递有最终回执时，只有明确拒收仍为未结待办。
+	if !h.canCorrect(row) {
+		return false
 	}
-	return false
+	if q.Change.PaidBasis == 0 {
+		return row.Status == "PENDING" && row.ClosedAt == nil
+	}
+	return row.Status == "CLOSED" && row.ClosedAt != nil
 }
 
 // checkLegacy 同一来源可能跨月，按原账、工作和来源批量查旧指令。

@@ -37,6 +37,14 @@ func installSeat0032(t *testing.T, f *fixture) {
 // catalog0032 取真实门店版本并写入两个相邻核准期。
 func catalog0032(t *testing.T, db *ent.Client, id int64, from time.Time) {
 	t.Helper()
+	rule := post0032(t, db, id, from)
+	split := from.AddDate(0, 0, 1)
+	db.HcmPerCapacity.CreateBulk(limit0032(db, rule, id, from).SetValidUntil(split), limit0032(db, rule, id, split)).ExecX(viewer.NewSystemViewerContext(t.Context()))
+}
+
+// post0032 先发布岗位及双签依据，再按测试日期设置空缺额度。
+func post0032(t *testing.T, db *ent.Client, id int64, from time.Time) int64 {
+	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	org := db.HcmOrgVersion.Query().Where(o.OrgID(id), o.Status("ON")).OnlyX(ctx)
 	raw, digest := digestSpec(t, object{"position": "post1", "quota": "quota1"})
@@ -49,8 +57,7 @@ func catalog0032(t *testing.T, db *ent.Client, id int64, from time.Time) {
 	db.HcmPerPostVersion.Create().SetTenantID(1).SetCompanyKey("co1").SetEmployerKey("co1").SetPolicyID(rule.ID).SetOrgID(id).
 		SetOrgVersionID(org.ID).SetDepartmentID(id).SetPositionID(int64(position)).SetPositionKey("post1").SetBookID(1).
 		SetLocationKey("S1").SetQuotaKey("quota1").SetValidFrom(from).ExecX(ctx)
-	split := from.AddDate(0, 0, 1)
-	db.HcmPerCapacity.CreateBulk(limit0032(db, rule.ID, id, from).SetValidUntil(split), limit0032(db, rule.ID, id, split)).ExecX(ctx)
+	return rule.ID
 }
 
 // limit0032 每个期间只有一个席位。

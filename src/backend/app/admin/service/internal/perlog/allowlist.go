@@ -11,6 +11,9 @@ var allowedActions = map[string]struct{}{
 	"EXPORT":    {},
 	"IMPORT":    {},
 	"PERSONNEL": {},
+	// 本人目的入口只记静态动作名。
+	"ListMyEntries":     {},
+	"ReadMyEntryStatus": {},
 	// 资料权限及旧受理的独立 RPC 名，不接收绑定信息或请求号。
 	"ReadStewards":       {},
 	"SetStewards":        {},

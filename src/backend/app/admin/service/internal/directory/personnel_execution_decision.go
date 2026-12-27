@@ -7,15 +7,70 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseries"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
-// noArrival 真未到必须有独立核准且没有任何已到或尚待核实的报到事实。
-func (t *entryExecution) noArrival() bool {
+// noArrival 同一命令核实确实没来。既不能用处理方未就绪替代核实，也不能以旧取消覆盖报到和号尽。
+func (t *entryExecution) noArrival(reason string) error {
+	if !per.AbsenceConfirmed("ABSENT", reason) {
+		return ErrConflict
+	}
+	return t.mayRecordAbsence()
+}
+
+// mayRecordAbsence 工作台和确认命令共用到岗事实，确认时另核实际填写的原因。
+func (t *entryExecution) mayRecordAbsence() error {
+	if t.registered.Confirmation != nil || t.closing.Waiting != nil || t.current.AttemptNo != 0 || t.current.IssueCode == "PER_CANCEL" {
+		return ErrConflict
+	}
+	if !t.validAbsence() {
+		return ErrConflict
+	}
+	// 锁内贯穿当前原单的全部修订检查报到或待查记录。
 	r := t.row
-	reported, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(r.TenantID), a.BookID(r.BookID), a.CaseID(r.CaseID), a.KindNEQ("NO_SHOW")).Exist(t.ctx)
-	return err == nil && !reported && t.facts.Service && !t.facts.Arrived && t.facts.Permanent && t.facts.Evidence != ""
+	reported, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(r.TenantID), a.BookID(r.BookID), a.CaseID(r.CaseID)).Exist(t.ctx)
+	if err != nil {
+		return err
+	}
+	if reported {
+		return ErrConflict
+	}
+	return t.checkExhaustion()
+}
+
+// validAbsence 有效核准仍在等到岗时，本店确认权人凭当次签署作出明确结论。保留旧核准明确撤销的路径。
+func (t *entryExecution) validAbsence() bool {
+	f := t.facts
+	if !f.Service || f.Arrived || f.Evidence == "" {
+		return false
+	}
+	if t.closing.Cause == "PER_BASIS_INVALID" && f.Permanent {
+		return true
+	}
+	if t.local == nil || t.closing.Cause != "PER_DEPENDENCY" || t.entryIssue() != "PER_ARRIVAL" {
+		return false
+	}
+	// 已到、报到争议或未知状态均不能按未到确认。
+	state := t.local.proofRow.State
+	if state == "PENDING" {
+		state = "ABSENT"
+	}
+	return state == "ABSENT"
+}
+
+// checkExhaustion 公司号段已经核尽的，须走独立核实终止。
+func (t *entryExecution) checkExhaustion() error {
+	exhausted, err := t.Tx.HcmPerSeries.Query().Where(s.TenantID(t.row.TenantID), s.CompanyKey(t.record.CompanyKey), s.State("EXHAUSTED")).Exist(t.ctx)
+	if err != nil {
+		return err
+	}
+	if exhausted {
+		return ErrConflict
+	}
+	return nil
 }
 
 // recordNoShow 未到决定与不可变事实同事务保存，不伪造实际报到日。
@@ -23,7 +78,7 @@ func (t *entryExecution) recordNoShow(cmd *ent.HcmCommand) error {
 	r, m := t.row, t.registered.Actor
 	return t.Tx.HcmPerArrival.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCaseID(r.CaseID).
 		SetMemberID(int64(m.MemberID)).SetBindingID(m.BindingID).SetActorKey(m.PersonKey).SetCommandID(cmd.ID).
-		SetKind("NO_SHOW").SetEpisodeKey(orgDigest(r.CaseID, "NO_SHOW")).SetFactNo(1).
+		SetKind("NO_SHOW").SetReasonRef(t.closing.ReasonID).SetEpisodeKey(orgDigest(r.CaseID, "NO_SHOW")).SetFactNo(1).
 		SetProofRef(t.proof).SetBasisDigest(t.closing.Basis).Exec(t.ctx)
 }
 

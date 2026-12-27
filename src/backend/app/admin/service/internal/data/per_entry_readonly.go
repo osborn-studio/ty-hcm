@@ -1,0 +1,82 @@
+// 入职单上的旧可写清单不应覆盖其他公司已生效的共用资料。
+package data
+
+import (
+	"context"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"slices"
+	"time"
+)
+
+// liveEntryForm 本人保存和经办代录都以锁内的实际工作为准，旧授权只能收窄。
+func liveEntryForm(ctx context.Context, tx *ent.Tx, k reviewDocket, at time.Time) (EntryForm, error) {
+	form, err := decodeForm(k.row)
+	if err != nil {
+		return EntryForm{}, err
+	}
+	root, err := k.profileRoot(ctx, tx)
+	if err != nil || root == 0 {
+		return form, err
+	}
+	now := ProfileWorkQuery{Tenant: k.row.TenantID, Person: root, At: at}
+	uses, err := LockProfileWorks(ctx, tx, now)
+	if err != nil || len(uses) == 0 {
+		return form, err
+	}
+	// 先收回实际在用资料的改写资格，核准现值发生变化再准备本人重认。
+	form.shared = true
+	form.Allowed = slices.DeleteFunc(form.Allowed, sharedField)
+	if err = k.recheckShared(ctx, tx, &form, now); err != nil {
+		return EntryForm{}, err
+	}
+	return form, nil
+}
+
+// profileRoot 已关联档案按该根核实，预登记按核准主体及当前已核别名回读。
+func (k reviewDocket) profileRoot(ctx context.Context, tx *ent.Tx) (int64, error) {
+	d := k.row
+	if d.PersonID != nil {
+		return *d.PersonID, nil
+	}
+	p, err := tx.HcmPerPerson.Query().Where(person.TenantID(d.TenantID), person.PersonKey(d.SubjectKey)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	// 已核别名参与同一根的所有工作。
+	if p.CanonicalID != nil {
+		return *p.CanonicalID, nil
+	}
+	return p.ID, nil
+}
+
+// sharedField 缺的照片可按本单核准项补交，四类共用值必须通过员工资料办理。
+func sharedField(key string) bool {
+	switch key {
+	case "name", "phone", "identity.kind", "identity.number", "bank.name", "bank.number":
+		return true
+	default:
+		return false
+	}
+}
+
+// restrictProxy 核验和退回后也不能用旧经办权限清单绕过本人资料只读限制。
+func (q *EntryReviewCommand) restrictProxy(form EntryForm) error {
+	if form.Target != q.Target {
+		return roles.ErrConflict
+	}
+	if !form.shared {
+		return nil
+	}
+	for key := range q.Values {
+		if sharedField(key) {
+			return roles.ErrForbidden
+		}
+	}
+	q.Permitted = slices.DeleteFunc(slices.Clone(q.Permitted), sharedField)
+	return nil
+}
