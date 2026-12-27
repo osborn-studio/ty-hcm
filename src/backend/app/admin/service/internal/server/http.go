@@ -71,6 +71,7 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelOpeningHTTPServer(s, svc)
 		// 本人入口只核登录令牌与单据，不从当前选择的账套推断本人。
 		admin.RegisterPersonnelEntryHTTPServer(s, svc)
+		admin.RegisterPersonnelReissueHTTPServer(s, svc)
 	}
 }
 

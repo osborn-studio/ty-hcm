@@ -3937,6 +3937,39 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 已选账的本店人事经办从取消单发起独立的新入职登记。
+export interface PersonnelReissue {
+  ReissueEntry(
+    request: hcmservicev1_EntryReissueRequest,
+  ): Promise<hcmservicev1_EntryReissueReply>;
+}
+
+export function createPersonnelReissueClient(
+  transport: ClientTransport,
+): PersonnelReissue {
+  return {
+    ReissueEntry(request) {
+      const path = `/admin/v1/enterprise-personnel-reissue/reopen`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReissue',
+        method: 'ReissueEntry',
+      }) as Promise<hcmservicev1_EntryReissueReply>;
+    },
+  };
+}
+// 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+export type hcmservicev1_EntryReissueRequest = {
+  caseId: string | undefined;
+  endVersion: string | undefined;
+  requestId: string | undefined;
+};
+
+// 只返回本次有权办理的新单号。旧资料、本人账号和内部回执不对外投影。
+export type hcmservicev1_EntryReissueReply = {
+  newCaseId: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -3950,6 +3983,7 @@ export class ApiClient {
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelReissue?: PersonnelReissue;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -4004,6 +4038,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelReissue(): PersonnelReissue {
+    return this._personnelReissue ??= createPersonnelReissueClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {
