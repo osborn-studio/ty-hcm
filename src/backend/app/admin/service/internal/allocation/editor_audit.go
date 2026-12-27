@@ -72,6 +72,9 @@ func (b *editorChanges) recordSources(rows []*ent.HcmCommand, assigned map[int64
 	for _, in := range b.inputs {
 		if in.Action == "ASSIGN" {
 			key := object(&api.AllocationConfirm{RoleId: in.RoleId, UserId: in.UserId})
+			if b.newIdentity {
+				in = unnumbered(in)
+			}
 			grants = append(grants, b.source(in, byObject[key], assigned[int64(in.RoleId)]))
 		}
 	}

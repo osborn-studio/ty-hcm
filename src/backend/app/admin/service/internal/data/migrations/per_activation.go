@@ -35,6 +35,10 @@ func (p PERPermit) activateGuard(ctx context.Context, tx *sql.Tx) error {
 	if installGuarded(ctx, tx) != nil || !p.guardMatches(ctx, tx, p.Installed) {
 		return errPERGate
 	}
+	// 记录在最后一次签名账面复验之后，不越过安装事务。
+	if err := p.markGrants(ctx, tx); err != nil {
+		return errPERGate
+	}
 	return tx.Commit()
 }
 

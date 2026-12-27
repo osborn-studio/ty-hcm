@@ -15,12 +15,13 @@ import (
 
 // editorChanges 保留批量操作的原始依据和已确认的角色上限。
 type editorChanges struct {
-	*operation                          // 本次统一快照
-	inputs     []*api.AllocationInput   // 按用户界面顺序提交的意图
-	views      map[int64]scopeview.View // 各角色的原分配及依赖
-	checks     map[uint32][32]byte      // 独立业务摘要
-	updates    []memberwrite.Input      // 全部核准的持久化输入
-	impacts    []*api.AllocationImpact  // 同序返回影响
+	newIdentity bool                     // 临时账号号不能出现在外部核准件的稳定摘要
+	*operation                           // 本次统一快照
+	inputs      []*api.AllocationInput   // 按用户界面顺序提交的意图
+	views       map[int64]scopeview.View // 各角色的原分配及依赖
+	checks      map[uint32][32]byte      // 独立业务摘要
+	updates     []memberwrite.Input      // 全部核准的持久化输入
+	impacts     []*api.AllocationImpact  // 同序返回影响
 }
 
 // editorBatch 先读取并核验全部角色，最后一次落库。
@@ -29,7 +30,7 @@ func (x *operation) editorBatch(q EditorQuery, ids []int64, inputs []*api.Alloca
 	if err != nil {
 		return nil, "", err
 	}
-	batch := editorChanges{operation: x, views: views, inputs: inputs, checks: make(map[uint32][32]byte, len(ids))}
+	batch := editorChanges{operation: x, newIdentity: q.NewIdentity, views: views, inputs: inputs, checks: make(map[uint32][32]byte, len(ids))}
 	if err = batch.prepareBatch(q.NewIdentity); err != nil {
 		return nil, "", err
 	}
@@ -105,8 +106,7 @@ func (x *operation) checkEditor(in *api.AllocationInput, newIdentity bool) ([32]
 // editorSignature 预览回滚会耗用自增编号，保留真实人员键、核准版本和原分配依据。
 func (x operation) editorSignature(in *api.AllocationInput, newIdentity bool) ([32]byte, error) {
 	if newIdentity {
-		in = proto.Clone(in).(*api.AllocationInput)
-		in.UserId = 0
+		in = unnumbered(in)
 		x.target.MembershipID, x.target.BindingID = 0, 0
 	}
 	snapshot, err := x.signature()
@@ -116,4 +116,11 @@ func (x operation) editorSignature(in *api.AllocationInput, newIdentity bool) ([
 	// 同时冻结意图和实际影响，空范围的期限变化也能发现。
 	data, err := json.Marshal([]any{in, snapshot})
 	return sha256.Sum256(data), err
+}
+
+// unnumbered 只去掉预览尚未固定的临时账号号，核准人员键由上层独立核对。
+func unnumbered(in *api.AllocationInput) *api.AllocationInput {
+	out := proto.Clone(in).(*api.AllocationInput)
+	out.UserId = 0
+	return out
 }

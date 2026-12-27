@@ -19,6 +19,7 @@ const guardGaps = `SELECT EXISTS (
  OR EXISTS (` + sourceRows8 + `)
  OR (` + legacyGaps8 + `)>0
  -- 岗位、容量、已占和预约分别验证，不能互相抵消。
+ OR (` + grantGaps8 + `)>0
  OR (` + workAccessGaps8 + `)>0 OR (` + workParticipantGaps8 + `)>0
  OR (` + workReservationGaps8 + `)>0 OR (` + workPostGaps8 + `)>0
  OR (` + workCapacityGaps8 + `)>0 OR (` + workDailyGaps8 + `)>0 OR (` + workSeats8 + `)>0
