@@ -30,8 +30,8 @@ func (m EntryMaterials) sealValues(ctx context.Context, tx *ent.Tx, f *materialF
 
 // entryInput 整卡写入需同时取两个字段。
 type entryInput struct {
-	key    string
-	values map[string]string
+	key    string            // 本次密封的字段组
+	values map[string]string // 仅暂存经核准的资料值
 }
 
 // sealEntryValue 原值完成密封后立即清理，办理稿只登记密文定位。

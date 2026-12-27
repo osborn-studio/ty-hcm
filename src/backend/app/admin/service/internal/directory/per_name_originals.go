@@ -65,6 +65,10 @@ func (a NameOriginals) revision(ctx context.Context, tx *ent.Tx, q per.ViewReque
 	if err != nil {
 		return per.OriginalSet{}, err
 	}
+	// 内部留证时批量取全套，单次下载仍由 0021 拒绝零编号和多件。
+	if q.Asset == 0 && q.Edition == 0 {
+		return per.OriginalSet{Files: files}, nil
+	}
 	for _, file := range files {
 		if file.ID == q.Asset && file.Edition == q.Edition {
 			return per.OriginalSet{Files: []per.Original{file}}, nil

@@ -19,27 +19,13 @@ type NamePacket struct {
 	Command NameCommand   // 整组候选和本项意见
 }
 
-// viewed 逐件核对本人新证与本候选件，授权、用途及版次的任一变化都使旧证据失效。
+// viewed 在同一授权下加载全部原件，仍按逐件展示时的摘要验读。
 func (p NamePacket) viewed(ctx context.Context, tx *ent.Tx) ([]string, error) {
-	files, err := p.Command.NameOriginalSet(ctx, tx, p.Route)
-	if err != nil {
-		return nil, err
+	frame, err := p.nameBatch(ctx, tx)
+	if err != nil || frame.digest != p.Command.Check.Set {
+		return nil, roles.ErrConflict
 	}
-	scopes := make([]string, 0, len(files))
-	for _, file := range files {
-		req := per.ViewRequest{Route: p.Route, Asset: file.ID, Edition: file.Edition}
-		frame, err := p.Repo.current(ctx, tx, req)
-		if err != nil || frame.digest != p.Command.Check.Set || len(frame.pieces) != 1 || frame.pieces[0].file != file {
-			return nil, roles.ErrConflict
-		}
-		// 仅完整传送并确认展示才算核看完成。
-		seen, err := frame.history(ctx, "")
-		if err != nil || !frame.live(ctx) || frame.complete(seen) != nil {
-			return nil, roles.ErrConflict
-		}
-		scopes = append(scopes, frame.scope)
-	}
-	return scopes, nil
+	return frame.nameHistory(ctx)
 }
 
 // RequireViewed 与同意守卫相同的事务边界，只允许同名用途。

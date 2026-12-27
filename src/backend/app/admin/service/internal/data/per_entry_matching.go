@@ -46,9 +46,9 @@ func (pair entryPair) current(ctx context.Context, tx *ent.Tx, r SecretRepo) (Ca
 
 // entryPair 资料版本和用途来自核准表单。
 type entryPair struct {
-	name, id Comparison
-	row      *ent.HcmPerDocket
-	kind     string
+	name, id Comparison        // 姓名和证件匹配标记
+	row      *ent.HcmPerDocket // 本次原单修订
+	kind     string            // 证件种类
 }
 
 // checkUses 注销、到期或一项被替换，整组都不可再用。
