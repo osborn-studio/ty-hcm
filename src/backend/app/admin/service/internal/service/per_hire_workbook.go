@@ -36,14 +36,15 @@ func (b HireWorkbook) Preview(ctx context.Context) (HireSummary, error) {
 }
 
 // Confirm 从已验签原件重取当前预检，释放整批锁后逐人取同一登记的开户和业务锁。
-func (b HireWorkbook) Confirm(ctx context.Context, sel directory.ImportSelection, port HirePort) ([]HireResult, error) {
-	if port == nil {
+func (b HireWorkbook) Confirm(ctx context.Context, sel directory.ImportSelection, filing HireFiling) ([]HireResult, error) {
+	if filing.Check == nil || filing.Resolve == nil || filing.Use == nil || b.Repo.Store.DB == nil {
 		return nil, roles.ErrForbidden
 	}
 	p, _, err := b.review(ctx, false)
 	if err != nil {
 		return nil, err
 	}
+	port := LockedHires{Actor: b.Repo.Store.Session, Store: roles.New(b.Repo.Store.DB), Check: filing.Check, Resolve: filing.Resolve, original: &hireOriginal{book: b, use: filing.Use}}
 	return p.Confirm(ctx, time.Now().UTC(), sel, port)
 }
 

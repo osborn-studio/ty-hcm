@@ -22,10 +22,11 @@ type HireBinding struct {
 
 // LockedHires 复用平台当前会话，一次请求不共享其他经办人的授权。
 type LockedHires struct {
-	Store   *roles.Store                       // 平台主库
-	Actor   roles.Actor                        // 当前经办人及选账
-	Check   directory.ImportRecheck            // 复核选组及原预检权限
-	Resolve func(HireKey) (HireBinding, error) // 仅服务端可为该登记提供开户计划
+	original *hireOriginal                      // 原件受理必须共用本次登记事务
+	Store    *roles.Store                       // 平台主库
+	Actor    roles.Actor                        // 当前经办人及选账
+	Check    directory.ImportRecheck            // 复核选组及原预检权限
+	Resolve  func(HireKey) (HireBinding, error) // 仅服务端可为该登记提供开户计划
 }
 
 // Recheck 必须批量重验后才向单人事务传递已选行。
@@ -47,11 +48,10 @@ func (p LockedHires) WithRegistration(ctx context.Context, k HireKey, run func(H
 		return ErrHireDeclined
 	}
 	for retry := 0; ; retry++ {
-		op, err := p.prepare(k, run)
+		result, err := p.attempt(ctx, k, run)
 		if err != nil {
 			return err
 		}
-		result := p.Store.TryWork(ctx, p.Actor, op)
 		if result.Err == nil {
 			return nil
 		}
