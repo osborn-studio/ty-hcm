@@ -1848,7 +1848,8 @@ export type hcmservicev1_PersonnelRosterItem = {
   key: string | undefined;
   kind: string | undefined;
   last: string | undefined;
-  name: string | undefined;
+  // 仅在当前行获准读取姓名原文时返回。
+  name?: string;
   note: string | undefined;
   payGroup: string | undefined;
   personNo: string | undefined;
@@ -3875,6 +3876,67 @@ export type hcmservicev1_PersonnelLegacyReceipt = {
   version: string | undefined;
 };
 
+// 正式启用独立核对，不进入入职审批。
+export interface PersonnelOpening {
+  PreviewOpening(
+    request: hcmservicev1_OpeningRequest,
+  ): Promise<hcmservicev1_OpeningReply>;
+  SubmitOpening(
+    request: hcmservicev1_OpeningRequest,
+  ): Promise<hcmservicev1_OpeningReply>;
+  ReviewOpening(
+    request: hcmservicev1_OpeningRequest,
+  ): Promise<hcmservicev1_OpeningReply>;
+}
+
+export function createPersonnelOpeningClient(
+  transport: ClientTransport,
+): PersonnelOpening {
+  return {
+    PreviewOpening(request) {
+      const path = `/admin/v1/enterprise-personnel-opening/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelOpening',
+        method: 'PreviewOpening',
+      }) as Promise<hcmservicev1_OpeningReply>;
+    },
+    SubmitOpening(request) {
+      const path = `/admin/v1/enterprise-personnel-opening/submit`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelOpening',
+        method: 'SubmitOpening',
+      }) as Promise<hcmservicev1_OpeningReply>;
+    },
+    ReviewOpening(request) {
+      const path = `/admin/v1/enterprise-personnel-opening/review`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelOpening',
+        method: 'ReviewOpening',
+      }) as Promise<hcmservicev1_OpeningReply>;
+    },
+  };
+}
+// 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
+export type hcmservicev1_OpeningRequest = {
+  content: string | undefined;
+  decision: string | undefined;
+  groupId: string | undefined;
+  objectId: string | undefined;
+  requestId: string | undefined;
+  snapshot: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 回执只返回当前状态、组号和版本凭据。
+export type hcmservicev1_OpeningReply = {
+  groupId: string | undefined;
+  snapshot: string | undefined;
+  state: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -3887,6 +3949,7 @@ export class ApiClient {
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
+  private _personnelOpening?: PersonnelOpening;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -3937,6 +4000,10 @@ export class ApiClient {
 
   get personnelLegacy(): PersonnelLegacy {
     return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
+  }
+
+  get personnelOpening(): PersonnelOpening {
+    return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

@@ -1,0 +1,28 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 正式启用独立核对，不进入入职审批。
+service PersonnelOpening {
+  rpc PreviewOpening(OpeningRequest) returns (OpeningReply);
+  rpc SubmitOpening(OpeningRequest) returns (OpeningReply);
+  rpc ReviewOpening(OpeningRequest) returns (OpeningReply);
+}
+
+// 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
+message OpeningRequest {
+  string object_id = 1;
+  string template_key = 2;
+  string request_id = 3;
+  bytes content = 4;
+  string snapshot = 5;
+  string group_id = 6;
+  string decision = 7;
+}
+
+// 回执只返回当前状态、组号和版本凭据。
+message OpeningReply {
+  string state = 1;
+  string snapshot = 2;
+  string group_id = 3;
+}

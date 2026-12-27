@@ -37,7 +37,7 @@ func decodeOffer(raw []byte) (per.IssueTerms, error) {
 func normalizedOffer(v per.EntryOffer) (per.IssueTerms, error) {
 	c := per.EntryCatalog{Company: v.Company, Store: v.Store, Position: v.Position, Department: v.Department, Worksite: v.Worksite, Eligible: []string{v.Supervisor},
 		PayGroup: v.PayGroup, Currency: v.Currency, Unit: v.Unit, CanExempt: v.Employment == "LABOR"}
-	signed, err := v.EntryTerms.Resolve(c)
+	signed, err := v.Resolve(c)
 	if err != nil || signed != v {
 		return per.IssueTerms{}, errSecret
 	}

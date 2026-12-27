@@ -42,17 +42,28 @@ type importSession struct {
 
 // fileWork 复用企业账户锁、原命令和事件事务。
 func (s SelfAccess) fileWork(ctx context.Context, id string, write bool, run func(*importSession) error) error {
+	return s.fileAction(ctx, id, fileAccess{"import", write}, run)
+}
+
+// fileAccess 在统一文件锁内选择所需资格。
+type fileAccess struct {
+	action string // 所需动作
+	write  bool   // 是否写入
+}
+
+// fileAction 各文件动作分别匹配真实资格。
+func (s SelfAccess) fileAction(ctx context.Context, id string, access fileAccess, run func(*importSession) error) error {
 	a := s.User
 	if !a.ContextCurrent() || !a.SelectionEnabled || a.MembershipID == 0 {
 		return roles.ErrForbidden
 	}
 	actor := roles.Actor{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, BookID: a.BookID, Epoch: a.Epoch, Choice: a.Choice, SelectionEnabled: true}
-	op := roles.AccountOperation{Write: write}
+	op := roles.AccountOperation{Write: access.write}
 	op.Run = func(ctx context.Context, tx *ent.Tx, v roles.AccountSnapshot) error {
 		x := &workSession{ctx: ctx, subject: a, Editor: roles.Editor{Tx: tx, Actor: actor, AccountSnapshot: v}}
 		// 每次回查重取身份，不沿用预检时的账号权限。
 		job := &importSession{workSession: x, object: id}
-		if err := job.check(s); err != nil {
+		if err := job.check(s, access.action); err != nil {
 			return err
 		}
 		return run(job)
@@ -61,12 +72,12 @@ func (s SelfAccess) fileWork(ctx context.Context, id string, write bool, run fun
 }
 
 // check 绑定号和目录中的真实门店同样参与受理。
-func (x *importSession) check(s SelfAccess) error {
+func (x *importSession) check(s SelfAccess, action string) error {
 	r, err := s.personnelSnapshot(x.ctx, x.Tx.Client(), x.Now)
 	if err != nil {
 		return err
 	}
-	store, ok := r.matchStore(x.object, "import")
+	store, ok := r.matchStore(x.object, action)
 	if !ok {
 		return roles.ErrForbidden
 	}

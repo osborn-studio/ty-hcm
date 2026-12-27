@@ -85,7 +85,7 @@ func (s SelfAccess) batchWork(ctx context.Context, id int64, run func(*workSessi
 func (j *importRun) importWork(ctx context.Context, s SelfAccess, run func(*importSession) error) error {
 	return s.batchWork(ctx, j.task, func(w *workSession) error {
 		x := &importSession{workSession: w, object: j.id}
-		if e := x.check(s); e != nil {
+		if e := x.check(s, "import"); e != nil {
 			return e
 		}
 		return run(x)

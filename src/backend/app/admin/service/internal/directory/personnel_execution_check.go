@@ -16,6 +16,10 @@ func (t *entryExecution) entryCall(mode string) EntryCall {
 
 // inspectEntry 服务失联时不授予操作资格。未核准的到岗状态不能用于终止。
 func (t *entryExecution) inspectEntry(mode string) error {
+	// 正式登记只走本地核准，不允许历史外部处理方替代本次亲验。
+	if t.body.Issued != nil {
+		t.processor = nil
+	}
 	if t.body.Term != nil {
 		t.processor = nil
 		if err := t.inspectTerm(); err != nil {
@@ -150,23 +154,29 @@ func (t *entryExecution) confirmEntry(action string) error {
 
 // inspectArrival 查回执仍须取真实查验，但不再要求当前查询人就是原查验人。
 func (t *entryExecution) inspectArrival(action string) error {
-	v := t.registered
-	if err := v.Arrival(t.ctx, t.Tx); err != nil {
-		return err
-	}
 	if action == "NO_SHOW" {
 		return t.noShowOwner()
 	}
 	if action != "DISPATCH" {
 		return nil
 	}
-	// 仅实际派发可使用尚未确认的亲验，回查不创建确认。
-	if v.Inspection == nil {
-		if err := v.PendingVisit(t.ctx, t.Tx); err != nil {
-			return err
-		}
-	}
 	return t.confirmInspector()
+}
+
+// loadVisit 在装配正式核准资料前读入本代签署，未到和异常处置不创建确认。
+func (t *entryExecution) loadVisit(action string) error {
+	v := t.registered
+	if v.Docket.Kind != "ENTRY" {
+		return nil
+	}
+	if err := v.Arrival(t.ctx, t.Tx); err != nil {
+		return err
+	}
+	// 仅实际派发可使用尚未确认的亲验，回查不创建确认。
+	if action == "DISPATCH" && v.Inspection == nil {
+		return v.PendingVisit(t.ctx, t.Tx)
+	}
+	return nil
 }
 
 // confirmInspector 派发前复查亲验人、原始凭据和同名核实，不能由接手指派代替。

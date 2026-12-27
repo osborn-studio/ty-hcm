@@ -11,6 +11,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -43,8 +45,8 @@ func (a *registeredExecution) arrivalWrite42(t *testing.T) data.ArrivalWrite {
 	d := db.HcmPerDocket.GetX(ctx, a.docket.ID)
 	require.Equal(t, "ARRIVAL", d.Stage)
 	// 指令、门店与实际查验身份均来自原账套。
-	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.execute")).OnlyX(ctx)
-	e := db.HcmExecution.Query().OnlyX(ctx)
+	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.execute"), hcmdirectgrant.UserID(int64(u.UserID))).OnlyX(ctx)
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(d.RevisionID)).OnlyX(ctx)
 	day := *a.before.BusinessDate
 	return data.ArrivalWrite{Session: actor, Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID,
 		Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID, Expected: d.Version, Member: g.MembershipID, Binding: g.BindingID,
@@ -72,8 +74,8 @@ func (a *registeredExecution) append42(t *testing.T, w data.ArrivalWrite) *ent.H
 func (a *registeredExecution) checkConfirmation42(t *testing.T, report, check *ent.HcmPerArrival) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	e := db.HcmExecution.Query().OnlyX(ctx)
-	c := db.HcmPerArrivalCheck.Query().OnlyX(ctx)
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(report.RevisionID)).OnlyX(ctx)
+	c := db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(report.RevisionID)).OnlyX(ctx)
 	require.Equal(t, "CONFIRMED", c.State)
 	require.Equal(t, e.ID, c.EntryExecID)
 	require.Equal(t, report.ID, c.ArrivalID)
