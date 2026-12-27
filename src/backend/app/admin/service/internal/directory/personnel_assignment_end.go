@@ -693,23 +693,12 @@ const endOverdueReason = "已越过原自然止日，提前结束申请退回"
 
 // forcedReturn 越过自然止日的提前结束在审批前转为正式退回，保留同一请求摘要。
 func (t *approvalTicket) forcedReturn(q *api.PersonnelApprovalAction) error {
-	if q.Action != "APPROVE" || !t.returnEnd() && !t.returnedOverdue() {
+	// 只按原单当前规则结果判断自然止日是否已过，不比较任何退回理由文字。
+	if q.Action != "APPROVE" || !t.returnEnd() {
 		return nil
 	}
 	q.Action, q.Reason = "RETURN", endOverdueReason
 	return nil
-}
-
-// returnedOverdue 退回后另开的草稿重放旧批准请求时仍按原退回结果回读。
-func (t *approvalTicket) returnedOverdue() bool {
-	if t.row == nil || t.row.PreviousID == nil || t.row.ApprovalState != "DRAFT" {
-		return false
-	}
-	prev, err := t.Tx.HcmRevision.Get(t.ctx, *t.row.PreviousID)
-	if err != nil || prev.ApprovalState != "RETURNED" || prev.DecisionReason == nil {
-		return false
-	}
-	return *prev.DecisionReason == endOverdueReason
 }
 
 // returnEnd 审批时原自然止日已过，只能退回而不能继续批准。

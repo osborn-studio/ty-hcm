@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"crypto/rand"
 	"reflect"
 	"testing"
 	"time"
@@ -209,4 +210,44 @@ func TestPER0045FormalEndUnauthorizedHidesLookup(t *testing.T) {
 	if a.db.Client.HcmCase.Query().CountX(a.ctx) != before {
 		t.Fatal("无权发起登记了原单")
 	}
+}
+
+// TestPER0045FormalEndNormalReturnSameReason 普通退回理由同文也不能被当成系统强制退回。
+func TestPER0045FormalEndNormalReturnSameReason(t *testing.T) {
+	a, segment := endReady45(t)
+	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
+	back := approvalAction(sent, "RETURN")
+	// 自然止日尚未越过，普通退回只是理由文字与系统强制理由相同。
+	back["reason"] = "已越过原自然止日，提前结束申请退回"
+	returned := approvalConfirm(t, a.checker, back)
+	if returned["state"] != "DRAFT" || returned["revisionNo"] != "2" {
+		t.Fatal("普通退回未生成新稿", returned["state"], returned["revisionNo"])
+	}
+	resubmitted := approvalConfirm(t, a.reader, approvalAction(returned, "SUBMIT"))
+	if resubmitted["state"] != "PENDING" {
+		t.Fatal("普通退回新稿未进入审批", resubmitted["state"], resubmitted["issue"])
+	}
+	approved := approvalConfirm(t, a.checker, approvalAction(resubmitted, "APPROVE"))
+	if approved["state"] != "APPROVED" || approved["revisionNo"] != "2" {
+		t.Fatal("普通退回理由同文被误判为系统强制退回", approved["state"], approved["revisionNo"], approved["issue"])
+	}
+}
+
+// TestPER0045FormalEndStaleApproveSameReason 普通退回同文后旧批准重放不能被误改成退回回读。
+func TestPER0045FormalEndStaleApproveSameReason(t *testing.T) {
+	a, segment := endReady45(t)
+	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
+	back := approvalAction(sent, "RETURN")
+	// 普通退回使用与系统强制退回相同的理由文字，并固定请求号定位旧命令。
+	back["reason"] = "已越过原自然止日，提前结束申请退回"
+	view := a.checker.call(t, approvalPath+"preview", back, 200)
+	back["requestId"], back["proof"] = rand.Text(), view["proof"]
+	returned := a.checker.call(t, approvalPath+"change", back, 200)
+	if returned["state"] != "DRAFT" || returned["revisionNo"] != "2" {
+		t.Fatal("普通退回未生成新稿", returned["state"], returned["revisionNo"])
+	}
+	// 旧批准请求不应因理由同文被改写成退回命令回读。
+	stale := approvalAction(sent, "APPROVE")
+	stale["requestId"], stale["proof"] = back["requestId"], back["proof"]
+	a.checker.call(t, approvalPath+"change", stale, 409)
 }
