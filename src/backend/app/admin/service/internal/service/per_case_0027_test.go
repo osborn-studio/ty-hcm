@@ -102,12 +102,17 @@ func TestPER0027Photo(t *testing.T) {
 	require.Equal(t, "DENY", r.Next())
 	r.PhotoViewed = true
 	// 模糊、无姓名和材料差异均需额外核实。
-	for _, state := range []string{"DIFFERENCE", "BLURRED", "UNNAMED", "UNAVAILABLE"} {
+	for _, state := range []string{"DIFFERENCE", "BLURRED", "UNNAMED"} {
 		r.Recognition, r.Explanation = state, ""
 		require.Equal(t, "SUPPLEMENT", r.Next())
 		r.Explanation = "已当面核本人"
 		require.Equal(t, "APPLY", r.Next())
 	}
+	// P53 识别不可用时按人工核对，已核实本人且看过照片不需要伪造差异。
+	r.Recognition, r.Explanation = "UNAVAILABLE", ""
+	require.Equal(t, "APPLY", r.Next())
+	r.Explanation = "已当面核本人"
+	require.Equal(t, "APPLY", r.Next())
 	r.OtherOwner = true
 	require.Equal(t, "RETURNED", r.Next())
 	r.Current.Edition++
