@@ -164,8 +164,8 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 			return nil, err
 		}
 		if old != nil {
-			if t.owners != nil && t.invalidClosure(old.ID) {
-				return nil, ErrConflict
+			if err := t.checkClosureReplay(old); err != nil {
+				return nil, err
 			}
 			return t.receipt(), nil
 		}

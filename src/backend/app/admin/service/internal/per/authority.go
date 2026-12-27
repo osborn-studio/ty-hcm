@@ -132,7 +132,7 @@ func catalogRequest(q policy.Request, spec personnelSpec) policy.Request {
 	return q
 }
 
-// RosterReadFields 在筛选前只保留名册可表达且被当前职责核准的原文字段。
+// RosterReadFields 筛出名册列和店长可配置的资料用途，实际可读范围还要与有效矩阵求交。
 // 旧人员备注尚未证明工作归属，不能转授给新动作。原单、卡尾和内部键也不继承。
 func RosterReadFields(action, state string, approved map[string][]string) map[string][]string {
 	step := fieldSteps[action]
@@ -140,10 +140,15 @@ func RosterReadFields(action, state string, approved map[string][]string) map[st
 		return nil
 	}
 	allowed := map[string][]string{}
-	// 限定实际任职可直接证明的列，其他字段另查原始依据。
-	for _, key := range []string{"staffNo", "name", "status", "company", "store", "department", "position", "relation", "payGroup"} {
-		if fieldLimits[key].viewers&step.duty != 0 && slices.Contains(approved[key], "read") {
-			allowed[key] = []string{"read"}
+	// 原件仅保留明确授权的原件用途，普通名册列不能带入额外用途。
+	columns := []string{"staffNo", "name", "status", "company", "store", "department", "position", "relation", "payGroup"}
+	for key, uses := range approved {
+		optional := step.duty == managing && optionalStoreView(key)
+		if !optional && !slices.Contains(columns, key) {
+			continue
+		}
+		if use := fieldUse(key); step.duty.readable(key) && slices.Contains(uses, use) {
+			allowed[key] = []string{use}
 		}
 	}
 	return allowed

@@ -30,6 +30,9 @@ func (t *approvalTicket) approvedInstruction() string {
 
 // registeredOperator 真实执行另验操作权，已办同键只回读原许可范围。
 func (t *entryExecution) registeredOperator(action string) bool {
+	if t.formerHandler(workActor(t.me)) {
+		return false
+	}
 	state := t.registeredState(action)
 	switch action {
 	case "CANCEL":
@@ -38,11 +41,10 @@ func (t *entryExecution) registeredOperator(action string) bool {
 		return t.permit(t.me, "cancel_confirm", "execute", state)
 	case "TERMINATE":
 		return t.permit(t.me, "terminate", "execute", state)
-	case "DISPATCH", "CHECK", "RESTORE", "BLOCK", "NO_SHOW":
-		// 已投递或已办理的回查不重新开放原件。
-		if action == "DISPATCH" && t.owners.docket.Kind == "ENTRY" && t.current.State == "READY" && t.current.AttemptNo == 0 && t.owners.docket.Stage == "ARRIVAL" {
-			return t.arrivalPermit()
-		}
+	// 本次提交人确认生效时另核专项授权。
+	case "DISPATCH":
+		return t.dispatchPermit(state)
+	case "CHECK", "RESTORE", "BLOCK", "NO_SHOW":
 		return t.permit(t.me, "execute", "execute", state)
 	}
 	return false
@@ -58,6 +60,36 @@ func (t *entryExecution) arrivalPermit() bool {
 		q.Fields[key] = use
 	}
 	return t.storePermit(t.me, q, t.body.Store)
+}
+
+// handlerParty 已登记异动和离职均按员工本人及历任经办链核实，入职另验到岗资格。
+func (t *entryExecution) handlerParty(key string) bool {
+	kind := t.business()
+	return (kind == "MOVE" || kind == "TRANSFER" || kind == "EXIT") && t.owners.excluded(key, t.aliases)
+}
+
+// formerHandler 所有处置都要求经办链中的操作者同时是现任经办和本次冻结提交人。
+func (t *entryExecution) formerHandler(a flow.Actor) bool {
+	if !t.handlerParty(a.PersonKey) {
+		return false
+	}
+	current, ok := t.currentHandler()
+	return !ok || a != current || a != t.Value.Owner
+}
+
+// dispatchPermit 现经办确认异动或离职时回避员工本人，仍须有执行权和涉及门店的范围。
+func (t *entryExecution) dispatchPermit(state string) bool {
+	// 首次到岗必须由同一份授权覆盖必看资料。回查不重新开放原件。
+	if t.owners.docket.Kind == "ENTRY" && t.current.State == "READY" && t.current.AttemptNo == 0 && t.owners.docket.Stage == "ARRIVAL" {
+		return t.arrivalPermit()
+	}
+	if t.me == nil || !t.handlerParty(t.me.Person) {
+		return t.permit(t.me, "execute", "execute", state)
+	}
+	// 公共入口已核实本次经办身份，确认仍须有专项执行权及两侧范围。
+	q := t.approvalRequest(t.me, "execute", "execute", state)
+	q.Actor, q.Maker = t.partyRoot(t.me.Person), t.partyRoot(t.owners.docket.SubjectKey)
+	return t.storePermit(t.me, q, t.body.Store) && t.assignmentPermit(t.me, q)
 }
 
 // registeredState 终态按原操作所在节点复核，异常终止的签署只来自受阻节点。
@@ -132,7 +164,9 @@ func (t *entryExecution) changeRegistered(q *api.PersonnelApprovalAction, req fl
 
 // executeRegistered 预览和真正的派发或回查须面对相同的批准、确认和投递状态。
 func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	next, err := t.registeredStep(q)
+	// 仅已签署的异动派发可在真实确认时登记新遇到的锁，预览不得写受阻。
+	block := write && q.Action == "DISPATCH" && t.closing.Cause == "PER_PERIOD_LOCK" && (t.business() == "MOVE" || t.business() == "TRANSFER")
+	next, err := t.registeredStep(q, block)
 	if err != nil {
 		return nil, err
 	}
@@ -147,16 +181,28 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	if proof != q.Proof {
 		return nil, ErrConflict
 	}
+	if block {
+		return t.blockDispatch(req)
+	}
 	return t.writeRegistered(q, req, next)
 }
 
+// blockDispatch 保留原派发命令和请求号，复核旧尝试及未决取消后只登记受阻。
+func (t *entryExecution) blockDispatch(req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	block := &api.PersonnelApprovalAction{Action: "BLOCK"}
+	if err := t.signClosure(block); err != nil {
+		return nil, err
+	}
+	return t.commitClosure(block, req)
+}
+
 // registeredStep 未知只能核实原号，不允许再次执行或凭待核放弃。
-func (t *entryExecution) registeredStep(q *api.PersonnelApprovalAction) (flow.Execution, error) {
+func (t *entryExecution) registeredStep(q *api.PersonnelApprovalAction, block bool) (flow.Execution, error) {
 	e := t.current
 	if q.Action == "CHECK" && e.State == "CHECKING" && t.facts.Service {
 		return e, nil
 	}
-	if q.Action != "DISPATCH" || e.State != "READY" || t.entryIssue() != "" || t.closing.Cause != "" {
+	if q.Action != "DISPATCH" || e.State != "READY" || t.entryIssue() != "" || t.closing.Cause != "" && !block {
 		return e, ErrConflict
 	}
 	c := flow.Command{Action: q.Action, ExpectedVersion: e.Version, At: t.Now, Authorized: true}

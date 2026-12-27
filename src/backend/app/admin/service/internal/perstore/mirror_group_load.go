@@ -4,6 +4,7 @@ package perstore
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -13,13 +14,16 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmdelegation"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/orgscope"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
@@ -179,17 +183,19 @@ func (g *mirrorGroup) readAttempt(ctx context.Context, tx *ent.Tx, lines []*ent.
 
 // readItems 按来源账套批量读取冻结原件，供逐条核对登记组和摘要。
 func (g *mirrorGroup) readItems(ctx context.Context, tx *ent.Tx) error {
-	var ids []int64
-	// 汇总各业务账套的原件号，统一到受理组的来源账套查找。
-	for _, lines := range g.lines {
-		for _, line := range lines {
-			ids = append(ids, line.ItemID)
-		}
-	}
+	// 按冻结组独立取全集，不能用可能缺行的明细反向限制原件。
 	rows, err := tx.HcmPerItem.Query().Where(hcmperitem.TenantID(g.tenant()), hcmperitem.BookID(g.source.BookID),
-		hcmperitem.GroupID(g.group()), hcmperitem.IDIn(ids...)).All(ctx)
+		hcmperitem.GroupID(g.group())).All(ctx)
 	if err != nil {
 		return err
+	}
+	// 每份原件只能对应一条明细，后续再逐条核对来源、原行号和摘要。
+	total := 0
+	for _, lines := range g.lines {
+		total += len(lines)
+	}
+	if len(rows) != total {
+		return flow.ErrConflict
 	}
 	// 保留复合键，错挂其他来源账套的明细不能借用同号原件。
 	for _, row := range rows {
@@ -264,6 +270,10 @@ func (g *mirrorGroup) validate(ctx context.Context, tx *ent.Tx) error {
 		if err := g.validateMirror(&g.rows[i]); err != nil {
 			return err
 		}
+	}
+	// 原办理记录和双方核权输入已对齐，再核命令身份与真实门店。
+	if err := g.validateActors(ctx, tx); err != nil {
+		return err
 	}
 	return g.validateStores(ctx, tx)
 }
@@ -458,16 +468,123 @@ func (g *mirrorGroup) books() []int64 {
 	return mirrorIDs(g.rows, func(r mirrorLoaded) int64 { return r.input.Revision.Book })
 }
 
-// command 按受理时的账套、动作和实际办理人查验原始命令。
+// command 按受理时的账套、动作和修订查验命令，实际账号另按绑定批量复核。
 func (g *mirrorGroup) command(ref MirrorRevision, actor MirrorAuthority, action string) bool {
 	row := g.commands[actor.Command]
-	if row == nil || row.BookID == nil || *row.BookID != ref.Book || row.ActionCode != action || row.ActorKey != actor.Actor {
+	if row == nil || row.BookID == nil || *row.BookID != ref.Book || row.ActionCode != action {
 		return false
 	}
 	// 原单可能已有多次修订，命令对象和修订号回执必须同时指向本次办理。
 	revision := strconv.FormatInt(ref.Revision, 10)
 	return (row.Outcome == "ACCEPTED" || row.Outcome == "COMPLETED") && row.ResultRef == revision &&
 		(row.ObjectKey == "case:"+strconv.FormatInt(ref.Case, 10) || row.ObjectKey == "revision:"+revision)
+}
+
+// mirrorActors 受理身份使用账号和绑定，核对证据使用该绑定归并后的自然人。
+type mirrorActors struct {
+	bindings map[int64]*ent.HcmPersonBinding // 锁内有效绑定
+	users    map[int64]int64                 // 本企业成员对应的账号
+	aliases  map[string]string               // 企业内历史身份归并
+	proxies  map[int64]*ent.HcmDelegation    // 受托命令对应的委托原件
+}
+
+// validateActors 两方每个账套的原命令均须匹配当次真实身份。
+func (g *mirrorGroup) validateActors(ctx context.Context, tx *ent.Tx) error {
+	a := mirrorActors{bindings: map[int64]*ent.HcmPersonBinding{}, users: map[int64]int64{}, proxies: map[int64]*ent.HcmDelegation{}}
+	if err := a.load(ctx, tx, g); err != nil {
+		return err
+	}
+	// 输入中的自然人键仍用于双向回避，不能用它比较账号受理键。
+	for _, row := range g.rows {
+		for _, actor := range []MirrorAuthority{row.input.Maker, row.input.Checker} {
+			if !a.matches(g.commands[actor.Command], actor) {
+				return flow.ErrConflict
+			}
+		}
+	}
+	return nil
+}
+
+// load 先找命令引用的委托，再一次读齐实际人和委托人。
+func (a *mirrorActors) load(ctx context.Context, tx *ent.Tx, g *mirrorGroup) error {
+	ids := make([]int64, 0, 2*len(g.rows))
+	var delegated []int64
+	for _, row := range g.rows {
+		for _, actor := range []MirrorAuthority{row.input.Maker, row.input.Checker} {
+			ids = append(ids, actor.Binding)
+			if actor.Principal != "" {
+				delegated = append(delegated, actor.Binding)
+			}
+		}
+	}
+	// 只有代理命令需要加载本组涉及的有效委托。
+	if len(delegated) != 0 {
+		if err := a.loadProxies(ctx, tx, g, delegated); err != nil {
+			return err
+		}
+		for _, d := range a.proxies {
+			ids = append(ids, d.PrincipalBindingID)
+		}
+	}
+	return a.loadPeople(ctx, tx, g, ids)
+}
+
+// loadProxies 只取本组账套和业务的有效委托，原件号还需逐命令匹配。
+func (a *mirrorActors) loadProxies(ctx context.Context, tx *ent.Tx, g *mirrorGroup, ids []int64) error {
+	rows, err := tx.HcmDelegation.Query().Where(hcmdelegation.TenantID(g.tenant()), hcmdelegation.BookIDIn(g.books()...),
+		hcmdelegation.BusinessCode("PER"), hcmdelegation.DelegateBindingIDIn(ids...), hcmdelegation.ValidFromLTE(g.now),
+		hcmdelegation.ValidUntilGT(g.now), hcmdelegation.Or(hcmdelegation.RevokedAtIsNil(), hcmdelegation.RevokedAtGT(g.now))).All(ctx)
+	for _, row := range rows {
+		a.proxies[row.ID] = row
+	}
+	return err
+}
+
+// loadPeople 绑定跨企业共用，成员必须来自当前企业。
+func (a *mirrorActors) loadPeople(ctx context.Context, tx *ent.Tx, g *mirrorGroup, ids []int64) error {
+	rows, err := tx.HcmPersonBinding.Query().Where(hcmpersonbinding.IDIn(ids...), hcmpersonbinding.EndedAtIsNil(), hcmpersonbinding.BoundAtLTE(g.now)).All(ctx)
+	if err != nil {
+		return err
+	}
+	var users []uint32
+	for _, row := range rows {
+		a.bindings[row.ID] = row
+		users = append(users, uint32(row.UserID))
+	}
+	// 同一账号的不同成员不得互借受理键。
+	members, err := tx.Membership.Query().Where(membership.TenantID(uint32(g.tenant())), membership.UserIDIn(users...)).Select(membership.FieldUserID).All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, m := range members {
+		a.users[int64(m.ID)] = int64(*m.UserID)
+	}
+	a.aliases, err = personnelAliases(ctx, tx, g.tenant())
+	return err
+}
+
+// matches 对齐人事命令的实际账号、成员、绑定代次，受托时还原当次双方。
+func (a *mirrorActors) matches(cmd *ent.HcmCommand, actor MirrorAuthority) bool {
+	b := a.bindings[actor.Binding]
+	if b == nil || a.users[actor.Member] != b.UserID || PolicyPerson(b.PersonKey, a.aliases) != actor.Actor {
+		return false
+	}
+	key := fmt.Sprintf("u:%d:m:%d:b:%d", b.UserID, actor.Member, b.ID)
+	if actor.Principal == "" {
+		return cmd.ActorKey == key
+	}
+	// 只用后缀定位原件，最终按库内事实重建完整键，拒绝残缺或多余内容。
+	var id int64
+	if _, err := fmt.Sscanf(cmd.ActorKey, key+":d:%d", &id); err != nil {
+		return false
+	}
+	d := a.proxies[id]
+	if d == nil || d.BookID != *cmd.BookID || d.DelegateMemberID != actor.Member || d.DelegateBindingID != b.ID {
+		return false
+	}
+	p := a.bindings[d.PrincipalBindingID]
+	return p != nil && a.users[d.PrincipalMemberID] == p.UserID && PolicyPerson(p.PersonKey, a.aliases) == actor.Principal &&
+		cmd.ActorKey == fmt.Sprintf("%s:d:%d:p:%d", key, d.ID, p.ID)
 }
 
 // tenant 返回已验证的同组企业。

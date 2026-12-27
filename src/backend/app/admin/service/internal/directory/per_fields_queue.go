@@ -22,6 +22,7 @@ type fieldQueue struct {
 	pool       []*ent.HcmPerTaskPool         // 任务或核对的当前候选
 	tickets    map[int64]*approvalTicket     // 池化任务和待提交登记对应的真实原单
 	ready      map[int64]bool                // 真实原单当前满足办理前提并已选定规则
+	targets    map[int64]string              // 当前修订实际接收雇主
 }
 
 // recount 即便两个预览总数相同也要检查原单、候选和授权的代次。
@@ -36,15 +37,28 @@ func (p *fieldPlan) recount() (string, error) {
 	if err = x.loadQueue(); err != nil {
 		return "", err
 	}
-	// 池化任务和待提交登记另取真实原单的办理来源。
-	if err = x.loadTickets(); err != nil {
+	if err = x.counterpartFields(rows); err != nil {
 		return "", err
 	}
-	var proofs []string
+	return x.bookProofs(rows)
+}
+
+// bookProofs 按已锁定的业务账套分批重算，办理人和门店均不得借用另一账套的授权。
+func (x *fieldQueue) bookProofs(rows []*ent.HcmPerDocket) (string, error) {
+	batches := map[int64][]*ent.HcmPerDocket{}
 	for _, row := range rows {
-		if proof := x.count(row); proof != "" {
-			proofs = append(proofs, proof)
+		if !docketFinished(row, x.roots[row.CaseID], x.docketRefs.versions[row.RevisionID], x.actions[row.RevisionID]) {
+			batches[row.BookID] = append(batches[row.BookID], row)
 		}
+	}
+	// 每个授权目录复用整批原单、修订及任务。账套按主键排序，确保凭证可重算。
+	var proofs []string
+	for _, book := range slices.Sorted(maps.Keys(batches)) {
+		proof, err := x.bookProof(book, batches[book])
+		if err != nil {
+			return "", err
+		}
+		proofs = append(proofs, proof)
 	}
 	return orgDigest(proofs, x.tasks, x.reviews, x.pool), nil
 }
@@ -55,27 +69,25 @@ func (x *fieldQueue) openDockets() ([]*ent.HcmPerDocket, error) {
 	for _, id := range x.preview.Affected {
 		orgs = append(orgs, int64(id))
 	}
-	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(x.tenant), d.CompanyKey(x.company),
-		d.Or(d.OrgIDIn(orgs...), d.OtherOrgIDIn(orgs...))).Order(ent.Asc(d.FieldID)).
-		Select(d.FieldID, d.FieldBookID, d.FieldTenantID, d.FieldVersion, d.FieldCaseID, d.FieldRevisionID, d.FieldStage, d.FieldFillMode, d.FieldSubjectKey,
+	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(x.tenant),
+		d.Or(d.And(d.CompanyKey(x.company), d.OrgIDIn(orgs...)), d.OtherOrgIDIn(orgs...))).Order(ent.Asc(d.FieldID)).
+		Select(d.FieldCompanyKey, d.FieldKind,
+			d.FieldID, d.FieldBookID, d.FieldTenantID, d.FieldVersion, d.FieldCaseID, d.FieldRevisionID, d.FieldStage, d.FieldFillMode, d.FieldSubjectKey,
 			d.FieldOwnerMember, d.FieldOwnerBindingID, d.FieldOrgID, d.FieldOtherOrgID, d.FieldAllowedFields, d.FieldEffectiveOn, d.FieldBasisDigest).All(x.ctx)
-	if err != nil {
+	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
 	// 按原单收集关联编号，不为每个登记分别查任务。
 	for _, row := range rows {
+		x.withSides = x.withSides || row.OtherOrgID != nil
 		x.cases = append(x.cases, row.CaseID)
 		x.revisions = append(x.revisions, row.RevisionID)
 	}
-	x.rows = rows
-	return rows, nil
+	return x.affectedDockets(rows)
 }
 
 // loadQueue 严格按原单、任务、核对、池、执行顺序批量读取。
 func (x *fieldQueue) loadQueue() error {
-	if err := x.lockCases(x.ctx); err != nil {
-		return err
-	}
 	tasks, err := x.Tx.HcmTask.Query().Where(t.TenantID(x.tenant), t.RevisionIDIn(x.revisions...), t.StateIn("OPEN", "BLOCKED")).
 		Order(ent.Asc(t.FieldID)).ForShare().Select(t.FieldID, t.FieldBookID, t.FieldRevisionID, t.FieldGeneration, t.FieldNodeCode, t.FieldAssigneeMemberID, t.FieldAssigneeBindingID, t.FieldPoolMode, t.FieldVersion).All(x.ctx)
 	if err != nil {
@@ -117,12 +129,9 @@ func (x *fieldQueue) loadReviews(tasks []int64) error {
 // count 每张未结单只统计一次，每个待办步骤至少有一个有完整权限的自然人。
 func (x *fieldQueue) count(row *ent.HcmPerDocket) string {
 	rev, root := x.docketRefs.versions[row.RevisionID], x.roots[row.CaseID]
-	if docketFinished(row, root, rev, x.actions[row.RevisionID]) {
-		return ""
-	}
 	x.preview.InProgress++
 	people := map[string]bool{}
-	valid := row.BookID == x.Actor.BookID && rev != nil && root != nil && rev.CaseID == row.CaseID && rev.RevisionNo == root.CurrentNo
+	valid := row.BookID == x.primary[uint32(row.OrgID)] && docketRevisionMatches(row, root, rev)
 	if !valid || !x.candidates(row, people) {
 		x.preview.Blocked++
 	}

@@ -23,7 +23,11 @@ func PolicyDependencies(ctx context.Context, tx *ent.Tx, tenant int64) func(pers
 		}
 		switch q.Subtype {
 		case "ENABLE", "POST", "CAPACITY", "LOCK", "PAYROLL", "DUTY":
-			x := personnelImpact{tx: tx, tenant: tenant, units: q.Units, position: q.Position}
+			// 缺失签发范围不能当成没有与政策相交的办理。
+			if q.Company == "" || len(q.Books) == 0 || q.Until != nil && !q.From.Before(*q.Until) {
+				return ErrConflict
+			}
+			x := personnelImpact{tx: tx, tenant: tenant, units: q.Units, position: q.Position, policy: &q}
 			if !x.docketsClear(ctx) {
 				return ErrConflict
 			}

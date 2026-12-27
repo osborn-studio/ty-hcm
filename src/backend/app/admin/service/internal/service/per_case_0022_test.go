@@ -160,7 +160,7 @@ func TestPER0022HR(t *testing.T) {
 	svc := NewRecognitionService(repo, LocalRecognition{Version: "synthetic"})
 	j := job22()
 	j.Engine = "untrusted"
-	d := per.PhotoReview{Choice: "PASS", Checked: true}
+	d := per.PhotoReview{RequestKey: "review-22", Choice: "PASS", Checked: true}
 	got, err := svc.Review(t.Context(), j, d)
 	if err != nil || got.Choice != "PASS" || repo.reads != 0 {
 		t.Fatal("停用时人工核实受阻")

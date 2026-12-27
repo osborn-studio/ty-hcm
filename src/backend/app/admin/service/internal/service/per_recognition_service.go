@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 )
@@ -181,6 +182,9 @@ func (s *RecognitionService) Review(ctx context.Context, j per.PhotoRequest, d p
 	c, err := s.repo.Review(ctx, j, d)
 	if err != nil {
 		_ = perlog.Record(ctx, "REFUSED", errRecognition)
+		if errors.Is(err, flow.ErrConflict) {
+			return per.PhotoConclusion{}, flow.ErrConflict
+		}
 		return per.PhotoConclusion{}, errRecognition
 	}
 	if perlog.Record(ctx, "OK", nil) != nil {

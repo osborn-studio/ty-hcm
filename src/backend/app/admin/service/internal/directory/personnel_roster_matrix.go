@@ -140,6 +140,10 @@ func (p rosterPermit) limitFields(company string, v perstore.FieldVersion) roste
 			p.Fields[key] = uses
 		}
 	}
+	// 历史工资需同一份现薪授权。缺项只剔除该列，不连带隐藏其他已获权的名册列。
+	if p.Action == "storeView" && p.mode("salary") != "read" {
+		delete(p.Fields, "history.salary")
+	}
 	return p
 }
 

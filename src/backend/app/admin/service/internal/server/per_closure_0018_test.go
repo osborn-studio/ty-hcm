@@ -175,7 +175,7 @@ func TestPER0018ImportReplay(t *testing.T) {
 
 // TestPER0018NewPool 新登记的单据仍按真实候选池办理，旧入口开关不影响新的授权。
 func TestPER0018NewPool(t *testing.T) {
-	a, draft, _ := docketTerms14(t)
+	a, draft := approvedTerms11(t)
 	cutover18(t, a.approvalEnv)
 	q := approvalAction(draft, "SUBMIT")
 	out := approvalConfirm(t, a.reader, q)

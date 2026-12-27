@@ -15,20 +15,29 @@ import (
 
 // PolicyImpact 只把实际作用域传给本次事务中的待办复核，不传任意查询文本。
 type PolicyImpact struct {
-	Subtype  string    // 子类
-	Units    []int64   // 整体适用组织
-	Position string    // 岗位或编制的稳定键
-	From     time.Time // 变更起日
+	Subtype  string     // 子类
+	Company  string     // 签发的业务公司
+	Employer string     // 名册或启用政策明示的实际雇主
+	Books    []int64    // 适用业务账套
+	Units    []int64    // 整体适用组织
+	Position string     // 岗位或编制的稳定键
+	Quota    string     // 按企业保护的实际额度键
+	From     time.Time  // 变更起日
+	Until    *time.Time // 首个不适用日，空为开放末段
 }
 
 // impact 关联名册的调整只检查相应岗位。
 func (s policySpec) impact(x *policyDesk) PolicyImpact {
-	v := PolicyImpact{Subtype: s.Subtype, Units: slices.Clone(s.Units), From: x.next.ValidFrom}
+	v := PolicyImpact{Subtype: s.Subtype, Company: s.Company, Books: slices.Clone(s.Books),
+		Units: slices.Clone(s.Units), From: x.next.ValidFrom, Until: x.next.ValidUntil}
+	if s.enable != nil {
+		v.Employer = s.enable.Employer
+	}
 	if s.post != nil {
-		v.Position = s.post.Position
+		v.Position, v.Quota, v.Employer = s.post.Position, s.post.Quota, s.post.Employer
 	}
 	if s.capacity != nil {
-		v.Position = s.capacity.Position
+		v.Position, v.Quota = s.capacity.Position, s.capacity.Quota
 	}
 	return v
 }
