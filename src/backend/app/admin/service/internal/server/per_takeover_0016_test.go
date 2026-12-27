@@ -402,6 +402,8 @@ func TestPER0016ReopenedNames(t *testing.T) {
 				back["reason"], actor = "修正工号", a.officer
 			}
 			fresh := approvalConfirm(t, actor, back)
+			// 已改名者只留旧证据，换版后新增的同名者补入本次两人组。
+			a.nameCandidate(t, "P0010")
 			a.revokeEntry0016(t)
 			take := approvalAction(fresh, "TAKEOVER")
 			take["reason"], take["takeoverMemberId"] = a.in["reason"], a.in["takeoverMemberId"]

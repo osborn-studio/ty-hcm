@@ -44,11 +44,18 @@ func (s *Takeover) ReadNames(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	rows, err := tx.HcmPerReview.Query().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.RevisionIDIn(ids...),
-		r.Kind("NAME")).Order(ent.Asc(r.FieldID)).All(ctx)
+		r.Kind("NAME")).Order(ent.Asc(r.FieldCandidateID, r.FieldID)).All(ctx)
 	if err != nil {
 		return err
 	}
-	return s.nameGroup(rows)
+	// 当前有效行和最新候选都按人员编号排序，不能用任务创建顺序比对。
+	if err = s.nameGroup(rows); err != nil {
+		return err
+	}
+	if len(s.Names) == 0 && (len(rows) != 0 || d.MatchEpoch > 1) {
+		return s.emptyNames(ctx, tx, ids)
+	}
+	return nil
 }
 
 // nameGroup 已失效的核对人仍须回避，只有同一有效组的候选可重派或核验。
@@ -69,10 +76,6 @@ func (s *Takeover) nameGroup(rows []*ent.HcmPerReview) error {
 		}
 		s.Names = append(s.Names, row)
 	}
-	// 有过同名组却找不到现行依据时不能按无候选放行。
-	if len(s.Names) == 0 && (len(rows) != 0 || s.Docket.MatchEpoch > 1) {
-		return flow.ErrConflict
-	}
 	return nil
 }
 
@@ -83,20 +86,25 @@ func (s *Takeover) refreshNames(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCom
 		ids = append(ids, row.ID)
 	}
 	if len(ids) == 0 {
+		if s.delta.recheckNames && s.fresh != nil {
+			return s.recreate(ctx, tx, cmd)
+		}
 		return nil
 	}
+	if err := s.closeNamePool(ctx, tx, ids); err != nil || !s.delta.recheckNames {
+		return err
+	}
+	return s.invalidateNames(ctx, tx, cmd, ids)
+}
+
+// closeNamePool 在旧代失效和新代派发之前撤销冲突来源。
+func (s *Takeover) closeNamePool(ctx context.Context, tx *ent.Tx, ids []int64) error {
 	q := tx.HcmPerTaskPool.Update().Where(p.TenantID(s.Docket.TenantID), p.ReviewIDIn(ids...), p.ClosedAtIsNil())
 	// 未实际核过同名时，仅撤双方冲突来源，其他来源保持原代次。
 	if !s.delta.recheckNames {
 		q.Where(p.Or(p.ActorKeyIn(s.Owner.PersonKey, s.Next.PersonKey), p.PrincipalKeyIn(s.Owner.PersonKey, s.Next.PersonKey)))
 	}
-	if _, err := q.SetClosedAt(s.At).SetUpdatedAt(s.At).AddVersion(1).Save(ctx); err != nil {
-		return err
-	}
-	if !s.delta.recheckNames {
-		return nil
-	}
-	return s.invalidateNames(ctx, tx, cmd, ids)
+	return q.SetClosedAt(s.At).SetUpdatedAt(s.At).AddVersion(1).Exec(ctx)
 }
 
 // invalidateNames 全组有效代必须与预览相同。
@@ -112,14 +120,40 @@ func (s *Takeover) invalidateNames(ctx context.Context, tx *ent.Tx, cmd *ent.Hcm
 	return s.recreate(ctx, tx, cmd)
 }
 
-// recreate 核对人不够时只挂起本组，不设默认处理人。
+// recreate 旧记录只用于失效和回避。换版后的空组不派空任务。
 func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand) error {
+	if s.fresh != nil {
+		if err := s.saveNameSet(ctx, tx, cmd); err != nil || len(s.fresh.Members) == 0 {
+			return err
+		}
+	}
 	state := "PENDING"
 	if len(s.Reviewers) == 0 {
 		state = "BLOCKED"
 	}
-	// 换代后保留候选对象，为每条核对记录绑定接手人。
+	// 核对人不够时只挂起本组，不设默认处理人。
+	rows, err := tx.HcmPerReview.CreateBulk(s.nameCreates(tx, cmd, state)...).Save(ctx)
+	if err != nil || state == "BLOCKED" {
+		return err
+	}
+	return s.issuePool(ctx, tx, rows)
+}
+
+// nameCreates 新稿按最新原件派发，原修订仍使用该修订的有效组。
+func (s *Takeover) nameCreates(tx *ent.Tx, cmd *ent.HcmCommand, state string) []*ent.HcmPerReviewCreate {
 	var updates []*ent.HcmPerReviewCreate
+	d := s.Docket
+	if s.fresh != nil {
+		for _, m := range s.fresh.Members {
+			u := tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
+				SetMemberID(int64(s.Next.MemberID)).SetBindingID(s.Next.BindingID).SetActorKey(s.Next.PersonKey).SetCommandID(cmd.ID).
+				SetKind("NAME").SetObjectKey(m.Number).SetCandidateID(m.ID).SetMatchEpoch(d.MatchEpoch + 1).
+				SetGeneration(int32(d.MatchEpoch + 1)).SetSetDigest(s.NameBasis).SetBasisDigest(s.Basis).SetState(state)
+			updates = append(updates, u)
+		}
+		return updates
+	}
+	// 未换稿时沿用原代的候选和照片状态。
 	for _, v := range s.Names {
 		u := tx.HcmPerReview.Create().SetTenantID(v.TenantID).SetBookID(v.BookID).SetRevisionID(s.Docket.RevisionID).
 			SetMemberID(int64(s.Next.MemberID)).SetBindingID(s.Next.BindingID).SetActorKey(s.Next.PersonKey).SetCommandID(cmd.ID).
@@ -127,12 +161,7 @@ func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand
 			SetGeneration(v.Generation + 1).SetSetDigest(s.Basis).SetBasisDigest(s.Basis).SetState(state).SetNillablePhotoState(v.PhotoState)
 		updates = append(updates, u)
 	}
-	// 没有合格核对人只登记受阻，不能下发待办。
-	rows, err := tx.HcmPerReview.CreateBulk(updates...).Save(ctx)
-	if err != nil || state == "BLOCKED" {
-		return err
-	}
-	return s.issuePool(ctx, tx, rows)
+	return updates
 }
 
 // issuePool 先在内存为整组生成来源，再一次写入，任何一行失败整笔回滚。

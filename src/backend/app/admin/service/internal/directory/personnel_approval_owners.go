@@ -189,9 +189,15 @@ func (t *approvalTicket) submitDocket() error {
 // namesReady 核对当前代次每个候选，缺结论或结论未决均停止。
 func (t *approvalTicket) namesReady() error {
 	row := t.owners.docket
-	op := perstore.Takeover{Docket: row}
+	op := perstore.Takeover{Docket: row, Aliases: t.aliases}
 	if err := op.ReadNames(t.ctx, t.Tx); err != nil {
 		return err
+	}
+	// 换版接手后不能沿用已变化的候选全集，包括先前已核实无人。
+	if t.row.FormKey == "entry" && t.row.PreviousID != nil && row.OwnerEpoch > 1 {
+		if _, err := t.latestNames(&op); err != nil {
+			return err
+		}
 	}
 	for _, r := range op.Names {
 		if r.State != "COMPLETED" || valueOf(r.Verdict) != "DISTINCT" || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
