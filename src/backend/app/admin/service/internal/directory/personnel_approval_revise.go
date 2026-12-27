@@ -62,6 +62,10 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		return err
 	}
 	if len(rows) == 0 {
+		// 正式发单的受控资料随新表单换版，旧原件的文件引用只服务历史代录稿。
+		if t.body.Issued != nil {
+			return nil
+		}
 		return checkEmptyMaterials(old.FormKey)
 	}
 	builders := make([]*ent.HcmFileRefCreate, 0, len(rows))

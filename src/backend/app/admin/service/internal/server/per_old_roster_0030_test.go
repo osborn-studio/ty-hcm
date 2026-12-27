@@ -24,7 +24,7 @@ import (
 
 // rosterCommand0030 经办和核准各有一次独立的真实账号操作。
 func rosterCommand0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, actor string) (int64, int64, int64) {
-	binding := tx.HcmPersonBinding.Query().Where(b.PersonKey(actor), b.EndedAtIsNil()).OnlyX(ctx)
+	binding := tx.HcmPersonBinding.Query().Where(b.PersonKey(actor), b.EndedAtIsNil()).Order(ent.Asc(b.FieldID)).FirstX(ctx)
 	member := tx.Membership.Query().Where(m.UserID(uint32(binding.UserID))).OnlyIDX(ctx)
 	raw, err := json.Marshal(q)
 	if err != nil {

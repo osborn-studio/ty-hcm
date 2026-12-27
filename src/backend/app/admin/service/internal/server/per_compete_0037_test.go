@@ -9,6 +9,7 @@ import (
 	n "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -83,12 +84,14 @@ func (v *intake0035) rejectVacancy0037(t *testing.T) {
 	}
 }
 
-// TestPER0037DifferentApplicants 两名员工同时送审，失败的一方保留原核验并可在胜方撤回后直接送审。
+// TestPER0037DifferentApplicants 两名正式申请同时送审，败方保留原核验并可在胜方撤回后直接送审。
 func TestPER0037DifferentApplicants(t *testing.T) {
-	first := vacancy0037(t, 1)
-	second := first.otherIntake0035(t)
-	first.fillReviewed0037(t, false)
-	second.fillReviewed0037(t, true)
+	limit := int64(2)
+	x := startFormalWith0037(t, formalOptions0037{Limit: &limit})
+	first := x.fillFormal0037(t, formalApplicant0037{})
+	x2 := *x
+	x2.people = 1
+	second := x2.fillFormal0037(t, formalApplicant0037{})
 	a, b := first.reviewSet0037(t), second.reviewSet0037(t)
 	one := pendingAction(t, first.reader, approvalAction(first.draft, "SUBMIT"))
 	two := pendingAction(t, second.reader, approvalAction(second.draft, "SUBMIT"))
@@ -130,7 +133,7 @@ func (v *intake0035) onlySeat0037(t *testing.T) {
 	db, ctx := v.db.Client, v.ctx
 	held := db.HcmPerSeat.Query().Where(s.State("HELD")).OnlyX(ctx)
 	number := db.HcmPerNumberHold.Query().Where(n.EndedAtIsNil()).OnlyX(ctx)
-	if held.RevisionID != v.d.RevisionID || number.RevisionID != v.d.RevisionID || number.State != "RESERVED" || db.HcmPerStaffOwner.Query().ExistX(ctx) {
+	if held.RevisionID != v.d.RevisionID || number.RevisionID != v.d.RevisionID || number.State != "RESERVED" || db.HcmPerStaffOwner.Query().Where(o.RevisionID(v.d.RevisionID)).ExistX(ctx) {
 		t.Fatal("非受理员工占用或提前发号")
 	}
 }

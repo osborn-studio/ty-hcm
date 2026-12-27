@@ -12,9 +12,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	seat "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -83,42 +83,25 @@ func (a *approvalEnv) issueLabor0037(t *testing.T, day time.Time, draft object) 
 	return v
 }
 
-// TestPER0037LaborExemption 零编制下劳务免占仍须留号、逐项核验、审批并亲验。
+// TestPER0037LaborExemption 零编制下正式免占发单仍须留号、核验、审批并亲验。
 func TestPER0037LaborExemption(t *testing.T) {
-	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
-	a := approvalChecker(t, entryAt(t, personnelFixture(t, laborCatalog0037), "4001", "upload", "withdraw", "verify"))
-	installSeat0032(t, a.fixture)
-	spec := onboardFixture(t, a)
-	day, err := time.Parse(time.DateOnly, time.Now().UTC().Format(time.DateOnly))
-	ensure(t, err)
-	draft := a.laborDraft0037(t, day.Format(time.DateOnly))
-	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
-	v := a.issueLabor0037(t, day, draft)
-	ensure(t, v.capture0035(v.form0035(t)))
-	out := v.submitted0037(t)
+	limit := int64(1)
+	x := startFormalWith0037(t, formalOptions0037{Limit: &limit})
+	v := x.fillFormal0037(t, formalApplicant0037{Relation: "LABOR", Exempt: true, Reason: reason0037})
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	db, ctx := v.db.Client, v.ctx
 	// 零席不等于零号，核看与批准也不能跳步。
-	if v.db.Client.HcmPerSeat.Query().ExistX(v.ctx) || v.db.Client.HcmPerNumberHold.Query().OnlyX(v.ctx).State != "RESERVED" {
+	if db.HcmPerSeat.Query().Where(seat.RevisionID(v.d.RevisionID)).ExistX(ctx) || db.HcmPerNumberHold.Query().OnlyX(ctx).State != "RESERVED" {
 		t.Fatal("免占仍预留编制或漏留工号")
 	}
-	v.view(t, v.checker, out)
-	v.applyLabor0037(t, spec, approvalConfirm(t, v.checker, approvalAction(out, "APPROVE")))
-}
-
-// applyLabor0037 只持审批终审结果不能省去报到和核实。
-func (v *intake0035) applyLabor0037(t *testing.T, spec, ap object) {
-	t.Helper()
-	db, ctx := v.db.Client, v.ctx
-	r := db.HcmRevision.GetX(ctx, v.d.RevisionID)
-	spec["arrivalDate"], spec["segmentNo"], spec["revisionId"], spec["relation"] = r.BusinessDate.Format(time.DateOnly), v.draft["segmentNo"], fmt.Sprint(r.ID), "LABOR"
-	v.policy(t, "APPROVAL", "entry-"+spec["segmentNo"].(string), spec)
-	maker := db.HcmDirectGrant.Query().Where(hcmdirectgrant.MembershipID(r.OwnerMemberID), hcmdirectgrant.ItemID("per.entry")).OnlyX(ctx)
-	perDirect(t, v.fixture, float64(maker.UserID), "execute")
-	(&takeoverSample{approvalEnv: v.approvalEnv, before: r}).confirmArrival(t)
-	out := approvalConfirm(t, v.reader, entryAction(ap, "DISPATCH"))
-	if out["execution"] != "APPLIED" || db.HcmPerSeat.Query().ExistX(ctx) || db.HcmPerNumberHold.Query().OnlyX(ctx).State != "USED" {
-		t.Fatal("免占到岗未按批准办理", out["execution"], out["issue"])
+	v.view(t, x.checker, sent)
+	ap := approvalConfirm(t, x.checker, approvalAction(sent, "APPROVE"))
+	x.arrive0037(t, v, ap)
+	if db.HcmPerSeat.Query().Where(seat.RevisionID(v.d.RevisionID)).ExistX(ctx) || db.HcmPerNumberHold.Query().OnlyX(ctx).State != "USED" {
+		t.Fatal("免占到岗未按批准办理")
 	}
-	v.basisLabor0037(t, r)
+	rev := db.HcmRevision.GetX(ctx, v.d.RevisionID)
+	v.basisLabor0037(t, rev)
 }
 
 // basisLabor0037 第七批回查要求受控原因属于实际本人、主岗和原核准依据。

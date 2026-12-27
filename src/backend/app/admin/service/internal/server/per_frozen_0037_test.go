@@ -55,13 +55,13 @@ func (a *approvalEnv) rejectedApproval0037(t *testing.T, sent object, company st
 	}
 }
 
-// TestPER0037FreezeApproval 真实填写、核验和查看原件后补录撞号，不得批准入职。
+// TestPER0037FreezeApproval 正式发单填写核实后补录撞号，不得批准入职。
 func TestPER0037FreezeApproval(t *testing.T) {
-	v := start0035(t)
-	ensure(t, v.capture0035(v.form0035(t)))
-	sent := v.submitted0037(t)
-	v.view(t, v.checker, sent)
-	v.rejectedApproval0037(t, sent, "co1")
+	x := startFormal0037(t)
+	v := x.fillFormal0037(t, formalApplicant0037{})
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, x.checker, sent)
+	x.rejectedApproval0037(t, sent, "co1")
 }
 
 // TestPER0037FreezeReceive 核对接收公司的号段，不能根据转出公司预览继续调入。

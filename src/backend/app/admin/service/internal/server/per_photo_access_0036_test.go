@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"bytes"
+	"crypto/rand"
 	"go-wind-admin/app/admin/service/internal/data"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -31,7 +32,7 @@ func TestPER0036ForeignCard(t *testing.T) {
 	ensure(t, v.capture0035(v.form0035(t)))
 	db, ctx := v.db.Client, v.ctx
 	input := bytes.Clone(v.d.Form)
-	decision := per.PhotoReview{Choice: "PASS", Checked: true, Reason: "已核原件"}
+	decision := per.PhotoReview{RequestKey: "foreign-id-" + rand.Text(), Choice: "PASS", Checked: true, Reason: "已核原件"}
 	if v.review0036(t, v.checker, per.IDNumber, decision) == nil || v.review0036(t, v.checker, per.CardNumber, decision) == nil {
 		t.Fatal("审批人借核看资格核实证件或卡号")
 	}
@@ -40,6 +41,7 @@ func TestPER0036ForeignCard(t *testing.T) {
 		t.Fatal("越权或他人卡写入通过结论")
 	}
 	// 经办核实为他人卡后只能提出退回，有权者也不可替换照片或原值。
+	decision.RequestKey = "foreign-card-" + rand.Text()
 	decision.Choice, decision.Reason = "RETURN", "已与本人核对，确属他人卡"
 	ensure(t, v.review0036(t, v.reader, per.CardHolder, decision))
 	row := db.HcmPerReview.Query().Where(r.RevisionID(v.d.RevisionID)).OnlyX(ctx)
