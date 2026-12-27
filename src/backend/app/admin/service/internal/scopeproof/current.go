@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	// 统一处理切换期间权限已失效的读取。
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
@@ -118,7 +119,7 @@ func (s *reader) scopeRows(books ...int64) ([]*ent.HcmMemberScope, error) {
 	for id := range s.assignments {
 		ids = append(ids, id)
 	}
-	return s.db.HcmMemberScope.Query().Where(hcmmemberscope.TenantID(int64(s.k.TenantID)),
+	return s.db.HcmMemberScope.Query().Where(grantbasis.Allowed(grantbasis.Scope, s.k.At), hcmmemberscope.TenantID(int64(s.k.TenantID)),
 		hcmmemberscope.BookIDIn(books...), hcmmemberscope.AssignmentIDIn(ids...), hcmmemberscope.ValidFromLTE(s.k.At),
 		hcmmemberscope.ValidUntilGT(s.k.At), hcmmemberscope.Or(hcmmemberscope.RevokedAtIsNil(), hcmmemberscope.RevokedAtGT(s.k.At))).All(s.ctx)
 }

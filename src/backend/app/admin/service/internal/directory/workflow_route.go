@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdelegation"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // sources 同批读已批准委托，不允许客户端指定代理或延长期限。
@@ -18,7 +19,7 @@ func (x *workSession) sources() error {
 	}
 	a := x.Actor
 	// 只读本企业、本账套且当前时刻仍有效的委托。
-	rows, err := x.Tx.HcmDelegation.Query().Where(hcmdelegation.TenantID(int64(a.TenantID)), hcmdelegation.BookID(a.BookID),
+	rows, err := x.Tx.HcmDelegation.Query().Where(grantbasis.Allowed(grantbasis.Delegation, x.Now), hcmdelegation.TenantID(int64(a.TenantID)), hcmdelegation.BookID(a.BookID),
 		hcmdelegation.ValidFromLTE(x.Now), hcmdelegation.ValidUntilGT(x.Now), hcmdelegation.Or(hcmdelegation.RevokedAtIsNil(), hcmdelegation.RevokedAtGT(x.Now))).All(x.ctx)
 	if err != nil {
 		return err

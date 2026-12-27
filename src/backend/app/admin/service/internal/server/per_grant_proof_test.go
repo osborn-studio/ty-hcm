@@ -81,3 +81,35 @@ func TestPERGrantBadProof(t *testing.T) {
 	require.Equal(t, n, f.db.Client.HcmCommand.Query().CountX(ctx))
 	require.Zero(t, f.db.Client.HcmPerAccessLink.Query().CountX(ctx))
 }
+
+// TestPERGrantNewAccount 批量开户的预览和确认会取到不同自增编号，审批按核准人员和实际请求匹配。
+func TestPERGrantNewAccount(t *testing.T) {
+	f := templateFixture(t)
+	role := enterpriseMemberRole(t, f)
+	in := editorInput(t, f)
+	item := editorAllocation(role, "a")
+	in["allocations"] = []object{item}
+	raw, err := json.Marshal(item)
+	require.NoError(t, err)
+	q := &api.AllocationInput{}
+	require.NoError(t, protojson.Unmarshal(raw, q))
+	// 内层请求键和理由继承原编辑单，审批时尚无自增账号号。
+	q.RequestKey = in["directory"].(object)["requestKey"].(string)
+	q.Reason = in["reason"].(string)
+	_, err = fmt.Sscan(fmt.Sprint(in["guardVersion"]), &q.GuardVersion)
+	require.NoError(t, err)
+	a := grantApproval(t, f, "m1", q)
+	a["kind"] = "ASSIGNMENT"
+	grantDocument(t, a)
+	checkNewSource(t, f, in)
+}
+
+// checkNewSource 只有实际确认的那次分配对应一份独立批准。
+func checkNewSource(t *testing.T, f *fixture, in object) {
+	t.Helper()
+	f.call(t, editorPath+"/preview", in, 200)
+	f.call(t, editorPath+"/apply", in, 200)
+	b := f.db.Client.HcmPerGrantBasis.Query().Where(hcmpergrantbasis.SourceKey("ASSIGNMENT")).OnlyX(viewer.NewSystemViewerContext(t.Context()))
+	require.Equal(t, "INDEPENDENT", b.State)
+	require.Equal(t, "approval-37", b.ProofRef)
+}

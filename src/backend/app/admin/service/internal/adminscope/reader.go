@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // chain 是一条落在同一启用账套上的完整允许证据及其实际最早结束时刻。
@@ -111,7 +112,7 @@ func bindingID(b *ent.HcmPersonBinding) int64 { return b.ID }
 
 // loadAssignments 只取本企业、本成员以当前角色且与当前人员关联相符的分配。
 func (r *reader) loadAssignments(ctx context.Context) (bool, error) {
-	q := r.db.HcmAssignment.Query().Where(hcmassignment.TenantIDEQ(int64(r.subject.TenantID)),
+	q := r.db.HcmAssignment.Query().Where(grantbasis.Allowed(grantbasis.Assignment, r.at), hcmassignment.TenantIDEQ(int64(r.subject.TenantID)),
 		hcmassignment.MembershipIDEQ(int64(r.subject.MembershipID)), hcmassignment.RoleIDEQ(int64(r.subject.RoleID)))
 	var err error
 	// 只保留固定到当前人员关联且时段有效的分配。
