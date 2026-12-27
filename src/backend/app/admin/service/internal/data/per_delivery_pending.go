@@ -131,7 +131,7 @@ func firstPending(rows []*ent.HcmPerEvidence) *ent.HcmPerEvidence {
 // saveInOrder 已核准新差额仅能依次处理原待核件，前件仍按当前实际版重验。
 func (b followupBatch) saveInOrder(ctx context.Context, tx *ent.Tx) ([]int64, error) {
 	q := b.request
-	if q.Change == nil || len(b.fresh) == 0 {
+	if q.Change == nil || len(b.fresh) == 0 || b.fresh[0].prior == nil {
 		return b.save(ctx, tx)
 	}
 	pending, err := pendingForDay(ctx, tx, b.fresh[0].prior)

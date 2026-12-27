@@ -26,13 +26,20 @@ type FollowupChange struct {
 
 // valid 不允许将本次核准说明当成下游差额。
 func (c FollowupChange) valid(q FollowupRequest) bool {
-	if c.Prior < 1 || c.Edition < 1 || c.Version < 1 || !validFollowupKey(c.Key) {
+	daily := c.Prior > 0 && c.Edition > 0 && c.Version > 0
+	if !validFollowupKey(c.Key) || !daily && !c.startsMonth(q) {
 		return false
 	}
 	if q.Target == "" {
 		return c.Difference == ""
 	}
 	return c.Difference != q.Proof && perstore.FollowupRef(c.Difference)
+}
+
+// startsMonth 首次补差只有原月单发，不能伪造日版前件。
+func (c FollowupChange) startsMonth(q FollowupRequest) bool {
+	return q.Source.Kind == "PAID" && c.PaidBasis > 0 && len(q.Legacy) > 0 &&
+		c.Prior == 0 && c.Edition == 0 && c.Version == 0
 }
 
 // followupLedger 每份来源按日取全部版本，先核账套和归属再比较前件。
