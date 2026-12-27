@@ -55,6 +55,8 @@ func (a *formalExit52) grant52(t *testing.T, id any, act string) {
 	q["itemId"] = "per." + act
 	q["until"] = time.Now().UTC().AddDate(0, 0, 10).Format(time.RFC3339)
 	q["dateTo"] = a.last.AddDate(0, 0, 8).Format(time.DateOnly)
+	// 正式企业清点后新授权必须有受控批准件，不能只凭经办人自填来源。
+	grantDocument(t, directApproval(t, a.reader, q))
 	directCommit(t, a.fixture, q)
 }
 
