@@ -32,6 +32,11 @@ func (t *entryExecution) verifiedReceipt(v exitVerification) (*api.PersonnelAppr
 	if err != nil {
 		return nil, ErrConflict
 	}
+	t.exitDate = last.AddDate(0, 0, 1).Format(time.DateOnly)
+	if !t.replacementPermit(workActor(t.me), "VERIFY_EXIT_REPLACEMENT") {
+		return nil, ErrForbidden
+	}
+	// 按当时的执行状态投影，不附带后续生效结果。
 	saved := *t.execution
 	saved.State, saved.Version, saved.IssueCode = v.State, v.Version, &v.Issue
 	raw := *t.ticket
@@ -56,6 +61,11 @@ func (t *entryExecution) repeatReplacement(c *ent.HcmCommand) (*api.PersonnelApp
 	child := &approvalTicket{ticket: &ticket{workSession: t.workSession, row: row}}
 	if !child.decode() || child.Value.Owner != workActor(t.me) || child.body.Replacement == nil || child.body.Replacement.Revision != t.row.ID {
 		return nil, ErrConflict
+	}
+	// 新提交时的首个不在册日由本次修订独立冻结。
+	t.exitDate = child.body.Data.GetArrivalDate()
+	if !t.replacementPermit(workActor(t.me), "EXIT_REPLACE") {
+		return nil, ErrForbidden
 	}
 	return child.sentReplacement(c)
 }

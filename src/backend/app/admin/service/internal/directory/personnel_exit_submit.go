@@ -11,7 +11,7 @@ import (
 
 // requestReplacement 预览只读。核实证据、失权依据、经办身份及审批规则任一过期都不能提交。
 func (t *entryExecution) requestReplacement(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	v, err := t.replacementBasis(0)
+	v, err := t.replacementBasis(0, q.Action)
 	if err != nil {
 		return nil, err
 	}

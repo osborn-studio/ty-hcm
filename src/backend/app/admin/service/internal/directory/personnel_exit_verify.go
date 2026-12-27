@@ -37,7 +37,7 @@ func (w Workflow) exitReplacementAction(ctx context.Context, id int64, q *api.Pe
 	return out, err
 }
 
-// replacementPermit 独立动作在原门店、原工作日期和执行节点验权，不能继承离职或终止权限。
+// replacementPermit 独立动作在原门店、实际生效日期和执行节点验权，不能继承离职或终止权限。
 func (t *entryExecution) replacementPermit(actor flow.Actor, action string) bool {
 	m := t.team.Members[actor.MemberID]
 	if t.owners == nil || t.owners.docket.Kind != "EXIT" || t.business() != "EXIT" || m == nil || workActor(m) != actor {
@@ -51,7 +51,7 @@ func (t *entryExecution) replacementPermit(actor flow.Actor, action string) bool
 
 // replacementCommand 重试先复验本次动作的身份和门店，再回读原命令。
 func (t *entryExecution) replacementCommand(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if !t.replacementPermit(workActor(t.me), q.Action) {
+	if t.owners == nil || t.owners.docket.Kind != "EXIT" || t.business() != "EXIT" {
 		return nil, ErrForbidden
 	}
 	req, err := t.approvalCommand(q)
@@ -113,7 +113,7 @@ type replacementCheck struct {
 }
 
 // replacementBasis 先取原工作锁，后续批准只允许排除当前正在审批的这份申请。
-func (t *entryExecution) replacementBasis(except int64) (*replacementCheck, error) {
+func (t *entryExecution) replacementBasis(except int64, action string) (*replacementCheck, error) {
 	if t.owners == nil || t.body.Term == nil || t.body.Term.Axis != "EXIT" || !t.openClaim() {
 		return nil, ErrConflict
 	}
@@ -124,6 +124,16 @@ func (t *entryExecution) replacementBasis(except int64) (*replacementCheck, erro
 	}
 	if cut == nil || cut.State != "PENDING" || busy != (per.ExitInterlock{}) || cut.SubmitBindingID != t.Value.Owner.BindingID {
 		return nil, ErrConflict
+	}
+	return t.lockReplacement(cut, except, action)
+}
+
+// lockReplacement 终审由本次证据还原核实人与送审人的资格，本人签署时先核当日动作。
+func (t *entryExecution) lockReplacement(cut *ent.HcmPerExitCurrent, except int64, action string) (*replacementCheck, error) {
+	d := t.owners.docket
+	t.useExitDate(cut)
+	if except == 0 && !t.replacementPermit(workActor(t.me), action) {
+		return nil, ErrForbidden
 	}
 	// 审批事务已由 runPERAction 取得统一锁，只复用 LockExit 的锁后核对。
 	page := perstore.ExitPage{ID: cut.ID, Version: cut.Version, Epoch: cut.CutoffEpoch, State: cut.State}
@@ -189,7 +199,7 @@ func (v *replacementCheck) originalProof() flow.ExitExecutionProof {
 
 // verifyReplacement 只记录独立核实，不能在此步切换原安排或占用在办。
 func (t *entryExecution) verifyReplacement(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	v, err := t.replacementBasis(0)
+	v, err := t.replacementBasis(0, q.Action)
 	if err != nil {
 		return nil, err
 	}

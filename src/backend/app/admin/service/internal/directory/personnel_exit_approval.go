@@ -21,7 +21,7 @@ func (t *approvalTicket) recheckReplacement() error {
 	if err != nil {
 		return err
 	}
-	v, err := original.replacementBasis(t.row.ID)
+	v, err := original.replacementBasis(t.row.ID, "APPROVE")
 	if err != nil {
 		return err
 	}
