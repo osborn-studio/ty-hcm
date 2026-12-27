@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // clearAccess 独立依据仍有效的行只结束本次雇佣来源。
@@ -23,11 +24,29 @@ func (x *exitSources) clearAccess(log *changeBatch) error {
 	if err := x.invalidateMembers(); err != nil {
 		return err
 	}
-	// 来源记录只许结束一次。
+	return x.endLinks(log)
+}
+
+// closeBasis 将已撤销授权原件的依据收紧到停权时刻，含已预约未来结束的链接。
+func (x *exitSources) closeBasis(kind string, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return (grantbasis.Ending{Tenant: x.q.Tenant, Kind: kind, Rows: ids, At: x.Now}).CloseBasis(x.ctx, x.Tx)
+}
+
+// endLinks 未结束链接只结束一次；已预约未来结束的链接保留原时刻，由依据收紧阻断。
+func (x *exitSources) endLinks(log *changeBatch) error {
 	ids := make([]int64, 0, len(x.links))
 	for _, r := range x.links {
+		if r.EndedAt != nil {
+			continue
+		}
 		ids = append(ids, r.ID)
 		log.closeRow("ACCESS_LINK", r.ID, r.Version)
+	}
+	if len(ids) == 0 {
+		return nil
 	}
 	n, err := x.Tx.HcmPerAccessLink.Update().Where(hcmperaccesslink.TenantID(x.q.Tenant), hcmperaccesslink.BookID(x.q.Book),
 		hcmperaccesslink.IDIn(ids...), hcmperaccesslink.EndedAtIsNil()).SetEndedAt(x.Now).AddVersion(1).SetUpdatedAt(x.Now).Save(x.ctx)
@@ -57,27 +76,46 @@ func (x *exitSources) revokeAssignments() error {
 	// 变更带原账套和已锁定的分配编号。
 	n, err := x.Tx.HcmAssignment.Update().Where(hcmassignment.TenantID(x.q.Tenant), hcmassignment.BookID(x.q.Book), hcmassignment.IDIn(ids...)).
 		SetRevokedAt(x.Now).AddVersion(1).Save(x.ctx)
-	return exitCount(n, ids, err)
+	if err = exitCount(n, ids, err); err != nil {
+		return err
+	}
+	return x.closeBasis(grantbasis.Assignment, ids)
 }
 
 // revokePersonal 同一雇佣提供的委托、现时与预约许可一并失效。
 func (x *exitSources) revokePersonal() error {
-	ids := x.revoke["DELEGATION"]
-	if len(ids) > 0 {
-		n, err := x.Tx.HcmDelegation.Update().Where(hcmdelegation.TenantID(x.q.Tenant), hcmdelegation.BookID(x.q.Book), hcmdelegation.IDIn(ids...)).
-			SetRevokedAt(x.Now).AddVersion(1).Save(x.ctx)
-		if err = exitCount(n, ids, err); err != nil {
-			return err
-		}
+	if err := x.revokeDelegation(); err != nil {
+		return err
 	}
-	// 直授拒绝仍由原授权系统处理。
-	ids = x.revoke["DIRECT_GRANT"]
+	return x.revokeDirect()
+}
+
+// revokeDelegation 委托双方的原件与来源一并收紧。
+func (x *exitSources) revokeDelegation() error {
+	ids := x.revoke["DELEGATION"]
+	if len(ids) == 0 {
+		return nil
+	}
+	n, err := x.Tx.HcmDelegation.Update().Where(hcmdelegation.TenantID(x.q.Tenant), hcmdelegation.BookID(x.q.Book), hcmdelegation.IDIn(ids...)).
+		SetRevokedAt(x.Now).AddVersion(1).Save(x.ctx)
+	if err = exitCount(n, ids, err); err != nil {
+		return err
+	}
+	return x.closeBasis(grantbasis.Delegation, ids)
+}
+
+// revokeDirect 直授拒绝仍由原授权系统处理，只收紧允许项来源。
+func (x *exitSources) revokeDirect() error {
+	ids := x.revoke["DIRECT_GRANT"]
 	if len(ids) == 0 {
 		return nil
 	}
 	n, err := x.Tx.HcmDirectGrant.Update().Where(hcmdirectgrant.TenantID(x.q.Tenant), hcmdirectgrant.BookID(x.q.Book), hcmdirectgrant.IDIn(ids...), hcmdirectgrant.Effect("ALLOW")).
 		SetRevokedAt(x.Now).SetRevokeReason(x.revisionRef()).AddVersion(1).Save(x.ctx)
-	return exitCount(n, ids, err)
+	if err = exitCount(n, ids, err); err != nil {
+		return err
+	}
+	return x.closeBasis(grantbasis.Direct, ids)
 }
 
 // invalidateMembers 旧令牌不能依赖缓存更新才失效。按企业成员反查平台账号。

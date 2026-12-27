@@ -17,7 +17,7 @@ type grantOrigin struct {
 // exitSources 每次送审和实际执行均在企业锁内重新加载。
 type exitSources struct {
 	*termChange
-	links   []*ent.HcmPerAccessLink // 本雇佣的未结束来源
+	links   []*ent.HcmPerAccessLink // 本雇佣在停权时刻仍有效的来源
 	revoke  map[string][]int64      // 移除独立来源后仍需清退的授权
 	members map[uint32]bool         // 需失效旧会话的成员
 }
@@ -26,7 +26,8 @@ type exitSources struct {
 func (v *termChange) loadSources() error {
 	q := v.q
 	links, err := v.Tx.HcmPerAccessLink.Query().Where(hcmperaccesslink.TenantID(q.Tenant), hcmperaccesslink.EmploymentID(v.job.ID),
-		hcmperaccesslink.EndedAtIsNil()).Order(ent.Asc(hcmperaccesslink.FieldID)).ForUpdate().All(v.ctx)
+		hcmperaccesslink.Or(hcmperaccesslink.EndedAtIsNil(), hcmperaccesslink.EndedAtGT(v.Now))).
+		Order(ent.Asc(hcmperaccesslink.FieldID)).ForUpdate().All(v.ctx)
 	if err != nil || len(links) == 0 {
 		return err
 	}
@@ -47,7 +48,8 @@ func (v *termChange) loadSources() error {
 func (x *exitSources) filterOrigins(ids []int64) error {
 	q := x.q
 	others, err := x.Tx.HcmPerAccessLink.Query().Where(hcmperaccesslink.TenantID(q.Tenant), hcmperaccesslink.BookID(q.Book),
-		hcmperaccesslink.EmploymentIDNEQ(x.job.ID), hcmperaccesslink.EndedAtIsNil(), hcmperaccesslink.GrantRowIDIn(ids...)).ForShare().All(x.ctx)
+		hcmperaccesslink.EmploymentIDNEQ(x.job.ID), hcmperaccesslink.Or(hcmperaccesslink.EndedAtIsNil(), hcmperaccesslink.EndedAtGT(x.Now)),
+		hcmperaccesslink.GrantRowIDIn(ids...)).ForShare().All(x.ctx)
 	if err != nil {
 		return err
 	}
