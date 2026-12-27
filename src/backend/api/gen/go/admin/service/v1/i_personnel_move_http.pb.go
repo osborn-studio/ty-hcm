@@ -21,14 +21,17 @@ var _ = binding.EncodeURL
 const _ = http.SupportPackageIsVersion1
 
 const OperationPersonnelMoveCreatePersonnelMove = "/admin.service.v1.PersonnelMove/CreatePersonnelMove"
+const OperationPersonnelMoveReadPersonnelMovePay = "/admin.service.v1.PersonnelMove/ReadPersonnelMovePay"
 
 type PersonnelMoveHTTPServer interface {
 	CreatePersonnelMove(context.Context, *v1.PersonnelMoveRequest) (*v1.PersonnelApprovalReceipt, error)
+	ReadPersonnelMovePay(context.Context, *v1.PersonnelMovePayQuery) (*v1.PersonnelMovePayReply, error)
 }
 
 func RegisterPersonnelMoveHTTPServer(s *http.Server, srv PersonnelMoveHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel/moves/create", _PersonnelMove_CreatePersonnelMove0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/moves/pay", _PersonnelMove_ReadPersonnelMovePay0_HTTP_Handler(srv))
 }
 
 func _PersonnelMove_CreatePersonnelMove0_HTTP_Handler(srv PersonnelMoveHTTPServer) func(ctx http.Context) error {
@@ -53,8 +56,31 @@ func _PersonnelMove_CreatePersonnelMove0_HTTP_Handler(srv PersonnelMoveHTTPServe
 	}
 }
 
+func _PersonnelMove_ReadPersonnelMovePay0_HTTP_Handler(srv PersonnelMoveHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelMovePayQuery
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelMoveReadPersonnelMovePay)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ReadPersonnelMovePay(ctx, req.(*v1.PersonnelMovePayQuery))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelMovePayReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelMoveHTTPClient interface {
 	CreatePersonnelMove(ctx context.Context, req *v1.PersonnelMoveRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
+	ReadPersonnelMovePay(ctx context.Context, req *v1.PersonnelMovePayQuery, opts ...http.CallOption) (rsp *v1.PersonnelMovePayReply, err error)
 }
 
 type PersonnelMoveHTTPClientImpl struct {
@@ -70,6 +96,19 @@ func (c *PersonnelMoveHTTPClientImpl) CreatePersonnelMove(ctx context.Context, i
 	pattern := "/admin/v1/enterprise-personnel/moves/create"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelMoveCreatePersonnelMove))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelMoveHTTPClientImpl) ReadPersonnelMovePay(ctx context.Context, in *v1.PersonnelMovePayQuery, opts ...http.CallOption) (*v1.PersonnelMovePayReply, error) {
+	var out v1.PersonnelMovePayReply
+	pattern := "/admin/v1/enterprise-personnel/moves/pay"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelMoveReadPersonnelMovePay))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

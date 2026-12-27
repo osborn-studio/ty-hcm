@@ -122,6 +122,136 @@ func (x *PersonnelMoveRequest) GetAmount() string {
 	return ""
 }
 
+// 只按待审原单反查，不能指定人员或金额引用。
+type PersonnelMovePayQuery struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // 查看留痕号
+	CaseId        string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`          // 原单号
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PersonnelMovePayQuery) Reset() {
+	*x = PersonnelMovePayQuery{}
+	mi := &file_hcm_service_v1_personnel_move_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelMovePayQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelMovePayQuery) ProtoMessage() {}
+
+func (x *PersonnelMovePayQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_move_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelMovePayQuery.ProtoReflect.Descriptor instead.
+func (*PersonnelMovePayQuery) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_move_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PersonnelMovePayQuery) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *PersonnelMovePayQuery) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+// 纯调薪沿用同一工资组、单位和币种。
+type PersonnelMovePayReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Before        string                 `protobuf:"bytes,1,opt,name=before,proto3" json:"before,omitempty"`                     // 先前金额
+	After         string                 `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`                       // 拟生效金额
+	Unit          string                 `protobuf:"bytes,3,opt,name=unit,proto3" json:"unit,omitempty"`                         // 核准单位
+	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`                 // 核准币种
+	PayGroup      string                 `protobuf:"bytes,5,opt,name=pay_group,json=payGroup,proto3" json:"pay_group,omitempty"` // 核准组
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PersonnelMovePayReply) Reset() {
+	*x = PersonnelMovePayReply{}
+	mi := &file_hcm_service_v1_personnel_move_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelMovePayReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelMovePayReply) ProtoMessage() {}
+
+func (x *PersonnelMovePayReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_move_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelMovePayReply.ProtoReflect.Descriptor instead.
+func (*PersonnelMovePayReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_move_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PersonnelMovePayReply) GetBefore() string {
+	if x != nil {
+		return x.Before
+	}
+	return ""
+}
+
+func (x *PersonnelMovePayReply) GetAfter() string {
+	if x != nil {
+		return x.After
+	}
+	return ""
+}
+
+func (x *PersonnelMovePayReply) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *PersonnelMovePayReply) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *PersonnelMovePayReply) GetPayGroup() string {
+	if x != nil {
+		return x.PayGroup
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_move_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
@@ -137,9 +267,20 @@ const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
 	"\x04kind\x18\x06 \x01(\tR\x04kind\x12\x16\n" +
 	"\x06reason\x18\a \x01(\tR\x06reason\x12\x1b\n" +
 	"\x06amount\x18\b \x01(\tH\x00R\x06amount\x88\x01\x01B\t\n" +
-	"\a_amount2v\n" +
+	"\a_amount\"O\n" +
+	"\x15PersonnelMovePayQuery\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\"\x92\x01\n" +
+	"\x15PersonnelMovePayReply\x12\x16\n" +
+	"\x06before\x18\x01 \x01(\tR\x06before\x12\x14\n" +
+	"\x05after\x18\x02 \x01(\tR\x05after\x12\x12\n" +
+	"\x04unit\x18\x03 \x01(\tR\x04unit\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12\x1b\n" +
+	"\tpay_group\x18\x05 \x01(\tR\bpayGroup2\xdc\x01\n" +
 	"\rPersonnelMove\x12e\n" +
-	"\x13CreatePersonnelMove\x12$.hcm.service.v1.PersonnelMoveRequest\x1a(.hcm.service.v1.PersonnelApprovalReceiptB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x13CreatePersonnelMove\x12$.hcm.service.v1.PersonnelMoveRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\x12d\n" +
+	"\x14ReadPersonnelMovePay\x12%.hcm.service.v1.PersonnelMovePayQuery\x1a%.hcm.service.v1.PersonnelMovePayReplyB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_move_proto_rawDescOnce sync.Once
@@ -153,16 +294,20 @@ func file_hcm_service_v1_personnel_move_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_move_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_move_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hcm_service_v1_personnel_move_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_hcm_service_v1_personnel_move_proto_goTypes = []any{
 	(*PersonnelMoveRequest)(nil),     // 0: hcm.service.v1.PersonnelMoveRequest
-	(*PersonnelApprovalReceipt)(nil), // 1: hcm.service.v1.PersonnelApprovalReceipt
+	(*PersonnelMovePayQuery)(nil),    // 1: hcm.service.v1.PersonnelMovePayQuery
+	(*PersonnelMovePayReply)(nil),    // 2: hcm.service.v1.PersonnelMovePayReply
+	(*PersonnelApprovalReceipt)(nil), // 3: hcm.service.v1.PersonnelApprovalReceipt
 }
 var file_hcm_service_v1_personnel_move_proto_depIdxs = []int32{
 	0, // 0: hcm.service.v1.PersonnelMove.CreatePersonnelMove:input_type -> hcm.service.v1.PersonnelMoveRequest
-	1, // 1: hcm.service.v1.PersonnelMove.CreatePersonnelMove:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	1, // 1: hcm.service.v1.PersonnelMove.ReadPersonnelMovePay:input_type -> hcm.service.v1.PersonnelMovePayQuery
+	3, // 2: hcm.service.v1.PersonnelMove.CreatePersonnelMove:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	2, // 3: hcm.service.v1.PersonnelMove.ReadPersonnelMovePay:output_type -> hcm.service.v1.PersonnelMovePayReply
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -181,7 +326,7 @@ func file_hcm_service_v1_personnel_move_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_move_proto_rawDesc), len(file_hcm_service_v1_personnel_move_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

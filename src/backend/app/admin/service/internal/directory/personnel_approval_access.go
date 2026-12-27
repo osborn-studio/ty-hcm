@@ -52,7 +52,12 @@ func (t *approvalTicket) targetPermit(m *scopeproof.Colleague, q policy.Request)
 
 // storePermit 每一侧各有独立授权，不拼接两条不完整许可。
 func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, store string) bool {
-	return policy.Allows(q, t.storeGrants(m, q, store))
+	grants := t.storeGrants(m, q, store)
+	// 调薪经办人的前后查看和填写权限必须落在同一份授权上。
+	if t.salaryMove() && q.Action == "pay_change" {
+		return salaryWriter(q, grants)
+	}
+	return policy.Allows(q, grants)
 }
 
 // storeGrants 按当前店和动作提取独立授权，配置核对和单据办理均不得跨店拼接。

@@ -3825,6 +3825,9 @@ export interface PersonnelMove {
   CreatePersonnelMove(
     request: hcmservicev1_PersonnelMoveRequest,
   ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+  ReadPersonnelMovePay(
+    request: hcmservicev1_PersonnelMovePayQuery,
+  ): Promise<hcmservicev1_PersonnelMovePayReply>;
 }
 
 export function createPersonnelMoveClient(
@@ -3839,6 +3842,14 @@ export function createPersonnelMoveClient(
         method: 'CreatePersonnelMove',
       }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
     },
+    ReadPersonnelMovePay(request) {
+      const path = `/admin/v1/enterprise-personnel/moves/pay`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelMove',
+        method: 'ReadPersonnelMovePay',
+      }) as Promise<hcmservicev1_PersonnelMovePayReply>;
+    },
   };
 }
 // 不接受外部批准号、原薪资、目标状态或参与人。
@@ -3851,6 +3862,21 @@ export type hcmservicev1_PersonnelMoveRequest = {
   objectId: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
+};
+
+// 只按待审原单反查，不能指定人员或金额引用。
+export type hcmservicev1_PersonnelMovePayQuery = {
+  caseId: string | undefined;
+  requestId: string | undefined;
+};
+
+// 纯调薪沿用同一工资组、单位和币种。
+export type hcmservicev1_PersonnelMovePayReply = {
+  after: string | undefined;
+  before: string | undefined;
+  currency: string | undefined;
+  payGroup: string | undefined;
+  unit: string | undefined;
 };
 
 export class ApiClient {

@@ -1989,6 +1989,21 @@ export type PersonnelMoveRequest = {
   requestId: string | undefined;
 };
 
+// 只按待审原单反查，不能指定人员或金额引用。
+export type PersonnelMovePayQuery = {
+  caseId: string | undefined;
+  requestId: string | undefined;
+};
+
+// 纯调薪沿用同一工资组、单位和币种。
+export type PersonnelMovePayReply = {
+  after: string | undefined;
+  before: string | undefined;
+  currency: string | undefined;
+  payGroup: string | undefined;
+  unit: string | undefined;
+};
+
 // 经办人直接填写变更意图，后续动作走共同的原单审批。
 export interface PersonnelMove {
 }

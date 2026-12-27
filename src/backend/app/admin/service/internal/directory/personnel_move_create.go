@@ -47,7 +47,10 @@ func validMove(in *api.PersonnelMoveRequest) bool {
 		return false
 	}
 	_, err = per.BusinessPeriod(in.EffectiveOn, in.EffectiveOn)
-	return err == nil && in.Kind == "PROBATION" && in.Amount == nil
+	if err != nil {
+		return false
+	}
+	return in.Kind == "PROBATION" && in.Amount == nil || in.Kind == "PAY" && per.ValidSalaryAmount(in.GetAmount())
 }
 
 // moveTicket 门店权限通过后才能查具体工作，主岗归属按生效日重查。
@@ -57,6 +60,10 @@ func (x *workSession) moveTicket(in *api.PersonnelMoveRequest) (*approvalTicket,
 		return nil, ErrForbidden
 	}
 	p := &perstore.TermProof{Book: fmt.Sprint(x.Actor.BookID), Job: in.EmploymentNo, Store: store, Day: in.EffectiveOn, Axis: "STATUS", Value: "REGULAR", Service: "PER_MOVE"}
+	// 调薪不从申请人接收原金额、待遇版号或工资组。
+	if in.Kind == "PAY" {
+		p.Axis, p.Value = "PAY_BASIS", ""
+	}
 	t := &approvalTicket{ticket: &ticket{workSession: x}}
 	t.body.entryPayload = entryPayload{Owner: x.me.Person, Store: store, Object: in.ObjectId, Key: rand.Text(), Version: in.ExpectedVersion, Term: p,
 		Data: &api.PersonnelDraftData{ArrivalDate: &in.EffectiveOn}}
@@ -112,13 +119,23 @@ func (t *approvalTicket) createMove(req flow.Request, in *api.PersonnelMoveReque
 		return nil, termLookupError(err)
 	}
 	t.body.Term.Company = job.EmployerKey
+	if t.salaryMove() {
+		if err = t.sealMoveSalary(job, in.GetAmount()); err != nil {
+			return nil, err
+		}
+	}
 	change, err := t.loadTerm()
 	if err != nil {
 		return nil, err
 	}
 	// 此后只保存核实后的来源，审核人不能换填工作。
+	return t.saveMove(change, req, in)
+}
+
+// saveMove 按同一份核准工作与变动内容生成首修订、原单和经办。
+func (t *approvalTicket) saveMove(change *termChange, req flow.Request, in *api.PersonnelMoveRequest) (*api.PersonnelApprovalReceipt, error) {
 	t.bindChange(change)
-	if err = t.createTermRevision(nil); err != nil {
+	if err := t.createTermRevision(nil); err != nil {
 		return nil, err
 	}
 	if !t.decode() {

@@ -39,6 +39,11 @@ func (t *approvalTicket) termFields(q *policy.Request) {
 		return
 	}
 	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
+	// 只在发起和终审时要求工资字段，执行人仅有到期确认权。
+	if t.salaryMove() && (q.Action == "entry" || q.Action == "approve") {
+		salaryFields(q)
+		return
+	}
 	if q.Action == "entry" {
 		q.Action = termAction(t.body.Term.Axis)
 		q.Fields["term"] = "write"
@@ -98,6 +103,10 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 		return
 	}
 	out.TermAxis, out.EmploymentNo, out.TermValue, out.EffectiveOn = p.Axis, p.Job, p.Value, p.Day
+	// 直接调薪不得在工作台显示密文编号。
+	if t.salaryMove() {
+		out.TermValue = ""
+	}
 	// 离职与接收回执使用各自的核准字段。
 	if p.Resolution != nil {
 		out.ResolutionItems = p.Resolution.Receipt()

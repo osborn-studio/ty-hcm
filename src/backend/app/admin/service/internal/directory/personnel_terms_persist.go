@@ -27,6 +27,11 @@ func (v *termChange) persistTerms(cmd, event int64) error {
 
 // saveAttribute 处理不改变任职的普通属性。
 func (v *termChange) saveAttribute(log *changeBatch) error {
+	if v.salary != nil {
+		if err := v.replaceSalary(log); err != nil {
+			return err
+		}
+	}
 	if v.proof.Value != "" {
 		if err := v.replaceTerm(log); err != nil {
 			return err
@@ -61,7 +66,7 @@ func (v *termChange) newTerm(log *changeBatch) error {
 	if v.source != nil {
 		ref = v.source.ApprovalRef
 	}
-	if p.Axis == "PAY_BASIS" {
+	if p.Axis == "PAY_BASIS" && v.salary == nil {
 		ref = p.Proof
 	}
 	// 新行只带受控引用。

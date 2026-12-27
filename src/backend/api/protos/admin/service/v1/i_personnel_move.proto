@@ -11,4 +11,7 @@ service PersonnelMove {
   rpc CreatePersonnelMove(hcm.service.v1.PersonnelMoveRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel/moves/create" body: "*" };
   }
+  rpc ReadPersonnelMovePay(hcm.service.v1.PersonnelMovePayQuery) returns (hcm.service.v1.PersonnelMovePayReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/moves/pay" body: "*" };
+  }
 }

@@ -26,19 +26,24 @@ var File_admin_service_v1_i_personnel_move_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_move_proto_rawDesc = "" +
 	"\n" +
-	"'admin/service/v1/i_personnel_move.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1ehcm/service/v1/personnel.proto\x1a#hcm/service/v1/personnel_move.proto2\xaf\x01\n" +
+	"'admin/service/v1/i_personnel_move.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1ehcm/service/v1/personnel.proto\x1a#hcm/service/v1/personnel_move.proto2\xcb\x02\n" +
 	"\rPersonnelMove\x12\x9d\x01\n" +
-	"\x13CreatePersonnelMove\x12$.hcm.service.v1.PersonnelMoveRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/moves/createB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x13CreatePersonnelMove\x12$.hcm.service.v1.PersonnelMoveRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/moves/create\x12\x99\x01\n" +
+	"\x14ReadPersonnelMovePay\x12%.hcm.service.v1.PersonnelMovePayQuery\x1a%.hcm.service.v1.PersonnelMovePayReply\"3\x82\xd3\xe4\x93\x02-:\x01*\"(/admin/v1/enterprise-personnel/moves/payB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_move_proto_goTypes = []any{
 	(*v1.PersonnelMoveRequest)(nil),     // 0: hcm.service.v1.PersonnelMoveRequest
-	(*v1.PersonnelApprovalReceipt)(nil), // 1: hcm.service.v1.PersonnelApprovalReceipt
+	(*v1.PersonnelMovePayQuery)(nil),    // 1: hcm.service.v1.PersonnelMovePayQuery
+	(*v1.PersonnelApprovalReceipt)(nil), // 2: hcm.service.v1.PersonnelApprovalReceipt
+	(*v1.PersonnelMovePayReply)(nil),    // 3: hcm.service.v1.PersonnelMovePayReply
 }
 var file_admin_service_v1_i_personnel_move_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.PersonnelMove.CreatePersonnelMove:input_type -> hcm.service.v1.PersonnelMoveRequest
-	1, // 1: admin.service.v1.PersonnelMove.CreatePersonnelMove:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	1, // 1: admin.service.v1.PersonnelMove.ReadPersonnelMovePay:input_type -> hcm.service.v1.PersonnelMovePayQuery
+	2, // 2: admin.service.v1.PersonnelMove.CreatePersonnelMove:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	3, // 3: admin.service.v1.PersonnelMove.ReadPersonnelMovePay:output_type -> hcm.service.v1.PersonnelMovePayReply
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

@@ -7,6 +7,7 @@ import "hcm/service/v1/personnel.proto";
 // 经办人直接填写变更意图，后续动作走共同的原单审批。
 service PersonnelMove {
   rpc CreatePersonnelMove(PersonnelMoveRequest) returns (PersonnelApprovalReceipt);
+  rpc ReadPersonnelMovePay(PersonnelMovePayQuery) returns (PersonnelMovePayReply);
 }
 
 // 不接受外部批准号、原薪资、目标状态或参与人。
@@ -19,4 +20,19 @@ message PersonnelMoveRequest {
   string kind = 6; // 异动类别
   string reason = 7; // 受控说明
   optional string amount = 8; // 仅用于调薪的十进制新金额
+}
+
+// 只按待审原单反查，不能指定人员或金额引用。
+message PersonnelMovePayQuery {
+  string request_id = 1; // 查看留痕号
+  string case_id = 2; // 原单号
+}
+
+// 纯调薪沿用同一工资组、单位和币种。
+message PersonnelMovePayReply {
+  string before = 1; // 先前金额
+  string after = 2; // 拟生效金额
+  string unit = 3; // 核准单位
+  string currency = 4; // 核准币种
+  string pay_group = 5; // 核准组
 }

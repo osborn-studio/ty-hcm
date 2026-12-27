@@ -1217,6 +1217,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/moves/pay:
+        post:
+            tags:
+                - PersonnelMove
+            operationId: PersonnelMove_ReadPersonnelMovePay
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelMovePayQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelMovePayReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/payroll/preview:
         post:
             tags:
@@ -5046,6 +5070,28 @@ components:
                 extension:
                     type: string
             description: 仅含重新核验后的字节与类型，客户端按受控扩展名保存。
+        PersonnelMovePayQuery:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                caseId:
+                    type: string
+            description: 只按待审原单反查，不能指定人员或金额引用。
+        PersonnelMovePayReply:
+            type: object
+            properties:
+                before:
+                    type: string
+                after:
+                    type: string
+                unit:
+                    type: string
+                currency:
+                    type: string
+                payGroup:
+                    type: string
+            description: 纯调薪沿用同一工资组、单位和币种。
         PersonnelMoveRequest:
             type: object
             properties:

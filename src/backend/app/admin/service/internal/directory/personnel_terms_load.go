@@ -20,6 +20,7 @@ import (
 
 // termChange 仅在持有企业锁的当前事务中使用。
 type termChange struct {
+	salary          *moveSalary     // 只在直接调薪时加载原待遇和密封引用。
 	subject         string          // 直接异动锁内还原的正式人员键。
 	originalCase    *int64          // 已核准被更正的原单
 	correction      *identityChange // 身份纠错的全部锁内依据
@@ -207,7 +208,7 @@ func (v *termChange) checkBook(x *rosterSession) error {
 // previousTerm 已批准但未给出正式待遇依据时仅登记交接。
 func (v *termChange) previousTerm() error {
 	p, q := v.proof, v.q
-	if p.Axis == "PAY_BASIS" {
+	if p.Axis == "PAY_BASIS" && !v.salaryMove() {
 		pay := per.PayTransfer{Instruction: q.Key, Authorized: v.ownerAllowed(), Approved: p.Proof != "", Proof: p.Proof, Basis: p.Value}
 		if _, err := pay.Resolve(); err != nil {
 			return err
@@ -287,6 +288,12 @@ func (v *termChange) checkPending() error {
 // inspectTerm 锁期、授权或批准发生变化只能阻断，数据库故障必须原样返回。
 func (t *entryExecution) inspectTerm() error {
 	t.facts = EntryFacts{Service: true}
+	if t.salaryMove() {
+		if ok, err := t.salaryActors(); err != nil || !ok {
+			return err
+		}
+	}
+	// 未通过原人核对时不得进入待遇密文读取。
 	v, err := t.loadTerm()
 	if errors.Is(err, roles.ErrNotFound) || errors.Is(err, roles.ErrConflict) || errors.Is(err, roles.ErrForbidden) || errors.Is(err, roles.ErrInvalid) {
 		return nil

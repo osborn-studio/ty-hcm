@@ -6,6 +6,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // directMove 仅由服务端新建的本地异动使用直接填报路径。
@@ -16,7 +17,7 @@ func (t *approvalTicket) directMove() bool {
 // readMove 原工作必须与授权门店、有效主账及预期版相符。
 func (t *approvalTicket) readMove(q perstore.Lookup) (*termChange, error) {
 	v := &termChange{approvalTicket: t, q: q, proof: *t.body.Term}
-	if v.proof.Axis != "STATUS" || v.proof.Value != "REGULAR" || v.proof.Target != nil {
+	if v.proof.Target != nil || !t.salaryMove() && (v.proof.Axis != "STATUS" || v.proof.Value != "REGULAR") {
 		return nil, ErrConflict
 	}
 	if err := v.reviewOriginal(); err != nil {
@@ -25,15 +26,12 @@ func (t *approvalTicket) readMove(q perstore.Lookup) (*termChange, error) {
 	if v.job.Version != q.Version || v.job.ExitRef != nil || v.job.OriginBookID != q.Book {
 		return nil, ErrConflict
 	}
-	if err := v.moveSubject(); err != nil {
+	// 冻结全部原始事实，审批后任何前段变动均不得沿用批准。
+	if err := v.freezeMove(); err != nil {
 		return nil, err
 	}
-	// 冻结全部原始事实，审批后任何前段变动均不得沿用批准。
-	v.digest = orgDigest(v.subject, v.job, v.segment, v.previous, v.proof)
 	if t.row != nil {
-		if err := v.checkMoveDocket(); err != nil {
-			return nil, err
-		}
+		return v, v.checkMoveDocket()
 	}
 	return v, nil
 }
@@ -70,8 +68,8 @@ func (v *termChange) checkMoveDocket() error {
 	if d.SubjectKey != v.subject || valueOf(d.EmploymentID) != v.job.ID || valueOf(d.PersonID) != v.job.PersonID || d.BasisDigest != v.digest {
 		return ErrConflict
 	}
-	if !v.ownerAllowed() {
-		return ErrForbidden
+	if !v.ownerAllowed() || workActor(v.team.Members[v.Value.Owner.MemberID]) != v.Value.Owner {
+		return roles.ErrForbidden
 	}
 	if v.row.ApprovalState == "APPROVED" {
 		return v.moveVersions()

@@ -11,3 +11,8 @@ import (
 func (s *Platform) CreatePersonnelMove(ctx context.Context, in *api.PersonnelMoveRequest) (*api.PersonnelApprovalReceipt, error) {
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelApprovalReceipt, error) { return w.CreateMove(ctx, in) })
 }
+
+// ReadPersonnelMovePay 只有核实原人并写入查看事件后才返回金额。
+func (s *Platform) ReadPersonnelMovePay(ctx context.Context, in *api.PersonnelMovePayQuery) (*api.PersonnelMovePayReply, error) {
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelMovePayReply, error) { return w.MovePay(ctx, in) })
+}
