@@ -107,7 +107,7 @@ func (x *transferChange) verifyAdditionalShare() error {
 		return err
 	}
 	// 预占在送审后才出现，不能加入初次受理摘要。
-	v.digest = orgDigest(v.digest, v.seat, x.original)
+	v.digest = orgDigest(v.digest, v.seat, x.originalEvidence())
 	if v.row == nil {
 		return nil
 	}
@@ -139,16 +139,16 @@ func (x *transferChange) availableShare(end time.Time) error {
 // parentSeat 已历史释放的原额只可覆盖原先实际有效的日期。
 func (x *transferChange) parentSeat(end time.Time) error {
 	p, q := x.proof, x.q
-	seat, err := x.Tx.HcmPerSeat.Query().Where(u.TenantID(q.Tenant), u.SegmentID(x.segment.ID), u.OccupancyKey(p.ParentOccupancy),
-		u.ShareKey(p.Share), u.StateIn("USED", "RELEASED"), u.ValidFromLTE(q.Day), u.Or(u.ValidUntilIsNil(), u.ValidUntilGTE(end))).ForShare().Only(x.ctx)
-	if ent.IsNotFound(err) {
-		return roles.ErrConflict
-	}
+	rows, err := x.Tx.HcmPerSeat.Query().Where(u.TenantID(q.Tenant), u.SegmentID(x.segment.ID), u.SupersededByIsNil()).
+		Order(ent.Asc(u.FieldValidFrom, u.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
 		return err
 	}
-	// 业务核准的接收证据明确回指这一份原额。
-	x.original = seat
+	if x.segment.OccupancyKey != p.ParentOccupancy || x.segment.ShareKey != p.Share || !coveredOriginal(x.segment, rows) {
+		return roles.ErrConflict
+	}
+	// 业务核准的接收证据明确回指这一组原额。
+	x.original = rows
 	child, parent := x.assignmentPair(end)
 	return perstore.CheckSecondmentParent(child, parent, p.ParentOccupancy)
 }

@@ -22,13 +22,19 @@ func ReserveDocket(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
 	if tx == nil || d == nil || d.SubjectKey == "" || d.CompanyKey == "" || d.Kind == "" {
 		return flow.ErrInvalid
 	}
-	key, err := json.Marshal([]string{d.Kind, d.SubjectKey, d.CompanyKey})
+	key, err := exclusionKey(d.Kind, d.SubjectKey, d.CompanyKey)
 	if err != nil {
 		return err
 	}
 	err = tx.HcmPerExclusion.Create().SetTenantID(d.TenantID).SetSubjectKey(d.SubjectKey).SetCompanyKey(d.CompanyKey).
-		SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).SetKind(d.Kind).SetSlotKey(digest(key)).Exec(ctx)
+		SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).SetKind(d.Kind).SetSlotKey(key).Exec(ctx)
 	return docketError(err)
+}
+
+// exclusionKey 发单和晚核本人使用完全相同的企业业务键。
+func exclusionKey(kind, subject, company string) (string, error) {
+	raw, err := json.Marshal([]string{kind, subject, company})
+	return digest(raw), err
 }
 
 // DocketParticipant 记录由实际经办、提交或审批本人完成的动作，不替换历史经办。

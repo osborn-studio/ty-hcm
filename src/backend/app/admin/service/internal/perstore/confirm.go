@@ -3,7 +3,6 @@ package perstore
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"strconv"
 
@@ -94,19 +93,28 @@ func (s sourceSnapshot) replay(h matches, rev int64) (*ent.HcmPerPerson, error) 
 	return p, nil
 }
 
+// takePersonNo 永久号只按当前企业有效的批准序列取用。
+func (s sourceSnapshot) takePersonNo(ctx context.Context, tx *ent.Tx) (string, error) {
+	rule, err := s.numberRule(ctx, tx.Client())
+	if err != nil {
+		return "", err
+	}
+	return NextNumber(ctx, tx, rule)
+}
+
 // create 在现有事务中取号、写档案及两条归属，不做外部调用。
 func (s sourceSnapshot) create(ctx context.Context, tx *ent.Tx, rev int64) (*ent.HcmPerPerson, error) {
-	rule, err := s.numberRule(ctx, tx.Client())
+	number, err := s.takePersonNo(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	number, err := NextNumber(ctx, tx, rule)
+	key, err := s.personKey(ctx, tx, rev)
 	if err != nil {
 		return nil, err
 	}
 	// 数据库唯一约束同时保护有效及已合并人员的永久号。
 	p, err := tx.HcmPerPerson.Create().SetTenantID(s.Tenant).SetOriginBookID(s.Book).SetRevisionID(rev).
-		SetPersonKey(rand.Text()).SetPersonNo(number).SetDisplayName(s.row.Name).SetState("ACTIVE").SetProofRef(s.proof).Save(ctx)
+		SetPersonKey(key).SetPersonNo(number).SetDisplayName(s.row.Name).SetState("ACTIVE").SetProofRef(s.proof).Save(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -43,16 +43,48 @@ func checkLastDay0050(t *testing.T, f ExitDateBasis, day string, want exitWant00
 	}
 }
 
-// TestPER0050LateLock 较晚独立锁段也须拦截，未锁的首尾相邻日期可以办理。
+// TestPER0050LateLock 较晚独立锁段拦截整段补办，只有首个失效日以后才可填写。
 func TestPER0050LateLock(t *testing.T) {
 	f := ExitDateBasis{First: "2026-02-01", Locked: []orgfacts.Period{{From: "2026-02-10", Until: "2026-02-12"}}}
-	checkLastDay0050(t, f, "2026-02-09", exitWant0050{f.First, nil})
-	checkLastDay0050(t, f, "2026-02-10", exitWant0050{f.First, orgfacts.ErrConflict})
-	checkLastDay0050(t, f, "2026-02-11", exitWant0050{f.First, orgfacts.ErrConflict})
-	checkLastDay0050(t, f, "2026-02-12", exitWant0050{f.First, nil})
+	checkLastDay0050(t, f, "2026-02-09", exitWant0050{"2026-02-12", orgfacts.ErrConflict})
+	checkLastDay0050(t, f, "2026-02-10", exitWant0050{"2026-02-12", orgfacts.ErrConflict})
+	checkLastDay0050(t, f, "2026-02-11", exitWant0050{"2026-02-12", orgfacts.ErrConflict})
+	checkLastDay0050(t, f, "2026-02-12", exitWant0050{"2026-02-12", nil})
 	// 长期锁定从雇佣开始覆盖时没有可推荐日期。
 	f.Locked = []orgfacts.Period{{From: "2026-01-01"}}
 	checkLastDay0050(t, f, "2026-02-10", exitWant0050{"", orgfacts.ErrConflict})
+}
+
+// TestPER0050WholePeriod 补办须查最后日之后的全部雇佣期间，止日为首个失效日。
+func TestPER0050WholePeriod(t *testing.T) {
+	f := ExitDateBasis{First: "2026-02-01", Until: "2026-03-01"}
+	f.Locked = []orgfacts.Period{{From: "2026-02-10", Until: "2026-02-11"}}
+	checkLastDay0050(t, f, "2026-02-09", exitWant0050{"2026-02-11", orgfacts.ErrConflict})
+	checkLastDay0050(t, f, "2026-02-11", exitWant0050{"2026-02-11", nil})
+	// 中间有可选空档，也不能在更晚的锁期开始前截断工作。
+	f.Locked = append(f.Locked, orgfacts.Period{From: "2026-02-25", Until: "2026-02-27"})
+	checkLastDay0050(t, f, "2026-02-15", exitWant0050{"2026-02-27", orgfacts.ErrConflict})
+	checkLastDay0050(t, f, "2026-02-28", exitWant0050{"2026-02-27", nil})
+	f.Locked = []orgfacts.Period{{From: f.Until}, {From: "2026-03-02", Until: "2026-03-04"}}
+	checkLastDay0050(t, f, "2026-02-09", exitWant0050{f.First, nil})
+	checkLastDay0050(t, f, f.Until, exitWant0050{f.First, orgfacts.ErrConflict})
+}
+
+// TestPER0050NoDate 末段直到雇佣原止日都受锁时，没有合法推荐日期。
+func TestPER0050NoDate(t *testing.T) {
+	f := ExitDateBasis{First: "2026-02-01", Until: "2026-03-01"}
+	for _, end := range []string{"", "2026-03-01", "2026-03-07"} {
+		f.Locked = []orgfacts.Period{{From: "2026-02-28", Until: end}}
+		checkLastDay0050(t, f, "2026-02-04", exitWant0050{"", orgfacts.ErrConflict})
+	}
+	// 雇佣未定止日时，未来锁期仍可能影响补办。
+	f.Until = ""
+	f.Locked = []orgfacts.Period{{From: "2026-04-01", Until: "2026-04-05"}}
+	checkLastDay0050(t, f, "2026-02-04", exitWant0050{"2026-04-05", orgfacts.ErrConflict})
+	f.Locked[0].Until = ""
+	checkLastDay0050(t, f, "2026-02-04", exitWant0050{"", orgfacts.ErrConflict})
+	f.Until = f.First
+	checkLastDay0050(t, f, "2026-02-04", exitWant0050{"", orgfacts.ErrInvalid})
 }
 
 // TestPER0050InvalidFacts 畸形输入或未知变动不能推定允许补办。
