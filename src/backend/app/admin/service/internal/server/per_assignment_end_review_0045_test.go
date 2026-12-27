@@ -3,8 +3,11 @@ package server_test
 
 import (
 	"testing"
+	"time"
 
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 )
 
@@ -112,4 +115,64 @@ func TestPER0045FormalEndExecuteStores(t *testing.T) {
 	a.officer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 403)
 	a.grant7(t, a.officer, "secondment_execute", "a")
 	a.officer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+}
+
+// setPrimaryStore45 改变当前主职门店以模拟同公司调店已生效，不改本提前结束原单。
+func (a *formalMove7) setPrimaryStore45(t *testing.T, changed bool) {
+	t.Helper()
+	org := int64(4001)
+	if changed {
+		org = int64(a.db.Client.OrgUnit.Query().Where(orgunit.Code("A")).OnlyIDX(a.ctx))
+	}
+	a.db.Client.HcmPerSegment.UpdateOneID(a.segment7("PRIMARY").ID).SetOrgID(org).ExecX(a.ctx)
+}
+
+// cutBook45 临时截断原主职门店的主核算映射，返回恢复函数。
+func (a *formalMove7) cutBook45(t *testing.T) func() {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	link := db.HcmBookOrg.Query().Where(hcmbookorg.BookID(a.book.ID), hcmbookorg.Business("HR"),
+		hcmbookorg.Purpose("PRIMARY"), hcmbookorg.OrgID(4001)).OnlyX(ctx)
+	loc, err := time.LoadLocation(a.book.TimeZone)
+	ensure(t, err)
+	cut, err := time.ParseInLocation(time.DateOnly, a.date7(2), loc)
+	ensure(t, err)
+	old := link.ValidUntil
+	db.HcmBookOrg.UpdateOneID(link.ID).SetValidUntil(cut).ExecX(ctx)
+	return func() { a.restoreBook45(t, link.ID, old) }
+}
+
+// restoreBook45 恢复原主核算映射的开放止期或原止期。
+func (a *formalMove7) restoreBook45(t *testing.T, id int64, old *time.Time) {
+	t.Helper()
+	u := a.db.Client.HcmBookOrg.UpdateOneID(id)
+	if old == nil {
+		u.ClearValidUntil().ExecX(a.ctx)
+		return
+	}
+	u.SetValidUntil(*old).ExecX(a.ctx)
+}
+
+// TestPER0045FormalEndStaleAuthority 审批和执行重查当前主职门店与核算主账，变化必须拒绝。
+func TestPER0045FormalEndStaleAuthority(t *testing.T) {
+	a, segment := endReady45(t)
+	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
+	// 审批前主职门店变化即拒绝，恢复后核算主账变化也拒绝。
+	a.setPrimaryStore45(t, true)
+	a.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 403)
+	a.setPrimaryStore45(t, false)
+	restore := a.cutBook45(t)
+	a.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 403)
+	restore()
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	// 执行前任一事实再次变化都不能派发，恢复后才按原单生效。
+	a.setPrimaryStore45(t, true)
+	a.officer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+	a.setPrimaryStore45(t, false)
+	restore = a.cutBook45(t)
+	a.officer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+	restore()
+	if got := approvalConfirm(t, a.officer, entryAction(ready, "DISPATCH")); got["execution"] != "APPLIED" {
+		t.Fatal("恢复原主职与主账后未按原单生效", got["execution"], got["issue"])
+	}
 }

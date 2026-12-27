@@ -208,19 +208,25 @@ func (x *workSession) endPayload(seg *ent.HcmPerSegment, in *api.PersonnelAssign
 
 // endStore 提前结束按原主职门店授权，派出店与兼岗门店不能借接收权替代。
 func (x *workSession) endStore(job int64, day string) (string, error) {
-	today, err := time.Parse(time.DateOnly, day)
-	if err != nil {
-		return "", ErrInvalid
-	}
-	row, err := x.Tx.HcmPerSegment.Query().Where(s.TenantID(int64(x.Actor.TenantID)), s.EmploymentID(job), s.Kind("PRIMARY"),
-		s.ReplacedByIsNil(), s.ValidFromLTE(today), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(today))).ForShare().Only(x.ctx)
-	if ent.IsNotFound(err) {
-		return "", roles.ErrConflict
-	}
+	row, err := x.endPrimary(job, day)
 	if err != nil {
 		return "", err
 	}
 	return fmt.Sprint(row.OrgID), nil
+}
+
+// endPrimary 锁定业务日当前有效主职段，审批和执行都按同一事实重查。
+func (x *workSession) endPrimary(job int64, day string) (*ent.HcmPerSegment, error) {
+	today, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	row, err := x.Tx.HcmPerSegment.Query().Where(s.TenantID(int64(x.Actor.TenantID)), s.EmploymentID(job), s.Kind("PRIMARY"),
+		s.ReplacedByIsNil(), s.ValidFromLTE(today), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(today))).ForShare().Only(x.ctx)
+	if ent.IsNotFound(err) {
+		return nil, roles.ErrConflict
+	}
+	return row, err
 }
 
 // businessToday 使用账套当地业务日，不换算服务器时区。
@@ -335,8 +341,8 @@ func (v *termChange) reviewEnd(today string) (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 先核自然止日和边界，再冻结身份并重算当前阶段。
-	natural, err := v.resolveNatural(job, segment)
+	// 先核当前主职门店、核算主账、自然止日和边界，再冻结身份并重算当前阶段。
+	natural, err := v.reviewBound(job, segment, today)
 	if err != nil {
 		return nil, err
 	}
@@ -351,6 +357,28 @@ func (v *termChange) reviewEnd(today string) (*termChange, error) {
 		return nil, err
 	}
 	return v, nil
+}
+
+// reviewBound 审批和执行先重查当前主职与主账，再核自然止日和提前结束边界。
+func (v *termChange) reviewBound(job *ent.HcmPerEmployment, segment *ent.HcmPerSegment, today string) (string, error) {
+	if err := v.endOriginal(job, today); err != nil {
+		return "", err
+	}
+	return v.resolveNatural(job, segment)
+}
+
+// endOriginal 当前主职门店或主账已变化即拒绝，复用现有 authority 核对主职组织与主账。
+func (v *termChange) endOriginal(job *ent.HcmPerEmployment, today string) error {
+	primary, err := v.workSession.endPrimary(job.ID, today)
+	if err != nil {
+		return err
+	}
+	if fmt.Sprint(primary.OrgID) != v.proof.Store {
+		return roles.ErrForbidden
+	}
+	check := *v
+	check.segment = primary
+	return check.authority()
 }
 
 // resolveNatural 按当前段和工作止日核验原自然止日及提前结束边界。
