@@ -3567,6 +3567,125 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 已选账的本店 HR 或门店按真实日期办理报到、亲验和收到消息待核。
+export interface PersonnelArrival {
+  // 报到只登记真实到店，不代替本人确认或批准。
+  ReportPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalReport,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 亲验须已有本次报到事实，逐项核本人和证件原件。
+  InspectPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalInspect,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 仅有消息时只记来源待核，不算实到。
+  RecordPersonnelArrivalMessage(
+    request: hcmservicev1_PersonnelArrivalMessage,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 回读本原单已登记的报到、消息和亲验事实。
+  ReadPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalDetailRequest,
+  ): Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+}
+
+export function createPersonnelArrivalClient(
+  transport: ClientTransport,
+): PersonnelArrival {
+  return {
+    ReportPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/report`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ReportPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    InspectPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/inspect`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'InspectPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    RecordPersonnelArrivalMessage(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/message`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'RecordPersonnelArrivalMessage',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    ReadPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ReadPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+    },
+  };
+}
+// 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+export type hcmservicev1_PersonnelArrivalReport = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+export type hcmservicev1_PersonnelArrivalReceipt = {
+  actualDay: string | undefined;
+  arrivalId: string | undefined;
+  edition: string | undefined;
+  kind: string | undefined;
+  state: string | undefined;
+};
+
+// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+export type hcmservicev1_PersonnelArrivalInspect = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  match: boolean | undefined;
+  originalSeen: boolean | undefined;
+  personSeen: boolean | undefined;
+  requestId: string | undefined;
+};
+
+// 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+export type hcmservicev1_PersonnelArrivalMessage = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reportedDay: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 回读当前原单上已登记的报到、消息和亲验事实。
+export type hcmservicev1_PersonnelArrivalDetailRequest = {
+  caseId: string | undefined;
+};
+
+// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+export type hcmservicev1_PersonnelArrivalDetailReply = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  checkState: string | undefined;
+  facts: hcmservicev1_PersonnelArrivalFact[] | undefined;
+  state: string | undefined;
+};
+
+// 单条事实只含编号、类别、版本和业务日。
+export type hcmservicev1_PersonnelArrivalFact = {
+  actualDay: string | undefined;
+  edition: string | undefined;
+  id: string | undefined;
+  inspected: boolean | undefined;
+  kind: string | undefined;
+};
+
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
 export interface PersonnelEntry {
   ListMyEntries(
@@ -4129,6 +4248,7 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelArrival?: PersonnelArrival;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
@@ -4173,6 +4293,10 @@ export class ApiClient {
 
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
+  }
+
+  get personnelArrival(): PersonnelArrival {
+    return this._personnelArrival ??= createPersonnelArrivalClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {

@@ -1845,6 +1845,67 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+export type PersonnelArrivalReport = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+export type PersonnelArrivalReceipt = {
+  actualDay: string | undefined;
+  arrivalId: string | undefined;
+  edition: string | undefined;
+  kind: string | undefined;
+  state: string | undefined;
+};
+
+// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+export type PersonnelArrivalInspect = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  match: boolean | undefined;
+  originalSeen: boolean | undefined;
+  personSeen: boolean | undefined;
+  requestId: string | undefined;
+};
+
+// 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+export type PersonnelArrivalMessage = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reportedDay: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 回读当前原单上已登记的报到、消息和亲验事实。
+export type PersonnelArrivalDetailRequest = {
+  caseId: string | undefined;
+};
+
+// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+export type PersonnelArrivalDetailReply = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  checkState: string | undefined;
+  facts: PersonnelArrivalFact[] | undefined;
+  state: string | undefined;
+};
+
+// 单条事实只含编号、类别、版本和业务日。
+export type PersonnelArrivalFact = {
+  actualDay: string | undefined;
+  edition: string | undefined;
+  id: string | undefined;
+  inspected: boolean | undefined;
+  kind: string | undefined;
+};
+
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
