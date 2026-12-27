@@ -3,7 +3,7 @@ package data
 
 import (
 	"context"
-	"fmt"
+	"go-wind-admin/app/admin/service/internal/perstore"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
@@ -176,8 +176,9 @@ func (f *retentionBatch) received(v *ent.HcmPerFollowup) bool {
 	if v.Routing == "MANUAL" {
 		return !exists && !linked && v.HandoffID == nil
 	}
-	if delivery == nil || delivery.BookID != v.BookID || delivery.State != "SUCCESS" || delivery.Kind != "HANDOFF" ||
-		delivery.ReceiptKey == nil || delivery.ReceiptRef == nil || delivery.InstructionKey != fmt.Sprintf("PF7.%d", v.ID) {
+	_, key, err := perstore.FollowupKeys(v.ID)
+	if err != nil || delivery == nil || delivery.BookID != v.BookID || delivery.State != "SUCCESS" || delivery.Kind != "HANDOFF" ||
+		delivery.ReceiptKey == nil || delivery.ReceiptRef == nil || delivery.InstructionKey != key {
 		return false
 	}
 	if v.Routing == "ARRIVAL" {
@@ -201,6 +202,7 @@ func dailyReceipt(v *ent.HcmPerFollowup, handoff *ent.HcmPerHandoff, delivery *e
 
 // dailyOrigin 来源必须对应同一日及同一工作。
 func dailyOrigin(v *ent.HcmPerFollowup, handoff *ent.HcmPerHandoff, period string) bool {
-	return handoff.SourceItem == fmt.Sprintf("FR7.%d", v.ID) && handoff.PeriodKey == period && v.EmploymentID != nil &&
+	source, _, err := perstore.FollowupKeys(v.ID)
+	return err == nil && handoff.SourceItem == source && handoff.PeriodKey == period && v.EmploymentID != nil &&
 		handoff.EmploymentID != nil && *handoff.EmploymentID == *v.EmploymentID
 }
