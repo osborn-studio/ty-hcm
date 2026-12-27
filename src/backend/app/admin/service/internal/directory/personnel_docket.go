@@ -43,6 +43,7 @@ func docketKind(form, kind string) bool {
 
 // docketSnapshot 仅冻结版本、稳定引用和授权依据摘要，不把新的明文抄入原件。
 type docketSnapshot struct {
+	Number       string `json:"number,omitempty"` // 只记号额结论，原号码仍在号主及正式工作。
 	ID           int64  // 原办理记录。
 	Root         int64  // 最初原单。
 	Parent       int64  // 关联改动的原始修订。

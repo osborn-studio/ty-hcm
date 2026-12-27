@@ -175,6 +175,10 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err != nil {
 		return nil, err
 	}
+	// 同单核实目标公司的旧号归属和实时余量，不向预览人派具体号码。
+	if err = t.numberFinding(); err != nil {
+		return nil, err
+	}
 	t.bindApprovalProof()
 	if !write {
 		return t.previewReceipt(), nil
@@ -251,7 +255,7 @@ func (t *approvalTicket) previewReceipt() *api.PersonnelApprovalReceipt {
 	out := t.receipt()
 	out.Proof = t.proof
 	if t.receiving == nil {
-		out.Data = &api.PersonnelDraftData{StaffNo: t.body.Data.StaffNo, ArrivalDate: t.body.Data.ArrivalDate}
+		out.Data = &api.PersonnelDraftData{StaffNo: t.previewNumber(), ArrivalDate: t.body.Data.ArrivalDate}
 	}
 	return out
 }

@@ -112,7 +112,7 @@ func entryMissing(d *api.PersonnelDraftData) []string {
 	fields := d.ProtoReflect().Descriptor().Fields()
 	for i := 0; i < fields.Len(); i++ {
 		f := fields.Get(i)
-		if f.JSONName() != "note" && !d.ProtoReflect().Has(f) {
+		if f.JSONName() != "note" && f.JSONName() != "staffNo" && !d.ProtoReflect().Has(f) {
 			missing = append(missing, f.JSONName())
 		}
 	}
