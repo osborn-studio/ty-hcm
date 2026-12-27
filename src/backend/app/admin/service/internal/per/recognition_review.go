@@ -10,11 +10,12 @@ import (
 
 // PhotoReview 只由获权者在查看本版照片后填写。
 type PhotoReview struct {
-	Choice  string      // PASS 或 RETURN
-	Checked bool        // 已人工对照该项
-	Reason  string      `json:"-"` // 异常核实说明或退回原因
-	Owner   string      // 持卡人核实方式或已核实为他人
-	Finding PhotoResult // 人工新发现的差异
+	RequestKey string      // 本次核验请求标识，重试沿用原号。
+	Choice     string      // PASS 或 RETURN
+	Checked    bool        // 已人工对照该项
+	Reason     string      `json:"-"` // 异常核实说明或退回原因
+	Owner      string      // 持卡人核实方式或已核实为他人
+	Finding    PhotoResult // 人工新发现的差异
 }
 
 // Instruction 给 HR 指明逐项核对位置，含其他证件实物复查。

@@ -127,7 +127,7 @@ func (v *verification22) finish(t *testing.T, repo data.RecognitionRepo, l per.P
 	if h.Result != per.Same || v.db.Client.HcmPerReview.Query().ExistX(v.ctx) {
 		t.Fatal("未核对原值或自动决定")
 	}
-	_, err = repo.Review(v.ctx, j, per.PhotoReview{Checked: true, Choice: "PASS"})
+	_, err = repo.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS"})
 	ensure(t, err)
 	if _, err = repo.Claim(v.ctx, j); err == nil {
 		t.Fatal("人工决定后仍可重新领取")
@@ -176,7 +176,7 @@ func TestPER0022Permission(t *testing.T) {
 	if raw, err := r.Photo(v.ctx, l); err == nil || len(raw) > 0 {
 		t.Fatal("撤权后取到图片")
 	}
-	if _, err = r.Review(v.ctx, j, per.PhotoReview{Checked: true, Choice: "PASS", Reason: "已核验"}); err == nil {
+	if _, err = r.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS", Reason: "已核验"}); err == nil {
 		t.Fatal("撤权后仍可核实")
 	}
 }
@@ -228,7 +228,7 @@ func TestPER0022ManualService(t *testing.T) {
 	if h.Result != per.NoReading || v.db.Client.HcmPerViewLog.Query().ExistX(v.ctx) {
 		t.Fatal("停用识别仍读取了原件或给出自动结果")
 	}
-	_, err = svc.Review(v.ctx, j, per.PhotoReview{Checked: true, Choice: "PASS", Reason: "合成人工说明"})
+	_, err = svc.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS", Reason: "合成人工说明"})
 	ensure(t, err)
 }
 

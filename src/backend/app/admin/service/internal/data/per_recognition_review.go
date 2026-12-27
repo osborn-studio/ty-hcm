@@ -24,12 +24,15 @@ func (r RecognitionRepo) Review(ctx context.Context, j per.PhotoRequest, d per.P
 	if err != nil {
 		return per.PhotoConclusion{}, errSecret
 	}
-	h, err := t.currentHint(ctx)
-	// 只有授权方提供的当前单据和读数可影响通过条件。
-	if err != nil || d.Validate(h) != nil || t.recordReview(ctx, d, h) != nil || !usable(use) || t.Commit() != nil {
+	// 已核项同样要在本次授权和用途有效期内回读。
+	row, err := t.decideReview(ctx, d)
+	if err != nil {
+		return per.PhotoConclusion{}, err
+	}
+	if !usable(use) || t.Commit() != nil {
 		return per.PhotoConclusion{}, errSecret
 	}
-	return per.PhotoConclusion{PhotoVersion: j.PhotoVersion, Choice: d.Choice}, nil
+	return per.PhotoConclusion{PhotoVersion: j.PhotoVersion, Choice: row.State}, nil
 }
 
 // currentHint 停用或引擎换版时也不得跳过同一照片和字段的已知异常。
@@ -48,22 +51,24 @@ func (t *recognitionTx) currentHint(ctx context.Context) (per.PhotoHint, error) 
 }
 
 // recordReview 当前经办人可自核代录项，不借用独立核对人或审批凭据。
-func (t *recognitionTx) recordReview(ctx context.Context, d per.PhotoReview, h per.PhotoHint) error {
-	reason, err := t.sealReason(ctx, d)
+func (t *recognitionTx) recordReview(ctx context.Context, d per.PhotoReview, h per.PhotoHint, cmd *ent.HcmCommand) (*ent.HcmPerReview, error) {
+	use := t.Use
+	use.Command = cmd.ID
+	reason, err := t.sealReason(ctx, d, use)
 	if err != nil {
-		return errSecret
+		return nil, errSecret
 	}
 	j := t.Job
 	// 保存版本和结论，说明只写密文引用。
 	row := t.HcmPerReview.Create().SetTenantID(j.Tenant).SetBookID(j.Book).SetRevisionID(j.Revision).
-		SetMemberID(t.RecognitionTarget.Member).SetBindingID(t.Binding).SetActorKey(t.Actor).SetCommandID(t.Use.Command).
+		SetMemberID(t.RecognitionTarget.Member).SetBindingID(t.Binding).SetActorKey(t.Actor).SetCommandID(cmd.ID).
 		SetKind("FIELD").SetObjectKey(string(j.Field)).SetGeneration(j.Generation).SetBasisDigest(j.Basis).
 		SetSourceKey(fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition)).SetPhotoState(reviewMode(h)).SetVerdict(string(h.Result)).
 		SetState(d.Choice).SetNillableReasonRef(reason).SetDecidedAt(time.Now().UTC())
 	if t.Principal != "" {
 		row.SetPrincipalKey(t.Principal)
 	}
-	return row.Exec(ctx)
+	return row.Save(ctx)
 }
 
 // reviewMode 识别器关闭、尚未返回和非居民证件均注明人工。
@@ -75,7 +80,7 @@ func reviewMode(h per.PhotoHint) string {
 }
 
 // sealReason 说明随所属项授权，不进入无资料权的审批摘要。
-func (t *recognitionTx) sealReason(ctx context.Context, d per.PhotoReview) (*int64, error) {
+func (t *recognitionTx) sealReason(ctx context.Context, d per.PhotoReview, use SecretUse) (*int64, error) {
 	if d.Reason == "" && d.Owner == "" && d.Finding == "" {
 		return nil, nil
 	}
@@ -88,7 +93,7 @@ func (t *recognitionTx) sealReason(ctx context.Context, d per.PhotoReview) (*int
 		return nil, errSecret
 	}
 	defer clear(raw)
-	ref, err := t.store.Write(ctx, t.Tx, SecretWrite{Use: t.Use, Item: "REASON", Plain: raw})
+	ref, err := t.store.Write(ctx, t.Tx, SecretWrite{Use: use, Item: "REASON", Plain: raw})
 	if err != nil {
 		return nil, errSecret
 	}
