@@ -43,7 +43,13 @@ func (v *exitReview) confirmExit(q *api.PersonnelApprovalAction, req flow.Reques
 // accept 同一次签名包含实际投递结果、原绑定和每项实占版本。
 func (x *exitConfirmation) accept(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	v := x.exitReview
-	v.proof = orgDigest(v.Guard, v.current, v.cut, v.cutReceipt, v.dates, v.Value.Submitter, workActor(v.me), x.work, x.close.exit)
+	var err error
+	v.uses, err = v.exitUses()
+	if err != nil {
+		return nil, err
+	}
+	// 同一预览期间取得新回执也必须重新核验。
+	v.proof = orgDigest(v.Guard, v.current, v.cut, v.cutReceipt, v.dates, v.Value.Submitter, workActor(v.me), x.work, x.close.exit, v.uses)
 	if !write {
 		return v.exitReceipt(v.previewReceipt()), nil
 	}
@@ -58,6 +64,7 @@ func (x *exitConfirmation) accept(q *api.PersonnelApprovalAction, req flow.Reque
 
 // exitReceipt 改过期的原确认显示当前实际末日，旧批准内容仍完整保留。
 func (v *exitReview) exitReceipt(out *api.PersonnelApprovalReceipt) *api.PersonnelApprovalReceipt {
+	v.projectUses(out)
 	out.AssignmentLast = v.cut.LastDay.Format(time.DateOnly)
 	out.EffectiveOn = v.cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly)
 	return out
@@ -121,7 +128,7 @@ func (x *exitConfirmation) commit(req flow.Request) error {
 // recordConfirmation 先留完整来源和实际时刻，再用版本推进截止状态。
 func (x *exitConfirmation) recordConfirmation(cmd *ent.HcmCommand) error {
 	old := x.cut
-	basis := map[string]any{"until": x.dates.Until, "prior": old, "receipt": x.cutReceipt, "work": orgDigest(x.work), "seats": x.work.Seats, "confirmedAt": x.Now}
+	basis := map[string]any{"items": x.uses, "until": x.dates.Until, "prior": old, "receipt": x.cutReceipt, "work": orgDigest(x.work), "seats": x.work.Seats, "confirmedAt": x.Now}
 	ev := perstore.ExecutionEvidence{Kind: "EXIT_CONFIRM", Edition: 1, Digest: orgDigest(basis), Basis: basis}
 	if _, err := x.registered.Evidence(x.ctx, x.Tx, cmd, ev); err != nil {
 		return err
@@ -162,6 +169,7 @@ func (v *exitReview) replayConfirmation(ref string) (*api.PersonnelApprovalRecei
 	if err != nil {
 		return nil, err
 	}
+	v.uses = b.Items
 	v.cut = b.Prior
 	v.useExitDate(v.cut)
 	if !v.exitPermit("CONFIRM_EXIT") {

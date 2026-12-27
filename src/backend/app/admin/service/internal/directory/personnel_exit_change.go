@@ -27,6 +27,7 @@ type exitLink struct {
 
 // exitReview 汇总同一次企业锁内的事实。
 type exitReview struct {
+	uses            []exitItemUse          // 仅按本次确认前查实的原交接办理。
 	*entryExecution                        // 当前原离职。
 	cut             *ent.HcmPerExitCurrent // 本代截止。
 	locked          *perstore.LockedExit   // 同代批准与实际工作。

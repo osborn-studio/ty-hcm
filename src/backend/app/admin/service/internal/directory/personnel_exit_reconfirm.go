@@ -21,7 +21,7 @@ func (x *exitConfirmation) reconfirm(log *changeBatch) error {
 	}
 	// 交接状态可以推进，来源项目和期间不能变。
 	for i, v := range x.body.Term.Items {
-		if v.State == "NOT_APPLICABLE" {
+		if v.State == "NOT_APPLICABLE" || x.uses[i].covered() {
 			continue
 		}
 		old := byKey[x.exitInstruction(int64(i+1))]
