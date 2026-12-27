@@ -33,12 +33,15 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer db.Close()
-	// 两个运维命令执行后均立即退出，不提供 HTTP 入口。
+	// 运维命令执行后均立即退出，不提供 HTTP 入口。
 	if init {
 		return bootstrap(ctx, db)
 	}
 	if len(args) == 1 && args[0] == "recover-admin" {
 		return recoverAdmin(ctx, db)
+	}
+	if len(args) == 1 && args[0] == "recover-personnel-purge" {
+		return recoverPersonnelPurge(ctx, db)
 	}
 	return serve(db)
 }
