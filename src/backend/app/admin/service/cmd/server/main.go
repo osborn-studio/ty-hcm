@@ -65,7 +65,7 @@ func serve(db *localdb.Database) error {
 	if err != nil {
 		return err
 	}
-	defer startPersonnelCleanup(db.Client)()
+	defer startPersonnelBackground(db.Client)()
 	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(httpServer)).Run()
 }
 
