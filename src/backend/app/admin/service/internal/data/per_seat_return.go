@@ -33,6 +33,9 @@ func (d SeatDocument) Release(ctx context.Context, tx *ent.Tx, r SeatRelease) er
 	if _, err := d.lock(ctx, tx); err != nil {
 		return err
 	}
+	if err := d.checkChildren(ctx, tx); err != nil {
+		return err
+	}
 	// 先退号再锁编制，不能先释放再发现漏退号。
 	if err := d.releaseNumber(ctx, tx, r); err != nil {
 		return err
@@ -69,10 +72,10 @@ func (r SeatRelease) valid() bool {
 // releaseNumber 本修订未留号才能单独退席。
 func (d SeatDocument) releaseNumber(ctx context.Context, tx *ent.Tx, r SeatRelease) error {
 	if r.Number != nil {
-		if !d.sameNumber(r.Number) || !r.At.Equal(r.Number.At) {
+		if !r.Number.valid() || !d.sameNumber(r.Number) || !r.At.Equal(r.Number.At) {
 			return orgfacts.ErrConflict
 		}
-		return ReturnNumber(ctx, tx, *r.Number, r.Reason)
+		return r.Number.returnLocked(ctx, tx)
 	}
 	// 老号沿用与普通改期没有本修订新预留。
 	exists, err := tx.HcmPerNumberHold.Query().Where(hcmpernumberhold.TenantID(d.TenantID),
