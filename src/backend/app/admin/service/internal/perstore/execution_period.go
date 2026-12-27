@@ -50,13 +50,19 @@ func (w *ExecutionPeriods) approved(ctx context.Context, tx *ent.Tx, tenant int6
 		return err
 	}
 	w.Policies = rows
+	return w.verifySigners(ctx, tx)
+}
+
+// verifySigners 每条适用的锁都必须有双人核准，原签署人的身份一并复核。
+func (w *ExecutionPeriods) verifySigners(ctx context.Context, tx *ent.Tx) error {
 	var parties []int64
-	for _, v := range rows {
+	for _, v := range w.Policies {
 		if v.MakerBindingID == nil || v.CheckerBindingID == nil || v.DecisionAt == nil || v.State != "CONFIRMED" || v.Kind != "APPROVAL" || v.VoidedAt != nil {
 			return flow.ErrConflict
 		}
 		parties = append(parties, *v.MakerBindingID, *v.CheckerBindingID)
 	}
+	// 按签署记录读取绑定，再依自然人别名核对回避关系。
 	actors, err := tx.HcmPersonBinding.Query().Where(b.IDIn(parties...)).All(ctx)
 	if err != nil {
 		return err
@@ -74,6 +80,7 @@ func (w *ExecutionPeriods) verify(rows []*ent.HcmPersonBinding) error {
 		}
 		people[v.ID] = key
 	}
+	// 先核实每份签署独立且正文完整，再逐把比对锁期。
 	policies := map[int64]*ent.HcmPerPolicy{}
 	for _, v := range w.Policies {
 		a, b := people[*v.MakerBindingID], people[*v.CheckerBindingID]

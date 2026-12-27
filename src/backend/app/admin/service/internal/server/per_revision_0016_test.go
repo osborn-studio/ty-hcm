@@ -27,6 +27,7 @@ func TestPER0016ReturnTerm(t *testing.T) {
 	db.HcmPerDocket.UpdateOne(d).SetStage("SUBMIT").ExecX(ctx)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	handler0016(t, a.approvalEnv, d)
+	// 退回无附件异动后，原稿和新稿均须保留各自经办记录。
 	q := approvalAction(sent, "RETURN")
 	q["reason"] = "核对生效日期"
 	got := approvalConfirm(t, a.checker, q)

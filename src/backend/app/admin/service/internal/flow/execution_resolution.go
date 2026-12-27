@@ -27,6 +27,8 @@ type personnelExecutionReview struct {
 	ClosedThrough           int32                   // 连续核实不可再投的最后尝试号。
 	NewBlockID              int64                   // 本次新登记的受阻证据号。
 	Obstacle                string                  // 重新核实的具体受阻类别。
+	Basis                   string                  // 本次核实阻碍的依据摘要，新受阻证据按此留档。
+	PriorBasis              string                  // 当前受阻证据登记时的依据摘要，未受阻为空。
 	Verified                bool                    // 已核实阻碍适用范围、现行依据及无待核更正。
 	EmployeeKey             string                  // 本单员工自然人键。
 	Excluded                []string                // 已核全的回避人员，含历次经办、提出、查验及被认定失权者。
@@ -52,8 +54,8 @@ func resolvePersonnelExecution(e Execution, p personnelExecutionReview) (Executi
 	if !p.unapplied(e) {
 		return e, ErrState
 	}
-	// 未投递也必须先留下独立的受阻版本。
-	if p.Request.Action == "BLOCK" && e.State == "READY" {
+	// 未投递先留受阻；已受阻依据变化也只追加重记。
+	if p.Request.Action == "BLOCK" && (e.State == "READY" || e.State == "BLOCKED") {
 		return p.block(e)
 	}
 	return p.close(e)
@@ -138,7 +140,14 @@ func (p personnelExecutionReview) unapplied(e Execution) bool {
 // block 独立登记真实阻碍，未到日、核号等待均不构成受阻证据。
 func (p personnelExecutionReview) block(e Execution) (Execution, error) {
 	// 新阻碍必须有独立证据，不能覆盖上一条阻碍。
-	if p.Current.BlockID != 0 || p.NewBlockID <= 0 || !p.validObstacle() {
+	if p.NewBlockID <= 0 || !p.validObstacle() {
+		return e, ErrInvalid
+	}
+	// 已受阻仅在本次动作明确重记新证据时推进版本。
+	if e.State == "BLOCKED" {
+		return p.reblock(e)
+	}
+	if p.Current.BlockID != 0 {
 		return e, ErrInvalid
 	}
 	// 待核沿用公共封止检查，仅细化已查实的阻碍类别。
@@ -152,6 +161,28 @@ func (p personnelExecutionReview) block(e Execution) (Execution, error) {
 		return next, nil
 	}
 	return p.blockReady(e)
+}
+
+// reblock 保留旧证据及尝试，只把当前阻碍推进到本次核实版本。
+func (p personnelExecutionReview) reblock(e Execution) (Execution, error) {
+	// 仅依据确已变化的阻碍可以重记，完全相同只是重复登记。
+	if p.Request.Action != "BLOCK" || p.Current.BlockID <= 0 || p.NewBlockID <= 0 || e.IssueCode == "" || !p.changedObstacle() {
+		return e, ErrState
+	}
+	// 未投递的执行以最新受阻证明作为关闭前核据。
+	if e.AttemptNo == 0 {
+		if !present(p.Request.EvidenceRef, 64) {
+			return e, ErrState
+		}
+		e.EvidenceRef = p.Request.EvidenceRef
+	}
+	e.IssueCode = p.Obstacle
+	return e.progress(e, nil)
+}
+
+// changedObstacle 新登记必须绑定与当前受阻证据不同的核实依据。
+func (p personnelExecutionReview) changedObstacle() bool {
+	return validDigest(p.Basis) && validDigest(p.PriorBasis) && p.Basis != p.PriorBasis
 }
 
 // blockReady 未到生效日也可查实受阻，不制造一次虚假投递。
@@ -238,11 +269,8 @@ func (p personnelExecutionReview) closable(e Execution) bool {
 func (p personnelExecutionReview) allowed(e Execution) bool {
 	// 按动作逐项核实冻结业务。
 	switch b := p.Current.Business; p.Request.Action {
-	case "CANCEL_EXIT":
-		return b == "EXIT" && p.ExitCancellationApplied && !p.ReplacementApproved
-	case "REPLACE":
-		// 替代要求原提交人永久失权且同一安排无已生效取消。
-		return b == "EXIT" && p.Request.Permanent && p.ReplacementApproved && !p.ExitCancellationApplied
+	case "CANCEL_EXIT", "REPLACE":
+		return b == "EXIT" && p.exitDecision()
 	case "NO_SHOW":
 		// 仅未受阻的入职或异动可以按各自规则正常取消。
 		return b == "ENTRY" && e.State == "READY" && p.NoShowVerified
@@ -254,6 +282,15 @@ func (p personnelExecutionReview) allowed(e Execution) bool {
 		return b != "EXIT" && e.State == "BLOCKED" && p.independentTermination(e)
 	}
 	return false
+}
+
+// exitDecision 取消和替代按原有核准结果互斥，两者都不能借用通用终止资格。
+func (p personnelExecutionReview) exitDecision() bool {
+	if p.Request.Action == "CANCEL_EXIT" {
+		return p.ExitCancellationApplied && !p.ReplacementApproved
+	}
+	// 替代要求原提交人永久失权且同一安排无已生效取消。
+	return p.Request.Action == "REPLACE" && p.Request.Permanent && p.ReplacementApproved && !p.ExitCancellationApplied
 }
 
 // dualCancellation 取消提出人与确认人各自复权，双方的委托链不得相交。

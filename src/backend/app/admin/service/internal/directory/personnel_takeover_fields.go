@@ -72,6 +72,7 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	if err != nil {
 		return err
 	}
+	// 按当前账套日核实候选人及其归并身份所在门店。
 	now := t.Now.In(zone)
 	set := perstore.CandidateScope{Tenant: t.row.TenantID, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
 	for _, v := range rows {
@@ -83,6 +84,7 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	if err = set.Load(t.ctx, t.Tx); err != nil {
 		return err
 	}
+	// 接手人须有权看到全部候选范围。
 	op.Stores = set.Stores
 	if !t.coversCandidates(t.team.Members[op.Next.MemberID], set.Stores) {
 		return ErrForbidden

@@ -78,12 +78,8 @@ func (t *entryExecution) rejectSignature(q *api.PersonnelApprovalAction, req flo
 	if err != nil {
 		return nil, err
 	}
-	if term {
-		err = t.newDecision(cmd, "TERMINATE", "INVALID")
-	} else {
-		err = t.expireCancellations()
-	}
-	if err != nil {
+	// 失效决定和证据同事务落库，外层在提交后返回冲突。
+	if err = t.invalidateDecision(cmd, term); err != nil {
 		return nil, err
 	}
 	if _, err = t.executionEvidence(cmd, "INVALID", cmd.ID, q.Proof); err != nil {
@@ -92,6 +88,14 @@ func (t *entryExecution) rejectSignature(q *api.PersonnelApprovalAction, req flo
 	t.rejected = true
 	_, err = t.log(cmd, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: t.current.Version, After: t.current.Version, Reason: "INVALID", ReasonDigest: q.Proof, Receipt: "INVALID"})
 	return nil, err
+}
+
+// invalidateDecision 旧终止签署独立留证，取消则令未决首签失效。
+func (t *entryExecution) invalidateDecision(cmd *ent.HcmCommand, term bool) error {
+	if term {
+		return t.newDecision(cmd, "TERMINATE", "INVALID")
+	}
+	return t.expireCancellations()
 }
 
 // invalidClosure 同键重试已失效的签署仍然拒绝。
@@ -111,6 +115,7 @@ func (t *entryExecution) recordBlock(cmd *ent.HcmCommand, next flow.Execution) e
 	if err != nil {
 		return err
 	}
+	// 按新执行版本追加原始依据，随后只移动当前指针。
 	ev := perstore.ExecutionEvidence{Kind: "BLOCK", Edition: next.Version, Digest: c.Basis, Basis: json.RawMessage(raw)}
 	proof, err := t.registered.Evidence(t.ctx, t.Tx, cmd, ev)
 	if err != nil {
