@@ -155,7 +155,8 @@ func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	var c data.FormContent
 	ensure(t, json.Unmarshal(v.d.Form, &c))
 	v.file = c.Originals.Files[0]
-	v.draft = object{"caseId": fmt.Sprint(v.d.CaseID), "revisionNo": "1", "version": "1"}
+	r := v.db.Client.HcmRevision.GetX(v.ctx, v.d.RevisionID)
+	v.draft = object{"caseId": fmt.Sprint(v.d.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "version": fmt.Sprint(r.Version)}
 	return v
 }
 

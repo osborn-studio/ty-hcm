@@ -76,7 +76,7 @@ func (v EntryVerification) Confirmed() bool {
 
 // MayArrive 只判资料前提，查验人还须单独具备当前现场权限。
 func (v EntryVerification) MayArrive(a ReviewActor) bool {
-	return a.Arrival && a.Stamp().valid() && v.Stage == "ARRIVAL" && v.arrivalAccepted()
+	return a.Arrival && a.Original && a.Stamp().valid() && v.Stage == "ARRIVAL" && v.arrivalAccepted()
 }
 
 // arrivalAccepted 本人及现场异议在查验和续办时都须重新核对。

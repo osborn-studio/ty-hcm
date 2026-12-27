@@ -98,14 +98,22 @@ func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 	if json.Unmarshal(rev.Payload, &v) != nil {
 		return m, flow.ErrConflict
 	}
-	m.Period.From = v.Data.GetArrivalDate()
-	if rev.BusinessDate != nil {
-		m.Period.From = rev.BusinessDate.Format(time.DateOnly)
-	}
+	m.Period.From = v.entryDate(d, rev)
 	if v.Term != nil {
 		return v.termMatter(m)
 	}
 	return m, nil
+}
+
+// entryDate 直接开户的首稿只在原单记录已核准到岗日，已受理修订仍以冻结业务日为准。
+func (v matterPayload) entryDate(d *ent.HcmPerDocket, rev *ent.HcmRevision) string {
+	if rev.BusinessDate != nil {
+		return rev.BusinessDate.Format(time.DateOnly)
+	}
+	if d.Kind == "ENTRY" && v.Data == nil && d.EffectiveOn != nil && string(rev.Payload) == "{}" {
+		return d.EffectiveOn.Format(time.DateOnly)
+	}
+	return v.Data.GetArrivalDate()
 }
 
 // matterStage 已报到仍属已批准，待核、暂等继续排他。

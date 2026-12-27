@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -128,15 +129,9 @@ func (x *workSession) policyRequest(s perstore.PolicySession, q PolicyCommand, a
 
 // writePolicy 核准事实、映射、受理和事件均在本次事务提交，任何一步出错都不交付回执。
 func (x *workSession) writePolicy(s perstore.PolicySession, q PolicyCommand, req flow.Request) (*PolicyReceipt, error) {
-	var v *ent.HcmPerPolicy
-	var err error
 	out := &PolicyReceipt{}
 	s.Qualify = x.policyQualification(out)
-	if q.Draft != nil {
-		v, err = s.Draft(x.ctx, x.Tx, *q.Draft)
-	} else {
-		v, err = s.Decide(x.ctx, x.Tx, *q.Decision)
-	}
+	v, err := x.savePolicy(s, q)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +140,27 @@ func (x *workSession) writePolicy(s perstore.PolicySession, q PolicyCommand, req
 	if err != nil {
 		return nil, err
 	}
+	if err = x.staffPublication(v, cmd, q.Decision); err != nil {
+		return nil, err
+	}
 	out.ID = v.ID
 	_, err = x.log(cmd, req.ObjectKey, workLog{After: v.Version, ReasonDigest: v.Digest, Receipt: out.Warnings})
 	return out, err
+}
+
+// savePolicy 只在同一授权快照中选择准备或核准。
+func (x *workSession) savePolicy(s perstore.PolicySession, q PolicyCommand) (*ent.HcmPerPolicy, error) {
+	if q.Draft != nil {
+		return s.Draft(x.ctx, x.Tx, *q.Draft)
+	}
+	return s.Decide(x.ctx, x.Tx, *q.Decision)
+}
+
+// staffPublication 准备和拒绝均不触发正式号段，重放在原受理命令处已返回。
+func (x *workSession) staffPublication(v *ent.HcmPerPolicy, cmd *ent.HcmCommand, d *perstore.PolicyDecision) error {
+	if d == nil || v.Kind != "NUMBER" || v.State != "CONFIRMED" {
+		return nil
+	}
+	q := data.StaffPublication{Policy: v, Command: cmd, Member: int64(x.me.MembershipID), Previous: d.Previous}
+	return numberError(q.Link(x.ctx, x.Tx))
 }

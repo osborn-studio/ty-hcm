@@ -62,7 +62,20 @@ func (p *numberRebuild) lock(ctx context.Context, tx *ent.Tx) error {
 	p.series, p.lastSeq = s, s.LastSeq
 	// 计数器只允许在原公司序列上调高。
 	p.counter, err = tx.HcmPerCounter.Query().Where(hcmpercounter.TenantID(s.TenantID), hcmpercounter.ID(s.CounterID),
-		hcmpercounter.PolicyID(s.PolicyID), hcmpercounter.SeriesKey(r.Rule.Series)).ForUpdate().Only(ctx)
+		hcmpercounter.PolicyID(r.Rule.PolicyID), hcmpercounter.SeriesKey(r.Rule.Series)).ForUpdate().Only(ctx)
+	if err != nil || s.PolicyID == r.Rule.PolicyID {
+		return err
+	}
+	return p.checkSuccessor(ctx, tx)
+}
+
+// checkSuccessor 续版后只接受已核准的后继版本，号段始终保留初始采用记录。
+func (p *numberRebuild) checkSuccessor(ctx context.Context, tx *ent.Tx) error {
+	row, err := tx.HcmPerPolicy.Get(ctx, p.counter.PolicyID)
+	if err != nil {
+		return err
+	}
+	_, err = staffLineage(ctx, tx, p.series, row)
 	return err
 }
 
@@ -101,6 +114,6 @@ func (p *numberRebuild) commitSeries(ctx context.Context, tx *ent.Tx) error {
 		state = "EXHAUSTED"
 	}
 	// 保持已发下限，旧单保留原受理序，不能借重核换公司或重开号段。
-	return oneStaffRow(seriesUpdate(tx, p.series).SetVerifiedMax(r.VerifiedMax).SetPolicyID(r.Rule.PolicyID).
+	return oneStaffRow(seriesUpdate(tx, p.series).SetVerifiedMax(r.VerifiedMax).
 		SetLastSeq(p.lastSeq).SetCheckRevisionID(p.Approval.Revision).SetCheckedAt(p.Approval.CheckedAt).SetState(state).Save(ctx))
 }

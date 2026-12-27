@@ -6,13 +6,18 @@ import (
 	"database/sql"
 )
 
-// guardTarget 起点限末版兼容库和两代保护库，签发目标只允许本次增量。
+// guardSource 各代保护都只认已独立核准的完整目录。
+func guardSource(fp string) bool {
+	return fp == per0011TrustedFingerprint || fp == per0011IncrementFingerprint || fp == perSeatReleaseFingerprint || fp == PERGuardFingerprint()
+}
+
+// guardTarget 起点限末版兼容库和已核准的保护库，签发目标只允许本次增量。
 func (p PERPermit) guardTarget() bool {
 	if p.Installed != PERGuardFingerprint() || p.Created != p.Before.Fingerprint {
 		return false
 	}
 	return (p.Before.Stage == "0010" && p.Created == per0007TrustedFingerprint) ||
-		(p.Before.Stage == "0011" && (p.Created == per0011TrustedFingerprint || p.Created == PERGuardFingerprint()))
+		(p.Before.Stage == "0011" && guardSource(p.Created))
 }
 
 // activateGuard 在已持有安装互斥的事务内冻结当前结构、账面和全部写者。

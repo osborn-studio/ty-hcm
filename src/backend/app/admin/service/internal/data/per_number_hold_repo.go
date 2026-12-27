@@ -72,11 +72,12 @@ func (q NumberRequest) lockedStaffRule(ctx context.Context, tx *ent.Tx, s *ent.H
 	if err != nil {
 		return perstore.NumberRule{}, err
 	}
-	if counter.PolicyID != s.PolicyID || s.MaxIssued > s.VerifiedMax || counter.NextValue != int64(s.VerifiedMax)+1 {
+	if s.MaxIssued > s.VerifiedMax || counter.NextValue != int64(s.VerifiedMax)+1 {
 		return perstore.NumberRule{}, perstore.ErrSeriesChanged
 	}
-	rule := perstore.NumberRule{TenantID: s.TenantID, PolicyID: s.PolicyID, Series: counter.SeriesKey, Prefix: s.Prefix, Width: 5}
-	return rule, checkStaffPolicy(ctx, tx, rule, staffPolicyScope{company: s.CompanyKey, at: q.At, zone: q.Zone})
+	rule := perstore.NumberRule{TenantID: s.TenantID, PolicyID: counter.PolicyID, Series: counter.SeriesKey, Prefix: s.Prefix, Width: 5}
+	scope := staffPolicyScope{company: s.CompanyKey, at: q.At, zone: q.Zone}
+	return rule, scope.checkCounter(ctx, tx, s, rule)
 }
 
 // reserve 不重扣有效预留，旧修订已经退还时禁止复活。
