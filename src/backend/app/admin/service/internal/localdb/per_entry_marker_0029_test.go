@@ -36,14 +36,16 @@ func (f entryGuard) markRecord29(t *testing.T, s data.SecretRepo, file directory
 	cmd := f.command("profile", "operator")
 	require.NoError(t, f.write(func(tx *ent.Tx) error {
 		u := data.SecretUse{Tenant: int64(a.Tenant), Book: a.Book, Person: file.ID, Subject: file.Key, Company: file.Jobs[0].Company, Command: cmd, Scope: "profile/change"}
-		b := service.ProfileMaterials{Store: s, Use: u}
-		refs, err := b.SealChange(f.ctx, tx, service.Correction{Kind: "CN_ID", Field: "ID", Value: "SYNTHETIC29", Reason: "合成核实"})
+		// 迁入已有的两份重复档案，不能通过现行更正入口重新申请同一号码。
+		raw := []byte("SYNTHETIC29")
+		defer clear(raw)
+		ref, err := s.Write(f.ctx, tx, data.SecretWrite{Use: u, Item: "ID", Kind: "CN_ID", Plain: raw})
 		if err != nil {
 			return err
 		}
 		// 采用正式资料时按真实在职工作登记一份独立用途。
 		uses := []data.ProfileUse{{Work: file.Jobs[0].ID, Book: a.Book, Company: u.Company}}
-		_, err = data.AdoptProfile(f.ctx, tx, data.ProfileAdoption{Person: file.ID, Tenant: u.Tenant, At: a.At, Field: "ID", Secret: refs.Value.ID, Revision: &rev, Command: cmd, Uses: uses})
+		_, err = data.AdoptProfile(f.ctx, tx, data.ProfileAdoption{Person: file.ID, Tenant: u.Tenant, At: a.At, Field: "ID", Secret: ref.ID, Revision: &rev, Command: cmd, Uses: uses})
 		return err
 	}))
 }

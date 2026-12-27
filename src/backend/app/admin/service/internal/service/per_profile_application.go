@@ -53,6 +53,12 @@ func (a ProfileApplication) adopt(ctx context.Context, tx *ent.Tx) error {
 	if err := a.Materials(ctx, tx, a.Decision, v); err != nil {
 		return err
 	}
+	// 申请到采用之间可能出现新的跨档命中，不能只用提交时的查重结论。
+	if v.Field == "ID" {
+		if err := v.RequireDocumentOwner(ctx, tx); err != nil {
+			return err
+		}
+	}
 	_, err := data.AdoptProfile(ctx, tx, v)
 	return err
 }
