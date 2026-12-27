@@ -16,7 +16,7 @@ import (
 
 // original65 构造工作对应的真实段、批准版本及本片依据。
 func original65(p PayrollMonth, r PaySlice) *payrollExportSlice {
-	s := &ent.HcmPerSegment{ID: 101, TenantID: p.Tenant, EmploymentID: p.Job, Version: 3, SegmentNo: r.Segment, Kind: r.Kind,
+	s := &ent.HcmPerSegment{ID: p.Posts[0].ID, TenantID: p.Tenant, EmploymentID: p.Job, Version: 3, SegmentNo: r.Segment, Kind: r.Kind,
 		RevisionID: 13, OriginBookID: p.Book, ValidFrom: payrollTime(p.Period.From)}
 	rev := &ent.HcmRevision{ID: 13, Version: 4, CaseID: 12, RevisionNo: 1, ApprovalState: "APPROVED", TenantID: p.Tenant, BookID: p.Book}
 	a := &payrollExportSlice{segment: s, revision: rev, bookID: p.Book, part: orgfacts.Period{From: r.Period.From, Until: r.Period.Until}}
@@ -34,6 +34,11 @@ func original65(p PayrollMonth, r PaySlice) *payrollExportSlice {
 func issued65(ctx context.Context, db *ent.Client) payrollSigning {
 	p := monthWork()
 	splitAxis(&p.Axes, 0, "2028-02-27", "0008")
+	return issuedMonth65(ctx, db, p)
+}
+
+// issuedMonth65 在同一签发原批准备核算月，既有换号场景与真实工作共用冻片路径。
+func issuedMonth65(ctx context.Context, db *ent.Client, p PayrollMonth) payrollSigning {
 	b := db.HcmPerBatch.Create().SetID(31).SetTenantID(p.Tenant).SetBookID(p.Book).SetKind("PAYROLL").SetOwnerID(1).SetBindingID(1).
 		SetCommandID(31).SetScopeDigest(orgDigest(31)).SetSnapshotVersion(1).SetCriteria([]byte("{}")).SetDigest(orgDigest("工资", 31)).
 		SetState("RECEIVED").SetCreatedAt(time.Now()).SetExpiresAt(time.Now().Add(time.Hour)).SaveX(ctx)
