@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -26,6 +27,9 @@ func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest
 		}
 		// 行键不代替门店写权限。
 		line, err := x.noteTarget(in.Target.Key)
+		if errors.Is(err, roles.ErrNotFound) && x.rows[in.Target.Key] == nil {
+			return x.replayNote(in)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -76,8 +80,7 @@ func (x *rosterSession) saveNote(in *api.PersonnelNoteRequest, line *rosterLine)
 		return nil, roles.ErrInvalid
 	}
 	// 本人、原内容和原目标须一致。
-	req := x.request("PER_NOTE", in.RequestId, fmt.Sprintf("PERSON:%d", line.person.ID), in)
-	req.ActionCode, req.ActorKey = "PER_NOTE", x.personnelActor(x.binding)
+	req := x.noteRequest(in, fmt.Sprintf("PERSON:%d", line.person.ID))
 	prior, err := x.prior(req)
 	if err != nil {
 		return nil, err
@@ -103,7 +106,7 @@ func (x *rosterSession) applyNote(req flow.Request, in *api.PersonnelNoteRequest
 	if err != nil {
 		return nil, err
 	}
-	if err = x.recordNote(req, line.person, row); err != nil {
+	if err = x.recordNote(req, line, row); err != nil {
 		return nil, err
 	}
 	return line.noteReply(row), nil
@@ -119,14 +122,16 @@ func (line *rosterLine) noteReply(row *ent.HcmPerPerson) *api.PersonnelRosterIte
 	return out
 }
 
-// recordNote 只留版本引用，不复制备注原文至受理结果和平台日志。
-func (x *rosterSession) recordNote(req flow.Request, old, row *ent.HcmPerPerson) error {
+// recordNote 留存人员版本和工作定位摘要，不复制备注原文或页面凭据。
+func (x *rosterSession) recordNote(req flow.Request, line *rosterLine, row *ent.HcmPerPerson) error {
 	after := fmt.Sprintf("%s:%d", req.ObjectKey, row.Version)
 	cmd, err := x.record(req, after, "COMPLETED")
 	if err != nil {
 		return err
 	}
-	event, err := x.log(cmd, req.ObjectKey, workLog{Before: old.Version, After: row.Version, Receipt: after})
+	old := line.person
+	receipt := noteReceipt{Result: after, Work: line.noteWork()}
+	event, err := x.log(cmd, req.ObjectKey, workLog{Before: old.Version, After: row.Version, Receipt: receipt})
 	if err != nil || row.Version == old.Version {
 		return err
 	}
