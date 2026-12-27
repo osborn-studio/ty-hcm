@@ -2,7 +2,6 @@
 package server_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -11,12 +10,14 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // writeFixtureCut 按真实处理器的字段口径模拟外部停权成功，只写停权结果本身。
 // 账号代次和来源结束由处理器按 access_link 完成，独立直授场景没有来源可结束。
-func writeFixtureCut(t *testing.T, db *ent.Client, ctx context.Context, cut *ent.HcmPerExitCurrent, task *ent.HcmPerDelivery, at time.Time) {
+func (a *closing0017) writeFixtureCut(t *testing.T, cut *ent.HcmPerExitCurrent, task *ent.HcmPerDelivery, at time.Time) {
 	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(at).AddVersion(1).ExecX(ctx)
 	db.HcmPerDelivery.UpdateOne(task).SetState("SUCCESS").SetAttempt(1).
 		SetReceiptKey(fmt.Sprintf("exit-cut-%d", task.ID)).
@@ -30,13 +31,25 @@ func TestPERExitCutFixtureParity(t *testing.T) {
 	a.issue52(t)
 	cut, task := a.exitTask(t, a.job.ID)
 	a.choose0037(t, cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
-	// 取同一注入时钟下的锁内时刻，处理器只会晚几毫秒。
+	at := a.cutClock52(t)
+	ensure(t, a.runCut(t, task))
+	a.assertCutParity52(t, cut, task, at)
+}
+
+// cutClock52 取同一注入时钟下的锁内时刻，处理器只会晚几毫秒。
+func (a *exitCut52) cutClock52(t *testing.T) time.Time {
+	t.Helper()
 	tx, err := a.db.Client.Tx(a.ctx)
 	ensure(t, err)
 	at, err := roles.CurrentTime(a.ctx, tx, 1)
 	ensure(t, err)
 	ensure(t, tx.Rollback())
-	ensure(t, a.runCut(t, task))
+	return at
+}
+
+// assertCutParity52 逐项核对处理器写出的实际时刻、回执、版本和账号来源。
+func (a *exitCut52) assertCutParity52(t *testing.T, cut *ent.HcmPerExitCurrent, task *ent.HcmPerDelivery, at time.Time) {
+	t.Helper()
 	now := a.db.Client.HcmPerExitCurrent.GetX(a.ctx, cut.ID)
 	done := a.db.Client.HcmPerDelivery.GetX(a.ctx, task.ID)
 	// 实际时刻不能退回成旧指令或截止时刻。

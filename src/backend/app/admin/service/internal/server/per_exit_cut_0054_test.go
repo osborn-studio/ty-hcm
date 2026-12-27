@@ -14,9 +14,9 @@ func TestPER0054CutConflict(t *testing.T) {
 			a := verified0054(t)
 			db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 			who, q := a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT")
-			// 逐步推进到对应动作，不修改已有证据。
+			// 逐步推进到对应动作，不修改已有证据；未明结果不能当作成功。
 			if stage == "verify" {
-				db.HcmPerDelivery.Update().SetAttempt(1).AddVersion(1).ExecX(ctx)
+				db.HcmPerDelivery.Update().SetState("CHECKING").SetAttempt(1).AddVersion(1).ExecX(ctx)
 			} else {
 				who, q = a.cutConflict0054(t, stage)
 			}

@@ -42,12 +42,22 @@ func TestPER0054Exception(t *testing.T) {
 	perDirect(t, a.fixture, uid, "exit_exception_return")
 	reasonVault0016(t, other)
 	before := a.holdings0054(t)
+	cutBefore := a.cutSnapshot0054(t)
 	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	// 例外退回实际产生后继草稿，原截止仍待确认。
 	a.exceptionReturn0054(t, other, sent)
-	if a.holdings0054(t) != before || db.HcmPerExitCurrent.Query().OnlyX(ctx).ClosedAt != nil || db.HcmPerDelivery.Query().OnlyX(ctx).State != "PENDING" {
+	if a.holdings0054(t) != before || a.cutSnapshot0054(t) != cutBefore || db.HcmPerExitCurrent.Query().OnlyX(ctx).ClosedAt != nil {
 		t.Fatal("受阻处置误释放原单或改变停权")
 	}
+}
+
+// cutSnapshot0054 冻结当前投递和安排原文，用于核对受阻处置不改变停权。
+func (a *closing0017) cutSnapshot0054(t *testing.T) string {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	raw, err := json.Marshal([]any{db.HcmPerDelivery.Query().OnlyX(ctx), db.HcmPerExitCurrent.Query().OnlyX(ctx)})
+	ensure(t, err)
+	return string(raw)
 }
 
 // exceptionReturn0054 不改任务，实际撤销叶子授权后通过受阻入口办理。

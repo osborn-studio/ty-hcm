@@ -53,7 +53,7 @@ func (a *closing0017) issueInput50(t *testing.T) object {
 		"lastDay": a.day.AddDate(0, 0, -1).Format(time.DateOnly), "reason": "CONTRACT_END", "explanation": "合成到期说明"}
 }
 
-// TestPER0050Issue 从在册工作建稿，经正式审批和模拟实际停权回执，重放确认只生效一次。
+// TestPER0050Issue 从在册工作建稿，经正式审批和处理器到期停权回执，重放确认只生效一次。
 func TestPER0050Issue(t *testing.T) {
 	a := issueEnv50(t)
 	q := a.issueInput50(t)
@@ -70,15 +70,13 @@ func TestPER0050Issue(t *testing.T) {
 	a.completeIssue50(t, draft)
 }
 
-// completeIssue50 只有终审通过后才登记截止，实际停权前无法确认。
+// completeIssue50 终审通过即由处理器登记到期停权和回执，专用确认一次生效。
 func (a *closing0017) completeIssue50(t *testing.T, draft object) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	action := entryAction(ready, "CONFIRM_EXIT")
-	a.officer.call(t, approvalPath+"preview", action, 409)
-	a.actualCut51(t)
 	approvalConfirm(t, a.officer, action)
 	a.officer.call(t, approvalPath+"change", action, 200)
 	if db.HcmPerExitCurrent.Query().OnlyX(ctx).State != "CONFIRMED" || db.HcmPerHandoff.Query().CountX(ctx) != 7 {

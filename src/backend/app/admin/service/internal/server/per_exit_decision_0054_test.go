@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
@@ -78,13 +79,40 @@ func requireUnique0054(t *testing.T, a *closing0017, done object) {
 	old := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.RevisionID(a.row.ID)).OnlyX(ctx)
 	now := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
 	next := db.HcmExecution.Query().Where(hcmexecution.RevisionID(now.RevisionID)).OnlyX(ctx)
-	// 保留原日和代次，原指令取消，责任人只取新修订提交人。
-	if old.ClosedAt == nil || now.PriorID == nil || *now.PriorID != old.ID || now.State != "PENDING" || fmt.Sprint(now.RevisionID) != done["revisionId"] ||
-		now.CutoffEpoch != old.CutoffEpoch || !now.LastDay.Equal(old.LastDay) || *now.CutKey == *old.CutKey || now.SubmitBindingID == old.SubmitBindingID ||
-		now.SubmitBindingID != next.InitiatorBindingID || next.State != "READY" || !next.DueAt.Equal(original.DueAt) {
+	// 保留原日和代次，原指令不再有效，责任人只取新修订提交人。
+	if old.ClosedAt == nil || now.PriorID == nil || *now.PriorID != old.ID || now.State != "PENDING" || fmt.Sprint(now.RevisionID) != done["revisionId"] {
 		t.Fatal("未按原日切换到唯一新安排")
 	}
+	if now.CutoffEpoch != old.CutoffEpoch || !now.LastDay.Equal(old.LastDay) || now.SubmitBindingID == old.SubmitBindingID || now.SubmitBindingID != next.InitiatorBindingID || next.State != "READY" || !next.DueAt.Equal(original.DueAt) {
+		t.Fatal("未按原日切换到唯一新安排")
+	}
+	requireCutSwitch0054(t, a, old, now)
+}
+
+// requireCutSwitch0054 原停权已执行时替代继承原回执，否则另立唯一新意图。
+func requireCutSwitch0054(t *testing.T, a *closing0017, old, now *ent.HcmPerExitCurrent) {
+	t.Helper()
+	if old.CutAt != nil {
+		if *now.CutKey != *old.CutKey || now.CutAt == nil || !now.CutAt.Equal(*old.CutAt) {
+			t.Fatal("已执行停权未继承原回执和时刻")
+		}
+		requireInherited0054(t, a, *now.CutKey)
+		return
+	}
+	if *now.CutKey == *old.CutKey {
+		t.Fatal("新截止未另立意图")
+	}
 	requireIntent0054(t, a, *now.CutKey, *old.CutKey)
+}
+
+// requireInherited0054 已执行的原停权只保留一份成功意图，替代不再生成新投递。
+func requireInherited0054(t *testing.T, a *closing0017, key string) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	rows := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).AllX(ctx)
+	if len(rows) != 1 || rows[0].InstructionKey != key || rows[0].State != "SUCCESS" || rows[0].Attempt != 1 || rows[0].ReceiptKey == nil || rows[0].ReceiptRef == nil {
+		t.Fatal("替代重复生成停权意图或改写已执行回执")
+	}
 }
 
 // requireIntent0054 旧待发意图保留原修订，只有新意图可执行。

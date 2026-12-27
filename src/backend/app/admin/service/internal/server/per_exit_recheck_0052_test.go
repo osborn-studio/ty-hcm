@@ -22,7 +22,7 @@ func TestPER0052ApplicantDay(t *testing.T) {
 	d := db.HcmPerDelivery.Query().OnlyX(ctx)
 	db.HcmTenantGuard.Intercept(exitClock51(d.NextAt.Add(time.Minute)))
 	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, d, d.NextAt.Add(time.Minute))
+	a.writeFixtureCut(t, cut, d, d.NextAt.Add(time.Minute))
 	a.requireRecheck52(t, sent)
 	if db.HcmPerExitCurrent.Query().OnlyX(ctx).State != "CANCELLED" {
 		t.Fatal("跨日补核未生效")

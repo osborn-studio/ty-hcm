@@ -80,7 +80,7 @@ func (a *closing0017) finishTwice52(t *testing.T, id, version int64) {
 	row := db.HcmPerDelivery.Query().Where(d.State("PENDING")).OnlyX(ctx)
 	db.HcmTenantGuard.Intercept(exitClock51(row.NextAt.Add(time.Minute)))
 	cut := db.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, row, row.NextAt.Add(time.Minute))
+	a.writeFixtureCut(t, cut, row, row.NextAt.Add(time.Minute))
 	// 唯一实占必须恰好推进一个版本。
 	q := entryAction(a.ready, "CONFIRM_EXIT")
 	approvalConfirm(t, a.officer, q)

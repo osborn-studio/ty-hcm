@@ -46,16 +46,16 @@ func (a *closing0017) actualCut51(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
 	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, task, time.Now().UTC())
+	a.writeFixtureCut(t, cut, task, time.Now().UTC())
 }
 
-// TestPER0051Confirm 各权限独立，停权前拒绝。回查不重退、不重建交接。
+// TestPER0051Confirm 各权限独立，逾期批准已由处理器停权，确认回查不重退、不重建交接。
 func TestPER0051Confirm(t *testing.T) {
 	a := confirmEnv51(t, exitCatalog51)
 	q := entryAction(a.ready, "CONFIRM_EXIT")
 	a.reader.call(t, approvalPath+"preview", q, 403)
-	a.officer.call(t, approvalPath+"preview", q, 409)
-	a.actualCut51(t)
+	// 原截止已过，终审事务已由同一处理器完成停权，不再手工写回执。
+	a.officer.call(t, approvalPath+"preview", q, 200)
 	out := approvalConfirm(t, a.officer, q)
 	again := a.officer.call(t, approvalPath+"change", q, 200)
 	if out["execution"] != "APPLIED" || again["executionVersion"] != out["executionVersion"] {
@@ -133,10 +133,8 @@ func TestPER0051NoBypass(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	for _, state := range []string{"PENDING", "CHECKING", "FAILED"} {
 		t.Run(state, func(t *testing.T) {
-			if state != "PENDING" {
-				db.HcmPerDelivery.Update().SetState(state).SetAttempt(1).AddVersion(1).ExecX(ctx)
-			}
-			// 两个入口都不能把失败或尚未核实的停权当作成功。
+			// 未成功或未核实的投递结果都不能作为确认依据。
+			db.HcmPerDelivery.Update().SetState(state).SetAttempt(1).AddVersion(1).ExecX(ctx)
 			a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "CONFIRM_EXIT"), 409)
 			a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
 			a.exitReady0017(t)

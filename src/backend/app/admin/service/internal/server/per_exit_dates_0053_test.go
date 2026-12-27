@@ -27,7 +27,7 @@ func TestPER0053RestoreDates(t *testing.T) {
 	delivery := db.HcmPerDelivery.Query().OnlyX(ctx)
 	due := delivery.NextAt
 	cut := db.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, delivery, due)
+	a.writeFixtureCut(t, cut, delivery, due)
 	db.HcmTenantGuard.Intercept(exitClock51(due.AddDate(0, 0, 2).Add(2 * time.Hour)))
 	a.reader.call(t, approvalPath+"preview", a.change52("RESCHEDULE_EXIT"), 409)
 	a.lastActive53(t)

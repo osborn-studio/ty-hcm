@@ -162,7 +162,7 @@ func TestPER0052Late(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
 	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, task, time.Now().UTC())
+	a.writeFixtureCut(t, cut, task, time.Now().UTC())
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
 }
 

@@ -265,7 +265,7 @@ func TestPER0053ConfirmAgain(t *testing.T) {
 	// 临近截止后取得新收权回执。
 	db.HcmTenantGuard.Intercept(exitClock51(e.DueAt.Add(time.Minute)))
 	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, task, e.DueAt.Add(time.Minute))
+	a.writeFixtureCut(t, cut, task, e.DueAt.Add(time.Minute))
 	a.ready = object{"caseId": fmt.Sprint(r.CaseID), "revisionNo": "1", "version": fmt.Sprint(r.Version), "generation": 0, "executionVersion": fmt.Sprint(e.Version)}
 	approvalConfirm(t, a.officer, entryAction(a.ready, "CONFIRM_EXIT"))
 	if db.HcmPerFollowup.Query().CountX(ctx) != 7 || db.HcmPerHandoff.Query().CountX(ctx) != 7 || db.HcmPerEmployment.Query().OnlyX(ctx).ExitRef == nil {
