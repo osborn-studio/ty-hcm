@@ -21,6 +21,10 @@ func (t *approvalTicket) approvalDecision(q *api.PersonnelApprovalAction) (per.A
 			return per.ApprovalMove{}, err
 		}
 	}
+	// 登记过的新单使用同一修订和副作用判定，只替换指派依据。
+	if t.pool != nil {
+		return t.poolMove(c)
+	}
 	// 恢复只能在原节点，不能选择新的目标。
 	if err := t.checkAssignment(&c); err != nil {
 		return per.ApprovalMove{}, err

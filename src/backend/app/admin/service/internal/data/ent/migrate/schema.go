@@ -4541,6 +4541,11 @@ var (
 				Columns: []*schema.Column{HcmPerSecretColumns[2], HcmPerSecretColumns[10], HcmPerSecretColumns[6]},
 			},
 			{
+				Name:    "ix_per_secret_key_version",
+				Unique:  false,
+				Columns: []*schema.Column{HcmPerSecretColumns[2], HcmPerSecretColumns[6], HcmPerSecretColumns[13]},
+			},
+			{
 				Name:    "ix_per_secret_marker",
 				Unique:  false,
 				Columns: []*schema.Column{HcmPerSecretColumns[2], HcmPerSecretColumns[15]},

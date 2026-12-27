@@ -6,7 +6,6 @@ import (
 	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	// 复用固定流程、核准来源和企业锁。
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -34,25 +33,18 @@ func (s SelfAccess) Draft(ctx context.Context, action string, in *api.PersonnelD
 
 // entryOperation 共用读写、原件流转和提交前的企业级授权复核。
 func (s SelfAccess) entryOperation(ctx context.Context, action string, in *api.PersonnelDraftRequest, files *entryFiles) (*api.PersonnelDraftReply, error) {
-	a := s.User
-	if !a.ContextCurrent() || a.MembershipID == 0 || !a.SelectionEnabled {
-		return nil, roles.ErrForbidden
+	mode := personnelReadOnly
+	// 暂存材料沿用单次写入，外部对象的受理与清理由上传流程独立处理。
+	switch action {
+	case "CREATE", "SAVE", "VOID":
+		mode = personnelCommand
+	case "UPLOAD":
+		mode = personnelWrite
 	}
-	actor := roles.Actor{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, BookID: a.BookID, Choice: a.Choice, SelectionEnabled: true}
-	var result *api.PersonnelDraftReply
-	// 写入复用企业排他锁，预览和读取由共享锁保护。
-	op := roles.AccountOperation{Write: action == "SAVE" || action == "CREATE" || action == "VOID" || action == "UPLOAD"}
-	op.Run = func(ctx context.Context, tx *ent.Tx, v roles.AccountSnapshot) error {
-		x := &workSession{ctx: ctx, subject: a, Editor: roles.Editor{Tx: tx, Actor: actor, AccountSnapshot: v}}
-		draft := &entrySession{workSession: x, input: in, files: files}
-		var err error
-		result, err = draft.process(s, action)
-		return err
-	}
-	if err := s.Store.WithWork(ctx, actor, op); err != nil {
-		return nil, err
-	}
-	return result, nil
+	return personnelWork(ctx, s, mode, func(w *workSession) (*api.PersonnelDraftReply, error) {
+		draft := &entrySession{workSession: w, input: in, files: files}
+		return draft.process(s, action)
+	})
 }
 
 // process 核准来源、处理动作及字段过滤必须使用同一快照。
@@ -74,6 +66,14 @@ func (e *entrySession) process(s SelfAccess, action string) (*api.PersonnelDraft
 
 // authorize 先核同一条完整许可，再验证自然人绑定的当前版本。
 func (e *entrySession) authorize(s SelfAccess) error {
+	if err := e.entryAccess(s); err != nil {
+		return err
+	}
+	return e.verifySource()
+}
+
+// entryAccess 停用处理和旧入口复用登录、门店和自然人绑定。
+func (e *entrySession) entryAccess(s SelfAccess) error {
 	db := e.Tx.Client()
 	r, err := s.personnelSnapshot(e.ctx, db, e.Now)
 	if err != nil {
@@ -91,7 +91,7 @@ func (e *entrySession) authorize(s SelfAccess) error {
 	}
 	e.access, e.store = r, store
 	e.owner = flow.Actor{MemberID: e.Actor.MembershipID, BindingID: binding.ID, PersonKey: r.q.Actor}
-	return e.verifySource()
+	return nil
 }
 
 // verifySource 只接受核准人工来源和一致的原始版本。

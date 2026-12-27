@@ -3,7 +3,6 @@ package directory
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -46,7 +45,7 @@ func (e *entrySession) acceptEntry(action string, req flow.Request) (*api.Person
 // entryRequest 用当前账号、成员及人员绑定构造稳定主体键。
 func (e *entrySession) entryRequest(action string) flow.Request {
 	a, q := e.Actor, e.input
-	key := fmt.Sprintf("u:%d:m:%d:b:%d", a.UserID, a.MembershipID, e.owner.BindingID)
+	key := e.personnelActor(e.owner.BindingID)
 	obj := "revision:" + q.RevisionId
 	if action == "CREATE" {
 		obj = "source:" + orgDigest(q.SourceKey, q.ObjectId)

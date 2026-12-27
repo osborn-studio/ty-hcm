@@ -156,3 +156,19 @@
 | POST | /admin/v1/enterprise-personnel/exports/create | CreatePersonnelExport | PersonnelExportRequest | PersonnelExportReply | P09 当前结果或正式分段名册 |
 | POST | /admin/v1/enterprise-personnel/exports/progress | PersonnelExportProgress | PersonnelExportQuery | PersonnelExportReply | P18、P19 原请求号查签发结果 |
 | POST | /admin/v1/enterprise-personnel/exports/download | DownloadPersonnelExport | PersonnelExportDownloadRequest | PersonnelImportFileReply | P09、P10、P19 版本、摘要与到期重验 |
+
+### 756044 第 2 批 · 资料权限服务（分线联调，未切换）
+
+以下为 0013 按生成协议注册的独立 POST 方法。原有 EnterprisePersonnel 40 条契约和历史验收表保持原样。路径以 `/admin/v1/enterprise-personnel-fields/` 为前缀，均需当前选账会话，缺少库外密封器不能提交新版本。
+
+- `stewards/read` 和 `stewards/set` 仅系统管理员办理，按 companyKey 读有效名单和版本。指定、取消均整组提交 memberIds、updateMask（memberIds）、reason 和 requestKey，已有任期须回传 expectedVersion。被动失权不足两人时 needsBackup 为真。
+- `read` 接收公司编码 companyKey，单店或总部另传正数 orgId。`preview` 传 scope、公司版和店版、mode 及 updateMask，独立设置使用 INDEPENDENT 和 data,mode，并交五个职责列的全部单格。恢复用 INHERIT 和 mode，不传 data。版号均为十进制文本，尚无版本则省略。返回差异、受影响和未变化的组织、在办和受阻单数、合格人数及 proof。
+- `save` 传原预览请求及 proof、reason、requestKey。提交前重新计算身份、版本、实际门店、在办步骤及资格。过期或受阻返回 409，重新读取、核对后另号提交。断开重试使用原号及相同内容，按当前权限回读。
+- `history` 按 scope 查历史，可按时段、成员、职责、字段、原值、新值和原因筛选。`notices` 按当前公司和原绑定返回最近的提示时点，不含原因、个人资料或确认动作。两者只向有效负责人开放。
+
+### 756044 第 2 批 · 旧请求与受理回查（分线联调，默认未切换）
+
+- 切换由 b02 在旧写和后台租约冻结、未知结果核清、原件用途和授权映射就绪、新流程与回退演练通过之后统一决定。服务启动时只有服务端配置 `PLAT_PER_LEGACY_DISABLED=1` 才收口。所有实例同批切换，请求头、查询参数或客户端版本不能改变开关。已有新写后只隔离、对账和向前修复。
+- 切换后，原建稿、保存、预览，五种来源式异动，七种规则发布，查重和待核共 17 个旧操作先核原授权。有权者收到 HTTP 409 和 `PER_LEGACY_DISABLED`。原稿按当前授权读取或明确丢弃，旧模板只允许查询已确认原结果。旧批准按原冻结指令完成、查证或独立终止，审批中的旧单只允许正常撤回。新登记单据的池审批和接手继续按各自权限办理。
+- `POST /admin/v1/enterprise-personnel-legacy/receipt` 的 `ReadLegacyReceipt` 接收 `PersonnelLegacyQuery`。operation 填生成的原方法短名，按原消息类型仅传 draft、term、transfer、exit、rule 之一，须含原 requestId 或 change.requestKey 和原请求内容。调动接手必须含原 draftCaseId。仅受理写操作有命令可查，查重、只读和预览没有写回执。
+- 回查按当前会话、账套、原绑定、业务范围、规范摘要、原审计对象和实际结果复核。新旧异动命令域均可查。返回 `PersonnelLegacyReceipt` 的请求号、命令号、结果状态及对应原单或发布版号，不返回原文和文件。原号无受理返回 404，异义或结果证据不一致返回 409。长编号、修订和版本均用十进制文本，错误带稳定原因码和服务端跟踪号。

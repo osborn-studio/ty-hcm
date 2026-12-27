@@ -1,0 +1,35 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+import "hcm/service/v1/workflow.proto";
+
+// 兼容期存量命令只读回查。
+service PersonnelLegacy {
+  rpc ReadLegacyReceipt(PersonnelLegacyQuery) returns (PersonnelLegacyReceipt);
+}
+
+// 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
+message PersonnelLegacyQuery {
+  string operation = 1;
+  PersonnelDraftRequest draft = 2;
+  PersonnelTermRequest term = 3;
+  PersonnelTransferRequest transfer = 4;
+  PersonnelExitRequest exit = 5;
+  PersonnelRuleRequest rule = 6;
+}
+
+// 回执只给原请求标识、原单、修订或规则编号和状态，不含业务明细。
+message PersonnelLegacyReceipt {
+  string command_id = 1;
+  string request_id = 2;
+  string outcome = 3;
+  string case_id = 4;
+  string revision_id = 5;
+  string revision_no = 6;
+  string version = 7;
+  string state = 8;
+  string rule_id = 9;
+  string accept_no = 10;
+}

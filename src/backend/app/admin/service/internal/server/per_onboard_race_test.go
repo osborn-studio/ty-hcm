@@ -24,6 +24,7 @@ func secondOrigin(t *testing.T, a *approvalEnv, company string) {
 		row["verified"], row["name"] = strings.Repeat("d", 64), "第二合成员工"
 	} else {
 		row["personNo"] = "P0007"
+		seedMatrix12(t, a, company)
 	}
 	raw, sum := digestSpec(t, row)
 	ensure(t, os.WriteFile(filepath.Join(a.dir, sum+".json"), raw, 0600))

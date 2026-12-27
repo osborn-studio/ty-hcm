@@ -11,6 +11,11 @@ import (
 // personnelMenu 是人事模块在统一授权中的固定入口，不取自请求。
 const personnelMenu = "personnel"
 
+const (
+	ConfigLoad    = "config_load"    // 准备规则，不能据此核对。
+	ConfigConfirm = "config_confirm" // 独立核对本版规则，不能据此准备。
+)
+
 // personnelSpec 是服务端核准目录中一个人事动作必须满足的完整条件。
 type personnelSpec struct {
 	state  string            // 单据状态
@@ -40,6 +45,17 @@ func personnelCatalog(action string) (personnelSpec, bool) {
 		return personnelSpec{state: "DRAFT", flow: "submit", node: "submit",
 			fields: map[string]string{"staffNo": "write", "name": "write"}}, true
 	}
+	return configOrFileSpec(action)
+}
+
+// configOrFileSpec 规则由有权准备人提交，待核版只能由另一位有确认资格的自然人核对。
+func configOrFileSpec(action string) (personnelSpec, bool) {
+	switch action {
+	case ConfigLoad:
+		return personnelSpec{state: "STATELESS", fields: map[string]string{"config": "write"}}, true
+	case ConfigConfirm:
+		return personnelSpec{state: "REQUESTED", flow: "confirm", node: "config", fields: map[string]string{"config": "read"}}, true
+	}
 	return fileSpec(action)
 }
 
@@ -65,6 +81,13 @@ func Allows(q policy.Request, grants []policy.Grant) bool {
 	spec, known := personnelCatalog(q.Action)
 	// 目录之外没有可核验的条件；可信上下文的自然人键或对象缺失、只有空白时同样无法判定。
 	if !known || blankKey(q.Actor) || len(q.Objects) == 0 || slices.ContainsFunc(q.Objects, blankKey) {
+		return false
+	}
+	// 配置命令传锁内归并后的自然人键。确认时检查准备人，独立性由统一流程判定核验。
+	if (q.Action == ConfigLoad || q.Action == ConfigConfirm) && !independentPerson(q.Actor) {
+		return false
+	}
+	if q.Action == ConfigConfirm && !independentPerson(q.Maker) {
 		return false
 	}
 	return policy.Decide(catalogRequest(q, spec), exactNodeGrants(grants, spec.node)).Allowed
@@ -95,4 +118,21 @@ func blankKey(key string) bool {
 func catalogRequest(q policy.Request, spec personnelSpec) policy.Request {
 	q.Menu, q.State, q.Flow, q.Node, q.Fields = personnelMenu, spec.state, spec.flow, spec.node, spec.fields
 	return q
+}
+
+// RosterReadFields 在筛选前只保留名册可表达且被当前职责核准的原文字段。
+// 旧人员备注尚未证明工作归属，不能转授给新动作。原单、卡尾和内部键也不继承。
+func RosterReadFields(action, state string, approved map[string][]string) map[string][]string {
+	step := fieldSteps[action]
+	if action != "handle" && action != "storeView" || !slices.Contains(step.states, state) {
+		return nil
+	}
+	allowed := map[string][]string{}
+	// 限定实际任职可直接证明的列，其他字段另查原始依据。
+	for _, key := range []string{"staffNo", "name", "status", "company", "store", "department", "position", "relation", "payGroup"} {
+		if fieldLimits[key].viewers&step.duty != 0 && slices.Contains(approved[key], "read") {
+			allowed[key] = []string{"read"}
+		}
+	}
+	return allowed
 }

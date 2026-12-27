@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -20,6 +21,10 @@ func (e *entrySession) editEntry(action string) (*api.PersonnelDraftReply, error
 	}
 	if e.input.RevisionNo != fmt.Sprint(d.row.RevisionNo) || e.input.ExpectedVersion != fmt.Sprint(d.row.Version) {
 		return nil, roles.ErrConflict
+	}
+	// 已核原单及绑定后按父子顺序取锁。漏锁必须释放整组后重来。
+	if err = checkPersonnelLock(data.LockPERDraft(e.ctx, e.Tx, d.row)); err != nil {
+		return nil, err
 	}
 	if err = e.patchEntry(d.body.Data); err != nil {
 		return nil, err

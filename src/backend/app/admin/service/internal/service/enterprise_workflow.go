@@ -16,7 +16,7 @@ func (s *Platform) workflow(ctx context.Context, endpoint string) (directory.Wor
 	actor := roles.Actor{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, Admin: a.Admin, Epoch: a.Epoch,
 		BookID: a.BookID, Choice: a.Choice, SelectionEnabled: a.SelectionEnabled, RequireShared: true}
 	editor := directory.UserEditor{Store: s.directory, Access: s.roles, Actor: actor, Token: token(ctx)}
-	return directory.Workflow{User: a, Editor: editor, Endpoint: endpoint}, nil
+	return directory.Workflow{User: a, Editor: editor, Endpoint: endpoint, ApprovalViews: s.ApprovalViews}, nil
 }
 
 // workflowFailure 人事审批沿用平台原因码，但由受控 HTTP 层统一记录异常。

@@ -1,0 +1,87 @@
+// 证件种类和逐件清单均由冻结修订提供。审批人不能因查证件而取得银行卡照片。
+package per
+
+import "strings"
+
+// Original 单人副本稳定定位，不固化密钥轮换前的行版。
+type Original struct {
+	ID       int64  // 原件号
+	Edition  int64  // 文件版
+	Secret   int64  // 密文编号
+	UID      string // 密文不变编号
+	Category string // 受控槽位
+	Scope    string // 本件的使用事项
+}
+
+// OriginalSet 审批须包含完整证件集合。非审批按已经获权的单件读取。
+type OriginalSet struct {
+	Document  string     // 当前证件种类
+	Other     bool       // 是否非身份证
+	Confirmed bool       // 是否已明确勾选双面同件
+	Files     []Original // 按冻结修订的稳定顺序
+}
+
+// Valid 按职责验清单，证件两面必须独立或明确同件。
+func (s OriginalSet) Valid(purpose string) bool {
+	if len(s.Files) == 0 || !s.Files[0].valid() {
+		return false
+	}
+	switch purpose {
+	case "APPROVAL":
+		return strings.TrimSpace(s.Document) != "" && s.required()
+	case "NAME":
+		return len(s.Files) == 1 && s.Files[0].Category != "BANK_CARD"
+	case "PREVIEW", "DETAIL", "OWNER", "VERIFY":
+		return len(s.Files) == 1
+	}
+	return false
+}
+
+// required 身份证的正反面可以明确合为一件，其他证件只认资料页。
+func (s OriginalSet) required() bool {
+	first := s.Files[0]
+	if s.Other {
+		return !s.Confirmed && s.pages()
+	}
+	if len(s.Files) == 1 {
+		return s.Confirmed && first.Category == "ID_BOTH"
+	}
+	if len(s.Files) != 2 {
+		return false
+	}
+	// 清单按正反面核齐，摘要保留原先顺序。
+	other := s.Files[1]
+	return !s.Confirmed && other.valid() && first.ID != other.ID && first.Secret != other.Secret && first.UID != other.UID &&
+		((first.Category == "ID_FRONT" && other.Category == "ID_BACK") || (first.Category == "ID_BACK" && other.Category == "ID_FRONT"))
+}
+
+// pages 其他证件至少一份资料页，逐份校验关联，不能借银行卡或重复件补齐集合。
+func (s OriginalSet) pages() bool {
+	assets, secrets := make(map[int64]bool), make(map[int64]bool)
+	uids := make(map[string]bool)
+	for _, file := range s.Files {
+		if !file.valid() || file.Category != "ID_INFO" || assets[file.ID] || secrets[file.Secret] || uids[file.UID] {
+			return false
+		}
+		assets[file.ID], secrets[file.Secret], uids[file.UID] = true, true, true
+	}
+	return true
+}
+
+// valid 未知材料分类拒绝，下游授权仍需覆盖混合内容的所有字段。
+func (f Original) valid() bool {
+	if f.ID <= 0 || f.Edition <= 0 || f.Secret <= 0 || strings.TrimSpace(f.UID) == "" || strings.TrimSpace(f.Scope) == "" {
+		return false
+	}
+	switch f.Category {
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD":
+		return true
+	}
+	return false
+}
+
+// OriginalBytes 复用 0020 的全内容验真，只信任归单时已规范化的扩展名。
+func OriginalBytes(extension string, body []byte) bool {
+	ext, err := CheckMaterial("original."+extension, body)
+	return err == nil && ext == extension
+}

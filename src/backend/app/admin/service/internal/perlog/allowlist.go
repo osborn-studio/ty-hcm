@@ -11,6 +11,15 @@ var allowedActions = map[string]struct{}{
 	"EXPORT":    {},
 	"IMPORT":    {},
 	"PERSONNEL": {},
+	// 资料权限及旧受理的独立 RPC 名，不接收绑定信息或请求号。
+	"ReadStewards":       {},
+	"SetStewards":        {},
+	"ReadFieldMatrix":    {},
+	"PreviewFieldMatrix": {},
+	"SaveFieldMatrix":    {},
+	"FieldHistory":       {},
+	"FieldNotices":       {},
+	"ReadLegacyReceipt":  {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

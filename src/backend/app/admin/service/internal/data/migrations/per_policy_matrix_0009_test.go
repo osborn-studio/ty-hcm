@@ -47,7 +47,7 @@ type matrixCell9 struct {
 // TestPER0009PolicyMatrix 一次装入全部合成历史，先由真实重启核对合法性。
 func TestPER0009PolicyMatrix(t *testing.T) {
 	db := orgDB(t)
-	preparePER0009(t, db)
+	seedPERRevisions(t, db)
 	checkOK(t, applyPERGuard(t.Context(), db))
 	tx := recoveryTx9(t, db)
 	seatWrite9(t, tx, matrixRows9, seatDigest9)
@@ -70,6 +70,10 @@ func (c matrixCell9) run(t *testing.T, db *sql.DB) {
 			err := c.change(t, tx, action)
 			c.expect(t, tx, action, err)
 		})
+	}
+	// 已有后版的十格同时保留旧计数器写入路径，单独检查新增的提交边界。
+	if c.later {
+		t.Run("活动计数器", func(t *testing.T) { c.closedCounter(t, db) })
 	}
 	// 只有前版确实具备换版资格时才可能核验第二步。
 	for _, action := range []string{"收口", "作废"} {
@@ -113,14 +117,39 @@ func (c matrixCell9) change(t *testing.T, tx *sql.Tx, action string) error {
 	case "拒绝":
 		return matrixWrite9(t, tx, perConfirm0009, "DECLINED", 2, "2028-01-01", 1, c.base+3, c.state)
 	case "采用":
-		const insert = `INSERT INTO hcm_per_counter(tenant_id,id,series_key,next_value,policy_id) VALUES(1,$1,$2,1,$1)`
-		return matrixWrite9(t, tx, insert, c.base+3, fmt.Sprintf("M-%d", c.base))
+		return c.adopt(t, tx)
 	}
 	// 只有原操作成功才尝试核准后继。
 	if err := c.beginChange(t, tx, action); err != nil {
 		return err
 	}
 	return matrixWrite9(t, tx, perConfirm0009, "CONFIRMED", 2, "2028-01-01", 1, c.base+8, "REQUESTED")
+}
+
+// matrixCounter9 引用当前格的政策，实际产生一条活动计数器。
+const matrixCounter9 = `INSERT INTO hcm_per_counter(tenant_id,id,series_key,next_value,policy_id) VALUES(1,$1,$2,1,$1)`
+
+// closedCounter 已核准的旧版可通过原采用检查，提交时不能再有活动计数器。
+func (c matrixCell9) closedCounter(t *testing.T, db *sql.DB) {
+	tx := seatTx9(t, db)
+	err := matrixWrite9(t, tx, matrixCounter9, c.base+3, fmt.Sprintf("M-%d", c.base))
+	if c.state == "CONFIRMED" {
+		checkOK(t, err)
+		checkGuardError9(t, tx.Commit(), "23514", "ck_per_counter_current")
+		return
+	}
+	checkOK(t, tx.Rollback())
+	requirePER0004SQLState(t, err, "23514")
+}
+
+// adopt 历史号段可引用原版，但活动计数器只能指向尚未收口的规则。
+func (c matrixCell9) adopt(t *testing.T, tx *sql.Tx) error {
+	key := fmt.Sprintf("M-%d", c.base)
+	if !c.later {
+		return matrixWrite9(t, tx, matrixCounter9, c.base+3, key)
+	}
+	seatWrite9(t, tx, matrixCounter9, c.base+6, key)
+	return matrixWrite9(t, tx, per0006SeriesInsert, c.base+3, 1, c.base+6, c.base+3, 1)
 }
 
 // matrixWrite9 确保成功路径命中一行，避免 WHERE 未命中的假通过。
