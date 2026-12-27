@@ -30,6 +30,7 @@ type openingSession struct {
 	row     perfile.Row            // 原始物理行
 	unit    perstore.ImportGroup   // 已核验组
 	frozen  openingFrozen          // 受理时依据
+	line    *ent.HcmPerImportLine  // 已解封并重核的原行
 	group   *ent.HcmPerGroup       // 原组
 	rev     *ent.HcmRevision       // 独立修订
 	command *ent.HcmCommand        // 当前命令

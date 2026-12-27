@@ -45,7 +45,7 @@ func (x *openingSession) installOpeningDetails(rows perstore.OnboardRows, emp, s
 	if err = x.openingProfile(rows, emp); err != nil {
 		return err
 	}
-	return x.openingBasis(rows, segment)
+	return x.openingBasis(rows, emp, segment)
 }
 
 // openingPerson 先按核准企业序列取号，同事务失败时一并撤销。
@@ -94,24 +94,35 @@ func (x *openingSession) openingPay(r perstore.OnboardRows, emp int64) error {
 }
 
 // openingBasis 原始政策逐项引用，不能以工资组合代替岗位版本。
-func (x *openingSession) openingBasis(r perstore.OnboardRows, segment int64) error {
+func (x *openingSession) openingBasis(r perstore.OnboardRows, emp, segment int64) error {
 	post, err := x.Tx.HcmPerPolicy.Get(x.ctx, x.post.PolicyID)
 	if err != nil {
 		return err
 	}
+	origin := perstore.OpeningPay{Rows: r, Job: emp, Segment: segment, Line: x.line, GroupDigest: x.group.Digest, Check: x.command.ID, Post: x.post, Enable: x.rule.Enable, Duty: x.duty}
 	var rows []*ent.HcmPerBasisCreate
-	add := func(p *ent.HcmPerPolicy, kind, key string) {
-		rows = append(rows, x.Tx.HcmPerBasis.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentID(segment).
-			SetValidFrom(r.Day).SetKind(kind).SetSourceKey(p.PolicyKey).SetObjectKey(key).SetSourceVersion(p.RevisionNo).SetEvidence(r.Proof).SetDigest(p.Digest).SetFacts(p.Spec))
-	}
-	// 任职与核算责任分别追溯。
-	add(post, "ORG", fmt.Sprint(r.OrgID))
-	add(post, "POSITION", r.Position)
-	add(post, "QUOTA", r.Quota)
-	add(x.duty.Payroll, "PAY_GROUP", r.PayGroup)
-	add(x.duty.Duty, "COST", x.duty.Center)
-	for _, rule := range (&localEntry{proofRow: x.duty.EntryProof}).duties(orgfacts.Assignment{}) {
-		add(x.duty.Duty, "RESPONSIBILITY", rule.Duty)
+	for _, item := range x.openingPolicies(r, post) {
+		row := x.Tx.HcmPerBasis.Create()
+		if err := origin.Stamp(row, item.policy, item.kind, item.key); err != nil {
+			return err
+		}
+		rows = append(rows, row)
 	}
 	return x.Tx.HcmPerBasis.CreateBulk(rows...).Exec(x.ctx)
+}
+
+// openingPolicyRow 任职与工资责任分别指向各自核准的版本。
+type openingPolicyRow struct {
+	policy    *ent.HcmPerPolicy // 实际核准政策
+	kind, key string            // 引用类别和对象
+}
+
+// openingPolicies 六项责任沿用正式入职的职责清单。
+func (x *openingSession) openingPolicies(r perstore.OnboardRows, post *ent.HcmPerPolicy) []openingPolicyRow {
+	rows := []openingPolicyRow{{post, "ORG", fmt.Sprint(r.OrgID)}, {post, "POSITION", r.Position}, {post, "QUOTA", r.Quota},
+		{x.duty.Payroll, "PAY_GROUP", r.PayGroup}, {x.duty.Duty, "COST", x.duty.Center}}
+	for _, rule := range (&localEntry{proofRow: x.duty.EntryProof}).duties(orgfacts.Assignment{}) {
+		rows = append(rows, openingPolicyRow{x.duty.Duty, "RESPONSIBILITY", rule.Duty})
+	}
+	return rows
 }
