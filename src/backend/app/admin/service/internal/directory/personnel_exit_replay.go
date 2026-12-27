@@ -67,6 +67,7 @@ func (t *entryExecution) repeatReplacement(c *ent.HcmCommand) (*api.PersonnelApp
 	if !t.replacementPermit(workActor(t.me), "EXIT_REPLACE") {
 		return nil, ErrForbidden
 	}
+	child.owners, child.showExitReason = t.owners, t.showExitReason
 	return child.sentReplacement(c)
 }
 

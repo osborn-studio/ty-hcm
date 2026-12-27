@@ -62,6 +62,7 @@ func (v *replacementCheck) submitReplacement(link *replacementLink, req flow.Req
 	if err != nil {
 		return nil, err
 	}
+	t.showExitReason = v.showExitReason
 	return t.prepareReplacement(req)
 }
 
