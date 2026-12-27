@@ -22,7 +22,13 @@ const per0011TrustedFingerprint = "2fffed19f5c2e677b992f912b0dd2adbcf30d1f9bd6ea
 // per0011IncrementFingerprint 同次登记查版索引和编号改挂保护，席位排他定义不变。
 const per0011IncrementFingerprint = "d8e4fb6263f0899989108a4ca7f302d1120fc7c9db11b8e5e1f06ca5f84432a2"
 
+// perSeatReleaseFingerprint 保留整片释放增量，允许该版本的保护库继续升级。
+const perSeatReleaseFingerprint = "3f32ca4fc5015caeb8f91b17d6cc10264ce10ad557573c4bb1077ff09471900c"
+
+// perRelationFingerprint 两套独立安装核验，含整片释放及新用工关系轴。
+const perRelationFingerprint = "897ad320d60e31895bffb0d6d70cfe4d3e84ae51198b5a9eaabfbeac6a43d94a"
+
 // PERGuardFingerprint 返回签发保护阶段许可的登记目标，独立于任何待检数据库。
 func PERGuardFingerprint() string {
-	return per0011IncrementFingerprint
+	return perRelationFingerprint
 }

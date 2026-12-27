@@ -192,5 +192,6 @@ func TestPER0037FormalCycle(t *testing.T) {
 		t.Error("公司工号双核后未形成可受理的号段")
 	}
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
-	x.approve0037(t, d)
+	v, ap := x.approve0037(t, d)
+	x.arrive0037(t, v, ap)
 }
