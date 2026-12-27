@@ -47,9 +47,11 @@ func (x *formal0037) secondCompany0037(t *testing.T) {
 func (x *formal0037) secondSupervisor0037(t *testing.T, post *ent.HcmPerPostVersion) {
 	t.Helper()
 	db, ctx := x.db.Client, x.ctx
+	// 复用原上级人员，但第二家公司须有自己的有效工作和主段。
 	person := db.HcmPerPerson.Query().Where(p.PersonKey(x.supervisor)).OnlyX(ctx)
 	oldJob := db.HcmPerEmployment.Query().Where(e.PersonID(person.ID), e.EmployerKey("co1")).OnlyX(ctx)
 	oldSeg := db.HcmPerSegment.Query().Where(s.EmploymentID(oldJob.ID), s.Kind("PRIMARY")).OnlyX(ctx)
+	// 雇佣与主段同事务写入，满足雇佣期间覆盖约束。
 	tx, err := db.Tx(ctx)
 	ensure(t, err)
 	defer func() { _ = tx.Rollback() }()

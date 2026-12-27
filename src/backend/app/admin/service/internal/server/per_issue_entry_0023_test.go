@@ -168,30 +168,41 @@ func TestPER0034IssueGuard(t *testing.T) {
 	x.manager0037(t)
 	key := seedRegistration23(t, x)
 	dockets := x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
-	body := func() object {
-		q := issueBody23(key, x.person.Login, x.person.Name, x.day)
-		q["terms"].(object)["supervisor"] = x.supervisor
-		return q
+	// 每种非法输入都整笔拒绝且不回写。
+	for _, tc := range issueGuardCases() {
+		q := issueGuardBody(x, key)
+		tc.edit(q)
+		x.reader.call(t, issuePath, q, tc.want)
 	}
-	for _, tc := range []struct {
-		edit func(object)
-		want int
-	}{
+	// 越权账号不能借用他人入口发单。
+	x.checker.call(t, issuePath, issueGuardBody(x, key), 403)
+	// 失败不留下原单、账号或命令，合法请求仍可办理。
+	require.Equal(t, dockets, x.db.Client.HcmPerDocket.Query().CountX(x.ctx))
+	require.Zero(t, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
+	x.reader.call(t, issuePath, issueGuardBody(x, key), 200)
+}
+
+// issueGuardCase 单条非法发单请求及期望拒绝状态。
+type issueGuardCase struct {
+	edit func(object) // 修改请求字段
+	want int          // 期望 HTTP 状态
+}
+
+// issueGuardCases 覆盖入口参数、模式、公司及上级校验。
+func issueGuardCases() []issueGuardCase {
+	return []issueGuardCase{
 		{func(q object) { q["confirmed"] = false }, 400},
 		{func(q object) { q["requestId"] = "x " }, 400},
 		{func(q object) { q["requestId"] = strings.Repeat("1", 129) }, 400},
 		{func(q object) { q["mode"] = "UNKNOWN" }, 400},
 		{func(q object) { q["terms"].(object)["company"] = "co2" }, 409},
 		{func(q object) { delete(q["terms"].(object), "supervisor") }, 409},
-	} {
-		q := body()
-		tc.edit(q)
-		x.reader.call(t, issuePath, q, tc.want)
 	}
-	// 越权账号不能借用他人入口发单。
-	x.checker.call(t, issuePath, body(), 403)
-	// 失败不留下原单、账号或命令，合法请求仍可办理。
-	require.Equal(t, dockets, x.db.Client.HcmPerDocket.Query().CountX(x.ctx))
-	require.Zero(t, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
-	x.reader.call(t, issuePath, body(), 200)
+}
+
+// issueGuardBody 生成一份合法的直接发单请求。
+func issueGuardBody(x *formal0037, key string) object {
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	q["terms"].(object)["supervisor"] = x.supervisor
+	return q
 }

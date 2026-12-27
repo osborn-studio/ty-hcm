@@ -168,6 +168,7 @@ func (x *formal0037) seedIssueRegistration0037(t *testing.T) string {
 	t.Helper()
 	key := "reg-" + rand.Text()
 	subject, verified := x.person.Subject, "verified"
+	// 既有人员先在锁内按原证件匹配其当前根。
 	if x.prior != nil {
 		v := data.EntryRegistration{Tenant: x.maker.User.TenantID, Book: x.maker.User.BookID, Issuer: x.maker.User.MembershipID,
 			Company: x.person.Company, Key: key, Subject: subject, BodyDigest: strings.Repeat("a", 64),
@@ -176,24 +177,41 @@ func (x *formal0037) seedIssueRegistration0037(t *testing.T) string {
 		result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
 			a := x.maker.User
 			actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
+			// 按同一企业锁核对原证件的唯一强命中，不新建第二份人员。
 			if _, e := roles.LockPersonnel(x.ctx, tx, actor, account0037(v)); e != nil {
 				return e
 			}
+			// 只有强命中落在原人员根才保留核实引用。
 			return x.identify0037(tx, &v)
 		})
 		ensure(t, result.Err)
 		subject, verified = v.Subject, v.VerifiedRef
 	}
+	// 预置本次已核登记供 HTTP 发起入口读取。
 	return x.seedRegistration0037(t, key, subject, verified)
 }
 
 // issueRequest0037 只提交已核登记和本次用工安排，员工账号与范围由服务端核对。
 func (x *formal0037) issueRequest0037(key string) object {
-	p := x.terms0037()
 	login, name := x.person.Login, x.person.Name
 	if x.prior != nil {
 		login, name = "reuse-"+key, "复用原账号"
 	}
+	q := object{"registration": key, "login": login, "name": name, "mode": x.mode0036(), "terms": x.issueTerms0037(),
+		"requestId": rand.Text(), "confirmed": true}
+	// 代录只带本次原因，本人模式不夹带说明。
+	if x.mode0036() == "PROXY" {
+		q["proxyKind"] = x.proxy.Kind
+		if x.proxy.Detail != "" {
+			q["proxyDetail"] = x.proxy.Detail
+		}
+	}
+	return q
+}
+
+// issueTerms0037 按正式入口的 JSON 默认值投影本次用工安排。
+func (x *formal0037) issueTerms0037() object {
+	p := x.terms0037()
 	terms := object{"company": p.Company, "store": strconv.FormatUint(uint64(p.Store), 10), "position": p.Position,
 		"start": p.Start, "employment": p.Employment, "noProbation": p.NoProbation, "supervisor": p.Supervisor,
 		"seat": p.Seat, "payGroup": p.PayGroup, "amount": p.Amount}
@@ -203,15 +221,7 @@ func (x *formal0037) issueRequest0037(key string) object {
 	if p.ExemptReason != "" {
 		terms["exemptReason"] = p.ExemptReason
 	}
-	q := object{"registration": key, "login": login, "name": name, "mode": x.mode0036(), "terms": terms,
-		"requestId": rand.Text(), "confirmed": true}
-	if x.mode0036() == "PROXY" {
-		q["proxyKind"] = x.proxy.Kind
-		if x.proxy.Detail != "" {
-			q["proxyDetail"] = x.proxy.Detail
-		}
-	}
-	return q
+	return terms
 }
 
 // seedRegistration0037 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。

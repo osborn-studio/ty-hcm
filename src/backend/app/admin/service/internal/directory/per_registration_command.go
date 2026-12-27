@@ -94,11 +94,13 @@ func (q EntryRegistrationCommand) registrationWork(s SelfAccess, scope *data.PER
 
 // acceptDirect 锁内重算同一直接发单计划，重复请求只回查原命令。
 func (q EntryRegistrationCommand) acceptDirect(s SelfAccess, x *workSession, scope *data.PERApprovalScope) error {
+	// 锁内重新核对授权、登记和当天岗位安排。
 	e := &entrySession{workSession: x, input: &api.PersonnelDraftRequest{ObjectId: q.Direct.GetTerms().GetStore()}}
 	plan, err := e.planDirect(s, q.Direct)
 	if err != nil {
 		return err
 	}
+	// 同一请求号只回查原命令，不能再次开户。
 	req := e.directRequest(q.Direct, plan)
 	saved, err := e.prior(req)
 	if err != nil {
