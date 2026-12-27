@@ -55,7 +55,12 @@ func (a *approvalEnv) rejectUnsealed0016(t *testing.T, who *fixture, q object, r
 	t.Helper()
 	request := pendingAction(t, who, q)
 	before := vaultSnapshot0016(t, a, revision)
-	who.call(t, approvalPath+"change", request, 403)
+	// 无处置权限的经办人不能凭他人签署通过，也不能从错误判断密封器是否可用。
+	a.reader.call(t, approvalPath+"change", request, 403)
+	if vaultSnapshot0016(t, a, revision) != before {
+		t.Fatal("无权请求留下部分写入", q["action"])
+	}
+	who.call(t, approvalPath+"change", request, 503)
 	// 业务状态和命令、审计一起回滚。
 	if after := vaultSnapshot0016(t, a, revision); after != before {
 		t.Fatal("缺少密钥时留下部分写入", q["action"], before, after)

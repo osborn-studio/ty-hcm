@@ -13,8 +13,6 @@ const (
 	ErrNoApprover BizException = "FLOW_NO_APPROVER"
 	// ErrAmbiguous 表示多个候选仍有冲突。
 	ErrAmbiguous BizException = "FLOW_AMBIGUOUS"
-	// ErrVaultUnavailable 表示说明密封设施尚未由受控启动链装配。
-	ErrVaultUnavailable BizException = "FLOW_VAULT_UNAVAILABLE"
 )
 
 // Actor 是一个已核验的成员及其当时的自然人关联。

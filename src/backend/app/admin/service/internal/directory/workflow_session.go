@@ -14,10 +14,11 @@ import (
 
 // Workflow 对应一次当前登录的流程请求。
 type Workflow struct {
-	ApprovalViews ApprovalViews  // 本次真实审批的必看件核对，不从请求体取值。
-	Endpoint      string         // 后端固定接口名
-	User          identity.Actor // 原登录与选账代次
-	Editor        UserEditor     // 配置权限复验和 Holo 操作入口
+	sealedDecision bool           // 接手及需要密封原因的处置，拒绝后不另写数据库事件。
+	ApprovalViews  ApprovalViews  // 本次真实审批的必看件核对，不从请求体取值。
+	Endpoint       string         // 后端固定接口名
+	User           identity.Actor // 原登录与选账代次
+	Editor         UserEditor     // 配置权限复验和 Holo 操作入口
 }
 
 // workSession 所有候选人和个人权限均取自同一事务。
@@ -92,9 +93,6 @@ func (x *workSession) begin(w Workflow, config bool) error {
 func workError(err error) error {
 	var e flow.BizException
 	if !errors.As(err, &e) {
-		return err
-	}
-	if e == flow.ErrVaultUnavailable {
 		return err
 	}
 	switch e {
