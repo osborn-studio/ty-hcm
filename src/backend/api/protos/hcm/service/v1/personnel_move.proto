@@ -20,9 +20,24 @@ message PersonnelMoveRequest {
   string kind = 6; // 异动类别
   string reason = 7; // 受控说明
   optional string amount = 8; // 调薪或换单位、币种时的十进制新金额
-  string target_key = 9; // 职级或调动的核准目标键
-  string target_version = 10; // 核准目标版本
+  string target_key = 9; // 仅保留历史来源键，新办拒绝填写
+  string target_version = 10; // 仅保留历史来源版本，新办拒绝填写
   string pay_policy_key = 11; // 岗位变动使用的目标工资组合政策键
+  PersonnelMoveTarget target = 12; // 晋级或调动后的选择
+}
+
+// 只传实际选择，核算主体、币种、日历、成本、额度、工号和审批资格由服务端核定。
+message PersonnelMoveTarget {
+  string grade = 1; // 单独变更的职级
+  string company = 2; // 接收公司
+  string object_id = 3; // 接收门店目录对象
+  string department_id = 4; // 选定部门，须与实际岗位所属部门一致
+  string position = 5; // 岗位稳定键
+  string relation = 6; // 目标用工类型
+  string pay_group = 7; // 目标工资组
+  optional bool occupy = 8; // 明确选择占用或免占
+  string exempt_reason = 9; // 仅免占时提供，服务端密封
+  string transfer_type = 10; // 同公司 INTERNAL 或跨公司 CROSS_COMPANY
 }
 
 // 只按待审原单反查，不能指定人员或金额引用。

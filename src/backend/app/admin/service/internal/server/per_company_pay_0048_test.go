@@ -67,10 +67,9 @@ func (a *transferEnv) companyInput48(t *testing.T, s *salary47) object {
 			dest[key] = value
 		}
 	}
-	target := c.source(t, a, dest)
-	a.localCompanyPost44(t, target, "co2")
-	in := s.salaryInput47(t)
-	in["kind"], in["targetKey"], in["targetVersion"], in["payPolicyKey"] = "TRANSFER", target["sourceKey"], target["sourceVersion"], s.companyPolicy48(t)
+	a.localPosition44(t, "co2")
+	in := a.transferInput48(t, dest)
+	in["amount"], in["payPolicyKey"] = s.salaryInput47(t)["amount"], s.companyPolicy48(t)
 	return in
 }
 

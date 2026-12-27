@@ -2,8 +2,6 @@
 package server_test
 
 import (
-	o "go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
-	"go-wind-admin/app/admin/service/internal/data/ent/position"
 	"testing"
 
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpostversion"
@@ -17,6 +15,7 @@ func TestPER0044Department(t *testing.T) {
 	db, ctx := s.db.Client, viewer.NewSystemViewerContext(t.Context())
 	post := db.HcmPerPostVersion.Query().Where(p.OrgID(4001), p.QuotaKey("quota2")).OnlyX(ctx)
 	db.HcmPerPostVersion.UpdateOne(post).SetDepartmentID(4101).ExecX(ctx)
+	q["target"].(object)["departmentId"] = "4101"
 	sent := s.sentMove44(t, q)
 	s.groupResult47(t, sent, "MONTH")
 	next := db.HcmPerSegment.Query().Where(j.ValidUntilIsNil(), j.Kind("PRIMARY")).OnlyX(ctx)
@@ -37,20 +36,4 @@ func TestPER0044DepartmentChanged(t *testing.T) {
 	if db.HcmPerSegment.Query().OnlyX(ctx).ValidUntil != nil || db.HcmPerPay.Query().OnlyX(ctx).ValidUntil != nil {
 		t.Fatal("原单失效仍切了主岗或待遇")
 	}
-}
-
-// otherPosition44 同一公司跨店有独立生效的岗位和额度。
-func (a *transferEnv) otherPosition44(t *testing.T) {
-	t.Helper()
-	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	org := db.HcmOrgVersion.Query().Where(o.OrgID(4002), o.Status("ON")).OnlyX(ctx)
-	post := db.Position.Query().Where(position.Code("post2")).OnlyIDX(ctx)
-	// 两店的组合政策与岗位政策分别核准。
-	s := &salary47{termEnv: a.termEnv}
-	rule := s.sharedPolicy47(t, object{"position": "post2", "quota": "quota2"}, a.day)
-	db.HcmPerPostVersion.Create().SetTenantID(1).SetCompanyKey("co1").SetEmployerKey("co1").SetPolicyID(rule).SetOrgID(4002).
-		SetOrgVersionID(org.ID).SetDepartmentID(4002).SetPositionID(int64(post)).SetPositionKey("post2").SetBookID(a.book.ID).
-		SetLocationKey("S2").SetQuotaKey("quota2").SetValidFrom(a.day).ExecX(ctx)
-	db.HcmPerCapacity.Create().SetTenantID(1).SetCompanyKey("co1").SetPolicyID(rule).SetOrgID(4002).SetPositionKey("post2").
-		SetQuotaKey("quota2").SetValidFrom(a.day).SetLimitCount(1).ExecX(ctx)
 }

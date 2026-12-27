@@ -5,6 +5,9 @@ import (
 	"context"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqljson"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
@@ -63,8 +66,13 @@ type docketRefs struct {
 
 // docketsClear 企业保护锁下先找键，主店、接收店及所有账套都要查，不按人员、日期或处理阶段提前过滤。
 func (x personnelImpact) docketsClear(ctx context.Context) bool {
+	return x.docketsReady(ctx, false)
+}
+
+// docketsReady 配置核对和组织变更共用锁序。仅补算薪资料时检查待补原稿。
+func (x personnelImpact) docketsReady(ctx context.Context, fillPay bool) bool {
 	rows, err := x.tx.HcmPerDocket.Query().Where(d.TenantID(x.tenant), d.Or(d.OrgIDIn(x.units...), d.OtherOrgIDIn(x.units...))).
-		Order(ent.Asc(d.FieldID)).Select(d.FieldID, d.FieldBookID, d.FieldTenantID, d.FieldCaseID, d.FieldRevisionID).All(ctx)
+		Order(ent.Asc(d.FieldID)).Select(d.FieldID, d.FieldKind, d.FieldBookID, d.FieldTenantID, d.FieldCaseID, d.FieldRevisionID).All(ctx)
 	// 查询失败时不能把空结果当作没有依赖。
 	if err != nil || len(rows) == 0 {
 		return err == nil
@@ -79,13 +87,7 @@ func (x personnelImpact) docketsClear(ctx context.Context) bool {
 	if refs.lockCases(ctx) != nil || refs.lockActions(ctx) != nil {
 		return false
 	}
-	// 每条办理记录都要有同一当前修订的办结依据。
-	for _, row := range rows {
-		if !docketFinished(row, refs.roots[row.CaseID], refs.versions[row.RevisionID], refs.actions[row.RevisionID]) {
-			return false
-		}
-	}
-	return true
+	return refs.ready(ctx, rows, fillPay)
 }
 
 // lockCases 原单、修订按主键升序分别锁定，避免逐单查询。
@@ -126,4 +128,44 @@ func (x docketRefs) lockActions(ctx context.Context) error {
 		x.actions[row.RevisionID] = row
 	}
 	return nil
+}
+
+// ready 已送审、其他用途、非当前修订或出现执行记录的原单仍须有办结依据。
+func (x docketRefs) ready(ctx context.Context, rows []*ent.HcmPerDocket, fillPay bool) bool {
+	var pending map[int64]string
+	if fillPay {
+		pending = x.fillableDrafts(ctx)
+	}
+	for _, row := range rows {
+		root, rev, action := x.roots[row.CaseID], x.versions[row.RevisionID], x.actions[row.RevisionID]
+		if row.Kind != "" && pending[row.RevisionID] == row.Kind && action == nil && docketRevisionMatches(row, root, rev) {
+			continue
+		}
+		if !docketFinished(row, root, rev, action) {
+			return false
+		}
+	}
+	return true
+}
+
+// fillableDrafts 仅未送审、未受理的入职登记或明确待补资料的调动草稿允许补算薪配置。
+func (x docketRefs) fillableDrafts(ctx context.Context) map[int64]string {
+	transfer := r.And(r.FormKey("transfer"), func(s *sql.Selector) {
+		s.Where(sqljson.ValueContains(s.C(r.FieldPayload), map[string]any{"Selection": map[string]bool{"Incomplete": true}}))
+	})
+	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(x.revisions...), r.ApprovalState("DRAFT"), r.AcceptNoIsNil(),
+		r.SubmittedAtIsNil(), r.FlowRuleIDIsNil(), r.Or(r.FormKey("entry"), transfer)).Select(r.FieldID, r.FieldFormKey).All(ctx)
+	if err != nil {
+		return nil
+	}
+	// 已持有整批原单锁，只读表单类型与编号。缺字段或登记类型不符均不放行。
+	found := make(map[int64]string, len(rows))
+	for _, rev := range rows {
+		if rev.FormKey == "entry" {
+			found[rev.ID] = "ENTRY"
+		} else {
+			found[rev.ID] = "MOVE"
+		}
+	}
+	return found
 }

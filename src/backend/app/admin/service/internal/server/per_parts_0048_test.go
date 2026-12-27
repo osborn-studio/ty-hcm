@@ -30,16 +30,18 @@ func arrival48(t *testing.T) (*arrivalTeam48, *fixture) {
 	officer = perLoginHTTP(t, a.fixture, officer.login)
 	a.allowPeriod(t, "", "")
 	keys := moveVault47(t, a.reader, a.checker, officer)
+	a.seedTransferPay48(t, keys.Reader(1, "SALARY", 1))
 	seedMatrix12(t, a.approvalEnv, "co2")
 	installPool0015(t, a.fixture)
 	return &arrivalTeam48{a, keys.Reader(1, "EXEMPT_REASON", 2)}, officer
 }
 
-// transferInput48 用当前有效工作及独立批准的接收目标提交。
+// transferInput48 按真实选择核准责任和接收岗位，办理请求不使用外部来源号。
 func (a *transferEnv) transferInput48(t *testing.T, target object) object {
 	t.Helper()
+	a.duty44(t, target)
 	q := a.moveInput44(t, 0)
-	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
+	q["kind"], q["target"] = "TRANSFER", choice44(target)
 	return q
 }
 
@@ -51,7 +53,6 @@ func (a *transferEnv) approveArrival48(t *testing.T, q object) object {
 	d := db.HcmPerDocket.Query().OnlyX(ctx)
 	p := db.HcmPerPerson.Query().OnlyX(ctx)
 	series0037(t, a.approvalEnv, db.HcmRevision.GetX(ctx, d.RevisionID), "co2")
-	receiving0033(t, a)
 	originalUse0033(t, a.termEnv)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	a.transferSlots0033(t, d, p)
@@ -122,7 +123,7 @@ func TestPER0048CloseParts(t *testing.T) {
 	active := a.extra48(t, "active", nil)
 	finite := a.extra48(t, "finite", &later)
 	ended := a.extra48(t, "ended", &earlier)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.destination("co2"), "co2"))
 	a.checkPart48(t, active, false)
 	if approvalConfirm(t, officer, entryAction(ready, "DISPATCH"))["execution"] != "APPLIED" {
 		t.Fatal("调入未落账")
@@ -142,7 +143,7 @@ func TestPER0048CloseParts(t *testing.T) {
 func TestPER0048FreePart(t *testing.T) {
 	a, officer := arrival48(t)
 	p := a.extra48(t, "free", nil)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.destination("co2"), "co2"))
 	if approvalConfirm(t, officer, entryAction(ready, "DISPATCH"))["execution"] != "APPLIED" {
 		t.Fatal("免占兼岗阻止合法调入")
 	}
@@ -153,7 +154,7 @@ func TestPER0048FreePart(t *testing.T) {
 func TestPER0048PartsRollback(t *testing.T) {
 	a, officer := arrival48(t)
 	p := a.extra48(t, "active", nil)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.destination("co2"), "co2"))
 	fail := failOnboardAudit(a.approvalEnv)
 	out := approvalConfirm(t, officer, entryAction(ready, "DISPATCH"))
 	if !fail.Load() || out["execution"] != "CHECKING" {
@@ -171,7 +172,7 @@ func TestPER0048KeepLoan(t *testing.T) {
 	a, _ := arrival48(t)
 	later := a.day.AddDate(0, 0, 2)
 	p := a.extra48(t, "loan", &later)
-	a.reader.call(t, movePath44, a.transferInput48(t, a.source(t, "co2", a.day)), 409)
+	a.reader.call(t, movePath44, a.paidInput48(t, a.destination("co2"), "co2"), 409)
 	a.checkPart48(t, p, false)
 }
 

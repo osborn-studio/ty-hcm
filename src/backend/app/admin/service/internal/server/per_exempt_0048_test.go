@@ -2,7 +2,6 @@
 package server_test
 
 import (
-	"fmt"
 	"testing"
 	"time"
 
@@ -37,22 +36,19 @@ func (a *arrivalTeam48) freeSource48(t *testing.T) {
 	a.extraEvidence48(t, p)
 }
 
-// exemptTarget48 免占及原因仅写入核准原件，申请端只引用其版本。
-func (a *arrivalTeam48) exemptTarget48(t *testing.T, relation string, ref int64) object {
+// exemptTarget48 经办人选择劳务免占，原文在本次受理时按员工身份密封。
+func (a *arrivalTeam48) exemptTarget48(t *testing.T, relation, reason string) object {
 	t.Helper()
-	target := a.destination("co2")
-	target["relation"], target["seatExempt"], target["exemptRef"] = relation, true, ref
-	r := (storeRoute15{"TRANSFER", false}).source(t, a.transferEnv, target)
-	a.policy(t, "APPROVAL", "occ2", object{"bookId": fmt.Sprint(a.book.ID), "company": "co2", "store": "4002", "sourceKey": r["sourceKey"], "sourceVersion": "1",
-		"segmentNo": "segment-02", "arrivalDate": r["effectiveOn"], "quota": "quota2", "unit": "", "share": "share1", "amount": "1", "reserve": false})
-	return a.transferInput48(t, r)
+	d := a.destination("co2")
+	d["relation"], d["exemptReason"] = relation, reason
+	return a.paidInput48(t, d, "co2")
 }
 
 // TestPER0048ExemptToUsed 免转占核实目标预留，原免占任职不产生席位。
 func TestPER0048ExemptToUsed(t *testing.T) {
 	a, officer := arrival48(t)
 	a.freeSource48(t)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.destination("co2"), "co2"))
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	if db.HcmPerSeat.Query().Where(u.State("HELD")).CountX(ctx) != 1 {
 		t.Fatal("接收方没有单独预留")
@@ -82,8 +78,8 @@ func TestPER0048ExemptBoth(t *testing.T) {
 // exemptReceipt48 接收仍需在办、号段及审批，生效后以独立原因留证。
 func (a *arrivalTeam48) exemptReceipt48(t *testing.T, officer *fixture, free bool) {
 	t.Helper()
-	ref := a.reason48(t)
-	ready := a.approveArrival48(t, a.exemptTarget48(t, "LABOR", ref))
+	ready := a.approveArrival48(t, a.exemptTarget48(t, "LABOR", "合成劳务免占依据"))
+	ref := a.sealedReason44(t)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	if db.HcmPerSeat.Query().Where(u.State("HELD")).ExistX(ctx) || db.HcmPerSeat.Query().Where(u.State("USED")).ExistX(ctx) == free {
 		t.Fatal("批准时提前释放或虚构预占")
@@ -130,13 +126,13 @@ func (a *arrivalTeam48) checkExempt48(t *testing.T, ref int64) {
 // TestPER0048ExemptDenied 非劳务或原因不实不能借免占绕过目标编制。
 func TestPER0048ExemptDenied(t *testing.T) {
 	a, _ := arrival48(t)
-	a.reader.call(t, movePath44, a.exemptTarget48(t, "FULL_TIME", a.reason48(t)), 409)
+	a.reader.call(t, movePath44, a.exemptTarget48(t, "FULL_TIME", "合成劳务免占依据"), 409)
 }
 
 // TestPER0048ExemptMissing 真实劳务也必须有合法的个人原因。
 func TestPER0048ExemptMissing(t *testing.T) {
 	a, _ := arrival48(t)
-	a.reader.call(t, movePath44, a.exemptTarget48(t, "LABOR", 999999), 409)
+	a.reader.call(t, movePath44, a.exemptTarget48(t, "LABOR", ""), 409)
 }
 
 // TestPER0044ExemptLocal 同店免转占仍走一步审批，保留同一份工作。
@@ -146,15 +142,15 @@ func TestPER0044ExemptLocal(t *testing.T) {
 	c := storeRoute15{"TRANSFER", true}
 	target := c.target(t, a.transferEnv)
 	target["relation"] = "LABOR"
-	r := c.source(t, a.transferEnv, target)
-	a.localPost44(t, r)
+	r := target
+	a.localPosition44(t, "co1")
 	// 同店沿用原工作，由终审直接交给执行人。
-	sent := a.sentMove44(t, a.transferInput48(t, r))
+	sent := a.sentMove44(t, a.paidInput48(t, r, "co1"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	a.confirmMove44(t, officer, ready)
 	a.checkSource48(t, true)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	if db.HcmPerEmployment.Query().OnlyX(ctx).EmploymentNo != a.job || db.HcmPerSeat.Query().Where(u.State("USED")).OnlyX(ctx).SegmentNo != "own-segment" {
+	if db.HcmPerEmployment.Query().OnlyX(ctx).EmploymentNo != a.job || db.HcmPerSeat.Query().Where(u.State("USED")).OnlyX(ctx).SegmentNo != ready["segmentNo"] {
 		t.Fatal("同店调岗未保留本工作或接收岗位未转实")
 	}
 }
@@ -165,18 +161,16 @@ func TestPER0044UsedToExempt(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	db.HcmPerEmployment.UpdateOne(db.HcmPerEmployment.Query().OnlyX(ctx)).SetRelationKind("LABOR").AddVersion(1).ExecX(ctx)
 	c := storeRoute15{"TRANSFER", true}
-	target, ref := c.target(t, a.transferEnv), a.reason48(t)
-	target["relation"], target["seatExempt"], target["exemptRef"] = "LABOR", true, ref
-	r := c.source(t, a.transferEnv, target)
-	a.policy(t, "APPROVAL", "own-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": "co1", "store": "4001", "sourceKey": r["sourceKey"], "sourceVersion": "1",
-		"segmentNo": "own-segment", "arrivalDate": r["effectiveOn"], "quota": "quota2", "unit": "", "share": "share1", "amount": "1", "reserve": false})
+	r := c.target(t, a.transferEnv)
+	r["relation"], r["exemptReason"] = "LABOR", "合成劳务免占依据"
+
 	a.localPosition44(t, "co1")
 	// 同店直接终审，不能预留跨公司工号。
-	sent := a.sentMove44(t, a.transferInput48(t, r))
+	sent := a.sentMove44(t, a.paidInput48(t, r, "co1"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	a.confirmMove44(t, officer, ready)
 	a.checkSource48(t, false)
-	a.checkExempt48(t, ref)
+	a.checkExempt48(t, a.sealedReason44(t))
 	if db.HcmPerNumberHold.Query().ExistX(ctx) {
 		t.Fatal("同店换岗误领工号")
 	}

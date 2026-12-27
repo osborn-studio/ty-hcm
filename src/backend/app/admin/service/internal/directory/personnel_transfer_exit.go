@@ -72,6 +72,10 @@ func canEndTerms(rows []*ent.HcmPerTerm, q perstore.Lookup) bool {
 
 // checkStaff 同一接收公司同一工号在新有效期内不得重叠。
 func (x *transferChange) checkStaff() error {
+	// 新办由号段服务按实际本人历史核实沿用或新发，没有预填工号。
+	if x.body.Selection != nil {
+		return nil
+	}
 	d, q := x.proof.Target, x.q
 	busy, err := x.Tx.HcmPerIdentifier.Query().Where(hcmperidentifier.TenantID(q.Tenant), hcmperidentifier.Namespace(d.Company),
 		hcmperidentifier.Kind("STAFF"), hcmperidentifier.ValueKey(d.StaffNo), hcmperidentifier.ReplacedByIsNil(),

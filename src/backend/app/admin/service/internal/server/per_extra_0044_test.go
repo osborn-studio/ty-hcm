@@ -13,9 +13,8 @@ import (
 // TestPER0044KeepStorePart 跨店仍属同一雇佣，独立兼岗不能因此截止或重复扣额。
 func TestPER0044KeepStorePart(t *testing.T) {
 	a, officer := arrival48(t)
-	a.otherPosition44(t)
 	part := a.extra48(t, "other-store", nil)
-	sent := a.sentMove44(t, a.transferInput48(t, a.source(t, "co1", a.day)))
+	sent := a.sentMove44(t, a.paidInput48(t, a.destination("co1"), "co1"))
 	received := a.receive15(t, sent)
 	ready := approvalConfirm(t, a.checker, approvalAction(received, "APPROVE"))
 	a.confirmMove44(t, officer, ready)

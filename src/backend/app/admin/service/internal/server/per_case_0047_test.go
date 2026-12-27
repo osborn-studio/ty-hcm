@@ -107,7 +107,7 @@ func (s *salary47) seedPay47(t *testing.T, unit string, stores []int64) {
 		id = s.publish11(t, q, 0)
 	} else {
 		spec["orgScope"] = stores
-		id = s.sharedPolicy47(t, spec, seg.ValidFrom)
+		id = s.approvedPayroll47(t, "two-shops", spec, seg.ValidFrom)
 	}
 	// 原金额关联昨日到岗人员和原修订。
 	secret := s.amount47(t, seg)

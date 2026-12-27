@@ -172,15 +172,15 @@ func TestPER0048CloseAccess(t *testing.T) {
 func TestPER0048Registered(t *testing.T) {
 	a := transferSetup(t, true)
 	officer := a.recoveryAgent(t)
+	cutover18(t, a.approvalEnv)
 	officer = perLoginHTTP(t, a.fixture, officer.login)
 	a.allowPeriod(t, "", "")
-	moveVault47(t, a.reader)
+	a.seedTransferPay48(t, moveAfterCut44(t, a.reader, a.checker, officer).Reader(1, "SALARY", 1))
 	seedMatrix12(t, a.approvalEnv, "co2")
 	installPool0015(t, a.fixture)
-	// 调入目标已独立批准，当前工作、权限和两侧版本仍须锁内重查。
-	target := a.source(t, "co2", a.day)
-	q := a.moveInput44(t, 0)
-	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
+	// 切换后不预置调入整单，当前工作、权限和两侧版本仍须锁内重查。
+	target := a.destination("co2")
+	q := a.paidInput48(t, target, "co2")
 	draft := a.reader.call(t, movePath44, q, 200)
 	if a.reader.call(t, movePath44, q, 200)["caseId"] != draft["caseId"] {
 		t.Fatal("同一调入原单重复建立")
@@ -200,7 +200,6 @@ func (a *transferEnv) applyRegistered48(t *testing.T, draft object, officer *fix
 	p := db.HcmPerPerson.Query().OnlyX(ctx)
 	// 复用既有的号段和两侧占用，无需另立执行入口。
 	series0037(t, a.approvalEnv, db.HcmRevision.GetX(ctx, d.RevisionID), "co2")
-	receiving0033(t, a)
 	originalUse0033(t, a.termEnv)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	a.transferSlots0033(t, d, p)

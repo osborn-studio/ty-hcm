@@ -14,6 +14,7 @@ import (
 
 // entryPayload 只保留来源、经办原人及可编辑业务字段。
 type entryPayload struct {
+	Selection     *moveSelection               `json:",omitempty"` // 新办调动的选择和待核状态
 	Issued        *issuedEntry                 `json:",omitempty"` // 正式登记单的发单与职责引用
 	Payroll       *movePayroll                 `json:",omitempty"` // 调动原件只保存核准组合与密文引用
 	ExitItemsFrom int64                        `json:",omitempty"` // 恢复后沿用首次确认的交接修订。

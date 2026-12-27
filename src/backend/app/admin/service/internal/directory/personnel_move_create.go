@@ -53,16 +53,19 @@ func validMove(in *api.PersonnelMoveRequest) bool {
 	return validMoveTarget(in)
 }
 
-// validMoveTarget 核准目标与直接录入互斥，不接受额外的目标或金额。
+// validMoveTarget 新办不接受以旧来源代填整笔异动。
 func validMoveTarget(in *api.PersonnelMoveRequest) bool {
-	if !validMoveAmount(in) {
+	if !validMoveAmount(in) || in.TargetKey != "" || in.TargetVersion != "" {
 		return false
 	}
-	if in.Kind == "GRADE" || in.Kind == "TRANSFER" {
-		version, err := per.RecordID(in.TargetVersion)
-		return err == nil && fmt.Sprint(version) == in.TargetVersion && per.TermReference(in.TargetKey)
+	switch in.Kind {
+	case "GRADE":
+		return validGrade(in.Target)
+	case "TRANSFER":
+		return validTransferChoice(in.Target)
+	default:
+		return in.Target == nil && (in.Kind == "PROBATION" || in.Kind == "PAY")
 	}
-	return in.TargetKey == "" && in.TargetVersion == "" && (in.Kind == "PROBATION" || in.Kind == "PAY")
 }
 
 // validMoveAmount 只有调薪、核准换单位或币种可填新金额。
@@ -70,7 +73,7 @@ func validMoveAmount(in *api.PersonnelMoveRequest) bool {
 	if in.PayPolicyKey != "" {
 		return in.Kind == "TRANSFER" && per.TermReference(in.PayPolicyKey) && (in.Amount == nil || per.ValidSalaryAmount(in.GetAmount()))
 	}
-	if in.Kind == "PAY" {
+	if in.Kind == "PAY" || in.Kind == "TRANSFER" && in.Amount != nil {
 		return per.ValidSalaryAmount(in.GetAmount())
 	}
 	return in.Amount == nil
@@ -91,20 +94,29 @@ func (x *workSession) moveTicket(in *api.PersonnelMoveRequest) (*approvalTicket,
 	t.body.entryPayload = entryPayload{Owner: x.me.Person, Store: store, Object: in.ObjectId, Key: rand.Text(), Version: in.ExpectedVersion, Term: p,
 		Data: &api.PersonnelDraftData{ArrivalDate: &in.EffectiveOn}}
 	t.setMoveTarget(in)
-	if !t.permit(x.me, "entry", "submit", "DRAFT") {
+	if !t.moveOriginAllowed() {
 		return nil, ErrForbidden
 	}
 	return t, nil
 }
 
-// setMoveTarget 使用既有核准目标读取器，不接收客户端指定的岗位和份额。
+// setMoveTarget 只保存不可变的 HR 选择，责任字段随后按业务日期核定。
 func (t *approvalTicket) setMoveTarget(in *api.PersonnelMoveRequest) {
-	p := t.body.Term
-	if in.TargetKey != "" {
-		p.Axis, p.Service, p.Value = in.Kind, "", ""
-		t.body.Key, t.body.Version = in.TargetKey, in.TargetVersion
+	p, s := t.body.Term, in.Target
+	if s == nil {
+		return
 	}
-	if in.PayPolicyKey != "" {
+	if in.Kind == "GRADE" {
+		p.Axis, p.Value = "GRADE", s.Grade
+		return
+	}
+	// 段号和占用引用由服务端生成，不允许经办人拼接他人原件。
+	p.Axis, p.Service, p.Authority, p.Owner, p.Value = "TRANSFER", "PER_TRANSFER", "LOCAL", t.body.Owner, ""
+	p.Target = &perstore.TransferTarget{Object: s.ObjectId, Occupancy: rand.Text(), SeatExempt: !s.GetOccupy()}
+	d := p.Target
+	d.Company, d.Store, d.Position, d.Relation, d.PayGroup, d.Segment = s.Company, t.entryStore(s.ObjectId), s.Position, s.Relation, s.PayGroup, rand.Text()
+	t.body.Selection = &moveSelection{Department: s.DepartmentId, Kind: s.TransferType, PayrollKey: in.PayPolicyKey}
+	if in.PayPolicyKey != "" || in.Amount != nil {
 		t.body.Payroll = &movePayroll{Key: in.PayPolicyKey, NewAmount: in.Amount != nil}
 	}
 }
@@ -158,12 +170,11 @@ func (t *approvalTicket) createMove(req flow.Request, in *api.PersonnelMoveReque
 	if fmt.Sprint(job.Version) != in.ExpectedVersion || job.ExitRef != nil || job.OriginBookID != t.Actor.BookID {
 		return nil, ErrConflict
 	}
-	// 只允许调薪封存金额。
-	if t.changesAmount() {
-		if err = t.sealMoveSalary(job, in.GetAmount()); err != nil {
-			return nil, err
-		}
+	// 只有核对工作版本后才封存本次受理的个人资料。
+	if err = t.sealMoveInput(job, in); err != nil {
+		return nil, err
 	}
+
 	change, err := t.loadTerm()
 	if err != nil {
 		return nil, err
@@ -177,11 +188,6 @@ func (t *approvalTicket) saveMove(change *termChange, req flow.Request, in *api.
 	t.bindChange(change)
 	if t.body.Handover || !t.permit(t.me, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
-	}
-	if in.TargetKey != "" {
-		if err := change.moveSubject(); err != nil {
-			return nil, err
-		}
 	}
 	// 原件仅在两侧权限均通过后生成。
 	if err := t.createTermDraft(nil); err != nil {
@@ -221,7 +227,7 @@ func (v *termChange) registerMove(cmd *ent.HcmCommand, form []byte) error {
 	row := t.Tx.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
 		SetRevisionID(r.ID).SetKind("MOVE").SetSubjectKey(v.subject).SetPersonID(v.job.PersonID).SetEmploymentID(v.job.ID).
 		SetCompanyKey(v.job.EmployerKey).SetOrgID(v.segment.OrgID).SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).
-		SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(v.digest).SetForm(form)
+		SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(v.initialDigest()).SetForm(form)
 	// 只有实际接收一侧需要登记接收店。
 	if target := v.proof.OtherSide(); target != nil {
 		id, err := per.PlatformID(target.Store)

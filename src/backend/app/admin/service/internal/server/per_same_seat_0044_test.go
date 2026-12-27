@@ -2,9 +2,7 @@
 package server_test
 
 import (
-	"fmt"
 	"testing"
-	"time"
 
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmpercapacity"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
@@ -70,10 +68,7 @@ func (a *transferEnv) samePostInput44(t *testing.T, s *salary47) object {
 	dst := a.destination("co1")
 	dst["store"], dst["object"], dst["worksite"] = "4001", "a", prior.WorksiteKey
 	dst["quota"], dst["position"] = prior.QuotaKey, prior.PositionKey
-	target := (storeRoute15{"TRANSFER", true}).source(t, a, dst)
-	a.policy(t, "APPROVAL", "occ2", object{"bookId": fmt.Sprint(a.book.ID), "company": "co1", "store": "4001", "sourceKey": target["sourceKey"], "sourceVersion": "1",
-		"segmentNo": "segment-02", "arrivalDate": a.day.Format(time.DateOnly), "quota": prior.QuotaKey, "unit": "1", "share": prior.ShareKey, "amount": prior.Fte, "reserve": true})
-	q := a.transferInput48(t, target)
+	q := a.transferInput48(t, dst)
 	q["payPolicyKey"] = s.newPayPolicy47(t, "MONTH", "CNY")
 	return q
 }

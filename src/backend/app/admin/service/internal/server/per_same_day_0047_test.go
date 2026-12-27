@@ -17,7 +17,6 @@ func (a *transferEnv) secondStore47(t *testing.T) object {
 	a.transferGrant(t, a.userID, "pay_change", "b")
 	grant := a.transferGrant(t, a.account, "pay_approve", "b")
 	a.transferGrant(t, id, "term_execute", "b")
-	a.otherPosition44(t)
 	return grant
 }
 

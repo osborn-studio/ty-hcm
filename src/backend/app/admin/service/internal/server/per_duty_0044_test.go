@@ -75,3 +75,19 @@ func (a *approvalEnv) staleDuty44(t *testing.T) {
 		t.Fatal("新版覆盖历史")
 	}
 }
+
+// TestPER0044DutyEntry 未受理入职登记允许补齐算薪资料，其他政策仍须拦截。
+func TestPER0044DutyEntry(t *testing.T) {
+	a := ruleOffice11(t)
+	a.completeEntry(t, true)
+	docket0015(t, a, "entry", "registration")
+	draft := a.publication11(t, "APPROVAL", "DUTY", dutyBody44("co1"))
+	draft.Draft.Key = "duty-a"
+	duty := a.publish11(t, draft, 0)
+	pay := a.publication11(t, "APPROVAL", "PAYROLL", object{"group": "pay2", "payor": "co1", "currency": "CNY", "unit": "MONTH", "responsibilityVersion": 1})
+	payroll := a.publish11(t, pay, 0)
+	a.checkDuty44(t, duty, payroll)
+	// 其他类型仍执行原单保护，不能把补算薪配置当成放宽组织或期间锁。
+	id := configTwice11(t, configActor11(t, a.reader), lockDraft11(t, a))
+	configDenied11(t, configActor11(t, a.checker), policyDecision11(t, a, id, 0))
+}

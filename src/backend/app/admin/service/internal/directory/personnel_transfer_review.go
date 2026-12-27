@@ -21,11 +21,10 @@ import (
 type transferChange struct {
 	exit *transferExit // 跨雇主才结束旧关系
 	*termChange
-	original []*ent.HcmPerSeat      // 原实占
-	parts    []*transferPart        // 调出时一并结束的已核准兼岗
-	basis    []*ent.HcmPerBasis     // 原段职责任职依据
-	next     *localEntry            // 接收段审批与实际登记行
-	post     *ent.HcmPerPostVersion // 已登记调动的接收岗位版本
+	original []*ent.HcmPerSeat  // 原实占
+	parts    []*transferPart    // 调出时一并结束的已核准兼岗
+	basis    []*ent.HcmPerBasis // 原段职责任职依据
+	next     *localEntry        // 接收段审批与实际登记行
 }
 
 // reviewTransfer 复核两侧身份、原始占用和接收方核准件。
@@ -48,7 +47,7 @@ func (v *termChange) reviewTransfer() error {
 // reviewSeat 冻结接收名额依据，实际接收时再检查岗位和占用。
 func (x *transferChange) reviewSeat() error {
 	v := x.termChange
-	seat, err := v.q.TransferSeat(v.ctx, v.Tx.Client(), v.proof)
+	seat, err := x.receivingSeat()
 	if err != nil {
 		return err
 	}
@@ -214,6 +213,10 @@ func (x *transferChange) prepareReceiving() (*localEntry, error) {
 // receivingDepartment 旧审批保持原有依据，登记调动按正式名册确定部门。
 func (x *transferChange) receivingDepartment(n *localEntry) error {
 	if !x.registeredTransfer() || x.owners.docket.Kind != "MOVE" {
+		return nil
+	}
+	if x.post != nil {
+		n.rows.DepartmentID = &x.post.DepartmentID
 		return nil
 	}
 	post, err := x.q.TransferPost(x.ctx, x.Tx.Client(), x.proof.Target)
