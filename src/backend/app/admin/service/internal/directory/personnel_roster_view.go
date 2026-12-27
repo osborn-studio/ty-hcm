@@ -86,14 +86,15 @@ func (p rosterProjection) mask(r *api.PersonnelRosterItem) {
 
 // RosterBasis 接收当前绑定下经 0012 整行裁剪的关系及事实水位，不能用前端行或缓存组装。
 type RosterBasis struct {
-	observation string               // 仅能在本次资料授权核定的观察日内使用
-	Shares      *perroll.DailyShares // 无汇总权时不加载
-	Today       string               // 账套当地业务日
-	Principal   string               // 企业账套及当前身份、绑定摘要
-	Scope       string               // 本次可见范围摘要
-	Epoch       string               // 当前权限代次
-	Watermark   string               // 有权事实水位
-	Works       []per.DailyWork      // 只含单份完整授权内的列和历史号
+	phoneOwners map[string]phoneOwner // 只用于锁内核对手机资料所属的人员和工作，不进入视图
+	observation string                // 仅能在本次资料授权核定的观察日内使用
+	Shares      *perroll.DailyShares  // 无汇总权时不加载
+	Today       string                // 账套当地业务日
+	Principal   string                // 企业账套及当前身份、绑定摘要
+	Scope       string                // 本次可见范围摘要
+	Epoch       string                // 当前权限代次
+	Watermark   string                // 有权事实水位
+	Works       []per.DailyWork       // 只含单份完整授权内的列和历史号
 }
 
 // RosterView 对外仅投影显示列与获权标签。

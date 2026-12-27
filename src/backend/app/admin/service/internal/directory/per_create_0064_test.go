@@ -16,6 +16,7 @@ import (
 // start64 实际请求、命令、文件和原批均在人员锁内核验。
 func start64(t *testing.T, db *ent.Client, f *exportTrial, key string) (*api.PersonnelExportReply, error) {
 	t.Helper()
+	install64(t, db, f)
 	a := roles.Actor{TenantID: 1, BookID: 2, UserID: 1, MembershipID: 1, SelectionEnabled: true, Choice: selectedBook60(2)}
 	var reply *api.PersonnelExportReply
 	op := roles.AccountOperation{Write: true}
@@ -24,7 +25,9 @@ func start64(t *testing.T, db *ent.Client, f *exportTrial, key string) (*api.Per
 		x.access = personnelRead{q: policy.Request{Tenant: 1, Actor: "合成人甲"}, db: tx.Client()}
 		f.grant.Quota.Now = s.Now
 		var e error
-		reply, e = x.receiveDaily(SelfAccess{}, DailyOrder{ID: key, Export: f.request}, f.check)
+		// 受理阶段也从人员事务核原人、观察日和字段范围。
+		access := (&file64{trial: f}).access()
+		reply, e = x.receiveDaily(access, DailyOrder{ID: key, Export: f.request}, x.dailyCheck(access))
 		return e
 	}
 	e := roles.New(db).WithWork(t.Context(), a, op)

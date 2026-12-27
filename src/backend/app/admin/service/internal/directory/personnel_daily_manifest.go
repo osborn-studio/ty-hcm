@@ -63,11 +63,20 @@ func (x *rosterSession) dailyCheck(s SelfAccess) ExportRecheck {
 		if e != nil {
 			return ExportProjection{}, e
 		}
-		if p.Quota != x.exportQuota() {
-			return ExportProjection{}, roles.ErrForbidden
-		}
-		return p, nil
+		return x.checkDailyOwner(p, action, q, fields)
 	}
+}
+
+// checkDailyOwner 先核额度归属，不选手机时不加载、不保留任何资料定位。
+func (x *rosterSession) checkDailyOwner(p ExportProjection, action string, q per.DailyQuery, fields []string) (ExportProjection, error) {
+	if p.Quota != x.exportQuota() {
+		return ExportProjection{}, roles.ErrForbidden
+	}
+	if slices.Contains(fields, "phone") {
+		return x.phoneScope(p, action, q)
+	}
+	p.phones = nil
+	return p, nil
 }
 
 // dailyFrozen 按原受理时点恢复冻结行，不能把重新领取时刻当成新的保留起点。
@@ -98,6 +107,11 @@ func (x *rosterSession) dailyContent(s SelfAccess, b *ent.HcmPerBatch, e *export
 		return nil, err
 	}
 	content := &exportContent{marks: e.Marks}
+	if slices.Contains(f.request.Fields, "phone") {
+		run := phoneRun{x: x, batch: b, frozen: f}
+		content.raw, err = run.content(s, download)
+		return content, err
+	}
 	// 领取只核对旧文件的授权交集，生成才允许构建工作簿。
 	if download {
 		_, err = f.original(x.Now, "DOWNLOAD", x.dailyCheck(s))

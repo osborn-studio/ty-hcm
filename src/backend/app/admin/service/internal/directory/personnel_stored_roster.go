@@ -20,25 +20,35 @@ func (b RosterBasis) ProjectStored(ctx context.Context, db *ent.Client, rows []D
 	if db == nil || len(rows) == 0 || b.Watermark == "" {
 		return RosterBasis{}, roles.ErrForbidden
 	}
-	tenant := rows[0].Request.Tenant
-	segs, jobs, err := storedSegments(ctx, db, tenant, rows)
+	next := slices.Clone(rows)
+	b.phoneOwners = map[string]phoneOwner{}
+	marks, err := b.formalMarks(ctx, db, next)
 	if err != nil {
 		return RosterBasis{}, err
 	}
-	next := slices.Clone(rows)
+	return b.projectNumbers(ctx, db, next, marks)
+}
+
+// formalMarks 当前实际段与同一份工作的号码归属同时装入，查询结果不得跨人。
+func (b RosterBasis) formalMarks(ctx context.Context, db *ent.Client, next []DailyAssignment) (map[int64]string, error) {
+	segs, jobs, err := storedSegments(ctx, db, next[0].Request.Tenant, next)
+	if err != nil {
+		return nil, err
+	}
 	// 按同一段和工作校对来源后再投影，不得借原人员的权限读保留人。
 	marks := map[int64]string{}
 	for ix := range next {
 		r := &next[ix]
 		seg := segs[r.Work.ID]
 		if seg == nil || !r.stored(seg, jobs[seg.EmploymentID]) {
-			return RosterBasis{}, roles.ErrConflict
+			return nil, roles.ErrConflict
 		}
 		// 授权重读后换人、换号或段版变化都使旧页失效。
 		w := jobs[seg.EmploymentID]
+		b.phoneOwners[dailyIdentity(r.Work)] = phoneOwner{person: w.root.ID, job: w.job.ID, org: seg.OrgID, company: w.job.EmployerKey}
 		marks[seg.ID] = orgDigest(seg.ID, seg.Version, w.job.Version, w.root.Version, w.main, w.aliases)
 	}
-	return b.projectNumbers(ctx, db, next, marks)
+	return marks, nil
 }
 
 // projectNumbers 只把实际可见工作关联到快照，无权工作变动不应使本次翻页失效。
