@@ -52,6 +52,7 @@ func move0017Vault(t *testing.T, sealed bool) *closing0017 {
 		reasonVault0016(t, officer)
 		reasonVault0016(t, a.checker)
 	}
+	// 独立授予首签取消权，再用真实异动预览和受理。
 	perDirect(t, a.fixture, a.account, "term_cancel")
 	a.allowPeriod(t, "", "")
 	a.publishTerms(t)
@@ -177,6 +178,7 @@ func (a *closing0017) relock(t *testing.T, b, old object, first *ent.HcmPerInstr
 	if ready["execution"] != "READY" || db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID != nil {
 		t.Fatal("恢复未清当前阻碍")
 	}
+	// 再次启用同一日期的锁，须生成另一份受阻证明。
 	a.lock(t)
 	again := approvalConfirm(t, a.officer, entryAction(ready, "BLOCK"))
 	second := db.HcmPerInstruction.Query().OnlyX(ctx)
@@ -368,6 +370,7 @@ func approvedExit0017(t *testing.T, a *termEnv) *closing0017 {
 	perDirect(t, a.fixture, a.account, "exit_approve")
 	a.allowPeriod(t, "", "")
 	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
+	// 原单经经办人送审，登记后在终审事务生成执行指令。
 	row := a.reader.call(t, exitPath+"create", a.exitSource(t, exitList()), 200)
 	sent := approvalConfirm(t, a.reader, approvalAction(row, "SUBMIT"))
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())

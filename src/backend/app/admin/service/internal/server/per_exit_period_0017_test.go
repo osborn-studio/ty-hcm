@@ -44,7 +44,13 @@ func (a *closing0017) exitReady0017(t *testing.T) {
 	if r.FormKey != "exit" || r.ApprovalState != "APPROVED" || p.Axis != "EXIT" || p.Job != a.job || p.Last != a.day.AddDate(0, 0, -1).Format(time.DateOnly) || p.Day != a.day.Format(time.DateOnly) {
 		t.Fatal("原单未按最后工作日及其下一日冻结")
 	}
-	// 确认原指令和原执行一一对应。
+	a.checkExitInstruction0017(t, r)
+}
+
+// checkExitInstruction0017 确认原指令和原执行一一对应，且都沿用冻结生效日。
+func (a *closing0017) checkExitInstruction0017(t *testing.T, r *ent.HcmRevision) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(r.ID)).OnlyX(ctx)
 	i := db.HcmPerInstruction.Query().OnlyX(ctx)
 	if e.State != "READY" || e.AttemptNo != 0 || i.ExecutionID != e.ID || i.Generation != 1 || i.CurrentBlockID != nil || i.SealedAt != nil ||

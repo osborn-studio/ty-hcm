@@ -269,11 +269,8 @@ func (p personnelExecutionReview) closable(e Execution) bool {
 func (p personnelExecutionReview) allowed(e Execution) bool {
 	// 按动作逐项核实冻结业务。
 	switch b := p.Current.Business; p.Request.Action {
-	case "CANCEL_EXIT":
-		return b == "EXIT" && p.ExitCancellationApplied && !p.ReplacementApproved
-	case "REPLACE":
-		// 替代要求原提交人永久失权且同一安排无已生效取消。
-		return b == "EXIT" && p.Request.Permanent && p.ReplacementApproved && !p.ExitCancellationApplied
+	case "CANCEL_EXIT", "REPLACE":
+		return b == "EXIT" && p.exitDecision()
 	case "NO_SHOW":
 		// 仅未受阻的入职或异动可以按各自规则正常取消。
 		return b == "ENTRY" && e.State == "READY" && p.NoShowVerified
@@ -285,6 +282,15 @@ func (p personnelExecutionReview) allowed(e Execution) bool {
 		return b != "EXIT" && e.State == "BLOCKED" && p.independentTermination(e)
 	}
 	return false
+}
+
+// exitDecision 取消和替代按原有核准结果互斥，两者都不能借用通用终止资格。
+func (p personnelExecutionReview) exitDecision() bool {
+	if p.Request.Action == "CANCEL_EXIT" {
+		return p.ExitCancellationApplied && !p.ReplacementApproved
+	}
+	// 替代要求原提交人永久失权且同一安排无已生效取消。
+	return p.Request.Action == "REPLACE" && p.Request.Permanent && p.ReplacementApproved && !p.ExitCancellationApplied
 }
 
 // dualCancellation 取消提出人与确认人各自复权，双方的委托链不得相交。

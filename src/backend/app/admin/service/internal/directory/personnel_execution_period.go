@@ -149,6 +149,7 @@ func (t *entryExecution) closeReview(qAction, reason string, id int64) flow.Pers
 	p.Unapplied, p.ClosedThrough, p.Result = true, t.current.AttemptNo, c.Last
 	p.Request.Reason, p.Request.CommandID, p.Request.Permanent = reason, id, c.Permanent
 	p.Request.EvidenceRef = orgDigest(c.Basis, t.current.Identity, p.Current, t.current.Version, c.Last, reason)
+	// 历任经办、核验人及其别名均参与独立处置回避。
 	for _, key := range c.Parties.Handlers {
 		p.Excluded = append(p.Excluded, t.partyRoot(key))
 	}

@@ -43,12 +43,14 @@ func (t *entryExecution) entryEffects(cmd *ent.HcmCommand, next flow.Execution) 
 	if next.State != "TERMINATED" {
 		return t.adoptSource(next)
 	}
+	// 仅有真实终止命令和凭据时才释放原来的受理及占用。
 	if next.EvidenceRef == "" || next.TerminateCommandID <= 0 {
 		return ErrConflict
 	}
 	if err := t.closeClaim("RELEASED"); err != nil {
 		return err
 	}
+	// 登记单按原修订释放，旧单沿用原预占键。
 	if t.registered != nil {
 		release := perstore.DocketRelease{Revision: t.row, At: t.Now, Proof: orgDigest(cmd.ID, next.Identity, next.EvidenceRef)}
 		return release.Release(t.ctx, t.Tx)

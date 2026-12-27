@@ -131,6 +131,13 @@ func (a *takeoverSample) checkTakeover(t *testing.T) {
 	if h.MemberID == d.OwnerMember || r.OwnerBindingID != a.before.OwnerBindingID || string(r.Payload) != string(a.before.Payload) || string(d.Form) != string(a.docket.Form) || db.HcmFileRef.Query().CountX(ctx) != 1 {
 		t.Fatalf("接手后指派与经办相同=%t 原经办变化=%t 载荷变化=%t 表单变化=%t 引用数=%d", h.MemberID == d.OwnerMember, r.OwnerBindingID != a.before.OwnerBindingID, string(r.Payload) != string(a.before.Payload), string(d.Form) != string(a.docket.Form), db.HcmFileRef.Query().CountX(ctx))
 	}
+	a.checkTakeoverReplay(t)
+}
+
+// checkTakeoverReplay 回读同一请求，核对原事件仍唯一且没有二次升代。
+func (a *takeoverSample) checkTakeoverReplay(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	c := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_TAKEOVER")).OnlyX(ctx)
 	db.HcmEvent.Query().Where(hcmevent.CommandID(c.ID)).OnlyX(ctx)
 	a.in["requestId"] = c.RequestKey
@@ -290,6 +297,13 @@ func TestPER0016Submit(t *testing.T) {
 	a.revokeEntry0016(t)
 	got := approvalConfirm(t, a.officer, a.in)
 	asset0015(t, a.approvalEnv, a.docket)
+	a.checkTakeoverSubmit(t, got)
+}
+
+// checkTakeoverSubmit 只允许新经办重送，由独立人员亲验原件再批准。
+func (a *takeoverSample) checkTakeoverSubmit(t *testing.T, got object) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	submitted := approvalConfirm(t, a.checker, approvalAction(got, "SUBMIT"))
 	if submitted["state"] != "PENDING" {
 		t.Fatal("新经办重送未生成待办")
@@ -297,6 +311,7 @@ func TestPER0016Submit(t *testing.T) {
 	a.checker.call(t, approvalPath+"preview", approvalAction(submitted, "APPROVE"), 403)
 	completeView0015(t, a.approvalEnv, "approval_agent")
 	approvalConfirm(t, a.officer, approvalAction(submitted, "APPROVE"))
+	// 以新经办身份发起执行，保留原创建人及各代经办记录。
 	r := db.HcmRevision.GetX(ctx, a.before.ID)
 	d := db.HcmPerDocket.Query().OnlyX(ctx)
 	if *r.SubmitterBindingID != d.OwnerBindingID || r.OwnerBindingID != a.before.OwnerBindingID || db.HcmExecution.Query().OnlyX(ctx).InitiatorBindingID != d.OwnerBindingID {
@@ -339,6 +354,7 @@ func TestPER0016Returned(t *testing.T) {
 	installPool0015(t, a.fixture)
 	sample := &takeoverSample{approvalEnv: a, officer: officer, docket: d, before: r}
 	sample.revokeEntry0016(t)
+	// 审批中的单据必须先合法退回，再由新经办接手。
 	q := approvalAction(out, "TAKEOVER")
 	q["reason"], q["takeoverMemberId"] = "原人已失权", db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.takeover")).OnlyX(ctx).MembershipID
 	officer.call(t, approvalPath+"preview", q, 409)
@@ -358,6 +374,7 @@ func (a *takeoverSample) verifyReturned(t *testing.T, fresh, q object) {
 		t.Fatal("退回未保留原审批意见或未切新修订")
 	}
 	handler0016(t, a.approvalEnv, d)
+	// 按新修订接手，原材料与新待办都须保持可查。
 	take := approvalAction(fresh, "TAKEOVER")
 	take["reason"], take["takeoverMemberId"] = q["reason"], q["takeoverMemberId"]
 	got := approvalConfirm(t, a.officer, take)
@@ -385,6 +402,7 @@ func TestPER0016Confirmed(t *testing.T) {
 	db.HcmPerDocket.UpdateOne(d).SetStage("ARRIVAL").ExecX(ctx)
 	sample := &takeoverSample{approvalEnv: a, officer: officer, docket: d, before: r}
 	sample.revokeEntry0016(t)
+	// 已有独立亲验和到岗确认，不允许旧经办失权后重新接手。
 	sample.confirmArrival(t)
 	q := approvalAction(out, "TAKEOVER")
 	q["reason"], q["takeoverMemberId"] = "原人已失权", db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.takeover")).OnlyX(ctx).MembershipID
