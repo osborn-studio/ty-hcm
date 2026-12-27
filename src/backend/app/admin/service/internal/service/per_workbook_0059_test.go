@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// TestPER0059WorkbookGuide 同一份原件只有获权行可得到本人核验指引。
-func TestPER0059WorkbookGuide(t *testing.T) {
+// rehireRows59 两份合成登记都核实为返聘，资料权独立判定。
+func rehireRows59(t *testing.T) ([]perfile.Row, HireIndex) {
+	t.Helper()
 	rows, err := perfile.HireLayout.CheckSheet(hireSheet(t)[0])
 	if err != nil {
 		t.Fatal(err)
@@ -19,6 +20,12 @@ func TestPER0059WorkbookGuide(t *testing.T) {
 		m.Decision = "REHIRE"
 		x.Matches[line] = m
 	}
+	return rows, x
+}
+
+// TestPER0059WorkbookGuide 同一份原件只有获权行可得到本人核验指引。
+func TestPER0059WorkbookGuide(t *testing.T) {
+	rows, x := rehireRows59(t)
 	// 资料权由当前矩阵裁定，覆盖上传识别时的肯定结论。
 	var p HirePreview
 	guide := p.workbookGuide(x)

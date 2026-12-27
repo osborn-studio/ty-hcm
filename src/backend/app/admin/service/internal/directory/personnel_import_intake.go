@@ -89,22 +89,28 @@ type ImportSession struct {
 	Tx     *ent.Tx            // 持有原批锁
 }
 
-// Check 初次预检及选组都重读原件，只有首次预检登记报告，错误由调用方整笔回滚。
-func (s ImportSession) Check(ctx context.Context, inspect ImportInspection, report bool) (ImportPlan, data.SecretRef, error) {
+// template 只在持有原件的事务内解析当前核准版本及公司。
+func (s ImportSession) template(ctx context.Context, inspect ImportInspection) (ImportPreflight, string, error) {
 	q := s.Intake
 	if inspect == nil || s.Tx == nil || s.Source == nil {
-		return ImportPlan{}, data.SecretRef{}, roles.ErrForbidden
+		return ImportPreflight{}, "", roles.ErrForbidden
 	}
 	ref, err := perstore.LoadImportTemplate(ctx, s.Tx.Client(), q.Lookup, q.Layout)
 	if err != nil {
-		return ImportPlan{}, data.SecretRef{}, err
+		return ImportPreflight{}, "", err
 	}
 	p, err := q.basis(s.Source.Ticket, ref)
+	return p, ref.Company, err
+}
+
+// Check 初次预检及选组都重读原件，只有首次预检登记报告，错误由调用方整笔回滚。
+func (s ImportSession) Check(ctx context.Context, inspect ImportInspection, report bool) (ImportPlan, data.SecretRef, error) {
+	p, company, err := s.template(ctx, inspect)
 	if err != nil {
 		return ImportPlan{}, data.SecretRef{}, err
 	}
 	// 由受控原件返回物理位置，核验方只拿独立副本。
-	rows, err := s.Source.OriginalRows(s.Tx, q.Upload, p.Layout)
+	rows, err := s.Source.OriginalRows(s.Tx, s.Intake.Upload, p.Layout)
 	if err != nil {
 		return ImportPlan{}, data.SecretRef{}, err
 	}
@@ -112,7 +118,7 @@ func (s ImportSession) Check(ctx context.Context, inspect ImportInspection, repo
 	if err != nil || !report {
 		return plan, data.SecretRef{}, err
 	}
-	saved, err := s.Source.SaveIssues(ctx, ref.Company, rows)
+	saved, err := s.Source.SaveIssues(ctx, company, rows)
 	if err != nil {
 		return ImportPlan{}, data.SecretRef{}, err
 	}

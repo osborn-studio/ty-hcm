@@ -59,8 +59,6 @@ func TestPER0058Intake(t *testing.T) {
 // TestPER0058IntakeScope 上传人的锁内身份、接收账套及模板编号不可由选组请求改写。
 func TestPER0058IntakeScope(t *testing.T) {
 	q, _, e := intake58(t)
-	ref := perstore.ImportTemplateRef{ID: 6, Revision: "签认", Company: "公司"}
-	ticket := data.UploadTicket{ID: 1, Root: 1, First: time.Now()}
 	if !q.owns(e) {
 		t.Fatal("拒绝同一经办")
 	}
@@ -70,7 +68,14 @@ func TestPER0058IntakeScope(t *testing.T) {
 	if q.owns(e) {
 		t.Fatal("跨人借权")
 	}
-	// 变更模板、选账或上传摘要必须回到核验。
+}
+
+// TestPER0058IntakeTemplate 变更模板、选账或上传摘要必须回到核验。
+func TestPER0058IntakeTemplate(t *testing.T) {
+	q, _, _ := intake58(t)
+	ref := perstore.ImportTemplateRef{ID: 6, Revision: "签认", Company: "公司"}
+	ticket := data.UploadTicket{ID: 1, Root: 1, First: time.Now()}
+
 	bad := []ImportIntake{q, q, q}
 	bad[0].Upload.Edition++
 	bad[1].Lookup.Book++

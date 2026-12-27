@@ -2,12 +2,24 @@
 package directory
 
 import (
+	"context"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"slices"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
+
+// copyLedger60 只按原件中实际受理的组读取主账及全部子命令。
+func copyLedger60(t *testing.T, ctx context.Context, db *ent.Client, k perstore.ImportRef) perstore.ImportLedger {
+	t.Helper()
+	l, err := perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{k})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
 
 // TestPER0060CopyGroup 真实跨账套镜像回执逆序，副本仍按原件行号升序且不带同名者。
 func TestPER0060CopyGroup(t *testing.T) {
@@ -18,10 +30,8 @@ func TestPER0060CopyGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{q.Attempt.Ref})
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := copyLedger60(t, ctx, db, q.Attempt.Ref)
+	// 明确区分指定人的全部原行和无权读取另一人的原件。
 	check := func(subject string, want []int) {
 		t.Helper()
 		got, e := l.AdoptionRows(q.Attempt, q.Receipt, rows, subject)
@@ -41,10 +51,7 @@ func TestPER0059CopyHire(t *testing.T) {
 	ctx, db := dirEntFixture(t)
 	c := savedHire58(ctx, db)
 	r := originalDraft(c)
-	l, err := perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{c.Attempt.Ref})
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := copyLedger60(t, ctx, db, c.Attempt.Ref)
 	rows := []perfile.Row{{Tab: string(perfile.HireLayout), Line: 2, Values: map[string]string{"入职登记号": "0007", "公司": "公司"}}}
 	got, err := l.AdoptionRows(c.Attempt, r, rows, "本人")
 	if err != nil || !slices.Equal(got, []int{2}) {

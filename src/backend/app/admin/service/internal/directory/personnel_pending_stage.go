@@ -25,11 +25,16 @@ func (x *pendingRecords) project(r *DailyAssignment) (string, error) {
 	}
 	// 与原审批动作分开，只使用业务状态，不能据此批准或接手。
 	progress := x.progress(v, rev)
-	approving := progress == "APPROVING" || progress == "APPROVAL_BLOCKED"
-	if progress == "" || approving != (r.Request.State == "APPROVING") || !x.populate(r, v, rev, progress) {
+	if !pendingPermit(progress, r.Request.State) || !x.populate(r, v, rev, progress) {
 		return "", roles.ErrConflict
 	}
 	return orgDigest(v.ID, v.Version, v.Stage, rev.ID, rev.Version, parent.Version, r.Work.Entry, r.Work.From, progress), nil
+}
+
+// pendingPermit 审批任务与报到办理使用不同的资料许可，空状态不参与展示。
+func pendingPermit(progress, state string) bool {
+	approving := progress == "APPROVING" || progress == "APPROVAL_BLOCKED"
+	return progress != "" && approving == (state == "APPROVING")
 }
 
 // populate 已核档案使用保留人姓名。未建档时只接受本次原单资料源已核的姓名。

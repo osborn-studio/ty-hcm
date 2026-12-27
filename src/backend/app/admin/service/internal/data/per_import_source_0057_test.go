@@ -30,6 +30,7 @@ func TestPER0057SourceReport(t *testing.T) {
 	r, ctx, now := fixture20(t)
 	p := source57(t, ctx, r)
 	due := now.Add(24 * time.Hour)
+	// 在首传后二十三小时预检，清单只剩一小时有效期。
 	*now = now.Add(23 * time.Hour)
 	err := r.Workbook(ctx, p, func(ctx context.Context, tx *ent.Tx, b *ImportSource) error {
 		rows, e := b.OriginalRows(tx, p, perfile.HireLayout)
@@ -63,6 +64,22 @@ func checkIssues57(t *testing.T, r UploadRepo, ctx context.Context, due time.Tim
 	}
 }
 
+// rejectSource57 在有效的回调内分别更换版次、事务和模板用途。
+func (b *ImportSource) rejectSource57(t *testing.T, tx *ent.Tx, p UploadPlan) {
+	t.Helper()
+	other := p
+	other.Edition++
+	if _, e := b.OriginalRows(tx, other, perfile.HireLayout); e == nil {
+		t.Fatal("串模板")
+	}
+	if _, e := b.OriginalRows(nil, p, perfile.HireLayout); e == nil {
+		t.Fatal("未持锁")
+	}
+	if _, e := b.OriginalRows(tx, p, perfile.OpeningLayout); e == nil {
+		t.Fatal("串用途")
+	}
+}
+
 // TestPER0057SourceGuard 拒绝错事务、换版及旧回调续用。
 func TestPER0057SourceGuard(t *testing.T) {
 	r, ctx, _ := fixture20(t)
@@ -70,17 +87,7 @@ func TestPER0057SourceGuard(t *testing.T) {
 	var old *ImportSource
 	err := r.Workbook(ctx, p, func(_ context.Context, tx *ent.Tx, b *ImportSource) error {
 		old = b
-		other := p
-		other.Edition++
-		if _, e := b.OriginalRows(tx, other, perfile.HireLayout); e == nil {
-			t.Fatal("串模板")
-		}
-		if _, e := b.OriginalRows(nil, p, perfile.HireLayout); e == nil {
-			t.Fatal("未持锁")
-		}
-		if _, e := b.OriginalRows(tx, p, perfile.OpeningLayout); e == nil {
-			t.Fatal("串用途")
-		}
+		b.rejectSource57(t, tx, p)
 		return nil
 	})
 	if err != nil {
