@@ -28,6 +28,7 @@ type EntryOperator struct {
 
 // entrySubjects 只在当前事务保存两次查键结果，禁止跨重试复用。
 type entrySubjects struct {
+	owner    *EntryOwner       // 归属复核时须同时锁定的原账号
 	operator EntryOperator     // 当前办理身份
 	revision int64             // 原修订，允许按历史修订回查
 	roots    []int64           // 受影响的人员根
@@ -36,15 +37,25 @@ type entrySubjects struct {
 
 // Lock 首次取锁时调用。已经进入审批命令事务的内部步骤沿用外层锁。
 func (o EntryOperator) Lock(ctx context.Context, tx *ent.Tx, revision int64, roots []int64) error {
+	set := entrySubjects{operator: o, revision: revision, roots: roots}
+	return set.lock(ctx, tx)
+}
+
+// lock 复核双方时将原账号也交给公共账号锁，不在企业锁内补锁。
+func (set *entrySubjects) lock(ctx context.Context, tx *ent.Tx) error {
+	o := set.operator
 	a := o.Actor
-	if tx == nil || a.BookID <= 0 || a.MembershipID == 0 || a.Epoch <= 0 || o.Person == "" || o.Binding <= 0 || o.At.IsZero() || revision < 0 || revision == 0 && len(roots) == 0 {
+	if tx == nil || a.BookID <= 0 || a.MembershipID == 0 || a.Epoch <= 0 || o.Person == "" || o.Binding <= 0 || o.At.IsZero() || set.revision < 0 || set.revision == 0 && len(set.roots) == 0 {
 		return roles.ErrForbidden
 	}
 	if a.SelectionEnabled && (a.Choice == nil || !a.Choice.Current(a.BookID)) {
 		return roles.ErrForbidden
 	}
-	set := entrySubjects{operator: o, revision: revision, roots: roots}
-	if _, err := roles.LockPersonnel(ctx, tx, a, roles.AccountOperation{Write: true, Related: set.related}); err != nil {
+	op := roles.AccountOperation{Write: true, Related: set.related}
+	if set.owner != nil {
+		op.TargetID = set.owner.User
+	}
+	if _, err := roles.LockPersonnel(ctx, tx, a, op); err != nil {
 		return err
 	}
 	ok, err := set.locked.Lock(ctx, tx)
@@ -61,6 +72,9 @@ func (o EntryOperator) Lock(ctx context.Context, tx *ent.Tx, revision int64, roo
 func (k *entrySubjects) related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
 	a := k.operator.Actor
 	s := &PERApprovalScope{Tenant: int64(a.TenantID), Book: a.BookID, bindings: []int64{k.operator.Binding}}
+	if k.owner != nil {
+		s.bindings = append(s.bindings, k.owner.Binding)
+	}
 	if k.revision > 0 {
 		row, err := tx.HcmRevision.Query().Where(r.TenantID(s.Tenant), r.BookID(s.Book), r.ID(k.revision)).Select(r.FieldCaseID).Only(ctx)
 		if err != nil {
@@ -127,7 +141,8 @@ func (o EntryOperator) verify(ctx context.Context, tx *ent.Tx) error {
 	if !ok {
 		return roles.ErrForbidden
 	}
-	ok, err = tx.Membership.Query().Where(m.ID(a.MembershipID), m.TenantID(a.TenantID), m.UserID(a.UserID), m.StatusEQ(m.StatusActive), m.DeletedAtIsNil()).Exist(ctx)
+	ok, err = tx.Membership.Query().Where(m.ID(a.MembershipID), m.TenantID(a.TenantID), m.UserID(a.UserID), m.StatusEQ(m.StatusActive), m.DeletedAtIsNil(),
+		m.Or(m.StartAtIsNil(), m.StartAtLTE(o.At)), m.Or(m.EndAtIsNil(), m.EndAtGT(o.At))).Exist(ctx)
 	if err != nil {
 		return err
 	}

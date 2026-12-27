@@ -100,7 +100,19 @@ func (j expiryJob) employed(ctx context.Context, tx *ent.Tx) (bool, error) {
 	if len(rows) != 1 || r.BindingID == nil || rows[0].ID != *r.BindingID {
 		return false, roles.ErrConflict
 	}
-	person, err := tx.HcmPerPerson.Query().Where(p.TenantID(r.TenantID), p.PersonKey(rows[0].PersonKey)).Only(ctx)
+	return (entryEmployment{tenant: r.TenantID, key: rows[0].PersonKey, at: j.at}).employed(ctx, tx)
+}
+
+// entryEmployment 账号到期和本人复核使用同一工作集合。
+type entryEmployment struct {
+	tenant int64     // 真实企业
+	key    string    // 已核定人员键
+	at     time.Time // 办理时刻
+}
+
+// employed 归并后仍需包含直接别名下的全部工作。
+func (v entryEmployment) employed(ctx context.Context, tx *ent.Tx) (bool, error) {
+	person, err := tx.HcmPerPerson.Query().Where(p.TenantID(v.tenant), p.PersonKey(v.key)).Only(ctx)
 	if ent.IsNotFound(err) {
 		return false, nil
 	}
@@ -112,6 +124,6 @@ func (j expiryJob) employed(ctx context.Context, tx *ent.Tx) (bool, error) {
 	if person.CanonicalID != nil {
 		root = *person.CanonicalID
 	}
-	uses, err := LockProfileWorks(ctx, tx, ProfileWorkQuery{Tenant: r.TenantID, Person: root, At: j.at})
+	uses, err := LockProfileWorks(ctx, tx, ProfileWorkQuery{Tenant: v.tenant, Person: root, At: v.at})
 	return len(uses) > 0, err
 }
