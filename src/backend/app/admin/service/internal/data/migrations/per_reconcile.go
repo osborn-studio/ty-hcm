@@ -74,6 +74,9 @@ func trialGaps8(ctx context.Context, tx *sql.Tx, tenant int64) (map[string]int64
 	maps.Copy(gaps, work)
 	maps.Copy(gaps, archive)
 	scan := workGapScan8{ctx: ctx, tx: tx, tenant: tenant, gaps: gaps}
+	if err = scan.add("GRANT", grantGaps8); err != nil {
+		return nil, errPERGate
+	}
 	return gaps, scan.legacy()
 }
 

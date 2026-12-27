@@ -16,14 +16,19 @@ import (
 // bookFixture 仅对指定隔离数据库开启选账装配。
 func bookFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := workspaceFixture(t)
+	return selectableBook(t, workspaceFixture(t))
+}
+
+// selectableBook 在原有管理授权基础上启用真实选账。
+func selectableBook(t *testing.T, f *fixture) *fixture {
+	t.Helper()
 	db := f.db.Client
 	auth := identity.New(db, f.key)
 	rs := roles.New(db)
 	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, rs), Authority: adminchange.New(rs)}
 	svc := service.NewPlatform(auth, rs, accounts.New(rs, auth), m)
 	f.views = &views0015{}
-	svc.ApprovalViews = f.views
+	svc.ApprovalViews, svc.Database = f.views, db
 	f.platform = svc
 	f.http = server.NewHTTP(svc)
 	return f

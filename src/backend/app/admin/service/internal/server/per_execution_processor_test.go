@@ -75,9 +75,10 @@ func restartPersonnel(t *testing.T, f *fixture) {
 	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, r), Authority: adminchange.New(r)}
 	platform := service.NewPlatform(auth, r, accounts.New(r, auth), m)
 	// 重启使用同一测试企业的资料仓储，不能从人员明文补回。
-	platform.Materials = f.platform.Materials
+	platform.Materials, platform.Database = f.platform.Materials, f.db.Client
 	next := server.NewHTTP(platform)
-	f.http = next
+	// 重启后的平台即测试观察的唯一实例，后续装配的仓储和密钥由此生效。
+	f.platform, f.http = platform, next
 	f.token = perLoginHTTP(t, f, f.login).token
 }
 

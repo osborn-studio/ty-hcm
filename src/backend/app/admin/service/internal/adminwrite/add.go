@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmgrant"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -28,6 +29,9 @@ func (c change) add(ctx context.Context) error {
 	}
 	// 范围必须同时挂接同一授权和分配。
 	if err = c.writeScope(ctx, g, a.ID); err != nil {
+		return err
+	}
+	if err = grantbasis.Management(ctx, c.tx, a, c.Now); err != nil {
 		return err
 	}
 	return c.link(ctx)

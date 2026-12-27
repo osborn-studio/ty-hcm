@@ -45,7 +45,7 @@ func (c *CandidateScope) Load(ctx context.Context, tx *ent.Tx) error {
 func (c *CandidateScope) dockets(ctx context.Context, tx *ent.Tx) ([]*ent.HcmPerDocket, error) {
 	slices.Sort(c.People)
 	c.People = slices.Compact(c.People)
-	keys, err := tx.HcmPerPerson.Query().Where(p.TenantID(c.Tenant), p.IDIn(c.People...)).Select(p.FieldPersonKey).Strings(ctx)
+	keys, err := tx.HcmPerPerson.Query().Where(p.TenantID(c.Tenant), p.IDIn(c.People...)).ForShare().Select(p.FieldPersonKey).Strings(ctx)
 	if err != nil {
 		return nil, err
 	}

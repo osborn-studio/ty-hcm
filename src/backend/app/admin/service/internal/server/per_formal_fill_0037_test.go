@@ -19,7 +19,7 @@ import (
 )
 
 // activate0037 由经办签发、本人使用，均使用当次原单命令，未替换任何既有凭据。
-func (v *intake0035) activate0037(t *testing.T, operator uint32) identity.EntryScope {
+func (v *intake0035) activate0037(t *testing.T, operator uint32, password string) identity.EntryScope {
 	t.Helper()
 	db, ctx := v.db.Client, v.ctx
 	a := db.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID)).OnlyX(ctx)
@@ -35,63 +35,19 @@ func (v *intake0035) activate0037(t *testing.T, operator uint32) identity.EntryS
 	// 通过首次启用后的专用会话获得实际填写权限。
 	s.Operator, s.Command = s.User, v.command(t, "PER_ACTIVATE").ID
 	use := data.ActivationUse{Verified: s, Ticket: ticket}
-	return v.login0037(t, use)
+	return v.login0037(t, use, password)
 }
 
 // login0037 登录身份取平台签发结果，不能从待填写的原单构造本人授权。
-func (v *intake0035) login0037(t *testing.T, use data.ActivationUse) identity.EntryScope {
+func (v *intake0035) login0037(t *testing.T, use data.ActivationUse, password string) identity.EntryScope {
 	t.Helper()
 	db, ctx := v.db.Client, v.ctx
 	auth := identity.New(db, v.key)
-	password := newAccountInput(t, v.fixture)["password"].(string)
 	hash, err := auth.OnboardPassword(password)
 	ensure(t, err)
 	use.PasswordHash = hash
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error { return data.ConsumeActivation(ctx, tx, use) }).Err)
-	login := db.User.GetX(ctx, use.Verified.User).Username
-	token, err := auth.Login(ctx, *login, password)
-	ensure(t, err)
-	session, err := auth.EntrySession(ctx, token.Access, v.d.CaseID, "SUBMIT")
-	ensure(t, err)
-	return session
-}
-
-// save0037 锁内按本人表单实际可写项密封，姓名与证件号写入正式用途。
-func (v *intake0035) save0037(t *testing.T, s identity.EntryScope, a formalApplicant0037) data.EntryMaterials {
-	t.Helper()
-	ctx := v.ctx
-	v.store.Session = roles.Actor{TenantID: s.Tenant, UserID: s.User, MembershipID: s.Member, BookID: s.Book, Epoch: s.Epoch}
-	d := v.d
-	w := data.SelfWrite{Session: s, Target: data.FormTarget{Case: s.Case, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}, Store: v.store}
-	m := data.EntryMaterials{Store: v.store, Write: w, Command: v.command(t, "PER_SELF_SAVE").ID}
-	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error { return m.Save(ctx, tx, a.details0037()) }).Err
-	ensure(t, err)
-	v.d = v.db.Client.HcmPerDocket.GetX(ctx, d.ID)
-	m.Write.Target.Version = v.d.Version
-	return m
-}
-
-// photo0037 本人按用途逐件声明、分块并合件，送审不依赖旧 file 记录。
-func (v *intake0035) photo0037(t *testing.T, m *data.EntryMaterials, kind string) {
-	t.Helper()
-	b := draftImage(t)
-	m.Command = v.command(t, "PER_ASSET").ID
-	s := m.Write.Session
-	p := data.UploadPlan{Tenant: int64(s.Tenant), Book: s.Book, Case: s.Case, Member: int64(s.Member), Binding: s.Binding, Actor: v.d.SubjectKey, Command: m.Command,
-		Target: m.UploadTarget(), Category: kind, Sequence: 1, Edition: 1, Extension: "png", Size: int64(len(b)), Digest: fmt.Sprintf("%x", sha256.Sum256(b))}
-	t.Log("开始上传", kind)
-	u := m.Upload()
-	_, err := u.Begin(v.ctx, p)
-	ensure(t, err)
-	v.uploadParts0037(t, u, p, b)
-	// 已上传的全部块须核过同一版声明。
-	_, err = m.Attach(v.ctx, p, kind)
-	ensure(t, err)
-	v.d = v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID)
-	m.Write.Target.Version = v.d.Version
-	if kind == "ID_BOTH" {
-		v.body = b
-	}
+	return v.loginKnown0037(t, use.Verified.User, password)
 }
 
 // uploadParts0037 分块摘要逐块计算，不能把整件作为超长单块传送。
@@ -105,60 +61,46 @@ func (v *intake0035) uploadParts0037(t *testing.T, u data.UploadRepo, p data.Upl
 	}
 }
 
-// sign0037 专用凭据提交时登记本人的本次声明，证据与原单切步在同一事务。
-func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
-	t.Helper()
-	ctx, w, d := v.ctx, m.Write, v.d
-	cmd := v.command(t, "PER_ENTRY_SUBMIT")
-	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error {
-		if _, err := roles.LockPersonnel(ctx, tx, m.Store.Session, roles.AccountOperation{}); err != nil {
-			return err
-		}
-		return v.declare0037(tx, w, cmd.ID)
-	}).Err
-	ensure(t, err)
-	v.d = v.db.Client.HcmPerDocket.GetX(ctx, d.ID)
-	if v.d.Stage != "VERIFY" {
-		t.Fatal("声明后尚未进入核验")
-	}
-}
-
-// declare0037 写入本次勾选的真人、修订和声明依据，不能拿他人声明充数。
-func (v *intake0035) declare0037(tx *ent.Tx, w data.SelfWrite, cmd int64) error {
-	ctx, d := v.ctx, v.d
-	w.At, w.Submit, w.Digest, w.Command = time.Now().UTC(), true, d.BasisDigest, cmd
-	proof, err := tx.HcmPerEvidence.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCommandID(cmd).
-		SetMemberID(int64(w.Session.Member)).SetBindingID(w.Session.Binding).SetActorKey(d.SubjectKey).SetEventKey("ENTRY_TRUTH").SetEdition(d.Version).
-		SetBasis([]byte(`{"truth":true}`)).SetDigest(d.BasisDigest).Save(ctx)
-	if err != nil {
-		return err
-	}
-	w.Truth = proof.ID
-	return data.SaveEntryForm(ctx, tx, w)
-}
-
-// fill0037 不修改原单阶段、本人绑定和密封资料的既有版本。
+// fill0037 本人经专用入口完成读取、暂存、上传和声明，不修改原单阶段和密封版本。
 func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	t.Helper()
-	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
-	v := &intake0035{originals21: o, ctx: x.ctx}
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
-	s := v.activate0037(t, x.maker.User.UserID)
+	v, f := x.selfOpen0035(t, d)
 	t.Log("本人独立登录")
-	m := v.save0037(t, s, x.person)
+	v.selfRead0037(t, f)
+	x.selfBegin0037(t, v, f)
 	t.Log("资料密封")
-	v.photo0037(t, &m, "ID_BOTH")
-	v.photo0037(t, &m, "BANK_CARD")
+	v.selfPhoto0037(t, f, "ID_BOTH")
+	v.selfPhoto0037(t, f, "BANK_CARD")
 	t.Log("完成原件归单")
-	v.sign0037(t, m)
-	// 实际读取受控引用作为核验依据。
+	// 声明前再读当前页，补交与重认项随声明一并提交。
+	view := v.selfRead0037(t, f)
+	v.selfDeclare0037(t, f, view)
+	t.Log("本人声明送审")
+	v.readDraft0037(t)
+	return v
+}
+
+// selfBegin0037 首次填写提交资料，已有在职共用资料时只确认只读拒绝改写。
+func (x *formal0037) selfBegin0037(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
+	if x.person.Existing != 0 {
+		// 共用资料只读，借暂存改写他人现版必须被拒绝。
+		values := x.person.details0037()
+		values["name"] = "借用改写姓名"
+		f.call(t, "my-entry/save", v.selfBody0037(t, values), 409)
+		return
+	}
+	v.selfSave0037(t, f, x.person.details0037())
+}
+
+// readDraft0037 取实际提交的受控引用作为核验依据。
+func (v *intake0035) readDraft0037(t *testing.T) {
+	t.Helper()
 	var c data.FormContent
 	ensure(t, json.Unmarshal(v.d.Form, &c))
 	v.file = c.Originals.Files[0]
 	r := v.db.Client.HcmRevision.GetX(v.ctx, v.d.RevisionID)
 	v.draft = object{"caseId": fmt.Sprint(v.d.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "version": fmt.Sprint(r.Version)}
-	return v
 }
 
 // approve0037 旧来源关闭后，七项核实、展示原件和批准缺一不可。

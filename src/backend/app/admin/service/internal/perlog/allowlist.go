@@ -11,6 +11,11 @@ var allowedActions = map[string]struct{}{
 	"EXPORT":    {},
 	"IMPORT":    {},
 	"PERSONNEL": {},
+	// 档案归属不记录人员号、原因或核对材料。
+	"ReadPersonnelRecordIdentity": {},
+	"OpenPersonnelRecordPair":     {},
+	"InspectPersonnelRecordPair":  {},
+	"ReviewPersonnelRecordPair":   {},
 	// 本人目的入口只记静态动作名。
 	"ListMyEntries":     {},
 	"ReadMyEntryStatus": {},
@@ -46,7 +51,12 @@ var allowedActions = map[string]struct{}{
 	"CreatePersonnelTerm":       {},
 	"CreatePersonnelTransfer":   {},
 	// 导出、材料读取、查重及能力入口。
+	"AnswerMyEntry":             {},
+	"DeclareMyEntry":            {},
 	"DownloadPersonnelExport":   {},
+	"ReadMyEntry":               {},
+	"SaveMyEntry":               {},
+	"UploadMyEntryPhoto":        {},
 	"DownloadPersonnelMaterial": {},
 	"MatchPersonnel":            {},
 	"PendingPersonnel":          {},

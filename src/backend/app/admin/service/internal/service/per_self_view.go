@@ -68,7 +68,7 @@ func (s SelfService) Read(ctx context.Context, tx *ent.Tx, token string, id int6
 
 // view 输出字段显式列出，日期过期不会自动更换阶段。
 func (f EntryFacts) view() (SelfView, error) {
-	v := SelfView{Stage: f.Form.Stage, Next: "HR"}
+	v := SelfView{Stage: f.Form.Stage, Next: "HR", Target: f.Form.Target}
 	if err := v.status(f); err != nil {
 		return SelfView{}, err
 	}
@@ -109,7 +109,7 @@ func (v *SelfView) responseActions(f EntryFacts) {
 
 // selfMessages 对本人不公开办理受阻的内部意见和核查资料。
 var selfMessages = map[string]string{
-	"VERIFY": "等待 HR 核验", "RETURNED": "等待 HR 处理", "APPROVING": "公司正在审批", "APPROVAL_BLOCKED": "公司正在审批",
+	"VERIFY": "等待 HR 核验", "RETURNED": "等待 HR 处理", "PENDING": "公司正在审批", "APPROVING": "公司正在审批", "APPROVAL_BLOCKED": "公司正在审批",
 	"ARRIVAL": "待到岗", "RESULT_UNKNOWN": "公司正在核实办理结果", "DATE_PENDING": "公司正在核实办理结果", "DATE_APPROVING": "公司正在审批",
 	"BLOCKED": "正在办理", "DATE_BLOCKED": "公司正在核实入职日期", "TERMINATED": "本次入职未办成，请联系 HR",
 	"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",

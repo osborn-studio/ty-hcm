@@ -139,7 +139,7 @@ func (s *splitHistory) blocked(revision int64) bool {
 // docketChanged 当前在办冲突由双方现况核实。取消或终止的稿件不以最后更新时间冒充生效。
 func (s *splitHistory) docketChanged() bool {
 	for _, d := range s.Dockets {
-		if d.CaseID == s.Case.ID || d.RevisionID == s.PriorID || d.Stage != "COMPLETED" {
+		if d.CaseID == s.Case.ID || d.RevisionID == s.PriorID || d.Stage != "COMPLETED" && d.Stage != "APPLIED" {
 			continue
 		}
 		switch d.Kind {

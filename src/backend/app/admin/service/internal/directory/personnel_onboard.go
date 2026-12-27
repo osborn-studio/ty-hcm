@@ -78,9 +78,17 @@ func (x *localEntry) ready() bool {
 	x.rows = perstore.OnboardRows{Tenant: x.row.TenantID, Book: x.row.BookID, Revision: x.row.ID, Day: x.lookup.Day, OrgID: int64(org), Company: p.Company,
 		Relation: p.Relation, Status: p.Status, StaffNo: d.GetStaffNo(), EmploymentNo: fmt.Sprintf("E%d", x.row.ID), Segment: p.Segment, Worksite: p.Worksite,
 		Zone: p.Zone, Position: p.Position, Share: s.Share, FTE: s.Amount, Quota: p.Quota, Occupancy: d.GetOccupancyKey(), PayGroup: p.PayGroup,
-		Payor: p.Payor, Currency: p.Currency, Proof: x.policyRow.ApprovalRef}
+		Payor: p.Payor, Currency: p.Currency, Proof: x.employmentProof()}
 	if x.issued == nil {
 		x.person, err = x.lookup.EntryIdentity(x.ctx, x.Tx)
 	}
 	return err == nil && x.activePosition() && x.reserveUnit() == nil && x.coverage(x.body.Key) == nil
+}
+
+// employmentProof 终审按入职修订生成唯一生效键。职责政策允许同公司多人共用，不能用作个人凭据。
+func (x *localEntry) employmentProof() string {
+	if x.issued != nil {
+		return x.current.Identity.EffectKey
+	}
+	return x.policyRow.ApprovalRef
 }

@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/membershiprole"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -43,7 +44,10 @@ func (c change) close(ctx context.Context, ids []int64) error {
 		return err
 	}
 	// 只修改本次查询明确命中的分配。
-	return c.tx.HcmAssignment.Update().Where(hcmassignment.IDIn(ids...)).SetRevokedAt(c.From).AddVersion(1).Exec(ctx)
+	if err = c.tx.HcmAssignment.Update().Where(hcmassignment.IDIn(ids...)).SetRevokedAt(c.From).AddVersion(1).Exec(ctx); err != nil {
+		return err
+	}
+	return (grantbasis.Ending{Tenant: int64(c.Actor.TenantID), Kind: grantbasis.Assignment, Rows: ids, At: c.From}).Close(ctx, c.tx)
 }
 
 // endLink 平台角色关联由多账套共用，其他账套仍需使用时必须保留原状。

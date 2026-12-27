@@ -9,7 +9,7 @@ import (
 // guardSource 各代保护都只认已独立核准的完整目录。
 func guardSource(fp string) bool {
 	return fp == per0011TrustedFingerprint || fp == per0011IncrementFingerprint || fp == perSeatReleaseFingerprint ||
-		fp == perRelationFingerprint || fp == perPaidMonthFingerprint || fp == PERGuardFingerprint()
+		fp == perRelationFingerprint || fp == perPaidMonthFingerprint || fp == perMultiOriginFingerprint || fp == PERGuardFingerprint()
 }
 
 // guardTarget 起点限末版兼容库和已核准的保护库，签发目标只允许本次增量。
@@ -34,6 +34,10 @@ func (p PERPermit) activateGuard(ctx context.Context, tx *sql.Tx) error {
 	}
 	// 受控迁移不调用旧版 Ent，实际表和索引按签发目录验证。
 	if installGuarded(ctx, tx) != nil || !p.guardMatches(ctx, tx, p.Installed) {
+		return errPERGate
+	}
+	// 记录在最后一次签名账面复验之后，不越过安装事务。
+	if err := p.markGrants(ctx, tx); err != nil {
 		return errPERGate
 	}
 	return tx.Commit()

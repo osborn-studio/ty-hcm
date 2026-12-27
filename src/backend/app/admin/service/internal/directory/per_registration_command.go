@@ -106,6 +106,8 @@ func (e *entrySession) issueRegistration(req flow.Request, v data.EntryIssue, se
 		return err
 	}
 	v.Registration.Command = c.ID
+	// 已核准本人须在原命令事务关联到办理登记。
+	v.Registration.AfterVerified = data.AssociateEntry(v.Registration.Tenant)
 	id, err := data.IssueEntry(e.ctx, e.Tx, v, seal)
 	if err != nil {
 		return err
