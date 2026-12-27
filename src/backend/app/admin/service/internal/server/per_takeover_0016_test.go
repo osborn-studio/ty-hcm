@@ -142,7 +142,7 @@ func (a *takeoverSample) checkTakeoverReplay(t *testing.T) {
 	db.HcmEvent.Query().Where(hcmevent.CommandID(c.ID)).OnlyX(ctx)
 	a.in["requestId"] = c.RequestKey
 	a.officer.call(t, approvalPath+"change", a.in, 200)
-	if db.HcmPerDocket.Query().OnlyX(ctx).Version != 2 {
+	if db.HcmPerDocket.GetX(ctx, a.docket.ID).Version != a.docket.Version+1 {
 		t.Fatal("重试重复升代")
 	}
 }
