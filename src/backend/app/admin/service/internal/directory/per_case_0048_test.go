@@ -279,3 +279,14 @@ func TestPER0048SameStore(t *testing.T) {
 	x.Main.Route = moveApproval(g, x.Main.Target, true)
 	rejectTransfer(t, g, x)
 }
+
+// TestPER0048ExecutionClock 锁内派发只认两侧已核主账各自的业务日，不能拿服务器日期替代。
+func TestPER0048ExecutionClock(t *testing.T) {
+	at := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
+	for _, zones := range [][2]string{{"Asia/Shanghai", "America/Los_Angeles"}, {"America/Los_Angeles", "Asia/Shanghai"}} {
+		c := TransferClock{At: at, Source: zones[0], Target: zones[1]}
+		if c.due("2027-01-01") || !c.due("2026-12-31") || c.due("") {
+			t.Fatal("任一侧未到日、已到日或空日判断错误")
+		}
+	}
+}

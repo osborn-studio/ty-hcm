@@ -80,7 +80,16 @@ func (v *termChange) checkMoveDocket() error {
 // movePeriod 送审与终审均按整个改写期间查锁，执行交给共同的受阻流程。
 func (v *termChange) movePeriod() error {
 	d := v.owners.docket
-	w := perstore.ExecutionPeriods{Business: "MOVE", Companies: []string{d.CompanyKey}, From: v.q.Day, Aliases: v.aliases}
+	companies, err := v.docketCompanies(d)
+	if err != nil {
+		return err
+	}
+	// 按原单业务匹配公司锁，不能用普通异动的锁期替代调动锁期。
+	business := "MOVE"
+	if v.registeredTransfer() {
+		business = "TRANSFER"
+	}
+	w := perstore.ExecutionPeriods{Business: business, Companies: companies, From: v.q.Day, Aliases: v.aliases}
 	r := perstore.ExecutionRecord{Docket: d, At: v.Now, Row: &ent.HcmExecution{HandlerCode: v.handlerCode()}}
 	if err := r.Periods(v.ctx, v.Tx, &w); err != nil {
 		return err
@@ -114,7 +123,7 @@ func (v *termChange) moveVersions() error {
 	if err != nil {
 		return err
 	}
-	if now.Company != snap.Docket.Company || now.Store != snap.Docket.Store || now.ID != snap.Docket.ID {
+	if !snap.Docket.sameMoveVersions(now) {
 		return ErrConflict
 	}
 	digest, err := v.frozenTerm(snap.DraftVersion)
@@ -122,4 +131,10 @@ func (v *termChange) moveVersions() error {
 		return ErrConflict
 	}
 	return nil
+}
+
+// sameMoveVersions 两侧的公司、单店和原修订均不可更换。接收方沿用公司版时门店版本也必须相符。
+func (s docketSnapshot) sameMoveVersions(now *docketSnapshot) bool {
+	return now != nil && s.ID == now.ID && s.Root == now.Root && s.Parent == now.Parent && s.Basis == now.Basis && s.Source == now.Source &&
+		s.Company == now.Company && s.Store == now.Store && s.OtherCompany == now.OtherCompany && s.OtherStore == now.OtherStore
 }

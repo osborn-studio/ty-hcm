@@ -138,6 +138,9 @@ func (t *entryExecution) entryIssue() string {
 func (t *entryExecution) confirmEntry(action string) error {
 	v := t.registered
 	if action == "DISPATCH" {
+		if t.registeredTransfer() && !t.transferDue() {
+			return ErrConflict
+		}
 		if err := perstore.CheckDocket(t.ctx, t.Tx, v.Docket, action); err != nil {
 			return err
 		}

@@ -20,6 +20,7 @@ import (
 
 // termChange 仅在持有企业锁的当前事务中使用。
 type termChange struct {
+	sourceZone      string          // 已核实原主账的业务时区。
 	salary          *moveSalary     // 只在直接调薪时加载原待遇和密封引用。
 	subject         string          // 直接异动锁内还原的正式人员键。
 	originalCase    *int64          // 已核准被更正的原单
@@ -89,7 +90,10 @@ func (v *termChange) reviewKind() (*termChange, error) {
 		return v, v.reviewAdditional()
 	}
 	if v.proof.Target != nil {
-		return v, v.reviewTransfer()
+		if err := v.reviewTransfer(); err != nil {
+			return nil, err
+		}
+		return v, v.reviewRegisteredTransfer()
 	}
 	return v, nil
 }
@@ -199,6 +203,7 @@ func (v *termChange) checkBook(x *rosterSession) error {
 	}
 	for _, b := range books {
 		if b.BookID == v.q.Book && b.Period == span && !b.GroupOnly {
+			v.sourceZone = moveBookZone(main, b.BookID)
 			return nil
 		}
 	}

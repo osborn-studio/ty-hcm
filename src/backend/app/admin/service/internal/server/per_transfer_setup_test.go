@@ -127,6 +127,8 @@ func (a *transferEnv) destination(to string) object {
 		"worksite": "S2", "relation": "full", "zone": a.book.TimeZone, "payGroup": "pay2", "operator": "shop-manager", "legal": to,
 		"declarant": "tax2", "center": "store-2", "calendar": "cal1", "ratio": "1", "payor": to, "currency": "CNY"}
 	if to != "co1" {
+		// 调入新工作采用 0046 正式关系码，同雇主原关系继续使用旧样本。
+		dest["relation"] = "FULL_TIME"
 		dest["staffNo"], dest["status"] = "0008", "PROBATION"
 	}
 	return dest
