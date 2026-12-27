@@ -33,7 +33,7 @@ func (k reviewProofScope) verify(ctx context.Context, tx *ent.Tx, ids ...int64) 
 	slices.Sort(keys)
 	keys = slices.Compact(keys)
 	rows, err := tx.HcmPerEvidence.Query().Where(evidence.TenantID(k.tenant), evidence.BookID(k.book), evidence.RevisionID(k.revision),
-		evidence.MemberID(k.member), evidence.BindingID(k.binding), evidence.ActorKey(k.actor), principal, evidence.IDIn(keys...)).
+		evidence.MemberID(k.member), evidence.BindingID(k.binding), evidence.ActorKey(k.actor), principal, evidence.IDIn(keys...), evidence.EventKeyNotIn("PROXY_SAVE", "PROXY_SUBMIT", "ENTRY_REVISE")).
 		Order(ent.Asc(evidence.FieldID)).ForShare().IDs(ctx)
 	if err == nil && (len(keys) == 0 || !slices.Equal(keys, rows)) {
 		return roles.ErrConflict

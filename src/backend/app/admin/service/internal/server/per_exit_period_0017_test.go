@@ -4,6 +4,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -84,6 +87,7 @@ func (a *closing0017) exitApplied0017(t *testing.T) {
 		seat.ValidUntil == nil || !seat.ValidUntil.Equal(a.day) || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) {
 		t.Fatal("原雇佣或占用未按首个不在册日截止，或交接数有误")
 	}
+	a.exitNumber0030(t, job)
 	// 上一日的入职另有执行，只查本次离职。
 	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
 	i := db.HcmPerInstruction.Query().OnlyX(ctx)
@@ -92,6 +96,17 @@ func (a *closing0017) exitApplied0017(t *testing.T) {
 	if e.State != "APPLIED" || e.AttemptNo != 1 || e.ReceiptKey == nil || i.SealedAt == nil || i.CurrentBlockID != nil ||
 		i.ExecutionID != e.ID || result.ExecutionID != e.ID || claim.State != "APPLIED" {
 		t.Fatal("离职未按原指令唯一执行并封代")
+	}
+}
+
+// exitNumber0030 仅结束本工作主号，保留独立公司主号和首次归属供返聘查用。
+func (a *closing0017) exitNumber0030(t *testing.T, job *ent.HcmPerEmployment) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	work := db.HcmPerStaffUse.Query().Where(u.EmploymentID(job.ID), u.Role("WORK")).OnlyX(ctx)
+	main := db.HcmPerStaffUse.Query().Where(u.CompanyKey(job.EmployerKey), u.PersonID(job.PersonID), u.Role("COMPANY")).OnlyX(ctx)
+	if work.ValidUntil == nil || !work.ValidUntil.Equal(a.day) || work.OwnerID != main.OwnerID || main.ValidUntil != nil {
+		t.Fatal("离职后工作主号或公司主号期限错误")
 	}
 }
 
@@ -191,28 +206,49 @@ func boundedExit0017(t *testing.T, days int) (*closing0017, time.Time) {
 	if job.ValidUntil == nil || !job.ValidUntil.Equal(until) || job.ExitRef != nil {
 		t.Fatal("样本缺少原雇佣止日或已离职")
 	}
+	// 排除样本在绑定或转实时丢失上界，避免离职误以无界工作核锁。
+	seat := db.HcmPerSeat.Query().OnlyX(ctx)
+	if seat.State != "USED" || seat.ValidUntil == nil || !seat.ValidUntil.Equal(until) {
+		t.Fatal("原实占与固定期限雇佣的止日不一致")
+	}
 	return approvedExit0017(t, a), until
 }
 
-// fixedEnd0017 仅在合成入职创建雇佣、主职和转为实占时写入原期限，保留全部数据库约束。
+// fixedEnd0017 构造相同期限的雇佣、主职和预占，转实与释放均执行原约束。
 func fixedEnd0017(until time.Time) ent.Hook {
 	return func(next ent.Mutator) ent.Mutator {
 		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-			// 预占转实时设置一次，离职释放时不再干预。
-			if v, ok := m.(*ent.HcmPerSeatMutation); ok {
-				if state, _ := v.State(); state == "USED" {
-					v.SetValidUntil(until)
-				}
-			} else if m.Op().Is(ent.OpCreate) {
-				// 仅构造入职时的原雇佣和同期间主职。
+			if m.Op().Is(ent.OpCreate) {
 				switch v := m.(type) {
 				case *ent.HcmPerEmploymentMutation:
 					v.SetValidUntil(until)
 				case *ent.HcmPerSegmentMutation:
+					// 绑定前主职和预占必须已经具有相同的原期限。
 					v.SetValidUntil(until)
+					if err := fixedHold0017(ctx, v, until); err != nil {
+						return nil, err
+					}
 				}
 			}
 			return next.Mutate(ctx, m)
 		})
 	}
+}
+
+// fixedHold0017 仅限样本入职本修订、同段的末片，不动其他工作或已用记录。
+func fixedHold0017(ctx context.Context, v *ent.HcmPerSegmentMutation, until time.Time) error {
+	tx, err := v.Tx()
+	if err != nil {
+		return err
+	}
+	tenant, _ := v.TenantID()
+	revision, _ := v.RevisionID()
+	segment, _ := v.SegmentNo()
+	// 原有预留只在初次构造固定期限时收短一次。
+	n, err := tx.HcmPerSeat.Update().Where(s.TenantID(tenant), s.RevisionID(revision), s.SegmentNo(segment), s.SegmentIDIsNil(),
+		s.ValidUntilIsNil(), s.SupersededByIsNil(), s.State("HELD")).SetValidUntil(until).AddVersion(1).Save(ctx)
+	if err == nil && n != 1 {
+		return errors.New("固定期限样本缺少唯一的原预留末片")
+	}
+	return err
 }

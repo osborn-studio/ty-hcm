@@ -14,11 +14,15 @@ import (
 
 // edit 代录在待核验或退回允许改错，已批不得修改。
 func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
-	if f.Mode != "PROXY" || f.Content.Reason <= 0 || f.Content.ProxyBy != q.Binding || q.Reason != 0 || len(q.Items) != 0 {
+	if f.Mode != "PROXY" || f.Content.Reason <= 0 || f.Content.ProxyBy <= 0 || q.Reason != 0 || len(q.Items) != 0 {
 		return roles.ErrForbidden
 	}
 	if f.Stage != "FILL" && f.Stage != "SUPPLEMENT" && f.Stage != "VERIFY" && f.Stage != "RETURNED" {
 		return roles.ErrConflict
+	}
+	// 当前办理人不是原代录人时还须查实接手依据。
+	if err := q.transferred(ctx, tx, f.Content.ProxyBy); err != nil {
+		return err
 	}
 	if q.Action == "PROXY_SAVE" && len(q.Values) == 0 {
 		return roles.ErrInvalid
@@ -26,7 +30,11 @@ func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) 
 	if err := q.merge(f); err != nil {
 		return err
 	}
-	return q.finishProxy(ctx, tx, f)
+	// 经办身份由已核准的原单与接手记录决定，不能覆盖原代录事由和经办人。
+	if err := q.finishProxy(ctx, tx, f); err != nil {
+		return err
+	}
+	return q.rememberProxy(ctx, tx, f)
 }
 
 // finishProxy 代录提交不生成本人真实性勾选，须核实全部退回项。
@@ -156,8 +164,9 @@ func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 	if f.Content.Returns == nil {
 		f.Content.Returns = map[string]FormReturn{}
 	}
-	if _, exists := f.Content.Returns[key]; exists {
-		return false
+	if prior, exists := f.Content.Returns[key]; exists {
+		// 相同核验项已经由 currentItems 排除，照片和派生项可共用一次重拍。
+		return f.moreReasons(key, prior, item.Reason)
 	}
 	f.Content.Returns[key] = FormReturn{Reason: item.Reason, Edition: f.Content.Fields[key].Edition}
 	f.Stage = "SUPPLEMENT"
@@ -180,4 +189,16 @@ func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerR
 		return b.SetVerdict("CONFIRMED").SetState("PASSED")
 	}
 	return b.SetVerdict("RETURNED").SetState("RETURNED")
+}
+
+// moreReasons 仅给本批已开放的可改项追加原因，不重复开放字段或覆盖原版。
+func (f *EntryForm) moreReasons(key string, prior FormReturn, reason int64) bool {
+	if prior.ReadOnly || prior.Reason <= 0 || !slices.Contains(f.Allowed, key) {
+		return false
+	}
+	if prior.Reason != reason && !slices.Contains(prior.More, reason) {
+		prior.More = append(prior.More, reason)
+		f.Content.Returns[key] = prior
+	}
+	return true
 }

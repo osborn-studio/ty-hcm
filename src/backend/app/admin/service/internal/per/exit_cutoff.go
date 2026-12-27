@@ -2,7 +2,6 @@
 package per
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -35,11 +34,11 @@ func (b ExitDateBasis) Check(last string) (string, error) {
 		return "", err
 	}
 	// 先验证全部锁期，避免漏掉异常的历史依据。
-	earliest, locked, err := b.available(first, last)
+	earliest, err := b.available(first)
 	if err != nil {
 		return "", err
 	}
-	if locked || last < first {
+	if earliest == "" || last < earliest || b.Until != "" && last >= b.Until {
 		return earliest, orgfacts.ErrConflict
 	}
 	return earliest, nil
@@ -68,23 +67,30 @@ func (b ExitDateBasis) latestChange() (string, error) {
 	return first, nil
 }
 
-// available 在副本中按起日推进最早可选日，申请日可能另落在后续不连续的锁期中。
-func (b ExitDateBasis) available(first, last string) (string, bool, error) {
-	periods := slices.Clone(b.Locked)
-	slices.SortFunc(periods, func(a, b orgfacts.Period) int { return cmp.Compare(a.From, b.From) })
-	locked := false
-	for _, p := range periods {
-		// 不能用损坏的区间推断未锁定。
+// available 离职自最后工作日当天查到原雇佣首个失效日。后段任一锁期都将可填下界推到该锁期结束。
+func (b ExitDateBasis) available(first string) (string, error) {
+	if !validWindow(orgfacts.Period{From: b.First, Until: b.Until}) {
+		return "", orgfacts.ErrInvalid
+	}
+	for _, p := range b.Locked {
 		if !validWindow(p) {
-			return "", false, orgfacts.ErrInvalid
+			return "", orgfacts.ErrInvalid
 		}
-		locked = locked || exitDayIn(p, last)
-		// 空止日代表长期锁定，后续区间不能再次开放。
-		if exitDayIn(p, first) {
-			first = p.Until
+		// 原雇佣截止后的锁期不相交，之前的有限锁期不会抬高已有下界。
+		if first == "" || b.Until != "" && p.From >= b.Until {
+			continue
+		}
+		if p.Until == "" {
+			first = ""
+		} else {
+			first = max(first, p.Until)
 		}
 	}
-	return first, locked, nil
+	// 必须存在属于原工作且能表示次日的业务日期。
+	if first == "9999-12-31" || b.Until != "" && first >= b.Until {
+		return "", nil
+	}
+	return first, nil
 }
 
 // exitDayIn 首个失效日不属于已锁期间。

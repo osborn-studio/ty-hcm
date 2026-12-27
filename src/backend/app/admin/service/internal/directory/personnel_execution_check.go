@@ -137,9 +137,20 @@ func (t *entryExecution) entryIssue() string {
 // confirmEntry 由实际确认人和本代原单共同约束派发，回查已发尝试不要求重新确认。
 func (t *entryExecution) confirmEntry(action string) error {
 	v := t.registered
+	if action == "DISPATCH" {
+		if err := perstore.CheckDocket(t.ctx, t.Tx, v.Docket, action); err != nil {
+			return err
+		}
+	}
 	if v.Docket.Kind != "ENTRY" {
 		return nil
 	}
+	return t.inspectArrival(action)
+}
+
+// inspectArrival 查回执仍须取真实查验，但不再要求当前查询人就是原查验人。
+func (t *entryExecution) inspectArrival(action string) error {
+	v := t.registered
 	if err := v.Arrival(t.ctx, t.Tx); err != nil {
 		return err
 	}

@@ -44,8 +44,14 @@ func exitSetup(t *testing.T) *termEnv {
 // exitSource 受控来源明确给出结算与未结项目。
 func (a *termEnv) exitSource(t *testing.T, items []object) object {
 	t.Helper()
+	return a.exitSourceFor(t, items, "co1")
+}
+
+// exitSourceFor 同一名员工两份工作的离职依据分别由实际公司核准。
+func (a *termEnv) exitSourceFor(t *testing.T, items []object, company string) object {
+	t.Helper()
 	last, key := a.day.AddDate(0, 0, -1).Format(time.DateOnly), "leave-"+rand.Text()
-	spec := object{"bookId": fmt.Sprint(a.book.ID), "company": "co1", "employmentNo": a.job, "store": a.store, "axis": "EXIT",
+	spec := object{"bookId": fmt.Sprint(a.book.ID), "company": company, "employmentNo": a.job, "store": a.store, "axis": "EXIT",
 		"effectiveOn": a.day.Format(time.DateOnly), "last": last, "value": "contract-end", "service": "PER_EXIT", "authority": "LOCAL", "owner": "hr", "items": items}
 	a.policy(t, "APPROVAL", "exit-"+key, spec)
 	return object{"objectId": "a", "sourceKey": key, "sourceVersion": "1", "requestId": rand.Text(), "lastDay": last}

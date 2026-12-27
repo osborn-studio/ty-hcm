@@ -373,6 +373,7 @@ func exit0017(t *testing.T) *closing0017 {
 // approvedExit0017 用实际雇佣发起并终审离职，取得同一代执行。
 func approvedExit0017(t *testing.T, a *termEnv) *closing0017 {
 	t.Helper()
+	originalUse0033(t, a)
 	officer := a.approvalAgent(t, "exit_execute", "exit_terminate")
 	reasonVault0016(t, officer)
 	reasonVault0016(t, a.checker)

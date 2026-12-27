@@ -167,8 +167,8 @@ func (s *Platform) PersonnelOriginals(ctx context.Context) (ViewService, error) 
 		return ViewService{}, errView
 	}
 	a, ok := w.ApprovalViews.(directory.OriginalAccess)
-	if !ok {
-		return ViewService{}, errView
+	if !ok || a.Store.EntryMaterials(int64(w.Editor.Actor.TenantID), "ASSET") != nil {
+		return ViewService{}, personnelFailure(errView)
 	}
 	return ViewService{Store: a.Repo()}, nil
 }

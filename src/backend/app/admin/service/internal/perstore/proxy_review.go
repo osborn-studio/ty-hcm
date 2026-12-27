@@ -1,0 +1,83 @@
+// 代录确认只认可同一原单、填写代和受控引用的最后一份证据。
+package perstore
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
+)
+
+// proxyBasis 受控引用的摘要和当次决定，不复制个人原文或照片。
+type proxyBasis struct {
+	Record  per.ProxyRecord // 当次处理后的代录结论
+	Form    string          // 表单内容与版本的摘要
+	Kind    string          // 本次处理动作
+	Checked []string        // 当面核对的实际项目
+	Edition int64           // 证据顺序
+}
+
+// proxyDocket 代录只由该原单当前获权的经办人填写。
+func proxyDocket(d *ent.HcmPerDocket) bool {
+	if d == nil || d.Kind != "ENTRY" || d.FillMode != "PROXY" || d.WriterRef == nil || d.OwnerBindingID <= 0 || len(d.Form) == 0 {
+		return false
+	}
+	// 发单带类型前缀。历史接手记录直接使用十进制绑定主键。
+	id := fmt.Sprint(d.OwnerBindingID)
+	return *d.WriterRef == id || *d.WriterRef == "binding:"+id
+}
+
+// lastProxy 锁内只取当前修订最新一件。历史件即便结论通过也不回退查找。
+func lastProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (proxyBasis, error) {
+	row, err := tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID), e.EventKey("ENTRY_PROXY")).Order(ent.Desc(e.FieldEdition)).First(ctx)
+	if ent.IsNotFound(err) {
+		return proxyBasis{}, nil
+	}
+	if err != nil {
+		return proxyBasis{}, err
+	}
+	// 按写入时序列化格式复算，隔离数据库的 JSON 排版差异。
+	var v proxyBasis
+	if json.Unmarshal(row.Basis, &v) != nil || v.Edition != row.Edition || v.Edition <= 0 || v.Record.Subject != d.SubjectKey {
+		return proxyBasis{}, flow.ErrConflict
+	}
+	raw, err := json.Marshal(v)
+	if err != nil || digest(raw) != row.Digest || !v.Record.Current(d.OwnerEpoch, d.FillEpoch, v.Record.Edition) {
+		return proxyBasis{}, flow.ErrConflict
+	}
+	return v, nil
+}
+
+// ProxyStatus 供获权的待办和办理步骤取本次确认，缺证据与资料版变化都须重核。
+func ProxyStatus(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (per.ProxyRecord, error) {
+	if tx == nil || !proxyDocket(d) {
+		return per.ProxyRecord{}, flow.ErrConflict
+	}
+	v, err := lastProxy(ctx, tx, d)
+	if err != nil {
+		return per.ProxyRecord{}, err
+	}
+	if v.Edition == 0 || v.Form != digest(d.Form) {
+		return per.ProxyRecord{}, flow.ErrConflict
+	}
+	return v.Record, nil
+}
+
+// checkProxy 未确认允许明示送审和审批，实际到岗先检查本人确认或当面证据。
+func checkProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, action string) error {
+	if d.Kind != "ENTRY" || d.FillMode != "PROXY" || action == "ISSUE" || action == "LINK" {
+		return nil
+	}
+	v, err := ProxyStatus(ctx, tx, d)
+	if err != nil {
+		return err
+	}
+	if !v.CanSubmit() || action == "DISPATCH" && !v.Ready() {
+		return flow.ErrConflict
+	}
+	return nil
+}

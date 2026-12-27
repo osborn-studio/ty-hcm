@@ -22,7 +22,7 @@ func PolicyDependencies(ctx context.Context, tx *ent.Tx, tenant int64) func(pers
 			return ErrConflict
 		}
 		switch q.Subtype {
-		case "ENABLE", "POST", "CAPACITY", "LOCK", "PAYROLL":
+		case "ENABLE", "POST", "CAPACITY", "LOCK", "PAYROLL", "DUTY":
 			x := personnelImpact{tx: tx, tenant: tenant, units: q.Units, position: q.Position}
 			if !x.docketsClear(ctx) {
 				return ErrConflict

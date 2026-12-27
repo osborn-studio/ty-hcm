@@ -15,7 +15,9 @@ func (m EntryMaterials) UploadTarget() string {
 }
 
 // Upload 逐阶段复用 0020 的命令、时钟、分块密封和去重。
-func (m EntryMaterials) Upload() UploadRepo { return UploadRepo{Store: m.Store, Guard: m.uploadGuard} }
+func (m EntryMaterials) Upload() UploadRepo {
+	return (EntryUpload{store: m.Store, materials: &m}).uploader()
+}
 
 // uploadGuard 不允许填写人以附件入口改动未点名项或他人的证件。
 func (m EntryMaterials) uploadGuard(ctx context.Context, tx *ent.Tx, p UploadPlan) error {
@@ -35,10 +37,13 @@ func (m EntryMaterials) uploadGuard(ctx context.Context, tx *ent.Tx, p UploadPla
 
 // photoKey 卡片和证件只允许按自己的范围写入。
 func photoKey(p UploadPlan) string {
-	if p.Category == "BANK_CARD" {
+	switch p.Category {
+	case "BANK_CARD":
 		return "bank.photo"
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO":
+		return "identity.photo"
 	}
-	return "identity.photo"
+	return ""
 }
 
 // nextAsset 按当前稳定槽位的下一版受理，多资料页只能按顺序增加。
@@ -84,18 +89,44 @@ func (m EntryMaterials) Attach(ctx context.Context, p UploadPlan, declaration st
 	}
 	use := entryUse(d, p.Command, fmt.Sprintf("%s/%s/%d", photoKey(p), p.Category, p.Sequence))
 	// 预读仅用于构造独立用途，最终绑定须在 0020 合件事务复核原登记。
-	a := Adoption{Use: use}
-	a.Bind = func(ctx context.Context, tx *ent.Tx, x UploadedAsset) error {
-		f, err := m.load(ctx, tx)
-		if err != nil || f.row.SubjectKey != use.Subject || f.row.CompanyKey != use.Company {
-			return roles.ErrConflict
-		}
-		v := per.Original{ID: x.ID, Edition: x.Edition, Category: x.Category, Secret: x.Ref.ID, UID: x.Ref.UID, Scope: use.Scope}
-		f.Content.place(v, p.Sequence)
-		m.Write.Values = map[string]int64{photoKey(p): x.ID}
-		return m.persist(ctx, tx, f)
+	return (EntryUpload{materials: &m, store: m.Store, plan: p, use: use}).adopt(ctx)
+}
+
+// place 锁内复核原单归属，旧版撤用、写回及审计必须一起提交。
+func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) error {
+	m, p := *u.materials, u.plan
+	f, err := m.load(ctx, tx)
+	if err != nil || f.row.SubjectKey != u.use.Subject || f.row.CompanyKey != u.use.Company {
+		return roles.ErrConflict
 	}
-	return m.Upload().Attach(ctx, p, a)
+	if err = u.replace(ctx, tx, f.Content.previous(p)); err != nil {
+		return err
+	}
+	f.Content.place(u.original(x), p.Sequence)
+	m.Write.Values = map[string]int64{photoKey(p): x.ID}
+	if err = m.persist(ctx, tx, f); err != nil {
+		return err
+	}
+	// 审计只引用本次已成功换版的原单。
+	cmd, err := tx.HcmCommand.Get(ctx, m.Command)
+	if err != nil {
+		return err
+	}
+	f.row.Version++
+	return entryAudit(ctx, tx, cmd, f.row)
+}
+
+// previous 证件正反面各自计版，其他证件按序号定位。
+func (c FormContent) previous(p UploadPlan) per.Original {
+	if p.Category == "BANK_CARD" {
+		return c.Card
+	}
+	for i, v := range c.Originals.Files {
+		if v.Category == p.Category && (!c.Originals.Other || i+1 == int(p.Sequence)) {
+			return v
+		}
+	}
+	return per.Original{}
 }
 
 // place 新图只改用到本件的逐项识别版本。

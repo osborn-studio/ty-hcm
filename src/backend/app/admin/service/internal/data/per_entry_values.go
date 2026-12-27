@@ -13,18 +13,23 @@ import (
 
 // sealValues 只接受核准可写的变更项，号码和类型同时更新，卡片不允许拆写。
 func (m EntryMaterials) sealValues(ctx context.Context, tx *ent.Tx, f *materialForm, values map[string]string) error {
-	if err := f.checkPair(values); err != nil {
+	all, err := m.completeFields(ctx, tx, f, values)
+	if err != nil {
+		return err
+	}
+	if err := f.checkPair(all); err != nil {
 		return err
 	}
 	// 密封次序稳定，已经处理过的整卡第二项不重复写入。
-	for _, key := range slices.Sorted(maps.Keys(values)) {
-		if key == "bank.number" {
+	for _, key := range slices.Sorted(maps.Keys(all)) {
+		if key == "bank.number" || key == "identity.kind" && values[key] == "" {
 			continue
 		}
-		if err := m.sealEntryValue(ctx, tx, f, entryInput{key, values}); err != nil {
+		if err := m.sealEntryValue(ctx, tx, f, entryInput{key, all}); err != nil {
 			return err
 		}
 	}
+	m.keepPair(f, values)
 	return nil
 }
 
@@ -53,11 +58,6 @@ func (m EntryMaterials) sealEntryValue(ctx context.Context, tx *ent.Tx, f *mater
 
 // checkPair 改证件种类时不能把原件误作新证件，需为新证件重新上传。
 func (f *materialForm) checkPair(v map[string]string) error {
-	for key, text := range v {
-		if !f.CanEdit(key) || text == "" {
-			return roles.ErrForbidden
-		}
-	}
 	if (v["bank.name"] == "") != (v["bank.number"] == "") {
 		return roles.ErrInvalid
 	}

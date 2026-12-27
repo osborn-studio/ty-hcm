@@ -4,7 +4,6 @@ package directory
 import (
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowstore"
 )
@@ -69,42 +68,6 @@ func (t *approvalTicket) readyEntry() error {
 	var err error
 	t.execution, err = flowstore.Create(t.ctx, t.Tx, in)
 	return err
-}
-
-// hold 预留批准额度，唯一约束和期间排他约束兜底并发争抢。
-func (t *approvalTicket) hold() error {
-	s := t.seat
-	end, err := t.holdUntil()
-	if err != nil {
-		return err
-	}
-	// 原受理号和批准日期是预占的唯一依据。
-	err = t.Tx.HcmPerSeat.Create().SetNillableValidUntil(end).SetTenantID(t.row.TenantID).SetOriginBookID(t.row.BookID).SetRevisionID(t.row.ID).
-		SetSegmentNo(t.body.Segment).SetValidFrom(t.day).SetQuotaKey(s.Quota).SetUnitKey(s.Unit).
-		SetOccupancyKey(t.body.Data.GetOccupancyKey()).SetShareKey(s.Share).SetAmount(s.Amount).SetState("HELD").Exec(t.ctx)
-	if ent.IsConstraintError(err) {
-		return ErrConflict
-	}
-	return err
-}
-
-// releaseHeld 仅释放本次原单和段号尚未转实的记录，零预占政策不创建补偿对象。
-func (t *approvalTicket) releaseHeld(proof string) error {
-	r := t.row
-	seat, err := t.Tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(r.TenantID), hcmperseat.OriginBookID(r.BookID), hcmperseat.RevisionID(r.ID),
-		hcmperseat.SegmentNo(t.body.Segment)).ForUpdate().Only(t.ctx)
-	if ent.IsNotFound(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if seat.State != "HELD" || seat.SegmentID != nil {
-		return ErrConflict
-	}
-	// 已经转实或变更版本不能再次释放。
-	return t.Tx.HcmPerSeat.UpdateOne(seat).Where(hcmperseat.State("HELD"), hcmperseat.Version(seat.Version), hcmperseat.SegmentIDIsNil()).
-		SetState("RELEASED").SetReleaseRef(proof).SetReleasedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
 }
 
 // openPool 仅当前活动步建真实待办。整组失败时由命令事务一并回滚。

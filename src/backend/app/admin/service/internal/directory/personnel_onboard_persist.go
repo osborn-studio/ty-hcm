@@ -15,11 +15,17 @@ func (x *localEntry) persist(cmd, event int64) error {
 		return err
 	}
 
+	if err = x.bindEmployee(person); err != nil {
+		return err
+	}
 	if err = x.coverage(person.PersonNo); err != nil {
 		return err
 	}
 	// 绑定原人和本次执行成功的业务事件。
 	x.rows.PersonID, x.rows.EventID = person.ID, event
+	if err = x.exemptAssignment(cmd); err != nil {
+		return err
+	}
 	emp, segment, err := x.rows.Insert(x.ctx, x.Tx)
 	if err != nil {
 		return err
@@ -29,15 +35,14 @@ func (x *localEntry) persist(cmd, event int64) error {
 
 // finalize 绑定到真实首职之后，再登记批准依据及业务审计。
 func (x *localEntry) finalize(cmd, emp, segment int64) error {
-	seat, err := x.occupy(segment)
-	if err != nil {
-		return err
-	}
 	log := entryChanges{localEntry: x, changeBatch: x.changeLog(cmd, x.rows.EventID)}
-	if err = log.writeBasis(segment); err != nil {
+	if err := log.occupy(segment); err != nil {
 		return err
 	}
-	return log.recordRows(emp, segment, seat)
+	if err := log.writeBasis(segment); err != nil {
+		return err
+	}
+	return log.recordRows(emp, segment)
 }
 
 // registerPerson 只有新人新建档案，异雇主仅增加核准的公司域标识。
@@ -64,7 +69,10 @@ type changeBatch struct {
 
 // writeBasis 将实际采用的原批准版本随任职归档，原件的摘要与正文相符。
 func (x *entryChanges) writeBasis(segment int64) error {
-	r, p := x.rows, x.policyRow
+	r, p := x.rows, *x.policyRow
+	if err := r.ExemptBasis(&p); err != nil {
+		return err
+	}
 	rows := make([]*ent.HcmPerBasisCreate, 0, 11)
 	add := func(kind, key string) {
 		rows = append(rows, x.Tx.HcmPerBasis.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentID(segment).
@@ -109,7 +117,7 @@ func (x *changeBatch) add(kind string, id, version int64) *ent.HcmPerChangeCreat
 }
 
 // recordRows 原有人员未修改时不重复登记，预占转实还须留存原版本。
-func (x *entryChanges) recordRows(emp, segment int64, seat *ent.HcmPerSeat) error {
+func (x *entryChanges) recordRows(emp, segment int64) error {
 	if err := x.recordDetails(emp); err != nil {
 		return err
 	}
@@ -118,11 +126,6 @@ func (x *entryChanges) recordRows(emp, segment int64, seat *ent.HcmPerSeat) erro
 	}
 	x.add("EMPLOYMENT", emp, 1)
 	x.add("SEGMENT", segment, 1)
-	// 预占更新须记录变更前的版本。
-	s := x.add("SEAT", seat.ID, seat.Version)
-	if x.held != nil {
-		s.SetBeforeRef(fmt.Sprintf("SEAT:%d:%d", x.held.ID, x.held.Version))
-	}
 	return x.Tx.HcmPerChange.CreateBulk(x.changes...).Exec(x.ctx)
 }
 
@@ -137,6 +140,9 @@ func (x *entryChanges) recordDetails(emp int64) error {
 	// 原人的旧标识未被修改，不重复登记。
 	ids, err := x.Tx.HcmPerIdentifier.Query().Where(id.TenantID(r.Tenant), id.RevisionID(r.Revision), id.PersonID(r.PersonID)).All(x.ctx)
 	if err != nil {
+		return err
+	}
+	if err = x.recordUses(emp, ids); err != nil {
 		return err
 	}
 	for _, v := range ids {

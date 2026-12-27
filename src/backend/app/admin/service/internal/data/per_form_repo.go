@@ -12,6 +12,7 @@ import (
 	root "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -35,9 +36,10 @@ type FormValue struct {
 
 // FormReturn 补交项以退回时的版本为基准，确认只读项不得改值。
 type FormReturn struct {
-	Reason   int64 `json:"reason,string"`      // 逐项原因引用
-	Edition  int64 `json:"edition,string"`     // 待更新或重新核对的版本
-	ReadOnly bool  `json:"readOnly,omitempty"` // 只需重认
+	Reason   int64   `json:"reason,string"`      // 逐项原因引用
+	More     []int64 `json:"more,omitempty"`     // 同一补交项的其余独立原因引用
+	Edition  int64   `json:"edition,string"`     // 待更新或重新核对的版本
+	ReadOnly bool    `json:"readOnly,omitempty"` // 只需重认
 }
 
 // FormContent 落库值只保存受控引用及核验依赖。
@@ -96,7 +98,7 @@ func LoadEntryForm(ctx context.Context, tx *ent.Tx, s identity.EntryScope, at ti
 	if err != nil {
 		return EntryForm{}, err
 	}
-	form, err := liveEntryForm(ctx, tx, row, at)
+	form, err := liveEntryForm(ctx, tx, reviewDocket{row: row, self: entryWriter(access)}, at)
 	form.Writable = access.State == "WRITABLE" && row.FillMode == "SELF" && row.WriterRef != nil && *row.WriterRef == entryWriter(access) &&
 		(row.Stage == "FILL" || row.Stage == "SUPPLEMENT")
 	return form, err
@@ -112,16 +114,31 @@ func currentDocket(ctx context.Context, tx *ent.Tx, a *ent.HcmPerEntryAccess) (*
 	if err != nil {
 		return nil, err
 	}
-	if revision.SubjectKey == nil {
+	// 入职修订以核准门店定位，本人只从该原单的已核登记取得。
+	g, err := tx.HcmPerRegistration.Query().Where(reg.ID(a.RegistrationID), reg.TenantID(a.TenantID), reg.IssueBookID(a.BookID),
+		reg.CaseID(c.ID), reg.CompanyKey(c.CompanyKey), reg.State("VERIFIED"), reg.VerifiedRefNotNil(), reg.AliasIDIsNil()).ForUpdate().Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return registeredDocket(ctx, tx, revision, g)
+}
+
+// registeredDocket 新稿核准门店、旧稿核对原登记人，始终要求办理人指向同一登记。
+func registeredDocket(ctx context.Context, tx *ent.Tx, revision *ent.HcmRevision, g *ent.HcmPerRegistration) (*ent.HcmPerDocket, error) {
+	row, err := tx.HcmPerDocket.Query().Where(d.TenantID(g.TenantID), d.BookID(g.IssueBookID), d.CaseID(revision.CaseID), d.RevisionID(revision.ID),
+		d.Kind("ENTRY"), d.CompanyKey(*g.CompanyKey), d.SubjectKey(g.SubjectKey)).ForUpdate().Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	issue := EntryIssue{Store: uint32(row.OrgID), Registration: EntryRegistration{Subject: g.SubjectKey}}
+	if row.OrgID <= 0 || row.OrgID != int64(issue.Store) || !issue.subjectMatches(revision) {
 		return nil, roles.ErrConflict
 	}
 	// 审批中和已批准稿即使仍残留填写标志，也不开放修改。
-	row, err := tx.HcmPerDocket.Query().Where(d.TenantID(a.TenantID), d.BookID(a.BookID), d.CaseID(c.ID), d.RevisionID(revision.ID),
-		d.Kind("ENTRY"), d.CompanyKey(c.CompanyKey), d.SubjectKey(*revision.SubjectKey)).ForUpdate().Only(ctx)
-	if err == nil && revision.ApprovalState != "DRAFT" && (row.Stage == "FILL" || row.Stage == "SUPPLEMENT") {
+	if revision.ApprovalState != "DRAFT" && (row.Stage == "FILL" || row.Stage == "SUPPLEMENT") {
 		return nil, roles.ErrConflict
 	}
-	return row, err
+	return row, nil
 }
 
 // decodeForm 拒绝不认识的持久字段，避免保存时静默丢弃其他证据。

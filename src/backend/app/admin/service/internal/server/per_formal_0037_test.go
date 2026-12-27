@@ -1,0 +1,195 @@
+// 切换后仅凭正式配置发单。组织、岗位和核对人均来自同一隔离企业，旧来源目录保持为空。
+package server_test
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/service"
+	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// formal0037 共用同一批已核准的业务日和门店，不预置原单、待办和受理结论。
+type formal0037 struct {
+	*approvalEnv                          // 两位独立登录人
+	ctx              context.Context      // 本用例的企业上下文
+	day              string               // 账套今天
+	maker, checkerHR directory.SelfAccess // 正式配置的独立准备人和核准人
+	store            data.SecretRepo      // 原件和录入资料共用的密钥目录
+}
+
+// formalCatalog0037 真实机构授权和独立配置权限。
+func formalCatalog0037(items []object) []object {
+	items[0]["objects"].([]object)[0]["key"] = "4001"
+	return policyActions11(laborCatalog0037(items))
+}
+
+// startFormal0037 启动即切换，原来源目录没有任何片段或批准件。
+func startFormal0037(t *testing.T) *formal0037 {
+	t.Helper()
+	t.Setenv(legacySwitch18, "1")
+	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("PLAT_PER_SOURCE_DIR", dir)
+	f := personnelFixture(t, formalCatalog0037)
+	id, login := bindEditor(t, f)
+	for _, action := range []string{"entry", per.ConfigLoad, "upload", "withdraw", "verify"} {
+		perDirect(t, f, id, action)
+	}
+	// 旧夹具 entryAt 会写入 LEGACY 核对规则及来源，因此只复用独立身份。
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	book := f.db.Client.HcmBook.Query().OnlyX(ctx)
+	a := approvalChecker(t, &matchEnv{"4001", f, perLoginHTTP(t, f, login), book, dir})
+	perDirect(t, f, a.account, per.ConfigConfirm)
+	zone, err := time.LoadLocation(book.TimeZone)
+	ensure(t, err)
+	x := &formal0037{approvalEnv: a, ctx: ctx, day: time.Now().In(zone).Format(time.DateOnly), maker: configActor11(t, a.reader), checkerHR: configActor11(t, a.checker)}
+	x.setup0037(t)
+	return x
+}
+
+// setup0037 预先存在已批准的组织与账套，其余按正式配置双人发布。
+func (x *formal0037) setup0037(t *testing.T) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	parent := db.OrgUnit.Query().Where(orgunit.Code("A")).OnlyIDX(ctx)
+	org := db.OrgUnit.Create().SetID(4001).SetTenantID(1).SetParentID(parent).SetCode("S1").SetName("一店").SetType("DIVISION").SaveX(ctx).ID
+	pos := db.Position.Create().SetTenantID(1).SetOrgUnitID(org).SetCode("post1").SetName("合成店员").SetStatus("ON").SaveX(ctx)
+	start := onboardTree(t, x.approvalEnv)
+	seedMatrix12(t, x.approvalEnv, "co1")
+	db.HcmBookOrg.Create().SetTenantID(1).SetBookID(x.book.ID).SetOrgID(4001).SetPurpose("PRIMARY").SetBusiness("HR").SetValidFrom(start).SetEvidence("批准范围").ExecX(ctx)
+	// 从未登记旧来源，安装现有完整数据库保护后才能发布。
+	guardDocket14(t, x.fixture)
+	o := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001)).OnlyIDX(ctx)
+	x.publish0037(t, "APPROVAL", "POST", object{"orgVersionId": o, "positionKey": "post1", "employerKey": "co1", "departmentId": 4001, "quotaKey": "quota1", "positionId": pos.ID, "locationKey": "S1", "rosterRevision": 1})
+	post := db.HcmPerPostVersion.Query().OnlyIDX(ctx)
+	x.publish0037(t, "APPROVAL", "CAPACITY", object{"positionKey": "post1", "postId": post, "quotaKey": "quota1", "rosterRevision": 1, "limit": 1})
+	x.policies0037(t)
+}
+
+// publish0037 当前业务日期生效，批准前不取任何待核准版本。
+func (x *formal0037) publish0037(t *testing.T, kind, subtype string, spec object) {
+	t.Helper()
+	d := x.publication11(t, kind, subtype, spec)
+	d.Draft.From = x.day
+	if kind == "NUMBER" {
+		d.Draft.Key = spec["seriesKey"].(string)
+	}
+	if subtype == "DUTY" {
+		d.Draft.Key = "duty-co1"
+	}
+	t.Log("双人发布", subtype)
+	x.confirmDraft11(t, x.maker, x.checkerHR, d)
+}
+
+// policies0037 工号与永久编号分别发布，核算责任与工资组按版本对应。
+func (x *formal0037) policies0037(t *testing.T) {
+	t.Helper()
+	x.publish0037(t, "NUMBER", "PERSON", object{"seriesKey": "person-no-1", "prefix": "P", "width": 6, "start": 37, "maxEvidence": "max-a"})
+	x.publish0037(t, "NUMBER", "STAFF", object{"seriesKey": "staff-no-co1", "prefix": "ST", "width": 5, "start": 1, "maxEvidence": "max-b"})
+	x.publish0037(t, "MATCH", "CARD", object{"type": "ID", "normalization": "V1", "markerVersion": 1})
+	x.publish0037(t, "APPROVAL", "DUTY", dutyBody44("co1"))
+	x.publish0037(t, "APPROVAL", "PAYROLL", object{"group": "pay2", "payor": "co1", "currency": "CNY", "unit": "MONTH", "responsibilityVersion": 1})
+	d := routeDraft11(t, x.approvalEnv, object{"mode": "PERSON", "personKey": "m2"})
+	x.confirmDraft11(t, x.maker, x.checkerHR, d)
+	// 与登记、密封、核验及审批共用企业，不直接注入审批核看结论。
+	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON")
+	x.store = data.SecretRepo{DB: x.db.Client, Keys: keys, Jobs: photoJobs0035()}
+	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
+	x.platform.ApprovalViews = nil
+	if x.db.Client.HcmPerPolicy.Query().Where(hcmperpolicy.StateNEQ("CONFIRMED")).ExistX(x.ctx) {
+		t.Fatal("正式政策之外还出现了其他来源")
+	}
+}
+
+// register0037 既有独立上级按任职资格核对。申请人没有任何档案或编号。
+func (x *formal0037) register0037(t *testing.T) *ent.HcmPerDocket {
+	t.Helper()
+	day, err := time.Parse(time.DateOnly, x.day)
+	ensure(t, err)
+	pos := x.supervisor0037(t, day)
+	v := x.issue0037(t)
+	pos.Subject = v.Registration.Subject
+	a := x.maker.User
+	actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
+	// 账号与企业锁位于发单事务内，事前不创建来源及修订。
+	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
+		if _, e := roles.LockPersonnel(x.ctx, tx, actor, roles.AccountOperation{Write: true, Username: v.Registration.Login}); e != nil {
+			return e
+		}
+		return x.seal0037(tx, v, pos, day)
+	})
+	ensure(t, result.Err)
+	return x.db.Client.HcmPerDocket.Query().OnlyX(x.ctx)
+}
+
+// issue0037 本次真实经办人、已核本人及一次发单命令。
+func (x *formal0037) issue0037(t *testing.T) data.EntryIssue {
+	t.Helper()
+	db, ctx, u := x.db.Client, x.ctx, x.maker.User
+	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(u.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
+	g := data.EntryRegistration{Tenant: u.TenantID, Book: u.BookID, Issuer: u.MembershipID, Company: "co1", Key: rand.Text(), Subject: "verified-joiner",
+		VerifiedRef: "verified", BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: "joiner", Name: "合成姓名", At: time.Now().UTC()}
+	g.Command = db.HcmCommand.Create().SetTenantID(int64(g.Tenant)).SetBookID(g.Book).SetActorKey(b.PersonKey).SetActionCode("PER_ISSUE").
+		SetObjectKey(g.Key).SetRequestKey(rand.Text()).SetRequestDigest(g.BodyDigest).SetTraceID(rand.Text()).SetOutcome("ACCEPTED").SetResultRef("accepted").SaveX(ctx).ID
+	// 只按当前登记真实归根，禁止预分配正式人员。
+	g.AfterVerified = func(ctx context.Context, tx *ent.Tx, v data.VerifiedEntry) error {
+		return (perstore.DocketLink{Tenant: int64(u.TenantID), Registration: v.ID, Version: v.Version, Revision: v.Revision}).Associate(ctx, tx)
+	}
+	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"}
+	return data.EntryIssue{Registration: g, Binding: b.ID, Store: 4001, Start: x.day, Mode: "SELF", Writable: fields}
+}
+
+// seal0037 密封时工资与单位来自正式组合，门店与上级由发单岗位重新核准。
+func (x *formal0037) seal0037(tx *ent.Tx, v data.EntryIssue, pos data.IssuePosition, day time.Time) error {
+	q := perstore.Lookup{Tenant: 1, Book: x.book.ID, Store: "4001", Day: day}
+	duty, err := q.Duty(x.ctx, tx.Client(), perstore.DutyRequest{Company: "co1", Group: "pay2"})
+	if err != nil {
+		return fmt.Errorf("取正式职责 %w", err)
+	}
+	p := per.EntryTerms{Company: "co1", Store: 4001, Position: "post1", Start: x.day, Employment: "FULL", NoProbation: true, Supervisor: "prior-manager", Seat: "COUNT", PayGroup: "pay2", Amount: "6300"}
+	terms := per.IssueTerms{PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit, NoTrial: true, Capacity: p.Seat}
+	terms.Arrangement = per.EntryArrangement{Company: p.Company, Store: "4001", Position: p.Position, Relation: "FULL_TIME", Start: x.day, Supervisor: p.Supervisor, PayAmount: p.Amount}
+	a, err := pos.Arrange(x.ctx, tx, terms)
+	if err != nil {
+		return fmt.Errorf("岗位 %w", err)
+	}
+	// 使用第 4 批的密封格式与传递用途。
+	plan, err := p.Resolve(per.EntryCatalog{Company: a.Company, Store: 4001, Position: a.Position, Department: a.Department, Worksite: a.Location, Eligible: []string{a.Supervisor}, PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit})
+	if err != nil {
+		return err
+	}
+	seal := (service.IssuedTerms{Offer: plan}).Seal(x.store, v)
+	_, err = data.IssueEntry(x.ctx, tx, v, seal)
+	return err
+}
+
+// TestPER0037FormalCycle 第一份新单不得依赖旧来源或旧占编批准件。
+func TestPER0037FormalCycle(t *testing.T) {
+	x := startFormal0037(t)
+	d := x.register0037(t)
+	r := x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)
+	if r.SubjectKey == nil || *r.SubjectKey != "4001" || *r.SubjectKey == d.SubjectKey || string(r.Payload) != "{}" || d.PersonID != nil {
+		t.Fatal("发单伪造来源或预建档案")
+	}
+	t.Log("无旧来源发单完成")
+	if x.db.Client.HcmPerSeries.Query().CountX(x.ctx) != 1 {
+		t.Error("公司工号双核后未形成可受理的号段")
+	}
+	// 发单后尚无可审批资料，其他人在办工作台必须仍然可用。
+	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
+}

@@ -32,7 +32,7 @@ func (m ProfileMaterials) SealChange(ctx context.Context, tx *ent.Tx, c Correcti
 		return ProfileRefs{}, roles.ErrInvalid
 	}
 	w := data.SecretWrite{Use: m.Use, Item: c.Field, Kind: c.Kind, Plain: []byte(c.Value)}
-	ref, err := m.writeValue(ctx, tx, w)
+	ref, err := m.changeValue(ctx, tx, w)
 	if err != nil {
 		return ProfileRefs{}, err
 	}
@@ -113,4 +113,17 @@ func (m ProfileMaterials) record(ctx context.Context, tx *ent.Tx, item string, v
 	}
 	defer clear(raw)
 	return m.Store.Write(ctx, tx, data.SecretWrite{Use: m.Use, Item: item, Plain: raw})
+}
+
+// changeValue 受理更正时同步查重，异人或已核别名关系不完整则整笔回滚。
+func (m ProfileMaterials) changeValue(ctx context.Context, tx *ent.Tx, w data.SecretWrite) (data.SecretRef, error) {
+	ref, err := m.writeValue(ctx, tx, w)
+	if err != nil || w.Item != "ID" {
+		return ref, err
+	}
+	a := data.ProfileAdoption{Tenant: m.Use.Tenant, Person: m.Use.Person, Secret: ref.ID, Field: w.Item}
+	if err = a.RequireDocumentOwner(ctx, tx); err != nil {
+		return data.SecretRef{}, err
+	}
+	return ref, nil
 }

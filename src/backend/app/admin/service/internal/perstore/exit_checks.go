@@ -132,3 +132,58 @@ func validRehireRow(row *ent.HcmPerEmployment) bool {
 func hasExitReference(row *ent.HcmPerEmployment) bool {
 	return row.ExitRef != nil && *row.ExitRef != ""
 }
+
+// DeliveryLine 逐日指令冻结的目标、来源和版本，逐项回执必须完整复述。
+type DeliveryLine struct {
+	Target      string // 下游受控目标
+	Instruction string // 原指令号
+	Source      string // 原事项号
+	Digest      string // 交接依据摘要
+	Edition     int64  // 逐日版次
+	Period      string // 本地日或无期间标识
+}
+
+// DeliveryAction 原租约超时只能查原指令，待查和人工件不能自行转发。
+func DeliveryAction(state string, authorized, queryable, deduplicates bool) (string, error) {
+	switch state {
+	case "PENDING", "SENDING", "CHECKING", "MANUAL":
+		if !authorized || !queryable || !deduplicates {
+			return "MANUAL", nil
+		}
+		if state == "PENDING" {
+			return "SEND", nil
+		}
+		return "CHECK", nil
+	default:
+		return "", roles.ErrConflict
+	}
+}
+
+// DeliveryReceipt 同批回包须由适配层拆为逐项结果后核对。
+type DeliveryReceipt struct {
+	Line          DeliveryLine // 回包所指的原指令
+	Attempt       int32        // 对应发送代
+	AttemptClosed bool         // 已有原尝试关闭凭据
+	Result        string       // 实收结果或待查状态
+	Key           string       // 逐项回执键
+	Ref           string       // 下游受控证明
+}
+
+// Decision 超时只回查，旧尝试必须已关闭且由查询确认未收。
+func (r DeliveryReceipt) Decision(action string) string {
+	switch r.Result {
+	case "TIMEOUT", "UNKNOWN":
+		return "CHECK"
+	case "NOT_RECEIVED":
+		if action == "CHECK" && r.AttemptClosed && FollowupRef(r.Key) && FollowupRef(r.Ref) {
+			return "RETRY"
+		}
+		return "CHECK"
+	case "CLOSED", "REJECTED", "ACCEPTED":
+		// 最终回执不接受空来源，也不能凭从未发过的请求结清。
+		if r.Attempt > 0 && FollowupRef(r.Key) && FollowupRef(r.Ref) {
+			return r.Result
+		}
+	}
+	return "MANUAL"
+}
