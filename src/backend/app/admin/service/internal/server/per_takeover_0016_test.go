@@ -49,9 +49,16 @@ func takeoverFixture(t *testing.T) *takeoverSample {
 // takeoverFixtureItems 仅需要原件核看的正例扩展审批资料目录。
 func takeoverFixtureItems(t *testing.T, catalog func([]object) []object) *takeoverSample {
 	t.Helper()
+	a := unsealedTakeover0016(t, catalog)
+	reasonVault0016(t, a.officer)
+	return a
+}
+
+// unsealedTakeover0016 按正式启动状态准备原单，允许办理的用例再注入测试密钥。
+func unsealedTakeover0016(t *testing.T, catalog func([]object) []object) *takeoverSample {
+	t.Helper()
 	a := approvalAt(t, catalog, "4001")
 	officer := a.approvalAgent(t, "takeover")
-	reasonVault0016(t, officer)
 	perDirect(t, a.fixture, a.account, "entry")
 	onboardFixture(t, a)
 	saved := a.completeEntry(t, true)
