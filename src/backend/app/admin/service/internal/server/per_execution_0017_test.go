@@ -50,6 +50,7 @@ func TestPER0017Atomic(t *testing.T) {
 	a.reader.call(t, approvalPath+"preview", q, 403)
 	a.officer.call(t, approvalPath+"preview", q, 409)
 	a.enableArrival0017(t)
+	// 真实确认后模拟登记事件失败，核对事务回滚。
 	intent := pendingAction(t, a.reader, q)
 	rejectPER0010Event(db)
 	a.reader.call(t, approvalPath+"change", intent, 503)
@@ -87,6 +88,7 @@ func TestPER0017Checking(t *testing.T) {
 	if got["execution"] != "CHECKING" || len(p.calls) != 1 {
 		t.Fatal("处理方失联后未保留原尝试")
 	}
+	// 未知结果只准回查原号，不能复发或终止。
 	a.reader.call(t, approvalPath+"change", q, 200)
 	a.reader.call(t, approvalPath+"preview", entryAction(got, "DISPATCH"), 409)
 	a.officer.call(t, approvalPath+"preview", endRequest(got), 409)
@@ -105,6 +107,7 @@ func (a *registeredExecution) checkLate0017(t *testing.T, p *executionProbe, got
 	if db.HcmPerClaim.Query().OnlyX(ctx).State != "OPEN" || db.HcmPerSeat.Query().OnlyX(ctx).State != "HELD" {
 		t.Fatal("未明提前释放")
 	}
+	// 按原号收到迟到成功时，重复回查不能再次采用。
 	p.outcome = "APPLIED"
 	q := entryAction(got, "CHECK")
 	result := approvalConfirm(t, a.reader, q)
@@ -131,6 +134,7 @@ func TestPER0017NotApplied(t *testing.T) {
 	if b["execution"] != "BLOCKED" || db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID == nil || db.HcmPerClaim.Query().OnlyX(ctx).State != "OPEN" {
 		t.Fatal("未生效封止回执没有登记受阻或误释来源")
 	}
+	// 恢复只清除受阻指针，须另行派发才可递增尝试号。
 	ready := approvalConfirm(t, a.reader, entryAction(b, "RESTORE"))
 	if ready["execution"] != "READY" || len(p.calls) != 2 || db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID != nil {
 		t.Fatal("恢复未清指针或擅自重投")

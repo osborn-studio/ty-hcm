@@ -37,6 +37,7 @@ func (a *transferEnv) authorize(t *testing.T, to string, at time.Time) object {
 		t.Fatal("重复暂存")
 	}
 	row := approvalConfirm(t, a.reader, approvalAction(saved, "SUBMIT"))
+	row = a.receive15(t, row)
 	// 审批人需要同时看到两店的依据。
 	review := approvalAction(row, "APPROVE")
 	preview := a.checker.call(t, approvalPath+"preview", review, 200)

@@ -151,7 +151,7 @@ func acceptanceCalendarGrants(t *testing.T, a *transferEnv) {
 		a.transferGrant(t, a.account, "secondment_approve", store)
 	}
 	a.transferGrant(t, a.account, "roster", "b")
-	q := approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"})
+	q := a.crossRule15(t, "secondment", "b")
 	a.call(t, loanPath+"publish", q, 200)
 }
 

@@ -171,6 +171,7 @@ func (s *Platform) Menu(ctx context.Context, _ *api.Empty) (*api.Routes, error) 
 	}
 	if s.Directory() != nil {
 		codes, e := s.directoryCodes(ctx, a)
+		// 目录权限读取失败时不返回部分菜单，避免误示办理入口。
 		if e != nil {
 			return nil, dirFailure(e)
 		}

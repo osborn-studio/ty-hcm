@@ -69,8 +69,9 @@ func TestPER0014Issue(t *testing.T) {
 	a := rosterFixture(t)
 	a.db.Client.OrgUnit.Create().SetID(4001).SetTenantID(1).SetCode("S1").SetName("一店").SetType("DIVISION").ExecX(viewer.NewSystemViewerContext(t.Context()))
 	guardDocket14(t, a.fixture)
+	confirmSources14(t, a)
 	for range 2 {
-		a.reader.call(t, draftPath+"create", draftCreate(), 200)
+		a.reader.call(t, draftPath+"create", draftCreate14(), 200)
 	}
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	rows := db.HcmRevision.Query().Order(ent.Asc(hcmrevision.FieldID)).AllX(ctx)
@@ -95,8 +96,9 @@ func checkIssue14(t *testing.T, db *ent.Client, r *ent.HcmRevision) {
 	i := db.HcmPerInvolvement.Query().OnlyX(ctx)
 	reg := db.HcmPerRegistration.Query().OnlyX(ctx)
 	command := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).OnlyX(ctx)
-	if d.CaseID != r.CaseID || d.RootCaseID != r.CaseID || d.RevisionID != r.ID || d.SubjectKey != reg.SubjectKey || d.OwnerBindingID != r.OwnerBindingID ||
-		d.PersonID != nil || d.EmploymentID != nil || e.RevisionID != r.ID || e.SubjectKey != d.SubjectKey || e.ClosedAt != nil || e.Kind != "ENTRY" ||
+	// 主单须对应未建档的登记主体，不能占用正式员工或雇佣身份。
+	checkIssueDocket14(t, d, r, reg)
+	if e.RevisionID != r.ID || e.SubjectKey != d.SubjectKey || e.ClosedAt != nil || e.Kind != "ENTRY" ||
 		i.RoleCode != "HANDLER" || i.RoleBindingID != d.OwnerBindingID || i.CommandID != command.ID || i.RevisionID != r.ID {
 		t.Fatal("在办与参与依据没有关联原草稿")
 	}
@@ -107,12 +109,22 @@ func checkIssue14(t *testing.T, db *ent.Client, r *ent.HcmRevision) {
 	}
 }
 
+// checkIssueDocket14 核实发起登记、原草稿与办理主单共用同一主体和经办绑定。
+func checkIssueDocket14(t *testing.T, d *ent.HcmPerDocket, r *ent.HcmRevision, reg *ent.HcmPerRegistration) {
+	t.Helper()
+	if d.CaseID != r.CaseID || d.RootCaseID != r.CaseID || d.RevisionID != r.ID || d.SubjectKey != reg.SubjectKey || d.OwnerBindingID != r.OwnerBindingID ||
+		d.PersonID != nil || d.EmploymentID != nil {
+		t.Fatal("在办与参与依据没有关联原草稿")
+	}
+}
+
 // TestPER0014IssueReject 即使外层调用者误给他单回执或过期依据，也不写一半的在办关系。
 func TestPER0014IssueReject(t *testing.T) {
 	a := rosterFixture(t)
 	a.db.Client.OrgUnit.Create().SetID(4001).SetTenantID(1).SetCode("S1").SetName("一店").SetType("DIVISION").ExecX(viewer.NewSystemViewerContext(t.Context()))
 	guardDocket14(t, a.fixture)
-	a.reader.call(t, draftPath+"create", draftCreate(), 200)
+	confirmSources14(t, a)
+	a.reader.call(t, draftPath+"create", draftCreate14(), 200)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	f := issueInput(t, a, db.HcmRevision.Query().OnlyX(ctx))
 	for name, alter := range wrongIssue14() {

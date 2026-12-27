@@ -41,14 +41,14 @@ func TestPER0009PoolReverse(t *testing.T) {
 	poolMember9(t, db, 1, 1)
 	// 既有非池任务必须继续符合原指定规则，旧代记录关闭后允许保留。
 	t.Run("开放池错代", func(t *testing.T) {
-		expectPER0009(t, db, `UPDATE hcm_task SET generation=$1 WHERE id=$2`, "23503", 2, 44)
+		policyCheck9{t, db}.expectState(`UPDATE hcm_task SET generation=$1 WHERE id=$2`, "23503", 2, 44)
 	})
 	t.Run("成员换绑", func(t *testing.T) {
 		checkOK(t, execPER0004(t, db, `INSERT INTO sys_users(id,tenant_id,username) VALUES($1,1,'other')`, 3))
-		expectPER0009(t, db, `UPDATE sys_memberships SET user_id=$1 WHERE id=$2`, "23503", 3, 1)
+		policyCheck9{t, db}.expectState(`UPDATE sys_memberships SET user_id=$1 WHERE id=$2`, "23503", 3, 1)
 	})
 	t.Run("原单改类", func(t *testing.T) {
-		expectPER0009(t, db, `UPDATE hcm_case SET business_code=$1 WHERE id=$2`, "23514", "UPDATE", 1)
+		policyCheck9{t, db}.expectState(`UPDATE hcm_case SET business_code=$1 WHERE id=$2`, "23514", "UPDATE", 1)
 	})
 }
 
@@ -92,6 +92,6 @@ func TestPER0009PriorAction(t *testing.T) {
 	seatWrite9(t, tx, closeAction7, 71)
 	seatWrite9(t, tx, followup7, next...)
 	checkOK(t, tx.Commit())
-	expectPER0009(t, db, `UPDATE hcm_per_followup SET subject_key=$1 WHERE id=$2`, "23514", "other", 71)
-	expectPER0009(t, db, `DELETE FROM hcm_per_followup WHERE id=$1`, "23514", 72)
+	policyCheck9{t, db}.expectState(`UPDATE hcm_per_followup SET subject_key=$1 WHERE id=$2`, "23514", "other", 71)
+	policyCheck9{t, db}.expectState(`DELETE FROM hcm_per_followup WHERE id=$1`, "23514", 72)
 }

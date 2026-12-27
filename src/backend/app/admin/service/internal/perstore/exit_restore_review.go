@@ -154,7 +154,7 @@ func (v exitRestoreView) ready() string {
 func (q exitCorrection) hasApproval() bool {
 	b := q.rule
 	_, err := per.BusinessPeriod(q.basis.day, q.basis.day)
-	return err == nil && keys(q.approvalRef, q.basis.scope, q.basis.materials) && b.RuleID > 0 && b.Steps > 0 &&
+	return err == nil && keys(q.approvalRef, q.basis.scope, q.basis.materials) && b.RuleID > 0 && b.Steps == 1 &&
 		b.Digest == q.change.effect.InputDigest && !b.EffectiveAt.IsZero() && q.change.separate(q.original.issue)
 }
 

@@ -53,6 +53,7 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 		}
 		return fn(x)
 	}}
+	// 配置操作必须取得涉及账号的完整锁集，普通办理沿用流程锁。
 	run := w.Editor.Access.WithWork
 	if config {
 		run = w.Editor.Access.WithAccounts
@@ -74,6 +75,7 @@ func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 	if err := x.checkAdmin(w, config); err != nil {
 		return err
 	}
+	// 按刚复验过的选账和身份代次装配本次团队。
 	k := scopeproof.Key{TenantID: a.TenantID, BookID: a.BookID, MembershipID: a.MembershipID, UserID: a.UserID, Epoch: a.Epoch, Choice: a.Choice, At: x.Now}
 	var err error
 	if x.team, err = scopeproof.TeamAt(x.ctx, db, k); err != nil {

@@ -33,6 +33,7 @@ func (t *entryExecution) registeredReceipt(cmd *ent.HcmCommand, mode string) (*a
 	if err != nil {
 		return nil, err
 	}
+	// 回执证据和相应的生效、受阻处理在同一事务中保存。
 	if _, err = t.executionEvidence(cmd, "RECEIPT", cmd.ID, r); err != nil {
 		return nil, err
 	}

@@ -35,6 +35,7 @@ func legacyAdmission(ctx context.Context, w directory.Workflow, in proto.Message
 		if !ok {
 			return personnelFailure(roles.ErrForbidden)
 		}
+		// 异动请求必须由实际服务方法决定动作，不能借用客户端指定的表单。
 		change, err := oldTerm(tr.Operation(), q)
 		if err != nil {
 			return approvalError(err)
@@ -60,6 +61,7 @@ func oldTerm(op string, input proto.Message) (legacyChange, error) {
 		}
 	case *api.PersonnelExitRequest:
 		span, err := per.BusinessPeriod(q.LastDay, q.LastDay)
+		// 离职单须先验证最后工作日和业务期间，再构造内部异动命令。
 		if op == admin.OperationEnterprisePersonnelCreatePersonnelExit && err == nil {
 			term := &api.PersonnelTermRequest{Axis: "EXIT", SourceKey: q.SourceKey, SourceVersion: q.SourceVersion, RequestId: q.RequestId, ObjectId: q.ObjectId, EffectiveOn: span.Until}
 			return legacyChange{request: term}, nil

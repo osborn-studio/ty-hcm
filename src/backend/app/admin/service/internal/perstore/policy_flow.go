@@ -56,13 +56,16 @@ type routePolicy struct {
 // parseRoute 仅允许现有七类表单，不支持自定义路由。
 func (s policySpec) parseRoute(raw []byte) (policySpec, error) {
 	q := &routePolicy{}
-	forms := []string{"entry", "transfer", "exit", "history", "resolution", "secondment", "term"}
-	if decode(raw, q) != nil || !slices.Contains(forms, q.Form) || !keys(q.Object) || len(q.Units) != 1 || len(q.Steps) < 1 || len(q.Steps) > 2 {
+	if decode(raw, q) != nil || !keys(q.Object) || len(q.Units) != 1 {
+		return policySpec{}, roles.ErrInvalid
+	}
+	actions, err := flow.PersonnelActions(q.Form, len(q.Steps))
+	if err != nil {
 		return policySpec{}, roles.ErrInvalid
 	}
 	for i, v := range q.Steps {
-		// 最后一步必须批准，前面只允许复核。
-		n, err := routeNode(v, i+1, len(q.Steps))
+		// 以服务端固定步骤核对原件，不能用旧 review 替换接收确认。
+		n, err := routeNode(v, i+1, actions[i])
 		if err != nil {
 			return policySpec{}, err
 		}
@@ -73,17 +76,13 @@ func (s policySpec) parseRoute(raw []byte) (policySpec, error) {
 }
 
 // routeNode 编号连续，资格和指派分别验证。
-func routeNode(raw []byte, index, total int) (flow.Node, error) {
+func routeNode(raw []byte, index int, action string) (flow.Node, error) {
 	var n struct {
 		Step   int    `json:"step"`          // 指派次序
 		Action string `json:"qualification"` // 要求的处理资格
 		Mode   string `json:"mode"`          // 固定模式
 		Role   uint32 `json:"roleId"`        // 企业角色
 		Person string `json:"personKey"`     // 固定指派时的人员
-	}
-	action := "approve"
-	if index < total {
-		action = "review"
 	}
 	// 没有明示资格的节点不能签发。
 	if decode(raw, &n) != nil || n.Step != index || n.Action != action {

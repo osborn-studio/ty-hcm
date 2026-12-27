@@ -11,6 +11,7 @@ func TestPER0017ExecutionResolution(t *testing.T) {
 	// 回查不派发，批准和未知均不等于实际成功。
 	t.Run("Reconcile", checkPersonnelReceipts)
 	t.Run("BlockEvidence", checkPersonnelBlocks)
+	t.Run("Reblock", checkPersonnelReblock)
 	// 正常关闭按业务逐项放行。
 	t.Run("MoveCancellation", checkMoveCancellation)
 	t.Run("NoShow", checkNoShow)
@@ -57,6 +58,7 @@ func personnelStage(state string) (Execution, personnelExecutionReview) {
 		e.IssueCode, e.EvidenceRef = p.Obstacle, p.Result.EvidenceRef
 		p.Current.BlockID, p.NewBlockID = p.NewBlockID, 0
 		p.Request.Action, p.Request.Permanent = "TERMINATE", true
+		p.PriorBasis = strings.Repeat("b", 64)
 	}
 	// 固定这次签署，后续独立变更当前值。
 	p.Signed = p.Current
@@ -129,6 +131,82 @@ func checkPersonnelBlocks(t *testing.T) {
 	want.State, want.IssueCode, want.EvidenceRef, want.Version = "BLOCKED", p.Obstacle, p.Request.EvidenceRef, e.Version+1
 	assertPersonnelResult(t, e, p, want)
 	checkMissingBlockProof(t, e, p)
+}
+
+// checkPersonnelReblock 已受阻可换新证据，离职仍不得借重记走通用终止。
+func checkPersonnelReblock(t *testing.T) {
+	e, p := personnelStage("BLOCKED")
+	p.Request.Action, p.NewBlockID, p.Obstacle = "BLOCK", 24, "PER_IDENTITY_LOST"
+	p.Basis = strings.Repeat("c", 64)
+	want := e
+	want.Version, want.IssueCode = e.Version+1, p.Obstacle
+	assertPersonnelResult(t, e, p, want)
+	// 依据未变的重记只是重复登记，其他状态也不因重记放宽。
+	checkRepeatedBlock(t, e, p)
+	// 原离职可重记最新阻碍，但通用终止始终封闭。
+	e, p = personnelStage("BLOCKED")
+	p.Current.Business, p.Signed.Business = "EXIT", "EXIT"
+	p.Request.Action, p.NewBlockID, p.Obstacle = "BLOCK", 24, "PER_IDENTITY_LOST"
+	p.Basis = strings.Repeat("c", 64)
+	want = e
+	want.Version, want.IssueCode = e.Version+1, p.Obstacle
+	assertPersonnelResult(t, e, p, want)
+	p.Current.BlockID, p.Signed.BlockID = 24, 24
+	p.Request.Action, p.Request.ExpectedVersion, p.NewBlockID = "TERMINATE", want.Version, 0
+	rejectPersonnelResult(t, want, p)
+}
+
+// checkRepeatedBlock 重记只接受依据确已变化的新证据，同一阻碍不得再次登记。
+func checkRepeatedBlock(t *testing.T, e Execution, p personnelExecutionReview) {
+	t.Helper()
+	// 依据相同、缺原摘要、缺新证据号或当前并无受阻证据，均不得推进版本。
+	bad := [4]personnelExecutionReview{p, p, p, p}
+	bad[0].Basis = p.PriorBasis
+	bad[1].PriorBasis = ""
+	bad[2].NewBlockID = 0
+	bad[3].Current.BlockID, bad[3].Signed.BlockID = 0, 0
+	rejectPersonnelCases(t, e, bad[:])
+	checkUnsentReblock(t)
+	checkForeignBlock(t)
+}
+
+// checkUnsentReblock 从未投递的受阻执行可以重记，但仍须带本次未发起的证明。
+func checkUnsentReblock(t *testing.T) {
+	t.Helper()
+	// 已受阻且零尝试，换为永久失权。
+	e, p := personnelSample("MOVE", "BLOCK")
+	e.State, e.IssueCode, e.EvidenceRef = "BLOCKED", "PER_PERIOD_LOCK", "block"
+	p.Current.State, p.Current.BlockID = e.State, 19
+	p.Signed = p.Current
+	p.Obstacle, p.Verified, p.NewBlockID = "PER_IDENTITY_LOST", true, 24
+	p.Basis, p.PriorBasis = strings.Repeat("c", 64), strings.Repeat("b", 64)
+	want := e
+	want.Version, want.IssueCode, want.EvidenceRef = e.Version+1, p.Obstacle, p.Request.EvidenceRef
+	assertPersonnelResult(t, e, p, want)
+	// 没有未发起证明时保留原受阻记录。
+	p.Request.EvidenceRef = ""
+	rejectPersonnelResult(t, e, p)
+}
+
+// checkForeignBlock 未受阻或待核的执行即使带着旧证据号，也不能登记新阻碍。
+func checkForeignBlock(t *testing.T) {
+	t.Helper()
+	// 待生效时唯一差别是当前证据号是否清零。
+	e, p := personnelStage("READY")
+	e.EvidenceRef = p.Result.EvidenceRef
+	p.Current.BlockID, p.Signed.BlockID = 23, 23
+	p.Request.Action, p.NewBlockID = "BLOCK", 24
+	p.Basis, p.PriorBasis = strings.Repeat("c", 64), strings.Repeat("b", 64)
+	rejectPersonnelResult(t, e, p)
+	p.Current.BlockID, p.Signed.BlockID, p.PriorBasis = 0, 0, ""
+	want := e
+	want.State, want.Version, want.IssueCode = "BLOCKED", e.Version+1, p.Obstacle
+	assertPersonnelResult(t, e, p, want)
+	// 待核只能凭原号回查转受阻，带着旧证据号同样拒绝。
+	e, p = personnelStage("CHECKING")
+	p.Current.BlockID, p.Signed.BlockID = 23, 23
+	p.Request.Action = "CHECK"
+	rejectPersonnelResult(t, e, p)
 }
 
 // checkMissingBlockProof 逐项去掉实质阻碍、证据或未发起证明。

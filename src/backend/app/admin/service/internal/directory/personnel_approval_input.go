@@ -17,6 +17,13 @@ import (
 
 // approvalInput 只有已完整保存的草稿才允许确认。
 func (t *approvalTicket) approvalInput(c *flow.Decision) error {
+	// 通过基础资格校验后才给出缺步骤的配置提示。
+	nodes, err := flow.PersonnelNodes(t.row.FormKey, t.fixed.rule.Nodes, t.crossStore())
+	if err != nil {
+		return err
+	}
+	t.useNodes(nodes)
+	// 资料版本按登记范围复核，随后才计算业务日和不可变摘要。
 	if err := t.submitDocket(); err != nil {
 		return err
 	}

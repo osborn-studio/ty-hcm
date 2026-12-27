@@ -131,6 +131,7 @@ func mandatoryField(d fieldDuty, key string) bool {
 			"position", "date", "relation", "supervisor", "verification", "confirmation", "confirmationDetail", "proxyReason":
 			return true
 		}
+	// 终审字段按审批动作的必需清单判断，不沿用普通经办的可见列。
 	case approving:
 		return slices.Contains(fieldSteps["approve"].required, key)
 	case arriving:

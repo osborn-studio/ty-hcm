@@ -4,7 +4,6 @@ package directory
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -20,9 +19,10 @@ type PolicyCommand struct {
 	Decision *perstore.PolicyDecision // 仅决定时提供原件引用
 }
 
-// PolicyReceipt 回执只有原号，后续每次查看仍须按当前资格读取。
+// PolicyReceipt 仅返回受理原号和当时的非敏感人员配置提醒，回查仍须核当前资格。
 type PolicyReceipt struct {
-	ID int64 // 原政策号
+	ID       int64           // 原政策号
+	Warnings []PolicyWarning // 配置提醒，缺省无提醒。
 }
 
 // action 准备人不得借同一份请求同时通过核对。
@@ -83,7 +83,7 @@ func (x *workSession) policyPrincipal(r personnelRead) (perstore.PolicySession, 
 		return office, roles.ErrForbidden
 	}
 	office = perstore.PolicySession{Tenant: r.q.Tenant, Book: r.q.Book, User: int64(a.UserID), Binding: x.me.BindingID, Now: x.Now,
-		Impact: PolicyDependencies(x.ctx, x.Tx, r.q.Tenant), Qualify: x.qualifyPolicy, Permit: r.policyPermission}
+		Impact: PolicyDependencies(x.ctx, x.Tx, r.q.Tenant), Permit: r.policyPermission}
 	return office, nil
 }
 
@@ -104,11 +104,7 @@ func (x *workSession) acceptPolicy(s perstore.PolicySession, q PolicyCommand, ac
 	}
 	// 受理回执不附带当前版本全文。
 	if old != nil {
-		id, err := strconv.ParseInt(old.ResultRef, 10, 64)
-		if err != nil || id < 1 {
-			return nil, roles.ErrConflict
-		}
-		return &PolicyReceipt{ID: id}, nil
+		return x.policyReplay(old)
 	}
 	// 无受理记录且允许执行才进入写路径。
 	return x.writePolicy(s, q, req)
@@ -134,6 +130,8 @@ func (x *workSession) policyRequest(s perstore.PolicySession, q PolicyCommand, a
 func (x *workSession) writePolicy(s perstore.PolicySession, q PolicyCommand, req flow.Request) (*PolicyReceipt, error) {
 	var v *ent.HcmPerPolicy
 	var err error
+	out := &PolicyReceipt{}
+	s.Qualify = x.policyQualification(out)
 	if q.Draft != nil {
 		v, err = s.Draft(x.ctx, x.Tx, *q.Draft)
 	} else {
@@ -142,11 +140,12 @@ func (x *workSession) writePolicy(s perstore.PolicySession, q PolicyCommand, req
 	if err != nil {
 		return nil, err
 	}
-	// 只把原号、版本和受理摘要纳入审计。
+	// 只把原号、版本、受理摘要和非敏感提示纳入审计。
 	cmd, err := x.record(req, fmt.Sprint(v.ID), "COMPLETED")
 	if err != nil {
 		return nil, err
 	}
-	_, err = x.log(cmd, req.ObjectKey, workLog{After: v.Version, ReasonDigest: v.Digest})
-	return &PolicyReceipt{ID: v.ID}, err
+	out.ID = v.ID
+	_, err = x.log(cmd, req.ObjectKey, workLog{After: v.Version, ReasonDigest: v.Digest, Receipt: out.Warnings})
+	return out, err
 }

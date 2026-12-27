@@ -16,19 +16,11 @@ import (
 // matchesDocket 双重核对当前修订关联。接手只能改新稿责任人，不能改写已送审的原始身份。
 func (t *approvalTicket) matchesDocket(d *ent.HcmPerDocket) bool {
 	c, r := t.record, t.row
-	if d == nil || c == nil || r == nil || c.BusinessCode != "PER" || d.ID <= 0 || d.RootCaseID <= 0 || d.Version <= 0 {
+	if d == nil || !docketRevisionMatches(d, c, r) || d.ID <= 0 || d.RootCaseID <= 0 || d.Version <= 0 {
 		return false
 	}
-	if c.ID != r.CaseID || c.CurrentNo != r.RevisionNo || d.RevisionID != r.ID || d.CaseID != c.ID ||
-		d.TenantID != r.TenantID || c.TenantID != r.TenantID || d.BookID != r.BookID || c.BookID != r.BookID {
-		return false
-	}
-	// 门店来自原单，不从申请参数取。未建档时允许登记键，没有正式人员编号。
-	if !docketKind(r.FormKey, d.Kind) || d.CompanyKey != c.CompanyKey || d.OrgID <= 0 || fmt.Sprint(d.OrgID) != t.body.Store ||
-		d.SubjectKey == "" || d.SubjectKey != strings.TrimSpace(d.SubjectKey) || d.OwnerEpoch <= 0 || d.FillEpoch <= 0 || d.MatchEpoch <= 0 {
-		return false
-	}
-	if (d.RootCaseID == c.ID) != (d.ParentRevisionID == nil) {
+	// 只有原单和改动单的前序关系匹配时，才重验经办身份。
+	if !t.matchesDocketScope(d) || (d.RootCaseID == c.ID) != (d.ParentRevisionID == nil) {
 		return false
 	}
 	if d.OwnerEpoch > 1 {
@@ -36,6 +28,12 @@ func (t *approvalTicket) matchesDocket(d *ent.HcmPerDocket) bool {
 		return t.owners != nil && d.ID == t.owners.docket.ID && t.owners.forRevision(r) == t.Value.Owner && t.Value.Owner.BindingID > 0
 	}
 	return r.ApprovalState != "DRAFT" || d.OwnerBindingID == r.OwnerBindingID && d.OwnerMember == r.OwnerMemberID
+}
+
+// matchesDocketScope 取原单公司、门店和各项办理代次，未建档时允许登记键代替正式人员编号。
+func (t *approvalTicket) matchesDocketScope(d *ent.HcmPerDocket) bool {
+	return docketKind(t.row.FormKey, d.Kind) && d.CompanyKey == t.record.CompanyKey && d.OrgID > 0 && fmt.Sprint(d.OrgID) == t.body.Store &&
+		d.SubjectKey != "" && d.SubjectKey == strings.TrimSpace(d.SubjectKey) && d.OwnerEpoch > 0 && d.FillEpoch > 0 && d.MatchEpoch > 0
 }
 
 // docketKind 已登记的异动允许统一 MOVE 类别，仍由原修订区分异动、调动和支援步骤。
@@ -83,16 +81,29 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	return nil
 }
 
-// docketVersions 调动、支援须同一次查询中复核两侧公司与门店，不按当前选中账套替代。
-func (t *approvalTicket) docketVersions(d *ent.HcmPerDocket) (*docketSnapshot, error) {
+// docketCompanies 送审、接手和执行都按批准来源核对登记，不能以重复本店代替空的另一门店。
+func (t *approvalTicket) docketCompanies(d *ent.HcmPerDocket) ([]string, error) {
 	companies := []string{d.CompanyKey}
-	if p := t.body.Term; p != nil && p.Target != nil {
-		if d.OtherOrgID == nil || fmt.Sprint(*d.OtherOrgID) != p.Target.Store {
+	p := t.body.Term
+	if p != nil && p.Target != nil && (p.Store != t.body.Store || p.Company != d.CompanyKey) {
+		return nil, ErrConflict
+	}
+	if dest := p.OtherSide(); dest != nil {
+		if d.OtherOrgID == nil || fmt.Sprint(*d.OtherOrgID) != dest.Store {
 			return nil, ErrConflict
 		}
-		companies = append(companies, p.Target.Company)
+		companies = append(companies, dest.Company)
 	} else if d.OtherOrgID != nil {
 		return nil, ErrConflict
+	}
+	return companies, nil
+}
+
+// docketVersions 调动、支援须同一次查询中复核两侧公司与门店，不按当前选中账套替代。
+func (t *approvalTicket) docketVersions(d *ent.HcmPerDocket) (*docketSnapshot, error) {
+	companies, err := t.docketCompanies(d)
+	if err != nil {
+		return nil, err
 	}
 	// 一笔读取覆盖全部已获授权的目标公司。
 	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, companies)

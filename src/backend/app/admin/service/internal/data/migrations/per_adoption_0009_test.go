@@ -13,7 +13,7 @@ func TestPER0009PolicyAdoption(t *testing.T) {
 	// 同一插入改用核准后继应成功，排除外键或旧数据本身无效。
 	const counter = `INSERT INTO hcm_per_counter(tenant_id,id,series_key,next_value,policy_id)
  VALUES($1,$2,$3,$4,$5)`
-	t.Run("新增计数器", func(t *testing.T) { expectPER0009(t, db, counter, "23514", 1, 99, "other", 1, 3) })
+	t.Run("新增计数器", func(t *testing.T) { policyCheck9{t, db}.expectState(counter, "23514", 1, 99, "other", 1, 3) })
 	checkOK(t, execPER0004(t, db, counter, 1, 100, "accepted", 1, 4))
 	rejectPolicyLinks9(t, db)
 	// 既有 LEGACY 引用正常推进，改用新核准版本后不能转回旧版。
@@ -72,7 +72,7 @@ func rejectPolicyLinks9(t *testing.T, db *sql.DB) {
 	}
 	// 每个子例独立断言，避免第一个失败掩盖其他引用入口。
 	for name, query := range cases {
-		t.Run(name, func(t *testing.T) { expectPER0009(t, db, query, "23514", 3) })
+		t.Run(name, func(t *testing.T) { policyCheck9{t, db}.expectState(query, "23514", 3) })
 	}
 }
 
@@ -81,10 +81,10 @@ func rejectInactivePolicy9(t *testing.T, db *sql.DB) {
 	t.Helper()
 	const update = `UPDATE hcm_per_counter SET policy_id=$1 WHERE id=$2`
 	insertPER0009(t, db, perPolicy0009{id: 5, key: "later", from: "2028-04-01", state: "REQUESTED"})
-	expectPER0009(t, db, update, "23514", 5, 100)
+	policyCheck9{t, db}.expectState(update, "23514", 5, 100)
 	checkOK(t, execPER0004(t, db, perConfirm0009, "DECLINED", 2, "2028-03-20", 1, 5, "REQUESTED"))
-	expectPER0009(t, db, update, "23514", 5, 100)
-	expectPER0009(t, db, update, "23514", 81, 100)
+	policyCheck9{t, db}.expectState(update, "23514", 5, 100)
+	policyCheck9{t, db}.expectState(update, "23514", 81, 100)
 	requireRollbackRows9(t, db, `SELECT count(*)=1 FROM hcm_per_counter WHERE id=$1 AND policy_id=$2`, 100, 4)
 }
 
@@ -99,9 +99,9 @@ func TestPER0009PolicyRace(t *testing.T) {
 	tx := seatTx9(t, db)
 	seatWrite9(t, tx, per0006CapacityWrite, 81, 1, "C1", 11, "P11", "Q1", 3, 3, "2028-03-01", nil)
 	const conflict = `SELECT id FROM hcm_per_policy WHERE tenant_id=$1 AND id=$2 FOR NO KEY UPDATE NOWAIT`
-	expectPER0009(t, db, conflict, "55P03", 1, 3)
+	policyCheck9{t, db}.expectState(conflict, "55P03", 1, 3)
 	checkOK(t, tx.Commit())
-	expectPER0009(t, db, perVoid0009, "23514", "VOIDED", "2028-03-02", 1, 3)
+	policyCheck9{t, db}.expectState(perVoid0009, "23514", "VOIDED", "2028-03-02", 1, 3)
 }
 
 // TestPER0009AdoptionRestore 模拟恢复时先装载旧引用再启用触发器，目录相同仍须隔离。

@@ -72,15 +72,25 @@ func (t *approvalTicket) approvalRoute(step int32) flow.Resolution {
 	n := t.fixed.rule.Nodes[step-1]
 	base := flow.Resolution{TenantID: t.Actor.TenantID, BookID: t.Actor.BookID, BusinessCode: "PER", ScopeKey: t.body.Object,
 		NodeCode: n.Code, OwnerKey: t.body.Owner, SubmitterKey: t.body.Owner, At: t.Now}
-	in := flowroute.Input{Base: base, Node: n, Delegations: t.delegates}
-	if n.Mode == "MANAGER" {
-		in.Managers = t.approvalManagers()
-	}
+	in := t.nodeRoute(base, n)
 	// 每一候选人都使用自己的完整授权。
 	for _, m := range t.team.Members {
 		in.Members = append(in.Members, flowroute.Member{Actor: workActor(m), RoleIDs: m.Roles, Allowed: t.permit(m, n.Action, n.Code, "PENDING")})
 	}
 	return t.checkRoute(in)
+}
+
+// nodeRoute 接收委托和主管均严格取目标门店，其他动作按原店核验。
+func (t *approvalTicket) nodeRoute(base flow.Resolution, n flow.Node) flowroute.Input {
+	store := t.body.Store
+	if n.Action == "receive" && t.crossStore() {
+		base.ScopeKey, store = t.body.Term.Target.Object, t.body.Term.Target.Store
+	}
+	in := flowroute.Input{Base: base, Node: n, Delegations: t.delegates}
+	if n.Mode == "MANAGER" {
+		in.Managers = t.storeManagers(store)
+	}
+	return in
 }
 
 // checkRoute 过滤别名冲突和不再有效的授权。
@@ -104,12 +114,18 @@ func (t *approvalTicket) checkRoute(in flowroute.Input) flow.Resolution {
 
 // approvalManagers 在组织历史中复查门店原始稳定编号，未同步的门店不推断人选。
 func (t *approvalTicket) approvalManagers() []string {
-	id, err := strconv.ParseUint(t.body.Store, 10, 32)
-	if err != nil || id == 0 || strconv.FormatUint(id, 10) != t.body.Store || t.history.root == 0 {
+	return t.storeManagers(t.body.Store)
+}
+
+// storeManagers 接收按目标店取负责人，其他步骤仍按原店取。范围修改不影响其他节点。
+func (t *approvalTicket) storeManagers(store string) []string {
+	id, err := strconv.ParseUint(store, 10, 32)
+	if err != nil || id == 0 || strconv.FormatUint(id, 10) != store || t.history.root == 0 {
 		return nil
 	}
-	t.Scope = uint32(id)
-	return t.managers()
+	local := *t.ticket
+	local.Scope = uint32(id)
+	return local.managers()
 }
 
 // currentCandidate 保留待办实际绑定的委托凭据，不能只比对人员名。

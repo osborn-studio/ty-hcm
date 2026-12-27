@@ -31,6 +31,7 @@ func TestPER0018TermLookup(t *testing.T) {
 	old := historicTerm18(t, a, q, "PER_TERM_CREATE")
 	cutover18(t, a.approvalEnv)
 	before := legacyCounts18(t, a.fixture)
+	// 原写接口即使请求号相同也不能重启，改走专用回执。
 	if a.reader.call(t, termPath+"create", q, 409)["reason"] != "PER_LEGACY_DISABLED" {
 		t.Fatal("旧入口重试未停用")
 	}
@@ -82,6 +83,7 @@ func (a *termEnv) assertTerm18(t *testing.T, q, row object) {
 		t.Fatal("异动原号、结果或修订错误")
 	}
 	other := maps.Clone(q)
+	// 保留原请求号，仅替换来源，核实同号异义不会命中。
 	lookup["term"] = other
 	other["sourceKey"] = "another-source"
 	a.reader.call(t, legacyLookup18, lookup, 409)
@@ -101,6 +103,7 @@ func TestPER0018TransferLookup(t *testing.T) {
 	q["requestId"], q["draftCaseId"] = rand.Text(), draft["caseId"]
 	saved := a.reader.call(t, transferPath+"create", q, 200)
 	old := historicTerm18(t, a.termEnv, q, "PER_TRANSFER_TAKE")
+	// 先保存承接前的真实受理，再重启验证原提交与后继修订隔离。
 	cutover18(t, a.approvalEnv)
 	lookup := object{"operation": "CreatePersonnelTransfer", "transfer": q}
 	a.checker.call(t, legacyLookup18, lookup, 403)
@@ -136,6 +139,7 @@ func TestPER0018DraftRuleLookup(t *testing.T) {
 	cutover18(t, a)
 	before := legacyCounts18(t, a.fixture)
 	lookup := object{"operation": "CreatePersonnelDraft", "draft": create}
+	// 原回执只能证明受理结果，无权据此读取草稿正文。
 	out := a.reader.call(t, legacyLookup18, lookup, 200)
 	if out["revisionId"] != draft["revisionId"] || out["data"] != nil {
 		t.Fatal("草稿回查越界")

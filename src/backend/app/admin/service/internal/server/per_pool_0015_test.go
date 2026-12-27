@@ -61,10 +61,7 @@ func docket0015(t *testing.T, a *approvalEnv, form, subject string) *ent.HcmPerD
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	r := db.HcmRevision.Query().Where(hcmrevision.FormKey(form), hcmrevision.ApprovalState("DRAFT")).OnlyX(ctx)
-	stage := "SUBMIT"
-	if form == "entry" {
-		stage = "VERIFY"
-	}
+	stage := docketStage15(form)
 	f := issueInput(t, a, r)
 	f.subject = subject
 	var d *ent.HcmPerDocket
@@ -144,4 +141,12 @@ func TestPER0015EntryRequiresOriginal(t *testing.T) {
 	if db.HcmTask.Query().CountX(ctx) != 0 || db.HcmPerClaim.Query().CountX(ctx) != 0 || db.HcmPerSeat.Query().CountX(ctx) != 0 {
 		t.Fatal("缺少原件资格时生成了待办、来源或预留")
 	}
+}
+
+// docketStage15 入职从核验步骤登记，其他表单从待提交步骤登记。
+func docketStage15(form string) string {
+	if form == "entry" {
+		return "VERIFY"
+	}
+	return "SUBMIT"
 }

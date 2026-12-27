@@ -188,8 +188,8 @@ func (prior policyVersion) handover(next policyVersion, review policyReview) (po
 	case prior.period.Until == "":
 		// 开放前版只收口一次，首个失效日正好是后版起日。
 		prior.period.Until, prior.closedBy = from, next.ref.id
-	case prior.period.Until != from:
-		// 有限期必须原本相接，禁止延长填空或缩短消除重叠。
+	default:
+		// 正式发布只允许收短开放前版，即使有限旧版恰好相接也不能续版。
 		return policyVersion{}, roles.ErrConflict
 	}
 	return prior, nil
