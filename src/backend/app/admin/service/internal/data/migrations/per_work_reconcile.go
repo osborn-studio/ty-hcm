@@ -159,7 +159,13 @@ const workDailyGaps8 = `SELECT
  (SELECT count(*) FROM hcm_per_handoff h
   WHERE h.tenant_id=$1 AND h.format_code='PER_DAY' AND h.state='CONFIRMED' AND NOT EXISTS (
    SELECT 1 FROM hcm_per_delivery d WHERE d.tenant_id=h.tenant_id AND d.book_id=h.book_id AND d.followup_id=h.followup_id
-    AND d.kind='HANDOFF' AND d.state='SUCCESS' AND d.receipt_key=h.receipt_ref))
+    AND d.kind='HANDOFF' AND d.state='SUCCESS' AND d.instruction_key=h.instruction_key AND d.revision_id=h.revision_id
+    AND btrim(d.target_ref)<>'' AND btrim(d.receipt_key)<>'' AND btrim(d.receipt_ref)<>'' AND d.receipt_ref=h.receipt_ref
+    -- 若有原始登记，目标必须一致。逐项目标和编号组合只能命中本次投递。
+    AND NOT EXISTS (SELECT FROM hcm_per_evidence e WHERE e.tenant_id=d.tenant_id AND e.followup_id=d.followup_id
+     AND e.proof_kind='REGISTER' AND (e.book_id,e.revision_id,e.basis->>'target') IS DISTINCT FROM (d.book_id,d.revision_id,d.target_ref))
+    AND NOT EXISTS (SELECT FROM hcm_per_delivery r WHERE r.tenant_id=d.tenant_id AND r.target_ref=d.target_ref
+     AND r.receipt_key=d.receipt_key AND r.id<>d.id)))
  +(SELECT count(*) FROM hcm_per_followup f
    CROSS JOIN LATERAL generate_series(f.from_day::timestamp,(f.until_day-1)::timestamp,interval '1 day') AS gap(missing)
    WHERE f.tenant_id=$1 AND f.routing='WORK' AND f.employment_id IS NOT NULL
