@@ -4,21 +4,14 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"testing"
-	"time"
 
-	"go-wind-admin/app/admin/service/internal/cleanup"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
-	g "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	seat "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
-	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // laborCatalog0037 本人核验、审批核看与到岗按三项独立许可办理。
@@ -28,60 +21,7 @@ func laborCatalog0037(items []object) []object {
 	return append(rows, exec[len(exec)-2:]...)
 }
 
-// laborDraft0037 占用批准件中没有单位，独立发单审批才决定是否免占。
-func (a *approvalEnv) laborDraft0037(t *testing.T, day string) object {
-	t.Helper()
-	q := draftCreate()
-	q["updateMask"] = "staffNo,arrivalDate,employerKey,relation,worksiteKey,positionKey,payGroup,quotaKey,occupancyKey"
-	q["data"] = object{"staffNo": "0007", "arrivalDate": day, "employerKey": "co1", "relation": "LABOR", "worksiteKey": "S1", "positionKey": "post1", "payGroup": "pay1", "quotaKey": "quota1", "occupancyKey": "occ1"}
-	saved := a.reader.call(t, draftPath+"create", q, 200)
-	a.policy(t, "APPROVAL", "occ1", object{"bookId": fmt.Sprint(a.book.ID), "company": "co1", "store": a.store, "sourceKey": "row-a", "sourceVersion": "1",
-		"segmentNo": saved["segmentNo"], "arrivalDate": day, "quota": "quota1", "unit": "", "share": "share1", "amount": "1", "reserve": false})
-	return a.reader.call(t, draftPath+"upload", draftFile(saved, draftImage(t)), 200)
-}
-
-// supervisor0037 上级属于另一份已核准工作，不能冒用本次登记本人。
-func (a *approvalEnv) supervisor0037(t *testing.T, day time.Time) data.IssuePosition {
-	t.Helper()
-	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	p := person0034(t, a, "prior-manager")
-	tx, err := db.Tx(ctx)
-	ensure(t, err)
-	defer cleanup.Finish(tx.Rollback)
-	job := tx.HcmPerEmployment.Create().SetTenantID(1).SetOriginBookID(1).SetRevisionID(p.RevisionID).SetPersonID(p.ID).SetEmploymentNo("prior").
-		SetEmployerKey("co1").SetRelationKind("full").SetRelationProof("employment").SetLastEventID(1).SetValidFrom(day).SaveX(ctx)
-	// 上级在另外一个岗位任职，不改变新申请的空缺。
-	seg := tx.HcmPerSegment.Create().SetTenantID(1).SetOriginBookID(1).SetRevisionID(p.RevisionID).SetEmploymentID(job.ID).
-		SetValidFrom(day).SetKind("PRIMARY").SetSegmentNo("prior").SetOrgID(4001).
-		SetWorksiteKey("S1").SetSiteZone(a.book.TimeZone).SetPositionKey("manager").SetShareKey("prior").SetFte("1").
-		SetQuotaKey("prior").SetOccupancyKey("prior").SetPayGroup("pay1").SetPayorKey("co1").SetCurrency("CNY").SetProofRef("approved").SaveX(ctx)
-	ensure(t, tx.Commit())
-	return data.IssuePosition{Tenant: 1, Book: a.book.ID, Store: 4001, Post: db.HcmPerPostVersion.Query().OnlyIDX(ctx), Segments: []int64{seg.ID}}
-}
-
 const reason0037 = "已核准的合成劳务免占说明"
-
-// issueLabor0037 真实发单时尚未登记永久人员，不能提前把说明记在上级名下。
-func (a *approvalEnv) issueLabor0037(t *testing.T, day time.Time, draft object) *intake0035 {
-	t.Helper()
-	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	rev := db.HcmRevision.Query().OnlyX(ctx)
-	series0037(t, a, rev, "co1")
-	rule := post0032(t, db, 4001, day)
-	limit0032(db, rule, 4001, day).SetLimitCount(0).ExecX(ctx)
-	f := issueInput(t, a, rev)
-	pos := a.supervisor0037(t, day)
-	pos.Subject = f.subject
-	terms := per.IssueTerms{PayGroup: "pay1", Currency: "CNY", Unit: "元/月", NoTrial: true, Capacity: "EXEMPT", Reason: reason0037}
-	terms.Arrangement = per.EntryArrangement{Company: "co1", Store: "4001", Position: "post1", Relation: "LABOR", Start: day.Format(time.DateOnly), Supervisor: "prior-manager", PayAmount: "7000"}
-	// 密钥在发单、核实、审批和执行期间使用同一企业版本。
-	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "OFFER", "EXEMPT_REASON")
-	ensure(t, f.issueOffer0034(ctx, data.ManualOffer{Store: data.SecretRepo{DB: db, Keys: keys}, Position: pos, Terms: terms}))
-	db.HcmPerRegistration.Update().Where(g.CaseID(rev.CaseID)).SetVerifiedRef("confirmed-person").AddVersion(1).ExecX(ctx)
-	v := a.openIntake0035(t, draft)
-	v.store.Keys = keys
-	return v
-}
 
 // TestPER0037LaborExemption 零编制下正式免占发单仍须留号、核验、审批并亲验。
 func TestPER0037LaborExemption(t *testing.T) {
