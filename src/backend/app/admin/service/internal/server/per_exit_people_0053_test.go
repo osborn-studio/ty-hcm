@@ -13,6 +13,7 @@ import (
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -34,6 +35,9 @@ func TestPER0053NewOwnerRace(t *testing.T) {
 	pair.reader, pair.checker = a.officer, a.officer
 	pair.compete(t, pendingAction(t, a.officer, entryAction(a.ready, "CONFIRM_EXIT")), pendingAction(t, a.officer, entryAction(a.ready, "CONFIRM_EXIT")))
 	a.onceAgain53(t, cut)
+	if db.HcmPerExitCurrent.Query().CountX(ctx) != 2 {
+		t.Fatal("再次确认产生了额外安排")
+	}
 }
 
 // changeOwner53 实际恢复前后回读原离职和更正凭据。
@@ -81,7 +85,7 @@ func (a *closing0017) expirePrevious53(t *testing.T, cut *ent.HcmPerExitCurrent)
 // onceAgain53 再确认只退本次增量，不重发原交接和停权。
 func (a *closing0017) onceAgain53(t *testing.T, cut *ent.HcmPerExitCurrent) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	if db.HcmPerExitCurrent.Query().CountX(ctx) != 2 || db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerSeat.Query().Where(s.State("RELEASED")).CountX(ctx) != 2 || db.HcmPerHandoff.Query().CountX(ctx) != 7 || !db.HcmPerEmployment.Query().OnlyX(ctx).ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1)) {
+	if db.HcmPerExitCurrent.Query().Where(c.State("CONFIRMED")).CountX(ctx) != 2 || db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerSeat.Query().Where(s.State("RELEASED")).CountX(ctx) != 2 || db.HcmPerHandoff.Query().CountX(ctx) != 7 || !db.HcmPerEmployment.Query().OnlyX(ctx).ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1)) {
 		t.Fatal("再次确认重复停权、释放、交接或提前截止")
 	}
 }
@@ -107,6 +111,7 @@ func TestPER0052RestoredOrder(t *testing.T) {
 	}
 	a.roster52(t, next, 1)
 	a.roster52(t, next.AddDate(0, 0, 1), 0)
+	a.replaceChanged53(t, next)
 }
 
 // returnThenApply53 退回时检查旧安排仍覆盖新截止，重新申请后才改动。
@@ -128,4 +133,48 @@ func (a *closing0017) returnThenApply53(t *testing.T, cut *ent.HcmPerExitCurrent
 	q["exitChange"] = object{"lastDay": next.Format(time.DateOnly)}
 	again := approvalConfirm(t, a.reader, q)
 	approvalConfirm(t, a.checker, approvalAction(again, "APPROVE"))
+}
+
+// replaceChanged53 乙仍永久失权时，丁只能接手刚获批的新截止，不能回到原来的离职日。
+func (a *closing0017) replaceChanged53(t *testing.T, next time.Time) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	other := independentOfficer0054(t, a)
+	owner := db.HcmPersonBinding.Query().Where(b.PersonKey("m4")).OnlyX(ctx)
+	perDirect(t, a.fixture, owner.UserID, "exit")
+	perDirect(t, a.fixture, owner.UserID, "exit_replace")
+	perDirect(t, a.fixture, a.account, "verify_exit_replacement")
+	perDirect(t, a.fixture, a.account, "confirm_exit")
+	a.extendWindow52(t)
+	// 独立核实、替代审批和再次确认均只认新日期。
+	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
+	sent := approvalConfirm(t, other, entryAction(a.ready, "EXIT_REPLACE"))
+	a.reader.call(t, approvalPath+"preview", a.change52("RESCHEDULE_EXIT"), 409)
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	active := db.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(ctx)
+	if !active.LastDay.Equal(next) || active.SubmitBindingID != owner.ID {
+		t.Fatal("替代未接续新安排")
+	}
+	a.confirmChanged53(t, active, ready)
+}
+
+// confirmChanged53 恢复后的第一次截止被改期取消，另两次实际停权均只成功一次。
+func (a *closing0017) confirmChanged53(t *testing.T, active *ent.HcmPerExitCurrent, ready object) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	a.nextCut0054(t, active)
+	a.checker.call(t, approvalPath+"preview", entryAction(a.ready, "CONFIRM_EXIT"), 409)
+	q := entryAction(ready, "CONFIRM_EXIT")
+	approvalConfirm(t, a.checker, q)
+	a.checker.call(t, approvalPath+"change", q, 200)
+	a.onceAgain53(t, active)
+	prior := db.HcmPerExitCurrent.Query().Where(c.State("REPLACED")).OnlyX(ctx)
+	if db.HcmPerExitCurrent.Query().CountX(ctx) != 3 || prior.ClosedAt == nil || prior.CutoffEpoch != active.CutoffEpoch || *prior.CutKey != *active.CutKey {
+		t.Fatal("替代未按同代截止封存上一责任人")
+	}
+	// 生效两次，废弃一次。同一键重试不增发交接、跟进或停权。
+	cuts := db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"))
+	if cuts.Clone().CountX(ctx) != 3 || cuts.Where(d.State("CANCELLED")).CountX(ctx) != 1 || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) {
+		t.Fatal("废弃投递未保留或重复交接")
+	}
 }
