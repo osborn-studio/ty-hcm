@@ -169,9 +169,9 @@ func (v *exitReview) reviewSeats(span orgfacts.Period) error {
 	}
 	// 预览期不写预占，落地时使用更正修订追加同一段的差额。
 	n := per.SeatNeed{Job: p.SegmentNo, Quota: p.QuotaKey, Kind: p.Kind, Period: span, FTE: p.Fte}
-	x.Seats.Document = v.seatDocument()
+	x.Seats.Document, x.Seats.Primary = v.seatDocument(), p
 	x.Seats.Job = data.SeatJob{Need: n, Company: v.job.EmployerKey, OrgID: p.OrgID, Position: p.PositionKey, Share: p.ShareKey, Occupancy: p.OccupancyKey}
-	return x.Seats.Review(v.ctx, v.Tx)
+	return seatError(x.Seats.Review(v.ctx, v.Tx))
 }
 
 // reviewSignatures 只有回到待确认才要求双方同时具备离职资格。
