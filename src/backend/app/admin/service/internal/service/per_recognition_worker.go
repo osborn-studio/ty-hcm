@@ -59,7 +59,7 @@ func (w *RecognitionWorker) collect(ctx context.Context, at time.Time) ([]per.Ph
 	defer w.mu.Unlock()
 	for range recognitionScanPages {
 		from := w.cursor
-		jobs, next, err := data.ScanRecognitionJobs(ctx, w.DB, at, w.Config.version(), from, recognitionDocketPage)
+		jobs, next, err := data.ScanRecognitionJobs(ctx, w.DB, data.RecognitionScan{At: at, Engine: w.Config.version(), After: from, Dockets: recognitionDocketPage})
 		if err != nil {
 			return nil, from, err
 		}
@@ -78,36 +78,56 @@ func (w *RecognitionWorker) restoreCursor(from int64) {
 	w.cursor = from
 }
 
+// recognitionPool 是一次轮次的固定并发执行器及结果计数。
+type recognitionPool struct {
+	worker *RecognitionWorker    // 任务执行者
+	ctx    context.Context       // 本轮限时上下文
+	queue  chan per.PhotoRequest // 待执行任务
+	done   atomic.Int64          // 成功返回数量
+	wg     sync.WaitGroup        // 工作协程集合
+}
+
 // dispatch 用固定数量工作协程消费任务，实际并发不超过配置上限。
 func (w *RecognitionWorker) dispatch(ctx context.Context, jobs []per.PhotoRequest) int {
+	// 未配置并发上限时仍只启动一个工作协程。
 	slots := max(1, w.Config.Slots)
 	if slots > len(jobs) {
 		slots = len(jobs)
 	}
-	queue := make(chan per.PhotoRequest)
-	var wg sync.WaitGroup
-	var done atomic.Int64
-	// 固定数量工作协程共享同一队列，保证同时识别不超限。
+	pool := &recognitionPool{worker: w, ctx: ctx, queue: make(chan per.PhotoRequest)}
+	pool.start(slots)
+	pool.feed(jobs)
+	close(pool.queue)
+	pool.wg.Wait()
+	return int(pool.done.Load())
+}
+
+// start 启动固定数量工作协程，共享同一任务队列。
+func (p *recognitionPool) start(slots int) {
 	for range slots {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for job := range queue {
-				if w.runJob(ctx, job) == nil {
-					done.Add(1)
-				}
-			}
-		}()
+		p.wg.Add(1)
+		go p.work()
 	}
-	for _, job := range jobs {
-		if ctx.Err() != nil {
-			break
+}
+
+// work 逐个消费队列任务，失败不中断其他任务。
+func (p *recognitionPool) work() {
+	defer p.wg.Done()
+	for job := range p.queue {
+		if p.worker.runJob(p.ctx, job) == nil {
+			p.done.Add(1)
 		}
-		queue <- job
 	}
-	close(queue)
-	wg.Wait()
-	return int(done.Load())
+}
+
+// feed 顺序投递任务，上下文到期后不再投递新任务。
+func (p *recognitionPool) feed(jobs []per.PhotoRequest) {
+	for _, job := range jobs {
+		if p.ctx.Err() != nil {
+			return
+		}
+		p.queue <- job
+	}
 }
 
 // runJob 只通过既有识别服务执行本机读取和回写，异常不外露敏感内容。
