@@ -134,7 +134,14 @@ def values(field, items):
         return [re.sub(r"[./]", "-", m.group()) for s in words
                 if (m := re.search(r"(?:长期|[0-9]{4}[./-][0-9]{2}[./-][0-9]{2})$", s))]
     if field == "T":
-        return ["居民身份证" for s in words if "身份证" in s]
+        # 只认完整证名或明确标注的人像面，不能从其他证件的说明文字中截取类型。
+        titles = [s for s in words if "身份证" in s]
+        if len(titles) != 1 or "临时" in titles[0]:
+            return []
+        title = titles[0]
+        if title in ("中华人民共和国居民身份证", "居民身份证", "身份证") or re.search(r"身份证\W?人像面$", title):
+            return ["居民身份证"]
+        return []
     pattern = {"I": r"[0-9]{17}[0-9Xx]", "C": r"[0-9]{12,19}", "B": r"[一-鿿]{2,30}银行"}
     return [s for s in words if re.fullmatch(pattern[field], s)]
 

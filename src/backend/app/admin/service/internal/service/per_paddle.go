@@ -15,7 +15,7 @@ type paddleReader struct {
 
 // PaddleOCR 模型、字典、推理库与后处理改变时必须一并更新此版本。
 func PaddleOCR(dir string, enabled bool) LocalRecognition {
-	return LocalRecognition{Enabled: enabled, Reader: paddleReader{dir}, Version: "PP-OCRv5-mobile.e6f4fa85.ed152b8b.ort1.23.2.v1", Timeout: perocr.Timeout}
+	return LocalRecognition{Enabled: enabled, Reader: paddleReader{dir}, Version: "PP-OCRv5-mobile.e6f4fa85.ed152b8b.ort1.23.2.v2", Timeout: perocr.Timeout}
 }
 
 // recognizeLocal 不向识别进程传入员工填写内容。
