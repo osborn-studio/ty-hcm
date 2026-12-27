@@ -12,6 +12,7 @@ import (
 	root "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -112,16 +113,31 @@ func currentDocket(ctx context.Context, tx *ent.Tx, a *ent.HcmPerEntryAccess) (*
 	if err != nil {
 		return nil, err
 	}
-	if revision.SubjectKey == nil {
+	// 发单时手工草稿的修订主体是核准门店，本人只从该原单的已核登记取得。
+	g, err := tx.HcmPerRegistration.Query().Where(reg.ID(a.RegistrationID), reg.TenantID(a.TenantID), reg.IssueBookID(a.BookID),
+		reg.CaseID(c.ID), reg.CompanyKey(c.CompanyKey), reg.State("VERIFIED"), reg.VerifiedRefNotNil(), reg.AliasIDIsNil()).ForUpdate().Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return registeredDocket(ctx, tx, revision, g)
+}
+
+// registeredDocket 手工来源按原核准门店比对，直接发起按员工核对，两种方式均要求办理人指向同一登记。
+func registeredDocket(ctx context.Context, tx *ent.Tx, revision *ent.HcmRevision, g *ent.HcmPerRegistration) (*ent.HcmPerDocket, error) {
+	row, err := tx.HcmPerDocket.Query().Where(d.TenantID(g.TenantID), d.BookID(g.IssueBookID), d.CaseID(revision.CaseID), d.RevisionID(revision.ID),
+		d.Kind("ENTRY"), d.CompanyKey(*g.CompanyKey), d.SubjectKey(g.SubjectKey)).ForUpdate().Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	issue := EntryIssue{Store: uint32(row.OrgID), Registration: EntryRegistration{Subject: g.SubjectKey}}
+	if row.OrgID <= 0 || row.OrgID != int64(issue.Store) || !issue.subjectMatches(revision) {
 		return nil, roles.ErrConflict
 	}
 	// 审批中和已批准稿即使仍残留填写标志，也不开放修改。
-	row, err := tx.HcmPerDocket.Query().Where(d.TenantID(a.TenantID), d.BookID(a.BookID), d.CaseID(c.ID), d.RevisionID(revision.ID),
-		d.Kind("ENTRY"), d.CompanyKey(c.CompanyKey), d.SubjectKey(*revision.SubjectKey)).ForUpdate().Only(ctx)
-	if err == nil && revision.ApprovalState != "DRAFT" && (row.Stage == "FILL" || row.Stage == "SUPPLEMENT") {
+	if revision.ApprovalState != "DRAFT" && (row.Stage == "FILL" || row.Stage == "SUPPLEMENT") {
 		return nil, roles.ErrConflict
 	}
-	return row, err
+	return row, nil
 }
 
 // decodeForm 拒绝不认识的持久字段，避免保存时静默丢弃其他证据。
