@@ -28,7 +28,7 @@ func selectableBook(t *testing.T, f *fixture) *fixture {
 	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, rs), Authority: adminchange.New(rs)}
 	svc := service.NewPlatform(auth, rs, accounts.New(rs, auth), m)
 	f.views = &views0015{}
-	svc.ApprovalViews = f.views
+	svc.ApprovalViews, svc.Database = f.views, db
 	f.platform = svc
 	f.http = server.NewHTTP(svc)
 	return f

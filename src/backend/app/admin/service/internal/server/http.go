@@ -58,6 +58,8 @@ func newHTTP(svc *service.Platform, filters ...http.FilterFunc) *http.Server {
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
 	registerPersonnel(s, svc)
+	// 本人表单入口按设计 15.4 单独注册，不进入免登录名单也不走普通选账。
+	admin.RegisterPersonnelSelfHTTPServer(s, svc)
 	return s
 }
 

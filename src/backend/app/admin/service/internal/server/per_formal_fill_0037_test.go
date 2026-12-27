@@ -50,47 +50,6 @@ func (v *intake0035) login0037(t *testing.T, use data.ActivationUse, password st
 	return v.loginKnown0037(t, use.Verified.User, password)
 }
 
-// save0037 锁内按本人表单实际可写项密封，姓名与证件号写入正式用途。
-func (v *intake0035) save0037(t *testing.T, s identity.EntryScope, a formalApplicant0037) data.EntryMaterials {
-	t.Helper()
-	ctx := v.ctx
-	v.store.Session = roles.Actor{TenantID: s.Tenant, UserID: s.User, MembershipID: s.Member, BookID: s.Book, Epoch: s.Epoch}
-	if a.Existing != 0 {
-		return v.reuse0037(t, s)
-	}
-	d := v.d
-	w := data.SelfWrite{Session: s, Target: data.FormTarget{Case: s.Case, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}, Store: v.store}
-	m := data.EntryMaterials{Store: v.store, Write: w, Command: v.command(t, "PER_SELF_SAVE").ID}
-	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error { return m.Save(ctx, tx, a.details0037()) }).Err
-	ensure(t, err)
-	v.d = v.db.Client.HcmPerDocket.GetX(ctx, d.ID)
-	m.Write.Target.Version = v.d.Version
-	return m
-}
-
-// photo0037 本人按用途逐件声明、分块并合件，送审不依赖旧 file 记录。
-func (v *intake0035) photo0037(t *testing.T, m *data.EntryMaterials, kind string) {
-	t.Helper()
-	b := draftImage(t)
-	m.Command = v.command(t, "PER_ASSET").ID
-	s := m.Write.Session
-	p := data.UploadPlan{Tenant: int64(s.Tenant), Book: s.Book, Case: s.Case, Member: int64(s.Member), Binding: s.Binding, Actor: v.d.SubjectKey, Command: m.Command,
-		Target: m.UploadTarget(), Category: kind, Sequence: 1, Edition: 1, Extension: "png", Size: int64(len(b)), Digest: fmt.Sprintf("%x", sha256.Sum256(b))}
-	t.Log("开始上传", kind)
-	u := m.Upload()
-	_, err := u.Begin(v.ctx, p)
-	ensure(t, err)
-	v.uploadParts0037(t, u, p, b)
-	// 已上传的全部块须核过同一版声明。
-	_, err = m.Attach(v.ctx, p, kind)
-	ensure(t, err)
-	v.d = v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID)
-	m.Write.Target.Version = v.d.Version
-	if kind == "ID_BOTH" {
-		v.body = b
-	}
-}
-
 // uploadParts0037 分块摘要逐块计算，不能把整件作为超长单块传送。
 func (v *intake0035) uploadParts0037(t *testing.T, u data.UploadRepo, p data.UploadPlan, raw []byte) {
 	t.Helper()
@@ -102,39 +61,7 @@ func (v *intake0035) uploadParts0037(t *testing.T, u data.UploadRepo, p data.Upl
 	}
 }
 
-// sign0037 专用凭据提交时登记本人的本次声明，证据与原单切步在同一事务。
-func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
-	t.Helper()
-	ctx, w, d := v.ctx, m.Write, v.d
-	cmd := v.command(t, "PER_ENTRY_SUBMIT")
-	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error {
-		if _, err := roles.LockPersonnel(ctx, tx, m.Store.Session, roles.AccountOperation{}); err != nil {
-			return err
-		}
-		return v.declare0037(tx, w, cmd.ID)
-	}).Err
-	ensure(t, err)
-	v.d = v.db.Client.HcmPerDocket.GetX(ctx, d.ID)
-	if v.d.Stage != "VERIFY" {
-		t.Fatal("声明后尚未进入核验")
-	}
-}
-
-// declare0037 写入本次勾选的真人、修订和声明依据，不能拿他人声明充数。
-func (v *intake0035) declare0037(tx *ent.Tx, w data.SelfWrite, cmd int64) error {
-	ctx, d := v.ctx, v.d
-	w.At, w.Submit, w.Digest, w.Command = time.Now().UTC(), true, d.BasisDigest, cmd
-	proof, err := tx.HcmPerEvidence.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCommandID(cmd).
-		SetMemberID(int64(w.Session.Member)).SetBindingID(w.Session.Binding).SetActorKey(d.SubjectKey).SetEventKey("ENTRY_TRUTH").SetEdition(d.Version).
-		SetBasis([]byte(`{"truth":true}`)).SetDigest(d.BasisDigest).Save(ctx)
-	if err != nil {
-		return err
-	}
-	w.Truth = proof.ID
-	return data.SaveEntryForm(ctx, tx, w)
-}
-
-// fill0037 不修改原单阶段、本人绑定和密封资料的既有版本。
+// fill0037 本人经专用入口完成读取、暂存、上传和声明，不修改原单阶段和密封版本。
 func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	t.Helper()
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
@@ -142,17 +69,22 @@ func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	v := &intake0035{originals21: o, ctx: x.ctx}
 	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
 	s := x.session0037(t, v)
+	f := x.selfLogin0037(t, v, s)
 	t.Log("本人独立登录")
-	m := v.save0037(t, s, x.person)
+	v.selfRead0037(t, f)
+	if x.person.Existing != 0 {
+		// 共用资料只读，借暂存改写他人现版必须被拒绝。
+		f.call(t, "my-entry/save", v.selfBody0037(t, x.person.details0037()), 409)
+	} else {
+		v.selfSave0037(t, f, x.person.details0037())
+	}
 	t.Log("资料密封")
-	confirmed := m.Write.Confirm
-	m.Write.Confirm = nil
-	v.photo0037(t, &m, "ID_BOTH")
-	v.photo0037(t, &m, "BANK_CARD")
+	v.selfPhoto0037(t, f, "ID_BOTH")
+	v.selfPhoto0037(t, f, "BANK_CARD")
 	t.Log("完成原件归单")
-	// 逐项重认只随最终声明提交，上传本身不能代替本人确认。
-	m.Write.Confirm = confirmed
-	v.sign0037(t, m)
+	view := v.selfRead0037(t, f)
+	v.selfDeclare0037(t, f, view)
+	t.Log("本人声明送审")
 	v.readDraft0037(t)
 	return v
 }

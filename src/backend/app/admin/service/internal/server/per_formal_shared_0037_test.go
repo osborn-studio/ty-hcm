@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -122,30 +121,6 @@ func (x *formal0037) session0037(t *testing.T, v *intake0035) identity.EntryScop
 	}
 	x.logins[key] = newAccountInput(t, v.fixture)["password"].(string)
 	return v.activate0037(t, x.maker.User.UserID, x.logins[key])
-}
-
-// reuse0037 锁内回读现值，只允许确认姓名、证件、手机和本人卡的现版。
-func (v *intake0035) reuse0037(t *testing.T, s identity.EntryScope) data.EntryMaterials {
-	t.Helper()
-	ctx := v.ctx
-	var f data.EntryForm
-	ensure(t, roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error {
-		if _, err := roles.LockPersonnel(ctx, tx, v.store.Session, roles.AccountOperation{}); err != nil {
-			return err
-		}
-		var err error
-		f, err = data.LoadEntryForm(ctx, tx, s, time.Now().UTC())
-		return err
-	}).Err)
-	v.d = v.db.Client.HcmPerDocket.GetX(ctx, v.d.ID)
-	// 不再输入个人资料，照片按新单权限另行补交。
-	w := data.SelfWrite{Session: s, Target: f.Target, Confirm: map[string]int64{}}
-	for key := range (formalApplicant0037{}).details0037() {
-		require.False(t, f.CanEdit(key))
-		require.True(t, f.Content.SharedConfirmation(key), key)
-		w.Confirm[key] = f.Content.Fields[key].Edition
-	}
-	return data.EntryMaterials{Store: v.store, Write: w, Command: v.command(t, "PER_SELF_SAVE").ID}
 }
 
 // TestPER0037FormalShared 两家公司、同一名在职员工，两份独立雇佣，不得另发人员号或改变共用资料现值。

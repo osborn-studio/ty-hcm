@@ -4120,6 +4120,181 @@ export type hcmservicev1_EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
+// MyEntryViewQuery 只接受本人当前单据号。
+export type MyEntryViewQuery = {
+  caseId: string | undefined;
+};
+
+// MyEntryOffer 只含本人可读的用工安排。
+export type MyEntryOffer = {
+  amount: string | undefined;
+  company: string | undefined;
+  currency: string | undefined;
+  department: string | undefined;
+  employment: string | undefined;
+  noProbation: boolean | undefined;
+  position: string | undefined;
+  previousStart: string | undefined;
+  probationEnd: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+  unit: string | undefined;
+  worksite: string | undefined;
+};
+
+// MyEntryView 当前本人可见内容及后续动作。
+export type MyEntryView = {
+  actions: string[] | undefined;
+  allowed: string[] | undefined;
+  caseId: string | undefined;
+  confirm: { [key: string]: string } | undefined;
+  epoch: string | undefined;
+  message: string | undefined;
+  next: string | undefined;
+  offer: MyEntryOffer | undefined;
+  reasons: { [key: string]: string } | undefined;
+  revision: string | undefined;
+  staff: string | undefined;
+  stage: string | undefined;
+  values: { [key: string]: string } | undefined;
+  version: string | undefined;
+};
+
+// MyEntryChange 一次保存或带真实性声明的提交。
+export type MyEntryChange = {
+  action: string | undefined;
+  caseId: string | undefined;
+  confirm: { [key: string]: string } | undefined;
+  epoch: string | undefined;
+  mask: string[] | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  truth: boolean | undefined;
+  values: { [key: string]: string } | undefined;
+  version: string | undefined;
+};
+
+// MyEntryReceipt 同一请求号只返回本单已提交版本。
+export type MyEntryReceipt = {
+  caseId: string | undefined;
+  stage: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryUpload 声明、分块与合件共用同一上传意图。
+export type MyEntryUpload = {
+  caseId: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  epoch: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryUploadReply 只返回进度和合件后的原件定位。
+export type MyEntryUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
+// MyEntryAnswer 本人确认或逐项报错。
+export type MyEntryAnswer = {
+  action: string | undefined;
+  caseId: string | undefined;
+  epoch: string | undefined;
+  fields: string[] | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryAnswerReply 只返回本单版本与处理状态。
+export type MyEntryAnswerReply = {
+  caseId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
+export interface PersonnelSelf {
+  ReadMyEntry(
+    request: MyEntryViewQuery,
+  ): Promise<MyEntryView>;
+  SaveMyEntry(
+    request: MyEntryChange,
+  ): Promise<MyEntryReceipt>;
+  DeclareMyEntry(
+    request: MyEntryChange,
+  ): Promise<MyEntryReceipt>;
+  UploadMyEntryPhoto(
+    request: MyEntryUpload,
+  ): Promise<MyEntryUploadReply>;
+  AnswerMyEntry(
+    request: MyEntryAnswer,
+  ): Promise<MyEntryAnswerReply>;
+}
+
+export function createPersonnelSelfClient(
+  transport: ClientTransport,
+): PersonnelSelf {
+  return {
+    ReadMyEntry(request) {
+      const path = `/admin/v1/my-entry/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'ReadMyEntry',
+      }) as Promise<MyEntryView>;
+    },
+    SaveMyEntry(request) {
+      const path = `/admin/v1/my-entry/save`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'SaveMyEntry',
+      }) as Promise<MyEntryReceipt>;
+    },
+    DeclareMyEntry(request) {
+      const path = `/admin/v1/my-entry/declare`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'DeclareMyEntry',
+      }) as Promise<MyEntryReceipt>;
+    },
+    UploadMyEntryPhoto(request) {
+      const path = `/admin/v1/my-entry/photo`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'UploadMyEntryPhoto',
+      }) as Promise<MyEntryUploadReply>;
+    },
+    AnswerMyEntry(request) {
+      const path = `/admin/v1/my-entry/answer`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'AnswerMyEntry',
+      }) as Promise<MyEntryAnswerReply>;
+    },
+  };
+}
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -4135,6 +4310,7 @@ export class ApiClient {
   private _personnelOpening?: PersonnelOpening;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
+  private _personnelSelf?: PersonnelSelf;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -4197,6 +4373,10 @@ export class ApiClient {
 
   get personnelReissue(): PersonnelReissue {
     return this._personnelReissue ??= createPersonnelReissueClient(this._transport);
+  }
+
+  get personnelSelf(): PersonnelSelf {
+    return this._personnelSelf ??= createPersonnelSelfClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

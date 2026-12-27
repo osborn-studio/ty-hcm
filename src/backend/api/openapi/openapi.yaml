@@ -2670,6 +2670,126 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/answer:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_AnswerMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryAnswer'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryAnswerReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/declare:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_DeclareMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/photo:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_UploadMyEntryPhoto
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryUpload'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryUploadReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/read:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_ReadMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryViewQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/save:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_SaveMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/org-units:
         get:
             tags:
@@ -4433,12 +4553,116 @@ components:
                 total:
                     type: string
             description: 总数为本次本人会话获准的原单数。
+        MyEntryAnswer:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                requestId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                action:
+                    type: string
+                fields:
+                    type: array
+                    items:
+                        type: string
+                reason:
+                    type: string
+            description: MyEntryAnswer 本人确认或逐项报错。
+        MyEntryAnswerReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                version:
+                    type: string
+                state:
+                    type: string
+            description: MyEntryAnswerReply 只返回本单版本与处理状态。
+        MyEntryChange:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                requestId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                action:
+                    type: string
+                mask:
+                    type: array
+                    items:
+                        type: string
+                values:
+                    type: object
+                    additionalProperties:
+                        type: string
+                confirm:
+                    type: object
+                    additionalProperties:
+                        type: string
+                truth:
+                    type: boolean
+            description: MyEntryChange 一次保存或带真实性声明的提交。
+        MyEntryOffer:
+            type: object
+            properties:
+                company:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+                department:
+                    type: string
+                worksite:
+                    type: string
+                supervisor:
+                    type: string
+                employment:
+                    type: string
+                start:
+                    type: string
+                previousStart:
+                    type: string
+                probationEnd:
+                    type: string
+                noProbation:
+                    type: boolean
+                amount:
+                    type: string
+                currency:
+                    type: string
+                unit:
+                    type: string
+            description: MyEntryOffer 只含本人可读的用工安排。
         MyEntryQuery:
             type: object
             properties:
                 caseId:
                     type: string
             description: 原单编号在 JSON 中保持十进制字符串。
+        MyEntryReceipt:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                version:
+                    type: string
+                stage:
+                    type: string
+            description: MyEntryReceipt 同一请求号只返回本单已提交版本。
         MyEntryStatus:
             type: object
             properties:
@@ -4447,6 +4671,108 @@ components:
                 accessState:
                     type: string
             description: 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+        MyEntryUpload:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                requestId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                phase:
+                    type: string
+                category:
+                    type: string
+                edition:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                extension:
+                    type: string
+                size:
+                    type: string
+                digest:
+                    type: string
+                ordinal:
+                    type: integer
+                    format: int32
+                content:
+                    type: string
+                    format: bytes
+                partDigest:
+                    type: string
+            description: MyEntryUpload 声明、分块与合件共用同一上传意图。
+        MyEntryUploadReply:
+            type: object
+            properties:
+                uploadId:
+                    type: string
+                commandId:
+                    type: string
+                received:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                assetId:
+                    type: string
+                assetEdition:
+                    type: string
+            description: MyEntryUploadReply 只返回进度和合件后的原件定位。
+        MyEntryView:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                stage:
+                    type: string
+                message:
+                    type: string
+                next:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                staff:
+                    type: string
+                offer:
+                    $ref: '#/components/schemas/MyEntryOffer'
+                allowed:
+                    type: array
+                    items:
+                        type: string
+                values:
+                    type: object
+                    additionalProperties:
+                        type: string
+                reasons:
+                    type: object
+                    additionalProperties:
+                        type: string
+                confirm:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: MyEntryView 当前本人可见内容及后续动作。
+        MyEntryViewQuery:
+            type: object
+            properties:
+                caseId:
+                    type: string
+            description: MyEntryViewQuery 只接受本人当前单据号。
         OpeningReply:
             type: object
             properties:
@@ -6802,6 +7128,8 @@ tags:
       description: 档案双向核对独立于已停用的纠错来源。
     - name: PersonnelReissue
       description: 已选账的本店人事经办从取消单发起独立的新入职登记。
+    - name: PersonnelSelf
+      description: 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
     - name: PlatformDirectory
