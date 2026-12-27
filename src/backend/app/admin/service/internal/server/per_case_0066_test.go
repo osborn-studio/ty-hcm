@@ -107,7 +107,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 15 || len(perRoutesIndex(extra)) != 15 {
+	if len(extra) != 17 || len(perRoutesIndex(extra)) != 17 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

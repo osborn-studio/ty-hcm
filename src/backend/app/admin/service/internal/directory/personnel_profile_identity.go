@@ -11,6 +11,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
+	"google.golang.org/protobuf/proto"
 )
 
 // ProfileIdentitySubmit 服务层已完成密封与锁内授权，只把受控引用交给审批。
@@ -183,7 +184,7 @@ func (p *ProfileSession) identityTicket(caseID int64) (*approvalTicket, error) {
 
 // writeIdentity 在新票据上确认送审，内层复用已选规则和原证明。
 func (p *ProfileSession) writeIdentity(caseID int64, base *api.PersonnelApprovalAction, preview *api.PersonnelApprovalReceipt) (*ProfileIdentityReply, error) {
-	write := *base
+	write := proto.Clone(base).(*api.PersonnelApprovalAction)
 	write.RequestId, write.Proof = rand.Text(), preview.Proof
 	// 预览会缓存规则，确认必须在新票据上重新选规则，不能沿用预览状态。
 	fresh, err := p.identityTicket(caseID)
@@ -196,11 +197,11 @@ func (p *ProfileSession) writeIdentity(caseID int64, base *api.PersonnelApproval
 	if err := fresh.selectRule(); err != nil {
 		return nil, err
 	}
-	req, err := fresh.approvalCommand(&write)
+	req, err := fresh.approvalCommand(write)
 	if err != nil {
 		return nil, err
 	}
-	out, err := fresh.newApproval(&write, req, true)
+	out, err := fresh.newApproval(write, req, true)
 	if err != nil {
 		return nil, err
 	}
