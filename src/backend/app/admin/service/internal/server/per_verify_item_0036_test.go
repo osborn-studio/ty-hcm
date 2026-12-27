@@ -86,6 +86,36 @@ func viewKey36(t *testing.T, o *originals21) string {
 	return key
 }
 
+// TestPER0036ViewProofLookup 同一事务按当前原单、用户、绑定和原件版本回查展示凭据。
+func TestPER0036ViewProofLookup(t *testing.T) {
+	o := prepareItem36(t)
+	key := viewKey36(t, o)
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	d := o.db.Client.HcmPerDocket.GetX(ctx, o.d.ID)
+	binding := o.db.Client.HcmPersonBinding.GetX(ctx, d.OwnerBindingID)
+	tx, err := o.db.Client.Tx(ctx)
+	ensure(t, err)
+	q := data.EntryViewProofQuery{Docket: d, User: binding.UserID, Binding: binding.ID, Asset: o.file.ID, Edition: o.file.Edition, Key: key}
+	if id, err := data.ReadEntryViewProof(ctx, tx, q); err != nil || id <= 0 {
+		t.Fatal("当前展示凭据未回查成功", err)
+	}
+	q.Key = "not-a-real-read-key"
+	if _, err := data.ReadEntryViewProof(ctx, tx, q); err == nil {
+		t.Fatal("错误查阅键通过回查")
+	}
+	q.Key = key
+	ensure(t, tx.Rollback())
+	// 换图后旧件不再属于当前表单，旧凭据立即失效。
+	o.photo(t)
+	d = o.db.Client.HcmPerDocket.GetX(ctx, o.d.ID)
+	tx, err = o.db.Client.Tx(ctx)
+	ensure(t, err)
+	defer func() { ensure(t, tx.Rollback()) }()
+	if _, err := data.ReadEntryViewProof(ctx, tx, q); err == nil {
+		t.Fatal("换件后旧凭据仍可回查")
+	}
+}
+
 // TestPER0036VerifyItemHTTP 照片派生项凭本次展示记录通过，重放不再写入。
 func TestPER0036VerifyItemHTTP(t *testing.T) {
 	o := prepareItem36(t)

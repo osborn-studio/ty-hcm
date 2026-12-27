@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	v "go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
 	"go-wind-admin/app/admin/service/internal/per"
 )
@@ -30,6 +31,48 @@ func (r ViewRepo) Proof(ctx context.Context, tx *ent.Tx, q per.ViewRequest, key 
 	}
 	row, err := baseViews(tx, q.Route).Where(v.ReadKey(key), v.AssetID(p.file.ID), v.Phase("VIEWED")).Only(ctx)
 	if err != nil || row.ID <= 0 || row.SetDigest == nil {
+		return 0, ErrViewProof
+	}
+	return row.ID, nil
+}
+
+// EntryViewProofQuery 供核验与改期重核在同一事务内回查本次 VERIFY 查看凭据。
+type EntryViewProofQuery struct {
+	Docket  *ent.HcmPerDocket // 已锁当前原单
+	User    int64             // 当前登录账号
+	Binding int64             // 当前绑定
+	Asset   int64             // 当前原件
+	Edition int64             // 当前原件版本
+	Key     string            // 本次查阅键
+}
+
+// ReadEntryViewProof 按企业、账套、原单、修订、经办代次、用户、绑定、原件及版本、用途 VERIFY、阶段 VIEWED 回查，返回展示记录编号。
+func ReadEntryViewProof(ctx context.Context, tx *ent.Tx, q EntryViewProofQuery) (int64, error) {
+	d := q.Docket
+	if ctx == nil || tx == nil || d == nil || d.Kind != "ENTRY" || d.CaseID <= 0 || d.RevisionID <= 0 || d.OwnerEpoch <= 0 ||
+		d.TenantID <= 0 || d.BookID <= 0 || q.User <= 0 || q.Binding <= 0 || q.Asset <= 0 || q.Edition <= 0 || q.Key == "" ||
+		(d.Stage != "VERIFY" && d.Stage != "ARRIVAL") {
+		return 0, ErrViewProof
+	}
+	set, err := VerifyOriginal(d, q.Asset, q.Edition)
+	if err != nil || len(set.Files) != 1 {
+		return 0, ErrViewProof
+	}
+	file := set.Files[0]
+	// 待到岗阶段只为改期复核证件有效期开放证件页。
+	if d.Stage == "ARRIVAL" && !per.IdentityCategory(file.Category) {
+		return 0, ErrViewProof
+	}
+	row, err := tx.HcmPerViewLog.Query().Where(v.TenantID(d.TenantID), v.BookID(d.BookID), v.UserID(q.User), v.BindingID(q.Binding),
+		v.Purpose("VERIFY"), v.Phase("VIEWED"), v.CaseID(d.CaseID), v.RevisionID(d.RevisionID), v.OwnerEpoch(d.OwnerEpoch),
+		v.AssetID(q.Asset), v.ReadKey(q.Key), v.FieldCode(file.Category), v.SetDigestNotNil()).Only(ctx)
+	if err != nil || row.ID <= 0 || row.SecretID != file.Secret {
+		return 0, ErrViewProof
+	}
+	// 原单当前表单已按件版核对；原件行还须未被替换且版本未变。
+	ok, err := tx.HcmPerAsset.Query().Where(a.TenantID(d.TenantID), a.ID(q.Asset), a.Edition(q.Edition),
+		a.SecretID(file.Secret), a.SupersededAtIsNil()).Exist(ctx)
+	if err != nil || !ok {
 		return 0, ErrViewProof
 	}
 	return row.ID, nil
