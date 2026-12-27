@@ -12,6 +12,7 @@ import (
 	"time"
 
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -132,7 +133,7 @@ func TestPER0051WholeRestore(t *testing.T) {
 // extraSlices51 受同一席位保护的有限兼岗，第二片在首次不在册日后才开始。
 func (a *closing0017) extraSlices51(t *testing.T) *ent.HcmPerSeat {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	p := db.HcmPerSegment.Query().OnlyX(ctx)
+	p := db.HcmPerSegment.Query().Where(s.Kind("PRIMARY")).OnlyX(ctx)
 	until, split := a.day.AddDate(0, 0, 4), a.day.AddDate(0, 0, 1)
 	s := db.HcmPerSegment.Create().SetTenantID(p.TenantID).SetOriginBookID(p.OriginBookID).SetRevisionID(p.RevisionID).SetEmploymentID(p.EmploymentID).
 		SetKind("PART_TIME").SetSegmentNo("extra").SetOrgID(p.OrgID).SetWorksiteKey(p.WorksiteKey).SetSiteZone(p.SiteZone).SetPositionKey("post2").

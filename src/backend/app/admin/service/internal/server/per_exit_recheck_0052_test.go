@@ -89,7 +89,7 @@ func (a *closing0017) lossBeforeApproval53(t *testing.T, sent object) {
 	if db.HcmPerEmployment.Query().OnlyX(ctx).ExitRef != nil {
 		key = "per.restore_exit_approve"
 	}
-	grant := db.HcmDirectGrant.Query().Where(g.ItemID(key)).OnlyX(ctx)
+	grant := db.HcmDirectGrant.Query().Where(g.ItemID(key), g.ObjectID("a")).OnlyX(ctx)
 	old := pendingAction(t, a.checker, approvalAction(sent, "APPROVE"))
 	cut := db.HcmPerExitCurrent.Query().OnlyX(ctx)
 	seat := db.HcmPerSeat.Query().OnlyX(ctx)
