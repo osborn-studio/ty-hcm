@@ -8,6 +8,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+	v "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/flow"
 )
 
@@ -34,20 +35,44 @@ func (s *Takeover) excludes(key string) bool {
 	return q.includesParty(s.Parties.Handlers...)
 }
 
-// ReadNames 批量读取本代存量候选，未决结论不作为有效核验依据。
+// ReadNames 同名组属于原单，退回或撤回开稿并不会复制旧稿的核对记录。
 func (s *Takeover) ReadNames(ctx context.Context, tx *ent.Tx) error {
 	d := s.Docket
-	rows, err := tx.HcmPerReview.Query().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.RevisionID(d.RevisionID),
-		r.Kind("NAME"), r.StateNEQ("INVALID")).Order(ent.Asc(r.FieldID)).All(ctx)
+	ids, err := tx.HcmRevision.Query().Where(v.TenantID(d.TenantID), v.BookID(d.BookID), v.CaseID(d.CaseID)).IDs(ctx)
+	// 同根改期是独立原单，不得借其同名结论或候选。
 	if err != nil {
 		return err
 	}
-	for _, v := range rows {
-		if v.MatchEpoch == nil || *v.MatchEpoch != d.MatchEpoch || v.SetDigest == nil || v.CandidateID == nil || v.Generation == math.MaxInt32 || *v.SetDigest != *rows[0].SetDigest {
+	rows, err := tx.HcmPerReview.Query().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.RevisionIDIn(ids...),
+		r.Kind("NAME")).Order(ent.Asc(r.FieldID)).All(ctx)
+	if err != nil {
+		return err
+	}
+	return s.nameGroup(rows)
+}
+
+// nameGroup 已失效的核对人仍须回避，只有同一有效组的候选可重派或核验。
+func (s *Takeover) nameGroup(rows []*ent.HcmPerReview) error {
+	s.Names, s.priorNames = nil, nil
+	for _, row := range rows {
+		// 历史证据不混入现行的候选范围。
+		if row.State == "INVALID" {
+			s.priorNames = append(s.priorNames, row)
+			continue
+		}
+		if row.MatchEpoch == nil || *row.MatchEpoch != s.Docket.MatchEpoch || row.SetDigest == nil || row.CandidateID == nil || row.Generation == math.MaxInt32 {
 			return flow.ErrConflict
 		}
+		// 同一代的依据必须唯一，不能把不同修订的部分候选拼成一组。
+		if len(s.Names) > 0 && (*row.SetDigest != *s.Names[0].SetDigest || row.RevisionID != s.Names[0].RevisionID) {
+			return flow.ErrConflict
+		}
+		s.Names = append(s.Names, row)
 	}
-	s.Names = rows
+	// 有过同名组却找不到现行依据时不能按无候选放行。
+	if len(s.Names) == 0 && (len(rows) != 0 || s.Docket.MatchEpoch > 1) {
+		return flow.ErrConflict
+	}
 	return nil
 }
 
@@ -96,7 +121,7 @@ func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand
 	// 换代后保留候选对象，为每条核对记录绑定接手人。
 	var updates []*ent.HcmPerReviewCreate
 	for _, v := range s.Names {
-		u := tx.HcmPerReview.Create().SetTenantID(v.TenantID).SetBookID(v.BookID).SetRevisionID(v.RevisionID).
+		u := tx.HcmPerReview.Create().SetTenantID(v.TenantID).SetBookID(v.BookID).SetRevisionID(s.Docket.RevisionID).
 			SetMemberID(int64(s.Next.MemberID)).SetBindingID(s.Next.BindingID).SetActorKey(s.Next.PersonKey).SetCommandID(cmd.ID).
 			SetKind(v.Kind).SetObjectKey(v.ObjectKey).SetCandidateID(*v.CandidateID).SetMatchEpoch(s.Docket.MatchEpoch + 1).
 			SetGeneration(v.Generation + 1).SetSetDigest(s.Basis).SetBasisDigest(s.Basis).SetState(state).SetNillablePhotoState(v.PhotoState)
