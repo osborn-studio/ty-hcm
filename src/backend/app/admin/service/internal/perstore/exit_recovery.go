@@ -3,6 +3,7 @@ package perstore
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -17,13 +18,14 @@ import (
 
 // ExitRecovery 从原单归根，按实际日批量查他司工作、重入及现卡。
 type ExitRecovery struct {
-	Day      time.Time               // 属地业务日。
-	At       time.Time               // 本次实际办理时刻。
-	From     time.Time               // 原首个失效日。
-	Jobs     []*ent.HcmPerEmployment // 涉及的工作。
-	Segments []*ent.HcmPerSegment    // 需核范围。
-	Profiles []*ent.HcmPerProfile    // 现行资料版，不读明文。
-	Card     int64                   // 已核准沿用的现卡版。
+	HistoryOnly bool                    // 仅补过去期间，不变动其他公司现卡或在职入口。
+	Day         time.Time               // 属地业务日。
+	At          time.Time               // 本次实际办理时刻。
+	From        time.Time               // 原首个失效日。
+	Jobs        []*ent.HcmPerEmployment // 涉及的工作。
+	Segments    []*ent.HcmPerSegment    // 需核范围。
+	Profiles    []*ent.HcmPerProfile    // 现行资料版，不读明文。
+	Card        int64                   // 已核准沿用的现卡版。
 }
 
 // Load 提交和办理均从同一把人员锁下重新核查。
@@ -35,8 +37,18 @@ func (r *ExitRecovery) Load(ctx context.Context, tx *ent.Tx, o *ent.HcmPerDocket
 	if len(x.people) == 0 || o.EmploymentID == nil {
 		return flow.ErrConflict
 	}
-	busy, err := tx.HcmPerDocket.Query().Where(d.TenantID(o.TenantID), d.Or(d.PersonIDIn(x.people...), d.SubjectKeyIn(x.keys...)),
-		d.KindIn("ENTRY", "REHIRE", "MERGE", "SPLIT", "TRANSFER"), d.StageNotIn("APPLIED", "COMPLETED", "VOID", "TERMINATED", "WITHDRAWN", "RETURNED", "CANCELLED", "DRAFT", "SUBMIT")).Exist(ctx)
+	return r.loadScope(ctx, tx, x)
+}
+
+// loadScope 只有会改变现行资料范围时，才让他司入职优先。
+func (r *ExitRecovery) loadScope(ctx context.Context, tx *ent.Tx, x matterScope) error {
+	o := x.owner
+	q := tx.HcmPerDocket.Query().Where(d.TenantID(o.TenantID), d.Or(d.PersonIDIn(x.people...), d.SubjectKeyIn(x.keys...)),
+		d.KindIn("ENTRY", "REHIRE", "MERGE", "SPLIT", "TRANSFER"), d.StageNotIn("APPLIED", "COMPLETED", "VOID", "TERMINATED", "WITHDRAWN", "RETURNED", "CANCELLED", "DRAFT", "SUBMIT"))
+	if r.HistoryOnly {
+		q.Where(d.Or(d.KindNotIn("ENTRY", "REHIRE"), d.CompanyKey(o.CompanyKey)))
+	}
+	busy, err := q.Exist(ctx)
 	if err != nil {
 		return err
 	}
@@ -44,7 +56,7 @@ func (r *ExitRecovery) Load(ctx context.Context, tx *ent.Tx, o *ent.HcmPerDocket
 	if busy {
 		return flow.ErrConflict
 	}
-	if err = r.jobs(ctx, tx, x); err != nil {
+	if err = r.jobs(ctx, tx, x); err != nil || r.HistoryOnly {
 		return err
 	}
 	return r.current(ctx, tx, x)
@@ -63,10 +75,13 @@ func (r *ExitRecovery) jobs(ctx context.Context, tx *ent.Tx, x matterScope) erro
 		if row.ID != *o.EmploymentID && row.EmployerKey == o.CompanyKey {
 			return flow.ErrConflict
 		}
-		ids = append(ids, row.ID)
+		// 历史更正不引入他司在职段的授权范围。
+		if !r.HistoryOnly || row.ID == *o.EmploymentID {
+			ids = append(ids, row.ID)
+			r.Jobs = append(r.Jobs, row)
+		}
 	}
 	// 包含原工作截止时的主岗以及现有在职段。
-	r.Jobs = jobs
 	r.Segments, err = tx.HcmPerSegment.Query().Where(s.TenantID(o.TenantID), s.EmploymentIDIn(ids...), s.ReplacedByIsNil(),
 		s.Or(s.ValidUntilIsNil(), s.ValidUntilGTE(r.From))).Order(ent.Asc(s.FieldID)).ForUpdate().All(ctx)
 	return err
@@ -104,4 +119,12 @@ func (r *ExitRecovery) checkVersions(ctx context.Context, tx *ent.Tx, tenant int
 		return flow.ErrConflict
 	}
 	return err
+}
+
+// CardRef 确无现卡时不制造引用，现卡只有当前版本标识。
+func (r *ExitRecovery) CardRef() string {
+	if r.Card == 0 {
+		return ""
+	}
+	return fmt.Sprint(r.Card)
 }

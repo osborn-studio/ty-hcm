@@ -23,6 +23,10 @@ func (x *exitConfirmation) endWork(log *changeBatch) error {
 	if err := x.close.endJob(log); err != nil {
 		return err
 	}
+	// 更正不产生新的交接原件，本次只记实际变化。
+	if x.body.ExitItemsFrom != 0 {
+		return x.reconfirm(log)
+	}
 	// 冻结的月件按原顺序和原单发依据落库。
 	if err := x.close.saveHandoffs(log); err != nil {
 		return err
@@ -77,7 +81,9 @@ func (x *exitConfirmation) endSeats(log *changeBatch) error {
 	var whole, part []int64
 	day := x.close.q.Day
 	for _, r := range x.work.Seats {
-		if _, ok := x.release[r.SegmentNo]; !ok || r.State != "USED" || r.ValidUntil != nil && !r.ValidUntil.After(day) {
+		// 刚好在首个不在册日到期的实占不收短，但仍须登记一次实际释放。
+		_, shorten := x.release[r.SegmentNo]
+		if r.State != "USED" || !shorten && (r.ValidUntil == nil || !r.ValidUntil.Equal(day)) || r.ValidUntil != nil && r.ValidUntil.Before(day) {
 			continue
 		}
 		if r.ValidFrom.Before(day) {

@@ -36,11 +36,12 @@ type exitReview struct {
 	recovery        *perstore.ExitRecovery // 当日核查依据。
 	cutReceipt      string                 // 按工作查实的停权回执。
 	applicant       flow.Actor             // 本次关联申请人。
+	restore         *exitRestore           // 当前已确认离职的补回计划。
 }
 
 // exitAction 固定新动作域，不能接受未知前后缀。
 func exitAction(action string) bool {
-	return action == "RESCHEDULE_EXIT" || action == "CANCEL_EXIT" || action == "CONFIRM_EXIT"
+	return action == "RESCHEDULE_EXIT" || action == "CANCEL_EXIT" || action == "CONFIRM_EXIT" || action == "RESTORE_EXIT"
 }
 
 // exitAction 复用审批命令、预览和不明提交的主库查证机制。
@@ -166,7 +167,7 @@ func (v *exitReview) arrangement() per.ExitArrangement {
 // propose 提交与预览使用同一批候选和依据，真实确认前再次从头核对。
 func (v *exitReview) propose(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	v.link = exitLink{Action: q.Action, Original: v.record.ID, Source: v.arrangement(), Submitted: v.Now, Last: q.ExitChange.GetLastDay(), Revoke: q.ExitChange.GetRevoke(), Reason: orgDigest(q.Reason)}
-	if err := v.checkChange(workActor(v.me)); err != nil {
+	if err := v.reviewProposal(nil); err != nil {
 		return nil, err
 	}
 	next, err := v.exitDraft()
@@ -174,7 +175,7 @@ func (v *exitReview) propose(q *api.PersonnelApprovalAction, req flow.Request, w
 		return nil, err
 	}
 	// 签署绑定原版本、动作、新日期、说明及候选，排除事务之间变化的时钟。
-	v.proof = orgDigest(v.Guard, v.current, v.cut, v.owners.docket.Version, workActor(v.me), q.Action, q.ExitChange, q.Reason, next.fixed.rule, next.pool.routes, v.dates)
+	v.proof = orgDigest(v.Guard, v.current, v.cut, v.owners.docket.Version, workActor(v.me), q.Action, q.ExitChange, q.Reason, next.fixed.rule, next.pool.routes, v.dates, v.recovery, v.restore)
 	if !write {
 		out := v.previewReceipt()
 		out.TermAxis, out.AssignmentLast, out.TermValue, out.EffectiveOn, out.ExitItems = q.Action, v.link.Last, "", "", nil

@@ -137,7 +137,7 @@ func (t *approvalTicket) exitCandidates() error {
 
 // submitExitLink 以本次操作本人而非旧经办冻结新修订。
 func (t *approvalTicket) submitExitLink(v *exitReview, req flow.Request, reason string) (*api.PersonnelApprovalReceipt, error) {
-	if err := t.createExitCase(); err != nil {
+	if err := t.createExitCase(v.record.ID); err != nil {
 		return nil, err
 	}
 	cmd, err := t.workSession.record(req, fmt.Sprint(t.record.ID), "COMPLETED")
@@ -160,7 +160,7 @@ func (t *approvalTicket) submitExitLink(v *exitReview, req flow.Request, reason 
 }
 
 // createExitCase 受理身份独立，原确认和原离职均只作来源。
-func (t *approvalTicket) createExitCase() error {
+func (t *approvalTicket) createExitCase(original int64) error {
 	p := t.body.entryPayload
 	raw, err := json.Marshal(p)
 	if err != nil {
@@ -168,7 +168,7 @@ func (t *approvalTicket) createExitCase() error {
 	}
 	d := t.owners.docket
 	t.record, err = t.Tx.HcmCase.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetBusinessCode("PER").SetObjectKey(rand.Text()).
-		SetCompanyKey(d.CompanyKey).SetCorrectionOfID(p.ExitLink.Original).Save(t.ctx)
+		SetCompanyKey(d.CompanyKey).SetCorrectionOfID(original).Save(t.ctx)
 	if err != nil {
 		return err
 	}
@@ -181,8 +181,13 @@ func (t *approvalTicket) createExitCase() error {
 
 // registerLink 办理登记继承本人和工作，保留本次说明与原截止代。
 func (t *approvalTicket) registerLink(v *exitReview, secret int64) error {
+	return t.registerExit(v, map[string]any{"reasonRef": secret, "link": v.link})
+}
+
+// registerExit 关联单和另立的待确认单均使用独立的登记。
+func (t *approvalTicket) registerExit(v *exitReview, form any) error {
 	d := t.owners.docket
-	raw, err := json.Marshal(map[string]any{"reasonRef": secret, "link": v.link})
+	raw, err := json.Marshal(form)
 	if err != nil {
 		return err
 	}

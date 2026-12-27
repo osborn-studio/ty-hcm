@@ -218,7 +218,7 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 // bindApprovalProof 核对本单的资料版本和接收人实际可见内容，不改变旧单原有凭据。
 func (t *approvalTicket) bindApprovalProof() {
 	if v := t.exitReview; v != nil {
-		t.proof = orgDigest(t.proof, v.cut, v.current, v.dates, v.link, v.recovery, v.cutReceipt)
+		t.proof = orgDigest(t.proof, v.cut, v.current, v.dates, v.link, v.recovery, v.cutReceipt, v.restore)
 	}
 	if t.docketBasis != nil {
 		t.proof = orgDigest(t.proof, t.docketBasis)

@@ -14,14 +14,15 @@ import (
 
 // entryPayload 只保留来源、经办原人及可编辑业务字段。
 type entryPayload struct {
-	Replacement  *replacementLink             `json:",omitempty"` // 独立申请锁定的原单及核实凭据。
-	ExitLink     *exitLink                    `json:",omitempty"` // 关联离职冻结的原截止和新安排。
-	History      *historyBasis                `json:",omitempty"` // 核准历史的原始依据和组摘要
-	Handover     bool                         `json:",omitempty"` // 单店交接草稿需双侧经办重新承接
-	TransferFrom *api.PersonnelAssignmentView `json:",omitempty"` // 转出事实
-	TransferTo   *api.PersonnelAssignmentView `json:",omitempty"` // 接收事实
-	Term         *perstore.TermProof          `json:",omitempty"` // 异动固定资料，入职时省略
-	Owner        string                       // 原经办人稳定键
+	ExitItemsFrom int64                        `json:",omitempty"` // 恢复后沿用首次确认的交接修订。
+	Replacement   *replacementLink             `json:",omitempty"` // 独立申请锁定的原单及核实凭据。
+	ExitLink      *exitLink                    `json:",omitempty"` // 关联离职冻结的原截止和新安排。
+	History       *historyBasis                `json:",omitempty"` // 核准历史的原始依据和组摘要
+	Handover      bool                         `json:",omitempty"` // 单店交接草稿需双侧经办重新承接
+	TransferFrom  *api.PersonnelAssignmentView `json:",omitempty"` // 转出事实
+	TransferTo    *api.PersonnelAssignmentView `json:",omitempty"` // 接收事实
+	Term          *perstore.TermProof          `json:",omitempty"` // 异动固定资料，入职时省略
+	Owner         string                       // 原经办人稳定键
 	// 原始受理的业务身份。
 	Store   string                  // 核准门店
 	Object  string                  // 目录对象

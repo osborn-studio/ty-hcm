@@ -42,12 +42,16 @@ func (v *exitReview) recoverExit(actor flow.Actor) error {
 		return err
 	}
 	r := &perstore.ExitRecovery{Day: day, At: v.Now, From: v.cut.LastDay.AddDate(0, 0, 1)}
+	r.HistoryOnly = v.link.Action == "RESTORE_EXIT" && !v.link.Revoke && v.link.Last < day.Format(time.DateOnly)
 	if err = r.Load(v.ctx, v.Tx, v.owners.docket); err != nil {
 		return err
 	}
 	// 依据去掉精确时钟，保留业务日和现行资料引用。
 	r.At = time.Time{}
 	v.recovery = r
+	if v.link.Action == "RESTORE_EXIT" {
+		return nil
+	}
 	return v.recoveryScope(actor)
 }
 
@@ -69,6 +73,9 @@ func (v *exitReview) exitScope(a flow.Actor, action, node, state string) bool {
 		return false
 	}
 	q := v.approvalRequest(m, action, node, state)
+	if action == "restore_exit_approve" {
+		q.Action, q.Flow = action, "approve"
+	}
 	// 恢复所需权限按实际办理日逐店核验。
 	q.Date = v.recovery.Day.Format(time.DateOnly)
 	for _, s := range v.recovery.Segments {
@@ -100,15 +107,15 @@ func (v *exitReview) exitStore(a flow.Actor, q policy.Request, key string) bool 
 
 // guardExitExecution 旧执行路径不得绕过关联互斥、换代或补查后确认。
 func (t *entryExecution) guardExitExecution(action string) error {
-	// 旧指令已投递的第二笔事务只按原尝试收取回执。
-	if t.business() != "EXIT" || action == "CHECK" || t.current.State == "CHECKING" {
+	// 旧尝试只能按原号核实，禁止在第二事务重新投递。
+	if t.business() != "EXIT" || action == "CHECK" {
 		return nil
 	}
 	c, busy, err := perstore.LoadExitInterlock(t.ctx, t.Tx, t.registered.Docket, 0)
 	if err != nil {
 		return err
 	}
-	if c == nil || busy != (per.ExitInterlock{}) || action == "DISPATCH" && (c.CutoffEpoch != 1 || c.CutAt != nil) {
+	if c == nil || busy != (per.ExitInterlock{}) || action == "DISPATCH" {
 		return ErrConflict
 	}
 	return nil

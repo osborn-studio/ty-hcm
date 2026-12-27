@@ -37,7 +37,7 @@ func (t *approvalTicket) termFields(q *policy.Request) {
 	}
 	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
 	// 关联送审独立授权，不能将其重写为原始离职发起。
-	if q.Action == "reschedule_exit" || q.Action == "cancel_exit" {
+	if q.Action == "reschedule_exit" || q.Action == "cancel_exit" || q.Action == "restore_exit" {
 		q.Fields["term"], q.Flow = "write", "submit"
 		return
 	}
@@ -47,6 +47,7 @@ func (t *approvalTicket) termFields(q *policy.Request) {
 		return
 	}
 	q.Action = t.body.form() + "_" + q.Action
+	t.restoreApproval(q)
 }
 
 // personnelTitle 不把异动待办误标为入职。
