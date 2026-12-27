@@ -25,6 +25,15 @@ func (r SecretRepo) dispatchNames(ctx context.Context, tx *ent.Tx, in nameSubmit
 	if err != nil {
 		return err
 	}
+	copies, err := loadNameCopyBatch(ctx, tx, d, m.People)
+	if err != nil {
+		return err
+	}
+	for i := range cands {
+		if copies.has(cands[i].ID) {
+			cands[i].Photo = "AVAILABLE"
+		}
+	}
 	set, err := r.firstNameSet(ctx, tx, d, cands, owner, in.At)
 	if err != nil {
 		return err
@@ -56,6 +65,14 @@ func (r SecretRepo) dispatchNames(ctx context.Context, tx *ent.Tx, in nameSubmit
 			SetSetDigest(digest).SetBasisDigest(d.BasisDigest).SetGeneration(int32(d.MatchEpoch)).SetState(state).Save(ctx)
 		if e != nil {
 			return e
+		}
+		if copies.has(person.ID) {
+			if e = copies.copy(ctx, tx, r, d, person, row.ID, in.Command); e != nil {
+				return e
+			}
+			if e = tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(ctx); e != nil {
+				return e
+			}
 		}
 		for _, src := range sources {
 			if e = tx.HcmPerTaskPool.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetReviewID(row.ID).SetGeneration(row.Generation).

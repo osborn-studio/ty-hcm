@@ -38,9 +38,6 @@ func DispatchNameReviewers(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket,
 	if err != nil {
 		return nil, err
 	}
-	if ep.InvalidatedAt != nil {
-		return nil, nil
-	}
 	k := scopeproof.Key{TenantID: uint32(d.TenantID), BookID: d.BookID, UserID: uint32(b.UserID), MembershipID: uint32(d.OwnerMember), Epoch: ep.Version, At: at}
 	team, err := scopeproof.TeamAt(ctx, tx.Client(), k)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // ListNameTasks 被派到的 HR 只看到本人的待核任务。
@@ -22,6 +23,7 @@ func (s *Platform) GetNameTask(ctx context.Context, in *api.NameTaskQuery) (*api
 
 // ReadNameOriginal 只按本人任务和指定候选取一份原件，并留下本次核看证据。
 func (s *Platform) ReadNameOriginal(ctx context.Context, in *api.NameOriginalQuery) (*api.NameOriginal, error) {
+	ctx = viewer.NewSystemViewerContext(ctx)
 	out, err := approvalCall(ctx, s, in, func(w directory.Workflow) (*api.NameOriginal, error) {
 		q, e := w.NameReviewFor(ctx, in.GetReviewId(), in.GetCandidateId())
 		if e != nil {
@@ -50,5 +52,6 @@ func (s *Platform) ReadNameOriginal(ctx context.Context, in *api.NameOriginalQue
 
 // DecideNameTask 当面核对结论由目录在锁内重验来源、候选和原件核看。
 func (s *Platform) DecideNameTask(ctx context.Context, in *api.NameDecision) (*api.NameDecisionReply, error) {
+	ctx = viewer.NewSystemViewerContext(ctx)
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.NameDecisionReply, error) { return w.DecideNameTask(ctx, in) })
 }
