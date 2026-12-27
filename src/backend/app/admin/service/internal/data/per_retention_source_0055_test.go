@@ -36,15 +36,29 @@ func TestPER0055Termination(t *testing.T) {
 	f.decision55(t, due, PurgePending)
 }
 
-// TestPER0055MissingCut 现行安排没有停权时刻时先拒绝。
+// TestPER0055MissingCut 批准时尚未停权，在当地次日零点才因未确认而封闭。
 func TestPER0055MissingCut(t *testing.T) {
 	f := overdue55(t)
-	now := time.Now().UTC()
+	last := time.Date(2032, 3, 31, 0, 0, 0, 0, time.UTC)
 	db := f.repo.Store.DB
 	f.change55(t, time.Time{})
-	db.HcmPerExitCurrent.Update().ClearClosedAt().ClearCutAt().SetState("PENDING").SetLastDay(now.AddDate(0, 1, 0)).ExecX(f.ctx)
+	db.HcmPerExitCurrent.Update().ClearClosedAt().ClearCutAt().SetState("PENDING").SetLastDay(last).ExecX(f.ctx)
 	db.HcmExecution.Update().Where(x.HandlerCode("PER_TERM")).SetState("READY").ClearFinishedAt().ExecX(f.ctx)
-	f.decision55(t, now, PurgePending)
+	f.boundary55(t)
+}
+
+// TestPER0055FutureEnd 工作有未来独立止日时，按左闭右开的雇佣区间核对。
+func TestPER0055FutureEnd(t *testing.T) {
+	f := work55(t, time.Date(2032, 3, 31, 0, 0, 0, 0, time.UTC))
+	f.repo.Store.DB.HcmPerExitCurrent.Delete().ExecX(f.ctx)
+	f.boundary55(t)
+}
+
+// boundary55 上海四月一日零点之前仍属原工作，过期后未确认须停读停删。
+func (f *trial56) boundary55(t *testing.T) {
+	at := time.Date(2032, 3, 31, 16, 0, 0, 0, time.UTC)
+	f.decision55(t, at.Add(-time.Nanosecond), PurgeKeep)
+	f.decision55(t, at, PurgePending)
 }
 
 // TestPER0055BrokenChain 同日更正必须有唯一接续版，不能只根据前件失去现行性而清除。

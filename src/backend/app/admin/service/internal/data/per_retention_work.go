@@ -104,17 +104,22 @@ func (f *retentionBatch) work(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, id 
 		return PurgePending
 	}
 	cut, exists := f.exits[id]
-	if !exists && job.ValidUntil == nil {
-		return PurgeKeep
+	if !exists {
+		return f.workingUntil(v, job.ValidUntil, clock.Zone)
 	}
 	// 迟到确认、改期、撤销要在每次交付或清除前重新取数。
 	if !retentionCut(cut, v.BookID, job.ValidFrom) || !f.authorized(cut) {
 		return PurgePending
 	}
-	if cut.State == "PENDING" && job.ValidUntil == nil {
-		return f.pendingExit(v, cut, clock)
+	if cut.State == "PENDING" {
+		return f.pendingExit(v, job, cut, clock.Zone)
 	}
-	if cut.State != "CONFIRMED" || job.ValidUntil == nil || !job.ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1)) {
+	return f.confirmed(v, job, cut, clock)
+}
+
+// confirmed 确认后的六个月期限必须以实际收权和雇佣结束为依据。
+func (f *retentionBatch) confirmed(v *ent.HcmPerRetention, job *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent, clock per.RetentionClock) PurgeDecision {
+	if cut.State != "CONFIRMED" || cut.CutAt == nil || cut.CutKey == nil || *cut.CutKey == "" || job.ValidUntil == nil || !job.ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1)) {
 		return PurgePending
 	}
 	due, err := clock.Work(cut.LastDay.Format(time.DateOnly), per.ExitCorrection{})
@@ -147,10 +152,25 @@ func (f *retentionBatch) authorized(cut *ent.HcmPerExitCurrent) bool {
 		cut.State == "PENDING" && exec.State == "READY"
 }
 
-// pendingExit 未确认只限制实际使用窗口，不提前授权物理清除。
-func (f *retentionBatch) pendingExit(v *ent.HcmPerRetention, cut *ent.HcmPerExitCurrent, clock per.RetentionClock) PurgeDecision {
-	day := cut.LastDay.AddDate(0, 0, 1)
-	at, err := orgclock.Start(day.Format(time.DateOnly), clock.Zone)
+// pendingExit 原工作止日和新批准末日分别核对。未到当地截止，停权回执本来就可为空。
+func (f *retentionBatch) pendingExit(v *ent.HcmPerRetention, job *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent, zone string) PurgeDecision {
+	plan := per.ExitSchedule{Tenant: uint32(cut.TenantID), Employment: job.EmploymentNo, State: cut.State, LastDay: cut.LastDay.Format(time.DateOnly), Zone: zone}
+	status, err := plan.At(f.at)
+	if err != nil || status.OffRoster {
+		return PurgePending
+	}
+	if v.UseUntil == nil || status.Cutoff.Before(*v.UseUntil) {
+		v.UseUntil = &status.Cutoff
+	}
+	return f.workingUntil(v, job.ValidUntil, zone)
+}
+
+// workingUntil 固定期限工作在止日当地零点前仍有效，届时无确认结果则封闭待核。
+func (f *retentionBatch) workingUntil(v *ent.HcmPerRetention, until *time.Time, zone string) PurgeDecision {
+	if until == nil {
+		return PurgeKeep
+	}
+	at, err := orgclock.Start(until.Format(time.DateOnly), zone)
 	if err != nil || !f.at.Before(at) {
 		return PurgePending
 	}
@@ -160,9 +180,9 @@ func (f *retentionBatch) pendingExit(v *ent.HcmPerRetention, cut *ent.HcmPerExit
 	return PurgeKeep
 }
 
-// retentionCut 停权时刻和指令必须属于本工作有效期内的同账安排。
+// retentionCut 先核当前安排归属，实际停权只在到达截止并确认后核实。
 func retentionCut(cut *ent.HcmPerExitCurrent, book int64, start time.Time) bool {
-	return cut != nil && cut.CutAt != nil && cut.CutKey != nil && *cut.CutKey != "" && cut.BookID == book && !cut.LastDay.Before(start)
+	return cut != nil && cut.BookID == book && !cut.LastDay.Before(start)
 }
 
 // approvedExit 原受理与安排所据批准有可能不是同一修订。
