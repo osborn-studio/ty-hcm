@@ -43,7 +43,7 @@ func (w Workflow) executionEntry(ctx context.Context, id int64, q *api.Personnel
 		}
 		// 从本次登录的服务上下文获取处理方。
 		t.processor, _ = ctx.Value(entryProcessorKey{}).(EntryProcessor)
-		out, err = t.entryCommand(q, write)
+		out, err = w.allowedEntry(t, q, write)
 		delivery = t.delivery
 		return err
 	})

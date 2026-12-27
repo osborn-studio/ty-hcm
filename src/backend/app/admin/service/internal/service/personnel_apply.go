@@ -19,6 +19,9 @@ func (s *Platform) PersonnelImportSelect(ctx context.Context, in *api.PersonnelI
 
 // PersonnelImportConfirm 按原始受理及可选的选择引用确认。
 func (s *Platform) PersonnelImportConfirm(ctx context.Context, in *api.PersonnelImportConfirmRequest) (*api.PersonnelImportGroupsReply, error) {
+	if s.legacyDisabled {
+		return importCall(ctx, s, in, directory.SelfAccess.LegacyImportReceipt)
+	}
 	return importCall(ctx, s, in, directory.SelfAccess.ImportConfirm)
 }
 

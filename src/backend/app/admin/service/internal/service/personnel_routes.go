@@ -18,6 +18,13 @@ func (s *Platform) personnelNavigation(ctx context.Context, a identity.Actor, ro
 	}
 	// 每个请求独立判定，拒绝不影响其余菜单，查询故障沿用服务错误。
 	access := directory.SelfAccess{Store: s.roles, User: a}
+	show, err := access.CanManageFields(ctx)
+	if err != nil && !errors.Is(err, roles.ErrForbidden) {
+		return nil, personnelFailure(err)
+	}
+	if show && a.ContextCurrent() {
+		root.Children = append(root.Children, &api.Route{Name: "PersonnelFieldSettings", Path: "/app/roles/personnel-fields", Component: "/app/roles/personnel-fields/index", Meta: &api.RouteMeta{Title: "资料权限", Icon: "lucide:shield-check"}})
+	}
 	caps, err := access.PersonnelEntry(ctx)
 	if errors.Is(err, roles.ErrForbidden) {
 		return out, nil

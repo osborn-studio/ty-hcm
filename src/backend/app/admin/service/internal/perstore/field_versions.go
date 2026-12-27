@@ -61,7 +61,7 @@ func (v FieldVersions) index(row *ent.HcmPerFieldPolicy) error {
 	}
 	// 不识别的设置方式或不完整的列均封闭。
 	if _, exists := v.rows[key][org]; exists || row.Edition <= 0 || !item.Independent && (org == 0 || row.Mode != "INHERIT") ||
-		json.Unmarshal(row.Matrix, &item.Matrix) != nil || !item.Matrix.Complete() {
+		json.Unmarshal(row.Matrix, &item.Matrix) != nil || !item.Matrix.Valid() {
 		return flow.ErrState
 	}
 	v.rows[key][org] = item

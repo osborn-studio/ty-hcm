@@ -1,6 +1,8 @@
 // 公司和单店复用资料授权目录。这里只核矩阵，不能代替五维授权。
 package per
 
+import "slices"
+
 // FieldMatrix 五个职责列分别使用其查看动作名，叶子取 none、read 或 write（含看）。
 type FieldMatrix map[string]map[string]string
 
@@ -74,4 +76,67 @@ func (m FieldMatrix) Allows(action, key string, write bool) bool {
 	// 不以读代改，任一写权限包含查看。
 	right := m[column][key]
 	return right == "write" || !write && right == "read"
+}
+
+// Valid 两级保存和业务读取均须检查每格硬上限与必要下限。
+func (m FieldMatrix) Valid() bool {
+	if !m.Complete() {
+		return false
+	}
+	// 可调整查看的格子也不得借此获得新的修改动作。
+	for duty, col := range matrixDuties {
+		for key, right := range m[col] {
+			if !matrixCellValid(duty, key, right) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// matrixCellValid 非办理人不能改原文，本人填写、上传和确认权不得被收回。
+func matrixCellValid(d fieldDuty, key, right string) bool {
+	initial := fieldLimits[key].initialPermission(d, key)
+	// 已有的办理上限是该列唯一可改范围。
+	if right == "write" {
+		return initial == "write"
+	}
+	if d == personal && initial == "write" {
+		return false
+	}
+	// 店长可独立开放指定只读资料，未列入的后台列不随之打开。
+	if right == "read" {
+		return initial != "none" || d == managing && optionalStoreView(key)
+	}
+	return !mandatoryField(d, key)
+}
+
+// optionalStoreView 本店负责人可单独获准的资料仍受动作及资料来源限制。
+func optionalStoreView(key string) bool {
+	switch key {
+	case "salary", "history.salary", "identity.kind", "identity.number", "identity.photo",
+		"bank.name", "bank.number", "bank.holder", "bank.photo", "exitReason", "exitExplanation":
+		return true
+	}
+	return false
+}
+
+// mandatoryField 复用动作本身的查验和审批依据，专门核对另受经办列限制。
+func mandatoryField(d fieldDuty, key string) bool {
+	switch d {
+	case handling:
+		switch key {
+		case "name", "phone", "identity.kind", "identity.number", "identity.photo", "registration", "materials",
+			"bank.name", "bank.number", "bank.holder", "bank.photo", "salary", "company", "department", "store",
+			"position", "date", "relation", "supervisor", "verification", "confirmation", "confirmationDetail", "proxyReason":
+			return true
+		}
+	case approving:
+		return slices.Contains(fieldSteps["approve"].required, key)
+	case arriving:
+		return slices.Contains(arrivalEvidence, key)
+	case personal:
+		return key == "fillHint"
+	}
+	return false
 }

@@ -55,6 +55,9 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 		if len(rows) != 1 {
 			return roles.ErrNotFound
 		}
+		if w.restrictLegacy(rows[0], q.Action) {
+			return rows[0].legacyActor(q.Action)
+		}
 		out, err = rows[0].respond(q, write)
 		return err
 	})

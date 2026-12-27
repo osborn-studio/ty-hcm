@@ -92,6 +92,37 @@ func submitEntry0015(t *testing.T, a *approvalEnv) (object, *ent.HcmPerDocket) {
 	return approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT")), d
 }
 
+// originalUse0015 经正式核准目录收回或恢复审批的身份证原件用途。审批动作资格不变，原件用途单独核验。
+// 审批必看照片属资料矩阵硬下限，不能靠直接写入矩阵模拟失权。
+func originalUse0015(t *testing.T, allowed bool) {
+	t.Helper()
+	catalogs := payrollCatalogs(t)
+	found := false
+	for _, c := range catalogs {
+		for i := range c.Items {
+			p := c.Items[i].Profile
+			if c.Items[i].Action != "approve" || p == nil {
+				continue
+			}
+			found = true
+			uses := slices.DeleteFunc(p.Fields["identity.photo"], func(use string) bool { return use == "original" })
+			if allowed {
+				uses = append(uses, "original")
+			}
+			// 目录不接受空用途，收回后整项移除。
+			if len(uses) == 0 {
+				delete(p.Fields, "identity.photo")
+				continue
+			}
+			p.Fields["identity.photo"] = uses
+		}
+	}
+	if !found {
+		t.Fatal("核准目录缺少审批事项")
+	}
+	publishPayrollCatalog(t, catalogs)
+}
+
 // TestPER0015OriginalBlocked 原有成员仍具审批资格但资料权限全部失效，先重查再受阻。
 func TestPER0015OriginalBlocked(t *testing.T) {
 	a := approvalAt(t, originalCatalog0015, "4001")
@@ -99,9 +130,7 @@ func TestPER0015OriginalBlocked(t *testing.T) {
 	out, d := submitEntry0015(t, a)
 	a.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 400)
 	// 任何核看前都不能批准，单纯查看待办不生成凭据。
-	m := matrixRecord12{4001, "INDEPENDENT", per.InitialFieldMatrix()}
-	m.fields["approvalView"]["identity.photo"] = "none"
-	m.save(t, a)
+	originalUse0015(t, false)
 	a.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 403)
 	blocked := approvalConfirm(t, agent, approvalAction(out, "SUSPEND"))
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -154,12 +183,9 @@ func TestPER0015OriginalAgain(t *testing.T) {
 	out, _ := submitEntry0015(t, a)
 	completeView0015(t, a, "independent_checker")
 	old := pendingAction(t, a.checker, approvalAction(out, "APPROVE"))
-	m := matrixRecord12{4001, "INDEPENDENT", per.InitialFieldMatrix()}
-	m.fields["approvalView"]["identity.photo"] = "none"
-	m.save(t, a)
+	originalUse0015(t, false)
 	blocked := approvalConfirm(t, agent, approvalAction(out, "SUSPEND"))
-	m.fields = per.InitialFieldMatrix()
-	m.save(t, a)
+	originalUse0015(t, true)
 	q := approvalAction(blocked, "REASSIGN")
 	q["reason"] = "已恢复原件查看资格"
 	next := approvalConfirm(t, agent, q)
