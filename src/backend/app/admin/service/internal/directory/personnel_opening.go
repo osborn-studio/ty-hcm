@@ -7,9 +7,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	post "go-wind-admin/app/admin/service/internal/data/ent/hcmperpostversion"
-	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -51,6 +49,7 @@ type openingFrozen struct {
 	Maker    string         // 原来源
 	Attempt  string         // 原尝试
 	Ref      data.SecretRef // 加密原件
+	Person   int64          // 已核在册人员，零表示首次建档
 }
 
 // Opening 核对者仅能按原组办理，不能替换文件和适用政策。
@@ -135,7 +134,7 @@ func (x *openingSession) prepareOpening(raw []byte) error {
 // bindRows 新名单按一位员工整组办理，各公司的岗位、薪资和原号独立保留。
 func (x *openingSession) bindRows(rows []perfile.Row) error {
 	x.row = rows[0]
-	if err := x.openingIdentity(); err != nil {
+	if err := x.openingIdentity(rows); err != nil {
 		return err
 	}
 	facts := map[int]perfile.ImportIdentity{}
@@ -218,20 +217,38 @@ func (x *openingSession) checkOpeningRow() error {
 	return err
 }
 
-// openingIdentity 原件不是新人的充分证明，已存在同证、同名时不得直接新建。
-func (x *openingSession) openingIdentity() error {
+// openingIdentity 已核在册人员按同证或原号复用，其他同名仍须先核实。
+func (x *openingSession) openingIdentity(rows []perfile.Row) error {
 	q, v := x.lookup, x.row.Values
 	marker, err := x.vault.Keys.DocumentMarker(openingDocument(v["证件类型"]), []byte(v["证件号码"]))
 	if err != nil {
 		return err
 	}
-	exists, err := x.Tx.HcmPerSecret.Query().Where(secret.TenantID(q.Tenant), secret.Item("ID"), secret.Marker(marker)).Exist(x.ctx)
-	if err != nil || exists {
+	mid, mroot, err := x.markerPerson(marker)
+	if err != nil {
+		return err
+	}
+	oid, oroot, err := x.ownerPerson(rows)
+	if err != nil {
+		return err
+	}
+	// 同一证件与公司原号不得指向不同现档。
+	if mid > 0 && oid > 0 && (mid != oid || mroot != oroot) {
 		return roles.ErrConflict
 	}
-	exists, err = x.Tx.HcmPerPerson.Query().Where(person.TenantID(q.Tenant), person.DisplayName(v["姓名"])).Exist(x.ctx)
-	if err != nil || exists {
-		return roles.ErrConflict
+	id, root := mid, mroot
+	if id == 0 {
+		id, root = oid, oroot
+	}
+	if id > 0 {
+		if err := x.sameNameOther(id, v["姓名"]); err != nil {
+			return err
+		}
+		x.frozen.Person, x.frozen.Subject = id, root
+		return nil
+	}
+	if err := x.sameNameOther(0, v["姓名"]); err != nil {
+		return err
 	}
 	// 主体用企业内核准的独立匹配键派生，原工号不作为人员身份。
 	x.frozen.Subject = orgDigest([]any{"OPENING", q.Tenant, marker})

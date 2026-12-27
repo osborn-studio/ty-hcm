@@ -11,46 +11,82 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// installOpening 与入职共用工作、状态、主职和待遇的首版写入。
+// openingInstall 本次采用已核的凭据、人员和事件，不携带客户端参数。
+type openingInstall struct {
+	proof  string // 已核核对凭据
+	person int64  // 本次采用的现档主键
+	event  int64  // 同批审计事件
+}
+
+// installOpening 只为核准计划中的新增工作建档，原在职缺项不重写。
 func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string) error {
-	if len(plan.Create) != len(x.parts) || len(plan.Pay) != 0 || proof == "" {
+	if proof == "" || len(plan.Create) > len(x.parts) {
 		return roles.ErrConflict
 	}
 	event, err := x.log(x.command, x.command.ObjectKey, workLog{Before: x.rev.Version, After: x.rev.Version + 1, Receipt: x.group.ID})
 	if err != nil {
 		return err
 	}
-	p, err := x.openingPerson(proof)
+	p, err := x.openingInstallPerson(plan, proof)
 	if err != nil {
 		return err
 	}
-	// 工作及首个主职来自同一计划。
-	return x.installGroup(plan.Create, proof, p.ID, event)
+	in := openingInstall{proof: proof, person: p.ID, event: event}
+	if err = x.installOpeningRows(plan, in); err != nil {
+		return err
+	}
+	if err = x.openingFillPay(plan, in); err != nil {
+		return err
+	}
+	if plan.Add == (perstore.OpeningProfile{}) {
+		return nil
+	}
+	uses, err := x.openingUses(in.person)
+	if err != nil {
+		return err
+	}
+	return x.openingProfile(p.ID, plan.Add, uses)
 }
 
-// installGroup 按原号来源匹配核准行，同一人的资料只建立一次。
-func (x *openingSession) installGroup(create []perstore.OpeningRow, proof string, id, event int64) error {
+// openingInstallPerson 在册补缺复用有效现档，首次建档须整组新增。
+func (x *openingSession) openingInstallPerson(plan perstore.OpeningPlan, proof string) (*ent.HcmPerPerson, error) {
+	if x.frozen.Person > 0 {
+		p, err := x.openingActivePerson(x.frozen.Person)
+		if err != nil || p.PersonKey != x.frozen.Subject {
+			return nil, roles.ErrConflict
+		}
+		return p, nil
+	}
+	if len(plan.Create) != len(x.parts) {
+		return nil, roles.ErrConflict
+	}
+	return x.openingPerson(proof)
+}
+
+// installOpeningRows 按来源只新增计划已核准的公司工作。
+func (x *openingSession) installOpeningRows(plan perstore.OpeningPlan, in openingInstall) error {
 	byOrigin := x.openingOrigins()
-	var uses []data.ProfileUse
-	// 每份工作分别保留公司归属和资料用途。
-	for _, row := range create {
+	for _, row := range plan.Create {
 		y := byOrigin[row.Origin]
 		if y == nil {
 			return roles.ErrConflict
 		}
 		delete(byOrigin, row.Origin)
-		// 实际归属由各行岗位政策决定。
-		rows := y.openingRows(row, proof, id, event)
-		emp, segment, err := rows.Insert(x.ctx, x.Tx)
-		if err != nil {
+		if err := y.installOpeningRow(row, in); err != nil {
 			return err
 		}
-		if err = y.installOpeningDetails(rows, emp, segment); err != nil {
-			return err
-		}
-		uses = append(uses, data.ProfileUse{Book: rows.Book, Company: rows.Company, Work: emp})
 	}
-	return x.openingProfile(id, uses)
+	return nil
+}
+
+// installOpeningRow 在所属公司原单事务内建立工作、主岗和首版待遇。
+func (y *openingSession) installOpeningRow(row perstore.OpeningRow, in openingInstall) error {
+	rows := y.openingRows(row, in.proof, in.person, in.event)
+	emp, segment, err := rows.Insert(y.ctx, y.Tx)
+	if err != nil {
+		return err
+	}
+	return y.installOpeningDetails(rows, emp, segment)
 }
 
 // openingOrigins 按来源关联每行的实际公司。

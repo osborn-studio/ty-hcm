@@ -125,7 +125,7 @@ func (x *openingSession) openingRevision() error {
 		return err
 	}
 	q, f := x.lookup, x.frozen
-	c, err := x.Tx.HcmCase.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetBusinessCode("PER").SetObjectKey(x.unit.Key).SetCompanyKey(x.post.EmployerKey).SetCurrentNo(1).Save(x.ctx)
+	c, err := x.Tx.HcmCase.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetBusinessCode("PER").SetObjectKey(x.openingCaseKey()).SetCompanyKey(x.post.EmployerKey).SetCurrentNo(1).Save(x.ctx)
 	if err != nil {
 		return err
 	}
@@ -229,10 +229,24 @@ func (x *openingSession) openingClaim() personnelSource {
 	return personnelSource{x.workSession, x.rev, "PER", "OPENING", x.origin, "1", x.unit.Digest}
 }
 
-// reserveGroup 每一家公司原工号在同一事务中保留，不能拆办其中之一。
+// reserveGroup 只为新增公司原号保留，已在职补缺不得重复占号。
 func (x *openingSession) reserveGroup() error {
 	x.linkParts()
+	adopted, err := x.adoptedOrigins()
+	if err != nil {
+		return err
+	}
+	active, err := x.activeOwnerCompanies()
+	if err != nil {
+		return err
+	}
 	for _, y := range x.parts {
+		if adopted[y.origin] {
+			if !active[y.post.EmployerKey] {
+				return roles.ErrConflict
+			}
+			continue
+		}
 		if err := y.openingClaim().reserve(); err != nil {
 			return err
 		}

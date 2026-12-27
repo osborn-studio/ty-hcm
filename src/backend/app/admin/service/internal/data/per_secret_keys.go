@@ -102,6 +102,16 @@ func (k *SecretKeys) open(v sealedValue) ([]byte, error) {
 	return k.versions[v.ref.Item][v.ref.Version].Open(v.ref, v.body)
 }
 
+// OpeningRef 只在企业内按用途比较等值，不向调用方暴露原文或密钥。
+func (k *SecretKeys) OpeningRef(item string, plain []byte) (string, error) {
+	if k == nil || !itemCode.MatchString(item) || len(plain) == 0 || !utf8.Valid(plain) {
+		return "", errSecret
+	}
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	return k.versions["ID"][k.active["ID"]].OpeningRef(item, plain)
+}
+
 // DocumentMarker 按证件种类和已规范化的完整号码分域，禁止用尾号代替。
 func (k *SecretKeys) DocumentMarker(kind string, number []byte) (string, error) {
 	// 本层不猜测各证件的规范化方法。

@@ -14,7 +14,7 @@ import (
 
 // openingExecution 与业务建档同一事务记录本地指令，无外部发单。
 func (x *openingSession) openingExecution() (flow.Execution, *ent.HcmExecution, error) {
-	id := flow.Effect{TenantID: x.Actor.TenantID, BookID: x.lookup.Book, InstructionKey: fmt.Sprintf("opening-%d", x.rev.ID), HandlerCode: "PER_OPENING", EffectKey: x.unit.Key, InputDigest: x.frozen.Facts}
+	id := flow.Effect{TenantID: x.Actor.TenantID, BookID: x.lookup.Book, InstructionKey: fmt.Sprintf("opening-%d", x.rev.ID), HandlerCode: "PER_OPENING", EffectKey: x.openingCaseKey(), InputDigest: x.frozen.Facts}
 	ready := flow.Execution{Identity: id, InitiatorKey: x.frozen.Actor, State: "READY", Version: 1, DueAt: x.Now}
 	newRow := flowstore.NewExecution{RevisionID: x.rev.ID, InitiatorBindingID: x.frozen.Binding, OwnerMemberID: int64(x.frozen.Member), ExecutorKey: x.access.q.Actor, Value: ready}
 	row, err := flowstore.Create(x.ctx, x.Tx, newRow)
@@ -48,9 +48,16 @@ func (x *openingSession) openingEffect() error {
 	return x.saveOpeningEffect(row.ID, next.ResultRef)
 }
 
-// saveOpeningEffect 原来登记的来源和生效记录逐项对应，不能漏掉组中任何原件。
+// saveOpeningEffect 原来登记的来源和生效记录逐项对应，已采用旧行不重复登记。
 func (x *openingSession) saveOpeningEffect(exec int64, result string) error {
+	claims, err := x.revisionClaims()
+	if err != nil {
+		return err
+	}
 	for _, y := range x.parts {
+		if !claims[y.origin] {
+			continue
+		}
 		if err := y.recordPartEffect(exec, result); err != nil {
 			return err
 		}

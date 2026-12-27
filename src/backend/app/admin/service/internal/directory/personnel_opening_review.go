@@ -149,33 +149,84 @@ func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
 	review := perstore.OpeningReview{Tenant: q.Tenant, Person: f.Subject, Members: []string{f.Subject}, Maker: maker, Checker: checker, Salary: true}
 	b := perstore.OpeningBasis{Group: x.group.ID, Attempt: f.Attempt, Digest: x.unit.Digest, Facts: f.Facts, Maker: f.Maker, Checker: checker.Basis, Count: len(x.parts)}
 
-	group := perstore.OpeningGroup{Frozen: b, Current: b, Review: review, Names: perstore.OpeningNames{Epoch: 1, Set: f.Facts}, Day: x.access.q.Date, Complete: true}
+	group := perstore.OpeningGroup{Frozen: b, Current: b, Review: review, Names: perstore.OpeningNames{Epoch: 1, Set: f.Facts}, Day: x.access.q.Date}
 	// 与正式转实共用外层锁和原占用。
-	jobs := x.openingSeats(&group, maker)
+	jobs, err := x.openingSeats(&group, maker)
+	if err != nil {
+		return perstore.OpeningGroup{}, err
+	}
+	if x.frozen.Person > 0 {
+		if err = x.loadOpeningFacts(&group); err != nil {
+			return perstore.OpeningGroup{}, err
+		}
+	}
 	doc := data.SeatDocument{TenantID: q.Tenant, BookID: q.Book, CaseID: x.rev.CaseID, RevisionID: x.rev.ID}
 	order := data.SeatOrder{Document: doc, Jobs: jobs}
 	err = order.OpeningCapacity(x.ctx, x.Tx, &group)
+	group.Complete = err == nil
 	return group, err
 }
 
+// openingFacts 在册补缺读取现值、在职、号史与在办，不把文件当现状。
+func (x *openingSession) loadOpeningFacts(group *perstore.OpeningGroup) error {
+	q := x.lookup
+	in := data.OpeningFactQuery{Tenant: q.Tenant, Person: x.frozen.Person, Root: x.frozen.Subject, Keys: x.vault.Keys, At: x.Now, Companies: x.openingCompanies()}
+	if err := data.LoadOpeningFacts(x.ctx, x.Tx, in, group); err != nil {
+		return err
+	}
+	return x.extendOpeningAreas(group)
+}
+
+// extendOpeningAreas 把同门店同账套的既有在职公司纳入双人覆盖范围。
+func (x *openingSession) extendOpeningAreas(group *perstore.OpeningGroup) error {
+	for _, work := range group.Active {
+		if work.Area.Book != x.lookup.Book || work.Area.Store != x.lookup.Store {
+			continue
+		}
+		appendArea(&group.Review.Maker, work.Area)
+		appendArea(&group.Review.Checker, work.Area)
+	}
+	return nil
+}
+
+// appendArea 同一范围只保留一次，避免授权基准出现重复项。
+func appendArea(a *per.ActionAuthority, area per.ActionArea) {
+	for _, v := range a.Areas {
+		if v == area {
+			return
+		}
+	}
+	a.Areas = append(a.Areas, area)
+}
+
 // openingSeats 同时生成岗位计划与实占核对项。
-func (x *openingSession) openingSeats(group *perstore.OpeningGroup, maker per.ActionAuthority) []data.SeatJob {
+func (x *openingSession) openingSeats(group *perstore.OpeningGroup, maker per.ActionAuthority) ([]data.SeatJob, error) {
 	var jobs []data.SeatJob
 	for i, y := range x.parts {
-		row := y.openingRow(maker.Areas[i])
+		row, err := y.openingRow(maker.Areas[i])
+		if err != nil {
+			return nil, err
+		}
 		group.Rows = append(group.Rows, row)
 		jobs = append(jobs, data.SeatJob{Need: row.Job, Company: y.post.EmployerKey, OrgID: y.post.OrgID, Position: y.post.PositionKey, Share: "1", Occupancy: row.Job.Job})
 	}
-	return jobs
+	return jobs, nil
 }
 
 // openingRow 实占起点和历史入职日分别保存，不能倒推金额和试用。
-func (x *openingSession) openingRow(area per.ActionArea) perstore.OpeningRow {
+func (x *openingSession) openingRow(area per.ActionArea) (perstore.OpeningRow, error) {
 	v, f := x.row.Values, x.frozen
-	profile := perstore.OpeningProfile{Name: f.Ref.UID, Phone: f.Ref.UID, Document: f.Ref.UID, Card: f.Ref.UID}
+	profile, err := x.profileRefs()
+	if err != nil {
+		return perstore.OpeningRow{}, err
+	}
+	pay, err := x.payRef()
+	if err != nil {
+		return perstore.OpeningRow{}, err
+	}
 	day := x.rule.Day.Format(time.DateOnly)
 	job := per.SeatNeed{Kind: "PRIMARY", Job: fmt.Sprintf("open-%d-%d", x.rev.ID, x.row.Line), FTE: "1", Quota: x.post.QuotaKey, Period: orgfacts.Period{From: day}}
-	return perstore.OpeningRow{Origin: x.origin, Area: area, Number: v["原工号"], Person: f.Subject, Profile: profile, Pay: f.Ref.UID, HiredOn: v["入职日期"], TrialEnd: v["试用期结束日期"], Enabled: day, Job: job}
+	return perstore.OpeningRow{Origin: x.origin, Area: area, Number: v["原工号"], Person: f.Subject, Profile: profile, Pay: pay, HiredOn: v["入职日期"], TrialEnd: v["试用期结束日期"], Enabled: day, Job: job}, nil
 }
 
 // applyOpening 核对、建档、转实和回执在同一事务，任一步失败均无结果。

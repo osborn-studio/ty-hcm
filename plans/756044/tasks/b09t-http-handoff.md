@@ -27,10 +27,10 @@
 
 ## 验证记录
 
-- 0060 红用例已先落盘：`TestPER0060FormalSupplement`、`TestPER0060FormalDuplicate` 走 HTTP 启用入口，当前在 preview 因既有在册被拒（409），待接通后转绿。
+- 0060 正式入口用例（UTC，本机 55526 专库）：`TestPER0060FormalSupplement`（已册人员同批补第二家公司，原资料/任职/待遇/号主/工号用途逐项不变，只新增 co2 任职与号主）、`TestPER0060FormalDuplicate`（同内容重传冲突且不新增档案）均通过；同批 `TestPER0060FirstEmployee`、`TestPER0060FormalGroup`、`TestPER0037FormalCycle`、`TestPER0059FormalIssue`、`TestPER0057FormalIntake` 回归通过。
 - 其余定向测试、双时区、竞态与质量检查待执行；未完成不登记为通过。
 
 ## 未完成
 
-0060 实现、0058 正式入口补测、0057 上传拒绝补测与全部质量检查尚在进行。
+0058 正式入口补测、0057 上传拒绝补测与全部质量检查尚在进行。
  
