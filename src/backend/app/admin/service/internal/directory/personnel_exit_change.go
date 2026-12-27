@@ -112,9 +112,11 @@ func (v *exitReview) beginExit(q *api.PersonnelApprovalAction, req flow.Request,
 	if err = v.lockExit(0); err != nil {
 		return nil, err
 	}
-	// 安排已过截止而停权未执行时，先在同一事务由同一处理器补做，办理不依赖定时任务。
-	if err = v.settleExitCut(); err != nil {
-		return nil, err
+	// 只有实际写入且已持有账号和企业排他锁时才补做到期停权；预览不产生任何写入。
+	if write {
+		if err = v.settleExitCut(); err != nil {
+			return nil, err
+		}
 	}
 	if !v.exitPermit(q.Action) {
 		return nil, ErrForbidden

@@ -137,8 +137,8 @@ func (r exitCutRun) apply(id int64) (bool, error) {
 	return true, r.record(task, cut)
 }
 
-// settleExitCut 当前安排已过截止且尚未停权时，在同一事务内由同一处理器补做并重新取齐原单和安排。
-// 预览与写入取相同的账号和企业排他锁，补做在这里是安全的；已停权或未到期的不处理，不二次停权。
+// settleExitCut 当前安排已过截止且尚未停权时，仅由实际写入在账号和企业排他锁内补做并重取安排。
+// 预览不调用；已停权或未到期的不处理，不二次停权。
 func (v *exitReview) settleExitCut() error {
 	if v.cut.CutAt != nil {
 		return nil
