@@ -356,6 +356,54 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-entry/list:
+        post:
+            tags:
+                - PersonnelEntry
+            operationId: PersonnelEntry_ListMyEntries
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntriesQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntriesReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-entry/status:
+        post:
+            tags:
+                - PersonnelEntry
+            operationId: PersonnelEntry_ReadMyEntryStatus
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryStatus'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-fields/history:
         post:
             tags:
@@ -4157,6 +4205,40 @@ components:
                 total:
                     type: string
             description: 本人可访问的受控事项，按每条完整权限筛选。
+        MyEntriesQuery:
+            type: object
+            properties:
+                page:
+                    type: integer
+                    format: uint32
+                pageSize:
+                    type: integer
+                    format: uint32
+            description: 先筛本人可见范围，再按稳定顺序分页。
+        MyEntriesReply:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/MyEntryStatus'
+                total:
+                    type: string
+            description: 总数为本次本人会话获准的原单数。
+        MyEntryQuery:
+            type: object
+            properties:
+                caseId:
+                    type: string
+            description: 原单编号在 JSON 中保持十进制字符串。
+        MyEntryStatus:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                accessState:
+                    type: string
+            description: 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
         OrgApplication:
             type: object
             properties:
@@ -6305,6 +6387,8 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: PersonnelEntry
+      description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields
       description: 只有有效的负责人能读取或保存矩阵。
     - name: PersonnelLegacy

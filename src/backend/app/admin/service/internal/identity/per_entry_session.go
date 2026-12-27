@@ -28,6 +28,7 @@ type EntryScope struct {
 	Case    int64  // 本人原单
 	Access  int64  // 办理关联
 	Version int64  // 访问版本
+	State   string // 仅供本人投影当前访问状态
 }
 
 // entryPurpose 在同一身份快照中确定目的，已有会话用途变化必须重登。
@@ -103,7 +104,7 @@ func (m *Manager) entryAccess(ctx context.Context, k EntryScope, action string) 
 		return EntryScope{}, ErrEntryHidden
 	}
 	// 校验真实所属原单。正文和附件还须按本单当前进度及归属二次复核。
-	k.Book, k.Access, k.Version = row.BookID, row.ID, row.Version
+	k.Book, k.Access, k.Version, k.State = row.BookID, row.ID, row.Version, row.State
 	return m.confirmEntry(ctx, k)
 }
 

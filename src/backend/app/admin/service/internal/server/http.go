@@ -58,6 +58,8 @@ func NewHTTP(svc *service.Platform) *http.Server {
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
 		admin.RegisterPersonnelLegacyHTTPServer(s, svc)
+		// 本人入口只核登录令牌与单据，不从当前选择的账套推断本人。
+		admin.RegisterPersonnelEntryHTTPServer(s, svc)
 	}
 	return s
 }

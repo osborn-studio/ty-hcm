@@ -1732,6 +1732,29 @@ export type PersonnelExportReply = {
   version: string | undefined;
 };
 
+// 先筛本人可见范围，再按稳定顺序分页。
+export type MyEntriesQuery = {
+  page: number | undefined;
+  pageSize: number | undefined;
+};
+
+// 原单编号在 JSON 中保持十进制字符串。
+export type MyEntryQuery = {
+  caseId: string | undefined;
+};
+
+// 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+export type MyEntryStatus = {
+  accessState: string | undefined;
+  caseId: string | undefined;
+};
+
+// 总数为本次本人会话获准的原单数。
+export type MyEntriesReply = {
+  items: MyEntryStatus[] | undefined;
+  total: string | undefined;
+};
+
 // 以当前会话核查人员和入职草稿，不接收外部身份、权限范围或授权版本。
 export interface Personnel {
 }
@@ -1739,6 +1762,16 @@ export interface Personnel {
 export function createPersonnelClient(
   transport: ClientTransport,
 ): Personnel {
+  return {
+  };
+}
+// 本人通过登录会话查询单据，不接受外部人员、账套或数据范围。
+export interface PersonnelEntry {
+}
+
+export function createPersonnelEntryClient(
+  transport: ClientTransport,
+): PersonnelEntry {
   return {
   };
 }
@@ -1979,6 +2012,7 @@ export function createPersonnelLegacyClient(
 }
 export class ApiClient {
   private _personnel?: Personnel;
+  private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelStewards?: PersonnelStewards;
@@ -1990,6 +2024,10 @@ export class ApiClient {
 
   get personnel(): Personnel {
     return this._personnel ??= createPersonnelClient(this._transport);
+  }
+
+  get personnelEntry(): PersonnelEntry {
+    return this._personnelEntry ??= createPersonnelEntryClient(this._transport);
   }
 
   get personnelFields(): PersonnelFields {

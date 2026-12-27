@@ -639,3 +639,32 @@ message PersonnelExportReply {
   // 导出数据行数。
   uint32 rows = 10;
 }
+
+// 本人通过登录会话查询单据，不接受外部人员、账套或数据范围。
+service PersonnelEntry {
+  rpc ListMyEntries(MyEntriesQuery) returns (MyEntriesReply);
+  rpc ReadMyEntryStatus(MyEntryQuery) returns (MyEntryStatus);
+}
+
+// 先筛本人可见范围，再按稳定顺序分页。
+message MyEntriesQuery {
+  uint32 page = 1;
+  uint32 page_size = 2;
+}
+
+// 原单编号在 JSON 中保持十进制字符串。
+message MyEntryQuery {
+  int64 case_id = 1;
+}
+
+// 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+message MyEntryStatus {
+  int64 case_id = 1;
+  string access_state = 2;
+}
+
+// 总数为本次本人会话获准的原单数。
+message MyEntriesReply {
+  repeated MyEntryStatus items = 1;
+  int64 total = 2;
+}

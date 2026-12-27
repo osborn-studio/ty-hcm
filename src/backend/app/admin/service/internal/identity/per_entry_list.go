@@ -67,7 +67,7 @@ func (k EntryScope) confirmList(rows []*ent.HcmPerEntryAccess, cases []*ent.HcmC
 		if books[r.CaseID] != r.BookID || !entryAction(r, "STATUS") {
 			continue
 		}
-		k.Case, k.Book, k.Access, k.Version = r.CaseID, r.BookID, r.ID, r.Version
+		k.Case, k.Book, k.Access, k.Version, k.State = r.CaseID, r.BookID, r.ID, r.Version, r.State
 		out = append(out, EntryListItem{Scope: k, StatusOnly: r.State == "CANCELLED"})
 	}
 	return out
