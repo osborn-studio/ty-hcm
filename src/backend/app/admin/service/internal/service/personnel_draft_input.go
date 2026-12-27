@@ -44,21 +44,40 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 
 // validDraftInput 创建、更新和作废分别限制传入字段，版本均为十进制文本。
 func validDraftInput(q *api.PersonnelDraftRequest, action string) bool {
-	if q == nil || q.SourceKey == "" || q.SourceVersion == "" || q.ObjectId == "" {
+	if !validDraftBase(q) {
 		return false
 	}
-	hasRevision := q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != ""
 	if action == "CREATE" {
-		return q.Origin == "MANUAL" && q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == "" && q.RequestId != "" && validEntryFields(q)
+		return validDraftCreate(q)
 	}
-	// 非新建动作不再接收来源类型。
-	if !hasRevision || q.Origin != "" {
+	// 非新建动作不再接收来源类型，且必须带齐修订定位。
+	if !validDraftRevision(q) || q.Origin != "" {
 		return false
 	}
 	if action == "SAVE" {
-		return q.RequestId != "" && q.UpdateMask != "" && validEntryFields(q)
+		return validDraftSave(q)
 	}
 	return validDraftTarget(q, action)
+}
+
+// validDraftBase 所有草稿动作必须指向受控来源和对象。
+func validDraftBase(q *api.PersonnelDraftRequest) bool {
+	return q != nil && q.SourceKey != "" && q.SourceVersion != "" && q.ObjectId != ""
+}
+
+// validDraftRevision 更新和读取必须带齐修订及十进制版本。
+func validDraftRevision(q *api.PersonnelDraftRequest) bool {
+	return q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != ""
+}
+
+// validDraftCreate 新稿只接收受控人工来源和业务字段。
+func validDraftCreate(q *api.PersonnelDraftRequest) bool {
+	return q.Origin == "MANUAL" && q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == "" && q.RequestId != "" && validEntryFields(q)
+}
+
+// validDraftSave 保存必须带请求号和更新掩码。
+func validDraftSave(q *api.PersonnelDraftRequest) bool {
+	return q.RequestId != "" && q.UpdateMask != "" && validEntryFields(q)
 }
 
 // validDraftTarget 文件、读取和作废不得夹带业务字段。

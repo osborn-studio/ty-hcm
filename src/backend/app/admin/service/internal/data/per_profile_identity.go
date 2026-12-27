@@ -27,26 +27,43 @@ type IdentitySwitch struct {
 
 // SwitchIdentity 先留核准明细，再失效原归属并写入新标记。
 func SwitchIdentity(ctx context.Context, tx *ent.Tx, a IdentitySwitch) error {
-	if tx == nil || a.Tenant <= 0 || a.Book <= 0 || a.Person <= 0 || a.Kind == "" || a.Secret <= 0 || a.Revision <= 0 || a.At.IsZero() {
+	if !a.valid(tx) {
 		return roles.ErrInvalid
 	}
+	marker, oldID, err := a.current(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return a.apply(ctx, tx, marker, oldID)
+}
+
+// valid 核对本次归属切换的完整引用与时刻。
+func (a IdentitySwitch) valid(tx *ent.Tx) bool {
+	return tx != nil && a.Tenant > 0 && a.Book > 0 && a.Person > 0 && a.Kind != "" && a.Secret > 0 && a.Revision > 0 && !a.At.IsZero()
+}
+
+// current 一次取齐新标记和将被替代的旧归属行。
+func (a IdentitySwitch) current(ctx context.Context, tx *ent.Tx) (string, int64, error) {
 	marker, err := a.secretMarker(ctx, tx)
 	if err != nil {
-		return err
+		return "", 0, err
 	}
 	oldID, err := a.oldID(ctx, tx)
-	if err != nil {
-		return err
-	}
+	return marker, oldID, err
+}
+
+// apply 按旧标记失效和明细落库顺序执行，无旧值时改记新归属行。
+func (a IdentitySwitch) apply(ctx context.Context, tx *ent.Tx, marker string, oldID int64) error {
 	// 数据库约束要求旧标记失效前已有同修订核准明细。
 	if oldID > 0 {
-		if err = a.resolution(ctx, tx, oldID, marker); err != nil {
+		if err := a.resolution(ctx, tx, oldID, marker); err != nil {
 			return err
 		}
 	}
-	if err = a.close(ctx, tx, oldID); err != nil {
+	if err := a.close(ctx, tx, oldID); err != nil {
 		return err
 	}
+	// 新标记落库后才允许替代旧归属排他，无旧值时明细指向新行。
 	newID, err := a.install(ctx, tx, marker)
 	if err != nil {
 		return err

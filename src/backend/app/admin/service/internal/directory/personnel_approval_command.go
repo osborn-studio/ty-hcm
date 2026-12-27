@@ -173,18 +173,23 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 	return nil, ErrForbidden
 }
 
+// performNumber 资料更正不派工号，其余原单核实旧号归属和实时余量。
+func (t *approvalTicket) performNumber() error {
+	if t.body.Profile != nil {
+		return nil
+	}
+	return t.numberFinding()
+}
+
 // perform 比对冻结摘要后才允许条件更新、预占及派单。
 func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	move, err := t.docketMove(q)
 	if err != nil {
 		return nil, err
 	}
-	// 资料更正不派工号，不核实时号源余量。
-	if t.body.Profile == nil {
-		// 同单核实目标公司的旧号归属和实时余量，不向预览人派具体号码。
-		if err = t.numberFinding(); err != nil {
-			return nil, err
-		}
+	// 同单核实目标公司的旧号归属和实时余量，资料更正不派工号。
+	if err = t.performNumber(); err != nil {
+		return nil, err
 	}
 	t.bindApprovalProof()
 	if !write {

@@ -25,9 +25,11 @@ func (t *approvalTicket) finishProfile(c *ent.HcmCommand) error {
 	if err != nil {
 		return err
 	}
+	// 批准前重查原提交人、原值、用途、证据和回避。
 	if err = t.verifyProfile(key, archive, grant, c.ID); err != nil {
 		return err
 	}
+	// 冻结批准依据后再采用新值，任一失败同事务回滚。
 	if err = archive.Freeze(key, c.ID, grant); err != nil {
 		return err
 	}
@@ -87,10 +89,8 @@ func (t *approvalTicket) verifyProfile(key per.ApprovalKey, archive ProfileArchi
 	if err != nil || !sub.Grant.Covers(p.Action, p.ids()) || !sub.Grant.Independent(t.aliases, []string{p.Subject}) {
 		return ErrConflict
 	}
-	// 批准人及其委托人不得是本人、原提交人或其委托双方。
-	parties := []string{sub.Grant.Actor, sub.Grant.Principal, p.Subject}
-	if slices.ContainsFunc(parties, func(party string) bool { return party != "" && (party == grant.Actor || party == grant.Principal) }) {
-		return ErrForbidden
+	if err = t.verifyProfileParties(p, sub.Grant, grant); err != nil {
+		return err
 	}
 	if !p.validChecks() {
 		return ErrConflict
@@ -99,13 +99,27 @@ func (t *approvalTicket) verifyProfile(key per.ApprovalKey, archive ProfileArchi
 	if p.Field == "ID" && !p.Checks.validThrough(t.profileDay()) && p.Checks.ExpiryProof <= 0 {
 		return ErrConflict
 	}
-	if err = t.profileRefs(p); err != nil {
+	return t.verifyProfileState(p, sub.Grant, command)
+}
+
+// verifyProfileParties 批准人及其委托人不得是本人、原提交人或其委托双方。
+func (t *approvalTicket) verifyProfileParties(p *profilePayload, sub, grant per.ProfileGrant) error {
+	parties := []string{sub.Actor, sub.Principal, p.Subject}
+	if slices.ContainsFunc(parties, func(party string) bool { return party != "" && (party == grant.Actor || party == grant.Principal) }) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// verifyProfileState 批准前复核证明引用、提交人当前授权、现行版本和全部在职用途。
+func (t *approvalTicket) verifyProfileState(p *profilePayload, sub per.ProfileGrant, command int64) error {
+	if err := t.profileRefs(p); err != nil {
 		return err
 	}
-	if err = t.currentSubmitter(p, sub.Grant); err != nil {
+	if err := t.currentSubmitter(p, sub); err != nil {
 		return err
 	}
-	if err = t.profileCurrent(p); err != nil {
+	if err := t.profileCurrent(p); err != nil {
 		return err
 	}
 	return t.profileUses(p, command)

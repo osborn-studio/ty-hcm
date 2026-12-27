@@ -23,37 +23,71 @@ func (s *Platform) ChangeProfileIdentity(ctx context.Context, in *api.ProfileIde
 	return s.changeIdentity(ctx, in)
 }
 
+// identityCall 保存一次资料更正入口的已核目标、会话与回执。
+type identityCall struct {
+	access directory.SelfAccess        // 当前登录与选账身份
+	in     *api.ProfileIdentityRequest // 正式请求
+	person int64                       // 已核人员根
+	field  string                      // NAME 或 ID
+	reply  *api.ProfileIdentityReply   // 提交回执
+}
+
 // changeIdentity 执行正式入口，外层只负责记录失败原因。
 func (s *Platform) changeIdentity(ctx context.Context, in *api.ProfileIdentityRequest) (*api.ProfileIdentityReply, error) {
 	return rosterCall(ctx, s, in, func(access directory.SelfAccess) (*api.ProfileIdentityReply, error) {
-		person, field, err := profileTarget(in.GetPersonId(), in.GetField())
-		if err != nil || (field != "NAME" && field != "ID") || !identityInputValid(in) || s.Materials == nil {
+		person, field, err := identityTarget(in)
+		if err != nil || s.Materials == nil {
 			return nil, roles.ErrInvalid
 		}
-		var out *api.ProfileIdentityReply
-		err = access.Profile(ctx, directory.ProfileTarget{Person: person}, true, func(session *directory.ProfileSession) error {
-			repo := &profileProduction{session: session, target: directory.ProfileTarget{Person: person}, write: true, expected: in.GetBasis(), storeRepo: s.Materials(int64(access.User.TenantID))}
-			req := identityRequest(session, in)
-			saved, err := session.Prior(req)
-			if err != nil || saved != nil {
-				return identityReplay(saved, &out, err)
-			}
-			repo.command, err = session.Record(req, "PENDING", "ACCEPTED")
-			if err != nil {
-				return err
-			}
-			identity, err := s.submitIdentity(session, repo, in, field)
-			if err != nil {
-				return err
-			}
-			out = identity
-			if err := session.FinishCommand(repo.command, out); err != nil {
-				return err
-			}
-			return nil
-		})
-		return out, err
+		c := &identityCall{access: access, in: in, person: person, field: field}
+		if err = s.applyIdentity(ctx, c); err != nil {
+			return nil, err
+		}
+		return c.reply, nil
 	})
+}
+
+// identityTarget 只接受姓名或证件更正的必要输入。
+func identityTarget(in *api.ProfileIdentityRequest) (int64, string, error) {
+	person, field, err := profileTarget(in.GetPersonId(), in.GetField())
+	if err != nil || (field != "NAME" && field != "ID") || !identityInputValid(in) {
+		return 0, "", roles.ErrInvalid
+	}
+	return person, field, nil
+}
+
+// applyIdentity 在真实资料事务内登记命令并建立独立审批。
+func (s *Platform) applyIdentity(ctx context.Context, c *identityCall) error {
+	return c.access.Profile(ctx, directory.ProfileTarget{Person: c.person}, true, func(session *directory.ProfileSession) error {
+		return s.identitySession(ctx, session, c)
+	})
+}
+
+// identitySession 在锁内完成幂等回查、受理、提交和回执保存。
+func (s *Platform) identitySession(_ context.Context, session *directory.ProfileSession, c *identityCall) error {
+	repo := newIdentityRepo(s, session, c)
+	req := identityRequest(session, c.in)
+	saved, err := session.Prior(req)
+	if err != nil || saved != nil {
+		return identityReplay(saved, &c.reply, err)
+	}
+	repo.command, err = session.Record(req, "PENDING", "ACCEPTED")
+	if err != nil {
+		return err
+	}
+	// 范围、证明和送审同事务，任何失败整体回滚。
+	out, err := s.submitIdentity(session, repo, c.in, c.field)
+	if err != nil {
+		return err
+	}
+	c.reply = out
+	return session.FinishCommand(repo.command, out)
+}
+
+// newIdentityRepo 将当前登录和企业资料仓储绑定到本次锁内事务。
+func newIdentityRepo(s *Platform, session *directory.ProfileSession, c *identityCall) *profileProduction {
+	return &profileProduction{session: session, target: directory.ProfileTarget{Person: c.person}, write: true,
+		expected: c.in.GetBasis(), storeRepo: s.Materials(int64(c.access.User.TenantID))}
 }
 
 // submitIdentity 先核范围与证明，再密封新值和原因并建立独立审批。
@@ -70,12 +104,13 @@ func (s *Platform) submitIdentity(session *directory.ProfileSession, repo *profi
 	if err != nil {
 		return nil, err
 	}
-	checks, err := s.identityEvidence(session, repo, in, correction, field, proof)
+	// 锁内证据和证明引用随后共同进入审批载荷。
+	checks, err := s.identityEvidence(session, identityEvidenceInput{in: in, c: correction, field: field, day: session.BusinessDay(), proof: proof, repo: repo})
 	if err != nil {
 		return nil, err
 	}
 	scope.Checks = checks
-	return s.identitySealed(session, repo, in, correction, scope, proof, field)
+	return s.identitySealed(session, &identitySealInput{in: in, c: correction, scope: scope, proof: proof, field: field, repo: repo})
 }
 
 // identityInputValid 拒绝缺失证明、超限正文和不支持的证明扩展名。
@@ -93,6 +128,7 @@ func identityInputValid(in *api.ProfileIdentityRequest) bool {
 // identityCorrection 预校验并规范化本次业务值，证件仅规范居民身份证尾位。
 func identityCorrection(in *api.ProfileIdentityRequest, field string) (Correction, error) {
 	c := Correction{Field: field, Kind: in.GetKind(), Value: in.GetValue(), Reason: in.GetReason()}
+	// 姓名按文本长度核验，证件按类型规则规范化尾位。
 	if field == "NAME" {
 		name, ok := per.ProfileText(c.Value, 120)
 		if !ok || c.Kind != "" {
@@ -109,46 +145,56 @@ func identityCorrection(in *api.ProfileIdentityRequest, field string) (Correctio
 	return c, nil
 }
 
+// identityEvidenceInput 保存本次锁内证据所需请求和已密封证明。
+type identityEvidenceInput struct {
+	in    *api.ProfileIdentityRequest // 正式请求
+	c     Correction                  // 已规范化业务值
+	field string                      // NAME 或 ID
+	day   string                      // 账套当地业务日
+	proof data.SecretRef              // 独立证明
+	repo  *profileProduction          // 本次命令与工作
+}
+
 // identityEvidence 由锁内真实资料生成证明、查重、期限和持卡人结论。
-func (s *Platform) identityEvidence(session *directory.ProfileSession, repo *profileProduction, in *api.ProfileIdentityRequest, c Correction, field string, proof data.SecretRef) (IdentityChecks, error) {
-	day := session.BusinessDay()
-	if field == "NAME" {
-		return s.nameEvidence(session, repo.target.Person, proof, c.Value, day)
+func (s *Platform) identityEvidence(session *directory.ProfileSession, x identityEvidenceInput) (IdentityChecks, error) {
+	if x.field == "NAME" {
+		return s.nameEvidence(session, x)
 	}
-	return s.documentEvidence(session, repo, in, c, proof, day)
+	return s.documentEvidence(session, x)
 }
 
 // nameEvidence 改名重核本人持卡和证件现状，并记录同名是否另有他人由独立审批确认。
-func (s *Platform) nameEvidence(session *directory.ProfileSession, person int64, proof data.SecretRef, value, day string) (IdentityChecks, error) {
-	card, err := session.ActiveProfile(person, "CARD")
+func (s *Platform) nameEvidence(session *directory.ProfileSession, x identityEvidenceInput) (IdentityChecks, error) {
+	card, err := session.ActiveProfile(x.repo.target.Person, "CARD")
 	if err != nil || !card {
 		return IdentityChecks{}, evidenceError(err)
 	}
-	doc, err := session.ActiveProfile(person, "ID")
+	doc, err := session.ActiveProfile(x.repo.target.Person, "ID")
 	if err != nil || !doc {
 		return IdentityChecks{}, evidenceError(err)
 	}
-	same, err := session.NameExists(person, value)
+	same, err := session.NameExists(x.repo.target.Person, x.c.Value)
 	if err != nil {
 		return IdentityChecks{}, err
 	}
-	return IdentityChecks{ProofRef: proof.ID, MatchClear: !same, DocumentName: doc, Holder: card, EffectiveDay: day}, nil
+	return IdentityChecks{ProofRef: x.proof.ID, MatchClear: !same, DocumentName: doc, Holder: card, EffectiveDay: x.day}, nil
 }
 
 // documentEvidence 改证件重查号码规则、有效期和过期另行核实说明。
-func (s *Platform) documentEvidence(session *directory.ProfileSession, repo *profileProduction, in *api.ProfileIdentityRequest, c Correction, proof data.SecretRef, day string) (IdentityChecks, error) {
+func (s *Platform) documentEvidence(session *directory.ProfileSession, x identityEvidenceInput) (IdentityChecks, error) {
 	svc := ProfileService{Rules: profileRules{}}
-	if !svc.validDocument(c.Kind, c.Value) {
+	if !svc.validDocument(x.c.Kind, x.c.Value) {
 		return IdentityChecks{}, roles.ErrInvalid
 	}
-	until, err := time.Parse(time.DateOnly, in.GetExpiry())
-	today, dayErr := time.Parse(time.DateOnly, day)
+	until, err := time.Parse(time.DateOnly, x.in.GetExpiry())
+	today, dayErr := time.Parse(time.DateOnly, x.day)
 	if err != nil || dayErr != nil {
 		return IdentityChecks{}, roles.ErrInvalid
 	}
-	checks := IdentityChecks{ProofRef: proof.ID, Verified: true, EffectiveDay: day, ValidThrough: until.Format(time.DateOnly)}
+	// 先记录证件有效期，过期时另存核实说明引用。
+	checks := IdentityChecks{ProofRef: x.proof.ID, Verified: true, EffectiveDay: x.day, ValidThrough: until.Format(time.DateOnly)}
 	if until.Before(today) {
-		expiry, err := s.sealExpiryNote(session, repo, in.GetExpiryNote(), c.Field)
+		expiry, err := s.sealExpiryNote(session, x.repo, x.in.GetExpiryNote(), x.c.Field)
 		if err != nil {
 			return IdentityChecks{}, err
 		}
@@ -165,37 +211,61 @@ func evidenceError(err error) error {
 	return roles.ErrConflict
 }
 
+// identitySealInput 保存密封前已核范围和受控引用。
+type identitySealInput struct {
+	in    *api.ProfileIdentityRequest // 正式请求
+	c     Correction                  // 已规范化业务值
+	scope ProfileContext              // 锁内范围
+	proof data.SecretRef              // 独立证明
+	field string                      // NAME 或 ID
+	repo  *profileProduction          // 本次命令与工作
+}
+
 // identitySealed 在授权通过后密封新值并送审，资料更正只建立独立审批。
-func (s *Platform) identitySealed(session *directory.ProfileSession, repo *profileProduction, in *api.ProfileIdentityRequest, c Correction, scope ProfileContext, proof data.SecretRef, field string) (*api.ProfileIdentityReply, error) {
-	svc := ProfileService{Repo: repo, Rules: profileRules{}}
-	use := identityUse(session, repo, field)
-	materials := ProfileMaterials{Store: s.store(session, repo), Use: use}
-	var refs ProfileRefs
-	var err error
-	// 证件查重结论只能由密封时的锁内归属核对产生。
-	if field == "ID" {
-		refs, err = materials.SealChange(session.Context(), session.Tx(), c)
-		if err != nil {
-			return nil, err
-		}
-		scope.Checks.MatchClear = true
-	}
-	write, err := svc.authorized(c, scope)
+func (s *Platform) identitySealed(session *directory.ProfileSession, x *identitySealInput) (*api.ProfileIdentityReply, error) {
+	materials := ProfileMaterials{Store: s.store(session, x.repo), Use: identityUse(session, x.repo, x.field)}
+	refs, err := s.identityRefs(session, x, materials)
 	if err != nil {
 		return nil, err
 	}
-	if field == "NAME" {
-		c.Value = write.Value
-		refs, err = materials.SealChange(session.Context(), session.Tx(), c)
-		if err != nil {
-			return nil, err
-		}
-	}
-	out, err := session.SubmitIdentity(repo.command, identityParts{In: in, Field: field, Scope: scope, Refs: refs, Proof: proof}.submit(session, repo))
+	out, err := session.SubmitIdentity(x.repo.command, identityParts{In: x.in, Field: x.field, Scope: x.scope, Refs: refs, Proof: x.proof}.submit(session, x.repo))
 	if err != nil {
 		return nil, err
 	}
 	return toIdentityReply(out), nil
+}
+
+// identityRefs 按字段顺序密封新值并完成授权复核。
+func (s *Platform) identityRefs(session *directory.ProfileSession, x *identitySealInput, materials ProfileMaterials) (ProfileRefs, error) {
+	if x.field == "ID" {
+		return s.documentRefs(session, x, materials)
+	}
+	return s.nameRefs(session, x, materials)
+}
+
+// documentRefs 证件先密封完成查重，再核权，查重结论只来自锁内归属核对。
+func (s *Platform) documentRefs(session *directory.ProfileSession, x *identitySealInput, materials ProfileMaterials) (ProfileRefs, error) {
+	refs, err := materials.SealChange(session.Context(), session.Tx(), x.c)
+	if err != nil {
+		return ProfileRefs{}, err
+	}
+	x.scope.Checks.MatchClear = true
+	svc := ProfileService{Repo: x.repo, Rules: profileRules{}}
+	if _, err = svc.authorized(x.c, x.scope); err != nil {
+		return ProfileRefs{}, err
+	}
+	return refs, nil
+}
+
+// nameRefs 姓名先由规则核权并规范化，再密封新值和原因。
+func (s *Platform) nameRefs(session *directory.ProfileSession, x *identitySealInput, materials ProfileMaterials) (ProfileRefs, error) {
+	svc := ProfileService{Repo: x.repo, Rules: profileRules{}}
+	write, err := svc.authorized(x.c, x.scope)
+	if err != nil {
+		return ProfileRefs{}, err
+	}
+	x.c.Value = write.Value
+	return materials.SealChange(session.Context(), session.Tx(), x.c)
 }
 
 // sealExpiryNote 过期证件另存的核实说明只留受控引用。
@@ -300,11 +370,13 @@ func (s *Platform) ReadProfileCurrent(ctx context.Context, in *api.ProfileCurren
 			return nil, roles.ErrInvalid
 		}
 		out := &api.ProfileCurrentReply{PersonId: in.GetPersonId(), Date: in.GetDate()}
+		// 业务日先在账套时区内换算成半开区间再回查。
 		err = access.Profile(ctx, directory.ProfileTarget{Person: person}, false, func(session *directory.ProfileSession) error {
 			from, to, err := session.DayRange(in.GetDate())
 			if err != nil {
 				return err
 			}
+			// 只返回当前有权的脱敏版本定位。
 			rows, err := data.ReadProfileCurrent(ctx, session.Tx(), data.ProfileCurrentQuery{Tenant: int64(access.User.TenantID), Person: person, From: from, To: to})
 			if err != nil {
 				return err

@@ -27,21 +27,31 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 	if err := t.submitDocket(); err != nil {
 		return err
 	}
-	p := t.body
-	// 资料更正只核业务日和受控范围，不套用入职缺项或名额来源。
-	if p.Profile != nil {
-		if p.Profile.Day == "" || p.Data.GetArrivalDate() != p.Profile.Day {
-			return ErrInvalid
-		}
-	} else if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
-		return ErrInvalid
+	if err := t.approvalInputValid(); err != nil {
+		return err
 	}
-	day, err := time.Parse(time.DateOnly, p.Data.GetArrivalDate())
+	day, err := time.Parse(time.DateOnly, t.body.Data.GetArrivalDate())
 	if err != nil {
 		return ErrInvalid
 	}
 	t.day = day
 	return t.approvalTime(c)
+}
+
+// approvalInputValid 资料更正只核业务日和受控范围，其他表单核查缺项或名额来源。
+func (t *approvalTicket) approvalInputValid() error {
+	p := t.body
+	// 资料更正只接受与冻结业务日一致的受控载荷。
+	if p.Profile != nil {
+		if p.Profile.Day == "" || p.Data.GetArrivalDate() != p.Profile.Day {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
+		return ErrInvalid
+	}
+	return nil
 }
 
 // approvalTime 以账套当地的到岗日零点冻结执行时间。

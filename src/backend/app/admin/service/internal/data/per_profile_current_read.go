@@ -35,12 +35,14 @@ func ReadProfileCurrent(ctx context.Context, tx *ent.Tx, q ProfileCurrentQuery) 
 	if tx == nil || q.Tenant <= 0 || q.Person <= 0 || q.From.IsZero() || !q.To.After(q.From) {
 		return nil, roles.ErrInvalid
 	}
+	// 工资卡由 CurrentCard 单独回查，本接口只取其余共用资料。
 	rows, err := tx.HcmPerProfile.Query().Where(p.TenantID(q.Tenant), p.PersonID(q.Person), p.FieldCodeNEQ("CARD"),
 		p.ActiveFromLT(q.To), p.Or(p.ActiveUntilIsNil(), p.ActiveUntilGT(q.From))).Order(ent.Asc(p.FieldFieldCode), ent.Desc(p.FieldEdition)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ProfileCurrentRow, 0, len(rows))
+	// 同一字段同日多版按版号降序只保留最新一版。
 	for _, row := range rows {
 		if len(out) > 0 && out[len(out)-1].Field == row.FieldCode {
 			continue

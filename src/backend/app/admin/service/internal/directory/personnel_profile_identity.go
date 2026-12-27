@@ -92,8 +92,7 @@ func (in ProfileIdentitySubmit) WorkIDs() []int64 {
 // createIdentityCase 原单使用独立稳定键，门店仍由目录对象和稳定键共同核对。
 func (p *ProfileSession) createIdentityCase(cmd *ent.HcmCommand, person *ent.HcmPerPerson, in ProfileIdentitySubmit) (int64, error) {
 	primary := in.Works[0]
-	store, err := strconv.ParseInt(primary.Store, 10, 64)
-	if err != nil || store <= 0 {
+	if _, err := strconv.ParseInt(primary.Store, 10, 64); err != nil || primary.Store == "0" {
 		return 0, ErrInvalid
 	}
 	row, err := p.x.Tx.HcmCase.Create().SetTenantID(int64(p.x.Actor.TenantID)).SetBookID(p.x.Actor.BookID).
@@ -102,11 +101,11 @@ func (p *ProfileSession) createIdentityCase(cmd *ent.HcmCommand, person *ent.Hcm
 	if err != nil {
 		return 0, err
 	}
-	return row.ID, p.fillIdentityCase(row, store, person, in)
+	return row.ID, p.fillIdentityCase(row, person, in)
 }
 
 // fillIdentityCase 写入冻结修订和独立 IDENTITY 办理记录。
-func (p *ProfileSession) fillIdentityCase(row *ent.HcmCase, store int64, person *ent.HcmPerPerson, in ProfileIdentitySubmit) error {
+func (p *ProfileSession) fillIdentityCase(row *ent.HcmCase, person *ent.HcmPerPerson, in ProfileIdentitySubmit) error {
 	primary := in.Works[0]
 	body := p.identityPayload(primary, person, in)
 	raw, err := json.Marshal(body)
@@ -119,7 +118,7 @@ func (p *ProfileSession) fillIdentityCase(row *ent.HcmCase, store int64, person 
 	if err != nil {
 		return err
 	}
-	return p.createIdentityDocket(row, rev, store, person, in)
+	return p.createIdentityDocket(row, rev, in)
 }
 
 // identityPayload 只存受控引用、范围和证据，不复制姓名或证件号码。
@@ -138,15 +137,20 @@ func (p *ProfileSession) identityPayload(primary ProfileWork, person *ent.HcmPer
 }
 
 // createIdentityDocket 原单主体为人员根，门店对象和稳定键分别登记。
-func (p *ProfileSession) createIdentityDocket(row *ent.HcmCase, rev *ent.HcmRevision, store int64, person *ent.HcmPerPerson, in ProfileIdentitySubmit) error {
+func (p *ProfileSession) createIdentityDocket(row *ent.HcmCase, rev *ent.HcmRevision, in ProfileIdentitySubmit) error {
 	primary := in.Works[0]
+	store, err := strconv.ParseInt(primary.Store, 10, 64)
+	if err != nil || store <= 0 {
+		return ErrInvalid
+	}
 	day, err := time.Parse(time.DateOnly, in.Day)
 	if err != nil {
 		return ErrInvalid
 	}
+	// 原单登记当前人员、门店和冻结业务日，不复制敏感资料。
 	return p.x.Tx.HcmPerDocket.Create().SetTenantID(int64(p.x.Actor.TenantID)).SetBookID(p.x.Actor.BookID).
-		SetCaseID(row.ID).SetRootCaseID(row.ID).SetRevisionID(rev.ID).SetKind("IDENTITY").SetSubjectKey(person.PersonKey).
-		SetPersonID(person.ID).SetCompanyKey(primary.Use.Company).SetOrgID(store).
+		SetCaseID(row.ID).SetRootCaseID(row.ID).SetRevisionID(rev.ID).SetKind("IDENTITY").SetSubjectKey(in.Subject).
+		SetPersonID(in.Person).SetCompanyKey(primary.Use.Company).SetOrgID(store).
 		SetOwnerMember(int64(p.x.me.MembershipID)).SetOwnerBindingID(p.x.me.BindingID).SetOwnerEpoch(1).SetMatchEpoch(1).
 		SetEffectiveOn(day).SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).
 		SetBasisDigest(in.Basis).SetForm([]byte(fmt.Sprintf(`{"field":%q}`, in.Field))).Exec(p.x.ctx)
@@ -154,26 +158,41 @@ func (p *ProfileSession) createIdentityDocket(row *ent.HcmCase, rev *ent.HcmRevi
 
 // respondIdentity 预览只取得服务器证明，写入才推进审批与派单。
 func (p *ProfileSession) respondIdentity(caseID int64) (*ProfileIdentityReply, error) {
-	rows, err := p.x.approvalTickets(caseID)
-	if err != nil || len(rows) != 1 {
-		return nil, ErrConflict
+	t, err := p.identityTicket(caseID)
+	if err != nil {
+		return nil, err
 	}
-	t := rows[0]
-	base := &api.PersonnelApprovalAction{Action: "SUBMIT", CaseId: fmt.Sprint(caseID), RevisionNo: fmt.Sprint(t.Value.Number), ExpectedVersion: fmt.Sprint(t.Value.Version)}
+	base := &api.PersonnelApprovalAction{Action: "SUBMIT", CaseId: fmt.Sprint(caseID),
+		RevisionNo: fmt.Sprint(t.Value.Number), ExpectedVersion: fmt.Sprint(t.Value.Version)}
+	// 先计算服务器证明，确认写入再推进版本和任务。
 	preview, err := t.previewIdentity(base)
 	if err != nil {
 		return nil, err
 	}
-	write := *base
-	write.RequestId, write.Proof = rand.Text(), preview.Proof
-	// 预览会缓存规则，确认必须在新票据上重新选规则，不能沿用预览状态。
-	rows, err = p.x.approvalTickets(caseID)
+	return p.writeIdentity(caseID, base, preview)
+}
+
+// identityTicket 按原单号取唯一当前修订票据。
+func (p *ProfileSession) identityTicket(caseID int64) (*approvalTicket, error) {
+	rows, err := p.x.approvalTickets(caseID)
 	if err != nil || len(rows) != 1 {
 		return nil, ErrConflict
 	}
-	fresh := rows[0]
-	write.RevisionNo, write.ExpectedVersion, write.Generation = fmt.Sprint(fresh.Value.Number), fmt.Sprint(fresh.Value.Version), fresh.Value.Generation
-	// 外层命令已保证请求幂等，内层送审直接复用已选规则，不再按审批请求比对命令摘要。
+	return rows[0], nil
+}
+
+// writeIdentity 在新票据上确认送审，内层复用已选规则和原证明。
+func (p *ProfileSession) writeIdentity(caseID int64, base *api.PersonnelApprovalAction, preview *api.PersonnelApprovalReceipt) (*ProfileIdentityReply, error) {
+	write := *base
+	write.RequestId, write.Proof = rand.Text(), preview.Proof
+	// 预览会缓存规则，确认必须在新票据上重新选规则，不能沿用预览状态。
+	fresh, err := p.identityTicket(caseID)
+	if err != nil {
+		return nil, err
+	}
+	write.RevisionNo = fmt.Sprint(fresh.Value.Number)
+	write.ExpectedVersion, write.Generation = fmt.Sprint(fresh.Value.Version), fresh.Value.Generation
+	// 内层按新票据实际规则和证明确认送审。
 	if err := fresh.selectRule(); err != nil {
 		return nil, err
 	}

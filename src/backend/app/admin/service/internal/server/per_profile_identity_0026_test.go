@@ -26,26 +26,35 @@ func TestPER0026FormalIdentity(t *testing.T) {
 	cases := []identityCase26{{field: "NAME", value: "合成更正姓名"}, {field: "ID", kind: "CN_ID", value: document0037(90)}}
 	for _, tc := range cases {
 		t.Run(tc.field, func(t *testing.T) {
-			x := startFormalWith0037(t, formalOptions0037{Extend: profileCatalog26})
-			profileRule26(t, x)
-			one := x.employ0037(t, formalApplicant0037{})
-			x.employ0037(t, formalApplicant0037{Company: "co2", Existing: one.PersonID})
-			// 发布资料规则时已授予本人 identity_edit，不再重复直授同一事项。
-			before := x.current26(t, one.PersonID, tc.field)
-			basis := x.reader.call(t, profilePath26+"basis", object{"personId": fmt.Sprint(one.PersonID), "field": tc.field}, 200)
-			in := identityInput26(t, tc, basis)
-			out := x.reader.call(t, profilePath26+"identity", in, 200)
-			require.Equal(t, "PENDING", out["state"])
-			require.Equal(t, before.ID, x.current26(t, one.PersonID, tc.field).ID)
-			preview := x.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 200)
-			q := approvalAction(preview, "APPROVE")
-			q["requestId"], q["proof"] = rand.Text(), preview["proof"]
-			x.reader.call(t, approvalPath+"change", q, 403)
-			approved := x.checker.call(t, approvalPath+"change", q, 200)
-			require.Equal(t, "APPROVED", approved["state"])
-			x.assertIdentity26(t, tc, before, out)
+			runIdentityCase26(t, tc)
 		})
 	}
+}
+
+// runIdentityCase26 从正式入职和规则发布走到独立批准采用。
+func runIdentityCase26(t *testing.T, tc identityCase26) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: profileCatalog26})
+	profileRule26(t, x)
+	one := x.employ0037(t, formalApplicant0037{})
+	x.employ0037(t, formalApplicant0037{Company: "co2", Existing: one.PersonID})
+	// 发布资料规则时已授予本人 identity_edit，不再重复直授同一事项。
+	before := x.current26(t, one.PersonID, tc.field)
+	in := identityInput26(t, tc, x.basisProfile26(t, one.PersonID, tc.field))
+	out := x.reader.call(t, profilePath26+"identity", in, 200)
+	require.Equal(t, "PENDING", out["state"])
+	require.Equal(t, before.ID, x.current26(t, one.PersonID, tc.field).ID)
+	approveIdentityCase26(t, x, out)
+	x.assertIdentity26(t, tc, before, out)
+}
+
+// approveIdentityCase26 申请人不得批准自己的更正，独立审批人确认后采用。
+func approveIdentityCase26(t *testing.T, x *formal0037, out object) {
+	preview := x.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 200)
+	q := approvalAction(preview, "APPROVE")
+	q["requestId"], q["proof"] = rand.Text(), preview["proof"]
+	x.reader.call(t, approvalPath+"change", q, 403)
+	approved := x.checker.call(t, approvalPath+"change", q, 200)
+	require.Equal(t, "APPROVED", approved["state"])
 }
 
 // identityInput26 证明材料随本次请求上传，不接受现成资产或批准结论。
@@ -85,13 +94,16 @@ func (x *formal0037) assertDocument26(t *testing.T, tc identityCase26, now *ent.
 	verified := db.HcmPerIdentifier.Query().Where(id.PersonID(now.PersonID), id.Kind("VERIFIED"), id.ReplacedByIsNil()).OnlyX(ctx)
 	require.Equal(t, *secret.Marker, verified.ValueKey)
 	require.Equal(t, tc.kind, verified.Namespace)
+	// 原 VERIFIED 行必须指向同一更正修订，历史保留。
 	old := db.HcmPerIdentifier.Query().Where(id.PersonID(now.PersonID), id.Kind("VERIFIED"), id.ReplacedBy(*now.RevisionID)).OnlyX(ctx)
 	require.NotNil(t, old.ReplacedBy)
+	// 更正明细唯一且同人归属不变。
 	items := db.HcmPerResolution.Query().Where(res.RevisionID(*now.RevisionID), res.Kind("NUMBER"), res.TargetType("IDENTIFIER")).AllX(ctx)
 	require.Len(t, items, 1)
 	require.Equal(t, now.PersonID, *items[0].OldPersonID)
 	require.Equal(t, now.PersonID, *items[0].NewPersonID)
 	person := db.HcmPerPerson.GetX(ctx, now.PersonID)
+	// 新标记可被查重入口识别。
 	result := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		_, err := data.LockCandidates(ctx, tx, data.CandidateQuery{Tenant: now.TenantID, Name: person.DisplayName, Document: tc.kind, Marker: *secret.Marker})
 		return err
