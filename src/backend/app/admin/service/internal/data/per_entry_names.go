@@ -202,6 +202,26 @@ func EntryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameM
 	return m, err
 }
 
+// EntryNameMatchFor 自填和手工来源按已密封的姓名证件重查，未密封或未填两项时返回 false。
+func (r SecretRepo) EntryNameMatchFor(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (EntryNameMatch, bool, error) {
+	if tx == nil || r.Keys == nil || d == nil {
+		return EntryNameMatch{}, false, nil
+	}
+	form, err := decodeForm(d)
+	if err != nil {
+		return EntryNameMatch{}, false, nil
+	}
+	if form.Content.Fields["name"].Ref <= 0 || form.Content.Fields["identity.number"].Ref <= 0 {
+		return EntryNameMatch{}, false, nil
+	}
+	q, err := r.EntryIdentifier(ctx, tx, d)
+	if err != nil {
+		return EntryNameMatch{}, true, err
+	}
+	m, err := EntryMatches(ctx, tx, q)
+	return m, true, err
+}
+
 // entryMatches 同一次锁定同时给出结论和候选全集，派发不再查第二遍。
 func entryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameMatch, []perstore.Candidate, error) {
 	cands, err := LockCandidates(ctx, tx, q)

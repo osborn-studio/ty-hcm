@@ -35,7 +35,9 @@ type Takeover struct {
 	CrossScope bool                // 接手人覆盖触发转办的所有冲突门店。
 	Stores     []int64             // 含候选当前可核实的全部冲突店。
 	InProgress DocketFilter        // 与组织依赖、资料变更共用在办判定。
-	delta      takeoverDelta       // 仅成功校验后可提交。
+	// NameCopies 新代核对行落库后复制本任务原件并回写照片状态。
+	NameCopies func(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, rows []*ent.HcmPerReview) error
+	delta      takeoverDelta // 仅成功校验后可提交。
 }
 
 // Prepare 在预览和写入时用同一套判定，不把经过判定的结果交给客户端。
