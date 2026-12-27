@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestPER0017ExitLocks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a := exit0017(t)
 			lock := a.lockBusiness(t, "EXIT", a.day.AddDate(0, 0, offset))
-			b := a.blockExit0017(t, lock)
+			b := a.blockExit0017(t, lock, nil)
 			// 原锁仍在不得恢复或通用终止。
 			a.officer.call(t, approvalPath+"preview", entryAction(b, "RESTORE"), 409)
 			a.officer.call(t, approvalPath+"preview", endRequest(b), 403)
@@ -106,7 +107,7 @@ func TestPER0017ExitLocks(t *testing.T) {
 }
 
 // blockExit0017 先验证真实派发被阻挡，再从受阻证据核对所查期间和锁。
-func (a *closing0017) blockExit0017(t *testing.T, lock *ent.HcmPerPeriodLock) object {
+func (a *closing0017) blockExit0017(t *testing.T, lock *ent.HcmPerPeriodLock, until *time.Time) object {
 	t.Helper()
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
 	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
@@ -120,8 +121,63 @@ func (a *closing0017) blockExit0017(t *testing.T, lock *ent.HcmPerPeriodLock) ob
 	}
 	ensure(t, json.Unmarshal(ev.Basis, &basis))
 	// 日期证据须覆盖末日，且不能把首个不在册日当作开放雇佣的上界。
-	if !basis.From.Equal(a.day.AddDate(0, 0, -1)) || basis.Until != nil || len(basis.Locks) != 1 || basis.Locks[0].ID != lock.ID {
+	if !basis.From.Equal(a.day.AddDate(0, 0, -1)) || (basis.Until != nil) != (until != nil) || until != nil && !basis.Until.Equal(*until) ||
+		len(basis.Locks) != 1 || basis.Locks[0].ID != lock.ID {
 		t.Fatal("离职受阻依据与实际期间或锁不符")
 	}
 	return blocked
+}
+
+// TestPER0017ExitOriginalEnd 固定期限雇佣查到原末日，止日之后的锁不妨碍提前离职。
+func TestPER0017ExitOriginalEnd(t *testing.T) {
+	t.Run("AfterEnd", func(t *testing.T) {
+		a, until := boundedExit0017(t)
+		a.lockBusiness(t, "EXIT", until)
+		a.dispatchExit0017(t, a.ready)
+	})
+	// 同时放置两把锁，受阻只能引用原雇佣最后一天的锁。
+	t.Run("AtEnd", func(t *testing.T) {
+		a, until := boundedExit0017(t)
+		a.lockBusiness(t, "EXIT", until)
+		lock := a.lockBusiness(t, "EXIT", until.AddDate(0, 0, -1))
+		a.blockExit0017(t, lock, &until)
+	})
+}
+
+// boundedExit0017 原雇佣已有限期，提前离职的首个不在册日比原排他止日早一周。
+func boundedExit0017(t *testing.T) (*closing0017, time.Time) {
+	t.Helper()
+	a := prepareTermCatalog(t, exitClosingItems)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	until := a.day.AddDate(0, 0, 7)
+	db.Use(fixedEnd0017(until))
+	a.priorJob(t)
+	job := db.HcmPerEmployment.Query().OnlyX(ctx)
+	if job.ValidUntil == nil || !job.ValidUntil.Equal(until) || job.ExitRef != nil {
+		t.Fatal("样本缺少原雇佣止日或已离职")
+	}
+	return approvedExit0017(t, a), until
+}
+
+// fixedEnd0017 仅在合成入职创建雇佣、主职和转为实占时写入原期限，保留全部数据库约束。
+func fixedEnd0017(until time.Time) ent.Hook {
+	return func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			// 预占转实时设置一次，离职释放时不再干预。
+			if v, ok := m.(*ent.HcmPerSeatMutation); ok {
+				if state, _ := v.State(); state == "USED" {
+					v.SetValidUntil(until)
+				}
+			} else if m.Op().Is(ent.OpCreate) {
+				// 仅构造入职时的原雇佣和同期间主职。
+				switch v := m.(type) {
+				case *ent.HcmPerEmploymentMutation:
+					v.SetValidUntil(until)
+				case *ent.HcmPerSegmentMutation:
+					v.SetValidUntil(until)
+				}
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
 }

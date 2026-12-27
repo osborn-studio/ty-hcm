@@ -325,7 +325,12 @@ func exitClosingItems(items []object) []object {
 // exit0017 离职单由真实发起、送审、登记和批准产生，只有处置权由合成账号提供。
 func exit0017(t *testing.T) *closing0017 {
 	t.Helper()
-	a := setupTermCatalog(t, exitClosingItems)
+	return approvedExit0017(t, setupTermCatalog(t, exitClosingItems))
+}
+
+// approvedExit0017 用实际雇佣发起并终审离职，取得同一代执行。
+func approvedExit0017(t *testing.T, a *termEnv) *closing0017 {
+	t.Helper()
 	officer := a.approvalAgent(t, "exit_execute", "exit_terminate")
 	reasonVault0016(t, officer)
 	reasonVault0016(t, a.checker)
