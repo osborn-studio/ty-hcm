@@ -86,19 +86,26 @@ func (r DailyAssignment) visible(m per.FieldMatrix) (per.DailyWork, bool) {
 	if !a.AllowsVersion(q, r.Grants, m) {
 		return per.DailyWork{}, false
 	}
-	w.Fields = map[string]string{}
-	for _, key := range []string{"name", "staffNo", "company", "department", "store", "position", "date", "relation", "status", "payGroup", "phone"} {
-		q.Fields = map[string]string{key: "read"}
-		if v, ok := r.Work.Fields[key]; ok && a.AllowsVersion(q, r.Grants, m) {
-			w.Fields[key] = v
-		}
-	}
+	// 同一工作只保留获准的列，历史工号须有此工作当前工号权。
+	w.Fields = r.columns(a, m)
 	if _, ok := w.Fields["staffNo"]; !ok || w.Kind == "ENTRY" {
 		w.History = nil
 	} else {
 		w.History = slices.Clone(w.History)
 	}
 	return w, true
+}
+
+// columns 每列独立核对当前职责和矩阵，不能把缺权的列补为空值。
+func (r DailyAssignment) columns(a per.FieldAccess, m per.FieldMatrix) map[string]string {
+	q, fields := r.Request, map[string]string{}
+	for _, key := range []string{"name", "staffNo", "company", "department", "store", "position", "date", "relation", "status", "payGroup", "phone"} {
+		q.Fields = map[string]string{key: "read"}
+		if v, ok := r.Work.Fields[key]; ok && a.AllowsVersion(q, r.Grants, m) {
+			fields[key] = v
+		}
+	}
+	return fields
 }
 
 // stage 待入职只能向有效送审或待到岗授权取资料，已离职按末日切断在职资格。

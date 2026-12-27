@@ -60,6 +60,11 @@ func (x *rosterSession) receiveDaily(s SelfAccess, q DailyOrder, check ExportRec
 	if grant.Quota != x.exportQuota() || grant.Basis.Principal == "" {
 		return nil, roles.ErrForbidden
 	}
+	return x.acceptDaily(q, binding, grant)
+}
+
+// acceptDaily 查原命令时不扣额，同号更改选列或范围一律拒绝。
+func (x *rosterSession) acceptDaily(q DailyOrder, binding int64, grant ExportProjection) (*api.PersonnelExportReply, error) {
 	cmd, e := x.findExport(q.ID, binding)
 	if e != nil {
 		return nil, e

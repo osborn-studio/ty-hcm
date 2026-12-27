@@ -127,7 +127,12 @@ func (a *payrollExportSlice) sameBasis(r PaySlice) bool {
 	for _, v := range a.basis {
 		rows[v.ID] = v
 	}
-	for _, v := range r.Sources {
+	return matchesBasisSources(rows, r.Sources)
+}
+
+// matchesBasisSources 工作期间与范围另存。每条批准依据必须且只能被使用一次。
+func matchesBasisSources(rows map[int64]*ent.HcmPerBasis, sources []PayAxis) bool {
+	for _, v := range sources {
 		switch v.Name {
 		case "STAFF", "STATUS", "RELATION", "PAY_BASIS", "SCOPE":
 			continue

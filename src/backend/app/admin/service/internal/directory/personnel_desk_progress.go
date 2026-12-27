@@ -17,28 +17,34 @@ func CurrentDeskProgress(ctx context.Context, w Workflow, id int64) (per.DeskPro
 	}
 	var out per.DeskProgress
 	err := w.run(ctx, false, false, func(x *workSession) error {
-		all, e := x.approvalTickets(id)
-		if e != nil {
-			return e
-		}
-		if len(all) != 1 {
-			return roles.ErrNotFound
-		}
-		t := all[0]
-		item := t.approvalItem()
-		if item == nil {
-			return roles.ErrNotFound
-		}
-		w.legacyActions(t, item)
-		var ok bool
-		out, ok = deskProgress(t, item)
-		if !ok {
-			return roles.ErrNotFound
-		}
-		return nil
+		var e error
+		out, e = x.visibleProgress(w, id)
+		return e
 	})
 	if err != nil {
 		return per.DeskProgress{}, err
+	}
+	return out, nil
+}
+
+// visibleProgress 从本人唯一可见的审批项取进度，不可定位或没有可见内容都隐藏原单。
+func (x *workSession) visibleProgress(w Workflow, id int64) (per.DeskProgress, error) {
+	all, e := x.approvalTickets(id)
+	if e != nil {
+		return per.DeskProgress{}, e
+	}
+	if len(all) != 1 {
+		return per.DeskProgress{}, roles.ErrNotFound
+	}
+	t := all[0]
+	item := t.approvalItem()
+	if item == nil {
+		return per.DeskProgress{}, roles.ErrNotFound
+	}
+	w.legacyActions(t, item)
+	out, ok := deskProgress(t, item)
+	if !ok {
+		return per.DeskProgress{}, roles.ErrNotFound
 	}
 	return out, nil
 }

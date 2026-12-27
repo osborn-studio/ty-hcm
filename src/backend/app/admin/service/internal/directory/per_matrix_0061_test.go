@@ -2,8 +2,9 @@
 package directory
 
 import (
-	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
+
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // rows61 可信工作与授权均为合成，原始行有禁止外传的薪资。
@@ -36,10 +37,7 @@ func TestPER0061Matrix(t *testing.T) {
 	if e != nil || len(got.Works) != 1 || got.Works[0].Fields["store"] != "甲" || got.Works[0].Fields["salary"] != "" {
 		t.Fatal("越界或漏列", e)
 	}
-	first, e := got.Page(per.DailyQuery{Search: "旧号"})
-	if e != nil || first.Jobs != 1 || first.Total != 1 || first.Items[0].Multiple {
-		t.Fatal("泄露他司", e)
-	}
+	history61(t, got)
 	rows[0].Org = 10
 	next, e := b.Project(ctx, db, rows)
 	if e != nil || len(next.Works) != 1 || next.Epoch == got.Epoch {
@@ -81,9 +79,7 @@ func TestPER0061Observation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = got.Page(per.DailyQuery{Day: "2027-01-02"}); e == nil {
-		t.Fatal("沿用旧日授权")
-	}
+	changedDay61(t, got)
 	w := &rows[0].Work
 	w.Kind, w.Job, w.Segment, w.Progress, w.Valid, w.Submitted = "ENTRY", "", "", "PENDING_ARRIVAL", true, true
 	if _, e = rosterBasis().Project(ctx, db, rows); e == nil {
@@ -94,5 +90,22 @@ func TestPER0061Observation(t *testing.T) {
 	got, e = rosterBasis().Project(ctx, db, rows)
 	if e != nil || len(got.Works) != 1 || len(got.Works[0].History) != 0 {
 		t.Fatal("待入职授权", e)
+	}
+}
+
+// history61 旧号不能扩大本人可见的工作和人员数。
+func history61(t *testing.T, got RosterBasis) {
+	t.Helper()
+	first, e := got.Page(per.DailyQuery{Search: "旧号"})
+	if e != nil || first.Jobs != 1 || first.Total != 1 || first.Items[0].Multiple {
+		t.Fatal("泄露他司", e)
+	}
+}
+
+// changedDay61 换日后不能沿用上次授权。
+func changedDay61(t *testing.T, got RosterBasis) {
+	t.Helper()
+	if _, e := got.Page(per.DailyQuery{Day: "2027-01-02"}); e == nil {
+		t.Fatal("沿用旧日授权")
 	}
 }

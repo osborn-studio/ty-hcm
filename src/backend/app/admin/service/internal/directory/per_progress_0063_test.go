@@ -80,10 +80,16 @@ func TestPER0063Recovery(t *testing.T) {
 	if !ok || !slices.Equal(p.Actions, []string{"EXCEPTION_RETURN"}) {
 		t.Fatal("无新来源", p)
 	}
+	unknown63(t, a, i)
+}
+
+// unknown63 原执行结果无法确定时只保留回查动作。
+func unknown63(t *testing.T, a *approvalTicket, i *api.WorkItem) {
+	t.Helper()
 	i.Execution, i.Actions = "CHECKING", []string{"CHECK", "TERMINATE"}
 	i.State, a.Value.State = "APPROVED", "APPROVED"
 	a.owners.docket.Stage = "ARRIVAL"
-	p, ok = deskProgress(a, i)
+	p, ok := deskProgress(a, i)
 	if !ok || !slices.Equal(p.Actions, []string{"QUERY"}) {
 		t.Fatal("提交未明", p)
 	}

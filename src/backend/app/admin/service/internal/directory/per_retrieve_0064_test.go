@@ -96,14 +96,7 @@ func (f *file64) access() SelfAccess {
 // retrieve 重新定位原命令、成品及清单，两次核验之间读对象，与实际下载顺序一致。
 func (f *file64) retrieve() ([]byte, error) {
 	t := &exportDownloadTicket{query: &api.PersonnelExportDownloadRequest{RequestId: f.job.request}}
-	e := f.read(func(x *rosterSession) error {
-		p, err := x.progressExport(f.access(), f.job.request)
-		if err != nil {
-			return err
-		}
-		t.query.BatchId, t.query.Version, t.query.Digest = p.BatchId, p.Version, p.Digest
-		return x.prepareDownload(f.access(), t)
-	})
+	e := f.locate(t)
 	if e != nil {
 		return nil, e
 	}
@@ -119,6 +112,18 @@ func (f *file64) retrieve() ([]byte, error) {
 		return nil, e
 	}
 	return raw, nil
+}
+
+// locate 从原批进度取回领取所需凭据，不能用测试内存中的原件引用。
+func (f *file64) locate(t *exportDownloadTicket) error {
+	return f.read(func(x *rosterSession) error {
+		p, err := x.progressExport(f.access(), f.job.request)
+		if err != nil {
+			return err
+		}
+		t.query.BatchId, t.query.Version, t.query.Digest = p.BatchId, p.Version, p.Digest
+		return x.prepareDownload(f.access(), t)
+	})
 }
 
 // TestPER0064StoredFile 成品跨事务领取，撤权后不得返回字节或重复写成功审计。
@@ -141,9 +146,15 @@ func TestPER0064StoredFile(t *testing.T) {
 	if !slices.Equal(f.trial.phases, []string{"CREATE", "GENERATE", "DOWNLOAD"}) {
 		t.Fatal("未独立核对原人及原范围")
 	}
+	f.revoked(t)
+}
+
+// revoked 撤权后用原命令回取，不能写新的成功领取审计。
+func (f *file64) revoked(t *testing.T) {
+	t.Helper()
 	n := f.db.HcmEvent.Query().CountX(f.ctx)
 	f.trial.deny = "DOWNLOAD"
-	raw, e = f.retrieve()
+	raw, e := f.retrieve()
 	if !errors.Is(e, roles.ErrForbidden) || len(raw) != 0 || f.db.HcmEvent.Query().CountX(f.ctx) != n {
 		t.Fatal("撤权仍能领取", e)
 	}

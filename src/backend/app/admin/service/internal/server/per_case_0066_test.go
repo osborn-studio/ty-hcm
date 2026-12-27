@@ -59,13 +59,7 @@ func TestPER0066Bindings(t *testing.T) {
 
 // TestPER0066Modes 选账服务逐口要求真实会话。目录与无选账整合服务登录后仍不可达。
 func TestPER0066Modes(t *testing.T) {
-	var extra []perRouteRow
-	for name, actions := range actions66() {
-		extra = append(extra, added66(t, name, actions)...)
-	}
-	if len(extra) != 8 || len(perRoutesIndex(extra)) != 8 {
-		t.Fatal("增量清单不完整或路径重复")
-	}
+	extra := allAdded66(t)
 	modes := []perInventoryMode{{"目录", directoryFixture, 404}, {"整合", workspaceFixture, 404}, {"选账", bookFixture, 401}}
 	for _, mode := range modes {
 		t.Run(mode.name, func(t *testing.T) {
@@ -80,6 +74,19 @@ func TestPER0066Modes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// allAdded66 独立检查清单入口和动作总数，不能以重复路径代替缺项。
+func allAdded66(t *testing.T) []perRouteRow {
+	t.Helper()
+	var extra []perRouteRow
+	for name, actions := range actions66() {
+		extra = append(extra, added66(t, name, actions)...)
+	}
+	if len(extra) != 8 || len(perRoutesIndex(extra)) != 8 {
+		t.Fatal("增量清单不完整或路径重复")
+	}
+	return extra
 }
 
 // checkRegistered66 枚举实际装配结果，任何额外路径、重复方法和错误的开关状态都报错。

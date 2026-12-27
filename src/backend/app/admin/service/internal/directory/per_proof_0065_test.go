@@ -72,7 +72,19 @@ func TestPER0065Issued(t *testing.T) {
 	if e := check65(ctx, db, c, true); e != nil {
 		t.Fatal("重算", e)
 	}
-	proof := db.HcmPerSliceProof.Query().AllX(ctx)
+	checkRefs65(t, db.HcmPerSliceProof.Query().AllX(ctx))
+	c.months[0].Axes[1].Version++
+	if e := check65(ctx, db, c, true); !errors.Is(e, roles.ErrConflict) {
+		t.Fatal("已采用定版后仍可更换来源", e)
+	}
+	if db.HcmPerSliceProof.Query().CountX(ctx) != 2 {
+		t.Fatal("改写已采用依据")
+	}
+}
+
+// checkRefs65 核两片主号、长行号、授权依据及无原文。
+func checkRefs65(t *testing.T, proof []*ent.HcmPerSliceProof) {
+	t.Helper()
 	if len(proof) != 2 || proof[0].UseID == proof[1].UseID {
 		t.Fatal("工作主号未切版")
 	}
@@ -81,13 +93,6 @@ func TestPER0065Issued(t *testing.T) {
 			bytes.Contains(r.SourceRows, []byte("月薪")) || !bytes.Contains(r.SourceRows, []byte("SCOPE")) {
 			t.Fatal("依据缺失或泄露原文")
 		}
-	}
-	c.months[0].Axes[1].Version++
-	if e := check65(ctx, db, c, true); !errors.Is(e, roles.ErrConflict) {
-		t.Fatal("已采用定版后仍可更换来源", e)
-	}
-	if db.HcmPerSliceProof.Query().CountX(ctx) != 2 {
-		t.Fatal("改写已采用依据")
 	}
 }
 

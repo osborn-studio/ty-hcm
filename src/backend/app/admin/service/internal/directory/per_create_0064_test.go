@@ -44,11 +44,7 @@ func TestPER0064CreateQuota(t *testing.T) {
 		t.Fatal("重复范围", e)
 	}
 	more64(ctx, db)
-	if _, e = start64(t, db, f, "daily-3"); e == nil {
-		t.Fatal("未限频")
-	} else if wait, ok := ExportWait(e); !ok || wait <= 0 || wait > time.Minute {
-		t.Fatal("重试时间", e)
-	}
+	checkLimit64(t, db, f)
 	again, e := start64(t, db, f, "daily-1")
 	if e != nil || again.BatchId != first.BatchId || db.HcmPerBatch.Query().CountX(ctx) != 10 {
 		t.Fatal("同号重放占额", e)
@@ -56,6 +52,16 @@ func TestPER0064CreateQuota(t *testing.T) {
 	f.request.Fields = []string{"name"}
 	if _, e = start64(t, db, f, "daily-1"); !errors.Is(e, roles.ErrConflict) {
 		t.Fatal("同号改意图", e)
+	}
+}
+
+// checkLimit64 超过十份须同时给出一分钟内的重试时间。
+func checkLimit64(t *testing.T, db *ent.Client, f *exportTrial) {
+	t.Helper()
+	if _, e := start64(t, db, f, "daily-3"); e == nil {
+		t.Fatal("未限频")
+	} else if wait, ok := ExportWait(e); !ok || wait <= 0 || wait > time.Minute {
+		t.Fatal("重试时间", e)
 	}
 }
 

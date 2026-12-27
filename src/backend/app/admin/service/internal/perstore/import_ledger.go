@@ -289,6 +289,11 @@ func (l ImportLedger) ConfirmsOpening(a ImportAttempt, r ImportReceipt, g Openin
 	if g.Review.Tenant != k.Tenant || f.Group != k.Group || f.Attempt != k.Attempt || f.Digest != k.Digest || f.Count != len(a.Items) || len(g.Rows) != f.Count || f.Facts == "" {
 		return false
 	}
+	return l.matchesOpeningRows(g, r.State)
+}
+
+// matchesOpeningRows 一人各公司原号须与原组行一一对应。
+func (l ImportLedger) matchesOpeningRows(g OpeningGroup, state string) bool {
 	rows := map[string]OpeningRow{}
 	for _, v := range g.Rows {
 		if v.Person != g.Review.Person || v.Number == "" || v.Origin == "" {
@@ -296,8 +301,8 @@ func (l ImportLedger) ConfirmsOpening(a ImportAttempt, r ImportReceipt, g Openin
 		}
 		rows[v.Area.Company] = v
 	}
-	for _, v := range l.rows[k.Group] {
-		if !l.openingLine(v, rows[v.CompanyKey], f, r.State) {
+	for _, v := range l.rows[g.Frozen.Group] {
+		if !l.openingLine(v, rows[v.CompanyKey], g.Frozen, state) {
 			return false
 		}
 		delete(rows, v.CompanyKey)
