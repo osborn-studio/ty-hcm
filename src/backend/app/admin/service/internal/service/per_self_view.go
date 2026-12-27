@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -188,12 +189,7 @@ func (v *SelfView) supplements(f EntryFacts) error {
 	}
 	v.Reasons, v.Confirm = map[string]string{}, map[string]int64{}
 	for key, item := range f.Form.Content.Returns {
-		reason, ok := per.ProfileText(f.Reasons[item.Reason], 500)
-		if f.Form.Content.SharedConfirmation(key) {
-			reason, ok = "在用资料已变化，请核对并确认", true
-		} else if item.Reason <= 0 {
-			return roles.ErrConflict
-		}
+		reason, ok := f.returnReasons(key, item)
 		// 补交项与重认项不可混用。
 		if !ok || !v.expected(f, key, item) {
 			return roles.ErrConflict
@@ -213,4 +209,20 @@ func (v *SelfView) expected(f EntryFacts, key string, item data.FormReturn) bool
 	}
 	v.Confirm[key] = item.Edition
 	return true
+}
+
+// returnReasons 核验原因按原提交顺序合并，不附加审批意见或未退回项。
+func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, bool) {
+	if f.Form.Content.SharedConfirmation(key) {
+		return "在用资料已变化，请核对并确认", len(item.More) == 0
+	}
+	reasons := make([]string, 0, 1+len(item.More))
+	for _, id := range append([]int64{item.Reason}, item.More...) {
+		text, ok := per.ProfileText(f.Reasons[id], 500)
+		if !ok || id <= 0 {
+			return "", false
+		}
+		reasons = append(reasons, text)
+	}
+	return strings.Join(reasons, "\n"), true
 }

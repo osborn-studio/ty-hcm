@@ -156,8 +156,9 @@ func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 	if f.Content.Returns == nil {
 		f.Content.Returns = map[string]FormReturn{}
 	}
-	if _, exists := f.Content.Returns[key]; exists {
-		return false
+	if prior, exists := f.Content.Returns[key]; exists {
+		// 相同核验项已经由 currentItems 排除，照片和派生项可共用一次重拍。
+		return f.moreReasons(key, prior, item.Reason)
 	}
 	f.Content.Returns[key] = FormReturn{Reason: item.Reason, Edition: f.Content.Fields[key].Edition}
 	f.Stage = "SUPPLEMENT"
@@ -180,4 +181,16 @@ func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerR
 		return b.SetVerdict("CONFIRMED").SetState("PASSED")
 	}
 	return b.SetVerdict("RETURNED").SetState("RETURNED")
+}
+
+// moreReasons 仅给本批已开放的可改项追加原因，不重复开放字段或覆盖原版。
+func (f *EntryForm) moreReasons(key string, prior FormReturn, reason int64) bool {
+	if prior.ReadOnly || prior.Reason <= 0 || !slices.Contains(f.Allowed, key) {
+		return false
+	}
+	if prior.Reason != reason && !slices.Contains(prior.More, reason) {
+		prior.More = append(prior.More, reason)
+		f.Content.Returns[key] = prior
+	}
+	return true
 }
