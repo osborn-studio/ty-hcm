@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -16,6 +17,7 @@ import (
 	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -32,7 +34,6 @@ type SelfDetails struct {
 	Arrangement per.EntryArrangement // 员工可见用工安排
 	Reasons     map[string]string    // 指定补交原因
 	ReadOnly    []string             // 只读现值再认
-	Response    string               // 本人对代录的答复
 	Unknown     bool                 // 正在查证的尝试
 }
 
@@ -53,13 +54,28 @@ func (q EntryReader) Read(ctx context.Context, tx *ent.Tx, v SelfDetails) (Entry
 	if err != nil {
 		return EntryPrompt{}, err
 	}
-	if d.Kind != "ENTRY" || d.SubjectKey != q.Grant.Root {
+	if d.Kind != "ENTRY" || d.SubjectKey != q.Grant.Root || !q.forEntry(d) {
 		return EntryPrompt{}, roles.ErrNotFound
 	}
 	if err = q.authorize(ctx, tx); err != nil {
 		return EntryPrompt{}, err
 	}
 	return q.project(ctx, tx, d, v)
+}
+
+// forEntry 只读准入不显示写操作，取消提示与实际原单必须一致。
+func (q EntryReader) forEntry(d *ent.HcmPerDocket) bool {
+	r := q.Access
+	switch r.State {
+	case "CANCELLED":
+		return d.Stage == "CANCELLED" && r.ExpiresAt != nil
+	case "WRITABLE", "READ_ONLY":
+		if d.FillMode != "SELF" {
+			return true
+		}
+		return d.WriterRef != nil && *d.WriterRef == fmt.Sprintf("registration:%d:user:%d", r.RegistrationID, r.UserID)
+	}
+	return false
 }
 
 // current 仅允许本次真实用户、成员、本人入口及当前失效代，不接受委托。
@@ -78,6 +94,7 @@ func (q EntryReader) authorize(ctx context.Context, tx *ent.Tx) error {
 	if err != nil || !ok {
 		return entryDenied(err)
 	}
+	// 原单仍在不表示绑定仍有效，另外检查账号和人员。
 	ok, err = tx.HcmAccountEpoch.Query().Where(epoch.ID(r.UserID), epoch.Version(r.Epoch)).Exist(ctx)
 	if err != nil || !ok {
 		return entryDenied(err)
@@ -100,14 +117,14 @@ func entryDenied(err error) error {
 // project 仅在已实际生效且不待核时取本修订工号。
 func (q EntryReader) project(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, v SelfDetails) (EntryPrompt, error) {
 	view := per.DeskCase{Tenant: d.TenantID, Kind: d.Kind, Business: "PER", Subject: d.SubjectKey, Stage: d.Stage, ByHR: d.FillMode == "PROXY",
-		Response: v.Response, Unknown: v.Unknown, Arrangement: v.Arrangement}
-	if d.Stage == "APPLIED" && !v.Unknown {
-		no, err := issuedFor(ctx, tx, d)
-		if err != nil {
-			return EntryPrompt{}, err
-		}
-		view.StaffNo = no
+		Unknown: v.Unknown, Arrangement: v.Arrangement}
+	if err := entryResponse(ctx, tx, d, &view); err != nil {
+		return EntryPrompt{}, err
 	}
+	if q.Access.State != "WRITABLE" || d.FillMode == "NONE" {
+		q.Grant.Allowed = nil
+	}
+	// 内部说明不能带入本人提示，补交另取当前字段原因。
 	p, ok := view.MyEntry(q.Grant)
 	if !ok {
 		return EntryPrompt{}, roles.ErrNotFound
@@ -117,6 +134,24 @@ func (q EntryReader) project(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 		return out, nil
 	}
 	return out.fields(d, v)
+}
+
+// entryResponse 代录只看当次证据，不能由旧缓存恢复本人确认。
+func entryResponse(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, view *per.DeskCase) error {
+	if d.Stage == "APPLIED" && !view.Unknown {
+		no, err := issuedFor(ctx, tx, d)
+		view.StaffNo = no
+		return err
+	}
+	if !view.ByHR || d.Stage == "CANCELLED" || d.Stage == "APPLIED" {
+		return nil
+	}
+	p, err := perstore.ProxyStatus(ctx, tx, d)
+	if err != nil {
+		return err
+	}
+	view.Response = p.Response
+	return nil
 }
 
 // fields 只返回点名项，丢失原因时不得自动把整表恢复为可写。

@@ -9,7 +9,9 @@ func (q DeskCase) filler() string {
 	switch q.Response {
 	case "CONFIRMED":
 		return "HR 代录，本人已确认"
-	case "DISPUTED":
+	case "WITNESSED":
+		return "HR 代录，已当面核对"
+	case "DISPUTED", "CORRECTED", "UPHELD":
 		return "HR 代录，本人说有误"
 	default:
 		return "HR 代录，本人未确认"
@@ -68,7 +70,9 @@ func (q DeskCase) verifyStep() DeskProgress {
 	// 代录有误时必须先核实，不能带着异议送审。
 	if q.ByHR {
 		p.Actions = append(p.Actions, "EDIT_PROXY")
-		if q.Response == "DISPUTED" {
+		if q.Response == "CORRECTED" || q.Response == "UPHELD" {
+			p.Next, p.Actions = "等本人重新确认", []string{"EDIT_PROXY", "CANCEL"}
+		} else if q.Response == "DISPUTED" {
 			p.Next, p.Actions = "先核实代录内容", []string{"EDIT_PROXY", "CANCEL"}
 		}
 	}

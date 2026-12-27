@@ -90,6 +90,19 @@ func TestPER0036Dispute(t *testing.T) {
 	}
 }
 
+// TestPER0063Recognize 纠正后本人可以重新表态，核对前不能再次确认。
+func TestPER0063Recognize(t *testing.T) {
+	q := per.DeskCase{Tenant: 1, Business: "PER", Kind: "ENTRY", Subject: "me", Stage: "VERIFY", ByHR: true}
+	v := per.DeskAccess{Tenant: 1, Root: "me", Self: true, Current: true, Allowed: []string{"CONFIRM"}}
+	for _, s := range []string{"CORRECTED", "UPHELD", "DISPUTED", "CONFIRMED"} {
+		q.Response = s
+		got, ok := q.MyEntry(v)
+		if !ok || slices.Contains(got.Actions, "CONFIRM") != (s == "CORRECTED" || s == "UPHELD") {
+			t.Fatal("重认步骤错误", s)
+		}
+	}
+}
+
 // TestPER0036Photo 错误卡必须退，有疑问必须人工查实；改期后对照实际证件有效期。
 func TestPER0036Photo(t *testing.T) {
 	v := per.PhotoReview{Kind: "ID", State: "MATCH", Checked: true, Expires: "2028-06-25", Day: "2028-06-25"}

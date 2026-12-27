@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func self0035(t *testing.T, a *approvalEnv, d *ent.HcmPerDocket) data.EntryReade
 	member := roles.Actor{TenantID: 1, BookID: d.BookID, UserID: u.ID, MembershipID: m.ID, Epoch: epoch.Version}
 	reg := db.HcmPerRegistration.Query().OnlyX(ctx)
 	access := db.HcmPerEntryAccess.Create().SetTenantID(1).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRegistrationID(reg.ID).
-		SetMemberID(int64(m.ID)).SetUserID(int64(u.ID)).SetBindingID(b.ID).SetEpoch(epoch.Version).SetState("ACTIVE").SetDedicated(true).SaveX(ctx)
+		SetMemberID(int64(m.ID)).SetUserID(int64(u.ID)).SetBindingID(b.ID).SetEpoch(epoch.Version).SetState("WRITABLE").SetDedicated(true).SaveX(ctx)
 	page := data.DocketPage{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, OwnerEpoch: d.OwnerEpoch, FillEpoch: d.FillEpoch}
 	right := per.DeskAccess{Tenant: 1, Root: d.SubjectKey, Current: true, Self: true, Allowed: []string{"SAVE", "SUBMIT", "SUPPLEMENT", "CONFIRM"}}
 	return data.EntryReader{Page: page, Actor: member, Grant: right, Access: access}
@@ -79,8 +80,10 @@ func TestPER0035ReadStep(t *testing.T) {
 	a, _, _ := entry0037(t, false)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	d := db.HcmPerDocket.Query().OnlyX(ctx)
-	d = db.HcmPerDocket.UpdateOne(d).SetStage("SUPPLEMENT").SetFillMode("SELF").SetWriterRef("member").SetAllowedFields([]byte(`["phone","identity.photo"]`)).AddFillEpoch(1).AddVersion(1).SaveX(ctx)
 	q := self0035(t, a, d)
+	writer := fmt.Sprintf("registration:%d:user:%d", q.Access.RegistrationID, q.Access.UserID)
+	d = db.HcmPerDocket.UpdateOne(d).SetStage("SUPPLEMENT").SetFillMode("SELF").SetWriterRef(writer).SetAllowedFields([]byte(`["phone","identity.photo"]`)).AddFillEpoch(1).AddVersion(1).SaveX(ctx)
+	q.Page.Version, q.Page.FillEpoch = d.Version, d.FillEpoch
 	details := data.SelfDetails{Reasons: map[string]string{"phone": "请核对电话", "identity.photo": "请补交背面"}, ReadOnly: []string{"bank.number"}}
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		v, err := q.Read(ctx, tx, details)
