@@ -248,7 +248,7 @@ func (t *entryExecution) excludeBindingReporter(p *flow.PersonnelExecutionReview
 func (t *entryExecution) cancellationActors(p *flow.PersonnelExecutionReview, old *ent.HcmPerDecision) {
 	a := flow.Actor{MemberID: uint32(old.MemberID), BindingID: old.BindingID, PersonKey: old.ActorKey}
 	m := t.team.Members[a.MemberID]
-	p.ProposerAuthorized = m != nil && workActor(m) == a && old.PrincipalKey == nil && t.permit(m, "cancel", "execute", "READY")
+	p.ProposerAuthorized = m != nil && workActor(m) == a && old.PrincipalKey == nil && !t.formerHandler(a) && t.permit(m, "cancel", "execute", "READY")
 	p.Proposer = a
 	p.Proposer.PersonKey = t.partyRoot(a.PersonKey)
 	p.ProposerPrincipal = t.partyRoot(valueOf(old.PrincipalKey))
