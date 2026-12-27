@@ -1,0 +1,13 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_issue.proto";
+
+// 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
+service PersonnelIssue {
+  rpc IssuePersonnelEntry(hcm.service.v1.PersonnelIssueRequest) returns (hcm.service.v1.PersonnelIssueReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/issue" body: "*" };
+  }
+}

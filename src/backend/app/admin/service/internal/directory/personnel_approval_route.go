@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"strconv"
 )
 
@@ -47,7 +48,7 @@ func (x *workSession) approvalDelegates() error {
 		return nil
 	}
 	a := x.Actor
-	rows, err := x.Tx.HcmDelegation.Query().Where(hcmdelegation.TenantID(int64(a.TenantID)), hcmdelegation.BookID(a.BookID),
+	rows, err := x.Tx.HcmDelegation.Query().Where(grantbasis.Allowed(grantbasis.Delegation, x.Now), hcmdelegation.TenantID(int64(a.TenantID)), hcmdelegation.BookID(a.BookID),
 		hcmdelegation.BusinessCode("PER"), hcmdelegation.ValidFromLTE(x.Now), hcmdelegation.ValidUntilGT(x.Now),
 		hcmdelegation.Or(hcmdelegation.RevokedAtIsNil(), hcmdelegation.RevokedAtGT(x.Now))).All(x.ctx)
 	if err != nil {

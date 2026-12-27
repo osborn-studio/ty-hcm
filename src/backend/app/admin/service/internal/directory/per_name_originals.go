@@ -6,7 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -23,14 +23,29 @@ func (a NameOriginals) Repo() data.ViewRepo {
 	return data.ViewRepo{Store: a.Store, Revision: a.revision, Pool: a.pool, Authorize: a.Authorize}
 }
 
-// route 定位键取本修订的实际办理信息，拒绝另一登录用户的池行。
-func (a NameOriginals) route(ctx context.Context, db *ent.Client) (per.ViewRoute, error) {
+// source 按核对行找来源原单和适配器，来源类别不写死在共用入口。
+func (a NameOriginals) source(ctx context.Context, db *ent.Client) (data.NameSource, *ent.HcmPerReview, *ent.HcmPerDocket, error) {
 	q := a.Review
 	s, o := q.Command.Set, q.Operator
 	if db == nil || a.Store.Session.UserID != o.Actor.UserID || a.Store.Session.MembershipID != o.Actor.MembershipID {
-		return per.ViewRoute{}, roles.ErrForbidden
+		return nil, nil, nil, roles.ErrForbidden
 	}
-	row, err := db.HcmPerDocket.Query().Where(d.TenantID(s.Tenant), d.BookID(s.Book), d.RevisionID(s.Revision), d.Kind("ENTRY")).Only(ctx)
+	row, err := db.HcmPerReview.Query().Where(r.ID(q.Command.Review), r.TenantID(s.Tenant), r.BookID(s.Book), r.RevisionID(s.Revision), r.Kind("NAME")).Only(ctx)
+	if err != nil {
+		return nil, nil, nil, roles.ErrForbidden
+	}
+	src, d, err := data.NameSourceForReview(ctx, db, row)
+	if err != nil || d == nil {
+		return nil, nil, nil, roles.ErrForbidden
+	}
+	return src, row, d, nil
+}
+
+// route 定位键取本修订来源原单的实际办理信息，拒绝另一登录用户的池行。
+func (a NameOriginals) route(ctx context.Context, db *ent.Client) (per.ViewRoute, error) {
+	q := a.Review
+	s, o := q.Command.Set, q.Operator
+	_, _, row, err := a.source(ctx, db)
 	if err != nil {
 		return per.ViewRoute{}, err
 	}
@@ -61,7 +76,7 @@ func (a NameOriginals) revision(ctx context.Context, tx *ent.Tx, q per.ViewReque
 		return per.OriginalSet{}, err
 	}
 	// 逐件比对请求的资料编号和照片版，不能从其他候选借用。
-	files, err := a.Review.Command.NameOriginalSet(ctx, tx, v)
+	files, err := a.Review.Command.NameOriginalSet(ctx, tx, v, a.Store)
 	if err != nil {
 		return per.OriginalSet{}, err
 	}
@@ -88,8 +103,12 @@ func (a NameOriginals) current(ctx context.Context, tx *ent.Tx) error {
 	if err = q.current(t); err != nil {
 		return err
 	}
-	// 从当前密封姓名和实际证件标记重建候选，禁止使用表单或客户端摘要查人。
-	actual, err := a.Store.EntryCandidate(ctx, tx, t.owners.docket)
+	src, row, d, err := a.source(ctx, tx.Client())
+	if err != nil {
+		return err
+	}
+	// 从来源当前密封资料重建查重条件，禁止使用表单或客户端摘要查人。
+	actual, err := src.Query(ctx, tx, data.NameSourceInput{Review: row, Docket: d, Store: a.Store, At: q.Operator.At})
 	if err != nil || actual != q.Query {
 		return roles.ErrConflict
 	}
@@ -142,6 +161,15 @@ func (a NameOriginals) RequireViewed(ctx context.Context, tx *ent.Tx, r per.View
 		return err
 	}
 	return p.RequireViewed(ctx, tx, r)
+}
+
+// Files 与传输共用实时回避、当前组、来源及用途核准，不生成展示凭据。
+func (a NameOriginals) Files(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
+	p, err := a.packet(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return p.Originals(ctx, tx)
 }
 
 // Stamp 先复核当前经办和候选池，再将核看证据交给原命令。

@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
+	"go-wind-admin/app/admin/service/internal/accountwrite"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -42,12 +43,16 @@ func personnelStatus(err error) *kerr.Error {
 
 // personnelAccessStatus 不把未配置的内部依赖归为无权或不存在。
 func personnelAccessStatus(err error) *kerr.Error {
+	// 账号问题先按登录、输入和范围区分。
+	if e := accountStatus(err); e != nil {
+		return e
+	}
 	switch {
 	case errors.Is(err, roles.ErrInvalid):
 		return kerr.BadRequest("PER_INVALID", "请检查请求参数")
 	case errors.Is(err, identity.ErrUnauthenticated):
 		return kerr.Unauthorized("SESSION_INVALID", "请重新登录")
-	case errors.Is(err, roles.ErrForbidden), errors.Is(err, identity.ErrBookForbidden):
+	case errors.Is(err, roles.ErrForbidden), errors.Is(err, identity.ErrBookForbidden), errors.Is(err, accountwrite.ErrForbidden):
 		return kerr.Forbidden("PER_FORBIDDEN", "当前账套无此权限")
 	// 记录不存在和版本冲突分别允许重新查询、重新核对。
 	case errors.Is(err, roles.ErrNotFound), errors.Is(err, identity.ErrEntryHidden):
@@ -58,5 +63,19 @@ func personnelAccessStatus(err error) *kerr.Error {
 		return kerr.New(429, "PER_BUSY", "请求较多，请稍后重试")
 	default:
 		return kerr.New(503, "PER_UNAVAILABLE", "人员服务暂不可用")
+	}
+}
+
+// accountStatus 账号重名、输入和范围分别给出可操作原因。
+func accountStatus(err error) *kerr.Error {
+	switch {
+	case errors.Is(err, accountwrite.ErrConflict):
+		return kerr.Conflict("PER_LOGIN_CONFLICT", "登录名重复或账号状态已变化，请更换登录名后重试")
+	case errors.Is(err, accountwrite.ErrInvalid):
+		return kerr.BadRequest("PER_INVALID", "请检查账号和登记信息")
+	case errors.Is(err, accountwrite.ErrForbidden):
+		return kerr.Forbidden("PER_FORBIDDEN", "当前账套无此权限")
+	default:
+		return nil
 	}
 }

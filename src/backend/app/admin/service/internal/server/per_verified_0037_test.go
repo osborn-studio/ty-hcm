@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -42,19 +43,65 @@ func intakeEnv0037(t *testing.T) (*approvalEnv, object) {
 // verifyField0037 关闭识别引擎仍可按真实权限核实，例外说明照常密封。
 func (v *intake0035) verifyField0037(t *testing.T, field per.PhotoField) {
 	t.Helper()
-	ctx := identity22(t, v.reader)
-	repo, err := v.platform.PersonnelRecognition(ctx, service.LocalRecognition{})
-	ensure(t, err)
-	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
-	ensure(t, err)
-	d := per.PhotoReview{RequestKey: rand.Text(), Choice: "PASS", Checked: true, Reason: "已人工核查合成原件"}
+	// 每次核对必须带本次请求标识，重试沿用同号，不能空号通过。
+	d := per.PhotoReview{RequestKey: "review-" + string(field) + "-" + rand.Text()[:8], Choice: "PASS", Checked: true,
+		Reason: "已人工核查合成原件"}
 	if field == per.CardHolder {
 		d.Owner = "CONTACTED"
 	}
+	v.reviewField0037(t, v.reader, field, d)
+}
+
+// reviewField0037 按当前资料版本取识别任务后提交一次核对，回执必须对应本次版本。
+func (v *intake0035) reviewField0037(t *testing.T, f *fixture, field per.PhotoField, d per.PhotoReview) {
+	t.Helper()
+	ctx := identity22(t, f)
+	repo, err := v.platform.PersonnelRecognition(ctx, service.LocalRecognition{})
+	ensure(t, err)
+	// 照片或当前资料版本变化时重新取任务，不复用旧版识别依据。
+	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
+	ensure(t, err)
 	c, err := repo.Review(ctx, j, d)
-	if err != nil || c.Choice != "PASS" || c.PhotoVersion != j.PhotoVersion {
+	if err != nil || c.Choice != d.Choice || c.PhotoVersion != j.PhotoVersion {
 		t.Fatal("本版原件核实失败", field, err)
 	}
+}
+
+// TestPER0037ReviewRequestKey 每次核对带本次请求标识，重试沿用同号不重复留痕。
+func TestPER0037ReviewRequestKey(t *testing.T) {
+	v := start0035(t)
+	ensure(t, v.capture0035(v.form0035(t)))
+	// 空请求标识不能冒充一次正式核对。
+	blank := per.PhotoReview{Choice: "PASS", Checked: true, Reason: "已人工核查合成原件"}
+	if _, err := v.recognitionRepo0037(t, v.reader).Review(identity22(t, v.reader), v.currentPhoto0037(t, per.IDType), blank); err == nil {
+		t.Fatal("空请求标识通过了正式核对")
+	}
+	// 同号同载荷重试只回读原回执，不新增核对记录。
+	first := per.PhotoReview{RequestKey: "review-id-type-" + rand.Text()[:8], Choice: "PASS", Checked: true,
+		Reason: "已人工核查合成原件"}
+	v.reviewField0037(t, v.reader, per.IDType, first)
+	before := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
+	repo := v.recognitionRepo0037(t, v.reader)
+	_, err := repo.Review(identity22(t, v.reader), v.currentPhoto0037(t, per.IDType), first)
+	ensure(t, err)
+	replay := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
+	require.Equal(t, before.CommandID, replay.CommandID)
+}
+
+// recognitionRepo0037 按给定真实身份取本企业识别仓储。
+func (v *intake0035) recognitionRepo0037(t *testing.T, f *fixture) *service.RecognitionService {
+	t.Helper()
+	repo, err := v.platform.PersonnelRecognition(identity22(t, f), service.LocalRecognition{})
+	ensure(t, err)
+	return repo
+}
+
+// currentPhoto0037 只从当前生效资料版本取本次识别任务。
+func (v *intake0035) currentPhoto0037(t *testing.T, field per.PhotoField) per.PhotoRequest {
+	t.Helper()
+	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
+	ensure(t, err)
+	return j
 }
 
 // submitted0037 核实前和少一项均不得送审。

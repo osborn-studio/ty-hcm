@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/membershiprole"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // FirstLink 保存服务端读取的原始分配和范围版本，外部不能直接指定保留目标。
@@ -70,13 +71,16 @@ func originalScope(ctx context.Context, tx *ent.Tx, a *ent.HcmAssignment, at tim
 
 // attach 仅更新原分配的关联与版本，不增设角色、不改期限和范围。
 func (l FirstLink) attach(ctx context.Context, tx *ent.Tx, in Input, binding int64) error {
-	err := tx.HcmAssignment.UpdateOneID(l.assignment).Where(hcmassignment.Version(l.version), hcmassignment.BindingIDIsNil(),
+	a, err := tx.HcmAssignment.UpdateOneID(l.assignment).Where(hcmassignment.Version(l.version), hcmassignment.BindingIDIsNil(),
 		hcmassignment.TenantID(int64(in.TenantID)), hcmassignment.BookID(l.book), hcmassignment.RoleID(l.role),
 		hcmassignment.MembershipID(int64(in.MembershipID)), hcmassignment.AssignedBy(int64(in.UserID)),
-		hcmassignment.ValidFrom(l.from), hcmassignment.ValidUntil(l.until)).SetBindingID(binding).AddVersion(1).Exec(ctx)
+		hcmassignment.ValidFrom(l.from), hcmassignment.ValidUntil(l.until)).SetBindingID(binding).AddVersion(1).Save(ctx)
 	// 条件不再匹配时，外层必须连同本次新增绑定一起回滚。
 	if ent.IsNotFound(err) {
 		return ErrConflict
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return grantbasis.Management(ctx, tx, a, in.At)
 }

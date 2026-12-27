@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -46,6 +49,12 @@ func (a *transferEnv) targetStewards13(t *testing.T) {
 // saveWithApprover13 在真实资料版落库前用第二个数据库连接核实审批账号已被预锁。
 func (a *transferEnv) saveWithApprover13(t *testing.T, q object) {
 	t.Helper()
+	a.saveLock13(t, q, true)
+}
+
+// saveLock13 第二连接直接核实审批账号是否被预锁，不只凭保存结果推断。
+func (a *transferEnv) saveLock13(t *testing.T, q object, want bool) {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	id := int64(configActor11(t, a.checker).User.UserID)
 	db.HcmAccountEpoch.GetX(ctx, id)
@@ -62,8 +71,8 @@ func (a *transferEnv) saveWithApprover13(t *testing.T, q object) {
 		})
 	})
 	save13(t, a.reader, q)
-	if !locked.Load() {
-		t.Error("转入登记的审批账号没有加锁")
+	if locked.Load() != want {
+		t.Errorf("审批账号锁定状态不符：got=%v want=%v", locked.Load(), want)
 	}
 }
 
@@ -87,4 +96,53 @@ func TestPER0013IncomingStores(t *testing.T) {
 	}
 	impactPool13(t, a.approvalEnv, object{"companyKey": "co2", "orgId": 4002}, 1)
 	impactPool13(t, a.approvalEnv, object{"companyKey": "co2"}, 1)
+}
+
+// TestPER0013ClosedSidesUnlocked 双侧调动办结后不再为资料设置预锁无关审批账号。
+func TestPER0013ClosedSidesUnlocked(t *testing.T) {
+	a, _ := readyRoute15(t)
+	a.companyRights15(t, true)
+	seedMatrix12(t, a.approvalEnv, "co2")
+	draft, _ := a.companyMove15(t)
+	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	revision := db.HcmPerDocket.Query().OnlyX(ctx).RevisionID
+	// 先补齐办结执行，再验证资料设置不再预锁。
+	completeIncoming13(t, a, revision)
+	a.targetStewards13(t)
+	scope := object{"companyKey": "co2"}
+	old := a.reader.call(t, fieldsPath13+"read", scope, 200)
+	q := object{"scope": scope, "companyVersion": old["companyVersion"], "mode": "INDEPENDENT", "data": old["data"], "updateMask": "data,mode"}
+	matrixCells13(q, "storeView")["salary"] = "read"
+	p := preview13(t, a.reader, q)
+	if p["inProgress"] != float64(0) || p["eligible"] != float64(0) || p["blocked"] != float64(0) {
+		t.Fatal("办结调动仍计为在办", p["inProgress"], p["eligible"], p["blocked"])
+	}
+	a.saveLock13(t, q, false)
+}
+
+// completeIncoming13 为尚未生效的调动补齐同修订的办结执行和实际影响。
+func completeIncoming13(t *testing.T, a *transferEnv, revision int64) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	execution := db.HcmExecution.Query().Where(hcmexecution.RevisionID(revision)).OnlyX(ctx)
+	if execution.State == "APPLIED" {
+		return
+	}
+	// 只在尚未生效时补齐同修订的办结事实。
+	tx, err := db.Tx(ctx)
+	ensure(t, err)
+	defer func() { _ = tx.Rollback() }()
+	claim := tx.HcmPerClaim.Query().Where(hcmperclaim.RevisionID(revision)).OnlyX(ctx)
+	result := "registered"
+	if execution.ResultRef != nil {
+		result = *execution.ResultRef
+	}
+	tx.HcmPerClaim.UpdateOne(claim).SetState("APPLIED").SetClosedAt(time.Now().UTC()).SetUpdatedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	tx.HcmPerEffect.Create().SetTenantID(claim.TenantID).SetBookID(claim.BookID).SetRevisionID(revision).SetSourceSystem(claim.SourceSystem).
+		SetSourceKind(claim.SourceKind).SetSourceKey(claim.SourceKey).SetSourceVersion(claim.SourceVersion).SetDigest(claim.Digest).
+		SetExecutionID(execution.ID).SetResultRef(result).SetAppliedAt(time.Now().UTC()).ExecX(ctx)
+	tx.HcmExecution.UpdateOne(execution).SetState("APPLIED").SetFinishedAt(time.Now().UTC()).SetReceiptKey("applied").SetResultRef(result).ExecX(ctx)
+	ensure(t, tx.Commit())
 }

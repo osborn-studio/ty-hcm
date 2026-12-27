@@ -20,8 +20,10 @@ func actions66() map[string]map[string]string {
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
 		"PersonnelDaily":    {"list": "ListDaily", "detail": "DetailDaily", "export": "ExportDaily"},
 		"PersonnelIntake":   {"template": "TemplateIntake", "begin": "BeginIntake", "part": "PartIntake", "preview": "PreviewIntake", "confirm": "ConfirmIntake"},
+		"PersonnelReissue":  {"reopen": "ReissueEntry"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
+		"PersonnelIssue":    {"drafts/issue": "IssuePersonnelEntry"},
 	}
 }
 
@@ -30,16 +32,22 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 	switch name {
 	case "PersonnelDaily":
 		return admin.File_admin_service_v1_i_personnel_daily_proto, "/admin/v1/enterprise-personnel-daily/"
-	case "PersonnelEntry":
-		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
 	case "PersonnelLegacy":
 		return admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"
 	case "PersonnelOpening":
 		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
 	case "PersonnelIntake":
 		return admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"
+	case "PersonnelEntry":
+		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
+	case "PersonnelReissue":
+		return admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"
+	case "PersonnelIssue":
+		return admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"
+	default:
+		// 办理人和资料矩阵沿用同一描述符。
+		return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
 	}
-	return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
 }
 
 // added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
@@ -62,7 +70,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	return rows
 }
 
-// TestPER0066Bindings 七项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
+// TestPER0066Bindings 九项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
 func TestPER0066Bindings(t *testing.T) {
 	root := perRoutesRoot(t)
 	for name, actions := range actions66() {
@@ -101,7 +109,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 21 || len(perRoutesIndex(extra)) != 21 {
+	if len(extra) != 22 || len(perRoutesIndex(extra)) != 22 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -134,11 +142,11 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
-	// 本人入口先验参数，必须提供有效形状才能查验登录拒绝。
-	if row.rpc == "ListMyEntries" {
+	// 本人入口先验参数，合法请求才能真实核验无令牌和伪造令牌两种拒绝。
+	switch row.rpc {
+	case "ListMyEntries":
 		probe.body = `{"page":1,"pageSize":1}`
-	}
-	if row.rpc == "ReadMyEntryStatus" {
+	case "ReadMyEntryStatus":
 		probe.body = `{"caseId":"1"}`
 	}
 	// 会话拒绝也必须禁止缓存。
@@ -150,6 +158,7 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 		perInventoryUnregistered(t, client, probe, got)
 		return
 	}
+	// 不能把响应状态码以外的解析错误当作登录拒绝。
 	acceptanceWant(t, probe, got, acceptanceLoginExpect())
 	probe.session = acceptanceForged
 	acceptanceWant(t, probe, client.send(t, probe), acceptanceLoginExpect())

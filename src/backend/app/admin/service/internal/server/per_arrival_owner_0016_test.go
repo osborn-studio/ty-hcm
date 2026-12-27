@@ -9,10 +9,15 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/position"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -40,16 +45,17 @@ func arrivalOwner16(t *testing.T) *registeredExecution {
 }
 
 // takeArrival16 接手后仍沿用原批准和原执行，不得移交亲验结果。
-func (a *registeredExecution) takeArrival16(t *testing.T) {
+func (a *registeredExecution) takeArrival16(t *testing.T) object {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.takeover")).OnlyX(ctx)
 	q := approvalAction(a.ready, "TAKEOVER")
 	q["reason"], q["takeoverMemberId"] = "原人不能办理", g.MembershipID
-	approvalConfirm(t, a.officer, q)
+	got := approvalConfirm(t, a.officer, q)
 	if db.HcmPerDocket.GetX(ctx, a.docket.ID).OwnerMember != g.MembershipID || db.HcmPerArrival.Query().ExistX(ctx) {
 		t.Fatal("未移交核实职责或擅自继承亲验")
 	}
+	return got
 }
 
 // inspectOther16 以独立执行人的真实成员和绑定登记报到、亲验、确认，不写原经办身份。
@@ -75,6 +81,12 @@ func (a *registeredExecution) inspectOther16(t *testing.T) {
 // applyOnce16 同键确认两次，实际人员、处理回执与批准均只产生一次。
 func (a *registeredExecution) applyOnce16(t *testing.T) {
 	t.Helper()
+	a.applyAdded16(t, 1)
+}
+
+// applyAdded16 新人增加一名，原员工办理其他公司入职时不增加档案。
+func (a *registeredExecution) applyAdded16(t *testing.T, added int) {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	people := db.HcmPerPerson.Query().CountX(ctx)
 	q := entryAction(a.ready, "DISPATCH")
@@ -85,8 +97,13 @@ func (a *registeredExecution) applyOnce16(t *testing.T) {
 	}
 	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.before.ID)).OnlyX(ctx)
 	approved := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_APPROVE"), hcmcommand.ObjectKey(fmt.Sprintf("case:%d", a.before.CaseID)))
+	// 已有实际提交人时优先于登记经办。
+	initiator := a.before.OwnerBindingID
+	if a.before.SubmitterBindingID != nil {
+		initiator = *a.before.SubmitterBindingID
+	}
 	// 实际生效与原办理人、原批准对应，接手不能引起二次审批或二次投递。
-	if e.AttemptNo != 1 || e.ReceiptKey == nil || e.InitiatorBindingID != a.before.OwnerBindingID || db.HcmPerPerson.Query().CountX(ctx) != people+1 ||
+	if e.AttemptNo != 1 || e.ReceiptKey == nil || e.InitiatorBindingID != initiator || db.HcmPerPerson.Query().CountX(ctx) != people+added ||
 		db.HcmPerEffect.Query().Where(hcmpereffect.RevisionID(a.before.ID)).CountX(ctx) != 1 || approved.CountX(ctx) != 1 {
 		t.Fatal("重复生效、重新审批或原提交身份改变")
 	}
@@ -223,5 +240,110 @@ func TestPER0016NoShowOwner(t *testing.T) {
 	editorAction(t, a.fixture, a.executionOwner(t), "DISABLE")
 	if approvalConfirm(t, a.officer, q)["execution"] != "TERMINATED" {
 		t.Fatal("原经办停用阻断核准未到岗")
+	}
+}
+
+// arrivalSpec16 复用接手夹具已有组织，只补实际到岗和任职所需依据。
+func arrivalSpec16(t *testing.T, a *approvalEnv) object {
+	t.Helper()
+	arrivalOrgs16(t, a)
+	arrivalCounter16(t, a)
+	return object{"orgId": "4001", "bookId": fmt.Sprint(a.book.ID), "service": "PER_ENTRY", "authority": "LOCAL", "store": "4001", "company": "co1",
+		"position": "post1", "quota": "quota1", "worksite": "S1", "relation": "full", "status": "PROBATION", "zone": a.book.TimeZone, "payGroup": "pay1",
+		"operator": "store-manager", "legal": "co1", "declarant": "tax1", "center": "store-center", "calendar": "cal1", "ratio": "1",
+		"payor": "co1", "currency": "CNY", "sourceKey": "row-a", "sourceVersion": "1", "attendance": "arrival-note", "arrivalState": "ARRIVED"}
+}
+
+// arrivalOrgs16 复用已有组织，只补实际到岗和任职所需的门店及岗位。
+func arrivalOrgs16(t *testing.T, a *approvalEnv) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	seedMatrix12(t, a, "co1")
+	_, start := entryOriginDay(t, a.book.TimeZone)
+	if !db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001)).ExistX(ctx) {
+		start = onboardTree(t, a)
+	}
+	if !db.Position.Query().Where(position.TenantID(1), position.Code("post1")).ExistX(ctx) {
+		db.Position.Create().SetTenantID(1).SetOrgUnitID(4001).SetCode("post1").SetName("合成店员").SetStatus("ON").ExecX(ctx)
+	}
+	if !db.HcmBookOrg.Query().Where(hcmbookorg.TenantID(1), hcmbookorg.BookID(a.book.ID), hcmbookorg.OrgID(4001), hcmbookorg.Purpose("PRIMARY"), hcmbookorg.Business("HR")).ExistX(ctx) {
+		db.HcmBookOrg.Create().SetTenantID(1).SetBookID(a.book.ID).SetOrgID(4001).SetPurpose("PRIMARY").SetBusiness("HR").
+			SetValidFrom(start).SetEvidence("批准范围").ExecX(ctx)
+	}
+}
+
+// arrivalCounter16 只在本夹具缺少永久号规则时核准规则和起始计数。
+func arrivalCounter16(t *testing.T, a *approvalEnv) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	rule, err := db.HcmPerPolicy.Query().Where(hcmperpolicy.TenantID(1), hcmperpolicy.Kind("NUMBER"), hcmperpolicy.PolicyKey("people")).Only(ctx)
+	if ent.IsNotFound(err) {
+		rule = a.policy(t, "NUMBER", "people", object{"series": "permanent", "prefix": "P", "width": 4, "company": "co1"})
+	} else {
+		ensure(t, err)
+	}
+	if !db.HcmPerCounter.Query().Where(hcmpercounter.TenantID(a.book.TenantID), hcmpercounter.SeriesKey("permanent")).ExistX(ctx) {
+		db.HcmPerCounter.Create().SetTenantID(a.book.TenantID).SetSeriesKey("permanent").SetNextValue(7).SetPolicyID(rule.ID).ExecX(ctx)
+	}
+}
+
+// resubmittedArrival16 接手人重送并获批后仍保持当前办理代和原批准指令。
+func resubmittedArrival16(t *testing.T) *registeredExecution {
+	t.Helper()
+	a := takeoverFixtureItems(t, func(items []object) []object { return grantOriginal0015(arrivalItems16(items)) })
+	installPool0015(t, a.fixture)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	grant := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.takeover")).OnlyX(ctx)
+	perDirect(t, a.fixture, float64(grant.UserID), "approve")
+	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m3"}), 200)
+	sample := &registeredExecution{takeoverSample: a, ready: a.in}
+	// 先撤原经办权限，验证接手重送及批准链。
+	sample.revokeEntry0016(t)
+	got := approvalConfirm(t, a.officer, a.in)
+	asset0015(t, a.approvalEnv, a.docket)
+	sent := approvalConfirm(t, a.checker, approvalAction(got, "SUBMIT"))
+	a.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 403)
+	completeView0015(t, a.approvalEnv, "approval_agent")
+	sample.ready = approvalConfirm(t, a.officer, approvalAction(sent, "APPROVE"))
+	sample.prepareResubmitted16(t, a, grant)
+	sample.before = db.HcmRevision.GetX(ctx, db.HcmPerDocket.GetX(ctx, a.docket.ID).RevisionID)
+	return sample
+}
+
+// prepareResubmitted16 配置重送获批后的独立执行人及实际到岗依据。
+func (a *registeredExecution) prepareResubmitted16(t *testing.T, x *takeoverSample, grant *ent.HcmDirectGrant) {
+	t.Helper()
+	if x.executionOwner(t) == float64(grant.UserID) {
+		a.officer = x.checker
+		perDirect(t, x.fixture, x.account, "execute")
+	} else {
+		perDirect(t, x.fixture, float64(grant.UserID), "execute")
+	}
+	reasonVault0016(t, a.officer)
+	a.spec = arrivalSpec16(t, x.approvalEnv)
+}
+
+// TestPER0016DisabledResubmitted 重送获批后接手人停用，独立到岗人可按原批准办理。
+func TestPER0016DisabledResubmitted(t *testing.T) {
+	// 两种动作共用同一停用事实，分别核对实际到岗与未到岗。
+	for _, action := range []string{"DISPATCH", "NO_SHOW"} {
+		t.Run(action, func(t *testing.T) {
+			a := resubmittedArrival16(t)
+			// 只停用当前实办账号，独立到岗人的权限保持不变。
+			db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+			db.User.UpdateOneID(uint32(a.executionOwner(t))).SetStatus("DISABLED").ExecX(ctx)
+			if action == "NO_SHOW" {
+				a.spec["arrivalState"] = "CANCELLED"
+				authorizeOnboard(t, a.approvalEnv, a.spec)
+				if approvalConfirm(t, a.officer, cancel0017(a.ready, action))["execution"] != "TERMINATED" {
+					t.Fatal("接手人停用误阻未入职确认")
+				}
+				return
+			}
+			// 实际到岗仍由独立核对人展示和确认。
+			authorizeOnboard(t, a.approvalEnv, a.spec)
+			a.inspectOther16(t)
+			a.applyOnce16(t)
+		})
 	}
 }

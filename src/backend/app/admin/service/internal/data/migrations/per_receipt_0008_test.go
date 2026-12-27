@@ -10,6 +10,8 @@ import (
 func TestPER0008DailyReceipt(t *testing.T) {
 	db := perAccessDB(t)
 	readyWork8(t, db)
+	seedOtherProofs8(t, db)
+	seedRoleProof8(t, db)
 	writeDailyReceipt8(t, db, "line-key", "ack1")
 	checkCutover8(t, db, nil)
 	// 同一事项错指令、空回执键或错引用都不能放行。

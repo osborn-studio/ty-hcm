@@ -11,6 +11,11 @@ var allowedActions = map[string]struct{}{
 	"EXPORT":    {},
 	"IMPORT":    {},
 	"PERSONNEL": {},
+	// 档案归属不记录人员号、原因或核对材料。
+	"ReadPersonnelRecordIdentity": {},
+	"OpenPersonnelRecordPair":     {},
+	"InspectPersonnelRecordPair":  {},
+	"ReviewPersonnelRecordPair":   {},
 	// 本人目的入口只记静态动作名。
 	"ListMyEntries":     {},
 	"ReadMyEntryStatus": {},
@@ -32,6 +37,11 @@ var allowedActions = map[string]struct{}{
 	"ConfirmIntake":      {},
 	"ReadLegacyReceipt":  {},
 	"PreviewOpening":     {}, "SubmitOpening": {}, "ReviewOpening": {},
+	"ReissueEntry": {},
+	// 同名核对只记录固定方法名，不记录候选、证件或结论。
+	"ListNameTasks": {}, "GetNameTask": {}, "ReadNameOriginal": {}, "DecideNameTask": {},
+	// 当面激活的三个入口只记录固定方法名。
+	"IssueActivation": {}, "ConsumeActivation": {}, "ReadActivationResult": {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

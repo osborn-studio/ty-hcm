@@ -97,7 +97,7 @@ func (k personnelExecutionBasis) validFor(handler string) bool {
 	switch business {
 	case "ENTRY":
 		return handler == "PER_ENTRY"
-	case "MOVE", "TRANSFER", "EXIT":
+	case "MOVE", "TRANSFER", "EXIT", "RESOLUTION":
 		return handler == "PER_TERM"
 	}
 	return false
@@ -213,7 +213,7 @@ func (p personnelExecutionReview) validObstacle() bool {
 		if b == "EXIT" || b == "AMEND" {
 			return p.Request.Action == "BLOCK" || p.Request.Action == "CHECK"
 		}
-		return b == "ENTRY" || b == "MOVE" || b == "TRANSFER"
+		return b == "ENTRY" || b == "MOVE" || b == "TRANSFER" || b == "RESOLUTION"
 	case "PER_NUMBER_EXHAUSTED":
 		// 只核准需要新号的入职或调入。
 		return b == "ENTRY" || b == "TRANSFER"

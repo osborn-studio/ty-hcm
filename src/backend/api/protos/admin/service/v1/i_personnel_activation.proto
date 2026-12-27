@@ -1,0 +1,19 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_activation.proto";
+
+// 当面激活：用户管理发行、本人设密、用户管理回查结果。
+service PersonnelActivation {
+  rpc IssueActivation(hcm.service.v1.ActivationIssueRequest) returns (hcm.service.v1.ActivationIssueReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-activation/issue" body: "*" };
+  }
+  rpc ConsumeActivation(hcm.service.v1.ActivationConsumeRequest) returns (hcm.service.v1.ActivationConsumeReply) {
+    option (google.api.http) = { post: "/admin/v1/personnel-activation/consume" body: "*" };
+  }
+  rpc ReadActivationResult(hcm.service.v1.ActivationResultRequest) returns (hcm.service.v1.ActivationResultReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-activation/result" body: "*" };
+  }
+}

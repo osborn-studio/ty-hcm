@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/directorychange"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 	"slices"
 	"strconv"
@@ -28,6 +29,15 @@ type Store struct {
 // New 复用同一登录管理器，不再开第二套会话。
 func New(db *ent.Client, auth *identity.Manager, enabled bool) *Store {
 	return &Store{db: db, auth: auth, Enabled: enabled}
+}
+
+// PersonnelTransaction 在系统视图下开一笔人事事务，调用方负责业务锁与提交结果。
+func (s *Store) PersonnelTransaction(ctx context.Context, fn func(context.Context, *ent.Tx) error) error {
+	if s == nil || s.db == nil || fn == nil {
+		return ErrInvalid
+	}
+	ctx = viewer.NewSystemViewerContext(ctx)
+	return roles.AttemptTransaction(ctx, s.db, func(tx *ent.Tx) error { return fn(ctx, tx) }).Err
 }
 
 // Access 返回当前会话可以访问的目录。

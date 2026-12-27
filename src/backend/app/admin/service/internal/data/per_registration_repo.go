@@ -17,6 +17,7 @@ import (
 
 // EntryRegistration 仅由复验发单授权、主体和历史账号后的内部命令构造。
 type EntryRegistration struct {
+	PendingSource int64            `json:"-"` // 重开时尚未激活的原本人入口，仅限同一核实登记
 	AfterVerified EntryAssociation `json:"-"` // 已核正式档案的同事务关联入口
 	Tenant        uint32           // 受理企业
 	Book          int64            // 目的账套
@@ -152,11 +153,15 @@ func (in EntryRegistration) attach(ctx context.Context, tx *ent.Tx, row *ent.Hcm
 
 // reuseAccount 核对原账号及所有公司的在职状态，避免误作专号。
 func (in EntryRegistration) reuseAccount(ctx context.Context, tx *ent.Tx, access *ent.HcmPerEntryAccessCreate, tenant int64) error {
+	if in.PendingSource != 0 {
+		return in.pendingAgain(ctx, tx, access)
+	}
 	employment := entryEmployment{tenant: tenant, key: in.Subject, at: in.At}
 	employed, err := employment.employed(ctx, tx)
 	if err != nil {
 		return err
 	}
+	// 已有本人绑定只按锁内工作重新核实可用状态。
 	epoch, err := in.ownerEpoch(ctx, tx, employed)
 	if err != nil {
 		return err

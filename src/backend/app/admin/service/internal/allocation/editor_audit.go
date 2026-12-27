@@ -7,6 +7,7 @@ import (
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -27,12 +28,19 @@ func (b *editorChanges) recordBatch(assigned map[int64]int64) error {
 		details[object(c)] = raw
 		commands = append(commands, b.command(c, fmt.Sprintf("%x", b.checks[in.RoleId]), next))
 	}
-	// 执行一次批量受理，每个角色独立留下业务事件。
+	return b.saveBatch(commands, details, assigned)
+}
+
+// saveBatch 执行一次批量受理，每个角色独立留下业务事件与依据。
+func (b *editorChanges) saveBatch(commands []*ent.HcmCommandCreate, details map[string][]byte, assigned map[int64]int64) error {
 	rows, err := b.tx.HcmCommand.CreateBulk(commands...).Save(b.ctx)
 	if err != nil {
 		return err
 	}
-	return b.batchEvents(rows, details, next)
+	if err = b.recordSources(rows, assigned); err != nil {
+		return err
+	}
+	return b.batchEvents(rows, details, b.guard+1)
 }
 
 // batchEvents 按稳定对象键匹配，不依赖数据库生成的编号顺序。
@@ -51,4 +59,24 @@ func (b *editorChanges) batchEvents(rows []*ent.HcmCommand, details map[string][
 		return roles.ErrConflict
 	}
 	return b.tx.HcmEvent.CreateBulk(events...).Exec(b.ctx)
+}
+
+// recordSources 按命令的稳定对象匹配本次产生的每条分配，不能依赖回填顺序。
+func (b *editorChanges) recordSources(rows []*ent.HcmCommand, assigned map[int64]int64) error {
+	byObject := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		byObject[row.ObjectKey] = row.ID
+	}
+	grants := make([]grantbasis.Grant, 0, len(assigned))
+	// 同批撤回的角色已经随旧原件结束。
+	for _, in := range b.inputs {
+		if in.Action == "ASSIGN" {
+			key := object(&api.AllocationConfirm{RoleId: in.RoleId, UserId: in.UserId})
+			if b.newIdentity {
+				in = unnumbered(in)
+			}
+			grants = append(grants, b.source(in, byObject[key], assigned[int64(in.RoleId)]))
+		}
+	}
+	return grantbasis.Record(b.ctx, b.tx, grants)
 }

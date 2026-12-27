@@ -13,6 +13,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/membershiprole"
 	"go-wind-admin/app/admin/service/internal/data/ent/menu"
 	"go-wind-admin/app/admin/service/internal/data/ent/permission"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // manage 为受保护系统管理员的固定规则与权限码。
@@ -99,7 +100,10 @@ func (op *operation) assign(ctx context.Context) error {
 		return err
 	}
 	op.assignment = a
-	return op.assignScope(ctx)
+	if err = op.assignScope(ctx); err != nil {
+		return err
+	}
+	return grantbasis.Management(ctx, op.tx, a, op.at)
 }
 
 // assignScope 原受控范围和有效期计算对两种核准方式保持一致。

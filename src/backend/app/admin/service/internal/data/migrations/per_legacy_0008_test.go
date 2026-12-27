@@ -51,6 +51,8 @@ const legacyRegistration8 = `INSERT INTO hcm_per_evidence(tenant_id,book_id,memb
 func TestPER0008LegacyCoverage(t *testing.T) {
 	db := perAccessDB(t)
 	readyWork8(t, db)
+	seedOtherProofs8(t, db)
+	seedRoleProof8(t, db)
 	mustExec(t, db, perCommandInsert+"(4,1,1,'A','PER_REGISTER','work'"+perRequestTail)
 	seedLegacy8(t, db)
 	gap := map[string]int64{"LEGACY_RECEIPT": 1}
