@@ -77,7 +77,7 @@ func (q *ResolutionApplication) dependencies(t *approvalTicket, s ResolutionScop
 	if err := q.Guards.RequireContinuity(t.ctx, t.Tx, s); err != nil {
 		return err
 	}
-	if len(q.Raw) > 0 && q.Check.needsProof() && q.Compare == nil {
+	if len(q.Raw) > 0 && q.Check.needsProof() && q.Compare == nil && q.markers == nil {
 		return data.ErrPERDependency
 	}
 	return q.Materials(t.ctx, t.Tx, s, q.Check)

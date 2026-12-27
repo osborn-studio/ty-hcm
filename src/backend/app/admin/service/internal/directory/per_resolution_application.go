@@ -15,6 +15,7 @@ import (
 
 // ResolutionApplication 核准后的原清单、当面临时输入和本次原件核看来源。
 type ResolutionApplication struct {
+	markers   *data.ResolutionMarkers                                                 // 0019 实际比较，取得双根锁后才取当前标记
 	Guards    ResolutionGuards                                                        // 管理交接与其他在办核实
 	Materials func(context.Context, *ent.Tx, ResolutionScope, ResolutionReview) error // 双方资料、授权及清单的受控核实
 	Operator  data.EntryOperator                                                      // 当前经办或审批人
@@ -23,6 +24,13 @@ type ResolutionApplication struct {
 	Views     ApprovalViews                                                           // 原件核看公共实现
 	Raw       []byte                                                                  `json:"-"` // 本次临时比对输入
 	Compare   func(int64, []byte) string                                              `json:"-"` // 受控标记比较
+}
+
+// WithMarkers 接入资料仓储的真实双标记检查，不沿用上次比对或外部返回的结论。
+func (q ResolutionApplication) WithMarkers(store data.SecretRepo, kind string) ResolutionApplication {
+	q.markers = &data.ResolutionMarkers{Store: store, Kind: kind}
+	q.Compare = nil
+	return q
 }
 
 // Evaluate 还未取得企业锁时调用，任何错误都必须清空当面输入。
@@ -80,6 +88,12 @@ func (q *ResolutionApplication) checkPair(t *approvalTicket) (ResolutionPlan, er
 	}
 	if err = q.originals(t); err != nil {
 		return ResolutionPlan{}, err
+	}
+	if q.markers != nil && k.needsProof() && len(q.Raw) > 0 {
+		q.Compare, err = q.markers.Compare(t.ctx, t.Tx, pair)
+		if err != nil {
+			return ResolutionPlan{}, err
+		}
 	}
 	return k.VerifyInPerson(q.Raw, q.Compare), nil
 }
