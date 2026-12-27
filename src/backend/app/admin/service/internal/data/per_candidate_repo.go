@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	profile "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -50,14 +51,45 @@ func (q CandidateQuery) verified(ctx context.Context, tx *ent.Tx) (map[int64]boo
 	if err != nil {
 		return nil, err
 	}
-	hits := map[int64]bool{}
-	for _, r := range rows {
-		if r.PersonID == nil {
-			return nil, roles.ErrConflict
-		}
-		hits[*r.PersonID] = true
+	hits, err := q.adopted(ctx, tx, rows)
+	if err != nil {
+		return nil, err
 	}
 	return hits, q.historical(ctx, tx, hits)
+}
+
+// adopted 只认实际采用的证件版本。包含已结束版本，不依赖密文或清除时间。
+func (q CandidateQuery) adopted(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerSecret) (map[int64]bool, error) {
+	hits := map[int64]bool{}
+	if len(rows) == 0 {
+		return hits, nil
+	}
+	owners := map[int64]int64{}
+	for _, v := range rows {
+		if v.PersonID == nil {
+			return nil, roles.ErrConflict
+		}
+		owners[v.ID] = *v.PersonID
+	}
+	// 提交材料与正式资料可能同人同号，仍要逐个核准密文归属。
+	versions, err := tx.HcmPerProfile.Query().Where(profile.TenantID(q.Tenant), profile.FieldCode("ID"), profile.SecretIDIn(slices.Sorted(maps.Keys(owners))...)).
+		Select(profile.FieldSecretID, profile.FieldPersonID).Order(profile.ByID()).ForUpdate().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return verifiedOwners(versions, owners)
+}
+
+// verifiedOwners 版本引用必须同时吻合资料号和人员号。
+func verifiedOwners(versions []*ent.HcmPerProfile, owners map[int64]int64) (map[int64]bool, error) {
+	hits := map[int64]bool{}
+	for _, v := range versions {
+		if v.SecretID == nil || owners[*v.SecretID] != v.PersonID {
+			return nil, roles.ErrConflict
+		}
+		hits[v.PersonID] = true
+	}
+	return hits, nil
 }
 
 // historical 有效和历史归属均参与冲突识别，已更正的错误标记不自动认领。
