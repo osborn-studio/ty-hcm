@@ -33,12 +33,19 @@ func workID(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) int64 {
 
 // workFacts 一次收集本批全部关联，再批量核对修订和执行。
 func (f *retentionBatch) workFacts(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerRetention) error {
+	ids, revisions := f.sources(rows)
+	return f.collectResults(ctx, tx, ids, revisions)
+}
+
+// sources 合并原用途及成功入职后才有的工作编号。
+func (f *retentionBatch) sources(rows []*ent.HcmPerRetention) ([]int64, []int64) {
 	var ids, revisions []int64
 	for _, v := range rows {
 		if v.EmploymentID != nil {
 			ids = append(ids, *v.EmploymentID)
 		}
 	}
+	// 归单后建立的工作同样必须核验。
 	for _, doc := range f.dockets {
 		if doc != nil {
 			revisions = append(revisions, doc.RevisionID)
@@ -47,7 +54,11 @@ func (f *retentionBatch) workFacts(ctx context.Context, tx *ent.Tx, rows []*ent.
 			}
 		}
 	}
-	// 工作与单据共用一次批准结果读取。
+	return ids, revisions
+}
+
+// collectResults 工作与单据共用一次批准结果读取。
+func (f *retentionBatch) collectResults(ctx context.Context, tx *ent.Tx, ids, revisions []int64) error {
 	if len(ids) > 0 {
 		if err := f.employment(ctx, tx, ids); err != nil {
 			return err
