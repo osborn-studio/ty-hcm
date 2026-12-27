@@ -1,0 +1,45 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
+message PersonnelIssueTerms {
+  string company = 1;        // 法定雇主
+  string store = 2;          // 门店组织
+  string position = 3;       // 岗位
+  string start = 4;          // 入职日
+  string employment = 5;     // 用工类型
+  string probation_end = 6;  // 试用末日
+  bool no_probation = 7;     // 明确无试用
+  string supervisor = 8;     // 选定上级
+  string seat = 9;           // 占用或免占
+  string exempt_reason = 10; // 免占依据
+  string pay_group = 11;     // 工资组
+  string amount = 12;        // 工资总额，禁止数值类型传递
+}
+
+// 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+message PersonnelIssueRequest {
+  PersonnelDraftRequest draft = 1; // 待发起稿；直接发起时为空
+  string registration = 2;         // 已核登记号
+  string login = 3;                // 新账号登录名
+  string name = 4;                 // 新账号姓名
+  string mode = 5;                 // SELF 本人填写，PROXY 代录
+  string proxy_kind = 6;           // 代录原因枚举
+  string proxy_detail = 7;         // 其他原因说明
+  PersonnelIssueTerms terms = 8;   // 待核用工安排
+  string request_id = 9;           // 本次命令请求号
+  bool confirmed = 10;             // 再次确认
+}
+
+// 发单回执只返回原单、修订、办理稿和登记引用。
+message PersonnelIssueReply {
+  string case_id = 1;      // 原单号
+  string revision_id = 2;  // 修订号
+  string docket_id = 3;    // 办理稿号
+  string state = 4;        // 当前办理稿状态
+  string registration = 5; // 登记号
+  string login = 6;        // 新账号登录名
+}
