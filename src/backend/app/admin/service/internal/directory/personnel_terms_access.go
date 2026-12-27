@@ -3,8 +3,11 @@ package directory
 
 import (
 	"fmt"
+
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/policy"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // termAction 只将被核准的业务动作映射到提交入口。
@@ -112,3 +115,68 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 
 // handoffKey 只以业务修订生成一次下游交接号。
 func (t *approvalTicket) handoffKey() string { return fmt.Sprintf("PER-PAY-%d", t.row.ID) }
+
+// SalaryRights 一人一份完整范围的 0012 逐项核验结果，不从角色或接收资格推断。
+type SalaryRights struct {
+	ReadBefore bool // 原金额查看
+	ReadAfter  bool // 新金额查看
+	Write      bool // 工资写入
+	Handle     bool // 调薪经办
+	Approve    bool // 调薪批准
+}
+
+// SalaryReview 只接服务端重查的当事人、原始绑定、实际审批节点及各自权限。
+type SalaryReview struct {
+	Subject                      string          // 同一自然人归并键
+	Handler, Current             flow.Actor      // 冻结提交人与当次原绑定
+	Principal, Approver          flow.Actor      // 本节点应办与实办，执行和续办须来自原批准
+	Handling                     SalaryRights    // 当前原提交人完整资格
+	PrincipalRights, FinalRights SalaryRights    // 应办及实际批准者各自的完整资格
+	Final                        flow.Resolution // 单一最终核准节点，含当前委托及动作授权
+	Permanent                    bool            // 已核实无法继续，转独立终止重审
+}
+
+// Check 录入先核原经办，其余关键阶段同时核实获选的最终审批人。
+func (r SalaryReview) Check(stage string) error {
+	h := r.Handler
+	// 不允许换账号、以本人名义自办或在原绑定失效后续办。
+	if r.Permanent || r.Subject == "" || h.PersonKey == "" || h.PersonKey == r.Subject || h.MemberID == 0 || h.BindingID <= 0 || r.Current != h {
+		return roles.ErrForbidden
+	}
+	if !r.Handling.ReadBefore || !r.Handling.ReadAfter || !r.Handling.Write || !r.Handling.Handle {
+		return roles.ErrForbidden
+	}
+	switch stage {
+	case "DRAFT":
+		return nil
+	case "SUBMIT", "APPROVE", "EXECUTE", "RESUME":
+		return r.checkApproval()
+	default:
+		return roles.ErrInvalid
+	}
+}
+
+// canApprove 调薪经办权、普通审批和门店接收均不能代替调薪审批。
+func (s SalaryRights) canApprove() bool {
+	return s.ReadBefore && s.ReadAfter && s.Approve
+}
+
+// checkApproval 复用审批节点的自然人回避、实际委托范围和生效时刻核对。
+func (r SalaryReview) checkApproval() error {
+	node := r.Final
+	if node.SubmitterKey != r.Handler.PersonKey || len(node.Candidates) != 1 {
+		return roles.ErrForbidden
+	}
+	if !r.PrincipalRights.canApprove() || !r.FinalRights.canApprove() {
+		return roles.ErrForbidden
+	}
+	// 不能更换委托人或换另一位合格人复用既有批准。
+	if node.Candidates[0].Principal != r.Principal || r.Principal.PersonKey == r.Subject || r.Approver.PersonKey == r.Subject {
+		return roles.ErrForbidden
+	}
+	actual, err := flow.Resolve(node)
+	if err != nil || actual != r.Approver {
+		return roles.ErrForbidden
+	}
+	return nil
+}

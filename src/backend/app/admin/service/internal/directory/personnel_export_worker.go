@@ -13,6 +13,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -23,6 +24,7 @@ var exportActive sync.Map
 
 // exportRun 只携带原受理引用和本次未提交的实物。
 type exportRun struct {
+	task          int64                    // 任务锁关联的真实原批主键
 	request       string                   // 原请求号
 	kind          string                   // 原导出种类
 	digest        string                   // 原请求摘要
@@ -41,11 +43,15 @@ func (s SelfAccess) scheduleExport(request string, out *api.PersonnelExportReply
 	if out == nil || out.State != "RECEIVED" && out.State != "PROCESSING" {
 		return
 	}
+	id, err := per.RecordID(out.BatchId)
+	if err != nil {
+		return
+	}
 	key := fmt.Sprintf("%p/%d/%d/%s", s.Store, s.User.TenantID, s.User.BookID, out.BatchId)
 	if _, busy := exportActive.LoadOrStore(key, true); busy {
 		return
 	}
-	go (&exportRun{request: request}).background(s, key)
+	go (&exportRun{request: request, task: id}).background(s, key)
 }
 
 // background 后台期限独立于请求，重复回查由数据库租约串行化。
@@ -78,10 +84,9 @@ func (j *exportRun) run(ctx context.Context, s SelfAccess) error {
 
 // exportClaim 在独立写事务中领取原批次。
 func (s SelfAccess) exportClaim(ctx context.Context, j *exportRun) error {
-	_, err := rosterWork(ctx, s, true, func(x *rosterSession) (*api.PersonnelExportReply, error) {
-		return nil, x.claimExport(s, j)
+	return j.exportWork(ctx, s, func(x *rosterSession) error {
+		return x.claimExport(s, j)
 	})
-	return err
 }
 
 // claimExport 核原身份、原清单和持久副作用后登记本次租约。
@@ -98,6 +103,9 @@ func (x *rosterSession) claimExport(s SelfAccess, j *exportRun) error {
 	b, err := x.exportBatch(cmd, binding)
 	if err != nil {
 		return err
+	}
+	if b.ID != j.task {
+		return roles.ErrConflict
 	}
 	return x.reserveExport(j, cmd, b, binding)
 }
@@ -201,10 +209,9 @@ func (j *exportRun) readOriginal() error {
 
 // exportFinish 重验、成品、切片、归档和完成结论在同一事务提交。
 func (s SelfAccess) exportFinish(ctx context.Context, j *exportRun) error {
-	_, err := rosterWork(ctx, s, true, func(x *rosterSession) (*api.PersonnelExportReply, error) {
-		return nil, x.finishExport(s, j)
+	return j.exportWork(ctx, s, func(x *rosterSession) error {
+		return x.finishExport(s, j)
 	})
-	return err
 }
 
 // finishExport 只在原租约仍有效且 marks 完全相同时生成成品。
@@ -218,7 +225,7 @@ func (x *rosterSession) finishExport(s SelfAccess, j *exportRun) error {
 	if err != nil {
 		return err
 	}
-	content, err := x.exportRevalidated(s, j)
+	content, err := x.exportRevalidated(s, j, b)
 	if err != nil {
 		return err
 	}
@@ -226,7 +233,13 @@ func (x *rosterSession) finishExport(s SelfAccess, j *exportRun) error {
 }
 
 // exportRevalidated 后台按当前授权重算内容，行摘要与受理时不同即拒绝生成。
-func (x *rosterSession) exportRevalidated(s SelfAccess, j *exportRun) (*exportContent, error) {
+func (x *rosterSession) exportRevalidated(s SelfAccess, j *exportRun, b *ent.HcmPerBatch) (*exportContent, error) {
+	if j.original.Daily != nil {
+		if err := x.checkExportManifest(b, j.manifest, b.BindingID); err != nil {
+			return nil, err
+		}
+		return x.dailyContent(s, b, j.original, false)
+	}
 	content, err := x.exportContentFor(s, j.original.Request, false)
 	if err != nil {
 		return nil, err
@@ -336,13 +349,13 @@ func (x *rosterSession) reissueExportManifest(j *exportRun, b *ent.HcmPerBatch) 
 // exportFailure 登记失败回执，并返回暂存成品是否已在事务内确认未被提交。
 func (s SelfAccess) exportFailure(ctx context.Context, j *exportRun) (bool, error) {
 	orphan := false
-	_, err := rosterWork(ctx, s, true, func(x *rosterSession) (*api.PersonnelExportReply, error) {
+	err := j.exportWork(ctx, s, func(x *rosterSession) error {
 		if err := x.failExport(s, j); err != nil {
-			return nil, err
+			return err
 		}
 		// 失败登记成立即说明没有任何成品或切片被提交。
 		orphan = j.roster != nil
-		return nil, nil
+		return nil
 	})
 	return orphan, err
 }

@@ -21,6 +21,7 @@ const rosterPath = "enterprise-personnel/roster/"
 func rosterFixture(t *testing.T) *approvalEnv {
 	t.Helper()
 	a := approvalAt(t, rosterItems, "4001")
+	material62(t, a)
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	id := a.db.Client.User.Query().Where(user.Username(a.reader.login["username"].(string))).OnlyIDX(ctx)
 	perDirect(t, a.fixture, id, "roster")
@@ -28,7 +29,7 @@ func rosterFixture(t *testing.T) *approvalEnv {
 	return a
 }
 
-// rosterItems 允许对当前门店的核准字段使用原值，姓名只能看到掩码。
+// rosterItems 允许对当前门店的核准字段使用原值，姓名无原文权。
 func rosterItems(items []object) []object {
 	stores := items[0]["objects"].([]object)
 	stores[0]["key"] = "4001"
@@ -88,8 +89,8 @@ func checkDaily(t *testing.T, a *approvalEnv, out object) {
 		t.Fatal("名册统计或快照不完整")
 	}
 	row := out["items"].([]any)[0].(object)
-	if row["name"] != "合***" || row["personNo"] != "P0007" || row["staffNo"] != "0007" || row["status"] != "PROBATION" || row["store"] != "4001" {
-		t.Fatal("名册字段或掩码不正确")
+	if row["name"] != nil || row["personNo"] != "P0007" || row["staffNo"] != "0007" || row["status"] != "PROBATION" || row["store"] != "4001" {
+		t.Fatal("名册字段或姓名权限不正确")
 	}
 	// 原单、任务和可见段应一一对应。
 	ctx := viewer.NewSystemViewerContext(t.Context())

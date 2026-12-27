@@ -26,7 +26,7 @@ type rosterExportColumn struct {
 // rosterExportColumns 可导出列的白名单；行键和人员版本不是可导出列。
 var rosterExportColumns = map[string]rosterExportColumn{
 	// 直出列按本行单份授权允许原文或掩码，掩码值保持原样。
-	"name":         {header: "姓名", use: "name", value: (*api.PersonnelRosterItem).GetName},
+	"name":         {header: "姓名", use: "name", plain: true, value: (*api.PersonnelRosterItem).GetName},
 	"personNo":     {header: "人员号", use: "personNo", value: (*api.PersonnelRosterItem).GetPersonNo},
 	"staffNo":      {header: "工号", use: "staffNo", value: (*api.PersonnelRosterItem).GetStaffNo},
 	"company":      {header: "雇主", use: "company", value: (*api.PersonnelRosterItem).GetCompany},
@@ -127,6 +127,10 @@ func rosterExportOrder(fields []string) ([]string, error) {
 		// 未知列、行键和人员版本都不可导出。
 		if _, known := rosterExportColumns[key]; !known {
 			return nil, roles.ErrInvalid
+		}
+		// 旧协议可以回查受理，但禁止用早先支持的内部列新发或下载文件。
+		if _, err := perfile.DailyColumns([]string{key}); err != nil {
+			return nil, roles.ErrForbidden
 		}
 		// 重复列只保留首次出现的位置。
 		if !slices.Contains(order, key) {

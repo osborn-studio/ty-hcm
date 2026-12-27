@@ -183,6 +183,12 @@ func (r UploadRepo) copyPart(dst []byte, row *ent.HcmPerPart) error {
 
 // commitBefore 最后安装提交检查，避免业务挂接或其他提交钩子跨越绝对期限。
 func (r UploadRepo) commitBefore(tx *ent.Tx, deadline time.Time) error {
+	r.limitCommit(tx, deadline)
+	return tx.Commit()
+}
+
+// limitCommit 原批和逐人开户事务共用首传截止，提交仍由各自的事务所有者负责。
+func (r UploadRepo) limitCommit(tx *ent.Tx, deadline time.Time) {
 	tx.OnCommit(func(next ent.Committer) ent.Committer {
 		return ent.CommitFunc(func(ctx context.Context, tx *ent.Tx) error {
 			// 到达截止点不再允许提交。
@@ -192,5 +198,4 @@ func (r UploadRepo) commitBefore(tx *ent.Tx, deadline time.Time) error {
 			return next.Commit(ctx, tx)
 		})
 	})
-	return tx.Commit()
 }

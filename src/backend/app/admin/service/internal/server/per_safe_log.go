@@ -35,6 +35,9 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-fields/save":          path.Base(admin.OperationPersonnelFieldsSaveFieldMatrix),
 	"/admin/v1/enterprise-personnel-fields/history":       path.Base(admin.OperationPersonnelFieldsFieldHistory),
 	"/admin/v1/enterprise-personnel-fields/notices":       path.Base(admin.OperationPersonnelFieldsFieldNotices),
+	"/admin/v1/enterprise-personnel-opening/preview":      path.Base(admin.OperationPersonnelOpeningPreviewOpening),
+	"/admin/v1/enterprise-personnel-opening/submit":       path.Base(admin.OperationPersonnelOpeningSubmitOpening),
+	"/admin/v1/enterprise-personnel-opening/review":       path.Base(admin.OperationPersonnelOpeningReviewOpening),
 	"/admin/v1/enterprise-personnel-legacy/receipt":       path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
 	// 原始四十项操作。
 	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
@@ -86,7 +89,7 @@ var perHTTPActions = map[string]string{
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
 func isPersonnelHTTP(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
-		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/")
+		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/")
 }
 
 // personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。

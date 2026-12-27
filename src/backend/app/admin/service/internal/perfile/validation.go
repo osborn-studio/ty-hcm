@@ -216,3 +216,66 @@ func (r *Row) dates(o Options, index map[string]int) {
 		r.add(index["终止日"]+1, "DATE")
 	}
 }
+
+// Check 按签认版本验证唯一工作表，不复用旧版映射、更新或格式回退。
+func (l ImportLayout) Check(data []byte) ([]Row, error) {
+	sheets, err := ReadWorkbook(data)
+	// 表头必须与版本完全相符，空表不产生预检批次。
+	if err != nil {
+		return nil, err
+	}
+	if len(sheets) != 1 {
+		return nil, ErrFormat
+	}
+	return l.CheckSheet(sheets[0])
+}
+
+// CheckSheet 直接复用受控上传验签后的物理行和数字单元格，避免重编码把数字编号改成文本。
+func (l ImportLayout) CheckSheet(sheet Sheet) ([]Row, error) {
+	cols := l.columns()
+	if len(cols) == 0 || sheet.Name != string(l) || len(sheet.Rows) < 2 || len(sheet.Rows) > MaxRows+1 {
+		return nil, ErrFormat
+	}
+	if !slices.Equal(sheet.Rows[0], cols) {
+		return nil, badHeader(sheet.Rows[0], cols)
+	}
+	rows := make([]Row, len(sheet.Rows)-1)
+	// 单元格沿用解析器给出的物理行号和文本值。
+	for i, line := range sheet.Rows[1:] {
+		if len(line) != len(cols) {
+			return nil, ErrFormat
+		}
+		row := Row{Line: i + 2, Tab: sheet.Name, Values: make(map[string]string)}
+		row.inspectImport(sheet, line)
+		rows[i] = row
+	}
+	// 先标出所有冲突者，保证选组不受上传顺序影响。
+	l.duplicates(rows, sheet.Rows[0])
+	return rows, nil
+}
+
+// duplicates 新人登记号企业内唯一，启用名单只在同公司核原号和证件。
+func (l ImportLayout) duplicates(rows []Row, cols []string) {
+	if l == HireLayout {
+		markRepeated(rows, cols, "入职登记号", "")
+		return
+	}
+	markRepeated(rows, cols, "原工号", "公司")
+	markRepeated(rows, cols, "证件号码", "公司")
+}
+
+// markRepeated 使用复合键，不拼接文件里的字符串；空值另由必填项报告。
+func markRepeated(rows []Row, cols []string, field, scope string) {
+	counts := make(map[[2]string]int, len(rows))
+	col := slices.Index(cols, field) + 1
+	for _, r := range rows {
+		counts[[2]string{r.Values[scope], r.Values[field]}]++
+	}
+	// 全部重复行逐条标错。
+	for i, r := range rows {
+		key := [2]string{r.Values[scope], r.Values[field]}
+		if key[1] != "" && counts[key] > 1 {
+			rows[i].add(col, "DUPLICATE")
+		}
+	}
+}

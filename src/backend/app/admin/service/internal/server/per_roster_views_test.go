@@ -155,7 +155,7 @@ func TestPERRosterNote(t *testing.T) {
 	a.reader.call(t, rosterPath+"note", in, 400)
 	in["note"] = "交接确认"
 	row := a.reader.call(t, rosterPath+"note", in, 200)
-	if row["note"] != "交接确认" || row["version"] != "2" || row["name"] != "合***" {
+	if row["note"] != "交接确认" || row["version"] != "1" || row["name"] != nil {
 		t.Fatal("保存回读不符")
 	}
 	// 旧人和旧页都须重查。
@@ -169,7 +169,9 @@ func readNoteAfterRestart(t *testing.T, a *approvalEnv, spec object) {
 	t.Helper()
 	restartPersonnel(t, a.reader)
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	if *a.db.Client.HcmPerPerson.Query().OnlyX(ctx).Note != "交接确认" {
+	person := a.db.Client.HcmPerPerson.Query().OnlyX(ctx)
+	row := oneRoster(t, rosterQuery(t, a.reader, object{"day": spec["arrivalDate"]}))
+	if person.Note != nil || person.Version != 1 || row["note"] != "交接确认" || a.db.Client.HcmPerNote.Query().OnlyX(ctx).SecretID == nil {
 		t.Fatal("重启未保留备注")
 	}
 	clearRoster(t, a, spec["arrivalDate"])
@@ -184,7 +186,9 @@ func clearRoster(t *testing.T, a *approvalEnv, day any) {
 	a.reader.call(t, rosterPath+"note", in, 400)
 	in["confirm"] = true
 	a.reader.call(t, rosterPath+"note", in, 200)
-	if a.db.Client.HcmPerPerson.Query().OnlyX(viewer.NewSystemViewerContext(t.Context())).Note != nil {
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	out := oneRoster(t, rosterQuery(t, a.reader, object{"day": day}))
+	if a.db.Client.HcmPerPerson.Query().OnlyX(ctx).Note != nil || out["note"] != "" || out["version"] != "2" || a.db.Client.HcmPerNote.Query().CountX(ctx) != 2 {
 		t.Fatal("清空未生效")
 	}
 }
