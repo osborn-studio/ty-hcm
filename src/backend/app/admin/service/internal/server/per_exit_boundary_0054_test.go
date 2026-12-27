@@ -84,7 +84,7 @@ func TestPER0054AlreadyCut(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	db.HcmPerExitCurrent.UpdateOne(old).SetCutAt(at).AddVersion(1).ExecX(ctx)
 	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
-	db.HcmPerDelivery.UpdateOne(intent).SetState("DONE").SetAttempt(1).SetReceiptKey("cut-once").AddVersion(1).ExecX(ctx)
+	db.HcmPerDelivery.UpdateOne(intent).SetState("SUCCESS").SetAttempt(1).SetReceiptKey("cut-once").SetReceiptRef("cut-proof").AddVersion(1).ExecX(ctx)
 	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	// 同一已执行的停权和在用编制、交接仍未动。

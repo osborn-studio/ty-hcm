@@ -159,6 +159,9 @@ func (v *replacementCheck) readLoss() error {
 
 // readOriginal 每次重读封止凭据、采用事实和待决事项，不能用零尝试推定未办。
 func (v *replacementCheck) readOriginal() error {
+	if _, err := v.exitCutProof(v.cut); err != nil {
+		return err
+	}
 	if err := v.readRegistered(); err != nil {
 		return err
 	}
