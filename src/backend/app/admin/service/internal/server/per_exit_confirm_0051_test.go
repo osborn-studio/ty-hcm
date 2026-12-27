@@ -46,7 +46,7 @@ func (a *closing0017) actualCut51(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
 	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, task, time.Now().UTC())
+	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: task, at: time.Now().UTC()})
 }
 
 // TestPER0051Confirm 各权限独立，停权前拒绝。回查不重退、不重建交接。

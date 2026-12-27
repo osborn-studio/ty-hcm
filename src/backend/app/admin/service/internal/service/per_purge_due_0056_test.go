@@ -109,6 +109,7 @@ func (f *dueFixture56) write56(t *testing.T) {
 	t.Helper()
 	cmd := f.db.HcmCommand.Create().SetTenantID(1).SetBookID(2).SetActorKey("m1").SetActionCode("PER_ASSET").SetObjectKey("subject").
 		SetRequestKey("req").SetRequestDigest(digest56("req")).SetTraceID("trace").SetOutcome("COMPLETED").SetResultRef("result").SaveX(f.ctx)
+	// 资料写入与用途登记在同一事务提交。
 	tx, err := f.db.Tx(f.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -121,6 +122,7 @@ func (f *dueFixture56) write56(t *testing.T) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal("合成资料提交失败", err)
 	}
+	// 原件登记同时保留人员归属、不可逆标记及照片分类。
 	f.ref, f.cmd = ref, cmd.ID
 	f.db.HcmPerSecret.UpdateOneID(ref.ID).SetMarker(digest56("irreversible")).ExecX(f.ctx)
 	f.db.HcmPerAsset.Create().SetTenantID(1).SetSecretID(ref.ID).SetCategory("ID_BOTH").SetSeq(1).SetEdition(1).
@@ -164,6 +166,18 @@ func dueKeys56(t *testing.T) (*data.SecretKeys, *data.PersonnelKeys) {
 	if err != nil {
 		t.Fatal("合成密钥登记失败", err)
 	}
+	// 正式文件加载器再次核验同一套登记。
+	path := writeDueKeyFile56(t, k)
+	keys, err := data.LoadPersonnelKeys(path)
+	if err != nil {
+		t.Fatal("合成密钥文件读取失败", err)
+	}
+	return ring, keys
+}
+
+// writeDueKeyFile56 将本例密钥按正式结构写入私有临时文件。
+func writeDueKeyFile56(t *testing.T, k envelope.EnvelopeKeys) string {
+	t.Helper()
 	body, err := json.Marshal([]dueKeyRow56{{Item: "ASSET", EnvelopeKeys: k}})
 	if err != nil {
 		t.Fatal(err)
@@ -172,11 +186,7 @@ func dueKeys56(t *testing.T) (*data.SecretKeys, *data.PersonnelKeys) {
 	if err = os.WriteFile(path, body, 0600); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := data.LoadPersonnelKeys(path)
-	if err != nil {
-		t.Fatal("合成密钥文件读取失败", err)
-	}
-	return ring, keys
+	return path
 }
 
 // digest56 只用于合成摘要字段。
@@ -269,7 +279,12 @@ func TestPER0056ScheduledMixed(t *testing.T) {
 	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 1 {
 		t.Fatal("同日重复接办", n)
 	}
-	// 次日只在系统内补一条提醒，同日重入仍不重复。
+	assertMixedReminder56(t, f)
+}
+
+// assertMixedReminder56 次日只在系统内补一条提醒，同日重入仍不重复。
+func assertMixedReminder56(t *testing.T, f *dueFixture56) {
+	t.Helper()
 	if _, err := RunDuePurges(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1)); err != nil {
 		t.Fatal("次日提醒失败", err)
 	}

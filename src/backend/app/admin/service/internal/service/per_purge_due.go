@@ -30,7 +30,7 @@ func RunDuePurges(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys,
 	}
 	done, failure := 0, error(nil)
 	for _, tenant := range keys.Tenants() {
-		count, err := runTenantPurge(ctx, db, keys, tenant, at)
+		count, err := runTenantPurge(ctx, tenantPurge{db: db, keys: keys, tenant: tenant, at: at})
 		done += count
 		// 单企业失败不影响其余企业，首个失败由调用方记录后留待下一轮。
 		if err != nil && failure == nil {
@@ -40,18 +40,26 @@ func RunDuePurges(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys,
 	return done, failure
 }
 
+// tenantPurge 一个企业的本轮输入，避免调度参数逐层扩张。
+type tenantPurge struct {
+	db     *ent.Client         // 隔离企业库
+	keys   *data.PersonnelKeys // 企业密钥目录
+	tenant int64               // 当前企业
+	at     time.Time           // 本轮时点
+}
+
 // runTenantPurge 一个企业复用同一集合的清除依赖和混件接办器。
-func runTenantPurge(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, tenant int64, at time.Time) (int, error) {
-	repo := data.PurgeAssembly(db, keys, tenant, at)
+func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
+	repo := data.PurgeAssembly(in.db, in.keys, in.tenant, in.at)
 	if repo.Store.Keys == nil {
 		return 0, nil
 	}
-	task := purgeDue{repo: repo, at: at}
+	task := purgeDue{repo: repo, at: in.at}
 	task.svc = PurgeService{Store: repo, WithLock: directLock}
-	task.mixed = data.MixedJob{Repo: repo, Department: data.MixedDepartment}.At(func() time.Time { return at })
-	sealed, first := task.retry(ctx, tenant)
-	opens, second := task.open(ctx, tenant)
-	mixed, third := task.closed(ctx, tenant)
+	task.mixed = data.MixedJob{Repo: repo, Department: data.MixedDepartment}.At(func() time.Time { return in.at })
+	sealed, first := task.retry(ctx, in.tenant)
+	opens, second := task.open(ctx, in.tenant)
+	mixed, third := task.closed(ctx, in.tenant)
 	return sealed + opens + mixed, errors.Join(first, second, third)
 }
 
@@ -73,6 +81,7 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 	done, failure := 0, error(nil)
 	after := int64(0)
 	for page := 0; page < purgeDuePages; page++ {
+		// 已封闭件按行号续页，单件失败不阻断其余对象。
 		rows, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.EraseState("SEALED"), s.IDGT(after)).
 			Order(ent.Asc(s.FieldID)).Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch).Limit(purgeDuePage).All(ctx)
 		if err != nil {
@@ -110,6 +119,7 @@ func (p purgeDue) open(ctx context.Context, tenant int64) (int, error) {
 	after := int64(0)
 	seen := map[int64]bool{}
 	for page := 0; page < purgeDuePages; page++ {
+		// 开放用途只作候选清单，真正封闭前仍在锁内重算。
 		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("OPEN"), u.IDGT(after)).
 			Order(ent.Asc(u.FieldID)).Limit(purgeDuePage).All(ctx)
 		if err != nil {
@@ -132,6 +142,7 @@ func (p purgeDue) openPage(ctx context.Context, tenant int64, rows []*ent.HcmPer
 		return 0, err
 	}
 	done, failure := 0, error(nil)
+	// 同一原件有多份用途时，本轮只封闭和清除一次。
 	for _, row := range rows {
 		if !expired[row.SecretID] || seen[row.SecretID] {
 			continue
@@ -167,20 +178,33 @@ func (p purgeDue) expired(ctx context.Context, rows []*ent.HcmPerRetention) (map
 		return out, errors.New("到期清单读取失败")
 	}
 	defer cleanup.Finish(tx.Rollback)
-	uses := make([]data.PurgeUse, len(rows))
-	for i, row := range rows {
-		uses[i] = data.PurgeUse{Tenant: row.TenantID, ID: row.ID, Version: row.Version}
-	}
+	uses := retentionUses(rows)
+	// 事务内批量重算，不能把候选行的静态日期当作结论。
 	decisions, err := p.repo.Clock.Classify(ctx, tx, uses)
 	if err != nil || len(decisions) != len(uses) {
 		return out, errors.New("到期结论不可用")
 	}
+	return expiredSecrets(rows, decisions), nil
+}
+
+// retentionUses 将候选行的当前版本一次性交给既有计期实现。
+func retentionUses(rows []*ent.HcmPerRetention) []data.PurgeUse {
+	uses := make([]data.PurgeUse, len(rows))
+	for i, row := range rows {
+		uses[i] = data.PurgeUse{Tenant: row.TenantID, ID: row.ID, Version: row.Version}
+	}
+	return uses
+}
+
+// expiredSecrets 只保留明确到期的原件，未决和暂缓不进入封闭队列。
+func expiredSecrets(rows []*ent.HcmPerRetention, decisions map[data.PurgeUse]data.PurgeDecision) map[int64]bool {
+	out := map[int64]bool{}
 	for _, row := range rows {
 		if decisions[data.PurgeUse{Tenant: row.TenantID, ID: row.ID, Version: row.Version}] == data.PurgeExpired {
 			out[row.SecretID] = true
 		}
 	}
-	return out, nil
+	return out
 }
 
 // seal 按资料当前版本先封闭，回读行版仅用于本轮定位，不作为下次依据。
@@ -200,6 +224,7 @@ func (p purgeDue) closed(ctx context.Context, tenant int64) (int, error) {
 	after := int64(0)
 	seen := map[int64]bool{}
 	for page := 0; page < purgeDuePages; page++ {
+		// 逐页回查封闭份额，仍开放的整件才需要混件接办。
 		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("CLOSED"), u.IDGT(after)).
 			Order(ent.Asc(u.FieldID)).Select(u.FieldID, u.FieldSecretID).Limit(purgeDuePage).All(ctx)
 		if err != nil {
@@ -218,11 +243,13 @@ func (p purgeDue) closed(ctx context.Context, tenant int64) (int, error) {
 // closedPage 复核是否仍有未拆清的整件，只有仍需接办时登记当日投递。
 func (p purgeDue) closedPage(ctx context.Context, tenant int64, rows []*ent.HcmPerRetention, seen map[int64]bool) (int, error) {
 	done, failure := 0, error(nil)
+	// 多份关闭用途共享原件时只接办一次。
 	for _, row := range rows {
 		if seen[row.SecretID] {
 			continue
 		}
 		seen[row.SecretID] = true
+		// 只接办仍开放的原件，已封底或已清件不再提醒。
 		ref, err := p.openRef(ctx, tenant, row.SecretID)
 		if err != nil {
 			continue

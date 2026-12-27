@@ -17,13 +17,7 @@ func TestPersonnelPurgeGate(t *testing.T) {
 	}
 	writes := rejectWrites(db.Client)
 	for _, miss := range [][2]string{{"PLAT_BOOKS", "0"}, {"PLAT_WORKSPACE", "0"}, {"PLAT_DIRECTORY_ONLY", "1"}} {
-		enablePersonnelWrites(t)
-		t.Setenv(miss[0], miss[1])
-		stop, running := startPersonnelPurge(db.Client)
-		if running {
-			t.Fatal("资格不满足仍启动到期清除", miss)
-		}
-		stop()
+		assertPurgeGateMiss(t, db.Client, miss)
 	}
 	// 未登记企业密钥时不启动协程也不写库，正式写入保持关闭。
 	enablePersonnelWrites(t)
@@ -37,6 +31,18 @@ func TestPersonnelPurgeGate(t *testing.T) {
 	}
 }
 
+// assertPurgeGateMiss 单项资格缺失时不得启动或执行首轮。
+func assertPurgeGateMiss(t *testing.T, db *ent.Client, miss [2]string) {
+	t.Helper()
+	enablePersonnelWrites(t)
+	t.Setenv(miss[0], miss[1])
+	stop, running := startPersonnelPurge(db)
+	if running {
+		t.Fatal("资格不满足仍启动到期清除", miss)
+	}
+	stop()
+}
+
 // TestPersonnelUploadSweepGate 暂存清理使用同一道门，未满足资格时不启动、不写库。
 func TestPersonnelUploadSweepGate(t *testing.T) {
 	db := freshDB(t)
@@ -46,6 +52,7 @@ func TestPersonnelUploadSweepGate(t *testing.T) {
 	writes := rejectWrites(db.Client)
 	enablePersonnelWrites(t)
 	t.Setenv("PLAT_WORKSPACE", "0")
+	// 只缺整合工作台资格，其他写入与密钥条件不影响本例。
 	stop, running := startPersonnelUploadSweep(db.Client)
 	if running {
 		t.Fatal("资格不满足仍启动暂存清理")

@@ -82,6 +82,7 @@ func recleanFileBody(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
+	// 打开后复核描述符，防止路径在检查后被替换。
 	info, err := f.Stat()
 	if err != nil || !os.SameFile(info, original) {
 		return nil, errors.New("恢复清单读取期间发生变化")

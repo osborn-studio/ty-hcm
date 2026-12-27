@@ -65,7 +65,7 @@ func (a *closing0017) pastDue52(t *testing.T) {
 	d := db.HcmPerDelivery.Query().OnlyX(ctx)
 	db.HcmTenantGuard.Intercept(exitClock51(d.NextAt.Add(time.Minute)))
 	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, d, d.NextAt.Add(time.Minute))
+	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: d, at: d.NextAt.Add(time.Minute)})
 }
 
 // revokePrincipal52 唯一变化是委托人乙店授权截止日，新旧预览都不应再能批准。

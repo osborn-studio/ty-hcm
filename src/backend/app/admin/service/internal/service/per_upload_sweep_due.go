@@ -23,7 +23,7 @@ func RunDueUploadSweeps(ctx context.Context, db *ent.Client, keys *data.Personne
 	}
 	done, failure := 0, error(nil)
 	for _, tenant := range keys.Tenants() {
-		count, err := sweepTenant(ctx, db, keys, tenant, at)
+		count, err := sweepTenant(ctx, tenantSweep{db: db, keys: keys, tenant: tenant, at: at})
 		done += count
 		if err != nil && failure == nil {
 			failure = fmt.Errorf("企业 %d: %w", tenant, err)
@@ -32,14 +32,22 @@ func RunDueUploadSweeps(ctx context.Context, db *ent.Client, keys *data.Personne
 	return done, failure
 }
 
+// tenantSweep 一个企业的暂存清理输入，保持定时入口参数集中。
+type tenantSweep struct {
+	db     *ent.Client         // 隔离企业库
+	keys   *data.PersonnelKeys // 企业密钥目录
+	tenant int64               // 当前企业
+	at     time.Time           // 本轮时点
+}
+
 // sweepTenant 只从登记的任务队列取本企业的清理指令，不按企业行自行推定作业身份。
-func sweepTenant(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, tenant int64, at time.Time) (int, error) {
-	ring := keys.Tenant(tenant)
+func sweepTenant(ctx context.Context, in tenantSweep) (int, error) {
+	ring := in.keys.Tenant(in.tenant)
 	if ring == nil {
 		return 0, nil
 	}
-	repo := data.UploadRepo{Store: data.SecretRepo{DB: db, Keys: ring, Jobs: sweepJobs()}}.At(at)
-	return sweepPages(ctx, repo, tenant)
+	repo := data.UploadRepo{Store: data.SecretRepo{DB: in.db, Keys: ring, Jobs: sweepJobs()}}.At(in.at)
+	return sweepPages(ctx, repo, in.tenant)
 }
 
 // sweepJobs 清理作业和事务外删除互斥都由正式装配提供，缺失即拒绝。

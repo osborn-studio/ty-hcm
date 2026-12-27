@@ -36,6 +36,7 @@ func TestPersonnelMaterialWireGenerated(t *testing.T) {
 func wireKeyFile(t *testing.T, items ...string) string {
 	t.Helper()
 	rows := make([]wireKeyRow, 0, len(items))
+	// 每个用途使用独立密钥，企业内匹配键保持一致。
 	for _, item := range items {
 		var k envelope.EnvelopeKeys
 		k.Tenant, k.Version = 1, 1
@@ -44,6 +45,7 @@ func wireKeyFile(t *testing.T, items ...string) string {
 		k.SealCheck, k.MatchCheck = k.Checks()
 		rows = append(rows, wireKeyRow{Item: item, EnvelopeKeys: k})
 	}
+	// 与正式库外登记采用同一 JSON 结构。
 	body, err := json.Marshal(rows)
 	if err != nil {
 		t.Fatal(err)

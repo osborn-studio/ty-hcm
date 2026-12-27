@@ -29,16 +29,23 @@ func TestPersonnelRecleanInput(t *testing.T) {
 	if err != nil || proof.Seal.Key.UID != "synthetic-uid" || proof.Seal.Version != 2 || proof.Receipt.Version != 3 || len(proof.Seal.Revoked) != 1 {
 		t.Fatal("恢复清单读取错误", proof, err)
 	}
+	// 未知字段不能借前向兼容绕过清单核验。
 	if err = os.WriteFile(path, append(body[:len(body)-1], []byte(`,"unknown":true}`)...), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = readPersonnelRecleanProof(path); err == nil {
 		t.Fatal("未知清单字段被接受")
 	}
-	if err = os.Chmod(path, 0644); err != nil {
+	assertRecleanPublicRejected(t, path)
+}
+
+// assertRecleanPublicRejected 其他用户可读的清单不能进入恢复命令。
+func assertRecleanPublicRejected(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = readPersonnelRecleanProof(path); err == nil {
+	if _, err := readPersonnelRecleanProof(path); err == nil {
 		t.Fatal("非私有清单被接受")
 	}
 }

@@ -91,7 +91,7 @@ func TestPER0054AlreadyCut(t *testing.T) {
 	old := db.HcmPerExitCurrent.Query().OnlyX(ctx)
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, old, intent, at)
+	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: old, task: intent, at: at})
 	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	// 同一已执行的停权和在用编制、交接仍未动。
@@ -179,7 +179,7 @@ func (a *closing0017) currentCut0054(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
 	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
-	writeFixtureCut(t, db, ctx, cut, task, time.Now().UTC())
+	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: task, at: time.Now().UTC()})
 }
 
 // TestPER0054NoLegacyTermination 有通用终止资格也不能终止旧离职或为未登记单发起替代。

@@ -22,20 +22,27 @@ func TestPER0057ScheduledSweep(t *testing.T) {
 		t.Fatal("暂存清理未执行", first, err)
 	}
 	f.assertSwept57(t, upload.ID, key)
-	version := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(upload.ID)).OnlyX(f.ctx).Version
+	repeatSweep57(t, f, upload.ID, key)
+}
+
+// repeatSweep57 重复对账不升版，并发结束仍只有同一物理清理结果。
+func repeatSweep57(t *testing.T, f *dueFixture56, id int64, key string) {
+	t.Helper()
+	version := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(id)).OnlyX(f.ctx).Version
 	if _, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt); err != nil {
 		t.Fatal("重复清理回查失败", err)
 	}
-	if got := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(upload.ID)).OnlyX(f.ctx).Version; got != version {
+	if got := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(id)).OnlyX(f.ctx).Version; got != version {
 		t.Fatal("重复清理产生第二份回执", got, version)
 	}
+	// 两个调度方同时回查，不能生成新的清除结果。
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Add(1)
 		go func() { defer wg.Done(); _, _ = RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt) }()
 	}
 	wg.Wait()
-	f.assertSwept57(t, upload.ID, key)
+	f.assertSwept57(t, id, key)
 }
 
 // seedSweep56 登记本企业唯一的暂存清理作业身份。
@@ -57,6 +64,7 @@ func (f *dueFixture56) stagedSweep56(t *testing.T) (*ent.HcmPerUpload, string) {
 	if upload.RootID != upload.ID {
 		f.db.HcmPerUpload.UpdateOneID(upload.ID).SetRootID(upload.ID).ExecX(f.ctx)
 	}
+	// 分块只通过既有私有材料根写入，测试不接触外部对象。
 	area := perstore.PartArea{Tenant: 1, Upload: upload.ID}
 	key := area.NewKey()
 	if err := area.Put(key, []byte("synthetic-part")); err != nil {
