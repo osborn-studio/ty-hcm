@@ -3,6 +3,7 @@ package directory
 
 import (
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
@@ -17,6 +18,10 @@ func (x *transferChange) persist(log *changeBatch) error {
 	if err := x.closeOriginal(log); err != nil {
 		return err
 	}
+	if err := x.closeParts(log); err != nil {
+		return err
+	}
+	// 原侧已经关闭，后面的接收步骤与之共用一次提交。
 	x.next.rows.EventID = log.event
 	changes := entryChanges{localEntry: x.next, changeBatch: log}
 	segment, err := x.receiveSegment(&changes)
@@ -28,6 +33,40 @@ func (x *transferChange) persist(log *changeBatch) error {
 		return err
 	}
 	return changes.acceptTransfer(segment)
+}
+
+// closeParts 兼岗与原工作同笔截止，不修改已结束任职或免占段的席位。
+func (x *transferChange) closeParts(log *changeBatch) error {
+	if len(x.parts) == 0 {
+		return nil
+	}
+	facts, seats, keys := []*ent.HcmPerBasis{}, []*ent.HcmPerSeat{}, []predicate.HcmPerSegment{}
+	for _, p := range x.parts {
+		s := p.Post
+		end := originalEnd(s.ValidUntil, hcmpersegment.ValidUntilIsNil, hcmpersegment.ValidUntil)
+		keys = append(keys, hcmpersegment.And(hcmpersegment.ID(s.ID), hcmpersegment.Version(s.Version), end))
+		log.closeRow("SEGMENT", s.ID, s.Version)
+		facts = append(facts, p.Basis...)
+		seats = append(seats, p.Seats...)
+	}
+	// 每类数据批量提交，任一步失败由外层撤回。
+	if err := x.endPartRows(keys); err != nil {
+		return err
+	}
+	if err := x.endBasis(log, facts); err != nil {
+		return err
+	}
+	return x.releaseRows(log, seats)
+}
+
+// endPartRows 严格限定原雇佣、任职类别和所有段的原版本。
+func (x *transferChange) endPartRows(keys []predicate.HcmPerSegment) error {
+	n, err := x.Tx.HcmPerSegment.Update().Where(hcmpersegment.TenantID(x.q.Tenant), hcmpersegment.EmploymentID(x.job.ID), hcmpersegment.Kind("PART_TIME"),
+		hcmpersegment.ReplacedByIsNil(), hcmpersegment.Or(keys...)).SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).Save(x.ctx)
+	if err == nil && n != len(keys) {
+		return ErrConflict
+	}
+	return err
 }
 
 // closeOriginal 持锁且带版本关闭原任职，同时截止该段全部已核准依据。
@@ -51,28 +90,40 @@ func (x *transferChange) releaseOriginal(log *changeBatch) error {
 	if len(x.original) == 0 {
 		return ErrConflict
 	}
-	// 过往有限片只登记释放，末片才按调出日收短。
-	last := len(x.original) - 1
-	if last > 0 {
-		if err := x.closeSeats(log, 0, last); err != nil {
-			return err
+	return x.releaseRows(log, x.original)
+}
+
+// releaseRows 只缩短跨越交接日的实占，其他片保留历史边界并标记释放。
+func (x *transferChange) releaseRows(log *changeBatch, rows []*ent.HcmPerSeat) error {
+	var keep, cut []*ent.HcmPerSeat
+	for _, r := range rows {
+		if r.ValidFrom.Before(x.q.Day) && (r.ValidUntil == nil || r.ValidUntil.After(x.q.Day)) {
+			cut = append(cut, r)
+		} else {
+			keep = append(keep, r)
 		}
 	}
-	return x.closeSeats(log, last, last+1)
+	if err := x.closeSeats(log, keep, false); err != nil {
+		return err
+	}
+	return x.closeSeats(log, cut, true)
 }
 
 // closeSeats 按已锁定的原片与版本分两批提交，禁止逐片改起日。
-func (x *transferChange) closeSeats(log *changeBatch, from, until int) error {
-	keys := make([]predicate.HcmPerSeat, 0, until-from)
-	for _, old := range x.original[from:until] {
+func (x *transferChange) closeSeats(log *changeBatch, rows []*ent.HcmPerSeat, cut bool) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	keys := make([]predicate.HcmPerSeat, 0, len(rows))
+	for _, old := range rows {
 		end := originalEnd(old.ValidUntil, hcmperseat.ValidUntilIsNil, hcmperseat.ValidUntil)
-		keys = append(keys, hcmperseat.And(hcmperseat.ID(old.ID), hcmperseat.Version(old.Version), end))
+		keys = append(keys, hcmperseat.And(hcmperseat.ID(old.ID), hcmperseat.SegmentID(*old.SegmentID), hcmperseat.Version(old.Version), end))
 		log.closeRow("SEAT", old.ID, old.Version)
 	}
-	u := x.Tx.HcmPerSeat.Update().Where(hcmperseat.TenantID(x.q.Tenant), hcmperseat.SegmentID(x.segment.ID), hcmperseat.Or(keys...),
+	u := x.Tx.HcmPerSeat.Update().Where(hcmperseat.TenantID(x.q.Tenant), hcmperseat.Or(keys...),
 		hcmperseat.State("USED"), hcmperseat.SupersededByIsNil()).SetState("RELEASED").AddVersion(1).SetUpdatedAt(x.Now).SetReleasedAt(x.Now).SetReleaseRef(x.revisionRef())
-	// 只有最后一个分段采用切断日，之前的有限段保留原有边界。
-	if until == len(x.original) {
+	// 不得延长已自然截止的记录。
+	if cut {
 		u.SetValidUntil(x.q.Day)
 	}
 	n, err := u.Save(x.ctx)
@@ -84,14 +135,20 @@ func (x *transferChange) closeSeats(log *changeBatch, from, until int) error {
 
 // closeBasis 只关闭已核对的原段，逐行记录变化但批量落库。
 func (x *transferChange) closeBasis(log *changeBatch) error {
-	ids := make([]int64, 0, len(x.basis))
-	for _, b := range x.basis {
-		ids = append(ids, b.ID)
+	return x.endBasis(log, x.basis)
+}
+
+// endBasis 主职及兼岗都按锁内已核对的版本标识和原终点更新。
+func (x *transferChange) endBasis(log *changeBatch, rows []*ent.HcmPerBasis) error {
+	keys := make([]predicate.HcmPerBasis, 0, len(rows))
+	for _, b := range rows {
+		end := originalEnd(b.ValidUntil, hcmperbasis.ValidUntilIsNil, hcmperbasis.ValidUntil)
+		keys = append(keys, hcmperbasis.And(hcmperbasis.ID(b.ID), end))
 		log.closeRow("BASIS", b.ID, 1)
 	}
-	n, err := x.Tx.HcmPerBasis.Update().Where(hcmperbasis.TenantID(x.q.Tenant), hcmperbasis.IDIn(ids...), hcmperbasis.ValidUntilIsNil()).
+	n, err := x.Tx.HcmPerBasis.Update().Where(hcmperbasis.TenantID(x.q.Tenant), hcmperbasis.Or(keys...), hcmperbasis.ReplacedByIsNil()).
 		SetValidUntil(x.q.Day).Save(x.ctx)
-	if err == nil && n != len(ids) {
+	if err == nil && n != len(keys) {
 		return ErrConflict
 	}
 	return err

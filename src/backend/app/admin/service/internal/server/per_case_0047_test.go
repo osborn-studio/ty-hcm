@@ -60,7 +60,7 @@ func salaryCatalog47(t *testing.T, catalog func([]object) []object) *salary47 {
 	perDirect(t, a.fixture, a.account, per.ConfigConfirm)
 	perDirect(t, a.fixture, a.userID, "pay_change")
 	s := &salary47{termEnv: a, officer: a.approvalAgent(t, "term_execute", "term_terminate")}
-	s.vault = moveVault47(t, s.reader, s.checker, s.officer)
+	s.vault = moveVault47(t, s.reader, s.checker, s.officer).Reader(1, "SALARY", 1)
 	a.publishTerms(t)
 	installPool0015(t, a.fixture)
 	s.seed47(t)
@@ -68,17 +68,17 @@ func salaryCatalog47(t *testing.T, catalog func([]object) []object) *salary47 {
 }
 
 // moveVault47 仅为合成测试装配同一企业的说明、工资用途，逐个请求仍须验权。
-func moveVault47(t *testing.T, accounts ...*fixture) *per.Envelope {
+func moveVault47(t *testing.T, accounts ...*fixture) *data.PersonnelKeys {
 	t.Helper()
 	rows := vaultRows19()
-	rows[0].Item = "SALARY"
+	rows[0].Item, rows[1].Item = "SALARY", "EXEMPT_REASON"
 	defer clear(rows)
 	keys, err := data.LoadPersonnelKeys(vaultFile19(t, rows))
 	ensure(t, err)
 	for _, f := range accounts {
 		f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, keys)
 	}
-	return keys.Reader(1, "SALARY", 1)
+	return keys
 }
 
 // seed47 待遇轴的值引用真实 pay 行，不把金额写入工作和主岗。

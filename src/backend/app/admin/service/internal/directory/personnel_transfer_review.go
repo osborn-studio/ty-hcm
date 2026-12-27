@@ -22,6 +22,7 @@ type transferChange struct {
 	exit *transferExit // 跨雇主才结束旧关系
 	*termChange
 	original []*ent.HcmPerSeat  // 原实占
+	parts    []*transferPart    // 调出时一并结束的已核准兼岗
 	basis    []*ent.HcmPerBasis // 原段职责任职依据
 	next     *localEntry        // 接收段审批与实际登记行
 }
@@ -84,15 +85,20 @@ func (x *transferChange) sourceRows() error {
 // dependencies 未重新核准的后续预约及跨越变动日的支援不得直接切断。
 func (x *transferChange) dependencies() error {
 	q, s := x.q, x.segment
-	clash, err := x.Tx.HcmPerSegment.Query().Where(hcmpersegment.TenantID(q.Tenant), hcmpersegment.EmploymentID(s.EmploymentID),
-		hcmpersegment.IDNEQ(s.ID), hcmpersegment.ReplacedByIsNil(), hcmpersegment.Or(hcmpersegment.ValidUntilIsNil(), hcmpersegment.ValidUntilGT(q.Day))).Exist(x.ctx)
+	rows, err := x.Tx.HcmPerSegment.Query().Where(hcmpersegment.TenantID(q.Tenant), hcmpersegment.EmploymentID(s.EmploymentID),
+		hcmpersegment.IDNEQ(s.ID), hcmpersegment.ReplacedByIsNil(), hcmpersegment.Or(hcmpersegment.ValidUntilIsNil(), hcmpersegment.ValidUntilGT(q.Day))).
+		Order(ent.Asc(hcmpersegment.FieldID)).ForUpdate().All(x.ctx)
 	if err != nil {
 		return err
 	}
-	if clash {
+	if err = x.occupied(); err != nil || len(rows) == 0 {
+		return err
+	}
+	// 只有跨公司调入才随关系一并结束兼岗。
+	if x.proof.Target == nil || x.job.EmployerKey == x.proof.Target.Company {
 		return roles.ErrConflict
 	}
-	return x.occupied()
+	return x.readParts(rows)
 }
 
 // occupied 查实原占用，防止预占或其他段替代。
@@ -119,9 +125,14 @@ func (x *transferChange) occupied() error {
 
 // basisReady 拒绝已配置后段的职责，不隐式删除已排好的任职依据。
 func (x *transferChange) basisReady() error {
+	return x.requiredBasis(x.basis, nil)
+}
+
+// requiredBasis 原主职开放，有限兼岗须保留其原有的批准终点。
+func (x *transferChange) requiredBasis(rows []*ent.HcmPerBasis, end *time.Time) error {
 	kinds := map[string]bool{}
-	for _, b := range x.basis {
-		if b.ValidUntil != nil || !b.ValidFrom.Before(x.q.Day) {
+	for _, b := range rows {
+		if !valueOf(b.ValidUntil).Equal(valueOf(end)) || !b.ValidFrom.Before(x.q.Day) {
 			return roles.ErrConflict
 		}
 		kinds[b.Kind] = true

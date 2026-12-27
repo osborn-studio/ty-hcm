@@ -136,10 +136,15 @@ func (m PostMove) primaryResult(a MovePost, keep bool) (PrimaryChange, error) {
 
 // validPost 区分明确免占与缺失名额，免占资格由编制服务复核。
 func (p MovePost) validPost(kind string) bool {
+	return p.Terms.valid() && p.validAssignment(kind)
+}
+
+// validAssignment 任职段未存待遇单位，已生效段只按实际任职和席位核对。
+func (p MovePost) validAssignment(kind string) bool {
 	if p.Job <= 0 || p.Kind != kind || !moveKeys(p.Number, p.Company, p.Store, p.Department, p.Position, p.Share) {
 		return false
 	}
-	if !p.Terms.valid() || payrollQuantity(p.FTE) == "" {
+	if payrollQuantity(p.FTE) == "" {
 		return false
 	}
 	if p.Exempt {
