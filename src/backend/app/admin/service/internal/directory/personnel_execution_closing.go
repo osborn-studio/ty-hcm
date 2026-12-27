@@ -5,7 +5,10 @@ import (
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	x "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
+	h "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // cancelEntry 未到期时不伪造已派发或受阻，保留完整占用。
@@ -32,14 +35,25 @@ func (t *entryExecution) queryMode() string {
 
 // entryEffects 来源和预占只在受控终态下改变。约束在事务提交时再次检查。
 func (t *entryExecution) entryEffects(cmd *ent.HcmCommand, next flow.Execution) error {
+	if t.registered != nil && (next.State == "APPLIED" || next.State == "TERMINATED") {
+		if err := t.completeDocket(next); err != nil {
+			return err
+		}
+	}
 	if next.State != "TERMINATED" {
 		return t.adoptSource(next)
 	}
+	// 仅有真实终止命令和凭据时才释放原来的受理及占用。
 	if next.EvidenceRef == "" || next.TerminateCommandID <= 0 {
 		return ErrConflict
 	}
 	if err := t.closeClaim("RELEASED"); err != nil {
 		return err
+	}
+	// 登记单按原修订释放，旧单沿用原预占键。
+	if t.registered != nil {
+		release := perstore.DocketRelease{Revision: t.row, At: t.Now, Proof: orgDigest(cmd.ID, next.Identity, next.EvidenceRef)}
+		return release.Release(t.ctx, t.Tx)
 	}
 	return t.releaseHeld(orgDigest(cmd.ID, next.Identity, next.TerminateCommandID, next.EvidenceRef))
 }
@@ -84,4 +98,22 @@ func (t *entryExecution) logReopen(req flow.Request) (*api.PersonnelApprovalRece
 	}
 	_, err = t.log(cmd, caseRef(t.record.ID), workLog{Revision: t.Value.Number, After: t.Value.Version, Receipt: "DRAFT"})
 	return t.receipt(), err
+}
+
+// completeDocket 只归还原单本修订的在办和未转实发号，其他单及原工作一律不动。
+func (t *entryExecution) completeDocket(next flow.Execution) error {
+	r, d := t.row, t.registered.Docket
+	err := t.Tx.HcmPerExclusion.Update().Where(x.TenantID(r.TenantID), x.CaseID(r.CaseID), x.RevisionID(r.ID),
+		x.SubjectKey(d.SubjectKey), x.ClosedAtIsNil()).SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
+	if err != nil {
+		return err
+	}
+	if next.State == "TERMINATED" {
+		err = t.Tx.HcmPerNumberHold.Update().Where(h.TenantID(r.TenantID), h.CaseID(r.CaseID), h.RevisionID(r.ID), h.OwnerIDIsNil(), h.EndedAtIsNil()).
+			SetState("RELEASED").SetEndedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
+		if err != nil {
+			return err
+		}
+	}
+	return t.moveDocket(d, next.State)
 }

@@ -55,7 +55,7 @@ func restartSwitch18(t *testing.T, a *approvalEnv) {
 }
 
 // switchedHeader18 携带伪造的停用请求头发送，只返回状态码。
-func switchedHeader18(t *testing.T, f *fixture, path string, q object, value string) int {
+func (f *fixture) switchedHeader18(t *testing.T, path string, q object, value string) int {
 	t.Helper()
 	body, err := json.Marshal(q)
 	ensure(t, err)
@@ -80,12 +80,17 @@ func TestPER0018SwitchDefault(t *testing.T) {
 			restartSwitch18(t, a)
 			// 旧预览照常办理，伪造的请求头也不能打开停用。
 			a.reader.call(t, probe, target, 200)
-			if got := switchedHeader18(t, a.reader, probe, target, "1"); got != 200 {
+			if got := a.reader.switchedHeader18(t, probe, target, "1"); got != 200 {
 				t.Fatalf("请求头改变了停用状态，实际 %d", got)
 			}
 		})
 	}
-	// 只有启动前设置的服务端取值 1 才切换。
+	a.assertSwitch18(t, probe, target)
+}
+
+// assertSwitch18 只有服务启动前设置的值 1 生效，运行中不能由请求头撤销。
+func (a *approvalEnv) assertSwitch18(t *testing.T, probe string, target object) {
+	t.Helper()
 	t.Setenv(legacySwitch18, "1")
 	restartSwitch18(t, a)
 	if out := a.reader.call(t, probe, target, 409); out["reason"] != "PER_LEGACY_DISABLED" {
@@ -93,7 +98,7 @@ func TestPER0018SwitchDefault(t *testing.T) {
 	}
 	// 已创建的服务在运行中改环境或带请求头都不恢复旧写。
 	t.Setenv(legacySwitch18, "")
-	if got := switchedHeader18(t, a.reader, probe, target, "0"); got != 409 {
+	if got := a.reader.switchedHeader18(t, probe, target, "0"); got != 409 {
 		t.Fatalf("运行中恢复了旧写，实际 %d", got)
 	}
 }
@@ -124,6 +129,7 @@ func legacyBefore18(t *testing.T, a *approvalEnv) map[string]object {
 	entries["drafts/preview"] = draftTarget(got)
 	entries["drafts/save"] = draftSave(got, "staffNo", "0008")
 	entries["match"], entries["pending"] = matchRequest(), matchRequest()
+	// 为停用后的追踪查询保留独立请求标识。
 	entries["pending"]["traceId"] = rand.Text()
 	rule := approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"})
 	for _, prefix := range []string{"imports/history", "resolutions", "exits", "secondments", "transfers", "terms", "approvals"} {
@@ -155,6 +161,7 @@ func TestPER0018Disabled17(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			actor := a.reader
 			if q["change"] != nil {
+				// 发布配置由有权管理员调用，避免把普通用户的无权误判成入口停用。
 				actor = a.fixture
 			}
 			checkDisabled18(t, "enterprise-personnel/"+path, q, [2]*fixture{a.checker, actor})

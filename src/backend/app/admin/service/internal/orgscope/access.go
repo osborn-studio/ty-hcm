@@ -126,6 +126,37 @@ func (v *View) Catalog(cat scopecatalog.Catalog) scopecatalog.Catalog {
 	return cat
 }
 
+// CompanyKeys 只为已过滤到当前账套的公司叶子还原正式业务编码，重名时不能任选其一。
+func (v *View) CompanyKeys(catalog scopecatalog.Catalog) map[string]string {
+	if v == nil || v.current == nil {
+		return nil
+	}
+	keys := map[string]string{}
+	for _, item := range catalog.Items {
+		for _, o := range item.Objects {
+			if o.Kind != "COMPANY" {
+				continue
+			}
+			v.addCompany(keys, o.Key)
+		}
+	}
+	return keys
+}
+
+// addCompany 品牌组织即使使用公司类授权也不是独立雇主，重名一律保留空的不可用键。
+func (v *View) addCompany(keys map[string]string, key string) {
+	id, err := strconv.ParseUint(key, 10, 32)
+	n := v.current[uint32(id)]
+	if err != nil || n.Status != "ON" || n.Kind != "COMPANY" && n.Kind != "SINGLE" || n.Code == "" {
+		return
+	}
+	if prev, ok := keys[n.Code]; ok && prev != key {
+		keys[n.Code] = ""
+		return
+	}
+	keys[n.Code] = key
+}
+
 // candidates 本人、工资组仍由原有独立来源核实，其他对象仅展示企业组织的当前名称。
 func (v *View) candidates(book int64, source []scopecatalog.Object) []scopecatalog.Object {
 	objects := make([]scopecatalog.Object, 0, len(source))

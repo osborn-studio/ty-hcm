@@ -20,8 +20,9 @@ import (
 func TestPER0014Slices(t *testing.T) {
 	a := rosterFixture(t)
 	guardDocket14(t, a.fixture)
+	confirmSources14(t, a)
 	for range 2 {
-		a.reader.call(t, draftPath+"create", draftCreate(), 200)
+		a.reader.call(t, draftPath+"create", draftCreate14(), 200)
 	}
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	revs := db.HcmRevision.Query().Order(ent.Asc(hcmrevision.FieldID)).AllX(ctx)

@@ -4,6 +4,8 @@ package server_test
 import (
 	"testing"
 	"time"
+
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // perCapabilitiesPath 仅在选账模式发布。
@@ -45,6 +47,23 @@ func perDirect(t *testing.T, f *fixture, id any, action string) object {
 	q := directRequest(t, f, id, "GRANT")
 	q["itemId"] = "per." + action
 	return directCommit(t, f, q)
+}
+
+// TestPER0012ConfigCapabilities 在同一登录会话中独立授予和撤销准备、核对，能力提示仅含当前门店。
+func TestPER0012ConfigCapabilities(t *testing.T) {
+	f := personnelFixture(t, policyCatalog11)
+	id, login := bindEditor(t, f)
+	directCommit(t, f, directRequest(t, f, id, "GRANT"))
+	user := perLoginHTTP(t, f, login)
+	// 保留无关业务授权，不因选账资格消失而掩盖单项撤权。
+	for _, action := range []string{per.ConfigLoad, per.ConfigConfirm} {
+		grant := perDirect(t, f, id, action)
+		checkPERProjection(t, user.call(t, perCapabilitiesPath, nil, 200), action)
+		revoke := directRequest(t, f, id, "REVOKE")
+		revoke["recordId"], revoke["recordVersion"] = grant["id"], grant["version"]
+		directCommit(t, f, revoke)
+		user.call(t, perCapabilitiesPath, nil, 403)
+	}
 }
 
 // TestPERAccessRevoke 保留普通业务授权以独立验证旧会话和续期无法越过人员撤权。

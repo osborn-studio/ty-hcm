@@ -144,7 +144,7 @@ func personnelProjection(q policy.Request, cat scopecatalog.Catalog, check scope
 	// 每行都必须独立完整命中，适用拒绝始终优先。
 	for _, row := range check.Rows {
 		it, ok := items[row.ItemID]
-		if !ok || check.Denied(cat, it.ID, row.ObjectID) || !personnelAllowed(q, it, row) {
+		if !ok || check.Denied(cat, it.ID, row.ObjectID) || !personnelCapability(q, it, row) {
 			continue
 		}
 		key := [2]string{it.Action, row.ObjectID}
@@ -157,6 +157,19 @@ func personnelProjection(q policy.Request, cat scopecatalog.Catalog, check scope
 		return nil, roles.ErrForbidden
 	}
 	return personnelList(visible), nil
+}
+
+// personnelCapability 核对能力查询没有待核件，不能虚构准备人，也不能让目录提示替代实际核准。
+func personnelCapability(q policy.Request, it scopecatalog.Item, row scopeproof.Row) bool {
+	if it.Action != per.ConfigConfirm {
+		return personnelAllowed(q, it, row)
+	}
+	// 单个门店的有效授权只在当前目录中展示。
+	if !configObjectMatches(q, it, row) {
+		return false
+	}
+	q.Action, q.Objects = it.Action, []string{row.ObjectID}
+	return per.ConfigConfirmCapability(q, extendConfigGrant(policy.Grant{}, q, it, row))
 }
 
 // personnelAllowed 只使用已与菜单、角色上限、个人范围及核准目录匹配过的独立行。

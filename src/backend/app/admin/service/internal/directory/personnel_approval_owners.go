@@ -59,6 +59,7 @@ func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseO
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
+	// 同一个原单的历次办理共用自然人回避集合。
 	owners := map[int64]*caseOwners{}
 	roots := map[int64]map[string]bool{}
 	for _, row := range rows {
@@ -109,6 +110,7 @@ func (x *workSession) registerCreators(owners map[int64]*caseOwners, roots map[i
 	if err != nil {
 		return err
 	}
+	// 归并原单和各关联修订的发起记录，防止只核当前办理人。
 	byCase := map[int64]int64{}
 	var cases []int64
 	for _, row := range rows {
@@ -129,6 +131,7 @@ func (x *workSession) applyCreators(owners map[int64]*caseOwners, roots map[int6
 	if err != nil {
 		return err
 	}
+	// 经办和提交身份均须能还原到真实自然人。
 	for _, v := range revs {
 		people := roots[byCase[v.CaseID]]
 		people[keys[v.OwnerBindingID]] = true
@@ -138,6 +141,7 @@ func (x *workSession) applyCreators(owners map[int64]*caseOwners, roots map[int6
 		if people[""] {
 			return ErrConflict
 		}
+		// 只有本次查询的原单需要返回办理人的成员与绑定。
 		if o := owners[v.CaseID]; o != nil {
 			o.assigned[v.OwnerBindingID] = flow.Actor{BindingID: v.OwnerBindingID, MemberID: uint32(v.OwnerMemberID), PersonKey: keys[v.OwnerBindingID]}
 		}
@@ -171,6 +175,7 @@ func (t *approvalTicket) submitDocket() error {
 	if !t.currentOwner() {
 		return ErrForbidden
 	}
+	// 入职须完成核对，其他表单换人后回到提交节点。
 	if t.row.FormKey == "entry" {
 		if row.Stage != "VERIFY" && row.Stage != "RETURNED" {
 			return ErrConflict
@@ -220,13 +225,18 @@ func (t *approvalTicket) recordDocket(c *ent.HcmCommand) error {
 	if c.ActionCode != "PER_SUBMIT" && t.Value.State != "DRAFT" {
 		return nil
 	}
-	// 自动开稿和重送均使用办理人，不将退回人误记为经办。
+	return t.recordHandler(c)
+}
+
+// recordHandler 自动开稿和重送均使用办理人，不将退回人误记为经办。
+func (t *approvalTicket) recordHandler(c *ent.HcmCommand) error {
 	row := *t.owners.docket
 	row.RevisionID = t.row.ID
 	v := t.Value.Owner
 	if v.BindingID != row.OwnerBindingID || int64(v.MemberID) != row.OwnerMember {
 		return ErrConflict
 	}
+	// 每次修订只登记一次同代经办身份。
 	exists, err := t.Tx.HcmPerInvolvement.Query().Where(i.TenantID(row.TenantID), i.BookID(row.BookID), i.RevisionID(row.RevisionID),
 		i.CaseID(row.CaseID), i.OwnerEpoch(row.OwnerEpoch), i.RoleCode("HANDLER"), i.RoleBindingID(v.BindingID), i.RoleMemberID(row.OwnerMember), i.RolePersonKey(v.PersonKey)).Exist(t.ctx)
 	if err != nil || exists {

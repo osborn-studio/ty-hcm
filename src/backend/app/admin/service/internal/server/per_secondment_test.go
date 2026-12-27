@@ -30,7 +30,7 @@ func loanItems(items []object) []object {
 			it["profile"].(object)["fields"].(object)["fte"] = []string{"read"}
 		}
 	}
-	return items
+	return receptionItems15(items, "secondment")
 }
 
 // loanSetup 调动及入职之外独立发布接收资格。
@@ -42,7 +42,7 @@ func loanSetup(t *testing.T) *transferEnv {
 		a.transferGrant(t, a.userID, "secondment", store)
 		a.transferGrant(t, a.account, "secondment_approve", store)
 	}
-	q := approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"})
+	q := a.crossRule15(t, "secondment", "b")
 	a.call(t, loanPath+"publish", q, 200)
 	return a
 }
@@ -83,6 +83,7 @@ func (a *transferEnv) applyAdditional(t *testing.T, spec, q object) {
 	}
 	// 同一确认再次投递只能取回结果。
 	row := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	row = a.receive15(t, row)
 	out := approvalConfirm(t, a.checker, approvalAction(row, "APPROVE"))
 	cmd := entryAction(out, "DISPATCH")
 	if got := approvalConfirm(t, a.reader, cmd); got["execution"] != "APPLIED" {

@@ -46,6 +46,7 @@ func (a SelfAccess) LegacyDraftAccess(ctx context.Context, q *api.PersonnelDraft
 		if !validLegacyDraft(q, action) {
 			return nil, roles.ErrInvalid
 		}
+		// 既有草稿必须回到原来源复核，停用的新建请求不读取原件。
 		if action != "CREATE" {
 			if err := e.verifySource(); err != nil {
 				return nil, err
@@ -77,6 +78,7 @@ func (w Workflow) legacyWork(ctx context.Context, admin bool, fn func(*workSessi
 	if admin {
 		run = w.Editor.Access.WithAccounts
 	}
+	// 每次锁内回查都重新装配原成员和有效授权，不能复用先前的权限快照。
 	op := roles.AccountOperation{Run: func(c context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
 		x := &workSession{ctx: viewer.NewSystemViewerContext(c), subject: w.User, Editor: roles.Editor{Actor: a, Tx: tx, AccountSnapshot: s}}
 		if err := x.loadWorkTeam(w, admin); err != nil {

@@ -29,7 +29,8 @@ func (x *transferChange) persist(log *changeBatch) error {
 // closeOriginal 持锁且带版本关闭原任职，同时截止该段全部已核准依据。
 func (x *transferChange) closeOriginal(log *changeBatch) error {
 	s := x.segment
-	err := x.Tx.HcmPerSegment.UpdateOne(s).Where(hcmpersegment.Version(s.Version), hcmpersegment.ValidUntilIsNil()).
+	end := originalEnd(s.ValidUntil, hcmpersegment.ValidUntilIsNil, hcmpersegment.ValidUntil)
+	err := x.Tx.HcmPerSegment.UpdateOne(s).Where(hcmpersegment.Version(s.Version), end).
 		SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).Exec(x.ctx)
 	if err != nil {
 		return err
@@ -44,7 +45,8 @@ func (x *transferChange) closeOriginal(log *changeBatch) error {
 // releaseOriginal 原实占保留期间和实际释放依据。
 func (x *transferChange) releaseOriginal(log *changeBatch) error {
 	old := x.original
-	err := x.Tx.HcmPerSeat.UpdateOne(old).Where(hcmperseat.Version(old.Version), hcmperseat.State("USED")).
+	end := originalEnd(old.ValidUntil, hcmperseat.ValidUntilIsNil, hcmperseat.ValidUntil)
+	err := x.Tx.HcmPerSeat.UpdateOne(old).Where(hcmperseat.Version(old.Version), hcmperseat.State("USED"), end).
 		SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).SetReleasedAt(x.Now).
 		SetReleaseRef(x.revisionRef()).SetState("RELEASED").Exec(x.ctx)
 	if err != nil {

@@ -22,6 +22,22 @@ func Decide(r Request, grants []Grant) Decision {
 	if !valid(r) {
 		return invalidDecision(r)
 	}
+	return decideGrants(r, grants)
+}
+
+// QualifiesStep 仅在配置人事审批规则且尚无具体原单时核对候选资格，不能据此办理单据。
+func QualifiesStep(r Request, grants []Grant) bool {
+	if !validScope(r) || r.Menu != "personnel" || r.State != "PENDING" || r.Actor == "" || r.Maker != "" || r.Node == "" || len(r.Fields) == 0 {
+		return false
+	}
+	if r.Flow != "approve" && r.Flow != "review" && r.Flow != "confirm" {
+		return false
+	}
+	return decideGrants(r, grants).Allowed
+}
+
+// decideGrants 完整覆盖与显式拒绝在规则配置和实际办理时采用同一口径。
+func decideGrants(r Request, grants []Grant) Decision {
 	allowedIndex := -1
 	for index, grant := range grants {
 		// 单份授权独立判定，禁止把多份不完整授权拼接。

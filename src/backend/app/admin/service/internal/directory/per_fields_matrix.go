@@ -230,6 +230,7 @@ func (p *fieldPlan) commit(q *api.FieldChange, req flow.Request, reason string) 
 	if p.preview.MandatoryViolation {
 		return nil, ErrInvalid
 	}
+	// 至此版本和预览都已核实，记录命令作为本笔配置的原始依据。
 	cmd, err := s.record(req, req.ObjectKey, "COMPLETED")
 	if err != nil {
 		return nil, err

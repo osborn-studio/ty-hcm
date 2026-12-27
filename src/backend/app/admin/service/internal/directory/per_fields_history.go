@@ -62,6 +62,7 @@ func (s *fieldSession) historyRows(q *api.FieldHistoryQuery) ([]*ent.HcmEvent, e
 		if err != nil {
 			return nil, ErrInvalid
 		}
+		// 起点包含该时刻，便于按连续的历史窗口核查。
 		query.Where(ev.CreatedAtGTE(v))
 	}
 	if q.Until != "" {
@@ -112,6 +113,7 @@ func (s *fieldSession) historyRecords(q *api.FieldHistoryQuery, rows []*ent.HcmE
 		body := struct {
 			Receipt fieldAudit `json:"Receipt"`
 		}{}
+		// 回执内的命令号必须与事件所属命令一致，防止串读其他修改。
 		if json.Unmarshal(row.Details, &body) != nil || body.Receipt.Record == nil || row.CommandID == nil ||
 			body.Receipt.Record.CommandId != fmt.Sprint(*row.CommandID) {
 			return nil, nil, ErrConflict
@@ -150,6 +152,7 @@ func (s *fieldSession) filterReasons(q *api.FieldHistoryQuery, records []fieldAu
 		if err != nil {
 			return nil, err
 		}
+		// 筛选仅作用于已通过授权并成功解封的说明。
 		if !strings.Contains(reason, q.Reason) {
 			continue
 		}

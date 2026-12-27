@@ -139,7 +139,7 @@ func TestPERIncrementCounterClosed(t *testing.T) {
 	db := policyPair9(t, "2028-02-01")
 	replacePolicy9(t, db, 4, false)
 	const write = `INSERT INTO hcm_per_counter(tenant_id,id,series_key,next_value,policy_id) VALUES(1,3,'permanent',7,$1)`
-	expectPER0009(t, db, write, "23514", 3)
+	policyCheck9{t, db}.expectState(write, "23514", 3)
 	// 模拟先恢复数据，后启用触发器。
 	tx := recoveryTx9(t, db)
 	seatWrite9(t, tx, write, 3)

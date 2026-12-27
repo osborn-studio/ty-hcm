@@ -18,6 +18,7 @@ func (a SelfAccess) CanManageFields(ctx context.Context) (bool, error) {
 		if err := x.loadWorkTeam(Workflow{User: a.User}, false); err != nil {
 			return nil, err
 		}
+		// 当前成员已被过滤时不展示配置入口，不能沿用上次菜单。
 		if x.me == nil {
 			return nil, nil
 		}

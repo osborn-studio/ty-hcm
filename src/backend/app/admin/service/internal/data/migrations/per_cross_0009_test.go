@@ -14,15 +14,15 @@ func TestPER0009SeatOrigin(t *testing.T) {
 	perApproveBasis(t, db)
 	approveSeats9(t, db)
 	applySeats9(t, db)
-	expectPER0009(t, db, `UPDATE hcm_case SET company_key=$1 WHERE id=$2`, "23514", "other", 1)
-	expectPER0009(t, db, `UPDATE hcm_case SET correction_of_id=NULL WHERE id=$1`, "23514", 5)
+	policyCheck9{t, db}.expectState(`UPDATE hcm_case SET company_key=$1 WHERE id=$2`, "23514", "other", 1)
+	policyCheck9{t, db}.expectState(`UPDATE hcm_case SET correction_of_id=NULL WHERE id=$1`, "23514", 5)
 }
 
 // TestPER0009SequenceReverse 正常推进两项水位在同一事务完成，不能只推进计数器。
 func TestPER0009SequenceReverse(t *testing.T) {
 	db := policyReferences9(t)
 	const advance = `UPDATE hcm_per_counter SET next_value=$1 WHERE policy_id=$2`
-	expectPER0009(t, db, advance, "23514", 8, 81)
+	policyCheck9{t, db}.expectState(advance, "23514", 8, 81)
 	tx := seatTx9(t, db)
 	seatWrite9(t, tx, advance, 8, 81)
 	seatWrite9(t, tx, `UPDATE hcm_per_series SET verified_max=$1,max_issued=$1 WHERE id=$2`, 7, 11)
@@ -44,8 +44,8 @@ func TestPER0009ProofReverse(t *testing.T) {
 	checkOK(t, execPER0004(t, db, per0006PayWrite, 91, 1, 71, "2028-02-01", nil))
 	checkOK(t, applyPERGuard(t.Context(), db))
 	checkOK(t, execPER0004(t, db, per0006HistoryProofInsert, 1, 1, 78, 91, 151, 1, `{"segment":41}`, seatDigest9))
-	expectPER0009(t, db, `UPDATE hcm_per_pay SET valid_until=$1 WHERE id=$2`, "23514", "2028-02-10", 91)
-	expectPER0009(t, db, `UPDATE hcm_per_staff_use SET valid_until=$1 WHERE id=$2`, "23514", "2028-02-10", 151)
+	policyCheck9{t, db}.expectState(`UPDATE hcm_per_pay SET valid_until=$1 WHERE id=$2`, "23514", "2028-02-10", 91)
+	policyCheck9{t, db}.expectState(`UPDATE hcm_per_staff_use SET valid_until=$1 WHERE id=$2`, "23514", "2028-02-10", 151)
 }
 
 // TestPER0009LostMarkers 保护入口原先识别的触发器、函数、约束同时缺失，不能退回兼容路径。
@@ -60,6 +60,7 @@ func TestPER0009LostMarkers(t *testing.T) {
  ALTER TABLE hcm_per_secret DROP CONSTRAINT fk_per_secret_person_id;
  ALTER TABLE hcm_per_policy DROP CONSTRAINT fk_per_policy_closed;
  ALTER TABLE hcm_per_decision DROP CONSTRAINT ck_decision_roles`)
+	// 先保存受损目录指纹，拒绝安装后再核对已有结构未被改写。
 	before := requirePER0003Inventory(t, db, "PARTIAL")
 	if err := Apply(t.Context(), db); !errors.Is(err, errPERGate) {
 		t.Errorf("标识损坏仍允许安装，得到 %v", err)

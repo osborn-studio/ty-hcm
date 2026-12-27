@@ -40,12 +40,33 @@ func (q Lookup) TransferSeat(ctx context.Context, db *ent.Client, p TermProof) (
 	return seat, nil
 }
 
+// OtherSide 同店且同雇主的换岗、兼岗只核一侧。跨店或跨雇主必须独立核对接收侧。
+func (p *TermProof) OtherSide() *TransferTarget {
+	if p == nil || p.Target == nil || p.Target.Store == p.Store && p.Target.Company == p.Company {
+		return nil
+	}
+	return p.Target
+}
+
 // validTransfer 同雇主不改变用工状态和工号，跨雇主须重新明确。
 func (p TermProof) validTransfer() bool {
 	d := p.Target
-	if d == nil || d.Store == p.Store || p.Proof != "" || p.Value != "" || !keys(d.Store, d.Company, d.Object, d.Segment, d.Occupancy, d.Relation) {
+	if d == nil || p.Proof != "" || p.Value != "" || !keys(d.Store, d.Company, d.Object, d.Segment, d.Occupancy, d.Relation) {
 		return false
 	}
+	// 换岗和兼岗可留在本店，临时支援必须另有接收店。
+	if p.OtherSide() == nil && p.Axis != "TRANSFER" && p.Axis != "PART_TIME" {
+		return false
+	}
+	// 同店换公司仍是调动，不能作为兼岗或临时支援受理。
+	if d.Store == p.Store && d.Company != p.Company && p.Axis != "TRANSFER" {
+		return false
+	}
+	return d.permittedTarget(p.Company)
+}
+
+// permittedTarget 原始调动不得夹带另一份入职的审批依据，跨雇主接收另验工号和状态。
+func (d *TransferTarget) permittedTarget(company string) bool {
 	if d.Service != "" || d.Authority != "" || d.Org != "" || d.Attendance != "" || d.State != "" || d.Revision != "" || d.Source != "" || d.Version != "" || d.Book != "" || d.Arrival != "" {
 		return false
 	}
@@ -53,7 +74,7 @@ func (p TermProof) validTransfer() bool {
 	if !keys(d.Operator, d.Legal, d.Declarant, d.Center, d.Calendar, d.Position, d.Quota, d.PayGroup, d.Payor, d.Worksite) {
 		return false
 	}
-	if d.Company == p.Company {
+	if d.Company == company {
 		return d.StaffNo == "" && d.Status == ""
 	}
 	return keys(d.StaffNo) && (d.Status == "PROBATION" || d.Status == "REGULAR")

@@ -28,7 +28,12 @@ func (t *approvalTicket) openApproval() error {
 	if v.State == "BLOCKED" {
 		return b.SetState("BLOCKED").SetIssueCode(v.IssueCode).SetResolution([]byte("{}")).Exec(t.ctx)
 	}
-	// 指派不能只比对账号。
+	return t.assignCurrent(b)
+}
+
+// assignCurrent 旧流程的单人指派必须按完整资格和绑定核实，不能只比对账号。
+func (t *approvalTicket) assignCurrent(b *ent.HcmTaskCreate) error {
+	v := t.Value
 	c, err := currentCandidate(t.approvalRoute(v.Step))
 	if err != nil || c.Assignee != v.Assignee {
 		return ErrConflict
@@ -106,11 +111,11 @@ func (t *approvalTicket) releaseHeld(proof string) error {
 func (t *approvalTicket) openPool(b *ent.HcmTaskCreate) error {
 	v := t.Value
 	rows := t.pool.routes[v.Step-1]
-	proof, err := json.Marshal(map[string]any{"rule": v.Frozen.RuleID, "proof": orgDigest(rows)})
+	proof, err := json.Marshal(map[string]any{"rule": v.Frozen.RuleID, "proof": orgDigest(rows), "pairs": delegationPairs(rows)})
 	if err != nil {
 		return err
 	}
-	// 任务仅保存分派摘要，实际候选分别留在本人或委托的池行。
+	// 分派摘要附带委托双方授权号，实际候选留在对应的池行。
 	b.SetResolution(proof).SetPoolMode(true)
 	if v.State == "BLOCKED" {
 		return b.SetState("BLOCKED").SetIssueCode(v.IssueCode).Exec(t.ctx)
