@@ -72,6 +72,8 @@ func RunFromEnv(ctx context.Context, db *ent.Client) error {
 	if err != nil {
 		return err
 	}
+	// 无论后续校验是否通过都不保留口令原文。
+	defer clear(password)
 	return execute(ctx, commandRequest{db: db, in: in, password: password, out: os.Stdout})
 }
 

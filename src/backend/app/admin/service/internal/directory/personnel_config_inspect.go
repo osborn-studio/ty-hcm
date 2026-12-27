@@ -168,7 +168,6 @@ type policyFamily struct {
 	current *ent.HcmPerPolicy
 	pending *ent.HcmPerPolicy
 	chosen  *ent.HcmPerPolicy
-	day     time.Time
 }
 
 // loadPolicyFamily 读取同键全部版本，按业务日定位唯一当前有效版和唯一待核版。

@@ -72,7 +72,7 @@ func readPersonnelConfig(path string) (Input, error) {
 	if err != nil {
 		return Input{}, ErrInvalid
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	// 不读取目录、设备、共享文件或超过普通载荷上限的正文。
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 65536 {

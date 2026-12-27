@@ -129,7 +129,7 @@ func replaceKeyFile(path string, raw []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(name)
+	defer func() { _ = os.Remove(name) }()
 	if err = writeKeyTemp(temp, raw); err != nil {
 		return err
 	}

@@ -400,7 +400,7 @@ func TestPERConfigCLIApprovalTwoPeople(t *testing.T) {
 // cfgRulesBeforeConfirm 核对前待核规则未进入业务规则列表。
 func cfgRulesBeforeConfirm(t *testing.T, a *approvalEnv) {
 	t.Helper()
-	before := a.fixture.call(t, approvalPath+"rules", object{}, 200)
+	before := a.call(t, approvalPath+"rules", object{}, 200)
 	if len(before["rules"].([]any)) != 0 || !strings.Contains(cfgJSON(t, before["reviews"]), `"state":"REQUESTED"`) {
 		t.Fatalf("未核对的规则已可被业务读取：%v", before)
 	}
@@ -409,7 +409,7 @@ func cfgRulesBeforeConfirm(t *testing.T, a *approvalEnv) {
 // cfgRulesAfterConfirm 核对后规则进入业务列表且只出现一条。
 func cfgRulesAfterConfirm(t *testing.T, a *approvalEnv) {
 	t.Helper()
-	after := a.fixture.call(t, approvalPath+"rules", object{}, 200)
+	after := a.call(t, approvalPath+"rules", object{}, 200)
 	rules, _ := after["rules"].([]any)
 	if len(rules) != 1 || rules[0].(object)["objectId"] != "a" || !strings.Contains(cfgJSON(t, after["reviews"]), `"state":"CONFIRMED"`) {
 		t.Fatalf("核对后的规则未进入业务读取：%v", after)

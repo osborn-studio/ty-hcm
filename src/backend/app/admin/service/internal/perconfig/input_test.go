@@ -112,12 +112,12 @@ func cfgPasswordStdin(t *testing.T, body string) ([]byte, error) {
 	if _, err = w.WriteString(body); err != nil {
 		t.Fatal(err)
 	}
-	w.Close()
+	_ = w.Close()
 	old := os.Stdin
 	os.Stdin = r
 	defer func() {
 		os.Stdin = old
-		r.Close()
+		_ = r.Close()
 	}()
 	return stdinPassword()
 }
@@ -149,7 +149,7 @@ func assertPasswordFile(t *testing.T) {
 	os.Stdin = f
 	got, err := stdinPassword()
 	os.Stdin = old
-	f.Close()
+	_ = f.Close()
 	if err != nil || !bytes.Equal(got, []byte("secret")) {
 		t.Fatalf("私有文件口令读取失败：%v", err)
 	}
@@ -166,7 +166,7 @@ func assertPasswordDevice(t *testing.T) {
 	os.Stdin = devnull
 	_, err = stdinPassword()
 	os.Stdin = old
-	devnull.Close()
+	_ = devnull.Close()
 	if err == nil {
 		t.Fatal("接受了字符设备口令")
 	}

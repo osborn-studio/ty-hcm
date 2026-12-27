@@ -103,12 +103,6 @@ func (t *approvalTicket) policyForm(q perstore.PolicyRoute) {
 	}
 }
 
-// configSteps 每步必须有合格人，独立经办和替补是否充足只作为配置提醒。
-func (t *approvalTicket) configSteps(q perstore.PolicyRoute) ([]PolicyWarning, bool) {
-	s, ok := t.configStaffing(q)
-	return s.Warnings, ok
-}
-
 // configStaffing 逐步统计合格自然人，某一步无人时拒绝启用，人数不足只记录提醒。
 func (t *approvalTicket) configStaffing(q perstore.PolicyRoute) (PolicyStaffing, bool) {
 	out := PolicyStaffing{Company: q.Company, Steps: make([]PolicyStepStaffing, 0, len(q.Steps))}
