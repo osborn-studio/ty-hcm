@@ -115,6 +115,7 @@ func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
 		return v.declare0037(tx, w, cmd.ID)
 	}).Err
 	ensure(t, err)
+	// 提交后回读原单，声明必须已把阶段切到核验。
 	v.d = v.db.Client.HcmPerDocket.GetX(ctx, d.ID)
 	if v.d.Stage != "VERIFY" {
 		t.Fatal("声明后尚未进入核验")
