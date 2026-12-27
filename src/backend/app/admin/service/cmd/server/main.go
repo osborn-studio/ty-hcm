@@ -60,7 +60,11 @@ func serve(db *localdb.Database) error {
 	if err := seedServePermissions(db.Client, mode); err != nil {
 		return err
 	}
-	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(wireServer(db.Client, key, mode))).Run()
+	httpServer, err := wireServer(db.Client, key, mode)
+	if err != nil {
+		return err
+	}
+	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(httpServer)).Run()
 }
 
 // serveKey 仅接受平台口令传输的有效密钥长度。
