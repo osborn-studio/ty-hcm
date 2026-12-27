@@ -74,5 +74,9 @@ func serve(db *localdb.Database) error {
 			return err
 		}
 	}
-	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(wireServer(db.Client, key, mode))).Run()
+	bundle := wireServer(db.Client, key, mode)
+	// 本地识别只使用启动装配的配置，停用或未就绪时停止函数为空操作。
+	stopRecognition, _ := startPersonnelRecognition(db.Client, bundle.Platform)
+	defer stopRecognition()
+	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(bundle.Server)).Run()
 }

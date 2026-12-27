@@ -7,7 +7,6 @@
 package main
 
 import (
-	"github.com/go-kratos/kratos/v2/transport/http"
 	"go-wind-admin/app/admin/service/internal/accounts"
 	"go-wind-admin/app/admin/service/internal/adminchange"
 	"go-wind-admin/app/admin/service/internal/allocation"
@@ -27,7 +26,7 @@ import (
 // Injectors from wire.go:
 
 // wireServer 会话、账号与角色服务在本进程中各构造一次。
-func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
+func wireServer(db *ent.Client, key string, mode directory.Mode) serverBundle {
 	manager := identity.New(db, key)
 	store := roles.New(db)
 	accountsStore := accounts.New(store, manager)
@@ -44,5 +43,9 @@ func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
 	platform := service.NewPlatform(manager, store, accountsStore, management)
 	personnelKeys := data.InstalledPersonnelKeys()
 	httpServer := server.NewPersonnelHTTP(platform, db, personnelKeys)
-	return httpServer
+	mainServerBundle := serverBundle{
+		Server:   httpServer,
+		Platform: platform,
+	}
+	return mainServerBundle
 }
