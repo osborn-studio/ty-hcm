@@ -546,7 +546,7 @@ func (p *ProfileSession) ApprovalAction(q *api.PersonnelApprovalAction, write bo
 	if err != nil || len(rows) != 1 {
 		return nil, roles.ErrNotFound
 	}
-	return rows[0].respond(q, write)
+	return rows[0].respond(q, write, false)
 }
 
 // ApprovalViews 返回本事务实际审批核看适配，缺实现时必须拒绝。

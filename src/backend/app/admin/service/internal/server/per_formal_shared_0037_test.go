@@ -139,7 +139,7 @@ func (v *intake0035) reuse0037(t *testing.T, s identity.EntryScope) data.EntryMa
 	}).Err)
 	v.d = v.db.Client.HcmPerDocket.GetX(ctx, v.d.ID)
 	// 不再输入个人资料，照片按新单权限另行补交。
-	w := data.SelfWrite{Session: s, Target: f.Target, Confirm: map[string]int64{}}
+	w := data.SelfWrite{Session: s, Target: f.Target, Store: v.store, Confirm: map[string]int64{}}
 	for key := range (formalApplicant0037{}).details0037() {
 		require.False(t, f.CanEdit(key))
 		require.True(t, f.Content.SharedConfirmation(key), key)

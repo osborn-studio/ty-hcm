@@ -1,4 +1,4 @@
-// 退审命令的回查只沿原受理和直接后继读取。旧版本不能重新进入实际写入逻辑。
+// 历史送审只读原受理，退审则定位直接后继。旧版本不能重新进入实际写入逻辑。
 package directory
 
 import (
@@ -10,14 +10,39 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 )
 
-// previousDocket 只有已发生自动开稿的退审命令可以回查前一修订。
+// previousDocket 旧指派手动开稿前的接收或退回也属于原修订。
 func (t *approvalTicket) previousDocket(q *api.PersonnelApprovalAction) bool {
-	return t.owners != nil && q.RevisionNo != fmt.Sprint(t.row.RevisionNo) &&
-		(q.Action == "RETURN" || q.Action == "WITHDRAW" || q.Action == "EXCEPTION_RETURN")
+	return q.RevisionNo != fmt.Sprint(t.row.RevisionNo) && (q.Action == "SUBMIT" || t.singleDecision(q.Action) ||
+		t.owners != nil && (poolRecovery(q.Action) || q.Action == "RETURN" || q.Action == "WITHDRAW" || q.Action == "EXCEPTION_RETURN"))
 }
 
 // replayDocket 仍核原规则、委托、账号绑定和原审批授权，禁止借退回请求读新稿内容。
 func (t *approvalTicket) replayDocket(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
+	rows, err := t.previousRevisions(q)
+	if err != nil {
+		return nil, err
+	}
+	old, err := t.pastDocket(rows[0])
+	if err != nil {
+		return nil, err
+	}
+	// 回执所属修订以原受理的结果引用为准，不能用新稿的受理号。
+	cmd, err := old.priorDocket(q)
+	if err != nil {
+		return nil, err
+	}
+	// 手动重开是另一笔命令，旧决定不得套用自动开稿的后继回执。
+	if q.Action == "SUBMIT" || old.pool != nil && poolRecovery(q.Action) || old.singleDecision(q.Action) {
+		return old.approvalReceipt(q, cmd, true)
+	}
+	if err = old.priorAuthority(q); err != nil {
+		return nil, err
+	}
+	return old.successorReceipt(rows[1]), nil
+}
+
+// previousRevisions 在本账本单内定位请求修订和唯一的直接后继。
+func (t *approvalTicket) previousRevisions(q *api.PersonnelApprovalAction) ([]*ent.HcmRevision, error) {
 	n, err := strconv.ParseInt(q.RevisionNo, 10, 32)
 	if err != nil || n < 1 || n >= int64(t.row.RevisionNo) || fmt.Sprint(n) != q.RevisionNo {
 		return nil, ErrConflict
@@ -31,14 +56,7 @@ func (t *approvalTicket) replayDocket(q *api.PersonnelApprovalAction) (*api.Pers
 	if len(rows) != 2 || rows[1].PreviousID == nil || *rows[1].PreviousID != rows[0].ID {
 		return nil, ErrConflict
 	}
-	old, err := t.pastDocket(rows[0])
-	if err != nil {
-		return nil, err
-	}
-	if err = old.checkDocketReceipt(q); err != nil {
-		return nil, err
-	}
-	return old.successorReceipt(rows[1]), nil
+	return rows, nil
 }
 
 // pastDocket 只在内存重建原修订的审批上下文，绝不更新当前办理指针。
@@ -46,10 +64,12 @@ func (t *approvalTicket) pastDocket(row *ent.HcmRevision) (*approvalTicket, erro
 	if row.ApprovalState != "RETURNED" && row.ApprovalState != "WITHDRAWN" {
 		return nil, ErrConflict
 	}
-	d, owners := *t.owners.docket, *t.owners
-	d.RevisionID = row.ID
-	owners.docket = &d
-	old := &approvalTicket{ticket: &ticket{workSession: t.workSession, record: t.record, row: row}, owners: &owners, rulesPER: t.rulesPER, aliases: t.aliases}
+	old := &approvalTicket{ticket: &ticket{workSession: t.workSession, record: t.record, row: row}, rulesPER: t.rulesPER, aliases: t.aliases}
+	if t.owners != nil {
+		d, owners := *t.owners.docket, *t.owners
+		d.RevisionID = row.ID
+		owners.docket, old.owners = &d, &owners
+	}
 	if !old.decode() || old.entryStore(old.body.Object) != old.body.Store {
 		return nil, ErrConflict
 	}
@@ -60,13 +80,16 @@ func (t *approvalTicket) pastDocket(row *ent.HcmRevision) (*approvalTicket, erro
 	if len(old.tasks) == 0 {
 		return nil, ErrConflict
 	}
-	return old, old.selectPastRule(&d)
+	return old, old.selectPastRule()
 }
 
 // selectPastRule 旧指派与采用审批池的修订按原路径核对。
-func (t *approvalTicket) selectPastRule(d *ent.HcmPerDocket) error {
+func (t *approvalTicket) selectPastRule() error {
 	if t.tasks[0].PoolMode {
-		if err := t.loadPastPool(d); err != nil {
+		if t.owners == nil {
+			return ErrConflict
+		}
+		if err := t.loadPastPool(t.owners.docket); err != nil {
 			return err
 		}
 	}
@@ -86,20 +109,31 @@ func (t *approvalTicket) loadPastPool(d *ent.HcmPerDocket) error {
 	return t.attachPoolRows(all)
 }
 
-// checkDocketReceipt 先核原命令再按真实动作核权，换键、换人为新的无效旧版请求。
-func (t *approvalTicket) checkDocketReceipt(q *api.PersonnelApprovalAction) error {
+// priorDocket 只接受原修订上已完成的同一命令，绝不对旧修订发起新办理。
+func (t *approvalTicket) priorDocket(q *api.PersonnelApprovalAction) (*ent.HcmCommand, error) {
 	req, err := t.approvalCommand(q)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd, err := t.prior(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if cmd == nil || cmd.ResultRef != fmt.Sprint(t.row.ID) || cmd.Outcome != "COMPLETED" {
-		return ErrConflict
+		return nil, ErrConflict
 	}
-	return t.priorAuthority(q)
+	return cmd, nil
+}
+
+// submissionAuthority 原提交人须仍是经办人并保有该单的提交权限。
+func (t *approvalTicket) submissionAuthority(q *api.PersonnelApprovalAction, c *ent.HcmCommand) error {
+	if _, err := t.decisionState(q, c); err != nil {
+		return err
+	}
+	if !t.currentOwner() || !t.canAct("SUBMIT") {
+		return ErrForbidden
+	}
+	return nil
 }
 
 // priorAuthority 只取原操作所需的完整授权。
@@ -126,8 +160,10 @@ func (t *approvalTicket) priorAuthority(q *api.PersonnelApprovalAction) error {
 
 // successorReceipt 只输出第一次自动开稿时的固定版本和原单资料，不取后来的字段或新受理号。
 func (t *approvalTicket) successorReceipt(next *ent.HcmRevision) *api.PersonnelApprovalReceipt {
-	out := &api.PersonnelApprovalReceipt{CaseId: fmt.Sprint(next.CaseID), RevisionId: fmt.Sprint(next.ID),
-		RevisionNo: fmt.Sprint(next.RevisionNo), Version: "1", State: "DRAFT", SegmentNo: t.body.Segment}
-	t.termReceipt(out)
+	// 按原节点复用首办的字段投影，接收人不能看到原职及调动两侧的明细。
+	out := t.receipt()
+	out.RevisionId, out.RevisionNo = fmt.Sprint(next.ID), fmt.Sprint(next.RevisionNo)
+	// 自动开稿时没有受理号和待办代次，不带入旧件或重送后的进度。
+	out.Version, out.State, out.Generation, out.AcceptNo = "1", "DRAFT", 0, ""
 	return out
 }

@@ -14,6 +14,7 @@ import (
 	// 授准记录通过独立连接检查。
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	v "go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 )
@@ -141,7 +142,7 @@ func (f *fixture21) require(t *testing.T, want bool) {
 		t.Fatal(err)
 	}
 	got := f.repo.RequireViewed(f.ctx, tx, f.grant.Route)
-	if tx.Rollback() != nil || (got == nil) != want {
+	if tx.Rollback() != nil || (got == nil) != want || !want && !errors.Is(got, flow.ErrIncomplete) {
 		t.Fatal("核看资格不符", got)
 	}
 }
@@ -169,6 +170,28 @@ func TestPER0021Evidence(t *testing.T) {
 		t.Fatal("逐件证明重复或缺失")
 	}
 	f.require(t, true)
+}
+
+// TestPER0021ViewedFault 已完整核看后，日志查询失败不能伪装成缺少核看凭据。
+func TestPER0021ViewedFault(t *testing.T) {
+	f := originals21(t)
+	f.view(t, 0)
+	f.view(t, 1)
+	f.require(t, true)
+	// 仅阻断原件核看日志的真实查询，其余锁内校验照常执行。
+	f.repo.Store.DB.HcmPerViewLog.Intercept(ent.InterceptFunc(func(ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(context.Context, ent.Query) (ent.Value, error) {
+			return nil, errors.New("合成核看日志读取故障")
+		})
+	}))
+	tx, err := f.repo.Store.DB.Tx(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.repo.RequireViewed(f.ctx, tx, f.grant.Route)
+	if tx.Rollback() != nil || !errors.Is(got, errSecretFault) {
+		t.Fatal("核看日志查询失败未保留依赖故障分类", got)
+	}
 }
 
 // transmit 未传完禁止确认，传完但未确认亦不具备核看凭据。

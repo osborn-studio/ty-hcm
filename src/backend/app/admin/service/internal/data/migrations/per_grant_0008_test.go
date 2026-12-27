@@ -10,9 +10,11 @@ import (
 func TestPER0008GrantSources(t *testing.T) {
 	db := perAccessDB(t)
 	readyWork8(t, db)
+	seedOtherProofs8(t, db)
+	mustExec(t, db, `UPDATE hcm_person_binding SET person_key='P1' WHERE id=1`)
 	seedConcurrentWork8(t, db)
 	mustExec(t, db, perAccessRow+`(81,1,1,31,'ASSIGNMENT',1,1,'ref-31'),(82,1,1,32,'ASSIGNMENT',1,1,'ref-32')`)
-	const at = "2028-02-01 09:00:00+00"
+	const at = "2028-02-01 00:00:00+00"
 	checkOK(t, execPER0004(t, db, per0007GrantWrite, 91, "WORK", 1, "ASSIGNMENT", 1, 81, "ref-31", at, "WORK"))
 	// 原键会撞唯一索引。保留原记录，以第二份真实工作稳定编号区分来源。
 	err := execPER0004(t, db, per0007GrantWrite, 92, "WORK", 1, "ASSIGNMENT", 1, 82, "ref-32", at, "WORK")

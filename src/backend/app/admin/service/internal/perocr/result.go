@@ -19,14 +19,25 @@ func parsed(field string, raw []byte) (Result, error) {
 	if strings.ContainsFunc(v, unicode.IsControl) || strings.TrimSpace(v) == "" {
 		return Result{}, errReader
 	}
-	// 员工录入仍按原有格式规则，本处只约束识别器的输出。
+	return normalized(field, v), nil
+}
+
+// normalized 员工录入仍按原有格式规则，本处只约束识别器的输出。
+func normalized(field, v string) Result {
+	if field == "ID_TYPE" {
+		if v != "居民身份证" {
+			return Result{Obscured: true}
+		}
+		return Result{Text: "ID"}
+	}
+	// 卡号仅采用完整且通过校验的读数。
 	if field == "CARD_NUMBER" {
 		v = strings.ReplaceAll(v, " ", "")
 		if !validNumber(v) {
-			return Result{Obscured: true}, nil
+			return Result{Obscured: true}
 		}
 	}
-	return Result{Text: v}, nil
+	return Result{Text: v}
 }
 
 // validNumber 卡号保留前导零，按十进制 Luhn 校验，不能补猜缺位。

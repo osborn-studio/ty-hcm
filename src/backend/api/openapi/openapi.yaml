@@ -764,6 +764,126 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-records/identity:
+        post:
+            tags:
+                - PersonnelRecords
+            operationId: PersonnelRecords_ReadPersonnelRecordIdentity
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RecordPairTarget'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RecordIdentityView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-records/inspect:
+        post:
+            tags:
+                - PersonnelRecords
+            operationId: PersonnelRecords_InspectPersonnelRecordPair
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RecordPairTarget'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RecordPairInventory'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-records/open:
+        post:
+            tags:
+                - PersonnelRecords
+            operationId: PersonnelRecords_OpenPersonnelRecordPair
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RecordPairRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-records/review:
+        post:
+            tags:
+                - PersonnelRecords
+            operationId: PersonnelRecords_ReviewPersonnelRecordPair
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RecordPairReview'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-reissue/reopen:
+        post:
+            tags:
+                - PersonnelReissue
+            operationId: PersonnelReissue_ReissueEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryReissueRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryReissueReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/approvals/change:
         post:
             tags:
@@ -4068,6 +4188,22 @@ components:
             type: object
             properties: {}
             description: 无参数的登录态请求与空响应。
+        EntryReissueReply:
+            type: object
+            properties:
+                newCaseId:
+                    type: string
+            description: 只返回本次有权办理的新单号。旧资料、本人账号和内部回执不对外投影。
+        EntryReissueRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                endVersion:
+                    type: string
+                requestId:
+                    type: string
+            description: 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
         FieldChange:
             type: object
             properties:
@@ -5881,6 +6017,171 @@ components:
                 reason:
                     type: string
             description: 手机号请求只允许区号、本地号码、原因及预取版本。
+        RecordIdentityView:
+            type: object
+            properties:
+                fromIdentity:
+                    type: string
+                toIdentity:
+                    type: string
+                fromReceipt:
+                    type: string
+                toReceipt:
+                    type: string
+            description: 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
+        RecordPairArchive:
+            type: object
+            properties:
+                name:
+                    type: string
+                jobs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RecordPairJob'
+                activeBindings:
+                    type: array
+                    items:
+                        type: string
+                endingBindings:
+                    type: array
+                    items:
+                        type: string
+            description: 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+        RecordPairCompany:
+            type: object
+            properties:
+                company:
+                    type: string
+                staffNumber:
+                    type: string
+            description: 工作主号始终保留，以下为合并后每家公司优先使用的工号。
+        RecordPairInventory:
+            type: object
+            properties:
+                kind:
+                    type: string
+                fromNumber:
+                    type: string
+                toNumber:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RecordPairItem'
+                companies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RecordPairCompany'
+                fromUse:
+                    type: string
+                toUse:
+                    type: string
+                basis:
+                    type: string
+                fromArchive:
+                    $ref: '#/components/schemas/RecordPairArchive'
+                toArchive:
+                    $ref: '#/components/schemas/RecordPairArchive'
+            description: 只列当次核对所需引用，不包含可还原的证件或账号。
+        RecordPairItem:
+            type: object
+            properties:
+                category:
+                    type: string
+                reference:
+                    type: string
+                recipient:
+                    type: string
+            description: 拆回时每项只能归回已批准的原档。
+        RecordPairJob:
+            type: object
+            properties:
+                staffNumber:
+                    type: string
+                company:
+                    type: string
+                validFrom:
+                    type: string
+                validUntil:
+                    type: string
+                stores:
+                    type: array
+                    items:
+                        type: string
+                active:
+                    type: boolean
+            description: 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+        RecordPairRequest:
+            type: object
+            properties:
+                kind:
+                    type: string
+                fromNumber:
+                    type: string
+                toNumber:
+                    type: string
+                objectId:
+                    type: string
+                reason:
+                    type: string
+                requestId:
+                    type: string
+                mergeRevisionId:
+                    type: string
+            description: 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
+        RecordPairReview:
+            type: object
+            properties:
+                action:
+                    $ref: '#/components/schemas/PersonnelApprovalAction'
+                from:
+                    $ref: '#/components/schemas/RecordSideProof'
+                to:
+                    $ref: '#/components/schemas/RecordSideProof'
+                selected:
+                    type: string
+                documentKind:
+                    type: string
+                temporaryNumber:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RecordPairItem'
+                basis:
+                    type: string
+                fromReceipt:
+                    type: string
+                    description: 仅实际存在合法可用原号时逐份确认已展示的回执。
+                toReceipt:
+                    type: string
+            description: 经办与审批人分别核对，临时出示的证件号仅供本次当面比对。
+        RecordPairTarget:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+            description: 按当前原单和修订取逐项核对清单。
+        RecordSideProof:
+            type: object
+            properties:
+                verified:
+                    type: boolean
+                register:
+                    type: boolean
+                history:
+                    type: boolean
+                linkProof:
+                    type: boolean
+                changed:
+                    type: boolean
+                changeProof:
+                    type: boolean
+                correct:
+                    type: boolean
+            description: 核对结论只记类别，不能以文字说明代替核对标记或原件核看。
         RefreshRequest:
             type: object
             properties:
@@ -6725,6 +7026,10 @@ tags:
       description: 正式启用独立核对，不进入入职审批。
     - name: PersonnelProfile
       description: 在职共用资料的独立管理端入口。
+    - name: PersonnelRecords
+      description: 档案双向核对独立于已停用的纠错来源。
+    - name: PersonnelReissue
+      description: 已选账的本店人事经办从取消单发起独立的新入职登记。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
     - name: PlatformDirectory

@@ -16,7 +16,12 @@ import (
 // bookFixture 仅对指定隔离数据库开启选账装配。
 func bookFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := workspaceFixture(t)
+	return selectableBook(t, workspaceFixture(t))
+}
+
+// selectableBook 在原有管理授权基础上启用真实选账。
+func selectableBook(t *testing.T, f *fixture) *fixture {
+	t.Helper()
 	db := f.db.Client
 	auth := identity.New(db, f.key)
 	rs := roles.New(db)

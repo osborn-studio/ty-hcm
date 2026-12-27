@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -55,7 +56,7 @@ func TestPER0016CandidateStores(t *testing.T) {
 	db.HcmPerDocket.UpdateOneID(d.ID).SetPersonID(person).AddVersion(1).ExecX(ctx)
 	tx, err := db.Tx(ctx)
 	ensure(t, err)
-	set := perstore.CandidateScope{Tenant: 1, People: []int64{person}, Day: a.day}
+	set := perstore.CandidateScope{Tenant: 1, People: []int64{person}, Day: a.day, InProgress: directory.CandidateDockets(ctx, tx, 1)}
 	err = set.Load(ctx, tx)
 	ensure(t, tx.Rollback())
 	ensure(t, err)

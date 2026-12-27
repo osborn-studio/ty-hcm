@@ -1,0 +1,13 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_reissue.proto";
+
+// 已选账的本店人事经办从取消单发起独立的新入职登记。
+service PersonnelReissue {
+  rpc ReissueEntry(hcm.service.v1.EntryReissueRequest) returns (hcm.service.v1.EntryReissueReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-reissue/reopen" body: "*" };
+  }
+}

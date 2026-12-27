@@ -25,7 +25,7 @@ func TestPER0022Review(t *testing.T) {
 
 // verifyMismatch 异常说明只能按本次实际依据提交。
 func (f *scene22) verifyMismatch(t *testing.T, l per.PhotoLease) {
-	decision := per.PhotoReview{Choice: "PASS", Checked: true}
+	decision := per.PhotoReview{RequestKey: "review-22", Choice: "PASS", Checked: true}
 	if _, err := f.repo.Review(f.ctx, l.Job, decision); err == nil {
 		t.Fatal("自动异常免说明通过")
 	}
@@ -36,6 +36,7 @@ func (f *scene22) verifyMismatch(t *testing.T, l per.PhotoLease) {
 		t.Fatal("人工核实失败")
 	}
 	f.checkReason(t, strings.TrimSpace(decision.Reason))
+	decision.RequestKey = "another-review-22"
 	if _, err = f.repo.Review(f.ctx, l.Job, decision); err == nil {
 		t.Fatal("同代重复结论")
 	}
@@ -62,7 +63,7 @@ func TestPER0022Pending(t *testing.T) {
 	f := setup22(t)
 	l := f.claim(t)
 	f.read(t, l)
-	d := per.PhotoReview{Choice: "PASS", Checked: true}
+	d := per.PhotoReview{RequestKey: "review-22", Choice: "PASS", Checked: true}
 	f.denied = true
 	if _, err := f.repo.Review(f.ctx, l.Job, d); err == nil {
 		t.Fatal("撤权仍核实")
@@ -109,7 +110,7 @@ func (f *scene22) afterTimeout(t *testing.T, l per.PhotoLease) {
 	if next.Version <= l.Version {
 		t.Fatal("未更新领取版本")
 	}
-	d := per.PhotoReview{Choice: "RETURN", Checked: true, Reason: "请补充清晰的照片"}
+	d := per.PhotoReview{RequestKey: "review-22", Choice: "RETURN", Checked: true, Reason: "请补充清晰的照片"}
 	got, err := f.repo.Review(f.ctx, l.Job, d)
 	if err != nil || got.Choice != "RETURN" {
 		t.Fatal("人工退回失败")

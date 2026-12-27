@@ -39,7 +39,7 @@ func (x *openingSession) submitOpening() (*api.OpeningReply, error) {
 // openingRequest 原命令限定操作人、实名绑定、门店和同一份原请求。
 func (x *openingSession) openingRequest(action string) flow.Request {
 	q := x.request(action, x.in.RequestId, "", []any{x.binding, x.store, x.in})
-	q.ActorKey, q.ActionCode = x.access.q.Actor, action
+	q.ActorKey, q.ActionCode = x.personnelActor(x.binding), action
 	return q
 }
 

@@ -222,8 +222,11 @@ func (p rosterPermit) authorizedFields(q policy.Request, f rosterFact, day strin
 	q.Objects, q.Group = []string{p.Row.ObjectID}, f.raw.PayGroup
 	// 只逐项投影此前已与职责求交的原文，整行仍由同一条授权覆盖。
 	q.Fields = make(map[string]string, len(p.Fields))
-	for key := range p.Fields {
-		q.Fields[key] = "read"
+	for key, uses := range p.Fields {
+		if len(uses) != 1 {
+			return false
+		}
+		q.Fields[key] = uses[0]
 	}
 	access := per.FieldAccess{Subject: f.person.PersonKey}
 	return access.AllowsVersion(q, []policy.Grant{p.grant(q)}, p.matrix)

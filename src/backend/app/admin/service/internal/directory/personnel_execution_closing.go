@@ -101,8 +101,8 @@ func (t *entryExecution) completeDocket(cmd *ent.HcmCommand, next flow.Execution
 	if err != nil {
 		return err
 	}
-	// 确认未入职后只能按原内容另开，异常终止仍沿用原处置状态。
-	if next.State == "TERMINATED" && cmd.ActionCode == "PER_NO_SHOW" {
+	// 正式入职整单关闭均开始取消计期，异常终止不写未到事实。
+	if next.State == "TERMINATED" && (cmd.ActionCode == "PER_NO_SHOW" || t.body.Issued != nil && cmd.ActionCode == "PER_TERMINATE") {
 		return t.cancelAbsent(cmd)
 	}
 	return t.moveDocket(d, next.State)

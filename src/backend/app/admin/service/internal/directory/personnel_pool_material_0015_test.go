@@ -20,8 +20,7 @@ func TestPER0015MissingViewService(t *testing.T) {
 	p.chosen = &poolAssignment{PoolSource: flow.PoolSource{ViewSet: "current"}}
 	p.task = &ent.HcmTask{ID: 1}
 	p.complete = true
-	ticket.approvalViewed()
-	if p.plan != nil {
+	if err := ticket.approvalViewed("APPROVE"); err != nil || p.plan != nil {
 		t.Fatal("缺材料服务时生成了核看凭据")
 	}
 }

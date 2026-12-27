@@ -16,7 +16,7 @@ import (
 type ApprovalViews interface {
 	// CompleteOriginals 只返回当前企业、账套的一批修订是否齐备，不向工作台带出材料。
 	CompleteOriginals(context.Context, *ent.Tx, ApprovalRevisions) (map[int64]bool, error)
-	// RequireViewed 复用 0021 对本次锁定的实际人、来源、版本和整套材料的核实。
+	// RequireViewed 缺少本次核看凭据返回 flow.ErrIncomplete，依赖故障另行上报。
 	RequireViewed(context.Context, *ent.Tx, per.ViewRoute) error
 }
 
@@ -95,19 +95,27 @@ func (t *approvalTicket) originalPermit(a flow.Actor, n flow.Node, row scopeproo
 	return access.AllowsVersion(q, []policy.Grant{approvalGrant(q, profile, row)}, t.pool.fields.Matrix)
 }
 
-// approvalViewed 只在本人入职同意时调用，使用已锁定来源。不在工作台或组池的循环中核看。
-func (t *approvalTicket) approvalViewed() {
+// approvalViewed 只在本人入职同意时核看，使用已锁定来源。不在工作台或组池的循环中核看。
+func (t *approvalTicket) approvalViewed(action string) error {
 	p := t.pool
-	if t.approvalViews == nil || p.task == nil || p.chosen == nil || p.chosen.ViewSet == "" || !p.complete {
-		return
+	if action != "APPROVE" || t.approvalViews == nil || t.sourceKind() != "ENTRY" {
+		return nil
+	}
+	if p.task == nil || p.chosen == nil || p.chosen.ViewSet == "" || !p.complete {
+		return nil
 	}
 	a, d, s := p.task, p.docket, p.chosen
 	r := per.ViewRoute{Tenant: d.TenantID, Book: d.BookID, User: int64(t.Actor.UserID), Binding: t.me.BindingID,
 		Case: d.CaseID, Revision: t.row.ID, OwnerEpoch: d.OwnerEpoch, Task: a.ID, Step: a.StepNo, Pool: s.ID, Generation: a.Generation, Purpose: "APPROVAL"}
-	// 查询失败、未核看和其他来源一律不采信。
-	if r.Valid() && t.approvalViews.RequireViewed(t.ctx, t.Tx, r) == nil {
-		p.plan.ConfirmViewed(workActor(t.me), s.ViewSet)
+	// 凭据缺失与查询故障都阻止批准，只有前者需要用户补看。
+	if !r.Valid() {
+		return flow.ErrIncomplete
 	}
+	if err := t.approvalViews.RequireViewed(t.ctx, t.Tx, r); err != nil {
+		return err
+	}
+	p.plan.ConfirmViewed(workActor(t.me), s.ViewSet)
+	return nil
 }
 
 // poolRevisions 汇集候选所需公司，只有入职修订还需批查原件。

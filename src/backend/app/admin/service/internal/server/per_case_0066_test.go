@@ -17,35 +17,35 @@ func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue":  {"reopen": "ReissueEntry"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelProfile":  {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone", "identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent"},
-		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelRecords":  {"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair", "identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
 	}
 }
 
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
-	file := admin.File_admin_service_v1_i_personnel_fields_proto
-	prefix := "/admin/v1/enterprise-personnel-fields/"
-	if name == "PersonnelLegacy" {
-		file = admin.File_admin_service_v1_i_personnel_legacy_proto
-		prefix = "/admin/v1/enterprise-personnel-legacy/"
+	switch name {
+	case "PersonnelLegacy":
+		return admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"
+	case "PersonnelOpening":
+		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
+	case "PersonnelEntry":
+		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
+	case "PersonnelReissue":
+		return admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"
+	case "PersonnelProfile":
+		return admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"
+	case "PersonnelRecords":
+		return admin.File_admin_service_v1_i_personnel_records_proto, "/admin/v1/enterprise-personnel-records/"
+	default:
+		// 办理人和资料矩阵沿用同一描述符。
+		return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
 	}
-	if name == "PersonnelOpening" {
-		file = admin.File_admin_service_v1_i_personnel_opening_proto
-		prefix = "/admin/v1/enterprise-personnel-opening/"
-	}
-	if name == "PersonnelProfile" {
-		file = admin.File_admin_service_v1_i_personnel_profile_proto
-		prefix = "/admin/v1/enterprise-personnel-profile/"
-	}
-	// 本人入口沿用既有独立描述符。
-	if name == "PersonnelEntry" {
-		file = admin.File_admin_service_v1_i_personnel_entry_proto
-		prefix = "/admin/v1/enterprise-personnel-entry/"
-	}
-	return file, prefix
+
 }
 
 // added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
@@ -68,7 +68,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	return rows
 }
 
-// TestPER0066Bindings 四项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
+// TestPER0066Bindings 六项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
 func TestPER0066Bindings(t *testing.T) {
 	root := perRoutesRoot(t)
 	for name, actions := range actions66() {
@@ -107,7 +107,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 17 || len(perRoutesIndex(extra)) != 17 {
+	if len(extra) != 22 || len(perRoutesIndex(extra)) != 22 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -140,11 +140,12 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
-	if strings.HasSuffix(row.path, "/list") {
+	// 本人入口先验参数，合法请求才能真实核验无令牌和伪造令牌两种拒绝。
+	if strings.HasSuffix(row.path, "/list") || row.rpc == "ListMyEntries" {
 		probe.body = `{"page":1,"pageSize":1}`
 	}
 	// 状态查询还需提供原单号。
-	if strings.HasSuffix(row.path, "/status") {
+	if strings.HasSuffix(row.path, "/status") || row.rpc == "ReadMyEntryStatus" {
 		probe.body = `{"caseId":"1"}`
 	}
 	got := client.send(t, probe)
@@ -155,6 +156,7 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 		perInventoryUnregistered(t, client, probe, got)
 		return
 	}
+	// 不能把响应状态码以外的解析错误当作登录拒绝。
 	acceptanceWant(t, probe, got, acceptanceLoginExpect())
 	probe.session = acceptanceForged
 	acceptanceWant(t, probe, client.send(t, probe), acceptanceLoginExpect())

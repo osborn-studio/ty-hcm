@@ -133,7 +133,9 @@ func (p *fieldPlan) confirmation(q *api.FieldChange) (*fieldPlan, error) {
 	out.Data = fieldView(perstore.FieldVersion{Matrix: p.next}, p.org).Data
 	out.Differences = matrixDiff(p.current.Matrix, p.next)
 	out.MandatoryViolation = !p.next.Valid()
-	p.ranges()
+	if err := p.ranges(); err != nil {
+		return nil, err
+	}
 	impact, err := p.recount()
 	if err != nil {
 		return nil, err
@@ -188,15 +190,24 @@ func matrixDiff(before, after per.FieldMatrix) []*api.FieldDifference {
 }
 
 // ranges 公司更新排除独立店，恢复沿用只处理本店。
-func (p *fieldPlan) ranges() {
-	for _, id := range p.stores {
+func (p *fieldPlan) ranges() error {
+	stores := p.stores
+	if p.org == 0 {
+		stores = p.companyStores
+	}
+	for _, id := range stores {
 		row, _ := p.versions.Resolve(p.company, int64(id))
 		if id == p.org || p.org == 0 && !row.Independent {
+			// 缺主核算时无法还原候选，不能签发不完整的预览。
+			if p.primary[id] == 0 {
+				return ErrConflict
+			}
 			p.preview.Affected = append(p.preview.Affected, id)
 		} else {
 			p.preview.Unchanged = append(p.preview.Unchanged, id)
 		}
 	}
+	return nil
 }
 
 // saveFields 先授权重放，再在锁内核对两版及全部影响。

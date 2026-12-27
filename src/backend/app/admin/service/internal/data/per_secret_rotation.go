@@ -55,7 +55,7 @@ func (r SecretRepo) rotateInTx(ctx context.Context, ref SecretRef, old int32) (S
 		return SecretRef{}, err
 	}
 	defer cleanup.Finish(tx.Rollback)
-	if err = lockUseJob(ctx, tx, ref.Tenant, ref.ID); err != nil {
+	if err = r.lockRotation(ctx, tx, ref, old); err != nil {
 		return SecretRef{}, err
 	}
 	// 在同一事务核原版并验读新版。

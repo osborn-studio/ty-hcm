@@ -11,6 +11,11 @@ var allowedActions = map[string]struct{}{
 	"EXPORT":    {},
 	"IMPORT":    {},
 	"PERSONNEL": {},
+	// 档案归属不记录人员号、原因或核对材料。
+	"ReadPersonnelRecordIdentity": {},
+	"OpenPersonnelRecordPair":     {},
+	"InspectPersonnelRecordPair":  {},
+	"ReviewPersonnelRecordPair":   {},
 	// 本人目的入口只记静态动作名。
 	"ListMyEntries":     {},
 	"ReadMyEntryStatus": {},
@@ -28,6 +33,7 @@ var allowedActions = map[string]struct{}{
 	"ChangeProfilePhone":    {},
 	"ChangeProfileIdentity": {},
 	"ReadProfileCurrent":    {},
+	"ReissueEntry":          {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

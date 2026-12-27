@@ -44,8 +44,7 @@ func (s *fieldSession) fieldMenu() (bool, error) {
 
 // activeAssignment 同时匹配当前身份、任期、账套和组织。
 func (s *fieldSession) activeAssignment(rows []*ent.HcmPerStewardship, companies []string) (bool, error) {
-	left, err := s.loadFieldPeople(companies)
-	if err != nil {
+	if err := s.loadFieldPeople(companies); err != nil {
 		return false, err
 	}
 	units, err := s.fieldStores()
@@ -53,7 +52,7 @@ func (s *fieldSession) activeAssignment(rows []*ent.HcmPerStewardship, companies
 		return false, err
 	}
 	for _, row := range rows {
-		if len(units[row.CompanyKey]) > 0 && s.people[s.me.MembershipID] == row.ActorKey && !left[fieldJob{row.CompanyKey, row.ActorKey}] {
+		if len(units[row.CompanyKey]) > 0 && s.people[s.me.MembershipID] == row.ActorKey && !s.departed(fieldJob{row.CompanyKey, row.ActorKey}) {
 			return true, nil
 		}
 	}

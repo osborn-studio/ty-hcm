@@ -25,10 +25,11 @@ type Workflow struct {
 
 // workSession 所有候选人和个人权限均取自同一事务。
 type workSession struct {
-	approvalViews ApprovalViews     // 沿用同笔企业锁与事务。
-	command       *perstore.Command // 仅已接入人事受理保护的命令使用。
-	subject       identity.Actor    // 已登录的目录身份
-	leaderCodes   []string          // 只供已核验的负责人调整使用
+	requireApprovalPolicy bool              // 旧入口停用后，登记单首次送审必须有双人核准原件。
+	approvalViews         ApprovalViews     // 沿用同笔企业锁与事务。
+	command               *perstore.Command // 仅已接入人事受理保护的命令使用。
+	subject               identity.Actor    // 已登录的目录身份
+	leaderCodes           []string          // 只供已核验的负责人调整使用
 	roles.Editor
 	delegates          []flow.Delegation     // 真实已批委托
 	delegationIDs      map[string]int64      // 委托原件索引
@@ -71,6 +72,7 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 // loadWorkTeam 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
 func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 	x.approvalViews = w.ApprovalViews
+	x.requireApprovalPolicy = w.LegacyClosing != nil
 	db, a := x.Tx.Client(), x.Actor
 	if err := identity.RecheckBook(x.ctx, db, w.User); err != nil {
 		return ErrForbidden

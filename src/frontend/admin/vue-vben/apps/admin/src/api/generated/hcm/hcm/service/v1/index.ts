@@ -2130,6 +2130,124 @@ export function createPersonnelProfileClient(
   return {
   };
 }
+// 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
+export type RecordPairRequest = {
+  fromNumber: string | undefined;
+  kind: string | undefined;
+  mergeRevisionId: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  toNumber: string | undefined;
+};
+
+// 按当前原单和修订取逐项核对清单。
+export type RecordPairTarget = {
+  caseId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 只列当次核对所需引用，不包含可还原的证件或账号。
+export type RecordPairInventory = {
+  basis: string | undefined;
+  companies: RecordPairCompany[] | undefined;
+  fromArchive: RecordPairArchive | undefined;
+  fromNumber: string | undefined;
+  fromUse: string | undefined;
+  items: RecordPairItem[] | undefined;
+  kind: string | undefined;
+  toArchive: RecordPairArchive | undefined;
+  toNumber: string | undefined;
+  toUse: string | undefined;
+};
+
+// 拆回时每项只能归回已批准的原档。
+export type RecordPairItem = {
+  category: string | undefined;
+  recipient: string | undefined;
+  reference: string | undefined;
+};
+
+// 工作主号始终保留，以下为合并后每家公司优先使用的工号。
+export type RecordPairCompany = {
+  company: string | undefined;
+  staffNumber: string | undefined;
+};
+
+// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+export type RecordPairArchive = {
+  activeBindings: string[] | undefined;
+  endingBindings: string[] | undefined;
+  jobs: RecordPairJob[] | undefined;
+  name: string | undefined;
+};
+
+// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+export type RecordPairJob = {
+  active: boolean | undefined;
+  company: string | undefined;
+  staffNumber: string | undefined;
+  stores: string[] | undefined;
+  validFrom: string | undefined;
+  validUntil: string | undefined;
+};
+
+// 核对结论只记类别，不能以文字说明代替核对标记或原件核看。
+export type RecordSideProof = {
+  changeProof: boolean | undefined;
+  changed: boolean | undefined;
+  correct: boolean | undefined;
+  history: boolean | undefined;
+  linkProof: boolean | undefined;
+  register: boolean | undefined;
+  verified: boolean | undefined;
+};
+
+// 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
+export type RecordIdentityView = {
+  fromIdentity: string | undefined;
+  fromReceipt: string | undefined;
+  toIdentity: string | undefined;
+  toReceipt: string | undefined;
+};
+
+// 经办与审批人分别核对，临时出示的证件号仅供本次当面比对。
+export type RecordPairReview = {
+  action: PersonnelApprovalAction | undefined;
+  basis: string | undefined;
+  documentKind: string | undefined;
+  from: RecordSideProof | undefined;
+  // 仅实际存在合法可用原号时逐份确认已展示的回执。
+  fromReceipt: string | undefined;
+  items: RecordPairItem[] | undefined;
+  selected: string | undefined;
+  temporaryNumber: string | undefined;
+  to: RecordSideProof | undefined;
+  toReceipt: string | undefined;
+};
+
+// 从两份已建档人员开始，办理端不得指定审批人、来源政策或批准结果。
+export interface PersonnelRecords {
+}
+
+export function createPersonnelRecordsClient(
+  transport: ClientTransport,
+): PersonnelRecords {
+  return {
+  };
+}
+// 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+export type EntryReissueRequest = {
+  caseId: string | undefined;
+  endVersion: string | undefined;
+  requestId: string | undefined;
+};
+
+// 只返回本次有权办理的新单号。旧资料、本人账号和内部回执不对外投影。
+export type EntryReissueReply = {
+  newCaseId: string | undefined;
+};
+
 export class ApiClient {
   private _personnel?: Personnel;
   private _personnelEntry?: PersonnelEntry;
@@ -2137,6 +2255,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
   private _personnelProfile?: PersonnelProfile;
+  private _personnelRecords?: PersonnelRecords;
   private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
 
@@ -2166,6 +2285,10 @@ export class ApiClient {
 
   get personnelProfile(): PersonnelProfile {
     return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
+  }
+
+  get personnelRecords(): PersonnelRecords {
+    return this._personnelRecords ??= createPersonnelRecordsClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

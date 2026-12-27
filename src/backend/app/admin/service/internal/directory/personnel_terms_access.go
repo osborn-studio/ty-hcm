@@ -39,6 +39,9 @@ func (t *approvalTicket) termFields(q *policy.Request) {
 		return
 	}
 	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
+	if t.body.Pair != nil && (q.Action == "entry" || q.Action == "approve") {
+		q.Fields["name"], q.Fields["identity.number"] = "read", "read"
+	}
 	if q.Action == "entry" {
 		q.Action = termAction(t.body.Term.Axis)
 		q.Fields["term"] = "write"
@@ -102,7 +105,7 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 	}
 	out.TermAxis, out.EmploymentNo, out.TermValue, out.EffectiveOn = p.Axis, p.Job, p.Value, p.Day
 	// 离职与接收回执使用各自的核准字段。
-	if p.Resolution != nil {
+	if p.Resolution != nil && t.body.Pair == nil {
 		out.ResolutionItems = p.Resolution.Receipt()
 	}
 	if p.Axis == "EXIT" {

@@ -156,11 +156,14 @@ func (o *originals21) view(t *testing.T, f *fixture, out object) {
 // TestPER0021Approval 真实审批不接受查看待办和未展示的原件。
 func TestPER0021Approval(t *testing.T) {
 	o := realOriginals21(t)
+	submit := watch74(t, o.reader, "change")
 	out := o.submit(t)
+	submit.saved(t, "SUBMIT")
 	q := approvalAction(out, "APPROVE")
 	o.checker.call(t, approvalPath+"preview", q, 400)
 	o.view(t, o.checker, out)
-	approvalConfirm(t, o.checker, q)
+	approve := watch74(t, o.checker, "change")
+	approve.confirm(t, q)
 	db, ctx := o.db.Client, viewer.NewSystemViewerContext(t.Context())
 	if db.HcmExecution.Query().CountX(ctx) != 1 || db.HcmPerViewLog.Query().CountX(ctx) != 3 {
 		t.Fatal("批准或核看记录不唯一")

@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -177,7 +178,11 @@ func fieldWindow(q *api.FieldHistoryQuery) (int64, int64) {
 
 // openReason 防止同企业不同命令的说明被调换。
 func (s *fieldSession) openReason(command string, r *ent.HcmPerSecret) (string, error) {
-	if r == nil || r.CommandID == nil || fmt.Sprint(*r.CommandID) != command || r.Cipher == nil || r.Digest != orgDigest(*r.Cipher) {
+	if r == nil || r.CommandID == nil || fmt.Sprint(*r.CommandID) != command || r.Cipher == nil || r.Item != "FIELD_REASON" {
+		return "", ErrConflict
+	}
+	// 新写及重封直接摘要密文，旧字段说明摘要覆盖单元素数组。
+	if r.Digest != fmt.Sprintf("%x", sha256.Sum256(*r.Cipher)) && r.Digest != orgDigest(*r.Cipher) {
 		return "", ErrConflict
 	}
 	ref := per.SecretRef{Tenant: r.TenantID, UID: r.UID, Item: r.Item, Version: r.KeyVersion}

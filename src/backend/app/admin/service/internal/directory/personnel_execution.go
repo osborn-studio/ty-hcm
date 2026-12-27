@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowstore"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -113,6 +114,8 @@ type entryExecution struct {
 	facts      EntryFacts                // 到岗、服务资格或永久失效凭据
 	registered *perstore.ExecutionRecord // 已登记原单的有效指令和签署。
 	closing    perstore.Closure          // 经核实的期间、未生效证明和原始签署人。
+	stop       *EntryStopFacts           // 本次独立终止的实到、跟进和在途余额
+	exhaustion *ent.HcmPerSeries         // 当前确需新号且已双核用尽的号段
 	bindingEnd string                    // 原提交绑定正式终结的版本依据，仅在已批准入职的受阻签署中使用。
 	rejected   bool                      // 保留失效决定后才返回拒绝。
 }
@@ -164,8 +167,8 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 			return nil, err
 		}
 		if old != nil {
-			if t.owners != nil && t.invalidClosure(old.ID) {
-				return nil, ErrConflict
+			if err := t.checkClosureReplay(old); err != nil {
+				return nil, err
 			}
 			return t.receipt(), nil
 		}

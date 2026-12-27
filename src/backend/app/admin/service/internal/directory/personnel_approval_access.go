@@ -26,7 +26,7 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 	if !t.storePermit(m, q, t.body.Store) {
 		return false
 	}
-	return t.assignmentPermit(m, q)
+	return t.assignmentPermit(m, q) && t.pairScope(m, q)
 }
 
 // assignmentPermit 同店共用一份许可，跨店调动必须独立核对接收店。
