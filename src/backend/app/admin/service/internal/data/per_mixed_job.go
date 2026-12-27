@@ -64,6 +64,11 @@ func (j MixedJob) dispatch(ctx context.Context, k per.PurgeKey, version int64) e
 	if err != nil || !plan.mixed || len(plan.revoke) > 0 || p.row.EraseState != "OPEN" {
 		return errSecret
 	}
+	return j.schedule(ctx, p)
+}
+
+// schedule 取本次原始归属后按当地日期决定派单。
+func (j MixedJob) schedule(ctx context.Context, p *purgeTxn) error {
 	source, err := p.mixedSource(ctx)
 	if err != nil {
 		return err
@@ -83,6 +88,7 @@ func (p *purgeTxn) mixedSource(ctx context.Context) (MixedSource, error) {
 		return src, errSecret
 	}
 	src.Command = *row.CommandID
+	// 只按原批的同命令确认来源。
 	if row.BatchID != nil {
 		src.Batch = *row.BatchID
 		origin, e := p.HcmPerBatch.Query().Where(batch.TenantID(src.Tenant), batch.ID(src.Batch), batch.CommandID(src.Command)).Select(batch.FieldBookID).Only(ctx)
@@ -147,7 +153,11 @@ func (j MixedJob) enqueue(ctx context.Context, p *purgeTxn, src MixedSource) err
 	if err != nil {
 		return err
 	}
-	// 企业锁内按同一原件、版次和业务日核实投递历史。
+	return p.dailyMixed(ctx, src, day, recipient)
+}
+
+// dailyMixed 企业锁内按同一原件、版次和业务日核实投递历史。
+func (p *purgeTxn) dailyMixed(ctx context.Context, src MixedSource, day, recipient string) error {
 	prefix := fmt.Sprintf("MIXED.%d.%d.", p.key.ID, p.row.Version)
 	previous, err := p.HcmPerDelivery.Query().Where(d.TenantID(src.Tenant), d.BookID(src.Book), d.KindIn("MIXED_ASSIGN", "MIXED_REMIND"),
 		d.InstructionKeyHasPrefix(prefix)).Order(ent.Desc(d.FieldInstructionKey)).First(ctx)
