@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"sync"
@@ -18,6 +18,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -112,7 +113,7 @@ func (f *dueFixture56) write56(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	use := data.SecretUse{Tenant: 1, Book: 2, Command: cmd.ID, Case: 4, Subject: "subject", Company: "synthetic", Scope: "asset"}
+	use := data.SecretUse{Tenant: 1, Book: 2, Command: cmd.ID, Case: 4, Person: 11, Subject: "subject", Company: "synthetic", Scope: "asset"}
 	ref, err := f.store.Write(f.ctx, tx, data.SecretWrite{Use: use, Item: "ASSET", Plain: []byte("synthetic-image")})
 	if err != nil {
 		t.Fatal("合成资料写入失败", err)
@@ -121,6 +122,7 @@ func (f *dueFixture56) write56(t *testing.T) {
 		t.Fatal("合成资料提交失败", err)
 	}
 	f.ref, f.cmd = ref, cmd.ID
+	f.db.HcmPerSecret.UpdateOneID(ref.ID).SetMarker(digest56("irreversible")).ExecX(f.ctx)
 	f.db.HcmPerAsset.Create().SetTenantID(1).SetSecretID(ref.ID).SetCategory("ID_BOTH").SetSeq(1).SetEdition(1).
 		SetFieldSet([]byte(`{"category":"ID_BOTH"}`)).SetFirstAt(time.Now().UTC()).SetSizeBytes(15).ExecX(f.ctx)
 	f.db.HcmPerRetention.Update().Where(hcmperretention.SecretID(ref.ID)).SetEmploymentID(31).ExecX(f.ctx)
@@ -144,6 +146,12 @@ func (f *dueFixture56) row56() *ent.HcmPerSecret {
 	return f.db.HcmPerSecret.GetX(f.ctx, f.ref.ID)
 }
 
+// dueKeyRow56 与正式库外密钥登记使用相同结构。
+type dueKeyRow56 struct {
+	Item                  string // 合成资料用途。
+	envelope.EnvelopeKeys        // 本次随机密钥和校验值。
+}
+
 // dueKeys56 以正式密钥文件装入企业簿，同时返回同一密钥索引。
 func dueKeys56(t *testing.T) (*data.SecretKeys, *data.PersonnelKeys) {
 	t.Helper()
@@ -154,10 +162,9 @@ func dueKeys56(t *testing.T) (*data.SecretKeys, *data.PersonnelKeys) {
 	k.SealCheck, k.MatchCheck = k.Checks()
 	ring, err := data.NewSecretKeys([]data.SecretKey{{Item: "ASSET", Keys: k}})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("合成密钥登记失败", err)
 	}
-	body, err := json.Marshal([]map[string]any{{"Item": "ASSET", "Tenant": 1, "Version": 1, "SealKey": k.SealKey,
-		"MatchKey": k.MatchKey, "SealCheck": k.SealCheck, "MatchCheck": k.MatchCheck}})
+	body, err := json.Marshal([]dueKeyRow56{{Item: "ASSET", EnvelopeKeys: k}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +174,7 @@ func dueKeys56(t *testing.T) (*data.SecretKeys, *data.PersonnelKeys) {
 	}
 	keys, err := data.LoadPersonnelKeys(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("合成密钥文件读取失败", err)
 	}
 	return ring, keys
 }
@@ -213,10 +220,8 @@ func (f *dueFixture56) expired56() error {
 	}
 	defer tx.Rollback()
 	clock := data.RetentionRepo{}.At(purgeDueAt)
-	if _, err = clock.Classify(f.ctx, tx, []data.PurgeUse{use}); err != nil {
-		return err
-	}
-	return nil
+	_, err = clock.Classify(f.ctx, tx, []data.PurgeUse{use})
+	return err
 }
 
 // assertPurged56 只看可核状态：载体已清、用途关闭、不可逆标记与人员归属仍在。
@@ -224,7 +229,8 @@ func (f *dueFixture56) assertPurged56(t *testing.T) {
 	t.Helper()
 	row := f.row56()
 	asset := f.db.HcmPerAsset.Query().Where(hcmperasset.SecretID(row.ID)).CountX(f.ctx)
-	if row.EraseState != "PURGED" || row.PurgedAt == nil || row.Cipher != nil || row.ObjectKey != nil || asset != 1 {
+	cleared := f.db.HcmPerSecret.Query().Where(hcmpersecret.ID(row.ID), hcmpersecret.CipherIsNil(), hcmpersecret.ObjectKeyIsNil()).CountX(f.ctx)
+	if row.EraseState != "PURGED" || row.PurgedAt == nil || cleared != 1 || asset != 1 {
 		t.Fatal("资料未按库内载体清除")
 	}
 	if row.Marker == nil || row.PersonID == nil || *row.PersonID != 11 || f.db.HcmPerRetention.Query().Where(hcmperretention.SecretID(row.ID)).OnlyX(f.ctx).State != "CLOSED" {
