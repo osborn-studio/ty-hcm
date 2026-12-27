@@ -36,3 +36,21 @@ func (p ImportPlan) restore(groups []ImportChoice) []ImportChoice {
 	}
 	return groups
 }
+
+// snapshotGroups 已核实未采用后，改错重报的原行前件也会随受理推进而变化。
+// 仅对摘要副本剔除进度，实际登记仍使用当前查证的原尝试和原行。
+func (p ImportPlan) snapshotGroups() []ImportChoice {
+	groups := p.intent()
+	for i, g := range groups {
+		if !g.Unit.Hire || g.State != "ELIGIBLE" || g.Unit.Prior == "" {
+			continue
+		}
+		g.Original, g.Unit.Prior = "", ""
+		g.Unit.Lines = slices.Clone(g.Unit.Lines)
+		for j := range g.Unit.Lines {
+			g.Unit.Lines[j].Prior = 0
+		}
+		groups[i] = g
+	}
+	return groups
+}

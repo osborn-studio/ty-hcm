@@ -120,7 +120,7 @@ func (p *ImportPlan) changedReport(rows []perfile.Row, facts map[int]perfile.Imp
 
 // seal 确认时在服务端按同样结构重算，页面只提交摘要和组键。
 func (p ImportPlan) seal() string {
-	return orgDigest("PER_IMPORT_SELECTION", p.Basis, p.Tenant, p.Receive, p.intent())
+	return orgDigest("PER_IMPORT_SELECTION", p.Basis, p.Tenant, p.Receive, p.snapshotGroups())
 }
 
 // choice 有问题行阻断本组；查不到前件结论时保留待核，不自动当成新组。
