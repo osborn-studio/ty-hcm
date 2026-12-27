@@ -47,8 +47,18 @@ func verifyScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int
 
 // readScopes 跨人原件和不同用途混合附件必须保全并切换到独立副本才能继续使用。
 func readScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64) (map[SecretLink]per.PurgeScope, error) {
+	return readScopesMode(ctx, tx, links, ids, false)
+}
+
+// readPurgeScopes 清除守卫额外接受可由既有库内引用定位的说明和报告，未定位仍拒绝。
+func readPurgeScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64) (map[SecretLink]per.PurgeScope, error) {
+	return readScopesMode(ctx, tx, links, ids, true)
+}
+
+// readScopesMode 共用用途和载体读取，是否接特殊类别由调用场景决定。
+func readScopesMode(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64, purge bool) (map[SecretLink]per.PurgeScope, error) {
 	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(links[0].Tenant), u.SecretIDIn(ids...)).
-		Select(u.FieldSecretID, u.FieldSubjectKey).All(ctx)
+		Select(u.FieldSecretID, u.FieldSubjectKey, u.FieldScopeKey, u.FieldBookID).All(ctx)
 	if err != nil {
 		return nil, errSecretFault
 	}
@@ -57,11 +67,18 @@ func readScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64
 		return nil, errSecretFault
 	}
 	files := retentionIndex(assets, func(v *ent.HcmPerAsset) int64 { return v.SecretID })
-	return groupScopes(links, uses, files)
+	out, err := groupScopesMode(links, uses, files, purge)
+	if err != nil || !purge {
+		return out, err
+	}
+	if err = classifySpecialScopes(ctx, tx, links, out, uses); err != nil {
+		return nil, errSecret
+	}
+	return out, nil
 }
 
 // groupScopes 按原件聚合，不把同批的其他人当成本件用途。
-func groupScopes(links []SecretLink, uses []*ent.HcmPerRetention, files map[int64]*ent.HcmPerAsset) (map[SecretLink]per.PurgeScope, error) {
+func groupScopesMode(links []SecretLink, uses []*ent.HcmPerRetention, files map[int64]*ent.HcmPerAsset, purge bool) (map[SecretLink]per.PurgeScope, error) {
 	group := make(map[int64][]*ent.HcmPerRetention)
 	for _, v := range uses {
 		group[v.SecretID] = append(group[v.SecretID], v)
@@ -69,6 +86,9 @@ func groupScopes(links []SecretLink, uses []*ent.HcmPerRetention, files map[int6
 	out := make(map[SecretLink]per.PurgeScope, len(links))
 	for _, v := range links {
 		scope, ok := readScope(v, group[v.ID], files[v.ID])
+		if !ok && purge && specialItem(v.Item) {
+			scope, ok = specialScope(v, group[v.ID])
+		}
 		if !ok {
 			return nil, errSecret
 		}

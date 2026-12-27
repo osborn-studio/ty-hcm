@@ -44,7 +44,7 @@ func purgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bo
 // purgeReadScope 只按不可变资料身份读取当前用途和内容归类。
 func purgeReadScope(ctx context.Context, tx *ent.Tx, k per.PurgeKey) (per.PurgeScope, error) {
 	link := SecretLink{Tenant: k.Tenant, ID: k.ID, UID: k.UID, Item: k.Item}
-	scopes, err := readScopes(ctx, tx, []SecretLink{link}, []int64{k.ID})
+	scopes, err := readPurgeScopes(ctx, tx, []SecretLink{link}, []int64{k.ID})
 	if err != nil {
 		return per.PurgeScope{}, errSecret
 	}
