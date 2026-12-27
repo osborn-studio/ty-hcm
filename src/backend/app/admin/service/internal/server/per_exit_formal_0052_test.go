@@ -55,6 +55,8 @@ func (a *formalExit52) grant52(t *testing.T, id any, act string) {
 	q["itemId"] = "per." + act
 	q["until"] = time.Now().UTC().AddDate(0, 0, 10).Format(time.RFC3339)
 	q["dateTo"] = a.last.AddDate(0, 0, 8).Format(time.DateOnly)
+	// 离职办理和终审是独立管理资格，按正式切换后的口径另给独立批准件。
+	grantDocument(t, directApproval(t, a.fixture, q))
 	directCommit(t, a.fixture, q)
 }
 
