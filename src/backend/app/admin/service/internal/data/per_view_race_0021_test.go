@@ -87,9 +87,13 @@ func waitReceipt21(ctx context.Context, tx *ent.Tx, result <-chan error) error {
 		if waiting, err := receiptWaiting21(ctx, tx); err != nil || waiting {
 			return err
 		}
+		// 先行结束即判失败，同时保留第二笔的具体拒绝原因供定位。
 		select {
-		case <-result:
-			return errors.New("第二笔未等待首笔即返回")
+		case early := <-result:
+			if early != nil {
+				return early
+			}
+			return errors.New("第二笔未等待首笔即成功")
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-tick.C:
@@ -106,8 +110,8 @@ func (f *fixture21) compete(t *testing.T, tx *ent.Tx, next func(context.Context)
 	go func() { defer close(result); result <- next(ctx) }()
 	if err := waitReceipt21(ctx, tx, result); err != nil {
 		_ = tx.Rollback()
-		<-result
-		t.Fatal("未观察到第二笔等待首笔", err)
+		other := <-result
+		t.Fatal("未观察到第二笔等待首笔", err, other)
 	}
 	// 提交后第二笔只能因已有互斥结论被拒，不能把超时或事务失败当成正确结果。
 	t.Log("已从 PostgreSQL 确认第二笔等待当前持锁事务")
