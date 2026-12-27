@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	access "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -32,6 +32,9 @@ type VerifyConclusion struct {
 	Generation int32     // 结论代次
 	Pass       bool      // 通过或退回
 	Proof      int64     // 本次核看的证据编号
+	Verdict    string    // 原始识别或人工结论，已过期通过不得改写为未过期
+	State      string    // 当前结论的受理状态
+	Epoch      int64     // 核看时的经办代次
 	Actor      string    // 实际核看人
 	Principal  string    // 被代理自然人
 	Member     int64     // 核看成员
@@ -145,7 +148,9 @@ func (x *VerifyWork) fillConclusions(ctx context.Context, s *VerifyState) error 
 		if row.Generation <= 0 || s.Generations[row.ObjectKey] >= row.Generation {
 			continue
 		}
-		s.Results = append(s.Results, conclusion(row))
+		item := conclusion(row)
+		item.Epoch = d.OwnerEpoch
+		s.Results = append(s.Results, item)
 		s.Generations[row.ObjectKey] = row.Generation
 	}
 	return nil
@@ -165,7 +170,8 @@ func conclusion(row *ent.HcmPerReview) VerifyConclusion {
 	}
 	pass := row.Verdict != nil && *row.Verdict == "CONFIRMED"
 	return VerifyConclusion{Item: row.ObjectKey, Generation: row.Generation, Pass: pass, Proof: proof,
-		Actor: row.ActorKey, Principal: principal, Member: int64(row.MemberID), Binding: row.BindingID, At: at}
+		Verdict: valueOf(row.Verdict), State: row.State, Actor: row.ActorKey, Principal: principal,
+		Member: int64(row.MemberID), Binding: row.BindingID, At: at}
 }
 
 // fillEditions 未出结论的项从资料代次取当前代，缺来源按第一代。
