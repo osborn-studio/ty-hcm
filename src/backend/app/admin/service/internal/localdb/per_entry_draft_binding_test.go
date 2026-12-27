@@ -51,3 +51,21 @@ func (f *entryGuard) storeDraft25(t *testing.T) {
 		return nil
 	}))
 }
+
+// TestPER0025IssuedStore 新发单的审批主体与手工草稿一致，员工仍取原登记和办理单。
+func TestPER0025IssuedStore(t *testing.T) {
+	f := issuedGuard(t)
+	db, ctx := f.db.Client, f.ctx
+	d := db.HcmPerDocket.Query().OnlyX(ctx)
+	r := db.HcmRevision.GetX(ctx, d.RevisionID)
+	reg := db.HcmPerRegistration.Query().OnlyX(ctx)
+	require.NotNil(t, r.SubjectKey)
+	require.Equal(t, fmt.Sprint(d.OrgID), *r.SubjectKey)
+	require.JSONEq(t, "{}", string(r.Payload))
+	require.Equal(t, reg.SubjectKey, d.SubjectKey)
+	require.Equal(t, f.draft.Registration.Subject, d.SubjectKey)
+	// 本人填写从原单与已核登记取员工，不能把门店号直接当作员工。
+	m := f.materials25(t)
+	require.NoError(t, f.write(func(tx *ent.Tx) error { return m.Save(ctx, tx, map[string]string{"name": "测试新员工"}) }))
+	verifyEntryGuard(t, f.db)
+}

@@ -113,7 +113,7 @@ func (v *EntryIssue) prepare(ctx context.Context, tx *ent.Tx) error {
 func (v *EntryIssue) createRevision(ctx context.Context, tx *ent.Tx, c *ent.HcmCase) error {
 	a := v.Registration
 	r, err := tx.HcmRevision.Create().SetTenantID(c.TenantID).SetBookID(c.BookID).SetCaseID(c.ID).SetRevisionNo(c.CurrentNo).
-		SetOwnerMemberID(int64(a.Issuer)).SetOwnerBindingID(v.Binding).SetSubjectKey(a.Subject).SetFormKey("entry").
+		SetOwnerMemberID(int64(a.Issuer)).SetOwnerBindingID(v.Binding).SetSubjectKey(fmt.Sprint(v.Store)).SetFormKey("entry").
 		SetFormVersion("1").SetPayload([]byte("{}")).SetApprovalState("DRAFT").Save(ctx)
 	if err != nil {
 		return err
@@ -146,7 +146,7 @@ func (v EntryIssue) resume(ctx context.Context, tx *ent.Tx) error {
 	return v.checkDraft(ctx, tx)
 }
 
-// subjectMatches 来源稿由锁内修订的核准门店定位，普通登记稿由原主体定位。
+// subjectMatches 新稿以门店定位，旧版无来源登记兼容已核的原主体。
 func (v EntryIssue) subjectMatches(r *ent.HcmRevision) bool {
 	var source struct{ Store string } // 来源版本的门店，直接发起没有该字段
 	if r.SubjectKey == nil || json.Unmarshal(r.Payload, &source) != nil {
@@ -155,7 +155,7 @@ func (v EntryIssue) subjectMatches(r *ent.HcmRevision) bool {
 	if source.Store != "" {
 		return source.Store == fmt.Sprint(v.Store) && *r.SubjectKey == source.Store
 	}
-	return *r.SubjectKey == v.Registration.Subject
+	return *r.SubjectKey == fmt.Sprint(v.Store) || *r.SubjectKey == v.Registration.Subject
 }
 
 // publish 开户成功后取得受控引用并切换为待填写，审批仍保持草稿。
