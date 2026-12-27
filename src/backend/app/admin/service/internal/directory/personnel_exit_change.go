@@ -36,6 +36,8 @@ type exitReview struct {
 	recovery        *perstore.ExitRecovery // 当日核查依据。
 	cutReceipt      string                 // 按工作查实的停权回执。
 	applicant       flow.Actor             // 本次关联申请人。
+	checked         perstore.ExitCheck     // 经办签署时的独立核查。
+	checkedID       int64                  // 防止补核后沿用原预览。
 	beforeSeats     []*ent.HcmPerSeat      // 确认前的原始席位，不由已退还的空片反推。
 	restore         *exitRestore           // 当前已确认离职的补回计划。
 }

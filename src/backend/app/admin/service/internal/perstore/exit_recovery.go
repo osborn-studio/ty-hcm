@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	k "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
@@ -18,6 +17,7 @@ import (
 
 // ExitRecovery 从原单归根，按实际日批量查他司工作、重入及现卡。
 type ExitRecovery struct {
+	Entries     []int64                 // 尚未送审、恢复生效时需重新核对的他司入职修订。
 	HistoryOnly bool                    // 仅补过去期间，不变动其他公司现卡或在职入口。
 	Day         time.Time               // 属地业务日。
 	At          time.Time               // 本次实际办理时刻。
@@ -42,21 +42,10 @@ func (r *ExitRecovery) Load(ctx context.Context, tx *ent.Tx, o *ent.HcmPerDocket
 
 // loadScope 只有会改变现行资料范围时，才让他司入职优先。
 func (r *ExitRecovery) loadScope(ctx context.Context, tx *ent.Tx, x matterScope) error {
-	o := x.owner
-	q := tx.HcmPerDocket.Query().Where(d.TenantID(o.TenantID), d.Or(d.PersonIDIn(x.people...), d.SubjectKeyIn(x.keys...)),
-		d.KindIn("ENTRY", "REHIRE", "MERGE", "SPLIT", "TRANSFER"), d.StageNotIn("APPLIED", "COMPLETED", "VOID", "TERMINATED", "WITHDRAWN", "RETURNED", "CANCELLED", "DRAFT", "SUBMIT"))
-	if r.HistoryOnly {
-		q.Where(d.Or(d.KindNotIn("ENTRY", "REHIRE"), d.CompanyKey(o.CompanyKey)))
-	}
-	busy, err := q.Exist(ctx)
-	if err != nil {
+	if err := r.checkMatters(ctx, tx, x); err != nil {
 		return err
 	}
-	// 会改写同一归属或现卡的在途入职先办理。
-	if busy {
-		return flow.ErrConflict
-	}
-	if err = r.jobs(ctx, tx, x); err != nil || r.HistoryOnly {
+	if err := r.jobs(ctx, tx, x); err != nil || r.HistoryOnly {
 		return err
 	}
 	return r.current(ctx, tx, x)

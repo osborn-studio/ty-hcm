@@ -155,7 +155,15 @@ func (t *approvalTicket) submitExitLink(v *exitReview, req flow.Request, reason 
 	if err = t.sendExitLink(cmd); err != nil {
 		return nil, err
 	}
-	_, err = t.log(cmd, caseRef(v.record.ID), workLog{Revision: 1, After: t.Value.Version, ReasonDigest: v.link.Reason, Receipt: t.row.ID})
+	return t.finishLinkCheck(v, cmd)
+}
+
+// finishLinkCheck 先冻结经办核查再结束受理。
+func (t *approvalTicket) finishLinkCheck(v *exitReview, cmd *ent.HcmCommand) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.appendExitCheck(v, cmd); err != nil {
+		return nil, err
+	}
+	_, err := t.log(cmd, caseRef(v.record.ID), workLog{Revision: 1, After: t.Value.Version, ReasonDigest: v.link.Reason, Receipt: t.row.ID})
 	return t.receipt(), err
 }
 

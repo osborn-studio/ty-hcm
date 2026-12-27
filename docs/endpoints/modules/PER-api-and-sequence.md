@@ -63,6 +63,7 @@
 - `EXIT_REPLACE` 要求独立的 `exit_replace` 及离职办理授权，命令域为 `PER_EXIT_REPLACE`。由未参与核实的另一位 HR 在原单上预览，签名绑定核实证据。两个动作均不带 `reason` 或 `exitChange`。服务器按同一员工、内容和现行截止另单送审，退回或撤回保留原安排，终审通过才封存原执行并切换提交人。
 - `RESCHEDULE_EXIT` 要求独立的 `reschedule_exit` 授权，命令域为 `PER_RESCHEDULE_EXIT`。在 `exitChange.lastDay` 填新的当地最后工作日，格式为 YYYY-MM-DD，不能同时撤销。
 - `CANCEL_EXIT` 要求独立的 `cancel_exit` 授权，命令域为 `PER_CANCEL_EXIT`。禁止传入 `exitChange`，包括空对象。生效后旧截止意图失效，已撤销的授权不会自动恢复。
+- `RECHECK_EXIT` 由关联改动单的当前经办在审批前补核，命令域为 `PER_RECHECK_EXIT`。带关联单版本、修订和代次，不带执行版本、原因或日期。原办理动作授权和受影响范围须仍完整。核查日、现卡或在职范围变化时暂停同意，仍可退回或撤回。补记后必须重新预览批准，补核不改申请内容。
 - `CONFIRM_EXIT` 要求独立的 `confirm_exit` 授权，命令域为 `PER_CONFIRM_EXIT`。在实际截止和收权后凭原单版本预览、确认，不带 `reason` 或 `exitChange`。回执按有效安排显示末日及每项交接，结果不明保留原号回查。
 - `RESTORE_EXIT` 在已确认的离职上凭 `restore_exit` 授权提交，命令域为 `PER_RESTORE_EXIT`。仅允许填更晚的 `exitChange.lastDay` 或单独设 `exitChange.revoke` 为真，必须一步独立审批，批准人另验 `restore_exit_approve`。延至今天及以后还需双方对应的离职办理和批准权。更正生效后，历史延后不再发起确认，未来安排则使用新受理号、修订和执行版本继续办理。
 
