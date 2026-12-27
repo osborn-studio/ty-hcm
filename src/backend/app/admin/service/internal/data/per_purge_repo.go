@@ -32,13 +32,14 @@ type PurgeEvent struct {
 
 // purgeTxn 单次复核只能在当前事务有效，不跨提交复用。
 type purgeTxn struct {
-	*ent.Tx                   // 持有原行锁
-	repo    PurgeRepo         // 清除依赖
-	key     per.PurgeKey      // 本次核对目标
-	scope   per.PurgeScope    // 最新范围
-	row     *ent.HcmPerSecret // 当前状态和定位
-	held    bool              // 事务是否已交给调用方
-	now     time.Time         // 记账时刻，不用于计算期限
+	*ent.Tx                       // 持有原行锁
+	repo    PurgeRepo             // 清除依赖
+	key     per.PurgeKey          // 本次核对目标
+	scope   per.PurgeScope        // 最新范围
+	archive *ent.HcmPerArchiveMap // 仅受控迁出的原件有此凭据
+	row     *ent.HcmPerSecret     // 当前状态和定位
+	held    bool                  // 事务是否已交给调用方
+	now     time.Time             // 记账时刻，不用于计算期限
 }
 
 // locked 先复核业务依据，再核本企业不可变资料身份和代次。
@@ -85,7 +86,7 @@ func (p *purgeTxn) load(ctx context.Context) error {
 	}
 	p.scope = scope
 	row, err := p.HcmPerSecret.Query().Where(s.ID(k.ID), s.TenantID(k.Tenant), s.UID(k.UID), s.Item(k.Item),
-		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldTenantID, s.FieldUID, s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).
+		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldPersonID, s.FieldCommandID, s.FieldTenantID, s.FieldUID, s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).
 		ForUpdate().Only(ctx)
 	if err != nil || row.Version <= 0 {
 		return errSecret
@@ -93,7 +94,7 @@ func (p *purgeTxn) load(ctx context.Context) error {
 	// 不加载待清除的密文、匹配标记或任何人员资料。
 	p.row = row
 	p.now = time.Now().UTC()
-	return nil
+	return p.bindArchive(ctx)
 }
 
 // purgeCarrier 已清除行不能残存任何载体，其他行必须恰有一种载体。

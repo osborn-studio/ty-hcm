@@ -47,6 +47,7 @@ func (clock RetentionRepo) Classify(ctx context.Context, tx *ent.Tx, keys []Purg
 
 // retentionBatch 仅存本次事务内的原始事实，不跨事务缓存结论。
 type retentionBatch struct {
+	archived       map[int64]bool              // 已封闭且有受控迁出凭据的用途
 	retentionHolds                             // 逐日事项、暂缓和更正
 	retentionWork                              // 同批工作及确认依据
 	tenant         int64                       // 企业
@@ -106,6 +107,10 @@ func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 		}
 	}
 	if err := f.zonedCases(ctx, tx, books, cases); err != nil {
+		return err
+	}
+	// 旧迁出件没有原单或工作编号，单独按原映射验明。
+	if err := f.archiveFacts(ctx, tx, rows); err != nil {
 		return err
 	}
 	if err := f.workFacts(ctx, tx, rows); err != nil {
@@ -171,21 +176,30 @@ func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 	if _, err := orgclock.Day(f.at, clock.Zone); err != nil || v.SubjectKey == nil || v.CompanyKey == nil || *v.SubjectKey == "" || *v.CompanyKey == "" {
 		return PurgePending
 	}
-	var doc *ent.HcmPerDocket
-	if v.CaseID != nil {
-		doc = f.dockets[*v.CaseID]
-		if !f.matches(v, doc) {
-			return PurgePending
-		}
+	if f.archived[v.ID] {
+		return f.archiveDeadline(v)
+	}
+	doc, valid := f.retentionDocument(v)
+	if !valid {
+		return PurgePending
 	}
 	// 已建工作使用本次工作的期限，其他公司的申请另算。
 	if id := workID(v, doc); id != 0 {
 		return f.work(v, doc, id, clock)
 	}
-	if doc == nil || doc.Kind != "ENTRY" {
-		return PurgePending
+	if doc != nil && doc.Kind == "ENTRY" {
+		return f.application(v, doc, clock)
 	}
-	return f.application(v, doc, clock)
+	return PurgePending
+}
+
+// retentionDocument 未挂原单可以按雇佣核定，有原单就必须完整匹配当前修订。
+func (f *retentionBatch) retentionDocument(v *ent.HcmPerRetention) (*ent.HcmPerDocket, bool) {
+	if v.CaseID == nil {
+		return nil, true
+	}
+	doc := f.dockets[*v.CaseID]
+	return doc, f.matches(v, doc)
 }
 
 // application 正式结束次日起才开始三十天保留。

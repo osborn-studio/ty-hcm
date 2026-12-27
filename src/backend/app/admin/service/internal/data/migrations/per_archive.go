@@ -136,7 +136,9 @@ const readPiece = `SELECT s.uid,s.key_version,s.cipher FROM hcm_per_archive_map 
  AND m.edition=$6 AND m.command_id=$7 AND m.original_digest=$8 AND m.proof_ref=$9
  AND m.state IN ('ISOLATED','MOVED') AND s.person_id=$10 AND s.command_id=m.command_id
  AND s.item=m.field_code AND s.digest=m.original_digest AND s.erase_state='SEALED'
- AND s.purged_at IS NULL AND s.erase_epoch=0 AND s.object_key IS NULL
+ AND s.purged_at IS NULL AND s.object_key IS NULL
+ -- 只在已迁出、原期限已过且尚未销毁时，允许验读本次清除代次。
+ AND (s.erase_epoch=0 OR (s.erase_epoch=1 AND m.state='MOVED' AND r.due_at<=now() AND s.version=2))
  AND r.company_key=$11 AND r.book_id=$12 AND r.subject_key=$13 AND r.due_at=$14
  AND r.scope_key=m.field_code AND r.state='CLOSED' AND r.closed_at IS NOT NULL
  FOR UPDATE OF m,s,r`
