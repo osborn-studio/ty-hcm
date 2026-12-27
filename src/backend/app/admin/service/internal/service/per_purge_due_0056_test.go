@@ -132,6 +132,17 @@ func (f *dueFixture56) write56(t *testing.T) {
 	f.db.HcmPerRetention.Update().Where(hcmperretention.SecretID(ref.ID)).SetEmploymentID(31).ExecX(f.ctx)
 }
 
+// grantLeader56 为 7 号负责人登记当前有效的人事办理直授，混合件调度测试使用。
+func (f *dueFixture56) grantLeader56(t *testing.T) {
+	t.Helper()
+	f.db.HcmDirectGrant.Create().SetTenantID(1).SetBookID(2).SetUserID(7).SetMembershipID(7).SetBindingID(9).
+		SetAssignedBy(7).SetVersion(1).SetValidFrom(purgeDueAt.AddDate(-1, 0, 0)).SetValidUntil(purgeDueAt.AddDate(1, 0, 0)).
+		SetDateFrom(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)).SetDateTo(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)).
+		SetPermissionID(1).SetMenuID(1).SetMenuEnabled(true).SetItemID("per.entry").SetObjectID("1").SetSourceVersion("v1").
+		SetScopeKind("STORE").SetScopeKey("1").SetEffect("ALLOW").SetResourceCode("personnel").SetActionCode("entry").
+		SetFieldPolicy([]byte("{}")).SetStateSet([]byte("[]")).SetCeiling([]byte("[]")).SetReason("proof").ExecX(f.ctx)
+}
+
 // addMixed56 同一原件另立他人用途，构成待拆的整件。
 func (f *dueFixture56) addMixed56(t *testing.T) {
 	t.Helper()
@@ -269,6 +280,7 @@ func TestPER0056ScheduledMixed(t *testing.T) {
 	f := dueFacts56(t)
 	f.write56(t)
 	f.addMixed56(t)
+	f.grantLeader56(t)
 	if _, err := f.runDue56(t); err != nil {
 		t.Fatal(err)
 	}

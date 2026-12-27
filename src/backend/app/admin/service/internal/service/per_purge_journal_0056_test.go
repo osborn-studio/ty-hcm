@@ -158,6 +158,63 @@ func TestPER0056ScheduledDeletingProbe(t *testing.T) {
 	}
 }
 
+// TestPER0056ScheduledMixedNoLeaderHR 负责人没有有效人事办理权限时不派单并报错。
+func TestPER0056ScheduledMixedNoLeaderHR(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.addMixed56(t)
+	if _, err := f.runDue56(t); err == nil {
+		t.Fatal("负责人无人事办理权限仍派单")
+	}
+	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 0 {
+		t.Fatalf("负责人无权限仍新增投递 %d", n)
+	}
+}
+
+// TestPER0056ScheduledMixedRevokedHR 撤权或失效成员不能作为当前有效接办人。
+func TestPER0056ScheduledMixedRevokedHR(t *testing.T) {
+	for _, change := range []func(*dueFixture56){
+		func(f *dueFixture56) {
+			f.db.HcmDirectGrant.Update().SetRevokedAt(purgeDueAt.Add(-time.Hour)).ExecX(f.ctx)
+		},
+		func(f *dueFixture56) { f.db.Membership.UpdateOneID(7).SetStatus("DISABLED").ExecX(f.ctx) },
+		func(f *dueFixture56) { f.db.User.UpdateOneID(7).SetStatus("DISABLED").ExecX(f.ctx) },
+	} {
+		f := dueFacts56(t)
+		f.write56(t)
+		f.addMixed56(t)
+		f.grantLeader56(t)
+		change(f)
+		if _, err := f.runDue56(t); err == nil || f.db.HcmPerDelivery.Query().CountX(f.ctx) != 0 {
+			t.Fatalf("失效负责人仍接办：%v", err)
+		}
+	}
+}
+
+// TestPER0056MixedBatchInactive 原批发起成员已失效时不能解析部门或派单。
+func TestPER0056MixedBatchInactive(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.addMixed56(t)
+	f.grantLeader56(t)
+	f.db.HcmPerBatch.Create().SetID(3).SetTenantID(1).SetBookID(2).SetCommandID(f.cmd).SetKind("IMPORT").
+		SetOwnerID(7).SetBindingID(9).SetScopeDigest(digest56("scope")).SetSnapshotVersion(1).SetCriteria([]byte("{}")).
+		SetDigest(digest56("batch")).SetState("RECEIVED").SetExpiresAt(purgeDueAt.AddDate(1, 0, 0)).ExecX(f.ctx)
+	tx, err := f.db.Tx(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	org, err := data.MixedDepartment(f.ctx, tx, data.MixedSource{Tenant: 1, Book: 2, Batch: 3, At: purgeDueAt})
+	if err != nil || org != 1 {
+		t.Fatal("有效批次成员未定位部门", org, err)
+	}
+	f.db.Membership.UpdateOneID(7).SetStatus("DISABLED").ExecX(f.ctx)
+	if _, err := data.MixedDepartment(f.ctx, tx, data.MixedSource{Tenant: 1, Book: 2, Batch: 3, At: purgeDueAt}); err == nil {
+		t.Fatal("失效批次成员仍解析部门")
+	}
+}
+
 // TestPER0056ScheduledSkipsArchive 旧系统迁出件或零代封闭件不由定时任务触碰。
 func TestPER0056ScheduledSkipsArchive(t *testing.T) {
 	f := dueFacts56(t)

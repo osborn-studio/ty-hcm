@@ -75,13 +75,24 @@ func MixedDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (uint3
 	if tx == nil || source.Tenant <= 0 || source.Book <= 0 {
 		return 0, errSecret
 	}
+	var org uint32
+	var err error
 	if source.Case > 0 {
-		return mixedCaseDepartment(ctx, tx, source)
-	}
-	if source.Batch <= 0 {
+		org, err = mixedCaseDepartment(ctx, tx, source)
+	} else if source.Batch > 0 {
+		org, err = mixedBatchDepartment(ctx, tx, source)
+	} else {
 		return 0, errSecret
 	}
-	return mixedBatchDepartment(ctx, tx, source)
+	if err != nil {
+		return 0, err
+	}
+	if source.Leader != 0 {
+		if err = mixedLeaderAllowed(ctx, tx, source); err != nil {
+			return 0, err
+		}
+	}
+	return org, nil
 }
 
 // mixedCaseDepartment 原单只取当前登记门店，不从人员或请求参数猜测。
@@ -101,7 +112,12 @@ func mixedBatchDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (
 	if err != nil || batch.OwnerID <= 0 || batch.OwnerID > math.MaxUint32 {
 		return 0, errSecret
 	}
-	member, err := tx.Membership.Query().Where(m.TenantID(uint32(source.Tenant)), m.UserID(uint32(batch.OwnerID))).
+	at := source.At
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	member, err := tx.Membership.Query().Where(m.TenantID(uint32(source.Tenant)), m.UserID(uint32(batch.OwnerID)),
+		m.StatusEQ("ACTIVE"), m.DeletedAtIsNil(), m.Or(m.StartAtIsNil(), m.StartAtLTE(at)), m.Or(m.EndAtIsNil(), m.EndAtGT(at))).
 		Select(m.FieldOrgUnitID).Only(ctx)
 	if err != nil || member.OrgUnitID == nil || *member.OrgUnitID == 0 {
 		return 0, errSecret

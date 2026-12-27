@@ -21,9 +21,10 @@ import (
 
 // MixedSource 必须由原批或原单回查，禁止直接传入任意接收账号。
 type MixedSource struct {
-	Tenant, Book         int64  // 原办理企业和账套
-	Command, Case, Batch int64  // 原命令、原单或原批
-	Leader               uint32 // 第二次复核时提供当前部门负责人账号
+	Tenant, Book         int64     // 原办理企业和账套
+	Command, Case, Batch int64     // 原命令、原单或原批
+	Leader               uint32    // 第二次复核时提供当前部门负责人账号
+	At                   time.Time // 本次调度判定时刻，资格与成员有效期均按此时核对
 }
 
 // MixedJob 由后台调度，部门解析方须先核原经办部门，并在拿到负责人后复核当前 HR 办理资格。
@@ -82,6 +83,7 @@ func (j MixedJob) schedule(ctx context.Context, p *purgeTxn) error {
 	if j.now != nil {
 		p.now = j.now()
 	}
+	source.At = p.now
 	return j.enqueue(ctx, p, source)
 }
 
