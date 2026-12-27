@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -59,23 +61,19 @@ func (f *trial56) copy56() error {
 }
 
 // blocked56 在另一事务持锁时启动两次真实访问。
-func (f *trial56) blocked56() <-chan bool {
+func (f *trial56) blocked56(t *testing.T, tx *ent.Tx) <-chan bool {
+	t.Helper()
 	result := make(chan bool, 2)
-	ready := make(chan struct{})
 	go func() {
-		ready <- struct{}{}
 		part, err := f.repo.Store.DownloadChunk(f.ctx, f.q, perstore.ChunkSize)
 		result <- err != nil && len(part) == 0
 		clear(part)
 	}()
-	// 两个调用方都进入竞争后才允许封闭方提交。
 	go func() {
-		ready <- struct{}{}
 		result <- f.copy56() != nil
 	}()
-	// 只等待双方启动，不能在持锁时等待它们完成。
-	<-ready
-	<-ready
+	// 只观测本事务的真实锁等待链。两个访问方均被阻塞后，封闭事务才可继续。
+	require.Eventually(t, func() bool { return waiters56(f.ctx, tx) }, 10*time.Second, 10*time.Millisecond, "下载和复制没有同时进入锁等待")
 	return result
 }
 
@@ -84,11 +82,15 @@ func TestPER0056ConcurrentRead(t *testing.T) {
 	f := attachment56(t)
 	f.change55(t, time.Date(2025, 8, 30, 0, 0, 0, 0, time.UTC))
 	var blocked <-chan bool
-	f.repo.Record = func(_ context.Context, _ *ent.Tx, event PurgeEvent) error {
+	f.repo.Record = func(ctx context.Context, tx *ent.Tx, event PurgeEvent) error {
 		if event.Stage != "SEALED" {
 			return errSecret
 		}
-		blocked = f.blocked56()
+		// 在回执提交之前保持企业锁，复验双方没有提前结束等待。
+		blocked = f.blocked56(t, tx)
+		if !waiters56(ctx, tx) {
+			t.Error("封闭提交前未观察到两个等待锁的访问方")
+		}
 		return nil
 	}
 	key, err := f.repo.Seal(f.ctx, f.q.Ref)
