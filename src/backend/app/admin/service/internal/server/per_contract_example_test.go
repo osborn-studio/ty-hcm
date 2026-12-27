@@ -30,7 +30,7 @@ func TestPERContractExample(t *testing.T) {
 	// 旧快照失效、重新登录和数据库回读都属于真实流程。
 	a.reader.call(t, rosterPath+"detail", in["target"].(object), 409)
 	readNoteAfterRestart(t, a, spec)
-	// 原件只含规范化模板和已断言的三个字段，先于文档检查输出。
+	// 原件只含规范化模板和已断言的两个字段，先于文档检查输出。
 	req, rep := perExampleRequest(t, "请求", in), perExampleReply(row)
 	perExampleLog(t, perExampleRequestMark, req)
 	perExampleLog(t, perExampleReplyMark, rep)
@@ -57,8 +57,8 @@ func perExampleSave(t *testing.T, a *approvalEnv, in object) object {
 	// 行键只在同一获权详情内可用，备注沿该目标提交。
 	a.reader.call(t, rosterPath+"detail", target, 200)
 	row := a.reader.call(t, rosterPath+"note", in, 200)
-	// 姓名只见掩码，备注原样保存，版本推进到 2。
-	if row["name"] != "合***" || row["note"] != "交接确认" || row["version"] != "2" {
+	// 无权姓名整项缺席，备注原样保存，版本推进到 2。
+	if row["name"] != nil || row["note"] != "交接确认" || row["version"] != "2" {
 		t.Fatal("备注回执与受限身份回显不符")
 	}
 	// 卡尾是唯一的卡号字段，回执连字段都不应出现。
@@ -101,9 +101,9 @@ func perExampleField(t *testing.T, path, name string, value any) any {
 	return nil
 }
 
-// perExampleReply 回执只节选已断言的三个字段，不携带行键或其他业务信息。
+// perExampleReply 回执只节选已断言的两个字段，不携带行键或其他业务信息。
 func perExampleReply(row object) object {
-	return object{"name": row["name"], "note": row["note"], "version": row["version"]}
+	return object{"note": row["note"], "version": row["version"]}
 }
 
 // perExampleLog 按交接文档约定格式输出一个实测模板，内容均已确认可公开。

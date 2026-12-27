@@ -50,7 +50,13 @@ func unpackParts(z *zip.Reader) (map[string][]byte, error) {
 		}
 		raw, err := readPart(f, left)
 		// 解开后逐一检查真实文档。
-		if err != nil || !safeXML(raw) {
+		if err != nil {
+			return nil, ErrFormat
+		}
+		if err = safeXML(raw); err != nil {
+			if f.Name == "xl/worksheets/sheet1.xml" {
+				return nil, err
+			}
 			return nil, ErrFormat
 		}
 		parts[f.Name] = raw
@@ -78,16 +84,24 @@ func readPart(f *zip.File, left int) ([]byte, error) {
 }
 
 // safeXML 解码实体后检查关系，拒绝脚本、外部地址和公式。
-func safeXML(raw []byte) bool {
+func safeXML(raw []byte) error {
+	var pos xmlCell
 	d := xml.NewDecoder(bytes.NewReader(raw))
 	var state xmlState
 	for {
 		tok, err := d.Token()
 		if err != nil {
-			return err == io.EOF && state.roots == 1 && state.depth == 0
+			if err == io.EOF && state.roots == 1 && state.depth == 0 {
+				return nil
+			}
+			return ErrFormat
 		}
+		// 公式拒绝发生在开始标签，不能向后读取或计算缓存结果。
 		if !state.accept(tok) {
-			return false
+			return pos.refused(tok, state.depth)
+		}
+		if v, ok := tok.(xml.StartElement); ok {
+			pos.track(v, state.depth)
 		}
 	}
 }

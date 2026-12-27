@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
@@ -26,8 +27,13 @@ import (
 // formal0037 共用同一批已核准的业务日和门店，不预置原单、待办和受理结论。
 type formal0037 struct {
 	*approvalEnv                          // 两位独立登录人
+	*formalClock0037                      // 本用例的办理时刻
+	keys             *data.PersonnelKeys  // 同企业独立材料和金额密钥
+	supervisor       string               // 由启用流程产生的实际人员键
+	primary          int64                // 正式上级主岗
+	post             int64                // 本店核准岗位
 	ctx              context.Context      // 本用例的企业上下文
-	day              string               // 账套今天
+	day              string               // 本次到岗日
 	maker, checkerHR directory.SelfAccess // 正式配置的独立准备人和核准人
 	store            data.SecretRepo      // 原件和录入资料共用的密钥目录
 }
@@ -35,17 +41,23 @@ type formal0037 struct {
 // formalCatalog0037 真实机构授权和独立配置权限。
 func formalCatalog0037(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
-	return policyActions11(laborCatalog0037(items))
+	return openingCatalog60(policyActions11(laborCatalog0037(items)))
 }
 
 // startFormal0037 启动即切换，原来源目录没有任何片段或批准件。
 func startFormal0037(t *testing.T) *formal0037 {
 	t.Helper()
+	return startFormalWith0037(t, formalOptions0037{})
+}
+
+// startFormalWith0037 目录扩展先于角色分配，不向未授权成员增授可见项。
+func startFormalWith0037(t *testing.T, options formalOptions0037) *formal0037 {
+	t.Helper()
 	t.Setenv(legacySwitch18, "1")
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
 	dir := t.TempDir()
 	t.Setenv("PLAT_PER_SOURCE_DIR", dir)
-	f := personnelFixture(t, formalCatalog0037)
+	f := personnelFixture(t, options.catalog0037)
 	id, login := bindEditor(t, f)
 	for _, action := range []string{"entry", per.ConfigLoad, "upload", "withdraw", "verify"} {
 		perDirect(t, f, id, action)
@@ -55,9 +67,22 @@ func startFormal0037(t *testing.T) *formal0037 {
 	book := f.db.Client.HcmBook.Query().OnlyX(ctx)
 	a := approvalChecker(t, &matchEnv{"4001", f, perLoginHTTP(t, f, login), book, dir})
 	perDirect(t, f, a.account, per.ConfigConfirm)
-	zone, err := time.LoadLocation(book.TimeZone)
+	return options.begin0037(t, a, ctx)
+}
+
+// begin0037 业务日默认使用原时刻，约定到岗日可单独指定。
+func (options formalOptions0037) begin0037(t *testing.T, a *approvalEnv, ctx context.Context) *formal0037 {
+	t.Helper()
+	zone, err := time.LoadLocation(a.book.TimeZone)
 	ensure(t, err)
-	x := &formal0037{approvalEnv: a, ctx: ctx, day: time.Now().In(zone).Format(time.DateOnly), maker: configActor11(t, a.reader), checkerHR: configActor11(t, a.checker)}
+	c := &formalClock0037{zone: zone}
+	c.choose0037(t, options.Today)
+	a.db.Client.HcmTenantGuard.Intercept(ent.InterceptFunc(c.shift0037))
+	day := options.Entry
+	if day == "" {
+		day = c.today0037()
+	}
+	x := &formal0037{approvalEnv: a, ctx: ctx, formalClock0037: c, day: day, maker: configActor11(t, a.reader), checkerHR: configActor11(t, a.checker)}
 	x.setup0037(t)
 	return x
 }
@@ -76,8 +101,8 @@ func (x *formal0037) setup0037(t *testing.T) {
 	guardDocket14(t, x.fixture)
 	o := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001)).OnlyIDX(ctx)
 	x.publish0037(t, "APPROVAL", "POST", object{"orgVersionId": o, "positionKey": "post1", "employerKey": "co1", "departmentId": 4001, "quotaKey": "quota1", "positionId": pos.ID, "locationKey": "S1", "rosterRevision": 1})
-	post := db.HcmPerPostVersion.Query().OnlyIDX(ctx)
-	x.publish0037(t, "APPROVAL", "CAPACITY", object{"positionKey": "post1", "postId": post, "quotaKey": "quota1", "rosterRevision": 1, "limit": 1})
+	x.post = db.HcmPerPostVersion.Query().OnlyIDX(ctx)
+	x.publish0037(t, "APPROVAL", "CAPACITY", object{"positionKey": "post1", "postId": x.post, "quotaKey": "quota1", "rosterRevision": 1, "limit": 4})
 	x.policies0037(t)
 }
 
@@ -85,7 +110,7 @@ func (x *formal0037) setup0037(t *testing.T) {
 func (x *formal0037) publish0037(t *testing.T, kind, subtype string, spec object) {
 	t.Helper()
 	d := x.publication11(t, kind, subtype, spec)
-	d.Draft.From = x.day
+	d.Draft.From = min(x.day, x.today0037())
 	if kind == "NUMBER" {
 		d.Draft.Key = spec["seriesKey"].(string)
 	}
@@ -105,10 +130,11 @@ func (x *formal0037) policies0037(t *testing.T) {
 	x.publish0037(t, "APPROVAL", "DUTY", dutyBody44("co1"))
 	x.publish0037(t, "APPROVAL", "PAYROLL", object{"group": "pay2", "payor": "co1", "currency": "CNY", "unit": "MONTH", "responsibilityVersion": 1})
 	d := routeDraft11(t, x.approvalEnv, object{"mode": "PERSON", "personKey": "m2"})
+	d.Draft.From = min(x.day, x.today0037())
 	x.confirmDraft11(t, x.maker, x.checkerHR, d)
 	// 与登记、密封、核验及审批共用企业，不直接注入审批核看结论。
-	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY")
-	x.store = data.SecretRepo{DB: x.db.Client, Keys: keys, Jobs: photoJobs0035()}
+	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY")
+	x.store = data.SecretRepo{DB: x.db.Client, Keys: x.keys.Tenant(1), Jobs: photoJobs0035()}
 	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
 	x.platform.ApprovalViews = nil
 	if x.db.Client.HcmPerPolicy.Query().Where(hcmperpolicy.StateNEQ("CONFIRMED")).ExistX(x.ctx) {
@@ -121,8 +147,7 @@ func (x *formal0037) register0037(t *testing.T) *ent.HcmPerDocket {
 	t.Helper()
 	day, err := time.Parse(time.DateOnly, x.day)
 	ensure(t, err)
-	// 待第 9 批双人启用名单接入，既有上级仅用于调试，不能作为空库验收。
-	pos := x.supervisor0037(t, day)
+	pos := x.manager0037(t)
 	v := x.issue0037(t)
 	pos.Subject = v.Registration.Subject
 	a := x.maker.User
@@ -135,7 +160,7 @@ func (x *formal0037) register0037(t *testing.T) *ent.HcmPerDocket {
 		return x.seal0037(tx, v, pos, day)
 	})
 	ensure(t, result.Err)
-	return x.db.Client.HcmPerDocket.Query().OnlyX(x.ctx)
+	return x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.SubjectKey(v.Registration.Subject), hcmperdocket.CompanyKey(v.Registration.Company)).OnlyX(x.ctx)
 }
 
 // issue0037 本次真实经办人、已核本人及一次发单命令。
@@ -162,7 +187,7 @@ func (x *formal0037) seal0037(tx *ent.Tx, v data.EntryIssue, pos data.IssuePosit
 	if err != nil {
 		return fmt.Errorf("取正式职责 %w", err)
 	}
-	p := per.EntryTerms{Company: "co1", Store: 4001, Position: "post1", Start: x.day, Employment: "FULL", NoProbation: true, Supervisor: "prior-manager", Seat: "COUNT", PayGroup: "pay2", Amount: "6300"}
+	p := per.EntryTerms{Company: "co1", Store: 4001, Position: "post1", Start: x.day, Employment: "FULL", NoProbation: true, Supervisor: x.supervisor, Seat: "COUNT", PayGroup: "pay2", Amount: "6300"}
 	terms := per.IssueTerms{PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit, NoTrial: true, Capacity: p.Seat}
 	terms.Arrangement = per.EntryArrangement{Company: p.Company, Store: "4001", Position: p.Position, Relation: "FULL_TIME", Start: x.day, Supervisor: p.Supervisor, PayAmount: p.Amount}
 	a, err := pos.Arrange(x.ctx, tx, terms)
@@ -192,5 +217,6 @@ func TestPER0037FormalCycle(t *testing.T) {
 		t.Error("公司工号双核后未形成可受理的号段")
 	}
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
-	x.approve0037(t, d)
+	v, ap := x.approve0037(t, d)
+	x.arrive0037(t, v, ap)
 }

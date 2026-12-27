@@ -333,10 +333,14 @@ func (g *mirrorGroup) validateLines(row *mirrorLoaded) error {
 	if len(row.input.Lines) != len(row.lines) {
 		return flow.ErrConflict
 	}
+	// 主单公司只需在同一账套中核一次，避免每条异公司明细反复扫描全组。
+	if len(row.lines) > 0 && !slices.ContainsFunc(row.lines, func(r *ent.HcmPerImportLine) bool { return r.CompanyKey == row.docket.CompanyKey }) {
+		return flow.ErrConflict
+	}
 	for i, line := range row.lines {
 		passed := row.input.Lines[i]
 		item := g.items[itemKey{line.SourceBookID, line.ItemID}]
-		if passed.Line != line.ID || !lineConsistent(line, row) || !originConsistent(line, passed, item, g.group()) || !lineScope(line.CompanyKey, passed.Areas) {
+		if passed.Line != line.ID || !lineConsistent(line, row, item) || !originConsistent(line, passed, item, g.group()) || !lineScope(line.CompanyKey, passed.Areas) {
 			return flow.ErrConflict
 		}
 	}
@@ -344,10 +348,10 @@ func (g *mirrorGroup) validateLines(row *mirrorLoaded) error {
 }
 
 // lineConsistent 明细的修订、原单、账套、主体、公司、审核引用和状态须与镜像一致。
-func lineConsistent(line *ent.HcmPerImportLine, row *mirrorLoaded) bool {
+func lineConsistent(line *ent.HcmPerImportLine, row *mirrorLoaded, item *ent.HcmPerItem) bool {
 	ref, d, v := row.input.Revision, row.docket, row.review
 	return line.State == "PENDING" && line.CaseID != nil && *line.CaseID == ref.Case && *line.RevisionID == ref.Revision && line.BookID == ref.Book &&
-		line.SubjectKey == d.SubjectKey && line.CompanyKey == d.CompanyKey && line.ReviewID != nil && *line.ReviewID == v.ID
+		line.SubjectKey == d.SubjectKey && (line.CompanyKey == d.CompanyKey || openingCompany(line, item, row)) && line.ReviewID != nil && *line.ReviewID == v.ID
 }
 
 // originConsistent 传入的原件须与本组冻结原件的行号、登记组和摘要一致。

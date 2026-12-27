@@ -8,11 +8,12 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/perlog"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // runPersonnelJob 在领取前建立安全出口，排队时间也计入原两分钟期限。
 func runPersonnelJob(action string, slots chan struct{}, work func(context.Context) error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(viewer.NewSystemViewerContext(context.Background()), 2*time.Minute)
 	defer cancel()
 	// 采集不可用时不领取，任务仍可从原受理回查。
 	ctx, err := perlog.Begin(ctx, action)

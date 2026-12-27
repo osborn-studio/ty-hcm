@@ -24,7 +24,7 @@ func importCall[I proto.Message, O any](ctx context.Context, s *Platform, in I, 
 	if !draftBody(ctx, in) {
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
-	out, err := run(directory.SelfAccess{Store: s.roles, User: a}, ctx, in)
+	out, err := run(directory.SelfAccess{Store: s.roles, User: a, Files: s.directory}, ctx, in)
 	if err == directory.ErrImportLimit {
 		err = errPERBusy
 	}

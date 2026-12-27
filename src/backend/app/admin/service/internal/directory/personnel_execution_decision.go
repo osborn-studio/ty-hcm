@@ -8,6 +8,8 @@ import (
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseries"
+	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -15,10 +17,21 @@ import (
 
 // noArrival 同一命令核实确实没来。既不能用处理方未就绪替代核实，也不能以旧取消覆盖报到和号尽。
 func (t *entryExecution) noArrival(reason string) error {
+	if !per.AbsenceConfirmed("ABSENT", reason) {
+		return ErrConflict
+	}
+	return t.mayRecordAbsence()
+}
+
+// mayRecordAbsence 工作台和确认命令共用到岗事实，确认时另核实际填写的原因。
+func (t *entryExecution) mayRecordAbsence() error {
+	if t.registered.Docket.Stage != "ARRIVAL" {
+		return ErrConflict
+	}
 	if t.registered.Confirmation != nil || t.closing.Waiting != nil || t.current.AttemptNo != 0 || t.current.IssueCode == "PER_CANCEL" {
 		return ErrConflict
 	}
-	if !t.validAbsence(reason) {
+	if !t.validAbsence() {
 		return ErrConflict
 	}
 	// 锁内贯穿当前原单的全部修订检查报到或待查记录。
@@ -34,13 +47,13 @@ func (t *entryExecution) noArrival(reason string) error {
 }
 
 // validAbsence 有效核准仍在等到岗时，本店确认权人凭当次签署作出明确结论。保留旧核准明确撤销的路径。
-func (t *entryExecution) validAbsence(reason string) bool {
+func (t *entryExecution) validAbsence() bool {
 	f := t.facts
 	if !f.Service || f.Arrived || f.Evidence == "" {
 		return false
 	}
 	if t.closing.Cause == "PER_BASIS_INVALID" && f.Permanent {
-		return per.AbsenceConfirmed("ABSENT", reason)
+		return true
 	}
 	if t.local == nil || t.closing.Cause != "PER_DEPENDENCY" || t.entryIssue() != "PER_ARRIVAL" {
 		return false
@@ -50,19 +63,49 @@ func (t *entryExecution) validAbsence(reason string) bool {
 	if state == "PENDING" {
 		state = "ABSENT"
 	}
-	return per.AbsenceConfirmed(state, reason)
+	return state == "ABSENT"
 }
 
-// checkExhaustion 公司号段已经核尽的，须走独立核实终止。
+// checkExhaustion 仅已核尽且本人确需新号时，须走独立核实终止。
 func (t *entryExecution) checkExhaustion() error {
-	exhausted, err := t.Tx.HcmPerSeries.Query().Where(s.TenantID(t.row.TenantID), s.CompanyKey(t.record.CompanyKey), s.State("EXHAUSTED")).Exist(t.ctx)
+	d := t.registered.Docket
+	_, err := t.Tx.HcmPerSeries.Query().Where(s.TenantID(d.TenantID), s.CompanyKey(d.CompanyKey),
+		s.State("EXHAUSTED"), s.VerifiedMax(perstore.StaffLimit)).ForShare().OnlyID(t.ctx)
+	if ent.IsNotFound(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if exhausted {
+	if d.PersonID == nil {
 		return ErrConflict
 	}
-	return nil
+	// 复用发号时的人员根及别名核对，只查公司主号是否存在，不向查验人披露原工作。
+	x := staffSource{approvalTicket: t.approvalTicket, q: &perstore.StaffLookup{}}
+	if err = x.identities(d); err != nil {
+		return err
+	}
+	return x.retainedNumber(d, t.registered.Instruction)
+}
+
+// retainedNumber 本人仍在使用的公司主号须指向同公司永久号主，别号或仅有认领历史均不算。
+func (x *staffSource) retainedNumber(d *ent.HcmPerDocket, v *ent.HcmPerInstruction) error {
+	day := v.EffectiveDay
+	main, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(d.TenantID), u.CompanyKey(d.CompanyKey), u.PersonID(*d.PersonID),
+		u.Role("COMPANY"), u.ReplacedByIsNil(), u.ValidFromLTE(day), u.Or(u.ValidUntilIsNil(), u.ValidUntilGT(day))).ForShare().Only(x.ctx)
+	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
+		return ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	// 永久号主可能仍保留合并前的本人键。
+	ok, err := x.Tx.HcmPerStaffOwner.Query().Where(o.TenantID(d.TenantID), o.CompanyKey(d.CompanyKey),
+		o.ID(main.OwnerID), o.SubjectKeyIn(x.subjects...)).Exist(x.ctx)
+	if err == nil && !ok {
+		return ErrConflict
+	}
+	return err
 }
 
 // recordNoShow 未到决定与不可变事实同事务保存，不伪造实际报到日。

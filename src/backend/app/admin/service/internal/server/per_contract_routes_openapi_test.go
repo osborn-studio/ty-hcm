@@ -10,13 +10,15 @@ import (
 
 // perOpenAPI 保存扫描 OpenAPI 时的状态。
 type perOpenAPI struct {
-	t      *testing.T      // 用于报告结构问题
-	open   bool            // 当前路径块是否属于人员服务
-	want   string          // 下一处引用所属的位置：in、out 或 other
-	block  perOpenAPIBlock // 当前人员路径块
-	rows   []perRouteRow   // 已整理出的契约行
-	marks  int             // 全文以 EnterprisePersonnel_ 开头的操作名行数
-	tagged int             // 全文标签为 EnterprisePersonnel 的行数
+	service string                 // 目标服务，标签、操作名前缀须一致
+	paths   map[string]perRouteRow // 增量服务的唯一路径清单，原服务仍核整个前缀
+	t       *testing.T             // 用于报告结构问题
+	open    bool                   // 当前路径块是否属于人员服务
+	want    string                 // 下一处引用所属的位置：in、out 或 other
+	block   perOpenAPIBlock        // 当前人员路径块
+	rows    []perRouteRow          // 已整理出的契约行
+	marks   int                    // 全文以 EnterprisePersonnel_ 开头的操作名行数
+	tagged  int                    // 全文标签为 EnterprisePersonnel 的行数
 }
 
 // perOpenAPIBlock 是一条人员路径块内已识别的内容。
@@ -30,7 +32,13 @@ type perOpenAPIBlock struct {
 // perRoutesOpenAPI 解析真实生成的 OpenAPI，返回人员前缀下每个路径块对应的契约行。
 func perRoutesOpenAPI(t *testing.T, root string) []perRouteRow {
 	t.Helper()
-	x := perOpenAPI{t: t}
+	return perServiceOpenAPI(t, root, "EnterprisePersonnel", nil)
+}
+
+// perServiceOpenAPI 逐服务复用原有的路径、消息、标签和全文计数检查。
+func perServiceOpenAPI(t *testing.T, root, name string, paths map[string]perRouteRow) []perRouteRow {
+	t.Helper()
+	x := perOpenAPI{t: t, service: name, paths: paths}
 	// 逐行扫描整个文件，人员路径块之外只计数不做比对。
 	for _, line := range perRoutesLines(t, filepath.Join(root, perRoutesOpenAPIFile)) {
 		x.step(line)
@@ -38,7 +46,7 @@ func perRoutesOpenAPI(t *testing.T, root string) []perRouteRow {
 	x.close()
 	// 人员操作名或标签出现在人员前缀之外，说明有入口挂在了别的路径下。
 	if x.marks != len(x.rows) || x.tagged != len(x.rows) {
-		t.Errorf("OpenAPI 中 EnterprisePersonnel 的操作名 %d 处、标签 %d 处，人员前缀下只有 %d 条路径", x.marks, x.tagged, len(x.rows))
+		t.Errorf("OpenAPI 中 %s 的操作名 %d 处、标签 %d 处，对应 %d 条路径", name, x.marks, x.tagged, len(x.rows))
 	}
 	return x.rows
 }
@@ -52,6 +60,9 @@ func (x *perOpenAPI) step(line string) {
 	if path, ok := perOpenAPIPath(line); ok {
 		x.close()
 		x.open, x.block = strings.HasPrefix(path, perRoutesPrefix), perOpenAPIBlock{row: perRouteRow{path: path}}
+		if x.paths != nil {
+			_, x.open = x.paths[path]
+		}
 		return
 	}
 	if x.open {
@@ -62,11 +73,11 @@ func (x *perOpenAPI) step(line string) {
 // count 全文累计人员的操作名与标签，之后与人员前缀下的路径数比对。
 func (x *perOpenAPI) count(text string) {
 	// 操作名以服务名加下划线开头。
-	if strings.HasPrefix(text, "operationId: EnterprisePersonnel_") {
+	if strings.HasPrefix(text, "operationId: "+x.service+"_") {
 		x.marks++
 	}
 	// 标签行形如“- EnterprisePersonnel”。
-	if text == "- EnterprisePersonnel" {
+	if text == "- "+x.service {
 		x.tagged++
 	}
 }
@@ -95,10 +106,10 @@ func (x *perOpenAPI) take(text, line string) {
 func (x *perOpenAPI) field(text string) {
 	switch {
 	// 标签必须指向人员服务，操作名去掉服务前缀后就是 RPC 名。
-	case text == "- EnterprisePersonnel":
+	case text == "- "+x.service:
 		x.block.tag = true
 	case strings.HasPrefix(text, "operationId: "):
-		x.block.row.rpc = strings.TrimPrefix(strings.TrimPrefix(text, "operationId: "), "EnterprisePersonnel_")
+		x.block.row.rpc = strings.TrimPrefix(strings.TrimPrefix(text, "operationId: "), x.service+"_")
 	// 请求体、200 返回与默认错误三处引用依次出现，按位置归位。
 	case text == "requestBody:":
 		x.block.request, x.want = true, "in"
@@ -152,6 +163,6 @@ func (x *perOpenAPI) check() {
 	}
 	// 标签必须指向人员服务。
 	if !x.block.tag {
-		x.t.Errorf("OpenAPI %s %s 未标记为 EnterprisePersonnel", row.method, row.path)
+		x.t.Errorf("OpenAPI %s %s 未标记为 %s", row.method, row.path, x.service)
 	}
 }

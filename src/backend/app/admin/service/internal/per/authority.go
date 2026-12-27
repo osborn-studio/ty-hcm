@@ -62,6 +62,8 @@ func configOrFileSpec(action string) (personnelSpec, bool) {
 // fileSpec 文件预检不能复用入职或原件下载资格。
 func fileSpec(action string) (personnelSpec, bool) {
 	switch action {
+	case "enroll_submit", "enroll_check":
+		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "write", "salary": "read"}}, true
 	case "import":
 		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "write"}}, true
 	case "import_download":

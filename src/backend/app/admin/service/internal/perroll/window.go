@@ -250,3 +250,14 @@ func booksCover(part Window, candidates []Book) bool {
 	// 覆盖位置到达切片止日才算完整覆盖。
 	return cursor >= part.Until
 }
+
+// Outside 仅凭可核实的日期判定确定无关的来源。月首零长行和跨界倒置行留给原有校验拒绝。
+func (w Window) Outside(month Window) bool {
+	if !validDay(w.From) || w.Until != "" && !validDay(w.Until) {
+		return false
+	}
+	if w.From >= month.Until {
+		return w.Until == "" || w.Until >= month.Until
+	}
+	return w.From < month.From && w.Until != "" && w.Until <= month.From
+}

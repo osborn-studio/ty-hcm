@@ -596,6 +596,78 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-opening/preview:
+        post:
+            tags:
+                - PersonnelOpening
+            operationId: PersonnelOpening_PreviewOpening
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OpeningRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OpeningReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-opening/review:
+        post:
+            tags:
+                - PersonnelOpening
+            operationId: PersonnelOpening_ReviewOpening
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OpeningRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OpeningReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-opening/submit:
+        post:
+            tags:
+                - PersonnelOpening
+            operationId: PersonnelOpening_SubmitOpening
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OpeningRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OpeningReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/approvals/change:
         post:
             tags:
@@ -4239,6 +4311,35 @@ components:
                 accessState:
                     type: string
             description: 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+        OpeningReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                snapshot:
+                    type: string
+                groupId:
+                    type: string
+            description: 回执只返回当前状态、组号和版本凭据。
+        OpeningRequest:
+            type: object
+            properties:
+                objectId:
+                    type: string
+                templateKey:
+                    type: string
+                requestId:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+                snapshot:
+                    type: string
+                groupId:
+                    type: string
+                decision:
+                    type: string
+            description: 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
         OrgApplication:
             type: object
             properties:
@@ -5315,6 +5416,7 @@ components:
                     type: string
                 name:
                     type: string
+                    description: 仅在当前行获准读取姓名原文时返回。
                 personNo:
                     type: string
                 staffNo:
@@ -6393,6 +6495,8 @@ tags:
       description: 只有有效的负责人能读取或保存矩阵。
     - name: PersonnelLegacy
       description: 兼容期存量命令只读回查。
+    - name: PersonnelOpening
+      description: 正式启用独立核对，不进入入职审批。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
     - name: PlatformDirectory

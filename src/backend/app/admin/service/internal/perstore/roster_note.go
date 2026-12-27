@@ -45,9 +45,9 @@ func (n RosterNote) Next(row *ent.HcmPerPerson) (value string, changed bool, err
 		return old, false, nil
 	}
 	// 文本长度、占位符、掩码写回和清空确认由同一领域规则校验。
-	value, err = n.Patch.Apply(old, n.Writable)
+	value, err = noteValue(n.Patch, old, n.Writable)
 	if err != nil {
-		return "", false, rosterNoteError(err)
+		return "", false, err
 	}
 	return value, value != old, nil
 }
