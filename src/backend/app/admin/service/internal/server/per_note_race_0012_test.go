@@ -121,8 +121,11 @@ func TestPER0012RebindLost(t *testing.T) {
 			if err := next.Commit(ctx, tx); err != nil {
 				return err
 			}
+			// 只丢失首次备注提交的回执；后续独立授权走正常提交，不被同一钩子拖入未知结果。
+			if commits.Add(1) > 1 {
+				return nil
+			}
 			// 复用已有合成换绑，仅更新绑定代次，保持同一账号、同一自然人。
-			commits.Add(1)
 			rebindExportReader(t, a)
 			return context.DeadlineExceeded
 		})
