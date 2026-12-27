@@ -202,8 +202,13 @@ func (s *Takeover) sameNames(members []nameMember) bool {
 	})
 }
 
-// saveNameSet 新一代按原单证据留存有序清单，已核实无人也留证。
+// saveNameSet 接手升代后按新代留存有序清单，已核实无人也留证。
 func (s *Takeover) saveNameSet(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand) error {
+	return s.saveNameSetAt(ctx, tx, cmd, s.Docket.MatchEpoch+1)
+}
+
+// saveNameSetAt 首次办理提交时仍停在当前代，证据代次由调用方的已升代原单决定。
+func (s *Takeover) saveNameSetAt(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, edition int64) error {
 	d, a := s.Docket, s.Officer
 	raw, err := json.Marshal(s.fresh)
 	if err != nil {
@@ -211,7 +216,7 @@ func (s *Takeover) saveNameSet(ctx context.Context, tx *ent.Tx, cmd *ent.HcmComm
 	}
 	return tx.HcmPerEvidence.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
 		SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).SetCommandID(cmd.ID).
-		SetEventKey("NAME_SET").SetEdition(d.MatchEpoch + 1).SetBasis(raw).SetDigest(s.NameBasis).Exec(ctx)
+		SetEventKey("NAME_SET").SetEdition(edition).SetBasis(raw).SetDigest(s.NameBasis).Exec(ctx)
 }
 
 // emptyNames 出现过核对任务却没有有效行时，依当前代的原单证据区分缺失和已核实无人。
