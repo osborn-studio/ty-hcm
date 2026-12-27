@@ -40,7 +40,7 @@ type RecognitionTarget struct {
 	Principal string           // 被代理人
 }
 
-// recognitionTx 已锁定当前资料并排除已决项的短事务。
+// recognitionTx 已锁定当前资料的短事务。
 type recognitionTx struct {
 	*ent.Tx                      // 使用同一事务
 	RecognitionTarget            // 已获权目标
@@ -58,8 +58,8 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 	}
 	current, err := r.lockedTarget(ctx, tx, RecognitionAccess{j, action})
 	t := &recognitionTx{tx, current, r.Store}
-	// 没有实时授权、照片已被替换、结论已形成任一均不得继续。
-	if err != nil || !current.matches(j) || !t.lockAsset(ctx) || !t.pending(ctx) || !t.permitted(ctx, action) {
+	// 已核项只可经核验命令回读，不再领取、取图或写回。
+	if err != nil || !current.matches(j) || !t.lockAsset(ctx) || !t.permitted(ctx, action) {
 		cleanup.Finish(tx.Rollback)
 		return nil, errSecret
 	}
@@ -135,6 +135,9 @@ func (t *recognitionTx) pending(ctx context.Context) bool {
 func (t *recognitionTx) permitted(ctx context.Context, action string) bool {
 	if action == "REVIEW" {
 		return true
+	}
+	if !t.pending(ctx) {
+		return false
 	}
 	exists, err := t.reading().Exist(ctx)
 	return err == nil && !exists
