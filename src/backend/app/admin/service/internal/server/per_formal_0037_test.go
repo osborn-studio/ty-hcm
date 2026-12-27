@@ -121,6 +121,7 @@ func (x *formal0037) register0037(t *testing.T) *ent.HcmPerDocket {
 	t.Helper()
 	day, err := time.Parse(time.DateOnly, x.day)
 	ensure(t, err)
+	// 待第 9 批双人启用名单接入，既有上级仅用于调试，不能作为空库验收。
 	pos := x.supervisor0037(t, day)
 	v := x.issue0037(t)
 	pos.Subject = v.Registration.Subject
@@ -191,5 +192,6 @@ func TestPER0037FormalCycle(t *testing.T) {
 		t.Error("公司工号双核后未形成可受理的号段")
 	}
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
-	x.approve0037(t, d)
+	v, ap := x.approve0037(t, d)
+	x.arrive0037(t, v, ap)
 }

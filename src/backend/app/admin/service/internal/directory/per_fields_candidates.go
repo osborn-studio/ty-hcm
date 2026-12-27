@@ -143,9 +143,9 @@ func docketStep(row *ent.HcmPerDocket) fieldStep {
 		if json.Unmarshal(row.AllowedFields, &step.writes) != nil || len(step.writes) == 0 {
 			return fieldStep{}
 		}
-	case "PENDING_ARRIVAL":
+	case "ARRIVAL":
 		step.action, step.node, step.flow = "arrival", "arrival", "submit"
-		step.fields, step.writes = []string{"name", "identity.kind", "identity.number", "identity.photo", "store", "position"}, []string{"arrivalDate", "absenceReason"}
+		step.fields, step.writes = per.ArrivalFields(), []string{"arrivalDate", "absenceReason"}
 	case "INIT", "ARRANGE":
 		step.action, step.state, step.writes = "arrange", "FILL", []string{"company", "department", "store", "position", "date", "relation", "salary", "payGroup"}
 	}

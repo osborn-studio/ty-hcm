@@ -126,7 +126,7 @@ func (v ArrivalCase) inScope(a ArrivalGrant) bool {
 
 // CanInspect 只有待到岗的一人可按本店到岗权查看本单查验材料。
 func (v ArrivalCase) CanInspect(a ArrivalGrant) bool {
-	return v.permits(a) && a.Actor.Arrival && v.Approved && v.Saved == nil && v.Execution == "READY" &&
+	return v.permits(a) && a.Actor.Arrival && a.Actor.Original && v.Approved && v.Saved == nil && v.Execution == "READY" &&
 		v.Review.Stage == "ARRIVAL" && v.Change == "NONE"
 }
 
