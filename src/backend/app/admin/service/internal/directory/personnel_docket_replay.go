@@ -13,7 +13,7 @@ import (
 // previousDocket 新旧指派都能回查原送审，自动开稿的退审只适用于已登记单。
 func (t *approvalTicket) previousDocket(q *api.PersonnelApprovalAction) bool {
 	return q.RevisionNo != fmt.Sprint(t.row.RevisionNo) && (q.Action == "SUBMIT" ||
-		t.owners != nil && (q.Action == "RETURN" || q.Action == "WITHDRAW" || q.Action == "EXCEPTION_RETURN"))
+		t.owners != nil && (poolRecovery(q.Action) || q.Action == "RETURN" || q.Action == "WITHDRAW" || q.Action == "EXCEPTION_RETURN"))
 }
 
 // replayDocket 仍核原规则、委托、账号绑定和原审批授权，禁止借退回请求读新稿内容。
@@ -30,7 +30,7 @@ func (t *approvalTicket) replayDocket(q *api.PersonnelApprovalAction) (*api.Pers
 	if err = old.checkDocketReceipt(q); err != nil {
 		return nil, err
 	}
-	if q.Action == "SUBMIT" {
+	if q.Action == "SUBMIT" || poolRecovery(q.Action) {
 		return old.receipt(), nil
 	}
 	return old.successorReceipt(rows[1]), nil
@@ -120,6 +120,9 @@ func (t *approvalTicket) checkDocketReceipt(q *api.PersonnelApprovalAction) erro
 	// 旧送审必须有本次请求版本对应的提交事件。
 	if q.Action == "SUBMIT" {
 		return t.submissionAuthority(q, cmd)
+	}
+	if t.pool != nil && poolRecovery(q.Action) {
+		return t.recoveryAuthority(q, cmd)
 	}
 	return t.priorAuthority(q)
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -130,6 +131,17 @@ func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow
 			return nil, legacyDecision(t.canAct(q.Action))
 		}
 		return t.newApproval(q, req, true)
+	}
+	return t.approvalReceipt(q, old, restricted)
+}
+
+// approvalReceipt 已命中原命令时只复核证据和读权，不再要求原任务可办理。
+func (t *approvalTicket) approvalReceipt(q *api.PersonnelApprovalAction, old *ent.HcmCommand, restricted bool) (*api.PersonnelApprovalReceipt, error) {
+	if t.pool != nil && poolRecovery(q.Action) {
+		if err := t.recoveryAuthority(q, old); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
 	}
 	if restricted && q.Action == "SUBMIT" {
 		if err := t.submissionAuthority(q, old); err != nil {
