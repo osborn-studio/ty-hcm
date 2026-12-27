@@ -76,6 +76,16 @@ func fileSpec(action string) (personnelSpec, bool) {
 	return personnelSpec{}, false
 }
 
+// ConfigConfirmCapability 只投影单个门店的配置核对能力，不推定具体规则的准备人。
+func ConfigConfirmCapability(q policy.Request, g policy.Grant) bool {
+	if q.Action != ConfigConfirm || !independentPerson(q.Actor) || len(q.Objects) != 1 || blankKey(q.Objects[0]) {
+		return false
+	}
+	// 提示和办理要求相同的核对流程、精确节点、待核状态及配置读取用途。
+	spec, ok := personnelCatalog(q.Action)
+	return ok && g.Node == spec.node && g.CoversCapability(catalogRequest(q, spec))
+}
+
 // Allows 用服务端目录覆盖人事动作条件后交统一决策，未知动作、办理人或对象缺失、只有空白时拒绝。
 func Allows(q policy.Request, grants []policy.Grant) bool {
 	spec, known := personnelCatalog(q.Action)

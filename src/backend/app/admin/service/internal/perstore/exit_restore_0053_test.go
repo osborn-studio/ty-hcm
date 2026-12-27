@@ -102,10 +102,17 @@ func checkPending0053(t *testing.T, q exitCorrection, v exitRestoreView, n exitP
 	if s.submitter != q.submitter.actor || s.arrangement.SubmitBindingID != 12 || n.approver != q.approver.actor || n.approvalRef != q.approvalRef {
 		t.Fatal("错误沿用首次离职旧提交或审批身份")
 	}
-	// 新冻结修订已批准，没有二审任务，执行至新截止次日才可确认。
+	checkExecution0053(t, q, v, n)
+}
+
+// checkExecution0053 新冻结修订已批准，没有二审任务，执行至新截止次日才可确认。
+func checkExecution0053(t *testing.T, q exitCorrection, v exitRestoreView, n exitPending) {
+	t.Helper()
+	s := n.source
 	if n.revision.State != "APPROVED" || n.revision.Assignee != (flow.Actor{}) || n.revision.Submitter != s.submitter || n.revision.Frozen.RuleID != q.rule.RuleID || n.revision.Frozen.Digest != v.fresh.effect.InputDigest {
 		t.Fatalf("新修订缺少冻结内容或多出一次审批 %+v", n.revision)
 	}
+	// 截止时间取自新安排，不能沿用上次离职的执行身份。
 	st, err := s.arrangement.At(v.at)
 	if err != nil || n.execution.State != "READY" || n.execution.Identity != s.effect || !n.execution.DueAt.Equal(st.Cutoff) || n.execution.InitiatorKey != "乙" {
 		t.Fatal("新执行没有绑定新截止或本次提交人")

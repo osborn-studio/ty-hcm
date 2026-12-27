@@ -16,19 +16,11 @@ import (
 // matchesDocket 双重核对当前修订关联。接手只能改新稿责任人，不能改写已送审的原始身份。
 func (t *approvalTicket) matchesDocket(d *ent.HcmPerDocket) bool {
 	c, r := t.record, t.row
-	if d == nil || c == nil || r == nil || c.BusinessCode != "PER" || d.ID <= 0 || d.RootCaseID <= 0 || d.Version <= 0 {
+	if d == nil || !docketRevisionMatches(d, c, r) || d.ID <= 0 || d.RootCaseID <= 0 || d.Version <= 0 {
 		return false
 	}
-	if c.ID != r.CaseID || c.CurrentNo != r.RevisionNo || d.RevisionID != r.ID || d.CaseID != c.ID ||
-		d.TenantID != r.TenantID || c.TenantID != r.TenantID || d.BookID != r.BookID || c.BookID != r.BookID {
-		return false
-	}
-	// 门店来自原单，不从申请参数取。未建档时允许登记键，没有正式人员编号。
-	if !docketKind(r.FormKey, d.Kind) || d.CompanyKey != c.CompanyKey || d.OrgID <= 0 || fmt.Sprint(d.OrgID) != t.body.Store ||
-		d.SubjectKey == "" || d.SubjectKey != strings.TrimSpace(d.SubjectKey) || d.OwnerEpoch <= 0 || d.FillEpoch <= 0 || d.MatchEpoch <= 0 {
-		return false
-	}
-	if (d.RootCaseID == c.ID) != (d.ParentRevisionID == nil) {
+	// 只有原单和改动单的前序关系匹配时，才重验经办身份。
+	if !t.matchesDocketScope(d) || (d.RootCaseID == c.ID) != (d.ParentRevisionID == nil) {
 		return false
 	}
 	if d.OwnerEpoch > 1 {
@@ -36,6 +28,12 @@ func (t *approvalTicket) matchesDocket(d *ent.HcmPerDocket) bool {
 		return t.owners != nil && d.ID == t.owners.docket.ID && t.owners.forRevision(r) == t.Value.Owner && t.Value.Owner.BindingID > 0
 	}
 	return r.ApprovalState != "DRAFT" || d.OwnerBindingID == r.OwnerBindingID && d.OwnerMember == r.OwnerMemberID
+}
+
+// matchesDocketScope 取原单公司、门店和各项办理代次，未建档时允许登记键代替正式人员编号。
+func (t *approvalTicket) matchesDocketScope(d *ent.HcmPerDocket) bool {
+	return docketKind(t.row.FormKey, d.Kind) && d.CompanyKey == t.record.CompanyKey && d.OrgID > 0 && fmt.Sprint(d.OrgID) == t.body.Store &&
+		d.SubjectKey != "" && d.SubjectKey == strings.TrimSpace(d.SubjectKey) && d.OwnerEpoch > 0 && d.FillEpoch > 0 && d.MatchEpoch > 0
 }
 
 // docketKind 已登记的异动允许统一 MOVE 类别，仍由原修订区分异动、调动和支援步骤。

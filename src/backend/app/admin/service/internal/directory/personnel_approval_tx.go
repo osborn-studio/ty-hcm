@@ -64,22 +64,28 @@ func (t *approvalTicket) approvalActor(q *api.PersonnelApprovalAction) (string, 
 	if t.pool != nil {
 		return t.poolActor(q, key)
 	}
+	// 旧任务只按原代次和本次实际办理绑定找委托。
 	for _, row := range t.tasks {
 		if row.Generation != q.Generation || valueOf(row.AssigneeBindingID) != t.me.BindingID || row.DelegationID == nil {
 			continue
 		}
-		// 只有仍有效且两端绑定相同的委托能使用原命令域。
-		for _, d := range t.delegates {
-			if t.delegationIDs[orgDigest(d)] == *row.DelegationID && d.Delegate == workActor(t.me) {
-				return fmt.Sprintf("%s:d:%d:p:%d", key, *row.DelegationID, d.Principal.BindingID), nil
-			}
-		}
-		if row.State != "APPROVED" && row.State != "RETURNED" && row.Generation != t.Value.Generation {
-			return "", ErrConflict
-		}
-		return "", ErrForbidden
+		return t.delegatedApprovalActor(key, row)
 	}
 	return key, nil
+}
+
+// delegatedApprovalActor 只有仍有效且两端绑定相同的委托能使用原命令域。
+func (t *approvalTicket) delegatedApprovalActor(key string, row *ent.HcmTask) (string, error) {
+	for _, d := range t.delegates {
+		if t.delegationIDs[orgDigest(d)] == *row.DelegationID && d.Delegate == workActor(t.me) {
+			return fmt.Sprintf("%s:d:%d:p:%d", key, *row.DelegationID, d.Principal.BindingID), nil
+		}
+	}
+	// 非终态任务换代时沿用原冲突分类。
+	if row.State != "APPROVED" && row.State != "RETURNED" && row.Generation != t.Value.Generation {
+		return "", ErrConflict
+	}
+	return "", ErrForbidden
 }
 
 // approvalSubjects 每笔事务首次查键不带上轮结果，同一事务的第二次查键比对锁前完整集合。
