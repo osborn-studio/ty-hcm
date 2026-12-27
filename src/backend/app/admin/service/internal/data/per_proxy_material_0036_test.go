@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
@@ -38,7 +39,7 @@ func (s SecretRepo) proxyUpload36(t *testing.T, ctx context.Context, q *EntryRev
 	t.Helper()
 	tx, err := s.DB.Tx(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback()
+	defer cleanup.Finish(tx.Rollback)
 	d := tx.HcmPerDocket.Query().OnlyX(ctx)
 	edition := s.proxyPhone36(t, ctx, tx, q)
 	use := entryUse(d, q.Command, "identity.photo/ID_BOTH/1")
