@@ -137,3 +137,31 @@ type issueCounts struct {
 	Access int // 本人可填写权限行
 	Docket int // 办理稿
 }
+
+// TestPER0034WrongSupervisor 指定非当日有效上级整笔拒绝，改回唯一上级后成功。
+func TestPER0034WrongSupervisor(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	bad := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	bad["terms"].(object)["supervisor"] = "missing-supervisor"
+	got := x.reader.call(t, issuePath, bad, 409)
+	require.Equal(t, "PER_CONFLICT", got["reason"])
+	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	good["terms"].(object)["supervisor"] = x.supervisor
+	x.reader.call(t, issuePath, good, 200)
+}
+
+// TestPER0034ExemptLabor 劳务免占必须带原因并独立密封，不能只改页面座位字段。
+func TestPER0034ExemptLabor(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	terms := q["terms"].(object)
+	terms["employment"], terms["seat"], terms["exemptReason"] = "LABOR", "EXEMPT", "合成免占原因"
+	terms["supervisor"] = x.supervisor
+	got := x.reader.call(t, issuePath, q, 200)
+	require.Equal(t, "FILL", got["state"])
+	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("OFFER")).CountX(x.ctx))
+}
