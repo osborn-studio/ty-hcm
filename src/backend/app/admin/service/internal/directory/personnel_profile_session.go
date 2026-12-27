@@ -43,6 +43,7 @@ type profileGrantQuery struct {
 	subject string            // 被办理员工自然人键
 	works   []ProfileWork     // 全部受影响工作
 	fields  map[string]string // 字段及用途
+	read    bool              // 只读查询逐项核权
 }
 
 // catalogGrant 将归一化目录配置和实际授权行配对核验。
@@ -307,6 +308,9 @@ func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, q profileGrantQ
 	if q.action == "approve" {
 		return p.approvalAllowed(m, q, work, match)
 	}
+	if q.read {
+		return p.readAllowed(m, q, work, match)
+	}
 	return p.editAllowed(m, q, work, match)
 }
 
@@ -338,6 +342,23 @@ func (p *ProfileSession) editAllowed(m *scopeproof.Colleague, q profileGrantQuer
 	return access.Allows(req, []policy.Grant{grant})
 }
 
+// readAllowed 只读查询按当前目录资料项、字段用途和业务阶段逐项核对。
+func (p *ProfileSession) readAllowed(m *scopeproof.Colleague, q profileGrantQuery, work ProfileWork, match catalogGrant) bool {
+	req := p.policyRequest(m, q, work, match.profile)
+	req.Date = p.BusinessDay()
+	grant := policy.Grant{Tenant: req.Tenant, Book: match.row.BookID, Member: req.Member, From: req.At, Until: match.row.Until, First: match.row.First, Last: match.row.Last,
+		Enabled: true, Menu: req.Menu, Action: q.action, Flow: match.profile.Flow, Node: match.profile.Node, State: match.profile.States, Fields: match.profile.Fields, Ceiling: req.Objects, Objects: req.Objects}
+	// 同一目录许可的所有阶段逐一取交集，不因查询省略当前步骤。
+	access := per.FieldAccess{Subject: q.subject}
+	for _, state := range match.profile.States {
+		req.State = state
+		if access.AllowsRead(req, q.fields, []policy.Grant{grant}) {
+			return true
+		}
+	}
+	return false
+}
+
 // fieldKeys 以稳定顺序返回字段键，供掩码和逐叶写入共用。
 func fieldKeys(fields map[string]string) []string {
 	out := make([]string, 0, len(fields))
@@ -355,6 +376,97 @@ func profileCatalogAction(catalog, action string) bool {
 		mapped = action
 	}
 	return catalog == mapped
+}
+
+// profileReadField 现行资料项与可授予该读取的字段矩阵动作。
+type profileReadField struct {
+	code    string            // 资料项 NAME、PHONE 或 ID
+	fields  map[string]string // 该资料项需要的读取用途
+	actions []string          // 可覆盖该读取的字段矩阵动作
+}
+
+// profileReadSpec 返回三项共用资料的可读动作清单，按职责独立核权。
+func profileReadSpec() []profileReadField {
+	name := map[string]string{"name": "read"}
+	phone := map[string]string{"phone": "read"}
+	id := map[string]string{"identity.kind": "read", "identity.number": "read"}
+	return []profileReadField{
+		{"NAME", name, []string{"requestName", "approve", "handle", "approvalView", "storeView", "selfView", "checkName", "verify"}},
+		{"PHONE", phone, []string{"changePhone", "approve", "handle", "approvalView", "storeView", "arrivalView", "selfView", "verify", "inspect", "arrival"}},
+		{"ID", id, []string{"requestIdentity", "approve", "handle", "approvalView", "selfView", "checkName", "verify", "arrivalView", "inspect", "arrival"}},
+	}
+}
+
+// CurrentReadableFields 用当前会话重算可读资料项，无任何有效授权返回空集合。
+func (p *ProfileSession) CurrentReadableFields(person int64) (map[string]bool, error) {
+	row, err := p.Person(person)
+	if err != nil || row.TenantID != int64(p.x.Actor.TenantID) || row.State != "ACTIVE" {
+		return nil, roles.ErrNotFound
+	}
+	works, err := p.Works(person, p.x.Now)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	if len(works) == 0 {
+		return out, nil
+	}
+	aliases, err := p.Aliases()
+	if err != nil {
+		return nil, err
+	}
+	ids := profileWorkIDList(works)
+	for _, spec := range profileReadSpec() {
+		if p.readableField(row.PersonKey, works, ids, aliases, spec) {
+			out[spec.code] = true
+		}
+	}
+	return out, nil
+}
+
+// profileWorkIDList 保持锁内全部在职工作顺序。
+func profileWorkIDList(works []ProfileWork) []int64 {
+	out := make([]int64, 0, len(works))
+	for _, work := range works {
+		out = append(out, work.Use.Work)
+	}
+	return out
+}
+
+// readableField 对一项资料逐个职责复算完整授权，本地授权和代理来源均需覆盖全部工作。
+func (p *ProfileSession) readableField(subject string, works []ProfileWork, ids []int64, aliases map[string]string, spec profileReadField) bool {
+	for _, action := range spec.actions {
+		grants, err := p.grantsFor(p.x.me, profileGrantQuery{action: action, subject: subject, works: works, fields: spec.fields, read: true})
+		if err != nil {
+			continue
+		}
+		if readableGrant(grants, action, ids, aliases, subject) {
+			return true
+		}
+	}
+	return false
+}
+
+// readableGrant 返回是否有一份当前授予覆盖全部工作并满足回避关系。
+func readableGrant(grants []per.ProfileGrant, action string, ids []int64, aliases map[string]string, subject string) bool {
+	for _, g := range grants {
+		if !g.Covers(action, ids) {
+			continue
+		}
+		// 本人只读动作允许本人，其余职责必须与员工是不同自然人。
+		if isSelfReadAction(action) {
+			return true
+		}
+		if g.Independent(aliases, []string{subject}) {
+			return true
+		}
+	}
+	return false
+}
+
+// isSelfReadAction 只把本人只读动作交给统一字段矩阵核本人关系。
+func isSelfReadAction(action string) bool {
+	return action == "selfView"
 }
 
 // Prior 先复核当前授权，再读取同键原命令。

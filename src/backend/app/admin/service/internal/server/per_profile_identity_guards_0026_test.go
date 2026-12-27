@@ -203,8 +203,9 @@ func (x *formal0037) readCurrent26(t *testing.T, person int64, day string, want 
 
 // TestPER0026FormalCurrent 按业务日返回现行资料版本，同日多版取最新且工资卡不重复查询。
 func TestPER0026FormalCurrent(t *testing.T) {
-	x := startFormalWith0037(t, formalOptions0037{Extend: profileCatalog26})
+	x := startFormalWith0037(t, formalOptions0037{Extend: profilePhoneCatalog26})
 	profileRule26(t, x)
+	perDirect(t, x.fixture, x.maker.User.UserID, "phone_edit")
 	one := x.employ0037(t, formalApplicant0037{})
 	x.employ0037(t, formalApplicant0037{Company: "co2", Existing: one.PersonID})
 	day0 := x.today0037()

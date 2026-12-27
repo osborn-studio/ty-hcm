@@ -376,22 +376,32 @@ func (s *Platform) ReadProfileCurrent(ctx context.Context, in *api.ProfileCurren
 			if err != nil {
 				return err
 			}
-			// 只返回当前有权的脱敏版本定位。
+			// 按当前会话重算字段授权，没有任何有效授权直接拒绝。
+			allowed, err := session.CurrentReadableFields(person)
+			if err != nil {
+				return err
+			}
+			if len(allowed) == 0 {
+				return roles.ErrForbidden
+			}
 			rows, err := data.ReadProfileCurrent(ctx, session.Tx(), data.ProfileCurrentQuery{Tenant: int64(access.User.TenantID), Person: person, From: from, To: to})
 			if err != nil {
 				return err
 			}
-			out.Items = currentItems(rows)
+			out.Items = currentItemsAllowed(rows, allowed)
 			return nil
 		})
 		return out, err
 	})
 }
 
-// currentItems 回执只含版本定位和固定掩码。
-func currentItems(rows []data.ProfileCurrentRow) []*api.ProfileCurrentItem {
+// currentItemsAllowed 回执只含版本定位和固定掩码，并逐项过滤当前授权。
+func currentItemsAllowed(rows []data.ProfileCurrentRow, allowed map[string]bool) []*api.ProfileCurrentItem {
 	out := make([]*api.ProfileCurrentItem, 0, len(rows))
 	for _, row := range rows {
+		if !allowed[row.Field] {
+			continue
+		}
 		out = append(out, &api.ProfileCurrentItem{Field: row.Field, Masked: row.Masked, ProfileId: strconv.FormatInt(row.ProfileID, 10),
 			Edition: row.Edition, RevisionId: formatPointer(row.RevisionID), CommandId: strconv.FormatInt(row.CommandID, 10),
 			ActiveFrom: row.ActiveFrom.Format(time.RFC3339), ActiveUntil: formatTime(row.ActiveUntil)})
