@@ -159,6 +159,15 @@ func (l ImportLayout) columns() []string {
 	return nil
 }
 
+// MatchesTemplate 只接受已实现的表头、用途和校验版本，不能把历史版套在新人表上。
+func (l ImportLayout) MatchesTemplate(kind string, version int64, columns []string) bool {
+	// 现有两个工作表都只定义了第一版校验规则。
+	if version != 1 || !slices.Equal(columns, l.columns()) {
+		return false
+	}
+	return l == HireLayout && kind == "ENTRY" || l == OpeningLayout && kind == "HISTORY"
+}
+
 // Template 仅消费登记服务给出的预发号，不生成号码或绑定人员。
 func (l ImportLayout) Template(registrations []string) ([]byte, error) {
 	cols := l.columns()

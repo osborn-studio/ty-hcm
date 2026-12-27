@@ -4,6 +4,7 @@ package directory
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"maps"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/perfile"
@@ -111,11 +112,31 @@ func (p ImportPreflight) Parse(raw []byte, now time.Time, review ImportReviewer)
 		return CheckedImport{}, roles.ErrInvalid
 	}
 	// 核权由 0012 统一提供，登记与账号由 0023 批量核实。
-	reviews, err := review(rows)
+	copyRows := perfile.CloneRows(rows)
+	reviews, err := review(copyRows)
 	if err != nil {
 		return CheckedImport{}, err
 	}
-	return p.checked(rows, reviews)
+	p.hireGuidance(rows, copyRows)
+	return p.checked(rows, maps.Clone(reviews))
+}
+
+// hireGuidance 核验器只可为无格式问题的新人追加查原单、返聘或核实指引。
+func (p ImportPreflight) hireGuidance(rows, checked []perfile.Row) {
+	// 启用名单没有新人登记，原件格式问题也不能被核验器覆盖。
+	if p.Layout != perfile.HireLayout {
+		return
+	}
+	for i, r := range checked {
+		if rows[i].Line != r.Line || len(rows[i].Issues) != 0 || len(r.Issues) != 1 {
+			continue
+		}
+		// 列和改法由模板固定，核验服务不提供任意文案。
+		switch code := r.Issues[0].Code; code {
+		case "VERIFY", "ORIGINAL", "REHIRE":
+			rows[i].Issues = []perfile.Issue{{Column: 1, Code: code}}
+		}
+	}
 }
 
 // checked 同一行可以有多列问题，提示不允许夹带业务值。

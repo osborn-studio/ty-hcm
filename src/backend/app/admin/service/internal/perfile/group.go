@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/perselect"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -103,6 +104,17 @@ func (r Row) link() perselect.Link {
 
 // Sum 显式清除和空白不产生相同摘要。
 func (r Row) Sum() string { return hashValue([]any{r.Tab, r.Values, r.Clear}) }
+
+// CloneRows 逐行隔离核验服务的工作副本，避免归一输入时改写原件和问题位置。
+func CloneRows(rows []Row) []Row {
+	out := slices.Clone(rows)
+	// 行值和问题清单分别持有可写数据，浅拷贝无法保护原件。
+	for i, r := range rows {
+		out[i].Values = maps.Clone(r.Values)
+		out[i].Issues = slices.Clone(r.Issues)
+	}
+	return out
+}
 
 // hashValue 只编码已限定的字符串、数组及字段映射。
 func hashValue(value any) string {
