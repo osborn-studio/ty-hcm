@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/pkg/entgo/viewer"
+	"maps"
 	"testing"
 	"time"
 )
@@ -217,14 +218,17 @@ func TestPER0017Reblock(t *testing.T) {
 	t.Run("LockReplacement", func(t *testing.T) {
 		a := move0017(t)
 		first := a.lock(t)
-		blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+		request := pendingAction(t, a.officer, entryAction(a.ready, "BLOCK"))
+		blocked := a.officer.call(t, approvalPath+"change", request, 200)
 		old := pendingAction(t, a.officer, endRequest(blocked))
 		a.officer.call(t, approvalPath+"preview", entryAction(blocked, "BLOCK"), 409)
-		// 同一阻碍的真实写入同样拒绝，版本、证据、决定和命令都没有变化。
-		dup := entryAction(blocked, "BLOCK")
+		// 同一阻碍拿不到新签署：沿用首次登记的签署换请求号重发，同样拒绝且没有任何变化。
+		dup := maps.Clone(request)
 		dup["requestId"] = rand.Text()
 		before := a.closureState0017(t)
 		a.officer.call(t, approvalPath+"change", dup, 409)
+		// 同键重试只回读原结果，不会产生第二次登记。
+		a.officer.call(t, approvalPath+"change", request, 200)
 		if after := a.closureState0017(t); after != before {
 			t.Fatalf("重复登记改变了原单，之前 %+v 之后 %+v", before, after)
 		}
@@ -306,16 +310,26 @@ func TestPER0017ExitReblock(t *testing.T) {
 	}
 }
 
+// exitClosingItems 离职的执行和终止沿用异动处置节点，动作名按表单前缀区分。
+func exitClosingItems(items []object) []object {
+	items = addExitItems(closingItems0017(items))
+	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "term": []string{"read"}}
+	profile := object{"node": "execute", "flow": "confirm", "fields": fields, "states": []string{"READY", "CHECKING", "BLOCKED"}}
+	for _, action := range []string{"exit_execute", "exit_terminate"} {
+		items = append(items, object{"id": "per." + action, "resource": "personnel", "action": action, "name": "离职" + action, "objects": items[0]["objects"], "profile": profile})
+	}
+	return items
+}
+
 // exit0017 离职单由真实发起、送审、登记和批准产生，只有处置权由合成账号提供。
 func exit0017(t *testing.T) *closing0017 {
 	t.Helper()
-	a := setupTermCatalog(t, func(items []object) []object { return addExitItems(closingItems0017(items)) })
-	officer := a.approvalAgent(t, "term_cancel_confirm", "term_execute", "term_terminate")
+	a := setupTermCatalog(t, exitClosingItems)
+	officer := a.approvalAgent(t, "exit_execute", "exit_terminate")
 	reasonVault0016(t, officer)
 	reasonVault0016(t, a.checker)
 	perDirect(t, a.fixture, a.userID, "exit")
 	perDirect(t, a.fixture, a.account, "exit_approve")
-	perDirect(t, a.fixture, a.account, "term_cancel")
 	a.allowPeriod(t, "", "")
 	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	row := a.reader.call(t, exitPath+"create", a.exitSource(t, exitList()), 200)
