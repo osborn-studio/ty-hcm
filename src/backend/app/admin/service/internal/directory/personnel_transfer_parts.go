@@ -85,8 +85,8 @@ func (x *transferChange) validOccupation(p *transferPart) bool {
 	if p.Post.SeatExempt {
 		return x.proof.Target != nil && x.job.RelationKind == "LABOR" && len(p.Seats) == 0 && perstore.ExemptBasis(p.Post, p.Basis)
 	}
-	// 已安排在交接日或以后的新片须先处理，不能把席位留在任职期外。
-	return p.Post.ExemptRef == nil && coveredOriginal(p.Post, p.Seats) && p.Seats[len(p.Seats)-1].ValidFrom.Before(x.q.Day)
+	// 同一任职按额度版本预先切片，交接日可以落在任意一片。
+	return p.Post.ExemptRef == nil && coveredOriginal(p.Post, p.Seats)
 }
 
 // checkExemptions 只在有免占时追加受控原因的摘要。

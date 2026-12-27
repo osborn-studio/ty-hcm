@@ -3,6 +3,8 @@ package directory
 
 import (
 	"fmt"
+
+	"entgo.io/ent/dialect/sql"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
@@ -96,17 +98,17 @@ func (x *transferChange) releaseOriginal(log *changeBatch) error {
 	return x.releaseRows(log, x.original)
 }
 
-// releaseRows 只缩短跨越交接日的实占，其他片保留历史边界并标记释放。
+// releaseRows 只处理交接日及以后的占用，已结束片保留原期间和版本。
 func (x *transferChange) releaseRows(log *changeBatch, rows []*ent.HcmPerSeat) error {
-	var keep, cut []*ent.HcmPerSeat
+	var future, cut []*ent.HcmPerSeat
 	for _, r := range rows {
-		if r.ValidFrom.Before(x.q.Day) && (r.ValidUntil == nil || r.ValidUntil.After(x.q.Day)) {
+		if !r.ValidFrom.Before(x.q.Day) {
+			future = append(future, r)
+		} else if r.ValidUntil == nil || r.ValidUntil.After(x.q.Day) {
 			cut = append(cut, r)
-		} else {
-			keep = append(keep, r)
 		}
 	}
-	if err := x.closeSeats(log, keep, false); err != nil {
+	if err := x.closeSeats(log, future, false); err != nil {
 		return err
 	}
 	return x.closeSeats(log, cut, true)
@@ -123,17 +125,26 @@ func (x *transferChange) closeSeats(log *changeBatch, rows []*ent.HcmPerSeat, cu
 		keys = append(keys, hcmperseat.And(hcmperseat.ID(old.ID), hcmperseat.SegmentID(*old.SegmentID), hcmperseat.Version(old.Version), end))
 		log.closeRow("SEAT", old.ID, old.Version)
 	}
+	// 任一片版本或终点变化都应撤回整笔交接。
 	u := x.Tx.HcmPerSeat.Update().Where(hcmperseat.TenantID(x.q.Tenant), hcmperseat.Or(keys...),
 		hcmperseat.State("USED"), hcmperseat.SupersededByIsNil()).SetState("RELEASED").AddVersion(1).SetUpdatedAt(x.Now).SetReleasedAt(x.Now).SetReleaseRef(x.revisionRef())
-	// 不得延长已自然截止的记录。
-	if cut {
-		u.SetValidUntil(x.q.Day)
-	}
+	x.seatCutoff(u, cut)
 	n, err := u.Save(x.ctx)
 	if err == nil && n != len(keys) {
 		return ErrConflict
 	}
 	return err
+}
+
+// seatCutoff 跨日片止于交接日，尚未启用的整片止于各自起日，保留核准记录。
+func (x *transferChange) seatCutoff(u *ent.HcmPerSeatUpdate, cut bool) {
+	if cut {
+		u.SetValidUntil(x.q.Day)
+		return
+	}
+	u.Modify(func(q *sql.UpdateBuilder) {
+		q.Set(hcmperseat.FieldValidUntil, sql.Expr(hcmperseat.FieldValidFrom))
+	})
 }
 
 // closeBasis 只关闭已核对的原段，逐行记录变化但批量落库。
