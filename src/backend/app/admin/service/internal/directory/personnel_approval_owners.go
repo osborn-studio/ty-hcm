@@ -2,6 +2,10 @@
 package directory
 
 import (
+	"maps"
+	"slices"
+
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
@@ -9,8 +13,6 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
-	"maps"
-	"slices"
 )
 
 // caseOwners 旧协议无办理记录时仍沿用原绑定。
@@ -189,8 +191,12 @@ func (t *approvalTicket) submitDocket() error {
 // namesReady 核对当前代次每个候选，缺结论或结论未决均停止。
 func (t *approvalTicket) namesReady() error {
 	row := t.owners.docket
-	op := perstore.Takeover{Docket: row, Aliases: t.aliases}
+	op := perstore.Takeover{Docket: row, Aliases: t.aliases, At: t.Now, InProgress: data.FirstDockets}
 	if err := op.ReadNames(t.ctx, t.Tx); err != nil {
+		return err
+	}
+	// 首稿送审再按最新全集比对冻结摘要，新增同名或资料变化一律退回。
+	if err := t.compareEntryNames(&op); err != nil {
 		return err
 	}
 	// 首稿与换版接手都需复验候选全集，包括先前已核实无人。
@@ -208,17 +214,109 @@ func (t *approvalTicket) namesReady() error {
 	return nil
 }
 
+// compareEntryNames 送审只读比对，不用最新全集覆盖已冻结证据。
+func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
+	if t.row.FormKey != "entry" {
+		return nil
+	}
+	// 先算最新全集，未接资料仓储时不做本项判断。
+	m, ok, err := t.entryMatch(op)
+	if err != nil || !ok {
+		return err
+	}
+	frozen, err := op.FrozenNames(t.ctx, t.Tx)
+	if err != nil {
+		return err
+	}
+	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: frozen.Source, Version: frozen.Version}
+	return op.ConfirmNames(t.ctx, t.Tx, h, frozen)
+}
+
+// entryMatch 按最新密封资料重建当前代同组结论，不读明文也不写证据。
+func (t *approvalTicket) entryMatch(op *perstore.Takeover) (data.EntryNameMatch, bool, error) {
+	store := t.nameStore()
+	if store.Keys == nil {
+		return data.EntryNameMatch{}, false, nil
+	}
+	// 只读本人已核的密封资料，复算受控匹配标记。
+	q, err := store.EntryIdentifier(t.ctx, t.Tx, op.Docket)
+	if err != nil {
+		return data.EntryNameMatch{}, true, ErrConflict
+	}
+	m, err := data.EntryMatches(t.ctx, t.Tx, q)
+	if err != nil || m.State == "CONFLICT" {
+		return data.EntryNameMatch{}, true, ErrConflict
+	}
+	return m, true, nil
+}
+
 // checkHandlerScope 审批人和查验人的权限不能替代本代接手人。
 func (t *approvalTicket) checkHandlerScope(op *perstore.Takeover) error {
 	if t.row.FormKey != "entry" || op.Docket.OwnerEpoch <= 1 {
 		return nil
 	}
 	handler, ok := t.currentHandler()
-	if !ok {
+	if ok {
+		if _, err := t.nameScope(op, handler); err == nil {
+			return nil
+		}
+	}
+	return t.arrivalHandlerScope(op)
+}
+
+// arrivalHandlerScope 仅已批准的停用或离职接手人无须再次接手，最新候选变化仍须补核。
+func (t *approvalTicket) arrivalHandlerScope(op *perstore.Takeover) error {
+	if t.Value.State != "APPROVED" {
 		return ErrForbidden
 	}
-	_, err := t.nameScope(op, handler)
-	return err
+	cause, err := t.arrivalHandlerCause()
+	if err != nil {
+		return err
+	}
+	if cause != "DISABLED" && cause != "LEFT" {
+		return ErrForbidden
+	}
+	// 最新直接候选必须与原同名组完全一致。
+	rows, err := t.latestNames(op)
+	if err != nil {
+		return err
+	}
+	if !sameNameGroup(rows, op.Names) {
+		return ErrConflict
+	}
+	return nil
+}
+
+// arrivalHandlerCause 只按当前绑定识别已经确认的停用或离职事由。
+func (t *approvalTicket) arrivalHandlerCause() (string, error) {
+	b, err := t.Tx.HcmPersonBinding.Get(t.ctx, t.Value.Owner.BindingID)
+	if err != nil {
+		return "", err
+	}
+	return t.handlerCause(t.Value.Owner, b)
+}
+
+// sameNameGroup 只接受最新直接候选与既有核对组逐项一致。
+func sameNameGroup(rows []*ent.HcmPerPerson, reviews []*ent.HcmPerReview) bool {
+	if len(rows) != len(reviews) {
+		return false
+	}
+	ids := map[int64]bool{}
+	// 直接候选中的空行、非法编号和重复编号均不允许。
+	for _, row := range rows {
+		if row == nil || row.ID <= 0 || ids[row.ID] {
+			return false
+		}
+		ids[row.ID] = true
+	}
+	// 既有核对组必须恰好覆盖上述候选集合。
+	for _, row := range reviews {
+		if row == nil || row.CandidateID == nil || !ids[*row.CandidateID] {
+			return false
+		}
+		delete(ids, *row.CandidateID)
+	}
+	return len(ids) == 0
 }
 
 // currentHandler 按当前办理代和历史绑定还原经办。已批准后的交接不影响 t.Value.Owner。

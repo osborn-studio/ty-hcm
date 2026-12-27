@@ -138,5 +138,13 @@ func (w SelfWrite) persist(ctx context.Context, tx *ent.Tx, raw []byte) error {
 	if err == nil && n != 1 {
 		return roles.ErrConflict
 	}
-	return err
+	return w.committed(ctx, tx, err)
+}
+
+// committed 本人提交时按已核姓名证件查重并留当前代证据，送审不补写。
+func (w SelfWrite) committed(ctx context.Context, tx *ent.Tx, err error) error {
+	if err != nil || !w.Submit {
+		return err
+	}
+	return w.settleEntryNames(ctx, tx)
 }

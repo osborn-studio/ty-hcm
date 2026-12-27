@@ -59,7 +59,7 @@ func (v *intake0035) save0037(t *testing.T, s identity.EntryScope, a formalAppli
 		return v.reuse0037(t, s)
 	}
 	d := v.d
-	w := data.SelfWrite{Session: s, Target: data.FormTarget{Case: s.Case, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}}
+	w := data.SelfWrite{Session: s, Target: data.FormTarget{Case: s.Case, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}, Store: v.store}
 	m := data.EntryMaterials{Store: v.store, Write: w, Command: v.command(t, "PER_SELF_SAVE").ID}
 	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error { return m.Save(ctx, tx, a.details0037()) }).Err
 	ensure(t, err)
@@ -106,6 +106,7 @@ func (v *intake0035) uploadParts0037(t *testing.T, u data.UploadRepo, p data.Upl
 func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
 	t.Helper()
 	ctx, w, d := v.ctx, m.Write, v.d
+	w.Store = m.Store
 	cmd := v.command(t, "PER_ENTRY_SUBMIT")
 	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error {
 		if _, err := roles.LockPersonnel(ctx, tx, m.Store.Session, roles.AccountOperation{}); err != nil {
@@ -114,6 +115,7 @@ func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
 		return v.declare0037(tx, w, cmd.ID)
 	}).Err
 	ensure(t, err)
+	// 提交后回读原单，声明必须已把阶段切到核验。
 	v.d = v.db.Client.HcmPerDocket.GetX(ctx, d.ID)
 	if v.d.Stage != "VERIFY" {
 		t.Fatal("声明后尚未进入核验")
@@ -123,7 +125,7 @@ func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
 // declare0037 写入本次勾选的真人、修订和声明依据，不能拿他人声明充数。
 func (v *intake0035) declare0037(tx *ent.Tx, w data.SelfWrite, cmd int64) error {
 	ctx, d := v.ctx, v.d
-	w.At, w.Submit, w.Digest = time.Now().UTC(), true, d.BasisDigest
+	w.At, w.Submit, w.Digest, w.Command = time.Now().UTC(), true, d.BasisDigest, cmd
 	proof, err := tx.HcmPerEvidence.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCommandID(cmd).
 		SetMemberID(int64(w.Session.Member)).SetBindingID(w.Session.Binding).SetActorKey(d.SubjectKey).SetEventKey("ENTRY_TRUTH").SetEdition(d.Version).
 		SetBasis([]byte(`{"truth":true}`)).SetDigest(d.BasisDigest).Save(ctx)

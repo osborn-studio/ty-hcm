@@ -75,6 +75,8 @@ type SelfWrite struct {
 	Confirm map[string]int64    // 逐项重认的只读版本
 	Submit  bool                // 本次是否提交
 	Truth   int64               // 提交时新建的真实性证据
+	Command int64               // 本次提交命令
+	Store   SecretRepo          // 提交查重的受控读取
 }
 
 // formTarget 版本和填写代都从当前办理稿取得。
