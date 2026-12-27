@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -17,7 +18,7 @@ func CurrentDeskProgress(ctx context.Context, w Workflow, id int64) (per.DeskPro
 		return per.DeskProgress{}, roles.ErrInvalid
 	}
 	var out per.DeskProgress
-	err := w.run(ctx, false, false, func(x *workSession) error {
+	err := w.runPERAction(ctx, id, false, func(x *workSession) error {
 		var e error
 		out, e = x.visibleProgress(w, id)
 		return e
@@ -44,7 +45,24 @@ func (x *workSession) visibleProgress(w Workflow, id int64) (per.DeskProgress, e
 		return per.DeskProgress{}, roles.ErrNotFound
 	}
 	w.legacyActions(t, item)
+	t.previewDeskSubmit(w, item)
 	return t.storedProgress(item)
+}
+
+// previewDeskSubmit 旧审批列表只列已送审任务，登记单的送审按钮另以同一锁内的只读预览为准。
+func (t *approvalTicket) previewDeskSubmit(w Workflow, item *api.WorkItem) {
+	if !item.Mine || item.State != "DRAFT" || !deskCurrent(t, item) || w.restrictLegacy(t, "SUBMIT") {
+		return
+	}
+	d := t.owners.docket
+	if d.Kind != "ENTRY" || d.Stage != "VERIFY" {
+		return
+	}
+	// 复用原入口的经办、同名、资料、预留和候选核对，不签发凭据也不保存命令。
+	q := &api.PersonnelApprovalAction{Action: "SUBMIT", CaseId: fmt.Sprint(item.CaseId), RevisionNo: fmt.Sprint(item.Revision), ExpectedVersion: fmt.Sprint(item.Version), Generation: item.Generation}
+	if _, err := t.respond(q, false); err == nil {
+		item.Actions = append(item.Actions, "SUBMIT")
+	}
 }
 
 // storedProgress 仅在已授权的单据详情内读取报到事实，列表不逐单查库。
