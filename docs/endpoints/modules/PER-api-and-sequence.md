@@ -218,6 +218,25 @@
 - 权限沿用配置的本店到岗资格和原单范围，未取得该资格返回 403 和 `PER_FORBIDDEN`，不因是否经办人不同而额外限制。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
 - 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
 
+### 756044 交接事项办理、更正与人工核对（0038/0039/0051，未正式验收）
+
+[交接事项消息](../../../src/backend/api/protos/hcm/service/v1/personnel_followup.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_followup.proto) 独立声明 PersonnelFollowup。六条 POST 均只接受 JSON 正文，`caseId`、`followupId`、`expectedEdition`、`expectedVersion` 等一律使用十进制字符串，缺失或非规范写法返回 400。
+
+| 路径 | 用途 | 回执 |
+| --- | --- | --- |
+| `/admin/v1/enterprise-personnel-followup/detail` | 回读原单全部事项版本、投递状态与说明 | `items[]`（版本、期间、状态、责任人、受控依据、前件、投递状态）、`notes[]` |
+| `/admin/v1/enterprise-personnel-followup/close` | 责任人办结本人无下游的人工事项 | `followupId`、`edition`、`version`、`status=CLOSED`、`proofRef` 等 |
+| `/admin/v1/enterprise-personnel-followup/correct` | 对已完成事项追加下一版 | 新版本 `followupId`、`edition`、`status`、`priorId`、`correctionKey` |
+| `/admin/v1/enterprise-personnel-followup/note` | 追加纯说明证据 | 原事项回执，版本和结论不变 |
+| `/admin/v1/enterprise-personnel-followup/manual` | 无外部系统时把投递意图转人工核对 | `deliveryId`、`state=MANUAL`、`version`、`attempt`、`action` |
+| `/admin/v1/enterprise-personnel-followup/result` | 登记人工核对结果 | 本地 `state`（MANUAL 或 SUCCESS）、`action`、`deliveryId` |
+
+- 查看复用既有 `handle`/`storeView`/`approvalView` 动作的 `handover` 读取，办理复用 `handle` 的 `handover` 写入；所有写入口只允许事项责任人本人。页面版本不符返回 409 和 `PER_CONFLICT`，同请求号重放只回原回执，同更正凭据异内容被拒。
+- 已完成事项不能改回：再次办结返回 409，只能追加更正，原行除 `superseded_at` 外保持只读。同日连续更正各自指向最新前件；并发提交同一前件只成一笔。追加说明不升版本、不生成投递。
+- 未接外部系统时没有对外发送：`manual` 只把无在途租约的投递意图改为人工核对；`result` 对 `UNRESOLVED`/`NOT_RECEIVED` 只追加 `MANUAL_CHECK` 证据，对终态回执要求已有真实尝试和受控回执键引用，才按既有确认、交接和结清规则回写。真实 `ClaimDelivery`/`ApplyDeliveryReceipt` 仍只供后台任务使用，HTTP 入口不借用后台身份。
+- 见 `TestPER0038FollowupEntries`、`TestPER0038FollowupRace`、`TestPER0039FollowupManual`、`TestPER0039FollowupManualResult`、`TestPER0043FollowupTerminateRace` 和 `TestPER0043FollowupReissueRace`。
+- 未验外部能力：无真实对方系统，未启用外发；`correctDay`/`reviewDay` 无生产调用，归薪酬模块（B4）后续重签入口，本轮不接来源。
+
 ### 后续接口与页面
 
 目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期由 0041 接入。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。
