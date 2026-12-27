@@ -94,7 +94,7 @@ func (p HirePreview) byKey() map[string]hireLine {
 
 // confirm 事务返回成功后才发布受理凭据。失联或结果不明时绝不盲目重试。
 func (v hireLine) confirm(ctx context.Context, port HirePort, b directory.ImportPreflight, g directory.ImportChoice) HireResult {
-	if g.State != "SELECTED" || v.notice.State != "" || !v.bound() {
+	if g.State != "SELECTED" || v.notice.State != "" || !v.bound() || !v.original(g.Unit) {
 		return HireResult{Key: g.Key, State: "FAILED"}
 	}
 	k := HireKey{Basis: b, Group: g.Unit, Person: v.person, Match: v.match}
@@ -112,6 +112,17 @@ func (v hireLine) confirm(ctx context.Context, port HirePort, b directory.Import
 		return HireResult{Key: g.Key, State: "VERIFY"}
 	}
 	return result
+}
+
+// original 发单前重新按已选登记和原工作簿校验，不能用同一登记的其他安排替换。
+func (v hireLine) original(g perstore.ImportGroup) bool {
+	// 新人每组只有一个实际账套和一条原始业务行。
+	if !g.Hire || len(g.Lines) != 1 || g.Lines[0].Row != v.row.Line || g.Book != v.person.Book {
+		return false
+	}
+	// 以本次预检时的公司、登记、本人和原行复算，跨批换序仍按实际新行核验。
+	original := perfile.ImportOriginal{Digest: v.row.Sum(), Identity: v.person}
+	return g.Key == v.person.Origin(g.Tenant) && perfile.ImportDigest(g.Key, []perfile.ImportOriginal{original}) == g.Digest
 }
 
 // apply 取得登记锁后才读取当前命令，避免把预检结论当成最终事实。
