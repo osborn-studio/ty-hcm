@@ -30,6 +30,9 @@ func (t *approvalTicket) approvedInstruction() string {
 
 // registeredOperator 真实执行另验操作权，已办同键只回读原许可范围。
 func (t *entryExecution) registeredOperator(action string) bool {
+	if t.formerHandler(workActor(t.me)) {
+		return false
+	}
 	state := t.registeredState(action)
 	switch action {
 	case "CANCEL":
@@ -38,6 +41,7 @@ func (t *entryExecution) registeredOperator(action string) bool {
 		return t.permit(t.me, "cancel_confirm", "execute", state)
 	case "TERMINATE":
 		return t.permit(t.me, "terminate", "execute", state)
+	// 本次提交人确认生效时另核专项授权。
 	case "DISPATCH":
 		return t.dispatchPermit(state)
 	case "CHECK", "RESTORE", "BLOCK", "NO_SHOW":
@@ -46,16 +50,22 @@ func (t *entryExecution) registeredOperator(action string) bool {
 	return false
 }
 
+// formerHandler 交出的异动不能凭独立许可再次办理，换绑及归并别名仍按历任自然人核实。
+func (t *entryExecution) formerHandler(a flow.Actor) bool {
+	if kind := t.business(); kind != "MOVE" && kind != "TRANSFER" || !t.owners.excluded(a.PersonKey, t.aliases) {
+		return false
+	}
+	current, ok := t.currentHandler()
+	return !ok || a != current || a != t.Value.Owner
+}
+
 // dispatchPermit 异动由现经办确认生效时回避员工本人，仍须有执行权和两侧门店范围。
 func (t *entryExecution) dispatchPermit(state string) bool {
 	business := t.business()
 	if (business != "MOVE" && business != "TRANSFER") || t.me == nil || !t.owners.excluded(t.me.Person, t.aliases) {
 		return t.permit(t.me, "execute", "execute", state)
 	}
-	// 历任经办只允许本次重送的成员和绑定，旧经办不能另凭执行许可办理。
-	if !t.currentOwner() || workActor(t.me) != t.Value.Owner {
-		return false
-	}
+	// 现经办已核对本次重送绑定，专项许可还要核两侧。
 	q := t.approvalRequest(t.me, "execute", "execute", state)
 	q.Actor, q.Maker = t.partyRoot(t.me.Person), t.partyRoot(t.owners.docket.SubjectKey)
 	return t.storePermit(t.me, q, t.body.Store) && t.assignmentPermit(t.me, q)
