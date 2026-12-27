@@ -67,4 +67,11 @@
 - `go test -race -run '^(TestPER0040|TestPER0042)' ./app/admin/service/internal/server/`：9 项全部通过，209.11s，无数据竞态。
 - `go build -mod=readonly ./...` 7.46s、`go vet -mod=readonly ./...` 3.07s、`golangci-lint run`（data、directory、service、server、perlog）9.54s 均 0；`harness-check` 0。
 - 既有失败（在本线基线和最新 `origin/codex/per-756044-b45` 均同样失败，不是本线改动引起）：`TestPER0037DifferentApplicants`、`TestPER0037FreezeApproval`、`TestPER0037LaborExemption`、`TestPER0036ForeignCard`。`TestPER0029FormalOverlap` 则因本线基线早于 b45 `9dd8b758`，缺少必要测试 helper。
-- 未做：全量测试与整批验收未跑；真实写入保持关闭；0041 改期入口及必须依赖改期的场景留 b41；0042/0043 中跨终止与重开的并发用例未在本线新增。
+- 未做：全量测试与整批验收未跑；真实写入保持关闭；0041 改期入口及必须依赖改期的场景留 b41。跨终止与重开的并发用例已于第 7 批补齐，见下。
+
+## 第 7 批报到与终止、重开并发（2026-12-27）
+
+- 新增正式并发用例 `TestPER0042ArrivalTerminateRace`、`TestPER0042ArrivalReopenRace`，只改测试文件，不改接口、表结构或保护。
+- 报到与一人未到终止并发送审：只成一笔，另一笔回 409 `PER_CONFLICT`；报到胜出保留原席位、号额和入口，终止请求不留决定或释放；终止胜出只留未到事实，失败报到不留到岗、跟进或命令，并原子退席、退号、取消入口。
+- 报到与唯一重开并发：仅重开成功，迟到报到回 409 `PER_CONFLICT`；失败报到不留到岗、跟进或命令，旧单保持释放、退号和取消入口，新单未送审前不预占席位或工号，只建立独立本人入口。
+- 验证（隔离库 55515）：`TZ=UTC` 与 `TZ=Asia/Shanghai` 下新增两项各 2 项通过；UTC `-race` 两项通过且无数据竞态；`go build -mod=readonly ./...`、`go vet -mod=readonly ./...`、`golangci-lint run ./app/admin/service/internal/server/...` 均退出 0；新增测试方法检查 0。
