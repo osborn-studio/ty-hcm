@@ -145,3 +145,27 @@ func (a *approvalEnv) returned0037(t *testing.T, old, d *ent.HcmPerDocket) {
 		t.Fatal("原号额或编制未归还")
 	}
 }
+
+// TestPER0037ExceptionReturn 有资格时不能暂停。无人时先保留号额与两片预留，核清后才退回。
+func TestPER0037ExceptionReturn(t *testing.T) {
+	a, draft, _ := entry0037(t, true)
+	agent := a.approvalAgent(t, "recover", "exception_return")
+	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	agent.call(t, approvalPath+"preview", approvalAction(sent, "SUSPEND"), 403)
+	originalUse0015(t, false)
+	blocked := approvalConfirm(t, agent, approvalAction(sent, "SUSPEND"))
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	old := db.HcmPerDocket.Query().OnlyX(ctx)
+	if db.HcmTask.Query().OnlyX(ctx).State != "BLOCKED" || db.HcmPerNumberHold.Query().OnlyX(ctx).State != "RESERVED" ||
+		db.HcmPerSeat.Query().Where(s.State("HELD")).CountX(ctx) != 2 {
+		t.Fatal("无人核看时未受阻或提前释放预留")
+	}
+	// 例外退回仍须按原修订核查并只生成一个待补新稿。
+	q := approvalAction(blocked, "EXCEPTION_RETURN")
+	q["reason"] = "重查仍无人可核，退回本次入职"
+	approvalConfirm(t, agent, q)
+	a.returned0037(t, old, db.HcmPerDocket.GetX(ctx, old.ID))
+	if db.HcmExecution.Query().ExistX(ctx) || db.HcmRevision.Query().CountX(ctx) != 2 {
+		t.Fatal("例外退回后多出执行或修订")
+	}
+}
