@@ -109,6 +109,7 @@ func (q fieldTarget) related(tenant uint32) func(context.Context, *ent.Tx) ([]ui
 			return nil, err
 		}
 		if q.admin || !pending {
+			// 配置管理员或没有在途单据时，只需核对本次指定的成员。
 			ids, err := q.nominees(ctx, tx, tenant)
 			if err != nil {
 				return nil, err

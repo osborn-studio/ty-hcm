@@ -19,6 +19,7 @@ type Takeover struct {
 	Owner      flow.Actor          // 原经办的历史绑定。
 	Next       flow.Actor          // 被重新核权的现经办。
 	Cause      string              // 由当前身份和权限推导的原因。
+	ReasonID   int64               // 同命令的密封处置说明。
 	Aliases    map[string]string   // 整个企业的已核准别名。
 	At         time.Time           // 当前事务时刻。
 	Basis      string              // 原人、进度、依据和指派说明的摘要。
@@ -104,7 +105,7 @@ func (s *Takeover) updateOwner(ctx context.Context, tx *ent.Tx, cmd *ent.HcmComm
 func (s *Takeover) involvement(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand) error {
 	row := s.Docket
 	return tx.HcmPerInvolvement.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetCaseID(row.CaseID).
-		SetRootCaseID(row.RootCaseID).SetRevisionID(row.RevisionID).SetRoleCode("TAKEOVER").SetCommandID(cmd.ID).
+		SetRootCaseID(row.RootCaseID).SetRevisionID(row.RevisionID).SetRoleCode("TAKEOVER").SetCommandID(cmd.ID).SetReasonRef(s.ReasonID).
 		SetMemberID(int64(s.Officer.MemberID)).SetBindingID(s.Officer.BindingID).SetActorKey(s.Officer.PersonKey).
 		SetRoleMemberID(int64(s.Next.MemberID)).SetRoleBindingID(s.Next.BindingID).SetRolePersonKey(s.Next.PersonKey).
 		SetOwnerEpoch(s.delta.next.ownerEpoch).SetBasisDigest(s.Basis).Exec(ctx)

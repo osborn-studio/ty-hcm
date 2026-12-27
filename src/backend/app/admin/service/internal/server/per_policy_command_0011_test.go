@@ -20,7 +20,11 @@ import (
 // policyCatalog11 分别登记准备和核对。沿用已核准的真实组织目录及独立动作授权。
 func policyCatalog11(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
-	items = approvalItems(items)
+	return policyActions11(approvalItems(items))
+}
+
+// policyActions11 在各表单自己的经办和审批范围上附加独立配置资格。
+func policyActions11(items []object) []object {
 	for _, act := range []string{per.ConfigLoad, per.ConfigConfirm} {
 		p := object{"states": []string{"STATELESS"}, "fields": object{"config": []string{"write"}}}
 		if act == per.ConfigConfirm {
@@ -109,6 +113,115 @@ func revokePolicy11(t *testing.T, a *approvalEnv, grant object) {
 	rev := directRequest(t, a.fixture, a.account, "REVOKE")
 	rev["recordId"], rev["recordVersion"] = grant["id"], grant["version"]
 	directCommit(t, a.fixture, rev)
+}
+
+// policyDecision11 由独立核对人决定当前待核件，前版只按真实原号引用。
+func policyDecision11(t *testing.T, a *approvalEnv, id, previous int64) directory.PolicyCommand {
+	t.Helper()
+	v := a.db.Client.HcmPerPolicy.GetX(viewer.NewSystemViewerContext(t.Context()), id)
+	return directory.PolicyCommand{Request: rand.Text(), Decision: &perstore.PolicyDecision{ID: id, Kind: v.Kind, Key: v.PolicyKey,
+		Revision: v.RevisionNo, Version: v.Version, Digest: v.Digest, Previous: previous}}
+}
+
+// policyActors11 让准备与核对分别使用独立会话和真实门店授权。
+func policyActors11(t *testing.T) (*approvalEnv, directory.SelfAccess, directory.SelfAccess) {
+	t.Helper()
+	f := personnelFixture(t, policyCatalog11)
+	a := approvalChecker(t, entryAt(t, f, "4001", per.ConfigLoad))
+	perDirect(t, f, a.account, per.ConfigConfirm)
+	onboardFixture(t, a)
+	return a, configActor11(t, a.reader), configActor11(t, a.checker)
+}
+
+// configConfirmed11 先由两人核准有截止日的首版，返回待验证的原政策号。
+func configConfirmed11(t *testing.T, a *approvalEnv, maker, checker directory.SelfAccess) int64 {
+	t.Helper()
+	draft := configDraft11(t, a)
+	draft.Draft.Until = "2028-02-01"
+	return a.confirmDraft11(t, maker, checker, draft)
+}
+
+// confirmDraft11 复用同一对实际经办和核准会话，保留各场景指定的原始配置内容。
+func (a *approvalEnv) confirmDraft11(t *testing.T, maker, checker directory.SelfAccess, draft directory.PolicyCommand) int64 {
+	t.Helper()
+	receipt, err := maker.ConfigurePolicy(t.Context(), draft)
+	ensure(t, err)
+	_, err = checker.ConfigurePolicy(t.Context(), policyDecision11(t, a, receipt.ID, 0))
+	ensure(t, err)
+	return receipt.ID
+}
+
+// TestPER0011LimitedPriorRejected 有截止日的旧版续版整笔拒绝，关联事实保持原样。
+func TestPER0011LimitedPriorRejected(t *testing.T) {
+	a, maker, checker := policyActors11(t)
+	old := configConfirmed11(t, a, maker, checker)
+	// 先受理第二版，拒绝时不得撤销这份已经存在的待核稿。
+	second := configDraft11(t, a)
+	second.Draft.Revision, second.Draft.From = 2, "2028-03-01"
+	receipt, err := maker.ConfigurePolicy(t.Context(), second)
+	ensure(t, err)
+	before := policyCounts11(t, a)
+	decision := policyDecision11(t, a, receipt.ID, old)
+	if receipt, err := checker.ConfigurePolicy(t.Context(), decision); receipt != nil || err == nil {
+		t.Fatal("有限期旧版仍被续版")
+	}
+	// 两版状态和所有关联行数均须与核准前一致。
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	prior := db.HcmPerPolicy.GetX(ctx, old)
+	pending := db.HcmPerPolicy.GetX(ctx, receipt.ID)
+	if prior.State != "CONFIRMED" || prior.ClosedBy != nil || prior.ValidUntil == nil || prior.Version != 2 || pending.State != "REQUESTED" || pending.Version != 1 || before != policyCounts11(t, a) {
+		t.Fatal("拒绝续版改变了规则、计数器、编制或锁期")
+	}
+}
+
+// policyCounts11 同时核对规则、计数器、容量、席位和锁期行数。
+func policyCounts11(t *testing.T, a *approvalEnv) [5]int {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	return [5]int{a.db.Client.HcmPerPolicy.Query().CountX(ctx), a.db.Client.HcmPerCounter.Query().CountX(ctx),
+		a.db.Client.HcmPerCapacity.Query().CountX(ctx), a.db.Client.HcmPerSeat.Query().CountX(ctx), a.db.Client.HcmPerPeriodLock.Query().CountX(ctx)}
+}
+
+// TestPER0011ConcurrentDecision 两名合格核对人竞争同一待核版，只能一人发布。
+func TestPER0011ConcurrentDecision(t *testing.T) {
+	a, maker, checker := policyActors11(t)
+	receipt, err := maker.ConfigurePolicy(t.Context(), configDraft11(t, a))
+	ensure(t, err)
+	// 两人分别取得同一待核版本，使用不同的请求号。
+	agent := a.approvalAgent(t, per.ConfigConfirm)
+	other := configActor11(t, agent)
+	first, second := policyDecision11(t, a, receipt.ID, 0), policyDecision11(t, a, receipt.ID, 0)
+	raceDecisions11(t, checker, other, [2]directory.PolicyCommand{first, second})
+	// 双人竞争完成后，核实只记录准备和核准各一次。
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	row := db.HcmPerPolicy.GetX(ctx, receipt.ID)
+	if row.State != "CONFIRMED" || row.Version != 2 || db.HcmCommand.Query().Where(hcmcommand.ActionCodeHasPrefix("PER_CONFIG_")).CountX(ctx) != 2 {
+		t.Fatal("同一份待核规则被重复发布")
+	}
+}
+
+// raceDecisions11 两名核对人同时发起各自的决定，只有一人可以成功并收到回执。
+func raceDecisions11(t *testing.T, checker, other directory.SelfAccess, commands [2]directory.PolicyCommand) {
+	t.Helper()
+	start := make(chan struct{})
+	type result struct {
+		receipt *directory.PolicyReceipt // 本次请求的核准回执
+		err     error                    // 对应请求的办理错误
+	}
+	results := make(chan result, 2)
+	run := func(actor directory.SelfAccess, q directory.PolicyCommand) {
+		<-start
+		receipt, err := actor.ConfigurePolicy(t.Context(), q)
+		results <- result{receipt, err}
+	}
+	// 两个调用同时越过起跑信号，结果顺序不影响唯一成功的断言。
+	go run(checker, commands[0])
+	go run(other, commands[1])
+	close(start)
+	one, two := <-results, <-results
+	if (one.err == nil) == (two.err == nil) || one.receipt != nil && two.receipt != nil {
+		t.Fatalf("并发核准结果错误 %v %v", one.err, two.err)
+	}
 }
 
 // configDenied11 无授权拒绝不能同时返回原号。

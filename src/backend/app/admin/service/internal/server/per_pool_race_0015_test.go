@@ -70,6 +70,7 @@ func checkWinner0015(t *testing.T, db *ent.Client, d *ent.HcmPerDocket) {
 		t.Fatal("未原子记录先处理者")
 	}
 	rows := db.HcmPerTaskPool.Query().Where(hcmpertaskpool.TaskID(task.ID), hcmpertaskpool.ClosedAtNotNil()).AllX(ctx)
+	// 两名竞争者的来源都应关闭，不能因另一人落败而丢失参与记录。
 	if len(rows) != 2 || rows[0].ActorKey == rows[1].ActorKey {
 		t.Fatal("竞争来源未全部关闭")
 	}

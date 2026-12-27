@@ -98,9 +98,10 @@ func (x *transferChange) dependencies() error {
 // occupied 查实原占用，防止预占或其他段替代。
 func (x *transferChange) occupied() error {
 	q, s := x.q, x.segment
+	end := originalEnd(s.ValidUntil, hcmperseat.ValidUntilIsNil, hcmperseat.ValidUntil)
 	var err error
 	x.original, err = x.Tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(q.Tenant), hcmperseat.SegmentID(s.ID), hcmperseat.State("USED"),
-		hcmperseat.ValidUntilIsNil(), hcmperseat.OccupancyKey(s.OccupancyKey)).ForUpdate().Only(x.ctx)
+		end, hcmperseat.OccupancyKey(s.OccupancyKey)).ForUpdate().Only(x.ctx)
 	if err != nil {
 		return termLookupError(err)
 	}

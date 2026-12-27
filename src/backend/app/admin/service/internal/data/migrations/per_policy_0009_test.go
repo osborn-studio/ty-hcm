@@ -31,7 +31,7 @@ func TestPER0009Policy(t *testing.T) {
 	checkOK(t, applyPERGuard(t.Context(), db))
 	checkPER0009Successor(t, db)
 	checkPER0009Replacement(t, db)
-	expectPER0009(t, db, perConfirm0009, "23514", "CONFIRMED", 2, "2028-01-02", 1, 5, "LEGACY")
+	policyCheck9{t, db}.expectState(perConfirm0009, "23514", "CONFIRMED", 2, "2028-01-02", 1, 5, "LEGACY")
 	checkOK(t, applyPERGuard(t.Context(), db))
 	verifyPER0009(t, db)
 }
@@ -61,16 +61,16 @@ func insertPER0009(t *testing.T, db *sql.DB, p perPolicy0009) {
 func checkPER0009Successor(t *testing.T, db *sql.DB) {
 	t.Helper()
 	insertPER0009(t, db, perPolicy0009{id: 1, key: "permanent", from: "2028-01-01", state: "REQUESTED"})
-	expectPER0009(t, db, `UPDATE hcm_per_policy SET spec=$1,version=version+1 WHERE tenant_id=$2 AND id=$3`, "23514", `{"width":7}`, 1, 1)
-	expectPER0009(t, db, perConfirm0009, "23514", "CONFIRMED", 1, "2028-01-02", 1, 1, "REQUESTED")
+	policyCheck9{t, db}.expectState(`UPDATE hcm_per_policy SET spec=$1,version=version+1 WHERE tenant_id=$2 AND id=$3`, "23514", `{"width":7}`, 1, 1)
+	policyCheck9{t, db}.expectState(perConfirm0009, "23514", "CONFIRMED", 1, "2028-01-02", 1, 1, "REQUESTED")
 	confirmPER0009(t, db, 1)
 	adoptPER0009(t, db, 1)
-	expectPER0009(t, db, perVoid0009, "23514", "VOIDED", "2028-02-01", 1, 1)
+	policyCheck9{t, db}.expectState(perVoid0009, "23514", "VOIDED", "2028-02-01", 1, 1)
 	insertPER0009(t, db, perPolicy0009{id: 2, key: "permanent", from: "2028-02-01", state: "REQUESTED"})
-	expectPER0009(t, db, perConfirm0009, "23514", "CONFIRMED", 2, "2028-02-02", 1, 2, "REQUESTED")
+	policyCheck9{t, db}.expectState(perConfirm0009, "23514", "CONFIRMED", 2, "2028-02-02", 1, 2, "REQUESTED")
 	replacePolicy9(t, db, 2, false)
 	requireCounter(t, db, 2, 1)
-	expectPER0009(t, db, `UPDATE hcm_per_policy SET digest=$1,version=version+1 WHERE tenant_id=$2 AND id=$3`, "23514", strings.Repeat("b", 64), 1, 2)
+	policyCheck9{t, db}.expectState(`UPDATE hcm_per_policy SET digest=$1,version=version+1 WHERE tenant_id=$2 AND id=$3`, "23514", strings.Repeat("b", 64), 1, 2)
 }
 
 // checkPER0009Replacement 验证同日起仅未采用版本可作废并换版。
@@ -113,8 +113,15 @@ func adoptPER0009(t *testing.T, db *sql.DB, id int64) {
  (tenant_id,id,series_key,next_value,policy_id) VALUES($1,$2,$3,$4,$5)`, 1, id, "permanent", 1, id))
 }
 
-// expectPER0009 仅接受预期业务约束错误，避免语法错误被误判。
-func expectPER0009(t *testing.T, db *sql.DB, query, want string, args ...any) {
+// policyCheck9 绑定当前隔离测试及连接，跨连接并发检查时不更换查询上下文。
+type policyCheck9 struct {
+	t  *testing.T // 当前用例。
+	db *sql.DB    // 执行约束探测的连接池。
+}
+
+// expectState 仅接受预期业务约束错误，避免语法错误被误判。
+func (p policyCheck9) expectState(query, want string, args ...any) {
+	t, db := p.t, p.db
 	t.Helper()
 	_, err := db.ExecContext(t.Context(), query, args...)
 	var code interface{ SQLState() string }

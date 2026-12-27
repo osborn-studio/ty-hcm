@@ -41,7 +41,7 @@ func newFieldLab13(t *testing.T) *fieldLab13 {
 	lab := &fieldLab13{approvalEnv: a, plain: a.http}
 	lab.third = member13(t, a.approvalAgent(t), false)
 	lab.admin = member13(t, a.fixture, true)
-	a.token = perLoginHTTP(t, a.fixture, a.fixture.login).token
+	a.token = perLoginHTTP(t, a.fixture, a.login).token
 	lab.ids = []uint32{member13(t, a.reader, false), member13(t, a.checker, false)}
 	vault := vault13(t)
 	for _, f := range []*fixture{a.fixture, a.reader, a.checker} {

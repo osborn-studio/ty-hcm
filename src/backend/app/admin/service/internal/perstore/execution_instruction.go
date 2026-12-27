@@ -1,0 +1,122 @@
+// 人事执行的指令版本和尝试凭据独立保存，原执行由平台终审建立。
+package perstore
+
+import (
+	"context"
+	"encoding/json"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
+	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"time"
+)
+
+// ExecutionRecord 属于一次持锁核查，不能复用于后续命令。
+type ExecutionRecord struct {
+	Row          *ent.HcmExecution       // 平台唯一执行。
+	Docket       *ent.HcmPerDocket       // 当前原单。
+	Instruction  *ent.HcmPerInstruction  // 唯一尚未封止的指令代。
+	Inspection   *ent.HcmPerArrival      // 实际亲验人及原始凭据。
+	Confirmation *ent.HcmPerArrivalCheck // 对应查验的当前确认。
+	Actor        flow.Actor              // 当前办理人。
+	At           time.Time               // 本次命令时间。
+}
+
+// OpenInstruction 随批准写入第一代，指令依据和尝试号均从服务端产生。
+func (s *ExecutionRecord) OpenInstruction(ctx context.Context, tx *ent.Tx, day time.Time, digest string) error {
+	e := s.Row
+	if e.State != "READY" || e.AttemptNo != 0 || e.RevisionID != s.Docket.RevisionID || day.IsZero() {
+		return flow.ErrConflict
+	}
+	return tx.HcmPerInstruction.Create().SetTenantID(e.TenantID).SetBookID(e.BookID).SetExecutionID(e.ID).SetGeneration(1).
+		SetEffectiveDay(day).SetDueAt(e.DueAt).SetInputDigest(e.InputDigest).SetBasisDigest(digest).Exec(ctx)
+}
+
+// ReadInstruction 查有且仅有一个有效代，已封指令只能按命令读历史回执。
+func (s *ExecutionRecord) ReadInstruction(ctx context.Context, tx *ent.Tx) error {
+	e := s.Row
+	row, err := tx.HcmPerInstruction.Query().Where(i.TenantID(e.TenantID), i.BookID(e.BookID), i.ExecutionID(e.ID), i.SealedAtIsNil()).Only(ctx)
+	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
+		return flow.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	if row.InputDigest != e.InputDigest || row.Generation < 1 || (row.CurrentBlockID != nil) != (e.State == "BLOCKED") {
+		return flow.ErrConflict
+	}
+	s.Instruction = row
+	return nil
+}
+
+// Arrival 从平台确认资料中复核原执行、当前原单、亲验版本与真实日期。
+func (s *ExecutionRecord) Arrival(ctx context.Context, tx *ent.Tx) error {
+	e := s.Row
+	v, err := tx.HcmPerArrivalCheck.Query().Where(c.TenantID(e.TenantID), c.BookID(e.BookID), c.RevisionID(e.RevisionID), c.CaseID(s.Docket.CaseID), c.EntryExecID(e.ID)).
+		Order(ent.Desc(c.FieldID)).First(ctx)
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// 保留最新确认状态，尚未核实不加载亲验事实。
+	s.Confirmation = v
+	if v.State != "CONFIRMED" || v.InspectionID == nil {
+		return nil
+	}
+	return s.readInspection(ctx, tx)
+}
+
+// readInspection 报到和亲验必须是同一原单的两条有序事实。
+func (s *ExecutionRecord) readInspection(ctx context.Context, tx *ent.Tx) error {
+	e, v := s.Row, s.Confirmation
+	rows, err := tx.HcmPerArrival.Query().Where(a.TenantID(e.TenantID), a.BookID(e.BookID), a.CaseID(s.Docket.CaseID),
+		a.RevisionID(e.RevisionID), a.IDIn(v.ArrivalID, *v.InspectionID)).Order(ent.Asc(a.FieldFactNo)).All(ctx)
+	if err != nil {
+		return err
+	}
+	if len(rows) != 2 || !s.confirmed(rows[0], rows[1]) {
+		return flow.ErrConflict
+	}
+	s.Inspection = rows[1]
+	return nil
+}
+
+// confirmed 同一次报到的不同事实相互印证，亲验不得早于实际报到。
+func (s *ExecutionRecord) confirmed(first, last *ent.HcmPerArrival) bool {
+	v := s.Confirmation
+	return first.Kind == "REPORT" && first.ID == v.ArrivalID && last.ID == *v.InspectionID && last.Kind == "INSPECT" &&
+		first.EpisodeKey == last.EpisodeKey && last.PriorID != nil && *last.PriorID == first.ID && last.InspectedAt != nil && !last.InspectedAt.After(s.At) &&
+		first.ActualDay != nil && last.ActualDay != nil && first.ActualDay.Equal(*last.ActualDay) && last.ActualDay.Equal(s.Instruction.EffectiveDay) &&
+		first.ProofRef != "" && last.ProofRef != "" && last.BasisDigest != ""
+}
+
+// ExecutionEvidence 锁内记录原始身份、原因和状态，尝试与回执分别关联同一批准。
+type ExecutionEvidence struct {
+	Kind    string // 事实类别。
+	Edition int64  // 对应执行版本或本次命令主键。
+	Digest  string // 受控依据摘要。
+	Basis   any    // 不含原件正文的结构化核查记录。
+}
+
+// Evidence 证据键区分投递、结果和处置，未知回查不覆盖原尝试。
+func (s *ExecutionRecord) Evidence(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, v ExecutionEvidence) (*ent.HcmPerEvidence, error) {
+	raw, err := json.Marshal(v.Basis)
+	if err != nil {
+		return nil, err
+	}
+	e, m := s.Row, s.Actor
+	key := s.event(v.Kind)
+	return tx.HcmPerEvidence.Create().SetTenantID(e.TenantID).SetBookID(e.BookID).SetRevisionID(e.RevisionID).SetCommandID(cmd.ID).
+		SetMemberID(int64(m.MemberID)).SetBindingID(m.BindingID).SetActorKey(m.PersonKey).
+		SetEventKey(key).SetEdition(v.Edition).SetDigest(v.Digest).SetBasis(raw).Save(ctx)
+}
+
+// Seal 封住本代并保留曾经的阻碍证据记录。
+func (s *ExecutionRecord) Seal(ctx context.Context, tx *ent.Tx) error {
+	v := s.Instruction
+	return tx.HcmPerInstruction.UpdateOne(v).Where(i.Version(v.Version), i.Generation(v.Generation), i.SealedAtIsNil()).
+		SetSealedAt(s.At).SetUpdatedAt(s.At).AddVersion(1).Exec(ctx)
+}

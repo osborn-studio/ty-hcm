@@ -35,17 +35,7 @@ type poolDocuments struct {
 
 // poolMaterials 按本次工作台或具体办理批量核准资料，不能按单查询。
 func (x *workSession) poolMaterials(all []*approvalTicket) error {
-	q := ApprovalRevisions{Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID}
-	var companies []string
-	for _, t := range all {
-		if t.pool == nil {
-			continue
-		}
-		companies = append(companies, t.record.CompanyKey)
-		if t.sourceKind() == "ENTRY" {
-			q.IDs = append(q.IDs, t.row.ID)
-		}
-	}
+	q, companies := x.poolRevisions(all)
 	if len(companies) == 0 {
 		return nil
 	}
@@ -78,25 +68,18 @@ func (x *workSession) entryOriginals(q ApprovalRevisions, all []*approvalTicket)
 	return nil
 }
 
-// originalScope 送审只核资格和完整性，核看凭据在确定原池行后复验。
-func (t *approvalTicket) originalScope(s *poolAssignment, n flow.Node, row scopeproof.Row) {
-	p := t.pool
-	if !p.complete || n.Action != "approve" {
-		return
+// originalGrants 每行先通过完整的动作授权，再以同一行核对必看资料，不能跨行拼权。
+func (t *approvalTicket) originalGrants(a flow.Actor, n flow.Node) []poolGrant {
+	m := t.team.Members[a.MemberID]
+	if m == nil || workActor(m) != a {
+		return nil
 	}
-	a := s.Candidate.Assignee
-	if !t.originalPermit(a, n, row) {
-		return
+	var rows []poolGrant
+	for _, row := range t.poolGrants(m, n) {
+		original := t.pool.complete && n.Action == "approve" && t.originalPermit(a, n, row)
+		rows = append(rows, poolGrant{row: row, original: original})
 	}
-	// 代理不能使任一方突破自身可见范围。
-	if s.Candidate.Delegation != nil {
-		principal := s.Candidate.Principal
-		grants := t.poolGrants(t.team.Members[principal.MemberID], n)
-		if len(grants) == 0 || !t.originalPermit(principal, n, grants[0]) {
-			return
-		}
-	}
-	s.ViewSet = orgDigest(s.Basis, p.fields.Company, p.fields.Store, p.docket.RevisionID)
+	return rows
 }
 
 // originalPermit 按完整审批动作同时验姓名、证件号、照片原件和工资。
@@ -125,4 +108,20 @@ func (t *approvalTicket) approvalViewed() {
 	if r.Valid() && t.approvalViews.RequireViewed(t.ctx, t.Tx, r) == nil {
 		p.plan.ConfirmViewed(workActor(t.me), s.ViewSet)
 	}
+}
+
+// poolRevisions 汇集候选所需公司，只有入职修订还需批查原件。
+func (x *workSession) poolRevisions(all []*approvalTicket) (ApprovalRevisions, []string) {
+	q := ApprovalRevisions{Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID}
+	var companies []string
+	for _, t := range all {
+		if t.pool == nil {
+			continue
+		}
+		companies = append(companies, t.record.CompanyKey)
+		if t.sourceKind() == "ENTRY" {
+			q.IDs = append(q.IDs, t.row.ID)
+		}
+	}
+	return q, companies
 }

@@ -30,7 +30,7 @@ func TestPER0009SliceBoundary(t *testing.T) {
  share_key,amount,state,segment_id,$3,$4,valid_until FROM hcm_per_seat
  WHERE id=$5 AND unit_key=$6 AND state=$7 AND segment_id=$8`
 	// 切片号不同，必须命中期间排他约束。
-	expectPER0009(t, db, overlap, "23P01", 75, "U2", 2, "2028-02-15", 71, "U1", "USED", 41)
+	policyCheck9{t, db}.expectState(overlap, "23P01", 75, "U2", 2, "2028-02-15", 71, "U1", "USED", 41)
 }
 
 // TestPER0009UnapprovedPiece 原片尚未标记替代时，已批准的清单也应限制单独写入的预占。

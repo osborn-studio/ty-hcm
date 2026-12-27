@@ -144,17 +144,22 @@ func fieldMissing(t *testing.T, f *fixture, in object) {
 
 // TestPER0012Alias 办理账号已归入该员工本人时，不能借人事职责改本人的备注。
 func TestPER0012Alias(t *testing.T) {
-	a, spec := liveRoster(t)
+	a, q, _ := fieldRoster(t, "handle")
+	oneRoster(t, rosterQuery(t, a.checker, q))
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	root := db.HcmPerPerson.Query().OnlyX(ctx)
 	db.HcmPerPerson.Create().SetTenantID(root.TenantID).SetOriginBookID(root.OriginBookID).SetRevisionID(root.RevisionID).
-		SetPersonKey("m1").SetPersonNo("P0033").SetDisplayName("合成旧名").SetProofRef("alias").
+		SetPersonKey("m2").SetPersonNo("P0033").SetDisplayName("合成旧名").SetProofRef("alias").
 		SetState("MERGED").SetCanonicalID(root.ID).ExecX(ctx)
-	q := object{"day": spec["arrivalDate"]}
-	page := rosterQuery(t, a.reader, q)
+	page := rosterQuery(t, a.checker, q)
 	if sizeOf(page["items"]) != 0 || page["people"] != nil && page["people"] != float64(0) {
 		t.Fatal("办理人通过已归并的旧键看到了本人资料")
 	}
+	// 给同一绑定另授普通名册，旧办理职责不能补原文，也不能自办备注。
+	emptySelf12(t, page)
+	perDirect(t, a.fixture, a.account, "roster")
+	perDirect(t, a.fixture, a.account, "note")
+	verifySelf12(t, a.checker, q["day"])
 }
 
 // TestPER0012DuplicateBody 真实服务先拒绝重复字段和嵌套越界，原命令与人员均不变。

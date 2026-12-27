@@ -61,7 +61,7 @@ func newHTTP(svc *service.Platform, filters ...http.FilterFunc) *http.Server {
 	return s
 }
 
-// registerPersonnel 人员入口只在已启用选账的整合服务上注册。
+// registerPersonnel 仅在启用选账的整合服务上注册人员入口。
 func registerPersonnel(s *http.Server, svc *service.Platform) {
 	if svc.Directory() != nil && svc.BooksEnabled() {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)

@@ -60,7 +60,7 @@ func TestPER0009ForgedRestart(t *testing.T) {
 	checkOK(t, tx.Commit())
 	t.Run("采用", func(t *testing.T) {
 		const insert = `INSERT INTO hcm_per_counter(tenant_id,id,series_key,next_value,policy_id) VALUES(1,3,'permanent',1,$1)`
-		expectPER0009(t, db, insert, "23514", 3)
+		policyCheck9{t, db}.expectState(insert, "23514", 3)
 	})
 	isolatedRestart9(t, db, "23514", "ck_per_policy_record")
 	requireRollbackRows9(t, db, `SELECT count(*)=1 FROM hcm_per_policy WHERE id=$1 AND checker_binding_id IS NULL`, 3)

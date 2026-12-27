@@ -39,6 +39,7 @@ func groupTransfer(t *testing.T, a *transferEnv) {
 	a.allowPeriod(t, "", "")
 	saved := a.reader.call(t, transferPath+"create", a.groupSource(t, "co1", a.day), 200)
 	row := approvalConfirm(t, a.reader, approvalAction(saved, "SUBMIT"))
+	row = a.receive15(t, row)
 	review := groupReview(t, a, row)
 	out := approvalConfirm(t, a.checker, review)
 	got := approvalConfirm(t, a.reader, entryAction(out, "DISPATCH"))

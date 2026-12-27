@@ -55,8 +55,12 @@ func (x *rosterSession) noteTarget(key string) (*rosterLine, error) {
 	return line, x.noteBook(line.currentOrg)
 }
 
-// writable 独立动作须覆盖相同门店、工资组和观察日。
+// writable 普通查看不许可自办。原雇佣与登录者在装配名册时已分别还原到保留人。
 func (x *rosterSession) writable(line *rosterLine) bool {
+	if line.person == nil || line.person.PersonKey == "" || line.person.PersonKey == x.access.q.Actor {
+		return false
+	}
+	// 独立动作须覆盖相同门店、工资组和观察日。
 	for _, p := range x.permits {
 		if p.Action == "note" && p.Company != "" && p.Company == line.company && p.matches(line.item.Store, line.group) && p.Period.From <= line.day && line.day < p.Period.Until {
 			return true

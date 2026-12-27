@@ -73,6 +73,7 @@ func TestPER0015DelegateReplay(t *testing.T) {
 	out := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	q := poolPending0015(t, agent, out)
 	agent.call(t, approvalPath+"change", q, 200)
+	// 重复提交相同签署，确认原命令仍绑定同一份代理依据。
 	agent.call(t, approvalPath+"change", q, 200)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	row := db.HcmPerTaskPool.Query().OnlyX(ctx)

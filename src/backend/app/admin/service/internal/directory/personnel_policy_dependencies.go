@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/policy"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
@@ -34,54 +35,93 @@ func PolicyDependencies(ctx context.Context, tx *ent.Tx, tenant int64) func(pers
 }
 
 // qualifyPolicy 固定门店与审批表单共同决定规则号。同一锁内按真实成员、分配及归并身份复核每一步。
-func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) bool {
+func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) ([]PolicyWarning, bool) {
 	store := fmt.Sprint(q.Org)
 	if x.entryStore(q.Object) != store || personnelRuleKey(q.Form, q.Company, store) != q.Key || len(q.Steps) == 0 {
-		return false
+		return nil, false
 	}
 	if err := x.loadTree(); err != nil {
-		return false
+		return nil, false
 	}
 	aliases, err := x.approvalAliases()
 	if err != nil {
-		return false
+		return nil, false
 	}
 	// 当前实际团队已滤掉停用、无权、绑定过期的成员及显式拒绝。
 	t := approvalTicket{ticket: &ticket{workSession: x}, aliases: aliases}
 	t.body.Object, t.body.Store = q.Object, store
-	day := q.From.Format(time.DateOnly)
-	t.body.Data = &api.PersonnelDraftData{ArrivalDate: &day}
+	t.policyForm(q)
 	return t.configSteps(q)
 }
 
-// configSteps 逐步核资格。入职至少要有三个独立自然人，不能靠同一人的多个账号补足。
-func (t *approvalTicket) configSteps(q perstore.PolicyRoute) bool {
+// policyForm 与送审共用表单和动作判断，仅设置本次资格核验所需的业务日与表单类型。
+func (t *approvalTicket) policyForm(q perstore.PolicyRoute) {
+	day := q.From.Format(time.DateOnly)
+	t.body.Data = &api.PersonnelDraftData{ArrivalDate: &day}
+	// 按正式异动表单构造申请，不能借用入职审批人的权限。
+	if axis := map[string]string{"transfer": "TRANSFER", "secondment": "SECONDMENT", "exit": "EXIT", "resolution": "RESOLUTION", "term": "STATUS"}[q.Form]; axis != "" {
+		t.body.Term = &perstore.TermProof{Axis: axis}
+	}
+	// 历史采用仅标识审批用途，核准规则不需要取得历史原件。
+	if q.Form == "history" {
+		t.body.History = &historyBasis{}
+	}
+}
+
+// configSteps 每步必须有合格人，独立经办和替补是否充足只作为配置提醒。
+func (t *approvalTicket) configSteps(q perstore.PolicyRoute) ([]PolicyWarning, bool) {
 	managers := t.approvalManagers()
-	seen := map[string]bool{}
-	for _, step := range q.Steps {
-		if !t.stepHolders(step, managers, seen) {
-			return false
+	steps := make([]map[string]bool, len(q.Steps))
+	for i, step := range q.Steps {
+		steps[i] = t.stepHolders(step, managers)
+		if len(steps[i]) == 0 {
+			return nil, false
 		}
 	}
-	return q.Form != "entry" || len(seen) >= 3
+	handlers, ok := t.policyHandlers()
+	if !ok {
+		return nil, false
+	}
+	return staffingWarnings(handlers, steps), true
 }
 
 // stepHolders 每一步都要有真实处理人，按自然人去重。
-func (t *approvalTicket) stepHolders(step flow.Node, managers []string, seen map[string]bool) bool {
-	n := 0
+func (t *approvalTicket) stepHolders(step flow.Node, managers []string) map[string]bool {
+	seen := map[string]bool{}
 	for _, m := range t.team.Members {
-		if !assignedConfig(step, m, managers) || !t.permit(m, step.Action, step.Code, "PENDING") {
+		if !t.qualifiedHolder(step, m, managers) {
 			continue
 		}
 		// 当前账号沿核准归并链计数。
 		key := perstore.PolicyPerson(m.Person, t.aliases)
 		if key == "" {
-			return false
+			return nil
 		}
 		seen[key] = true
-		n++
 	}
-	return n > 0
+	return seen
+}
+
+// qualifiedHolder 核准时尚无目标店，至少要有一间不同门店的完整接收授权。办理时再严格匹配本单目标店。
+func (t *approvalTicket) qualifiedHolder(n flow.Node, m *scopeproof.Colleague, managers []string) bool {
+	q := t.approvalRequest(m, n.Action, n.Code, "PENDING")
+	if n.Action != "receive" {
+		return assignedConfig(n, m, managers) && policy.QualifiesStep(q, t.storeGrants(m, q, t.body.Store))
+	}
+	for _, row := range m.Rows {
+		if row.Kind != "STORE" || row.Key == "" || row.Key == t.body.Store || t.entryStore(row.ObjectID) != row.Key {
+			continue
+		}
+		// 接收店负责人不能由原店负责人替代。
+		if n.Mode == "MANAGER" {
+			managers = t.storeManagers(row.Key)
+		}
+		q.Objects = []string{row.ObjectID}
+		if assignedConfig(n, m, managers) && policy.QualifiesStep(q, t.storeGrants(m, q, row.Key)) {
+			return true
+		}
+	}
+	return false
 }
 
 // assignedConfig 指定人、角色及当前组织负责人只能按各自实际依据入选。

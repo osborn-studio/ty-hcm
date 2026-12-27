@@ -25,6 +25,7 @@ func (a SelfAccess) LegacyImportReceipt(ctx context.Context, q *api.PersonnelImp
 		return nil, roles.ErrInvalid
 	}
 	r := &applyRun{in: q, importRun: importRun{id: q.Batch.ObjectId, request: q.Batch.RequestId}}
+	// 只回查本账套原批次，拒绝将完成回执作为第二次确认。
 	err := a.fileWork(ctx, r.id, false, func(x *importSession) error {
 		b, err := x.applyBatch(q.Batch)
 		if err != nil {

@@ -62,12 +62,14 @@ func TestPER0015Owner(t *testing.T) {
 func TestPER0015AfterTakeover(t *testing.T) {
 	a := approvalAt(t, func(items []object) []object { return grantOriginal0015(takeoverItems(items)) }, "4001")
 	officer := a.approvalAgent(t, "takeover", "approve")
+	reasonVault0016(t, officer)
 	perDirect(t, a.fixture, a.account, "entry")
 	onboardFixture(t, a)
 	draft := a.completeEntry(t, true)
 	d := docket0015(t, a, "entry", "registered")
 	asset0015(t, a, d)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 取具有批准权的真实接手人，复核接手后审批回避。
 	next := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.approve"), hcmdirectgrant.UserID(int64(a.account.(float64)))).OnlyX(ctx)
 	q := approvalAction(draft, "TAKEOVER")
 	q["takeoverMemberId"], q["reason"] = next.MembershipID, "原经办失去门店范围"
