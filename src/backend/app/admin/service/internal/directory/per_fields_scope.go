@@ -49,15 +49,38 @@ func (s *fieldSession) fieldStores() (map[string][]uint32, error) {
 		return nil, err
 	}
 	s.orgProof = orgDigest(x.sources, day)
-	return s.includeEmployers(fieldUnits(&x, tree, day))
+	return s.visibleStores(s.fieldUnits(&x, tree, day))
 }
 
-// fieldUnits 不借用其他公司的同名门店。
-func fieldUnits(x *rosterSession, tree map[uint32]orgperiod.Node, day string) map[string][]uint32 {
+// visibleStores 影响核对保留全公司范围，菜单、指定和单店操作仍只开放登录账套的组织。
+func (s *fieldSession) visibleStores(units map[string][]uint32) (map[string][]uint32, error) {
+	all, err := s.includeEmployers(units)
+	if err != nil {
+		return nil, err
+	}
+	s.companyStores = all[s.company]
+	visible := map[string][]uint32{}
+	for key, ids := range all {
+		for _, id := range ids {
+			if s.primary[id] == s.Actor.BookID {
+				visible[key] = append(visible[key], id)
+			}
+		}
+	}
+	return visible, nil
+}
+
+// fieldUnits 门店主账缺损也保留该店，不能由此缩小公司版影响。总部单独核算时才作为业务门店。
+func (s *fieldSession) fieldUnits(x *rosterSession, tree map[uint32]orgperiod.Node, day string) map[string][]uint32 {
 	out := map[string][]uint32{}
+	s.primary = map[uint32]int64{}
 	for id, node := range tree {
 		company := fieldCompany(tree, id)
-		if node.Status == "ON" && company != "" && currentFieldBook(x, id, day) {
+		if node.Status != "ON" || company == "" {
+			continue
+		}
+		s.primary[id] = primaryFieldBook(x, id, day)
+		if s.primary[id] > 0 || node.Kind != "COMPANY" {
 			out[company] = append(out[company], id)
 		}
 	}
@@ -81,17 +104,20 @@ func fieldCompany(nodes map[uint32]orgperiod.Node, id uint32) string {
 	return ""
 }
 
-// currentFieldBook 同日必须有唯一主核算覆盖。
-func currentFieldBook(x *rosterSession, id uint32, day string) bool {
+// primaryFieldBook 同日必须有唯一主核算覆盖，无从认定时留空。
+func primaryFieldBook(x *rosterSession, id uint32, day string) int64 {
 	start, err := time.Parse(time.DateOnly, day)
 	if err != nil {
-		return false
+		return 0
 	}
 	main, _ := x.bookPartitions()
 	span := orgfacts.Period{From: day, Until: start.AddDate(0, 0, 1).Format(time.DateOnly)}
 	a := orgfacts.Assignment{TenantID: x.Actor.TenantID, OrgID: id, Period: span}
 	links, err := per.ExpandBooks(a, x.org, "HR", main)
-	return err == nil && len(links) == 1 && links[0].BookID == x.Actor.BookID && links[0].Period == span
+	if err != nil || len(links) != 1 || links[0].Period != span {
+		return 0
+	}
+	return links[0].BookID
 }
 
 // loadStewards 快照仅保留有效的原绑定，停用、换绑及离职均不占人数。
