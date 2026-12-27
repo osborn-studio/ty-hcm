@@ -22,31 +22,32 @@ import (
 )
 
 // arrive0037 经办人另有本店到岗资格时可独立查验。原单、门店和本人分别从审批及登记读取。
-func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) {
+func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) *ent.HcmPerEmployment {
 	t.Helper()
 	db, ctx := x.db.Client, x.ctx
 	d := db.HcmPerDocket.GetX(ctx, v.d.ID)
-	r := db.HcmRevision.GetX(ctx, d.RevisionID)
-	perDirect(t, v.fixture, float64(x.maker.User.UserID), "execute")
-	sample := &takeoverSample{approvalEnv: v.approvalEnv, officer: v.reader, docket: d, before: r}
+	if x.people == 0 {
+		perDirect(t, v.fixture, float64(x.maker.User.UserID), "execute")
+	}
+	sample := &takeoverSample{approvalEnv: v.approvalEnv, officer: v.reader, docket: d, before: db.HcmRevision.GetX(ctx, d.RevisionID)}
 	a := &registeredExecution{takeoverSample: sample, ready: ap}
 	// 仅有批准或报到不产生查验结论、工号和工作。
 	w := a.arrivalWrite42(t)
 	report := a.append42(t, w)
 	v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 409)
 	require.Zero(t, db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey)).CountX(ctx))
-	require.Zero(t, db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(r.ID)).CountX(ctx))
+	require.Zero(t, db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(d.RevisionID)).CountX(ctx))
 	w.Expected++
 	w.Source++
 	w.Inspection = &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: w.At}
 	check := a.append42(t, w)
 	a.applyOnce16(t)
 	a.checkConfirmation42(t, report, check)
-	x.employed0040(t, d.ID)
+	return x.employed0040(t, d.ID)
 }
 
 // employed0040 取发单时没有人员号的当事人，核实一次性建档、生效和发号。
-func (x *formal0037) employed0040(t *testing.T, id int64) {
+func (x *formal0037) employed0040(t *testing.T, id int64) *ent.HcmPerEmployment {
 	t.Helper()
 	db, ctx := x.db.Client, x.ctx
 	d := db.HcmPerDocket.GetX(ctx, id)
@@ -54,19 +55,20 @@ func (x *formal0037) employed0040(t *testing.T, id int64) {
 	p := db.HcmPerPerson.Query().Where(hcmperperson.PersonKey(d.SubjectKey)).OnlyX(ctx)
 	require.NotNil(t, d.PersonID)
 	require.Equal(t, p.ID, *d.PersonID)
-	require.Equal(t, "P000038", p.PersonNo)
-	require.Equal(t, "ST00001", db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey)).OnlyX(ctx).StaffNo)
+	x.people++
+	c := x.companies[d.CompanyKey]
+	c.issued++
+	require.Equal(t, fmt.Sprintf("P%06d", 37+x.people), p.PersonNo)
+	require.Equal(t, fmt.Sprintf("%s%05d", c.prefix, c.issued), db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey), hcmperstaffowner.CompanyKey(d.CompanyKey)).OnlyX(ctx).StaffNo)
 	require.Equal(t, "USED", db.HcmPerNumberHold.Query().Where(hcmpernumberhold.RevisionID(d.RevisionID)).OnlyX(ctx).State)
 	// 上级也有工作，只检查本次雇佣及原修订。
 	j := db.HcmPerEmployment.Query().Where(hcmperemployment.PersonID(p.ID)).OnlyX(ctx)
 	require.Equal(t, x.day, j.ValidFrom.Format(time.DateOnly))
 	seg := db.HcmPerSegment.Query().Where(hcmpersegment.EmploymentID(j.ID)).OnlyX(ctx)
 	x.placement0040(t, j, seg)
-	seat := db.HcmPerSeat.Query().Where(hcmperseat.RevisionID(d.RevisionID)).OnlyX(ctx)
-	require.Equal(t, "USED", seat.State)
-	require.NotNil(t, seat.SegmentID)
-	require.Equal(t, seg.ID, *seat.SegmentID)
+	x.checkSeat0040(t, d, seg)
 	x.pay0040(t, j.ID, p.ID)
+	return j
 }
 
 // placement0040 初始主职须写正式岗位核准的部门和上级，未试用不得生成计划结束日。
@@ -93,7 +95,7 @@ func (x *formal0037) pay0040(t *testing.T, job, person int64) {
 	require.Equal(t, "MONTH", pay.UnitKey)
 	require.Equal(t, "SALARY", db.HcmPerSecret.GetX(ctx, pay.AmountID).Item)
 	relation := db.HcmPerTerm.Query().Where(hcmperterm.EmploymentID(job), hcmperterm.Axis("RELATION")).OnlyX(ctx)
-	require.Equal(t, "FULL_TIME", relation.ValueKey)
+	require.Equal(t, x.person.Relation, relation.ValueKey)
 	require.True(t, relation.ValidFrom.Equal(pay.ValidFrom))
 	axis := db.HcmPerTerm.Query().Where(hcmperterm.EmploymentID(job), hcmperterm.Axis("PAY_BASIS")).OnlyX(ctx)
 	require.Equal(t, fmt.Sprint(pay.ID), axis.ValueKey)
@@ -110,4 +112,23 @@ func (x *formal0037) profile0040(t *testing.T, person int64) {
 		require.NotNil(t, row.SecretID)
 		require.Equal(t, item, db.HcmPerSecret.GetX(ctx, *row.SecretID).Item)
 	}
+}
+
+// checkSeat0040 免占主岗不得形成实占，核准原因必须按用途独立密封。
+func (x *formal0037) checkSeat0040(t *testing.T, d *ent.HcmPerDocket, seg *ent.HcmPerSegment) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	seats := db.HcmPerSeat.Query().Where(hcmperseat.RevisionID(d.RevisionID))
+	require.Equal(t, x.person.Exempt, seg.SeatExempt)
+	if x.person.Exempt {
+		require.Zero(t, seats.CountX(ctx))
+		require.NotNil(t, seg.ExemptRef)
+		require.Equal(t, "EXEMPT_REASON", db.HcmPerSecret.GetX(ctx, *seg.ExemptRef).Item)
+		return
+	}
+	// 占编主岗只核实本次申请，不能把上级的实占算入。
+	seat := seats.OnlyX(ctx)
+	require.Equal(t, "USED", seat.State)
+	require.NotNil(t, seat.SegmentID)
+	require.Equal(t, seg.ID, *seat.SegmentID)
 }

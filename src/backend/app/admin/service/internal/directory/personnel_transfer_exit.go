@@ -53,6 +53,10 @@ func (x *transferChange) exitStaff(terms []*ent.HcmPerTerm) error {
 	if x.proof.Axis == "EXIT" {
 		return nil
 	}
+	// 原单送审核对接收公司实际号主，草稿和系统发号单不使用旧来源的占位号。
+	if x.owners != nil || x.row == nil || x.row.FlowRuleID == nil {
+		return nil
+	}
 	return x.checkStaff()
 }
 
@@ -77,6 +81,9 @@ func (x *transferChange) checkStaff() error {
 		return nil
 	}
 	d, q := x.proof.Target, x.q
+	if d.StaffNo == "" {
+		return roles.ErrConflict
+	}
 	busy, err := x.Tx.HcmPerIdentifier.Query().Where(hcmperidentifier.TenantID(q.Tenant), hcmperidentifier.Namespace(d.Company),
 		hcmperidentifier.Kind("STAFF"), hcmperidentifier.ValueKey(d.StaffNo), hcmperidentifier.ReplacedByIsNil(),
 		hcmperidentifier.Or(hcmperidentifier.ValidUntilIsNil(), hcmperidentifier.ValidUntilGT(q.Day))).Exist(x.ctx)

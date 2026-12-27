@@ -39,13 +39,22 @@ func (x *rosterSession) withExecutions(rows []*ent.HcmRevision) error {
 	if err != nil {
 		return err
 	}
+	labels, err := x.pendingNumbers(ids)
+	if err != nil {
+		return err
+	}
+	return x.joinApplications(rows, execs, labels)
+}
+
+// joinApplications 以修订为键合并同范围内的执行和号额状态。
+func (x *rosterSession) joinApplications(rows []*ent.HcmRevision, execs []*ent.HcmExecution, labels map[int64]string) error {
 	byID := map[int64]*ent.HcmExecution{}
 	for _, e := range execs {
 		byID[e.RevisionID] = e
 	}
 	// 原单和指令必须指向同一修订。
 	for _, r := range rows {
-		if err = x.application(r, byID[r.ID]); err != nil {
+		if err := x.application(r, byID[r.ID], labels[r.ID]); err != nil {
 			return err
 		}
 	}
@@ -53,7 +62,7 @@ func (x *rosterSession) withExecutions(rows []*ent.HcmRevision) error {
 }
 
 // application 未执行的有效申请按预计到岗日查询。
-func (x *rosterSession) application(r *ent.HcmRevision, e *ent.HcmExecution) error {
+func (x *rosterSession) application(r *ent.HcmRevision, e *ent.HcmExecution, label string) error {
 	t := approvalTicket{ticket: &ticket{row: r}}
 	if !t.decode() || r.BusinessDate == nil {
 		return roles.ErrConflict
@@ -69,6 +78,11 @@ func (x *rosterSession) application(r *ent.HcmRevision, e *ent.HcmExecution) err
 	history := slices.Contains([]string{"WITHDRAWN", "RETURNED", "TERMINATED", "CANCELLED", "REJECTED"}, state)
 	if history != (x.query.View == "HISTORY") {
 		return nil
+	}
+	// 当前待入职只给号额或沿用结论，历史已关单不再显示仍有留额。
+	if !history {
+		value := pendingStaff(r, t.body.Data.GetStaffNo(), label)
+		t.body.Data.StaffNo = &value
 	}
 	return x.pendingFact(t, r, e, state)
 }
@@ -86,7 +100,7 @@ func (x *rosterSession) pendingFact(t approvalTicket, r *ent.HcmRevision, e *ent
 	if err != nil {
 		return roles.ErrConflict
 	}
-	x.sources = append(x.sources, orgDigest(r.ID, r.Version, e))
+	x.sources = append(x.sources, orgDigest(r.ID, r.Version, e, d.GetStaffNo()))
 	return x.include(rosterFact{raw: rosterApplication(t.body, r, state), span: span, org: uint32(org)})
 }
 

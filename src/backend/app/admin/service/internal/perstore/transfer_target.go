@@ -84,8 +84,13 @@ func (d *TransferTarget) permittedTarget(company string) bool {
 	if !keys(d.Operator, d.Legal, d.Declarant, d.Center, d.Calendar, d.Position, d.Quota, d.PayGroup, d.Payor, d.Worksite) {
 		return false
 	}
+	return d.targetNumber(company)
+}
+
+// targetNumber 跨雇主按目标公司受理，旧批准件已有工号也只核验原文格式。
+func (d *TransferTarget) targetNumber(company string) bool {
 	if d.Company == company {
 		return d.StaffNo == "" && d.Status == ""
 	}
-	return keys(d.StaffNo) && (d.Status == "PROBATION" || d.Status == "REGULAR")
+	return (d.StaffNo == "" || keys(d.StaffNo)) && (d.Status == "PROBATION" || d.Status == "REGULAR")
 }

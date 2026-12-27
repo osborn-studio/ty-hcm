@@ -39,7 +39,11 @@ func (t *approvalTicket) staffOrder() (*data.NumberRequest, error) {
 // prepareStaffOrder 新人在本人核实后沿登记主体预留，正式人员必须另查公司主号。
 func (t *approvalTicket) prepareStaffOrder(q *data.NumberRequest) (*data.NumberRequest, error) {
 	d := t.owners.docket
-	q.Lookup.Root, q.Lookup.Start = d.SubjectKey, t.row.BusinessDate.Format(time.DateOnly)
+	q.Lookup.Root = d.SubjectKey
+	if t.row.BusinessDate != nil {
+		q.Lookup.Start = t.row.BusinessDate.Format(time.DateOnly)
+	}
+	// 初次申请还未核准业务日，预览使用送审原件上已核准的日期。
 	if d.PersonID == nil {
 		if err := t.verifiedApplicant(d); err != nil {
 			return nil, err

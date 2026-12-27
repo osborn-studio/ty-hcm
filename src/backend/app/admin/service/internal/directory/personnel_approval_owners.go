@@ -222,6 +222,10 @@ func (t *approvalTicket) recordDocket(c *ent.HcmCommand) error {
 	if err := t.advanceDocket(); err != nil {
 		return err
 	}
+	if err := t.keepEntryForm(c); err != nil {
+		return err
+	}
+	// 离职替代按独立经办记录，入职原件的留存不改变其他原单的经办归属。
 	if c.ActionCode != "PER_SUBMIT" && c.ActionCode != "PER_EXIT_REPLACE" && t.Value.State != "DRAFT" {
 		return nil
 	}
