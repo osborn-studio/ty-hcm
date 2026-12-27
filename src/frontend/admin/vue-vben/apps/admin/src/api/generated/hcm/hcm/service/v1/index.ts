@@ -2039,6 +2039,18 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+export type EntryReissueRequest = {
+  caseId: string | undefined;
+  endVersion: string | undefined;
+  requestId: string | undefined;
+};
+
+// 只返回本次有权办理的新单号。旧资料、本人账号和内部回执不对外投影。
+export type EntryReissueReply = {
+  newCaseId: string | undefined;
+};
+
 export class ApiClient {
   private _personnel?: Personnel;
   private _personnelEntry?: PersonnelEntry;

@@ -20,6 +20,7 @@ type PERApprovalScope struct {
 	Tenant      int64         // 已登录企业。
 	Book        int64         // 当前获准账套。
 	Case        int64         // 操作原单。
+	Reissue     bool          // 重开须连同原单已经到期的账号一起发现。
 	Takeover    uint32        // 仅接手命令指定的同企业成员，资格在锁内重验。
 	Source      PERTermSource // 新建异动的核准来源。
 	jobs        []string      // 需要核验的原雇佣。
@@ -37,7 +38,7 @@ type PERApprovalScope struct {
 
 // Related 按当前修订、接手记录和委托定位账号，返回顺序仅按关联键，不依赖 SQL 默认顺序。
 func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
-	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source, Takeover: s.Takeover}
+	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source, Takeover: s.Takeover, Reissue: s.Reissue}
 	// 接手候选须先锁其成员所指的真实账号。
 	if s.Takeover != 0 {
 		s.members = append(s.members, s.Takeover)

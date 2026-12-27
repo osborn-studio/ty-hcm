@@ -1,0 +1,15 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+message EntryReissueRequest {
+  string case_id = 1;
+  string end_version = 2;
+  string request_id = 3;
+}
+
+// 只返回本次有权办理的新单号。旧资料、本人账号和内部回执不对外投影。
+message EntryReissueReply {
+  string new_case_id = 1;
+}
