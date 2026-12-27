@@ -78,21 +78,22 @@ func requireUnique0054(t *testing.T, a *closing0017, done object) {
 	old := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.RevisionID(a.row.ID)).OnlyX(ctx)
 	now := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
 	next := db.HcmExecution.Query().Where(hcmexecution.RevisionID(now.RevisionID)).OnlyX(ctx)
-	// 保留原日、代次与停权标识，责任人只取新修订提交人。
+	// 保留原日和代次，原指令取消，责任人只取新修订提交人。
 	if old.ClosedAt == nil || now.PriorID == nil || *now.PriorID != old.ID || now.State != "PENDING" || fmt.Sprint(now.RevisionID) != done["revisionId"] ||
-		now.CutoffEpoch != old.CutoffEpoch || !now.LastDay.Equal(old.LastDay) || *now.CutKey != *old.CutKey || now.SubmitBindingID == old.SubmitBindingID ||
+		now.CutoffEpoch != old.CutoffEpoch || !now.LastDay.Equal(old.LastDay) || *now.CutKey == *old.CutKey || now.SubmitBindingID == old.SubmitBindingID ||
 		now.SubmitBindingID != next.InitiatorBindingID || next.State != "READY" || !next.DueAt.Equal(original.DueAt) {
 		t.Fatal("未按原日切换到唯一新安排")
 	}
-	requireIntent0054(t, a, *now.CutKey)
+	requireIntent0054(t, a, *now.CutKey, *old.CutKey)
 }
 
-// requireIntent0054 停权意图不能重新生成。
-func requireIntent0054(t *testing.T, a *closing0017, key string) {
+// requireIntent0054 旧待发意图保留原修订，只有新意图可执行。
+func requireIntent0054(t *testing.T, a *closing0017, key, old string) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
-	if intent.InstructionKey != key || intent.Attempt != 0 || intent.State != "PENDING" {
+	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT"), hcmperdelivery.State("PENDING")).OnlyX(ctx)
+	prior := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT"), hcmperdelivery.State("CANCELLED")).OnlyX(ctx)
+	if intent.InstructionKey != key || intent.Attempt != 0 || prior.Attempt != 0 || prior.InstructionKey != old || *prior.RevisionID != a.row.ID || *intent.RevisionID == a.row.ID || !intent.NextAt.Equal(prior.NextAt) {
 		t.Fatal("替代导致重复停权")
 	}
 }

@@ -21,29 +21,36 @@ func (t *approvalTicket) inheritExitCut(cmd *ent.HcmCommand, old *ent.HcmPerExit
 		return err
 	}
 	// 实际收权可能早于本次办理，不能再次生成回执。
+	key := *old.CutKey
+	if old.CutAt == nil {
+		key = fmt.Sprintf("EXIT-%d-%d-%d", old.EmploymentID, t.row.ID, old.CutoffEpoch)
+	}
 	next, err := t.Tx.HcmPerExitCurrent.Create().SetTenantID(old.TenantID).SetBookID(old.BookID).SetEmploymentID(old.EmploymentID).
 		SetPriorID(old.ID).SetRevisionID(t.row.ID).SetApprovalID(t.row.ID).SetSubmitBindingID(t.Value.Submitter.BindingID).
-		SetLastDay(old.LastDay).SetState("PENDING").SetCutoffEpoch(old.CutoffEpoch).SetCutKey(*old.CutKey).SetNillableCutAt(old.CutAt).Save(t.ctx)
+		SetLastDay(old.LastDay).SetState("PENDING").SetCutoffEpoch(old.CutoffEpoch).SetCutKey(key).SetNillableCutAt(old.CutAt).Save(t.ctx)
 	if err != nil || old.CutAt != nil {
 		return err
 	}
 	return t.inheritIntent(cmd, old, next)
 }
 
-// inheritIntent 未投递的意图只转当前指针，原指令键和计划时刻不变。尝试未清、租约中或已有回执都须先核实。
+// inheritIntent 未执行的原指令只取消，来源不可改写。新修订沿用原截止和代次。
 func (t *approvalTicket) inheritIntent(cmd *ent.HcmCommand, old, next *ent.HcmPerExitCurrent) error {
 	due := t.execution.DueAt
 	n, err := t.Tx.HcmPerDelivery.Update().Where(l.TenantID(old.TenantID), l.BookID(old.BookID), l.Kind("EXIT_CUT"), l.RevisionID(old.RevisionID),
 		l.InstructionKey(*old.CutKey), l.TargetRef(fmt.Sprint(old.EmploymentID)), l.State("PENDING"), l.Attempt(0), l.NextAt(due),
 		l.ReceiptKeyIsNil(), l.ReceiptRefIsNil(), l.LeaseUntilIsNil(), l.PayloadDigest(exitIntentDigest(old, due))).
-		SetRevisionID(next.RevisionID).SetCommandID(cmd.ID).SetPayloadDigest(exitIntentDigest(next, due)).SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
-	if err == nil && n != 1 {
+		SetState("CANCELLED").SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
+	if err != nil {
+		return err
+	}
+	if n != 1 {
 		return ErrConflict
 	}
-	return err
+	return t.enqueueExitCut(cmd, next, due)
 }
 
-// exitIntentDigest 同一投递键和同一时刻，载荷随在用修订重新校验。
+// exitIntentDigest 同一代次不同修订的指令必须分别核验。
 func exitIntentDigest(cut *ent.HcmPerExitCurrent, due time.Time) string {
 	return orgDigest(cut.ID, cut.EmploymentID, cut.RevisionID, cut.CutoffEpoch, cut.LastDay.Format(time.DateOnly), due.UTC(), cut.CutKey)
 }

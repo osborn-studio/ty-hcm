@@ -86,7 +86,7 @@ func (a *closing0017) confirmLatest0054(t *testing.T, signer *fixture, ready obj
 	q := entryAction(ready, "CONFIRM_EXIT")
 	approvalConfirm(t, signer, q)
 	signer.call(t, approvalPath+"change", q, 200)
-	if db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) || db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT")).CountX(ctx) != 2 {
+	if db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) || db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("PENDING")).ExistX(ctx) {
 		t.Fatal("再次确认重复交接、计期或停权")
 	}
 }

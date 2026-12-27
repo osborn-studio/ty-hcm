@@ -87,6 +87,10 @@ func (a *formalExit52) replace53(t *testing.T, other *fixture, last time.Time) {
 	}
 	// 原批准即使沿用同一截止也不得继续确认。
 	a.checker.call(t, approvalPath+"preview", entryAction(a.ready, "CONFIRM_EXIT"), 409)
+	prior := db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("CANCELLED")).OnlyX(ctx)
+	if prior.Attempt != 0 || prior.InstructionKey == *cut.CutKey || *prior.RevisionID == cut.RevisionID {
+		t.Fatal("替代未封存旧代未发指令")
+	}
 	a.ready = fresh
 	a.confirm51(t)
 	if db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerSeat.Query().Where(s.State("RELEASED")).CountX(ctx) != 2 || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) {
