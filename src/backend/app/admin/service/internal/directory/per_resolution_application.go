@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -32,6 +33,7 @@ func (q ResolutionApplication) Evaluate(ctx context.Context, tx *ent.Tx) (Resolu
 		return ResolutionPlan{}, roles.ErrForbidden
 	}
 	rev := k.History[0].RevisionID
+	// 锁定两份档案的完整账号范围，再从原单重建办理身份。
 	if err := o.Lock(ctx, tx, rev, []int64{k.From.ID, k.To.ID}); err != nil {
 		return ResolutionPlan{}, err
 	}
@@ -69,6 +71,7 @@ func (q *ResolutionApplication) checkPair(t *approvalTicket) (ResolutionPlan, er
 	if err = q.verifyPair(t, facts); err != nil {
 		return ResolutionPlan{}, err
 	}
+	// 合并后新事实和原单冲突均优先阻止进入原件核看。
 	if k.clearance != clearPair {
 		return ResolutionPlan{State: "BLOCKED"}, nil
 	}
@@ -83,7 +86,7 @@ func (q *ResolutionApplication) checkPair(t *approvalTicket) (ResolutionPlan, er
 
 // parties 经办以当前指派为准，实际提交和批准从各自不可变凭据复验。
 func (q *ResolutionApplication) parties(t *approvalTicket) error {
-	k, o := &q.Check, q.Operator
+	k := &q.Check
 	h, ok := t.currentHandler()
 	// 原审批使用 PENDING 表示本轮仍有未决定的审批步。
 	stage := t.row.ApprovalState
@@ -93,19 +96,10 @@ func (q *ResolutionApplication) parties(t *approvalTicket) error {
 	if !ok || t.row.FormKey != "resolution" || t.owners.docket.Kind != "RESOLUTION" || stage != k.Step {
 		return roles.ErrConflict
 	}
-	if k.Step == "DRAFT" {
-		if h.BindingID != o.Binding || h.PersonKey != o.Person || h.MemberID != o.Actor.MembershipID || k.Maker.Actor != o.Person || k.Maker.Binding != o.Binding || k.Maker.Member != int64(o.Actor.MembershipID) {
-			return roles.ErrForbidden
-		}
-	} else {
-		g := k.Approver
-		if t.owners.excluded(g.Actor, t.aliases) || g.Principal != "" && t.owners.excluded(g.Principal, t.aliases) {
-			return roles.ErrForbidden
-		}
-		if k.Step == "APPROVING" && (g.Binding != o.Binding || g.Actor != o.Person || g.Member != int64(o.Actor.MembershipID)) {
-			return roles.ErrForbidden
-		}
+	if err := q.verifyParticipant(t, h); err != nil {
+		return err
 	}
+	// 后续复核均使用原单历任和本次会话重新确定的核看记录。
 	k.Handlers = slices.Collect(maps.Keys(t.owners.people))
 	k.From.Viewed, k.To.Viewed = false, false
 	archive := ProfileArchive{Ctx: t.ctx, Tx: t.Tx}
@@ -113,16 +107,36 @@ func (q *ResolutionApplication) parties(t *approvalTicket) error {
 	return nil
 }
 
+// verifyParticipant 发起人须为当前经办，审批人和委托人均须排除历任经办。
+func (q *ResolutionApplication) verifyParticipant(t *approvalTicket, h flow.Actor) error {
+	k, o := &q.Check, q.Operator
+	if k.Step == "DRAFT" {
+		if h.BindingID != o.Binding || h.PersonKey != o.Person || h.MemberID != o.Actor.MembershipID || k.Maker.Actor != o.Person || k.Maker.Binding != o.Binding || k.Maker.Member != int64(o.Actor.MembershipID) {
+			return roles.ErrForbidden
+		}
+		return nil
+	}
+	// 代理审批时，委托人也要按自然人排除历任经办。
+	g := k.Approver
+	if t.owners.excluded(g.Actor, t.aliases) || g.Principal != "" && t.owners.excluded(g.Principal, t.aliases) {
+		return roles.ErrForbidden
+	}
+	if k.Step == "APPROVING" && (g.Binding != o.Binding || g.Actor != o.Person || g.Member != int64(o.Actor.MembershipID)) {
+		return roles.ErrForbidden
+	}
+	return nil
+}
+
 // originals 不采信输入中的已看标记，原件权限与展示只由公共核看链判断。
 func (q *ResolutionApplication) originals(t *approvalTicket) error {
-	k, o, v := &q.Check, q.Operator, q.Route
+	k, v := &q.Check, q.Route
 	if k.From.Use != "AVAILABLE" && k.To.Use != "AVAILABLE" {
 		return nil
 	}
-	if q.Views == nil || !v.Valid() || v.Tenant != k.Tenant || v.Book != k.Book || v.Case != t.record.ID || v.Revision != t.row.ID ||
-		v.User != int64(o.Actor.UserID) || v.Binding != o.Binding || v.OwnerEpoch != t.owners.docket.OwnerEpoch {
+	if !q.validView(t) {
 		return roles.ErrForbidden
 	}
+	// 经办核看和审批核看不可共用同一用途的证明。
 	if k.Step == "DRAFT" && v.Purpose != "OWNER" || k.Step != "DRAFT" && v.Purpose != "APPROVAL" {
 		return roles.ErrForbidden
 	}
@@ -131,4 +145,11 @@ func (q *ResolutionApplication) originals(t *approvalTicket) error {
 	}
 	k.From.Viewed, k.To.Viewed = k.From.Use == "AVAILABLE", k.To.Use == "AVAILABLE"
 	return nil
+}
+
+// validView 核看必须发生在当前经办代次、原单、原修订及本次实际身份下。
+func (q *ResolutionApplication) validView(t *approvalTicket) bool {
+	k, o, v := &q.Check, q.Operator, q.Route
+	return q.Views != nil && v.Valid() && v.Tenant == k.Tenant && v.Book == k.Book && v.Case == t.record.ID && v.Revision == t.row.ID &&
+		v.User == int64(o.Actor.UserID) && v.Binding == o.Binding && v.OwnerEpoch == t.owners.docket.OwnerEpoch
 }

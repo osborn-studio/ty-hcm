@@ -80,6 +80,7 @@ func (f entryGuard) exclude27(t *testing.T, q service.CardApplication, kind stri
 		c.HcmPerPerson.Create().SetTenantID(d.TenantID).SetOriginBookID(d.BookID).SetRevisionID(d.RevisionID).
 			SetPersonKey(h.PersonKey).SetCanonicalID(q.Command.Adoption.Person).SetPersonNo("alias").SetDisplayName("核实别名").
 			SetProofRef("verified").SetState("MERGED").ExecX(ctx)
+	// 接手后的当前经办与仅在历史中出现的经办分别造数。
 	case "当前":
 		d = c.HcmPerDocket.UpdateOne(d).SetOwnerMember(k.Member).SetOwnerBindingID(k.Binding).AddOwnerEpoch(1).AddVersion(1).SaveX(ctx)
 		f.cardParty(t, perstore.DocketParticipant{Docket: d, Role: "TAKEOVER", Actor: h})
@@ -163,6 +164,7 @@ func TestPER0027Admission(t *testing.T) {
 	delegated := g
 	delegated.Principal, delegated.PrincipalWorks = "operator", g.Works
 	delegated.Delegation = per.ProfileDelegation{ID: 1, Binding: f.draft.Binding, Member: int64(f.hr.MembershipID), Epoch: 1, Authority: "maker"}
+	// 同一锁内对比独立候选和代表历任经办的受托候选。
 	filter := func(tx *ent.Tx) error {
 		out, err := q.Candidates(f.ctx, tx, []per.ProfileGrant{g, delegated})
 		if err == nil {

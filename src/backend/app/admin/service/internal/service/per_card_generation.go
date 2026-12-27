@@ -11,7 +11,7 @@ import (
 
 // Reassess 原命令在锁内取得权限变化后使用，不能用核对失败替换申请失败。
 func (q CardApplication) Reassess(ctx context.Context, tx *ent.Tx) error {
-	a, k := q.Command.Adoption, q.Command.Claim
+	a := q.Command.Adoption
 	v, err := q.assess(ctx, tx)
 	if err != nil {
 		return err
@@ -26,11 +26,17 @@ func (q CardApplication) Reassess(ctx context.Context, tx *ent.Tx) error {
 			return err
 		}
 	}
+	return q.revokeGeneration(ctx, tx, v, result)
+}
+
+// revokeGeneration 整代撤权与挂起共用原核对事务，任何失败都回滚旧池。
+func (q CardApplication) revokeGeneration(ctx context.Context, tx *ent.Tx, v cardReview, result string) error {
+	a, k := q.Command.Adoption, q.Command.Claim
 	if err := k.CloseReviewPool(ctx, tx, a.Tenant, a.At); err != nil {
 		return err
 	}
 	// 整代撤权失败时回滚已关闭的池，不能留下可用的旧凭据。
-	if err = q.Checks.RevokeCard(ctx, tx, v.key); err != nil {
+	if err := q.Checks.RevokeCard(ctx, tx, v.key); err != nil {
 		return err
 	}
 	return q.retire(ctx, tx, result)

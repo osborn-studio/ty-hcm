@@ -51,6 +51,7 @@ func TestPER0023Handler(t *testing.T) {
 	c, ctx := f.db.Client, f.ctx
 	d := c.HcmPerDocket.Query().OnlyX(ctx)
 	require.Equal(t, 1, c.HcmPerInvolvement.Query().CountX(ctx))
+	// 原修订和经办代次都要与首次参与记录一致。
 	i := c.HcmPerInvolvement.Query().OnlyX(ctx)
 	require.Equal(t, "HANDLER", i.RoleCode)
 	require.Equal(t, d.RevisionID, i.RevisionID)

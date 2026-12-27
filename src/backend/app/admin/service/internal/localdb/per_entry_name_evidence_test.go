@@ -57,6 +57,16 @@ func TestPER0028CandidateEvidence(t *testing.T) {
 	require.Error(t, f.write(run))
 	v.shown = true
 	q.Views = v
+	f.rejectEvidence28(t, &q, run)
+	require.NoError(t, f.write(run))
+	require.NotNil(t, f.db.Client.HcmPerTaskPool.GetX(f.ctx, q.Source.Pool).ClosedAt)
+	require.Error(t, f.write(run))
+	verifyEntryGuard(t, f.db)
+}
+
+// rejectEvidence28 原件已看也不能省略候选绑定，或借用另一人的证据。
+func (f entryGuard) rejectEvidence28(t *testing.T, q *directory.NameReview, run func(*ent.Tx) error) {
+	t.Helper()
 	original := q.Command.ProofFor
 	q.Command.ProofFor = nil
 	require.Error(t, f.write(run))
@@ -67,10 +77,6 @@ func TestPER0028CandidateEvidence(t *testing.T) {
 	require.ErrorIs(t, f.write(run), roles.ErrConflict)
 	require.Equal(t, "PENDING", f.db.Client.HcmPerReview.Query().OnlyX(f.ctx).State)
 	q.Command.ProofFor = original
-	require.NoError(t, f.write(run))
-	require.NotNil(t, f.db.Client.HcmPerTaskPool.GetX(f.ctx, q.Source.Pool).ClosedAt)
-	require.Error(t, f.write(run))
-	verifyEntryGuard(t, f.db)
 }
 
 // TestPER0028NewCandidate 建池后新增同名档，旧候选核对不能再通过。
@@ -80,6 +86,7 @@ func TestPER0028NewCandidate(t *testing.T) {
 	v.shown = true
 	q.Views = v
 	a := f.draft.Registration
+	// 建池后新增同名人，即使旧证据有效也必须重新核查整组。
 	f.db.Client.HcmPerPerson.Create().SetTenantID(int64(a.Tenant)).SetOriginBookID(a.Book).SetRevisionID(f.revision(t, "third", "entry")).
 		SetPersonKey("additional").SetPersonNo("additional").SetDisplayName(a.Name).SetProofRef("verified").SetState("ACTIVE").ExecX(f.ctx)
 	require.ErrorIs(t, f.write(func(tx *ent.Tx) error { return q.Record(f.ctx, tx) }), roles.ErrConflict)

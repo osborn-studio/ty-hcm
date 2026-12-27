@@ -208,7 +208,11 @@ func (w ArrivalWrite) same(row *ent.HcmPerArrival) bool {
 	if row.ActualDay == nil || row.ActualDay.Format(time.DateOnly) != w.Actual || row.BasisDigest != w.Basis || row.ProofRef != strconv.FormatInt(w.Source, 10) {
 		return false
 	}
-	// 持久库时间精度为微秒。
+	return w.sameInspection(row)
+}
+
+// sameInspection 仅有原亲验时核对版号和持久库的微秒时刻。
+func (w ArrivalWrite) sameInspection(row *ent.HcmPerArrival) bool {
 	s := w.Inspection
 	return s == nil || row.PriorID != nil && *row.PriorID == s.ID && row.EpisodeKey == s.Episode && row.FactNo == s.Edition+1 &&
 		row.InspectedAt != nil && row.InspectedAt.Equal(s.At.Truncate(time.Microsecond))

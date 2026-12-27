@@ -136,17 +136,9 @@ func (in EntryRegistration) attach(ctx context.Context, tx *ent.Tx, row *ent.Hcm
 	access := tx.HcmPerEntryAccess.Create().SetTenantID(row.TenantID).SetBookID(in.Book).SetRegistrationID(row.ID).SetCaseID(in.Case)
 	// 原账号逐项核对成员与绑定，无权改密。
 	if in.Owner != nil {
-		employment := entryEmployment{tenant: row.TenantID, key: in.Subject, at: in.At}
-		employed, err := employment.employed(ctx, tx)
-		if err != nil {
+		if err := in.reuseAccount(ctx, tx, access, row.TenantID); err != nil {
 			return err
 		}
-		epoch, err := in.ownerEpoch(ctx, tx, employed)
-		if err != nil {
-			return err
-		}
-		access.SetUserID(int64(in.Owner.User)).SetMemberID(int64(in.Owner.Member)).SetEpoch(epoch).
-			SetState("WRITABLE").SetDedicated(!employed).SetBindingID(in.Owner.Binding)
 	} else if err := in.pending(ctx, tx, access); err != nil {
 		return err
 	}
@@ -156,6 +148,22 @@ func (in EntryRegistration) attach(ctx context.Context, tx *ent.Tx, row *ent.Hcm
 		return err
 	}
 	return in.notify(ctx, tx, saved)
+}
+
+// reuseAccount 核对原账号及所有公司的在职状态，避免误作专号。
+func (in EntryRegistration) reuseAccount(ctx context.Context, tx *ent.Tx, access *ent.HcmPerEntryAccessCreate, tenant int64) error {
+	employment := entryEmployment{tenant: tenant, key: in.Subject, at: in.At}
+	employed, err := employment.employed(ctx, tx)
+	if err != nil {
+		return err
+	}
+	epoch, err := in.ownerEpoch(ctx, tx, employed)
+	if err != nil {
+		return err
+	}
+	access.SetUserID(int64(in.Owner.User)).SetMemberID(int64(in.Owner.Member)).SetEpoch(epoch).
+		SetState("WRITABLE").SetDedicated(!employed).SetBindingID(in.Owner.Binding)
+	return nil
 }
 
 // pending 新账号不绑定正式人员。

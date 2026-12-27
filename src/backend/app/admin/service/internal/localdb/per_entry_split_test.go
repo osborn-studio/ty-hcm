@@ -140,6 +140,7 @@ func (f entryGuard) change29(t *testing.T, q *directory.ResolutionApplication, k
 		q.Check.Maker.Works = append(q.Check.Maker.Works, next.ID)
 		return
 	}
+	// 同一工作内的变动要保留原工作号主，避免因号主变化被拒。
 	if kind == "调店" || kind == "换岗" || kind == "离职" {
 		f.changeSegment29(t, q, kind)
 		return
@@ -161,6 +162,7 @@ func (f entryGuard) changeSegment29(t *testing.T, q *directory.ResolutionApplica
 			update.SetOrgID(int64(org.ID)).SetWorksiteKey("new-store")
 		case "换岗":
 			update.SetPositionKey("new-post")
+		// 退出同时结束工作和任职段，核对输入也改成新状态。
 		case "离职":
 			until := s.ValidFrom.AddDate(0, 1, 0)
 			update.SetValidUntil(until)

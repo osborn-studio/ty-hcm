@@ -40,6 +40,7 @@ func (f *ResolutionFacts) Unchanged(ctx context.Context, tx *ent.Tx, q SplitChec
 	if err := s.original(); err != nil {
 		return false, err
 	}
+	// 先查双根锁内已有的工作和原单，再读退出及其他指令。
 	if s.workChanged() || s.docketChanged() {
 		return false, nil
 	}
@@ -63,7 +64,12 @@ func (s *splitHistory) original() error {
 	if !original {
 		return roles.ErrConflict
 	}
-	// 仅库中最后一次原归属变更可撤销，不能由输入清单自证。
+	return s.latestMerge()
+}
+
+// latestMerge 仅库中最后一次原归属变更可撤销，不能由输入清单自证。
+func (s *splitHistory) latestMerge() error {
+	a := s.Case
 	rows, err := s.tx.HcmPerResolution.Query().Where(h.TenantID(a.TenantID), h.Kind("MERGE"), h.OldPersonID(s.To.ID)).
 		Order(ent.Desc(h.FieldID)).Limit(1).ForShare().All(s.ctx)
 	if err != nil {
@@ -72,6 +78,7 @@ func (s *splitHistory) original() error {
 	if len(rows) != 1 || rows[0].RevisionID != s.PriorID {
 		return roles.ErrConflict
 	}
+	// 对照原清单的每一项，而非只检查两个档案号。
 	prior, err := s.tx.HcmPerResolution.Query().Where(h.TenantID(a.TenantID), h.BookID(a.BookID), h.RevisionID(s.PriorID)).
 		Order(ent.Asc(h.FieldOrdinal)).ForShare().All(s.ctx)
 	if err != nil {

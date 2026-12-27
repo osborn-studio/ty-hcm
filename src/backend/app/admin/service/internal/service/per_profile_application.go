@@ -34,6 +34,12 @@ func (a ProfileApplication) Apply(ctx context.Context, tx *ent.Tx) error {
 	if err := a.permitted(directory.ProfileArchive{Ctx: ctx, Tx: tx}); err != nil {
 		return err
 	}
+	return a.adopt(ctx, tx)
+}
+
+// adopt 核实受控资料和所选密封引用后才能切换现用版本。
+func (a ProfileApplication) adopt(ctx context.Context, tx *ent.Tx) error {
+	v := a.Version
 	if a.Materials == nil {
 		return data.ErrPERDependency
 	}
@@ -84,6 +90,12 @@ func (a ProfileApplication) permitted(archive directory.ProfileArchive) error {
 		}
 		return nil
 	}
+	return p.approvedGrant(archive)
+}
+
+// approvedGrant 审批后须继续核对原授权，不能换一名提交人。
+func (p ProfileDecision) approvedGrant(archive directory.ProfileArchive) error {
+	k, g := p.Current, p.Current.Submitter
 	key := per.ApprovalKey{Tenant: k.Tenant, Book: k.Book, Revision: k.Revision, Kind: p.Field}
 	saved, err := archive.ReadSubmission(key)
 	if err != nil || !saved.Grant.SameAuthority(g) {

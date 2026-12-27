@@ -24,6 +24,7 @@ func TestPER0024ExpiryJob(t *testing.T) {
 	require.Equal(t, "ENTRY_EXPIRY", task.Kind)
 	due := k.At.Add(30 * 24 * time.Hour)
 	require.True(t, task.NextAt.Equal(due))
+	// 拒绝误领通知和提前领取，满期后仅一条任务可成功。
 	require.Error(t, f.write(func(tx *ent.Tx) error { return data.RunEntryExpiry(ctx, tx, notify, due) }))
 	require.Error(t, f.write(func(tx *ent.Tx) error { return data.RunEntryExpiry(ctx, tx, task, due.Add(-time.Microsecond)) }))
 	require.Equal(t, "CANCELLED", c.HcmPerEntryAccess.GetX(ctx, r.ID).State)
@@ -50,6 +51,7 @@ func TestPER0024ExpiryEmployed(t *testing.T) {
 		Command: f.command("cancel", "operator"), At: f.draft.Registration.At}
 	require.NoError(t, f.write(func(tx *ent.Tx) error { return data.CancelEntry(ctx, tx, k) }))
 	task := c.HcmPerDelivery.Query().Order(ent.Desc("id")).FirstX(ctx)
+	// 取消后才新增的工作也必须保护已启用的本人账号。
 	f.works(t, f.person(c.HcmPerDocket.Query().OnlyX(ctx).RevisionID))
 	require.NoError(t, f.write(func(tx *ent.Tx) error { return data.RunEntryExpiry(ctx, tx, task, task.NextAt) }))
 	require.Equal(t, "INVALID", c.HcmPerEntryAccess.GetX(ctx, r.ID).State)

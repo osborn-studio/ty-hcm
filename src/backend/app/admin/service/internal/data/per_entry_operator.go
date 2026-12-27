@@ -43,6 +43,30 @@ func (o EntryOperator) Lock(ctx context.Context, tx *ent.Tx, revision int64, roo
 
 // lock 复核双方时将原账号也交给公共账号锁，不在企业锁内补锁。
 func (set *entrySubjects) lock(ctx context.Context, tx *ent.Tx) error {
+	if err := set.validateLock(tx); err != nil {
+		return err
+	}
+	a := set.operator.Actor
+	op := roles.AccountOperation{Write: true, Related: set.related}
+	if set.owner != nil {
+		op.TargetID = set.owner.User
+	}
+	if _, err := roles.LockPersonnel(ctx, tx, a, op); err != nil {
+		return err
+	}
+	// 账号锁取得后须复查范围，不能仅凭首次收集的账号继续办理。
+	ok, err := set.locked.Lock(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return roles.ErrWorkSetChanged
+	}
+	return set.operator.verify(ctx, tx)
+}
+
+// validateLock 必须提供当前账套身份以及至少一个可追溯的原修订或人员根。
+func (set *entrySubjects) validateLock(tx *ent.Tx) error {
 	o := set.operator
 	a := o.Actor
 	if tx == nil || a.BookID <= 0 || a.MembershipID == 0 || a.Epoch <= 0 || o.Person == "" || o.Binding <= 0 || o.At.IsZero() || set.revision < 0 || set.revision == 0 && len(set.roots) == 0 {
@@ -51,21 +75,7 @@ func (set *entrySubjects) lock(ctx context.Context, tx *ent.Tx) error {
 	if a.SelectionEnabled && (a.Choice == nil || !a.Choice.Current(a.BookID)) {
 		return roles.ErrForbidden
 	}
-	op := roles.AccountOperation{Write: true, Related: set.related}
-	if set.owner != nil {
-		op.TargetID = set.owner.User
-	}
-	if _, err := roles.LockPersonnel(ctx, tx, a, op); err != nil {
-		return err
-	}
-	ok, err := set.locked.Lock(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return roles.ErrWorkSetChanged
-	}
-	return o.verify(ctx, tx)
+	return nil
 }
 
 // related 通过原修订定位同根各单，账号集合相同也须对比人员、绑定版本和修订。
@@ -76,15 +86,11 @@ func (k *entrySubjects) related(ctx context.Context, tx *ent.Tx) ([]uint32, erro
 		s.bindings = append(s.bindings, k.owner.Binding)
 	}
 	if k.revision > 0 {
-		row, err := tx.HcmRevision.Query().Where(r.TenantID(s.Tenant), r.BookID(s.Book), r.ID(k.revision)).Select(r.FieldCaseID).Only(ctx)
-		if err != nil {
-			return nil, err
-		}
-		s.Case = row.CaseID
-		if err = s.discover(ctx, tx); err != nil {
+		if err := k.discoverCase(ctx, tx, s); err != nil {
 			return nil, err
 		}
 	}
+	// 首次发现和企业锁内重读必须给出相同范围。
 	users, err := k.accounts(ctx, tx, s)
 	if err != nil {
 		return nil, err
@@ -94,6 +100,16 @@ func (k *entrySubjects) related(ctx context.Context, tx *ent.Tx) ([]uint32, erro
 	}
 	k.locked = s
 	return users, nil
+}
+
+// discoverCase 同根原单的历代参与方必须在账号加锁前一并发现。
+func (k *entrySubjects) discoverCase(ctx context.Context, tx *ent.Tx, s *PERApprovalScope) error {
+	row, err := tx.HcmRevision.Query().Where(r.TenantID(s.Tenant), r.BookID(s.Book), r.ID(k.revision)).Select(r.FieldCaseID).Only(ctx)
+	if err != nil {
+		return err
+	}
+	s.Case = row.CaseID
+	return s.discover(ctx, tx)
 }
 
 // accounts 档案直接别名与未激活本人入口均在账号锁之前批量发现。
@@ -141,6 +157,7 @@ func (o EntryOperator) verify(ctx context.Context, tx *ent.Tx) error {
 	if !ok {
 		return roles.ErrForbidden
 	}
+	// 同一用户换成员也要重新验证本次选定的身份。
 	ok, err = tx.Membership.Query().Where(m.ID(a.MembershipID), m.TenantID(a.TenantID), m.UserID(a.UserID), m.StatusEQ(m.StatusActive), m.DeletedAtIsNil(),
 		m.Or(m.StartAtIsNil(), m.StartAtLTE(o.At)), m.Or(m.EndAtIsNil(), m.EndAtGT(o.At))).Exist(ctx)
 	if err != nil {
@@ -162,6 +179,7 @@ func (o EntryOperator) verifyLogin(ctx context.Context, tx *ent.Tx) error {
 	if !ok {
 		return roles.ErrForbidden
 	}
+	// 平台账号有效仍须核对唯一的当前自然人绑定。
 	bound, err := tx.HcmPersonBinding.Query().Where(b.UserID(int64(a.UserID)), b.EndedAtIsNil()).Only(ctx)
 	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
 		return roles.ErrForbidden

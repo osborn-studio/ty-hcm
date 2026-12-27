@@ -120,6 +120,7 @@ func TestPER0023Concurrent(t *testing.T) {
 		}
 		return err
 	}
+	// 两次相同提交并发时应读回同一个办理结果。
 	done := make(chan error, 2)
 	for range 2 {
 		go func() { done <- run() }()

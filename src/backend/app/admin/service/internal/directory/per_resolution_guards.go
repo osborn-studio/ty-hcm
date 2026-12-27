@@ -41,13 +41,8 @@ func (q *ResolutionApplication) verifyPair(t *approvalTicket, f *data.Resolution
 	if q.Guards == nil || q.Materials == nil {
 		return data.ErrPERDependency
 	}
-	if k.Kind == "SPLIT" {
-		req := data.SplitCheck{Case: t.record, History: k.History, PriorID: k.Prior[0].RevisionID}
-		ok, err := f.Unchanged(t.ctx, t.Tx, req)
-		if !ok || err != nil {
-			k.clearance = changedPair
-			return err
-		}
+	if err := k.splitChanges(t, f); err != nil || k.clearance == changedPair {
+		return err
 	}
 	// 双方工作、号主和现有单据来自本地，其他在办和交接由相应业务方查证。
 	if err := k.reconcileFacts(t, f); err != nil || k.clearance == conflictingPair {
@@ -58,6 +53,19 @@ func (q *ResolutionApplication) verifyPair(t *approvalTicket, f *data.Resolution
 		return err
 	}
 	k.clearance = clearPair
+	return nil
+}
+
+// splitChanges 新事实直接阻止拆回，不能由资料核准结果覆盖。
+func (k *ResolutionReview) splitChanges(t *approvalTicket, f *data.ResolutionFacts) error {
+	if k.Kind == "SPLIT" {
+		req := data.SplitCheck{Case: t.record, History: k.History, PriorID: k.Prior[0].RevisionID}
+		ok, err := f.Unchanged(t.ctx, t.Tx, req)
+		if !ok || err != nil {
+			k.clearance = changedPair
+			return err
+		}
+	}
 	return nil
 }
 
@@ -85,6 +93,7 @@ func (k *ResolutionReview) executionResult(t *approvalTicket) error {
 	if err != nil {
 		return err
 	}
+	// 结果未明只查回执，已成功不再尝试执行。
 	switch row.State {
 	case "CHECKING":
 		k.Result = "UNKNOWN"
@@ -93,15 +102,20 @@ func (k *ResolutionReview) executionResult(t *approvalTicket) error {
 	case "READY":
 		k.Result = "PENDING"
 	case "BLOCKED":
-		// 使用原流程校验每次投递和未生效回执，缺证据时不发起关闭。
-		rec := perstore.ExecutionRecord{Row: row, Docket: t.owners.docket, At: k.At}
-		if err = rec.ReadInstruction(t.ctx, t.Tx); err != nil {
-			return err
-		}
-		if err = rec.ReviewClosure(t.ctx, t.Tx, &perstore.Closure{}); err != nil {
-			return err
-		}
-		k.Result, k.Closed = "NOT_APPLIED", true
+		return k.verifyClosure(t, row)
 	}
+	return nil
+}
+
+// verifyClosure 使用原流程校验每次投递和未生效回执，缺证据时不发起关闭。
+func (k *ResolutionReview) verifyClosure(t *approvalTicket, row *ent.HcmExecution) error {
+	rec := perstore.ExecutionRecord{Row: row, Docket: t.owners.docket, At: k.At}
+	if err := rec.ReadInstruction(t.ctx, t.Tx); err != nil {
+		return err
+	}
+	if err := rec.ReviewClosure(t.ctx, t.Tx, &perstore.Closure{}); err != nil {
+		return err
+	}
+	k.Result, k.Closed = "NOT_APPLIED", true
 	return nil
 }

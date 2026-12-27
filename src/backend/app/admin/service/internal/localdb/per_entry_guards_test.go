@@ -49,25 +49,32 @@ func TestPER0029Dependencies(t *testing.T) {
 	f := guardedEntry(t)
 	q := f.resolutionDraft(t)
 	for _, kind := range []string{"no-guards", "no-materials", "conflict", "handover", "materials", "no-compare"} {
-		want := roles.ErrForbidden
+		var want error
 		err := f.write(func(tx *ent.Tx) error {
 			g := guards29{tx: tx, denied: kind}
 			v := q
 			v.Guards, v.Materials = g, g.materials
-			switch kind {
-			case "no-guards":
-				v.Guards = nil
-				want = data.ErrPERDependency
-			case "no-materials":
-				v.Materials = nil
-				want = data.ErrPERDependency
-			case "no-compare":
-				v.Raw = []byte("synthetic")
-				want = data.ErrPERDependency
-			}
+			want = removeGuard29(&v, kind)
 			_, err := v.Evaluate(f.ctx, tx)
 			return err
 		})
 		require.ErrorIs(t, err, want, kind)
 	}
+}
+
+// removeGuard29 依赖缺席和依赖明确拒绝分别对应不可用与无权。
+func removeGuard29(v *directory.ResolutionApplication, kind string) error {
+	want := roles.ErrForbidden
+	switch kind {
+	case "no-guards":
+		v.Guards = nil
+		want = data.ErrPERDependency
+	case "no-materials":
+		v.Materials = nil
+		want = data.ErrPERDependency
+	case "no-compare":
+		v.Raw = []byte("synthetic")
+		want = data.ErrPERDependency
+	}
+	return want
 }

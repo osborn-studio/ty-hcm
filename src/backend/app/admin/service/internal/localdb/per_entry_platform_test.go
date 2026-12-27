@@ -38,6 +38,7 @@ func TestPER0024PlatformLock(t *testing.T) {
 		_, err := s.Issue(f.ctx, tx)
 		return err
 	}
+	// 平台核准的本人账号必须和本次锁定的目标一致。
 	require.ErrorIs(t, f.write(run), roles.ErrForbidden)
 	require.Zero(t, f.db.Client.HcmPerActivation.Query().CountX(f.ctx))
 	s.Target = v.User

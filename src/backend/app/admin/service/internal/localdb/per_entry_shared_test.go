@@ -23,6 +23,7 @@ func sharedEntry(t *testing.T) (entryGuard, data.EntryProfileCheck) {
 	d := f.db.Client.HcmPerDocket.Query().OnlyX(f.ctx)
 	a := f.actor()
 	a.Epoch = 1
+	// 故意提供过时的步骤与卡号，验证它们被锁内真实记录覆盖。
 	op := data.EntryOperator{Actor: a, Binding: d.OwnerBindingID, Person: "operator", At: card.Adoption.At}
 	k := data.EntryProfileCheck{Operator: op, Revision: d.RevisionID, Root: card.Adoption.Person}
 	k.Profile = perstore.EntryProfile{Stage: "APPROVED", WasShared: true, Missing: perstore.IDPhoto, CurrentCard: 999}
@@ -48,6 +49,7 @@ func TestPER0025SharedScope(t *testing.T) {
 	require.True(t, plan.ReadOnly)
 	require.True(t, plan.AllowChange(perstore.IDPhoto))
 	require.False(t, plan.AllowChange(perstore.NameValue))
+	// 恢复资料时沿用已采用版本，不能把待核卡带入确认。
 	k.Profile.Recovery = true
 	require.NoError(t, f.write(check))
 	require.Equal(t, "RECHECK", plan.Stage)
@@ -63,6 +65,7 @@ func TestPER0025SharedRecovery(t *testing.T) {
 	row := c.HcmPerDocket.Query().OnlyX(ctx)
 	c.HcmPerDocket.UpdateOne(row).SetStage("APPROVING").ClearWriterRef().AddVersion(1).ExecX(ctx)
 	for _, stage := range []string{"RETURN_FIRST", "HOLD_RECOVERY"} {
+		// 恢复申请与普通变更在已有送审单时走不同的阻止路径。
 		require.NoError(t, f.write(func(tx *ent.Tx) error {
 			plan, err := k.Reconcile(ctx, tx)
 			if err == nil {
@@ -87,6 +90,7 @@ func TestPER0025BlockedCard(t *testing.T) {
 		if state != "PENDING" {
 			review = c.HcmPerReview.UpdateOne(review).SetState(state).AddGeneration(1).AddVersion(1).SaveX(ctx)
 		}
+		// 只有待核申请真正失效才解除提交限制，换代等待仍属在办。
 		var plan perstore.EntryPlan
 		require.NoError(t, f.write(func(tx *ent.Tx) error {
 			var err error

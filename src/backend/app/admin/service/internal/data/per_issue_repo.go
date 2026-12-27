@@ -174,6 +174,7 @@ func (v EntryIssue) publish(ctx context.Context, tx *ent.Tx, seal SealEntry) (in
 	if err != nil {
 		return 0, roles.ErrInvalid
 	}
+	// 开户核实需要指向本次填写稿，先建立原单再发起关联。
 	if err = v.openDocket(ctx, tx, refs, date); err != nil {
 		return 0, err
 	}

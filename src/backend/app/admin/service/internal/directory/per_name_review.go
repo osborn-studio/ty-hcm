@@ -31,6 +31,7 @@ func (q NameReview) Record(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 旧组的核看凭证不能用于人员或工作已经发生变化的新组。
 	changed, err := q.changed(t)
 	if err != nil {
 		return err
@@ -51,6 +52,7 @@ func (q NameReview) lock(ctx context.Context, tx *ent.Tx) (*approvalTicket, erro
 	for _, row := range s.Rows {
 		roots = append(roots, row.Root)
 	}
+	// 候选人可能来自多个账套，所有根必须一次取锁。
 	if err := o.Lock(ctx, tx, s.Revision, roots); err != nil {
 		return nil, err
 	}
@@ -76,6 +78,11 @@ func (x *workSession) reviewParties(revision int64) (*approvalTicket, error) {
 	if err != nil {
 		return nil, err
 	}
+	return x.reviewOwners(row, root)
+}
+
+// reviewOwners 整条原单的关联经办和已核别名共同决定回避范围。
+func (x *workSession) reviewOwners(row *ent.HcmRevision, root *ent.HcmCase) (*approvalTicket, error) {
 	owners, err := x.caseOwners(map[int64]*ent.HcmCase{root.ID: root})
 	if err != nil {
 		return nil, err
@@ -117,6 +124,7 @@ func (q NameReview) changed(t *approvalTicket) (bool, error) {
 	if len(rows) != len(old) || !q.aliasesCurrent(t) {
 		return true, nil
 	}
+	// 按原档号对应历史候选，不能以总数未变代替逐人复核。
 	byID := make(map[int64]perstore.Candidate, len(rows))
 	for _, row := range rows {
 		byID[row.ID] = row
@@ -148,6 +156,7 @@ func (q NameReview) record(t *approvalTicket) error {
 	if !route.Valid() {
 		return roles.ErrForbidden
 	}
+	// 只有公共核看记录与本代办理来源吻合才允许记下意见。
 	if err := q.Views.RequireViewed(t.ctx, t.Tx, route); err != nil {
 		return err
 	}

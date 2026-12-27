@@ -23,6 +23,11 @@ func (a ProfileAdoption) VerifyUses(ctx context.Context, tx *ent.Tx, subject str
 	if err = a.available(ctx, tx, subject); err != nil {
 		return nil, err
 	}
+	return a.matchUses(uses)
+}
+
+// matchUses 逐项对照原账套、公司和使用截止，不因总数相同放行。
+func (a ProfileAdoption) matchUses(uses []ProfileUse) ([]int64, error) {
 	if len(uses) != len(a.Uses) {
 		return nil, roles.ErrConflict
 	}
@@ -30,6 +35,7 @@ func (a ProfileAdoption) VerifyUses(ctx context.Context, tx *ent.Tx, subject str
 	for _, u := range a.Uses {
 		frozen[u.Work] = u
 	}
+	// 保持锁内工作顺序供后续逐项核权。
 	ids := make([]int64, 0, len(uses))
 	for _, u := range uses {
 		v := frozen[u.Work]
@@ -62,6 +68,7 @@ func (a ProfileAdoption) available(ctx context.Context, tx *ent.Tx, subject stri
 		}
 		keys = append(keys, row.PersonKey)
 	}
+	// 任一已核别名的在审入职都不能绕过共用资料限制。
 	sent, err := tx.HcmPerDocket.Query().Where(d.TenantID(a.Tenant), d.Kind("ENTRY"), d.SubjectKeyIn(keys...),
 		d.StageIn("APPROVING", "APPROVED", "PENDING_ARRIVAL", "BLOCKED")).Exist(ctx)
 	if err == nil && sent {

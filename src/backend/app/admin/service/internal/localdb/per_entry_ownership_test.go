@@ -22,6 +22,7 @@ func (f entryGuard) transferOwner(t *testing.T) (data.EntryOperator, data.EntryT
 	a := f.draft.Registration
 	a.Subject, a.Case, a.Command, a.Login, a.Name = "other", r.CaseID, f.command("recheck", "operator"), "", ""
 	a.Owner = &data.EntryOwner{User: uint32(user.UserID), Member: uint32(member), Binding: binding, Epoch: 1}
+	// 在核准原账号下建立多家公司工作，验证移交后仍保留其正常权限。
 	owner := c.HcmPerPerson.Create().SetTenantID(r.TenantID).SetOriginBookID(r.BookID).SetRevisionID(f.revision(t, "company", "entry")).
 		SetPersonKey(a.Subject).SetPersonNo("other").SetDisplayName("合成人员").SetProofRef("confirmed").SetState("ACTIVE").SaveX(ctx)
 	f.works(t, owner)
@@ -60,6 +61,7 @@ func TestPER0024CancelLock(t *testing.T) {
 	a := f.actor()
 	a.Epoch = 1
 	op := data.EntryOperator{Actor: a, Binding: d.OwnerBindingID, Person: "operator", At: k.At}
+	// 在办理时刻结束成员资格，验证原单和入口均未被取消。
 	c.Membership.UpdateOneID(a.MembershipID).SetEndAt(k.At).ExecX(ctx)
 	run := func(tx *ent.Tx) error { return op.Cancel(ctx, tx, d.RevisionID, k) }
 	require.ErrorIs(t, f.write(run), roles.ErrForbidden)

@@ -25,6 +25,11 @@ func (q NameReview) InvalidateChanged(ctx context.Context, tx *ent.Tx) error {
 	if !changed || row.RootCaseID != row.CaseID {
 		return roles.ErrConflict
 	}
+	return q.expireGroup(ctx, tx, row)
+}
+
+// expireGroup 核查作废、全组关池与原单升代不可拆开提交。
+func (q NameReview) expireGroup(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket) error {
 	ids, err := data.ExpireNameReviews(ctx, tx, q.Command.Set)
 	if err != nil {
 		return err

@@ -49,6 +49,11 @@ func (j *expiryJob) related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
 	if err != nil {
 		return nil, err
 	}
+	return j.expiringAccount(ctx, tx, row)
+}
+
+// expiringAccount 由取消指令锁定同代专号，防止复用过期任务。
+func (j *expiryJob) expiringAccount(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDelivery) ([]uint32, error) {
 	id, err := strconv.ParseInt(row.TargetRef, 10, 64)
 	if err != nil {
 		return nil, roles.ErrConflict

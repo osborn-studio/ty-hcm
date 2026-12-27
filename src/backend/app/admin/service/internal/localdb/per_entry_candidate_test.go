@@ -33,16 +33,20 @@ func (f entryGuard) pendingName(t *testing.T) data.NameCommand {
 	grant := per.ProfileGrant{Action: "checkName", Actor: k.Actor, Member: k.Member, Binding: k.Binding, Works: ids, Authority: "current"}
 	check := perstore.NameCheck{Candidate: p.ID, Version: p.Version, Set: set.Digest(), Bound: k.Binding, Source: grant.Authority, Proof: k.Proof, Reason: f.secret(p.ID, "reason"),
 		Grant: grant, Verdict: "DIFFERENT", Allowed: true, Viewed: true, NewID: true}
-	proofFor := func(_ context.Context, _ *ent.Tx, e data.NameEvidence) error {
-		want := data.NameEvidence{Check: check, Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Review: r.ID, Generation: r.Generation, Candidate: p.ID,
-			Version: p.Version, Epoch: d.MatchEpoch, Digest: set.Digest(), Proof: k.Proof}
+	want := data.NameEvidence{Check: check, Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Review: r.ID, Generation: r.Generation, Candidate: p.ID,
+		Version: p.Version, Epoch: d.MatchEpoch, Digest: set.Digest(), Proof: k.Proof}
+	return data.NameCommand{ProofFor: nameProof28(want), Set: set, Review: r.ID, Expected: r.Version, Generation: r.Generation, At: time.Now().UTC(), Command: f.command("checkName", k.Actor),
+		Check: check}
+}
+
+// nameProof28 完整比对核对人的意见、授权及候选范围，任一错配都要退回。
+func nameProof28(want data.NameEvidence) data.NameProofCheck {
+	return func(_ context.Context, _ *ent.Tx, e data.NameEvidence) error {
 		if !reflect.DeepEqual(e, want) {
 			return roles.ErrConflict
 		}
 		return nil
 	}
-	return data.NameCommand{ProofFor: proofFor, Set: set, Review: r.ID, Expected: r.Version, Generation: r.Generation, At: time.Now().UTC(), Command: f.command("checkName", k.Actor),
-		Check: check}
 }
 
 // TestPER0028GuardedClaim 同名核实不借旧修订依据，当前证据仍只可抢占一次。

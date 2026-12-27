@@ -38,6 +38,7 @@ func (f entryGuard) resolutionDraft(t *testing.T) directory.ResolutionApplicatio
 	from := f.person(rev)
 	to := c.HcmPerPerson.Create().SetTenantID(root.TenantID).SetOriginBookID(a.Book).SetRevisionID(rev).SetPersonKey("target").
 		SetPersonNo("second").SetDisplayName("合成姓名").SetProofRef("checked").SetState("ACTIVE").SaveX(ctx)
+	// 两份档案共用一张核实单，先记录实际经办再准备原工作。
 	d := c.HcmPerDocket.Create().SetTenantID(root.TenantID).SetBookID(a.Book).SetCaseID(root.CaseID).SetRootCaseID(root.CaseID).
 		SetRevisionID(rev).SetKind("RESOLUTION").SetSubjectKey(from.PersonKey).SetCompanyKey(a.Company).SetOrgID(int64(f.draft.Store)).
 		SetOwnerMember(int64(a.Issuer)).SetOwnerBindingID(f.draft.Binding).SetStage("DRAFT").SetFillMode("SELF").SetFillEpoch(1).
@@ -70,20 +71,13 @@ func (f entryGuard) mergeCheck(t *testing.T, d *ent.HcmPerDocket, from, to *ent.
 func TestPER0029Locked(t *testing.T) {
 	f := guardedEntry(t)
 	q := f.resolutionDraft(t)
-	check := func(v directory.ResolutionApplication) error {
-		return f.write(func(tx *ent.Tx) error {
-			plan, err := v.Evaluate(f.ctx, tx)
-			if err == nil {
-				require.Equal(t, "SUPPLEMENT", plan.State)
-			}
-			return err
-		})
-	}
+	check := func(v directory.ResolutionApplication) error { return f.checkSupplement29(t, v) }
 	require.NoError(t, check(q))
 	bad := q
 	bad.Check.To.Jobs = nil
 	require.ErrorIs(t, check(bad), roles.ErrConflict)
 	bad = q
+	// 使用独立切片构造错号主，不能污染随后验证账号换代的原申请。
 	bad.Check.From.Jobs = append([]directory.ResolutionJob{}, q.Check.From.Jobs...)
 	bad.Check.From.Jobs[0].Owner++
 	require.ErrorIs(t, check(bad), roles.ErrConflict)
@@ -91,6 +85,18 @@ func TestPER0029Locked(t *testing.T) {
 	require.ErrorIs(t, check(q), roles.ErrForbidden)
 	require.Zero(t, f.db.Client.HcmPerResolution.Query().CountX(f.ctx))
 	verifyEntryGuard(t, f.db)
+}
+
+// checkSupplement29 资料不齐时只能补证，权限及范围不符则返回原错误。
+func (f entryGuard) checkSupplement29(t *testing.T, v directory.ResolutionApplication) error {
+	t.Helper()
+	return f.write(func(tx *ent.Tx) error {
+		plan, err := v.Evaluate(f.ctx, tx)
+		if err == nil {
+			require.Equal(t, "SUPPLEMENT", plan.State)
+		}
+		return err
+	})
 }
 
 // TestPER0029CurrentProof 任一方仍可查看时必须接公共原件核看，未核不使用输入中的已看标志。
@@ -101,6 +107,7 @@ func TestPER0029CurrentProof(t *testing.T) {
 	q.Check.From.Viewed = true
 	q.Check.From.Authorized = true
 	q.Check.From.Document = 12
+	// 即使传入已核看标志，未接入公共展示记录也不能通过。
 	run := func(tx *ent.Tx) error {
 		_, err := q.Evaluate(f.ctx, tx)
 		return err
@@ -127,6 +134,7 @@ func TestPER0029CurrentSubmitter(t *testing.T) {
 			return err
 		}))
 	}
+	// 对比原提交授权仍有效和已变更时的办理去向。
 	check("RETURN")
 	q.Check.Maker.Authority = "different"
 	check("TRANSFER")
@@ -142,6 +150,7 @@ func (f entryGuard) enterResolution(t *testing.T, q *directory.ResolutionApplica
 	rule := c.HcmFlowRule.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRuleKey("resolution").SetCompanyKey(d.CompanyKey).
 		SetBusinessCode("PER").SetFormKey("resolution").SetRevisionNo(1).SetValidFrom(at.AddDate(-1, 0, 0)).SetValidUntil(at.AddDate(1, 0, 0)).
 		SetScopeSpec([]byte("{}")).SetNodes([]byte("[{}]")).SetPublishedBy(d.OwnerMember).SaveX(ctx)
+	// 审批中的当前步骤和实际提交人须与原授权凭据一致。
 	c.HcmRevision.UpdateOneID(d.RevisionID).SetSubmittedAt(at).SetSnapshot([]byte("{}")).SetFlowRuleID(rule.ID).
 		SetSubmitterBindingID(d.OwnerBindingID).SetAcceptNo("submitted").SetApprovalState("PENDING").SetCurrentStep(1).AddVersion(1).ExecX(ctx)
 	d = c.HcmPerDocket.UpdateOne(d).SetStage("APPROVING").AddVersion(1).SaveX(ctx)
@@ -180,6 +189,19 @@ func TestPER0029LockedMarkers(t *testing.T) {
 		compared[id] = len(value) > 0 && value[0] != 0
 		return "MATCH"
 	}
+	// 两方比较后仍不能由核实命令直接写归属。
+	plan := f.readPlan29(t, q)
+	require.Equal(t, "READY", plan.State)
+	require.True(t, plan.RevokeAccess && plan.CorrectionOnly && plan.MissingID)
+	require.Equal(t, map[int64]bool{q.Check.From.ID: true, q.Check.To.ID: true}, compared)
+	require.Equal(t, make([]byte, len(q.Raw)), q.Raw)
+	require.Zero(t, f.db.Client.HcmPerResolution.Query().CountX(f.ctx))
+	verifyEntryGuard(t, f.db)
+}
+
+// readPlan29 只读本次核实计划，不另启执行。
+func (f entryGuard) readPlan29(t *testing.T, q directory.ResolutionApplication) directory.ResolutionPlan {
+	t.Helper()
 	var plan directory.ResolutionPlan
 	err := f.write(func(tx *ent.Tx) error {
 		var err error
@@ -187,10 +209,5 @@ func TestPER0029LockedMarkers(t *testing.T) {
 		return err
 	})
 	require.NoError(t, err)
-	require.Equal(t, "READY", plan.State)
-	require.True(t, plan.RevokeAccess && plan.CorrectionOnly && plan.MissingID)
-	require.Equal(t, map[int64]bool{q.Check.From.ID: true, q.Check.To.ID: true}, compared)
-	require.Equal(t, make([]byte, len(q.Raw)), q.Raw)
-	require.Zero(t, f.db.Client.HcmPerResolution.Query().CountX(f.ctx))
-	verifyEntryGuard(t, f.db)
+	return plan
 }

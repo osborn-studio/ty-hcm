@@ -21,6 +21,7 @@ func (k *ResolutionReview) reconcileFacts(t *approvalTicket, f *data.ResolutionF
 	if err = k.matchJobs(f, uses); err != nil {
 		return err
 	}
+	// 排除本次申请本身，其他未结束的原单均须保留冲突。
 	for _, row := range f.Dockets {
 		if row.CaseID != t.record.ID && row.Stage != "COMPLETED" && row.Stage != "CANCELLED" && row.Stage != "TERMINATED" {
 			k.clearance = conflictingPair
@@ -53,15 +54,13 @@ func (k ResolutionReview) matchJobs(f *data.ResolutionFacts, active []data.Profi
 	if len(k.From.Jobs)+len(k.To.Jobs) != len(f.Jobs) {
 		return roles.ErrConflict
 	}
-	live := map[int64]bool{}
-	for _, u := range active {
-		live[u.Work] = true
-	}
+	live := activeJobs(active)
 	jobs := map[int64]*ent.HcmPerEmployment{}
 	for _, j := range f.Jobs {
 		jobs[j.ID] = j
 	}
 	owners := workOwners(f)
+	// 每项只消费一次，重复声明不能抵消缺少的工作。
 	for _, person := range []ResolutionFile{k.From, k.To} {
 		for _, want := range person.Jobs {
 			row := jobs[want.ID]
@@ -72,6 +71,15 @@ func (k ResolutionReview) matchJobs(f *data.ResolutionFacts, active []data.Profi
 		}
 	}
 	return nil
+}
+
+// activeJobs 以工作主键识别跨账套的在职用途。
+func activeJobs(active []data.ProfileUse) map[int64]bool {
+	live := map[int64]bool{}
+	for _, u := range active {
+		live[u.Work] = true
+	}
+	return live
 }
 
 // matchesJob 日期保留原账业务日，旧归属不能借用另一工作的同公司号。
@@ -91,6 +99,7 @@ func workOwners(f *data.ResolutionFacts) map[int64]int64 {
 	for _, r := range f.Owners {
 		companies[r.ID] = r.CompanyKey
 	}
+	// 历次工作各有原始号主，不能拿公司主号替代已换号的历史。
 	owners := map[int64]int64{}
 	for _, u := range f.Uses {
 		if u.EmploymentID == nil || u.Role != "WORK" || u.ReplacedBy != nil {

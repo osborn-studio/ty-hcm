@@ -38,17 +38,24 @@ func profileRole(kind, action string) string {
 		if kind == "NAME" && action == "requestName" || kind == "ID" && action == "requestIdentity" {
 			return "SUBMITTER"
 		}
+	// 合拆使用分方向的动作，不能套用通用资料修改的批准动作。
 	case "MERGE", "SPLIT":
-		if action == "APPROVE_"+kind {
-			return "APPROVER"
-		}
-		if action == kind {
-			return "SUBMITTER"
-		}
+		return resolutionRole(kind, action)
 	case "PER_ENTRY":
 		if action == "approveEntry" {
 			return "APPROVER"
 		}
+	}
+	return ""
+}
+
+// resolutionRole 合拆两方向的经办和审批授权均不可交叉使用。
+func resolutionRole(kind, action string) string {
+	if action == "APPROVE_"+kind {
+		return "APPROVER"
+	}
+	if action == kind {
+		return "SUBMITTER"
 	}
 	return ""
 }
@@ -63,6 +70,7 @@ func (a ProfileArchive) Freeze(key per.ApprovalKey, command int64, grant per.Pro
 	if err != nil {
 		return err
 	}
+	// 凭据同时绑定实际操作者、审批动作和原授权摘要。
 	row := a.Tx.HcmPerEvidence.Create().SetTenantID(key.Tenant).SetBookID(key.Book).SetRevisionID(key.Revision).
 		SetCommandID(command).SetEventKey("PROFILE_" + rec.Role).SetEdition(1).SetBasis(raw).SetDigest(orgDigest(rec)).
 		SetActorKey(grant.Actor).SetMemberID(grant.Member).SetBindingID(grant.Binding)
@@ -78,6 +86,7 @@ func (a ProfileArchive) check(rec profileRecord) error {
 	if a.Ctx == nil || a.Tx == nil || rec.Command <= 0 || rec.Role == "" || rec.Role != profileRole(k.Kind, g.Action) || !g.SameAuthority(g) {
 		return roles.ErrConflict
 	}
+	// 必须能从当前修订的参与记录找到同一命令下的实际人。
 	part, err := a.Tx.HcmPerInvolvement.Query().Where(i.TenantID(k.Tenant), i.BookID(k.Book), i.RevisionID(k.Revision),
 		i.CommandID(rec.Command), i.RoleCode(rec.Role), i.RoleBindingID(g.Binding), i.RoleMemberID(g.Member), i.RolePersonKey(g.Actor)).Only(a.Ctx)
 	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
@@ -102,6 +111,7 @@ func (a ProfileArchive) decision(rec profileRecord, id int64) error {
 	if rec.Role == "SUBMITTER" {
 		return archiveFound(rev.Where(r.SubmittedAtNotNil(), r.SubmitterBindingID(g.Binding)).Exist(a.Ctx))
 	}
+	// 冻结批准还须确认本修订已经获批，不能用提交动作代替。
 	if err := archiveFound(rev.Where(r.ApprovalState("APPROVED"), r.DecidedAtNotNil()).Exist(a.Ctx)); err != nil {
 		return err
 	}
@@ -143,6 +153,7 @@ func (a ProfileArchive) read(k per.ApprovalKey, role string) (per.SavedApproval,
 	if err != nil {
 		return out, err
 	}
+	// 读回时同时比对授权原文、结构字段及冻结摘要。
 	var rec profileRecord
 	if json.Unmarshal(row.Basis, &rec) != nil || rec.Key != k || rec.Command != row.CommandID || rec.Role != role || orgDigest(rec) != row.Digest {
 		return out, roles.ErrConflict

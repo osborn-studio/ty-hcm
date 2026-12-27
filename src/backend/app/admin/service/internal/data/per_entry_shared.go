@@ -41,18 +41,15 @@ func (k EntryProfileCheck) LockedPlan(ctx context.Context, tx *ent.Tx) (perstore
 	if err != nil {
 		return perstore.EntryPlan{}, err
 	}
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.Or(p.ID(q.Person), p.CanonicalID(q.Person))).Select(p.FieldPersonKey).All(ctx)
+	keys, err := profileKeys(ctx, tx, q)
 	if err != nil {
 		return perstore.EntryPlan{}, err
-	}
-	keys := make([]string, 0, len(rows))
-	for _, row := range rows {
-		keys = append(keys, row.PersonKey)
 	}
 	k.Profile.Shared = len(uses) > 0
 	if err = k.current(ctx, tx, keys); err != nil {
 		return perstore.EntryPlan{}, err
 	}
+	// 当前范围不能替代原确认及逐项变更证据。
 	if k.Materials == nil {
 		return perstore.EntryPlan{}, ErrPERDependency
 	}
@@ -60,6 +57,19 @@ func (k EntryProfileCheck) LockedPlan(ctx context.Context, tx *ent.Tx) (perstore
 		return perstore.EntryPlan{}, err
 	}
 	return k.Profile.Reconcile(), nil
+}
+
+// profileKeys 共享状态按本人和所有已核别名对应的原单计算。
+func profileKeys(ctx context.Context, tx *ent.Tx, q ProfileWorkQuery) ([]string, error) {
+	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.Or(p.ID(q.Person), p.CanonicalID(q.Person))).Select(p.FieldPersonKey).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(rows))
+	for _, row := range rows {
+		keys = append(keys, row.PersonKey)
+	}
+	return keys, nil
 }
 
 // current 同一人在其他账套已经送审也要阻止恢复，不返回对方单号或人数。
@@ -74,6 +84,7 @@ func (k *EntryProfileCheck) current(ctx context.Context, tx *ent.Tx, keys []stri
 		return roles.ErrConflict
 	}
 	k.Profile.Stage = row.Stage
+	// 资料恢复前须检查同一人在其他账套已送出的入职单。
 	if k.Profile.Recovery {
 		sent, err := all.Where(d.StageIn("APPROVING", "APPROVED", "PENDING_ARRIVAL", "BLOCKED")).Exist(ctx)
 		if err != nil {
@@ -99,6 +110,11 @@ func (k *EntryProfileCheck) card(ctx context.Context, tx *ent.Tx, keys []string)
 		return err
 	}
 	k.Profile.CardPending = pending
+	return k.currentCard(ctx, tx, tenant)
+}
+
+// currentCard 只接受尚未结束且可追溯到密封值的整卡。
+func (k *EntryProfileCheck) currentCard(ctx context.Context, tx *ent.Tx, tenant int64) error {
 	k.Profile.CurrentCard = 0
 	row, err := tx.HcmPerProfile.Query().Where(f.TenantID(tenant), f.PersonID(k.Root), f.FieldCode("CARD"), f.ActiveUntilIsNil(),
 		f.ActiveFromLTE(k.Operator.At)).ForUpdate().Only(ctx)

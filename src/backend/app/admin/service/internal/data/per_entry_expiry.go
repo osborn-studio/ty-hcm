@@ -65,6 +65,7 @@ func ExpireEntry(ctx context.Context, tx *ent.Tx, k EntryExpiry) error {
 	if r.State != "CANCELLED" || r.ExpiresAt == nil || k.At.Before(*r.ExpiresAt) {
 		return accountwrite.ErrConflict
 	}
+	// 到期任务可能延迟，按执行时刻核实本人及别名下的工作。
 	employed, err := (expiryJob{entry: r, at: k.At}).employed(ctx, tx)
 	if err != nil {
 		return err
@@ -73,7 +74,11 @@ func ExpireEntry(ctx context.Context, tx *ent.Tx, k EntryExpiry) error {
 	if err != nil || !r.Dedicated || employed {
 		return err
 	}
-	// 其他未回收入口由各单原到期任务处理。
+	return k.stopUnused(ctx, tx, e, r)
+}
+
+// stopUnused 有同一代次其他入口时继续保留账号。
+func (k EntryExpiry) stopUnused(ctx context.Context, tx *ent.Tx, e *ent.HcmAccountEpoch, r *ent.HcmPerEntryAccess) error {
 	other, err := tx.HcmPerEntryAccess.Query().Where(entry.TenantID(r.TenantID), entry.UserID(r.UserID),
 		entry.Epoch(r.Epoch), entry.StateNEQ("INVALID")).Exist(ctx)
 	if err != nil || other {

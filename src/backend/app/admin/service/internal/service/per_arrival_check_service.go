@@ -32,7 +32,7 @@ func (d ArrivalDates) reportStep(v ArrivalCase, g ArrivalGrant) string {
 	}
 	// 消息本身不能证明员工已到或未到。
 	f := v.Fact
-	if v.Approved && f.State == "MESSAGE" && f.Source > 0 && d.Day == "" && (g.Actor.Arrival || g.Role == "HR" && g.Actor.Handle) {
+	if v.Approved && f.State == "MESSAGE" && f.Source > 0 && d.Day == "" && g.mayVerifySource() {
 		return "VERIFY_SOURCE"
 	}
 	if !v.Approved || !g.Actor.Arrival || d.Day != f.Actual || !v.verifiedVisit() || d.Day == d.Key.Day {
@@ -40,6 +40,11 @@ func (d ArrivalDates) reportStep(v ArrivalCase, g ArrivalGrant) string {
 	}
 	// 已批准的改期只能按原授权回查，不可再受理一份。
 	return v.pendingDateStep()
+}
+
+// mayVerifySource 报到人和具备入职办理权的人事均可核实消息来源。
+func (g ArrivalGrant) mayVerifySource() bool {
+	return g.Actor.Arrival || g.Role == "HR" && g.Actor.Handle
 }
 
 // unresolved 两步任一不明时均应先按指令核清。

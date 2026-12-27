@@ -18,29 +18,43 @@ func TestPER0023Verified(t *testing.T) {
 	count := 0
 	f.draft.Registration.AfterVerified = func(ctx context.Context, tx *ent.Tx, v data.VerifiedEntry) error {
 		count++
-		r := tx.HcmPerRegistration.GetX(ctx, v.ID)
-		d := tx.HcmPerDocket.Query().OnlyX(ctx)
-		require.Equal(t, "VERIFIED", r.State)
-		require.Equal(t, f.draft.Registration.VerifiedRef, *r.VerifiedRef)
-		require.Equal(t, r.Version, v.Version)
-		require.Equal(t, d.RevisionID, v.Revision)
-		require.Equal(t, d.CaseID, *r.CaseID)
+		f.assertAssociation23(t, tx, v)
 		if count == 1 {
 			return roles.ErrConflict
 		}
 		return nil
 	}
+	// 首次关联失败应整笔回滚，重试成功后再查原命令。
 	_, err := f.issue()
 	require.ErrorIs(t, err, roles.ErrConflict)
 	require.Zero(t, f.db.Client.HcmPerRegistration.Query().CountX(f.ctx))
 	require.Zero(t, f.db.Client.HcmPerEntryAccess.Query().CountX(f.ctx))
+	f.replayVerified23(t)
+	require.Equal(t, 2, count)
+	verifyEntryGuard(t, f.db)
+}
+
+// replayVerified23 同一发单重试成功后再次查回执，不能触发第三次关联。
+func (f entryGuard) replayVerified23(t *testing.T) {
+	t.Helper()
 	id, err := f.issue()
 	require.NoError(t, err)
 	again, err := f.issue()
 	require.NoError(t, err)
 	require.Equal(t, id, again)
-	require.Equal(t, 2, count)
-	verifyEntryGuard(t, f.db)
+}
+
+// assertAssociation23 关联服务必须读到同一事务内的新核实版本和当前修订。
+func (f entryGuard) assertAssociation23(t *testing.T, tx *ent.Tx, v data.VerifiedEntry) {
+	t.Helper()
+	ctx := f.ctx
+	r := tx.HcmPerRegistration.GetX(ctx, v.ID)
+	d := tx.HcmPerDocket.Query().OnlyX(ctx)
+	require.Equal(t, "VERIFIED", r.State)
+	require.Equal(t, f.draft.Registration.VerifiedRef, *r.VerifiedRef)
+	require.Equal(t, r.Version, v.Version)
+	require.Equal(t, d.RevisionID, v.Revision)
+	require.Equal(t, d.CaseID, *r.CaseID)
 }
 
 // TestPER0023MissingAssociation 未装配档案关联时，原单、开户、入口和通知一起撤销。

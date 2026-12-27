@@ -99,6 +99,7 @@ func (k EntryTransfer) reassign(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEn
 	if err != nil {
 		return err
 	}
+	// 关联正式档案前先建立核准账号的入口，任一环节失败都回滚。
 	if err = a.attach(ctx, tx, row); err != nil {
 		return err
 	}

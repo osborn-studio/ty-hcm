@@ -50,6 +50,7 @@ func (s entrySubjects) checkAccess(ctx context.Context, tx *ent.Tx, k EntryExpir
 	if !ok {
 		return roles.ErrConflict
 	}
+	// 同一原单的历史入口可能已失效或交回另一账号。
 	ok, err = tx.HcmPerEntryAccess.Query().Where(e.ID(k.Access), e.TenantID(t.Tenant), e.BookID(t.Book), e.CaseID(t.Case), e.UserID(int64(k.User)), e.StateNEQ("INVALID")).Exist(ctx)
 	if err == nil && !ok {
 		return roles.ErrConflict

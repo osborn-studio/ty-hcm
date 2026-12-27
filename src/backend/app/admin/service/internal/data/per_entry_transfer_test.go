@@ -98,6 +98,7 @@ func TestPER0023VerifiedTransfer(t *testing.T) {
 		require.Equal(t, in.Original.VerifiedRef, *row.VerifiedRef)
 		require.Equal(t, in.RegistrationVersion+1, v.Version)
 		require.Equal(t, original.ID, v.Revision)
+		// 模拟关联中断，核对已升代的登记和旧账号能否一起回滚。
 		called = true
 		return context.Canceled
 	}

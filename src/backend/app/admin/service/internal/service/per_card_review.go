@@ -93,13 +93,10 @@ func (q CardApplication) assess(ctx context.Context, tx *ent.Tx) (cardReview, er
 	if err != nil {
 		return cardReview{}, err
 	}
-	k, o := q.Command.Claim, q.Operator
-	if k.Binding != o.Binding || k.Member != int64(o.Actor.MembershipID) || k.Actor != o.Person {
-		return cardReview{}, roles.ErrForbidden
-	}
-	if err = q.Source.Require(ctx, tx, v.row.TenantID, k); err != nil {
+	if err = q.requireReviewer(ctx, tx, v.row.TenantID); err != nil {
 		return cardReview{}, err
 	}
+	k := q.Command.Claim
 	// 核对本次办理来源及同一份核看输入。
 	v.key = CardReviewKey{Tenant: v.row.TenantID, Book: k.Book, Revision: v.row.RevisionID, Review: k.ID, Generation: k.Generation,
 		Pool: q.Source.Pool, Proof: k.Proof, Member: k.Member, Binding: k.Binding, Principal: k.Principal}
@@ -108,6 +105,15 @@ func (q CardApplication) assess(ctx context.Context, tx *ent.Tx) (cardReview, er
 		return cardReview{}, err
 	}
 	return v, v.validate(q)
+}
+
+// requireReviewer 实际操作身份和同代任务来源都须与认领信息一致。
+func (q CardApplication) requireReviewer(ctx context.Context, tx *ent.Tx, tenant int64) error {
+	k, o := q.Command.Claim, q.Operator
+	if k.Binding != o.Binding || k.Member != int64(o.Actor.MembershipID) || k.Actor != o.Person {
+		return roles.ErrForbidden
+	}
+	return q.Source.Require(ctx, tx, tenant, k)
 }
 
 // validate 失权重评允许本人权限已经失效，但不能改用另一人的获权结论。

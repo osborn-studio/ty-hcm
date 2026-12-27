@@ -72,6 +72,11 @@ func (e *entrySession) acceptRegistration(q EntryRegistrationCommand) error {
 	}
 	a.Tenant, a.Book, a.Issuer, a.At = e.Actor.TenantID, e.Actor.BookID, e.owner.MemberID, e.Now
 	v.Binding = e.owner.BindingID
+	return e.issueOrReplay(v, q.Seal)
+}
+
+// issueOrReplay 回执只能对应同一修订，重传不会再次密封和开户。
+func (e *entrySession) issueOrReplay(v data.EntryIssue, seal data.SealEntry) error {
 	req := e.registrationRequest(v)
 	saved, err := e.prior(req)
 	if err != nil {
@@ -83,7 +88,7 @@ func (e *entrySession) acceptRegistration(q EntryRegistrationCommand) error {
 		}
 		return nil
 	}
-	return e.issueRegistration(req, v, q.Seal)
+	return e.issueRegistration(req, v, seal)
 }
 
 // registrationRequest 不把登录名和姓名写进命令，绑定经办、原稿、账号选择摘要及填写方式。

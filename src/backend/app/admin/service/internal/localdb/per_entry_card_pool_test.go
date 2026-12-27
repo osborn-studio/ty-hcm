@@ -44,21 +44,7 @@ func (f entryGuard) cardRequest(t *testing.T) service.CardApplication {
 func TestPER0027RealPool(t *testing.T) {
 	f := issuedGuard(t)
 	q := f.cardRequest(t)
-	for _, edit := range []func(*service.CardApplication){
-		func(v *service.CardApplication) { v.Source.Version++ },
-		func(v *service.CardApplication) { v.Command.Adoption.Uses = v.Command.Adoption.Uses[:1] },
-		func(v *service.CardApplication) {
-			p := v.Checks.(cardProof27)
-			p.check.PhotoViewed = false
-			v.Checks = p
-		},
-		func(v *service.CardApplication) { p := v.Checks.(cardProof27); p.check.Checker.Binding++; v.Checks = p },
-	} {
-		bad := q
-		edit(&bad)
-		require.Error(t, f.write(func(tx *ent.Tx) error { return bad.Confirm(f.ctx, tx) }))
-	}
-	require.Nil(t, f.db.Client.HcmPerTaskPool.GetX(f.ctx, q.Source.Pool).ClosedAt)
+	f.rejectCardClaims(t, q)
 	loser := f.compete(t, func(tx *ent.Tx, id int64) error {
 		in := q
 		in.Command.Adoption.Command = id
@@ -69,4 +55,25 @@ func TestPER0027RealPool(t *testing.T) {
 	require.Equal(t, &q.Source.Key, f.db.Client.HcmPerReview.GetX(f.ctx, q.Command.Claim.ID).SourceKey)
 	require.Equal(t, 4, f.db.Client.HcmPerRetention.Query().CountX(f.ctx))
 	verifyEntryGuard(t, f.db)
+}
+
+// rejectCardClaims 错来源、范围、展示及绑定均不能决定，原池仍可供合法竞争。
+func (f entryGuard) rejectCardClaims(t *testing.T, q service.CardApplication) {
+	t.Helper()
+	for _, edit := range []func(*service.CardApplication){
+		func(v *service.CardApplication) { v.Source.Version++ },
+		func(v *service.CardApplication) { v.Command.Adoption.Uses = v.Command.Adoption.Uses[:1] },
+		func(v *service.CardApplication) {
+			p := v.Checks.(cardProof27)
+			p.check.PhotoViewed = false
+			v.Checks = p
+		},
+		func(v *service.CardApplication) { p := v.Checks.(cardProof27); p.check.Checker.Binding++; v.Checks = p },
+	} {
+		// 每种错误都从同一合法申请独立构造。
+		bad := q
+		edit(&bad)
+		require.Error(t, f.write(func(tx *ent.Tx) error { return bad.Confirm(f.ctx, tx) }))
+	}
+	require.Nil(t, f.db.Client.HcmPerTaskPool.GetX(f.ctx, q.Source.Pool).ClosedAt)
 }
