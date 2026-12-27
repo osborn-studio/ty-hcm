@@ -124,10 +124,15 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 
 // checkTransfer 签署验证与真实变更分开，预览不写入。
 func (t *approvalTicket) checkTransfer(q *api.PersonnelApprovalAction, op *perstore.Takeover, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.prepareTakeover(op); err != nil {
+		return nil, err
+	}
+	// 预览后事由发生变化必须重新核对。
+	op.Basis = orgDigest(op.Basis, op.Cause)
 	if q.Proof != "" && q.Proof != op.Basis {
 		return nil, ErrConflict
 	}
-	if err := t.prepareTakeover(op); err != nil {
+	if err := op.Prepare(); err != nil {
 		return nil, err
 	}
 	if q.Proof == "" {
@@ -146,26 +151,16 @@ func (t *approvalTicket) prepareTakeover(op *perstore.Takeover) error {
 		return err
 	}
 	op.Owner = flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: b.ID, PersonKey: b.PersonKey}
-	t.findTransferCause(op, b)
-	return op.Prepare()
-}
-
-// findTransferCause 原人无法办理的原因必须由服务端确定。
-func (t *approvalTicket) findTransferCause(op *perstore.Takeover, b *ent.HcmPersonBinding) {
+	op.Cause, err = t.handlerCause(op.Owner, b)
+	if err != nil {
+		return err
+	}
 	owner := t.team.Members[op.Owner.MemberID]
-	// 原人仍可正常办理时禁止任意转单。
-	switch {
-	case b.EndedAt != nil && !b.EndedAt.After(t.Now):
-		op.Cause = "REBOUND"
-	case owner == nil:
-		op.Cause = "DISABLED"
-	case workActor(owner) != op.Owner:
-		op.Cause = "REBOUND"
-	case !t.permit(owner, "entry", "submit", "DRAFT"):
-		op.Cause = "SCOPE_LOST"
-	case !t.coversCandidates(owner, op.Stores):
+	// 跨店冲突只适用于原人身份已核实且仍有本店资格的场景。
+	if op.Cause == "" && owner != nil && !t.coversCandidates(owner, op.Stores) {
 		op.Cause, op.CrossScope = "CROSS_SCOPE", true
 	}
+	return nil
 }
 
 // commitTakeover 先建受理，再写条件更新、参与链和唯一事件。
