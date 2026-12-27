@@ -45,6 +45,7 @@ func (s *Platform) ConfirmCard(ctx context.Context, in *api.CardConfirmRequest) 
 		if err != nil {
 			return nil, err
 		}
+		// 确认与重核回收共用一次锁内会话，提交后由外层判断是否改回冲突。
 		run := &cardConfirm{platform: s, access: access, in: in, person: person, review: review}
 		err = access.Profile(ctx, directory.ProfileTarget{Person: person}, true, func(session *directory.ProfileSession) error {
 			run.session, run.tx = session, session.Tx()
@@ -72,17 +73,13 @@ func cardConfirmTarget(in *api.CardConfirmRequest, ready bool) (int64, int64, er
 
 // apply 先判断是否需要重核回收，再在满足条件时创建确认命令。
 func (c *cardConfirm) apply() error {
-	// 所有仓读取和写入都必须使用本次锁内会话上下文。
-	ctx := c.session.Context()
 	// 同键重放只回读原回执，不能因待核已经完成而误报冲突。
-	req := cardRequestIn{session: c.session, body: c.in, person: c.person}.of(c.in.GetRequestId(), "PER_CARD_CONFIRM")
-	saved, err := c.session.Prior(req)
-	if err != nil {
+	done, err := c.replay()
+	if err != nil || done {
 		return err
 	}
-	if saved != nil {
-		return cardReplay(saved, &c.out, nil)
-	}
+	// 所有仓读取和写入都必须使用本次锁内会话上下文。
+	ctx := c.session.Context()
 	if err = c.load(ctx); err != nil {
 		return err
 	}
@@ -94,15 +91,27 @@ func (c *cardConfirm) apply() error {
 	if decision == "INVALID" || decision == "REASSIGN" {
 		return c.reassess(ctx, decision)
 	}
+	// 只有全部条件满足才允许生成核看证据并采用新卡。
 	if decision != "APPLY" {
 		return roles.ErrConflict
 	}
 	return c.confirm(ctx)
 }
 
+// replay 读取同键已完成的确认回执。
+func (c *cardConfirm) replay() (bool, error) {
+	req := cardRequestIn{session: c.session, body: c.in, person: c.person}.of(c.in.GetRequestId(), "PER_CARD_CONFIRM")
+	saved, err := c.session.Prior(req)
+	if err != nil || saved == nil {
+		return false, err
+	}
+	return true, cardReplay(saved, &c.out, nil)
+}
+
 // load 锁定当前人员待核行与本代来源，依据号必须匹配冻结摘要。
 func (c *cardConfirm) load(ctx context.Context) error {
 	o := c.session.Operator()
+	// 待核行必须属于本人当前企业和账套，并精确到本次代次。
 	row, err := c.tx.HcmPerReview.Query().Where(rv.ID(c.review), rv.Kind("CARD"), rv.State("PENDING"),
 		rv.Generation(int32(c.in.GetGeneration())), rv.ObjectKey(fmt.Sprintf("card:%d", c.person))).Only(ctx)
 	if err != nil {
@@ -111,11 +120,13 @@ func (c *cardConfirm) load(ctx context.Context) error {
 	if row.TenantID != int64(o.Actor.TenantID) || row.BookID != o.Actor.BookID {
 		return roles.ErrForbidden
 	}
+	// 来源行必须仍属于当前登录人的同一代次。
 	source, err := c.tx.HcmPerTaskPool.Query().Where(pool.ReviewID(row.ID), pool.Generation(row.Generation),
 		pool.MemberID(int64(o.Actor.MembershipID)), pool.BindingID(o.Binding), pool.ActorKey(o.Person), pool.ClosedAtIsNil()).Only(ctx)
 	if err != nil {
 		return roles.ErrForbidden
 	}
+	// 页面依据与冻结摘要不一致时只能重新预览。
 	if c.in.GetBasis() != row.BasisDigest {
 		return roles.ErrConflict
 	}
@@ -155,6 +166,7 @@ func (c *cardConfirm) application(adoption data.ProfileAdoption) CardApplication
 
 // reassess 版本或授权变化先在本事务回收旧代，提交后再向调用方返回冲突。
 func (c *cardConfirm) reassess(ctx context.Context, decision string) error {
+	// 回收命令与升代、关池和撤销核看同事务落库。
 	cmd, err := c.session.Record(c.reassessRequest(), "PENDING", "ACCEPTED")
 	if err != nil {
 		return err
@@ -169,6 +181,7 @@ func (c *cardConfirm) reassess(ctx context.Context, decision string) error {
 	if err = c.session.FinishCommand(cmd, &cardReassessReply{State: cardRetiredState(decision)}); err != nil {
 		return err
 	}
+	// 重核已提交，外层据此改为冲突响应而不回滚回收结果。
 	c.stop = roles.ErrConflict
 	return nil
 }
@@ -225,29 +238,44 @@ func (c *cardConfirm) finish(ctx context.Context, cmd *ent.HcmCommand) error {
 
 // adoption 采用只指向本单已密封的新卡和全部在职工作用途。
 func (c *cardConfirm) adoption(ctx context.Context, cmd int64) (data.ProfileAdoption, error) {
-	works, err := c.session.Works(c.person, c.session.Now())
+	uses, err := c.uses(ctx)
 	if err != nil {
 		return data.ProfileAdoption{}, err
-	}
-	uses := make([]data.ProfileUse, 0, len(works))
-	for _, work := range works {
-		uses = append(uses, work.Use)
 	}
 	previous, expected, err := c.profileVersion(ctx)
 	if err != nil {
 		return data.ProfileAdoption{}, err
 	}
-	payload, err := c.checks.payload(ctx, c.tx, c.row.RevisionID)
+	secret, err := c.secret(ctx)
 	if err != nil {
 		return data.ProfileAdoption{}, err
 	}
-	secret, err := c.checks.cardSecret(ctx, c.tx, c.row, payload)
-	if err != nil {
-		return data.ProfileAdoption{}, err
-	}
+	// 新卡只切换全部在职工作用途，原卡版本由 Previous/Expected 命中。
 	return data.ProfileAdoption{Keys: c.store().Keys, Tenant: c.row.TenantID, Person: c.person, Field: "CARD",
 		Previous: previous, Expected: expected, Secret: secret, Revision: &c.row.RevisionID, Command: cmd,
 		At: c.session.Now(), Uses: uses}, nil
+}
+
+// uses 将当前全部在职工作转为采用用途，不允许只切换其中一家。
+func (c *cardConfirm) uses(ctx context.Context) ([]data.ProfileUse, error) {
+	works, err := c.session.Works(c.person, c.session.Now())
+	if err != nil {
+		return nil, err
+	}
+	uses := make([]data.ProfileUse, 0, len(works))
+	for _, work := range works {
+		uses = append(uses, work.Use)
+	}
+	return uses, nil
+}
+
+// secret 解析本单提交时密封的新整卡密文引用。
+func (c *cardConfirm) secret(ctx context.Context) (int64, error) {
+	payload, err := c.checks.payload(ctx, c.tx, c.row.RevisionID)
+	if err != nil {
+		return 0, err
+	}
+	return c.checks.cardSecret(ctx, c.tx, c.row, payload)
 }
 
 // profileVersion 读取当前在用整卡，首卡按空值处理。

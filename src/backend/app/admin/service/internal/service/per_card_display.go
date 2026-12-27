@@ -52,30 +52,47 @@ func cardViewFor(session *directory.ProfileSession, store data.SecretRepo, revie
 
 // cardViewGrant 查看前重算当前核对授权，撤权后旧链接立即失效。
 func cardViewGrant(session *directory.ProfileSession, view directory.CardView) error {
-	person, err := session.Person(view.Person)
-	if err != nil {
-		return roles.ErrForbidden
-	}
 	row, err := session.Tx().HcmPerReview.Get(session.Context(), view.Review)
 	if err != nil {
 		return roles.ErrForbidden
 	}
-	works, err := session.Works(view.Person, session.Now())
+	subject, works, err := cardViewSubject(session, view.Person)
 	if err != nil {
 		return roles.ErrForbidden
 	}
-	grants, err := session.CheckCardGrants(row.ActorKey, person.PersonKey, works)
+	grants, err := session.CheckCardGrants(row.ActorKey, subject, works)
 	if err != nil {
 		return roles.ErrForbidden
 	}
 	// 同一来源必须仍覆盖全部工作且身份绑定未变。
+	if !cardViewAllowed(grants, view, profileWorkIDs(works)) {
+		return roles.ErrForbidden
+	}
+	return nil
+}
+
+// cardViewSubject 读取当前人员和全部在职工作，任何缺项都拒绝核看。
+func cardViewSubject(session *directory.ProfileSession, id int64) (string, []directory.ProfileWork, error) {
+	person, err := session.Person(id)
+	if err != nil {
+		return "", nil, roles.ErrForbidden
+	}
+	works, err := session.Works(id, session.Now())
+	if err != nil {
+		return "", nil, roles.ErrForbidden
+	}
+	return person.PersonKey, works, nil
+}
+
+// cardViewAllowed 匹配当前仍覆盖全部工作的单一来源。
+func cardViewAllowed(grants []per.ProfileGrant, view directory.CardView, works []int64) bool {
 	for _, g := range grants {
-		if g.Covers("checkCard", profileWorkIDs(works)) && g.Member == view.Member && g.Binding == view.Binding &&
+		if g.Covers("checkCard", works) && g.Member == view.Member && g.Binding == view.Binding &&
 			g.Actor == view.Actor && g.Authority == view.Source {
-			return nil
+			return true
 		}
 	}
-	return roles.ErrForbidden
+	return false
 }
 
 // Download 复用 0021 的逐块复权、截止和传输失败留痕。
@@ -133,6 +150,7 @@ func (s *Platform) DisplayCardPhoto(ctx context.Context, in *api.CardDisplayRequ
 		if display.Access.Person != person || int32(in.GetGeneration()) != display.Access.Generation {
 			return nil, roles.ErrConflict
 		}
+		// 展示回执必须精确到同一次传输和原照版本。
 		req := per.ViewRequest{Route: display.Access.Route(), Asset: display.Access.Photo, Edition: display.Access.Edition}
 		ticket := per.ViewTicket{Request: req, ReadKey: in.GetViewKey()}
 		if err = display.Displayed(ctx, ticket); err != nil {

@@ -79,6 +79,7 @@ func (c *cardChecks) ReadCard(ctx context.Context, tx *ent.Tx, key CardReviewKey
 	if err != nil {
 		return CardCheck{}, err
 	}
+	// 当前资料、提交人和核对人授权都在同一把锁内重算。
 	now, err := c.current(ctx, tx, row, payload)
 	if err != nil {
 		return CardCheck{}, err
@@ -120,30 +121,44 @@ func (c *cardChecks) current(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRev
 		return cardNow{}, err
 	}
 	now := cardNow{person: person, works: works, subject: person.PersonKey, name: person.DisplayName, maker: row.ActorKey}
+	// 原照缺失或已换版时版本为零，由决策判为失效。
 	now.edition, _ = cardPhoto(ctx, tx, person, payload.Photo)
+	if err = c.currentFacts(ctx, tx, &now, row); err != nil {
+		return cardNow{}, err
+	}
+	return now, nil
+}
+
+// currentFacts 一次读取别名、冻结入职、提交人当前授权和整卡现值。
+func (c *cardChecks) currentFacts(ctx context.Context, tx *ent.Tx, now *cardNow, row *ent.HcmPerReview) error {
 	aliases, err := c.session.Aliases()
 	if err != nil {
-		return cardNow{}, err
+		return err
 	}
-	now.sent, err = c.session.EntrySubmitted(person.ID, person.PersonKey)
-	if err != nil {
-		return cardNow{}, err
+	if now.sent, err = c.session.EntrySubmitted(now.person.ID, now.subject); err != nil {
+		return err
 	}
+	// 提交人授权按同一成员当前来源重算，不使用核对人的权限。
 	grants, err := c.session.MemberGrants(row.MemberID, directory.GrantScope{Action: "requestCard",
-		Subject: person.PersonKey, Works: works, Fields: profileFields("CARD")})
+		Subject: now.subject, Works: now.works, Fields: profileFields("CARD")})
 	if err != nil {
-		return cardNow{}, err
+		return err
 	}
-	current, err := currentCardProfile(ctx, tx, c.session, person.ID)
+	current, err := currentCardProfile(ctx, tx, c.session, now.person.ID)
 	if err != nil {
-		return cardNow{}, err
+		return err
 	}
-	now.submitter = firstProfileGrant(grants, "requestCard", profileWorkIDs(works))
-	now.scope = ProfileContext{Tenant: row.TenantID, Book: row.BookID, Revision: row.RevisionID, Subject: person.PersonKey,
-		Works: profileWorkIDs(works), Submitter: now.submitter, Aliases: aliases, EntrySubmitted: now.sent,
-		Basis: profileDigest(person.ID, works, grants), Profile: profileDigest(current.ProfileID, current.Edition, current.Secret)}
-	now.combined = profileDigest(now.scope.Basis, now.scope.Profile, now.submitter.Authority)
-	return now, nil
+	now.fill(row, aliases, grants, current)
+	return nil
+}
+
+// fill 写入当前范围摘要和提交人授权，供冻结版本逐项比对。
+func (n *cardNow) fill(row *ent.HcmPerReview, aliases map[string]string, grants []per.ProfileGrant, current data.CardCurrent) {
+	n.submitter = firstProfileGrant(grants, "requestCard", profileWorkIDs(n.works))
+	n.scope = ProfileContext{Tenant: row.TenantID, Book: row.BookID, Revision: row.RevisionID, Subject: n.subject,
+		Works: profileWorkIDs(n.works), Submitter: n.submitter, Aliases: aliases, EntrySubmitted: n.sent,
+		Basis: profileDigest(n.person.ID, n.works, grants), Profile: profileDigest(current.ProfileID, current.Edition, current.Secret)}
+	n.combined = profileDigest(n.scope.Basis, n.scope.Profile, n.submitter.Authority)
 }
 
 // subject 当前人员与全部在职工作必须在同一企业。
@@ -254,6 +269,7 @@ func (c *cardChecks) StampCard(ctx context.Context, tx *ent.Tx, key CardReviewKe
 	if !c.hasView || c.view.Photo <= 0 || c.view.Edition <= 0 {
 		return 0, roles.ErrConflict
 	}
+	// 证据只在本轮完整展示后生成，任何失败由原命令整笔回滚。
 	if err := c.view.RequireViewed(ctx, tx); err != nil {
 		return 0, roles.ErrConflict
 	}
@@ -262,6 +278,11 @@ func (c *cardChecks) StampCard(ctx context.Context, tx *ent.Tx, key CardReviewKe
 	if err != nil {
 		return 0, roles.ErrConflict
 	}
+	return c.evidence(ctx, tx, key, raw)
+}
+
+// evidence 证据编号由数据库生成，绑定本次命令与实际核对人。
+func (c *cardChecks) evidence(ctx context.Context, tx *ent.Tx, key CardReviewKey, raw []byte) (int64, error) {
 	b := tx.HcmPerEvidence.Create().SetTenantID(key.Tenant).SetBookID(key.Book).SetRevisionID(key.Revision).
 		SetCommandID(c.command).SetMemberID(key.Member).SetBindingID(key.Binding).SetActorKey(key.Actor).
 		SetEventKey(fmt.Sprintf("card/%d/%d", key.Review, key.Generation)).SetEdition(int64(key.Generation)).

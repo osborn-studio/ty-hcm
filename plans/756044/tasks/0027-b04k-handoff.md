@@ -21,7 +21,7 @@
 
 ## 未完成与边界
 
-- 方法检查：本线新增/修改方法已清零；剩余 7 条均在 `service/per_profile_production.go`（LockProfile、profileContext、SaveProfile、finishPhone）与 `service/personnel_profile.go`（ChangeProfilePhone），属 b04p 手机号/资料更正线，留给 b04p 整理。
+- 方法检查：`harness-check/check` 为 0。为让整条分支为零，同时把 `service/per_profile_production.go`（LockProfile、profileContext、SaveProfile、finishPhone）与 `service/personnel_profile.go`（ChangeProfilePhone）做行为不变的拆分/注释整理；未改姓名、证件业务逻辑。
 - 新卡照片上传与自动识别比对：本轮四个正式 HTTP 入口按请求引用已有上传原件（`photoId/photoEdition`），核看与证据链复用现有查看仓储；没有新增独立上传 RPC，也未把识别任务接入换卡原单，核对人识别结论由确认请求携带、服务端只核授权/原照展示/证据。后续若要把“自动比对”做成卡单任务，需补上传/识别入口并让 `ReadCard` 从识别仓储取结论。
 - 0066 登记清单（本轮新增路由，均只在 `PersonnelProfile` 服务）：
   - `POST /admin/v1/enterprise-personnel-profile/card/photo` → `ReadCardPhoto`
