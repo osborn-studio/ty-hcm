@@ -116,14 +116,27 @@ func (f EntryFacts) validateEdit(edit EntryEdit, rules ProfileRules) (EntryEdit,
 func (f EntryFacts) applyFields(edit *EntryEdit, changes map[string]string) error {
 	seen := map[string]bool{}
 	for _, key := range edit.Mask {
-		v, ok := changes[key]
-		if !ok || seen[key] || !f.writable(key) || v == "" {
-			return roles.ErrInvalid
+		if err := f.fieldChange(key, changes, seen); err != nil {
+			return err
 		}
-		edit.Values[key] = v
-		seen[key] = true
+		edit.Values[key], seen[key] = changes[key], true
 	}
 	return nil
+}
+
+// fieldChange 已有资料项当前不可写时按状态冲突处理，未知字段仍按参数错误。
+func (f EntryFacts) fieldChange(key string, changes map[string]string, seen map[string]bool) error {
+	v, ok := changes[key]
+	if !ok || seen[key] || v == "" {
+		return roles.ErrInvalid
+	}
+	if f.writable(key) {
+		return nil
+	}
+	if entryProfileKeys[key] != 0 || key == "registration" || key == "materials" {
+		return roles.ErrConflict
+	}
+	return roles.ErrInvalid
 }
 
 // reconfirmed 只读项逐版认可，改动项可以是本次更新或先前已保存的新版本。

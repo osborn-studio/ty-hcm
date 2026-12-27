@@ -85,7 +85,9 @@ func (x *formal0037) selfBegin0037(t *testing.T, v *intake0035, f *fixture) {
 	t.Helper()
 	if x.person.Existing != 0 {
 		// 共用资料只读，借暂存改写他人现版必须被拒绝。
-		f.call(t, "my-entry/save", v.selfBody0037(t, x.person.details0037()), 409)
+		values := x.person.details0037()
+		values["name"] = "借用改写姓名"
+		f.call(t, "my-entry/save", v.selfBody0037(t, values), 409)
 		return
 	}
 	v.selfSave0037(t, f, x.person.details0037())
