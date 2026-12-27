@@ -196,6 +196,7 @@ func TestPER0068Daily(t *testing.T) {
 	start := time.Now()
 	db := perAccessDB(t)
 	seedWorkChain8(t, db)
+	linkDaily68(t, db)
 	checkOK(t, execPER0004(t, db, perInsertSeat, 51, 1, 1, 1, "S1", "Q1", "U1", "O1", "A", "1", "HELD", "2028-02-01", "2028-03-01"))
 	before := daily68(t, db)
 	t.Logf("源链及逐日盘点 %s", time.Since(start))
@@ -247,4 +248,18 @@ func daily68(t *testing.T, db *sql.DB) []PERTenantInventory {
 		inv.Tenants[i].Fingerprint = ""
 	}
 	return inv.Tenants
+}
+
+// linkDaily68 补齐 0008 只读样本在安装保护时必须具备的核定修订与岗位版本。
+func linkDaily68(t *testing.T, db *sql.DB) {
+	per0004OrgCase(t, db, 901)
+	mustExec(t, db, `INSERT INTO sys_users(id,tenant_id,username) VALUES(3,1,'owner');
+ INSERT INTO sys_memberships(id,tenant_id,user_id) VALUES(1,1,3)`)
+	mustExec(t, db, `INSERT INTO sys_positions(id,tenant_id,name,code,org_unit_id) VALUES
+ (11,1,'甲岗','P11',11),(12,1,'乙岗','P12',12)`)
+	// 两段都由相应生效日的同一组织版本覆盖。
+	mustExec(t, db, `INSERT INTO hcm_org_version
+ (id,tenant_id,org_id,kind,name,code,status,valid_from,valid_until,effective_at,approval_id,actor_id,evidence) VALUES
+ (11,1,11,'STORE','甲店','A','ON','2028-02-01','2028-03-01','2028-01-31 16:00Z','daily11',1,'approved'),
+ (12,1,12,'STORE','乙店','B','ON','2028-02-01','2028-03-01','2028-01-31 16:00Z','daily12',1,'approved')`)
 }

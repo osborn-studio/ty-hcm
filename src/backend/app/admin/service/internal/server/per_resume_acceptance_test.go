@@ -15,6 +15,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/migrations"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -24,18 +25,21 @@ import (
 func TestPER0068Cutover(t *testing.T) {
 	a := legacyFixture18(t)
 	entries := legacyBefore18(t, a)
+	a.reader.call(t, draftPath+"save", entries["drafts/save"], 200)
 	run := freeze68(t, a.fixture)
 	run.rejectLegacyDraft()
 	cutover18(t, a)
-	run.mark("仅隔离 HTTP 服务停用旧入口")
+	run.same(run.mark("仅隔离 HTTP 服务停用旧入口"))
 	before := legacyCounts18(t, a.fixture)
 	disabled68(t, a, entries)
+	run.same(run.mark("十七旧口逐项拒绝"))
+	// 重启后再次对应原单并检查单据、任务及租户版本。
 	restartSwitch18(t, a)
 	lookup68(t, a, entries)
 	if !slices.Equal(before, legacyCounts18(t, a.fixture)) {
 		t.Fatal("停写或回查改变账面")
 	}
-	run.mark("重启拒绝和原受理回查")
+	run.same(run.mark("重启拒绝和原受理回查"))
 }
 
 // TestPER0068Restore 恢复早期密文后，以快照外的新撤权和到期凭证封闭、复清。
@@ -48,14 +52,16 @@ func TestPER0068Restore(t *testing.T) {
 	defer clear(snapshot)
 	revoked := time.Now().UTC().Truncate(time.Microsecond)
 	f.revoke68(t, revoked)
-	f.purge68(t)
+	run.mark("快照后撤权")
+	f.purge68(t, run)
 	run.mark("快照后撤权清除")
 	// 恢复后的旧授权尚未核销，此时禁止直接复清。
 	run.restore(snapshot)
 	f.rejectEarly68(t)
+	run.same(run.mark("拒绝未撤权复清"))
 	f.revoke68(t, revoked)
 	run.mark("恢复后先补撤权")
-	f.purge68(t)
+	f.purge68(t, run)
 	run.mark("复清及旧凭据拒读")
 }
 
@@ -169,7 +175,12 @@ func lookup68(t *testing.T, a *approvalEnv, entries map[string]object) {
 		t.Fatal("重启后旧写复活")
 	}
 	create["sourceKey"] = "other"
-	a.reader.call(t, legacyLookup18, lookup, 409)
+	a.reader.call(t, legacyLookup18, lookup, 404)
+	save := entries["drafts/save"]
+	read := object{"operation": "SavePersonnelDraft", "draft": save}
+	a.reader.call(t, legacyLookup18, read, 200)
+	save["data"] = object{"staffNo": "0009"}
+	a.reader.call(t, legacyLookup18, read, 409)
 }
 
 // object 只取本模式内受保护表的实际目录编号。
@@ -272,7 +283,7 @@ func (f *recordsLab67) revoke68(t *testing.T, when time.Time) {
 	// 回读截止时刻并检查撤权没有跳过封闭直接删件。
 	b := f.store.DB.HcmPersonBinding.GetX(f.ctx, f.id.Binding)
 	row := f.store.DB.HcmPerSecret.GetX(f.ctx, f.id.Ref.ID)
-	if b.EndedAt == nil || !b.EndedAt.Equal(when) || row.Cipher == nil || row.EraseState != "OPEN" {
+	if b.EndedAt == nil || !b.EndedAt.Equal(when) || !f.hasCipher68(row.ID) || row.EraseState != "OPEN" {
 		t.Fatal("撤权前后原件或授权状态不符")
 	}
 	f.read68(t, false)
@@ -299,23 +310,25 @@ func (f *recordsLab67) rejectEarly68(t *testing.T) {
 }
 
 // purge68 先封读，模拟删除回执失败，再按原代次重试两次。
-func (f *recordsLab67) purge68(t *testing.T) {
+func (f *recordsLab67) purge68(t *testing.T, run *run68) {
 	r := data.PurgeRepo{Store: f.store, Clock: expire68{}, Record: f.receipt68, Guard: f.guard68}
 	key, err := r.Seal(f.ctx, f.id.Ref)
 	ensure(t, err)
 	if key.Epoch != 1 {
 		t.Fatal("未封闭原件")
 	}
+	run.mark("封闭原件")
 	// 中断时原件必须保留且不可读取。
 	r.Record = func(context.Context, *ent.Tx, data.PurgeEvent) error { return errors.New("合成回执中断") }
 	if _, err = r.Prepare(f.ctx, key); err == nil {
 		t.Fatal("无回执仍删除")
 	}
 	row := f.store.DB.HcmPerSecret.GetX(f.ctx, key.ID)
-	if row.EraseState != "SEALED" || row.Cipher == nil {
+	if row.EraseState != "SEALED" || !f.hasCipher68(row.ID) {
 		t.Fatal("删除回滚后未保持封闭")
 	}
 	f.read68(t, false)
+	run.mark("回执故障及拒读")
 	f.retry68(t, r, key)
 }
 
@@ -354,7 +367,7 @@ func (f *recordsLab67) receipt68(ctx context.Context, tx *ent.Tx, e data.PurgeEv
 func (f *recordsLab67) checkPurged68(t *testing.T) {
 	db := f.store.DB
 	row := db.HcmPerSecret.GetX(f.ctx, f.id.Ref.ID)
-	if row.EraseState != "PURGED" || row.Cipher != nil || row.PurgedAt == nil || row.ObjectKey != nil {
+	if row.EraseState != "PURGED" || !db.HcmPerSecret.Query().Where(secret.ID(row.ID), secret.CipherIsNil()).ExistX(f.ctx) || row.PurgedAt == nil || row.ObjectKey != nil {
 		t.Fatal("复清后仍有残件")
 	}
 	events := db.HcmEvent.Query().Order(ent.Asc("id")).AllX(f.ctx)
@@ -363,8 +376,13 @@ func (f *recordsLab67) checkPurged68(t *testing.T) {
 	}
 	// 恢复和删除都不能使旧链接获权，其他手机件仍须保留。
 	f.read68(t, false)
-	if db.HcmPerSecret.GetX(f.ctx, f.phone.Ref.ID).Cipher == nil || db.HcmPerViewLog.Query().CountX(f.ctx) != 1 {
+	if !f.hasCipher68(f.phone.Ref.ID) || db.HcmPerViewLog.Query().CountX(f.ctx) != 1 {
 		t.Fatal("误删其他用途或产生额外查阅")
 	}
 	f.database()
+}
+
+// hasCipher68 直接验证库内载体，避免以可空字节的扫描指针推断实际值。
+func (f *recordsLab67) hasCipher68(id int64) bool {
+	return f.store.DB.HcmPerSecret.Query().Where(secret.ID(id), secret.CipherNotNil()).ExistX(f.ctx)
 }
