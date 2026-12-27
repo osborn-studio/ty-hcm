@@ -202,15 +202,15 @@ func (p rosterPermit) visible(q policy.Request, f rosterFact, day string) bool {
 	if f.person == nil {
 		return p.Action == "roster"
 	}
-	// 拒绝无归属的人员和归并后的本人。
-	if f.person.PersonKey == "" || f.person.PersonKey == q.Actor {
+	// 不展示归属未核实的人员。
+	if f.person.PersonKey == "" {
 		return false
 	}
-	// 旧协议保留原查看范围，其他职责只认有效主职。
+	// 普通名册可依本份授权查看本人。办理职责对归并后的本人不贡献任何列或统计。
 	if p.Action == "roster" {
 		return true
 	}
-	if f.assignment.Kind != "PRIMARY" || f.person.State != "ACTIVE" {
+	if f.person.PersonKey == q.Actor || f.assignment.Kind != "PRIMARY" || f.person.State != "ACTIVE" {
 		return false
 	}
 	return p.authorizedFields(q, f, day)
