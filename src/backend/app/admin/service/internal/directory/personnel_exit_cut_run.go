@@ -31,15 +31,26 @@ func RunDueExitCuts(ctx context.Context, db *ent.Client, at time.Time) (int, err
 	}
 	done, failure := 0, error(nil)
 	for _, task := range tasks {
-		err = roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error { return RunExitCut(ctx, tx, task) }).Err
-		// 迟到、已处理或凭据不全的意图同样报告出来，由调用方记录后留待核实。
-		if err == nil {
+		// 重复领取时只有实际停权的那一次计数。
+		if cut, err := runExitCutTask(ctx, db, task); cut {
 			done++
-		} else if failure == nil {
+		} else if err != nil && failure == nil {
+			// 迟到、已处理或凭据不全的意图同样报告出来，由调用方记录后留待核实。
 			failure = fmt.Errorf("停权意图 %d: %w", task.ID, err)
 		}
 	}
 	return done, failure
+}
+
+// runExitCutTask 一份意图一个事务，返回本次是否实际停权。
+func runExitCutTask(ctx context.Context, db *ent.Client, task *ent.HcmPerDelivery) (bool, error) {
+	var cut bool
+	err := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+		var e error
+		cut, e = RunExitCut(ctx, tx, task)
+		return e
+	}).Err
+	return cut, err
 }
 
 // dueExitCuts 入队时刻只作粗筛，是否到期由处理器按锁内授权时刻和现行安排重算。
@@ -49,20 +60,20 @@ func dueExitCuts(ctx context.Context, db *ent.Client, at time.Time) ([]*ent.HcmP
 }
 
 // RunExitCut 后台入口：系统视图事务内按既有锁序取本人账号、企业、雇佣和原单锁，再用同一处理器执行。
-func RunExitCut(ctx context.Context, tx *ent.Tx, task *ent.HcmPerDelivery) error {
+// 返回本次是否实际停权；已成功、已取消的意图只读旧结果，未到期或不合凭据的意图返回冲突。
+func RunExitCut(ctx context.Context, tx *ent.Tx, task *ent.HcmPerDelivery) (bool, error) {
 	if tx == nil || task == nil {
-		return roles.ErrInvalid
+		return false, roles.ErrInvalid
 	}
 	if _, err := roles.LockPersonnelJob(ctx, tx, task, (exitCutJob{task: task}).related); err != nil {
-		return err
+		return false, err
 	}
 	// 授权时刻取企业锁后的数据库时间，不沿用调度带来的时刻。
 	now, err := roles.CurrentTime(ctx, tx, uint32(task.TenantID))
 	if err != nil {
-		return err
+		return false, err
 	}
-	_, err = (exitCutRun{ctx: ctx, tx: tx, now: now}).apply(task.ID)
-	return err
+	return (exitCutRun{ctx: ctx, tx: tx, now: now}).apply(task.ID)
 }
 
 // exitCutJob 只保存调度选取的意图，企业和原单都以主库为准。
@@ -124,6 +135,39 @@ func (r exitCutRun) apply(id int64) (bool, error) {
 		return false, err
 	}
 	return true, r.record(task, cut)
+}
+
+// settleExitCut 当前安排已过截止且尚未停权时，在同一事务内由同一处理器补做并重新取齐原单和安排。
+// 预览与写入取相同的账号和企业排他锁，补做在这里是安全的；已停权或未到期的不处理，不二次停权。
+func (v *exitReview) settleExitCut() error {
+	if v.cut.CutAt != nil {
+		return nil
+	}
+	status, err := v.arrangement().At(v.Now)
+	// 未到期不处理，留给定时入口或之后的办理。
+	if err != nil || !status.OffRoster {
+		return err
+	}
+	task, err := v.pendingCut()
+	// 没有待执行意图时交给后续凭据核对报出，不在这里猜测。
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	done, err := (exitCutRun{ctx: v.ctx, tx: v.Tx, now: v.Now}).apply(task.ID)
+	if err != nil || !done {
+		return err
+	}
+	// 停权推进了安排版本，其余核查必须基于停权后的原单和安排。
+	return v.lockExit(0)
+}
+
+// pendingCut 取当前安排本代的停权意图，状态由处理器在锁内重查。
+func (v *exitReview) pendingCut() (*ent.HcmPerDelivery, error) {
+	return v.Tx.HcmPerDelivery.Query().Where(d.TenantID(v.cut.TenantID), d.BookID(v.cut.BookID), d.Kind("EXIT_CUT"),
+		d.TargetRef(fmt.Sprint(v.cut.EmploymentID)), d.InstructionKey(*v.cut.CutKey)).Only(v.ctx)
 }
 
 // lockTask 锁定意图行。终态不重复执行，有待尝试、租约或回执的待执行件结果未明。

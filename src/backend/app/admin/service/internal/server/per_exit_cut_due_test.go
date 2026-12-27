@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -89,7 +90,8 @@ func (a *formalExit52) exitTask(t *testing.T, job int64) (*ent.HcmPerExitCurrent
 func (a *formalExit52) runCut(t *testing.T, task *ent.HcmPerDelivery) error {
 	t.Helper()
 	return roles.AttemptTransaction(a.ctx, a.db.Client, func(tx *ent.Tx) error {
-		return directory.RunExitCut(a.ctx, tx, task)
+		_, err := directory.RunExitCut(a.ctx, tx, task)
+		return err
 	}).Err
 }
 
@@ -109,7 +111,6 @@ func (x *exitCut52) cutDone(t *testing.T, cut *ent.HcmPerExitCurrent, task *ent.
 	now := db.HcmPerExitCurrent.GetX(ctx, cut.ID)
 	require.NotNil(t, now.CutAt)
 	require.False(t, now.CutAt.Before(task.NextAt))
-	require.Equal(t, "PENDING", now.State)
 	done := db.HcmPerDelivery.GetX(ctx, task.ID)
 	require.Equal(t, "SUCCESS", done.State)
 	require.Equal(t, int32(1), done.Attempt)
@@ -148,6 +149,72 @@ func TestPERExitCutDue(t *testing.T) {
 	// 重复执行不改变任何结果。
 	ensure(t, a.runCut(t, task))
 	a.cutDone(t, cut, task)
+}
+
+// TestPERExitCutSettle 确认前由同一处理器补做到期停权，不调用定时任务；已停权的不二次停权。
+func TestPERExitCutSettle(t *testing.T) {
+	a := newExitCut52(t)
+	a.issue52(t)
+	cut, task := a.exitTask(t, a.job.ID)
+	a.grant52(t, a.account, "confirm_exit")
+	q := entryAction(a.ready, "CONFIRM_EXIT")
+	// 截止前没有停权回执，不能确认，也没有任何清退。
+	a.checker.call(t, approvalPath+"preview", q, 409)
+	a.notRevoked(t)
+	require.Nil(t, a.db.Client.HcmPerExitCurrent.GetX(a.ctx, cut.ID).CutAt)
+	// 只推进授权时钟：到期停权在确认的同一事务里补做。
+	done := a.confirmAtCutoff(t, q)
+	a.cutDone(t, cut, task)
+	require.Equal(t, "CONFIRMED", a.db.Client.HcmPerExitCurrent.GetX(a.ctx, cut.ID).State)
+	// 重复确认只读旧结果，后台再执行也不再停权。
+	again := a.checker.call(t, approvalPath+"change", q, 200)
+	require.Equal(t, done["executionVersion"], again["executionVersion"])
+	ensure(t, a.runCut(t, task))
+	a.cutDone(t, cut, task)
+}
+
+// confirmAtCutoff 只用授权时钟越过截止后确认，停权由确认前补做的同一处理器完成。
+// 以当前有效安排的最后工作日为准：替代或恢复后的新安排不沿用原末日。
+func (a *formalExit52) confirmAtCutoff(t *testing.T, q object) object {
+	t.Helper()
+	open := a.db.Client.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(a.ctx)
+	a.choose0037(t, open.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
+	return approvalConfirm(t, a.checker, q)
+}
+
+// TestPERExitCutRace 两个实例同时执行同一份到期意图，只停一次，另一个只读旧结果。
+func TestPERExitCutRace(t *testing.T) {
+	a := newExitCut52(t)
+	a.issue52(t)
+	cut, task := a.exitTask(t, a.job.ID)
+	a.choose0037(t, cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
+	// 合计只停一次，账号只升一代。
+	require.Equal(t, 1, concurrentSweeps(t, a.formalExit52, task.NextAt))
+	a.cutDone(t, cut, task)
+}
+
+// concurrentSweeps 两个服务实例同时各跑一轮定时入口，返回合计停权份数。
+func concurrentSweeps(t *testing.T, a *formalExit52, at time.Time) int {
+	t.Helper()
+	counts, errs := make([]int, 2), make([]error, 2)
+	var ready, done sync.WaitGroup
+	// 等两个实例都就绪再同时进入，最大化重叠。
+	ready.Add(2)
+	done.Add(2)
+	for i := range counts {
+		// 每个实例在各自事务内执行，结果只以主库为准。
+		go func(i int) {
+			ready.Done()
+			ready.Wait()
+			counts[i], errs[i] = directory.RunDueExitCuts(a.ctx, a.db.Client, at)
+			done.Done()
+		}(i)
+	}
+	done.Wait()
+	for _, err := range errs {
+		ensure(t, err)
+	}
+	return counts[0] + counts[1]
 }
 
 // TestPERExitCutSweep 定时入口的每轮只处理已到期的意图，重复一轮不再停权。
@@ -291,7 +358,7 @@ func TestPERExitCutRollback(t *testing.T) {
 	a.choose0037(t, cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
 	// 停权成功后同一事务再失败。
 	failed := roles.AttemptTransaction(a.ctx, a.db.Client, func(tx *ent.Tx) error {
-		if err := directory.RunExitCut(a.ctx, tx, task); err != nil {
+		if _, err := directory.RunExitCut(a.ctx, tx, task); err != nil {
 			return err
 		}
 		return errors.New("合成后续失败")

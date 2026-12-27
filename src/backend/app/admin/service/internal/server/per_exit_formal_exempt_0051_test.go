@@ -32,13 +32,12 @@ func TestPER0051FormalExempt(t *testing.T) {
 	a.noRelease51(t, end)
 }
 
-// confirm51 真实登记单只能在取得本代外部回执后由独立获权的人确认。
+// confirm51 截止前拒绝确认；时钟越过当前安排截止后，停权由确认前补做的同一处理器完成，再由独立获权的人确认。
 func (a *formalExit52) confirm51(t *testing.T) object {
 	t.Helper()
 	q := entryAction(a.ready, "CONFIRM_EXIT")
 	a.checker.call(t, approvalPath+"preview", q, 409)
-	a.cut52(t)
-	done := approvalConfirm(t, a.checker, q)
+	done := a.confirmAtCutoff(t, q)
 	again := a.checker.call(t, approvalPath+"change", q, 200)
 	if done["execution"] != "APPLIED" || again["executionVersion"] != done["executionVersion"] {
 		t.Fatal("专用确认未执行或重试改变执行版本")
