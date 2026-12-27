@@ -1,68 +1,133 @@
-// 登记实占之前核验同一企业中与开放任职期相交的所有占用。
+// 送审、到岗、调入、兼职均按同一修订和全部核准期间处理预占。
 package directory
 
 import (
+	"errors"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	h "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
-// reserveUnit 对应数据库单位排他区间，历史释放的实占也不能抹去。
-func (x *localEntry) reserveUnit() error {
-	a, r := x.seat, x.rows
-	query := x.Tx.HcmPerSeat.Query()
-	if r.Until != nil {
-		query.Where(s.ValidFromLT(*r.Until))
+// seatDocument 企业、账套及当前修订始终取自原件。
+func (t *approvalTicket) seatDocument() data.SeatDocument {
+	r := t.row
+	return data.SeatDocument{TenantID: r.TenantID, BookID: r.BookID, CaseID: r.CaseID, RevisionID: r.ID}
+}
+
+// seatOrder 目标公司和门店按受理时核准的接收段取值，支援沿用派出段。
+func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
+	s := t.seat
+	end, err := t.holdUntil()
+	if err != nil {
+		return data.SeatOrder{}, err
 	}
-	seat, err := query.Where(s.TenantID(r.Tenant), s.QuotaKey(a.Quota), s.UnitKey(a.Unit),
-		s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(r.Day)), s.Or(s.StateIn("HELD", "USED"), s.SegmentIDNotNil())).ForUpdate().Only(x.ctx)
-	if err != nil && !ent.IsNotFound(err) {
+	id, err := per.PlatformID(s.Store)
+	if err != nil && s.OriginalUnit() == "" {
+		return data.SeatOrder{}, ErrConflict
+	}
+	day, err := time.Parse(time.DateOnly, s.Arrival)
+	if err != nil {
+		return data.SeatOrder{}, ErrConflict
+	}
+	need := per.SeatNeed{Job: s.Segment, Kind: "PRIMARY", Quota: s.Quota, Period: rosterSpan(day, end), FTE: s.Amount}
+	// 只有兼职独立占用有限期间，调入取接收段的名额。
+	if end != nil {
+		need.Kind = "PART_TIME"
+	}
+	j := data.SeatJob{Need: need, Company: s.Company, OrgID: int64(id), Share: s.Share, Position: t.body.Data.GetPositionKey(), Occupancy: t.body.Data.GetOccupancyKey()}
+	if p := t.body.Term; p != nil && p.Target != nil {
+		j.Position, j.Occupancy = p.Target.Position, p.Target.Occupancy
+	}
+	return data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}, nil
+}
+
+// hold 原件经办仍由公共审批检查，名额只走整单预留。
+func (t *approvalTicket) hold() error {
+	q, err := t.seatOrder()
+	if err != nil {
 		return err
 	}
-	return x.validateReservation(seat)
+	_, err = q.Reserve(t.ctx, t.Tx)
+	return seatError(err)
 }
 
-// validateReservation 来源占用键及修订都要相同，旧单位不能被重新绑定。
-func (x *localEntry) validateReservation(seat *ent.HcmPerSeat) error {
-	a, r := x.seat, x.rows
-	req := per.OnboardSeat{Unit: a.Unit, Source: r.Occupancy, Segment: r.Segment, Revision: r.Revision}
-	var existing per.OnboardSeat
-	state := ""
-	if seat != nil {
-		// 预约与本次生效所用的期间须一致。
-		if !x.sameSeat(seat) {
-			return ErrConflict
-		}
-		existing = per.OnboardSeat{Unit: seat.UnitKey, Source: seat.OccupancyKey, Segment: seat.SegmentNo, Revision: seat.RevisionID}
-		state = seat.State
-	}
-	return x.chooseSeat(req, existing, seat, state)
-}
-
-// sameSeat 同期、同账套和同一批准份额缺一不可。
-func (x *localEntry) sameSeat(seat *ent.HcmPerSeat) bool {
-	r := x.rows
-	return seat.OriginBookID == r.Book && seat.ShareKey == r.Share && seat.Amount == r.FTE && seat.ValidFrom.Equal(r.Day) && (seat.ValidUntil == nil && r.Until == nil || seat.ValidUntil != nil && r.Until != nil && seat.ValidUntil.Equal(*r.Until))
-}
-
-// chooseSeat 已转实的指令只能由原命令回读，不能在新的处理事务重写。
-func (x *localEntry) chooseSeat(req, existing per.OnboardSeat, seat *ent.HcmPerSeat, state string) error {
-	action, err := req.Transition(existing, state, *x.seat.Reserve)
-	if err != nil || action == "REPLAY" {
+// reserveUnit 只做锁内试算，预览不写入席位。
+func (x *localEntry) reserveUnit() error {
+	q, err := x.seatOrder()
+	if err != nil || x.seat.Reserve == nil {
 		return ErrConflict
 	}
-	x.held = seat
+	return seatError(q.ReviewSeats(x.ctx, x.Tx, *x.seat.Reserve))
+}
+
+// occupy 免预占政策到实际办理时才预约，随后整组转实并逐片记变更。
+func (x *entryChanges) occupy(segment int64) error {
+	if x.seat.Reserve == nil {
+		return ErrConflict
+	}
+	if !*x.seat.Reserve {
+		if err := x.hold(); err != nil {
+			return err
+		}
+	}
+	doc := x.seatDocument()
+	rows, err := doc.Reserved(x.ctx, x.Tx, x.rows.Segment)
+	if err != nil {
+		return err
+	}
+	// 不允许缺片或把他单已转实片当作首次登记。
+	if len(rows) == 0 {
+		return ErrConflict
+	}
+	if err = doc.BindSeats(x.ctx, x.Tx, segment); err != nil {
+		return seatError(err)
+	}
+	for _, row := range rows {
+		x.closeRow("SEAT", row.ID, row.Version)
+	}
 	return nil
 }
 
-// occupy 预占转实只更新当前行，无预占的批准件才允许新建。
-func (x *localEntry) occupy(segment int64) (*ent.HcmPerSeat, error) {
-	r := x.rows
-	if x.held != nil {
-		return x.Tx.HcmPerSeat.UpdateOne(x.held).Where(s.State("HELD"), s.Version(x.held.Version)).
-			SetSegmentID(segment).SetState("USED").AddVersion(1).SetUpdatedAt(x.Now).Save(x.ctx)
+// releaseHeld 退回、撤回和终止均核对关联改期及整个修订的发号预留。
+func (t *approvalTicket) releaseHeld(action, proof string) error {
+	if action == "EXCEPTION_RETURN" {
+		action = "RETURN"
 	}
-	return x.Tx.HcmPerSeat.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentNo(r.Segment).
-		SetValidFrom(r.Day).SetNillableValidUntil(r.Until).SetQuotaKey(r.Quota).SetUnitKey(x.seat.Unit).SetOccupancyKey(r.Occupancy).SetShareKey(r.Share).SetAmount(r.FTE).
-		SetState("USED").SetSegmentID(segment).Save(x.ctx)
+	release := data.SeatRelease{Reason: action, Proof: proof, At: t.Now}
+	r := t.row
+	hold, err := t.Tx.HcmPerNumberHold.Query().Where(h.TenantID(r.TenantID), h.CaseID(r.CaseID), h.RevisionID(r.ID)).Only(t.ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return err
+	}
+	// 只从原受理号和目标公司恢复退额信息。
+	if hold != nil {
+		if r.AcceptNo == nil || *r.AcceptNo != hold.AcceptNo {
+			return ErrConflict
+		}
+		release.Number = t.numberReference(*r.AcceptNo)
+	}
+	return seatError(t.seatDocument().Release(t.ctx, t.Tx, release))
+}
+
+// numberReference 只有跨雇主调入使用目标公司号段。
+func (t *approvalTicket) numberReference(accept string) *data.NumberRequest {
+	company, kind := t.record.CompanyKey, "ENTRY"
+	if p := t.body.Term; p != nil && p.Target != nil {
+		company, kind = p.Target.Company, "TRANSFER"
+	}
+	q := perstore.StaffLookup{TenantID: t.row.TenantID, Company: company}
+	return &data.NumberRequest{Lookup: q, CaseID: t.row.CaseID, Revision: t.row.ID, AcceptNo: accept, Kind: kind, At: t.Now, Zone: t.team.Book.TimeZone}
+}
+
+// seatError 不向另一门店披露冲突的实际岗位或人员。
+func seatError(err error) error {
+	if errors.Is(err, orgfacts.ErrConflict) || errors.Is(err, orgfacts.ErrMissing) || errors.Is(err, orgfacts.ErrInvalid) || errors.Is(err, per.ErrZeroCapacity) || errors.Is(err, perstore.ErrSeriesChanged) || ent.IsConstraintError(err) {
+		return ErrConflict
+	}
+	return err
 }

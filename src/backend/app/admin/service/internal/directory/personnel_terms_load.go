@@ -71,7 +71,7 @@ func (v *termChange) reviewKind() (*termChange, error) {
 		v.digest = orgDigest(v.digest, c.digest)
 	}
 	if x := v.leaving; x != nil {
-		v.digest = orgDigest(v.digest, x.original, x.basis, x.exit)
+		v.digest = orgDigest(v.digest, x.originalEvidence(), x.basis, x.exit)
 		if v.access != nil {
 			v.digest = orgDigest(v.digest, v.access.links, v.access.revoke)
 		}

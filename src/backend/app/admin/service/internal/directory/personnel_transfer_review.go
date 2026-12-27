@@ -21,7 +21,7 @@ import (
 type transferChange struct {
 	exit *transferExit // 跨雇主才结束旧关系
 	*termChange
-	original *ent.HcmPerSeat    // 原实占
+	original []*ent.HcmPerSeat  // 原实占
 	basis    []*ent.HcmPerBasis // 原段职责任职依据
 	next     *localEntry        // 接收段审批与实际登记行
 }
@@ -52,7 +52,7 @@ func (x *transferChange) reviewSeat() error {
 	}
 	// 送审时可预占，目标占用的实时状态不纳入初次受理摘要。
 	v.seat = seat
-	v.digest = orgDigest(v.digest, x.original, x.basis, seat, x.exit)
+	v.digest = orgDigest(v.digest, x.originalEvidence(), x.basis, seat, x.exit)
 	if v.row == nil {
 		return nil
 	}
@@ -100,9 +100,12 @@ func (x *transferChange) occupied() error {
 	q, s := x.q, x.segment
 	var err error
 	x.original, err = x.Tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(q.Tenant), hcmperseat.SegmentID(s.ID), hcmperseat.State("USED"),
-		hcmperseat.ValidUntilIsNil(), hcmperseat.OccupancyKey(s.OccupancyKey)).ForUpdate().Only(x.ctx)
+		hcmperseat.SupersededByIsNil()).Order(ent.Asc(hcmperseat.FieldValidFrom, hcmperseat.FieldID)).ForUpdate().All(x.ctx)
 	if err != nil {
 		return termLookupError(err)
+	}
+	if !coveredOriginal(s, x.original) || !x.original[len(x.original)-1].ValidFrom.Before(q.Day) {
+		return roles.ErrConflict
 	}
 	// 原段责任记录与对应占用一起复查。
 	x.basis, err = x.Tx.HcmPerBasis.Query().Where(hcmperbasis.TenantID(q.Tenant), hcmperbasis.SegmentID(s.ID), hcmperbasis.ReplacedByIsNil()).

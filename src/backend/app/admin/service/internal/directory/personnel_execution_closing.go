@@ -6,9 +6,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	x "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
-	h "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	"go-wind-admin/app/admin/service/internal/flow"
-	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // cancelEntry 未到期时不伪造已派发或受阻，保留完整占用。
@@ -49,11 +47,7 @@ func (t *entryExecution) entryEffects(cmd *ent.HcmCommand, next flow.Execution) 
 	if err := t.closeClaim("RELEASED"); err != nil {
 		return err
 	}
-	if t.registered != nil {
-		release := perstore.DocketRelease{Revision: t.row, At: t.Now, Proof: orgDigest(cmd.ID, next.Identity, next.EvidenceRef)}
-		return release.Release(t.ctx, t.Tx)
-	}
-	return t.releaseHeld(orgDigest(cmd.ID, next.Identity, next.TerminateCommandID, next.EvidenceRef))
+	return t.releaseHeld("TERMINATE", orgDigest(cmd.ID, next.Identity, next.TerminateCommandID, next.EvidenceRef))
 }
 
 // reopen 终止后的新修订再次进入草稿，不能继承原批准。
@@ -105,13 +99,6 @@ func (t *entryExecution) completeDocket(next flow.Execution) error {
 		x.SubjectKey(d.SubjectKey), x.ClosedAtIsNil()).SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
 	if err != nil {
 		return err
-	}
-	if next.State == "TERMINATED" {
-		err = t.Tx.HcmPerNumberHold.Update().Where(h.TenantID(r.TenantID), h.CaseID(r.CaseID), h.RevisionID(r.ID), h.OwnerIDIsNil(), h.EndedAtIsNil()).
-			SetState("RELEASED").SetEndedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
-		if err != nil {
-			return err
-		}
 	}
 	return t.moveDocket(d, next.State)
 }

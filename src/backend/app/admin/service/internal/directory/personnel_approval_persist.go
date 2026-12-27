@@ -50,7 +50,7 @@ func (t *approvalTicket) sourceAndSeat(move per.ApprovalMove, q *api.PersonnelAp
 		if err := t.closeClaim("RELEASED"); err != nil {
 			return err
 		}
-		return t.releaseDocket(orgDigest(q))
+		return t.releaseDocket(q.Action, orgDigest(q))
 	}
 	return nil
 }

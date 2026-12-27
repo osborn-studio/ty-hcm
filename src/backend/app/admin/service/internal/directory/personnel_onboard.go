@@ -19,7 +19,6 @@ type localEntry struct {
 	policyRow *ent.HcmPerPolicy    // 核准依据
 	rows      perstore.OnboardRows // 正式行
 	person    *ent.HcmPerPerson    // 同范围独立雇主已核准的原人
-	held      *ent.HcmPerSeat      // 独占预留
 }
 
 // inspectLocal 只有核准服务绑定当前受理版本时才进入本地流程。

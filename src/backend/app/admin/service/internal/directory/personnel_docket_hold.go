@@ -33,9 +33,9 @@ func (t *approvalTicket) openDocketExclusion(d *ent.HcmPerDocket) *ent.HcmPerExc
 }
 
 // releaseDocket 批准前撤回和退回只释放非入职的在办，保留原修订的历史证据。
-func (t *approvalTicket) releaseDocket(proof string) error {
+func (t *approvalTicket) releaseDocket(action, proof string) error {
 	if t.pool == nil {
-		return t.releaseHeld(proof)
+		return t.releaseHeld(action, proof)
 	}
 	d := t.pool.docket
 	// 入职直到正式生效或整单取消才归还在办，撤回时保留至新修订。
@@ -49,8 +49,7 @@ func (t *approvalTicket) releaseDocket(proof string) error {
 			return ErrConflict
 		}
 	}
-	q := perstore.DocketRelease{Revision: t.row, At: t.Now, Proof: proof}
-	return q.Release(t.ctx, t.Tx)
+	return t.releaseHeld(action, proof)
 }
 
 // docketParticipation 首次办理和自动开稿的 HANDLER 由 recordDocket 按经办代次核准，另存实际送审人。
