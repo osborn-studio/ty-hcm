@@ -13,7 +13,7 @@ import (
 
 // InvalidateChanged 由持有原命令的服务单独办理，不能在被拒绝的核对事务里局部提交。
 func (q NameReview) InvalidateChanged(ctx context.Context, tx *ent.Tx) error {
-	t, err := q.lock(ctx, tx)
+	t, err := q.lockGroup(ctx, tx)
 	if err != nil {
 		return err
 	}
