@@ -210,7 +210,12 @@ func selfSavePhone0035(t *testing.T, v *intake0035, f *fixture) {
 func selfUploadFlow0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	t.Helper()
 	_ = x
-	v.selfPhoto0037(t, f, "ID_BOTH")
+	base := v.selfPhoto0037(t, f, "ID_BOTH")
+	// 合件响应丢失后同请求重试只回读原归单结果，不再换版。
+	before := v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID).Version
+	retry := f.call(t, "my-entry/photo", selfPhase0037(base, "ATTACH"), 200)
+	require.NotEqual(t, "0", fmt.Sprint(retry["assetId"]))
+	require.Equal(t, before, v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID).Version)
 	v.selfPhoto0037(t, f, "BANK_CARD")
 	view := v.selfRead0037(t, f)
 	require.Equal(t, "1", view["values"].(object)["identity.photo"])

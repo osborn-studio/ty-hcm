@@ -286,6 +286,9 @@ func (r selfUploadRun) execute() (*api.MyEntryUploadReply, error) {
 	if err != nil {
 		return nil, err
 	}
+	if reply, ok, err := r.attachReplay(scope); ok || err != nil {
+		return reply, err
+	}
 	target := data.FormTarget{Case: r.in.CaseId, Revision: r.in.Revision, Version: r.in.Version, Epoch: r.in.Epoch}
 	e, err := r.platform.selfTarget(r.ctx, scope, target)
 	if err != nil {
@@ -295,6 +298,60 @@ func (r selfUploadRun) execute() (*api.MyEntryUploadReply, error) {
 		return nil, err
 	}
 	return r.upload(scope, e)
+}
+
+// attachReplay 合件响应丢失后按原请求回读已归单定位，不重复归单或追加原件。
+func (r selfUploadRun) attachReplay(scope identity.EntryScope) (*api.MyEntryUploadReply, bool, error) {
+	if r.in.Phase != "ATTACH" {
+		return nil, false, nil
+	}
+	var out *api.MyEntryUploadReply
+	err := selfAttempt0(r.ctx, r.platform.Database, func(ctx context.Context, tx *ent.Tx) error {
+		row, err := selfUploadCommand(ctx, tx, scope, r)
+		if err != nil || row == nil {
+			return err
+		}
+		asset, edition, ok := selfAttachedRef(row.ResultRef)
+		if !ok {
+			return nil
+		}
+		// 回执只返回已落库的原件号与版次。
+		out = &api.MyEntryUploadReply{UploadId: row.ID, CommandId: row.ID, State: "ATTACHED", AssetId: asset, AssetEdition: edition}
+		return nil
+	})
+	return out, out != nil, err
+}
+
+// selfUploadCommand 按当前本人命令键查找上传受理，缺少时不创建。
+func selfUploadCommand(ctx context.Context, tx *ent.Tx, scope identity.EntryScope, r selfUploadRun) (*ent.HcmCommand, error) {
+	if _, err := roles.LockPersonnel(ctx, tx, selfActor(scope), roles.AccountOperation{}); err != nil {
+		return nil, err
+	}
+	e, err := data.LoadSelfEntry(ctx, tx, scope, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	row, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(e.Row.TenantID), hcmcommand.BookID(e.Row.BookID),
+		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(selfAssetCommand), hcmcommand.RequestKey(r.in.RequestId)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.ObjectKey != fmt.Sprintf("case:%d", e.Row.CaseID) || row.RequestDigest != selfUploadDigest(r.in) {
+		return nil, roles.ErrConflict
+	}
+	return row, nil
+}
+
+// selfAttachedRef 解析已合件命令保存的原件定位。
+func selfAttachedRef(ref string) (int64, int64, bool) {
+	var asset, edition int64
+	if _, err := fmt.Sscanf(ref, "asset:%d:%d", &asset, &edition); err != nil || asset <= 0 {
+		return 0, 0, false
+	}
+	return asset, edition, true
 }
 
 // scope 每次上传都从当前专用会话重新定位本人与单据。
@@ -313,7 +370,18 @@ func (r selfUploadRun) upload(scope identity.EntryScope, e data.SelfEntry) (*api
 		return nil, err
 	}
 	// 目标与文件元数据只取服务端核过的本单。
-	return projectUpload(r.ctx, r.materials(scope, e, store, cmd), r.plan(e, store, cmd), r.in)
+	reply, err := projectUpload(r.ctx, r.materials(scope, e, store, cmd), r.plan(e, store, cmd), r.in)
+	if err != nil || r.in.Phase != "ATTACH" {
+		return reply, err
+	}
+	return reply, r.markAttached(cmd.ID, reply)
+}
+
+// markAttached 合件成功后只在本命令记原件定位，供断网重试回读。
+func (r selfUploadRun) markAttached(cmd int64, reply *api.MyEntryUploadReply) error {
+	return selfAttempt0(r.ctx, r.platform.Database, func(ctx context.Context, tx *ent.Tx) error {
+		return tx.HcmCommand.UpdateOneID(cmd).SetResultRef(fmt.Sprintf("asset:%d:%d", reply.AssetId, reply.AssetEdition)).Exec(ctx)
+	})
 }
 
 // checkPhase 首传必须由服务端计算下一版，不接受页面自报版号。

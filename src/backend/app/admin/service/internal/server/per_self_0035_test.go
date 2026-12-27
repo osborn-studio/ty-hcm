@@ -96,8 +96,8 @@ func (v *intake0035) selfBody0037(t *testing.T, values map[string]string) object
 	return body
 }
 
-// selfPhoto0037 按声明、分块、合件三步上传，块大小沿用正式限制。
-func (v *intake0035) selfPhoto0037(t *testing.T, f *fixture, kind string) {
+// selfPhoto0037 按声明、分块、合件三步上传，块大小沿用正式限制，返回原上传定位供重试。
+func (v *intake0035) selfPhoto0037(t *testing.T, f *fixture, kind string) object {
 	t.Helper()
 	raw := draftImage(t)
 	v.refresh0037(t)
@@ -117,6 +117,7 @@ func (v *intake0035) selfPhoto0037(t *testing.T, f *fixture, kind string) {
 		v.body = raw
 	}
 	v.refresh0037(t)
+	return base
 }
 
 // selfPhotoBase0035 一次上传的页面定位与文件元数据。
