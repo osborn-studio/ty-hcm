@@ -26,7 +26,11 @@ func (r RetentionRepo) Scopes(ctx context.Context, tx *ent.Tx, links []SecretLin
 		}
 		ids[n] = v.ID
 	}
-	// 已封底件不能重新获得原件读取许可。
+	return verifyScopes(ctx, tx, links, ids)
+}
+
+// verifyScopes 已封底件不能重新获得原件读取许可。
+func verifyScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64) (map[SecretLink]per.PurgeScope, error) {
 	values, err := tx.HcmPerSecret.Query().Where(s.TenantID(links[0].Tenant), s.IDIn(ids...), s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil()).
 		Select(s.FieldTenantID, s.FieldID, s.FieldUID, s.FieldItem).All(ctx)
 	if err != nil || len(values) != len(links) {
@@ -53,7 +57,11 @@ func readScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64
 		return nil, errSecretFault
 	}
 	files := retentionIndex(assets, func(v *ent.HcmPerAsset) int64 { return v.SecretID })
-	// 按原件聚合，不把同批的其他人当成本件用途。
+	return groupScopes(links, uses, files)
+}
+
+// groupScopes 按原件聚合，不把同批的其他人当成本件用途。
+func groupScopes(links []SecretLink, uses []*ent.HcmPerRetention, files map[int64]*ent.HcmPerAsset) (map[SecretLink]per.PurgeScope, error) {
 	group := make(map[int64][]*ent.HcmPerRetention)
 	for _, v := range uses {
 		group[v.SecretID] = append(group[v.SecretID], v)
@@ -80,18 +88,13 @@ func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAss
 			scope.Mixed = true
 		}
 	}
+	// 证件槽位须有归档材料证明。
 	switch link.Item {
 	case "ID", "CARD", "READING":
 		scope.Certificate = true
 	case "ASSET":
-		if file == nil {
-			return scope, false
-		}
-		switch file.Category {
-		case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD":
-			scope.Certificate = true
-			scope.Mixed = scope.Mixed || len(uses) > 1
-		}
+		scope.Certificate = certificateAsset(file)
+		scope.Mixed = scope.Mixed || len(uses) > 1
 	}
 	return scope, len(uses) > 0 && scope.Certificate
 }
@@ -105,4 +108,16 @@ func (g UseGuard) readDecisions(ctx context.Context, tx *ent.Tx, rows []*ent.Hcm
 		return clock.classify(ctx, tx, rows, keys)
 	}
 	return g.Clock.Classify(ctx, tx, keys)
+}
+
+// certificateAsset 仅识别已核准的证卡照片类别。
+func certificateAsset(file *ent.HcmPerAsset) bool {
+	if file == nil {
+		return false
+	}
+	switch file.Category {
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD":
+		return true
+	}
+	return false
 }

@@ -24,20 +24,12 @@ type retentionHolds struct {
 
 // loadHolds 同批查询所有用途及原事项，覆盖漏挂暂缓及前版未决。
 func (f *retentionBatch) loadHolds(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerRetention) error {
-	var ids, cases, jobs []int64
+	var ids []int64
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
-	for id := range f.cases {
-		cases = append(cases, id)
-	}
-	var episodes []string
-	for id, job := range f.jobs {
-		jobs = append(jobs, id)
-		if job.EpisodeKey != nil {
-			episodes = append(episodes, *job.EpisodeKey)
-		}
-	}
+	cases, jobs, episodes := f.origins()
+	// 获取整批各行关联。
 	// 先核本份关联，再取同次报到及同工作的完整更正链。
 	holds, err := tx.HcmPerHold.Query().Where(h.TenantID(f.tenant), h.RetentionIDIn(ids...), h.EndedAtIsNil()).All(ctx)
 	if err != nil {
@@ -49,6 +41,22 @@ func (f *retentionBatch) loadHolds(ctx context.Context, tx *ent.Tx, rows []*ent.
 		return err
 	}
 	return f.receipts(ctx, tx)
+}
+
+// origins 沿原单、工作和同次报到收集关联键。
+func (f *retentionBatch) origins() ([]int64, []int64, []string) {
+	var cases, jobs []int64
+	for id := range f.cases {
+		cases = append(cases, id)
+	}
+	var episodes []string
+	for id, job := range f.jobs {
+		jobs = append(jobs, id)
+		if job.EpisodeKey != nil {
+			episodes = append(episodes, *job.EpisodeKey)
+		}
+	}
+	return cases, jobs, episodes
 }
 
 // indexHolds 不把一个工作的争议扩展到同人另一工作。
@@ -82,6 +90,11 @@ func (f *retentionBatch) receipts(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	f.handoffs = retentionIndex(handoffs, func(v *ent.HcmPerHandoff) int64 { return *v.FollowupID })
+	return f.changes(ctx, tx, ids)
+}
+
+// changes 只读取待核与答复定位，不解析业务正文。
+func (f *retentionBatch) changes(ctx context.Context, tx *ent.Tx, ids []int64) error {
 	proofs, err := tx.HcmPerEvidence.Query().Where(e.TenantID(f.tenant), e.FollowupIDIn(ids...), e.Or(e.ProofKind("PENDING_CHANGE"), e.ReplyToNotNil())).
 		Select(e.FieldID, e.FieldFollowupID, e.FieldProofKind, e.FieldProofKey, e.FieldReplyTo, e.FieldBookID, e.FieldEdition).All(ctx)
 	if err != nil {
@@ -145,6 +158,7 @@ func (f *retentionBatch) cleared(v *ent.HcmPerRetention) bool {
 		if f.pending[item.ID] || item.CompanyKey != *v.CompanyKey || item.SubjectKey != *v.SubjectKey {
 			return false
 		}
+		// 已结束现行性的旧版不代表新结论。
 		if item.SupersededAt != nil {
 			continue
 		}
@@ -169,14 +183,24 @@ func (f *retentionBatch) received(v *ent.HcmPerFollowup) bool {
 	if v.Routing == "ARRIVAL" {
 		return !linked && v.HandoffID == nil && v.ArrivalID != nil && v.EmploymentID == nil
 	}
-	// 日键取本版实际覆盖日，不以同月的其他交接代替。
+	return dailyReceipt(v, handoff, delivery)
+}
+
+// dailyReceipt 日键取本版实际覆盖日，不以同月的其他交接代替。
+func dailyReceipt(v *ent.HcmPerFollowup, handoff *ent.HcmPerHandoff, delivery *ent.HcmPerDelivery) bool {
 	period := "NONE"
 	if v.FromDay != nil {
 		period = v.FromDay.Format("D20060102")
 	}
-	return v.Routing == "WORK" && handoff != nil && handoff.FormatCode == "PER_DAY" && handoff.BookID == v.BookID &&
-		v.HandoffID != nil && handoff.ID == *v.HandoffID && handoff.State == "CONFIRMED" && handoff.ReceiptRef != nil &&
-		*handoff.ReceiptRef == *delivery.ReceiptRef && handoff.InstructionKey == delivery.InstructionKey && handoff.RevisionID == v.RevisionID &&
-		handoff.SourceItem == fmt.Sprintf("FR7.%d", v.ID) && handoff.PeriodKey == period && v.EmploymentID != nil &&
+	if v.Routing != "WORK" || handoff == nil || handoff.FormatCode != "PER_DAY" || handoff.BookID != v.BookID {
+		return false
+	}
+	return v.HandoffID != nil && handoff.ID == *v.HandoffID && handoff.State == "CONFIRMED" && handoff.ReceiptRef != nil &&
+		*handoff.ReceiptRef == *delivery.ReceiptRef && handoff.InstructionKey == delivery.InstructionKey && handoff.RevisionID == v.RevisionID && dailyOrigin(v, handoff, period)
+}
+
+// dailyOrigin 来源必须对应同一日及同一工作。
+func dailyOrigin(v *ent.HcmPerFollowup, handoff *ent.HcmPerHandoff, period string) bool {
+	return handoff.SourceItem == fmt.Sprintf("FR7.%d", v.ID) && handoff.PeriodKey == period && v.EmploymentID != nil &&
 		handoff.EmploymentID != nil && *handoff.EmploymentID == *v.EmploymentID
 }

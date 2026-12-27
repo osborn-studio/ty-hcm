@@ -132,9 +132,15 @@ func TestPER0055Window(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].DueAt == nil || !rows[0].DueAt.Equal(due) {
 		t.Fatal("重算截止没有带入实际读取窗口", err)
 	}
+	rejectStale55(t, f, tx, rows)
+}
+
+// rejectStale55 过期版号不能拿到现行结论。
+func rejectStale55(t *testing.T, f *trial56, tx *ent.Tx, rows []*ent.HcmPerRetention) {
+	guard := RetentionRepo{}.Uses()
 	keys, _ := purgeUses(rows)
 	keys[0].Version++
-	if _, err = guard.Clock.Classify(f.ctx, tx, keys); err == nil {
+	if _, err := guard.Clock.Classify(f.ctx, tx, keys); err == nil {
 		t.Fatal("旧版本得到结论")
 	}
 }
