@@ -1,0 +1,19 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_opening.proto";
+
+// 正式启用独立核对，不进入入职审批。
+service PersonnelOpening {
+  rpc PreviewOpening(hcm.service.v1.OpeningRequest) returns (hcm.service.v1.OpeningReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-opening/preview" body: "*" };
+  }
+  rpc SubmitOpening(hcm.service.v1.OpeningRequest) returns (hcm.service.v1.OpeningReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-opening/submit" body: "*" };
+  }
+  rpc ReviewOpening(hcm.service.v1.OpeningRequest) returns (hcm.service.v1.OpeningReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-opening/review" body: "*" };
+  }
+}

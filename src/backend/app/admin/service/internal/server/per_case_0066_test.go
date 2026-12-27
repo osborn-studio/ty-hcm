@@ -17,19 +17,30 @@ func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
 	}
 }
 
-// added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
-func added66(t *testing.T, name string, actions map[string]string) []perRouteRow {
-	t.Helper()
+// extraFile66 按独立服务选择描述符及核准路径。
+func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 	file := admin.File_admin_service_v1_i_personnel_fields_proto
 	prefix := "/admin/v1/enterprise-personnel-fields/"
 	if name == "PersonnelLegacy" {
 		file = admin.File_admin_service_v1_i_personnel_legacy_proto
 		prefix = "/admin/v1/enterprise-personnel-legacy/"
 	}
+	if name == "PersonnelOpening" {
+		file = admin.File_admin_service_v1_i_personnel_opening_proto
+		prefix = "/admin/v1/enterprise-personnel-opening/"
+	}
+	return file, prefix
+}
+
+// added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
+func added66(t *testing.T, name string, actions map[string]string) []perRouteRow {
+	t.Helper()
+	file, prefix := extraFile66(name)
 	svc := file.Services().ByName(protoreflect.Name(name))
 	if svc == nil || svc.Methods().Len() != len(actions) {
 		t.Fatalf("%s 动作数量变化", name)
@@ -46,7 +57,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	return rows
 }
 
-// TestPER0066Bindings 三项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
+// TestPER0066Bindings 四项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
 func TestPER0066Bindings(t *testing.T) {
 	root := perRoutesRoot(t)
 	for name, actions := range actions66() {
@@ -85,7 +96,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 8 || len(perRoutesIndex(extra)) != 8 {
+	if len(extra) != 11 || len(perRoutesIndex(extra)) != 11 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
