@@ -292,6 +292,9 @@ func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
 
 // nameStore 只借用本次审批的企业资料库，不接收外部标记或姓名。
 func (t *approvalTicket) nameStore() data.SecretRepo {
+	if v, ok := t.approvalViews.(interface{ NameStore() data.SecretRepo }); ok {
+		return v.NameStore()
+	}
 	switch a := t.approvalViews.(type) {
 	case OriginalAccess:
 		return a.Store

@@ -235,6 +235,12 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if t.proof != q.Proof {
 		return nil, ErrConflict
 	}
+	if t.nameReissue {
+		if err = t.reissueNames(req); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
+	}
 	before := t.Value.Version
 	if err = t.persistMove(move, q); err != nil {
 		return nil, err

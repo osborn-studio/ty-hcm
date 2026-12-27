@@ -181,6 +181,12 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	if proof != q.Proof {
 		return nil, ErrConflict
 	}
+	if t.nameReissue {
+		if err := t.reissueNames(req); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
+	}
 	if block {
 		return t.blockDispatch(req)
 	}

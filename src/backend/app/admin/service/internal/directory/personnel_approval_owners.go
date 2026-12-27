@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
@@ -188,74 +187,12 @@ func (t *approvalTicket) submitDocket() error {
 	return t.namesReady()
 }
 
-// namesReady 核对当前代次每个候选，缺结论或结论未决均停止。
-func (t *approvalTicket) namesReady() error {
-	row := t.owners.docket
-	op := perstore.Takeover{Docket: row, Aliases: t.aliases, At: t.Now, InProgress: data.FirstDockets}
-	if err := op.ReadNames(t.ctx, t.Tx); err != nil {
-		return err
-	}
-	// 首稿送审再按最新全集比对冻结摘要，新增同名或资料变化一律退回。
-	if err := t.compareEntryNames(&op); err != nil {
-		return err
-	}
-	// 首稿与换版接手都需复验候选全集，包括先前已核实无人。
-	if err := t.checkHandlerScope(&op); err != nil {
-		return err
-	}
-	for _, r := range op.Names {
-		if !nameReviewPassed(r) || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
-			return ErrConflict
-		}
-		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
-			return ErrConflict
-		}
-	}
-	return nil
-}
-
 // nameReviewPassed 现行异人结论与历史已完成记录都可续办，其他状态一律停止。
 func nameReviewPassed(r *ent.HcmPerReview) bool {
 	if r == nil {
 		return false
 	}
 	return r.State == "PASSED" && valueOf(r.Verdict) == "DIFFERENT" || r.State == "COMPLETED" && valueOf(r.Verdict) == "DISTINCT"
-}
-
-// compareEntryNames 送审只读比对，不用最新全集覆盖已冻结证据。
-func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
-	if t.row.FormKey != "entry" {
-		return nil
-	}
-	// 先算最新全集，未接资料仓储时不做本项判断。
-	m, ok, err := t.entryMatch(op)
-	if err != nil || !ok {
-		return err
-	}
-	frozen, err := op.FrozenNames(t.ctx, t.Tx)
-	if err != nil {
-		return err
-	}
-	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: frozen.Source, Version: frozen.Version}
-	return op.ConfirmNames(t.ctx, t.Tx, h, frozen)
-}
-
-// entryMatch 按最新密封资料重建当前代同组结论，不读明文也不写证据。
-func (t *approvalTicket) entryMatch(op *perstore.Takeover) (data.EntryNameMatch, bool, error) {
-	store := t.nameStore()
-	if store.Keys == nil {
-		return data.EntryNameMatch{}, false, nil
-	}
-	// 只读本人已核的密封资料，复算受控匹配标记。
-	q, err := store.EntryIdentifier(t.ctx, t.Tx, op.Docket)
-	if err != nil {
-		return data.EntryNameMatch{}, true, ErrConflict
-	}
-	m, err := data.EntryMatches(t.ctx, t.Tx, q)
-	if err != nil || m.State == "CONFLICT" {
-		return data.EntryNameMatch{}, true, ErrConflict
-	}
-	return m, true, nil
 }
 
 // checkHandlerScope 审批人和查验人的权限不能替代本代接手人。
