@@ -1,0 +1,64 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+message PersonnelArrivalReport {
+  string case_id = 1;          // 入职原单
+  string expected_version = 2; // 页面上的原单办理版本
+  string actual_day = 3;       // 员工真实到岗日 YYYY-MM-DD
+  string source_ref = 4;       // 门店核实实际到店的受控来源
+  string request_id = 5;       // 本次请求号，同一请求只办一次
+}
+
+// 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+message PersonnelArrivalReceipt {
+  string arrival_id = 1; // 报到事实编号
+  string edition = 2;    // 事实版本
+  string kind = 3;       // 事实类别：REPORT、MESSAGE 或 INSPECT
+  string state = 4;      // 当前状况：未报到、仅有消息、已报到或已亲验
+  string actual_day = 5; // 已登记的实际到岗日
+}
+
+// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+message PersonnelArrivalInspect {
+  string case_id = 1;          // 入职原单
+  string arrival_id = 2;       // 已提交的报到事实
+  string expected_version = 3; // 页面上的原单办理版本
+  bool person_seen = 4;        // 已见到本人
+  bool original_seen = 5;      // 已对照证件原件
+  bool match = 6;              // 本人与原件一致
+  string request_id = 7;       // 本次请求号
+}
+
+// 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+message PersonnelArrivalMessage {
+  string case_id = 1;          // 入职原单
+  string expected_version = 2; // 页面上的原单办理版本
+  string source_ref = 3;       // 消息来源凭据
+  string reported_day = 4;     // 消息所指的当地业务日 YYYY-MM-DD
+  string request_id = 5;       // 本次请求号
+}
+
+// 回读当前原单上已登记的报到、消息和亲验事实。
+message PersonnelArrivalDetailRequest {
+  string case_id = 1; // 入职原单
+}
+
+// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+message PersonnelArrivalDetailReply {
+  string case_id = 1;                     // 入职原单
+  string state = 2;                       // 当前状况
+  string actual_day = 3;                  // 已登记的实际到岗日
+  string check_state = 4;                 // 最新查验尝试结论
+  repeated PersonnelArrivalFact facts = 5; // 有序事实
+}
+
+// 单条事实只含编号、类别、版本和业务日。
+message PersonnelArrivalFact {
+  string id = 1;          // 事实编号
+  string kind = 2;        // REPORT、MESSAGE 或 INSPECT
+  string edition = 3;     // 事实版本
+  string actual_day = 4;  // 业务日
+  bool inspected = 5;     // 是否已完成亲验
+}
