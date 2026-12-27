@@ -77,12 +77,18 @@ func unsealedTakeover0016(t *testing.T, catalog func([]object) []object) *takeov
 // seedDocket0016 本人填写材料和核验清单须原样保留。
 func seedDocket0016(t *testing.T, a *approvalEnv, r *ent.HcmRevision) *ent.HcmPerDocket {
 	t.Helper()
+	return seedCompanyDocket16(t, a, r, "co1")
+}
+
+// seedCompanyDocket16 使用核准来源的公司创建入职原单。
+func seedCompanyDocket16(t *testing.T, a *approvalEnv, r *ent.HcmRevision, company string) *ent.HcmPerDocket {
+	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	tx, err := a.db.Client.Tx(ctx)
 	ensure(t, err)
 	defer cleanup.Finish(tx.Rollback)
 	d := tx.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).SetRevisionID(r.ID).
-		SetKind("ENTRY").SetSubjectKey("registered").SetCompanyKey("co1").SetOrgID(4001).SetOwnerMember(r.OwnerMemberID).
+		SetKind("ENTRY").SetSubjectKey("registered").SetCompanyKey(company).SetOrgID(4001).SetOwnerMember(r.OwnerMemberID).
 		SetOwnerBindingID(r.OwnerBindingID).SetStage("VERIFY").SetFillMode("SELF").SetWriterRef("employee").SetFillEpoch(1).
 		SetAllowedFields([]byte(`["name"]`)).SetBasisDigest("registration").SetForm([]byte(`{"front":"asset"}`)).SaveX(ctx)
 	ensure(t, perstore.ReserveDocket(ctx, tx, d))

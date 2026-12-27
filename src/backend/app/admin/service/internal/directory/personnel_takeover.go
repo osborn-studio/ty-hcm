@@ -217,13 +217,16 @@ func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
 // reviewLatestNames 以新组涉及的全部门店核验接手权限，再选独立核对人。
 func (t *approvalTicket) reviewLatestNames(op *perstore.Takeover) error {
 	rows, err := t.latestNames(op)
-	if err != nil || len(rows) == 0 {
+	if err != nil {
 		return err
 	}
 	if !t.coversCandidates(t.team.Members[op.Next.MemberID], op.Stores) {
 		return ErrForbidden
 	}
-	t.nameReviewers(op, rows)
+	// 核准唯一匹配和确实无人都不派同名任务。
+	if len(rows) != 0 {
+		t.nameReviewers(op, rows)
+	}
 	return nil
 }
 
@@ -241,7 +244,9 @@ func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson
 	if err != nil {
 		return nil, err
 	}
+	// 各类命中均按同一当前版和执行回执确认哪些登记仍在办。
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Day: day, Store: t.body.Store, Key: t.body.Key, Version: version}
+	op.InProgress = t.candidateDockets
 	return op.RebuildNames(t.ctx, t.Tx, q, t.body.Digest)
 }
 

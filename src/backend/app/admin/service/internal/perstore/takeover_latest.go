@@ -54,8 +54,9 @@ func (s *Takeover) RebuildNames(ctx context.Context, tx *ent.Tx, q Lookup, sum s
 	if err != nil {
 		return nil, err
 	}
+	// 唯一匹配只免派同名任务，仍须冻结档案、同根归属和办理范围。
 	if h.outcome == "UNIQUE" && source.sameVerified(h) && len(s.Names) == 0 {
-		return nil, nil
+		return nil, source.freezeNames(ctx, tx, s, h)
 	}
 	if h.outcome != "NONE" && h.outcome != "CANDIDATES" || len(h.people) > 100 {
 		return nil, flow.ErrConflict
@@ -76,11 +77,12 @@ func (src sourceSnapshot) freezeNames(ctx context.Context, tx *ent.Tx, s *Takeov
 			return flow.ErrConflict
 		}
 	}
-	if err := g.dependencies(ctx, tx, src, people); err != nil {
+	set := CandidateScope{Tenant: src.Tenant, Day: src.Day, People: people, InProgress: s.InProgress}
+	if err := g.dependencies(ctx, tx, set); err != nil {
 		return err
 	}
 	s.Stores = g.Stores
-	return s.bindNames(g, h.people)
+	return s.bindNames(g, h)
 }
 
 // nameFamily 同一企业锁内从匹配档案的根反查所有异名旧档，不扩大实际派发名单。
@@ -136,17 +138,16 @@ func (s *Takeover) relatedKeys(rows []*ent.HcmPerPerson) []string {
 }
 
 // dependencies 旧工号按观察日参与匹配，故历史未替换段也保留其版次。
-func (g *takeoverNames) dependencies(ctx context.Context, tx *ent.Tx, src sourceSnapshot, people []int64) error {
-	if len(people) == 0 {
+func (g *takeoverNames) dependencies(ctx context.Context, tx *ent.Tx, set CandidateScope) error {
+	if len(set.People) == 0 {
 		return nil
 	}
-	set := CandidateScope{Tenant: src.Tenant, Day: src.Day, People: people}
 	if err := set.Load(ctx, tx); err != nil {
 		return err
 	}
 	g.Stores = set.Stores
 	// 只读归属引用，身份证件内容不进入接手依据。
-	rows, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(src.Tenant), id.PersonIDIn(people...), id.ReplacedByIsNil()).
+	rows, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(set.Tenant), id.PersonIDIn(set.People...), id.ReplacedByIsNil()).
 		Select(id.FieldID, id.FieldPersonID, id.FieldVersion).Order(ent.Asc(id.FieldID)).All(ctx)
 	if err != nil {
 		return err
@@ -171,11 +172,15 @@ func (s *Takeover) members(people []*ent.HcmPerPerson) ([]nameMember, error) {
 }
 
 // bindNames 原件查询按人员编号排序，当前代的清单和旧组须逐项核对。
-func (s *Takeover) bindNames(group *takeoverNames, people []*ent.HcmPerPerson) error {
-	var err error
-	group.Members, err = s.members(people)
+func (s *Takeover) bindNames(group *takeoverNames, h matches) error {
+	members, err := s.members(h.people)
 	if err != nil {
 		return err
+	}
+	if h.outcome == "UNIQUE" {
+		group.Related = append(group.Related, members...)
+	} else {
+		group.Members = members
 	}
 	// 不向签署和审计传递实名信息。
 	raw, err := json.Marshal(group)
