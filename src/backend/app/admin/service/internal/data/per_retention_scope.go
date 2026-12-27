@@ -90,7 +90,7 @@ func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAss
 	}
 	// 证件槽位须有归档材料证明。
 	switch link.Item {
-	case "OFFER", "NAME", "PHONE", "PROFILE":
+	case "OFFER", "NAME", "PHONE", "PROFILE", "NOTE":
 		// 结构化字段仍逐份核期。不能把它们归为证卡、跨人混件或附件。
 		return scope, len(uses) > 0 && file == nil && !scope.Mixed
 	case "ID", "CARD", "READING":

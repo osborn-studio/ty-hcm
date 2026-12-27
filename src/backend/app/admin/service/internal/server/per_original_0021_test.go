@@ -17,6 +17,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -57,10 +58,13 @@ func realOriginals21(t *testing.T) *originals21 {
 	rand.Read(k.SealKey[:])
 	rand.Read(k.MatchKey[:])
 	k.SealCheck, k.MatchCheck = k.Checks()
-	keys, err := data.NewSecretKeys([]data.SecretKey{{Item: "ASSET", Keys: k}})
+	path := vaultFile19(t, []keyRow19{{Item: "ASSET", EnvelopeKeys: k}})
+	keys, err := data.LoadPersonnelKeys(path)
 	ensure(t, err)
-	o.store = data.SecretRepo{DB: o.db.Client, Keys: keys, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
-	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
+	// 正式提供器一次装齐真实计期、范围和删除互斥，测试不另装 Uses。
+	o.reader.http = server.NewPersonnelHTTP(o.platform, o.db.Client, keys)
+	o.checker.http = o.reader.http
+	o.store = o.platform.Materials(1)
 	return o
 }
 
