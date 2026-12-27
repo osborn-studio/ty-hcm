@@ -23,17 +23,20 @@ const _ = http.SupportPackageIsVersion1
 const OperationNameReviewDecideNameTask = "/admin.service.v1.NameReview/DecideNameTask"
 const OperationNameReviewGetNameTask = "/admin.service.v1.NameReview/GetNameTask"
 const OperationNameReviewListNameTasks = "/admin.service.v1.NameReview/ListNameTasks"
+const OperationNameReviewReadNameOriginal = "/admin.service.v1.NameReview/ReadNameOriginal"
 
 type NameReviewHTTPServer interface {
 	DecideNameTask(context.Context, *v1.NameDecision) (*v1.NameDecisionReply, error)
 	GetNameTask(context.Context, *v1.NameTaskQuery) (*v1.NameTask, error)
 	ListNameTasks(context.Context, *v1.NameTaskQuery) (*v1.NameTaskPage, error)
+	ReadNameOriginal(context.Context, *v1.NameOriginalQuery) (*v1.NameOriginal, error)
 }
 
 func RegisterNameReviewHTTPServer(s *http.Server, srv NameReviewHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel/names/tasks", _NameReview_ListNameTasks0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel/names/task", _NameReview_GetNameTask0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/names/original", _NameReview_ReadNameOriginal0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel/names/decide", _NameReview_DecideNameTask0_HTTP_Handler(srv))
 }
 
@@ -81,6 +84,28 @@ func _NameReview_GetNameTask0_HTTP_Handler(srv NameReviewHTTPServer) func(ctx ht
 	}
 }
 
+func _NameReview_ReadNameOriginal0_HTTP_Handler(srv NameReviewHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.NameOriginalQuery
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationNameReviewReadNameOriginal)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ReadNameOriginal(ctx, req.(*v1.NameOriginalQuery))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.NameOriginal)
+		return ctx.Result(200, reply)
+	}
+}
+
 func _NameReview_DecideNameTask0_HTTP_Handler(srv NameReviewHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
 		var in v1.NameDecision
@@ -107,6 +132,7 @@ type NameReviewHTTPClient interface {
 	DecideNameTask(ctx context.Context, req *v1.NameDecision, opts ...http.CallOption) (rsp *v1.NameDecisionReply, err error)
 	GetNameTask(ctx context.Context, req *v1.NameTaskQuery, opts ...http.CallOption) (rsp *v1.NameTask, err error)
 	ListNameTasks(ctx context.Context, req *v1.NameTaskQuery, opts ...http.CallOption) (rsp *v1.NameTaskPage, err error)
+	ReadNameOriginal(ctx context.Context, req *v1.NameOriginalQuery, opts ...http.CallOption) (rsp *v1.NameOriginal, err error)
 }
 
 type NameReviewHTTPClientImpl struct {
@@ -148,6 +174,19 @@ func (c *NameReviewHTTPClientImpl) ListNameTasks(ctx context.Context, in *v1.Nam
 	pattern := "/admin/v1/enterprise-personnel/names/tasks"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationNameReviewListNameTasks))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *NameReviewHTTPClientImpl) ReadNameOriginal(ctx context.Context, in *v1.NameOriginalQuery, opts ...http.CallOption) (*v1.NameOriginal, error) {
+	var out v1.NameOriginal
+	pattern := "/admin/v1/enterprise-personnel/names/original"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationNameReviewReadNameOriginal))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

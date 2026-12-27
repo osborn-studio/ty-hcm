@@ -15,6 +15,9 @@ service NameReview {
   rpc GetNameTask(hcm.service.v1.NameTaskQuery) returns (hcm.service.v1.NameTask) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel/names/task" body: "*" };
   }
+  rpc ReadNameOriginal(hcm.service.v1.NameOriginalQuery) returns (hcm.service.v1.NameOriginal) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/names/original" body: "*" };
+  }
   rpc DecideNameTask(hcm.service.v1.NameDecision) returns (hcm.service.v1.NameDecisionReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel/names/decide" body: "*" };
   }

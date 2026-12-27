@@ -60,6 +60,23 @@ func (w Workflow) GetNameTask(ctx context.Context, q *api.NameTaskQuery) (*api.N
 	return out, nil
 }
 
+// NameReviewFor 核看前按任务池归属重建组，不接收页面传入的候选集。
+func (w Workflow) NameReviewFor(ctx context.Context, reviewID, candidate int64) (NameReview, error) {
+	var out NameReview
+	err := w.run(ctx, false, false, func(x *workSession) error {
+		pools, err := x.namePools(reviewID)
+		if err != nil {
+			return err
+		}
+		if len(pools) == 0 {
+			return roles.ErrForbidden
+		}
+		out, _, _, err = x.nameReviewFor(pools[0], candidate)
+		return err
+	})
+	return out, err
+}
+
 // namePools 同一账号可能被派到同一任务的多条来源，只按评论编号去重。
 func (x *workSession) namePools(id int64) ([]*ent.HcmPerTaskPool, error) {
 	a := x.Actor

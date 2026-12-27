@@ -46,6 +46,19 @@ message NameDecision {
   string request_id = 7;
 }
 
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+message NameOriginalQuery {
+  int64 review_id = 1;
+  int64 candidate_id = 2;
+  int64 asset_id = 3;
+}
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+message NameOriginal {
+  bytes content = 1;
+  string read_key = 2;
+}
+
 // NameDecisionReply 回读竞争后的任务状态。
 message NameDecisionReply {
   NameTask task = 1;

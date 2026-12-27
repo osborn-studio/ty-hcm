@@ -26,29 +26,34 @@ var File_admin_service_v1_i_name_review_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_name_review_proto_rawDesc = "" +
 	"\n" +
-	"$admin/service/v1/i_name_review.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a hcm/service/v1/name_review.proto2\x9c\x03\n" +
+	"$admin/service/v1/i_name_review.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a hcm/service/v1/name_review.proto2\xac\x04\n" +
 	"\n" +
 	"NameReview\x12\x83\x01\n" +
 	"\rListNameTasks\x12\x1d.hcm.service.v1.NameTaskQuery\x1a\x1c.hcm.service.v1.NameTaskPage\"5\x82\xd3\xe4\x93\x02/:\x01*\"*/admin/v1/enterprise-personnel/names/tasks\x12|\n" +
-	"\vGetNameTask\x12\x1d.hcm.service.v1.NameTaskQuery\x1a\x18.hcm.service.v1.NameTask\"4\x82\xd3\xe4\x93\x02.:\x01*\")/admin/v1/enterprise-personnel/names/task\x12\x89\x01\n" +
+	"\vGetNameTask\x12\x1d.hcm.service.v1.NameTaskQuery\x1a\x18.hcm.service.v1.NameTask\"4\x82\xd3\xe4\x93\x02.:\x01*\")/admin/v1/enterprise-personnel/names/task\x12\x8d\x01\n" +
+	"\x10ReadNameOriginal\x12!.hcm.service.v1.NameOriginalQuery\x1a\x1c.hcm.service.v1.NameOriginal\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel/names/original\x12\x89\x01\n" +
 	"\x0eDecideNameTask\x12\x1c.hcm.service.v1.NameDecision\x1a!.hcm.service.v1.NameDecisionReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/names/decideB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_name_review_proto_goTypes = []any{
 	(*v1.NameTaskQuery)(nil),     // 0: hcm.service.v1.NameTaskQuery
-	(*v1.NameDecision)(nil),      // 1: hcm.service.v1.NameDecision
-	(*v1.NameTaskPage)(nil),      // 2: hcm.service.v1.NameTaskPage
-	(*v1.NameTask)(nil),          // 3: hcm.service.v1.NameTask
-	(*v1.NameDecisionReply)(nil), // 4: hcm.service.v1.NameDecisionReply
+	(*v1.NameOriginalQuery)(nil), // 1: hcm.service.v1.NameOriginalQuery
+	(*v1.NameDecision)(nil),      // 2: hcm.service.v1.NameDecision
+	(*v1.NameTaskPage)(nil),      // 3: hcm.service.v1.NameTaskPage
+	(*v1.NameTask)(nil),          // 4: hcm.service.v1.NameTask
+	(*v1.NameOriginal)(nil),      // 5: hcm.service.v1.NameOriginal
+	(*v1.NameDecisionReply)(nil), // 6: hcm.service.v1.NameDecisionReply
 }
 var file_admin_service_v1_i_name_review_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.NameReview.ListNameTasks:input_type -> hcm.service.v1.NameTaskQuery
 	0, // 1: admin.service.v1.NameReview.GetNameTask:input_type -> hcm.service.v1.NameTaskQuery
-	1, // 2: admin.service.v1.NameReview.DecideNameTask:input_type -> hcm.service.v1.NameDecision
-	2, // 3: admin.service.v1.NameReview.ListNameTasks:output_type -> hcm.service.v1.NameTaskPage
-	3, // 4: admin.service.v1.NameReview.GetNameTask:output_type -> hcm.service.v1.NameTask
-	4, // 5: admin.service.v1.NameReview.DecideNameTask:output_type -> hcm.service.v1.NameDecisionReply
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	1, // 2: admin.service.v1.NameReview.ReadNameOriginal:input_type -> hcm.service.v1.NameOriginalQuery
+	2, // 3: admin.service.v1.NameReview.DecideNameTask:input_type -> hcm.service.v1.NameDecision
+	3, // 4: admin.service.v1.NameReview.ListNameTasks:output_type -> hcm.service.v1.NameTaskPage
+	4, // 5: admin.service.v1.NameReview.GetNameTask:output_type -> hcm.service.v1.NameTask
+	5, // 6: admin.service.v1.NameReview.ReadNameOriginal:output_type -> hcm.service.v1.NameOriginal
+	6, // 7: admin.service.v1.NameReview.DecideNameTask:output_type -> hcm.service.v1.NameDecisionReply
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
