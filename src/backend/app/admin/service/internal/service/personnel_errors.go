@@ -25,6 +25,8 @@ func personnelFailure(err error) error {
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
 	switch {
+	case errors.Is(err, directory.ErrExitRecheck):
+		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):

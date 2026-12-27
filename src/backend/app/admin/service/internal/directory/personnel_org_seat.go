@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -57,6 +58,6 @@ func (x personnelImpact) reserved(ctx context.Context, day time.Time, keys []str
 	if len(keys) == 0 {
 		return nil
 	}
-	return orgInUse(x.tx.HcmPerSeat.Query().Where(u.TenantID(x.tenant), u.QuotaKeyIn(keys...), u.SupersededByIsNil(),
+	return orgInUse(x.tx.HcmPerSeat.Query().Where(perstore.SeatPeriod, u.TenantID(x.tenant), u.QuotaKeyIn(keys...), u.SupersededByIsNil(),
 		u.Or(u.ValidUntilIsNil(), u.ValidUntilGT(day)), u.Or(u.StateIn("HELD", "USED"), u.SegmentIDNotNil())).Exist(ctx))
 }

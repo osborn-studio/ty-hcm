@@ -1928,6 +1928,8 @@ export type hcmservicev1_PersonnelApprovalAction = {
   caseId: string | undefined;
   // 执行动作另核原指令版本。
   executionVersion: string | undefined;
+  // 仅离职改期和更正使用，其他动作带值一律拒绝。
+  exitChange: hcmservicev1_PersonnelExitChange | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
   proof: string | undefined;
@@ -1936,6 +1938,12 @@ export type hcmservicev1_PersonnelApprovalAction = {
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
+};
+
+// 新末日和撤销互斥，离职变更原因单独密封。
+export type hcmservicev1_PersonnelExitChange = {
+  lastDay: string | undefined;
+  revoke: boolean | undefined;
 };
 
 // 仅对经过可见性核验的数据分页。

@@ -82,6 +82,10 @@ type matterPayload struct {
 	Payroll *struct {
 		NewAmount bool // 换岗时只有单位或币种变动才核准同单新金额
 	} // 本次调动的调薪互斥依据
+	Replacement *struct {
+		Case     int64 // 被替代的现行原单。
+		Revision int64 // 直接前件的修订。
+	} // 后续替代不再以最初业务根作为生效前件。
 	Data         *api.PersonnelDraftData      // 原单入职日期
 	Term         *TermProof                   // 有效异动决定
 	TransferFrom *api.PersonnelAssignmentView // 变更前工资组
@@ -93,14 +97,15 @@ func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 	if rev == nil || d.RevisionID != rev.ID || rev.CaseID != d.CaseID || d.BookID != rev.BookID {
 		return m, flow.ErrConflict
 	}
-	if d.ParentRevisionID != nil {
-		m.Parent = d.RootCaseID
-	}
 	// 原修订提供实际改动轴与接收公司，避免只看统一的异动分类。
 	var v matterPayload
 	if json.Unmarshal(rev.Payload, &v) != nil {
 		return m, flow.ErrConflict
 	}
+	if !v.linkMatter(d, &m) {
+		return m, flow.ErrConflict
+	}
+	// 已冻结的单据优先按核定业务日判断冲突。
 	m.Period.From = v.Data.GetArrivalDate()
 	if rev.BusinessDate != nil {
 		m.Period.From = rev.BusinessDate.Format(time.DateOnly)
@@ -109,6 +114,20 @@ func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 		return v.termMatter(m)
 	}
 	return m, nil
+}
+
+// linkMatter 离职替代仅能豁免本次实际替换的直接前件，历史根单不等同于现行批准。
+func (v matterPayload) linkMatter(d *ent.HcmPerDocket, m *per.Matter) bool {
+	if d.Kind == "EXIT_REPLACE" {
+		p := v.Replacement
+		if p == nil || p.Case <= 0 || d.ParentRevisionID == nil || p.Revision != *d.ParentRevisionID || v.Term == nil || v.Term.Axis != "EXIT" {
+			return false
+		}
+		m.Parent = p.Case
+	} else if d.ParentRevisionID != nil {
+		m.Parent = d.RootCaseID
+	}
+	return true
 }
 
 // matterStage 已报到仍属已批准，待核、暂等继续排他。
@@ -143,13 +162,22 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 	}
 	// 派出段及改写范围确定后，另按各轴核对目标公司和岗位。
 	m.Period, m.ParentSegment = period, p.ParentSegment
+	return v.resolveAxis(m)
+}
+
+// resolveAxis 离职替代保留关联身份，普通异动仍按冻结的业务轴还原。
+func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
+	p := v.Term
 	switch p.Axis {
 	case "TRANSFER":
 		return v.transferMatter(m)
 	case "RESOLUTION":
 		return v.resolutionMatter(m)
 	default:
-		m.Kind = map[string]string{"SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY", "EXIT": "EXIT"}[p.Axis]
+		if p.Axis == "EXIT" && m.Kind == "EXIT_REPLACE" {
+			return m, nil
+		}
+		m.Kind = map[string]string{"EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
 	}
 	return m, nil
 }

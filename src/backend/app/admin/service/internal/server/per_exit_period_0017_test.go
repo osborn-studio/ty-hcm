@@ -20,7 +20,7 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// TestPER0017ExitDispatch 无锁和紧邻末日之前的单日锁均不妨碍派发。
+// TestPER0017ExitDispatch 无锁和紧邻末日之前的单日锁均不妨碍专用确认。
 func TestPER0017ExitDispatch(t *testing.T) {
 	t.Run("Unlocked", func(t *testing.T) {
 		a := exit0017(t)
@@ -66,7 +66,11 @@ func (a *closing0017) checkExitInstruction0017(t *testing.T, r *ent.HcmRevision)
 func (a *closing0017) dispatchExit0017(t *testing.T, ready object) {
 	t.Helper()
 	a.exitReady0017(t)
-	q := entryAction(ready, "DISPATCH")
+	a.officer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+	a.actualCut51(t)
+	a.officer.call(t, approvalPath+"preview", entryAction(ready, "CONFIRM_EXIT"), 403)
+	a.grantConfirm51(t)
+	q := entryAction(ready, "CONFIRM_EXIT")
 	got := approvalConfirm(t, a.officer, q)
 	again := a.officer.call(t, approvalPath+"change", q, 200)
 	if got["execution"] != "APPLIED" || again["execution"] != "APPLIED" || got["executionVersion"] != again["executionVersion"] {

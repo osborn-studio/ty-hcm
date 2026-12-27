@@ -132,14 +132,14 @@ func (t *approvalTicket) termReplay(ref string) (*api.PersonnelApprovalReceipt, 
 
 // insertTerm 申请、首修订和受理记录由同一事务提交。
 func (t *approvalTicket) insertTerm(req flow.Request, original *int64) (*api.PersonnelApprovalReceipt, error) {
-	if err := t.createTermRevision(original); err != nil {
+	if err := t.createTermDraft(original); err != nil {
 		return nil, err
 	}
 	return t.firstTerm(req)
 }
 
-// createTermRevision 受控旧来源与新原单共用平台业务根和首修订。
-func (t *approvalTicket) createTermRevision(original *int64) error {
+// createTermDraft 草稿和首修订同事务建立，替代只随实际提交登记命令。
+func (t *approvalTicket) createTermDraft(original *int64) error {
 	p, a := t.body.entryPayload, t.Actor
 	raw, err := json.Marshal(p)
 	if err != nil {

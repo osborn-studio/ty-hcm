@@ -71,7 +71,7 @@ func (x loanReferences) load(f *rosterFacts, parents, children []int64) error {
 // loadSeats 历史已释放的名额仍需按实际期间核对。
 func (x loanReferences) loadSeats(f *rosterFacts, parents []int64) error {
 	tenant := f.access.q.Tenant
-	seats, err := f.Tx.HcmPerSeat.Query().Where(u.TenantID(tenant), u.SegmentIDIn(parents...), u.SupersededByIsNil(), u.StateIn("USED", "RELEASED")).Order(ent.Asc(u.FieldValidFrom, u.FieldID)).All(f.ctx)
+	seats, err := f.Tx.HcmPerSeat.Query().Where(perstore.SeatPeriod, u.TenantID(tenant), u.SegmentIDIn(parents...), u.SupersededByIsNil(), u.StateIn("USED", "RELEASED")).Order(ent.Asc(u.FieldValidFrom, u.FieldID)).All(f.ctx)
 	if err != nil {
 		return err
 	}

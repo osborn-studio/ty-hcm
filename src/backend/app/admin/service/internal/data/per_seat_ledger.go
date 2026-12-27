@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -68,7 +69,7 @@ func (q SeatOrder) ledger(ctx context.Context, tx *ent.Tx) (seatLedger, error) {
 	}
 	d := q.Document
 	// 其他修订已释放的纯预占不挤占容量，已实占的历史仍需扣减。
-	rows, err := tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(d.TenantID), hcmperseat.SupersededByIsNil(),
+	rows, err := tx.HcmPerSeat.Query().Where(perstore.SeatPeriod, hcmperseat.TenantID(d.TenantID), hcmperseat.SupersededByIsNil(),
 		hcmperseat.Or(hcmperseat.RevisionID(d.RevisionID), hcmperseat.And(
 			hcmperseat.Or(hcmperseat.QuotaKeyIn(quotas...), hcmperseat.SegmentNoIn(jobs...)),
 			hcmperseat.Or(hcmperseat.StateIn("HELD", "USED"), hcmperseat.SegmentIDNotNil())))).
