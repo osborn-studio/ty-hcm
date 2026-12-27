@@ -185,6 +185,12 @@ func (a *transferEnv) localCompanyPost44(t *testing.T, target object, company st
 	a.policy(t, "APPROVAL", "own-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": company, "store": "4001",
 		"sourceKey": target["sourceKey"], "sourceVersion": "1", "segmentNo": "own-segment", "arrivalDate": target["effectiveOn"],
 		"quota": "quota2", "unit": "unit-4001", "share": "share1", "amount": "1", "reserve": true})
+	a.localPosition44(t, company)
+}
+
+// localPosition44 占用和免占都需在同店具有核准岗位。
+func (a *transferEnv) localPosition44(t *testing.T, company string) {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	org := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001), hcmorgversion.Status("ON")).OnlyX(ctx)
 	raw, digest := digestSpec(t, object{"position": "otherPost", "quota": "quota2"})

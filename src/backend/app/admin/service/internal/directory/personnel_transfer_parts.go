@@ -67,13 +67,9 @@ func (x *transferChange) planParts() error {
 	plan.Source = transferSource(x.job, plan.Ref)
 	plan.Primary.Before = x.observedPost(x.segment, x.original)
 	var posts []MovePost
-	var refs []int64
 	for _, p := range x.parts {
 		if x.requiredBasis(p.Basis, p.Post.ValidUntil) != nil || !x.validOccupation(p) {
 			return roles.ErrConflict
-		}
-		if p.Post.SeatExempt {
-			refs = append(refs, *p.Post.ExemptRef)
 		}
 		posts = append(posts, x.observedPost(p.Post, p.Seats))
 	}
@@ -81,20 +77,33 @@ func (x *transferChange) planParts() error {
 	if err := plan.closeAssignments(posts, MovePost.validAssignment); err != nil || len(plan.Ended) != len(posts) {
 		return roles.ErrConflict
 	}
-	return x.checkExemptions(refs)
+	return nil
 }
 
 // validOccupation 实占按完整切片核实，免占按本人劳务及核准原因核实。
 func (x *transferChange) validOccupation(p *transferPart) bool {
 	if p.Post.SeatExempt {
-		return x.job.RelationKind == "LABOR" && len(p.Seats) == 0 && perstore.ExemptBasis(p.Post, p.Basis)
+		return x.proof.Target != nil && x.job.RelationKind == "LABOR" && len(p.Seats) == 0 && perstore.ExemptBasis(p.Post, p.Basis)
 	}
 	// 已安排在交接日或以后的新片须先处理，不能把席位留在任职期外。
 	return p.Post.ExemptRef == nil && coveredOriginal(p.Post, p.Seats) && p.Seats[len(p.Seats)-1].ValidFrom.Before(x.q.Day)
 }
 
 // checkExemptions 只在有免占时追加受控原因的摘要。
-func (x *transferChange) checkExemptions(refs []int64) error {
+func (x *transferChange) checkExemptions() error {
+	var refs []int64
+	if x.segment.SeatExempt {
+		refs = append(refs, *x.segment.ExemptRef)
+	}
+	if d := x.proof.Target; d.SeatExempt {
+		refs = append(refs, *d.ExemptRef)
+	}
+	for _, p := range x.parts {
+		if p.Post.SeatExempt {
+			refs = append(refs, *p.Post.ExemptRef)
+		}
+	}
+	// 两侧和所有原兼岗同一次核对，员工范围取原工作。
 	if len(refs) == 0 {
 		return nil
 	}

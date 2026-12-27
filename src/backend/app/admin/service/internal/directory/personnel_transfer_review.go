@@ -53,6 +53,9 @@ func (x *transferChange) reviewSeat() error {
 	}
 	// 送审时可预占，目标占用的实时状态不纳入初次受理摘要。
 	v.seat = seat
+	if err = x.checkExemptions(); err != nil {
+		return err
+	}
 	v.digest = orgDigest(v.digest, x.originalEvidence(), x.basis, seat, x.exit)
 	if v.row == nil {
 		return nil
@@ -110,15 +113,14 @@ func (x *transferChange) occupied() error {
 	if err != nil {
 		return termLookupError(err)
 	}
-	// 逐片核占用键，末片止日须与原主职止日精确相符，不能按末日过滤掉中间片。
-	if !coveredOriginal(s, x.original) || !x.original[len(x.original)-1].ValidFrom.Before(q.Day) {
-		return roles.ErrConflict
-	}
 	// 原段责任记录与对应占用一起复查。
 	x.basis, err = x.Tx.HcmPerBasis.Query().Where(hcmperbasis.TenantID(q.Tenant), hcmperbasis.SegmentID(s.ID), hcmperbasis.ReplacedByIsNil()).
 		Order(ent.Asc(hcmperbasis.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
 		return err
+	}
+	if !x.validOccupation(&transferPart{Post: s, Basis: x.basis, Seats: x.original}) {
+		return roles.ErrConflict
 	}
 	return x.basisReady()
 }
@@ -161,7 +163,7 @@ func (x *transferChange) receive() error {
 		return roles.ErrConflict
 	}
 	// 首次送审在本事务末尾预留，实际派发前重核原预留。
-	if x.row.FlowRuleID != nil {
+	if x.row.FlowRuleID != nil || d.SeatExempt {
 		if err = n.reserveUnit(); err != nil {
 			return roles.ErrConflict
 		}
@@ -198,7 +200,7 @@ func (x *transferChange) receivingRows(id int64) perstore.OnboardRows {
 	d, s := x.proof.Target, x.seat
 	return perstore.OnboardRows{Tenant: x.q.Tenant, Book: x.q.Book, Revision: x.row.ID, PersonID: x.job.PersonID, Day: x.q.Day, OrgID: id, Company: d.Company,
 		Relation: d.Relation, Status: d.Status, StaffNo: d.StaffNo, EmploymentNo: x.receivingJob(), Segment: d.Segment, Worksite: d.Worksite, Zone: d.Zone,
-		Position: d.Position, Share: s.Share, FTE: s.Amount, Quota: d.Quota, Occupancy: d.Occupancy, PayGroup: d.PayGroup, Payor: d.Payor, Currency: d.Currency, Proof: x.source.ApprovalRef}
+		Position: d.Position, Share: s.Share, FTE: s.Amount, Quota: d.Quota, Occupancy: d.Occupancy, ExemptRef: d.ExemptRef, PayGroup: d.PayGroup, Payor: d.Payor, Currency: d.Currency, Proof: x.source.ApprovalRef}
 }
 
 // receivingJob 只在跨雇主时独立建立新关系。

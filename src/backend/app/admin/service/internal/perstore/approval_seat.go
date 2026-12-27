@@ -29,6 +29,11 @@ type SeatProof struct {
 
 // ApprovedSeat 按业务日验证批准件，禁止未核准或缺失预占政策时默认扣减。
 func (q Lookup) ApprovedSeat(ctx context.Context, db *ent.Client, key string) (SeatProof, error) {
+	return q.approvedSeat(ctx, db, key, false)
+}
+
+// approvedSeat 免占的受控原件保留名额、岗位份额和版本，不得指定占用单位。
+func (q Lookup) approvedSeat(ctx context.Context, db *ent.Client, key string, exempt bool) (SeatProof, error) {
 	var s SeatProof
 	row, err := q.policy(ctx, db, "APPROVAL", key)
 	if err != nil {
@@ -38,7 +43,7 @@ func (q Lookup) ApprovedSeat(ctx context.Context, db *ent.Client, key string) (S
 		return SeatProof{}, roles.ErrConflict
 	}
 	// 同一个占用凭据不可借给另一到岗日。
-	if s.Arrival != q.Day.Format("2006-01-02") || !keys(s.Unit, s.Share, s.Quota, s.Company, s.Segment) {
+	if s.Arrival != q.Day.Format("2006-01-02") || !keys(s.Share, s.Quota, s.Company, s.Segment) || !s.validUnit(exempt) {
 		return SeatProof{}, roles.ErrConflict
 	}
 	// 核准的零份额仍计入实际关系，缺量和非法数值由统一精度规则拒绝。
@@ -47,6 +52,14 @@ func (q Lookup) ApprovedSeat(ctx context.Context, db *ent.Client, key string) (S
 	}
 	s.legacy = row.State == "LEGACY"
 	return s, nil
+}
+
+// validUnit 不占用编制时不做原单位预占；普通免预占仍须指定核准单位。
+func (s SeatProof) validUnit(exempt bool) bool {
+	if exempt {
+		return s.Unit == "" && !*s.Reserve
+	}
+	return keys(s.Unit)
 }
 
 // OriginalUnit 只有兼容阶段仍允许直接采用的原始批准件能提供固定单位。

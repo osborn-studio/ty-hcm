@@ -11,9 +11,11 @@ import (
 // TransferTarget 仅允许接收所需的白名单字段。
 type TransferTarget struct {
 	EntryProof        // 批准的接收岗位、责任和日历，禁止借用入职回执
-	Object     string `json:"object"`    // 目录中的接收对象
-	Occupancy  string `json:"occupancy"` // 独立名额依据
-	StaffNo    string `json:"staffNo"`   // 跨雇主时的接收工号
+	Object     string `json:"object"`               // 目录中的接收对象
+	Occupancy  string `json:"occupancy"`            // 独立名额依据
+	StaffNo    string `json:"staffNo"`              // 跨雇主时的接收工号
+	SeatExempt bool   `json:"seatExempt,omitempty"` // 明确核准的劳务免占
+	ExemptRef  *int64 `json:"exemptRef,omitempty"`  // 受控原因，不接申请端明文
 }
 
 // UnmarshalJSON 对接收方单独执行严格字段核对，避免嵌套键绕过校验。
@@ -30,7 +32,7 @@ func (q Lookup) TransferSeat(ctx context.Context, db *ent.Client, p TermProof) (
 	}
 	q.Store = d.Store
 	// 按接收店查找唯一的名额批准行。
-	seat, err := q.ApprovedSeat(ctx, db, d.Occupancy)
+	seat, err := q.approvedSeat(ctx, db, d.Occupancy, d.SeatExempt)
 	if err != nil {
 		return SeatProof{}, err
 	}
@@ -62,7 +64,15 @@ func (p TermProof) validTransfer() bool {
 	if d.Store == p.Store && d.Company != p.Company && p.Axis != "TRANSFER" {
 		return false
 	}
-	return d.permittedTarget(p.Company)
+	return d.permittedTarget(p.Company) && d.validExemption(p.Axis)
+}
+
+// validExemption 只有已核准的劳务调动可使用本入口免占，不能夹带无效原因。
+func (d *TransferTarget) validExemption(axis string) bool {
+	if !d.SeatExempt {
+		return d.ExemptRef == nil
+	}
+	return axis == "TRANSFER" && d.Relation == "LABOR" && d.ExemptRef != nil && *d.ExemptRef > 0
 }
 
 // permittedTarget 原始调动不得夹带另一份入职的审批依据，跨雇主接收另验工号和状态。

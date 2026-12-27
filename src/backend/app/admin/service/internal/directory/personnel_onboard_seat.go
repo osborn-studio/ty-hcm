@@ -3,6 +3,7 @@ package directory
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -48,6 +49,9 @@ func (t *approvalTicket) seatJob(need per.SeatNeed, id int64) data.SeatOrder {
 	j := data.SeatJob{Need: need, Company: s.Company, OrgID: id, Share: s.Share, Position: t.body.Data.GetPositionKey(), Occupancy: t.body.Data.GetOccupancyKey()}
 	if p := t.body.Term; p != nil && p.Target != nil {
 		j.Position, j.Occupancy = p.Target.Position, p.Target.Occupancy
+		if p.Target.SeatExempt && p.Target.ExemptRef != nil {
+			j.Need.Exempt, j.Need.Labor, j.Need.Reason = true, p.Target.Relation == "LABOR", fmt.Sprint(*p.Target.ExemptRef)
+		}
 	}
 	return data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}
 }
@@ -76,6 +80,13 @@ func (x *localEntry) reserveUnit() error {
 func (x *entryChanges) occupy(segment int64) error {
 	if x.seat.Reserve == nil {
 		return ErrConflict
+	}
+	// 免占已在同一事务的岗位复核中确认无预留，工号仍按原单核销。
+	if x.rows.ExemptRef != nil {
+		if *x.seat.Reserve || x.seat.Unit != "" {
+			return ErrConflict
+		}
+		return nil
 	}
 	if !*x.seat.Reserve {
 		if err := x.reserveSeats(nil); err != nil {

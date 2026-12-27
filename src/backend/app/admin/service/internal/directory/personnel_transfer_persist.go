@@ -28,7 +28,7 @@ func (x *transferChange) persist(log *changeBatch) error {
 	if err != nil {
 		return err
 	}
-	// 接收方必须有核准的正式实占和责任。
+	// 接收方必须有核准的实占或免占依据以及相应责任。
 	if err = x.writeGroup(log, segment); err != nil {
 		return err
 	}
@@ -87,6 +87,9 @@ func (x *transferChange) closeOriginal(log *changeBatch) error {
 
 // releaseOriginal 原实占保留期间和实际释放依据。
 func (x *transferChange) releaseOriginal(log *changeBatch) error {
+	if x.segment.SeatExempt && x.proof.Target != nil && len(x.original) == 0 {
+		return nil
+	}
 	if len(x.original) == 0 {
 		return ErrConflict
 	}
