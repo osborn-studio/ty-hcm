@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"go-wind-admin/pkg/entgo/viewer"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ func tryClaim(ctx context.Context, c *ent.Client, q DeliveryClaim) (DeliveryLeas
 	var l DeliveryLease
 	err := staffTransaction(ctx, c, func(tx *ent.Tx) error {
 		var err error
-		l, err = ClaimDelivery(ctx, tx, q)
+		l, err = ClaimDelivery(viewer.NewSystemViewerContext(ctx), tx, q)
 		return err
 	})
 	return l, err

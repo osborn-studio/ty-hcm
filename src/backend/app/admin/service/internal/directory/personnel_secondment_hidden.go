@@ -15,7 +15,7 @@ import (
 // loanReferences 仅为当前查询的可见支援保留最少键。
 type loanReferences struct {
 	parents map[int64]*ent.HcmPerSegment // 原派出段
-	seats   map[int64]*ent.HcmPerSeat    // 已核实或按历史实际期限释放
+	seats   map[int64][]*ent.HcmPerSeat  // 已核实或按历史实际期限释放
 	proofs  map[int64]*ent.HcmPerBasis   // 接收侧的原始名额凭据
 }
 
@@ -41,7 +41,7 @@ func (f *rosterFacts) verifyLoans() error {
 
 // loadLoans 父段和凭据一次加载，不在人员循环中查库。
 func (f *rosterFacts) loadLoans(parents, children []int64) error {
-	deps := loanReferences{map[int64]*ent.HcmPerSegment{}, map[int64]*ent.HcmPerSeat{}, map[int64]*ent.HcmPerBasis{}}
+	deps := loanReferences{map[int64]*ent.HcmPerSegment{}, map[int64][]*ent.HcmPerSeat{}, map[int64]*ent.HcmPerBasis{}}
 	if err := deps.load(f, parents, children); err != nil {
 		return err
 	}
@@ -68,16 +68,16 @@ func (x loanReferences) load(f *rosterFacts, parents, children []int64) error {
 // loadSeats 历史已释放的名额仍需按实际期间核对。
 func (x loanReferences) loadSeats(f *rosterFacts, parents []int64) error {
 	tenant := f.access.q.Tenant
-	seats, err := f.Tx.HcmPerSeat.Query().Where(u.TenantID(tenant), u.SegmentIDIn(parents...), u.StateIn("USED", "RELEASED")).All(f.ctx)
+	seats, err := f.Tx.HcmPerSeat.Query().Where(u.TenantID(tenant), u.SegmentIDIn(parents...), u.SupersededByIsNil(), u.StateIn("USED", "RELEASED")).Order(ent.Asc(u.FieldValidFrom, u.FieldID)).All(f.ctx)
 	if err != nil {
 		return err
 	}
-	// 一个实际原段不能有两份基础占用。
+	// 同一派出原段可以跨越多版额度。
 	for _, r := range seats {
-		if r.SegmentID == nil || x.seats[*r.SegmentID] != nil {
+		if r.SegmentID == nil {
 			return roles.ErrConflict
 		}
-		x.seats[*r.SegmentID] = r
+		x.seats[*r.SegmentID] = append(x.seats[*r.SegmentID], r)
 	}
 	return nil
 }
@@ -116,9 +116,9 @@ func (x loanReferences) verify(f *rosterFacts) error {
 }
 
 // validParentSeat 历史有效的占用可回查，不得超出真正的实占日界。
-func validParentSeat(c, p *ent.HcmPerSegment, u *ent.HcmPerSeat) bool {
-	return p != nil && u != nil && c.ValidUntil != nil && p.EmploymentID == c.EmploymentID && u.OccupancyKey == p.OccupancyKey &&
-		u.ShareKey == p.ShareKey && u.QuotaKey == p.QuotaKey && !u.ValidFrom.After(c.ValidFrom) && (u.ValidUntil == nil || !u.ValidUntil.Before(*c.ValidUntil))
+func validParentSeat(c, p *ent.HcmPerSegment, rows []*ent.HcmPerSeat) bool {
+	return c != nil && p != nil && c.ValidUntil != nil && c.TenantID == p.TenantID && p.EmploymentID == c.EmploymentID &&
+		!p.ValidFrom.After(c.ValidFrom) && (p.ValidUntil == nil || !p.ValidUntil.Before(*c.ValidUntil)) && coveredOriginal(p, rows)
 }
 
 // verifyProof 实际支援、批准资料和父段必须共同匹配。

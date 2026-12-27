@@ -19,7 +19,16 @@ func ReturnNumber(ctx context.Context, tx *ent.Tx, q NumberRequest, reason strin
 	if err := q.lock(ctx, tx); err != nil {
 		return err
 	}
-	// 锁目标公司后按原受理修订核可退状态。
+	// 不能从单独退号入口绕开关联改期保护。
+	doc := SeatDocument{TenantID: q.Lookup.TenantID, CaseID: q.CaseID, RevisionID: q.Revision}
+	if err := doc.checkChildren(ctx, tx); err != nil {
+		return err
+	}
+	return q.returnLocked(ctx, tx)
+}
+
+// returnLocked 已确认关联业务全部结束，锁目标公司后按原受理修订核可退状态。
+func (q NumberRequest) returnLocked(ctx context.Context, tx *ent.Tx) error {
 	s, err := q.lockSeries(ctx, tx)
 	if err != nil {
 		return err

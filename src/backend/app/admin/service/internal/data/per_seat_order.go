@@ -33,6 +33,8 @@ type SeatJob struct {
 
 // SeatOrder 只接受服务端已复核的整单，关联改动不二次争号。
 type SeatOrder struct {
+	Original perstore.SeatProof    // 只有切换前核准件可限定原始固定单位
+	fixed    string                // 无新名册时按原单位参与同一分配算法
 	Document SeatDocument          // 申请修订
 	Jobs     []SeatJob             // 全部影响岗位
 	Number   *NumberRequest        // 仅新入职和调入填写
@@ -114,6 +116,6 @@ func (q SeatOrder) reserveNumber(ctx context.Context, tx *ent.Tx) (NumberReserva
 
 // valid 归属与占用来源全部来自受控依据。
 func (j SeatJob) valid() bool {
-	return j.OrgID > 0 && strings.TrimSpace(j.Company) != "" && strings.TrimSpace(j.Position) != "" &&
+	return strings.TrimSpace(j.Company) != "" && strings.TrimSpace(j.Position) != "" &&
 		strings.TrimSpace(j.Share) != "" && strings.TrimSpace(j.Occupancy) != "" && strings.TrimSpace(j.Need.Quota) != ""
 }

@@ -116,7 +116,8 @@ func (q DeskCase) fillingHint() string {
 func (q DeskCase) confirmationActions() []string {
 	switch q.Stage {
 	case "VERIFY", "RETURNED", "WITHDRAWN", "PENDING", "ARRIVAL":
-		if q.Response == "" || q.Response == "UNCONFIRMED" {
+		switch q.Response {
+		case "", "UNCONFIRMED", "CORRECTED", "UPHELD":
 			return []string{"CONFIRM", "DISPUTE"}
 		}
 	}

@@ -218,19 +218,19 @@ func (b ExitDateBasis) CheckChange(last, next string) error {
 
 // revisedLocks 改期先按新最后日核最近生效变动，再核两个截止之间的半开区间。
 func (b ExitDateBasis) revisedLocks(work orgfacts.Period, before, next string) error {
-	if _, err := b.Check(next); err != nil {
-		return err
-	}
-	// 不得借延后跨过原工作自然止日。
-	if !exitDayIn(work, next) {
-		return orgfacts.ErrConflict
-	}
-	// 提前比原截止更早，延后则从原截止补起。
 	after, err := BusinessPeriod(next, next)
 	if err != nil {
 		return err
 	}
-	return b.checkLocks(orgfacts.Period{From: min(before, after.Until), Until: max(before, after.Until)})
+	first, err := b.latestChange()
+	if err != nil {
+		return err
+	}
+	if next < first || !exitDayIn(work, next) {
+		return orgfacts.ErrConflict
+	}
+	// 原截止以后的未变区间不重写。提前含新末日，延后从原截止起补到新末日。
+	return b.checkLocks(orgfacts.Period{From: min(before, next), Until: max(before, after.Until)})
 }
 
 // checkLocks 新旧末日相同不改写在册日期，仍须拒绝损坏的锁期依据。
