@@ -1,0 +1,91 @@
+// 回查真实导入行、原文件项与草稿，缺少任一关联都不能按未受理重发。
+package directory
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/perstore"
+)
+
+// savedHire58 在隔离库保留真实原行和登记归属。
+func savedHire58(ctx context.Context, db *ent.Client) ImportCheckpoint {
+	c := savedAttempt(1)
+	key := perfile.ImportIdentity{RegKey: "0007"}.Origin(1)
+	c.Attempt.Ref.Key, c.Attempt.Unit.Key, c.Attempt.Unit.Lines[0].Origin = key, key, key
+	db.HcmPerRegistration.Create().SetID(10).SetTenantID(1).SetRegKey("0007").SetSubjectKey("本人").SetCompanyKey("公司").
+		SetIssueBookID(2).SetIssuerMember(3).SetScopeDigest(key).SetBodyDigest(c.Attempt.Ref.Digest).SetState("ACCEPTED").SetCaseID(5).ExecX(ctx)
+	// 本账套组、原文件项及业务行。
+	db.HcmPerGroup.Create().SetID(1).SetTenantID(1).SetBookID(2).SetBatchID(3).SetGroupKey(key).SetDigest(c.Attempt.Ref.Digest).
+		SetState("ACCEPTED").SetCaseID(5).SetRevisionID(6).ExecX(ctx)
+	db.HcmPerItem.Create().SetID(1).SetTenantID(1).SetBookID(2).SetGroupID(1).SetSourceSystem("PER").SetSourceKind("HIRE").
+		SetSourceKey(key).SetSourceVersion("1").SetSheetKey("HIRE").SetRowNo(2).SetDigest(key).SetIssues([]byte("[]")).SetDataRef("原件").ExecX(ctx)
+	saveMirror58(ctx, db, c.Attempt.Ref)
+	return c
+}
+
+// saveMirror58 子命令、修订与分人行均为同一尝试。
+func saveMirror58(ctx context.Context, db *ent.Client, r perstore.ImportRef) {
+	db.HcmCommand.Create().SetID(11).SetTenantID(1).SetBookID(2).SetActorKey("经办").SetActionCode("PER_ISSUE").SetObjectKey(r.Key).
+		SetRequestKey(r.Attempt).SetRequestDigest(r.Digest).SetTraceID("合成").SetOutcome("COMPLETED").SetResultRef("5").ExecX(ctx)
+	db.HcmRevision.Create().SetID(6).SetTenantID(1).SetBookID(2).SetCaseID(5).SetRevisionNo(1).SetOwnerMemberID(1).
+		SetOwnerBindingID(2).SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).SetApprovalState("DRAFT").ExecX(ctx)
+	// 本次已收，尚未正式生效。
+	db.HcmPerImportLine.Create().SetTenantID(1).SetAttemptKey(r.Attempt).SetSubjectKey("本人").SetCompanyKey("公司").
+		SetRegistrationID(10).SetBatchID(3).SetGroupID(1).SetItemID(1).SetRowNo(2).SetBookID(2).SetSourceBookID(2).
+		SetCommandID(11).SetCaseID(5).SetRevisionID(6).SetState("DRAFT").ExecX(ctx)
+}
+
+// TestPER0058StoredRecovery 回执必须和主库一致，错报未收、命令串账均不得续办。
+func TestPER0058StoredRecovery(t *testing.T) {
+	ctx, db := dirEntFixture(t)
+	c := savedHire58(ctx, db)
+	receipt := originalDraft(c)
+	at := time.Unix(1800000000, 0)
+	r := ImportRecovery{Lease: perstore.ImportLease{First: at.Add(-time.Hour), Until: &at, State: "PROCESSING"}, Groups: []ImportCheckpoint{c}}
+	r.Lookup = func([]perstore.ImportRef) (map[string]perstore.ImportReceipt, error) {
+		return map[string]perstore.ImportReceipt{c.Attempt.Ref.Attempt: receipt}, nil
+	}
+	check := func(want string) {
+		t.Helper()
+		steps, e := r.RecoverStored(ctx, db, at)
+		if e != nil || len(steps) != 1 || steps[0].Action != want {
+			t.Fatal("回执处置", want, steps, e)
+		}
+	}
+	check("ADOPT")
+	receipt = perstore.ImportReceipt{State: "VERIFIED_EMPTY", Ref: c.Attempt.Ref}
+	check("VERIFY")
+	receipt = originalDraft(c)
+	db.HcmCommand.UpdateOneID(11).SetBookID(9).ExecX(ctx)
+	check("VERIFY")
+}
+
+// TestPER0058StoredMismatch 不接受异用途或凭证缺项的伪空结果。
+func TestPER0058StoredMismatch(t *testing.T) {
+	ctx, db := dirEntFixture(t)
+	c := savedHire58(ctx, db)
+	r := originalDraft(c)
+	db.HcmPerImportLine.Update().SetState("REVIEW").ExecX(ctx)
+	l, e := perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{r.Ref})
+	if e != nil || l.Confirms(c.Attempt, r) {
+		t.Fatal("草稿串为核对仍被接受", e)
+	}
+	// 明确未收也不能夹带已成功的原单。
+	db.HcmPerGroup.Update().SetState("SELECTED").ClearCaseID().ClearRevisionID().ExecX(ctx)
+	db.HcmCommand.Delete().ExecX(ctx)
+	db.HcmPerRegistration.Update().ClearCaseID().ExecX(ctx)
+	db.HcmPerImportLine.Update().SetState("SELECTED").ClearCommandID().ClearCaseID().ClearRevisionID().ExecX(ctx)
+	l, e = perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{r.Ref})
+	empty := perstore.ImportReceipt{State: "VERIFIED_EMPTY", Ref: r.Ref}
+	if e != nil || !l.Confirms(c.Attempt, empty) {
+		t.Fatal("已核未收不能续办", e)
+	}
+	empty.Case = 5
+	if l.Confirms(c.Attempt, empty) {
+		t.Fatal("未收凭证藏原单")
+	}
+}

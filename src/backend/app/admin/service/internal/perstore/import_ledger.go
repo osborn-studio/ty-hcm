@@ -1,0 +1,275 @@
+// 原命令回查后按整批核对主库分人行、子命令及原修订。缺证时只能继续核查。
+package perstore
+
+import (
+	"context"
+	"strings"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	cmd "go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	group "go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
+	line "go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
+	item "go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
+	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	rev "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// ImportLedger 同一事务的只读索引，不把上传内容或客户端回执当成落库证据。
+type ImportLedger struct {
+	groups        map[int64]*ent.HcmPerGroup        // 真实受理账套组
+	items         map[int64]*ent.HcmPerItem         // 原批物理行
+	rows          map[int64][]*ent.HcmPerImportLine // 每组的全部业务行
+	commands      map[int64]*ent.HcmCommand         // 各账套子命令
+	seen          map[string]bool                   // 原尝试是否已有命令或其他组的行
+	revisions     map[int64]*ent.HcmRevision        // 各业务账套原修订
+	registrations map[int64]*ent.HcmPerRegistration // 已核原登记
+	reviews       map[int64]*ent.HcmPerReview       // 启用组的独立核对
+	prior         map[int64]*ent.HcmPerImportLine   // 退回后逐行关联的前件
+}
+
+// LoadImportLedger 由持锁调用方一次传入本批待查组，不能传空条件或跨企业查。
+func LoadImportLedger(ctx context.Context, db *ent.Client, refs []ImportRef) (ImportLedger, error) {
+	if db == nil || len(refs) == 0 || len(refs) > perfile.MaxRows || refs[0].Tenant <= 0 {
+		return ImportLedger{}, roles.ErrInvalid
+	}
+	ids, keys := make([]int64, len(refs)), make([]string, len(refs))
+	for i, r := range refs {
+		if r.Tenant != refs[0].Tenant || r.Batch != refs[0].Batch || r.Book != refs[0].Book || r.Group <= 0 || r.Attempt == "" {
+			return ImportLedger{}, roles.ErrConflict
+		}
+		ids[i], keys[i] = r.Group, r.Attempt
+	}
+	src := ledgerQuery{ctx: ctx, db: db, tenant: refs[0].Tenant, ids: ids, keys: keys}
+	var l ImportLedger
+	if err := src.sources(&l); err != nil {
+		return ImportLedger{}, err
+	}
+	return l, nil
+}
+
+// ledgerQuery 查询键全部取原人组，不在循环内访问数据库。
+type ledgerQuery struct {
+	ctx    context.Context // 同一回查上下文
+	db     *ent.Client     // 原事务客户端
+	tenant int64           // 原企业
+	ids    []int64         // 已选人组
+	keys   []string        // 原尝试
+}
+
+// sources 组和原文件行均按当前企业限定，不依赖数据库默认查询范围。
+func (q ledgerQuery) sources(l *ImportLedger) error {
+	gs, e := q.db.HcmPerGroup.Query().Where(group.TenantID(q.tenant), group.IDIn(q.ids...)).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	l.groups = make(map[int64]*ent.HcmPerGroup, len(gs))
+	for _, g := range gs {
+		l.groups[g.ID] = g
+	}
+	is, e := q.db.HcmPerItem.Query().Where(item.TenantID(q.tenant), item.GroupIDIn(q.ids...)).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	l.items = make(map[int64]*ent.HcmPerItem, len(is))
+	for _, i := range is {
+		l.items[i.ID] = i
+	}
+	return q.attempts(l)
+}
+
+// attempts 原组与原尝试取并集，不能漏掉错误关联的行。
+func (q ledgerQuery) attempts(l *ImportLedger) error {
+	rows, e := q.db.HcmPerImportLine.Query().Where(line.TenantID(q.tenant), line.Or(line.GroupIDIn(q.ids...), line.AttemptKeyIn(q.keys...))).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	return q.indexRows(l, rows)
+}
+
+// indexRows 先归组再收集外键，空外键不能产生真实命中。
+func (q ledgerQuery) indexRows(l *ImportLedger, rows []*ent.HcmPerImportLine) error {
+	l.rows = map[int64][]*ent.HcmPerImportLine{}
+	l.seen = map[string]bool{}
+	var revisions, regs, reviews, prior []int64
+	for _, v := range rows {
+		l.rows[v.GroupID] = append(l.rows[v.GroupID], v)
+		if v.CommandID != nil || v.RevisionID != nil || v.CaseID != nil || v.ReviewID != nil {
+			l.seen[v.AttemptKey] = true
+		}
+		revisions = append(revisions, importID(v.RevisionID))
+		regs = append(regs, importID(v.RegistrationID))
+		reviews = append(reviews, importID(v.ReviewID))
+		prior = append(prior, importID(v.PriorID))
+	}
+	if e := q.dependencies(l, regs, reviews, prior); e != nil {
+		return e
+	}
+	return q.mirrors(l, revisions)
+}
+
+// importID 选查前未生成的编号使用零，不能匹配已有业务记录。
+func importID(id *int64) int64 {
+	if id == nil {
+		return 0
+	}
+	return *id
+}
+
+// dependencies 新人只用登记号，在职名单只用原工号及独立核对。
+func (q ledgerQuery) dependencies(l *ImportLedger, regs, reviews, prior []int64) error {
+	rs, e := q.db.HcmPerRegistration.Query().Where(reg.TenantID(q.tenant), reg.IDIn(regs...)).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	l.registrations = map[int64]*ent.HcmPerRegistration{}
+	for _, v := range rs {
+		l.registrations[v.ID] = v
+	}
+	checks, e := q.db.HcmPerReview.Query().Where(review.TenantID(q.tenant), review.IDIn(reviews...)).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	l.reviews = map[int64]*ent.HcmPerReview{}
+	for _, v := range checks {
+		l.reviews[v.ID] = v
+	}
+	return q.previous(l, prior)
+}
+
+// previous 原组退回后不允许新尝试串到无关人的行。
+func (q ledgerQuery) previous(l *ImportLedger, prior []int64) error {
+	ps, e := q.db.HcmPerImportLine.Query().Where(line.TenantID(q.tenant), line.IDIn(prior...)).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	l.prior = map[int64]*ent.HcmPerImportLine{}
+	for _, v := range ps {
+		l.prior[v.ID] = v
+	}
+	return nil
+}
+
+// mirrors 只取原修订标识与归属，不读取草稿内容或当下可变的审批状态。
+func (q ledgerQuery) mirrors(l *ImportLedger, ids []int64) error {
+	cs, e := q.db.HcmCommand.Query().Where(cmd.TenantID(q.tenant), cmd.RequestKeyIn(q.keys...), cmd.ActionCodeHasPrefix("PER_")).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	l.commands = map[int64]*ent.HcmCommand{}
+	for _, v := range cs {
+		l.commands[v.ID] = v
+		l.seen[v.RequestKey] = true
+	}
+	// 禁止批量读取修订正文。
+	rs, e := q.db.HcmRevision.Query().Where(rev.TenantID(q.tenant), rev.IDIn(ids...)).Select(rev.FieldID, rev.FieldCaseID, rev.FieldBookID).All(q.ctx)
+	if e != nil {
+		return e
+	}
+	l.revisions = map[int64]*ent.HcmRevision{}
+	for _, v := range rs {
+		l.revisions[v.ID] = v
+	}
+	return nil
+}
+
+// Confirms 独立查过原命令才能传入未收结论。组有任何已收证据时不许续办。
+func (l ImportLedger) Confirms(a ImportAttempt, r ImportReceipt) bool {
+	k := a.Ref
+	g := l.groups[k.Group]
+	if !a.valid() || k != r.Ref || g == nil || g.TenantID != k.Tenant || g.BookID != k.Book || g.BatchID != k.Batch || g.GroupKey != k.Key || g.Digest != k.Digest {
+		return false
+	}
+	rows := l.rows[k.Group]
+	if len(rows) != len(a.Items) {
+		return false
+	}
+	if r.State == "VERIFIED_EMPTY" {
+		return r.Case == 0 && r.Revision == 0 && len(r.Lines) == 0 && !l.seen[k.Attempt] &&
+			g.State == "SELECTED" && g.CaseID == nil && g.RevisionID == nil && l.matchesLines(a, r, rows)
+	}
+	if a.Match(r) != nil || g.State != r.State || importID(g.CaseID) != r.Case || importID(g.RevisionID) != r.Revision {
+		return false
+	}
+	return l.matchesLines(a, r, rows)
+}
+
+// matchesLines 以原物理行重新定位原件、登记和前件，顺序无关。
+func (l ImportLedger) matchesLines(a ImportAttempt, r ImportReceipt, rows []*ent.HcmPerImportLine) bool {
+	links := map[int64]ImportLink{}
+	for _, v := range r.Lines {
+		links[v.Item] = v
+	}
+	routes := map[int]ImportRoute{}
+	for _, v := range a.Unit.Lines {
+		routes[v.Row] = v
+	}
+	// 核验一行即移除，防止相同的原行被重复引用。
+	for _, v := range rows {
+		n := int(v.RowNo)
+		route, ok := routes[n]
+		if !ok || a.Items[n] != v.ItemID || !l.original(a, v, route) {
+			return false
+		}
+		if r.State == "VERIFIED_EMPTY" && v.State != "SELECTED" || r.State != "VERIFIED_EMPTY" && !l.mirror(v, links[v.ItemID].Mirror) {
+			return false
+		}
+		delete(routes, n)
+	}
+	return len(routes) == 0
+}
+
+// original 同一尝试的原批、原件和退回前件都要符合实际来源。
+func (l ImportLedger) original(a ImportAttempt, v *ent.HcmPerImportLine, route ImportRoute) bool {
+	i, k := l.items[v.ItemID], a.Ref
+	if i == nil || i.GroupID != k.Group || i.BookID != k.Book || i.RowNo != v.RowNo || v.BatchID != k.Batch || v.SourceBookID != k.Book || v.BookID != route.Book || v.AttemptKey != k.Attempt {
+		return false
+	}
+	if v.SubjectKey == "" || v.CompanyKey == "" || route.Prior != importID(v.PriorID) || !l.origin(v, route.Origin, a.Unit.Hire) {
+		return false
+	}
+	if route.Prior == 0 {
+		return true
+	}
+	prev := l.prior[route.Prior]
+	return prev != nil && prev.AttemptKey == a.Unit.Prior && prev.SubjectKey == v.SubjectKey && prev.CompanyKey == v.CompanyKey && prev.State != "APPLIED" && l.origin(prev, route.Origin, a.Unit.Hire)
+}
+
+// origin 业务键由原登记或原工号重算，不从本次回执反填。
+func (l ImportLedger) origin(v *ent.HcmPerImportLine, key string, hire bool) bool {
+	f := perfile.ImportIdentity{Company: v.CompanyKey}
+	if hire {
+		r := l.registrations[importID(v.RegistrationID)]
+		if r == nil || r.CompanyKey == nil || *r.CompanyKey != f.Company || r.SubjectKey != v.SubjectKey || v.StaffNo != nil || r.RegKey == "" || importID(r.CaseID) != importID(v.CaseID) {
+			return false
+		}
+		f.RegKey = r.RegKey
+	} else {
+		if v.StaffNo == nil || *v.StaffNo == "" || v.RegistrationID != nil {
+			return false
+		}
+		f.StaffNo = *v.StaffNo
+	}
+	return f.Origin(v.TenantID) == key
+}
+
+// mirror 受理后的单据可继续流转，首份草稿与独立核对不能互借。
+func (l ImportLedger) mirror(v *ent.HcmPerImportLine, m ImportMirror) bool {
+	if v.State != m.Use && v.State != "APPLIED" && v.State != "ACCEPTED" {
+		return false
+	}
+	c, r := l.commands[m.Command], l.revisions[m.Revision]
+	if c == nil || r == nil || c.RequestKey != v.AttemptKey || importID(c.BookID) != v.BookID || r.BookID != v.BookID || r.CaseID != importID(v.CaseID) {
+		return false
+	}
+	if c.ID != importID(v.CommandID) || r.ID != importID(v.RevisionID) || m.CommandCase != r.CaseID || strings.TrimSpace(c.ResultRef) == "" || c.Outcome != "ACCEPTED" && c.Outcome != "COMPLETED" {
+		return false
+	}
+	if m.Use == "DRAFT" {
+		return v.ReviewID == nil && v.RegistrationID != nil
+	}
+	check := l.reviews[importID(v.ReviewID)]
+	return check != nil && check.BookID == v.BookID && check.RevisionID == r.ID && check.CommandID == c.ID
+}

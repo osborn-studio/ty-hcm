@@ -342,3 +342,35 @@ func (r ImportRecovery) authorize(steps []ImportStep) ([]ImportStep, error) {
 	}
 	return steps, nil
 }
+
+// RecoverStored 原命令查证和批量关联核对共享调用方的主库事务；不完整的组只可回查。
+func (r ImportRecovery) RecoverStored(ctx context.Context, db *ent.Client, now time.Time) ([]ImportStep, error) {
+	lookup := r.Lookup
+	if lookup == nil {
+		return nil, roles.ErrConflict
+	}
+	r.Lookup = func(refs []perstore.ImportRef) (map[string]perstore.ImportReceipt, error) {
+		saved, err := lookup(refs)
+		if err != nil {
+			return nil, err
+		}
+		ledger, err := perstore.LoadImportLedger(ctx, db, refs)
+		if err != nil {
+			return nil, err
+		}
+		return r.confirmed(ledger, saved), nil
+	}
+	return r.Recover(now)
+}
+
+// confirmed 省略不符组的回执，Recover 会判为只查原指令。
+func (r ImportRecovery) confirmed(ledger perstore.ImportLedger, saved map[string]perstore.ImportReceipt) map[string]perstore.ImportReceipt {
+	confirmed := map[string]perstore.ImportReceipt{}
+	for _, g := range r.Groups {
+		k := g.Attempt.Ref.Attempt
+		if ledger.Confirms(g.Attempt, saved[k]) {
+			confirmed[k] = saved[k]
+		}
+	}
+	return confirmed
+}
