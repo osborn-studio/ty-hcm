@@ -45,6 +45,7 @@ type OnboardRows struct {
 	FTE       string // 全职当量十进制原文
 	Quota     string // 批准名额
 	Occupancy string // 占用凭证
+	ExemptRef *int64 // 调入免占依据，仍保留独立的占用凭证键
 	PayGroup  string // 工资组
 	Payor     string // 发薪主体
 	Currency  string // 三位大写币种
@@ -171,7 +172,11 @@ func (r OnboardRows) insertAssignment(ctx context.Context, tx *ent.Tx, employmen
 		return 0, roles.ErrInvalid
 	}
 	// 同一笔任职同时固定名额、支付责任和依据。
+	if r.ExemptRef != nil && (r.Relation != "LABOR" || *r.ExemptRef <= 0 || parent != nil || r.Until != nil) {
+		return 0, roles.ErrInvalid
+	}
 	row, err := tx.HcmPerSegment.Create().SetTenantID(r.Tenant).SetValidFrom(r.Day).
+		SetSeatExempt(r.ExemptRef != nil).SetNillableExemptRef(r.ExemptRef).
 		SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentNo(r.Segment).
 		SetEmploymentID(employment).SetKind(r.assignmentKind(parent)).SetNillableParentID(parent).SetNillableValidUntil(r.Until).SetOrgID(r.OrgID).SetWorksiteKey(r.Worksite).
 		SetSiteZone(r.Zone).SetPositionKey(r.Position).SetShareKey(r.Share).SetFte(r.FTE).

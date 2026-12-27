@@ -50,7 +50,7 @@ func personnelAccessStatus(err error) *kerr.Error {
 	case errors.Is(err, roles.ErrForbidden), errors.Is(err, identity.ErrBookForbidden):
 		return kerr.Forbidden("PER_FORBIDDEN", "当前账套无此权限")
 	// 记录不存在和版本冲突分别允许重新查询、重新核对。
-	case errors.Is(err, roles.ErrNotFound):
+	case errors.Is(err, roles.ErrNotFound), errors.Is(err, identity.ErrEntryHidden):
 		return kerr.NotFound("PER_NOT_FOUND", "未找到可访问记录")
 	case errors.Is(err, roles.ErrConflict):
 		return kerr.Conflict("PER_CONFLICT", "状态已变化，请重新核对")

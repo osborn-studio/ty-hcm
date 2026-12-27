@@ -32,15 +32,16 @@ type Tokens struct {
 
 // session 同一次登录的两个凭据用不可逆摘要索引。
 type session struct {
-	choice   *BookContext // 每次登录独立保存所选账套。
-	stamp                 // 令牌绑定签发时的身份版本。
-	userID   uint32       // 登录账号。
-	tenantID uint32       // 所属企业。
-	hash     [32]byte     // 凭据变更标识。
-	access   [32]byte     // 访问令牌摘要。
-	refresh  [32]byte     // 续期令牌摘要。
-	expires  time.Time    // 访问到期。
-	deadline time.Time    // 续期到期。
+	entryOnly bool         // 只允许本人入职，刷新不得改变用途。
+	choice    *BookContext // 每次登录独立保存所选账套。
+	stamp                  // 令牌绑定签发时的身份版本。
+	userID    uint32       // 登录账号。
+	tenantID  uint32       // 所属企业。
+	hash      [32]byte     // 凭据变更标识。
+	access    [32]byte     // 访问令牌摘要。
+	refresh   [32]byte     // 续期令牌摘要。
+	expires   time.Time    // 访问到期。
+	deadline  time.Time    // 续期到期。
 }
 
 // Manager 管理单机会话。构造后不得复制。
@@ -76,6 +77,7 @@ func (m *Manager) Login(ctx context.Context, username, password string) (Tokens,
 	}
 	// BCrypt 期间账号、凭据或人员关联变化时放弃签发。
 	return m.withIdentity(ctx, &s, func(a Actor) (Tokens, error) {
+		s.entryOnly = a.entryOnly
 		s.choice = a.Choice
 		if s.choice != nil {
 			s.choice.revision = m.revision.Add(1)
@@ -113,7 +115,7 @@ func (m *Manager) resolve(ctx context.Context, token string, mine *scopeproof.Pe
 	k := sha256.Sum256([]byte(token))
 	s := m.lookup(k)
 	// 禁止续期凭据直接访问业务。
-	if s == nil || s.access != k || !m.now().Before(s.expires) {
+	if s == nil || s.entryOnly || s.access != k || !m.now().Before(s.expires) {
 		return Actor{}, ErrUnauthenticated
 	}
 	actor, err := m.recheck(ctx, s, mine)

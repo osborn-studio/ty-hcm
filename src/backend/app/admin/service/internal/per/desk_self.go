@@ -14,6 +14,8 @@ type EntryArrangement struct {
 	PreviousStart string // 改期前原日期
 	TrialUntil    string // 试用期结束日
 	PayAmount     string // 本人工资金额
+	PayUnit       string `json:",omitempty"` // 工资组核准的计薪单位
+	Currency      string `json:",omitempty"` // 对应币种
 }
 
 // EntrySelf 仅供本人阅读的安排和下一步，不持有内部对象。

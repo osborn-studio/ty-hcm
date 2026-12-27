@@ -52,12 +52,21 @@ func ApplyDeliveryReceipt(ctx context.Context, tx *ent.Tx, l DeliveryLease, a De
 
 // apply 按原租约核对结果分开处理暂缓和终态。
 func (d lockedDelivery) apply(ctx context.Context, tx *ent.Tx, action string, a DeliveryAnswer) (DeliveryResult, error) {
-	switch action {
-	case "MANUAL", "CHECK", "RETRY":
+	if action == "MANUAL" || action == "CHECK" {
 		return d.deferResult(ctx, tx, action, a)
-	default:
-		return d.confirm(ctx, tx, a)
 	}
+	// 允许重投的未收证明也会推进指令，必须与终态和结清证明共用逐项键。
+	used, err := d.receiptUsed(ctx, tx, a)
+	if err != nil {
+		return DeliveryResult{}, err
+	}
+	if used {
+		return d.deferResult(ctx, tx, "MANUAL", a)
+	}
+	if action == "RETRY" {
+		return d.deferResult(ctx, tx, action, a)
+	}
+	return d.confirm(ctx, tx, a)
 }
 
 // current 租约按数据库时刻半开比较，发送权与查询权不可互换。
@@ -135,19 +144,12 @@ func (p dailyProof) matches(ctx context.Context, tx *ent.Tx) (bool, error) {
 // confirm 同目标同逐项回执键只允许一个指令受理。
 func (d lockedDelivery) confirm(ctx context.Context, tx *ent.Tx, a DeliveryAnswer) (DeliveryResult, error) {
 	r := a.Receipt
-	used, err := d.receiptUsed(ctx, tx, a)
-	if err != nil {
-		return DeliveryResult{}, err
-	}
-	if used {
-		return d.deferResult(ctx, tx, "MANUAL", a)
-	}
 	// 只有原指令真实终态可确认，拒收也保留实际回执。
 	u := d.update(tx).SetState("SUCCESS").SetReceiptKey(r.Key).SetReceiptRef(r.Ref).ClearLeaseUntil()
-	if err = u.Exec(ctx); err != nil {
+	if err := u.Exec(ctx); err != nil {
 		return DeliveryResult{}, err
 	}
-	if err = d.handoff(ctx, tx, "CONFIRMED", r.Ref); err != nil {
+	if err := d.handoff(ctx, tx, "CONFIRMED", r.Ref); err != nil {
 		return DeliveryResult{}, err
 	}
 	return d.finish(ctx, tx, a, "RECEIPT")
@@ -226,7 +228,7 @@ func (d lockedDelivery) settlementMatches(a DeliveryAnswer) bool {
 	return a.decision(l) == "CLOSED"
 }
 
-// receiptUsed 在企业锁内同时核对原确认回执和后补结清证明，逐项键按接收方隔离。
+// receiptUsed 在企业锁内统一核对终态回执、未收和后补结清证明，逐项键按接收方隔离。
 func (d lockedDelivery) receiptUsed(ctx context.Context, tx *ent.Tx, a DeliveryAnswer) (bool, error) {
 	used, err := tx.HcmPerDelivery.Query().Where(hcmperdelivery.TenantID(d.row.TenantID),
 		hcmperdelivery.TargetRef(d.row.TargetRef), hcmperdelivery.ReceiptKey(a.Receipt.Key)).Exist(ctx)
@@ -234,6 +236,7 @@ func (d lockedDelivery) receiptUsed(ctx context.Context, tx *ent.Tx, a DeliveryA
 		return used, err
 	}
 	p := d.proof(a, "SETTLEMENT")
+	// 未收与结清凭据都按目标和逐项键生成摘要，不限于本条明细。
 	return tx.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(d.row.TenantID),
-		hcmperevidence.ProofKind(p.kind), hcmperevidence.ProofKey(p.key)).Exist(ctx)
+		hcmperevidence.ProofKindIn(p.kind, "NOT_RECEIVED"), hcmperevidence.ProofKey(p.key)).Exist(ctx)
 }

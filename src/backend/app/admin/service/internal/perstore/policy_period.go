@@ -21,6 +21,9 @@ func (x *policyDesk) checkRelease(s policySpec) error {
 		}
 	}
 	// 依赖须在核对当下重读，提前失败时不收口。
+	if s.duty != nil {
+		return x.checkDuty(s.duty)
+	}
 	if s.post != nil {
 		return x.currentPost(s.post)
 	}
@@ -55,6 +58,8 @@ func (s policySpec) sameBusiness(old policySpec) bool {
 	switch {
 	case s.enable != nil:
 		return s.enable.Employer == old.enable.Employer
+	case s.duty != nil:
+		return s.duty.Group == old.duty.Group
 	case s.pay != nil:
 		return s.pay.Group == old.pay.Group
 	default:

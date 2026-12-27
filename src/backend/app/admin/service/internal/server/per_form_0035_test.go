@@ -9,6 +9,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -17,13 +18,19 @@ import (
 // self0035 复用本次真实登录身份和有效人员绑定，账号准入由用户管理提供。
 func self0035(t *testing.T, a *approvalEnv, d *ent.HcmPerDocket) data.EntryReader {
 	t.Helper()
+	return selfLogin0035(t, a, d, "employee-entry")
+}
+
+// selfLogin0035 两人分别按原单找到自己的登记和当前绑定。
+func selfLogin0035(t *testing.T, a *approvalEnv, d *ent.HcmPerDocket, name string) data.EntryReader {
+	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	u := db.User.Create().SetTenantID(1).SetUsername("employee-entry").SetRealname("合成申请人").SetStatus("NORMAL").SaveX(ctx)
+	u := db.User.Create().SetTenantID(1).SetUsername(name).SetRealname("合成申请人").SetStatus("NORMAL").SaveX(ctx)
 	epoch := db.HcmAccountEpoch.Create().SetID(int64(u.ID)).SaveX(ctx)
 	m := db.Membership.Create().SetTenantID(1).SetUserID(u.ID).SetStatus("ACTIVE").SaveX(ctx)
 	b := db.HcmPersonBinding.Create().SetUserID(int64(u.ID)).SetPersonKey(d.SubjectKey).SetEvidenceRef("self").SaveX(ctx)
 	member := roles.Actor{TenantID: 1, BookID: d.BookID, UserID: u.ID, MembershipID: m.ID, Epoch: epoch.Version}
-	reg := db.HcmPerRegistration.Query().OnlyX(ctx)
+	reg := db.HcmPerRegistration.Query().Where(hcmperregistration.CaseID(d.CaseID)).OnlyX(ctx)
 	access := db.HcmPerEntryAccess.Create().SetTenantID(1).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRegistrationID(reg.ID).
 		SetMemberID(int64(m.ID)).SetUserID(int64(u.ID)).SetBindingID(b.ID).SetEpoch(epoch.Version).SetState("WRITABLE").SetDedicated(true).SaveX(ctx)
 	page := data.DocketPage{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, OwnerEpoch: d.OwnerEpoch, FillEpoch: d.FillEpoch}

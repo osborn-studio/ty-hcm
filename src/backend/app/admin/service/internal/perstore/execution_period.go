@@ -26,11 +26,15 @@ type ExecutionPeriods struct {
 
 // Periods 主库现查，已撤销或尚未启用的锁不得构成阻碍。
 func (s *ExecutionRecord) Periods(ctx context.Context, tx *ent.Tx, w *ExecutionPeriods) error {
-	d := s.Docket
+	return w.readPeriods(ctx, tx, s.Docket, s.At)
+}
+
+// readPeriods 离职申请、改期、取消和执行共用业务码、核准人和政策期间核查。
+func (w *ExecutionPeriods) readPeriods(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, at time.Time) error {
 	// 仅排除与冻结业务无关的已知锁，未知旧码仍按同一公司、期间和核准依据查验。
 	_, unrelated := per.PeriodLockCodes(w.Business)
 	q := tx.HcmPerPeriodLock.Query().Where(l.TenantID(d.TenantID), l.BookID(d.BookID), l.CompanyKeyIn(w.Companies...),
-		l.BusinessCodeNotIn(unrelated...), l.ActivatedAtLTE(s.At), l.Or(l.RevokedAtIsNil(), l.RevokedAtGT(s.At)),
+		l.BusinessCodeNotIn(unrelated...), l.ActivatedAtLTE(at), l.Or(l.RevokedAtIsNil(), l.RevokedAtGT(at)),
 		l.Or(l.ValidUntilIsNil(), l.ValidUntilGT(w.From)))
 	// 原排他止日当天开始的锁与改写期间无交集。
 	if w.Until != nil {

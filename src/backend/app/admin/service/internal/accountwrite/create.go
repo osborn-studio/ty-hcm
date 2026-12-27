@@ -4,6 +4,8 @@ package accountwrite
 import (
 	"context"
 	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 
 	crudViewer "github.com/tx7do/go-crud/viewer"
@@ -16,6 +18,19 @@ import (
 	entViewer "go-wind-admin/pkg/entgo/viewer"
 	"golang.org/x/crypto/bcrypt"
 )
+
+// EntryAccount 由已核实登记的发单事务提供，不接受任何密码或角色。
+type EntryAccount struct {
+	Tenant uint32    // 发单企业
+	Login  string    // 平台登录名
+	Name   string    // 核实的新人姓名
+	At     time.Time // 锁内办理时刻
+}
+
+// CreatePending 为本人填写和代录建立相同的待激活账号。
+func CreatePending(ctx context.Context, tx *ent.Tx, entry EntryAccount) (uint32, error) {
+	return create(ctx, tx, Input{TenantID: entry.Tenant, Username: entry.Login, Realname: entry.Name, At: entry.At, Action: "ENTRY_PENDING"})
+}
 
 // create 在调用方事务内依次写入账号、主凭据、失效版本和主成员，返回数据库分配的账号标识。
 func create(ctx context.Context, tx *ent.Tx, in Input) (uint32, error) {
@@ -57,11 +72,22 @@ func validateCreate(ctx context.Context, tx *ent.Tx, in Input) error {
 // createInputOK 拒绝开户夹带其他动作的标识、版本或人员字段。
 func createInputOK(tx *ent.Tx, in Input) bool {
 	// 姓名按字符计数，登录名沿用统一登录入口的字节规则。
-	nameOK := strings.TrimSpace(in.Realname) == in.Realname && in.Realname != "" &&
-		utf8.ValidString(in.Realname) && !strings.ContainsRune(in.Realname, 0) && utf8.RuneCountInString(in.Realname) <= 64
-	return tx != nil && in.Action == "CREATE" && in.TenantID != 0 && !in.At.IsZero() &&
+	limit, credentialOK := 64, in.Action == "CREATE" && bcryptOK(in.PasswordHash)
+	// 仅专用入口能够构造此分支，普通 Apply 仍须满足散列要求。
+	if in.Action == "ENTRY_PENDING" {
+		limit, credentialOK = 120, in.PasswordHash == "" && strings.IndexFunc(in.Realname, unicode.IsControl) < 0
+	}
+	// 两种入口共用基础姓名校验，保留各自长度上限。
+	nameOK := validCreateName(in.Realname, limit)
+	return tx != nil && credentialOK && in.TenantID != 0 && !in.At.IsZero() &&
 		in.UserID == 0 && in.MembershipID == 0 && in.ExpectedVersion == 0 && in.PersonKey == "" && in.EvidenceRef == "" &&
-		loginname.Valid(in.Username) && nameOK && bcryptOK(in.PasswordHash)
+		loginname.Valid(in.Username) && nameOK
+}
+
+// validCreateName 姓名必须是规范非空文本并符合该动作的字符上限。
+func validCreateName(name string, limit int) bool {
+	return strings.TrimSpace(name) == name && name != "" && utf8.ValidString(name) &&
+		!strings.ContainsRune(name, 0) && utf8.RuneCountInString(name) <= limit
 }
 
 // bcryptOK 严格检查散列长度、版本、成本和 Base64 字符集。
@@ -123,17 +149,27 @@ func checkDuplicate(ctx context.Context, tx *ent.Tx, name string) error {
 	return nil
 }
 
-// newUser 在指定企业建立正常状态的平台账号，登录名和姓名取自显式输入。
+// newUser 只有普通开户直接启用，入职须先核本人并设密。
 func newUser(ctx context.Context, tx *ent.Tx, in Input) (*ent.User, error) {
+	status := user.StatusNormal
+	// 禁止未激活用户通过普通登录。
+	if in.Action == "ENTRY_PENDING" {
+		status = user.StatusPending
+	}
 	return tx.User.Create().SetTenantID(in.TenantID).SetUsername(in.Username).SetRealname(in.Realname).
-		SetStatus(user.StatusNormal).Save(ctx)
+		SetStatus(status).Save(ctx)
 }
 
-// newCredential 写入以登录名为标识的用户名口令主凭据，启用且保存传入的散列。
+// newCredential 仅普通开户可写入散列，待激活凭据保持空值。
 func newCredential(ctx context.Context, tx *ent.Tx, in Input, uid uint32) error {
-	return tx.UserCredential.Create().SetTenantID(in.TenantID).SetUserID(uid).SetIdentifier(in.Username).
+	key := tx.UserCredential.Create().SetTenantID(in.TenantID).SetUserID(uid).SetIdentifier(in.Username).
 		SetIdentityType(usercredential.IdentityTypeUsername).SetCredentialType(usercredential.CredentialTypePasswordHash).
-		SetCredential(in.PasswordHash).SetIsPrimary(true).SetStatus(usercredential.StatusEnabled).Exec(ctx)
+		SetIsPrimary(true)
+	// 不创建初始密码或激活票据。
+	if in.Action == "ENTRY_PENDING" {
+		return key.SetStatus(usercredential.StatusUnverified).Exec(ctx)
+	}
+	return key.SetCredential(in.PasswordHash).SetStatus(usercredential.StatusEnabled).Exec(ctx)
 }
 
 // newMembership 在该企业建立自办理时刻起生效、没有截止的主成员。
