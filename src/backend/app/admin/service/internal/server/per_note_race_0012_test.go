@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http/httptest"
 	"slices"
@@ -21,6 +22,8 @@ import (
 // TestPER0012IndependentNote 实际主职可见时只有独立备注授权允许修改，不能由写权倒推原文读取。
 func TestPER0012IndependentNote(t *testing.T) {
 	a, q, _ := fieldRoster(t, "handle")
+	material62(t, a)
+	perDirect(t, a.fixture, payrollReaderID(t, a), "roster")
 	perDirect(t, a.fixture, a.account, "note")
 	page := rosterQuery(t, a.checker, q)
 	row := oneRoster(t, page)
@@ -29,7 +32,9 @@ func TestPER0012IndependentNote(t *testing.T) {
 	in := object{"target": target, "expectedVersion": row["version"], "requestId": rand.Text(), "updateMask": "note", "note": "单独核准"}
 	saved := a.checker.call(t, rosterPath+"note", in, 200)
 	p := a.db.Client.HcmPerPerson.Query().OnlyX(viewer.NewSystemViewerContext(t.Context()))
-	if p.Note == nil || *p.Note != "单独核准" || saved["note"] != "" || saved["version"] != "2" {
+	// 原文由另一位持有独立查阅授权的人从密封工作版本读取。
+	read := oneRoster(t, rosterQuery(t, a.reader, object{"day": q["day"]}))
+	if p.Note != nil || p.Version != 1 || read["note"] != "单独核准" || saved["note"] != "" || saved["version"] != "1" {
 		t.Fatal("独立写权限未生效或获写即泄露原值")
 	}
 }
@@ -72,16 +77,36 @@ func raceNotes0012(f *fixture, first, second object) []int {
 	return codes
 }
 
+// soleNote12 工作首版独立存储，后续拒绝不会新增工作版或推进人员版。
+func soleNote12(t *testing.T, a *approvalEnv) *ent.HcmPerNote {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	p := db.HcmPerPerson.Query().OnlyX(ctx)
+	n := db.HcmPerNote.Query().OnlyX(ctx)
+	if p.Version != 1 || p.Note != nil || n.Edition != 1 || n.SecretID == nil {
+		t.Fatal("人员行被覆盖或工作备注未密封为独立首版")
+	}
+	return n
+}
+
 // verifyNote0012 主库只保留获胜者的备注、事件和命令，不保存另一版本。
 func verifyNote0012(t *testing.T, a *approvalEnv, first, second object) {
 	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	cmd := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_NOTE")).OnlyX(ctx)
 	event := db.HcmEvent.Query().Where(hcmevent.CommandID(cmd.ID)).OnlyX(ctx)
-	p := db.HcmPerPerson.Query().OnlyX(ctx)
 	// 同键两次内容相同，不同键只按胜出的回执核验。
 	values := map[string]any{first["requestId"].(string): first["note"], second["requestId"].(string): second["note"]}
-	if p.Version != 2 || p.Note == nil || *p.Note != values[cmd.RequestKey] || event.ObjectKey != cmd.ObjectKey {
+	note := soleNote12(t, a)
+	job := db.HcmPerEmployment.Query().OnlyIDX(ctx)
+	if note.CommandID != cmd.ID || note.EmploymentID != job || event.ObjectKey != cmd.ObjectKey {
+		t.Fatal("原人员、工作备注和受理不符")
+	}
+	// 原账号可能已换绑，独立查阅人按正常授权核对唯一胜出的密封正文。
+	perDirect(t, a.fixture, a.account, "roster")
+	day := first["target"].(object)["query"].(object)["day"]
+	row := oneRoster(t, rosterQuery(t, a.checker, object{"day": day}))
+	if row["note"] != values[cmd.RequestKey] || cmd.ObjectKey != fmt.Sprintf("EMPLOYMENT:%d", job) || cmd.ResultRef != fmt.Sprintf("%s:1", cmd.ObjectKey) {
 		t.Fatal("备注、事件和唯一受理对应不上")
 	}
 }

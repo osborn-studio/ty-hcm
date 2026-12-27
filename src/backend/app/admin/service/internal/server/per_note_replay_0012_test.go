@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -17,13 +18,17 @@ func TestPER0012NoteNextDay(t *testing.T) {
 	a := rosterFixture(t)
 	yesterday := time.Now().UTC().AddDate(0, 0, -1)
 	priorRosterSample(t, a, yesterday)
-	first, next := noteDays12(t, a)
+	// 保持保存时的账套时区，按实际业务时钟跨日，不能把同一时刻换算到明天作为写入日。
+	changeNoteDay12(t, a, "UTC")
+	clock := &formalClock0037{zone: time.UTC}
+	a.db.Client.HcmTenantGuard.Intercept(ent.InterceptFunc(clock.shift0037))
+	first := clock.today0037()
 	q := noteInput(t, a, first)
 	out := a.reader.call(t, rosterPath+"note", q, 200)
 	// 只切换隔离账套的业务日，仍为相同账号、绑定、完整主职和备注权限。
-	changeNoteDay12(t, a, next)
+	clock.choose0037(t, time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly))
 	fresh := oneRoster(t, rosterQuery(t, a.reader, object{"day": first}))
-	if fresh["key"] == out["key"] || fresh["version"] != "2" {
+	if fresh["key"] == out["key"] || fresh["version"] != "1" {
 		t.Fatal("未跨越名册页有效日或首次保存失败")
 	}
 	checkNextDay12(t, a, q, fresh)
@@ -55,7 +60,7 @@ func checkNextDay12(t *testing.T, a *approvalEnv, q, fresh object) {
 	t.Helper()
 	before := legacyCounts18(t, a.fixture)
 	got := a.reader.call(t, rosterPath+"note", q, 200)
-	if got["key"] != fresh["key"] || got["version"] != "2" || got["note"] != q["note"] || got["name"] != "合***" {
+	if got["key"] != fresh["key"] || got["version"] != "1" || got["note"] != q["note"] || got["name"] != nil {
 		t.Fatal("回查未返回原工作当前可见的受理结果")
 	}
 	// 同键改内容报冲突，旧页换新键仍不能提交。
