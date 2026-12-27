@@ -42,6 +42,9 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	if t.body.Pair != nil {
+		return t.loadRecordPair(q)
+	}
 	db := t.Tx.Client()
 	proof, row, err := q.TermOrigin(t.ctx, db, t.body.Term.Axis)
 	if err != nil {
@@ -283,6 +286,9 @@ func (v *termChange) checkPending() error {
 func (t *entryExecution) inspectTerm() error {
 	t.facts = EntryFacts{Service: true}
 	v, err := t.loadTerm()
+	if err == nil && t.body.Pair != nil {
+		err = t.pair.approvedPair()
+	}
 	if errors.Is(err, roles.ErrNotFound) || errors.Is(err, roles.ErrConflict) || errors.Is(err, roles.ErrForbidden) || errors.Is(err, roles.ErrInvalid) {
 		return nil
 	}

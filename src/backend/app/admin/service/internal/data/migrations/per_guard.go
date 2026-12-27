@@ -88,6 +88,11 @@ var recutGuardDDL string
 //go:embed per_seat_review.sql
 var seatReviewDDL string
 
+// cardOwnerDDL 只准核准合并沿用原主同一份完整卡引用。
+//
+//go:embed per_card_owner.sql
+var cardOwnerDDL string
+
 // referenceCheckDDL 在已有外键的恢复库也逐项核验原件，不删除或重建外键。
 //
 //go:embed per_reference_check.sql
@@ -139,7 +144,7 @@ func baseGuardSQL(first bool) string {
 func installGuardDDL(ctx context.Context, tx *sql.Tx, before string) error {
 	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
 	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL + "\n" + releaseGuardDDL + "\n" + relationGuardDDL + "\n" + monthGuardDDL
-	ddl += "\n" + recutGuardDDL + "\n" + seatReviewDDL
+	ddl += "\n" + recutGuardDDL + "\n" + seatReviewDDL + "\n" + cardOwnerDDL
 	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)

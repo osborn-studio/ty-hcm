@@ -34,7 +34,10 @@ const perPaidMonthFingerprint = "80ff989ec34b749176fc5591a49f14f1d75dec72310e550
 // perMultiOriginFingerprint 月单发之后同一工作多原单重切及关联事实清单核验。
 const perMultiOriginFingerprint = "ff70e4f8c2d373da64e8e2e3f05af3d155631174ae78c0852e57542448d62260"
 
+// perCardOwnerFingerprint 多原单保护之后只允许核准合并事务引用原主正在使用的那一版卡。
+const perCardOwnerFingerprint = "f50346919accb98a753c382afa3c0a4f256c8ad7a14fbf0387d7093148c35dee"
+
 // PERGuardFingerprint 返回签发保护阶段许可的登记目标，独立于任何待检数据库。
 func PERGuardFingerprint() string {
-	return perMultiOriginFingerprint
+	return perCardOwnerFingerprint
 }

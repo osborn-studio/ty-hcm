@@ -11,6 +11,9 @@ import (
 
 // business 使用冻结表单选择处理方，普通异动与额外任职均在异动范围。
 func (t *entryExecution) business() string {
+	if t.body.Pair != nil {
+		return "RESOLUTION"
+	}
 	return map[string]string{"entry": "ENTRY", "transfer": "TRANSFER", "exit": "EXIT", "term": "MOVE", "secondment": "MOVE"}[t.row.FormKey]
 }
 
@@ -105,6 +108,9 @@ func (t *entryExecution) periodDates(w *perstore.ExecutionPeriods) error {
 		return t.actualPeriod(w)
 	}
 	p, v := t.body.Term, t.term
+	if t.body.Pair != nil {
+		return t.pairPeriods(w)
+	}
 	if w.Business == "EXIT" && v == nil {
 		// 只认当前登记原单中的公司、门店及雇佣，不能从请求补录。
 		if p == nil || p.Axis != "EXIT" || p.Company != t.registered.Docket.CompanyKey || p.Store != t.body.Store {
