@@ -53,14 +53,14 @@ func TestPER0035DisputeReturn(t *testing.T) {
 // TestPER0035BlockedFact 只有已核实到岗的受阻单提示已报到。
 func TestPER0035BlockedFact(t *testing.T) {
 	for _, stage := range []string{"BLOCKED", "DATE_BLOCKED"} {
-		for _, arrival := range []string{"", "ABSENT", "UNKNOWN", "PRESENT"} {
+		for _, arrival := range []string{"", "ABSENT", "UNKNOWN", "REPORT"} {
 			f, s, q := sampleSelf()
 			f.facts.Form.Stage, f.facts.ArrivalState = stage, arrival
 			v, err := s.Read(t.Context(), &ent.Tx{}, q.Token, q.Target.Case)
 			require.NoError(t, err)
 			require.NotEmpty(t, v.Message)
 			// 实到以外不声称已报到。
-			if arrival == "PRESENT" {
+			if arrival == "REPORT" {
 				require.Contains(t, v.Message, "已报到")
 			} else {
 				require.NotContains(t, v.Message, "已报到")

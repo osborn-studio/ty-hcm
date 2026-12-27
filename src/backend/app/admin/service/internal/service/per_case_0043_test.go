@@ -32,7 +32,7 @@ func TestPER0043Absence(t *testing.T) {
 // TestPER0043AlreadyHere 消息待核、查验、已有报到、受阻或改期在办均禁止未到。
 func TestPER0043AlreadyHere(t *testing.T) {
 	for _, edit := range []func(*ArrivalCase){
-		func(v *ArrivalCase) { v.Fact.State = "MESSAGE" }, func(v *ArrivalCase) { v.Fact.State = "PRESENT" }, func(v *ArrivalCase) { v.Fact.State = "" },
+		func(v *ArrivalCase) { v.Fact.State = "MESSAGE" }, func(v *ArrivalCase) { v.Fact.State = "REPORT" }, func(v *ArrivalCase) { v.Fact.State = "" },
 		func(v *ArrivalCase) { v.Fact.Episode = "earlier" }, func(v *ArrivalCase) { v.Fact.Actual = "2028-02-24" }, func(v *ArrivalCase) { v.Inspection.ID = 4 },
 		func(v *ArrivalCase) { v.Change = "APPROVING" }, func(v *ArrivalCase) { v.Execution = "BLOCKED" }, func(v *ArrivalCase) { v.Execution = "APPLIED" },
 		func(v *ArrivalCase) { v.Execution = "CHECKING" }, func(v *ArrivalCase) { v.NumberExhausted = true }, func(v *ArrivalCase) { v.Version++ },

@@ -94,15 +94,15 @@ func signedEntry(s EntrySubmission) (approvalArchive, per.ProfileGrant) {
 // TestPER0037NewName 新同名复用整组独立核对，不把同名核清当作批准或亲验。
 func TestPER0037NewName(t *testing.T) {
 	s, _, _ := submittedSample(t)
-	s.Review.Stage = "PENDING_ARRIVAL"
+	s.Review.Stage = "ARRIVAL"
 	archive, g := signedEntry(s)
-	require.Equal(t, "PENDING_ARRIVAL", s.AfterApproval(archive, g))
+	require.Equal(t, "ARRIVAL", s.AfterApproval(archive, g))
 	s.Names.Rows = []perstore.Candidate{{ID: 31, Version: 1, Person: "other", Root: 31, RootVersion: 1, Owner: "other", Visible: true, Photo: "AVAILABLE", Works: []int64{1}}}
 	require.Equal(t, "REVIEW", s.AfterApproval(archive, g))
 	// 另一位独立 HR 核清异人后直接回待到岗，不能自动执行。
 	h := per.ProfileGrant{Member: 7, Binding: 9, Actor: "checker", Action: "checkName", Authority: "current", Works: []int64{1}}
 	s.Checks = []perstore.NameCheck{{Grant: h, Candidate: 31, Version: 1, Set: s.Names.Digest(), Bound: 9, Source: "current", Verdict: "DIFFERENT", Proof: 7, Reason: 8, Allowed: true, NewID: true, Viewed: true}}
-	require.Equal(t, "PENDING_ARRIVAL", s.AfterApproval(archive, g))
+	require.Equal(t, "ARRIVAL", s.AfterApproval(archive, g))
 	s.Checks[0].Verdict = "SAME"
 	require.Equal(t, "VERIFY_ID", s.AfterApproval(archive, g))
 	s.Checks[0].Grant.Actor = "former"
@@ -112,7 +112,7 @@ func TestPER0037NewName(t *testing.T) {
 // TestPER0037OriginalApproval 换审批人、资格丢失或没有原记录时不得恢复。
 func TestPER0037OriginalApproval(t *testing.T) {
 	s, _, _ := submittedSample(t)
-	s.Review.Stage = "PENDING_ARRIVAL"
+	s.Review.Stage = "ARRIVAL"
 	archive, g := signedEntry(s)
 	require.Equal(t, "WAIT", s.AfterApproval(nil, g))
 	g.Binding++

@@ -67,7 +67,7 @@ func (v ArrivalCase) pendingDateStep() string {
 	if v.Saved != nil {
 		return "DENY"
 	}
-	if v.Execution == "READY" && v.Review.Stage == "PENDING_ARRIVAL" || v.Execution == "BLOCKED" && v.Review.Stage == "DATE_BLOCKED" {
+	if v.Execution == "READY" && v.Review.Stage == "ARRIVAL" || v.Execution == "BLOCKED" && v.Review.Stage == "DATE_BLOCKED" {
 		return ""
 	}
 	return "DENY"

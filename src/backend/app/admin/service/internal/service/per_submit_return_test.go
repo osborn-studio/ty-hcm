@@ -160,7 +160,7 @@ func TestPER0037Withdraw(t *testing.T) {
 	q.By.By.Epoch++
 	require.Empty(t, s.End(q, p, nil).Release)
 	q.By.By = s.Review.Owner
-	s.Review.Stage = "PENDING_ARRIVAL"
+	s.Review.Stage = "ARRIVAL"
 	require.Empty(t, s.End(q, p, nil).Release)
 	s.Review.Stage = "APPROVING"
 	s.Round.Revision++

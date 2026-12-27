@@ -164,7 +164,7 @@ func (p ArrivalProgress) reverted() ArrivalRoute {
 	// 余量查清后才决定是否重新查验。
 	out.Action, out.Invalidate = "REINSPECT", a.Kind == "ACTUAL"
 	if p.Current.noVisit() {
-		out.Action = "PENDING_ARRIVAL"
+		out.Action = "ARRIVAL"
 	}
 	if p.Current.Execution == "BLOCKED" {
 		out.Action = "BLOCKED_ENTRY"
@@ -219,7 +219,7 @@ func (p ArrivalProgress) entryStep() string {
 	}
 	if p.Change.Kind == "PLAN" {
 		if v.noVisit() {
-			return "PENDING_ARRIVAL"
+			return "ARRIVAL"
 		}
 		return "REINSPECT"
 	}
@@ -233,7 +233,7 @@ func (p ArrivalProgress) entryStep() string {
 // activeStep 已终结或另有直接确认时不能再走改期办理。
 func (p ArrivalProgress) activeStep() bool {
 	switch p.Current.Review.Stage {
-	case "PROCESSING", "PENDING_ARRIVAL", "BLOCKED", "DATE_APPROVED":
+	case "PROCESSING", "ARRIVAL", "BLOCKED", "DATE_APPROVED":
 		return p.Current.Saved == nil
 	default:
 		return false

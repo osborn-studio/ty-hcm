@@ -88,12 +88,12 @@ func TestPER0028Proof(t *testing.T) {
 func TestPER0028Resume(t *testing.T) {
 	s := nameSet()
 	cs := nameChecks(s)
-	require.Equal(t, "PENDING_ARRIVAL", s.Resume(cs, "PENDING_ARRIVAL"))
+	require.Equal(t, "ARRIVAL", s.Resume(cs, "ARRIVAL"))
 	require.Equal(t, "BLOCKED", s.Resume(cs, "BLOCKED"))
 	require.Equal(t, "REVIEW", s.Resume(cs[:1], "VERIFY"))
 	require.Equal(t, "REVIEW", s.Resume([]NameCheck{cs[0], cs[0]}, "VERIFY"))
 	cs[1].Verdict = "SAME"
-	require.Equal(t, "VERIFY_ID", s.Resume(cs, "PENDING_ARRIVAL"))
+	require.Equal(t, "VERIFY_ID", s.Resume(cs, "ARRIVAL"))
 	cs[1].Verdict = "DIFFERENT"
 	cs[1].Grant.Binding++
 	require.Equal(t, "TRANSFER", s.Resume(cs, "VERIFY"))

@@ -86,7 +86,7 @@ func TestPER0042Pending(t *testing.T) {
 	}
 	d.Locks = nil
 	require.Equal(t, "REINSPECT", d.AfterReport(v, g).Action)
-	v.Execution, v.Review.Stage = "READY", "PENDING_ARRIVAL"
+	v.Execution, v.Review.Stage = "READY", "ARRIVAL"
 	v.Inspection.Current = false
 	require.Equal(t, "REINSPECT", d.AfterReport(v, g).Action)
 	// 原人失权后由有权人另验，不能复用原人的签名。
