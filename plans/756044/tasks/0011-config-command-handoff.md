@@ -6,7 +6,7 @@
   - `ed4e71d5` 密钥校验值初始化。
   - `84d4e8eb` 代码人事动作清单与部署目录核对。
   - `4707b3a9` 查看、差异脱敏、逐步候选人数、备齐检查、审批/作废/拒绝与操作说明。
-  - 本交接文件、卡片进度及双时区/竞态记录见其后文档提交。
+  - `606fee47` 收敛校验/文档并首次入库本交接文件；验证记录与卡片进度见其后文档提交。
 - 范围：只补服务端配置命令；没有页面、没有新增 HTTP、没有改表/列/已批准规则，真实写入仍关闭。
 
 ## 一、入口与动作清单（0066 需登记）
@@ -65,11 +65,13 @@
 
 ## 四、验证记录
 
-见卡片 `plans/756044/tasks/0011-756044-task.md` 的配置命令接续记录与提交说明；执行命令与结果如下（待最终验证后补全）：
+隔离 PostgreSQL `127.0.0.1:55524` 的 `plat_test` 数据库由本线自建、自跑、自停；只运行相关包，未跑全仓全量。
 
-- 双时区（UTC、Asia/Shanghai）定向测试：待记录。
-- 竞态测试：待记录。
-- `go build`、`go vet`、`make lint`、方法检查：待记录。
+- UTC：`go test -mod=readonly -p=1 -count=1 -timeout=30m -run '^(TestPERConfig|TestPER0011|TestPER0018Disabled17)' ./app/admin/service/cmd/server ./app/admin/service/internal/data ./app/admin/service/internal/directory ./app/admin/service/internal/per ./app/admin/service/internal/perconfig ./app/admin/service/internal/perstore ./app/admin/service/internal/server`，退出 0，348 秒（server 319.441 秒）。
+- Asia/Shanghai：同命令同包集合，退出 0，290 秒（server 269.211 秒）。
+- 竞态：`go test -race -mod=readonly -p=1 -count=1 -timeout=30m -run '^(TestPERConfig|TestPER0011ConcurrentDecision|TestPER0012ConfigCapabilities|TestPER0012ConfigProjection)'` 同包集合，退出 0，252 秒（server 166.599 秒），无数据竞争。
+- 静态检查：`go build -mod=readonly ./...` 退出 0；`go vet -mod=readonly ./...` 退出 0；`make lint` 退出 0、0 issues；方法检查按 `git diff --name-only --diff-filter=d origin/main HEAD -- 'src/backend/app/*.go' 'src/backend/pkg/*.go' | grep -vE '/ent/[a-z]|\.pb\.go|wire_gen' | harness-check/check` 为 0（全量 4851 个方法，本线变动文件 230 个方法）。
+- 测试入口说明：配置步骤全部经 `perconfig.RunFromEnv`（与 `cmd/server` 的 `personnel-config` 入口同一函数，文件由 `PLAT_PER_CONFIG_FILE` 读取、口令由管道输入），业务读取经既有 HTTP `enterprise-personnel/approvals/rules`；测试未手插配置命令、规则、报到或查验记录。
 
 ## 五、未做和已知边界
 
