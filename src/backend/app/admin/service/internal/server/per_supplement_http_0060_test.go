@@ -44,13 +44,31 @@ func TestPER0060FormalDuplicate(t *testing.T) {
 	x := startFormal0037(t)
 	openFirst60(t, x)
 	before := snapshotSupplement60(t, x)
+	beforeCounts := residueRows60(x)
 	payload := supplementFile60(t, openingRow60(openingSpec60{"0008", "co1", "post1", "6800.00", "2020-01-02"}))
 	q := object{"objectId": "a", "templateKey": "rule-HISTORY", "requestId": rand.Text(), "content": payload}
 	q["snapshot"] = x.reader.call(t, openingPath60+"preview", q, 200)["snapshot"]
 	// 同内容已在册原单存在，提交必须冲突退出而不是重写现值。
 	x.reader.call(t, openingPath60+"submit", q, 409)
 	assertSupplementUnchanged60(t, before, snapshotSupplement60(t, x))
+	require.Equal(t, beforeCounts, residueRows60(x))
 	require.Equal(t, 1, x.db.Client.HcmPerPerson.Query().CountX(x.ctx))
+}
+
+// residueRows60 统计冲突重传不得新增的原单、分组、批次和命令残留。
+func residueRows60(x *formal0037) []int {
+	db, ctx := x.db.Client, x.ctx
+	// 只统计本次启用链路新增的登记表，不改写既有历史行。
+	return []int{
+		db.HcmCase.Query().CountX(ctx),
+		db.HcmPerDocket.Query().CountX(ctx),
+		db.HcmPerGroup.Query().CountX(ctx),
+		db.HcmPerBatch.Query().CountX(ctx),
+		db.HcmPerItem.Query().CountX(ctx),
+		db.HcmPerImportLine.Query().CountX(ctx),
+		db.HcmCommand.Query().CountX(ctx),
+		db.HcmPerEffect.Query().CountX(ctx),
+	}
 }
 
 // assertSupplementUnchanged60 逐项核对原公司档案快照前后一致。
