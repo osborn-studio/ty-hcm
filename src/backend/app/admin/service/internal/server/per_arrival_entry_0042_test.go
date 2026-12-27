@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -97,6 +98,37 @@ func TestPER0042ArrivalRace(t *testing.T) {
 	require.Equal(t, 1, db.HcmPerFollowup.Query().CountX(ctx))
 }
 
+// TestPER0042ArrivalClosedWindow 已生效的原单不再接受迟到消息或追加亲验。
+func TestPER0042ArrivalClosedWindow(t *testing.T) {
+	a := execution0017(t)
+	authorizeOnboard(t, a.approvalEnv, a.spec)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	// 原经办接受到岗资格后由本店查验人签署，再完成首次生效。
+	perDirect(t, a.fixture, a.account, "execute")
+	report := a.arrivalRow42(t, a.officerArrival42(t, "report", a.reportBody42(day, "81")))
+	visit := object{"caseId": fmt.Sprint(a.docket.CaseID), "arrivalId": fmt.Sprint(report.ID),
+		"expectedVersion": fmt.Sprint(a.currentVersion42(t)), "personSeen": true, "originalSeen": true, "match": true, "requestId": rand.Text()}
+	a.officerArrival42(t, "inspect", visit)
+	a.applyOnce16(t)
+	a.closedWindow42(t, day, report.ID)
+}
+
+// closedWindow42 生效后迟到消息与再次亲验均被拒，原事实和当日跟进不增写。
+func (a *registeredExecution) closedWindow42(t *testing.T, day string, reportID int64) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 生效后到岗窗口关闭，任何迟到消息都不能追加入已建人员的原单。
+	code, out := postAs42(t, a.officer, "message", a.messageBody42(day, "82"))
+	require.Equal(t, 409, code, out)
+	// 再次亲验同样关闭，不得追加到旧报到之后。
+	visit := object{"caseId": fmt.Sprint(a.docket.CaseID), "arrivalId": fmt.Sprint(reportID),
+		"expectedVersion": fmt.Sprint(a.currentVersion42(t)), "personSeen": true, "originalSeen": true, "match": true, "requestId": rand.Text()}
+	code, out = postAs42(t, a.officer, "inspect", visit)
+	require.Equal(t, 409, code, out)
+	require.Equal(t, 2, db.HcmPerArrival.Query().CountX(ctx))
+	require.Equal(t, 1, db.HcmPerFollowup.Query().CountX(ctx))
+}
+
 // TestPER0040ArrivalRollback 报到已写入但按日跟进失败时，事实、命令和跟进一并撤销。
 func TestPER0040ArrivalRollback(t *testing.T) {
 	a := execution0017(t)
@@ -183,6 +215,14 @@ func (a *registeredExecution) race42(t *testing.T, first, second object) []int {
 	return codes
 }
 
+// arrivalRow42 按回执编号回读原事实，供后续状态断言使用。
+func (a *registeredExecution) arrivalRow42(t *testing.T, out object) *ent.HcmPerArrival {
+	t.Helper()
+	id, err := strconv.ParseInt(fmt.Sprint(out["arrivalId"]), 10, 64)
+	require.NoError(t, err)
+	return a.db.Client.HcmPerArrival.GetX(viewer.NewSystemViewerContext(t.Context()), id)
+}
+
 // enableArrival42 只给原经办加到岗执行权，其余授权不变。
 func (a *registeredExecution) enableArrival42(t *testing.T) {
 	t.Helper()
@@ -245,13 +285,19 @@ func (a *registeredExecution) detail42(t *testing.T, want int) object {
 // post42 发送真实 HTTP 请求，不经过内部服务直调。
 func (a *registeredExecution) post42(t *testing.T, action string, in object) (int, object) {
 	t.Helper()
+	return postAs42(t, a.reader, action, in)
+}
+
+// postAs42 以指定已登录身份发送到岗请求。
+func postAs42(t *testing.T, f *fixture, action string, in object) (int, object) {
+	t.Helper()
 	body, err := json.Marshal(in)
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPost, "/admin/v1/"+arrivalPath42+action, strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+a.reader.token)
+	req.Header.Set("Authorization", "Bearer "+f.token)
 	out := httptest.NewRecorder()
-	a.reader.http.ServeHTTP(out, req)
+	f.http.ServeHTTP(out, req)
 	var reply object
 	if out.Body.Len() > 0 {
 		_ = json.Unmarshal(out.Body.Bytes(), &reply)

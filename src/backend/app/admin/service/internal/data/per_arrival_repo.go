@@ -104,10 +104,13 @@ func (w ArrivalWrite) write(ctx context.Context, tx *ent.Tx, current int32) (*en
 	return w.report(ctx, tx, d)
 }
 
-// factKind 事实类别只认实到、消息和亲验，空值沿用实到。
+// factKind 事实类别只认实到、消息和亲验；旧调用方只给亲验指向时仍按亲验处理。
 func (w ArrivalWrite) factKind() string {
 	switch w.Kind {
 	case "":
+		if w.Inspection != nil {
+			return "INSPECT"
+		}
 		return "REPORT"
 	case "REPORT", "MESSAGE", "INSPECT":
 		return w.Kind

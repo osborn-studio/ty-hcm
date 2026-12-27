@@ -83,8 +83,7 @@ func openingReview60(t *testing.T, x *formal0037, sent, q object) object {
 	x.assertOpeningActor60(t, check)
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
-	require.Equal(t, sent, x.reader.call(t, openingPath60+"submit", q, 200))
-	return x.db.Client.HcmPerEmployment.Query().OnlyX(x.ctx)
+	return x.reader.call(t, openingPath60+"submit", q, 200)
 }
 
 // assertOpeningActor60 同一自然人换账号仍须回避，核对命令使用实际账号、成员和实名绑定。

@@ -18,7 +18,9 @@ import (
 func TestPER0042Reinspect(t *testing.T) {
 	a := execution0017(t)
 	w := a.arrivalWrite42(t)
-	w.Actual = a.before.BusinessDate.AddDate(0, 0, -1).Format(time.DateOnly)
+	loc, err := time.LoadLocation(w.Zone)
+	require.NoError(t, err)
+	w.Actual = w.At.In(loc).AddDate(0, 0, -1).Format(time.DateOnly)
 	report := a.append42(t, w)
 	w.Expected++
 	w.Source++
