@@ -14,7 +14,7 @@ import (
 type TermProof struct {
 	Resolution      *ResolutionProof `json:"resolution,omitempty"`      // 仅供身份更正原件
 	Items           []ExitItem       `json:"items,omitempty"`           // 离职核准清单
-	Last            string           `json:"last,omitempty"`            // 兼职或支援最后业务日
+	Last            string           `json:"last,omitempty"`            // 离职最后工作日，或兼岗、支援最后业务日
 	ParentSegment   string           `json:"parentSegment,omitempty"`   // 核准派出段
 	ParentOccupancy string           `json:"parentOccupancy,omitempty"` // 原额引用
 	Share           string           `json:"share,omitempty"`           // 额外任职的批准份额

@@ -85,22 +85,23 @@ func (a *closing0017) registerAs(t *testing.T, kind string) {
 // lock 从受理日至次日的有效区间，按实际绑定保留双人核准。
 func (a *closing0017) lock(t *testing.T) *ent.HcmPerPeriodLock {
 	t.Helper()
-	return a.lockBusiness(t, "MOVE")
+	return a.lockBusiness(t, "MOVE", a.day)
 }
 
-// lockBusiness 锁期按冻结业务登记，业务编码与合成核准正文取同一份。
-func (a *closing0017) lockBusiness(t *testing.T, business string) *ent.HcmPerPeriodLock {
+// lockBusiness 只锁指定的自然日，按相同业务和日期生成双人核准正文。
+func (a *closing0017) lockBusiness(t *testing.T, business string, day time.Time) *ent.HcmPerPeriodLock {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	other := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.term_approve")).OnlyX(ctx)
 	when := time.Now().UTC().Add(-time.Second)
-	raw, digest := digestSpec(t, object{"bookId": "1", "company": "co1", "business": business, "from": a.day.Format(time.DateOnly)})
+	raw, digest := digestSpec(t, object{"bookId": "1", "company": "co1", "business": business, "from": day.Format(time.DateOnly)})
 	p := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("period-" + rand.Text()).
-		SetRevisionNo(1).SetApprovalRef("approved-lock").SetValidFrom(a.day).SetSpec(raw).SetDigest(digest).
+		SetRevisionNo(1).SetApprovalRef("approved-lock").SetValidFrom(day).SetSpec(raw).SetDigest(digest).
 		SetState("REQUESTED").SetMakerBindingID(a.row.OwnerBindingID).SaveX(ctx)
+	// 核准和启用在查验时已经完成。
 	db.HcmPerPolicy.UpdateOne(p).SetState("CONFIRMED").SetCheckerBindingID(other.BindingID).SetDecisionAt(when).AddVersion(1).ExecX(ctx)
 	return db.HcmPerPeriodLock.Create().SetTenantID(1).SetBookID(1).SetCompanyKey("co1").SetBusinessCode(business).
-		SetPolicyID(p.ID).SetActivatedAt(when).SetProofKey("approved-lock").SetValidFrom(a.day).SetValidUntil(a.day.AddDate(0, 0, 1)).SaveX(ctx)
+		SetPolicyID(p.ID).SetActivatedAt(when).SetProofKey("approved-lock").SetValidFrom(day).SetValidUntil(day.AddDate(0, 0, 1)).SaveX(ctx)
 }
 
 // TestPER0017Blocked 批准未受阻不得异常终止，已核锁期先写受阻记录，审计失败整笔退回。
@@ -294,7 +295,7 @@ func (a *closing0017) closureState0017(t *testing.T) closureState0017 {
 // TestPER0017ExitReblock 离职单受阻原因变化后同样换证据重记，但始终不能走通用异常终止。
 func TestPER0017ExitReblock(t *testing.T) {
 	a := exit0017(t)
-	lock := a.lockBusiness(t, "EXIT")
+	lock := a.lockBusiness(t, "EXIT", a.day)
 	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
 	a.blocked(t, blocked)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())

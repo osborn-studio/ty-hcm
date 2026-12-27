@@ -2,9 +2,11 @@
 package directory
 
 import (
+	"time"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
-	"time"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // business 使用冻结表单选择处理方，普通异动与额外任职均在异动范围。
@@ -14,29 +16,78 @@ func (t *entryExecution) business() string {
 
 // periods 派出和接收同时重验。权威回查不受后来生效的闭锁阻挡。
 func (t *entryExecution) periods(action string) error {
+	// 已派发的指令先按原号查结果。
 	if action == "CHECK" {
 		return nil
 	}
 	v, w := t.registered, &t.closing.Periods
 	w.Business, w.Aliases = t.business(), t.aliases
 	w.Companies, w.From = []string{v.Docket.CompanyKey}, v.Instruction.EffectiveDay
-	if t.body.Term != nil {
-		if dest := t.body.Term.Target; dest != nil {
-			w.Companies = append(w.Companies, dest.Company)
-		}
-		if last := t.body.Term.Last; last != "" {
-			day, err := time.Parse(time.DateOnly, last)
-			if err != nil || day.Before(w.From) {
-				return ErrConflict
-			}
-			until := day.AddDate(0, 0, 1)
-			w.Until = &until
-		}
+	// 按原单类别确定改写范围，接收方已在送审和执行时校验主账。
+	if err := executionDates(w, t.body.Term, t.term); err != nil {
+		return err
 	}
+	if p := t.body.Term; p != nil && p.Target != nil {
+		w.Companies = append(w.Companies, p.Target.Company)
+	}
+	// 两侧任一核准锁命中均阻断整单。
 	if err := v.Periods(t.ctx, t.Tx, w); err != nil {
 		return err
 	}
 	return t.obstacle()
+}
+
+// executionDates 按冻结业务和属性核对有效日，尚未接入的改期、取消等不得推断期间。
+func executionDates(w *perstore.ExecutionPeriods, p *perstore.TermProof, v *termChange) error {
+	if w.Business == "ENTRY" && p == nil {
+		return nil
+	}
+	// 异动和离职必须有与指令同日的核准件。
+	if p == nil || p.Day != w.From.Format(time.DateOnly) {
+		return ErrConflict
+	}
+	switch w.Business {
+	case "EXIT":
+		return exitDates(w, p, v)
+	case "MOVE":
+		return moveDates(w, p)
+	case "TRANSFER":
+		// 调动从生效日起查，不带额外任职末日。
+		if p.Axis == "TRANSFER" && p.Last == "" {
+			return nil
+		}
+	}
+	return ErrConflict
+}
+
+// exitDates 最后工作日也须核锁。首个不在册日只用于确认截止，不是改写上界。
+func exitDates(w *perstore.ExecutionPeriods, p *perstore.TermProof, v *termChange) error {
+	last := w.From.AddDate(0, 0, -1)
+	// 原雇佣缺失时不能猜测其止日。
+	if p.Axis != "EXIT" || p.Last != last.Format(time.DateOnly) || v == nil || v.job == nil {
+		return ErrConflict
+	}
+	// 原止日已是排他上界，空值表示一直有效。
+	w.From, w.Until = last, v.job.ValidUntil
+	return nil
+}
+
+// moveDates 只有支援和兼岗按含末日的任职段核查。
+func moveDates(w *perstore.ExecutionPeriods, p *perstore.TermProof) error {
+	switch p.Axis {
+	case "STATUS", "GRADE", "PAY_BASIS":
+		if p.Last == "" {
+			return nil
+		}
+	case "SECONDMENT", "PART_TIME":
+		// 与接收侧、预占使用相同的自然日截止算法。
+		end, err := additionalEnd(*p)
+		if err == nil {
+			w.Until = &end
+			return nil
+		}
+	}
+	return ErrConflict
 }
 
 // obstacle 仅双人核准的有效锁、已核实的永久失权或不可恢复依据允许独立终止。
