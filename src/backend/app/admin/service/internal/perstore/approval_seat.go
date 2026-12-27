@@ -34,6 +34,12 @@ func (q Lookup) ApprovedSeat(ctx context.Context, db *ent.Client, key string) (S
 	if err != nil {
 		return s, err
 	}
+	return q.checkApprovedSeat(row)
+}
+
+// checkApprovedSeat 原件解析和来源比对在入职与补回时使用同一口径。
+func (q Lookup) checkApprovedSeat(row *ent.HcmPerPolicy) (SeatProof, error) {
+	var s SeatProof
 	if decode(row.Spec, &s) != nil || s.Reserve == nil || s.Book != fmt.Sprint(q.Book) || s.Store != q.Store || s.Source != q.Key || s.Version != fmt.Sprint(q.Version) {
 		return SeatProof{}, roles.ErrConflict
 	}
@@ -42,7 +48,7 @@ func (q Lookup) ApprovedSeat(ctx context.Context, db *ent.Client, key string) (S
 		return SeatProof{}, roles.ErrConflict
 	}
 	// 核准的零份额仍计入实际关系，缺量和非法数值由统一精度规则拒绝。
-	if _, err = per.Quantity(s.Amount); err != nil {
+	if _, err := per.Quantity(s.Amount); err != nil {
 		return SeatProof{}, roles.ErrConflict
 	}
 	s.legacy = row.State == "LEGACY"
