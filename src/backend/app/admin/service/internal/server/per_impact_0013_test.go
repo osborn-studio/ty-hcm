@@ -25,17 +25,23 @@ func fieldCatalog13(items []object) []object {
 // waiting13 用当前真实绑定建立核验中的同企业登记。
 func (l *fieldLab13) waiting13(t *testing.T) {
 	t.Helper()
+	l.waitingIn13(t, 1)
+}
+
+// waitingIn13 登记、原单和当版修订必须同属业务账套。
+func (l *fieldLab13) waitingIn13(t *testing.T, book int64) {
+	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	tx, err := l.db.Client.Tx(ctx)
 	ensure(t, err)
 	defer cleanup.Finish(tx.Rollback)
 	s := tx.HcmPerStewardship.Query().Where(hcmperstewardship.MemberID(int64(l.ids[0]))).OnlyX(ctx)
-	c := tx.HcmCase.Create().SetTenantID(1).SetBookID(1).SetObjectKey("impact").SetBusinessCode("PER").SetCompanyKey("A").SaveX(ctx)
+	c := tx.HcmCase.Create().SetTenantID(1).SetBookID(book).SetObjectKey("impact").SetBusinessCode("PER").SetCompanyKey("A").SaveX(ctx)
 	// 核验中的修订绑定合成经办人的真实成员和人员关系。
-	r := tx.HcmRevision.Create().SetTenantID(1).SetBookID(1).SetCaseID(c.ID).SetRevisionNo(c.CurrentNo).
+	r := tx.HcmRevision.Create().SetTenantID(1).SetBookID(book).SetCaseID(c.ID).SetRevisionNo(c.CurrentNo).
 		SetOwnerMemberID(s.MemberID).SetOwnerBindingID(s.BindingID).SetFormKey("entry").SetFormVersion("1").
 		SetSubjectKey("field-subject").SetPayload([]byte("{}")).SetApprovalState("DRAFT").SaveX(ctx)
-	tx.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(c.ID).SetRootCaseID(c.ID).SetRevisionID(r.ID).
+	tx.HcmPerDocket.Create().SetTenantID(1).SetBookID(book).SetCaseID(c.ID).SetRootCaseID(c.ID).SetRevisionID(r.ID).
 		SetKind("ENTRY").SetSubjectKey(*r.SubjectKey).SetCompanyKey(c.CompanyKey).SetOrgID(4001).
 		SetOwnerMember(s.MemberID).SetOwnerBindingID(s.BindingID).SetStage("VERIFY").SetFillMode("NONE").SetFillEpoch(1).
 		SetAllowedFields([]byte("[]")).SetBasisDigest(strings.Repeat("a", 64)).SetForm([]byte("{}")).ExecX(ctx)

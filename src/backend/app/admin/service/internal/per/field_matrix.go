@@ -106,9 +106,14 @@ func matrixCellValid(d fieldDuty, key, right string) bool {
 	}
 	// 店长可独立开放指定只读资料，未列入的后台列不随之打开。
 	if right == "read" {
-		return initial != "none" || d == managing && optionalStoreView(key)
+		return d.readable(key)
 	}
 	return !mandatoryField(d, key)
+}
+
+// readable 定义可配置的查看上限，默认可见性仍由 initialPermission 单独决定。
+func (d fieldDuty) readable(key string) bool {
+	return fieldLimits[key].viewers&d != 0 || d == managing && optionalStoreView(key)
 }
 
 // optionalStoreView 本店负责人可单独获准的资料仍受动作及资料来源限制。

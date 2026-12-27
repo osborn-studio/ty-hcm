@@ -3,7 +3,6 @@ package directory
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"maps"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	st "go-wind-admin/app/admin/service/internal/data/ent/hcmperstewardship"
 	"go-wind-admin/app/admin/service/internal/flow"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -161,28 +159,9 @@ func (s *fieldSession) openGroup(cmd *ent.HcmCommand) error {
 	return s.Tx.HcmPerStewardship.CreateBulk(rows...).Exec(s.ctx)
 }
 
-// sealReason 复用已核准密封设施。无密钥、跨企业和密封失败均回滚。
+// sealReason 指定负责人和字段权限沿用原命令登记独立用途。
 func (s *fieldSession) sealReason(cmd *ent.HcmCommand, reason string) (int64, error) {
-	var vault *per.Envelope
-	if facility := perstore.Vault(s.ctx); facility != nil {
-		v, err := facility.Writer(s.ctx, s.Tx, cmd.TenantID, "FIELD_REASON")
-		if err != nil {
-			return 0, err
-		}
-		vault = v
-	}
-	// 缺密钥也必须由受控密封器拒绝，不能回退保存说明原文。
-	ref := per.SecretRef{Tenant: cmd.TenantID, UID: rand.Text(), Item: "FIELD_REASON", Version: vault.Version()}
-	cipher, err := vault.Seal(ref, []byte(reason))
-	if err != nil {
-		return 0, err
-	}
-	row, err := s.Tx.HcmPerSecret.Create().SetTenantID(cmd.TenantID).SetCommandID(cmd.ID).SetUID(ref.UID).
-		SetItem(ref.Item).SetKeyVersion(ref.Version).SetCipher(cipher).SetDigest(orgDigest(cipher)).Save(s.ctx)
-	if err != nil {
-		return 0, err
-	}
-	return row.ID, nil
+	return perstore.RecordReason(s.ctx, s.Tx, cmd, reason)
 }
 
 // auditField 企业权限代次、不可变事件和命令一起提交，旧页与下载须重验。

@@ -31,8 +31,8 @@ type trace struct {
 // traceKey 是追踪信息在上下文中的键类型，避免与其他包的键冲突。
 type traceKey struct{}
 
-// Begin 为已登记的动作建立随机追踪号并写出首行 START。
-// 上下文、动作、随机源或采集器任一不满足时返回固定安全错误，不留下追踪号，调用方必须拒绝放行。
+// Begin 为独立入口建立随机追踪号，内部调用沿用已登记的入口动作和追踪号。
+// 上下文、动作、随机源或采集器任一不满足时返回固定安全错误，调用方必须拒绝放行。
 func Begin(ctx context.Context, action string) (context.Context, error) {
 	// 空上下文无法承载追踪号，直接拒绝。
 	if ctx == nil {
@@ -41,6 +41,10 @@ func Begin(ctx context.Context, action string) (context.Context, error) {
 	// 动作必须命中静态许可表，自由文本不能进入采集器。
 	if !allowed(action) {
 		return ctx, errAction
+	}
+	// 只有服务端建立的上下文才可复用。每次依赖调用仍须先写 START。
+	if _, ok := lookup(ctx); ok {
+		return ctx, Record(ctx, resultStart, nil)
 	}
 	// 建号和首行写入中的任何异常都只收敛为固定安全错误。
 	current := trace{action: action}
