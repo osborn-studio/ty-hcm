@@ -53,14 +53,14 @@ func (j MixedJob) dispatch(ctx context.Context, k per.PurgeKey, version int64) e
 		return err
 	}
 	defer cleanup.Finish(p.Rollback)
-	if p.row.Version != version || p.row.ObjectKey != nil && j.Repo.WithLock == nil || !p.scope.Mixed {
+	if p.row.Version != version || p.row.ObjectKey != nil && j.Repo.WithLock == nil {
 		return errSecret
-	}
-	if p.scope.Preserved {
-		return nil
 	}
 	// 到期清单中的未处理份额须先由封闭流程撤用。
 	plan, err := p.inspect(ctx)
+	if err == nil && p.scope.Mixed && p.scope.Preserved {
+		return nil
+	}
 	if err != nil || !plan.mixed || len(plan.revoke) > 0 || p.row.EraseState != "OPEN" {
 		return errSecret
 	}
