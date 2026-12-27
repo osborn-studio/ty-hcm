@@ -67,12 +67,12 @@ func TestPER0027Review(t *testing.T) {
 	require.Equal(t, "APPLY", r.Next())
 	for _, actor := range []string{"alias", "handler", "employee"} {
 		r.Checker.Actor = actor
-		require.Equal(t, "DENY", r.Next())
+		require.Equal(t, "REASSIGN", r.Next())
 	}
 	// 被代理人也要回避并具备完整权限。
 	r = goodReview()
 	r.Checker.Principal, r.Checker.PrincipalWorks = "handler", []int64{2, 3}
-	require.Equal(t, "DENY", r.Next())
+	require.Equal(t, "REASSIGN", r.Next())
 	r.Checker = per.ProfileGrant{}
 	require.Equal(t, "REASSIGN", r.Next())
 	r = goodReview()

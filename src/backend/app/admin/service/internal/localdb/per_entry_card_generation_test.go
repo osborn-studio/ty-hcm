@@ -14,11 +14,13 @@ func TestPER0027Generation(t *testing.T) {
 	for _, lost := range []bool{true, false} {
 		f := issuedGuard(t)
 		q := f.cardRequest(t)
+		p := q.Checks.(cardProof27)
 		if lost {
-			q.Decision.Checker.Works = nil
+			p.check.Checker.Works = nil
 		} else {
-			q.Decision.Current.Scope.Profile = "replaced"
+			p.check.Current.Scope.Profile = "replaced"
 		}
+		q.Checks = p
 		run := func(tx *ent.Tx) error { return q.Reassess(f.ctx, tx) }
 		require.NoError(t, f.write(run))
 		c, ctx := f.db.Client, f.ctx

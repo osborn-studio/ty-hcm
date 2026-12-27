@@ -20,7 +20,7 @@ type ReviewSource struct {
 
 // Require 在统一企业锁和原单锁内核实当前唯一池行。
 func (s ReviewSource) Require(ctx context.Context, tx *ent.Tx, tenant int64, k ReviewClaim) error {
-	if s.Pool <= 0 || s.Version <= 0 || s.Key == "" || !digestOK(s.Basis) || !k.valid() {
+	if s.Pool <= 0 || s.Version <= 0 || s.Key == "" || !digestOK(s.Basis) || !k.assigned() {
 		return roles.ErrConflict
 	}
 	principal := p.PrincipalKeyIsNil()

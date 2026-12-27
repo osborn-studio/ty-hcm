@@ -107,11 +107,11 @@ func (r CardCheck) Next() string {
 		old.Photo != now.Photo || old.Edition != now.Edition || old.Name == "" || old.Name != now.Name {
 		return "INVALID"
 	}
-	if !r.Checker.Covers("checkCard", now.Scope.Works) {
+	if !now.Scope.independent(r.Checker, "checkCard") {
 		return "REASSIGN"
 	}
-	// 未回避或未看原件不能留下结论。
-	if !now.Scope.independent(r.Checker, "checkCard") || !r.PhotoViewed {
+	// 尚未看原件仍可由当前合格人继续核看。
+	if !r.PhotoViewed {
 		return "DENY"
 	}
 	return r.verdict()

@@ -26,7 +26,9 @@ func (f entryGuard) reviewer(k data.ReviewClaim, at time.Time) (data.EntryOperat
 // cardRequest 对接核验结论，真实图片核看由资料服务提供。
 func (f entryGuard) cardRequest(t *testing.T) service.CardApplication {
 	t.Helper()
+	f.draft.Registration.Subject = "subject"
 	in := f.pendingCard(t)
+	f.cardDocket(t, in)
 	k, a := in.Claim, in.Adoption
 	o, pool := f.reviewer(k, a.At)
 	ids := []int64{a.Uses[0].Work, a.Uses[1].Work}
@@ -35,7 +37,7 @@ func (f entryGuard) cardRequest(t *testing.T) service.CardApplication {
 	card := service.CardBasis{Scope: scope, Name: "合成人", Photo: 7, Edition: 2}
 	g := per.ProfileGrant{Action: "checkCard", Actor: k.Actor, Member: k.Member, Binding: k.Binding, Epoch: 1, Authority: pool.Key, Works: ids}
 	check := service.CardCheck{Frozen: card, Current: card, Checker: g, PhotoViewed: true, OwnerConfirmed: true, Recognition: "MATCH"}
-	return service.CardApplication{Operator: o, Source: pool, Decision: check, Command: in}
+	return service.CardApplication{Operator: o, Source: pool, Checks: cardProof27{check: check}, Command: in}
 }
 
 // TestPER0027RealPool 错来源、漏公司与未看照片均不抢占任务，真实双连接只有一个胜者。
@@ -45,8 +47,12 @@ func TestPER0027RealPool(t *testing.T) {
 	for _, edit := range []func(*service.CardApplication){
 		func(v *service.CardApplication) { v.Source.Version++ },
 		func(v *service.CardApplication) { v.Command.Adoption.Uses = v.Command.Adoption.Uses[:1] },
-		func(v *service.CardApplication) { v.Decision.PhotoViewed = false },
-		func(v *service.CardApplication) { v.Decision.Checker.Binding++ },
+		func(v *service.CardApplication) {
+			p := v.Checks.(cardProof27)
+			p.check.PhotoViewed = false
+			v.Checks = p
+		},
+		func(v *service.CardApplication) { p := v.Checks.(cardProof27); p.check.Checker.Binding++; v.Checks = p },
 	} {
 		bad := q
 		edit(&bad)

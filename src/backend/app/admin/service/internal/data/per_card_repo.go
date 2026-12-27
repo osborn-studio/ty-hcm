@@ -52,7 +52,12 @@ func ConfirmCard(ctx context.Context, tx *ent.Tx, in CardCommand) error {
 
 // valid 任务、人员和核实依据缺一不可。
 func (k ReviewClaim) valid() bool {
-	return k.ID > 0 && k.Book > 0 && k.Expected > 0 && k.Generation > 0 && digestOK(k.Basis) && k.Proof > 0 &&
+	return k.Proof > 0 && k.assigned()
+}
+
+// assigned 尚未查看照片时也要能在原来源下收回办理资格。
+func (k ReviewClaim) assigned() bool {
+	return k.ID > 0 && k.Book > 0 && k.Expected > 0 && k.Generation > 0 && digestOK(k.Basis) &&
 		k.Member > 0 && k.Binding > 0 && k.Actor != "" && k.Principal != k.Actor
 }
 
