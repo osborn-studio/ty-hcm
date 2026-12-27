@@ -68,8 +68,8 @@ func (w Workflow) ReportArrival(ctx context.Context, in *api.PersonnelArrivalRep
 	}
 	var out *api.PersonnelArrivalReceipt
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
-		// 锁内重读原批准与执行，失败整笔回滚。
-		v, err := x.arrivalTicket(q)
+		// 锁内重读原批准与执行，先按当前身份重验权限再查原受理。
+		v, err := x.arrivalBaseTicket(q)
 		if err != nil {
 			return err
 		}
@@ -91,8 +91,8 @@ func (w Workflow) InspectArrival(ctx context.Context, in *api.PersonnelArrivalIn
 	}
 	var out *api.PersonnelArrivalReceipt
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
-		// 亲验也先重验当前门店资格。
-		v, err := x.arrivalTicket(q)
+		// 亲验也先重验当前门店资格，再由受理方法区分重放与新请求。
+		v, err := x.arrivalBaseTicket(q)
 		if err != nil {
 			return err
 		}
@@ -114,8 +114,8 @@ func (w Workflow) RecordArrivalMessage(ctx context.Context, in *api.PersonnelArr
 	}
 	var out *api.PersonnelArrivalReceipt
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
-		// 消息来源同样只在锁内核准。
-		v, err := x.arrivalTicket(q)
+		// 消息来源同样只在锁内核准，先重验权限再查原受理。
+		v, err := x.arrivalBaseTicket(q)
 		if err != nil {
 			return err
 		}
@@ -136,8 +136,8 @@ func (w Workflow) VerifyArrival(ctx context.Context, in *api.PersonnelArrivalVer
 	}
 	var out *api.PersonnelArrivalReceipt
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
-		// 核实同样先在本单锁内重验身份、权限与当前状态。
-		v, err := x.arrivalVerifyTicket(q)
+		// 核实同样先在本单锁内重验身份与权限，再由调用区分重放与新请求。
+		v, err := x.arrivalVerifyBase(q)
 		if err != nil {
 			return err
 		}
@@ -225,14 +225,28 @@ func (q *arrivalRequest) withDay(day string) error {
 	return nil
 }
 
-// arrivalTicket 锁内重验原批准、有效执行、配置权限与门店范围，再由本人回避核验。
+// arrivalTicket 回读时锁内重验原批准、权限和到岗步骤开放状态。
 func (x *workSession) arrivalTicket(q arrivalRequest) (*ArrivalWork, error) {
-	v, err := x.arrivalBase(q.Case)
+	v, err := x.arrivalBaseTicket(q)
 	if err != nil {
 		return nil, err
 	}
 	if err = v.open(); err != nil {
 		return nil, err
+	}
+	return v, nil
+}
+
+// arrivalBaseTicket 先按当前身份重验到岗办理权和本人回避，不先判单据是否开放。
+func (x *workSession) arrivalBaseTicket(q arrivalRequest) (*ArrivalWork, error) {
+	v, err := x.arrivalBase(q.Case)
+	if err != nil {
+		return nil, err
+	}
+	d, e := v.docket, v.exec
+	// 先核本人回避和当前到岗办理权，重放也须按当前身份重新通过。
+	if e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) || !e.entryOperator("DISPATCH") {
+		return nil, ErrForbidden
 	}
 	return v, nil
 }
@@ -258,26 +272,38 @@ func (v *ArrivalWork) open() error {
 	return nil
 }
 
-// arrivalVerifyTicket 允许待到岗核实人和受阻后的核实或处置权人补充核实结果。
-func (x *workSession) arrivalVerifyTicket(q arrivalRequest) (*ArrivalWork, error) {
+// arrivalVerifyBase 先按当前身份重验核实或处置权，不先判单据是否开放。
+func (x *workSession) arrivalVerifyBase(q arrivalRequest) (*ArrivalWork, error) {
 	v, err := x.arrivalBase(q.Case)
 	if err != nil {
 		return nil, err
 	}
-	// 只允许原单仍在到岗步骤且核实人不是员工本人。
 	d, e := v.docket, v.exec
-	if d.Stage != "ARRIVAL" || d.EmploymentID != nil || e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
+	// 本人回避始终生效，核实权可由到岗办理人、经办 HR 或独立处置人持有。
+	if e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
 		return nil, ErrForbidden
+	}
+	if !e.entryOperator("DISPATCH") && !e.entryHandler() && !e.arrivalDisposeAllowed() {
+		return nil, ErrForbidden
+	}
+	return v, nil
+}
+
+// verifyOpen 新核实请求只允许在待到岗或受阻时追加，重放由原受理回执处理。
+func (v *ArrivalWork) verifyOpen() error {
+	d, e := v.docket, v.exec
+	if d.Stage != "ARRIVAL" || d.EmploymentID != nil {
+		return ErrConflict
 	}
 	// 待到岗由到岗办理人或经办 HR 核实。
 	if e.current.State == "READY" && e.current.TerminateCommandID == 0 && (e.entryOperator("DISPATCH") || e.entryHandler()) {
-		return v, nil
+		return nil
 	}
 	// 受阻后由仍有权核实的经办或独立处置人补充核实。
 	if e.current.State == "BLOCKED" && e.arrivalResolveAllowed() {
-		return v, nil
+		return nil
 	}
-	return nil, ErrConflict
+	return ErrConflict
 }
 
 // entryHandler 当前仍获准办理入职的经办 HR 才可核实或读取受阻依据。
@@ -285,15 +311,34 @@ func (t *entryExecution) entryHandler() bool {
 	return t.permit(t.me, "entry", "submit", "DRAFT")
 }
 
-// arrivalResolveAllowed 受阻后仅核实经办或独立处置人可继续核实。
-func (t *entryExecution) arrivalResolveAllowed() bool {
-	return t.entryHandler() || t.independentHandler(workActor(t.me)) && t.permit(t.me, "terminate", "execute", "BLOCKED")
+// arrivalDisposeAllowed 独立处置人按其当前终态节点核验终止许可。
+func (t *entryExecution) arrivalDisposeAllowed() bool {
+	return t.independentHandler(workActor(t.me)) && t.permit(t.me, "terminate", "execute", t.registeredState("TERMINATE"))
 }
 
-// report 首次实到与原日跟进同事务提交，重放只回查原事实。
+// arrivalResolveAllowed 受阻后仅核实经办或独立处置人可继续核实。
+func (t *entryExecution) arrivalResolveAllowed() bool {
+	return t.entryHandler() || t.arrivalDisposeAllowed()
+}
+
+// report 首次实到与原日跟进同事务提交，重放先按原请求回查原事实。
 func (v *ArrivalWork) report(in *api.PersonnelArrivalReport, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
-	req, gate := v.request("PER_ARRIVAL_REPORT", in.GetRequestId(), in.GetActualDay(), in.GetSourceRef(), in.GetExpectedVersion()), q.Version
-	cmd, replay, err := v.accept(req, gate)
+	req := v.request("PER_ARRIVAL_REPORT", in.GetRequestId(), in.GetActualDay(), in.GetSourceRef(), in.GetExpectedVersion())
+	// 同请求重放不检查已推进版本或关窗状态。
+	if out, ok, err := v.replayed(req, "REPORT"); err != nil || ok {
+		return out, err
+	}
+	// 只有新请求才检查单据是否仍开放。
+	if err := v.open(); err != nil {
+		return nil, err
+	}
+	// 新请求才核对页面版本并写入实到与原日跟进。
+	return v.newReport(req, q)
+}
+
+// newReport 新写首次实到并同事务登记按日跟进。
+func (v *ArrivalWork) newReport(req flow.Request, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
+	cmd, replay, err := v.accept(req, q.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -311,14 +356,28 @@ func (v *ArrivalWork) report(in *api.PersonnelArrivalReport, q arrivalRequest) (
 	return v.receipt(row, "REPORTED"), nil
 }
 
-// inspect 亲验只追加事实，原报到和原批准内容不变。
+// inspect 亲验只追加事实，重放先按原请求回查原事实，新请求才核报到与开放状态。
 func (v *ArrivalWork) inspect(in *api.PersonnelArrivalInspect, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
+	req := v.request("PER_ARRIVAL_INSPECT", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetPersonSeen())
+	// 同请求重放不检查已推进版本或关窗状态。
+	if out, ok, err := v.replayed(req, "INSPECT"); err != nil || ok {
+		return out, err
+	}
+	// 新请求才检查单据是否仍开放并核对原报到。
+	if err := v.open(); err != nil {
+		return nil, err
+	}
+	// 新请求才追加亲验事实。
+	return v.newInspect(req, q)
+}
+
+// newInspect 新写亲验并沿用原报到，重放只回原事实。
+func (v *ArrivalWork) newInspect(req flow.Request, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
 	report, err := v.reported(q.Source)
 	if err != nil {
 		return nil, err
 	}
-	req, gate := v.request("PER_ARRIVAL_INSPECT", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetPersonSeen()), q.Version
-	cmd, replay, err := v.accept(req, gate)
+	cmd, replay, err := v.accept(req, q.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -336,11 +395,24 @@ func (v *ArrivalWork) inspect(in *api.PersonnelArrivalInspect, q arrivalRequest)
 	return v.receipt(row, "INSPECTED"), nil
 }
 
-// message 每条消息只记来源待核和消息所指日，不写实际到岗日、不改计划或生成跟进。
+// message 每条消息只记来源待核和消息所指日，重放先查原受理，新请求才判开放。
 func (v *ArrivalWork) message(in *api.PersonnelArrivalMessage, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
-	// 同请求重放先查原受理，新请求才核对版本。
-	req, gate := v.request("PER_ARRIVAL_MESSAGE", in.GetRequestId(), in.GetReportedDay(), in.GetSourceRef(), in.GetExpectedVersion()), q.Version
-	cmd, replay, err := v.accept(req, gate)
+	req := v.request("PER_ARRIVAL_MESSAGE", in.GetRequestId(), in.GetReportedDay(), in.GetSourceRef(), in.GetExpectedVersion())
+	// 同请求重放先查原受理，不再检查版本或关窗状态。
+	if out, ok, err := v.replayed(req, "MESSAGE"); err != nil || ok {
+		return out, err
+	}
+	// 新请求才检查单据是否仍开放。
+	if err := v.open(); err != nil {
+		return nil, err
+	}
+	// 新请求才写入消息待核事实。
+	return v.newMessage(req, q)
+}
+
+// newMessage 新写一条消息待核事实，不写实际到岗日。
+func (v *ArrivalWork) newMessage(req flow.Request, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
+	cmd, replay, err := v.accept(req, q.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -363,22 +435,26 @@ func (v *ArrivalWork) message(in *api.PersonnelArrivalMessage, q arrivalRequest)
 
 // verify 核实或失效追加一行并指向原消息，记录核实人、时间、结果、依据和受控原因。
 func (v *ArrivalWork) verify(in *api.PersonnelArrivalVerify, q arrivalRequest, reason string) (*api.PersonnelArrivalReceipt, error) {
-	// 先核对原消息仍属于当前修订，再按请求号查重放。
+	req := v.request("PER_ARRIVAL_VERIFY", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetResult(), reason)
+	// 同请求重放先按原受理回执返回，不重新密封或追加。
+	if out, ok, err := v.replayed(req, in.GetResult()); err != nil || ok {
+		return out, err
+	}
+	// 新请求才检查单据是否仍开放，再核对原消息。
+	if err := v.verifyOpen(); err != nil {
+		return nil, err
+	}
 	msg, err := v.messageByID(q.Source)
 	if err != nil {
 		return nil, err
 	}
-	req, gate := v.request("PER_ARRIVAL_VERIFY", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetResult(), reason), q.Version
-	cmd, replay, err := v.accept(req, gate)
+	// 新请求记录命令后再核消息是否仍待核。
+	cmd, _, err := v.accept(req, q.Version)
 	if err != nil {
 		return nil, err
 	}
-	// 同请求只回原核实事实，不重新密封或追加。
-	if replay {
-		return v.replayFact(cmd, in.GetResult())
-	}
-	// 新请求只能处置尚未核实且未由正式报到亲验覆盖的消息。
-	if err := v.checkMessagePending(msg); err != nil {
+	// 只有尚未处置且未被正式报到亲验覆盖的消息可追加结论。
+	if err = v.checkMessagePending(msg); err != nil {
 		return nil, err
 	}
 	return v.resolveMessage(cmd, msg, in.GetResult(), reason)
@@ -433,6 +509,19 @@ func (v *ArrivalWork) checkMessagePending(msg *ent.HcmPerArrival) error {
 	return nil
 }
 
+// replayed 先查同身份同请求号的旧回执，只有没有旧受理才继续判新请求。
+func (v *ArrivalWork) replayed(req flow.Request, kind string) (*api.PersonnelArrivalReceipt, bool, error) {
+	old, err := v.ticket.prior(req)
+	if err != nil || old == nil {
+		return nil, false, err
+	}
+	out, err := v.replayFact(old, kind)
+	if err != nil {
+		return nil, false, err
+	}
+	return out, true, nil
+}
+
 // replayFact 同请求重放只回原事实，不再密封新原因或新增行。
 func (v *ArrivalWork) replayFact(cmd *ent.HcmCommand, kind string) (*api.PersonnelArrivalReceipt, error) {
 	d := v.docket
@@ -444,7 +533,15 @@ func (v *ArrivalWork) replayFact(cmd *ent.HcmCommand, kind string) (*api.Personn
 	if err != nil {
 		return nil, err
 	}
-	return v.receipt(row, kind), nil
+	// 重放回执状态与原受理一致，不沿用当前单据状态。
+	state := kind
+	switch kind {
+	case "REPORT":
+		state = "REPORTED"
+	case "INSPECT":
+		state = "INSPECTED"
+	}
+	return v.receipt(row, state), nil
 }
 
 // visit 亲验只指向本次原报到，签署时刻取服务器时间。

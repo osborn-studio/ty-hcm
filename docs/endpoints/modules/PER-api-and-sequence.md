@@ -213,14 +213,14 @@
 | `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原消息行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原消息保留 |
 | `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实 | `state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`） |
 
-- 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`，同请求号重放只回原回执。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。
+- 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`。写入口先按当前身份重验权限，再按当前身份和请求号查原受理；同一请求重放只回原回执，不检查已推进版本或关窗状态，只有新请求才检查单据是否仍开放。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。
 - 核实/失效只在原消息所在当前修订上追加一行并指向原消息，原消息行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；已有正式报到加亲自查验的消息视为已核实，不再重复追加。
 - 存在未核实消息时不能确认未入职，也不能独立终止；核实为失效后可按真实未到办理，核实为属实（或已有正式报到亲验）则按已到事实处理，不能按未到关闭。
 - 已有实到时不能再报第二条；亲验只能引用本修订已保存的实到，引用不存在或不属于本修订返回 409。
 - 报到成功时，当天 `ATTENDANCE` 按日跟进与原事实在同一事务登记；跟进失败则实到、命令和跟进全部回滚，返回 503 和 `PER_UNAVAILABLE`，可用原请求号重试。
 - 原单生效后到岗窗口关闭，迟到消息、追加核实与再次亲验返回 409，不增写报到事实或按日跟进。
 - 权限沿用配置的本店到岗资格和原单范围；待到岗的核实允许到岗办理人或当前经办 HR，受阻后允许当前核实经办或独立处置人；未取得相应资格返回 403 和 `PER_FORBIDDEN`。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
-- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
+- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
 
 ### 后续接口与页面
 
