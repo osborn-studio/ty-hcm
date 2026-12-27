@@ -1,0 +1,160 @@
+// 审批原件与实际审批共用当前修订、核准目录、原任务和办理人选择。
+package directory
+
+import (
+	"context"
+	"time"
+
+	"entgo.io/ent/dialect/sql"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	p "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+	g "go-wind-admin/app/admin/service/internal/data/ent/hcmtenantguard"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// OriginalAccess 由当前登录人构造，每次授权都在调用方的已锁事务内重读。
+type OriginalAccess struct {
+	Workflow Workflow        // 登录及选账依据。
+	Store    data.SecretRepo // 本企业的资料仓储。
+}
+
+// CompleteOriginals 针对所有送审修订整批核对，禁止从另一账套补件。
+func (a OriginalAccess) CompleteOriginals(ctx context.Context, tx *ent.Tx, q ApprovalRevisions) (map[int64]bool, error) {
+	actor := a.Workflow.Editor.Actor
+	if tx == nil || q.Tenant != int64(actor.TenantID) || q.Book != actor.BookID {
+		return nil, ErrForbidden
+	}
+	if len(q.IDs) == 0 || a.Store.Keys == nil {
+		return nil, nil
+	}
+	docs, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.Kind("ENTRY"), d.RevisionIDIn(q.IDs...)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.Store.CompleteSets(ctx, tx, docs)
+}
+
+// RequireViewed 不新开事务或逆序取锁，只用同一笔审批中的逐件凭据。
+func (a OriginalAccess) RequireViewed(ctx context.Context, tx *ent.Tx, r per.ViewRoute) error {
+	return a.Repo().RequireViewed(ctx, tx, r)
+}
+
+// Repo 查阅和批准共用同一套实时权限与受控集合。
+func (a OriginalAccess) Repo() data.ViewRepo {
+	store := a.Store
+	store.Session = a.Workflow.Editor.Actor
+	return data.ViewRepo{Store: store, Revision: a.revision, Authorize: a.authorize, Pool: checkOriginalPool}
+}
+
+// revision 原单、修订、选账和经办代次必须同时吻合。
+func (a OriginalAccess) revision(ctx context.Context, tx *ent.Tx, q per.ViewRequest) (per.OriginalSet, error) {
+	r, actor := q.Route, a.Workflow.Editor.Actor
+	if r.Purpose != "APPROVAL" || r.Tenant != int64(actor.TenantID) || r.Book != actor.BookID || r.User != int64(actor.UserID) {
+		return per.OriginalSet{}, ErrForbidden
+	}
+	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(r.Tenant), d.BookID(r.Book), d.CaseID(r.Case), d.RevisionID(r.Revision), d.OwnerEpoch(r.OwnerEpoch)).Only(ctx)
+	if err != nil {
+		return per.OriginalSet{}, ErrForbidden
+	}
+	return data.DocketOriginals(doc)
+}
+
+// materialSession 只读已锁的企业版本和数据库时钟，重核当前选择、账号、成员、绑定与权限。
+func (a OriginalAccess) materialSession(ctx context.Context, tx *ent.Tx) (*workSession, error) {
+	w := a.Workflow
+	actor := w.Editor.Actor
+	if !w.User.ContextCurrent() || !actor.SelectionEnabled || actor.Choice == nil {
+		return nil, ErrForbidden
+	}
+	ctx = viewer.NewSystemViewerContext(ctx)
+	var rows []struct {
+		Version int64     // 撤回再授权也不会回退到原版本。
+		Stamp   time.Time // 锁内的真实时刻。
+	}
+	err := tx.HcmTenantGuard.Query().Where(g.ID(int64(actor.TenantID))).Select(g.FieldVersion).
+		Modify(func(s *sql.Selector) { s.AppendSelectAs("clock_timestamp()", "stamp") }).Scan(ctx, &rows)
+	if err != nil || len(rows) != 1 || rows[0].Stamp.IsZero() {
+		return nil, ErrForbidden
+	}
+	snapshot := roles.AccountSnapshot{Now: rows[0].Stamp, Guard: rows[0].Version}
+	w.ApprovalViews = a
+	x := &workSession{subject: w.User, ctx: ctx, Editor: roles.Editor{Tx: tx, Actor: actor, AccountSnapshot: snapshot}}
+	if err = x.begin(w, false); err != nil || x.me == nil {
+		return nil, ErrForbidden
+	}
+	return x, nil
+}
+
+// materialTicket 只认当前登记和当前修订的真实门店。
+func (a OriginalAccess) materialTicket(ctx context.Context, tx *ent.Tx, id int64) (*approvalTicket, error) {
+	x, err := a.materialSession(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	all, err := x.approvalTickets(id)
+	if err != nil || len(all) != 1 {
+		return nil, ErrForbidden
+	}
+	t := all[0]
+	if t.pool == nil || t.sourceKind() != "ENTRY" || t.entryStore(t.body.Object) != t.body.Store || !t.matchesDocket(t.pool.docket) {
+		return nil, ErrForbidden
+	}
+	return t, nil
+}
+
+// authorize 同一节点必须被审批规则和原件矩阵同时选中，禁止把新资格拼到旧来源。
+func (a OriginalAccess) authorize(ctx context.Context, tx *ent.Tx, r per.ViewRoute, _ per.OriginalSet) (per.ViewGrant, error) {
+	t, err := a.materialTicket(ctx, tx, r.Case)
+	if err != nil || t.selectRule() != nil || !t.canAct("APPROVE") {
+		return per.ViewGrant{}, ErrForbidden
+	}
+	task, doc, s := t.pool.task, t.pool.docket, t.pool.chosen
+	if task.State != "OPEN" || t.row.ID != r.Revision || doc.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||
+		task.ID != r.Task || task.StepNo != r.Step || task.Generation != r.Generation || s.ID != r.Pool {
+		return per.ViewGrant{}, ErrForbidden
+	}
+	grant := per.ViewGrant{Route: r, Member: int64(t.me.MembershipID), Source: s.Key, Allowed: true, Qualification: t.Guard,
+		Scope: orgDigest(s.ViewSet, s.Version, t.team.Catalog.Version, t.Actor.Epoch)}
+	t.originalTerm(&grant)
+	return grant, nil
+}
+
+// originalTerm 真实委托和双方授权中最早的到期时刻限制本次传送。
+func (t *approvalTicket) originalTerm(g *per.ViewGrant) {
+	s, n := t.pool.chosen, t.fixed.rule.Nodes[t.Value.Step-1]
+	if d := s.Candidate.Delegation; d != nil {
+		a := s.Candidate.Principal
+		g.Delegated, g.Principal, g.PrincipalBinding, g.PrincipalQualification = true, int64(a.MemberID), a.BindingID, t.Guard
+		g.Until = d.End
+		boundGrant(g, t.poolGrants(t.team.Members[a.MemberID], n)[0].Until)
+	}
+	for _, row := range t.poolGrants(t.me, n) {
+		if g.Delegated || poolSourceKey(row) == s.Key {
+			boundGrant(g, row.Until)
+			return
+		}
+	}
+	g.Allowed = false
+}
+
+// boundGrant 截止为零表示来源没有单独的时限。
+func boundGrant(g *per.ViewGrant, end time.Time) {
+	if !end.IsZero() && (g.Until.IsZero() || end.Before(g.Until)) {
+		g.Until = end
+	}
+}
+
+// checkOriginalPool 再核原行存续，不能用曾经属于此人的旧池行签发记录。
+func checkOriginalPool(ctx context.Context, tx *ent.Tx, grant per.ViewGrant) error {
+	r := grant.Route
+	ok, err := tx.HcmPerTaskPool.Query().Where(p.TenantID(r.Tenant), p.BookID(r.Book), p.TaskID(r.Task), p.Generation(r.Generation), p.ID(r.Pool),
+		p.BindingID(r.Binding), p.MemberID(grant.Member), p.SourceKey(grant.Source), p.ClosedAtIsNil()).Exist(ctx)
+	if err != nil || !ok {
+		return ErrForbidden
+	}
+	return nil
+}

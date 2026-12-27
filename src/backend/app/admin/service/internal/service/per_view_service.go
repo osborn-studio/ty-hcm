@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/per"
@@ -157,4 +158,17 @@ func viewFailure(ctx context.Context, err error) error {
 	// 采集失败时仍只返回同一个安全错误。
 	_ = perlog.Record(ctx, code, errView)
 	return errView
+}
+
+// PersonnelOriginals 按当前登录请求取得核看服务，不向旧下载入口开放新原件。
+func (s *Platform) PersonnelOriginals(ctx context.Context) (ViewService, error) {
+	w, err := s.workflow(ctx, "PER")
+	if err != nil {
+		return ViewService{}, errView
+	}
+	a, ok := w.ApprovalViews.(directory.OriginalAccess)
+	if !ok {
+		return ViewService{}, errView
+	}
+	return ViewService{Store: a.Repo()}, nil
 }
