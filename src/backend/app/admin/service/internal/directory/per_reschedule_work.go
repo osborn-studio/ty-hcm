@@ -31,4 +31,5 @@ type RescheduleWork struct {
 	ProbationEnd string                                 // 原批准试用止日
 	NoProbation  bool                                   // 原批准明确无试用
 	Vacancy      func(orgfacts.Period) ([]string, bool) // 0033 同套锁内只读试算
+	Recheck      *data.DateExpiryRecord                 // 当前新日已有的有效证件重核
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
 )
 
@@ -42,9 +41,13 @@ func (s *Platform) ReadReschedule(ctx context.Context, in *api.RescheduleReadReq
 	})
 }
 
-// RecheckRescheduleExpiry 查看凭据未接通前按依赖缺失拒绝。
+// RecheckRescheduleExpiry 有权核验的 HR 看原件后按新日期追加结论。
 func (s *Platform) RecheckRescheduleExpiry(ctx context.Context, in *api.RescheduleExpiryRequest) (*api.RescheduleExpiryReply, error) {
-	return approvalCall(ctx, s, in, func(directory.Workflow) (*api.RescheduleExpiryReply, error) {
-		return nil, data.ErrPERDependency
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.RescheduleExpiryReply, error) {
+		a, err := entryOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		return w.RecheckRescheduleExpiry(ctx, in, a)
 	})
 }

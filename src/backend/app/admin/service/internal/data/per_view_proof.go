@@ -77,7 +77,7 @@ func (q EntryViewProofQuery) viewTarget(ctx context.Context, tx *ent.Tx) (*ent.H
 	}
 	file := set.Files[0]
 	// 待到岗阶段只为改期复核证件有效期开放证件页。
-	if d.Stage == "ARRIVAL" && !per.IdentityCategory(file.Category) {
+	if ArrivalRecheckStage(d.Stage) && !per.IdentityCategory(file.Category) {
 		return nil, per.Original{}, false
 	}
 	return d, file, true
@@ -91,7 +91,7 @@ func (q EntryViewProofQuery) valid(d *ent.HcmPerDocket) bool {
 	if q.User <= 0 || q.Binding <= 0 || q.Asset <= 0 || q.Edition <= 0 || q.Key == "" {
 		return false
 	}
-	return d.Stage == "VERIFY" || d.Stage == "ARRIVAL"
+	return d.Stage == "VERIFY" || ArrivalRecheckStage(d.Stage)
 }
 
 // viewRow 按企业、账套、原单、修订、用户、绑定、资产及用途回查展示记录。

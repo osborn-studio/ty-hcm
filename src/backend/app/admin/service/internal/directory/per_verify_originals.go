@@ -42,12 +42,12 @@ func (t *approvalTicket) entryVerifyRoute(asset, edition int64) (per.ViewRoute, 
 	if t.me == nil || !verifyDocketStage(d.Stage) || !t.verifyPermit(t.me, "") {
 		return per.ViewRoute{}, ErrForbidden
 	}
-	// 核验阶段只认当前经办；待到岗阶段只按核验职责放开证件页。
-	if d.Stage != "ARRIVAL" && (int64(t.me.MembershipID) != d.OwnerMember || t.me.BindingID != d.OwnerBindingID) {
+	// 核验阶段只认当前经办；待到岗及改期阶段只按核验职责放开证件页。
+	if d.Stage == "VERIFY" && (int64(t.me.MembershipID) != d.OwnerMember || t.me.BindingID != d.OwnerBindingID) {
 		return per.ViewRoute{}, ErrForbidden
 	}
 	set, err := data.VerifyOriginal(d, asset, edition)
-	if err != nil || len(set.Files) != 1 || d.Stage == "ARRIVAL" && !per.IdentityCategory(set.Files[0].Category) {
+	if err != nil || len(set.Files) != 1 || d.Stage != "VERIFY" && !per.IdentityCategory(set.Files[0].Category) {
 		return per.ViewRoute{}, ErrForbidden
 	}
 	return per.ViewRoute{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, User: int64(t.Actor.UserID),
@@ -56,7 +56,7 @@ func (t *approvalTicket) entryVerifyRoute(asset, edition int64) (per.ViewRoute, 
 
 // verifyDocketStage 只在核验中和待到岗两个阶段开放，退回补录不另行放开。
 func verifyDocketStage(stage string) bool {
-	return stage == "VERIFY" || stage == "ARRIVAL"
+	return stage == "VERIFY" || data.ArrivalRecheckStage(stage)
 }
 
 // Repo 查阅与逐件核验共用同一套实时职责和受控集合。
@@ -81,8 +81,8 @@ func (a EntryOriginalAccess) revision(ctx context.Context, tx *ent.Tx, q per.Vie
 	if err != nil {
 		return per.OriginalSet{}, ErrForbidden
 	}
-	// 待到岗阶段只用于改期到期重核，只开放证件页。
-	if doc.Stage == "ARRIVAL" && !per.IdentityCategory(set.Files[0].Category) {
+	// 待到岗及改期阶段只用于有效期重核，只开放证件页。
+	if doc.Stage != "VERIFY" && !per.IdentityCategory(set.Files[0].Category) {
 		return per.OriginalSet{}, ErrForbidden
 	}
 	return set, nil
@@ -130,8 +130,8 @@ func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.View
 		int64(t.Actor.UserID) != r.User || !verifyDocketStage(d.Stage) || !t.verifyPermit(t.me, "") {
 		return nil, nil, ErrForbidden
 	}
-	// 核验阶段只有当前经办可看；待到岗阶段按核验职责放开改期重核。
-	if d.Stage != "ARRIVAL" && (int64(t.me.MembershipID) != d.OwnerMember || t.me.BindingID != d.OwnerBindingID) {
+	// 核验阶段只有当前经办可看；待到岗及改期阶段按核验职责放开重核。
+	if d.Stage == "VERIFY" && (int64(t.me.MembershipID) != d.OwnerMember || t.me.BindingID != d.OwnerBindingID) {
 		return nil, nil, ErrForbidden
 	}
 	return t, d, nil

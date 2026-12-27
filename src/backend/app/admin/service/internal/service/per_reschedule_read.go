@@ -65,20 +65,42 @@ func proposeReschedule(w *directory.RescheduleWork, day string) ArrivalDateResul
 	dates := ArrivalDates{Key: v.Key, Expected: v.Version, Day: day, Known: true,
 		Locks: rescheduleLocks(w.Locks), Vacancy: rescheduleVacancy(w.Vacancy)}
 	change := ArrivalChange{Dates: dates, Employment: w.Employment, ProbationEnd: w.ProbationEnd, NoProbation: w.NoProbation}
+	// 服务端已按新日期与当前照片版本找到有效结论才交给判定层。
+	if w.Recheck != nil {
+		change.Expiry = rescheduleRecheck(w, v, grant)
+	}
 	return change.Propose(v, grant)
+}
+
+// rescheduleRecheck 重核凭据沿用实际核验人身份，不要求改期提交人自己看原件。
+func rescheduleRecheck(w *directory.RescheduleWork, v ArrivalCase, g ArrivalGrant) *ArrivalExpiry {
+	b := w.Recheck.Basis
+	stamp := ReviewStamp{Member: b.Member, Binding: b.Binding, Epoch: b.Epoch, Actor: b.Actor, Authority: w.Recheck.Digest}
+	return &ArrivalExpiry{Key: v.Key, Version: v.Review.Version, Day: b.Day, Conclusion: b.Conclusion,
+		Grant: ArrivalGrant{Scope: v.Key.Scope, Role: "HR",
+			Actor: ReviewActor{Member: b.Member, Binding: b.Binding, Epoch: b.Epoch, Actor: b.Actor, Authority: w.Recheck.Digest, Handle: true, Original: true}},
+		Check: ItemCheck{Field: "identity.expiry", Generation: v.Review.generation("identity.expiry") + 1, SeenBy: stamp,
+			Proof: b.ViewProof, At: w.Recheck.At, Recognition: "MANUAL", Pass: true, Verified: true,
+			Explanation: "已核对证件原件并重核新日期"}}
 }
 
 // rescheduleCase 原执行、指令代与当前已批修订构成唯一改期基准。
 func rescheduleCase(w *directory.RescheduleWork) (ArrivalCase, ArrivalGrant) {
 	r, doc := w.Root, w.Root.Doc
+	// 改期基准只取原批准修订、原执行和当前未封指令代。
 	scope := ArrivalScope{Tenant: doc.TenantID, Book: doc.BookID, Company: doc.CompanyKey, Store: doc.OrgID}
 	key := ArrivalKey{Scope: scope, Case: doc.CaseID, Revision: r.Rev.ID, Execution: r.Exec.ID,
 		Generation: r.Instr.Generation, Day: r.Instr.EffectiveDay.Format(time.DateOnly)}
 	actor := ReviewActor{Member: int64(w.Actor.MemberID), Binding: w.Actor.BindingID, Epoch: w.Epoch, Actor: w.Actor.PersonKey,
 		Authority: w.Authority, Handle: w.Handle, Arrival: w.Arrival, Original: w.Original}
 	grant := ArrivalGrant{Scope: scope, Actor: actor, Role: w.Role}
+	// 资料版读取器只提供原证件结论，当前新日另有有效重核时补齐日期。
+	review := rescheduleVerification(w.State, w.Authority)
+	if w.Recheck != nil {
+		review.Expiry.Day = w.Recheck.Basis.Day
+	}
 	v := ArrivalCase{Key: key, Version: doc.Version, Zone: w.Zone, Now: w.Now, Subject: doc.SubjectKey,
-		Aliases: w.Aliases, Approved: true, Execution: r.Exec.State, Change: r.DateState(), Review: rescheduleVerification(w.State, w.Authority),
+		Aliases: w.Aliases, Approved: true, Execution: r.Exec.State, Change: r.DateState(), Review: review,
 		Fact: ArrivalFact{State: "ABSENT"}}
 	v.Review.Stage = rescheduleStage(doc.Stage)
 	return v, grant

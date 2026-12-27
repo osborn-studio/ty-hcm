@@ -44,6 +44,7 @@ func SwitchInstruction(ctx context.Context, tx *ent.Tx, s InstructionSwitch) (*e
 	if err != nil {
 		return nil, err
 	}
+	// 改期执行必须已批准且分属另一条修订。
 	if err = s.checkAmend(ctx, tx, entry); err != nil {
 		return nil, err
 	}
@@ -51,14 +52,18 @@ func SwitchInstruction(ctx context.Context, tx *ent.Tx, s InstructionSwitch) (*e
 	if err != nil {
 		return nil, err
 	}
-	// 同一改期重放按原代回读，改日视为篡改；另一笔改期在其前一代之上再立一代。
+	return s.switchFromOpen(ctx, tx, entry, open)
+}
+
+// switchFromOpen 同一改期重放按原代回读，改日视为篡改；另一笔改期在其前一代之上再立一代。
+func (s InstructionSwitch) switchFromOpen(ctx context.Context, tx *ent.Tx, entry *ent.HcmExecution, open *ent.HcmPerInstruction) (*ent.HcmPerInstruction, error) {
 	if open.AmendID != nil && *open.AmendID == s.Amend {
 		if open.EffectiveDay.Equal(s.Day) {
 			return open, nil
 		}
 		return nil, flow.ErrConflict
 	}
-	if err = s.rebindCheck(ctx, tx); err != nil {
+	if err := s.rebindCheck(ctx, tx); err != nil {
 		return nil, err
 	}
 	return s.switchOpen(ctx, tx, entry, open)
@@ -127,10 +132,17 @@ func (s InstructionSwitch) switchOpen(ctx context.Context, tx *ent.Tx, entry *en
 		SetInputDigest(entry.InputDigest).SetBasisDigest(s.Basis).SetCreatedAt(at).SetUpdatedAt(at).Save(ctx)
 }
 
+// InstructionAmendQuery 按企业账套和已落实改期执行回读指令代。
+type InstructionAmendQuery struct {
+	Tenant int64 // 企业
+	Book   int64 // 账套
+	Amend  int64 // 已落实的改期执行
+}
+
 // ReadInstructionByAmend 按已落实的改期执行回读指令代，未知改期不得返回其他代。
-func ReadInstructionByAmend(ctx context.Context, db *ent.Client, tenant, book, amend int64) (*ent.HcmPerInstruction, error) {
-	row, err := db.HcmPerInstruction.Query().Where(hcmperinstruction.TenantID(tenant), hcmperinstruction.BookID(book),
-		hcmperinstruction.AmendID(amend)).Only(ctx)
+func ReadInstructionByAmend(ctx context.Context, db *ent.Client, q InstructionAmendQuery) (*ent.HcmPerInstruction, error) {
+	row, err := db.HcmPerInstruction.Query().Where(hcmperinstruction.TenantID(q.Tenant), hcmperinstruction.BookID(q.Book),
+		hcmperinstruction.AmendID(q.Amend)).Only(ctx)
 	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
 		return nil, flow.ErrConflict
 	}

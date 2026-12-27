@@ -135,7 +135,7 @@ func TestPER0041InstructionSwitch(t *testing.T) {
 	if err != nil || again.ID != row.ID || c.HcmPerInstruction.Query().CountX(ctx) != 2 {
 		t.Fatal("重复提交未回读同一代", err, again)
 	}
-	got, err := ReadInstructionByAmend(ctx, c, 1, 2, s.Amend)
+	got, err := ReadInstructionByAmend(ctx, c, InstructionAmendQuery{Tenant: 1, Book: 2, Amend: s.Amend})
 	if err != nil || got.ID != row.ID {
 		t.Fatal("按改期执行回读错误", err)
 	}
@@ -180,7 +180,7 @@ func TestPER0041InstructionAgain(t *testing.T) {
 	if sealed := c.HcmPerInstruction.Query().Where(hcmperinstruction.Generation(2)).OnlyX(ctx); sealed.SealedAt == nil {
 		t.Fatal("前一改期代未封存")
 	}
-	if got, err := ReadInstructionByAmend(ctx, c, 1, 2, s.Amend); err != nil || got.SealedAt == nil {
+	if got, err := ReadInstructionByAmend(ctx, c, InstructionAmendQuery{Tenant: 1, Book: 2, Amend: s.Amend}); err != nil || got.SealedAt == nil {
 		t.Fatal("首次改期回读未保留已封代", err)
 	}
 }

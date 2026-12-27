@@ -71,13 +71,18 @@ func (x *workSession) rescheduleWork(id int64, revision, day string) (*Reschedul
 
 // fillReschedule 逐项补齐核验、资格、原试用安排和报到事实。
 func (x *workSession) fillReschedule(t *approvalTicket, w *RescheduleWork, day string) error {
-	v := &VerifyWork{t: t, Doc: w.Root.Doc, Now: t.Now, Zone: w.Zone, Actor: w.Actor, Aliases: t.aliases}
-	// b36e 统一提供阶段、资料版、逐项结论和同名结论。
-	state, err := v.ReadVerifyState(x.ctx)
-	if err != nil {
+	if err := x.fillRescheduleState(t, w, day); err != nil {
 		return err
 	}
-	terms, err := t.issuedTerms(w.Root.Doc)
+	w.Handle = t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")
+	w.Arrival = t.rescheduleArrivalPermit()
+	w.Original = w.Arrival
+	return x.rescheduleDependencies(t, w, day)
+}
+
+// fillRescheduleState 取锁内核验现况、原试用安排和当前新日的有效期重核。
+func (x *workSession) fillRescheduleState(t *approvalTicket, w *RescheduleWork, day string) error {
+	state, terms, err := x.rescheduleBase(t, w)
 	if err != nil {
 		return err
 	}
@@ -88,10 +93,28 @@ func (x *workSession) fillReschedule(t *approvalTicket, w *RescheduleWork, day s
 		employment = "FULL"
 	}
 	w.State, w.Employment, w.ProbationEnd, w.NoProbation = state, employment, terms.Arrangement.TrialUntil, terms.NoTrial
-	w.Handle = t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")
-	w.Arrival = t.rescheduleArrivalPermit()
-	w.Original = w.Arrival
-	return x.rescheduleDependencies(t, w, day)
+	// 提交与预览共用服务端查找，不接收页面传来的证据引用。
+	recheck, err := data.FindDateExpiry(x.ctx, x.Tx, data.DateExpiryLookup{Doc: w.Root.Doc, Revision: w.Root.Rev.ID, Day: day})
+	if err != nil {
+		return err
+	}
+	w.Recheck = recheck
+	return nil
+}
+
+// rescheduleBase 统一读取锁内核验现况和原批准条款。
+func (x *workSession) rescheduleBase(t *approvalTicket, w *RescheduleWork) (VerifyState, per.IssueTerms, error) {
+	v := &VerifyWork{t: t, Doc: w.Root.Doc, Now: t.Now, Zone: w.Zone, Actor: w.Actor, Aliases: t.aliases}
+	// b36e 统一提供阶段、资料版、逐项结论和同名结论。
+	state, err := v.ReadVerifyState(x.ctx)
+	if err != nil {
+		return VerifyState{}, per.IssueTerms{}, err
+	}
+	terms, err := t.issuedTerms(w.Root.Doc)
+	if err != nil {
+		return VerifyState{}, per.IssueTerms{}, err
+	}
+	return state, terms, nil
 }
 
 // rescheduleArrivalPermit 到岗确认人使用 arrival 动作和 submit 流程，不借用入职提交权。
