@@ -20,7 +20,12 @@ func TestPER0035Supplement(t *testing.T) {
 	for _, key := range []string{"phone", "identity.photo", "name", "bank.number", "salary", "payGroup", "position", "opinion", "balance"} {
 		c := sample12("selfFill", key, true)
 		c.stage("SUPPLEMENT")
-		ok := step.CanEdit(c.req, c.access, []policy.Grant{c.grant})
+		a := per.EntryRight{Request: c.req, Access: c.access, Grants: []policy.Grant{c.grant}}
+		if step.CanEdit(a) {
+			t.Fatal("无当前矩阵仍可填写")
+		}
+		a.Matrix = per.InitialFieldMatrix()
+		ok := step.CanEdit(a)
 		if ok != (key == "phone" || key == "identity.photo") {
 			t.Fatal("定项补交失效", key)
 		}

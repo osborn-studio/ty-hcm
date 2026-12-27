@@ -20,6 +20,9 @@ func CheckDocket(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, action st
 	if tx == nil || d == nil || d.TenantID <= 0 || d.SubjectKey == "" {
 		return flow.ErrInvalid
 	}
+	if err := checkProxy(ctx, tx, d, action); err != nil {
+		return err
+	}
 	rev, err := tx.HcmRevision.Query().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.ID(d.RevisionID), r.CaseID(d.CaseID)).ForShare().Only(ctx)
 	if err != nil {
 		return docketError(err)

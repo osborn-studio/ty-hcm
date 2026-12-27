@@ -34,7 +34,7 @@ type FillSubmission struct {
 
 // Valid 被退字段和在用字段不得交叉。每个补交字段都有单独原因。
 func (s FillStep) Valid() bool {
-	if s.Revision <= 0 || s.Version <= 0 || s.Epoch <= 0 || !independentPerson(s.Subject) || s.Mode != "SELF" && s.Mode != "PROXY" {
+	if s.Revision <= 0 || s.Version <= 0 || s.Epoch <= 0 || !independentPerson(s.Subject) || !slices.Contains([]string{"SELF", "PROXY"}, s.Mode) {
 		return false
 	}
 	if !validFields(s.Allowed, s.ReadOnly) || len(s.Allowed)+len(s.ReadOnly) == 0 {
@@ -43,6 +43,7 @@ func (s FillStep) Valid() bool {
 	if s.Stage != "SUPPLEMENT" {
 		return len(s.Requested) == 0 && (s.Stage == "FILL" || s.Mode == "PROXY" && (s.Stage == "VERIFY" || s.Stage == "RETURNED"))
 	}
+	// 补交要逐项说明，只有只读项时允许只确认。
 	if len(s.Requested) != len(s.Allowed) {
 		return false
 	}
@@ -68,8 +69,17 @@ func validFields(sets ...[]string) bool {
 	return true
 }
 
+// EntryRight 由当前主体、门店和步骤解析出同一份授权与完整的生效矩阵。
+type EntryRight struct {
+	Request policy.Request // 当前办理动作
+	Grants  []policy.Grant // 仍有效的实际授权
+	Access  FieldAccess    // 真实资料及读写范围
+	Matrix  FieldMatrix    // 当前适用资料版
+}
+
 // CanEdit 以真实资料掩码、当前步骤以及获权动作核实，不能用其他角色的权限拼接。
-func (s FillStep) CanEdit(req policy.Request, a FieldAccess, grants []policy.Grant) bool {
+func (s FillStep) CanEdit(right EntryRight) bool {
+	req, a := right.Request, right.Access
 	if !s.Valid() || req.State != s.Stage || a.Subject != s.Subject {
 		return false
 	}
@@ -77,7 +87,7 @@ func (s FillStep) CanEdit(req policy.Request, a FieldAccess, grants []policy.Gra
 		return false
 	}
 	a.Fillable = s.Allowed
-	return a.Allows(req, grants)
+	return a.AllowsVersion(req, right.Grants, right.Matrix)
 }
 
 // Accept 补交须逐项完成，在用资料只能确认。本人提交后必须由外层切换步骤和填写代。

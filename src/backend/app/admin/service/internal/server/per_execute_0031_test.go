@@ -21,12 +21,19 @@ import (
 func approved0031(t *testing.T) (*approvalEnv, object, *ent.HcmRevision) {
 	t.Helper()
 	a, draft, spec := entry0037(t, true)
+	return a, a.approve0031(t, draft, spec), a.db.Client.HcmRevision.Query().OnlyX(viewer.NewSystemViewerContext(t.Context()))
+}
+
+// approve0031 保留审批资格、原件核看和亲验前全部检查，代录与本人填写均经过同一路径。
+func (a *approvalEnv) approve0031(t *testing.T, draft, spec object) object {
+	t.Helper()
 	out := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	a.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 400)
 	completeView0015(t, a, "independent_checker")
 	ap := approvalConfirm(t, a.checker, approvalAction(out, "APPROVE"))
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	r := db.HcmRevision.Query().OnlyX(ctx)
+	// 真实执行按本次批准的到岗日和首个席位段校验依据。
 	spec["arrivalDate"], spec["segmentNo"] = r.BusinessDate.Format(time.DateOnly), db.HcmPerSeat.Query().FirstX(ctx).SegmentNo
 	spec["revisionId"] = fmt.Sprint(r.ID)
 	a.policy(t, "APPROVAL", "entry-"+spec["segmentNo"].(string), spec)
@@ -37,7 +44,7 @@ func approved0031(t *testing.T) (*approvalEnv, object, *ent.HcmRevision) {
 	if db.HcmPerStaffOwner.Query().ExistX(ctx) || db.HcmPerNumberHold.Query().OnlyX(ctx).State != "RESERVED" {
 		t.Fatal("未亲验即发号")
 	}
-	return a, ap, r
+	return ap
 }
 
 // TestPER0031Arrival 在同一批准和执行事务中取末号、登记本人、工作主号及永久号主。
