@@ -78,6 +78,16 @@ var relationGuardDDL string
 //go:embed per_paid_month.sql
 var monthGuardDDL string
 
+// recutGuardDDL 限核准的同工作多原单替代。
+//
+//go:embed per_recut_guard.sql
+var recutGuardDDL string
+
+// seatReviewDDL 重装原件核对必须使用最后生效的替代规则。
+//
+//go:embed per_seat_review.sql
+var seatReviewDDL string
+
 // referenceCheckDDL 在已有外键的恢复库也逐项核验原件，不删除或重建外键。
 //
 //go:embed per_reference_check.sql
@@ -129,6 +139,7 @@ func baseGuardSQL(first bool) string {
 func installGuardDDL(ctx context.Context, tx *sql.Tx, before string) error {
 	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
 	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL + "\n" + releaseGuardDDL + "\n" + relationGuardDDL + "\n" + monthGuardDDL
+	ddl += "\n" + recutGuardDDL + "\n" + seatReviewDDL
 	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)

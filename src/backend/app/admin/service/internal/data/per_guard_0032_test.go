@@ -75,6 +75,16 @@ var seatRelationDDL string
 //go:embed migrations/per_paid_month.sql
 var seatMonthDDL string
 
+// 限核准的同工作多原单替代。
+//
+//go:embed migrations/per_recut_guard.sql
+var seatRecutDDL string
+
+// 保护增量全部生效后复查旧件。
+//
+//go:embed migrations/per_seat_review.sql
+var seatReviewDDL string
+
 // 历史保留。
 //
 //go:embed migrations/per_seat_guard.sql
@@ -127,6 +137,8 @@ func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	run(seatReleaseDDL)
 	run(seatRelationDDL)
 	run(seatMonthDDL)
+	run(seatRecutDDL)
+	run(seatReviewDDL)
 	run("SET CONSTRAINTS ALL IMMEDIATE")
 }
 

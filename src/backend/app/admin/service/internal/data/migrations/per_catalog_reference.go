@@ -31,7 +31,10 @@ const perRelationFingerprint = "897ad320d60e31895bffb0d6d70cfe4d3e84ae51198b5a9e
 // perPaidMonthFingerprint 关系轴之后核对原月单发、日覆盖证明和补差交接。
 const perPaidMonthFingerprint = "80ff989ec34b749176fc5591a49f14f1d75dec72310e550f4883778b63dab137"
 
+// perMultiOriginFingerprint 月单发之后同一工作多原单重切及关联事实清单核验。
+const perMultiOriginFingerprint = "ff70e4f8c2d373da64e8e2e3f05af3d155631174ae78c0852e57542448d62260"
+
 // PERGuardFingerprint 返回签发保护阶段许可的登记目标，独立于任何待检数据库。
 func PERGuardFingerprint() string {
-	return perPaidMonthFingerprint
+	return perMultiOriginFingerprint
 }
