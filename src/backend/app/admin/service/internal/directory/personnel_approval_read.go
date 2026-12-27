@@ -96,6 +96,9 @@ func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*
 // decode 持久化载荷中的状态、身份和修订须与行列一致。
 func (t *approvalTicket) decode() bool {
 	r := t.row
+	if string(r.Payload) == "{}" && r.FormKey == "entry" {
+		return t.issuedDraft()
+	}
 	if json.Unmarshal(r.Payload, &t.body) != nil || t.body.Data == nil || r.SubjectKey == nil || *r.SubjectKey != t.body.Store || t.body.Segment == "" {
 		return false
 	}
