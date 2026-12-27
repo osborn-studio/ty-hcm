@@ -67,3 +67,27 @@ func TestPER0025SharedRecovery(t *testing.T) {
 	}
 	verifyEntryGuard(t, f.db)
 }
+
+// TestPER0025BlockedCard 核对人失权等待重派仍属在办，原申请失效后方可继续入职送审。
+func TestPER0025BlockedCard(t *testing.T) {
+	f, k := sharedEntry(t)
+	c, ctx := f.db.Client, f.ctx
+	docket := c.HcmPerDocket.Query().OnlyX(ctx)
+	c.HcmPerDocket.UpdateOne(docket).SetStage("VERIFY").ClearWriterRef().AddVersion(1).ExecX(ctx)
+	k.Profile.Missing = 0
+	review := c.HcmPerReview.Query().OnlyX(ctx)
+	for _, state := range []string{"PENDING", "BLOCKED", "INVALID"} {
+		if state != "PENDING" {
+			review = c.HcmPerReview.UpdateOne(review).SetState(state).AddGeneration(1).AddVersion(1).SaveX(ctx)
+		}
+		var plan perstore.EntryPlan
+		require.NoError(t, f.write(func(tx *ent.Tx) error {
+			var err error
+			plan, err = k.Reconcile(ctx, tx)
+			return err
+		}))
+		require.Equal(t, "VERIFY", plan.Stage)
+		require.Equal(t, state == "INVALID", plan.MaySubmit, state)
+	}
+	verifyEntryGuard(t, f.db)
+}

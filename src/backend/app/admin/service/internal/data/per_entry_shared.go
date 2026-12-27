@@ -86,7 +86,8 @@ func (k *EntryProfileCheck) card(ctx context.Context, tx *ent.Tx, keys []string)
 	if err != nil {
 		return err
 	}
-	pending, err := tx.HcmPerReview.Query().Where(review.TenantID(tenant), review.Kind("CARD"), review.RevisionIDIn(revs...), review.State("PENDING")).Exist(ctx)
+	// 核对人失权后在原申请上换代等待重派，整卡仍未办完。
+	pending, err := tx.HcmPerReview.Query().Where(review.TenantID(tenant), review.Kind("CARD"), review.RevisionIDIn(revs...), review.StateIn("PENDING", "BLOCKED")).Exist(ctx)
 	if err != nil {
 		return err
 	}
