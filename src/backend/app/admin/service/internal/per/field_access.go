@@ -144,6 +144,11 @@ var fieldLimits = map[string]fieldLimit{
 // Allows 只返回整笔判定。投影按项调用，复合原件或一次写入必须整体调用。
 // 请求提供可信的当前动作、阶段和节点，读取用 Fields 指定用途，写入只取掩码与实际内容。
 func (a FieldAccess) Allows(q policy.Request, grants []policy.Grant) bool {
+	return a.allows(q, grants, nil)
+}
+
+// allows 对同一份资料集合同时核职责、有效版和整份平台授权。未指定版本时只保留默认可见项。
+func (a FieldAccess) allows(q policy.Request, grants []policy.Grant, m FieldMatrix) bool {
 	step, known := fieldSteps[q.Action]
 	// 先确定业务资格，不允许借其它职责办理本人单据。
 	if !known || !step.applies(q, a.Subject) {
@@ -156,7 +161,7 @@ func (a FieldAccess) Allows(q policy.Request, grants []policy.Grant) bool {
 	}
 	// 覆盖请求、硬性必看项和混合内容的全部来源。
 	reads := a.reads(q, step, fields)
-	if len(reads) == 0 {
+	if !step.covers(m, q.Action, reads, fields) {
 		return false
 	}
 	// 复用既有人事目录固定菜单和条件。
@@ -203,7 +208,7 @@ func (a FieldAccess) reads(q policy.Request, step fieldStep, fields map[string]s
 func (a FieldAccess) permits(q policy.Request, step fieldStep, key, use string) bool {
 	limit := fieldLimits[key]
 	// 未知资料和不适用职责均没有默认权限。
-	if limit.viewers&step.duty == 0 || key == "verified" && !a.Verified || key == "entryResult" && q.State != "COMPLETED" {
+	if !step.duty.readable(key) || key == "verified" && !a.Verified || key == "entryResult" && q.State != "COMPLETED" {
 		return false
 	}
 	// 混合资料必须有逐项归属，当面核对不能没有依据。
@@ -258,7 +263,7 @@ func (a FieldAccess) withEvidence(step fieldStep, reads map[string]string) map[s
 	// 归属只接受已识别的基础资料，不能递归引用混合项。
 	for _, key := range a.Sources {
 		// 未知内容或越界内容使整份材料不可用。
-		if fieldLimits[key].viewers&step.duty == 0 || needsSource(key) || key == "verified" || key == "entryResult" {
+		if !step.duty.readable(key) || needsSource(key) || key == "verified" || key == "entryResult" {
 			return nil
 		}
 		reads[key] = fieldUse(key)
