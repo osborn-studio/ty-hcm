@@ -1,0 +1,96 @@
+// 提前结束持久化必须批量更新，数据库错误原样返回，不能伪装成业务冲突。
+package directory
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json/jsontext"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/enttest"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
+	_ "modernc.org/sqlite"
+)
+
+// endEnsure 数据库夹具失败立即终止。
+func endEnsure(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// endTestDB 暴露同一单连接，供用例安装真实更新失败的数据库触发器。
+func endTestDB(t *testing.T) (context.Context, *ent.Client, *sql.DB) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
+	endEnsure(t, err)
+	db.SetMaxOpenConns(1)
+	client := enttest.NewClient(t, enttest.WithOptions(ent.Driver(entsql.OpenDB(dialect.SQLite, db))))
+	t.Cleanup(func() { endEnsure(t, client.Close()) })
+	return viewer.NewSystemViewerContext(t.Context()), client, db
+}
+
+// endTestChange 构造只连接当前事务的最小提前结束上下文。
+func endTestChange(ctx context.Context, tx *ent.Tx, segment int64) *termChange {
+	ws := &workSession{ctx: ctx, Editor: roles.Editor{Tx: tx, AccountSnapshot: roles.AccountSnapshot{Now: time.Now()}}}
+	t := &approvalTicket{ticket: &ticket{workSession: ws, row: &ent.HcmRevision{ID: 1, TenantID: 1, BookID: 1}}}
+	t.body.Term = &perstore.TermProof{Axis: endPartAxis}
+	return &termChange{approvalTicket: t, q: perstore.Lookup{Tenant: 1, Book: 1}, segment: &ent.HcmPerSegment{ID: segment, Version: 1}}
+}
+
+// endTestError 断言错误是数据库原文而不是业务冲突。
+func endTestError(t *testing.T, err error, token string) {
+	t.Helper()
+	if err == nil || errors.Is(err, ErrConflict) || token != "" && !strings.Contains(err.Error(), token) {
+		t.Fatal("系统错误被伪装或丢失", err)
+	}
+}
+
+// TestPER0045EndPersistenceSystemError 三类持久化失败都保留原始数据库错误。
+func TestPER0045EndPersistenceSystemError(t *testing.T) {
+	ctx, client, db := endTestDB(t)
+	t.Run("segment", func(t *testing.T) {
+		tx, err := client.Tx(ctx)
+		endEnsure(t, err)
+		endEnsure(t, tx.Rollback())
+		v := endTestChange(ctx, tx, 1)
+		endTestError(t, v.closeEndSegment(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), &changeBatch{}), "")
+	})
+	t.Run("basis", func(t *testing.T) {
+		row := client.HcmPerBasis.Create().SetTenantID(1).SetValidFrom(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)).
+			SetOriginBookID(1).SetRevisionID(1).SetSegmentID(1).SetKind("ORG").SetSourceKey("basis").SetObjectKey("org").
+			SetSourceVersion(1).SetEvidence("proof").SetFacts(jsontext.Value("{}")).SetDigest("digest").SaveX(ctx)
+		_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_basis BEFORE UPDATE ON hcm_per_basis BEGIN SELECT RAISE(ABORT, 'basis-system-error'); END`)
+		endEnsure(t, err)
+		tx, err := client.Tx(ctx)
+		endEnsure(t, err)
+		defer tx.Rollback()
+		v := endTestChange(ctx, tx, row.SegmentID)
+		endTestError(t, v.closeEndBasis(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), &changeBatch{}), "basis-system-error")
+	})
+	t.Run("seat", func(t *testing.T) {
+		seat := client.HcmPerSeat.Create().SetTenantID(1).SetValidFrom(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)).
+			SetOriginBookID(1).SetRevisionID(1).SetVersion(1).SetSegmentNo("seg").SetQuotaKey("q").SetUnitKey("u").
+			SetOccupancyKey("occ").SetShareKey("share").SetAmount("1").SetState("USED").SetSegmentID(1).SetSliceNo(1).SaveX(ctx)
+		_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_seat BEFORE UPDATE ON hcm_per_seat BEGIN SELECT RAISE(ABORT, 'seat-system-error'); END`)
+		endEnsure(t, err)
+		tx, err := client.Tx(ctx)
+		endEnsure(t, err)
+		defer tx.Rollback()
+		v := endTestChange(ctx, tx, *seat.SegmentID)
+		v.end = &endFacts{plan: per.AdditionalEndPlan{Release: []per.SeatPart{{Quota: "q", Unit: 1,
+			Period: orgfacts.Period{From: "2026-12-01", Until: "2026-12-02"}}}}}
+		endTestError(t, v.releaseEndSeats(time.Time{}, &changeBatch{}), "seat-system-error")
+	})
+}
