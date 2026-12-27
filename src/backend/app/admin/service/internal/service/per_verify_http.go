@@ -9,6 +9,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -80,31 +81,88 @@ func proxyMasked(q *api.EntryProxySaveRequest, key string) bool {
 // ViewEntryMaterial 核验用查看原件，授准、传送和展示各留一条记录。
 func (s *Platform) ViewEntryMaterial(ctx context.Context, q *api.EntryMaterialViewRequest) (*api.EntryMaterialBody, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryMaterialBody, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) {
-			return nil, roles.ErrInvalid
+		// 页面只提交原单、原件和版本，导航定位由服务端重建。
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil {
+			return nil, err
 		}
-		return nil, errVerifyDependency
+		a, err := entryOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		route, err := a.Route(ctx, m.Case, m.Asset, m.Edition)
+		if err != nil {
+			return nil, err
+		}
+		// 核验查看复用受控三段记录与完整返回登记。
+		outer, err := receive((ViewService{Store: a.Repo()}).Receive(ctx, m.request(route)))
+		return outer, err
 	})
-}
-
-// materialViewInput 原件查看的三个编号都必须是规范十进制字符串。
-func materialViewInput(ids ...string) bool {
-	for _, raw := range ids {
-		if n, err := directory.ParseRecordID(raw); err != nil || n <= 0 {
-			return false
-		}
-	}
-	return true
 }
 
 // AckEntryMaterialView 客户端回传查阅键确认已完整展示。
 func (s *Platform) AckEntryMaterialView(ctx context.Context, q *api.EntryMaterialViewAck) (*api.Empty, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) || !viewKey(q.GetReadKey()) {
+		// 回执编号和查阅键必须同时为本次核验输入。
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil || !viewKey(q.GetReadKey()) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		a, err := entryOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		route, err := a.Route(ctx, m.Case, m.Asset, m.Edition)
+		if err != nil {
+			return nil, err
+		}
+		// 同一查阅键只登记一次展示，跨件和旧键由仓储拒绝。
+		if err = (ViewService{Store: a.Repo()}).Displayed(ctx, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()}); err != nil {
+			return nil, err
+		}
+		return &api.Empty{}, nil
 	})
+}
+
+// materialTarget 页面只能指定原单、原件和版本，其余定位均由服务端重建。
+type materialTarget struct {
+	Case    int64 // 原单
+	Asset   int64 // 单人原件
+	Edition int64 // 原件版
+}
+
+// parseMaterialTarget 三个编号都必须是规范十进制正编号。
+func parseMaterialTarget(caseID, asset, edition string) (materialTarget, error) {
+	out := materialTarget{}
+	for _, v := range []struct {
+		raw string // 页面原文
+		dst *int64 // 解析结果
+	}{{caseID, &out.Case}, {asset, &out.Asset}, {edition, &out.Edition}} {
+		n, err := directory.ParseRecordID(v.raw)
+		if err != nil || n <= 0 {
+			return materialTarget{}, roles.ErrInvalid
+		}
+		*v.dst = n
+	}
+	return out, nil
+}
+
+// request 组合本次定位，原件和版本必须与页面一致。
+func (m materialTarget) request(route per.ViewRoute) per.ViewRequest {
+	return per.ViewRequest{Route: route, Asset: m.Asset, Edition: m.Edition}
+}
+
+// receive 把内部交接正文转成返回体，媒体类型只取自已验真的扩展名。
+func receive(r ViewReceipt, err error) (*api.EntryMaterialBody, error) {
+	if err != nil {
+		return nil, err
+	}
+	media := materialMedia(r.Extension)
+	if media == "" || len(r.Content) == 0 {
+		clear(r.Content)
+		return nil, errView
+	}
+	return &api.EntryMaterialBody{Content: r.Content, MediaType: media, Extension: r.Extension, ReadKey: r.Key}, nil
 }
 
 // viewKey 查阅键是服务器签发的随机串，不接受空白或超长输入。
@@ -112,14 +170,9 @@ func viewKey(key string) bool {
 	return len(key) >= 16 && len(key) <= 128
 }
 
-// VerifyEntryItem 逐项通过或退回补交。
+// VerifyEntryItem 逐项通过或退回补交，凭据按本次实际查看记录或密封说明回查。
 func (s *Platform) VerifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRequest) (*api.EntryVerifyReceipt, error) {
-	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
-		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || q.GetItem() == "" || q.GetGeneration() <= 0 {
-			return nil, roles.ErrInvalid
-		}
-		return nil, errVerifyDependency
-	})
+	return s.verifyEntryItem(ctx, q)
 }
 
 // ResolveEntryDispute 异议核实无误时写明结果。
@@ -164,22 +217,47 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 	})
 }
 
-// ViewApprovalOriginal 审批人查看本修订必看原件。
+// ViewApprovalOriginal 审批人查看本修订必看原件，任务和池行由服务端确定。
 func (s *Platform) ViewApprovalOriginal(ctx context.Context, q *api.ApprovalOriginalViewRequest) (*api.EntryMaterialBody, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryMaterialBody, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) {
-			return nil, roles.ErrInvalid
+		// 页面只提交原单、原件和版本，任务与池行由服务端补齐。
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil {
+			return nil, err
 		}
-		return nil, errVerifyDependency
+		a, err := approvalOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		// 审批原件沿用同一套当前任务定位和三段记录。
+		route, err := a.ApprovalRoute(ctx, m.Case)
+		if err != nil {
+			return nil, err
+		}
+		return receive((ViewService{Store: a.Repo()}).Receive(ctx, m.request(route)))
 	})
 }
 
-// AckApprovalOriginal 审批人回传查阅键确认已完整展示。
+// AckApprovalOriginal 审批人回传查阅键确认已完整展示，仍以本次核看记录为准。
 func (s *Platform) AckApprovalOriginal(ctx context.Context, q *api.ApprovalOriginalViewAck) (*api.Empty, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) || !viewKey(q.GetReadKey()) {
+		// 回执必须带同一次审批原件的编号与查阅键。
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil || !viewKey(q.GetReadKey()) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		a, err := approvalOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		route, err := a.ApprovalRoute(ctx, m.Case)
+		if err != nil {
+			return nil, err
+		}
+		// 同一查阅键只回执一次，批准仍只认完整展示记录。
+		if err = (ViewService{Store: a.Repo()}).Displayed(ctx, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()}); err != nil {
+			return nil, err
+		}
+		return &api.Empty{}, nil
 	})
 }

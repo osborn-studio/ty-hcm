@@ -34,7 +34,7 @@ type VerifyCommand struct {
 
 // VerifyWork 只在一次受理的回调内有效。调用人不提供身份、归属、权限及原登记。
 type VerifyWork struct {
-	t       *approvalTicket        // 本次锁内重新读取的原单
+	t       *approvalTicket       // 本次锁内重新读取的原单
 	Doc     *ent.HcmPerDocket     // 当前办理稿
 	Fields  perstore.FieldVersion // 本次门店资料矩阵
 	Request flow.Request          // 已核身份和原单版本
@@ -139,12 +139,15 @@ func (t *approvalTicket) verifyWork(q VerifyCommand) (*VerifyWork, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := x.prior(q); err != nil {
+		return nil, err
+	}
 	d := x.Doc
-	// 旧页面不能并写：修订、办理版本和填写代必须与锁内一致。
-	if d.RevisionID != q.Target.Revision || d.Version != q.Target.Version || d.FillEpoch != q.Target.Epoch {
+	// 已命中的同一请求先回读原受理，不因该请求自身升级版本误判。
+	if !x.Prior && (d.RevisionID != q.Target.Revision || d.Version != q.Target.Version || d.FillEpoch != q.Target.Epoch) {
 		return nil, ErrConflict
 	}
-	return x, x.prior(q)
+	return x, nil
 }
 
 // verifyLoad 只确认当前账套、本店在职单上的获权经办并装入门店资料矩阵。
