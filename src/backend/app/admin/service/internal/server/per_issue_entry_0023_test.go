@@ -7,15 +7,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/data/ent/usercredential"
-	"go-wind-admin/app/admin/service/internal/roles"
-	"go-wind-admin/app/admin/service/internal/service"
 )
 
 const issuePath = "enterprise-personnel/drafts/issue"
@@ -49,11 +45,7 @@ func TestPER0023FormalIssue(t *testing.T) {
 // seedRegistration23 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。
 func seedRegistration23(t *testing.T, x *formal0037) string {
 	t.Helper()
-	key := "reg-" + rand.Text()
-	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
-		SetCompanyKey("co1").SetRegKey(key).SetSubjectKey(x.person.Subject).SetState("VERIFIED").SetVerifiedRef("verified").
-		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
-	return key
+	return x.seedRegistration0037(t, "reg-"+rand.Text(), x.person.Subject, "verified")
 }
 
 // checkIssued23 只允许待激活账号，不发密码、不建档、不提前进入审批。
@@ -170,36 +162,54 @@ func TestPER0034ExemptLabor(t *testing.T) {
 	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("OFFER")).CountX(x.ctx))
 }
 
-// TestPER0034IssuePort 端口在调用方事务内复用直接发单规划并只密封一次。
-func TestPER0034IssuePort(t *testing.T) {
+// TestPER0034IssueGuard 正式入口拒绝未确认、异常请求号、未知模式、错公司、缺上级及无权经办。
+func TestPER0034IssueGuard(t *testing.T) {
 	x := startFormal0037(t)
 	x.manager0037(t)
 	key := seedRegistration23(t, x)
-	port := service.NewIssuePort(x.maker, x.platform.Materials)
-	q := service.ManualEntry{RequestID: rand.Text(), Registration: key, Login: x.person.Login, Name: x.person.Name,
-		Confirmed: true, Mode: "SELF", Terms: x.terms0037()}
-	id := issueThroughPort34(t, x, port, q)
-	require.NotZero(t, id)
-	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id)).OnlyX(x.ctx)
-	require.Equal(t, "FILL", d.Stage)
-	require.Equal(t, id, *x.db.Client.HcmPerRegistration.Query().Where(hcmperregistration.RegKey(key)).OnlyX(x.ctx).CaseID)
+	dockets := x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
+	assertIssueGuards(t, x, key, dockets)
+	// 失败不留下原单、账号或命令，合法请求仍可办理。
+	x.reader.call(t, issuePath, issueBody34(x, key), 200)
 }
 
-// issueThroughPort34 在调用方持锁事务内走一次直接发单端口。
-func issueThroughPort34(t *testing.T, x *formal0037, port *service.IssuePortAdapter, q service.ManualEntry) int64 {
+// issueBody34 构造合法的首次发单请求，供异常变体逐项改写。
+func issueBody34(x *formal0037, key string) object {
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	q["terms"].(object)["supervisor"] = x.supervisor
+	return q
+}
+
+// issueGuardCase 一次异常发单请求的改写和预期状态码。
+type issueGuardCase struct {
+	edit func(object) // 本次改写的字段
+	want int          // 预期状态码
+}
+
+// issueGuardCases 未确认、异常请求号、未知模式、错公司及缺上级的异常组。
+func issueGuardCases() []issueGuardCase {
+	return []issueGuardCase{
+		{func(q object) { q["confirmed"] = false }, 400},
+		{func(q object) { q["requestId"] = "x " }, 400},
+		{func(q object) { q["requestId"] = strings.Repeat("1", 129) }, 400},
+		{func(q object) { q["mode"] = "UNKNOWN" }, 400},
+		{func(q object) { q["terms"].(object)["company"] = "co2" }, 409},
+		{func(q object) { delete(q["terms"].(object), "supervisor") }, 409},
+	}
+}
+
+// assertIssueGuards 逐项核验非法请求均被拒绝且不留下单据或命令。
+func assertIssueGuards(t *testing.T, x *formal0037, key string, dockets int) {
 	t.Helper()
-	var id int64
-	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
-		// 按实际经办账号与企业取锁后再进入发单端口。
-		a := x.maker.User
-		actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
-		if _, err := roles.LockPersonnel(x.ctx, tx, actor, roles.AccountOperation{Write: true, Username: q.Login}); err != nil {
-			return err
-		}
-		var err error
-		id, err = (service.IssueService{Port: port}).Issue(x.ctx, tx, q)
-		return err
-	})
-	require.NoError(t, result.Err)
-	return id
+	// 逐项发送异常请求，全部不得落库。
+	for _, tc := range issueGuardCases() {
+		q := issueBody34(x, key)
+		tc.edit(q)
+		x.reader.call(t, issuePath, q, tc.want)
+	}
+	// 越权账号不能借用他人入口发单。
+	x.checker.call(t, issuePath, issueBody34(x, key), 403)
+	// 任一拒绝后都不得留下原单或命令。
+	require.Equal(t, dockets, x.db.Client.HcmPerDocket.Query().CountX(x.ctx))
+	require.Zero(t, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
 }

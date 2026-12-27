@@ -87,32 +87,44 @@ func (s SelfAccess) PlanIssue(ctx context.Context, in *api.PersonnelIssueRequest
 	})
 }
 
-// IssueEntry 复用草稿授权、公共命令和原单事务，密封失败不得留下任何开户结果。
+// IssueEntry 复用同一发单写入口，草稿与直接发起只差锁前计划来源。
 func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueRequest, seal IssueSeal) (*api.PersonnelIssueReply, error) {
 	// 没有真实密封实现时不得开立任何账号。
-	if seal == nil {
+	if seal == nil || in == nil {
 		return nil, roles.ErrInvalid
 	}
-	// 无草稿走直接发起，二者共用同一发单仓储。
-	if in != nil && in.GetDraft() == nil {
-		return s.IssueDirect(ctx, in, seal)
-	}
-	// 有草稿先在只读事务复核已保存版本。
-	plan, err := s.PlanIssue(ctx, in)
+	plan, err := s.planEntry(ctx, in)
 	if err != nil || plan == nil {
 		return nil, err
 	}
-	// 命令请求号必须是本次点击号，不能沿用草稿保存号。
-	if plan, err = plan.withRequest(in.GetRequestId()); err != nil {
-		return nil, err
+	// 写事务统一经 RegisterEntry 重新核权、核版本并回查原命令。
+	command := EntryRegistrationCommand{Plan: plan, Issue: plan.Issue, IssueSeal: seal}
+	if in.GetDraft() == nil {
+		command.Direct = in
+	} else {
+		command.Source = plan.Source
 	}
-	// 写事务重新核权、核版本并回查原命令。
-	command := EntryRegistrationCommand{Source: plan.Source, Issue: plan.Issue, Seal: plan.seal(seal)}
 	id, err := s.RegisterEntry(ctx, command)
 	if err != nil {
 		return nil, err
 	}
 	return s.issueReply(ctx, id, plan)
+}
+
+// planEntry 只按请求是否带已保存稿选择同一套复核。
+func (s SelfAccess) planEntry(ctx context.Context, in *api.PersonnelIssueRequest) (*EntryIssuePlan, error) {
+	if in.GetDraft() == nil {
+		return s.PlanDirect(ctx, in)
+	}
+	if !validIssueInput(in) {
+		return nil, roles.ErrInvalid
+	}
+	plan, err := s.PlanIssue(ctx, in)
+	if err != nil || plan == nil {
+		return nil, err
+	}
+	// 命令请求号必须是本次点击号，不能沿用草稿保存号。
+	return plan.withRequest(in.GetRequestId())
 }
 
 // withRequest 发单命令必须使用本次点击的请求号，不能沿用草稿保存号。
@@ -135,9 +147,13 @@ func (p *EntryIssuePlan) seal(s IssueSeal) data.SealEntry {
 // issueReply 只回读本次原单的当前办理稿，不把内部字段返回给页面。
 func (s SelfAccess) issueReply(ctx context.Context, id int64, p *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
 	out, err := personnelWork(ctx, s, personnelReadOnly, func(w *workSession) (*api.PersonnelIssueReply, error) {
-		// 回读本次原单当前办理稿。
-		row, err := w.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(p.Issue.Registration.Tenant)),
-			docket.BookID(p.Issue.Registration.Book), docket.CaseID(id), docket.RevisionID(p.Issue.Revision)).Only(w.ctx)
+		// 回读本次原单当前办理稿；直接发起没有传入稿修订号。
+		q := w.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(p.Issue.Registration.Tenant)),
+			docket.BookID(p.Issue.Registration.Book), docket.CaseID(id))
+		if p.Issue.Revision > 0 {
+			q.Where(docket.RevisionID(p.Issue.Revision))
+		}
+		row, err := q.Only(w.ctx)
 		// 没有办理稿说明事务未留下可回执结果。
 		if err != nil {
 			return nil, err
