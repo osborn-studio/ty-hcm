@@ -63,6 +63,9 @@ func (t *approvalTicket) docket() (*ent.HcmPerDocket, error) {
 	if row.RevisionID != r.ID || row.CompanyKey != t.record.CompanyKey || fmt.Sprint(row.OrgID) != t.body.Store {
 		return nil, ErrConflict
 	}
+	if _, err := t.docketCompanies(row); err != nil {
+		return nil, err
+	}
 	return row, nil
 }
 

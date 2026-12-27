@@ -19,7 +19,7 @@ func TestPERExitFutureLoan(t *testing.T) {
 		a.transferGrant(t, a.userID, "secondment", store)
 		a.transferGrant(t, a.account, "secondment_approve", store)
 	}
-	a.call(t, loanPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
+	a.call(t, loanPath+"publish", a.crossRule15(t, "secondment", "b"), 200)
 	a.loanApply(t, a.loanSpec(t))
 	// 离职截止早于已批准支援，要求先处理冲突。
 	a.day = a.day.AddDate(0, 0, -1)

@@ -13,20 +13,10 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// crossItems0015 接收与终审各有独立动作和资料许可。
-func crossItems0015(items []object) []object {
-	items = transferItems(items)
-	stores := items[0]["objects"].([]object)
-	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "assignment": []string{"read"}}
-	profile := object{"fields": fields, "states": []string{"PENDING"}, "flow": "confirm", "node": "receive"}
-	return append(items, object{"id": "per.transfer_receive", "resource": "personnel", "action": "transfer_receive",
-		"name": "调动接收", "objects": stores, "profile": profile})
-}
-
 // crossSetup0015 通过正式发布入口建立同一合格人的接收和终审两步。
 func crossSetup0015(t *testing.T) *transferEnv {
 	t.Helper()
-	x := approvalAt(t, crossItems0015, "4001")
+	x := approvalAt(t, transferItems, "4001")
 	db, ctx := x.db.Client, viewer.NewSystemViewerContext(t.Context())
 	id := db.User.Query().Where(user.Username(x.reader.login["username"].(string))).OnlyIDX(ctx)
 	now := time.Now().UTC()

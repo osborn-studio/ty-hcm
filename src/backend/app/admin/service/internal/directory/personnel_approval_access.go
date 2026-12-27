@@ -15,17 +15,36 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 		return false
 	}
 	// 冻结规则产生的实办人与委托人都通过本方法验权，历史经办双向回避。
-	if t.owners != nil && (action == "approve" || action == "return") && t.owners.excluded(m.Person, t.aliases) {
+	if t.owners != nil && (action == "approve" || action == "return" || action == "receive" || action == "review") && t.owners.excluded(m.Person, t.aliases) {
 		return false
 	}
 	q := t.approvalRequest(m, action, node, state)
+	// 接收只核本单目标店，原店动作权不得代替。退回接收单还须有独立退回许可。
+	if node == "receive" && (action == "receive" || action == "return") {
+		return t.crossStore() && t.targetPermit(m, q)
+	}
 	if !t.storePermit(m, q, t.body.Store) {
 		return false
 	}
-	// 调动必须独立核对接收店。
+	return t.assignmentPermit(m, q)
+}
+
+// assignmentPermit 同店共用一份许可，跨店调动必须独立核对接收店。
+func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Request) bool {
 	if t.body.Term == nil || t.body.Term.Target == nil {
 		return true
 	}
+	if t.body.Term.OtherSide() == nil {
+		return t.body.Term.Target.Object == t.body.Object && t.body.Term.Store == t.body.Store
+	}
+	if !t.crossStore() {
+		return t.companyMovePermit(m, q)
+	}
+	return t.targetPermit(m, q)
+}
+
+// targetPermit 接收店对象、门店编号以及本次授权必须同时一致。
+func (t *approvalTicket) targetPermit(m *scopeproof.Colleague, q policy.Request) bool {
 	d := t.body.Term.Target
 	q.Objects = []string{d.Object}
 	return t.entryStore(d.Object) == d.Store && t.storePermit(m, q, d.Store)

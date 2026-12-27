@@ -92,10 +92,20 @@ func (t *approvalTicket) preparePool() error {
 		base.SubmitterKey = base.OwnerKey
 	}
 	// 按稳定顺序构造服务器预览凭据。
-	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, t.fixed.rule.Nodes, t.sourceKind(), t.crossStore())
+	nodes := t.fixed.rule.Nodes
+	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, nodes, t.sourceKind(), len(nodes) == 2)
+	if t.crossStore() {
+		p.plan.ReceiptStore(t.body.Term.Target.Object)
+	}
 	if err := t.currentPool(); err != nil {
 		return err
 	}
+	return t.poolRoutes(base)
+}
+
+// poolRoutes 只遍历本修订冻结的节点，不再重新选择规则。
+func (t *approvalTicket) poolRoutes(base flow.Resolution) error {
+	p := t.pool
 	for i, n := range t.fixed.rule.Nodes {
 		base.NodeCode = n.Code
 		route, err := t.poolRoute(base, n)
@@ -110,11 +120,8 @@ func (t *approvalTicket) preparePool() error {
 
 // poolRoute 保留同一节点的全部候选，组织单人流程仍自行解析唯一人。
 func (t *approvalTicket) poolRoute(base flow.Resolution, n flow.Node) (flow.Resolution, error) {
-	in := flowroute.Input{Base: base, Node: n, Delegations: t.delegates}
+	in := t.nodeRoute(base, n)
 	// 按有效成员和角色解析规则。
-	if n.Mode == "MANAGER" {
-		in.Managers = t.approvalManagers()
-	}
 	for _, m := range t.team.Members {
 		in.Members = append(in.Members, flowroute.Member{Actor: workActor(m), RoleIDs: m.Roles, Allowed: t.permit(m, n.Action, n.Code, "PENDING")})
 	}
@@ -169,12 +176,16 @@ func poolSourceKey(r scopeproof.Row) string {
 // poolGrants 限本成员、当前账套和确切对象上完整覆盖本步的来源。
 func (t *approvalTicket) poolGrants(m *scopeproof.Colleague, n flow.Node) []scopeproof.Row {
 	q := t.approvalRequest(m, n.Action, n.Code, "PENDING")
+	store := t.body.Store
+	if n.Action == "receive" && t.crossStore() {
+		q.Objects, store = []string{t.body.Term.Target.Object}, t.body.Term.Target.Store
+	}
 	items := personnelItems(t.team.Catalog)
 	var grants []scopeproof.Row
 	// 先逐条核对身份范围和目录叶子，再复验授权用途。
 	for _, row := range m.Rows {
 		it, ok := items[row.ItemID]
-		if !ok || it.Action != q.Action || row.ObjectID != q.Objects[0] || row.Key != t.body.Store || row.Group != "" || !matchesRosterLeaf(it, row) {
+		if !ok || it.Action != q.Action || row.ObjectID != q.Objects[0] || row.Key != store || row.Group != "" || !matchesRosterLeaf(it, row) {
 			continue
 		}
 		p, err := scopecatalog.NormalizeProfile(it.Profile)

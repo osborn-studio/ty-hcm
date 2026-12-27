@@ -3,6 +3,7 @@ package directory
 
 import (
 	"encoding/json"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
@@ -22,17 +23,18 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
-	*ticket                        // 平台原单、修订、任务、指令
-	body        approvalPayload    // 人事申请
-	rulesPER    []*workRule        // 人事规则版本
-	fixed       *workRule          // 当前应使用版本
-	aliases     map[string]string  // 同企业已核准的人员合并
-	day         time.Time          // 实际到岗业务日
-	seat        perstore.SeatProof // 受控预占依据
-	proof       string             // 服务器生成的预览摘要
-	pool        *personnelTaskPool // 有当版登记的多人任务及当前来源。
-	docketBasis *docketSnapshot    // 送审时锁内重读，预览和入库必须一致。
-	owners      *caseOwners        // 同根历代经办及现时办理身份。
+	*ticket                             // 平台原单、修订、任务、指令
+	body        approvalPayload         // 人事申请
+	rulesPER    []*workRule             // 人事规则版本
+	fixed       *workRule               // 当前应使用版本
+	aliases     map[string]string       // 同企业已核准的人员合并
+	day         time.Time               // 实际到岗业务日
+	seat        perstore.SeatProof      // 受控预占依据
+	proof       string                  // 服务器生成的预览摘要
+	pool        *personnelTaskPool      // 有当版登记的多人任务及当前来源。
+	docketBasis *docketSnapshot         // 送审时锁内重读，预览和入库必须一致。
+	owners      *caseOwners             // 同根历代经办及现时办理身份。
+	receiving   *api.PersonnelDraftData // 接收确认的限定回执，原号回查也不能展示整份异动。
 }
 
 // approvalTickets 仅读当前修订，工作台和具体办理复用同一选账限定。
@@ -210,10 +212,55 @@ func (t *approvalTicket) matchesFrozen() bool {
 		Basis        flow.Basis   // 受理依据
 	}
 	// 仅使用提交事务保存的原始受理资料。
-	if json.Unmarshal(t.row.Snapshot, &snap) != nil {
+	if json.Unmarshal(t.row.Snapshot, &snap) != nil || !t.frozenNodes(len(snap.Rule.Nodes)) || !t.frozenWindow(snap.Rule.End) {
 		return false
 	}
 	// 快照的时间由数据库和 JSON 分别读入，按统一序列化值复核。
 	matchesActors := snap.Owner == t.Value.Owner && snap.Submitter == t.Value.Submitter
 	return snap.SourceSystem != "" && snap.SourceSystem == t.body.SourceSystem && matchesActors && orgDigest(snap.Basis, snap.Rule, snap.Entry) == orgDigest(t.Value.Frozen, t.fixed.rule, t.body.entryPayload)
+}
+
+// frozenWindow 仅认可原开放版被签发的相邻后继收口，不允许借此改变已冻结节点或原有限窗口。
+func (t *approvalTicket) frozenWindow(end time.Time) bool {
+	r := *t.fixed
+	if end.Equal(r.rule.End) {
+		return true
+	}
+	if r.row.Version <= 1 || !end.Equal(time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)) || !r.rule.End.Before(end) {
+		return false
+	}
+	// 同一规则、法人、表单和范围，且后继版本恰在已核准的收口日生效。
+	for _, next := range t.rulesPER {
+		if next.row.RuleKey == r.row.RuleKey && next.row.RevisionNo > r.row.RevisionNo && next.rule.Start.Equal(r.rule.End) &&
+			next.rule.FormKey == r.rule.FormKey && next.rule.CompanyKey == r.rule.CompanyKey && next.rule.Scope[0] == r.rule.Scope[0] {
+			r.rule.End = end
+			t.fixed = &r
+			return true
+		}
+	}
+	return false
+}
+
+// useNodes 本单只替换独立规则副本，绝不改写其他单据共享的发布版本。
+func (t *approvalTicket) useNodes(nodes []flow.Node) {
+	r := *t.fixed
+	r.rule.Nodes = nodes
+	t.fixed = &r
+}
+
+// frozenNodes 仅按受理步数取原发布版本。旧版两步原样验摘要，重查不按现在的门店重选。
+func (t *approvalTicket) frozenNodes(count int) bool {
+	if count < 1 || count != int(t.Value.Frozen.Steps) {
+		return false
+	}
+	if count == len(t.fixed.rule.Nodes) {
+		return true
+	}
+	// 只有包含接收和终审的两步规则允许实际只走最后的终审。
+	nodes, err := flow.PersonnelNodes(t.row.FormKey, t.fixed.rule.Nodes, false)
+	if err != nil || count != len(nodes) {
+		return false
+	}
+	t.useNodes(nodes)
+	return true
 }

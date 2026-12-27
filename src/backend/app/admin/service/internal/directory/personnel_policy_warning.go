@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
 // PolicyWarning 只标识固定提醒类别，步骤号从一开始。整单人数不足不附带步骤。
@@ -39,7 +40,7 @@ func (x *workSession) policyQualification(out *PolicyReceipt) func(perstore.Poli
 func (t *approvalTicket) policyHandlers() (map[string]bool, bool) {
 	handlers := map[string]bool{}
 	for _, m := range t.team.Members {
-		if !t.permit(m, "entry", "submit", "DRAFT") {
+		if !t.canStartPolicy(m) {
 			continue
 		}
 		key := perstore.PolicyPerson(m.Person, t.aliases)
@@ -49,6 +50,20 @@ func (t *approvalTicket) policyHandlers() (map[string]bool, bool) {
 		handlers[key] = true
 	}
 	return handlers, true
+}
+
+// canStartPolicy 普通属性共用一份规则，三种提交动作任一具备即可算作该表单的经办人。
+func (t approvalTicket) canStartPolicy(m *scopeproof.Colleague) bool {
+	if t.body.form() != "term" {
+		return t.permit(m, "entry", "submit", "DRAFT")
+	}
+	for _, axis := range []string{"STATUS", "GRADE", "PAY_BASIS"} {
+		t.body.Term = &perstore.TermProof{Axis: axis}
+		if t.permit(m, "entry", "submit", "DRAFT") {
+			return true
+		}
+	}
+	return false
 }
 
 // staffingWarnings 至少一位经办人与每步的审批人可以相互独立。接收人有权时也可审批。

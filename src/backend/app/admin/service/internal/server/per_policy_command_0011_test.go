@@ -20,7 +20,11 @@ import (
 // policyCatalog11 分别登记准备和核对。沿用已核准的真实组织目录及独立动作授权。
 func policyCatalog11(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
-	items = approvalItems(items)
+	return policyActions11(approvalItems(items))
+}
+
+// policyActions11 在各表单自己的经办和审批范围上附加独立配置资格。
+func policyActions11(items []object) []object {
 	for _, act := range []string{per.ConfigLoad, per.ConfigConfirm} {
 		p := object{"states": []string{"STATELESS"}, "fields": object{"config": []string{"write"}}}
 		if act == per.ConfigConfirm {

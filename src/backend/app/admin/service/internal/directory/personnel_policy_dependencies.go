@@ -52,6 +52,10 @@ func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) ([]PolicyWarning, bo
 	t.body.Object, t.body.Store = q.Object, store
 	day := q.From.Format(time.DateOnly)
 	t.body.Data = &api.PersonnelDraftData{ArrivalDate: &day}
+	// 按正式异动表单构造申请，不能借用入职审批人的权限。
+	if axis := map[string]string{"transfer": "TRANSFER", "secondment": "SECONDMENT", "exit": "EXIT", "resolution": "RESOLUTION", "term": "STATUS"}[q.Form]; axis != "" {
+		t.body.Term = &perstore.TermProof{Axis: axis}
+	}
 	return t.configSteps(q)
 }
 
@@ -76,11 +80,7 @@ func (t *approvalTicket) configSteps(q perstore.PolicyRoute) ([]PolicyWarning, b
 func (t *approvalTicket) stepHolders(step flow.Node, managers []string) map[string]bool {
 	seen := map[string]bool{}
 	for _, m := range t.team.Members {
-		if !assignedConfig(step, m, managers) {
-			continue
-		}
-		q := t.approvalRequest(m, step.Action, step.Code, "PENDING")
-		if !policy.QualifiesStep(q, t.storeGrants(m, q, t.body.Store)) {
+		if !t.qualifiedHolder(step, m, managers) {
 			continue
 		}
 		// 当前账号沿核准归并链计数。
@@ -91,6 +91,28 @@ func (t *approvalTicket) stepHolders(step flow.Node, managers []string) map[stri
 		seen[key] = true
 	}
 	return seen
+}
+
+// qualifiedHolder 核准时尚无目标店，至少要有一间不同门店的完整接收授权。办理时再严格匹配本单目标店。
+func (t *approvalTicket) qualifiedHolder(n flow.Node, m *scopeproof.Colleague, managers []string) bool {
+	q := t.approvalRequest(m, n.Action, n.Code, "PENDING")
+	if n.Action != "receive" {
+		return assignedConfig(n, m, managers) && policy.QualifiesStep(q, t.storeGrants(m, q, t.body.Store))
+	}
+	for _, row := range m.Rows {
+		if row.Kind != "STORE" || row.Key == "" || row.Key == t.body.Store || t.entryStore(row.ObjectID) != row.Key {
+			continue
+		}
+		// 接收店负责人不能由原店负责人替代。
+		if n.Mode == "MANAGER" {
+			managers = t.storeManagers(row.Key)
+		}
+		q.Objects = []string{row.ObjectID}
+		if assignedConfig(n, m, managers) && policy.QualifiesStep(q, t.storeGrants(m, q, row.Key)) {
+			return true
+		}
+	}
+	return false
 }
 
 // assignedConfig 指定人、角色及当前组织负责人只能按各自实际依据入选。
