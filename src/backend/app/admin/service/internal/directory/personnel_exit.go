@@ -31,7 +31,7 @@ func (v *termChange) reviewExit() error {
 	}
 	x := &transferChange{termChange: v}
 	v.leaving = x
-	if err := x.dependencies(); err != nil {
+	if err := v.reviewExitSegments(); err != nil {
 		return err
 	}
 	// 未生效预约先处理，已生效的目标属性再核实。

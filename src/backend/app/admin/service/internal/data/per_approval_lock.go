@@ -17,6 +17,7 @@ import (
 
 // PERApprovalScope 只接受当次选账下的原单。关联账套仅用于查键与并发保护，不授予读取权。
 type PERApprovalScope struct {
+	moveJob     string        // 直接办理只用真实雇佣号查键，不虚构外部核准来源。
 	Tenant      int64         // 已登录企业。
 	Book        int64         // 当前获准账套。
 	Case        int64         // 操作原单。
@@ -37,7 +38,7 @@ type PERApprovalScope struct {
 
 // Related 按当前修订、接手记录和委托定位账号，返回顺序仅按关联键，不依赖 SQL 默认顺序。
 func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
-	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source, Takeover: s.Takeover}
+	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source, Takeover: s.Takeover, moveJob: s.moveJob}
 	// 接手候选须先锁其成员所指的真实账号。
 	if s.Takeover != 0 {
 		s.members = append(s.members, s.Takeover)
@@ -53,10 +54,16 @@ func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, e
 
 // discover 原单形成前只查受控来源，形成后按修订、待办与真实委托取得关联。
 func (s *PERApprovalScope) discover(ctx context.Context, tx *ent.Tx) error {
+	// 新单尚未生成，按工作号定位涉及的人员、绑定及访问账号。
+	if s.moveJob != "" {
+		s.jobs = []string{s.moveJob}
+		return nil
+	}
 	if s.Case == 0 {
 		return s.discoverTermSource(ctx, tx)
 	}
 	s.cases = []int64{s.Case}
+	// 从登记反查正式工作与责任人，已建单后不再采用入参工作号。
 	if err := s.dockets(ctx, tx); err != nil {
 		return err
 	}

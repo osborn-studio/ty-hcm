@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"strings"
+	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -36,7 +37,7 @@ func (w Workflow) exitReplacementAction(ctx context.Context, id int64, q *api.Pe
 	return out, err
 }
 
-// replacementPermit 独立动作在原门店、原工作日期和执行节点验权，不能继承离职或终止权限。
+// replacementPermit 独立动作在原门店、实际生效日期和执行节点验权，不能继承离职或终止权限。
 func (t *entryExecution) replacementPermit(actor flow.Actor, action string) bool {
 	m := t.team.Members[actor.MemberID]
 	if t.owners == nil || t.owners.docket.Kind != "EXIT" || t.business() != "EXIT" || m == nil || workActor(m) != actor {
@@ -45,12 +46,19 @@ func (t *entryExecution) replacementPermit(actor flow.Actor, action string) bool
 	q := t.approvalRequest(m, "execute", "execute", t.registeredState(action))
 	q.Action = strings.ToLower(action)
 	q.Actor, q.Maker = t.partyRoot(m.Person), t.partyRoot(t.owners.docket.SubjectKey)
-	return t.storePermit(m, q, t.body.Store)
+	if !t.storePermit(m, q, t.body.Store) || !t.exitSidePermit(m, q) {
+		return false
+	}
+	// 审核其他参与者资格时不得覆盖实际查阅人的字段权限。
+	if m == t.me {
+		t.projectExitReason(q)
+	}
+	return true
 }
 
 // replacementCommand 重试先复验本次动作的身份和门店，再回读原命令。
 func (t *entryExecution) replacementCommand(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if !t.replacementPermit(workActor(t.me), q.Action) {
+	if t.owners == nil || t.owners.docket.Kind != "EXIT" || t.business() != "EXIT" {
 		return nil, ErrForbidden
 	}
 	req, err := t.approvalCommand(q)
@@ -80,13 +88,16 @@ func (t *entryExecution) replayReplacement(req flow.Request) (*api.PersonnelAppr
 		return nil, err
 	}
 	if req.ActionCode == "PER_EXIT_REPLACE" {
-		return t.repeatReplacement(old.ResultRef)
+		return t.repeatReplacement(old)
 	}
-	return t.receipt(), nil
+	return t.repeatVerification(old)
 }
 
 // exitVerification 只接受当前安排、原冻结内容、原指令代次和正式失权依据完全相同的核实。
 type exitVerification struct {
+	Last       string `json:"last"`       // 核实当时的实际最后工作日。
+	State      string `json:"state"`      // 本次核实看到的原执行状态。
+	Issue      string `json:"issue"`      // 原执行公开的受阻码。
 	Revision   int64  `json:"revision"`   // 现行修订。
 	Execution  int64  `json:"execution"`  // 原执行号。
 	Version    int64  `json:"version"`    // 执行版本。
@@ -109,7 +120,7 @@ type replacementCheck struct {
 }
 
 // replacementBasis 先取原工作锁，后续批准只允许排除当前正在审批的这份申请。
-func (t *entryExecution) replacementBasis(except int64) (*replacementCheck, error) {
+func (t *entryExecution) replacementBasis(except int64, action string) (*replacementCheck, error) {
 	if t.owners == nil || t.body.Term == nil || t.body.Term.Axis != "EXIT" || !t.openClaim() {
 		return nil, ErrConflict
 	}
@@ -120,6 +131,16 @@ func (t *entryExecution) replacementBasis(except int64) (*replacementCheck, erro
 	}
 	if cut == nil || cut.State != "PENDING" || busy != (per.ExitInterlock{}) || cut.SubmitBindingID != t.Value.Owner.BindingID {
 		return nil, ErrConflict
+	}
+	return t.lockReplacement(cut, except, action)
+}
+
+// lockReplacement 终审由本次证据还原核实人与送审人的资格，本人签署时先核当日动作。
+func (t *entryExecution) lockReplacement(cut *ent.HcmPerExitCurrent, except int64, action string) (*replacementCheck, error) {
+	d := t.owners.docket
+	t.useExitDate(cut)
+	if except == 0 && !t.replacementPermit(workActor(t.me), action) {
+		return nil, ErrForbidden
 	}
 	// 审批事务已由 runPERAction 取得统一锁，只复用 LockExit 的锁后核对。
 	page := perstore.ExitPage{ID: cut.ID, Version: cut.Version, Epoch: cut.CutoffEpoch, State: cut.State}
@@ -142,11 +163,11 @@ func (v *replacementCheck) readLoss() error {
 		return err
 	}
 	// 必须由原成员、账号和绑定历史共同证明永久失权。
-	cause, err := v.handlerCause(a, b)
-	if err != nil {
+	if _, err = v.handlerCause(a, b); err != nil {
 		return err
 	}
-	v.bindingEnd = v.bindingEndProof(cause, b)
+	// 同一原段的正式结束与成员停用、雇佣结束各自独立。
+	v.bindingEnd = v.endedBinding(b)
 	if v.bindingEnd == "" {
 		return ErrConflict
 	}
@@ -155,6 +176,9 @@ func (v *replacementCheck) readLoss() error {
 
 // readOriginal 每次重读封止凭据、采用事实和待决事项，不能用零尝试推定未办。
 func (v *replacementCheck) readOriginal() error {
+	if _, err := v.exitCutProof(v.cut); err != nil {
+		return err
+	}
 	if err := v.readRegistered(); err != nil {
 		return err
 	}
@@ -167,9 +191,9 @@ func (v *replacementCheck) readOriginal() error {
 	}
 	// 最终核实摘要只从服务器读取。
 	i, c := v.registered.Instruction, v.cut
-	v.verified = exitVerification{Revision: c.RevisionID, Execution: v.execution.ID, Version: v.current.Version, Generation: i.Generation,
+	v.verified = exitVerification{Last: c.LastDay.Format(time.DateOnly), State: v.execution.State, Issue: valueOf(v.execution.IssueCode), Revision: c.RevisionID, Execution: v.execution.ID, Version: v.current.Version, Generation: i.Generation,
 		Epoch: c.CutoffEpoch, Cut: c.ID, Binding: c.SubmitBindingID, Loss: v.bindingEnd,
-		Basis: orgDigest(c.EmploymentID, c.LastDay, v.Value.Frozen, i.BasisDigest, i.CurrentBlockID, v.closing.Last, v.current.Identity)}
+		Basis: orgDigest(c.EmploymentID, c.ApprovalID, c.LastDay, v.Value.Frozen, i.BasisDigest, i.CurrentBlockID, v.closing.Last, v.current.Identity)}
 	return nil
 }
 
@@ -182,7 +206,7 @@ func (v *replacementCheck) originalProof() flow.ExitExecutionProof {
 
 // verifyReplacement 只记录独立核实，不能在此步切换原安排或占用在办。
 func (t *entryExecution) verifyReplacement(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	v, err := t.replacementBasis(0)
+	v, err := t.replacementBasis(0, q.Action)
 	if err != nil {
 		return nil, err
 	}
@@ -193,12 +217,12 @@ func (t *entryExecution) verifyReplacement(q *api.PersonnelApprovalAction, req f
 	// 预览签名绑定当前原提交人及其真实失权版本。
 	t.proof = orgDigest(t.Guard, q.Action, m, v.verified)
 	if !write {
-		return t.previewReceipt(), nil
+		return v.replacementReceipt(t.previewReceipt()), nil
 	}
 	if q.Proof != t.proof {
 		return nil, ErrConflict
 	}
-	return t.receipt(), v.recordVerification(req)
+	return v.replacementReceipt(t.receipt()), v.recordVerification(req)
 }
 
 // recordVerification 证据、核实参与人及命令事件同事务提交，不改原单版本。

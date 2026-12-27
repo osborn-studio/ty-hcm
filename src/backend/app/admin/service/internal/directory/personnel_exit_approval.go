@@ -21,7 +21,7 @@ func (t *approvalTicket) recheckReplacement() error {
 	if err != nil {
 		return err
 	}
-	v, err := original.replacementBasis(t.row.ID)
+	v, err := original.replacementBasis(t.row.ID, "APPROVE")
 	if err != nil {
 		return err
 	}
@@ -58,9 +58,8 @@ func (v *replacementCheck) sameExit(t *approvalTicket, link *replacementLink) bo
 	if json.Unmarshal(b.Form, &copy) != nil || copy != *link || *t.body.Replacement != copy || b.BasisDigest != orgDigest(link) {
 		return false
 	}
-	p := v.body.entryPayload
-	p.Owner, p.Replacement = t.Value.Submitter.PersonKey, link
-	return orgDigest(p) == orgDigest(t.body.entryPayload) && b.RootCaseID == a.RootCaseID && valueOf(b.ParentRevisionID) == a.RevisionID &&
+	p, err := v.replacementPayload(t.Value.Submitter.PersonKey, link)
+	return err == nil && orgDigest(p) == orgDigest(t.body.entryPayload) && b.RootCaseID == a.RootCaseID && valueOf(b.ParentRevisionID) == a.RevisionID &&
 		a.SubjectKey == b.SubjectKey && a.OrgID == b.OrgID && valueOf(a.PersonID) == valueOf(b.PersonID) && valueOf(a.EmploymentID) == valueOf(b.EmploymentID)
 }
 

@@ -38,7 +38,12 @@ func addReplacementReturn0054(items []object) []object {
 // original0054 在提交前登记真实原单和工作主体，使用既有审批池约束。
 func original0054(t *testing.T) *closing0017 {
 	t.Helper()
-	a := setupTermCatalog(t, replacementCatalog0054)
+	return approvedOriginal0054(t, setupTermCatalog(t, replacementCatalog0054))
+}
+
+// approvedOriginal0054 保留实际来源和关联工作，允许在批准前准备员工的直授。
+func approvedOriginal0054(t *testing.T, a *termEnv) *closing0017 {
+	t.Helper()
 	originalUse0033(t, a)
 	officer := a.approvalAgent(t, "exit_execute", "exit_terminate")
 	reasonVault0016(t, officer)
@@ -61,7 +66,12 @@ func original0054(t *testing.T) *closing0017 {
 // replacementEnv0054 甲提交离职，乙批准并另有独立核实资格，丙只有独立申请资格。
 func replacementEnv0054(t *testing.T) *closing0017 {
 	t.Helper()
-	a := original0054(t)
+	return prepareReplacement0054(t, original0054(t))
+}
+
+// prepareReplacement0054 核实和退撤的授权均在原件生效后独立取得。
+func prepareReplacement0054(t *testing.T, a *closing0017) *closing0017 {
+	t.Helper()
 	perDirect(t, a.fixture, a.account, "verify_exit_replacement")
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	agent := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.exit_execute")).OnlyX(ctx)
@@ -96,7 +106,12 @@ func TestPER0054VerifyHTTP(t *testing.T) {
 // verified0054 原绑定正式结束后独立核实，待替代 HR 同时具备离职权。
 func verified0054(t *testing.T) *closing0017 {
 	t.Helper()
-	a := replacementEnv0054(t)
+	return verifyOriginal0054(t, replacementEnv0054(t))
+}
+
+// verifyOriginal0054 由非原经办和非申请人在真实原件上核实。
+func verifyOriginal0054(t *testing.T, a *closing0017) *closing0017 {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	agent := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.exit_execute")).OnlyX(ctx)
 	perDirect(t, a.fixture, agent.UserID, "exit")

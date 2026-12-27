@@ -878,6 +878,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/exits/issue:
+        post:
+            tags:
+                - PersonnelExit
+            operationId: PersonnelExit_IssuePersonnelExit
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelExitIssue'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/exits/publish:
         post:
             tags:
@@ -3852,6 +3876,18 @@ components:
             type: object
             properties: {}
             description: 无参数的登录态请求与空响应。
+        ExitHandover:
+            type: object
+            properties:
+                title:
+                    type: string
+                owner:
+                    type: string
+                completed:
+                    type: boolean
+                note:
+                    type: string
+            description: 仅接收本次填写的交接信息，不能替系统核实结清或停权。
         FieldChange:
             type: object
             properties:
@@ -4660,6 +4696,28 @@ components:
                 revoke:
                     type: boolean
             description: 新末日和撤销互斥，离职变更原因单独密封。
+        PersonnelExitIssue:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                objectId:
+                    type: string
+                employmentNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                lastDay:
+                    type: string
+                reason:
+                    type: string
+                explanation:
+                    type: string
+                handovers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ExitHandover'
+            description: 员工、公司、主岗、审批及实际执行状态均由服务器从工作确定。
         PersonnelExitItem:
             type: object
             properties:
@@ -6317,6 +6375,8 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: PersonnelExit
+      description: 以正式工作申请离职，与历史核准来源入口分开。
     - name: PersonnelFields
       description: 只有有效的负责人能读取或保存矩阵。
     - name: PersonnelLegacy

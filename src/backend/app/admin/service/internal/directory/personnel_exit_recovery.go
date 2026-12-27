@@ -102,7 +102,7 @@ func (v *exitReview) exitScope(a flow.Actor, action, node, state string) bool {
 }
 
 // exitStore 当前授权目录决定门店对象，不接收用户传入的范围。
-func (v *exitReview) exitStore(a flow.Actor, q policy.Request, key string) bool {
+func (v *approvalTicket) exitStore(a flow.Actor, q policy.Request, key string) bool {
 	for _, it := range personnelItems(v.team.Catalog) {
 		if it.Action != q.Action {
 			continue
