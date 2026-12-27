@@ -1,4 +1,4 @@
-// 退审命令的回查只沿原受理和直接后继读取。旧版本不能重新进入实际写入逻辑。
+// 历史送审只读原受理，退审则定位直接后继。旧版本不能重新进入实际写入逻辑。
 package directory
 
 import (
@@ -10,14 +10,34 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 )
 
-// previousDocket 只有已发生自动开稿的退审命令可以回查前一修订。
+// previousDocket 新旧指派都能回查原送审，自动开稿的退审只适用于已登记单。
 func (t *approvalTicket) previousDocket(q *api.PersonnelApprovalAction) bool {
-	return t.owners != nil && q.RevisionNo != fmt.Sprint(t.row.RevisionNo) &&
-		(q.Action == "RETURN" || q.Action == "WITHDRAW" || q.Action == "EXCEPTION_RETURN")
+	return q.RevisionNo != fmt.Sprint(t.row.RevisionNo) && (q.Action == "SUBMIT" ||
+		t.owners != nil && (q.Action == "RETURN" || q.Action == "WITHDRAW" || q.Action == "EXCEPTION_RETURN"))
 }
 
 // replayDocket 仍核原规则、委托、账号绑定和原审批授权，禁止借退回请求读新稿内容。
 func (t *approvalTicket) replayDocket(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
+	rows, err := t.previousRevisions(q)
+	if err != nil {
+		return nil, err
+	}
+	old, err := t.pastDocket(rows[0])
+	if err != nil {
+		return nil, err
+	}
+	// 回执所属修订以原受理的结果引用为准，不能用新稿的受理号。
+	if err = old.checkDocketReceipt(q); err != nil {
+		return nil, err
+	}
+	if q.Action == "SUBMIT" {
+		return old.receipt(), nil
+	}
+	return old.successorReceipt(rows[1]), nil
+}
+
+// previousRevisions 在本账本单内定位请求修订和唯一的直接后继。
+func (t *approvalTicket) previousRevisions(q *api.PersonnelApprovalAction) ([]*ent.HcmRevision, error) {
 	n, err := strconv.ParseInt(q.RevisionNo, 10, 32)
 	if err != nil || n < 1 || n >= int64(t.row.RevisionNo) || fmt.Sprint(n) != q.RevisionNo {
 		return nil, ErrConflict
@@ -31,14 +51,7 @@ func (t *approvalTicket) replayDocket(q *api.PersonnelApprovalAction) (*api.Pers
 	if len(rows) != 2 || rows[1].PreviousID == nil || *rows[1].PreviousID != rows[0].ID {
 		return nil, ErrConflict
 	}
-	old, err := t.pastDocket(rows[0])
-	if err != nil {
-		return nil, err
-	}
-	if err = old.checkDocketReceipt(q); err != nil {
-		return nil, err
-	}
-	return old.successorReceipt(rows[1]), nil
+	return rows, nil
 }
 
 // pastDocket 只在内存重建原修订的审批上下文，绝不更新当前办理指针。
@@ -46,10 +59,12 @@ func (t *approvalTicket) pastDocket(row *ent.HcmRevision) (*approvalTicket, erro
 	if row.ApprovalState != "RETURNED" && row.ApprovalState != "WITHDRAWN" {
 		return nil, ErrConflict
 	}
-	d, owners := *t.owners.docket, *t.owners
-	d.RevisionID = row.ID
-	owners.docket = &d
-	old := &approvalTicket{ticket: &ticket{workSession: t.workSession, record: t.record, row: row}, owners: &owners, rulesPER: t.rulesPER, aliases: t.aliases}
+	old := &approvalTicket{ticket: &ticket{workSession: t.workSession, record: t.record, row: row}, rulesPER: t.rulesPER, aliases: t.aliases}
+	if t.owners != nil {
+		d, owners := *t.owners.docket, *t.owners
+		d.RevisionID = row.ID
+		owners.docket, old.owners = &d, &owners
+	}
 	if !old.decode() || old.entryStore(old.body.Object) != old.body.Store {
 		return nil, ErrConflict
 	}
@@ -60,13 +75,16 @@ func (t *approvalTicket) pastDocket(row *ent.HcmRevision) (*approvalTicket, erro
 	if len(old.tasks) == 0 {
 		return nil, ErrConflict
 	}
-	return old, old.selectPastRule(&d)
+	return old, old.selectPastRule()
 }
 
 // selectPastRule 旧指派与采用审批池的修订按原路径核对。
-func (t *approvalTicket) selectPastRule(d *ent.HcmPerDocket) error {
+func (t *approvalTicket) selectPastRule() error {
 	if t.tasks[0].PoolMode {
-		if err := t.loadPastPool(d); err != nil {
+		if t.owners == nil {
+			return ErrConflict
+		}
+		if err := t.loadPastPool(t.owners.docket); err != nil {
 			return err
 		}
 	}
@@ -99,7 +117,22 @@ func (t *approvalTicket) checkDocketReceipt(q *api.PersonnelApprovalAction) erro
 	if cmd == nil || cmd.ResultRef != fmt.Sprint(t.row.ID) || cmd.Outcome != "COMPLETED" {
 		return ErrConflict
 	}
+	// 旧送审必须有本次请求版本对应的提交事件。
+	if q.Action == "SUBMIT" {
+		return t.submissionAuthority(q, cmd)
+	}
 	return t.priorAuthority(q)
+}
+
+// submissionAuthority 原提交人须仍是经办人并保有该单的提交权限。
+func (t *approvalTicket) submissionAuthority(q *api.PersonnelApprovalAction, c *ent.HcmCommand) error {
+	if _, err := t.decisionState(q, c); err != nil {
+		return err
+	}
+	if !t.currentOwner() || !t.canAct("SUBMIT") {
+		return ErrForbidden
+	}
+	return nil
 }
 
 // priorAuthority 只取原操作所需的完整授权。
