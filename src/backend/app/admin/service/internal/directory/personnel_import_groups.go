@@ -36,7 +36,11 @@ type ImportPlan struct {
 	Receive  int64           // 上传账套
 	Groups   []ImportChoice  // 稳定次序
 	Snapshot string          // 选择提交时重新比对
+	report   []byte          // 仅本次预检的问题位置和固定改法，不入组摘要
 }
+
+// Report 交出独立副本，防止下载方改写同一预检依据。
+func (p ImportPlan) Report() []byte { return slices.Clone(p.report) }
 
 // ImportSelection 空键清单表示默认整批。
 type ImportSelection struct {
@@ -62,21 +66,48 @@ func (p ImportPreflight) Plan(raw []byte, now time.Time, inspect func([]perfile.
 	if err != nil {
 		return ImportPlan{}, err
 	}
-	return index.plan(p, checked.Rows)
+	return index.plan(p, checked)
 }
 
 // plan 先从核实的登记或本人取得独立组，再按组决定查原单还是可选。
-func (x ImportIndex) plan(p ImportPreflight, rows []perfile.Row) (ImportPlan, error) {
-	groups, err := p.Layout.Bind(x.Tenant, rows, x.Facts)
+func (x ImportIndex) plan(p ImportPreflight, checked CheckedImport) (ImportPlan, error) {
+	groups, err := p.Layout.Bind(x.Tenant, checked.Rows, x.Facts)
 	if err != nil || x.Receive < 1 {
 		return ImportPlan{}, roles.ErrConflict
 	}
-	plan := ImportPlan{Basis: p, Tenant: x.Tenant, Receive: x.Receive}
+	plan := ImportPlan{Basis: p, Tenant: x.Tenant, Receive: x.Receive, report: checked.Report}
 	for _, g := range groups {
 		plan.Groups = append(plan.Groups, x.choice(g, p.Layout))
 	}
+	// 同登记改变内容须先比较原组摘要，不能提前标为坏行而丢失回查关系。
+	if p.Layout == perfile.HireLayout {
+		if err = plan.changedReport(checked.Rows, x.Facts); err != nil {
+			return ImportPlan{}, err
+		}
+	}
 	plan.Snapshot = plan.seal()
 	return plan, nil
+}
+
+// changedReport 只为原组确有变化的登记追加回查指引，以物理行序出具。
+func (p *ImportPlan) changedReport(rows []perfile.Row, facts map[int]perfile.ImportIdentity) error {
+	changed := map[string]bool{}
+	for _, g := range p.Groups {
+		if g.Changed {
+			changed[g.Key] = true
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	for i, r := range rows {
+		if changed[facts[r.Line].Origin(p.Tenant)] {
+			rows[i].Issues = append(r.Issues, perfile.Issue{Column: 1, Code: "ORIGINAL"})
+		}
+	}
+	var err error
+	p.report, err = p.Basis.Layout.Report(rows)
+	return err
 }
 
 // seal 确认时在服务端按同样结构重算，页面只提交摘要和组键。

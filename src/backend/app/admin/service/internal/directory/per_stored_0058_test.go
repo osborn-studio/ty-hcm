@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // savedHire58 在隔离库保留真实原行和登记归属。
@@ -49,19 +50,23 @@ func TestPER0058StoredRecovery(t *testing.T) {
 	r.Lookup = func([]perstore.ImportRef) (map[string]perstore.ImportReceipt, error) {
 		return map[string]perstore.ImportReceipt{c.Attempt.Ref.Attempt: receipt}, nil
 	}
-	check := func(want string) {
-		t.Helper()
-		steps, e := r.RecoverStored(ctx, db, at)
-		if e != nil || len(steps) != 1 || steps[0].Action != want {
-			t.Fatal("回执处置", want, steps, e)
-		}
-	}
+	check := func(want string) { checkRecovery58(t, r, db, want) }
 	check("ADOPT")
 	receipt = perstore.ImportReceipt{State: "VERIFIED_EMPTY", Ref: c.Attempt.Ref}
 	check("VERIFY")
 	receipt = originalDraft(c)
 	db.HcmCommand.UpdateOneID(11).SetBookID(9).ExecX(ctx)
 	check("VERIFY")
+}
+
+// checkRecovery58 用同一原批的租约时点重新执行主库核对。
+func checkRecovery58(t *testing.T, r ImportRecovery, db *ent.Client, want string) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	steps, e := r.RecoverStored(ctx, db, *r.Lease.Until)
+	if e != nil || len(steps) != 1 || steps[0].Action != want {
+		t.Fatal("回执处置", want, steps, e)
+	}
 }
 
 // TestPER0058StoredMismatch 不接受异用途或凭证缺项的伪空结果。
@@ -75,10 +80,7 @@ func TestPER0058StoredMismatch(t *testing.T) {
 		t.Fatal("草稿串为核对仍被接受", e)
 	}
 	// 明确未收也不能夹带已成功的原单。
-	db.HcmPerGroup.Update().SetState("SELECTED").ClearCaseID().ClearRevisionID().ExecX(ctx)
-	db.HcmCommand.Delete().ExecX(ctx)
-	db.HcmPerRegistration.Update().ClearCaseID().ExecX(ctx)
-	db.HcmPerImportLine.Update().SetState("SELECTED").ClearCommandID().ClearCaseID().ClearRevisionID().ExecX(ctx)
+	selectedOnly58(ctx, db)
 	l, e = perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{r.Ref})
 	empty := perstore.ImportReceipt{State: "VERIFIED_EMPTY", Ref: r.Ref}
 	if e != nil || !l.Confirms(c.Attempt, empty) {
@@ -88,4 +90,12 @@ func TestPER0058StoredMismatch(t *testing.T) {
 	if l.Confirms(c.Attempt, empty) {
 		t.Fatal("未收凭证藏原单")
 	}
+}
+
+// selectedOnly58 将合成库改为只有选择证据的未办理场景。
+func selectedOnly58(ctx context.Context, db *ent.Client) {
+	db.HcmPerGroup.Update().SetState("SELECTED").ClearCaseID().ClearRevisionID().ExecX(ctx)
+	db.HcmCommand.Delete().ExecX(ctx)
+	db.HcmPerRegistration.Update().ClearCaseID().ExecX(ctx)
+	db.HcmPerImportLine.Update().SetState("SELECTED").ClearCommandID().ClearCaseID().ClearRevisionID().ExecX(ctx)
 }

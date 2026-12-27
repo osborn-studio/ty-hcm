@@ -198,10 +198,7 @@ func (l ImportLedger) Confirms(a ImportAttempt, r ImportReceipt) bool {
 
 // matchesLines 以原物理行重新定位原件、登记和前件，顺序无关。
 func (l ImportLedger) matchesLines(a ImportAttempt, r ImportReceipt, rows []*ent.HcmPerImportLine) bool {
-	links := map[int64]ImportLink{}
-	for _, v := range r.Lines {
-		links[v.Item] = v
-	}
+	links := r.byItem()
 	routes := map[int]ImportRoute{}
 	for _, v := range a.Unit.Lines {
 		routes[v.Row] = v
@@ -219,6 +216,15 @@ func (l ImportLedger) matchesLines(a ImportAttempt, r ImportReceipt, rows []*ent
 		delete(routes, n)
 	}
 	return len(routes) == 0
+}
+
+// byItem Match 已经排除重复行，按原文件项查找，不依赖回执顺序。
+func (r ImportReceipt) byItem() map[int64]ImportLink {
+	links := map[int64]ImportLink{}
+	for _, v := range r.Lines {
+		links[v.Item] = v
+	}
+	return links
 }
 
 // original 同一尝试的原批、原件和退回前件都要符合实际来源。

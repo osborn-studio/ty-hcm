@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"time"
 
@@ -11,6 +12,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
+
+// ErrHireDeclined 仅表示已核实本次未办理，提交不明或原凭据矛盾不得使用。
+var ErrHireDeclined = errors.New("本次确认未办理")
 
 // HireKey 供受理事务按企业登记锁定并核对原件。不使用文件批号或行号作开户键。
 type HireKey struct {
@@ -101,6 +105,9 @@ func (v hireLine) confirm(ctx context.Context, port HirePort, b directory.Import
 		return e
 	})
 	// 记录原组供恢复程序核对，不将事务错误或敏感字段带回页面。
+	if errors.Is(err, ErrHireDeclined) {
+		return HireResult{Key: g.Key, State: "FAILED"}
+	}
 	if err != nil || result.Key != g.Key {
 		return HireResult{Key: g.Key, State: "VERIFY"}
 	}
@@ -122,7 +129,7 @@ func (k HireKey) apply(ctx context.Context, tx HireIssuer, row perfile.Row) (Hir
 // confirm 先重验原身份再读已收证据。无任何原收件时还须核对核实版与首次截止。
 func (l HireLock) confirm(ctx context.Context, tx HireIssuer, k HireKey, row perfile.Row) (HireResult, error) {
 	if !l.Allowed || l.Person != k.Person {
-		return HireResult{}, roles.ErrForbidden
+		return HireResult{}, errors.Join(ErrHireDeclined, roles.ErrForbidden)
 	}
 	action, err := l.Attempt.HireAction(k.Group, l.Receipt)
 	if err != nil {
@@ -134,7 +141,7 @@ func (l HireLock) confirm(ctx context.Context, tx HireIssuer, k HireKey, row per
 	}
 	first := k.Basis.First
 	if l.Legacy || l.Match != k.Match || l.At.Before(first) || !l.At.Before(first.Add(24*time.Hour)) {
-		return HireResult{}, roles.ErrConflict
+		return HireResult{}, errors.Join(ErrHireDeclined, roles.ErrConflict)
 	}
 	return l.issue(ctx, tx, row)
 }

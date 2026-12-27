@@ -52,6 +52,9 @@ type HirePreview struct {
 // Snapshot 只向客户端提供选组所需的原快照号。
 func (p HirePreview) Snapshot() string { return p.plan.Snapshot }
 
+// Report 返回与本次预检相同的安全问题清单，存取时仍须按原件核权及计期。
+func (p HirePreview) Report() []byte { return p.plan.Report() }
+
 // Notices 回传按行的只读结果，换内容指回原单而不创建新尝试。
 func (p HirePreview) Notices() []HireNotice {
 	groups := make(map[string]directory.ImportChoice, len(p.plan.Groups))
@@ -135,11 +138,17 @@ func (x HireIndex) counts(rows []perfile.Row) hireCounts {
 // check 受限组交原有预检阻断，保留不同的业务指引。
 func (x *HireIndex) check(rows []perfile.Row) []hireLine {
 	c := x.counts(rows)
-	x.Index.Reviews = maps.Clone(x.Index.Reviews)
 	lines := make([]hireLine, len(rows))
 	for i, r := range rows {
 		v := hireLine{row: r, person: x.Index.Facts[r.Line], match: x.Matches[r.Line]}
 		v.notice = x.notice(v, c)
+		// 路由和清单使用同一个决定。已标核实的行交给通用预检，不重复报错。
+		switch v.notice.State {
+		case "VERIFY", "REHIRE", "ORIGINAL":
+			if !x.Index.Reviews[r.Line].VerifyPerson {
+				rows[i].Issues = append(rows[i].Issues, perfile.Issue{Column: 1, Code: v.notice.State})
+			}
+		}
 		lines[i] = v
 	}
 	return lines
@@ -159,10 +168,6 @@ func (x HireIndex) notice(v hireLine, c hireCounts) HireNotice {
 		return n
 	}
 	n.State = v.route(c, review)
-	if n.State != "" {
-		review.VerifyPerson = true
-		x.Index.Reviews[r.Line] = review
-	}
 	n.Shortage, n.NeedSupervisor = review.Shortage, review.NeedSupervisor
 	return n
 }

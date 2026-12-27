@@ -178,3 +178,25 @@ func TestPER0059Origin(t *testing.T) {
 		t.Fatal("登记和行不对应仍回传原单")
 	}
 }
+
+// TestPER0059Definite 进锁后明确拒绝的组未办理，原命令未知和提交失联仍只可核实。
+func TestPER0059Definite(t *testing.T) {
+	p := previewHires(t, hireSheet(t), checkedHires)
+	key := p.Notices()[0].Key
+	for _, deny := range []func(*HireLock){
+		func(l *HireLock) { l.Allowed = false }, func(l *HireLock) { l.Legacy = true },
+		func(l *HireLock) { l.At = l.At.Add(24 * time.Hour) }, func(l *HireLock) { l.Match.Subject = "失效" },
+		func(l *HireLock) { l.Person.Book++ },
+	} {
+		f := &fakeHires{tweak: deny}
+		got := confirmHires(t, p, f, key)
+		if len(got) != 1 || got[0].State != "FAILED" || got[0].Case != 0 || f.issues != 0 {
+			t.Error("确定未办理被混为结果不明", got)
+		}
+	}
+	f := &fakeHires{tweak: func(l *HireLock) { l.Receipt.State = "UNKNOWN" }}
+	got := confirmHires(t, p, f, key)
+	if len(got) != 1 || got[0].State != "VERIFY" || got[0].Case != 0 || f.issues != 0 {
+		t.Fatal("不明结果不能当成拒绝", got)
+	}
+}
