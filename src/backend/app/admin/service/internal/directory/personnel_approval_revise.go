@@ -62,11 +62,7 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		return err
 	}
 	if len(rows) == 0 {
-		// 正式发单的受控资料随新表单换版，旧原件的文件引用只服务历史代录稿。
-		if t.body.Issued != nil {
-			return nil
-		}
-		return checkEmptyMaterials(old.FormKey)
+		return t.noLegacyMaterials(old)
 	}
 	builders := make([]*ent.HcmFileRefCreate, 0, len(rows))
 	// 循环只建立语句，统一提交。
@@ -78,6 +74,14 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		builders = append(builders, b)
 	}
 	return t.Tx.HcmFileRef.CreateBulk(builders...).Exec(t.ctx)
+}
+
+// noLegacyMaterials 正式发单资料随新表单换版，历史代录稿仍须旧原件。
+func (t *approvalTicket) noLegacyMaterials(old *ent.HcmRevision) error {
+	if t.body.Issued != nil {
+		return nil
+	}
+	return checkEmptyMaterials(old.FormKey)
 }
 
 // checkEmptyMaterials 异动和离职可只凭核准任职依据受理，入职等仍须原件。

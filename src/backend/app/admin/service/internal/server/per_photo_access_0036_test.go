@@ -41,8 +41,7 @@ func TestPER0036ForeignCard(t *testing.T) {
 		t.Fatal("越权或他人卡写入通过结论")
 	}
 	// 经办核实为他人卡后只能提出退回，有权者也不可替换照片或原值。
-	decision.RequestKey = "foreign-card-" + rand.Text()
-	decision.Choice, decision.Reason = "RETURN", "已与本人核对，确属他人卡"
+	decision.RequestKey, decision.Choice, decision.Reason = "foreign-card-"+rand.Text(), "RETURN", "已与本人核对，确属他人卡"
 	ensure(t, v.review0036(t, v.reader, per.CardHolder, decision))
 	row := db.HcmPerReview.Query().Where(r.RevisionID(v.d.RevisionID)).OnlyX(ctx)
 	d := db.HcmPerDocket.GetX(ctx, v.d.ID)
