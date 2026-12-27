@@ -3871,8 +3871,23 @@ export type hcmservicev1_PersonnelMoveRequest = {
   payPolicyKey: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
+  target: hcmservicev1_PersonnelMoveTarget | undefined;
   targetKey: string | undefined;
   targetVersion: string | undefined;
+};
+
+// 只传实际选择，核算主体、币种、日历、成本、额度、工号和审批资格由服务端核定。
+export type hcmservicev1_PersonnelMoveTarget = {
+  company: string | undefined;
+  departmentId: string | undefined;
+  exemptReason: string | undefined;
+  grade: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  payGroup: string | undefined;
+  position: string | undefined;
+  relation: string | undefined;
+  transferType: string | undefined;
 };
 
 // 只按待审原单反查，不能指定人员或金额引用。

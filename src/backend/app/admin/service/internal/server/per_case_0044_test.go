@@ -133,14 +133,17 @@ func TestPER0044Mapping(t *testing.T) {
 	a.checkCounts(t, 1, 0)
 }
 
-// TestPER0044GradeDocket 按核准职级依据直接建原单，不能跳过原工作和权限核验。
+// TestPER0044GradeDocket 经办选择职级后按原单审批，不能跳过原工作和权限核验。
 func TestPER0044GradeDocket(t *testing.T) {
 	a := moveSetup44(t)
 	operator := a.approvalAgent(t, "term_execute")
 	a.allowPeriod(t, "", "")
-	target := a.termSource(t, "GRADE", "rank-3", 0)
+	cutover18(t, a.approvalEnv)
+	operator = perLoginHTTP(t, a.fixture, operator.login)
+	// 复用重启后的会话和密封设施，不回接停用前的平台。
+	moveAfterCut44(t, a.reader, a.checker, operator)
 	q := a.moveInput44(t, 0)
-	q["kind"], q["targetKey"], q["targetVersion"] = "GRADE", target["sourceKey"], target["sourceVersion"]
+	q["kind"], q["target"] = "GRADE", object{"grade": "rank-3"}
 	draft := a.reader.call(t, movePath44, q, 200)
 	a.checkMove44(t)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
@@ -160,8 +163,8 @@ func TestPER0044SameStore(t *testing.T) {
 	a.seedTransferPay48(t, moveVault47(t, a.reader, a.checker, operator).Reader(1, "SALARY", 1))
 	installPool0015(t, a.fixture)
 	c := storeRoute15{"TRANSFER", true}
-	target := c.source(t, a, c.target(t, a))
-	a.localPost44(t, target)
+	target := c.target(t, a)
+	a.localPosition44(t, "co1")
 	// 换岗不能凭请求指定是否需要接收。
 	q := a.paidInput48(t, target, "co1")
 	sent := a.sentMove44(t, q)
@@ -172,37 +175,32 @@ func TestPER0044SameStore(t *testing.T) {
 	a.checkLocalPost44(t)
 }
 
-// localPost44 本店另一个岗位有独立的核准名额。
-func (a *transferEnv) localPost44(t *testing.T, target object) {
-	t.Helper()
-	a.localCompanyPost44(t, target, "co1")
-}
-
-// localCompanyPost44 同店可为不同雇主核准岗位及编制。
-func (a *transferEnv) localCompanyPost44(t *testing.T, target object, company string) {
-	t.Helper()
-	a.policy(t, "APPROVAL", "own-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": company, "store": "4001",
-		"sourceKey": target["sourceKey"], "sourceVersion": "1", "segmentNo": "own-segment", "arrivalDate": target["effectiveOn"],
-		"quota": "quota2", "unit": "unit-4001", "share": "share1", "amount": "1", "reserve": true})
-	a.localPosition44(t, company)
-}
-
 // localPosition44 占用和免占都需在同店具有核准岗位。
 func (a *transferEnv) localPosition44(t *testing.T, company string) {
 	t.Helper()
+	a.post44(t, company, 4001)
+}
+
+// post44 两店的有效部门、工作地和岗位按实际组织分别签认。
+func (a *transferEnv) post44(t *testing.T, company string, orgID int64) {
+	t.Helper()
+	positionKey, location := "otherPost", "S1"
+	if orgID == 4002 {
+		positionKey, location = "post2", "S2"
+	}
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	org := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001), hcmorgversion.Status("ON")).OnlyX(ctx)
-	raw, digest := digestSpec(t, object{"position": "otherPost", "quota": "quota2"})
+	org := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(orgID), hcmorgversion.Status("ON")).OnlyX(ctx)
+	raw, digest := digestSpec(t, object{"position": positionKey, "quota": "quota2"})
 	people := db.HcmPersonBinding.Query().IDsX(ctx)
 	rule := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("other-post").SetRevisionNo(1).SetApprovalRef("review").
 		SetValidFrom(a.day).SetSpec(raw).SetDigest(digest).SetState("REQUESTED").SetMakerBindingID(people[0]).SaveX(ctx)
 	db.HcmPerPolicy.UpdateOne(rule).SetState("CONFIRMED").SetCheckerBindingID(people[1]).SetDecisionAt(time.Now()).AddVersion(1).ExecX(ctx)
 	// 岗位与独立占用都在本店。
-	post := db.Position.Query().Where(position.Code("otherPost")).OnlyIDX(ctx)
-	db.HcmPerPostVersion.Create().SetTenantID(1).SetCompanyKey(company).SetEmployerKey(company).SetPolicyID(rule.ID).SetOrgID(4001).
-		SetOrgVersionID(org.ID).SetDepartmentID(4001).SetPositionID(int64(post)).SetPositionKey("otherPost").SetBookID(a.book.ID).
-		SetLocationKey("S1").SetQuotaKey("quota2").SetValidFrom(a.day).ExecX(ctx)
-	db.HcmPerCapacity.Create().SetTenantID(1).SetCompanyKey(company).SetPolicyID(rule.ID).SetOrgID(4001).SetPositionKey("otherPost").
+	post := db.Position.Query().Where(position.Code(positionKey)).OnlyIDX(ctx)
+	db.HcmPerPostVersion.Create().SetTenantID(1).SetCompanyKey(company).SetEmployerKey(company).SetPolicyID(rule.ID).SetOrgID(orgID).
+		SetOrgVersionID(org.ID).SetDepartmentID(orgID).SetPositionID(int64(post)).SetPositionKey(positionKey).SetBookID(a.book.ID).
+		SetLocationKey(location).SetQuotaKey("quota2").SetValidFrom(a.day).ExecX(ctx)
+	db.HcmPerCapacity.Create().SetTenantID(1).SetCompanyKey(company).SetPolicyID(rule.ID).SetOrgID(orgID).SetPositionKey(positionKey).
 		SetQuotaKey("quota2").SetValidFrom(a.day).SetLimitCount(1).ExecX(ctx)
 }
 

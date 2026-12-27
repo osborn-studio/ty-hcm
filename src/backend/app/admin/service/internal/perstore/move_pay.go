@@ -4,6 +4,7 @@ package perstore
 import (
 	"context"
 	"crypto/rand"
+	"strings"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	k "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
@@ -34,29 +35,49 @@ func (q Lookup) SalaryPolicy(ctx context.Context, db *ent.Client, p *ent.HcmPerP
 
 // SealSalary 授权和精度核验后密封本人的新金额，原单失败则密文也回滚。
 func SealSalary(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment, amount string) (int64, error) {
+	if !per.ValidSalaryAmount(amount) {
+		return 0, roles.ErrInvalid
+	}
+	return sealMoveText(ctx, tx, job, moveText{item: "SALARY", value: amount})
+}
+
+// moveText 封存前已按各自用途验证的本次输入。
+type moveText struct {
+	item  string // 资料用途
+	value string // 仅在当前请求中使用
+}
+
+// SealExemptReason 免占原因独立绑定员工与用途，同次创建失败一并回滚。
+func SealExemptReason(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment, reason string) (int64, error) {
+	if strings.TrimSpace(reason) == "" {
+		return 0, roles.ErrConflict
+	}
+	return sealMoveText(ctx, tx, job, moveText{item: "EXEMPT_REASON", value: reason})
+}
+
+// sealMoveText 工资与免占原因按各自用途写入，不能相互替代。
+func sealMoveText(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment, value moveText) (int64, error) {
 	facility := Vault(ctx)
 	if facility == nil {
 		return 0, ErrVaultUnavailable
 	}
-	if !per.ValidSalaryAmount(amount) {
-		return 0, roles.ErrInvalid
-	}
+
 	// 轮换后不能再使用旧版设施写入。
-	v, err := facility.Writer(ctx, tx, job.TenantID, "SALARY")
+	v, err := facility.Writer(ctx, tx, job.TenantID, value.item)
 	if err != nil || v == nil {
 		return 0, ErrVaultUnavailable
 	}
-	ref := per.SecretRef{Tenant: job.TenantID, UID: rand.Text(), Item: "SALARY", Version: v.Version()}
+	ref := per.SecretRef{Tenant: job.TenantID, UID: rand.Text(), Item: value.item, Version: v.Version()}
 	// 密文必须与所属企业、用途和资料号同时匹配。
-	raw, err := v.Seal(ref, []byte(amount))
+	raw, err := v.Seal(ref, []byte(value.value))
 	if err != nil {
 		return 0, err
 	}
-	return saveSalary(ctx, tx, job, &ent.HcmPerSecret{UID: ref.UID, Cipher: &raw, KeyVersion: ref.Version, Item: ref.Item})
+	return saveMoveText(ctx, tx, job, &ent.HcmPerSecret{UID: ref.UID, Cipher: &raw, KeyVersion: ref.Version, Item: ref.Item})
 }
 
-// saveSalary 只接受已密封资料，保存后返回本人的受控编号。
-func saveSalary(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment, secret *ent.HcmPerSecret) (int64, error) {
+// saveMoveText 只接受已密封资料，保存后返回本人的受控编号。
+func saveMoveText(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment, secret *ent.HcmPerSecret) (int64, error) {
 	raw := *secret.Cipher
 	r, err := tx.HcmPerSecret.Create().SetTenantID(job.TenantID).SetUID(secret.UID).SetItem(secret.Item).SetPersonID(job.PersonID).
 		SetCipher(raw).SetDigest(digest(raw)).SetKeyVersion(secret.KeyVersion).Save(ctx)

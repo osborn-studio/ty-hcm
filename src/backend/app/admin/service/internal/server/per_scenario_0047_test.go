@@ -4,7 +4,6 @@ package server_test
 import (
 	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -166,10 +165,8 @@ func (a *transferEnv) sameGroup47(t *testing.T) object {
 	origin := db.HcmPerSegment.Query().OnlyX(ctx)
 	dst := a.destination("co1")
 	dst["payGroup"], dst["payor"], dst["currency"] = origin.PayGroup, origin.PayorKey, origin.Currency
-	r := (storeRoute15{"TRANSFER", false}).source(t, a, dst)
-	a.policy(t, "APPROVAL", "occ2", object{"bookId": fmt.Sprint(a.book.ID), "company": "co1", "store": "4002", "sourceKey": r["sourceKey"], "sourceVersion": "1",
-		"segmentNo": "segment-02", "arrivalDate": r["effectiveOn"], "quota": "quota2", "unit": "unit2", "share": origin.ShareKey, "amount": origin.Fte, "reserve": true})
-	return a.transferInput48(t, r)
+	return a.transferInput48(t, dst)
+
 }
 
 // approvedPayroll47 由两位独立绑定核准指定工资政策，正式办理仍重读全部范围。
@@ -288,14 +285,13 @@ func crossConflict47(t *testing.T, moveFirst bool) {
 	a.inboundGrants48(t)
 	seedMatrix12(t, a.approvalEnv, "co2")
 	perDirect(t, s.fixture, s.account, "pay_approve")
-	q := a.transferInput48(t, a.source(t, "co2", a.day))
+	q := a.transferInput48(t, a.destination("co2"))
 	q["payPolicyKey"] = s.inboundPolicy48(t)
 	// 先建调入，按原件核准接收公司资源。
 	move := s.reader.call(t, movePath44, q, 200)
 	db, ctx := s.db.Client, viewer.NewSystemViewerContext(t.Context())
 	d := db.HcmPerDocket.Query().OnlyX(ctx)
 	series0037(t, a.approvalEnv, db.HcmRevision.GetX(ctx, d.RevisionID), "co2")
-	receiving0033(t, a)
 	originalUse0033(t, a.termEnv)
 	s.conflictingSubmission47(t, move, moveFirst, 2)
 }

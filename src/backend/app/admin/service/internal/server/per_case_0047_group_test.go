@@ -14,6 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -55,8 +56,8 @@ func groupChange47(t *testing.T, old, unit, currency string) (*salary47, object)
 	c := storeRoute15{"TRANSFER", true}
 	dst := c.target(t, a)
 	dst["currency"] = currency
-	target := c.source(t, a, dst)
-	a.localPost44(t, target)
+	target := dst
+	a.localPosition44(t, "co1")
 	q := a.transferInput48(t, target)
 	q["payPolicyKey"] = s.newPayPolicy47(t, unit, currency)
 	return s, q
@@ -85,6 +86,8 @@ func TestPER0047GroupDocket(t *testing.T) {
 // TestPER0047GroupUnit 改单位必须同单填新金额，只有换岗审批资格不足。
 func TestPER0047GroupUnit(t *testing.T) {
 	s, q := groupSetup47(t, "HOUR")
+	// HR 只选择工资组，计薪单位和工资组合由系统唯一确定。
+	delete(q, "payPolicyKey")
 	s.reader.call(t, movePath44, q, 400)
 	q["amount"] = "12947.58"
 	draft := s.reader.call(t, movePath44, q, 200)
@@ -124,13 +127,16 @@ func TestPER0048PayHandoff(t *testing.T) {
 	a.allowPeriod(t, "", "")
 	a.inboundGrants48(t)
 	seedMatrix12(t, a.approvalEnv, "co2")
-	target := a.source(t, "co2", a.day)
-	q := a.moveInput44(t, 0)
-	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
-	a.reader.call(t, movePath44, q, 409)
-	// 未核准目标组合不能单关原工资。
-	q["payPolicyKey"] = s.inboundPolicy48(t)
+	q := a.transferInput48(t, a.destination("co2"))
+	q["payPolicyKey"] = "co2-group"
+	// 配置未核准时只允许暂存。补齐政策后必须使用同一份原单送审。
 	draft := a.reader.call(t, movePath44, q, 200)
+	blocked := a.reader.call(t, approvalPath+"preview", approvalAction(draft, "SUBMIT"), 409)
+	if blocked["message"] != perstore.ErrDutyMissing.Error() {
+		t.Fatal("未提示补资料及核对人")
+	}
+	s.inboundPolicy48(t)
+
 	a.applyRegistered48(t, draft, s.officer)
 	s.assertInboundPay48(t)
 }

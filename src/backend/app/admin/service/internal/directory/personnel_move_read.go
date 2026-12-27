@@ -27,7 +27,7 @@ func (t *approvalTicket) directMove() bool {
 // readMove 原工作必须与授权门店、有效主账及预期版相符。
 func (t *approvalTicket) readMove(q perstore.Lookup) (*termChange, error) {
 	v := &termChange{approvalTicket: t, q: q, proof: *t.body.Term}
-	if v.proof.Target != nil || !t.salaryMove() && (v.proof.Axis != "STATUS" || v.proof.Value != "REGULAR") {
+	if v.proof.Target != nil || !t.salaryMove() && !v.validDirectAxis() {
 		return nil, ErrConflict
 	}
 	if err := v.reviewOriginal(); err != nil {
@@ -75,7 +75,7 @@ func (v *termChange) checkMoveDocket() error {
 		return ErrConflict
 	}
 	d := v.owners.docket
-	if d.SubjectKey != v.subject || valueOf(d.EmploymentID) != v.job.ID || valueOf(d.PersonID) != v.job.PersonID || d.BasisDigest != v.digest {
+	if d.SubjectKey != v.subject || valueOf(d.EmploymentID) != v.job.ID || valueOf(d.PersonID) != v.job.PersonID || !v.matchesMoveBasis(d) {
 		return ErrConflict
 	}
 	if !v.ownerAllowed() || workActor(v.team.Members[v.Value.Owner.MemberID]) != v.Value.Owner {

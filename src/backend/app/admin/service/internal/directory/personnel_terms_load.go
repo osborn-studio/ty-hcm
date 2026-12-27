@@ -48,6 +48,9 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	}
 	db := t.Tx.Client()
 	// 新原单以本修订和当前工作为依据，不读取旧外部批准件。
+	if t.body.Selection != nil {
+		return t.readSelection(q)
+	}
 	if t.directMove() {
 		return t.readMove(q)
 	}

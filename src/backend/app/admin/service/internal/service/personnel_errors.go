@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -27,6 +28,8 @@ func personnelStatus(err error) *kerr.Error {
 	switch {
 	case errors.Is(err, directory.ErrExitRecheck):
 		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
+	case errors.Is(err, perstore.ErrDutyMissing):
+		return kerr.Conflict("PER_CONFLICT", perstore.ErrDutyMissing.Error())
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):

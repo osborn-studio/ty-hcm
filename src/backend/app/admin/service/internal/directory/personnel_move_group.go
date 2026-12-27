@@ -74,8 +74,17 @@ func (v *termChange) matchesSalary(old *ent.HcmPerPay) bool {
 	return r != nil && fmt.Sprint(old.ID) == r.ValueKey && old.RevisionID == r.RevisionID && old.ValidFrom.Equal(r.ValidFrom) && old.OriginBookID == v.q.Book
 }
 
-// reviewGroup 无变组要求时仅同公司、同发薪方和相同组合可保持原待遇。
+// reviewGroup 原待遇核实后才允许暂缺核算责任资料。
 func (v *termChange) reviewGroup(old *ent.HcmPerPay) error {
+	// 只有初次暂存的缺配置草稿可留待送审核定目标。
+	if v.row == nil && v.body.Selection != nil && v.body.Selection.Incomplete {
+		return nil
+	}
+	return v.reviewTargetPay(old)
+}
+
+// reviewTargetPay 无变组要求时仅同公司、同发薪方和相同组合可保持原待遇。
+func (v *termChange) reviewTargetPay(old *ent.HcmPerPay) error {
 	d, in := v.proof.Target, v.body.Payroll
 	if in == nil {
 		return v.keepGroup(old)

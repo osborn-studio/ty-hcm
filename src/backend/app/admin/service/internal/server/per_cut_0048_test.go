@@ -31,7 +31,7 @@ func slicedArrival48(t *testing.T, middle bool) (*transferEnv, *fixture) {
 	a.allowPeriod(t, "", "")
 	officer := a.recoveryAgent(t)
 	officer = perLoginHTTP(t, a.fixture, officer.login)
-	moveVault47(t, a.reader, a.checker, officer)
+	a.seedTransferPay48(t, moveVault47(t, a.reader, a.checker, officer).Reader(1, "SALARY", 1))
 	seedMatrix12(t, a.approvalEnv, "co2")
 	return a, officer
 }
@@ -68,7 +68,7 @@ func TestPER0048CutBoundary(t *testing.T) {
 	if len(old) != 2 || !old[1].ValidFrom.Equal(a.day) || old[0].ValidUntil == nil || !old[0].ValidUntil.Equal(a.day) {
 		t.Fatal("缺少相邻两片已转实的原额")
 	}
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.destination("co2"), "co2"))
 	a.confirmMove44(t, officer, ready)
 	// 重放后的原片不能再次退额，零天片必须仍然可追溯。
 	before := db.HcmPerSeat.GetX(ctx, old[0].ID)
@@ -77,7 +77,7 @@ func TestPER0048CutBoundary(t *testing.T) {
 		!after.ValidFrom.Equal(a.day) || !after.ValidUntil.Equal(after.ValidFrom) || after.State != "RELEASED" || after.ReleaseRef == nil || after.Version != old[1].Version+1 {
 		t.Fatal("调动日错误改写旧片或退还未来整片")
 	}
-	if db.HcmPerSeat.Query().Where(u.State("USED"), u.ValidUntilIsNil()).OnlyX(ctx).SegmentNo != "segment-02" {
+	if db.HcmPerSeat.Query().Where(u.State("USED"), u.ValidUntilIsNil()).OnlyX(ctx).SegmentNo != ready["segmentNo"] {
 		t.Fatal("目标岗位未唯一转实")
 	}
 }
@@ -112,7 +112,7 @@ func TestPER0048CutMiddle(t *testing.T) {
 	a, officer := slicedArrival48(t, true)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	old := db.HcmPerSeat.Query().Order(ent.Asc(u.FieldValidFrom)).AllX(ctx)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.destination("co2"), "co2"))
 	a.confirmMove44(t, officer, ready)
 	rows := db.HcmPerSeat.Query().Where(u.SegmentNo(old[0].SegmentNo)).Order(ent.Asc(u.FieldValidFrom)).AllX(ctx)
 	if len(rows) != 4 || rows[0].Version != old[0].Version || !sameEnd48(rows[0].ValidUntil, old[0].ValidUntil) {

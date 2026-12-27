@@ -13,14 +13,14 @@ func TestPER0044KeepPart(t *testing.T) {
 	a, officer := arrival48(t)
 	part := a.extra48(t, "kept", nil)
 	c := storeRoute15{"TRANSFER", true}
-	target := c.source(t, a.transferEnv, c.target(t, a.transferEnv))
-	a.localPost44(t, target)
+	target := c.target(t, a.transferEnv)
+	a.localPosition44(t, "co1")
 	sent := a.sentMove44(t, a.paidInput48(t, target, "co1"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	a.confirmMove44(t, officer, ready)
 	a.checkPart48(t, part, false)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	if db.HcmPerSegment.Query().Where(hcmpersegment.Kind("PRIMARY"), hcmpersegment.ValidUntilIsNil()).OnlyX(ctx).SegmentNo != "own-segment" ||
+	if db.HcmPerSegment.Query().Where(hcmpersegment.Kind("PRIMARY"), hcmpersegment.ValidUntilIsNil()).OnlyX(ctx).SegmentNo != ready["segmentNo"] ||
 		db.HcmPerSeat.Query().Where(hcmperseat.State("USED")).CountX(ctx) != 2 {
 		t.Fatal("同店切主岗未保留兼岗独立实占")
 	}
@@ -29,7 +29,7 @@ func TestPER0044KeepPart(t *testing.T) {
 // TestPER0044RestoreOwner 临时失权必须等原人补齐资格后再办，同一批准只交割一次。
 func TestPER0044RestoreOwner(t *testing.T) {
 	a, officer := arrival48(t)
-	ready := a.approveArrival48(t, a.paidInput48(t, a.source(t, "co2", a.day), "co2"))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.destination("co2"), "co2"))
 	cmd := pendingAction(t, officer, entryAction(ready, "DISPATCH"))
 	revoke := directRequest(t, a.fixture, a.userID, "REVOKE")
 	revoke["recordId"], revoke["recordVersion"] = a.grant["id"], a.grant["version"]

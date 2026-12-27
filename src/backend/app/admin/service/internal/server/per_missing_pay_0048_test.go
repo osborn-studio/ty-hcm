@@ -17,7 +17,8 @@ func TestPER0048MissingPay(t *testing.T) {
 			moveVault47(t, a.reader)
 			seedMatrix12(t, a.approvalEnv, "co2")
 			installPool0015(t, a.fixture)
-			q := a.transferInput48(t, a.source(t, company, a.day))
+			a.destinationPay48(t, company)
+			q := a.paidInput48(t, a.destination(company), company)
 			a.reader.call(t, movePath44, q, 409)
 			a.unchangedPay48(t)
 		})
@@ -45,12 +46,18 @@ func (a *transferEnv) seedTransferPay48(t *testing.T, vault *per.Envelope) {
 	s := &salary47{termEnv: a.termEnv, vault: vault}
 	s.seedPay47(t, "MONTH", []int64{4001})
 	// 同店换组与跨店换组共用甲公司的核准组合。
-	for _, company := range []string{"co1", "co2"} {
-		spec := object{"group": "pay2", "payor": company, "unit": "MONTH", "currency": "CNY", "responsibilityVersion": 1}
-		s.publication11(t, "APPROVAL", "PAYROLL", spec)
-		spec["companyKey"], spec["orgScope"] = company, []int64{4001, 4002}
-		s.approvedPayroll47(t, company+"-move-pay", spec, a.day)
-	}
+	a.destinationPay48(t, "co1")
+	a.destinationPay48(t, "co2")
+}
+
+// destinationPay48 两家公司接收组合分别核准，不借原工作工资组。
+func (a *transferEnv) destinationPay48(t *testing.T, company string) {
+	t.Helper()
+	s := &salary47{termEnv: a.termEnv}
+	spec := object{"group": "pay2", "payor": company, "unit": "MONTH", "currency": "CNY", "responsibilityVersion": 1}
+	s.publication11(t, "APPROVAL", "PAYROLL", spec)
+	spec["companyKey"], spec["orgScope"] = company, []int64{4001, 4002}
+	s.approvedPayroll47(t, company+"-move-pay", spec, a.day)
 }
 
 // paidInput48 只有换组和跨公司才显式提交新的核算组合。

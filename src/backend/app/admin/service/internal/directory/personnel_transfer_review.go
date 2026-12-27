@@ -47,7 +47,7 @@ func (v *termChange) reviewTransfer() error {
 // reviewSeat 冻结接收名额依据，实际接收时再检查岗位和占用。
 func (x *transferChange) reviewSeat() error {
 	v := x.termChange
-	seat, err := v.q.TransferSeat(v.ctx, v.Tx.Client(), v.proof)
+	seat, err := x.receivingSeat()
 	if err != nil {
 		return err
 	}

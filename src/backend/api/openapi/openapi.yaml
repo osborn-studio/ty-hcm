@@ -5135,7 +5135,33 @@ components:
                     type: string
                 payPolicyKey:
                     type: string
+                target:
+                    $ref: '#/components/schemas/PersonnelMoveTarget'
             description: 不接受外部批准号、原薪资、目标状态或参与人。
+        PersonnelMoveTarget:
+            type: object
+            properties:
+                grade:
+                    type: string
+                company:
+                    type: string
+                objectId:
+                    type: string
+                departmentId:
+                    type: string
+                position:
+                    type: string
+                relation:
+                    type: string
+                payGroup:
+                    type: string
+                occupy:
+                    type: boolean
+                exemptReason:
+                    type: string
+                transferType:
+                    type: string
+            description: 只传实际选择，核算主体、币种、日历、成本、额度、工号和审批资格由服务端核定。
         PersonnelNoteRequest:
             type: object
             properties:

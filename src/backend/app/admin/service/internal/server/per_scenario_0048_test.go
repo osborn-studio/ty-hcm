@@ -28,7 +28,7 @@ func TestPER0048Competing(t *testing.T) {
 func competing48(t *testing.T, reverse bool) {
 	t.Helper()
 	a, officer := arrival48(t)
-	first := a.reader.call(t, movePath44, a.paidInput48(t, a.source(t, "co2", a.day), "co2"), 200)
+	first := a.reader.call(t, movePath44, a.paidInput48(t, a.destination("co2"), "co2"), 200)
 	other := a.reader.call(t, movePath44, a.otherTransfer48(t), 200)
 	if reverse {
 		first, other = other, first
@@ -39,7 +39,6 @@ func competing48(t *testing.T, reverse bool) {
 	winner := db.HcmPerDocket.Query().Where(d.CaseID(id)).OnlyX(ctx)
 	// 未送审的另一张草稿不影响真实发号和核准名额。
 	series0037(t, a.approvalEnv, db.HcmRevision.GetX(ctx, winner.RevisionID), "co2")
-	receiving0033(t, a.transferEnv)
 	originalUse0033(t, a.termEnv)
 	sent := approvalConfirm(t, a.reader, approvalAction(first, "SUBMIT"))
 	a.noSecond48(t, other, winner)
@@ -49,15 +48,13 @@ func competing48(t *testing.T, reverse bool) {
 	a.checkUnknown48(t, officer, ready, other)
 }
 
-// otherTransfer48 同一自然人、同一接收公司、不同申请与审批来源。
+// otherTransfer48 相同业务选择仍须按独立申请分别生成段号，不能覆盖前单。
 func (a *transferEnv) otherTransfer48(t *testing.T) object {
 	t.Helper()
-	dst := a.destination("co2")
-	dst["segmentNo"], dst["occupancy"] = "another-segment", "another-seat"
-	r := (storeRoute15{"TRANSFER", false}).source(t, a, dst)
-	a.policy(t, "APPROVAL", "another-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": "co2", "store": "4002", "sourceKey": r["sourceKey"], "sourceVersion": "1",
-		"segmentNo": "another-segment", "arrivalDate": r["effectiveOn"], "quota": "quota2", "unit": "unit2", "share": "share1", "amount": "1", "reserve": true})
-	return a.paidInput48(t, r, "co2")
+	q := a.moveInput44(t, 0)
+	q["kind"], q["target"], q["payPolicyKey"] = "TRANSFER", choice44(a.destination("co2")), "co2-move-pay"
+	return q
+
 }
 
 // noSecond48 后提交不占位、不领号、不切原工作，另一份的持有量不变。
@@ -130,12 +127,11 @@ func TestPER0048ActiveTarget(t *testing.T) {
 	a.seedTransferPay48(t, moveVault47(t, a.reader, a.checker).Reader(1, "SALARY", 1))
 	installPool0015(t, a.fixture)
 	secondOrigin(t, a.approvalEnv, "co2")
-	q := a.paidInput48(t, a.source(t, "co2", a.day), "co2")
+	q := a.paidInput48(t, a.destination("co2"), "co2")
 	draft := a.reader.call(t, movePath44, q, 200)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	docket := db.HcmPerDocket.Query().OnlyX(ctx)
 	series0037(t, a.approvalEnv, db.HcmRevision.GetX(ctx, docket.RevisionID), "co2")
-	receiving0033(t, a)
 	originalUse0033(t, a.termEnv)
 	// 先由乙实际入职，再向甲提交原调入单并尝试另建新单。
 	a.employeeAtTarget48(t)
