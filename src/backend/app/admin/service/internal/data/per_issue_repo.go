@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -16,6 +17,7 @@ import (
 
 // EntryIssue 已核权限、在办范围及组织依据的手工发单。
 type EntryIssue struct {
+	StoreDraft    bool              // 已核准来源草稿的作用对象为门店
 	Registration  EntryRegistration // 受理登记及核准账号
 	Binding       int64             // 实际经办绑定
 	Store         uint32            // 有权的门店
@@ -129,9 +131,13 @@ func (v EntryIssue) resume(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	// 无权用另一份稿的所有者、旧修订或状态覆盖原记录。
+	subject := a.Subject
+	if v.StoreDraft {
+		subject = fmt.Sprint(v.Store)
+	}
 	_, err = tx.HcmRevision.Query().Where(rev.ID(v.Revision), rev.TenantID(c.TenantID), rev.BookID(c.BookID), rev.CaseID(c.ID),
 		rev.RevisionNo(c.CurrentNo), rev.Version(v.Expected), rev.ApprovalState("DRAFT"), rev.FormKey("entry"),
-		rev.OwnerMemberID(int64(a.Issuer)), rev.OwnerBindingID(v.Binding), rev.SubjectKey(a.Subject)).ForUpdate().OnlyID(ctx)
+		rev.OwnerMemberID(int64(a.Issuer)), rev.OwnerBindingID(v.Binding), rev.SubjectKey(subject)).ForUpdate().OnlyID(ctx)
 	if ent.IsNotFound(err) {
 		return roles.ErrConflict
 	}
