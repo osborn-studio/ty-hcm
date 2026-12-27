@@ -32,6 +32,7 @@ type termChange struct {
 	leaving         *transferChange        // 离职复用关联合同截止核验
 	transfer        *transferChange        // 调动双侧实际依赖
 	end             *endFacts              // 提前结束的计划与受阻依据
+	endResubmit     bool                   // 退回或撤回后新稿已正式提交过，首次提交日保持不变。
 	*approvalTicket                        // 受理及权限
 	// 核准后仍须核验的实际业务对象。
 	q        perstore.Lookup       // 服务端核验的查询

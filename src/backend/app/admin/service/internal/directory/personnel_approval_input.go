@@ -51,24 +51,45 @@ func (t *approvalTicket) checkEntryBody() error {
 	return nil
 }
 
-// submitEnd 提前结束在正式提交日重新核对末日，不能借补填提交日保留已过日期。
+// submitEnd 首次正式提交写入提交日并与摘要同事务更新，退回重提保留首次提交日。
 func (t *approvalTicket) submitEnd() error {
 	p := t.body
 	if p.Term == nil || !endAssignment(p.Term.Axis) {
 		return nil
 	}
+	// 首次提交日只在第一次正式提交时写入，跨日提交与摘要同一事务更新。
 	today, err := t.businessToday()
 	if err != nil {
 		return err
 	}
-	p.Term.Submitted = today
+	again, err := t.endDraftResubmit()
+	if err != nil {
+		return err
+	}
+	if !again {
+		p.Term.Submitted = today
+	}
+	// 重提沿用原提交日与摘要，按当前规则阶段重新核对。
 	v, err := t.loadTerm()
 	if err != nil {
 		return conflictOf(err)
 	}
+	return t.checkSubmitEnd(v, again)
+}
+
+// checkSubmitEnd 首提只接受干净提交；重提沿用原提交日，只接受既有待审或到期退回。
+func (t *approvalTicket) checkSubmitEnd(v *termChange, again bool) error {
+	want := "SUBMIT"
+	if again {
+		want = "PENDING"
+	}
 	// 规则层只允许干净提交，越过自然止日或末日已过都要在此拒绝。
-	if v.end == nil || v.end.plan.Action != "SUBMIT" {
+	if v.end == nil || v.end.plan.Action != want {
 		return ErrConflict
+	}
+	// 首次提交日已变化，必须与冻结摘要一起更新。
+	if !again {
+		t.body.Digest = v.digest
 	}
 	return nil
 }

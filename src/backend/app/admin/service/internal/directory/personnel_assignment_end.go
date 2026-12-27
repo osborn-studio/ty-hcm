@@ -234,6 +234,7 @@ func (t *approvalTicket) readAssignmentEnd(q perstore.Lookup) (*termChange, erro
 	if !endAssignment(p.Axis) || p.Segment == "" {
 		return nil, roles.ErrConflict
 	}
+	// 历史原单缺少提交日时按当前业务日补齐，再判断是否重提。
 	today, err := t.businessToday()
 	if err != nil {
 		return nil, err
@@ -241,8 +242,28 @@ func (t *approvalTicket) readAssignmentEnd(q perstore.Lookup) (*termChange, erro
 	if p.Submitted == "" {
 		p.Submitted = today
 	}
-	v := &termChange{approvalTicket: t, q: q, proof: p}
+	// 只有前序正式提交过的新稿才保留首次提交日。
+	again, err := t.endDraftResubmit()
+	if err != nil {
+		return nil, err
+	}
+	v := &termChange{approvalTicket: t, q: q, proof: p, endResubmit: again}
 	return v.reviewEnd(today)
+}
+
+// endDraftResubmit 只按前序修订的正式受理记录判断重提，不看理由文字或当前日。
+func (t *approvalTicket) endDraftResubmit() (bool, error) {
+	if t.row == nil || t.row.PreviousID == nil || t.row.ApprovalState != "DRAFT" {
+		return false, nil
+	}
+	prev, err := t.Tx.HcmRevision.Get(t.ctx, *t.row.PreviousID)
+	if ent.IsNotFound(err) {
+		return false, roles.ErrConflict
+	}
+	if err != nil {
+		return false, err
+	}
+	return prev.SubmittedAt != nil, nil
 }
 
 // reviewEnd 工作、目标段、自然止日和派出事实必须同时成立。
@@ -509,17 +530,23 @@ func (v *termChange) endSeats() ([]per.SeatPart, error) {
 
 // endStage 发起、审批、未知和执行分别使用规则层固定阶段。
 func (v *termChange) endStage() string {
+	// 已生成执行事实后按执行状态固定阶段。
 	if v.execution != nil {
 		if v.execution.State == "APPLIED" {
 			return "APPLIED"
 		}
 		return "APPROVED"
 	}
+	// 受理后的审批阶段直接沿用冻结进度。
 	switch v.Value.State {
 	case "PENDING":
 		return "PENDING"
 	case "APPROVED":
 		return "APPROVED"
+	}
+	// 退回或撤回新稿已正式提交过，重提按待审阶段而非首提日约束。
+	if v.endResubmit {
+		return "PENDING"
 	}
 	return "SUBMIT"
 }
