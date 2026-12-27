@@ -66,14 +66,16 @@
 
 ### 已登记入职的预留与到岗（756044 第 5 批定向联调）
 
-合成登记通过 `POST /admin/v1/enterprise-personnel/approvals/preview` 预览、`POST /admin/v1/enterprise-personnel/approvals/change` 确认。两者均使用 `PersonnelApprovalAction` 和 `PersonnelApprovalReceipt`。本节只记录在已登记原单上的实测行为。真实写入关闭，核看凭据来自公共原件接口的测试夹具。
+合成登记通过 `POST /admin/v1/enterprise-personnel/approvals/preview` 预览、`POST /admin/v1/enterprise-personnel/approvals/change` 确认。两者均使用 `PersonnelApprovalAction` 和 `PersonnelApprovalReceipt`。本节只记录在已登记原单上的实测行为。真实写入关闭。联调用合成照片、密钥和用途时钟。已发单后的本人填写使用真实分块和归单，待核验前的本人签署切步暂由夹具完成。核验、送审、逐件展示与批准沿用现有服务，不另开放开户或填写路由。
 
 | 动作 | 实测结果和处理 |
 | --- | --- |
-| `SUBMIT` | 同修订两份预览并发确认，分别收到 HTTP 200 和 409。按原受理号回查，只有一份号额和一组按期预留的编制。免预占时仍查号额。 |
-| `APPROVE` | 本版未核看原件时预览返回 400，审批人失去核看权限时返回 403。退回重送后须按新修订重新核看。 |
+| `SUBMIT` | 受控资料先核证件齐套、卡照仍可用及七项人工核实。缺一项、改期后有效期核验过版或卡照已撤用，预览返回 409。同修订两份预览并发确认，分别收到 HTTP 200 和 409。按原受理号回查，只有一份号额和一组按期预留的编制。免预占时仍查号额。 |
+| `APPROVE` | 审批人只能看本版证件原件，下载后未登记展示时预览返回 400，审批人失去核看权限时返回 403。退回重送后须按新修订重新核看。 |
 | `RETURN`、`WITHDRAW` | 退本次号额和预留，保留入职在办。改用回执的新修订、版本及代次重新预览。 |
 | `DISPATCH` | 缺执行权时预览返回 403，已有执行权但尚未亲验时返回 409。批准后新增同名仍须核清。实际生效才登记正式工号并转实全部预留。相同请求重放不重复发号。 |
+
+已登记入职送审、批准缺本企业原件密钥或用途判定时返回 HTTP 503（`PER_UNAVAILABLE`）。不生成新的待办、号额或预留。已核验的经办记录不能代替独立审批人的展示凭据。
 
 ### 各类异动
 
