@@ -256,3 +256,26 @@ func TestPER0048SharedRelation(t *testing.T) {
 	x.Target.Relation = "UNKNOWN"
 	rejectTransfer(t, g, x)
 }
+
+// TestPER0048BothAhead 双方均已过午夜时，服务器的前一日不能延后原定生效。
+func TestPER0048BothAhead(t *testing.T) {
+	g, x := companyMove()
+	g.Today = "2028-02-14"
+	x.Clock = TransferClock{At: payrollTime(g.Today).Add(16 * time.Hour), Source: "Asia/Shanghai", Target: "Asia/Tokyo"}
+	if plan, err := x.Plan(g); err != nil || plan.Source.Period.Until != g.Ref.Day {
+		t.Fatal("双方已到期仍被第三个日期阻挡", err)
+	}
+}
+
+// TestPER0048SameStore 同店换公司仅需终审，双方仍须核权，不能多走接收。
+func TestPER0048SameStore(t *testing.T) {
+	g, x := companyMove()
+	x.Main.Target.Store = x.Main.Original.Store
+	x.Main.Route = moveApproval(g, x.Main.Target, false)
+	if _, err := x.Plan(g); err != nil {
+		t.Fatal("同店换公司额外要求接收", err)
+	}
+	// 不能把非本单步骤混入审批链。
+	x.Main.Route = moveApproval(g, x.Main.Target, true)
+	rejectTransfer(t, g, x)
+}
