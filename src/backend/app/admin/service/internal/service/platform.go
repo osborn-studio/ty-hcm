@@ -26,6 +26,7 @@ type Management struct {
 	Directory   *directory.Store   // 隔离通用目录
 	Allocations *allocation.Store  // 成员业务范围
 	Authority   *adminchange.Store // 管理人交接
+	Recognition LocalRecognition   // 启动装配的本机识别配置
 }
 
 // Platform 所有方法复用同一会话管理器和角色仓储。
@@ -33,6 +34,7 @@ type Platform struct {
 	Materials      func(int64) data.SecretRepo // 按已选企业提供独立密钥和用途守卫。
 	ApprovalViews  directory.ApprovalViews     // 批次 3 接入材料服务，未接入时不认定核看。
 	legacyDisabled bool                        // 启动时固定的旧入口切换状态
+	recognition    LocalRecognition            // 启动时装配的本机识别配置
 	directory      *directory.Store            // 通用目录
 	authority      *adminchange.Store          // 管理员变更
 	allocations    *allocation.Store           // 业务上限与成员授权
@@ -43,7 +45,15 @@ type Platform struct {
 
 // NewPlatform 从 Wire 注入共享组件。
 func NewPlatform(a *identity.Manager, r *roles.Store, u *accounts.Store, m Management) *Platform {
-	return &Platform{legacyDisabled: legacyOff(), directory: m.Directory, auth: a, roles: r, accounts: u, allocations: m.Allocations, authority: m.Authority}
+	return &Platform{legacyDisabled: legacyOff(), recognition: m.Recognition, directory: m.Directory, auth: a, roles: r, accounts: u, allocations: m.Allocations, authority: m.Authority}
+}
+
+// RecognitionConfig 返回启动时装配的本机识别配置，未配置时默认停用。
+func (s *Platform) RecognitionConfig() LocalRecognition {
+	if s == nil {
+		return LocalRecognition{}
+	}
+	return s.recognition
 }
 
 // token 只从请求头读取凭据，不接收查询参数。

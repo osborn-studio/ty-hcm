@@ -55,6 +55,12 @@ func (t *entryExecution) signClosure(q *api.PersonnelApprovalAction) error {
 	// 签署同时绑定处置人、当前指令和双人取消首签。
 	c := &t.closing
 	t.proof = orgDigest(t.Guard, e, q.Action, q.Reason, v.Actor, v.Instruction, v.Docket.Version, c.Basis, c.Parties, c.Waiting, c.Last)
+	if q.Action == "TERMINATE" && t.body.Issued != nil {
+		if err := t.readStop(); err != nil {
+			return err
+		}
+		t.proof = orgDigest(t.proof, t.stop, t.Actor.Epoch)
+	}
 	return nil
 }
 
@@ -70,15 +76,25 @@ func (t *entryExecution) nextClosure(q *api.PersonnelApprovalAction, id int64) (
 			return e, ErrConflict
 		}
 		return per.GateEntry(e, p.Request, t.gate)
+	// 已受阻的正式单另核实到和未结出勤。
 	case "TERMINATE":
-		// 旧障碍已改变或存在待复核的取消时不能异常终止。
-		if !t.checkedClosure() || c.Waiting != nil {
-			return e, ErrConflict
-		}
+		return t.terminateClosure(p)
 	default:
 		return t.normalClose(q, p)
 	}
-	return flow.ResolvePersonnelExecution(e, p)
+}
+
+// terminateClosure 当前仍受阻、全部旧尝试已关闭且无其他取消签署才可独立终止。
+func (t *entryExecution) terminateClosure(p flow.PersonnelExecutionReview) (flow.Execution, error) {
+	if !t.checkedClosure() || t.closing.Waiting != nil {
+		return t.current, ErrConflict
+	}
+	if t.body.Issued != nil {
+		if err := t.reviewStop(p); err != nil {
+			return t.current, err
+		}
+	}
+	return flow.ResolvePersonnelExecution(t.current, p)
 }
 
 // resolveBlock 首次登记和重记均须有实质阻碍，重记由执行判定对照原证据摘要。

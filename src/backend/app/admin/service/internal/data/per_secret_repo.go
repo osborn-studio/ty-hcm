@@ -6,11 +6,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // SecretRepo 注入同一企业的密钥簿和由上游实现的实时权限复核。
@@ -22,6 +22,7 @@ type SecretRepo struct {
 	DB              *ent.Client                                                // 用于建立查阅凭据的独立事务
 	Keys            *SecretKeys                                                // 库外核准的用途版本
 	Authorize       func(context.Context, *ent.Tx, SecretRead) (string, error) // 复核会话、绑定、对象、字段及动作，返回授权摘要
+	Reviewers       NameReviewers                                              // 同名候选的核对人解析，未装即不派发。
 }
 
 // SecretUse 表示已由业务层核准的单份使用范围。
@@ -66,6 +67,12 @@ func (u SecretUse) valid(now time.Time) bool {
 		u.Subject != "" && u.Company != "" && u.Scope != "" && (u.Due == nil || now.Before(*u.Due))
 }
 
+// secretOrigin 批次来自锁内原上传，禁止由写入方自报。
+type secretOrigin struct {
+	SecretWrite        // 当前已核准的资料及用途。
+	batch       *int64 // 仅限已经归批的上传。
+}
+
 // Write 仅供已验权并持有业务事务的调用方使用，失败时调用者须回滚。
 func (r SecretRepo) Write(ctx context.Context, tx *ent.Tx, w SecretWrite) (SecretRef, error) {
 	now := time.Now().UTC()
@@ -76,6 +83,18 @@ func (r SecretRepo) Write(ctx context.Context, tx *ent.Tx, w SecretWrite) (Secre
 	if r.Keys.guardWriter(ctx, tx, w.Use.Tenant, w.Item) != nil {
 		return SecretRef{}, errSecret
 	}
+	// 两种模板的清单共用同一登记，重放不生成第二份副本。
+	src := secretOrigin{SecretWrite: w}
+	if w.Item == "REPORT" {
+		if prior, err := r.reportOrigin(ctx, tx, &src); err != nil || prior.ID != 0 {
+			return prior, err
+		}
+	}
+	return r.writeNew(ctx, tx, src, now)
+}
+
+// writeNew 首次登记的密文和有效期限必须一起提交。
+func (r SecretRepo) writeNew(ctx context.Context, tx *ent.Tx, w secretOrigin, now time.Time) (SecretRef, error) {
 	v, err := r.Keys.seal(envelope.SecretRef{Tenant: w.Use.Tenant, UID: rand.Text(), Item: w.Item}, w.Plain)
 	if err != nil {
 		return SecretRef{}, errSecret
@@ -94,9 +113,9 @@ func reference(row *ent.HcmPerSecret) SecretRef {
 }
 
 // persist 存储随机密文的摘要，禁止存低熵字段的明文摘要。
-func (r SecretRepo) persist(ctx context.Context, tx *ent.Tx, w SecretWrite, v sealedValue) (*ent.HcmPerSecret, error) {
+func (r SecretRepo) persist(ctx context.Context, tx *ent.Tx, w secretOrigin, v sealedValue) (*ent.HcmPerSecret, error) {
 	b := tx.HcmPerSecret.Create().SetTenantID(v.ref.Tenant).SetUID(v.ref.UID).SetItem(v.ref.Item).
-		SetCipher(v.body).SetDigest(sumText(v.body)).SetCommandID(w.Use.Command).SetKeyVersion(v.ref.Version)
+		SetCipher(v.body).SetDigest(sumText(v.body)).SetCommandID(w.Use.Command).SetKeyVersion(v.ref.Version).SetNillableBatchID(w.batch)
 	// 只有已核实的归属才能落库。
 	if w.Use.Case > 0 {
 		b.SetCaseID(w.Use.Case)

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -55,13 +56,23 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 		if len(rows) != 1 {
 			return roles.ErrNotFound
 		}
-		if w.restrictLegacy(rows[0], q.Action) {
+		// 切换前已作出的旧决定可按原号回查，预览和无冻结依据的请求仍停用。
+		restricted := w.restrictLegacy(rows[0], q.Action)
+		if restricted && !rows[0].legacyApprovalLookup(q, write) {
 			return rows[0].legacyActor(q.Action)
 		}
-		out, err = rows[0].respond(q, write)
+		out, err = rows[0].respond(q, write, restricted)
 		return err
 	})
 	return out, err
+}
+
+// legacyApprovalLookup 只回查切换前已冻结的送审、退回和批准，手动重开后沿原修订核实。
+func (t *approvalTicket) legacyApprovalLookup(q *api.PersonnelApprovalAction, write bool) bool {
+	if !write || !slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN"}, q.Action) {
+		return false
+	}
+	return t.row.FlowRuleID != nil || t.previousDocket(q)
 }
 
 // validApproval 预览不受理也不允许预先指定凭据。
@@ -80,7 +91,7 @@ func validApproval(q *api.PersonnelApprovalAction, write bool) bool {
 }
 
 // respond 重试必须属于原身份，同一请求号不得更换操作内容。
-func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write, restricted bool) (*api.PersonnelApprovalReceipt, error) {
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
@@ -100,25 +111,51 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 		return nil, err
 	}
 	if write {
-		return t.acceptApproval(q, req)
+		return t.acceptApproval(q, req, restricted)
 	}
 	return t.newApproval(q, req, false)
 }
 
 // acceptApproval 先判定重复受理，避免把重发误判为迟到写入。
-func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow.Request, restricted bool) (*api.PersonnelApprovalReceipt, error) {
 	old, err := t.prior(req)
 	if err != nil {
 		return nil, err
 	}
 	if old == nil {
+		// 未命中旧命令只能做原入口的权限判定，禁止执行任何审批写入。
+		if restricted {
+			return nil, legacyDecision(t.canAct(q.Action))
+		}
 		return t.newApproval(q, req, true)
 	}
+	return t.approvalReceipt(q, old, restricted)
+}
+
+// approvalReceipt 已命中原命令时只复核证据和读权，不再要求原任务可办理。
+func (t *approvalTicket) approvalReceipt(q *api.PersonnelApprovalAction, old *ent.HcmCommand, restricted bool) (*api.PersonnelApprovalReceipt, error) {
+	if t.pool != nil && poolRecovery(q.Action) {
+		if err := t.recoveryAuthority(q, old); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
+	}
+	if restricted && q.Action == "SUBMIT" {
+		if err := t.submissionAuthority(q, old); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
+	}
 	// 非候选池任务可有同人同代的两次决定，须带原命令定位。
-	if t.pool == nil && (q.Action == "APPROVE" || q.Action == "RETURN") {
+	if t.singleDecision(q.Action) {
 		return t.pastReceipt(q, old)
 	}
 	return t.replayed(q)
+}
+
+// singleDecision 旧单人指派按原任务和命令还原决定，不能借用候选池的胜者凭据。
+func (t *approvalTicket) singleDecision(action string) bool {
+	return t.pool == nil && (action == "APPROVE" || action == "RETURN")
 }
 
 // newApproval 只接受当前可见且版本一致的原单。
@@ -146,6 +183,10 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.Request, error) {
 	req := t.request(q.Action, q.RequestId, caseRef(t.record.ID), q)
 	req.ActionCode = "PER_" + q.Action
+	if v := t.pairReview; v != nil {
+		// 请求只绑定逐项结论和已核清单，不持久化临时核对号码或其摘要。
+		req.Digest = orgDigest(q, v.From, v.To, v.Selected, v.Items, v.Basis, v.DocumentKind, v.FromReceipt, v.ToReceipt)
+	}
 	actor, err := t.approvalActor(q)
 	req.ActorKey = actor
 	return req, err
@@ -169,14 +210,21 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 	return nil, ErrForbidden
 }
 
+// verifyMaterials 同时核实工号归属和合拆原件，预览不确认核看回执。
+func (t *approvalTicket) verifyMaterials(action string, write bool) error {
+	if err := t.numberFinding(); err != nil {
+		return err
+	}
+	return t.reviewPair(action, write)
+}
+
 // perform 比对冻结摘要后才允许条件更新、预占及派单。
 func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	move, err := t.docketMove(q)
 	if err != nil {
 		return nil, err
 	}
-	// 同单核实目标公司的旧号归属和实时余量，不向预览人派具体号码。
-	if err = t.numberFinding(); err != nil {
+	if err = t.verifyMaterials(q.Action, write); err != nil {
 		return nil, err
 	}
 	t.bindApprovalProof()
@@ -241,6 +289,10 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 		return err
 	}
 	if err = t.docketParticipation(c); err != nil {
+		return err
+	}
+	// 核准必须能在同一命令下查到参与记录才可冻结。
+	if err = t.freezePair(c); err != nil {
 		return err
 	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})

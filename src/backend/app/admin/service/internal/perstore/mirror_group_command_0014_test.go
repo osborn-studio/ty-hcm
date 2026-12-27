@@ -2,6 +2,7 @@
 package perstore
 
 import (
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,6 +31,72 @@ func TestPER0014MirrorCommands(t *testing.T) {
 			f.reject(flow.ErrConflict)
 		})
 	}
+}
+
+// TestPER0014MirrorCommandActor 受理键包含实际账号、成员及绑定，证据和回避仍使用自然人。
+func TestPER0014MirrorCommandActor(t *testing.T) {
+	raw := os.Getenv("PLAT_TEST_DSN")
+	if raw == "" {
+		t.Skip("未配置本机隔离库")
+	}
+	f := mirrorPostgres14(t, raw)
+	proof, err := f.decide(f.rows)
+	if err != nil {
+		t.Fatal("按实际绑定受理的命令不能完成核对", err)
+	}
+	f.checkCommitted(proof)
+	// 保存证据时不可把命令主体写入自然人字段。
+	facts := f.readResults()
+	for id, row := range facts.reviews {
+		if row.ActorKey != "maker" || row.CheckActorKey == nil || *row.CheckActorKey != "checker" || facts.evidence[id].ActorKey != "checker" {
+			t.Fatal("核对和证据未保留实际自然人")
+		}
+	}
+}
+
+// TestPER0014MirrorWrongActor 即使另一个账套正确，也不能用自然人、其他绑定或委托冒充本次受理。
+func TestPER0014MirrorWrongActor(t *testing.T) {
+	for _, key := range []string{"checker", "u:1:m:30:b:40", "u:2:m:10:b:40", "u:2:m:30:b:41", "u:2:m:30:b:40:d:7:p:20"} {
+		t.Run(key, func(t *testing.T) {
+			f := newMirrorFixture14(t)
+			f.db.HcmCommand.UpdateOneID(f.rows[1].Checker.Command).SetActorKey(key).ExecX(f.ctx)
+			f.reject(flow.ErrConflict)
+		})
+	}
+}
+
+// TestPER0014MirrorPrincipal 委托核对只认命令对应的委托原号和双方绑定。
+func TestPER0014MirrorPrincipal(t *testing.T) {
+	for _, principal := range []string{"principal", "other"} {
+		t.Run(principal, func(t *testing.T) {
+			f := newMirrorFixture14(t)
+			f.delegateChecker14(principal)
+			// 指向另一位委托人时，即使实际核对人一致也应整组拒绝。
+			if principal != "principal" {
+				f.reject(flow.ErrConflict)
+				return
+			}
+			proof, err := f.decide(f.rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.checkCommitted(proof)
+		})
+	}
+}
+
+// delegateChecker14 第二账套由有独立绑定的第三人委托核对。
+func (f *mirrorFixture14) delegateChecker14(principal string) {
+	db, ctx := f.db, f.ctx
+	db.User.Create().SetID(3).SetTenantID(1).SetUsername("principal").SetStatus("NORMAL").ExecX(ctx)
+	db.Membership.Create().SetID(50).SetTenantID(1).SetUserID(3).SetIsPrimary(true).SetStatus("ACTIVE").ExecX(ctx)
+	db.HcmPersonBinding.Create().SetID(60).SetUserID(3).SetPersonKey("principal").SetEvidenceRef("proof").SetBoundAt(time.Now()).ExecX(ctx)
+	// 仅登记本次核对的委托事实，命令不得借用其他账套或代次。
+	db.HcmDelegation.Create().SetID(7).SetTenantID(1).SetBookID(2).SetDelegateMemberID(30).SetDelegateBindingID(40).
+		SetPrincipalMemberID(50).SetPrincipalBindingID(60).SetValidFrom(time.Now().Add(-time.Hour)).SetValidUntil(time.Now().Add(time.Hour)).
+		SetBusinessCode("PER").SetNodeCode("review").SetScopeSpec([]byte("{}")).SetSourceKey("delegate").SetSourceVersion("1").SetApprovedRef("proof").ExecX(ctx)
+	f.rows[1].Checker.Principal = principal
+	db.HcmCommand.UpdateOneID(f.rows[1].Checker.Command).SetActorKey("u:2:m:30:b:40:d:7:p:60").ExecX(ctx)
 }
 
 // invalidCommands14 在同账套内分别替换动作、对象、实际人和受理回执。

@@ -65,7 +65,7 @@ func (f *materialFixture) recognize(t *testing.T, a data.UploadedAsset, raw []by
 
 // review 有差异必须另写人工核实和说明。
 func (f *materialFixture) review(t *testing.T, r data.RecognitionRepo, j per.PhotoRequest) {
-	d := per.PhotoReview{Checked: true, Choice: "PASS", Reason: "合成说明"}
+	d := per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS", Reason: "合成说明"}
 	if _, err := r.Review(f.ctx, j, d); err != nil || f.db.Client.HcmPerReview.Query().CountX(f.ctx) != 1 {
 		t.Fatal("核实写入失败", err)
 	}

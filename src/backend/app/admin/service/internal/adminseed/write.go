@@ -9,6 +9,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // 管理域授权的稳定编号。
@@ -50,7 +51,7 @@ func (s *seeding) authorize(ctx context.Context) error {
 		return err
 	}
 	s.grant, s.assignment, s.scope = g, a, sc
-	return nil
+	return grantbasis.Management(ctx, s.tx, a, s.now)
 }
 
 // newGrant 写入单项管理授权：菜单启用、允许、无字段和流程条件，上限等于本账套。

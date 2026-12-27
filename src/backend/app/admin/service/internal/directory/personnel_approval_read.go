@@ -23,6 +23,9 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
+	pairReason  string                  // 只在首次登记的受理事务内交给企业密封设施。
+	pairReview  *api.RecordPairReview   // 本次经办或独立核对，不能随修订保存临时号码。
+	pair        *recordCheck            // 当前事务内重建的归属清单。
 	*ticket                             // 平台原单、修订、任务、指令
 	body        approvalPayload         // 人事申请
 	rulesPER    []*workRule             // 人事规则版本

@@ -165,28 +165,33 @@ func (x *fieldQueue) qualified(row *ent.HcmPerDocket, step fieldStep, who fieldM
 	if m == nil || int64(m.MembershipID) != who.member || m.BindingID != who.binding || key == "" || step.maker == key {
 		return false
 	}
-	if !x.atStore(row, step, m, row.OrgID) {
+	if !x.atStore(row, step, m, false) {
 		return false
 	}
-	if row.OtherOrgID != nil && !x.atStore(row, step, m, *row.OtherOrgID) {
+	if row.OtherOrgID != nil && !x.atStore(row, step, m, true) {
 		return false
 	}
 	people[key] = true
 	return true
 }
 
-// atStore 双店分别核对实际生效矩阵及个人完整授权。
-func (x *fieldQueue) atStore(row *ent.HcmPerDocket, step fieldStep, m *scopeproof.Colleague, org int64) bool {
-	matrix := x.next
-	if !slices.Contains(x.preview.Affected, uint32(org)) {
-		old, ok := x.fieldPlan.versions.Resolve(x.company, org)
-		if !ok {
-			return false
-		}
-		matrix = old.Matrix
+// storeMatrix 只有本次改版的一侧使用拟发布设置。即使同店，另一雇主仍按自己的现行版办理。
+func (x *fieldQueue) storeMatrix(row *ent.HcmPerDocket, receiving bool) (int64, per.FieldMatrix, bool) {
+	company, org := row.CompanyKey, row.OrgID
+	if receiving {
+		company, org = x.targets[row.RevisionID], *row.OtherOrgID
 	}
-	// 先按实际生效矩阵确认必需项，再检查成员本身的办理资格。
-	if !step.available(matrix) {
+	if x.usesFields(company, org) {
+		return org, x.next, true
+	}
+	old, ok := x.fieldPlan.versions.Resolve(company, org)
+	return org, old.Matrix, ok
+}
+
+// atStore 双店分别核对实际生效矩阵及个人完整授权。
+func (x *fieldQueue) atStore(row *ent.HcmPerDocket, step fieldStep, m *scopeproof.Colleague, receiving bool) bool {
+	org, matrix, ok := x.storeMatrix(row, receiving)
+	if !ok || !step.available(matrix) {
 		return false
 	}
 	q := policy.Request{Tenant: x.tenant, Book: row.BookID, Member: int64(m.MembershipID), Actor: x.people[m.MembershipID],

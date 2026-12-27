@@ -79,7 +79,7 @@ func checkUnprinted22(t *testing.T, h PhotoHint, choice PhotoReview) {
 // TestPER0022Manual 未识别时人工仍须核实卡主，手工查出的异常也要留因。
 func TestPER0022Manual(t *testing.T) {
 	h := PhotoHint{Field: CardHolder, Result: NoReading, Source: "银行卡照片"}
-	if h.Instruction() != "请人工核对银行卡照片" || h.Reminder() != "" {
+	if h.Instruction() != "请人工核对银行卡照片，确认卡上是否印有姓名。未印姓名时无需重拍，请联系本人核实并写明核实方式" || h.Reminder() != "" {
 		t.Fatal("提示角色错误")
 	}
 	choice := PhotoReview{Choice: "PASS", Checked: true}

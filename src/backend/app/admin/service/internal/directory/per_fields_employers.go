@@ -10,8 +10,9 @@ import (
 	"slices"
 )
 
-// fieldUnit 仅投影批准的两项范围，不读取来源文件和员工资料。
+// fieldUnit 仅投影批准范围，不读取来源文件和员工资料。
 type fieldUnit struct {
+	Book    string `json:"book"`    // 来源的业务账套
 	Company string `json:"company"` // 实际雇主
 	Store   string `json:"store"`   // 业务门店编号
 }
@@ -46,18 +47,19 @@ func (s *fieldSession) approvedStores(units map[string][]uint32, keys map[string
 	var rows []fieldUnit
 	err := s.Tx.HcmPerPolicy.Query().Where(p.TenantID(int64(s.Actor.TenantID)), p.Kind("APPROVAL"), p.StateIn("LEGACY", "CONFIRMED")).Modify(func(q *sql.Selector) {
 		col := q.C(p.FieldSpec)
-		q.Where(sqljson.ValueEQ(col, fmt.Sprint(s.Actor.BookID), sqljson.Path("bookId")))
+		q.Where(sqljson.ValueIsNotNull(col, sqljson.Path("bookId")))
 		q.Where(sqljson.ValueIsNotNull(col, sqljson.Path("store")))
 		q.Where(sqljson.ValueIsNotNull(col, sqljson.Path("company")))
-		// 查询只投影候选的门店及雇主键，不载入原件正文。
-		q.Select().AppendSelectExprAs(sqljson.ValuePath(col, sqljson.Path("store"), sqljson.Unquote(true)), "store")
+		// 主账按每个实际门店核对，不能拿登录账套替代。
+		q.Select().AppendSelectExprAs(sqljson.ValuePath(col, sqljson.Path("bookId"), sqljson.Unquote(true)), "book")
+		q.AppendSelectExprAs(sqljson.ValuePath(col, sqljson.Path("store"), sqljson.Unquote(true)), "store")
 		q.AppendSelectExprAs(sqljson.ValuePath(col, sqljson.Path("company"), sqljson.Unquote(true)), "company").Distinct()
 	}).Scan(s.ctx, &rows)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if id := keys[r.Store]; id != 0 && matchKey(r.Company) {
+		if id := keys[r.Store]; id != 0 && r.Book == fmt.Sprint(s.primary[id]) && matchKey(r.Company) {
 			units[r.Company] = append(units[r.Company], id)
 		}
 	}

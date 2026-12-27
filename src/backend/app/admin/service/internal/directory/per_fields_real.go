@@ -17,7 +17,7 @@ func (x *fieldQueue) pooled(row *ent.HcmPerDocket, tasks []*ent.HcmTask) bool {
 	return row.Stage == "SUBMIT"
 }
 
-// realCases 只取本账套内按真实来源计数的原单。人数核对只计本账套，他账套登记一律按受阻处理。
+// realCases 每个业务账套只还原本批需要核对池化任务或送审的原单。
 func (x *fieldQueue) realCases() ([]int64, map[int64]*ent.HcmCase, error) {
 	var ids []int64
 	seen := map[int64]bool{}
@@ -81,7 +81,7 @@ func (x *fieldQueue) prepare(t *approvalTicket) bool {
 
 // proposedFields 受影响门店按拟采用的矩阵核对审批原件，未变动的门店沿用现行版。
 func (x *fieldQueue) proposedFields(t *approvalTicket) {
-	if t.pool != nil && slices.Contains(x.preview.Affected, uint32(t.pool.docket.OrgID)) {
+	if t.pool != nil && x.usesFields(t.record.CompanyKey, t.pool.docket.OrgID) {
 		t.pool.fields.Matrix = x.next
 	}
 }

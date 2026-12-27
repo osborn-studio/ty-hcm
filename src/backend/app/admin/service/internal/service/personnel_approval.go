@@ -72,6 +72,7 @@ func (s *Platform) PublishPersonnelRule(ctx context.Context, in *api.PersonnelRu
 
 // PreviewPersonnelApproval 本次校验不落受理。
 func (s *Platform) PreviewPersonnelApproval(ctx context.Context, in *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
+	ctx = directory.WithEntryStop(ctx, decideEntryStop)
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelApprovalReceipt, error) {
 		checkEntryMaterials(&w, in)
 		return w.Approval(ctx, in, false)
@@ -80,6 +81,7 @@ func (s *Platform) PreviewPersonnelApproval(ctx context.Context, in *api.Personn
 
 // ChangePersonnelApproval 按预览依据确认动作。
 func (s *Platform) ChangePersonnelApproval(ctx context.Context, in *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
+	ctx = directory.WithEntryStop(ctx, decideEntryStop)
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelApprovalReceipt, error) {
 		checkEntryMaterials(&w, in)
 		return w.Approval(ctx, in, true)

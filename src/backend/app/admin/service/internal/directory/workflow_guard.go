@@ -1,8 +1,8 @@
+// 审批拒绝只记录安全依据，原单和草稿独立核验。
 package directory
 
 import (
 	"context"
-	"crypto/rand"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -22,7 +22,7 @@ func (w Workflow) refusal(ctx context.Context) error {
 		if err := identity.RecheckBook(ctx, tx.Client(), w.User); err != nil {
 			return ErrForbidden
 		}
-		return tx.HcmEvent.Create().SetTenantID(int64(a.TenantID)).SetBookID(a.BookID).SetTraceID(rand.Text()).
+		return tx.HcmEvent.Create().SetTenantID(int64(a.TenantID)).SetBookID(a.BookID).SetTraceID(workflowTrace(ctx)).
 			SetObjectKey("workflow:" + w.Endpoint).SetActorKey(accessPrincipal(a)).SetEventCode("WF_DENIED").
 			SetOutcome("DENIED").SetReasonCode("WORKFLOW_FORBIDDEN").SetDetails([]byte("{}")).Exec(ctx)
 	})

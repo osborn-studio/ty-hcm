@@ -4,6 +4,7 @@ package server_test
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -63,10 +64,21 @@ func openFirst60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
 	// 本人不能自核，同一个独立核对决定不得重复建档。
 	check := object{"objectId": "a", "requestId": rand.Text(), "groupId": sent["groupId"], "decision": "PASS", "snapshot": sent["snapshot"]}
 	x.reader.call(t, openingPath60+"review", check, 403)
+	x.assertOpeningActor60(t, check)
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
 	require.Equal(t, sent, x.reader.call(t, openingPath60+"submit", q, 200))
 	return x.db.Client.HcmPerEmployment.Query().OnlyX(x.ctx)
+}
+
+// assertOpeningActor60 同一自然人换账号仍须回避，核对命令使用实际账号、成员和实名绑定。
+func (x *formal0037) assertOpeningActor60(t *testing.T, check object) {
+	t.Helper()
+	alias := authorityAccount(t, x.approvalEnv, "opening_same_person", "enroll_check")
+	alias.call(t, openingPath60+"review", check, 403)
+	review := x.db.Client.HcmPerReview.Query().OnlyX(x.ctx)
+	command := x.db.Client.HcmCommand.GetX(x.ctx, review.CommandID)
+	require.Equal(t, fmt.Sprintf("u:%d:m:%d:b:%d", x.maker.User.UserID, review.MemberID, review.BindingID), command.ActorKey)
 }
 
 // TestPER0060FirstEmployee 在职起日取启用日，工号照原样使用，首版待遇和关系由正式流程写入。

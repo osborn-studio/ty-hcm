@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -171,17 +172,29 @@ func (r ViewRepo) openContent(ctx context.Context, f *viewFrame, p *viewPiece, t
 func (r ViewRepo) RequireViewed(ctx context.Context, tx *ent.Tx, route per.ViewRoute) error {
 	// 核对用途只在本代来源仍开放时成立，其余用途仍在入口拒绝。
 	if route.Purpose != "APPROVAL" && route.Purpose != "CARD" {
-		return errSecret
+		return flow.ErrIncomplete
 	}
 	f, err := r.current(ctx, tx, per.ViewRequest{Route: route})
 	if err != nil {
-		return err
+		return viewProofError(err)
 	}
+	// 日志仓储故障不能归为核看不全，也不能使用缓存的旧凭据。
 	seen, err := f.history(ctx, "")
-	if err != nil || !f.live(ctx) {
-		return errSecret
+	if err != nil {
+		return viewProofError(err)
 	}
-	return f.complete(seen)
+	if !f.live(ctx) || f.complete(seen) != nil {
+		return flow.ErrIncomplete
+	}
+	return nil
+}
+
+// viewProofError 只有明确拒绝核验才转成缺少本次凭据，保留依赖故障。
+func viewProofError(err error) error {
+	if err == errSecret {
+		return flow.ErrIncomplete
+	}
+	return err
 }
 
 // CardShown 只为换卡核对用途闭合展示环节，普通预览或审批记录均不可替代。

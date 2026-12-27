@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -21,6 +22,9 @@ func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest
 		}
 		// 行键不代替门店写权限。
 		line, err := x.noteTarget(in.Target.Key)
+		if errors.Is(err, roles.ErrNotFound) && x.rows[in.Target.Key] == nil {
+			return x.replayNote(in)
+		}
 		if err != nil {
 			return nil, err
 		}

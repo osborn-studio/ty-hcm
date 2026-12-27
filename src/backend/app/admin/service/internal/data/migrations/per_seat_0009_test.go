@@ -108,19 +108,25 @@ const seatPlan9 = `{"71":{
 func approveSeats9(t *testing.T, db *sql.DB) {
 	t.Helper()
 	tx := seatTx9(t, db)
+	approvePlan9(t, tx, seatPlan9)
+	checkOK(t, tx.Commit())
+}
+
+// approvePlan9 原单锚点始终为办件一，允许同一事务核准完整受影响清单。
+func approvePlan9(t *testing.T, tx *sql.Tx, plan string) {
+	t.Helper()
 	// 更正原单和当前修订须一并提交。
 	seatWrite9(t, tx, `INSERT INTO hcm_case(id,tenant_id,book_id,business_code,object_key,company_key,correction_of_id)
         VALUES ($1,$2,$3,$4,$5,$6,$7)`, 5, 1, 1, "PER", "seat-correction", "one", 1)
 	seatWrite9(t, tx, `INSERT INTO hcm_revision(id,tenant_id,book_id,case_id,revision_no,owner_member_id,owner_binding_id,
         form_key,form_version,payload,approval_state,submitted_at,snapshot,flow_rule_id,submitter_binding_id,accept_no)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now(),jsonb_build_object('seatReplacements',$12::jsonb),$13,$14,$15)`,
-		5, 1, 1, 5, 1, 1, 1, "entry", "v1", "{}", "APPROVED", seatPlan9, 10, 1, "R-5")
+		5, 1, 1, 5, 1, 1, 1, "entry", "v1", "{}", "APPROVED", plan, 10, 1, "R-5")
 	// 只有实际采用完成后才能提交切片。
 	seatWrite9(t, tx, `INSERT INTO hcm_execution(id,tenant_id,book_id,revision_id,initiator_binding_id,executor_key,
         due_at,owner_member_id,handler_code,input_digest,instruction_key,effect_key)
         VALUES($1,$2,$3,$4,$5,$6,now(),$7,$8,$9,$10,$11)`,
 		5, 1, 1, 5, 1, "worker", 1, "PER_EDIT", seatDigest9, "I5", "E5")
-	checkOK(t, tx.Commit())
 }
 
 // seatDigest9 合成执行指令和证据共用的摘要。
@@ -130,6 +136,14 @@ const seatDigest9 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 func splitSeats9(t *testing.T, db *sql.DB, secondUnit, before string) *sql.Tx {
 	t.Helper()
 	tx := seatTx9(t, db)
+	writePieces9(t, tx, secondUnit)
+	recordSeats9(t, tx, before)
+	return tx
+}
+
+// writePieces9 核准主岗第一片与第二片，第二片可专门传入错误单位。
+func writePieces9(t *testing.T, tx *sql.Tx, secondUnit string) {
+	t.Helper()
 	// 先标记再补齐事实，延迟归属核验必须看到事务最终状态。
 	seatWrite9(t, tx, seatMark9, 5, 71)
 	seatWrite9(t, tx, `INSERT INTO hcm_per_seat
@@ -139,17 +153,20 @@ func splitSeats9(t *testing.T, db *sql.DB, secondUnit, before string) *sql.Tx {
         ($16,$2,$3,$4,$5,$6,$17,$8,$9,$10,$11,$12,$18,$15,$19)`,
 		72, 1, 1, 5, "S1", "Q1", "U1", "O1", "A", "1", "USED", 41, 1, "2028-02-01", "2028-02-08",
 		73, secondUnit, 2, "2028-02-16")
-	// 原件和新增两片同属一份命令、事件与核准依据。
-	recordSeats9(t, tx, before)
-	return tx
 }
 
 // recordSeats9 记录逐行变更和完整的核准前后像。
 func recordSeats9(t *testing.T, tx *sql.Tx, before string) {
 	t.Helper()
+	recordPlan9(t, tx, before, seatPlan9)
+}
+
+// recordPlan9 原件和新增两片同属一份命令、事件与核准依据。
+func recordPlan9(t *testing.T, tx *sql.Tx, before, plan string) {
+	t.Helper()
 	seatWrite9(t, tx, `INSERT INTO hcm_per_evidence(tenant_id,book_id,revision_id,event_key,edition,basis,digest,
         member_id,binding_id,actor_key,command_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		1, 1, 5, "SEAT_REPLACE", 1, seatPlan9, seatDigest9, 1, 1, "U1", 1)
+		1, 1, 5, "SEAT_REPLACE", 1, plan, seatDigest9, 1, 1, "U1", 1)
 	// 旧行版本递进，新行从第一版起保留各自的后像引用。
 	seatWrite9(t, tx, `INSERT INTO hcm_per_change(id,tenant_id,book_id,command_id,revision_id,object_kind,
         object_id,object_version,before_ref,after_ref,event_id) VALUES

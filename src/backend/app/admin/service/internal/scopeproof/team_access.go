@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/membershiprole"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"slices"
 )
 
@@ -31,6 +32,7 @@ func (x *teamReader) business() error {
 	if err != nil {
 		return err
 	}
+	// 显式拒绝始终保留，允许范围在统一岗位范围查询中再验来源。
 	x.assignments = map[int64]*ent.HcmAssignment{}
 	for _, v := range rows {
 		s := x.readers[v.MembershipID]
@@ -46,7 +48,7 @@ func (x *teamReader) business() error {
 // directs 直授可产生办理资格，不能自动构造正式指派。
 func (x *teamReader) directs() error {
 	k := x.k
-	rows, err := x.db.HcmDirectGrant.Query().Where(hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.BookID(k.BookID),
+	rows, err := x.db.HcmDirectGrant.Query().Where(grantbasis.Allowed(grantbasis.Direct, k.At), hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.BookID(k.BookID),
 		hcmdirectgrant.ValidFromLTE(k.At), hcmdirectgrant.ValidUntilGT(k.At), hcmdirectgrant.Or(hcmdirectgrant.RevokedAtIsNil(), hcmdirectgrant.RevokedAtGT(k.At))).
 		Order(ent.Asc(hcmdirectgrant.FieldID)).All(x.ctx)
 	if err != nil {

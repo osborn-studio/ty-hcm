@@ -2,6 +2,8 @@
 package perstore
 
 import (
+	"context"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
@@ -28,12 +30,7 @@ func (x *policyDesk) principals(action string) error {
 
 // distinctPeople 在一份企业快照中只读实际归并链和目标，循环中不访问数据库。
 func (x *policyDesk) distinctPeople(people []*ent.HcmPersonBinding) error {
-	merged, err := x.tx.HcmPerPerson.Query().Where(p.TenantID(x.Tenant), p.Or(p.State("MERGED"), p.CanonicalIDNotNil())).
-		Select(p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(x.ctx)
-	if err != nil {
-		return err
-	}
-	aliases, err := x.aliases(merged)
+	aliases, err := personnelAliases(x.ctx, x.tx, x.Tenant)
 	if err != nil {
 		return err
 	}
@@ -60,11 +57,17 @@ func (x *policyDesk) identities(people []*ent.HcmPersonBinding, aliases map[stri
 	return nil
 }
 
-// aliases 原键不直接替换，按保留人编号批量取同企业目标。
-func (x *policyDesk) aliases(merged []*ent.HcmPerPerson) (map[string]string, error) {
+// personnelAliases 配置和镜像按相同的企业归并事实核实自然人。
+func personnelAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
+	merged, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.Or(p.State("MERGED"), p.CanonicalIDNotNil())).
+		Select(p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if len(merged) == 0 {
 		return nil, nil
 	}
+	// 缺少保留人编号的归并不可用，禁止退回到旧自然人键。
 	ids := make([]int64, 0, len(merged))
 	for _, v := range merged {
 		if v.State != "MERGED" || v.CanonicalID == nil {
@@ -73,7 +76,7 @@ func (x *policyDesk) aliases(merged []*ent.HcmPerPerson) (map[string]string, err
 		ids = append(ids, *v.CanonicalID)
 	}
 	// 目标人员不必是平台账号。
-	rows, err := x.tx.HcmPerPerson.Query().Where(p.TenantID(x.Tenant), p.IDIn(ids...)).Select(p.FieldID, p.FieldPersonKey).All(x.ctx)
+	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.IDIn(ids...)).Select(p.FieldID, p.FieldPersonKey).All(ctx)
 	if err != nil {
 		return nil, err
 	}
