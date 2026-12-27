@@ -13,37 +13,57 @@ import (
 	v "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/app/admin/service/internal/perlog"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
-// reviewRequest 引擎版本不影响人工选择。说明不参与普通 JSON 输出，需显式纳入规范化摘要。
-func (t *recognitionTx) reviewRequest(d per.PhotoReview) (flow.Request, error) {
+// reviewRefV2 仅新命令写入带版别的回执引用，保持原请求唯一域及业务对象不变。
+const reviewRefV2 = "v2:"
+
+// reviewRequest 引擎版本不影响人工选择。先定位受理域，锁内查得原命令后再核摘要。
+func (t *recognitionTx) reviewRequest(d per.PhotoReview) flow.Request {
 	a, j := t.store.Session, t.Job
+	return flow.Request{TenantID: a.TenantID, BookID: j.Book, ActionCode: "PER_PHOTO_REVIEW",
+		ActorKey:  fmt.Sprintf("u:%d:m:%d:b:%d", a.UserID, a.MembershipID, t.Binding),
+		ObjectKey: fmt.Sprintf("revision:%d:%s:%d", j.Revision, j.Field, j.Generation), RequestKey: d.RequestKey}
+}
+
+// reviewDigest 只有已存在且引用严格符合旧约定的回执才可使用原算法，不做失败回退。
+func (t *recognitionTx) reviewDigest(d per.PhotoReview, old *ent.HcmCommand) (string, error) {
+	j := t.Job
 	raw, err := json.Marshal([]any{j.Revision, j.Generation, j.PhotoVersion, t.Binding, t.Actor, t.Principal,
 		d.RequestKey, d.Checked, d.Choice, d.Owner, d.Finding, strings.TrimSpace(d.Reason)})
 	if err != nil {
-		return flow.Request{}, errSecret
+		return "", errSecret
 	}
 	defer clear(raw)
-	return flow.Request{TenantID: a.TenantID, BookID: j.Book, ActionCode: "PER_PHOTO_REVIEW",
-		ActorKey:   fmt.Sprintf("u:%d:m:%d:b:%d", a.UserID, a.MembershipID, t.Binding),
-		ObjectKey:  fmt.Sprintf("revision:%d:%s:%d", j.Revision, j.Field, j.Generation),
-		RequestKey: d.RequestKey, Digest: sumText(raw)}, nil
+	if old != nil && old.ResultRef == old.ObjectKey {
+		return sumText(raw), nil
+	}
+	// 未知版本拒绝回读，新命令和新版回读一律要求已核准的说明凭据。
+	if old != nil && old.ResultRef != reviewRefV2+old.ObjectKey {
+		return "", errSecret
+	}
+	k := t.store.Keys
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	return envelope.PhotoReviewDigest(k.versions["REASON"][k.active["REASON"]], raw)
 }
 
 // decideReview 按企业、账套、经办身份、动作和请求号查原命令，字段和代次不用于缩小查询。
 func (t *recognitionTx) decideReview(ctx context.Context, d per.PhotoReview) (*ent.HcmPerReview, error) {
-	q, err := t.reviewRequest(d)
-	if err != nil {
-		return nil, errSecret
-	}
+	q := t.reviewRequest(d)
 	old, err := t.HcmCommand.Query().Where(c.TenantID(t.Job.Tenant), c.BookID(q.BookID), c.ActorKey(q.ActorKey),
 		c.ActionCode(q.ActionCode), c.RequestKey(q.RequestKey)).Only(ctx)
 	if err != nil && !ent.IsNotFound(err) {
 		return nil, errSecret
 	}
-	// 重放与新受理均复用同一套请求键及摘要检查。
+	// 同一规范化输入按命令版别计算摘要，再复用原重放校验。
+	q.Digest, err = t.reviewDigest(d, old)
+	if err != nil {
+		return nil, errSecret
+	}
 	var command perstore.Command
 	if err = command.Prior(q, old); err != nil {
 		return nil, err
@@ -61,7 +81,7 @@ func (t *recognitionTx) reviewReceipt(ctx context.Context, cmd *ent.HcmCommand, 
 		v.RevisionID(j.Revision), v.Kind("FIELD"), v.ObjectKey(string(j.Field)), v.Generation(j.Generation),
 		v.MemberID(t.RecognitionTarget.Member), v.BindingID(t.Binding), v.ActorKey(t.Actor), v.BasisDigest(j.Basis),
 		v.SourceKey(fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition))).Only(ctx)
-	if err != nil || cmd.Outcome != "COMPLETED" || cmd.ResultRef != cmd.ObjectKey || row.State != d.Choice || row.Verdict == nil {
+	if err != nil || cmd.Outcome != "COMPLETED" || row.State != d.Choice || row.Verdict == nil {
 		return nil, errSecret
 	}
 	if d.Validate(per.PhotoHint{Field: j.Field, Result: per.PhotoResult(*row.Verdict)}) != nil {
@@ -99,7 +119,7 @@ func (t *recognitionTx) createReviewCommand(ctx context.Context, q flow.Request)
 	}
 	return t.HcmCommand.Create().SetTenantID(t.Job.Tenant).SetBookID(q.BookID).SetActorKey(q.ActorKey).
 		SetActionCode(q.ActionCode).SetObjectKey(q.ObjectKey).SetRequestKey(q.RequestKey).SetRequestDigest(q.Digest).
-		SetTraceID(trace).SetOutcome("COMPLETED").SetResultRef(q.ObjectKey).Save(ctx)
+		SetTraceID(trace).SetOutcome("COMPLETED").SetResultRef(reviewRefV2 + q.ObjectKey).Save(ctx)
 }
 
 // logReview 仅记录来源命令和核验引用，不复制识别原文或人工说明。
