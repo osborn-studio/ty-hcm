@@ -18,6 +18,7 @@ type RecognitionRepo struct {
 	Store SecretRepo                                                                   // 已装载密钥的资料仓储
 	Guard func(context.Context, *ent.Tx, RecognitionAccess) (RecognitionTarget, error) // 复核本人、字段、锁定修订和代次
 	Lease time.Duration                                                                // 独立于本地引擎超时的领取租期
+	job   bool                                                                         // 服务器生成任务，不经页面会话
 }
 
 // RecognitionAccess 守卫按实际动作验证权限，领取不能替代核实权。
@@ -56,6 +57,10 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 	if err != nil {
 		return nil, errSecret
 	}
+	// 后台任务按持久照片行走统一后台锁，不接受页面会话。
+	if r.job {
+		return r.openJob(ctx, tx, j, action)
+	}
 	current, err := r.lockedTarget(ctx, tx, RecognitionAccess{j, action})
 	t := &recognitionTx{tx, current, r.Store}
 	// 已核项只可经核验命令回读，不再领取、取图或写回。
@@ -64,6 +69,17 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 		return nil, errSecret
 	}
 	return t, nil
+}
+
+// CurrentHint 只读当前照片版和字段的既有提示，复用现有读取不另写查询。
+func (r RecognitionRepo) CurrentHint(ctx context.Context, j per.PhotoRequest) (per.PhotoHint, error) {
+	t, err := r.open(ctx, j, "REVIEW")
+	if err != nil {
+		return per.PhotoHint{}, errSecret
+	}
+	defer cleanup.Finish(t.Rollback)
+	// 当前版本无结果时沿用照片来源生成人工核对提示。
+	return t.currentHint(ctx)
 }
 
 // lockedTarget 先锁定当前登录账号和任务所属原单。守卫仅在同一事务中复核。
