@@ -40,10 +40,14 @@ func (q EntryReader) Offer(ctx context.Context, store SecretRepo) (per.EntryArra
 func projectOffer(raw []byte) (per.EntryArrangement, error) {
 	var v struct {
 		Arrangement per.EntryArrangement // 不解出工资组、免占说明与内部选择依据
+		Currency    string               // 工资组核准币种
+		Unit        string               // 核准计薪单位
 	}
-	if json.Unmarshal(raw, &v) != nil || v.Arrangement.PayAmount == "" {
+	if json.Unmarshal(raw, &v) != nil || v.Arrangement.PayAmount == "" || v.Currency == "" || v.Unit == "" {
 		return per.EntryArrangement{}, errSecret
 	}
+	// 旧密文的单位和币种仅在顶层，始终以发单时的核准项为准。
+	v.Arrangement.PayUnit, v.Arrangement.Currency = v.Unit, v.Currency
 	return v.Arrangement, nil
 }
 
