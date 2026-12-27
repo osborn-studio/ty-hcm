@@ -69,6 +69,7 @@ func (v *exitReview) reviewConfirmed(t *approvalTicket, a flow.Actor) error {
 
 // exitConfirmedFacts 原确认的生效日期与原雇佣的自然止日不随历史更正变化。
 type exitConfirmedFacts struct {
+	Seats []*ent.HcmPerSeat      `json:"seats"` // 截止前的完整席位期间。
 	Prior *ent.HcmPerExitCurrent `json:"prior"` // 办成时核准的截止。
 	Until *string                `json:"until"` // 空串代表开放期间。
 }
@@ -98,6 +99,7 @@ func (v *exitReview) confirmedBasis() error {
 		return ErrConflict
 	}
 	v.dates.Until = *b.Until
+	v.beforeSeats = b.Seats
 	if v.dates.CheckChange(v.arrangement().LastDay, v.link.Last) != nil {
 		return ErrConflict
 	}
@@ -159,7 +161,7 @@ func (v *exitReview) reviewSeats(span orgfacts.Period) error {
 			x.Seats.Prior = s
 		}
 	}
-	if x.Seats.Prior == nil {
+	if x.Seats.Prior == nil || !v.originalCoverage(p, w.Seats) {
 		return ErrConflict
 	}
 	// 预览期不写预占，落地时使用更正修订追加同一段的差额。
@@ -215,4 +217,35 @@ func (v *exitReview) checkSigner(t *approvalTicket, q *perstore.ExitCorrection) 
 	}
 	slices.Sort(q.Handlers)
 	return nil
+}
+
+// originalCoverage 空片不能反推出当时的上界，须从本次确认前像还原整段占用。
+func (v *exitReview) originalCoverage(p *ent.HcmPerSegment, rows []*ent.HcmPerSeat) bool {
+	var originals []*ent.HcmPerSeat
+	for _, r := range v.beforeSeats {
+		if valueOf(r.SegmentID) == p.ID && (r.ValidUntil == nil || r.ValidFrom.Before(*r.ValidUntil)) {
+			originals = append(originals, r)
+		}
+	}
+	// 旧确认没有空片，不调整原件的兼容范围。
+	for _, r := range rows {
+		if valueOf(r.SegmentID) == p.ID && r.ValidUntil != nil && r.ValidUntil.Equal(r.ValidFrom) {
+			return v.coveredBefore(*p, originals)
+		}
+	}
+	return true
+}
+
+// coveredBefore 使用原自然止日验证原件相邻完整。
+func (v *exitReview) coveredBefore(original ent.HcmPerSegment, originals []*ent.HcmPerSeat) bool {
+	original.ValidUntil = nil
+	if v.dates.Until != "" {
+		until, err := time.Parse(time.DateOnly, v.dates.Until)
+		if err != nil {
+			return false
+		}
+		original.ValidUntil = &until
+	}
+	slices.SortFunc(originals, func(a, b *ent.HcmPerSeat) int { return a.ValidFrom.Compare(b.ValidFrom) })
+	return coveredOriginal(&original, originals)
 }

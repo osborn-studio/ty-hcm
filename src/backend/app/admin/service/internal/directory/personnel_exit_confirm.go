@@ -121,7 +121,7 @@ func (x *exitConfirmation) commit(req flow.Request) error {
 // recordConfirmation 先留完整来源和实际时刻，再用版本推进截止状态。
 func (x *exitConfirmation) recordConfirmation(cmd *ent.HcmCommand) error {
 	old := x.cut
-	basis := map[string]any{"until": x.dates.Until, "prior": old, "receipt": x.cutReceipt, "work": orgDigest(x.work), "confirmedAt": x.Now}
+	basis := map[string]any{"until": x.dates.Until, "prior": old, "receipt": x.cutReceipt, "work": orgDigest(x.work), "seats": x.work.Seats, "confirmedAt": x.Now}
 	ev := perstore.ExecutionEvidence{Kind: "EXIT_CONFIRM", Edition: 1, Digest: orgDigest(basis), Basis: basis}
 	if _, err := x.registered.Evidence(x.ctx, x.Tx, cmd, ev); err != nil {
 		return err

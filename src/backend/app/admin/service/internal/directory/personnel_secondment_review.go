@@ -139,7 +139,7 @@ func (x *transferChange) availableShare(end time.Time) error {
 // parentSeat 已历史释放的原额只可覆盖原先实际有效的日期。
 func (x *transferChange) parentSeat(end time.Time) error {
 	p, q := x.proof, x.q
-	rows, err := x.Tx.HcmPerSeat.Query().Where(u.TenantID(q.Tenant), u.SegmentID(x.segment.ID), u.SupersededByIsNil()).
+	rows, err := x.Tx.HcmPerSeat.Query().Where(perstore.SeatPeriod, u.TenantID(q.Tenant), u.SegmentID(x.segment.ID), u.SupersededByIsNil()).
 		Order(ent.Asc(u.FieldValidFrom, u.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
 		return err
