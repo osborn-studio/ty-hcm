@@ -52,7 +52,8 @@ func (s *Takeover) ReadNames(ctx context.Context, tx *ent.Tx) error {
 	if err = s.nameGroup(rows); err != nil {
 		return err
 	}
-	if len(s.Names) == 0 && (len(rows) != 0 || d.MatchEpoch > 1) {
+	// 本人填写变更身份只升代，不派核对任务；没有出现过任务就不要求空组证据。
+	if len(s.Names) == 0 && len(rows) != 0 {
 		return s.emptyNames(ctx, tx, ids)
 	}
 	return nil
