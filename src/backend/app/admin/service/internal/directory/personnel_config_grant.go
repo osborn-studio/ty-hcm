@@ -117,11 +117,16 @@ func configLeaf(q policy.Request, it scopecatalog.Item, v scopeproof.Row) bool {
 	return configObjectMatches(q, it, v) && personnelAllowed(q, it, v)
 }
 
-// configObjectMatches 目录展示与办理都只认当前账套的完整分配或独立直授。
-func configObjectMatches(q policy.Request, it scopecatalog.Item, v scopeproof.Row) bool {
+// configAssignment 只接受完整的分配或独立直授，不允许混合来源。
+func configAssignment(v scopeproof.Row) bool {
 	direct := v.DirectID > 0 && v.RoleID == 0 && v.GrantID == 0 && v.AssignmentID == 0
 	assigned := v.DirectID == 0 && v.RoleID > 0 && v.GrantID > 0 && v.AssignmentID > 0
-	if !direct && !assigned || v.Kind != "STORE" || v.Group != "" || v.BookID != q.Book {
+	return direct || assigned
+}
+
+// configObjectMatches 目录展示与办理都只认当前账套的同一门店。
+func configObjectMatches(q policy.Request, it scopecatalog.Item, v scopeproof.Row) bool {
+	if !configAssignment(v) || v.Kind != "STORE" || v.Group != "" || v.BookID != q.Book {
 		return false
 	}
 	// 叶子要与本次目录内容一致。逐叶资格只用作同一原件覆盖检查的输入。

@@ -21,19 +21,16 @@ import (
 
 // Lock 完成主库查键后才取业务锁，返回假表示必须全退重取，不能逆序补取依赖。
 func (s *PERApprovalScope) Lock(ctx context.Context, tx *ent.Tx) (bool, error) {
+	// 先锁人员与组织，没有原单时不再请求后续资源。
 	if err := s.lockPeople(ctx, tx); err != nil {
 		return false, err
 	}
 	if len(s.revisions) == 0 {
 		return true, nil
 	}
-	// 本企业原单批量锁定后，保证修订集合和查键阶段一致。
-	roots, err := tx.HcmCase.Query().Where(c.TenantID(s.Tenant), c.BusinessCode("PER"), c.IDIn(s.cases...)).Order(ent.Asc(c.FieldID)).ForUpdate().IDs(ctx)
-	if err != nil || !slices.Equal(roots, s.cases) {
-		return false, err
-	}
-	versions, err := tx.HcmRevision.Query().Where(r.TenantID(s.Tenant), r.CaseIDIn(s.cases...)).Order(ent.Asc(r.FieldID)).ForUpdate().IDs(ctx)
-	if err != nil || !slices.Equal(versions, s.revisions) {
+	// 锁前查到的范围若有变化，终止本轮事务并重新取键。
+	ok, err := s.lockCaseRevisions(ctx, tx)
+	if err != nil || !ok {
 		return false, err
 	}
 	// 办理记录和审批状态均在变更前占有，避免业务条件检查后再发现新版本。
@@ -44,6 +41,17 @@ func (s *PERApprovalScope) Lock(ctx context.Context, tx *ent.Tx) (bool, error) {
 		return false, err
 	}
 	return true, s.lockResources(ctx, tx)
+}
+
+// lockCaseRevisions 按原单、修订顺序批量锁定，并逐层核对锁前查得的完整集合。
+func (s *PERApprovalScope) lockCaseRevisions(ctx context.Context, tx *ent.Tx) (bool, error) {
+	roots, err := tx.HcmCase.Query().Where(c.TenantID(s.Tenant), c.BusinessCode("PER"), c.IDIn(s.cases...)).Order(ent.Asc(c.FieldID)).ForUpdate().IDs(ctx)
+	if err != nil || !slices.Equal(roots, s.cases) {
+		return false, err
+	}
+	// 查询这些原单的所有修订，包含查键后刚出现的后继。
+	versions, err := tx.HcmRevision.Query().Where(r.TenantID(s.Tenant), r.CaseIDIn(s.cases...)).Order(ent.Asc(r.FieldID)).ForUpdate().IDs(ctx)
+	return err == nil && slices.Equal(versions, s.revisions), err
 }
 
 // lockPeople 只按真实业务涉及的绑定和档案取键，先找根，再一次锁根与全部直接别名。

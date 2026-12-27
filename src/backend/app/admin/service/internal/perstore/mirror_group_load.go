@@ -179,6 +179,7 @@ func (g *mirrorGroup) readAttempt(ctx context.Context, tx *ent.Tx, lines []*ent.
 // readItems 按来源账套批量读取冻结原件，供逐条核对登记组和摘要。
 func (g *mirrorGroup) readItems(ctx context.Context, tx *ent.Tx) error {
 	var ids []int64
+	// 汇总各业务账套的原件号，统一到受理组的来源账套查找。
 	for _, lines := range g.lines {
 		for _, line := range lines {
 			ids = append(ids, line.ItemID)
@@ -189,6 +190,7 @@ func (g *mirrorGroup) readItems(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 保留复合键，错挂其他来源账套的明细不能借用同号原件。
 	for _, row := range rows {
 		g.items[itemKey{row.BookID, row.ID}] = row
 	}
@@ -270,16 +272,30 @@ func (g *mirrorGroup) attach(row *mirrorLoaded) error {
 
 // validateBusiness 镜像、登记组、员工、公司和原单必须一致且仍待核。
 func (g *mirrorGroup) validateBusiness(row *mirrorLoaded) error {
-	ref, d, r, v := row.input.Revision, row.docket, row.revision, row.review
+	ref, d, r := row.input.Revision, row.docket, row.revision
 	c := g.cases[ref.Case]
-	if c == nil || c.BookID != ref.Book || d.BookID != ref.Book || c.BusinessCode != "PER" || c.CompanyKey != d.CompanyKey || c.CurrentNo != r.RevisionNo || d.CaseID != ref.Case || d.RevisionID != ref.Revision ||
-		r.CaseID != ref.Case || r.BookID != ref.Book || r.Version != ref.Expected || r.ApprovalState != "PENDING" || r.CurrentStep == nil || *r.CurrentStep != 1 ||
-		r.FlowRuleID == nil || r.SubmittedAt == nil || r.Snapshot == nil || r.AcceptNo == nil ||
-		v.BookID != ref.Book || v.RevisionID != ref.Revision || v.Version != ref.Expected || v.State != "PENDING" || v.ProofID != nil ||
-		v.CheckMemberID != nil || v.CheckBindingID != nil || v.CheckActorKey != nil || v.CheckPrincipalKey != nil || v.CheckCommandID != nil {
+	// 原单只能关联本账套、本公司的当前修订。
+	if c == nil || c.BookID != ref.Book || d.BookID != ref.Book || c.BusinessCode != "PER" || c.CompanyKey != d.CompanyKey ||
+		c.CurrentNo != r.RevisionNo || d.CaseID != ref.Case || d.RevisionID != ref.Revision {
+		return flow.ErrConflict
+	}
+	// 修订和审核必须同时处于本次预期的待核版本。
+	if !ref.pendingRevision(r) || !ref.pendingReview(row.review) {
 		return flow.ErrConflict
 	}
 	return g.validateSameGroup(row)
+}
+
+// pendingRevision 待核镜像必须已受理，仍有第一步、冻结规则和提交快照。
+func (ref MirrorRevision) pendingRevision(r *ent.HcmRevision) bool {
+	return r.CaseID == ref.Case && r.BookID == ref.Book && r.Version == ref.Expected && r.ApprovalState == "PENDING" &&
+		r.CurrentStep != nil && *r.CurrentStep == 1 && r.FlowRuleID != nil && r.SubmittedAt != nil && r.Snapshot != nil && r.AcceptNo != nil
+}
+
+// pendingReview 核对人、代理、命令和核对凭据须全部未填写。
+func (ref MirrorRevision) pendingReview(v *ent.HcmPerReview) bool {
+	return v.BookID == ref.Book && v.RevisionID == ref.Revision && v.Version == ref.Expected && v.State == "PENDING" && v.ProofID == nil &&
+		v.CheckMemberID == nil && v.CheckBindingID == nil && v.CheckActorKey == nil && v.CheckPrincipalKey == nil && v.CheckCommandID == nil
 }
 
 // validateLines 库内每条明细与传入一一对应，行、原件、修订、主体、公司和状态逐条一致。
@@ -327,12 +343,18 @@ func (g *mirrorGroup) validateSameGroup(row *mirrorLoaded) error {
 	return nil
 }
 
-// validateAuthority 原办理人与库内来源一致，双方各自以单份授权覆盖主单和每条明细，并双向回避。
+// matchesMaker 审核来源、镜像责任人、提交绑定及主单经办必须能追溯到同一份原办理授权。
+func (row *mirrorLoaded) matchesMaker(m MirrorAuthority) bool {
+	v, r := row.review, row.revision
+	return v.MemberID == m.Member && v.BindingID == m.Binding && v.ActorKey == m.Actor && v.CommandID == m.Command && stringValue(v.PrincipalKey) == m.Principal &&
+		r.OwnerMemberID == m.Member && r.OwnerBindingID == m.Binding && r.SubmitterBindingID != nil && *r.SubmitterBindingID == m.Binding &&
+		row.docket.OwnerMember == m.Member && row.docket.OwnerBindingID == m.Binding
+}
+
+// validateAuthority 双方各自以单份授权覆盖主单和每条明细，并双向回避。
 func (g *mirrorGroup) validateAuthority(row *mirrorLoaded) error {
-	m, c, v := row.input.Maker, row.input.Checker, row.review
-	if v.MemberID != m.Member || v.BindingID != m.Binding || v.ActorKey != m.Actor || v.CommandID != m.Command || stringValue(v.PrincipalKey) != m.Principal ||
-		row.revision.OwnerMemberID != m.Member || row.revision.OwnerBindingID != m.Binding || row.revision.SubmitterBindingID == nil || *row.revision.SubmitterBindingID != m.Binding ||
-		row.docket.OwnerMember != m.Member || row.docket.OwnerBindingID != m.Binding {
+	m, c := row.input.Maker, row.input.Checker
+	if !row.matchesMaker(m) {
 		return flow.ErrForbidden
 	}
 	// 每条明细的办理命令都须是本镜像的原办理来源。
@@ -341,6 +363,7 @@ func (g *mirrorGroup) validateAuthority(row *mirrorLoaded) error {
 	}) {
 		return flow.ErrForbidden
 	}
+	// 本人和历史经办人均不能通过委托绕开回避。
 	areas := row.areas()
 	excluded := append(slices.Clone(row.input.Excluded), row.docket.SubjectKey)
 	if !m.covers(areas) || !c.covers(areas) || !m.independent(excluded, c) || !c.independent(excluded, m) {

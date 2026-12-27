@@ -96,8 +96,9 @@ func checkIssue14(t *testing.T, db *ent.Client, r *ent.HcmRevision) {
 	i := db.HcmPerInvolvement.Query().OnlyX(ctx)
 	reg := db.HcmPerRegistration.Query().OnlyX(ctx)
 	command := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).OnlyX(ctx)
-	if d.CaseID != r.CaseID || d.RootCaseID != r.CaseID || d.RevisionID != r.ID || d.SubjectKey != reg.SubjectKey || d.OwnerBindingID != r.OwnerBindingID ||
-		d.PersonID != nil || d.EmploymentID != nil || e.RevisionID != r.ID || e.SubjectKey != d.SubjectKey || e.ClosedAt != nil || e.Kind != "ENTRY" ||
+	// 主单须对应未建档的登记主体，不能占用正式员工或雇佣身份。
+	checkIssueDocket14(t, d, r, reg)
+	if e.RevisionID != r.ID || e.SubjectKey != d.SubjectKey || e.ClosedAt != nil || e.Kind != "ENTRY" ||
 		i.RoleCode != "HANDLER" || i.RoleBindingID != d.OwnerBindingID || i.CommandID != command.ID || i.RevisionID != r.ID {
 		t.Fatal("在办与参与依据没有关联原草稿")
 	}
@@ -105,6 +106,15 @@ func checkIssue14(t *testing.T, db *ent.Client, r *ent.HcmRevision) {
 	if db.HcmPerPerson.Query().ExistX(ctx) || db.HcmPerEmployment.Query().ExistX(ctx) || db.HcmPerClaim.Query().ExistX(ctx) ||
 		db.HcmPerSeat.Query().ExistX(ctx) || db.HcmTask.Query().ExistX(ctx) {
 		t.Fatal("发起即登记员工或送审")
+	}
+}
+
+// checkIssueDocket14 核实发起登记、原草稿与办理主单共用同一主体和经办绑定。
+func checkIssueDocket14(t *testing.T, d *ent.HcmPerDocket, r *ent.HcmRevision, reg *ent.HcmPerRegistration) {
+	t.Helper()
+	if d.CaseID != r.CaseID || d.RootCaseID != r.CaseID || d.RevisionID != r.ID || d.SubjectKey != reg.SubjectKey || d.OwnerBindingID != r.OwnerBindingID ||
+		d.PersonID != nil || d.EmploymentID != nil {
+		t.Fatal("在办与参与依据没有关联原草稿")
 	}
 }
 

@@ -91,6 +91,7 @@ func TestPER0014MirrorGroup(t *testing.T) {
 		}
 		f.checkCommitted(proof)
 	})
+	// 每个反例都从完整的合格镜像开始，只破坏一项条件。
 	for _, tc := range groupRejections14 {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMirrorFixture14(t)
@@ -172,6 +173,7 @@ func checkMirrorOrder14(t *testing.T) {
 	if err != nil {
 		t.Fatalf("基准顺序核对失败 %v", err)
 	}
+	// 第二组事实不变，同时颠倒账套、明细和两方授权的排列。
 	second := newMirrorFixture14(t)
 	second.secondLine(4003)
 	second.cover(4003)
@@ -255,6 +257,7 @@ func originErrors14() map[string]func(*mirrorFixture14) {
 		"原行号不符":    func(f *mirrorFixture14) { f.db.HcmPerItem.UpdateOneID(103).SetRowNo(9).ExecX(f.ctx) },
 		"来件不符":     func(f *mirrorFixture14) { f.rows[0].Lines[1].Item = 1 },
 		"同组明细主体不符": func(f *mirrorFixture14) { f.db.HcmPerImportLine.UpdateOneID(3).SetSubjectKey("other").ExecX(f.ctx) },
+		// 即使另一镜像也在本组，受理组仍不得挂它的原单和修订。
 		"组挂另一账套修订": func(f *mirrorFixture14) {
 			ref := f.rows[1].Revision
 			f.db.HcmPerGroup.UpdateOneID(f.group).SetCaseID(ref.Case).SetRevisionID(ref.Revision).ExecX(f.ctx)
@@ -272,6 +275,7 @@ func TestPER0014MirrorStores(t *testing.T) {
 		},
 		"不含下级": func(f *mirrorFixture14) { f.subtree(false) },
 	} {
+		// 双方已覆盖该店，单独验证账套与门店的有效映射。
 		t.Run(name, func(t *testing.T) {
 			f := newMirrorFixture14(t)
 			f.secondLine(4003)
@@ -309,6 +313,7 @@ func TestPER0014MirrorCoverage(t *testing.T) {
 		f.coverChecker(t, 4003)
 		f.reject(flow.ErrForbidden)
 	})
+	// 调入店来自主单时也须核验，已有的行授权不能替代。
 	t.Run("主单另一门店缺权", func(t *testing.T) {
 		f := newMirrorFixture14(t)
 		f.db.HcmPerDocket.Update().Where(hcmperdocket.BookID(1)).SetOtherOrgID(4003).ExecX(f.ctx)
@@ -343,6 +348,7 @@ func lineProof14(t *testing.T, target int64, sum string, reverse bool) string {
 	line := &f.rows[0].Lines[0]
 	line.Digest = sum
 	f.db.HcmPerItem.UpdateOneID(line.Item).SetDigest(sum).ExecX(f.ctx)
+	// 同店只保留原店，跨店追加接收店后再检验排序稳定性。
 	if target != 4001 {
 		line.Areas = append(line.Areas, MirrorArea{Book: 1, Company: "co1", Store: target})
 	}
@@ -504,6 +510,7 @@ func TestPER0014MirrorGroupPostgres(t *testing.T) {
 	if raw == "" {
 		t.Skip("未配置本机隔离库")
 	}
+	// 真实约束下分别验证全组落库和第二账套缺权时的回滚。
 	for _, failed := range []bool{false, true} {
 		t.Run(strconv.FormatBool(failed), func(t *testing.T) {
 			f := mirrorPostgres14(t, raw)
@@ -626,6 +633,12 @@ func (f *mirrorFixture14) checkCommitted(proof string) {
 		}
 		f.checkLines(row, facts.lines[id], e.CreatedAt)
 	}
+	f.checkOriginalCounts()
+}
+
+// checkOriginalCounts 两个账套各自沿用原单、镜像和修订，核对时不得凭空新增。
+func (f *mirrorFixture14) checkOriginalCounts() {
+	f.t().Helper()
 	if f.db.HcmCase.Query().CountX(f.ctx) != 2 || f.db.HcmRevision.Query().CountX(f.ctx) != 2 || f.db.HcmPerDocket.Query().CountX(f.ctx) != 2 {
 		f.t().Fatal("核对过程伪造了业务行")
 	}
@@ -683,6 +696,7 @@ func newMirrorFixture14DB(t *testing.T, client *ent.Client) *mirrorFixture14 {
 	client.HcmAccountEpoch.Create().SetID(1).SaveX(ctx)
 	client.HcmAccountEpoch.Create().SetID(2).SaveX(ctx)
 	client.HcmTenantGuard.Create().SetID(1).SetVersion(1).SaveX(ctx)
+	// 经办和核对使用不同成员、账号代次与自然人绑定。
 	client.Membership.Create().SetID(10).SetTenantID(1).SetUserID(1).SetIsPrimary(true).SetStatus("ACTIVE").SaveX(ctx)
 	client.Membership.Create().SetID(30).SetTenantID(1).SetUserID(2).SetIsPrimary(true).SetStatus("ACTIVE").SaveX(ctx)
 	client.HcmPersonBinding.Create().SetID(20).SetUserID(1).SetPersonKey("maker").SetEvidenceRef("maker-proof").SetBoundAt(time.Now()).SaveX(ctx)
@@ -813,6 +827,7 @@ func (f *mirrorFixture14) pendingMirror(book int64, company string) (*ent.HcmCas
 		SetBusinessCode("PER_REVIEW").SetFormKey("review").SetScopeSpec([]byte(`["` + strconv.FormatInt(4000+book, 10) + `"]`)).
 		SetNodes([]byte(`[{"Code":"review","Mode":"PERSON","PersonKey":"checker","Action":"review"}]`)).
 		SetValidFrom(time.Now().Add(-time.Hour)).SetValidUntil(time.Now().Add(time.Hour)).SetPublishedAt(time.Now()).SetPublishedBy(1).SaveX(ctx)
+	// 原单和当前修订在同一事务创建，提交时校验冻结的受理依据。
 	c := tx.HcmCase.Create().SetTenantID(1).SetBookID(book).SetBusinessCode("PER").SetObjectKey("mirror").SetCompanyKey(company).SetCurrentNo(1).SaveX(ctx)
 	r := tx.HcmRevision.Create().SetTenantID(1).SetBookID(book).SetCaseID(c.ID).SetRevisionNo(1).SetOwnerMemberID(10).SetOwnerBindingID(20).
 		SetSubjectKey("employee").SetFormKey("review").SetFormVersion("1").SetPayload([]byte("{}")).SetFlowRuleID(book).SetSnapshot([]byte("{}")).
