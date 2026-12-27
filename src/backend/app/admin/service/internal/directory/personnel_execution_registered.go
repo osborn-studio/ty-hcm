@@ -68,9 +68,9 @@ func (t *entryExecution) handlerParty(key string) bool {
 	return (kind == "MOVE" || kind == "TRANSFER" || kind == "EXIT") && t.owners.excluded(key, t.aliases)
 }
 
-// formerHandler 所有处置都要求经办链中的操作者同时是现任经办和本次冻结提交人。
+// formerHandler 接管重送后的历任经办不得再处置本单，关联子单的办理人不算原单前经办。
 func (t *entryExecution) formerHandler(a flow.Actor) bool {
-	if !t.handlerParty(a.PersonKey) {
+	if t.owners == nil || t.owners.docket.OwnerEpoch <= 1 || !t.handlerParty(a.PersonKey) {
 		return false
 	}
 	current, ok := t.currentHandler()

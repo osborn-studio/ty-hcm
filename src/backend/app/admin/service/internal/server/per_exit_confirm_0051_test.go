@@ -3,6 +3,8 @@ package server_test
 
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/pkg/entgo/viewer"
 	"strings"
@@ -42,8 +44,10 @@ func (a *closing0017) grantConfirm51(t *testing.T) {
 func (a *closing0017) actualCut51(t *testing.T) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	db.HcmPerDelivery.Update().SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.Update().SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	// 替代后旧投递已取消，只回报当前有效安排的停权结果。
+	cur := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil(), hcmperexitcurrent.State("PENDING")).OnlyX(ctx)
+	db.HcmPerDelivery.Update().Where(hcmperdelivery.InstructionKey(*cur.CutKey)).SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
+	db.HcmPerExitCurrent.UpdateOneID(cur.ID).SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
 }
 
 // TestPER0051Confirm 各权限独立，停权前拒绝。回查不重退、不重建交接。

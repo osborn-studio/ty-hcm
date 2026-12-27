@@ -139,9 +139,10 @@ func requireNewOwner0054(t *testing.T, a *closing0017, ready object) {
 func (a *closing0017) currentCut0054(t *testing.T) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	db.HcmPerDelivery.Update().SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.Update().Where(hcmperexitcurrent.ClosedAtIsNil()).SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-
+	// 替代后旧投递已取消，只能回报当前有效安排的停权结果。
+	cur := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil(), hcmperexitcurrent.State("PENDING")).OnlyX(ctx)
+	db.HcmPerDelivery.Update().Where(hcmperdelivery.InstructionKey(*cur.CutKey)).SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
+	db.HcmPerExitCurrent.UpdateOneID(cur.ID).SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
 }
 
 // TestPER0054NoLegacyTermination 有通用终止资格也不能终止旧离职或为未登记单发起替代。

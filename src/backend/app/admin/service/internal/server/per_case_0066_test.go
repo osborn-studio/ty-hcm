@@ -25,35 +25,59 @@ func actions66() map[string]map[string]string {
 		"PersonnelRelation":   {"relations/create": "CreatePersonnelRelation"},
 		"PersonnelLegacy":     {"receipt": "ReadLegacyReceipt"},
 		"PersonnelExit":       {"exits/issue": "IssuePersonnelExit"},
+		"PersonnelRecords":    {"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair", "identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair"},
 	}
 }
 
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
-	const moves = "/admin/v1/enterprise-personnel/"
-	// 正式离职与旧协议共用路径前缀，但描述符独立。
-	if name == "PersonnelExit" {
-		return admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix
+	return extraFile66Descriptor(name), extraFile66Prefix(name)
+}
+
+// extraFile66Descriptor 按服务取生成的描述符，办理人和资料矩阵共用一份。
+func extraFile66Descriptor(name string) protoreflect.FileDescriptor {
+	// 独立服务各取自身描述符，同前缀不合并文件。
+	files := map[string]protoreflect.FileDescriptor{
+		"PersonnelExit":       admin.File_admin_service_v1_i_personnel_exit_proto,
+		"PersonnelRecords":    admin.File_admin_service_v1_i_personnel_records_proto,
+		"PersonnelMove":       admin.File_admin_service_v1_i_personnel_move_proto,
+		"PersonnelAssignment": admin.File_admin_service_v1_i_personnel_assignment_proto,
+		"PersonnelRelation":   admin.File_admin_service_v1_i_personnel_relation_proto,
+		// 原有独立入口使用各自的固定前缀。
+		"PersonnelLegacy":  admin.File_admin_service_v1_i_personnel_legacy_proto,
+		"PersonnelOpening": admin.File_admin_service_v1_i_personnel_opening_proto,
+		"PersonnelEntry":   admin.File_admin_service_v1_i_personnel_entry_proto,
+		"PersonnelReissue": admin.File_admin_service_v1_i_personnel_reissue_proto,
 	}
-	switch name {
-	case "PersonnelMove":
-		return admin.File_admin_service_v1_i_personnel_move_proto, moves
-	case "PersonnelAssignment":
-		return admin.File_admin_service_v1_i_personnel_assignment_proto, moves
-	case "PersonnelRelation":
-		return admin.File_admin_service_v1_i_personnel_relation_proto, moves
-	// 原有独立入口使用各自的固定前缀。
-	case "PersonnelLegacy":
-		return admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"
-	case "PersonnelOpening":
-		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
-	case "PersonnelEntry":
-		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
-	case "PersonnelReissue":
-		return admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"
+	if f := files[name]; f != nil {
+		return f
 	}
 	// 办理人和资料矩阵沿用同一描述符。
-	return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
+	return admin.File_admin_service_v1_i_personnel_fields_proto
+}
+
+// extraFile66Prefix 独立入口各有固定前缀，同前缀服务共用核准路径。
+func extraFile66Prefix(name string) string {
+	const moves = "/admin/v1/enterprise-personnel/"
+	// 每个服务只认自身核准前缀，不能命中共用默认前缀。
+	paths := map[string]string{
+		"PersonnelExit":    perRoutesPrefix,
+		"PersonnelRecords": "/admin/v1/enterprise-personnel-records/",
+		// 调动、兼任和关系共用企业人员前缀。
+		"PersonnelMove":       moves,
+		"PersonnelAssignment": moves,
+		"PersonnelRelation":   moves,
+		// 其余独立入口各自核对固定前缀。
+		"PersonnelLegacy":  "/admin/v1/enterprise-personnel-legacy/",
+		"PersonnelOpening": "/admin/v1/enterprise-personnel-opening/",
+		"PersonnelEntry":   "/admin/v1/enterprise-personnel-entry/",
+		"PersonnelReissue": "/admin/v1/enterprise-personnel-reissue/",
+	}
+	if p := paths[name]; p != "" {
+		return p
+	}
+	// 办理人和资料矩阵沿用同一前缀。
+	return "/admin/v1/enterprise-personnel-fields/"
 }
 
 // added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
@@ -115,7 +139,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 19 || len(perRoutesIndex(extra)) != 19 {
+	if len(extra) != 23 || len(perRoutesIndex(extra)) != 23 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
