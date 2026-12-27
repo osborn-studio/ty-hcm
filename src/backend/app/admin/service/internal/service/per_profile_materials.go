@@ -71,8 +71,8 @@ func (v IssuedTerms) Seal(store data.SecretRepo, issue data.EntryIssue) data.Sea
 		if tx == nil || store.Keys == nil || id <= 0 || a.Case != 0 && a.Case != id || issue.Store != v.Offer.Store || a.Company != v.Offer.Company || issue.Start != v.Offer.Start {
 			return data.EntryRefs{}, roles.ErrConflict
 		}
-		c, err := tx.HcmCase.Get(ctx, id)
-		if err != nil || c.TenantID != int64(a.Tenant) || c.BookID != a.Book || c.CompanyKey != a.Company || c.BusinessCode != "PER" {
+		use, err := a.IssueUse(ctx, tx, id)
+		if err != nil {
 			return data.EntryRefs{}, roles.ErrConflict
 		}
 		reason, ok := v.Proxy.normal(issue.Mode)
@@ -80,7 +80,6 @@ func (v IssuedTerms) Seal(store data.SecretRepo, issue data.EntryIssue) data.Sea
 			return data.EntryRefs{}, roles.ErrInvalid
 		}
 		// 原单用途由实际登记和命令产生，不能从上传票据继承。
-		use := data.SecretUse{Tenant: c.TenantID, Book: c.BookID, Company: c.CompanyKey, Case: id, Subject: a.Subject, Command: a.Command, Scope: "entry/offer"}
 		m := ProfileMaterials{Store: store, Use: use}
 		return m.issueRefs(ctx, tx, IssuedTerms{Offer: v.Offer, Proxy: reason})
 	}
