@@ -3,7 +3,9 @@ package server_test
 
 import (
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
@@ -94,5 +96,23 @@ func requireIntent0054(t *testing.T, a *closing0017, key string) {
 	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
 	if intent.InstructionKey != key || intent.Attempt != 0 || intent.State != "PENDING" {
 		t.Fatal("替代导致重复停权")
+	}
+}
+
+// TestPER0054DispatchRace 原提交有权时的执行预览和失权后替代同时确认，只能受理替代。
+func TestPER0054DispatchRace(t *testing.T) {
+	a := replacementEnv0054(t)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.PersonKey("m3")).OnlyX(ctx)
+	perDirect(t, a.fixture, b.UserID, "exit")
+	prior := pendingAction(t, a.officer, entryAction(a.ready, "DISPATCH"))
+	db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
+	next := pendingAction(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
+	// 两个独立请求同时提交，不用先后顺序代替竞争。
+	win, _ := perContentionWinner(t, perContentionRun(t, a.officer, prior, next))
+	old := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
+	if win.action["action"] != "EXIT_REPLACE" || old.State != "READY" || old.AttemptNo != 0 || db.HcmPerHandoff.Query().ExistX(ctx) {
+		t.Fatal("失效执行抢先派发或重复交接")
 	}
 }
