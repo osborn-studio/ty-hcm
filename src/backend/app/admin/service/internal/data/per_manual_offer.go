@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
@@ -23,6 +22,11 @@ type ManualOffer struct {
 
 // Issue 发起前已取企业锁。本步任意失败必须让外层命令整体回滚。
 func (v ManualOffer) Issue(ctx context.Context, tx *ent.Tx, q perstore.DocketIssue) (*ent.HcmPerDocket, error) {
+	day, err := v.prepareDay(ctx, tx, &q)
+	if err != nil {
+		return nil, err
+	}
+	// 原单在办和受控安排沿用同一到岗日，任一步失败均撤回草稿补写。
 	doc, err := q.Open(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -32,6 +36,8 @@ func (v ManualOffer) Issue(ctx context.Context, tx *ent.Tx, q perstore.DocketIss
 	if err != nil {
 		return nil, err
 	}
+	// 仅在安排及岗位校验通过后绑定生效日。
+	doc.EffectiveOn = &day
 	next, err := v.bind(ctx, tx, doc, ref)
 	if err != nil {
 		return nil, err
@@ -45,11 +51,10 @@ func (v ManualOffer) bind(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket
 	if err != nil {
 		return nil, err
 	}
-	day, err := time.Parse(time.DateOnly, v.Terms.Arrangement.Start)
-	if err != nil || v.Position.Store != doc.OrgID {
+	if v.Position.Store != doc.OrgID || doc.EffectiveOn == nil {
 		return nil, roles.ErrInvalid
 	}
-	return tx.HcmPerDocket.UpdateOne(doc).Where(d.Version(doc.Version), d.Stage("FILL")).SetForm(raw).SetEffectiveOn(day).AddVersion(1).Save(ctx)
+	return tx.HcmPerDocket.UpdateOne(doc).Where(d.Version(doc.Version), d.Stage("FILL")).SetForm(raw).SetEffectiveOn(*doc.EffectiveOn).AddVersion(1).Save(ctx)
 }
 
 // entryUse 使用命令与原单共同定位，登记主体与公司只能从锁内原单取得。
