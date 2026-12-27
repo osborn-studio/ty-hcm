@@ -21,6 +21,7 @@ type workNumbers struct {
 	job     *ent.HcmPerEmployment // 原雇佣
 	root    *ent.HcmPerPerson     // 当前保留人
 	main    []PayAxis             // 逐版工作主号
+	books   map[int64]int64       // 各版主号对应的原始业务账套
 	aliases []PayAxis             // 仅供本工作授权搜索
 }
 
@@ -60,7 +61,7 @@ func (x *workIndex) work(ids []int64) error {
 		return err
 	}
 	for _, j := range jobs {
-		x.jobs[j.ID] = &workNumbers{job: j}
+		x.jobs[j.ID] = &workNumbers{job: j, books: map[int64]int64{}}
 	}
 	for _, id := range ids {
 		if x.jobs[id] == nil {
@@ -223,6 +224,7 @@ func (w *workNumbers) append(v *ent.HcmPerStaffUse, o *ent.HcmPerStaffOwner, ide
 	if start != span.From {
 		return false
 	}
+	w.books[a.ID] = v.OriginBookID
 	w.main = append(w.main, a)
 	return true
 }
