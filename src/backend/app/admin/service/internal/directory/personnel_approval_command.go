@@ -55,13 +55,26 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 		if len(rows) != 1 {
 			return roles.ErrNotFound
 		}
-		if w.restrictLegacy(rows[0], q.Action) {
+		// 切换前已作出的旧决定可按原号回查，预览和无冻结依据的请求仍停用。
+		restricted := w.restrictLegacy(rows[0], q.Action)
+		if restricted && !rows[0].legacyApprovalLookup(q, write) {
 			return rows[0].legacyActor(q.Action)
 		}
-		out, err = rows[0].respond(q, write)
+		out, err = rows[0].respond(q, write, restricted)
 		return err
 	})
 	return out, err
+}
+
+// legacyApprovalLookup 只回查切换前已经冻结的送审、退回和批准，重送后沿原修订核实送审。
+func (t *approvalTicket) legacyApprovalLookup(q *api.PersonnelApprovalAction, write bool) bool {
+	if !write {
+		return false
+	}
+	if q.Action == "SUBMIT" && t.previousDocket(q) {
+		return true
+	}
+	return t.row.FlowRuleID != nil && slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN"}, q.Action)
 }
 
 // validApproval 预览不受理也不允许预先指定凭据。
@@ -80,7 +93,7 @@ func validApproval(q *api.PersonnelApprovalAction, write bool) bool {
 }
 
 // respond 重试必须属于原身份，同一请求号不得更换操作内容。
-func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write, restricted bool) (*api.PersonnelApprovalReceipt, error) {
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
@@ -100,19 +113,29 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 		return nil, err
 	}
 	if write {
-		return t.acceptApproval(q, req)
+		return t.acceptApproval(q, req, restricted)
 	}
 	return t.newApproval(q, req, false)
 }
 
 // acceptApproval 先判定重复受理，避免把重发误判为迟到写入。
-func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow.Request, restricted bool) (*api.PersonnelApprovalReceipt, error) {
 	old, err := t.prior(req)
 	if err != nil {
 		return nil, err
 	}
 	if old == nil {
+		// 未命中旧命令只能做原入口的权限判定，禁止执行任何审批写入。
+		if restricted {
+			return nil, legacyDecision(t.canAct(q.Action))
+		}
 		return t.newApproval(q, req, true)
+	}
+	if restricted && q.Action == "SUBMIT" {
+		if err := t.submissionAuthority(q, old); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
 	}
 	// 非候选池任务可有同人同代的两次决定，须带原命令定位。
 	if t.pool == nil && (q.Action == "APPROVE" || q.Action == "RETURN") {
