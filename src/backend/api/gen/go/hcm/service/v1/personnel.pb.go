@@ -1167,8 +1167,10 @@ type PersonnelApprovalAction struct {
 	ExecutionVersion string `protobuf:"bytes,9,opt,name=execution_version,json=executionVersion,proto3" json:"execution_version,omitempty"`
 	// 仅接手时指定新经办成员，绑定和资格由服务器重查。
 	TakeoverMemberId uint32 `protobuf:"varint,10,opt,name=takeover_member_id,json=takeoverMemberId,proto3" json:"takeover_member_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// 仅离职改期和更正使用，其他动作带值一律拒绝。
+	ExitChange    *PersonnelExitChange `protobuf:"bytes,11,opt,name=exit_change,json=exitChange,proto3" json:"exit_change,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PersonnelApprovalAction) Reset() {
@@ -1271,6 +1273,66 @@ func (x *PersonnelApprovalAction) GetTakeoverMemberId() uint32 {
 	return 0
 }
 
+func (x *PersonnelApprovalAction) GetExitChange() *PersonnelExitChange {
+	if x != nil {
+		return x.ExitChange
+	}
+	return nil
+}
+
+// 新末日和撤销互斥，离职变更原因单独密封。
+type PersonnelExitChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LastDay       string                 `protobuf:"bytes,1,opt,name=last_day,json=lastDay,proto3" json:"last_day,omitempty"` // 新的最后工作日，YYYY-MM-DD
+	Revoke        bool                   `protobuf:"varint,2,opt,name=revoke,proto3" json:"revoke,omitempty"`                 // 仅更正时撤销离职，此时 last_day 必须为空
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PersonnelExitChange) Reset() {
+	*x = PersonnelExitChange{}
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelExitChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelExitChange) ProtoMessage() {}
+
+func (x *PersonnelExitChange) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelExitChange.ProtoReflect.Descriptor instead.
+func (*PersonnelExitChange) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PersonnelExitChange) GetLastDay() string {
+	if x != nil {
+		return x.LastDay
+	}
+	return ""
+}
+
+func (x *PersonnelExitChange) GetRevoke() bool {
+	if x != nil {
+		return x.Revoke
+	}
+	return false
+}
+
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。
 type PersonnelApprovalReceipt struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -1307,7 +1369,7 @@ type PersonnelApprovalReceipt struct {
 
 func (x *PersonnelApprovalReceipt) Reset() {
 	*x = PersonnelApprovalReceipt{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1319,7 +1381,7 @@ func (x *PersonnelApprovalReceipt) String() string {
 func (*PersonnelApprovalReceipt) ProtoMessage() {}
 
 func (x *PersonnelApprovalReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1332,7 +1394,7 @@ func (x *PersonnelApprovalReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelApprovalReceipt.ProtoReflect.Descriptor instead.
 func (*PersonnelApprovalReceipt) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{16}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PersonnelApprovalReceipt) GetCaseId() string {
@@ -1542,7 +1604,7 @@ type PersonnelRosterQuery struct {
 
 func (x *PersonnelRosterQuery) Reset() {
 	*x = PersonnelRosterQuery{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[17]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1554,7 +1616,7 @@ func (x *PersonnelRosterQuery) String() string {
 func (*PersonnelRosterQuery) ProtoMessage() {}
 
 func (x *PersonnelRosterQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[17]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1567,7 +1629,7 @@ func (x *PersonnelRosterQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelRosterQuery.ProtoReflect.Descriptor instead.
 func (*PersonnelRosterQuery) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{17}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PersonnelRosterQuery) GetDay() string {
@@ -1757,7 +1819,7 @@ type PersonnelRosterItem struct {
 
 func (x *PersonnelRosterItem) Reset() {
 	*x = PersonnelRosterItem{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[18]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1769,7 +1831,7 @@ func (x *PersonnelRosterItem) String() string {
 func (*PersonnelRosterItem) ProtoMessage() {}
 
 func (x *PersonnelRosterItem) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[18]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1782,7 +1844,7 @@ func (x *PersonnelRosterItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelRosterItem.ProtoReflect.Descriptor instead.
 func (*PersonnelRosterItem) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{18}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PersonnelRosterItem) GetKey() string {
@@ -1958,7 +2020,7 @@ type PersonnelRosterReply struct {
 
 func (x *PersonnelRosterReply) Reset() {
 	*x = PersonnelRosterReply{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[19]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1970,7 +2032,7 @@ func (x *PersonnelRosterReply) String() string {
 func (*PersonnelRosterReply) ProtoMessage() {}
 
 func (x *PersonnelRosterReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[19]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1983,7 +2045,7 @@ func (x *PersonnelRosterReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelRosterReply.ProtoReflect.Descriptor instead.
 func (*PersonnelRosterReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{19}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PersonnelRosterReply) GetItems() []*PersonnelRosterItem {
@@ -2060,7 +2122,7 @@ type PersonnelRosterTarget struct {
 
 func (x *PersonnelRosterTarget) Reset() {
 	*x = PersonnelRosterTarget{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[20]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2072,7 +2134,7 @@ func (x *PersonnelRosterTarget) String() string {
 func (*PersonnelRosterTarget) ProtoMessage() {}
 
 func (x *PersonnelRosterTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[20]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2085,7 +2147,7 @@ func (x *PersonnelRosterTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelRosterTarget.ProtoReflect.Descriptor instead.
 func (*PersonnelRosterTarget) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{20}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PersonnelRosterTarget) GetQuery() *PersonnelRosterQuery {
@@ -2118,7 +2180,7 @@ type PersonnelNoteRequest struct {
 
 func (x *PersonnelNoteRequest) Reset() {
 	*x = PersonnelNoteRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[21]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2130,7 +2192,7 @@ func (x *PersonnelNoteRequest) String() string {
 func (*PersonnelNoteRequest) ProtoMessage() {}
 
 func (x *PersonnelNoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[21]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2143,7 +2205,7 @@ func (x *PersonnelNoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelNoteRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelNoteRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{21}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PersonnelNoteRequest) GetTarget() *PersonnelRosterTarget {
@@ -2210,7 +2272,7 @@ type PersonnelTermRequest struct {
 
 func (x *PersonnelTermRequest) Reset() {
 	*x = PersonnelTermRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[22]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2222,7 +2284,7 @@ func (x *PersonnelTermRequest) String() string {
 func (*PersonnelTermRequest) ProtoMessage() {}
 
 func (x *PersonnelTermRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[22]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2235,7 +2297,7 @@ func (x *PersonnelTermRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelTermRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelTermRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{22}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PersonnelTermRequest) GetObjectId() string {
@@ -2296,7 +2358,7 @@ type PersonnelTransferRequest struct {
 
 func (x *PersonnelTransferRequest) Reset() {
 	*x = PersonnelTransferRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[23]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2308,7 +2370,7 @@ func (x *PersonnelTransferRequest) String() string {
 func (*PersonnelTransferRequest) ProtoMessage() {}
 
 func (x *PersonnelTransferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[23]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2321,7 +2383,7 @@ func (x *PersonnelTransferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelTransferRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelTransferRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{23}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PersonnelTransferRequest) GetObjectId() string {
@@ -2385,7 +2447,7 @@ type PersonnelAssignmentView struct {
 
 func (x *PersonnelAssignmentView) Reset() {
 	*x = PersonnelAssignmentView{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[24]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2397,7 +2459,7 @@ func (x *PersonnelAssignmentView) String() string {
 func (*PersonnelAssignmentView) ProtoMessage() {}
 
 func (x *PersonnelAssignmentView) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[24]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2410,7 +2472,7 @@ func (x *PersonnelAssignmentView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelAssignmentView.ProtoReflect.Descriptor instead.
 func (*PersonnelAssignmentView) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{24}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PersonnelAssignmentView) GetCompany() string {
@@ -2495,7 +2557,7 @@ type PersonnelFtePeriod struct {
 
 func (x *PersonnelFtePeriod) Reset() {
 	*x = PersonnelFtePeriod{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[25]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2507,7 +2569,7 @@ func (x *PersonnelFtePeriod) String() string {
 func (*PersonnelFtePeriod) ProtoMessage() {}
 
 func (x *PersonnelFtePeriod) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[25]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2520,7 +2582,7 @@ func (x *PersonnelFtePeriod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFtePeriod.ProtoReflect.Descriptor instead.
 func (*PersonnelFtePeriod) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{25}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PersonnelFtePeriod) GetFirst() string {
@@ -2558,7 +2620,7 @@ type PersonnelExitRequest struct {
 
 func (x *PersonnelExitRequest) Reset() {
 	*x = PersonnelExitRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[26]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2570,7 +2632,7 @@ func (x *PersonnelExitRequest) String() string {
 func (*PersonnelExitRequest) ProtoMessage() {}
 
 func (x *PersonnelExitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[26]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2583,7 +2645,7 @@ func (x *PersonnelExitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelExitRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelExitRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{26}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PersonnelExitRequest) GetObjectId() string {
@@ -2639,7 +2701,7 @@ type PersonnelExitItem struct {
 
 func (x *PersonnelExitItem) Reset() {
 	*x = PersonnelExitItem{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[27]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2651,7 +2713,7 @@ func (x *PersonnelExitItem) String() string {
 func (*PersonnelExitItem) ProtoMessage() {}
 
 func (x *PersonnelExitItem) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[27]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2664,7 +2726,7 @@ func (x *PersonnelExitItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelExitItem.ProtoReflect.Descriptor instead.
 func (*PersonnelExitItem) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{27}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PersonnelExitItem) GetKind() string {
@@ -2745,7 +2807,7 @@ type PersonnelResolutionItem struct {
 
 func (x *PersonnelResolutionItem) Reset() {
 	*x = PersonnelResolutionItem{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[28]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2757,7 +2819,7 @@ func (x *PersonnelResolutionItem) String() string {
 func (*PersonnelResolutionItem) ProtoMessage() {}
 
 func (x *PersonnelResolutionItem) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[28]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2770,7 +2832,7 @@ func (x *PersonnelResolutionItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelResolutionItem.ProtoReflect.Descriptor instead.
 func (*PersonnelResolutionItem) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{28}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PersonnelResolutionItem) GetTargetType() string {
@@ -2827,7 +2889,7 @@ type PersonnelImportTemplateRequest struct {
 
 func (x *PersonnelImportTemplateRequest) Reset() {
 	*x = PersonnelImportTemplateRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[29]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2839,7 +2901,7 @@ func (x *PersonnelImportTemplateRequest) String() string {
 func (*PersonnelImportTemplateRequest) ProtoMessage() {}
 
 func (x *PersonnelImportTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[29]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2852,7 +2914,7 @@ func (x *PersonnelImportTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportTemplateRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelImportTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{29}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PersonnelImportTemplateRequest) GetObjectId() string {
@@ -2899,7 +2961,7 @@ type PersonnelImportPartRequest struct {
 
 func (x *PersonnelImportPartRequest) Reset() {
 	*x = PersonnelImportPartRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[30]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2911,7 +2973,7 @@ func (x *PersonnelImportPartRequest) String() string {
 func (*PersonnelImportPartRequest) ProtoMessage() {}
 
 func (x *PersonnelImportPartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[30]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2924,7 +2986,7 @@ func (x *PersonnelImportPartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportPartRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelImportPartRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{30}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *PersonnelImportPartRequest) GetObjectId() string {
@@ -3036,7 +3098,7 @@ type PersonnelImportQueryRequest struct {
 
 func (x *PersonnelImportQueryRequest) Reset() {
 	*x = PersonnelImportQueryRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[31]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3048,7 +3110,7 @@ func (x *PersonnelImportQueryRequest) String() string {
 func (*PersonnelImportQueryRequest) ProtoMessage() {}
 
 func (x *PersonnelImportQueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[31]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3061,7 +3123,7 @@ func (x *PersonnelImportQueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportQueryRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelImportQueryRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{31}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *PersonnelImportQueryRequest) GetObjectId() string {
@@ -3091,7 +3153,7 @@ type PersonnelImportFileReply struct {
 
 func (x *PersonnelImportFileReply) Reset() {
 	*x = PersonnelImportFileReply{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[32]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3103,7 +3165,7 @@ func (x *PersonnelImportFileReply) String() string {
 func (*PersonnelImportFileReply) ProtoMessage() {}
 
 func (x *PersonnelImportFileReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[32]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3116,7 +3178,7 @@ func (x *PersonnelImportFileReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportFileReply.ProtoReflect.Descriptor instead.
 func (*PersonnelImportFileReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{32}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *PersonnelImportFileReply) GetVersion() string {
@@ -3165,7 +3227,7 @@ type PersonnelImportProgressReply struct {
 
 func (x *PersonnelImportProgressReply) Reset() {
 	*x = PersonnelImportProgressReply{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[33]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3177,7 +3239,7 @@ func (x *PersonnelImportProgressReply) String() string {
 func (*PersonnelImportProgressReply) ProtoMessage() {}
 
 func (x *PersonnelImportProgressReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[33]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3190,7 +3252,7 @@ func (x *PersonnelImportProgressReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportProgressReply.ProtoReflect.Descriptor instead.
 func (*PersonnelImportProgressReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{33}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *PersonnelImportProgressReply) GetBatchId() string {
@@ -3269,7 +3331,7 @@ type PersonnelImportBatchRequest struct {
 
 func (x *PersonnelImportBatchRequest) Reset() {
 	*x = PersonnelImportBatchRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[34]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3281,7 +3343,7 @@ func (x *PersonnelImportBatchRequest) String() string {
 func (*PersonnelImportBatchRequest) ProtoMessage() {}
 
 func (x *PersonnelImportBatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[34]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3294,7 +3356,7 @@ func (x *PersonnelImportBatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportBatchRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelImportBatchRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{34}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *PersonnelImportBatchRequest) GetObjectId() string {
@@ -3337,7 +3399,7 @@ type PersonnelImportSelectRequest struct {
 
 func (x *PersonnelImportSelectRequest) Reset() {
 	*x = PersonnelImportSelectRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[35]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3349,7 +3411,7 @@ func (x *PersonnelImportSelectRequest) String() string {
 func (*PersonnelImportSelectRequest) ProtoMessage() {}
 
 func (x *PersonnelImportSelectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[35]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3362,7 +3424,7 @@ func (x *PersonnelImportSelectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportSelectRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelImportSelectRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{35}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *PersonnelImportSelectRequest) GetBatch() *PersonnelImportBatchRequest {
@@ -3396,7 +3458,7 @@ type PersonnelImportSelectionReply struct {
 
 func (x *PersonnelImportSelectionReply) Reset() {
 	*x = PersonnelImportSelectionReply{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[36]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3408,7 +3470,7 @@ func (x *PersonnelImportSelectionReply) String() string {
 func (*PersonnelImportSelectionReply) ProtoMessage() {}
 
 func (x *PersonnelImportSelectionReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[36]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3421,7 +3483,7 @@ func (x *PersonnelImportSelectionReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportSelectionReply.ProtoReflect.Descriptor instead.
 func (*PersonnelImportSelectionReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{36}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *PersonnelImportSelectionReply) GetSelection() string {
@@ -3450,7 +3512,7 @@ type PersonnelImportConfirmRequest struct {
 
 func (x *PersonnelImportConfirmRequest) Reset() {
 	*x = PersonnelImportConfirmRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[37]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3462,7 +3524,7 @@ func (x *PersonnelImportConfirmRequest) String() string {
 func (*PersonnelImportConfirmRequest) ProtoMessage() {}
 
 func (x *PersonnelImportConfirmRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[37]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3475,7 +3537,7 @@ func (x *PersonnelImportConfirmRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportConfirmRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelImportConfirmRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{37}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *PersonnelImportConfirmRequest) GetBatch() *PersonnelImportBatchRequest {
@@ -3514,7 +3576,7 @@ type PersonnelImportGroup struct {
 
 func (x *PersonnelImportGroup) Reset() {
 	*x = PersonnelImportGroup{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[38]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3526,7 +3588,7 @@ func (x *PersonnelImportGroup) String() string {
 func (*PersonnelImportGroup) ProtoMessage() {}
 
 func (x *PersonnelImportGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[38]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3539,7 +3601,7 @@ func (x *PersonnelImportGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportGroup.ProtoReflect.Descriptor instead.
 func (*PersonnelImportGroup) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{38}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *PersonnelImportGroup) GetKey() string {
@@ -3594,7 +3656,7 @@ type PersonnelImportGroupsReply struct {
 
 func (x *PersonnelImportGroupsReply) Reset() {
 	*x = PersonnelImportGroupsReply{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[39]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3606,7 +3668,7 @@ func (x *PersonnelImportGroupsReply) String() string {
 func (*PersonnelImportGroupsReply) ProtoMessage() {}
 
 func (x *PersonnelImportGroupsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[39]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3619,7 +3681,7 @@ func (x *PersonnelImportGroupsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelImportGroupsReply.ProtoReflect.Descriptor instead.
 func (*PersonnelImportGroupsReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{39}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *PersonnelImportGroupsReply) GetGroups() []*PersonnelImportGroup {
@@ -3662,7 +3724,7 @@ type PersonnelPayrollQuery struct {
 
 func (x *PersonnelPayrollQuery) Reset() {
 	*x = PersonnelPayrollQuery{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[40]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3674,7 +3736,7 @@ func (x *PersonnelPayrollQuery) String() string {
 func (*PersonnelPayrollQuery) ProtoMessage() {}
 
 func (x *PersonnelPayrollQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[40]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3687,7 +3749,7 @@ func (x *PersonnelPayrollQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelPayrollQuery.ProtoReflect.Descriptor instead.
 func (*PersonnelPayrollQuery) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{40}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *PersonnelPayrollQuery) GetMonth() string {
@@ -3802,7 +3864,7 @@ type PersonnelPayrollRow struct {
 
 func (x *PersonnelPayrollRow) Reset() {
 	*x = PersonnelPayrollRow{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[41]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3814,7 +3876,7 @@ func (x *PersonnelPayrollRow) String() string {
 func (*PersonnelPayrollRow) ProtoMessage() {}
 
 func (x *PersonnelPayrollRow) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[41]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3827,7 +3889,7 @@ func (x *PersonnelPayrollRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelPayrollRow.ProtoReflect.Descriptor instead.
 func (*PersonnelPayrollRow) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{41}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *PersonnelPayrollRow) GetPersonNo() string {
@@ -4047,7 +4109,7 @@ type PersonnelPayrollReply struct {
 
 func (x *PersonnelPayrollReply) Reset() {
 	*x = PersonnelPayrollReply{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[42]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4059,7 +4121,7 @@ func (x *PersonnelPayrollReply) String() string {
 func (*PersonnelPayrollReply) ProtoMessage() {}
 
 func (x *PersonnelPayrollReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[42]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4072,7 +4134,7 @@ func (x *PersonnelPayrollReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelPayrollReply.ProtoReflect.Descriptor instead.
 func (*PersonnelPayrollReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{42}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *PersonnelPayrollReply) GetItems() []*PersonnelPayrollRow {
@@ -4157,7 +4219,7 @@ type PersonnelExportRequest struct {
 
 func (x *PersonnelExportRequest) Reset() {
 	*x = PersonnelExportRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[43]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4169,7 +4231,7 @@ func (x *PersonnelExportRequest) String() string {
 func (*PersonnelExportRequest) ProtoMessage() {}
 
 func (x *PersonnelExportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[43]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4182,7 +4244,7 @@ func (x *PersonnelExportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelExportRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelExportRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{43}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *PersonnelExportRequest) GetRequestId() string {
@@ -4231,7 +4293,7 @@ type PersonnelExportQuery struct {
 
 func (x *PersonnelExportQuery) Reset() {
 	*x = PersonnelExportQuery{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[44]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4243,7 +4305,7 @@ func (x *PersonnelExportQuery) String() string {
 func (*PersonnelExportQuery) ProtoMessage() {}
 
 func (x *PersonnelExportQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[44]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4256,7 +4318,7 @@ func (x *PersonnelExportQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelExportQuery.ProtoReflect.Descriptor instead.
 func (*PersonnelExportQuery) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{44}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *PersonnelExportQuery) GetRequestId() string {
@@ -4283,7 +4345,7 @@ type PersonnelExportDownloadRequest struct {
 
 func (x *PersonnelExportDownloadRequest) Reset() {
 	*x = PersonnelExportDownloadRequest{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[45]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4295,7 +4357,7 @@ func (x *PersonnelExportDownloadRequest) String() string {
 func (*PersonnelExportDownloadRequest) ProtoMessage() {}
 
 func (x *PersonnelExportDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[45]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4308,7 +4370,7 @@ func (x *PersonnelExportDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelExportDownloadRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelExportDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{45}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *PersonnelExportDownloadRequest) GetRequestId() string {
@@ -4368,7 +4430,7 @@ type PersonnelExportReply struct {
 
 func (x *PersonnelExportReply) Reset() {
 	*x = PersonnelExportReply{}
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[46]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4380,7 +4442,7 @@ func (x *PersonnelExportReply) String() string {
 func (*PersonnelExportReply) ProtoMessage() {}
 
 func (x *PersonnelExportReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_proto_msgTypes[46]
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4393,7 +4455,7 @@ func (x *PersonnelExportReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelExportReply.ProtoReflect.Descriptor instead.
 func (*PersonnelExportReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{46}
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *PersonnelExportReply) GetRequestId() string {
@@ -4585,7 +4647,7 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\textension\x18\x03 \x01(\tR\textension\"\x89\x01\n" +
 	"\x14PersonnelRuleRequest\x12=\n" +
 	"\x06source\x18\x01 \x01(\v2%.hcm.service.v1.PersonnelMatchRequestR\x06source\x122\n" +
-	"\x06change\x18\x02 \x01(\v2\x1a.hcm.service.v1.RuleChangeR\x06change\"\xde\x02\n" +
+	"\x06change\x18\x02 \x01(\v2\x1a.hcm.service.v1.RuleChangeR\x06change\"\xa4\x03\n" +
 	"\x17PersonnelApprovalAction\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +
@@ -4601,7 +4663,12 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\x05proof\x18\b \x01(\tR\x05proof\x12+\n" +
 	"\x11execution_version\x18\t \x01(\tR\x10executionVersion\x12,\n" +
 	"\x12takeover_member_id\x18\n" +
-	" \x01(\rR\x10takeoverMemberId\"\x87\b\n" +
+	" \x01(\rR\x10takeoverMemberId\x12D\n" +
+	"\vexit_change\x18\v \x01(\v2#.hcm.service.v1.PersonnelExitChangeR\n" +
+	"exitChange\"H\n" +
+	"\x13PersonnelExitChange\x12\x19\n" +
+	"\blast_day\x18\x01 \x01(\tR\alastDay\x12\x16\n" +
+	"\x06revoke\x18\x02 \x01(\bR\x06revoke\"\x87\b\n" +
 	"\x18PersonnelApprovalReceipt\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
@@ -4998,7 +5065,7 @@ func file_hcm_service_v1_personnel_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_hcm_service_v1_personnel_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_hcm_service_v1_personnel_proto_goTypes = []any{
 	(*PersonnelCapability)(nil),            // 0: hcm.service.v1.PersonnelCapability
 	(*PersonnelCapabilitiesReply)(nil),     // 1: hcm.service.v1.PersonnelCapabilitiesReply
@@ -5016,44 +5083,45 @@ var file_hcm_service_v1_personnel_proto_goTypes = []any{
 	(*PersonnelMaterialBody)(nil),          // 13: hcm.service.v1.PersonnelMaterialBody
 	(*PersonnelRuleRequest)(nil),           // 14: hcm.service.v1.PersonnelRuleRequest
 	(*PersonnelApprovalAction)(nil),        // 15: hcm.service.v1.PersonnelApprovalAction
-	(*PersonnelApprovalReceipt)(nil),       // 16: hcm.service.v1.PersonnelApprovalReceipt
-	(*PersonnelRosterQuery)(nil),           // 17: hcm.service.v1.PersonnelRosterQuery
-	(*PersonnelRosterItem)(nil),            // 18: hcm.service.v1.PersonnelRosterItem
-	(*PersonnelRosterReply)(nil),           // 19: hcm.service.v1.PersonnelRosterReply
-	(*PersonnelRosterTarget)(nil),          // 20: hcm.service.v1.PersonnelRosterTarget
-	(*PersonnelNoteRequest)(nil),           // 21: hcm.service.v1.PersonnelNoteRequest
-	(*PersonnelTermRequest)(nil),           // 22: hcm.service.v1.PersonnelTermRequest
-	(*PersonnelTransferRequest)(nil),       // 23: hcm.service.v1.PersonnelTransferRequest
-	(*PersonnelAssignmentView)(nil),        // 24: hcm.service.v1.PersonnelAssignmentView
-	(*PersonnelFtePeriod)(nil),             // 25: hcm.service.v1.PersonnelFtePeriod
-	(*PersonnelExitRequest)(nil),           // 26: hcm.service.v1.PersonnelExitRequest
-	(*PersonnelExitItem)(nil),              // 27: hcm.service.v1.PersonnelExitItem
-	(*PersonnelResolutionItem)(nil),        // 28: hcm.service.v1.PersonnelResolutionItem
-	(*PersonnelImportTemplateRequest)(nil), // 29: hcm.service.v1.PersonnelImportTemplateRequest
-	(*PersonnelImportPartRequest)(nil),     // 30: hcm.service.v1.PersonnelImportPartRequest
-	(*PersonnelImportQueryRequest)(nil),    // 31: hcm.service.v1.PersonnelImportQueryRequest
-	(*PersonnelImportFileReply)(nil),       // 32: hcm.service.v1.PersonnelImportFileReply
-	(*PersonnelImportProgressReply)(nil),   // 33: hcm.service.v1.PersonnelImportProgressReply
-	(*PersonnelImportBatchRequest)(nil),    // 34: hcm.service.v1.PersonnelImportBatchRequest
-	(*PersonnelImportSelectRequest)(nil),   // 35: hcm.service.v1.PersonnelImportSelectRequest
-	(*PersonnelImportSelectionReply)(nil),  // 36: hcm.service.v1.PersonnelImportSelectionReply
-	(*PersonnelImportConfirmRequest)(nil),  // 37: hcm.service.v1.PersonnelImportConfirmRequest
-	(*PersonnelImportGroup)(nil),           // 38: hcm.service.v1.PersonnelImportGroup
-	(*PersonnelImportGroupsReply)(nil),     // 39: hcm.service.v1.PersonnelImportGroupsReply
-	(*PersonnelPayrollQuery)(nil),          // 40: hcm.service.v1.PersonnelPayrollQuery
-	(*PersonnelPayrollRow)(nil),            // 41: hcm.service.v1.PersonnelPayrollRow
-	(*PersonnelPayrollReply)(nil),          // 42: hcm.service.v1.PersonnelPayrollReply
-	(*PersonnelExportRequest)(nil),         // 43: hcm.service.v1.PersonnelExportRequest
-	(*PersonnelExportQuery)(nil),           // 44: hcm.service.v1.PersonnelExportQuery
-	(*PersonnelExportDownloadRequest)(nil), // 45: hcm.service.v1.PersonnelExportDownloadRequest
-	(*PersonnelExportReply)(nil),           // 46: hcm.service.v1.PersonnelExportReply
-	nil,                                    // 47: hcm.service.v1.PersonnelImportPartRequest.MappingEntry
-	(*RuleChange)(nil),                     // 48: hcm.service.v1.RuleChange
-	(*Empty)(nil),                          // 49: hcm.service.v1.Empty
-	(*DeskQuery)(nil),                      // 50: hcm.service.v1.DeskQuery
-	(*FixedRule)(nil),                      // 51: hcm.service.v1.FixedRule
-	(*WorkRules)(nil),                      // 52: hcm.service.v1.WorkRules
-	(*WorkDesk)(nil),                       // 53: hcm.service.v1.WorkDesk
+	(*PersonnelExitChange)(nil),            // 16: hcm.service.v1.PersonnelExitChange
+	(*PersonnelApprovalReceipt)(nil),       // 17: hcm.service.v1.PersonnelApprovalReceipt
+	(*PersonnelRosterQuery)(nil),           // 18: hcm.service.v1.PersonnelRosterQuery
+	(*PersonnelRosterItem)(nil),            // 19: hcm.service.v1.PersonnelRosterItem
+	(*PersonnelRosterReply)(nil),           // 20: hcm.service.v1.PersonnelRosterReply
+	(*PersonnelRosterTarget)(nil),          // 21: hcm.service.v1.PersonnelRosterTarget
+	(*PersonnelNoteRequest)(nil),           // 22: hcm.service.v1.PersonnelNoteRequest
+	(*PersonnelTermRequest)(nil),           // 23: hcm.service.v1.PersonnelTermRequest
+	(*PersonnelTransferRequest)(nil),       // 24: hcm.service.v1.PersonnelTransferRequest
+	(*PersonnelAssignmentView)(nil),        // 25: hcm.service.v1.PersonnelAssignmentView
+	(*PersonnelFtePeriod)(nil),             // 26: hcm.service.v1.PersonnelFtePeriod
+	(*PersonnelExitRequest)(nil),           // 27: hcm.service.v1.PersonnelExitRequest
+	(*PersonnelExitItem)(nil),              // 28: hcm.service.v1.PersonnelExitItem
+	(*PersonnelResolutionItem)(nil),        // 29: hcm.service.v1.PersonnelResolutionItem
+	(*PersonnelImportTemplateRequest)(nil), // 30: hcm.service.v1.PersonnelImportTemplateRequest
+	(*PersonnelImportPartRequest)(nil),     // 31: hcm.service.v1.PersonnelImportPartRequest
+	(*PersonnelImportQueryRequest)(nil),    // 32: hcm.service.v1.PersonnelImportQueryRequest
+	(*PersonnelImportFileReply)(nil),       // 33: hcm.service.v1.PersonnelImportFileReply
+	(*PersonnelImportProgressReply)(nil),   // 34: hcm.service.v1.PersonnelImportProgressReply
+	(*PersonnelImportBatchRequest)(nil),    // 35: hcm.service.v1.PersonnelImportBatchRequest
+	(*PersonnelImportSelectRequest)(nil),   // 36: hcm.service.v1.PersonnelImportSelectRequest
+	(*PersonnelImportSelectionReply)(nil),  // 37: hcm.service.v1.PersonnelImportSelectionReply
+	(*PersonnelImportConfirmRequest)(nil),  // 38: hcm.service.v1.PersonnelImportConfirmRequest
+	(*PersonnelImportGroup)(nil),           // 39: hcm.service.v1.PersonnelImportGroup
+	(*PersonnelImportGroupsReply)(nil),     // 40: hcm.service.v1.PersonnelImportGroupsReply
+	(*PersonnelPayrollQuery)(nil),          // 41: hcm.service.v1.PersonnelPayrollQuery
+	(*PersonnelPayrollRow)(nil),            // 42: hcm.service.v1.PersonnelPayrollRow
+	(*PersonnelPayrollReply)(nil),          // 43: hcm.service.v1.PersonnelPayrollReply
+	(*PersonnelExportRequest)(nil),         // 44: hcm.service.v1.PersonnelExportRequest
+	(*PersonnelExportQuery)(nil),           // 45: hcm.service.v1.PersonnelExportQuery
+	(*PersonnelExportDownloadRequest)(nil), // 46: hcm.service.v1.PersonnelExportDownloadRequest
+	(*PersonnelExportReply)(nil),           // 47: hcm.service.v1.PersonnelExportReply
+	nil,                                    // 48: hcm.service.v1.PersonnelImportPartRequest.MappingEntry
+	(*RuleChange)(nil),                     // 49: hcm.service.v1.RuleChange
+	(*Empty)(nil),                          // 50: hcm.service.v1.Empty
+	(*DeskQuery)(nil),                      // 51: hcm.service.v1.DeskQuery
+	(*FixedRule)(nil),                      // 52: hcm.service.v1.FixedRule
+	(*WorkRules)(nil),                      // 53: hcm.service.v1.WorkRules
+	(*WorkDesk)(nil),                       // 54: hcm.service.v1.WorkDesk
 }
 var file_hcm_service_v1_personnel_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.PersonnelCapabilitiesReply.items:type_name -> hcm.service.v1.PersonnelCapability
@@ -5067,108 +5135,109 @@ var file_hcm_service_v1_personnel_proto_depIdxs = []int32{
 	8,  // 8: hcm.service.v1.PersonnelDownloadRequest.target:type_name -> hcm.service.v1.PersonnelDraftRequest
 	9,  // 9: hcm.service.v1.PersonnelDownloadRequest.material:type_name -> hcm.service.v1.PersonnelMaterial
 	3,  // 10: hcm.service.v1.PersonnelRuleRequest.source:type_name -> hcm.service.v1.PersonnelMatchRequest
-	48, // 11: hcm.service.v1.PersonnelRuleRequest.change:type_name -> hcm.service.v1.RuleChange
-	7,  // 12: hcm.service.v1.PersonnelApprovalReceipt.data:type_name -> hcm.service.v1.PersonnelDraftData
-	24, // 13: hcm.service.v1.PersonnelApprovalReceipt.transfer_from:type_name -> hcm.service.v1.PersonnelAssignmentView
-	24, // 14: hcm.service.v1.PersonnelApprovalReceipt.transfer_to:type_name -> hcm.service.v1.PersonnelAssignmentView
-	27, // 15: hcm.service.v1.PersonnelApprovalReceipt.exit_items:type_name -> hcm.service.v1.PersonnelExitItem
-	28, // 16: hcm.service.v1.PersonnelApprovalReceipt.resolution_items:type_name -> hcm.service.v1.PersonnelResolutionItem
-	18, // 17: hcm.service.v1.PersonnelRosterReply.items:type_name -> hcm.service.v1.PersonnelRosterItem
-	25, // 18: hcm.service.v1.PersonnelRosterReply.fte_periods:type_name -> hcm.service.v1.PersonnelFtePeriod
-	17, // 19: hcm.service.v1.PersonnelRosterTarget.query:type_name -> hcm.service.v1.PersonnelRosterQuery
-	20, // 20: hcm.service.v1.PersonnelNoteRequest.target:type_name -> hcm.service.v1.PersonnelRosterTarget
-	47, // 21: hcm.service.v1.PersonnelImportPartRequest.mapping:type_name -> hcm.service.v1.PersonnelImportPartRequest.MappingEntry
-	34, // 22: hcm.service.v1.PersonnelImportSelectRequest.batch:type_name -> hcm.service.v1.PersonnelImportBatchRequest
-	34, // 23: hcm.service.v1.PersonnelImportConfirmRequest.batch:type_name -> hcm.service.v1.PersonnelImportBatchRequest
-	38, // 24: hcm.service.v1.PersonnelImportGroupsReply.groups:type_name -> hcm.service.v1.PersonnelImportGroup
-	41, // 25: hcm.service.v1.PersonnelPayrollReply.items:type_name -> hcm.service.v1.PersonnelPayrollRow
-	17, // 26: hcm.service.v1.PersonnelExportRequest.roster:type_name -> hcm.service.v1.PersonnelRosterQuery
-	40, // 27: hcm.service.v1.PersonnelExportRequest.payroll:type_name -> hcm.service.v1.PersonnelPayrollQuery
-	14, // 28: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	34, // 29: hcm.service.v1.Personnel.PersonnelImportGroups:input_type -> hcm.service.v1.PersonnelImportBatchRequest
-	35, // 30: hcm.service.v1.Personnel.PersonnelImportSelect:input_type -> hcm.service.v1.PersonnelImportSelectRequest
-	37, // 31: hcm.service.v1.Personnel.PersonnelImportConfirm:input_type -> hcm.service.v1.PersonnelImportConfirmRequest
-	29, // 32: hcm.service.v1.Personnel.PersonnelImportTemplate:input_type -> hcm.service.v1.PersonnelImportTemplateRequest
-	30, // 33: hcm.service.v1.Personnel.UploadPersonnelImport:input_type -> hcm.service.v1.PersonnelImportPartRequest
-	31, // 34: hcm.service.v1.Personnel.PersonnelImportProgress:input_type -> hcm.service.v1.PersonnelImportQueryRequest
-	31, // 35: hcm.service.v1.Personnel.PersonnelImportReport:input_type -> hcm.service.v1.PersonnelImportQueryRequest
-	22, // 36: hcm.service.v1.Personnel.CreatePersonnelResolution:input_type -> hcm.service.v1.PersonnelTermRequest
-	14, // 37: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	26, // 38: hcm.service.v1.Personnel.CreatePersonnelExit:input_type -> hcm.service.v1.PersonnelExitRequest
-	14, // 39: hcm.service.v1.Personnel.PublishPersonnelExitRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	22, // 40: hcm.service.v1.Personnel.CreatePersonnelSecondment:input_type -> hcm.service.v1.PersonnelTermRequest
-	14, // 41: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	23, // 42: hcm.service.v1.Personnel.CreatePersonnelTransfer:input_type -> hcm.service.v1.PersonnelTransferRequest
-	14, // 43: hcm.service.v1.Personnel.PublishPersonnelTransferRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	22, // 44: hcm.service.v1.Personnel.CreatePersonnelTerm:input_type -> hcm.service.v1.PersonnelTermRequest
-	14, // 45: hcm.service.v1.Personnel.PublishPersonnelTermRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	17, // 46: hcm.service.v1.Personnel.PersonnelRoster:input_type -> hcm.service.v1.PersonnelRosterQuery
-	20, // 47: hcm.service.v1.Personnel.PersonnelDetail:input_type -> hcm.service.v1.PersonnelRosterTarget
-	21, // 48: hcm.service.v1.Personnel.SavePersonnelNote:input_type -> hcm.service.v1.PersonnelNoteRequest
-	49, // 49: hcm.service.v1.Personnel.PersonnelRules:input_type -> hcm.service.v1.Empty
-	14, // 50: hcm.service.v1.Personnel.PublishPersonnelRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	15, // 51: hcm.service.v1.Personnel.PreviewPersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
-	15, // 52: hcm.service.v1.Personnel.ChangePersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
-	50, // 53: hcm.service.v1.Personnel.PersonnelApprovalDesk:input_type -> hcm.service.v1.DeskQuery
-	8,  // 54: hcm.service.v1.Personnel.CreatePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 55: hcm.service.v1.Personnel.SavePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 56: hcm.service.v1.Personnel.ReadPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 57: hcm.service.v1.Personnel.PreviewPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 58: hcm.service.v1.Personnel.VoidPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	11, // 59: hcm.service.v1.Personnel.UploadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelUploadRequest
-	12, // 60: hcm.service.v1.Personnel.DownloadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelDownloadRequest
-	3,  // 61: hcm.service.v1.Personnel.MatchPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
-	3,  // 62: hcm.service.v1.Personnel.PendingPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
-	49, // 63: hcm.service.v1.Personnel.PersonnelCapabilities:input_type -> hcm.service.v1.Empty
-	40, // 64: hcm.service.v1.Personnel.PersonnelPayrollPreview:input_type -> hcm.service.v1.PersonnelPayrollQuery
-	43, // 65: hcm.service.v1.Personnel.CreatePersonnelExport:input_type -> hcm.service.v1.PersonnelExportRequest
-	44, // 66: hcm.service.v1.Personnel.PersonnelExportProgress:input_type -> hcm.service.v1.PersonnelExportQuery
-	45, // 67: hcm.service.v1.Personnel.DownloadPersonnelExport:input_type -> hcm.service.v1.PersonnelExportDownloadRequest
-	51, // 68: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:output_type -> hcm.service.v1.FixedRule
-	39, // 69: hcm.service.v1.Personnel.PersonnelImportGroups:output_type -> hcm.service.v1.PersonnelImportGroupsReply
-	36, // 70: hcm.service.v1.Personnel.PersonnelImportSelect:output_type -> hcm.service.v1.PersonnelImportSelectionReply
-	39, // 71: hcm.service.v1.Personnel.PersonnelImportConfirm:output_type -> hcm.service.v1.PersonnelImportGroupsReply
-	32, // 72: hcm.service.v1.Personnel.PersonnelImportTemplate:output_type -> hcm.service.v1.PersonnelImportFileReply
-	33, // 73: hcm.service.v1.Personnel.UploadPersonnelImport:output_type -> hcm.service.v1.PersonnelImportProgressReply
-	33, // 74: hcm.service.v1.Personnel.PersonnelImportProgress:output_type -> hcm.service.v1.PersonnelImportProgressReply
-	32, // 75: hcm.service.v1.Personnel.PersonnelImportReport:output_type -> hcm.service.v1.PersonnelImportFileReply
-	16, // 76: hcm.service.v1.Personnel.CreatePersonnelResolution:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 77: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:output_type -> hcm.service.v1.FixedRule
-	16, // 78: hcm.service.v1.Personnel.CreatePersonnelExit:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 79: hcm.service.v1.Personnel.PublishPersonnelExitRule:output_type -> hcm.service.v1.FixedRule
-	16, // 80: hcm.service.v1.Personnel.CreatePersonnelSecondment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 81: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:output_type -> hcm.service.v1.FixedRule
-	16, // 82: hcm.service.v1.Personnel.CreatePersonnelTransfer:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 83: hcm.service.v1.Personnel.PublishPersonnelTransferRule:output_type -> hcm.service.v1.FixedRule
-	16, // 84: hcm.service.v1.Personnel.CreatePersonnelTerm:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 85: hcm.service.v1.Personnel.PublishPersonnelTermRule:output_type -> hcm.service.v1.FixedRule
-	19, // 86: hcm.service.v1.Personnel.PersonnelRoster:output_type -> hcm.service.v1.PersonnelRosterReply
-	19, // 87: hcm.service.v1.Personnel.PersonnelDetail:output_type -> hcm.service.v1.PersonnelRosterReply
-	18, // 88: hcm.service.v1.Personnel.SavePersonnelNote:output_type -> hcm.service.v1.PersonnelRosterItem
-	52, // 89: hcm.service.v1.Personnel.PersonnelRules:output_type -> hcm.service.v1.WorkRules
-	51, // 90: hcm.service.v1.Personnel.PublishPersonnelRule:output_type -> hcm.service.v1.FixedRule
-	16, // 91: hcm.service.v1.Personnel.PreviewPersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	16, // 92: hcm.service.v1.Personnel.ChangePersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	53, // 93: hcm.service.v1.Personnel.PersonnelApprovalDesk:output_type -> hcm.service.v1.WorkDesk
-	10, // 94: hcm.service.v1.Personnel.CreatePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 95: hcm.service.v1.Personnel.SavePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 96: hcm.service.v1.Personnel.ReadPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 97: hcm.service.v1.Personnel.PreviewPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 98: hcm.service.v1.Personnel.VoidPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 99: hcm.service.v1.Personnel.UploadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelDraftReply
-	13, // 100: hcm.service.v1.Personnel.DownloadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelMaterialBody
-	4,  // 101: hcm.service.v1.Personnel.MatchPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
-	4,  // 102: hcm.service.v1.Personnel.PendingPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
-	1,  // 103: hcm.service.v1.Personnel.PersonnelCapabilities:output_type -> hcm.service.v1.PersonnelCapabilitiesReply
-	42, // 104: hcm.service.v1.Personnel.PersonnelPayrollPreview:output_type -> hcm.service.v1.PersonnelPayrollReply
-	46, // 105: hcm.service.v1.Personnel.CreatePersonnelExport:output_type -> hcm.service.v1.PersonnelExportReply
-	46, // 106: hcm.service.v1.Personnel.PersonnelExportProgress:output_type -> hcm.service.v1.PersonnelExportReply
-	32, // 107: hcm.service.v1.Personnel.DownloadPersonnelExport:output_type -> hcm.service.v1.PersonnelImportFileReply
-	68, // [68:108] is the sub-list for method output_type
-	28, // [28:68] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	49, // 11: hcm.service.v1.PersonnelRuleRequest.change:type_name -> hcm.service.v1.RuleChange
+	16, // 12: hcm.service.v1.PersonnelApprovalAction.exit_change:type_name -> hcm.service.v1.PersonnelExitChange
+	7,  // 13: hcm.service.v1.PersonnelApprovalReceipt.data:type_name -> hcm.service.v1.PersonnelDraftData
+	25, // 14: hcm.service.v1.PersonnelApprovalReceipt.transfer_from:type_name -> hcm.service.v1.PersonnelAssignmentView
+	25, // 15: hcm.service.v1.PersonnelApprovalReceipt.transfer_to:type_name -> hcm.service.v1.PersonnelAssignmentView
+	28, // 16: hcm.service.v1.PersonnelApprovalReceipt.exit_items:type_name -> hcm.service.v1.PersonnelExitItem
+	29, // 17: hcm.service.v1.PersonnelApprovalReceipt.resolution_items:type_name -> hcm.service.v1.PersonnelResolutionItem
+	19, // 18: hcm.service.v1.PersonnelRosterReply.items:type_name -> hcm.service.v1.PersonnelRosterItem
+	26, // 19: hcm.service.v1.PersonnelRosterReply.fte_periods:type_name -> hcm.service.v1.PersonnelFtePeriod
+	18, // 20: hcm.service.v1.PersonnelRosterTarget.query:type_name -> hcm.service.v1.PersonnelRosterQuery
+	21, // 21: hcm.service.v1.PersonnelNoteRequest.target:type_name -> hcm.service.v1.PersonnelRosterTarget
+	48, // 22: hcm.service.v1.PersonnelImportPartRequest.mapping:type_name -> hcm.service.v1.PersonnelImportPartRequest.MappingEntry
+	35, // 23: hcm.service.v1.PersonnelImportSelectRequest.batch:type_name -> hcm.service.v1.PersonnelImportBatchRequest
+	35, // 24: hcm.service.v1.PersonnelImportConfirmRequest.batch:type_name -> hcm.service.v1.PersonnelImportBatchRequest
+	39, // 25: hcm.service.v1.PersonnelImportGroupsReply.groups:type_name -> hcm.service.v1.PersonnelImportGroup
+	42, // 26: hcm.service.v1.PersonnelPayrollReply.items:type_name -> hcm.service.v1.PersonnelPayrollRow
+	18, // 27: hcm.service.v1.PersonnelExportRequest.roster:type_name -> hcm.service.v1.PersonnelRosterQuery
+	41, // 28: hcm.service.v1.PersonnelExportRequest.payroll:type_name -> hcm.service.v1.PersonnelPayrollQuery
+	14, // 29: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	35, // 30: hcm.service.v1.Personnel.PersonnelImportGroups:input_type -> hcm.service.v1.PersonnelImportBatchRequest
+	36, // 31: hcm.service.v1.Personnel.PersonnelImportSelect:input_type -> hcm.service.v1.PersonnelImportSelectRequest
+	38, // 32: hcm.service.v1.Personnel.PersonnelImportConfirm:input_type -> hcm.service.v1.PersonnelImportConfirmRequest
+	30, // 33: hcm.service.v1.Personnel.PersonnelImportTemplate:input_type -> hcm.service.v1.PersonnelImportTemplateRequest
+	31, // 34: hcm.service.v1.Personnel.UploadPersonnelImport:input_type -> hcm.service.v1.PersonnelImportPartRequest
+	32, // 35: hcm.service.v1.Personnel.PersonnelImportProgress:input_type -> hcm.service.v1.PersonnelImportQueryRequest
+	32, // 36: hcm.service.v1.Personnel.PersonnelImportReport:input_type -> hcm.service.v1.PersonnelImportQueryRequest
+	23, // 37: hcm.service.v1.Personnel.CreatePersonnelResolution:input_type -> hcm.service.v1.PersonnelTermRequest
+	14, // 38: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	27, // 39: hcm.service.v1.Personnel.CreatePersonnelExit:input_type -> hcm.service.v1.PersonnelExitRequest
+	14, // 40: hcm.service.v1.Personnel.PublishPersonnelExitRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	23, // 41: hcm.service.v1.Personnel.CreatePersonnelSecondment:input_type -> hcm.service.v1.PersonnelTermRequest
+	14, // 42: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	24, // 43: hcm.service.v1.Personnel.CreatePersonnelTransfer:input_type -> hcm.service.v1.PersonnelTransferRequest
+	14, // 44: hcm.service.v1.Personnel.PublishPersonnelTransferRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	23, // 45: hcm.service.v1.Personnel.CreatePersonnelTerm:input_type -> hcm.service.v1.PersonnelTermRequest
+	14, // 46: hcm.service.v1.Personnel.PublishPersonnelTermRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	18, // 47: hcm.service.v1.Personnel.PersonnelRoster:input_type -> hcm.service.v1.PersonnelRosterQuery
+	21, // 48: hcm.service.v1.Personnel.PersonnelDetail:input_type -> hcm.service.v1.PersonnelRosterTarget
+	22, // 49: hcm.service.v1.Personnel.SavePersonnelNote:input_type -> hcm.service.v1.PersonnelNoteRequest
+	50, // 50: hcm.service.v1.Personnel.PersonnelRules:input_type -> hcm.service.v1.Empty
+	14, // 51: hcm.service.v1.Personnel.PublishPersonnelRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	15, // 52: hcm.service.v1.Personnel.PreviewPersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
+	15, // 53: hcm.service.v1.Personnel.ChangePersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
+	51, // 54: hcm.service.v1.Personnel.PersonnelApprovalDesk:input_type -> hcm.service.v1.DeskQuery
+	8,  // 55: hcm.service.v1.Personnel.CreatePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 56: hcm.service.v1.Personnel.SavePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 57: hcm.service.v1.Personnel.ReadPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 58: hcm.service.v1.Personnel.PreviewPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 59: hcm.service.v1.Personnel.VoidPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	11, // 60: hcm.service.v1.Personnel.UploadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelUploadRequest
+	12, // 61: hcm.service.v1.Personnel.DownloadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelDownloadRequest
+	3,  // 62: hcm.service.v1.Personnel.MatchPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
+	3,  // 63: hcm.service.v1.Personnel.PendingPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
+	50, // 64: hcm.service.v1.Personnel.PersonnelCapabilities:input_type -> hcm.service.v1.Empty
+	41, // 65: hcm.service.v1.Personnel.PersonnelPayrollPreview:input_type -> hcm.service.v1.PersonnelPayrollQuery
+	44, // 66: hcm.service.v1.Personnel.CreatePersonnelExport:input_type -> hcm.service.v1.PersonnelExportRequest
+	45, // 67: hcm.service.v1.Personnel.PersonnelExportProgress:input_type -> hcm.service.v1.PersonnelExportQuery
+	46, // 68: hcm.service.v1.Personnel.DownloadPersonnelExport:input_type -> hcm.service.v1.PersonnelExportDownloadRequest
+	52, // 69: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:output_type -> hcm.service.v1.FixedRule
+	40, // 70: hcm.service.v1.Personnel.PersonnelImportGroups:output_type -> hcm.service.v1.PersonnelImportGroupsReply
+	37, // 71: hcm.service.v1.Personnel.PersonnelImportSelect:output_type -> hcm.service.v1.PersonnelImportSelectionReply
+	40, // 72: hcm.service.v1.Personnel.PersonnelImportConfirm:output_type -> hcm.service.v1.PersonnelImportGroupsReply
+	33, // 73: hcm.service.v1.Personnel.PersonnelImportTemplate:output_type -> hcm.service.v1.PersonnelImportFileReply
+	34, // 74: hcm.service.v1.Personnel.UploadPersonnelImport:output_type -> hcm.service.v1.PersonnelImportProgressReply
+	34, // 75: hcm.service.v1.Personnel.PersonnelImportProgress:output_type -> hcm.service.v1.PersonnelImportProgressReply
+	33, // 76: hcm.service.v1.Personnel.PersonnelImportReport:output_type -> hcm.service.v1.PersonnelImportFileReply
+	17, // 77: hcm.service.v1.Personnel.CreatePersonnelResolution:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	52, // 78: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:output_type -> hcm.service.v1.FixedRule
+	17, // 79: hcm.service.v1.Personnel.CreatePersonnelExit:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	52, // 80: hcm.service.v1.Personnel.PublishPersonnelExitRule:output_type -> hcm.service.v1.FixedRule
+	17, // 81: hcm.service.v1.Personnel.CreatePersonnelSecondment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	52, // 82: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:output_type -> hcm.service.v1.FixedRule
+	17, // 83: hcm.service.v1.Personnel.CreatePersonnelTransfer:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	52, // 84: hcm.service.v1.Personnel.PublishPersonnelTransferRule:output_type -> hcm.service.v1.FixedRule
+	17, // 85: hcm.service.v1.Personnel.CreatePersonnelTerm:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	52, // 86: hcm.service.v1.Personnel.PublishPersonnelTermRule:output_type -> hcm.service.v1.FixedRule
+	20, // 87: hcm.service.v1.Personnel.PersonnelRoster:output_type -> hcm.service.v1.PersonnelRosterReply
+	20, // 88: hcm.service.v1.Personnel.PersonnelDetail:output_type -> hcm.service.v1.PersonnelRosterReply
+	19, // 89: hcm.service.v1.Personnel.SavePersonnelNote:output_type -> hcm.service.v1.PersonnelRosterItem
+	53, // 90: hcm.service.v1.Personnel.PersonnelRules:output_type -> hcm.service.v1.WorkRules
+	52, // 91: hcm.service.v1.Personnel.PublishPersonnelRule:output_type -> hcm.service.v1.FixedRule
+	17, // 92: hcm.service.v1.Personnel.PreviewPersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	17, // 93: hcm.service.v1.Personnel.ChangePersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	54, // 94: hcm.service.v1.Personnel.PersonnelApprovalDesk:output_type -> hcm.service.v1.WorkDesk
+	10, // 95: hcm.service.v1.Personnel.CreatePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 96: hcm.service.v1.Personnel.SavePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 97: hcm.service.v1.Personnel.ReadPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 98: hcm.service.v1.Personnel.PreviewPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 99: hcm.service.v1.Personnel.VoidPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 100: hcm.service.v1.Personnel.UploadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelDraftReply
+	13, // 101: hcm.service.v1.Personnel.DownloadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelMaterialBody
+	4,  // 102: hcm.service.v1.Personnel.MatchPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
+	4,  // 103: hcm.service.v1.Personnel.PendingPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
+	1,  // 104: hcm.service.v1.Personnel.PersonnelCapabilities:output_type -> hcm.service.v1.PersonnelCapabilitiesReply
+	43, // 105: hcm.service.v1.Personnel.PersonnelPayrollPreview:output_type -> hcm.service.v1.PersonnelPayrollReply
+	47, // 106: hcm.service.v1.Personnel.CreatePersonnelExport:output_type -> hcm.service.v1.PersonnelExportReply
+	47, // 107: hcm.service.v1.Personnel.PersonnelExportProgress:output_type -> hcm.service.v1.PersonnelExportReply
+	33, // 108: hcm.service.v1.Personnel.DownloadPersonnelExport:output_type -> hcm.service.v1.PersonnelImportFileReply
+	69, // [69:109] is the sub-list for method output_type
+	29, // [29:69] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_proto_init() }
@@ -5184,15 +5253,15 @@ func file_hcm_service_v1_personnel_proto_init() {
 		(*PersonnelMatchReply_Candidates)(nil),
 	}
 	file_hcm_service_v1_personnel_proto_msgTypes[7].OneofWrappers = []any{}
-	file_hcm_service_v1_personnel_proto_msgTypes[18].OneofWrappers = []any{}
-	file_hcm_service_v1_personnel_proto_msgTypes[21].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_proto_msgTypes[19].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_proto_rawDesc), len(file_hcm_service_v1_personnel_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   48,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

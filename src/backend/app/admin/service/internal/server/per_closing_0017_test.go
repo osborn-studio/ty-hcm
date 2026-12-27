@@ -351,7 +351,7 @@ func exitClosingItems(items []object) []object {
 	for _, action := range []string{"exit_execute", "exit_terminate"} {
 		items = append(items, object{"id": "per." + action, "resource": "personnel", "action": action, "name": "离职" + action, "objects": items[0]["objects"], "profile": profile})
 	}
-	return items
+	return addReplacementItems0054(items)
 }
 
 // exit0017 离职单由真实发起、送审、登记和批准产生，只有处置权由合成账号提供。

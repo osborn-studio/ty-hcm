@@ -57,6 +57,12 @@
 
 ## 3. 查重、草稿和独立审批
 
+离职关联操作复用 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。在原离职上携带当前修订、审批版本、代次和执行版本，获得预览签名后凭同一内容送审，再由独立审批人对新单使用 `APPROVE`。原因只填普通说明，受理时密封。核准并生效前原安排不变。相同请求号不得更换日期或撤销标记。
+
+- `RESCHEDULE_EXIT` 要求独立的 `reschedule_exit` 授权，命令域为 `PER_RESCHEDULE_EXIT`。在 `exitChange.lastDay` 填新的当地最后工作日，格式为 YYYY-MM-DD，不能同时撤销。
+- `CANCEL_EXIT` 要求独立的 `cancel_exit` 授权，命令域为 `PER_CANCEL_EXIT`。禁止传入 `exitChange`，包括空对象。生效后旧截止意图失效，已撤销的授权不会自动恢复。
+- `CONFIRM_EXIT` 要求独立的 `confirm_exit` 授权，命令域为 `PER_CONFIRM_EXIT`。在实际截止和收权后凭原单版本预览、确认，不带 `reason` 或 `exitChange`。回执按有效安排显示末日及每项交接，结果不明保留原号回查。
+
 1. **来源引用**由 `objectId`、`sourceKey` 和 `sourceVersion` 组成。查重首次不传 `traceId`。按结果分别处理未命中、唯一、候选、冲突和待核。待核只保留跟踪号，用原来源和 `traceId` 回查。不得从隐藏结果推断人数。只有可见候选才显示脱敏姓名、号码和依据。
 2. **同名核对**由受控来源独立核准。不能在客户端勾选“异人”绕过查重。同名且同工号时，按企业、原公司和观察日回查。已归并、多候选、强标识冲突或旧核准失效时，保持阻断并交核准人员处理。
 3. **人工草稿**以 `origin=MANUAL` 创建。保留 `caseId`、`revisionId`、`revisionNo`、`version`、`segmentNo`。按 `missing` 提示缺项。保存时带 `expectedVersion`，用英文逗号分隔的 `updateMask` 列明 `data` 中本次确实修改的字段。草稿段号用于关联材料，不计正式在职。

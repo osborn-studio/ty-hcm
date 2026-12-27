@@ -222,7 +222,7 @@ func (t *approvalTicket) recordDocket(c *ent.HcmCommand) error {
 	if err := t.advanceDocket(); err != nil {
 		return err
 	}
-	if c.ActionCode != "PER_SUBMIT" && t.Value.State != "DRAFT" {
+	if c.ActionCode != "PER_SUBMIT" && c.ActionCode != "PER_EXIT_REPLACE" && t.Value.State != "DRAFT" {
 		return nil
 	}
 	return t.recordHandler(c)

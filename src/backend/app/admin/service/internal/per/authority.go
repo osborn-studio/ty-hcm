@@ -51,10 +51,22 @@ func personnelCatalog(action string) (personnelSpec, bool) {
 // configOrFileSpec 规则由有权准备人提交，待核版只能由另一位有确认资格的自然人核对。
 func configOrFileSpec(action string) (personnelSpec, bool) {
 	switch action {
+	case "reschedule_exit", "cancel_exit":
+		return personnelSpec{state: "DRAFT", flow: "submit", node: "submit",
+			fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "write"}}, true
 	case ConfigLoad:
 		return personnelSpec{state: "STATELESS", fields: map[string]string{"config": "write"}}, true
 	case ConfigConfirm:
 		return personnelSpec{state: "REQUESTED", flow: "confirm", node: "config", fields: map[string]string{"config": "read"}}, true
+	}
+	return exitOrFileSpec(action)
+}
+
+// exitOrFileSpec 替代核实和替代申请均只读冻结的离职内容，分别独立授权。
+func exitOrFileSpec(action string) (personnelSpec, bool) {
+	switch action {
+	case "verify_exit_replacement", "exit_replace", "confirm_exit":
+		return personnelSpec{state: "READY", flow: "confirm", node: "execute", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}}, true
 	}
 	return fileSpec(action)
 }

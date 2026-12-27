@@ -1279,6 +1279,8 @@ export type PersonnelApprovalAction = {
   caseId: string | undefined;
   // 执行动作另核原指令版本。
   executionVersion: string | undefined;
+  // 仅离职改期和更正使用，其他动作带值一律拒绝。
+  exitChange: PersonnelExitChange | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
   proof: string | undefined;
@@ -1287,6 +1289,12 @@ export type PersonnelApprovalAction = {
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
+};
+
+// 新末日和撤销互斥，离职变更原因单独密封。
+export type PersonnelExitChange = {
+  lastDay: string | undefined;
+  revoke: boolean | undefined;
 };
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。
