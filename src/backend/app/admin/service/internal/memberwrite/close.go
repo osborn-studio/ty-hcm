@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // closeOpen 一次查询目标开放段，再批量关闭关联范围和分配。
@@ -31,8 +32,12 @@ func closeIDs(ctx context.Context, tx *ent.Tx, in Input, ids []int64) error {
 	if err := closeScopes(ctx, tx, in, ids); err != nil {
 		return err
 	}
-	return tx.HcmAssignment.Update().Where(hcmassignment.IDIn(ids...), hcmassignment.ValidUntilGT(in.At),
+	err := tx.HcmAssignment.Update().Where(hcmassignment.IDIn(ids...), hcmassignment.ValidUntilGT(in.At),
 		openAssignment(in.At)).SetRevokedAt(in.At).AddVersion(1).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	return (grantbasis.Ending{Tenant: in.TenantID, Kind: grantbasis.Assignment, Rows: ids, At: in.At}).Close(ctx, tx)
 }
 
 // openTargetIDs 只选同企业、账套、成员和角色的未结束分配。

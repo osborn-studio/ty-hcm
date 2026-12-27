@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -85,6 +86,13 @@ func (x *operation) record(c *api.AllocationConfirm, in *api.AllocationInput, ou
 	if err != nil {
 		return err
 	}
+	// 仅个人分配新增原件，调上限不产生工作来源。
+	if in.Action == "ASSIGN" {
+		g := x.source(in, cmd.ID, out.RecordId)
+		if err = grantbasis.Record(x.ctx, x.tx, []grantbasis.Grant{g}); err != nil {
+			return err
+		}
+	}
 	return x.event(cmd, raw, out.GuardVersion).Exec(x.ctx)
 }
 
@@ -101,4 +109,10 @@ func (x *operation) event(cmd *ent.HcmCommand, raw []byte, next int64) *ent.HcmE
 	return x.tx.HcmEvent.Create().SetTenantID(cmd.TenantID).SetBookID(x.actor.BookID).SetCommandID(cmd.ID).
 		SetTraceID(cmd.TraceID).SetActorKey(cmd.ActorKey).SetEventCode(cmd.ActionCode).SetDetails(raw).
 		SetOutcome(cmd.Outcome).SetObjectKey(cmd.ObjectKey).SetNewVersion(next).SetPreviousVersion(x.guard)
+}
+
+// source 单项和整批均使用本次锁内核准的成员身份。
+func (x *operation) source(in *api.AllocationInput, command, row int64) grantbasis.Grant {
+	return grantbasis.Grant{Tenant: int64(x.actor.TenantID), Book: x.actor.BookID, Kind: grantbasis.Assignment,
+		Binding: x.target.BindingID, Command: command, Row: row, At: x.now}
 }
