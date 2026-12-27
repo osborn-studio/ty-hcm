@@ -54,6 +54,22 @@ func purgeRecordWith(journal PurgeJournal) func(context.Context, *ent.Tx, PurgeE
 	}
 }
 
+// PurgeVerifyRecord 恢复回放只核对外部副本已有事件，不自行追加或覆盖原始进度。
+func PurgeVerifyRecord(journal PurgeJournal) func(context.Context, *ent.Tx, PurgeEvent) error {
+	return func(ctx context.Context, tx *ent.Tx, event PurgeEvent) error {
+		if !purgeEventValid(event) {
+			return errSecret
+		}
+		if journal == nil {
+			return ErrPurgePending
+		}
+		if err := journal.Confirm(ctx, tx, event.Key, event.Version); err != nil {
+			return errors.Join(ErrPurgePending, err)
+		}
+		return nil
+	}
+}
+
 // purgeEventBatches 按固定大小拆分撤用清单，超过单批不再拒绝整件。
 func purgeEventBatches(event PurgeEvent) []PurgeEvent {
 	const batchSize = 16
