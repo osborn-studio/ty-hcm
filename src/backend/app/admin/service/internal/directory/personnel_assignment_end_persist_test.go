@@ -57,40 +57,53 @@ func endTestError(t *testing.T, err error, token string) {
 	}
 }
 
+// endSegmentFailure45 回滚事务后关段失败必须返回原始数据库错误。
+func endSegmentFailure45(t *testing.T, ctx context.Context, client *ent.Client) {
+	t.Helper()
+	tx, err := client.Tx(ctx)
+	endEnsure(t, err)
+	endEnsure(t, tx.Rollback())
+	v := endTestChange(ctx, tx, 1)
+	endTestError(t, v.closeEndSegment(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), &changeBatch{}), "")
+}
+
+// endBasisFailure45 依据更新触发器报错时不能伪装成业务冲突。
+func endBasisFailure45(t *testing.T, ctx context.Context, client *ent.Client, db *sql.DB) {
+	t.Helper()
+	row := client.HcmPerBasis.Create().SetTenantID(1).SetValidFrom(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)).
+		SetOriginBookID(1).SetRevisionID(1).SetSegmentID(1).SetKind("ORG").SetSourceKey("basis").SetObjectKey("org").
+		SetSourceVersion(1).SetEvidence("proof").SetFacts(jsontext.Value("{}")).SetDigest("digest").SaveX(ctx)
+	_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_basis BEFORE UPDATE ON hcm_per_basis BEGIN SELECT RAISE(ABORT, 'basis-system-error'); END`)
+	endEnsure(t, err)
+	tx, err := client.Tx(ctx)
+	endEnsure(t, err)
+	defer tx.Rollback()
+	v := endTestChange(ctx, tx, row.SegmentID)
+	endTestError(t, v.closeEndBasis(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), &changeBatch{}), "basis-system-error")
+}
+
+// endSeatFailure45 实占更新触发器报错时不能伪装成业务冲突。
+func endSeatFailure45(t *testing.T, ctx context.Context, client *ent.Client, db *sql.DB) {
+	t.Helper()
+	seat := client.HcmPerSeat.Create().SetTenantID(1).SetValidFrom(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)).
+		SetOriginBookID(1).SetRevisionID(1).SetVersion(1).SetSegmentNo("seg").SetQuotaKey("q").SetUnitKey("u").
+		SetOccupancyKey("occ").SetShareKey("share").SetAmount("1").SetState("USED").SetSegmentID(1).SetSliceNo(1).SaveX(ctx)
+	_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_seat BEFORE UPDATE ON hcm_per_seat BEGIN SELECT RAISE(ABORT, 'seat-system-error'); END`)
+	endEnsure(t, err)
+	tx, err := client.Tx(ctx)
+	endEnsure(t, err)
+	defer tx.Rollback()
+	v := endTestChange(ctx, tx, *seat.SegmentID)
+	v.end = &endFacts{plan: per.AdditionalEndPlan{Release: []per.SeatPart{{Quota: "q", Unit: 1,
+		Period: orgfacts.Period{From: "2026-12-01", Until: "2026-12-02"}}}}}
+	endTestError(t, v.releaseEndSeats(time.Time{}, &changeBatch{}), "seat-system-error")
+}
+
 // TestPER0045EndPersistenceSystemError 三类持久化失败都保留原始数据库错误。
 func TestPER0045EndPersistenceSystemError(t *testing.T) {
 	ctx, client, db := endTestDB(t)
-	t.Run("segment", func(t *testing.T) {
-		tx, err := client.Tx(ctx)
-		endEnsure(t, err)
-		endEnsure(t, tx.Rollback())
-		v := endTestChange(ctx, tx, 1)
-		endTestError(t, v.closeEndSegment(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), &changeBatch{}), "")
-	})
-	t.Run("basis", func(t *testing.T) {
-		row := client.HcmPerBasis.Create().SetTenantID(1).SetValidFrom(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)).
-			SetOriginBookID(1).SetRevisionID(1).SetSegmentID(1).SetKind("ORG").SetSourceKey("basis").SetObjectKey("org").
-			SetSourceVersion(1).SetEvidence("proof").SetFacts(jsontext.Value("{}")).SetDigest("digest").SaveX(ctx)
-		_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_basis BEFORE UPDATE ON hcm_per_basis BEGIN SELECT RAISE(ABORT, 'basis-system-error'); END`)
-		endEnsure(t, err)
-		tx, err := client.Tx(ctx)
-		endEnsure(t, err)
-		defer tx.Rollback()
-		v := endTestChange(ctx, tx, row.SegmentID)
-		endTestError(t, v.closeEndBasis(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), &changeBatch{}), "basis-system-error")
-	})
-	t.Run("seat", func(t *testing.T) {
-		seat := client.HcmPerSeat.Create().SetTenantID(1).SetValidFrom(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)).
-			SetOriginBookID(1).SetRevisionID(1).SetVersion(1).SetSegmentNo("seg").SetQuotaKey("q").SetUnitKey("u").
-			SetOccupancyKey("occ").SetShareKey("share").SetAmount("1").SetState("USED").SetSegmentID(1).SetSliceNo(1).SaveX(ctx)
-		_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_seat BEFORE UPDATE ON hcm_per_seat BEGIN SELECT RAISE(ABORT, 'seat-system-error'); END`)
-		endEnsure(t, err)
-		tx, err := client.Tx(ctx)
-		endEnsure(t, err)
-		defer tx.Rollback()
-		v := endTestChange(ctx, tx, *seat.SegmentID)
-		v.end = &endFacts{plan: per.AdditionalEndPlan{Release: []per.SeatPart{{Quota: "q", Unit: 1,
-			Period: orgfacts.Period{From: "2026-12-01", Until: "2026-12-02"}}}}}
-		endTestError(t, v.releaseEndSeats(time.Time{}, &changeBatch{}), "seat-system-error")
-	})
+	// 三类失败分别由回滚事务或数据库更新触发器产生。
+	t.Run("segment", func(t *testing.T) { endSegmentFailure45(t, ctx, client) })
+	t.Run("basis", func(t *testing.T) { endBasisFailure45(t, ctx, client, db) })
+	t.Run("seat", func(t *testing.T) { endSeatFailure45(t, ctx, client, db) })
 }
