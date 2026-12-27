@@ -113,7 +113,7 @@ func (e *entrySession) newRegistration(in *api.PersonnelIssueRequest) data.Entry
 		Subject:     orgDigest("PER_ENTRY_SUBJECT", e.Actor.TenantID, key),
 		VerifiedRef: fmt.Sprintf("source:%s:%s", e.input.SourceKey, e.input.SourceVersion),
 		BodyDigest:  orgDigest("PER_ENTRY_BODY", e.digest, key, in.GetLogin(), in.GetName()),
-		ScopeDigest: orgDigest("PER_ENTRY_SCOPE", e.digest, e.store, e.company, key), At: e.Now}
+		ScopeDigest: orgDigest("PER_ENTRY_SCOPE", e.digest, e.store, e.company, key), Login: in.GetLogin(), Name: in.GetName(), At: e.Now}
 }
 
 // issueFromDraft 复用原稿当前版本和办理稿版本，已发起稿仍允许同一命令回查。
