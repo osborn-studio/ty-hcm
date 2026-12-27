@@ -20,7 +20,6 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	}
 	// 接手只变更办理记录，不执行审批的换人重开逻辑。
 	if q.Action == "TAKEOVER" {
-		w.sealedDecision = true
 		return w.takeover(ctx, id, q, write)
 	}
 	// 其他动作不能夹带接手对象。
@@ -31,8 +30,6 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 		if !executionAction(q, write) {
 			return nil, ErrInvalid
 		}
-		// 动作已校验，只有取消、未到和终止带有需密封的说明。
-		w.sealedDecision = q.Reason != ""
 		return w.executionEntry(ctx, id, q, write)
 	}
 	return w.standardApproval(ctx, id, q, write)

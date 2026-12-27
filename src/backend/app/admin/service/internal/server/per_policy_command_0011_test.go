@@ -138,6 +138,12 @@ func configConfirmed11(t *testing.T, a *approvalEnv, maker, checker directory.Se
 	t.Helper()
 	draft := configDraft11(t, a)
 	draft.Draft.Until = "2028-02-01"
+	return a.confirmDraft11(t, maker, checker, draft)
+}
+
+// confirmDraft11 复用同一对实际经办和核准会话，保留各场景指定的原始配置内容。
+func (a *approvalEnv) confirmDraft11(t *testing.T, maker, checker directory.SelfAccess, draft directory.PolicyCommand) int64 {
+	t.Helper()
 	receipt, err := maker.ConfigurePolicy(t.Context(), draft)
 	ensure(t, err)
 	_, err = checker.ConfigurePolicy(t.Context(), policyDecision11(t, a, receipt.ID, 0))

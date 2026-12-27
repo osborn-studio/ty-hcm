@@ -130,7 +130,7 @@ func TestPER0011AdjacentPrior(t *testing.T) {
 	maker, checker := configActor11(t, a.reader), configActor11(t, a.checker)
 	first, next := configDraft11(t, a), configDraft11(t, a)
 	first.Draft.Until = "2028-02-01"
-	prev := configConfirmed11(t, a, maker, checker, first, 0)
+	prev := a.confirmDraft11(t, maker, checker, first)
 	next.Draft.From, next.Draft.Revision = first.Draft.Until, 2
 	r, err := maker.ConfigurePolicy(t.Context(), next)
 	ensure(t, err)

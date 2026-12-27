@@ -32,8 +32,8 @@ func (w Workflow) runPERScope(ctx context.Context, scope *data.PERApprovalScope,
 	if errors.Is(err, roles.ErrWorkBinding) {
 		return roles.ErrNotFound
 	}
-	// 涉及密封原因的拒绝只保留服务层受控日志，不在回滚后追加事件。
-	if errors.Is(err, ErrForbidden) && !w.sealedDecision {
+	// 真正无权只记空详情的安全事件。密封设施故障不属于无权，整个业务事务回滚。
+	if errors.Is(err, ErrForbidden) {
 		return w.refusal(ctx)
 	}
 	return err

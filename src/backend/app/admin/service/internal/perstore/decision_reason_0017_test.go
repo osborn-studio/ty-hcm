@@ -20,9 +20,10 @@ func TestPER0017ReasonDependency(t *testing.T) {
 		if id != 0 || !errors.Is(err, ErrVaultUnavailable) || errors.As(err, &biz) || err.Error() != "人员资料密封服务暂不可用" {
 			t.Fatal("缺少密封器未按独立依赖异常拒绝")
 		}
-	}
-	// 已被拒绝的空说明仍按原业务错误处理，不能探知密封服务状态。
-	if id, err := RecordReason(t.Context(), nil, cmd, ""); id != 0 || !errors.Is(err, flow.ErrForbidden) {
-		t.Fatal("无权写入被错误归为服务故障")
+		// 无权时两种装配都不能探知密封器状态。独立安全审计在事务回滚后由入口写入。
+		id, err = RecordReason(ctx, nil, cmd, "")
+		if id != 0 || !errors.Is(err, flow.ErrForbidden) || errors.Is(err, ErrVaultUnavailable) {
+			t.Fatal("无权写入被错误归为服务故障")
+		}
 	}
 }

@@ -46,7 +46,7 @@ func lockDraft11(t *testing.T, a *approvalEnv) directory.PolicyCommand {
 func TestPER0011RealImpact(t *testing.T) {
 	t.Run("无预约", func(t *testing.T) {
 		a := ruleOffice11(t)
-		id := configConfirmed11(t, a, configActor11(t, a.reader), configActor11(t, a.checker), lockDraft11(t, a), 0)
+		id := a.confirmDraft11(t, configActor11(t, a.reader), configActor11(t, a.checker), lockDraft11(t, a))
 		row := a.db.Client.HcmPerPeriodLock.Query().OnlyX(viewer.NewSystemViewerContext(t.Context()))
 		if row.PolicyID != id || row.BookID != a.book.ID || row.BusinessCode != "PER" {
 			t.Fatal("锁期未按原配置核准")
