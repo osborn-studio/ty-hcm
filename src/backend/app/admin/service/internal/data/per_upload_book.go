@@ -55,6 +55,9 @@ func (r UploadRepo) unpack(ctx context.Context, b *ImportSource) error {
 	}
 	defer clear(raw)
 	sheets, err := perfile.ReadWorkbook(raw)
+	if issue, ok := err.(interface{ Report() []byte }); ok {
+		return rejectedWorkbook{issue}
+	}
 	if err != nil || len(sheets) != 1 || len(sheets[0].Rows) < 2 {
 		return roles.ErrInvalid
 	}
@@ -122,3 +125,15 @@ func (b *ImportSource) subset(lines []int) ([]byte, error) {
 	}
 	return perfile.Workbook([]perfile.Sheet{{Name: b.Sheet.Name, Rows: rows}})
 }
+
+// rejectedWorkbook 保留原件拒绝类别，只向预检调用方交付受控报告。
+type rejectedWorkbook struct{ issue interface{ Report() []byte } }
+
+// Error 错误文本仍沿用通用拒绝。
+func (rejectedWorkbook) Error() string { return roles.ErrInvalid.Error() }
+
+// Unwrap 继续按原非法输入分类。
+func (rejectedWorkbook) Unwrap() error { return roles.ErrInvalid }
+
+// Report 不将原表内容带到业务回调或普通错误日志。
+func (e rejectedWorkbook) Report() []byte { return e.issue.Report() }

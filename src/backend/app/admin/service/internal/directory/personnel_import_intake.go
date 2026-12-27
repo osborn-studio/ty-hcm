@@ -65,7 +65,7 @@ func (q ImportIntake) owns(e ImportEvidence) bool {
 
 // reviewRows 已知身份仍须通过本次矩阵，缺项不得以旧的 Checked 放行。
 func (p ImportPreflight) reviewRows(ctx context.Context, db *ent.Client, rows []perfile.Row, e ImportEvidence) (ImportPlan, error) {
-	x, err := e.Index.Restrict(ctx, db, ImportAuthority{Layout: p.Layout, Rows: e.Permits})
+	x, cols, err := e.Index.restrictRows(ctx, db, ImportAuthority{Layout: p.Layout, Rows: e.Permits})
 	if err != nil {
 		return ImportPlan{}, err
 	}
@@ -75,7 +75,7 @@ func (p ImportPreflight) reviewRows(ctx context.Context, db *ent.Client, rows []
 		e.Guide(copyRows, maps.Clone(x.Reviews))
 		p.hireGuidance(rows, copyRows)
 	}
-	checked, err := p.checked(rows, x.Reviews)
+	checked, err := p.checked(rows, x.Reviews, cols)
 	if err != nil {
 		return ImportPlan{}, err
 	}

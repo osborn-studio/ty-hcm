@@ -108,6 +108,9 @@ func (p ImportPreflight) Parse(raw []byte, now time.Time, review ImportReviewer)
 		return CheckedImport{}, roles.ErrInvalid
 	}
 	rows, err := p.Layout.Check(raw)
+	if issue, ok := err.(interface{ Report() []byte }); ok {
+		return CheckedImport{Report: issue.Report()}, roles.ErrInvalid
+	}
 	if err != nil {
 		return CheckedImport{}, roles.ErrInvalid
 	}
@@ -118,7 +121,7 @@ func (p ImportPreflight) Parse(raw []byte, now time.Time, review ImportReviewer)
 		return CheckedImport{}, err
 	}
 	p.hireGuidance(rows, copyRows)
-	return p.checked(rows, maps.Clone(reviews))
+	return p.checked(rows, maps.Clone(reviews), nil)
 }
 
 // hireGuidance 核验器只可为无格式问题的新人追加查原单、返聘或核实指引。
@@ -140,12 +143,12 @@ func (p ImportPreflight) hireGuidance(rows, checked []perfile.Row) {
 }
 
 // checked 同一行可以有多列问题，提示不允许夹带业务值。
-func (p ImportPreflight) checked(rows []perfile.Row, reviews map[int]ImportReview) (CheckedImport, error) {
+func (p ImportPreflight) checked(rows []perfile.Row, reviews map[int]ImportReview, columns map[int]int) (CheckedImport, error) {
 	for i, row := range rows {
 		v := reviews[row.Line]
 		switch {
 		case !v.Checked:
-			rows[i].Issues = append(row.Issues, perfile.Issue{Column: 1, Code: "SCOPE"})
+			rows[i].Issues = append(row.Issues, perfile.Issue{Column: max(1, columns[row.Line]), Code: "SCOPE"})
 		case v.VerifyPerson:
 			rows[i].Issues = append(row.Issues, perfile.Issue{Column: 1, Code: "VERIFY"})
 		case v.Shortage && p.Layout == perfile.OpeningLayout:

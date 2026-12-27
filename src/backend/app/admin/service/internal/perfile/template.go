@@ -95,6 +95,8 @@ func matchTab(tab string, sheets []Sheet) ([]Sheet, error) {
 
 // 修正说明只能来自服务器枚举。
 var hints = map[string]string{
+	"HEADER":      "重新下载当前模板，按原顺序保留全部表头",
+	"FORMULA":     "删除公式，按模板要求填写原始值",
 	"CAPACITY":    "请先核实并调整本岗位可用编制",
 	"SALARY":      "填写 0.01 至 999999999.99 的十进制金额，最多两位小数",
 	"TRIAL":       "试用期结束日不早于入职日，全职须在结束日和没有试用期之间二选一",

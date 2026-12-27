@@ -78,6 +78,10 @@ func (q ImportOperation) read(ctx context.Context, s roles.AccountSnapshot, src 
 	src.row, src.Ticket = row, ticket(row)
 	defer src.release()
 	if err = r.unpack(ctx, &src); err != nil {
+		// 发单原件失败只返回原拒绝类别，问题清单由预检单独出具。
+		if _, ok := err.(rejectedWorkbook); ok {
+			return roles.ErrInvalid
+		}
 		return err
 	}
 	if err = q.Run(ctx, src.tx, s, &src); err != nil {

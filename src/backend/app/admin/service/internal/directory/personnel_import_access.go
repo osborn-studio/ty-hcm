@@ -28,27 +28,43 @@ type ImportAuthority struct {
 
 // Restrict 只会收紧原件、身份及岗位的核验结果，缺版或缺行时不能选中。
 func (x ImportIndex) Restrict(ctx context.Context, db *ent.Client, a ImportAuthority) (ImportIndex, error) {
+	x, _, err := x.restrictRows(ctx, db, a)
+	return x, err
+}
+
+// restrictRows 授权和资料版只查一次，拒绝时保留对应的模板位置。
+func (x ImportIndex) restrictRows(ctx context.Context, db *ent.Client, a ImportAuthority) (ImportIndex, map[int]int, error) {
+	cols := map[int]int{}
 	x.Reviews = maps.Clone(x.Reviews)
+	companies := x.restrictCompanies(a, cols)
+	if len(companies) == 0 {
+		return x, cols, nil
+	}
+	// 只为经过整行核权的公司批量读取资料矩阵。
+	versions, err := perstore.LoadFieldVersions(ctx, db, x.Tenant, slices.Collect(maps.Keys(companies)))
+	if err != nil {
+		return ImportIndex{}, nil, err
+	}
+	x.limitImportFields(a, versions, cols)
+	return x, cols, nil
+}
+
+// restrictCompanies 绑定本行的操作资格后，才汇总本次需要重核资料版的公司。
+func (x ImportIndex) restrictCompanies(a ImportAuthority, cols map[int]int) map[string]struct{} {
 	companies := map[string]struct{}{}
 	// 先用平台核准范围裁剪查版集合，未核身份不参与查询。
 	for line, r := range x.Reviews {
 		f := x.Facts[line]
-		r.Checked = r.Checked && a.Rows[line].permits(x.Tenant, f, a.Layout)
+		if r.Checked && !a.Rows[line].permits(x.Tenant, f, a.Layout) {
+			cols[line] = a.Rows[line].scopeColumn(a.Layout, f)
+			r.Checked = false
+		}
 		x.Reviews[line] = r
 		if r.Checked {
 			companies[f.Company] = struct{}{}
 		}
 	}
-	if len(companies) == 0 {
-		return x, nil
-	}
-	// 只为经过整行核权的公司批量读取资料矩阵。
-	versions, err := perstore.LoadFieldVersions(ctx, db, x.Tenant, slices.Collect(maps.Keys(companies)))
-	if err != nil {
-		return ImportIndex{}, err
-	}
-	x.limitImportFields(a, versions)
-	return x, nil
+	return companies
 }
 
 // permits 文件写和实际资料须由同一份导入授权覆盖，不能借用另一行的授权。
@@ -107,7 +123,7 @@ func importLeaves(l perfile.ImportLayout) map[string]string {
 }
 
 // limitImportFields 只保留经办列允许的资料，独立门店不与公司权限拼接。
-func (x ImportIndex) limitImportFields(a ImportAuthority, versions perstore.FieldVersions) {
+func (x ImportIndex) limitImportFields(a ImportAuthority, versions perstore.FieldVersions, cols map[int]int) {
 	fields := importLeaves(a.Layout)
 	delete(fields, "file")
 	for line, r := range x.Reviews {
@@ -115,9 +131,16 @@ func (x ImportIndex) limitImportFields(a ImportAuthority, versions perstore.Fiel
 			continue
 		}
 		v, ok := versions.Resolve(x.Facts[line].Company, a.Rows[line].Org)
+		// 核权仍遍历完整资料集合。多项失败时只报模板中最靠前的已知位置。
 		r.Checked = ok
 		for k, use := range fields {
-			r.Checked = r.Checked && v.Matrix.Allows("handle", k, use == "write")
+			if ok && v.Matrix.Allows("handle", k, use == "write") {
+				continue
+			}
+			r.Checked = false
+			if c := slices.Index(importColumns(a.Layout), k) + 1; c > 0 && (cols[line] == 0 || c < cols[line]) {
+				cols[line] = c
+			}
 		}
 		x.Reviews[line] = r
 	}
