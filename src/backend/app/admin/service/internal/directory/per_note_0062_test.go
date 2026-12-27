@@ -29,15 +29,27 @@ func note62(t *testing.T) (*ent.Client, *api.PersonnelNoteRequest) {
 // apply62 入口实际持有人员锁，已核原工作、主岗、门店和当日写授权。
 func apply62(t *testing.T, db *ent.Client, in *api.PersonnelNoteRequest, day string) error {
 	t.Helper()
+	return writeNote62(t, db, in, noteInput62{day: day})
+}
+
+// noteInput62 缺少密钥时继续覆盖拒绝正文与明确清空。
+type noteInput62 struct {
+	day  string   // 观察日
+	seal NoteSeal // 已装配的企业密封器
+}
+
+// writeNote62 对新旧测试走相同事务，只有密钥来源不同。
+func writeNote62(t *testing.T, db *ent.Client, in *api.PersonnelNoteRequest, input noteInput62) error {
+	t.Helper()
 	a := roles.Actor{TenantID: 1, UserID: 1, MembershipID: 1, BookID: 2, SelectionEnabled: true, Choice: selectedBook60(2)}
 	cmd := &perstore.Command{}
 	op := roles.AccountOperation{Write: true}
 	op.Run = func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
 		w := &workSession{ctx: ctx, command: cmd, Editor: roles.Editor{Actor: a, Tx: tx, AccountSnapshot: s}}
 		x := &rosterSession{workSession: w, binding: 1, access: personnelRead{q: policy.Request{Tenant: 1, Actor: "经办", Date: "2028-01-01"}}}
-		x.query = &api.PersonnelRosterQuery{Day: day, Snapshot: "本次查询"}
+		x.query = &api.PersonnelRosterQuery{Day: input.day, Snapshot: "本次查询"}
 		x.snapshot = x.query.Snapshot
-		_, err := x.appendWorkNote(in, 5, nil)
+		_, err := x.appendWorkNote(in, 5, input.seal)
 		return err
 	}
 	return cmd.Run(t.Context(), roles.New(db), a, op)
