@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -205,13 +206,25 @@ func (s *Platform) WitnessEntryProxy(ctx context.Context, q *api.EntryWitnessReq
 	})
 }
 
-// ReadEntryVerification 经办回读当前核验状态。
+// ReadEntryVerification 经办回读当前核验状态，只按原单定位。
 func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerifyReadRequest) (*api.EntryVerificationView, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerificationView, error) {
-		if !materialViewInput(q.GetCaseId()) {
+		// 只按原单读，页面版本和代次由锁内原单重新给出。
+		caseID, err := directory.ParseRecordID(q.GetCaseId())
+		if err != nil || caseID <= 0 {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		// 回读只投影状态，不写命令、不生成审计事件。
+		var out *api.EntryVerificationView
+		err = w.VerifyEntryRead(ctx, caseID, func(ctx context.Context, _ *ent.Tx, work *directory.VerifyWork) error {
+			state, err := work.ReadVerifyState(ctx)
+			if err != nil {
+				return err
+			}
+			out = verificationView(state)
+			return nil
+		})
+		return out, err
 	})
 }
 

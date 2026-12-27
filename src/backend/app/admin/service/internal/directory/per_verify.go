@@ -89,6 +89,28 @@ func (w Workflow) VerifyEntry(ctx context.Context, q VerifyCommand, run func(con
 	})
 }
 
+// VerifyEntryRead 回读当前核验状态，仍走同一企业锁和动作权限，不写命令或审计事件。
+func (w Workflow) VerifyEntryRead(ctx context.Context, caseID int64, run func(context.Context, *ent.Tx, *VerifyWork) error) error {
+	if caseID <= 0 || run == nil {
+		return ErrInvalid
+	}
+	// 与写入共用同一企业锁和选账口径，回读不能另开一条路径。
+	return w.runPERScope(ctx, &data.PERApprovalScope{Case: caseID}, true, func(x *workSession) error {
+		rows, err := x.approvalTickets(caseID)
+		if err != nil {
+			return err
+		}
+		if len(rows) != 1 {
+			return ErrForbidden
+		}
+		work, err := rows[0].verifyRead()
+		if err != nil {
+			return err
+		}
+		return entryEditError(run(x.ctx, x.Tx, work))
+	})
+}
+
 // verifyKind 只认资料目录中的三个经办类原子动作。
 func verifyKind(kind string) bool {
 	return kind == "proxyFill" || kind == "verify" || kind == "inPerson"
@@ -106,17 +128,32 @@ func (x *workSession) verifyTicket(q VerifyCommand) (*VerifyWork, error) {
 	return rows[0].verifyWork(q)
 }
 
+// verifyRead 回读也要核同一动作权限，但不再比对页面版本。
+func (t *approvalTicket) verifyRead() (*VerifyWork, error) {
+	return t.verifyLoad("verify")
+}
+
 // verifyWork 只限当前账套、本店在职单上的获权经办，页面版本必须与锁内一致。
 func (t *approvalTicket) verifyWork(q VerifyCommand) (*VerifyWork, error) {
-	if t.owners == nil || t.row.FormKey != "entry" || !t.matchesDocket(t.owners.docket) {
-		return nil, ErrForbidden
+	x, err := t.verifyLoad(q.Kind)
+	if err != nil {
+		return nil, err
 	}
-	d := t.owners.docket
+	d := x.Doc
 	// 旧页面不能并写：修订、办理版本和填写代必须与锁内一致。
 	if d.RevisionID != q.Target.Revision || d.Version != q.Target.Version || d.FillEpoch != q.Target.Epoch {
 		return nil, ErrConflict
 	}
-	if !t.handlerPermit(t.me, q.Kind, d.Stage) {
+	return x, x.prior(q)
+}
+
+// verifyLoad 只确认当前账套、本店在职单上的获权经办并装入门店资料矩阵。
+func (t *approvalTicket) verifyLoad(kind string) (*VerifyWork, error) {
+	if t.owners == nil || t.row.FormKey != "entry" || !t.matchesDocket(t.owners.docket) {
+		return nil, ErrForbidden
+	}
+	d := t.owners.docket
+	if !t.handlerPermit(t.me, kind, d.Stage) {
 		return nil, ErrForbidden
 	}
 	// 资料矩阵按当前门店解析，供服务端逐项判断原件和卡的可见性。
@@ -128,8 +165,7 @@ func (t *approvalTicket) verifyWork(q VerifyCommand) (*VerifyWork, error) {
 	if !ok {
 		return nil, ErrForbidden
 	}
-	x := &VerifyWork{t: t, Doc: d, Fields: f, Now: t.Now, Zone: t.team.Book.TimeZone, Actor: workActor(t.me), Epoch: t.Actor.Epoch, Aliases: t.aliases}
-	return x, x.prior(q)
+	return &VerifyWork{t: t, Doc: d, Fields: f, Now: t.Now, Zone: t.team.Book.TimeZone, Actor: workActor(t.me), Epoch: t.Actor.Epoch, Aliases: t.aliases}, nil
 }
 
 // handlerPermit 经办类动作没有流程节点，按当前账套、本店、动作和阶段核一份完整授权。
