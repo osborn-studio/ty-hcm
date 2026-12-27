@@ -2,6 +2,9 @@
 package data
 
 import (
+	"context"
+	"time"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	work "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
@@ -60,7 +63,7 @@ func (l *resolutionLock) workDetails() error {
 func (l *resolutionLock) dockets() error {
 	rows, err := l.tx.HcmPerDocket.Query().Where(docket.TenantID(l.Tenant), docket.Or(docket.PersonIDIn(l.From, l.To),
 		docket.EmploymentIDIn(l.jobIDs()...), docket.SubjectKeyIn(l.facts.From.PersonKey, l.facts.To.PersonKey))).
-		Select(docket.FieldID, docket.FieldCaseID, docket.FieldRevisionID, docket.FieldKind, docket.FieldVersion).
+		Select(docket.FieldID, docket.FieldCaseID, docket.FieldRevisionID, docket.FieldKind, docket.FieldStage, docket.FieldVersion).
 		Order(ent.Asc(docket.FieldID)).ForUpdate().All(l.ctx)
 	l.facts.Dockets = rows
 	return err
@@ -98,4 +101,13 @@ func (l *resolutionLock) profiles() error {
 	l.facts.Retentions, err = l.tx.HcmPerRetention.Query().Where(retention.TenantID(l.Tenant), retention.Or(
 		retention.ProfileIDIn(ids...), retention.EmploymentIDIn(l.jobIDs()...))).Order(ent.Asc(retention.FieldID)).ForUpdate().All(l.ctx)
 	return err
+}
+
+// ActiveWorks 合拆必须保留双方历史，活动工作仍按各自账套和退出截止批量重算。
+func (f *ResolutionFacts) ActiveWorks(ctx context.Context, tx *ent.Tx, at time.Time) ([]ProfileUse, error) {
+	if f == nil || tx == nil || f.From == nil || f.To == nil || at.IsZero() || len(f.Jobs) == 0 {
+		return nil, roles.ErrInvalid
+	}
+	q := ProfileWorkQuery{Tenant: f.From.TenantID, At: at}
+	return q.loadCutoffs(ctx, tx, f.Jobs)
 }
