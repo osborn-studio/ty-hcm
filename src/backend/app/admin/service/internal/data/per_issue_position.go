@@ -27,6 +27,16 @@ type IssuePosition struct {
 
 // Arrange 发单前重查当天的真实岗位，不能用上一业务日的预览结果。
 func (q IssuePosition) Arrange(ctx context.Context, tx *ent.Tx, terms per.IssueTerms) (per.EntryArrangement, error) {
+	return q.arrange(ctx, tx, terms, "ISSUE")
+}
+
+// ArrangeImport 批量发单可暂缺无法唯一确定的上级，手工发单和送审仍须核实。
+func (q IssuePosition) ArrangeImport(ctx context.Context, tx *ent.Tx, terms per.IssueTerms) (per.EntryArrangement, error) {
+	return q.arrange(ctx, tx, terms, "IMPORT")
+}
+
+// arrange 复用岗位、组织与建议上级核定。
+func (q IssuePosition) arrange(ctx context.Context, tx *ent.Tx, terms per.IssueTerms, action string) (per.EntryArrangement, error) {
 	a := &terms.Arrangement
 	day, err := time.Parse(time.DateOnly, a.Start)
 	if tx == nil || err != nil || q.Tenant <= 0 || q.Book <= 0 || q.Store <= 0 || q.Post <= 0 || q.Subject == "" || a.Store != strconv.FormatInt(q.Store, 10) {
@@ -39,7 +49,7 @@ func (q IssuePosition) Arrange(ctx context.Context, tx *ent.Tx, terms per.IssueT
 	if err = set.supervisors(ctx, tx); err != nil {
 		return per.EntryArrangement{}, err
 	}
-	return terms.Check("ISSUE")
+	return terms.Check(action)
 }
 
 // postSelection 只用于一次授权查询，不缓存工资或身份信息。

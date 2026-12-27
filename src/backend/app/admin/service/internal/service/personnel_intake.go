@@ -1,0 +1,114 @@
+// 正式导入只接收文件、原上传号和选择凭据，核验事实全部来自服务端。
+package service
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// TemplateIntake 从双签模板预发本册登记号。
+func (s *Platform) TemplateIntake(ctx context.Context, in *api.IntakeRequest) (*api.IntakeReply, error) {
+	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.IntakeReply, error) { return a.HireTemplate(ctx, in) })
+}
+
+// intakeCall 锁内重新取得原收件来源和模板。
+func (s *Platform) intakeCall(ctx context.Context, in *api.IntakeRequest, step string) (*api.IntakeReply, error) {
+	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.IntakeReply, error) {
+		if s.Materials == nil {
+			return nil, roles.ErrForbidden
+		}
+		j, err := a.NewIntake(ctx, in, s.Materials(int64(a.User.TenantID)), step == "begin")
+		if err != nil {
+			return nil, err
+		}
+		// 收件和预检都只使用当前激活的模板。
+		return intakeStep(viewer.WithMember(ctx, a.User.UserID, a.User.TenantID), j, in, step)
+	})
+}
+
+// intakeStep 已确认身份后分流唯一业务动作。
+func intakeStep(ctx context.Context, j directory.IntakeJob, in *api.IntakeRequest, step string) (*api.IntakeReply, error) {
+	switch step {
+	case "begin":
+		t, e := j.Repo.Begin(ctx, j.Intake.Upload)
+		return &api.IntakeReply{State: t.State}, e
+	case "part":
+		return intakePart(ctx, j, in)
+	case "confirm":
+		return confirmIntake(ctx, j, in)
+	case "preview":
+		return intakePreview(ctx, j)
+	}
+	return nil, roles.ErrForbidden
+}
+
+// intakePart 按上传协议校验块序、长度、摘要和重复传输。
+func intakePart(ctx context.Context, j directory.IntakeJob, in *api.IntakeRequest) (*api.IntakeReply, error) {
+	p := data.UploadPart{Plan: j.Intake.Upload, Ordinal: in.Ordinal, Size: int64(len(in.Content)), Digest: in.Digest, Content: bytes.NewReader(in.Content)}
+	n, err := j.Repo.Receive(ctx, p)
+	return &api.IntakeReply{State: "RECEIVED", Received: int32(n)}, err
+}
+
+// BeginIntake 先登记首传。
+func (s *Platform) BeginIntake(ctx context.Context, in *api.IntakeRequest) (*api.IntakeReply, error) {
+	return s.intakeCall(ctx, in, "begin")
+}
+
+// PartIntake 只处理一个有界分块。
+func (s *Platform) PartIntake(ctx context.Context, in *api.IntakeRequest) (*api.IntakeReply, error) {
+	return s.intakeCall(ctx, in, "part")
+}
+
+// PreviewIntake 本次预检只产生限时报告，不开户或办单。
+func (s *Platform) PreviewIntake(ctx context.Context, in *api.IntakeRequest) (*api.IntakeReply, error) {
+	return s.intakeCall(ctx, in, "preview")
+}
+
+// ConfirmIntake 逐组重读原件。
+func (s *Platform) ConfirmIntake(ctx context.Context, in *api.IntakeRequest) (*api.IntakeReply, error) {
+	return s.intakeCall(ctx, in, "confirm")
+}
+
+// intakeBook 只以原始登记作新人主体，登录账号缺少核实依据不能采用。
+func intakeBook(j directory.IntakeJob) HireWorkbook {
+	b := HireWorkbook{Repo: j.Repo, Intake: j.Intake}
+	b.Inspect = func(ctx context.Context, tx *ent.Tx, rows []perfile.Row) (HireIndex, map[int]directory.ImportPermit, error) {
+		e, err := j.IntakeEvidence(ctx, tx, rows)
+		x := HireIndex{Index: e.Index, Matches: map[int]HireMatch{}}
+		for _, v := range rows {
+			f := x.Index.Facts[v.Line]
+			x.Matches[v.Line] = HireMatch{Registration: f.RegKey, Subject: f.Subject, Decision: "NEW", Login: v.Values["登录账号"]}
+		}
+		return x, e.Permits, err
+	}
+	return b
+}
+
+// intakePreview 原件结构错误和行错误都只用安全字典，拒绝显示原始资料。
+func intakePreview(ctx context.Context, j directory.IntakeJob) (*api.IntakeReply, error) {
+	p, _, err := intakeBook(j).review(ctx, true)
+	var issue interface{ Report() []byte }
+	if err != nil {
+		if errors.As(err, &issue) && j.DownloadIssues(ctx) == nil {
+			return &api.IntakeReply{State: "FAILED", Content: issue.Report()}, nil
+		}
+		return nil, err
+	}
+	out := &api.IntakeReply{State: "CHECKED", Snapshot: p.Snapshot()}
+	for _, n := range p.Notices() {
+		out.Lines = append(out.Lines, &api.IntakeLine{Row: int32(n.Row), Key: n.Key, State: n.State, NeedSupervisor: n.NeedSupervisor, Shortage: n.Shortage})
+	}
+	// 无下载权只可读预检去向。
+	if j.DownloadIssues(ctx) == nil {
+		out.Content = p.Report()
+	}
+	return out, nil
+}

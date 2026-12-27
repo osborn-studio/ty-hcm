@@ -16,7 +16,7 @@ import (
 func reviewCommand(ctx context.Context, c *ent.Client) EntryReviewCommand {
 	d := c.HcmPerDocket.Query().OnlyX(ctx)
 	return EntryReviewCommand{Target: formTarget(d), Member: d.OwnerMember, Binding: d.OwnerBindingID, OwnerEpoch: d.OwnerEpoch, Tenant: d.TenantID,
-		Book: d.BookID, Actor: "hr", Command: 19, At: time.Now().UTC().Truncate(time.Second), Digest: strings.Repeat("e", 64),
+		Book: d.BookID, Actor: "issuer", Command: 19, At: time.Now().UTC().Truncate(time.Second), Digest: strings.Repeat("e", 64),
 		Permitted: []string{"phone", "name", "identity.photo", "identity.number", "identity.kind"}}
 }
 
@@ -79,20 +79,24 @@ func seedItemProof(ctx context.Context, c *ent.Client, q EntryReviewCommand, ids
 }
 
 // reviewedProxy 手工核验两项后，只有重拍相关项应失效。
-func reviewedProxy(t *testing.T, ctx context.Context, c *ent.Client) {
+func reviewedProxy(t *testing.T, ctx context.Context, c *ent.Client) SecretRepo {
+	s := proxyStore36(t, ctx, c)
 	q := reviewCommand(ctx, c)
 	q.Action, q.Reason = "TO_PROXY", 87
 	require.NoError(t, reviewTx(ctx, c, q))
 	q = reviewCommand(ctx, c)
-	q.Action, q.Values = "PROXY_SUBMIT", map[string]int64{"phone": 51, "identity.photo": 52}
+	q.Action = "PROXY_SUBMIT"
+	s.proxyUpload36(t, ctx, &q)
 	require.NoError(t, reviewTx(ctx, c, q))
 	q = reviewCommand(ctx, c)
 	q.Action = "CHECK"
+	// 逐项核验时必须使用当前实际经办的凭据。
 	seedItemProof(ctx, c, q, 9, 10, 31)
 	q.Items = []EntryItemDecision{{Key: "identity.number", Proof: 9, Generation: 1, Pass: true}, {Key: "phone", Proof: 10, Generation: 1, Pass: true}}
 	require.NoError(t, reviewTx(ctx, c, q))
 	q.Target = reviewCommand(ctx, c).Target
 	require.Error(t, reviewTx(ctx, c, q))
+	return s
 }
 
 // TestPER0036AccessGuard 用真实取消和到期动作取得两种关闭状态，均不得恢复写入。
@@ -130,10 +134,11 @@ func TestPER0036ReadOnlyAccess(t *testing.T) {
 // TestPER0036Invalidate 换图只撤回关联结论，电话和原按项证据继续保留。
 func TestPER0036Invalidate(t *testing.T) {
 	ctx, c, _ := formFixture(t)
-	reviewedProxy(t, ctx, c)
+	s := reviewedProxy(t, ctx, c)
 	require.Equal(t, int64(2), c.HcmPerDocket.Query().OnlyX(ctx).MatchEpoch)
 	q := reviewCommand(ctx, c)
-	q.Action, q.Values = "PROXY_SAVE", map[string]int64{"identity.photo": 57}
+	q.Action = "PROXY_SAVE"
+	s.proxyUpload36(t, ctx, &q)
 	stale := q
 	stale.OwnerEpoch++
 	require.Error(t, reviewTx(ctx, c, stale))
@@ -187,12 +192,13 @@ func assertReviewReturns(t *testing.T, row *ent.HcmPerDocket, target FormTarget)
 // TestPER0036ReviewScope 即使旧数据存在误挂修订的异账套记录，也不能按修订号跨账套失效。
 func TestPER0036ReviewScope(t *testing.T) {
 	ctx, c, _ := formFixture(t)
-	reviewedProxy(t, ctx, c)
+	s := reviewedProxy(t, ctx, c)
 	q := reviewCommand(ctx, c)
 	other := c.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book + 1).SetRevisionID(q.Target.Revision).
 		SetKind("FIELD").SetGeneration(30).SetObjectKey("identity.number").SetState("PASSED").SetBasisDigest(q.Digest).
 		SetActorKey("other").SetMemberID(8).SetBindingID(9).SetCommandID(21).SaveX(ctx)
-	q.Action, q.Values = "PROXY_SAVE", map[string]int64{"identity.photo": 77}
+	q.Action = "PROXY_SAVE"
+	s.proxyUpload36(t, ctx, &q)
 	require.NoError(t, reviewTx(ctx, c, q))
 	after := c.HcmPerReview.GetX(ctx, other.ID)
 	require.Equal(t, "PASSED", after.State)
@@ -202,10 +208,11 @@ func TestPER0036ReviewScope(t *testing.T) {
 // TestPER0036Concurrent 换照片和核照片竞争同一版，只有先锁住当前稿的一方能提交。
 func TestPER0036Concurrent(t *testing.T) {
 	ctx, c, _ := formFixture(t)
-	reviewedProxy(t, ctx, c)
+	s := reviewedProxy(t, ctx, c)
 	change := reviewCommand(ctx, c)
 	check := change
-	change.Action, change.Values = "PROXY_SAVE", map[string]int64{"identity.photo": 78}
+	change.Action = "PROXY_SAVE"
+	s.proxyUpload36(t, ctx, &change)
 	check.Action, check.Command, check.Items = "CHECK", 23, []EntryItemDecision{{Key: "identity.photo", Generation: 1, Proof: 31, Pass: true}}
 	results := make(chan error, 2)
 	go func() { results <- reviewTx(ctx, c, change) }()

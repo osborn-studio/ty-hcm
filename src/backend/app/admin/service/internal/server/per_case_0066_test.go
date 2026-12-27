@@ -15,8 +15,10 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
+		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelIntake":   {"template": "TemplateIntake", "begin": "BeginIntake", "part": "PartIntake", "preview": "PreviewIntake", "confirm": "ConfirmIntake"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
 	}
@@ -26,13 +28,21 @@ func actions66() map[string]map[string]string {
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 	file := admin.File_admin_service_v1_i_personnel_fields_proto
 	prefix := "/admin/v1/enterprise-personnel-fields/"
+	if name == "PersonnelEntry" {
+		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
+	}
 	if name == "PersonnelLegacy" {
 		file = admin.File_admin_service_v1_i_personnel_legacy_proto
 		prefix = "/admin/v1/enterprise-personnel-legacy/"
 	}
+	// 原件服务按业务单独注册。
 	if name == "PersonnelOpening" {
 		file = admin.File_admin_service_v1_i_personnel_opening_proto
 		prefix = "/admin/v1/enterprise-personnel-opening/"
+	}
+	if name == "PersonnelIntake" {
+		file = admin.File_admin_service_v1_i_personnel_intake_proto
+		prefix = "/admin/v1/enterprise-personnel-intake/"
 	}
 	return file, prefix
 }
@@ -57,7 +67,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	return rows
 }
 
-// TestPER0066Bindings 四项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
+// TestPER0066Bindings 六项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
 func TestPER0066Bindings(t *testing.T) {
 	root := perRoutesRoot(t)
 	for name, actions := range actions66() {
@@ -96,7 +106,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 11 || len(perRoutesIndex(extra)) != 11 {
+	if len(extra) != 18 || len(perRoutesIndex(extra)) != 18 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -129,6 +139,14 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
+	// 本人入口先验参数，必须提供有效形状才能查验登录拒绝。
+	if row.rpc == "ListMyEntries" {
+		probe.body = `{"page":1,"pageSize":1}`
+	}
+	if row.rpc == "ReadMyEntryStatus" {
+		probe.body = `{"caseId":"1"}`
+	}
+	// 会话拒绝也必须禁止缓存。
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)

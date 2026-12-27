@@ -3831,6 +3831,104 @@ export type hcmservicev1_FieldNoticeList = {
   changedAt: string[] | undefined;
 };
 
+// 新版正式导入按预发登记、原件分块、逐组确认办理。
+export interface PersonnelIntake {
+  TemplateIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  BeginIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  PartIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  PreviewIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  ConfirmIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+}
+
+export function createPersonnelIntakeClient(
+  transport: ClientTransport,
+): PersonnelIntake {
+  return {
+    TemplateIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/template`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'TemplateIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    BeginIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/begin`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'BeginIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    PartIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/part`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'PartIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    PreviewIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'PreviewIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    ConfirmIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/confirm`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'ConfirmIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+  };
+}
+// 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
+export type hcmservicev1_IntakeRequest = {
+  content: string | undefined;
+  count: number | undefined;
+  digest: string | undefined;
+  keys: string[] | undefined;
+  objectId: string | undefined;
+  ordinal: number | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  snapshot: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 模板与问题清单只在有对应权限时返回。
+export type hcmservicev1_IntakeReply = {
+  content: string | undefined;
+  lines: hcmservicev1_IntakeLine[] | undefined;
+  received: number | undefined;
+  snapshot: string | undefined;
+  state: string | undefined;
+};
+
+// 只公开本次原件可见的行号、去向和已核原单。
+export type hcmservicev1_IntakeLine = {
+  caseId: string | undefined;
+  key: string | undefined;
+  needSupervisor: boolean | undefined;
+  row: number | undefined;
+  shortage: boolean | undefined;
+  state: string | undefined;
+};
+
 // 兼容期存量命令只读回查。
 export interface PersonnelLegacy {
   ReadLegacyReceipt(
@@ -3948,6 +4046,7 @@ export class ApiClient {
   private _hcmPlatform?: HcmPlatform;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
+  private _personnelIntake?: PersonnelIntake;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
   private _personnelStewards?: PersonnelStewards;
@@ -3996,6 +4095,10 @@ export class ApiClient {
 
   get personnelFields(): PersonnelFields {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelIntake(): PersonnelIntake {
+    return this._personnelIntake ??= createPersonnelIntakeClient(this._transport);
   }
 
   get personnelLegacy(): PersonnelLegacy {
