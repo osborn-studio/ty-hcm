@@ -163,6 +163,12 @@ func (t *entryExecution) inspectArrival(action string) error {
 	if action != "DISPATCH" {
 		return nil
 	}
+	// 仅实际派发可使用尚未确认的亲验，回查不创建确认。
+	if v.Inspection == nil {
+		if err := v.PendingVisit(t.ctx, t.Tx); err != nil {
+			return err
+		}
+	}
 	return t.confirmInspector()
 }
 

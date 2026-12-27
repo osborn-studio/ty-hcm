@@ -41,6 +41,18 @@ func TestPER0040Confirm(t *testing.T) {
 	require.Equal(t, "DENY", v.Confirm(a, q))
 }
 
+// TestPER0040NoOriginal 当前已不能看本单证件，旧亲验不能替代现有资格。
+func TestPER0040NoOriginal(t *testing.T) {
+	v, a, q := arrivalSample()
+	a.Actor.Original = false
+	require.False(t, v.CanInspect(a))
+	require.False(t, v.Review.MayArrive(a.Actor))
+	require.Equal(t, "DENY", v.Confirm(a, q))
+	v, a, change := actualChange()
+	a.Actor.Original = false
+	require.Equal(t, "DENY", change.Propose(v, a).Action)
+}
+
 // TestPER0040Scope 门店、公司、账套、身份与回避各自核准。
 func TestPER0040Scope(t *testing.T) {
 	for _, edit := range []func(*ArrivalGrant){

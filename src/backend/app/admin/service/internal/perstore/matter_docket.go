@@ -106,10 +106,7 @@ func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 		return m, flow.ErrConflict
 	}
 	// 已冻结的单据优先按核定业务日判断冲突。
-	m.Period.From = v.Data.GetArrivalDate()
-	if rev.BusinessDate != nil {
-		m.Period.From = rev.BusinessDate.Format(time.DateOnly)
-	}
+	m.Period.From = v.entryDate(d, rev)
 	if v.Term != nil {
 		return v.termMatter(m)
 	}
@@ -128,6 +125,17 @@ func (v matterPayload) linkMatter(d *ent.HcmPerDocket, m *per.Matter) bool {
 		m.Parent = d.RootCaseID
 	}
 	return true
+}
+
+// entryDate 直接开户的首稿只在原单记录已核准到岗日，已受理修订仍以冻结业务日为准。
+func (v matterPayload) entryDate(d *ent.HcmPerDocket, rev *ent.HcmRevision) string {
+	if rev.BusinessDate != nil {
+		return rev.BusinessDate.Format(time.DateOnly)
+	}
+	if d.Kind == "ENTRY" && v.Data == nil && d.EffectiveOn != nil && string(rev.Payload) == "{}" {
+		return d.EffectiveOn.Format(time.DateOnly)
+	}
+	return v.Data.GetArrivalDate()
 }
 
 // matterStage 已报到仍属已批准，待核、暂等继续排他。

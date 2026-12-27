@@ -29,8 +29,8 @@ func TestPER0042ApprovedVisit(t *testing.T) {
 	check := a.append42(t, w)
 	require.Equal(t, "INSPECT", check.Kind)
 	require.Equal(t, report.ID, *check.PriorID)
-	a.confirm42(t, report, check)
 	a.applyOnce16(t)
+	a.checkConfirmation42(t, report, check)
 }
 
 // arrivalWrite42 从登录、当前批准和实际绑定装配仓储输入，不手改审批状态。
@@ -68,12 +68,16 @@ func (a *registeredExecution) append42(t *testing.T, w data.ArrivalWrite) *ent.H
 	return row
 }
 
-// confirm42 仅补充上游确认记录，实到和亲验直接引用仓储结果。
-func (a *registeredExecution) confirm42(t *testing.T, report, check *ent.HcmPerArrival) {
+// checkConfirmation42 确认只能由本次执行命令写入，重试不产生第二次确认。
+func (a *registeredExecution) checkConfirmation42(t *testing.T, report, check *ent.HcmPerArrival) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	e := db.HcmExecution.Query().OnlyX(ctx)
-	db.HcmPerArrivalCheck.Create().SetTenantID(report.TenantID).SetBookID(report.BookID).SetRevisionID(report.RevisionID).SetCaseID(report.CaseID).
-		SetTryKey(rand.Text()).SetArrivalID(report.ID).SetInspectionID(check.ID).SetEntryExecID(e.ID).SetEdition(1).
-		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(check.CommandID).ExecX(ctx)
+	c := db.HcmPerArrivalCheck.Query().OnlyX(ctx)
+	require.Equal(t, "CONFIRMED", c.State)
+	require.Equal(t, e.ID, c.EntryExecID)
+	require.Equal(t, report.ID, c.ArrivalID)
+	require.NotNil(t, c.InspectionID)
+	require.Equal(t, check.ID, *c.InspectionID)
+	require.Equal(t, "PER_DISPATCH", db.HcmCommand.GetX(ctx, c.CommandID).ActionCode)
 }

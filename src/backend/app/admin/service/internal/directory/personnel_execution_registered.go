@@ -39,9 +39,25 @@ func (t *entryExecution) registeredOperator(action string) bool {
 	case "TERMINATE":
 		return t.permit(t.me, "terminate", "execute", state)
 	case "DISPATCH", "CHECK", "RESTORE", "BLOCK", "NO_SHOW":
+		// 已投递或已办理的回查不重新开放原件。
+		if action == "DISPATCH" && t.owners.docket.Kind == "ENTRY" && t.current.State == "READY" && t.current.AttemptNo == 0 && t.owners.docket.Stage == "ARRIVAL" {
+			return t.arrivalPermit()
+		}
 		return t.permit(t.me, "execute", "execute", state)
 	}
 	return false
+}
+
+// arrivalPermit 待到岗首次确认由同一份门店授权覆盖执行和本单必看资料。
+func (t *entryExecution) arrivalPermit() bool {
+	if t.me == nil || t.me.Person == "" || t.body.Data == nil {
+		return false
+	}
+	q := t.approvalRequest(t.me, "execute", "execute", "READY")
+	for key, use := range docketStep(t.owners.docket).reads() {
+		q.Fields[key] = use
+	}
+	return t.storePermit(t.me, q, t.body.Store)
 }
 
 // registeredState 终态按原操作所在节点复核，异常终止的签署只来自受阻节点。
@@ -157,7 +173,7 @@ func (t *entryExecution) writeRegistered(q *api.PersonnelApprovalAction, req flo
 		return t.registeredReceipt(cmd, "CHECK")
 	}
 	// 取得实际投递权时，作废未决取消并留存尝试证据。
-	if err = t.expireCancellations(); err != nil {
+	if err = t.acceptVisit(cmd); err != nil {
 		return nil, err
 	}
 	if _, err = t.executionEvidence(cmd, "ATTEMPT", int64(next.AttemptNo), next); err != nil {
@@ -168,6 +184,28 @@ func (t *entryExecution) writeRegistered(q *api.PersonnelApprovalAction, req flo
 	}
 	t.delivery = &entryDelivery{caseID: t.record.ID, command: cmd, state: next, processor: t.processor}
 	return t.receipt(), nil
+}
+
+// acceptVisit 取消意图、查验确认和执行尝试同事务。回读既有确认不续签。
+func (t *entryExecution) acceptVisit(cmd *ent.HcmCommand) error {
+	if err := t.expireCancellations(); err != nil {
+		return err
+	}
+	v := t.registered
+	if v.Docket.Kind != "ENTRY" || v.Confirmation != nil && v.Confirmation.State == "CONFIRMED" {
+		return nil
+	}
+	// 原始报到、本人签署和指令代已纳入预览摘要，不从请求补录。
+	r, p := t.row, v.Inspection
+	if p == nil || p.PriorID == nil {
+		return ErrConflict
+	}
+	key := orgDigest(r.ID, v.Instruction.ID, p.ID, cmd.ID)
+	row, err := t.Tx.HcmPerArrivalCheck.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCaseID(r.CaseID).
+		SetTryKey(key).SetArrivalID(*p.PriorID).SetInspectionID(p.ID).SetEntryExecID(t.execution.ID).SetEdition(1).
+		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(cmd.ID).SetCreatedAt(t.Now).Save(t.ctx)
+	v.Confirmation = row
+	return err
 }
 
 // executionEvidence 仅保存批准摘要、当次身份、关联确认和本次实际结果。

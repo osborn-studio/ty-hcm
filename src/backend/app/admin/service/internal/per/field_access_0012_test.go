@@ -177,9 +177,9 @@ func (c *fieldCase12) stage(state string) {
 func (c *fieldCase12) context() {
 	stages := map[string]string{
 		"approvalView": "APPROVING", "approve": "APPROVING", "receive": "APPROVING",
-		"arrivalView": "PENDING_ARRIVAL", "inspect": "PENDING_ARRIVAL", "arrival": "PENDING_ARRIVAL",
+		"arrivalView": "ARRIVAL", "inspect": "ARRIVAL", "arrival": "ARRIVAL",
 		"selfView": "FILL", "selfFill": "FILL", "proxyFill": "FILL", "arrange": "FILL",
-		"selfConfirm": "VERIFY", "verify": "VERIFY", "inPerson": "PENDING_ARRIVAL",
+		"selfConfirm": "VERIFY", "verify": "VERIFY", "inPerson": "ARRIVAL",
 		"checkName": "VERIFY", "checkCard": "VERIFY", "exit": "EXIT",
 	}
 	// 在职操作沿用工作当前态。
@@ -271,7 +271,7 @@ func actions12(t *testing.T) {
 		"approve":   "name identity.number identity.photo salary",
 		"checkName": "name identity.number identity.photo",
 		"checkCard": "name bank.name bank.number bank.holder bank.photo",
-		"inspect":   "name identity.kind identity.number identity.photo store position",
+		"inspect":   "name phone identity.kind identity.number identity.photo store position date relation confirmation",
 	}
 	// 各动作本身有权时才验证补充项。
 	for action, keys := range required {

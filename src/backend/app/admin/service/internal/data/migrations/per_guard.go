@@ -68,6 +68,11 @@ var incrementGuardDDL string
 //go:embed per_seat_release.sql
 var releaseGuardDDL string
 
+// relationGuardDDL 新关系轴使用封闭枚举，原雇佣历史照原文保存。
+//
+//go:embed per_relation_guard.sql
+var relationGuardDDL string
+
 // referenceCheckDDL 在已有外键的恢复库也逐项核验原件，不删除或重建外键。
 //
 //go:embed per_reference_check.sql
@@ -118,7 +123,7 @@ func baseGuardSQL(first bool) string {
 // installGuardDDL 仅执行编译时嵌入的固定脚本，不接收外部 SQL 片段。
 func installGuardDDL(ctx context.Context, tx *sql.Tx, before string) error {
 	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
-	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL + "\n" + releaseGuardDDL
+	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL + "\n" + releaseGuardDDL + "\n" + relationGuardDDL
 	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)

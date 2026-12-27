@@ -93,7 +93,7 @@ func TestPER0036ApprovedDispute(t *testing.T) {
 
 // arrivalActor 店长具有现场查验权但没有核卡权。
 func arrivalActor() ReviewActor {
-	return ReviewActor{Arrival: true, Member: 20, Binding: 21, Epoch: 1, Actor: "shop", Authority: "arrival"}
+	return ReviewActor{Arrival: true, Original: true, Member: 20, Binding: 21, Epoch: 1, Actor: "shop", Authority: "arrival"}
 }
 
 // TestPER0036Reopen 审批中先撤回，批准后确认有错只能终止原单重开。

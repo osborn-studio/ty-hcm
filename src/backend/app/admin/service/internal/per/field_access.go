@@ -55,23 +55,23 @@ type fieldStep struct {
 // fieldSteps 以内部业务阶段限定适用范围，具体对象及期间还要通过统一授权。
 var fieldSteps = map[string]fieldStep{
 	// 逐字段投影，办完查验或进入改期后到岗资格不再适用。
-	"handle":       {duty: handling, states: []string{"FILL", "SUPPLEMENT", "VERIFY", "RETURNED", "APPROVING", "PENDING_ARRIVAL", "COMPLETED", "ACTIVE", "EXIT"}},
-	"approvalView": {duty: approving, states: []string{"APPROVING", "APPROVED", "PENDING_ARRIVAL", "COMPLETED"}},
-	"storeView":    {duty: managing, states: []string{"PENDING_ARRIVAL", "ACTIVE", "EXIT", "COMPLETED"}},
-	"arrivalView":  {duty: arriving, states: []string{"PENDING_ARRIVAL"}},
-	"selfView":     {duty: personal, states: []string{"FILL", "SUPPLEMENT", "VERIFY", "APPROVING", "PENDING_ARRIVAL", "COMPLETED"}},
+	"handle":       {duty: handling, states: []string{"FILL", "SUPPLEMENT", "VERIFY", "RETURNED", "APPROVING", "ARRIVAL", "COMPLETED", "ACTIVE", "EXIT"}},
+	"approvalView": {duty: approving, states: []string{"APPROVING", "APPROVED", "ARRIVAL", "COMPLETED"}},
+	"storeView":    {duty: managing, states: []string{"ARRIVAL", "ACTIVE", "EXIT", "COMPLETED"}},
+	"arrivalView":  {duty: arriving, states: []string{"ARRIVAL"}},
+	"selfView":     {duty: personal, states: []string{"FILL", "SUPPLEMENT", "VERIFY", "APPROVING", "ARRIVAL", "COMPLETED"}},
 	// 接收、审批与原件核对分别要求本步骤的完整依据。
 	"receive":   {duty: receiving, flow: "confirm", states: []string{"APPROVING"}, required: []string{"name", "staffNo", "date", "position"}},
 	"approve":   {duty: approving, flow: "approve", states: []string{"APPROVING"}, required: []string{"name", "identity.number", "identity.photo", "salary"}},
 	"checkName": {duty: matchingName, flow: "review", states: []string{"VERIFY"}, required: []string{"name", "identity.number", "identity.photo"}},
 	"checkCard": {duty: checkingCard, flow: "review", states: []string{"VERIFY"}, required: []string{"name", "bank.name", "bank.number", "bank.holder", "bank.photo"}},
 	// 到岗提交可由有资格的原经办办理，不能借此改原文。
-	"inspect":  {duty: arriving, states: []string{"PENDING_ARRIVAL"}, required: arrivalEvidence},
-	"arrival":  {duty: arriving, edit: true, flow: "submit", states: []string{"PENDING_ARRIVAL"}, required: arrivalEvidence},
-	"inPerson": {duty: handling, edit: true, states: []string{"PENDING_ARRIVAL"}},
+	"inspect":  {duty: arriving, states: []string{"ARRIVAL"}, required: arrivalEvidence},
+	"arrival":  {duty: arriving, edit: true, flow: "submit", states: []string{"ARRIVAL"}, required: arrivalEvidence},
+	"inPerson": {duty: handling, edit: true, states: []string{"ARRIVAL"}},
 	// 本人填写、本人确认、代录、核验和安排分别授权。
 	"selfFill":    {duty: personal, edit: true, states: []string{"FILL", "SUPPLEMENT"}},
-	"selfConfirm": {duty: personal, edit: true, states: []string{"VERIFY", "APPROVING", "PENDING_ARRIVAL"}},
+	"selfConfirm": {duty: personal, edit: true, states: []string{"VERIFY", "APPROVING", "ARRIVAL"}},
 	"proxyFill":   {duty: handling, edit: true, states: []string{"FILL", "SUPPLEMENT", "VERIFY", "RETURNED"}},
 	"verify":      {duty: handling, edit: true, states: []string{"VERIFY"}},
 	"arrange":     {duty: handling, edit: true, states: []string{"FILL", "VERIFY", "RETURNED"}},
@@ -83,7 +83,12 @@ var fieldSteps = map[string]fieldStep{
 }
 
 // arrivalEvidence 是亲验和确认到岗都必须核对的身份及任职依据。
-var arrivalEvidence = []string{"name", "identity.kind", "identity.number", "identity.photo", "store", "position"}
+var arrivalEvidence = []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "store", "position", "date", "relation", "confirmation"}
+
+// ArrivalFields 让待办候选、现场查验和提交执行共用资料矩阵下限。
+func ArrivalFields() []string {
+	return slices.Clone(arrivalEvidence)
+}
 
 // fieldLimit 表示初始矩阵中一个叶子项的可见职责和常规修改动作。
 type fieldLimit struct {
