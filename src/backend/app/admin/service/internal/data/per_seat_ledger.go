@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // seatLedger 现行占用包括已释放但仍有历史实占的行。
@@ -76,6 +77,22 @@ func (q SeatOrder) ledger(ctx context.Context, tx *ent.Tx) (seatLedger, error) {
 	if err != nil {
 		return seatLedger{}, err
 	}
+	return q.checkedParts(ctx, tx, rows)
+}
+
+// checkedParts 旧件只有通过同岗额度及原始单位核对，才可参与公共切片分配。
+func (q SeatOrder) checkedParts(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerSeat) (seatLedger, error) {
+	if q.fixed == "" {
+		scopes := make(map[string]perstore.SeatScope)
+		for _, job := range q.Jobs {
+			scopes[job.Need.Quota] = perstore.SeatScope{Company: job.Company, Org: job.OrgID}
+		}
+		units, err := perstore.SeatUnits(ctx, tx, rows, scopes)
+		if err != nil {
+			return seatLedger{}, err
+		}
+		q.units = units
+	}
 	return q.readParts(rows)
 }
 
@@ -116,8 +133,8 @@ func (q SeatOrder) collectParts(rows []*ent.HcmPerSeat, carry map[int64]int64) (
 
 // readPart 仅接受核准的一至上限的规范编号，旧制单位无法对应时先核实。
 func (q SeatOrder) readPart(r *ent.HcmPerSeat, carry map[int64]int64) (per.SeatPart, error) {
-	n, ok := q.unitNumber(r.UnitKey)
-	if !ok || r.Amount != "1" {
+	n, ok := q.unitNumber(r)
+	if !ok {
 		return per.SeatPart{}, orgfacts.ErrConflict
 	}
 	p := per.SeatPart{Job: r.SegmentNo, Quota: r.QuotaKey, Unit: n, Period: seatDates(r.ValidFrom, r.ValidUntil)}
