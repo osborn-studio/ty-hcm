@@ -24,6 +24,11 @@ func TestDirectDisable(t *testing.T) {
 	if record.RevokedAt == nil || record.Version != 2 {
 		t.Fatal("停用时未终止授权")
 	}
+	// 同一账号重新启用不能留下仍在生效的旧来源。
+	basis := f.db.Client.HcmPerGrantBasis.Query().OnlyX(viewer.NewSystemViewerContext(t.Context()))
+	if basis.EndAt == nil || !record.RevokedAt.Equal(*basis.EndAt) {
+		t.Fatal("停用时没有同步结束直授来源")
+	}
 }
 
 // TestDirectAlias 同人账号不得自授，也不能给自己解除他人施加的限制。
@@ -65,6 +70,7 @@ func TestDirectRace(t *testing.T) {
 	in["directory"].(object)["data"].(object)["username"] = "direct_worker"
 	f.call(t, editorPath+"/preview", in, 200)
 	id := f.call(t, editorPath+"/apply", in, 200)["id"]
+	// 同核准版本的两笔请求共用起跑信号。
 	start := make(chan struct{})
 	one := submitGrant(t, f, id, start)
 	two := submitGrant(t, admin, id, start)
@@ -88,6 +94,7 @@ func submitGrant(t *testing.T, f *fixture, id any, start <-chan struct{}) <-chan
 	req := httptest.NewRequest(http.MethodPost, "/admin/v1/"+accessRoot+"apply", bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+f.token)
+	// 每个响应独立记录，主测试统一核对。
 	result := make(chan int, 1)
 	go func() {
 		out := httptest.NewRecorder()

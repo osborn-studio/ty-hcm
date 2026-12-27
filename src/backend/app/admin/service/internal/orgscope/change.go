@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/orgperiod"
 )
 
@@ -85,13 +86,24 @@ func (c Change) closeScopes(ctx context.Context, tx *ent.Tx, keys []string) (int
 	if err != nil {
 		return 0, err
 	}
-	// 组织自动收回只标记生效时刻，原授权依据、办理人与个人操作历史继续保留。
-	direct, err := tx.HcmDirectGrant.Update().Where(hcmdirectgrant.TenantID(int64(c.TenantID)),
-		hcmdirectgrant.ScopeKindIn(kinds...), hcmdirectgrant.ScopeKeyIn(keys...),
-		hcmdirectgrant.ValidUntilGT(c.At), hcmdirectgrant.Or(hcmdirectgrant.RevokedAtIsNil(), hcmdirectgrant.RevokedAtGT(c.At))).
-		SetRevokedAt(c.At).AddVersion(1).Save(ctx)
+	direct, err := c.closeDirect(ctx, tx, kinds, keys)
 	if err != nil {
 		return 0, err
 	}
 	return scopes + direct, nil
+}
+
+// closeDirect 按原组织范围结束直授与来源，保留原办理人和个人操作历史。
+func (c Change) closeDirect(ctx context.Context, tx *ent.Tx, kinds, keys []string) (int, error) {
+	ids, err := tx.HcmDirectGrant.Query().Where(hcmdirectgrant.TenantID(int64(c.TenantID)),
+		hcmdirectgrant.ScopeKindIn(kinds...), hcmdirectgrant.ScopeKeyIn(keys...),
+		hcmdirectgrant.ValidUntilGT(c.At), hcmdirectgrant.Or(hcmdirectgrant.RevokedAtIsNil(), hcmdirectgrant.RevokedAtGT(c.At))).IDs(ctx)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	direct, err := tx.HcmDirectGrant.Update().Where(hcmdirectgrant.IDIn(ids...)).SetRevokedAt(c.At).AddVersion(1).Save(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return direct, (grantbasis.Ending{Tenant: int64(c.TenantID), Kind: grantbasis.Direct, Rows: ids, At: c.At}).Close(ctx, tx)
 }
