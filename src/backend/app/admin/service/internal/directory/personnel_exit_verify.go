@@ -142,11 +142,11 @@ func (v *replacementCheck) readLoss() error {
 		return err
 	}
 	// 必须由原成员、账号和绑定历史共同证明永久失权。
-	cause, err := v.handlerCause(a, b)
-	if err != nil {
+	if _, err = v.handlerCause(a, b); err != nil {
 		return err
 	}
-	v.bindingEnd = v.bindingEndProof(cause, b)
+	// 同一原段的正式结束与成员停用、雇佣结束各自独立。
+	v.bindingEnd = v.endedBinding(b)
 	if v.bindingEnd == "" {
 		return ErrConflict
 	}
