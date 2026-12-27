@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -15,19 +14,14 @@ import (
 
 // checkCutReceipt 不以计划日期代替实际结果。未明结果仅允许按投递号另行核实。
 func (v *exitReview) checkCutReceipt() error {
-	c := v.cut
-	if c.CutAt == nil || c.CutAt.After(v.Now) {
-		return ErrConflict
-	}
-	r, err := v.Tx.HcmPerDelivery.Query().Where(d.TenantID(c.TenantID), d.BookID(c.BookID), d.Kind("EXIT_CUT"),
-		d.TargetRef(fmt.Sprint(c.EmploymentID)), d.InstructionKey(*c.CutKey), d.State("SUCCESS")).ForShare().Only(v.ctx)
+	ref, err := v.exitCutProof(v.cut)
 	if err != nil {
-		return termLookupError(err)
+		return err
 	}
-	if r.ReceiptKey == nil || r.ReceiptRef == nil || !per.TermReference(*r.ReceiptRef) {
+	if ref == "" {
 		return ErrConflict
 	}
-	v.cutReceipt = *r.ReceiptRef
+	v.cutReceipt = ref
 	return nil
 }
 

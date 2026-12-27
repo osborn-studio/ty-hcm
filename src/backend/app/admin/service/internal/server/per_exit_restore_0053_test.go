@@ -200,7 +200,8 @@ func TestPER0053ConfirmAgain(t *testing.T) {
 	r := db.HcmRevision.Query().Where(hcmrevision.ID(cut.RevisionID)).OnlyX(ctx)
 	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(r.ID)).OnlyX(ctx)
 	// 临近截止后取得新收权回执。
-	db.HcmPerExitCurrent.UpdateOne(cut).SetLastDay(a.day.AddDate(0, 0, 2)).SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	db.HcmTenantGuard.Intercept(exitClock51(e.DueAt.Add(time.Minute)))
+	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(e.DueAt).AddVersion(1).ExecX(ctx)
 	db.HcmPerDelivery.Update().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).SetState("SUCCESS").SetReceiptKey("cut2-ack").SetReceiptRef("cut2-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
 	a.ready = object{"caseId": fmt.Sprint(r.CaseID), "revisionNo": "1", "version": fmt.Sprint(r.Version), "generation": 0, "executionVersion": fmt.Sprint(e.Version)}
 	approvalConfirm(t, a.officer, entryAction(a.ready, "CONFIRM_EXIT"))
