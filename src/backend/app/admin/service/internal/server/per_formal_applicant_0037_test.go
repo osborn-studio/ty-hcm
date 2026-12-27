@@ -70,12 +70,14 @@ func (x *formal0037) terms0037() per.EntryTerms {
 	a := x.person
 	p := per.EntryTerms{Company: a.Company, Store: 4001, Position: x.position, Start: x.day, Employment: a.Relation,
 		NoProbation: a.TrialDays == 0, Supervisor: x.supervisor, Seat: "COUNT", ExemptReason: a.Reason, PayGroup: "pay2", Amount: "6300"}
+	// 试用止日按入职日加上约定天数推算，无试用时保持空值。
 	if a.TrialDays > 0 {
 		start, err := time.Parse(time.DateOnly, x.day)
 		if err == nil {
 			p.ProbationEnd = start.AddDate(0, 0, a.TrialDays).Format(time.DateOnly)
 		}
 	}
+	// 正式发单只接受实际关系代码。
 	if p.Employment == "FULL_TIME" {
 		p.Employment = "FULL"
 	}

@@ -25,15 +25,17 @@ func TestPER0048FormalCompanyTransfer(t *testing.T) {
 	// 两家雇主各有核准的组织叶子，调动范围按公司分别核对。
 	a.transfer7().companyUnit15(t, 4051, "co1")
 	a.transfer7().companyUnit15(t, 4052, "co2")
-	a.grant44(t, a.reader, "transfer", "a", 60)
-	a.grant44(t, a.checker, "transfer_approve", "a", 60)
+	a.grant44(t, a.reader, "transfer", "a")
+	a.grant44(t, a.checker, "transfer_approve", "a")
+	// 门店与公司叶子的授权不可互相替代，执行人也须按公司单独授权。
 	for _, company := range []string{"co1", "co2"} {
-		a.grant44(t, a.reader, "transfer", "org-"+company, 60)
-		a.grant44(t, a.checker, "transfer_approve", "org-"+company, 60)
-		a.grant44(t, a.officer, "transfer_execute", "org-"+company, 60)
+		a.grant44(t, a.reader, "transfer", "org-"+company)
+		a.grant44(t, a.checker, "transfer_approve", "org-"+company)
+		a.grant44(t, a.officer, "transfer_execute", "org-"+company)
 	}
 	a.rule7(t, "transfer", "")
 	a.rule48(t, "co2", "")
+	// 生效日为到岗次日，原关系当日截止。
 	a.advance7(t, 1)
 	before := a.segment7("PRIMARY")
 	sent := a.send7(t, movePath44, a.companyMove48())
@@ -78,6 +80,7 @@ func (a *formalMove7) companyResult48(t *testing.T, before *ent.HcmPerSegment) {
 	if old.ValidUntil == nil || old.ValidUntil.Format(time.DateOnly) != a.date7(1) {
 		t.Fatal("原关系截止日不符")
 	}
+	// 接收关系与原关系同人同日衔接，但必须另建雇佣和工号。
 	next := rows[1]
 	if next.EmployerKey != "co2" || next.PersonID != old.PersonID || !next.ValidFrom.Equal(*old.ValidUntil) || next.EmploymentNo == old.EmploymentNo {
 		t.Fatal("接收关系未按新雇主建档")
@@ -95,11 +98,13 @@ func (a *formalMove7) companyNumber48(t *testing.T, old, next *ent.HcmPerEmploym
 	if oldID.ValidUntil == nil || oldID.ValidUntil.Format(time.DateOnly) != a.date7(1) {
 		t.Fatal("原公司工号未截止")
 	}
+	// 接收公司只从自己的号段发号，不能沿用原公司号码。
 	type48 := db.HcmPerIdentifier.Query().Where(hcmperidentifier.Namespace("co2"), hcmperidentifier.Kind("STAFF"),
 		hcmperidentifier.PersonID(old.PersonID)).OnlyX(ctx)
 	if type48.ValueKey != "NT00001" || !type48.ValidFrom.Equal(next.ValidFrom) || type48.ValidUntil != nil {
 		t.Fatal("接收公司未按独立号段发号", type48.ValueKey)
 	}
+	// 工作主号随雇佣换到接收公司并指向新号码。
 	use := db.HcmPerStaffUse.Query().Where(hcmperstaffuse.EmploymentID(next.ID), hcmperstaffuse.Role("WORK"), hcmperstaffuse.ReplacedByIsNil()).OnlyX(ctx)
 	if use.CompanyKey != "co2" || use.IdentifierID == nil || !use.ValidFrom.Equal(next.ValidFrom) {
 		t.Fatal("工作主号未切到接收公司", use.CompanyKey)
@@ -115,6 +120,7 @@ func (a *formalMove7) companySeat48(t *testing.T, before *ent.HcmPerSegment, nex
 	if seg.PositionKey != "post2" || !seg.ValidFrom.Equal(day) || seg.ValidUntil != nil {
 		t.Fatal("接收主岗未按生效日建立")
 	}
+	// 原岗在调入当日释放，接收岗按目标公司额度另占。
 	oldSeat := db.HcmPerSeat.Query().Where(hcmperseat.SegmentID(before.ID)).OnlyX(ctx)
 	if oldSeat.State != "RELEASED" || oldSeat.ValidUntil == nil || oldSeat.ValidUntil.Format(time.DateOnly) != a.date7(1) {
 		t.Fatal("原岗未按调入释放")
@@ -123,6 +129,13 @@ func (a *formalMove7) companySeat48(t *testing.T, before *ent.HcmPerSegment, nex
 	if seat.QuotaKey != "quota2" || seat.ShareKey != oldSeat.ShareKey || !seat.ValidFrom.Equal(day) || seat.ValidUntil != nil {
 		t.Fatal("接收岗未按目标公司额度实占")
 	}
+	a.companyPay48(t, next)
+}
+
+// companyPay48 接收公司按自己的工资组合和常规状态生效。
+func (a *formalMove7) companyPay48(t *testing.T, next *ent.HcmPerEmployment) {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
 	pay := db.HcmPerPay.Query().Where(hcmperpay.EmploymentID(next.ID)).OnlyX(ctx)
 	if pay.PayGroup != "pay2" || pay.Currency != "CNY" || pay.UnitKey != "MONTH" {
 		t.Fatal("接收工资未按新雇主组合生效")

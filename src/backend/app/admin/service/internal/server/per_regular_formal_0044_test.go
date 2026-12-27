@@ -21,18 +21,33 @@ import (
 func moveCatalog44(items []object) []object {
 	rows := moveCatalog7(items)
 	stores := rows[0]["objects"].([]object)
-	add := func(action, name string, profile object) {
-		rows = append(rows, object{"id": "per." + action, "name": name, "action": action, "objects": stores, "resource": "personnel", "profile": profile})
-	}
 	// 转正只写状态轴，主岗变更只写调动选择，两者审批与执行分别授权。
-	edit := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "term": []string{"write"}}
-	add("regularize", "试用转正", object{"fields": edit, "states": []string{"DRAFT"}, "flow": "submit", "node": "submit"})
-	edit44 := object{"fields": transferProfile44("write"), "states": []string{"DRAFT"}, "flow": "submit", "node": "submit"}
-	add("transfer", "调岗与雇主转移", edit44)
-	add("transfer_approve", "调动审批", approvalProfile("approve", transferProfile44("read")))
+	rows = append(rows, catalogItem44("regularize", "试用转正", termWrite44(), stores))
+	return companyLeaves44(append(rows, transferItems44(stores)...))
+}
+
+// termWrite44 转正只写状态轴的送审表单。
+func termWrite44() object {
+	return object{"fields": object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "term": []string{"write"}},
+		"states": []string{"DRAFT"}, "flow": "submit", "node": "submit"}
+}
+
+// catalogItem44 组装单个动作的目录项，对象范围由调用方给出。
+func catalogItem44(action, name string, profile object, stores any) object {
+	return object{"id": "per." + action, "name": name, "action": action, "objects": stores, "resource": "personnel", "profile": profile}
+}
+
+// transferItems44 送审、审批和执行共用同一组门店对象。
+func transferItems44(stores any) []object {
+	edit := object{"fields": transferProfile44("write"), "states": []string{"DRAFT"}, "flow": "submit", "node": "submit"}
 	execute := object{"fields": transferProfile44("read"), "states": []string{"READY", "CHECKING", "BLOCKED"}, "flow": "confirm", "node": "execute"}
-	add("transfer_execute", "确认调动", execute)
-	// 跨公司调动分别核对两家雇主，门店对象之外补公司叶子。
+	return []object{catalogItem44("transfer", "调岗与雇主转移", edit, stores),
+		catalogItem44("transfer_approve", "调动审批", approvalProfile("approve", transferProfile44("read")), stores),
+		catalogItem44("transfer_execute", "确认调动", execute, stores)}
+}
+
+// companyLeaves44 跨公司调动分别核对两家雇主，门店对象之外补公司叶子。
+func companyLeaves44(rows []object) []object {
 	for _, row := range rows {
 		switch row["action"] {
 		case "transfer", "transfer_approve", "transfer_execute":
@@ -59,8 +74,8 @@ func beginMove44(t *testing.T, opts formalApplicant0037) *formalMove7 {
 	a := &formalMove7{formal0037: x, job: job, entry: job.ValidFrom}
 	// 新开户没有业务权限，授予后再用新会话取得选账资格。
 	a.officer = x.approvalAgent(t)
-	a.grant44(t, a.officer, "term_execute", "a", 60)
-	a.grant44(t, a.officer, "transfer_execute", "a", 60)
+	a.grant44(t, a.officer, "term_execute", "a")
+	a.grant44(t, a.officer, "transfer_execute", "a")
 	a.officer = perLoginHTTP(t, x.fixture, a.officer.login)
 	for _, u := range []*fixture{x.reader, x.checker, a.officer} {
 		u.http = server.NewPersonnelHTTP(u.platform, x.db.Client, x.keys)
@@ -68,12 +83,16 @@ func beginMove44(t *testing.T, opts formalApplicant0037) *formalMove7 {
 	return a
 }
 
-// grant44 授权覆盖试用期满后的办理日，不能只到录用当周。
-func (a *formalMove7) grant44(t *testing.T, actor *fixture, action, store string, day int) {
+// grant44Days 授权业务日覆盖试用期满后的办理日，不能只到录用当周。
+const grant44Days = 60
+
+// grant44 直授单个动作，业务日从到岗日起覆盖固定办理窗口。
+func (a *formalMove7) grant44(t *testing.T, actor *fixture, action, store string) {
 	t.Helper()
 	id := a.db.Client.User.Query().Where(user.Username(actor.login["username"].(string))).OnlyIDX(a.ctx)
 	q := directRequest(t, a.fixture, id, "GRANT")
-	q["until"], q["dateTo"] = time.Now().UTC().AddDate(0, 0, day+10).Format(time.RFC3339), a.date7(day)
+	// 授权时刻与业务日分开，业务日按录用后的固定窗口延伸。
+	q["until"], q["dateTo"] = time.Now().UTC().AddDate(0, 0, grant44Days+10).Format(time.RFC3339), a.date7(grant44Days)
 	q["objectId"], q["itemId"], q["dateFrom"] = store, "per."+action, a.date7(0)
 	directCommit(t, a.fixture, q)
 }
@@ -87,8 +106,8 @@ func TestPER0044FormalRegularize(t *testing.T) {
 	}
 	// 到期当日不产生自动转正，只能由真实异动发起。
 	// 权限与审批版本在试用期满前签发，异动到期后才提交。
-	a.grant44(t, a.reader, "regularize", "a", 60)
-	a.grant44(t, a.checker, "term_approve", "a", 60)
+	a.grant44(t, a.reader, "regularize", "a")
+	a.grant44(t, a.checker, "term_approve", "a")
 	a.rule7(t, "term", "")
 	a.advance7(t, 31)
 	a.unchanged44(t, old)

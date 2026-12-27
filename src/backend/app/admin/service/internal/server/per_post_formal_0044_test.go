@@ -58,11 +58,18 @@ func (a *formalMove7) postResult44(t *testing.T, before *ent.HcmPerSegment, old 
 		next.PositionKey != "post2" || next.OrgID != before.OrgID || next.PayGroup != before.PayGroup || prev.RevisionID == next.RevisionID {
 		t.Fatal("前后岗位日期、部门或工资组不符")
 	}
-	// 原占当日释放，新岗按新额度独立实占且沿用同一份额。
+	a.postSeat44(t, old, next)
+}
+
+// postSeat44 原占当日释放，新岗按新额度独立实占且沿用同一份额。
+func (a *formalMove7) postSeat44(t *testing.T, old *ent.HcmPerSeat, next *ent.HcmPerSegment) {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
 	seat := a.seat44(t, next.ID)
-	cur := a.db.Client.HcmPerSeat.GetX(ctx, old.ID)
+	cur := db.HcmPerSeat.GetX(ctx, old.ID)
 	if cur.State != "RELEASED" || cur.ValidUntil == nil || seat.ID == old.ID || seat.State != "USED" ||
-		seat.QuotaKey != "quota2" || seat.ShareKey != old.ShareKey || !seat.ValidFrom.Equal(*day) || seat.ValidUntil != nil || seat.SegmentID == nil || *seat.SegmentID != next.ID {
+		seat.QuotaKey != "quota2" || seat.ShareKey != old.ShareKey || !seat.ValidFrom.Equal(*cur.ValidUntil) || seat.ValidUntil != nil ||
+		seat.SegmentID == nil || *seat.SegmentID != next.ID {
 		t.Fatal("原占未按日释放或新岗未独立实占")
 	}
 	a.postKeep44(t, next)
