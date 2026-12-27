@@ -118,3 +118,56 @@ func TestPER0064RoleColumns(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0064FrozenRepresentative 增权后日常列表改选甲，受理原批在真实生成和领取事务中仍只能使用乙。
+func TestPER0064FrozenRepresentative(t *testing.T) {
+	x := trialExport(t)
+	a, b := x.grant.Basis.Works[0], x.grant.Basis.Works[1]
+	a.Root, a.Entry = b.Root, "2025-12-01"
+	x.grant.Basis = rosterBasis(b)
+	x.grant.Coverage = []string{"乙"}
+	x.request.Fields = []string{"staffNo", "company", "phone"}
+	page, err := x.grant.Basis.Page(per.DailyQuery{Size: 1})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Fields["staffNo"] != "0008" {
+		t.Fatal("原名册应为乙", err)
+	}
+	x.request.Query.Snapshot = page.Snapshot
+	f := configuredFile64(t, x)
+	// 同人甲工作获权更早入职，原乙工作及其资料没有变化。
+	x.grant.Basis.Works = append(x.grant.Basis.Works, a)
+	x.grant.Coverage = append(x.grant.Coverage, "甲")
+	x.grant.Basis.Epoch = "新增甲授权"
+	f.checkRepresentative64(t)
+}
+
+// checkRepresentative64 核实原公司、原工作和原手机号均按实际清单恢复，失去原工作则整份拒绝。
+func (f *file64) checkRepresentative64(t *testing.T) {
+	t.Helper()
+	basis := &f.trial.grant.Basis
+	page, err := basis.Page(per.DailyQuery{Size: 1})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Fields["staffNo"] != "0007" {
+		t.Fatal("增权后名册未改选甲", err)
+	}
+	if err = f.finish64(); err != nil {
+		t.Fatal("增权后无法生成原乙文件", err)
+	}
+	raw, err := f.retrieve()
+	if err != nil {
+		t.Fatal("增权后无法领取原乙文件", err)
+	}
+	f.checkOriginal64(t, raw)
+}
+
+// checkOriginal64 新增的甲不能替代乙，保留范围标签也不能替代逐工作重验。
+func (f *file64) checkOriginal64(t *testing.T, raw []byte) {
+	t.Helper()
+	book, err := perfile.ReadWorkbook(raw)
+	if err != nil || len(book) != 1 || len(book[0].Rows) != 2 || !slices.Equal(book[0].Rows[1], []string{"0008", "公司乙", "00023456"}) {
+		t.Fatal("受理原行未保留", err)
+	}
+	inspectArchive64(t, raw)
+	f.trial.grant.Basis.Works = f.trial.grant.Basis.Works[1:]
+	if got, e := f.retrieve(); e == nil || len(got) != 0 {
+		t.Fatal("失去原工作后仍能下载")
+	}
+}
