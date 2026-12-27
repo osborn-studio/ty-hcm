@@ -48,11 +48,24 @@ func (a *registeredExecution) arrivalWrite42(t *testing.T) data.ArrivalWrite {
 	// 指令、门店与实际查验身份均来自原账套。
 	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.execute"), hcmdirectgrant.UserID(int64(u.UserID))).OnlyX(ctx)
 	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(d.RevisionID)).OnlyX(ctx)
-	day := *a.before.BusinessDate
+	zone, day, at := a.arrivalMoment42(t, d.BookID, g.BindingID)
 	return data.ArrivalWrite{Session: actor, Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID,
 		Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID, Expected: d.Version, Member: g.MembershipID, Binding: g.BindingID,
 		Actor: db.HcmPersonBinding.GetX(ctx, g.BindingID).PersonKey, Source: 31, Basis: e.InputDigest,
-		Actual: day.Format(time.DateOnly), Zone: "Asia/Shanghai", At: time.Now().UTC()}
+		Actual: day, Zone: zone, At: at}
+}
+
+// arrivalMoment42 以绑定生效时刻固定记录时刻，并按账套时区推导业务日，不依赖本机时区或当前钟点。
+func (a *registeredExecution) arrivalMoment42(t *testing.T, bookID, bindingID int64) (string, string, time.Time) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	b := db.HcmPersonBinding.GetX(ctx, bindingID)
+	zone := db.HcmBook.GetX(ctx, bookID).TimeZone
+	loc, err := time.LoadLocation(zone)
+	require.NoError(t, err)
+	require.False(t, b.BoundAt.IsZero())
+	at := b.BoundAt.UTC().Add(time.Minute)
+	return zone, at.In(loc).Format(time.DateOnly), at
 }
 
 // append42 在独立事务内受理当前事实和原单版本。
