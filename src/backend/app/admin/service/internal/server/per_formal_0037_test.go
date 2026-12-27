@@ -35,7 +35,7 @@ type formal0037 struct {
 // formalCatalog0037 真实机构授权和独立配置权限。
 func formalCatalog0037(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
-	return policyActions11(laborCatalog0037(items))
+	return handoverCatalog16(policyActions11(laborCatalog0037(items)))
 }
 
 // startFormal0037 启动即切换，原来源目录没有任何片段或批准件。
