@@ -101,6 +101,9 @@ func (t *entryExecution) rejectLocked(v *perstore.ExecutionRecord, day time.Time
 
 // periodDates 资料过期也要能查明离职受阻。只核对原雇佣和主职，不补全执行资格。
 func (t *entryExecution) periodDates(w *perstore.ExecutionPeriods) error {
+	if t.body.Issued != nil {
+		return t.actualPeriod(w)
+	}
 	p, v := t.body.Term, t.term
 	if w.Business == "EXIT" && v == nil {
 		// 只认当前登记原单中的公司、门店及雇佣，不能从请求补录。
@@ -179,20 +182,32 @@ func (t *entryExecution) obstacle() error {
 	switch {
 	case len(c.Periods.Locks) > 0:
 		c.Cause, c.Permanent = "PER_PERIOD_LOCK", true
+	case t.exhaustion != nil:
+		c.Cause, c.Permanent = "PER_NUMBER_EXHAUSTED", true
 	case t.ended:
 		c.Cause, c.Permanent = "PER_IDENTITY_LOST", true
+	// 旧批准件的永久撤销与当前尚未报到这类临时依赖分别处理。
 	case t.facts.Service && t.facts.Permanent && !t.facts.Arrived && t.facts.Evidence != "":
 		c.Cause, c.Permanent = "PER_BASIS_INVALID", true
 	case t.entryIssue() != "":
 		c.Cause = "PER_DEPENDENCY"
 	}
+	t.obstacleBasis()
+	return nil
+}
+
+// obstacleBasis 只有实际命中的永久依据才扩展原有受阻摘要。
+func (t *entryExecution) obstacleBasis() {
+	c := &t.closing
 	// 预览不签当前时钟，保留实际批准版本及障碍来源。
 	c.Basis = orgDigest(t.registered.Instruction.BasisDigest, c.Cause, c.Permanent, c.Periods.Locks, c.Periods.Policies, t.gate, t.facts, t.registered.Confirmation)
+	if t.exhaustion != nil {
+		c.Basis = orgDigest(c.Basis, t.exhaustion)
+	}
 	// 原提交绑定的结束证据或版本发生变化时，旧受阻不得再签署终止，须重记当前证据。
 	if c.Cause == "PER_IDENTITY_LOST" && t.bindingEnd != "" {
 		c.Basis = orgDigest(c.Basis, t.bindingEnd)
 	}
-	return nil
 }
 
 // checkedClosure 阻碍签名必须与本代登记相同。旧版如已可执行，仅允许回到原步骤。
@@ -201,7 +216,7 @@ func (t *entryExecution) checkedClosure() bool {
 	if c.Block == nil || c.Block.Digest != c.Basis || c.Cause != t.current.IssueCode {
 		return false
 	}
-	if v.Docket.Kind == "ENTRY" && v.Confirmation != nil && v.Confirmation.State == "CONFIRMED" {
+	if t.body.Issued == nil && v.Docket.Kind == "ENTRY" && v.Confirmation != nil && v.Confirmation.State == "CONFIRMED" {
 		return false
 	}
 	return true
