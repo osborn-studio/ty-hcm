@@ -104,7 +104,17 @@ func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 			cases = append(cases, *v.CaseID)
 		}
 	}
-	// 所有业务日均按原账套时区推导。
+	if err := f.zonedCases(ctx, tx, books, cases); err != nil {
+		return err
+	}
+	if err := f.workFacts(ctx, tx, rows); err != nil {
+		return err
+	}
+	return f.loadHolds(ctx, tx, rows)
+}
+
+// zonedCases 所有业务日均按原账套时区推导。
+func (f *retentionBatch) zonedCases(ctx context.Context, tx *ent.Tx, books, cases []int64) error {
 	zones, err := tx.HcmBook.Query().Where(b.TenantID(f.tenant), b.IDIn(books...)).Select(b.FieldID, b.FieldTimeZone).All(ctx)
 	if err != nil {
 		return err
@@ -113,13 +123,7 @@ func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 	for _, v := range zones {
 		f.zones[v.ID] = v.TimeZone
 	}
-	if err := f.applications(ctx, tx, cases); err != nil {
-		return err
-	}
-	if err := f.workFacts(ctx, tx, rows); err != nil {
-		return err
-	}
-	return f.loadHolds(ctx, tx, rows)
+	return f.applications(ctx, tx, cases)
 }
 
 // applications 只按原申请查当前修订，重开的子单不改变原件期限。

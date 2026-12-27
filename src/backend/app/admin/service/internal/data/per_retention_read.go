@@ -55,11 +55,16 @@ func (r SecretRepo) heldRead(ctx context.Context, tx *ent.Tx, q SecretRead, item
 	if err != nil || !facts.permits(use, item, int64(r.Session.MembershipID)) {
 		return nil, errSecret
 	}
-	body, err := r.Keys.verify(row)
+	return r.deliverHeld(ctx, tx, delivery{request: q, row: row, scope: scope}, use)
+}
+
+// deliverHeld 复用普通查阅的密文验证和凭据提交。
+func (r SecretRepo) deliverHeld(ctx context.Context, tx *ent.Tx, d delivery, use *ent.HcmPerRetention) ([]byte, error) {
+	body, err := r.Keys.verify(d.row)
 	if err != nil {
 		return nil, errSecretFault
 	}
-	return (delivery{request: q, row: row, scope: scope}).commit(ctx, tx, use, body)
+	return d.commit(ctx, tx, use, body)
 }
 
 // heldTarget 仅核对原有的单独用途，禁止混件、封底件和来源未核的资料。
@@ -100,9 +105,8 @@ func (f *retentionBatch) permits(v *ent.HcmPerRetention, id, member int64) bool 
 		if f.pending[item.ID] {
 			return false
 		}
-		if item.ID == id && item.SupersededAt == nil && item.ClosedAt == nil && item.OwnerMember == member &&
-			item.BookID == v.BookID && item.SubjectKey == *v.SubjectKey && item.CompanyKey == *v.CompanyKey &&
-			(item.Status == "PENDING" || item.Status == "ACCEPTED") {
+		// 只能从对应未完事项取用。
+		if item.ID == id && heldOwner(v, item, member) {
 			allowed = true
 		}
 	}
@@ -112,4 +116,11 @@ func (f *retentionBatch) permits(v *ent.HcmPerRetention, id, member int64) bool 
 		v.DueAt = nil
 	}
 	return allowed
+}
+
+// heldOwner 原事项责任和当前版缺一不可。
+func heldOwner(v *ent.HcmPerRetention, item *ent.HcmPerFollowup, member int64) bool {
+	return item.SupersededAt == nil && item.ClosedAt == nil && item.OwnerMember == member &&
+		item.BookID == v.BookID && item.SubjectKey == *v.SubjectKey && item.CompanyKey == *v.CompanyKey &&
+		(item.Status == "PENDING" || item.Status == "ACCEPTED")
 }
