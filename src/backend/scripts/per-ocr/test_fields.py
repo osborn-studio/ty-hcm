@@ -16,5 +16,15 @@ class Fields(unittest.TestCase):
             self.assertFalse(values("T", items))
 
 
+    def test_holder(self):
+        """清晰无读数不等于未印姓名，和明确的卡面说明、姓名分别处理。"""
+        self.assertEqual(values("H", [(0, 0, "本卡未印姓名")]), ["UNPRINTED"])
+        self.assertEqual(values("H", [(0, 0, "持卡人：合成人")]), ["合成人"])
+        for items in ([], [(0, 0, "虚构银行")], [(0, 0, "持卡人：？")],
+                      [(0, 0, "本卡未印姓名"), (0, 1, "持卡人合成人")],
+                      [(0, 0, "持卡人合成人"), (0, 1, "持卡人其他人")]):
+            self.assertEqual(values("H", items), ["CHECK_PRINT"])
+
+
 if __name__ == "__main__":
     unittest.main()

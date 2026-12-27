@@ -124,11 +124,26 @@ def names(items, label):
             yield min(candidates)[1]
 
 
+def holder(items):
+    """图像质量合格仍可能漏读。只有明确的卡面声明且无冲突时才提示未印名。"""
+    notices = [s for _, _, s in items if s in ("本卡未印姓名", "本卡未印持卡人姓名")]
+    labels = [s for _, _, s in items if s.startswith("持卡人")]
+    if len(notices) == 1 and not labels:
+        return "UNPRINTED"
+    if notices or len(labels) != 1:
+        return "CHECK_PRINT"
+    name = next(names(items, "持卡人"), "")
+    if name in ("未印姓名", "姓名", "未印", "无姓名") or not re.fullmatch(r"[一-鿿·]{2,40}", name):
+        return "CHECK_PRINT"
+    return name
+
+
 def values(field, items):
     """按受控字段取单项。日期范围取截止日，卡号另由 Go 端核校验位。"""
-    if field in ("N", "H"):
-        label = "姓名" if field == "N" else "持卡人"
-        return [s for s in names(items, label) if re.fullmatch(r"[一-鿿·]{2,40}", s)]
+    if field == "H":
+        return [holder(items)]
+    if field == "N":
+        return [s for s in names(items, "姓名") if re.fullmatch(r"[一-鿿·]{2,40}", s)]
     words = [s for _, _, s in items]
     if field == "D":
         return [re.sub(r"[./]", "-", m.group()) for s in words

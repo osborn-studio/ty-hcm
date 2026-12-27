@@ -20,6 +20,15 @@ type PhotoReview struct {
 
 // Instruction 给 HR 指明逐项核对位置，含其他证件实物复查。
 func (h PhotoHint) Instruction() string {
+	if h.Field == CardHolder {
+		const verify = "无需重拍，请联系本人核实并写明核实方式"
+		switch h.Result {
+		case Unprinted:
+			return h.Source + "（卡上没有姓名），" + verify
+		case NoReading, Obscured:
+			return "请人工核对" + h.Source + "，确认卡上是否印有姓名。未印姓名时" + verify
+		}
+	}
 	if h.Result == NoReading || h.Result == NoComparison {
 		return "请人工核对" + h.Source
 	}

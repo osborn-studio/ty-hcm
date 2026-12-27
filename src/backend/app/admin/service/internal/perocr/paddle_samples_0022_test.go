@@ -17,6 +17,7 @@ func TestPER0022PaddleSamples(t *testing.T) {
 			sample22(t, mode, "front", "ID_NUMBER")
 			sample22(t, mode, "back", "ID_EXPIRY")
 			sample22(t, mode, "bank", "CARD_NUMBER")
+			sample22(t, mode, "bank", "CARD_HOLDER")
 		})
 	}
 }
@@ -39,7 +40,7 @@ func sample22(t *testing.T, mode, side, field string) {
 // checkSample22 不打印实际内容，合成读数仅在测试内直接核对。
 func checkSample22(t *testing.T, mode, field string, got Result) {
 	if mode == "clean" || mode == "skew" {
-		expected := map[string]string{"ID_TYPE": "ID", "ID_NAME": "林样甲", "ID_NUMBER": "00000020991332000X", "ID_EXPIRY": "2099-12-31"}
+		expected := map[string]string{"CARD_HOLDER": "CHECK_PRINT", "ID_TYPE": "ID", "ID_NAME": "林样甲", "ID_NUMBER": "00000020991332000X", "ID_EXPIRY": "2099-12-31"}
 		if want, ok := expected[field]; ok {
 			if got.Obscured || got.Text != want {
 				t.Error("清晰样本与底稿不符", field)

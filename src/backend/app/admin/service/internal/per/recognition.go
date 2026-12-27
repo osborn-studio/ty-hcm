@@ -110,6 +110,9 @@ func (p PhotoTarget) Compare(o Observation) (PhotoHint, error) {
 		h.Result = NoComparison
 	case !p.Automatic() || o.Unavailable:
 		return h, nil
+	// 清晰卡面缺少可靠姓名候选时先交 HR 确认是否印名。
+	case p.Field == CardHolder && o == (Observation{}):
+		return h, nil
 	case p.Field == IDExpiry:
 		h.Result = o.expiry(p.Start)
 	default:
