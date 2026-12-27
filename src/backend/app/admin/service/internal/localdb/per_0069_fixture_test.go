@@ -14,9 +14,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/migrations"
 )
 
-// guard69 来自第 1 批已签认的 0011 目录，待 b01 公开同源指纹函数后复用。
-const guard69 = "2fffed19f5c2e677b992f912b0dd2adbcf30d1f9bd6eaead71c5268d2e48fd17"
-
 // install69 只认本机独立测试库，不连接运行中的应用及共用验收库。
 func install69(t *testing.T) *Database {
 	t.Helper()
@@ -27,13 +24,14 @@ func install69(t *testing.T) *Database {
 	d, ref := compat69(t), compat69(t)
 	p := perPermitFixture(t, d)
 	p.Before, p.Restored = perRead(t, d), perRead(t, ref)
-	p.Fence.Version, p.Created, p.Installed = "0011", p.Before.Fingerprint, guard69
+	// 许可和提交后的目录均以迁移登记的签认值为准。
+	p.Fence.Version, p.Created, p.Installed = "0011", p.Before.Fingerprint, migrations.PERGuardFingerprint()
 	// 走正式授权入口并核实提交结果，不直接拼装安装语句。
 	signPERPermit(t, p)
 	if err = d.Prepare(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if v := perRead(t, d); v.Stage != "0011" || v.Fingerprint != guard69 {
+	if v := perRead(t, d); v.Stage != "0011" || v.Fingerprint != migrations.PERGuardFingerprint() {
 		t.Fatal("保护未完整生效")
 	}
 	return d
