@@ -62,7 +62,7 @@ func (v *intake0035) save0037(t *testing.T, s identity.EntryScope, a formalAppli
 	ctx := v.ctx
 	v.store.Session = roles.Actor{TenantID: s.Tenant, UserID: s.User, MembershipID: s.Member, BookID: s.Book, Epoch: s.Epoch}
 	d := v.d
-	w := data.SelfWrite{Session: s, Target: data.FormTarget{Case: s.Case, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}}
+	w := data.SelfWrite{Session: s, Target: data.FormTarget{Case: s.Case, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}, Store: v.store}
 	m := data.EntryMaterials{Store: v.store, Write: w, Command: v.command(t, "PER_SELF_SAVE").ID}
 	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error { return m.Save(ctx, tx, a.details0037()) }).Err
 	ensure(t, err)
@@ -126,7 +126,7 @@ func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
 // declare0037 写入本次勾选的真人、修订和声明依据，不能拿他人声明充数。
 func (v *intake0035) declare0037(tx *ent.Tx, w data.SelfWrite, cmd int64) error {
 	ctx, d := v.ctx, v.d
-	w.At, w.Submit, w.Digest = time.Now().UTC(), true, d.BasisDigest
+	w.At, w.Submit, w.Digest, w.Command = time.Now().UTC(), true, d.BasisDigest, cmd
 	proof, err := tx.HcmPerEvidence.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCommandID(cmd).
 		SetMemberID(int64(w.Session.Member)).SetBindingID(w.Session.Binding).SetActorKey(d.SubjectKey).SetEventKey("ENTRY_TRUTH").SetEdition(d.Version).
 		SetBasis([]byte(`{"truth":true}`)).SetDigest(d.BasisDigest).Save(ctx)
