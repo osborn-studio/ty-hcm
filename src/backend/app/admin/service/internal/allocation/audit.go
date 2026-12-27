@@ -114,5 +114,5 @@ func (x *operation) event(cmd *ent.HcmCommand, raw []byte, next int64) *ent.HcmE
 // source 单项和整批均使用本次锁内核准的成员身份。
 func (x *operation) source(in *api.AllocationInput, command, row int64) grantbasis.Grant {
 	return grantbasis.Grant{Tenant: int64(x.actor.TenantID), Book: x.actor.BookID, Kind: grantbasis.Assignment,
-		Binding: x.target.BindingID, Command: command, Row: row, At: x.now}
+		Binding: x.target.BindingID, Command: command, Row: row, At: x.now, Person: x.target.PersonKey, From: in.From, Intent: grantbasis.Intent(in)}
 }

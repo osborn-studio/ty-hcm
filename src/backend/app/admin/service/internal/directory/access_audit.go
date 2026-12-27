@@ -79,7 +79,7 @@ func (x *directRequest) recordDirect(ctx context.Context) error {
 	// 撤回在更新原件时就已同步关闭来源。
 	if x.in.Action != "REVOKE" {
 		g := grantbasis.Grant{Tenant: cmd.TenantID, Book: a.BookID, Kind: grantbasis.Direct, Row: r.Id,
-			Binding: x.target.BindingID, Command: cmd.ID, At: x.Now}
+			Binding: x.target.BindingID, Command: cmd.ID, At: x.Now, Person: x.target.PersonKey, From: x.in.From, Intent: grantbasis.Intent(x.in)}
 		if err = grantbasis.Record(ctx, x.Tx, []grantbasis.Grant{g}); err != nil {
 			return err
 		}

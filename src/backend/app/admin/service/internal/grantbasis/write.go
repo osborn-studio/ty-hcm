@@ -26,6 +26,9 @@ type Grant struct {
 	Kind         string    // 原授权表类别
 	Row, Binding int64     // 原记录和获授权时的人员绑定
 	Command      int64     // 本次真实授予命令
+	Person       string    // 事务内原绑定的人员键
+	Intent       string    // 原请求摘要
+	From         string    // 当次生效时刻，空值表示即时
 	At           time.Time // 锁内登记时刻，预约另受原表有效期限制
 }
 
@@ -41,13 +44,75 @@ func Record(ctx context.Context, tx *ent.Tx, grants []Grant) error {
 	if len(grants) == 0 {
 		return nil
 	}
-	rows := make([]*ent.HcmPerGrantBasisCreate, 0, len(grants))
-	// 待核只记录受理号，不把经办人填写的理由作为核准证据。
-	for _, g := range grants {
-		if g.Binding <= 0 || g.Row <= 0 || g.Command <= 0 || g.At.IsZero() {
-			return ErrSource
-		}
-		rows = append(rows, g.basis(tx, "PENDING", fmt.Sprintf("command:%d", g.Command)))
+	list, err := approvals()
+	if err != nil {
+		return err
 	}
-	return tx.HcmPerGrantBasis.CreateBulk(rows...).Exec(ctx)
+	batch := registration{tx: tx, target: grants[0]}
+	// 每条分配有独立的意图，不把同批另一项的工作作为依据。
+	for _, g := range grants {
+		a := list[g.Intent]
+		if a.Tenant != g.Tenant || a.Book != g.Book || a.Person != g.Person || a.Kind != g.Kind {
+			a = Approval{}
+		}
+		if err = batch.add(g, a.Evidence); err != nil {
+			return err
+		}
+	}
+	return batch.save(ctx)
+}
+
+// Approved 接收平台已双核的事后补件或已批准的委托事实，不接受用户提交的说明。
+func Approved(ctx context.Context, tx *ent.Tx, g Grant, e Evidence) error {
+	batch := registration{tx: tx, target: g}
+	if err := batch.add(g, e); err != nil {
+		return err
+	}
+	return batch.save(ctx)
+}
+
+// registration 同一账套、同一受让对象的多项划分，工作按批读取。
+type registration struct {
+	tx     *ent.Tx                       // 外层平台授权事务
+	target Grant                         // 批次首件限定身份
+	bases  []*ent.HcmPerGrantBasisCreate // 独立、待核及工作依据
+	work   []workSource                  // 待核对的工作明细
+}
+
+// add 唯有批准件明确给出独立依据才跳过工作校验。
+func (b *registration) add(g Grant, e Evidence) error {
+	t := b.target
+	if g.Tenant != t.Tenant || g.Book != t.Book || g.Person != t.Person || g.Binding != t.Binding || !g.valid() {
+		return ErrSource
+	}
+	switch {
+	case e.Proof == "" && len(e.Jobs) == 0 && !e.Independent:
+		// 待核只记录受理号，不把经办人填写的理由作为核准证据。
+		b.bases = append(b.bases, g.basis(b.tx, "PENDING", fmt.Sprintf("command:%d", g.Command)))
+	case !e.valid():
+		return ErrSource
+	case e.Independent:
+		b.bases = append(b.bases, g.basis(b.tx, "INDEPENDENT", e.Proof))
+	default:
+		for _, job := range e.Jobs {
+			b.work = append(b.work, workSource{g, job, e.Proof})
+		}
+	}
+	return nil
+}
+
+// valid 未绑定首管由独立的管理登记处理。
+func (g Grant) valid() bool {
+	return g.Tenant > 0 && g.Book > 0 && g.Binding > 0 && g.Person != "" && g.Row > 0 && g.Command > 0 && !g.At.IsZero() &&
+		(g.Kind == Assignment || g.Kind == Direct || g.Kind == Delegation)
+}
+
+// save 先写核实的工作链接，再把依据与链接主键逐一固定。
+func (b *registration) save(ctx context.Context) error {
+	if len(b.work) > 0 {
+		if err := b.writeWork(ctx); err != nil {
+			return err
+		}
+	}
+	return b.tx.HcmPerGrantBasis.CreateBulk(b.bases...).Exec(ctx)
 }
