@@ -5763,6 +5763,24 @@ components:
                 toReceipt:
                     type: string
             description: 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
+        RecordPairArchive:
+            type: object
+            properties:
+                name:
+                    type: string
+                jobs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RecordPairJob'
+                activeBindings:
+                    type: array
+                    items:
+                        type: string
+                endingBindings:
+                    type: array
+                    items:
+                        type: string
+            description: 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
         RecordPairCompany:
             type: object
             properties:
@@ -5794,6 +5812,10 @@ components:
                     type: string
                 basis:
                     type: string
+                fromArchive:
+                    $ref: '#/components/schemas/RecordPairArchive'
+                toArchive:
+                    $ref: '#/components/schemas/RecordPairArchive'
             description: 只列当次核对所需引用，不包含可还原的证件或账号。
         RecordPairItem:
             type: object
@@ -5805,6 +5827,24 @@ components:
                 recipient:
                     type: string
             description: 拆回时每项只能归回已批准的原档。
+        RecordPairJob:
+            type: object
+            properties:
+                staffNumber:
+                    type: string
+                company:
+                    type: string
+                validFrom:
+                    type: string
+                validUntil:
+                    type: string
+                stores:
+                    type: array
+                    items:
+                        type: string
+                active:
+                    type: boolean
+            description: 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
         RecordPairRequest:
             type: object
             properties:

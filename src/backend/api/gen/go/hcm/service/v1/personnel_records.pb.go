@@ -178,6 +178,8 @@ type RecordPairInventory struct {
 	FromUse       string                 `protobuf:"bytes,6,opt,name=from_use,json=fromUse,proto3" json:"from_use,omitempty"`
 	ToUse         string                 `protobuf:"bytes,7,opt,name=to_use,json=toUse,proto3" json:"to_use,omitempty"`
 	Basis         string                 `protobuf:"bytes,8,opt,name=basis,proto3" json:"basis,omitempty"`
+	FromArchive   *RecordPairArchive     `protobuf:"bytes,9,opt,name=from_archive,json=fromArchive,proto3" json:"from_archive,omitempty"`
+	ToArchive     *RecordPairArchive     `protobuf:"bytes,10,opt,name=to_archive,json=toArchive,proto3" json:"to_archive,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -268,6 +270,174 @@ func (x *RecordPairInventory) GetBasis() string {
 	return ""
 }
 
+func (x *RecordPairInventory) GetFromArchive() *RecordPairArchive {
+	if x != nil {
+		return x.FromArchive
+	}
+	return nil
+}
+
+func (x *RecordPairInventory) GetToArchive() *RecordPairArchive {
+	if x != nil {
+		return x.ToArchive
+	}
+	return nil
+}
+
+// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+type RecordPairArchive struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Jobs           []*RecordPairJob       `protobuf:"bytes,2,rep,name=jobs,proto3" json:"jobs,omitempty"`
+	ActiveBindings []string               `protobuf:"bytes,3,rep,name=active_bindings,json=activeBindings,proto3" json:"active_bindings,omitempty"`
+	EndingBindings []string               `protobuf:"bytes,4,rep,name=ending_bindings,json=endingBindings,proto3" json:"ending_bindings,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RecordPairArchive) Reset() {
+	*x = RecordPairArchive{}
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordPairArchive) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordPairArchive) ProtoMessage() {}
+
+func (x *RecordPairArchive) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordPairArchive.ProtoReflect.Descriptor instead.
+func (*RecordPairArchive) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RecordPairArchive) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RecordPairArchive) GetJobs() []*RecordPairJob {
+	if x != nil {
+		return x.Jobs
+	}
+	return nil
+}
+
+func (x *RecordPairArchive) GetActiveBindings() []string {
+	if x != nil {
+		return x.ActiveBindings
+	}
+	return nil
+}
+
+func (x *RecordPairArchive) GetEndingBindings() []string {
+	if x != nil {
+		return x.EndingBindings
+	}
+	return nil
+}
+
+// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+type RecordPairJob struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StaffNumber   string                 `protobuf:"bytes,1,opt,name=staff_number,json=staffNumber,proto3" json:"staff_number,omitempty"`
+	Company       string                 `protobuf:"bytes,2,opt,name=company,proto3" json:"company,omitempty"`
+	ValidFrom     string                 `protobuf:"bytes,3,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`
+	ValidUntil    string                 `protobuf:"bytes,4,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
+	Stores        []string               `protobuf:"bytes,5,rep,name=stores,proto3" json:"stores,omitempty"`
+	Active        bool                   `protobuf:"varint,6,opt,name=active,proto3" json:"active,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordPairJob) Reset() {
+	*x = RecordPairJob{}
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordPairJob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordPairJob) ProtoMessage() {}
+
+func (x *RecordPairJob) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordPairJob.ProtoReflect.Descriptor instead.
+func (*RecordPairJob) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *RecordPairJob) GetStaffNumber() string {
+	if x != nil {
+		return x.StaffNumber
+	}
+	return ""
+}
+
+func (x *RecordPairJob) GetCompany() string {
+	if x != nil {
+		return x.Company
+	}
+	return ""
+}
+
+func (x *RecordPairJob) GetValidFrom() string {
+	if x != nil {
+		return x.ValidFrom
+	}
+	return ""
+}
+
+func (x *RecordPairJob) GetValidUntil() string {
+	if x != nil {
+		return x.ValidUntil
+	}
+	return ""
+}
+
+func (x *RecordPairJob) GetStores() []string {
+	if x != nil {
+		return x.Stores
+	}
+	return nil
+}
+
+func (x *RecordPairJob) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
 // 拆回时每项只能归回已批准的原档。
 type RecordPairItem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -280,7 +450,7 @@ type RecordPairItem struct {
 
 func (x *RecordPairItem) Reset() {
 	*x = RecordPairItem{}
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -292,7 +462,7 @@ func (x *RecordPairItem) String() string {
 func (*RecordPairItem) ProtoMessage() {}
 
 func (x *RecordPairItem) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -305,7 +475,7 @@ func (x *RecordPairItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordPairItem.ProtoReflect.Descriptor instead.
 func (*RecordPairItem) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{3}
+	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RecordPairItem) GetCategory() string {
@@ -340,7 +510,7 @@ type RecordPairCompany struct {
 
 func (x *RecordPairCompany) Reset() {
 	*x = RecordPairCompany{}
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -352,7 +522,7 @@ func (x *RecordPairCompany) String() string {
 func (*RecordPairCompany) ProtoMessage() {}
 
 func (x *RecordPairCompany) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -365,7 +535,7 @@ func (x *RecordPairCompany) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordPairCompany.ProtoReflect.Descriptor instead.
 func (*RecordPairCompany) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RecordPairCompany) GetCompany() string {
@@ -398,7 +568,7 @@ type RecordSideProof struct {
 
 func (x *RecordSideProof) Reset() {
 	*x = RecordSideProof{}
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -410,7 +580,7 @@ func (x *RecordSideProof) String() string {
 func (*RecordSideProof) ProtoMessage() {}
 
 func (x *RecordSideProof) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -423,7 +593,7 @@ func (x *RecordSideProof) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordSideProof.ProtoReflect.Descriptor instead.
 func (*RecordSideProof) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RecordSideProof) GetVerified() bool {
@@ -488,7 +658,7 @@ type RecordIdentityView struct {
 
 func (x *RecordIdentityView) Reset() {
 	*x = RecordIdentityView{}
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +670,7 @@ func (x *RecordIdentityView) String() string {
 func (*RecordIdentityView) ProtoMessage() {}
 
 func (x *RecordIdentityView) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -513,7 +683,7 @@ func (x *RecordIdentityView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordIdentityView.ProtoReflect.Descriptor instead.
 func (*RecordIdentityView) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RecordIdentityView) GetFromIdentity() string {
@@ -564,7 +734,7 @@ type RecordPairReview struct {
 
 func (x *RecordPairReview) Reset() {
 	*x = RecordPairReview{}
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -576,7 +746,7 @@ func (x *RecordPairReview) String() string {
 func (*RecordPairReview) ProtoMessage() {}
 
 func (x *RecordPairReview) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_records_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -589,7 +759,7 @@ func (x *RecordPairReview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordPairReview.ProtoReflect.Descriptor instead.
 func (*RecordPairReview) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_personnel_records_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RecordPairReview) GetAction() *PersonnelApprovalAction {
@@ -680,7 +850,7 @@ const file_hcm_service_v1_personnel_records_proto_rawDesc = "" +
 	"\x10RecordPairTarget\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
-	"revisionId\"\xa6\x02\n" +
+	"revisionId\"\xae\x03\n" +
 	"\x13RecordPairInventory\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1f\n" +
 	"\vfrom_number\x18\x02 \x01(\tR\n" +
@@ -690,7 +860,25 @@ const file_hcm_service_v1_personnel_records_proto_rawDesc = "" +
 	"\tcompanies\x18\x05 \x03(\v2!.hcm.service.v1.RecordPairCompanyR\tcompanies\x12\x19\n" +
 	"\bfrom_use\x18\x06 \x01(\tR\afromUse\x12\x15\n" +
 	"\x06to_use\x18\a \x01(\tR\x05toUse\x12\x14\n" +
-	"\x05basis\x18\b \x01(\tR\x05basis\"h\n" +
+	"\x05basis\x18\b \x01(\tR\x05basis\x12D\n" +
+	"\ffrom_archive\x18\t \x01(\v2!.hcm.service.v1.RecordPairArchiveR\vfromArchive\x12@\n" +
+	"\n" +
+	"to_archive\x18\n" +
+	" \x01(\v2!.hcm.service.v1.RecordPairArchiveR\ttoArchive\"\xac\x01\n" +
+	"\x11RecordPairArchive\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x121\n" +
+	"\x04jobs\x18\x02 \x03(\v2\x1d.hcm.service.v1.RecordPairJobR\x04jobs\x12'\n" +
+	"\x0factive_bindings\x18\x03 \x03(\tR\x0eactiveBindings\x12'\n" +
+	"\x0fending_bindings\x18\x04 \x03(\tR\x0eendingBindings\"\xbc\x01\n" +
+	"\rRecordPairJob\x12!\n" +
+	"\fstaff_number\x18\x01 \x01(\tR\vstaffNumber\x12\x18\n" +
+	"\acompany\x18\x02 \x01(\tR\acompany\x12\x1d\n" +
+	"\n" +
+	"valid_from\x18\x03 \x01(\tR\tvalidFrom\x12\x1f\n" +
+	"\vvalid_until\x18\x04 \x01(\tR\n" +
+	"validUntil\x12\x16\n" +
+	"\x06stores\x18\x05 \x03(\tR\x06stores\x12\x16\n" +
+	"\x06active\x18\x06 \x01(\bR\x06active\"h\n" +
 	"\x0eRecordPairItem\x12\x1a\n" +
 	"\bcategory\x18\x01 \x01(\tR\bcategory\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x1c\n" +
@@ -745,39 +933,44 @@ func file_hcm_service_v1_personnel_records_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_records_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_records_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_hcm_service_v1_personnel_records_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_hcm_service_v1_personnel_records_proto_goTypes = []any{
 	(*RecordPairRequest)(nil),        // 0: hcm.service.v1.RecordPairRequest
 	(*RecordPairTarget)(nil),         // 1: hcm.service.v1.RecordPairTarget
 	(*RecordPairInventory)(nil),      // 2: hcm.service.v1.RecordPairInventory
-	(*RecordPairItem)(nil),           // 3: hcm.service.v1.RecordPairItem
-	(*RecordPairCompany)(nil),        // 4: hcm.service.v1.RecordPairCompany
-	(*RecordSideProof)(nil),          // 5: hcm.service.v1.RecordSideProof
-	(*RecordIdentityView)(nil),       // 6: hcm.service.v1.RecordIdentityView
-	(*RecordPairReview)(nil),         // 7: hcm.service.v1.RecordPairReview
-	(*PersonnelApprovalAction)(nil),  // 8: hcm.service.v1.PersonnelApprovalAction
-	(*PersonnelApprovalReceipt)(nil), // 9: hcm.service.v1.PersonnelApprovalReceipt
+	(*RecordPairArchive)(nil),        // 3: hcm.service.v1.RecordPairArchive
+	(*RecordPairJob)(nil),            // 4: hcm.service.v1.RecordPairJob
+	(*RecordPairItem)(nil),           // 5: hcm.service.v1.RecordPairItem
+	(*RecordPairCompany)(nil),        // 6: hcm.service.v1.RecordPairCompany
+	(*RecordSideProof)(nil),          // 7: hcm.service.v1.RecordSideProof
+	(*RecordIdentityView)(nil),       // 8: hcm.service.v1.RecordIdentityView
+	(*RecordPairReview)(nil),         // 9: hcm.service.v1.RecordPairReview
+	(*PersonnelApprovalAction)(nil),  // 10: hcm.service.v1.PersonnelApprovalAction
+	(*PersonnelApprovalReceipt)(nil), // 11: hcm.service.v1.PersonnelApprovalReceipt
 }
 var file_hcm_service_v1_personnel_records_proto_depIdxs = []int32{
-	3,  // 0: hcm.service.v1.RecordPairInventory.items:type_name -> hcm.service.v1.RecordPairItem
-	4,  // 1: hcm.service.v1.RecordPairInventory.companies:type_name -> hcm.service.v1.RecordPairCompany
-	8,  // 2: hcm.service.v1.RecordPairReview.action:type_name -> hcm.service.v1.PersonnelApprovalAction
-	5,  // 3: hcm.service.v1.RecordPairReview.from:type_name -> hcm.service.v1.RecordSideProof
-	5,  // 4: hcm.service.v1.RecordPairReview.to:type_name -> hcm.service.v1.RecordSideProof
-	3,  // 5: hcm.service.v1.RecordPairReview.items:type_name -> hcm.service.v1.RecordPairItem
-	0,  // 6: hcm.service.v1.PersonnelRecords.OpenPersonnelRecordPair:input_type -> hcm.service.v1.RecordPairRequest
-	1,  // 7: hcm.service.v1.PersonnelRecords.InspectPersonnelRecordPair:input_type -> hcm.service.v1.RecordPairTarget
-	1,  // 8: hcm.service.v1.PersonnelRecords.ReadPersonnelRecordIdentity:input_type -> hcm.service.v1.RecordPairTarget
-	7,  // 9: hcm.service.v1.PersonnelRecords.ReviewPersonnelRecordPair:input_type -> hcm.service.v1.RecordPairReview
-	9,  // 10: hcm.service.v1.PersonnelRecords.OpenPersonnelRecordPair:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	2,  // 11: hcm.service.v1.PersonnelRecords.InspectPersonnelRecordPair:output_type -> hcm.service.v1.RecordPairInventory
-	6,  // 12: hcm.service.v1.PersonnelRecords.ReadPersonnelRecordIdentity:output_type -> hcm.service.v1.RecordIdentityView
-	9,  // 13: hcm.service.v1.PersonnelRecords.ReviewPersonnelRecordPair:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	5,  // 0: hcm.service.v1.RecordPairInventory.items:type_name -> hcm.service.v1.RecordPairItem
+	6,  // 1: hcm.service.v1.RecordPairInventory.companies:type_name -> hcm.service.v1.RecordPairCompany
+	3,  // 2: hcm.service.v1.RecordPairInventory.from_archive:type_name -> hcm.service.v1.RecordPairArchive
+	3,  // 3: hcm.service.v1.RecordPairInventory.to_archive:type_name -> hcm.service.v1.RecordPairArchive
+	4,  // 4: hcm.service.v1.RecordPairArchive.jobs:type_name -> hcm.service.v1.RecordPairJob
+	10, // 5: hcm.service.v1.RecordPairReview.action:type_name -> hcm.service.v1.PersonnelApprovalAction
+	7,  // 6: hcm.service.v1.RecordPairReview.from:type_name -> hcm.service.v1.RecordSideProof
+	7,  // 7: hcm.service.v1.RecordPairReview.to:type_name -> hcm.service.v1.RecordSideProof
+	5,  // 8: hcm.service.v1.RecordPairReview.items:type_name -> hcm.service.v1.RecordPairItem
+	0,  // 9: hcm.service.v1.PersonnelRecords.OpenPersonnelRecordPair:input_type -> hcm.service.v1.RecordPairRequest
+	1,  // 10: hcm.service.v1.PersonnelRecords.InspectPersonnelRecordPair:input_type -> hcm.service.v1.RecordPairTarget
+	1,  // 11: hcm.service.v1.PersonnelRecords.ReadPersonnelRecordIdentity:input_type -> hcm.service.v1.RecordPairTarget
+	9,  // 12: hcm.service.v1.PersonnelRecords.ReviewPersonnelRecordPair:input_type -> hcm.service.v1.RecordPairReview
+	11, // 13: hcm.service.v1.PersonnelRecords.OpenPersonnelRecordPair:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	2,  // 14: hcm.service.v1.PersonnelRecords.InspectPersonnelRecordPair:output_type -> hcm.service.v1.RecordPairInventory
+	8,  // 15: hcm.service.v1.PersonnelRecords.ReadPersonnelRecordIdentity:output_type -> hcm.service.v1.RecordIdentityView
+	11, // 16: hcm.service.v1.PersonnelRecords.ReviewPersonnelRecordPair:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_records_proto_init() }
@@ -792,7 +985,7 @@ func file_hcm_service_v1_personnel_records_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_records_proto_rawDesc), len(file_hcm_service_v1_personnel_records_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

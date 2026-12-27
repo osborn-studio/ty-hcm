@@ -39,6 +39,26 @@ message RecordPairInventory {
   string from_use = 6;
   string to_use = 7;
   string basis = 8;
+  RecordPairArchive from_archive = 9;
+  RecordPairArchive to_archive = 10;
+}
+
+// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+message RecordPairArchive {
+  string name = 1;
+  repeated RecordPairJob jobs = 2;
+  repeated string active_bindings = 3;
+  repeated string ending_bindings = 4;
+}
+
+// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+message RecordPairJob {
+  string staff_number = 1;
+  string company = 2;
+  string valid_from = 3;
+  string valid_until = 4;
+  repeated string stores = 5;
+  bool active = 6;
 }
 
 // 拆回时每项只能归回已批准的原档。

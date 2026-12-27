@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	v "go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
 )
 
@@ -50,7 +51,8 @@ func TestPER0029FormalExpiredCarry(t *testing.T) {
 	require.Equal(t, "APPLIED", pairApply29(t, x, split)["execution"])
 	require.Zero(t, db.HcmPerProfile.Query().Where(p.PersonIDIn(a.ID, b.ID), p.FieldCode("CARD"), p.ActiveUntilIsNil()).CountX(x.ctx))
 	require.Zero(t, db.HcmPerRetention.Query().Where(r.SecretID(*orig.SecretID), r.State("OPEN")).CountX(x.ctx))
-	require.Nil(t, db.HcmPerSecret.GetX(x.ctx, *orig.SecretID).Cipher)
+	// Ent 的可空字节列可能被扫描为指向空切片的指针，直接查库核实两种载体均已清空。
+	require.True(t, db.HcmPerSecret.Query().Where(s.ID(*orig.SecretID), s.EraseState("PURGED"), s.PurgedAtNotNil(), s.CipherIsNil(), s.ObjectKeyIsNil()).ExistX(x.ctx))
 }
 
 // transferAudit29 两种归属不同，复用本次核看人的真实绑定，只检验数据库的逐件查阅归属。
@@ -99,7 +101,7 @@ func TestPER0029FormalKeeperCard(t *testing.T) {
 	before := activePair29(x, b.ID, "CARD")
 	usage := pairCardUse29(x, before)
 	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成保留整卡", "requestId": rand.Text()}
-	require.Equal(t, "APPLIED", pairApply29(t, x, q)["execution"])
+	require.Equal(t, "APPLIED", pairChoice29("FROM").apply(t, x, q)["execution"])
 	// 保留方的密文和引用都不改变。
 	current := activePair29(x, b.ID, "CARD")
 	require.Equal(t, before.ID, current.ID)

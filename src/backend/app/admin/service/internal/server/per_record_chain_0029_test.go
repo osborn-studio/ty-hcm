@@ -40,9 +40,19 @@ func TestPER0029FormalMerge(t *testing.T) {
 // pairApply29 先核原单，再独立终审，派发回查不能重复生效。
 func pairApply29(t *testing.T, x *formal0037, q object) object {
 	t.Helper()
+	return pairChoice29("TO").apply(t, x, q)
+}
+
+// pairChoice29 选用的原证件必须与经办、终审两次核对一致。
+type pairChoice29 string
+
+// apply 首次受理重发原请求不得另立一单。
+func (choice pairChoice29) apply(t *testing.T, x *formal0037, q object) object {
+	t.Helper()
 	draft := x.reader.call(t, pairPath29+"open", q, 200)
-	sent := pairReview29(t, x.reader, draft, "SUBMIT")
-	ap := pairReview29(t, x.checker, sent, "APPROVE")
+	require.Equal(t, draft["revisionId"], x.reader.call(t, pairPath29+"open", q, 200)["revisionId"])
+	sent := choice.review(t, x.reader, draft, "SUBMIT")
+	ap := choice.review(t, x.checker, sent, "APPROVE")
 	action := entryAction(ap, "DISPATCH")
 	x.reader.call(t, approvalPath+"preview", action, 403)
 	out := approvalConfirm(t, x.checker, action)
@@ -54,24 +64,46 @@ func pairApply29(t *testing.T, x *formal0037, q object) object {
 // pairReview29 每位实际人读取各自的逐条清单、核看双方原号码，再明确确认。
 func pairReview29(t *testing.T, f *fixture, r object, action string) object {
 	t.Helper()
+	return pairChoice29("TO").review(t, f, r, action)
+}
+
+// review 两人按本次已核准的原号、全部工作和实际归属各自办理。
+func (choice pairChoice29) review(t *testing.T, f *fixture, r object, action string) object {
+	t.Helper()
 	target := object{"caseId": r["caseId"], "revisionId": r["revisionId"]}
 	z := f.call(t, pairPath29+"inspect", target, 200)
 	require.Equal(t, "AVAILABLE", z["fromUse"])
 	require.Equal(t, "AVAILABLE", z["toUse"])
 	require.NotEmpty(t, z["items"])
 	require.Len(t, z["companies"], 2)
+	checkArchives29(t, z)
 	q := approvalAction(r, action)
 	proof := object{"verified": true, "correct": true}
 	body := object{"action": q, "items": z["items"], "basis": z["basis"], "from": proof, "to": proof}
 	if z["kind"] == "MERGE" {
-		body["selected"] = "TO"
+		body["selected"] = string(choice)
 	}
 	// 未读或用一份回执代两份都不成立。
 	f.call(t, pairPath29+"review", body, 403)
 	pairView29(t, f, target, body)
+	return pairConfirm29(t, f, q, body)
+}
+
+// pairConfirm29 省略清单、借通用提交入口均拒绝。确认重试只取第一次受理结果。
+func pairConfirm29(t *testing.T, f *fixture, q, body object) object {
+	t.Helper()
+	f.call(t, approvalPath+"preview", q, 400)
+	all := body["items"]
+	delete(body, "items")
+	f.call(t, pairPath29+"review", body, 409)
+	body["items"] = all
 	pv := f.call(t, pairPath29+"review", body, 200)
 	q["requestId"], q["proof"] = rand.Text(), pv["proof"]
-	return f.call(t, pairPath29+"review", body, 200)
+	result := f.call(t, pairPath29+"review", body, 200)
+	retry := f.call(t, pairPath29+"review", body, 200)
+	require.Equal(t, result["revisionId"], retry["revisionId"])
+	require.Equal(t, result["version"], retry["version"])
+	return result
 }
 
 // pairView29 原证件号只判是否取得，失败消息不记录内容。
@@ -132,4 +164,25 @@ func TestPER0029FormalSplit(t *testing.T) {
 	require.Nil(t, p.CanonicalID)
 	require.Equal(t, "ACTIVE", p.State)
 	pairNumbers29(t, x, a.ID, b.ID)
+}
+
+// checkArchives29 只有档案号和去向不足以核实双方，还须逐份展示已核的公司、任职、工号与账号影响。
+func checkArchives29(t *testing.T, z object) {
+	t.Helper()
+	for _, side := range []string{"from", "to"} {
+		archive, ok := z[side+"Archive"].(map[string]any)
+		require.True(t, ok, "缺少逐份核实清单")
+		require.NotEmpty(t, archive["name"])
+		jobs, ok := archive["jobs"].([]any)
+		require.True(t, ok)
+		require.Len(t, jobs, 1)
+		// 已发工作主号不受合并后返聘工号选择的影响。
+		job, ok := jobs[0].(map[string]any)
+		require.True(t, ok)
+		require.NotEmpty(t, job["staffNumber"])
+		require.NotEmpty(t, job["company"])
+		require.NotEmpty(t, job["validFrom"])
+		require.NotEmpty(t, job["stores"])
+		require.NotContains(t, archive, "identity")
+	}
 }

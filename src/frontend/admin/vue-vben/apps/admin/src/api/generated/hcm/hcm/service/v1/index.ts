@@ -2060,10 +2060,12 @@ export type RecordPairTarget = {
 export type RecordPairInventory = {
   basis: string | undefined;
   companies: RecordPairCompany[] | undefined;
+  fromArchive: RecordPairArchive | undefined;
   fromNumber: string | undefined;
   fromUse: string | undefined;
   items: RecordPairItem[] | undefined;
   kind: string | undefined;
+  toArchive: RecordPairArchive | undefined;
   toNumber: string | undefined;
   toUse: string | undefined;
 };
@@ -2079,6 +2081,24 @@ export type RecordPairItem = {
 export type RecordPairCompany = {
   company: string | undefined;
   staffNumber: string | undefined;
+};
+
+// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+export type RecordPairArchive = {
+  activeBindings: string[] | undefined;
+  endingBindings: string[] | undefined;
+  jobs: RecordPairJob[] | undefined;
+  name: string | undefined;
+};
+
+// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+export type RecordPairJob = {
+  active: boolean | undefined;
+  company: string | undefined;
+  staffNumber: string | undefined;
+  stores: string[] | undefined;
+  validFrom: string | undefined;
+  validUntil: string | undefined;
 };
 
 // 核对结论只记类别，不能以文字说明代替核对标记或原件核看。

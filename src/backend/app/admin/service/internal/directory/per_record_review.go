@@ -26,8 +26,8 @@ func (w Workflow) InspectRecordPair(ctx context.Context, in *api.RecordPairTarge
 		if err = t.checkInspection(in.RevisionId); err != nil {
 			return err
 		}
-		out = t.pair.inventory()
-		return nil
+		out, err = t.pair.inspectPair()
+		return err
 	})
 	return out, err
 }
@@ -92,6 +92,7 @@ func (z *recordCheck) inventory() *api.RecordPairInventory {
 			out.Companies = append(out.Companies, &api.RecordPairCompany{Company: o.CompanyKey, StaffNumber: o.StaffNo})
 		}
 	}
+	z.archives(out)
 	out.Basis = orgDigest(z.row.ID, z.row.Version, z.body.Digest, out, k.Traces)
 	return out
 }

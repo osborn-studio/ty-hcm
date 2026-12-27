@@ -4012,10 +4012,12 @@ export type hcmservicev1_RecordPairTarget = {
 export type hcmservicev1_RecordPairInventory = {
   basis: string | undefined;
   companies: hcmservicev1_RecordPairCompany[] | undefined;
+  fromArchive: hcmservicev1_RecordPairArchive | undefined;
   fromNumber: string | undefined;
   fromUse: string | undefined;
   items: hcmservicev1_RecordPairItem[] | undefined;
   kind: string | undefined;
+  toArchive: hcmservicev1_RecordPairArchive | undefined;
   toNumber: string | undefined;
   toUse: string | undefined;
 };
@@ -4031,6 +4033,24 @@ export type hcmservicev1_RecordPairItem = {
 export type hcmservicev1_RecordPairCompany = {
   company: string | undefined;
   staffNumber: string | undefined;
+};
+
+// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+export type hcmservicev1_RecordPairArchive = {
+  activeBindings: string[] | undefined;
+  endingBindings: string[] | undefined;
+  jobs: hcmservicev1_RecordPairJob[] | undefined;
+  name: string | undefined;
+};
+
+// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+export type hcmservicev1_RecordPairJob = {
+  active: boolean | undefined;
+  company: string | undefined;
+  staffNumber: string | undefined;
+  stores: string[] | undefined;
+  validFrom: string | undefined;
+  validUntil: string | undefined;
 };
 
 // 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
