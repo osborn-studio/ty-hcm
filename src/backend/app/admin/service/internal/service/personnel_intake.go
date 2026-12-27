@@ -42,6 +42,8 @@ func intakeStep(ctx context.Context, j directory.IntakeJob, in *api.IntakeReques
 		return &api.IntakeReply{State: t.State}, e
 	case "part":
 		return intakePart(ctx, j, in)
+	case "confirm":
+		return confirmIntake(ctx, j, in)
 	case "preview":
 		return intakePreview(ctx, j)
 	}
