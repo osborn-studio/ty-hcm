@@ -98,12 +98,10 @@ func (x *transferChange) dependencies() error {
 // occupied 查实原占用，防止预占或其他段替代。
 func (x *transferChange) occupied() error {
 	q, s := x.q, x.segment
-	var err error
-	x.original, err = x.Tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(q.Tenant), hcmperseat.SegmentID(s.ID), hcmperseat.State("USED"),
-		hcmperseat.SupersededByIsNil()).Order(ent.Asc(hcmperseat.FieldValidFrom, hcmperseat.FieldID)).ForUpdate().All(x.ctx)
-	if err != nil {
-		return termLookupError(err)
+	if err := x.readOriginalSeats(); err != nil {
+		return err
 	}
+	var err error
 	// 逐片核占用键，末片止日须与原主职止日精确相符，不能按末日过滤掉中间片。
 	// 正式离职在确认时逐片释放，允许最后完整分片位于截止之后。
 	singleEnd := x.proof.Axis != "EXIT" || x.owners == nil
@@ -117,6 +115,22 @@ func (x *transferChange) occupied() error {
 		return err
 	}
 	return x.basisReady()
+}
+
+// readOriginalSeats 恢复后同一主岗由历史已释放与恢复后的实占共同覆盖，只查未被取代的分片。
+func (x *transferChange) readOriginalSeats() error {
+	q, s := x.q, x.segment
+	states := []string{"USED"}
+	if x.proof.Axis == "EXIT" && x.body.ExitItemsFrom != 0 {
+		states = append(states, "RELEASED")
+	}
+	var err error
+	x.original, err = x.Tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(q.Tenant), hcmperseat.SegmentID(s.ID), hcmperseat.StateIn(states...),
+		hcmperseat.SupersededByIsNil()).Order(ent.Asc(hcmperseat.FieldValidFrom, hcmperseat.FieldID)).ForUpdate().All(x.ctx)
+	if err != nil {
+		return termLookupError(err)
+	}
+	return nil
 }
 
 // basisReady 拒绝已配置后段的职责，不隐式删除已排好的任职依据。

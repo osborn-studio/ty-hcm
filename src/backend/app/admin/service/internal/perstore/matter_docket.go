@@ -129,6 +129,10 @@ func (v matterPayload) linkMatter(d *ent.HcmPerDocket, m *per.Matter) bool {
 
 // matterStage 已报到仍属已批准，待核、暂等继续排他。
 func matterStage(d *ent.HcmPerDocket) string {
+	// 更正恢复后另立的新批准离职以 READY 等待执行，在冲突矩阵中仍属有效批准。
+	if d.Kind == "EXIT" && d.Stage == "READY" {
+		return "APPROVED"
+	}
 	switch d.Stage {
 	case "FILL", "SUPPLEMENT", "VERIFY", "SUBMIT", "DRAFT":
 		if d.Kind == "ENTRY" {

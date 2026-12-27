@@ -2,8 +2,10 @@
 package directory
 
 import (
+	"encoding/json"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
 	"time"
@@ -45,13 +47,24 @@ func (t *approvalTicket) readTermOrigin(q perstore.Lookup) (perstore.TermProof, 
 	if link == nil {
 		return q.TermOrigin(t.ctx, t.Tx.Client(), t.body.Term.Axis)
 	}
-	source := q
-	var err error
-	source.Day, err = time.Parse(time.DateOnly, link.SourceDay)
+	return t.replacementOrigin(q, link)
+}
+
+// replacementOrigin 改期核准依据与恢复的原交接分别查证。
+func (t *approvalTicket) replacementOrigin(q perstore.Lookup, link *replacementLink) (perstore.TermProof, *ent.HcmPerPolicy, error) {
+	day, err := time.Parse(time.DateOnly, link.SourceDay)
 	if err != nil || t.body.Term.Axis != "EXIT" || link.LastDay != q.Day.AddDate(0, 0, -1).Format(time.DateOnly) {
 		return perstore.TermProof{}, nil, ErrConflict
 	}
-	// 保留政策编号、原批准版本及内容核对，后续锁期和工作验证使用实际日期。
+	source := q
+	source.Day = day
+	// 更正恢复单的受理键并非首次核准来源键，须追溯原交接修订。
+	if t.body.ExitItemsFrom != 0 {
+		source, err = t.firstExitSource(q)
+		if err != nil {
+			return perstore.TermProof{}, nil, err
+		}
+	}
 	p, row, err := source.TermOrigin(t.ctx, t.Tx.Client(), "EXIT")
 	if err == nil {
 		p.Day, p.Last = q.Day.Format(time.DateOnly), link.LastDay
@@ -67,4 +80,27 @@ func (v *replacementCheck) replacementReceipt(out *api.PersonnelApprovalReceipt)
 		out.Data.ArrivalDate = &out.EffectiveOn
 	}
 	return out
+}
+
+// firstExitSource 首次确认可能已改期或替代，只取原始批准来源，当前日期仍由安排决定。
+func (t *approvalTicket) firstExitSource(q perstore.Lookup) (perstore.Lookup, error) {
+	row, err := t.Tx.HcmRevision.Query().Where(r.TenantID(q.Tenant), r.BookID(q.Book), r.FormKey("exit"), r.ApprovalState("APPROVED"), r.ID(t.body.ExitItemsFrom)).Only(t.ctx)
+	if err != nil {
+		return q, err
+	}
+	first := &approvalTicket{ticket: t.ticket}
+	if json.Unmarshal(row.Payload, &first.body) != nil || first.body.Term == nil || first.body.Data == nil || first.body.Store != q.Store {
+		return q, ErrConflict
+	}
+	// 更正只改日期，不能替换员工、工作或核准清单。
+	p := *first.body.Term
+	p.Day, p.Last = t.body.Term.Day, t.body.Term.Last
+	if orgDigest(p) != orgDigest(*t.body.Term) {
+		return q, ErrConflict
+	}
+	source, err := first.termLookup()
+	if link := first.body.Replacement; err == nil && link != nil {
+		source.Day, err = time.Parse(time.DateOnly, link.SourceDay)
+	}
+	return source, err
 }
