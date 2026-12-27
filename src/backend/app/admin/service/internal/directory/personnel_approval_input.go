@@ -28,7 +28,7 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 		return err
 	}
 	p := t.body
-	if p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
+	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
 		return ErrInvalid
 	}
 	day, err := time.Parse(time.DateOnly, p.Data.GetArrivalDate())
@@ -68,6 +68,9 @@ func (t *approvalTicket) approvalDigest(version int64) (string, error) {
 	p := t.body
 	if p.Term != nil {
 		return t.termDigest(version)
+	}
+	if p.Issued != nil {
+		return t.issuedDigest(version)
 	}
 	return t.entryDigest(version)
 }
@@ -114,6 +117,12 @@ func (t *approvalTicket) approvalEvidence(q perstore.Lookup) error {
 func (t *approvalTicket) approvalUnit(q perstore.Lookup) error {
 	var err error
 	p, company := t.body, t.record.CompanyKey
+	if p.Issued != nil {
+		t.day = q.Day
+		_, err = t.issuedDigest(t.row.Version)
+		return err
+	}
+	// 只有旧来源单回读批准件。
 	t.seat, err = t.approvedEntrySeat(q)
 	if err != nil {
 		return err

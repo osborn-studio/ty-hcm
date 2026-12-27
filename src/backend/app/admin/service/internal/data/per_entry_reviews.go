@@ -150,16 +150,51 @@ func (b *originalBatch) cards(doc *ent.HcmPerDocket) bool {
 		Card  per.Original   `json:"card"`  // 比对件
 		Cards []per.Original `json:"cards"` // 全部本版照片
 	}
-	if json.Unmarshal(doc.Form, &form) != nil || len(form.Cards) == 0 || form.Card != form.Cards[0] {
+	if json.Unmarshal(doc.Form, &form) != nil {
 		return false
 	}
-	for _, file := range form.Cards {
+	// 填写稿只有一个整卡槽，按签署时的槽位及修订核对。多件格式仍需要完整目录。
+	if len(form.Cards) == 0 && singleEntryCard(doc, form.Card) {
+		form.Cards = []per.Original{form.Card}
+	}
+	if len(form.Cards) == 0 || form.Card != form.Cards[0] {
+		return false
+	}
+	return b.attachCards(doc.RevisionID, form.Cards)
+}
+
+// attachCards 整组卡照均须各自通过同一修订的范围和时效核验。
+func (b *originalBatch) attachCards(rev int64, cards []per.Original) bool {
+	for _, file := range cards {
 		if file.Category != "BANK_CARD" {
 			return false
 		}
 		b.assets = append(b.assets, file.ID)
 		b.secrets = append(b.secrets, file.Secret)
 	}
-	b.sets[doc.RevisionID] = per.OriginalSet{Files: form.Cards}
+	b.sets[rev] = per.OriginalSet{Files: cards}
+	return true
+}
+
+// singleEntryCard 缺少整组清单时只识别原生单槽，不能将不完整的多件原单当作单件。
+func singleEntryCard(doc *ent.HcmPerDocket, card per.Original) bool {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(doc.Form, &raw) != nil || raw["pictures"] != nil || raw["cards"] != nil {
+		return false
+	}
+	var f FormContent
+	if json.Unmarshal(doc.Form, &f) != nil || f.Revision != doc.RevisionID || f.Offer <= 0 || card.ID <= 0 {
+		return false
+	}
+	field := f.Fields["bank.photo"]
+	if field.Ref != card.ID || field.Edition <= 0 || card.Scope != entryUse(doc, 0, "bank.photo/BANK_CARD/1").Scope {
+		return false
+	}
+	// 三项核验均须对应这张卡，不接受缺任何一项的借件。
+	for _, key := range []per.PhotoField{per.CardBank, per.CardHolder, per.CardNumber} {
+		if f.Comparisons[key].Asset != card.ID {
+			return false
+		}
+	}
 	return true
 }

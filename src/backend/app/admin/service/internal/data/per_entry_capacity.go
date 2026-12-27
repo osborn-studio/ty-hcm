@@ -3,7 +3,6 @@ package data
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -58,8 +57,20 @@ func (q EntryCapacity) BindReason(ctx context.Context, tx *ent.Tx, r SecretRepo,
 	return &ref.ID, nil
 }
 
-// terms 用途与密文都必须仍可读取，密封选择按原发单规则复核。
+// terms 旧核准单可能未保存字段清单，仍要逐项匹配发单选择。
 func (q EntryCapacity) terms(ctx context.Context, tx *ent.Tx, r SecretRepo) (per.IssueTerms, error) {
+	v, err := q.readOffer(ctx, tx, r)
+	if err != nil {
+		return per.IssueTerms{}, err
+	}
+	if !v.ValidCapacity() || !q.matches(v) {
+		return per.IssueTerms{}, roles.ErrConflict
+	}
+	return v, nil
+}
+
+// readOffer 用途与密文都必须仍可读取。
+func (q EntryCapacity) readOffer(ctx context.Context, tx *ent.Tx, r SecretRepo) (per.IssueTerms, error) {
 	var v per.IssueTerms
 	if err := r.EntryMaterials(q.Doc.TenantID, "OFFER"); err != nil {
 		return v, err
@@ -70,10 +81,10 @@ func (q EntryCapacity) terms(ctx context.Context, tx *ent.Tx, r SecretRepo) (per
 	}
 	body, err := r.Keys.verify(row)
 	defer clear(body)
-	if err != nil || json.Unmarshal(body, &v) != nil || !v.ValidCapacity() || !q.matches(v) {
+	if err != nil {
 		return per.IssueTerms{}, roles.ErrConflict
 	}
-	return v, nil
+	return decodeOffer(body)
 }
 
 // lockedOffer 对应同一企业、原单、本人和独立保留用途，失效或被换版的引用一律拒绝。
