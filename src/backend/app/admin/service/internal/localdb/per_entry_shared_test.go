@@ -63,7 +63,7 @@ func TestPER0025SharedRecovery(t *testing.T) {
 	f, k := sharedEntry(t)
 	c, ctx := f.db.Client, f.ctx
 	row := c.HcmPerDocket.Query().OnlyX(ctx)
-	c.HcmPerDocket.UpdateOne(row).SetStage("APPROVING").ClearWriterRef().AddVersion(1).ExecX(ctx)
+	c.HcmPerDocket.UpdateOne(row).SetStage("PENDING").ClearWriterRef().AddVersion(1).ExecX(ctx)
 	for _, stage := range []string{"RETURN_FIRST", "HOLD_RECOVERY"} {
 		// 恢复申请与普通变更在已有送审单时走不同的阻止路径。
 		require.NoError(t, f.write(func(tx *ent.Tx) error {
