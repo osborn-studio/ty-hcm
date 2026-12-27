@@ -75,7 +75,7 @@ func TestPER0036Dispute(t *testing.T) {
 func TestPER0036ApprovedDispute(t *testing.T) {
 	f, s, q := sampleResponse(t)
 	tx := &ent.Tx{}
-	f.state.Stage = "PENDING_ARRIVAL"
+	f.state.Stage = "ARRIVAL"
 	require.NoError(t, s.Respond(t.Context(), tx, q))
 	require.Error(t, f.state.Changed([]string{"phone"}))
 	require.Error(t, f.state.Resolve(reviewHR(), "", false))
@@ -104,7 +104,7 @@ func TestPER0036Reopen(t *testing.T) {
 	require.Error(t, f.state.Changed([]string{"phone"}))
 	require.Equal(t, "WITHDRAW", f.state.DisputeAction())
 	// 待到岗原单绝不以办理人自改替代新修订。
-	f.state.Stage = "PENDING_ARRIVAL"
+	f.state.Stage = "ARRIVAL"
 	require.NoError(t, f.state.Resolve(reviewHR(), "原件确实不符", true))
 	require.Equal(t, "REOPEN", f.state.DisputeAction())
 	require.Error(t, f.state.Meet(reviewHR(), fullMeeting(f.state)))
@@ -115,7 +115,7 @@ func TestPER0036Reopen(t *testing.T) {
 func TestPER0036Meeting(t *testing.T) {
 	v := verifiedSample(t)
 	require.Equal(t, "本人未确认", v.ConfirmationLabel())
-	v.Stage, v.LoginUnavailable = "PENDING_ARRIVAL", true
+	v.Stage, v.LoginUnavailable = "ARRIVAL", true
 	require.False(t, v.MayArrive(arrivalActor()))
 	m := fullMeeting(v)
 	require.Error(t, v.Meet(arrivalActor(), m))
@@ -189,7 +189,7 @@ func TestPER0036ConfirmReassignment(t *testing.T) {
 // TestPER0036NoDelegate 处理本人异议时，改动其他项及当面查验都不能恢复到岗。
 func TestPER0036NoDelegate(t *testing.T) {
 	f, s, q := sampleResponse(t)
-	f.state.Stage, f.state.LoginUnavailable = "PENDING_ARRIVAL", true
+	f.state.Stage, f.state.LoginUnavailable = "ARRIVAL", true
 	require.NoError(t, f.state.Meet(reviewHR(), fullMeeting(f.state)))
 	require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
 	require.False(t, f.state.MayArrive(arrivalActor()))

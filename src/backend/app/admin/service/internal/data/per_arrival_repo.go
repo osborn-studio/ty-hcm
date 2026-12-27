@@ -150,18 +150,23 @@ func (w ArrivalWrite) scope(tx *ent.Tx) *ent.HcmPerDocketQuery {
 
 // lockCurrent 新写始终按原单、现行批准修订、办理稿的顺序加锁。
 func (w ArrivalWrite) lockCurrent(ctx context.Context, tx *ent.Tx, current int32) (*ent.HcmPerDocket, error) {
-	_, err := tx.HcmRevision.Query().Where(rev.ID(w.Revision), rev.TenantID(w.Tenant), rev.BookID(w.Book), rev.CaseID(w.Case),
-		rev.RevisionNo(current), rev.FormKey("entry"), rev.SubjectKey(w.Subject), rev.ApprovalState("APPROVED")).ForUpdate().Only(ctx)
+	row, err := tx.HcmRevision.Query().Where(rev.ID(w.Revision), rev.TenantID(w.Tenant), rev.BookID(w.Book), rev.CaseID(w.Case),
+		rev.RevisionNo(current), rev.FormKey("entry"), rev.ApprovalState("APPROVED")).ForUpdate().Only(ctx)
 	if err != nil {
 		return nil, err
 	}
+	// 来源修订记录门店，直接登记记录本人。沿用发单校验，再按办理单同时核门店和本人。
+	issue := EntryIssue{Store: uint32(w.Store), Registration: EntryRegistration{Subject: w.Subject}}
+	if w.Store > math.MaxUint32 || !issue.subjectMatches(row) {
+		return nil, roles.ErrConflict
+	}
 	// 接手后经办人与实际查验人可能不同，本步不拿经办人替代到岗资格。
-	return w.scope(tx).Where(docket.RevisionID(w.Revision), docket.Stage("PENDING_ARRIVAL")).ForUpdate().Only(ctx)
+	return w.scope(tx).Where(docket.RevisionID(w.Revision), docket.Stage("ARRIVAL")).ForUpdate().Only(ctx)
 }
 
 // replay 同一命令可在实到和亲验各记一次，异义重放不得返回另一笔事实。
 func (w ArrivalWrite) replay(ctx context.Context, tx *ent.Tx) (*ent.HcmPerArrival, error) {
-	kind := "PRESENT"
+	kind := "REPORT"
 	if w.Inspection != nil {
 		kind = "INSPECT"
 	}
@@ -223,7 +228,7 @@ func (w ArrivalWrite) report(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 	if err := w.unused(ctx, tx); err != nil {
 		return nil, err
 	}
-	builder := w.builder(tx).SetKind("PRESENT").SetEpisodeKey(rand.Text()).SetFactNo(1)
+	builder := w.builder(tx).SetKind("REPORT").SetEpisodeKey(rand.Text()).SetFactNo(1)
 	return w.append(ctx, tx, d, builder)
 }
 
@@ -231,7 +236,7 @@ func (w ArrivalWrite) report(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 func (w ArrivalWrite) unused(ctx context.Context, tx *ent.Tx) error {
 	var refs []int64
 	err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.Or(event.CaseID(w.Case),
-		event.And(event.Kind("PRESENT"), event.ProofRef(strconv.FormatInt(w.Source, 10))))).Select(event.FieldCaseID).Scan(ctx, &refs)
+		event.And(event.Kind("REPORT"), event.ProofRef(strconv.FormatInt(w.Source, 10))))).Select(event.FieldCaseID).Scan(ctx, &refs)
 	if err != nil || len(refs) == 0 {
 		return err
 	}
@@ -252,7 +257,7 @@ func (w ArrivalWrite) inspect(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDock
 		return nil, err
 	}
 	s := w.Inspection
-	if row.Kind != "PRESENT" || row.RevisionID != w.Revision || row.ID != s.ID || row.FactNo != s.Edition || row.EpisodeKey != s.Episode ||
+	if row.Kind != "REPORT" || row.RevisionID != w.Revision || row.ID != s.ID || row.FactNo != s.Edition || row.EpisodeKey != s.Episode ||
 		row.ActualDay == nil || row.ActualDay.Format(time.DateOnly) != w.Actual || row.CreatedAt.After(w.At) {
 		return nil, roles.ErrConflict
 	}

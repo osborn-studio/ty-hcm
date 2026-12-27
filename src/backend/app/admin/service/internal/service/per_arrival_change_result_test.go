@@ -88,7 +88,7 @@ func TestPER0041Return(t *testing.T) {
 		// 连点或已退不重退。
 		p.ExtraHeld = nil
 		require.Empty(t, p.Decide().ReturnExtra)
-		require.Equal(t, "PRESENT", p.Current.Fact.State)
+		require.Equal(t, "REPORT", p.Current.Fact.State)
 	}
 }
 
@@ -168,7 +168,7 @@ func TestPER0041Concurrent(t *testing.T) {
 	require.Empty(t, p.Decide().ReturnExtra)
 	p = plannedResult()
 	p.Current.Review.Stage = "CANCELLED"
-	require.NotEqual(t, "PENDING_ARRIVAL", p.Decide().Action)
+	require.NotEqual(t, "ARRIVAL", p.Decide().Action)
 }
 
 // TestPER0041PlanArrival 计划批准遇员工到店不能当作已亲验，仍需查验。
@@ -176,11 +176,11 @@ func TestPER0041PlanArrival(t *testing.T) {
 	p := appliedChange()
 	p.Change.Kind, p.Change.Signed = "PLAN", ArrivalInspection{}
 	p.Current.Inspection = ArrivalInspection{}
-	p.Current.Review.Stage = "PENDING_ARRIVAL"
+	p.Current.Review.Stage = "ARRIVAL"
 	require.Equal(t, "REINSPECT", p.Decide().Action)
 	p.Current.Fact = ArrivalFact{State: "ABSENT"}
 	got := p.Decide()
-	require.Equal(t, "PENDING_ARRIVAL", got.Action)
+	require.Equal(t, "ARRIVAL", got.Action)
 	require.Equal(t, p.Current.Key, got.Effective)
 	require.Empty(t, got.ReturnExtra)
 }
@@ -193,11 +193,11 @@ func TestPER0041Latest(t *testing.T) {
 	second.Current.Key.Generation++
 	second.Current.Key.Day = second.Change.Day
 	second.Current.Fact, second.Current.Inspection = ArrivalFact{State: "ABSENT"}, ArrivalInspection{}
-	second.Current.Review.Stage = "PENDING_ARRIVAL"
+	second.Current.Review.Stage = "ARRIVAL"
 	second.Receipt = DateReceipt{Revision: 27, Execution: 22, Generation: 1, State: "APPLIED", Proof: 38, Written: second.Current.Key}
 	second.Instruction = DateInstruction{Execution: 22, Generation: 1}
 	got := second.Decide()
-	require.Equal(t, "PENDING_ARRIVAL", got.Action)
+	require.Equal(t, "ARRIVAL", got.Action)
 	require.Equal(t, int64(3), got.Effective.Generation)
 	require.Equal(t, first.Current.Key.Execution, got.Effective.Execution)
 	// 后一次写成后只读新代。
@@ -212,7 +212,7 @@ func plannedResult() ArrivalProgress {
 	p := appliedChange()
 	p.Change.Kind, p.Change.Signed = "PLAN", ArrivalInspection{}
 	p.Current.Fact, p.Current.Inspection = ArrivalFact{State: "ABSENT"}, ArrivalInspection{}
-	p.Current.Review.Stage = "PENDING_ARRIVAL"
+	p.Current.Review.Stage = "ARRIVAL"
 	return p
 }
 

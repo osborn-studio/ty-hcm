@@ -54,7 +54,7 @@ func (m Meeting) consent(v EntryVerification) bool {
 
 // Meet 本人无法登录且原异议已逐项处理时，方可当场取得本人认可。
 func (v *EntryVerification) Meet(a ReviewActor, m Meeting) error {
-	if v.Mode != "PROXY" || v.Stage != "PENDING_ARRIVAL" || v.Answer.State != "" && v.Answer.State != "ACCEPT" {
+	if v.Mode != "PROXY" || v.Stage != "ARRIVAL" || v.Answer.State != "" && v.Answer.State != "ACCEPT" {
 		return roles.ErrConflict
 	}
 	if !v.LoginUnavailable || !a.Handle || !a.Card || !a.Original || !a.Meet || a.Stamp() != m.By || !m.complete(*v) {
@@ -76,7 +76,7 @@ func (v EntryVerification) Confirmed() bool {
 
 // MayArrive 只判资料前提，查验人还须单独具备当前现场权限。
 func (v EntryVerification) MayArrive(a ReviewActor) bool {
-	return a.Arrival && a.Stamp().valid() && v.Stage == "PENDING_ARRIVAL" && v.arrivalAccepted()
+	return a.Arrival && a.Stamp().valid() && v.Stage == "ARRIVAL" && v.arrivalAccepted()
 }
 
 // arrivalAccepted 本人及现场异议在查验和续办时都须重新核对。
@@ -124,7 +124,7 @@ func (v *EntryVerification) Resolve(a ReviewActor, reason string, wrong bool) er
 		return roles.ErrInvalid
 	}
 	// 已批准且确定资料错误，由独立终止及重开流程承接。
-	if wrong && v.Stage != "PENDING_ARRIVAL" {
+	if wrong && v.Stage != "ARRIVAL" {
 		return roles.ErrConflict
 	}
 	v.Answer.Finding, v.Answer.CheckedBy, v.Answer.State = note, a.Stamp(), "ACCEPT"
@@ -137,7 +137,7 @@ func (v *EntryVerification) Resolve(a ReviewActor, reason string, wrong bool) er
 // FlagArrival 查验人指出对不上，原单仍待到岗且不得办理。
 func (v *EntryVerification) FlagArrival(a ReviewActor, reason string) error {
 	note, ok := per.ProfileText(reason, 500)
-	if !ok || !a.Arrival || !a.Stamp().valid() || v.Stage != "PENDING_ARRIVAL" || v.ArrivalIssue {
+	if !ok || !a.Arrival || !a.Stamp().valid() || v.Stage != "ARRIVAL" || v.ArrivalIssue {
 		return roles.ErrForbidden
 	}
 	v.ArrivalIssue, v.ArrivalBy, v.ArrivalNote = true, a.Stamp(), note
@@ -147,7 +147,7 @@ func (v *EntryVerification) FlagArrival(a ReviewActor, reason string) error {
 // ResolveArrival 仅处理现场查验人所报问题，不能清除本人异议或变动批准内容。
 func (v *EntryVerification) ResolveArrival(a ReviewActor, reason string) error {
 	note, ok := per.ProfileText(reason, 500)
-	if !ok || !v.ArrivalIssue || !a.Handle || !a.Original || !a.Stamp().valid() || a.Stamp() != v.Owner || v.Stage != "PENDING_ARRIVAL" {
+	if !ok || !v.ArrivalIssue || !a.Handle || !a.Original || !a.Stamp().valid() || a.Stamp() != v.Owner || v.Stage != "ARRIVAL" {
 		return roles.ErrForbidden
 	}
 	v.ArrivalIssue, v.ArrivalBy, v.ArrivalNote = false, a.Stamp(), note
@@ -177,7 +177,7 @@ func (v *EntryVerification) resetAnswer(changed []string) {
 // Reassign 仅变更接手身份和下一代依据，不产生新的审批或替换原审批人。
 func (v *EntryVerification) Reassign(a ReviewActor) error {
 	switch v.Stage {
-	case "DRAFT", "FILL", "VERIFY", "SUPPLEMENT", "RETURNED", "PENDING_ARRIVAL":
+	case "DRAFT", "FILL", "VERIFY", "SUPPLEMENT", "RETURNED", "ARRIVAL":
 		// 在审、结果不明和终态均不能交接。
 	default:
 		return roles.ErrConflict

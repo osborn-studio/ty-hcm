@@ -17,10 +17,10 @@ func arrivalSample() (ArrivalCase, ArrivalGrant, ArrivalRequest) {
 	hr.Arrival = true
 	grant := ArrivalGrant{Scope: scope, Actor: hr, Role: "HR"}
 	// 实际日、查验时刻和登记时刻各自独立。
-	fact := ArrivalFact{ID: 7, Edition: 1, Episode: "episode", Actual: key.Day, Source: 8, ReportedAt: now, State: "PRESENT"}
+	fact := ArrivalFact{ID: 7, Edition: 1, Episode: "episode", Actual: key.Day, Source: 8, ReportedAt: now, State: "REPORT"}
 	check := ArrivalInspection{ID: 9, Key: key, Fact: 7, Edition: 1, Actual: key.Day, By: hr.Stamp(), At: now,
 		Person: true, Original: true, Match: true, Current: true}
-	review := EntryVerification{Owner: hr.Stamp(), Stage: "PENDING_ARRIVAL", Mode: "SELF", DuplicateClear: true, Version: 1}
+	review := EntryVerification{Owner: hr.Stamp(), Stage: "ARRIVAL", Mode: "SELF", DuplicateClear: true, Version: 1}
 	v := ArrivalCase{Key: key, Version: 10, Zone: "Asia/Shanghai", Now: now, Subject: "subject", Review: review, Execution: "READY",
 		Approved: true, Change: "NONE", Fact: fact, Inspection: check}
 	return v, grant, ArrivalRequest{Key: key, Expected: 10, Inspection: 9, Actual: key.Day}

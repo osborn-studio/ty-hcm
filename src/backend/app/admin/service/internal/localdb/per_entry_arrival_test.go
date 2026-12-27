@@ -23,7 +23,7 @@ func (f entryGuard) arrivalDraft(t *testing.T) data.ArrivalWrite {
 	// 用真实外键建立核准修订，不调用或复制审批实现。
 	c.HcmRevision.UpdateOneID(d.RevisionID).SetSubmittedAt(at.Add(-time.Hour)).SetSnapshot([]byte("{}")).SetFlowRuleID(rule.ID).
 		SetSubmitterBindingID(d.OwnerBindingID).SetAcceptNo("accepted").SetApprovalState("APPROVED").SetDecidedAt(at).AddVersion(1).ExecX(ctx)
-	d = c.HcmPerDocket.UpdateOne(d).SetStage("PENDING_ARRIVAL").ClearWriterRef().AddVersion(1).SaveX(ctx)
+	d = c.HcmPerDocket.UpdateOne(d).SetStage("ARRIVAL").ClearWriterRef().AddVersion(1).SaveX(ctx)
 	session := f.actor()
 	session.Epoch = 1
 	return data.ArrivalWrite{Session: session, Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID, Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID,
@@ -48,7 +48,7 @@ func TestPER0042GuardedArrival(t *testing.T) {
 	q := f.arrivalDraft(t)
 	row, err := f.arrive(q)
 	require.NoError(t, err)
-	require.Equal(t, "PRESENT", row.Kind)
+	require.Equal(t, "REPORT", row.Kind)
 	require.Equal(t, q.Actual, row.ActualDay.Format(time.DateOnly))
 	require.Equal(t, int64(1), row.FactNo)
 	require.NotEmpty(t, row.EpisodeKey)

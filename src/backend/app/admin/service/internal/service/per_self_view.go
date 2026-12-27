@@ -110,7 +110,7 @@ func (v *SelfView) responseActions(f EntryFacts) {
 // selfMessages 对本人不公开办理受阻的内部意见和核查资料。
 var selfMessages = map[string]string{
 	"VERIFY": "等待 HR 核验", "RETURNED": "等待 HR 处理", "APPROVING": "公司正在审批", "APPROVAL_BLOCKED": "公司正在审批",
-	"PENDING_ARRIVAL": "待到岗", "RESULT_UNKNOWN": "公司正在核实办理结果", "DATE_PENDING": "公司正在核实办理结果", "DATE_APPROVING": "公司正在审批",
+	"ARRIVAL": "待到岗", "RESULT_UNKNOWN": "公司正在核实办理结果", "DATE_PENDING": "公司正在核实办理结果", "DATE_APPROVING": "公司正在审批",
 	"BLOCKED": "正在办理", "DATE_BLOCKED": "公司正在核实入职日期", "TERMINATED": "本次入职未办成，请联系 HR",
 	"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",
 }
@@ -122,7 +122,7 @@ func (v *SelfView) status(f EntryFacts) error {
 	}
 	// 只在有实到事实时说明已经报到。
 	v.Message = selfMessages[v.Stage]
-	if f.ArrivalState == "PRESENT" && (v.Stage == "TERMINATED" || v.Stage == "BLOCKED" || v.Stage == "DATE_BLOCKED") {
+	if f.ArrivalState == "REPORT" && (v.Stage == "TERMINATED" || v.Stage == "BLOCKED" || v.Stage == "DATE_BLOCKED") {
 		v.Message = "已报到，" + v.Message
 	}
 	if v.Message == "" {

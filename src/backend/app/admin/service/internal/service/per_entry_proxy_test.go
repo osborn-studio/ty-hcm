@@ -86,7 +86,7 @@ func TestPER0036ProxyCorrection(t *testing.T) {
 	q.Action, q.Mask, q.Values = "PROXY_SAVE", []string{"phone"}, map[string]string{"phone": "0012345678912"}
 	f.locked.Review.Mode, f.locked.Facts.Form.Mode = "PROXY", "PROXY"
 	// 逐步核实可编辑阶段，不能透过审批冻结。
-	for _, stage := range []string{"VERIFY", "RETURNED", "APPROVING", "PENDING_ARRIVAL", "COMPLETED"} {
+	for _, stage := range []string{"VERIFY", "RETURNED", "APPROVING", "ARRIVAL", "COMPLETED"} {
 		f.locked.Facts.Form.Stage, f.locked.Review.Stage, f.locked.Facts.Plan.Stage = stage, stage, stage
 		err := s.Change(t.Context(), &ent.Tx{}, q)
 		if stage == "VERIFY" || stage == "RETURNED" {
@@ -111,7 +111,7 @@ func TestPER0036NoOverwrite(t *testing.T) {
 // TestPER0036ArrivalMismatch 现场查验异议并非本人报错，由获权 HR 留核实结果，不能重派继承旧查验。
 func TestPER0036ArrivalMismatch(t *testing.T) {
 	v := verifiedSample(t)
-	v.Stage, v.LoginUnavailable = "PENDING_ARRIVAL", true
+	v.Stage, v.LoginUnavailable = "ARRIVAL", true
 	require.NoError(t, v.Meet(reviewHR(), fullMeeting(v)))
 	require.NoError(t, v.FlagArrival(arrivalActor(), "证件对不上"))
 	require.False(t, v.MayArrive(arrivalActor()))
@@ -119,7 +119,7 @@ func TestPER0036ArrivalMismatch(t *testing.T) {
 	require.Error(t, v.ResolveArrival(reviewHR(), ""))
 	require.NoError(t, v.ResolveArrival(reviewHR(), "已核原件无误"))
 	require.True(t, v.MayArrive(arrivalActor()))
-	require.Equal(t, "PENDING_ARRIVAL", v.Stage)
+	require.Equal(t, "ARRIVAL", v.Stage)
 }
 
 // TestPER0036SharedProxy 代录只读资料核实需逐版确认，但不得生成本人认可。

@@ -112,7 +112,7 @@ func (s CandidateSet) Resume(checks []NameCheck, step string) string {
 // resumeNameStep 只沿用原单当前步骤，未知状态不放行。
 func resumeNameStep(step string) string {
 	switch step {
-	case "VERIFY", "PENDING_ARRIVAL", "BLOCKED", "APPROVED":
+	case "VERIFY", "ARRIVAL", "BLOCKED", "APPROVED":
 		return step
 	default:
 		return "REVIEW"
