@@ -81,8 +81,7 @@ func rosterClaim0030(to *ent.HcmPerPerson) func(context.Context, *ent.Tx) error 
 	claim := data.RosterClaim{TenantID: 1, Company: "co1", Subject: to.PersonKey, Number: "0007", RevisionID: to.RevisionID, Proof: "roster",
 		Period: orgfacts.Period{From: "2022-02-01", Until: "2023-01-01"}, PreparedBy: "hr1", CheckedBy: "hr2", Verified: true}
 	return func(ctx context.Context, tx *ent.Tx) error {
-		_, err := data.ClaimRosterOwner(ctx, tx, claim)
-		return err
+		return reviewedOwner0030(ctx, tx, claim)
 	}
 }
 

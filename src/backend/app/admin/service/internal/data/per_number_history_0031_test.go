@@ -56,7 +56,7 @@ func legacyOwner(t *testing.T, c *ent.Client, no string) {
 	t.Helper()
 	q := archiveClaim()
 	q.Number = no
-	if _, err := q.recordOwner(t.Context(), c.HcmPerStaffOwner); err != nil {
+	if _, _, err := q.recordOwner(t.Context(), c.HcmPerStaffOwner); err != nil {
 		t.Fatal(err)
 	}
 }

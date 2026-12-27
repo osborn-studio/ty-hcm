@@ -106,14 +106,26 @@ func (x *staffSource) rehire() error {
 	return x.uses()
 }
 
-// noHistory 无档但有认领或 STAFF 标识时不得再申请新号。
+// noHistory 无系统内工作时，只有可追溯到原双人核对的旧册可沿用。
 func (x *staffSource) noHistory() error {
 	q := x.q
-	seen, err := x.Tx.HcmPerIdentifier.Query().Where(i.TenantID(q.TenantID), i.PersonIDIn(x.people...), i.Namespace(q.Company), i.Kind("STAFF"), i.ReplacedByIsNil()).Exist(x.ctx)
-	if err == nil && (seen || len(x.owners) > 0) {
+	ids, err := x.Tx.HcmPerIdentifier.Query().Where(i.TenantID(q.TenantID), i.PersonIDIn(x.people...), i.Namespace(q.Company), i.Kind("STAFF"), i.ReplacedByIsNil()).Select(i.FieldValueKey).Strings(x.ctx)
+	if err != nil {
+		return err
+	}
+	if len(x.owners) == 0 && len(ids) == 0 {
+		return nil
+	}
+	if len(ids) != 0 {
 		return ErrConflict
 	}
-	return err
+	// 原主管已核实的两份签字仅供沿用判断，审批不返回旧册明细。
+	history, err := data.RosterHistory(x.ctx, x.Tx, x.owners, q.Root)
+	if err != nil {
+		return err
+	}
+	q.History, q.Rehire, q.CanRead = history, true, true
+	return nil
 }
 
 // permissions 用原经办当前的名册授权及字段矩阵逐份检查历史主岗，不向受理人披露隐藏履历。

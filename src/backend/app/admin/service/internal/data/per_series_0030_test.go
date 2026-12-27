@@ -3,8 +3,11 @@ package data
 
 import (
 	"context"
+	"encoding/json"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"os"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/localdb"
@@ -69,6 +72,11 @@ func TestPER0030ClaimProof(t *testing.T) {
 // tryOwner 在真实企业锁下认领或回读，不按人员号覆盖归属。
 func tryOwner(ctx context.Context, c *ent.Client, q RosterClaim) error {
 	return staffTransaction(ctx, c, func(tx *ent.Tx) error {
+		if q.valid() {
+			if e := seedRosterDecision0030(ctx, tx, q); e != nil {
+				return e
+			}
+		}
 		_, err := ClaimRosterOwner(ctx, tx, q)
 		return err
 	})
@@ -115,5 +123,47 @@ func checkOtherOwner(t *testing.T, c *ent.Client, q RosterClaim) {
 	}
 	if n, err := c.HcmPerStaffOwner.Query().Count(ctx); err != nil || n != 2 {
 		t.Fatal("两家公司未分账", n, err)
+	}
+}
+
+// seedRosterDecision0030 号主仓储只接收已双签的原册，测试不预写认领和认领依据。
+func seedRosterDecision0030(ctx context.Context, tx *ent.Tx, q RosterClaim) error {
+	if err := lockStaffTenant(ctx, tx, q.TenantID); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(q)
+	if err != nil {
+		return err
+	}
+	found, err := tx.HcmPerReview.Query().Where(r.TenantID(q.TenantID), r.Kind("OLD_STAFF"), r.RevisionID(q.RevisionID), r.BasisDigest(sumText(raw))).Exist(ctx)
+	if err != nil || found {
+		return err
+	}
+	// 两笔独立核号命令，各自绑定独立人员。
+	return tx.HcmPerReview.Create().SetTenantID(q.TenantID).SetBookID(1).SetRevisionID(q.RevisionID).SetSourceKey(q.Company).
+		SetBasisDigest(sumText(raw)).SetKind("OLD_STAFF").SetObjectKey(q.Proof).SetState("PASS").SetVerdict("CONFIRMED").SetGeneration(1).
+		SetActorKey(q.PreparedBy).SetMemberID(11).SetBindingID(21).SetCommandID(2 * q.RevisionID).
+		SetCheckActorKey(q.CheckedBy).SetCheckMemberID(12).SetCheckBindingID(22).SetCheckCommandID(2*q.RevisionID + 1).SetDecidedAt(time.Now()).Exec(ctx)
+}
+
+// TestPER0030RosterBinding 未经核准或改动原册日期都不能凭调用参数重建依据。
+func TestPER0030RosterBinding(t *testing.T) {
+	c, ctx, q := staffDatabase(t), t.Context(), archiveClaim()
+	run := func() error {
+		return staffTransaction(ctx, c, func(tx *ent.Tx) error { _, err := ClaimRosterOwner(ctx, tx, q); return err })
+	}
+	if run() == nil || c.HcmPerStaffOwner.Query().ExistX(ctx) {
+		t.Fatal("无独立核对仍可认领")
+	}
+	if err := tryOwner(ctx, c, q); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	// 日期变化不得补写第二份依据。
+	q.Period.Until = "2024-01-01"
+	if run() == nil || c.HcmPerEvidence.Query().CountX(ctx) != 1 {
+		t.Fatal("篡改原册期间或重复写依据")
 	}
 }
