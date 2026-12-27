@@ -50,3 +50,8 @@ func (q ExitSubstitution) accept(src exitSource) bool {
 	r.duty.busy.Replacement = true
 	return r.canApprove(proposed, exitParty{actor: q.Signer, principal: q.Principal, authorized: true})
 }
+
+// RequiresExit 只有批准指向的同一工作仍未离职时，才可核实未办或申请替代。
+func (v *LockedExit) RequiresExit(number string) bool {
+	return v != nil && v.job != nil && v.job.EmploymentNo == number && v.job.ExitRef == nil && v.cut != nil && v.cut.State == "PENDING"
+}

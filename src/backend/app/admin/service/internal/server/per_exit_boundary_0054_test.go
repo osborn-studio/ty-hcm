@@ -23,6 +23,7 @@ func TestPER0054ActionDomains(t *testing.T) {
 	perDirect(t, a.fixture, a.account, "exit")
 	perDirect(t, a.fixture, a.account, "exit_replace")
 	cutover18(t, a.approvalEnv)
+	a.officer = perLoginHTTP(t, a.fixture, a.officer.login)
 	q := entryAction(a.ready, "EXIT_REPLACE")
 	a.checker.call(t, approvalPath+"preview", q, 403)
 	q["reason"] = "变更截止日"

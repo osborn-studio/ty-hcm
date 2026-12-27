@@ -27,6 +27,9 @@ func (w Workflow) exitReplacementAction(ctx context.Context, id int64, q *api.Pe
 		if err != nil {
 			return err
 		}
+		if w.restrictLegacy(original.approvalTicket, q.Action) {
+			return legacyDecision(original.replacementPermit(workActor(original.me), q.Action))
+		}
 		out, err = original.replacementCommand(q, write)
 		return err
 	})
@@ -130,11 +133,15 @@ func (t *entryExecution) replacementBasis(except int64) (*replacementCheck, erro
 
 // readLoss 暂时停用、一般撤权、尚能恢复的换绑都不足以认定原绑定永久终结。
 func (v *replacementCheck) readLoss() error {
+	if !v.locked.RequiresExit(v.body.Term.Job) {
+		return ErrConflict
+	}
 	a := v.Value.Owner
 	b, err := v.Tx.HcmPersonBinding.Get(v.ctx, a.BindingID)
 	if err != nil {
 		return err
 	}
+	// 必须由原成员、账号和绑定历史共同证明永久失权。
 	cause, err := v.handlerCause(a, b)
 	if err != nil {
 		return err
