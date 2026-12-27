@@ -1,0 +1,123 @@
+// 从空企业正式建档到离职变更，全程关闭旧发布和旧建单。
+package server_test
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	"go-wind-admin/app/admin/service/internal/server"
+)
+
+// formalExit52 新人和上级均有正式工作，所有断言都限定本次申请。
+type formalExit52 struct {
+	*formal0037
+	job   *ent.HcmPerEmployment // 到岗才产生的雇佣。
+	last  time.Time             // 当前核准的最后工作日。
+	ready object                // 离职终审回执。
+}
+
+// formalExitCatalog52 入职权限已由第 5 批配置，只追加离职动作，避免重发同名目录项。
+func formalExitCatalog52(items []object) []object {
+	base := object{"objects": items[0]["objects"], "profile": object{"fields": object{}}}
+	for _, row := range exitCatalog53([]object{base}) {
+		if strings.Contains(fmt.Sprint(row["action"]), "exit") {
+			items = append(items, row)
+		}
+	}
+	return items
+}
+
+// newFormalExit52 先办完新人正式执行，再双人发布离职审批规则。
+func newFormalExit52(t *testing.T, applicant formalApplicant0037) *formalExit52 {
+	t.Helper()
+	x := startFormalWith0037(t, formalOptions0037{Extend: formalExitCatalog52})
+	job := x.employ0037(t, applicant)
+	a := &formalExit52{formal0037: x, job: job, last: job.ValidFrom.AddDate(0, 0, 1)}
+	for _, act := range []string{"exit", "reschedule_exit", "cancel_exit"} {
+		a.grant52(t, x.maker.User.UserID, act)
+	}
+	a.grant52(t, x.account, "exit_approve")
+	a.publishExit52(t)
+	return a
+}
+
+// grant52 授权有效期包含原截止与拟延长的截止，禁止事后手改授权行。
+func (a *formalExit52) grant52(t *testing.T, id any, act string) {
+	t.Helper()
+	q := directRequest(t, a.fixture, id, "GRANT")
+	q["itemId"] = "per." + act
+	q["until"] = time.Now().UTC().AddDate(0, 0, 10).Format(time.RFC3339)
+	q["dateTo"] = a.last.AddDate(0, 0, 8).Format(time.DateOnly)
+	directCommit(t, a.fixture, q)
+}
+
+// publishExit52 沿用正式单步配置原件，按相同企业门店发布独立离职流程。
+func (a *formalExit52) publishExit52(t *testing.T) {
+	t.Helper()
+	v := routeDraft11(t, a.approvalEnv, object{"mode": "PERSON", "personKey": "m2"})
+	var spec object
+	ensure(t, json.Unmarshal(v.Draft.Spec, &spec))
+	spec["formKey"], spec["basis"] = "exit", "exit-proof"
+	raw, err := json.Marshal(spec)
+	ensure(t, err)
+	v.Draft.Key = "PER-EXIT-" + strings.TrimPrefix(v.Draft.Key, "PER-")
+	v.Draft.From, v.Draft.Proof, v.Draft.Spec = a.day, "exit-approved", raw
+	a.confirmDraft11(t, a.maker, a.checkerHR, v)
+	// 复用空库建档时的企业密钥。
+	for _, f := range []*fixture{a.reader, a.checker} {
+		f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, a.keys)
+	}
+}
+
+// issue52 由工作号与版本发起，不能预先写入离职、审批或投递。
+func (a *formalExit52) issue52(t *testing.T) {
+	t.Helper()
+	q := object{"requestId": rand.Text(), "objectId": "a", "employmentNo": a.job.EmploymentNo,
+		"expectedVersion": fmt.Sprint(a.job.Version), "lastDay": a.last.Format(time.DateOnly), "reason": "CONTRACT_END", "explanation": "合成到期说明"}
+	draft := a.reader.call(t, issuePath50, q, 200)
+	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	a.ready = approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+}
+
+// TestPER0052FormalReschedule 原意图在改期批准前有效，换代后无提前退额。
+func TestPER0052FormalReschedule(t *testing.T) {
+	a := newFormalExit52(t, formalApplicant0037{})
+	a.issue52(t)
+	db, ctx := a.db.Client, a.ctx
+	first := db.HcmPerExitCurrent.Query().OnlyX(ctx)
+	next := a.last.AddDate(0, 0, 1)
+	q := entryAction(a.ready, "RESCHEDULE_EXIT")
+	q["exitChange"], q["reason"] = object{"lastDay": next.Format(time.DateOnly)}, "调整最后工作日"
+	sent := approvalConfirm(t, a.reader, q)
+	if !db.HcmPerExitCurrent.GetX(ctx, first.ID).LastDay.Equal(a.last) {
+		t.Fatal("未批准已改期")
+	}
+	// 重放终审不应生成新代。
+	end := approvalAction(sent, "APPROVE")
+	approvalConfirm(t, a.checker, end)
+	a.checker.call(t, approvalPath+"change", end, 200)
+	a.rescheduled52(t, first, next)
+}
+
+// rescheduled52 精确核对原、新停权件和该段唯一实际占用。
+func (a *formalExit52) rescheduled52(t *testing.T, first *ent.HcmPerExitCurrent, next time.Time) {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	cut := db.HcmPerExitCurrent.Query().OnlyX(ctx)
+	if cut.ID != first.ID || cut.EmploymentID != a.job.ID || !cut.LastDay.Equal(next) || cut.CutoffEpoch != first.CutoffEpoch+1 {
+		t.Fatal("未按原工作生效新截止")
+	}
+	original := db.HcmPerDelivery.Query().Where(d.InstructionKey(*first.CutKey)).OnlyX(ctx)
+	current := db.HcmPerDelivery.Query().Where(d.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	seat := db.HcmPerSeat.Query().Where(s.RevisionID(a.job.RevisionID)).OnlyX(ctx)
+	if original.State != "CANCELLED" || current.State != "PENDING" || db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT")).CountX(ctx) != 2 || seat.State != "USED" || seat.ValidUntil != nil {
+		t.Fatal("旧件仍有效、重复改期或提前退额")
+	}
+}
