@@ -79,7 +79,7 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 // checkEmptyMaterials 异动和离职可只凭核准任职依据受理，入职等仍须原件。
 func checkEmptyMaterials(form string) error {
 	switch form {
-	case "term", "secondment", "transfer", "exit":
+	case "term", "secondment", "transfer", "exit", "profile":
 		return nil
 	}
 	return ErrConflict

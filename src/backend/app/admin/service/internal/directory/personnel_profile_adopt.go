@@ -18,8 +18,15 @@ func (t *approvalTicket) finishProfile(c *ent.HcmCommand) error {
 	p := t.body.Profile
 	key := per.ApprovalKey{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Revision: t.row.ID, Kind: p.Field}
 	archive := ProfileArchive{Ctx: t.ctx, Tx: t.Tx}
-	if c.ActionCode == "PER_SUBMIT" {
+	switch c.ActionCode {
+	case "PER_SUBMIT":
 		return archive.Freeze(key, c.ID, p.Submitter)
+	case "PER_RETURN", "PER_WITHDRAW":
+		// 退回和撤回只保留旧稿并开下一稿，采用和批准人冻结只在终审发生。
+		return nil
+	case "PER_APPROVE":
+	default:
+		return ErrInvalid
 	}
 	grant, err := t.approverGrant(p)
 	if err != nil {
