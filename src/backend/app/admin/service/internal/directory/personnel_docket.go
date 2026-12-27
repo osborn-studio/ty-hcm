@@ -90,18 +90,27 @@ func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) e
 			return err
 		}
 	}
-	// 直接填写的变更在终审前重验原工作和送审版本。
-	if action == "APPROVE" && t.registeredMove() {
-		return t.recheckMove()
-	}
-	// 同内容替代仍须重查核实人及原责任人。
-	if d.Kind == "EXIT_REPLACE" && action == "APPROVE" {
-		return t.recheckReplacement()
+	// 接收和批准不能沿用提交时已经失效的号额。
+	if action == "APPROVE" {
+		return t.recheckApproval(d)
 	}
 	if action != "SUBMIT" {
 		return nil
 	}
 	return t.prepareDocketVersions(d)
+}
+
+// recheckApproval 正式调入先核准接收岗和工资责任，再用同一份接收依据检查工号。
+func (t *approvalTicket) recheckApproval(d *ent.HcmPerDocket) error {
+	if d.Kind == "EXIT_REPLACE" {
+		return t.recheckReplacement()
+	}
+	if t.registeredMove() {
+		if err := t.recheckMove(); err != nil {
+			return err
+		}
+	}
+	return t.approvalNumber()
 }
 
 // prepareDocketVersions 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
