@@ -152,14 +152,25 @@ func (a *closing0017) blockExit0017(t *testing.T, lock *ent.HcmPerPeriodLock, un
 
 // TestPER0017ExitOriginalEnd 固定期限雇佣查到原末日，止日之后的锁不妨碍提前离职。
 func TestPER0017ExitOriginalEnd(t *testing.T) {
+	checkExitOriginalEnd0017(t, 7)
+}
+
+// TestPER0017ExitEndAtCutoff 原雇佣刚好在首个不在册日到期，只有最后工作日仍在核锁范围。
+func TestPER0017ExitEndAtCutoff(t *testing.T) {
+	checkExitOriginalEnd0017(t, 0)
+}
+
+// checkExitOriginalEnd0017 提前离职与原期届满适用相同的排他止日。
+func checkExitOriginalEnd0017(t *testing.T, days int) {
+	t.Helper()
 	t.Run("AfterEnd", func(t *testing.T) {
-		a, until := boundedExit0017(t)
+		a, until := boundedExit0017(t, days)
 		a.lockBusiness(t, "EXIT", until)
 		a.dispatchExit0017(t, a.ready)
 	})
 	// 同时放置两把锁，受阻只能引用原雇佣最后一天的锁。
 	t.Run("AtEnd", func(t *testing.T) {
-		a, until := boundedExit0017(t)
+		a, until := boundedExit0017(t, days)
 		a.lockBusiness(t, "EXIT", until)
 		lock := a.lockBusiness(t, "EXIT", until.AddDate(0, 0, -1))
 		a.blockExit0017(t, lock, &until)
@@ -168,7 +179,7 @@ func TestPER0017ExitOriginalEnd(t *testing.T) {
 
 // TestPER0017ExitDependency 原复核资料过期时，仍按原雇佣范围重记受阻，不能恢复或终止。
 func TestPER0017ExitDependency(t *testing.T) {
-	a, until := boundedExit0017(t)
+	a, until := boundedExit0017(t, 7)
 	lock := a.lockBusiness(t, "EXIT", a.day)
 	blocked := a.blockExit0017(t, lock, &until)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -183,12 +194,12 @@ func TestPER0017ExitDependency(t *testing.T) {
 	a.officer.call(t, approvalPath+"preview", endRequest(again), 403)
 }
 
-// boundedExit0017 原雇佣已有限期，提前离职的首个不在册日比原排他止日早一周。
-func boundedExit0017(t *testing.T) (*closing0017, time.Time) {
+// boundedExit0017 按与首个不在册日相隔的天数建立原雇佣、主职和实占的共同止日。
+func boundedExit0017(t *testing.T, days int) (*closing0017, time.Time) {
 	t.Helper()
 	a := prepareTermCatalog(t, exitClosingItems)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	until := a.day.AddDate(0, 0, 7)
+	until := a.day.AddDate(0, 0, days)
 	db.Use(fixedEnd0017(until))
 	a.priorJob(t)
 	job := db.HcmPerEmployment.Query().OnlyX(ctx)

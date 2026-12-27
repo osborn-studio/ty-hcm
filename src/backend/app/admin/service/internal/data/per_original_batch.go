@@ -103,16 +103,28 @@ func (b originalBatch) active(ctx context.Context, tx *ent.Tx, g UseGuard, links
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.HcmPerRetention.Query().Where(u.TenantID(b.tenant), u.SecretIDIn(b.secrets...)).Order(u.ByID()).All(ctx)
+	rows, decisions, err := b.classify(ctx, tx, g.Clock)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	uses, _ := purgeUses(rows)
-	decisions, err := g.Clock.Classify(ctx, tx, uses)
-	if err != nil || len(decisions) != len(rows) {
+	if len(decisions) != len(rows) {
 		return nil, errSecret
 	}
 	return originalShares(rows, scopes, decisions, links), nil
+}
+
+// classify 一次核对全部用途。核看要求齐备，名册导出按件剔除缺少判定的行。
+func (b originalBatch) classify(ctx context.Context, tx *ent.Tx, clock PurgeClock) ([]*ent.HcmPerRetention, map[PurgeUse]PurgeDecision, error) {
+	rows, err := tx.HcmPerRetention.Query().Where(u.TenantID(b.tenant), u.SecretIDIn(b.secrets...)).Order(u.ByID()).All(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, nil, err
+	}
+	uses, _ := purgeUses(rows)
+	decisions, err := clock.Classify(ctx, tx, uses)
+	if err != nil {
+		return nil, nil, errSecret
+	}
+	return rows, decisions, nil
 }
 
 // originalShares 不得把其他份额的额度或期限授予本件。

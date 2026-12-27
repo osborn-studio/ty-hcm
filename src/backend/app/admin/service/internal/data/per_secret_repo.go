@@ -15,12 +15,13 @@ import (
 
 // SecretRepo 注入同一企业的密钥簿和由上游实现的实时权限复核。
 type SecretRepo struct {
-	Jobs      MaterialJobs                                               // 可选的受控调度来源，未安装不得退钥或清扫临时件。
-	Session   roles.Actor                                                // 仅自管请求使用的真实登录人和选账。
-	Uses      UseGuard                                                   // 读、识别和复制在现有锁内核对逐份期限和混件
-	DB        *ent.Client                                                // 用于建立查阅凭据的独立事务
-	Keys      *SecretKeys                                                // 库外核准的用途版本
-	Authorize func(context.Context, *ent.Tx, SecretRead) (string, error) // 复核会话、绑定、对象、字段及动作，返回授权摘要
+	AuthorizeExport PhoneExportAuthorizer                                      // 单独的整批导出授权，不复用详情或复制资格。
+	Jobs            MaterialJobs                                               // 可选的受控调度来源，未安装不得退钥或清扫临时件。
+	Session         roles.Actor                                                // 真实登录人和选账，导出任务必须使用原申请人。
+	Uses            UseGuard                                                   // 读、识别和复制在现有锁内核对逐份期限和混件
+	DB              *ent.Client                                                // 用于建立查阅凭据的独立事务
+	Keys            *SecretKeys                                                // 库外核准的用途版本
+	Authorize       func(context.Context, *ent.Tx, SecretRead) (string, error) // 复核会话、绑定、对象、字段及动作，返回授权摘要
 }
 
 // SecretUse 表示已由业务层核准的单份使用范围。

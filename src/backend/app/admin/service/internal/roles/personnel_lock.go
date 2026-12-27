@@ -15,28 +15,32 @@ func LockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation
 	if a.UserID == 0 || a.TenantID == 0 {
 		return 0, ErrForbidden
 	}
-	return lockPersonnel(ctx, tx, a, op)
+	v, _, err := lockPersonnel(ctx, tx, a, op)
+	if err == nil && a.BookID > 0 {
+		rememberPersonnel(ctx, tx, personnelOwner{tenant: a.TenantID, book: a.BookID, user: a.UserID, member: a.MembershipID, epoch: a.Epoch})
+	}
+	return v, err
 }
 
 // lockPersonnel 人员与服务来源分别校验后共享同一段账号及企业锁。
-func lockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) (int64, error) {
+func lockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) (int64, []uint32, error) {
 	ids, err := op.workAccounts(ctx, tx)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if err = op.lockIdentities(ctx, tx, a, ids); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	// 先取得企业控制行，再重读存在跨账号依赖的命令。
 	v, err := guard(ctx, tx, a.TenantID, true)
 	if err != nil || op.Related == nil {
-		return v, err
+		return v, ids, err
 	}
 	current, err := op.workAccounts(ctx, tx)
 	if err == nil && !slices.Equal(ids, current) {
-		return 0, ErrWorkSetChanged
+		return 0, nil, ErrWorkSetChanged
 	}
-	return v, err
+	return v, ids, err
 }
 
 // lockIdentities 账号和创建时的登录名始终位于企业控制行之前。
