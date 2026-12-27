@@ -32,6 +32,17 @@ func moveCatalog44(items []object) []object {
 	add("transfer_approve", "调动审批", approvalProfile("approve", transferProfile44("read")))
 	execute := object{"fields": transferProfile44("read"), "states": []string{"READY", "CHECKING", "BLOCKED"}, "flow": "confirm", "node": "execute"}
 	add("transfer_execute", "确认调动", execute)
+	// 跨公司调动分别核对两家雇主，门店对象之外补公司叶子。
+	for _, row := range rows {
+		switch row["action"] {
+		case "transfer", "transfer_approve", "transfer_execute":
+			objects := append([]object{}, row["objects"].([]object)...)
+			for co, key := range map[string]string{"co1": "4051", "co2": "4052"} {
+				objects = append(objects, object{"id": "org-" + co, "name": "公司" + co, "kind": "COMPANY", "key": key, "group": ""})
+			}
+			row["objects"] = objects
+		}
+	}
 	return rows
 }
 
