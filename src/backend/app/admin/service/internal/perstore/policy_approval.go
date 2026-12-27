@@ -3,9 +3,10 @@ package perstore
 
 import (
 	"encoding/json"
-	"strings"
+	"slices"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -103,7 +104,9 @@ func (s policySpec) parseRegister(raw []byte) (policySpec, error) {
 	switch s.Subtype {
 	case "LOCK":
 		s.lock = &lockPolicy{}
-		if decode(raw, s.lock) != nil || !keys(s.lock.Code) || strings.TrimSpace(s.lock.Code) != s.lock.Code || s.lock.At.IsZero() {
+		// 严格核对原码，不能把大小写、空格或登记类别自动改成可发布的锁。
+		known, _ := per.PeriodLockCodes("")
+		if decode(raw, s.lock) != nil || !slices.Contains(known, s.lock.Code) || s.lock.At.IsZero() {
 			return policySpec{}, roles.ErrInvalid
 		}
 	case "POST":

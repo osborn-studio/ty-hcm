@@ -8,9 +8,12 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	entgo "entgo.io/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperiodlock"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -33,13 +36,86 @@ func TestPER0011MergedPolicy(t *testing.T) {
 // lockDraft11 同一营业组织、公司和账套的锁期，起始日期与启用时刻分开存放。
 func lockDraft11(t *testing.T, a *approvalEnv) directory.PolicyCommand {
 	t.Helper()
+	return lockCodeDraft11(t, a, "PER")
+}
+
+// lockCodeDraft11 保持核准范围和实际生效时刻不变，只替换被锁业务。
+func lockCodeDraft11(t *testing.T, a *approvalEnv, code string) directory.PolicyCommand {
+	t.Helper()
 	q := configDraft11(t, a)
 	body, err := json.Marshal(object{"schemaVersion": 1, "subtype": "LOCK", "companyKey": "co1", "bookScope": []int64{a.book.ID},
 		"orgScope": []int64{4001}, "zone": a.book.TimeZone, "business": "PER", "basis": "lock-basis",
-		"businessCode": "PER", "activatedAt": "2028-01-02T00:00:00Z"})
+		"businessCode": code, "activatedAt": "2028-01-02T00:00:00Z"})
 	ensure(t, err)
 	q.Draft.Kind, q.Draft.Key, q.Draft.Spec = "APPROVAL", "period-lock", body
 	return q
+}
+
+// TestPER0011LockBusiness 非法业务在准备时拒绝，合法业务经独立核准后原样发布。
+func TestPER0011LockBusiness(t *testing.T) {
+	a := ruleOffice11(t)
+	maker, checker := configActor11(t, a.reader), configActor11(t, a.checker)
+	for _, code := range []string{"", "OFFBOARD", "TERM", "SECONDMENT", "PER_EXIT", "PER_TERM", "exit", "Move", " MOVE", "EXIT ", "EN TRY"} {
+		t.Run("拒绝/"+code, func(t *testing.T) { a.rejectLockCode11(t, maker, code) })
+	}
+	// 每把锁独立签发，防止同一稳定键的续版校验干扰业务码判定。
+	for _, code := range []string{"PER", "ENTRY", "EXIT", "TRANSFER", "MOVE"} {
+		t.Run("核准/"+code, func(t *testing.T) {
+			q := lockCodeDraft11(t, a, code)
+			q.Draft.Key += "-" + code
+			id := a.confirmDraft11(t, maker, checker, q)
+			lock := a.db.Client.HcmPerPeriodLock.Query().Where(hcmperperiodlock.PolicyID(id)).OnlyX(viewer.NewSystemViewerContext(t.Context()))
+			if lock.BusinessCode != code {
+				t.Fatalf("业务码从 %q 变为 %q", code, lock.BusinessCode)
+			}
+		})
+	}
+}
+
+// rejectLockCode11 独立请求和原件键排除重放及同键冲突，八项账面均不能改变。
+func (a *approvalEnv) rejectLockCode11(t *testing.T, maker directory.SelfAccess, code string) {
+	t.Helper()
+	q := lockCodeDraft11(t, a, code)
+	q.Draft.Key += "-" + q.Request
+	before := a.policyWrites11(t)
+	out, err := maker.ConfigurePolicy(t.Context(), q)
+	// 不得先受理无效配置再留给核准人处理。
+	after := a.policyWrites11(t)
+	if !errors.Is(err, roles.ErrInvalid) || out != nil || after != before {
+		t.Fatalf("非法业务码 %q 未在写入前拒绝，错误 %v，账面 %v 变为 %v", code, err, before, after)
+	}
+}
+
+// TestPER0011LegacyLockDecision 旧版已受理的未知码待核件也不得获准发布。
+func TestPER0011LegacyLockDecision(t *testing.T) {
+	a := ruleOffice11(t)
+	checker := configActor11(t, a.checker)
+	old := a.legacyLockDraft11(t)
+	q := policyDecision11(t, a, old.ID, 0)
+	before := a.policyWrites11(t)
+	out, err := checker.ConfigurePolicy(t.Context(), q)
+	// 既不能签发锁，也不能把旧稿改成已核或已驳回。
+	got := a.db.Client.HcmPerPolicy.GetX(viewer.NewSystemViewerContext(t.Context()), old.ID)
+	if !errors.Is(err, roles.ErrInvalid) || out != nil || a.policyWrites11(t) != before ||
+		got.State != "REQUESTED" || got.Version != old.Version || got.Digest != old.Digest || got.CheckerBindingID != nil || got.DecisionAt != nil {
+		t.Fatal("非法旧锁期获准发布或改写原稿", err, got.State)
+	}
+}
+
+// legacyLockDraft11 以持有配置准备权的真实绑定构造旧版存下的锁期原件。
+func (a *approvalEnv) legacyLockDraft11(t *testing.T) *ent.HcmPerPolicy {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	maker := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.config_load")).OnlyX(ctx)
+	d := lockCodeDraft11(t, a, "OFFBOARD").Draft
+	from, err := time.Parse(time.DateOnly, d.From)
+	ensure(t, err)
+	// 按原文生成规范化摘要，避免把摘要错误误认为业务码拒绝。
+	var spec object
+	ensure(t, json.Unmarshal(d.Spec, &spec))
+	raw, digest := digestSpec(t, spec)
+	return db.HcmPerPolicy.Create().SetTenantID(a.book.TenantID).SetKind(d.Kind).SetPolicyKey(d.Key).SetRevisionNo(d.Revision).
+		SetValidFrom(from).SetApprovalRef(d.Proof).SetSpec(raw).SetDigest(digest).SetState("REQUESTED").SetMakerBindingID(maker.BindingID).SaveX(ctx)
 }
 
 // TestPER0011RealImpact 同一规则在真实权限下先证可发布，再比较准备以后新增的未建档登记。
