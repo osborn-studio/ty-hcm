@@ -27,10 +27,16 @@ type file64 struct {
 // newFile64 用现有受理入口保存清单，随后按原批领取。
 func newFile64(t *testing.T) *file64 {
 	t.Helper()
+	return configuredFile64(t, trialExport(t))
+}
+
+// configuredFile64 首次受理前确定真实观察范围，之后不得换列、换人或改快照。
+func configuredFile64(t *testing.T, trial *exportTrial) *file64 {
+	t.Helper()
 	ctx, db := data60(t)
 	db.HcmPersonBinding.Create().SetID(1).SetUserID(1).SetPersonKey("合成人甲").SetEvidenceRef("合成").SetBoundAt(time.Now().Add(-time.Hour)).ExecX(ctx)
 	db.Membership.Create().SetID(1).SetTenantID(1).SetUserID(1).SetStatus("ACTIVE").ExecX(ctx)
-	f := &file64{ctx: ctx, db: db, trial: trialExport(t), actor: roles.Actor{TenantID: 1, BookID: 2, UserID: 1, MembershipID: 1, SelectionEnabled: true, Choice: selectedBook60(2)}}
+	f := &file64{ctx: ctx, db: db, trial: trial, actor: roles.Actor{TenantID: 1, BookID: 2, UserID: 1, MembershipID: 1, SelectionEnabled: true, Choice: selectedBook60(2)}}
 	if _, e := start64(t, db, f.trial, "retrieve-64"); e != nil {
 		t.Fatal("受理", e)
 	}
