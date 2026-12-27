@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"regexp"
 	"time"
 
@@ -134,9 +135,25 @@ func usable(row *ent.HcmPerRetention) bool {
 	return !now.Before(row.FromAt) && (row.UseUntil == nil || now.Before(*row.UseUntil)) && (row.DueAt == nil || now.Before(*row.DueAt))
 }
 
-// verify 新写资料核对密文摘要后按登记版本验读。
+// validCipherDigest 新写和重封只摘要密文字节，旧字段说明曾用 orgDigest(cipher)。
+func validCipherDigest(row *ent.HcmPerSecret) bool {
+	if row.Cipher == nil {
+		return false
+	}
+	if row.Digest == sumText(*row.Cipher) {
+		return true
+	}
+	// 不把历史格式扩展到证卡、处置说明或其他用途。
+	if row.Item != "FIELD_REASON" {
+		return false
+	}
+	old, err := json.Marshal([]any{*row.Cipher})
+	return err == nil && row.Digest == sumText(old)
+}
+
+// verify 核对密文摘要后按登记版本验读。
 func (k *SecretKeys) verify(row *ent.HcmPerSecret) ([]byte, error) {
-	if row.Cipher == nil || row.Digest != sumText(*row.Cipher) {
+	if !validCipherDigest(row) {
 		return nil, errSecret
 	}
 	ref := envelope.SecretRef{Tenant: row.TenantID, UID: row.UID, Item: row.Item, Version: row.KeyVersion}
