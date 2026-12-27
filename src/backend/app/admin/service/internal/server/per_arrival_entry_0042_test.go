@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -181,6 +182,14 @@ func (a *registeredExecution) race42(t *testing.T, first, second object) []int {
 	}
 	wait.Wait()
 	return codes
+}
+
+// arrivalRow42 按回执编号回读原事实，供后续状态断言使用。
+func (a *registeredExecution) arrivalRow42(t *testing.T, out object) *ent.HcmPerArrival {
+	t.Helper()
+	id, err := strconv.ParseInt(fmt.Sprint(out["arrivalId"]), 10, 64)
+	require.NoError(t, err)
+	return a.db.Client.HcmPerArrival.GetX(viewer.NewSystemViewerContext(t.Context()), id)
 }
 
 // enableArrival42 只给原经办加到岗执行权，其余授权不变。
