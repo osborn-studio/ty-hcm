@@ -75,6 +75,9 @@ func (t *approvalTicket) prepareDocket(action string) error {
 			return err
 		}
 	}
+	if action == "APPROVE" {
+		return t.approvalNumber()
+	}
 	if action != "SUBMIT" {
 		return nil
 	}
