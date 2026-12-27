@@ -14,7 +14,7 @@ import (
 
 // transferItems 使用实际门店号，两份独立许可各有完整字段。
 func transferItems(items []object) []object {
-	items = termItems(items)
+	items = receptionItems15(termItems(items), "transfer")
 	stores := items[0]["objects"].([]object)
 	stores[1]["key"] = "4002"
 	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "assignment": []string{"write"}}
@@ -105,7 +105,7 @@ func (a *transferEnv) rights(t *testing.T, both bool) {
 	for _, store := range []string{"a", "b"} {
 		a.transferGrant(t, a.account, "transfer_approve", store)
 	}
-	q := approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"})
+	q := a.crossRule15(t, "transfer", "b")
 	a.call(t, transferPath+"publish", q, 200)
 }
 

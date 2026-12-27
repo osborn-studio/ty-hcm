@@ -33,7 +33,7 @@ func (a *transferEnv) fromSecond(t *testing.T) {
 	a.store = "4002"
 	secondOrigin(t, a.approvalEnv, "co1")
 	a.store = "4001"
-	q := approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"})
+	q := a.crossRule15(t, "secondment", "c")
 	q["source"].(object)["sourceKey"] = "row-b"
 	q["source"].(object)["objectId"] = "b"
 	q["change"].(object)["rule"].(object)["objectId"] = "b"

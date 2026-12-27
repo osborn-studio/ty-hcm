@@ -63,6 +63,9 @@ func (t *approvalTicket) docket() (*ent.HcmPerDocket, error) {
 	if row.RevisionID != r.ID || row.CompanyKey != t.record.CompanyKey || fmt.Sprint(row.OrgID) != t.body.Store {
 		return nil, ErrConflict
 	}
+	if _, err := t.docketCompanies(row); err != nil {
+		return nil, err
+	}
 	return row, nil
 }
 
@@ -109,6 +112,7 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 	if !t.permit(candidate, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
 	}
+	// 确定接手目标后再核对两侧当前资料版与全部必需字段。
 	fields, err := t.handoverFields(row, candidate)
 	if err != nil {
 		return nil, err
@@ -124,10 +128,15 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 
 // checkTransfer 签署验证与真实变更分开，预览不写入。
 func (t *approvalTicket) checkTransfer(q *api.PersonnelApprovalAction, op *perstore.Takeover, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.prepareTakeover(op); err != nil {
+		return nil, err
+	}
+	// 预览后事由发生变化必须重新核对。
+	op.Basis = orgDigest(op.Basis, op.Cause)
 	if q.Proof != "" && q.Proof != op.Basis {
 		return nil, ErrConflict
 	}
-	if err := t.prepareTakeover(op); err != nil {
+	if err := op.Prepare(); err != nil {
 		return nil, err
 	}
 	if q.Proof == "" {
@@ -146,26 +155,16 @@ func (t *approvalTicket) prepareTakeover(op *perstore.Takeover) error {
 		return err
 	}
 	op.Owner = flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: b.ID, PersonKey: b.PersonKey}
-	t.findTransferCause(op, b)
-	return op.Prepare()
-}
-
-// findTransferCause 原人无法办理的原因必须由服务端确定。
-func (t *approvalTicket) findTransferCause(op *perstore.Takeover, b *ent.HcmPersonBinding) {
+	op.Cause, err = t.handlerCause(op.Owner, b)
+	if err != nil {
+		return err
+	}
 	owner := t.team.Members[op.Owner.MemberID]
-	// 原人仍可正常办理时禁止任意转单。
-	switch {
-	case b.EndedAt != nil && !b.EndedAt.After(t.Now):
-		op.Cause = "REBOUND"
-	case owner == nil:
-		op.Cause = "DISABLED"
-	case workActor(owner) != op.Owner:
-		op.Cause = "REBOUND"
-	case !t.permit(owner, "entry", "submit", "DRAFT"):
-		op.Cause = "SCOPE_LOST"
-	case !t.coversCandidates(owner, op.Stores):
+	// 跨店冲突只适用于原人身份已核实且仍有本店资格的场景。
+	if op.Cause == "" && owner != nil && !t.coversCandidates(owner, op.Stores) {
 		op.Cause, op.CrossScope = "CROSS_SCOPE", true
 	}
+	return nil
 }
 
 // commitTakeover 先建受理，再写条件更新、参与链和唯一事件。
@@ -214,6 +213,7 @@ func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
 	if err != nil {
 		return err
 	}
+	// 候选编号与原组必须一一对应，不能用部分可见人员缩小回避范围。
 	if len(rows) != len(ids) {
 		return ErrConflict
 	}
@@ -235,6 +235,7 @@ func (t *approvalTicket) nameReviewers(op *perstore.Takeover, rows []*ent.HcmPer
 	for _, key := range denied {
 		blocked[t.partyRoot(key)] = true
 	}
+	// 先排除关联自然人，再独立核实其是否覆盖整组候选。
 	for _, member := range t.team.Members {
 		if blocked[t.partyRoot(member.Person)] || !t.coversCandidates(member, op.Stores) {
 			continue
@@ -265,6 +266,7 @@ func (t *approvalTicket) nameSources(m *scopeproof.Colleague) []perstore.NameSou
 		if it.Action != req.Action || row.ObjectID != t.body.Object || row.Kind != "STORE" || row.Key != t.body.Store || row.Group != "" {
 			continue
 		}
+		// 在同一来源内核全本步查阅字段，不能把缺项借给其他授权补足。
 		profile, err := scopecatalog.NormalizeProfile(it.Profile)
 		if err != nil || profile.Node != req.Node || !approvalAllowed(req, profile, row) {
 			continue

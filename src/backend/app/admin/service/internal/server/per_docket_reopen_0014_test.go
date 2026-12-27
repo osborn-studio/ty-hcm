@@ -33,7 +33,7 @@ func TestPER0014Reopen(t *testing.T) {
 				t.Fatal("退审回执与第一次开立的新稿不一致")
 			}
 			checkNewDraft14(t, db, original, d)
-			checkReopenRetry14(t, a, actor, q, closed)
+			a.checkReopenRetry14(t, actor, q, closed)
 		})
 	}
 }
@@ -49,10 +49,7 @@ func checkNewDraft14(t *testing.T, db *ent.Client, old *ent.HcmRevision, d *ent.
 	}
 	closed := db.HcmRevision.GetX(ctx, old.ID)
 	fresh := db.HcmRevision.GetX(ctx, current.RevisionID)
-	if closed.AcceptNo == nil || *closed.AcceptNo != *old.AcceptNo || !bytes.Equal(closed.Snapshot, old.Snapshot) || fresh.PreviousID == nil || *fresh.PreviousID != old.ID ||
-		fresh.ApprovalState != "DRAFT" || fresh.RevisionNo != old.RevisionNo+1 || fresh.FlowRuleID != nil || fresh.AcceptNo != nil || fresh.SubmittedAt != nil {
-		t.Fatal("新稿冒用了已送稿信息或修改了原件")
-	}
+	checkReopenedVersions14(t, old, closed, fresh)
 	// 原审批任务不再可办。
 	if db.HcmPerExclusion.Query().OnlyX(ctx).ClosedAt == nil || db.HcmPerClaim.Query().Where(cl.RevisionID(old.ID)).OnlyX(ctx).State != "RELEASED" ||
 		db.HcmPerClaim.Query().Where(cl.RevisionID(fresh.ID)).ExistX(ctx) || db.HcmTask.Query().Where(hcmtask.RevisionIDIn(old.ID, fresh.ID), hcmtask.State("OPEN")).ExistX(ctx) {
@@ -60,8 +57,17 @@ func checkNewDraft14(t *testing.T, db *ent.Client, old *ent.HcmRevision, d *ent.
 	}
 }
 
+// checkReopenedVersions14 原件保持送审时的快照，新稿只能继承前序引用。
+func checkReopenedVersions14(t *testing.T, old, closed, fresh *ent.HcmRevision) {
+	t.Helper()
+	if closed.AcceptNo == nil || *closed.AcceptNo != *old.AcceptNo || !bytes.Equal(closed.Snapshot, old.Snapshot) || fresh.PreviousID == nil || *fresh.PreviousID != old.ID ||
+		fresh.ApprovalState != "DRAFT" || fresh.RevisionNo != old.RevisionNo+1 || fresh.FlowRuleID != nil || fresh.AcceptNo != nil || fresh.SubmittedAt != nil {
+		t.Fatal("新稿冒用了已送稿信息或修改了原件")
+	}
+}
+
 // checkReopenRetry14 重送后旧命令仍只返回当初的新稿号，不能冒用今天的进度。
-func checkReopenRetry14(t *testing.T, a *termEnv, actor *fixture, q, receipt object) {
+func (a *termEnv) checkReopenRetry14(t *testing.T, actor *fixture, q, receipt object) {
 	t.Helper()
 	out := approvalConfirm(t, a.reader, approvalAction(receipt, "SUBMIT"))
 	if out["state"] != "PENDING" || out["revisionNo"] != "2" {

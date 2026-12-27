@@ -94,6 +94,7 @@ func (f *fixture) call(t *testing.T, path string, input object, want int) object
 	body, err := json.Marshal(input)
 	ensure(t, err)
 	req := httptest.NewRequest(method, "/admin/v1/"+path, bytes.NewReader(body))
+	// 已登录请求与访客请求复用同一路径，只按夹具提供的当前身份发送。
 	req.Header.Set("Content-Type", "application/json")
 	if f.token != "" {
 		req.Header.Set("Authorization", "Bearer "+f.token)
@@ -118,6 +119,7 @@ func TestLoginHTTP(t *testing.T) {
 	if f.call(t, "me", nil, 200)["homePath"] != "/hcm/roles" {
 		t.Fatal("登录后未进入管理页面")
 	}
+	// 菜单必须来自刚完成认证的会话。
 	if len(f.call(t, "routes", nil, 200)["items"].([]any)) != 1 {
 		t.Fatal("菜单缺失")
 	}
@@ -139,6 +141,7 @@ func TestRoleHTTP(t *testing.T) {
 	p := f.call(t, "hcm/roles/preview", body, 200)
 	page := "hcm/roles?page=1&pageSize=2"
 	before := f.call(t, page, nil, 200)
+	// 先核对预览后的总数及分页，再验证确认请求的幂等性。
 	if before["total"] != "4" || len(before["items"].([]any)) != 2 {
 		t.Fatal("预览落库或分页错误")
 	}

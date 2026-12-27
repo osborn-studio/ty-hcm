@@ -242,11 +242,13 @@ func checkPolicyGuards(t *testing.T) {
 			expectPolicyDenied(t, old, next, review)
 		})
 	}
-	// 已经自然到期且正好连续的版本无需再缩短。
+	// 真实核准仅收口开放前版，有限版恰好相接同样整笔拒绝。
 	old, next, review := samplePolicyPair()
 	old.period.Until = next.period.From
 	change, err := planPolicyHandover(old, next, review)
-	expectPolicyChange(t, change, err, policyChange{prior: old, next: next})
+	if err != roles.ErrConflict || change != (policyChange{}) {
+		t.Fatal("有限前版相接时未按发布事务拒绝", err)
+	}
 }
 
 // policyHandoverCases 单独验证不可交接的组合。

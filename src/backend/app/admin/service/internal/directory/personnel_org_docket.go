@@ -12,12 +12,18 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 )
 
-// docketFinished 必须能追到同一企业、账套、原单的当前修订。旧版、未知状态和缺失引用均拦截。
-func docketFinished(d *ent.HcmPerDocket, c *ent.HcmCase, r *ent.HcmRevision, e *ent.HcmExecution) bool {
+// docketRevisionMatches 组织依赖与审批都必须追到同一企业、账套、原单的当前修订。
+func docketRevisionMatches(d *ent.HcmPerDocket, c *ent.HcmCase, r *ent.HcmRevision) bool {
 	if c == nil || c.BusinessCode != "PER" || c.TenantID != d.TenantID || c.BookID != d.BookID || c.ID != d.CaseID {
 		return false
 	}
-	if r == nil || r.TenantID != d.TenantID || r.BookID != d.BookID || r.ID != d.RevisionID || r.CaseID != c.ID || r.RevisionNo != c.CurrentNo {
+	// 同一原单的历史修订不能代表当前在办。
+	return r != nil && r.TenantID == d.TenantID && r.BookID == d.BookID && r.ID == d.RevisionID && r.CaseID == c.ID && r.RevisionNo == c.CurrentNo
+}
+
+// docketFinished 旧版、未知状态和缺失引用均拦截。
+func docketFinished(d *ent.HcmPerDocket, c *ent.HcmCase, r *ent.HcmRevision, e *ent.HcmExecution) bool {
+	if !docketRevisionMatches(d, c, r) {
 		return false
 	}
 	// 退回、撤回还需核对后继稿件，不能借前版状态放行。

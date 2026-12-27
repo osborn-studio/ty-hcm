@@ -31,6 +31,7 @@ func (l *fieldLab13) waiting13(t *testing.T) {
 	defer cleanup.Finish(tx.Rollback)
 	s := tx.HcmPerStewardship.Query().Where(hcmperstewardship.MemberID(int64(l.ids[0]))).OnlyX(ctx)
 	c := tx.HcmCase.Create().SetTenantID(1).SetBookID(1).SetObjectKey("impact").SetBusinessCode("PER").SetCompanyKey("A").SaveX(ctx)
+	// 核验中的修订绑定合成经办人的真实成员和人员关系。
 	r := tx.HcmRevision.Create().SetTenantID(1).SetBookID(1).SetCaseID(c.ID).SetRevisionNo(c.CurrentNo).
 		SetOwnerMemberID(s.MemberID).SetOwnerBindingID(s.BindingID).SetFormKey("entry").SetFormVersion("1").
 		SetSubjectKey("field-subject").SetPayload([]byte("{}")).SetApprovalState("DRAFT").SaveX(ctx)
@@ -64,6 +65,7 @@ func (l *fieldLab13) impact13(t *testing.T) {
 		if p["inProgress"] != float64(1) || p["blocked"] != float64(1) {
 			t.Fatal("未统计核验中的单据", key)
 		}
+		// 预览已经识别唯一经办人受阻，实际保存必须再次拦截。
 		l.reader.call(t, fieldsPath13+"save", q, 409)
 	}
 	q := form13(t, l.reader, 4001)
@@ -84,6 +86,7 @@ func TestPER0013Concurrent(t *testing.T) {
 	a, b := form13(t, l.reader, 4001), form13(t, l.checker, 4001)
 	matrixCells13(a, "storeView")["salary"] = "read"
 	matrixCells13(b, "storeView")["exitReason"] = "read"
+	// 两次预览都在提交前完成，保证两方从同一版本竞争。
 	preview13(t, l.reader, a)
 	preview13(t, l.checker, b)
 	results := make(chan int, 2)

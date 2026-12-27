@@ -32,6 +32,7 @@ func TestPER0013Revoke(t *testing.T) {
 	if !hasFields13(t, l.reader) || hasFields13(t, l.fixture) {
 		t.Fatal("未按当前任期控制菜单")
 	}
+	// 先保留撤权前的真实页面版本，随后验证原页面和菜单同时失效。
 	l.initMatrix13(t)
 	old := form13(t, l.reader, 4001)
 	preview13(t, l.reader, old)
@@ -70,6 +71,7 @@ func TestPER0013Rollback(t *testing.T) {
 	db := l.db.Client
 	before := db.HcmCommand.Query().CountX(ctx)
 	next := l.plain
+	// 只替换本次密封依赖，保留原会话和已核准的修改请求。
 	l.reader.http = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r.WithContext(directory.WithFieldVault(r.Context(), nil)))
 	})

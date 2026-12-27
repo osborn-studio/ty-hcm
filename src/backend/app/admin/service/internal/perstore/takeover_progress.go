@@ -31,6 +31,7 @@ func (s *Takeover) previousReleased(ctx context.Context, tx *ent.Tx) error {
 		if old.ID != *r.PreviousID {
 			continue
 		}
+		// 只认同单上一修订，必须已结束且来源已释放。
 		if old.CaseID != r.CaseID || old.RevisionNo+1 != r.RevisionNo || !s.ended(old) {
 			return flow.ErrConflict
 		}

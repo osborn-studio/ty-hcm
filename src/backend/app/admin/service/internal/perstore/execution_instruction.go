@@ -61,10 +61,17 @@ func (s *ExecutionRecord) Arrival(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 保留最新确认状态，尚未核实不加载亲验事实。
 	s.Confirmation = v
 	if v.State != "CONFIRMED" || v.InspectionID == nil {
 		return nil
 	}
+	return s.readInspection(ctx, tx)
+}
+
+// readInspection 报到和亲验必须是同一原单的两条有序事实。
+func (s *ExecutionRecord) readInspection(ctx context.Context, tx *ent.Tx) error {
+	e, v := s.Row, s.Confirmation
 	rows, err := tx.HcmPerArrival.Query().Where(a.TenantID(e.TenantID), a.BookID(e.BookID), a.CaseID(s.Docket.CaseID),
 		a.RevisionID(e.RevisionID), a.IDIn(v.ArrivalID, *v.InspectionID)).Order(ent.Asc(a.FieldFactNo)).All(ctx)
 	if err != nil {

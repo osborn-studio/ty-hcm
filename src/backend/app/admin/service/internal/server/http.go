@@ -52,14 +52,18 @@ func NewHTTP(svc *service.Platform) *http.Server {
 		http.Middleware(personnelRecovery()), http.Filter(filter), http.ResponseEncoder(encodeCapabilities))
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
-	// 人员入口只在已启用选账的整合服务上注册。
+	registerPersonnel(s, svc)
+	return s
+}
+
+// registerPersonnel 仅在启用选账的整合服务上注册人员入口。
+func registerPersonnel(s *http.Server, svc *service.Platform) {
 	if svc.Directory() != nil && svc.BooksEnabled() {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
 		admin.RegisterPersonnelLegacyHTTPServer(s, svc)
 	}
-	return s
 }
 
 // registerDirectory 选账模式独立启用共享的企业入口。

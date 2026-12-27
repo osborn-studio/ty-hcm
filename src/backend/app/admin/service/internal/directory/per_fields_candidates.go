@@ -38,6 +38,7 @@ func (x *fieldQueue) candidates(row *ent.HcmPerDocket, people map[string]bool) b
 			return false
 		}
 	}
+	// 核对任务有自己的候选组，不得借用送审池的办理人。
 	for _, review := range reviews {
 		if !x.reviewCandidates(row, review, people) {
 			return false
@@ -138,6 +139,7 @@ func docketStep(row *ent.HcmPerDocket) fieldStep {
 		if row.FillMode == "SELF" {
 			step.action = "selfFill"
 		}
+		// 可补交字段只认当前登记的白名单，读取失败不能授予整表写权。
 		if json.Unmarshal(row.AllowedFields, &step.writes) != nil || len(step.writes) == 0 {
 			return fieldStep{}
 		}
@@ -183,6 +185,7 @@ func (x *fieldQueue) atStore(row *ent.HcmPerDocket, step fieldStep, m *scopeproo
 		}
 		matrix = old.Matrix
 	}
+	// 先按实际生效矩阵确认必需项，再检查成员本身的办理资格。
 	if !step.available(matrix) {
 		return false
 	}
@@ -224,6 +227,7 @@ func (x *fieldQueue) canActAt(m *scopeproof.Colleague, s fieldStep, q policy.Req
 		if item.Action != q.Action || r.Kind != "STORE" || r.Key != target.store || r.Group != "" || !matchesRosterLeaf(item, r) {
 			continue
 		}
+		// 把节点、用途和状态限定在当前授权内，不能从其他授予补足。
 		profile, err := scopecatalog.NormalizeProfile(item.Profile)
 		if err != nil || profile.Node != q.Node || profile.Flow != q.Flow || !slices.Contains(profile.States, q.State) {
 			continue

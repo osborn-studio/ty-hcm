@@ -38,6 +38,7 @@ func TestPERImportApplyHistoryProof(t *testing.T) {
 // TestPERImportApplyHistoryScope 原批准不能扩大经办人可处理的业务日期。
 func TestPERImportApplyHistoryScope(t *testing.T) {
 	a := approvalChecker(t, applyTab(t, "历史"))
+	a.onlyHistoryApproval(t)
 	a.call(t, importPath+"history/publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	q := applyHistory(t, a.matchEnv, "", -20)
 	a.reader.call(t, importPath+"confirm", applyRequest(q), 200)
@@ -54,6 +55,9 @@ func TestPERImportApplyHistory(t *testing.T) {
 	a.reader.call(t, importPath+"confirm", applyRequest(q), 200)
 	g := findGroup(t, applyGroups(t, a.reader, q), "ACCEPTED")
 	draft := object{"caseId": g["caseId"], "revisionNo": "1", "version": "1"}
+	// 仅持通用入职权限的候选人不能审批历史。改授历史权限后再实际送审。
+	a.reader.call(t, approvalPath+"preview", approvalAction(draft, "SUBMIT"), 409)
+	a.onlyHistoryApproval(t)
 	pending := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	// 原经办人不能审批本人的历史采用申请。
 	approve := approvalAction(pending, "APPROVE")
@@ -62,6 +66,19 @@ func TestPERImportApplyHistory(t *testing.T) {
 	if approved["state"] != "APPROVED" {
 		t.Fatal("复核未通过")
 	}
+	a.checkHistoryOnly(t, q)
+}
+
+// onlyHistoryApproval 用独立历史权限替换审批人的入职权限。
+func (a *approvalEnv) onlyHistoryApproval(t *testing.T) {
+	t.Helper()
+	perDirect(t, a.fixture, a.account, "history_approve")
+	revokePolicy11(t, a, a.grant)
+}
+
+// checkHistoryOnly 采用历史凭据不应触发新雇佣或入职执行。
+func (a *approvalEnv) checkHistoryOnly(t *testing.T, q object) {
+	t.Helper()
 	_ = findGroup(t, applyGroups(t, a.reader, q), "APPLIED")
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	if a.db.Client.HcmPerEmployment.Query().CountX(ctx) != 0 || a.db.Client.HcmExecution.Query().CountX(ctx) != 0 {

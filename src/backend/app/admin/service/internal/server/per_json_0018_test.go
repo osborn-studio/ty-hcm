@@ -33,6 +33,7 @@ func (c rawCase18) send18(t *testing.T, f *fixture) []byte {
 	for _, key := range []string{"X-Hcm-Personnel-Entry", "X-Hcm-Personnel-Legacy", "X-Hcm-Book-Id", "X-Hcm-Tenant-Id", "X-Hcm-Actor", "X-Hcm-Admin", "X-Trace-Id"} {
 		req.Header.Set(key, "1")
 	}
+	// 客户端声明的停用值不能替代服务启动配置。
 	req.Header.Set("PLAT_PER_LEGACY_DISABLED", "0")
 	out := httptest.NewRecorder()
 	f.http.ServeHTTP(out, req)
@@ -89,6 +90,7 @@ func TestPER0018JSON(t *testing.T) {
 	body := rawCase18{read, target18, 200, ""}.send18(t, a.reader)
 	checkNumbers18(t, body)
 	guest := *a.reader
+	// 复用同一读取凭据，只移除登录身份以验证认证先于对象查找。
 	guest.token = ""
 	rawCase18{read, target18, 401, "SESSION_INVALID"}.send18(t, &guest)
 	rawCase18{read, target18, 403, "PER_FORBIDDEN"}.send18(t, a.checker)
@@ -107,6 +109,7 @@ func badNumbers18(t *testing.T, f *fixture) {
 		code   int
 		reason string
 	}{
+		// 主键必须是规范十进制字符串，缺值和非规范写法均拒绝。
 		{`null`, 400, "PER_INVALID"}, {`""`, 400, "PER_INVALID"}, {`"01"`, 400, "PER_INVALID"}, {`"0"`, 400, "PER_INVALID"},
 		{`9007199254740997`, 400, "CODEC"}, {`9.0`, 400, "CODEC"}, {`"9223372036854775808"`, 400, "PER_INVALID"},
 		{`"9007199254740998"`, 409, "PER_CONFLICT"}, {`"1","expectedVersion":"1"`, 400, "CODEC"},
@@ -134,6 +137,7 @@ func masks18(t *testing.T, f *fixture) {
 		`"updateMask":"staffNo","data":null}`,
 		`"updateMask":"note","clearNote":true}`,
 	} {
+		// 非法修改掩码不能借停用提示绕过请求校验。
 		rawCase18{draftPath + "save", head + tail, 400, "PER_INVALID"}.send18(t, f)
 	}
 	rawCase18{draftPath + "save", head + `"updateMask":"note","data":{"note":"sensitive-0018"}}`, 403, "PER_FORBIDDEN"}.send18(t, f)

@@ -31,16 +31,20 @@ func (t *entryExecution) inspectEntry(mode string) error {
 	} else if err := t.inspectLocal(); err != nil {
 		return err
 	}
-	t.buildGate()
-	return nil
+	return t.buildGate()
 }
 
-// buildGate 原成员缺失、停用或绑定不符均不能沿用批准。
-func (t *entryExecution) buildGate() {
+// buildGate 原经办资格与实办人分开核查，真实投递与预览共用本次锁内的事实。
+func (t *entryExecution) buildGate() error {
 	a := t.Value.Owner
 	m := t.team.Members[a.MemberID]
+	cause, err := t.approvedOwnerCause()
+	if err != nil {
+		return err
+	}
+	// 已批准入职的永久失效由本次原绑定核查决定，不能沿用上一次受阻结论。
 	t.gate = per.EntryGate{Original: a, Current: workActor(m), Active: m != nil, Granted: t.permit(m, "entry", "submit", "DRAFT"),
-		Service: t.facts.Service, Dependencies: t.facts.Arrived && t.facts.Evidence != "", Permanent: t.ended}
+		OwnerCause: cause, Service: t.facts.Service, Dependencies: t.facts.Arrived && t.facts.Evidence != "", Permanent: t.ended}
 	if t.facts.Service && t.facts.Permanent && !t.facts.Arrived && t.facts.Evidence != "" {
 		t.gate.Permanent = true
 	}
@@ -49,6 +53,27 @@ func (t *entryExecution) buildGate() {
 		t.gate.Dependencies = false
 	}
 	t.gate.Frozen = t.originalEntry()
+	return nil
+}
+
+// approvedOwnerCause 仅凭原批准核实经办资格，接手后仍查冻结提交人，未登记的旧流程维持原规则。
+func (t *entryExecution) approvedOwnerCause() (string, error) {
+	if t.registered == nil || t.registered.Docket.Kind != "ENTRY" || t.row.FormKey != "entry" || t.Value.State != "APPROVED" {
+		return "", nil
+	}
+	a := t.Value.Owner
+	b, err := t.Tx.HcmPersonBinding.Get(t.ctx, a.BindingID)
+	if err != nil {
+		return "", err
+	}
+	cause, err := t.handlerCause(a, b)
+	if err != nil {
+		return "", err
+	}
+	// 普通流程只在已受阻后查结束段。登记入职要从首次登记起每次复查，离职或停用时不据此阻断。
+	t.bindingEnd = t.bindingEndProof(cause, b)
+	t.ended = t.bindingEnd != ""
+	return cause, nil
 }
 
 // originalEntry 重建受理时的摘要，核对来源、名额凭据、材料和全部业务字段。
@@ -97,7 +122,7 @@ func (t *entryExecution) openClaim() bool {
 func (t *entryExecution) entryIssue() string {
 	g := t.gate
 	switch {
-	case !g.Active || g.Current != g.Original || !g.Granted:
+	case !g.InitiatorReady(t.current.Identity.HandlerCode):
 		return "PER_INITIATOR"
 	case !g.Service:
 		return "PER_SERVICE"
@@ -118,9 +143,18 @@ func (t *entryExecution) confirmEntry(action string) error {
 	if err := v.Arrival(t.ctx, t.Tx); err != nil {
 		return err
 	}
+	if action == "NO_SHOW" {
+		return t.noShowOwner()
+	}
 	if action != "DISPATCH" {
 		return nil
 	}
+	return t.confirmInspector()
+}
+
+// confirmInspector 派发前复查亲验人、原始凭据和同名核实，不能由接手指派代替。
+func (t *entryExecution) confirmInspector() error {
+	v := t.registered
 	if v.Inspection == nil || v.Docket.Stage != "ARRIVAL" || v.Inspection.PrincipalKey != nil {
 		return ErrConflict
 	}
@@ -129,8 +163,13 @@ func (t *entryExecution) confirmEntry(action string) error {
 	if v.Inspection.BindingID != m.BindingID || v.Inspection.MemberID != int64(m.MemberID) || v.Inspection.ActorKey != m.PersonKey || t.partyRoot(m.PersonKey) == t.partyRoot(v.Docket.SubjectKey) {
 		return ErrForbidden
 	}
-	if err := t.namesReady(); err != nil {
-		return err
+	return t.namesReady()
+}
+
+// noShowOwner 原人失范围、换绑或冻结内容变化时不能凭一句未到岗关闭原单。
+func (t *entryExecution) noShowOwner() error {
+	if !t.gate.InitiatorReady(t.current.Identity.HandlerCode) || !t.gate.Frozen {
+		return ErrConflict
 	}
-	return nil
+	return t.namesReady()
 }
