@@ -3,7 +3,9 @@ package directory
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"strings"
 	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -11,6 +13,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fact "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	check "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
+	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -41,13 +44,19 @@ type ArrivalWork struct {
 	docket *ent.HcmPerDocket // 当前办理稿
 }
 
-// arrivalFact 本次命令已核准的事实类别、实际日、来源和亲验指向。
+// arrivalFact 本次命令已核准的事实类别、实际日、来源、指向和依据。
 type arrivalFact struct {
-	Command int64              // 本次受理命令
-	Kind    string             // 实到、消息或亲验
-	Actual  string             // 业务日
-	Source  int64              // 受控来源依据
-	Visit   *data.ArrivalVisit // 亲验指向的原报到
+	Command   int64              // 本次受理命令
+	Kind      string             // 实到、消息、亲验、核实或失效
+	Actual    string             // 业务日；消息、核实和失效为空
+	Reported  string             // 消息所指业务日
+	Source    int64              // 旧式来源编号
+	Proof     string             // 服务端受控引用
+	Prior     int64              // 指向原消息或原事实
+	Episode   string             // 原事实报到键
+	ReasonRef int64              // 受控说明引用
+	Basis     string             // 本事实核准依据摘要
+	Visit     *data.ArrivalVisit // 亲验指向的原报到
 }
 
 // ReportArrival 本店 HR 或门店按真实到店登记报到，同日跟进与原事实同事务提交。
@@ -119,6 +128,28 @@ func (w Workflow) RecordArrivalMessage(ctx context.Context, in *api.PersonnelArr
 	return out, nil
 }
 
+// VerifyArrival 核实或失效只追加指向原消息的事实，不改写原消息行。
+func (w Workflow) VerifyArrival(ctx context.Context, in *api.PersonnelArrivalVerify) (*api.PersonnelArrivalReceipt, error) {
+	q, reason, err := arrivalVerifyInput(in)
+	if err != nil {
+		return nil, err
+	}
+	var out *api.PersonnelArrivalReceipt
+	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
+		// 核实同样先在本单锁内重验身份、权限与当前状态。
+		v, err := x.arrivalVerifyTicket(q)
+		if err != nil {
+			return err
+		}
+		out, err = v.verify(in, q, reason)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ReadArrival 回读到岗待办上已登记的实到、消息和亲验事实。
 func (w Workflow) ReadArrival(ctx context.Context, in *api.PersonnelArrivalDetailRequest) (*api.PersonnelArrivalDetailReply, error) {
 	id, err := per.RecordID(in.GetCaseId())
@@ -140,6 +171,23 @@ func (w Workflow) ReadArrival(ctx context.Context, in *api.PersonnelArrivalDetai
 		return nil, err
 	}
 	return out, nil
+}
+
+// arrivalVerifyInput 逐项核对核实入口的单据、原消息、结果、依据和请求号。
+func arrivalVerifyInput(in *api.PersonnelArrivalVerify) (arrivalRequest, string, error) {
+	if in.GetResult() != "VERIFY" && in.GetResult() != "INVALID" {
+		return arrivalRequest{}, "", ErrInvalid
+	}
+	reason, ok := per.ProfileText(in.GetReason(), 500)
+	if !ok {
+		return arrivalRequest{}, "", ErrInvalid
+	}
+	q, err := (arrivalInput{Case: in.GetCaseId(), Version: in.GetExpectedVersion(), Source: in.GetArrivalId(),
+		Request: in.GetRequestId()}).targetID()
+	if err != nil {
+		return arrivalRequest{}, "", err
+	}
+	return q, reason, nil
 }
 
 // target 逐项核对原单、办理版本、受控来源、严格业务日和请求号。
@@ -179,20 +227,67 @@ func (q *arrivalRequest) withDay(day string) error {
 
 // arrivalTicket 锁内重验原批准、有效执行、配置权限与门店范围，再由本人回避核验。
 func (x *workSession) arrivalTicket(q arrivalRequest) (*ArrivalWork, error) {
-	e, err := x.executionTicket(q.Case)
+	v, err := x.arrivalBase(q.Case)
 	if err != nil {
 		return nil, err
 	}
-	d := e.owners.docket
-	// 只处理尚未生效、只剩到岗一步的原单。
-	if d.Stage != "ARRIVAL" || d.EmploymentID != nil || e.current.State != "READY" || e.current.TerminateCommandID != 0 {
-		return nil, ErrConflict
+	if err = v.open(); err != nil {
+		return nil, err
 	}
-	// 到岗、查验和消息来源都要求当前配置的门店办理资格。
+	return v, nil
+}
+
+// arrivalBase 只装载当前批准、有效执行和办理稿，具体动作另核状态与权限。
+func (x *workSession) arrivalBase(caseID int64) (*ArrivalWork, error) {
+	e, err := x.executionTicket(caseID)
+	if err != nil {
+		return nil, err
+	}
+	return &ArrivalWork{ticket: e.approvalTicket, exec: e, docket: e.owners.docket}, nil
+}
+
+// open 只处理尚未生效、只剩到岗一步且当前有到岗办理权的原单。
+func (v *ArrivalWork) open() error {
+	d, e := v.docket, v.exec
+	if d.Stage != "ARRIVAL" || d.EmploymentID != nil || e.current.State != "READY" || e.current.TerminateCommandID != 0 {
+		return ErrConflict
+	}
 	if !e.entryOperator("DISPATCH") || e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// arrivalVerifyTicket 允许待到岗核实人和受阻后的核实或处置权人补充核实结果。
+func (x *workSession) arrivalVerifyTicket(q arrivalRequest) (*ArrivalWork, error) {
+	v, err := x.arrivalBase(q.Case)
+	if err != nil {
+		return nil, err
+	}
+	// 只允许原单仍在到岗步骤且核实人不是员工本人。
+	d, e := v.docket, v.exec
+	if d.Stage != "ARRIVAL" || d.EmploymentID != nil || e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
 		return nil, ErrForbidden
 	}
-	return &ArrivalWork{ticket: e.approvalTicket, exec: e, docket: d}, nil
+	// 待到岗由到岗办理人或经办 HR 核实。
+	if e.current.State == "READY" && e.current.TerminateCommandID == 0 && (e.entryOperator("DISPATCH") || e.entryHandler()) {
+		return v, nil
+	}
+	// 受阻后由仍有权核实的经办或独立处置人补充核实。
+	if e.current.State == "BLOCKED" && e.arrivalResolveAllowed() {
+		return v, nil
+	}
+	return nil, ErrConflict
+}
+
+// entryHandler 当前仍获准办理入职的经办 HR 才可核实或读取受阻依据。
+func (t *entryExecution) entryHandler() bool {
+	return t.permit(t.me, "entry", "submit", "DRAFT")
+}
+
+// arrivalResolveAllowed 受阻后仅核实经办或独立处置人可继续核实。
+func (t *entryExecution) arrivalResolveAllowed() bool {
+	return t.entryHandler() || t.independentHandler(workActor(t.me)) && t.permit(t.me, "terminate", "execute", "BLOCKED")
 }
 
 // report 首次实到与原日跟进同事务提交，重放只回查原事实。
@@ -241,18 +336,22 @@ func (v *ArrivalWork) inspect(in *api.PersonnelArrivalInspect, q arrivalRequest)
 	return v.receipt(row, "INSPECTED"), nil
 }
 
-// message 仅有消息只留来源待核，不当作实到，也不生成跟进。
+// message 每条消息只记来源待核和消息所指日，不写实际到岗日、不改计划或生成跟进。
 func (v *ArrivalWork) message(in *api.PersonnelArrivalMessage, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
+	// 同请求重放先查原受理，新请求才核对版本。
 	req, gate := v.request("PER_ARRIVAL_MESSAGE", in.GetRequestId(), in.GetReportedDay(), in.GetSourceRef(), in.GetExpectedVersion()), q.Version
 	cmd, replay, err := v.accept(req, gate)
 	if err != nil {
 		return nil, err
 	}
-	row, err := v.append(arrivalFact{Command: commandID(cmd), Kind: "MESSAGE", Actual: q.Day, Source: q.Source})
+	// 每条消息独立留证，受控引用带消息所指业务日而不写实际到岗日。
+	fact := arrivalFact{Command: commandID(cmd), Kind: "MESSAGE", Reported: q.Day,
+		Proof: v.proofRef("MESSAGE", q.Day, cmd), Source: 0}
+	row, err := v.append(fact)
 	if err != nil {
 		return nil, err
 	}
-	// 重放只回原事实，不再写审计。
+	// 重放只回原事实，不再重复记审计。
 	if !replay {
 		err = v.trace(cmd, row)
 	}
@@ -260,6 +359,92 @@ func (v *ArrivalWork) message(in *api.PersonnelArrivalMessage, q arrivalRequest)
 		return nil, err
 	}
 	return v.receipt(row, "MESSAGE"), nil
+}
+
+// verify 核实或失效追加一行并指向原消息，记录核实人、时间、结果、依据和受控原因。
+func (v *ArrivalWork) verify(in *api.PersonnelArrivalVerify, q arrivalRequest, reason string) (*api.PersonnelArrivalReceipt, error) {
+	// 先核对原消息仍属于当前修订，再按请求号查重放。
+	msg, err := v.messageByID(q.Source)
+	if err != nil {
+		return nil, err
+	}
+	req, gate := v.request("PER_ARRIVAL_VERIFY", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetResult(), reason), q.Version
+	cmd, replay, err := v.accept(req, gate)
+	if err != nil {
+		return nil, err
+	}
+	// 同请求只回原核实事实，不重新密封或追加。
+	if replay {
+		return v.replayFact(cmd, in.GetResult())
+	}
+	// 新请求只能处置尚未核实且未由正式报到亲验覆盖的消息。
+	if err := v.checkMessagePending(msg); err != nil {
+		return nil, err
+	}
+	return v.resolveMessage(cmd, msg, in.GetResult(), reason)
+}
+
+// resolveMessage 新写核实或失效事实，原因和依据同命令密封保存。
+func (v *ArrivalWork) resolveMessage(cmd *ent.HcmCommand, msg *ent.HcmPerArrival, result, reason string) (*api.PersonnelArrivalReceipt, error) {
+	// 核实依据原文按现有处置说明密封，不进入事件或错误。
+	reasonRef, err := perstore.RecordReason(v.ticket.ctx, v.ticket.Tx, cmd, reason)
+	if err != nil {
+		return nil, entryEditError(err)
+	}
+	// 依据摘要绑定原消息、结果和说明，便于独立复核。
+	basis := orgDigest("PER_ARRIVAL_VERIFY", msg.ID, msg.EpisodeKey, result, reason)
+	fact := arrivalFact{Command: commandID(cmd), Kind: result, Proof: v.proofRef(result, "", cmd), Prior: msg.ID,
+		Episode: msg.EpisodeKey, ReasonRef: reasonRef, Basis: basis}
+	row, err := v.append(fact)
+	if err != nil {
+		return nil, err
+	}
+	// 新事实留一条命令审计，失败整笔回滚。
+	if err = v.trace(cmd, row); err != nil {
+		return nil, err
+	}
+	return v.receipt(row, result), nil
+}
+
+// messageByID 核实只引用当前修订内已保存的消息事实。
+func (v *ArrivalWork) messageByID(id int64) (*ent.HcmPerArrival, error) {
+	d := v.docket
+	row, err := v.ticket.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID),
+		fact.RevisionID(d.RevisionID), fact.ID(id), fact.Kind("MESSAGE")).Only(v.ticket.ctx)
+	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
+		return nil, ErrConflict
+	}
+	return row, err
+}
+
+// checkMessagePending 已由正式报到亲验或已有核实结果的消息不再重复处置。
+func (v *ArrivalWork) checkMessagePending(msg *ent.HcmPerArrival) error {
+	d := v.docket
+	rows, err := v.ticket.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID),
+		fact.RevisionID(d.RevisionID)).All(v.ticket.ctx)
+	if err != nil || arrivalCoveredByInspection(rows) {
+		return ErrConflict
+	}
+	for _, row := range rows {
+		if row.PriorID != nil && *row.PriorID == msg.ID && (row.Kind == "VERIFY" || row.Kind == "INVALID") {
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
+// replayFact 同请求重放只回原事实，不再密封新原因或新增行。
+func (v *ArrivalWork) replayFact(cmd *ent.HcmCommand, kind string) (*api.PersonnelArrivalReceipt, error) {
+	d := v.docket
+	row, err := v.ticket.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID),
+		fact.CommandID(cmd.ID), fact.Kind(kind)).Only(v.ticket.ctx)
+	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
+		return nil, ErrConflict
+	}
+	if err != nil {
+		return nil, err
+	}
+	return v.receipt(row, kind), nil
 }
 
 // visit 亲验只指向本次原报到，签署时刻取服务器时间。
@@ -336,10 +521,30 @@ func (v *ArrivalWork) trace(cmd *ent.HcmCommand, row *ent.HcmPerArrival) error {
 // write 组装仓储写入，人员、门店、依据和时区全部取自锁内核准结果。
 func (v *ArrivalWork) write(f arrivalFact) data.ArrivalWrite {
 	d, m := v.docket, v.ticket.me
+	basis := f.Basis
+	if basis == "" {
+		basis = v.exec.current.Identity.InputDigest
+	}
 	return data.ArrivalWrite{Session: v.ticket.Actor, Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID,
 		Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID, Expected: d.Version, Member: int64(m.MembershipID),
-		Binding: m.BindingID, Actor: m.Person, Command: f.Command, Source: f.Source, Basis: v.exec.current.Identity.InputDigest,
-		Actual: f.Actual, Zone: v.ticket.team.Book.TimeZone, At: v.ticket.Now, Kind: f.Kind, Inspection: f.Visit, CheckView: v.view}
+		Binding: m.BindingID, Actor: m.Person, Command: f.Command, Source: f.Source, Proof: f.Proof, Basis: basis,
+		Actual: f.Actual, Reported: f.Reported, Zone: v.ticket.team.Book.TimeZone, At: v.ticket.Now, Kind: f.Kind,
+		Prior: f.Prior, Episode: f.Episode, ReasonRef: f.ReasonRef, Inspection: f.Visit, CheckView: v.view}
+}
+
+// proofRef 按本单、门店、登记人、服务时间和受理命令生成服务端受控引用。
+func (v *ArrivalWork) proofRef(kind, day string, cmd *ent.HcmCommand) string {
+	d, m := v.docket, v.ticket.me
+	at := cmd.CreatedAt
+	if at.IsZero() {
+		at = v.ticket.Now
+	}
+	ref := fmt.Sprintf("arr:%d:%d:%d:%d:%d:%d:%d:%d:%s", d.TenantID, d.BookID, d.CaseID, d.OrgID,
+		int64(m.MembershipID), m.BindingID, at.UTC().UnixNano(), cmd.ID, kind)
+	if day != "" {
+		ref += ":day=" + day
+	}
+	return ref
 }
 
 // view 回读历史事实时只核同一企业、账套和原单，范围已由查询限定。
@@ -366,58 +571,135 @@ func (v *ArrivalWork) followups(row *ent.HcmPerArrival, cmd int64) error {
 	return entryEditError(err)
 }
 
-// receipt 只回编号、类别、版本和业务日，不投影内部凭据。
+// receipt 只回编号、类别、版本、业务日和核实结果，不投影内部凭据。
 func (v *ArrivalWork) receipt(row *ent.HcmPerArrival, state string) *api.PersonnelArrivalReceipt {
 	day := ""
 	if row.ActualDay != nil {
 		day = row.ActualDay.Format(time.DateOnly)
 	}
-	return &api.PersonnelArrivalReceipt{ArrivalId: fmt.Sprint(row.ID), Edition: fmt.Sprint(row.FactNo), Kind: row.Kind, State: state, ActualDay: day}
+	result := ""
+	if row.Kind == "VERIFY" || row.Kind == "INVALID" {
+		result = row.Kind
+	}
+	return &api.PersonnelArrivalReceipt{ArrivalId: fmt.Sprint(row.ID), Edition: fmt.Sprint(row.FactNo), Kind: row.Kind,
+		State: state, ActualDay: day, ReportedDay: arrivalReportedDay(row), Result: result}
 }
 
 // detail 按时间顺序回读已登记事实及最新查验尝试。
 func (v *ArrivalWork) detail() (*api.PersonnelArrivalDetailReply, error) {
 	d := v.docket
+	// 批量读取当前修订全部事实，再按事实顺序投影。
 	rows, err := v.ticket.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID),
 		fact.RevisionID(d.RevisionID)).Order(ent.Asc(fact.FieldFactNo), ent.Asc(fact.FieldID)).All(v.ticket.ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := &api.PersonnelArrivalDetailReply{CaseId: fmt.Sprint(d.CaseID)}
+	// 每条事实按当前读取权限解封说明原文。
 	for _, row := range rows {
-		out.Facts = append(out.Facts, arrivalFactReply(row))
+		item := arrivalFactReply(row)
+		item.Reason = v.openArrivalReason(row)
+		out.Facts = append(out.Facts, item)
 	}
+	// 当前状况取最近一次实到或亲验，最新查验尝试单列。
 	out.State, out.ActualDay = arrivalState(rows)
 	out.CheckState = v.checkState()
 	return out, nil
 }
 
-// arrivalFactReply 单条事实只投影类别、版本和业务日。
+// arrivalFactReply 单条事实只投影类别、版本、业务日、受控结果和引用。
 func arrivalFactReply(row *ent.HcmPerArrival) *api.PersonnelArrivalFact {
 	day := ""
 	if row.ActualDay != nil {
 		day = row.ActualDay.Format(time.DateOnly)
 	}
-	// 只有亲验行标记已核本人和原件。
-	return &api.PersonnelArrivalFact{Id: fmt.Sprint(row.ID), Kind: row.Kind, Edition: fmt.Sprint(row.FactNo), ActualDay: day, Inspected: row.Kind == "INSPECT"}
+	result := ""
+	if row.Kind == "VERIFY" || row.Kind == "INVALID" {
+		result = row.Kind
+	}
+	return &api.PersonnelArrivalFact{Id: fmt.Sprint(row.ID), Kind: row.Kind, Edition: fmt.Sprint(row.FactNo),
+		ActualDay: day, Inspected: row.Kind == "INSPECT", ReportedDay: arrivalReportedDay(row), Result: result,
+		Actor: row.ActorKey, RecordedAt: row.CreatedAt.UTC().Format(time.RFC3339Nano), Reference: row.ProofRef}
 }
 
-// arrivalState 以最后一条实到定当前状况，消息不覆盖已保存的实到。
+// arrivalReportedDay 从受控引用中还原消息所指业务日，其他事实不返回消息日。
+func arrivalReportedDay(row *ent.HcmPerArrival) string {
+	if row.Kind != "MESSAGE" {
+		return ""
+	}
+	const marker = ":day="
+	index := strings.Index(row.ProofRef, marker)
+	if index < 0 {
+		return ""
+	}
+	day := row.ProofRef[index+len(marker):]
+	if _, err := time.Parse(time.DateOnly, day); err != nil {
+		return ""
+	}
+	return day
+}
+
+// openArrivalReason 只按当前读取权限解封本命令密封说明；无读取凭证时留空不扩权。
+func (v *ArrivalWork) openArrivalReason(row *ent.HcmPerArrival) string {
+	// 无说明或密文与命令不匹配时不得尝试解封。
+	secretRow, ok := v.arrivalSecret(row)
+	if !ok {
+		return ""
+	}
+	// 只有当前装配提供企业读取凭证时才解封，避免扩权。
+	facility := perstore.Vault(v.ticket.ctx)
+	if facility == nil {
+		return ""
+	}
+	// 按密文登记的密钥版本取用读取信封，不可用时只留空。
+	envelope := facility.Reader(secretRow.TenantID, secretRow.Item, secretRow.KeyVersion)
+	if envelope == nil {
+		return ""
+	}
+	// 使用原密钥引用和密文解封，失败不得返回任何原文。
+	ref := per.SecretRef{Tenant: secretRow.TenantID, UID: secretRow.UID, Item: secretRow.Item, Version: secretRow.KeyVersion}
+	raw, err := envelope.Open(ref, *secretRow.Cipher)
+	defer clear(raw)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+// arrivalSecret 核验说明归属当前租户、原命令和密文摘要，防止调换密文。
+func (v *ArrivalWork) arrivalSecret(row *ent.HcmPerArrival) (*ent.HcmPerSecret, bool) {
+	if row.ReasonRef == nil {
+		return nil, false
+	}
+	secretRow, err := v.ticket.Tx.HcmPerSecret.Query().Where(secret.TenantID(row.TenantID), secret.ID(*row.ReasonRef)).Only(v.ticket.ctx)
+	if err != nil || secretRow.Cipher == nil || secretRow.Item != "DECISION_REASON" || secretRow.CommandID == nil || *secretRow.CommandID != row.CommandID {
+		return nil, false
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256(*secretRow.Cipher))
+	if secretRow.Digest != digest && secretRow.Digest != orgDigest(*secretRow.Cipher) {
+		return nil, false
+	}
+	return secretRow, true
+}
+
+// arrivalState 以最后一条实到定当前状况，消息不覆盖已保存的实到但不写实际日。
 func arrivalState(rows []*ent.HcmPerArrival) (string, string) {
 	state, day := "NONE", ""
 	for _, row := range rows {
-		if row.ActualDay == nil {
-			continue
-		}
 		// 实到、消息和亲验按事实顺序推进，旧消息不改变后续结论。
 		switch row.Kind {
 		case "REPORT":
-			state, day = "REPORTED", row.ActualDay.Format(time.DateOnly)
+			// 实到才写实际到岗日。
+			if row.ActualDay != nil {
+				state, day = "REPORTED", row.ActualDay.Format(time.DateOnly)
+			}
 		case "MESSAGE":
+			// 仅有消息且尚无实到时只标消息待核。
 			if state == "NONE" {
 				state = "MESSAGE"
 			}
 		case "INSPECT":
+			// 亲验只在已报到后推进为已亲验。
 			if state == "REPORTED" {
 				state = "INSPECTED"
 			}

@@ -29,6 +29,13 @@ func (s *Platform) RecordPersonnelArrivalMessage(ctx context.Context, in *api.Pe
 	})
 }
 
+// VerifyPersonnelArrival 核实或失效只追加事实，不改原消息。
+func (s *Platform) VerifyPersonnelArrival(ctx context.Context, in *api.PersonnelArrivalVerify) (*api.PersonnelArrivalReceipt, error) {
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelArrivalReceipt, error) {
+		return w.VerifyArrival(ctx, in)
+	})
+}
+
 // ReadPersonnelArrival 回读到岗待办上已登记的事实。
 func (s *Platform) ReadPersonnelArrival(ctx context.Context, in *api.PersonnelArrivalDetailRequest) (*api.PersonnelArrivalDetailReply, error) {
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelArrivalDetailReply, error) {

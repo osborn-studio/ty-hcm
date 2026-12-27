@@ -86,23 +86,54 @@ func (t *entryExecution) reviewStop(p flow.PersonnelExecutionReview) error {
 
 // readStop 原单所有代均不能有争议或无法关联的报到。已确认的旧尝试仍需查清出勤。
 func (t *entryExecution) readStop() error {
-	d := t.registered.Docket
-	rows, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID)).Order(ent.Asc(a.FieldFactNo), ent.Asc(a.FieldID)).ForShare().All(t.ctx)
+	rows, err := t.stopRows()
 	if err != nil {
 		return err
 	}
 	t.stop = &EntryStopFacts{Exhausted: t.exhaustion != nil}
+	if err = t.considerStops(rows); err != nil {
+		return err
+	}
+	return t.stopChecks()
+}
+
+// stopRows 持锁读取本单全部报到、消息和核实事实。
+func (t *entryExecution) stopRows() ([]*ent.HcmPerArrival, error) {
+	d := t.registered.Docket
+	rows, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID)).Order(ent.Asc(a.FieldFactNo), ent.Asc(a.FieldID)).ForShare().All(t.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// considerStops 旧修订或未核清消息都阻断独立终止，已失效或已由亲验覆盖的消息除外。
+func (t *entryExecution) considerStops(rows []*ent.HcmPerArrival) error {
+	d := t.registered.Docket
 	for _, r := range rows {
-		if r.RevisionID != d.RevisionID || !t.stop.consider(r) {
+		// 终止只处理当前修订事实。
+		if r.RevisionID != d.RevisionID {
+			return ErrConflict
+		}
+		// 已失效消息及被报到亲验覆盖的消息不参与报到事实判定。
+		if arrivalStopIgnore(rows, r) {
+			continue
+		}
+		// 其余事实必须是唯一报到及其后续亲验。
+		if !t.stop.consider(r) {
 			return ErrConflict
 		}
 	}
-	// 有确认却查不到原报到，绝不是未到。
+	return nil
+}
+
+// stopChecks 有确认却查不到原报到，绝不是未到；已报到须查清当日出勤。
+func (t *entryExecution) stopChecks() error {
 	if t.stop.Report == nil && t.registered.Confirmation != nil {
 		return ErrConflict
 	}
 	if t.stop.Report != nil {
-		if err = t.stopAttendance(t.stop.Report); err != nil {
+		if err := t.stopAttendance(t.stop.Report); err != nil {
 			return err
 		}
 	}

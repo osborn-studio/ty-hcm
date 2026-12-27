@@ -456,6 +456,31 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-arrival/verify:
+        post:
+            tags:
+                - PersonnelArrival
+            description: 对消息来源追加核实或失效事实，不改原消息行。
+            operationId: PersonnelArrival_VerifyPersonnelArrival
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelArrivalVerify'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelArrivalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-entry/list:
         post:
             tags:
@@ -4945,7 +4970,19 @@ components:
                     type: string
                 inspected:
                     type: boolean
-            description: 单条事实只含编号、类别、版本和业务日。
+                reportedDay:
+                    type: string
+                result:
+                    type: string
+                reason:
+                    type: string
+                actor:
+                    type: string
+                recordedAt:
+                    type: string
+                reference:
+                    type: string
+            description: 单条事实只含编号、类别、版本、业务日和受控结果。
         PersonnelArrivalInspect:
             type: object
             properties:
@@ -4991,6 +5028,10 @@ components:
                     type: string
                 actualDay:
                     type: string
+                reportedDay:
+                    type: string
+                result:
+                    type: string
             description: 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
         PersonnelArrivalReport:
             type: object
@@ -5006,6 +5047,22 @@ components:
                 requestId:
                     type: string
             description: 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+        PersonnelArrivalVerify:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                arrivalId:
+                    type: string
+                expectedVersion:
+                    type: string
+                result:
+                    type: string
+                reason:
+                    type: string
+                requestId:
+                    type: string
+            description: 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
         PersonnelAssignmentView:
             type: object
             properties:

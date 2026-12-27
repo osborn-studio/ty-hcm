@@ -15,9 +15,11 @@ message PersonnelArrivalReport {
 message PersonnelArrivalReceipt {
   string arrival_id = 1; // 报到事实编号
   string edition = 2;    // 事实版本
-  string kind = 3;       // 事实类别：REPORT、MESSAGE 或 INSPECT
+  string kind = 3;       // 事实类别：REPORT、MESSAGE、INSPECT、VERIFY 或 INVALID
   string state = 4;      // 当前状况：未报到、仅有消息、已报到或已亲验
   string actual_day = 5; // 已登记的实际到岗日
+  string reported_day = 6; // 消息所指的当地业务日，仅消息回执有值
+  string result = 7;       // 核实或失效结果：VERIFY 或 INVALID
 }
 
 // 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
@@ -40,6 +42,16 @@ message PersonnelArrivalMessage {
   string request_id = 5;       // 本次请求号
 }
 
+// 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
+message PersonnelArrivalVerify {
+  string case_id = 1;          // 入职原单
+  string arrival_id = 2;       // 原消息事实编号
+  string expected_version = 3; // 页面上的原单办理版本
+  string result = 4;           // 核实结果：VERIFY 属实或 INVALID 失效
+  string reason = 5;           // 核实结果和依据说明
+  string request_id = 6;       // 本次请求号
+}
+
 // 回读当前原单上已登记的报到、消息和亲验事实。
 message PersonnelArrivalDetailRequest {
   string case_id = 1; // 入职原单
@@ -54,11 +66,17 @@ message PersonnelArrivalDetailReply {
   repeated PersonnelArrivalFact facts = 5; // 有序事实
 }
 
-// 单条事实只含编号、类别、版本和业务日。
+// 单条事实只含编号、类别、版本、业务日和受控结果。
 message PersonnelArrivalFact {
   string id = 1;          // 事实编号
-  string kind = 2;        // REPORT、MESSAGE 或 INSPECT
+  string kind = 2;        // REPORT、MESSAGE、INSPECT、VERIFY 或 INVALID
   string edition = 3;     // 事实版本
-  string actual_day = 4;  // 业务日
+  string actual_day = 4;  // 已登记实际到岗日，仅实到与亲验有值
   bool inspected = 5;     // 是否已完成亲验
+  string reported_day = 6; // 消息所指业务日
+  string result = 7;       // 核实结果：VERIFY 或 INVALID
+  string reason = 8;       // 受控说明原文，按当前读取权限解封
+  string actor = 9;        // 事实登记或核实自然人键
+  string recorded_at = 10; // 事实登记时刻，RFC3339Nano
+  string reference = 11;   // 服务端受控引用
 }
