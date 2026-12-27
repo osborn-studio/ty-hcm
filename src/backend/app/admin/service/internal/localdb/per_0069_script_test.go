@@ -18,6 +18,14 @@ func TestPER0069Tool(t *testing.T) {
 	if dir == "" || !allowedMode69(mode) {
 		t.Fatal("需指定脚本模式和新输出目录")
 	}
+	if mode == "sample" {
+		d := install69(t)
+		if err := seedMixed69(t.Context(), d); err != nil {
+			t.Fatal(err)
+		}
+		verifyMixed69(t, d)
+		t.Log("独立合成样本通过兼岗、支援、离职和待入职核对")
+	}
 	p, raw := prepare69(t, loadScale69(mode != "sample"))
 	if err := saveFile69(dir, raw); err != nil {
 		t.Fatal(err)
