@@ -24,7 +24,7 @@ import (
 
 // rosterCommand0030 经办和核准各有一次独立的真实账号操作。
 func rosterCommand0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, actor string) (int64, int64, int64) {
-	binding := tx.HcmPersonBinding.Query().Where(b.PersonKey(actor), b.EndedAtIsNil()).Order(ent.Asc(b.FieldID)).FirstX(ctx)
+	binding := tx.HcmPersonBinding.Query().Where(b.PersonKey(actor), b.EndedAtIsNil()).OnlyX(ctx)
 	member := tx.Membership.Query().Where(m.UserID(uint32(binding.UserID))).OnlyIDX(ctx)
 	raw, err := json.Marshal(q)
 	if err != nil {
@@ -40,7 +40,12 @@ func rosterCommand0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, acto
 
 // reviewedOwner0030 只准备确认前已核对的双人结论，不预写依据或号主。
 func reviewedOwner0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim) error {
-	q.PreparedBy, q.CheckedBy = "m1", "m2"
+	if q.PreparedBy == "" {
+		q.PreparedBy = "m1"
+	}
+	if q.CheckedBy == "" {
+		q.CheckedBy = "m2"
+	}
 	maker, mb, mc := rosterCommand0030(ctx, tx, q, q.PreparedBy)
 	checker, cb, cc := rosterCommand0030(ctx, tx, q, q.CheckedBy)
 	doc := tx.HcmRevision.GetX(ctx, q.RevisionID)
