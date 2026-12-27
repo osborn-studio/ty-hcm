@@ -1,0 +1,126 @@
+// 新名册文件沿用同一批次、实名额度和受理回执。未完成新版签发接线前不注册外部入口。
+package directory
+
+import (
+	"encoding/json/v2"
+	"fmt"
+	"slices"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// DailyOrder 只收名册原请求与请求号，额度和单位范围不接受外部指定。
+type DailyOrder struct {
+	ID     string      // 同账号原请求号
+	Export DailyExport // 当前观察日、条件和选列
+}
+
+// scope 规范为实际筛选和列集，同一范围的翻页、排序、重新取快照都不产生新额度。
+func (r DailyExport) scope() string {
+	q := r.Query
+	q.Page, q.Size, q.Snapshot, q.OrderBy, q.Descending = 0, 0, "", "", false
+	if q.Tab == "" {
+		q.Tab = "ACTIVE"
+	}
+	fields := slices.Clone(r.Fields)
+	slices.Sort(fields)
+	return orgDigest("PER_EXPORT_SCOPE", "EXPORT", q, slices.Compact(fields))
+}
+
+// receiveDaily 本人重验后先查原受理，同一请求号不能更换筛选或选列。
+func (x *rosterSession) receiveDaily(s SelfAccess, q DailyOrder, check ExportRecheck) (*api.PersonnelExportReply, error) {
+	binding, e := x.exportIdentity(s)
+	if e != nil {
+		return nil, e
+	}
+	grant, e := q.Export.grant("CREATE", check)
+	if e != nil {
+		return nil, e
+	}
+	if grant.Quota != x.exportQuota() || grant.Basis.Principal == "" {
+		return nil, roles.ErrForbidden
+	}
+	cmd, e := x.findExport(q.ID, binding)
+	if e != nil {
+		return nil, e
+	}
+	if cmd != nil {
+		if cmd.RequestDigest != orgDigest(q) {
+			return nil, roles.ErrConflict
+		}
+		return x.exportCommandProgress(cmd, binding)
+	}
+	return x.newDaily(q, binding, grant)
+}
+
+// newDaily 冻结本次已查的授权，不在锁内重复查版。原请求号没有回执才能进入。
+func (x *rosterSession) newDaily(q DailyOrder, binding int64, grant ExportProjection) (*api.PersonnelExportReply, error) {
+	f, e := q.Export.Freeze(x.Now, func(string, per.DailyQuery, []string) (ExportProjection, error) { return grant, nil })
+	if e != nil {
+		return nil, e
+	}
+	a := &exportAcceptance{binding: binding, scope: f.request.scope(), request: &api.PersonnelExportRequest{RequestId: q.ID, Kind: "EXPORT"}}
+	if e = x.checkExportCapacity("EXPORT", a.scope); e != nil {
+		return nil, e
+	}
+	return x.persistDaily(q, a, f)
+}
+
+// dailyManifest 受控材料中只留原请求、授权依据和逐行摘要，不含任何导出值。
+type dailyManifest struct {
+	Daily    DailyExport // 与原批独立序列化，旧清单解码器不会当作旧请求
+	Owner    string      // 授权身份摘要
+	Coverage []string    // 授权范围标记
+	Rows     [][2]string // 工作标记及获准列内容摘要
+}
+
+// stageDaily 复用既有私有存储。受理原件不复用旧协议的字段白名单。
+func (a *exportAcceptance) stageDaily(f *FrozenRoster) error {
+	m := dailyManifest{Daily: f.request, Owner: f.owner, Coverage: f.coverage}
+	for _, v := range f.marks {
+		m.Rows = append(m.Rows, [2]string{v.identity, v.digest})
+		a.marks = append(a.marks, orgDigest(v.identity, v.digest))
+	}
+	raw, e := json.Marshal(m)
+	if e != nil {
+		return e
+	}
+	a.manifest, e = perstore.StageImport("json", raw)
+	return e
+}
+
+// persistDaily 锁内登记命令、原批、清单和审计。事务未提交时调用方按原材料规则清理。
+func (x *rosterSession) persistDaily(q DailyOrder, a *exportAcceptance, f *FrozenRoster) (*api.PersonnelExportReply, error) {
+	if e := a.stageDaily(f); e != nil {
+		return nil, e
+	}
+	req := x.request("PER_EXPORT", q.ID, x.exportObject(a.binding), q)
+	req.ActionCode = "PER_EXPORT"
+	cmd, e := x.record(req, "EXPORT", "ACCEPTED")
+	if e != nil {
+		a.discard()
+		return nil, e
+	}
+	b, e := x.saveExportBatch(a, cmd)
+	if e == nil {
+		e = x.recordDaily(a, cmd, b)
+	}
+	if e != nil {
+		a.discard()
+		return nil, e
+	}
+	return exportReply(cmd, b, nil)
+}
+
+// recordDaily 额度取受理提交的原批，签发阶段不能再次扣减。
+func (x *rosterSession) recordDaily(a *exportAcceptance, cmd *ent.HcmCommand, b *ent.HcmPerBatch) error {
+	if e := x.linkAcceptanceManifest(a, cmd, b); e != nil {
+		return e
+	}
+	_, e := x.log(cmd, fmt.Sprint(b.ID), workLog{After: b.Version, Receipt: b.Digest})
+	return e
+}
