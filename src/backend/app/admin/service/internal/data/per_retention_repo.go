@@ -241,7 +241,7 @@ func (f *retentionBatch) applicationEnd(doc *ent.HcmPerDocket) (*time.Time, bool
 	return nil, false
 }
 
-// deadline 临时缩短当前读取窗口，跨过到期日的提交和交付仍须拒绝。
+// deadline 以已核改期后的窗口计期，保留未获准延长的更早限制。
 func (f *retentionBatch) deadline(v *ent.HcmPerRetention, due per.RetentionDeadline, err error) PurgeDecision {
 	if err != nil || due.At.IsZero() {
 		return PurgePending
