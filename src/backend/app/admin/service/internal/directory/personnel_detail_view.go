@@ -85,6 +85,7 @@ type DetailBasis struct {
 
 // DetailView 只持有本次读取的展示项和返回位置。
 type DetailView struct {
+	files     map[int64]per.Original   // 只在服务器内用于本次已获权的原件下载
 	links     map[DetailSource]bool    // 可点原单集合
 	Posts     []DetailPost             // 当日全部获权岗位
 	Summaries []DetailSummary          // 本次获权摘要或重试提示
@@ -146,6 +147,9 @@ func (b DetailBasis) project(q DetailRequest) (DetailView, error) {
 	var err error
 	v.Private, err = b.private()
 	if err != nil {
+		return DetailView{}, err
+	}
+	if err = v.collectFiles(b); err != nil {
 		return DetailView{}, err
 	}
 	return v, nil
