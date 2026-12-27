@@ -3,11 +3,13 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hook"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 )
@@ -80,4 +82,87 @@ func TestPER0022ReviewRollback(t *testing.T) {
 		db.HcmPerReview.Query().ExistX(ctx) || db.HcmEvent.Query().ExistX(ctx) {
 		t.Fatal("失败事务残留办理数据")
 	}
+}
+
+// TestPER0022ReviewDigest 实际命令必须使用企业凭据，原受理不能按普通摘要回放。
+func TestPER0022ReviewDigest(t *testing.T) {
+	f := setup22(t)
+	d := per.PhotoReview{RequestKey: "review-digest", Checked: true, Choice: "RETURN", Reason: "  合成核实说明　"}
+	old := f.legacyDigest22(t, d)
+	cmd := f.replayReview22(t, d)
+	if cmd.RequestDigest == old || cmd.ResultRef == cmd.ObjectKey {
+		t.Error("新命令仍使用旧版普通摘要或缺少版别")
+	}
+	// 未安装核验说明凭据时禁止降级到普通摘要。
+	f.repo.Store.Keys = ring22(t, "ASSET")
+	if _, err := f.repo.Review(f.ctx, f.target.Job, d); err == nil {
+		t.Error("缺少核验凭据仍可回读新命令")
+	}
+	// 另一次受控登记使用独立匹配凭据，不能凭相同内容通过。
+	f.repo.Store.Keys = ring22(t, "ASSET", "REASON")
+	f.conflict(t, d)
+}
+
+// ring22 重新装载独立生成的企业凭据，不读取库外真实密钥。
+func ring22(t *testing.T, items ...string) *SecretKeys {
+	t.Helper()
+	rows := keys19(items...)
+	defer clear(rows)
+	keys, err := NewSecretKeys(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
+// TestPER0022LegacyReview 按旧版实际编码受理后重新核权回读，不能改写旧摘要或重办。
+func TestPER0022LegacyReview(t *testing.T) {
+	f := setup22(t)
+	d := per.PhotoReview{RequestKey: "review-history", Checked: true, Choice: "RETURN", Reason: "合成历史说明"}
+	old := f.legacyDigest22(t, d)
+	// 仅在插入时重现旧版命令，不回写已提交历史。
+	f.repo.Store.DB.HcmCommand.Use(func(next ent.Mutator) ent.Mutator {
+		return hook.HcmCommandFunc(func(ctx context.Context, m *ent.HcmCommandMutation) (ent.Value, error) {
+			object, _ := m.ObjectKey()
+			m.SetResultRef(object)
+			m.SetRequestDigest(old)
+			return next.Mutate(ctx, m)
+		})
+	})
+	cmd := f.replayReview22(t, d)
+	if cmd.RequestDigest != old || cmd.ResultRef != cmd.ObjectKey {
+		t.Fatal("历史命令被改写")
+	}
+}
+
+// legacyDigest22 固定旧版字段顺序和编码，不调用新版受理逻辑。
+func (f *scene22) legacyDigest22(t *testing.T, d per.PhotoReview) string {
+	t.Helper()
+	j := f.target.Job
+	raw, err := json.Marshal([]any{j.Revision, j.Generation, j.PhotoVersion, f.target.Binding, f.target.Actor, f.target.Principal,
+		d.RequestKey, d.Checked, d.Choice, d.Owner, d.Finding, strings.TrimSpace(d.Reason)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(raw)
+	return sumText(raw)
+}
+
+// replayReview22 两版命令同样要求规范化一致、异义冲突且唯一受理。
+func (f *scene22) replayReview22(t *testing.T, d per.PhotoReview) *ent.HcmCommand {
+	t.Helper()
+	db, ctx := f.repo.Store.DB, f.ctx
+	first, err := f.repo.Review(ctx, f.target.Job, d)
+	if err != nil || first.Choice != d.Choice {
+		t.Fatal("首次核验失败", err)
+	}
+	d.Reason = "　" + strings.TrimSpace(d.Reason) + " "
+	again, err := f.repo.Review(ctx, f.target.Job, d)
+	if err != nil || again != first {
+		t.Fatal("同义重试未回原受理", err)
+	}
+	// 改说明不能复用原号。
+	d.Reason += "变更"
+	f.conflict(t, d)
+	return db.HcmCommand.GetX(ctx, db.HcmPerReview.Query().OnlyX(ctx).CommandID)
 }
