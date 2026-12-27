@@ -2,6 +2,7 @@
 package perstore
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func restore0053(last string) (exitCorrection, exitRestoreView) {
 	b := exitRestoreBasis{day: "2026-12-23", scope: "甲乙", materials: "资料一", card: "乙现卡", includesRecovery: last == "" || last >= "2026-12-23"}
 	q := exitCorrection{original: source, change: case0053(61, "b"), last: last, revoke: last == "", basis: b,
 		submitter: party0054(2, "乙"), approver: party0054(3, "丙"), approvalRef: "approval-61",
-		rule: flow.Basis{RuleID: 7, Steps: 2, Digest: strings.Repeat("b", 64), EffectiveAt: day0053(23)}}
+		rule: flow.Basis{RuleID: 7, Steps: 1, Digest: strings.Repeat("b", 64), EffectiveAt: day0053(23)}}
 	return q, view0053(q)
 }
 
@@ -124,6 +125,17 @@ func TestPER0053RevokeOnlyPrimary(t *testing.T) {
 	}
 	if !got.use.supplement || got.use.card != "" || got.clearFrom != "" || got.original.source.arrangement.State != "CONFIRMED" {
 		t.Fatalf("错误重开旧件或覆盖原确认 %+v", got)
+	}
+}
+
+// TestPER0053SingleApproval 已离职更正只能使用一步审批，零步或两步都不能直接生效。
+func TestPER0053SingleApproval(t *testing.T) {
+	for _, steps := range []int32{0, 2} {
+		t.Run(fmt.Sprintf("steps=%d", steps), func(t *testing.T) {
+			q, v := restore0053("2026-12-31")
+			q.rule.Steps = steps
+			expect0053(t, q, v, "REJECT")
+		})
 	}
 }
 

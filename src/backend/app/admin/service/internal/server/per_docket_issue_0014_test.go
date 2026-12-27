@@ -69,8 +69,9 @@ func TestPER0014Issue(t *testing.T) {
 	a := rosterFixture(t)
 	a.db.Client.OrgUnit.Create().SetID(4001).SetTenantID(1).SetCode("S1").SetName("一店").SetType("DIVISION").ExecX(viewer.NewSystemViewerContext(t.Context()))
 	guardDocket14(t, a.fixture)
+	confirmSources14(t, a)
 	for range 2 {
-		a.reader.call(t, draftPath+"create", draftCreate(), 200)
+		a.reader.call(t, draftPath+"create", draftCreate14(), 200)
 	}
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	rows := db.HcmRevision.Query().Order(ent.Asc(hcmrevision.FieldID)).AllX(ctx)
@@ -112,7 +113,8 @@ func TestPER0014IssueReject(t *testing.T) {
 	a := rosterFixture(t)
 	a.db.Client.OrgUnit.Create().SetID(4001).SetTenantID(1).SetCode("S1").SetName("一店").SetType("DIVISION").ExecX(viewer.NewSystemViewerContext(t.Context()))
 	guardDocket14(t, a.fixture)
-	a.reader.call(t, draftPath+"create", draftCreate(), 200)
+	confirmSources14(t, a)
+	a.reader.call(t, draftPath+"create", draftCreate14(), 200)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	f := issueInput(t, a, db.HcmRevision.Query().OnlyX(ctx))
 	for name, alter := range wrongIssue14() {

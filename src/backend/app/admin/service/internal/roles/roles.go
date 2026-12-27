@@ -185,6 +185,11 @@ func selectTime(s *sql.Selector) {
 }
 
 // readTime 取控制行加锁后的数据库时间，内存 SQLite 沿用进程时钟。
+// CurrentTime 与其他核准路径共用同一事务的数据库核权时刻。
+func CurrentTime(ctx context.Context, tx *ent.Tx, tid uint32) (time.Time, error) {
+	return readTime(ctx, tx, tid)
+}
+
 func readTime(ctx context.Context, tx *ent.Tx, tid uint32) (time.Time, error) {
 	var rows []struct {
 		Version int64     // 控制版本

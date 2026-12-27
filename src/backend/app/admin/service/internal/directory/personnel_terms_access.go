@@ -63,6 +63,12 @@ func (t *approvalTicket) sourceKind() string {
 	return "ENTRY"
 }
 
+// crossStore 只有接收店与原店不同才需要接收店确认。
+func (t *approvalTicket) crossStore() bool {
+	p := t.body.Term
+	return p != nil && p.Target != nil && p.Target.Store != "" && p.Target.Store != t.body.Store
+}
+
 // handlerCode 异动只能进入对应的本地处理方。
 func (t *approvalTicket) handlerCode() string {
 	if t.body.Term != nil {

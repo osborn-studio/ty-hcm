@@ -2,9 +2,19 @@
 package flow
 
 // NewPersonnelPool 从本笔业务核实的门店和表单确定顺序，入职单须核看原件。
-func NewPersonnelPool(base Resolution, employee string, nodes []Node, kind string) *PersonnelPool {
+func NewPersonnelPool(base Resolution, employee string, nodes []Node, kind string, crossStore bool) *PersonnelPool {
 	p := approvalPool{base: base, employee: employee, kind: singleApproval}
-	// 只认经核准的表单业务分类。
+	// 只有实际接收店与原店不同才启用两步，其他同店事项保持一步。
+	if crossStore {
+		switch kind {
+		case "TRANSFER":
+			p.kind = storeTransfer
+		case "PART_TIME":
+			p.kind = otherStorePost
+		case "SECONDMENT":
+			p.kind = temporarySupport
+		}
+	}
 	if kind == "ENTRY" {
 		p.kind = entryApproval
 	}

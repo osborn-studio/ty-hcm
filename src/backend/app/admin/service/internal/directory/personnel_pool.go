@@ -91,7 +91,7 @@ func (t *approvalTicket) preparePool() error {
 		base.SubmitterKey = base.OwnerKey
 	}
 	// 按稳定顺序构造服务器预览凭据。
-	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, t.fixed.rule.Nodes, t.sourceKind())
+	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, t.fixed.rule.Nodes, t.sourceKind(), t.crossStore())
 	if err := t.currentPool(); err != nil {
 		return err
 	}
