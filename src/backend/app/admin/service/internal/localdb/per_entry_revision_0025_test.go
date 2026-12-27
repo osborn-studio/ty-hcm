@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -25,7 +26,7 @@ func TestPER0025RevisedOriginals(t *testing.T) {
 	// 正式合件已提交。只在本次事务检查修订和用途，退出后清除这份试验后继。
 	tx, err := f.db.Client.Tx(f.ctx)
 	require.NoError(t, err)
-	defer tx.Rollback()
+	defer cleanup.Finish(tx.Rollback)
 	d := tx.HcmPerDocket.Query().ForUpdate().OnlyX(f.ctx)
 	next := f.newRevision25(tx, d)
 	f.carry25(t, tx, d, next)
