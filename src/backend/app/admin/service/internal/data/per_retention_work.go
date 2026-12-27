@@ -108,13 +108,13 @@ func (f *retentionBatch) work(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, id 
 		return PurgeKeep
 	}
 	// 迟到确认、改期、撤销要在每次交付或清除前重新取数。
-	if cut == nil || cut.BookID != v.BookID || cut.LastDay.Before(job.ValidFrom) || !f.authorized(cut) {
+	if cut == nil || cut.CutAt == nil || cut.CutKey == nil || *cut.CutKey == "" || cut.BookID != v.BookID || cut.LastDay.Before(job.ValidFrom) || !f.authorized(cut) {
 		return PurgePending
 	}
 	if cut.State == "PENDING" && job.ValidUntil == nil {
 		return f.pendingExit(v, cut, clock)
 	}
-	if cut.State != "CONFIRMED" || cut.CutAt == nil || job.ValidUntil == nil || !job.ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1)) {
+	if cut.State != "CONFIRMED" || job.ValidUntil == nil || !job.ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1)) {
 		return PurgePending
 	}
 	due, err := clock.Work(cut.LastDay.Format(time.DateOnly), per.ExitCorrection{})
@@ -139,7 +139,7 @@ func (f *retentionBatch) authorized(cut *ent.HcmPerExitCurrent) bool {
 	if rev == nil || approval == nil || exec == nil || rev.BookID != cut.BookID || approval.BookID != cut.BookID || exec.BookID != cut.BookID {
 		return false
 	}
-	if rev.FormKey != "exit" || rev.ApprovalState != "APPROVED" || approval.ApprovalState != "APPROVED" || exec.HandlerCode != "PER_TERM" || exec.InitiatorBindingID != cut.SubmitBindingID {
+	if rev.FormKey != "exit" || rev.AcceptNo == nil || rev.ApprovalState != "APPROVED" || approval.ApprovalState != "APPROVED" || exec.HandlerCode != "PER_TERM" || exec.InitiatorBindingID != cut.SubmitBindingID {
 		return false
 	}
 	// 不以审批通过推断离职已确认。

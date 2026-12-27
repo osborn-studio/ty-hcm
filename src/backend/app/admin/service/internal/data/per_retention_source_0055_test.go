@@ -1,0 +1,48 @@
+// 核验办理方确实写入的门店定位、终止执行与退回状态。
+package data
+
+import (
+	x "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	"testing"
+	"time"
+)
+
+// TestPER0055StoreRevision 登记主体属于办理记录，首稿的作用对象是原受理门店。
+func TestPER0055StoreRevision(t *testing.T) {
+	f := application55(t, "DRAFT", "FILL")
+	now := time.Now().UTC()
+	db := f.repo.Store.DB
+	rev := db.HcmPerDocket.Query().OnlyX(f.ctx).RevisionID
+	db.HcmRevision.UpdateOneID(rev).SetSubjectKey("1").ExecX(f.ctx)
+	f.decision55(t, now, PurgeKeep)
+	db.HcmRevision.UpdateOneID(rev).SetSubjectKey("2").ExecX(f.ctx)
+	f.decision55(t, now, PurgePending)
+}
+
+// TestPER0055Termination 已批准后未入职只认本份入职执行的终止，不认改错的执行方。
+func TestPER0055Termination(t *testing.T) {
+	f := application55(t, "APPROVED", "TERMINATED")
+	end := time.Date(2026, 12, 1, 16, 0, 0, 0, time.UTC)
+	db, ctx := f.repo.Store.DB, f.ctx
+	rev := db.HcmPerDocket.Query().OnlyX(ctx).RevisionID
+	exec := db.HcmExecution.Create().SetTenantID(1).SetBookID(2).SetRevisionID(rev).SetInitiatorBindingID(9).SetOwnerMemberID(3).
+		SetInstructionKey("stop").SetExecutorKey("synthetic").SetHandlerCode("PER_ENTRY").SetEffectKey("stop").SetInputDigest(sumText([]byte("stop"))).
+		SetDueAt(end).SetState("TERMINATED").SetFinishedAt(end).SetEvidenceRef("proof").SaveX(ctx)
+	// 当地十二月二日正式终止，不能从前一日批准时起算。
+	due := time.Date(2027, 1, 1, 16, 0, 0, 0, time.UTC)
+	f.decision55(t, due.Add(-time.Nanosecond), PurgeKeep)
+	f.decision55(t, due, PurgeExpired)
+	exec.Update().SetHandlerCode("PER_TERM").ExecX(ctx)
+	f.decision55(t, due, PurgePending)
+}
+
+// TestPER0055MissingCut 现行安排没有停权时刻时先拒绝。
+func TestPER0055MissingCut(t *testing.T) {
+	f := overdue55(t)
+	now := time.Now().UTC()
+	db := f.repo.Store.DB
+	f.change55(t, time.Time{})
+	db.HcmPerExitCurrent.Update().ClearClosedAt().ClearCutAt().SetState("PENDING").SetLastDay(now.AddDate(0, 1, 0)).ExecX(f.ctx)
+	db.HcmExecution.Update().Where(x.HandlerCode("PER_TERM")).SetState("READY").ClearFinishedAt().ExecX(f.ctx)
+	f.decision55(t, now, PurgePending)
+}

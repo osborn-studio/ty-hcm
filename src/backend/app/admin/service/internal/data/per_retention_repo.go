@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -138,7 +139,7 @@ func (f *retentionBatch) applications(ctx context.Context, tx *ent.Tx, ids []int
 	f.cases = retentionIndex(roots, func(v *ent.HcmCase) int64 { return v.ID })
 	// 只读办理归属和状态，不查草稿内容。
 	docs, err := tx.HcmPerDocket.Query().Where(d.TenantID(f.tenant), d.CaseIDIn(ids...)).
-		Select(d.FieldCaseID, d.FieldBookID, d.FieldRevisionID, d.FieldKind, d.FieldSubjectKey, d.FieldCompanyKey, d.FieldEmploymentID, d.FieldStage, d.FieldPersonID).All(ctx)
+		Select(d.FieldCaseID, d.FieldBookID, d.FieldRevisionID, d.FieldKind, d.FieldSubjectKey, d.FieldCompanyKey, d.FieldOrgID, d.FieldEmploymentID, d.FieldStage, d.FieldPersonID).All(ctx)
 	if err != nil {
 		return err
 	}
@@ -149,7 +150,7 @@ func (f *retentionBatch) applications(ctx context.Context, tx *ent.Tx, ids []int
 // results 作废取正式修订，已批未入职和异常终止取执行实际结束时间。
 func (f *retentionBatch) results(ctx context.Context, tx *ent.Tx, ids []int64) error {
 	revisions, err := tx.HcmRevision.Query().Where(r.TenantID(f.tenant), r.IDIn(ids...)).
-		Select(r.FieldID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldSubjectKey, r.FieldApprovalState, r.FieldDecidedAt, r.FieldUpdatedAt, r.FieldFormKey).All(ctx)
+		Select(r.FieldID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldSubjectKey, r.FieldApprovalState, r.FieldDecidedAt, r.FieldUpdatedAt, r.FieldFormKey, r.FieldAcceptNo).All(ctx)
 	if err != nil {
 		return err
 	}
@@ -210,9 +211,9 @@ func (f *retentionBatch) matches(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) 
 		return false
 	}
 	root, rev := f.cases[doc.CaseID], f.revisions[doc.RevisionID]
-	return root != nil && rev != nil && root.CompanyKey == doc.CompanyKey && root.BookID == doc.BookID &&
+	return root != nil && root.BusinessCode == "PER" && rev != nil && root.CompanyKey == doc.CompanyKey && root.BookID == doc.BookID &&
 		rev.CaseID == doc.CaseID && rev.BookID == doc.BookID && rev.RevisionNo == root.CurrentNo &&
-		(rev.SubjectKey == nil || *rev.SubjectKey == doc.SubjectKey)
+		retentionSubject(doc, rev)
 }
 
 // applicationEnd 只有正式作废或终止能开始计期，退回与待续办不计。
@@ -227,15 +228,15 @@ func (f *retentionBatch) applicationEnd(doc *ent.HcmPerDocket) (*time.Time, bool
 		return &rev.UpdatedAt, !exists
 	// 异常终止必须取实际结束时点。
 	case "APPROVED":
-		if action == nil || action.BookID != doc.BookID {
+		if action == nil || action.BookID != doc.BookID || action.HandlerCode != "PER_ENTRY" || rev.AcceptNo == nil {
 			return nil, false
 		}
 		if action.State == "TERMINATED" {
-			return action.FinishedAt, action.FinishedAt != nil
+			return action.FinishedAt, action.FinishedAt != nil && (doc.Stage == "TERMINATED" || doc.Stage == "CANCELLED")
 		}
-		return nil, action.State == "READY" || action.State == "BLOCKED"
+		return nil, (action.State == "READY" || action.State == "BLOCKED") && continuingEntry(doc.Stage)
 	case "DRAFT", "RETURNED", "WITHDRAWN", "PENDING", "BLOCKED":
-		return nil, !exists && doc.Stage != "CANCELLED" && doc.Stage != "TERMINATED" && doc.Stage != "COMPLETED"
+		return nil, !exists && continuingEntry(doc.Stage)
 	}
 	return nil, false
 }
@@ -252,4 +253,30 @@ func (f *retentionBatch) deadline(v *ent.HcmPerRetention, due per.RetentionDeadl
 		return PurgeExpired
 	}
 	return PurgeKeep
+}
+
+// retentionSubject 入职首稿以受理门店作为修订作用对象，登记主体仍须在办理行独立匹配。
+func retentionSubject(doc *ent.HcmPerDocket, rev *ent.HcmRevision) bool {
+	if rev.SubjectKey == nil {
+		return false
+	}
+	if doc.Kind != "ENTRY" {
+		return *rev.SubjectKey == doc.SubjectKey
+	}
+	if rev.FormKey != "entry" {
+		return false
+	}
+	if doc.EmploymentID != nil && (rev.ApprovalState != "APPROVED" || doc.Stage != "APPLIED" && doc.Stage != "COMPLETED") {
+		return false
+	}
+	return *rev.SubjectKey == doc.SubjectKey || doc.OrgID > 0 && *rev.SubjectKey == strconv.FormatInt(int64(doc.OrgID), 10)
+}
+
+// continuingEntry 不认识的流程阶段不得推断为仍可使用。
+func continuingEntry(stage string) bool {
+	switch stage {
+	case "FILL", "SUPPLEMENT", "VERIFY", "SUBMIT", "DRAFT", "RETURNED", "WITHDRAWN", "APPROVING", "PENDING", "APPROVED", "ARRIVAL", "BLOCKED":
+		return true
+	}
+	return false
 }
