@@ -136,7 +136,10 @@ func seedDirectory(db *localdb.Database, mode directory.Mode) error {
 
 // serveHTTP 启动唯一管理服务端口和随服务运行的后台识别。
 func serveHTTP(db *localdb.Database, key string, mode directory.Mode) error {
-	bundle := wireServer(db.Client, key, mode)
+	bundle, err := wireServer(db.Client, key, mode)
+	if err != nil {
+		return err
+	}
 	// 本地识别只使用启动装配的配置，停用或未就绪时停止函数为空操作。
 	stopRecognition, _ := startPersonnelRecognition(db.Client, bundle.Platform)
 	defer stopRecognition()

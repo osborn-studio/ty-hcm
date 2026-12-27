@@ -18,7 +18,7 @@ import (
 )
 
 // wireServer 会话、账号与角色服务在本进程中各构造一次。
-func wireServer(db *ent.Client, key string, mode directory.Mode) serverBundle {
-	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, service.InstalledRecognition, data.InstalledPersonnelKeys, server.NewPersonnelHTTP, wire.Struct(new(serverBundle), "*"))
-	return serverBundle{}
+func wireServer(db *ent.Client, key string, mode directory.Mode) (serverBundle, error) {
+	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, service.InstalledRecognition, data.InstalledPersonnelKeys, server.PersonnelMaterials, server.PersonnelServer, wire.Struct(new(serverBundle), "*"))
+	return serverBundle{}, nil
 }
