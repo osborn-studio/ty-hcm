@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"strings"
+	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -80,13 +81,16 @@ func (t *entryExecution) replayReplacement(req flow.Request) (*api.PersonnelAppr
 		return nil, err
 	}
 	if req.ActionCode == "PER_EXIT_REPLACE" {
-		return t.repeatReplacement(old.ResultRef)
+		return t.repeatReplacement(old)
 	}
-	return t.receipt(), nil
+	return t.repeatVerification(old)
 }
 
 // exitVerification 只接受当前安排、原冻结内容、原指令代次和正式失权依据完全相同的核实。
 type exitVerification struct {
+	Last       string `json:"last"`       // 核实当时的实际最后工作日。
+	State      string `json:"state"`      // 本次核实看到的原执行状态。
+	Issue      string `json:"issue"`      // 原执行公开的受阻码。
 	Revision   int64  `json:"revision"`   // 现行修订。
 	Execution  int64  `json:"execution"`  // 原执行号。
 	Version    int64  `json:"version"`    // 执行版本。
@@ -167,7 +171,7 @@ func (v *replacementCheck) readOriginal() error {
 	}
 	// 最终核实摘要只从服务器读取。
 	i, c := v.registered.Instruction, v.cut
-	v.verified = exitVerification{Revision: c.RevisionID, Execution: v.execution.ID, Version: v.current.Version, Generation: i.Generation,
+	v.verified = exitVerification{Last: c.LastDay.Format(time.DateOnly), State: v.execution.State, Issue: valueOf(v.execution.IssueCode), Revision: c.RevisionID, Execution: v.execution.ID, Version: v.current.Version, Generation: i.Generation,
 		Epoch: c.CutoffEpoch, Cut: c.ID, Binding: c.SubmitBindingID, Loss: v.bindingEnd,
 		Basis: orgDigest(c.EmploymentID, c.ApprovalID, c.LastDay, v.Value.Frozen, i.BasisDigest, i.CurrentBlockID, v.closing.Last, v.current.Identity)}
 	return nil

@@ -3,7 +3,6 @@ package directory
 
 import (
 	"encoding/json"
-	"strconv"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -125,21 +124,4 @@ func (t *entryExecution) replacementTicket(id int64) (*approvalTicket, error) {
 		return nil, ErrConflict
 	}
 	return child, nil
-}
-
-// repeatReplacement 按首次命令回读另单，旧请求不得再生成一个审批池。
-func (t *entryExecution) repeatReplacement(ref string) (*api.PersonnelApprovalReceipt, error) {
-	id, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil {
-		return nil, ErrConflict
-	}
-	r, err := t.Tx.HcmRevision.Get(t.ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	child, err := t.replacementTicket(r.CaseID)
-	if err != nil {
-		return nil, err
-	}
-	return child.receipt(), nil
 }
