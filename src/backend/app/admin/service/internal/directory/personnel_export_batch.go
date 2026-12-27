@@ -40,8 +40,9 @@ type exportManifest struct {
 
 // exportEnvelope 私有 JSON 仅含原请求和全量稳定行摘要。
 type exportEnvelope struct {
-	Request *api.PersonnelExportRequest `json:"request"` // 服务端冻结的原请求
-	Marks   []string                    `json:"marks"`   // 创建时核准的完整行摘要
+	Daily   *dailyManifest              `json:"daily,omitempty"` // 日名册清单独立核验，禁止混用旧请求和工资条件
+	Request *api.PersonnelExportRequest `json:"request"`         // 服务端冻结的原请求
+	Marks   []string                    `json:"marks"`           // 创建时核准的完整行摘要
 }
 
 // exportAcceptance 汇总一次受理所需的服务端对象。

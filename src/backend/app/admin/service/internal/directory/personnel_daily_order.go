@@ -2,7 +2,8 @@
 package directory
 
 import (
-	"encoding/json/v2"
+	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -31,6 +32,21 @@ func (r DailyExport) scope() string {
 	return orgDigest("PER_EXPORT_SCOPE", "EXPORT", q, slices.Compact(fields))
 }
 
+// CreateDaily 仅供装配完整的日名册入口调用，受理提交后才按原批启动生成。
+func (s SelfAccess) CreateDaily(ctx context.Context, q DailyOrder) (*api.PersonnelExportReply, error) {
+	if s.Store == nil || s.Files == nil || s.Files.db == nil || s.DailySource == nil {
+		return nil, roles.ErrForbidden
+	}
+	q.Export = q.Export.clone()
+	out, e := rosterWork(ctx, s, true, func(x *rosterSession) (*api.PersonnelExportReply, error) {
+		return x.receiveDaily(s, q, x.dailyCheck(s))
+	})
+	if e == nil {
+		s.scheduleExport(q.ID, out)
+	}
+	return out, e
+}
+
 // receiveDaily 本人重验后先查原受理，同一请求号不能更换筛选或选列。
 func (x *rosterSession) receiveDaily(s SelfAccess, q DailyOrder, check ExportRecheck) (*api.PersonnelExportReply, error) {
 	binding, e := x.exportIdentity(s)
@@ -48,13 +64,13 @@ func (x *rosterSession) receiveDaily(s SelfAccess, q DailyOrder, check ExportRec
 	if e != nil {
 		return nil, e
 	}
-	if cmd != nil {
-		if cmd.RequestDigest != orgDigest(q) {
-			return nil, roles.ErrConflict
-		}
-		return x.exportCommandProgress(cmd, binding)
+	if cmd == nil {
+		return x.newDaily(q, binding, grant)
 	}
-	return x.newDaily(q, binding, grant)
+	if cmd.RequestDigest != orgDigest(q) {
+		return nil, roles.ErrConflict
+	}
+	return x.exportCommandProgress(cmd, binding)
 }
 
 // newDaily 冻结本次已查的授权，不在锁内重复查版。原请求号没有回执才能进入。
@@ -72,20 +88,21 @@ func (x *rosterSession) newDaily(q DailyOrder, binding int64, grant ExportProjec
 
 // dailyManifest 受控材料中只留原请求、授权依据和逐行摘要，不含任何导出值。
 type dailyManifest struct {
-	Daily    DailyExport // 与原批独立序列化，旧清单解码器不会当作旧请求
+	Order    DailyOrder  // 原请求意图，必须能核对受理时的命令摘要
+	Day      string      // 受理时已确定的实际观察日
 	Owner    string      // 授权身份摘要
 	Coverage []string    // 授权范围标记
 	Rows     [][2]string // 工作标记及获准列内容摘要
 }
 
 // stageDaily 复用既有私有存储。受理原件不复用旧协议的字段白名单。
-func (a *exportAcceptance) stageDaily(f *FrozenRoster) error {
-	m := dailyManifest{Daily: f.request, Owner: f.owner, Coverage: f.coverage}
+func (a *exportAcceptance) stageDaily(q DailyOrder, f *FrozenRoster) error {
+	m := dailyManifest{Order: q, Day: f.request.Query.Day, Owner: f.owner, Coverage: f.coverage}
 	for _, v := range f.marks {
 		m.Rows = append(m.Rows, [2]string{v.identity, v.digest})
 		a.marks = append(a.marks, orgDigest(v.identity, v.digest))
 	}
-	raw, e := json.Marshal(m)
+	raw, e := json.Marshal(dailyEnvelope{Daily: &m})
 	if e != nil {
 		return e
 	}
@@ -95,7 +112,7 @@ func (a *exportAcceptance) stageDaily(f *FrozenRoster) error {
 
 // persistDaily 锁内登记命令、原批、清单和审计。事务未提交时调用方按原材料规则清理。
 func (x *rosterSession) persistDaily(q DailyOrder, a *exportAcceptance, f *FrozenRoster) (*api.PersonnelExportReply, error) {
-	if e := a.stageDaily(f); e != nil {
+	if e := a.stageDaily(q, f); e != nil {
 		return nil, e
 	}
 	req := x.request("PER_EXPORT", q.ID, x.exportObject(a.binding), q)

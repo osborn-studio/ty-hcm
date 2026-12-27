@@ -190,6 +190,15 @@ func (x *rosterSession) confirmDownload(s SelfAccess, t *exportDownloadTicket, e
 	if before != t.roster {
 		return roles.ErrConflict
 	}
+	if e.Daily != nil {
+		if err := x.checkExportManifest(t.batch, t.manifest, t.binding); err != nil {
+			return err
+		}
+		if _, err := x.dailyContent(s, t.batch, e, true); err != nil {
+			return err
+		}
+		return x.auditExportDownload(t)
+	}
 	content, err := x.exportContentFor(s, e.Request, true)
 	if err != nil {
 		return err

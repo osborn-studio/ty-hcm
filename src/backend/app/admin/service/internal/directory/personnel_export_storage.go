@@ -117,7 +117,13 @@ func (x *rosterSession) locateExport(a *ent.HcmPerArtifact) (perstore.MaterialOb
 // decodeExportEnvelope 只接受结构完整且种类匹配的服务端原请求。
 func decodeExportEnvelope(raw []byte) (*exportEnvelope, error) {
 	var out exportEnvelope
-	if json.Unmarshal(raw, &out) != nil || !exportRequestValid(out.Request) {
+	if json.Unmarshal(raw, &out) != nil {
+		return nil, roles.ErrConflict
+	}
+	if out.Daily != nil {
+		return decodeDaily(raw)
+	}
+	if !exportRequestValid(out.Request) {
 		return nil, roles.ErrConflict
 	}
 	return &out, nil
@@ -125,7 +131,16 @@ func decodeExportEnvelope(raw []byte) (*exportEnvelope, error) {
 
 // validateExportEnvelope 清单必须对应原命令、原种类及原请求摘要。
 func validateExportEnvelope(e *exportEnvelope, request, kind, digest string) error {
-	if e == nil || e.Request.RequestId != request || e.Request.Kind != kind || orgDigest(e.Request) != digest {
+	if e == nil || e.Request == nil || e.Request.RequestId != request || e.Request.Kind != kind {
+		return roles.ErrConflict
+	}
+	if e.Daily != nil {
+		if kind != "EXPORT" || e.Daily.Order.ID != request || orgDigest(e.Daily.Order) != digest {
+			return roles.ErrConflict
+		}
+		return nil
+	}
+	if orgDigest(e.Request) != digest {
 		return roles.ErrConflict
 	}
 	return nil

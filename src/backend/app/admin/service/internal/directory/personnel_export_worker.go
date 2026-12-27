@@ -225,7 +225,7 @@ func (x *rosterSession) finishExport(s SelfAccess, j *exportRun) error {
 	if err != nil {
 		return err
 	}
-	content, err := x.exportRevalidated(s, j)
+	content, err := x.exportRevalidated(s, j, b)
 	if err != nil {
 		return err
 	}
@@ -233,7 +233,13 @@ func (x *rosterSession) finishExport(s SelfAccess, j *exportRun) error {
 }
 
 // exportRevalidated 后台按当前授权重算内容，行摘要与受理时不同即拒绝生成。
-func (x *rosterSession) exportRevalidated(s SelfAccess, j *exportRun) (*exportContent, error) {
+func (x *rosterSession) exportRevalidated(s SelfAccess, j *exportRun, b *ent.HcmPerBatch) (*exportContent, error) {
+	if j.original.Daily != nil {
+		if err := x.checkExportManifest(b, j.manifest, b.BindingID); err != nil {
+			return nil, err
+		}
+		return x.dailyContent(s, b, j.original, false)
+	}
 	content, err := x.exportContentFor(s, j.original.Request, false)
 	if err != nil {
 		return nil, err
