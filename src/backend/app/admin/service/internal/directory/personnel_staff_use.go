@@ -4,6 +4,7 @@ package directory
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 )
 
 // recordUses 本次新标识仅用于这份工作，不能把其他域的同号误认为本人。
@@ -65,9 +66,46 @@ func (x *transferChange) closeStaffUse(log *changeBatch) error {
 	if err != nil {
 		return termLookupError(err)
 	}
-	if r.PersonID != j.PersonID || r.CompanyKey != j.EmployerKey || r.IdentifierID == nil || *r.IdentifierID != x.exit.Staff.ID || !r.ValidFrom.Equal(j.ValidFrom) {
+	if r.PersonID != j.PersonID || r.CompanyKey != j.EmployerKey || r.IdentifierID == nil || *r.IdentifierID != x.exit.Staff.ID {
 		return ErrConflict
 	}
+	// 多段相接的主号只截止实际受影响的末段，其他历史段保持原期间。
+	if err := x.joinedUse(r); err != nil {
+		return err
+	}
 	log.closeRow("STAFF_USE", r.ID, r.Version)
+	return x.endUse(log, r, end)
+}
+
+// joinedUse 主号版本须自工作首日按日相接，空档、重复和尚未生效的段都不放行。
+func (x *transferChange) joinedUse(tail *ent.HcmPerStaffUse) error {
+	j := x.job
+	rows, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(j.TenantID), u.EmploymentID(j.ID), u.ReplacedByIsNil(), u.Role("WORK")).
+		Order(ent.Asc(u.FieldValidFrom)).ForUpdate().All(x.ctx)
+	if err != nil {
+		return err
+	}
+	from := j.ValidFrom
+	for _, r := range rows {
+		// 每段必须从上段首个失效日接着生效，末段即离职实际截止的一段。
+		if !r.ValidFrom.Equal(from) {
+			return ErrConflict
+		}
+		if r.ID == tail.ID {
+			if !r.ValidFrom.Before(x.q.Day) {
+				return ErrConflict
+			}
+			return nil
+		}
+		if r.ValidUntil == nil {
+			return ErrConflict
+		}
+		from = *r.ValidUntil
+	}
+	return ErrConflict
+}
+
+// endUse 截止实际受影响的末段工作主号。
+func (x *transferChange) endUse(log *changeBatch, r *ent.HcmPerStaffUse, end predicate.HcmPerStaffUse) error {
 	return x.Tx.HcmPerStaffUse.UpdateOne(r).Where(u.Version(r.Version), end).SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).Exec(x.ctx)
 }
