@@ -21,6 +21,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperrecognition"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -381,7 +382,7 @@ func TestPER0022BackgroundReplace(t *testing.T) {
 	cfg := service.PaddleOCR(sock.dir, true)
 	e := &replaceEnv22{v: v, form: form, ctx: ctx, sock: sock, cfg: cfg,
 		worker: service.NewRecognitionWorker(v.db.Client, v.platform.Materials, cfg, time.Minute),
-		repo:   data.BackgroundRecognition(v.platform.Materials(1), cfg.Version, time.Minute)}
+		repo:   data.BackgroundRecognition(v.platform.Materials(1), cfg.Version, time.Minute, directory.BackgroundRecognitionGuard(v.db.Client, cfg.Version))}
 	// 首次封存识别全部七项，并保存证件旧版本。
 	require.Equal(t, len(allPhotoFields22()), mustRound22(t, e.worker, e.ctx))
 	old := assertInitialReplaceHints22(t, e, cfg.Version)
@@ -573,7 +574,7 @@ func TestPER0022BackgroundResume(t *testing.T) {
 	sock := startSyntheticRecognition22(t, normalReplies22())
 	cfg := service.PaddleOCR(sock.dir, true)
 	e := &resumeEnv22{v: v, ctx: ctx, sock: sock, cfg: cfg,
-		repo:   data.BackgroundRecognition(v.platform.Materials(1), cfg.Version, time.Hour),
+		repo:   data.BackgroundRecognition(v.platform.Materials(1), cfg.Version, time.Hour, directory.BackgroundRecognitionGuard(v.db.Client, cfg.Version)),
 		worker: service.NewRecognitionWorker(v.db.Client, v.platform.Materials, cfg, time.Minute)}
 	e.leases = e.claimAll(t)
 	require.Zero(t, mustRound22(t, e.worker, e.ctx))

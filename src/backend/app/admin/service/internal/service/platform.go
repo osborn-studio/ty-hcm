@@ -48,12 +48,21 @@ func NewPlatform(a *identity.Manager, r *roles.Store, u *accounts.Store, m Manag
 	return &Platform{legacyDisabled: legacyOff(), recognition: m.Recognition, directory: m.Directory, auth: a, roles: r, accounts: u, allocations: m.Allocations, authority: m.Authority}
 }
 
-// RecognitionConfig 返回启动时装配的本机识别配置，未配置时默认停用。
+// RecognitionConfig 返回启动时装配的本机识别配置，资料守卫缺失时明确停用。
 func (s *Platform) RecognitionConfig() LocalRecognition {
 	if s == nil {
 		return LocalRecognition{}
 	}
-	return s.recognition
+	cfg := s.recognition
+	if cfg.Enabled && !s.recognitionMaterials() {
+		return recognitionDisabled(cfg.Slots)
+	}
+	return cfg
+}
+
+// recognitionMaterials 只探测全局资料守卫，不打开任何企业资料或密钥。
+func (s *Platform) recognitionMaterials() bool {
+	return s != nil && s.Materials != nil && recognitionMaterialsReady(s.Materials(0))
 }
 
 // token 只从请求头读取凭据，不接收查询参数。
