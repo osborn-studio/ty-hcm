@@ -15,9 +15,10 @@ import (
 
 // retentionWork 不按自然人合并不同公司的不同工作。
 type retentionWork struct {
-	jobs   map[int64]*ent.HcmPerEmployment  // 工作及实际生效区间
-	people map[int64]*ent.HcmPerPerson      // 永久主体
-	exits  map[int64]*ent.HcmPerExitCurrent // 当前唯一安排
+	amendments map[int64]*ent.HcmPerDocket      // 已生效的改期或取消关联单
+	jobs       map[int64]*ent.HcmPerEmployment  // 工作及实际生效区间
+	people     map[int64]*ent.HcmPerPerson      // 永久主体
+	exits      map[int64]*ent.HcmPerExitCurrent // 当前唯一安排
 }
 
 // workID 正式工作可由成功原单回查，冲突关联不得静默切换。
@@ -69,7 +70,10 @@ func (f *retentionBatch) collectResults(ctx context.Context, tx *ent.Tx, ids, re
 			revisions = append(revisions, cut.RevisionID, cut.ApprovalID)
 		}
 	}
-	return f.results(ctx, tx, revisions)
+	if err := f.results(ctx, tx, revisions); err != nil {
+		return err
+	}
+	return f.changedExits(ctx, tx)
 }
 
 // employment 不加载姓名和备注，只核对雇佣归属及当前安排。
@@ -88,12 +92,12 @@ func (f *retentionBatch) employment(ctx context.Context, tx *ent.Tx, ids []int64
 		return err
 	}
 	f.people = retentionIndex(persons, func(v *ent.HcmPerPerson) int64 { return v.ID })
-	// 已替代或撤销的旧安排不参与当前截止。
-	cuts, err := tx.HcmPerExitCurrent.Query().Where(e.TenantID(f.tenant), e.EmploymentIDIn(ids...), e.ClosedAtIsNil()).All(ctx)
+	// 取消只用于验证原窗口能否解除，不作为新截止。
+	cuts, err := tx.HcmPerExitCurrent.Query().Where(e.TenantID(f.tenant), e.EmploymentIDIn(ids...), e.Or(e.ClosedAtIsNil(), e.State("CANCELLED"))).All(ctx)
 	if err != nil {
 		return err
 	}
-	f.exits = retentionIndex(cuts, func(v *ent.HcmPerExitCurrent) int64 { return v.EmploymentID })
+	f.exits = currentExits(cuts)
 	return nil
 }
 
@@ -104,7 +108,8 @@ func (f *retentionBatch) work(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, id 
 		return PurgePending
 	}
 	cut, exists := f.exits[id]
-	if !exists {
+	f.revisedWindow(v, cut)
+	if !exists || cut != nil && cut.State == "CANCELLED" && cut.ClosedAt != nil {
 		return f.workingUntil(v, job.ValidUntil, clock.Zone)
 	}
 	// 迟到确认、改期、撤销要在每次交付或清除前重新取数。
