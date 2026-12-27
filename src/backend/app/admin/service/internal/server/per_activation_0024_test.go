@@ -16,11 +16,8 @@ import (
 	"github.com/tx7do/go-utils/crypto"
 	"github.com/tx7do/go-utils/password"
 	"go-wind-admin/app/admin/service/internal/accountwrite"
-	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/data/ent"
-	epoch "go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperactivation"
-	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/data/ent/usercredential"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -33,68 +30,23 @@ const (
 	activationResultPath  = "enterprise-personnel-activation/result"
 )
 
-// pendingActivation24 复用既有发单准备，建立待激活专号、核实登记和入口。
-func pendingActivation24(t *testing.T, f *fixture, login string) uint32 {
-	t.Helper()
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	client := f.db.Client
-	tenant := client.Tenant.Query().OnlyX(ctx)
-	book := client.HcmBook.Query().OnlyX(ctx)
-	owner := activationOwner24(t, f)
-	// 原单与当前修订互相引用，必须同事务提交后才能通过延迟外键。
-	setup, err := client.Tx(ctx)
-	ensure(t, err)
-	c := setup.HcmCase.Create().SetTenantID(int64(tenant.ID)).SetBookID(book.ID).SetBusinessCode("PER").
-		SetObjectKey("case-" + login).SetCompanyKey("co24").SetCurrentNo(1).SaveX(ctx)
-	setup.HcmRevision.Create().SetTenantID(int64(tenant.ID)).SetBookID(book.ID).SetCaseID(c.ID).SetRevisionNo(1).
-		SetOwnerMemberID(int64(owner.member)).SetOwnerBindingID(owner.binding).SetBusinessDate(time.Now()).
-		SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).SaveX(ctx)
-	ensure(t, setup.Commit())
-	in := data.EntryRegistration{Tenant: uint32(tenant.ID), Book: book.ID, Case: c.ID, Command: 240, Issuer: owner.member,
-		Company: "co24", Key: rand.Text(), Subject: "subject-" + login, VerifiedRef: "当面核对-" + login,
-		BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: login, Name: "合成待激活", At: time.Now().UTC()}
-	tx, err := client.Tx(ctx)
-	ensure(t, err)
-	_, err = data.RegisterEntry(ctx, tx, in)
-	ensure(t, err)
-	ensure(t, tx.Commit())
-	row := client.HcmPerEntryAccess.Query().Where().Order(ent.Desc("id")).FirstX(ctx)
-	return uint32(row.UserID)
+// pending24 已核登记经正式发单产生的待激活账号。
+type pending24 struct {
+	user         uint32 // 待激活账号
+	registration int64  // 已核登记
 }
 
-// activationOwner24 取管理员成员和当前关联，供原单修订记录经办身份。
-func activationOwner24(t *testing.T, f *fixture) activationOwner {
+// pendingActivation24 经正式发单入口建立待激活专号，不手插原单、登记或入口。
+func pendingActivation24(t *testing.T, x *formal0037, login string) pending24 {
 	t.Helper()
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	client := f.db.Client
-	tenant := client.Tenant.Query().OnlyX(ctx)
-	member := client.Membership.Query().Where().Order(ent.Asc("id")).FirstX(ctx)
-	// 用独立占位账号承载修订经办关联，避免改动当前管理员会话的人员绑定。
-	owner, err := client.User.Query().Where(user.Username("owner24"), user.TenantID(tenant.ID)).Only(ctx)
-	if ent.IsNotFound(err) {
-		owner = client.User.Create().SetTenantID(tenant.ID).SetUsername("owner24").SetRealname("合成经办").SetStatus("NORMAL").SaveX(ctx)
-	} else {
-		ensure(t, err)
-	}
-	// 关联外键指向账号失效控制行，占位账号先补最小控制行。
-	if !client.HcmAccountEpoch.Query().Where(epoch.ID(int64(owner.ID))).ExistX(ctx) {
-		client.HcmAccountEpoch.Create().SetID(int64(owner.ID)).ExecX(ctx)
-	}
-	binding, err := client.HcmPersonBinding.Query().Where(binding.UserID(int64(owner.ID)), binding.EndedAtIsNil()).Only(ctx)
-	if ent.IsNotFound(err) {
-		binding, err = client.HcmPersonBinding.Create().SetUserID(int64(owner.ID)).SetPersonKey("activation-owner").
-			SetBoundAt(time.Now().UTC()).SetEvidenceRef("fixture").Save(ctx)
-		ensure(t, err)
-	} else {
-		ensure(t, err)
-	}
-	return activationOwner{member: uint32(member.ID), binding: binding.ID}
-}
-
-// activationOwner 原单修订所需的经办成员和关联。
-type activationOwner struct {
-	member  uint32 // 经办成员
-	binding int64  // 关联标识
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	q := issueBody23(key, login, "合成待激活", x.day)
+	q["terms"].(object)["supervisor"] = x.supervisor
+	x.reader.call(t, issuePath, q, 200)
+	u := x.db.Client.User.Query().Where(user.Username(login)).OnlyX(x.ctx)
+	access := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.UserID(int64(u.ID))).OnlyX(x.ctx)
+	return pending24{user: u.ID, registration: access.RegistrationID}
 }
 
 // encoded24 按登录入口同一 AES 协议生成口令密文。
@@ -129,8 +81,9 @@ func nonAdmin24(t *testing.T, f *fixture, login, secret string) {
 
 // TestPER0024ActivationHTTP 管理员发行、本人设密、管理员回查；旧票、重放和未授权经办均失败。
 func TestPER0024ActivationHTTP(t *testing.T) {
-	f := personnelFixture(t, policyCatalog11)
-	joiner := pendingActivation24(t, f, "joiner24")
+	x := startFormal0037(t)
+	f := x.fixture
+	joiner := pendingActivation24(t, x, "joiner24").user
 	// 无用户管理权限的普通账号不能发行。
 	_, secret := rand.Text()[:16], rand.Text()
 	nonAdmin24(t, f, "hr24", secret)
@@ -186,8 +139,9 @@ func TestPER0024ActivationHTTP(t *testing.T) {
 
 // TestPER0024ActivationConcurrent 两个不同请求号同时消费同一张票，只有一张成功。
 func TestPER0024ActivationConcurrent(t *testing.T) {
-	f := personnelFixture(t, policyCatalog11)
-	joiner := pendingActivation24(t, f, "race24")
+	x := startFormal0037(t)
+	f := x.fixture
+	joiner := pendingActivation24(t, x, "race24").user
 	no, token := issue24(t, f, joiner, "race-issue")
 	body := func(request string) object {
 		return object{"issueNo": no, "token": token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": request}
@@ -221,19 +175,19 @@ func TestPER0024ActivationConcurrent(t *testing.T) {
 
 // TestPER0024ActivationUnverified 没有当面核实登记时不得发行，页面不能自带结论。
 func TestPER0024ActivationUnverified(t *testing.T) {
-	f := personnelFixture(t, policyCatalog11)
-	joiner := pendingActivation24(t, f, "unverified24")
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	access := f.db.Client.HcmPerEntryAccess.Query().Where().Order(ent.Desc("id")).FirstX(ctx)
+	x := startFormal0037(t)
+	f := x.fixture
+	pending := pendingActivation24(t, x, "unverified24")
 	// 撤销登记核实引用和已核状态，模拟未经当面核实的待激活账号。
-	f.db.Client.HcmPerRegistration.UpdateOneID(access.RegistrationID).ClearVerifiedRef().SetState("DRAFT").ExecX(ctx)
-	f.call(t, activationIssuePath, object{"userId": joiner, "requestId": rand.Text()}, 403)
+	f.db.Client.HcmPerRegistration.UpdateOneID(pending.registration).ClearVerifiedRef().SetState("DRAFT").ExecX(x.ctx)
+	f.call(t, activationIssuePath, object{"userId": pending.user, "requestId": rand.Text()}, 403)
 }
 
 // TestPER0024ActivationExpired 超过平台期限的凭据不能设密。
 func TestPER0024ActivationExpired(t *testing.T) {
-	f := personnelFixture(t, policyCatalog11)
-	joiner := pendingActivation24(t, f, "late24")
+	x := startFormal0037(t)
+	f := x.fixture
+	joiner := pendingActivation24(t, x, "late24").user
 	no, token := issue24(t, f, joiner, "late-issue")
 	past := time.Now().UTC().Add(-time.Minute)
 	f.db.Client.UserCredential.Update().Where(usercredential.UserID(joiner)).SetActivateTokenExpiresAt(past).ExecX(viewer.NewSystemViewerContext(t.Context()))
@@ -246,7 +200,7 @@ func TestPER0024ActivationExpired(t *testing.T) {
 
 // TestPER0024ActivationForeignTenant 不能给其他企业的账号发行。
 func TestPER0024ActivationForeignTenant(t *testing.T) {
-	f := personnelFixture(t, policyCatalog11)
+	f := startFormal0037(t).fixture
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	tenant := f.db.Client.Tenant.Create().SetCode("other24").SetName("其他企业").SetStatus("ON").SaveX(ctx)
 	u := f.db.Client.User.Create().SetTenantID(tenant.ID).SetUsername("foreign24").SetStatus("PENDING").SaveX(ctx)
