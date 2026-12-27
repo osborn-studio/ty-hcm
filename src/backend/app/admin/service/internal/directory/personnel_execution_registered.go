@@ -46,10 +46,10 @@ func (t *entryExecution) registeredOperator(action string) bool {
 	return false
 }
 
-// dispatchPermit 异动由现经办确认生效时回避员工本人，仍须有执行权和两侧门店范围。
+// dispatchPermit 现经办确认异动或离职时回避员工本人，仍须有执行权和涉及门店的范围。
 func (t *entryExecution) dispatchPermit(state string) bool {
 	business := t.business()
-	if (business != "MOVE" && business != "TRANSFER") || t.me == nil || !t.owners.excluded(t.me.Person, t.aliases) {
+	if (business != "MOVE" && business != "TRANSFER" && business != "EXIT") || t.me == nil || !t.owners.excluded(t.me.Person, t.aliases) {
 		return t.permit(t.me, "execute", "execute", state)
 	}
 	// 历任经办只允许本次重送的成员和绑定，旧经办不能另凭执行许可办理。
