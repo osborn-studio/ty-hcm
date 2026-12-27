@@ -60,6 +60,11 @@ var seatExclusionDDL string
 //go:embed migrations/per_increment_guard.sql
 var seatIncrementDDL string
 
+// 整片在截止后才开始时的释放保护。
+//
+//go:embed migrations/per_seat_release.sql
+var seatReleaseDDL string
+
 // 历史保留。
 //
 //go:embed migrations/per_seat_guard.sql
@@ -109,6 +114,7 @@ func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	run(seatHistoryDDL)
 	run(seatIntegrityDDL)
 	run(seatIncrementDDL)
+	run(seatReleaseDDL)
 	run("SET CONSTRAINTS ALL IMMEDIATE")
 }
 
