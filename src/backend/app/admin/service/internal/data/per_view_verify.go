@@ -15,16 +15,19 @@ func VerifyOriginal(d *ent.HcmPerDocket, asset, edition int64) (per.OriginalSet,
 	}
 	var form struct {
 		Originals per.OriginalSet `json:"originals"` // 身份证及他证必看件
-		Card      per.OriginalSet `json:"card"`      // 工资卡
+		Card      per.Original    `json:"card"`      // 单张工资卡原件
 		Revision  int64           `json:"revision"`  // 表单所属修订
 	}
 	if json.Unmarshal(d.Form, &form) != nil || form.Revision != d.RevisionID {
 		return per.OriginalSet{}, errSecret
 	}
-	for _, set := range []per.OriginalSet{form.Originals, form.Card} {
-		if one, ok := singleOriginal(set, asset, edition); ok {
-			return one, nil
-		}
+	if one, ok := singleOriginal(form.Originals, asset, edition); ok {
+		return one, nil
+	}
+	// 工资卡在办理稿中是单件，按同一件版要求交付。
+	card := per.OriginalSet{Files: []per.Original{form.Card}}
+	if one, ok := singleOriginal(card, asset, edition); ok {
+		return one, nil
 	}
 	return per.OriginalSet{}, errSecret
 }

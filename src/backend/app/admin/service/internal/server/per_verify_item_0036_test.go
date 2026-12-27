@@ -11,6 +11,8 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -205,6 +207,14 @@ func TestPER0036VerifyItemRights(t *testing.T) {
 	o.checker.call(t, verifyPath+"item/verify", itemRequest36(itemTarget36(t, o), "name", 1), 403)
 }
 
+// hcmperreview_revision 仅用于统计本修订当前结论。
+func hcmperreview_revision(id int64) predicate.HcmPerReview {
+	return hcmperreview.RevisionID(id)
+}
+
+// hcmperreview_state 统计指定当前结论状态。
+func hcmperreview_state(state string) predicate.HcmPerReview { return hcmperreview.State(state) }
+
 // value36 只用于失败断言显示可空文本。
 func value36(v *string) string {
 	if v == nil {
@@ -222,4 +232,78 @@ func marshal36(in any) ([]byte, error) { return json.Marshal(in) }
 func (o *originals21) checkerID(t *testing.T) any {
 	t.Helper()
 	return o.db.Client.User.Query().Where(user.Username(o.checker.login["username"].(string))).OnlyIDX(viewer.NewSystemViewerContext(t.Context()))
+}
+
+// verifyAllItems36 用真实 HTTP 逐项查看并核验本单全部照片、证件、卡照和电话项。
+func verifyAllItems36(t *testing.T, v *intake0035) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), v.db.Client
+	day := v.d.EffectiveOn.Format(time.DateOnly)
+	// 七项照片对照字段按当前比对代次逐项取原件和凭据。
+	for _, spec := range []struct {
+		field per.PhotoField
+		item  string
+	}{
+		{per.IDName, "name"}, {per.IDType, "identity.kind"}, {per.IDNumber, "identity.number"},
+		{per.IDExpiry, "identity.expiry"}, {per.CardBank, "bank.name"}, {per.CardNumber, "bank.number"}, {per.CardHolder, "bank.holder"},
+	} {
+		j, err := data.CurrentPhoto(v.d, spec.field, day, "MANUAL")
+		ensure(t, err)
+		verifyOneItem36(t, v, spec.item, int32(j.Generation), j.Asset, j.Edition)
+	}
+	// 整张证件与卡照原件各核一次；多面证件按当前原件的首个文件回查。
+	var content data.FormContent
+	ensure(t, json.Unmarshal(v.d.Form, &content))
+	verifyOneItem36(t, v, "identity.photo", 1, content.Originals.Files[0].ID, content.Originals.Files[0].Edition)
+	verifyOneItem36(t, v, "bank.photo", 1, content.Card.ID, content.Card.Edition)
+	// 手机号只留密封电话核实说明。
+	q := itemRequest36(itemTarget36(t, v.originals21), "phone", 1)
+	q["explanation"] = "已电话核实本人"
+	v.reader.call(t, verifyPath+"item/verify", q, 200)
+	v.d = db.HcmPerDocket.GetX(ctx, v.d.ID)
+}
+
+// verifyOneItem36 查看指定原件、确认展示并逐项通过。
+func verifyOneItem36(t *testing.T, v *intake0035, item string, generation int32, asset, edition int64) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), v.db.Client
+	t.Logf("verify item=%s gen=%d asset=%d edition=%d", item, generation, asset, edition)
+	target := object{"caseId": fmt.Sprint(v.d.CaseID), "assetId": fmt.Sprint(asset), "edition": fmt.Sprint(edition)}
+	view := v.reader.call(t, verifyPath+"material/view", target, 200)
+	key := view["readKey"].(string)
+	shown := object{"caseId": fmt.Sprint(v.d.CaseID), "assetId": fmt.Sprint(asset), "edition": fmt.Sprint(edition), "readKey": key}
+	v.reader.call(t, verifyPath+"material/shown", shown, 200)
+	q := itemRequest36(itemTarget36(t, v.originals21), item, generation)
+	q["readKey"] = key
+	v.reader.call(t, verifyPath+"item/verify", q, 200)
+	v.d = db.HcmPerDocket.GetX(ctx, v.d.ID)
+}
+
+// TestPER0036VerifyAllSubmit 新入口逐项核验全部项目后，正式送审闸门才放行。
+func TestPER0036VerifyAllSubmit(t *testing.T) {
+	v := start0035(t)
+	q := v.form0035(t)
+	ensure(t, v.capture0035(q))
+	// 正式提交后原单不再保留本人可写集合，并保留核准安排引用。
+	var raw map[string]any
+	ensure(t, json.Unmarshal(v.d.Form, &raw))
+	raw["offer"] = "41"
+	body, err := json.Marshal(raw)
+	ensure(t, err)
+	v.d = v.db.Client.HcmPerDocket.UpdateOneID(v.d.ID).SetForm(body).SetAllowedFields([]byte("[]")).AddVersion(1).SaveX(viewer.NewSystemViewerContext(t.Context()))
+	verifyAllItems36(t, v)
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), v.db.Client
+	if db.HcmPerReview.Query().Where(hcmperreview_revision(v.d.RevisionID), hcmperreview_state("PASSED")).CountX(ctx) != 10 {
+		t.Fatal("逐项核验未覆盖全部必核项")
+	}
+	// 旧批准夹具没有可读安排密文，移除测试注入的占位安排后走原送审路径。
+	raw = map[string]any{}
+	ensure(t, json.Unmarshal(v.d.Form, &raw))
+	delete(raw, "offer")
+	body, err = json.Marshal(raw)
+	ensure(t, err)
+	v.d = db.HcmPerDocket.UpdateOneID(v.d.ID).SetForm(body).AddVersion(1).SaveX(ctx)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, v.checker, sent)
+	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
 }

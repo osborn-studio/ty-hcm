@@ -44,14 +44,19 @@ type FormReturn struct {
 
 // FormContent 落库值只保存受控引用及核验依赖。
 type FormContent struct {
-	Revision    int64                         `json:"revision,omitempty"`    // 原件所属的业务修订
-	Originals   per.OriginalSet               `json:"originals,omitzero"`    // 身份证明独立于银行卡
-	Card        per.Original                  `json:"card,omitzero"`         // 独立的整卡原件
-	Comparisons map[per.PhotoField]Comparison `json:"comparisons,omitempty"` // 与 0022 共用的逐项核验依据
-	EntryRefs                                 // 核准安排和代录记录
-	Fields      map[string]FormValue          `json:"fields,omitempty"`       // 各字段当前版本
-	Returns     map[string]FormReturn         `json:"returns,omitempty"`      // 已点名补交
-	Truth       int64                         `json:"truth,string,omitempty"` // 本版真实性证据
+	Revision     int64                         `json:"revision,omitempty"`     // 原件所属的业务修订
+	Originals    per.OriginalSet               `json:"originals,omitzero"`     // 身份证明独立于银行卡
+	Card         per.Original                  `json:"card,omitzero"`          // 独立的整卡原件
+	Pictures     map[string]per.Original       `json:"pictures,omitempty"`     // 当前归单的逐槽照片
+	Version      json.RawMessage               `json:"version,omitempty"`      // 归单版本快照，不参与业务判断
+	Registration json.RawMessage               `json:"registration,omitempty"` // 登记表引用快照，具体核验以字段为准
+	Cards        []per.Original                `json:"cards,omitempty"`        // 本版全部卡照原件
+	Phone        *Comparison                   `json:"phone,omitempty"`        // 手机号电话核实用途与代次
+	Comparisons  map[per.PhotoField]Comparison `json:"comparisons,omitempty"`  // 与 0022 共用的逐项核验依据
+	EntryRefs                                  // 核准安排和代录记录
+	Fields       map[string]FormValue          `json:"fields,omitempty"`       // 各字段当前版本
+	Returns      map[string]FormReturn         `json:"returns,omitempty"`      // 已点名补交
+	Truth        int64                         `json:"truth,string,omitempty"` // 本版真实性证据
 }
 
 // EntryForm 限同一事务内使用，外部输出另作字段投影。

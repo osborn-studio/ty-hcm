@@ -164,7 +164,11 @@ func (q EntryReviewCommand) persist(ctx context.Context, tx *ent.Tx, k reviewDoc
 		return err
 	}
 	u := tx.HcmPerDocket.UpdateOne(k.row).Where(d.Version(q.Target.Version), d.FillEpoch(q.Target.Epoch), d.OwnerEpoch(q.OwnerEpoch)).
-		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(raw).SetAllowedFields(allowed).SetBasisDigest(q.Digest).AddVersion(1).SetUpdatedAt(q.At)
+		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(raw).SetAllowedFields(allowed).AddVersion(1).SetUpdatedAt(q.At)
+	// 逐项核验只追加结论，不改表单业务依据，已核照片依据仍与当前表单一致。
+	if q.Action != "CHECK" {
+		u.SetBasisDigest(q.Digest)
+	}
 	// 姓名及证件改动同时使旧查重依据过期。
 	if entryMatchChanged(q.Values) {
 		if err := invalidateDocketNames(ctx, tx, k.row, q.At); err != nil {
