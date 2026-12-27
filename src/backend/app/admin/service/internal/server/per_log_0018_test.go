@@ -13,7 +13,7 @@ func TestPER0018RegisteredActions(t *testing.T) {
 	const prefix = "/admin/v1/enterprise-personnel-"
 	actions := map[string]string{"fields/stewards/read": "ReadStewards", "fields/stewards/set": "SetStewards",
 		"fields/read": "ReadFieldMatrix", "fields/preview": "PreviewFieldMatrix", "fields/save": "SaveFieldMatrix",
-		"fields/history": "FieldHistory", "fields/notices": "FieldNotices", "legacy/receipt": "ReadLegacyReceipt", "legacy/synthetic-hidden": "PERSONNEL"}
+		"fields/history": "FieldHistory", "fields/notices": "FieldNotices", "legacy/receipt": "ReadLegacyReceipt", "opening/preview": "PreviewOpening", "opening/submit": "SubmitOpening", "opening/review": "ReviewOpening", "legacy/synthetic-hidden": "PERSONNEL"}
 	for path, want := range actions {
 		t.Run(want, func(t *testing.T) {
 			buf := capturePersonnelLog(t)

@@ -4,7 +4,9 @@ package directory
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -188,6 +190,9 @@ func (x *rosterSession) confirmDownload(s SelfAccess, t *exportDownloadTicket, e
 	if before != t.roster {
 		return roles.ErrConflict
 	}
+	if e.Daily != nil {
+		return x.confirmDailyDownload(s, t, e)
+	}
 	content, err := x.exportContentFor(s, e.Request, true)
 	if err != nil {
 		return err
@@ -195,6 +200,17 @@ func (x *rosterSession) confirmDownload(s SelfAccess, t *exportDownloadTicket, e
 	// 内容方按当前授权只重算行摘要，原行减少或工资行变化都不得发放。
 	if content == nil || !exportDownloadMarks(t.batch.Kind, e.Marks, content.marks) {
 		return roles.ErrForbidden
+	}
+	return x.auditExportDownload(t)
+}
+
+// confirmDailyDownload 先核受理原件及本次取件权，两者都成立才登记成功审计。
+func (x *rosterSession) confirmDailyDownload(s SelfAccess, t *exportDownloadTicket, e *exportEnvelope) error {
+	if err := x.checkExportManifest(t.batch, t.manifest, t.binding); err != nil {
+		return err
+	}
+	if _, err := x.dailyContent(s, t.batch, e, true); err != nil {
+		return err
 	}
 	return x.auditExportDownload(t)
 }
@@ -218,4 +234,21 @@ func (x *rosterSession) auditExportDownload(t *exportDownloadTicket) error {
 	}
 	_, err = x.log(cmd, fmt.Sprint(t.batch.ID), workLog{After: t.batch.Version, Receipt: t.roster.Digest})
 	return err
+}
+
+// Download 新版文件只交还本人核权后的原始字节，重读时不得另行组装。
+func (f *DailyFile) Download(now time.Time, check ExportRecheck) ([]byte, error) {
+	if f == nil || now.Before(f.generated) || f.digest != sha256.Sum256(f.raw) {
+		return nil, roles.ErrConflict
+	}
+	// 由受控下载事务复核原生成权、独立下载权和查看记录。
+	if _, err := f.source.original(now, "DOWNLOAD", check); err != nil {
+		return nil, err
+	}
+	return slices.Clone(f.raw), nil
+}
+
+// Name 沿用固定中文名，不读取姓名、工号和客户端文件名。
+func (f *DailyFile) Name() string {
+	return exportRequestName(&api.PersonnelExportRequest{Kind: "EXPORT"})
 }

@@ -73,7 +73,10 @@ func restartPersonnel(t *testing.T, f *fixture) {
 	db := f.db.Client
 	auth, r := identity.New(db, f.key), roles.New(db)
 	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, r), Authority: adminchange.New(r)}
-	next := server.NewHTTP(service.NewPlatform(auth, r, accounts.New(r, auth), m))
+	platform := service.NewPlatform(auth, r, accounts.New(r, auth), m)
+	// 重启使用同一测试企业的资料仓储，不能从人员明文补回。
+	platform.Materials = f.platform.Materials
+	next := server.NewHTTP(platform)
 	f.http = next
 	f.token = perLoginHTTP(t, f, f.login).token
 }

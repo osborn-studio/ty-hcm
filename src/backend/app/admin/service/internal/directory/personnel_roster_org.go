@@ -70,6 +70,7 @@ func rosterSpan(from time.Time, until *time.Time) orgfacts.Period {
 
 // rosterFact 已经核对来源的实际任职或尚未生效原单。
 type rosterFact struct {
+	employment          int64                    // 核实的工作行号，仅用于按工作追加备注
 	oldPerson, oldStaff string                   // 仅用于获权历史号筛选
 	assignment          orgfacts.Assignment      // 仅限内部计量，绝不直接回传
 	raw                 *api.PersonnelRosterItem // 此对象不能直接发送

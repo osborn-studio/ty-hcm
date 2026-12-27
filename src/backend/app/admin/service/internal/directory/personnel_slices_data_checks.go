@@ -384,3 +384,95 @@ func (c *payrollSlice) issue(code string) {
 		c.issues = append(c.issues, code)
 	}
 }
+
+// payObject 仅在验证了唯一来源后按轴取值。
+func payObject(rows []PayAxis, name string) string {
+	for _, v := range rows {
+		if v.Name == name {
+			return v.Value
+		}
+	}
+	return ""
+}
+
+// validPayAxes 工作主号和三个必需期间轴不能以旧段字段推定。
+func validPayAxes(rows []PayAxis) bool {
+	return completeSources(rows, []string{"STAFF", "STATUS", "RELATION", "PAY_BASIS"})
+}
+
+// completeSources 除按中心分行的已核成本外，每一类须且仅须一份。
+func completeSources(rows []PayAxis, required []string) bool {
+	seen := map[string]bool{}
+	costs := map[string]bool{}
+	for _, v := range rows {
+		if !v.valid() || !slices.Contains(required, v.Name) {
+			return false
+		}
+		// 成本守恒由正式依据核对器验证，本处禁止同一中心重复。
+		if v.Name == "COST" {
+			if costs[v.Value] {
+				return false
+			}
+			costs[v.Value] = true
+		} else if seen[v.Name] {
+			return false
+		}
+		seen[v.Name] = true
+	}
+	return len(seen) == len(required)
+}
+
+// valid 严格要求原单、行号、版本和规范摘要。
+func (v PayAxis) valid() bool {
+	return v.ID > 0 && v.Version > 0 && v.Revision > 0 && v.Value != "" && payrollExportDigest(v.Digest)
+}
+
+// covered 原段各类核准依据、六项责任及授权交集均不可缺。
+func (post PayPost) covered(rows []PayAxis) bool {
+	required := []string{"ORG", "POSITION", "QUOTA", "PAY_GROUP", "EMPLOYER", "PAYOR", "WORKSITE", "OPERATOR", "DECLARANT", "LEGAL", "COST", "SCOPE"}
+	if post.ID <= 0 || post.Number == "" || post.Share == "" || payrollQuantity(post.FTE) == "" || !completeSources(rows, required) {
+		return false
+	}
+	// 工资组合必须来自同一批准来源。
+	return payObject(rows, "PAY_GROUP") == post.Terms.Group && payObject(rows, "PAYOR") == post.Terms.Payor
+}
+
+// rate 核准待遇按真实工作查出，缺一天、同时两版或工资组合不符都阻断。
+func (p PayrollMonth) rate(part perroll.Window, key string, post PayPost) (PayRate, error) {
+	var found PayRate
+	for _, v := range p.Rates {
+		if !coversPay(v.Period, part) {
+			continue
+		}
+		if found.ID != 0 {
+			return PayRate{}, perstore.ErrPayrollOverlap
+		}
+		found = v
+	}
+	// 不能用首条或最新一条补足交界空档。
+	if found.ID < 1 || found.AmountID < 1 || found.Revision < 1 || payrollID(found.ID) != key || !post.acceptsRate(found.Terms) {
+		return PayRate{}, perstore.ErrPayrollMissing
+	}
+	return found, nil
+}
+
+// acceptsRate 主岗须完整对应工作待遇。兼岗单独核准，不再向它分发金额。
+func (post PayPost) acceptsRate(terms PayTerms) bool {
+	return terms.valid() && (post.Kind == "PART_TIME" || terms == post.Terms)
+}
+
+// partTerms 兼岗及其支援必须从各自生效的组合取得单位、币种和发薪方。
+func (post PayPost) partTerms(origin PayPost, rows []PayAxis) bool {
+	if origin.Kind != "PART_TIME" {
+		return post.covered(rows)
+	}
+	if !post.Terms.valid() || !post.covered(rows) {
+		return false
+	}
+	for _, v := range rows {
+		if v.Name == "PAY_GROUP" {
+			return v.Currency == post.Terms.Currency && v.Unit == post.Terms.Unit
+		}
+	}
+	return false
+}

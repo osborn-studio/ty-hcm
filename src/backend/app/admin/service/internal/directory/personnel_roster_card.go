@@ -1,8 +1,11 @@
-// 仅当前名册详情按同一授权投影独立签认的预掩码卡尾。
+// 新版详情使用当次获权的完整副本。旧名册兼容逻辑仍只处理预掩码卡尾。
 package directory
 
 import (
+	"strings"
 	"time"
+
+	"go-wind-admin/app/admin/service/internal/per"
 
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -78,4 +81,88 @@ func cardStoreLines(lines []*rosterLine, store string) []*rosterLine {
 		}
 	}
 	return out
+}
+
+// DetailCopy 来源和可用性必须由服务端核对，不从页面提交字段生成。
+type DetailCopy struct {
+	DetailScope                 // 该份用途所属工作
+	File           per.Original `json:"-"` // 原单照片的稳定定位，永不作为显示值返回
+	Source         DetailSource // 原单与原修订
+	From, Until    string       // 包含首日，不含失效日
+	Current        bool         // 现值或历史独立副本
+	Open           bool         // 当次用途未封闭、过期或转入限事项暂留
+	Audited        bool         // 当次查看已留痕
+	Key            string       // 0012 逐叶投影名
+	Value          string       // 完整原值或受控材料引用
+	Unit, Currency string       // 仅获权待遇使用
+}
+
+// DetailValue 金额沿用受控原文，照片仅交付另行核权的引用。
+type DetailValue struct {
+	Value          string // 获权值
+	Unit, Currency string // 工资单位与币种
+}
+
+// private 仅使用独立敏感项，拒绝同一叶子有多份可用原值的歧义。
+func (b DetailBasis) private() (map[string]DetailValue, error) {
+	values := map[string]DetailValue{}
+	for _, c := range b.Copies {
+		if !c.matches(b) {
+			continue
+		}
+		// 先确认副本属于当前目标，再读取获权的展示内容。
+		v, ok := c.display()
+		if !ok {
+			continue
+		}
+		if _, dup := values[c.Key]; dup {
+			return nil, roles.ErrConflict
+		}
+		values[c.Key] = v
+	}
+	return values, nil
+}
+
+// matches 原单严格锁定修订，当前工作之外只允许取当时副本。
+func (c DetailCopy) matches(b DetailBasis) bool {
+	t := b.Target
+	if !c.Open || !c.Audited || c.DetailScope != t.DetailScope {
+		return false
+	}
+	if t.Source != (DetailSource{}) {
+		return !c.Current && c.Source == t.Source
+	}
+	if !c.Current && !c.Source.valid() {
+		return false
+	}
+	return c.Current == (b.Current && t.Day == b.Today) && c.covers(t.Day)
+}
+
+// covers 日期不明或超出当时可见期间的副本不返回。
+func (c DetailCopy) covers(day string) bool {
+	if _, err := per.BusinessPeriod(c.From, ""); err != nil || c.From > day {
+		return false
+	}
+	if c.Until == "" {
+		return true
+	}
+	_, err := per.BusinessPeriod(c.Until, "")
+	return err == nil && day < c.Until
+}
+
+// display 独立块不能输出旧掩码、内部识别内容或其他字段。
+func (c DetailCopy) display() (DetailValue, bool) {
+	if c.File != (per.Original{}) && !c.fileCategory() {
+		return DetailValue{}, false
+	}
+	if strings.TrimSpace(c.Value) == "" || strings.ContainsAny(c.Value, "*＊") {
+		return DetailValue{}, false
+	}
+	switch c.Key {
+	case "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.holder", "bank.photo":
+		return DetailValue{Value: c.Value}, true
+	case "salary", "history.salary":
+		return DetailValue{Value: c.Value, Unit: c.Unit, Currency: c.Currency}, c.Unit != "" && c.Currency != ""
+	}
+	return DetailValue{}, false
 }

@@ -1397,7 +1397,8 @@ export type PersonnelRosterItem = {
   key: string | undefined;
   kind: string | undefined;
   last: string | undefined;
-  name: string | undefined;
+  // 仅在当前行获准读取姓名原文时返回。
+  name?: string;
   note: string | undefined;
   payGroup: string | undefined;
   personNo: string | undefined;
@@ -2010,11 +2011,40 @@ export function createPersonnelLegacyClient(
   return {
   };
 }
+// 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
+export type OpeningRequest = {
+  content: string | undefined;
+  decision: string | undefined;
+  groupId: string | undefined;
+  objectId: string | undefined;
+  requestId: string | undefined;
+  snapshot: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 回执只返回当前状态、组号和版本凭据。
+export type OpeningReply = {
+  groupId: string | undefined;
+  snapshot: string | undefined;
+  state: string | undefined;
+};
+
+// 正式启用独立核对，不进入入职审批。
+export interface PersonnelOpening {
+}
+
+export function createPersonnelOpeningClient(
+  transport: ClientTransport,
+): PersonnelOpening {
+  return {
+  };
+}
 export class ApiClient {
   private _personnel?: Personnel;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
+  private _personnelOpening?: PersonnelOpening;
   private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
 
@@ -2036,6 +2066,10 @@ export class ApiClient {
 
   get personnelLegacy(): PersonnelLegacy {
     return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
+  }
+
+  get personnelOpening(): PersonnelOpening {
+    return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

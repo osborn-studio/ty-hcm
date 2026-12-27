@@ -16,9 +16,9 @@ func handoverCatalog16(rows []object) []object {
 	return append(rows, object{"id": "per.takeover", "resource": "personnel", "action": "takeover", "name": "指派经办", "objects": rows[0]["objects"], "profile": profile})
 }
 
-// TestPER0016FormalTakeover 待联测的上级由共用发单夹具提供。接手后员工仍能填写，新经办能核验并送审。
+// TestPER0016FormalTakeover 空库先经双人核对启用上级。接手后员工仍能填写，新经办能核验并送审。
 func TestPER0016FormalTakeover(t *testing.T) {
-	x := startFormal0037(t)
+	x := startFormalWith0037(t, formalOptions0037{Extend: handoverCatalog16})
 	next := x.approvalAgent(t, "entry", "verify")
 	perDirect(t, x.fixture, x.account, "takeover")
 	reasonVault0016(t, x.checker)

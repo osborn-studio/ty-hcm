@@ -3,14 +3,9 @@ package directory
 
 import (
 	"context"
-	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"slices"
 )
@@ -29,7 +24,11 @@ func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest
 		if err != nil {
 			return nil, err
 		}
-		return x.saveNote(in, line)
+		edition, e := x.appendWorkNote(in, line.employment, s.WorkNoteSeal(x.noteRepo()))
+		if e != nil {
+			return nil, e
+		}
+		return x.noteReply(line, edition)
 	})
 }
 
@@ -49,7 +48,7 @@ func (x *rosterSession) noteTarget(key string) (*rosterLine, error) {
 		return nil, roles.ErrForbidden
 	}
 	// 备注由上方独立写授权核准，实际观察日与当前主核算仍需复查。
-	if x.query.Day == "" || x.query.Day > x.access.q.Date {
+	if x.query.Day == "" || x.query.Day != x.access.q.Date {
 		return nil, roles.ErrForbidden
 	}
 	return line, x.noteBook(line.currentOrg)
@@ -67,72 +66,6 @@ func (x *rosterSession) writable(line *rosterLine) bool {
 		}
 	}
 	return false
-}
-
-// saveNote 相同请求可在当前权限下回读，旧快照不能发起新命令。
-func (x *rosterSession) saveNote(in *api.PersonnelNoteRequest, line *rosterLine) (*api.PersonnelRosterItem, error) {
-	id, err := per.RecordID(in.ExpectedVersion)
-	if err != nil {
-		return nil, roles.ErrInvalid
-	}
-	// 本人、原内容和原目标须一致。
-	req := x.request("PER_NOTE", in.RequestId, fmt.Sprintf("PERSON:%d", line.person.ID), in)
-	req.ActionCode, req.ActorKey = "PER_NOTE", x.personnelActor(x.binding)
-	prior, err := x.prior(req)
-	if err != nil {
-		return nil, err
-	}
-	if prior != nil {
-		return line.output, nil
-	}
-	if err = x.current(true); err != nil {
-		return nil, err
-	}
-	return x.applyNote(req, in, line, id)
-}
-
-// applyNote 由领域补丁判断明确清空、保留和非法占位值。
-func (x *rosterSession) applyNote(req flow.Request, in *api.PersonnelNoteRequest, line *rosterLine, id int64) (*api.PersonnelRosterItem, error) {
-	// 原查询只能用于取键，锁内重核人员版本与归并状态。
-	if err := checkPersonnelLock(data.LockPERPerson(x.ctx, x.Tx, line.person)); err != nil {
-		return nil, err
-	}
-	write := perstore.RosterNote{Tenant: x.access.q.Tenant, PersonID: line.person.ID, Version: id, Mask: in.UpdateMask, Now: x.Now, Writable: true,
-		Patch: per.NotePatch{Value: in.Note, Clear: in.Clear, Confirm: in.Confirm}}
-	row, err := write.Save(x.ctx, x.Tx, line.person)
-	if err != nil {
-		return nil, err
-	}
-	if err = x.recordNote(req, line.person, row); err != nil {
-		return nil, err
-	}
-	return line.noteReply(row), nil
-}
-
-// noteReply 只能返回原名册授权允许的字段。
-func (line *rosterLine) noteReply(row *ent.HcmPerPerson) *api.PersonnelRosterItem {
-	out := line.output
-	out.Version, out.Note = fmt.Sprint(row.Version), ""
-	if row.Note != nil {
-		out.Note = perstore.RosterField(*row.Note, line.view.mode("note"))
-	}
-	return out
-}
-
-// recordNote 只留版本引用，不复制备注原文至受理结果和平台日志。
-func (x *rosterSession) recordNote(req flow.Request, old, row *ent.HcmPerPerson) error {
-	after := fmt.Sprintf("%s:%d", req.ObjectKey, row.Version)
-	cmd, err := x.record(req, after, "COMPLETED")
-	if err != nil {
-		return err
-	}
-	event, err := x.log(cmd, req.ObjectKey, workLog{Before: old.Version, After: row.Version, Receipt: after})
-	if err != nil || row.Version == old.Version {
-		return err
-	}
-	// 未改动不推进人员版本和企业事实水位。
-	return x.Tx.HcmPerChange.Create().SetTenantID(row.TenantID).SetBookID(x.Actor.BookID).SetCommandID(cmd.ID).SetEventID(event).
-		SetObjectKind("PERSON").SetObjectID(row.ID).SetObjectVersion(row.Version).SetBeforeRef(fmt.Sprintf("%s:%d", req.ObjectKey, old.Version)).SetAfterRef(after).Exec(x.ctx)
 }
 
 // activeStore 使用实际雇佣和主职段的未裁剪期间。旧段、兼岗、支援均不产生当前主店资格。

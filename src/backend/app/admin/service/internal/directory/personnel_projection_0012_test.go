@@ -24,15 +24,16 @@ func projection0012() rosterProjection {
 	return rosterProjection{base, other}
 }
 
-// TestPER0012CombinedExport 旧名册和新职责同时显示，导出不得借经办的原文替代原掩码。
+// TestPER0012CombinedExport 旧名册和新职责同时显示，导出不得借经办的原文补足旧权限。
 func TestPER0012CombinedExport(t *testing.T) {
 	v := projection0012()
-	r := &api.PersonnelRosterItem{Name: "合成姓名", PersonNo: "P7"}
+	full := "合成姓名"
+	r := &api.PersonnelRosterItem{Name: &full, PersonNo: "P7"}
 	line := &rosterLine{output: r, permit: v.single(&api.PersonnelRosterQuery{}), view: v}
 	v.mask(r)
 	values, err := rosterExportValues(line, []string{"name", "personNo"})
-	if err != nil || r.Name != "合成姓名" || values["name"].mode != "masked" || values["name"].value != "合***" {
-		t.Fatal("原掩码列泄露了其他职责的姓名原文")
+	if err != roles.ErrForbidden || r.GetName() != "合成姓名" || values != nil {
+		t.Fatal("旧许可导出了其他职责的姓名原文")
 	}
 	// 选择一组只有合并后才可见的原文查询列时，整行没有额外动作资格。
 	q := &api.PersonnelRosterQuery{Name: "合成姓名", PersonNo: "P7"}
@@ -52,7 +53,7 @@ func TestPER0012CombinedIntervals(t *testing.T) {
 		if reverse {
 			slices.Reverse(v)
 		}
-		for day, want := range map[string]string{"01": "masked", "02": "read", "03": "read", "04": "masked", "05": ""} {
+		for day, want := range map[string]string{"01": "", "02": "read", "03": "read", "04": "", "05": ""} {
 			// 观察日按名册实际使用的半开区间计算。
 			span, err := per.BusinessPeriod("2026-12-"+day, "2026-12-"+day)
 			if err != nil {

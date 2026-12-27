@@ -55,6 +55,9 @@ func (r UploadRepo) unpack(ctx context.Context, b *ImportSource) error {
 	}
 	defer clear(raw)
 	sheets, err := perfile.ReadWorkbook(raw)
+	if issue, ok := err.(interface{ Report() []byte }); ok {
+		return rejectedWorkbook{issue}
+	}
 	if err != nil || len(sheets) != 1 || len(sheets[0].Rows) < 2 {
 		return roles.ErrInvalid
 	}
@@ -89,7 +92,7 @@ func (b *ImportSource) Report(ctx context.Context, u SecretUse, rows []perfile.R
 
 // Adopt 单人组只复制已获准的原始行。调用方的绑定须在同一事务核对行归属并撤该组临时使用。
 func (b *ImportSource) Adopt(ctx context.Context, lines []int, a Adoption) (UploadedAsset, error) {
-	if b.tx == nil || !b.plan.belongs(a.Use) || a.Bind == nil {
+	if b == nil || b.tx == nil || a.Bind == nil || !b.canAdopt(ctx, lines, a.Use) {
 		return UploadedAsset{}, roles.ErrInvalid
 	}
 	body, err := b.subset(lines)
@@ -122,3 +125,15 @@ func (b *ImportSource) subset(lines []int) ([]byte, error) {
 	}
 	return perfile.Workbook([]perfile.Sheet{{Name: b.Sheet.Name, Rows: rows}})
 }
+
+// rejectedWorkbook 保留原件拒绝类别，只向预检调用方交付受控报告。
+type rejectedWorkbook struct{ issue interface{ Report() []byte } }
+
+// Error 错误文本仍沿用通用拒绝。
+func (rejectedWorkbook) Error() string { return roles.ErrInvalid.Error() }
+
+// Unwrap 继续按原非法输入分类。
+func (rejectedWorkbook) Unwrap() error { return roles.ErrInvalid }
+
+// Report 不将原表内容带到业务回调或普通错误日志。
+func (e rejectedWorkbook) Report() []byte { return e.issue.Report() }

@@ -52,7 +52,7 @@ func cleanExportPage(ctx context.Context, db *ent.Client, scan exportCleanupScan
 
 // cleanExportLocked 持有候选行锁期间完成核对、失效未结原批、物理删除与登记，行锁保持到事务结束。
 func cleanExportLocked(ctx context.Context, tx *ent.Tx, scan exportCleanupScan) (exportCleanupOutcome, error) {
-	rows, err := lockExportRows(ctx, tx, scan)
+	rows, next, err := lockExportRows(ctx, tx, scan)
 	if err != nil {
 		return exportCleanupOutcome{}, exportCleanupFailure("锁定候选", err)
 	}
@@ -61,6 +61,7 @@ func cleanExportLocked(ctx context.Context, tx *ent.Tx, scan exportCleanupScan) 
 	if err != nil {
 		return exportCleanupOutcome{}, err
 	}
+	plan.cursor = next
 	// 到期未结的原批在同一事务内先行失效，释放的同范围此后才能重新受理。
 	if err = expireExportActive(ctx, tx, plan.at, plan.active.expire); err != nil {
 		return exportCleanupOutcome{}, err
@@ -72,16 +73,39 @@ func cleanExportLocked(ctx context.Context, tx *ent.Tx, scan exportCleanupScan) 
 	return plan.outcome(), nil
 }
 
-// lockExportRows 按标识顺序锁定一页候选，其他进程正在处理的行自动跳过而不等待。
-func lockExportRows(ctx context.Context, tx *ent.Tx, scan exportCleanupScan) ([]*ent.HcmPerArtifact, error) {
+// lockExportRows 先定位首个真实资料任务，不持有业务行锁。企业锁内复查到期条件再锁定候选。
+func lockExportRows(ctx context.Context, tx *ent.Tx, scan exportCleanupScan) ([]*ent.HcmPerArtifact, int64, error) {
 	where := append(exportCleanupDue(scan.at), hcmperartifact.IDGT(scan.cursor))
-	return tx.HcmPerArtifact.Query().Where(where...).Order(ent.Asc(hcmperartifact.FieldID)).Limit(exportCleanupBatch).
+	page, err := tx.HcmPerArtifact.Query().Where(where...).Order(ent.Asc(hcmperartifact.FieldID)).Limit(exportCleanupBatch).
+		Select(hcmperartifact.FieldID, hcmperartifact.FieldTenantID).All(ctx)
+	if err != nil || len(page) == 0 {
+		return nil, 0, err
+	}
+	if _, err = roles.LockPersonnelJob(ctx, tx, page[0], nil); err != nil {
+		return nil, 0, err
+	}
+	ids, next := exportTenantPage(page)
+	where = append(where, hcmperartifact.TenantID(page[0].TenantID), hcmperartifact.IDIn(ids...))
+	rows, err := tx.HcmPerArtifact.Query().Where(where...).Order(ent.Asc(hcmperartifact.FieldID)).
 		ForUpdate(sql.WithLockAction(sql.SkipLocked)).All(ctx)
+	return rows, next, err
+}
+
+// exportTenantPage 每次事务只处理连续的同企业候选，跨企业时从已检查的末项续扫。
+func exportTenantPage(page []*ent.HcmPerArtifact) ([]int64, int64) {
+	ids := make([]int64, 0, len(page))
+	for _, row := range page {
+		if row.TenantID != page[0].TenantID {
+			return ids, ids[len(ids)-1]
+		}
+		ids = append(ids, row.ID)
+	}
+	return ids, exportPageCursor(page)
 }
 
 // exportCleanupPlanOf 批量读取并核对已锁定的候选，先核对未结原批，再删除通过核对的对象，全程不逐条查库。
 func exportCleanupPlanOf(ctx context.Context, tx *ent.Tx, scan exportCleanupScan, rows []*ent.HcmPerArtifact) (exportCleanupPlan, error) {
-	plan := exportCleanupPlan{at: scan.at, cursor: exportPageCursor(rows)}
+	plan := exportCleanupPlan{at: scan.at}
 	// 空页表示其后没有候选，不再读取任何关联数据。
 	if len(rows) == 0 {
 		return plan, nil
