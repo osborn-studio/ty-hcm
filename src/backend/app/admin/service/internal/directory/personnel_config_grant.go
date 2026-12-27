@@ -114,6 +114,11 @@ func extendConfigGrant(g policy.Grant, q policy.Request, it scopecatalog.Item, v
 
 // configLeaf 授权判定沿用当前角色目录，动作对应的状态和核对节点由 per 统一给出。
 func configLeaf(q policy.Request, it scopecatalog.Item, v scopeproof.Row) bool {
+	return configObjectMatches(q, it, v) && personnelAllowed(q, it, v)
+}
+
+// configObjectMatches 目录展示与办理都只认当前账套的完整分配或独立直授。
+func configObjectMatches(q policy.Request, it scopecatalog.Item, v scopeproof.Row) bool {
 	direct := v.DirectID > 0 && v.RoleID == 0 && v.GrantID == 0 && v.AssignmentID == 0
 	assigned := v.DirectID == 0 && v.RoleID > 0 && v.GrantID > 0 && v.AssignmentID > 0
 	if !direct && !assigned || v.Kind != "STORE" || v.Group != "" || v.BookID != q.Book {
@@ -122,7 +127,7 @@ func configLeaf(q policy.Request, it scopecatalog.Item, v scopeproof.Row) bool {
 	// 叶子要与本次目录内容一致。逐叶资格只用作同一原件覆盖检查的输入。
 	for _, o := range it.Objects {
 		if o.ID == v.ObjectID && o.Key == v.Key && o.Kind == v.Kind && o.Group == v.Group {
-			return personnelAllowed(q, it, v)
+			return true
 		}
 	}
 	return false

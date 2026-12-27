@@ -53,15 +53,25 @@ func Allows(r Request, grants []Grant) bool {
 	return Decide(r, grants).Allowed
 }
 
-// 身份未确定、无业务对象、经办人自审都不得继续。
+// CoversCapability 仅判断单份授权能否展示一个目录动作。调用方先排除显式拒绝，实际办理仍用 Decide。
+func (g Grant) CoversCapability(r Request) bool {
+	return r.Actor != "" && r.Maker == "" && len(r.Objects) == 1 && validScope(r) && !g.Deny && g.matches(r) && g.covers(r)
+}
+
+// valid 有实际流程的复核请求必须另验经办人，禁止未指定经办人和同人自审。
 func valid(r Request) bool {
-	if r.Tenant < 1 || r.Book < 1 || r.Member < 1 || r.Menu == "" || r.Action == "" || len(r.Objects) == 0 || slices.Contains(r.Objects, "") {
-		return false
-	}
 	if r.Flow != "" && r.Flow != "submit" && r.Flow != "withdraw" {
 		if r.Actor == "" || r.Maker == "" || r.Actor == r.Maker {
 			return false
 		}
+	}
+	return validScope(r)
+}
+
+// validScope 目录展示与实际办理共用选账、对象、业务日和时刻校验。
+func validScope(r Request) bool {
+	if r.Tenant < 1 || r.Book < 1 || r.Member < 1 || r.Menu == "" || r.Action == "" || len(r.Objects) == 0 || slices.Contains(r.Objects, "") {
+		return false
 	}
 	_, err := time.Parse(time.DateOnly, r.Date)
 	return err == nil && !r.At.IsZero()
