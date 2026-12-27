@@ -108,3 +108,29 @@ func (t *entryExecution) entryIssue() string {
 	}
 	return ""
 }
+
+// confirmEntry 由实际确认人和本代原单共同约束派发，回查已发尝试不要求重新确认。
+func (t *entryExecution) confirmEntry(action string) error {
+	v := t.registered
+	if v.Docket.Kind != "ENTRY" {
+		return nil
+	}
+	if err := v.Arrival(t.ctx, t.Tx); err != nil {
+		return err
+	}
+	if action != "DISPATCH" {
+		return nil
+	}
+	if v.Inspection == nil || v.Docket.Stage != "ARRIVAL" || v.Inspection.PrincipalKey != nil {
+		return ErrConflict
+	}
+	// 亲验人不能由接手或管理员身份替代。
+	m := v.Actor
+	if v.Inspection.BindingID != m.BindingID || v.Inspection.MemberID != int64(m.MemberID) || v.Inspection.ActorKey != m.PersonKey || t.partyRoot(m.PersonKey) == t.partyRoot(v.Docket.SubjectKey) {
+		return ErrForbidden
+	}
+	if err := t.namesReady(); err != nil {
+		return err
+	}
+	return nil
+}
