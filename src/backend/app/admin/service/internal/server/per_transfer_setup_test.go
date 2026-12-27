@@ -17,6 +17,12 @@ func transferItems(items []object) []object {
 	items = receptionItems15(termItems(items), "transfer")
 	stores := items[0]["objects"].([]object)
 	stores[1]["key"] = "4002"
+	return transferActions47(items)
+}
+
+// transferActions47 正式入职目录仅增三项独立调动许可，避免重复安装整套旧表单。
+func transferActions47(items []object) []object {
+	stores := items[0]["objects"].([]object)
 	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "assignment": []string{"write"}}
 	edit := object{"fields": fields, "states": []string{"DRAFT"}, "flow": "submit", "node": "submit"}
 	review := approvalProfile("approve", object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "assignment": []string{"read"}})
