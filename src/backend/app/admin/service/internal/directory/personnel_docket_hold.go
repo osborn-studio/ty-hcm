@@ -27,7 +27,9 @@ func (t *approvalTicket) reserveDocket() error {
 // reserveMove 调动同时保护转出与接收范围，任一侧失败由外层整笔回滚。
 func (t *approvalTicket) reserveMove(d *ent.HcmPerDocket) error {
 	slot := *d
-	slot.Kind = t.sourceKind()
+	if d.Kind != "EXIT_REPLACE" {
+		slot.Kind = t.sourceKind()
+	}
 	if err := perstore.ReserveDocket(t.ctx, t.Tx, &slot); err != nil {
 		return err
 	}
@@ -67,7 +69,7 @@ func (t *approvalTicket) releaseDocket(action, proof string) error {
 
 // docketParticipation 首次办理和自动开稿的 HANDLER 由 recordDocket 按经办代次核准，另存实际送审人。
 func (t *approvalTicket) docketParticipation(c *ent.HcmCommand) error {
-	if t.pool == nil || c.ActionCode != "PER_SUBMIT" {
+	if t.pool == nil || c.ActionCode != "PER_SUBMIT" && c.ActionCode != "PER_EXIT_REPLACE" {
 		return t.poolEvidence(c)
 	}
 	return t.participate(c.ID, "SUBMITTER", nil)

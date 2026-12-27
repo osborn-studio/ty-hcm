@@ -269,6 +269,9 @@ func (v *termChange) checkPending() error {
 	t := v.approvalTicket
 	q := t.Tx.HcmPerClaim.Query().Where(hcmperclaim.TenantID(v.q.Tenant), hcmperclaim.State("OPEN"),
 		hcmperclaim.SourceSystem("PER_TERM"), hcmperclaim.SourceKeyHasPrefix(t.termPrefix()))
+	if link := t.body.Replacement; link != nil && v.proof.Axis == "EXIT" {
+		q.Where(hcmperclaim.RevisionIDNEQ(link.Revision))
+	}
 	if v.proof.Target == nil && v.proof.Axis != "EXIT" && v.correction == nil {
 		q.Where(hcmperclaim.SourceKindIn(t.sourceKind(), "TRANSFER", "EXIT", "RESOLUTION"))
 	}

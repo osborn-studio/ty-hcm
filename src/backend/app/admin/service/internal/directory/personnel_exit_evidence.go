@@ -1,0 +1,79 @@
+// 从核实事件和真实参与记录还原独立核实关系，原执行或失权依据变化须重新核实。
+package directory
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/perstore"
+)
+
+// exitLink 由服务器冻结，客户端不能另填原单、依据或核实人。
+type exitLink struct {
+	Case     int64  // 被替代的原单。
+	Revision int64  // 被替代的修订。
+	Evidence int64  // 采用的独立核实证据。
+	Digest   string // 当时的失权和未办核查摘要。
+}
+
+// findReview 仅接受对应执行版本、代次、截止及实际核实人的同一命令。
+func (v *replacementCheck) findReview() (*exitLink, perstore.ExitSubstitution, error) {
+	q := perstore.ExitSubstitution{Original: v.Value.Owner, At: v.Now, Zone: v.team.Book.TimeZone, Aliases: v.aliases,
+		Proof: v.originalProof(), Loss: v.bindingEnd, Handlers: v.closing.Parties.Handlers}
+	d := v.registered.Docket
+	key := fmt.Sprintf("EXIT_VERIFY-%d-%d", v.execution.ID, v.verified.Generation)
+	ev, err := v.Tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID),
+		e.EventKey(key), e.Digest(orgDigest(v.verified))).Order(ent.Desc(e.FieldID)).First(v.ctx)
+	if ent.IsNotFound(err) {
+		return nil, q, ErrConflict
+	}
+	if err != nil {
+		return nil, q, err
+	}
+	// 原件摘要不足以代替核实参与人签名。
+	var seen exitVerification
+	if json.Unmarshal(ev.Basis, &seen) != nil || seen != v.verified || ev.PrincipalKey != nil {
+		return nil, q, ErrConflict
+	}
+	link := &exitLink{Case: d.CaseID, Revision: d.RevisionID, Evidence: ev.ID, Digest: ev.Digest}
+	err = v.reviewSigners(ev, &q)
+	return link, q, err
+}
+
+// reviewSigners 既核对实际签字，也排除同一原修订其他核实人员及其委托人。
+func (v *replacementCheck) reviewSigners(ev *ent.HcmPerEvidence, q *perstore.ExitSubstitution) error {
+	d := v.registered.Docket
+	rows, err := v.Tx.HcmPerInvolvement.Query().Where(i.TenantID(d.TenantID), i.BookID(d.BookID), i.CaseID(d.CaseID), i.RevisionID(d.RevisionID), i.RoleCode("REVIEW")).All(v.ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		q.Reviewers = append(q.Reviewers, r.RolePersonKey)
+		if r.RolePrincipalKey != nil {
+			q.Reviewers = append(q.Reviewers, *r.RolePrincipalKey)
+		}
+		// 本次独立核实为本人签署，不允许错绑参与方。
+		if r.CommandID == ev.CommandID && r.RoleMemberID == ev.MemberID && r.RoleBindingID == ev.BindingID && r.RolePersonKey == ev.ActorKey && r.RolePrincipalKey == nil {
+			q.Reviewer = flow.Actor{MemberID: uint32(ev.MemberID), BindingID: ev.BindingID, PersonKey: ev.ActorKey}
+		}
+	}
+	if !v.replacementPermit(q.Reviewer, "VERIFY_EXIT_REPLACEMENT") {
+		return ErrConflict
+	}
+	return nil
+}
+
+// eligibleReplacement 经办须同时具备本门店离职及替代资格。
+func (v *replacementCheck) eligibleReplacement(q perstore.ExitSubstitution) error {
+	if !v.replacementPermit(q.Applicant, "EXIT_REPLACE") || !v.permit(v.team.Members[q.Applicant.MemberID], "entry", "submit", "DRAFT") {
+		return ErrForbidden
+	}
+	if !v.locked.AcceptReplacement(q) {
+		return ErrForbidden
+	}
+	return nil
+}

@@ -140,13 +140,22 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 	}
 	// 派出段及改写范围确定后，另按各轴核对目标公司和岗位。
 	m.Period, m.ParentSegment = period, p.ParentSegment
+	return v.resolveAxis(m)
+}
+
+// resolveAxis 离职替代保留关联身份，普通异动仍按冻结的业务轴还原。
+func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
+	p := v.Term
 	switch p.Axis {
 	case "TRANSFER":
 		return v.transferMatter(m)
 	case "RESOLUTION":
 		return v.resolutionMatter(m)
 	default:
-		m.Kind = map[string]string{"SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY", "EXIT": "EXIT"}[p.Axis]
+		if p.Axis == "EXIT" && m.Kind == "EXIT_REPLACE" {
+			return m, nil
+		}
+		m.Kind = map[string]string{"EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
 	}
 	return m, nil
 }

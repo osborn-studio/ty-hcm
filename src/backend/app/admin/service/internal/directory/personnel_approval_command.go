@@ -26,7 +26,7 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if q.TakeoverMemberId != 0 {
 		return nil, ErrInvalid
 	}
-	if q.Action == "VERIFY_EXIT_REPLACEMENT" {
+	if q.Action == "VERIFY_EXIT_REPLACEMENT" || q.Action == "EXIT_REPLACE" {
 		return w.exitReplacementAction(ctx, id, q, write)
 	}
 	return w.routeApproval(ctx, id, q, write)

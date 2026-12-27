@@ -83,6 +83,9 @@ func (t *approvalTicket) termPrefix() string { return orgDigest(t.body.Term.Job)
 // claimKey 同一雇佣的独立原单可以顺序生效，原单自身的改版仍须走更正。
 func (t *approvalTicket) claimKey() string {
 	if t.body.Term != nil {
+		if t.body.Replacement != nil {
+			return t.termPrefix() + orgDigest("EXIT_REPLACE", t.row.CaseID)
+		}
 		return t.termPrefix() + t.body.Key
 	}
 	return t.body.Key

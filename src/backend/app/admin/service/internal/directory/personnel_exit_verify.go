@@ -56,18 +56,30 @@ func (t *entryExecution) replacementCommand(q *api.PersonnelApprovalAction, writ
 	}
 	// 不把同一核实命令重放登记成新一轮独立核实。
 	if write {
-		old, err := t.prior(req)
-		if err != nil {
-			return nil, err
-		}
-		if old != nil {
-			return t.receipt(), nil
+		out, err := t.replayReplacement(req)
+		if err != nil || out != nil {
+			return out, err
 		}
 	}
 	if !t.validVersion(q) {
 		return nil, ErrConflict
 	}
+	if q.Action == "EXIT_REPLACE" {
+		return t.requestReplacement(q, req, write)
+	}
 	return t.verifyReplacement(q, req, write)
+}
+
+// replayReplacement 只有已登记的动作才可读回此前结果。
+func (t *entryExecution) replayReplacement(req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	old, err := t.prior(req)
+	if err != nil || old == nil {
+		return nil, err
+	}
+	if req.ActionCode == "PER_EXIT_REPLACE" {
+		return t.repeatReplacement(old.ResultRef)
+	}
+	return t.receipt(), nil
 }
 
 // exitVerification 只接受当前安排、原冻结内容、原指令代次和正式失权依据完全相同的核实。
@@ -86,6 +98,8 @@ type exitVerification struct {
 // replacementCheck 同一锁内装配原单、指令与当前安排。
 type replacementCheck struct {
 	*entryExecution                        // 原提交与批准。
+	locked          *perstore.LockedExit   // 本次实际工作与原批准。
+	except          int64                  // 仅重验本申请时排除自身。
 	cut             *ent.HcmPerExitCurrent // 原安排。
 	verified        exitVerification       // 服务器重算的核实依据。
 }
@@ -105,10 +119,11 @@ func (t *entryExecution) replacementBasis(except int64) (*replacementCheck, erro
 	}
 	// 审批事务已由 runPERAction 取得统一锁，只复用 LockExit 的锁后核对。
 	page := perstore.ExitPage{ID: cut.ID, Version: cut.Version, Epoch: cut.CutoffEpoch, State: cut.State}
-	if _, err = page.Load(t.ctx, t.Tx, d); err != nil {
+	locked, err := page.Load(t.ctx, t.Tx, d)
+	if err != nil {
 		return nil, err
 	}
-	check := &replacementCheck{entryExecution: t, cut: cut}
+	check := &replacementCheck{entryExecution: t, cut: cut, locked: locked, except: except}
 	return check, check.readLoss()
 }
 
