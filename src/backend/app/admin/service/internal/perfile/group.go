@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/perselect"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -91,8 +92,13 @@ func (g *Group) seal() {
 			g.Issue = row.Issues[0].Code
 		}
 	}
+	g.Digest = sortedDigest(g.Key, parts)
+}
+
+// sortedDigest 对原件及身份两层分别排序，重传换行不影响同一业务内容。
+func sortedDigest(key string, parts []string) string {
 	slices.Sort(parts)
-	g.Digest = hashValue([]any{g.Key, parts})
+	return hashValue([]any{key, parts})
 }
 
 // link 每一行的真实来源必须可回查。
@@ -103,6 +109,17 @@ func (r Row) link() perselect.Link {
 
 // Sum 显式清除和空白不产生相同摘要。
 func (r Row) Sum() string { return hashValue([]any{r.Tab, r.Values, r.Clear}) }
+
+// CloneRows 逐行隔离核验服务的工作副本，避免归一输入时改写原件和问题位置。
+func CloneRows(rows []Row) []Row {
+	out := slices.Clone(rows)
+	// 行值和问题清单分别持有可写数据，浅拷贝无法保护原件。
+	for i, r := range rows {
+		out[i].Values = maps.Clone(r.Values)
+		out[i].Issues = slices.Clone(r.Issues)
+	}
+	return out
+}
 
 // hashValue 只编码已限定的字符串、数组及字段映射。
 func hashValue(value any) string {
@@ -191,10 +208,36 @@ func (l ImportLayout) groupKey(tenant int64, r Row, v ImportIdentity) string {
 
 // routeDigest 逐行签入已核本人和实际业务账套，仍与文件行号无关。
 func (g *Group) routeDigest(facts map[int]ImportIdentity) {
-	parts := make([]string, len(g.Rows))
+	rows := make([]ImportOriginal, len(g.Rows))
+	// 每一行的业务身份只与本行原件成对。
 	for i, r := range g.Rows {
-		parts[i] = hashValue([]any{r.Sum(), facts[r.Line]})
+		rows[i] = ImportOriginal{Digest: r.Sum(), Identity: facts[r.Line]}
 	}
-	slices.Sort(parts)
-	g.Digest = hashValue([]any{g.Digest, parts})
+	g.Digest = routeSeal(g.Digest, rows)
+}
+
+// ImportOriginal 在受理及重启后用相同的原件摘要和业务身份复核。
+type ImportOriginal struct {
+	Digest   string         // 冻结的原行摘要
+	Identity ImportIdentity // 主库复核的主体及业务账套
+}
+
+// ImportDigest 恢复时先核原件集合，再按预检口径复算逐行身份关联。
+func ImportDigest(key string, rows []ImportOriginal) string {
+	parts := make([]string, len(rows))
+	// 不能以当前登记号或公司原号代替原件。
+	for i, r := range rows {
+		parts[i] = r.Digest
+	}
+	return routeSeal(sortedDigest(key, parts), rows)
+}
+
+// routeSeal 保留原有两层摘要的顺序和结构，防止错配原行与业务身份。
+func routeSeal(digest string, rows []ImportOriginal) string {
+	parts := make([]string, len(rows))
+	// 先关联再排序，互换两行原件不等同于换序。
+	for i, r := range rows {
+		parts[i] = hashValue([]any{r.Digest, r.Identity})
+	}
+	return sortedDigest(digest, parts)
 }

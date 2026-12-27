@@ -47,7 +47,7 @@ type rosterLine struct {
 	employment int64                    // 实际工作主键，不从显示工号反查
 	item       per.RosterItem           // 统计粒度和排序
 	output     *api.PersonnelRosterItem // 已脱敏结果
-	person     *ent.HcmPerPerson        // 备注更新目标
+	person     *ent.HcmPerPerson        // 原人员归属，仅用于核权
 	permit     rosterPermit             // 单独覆盖本行查询的原授权，不能取合并结果。
 	view       rosterProjection         // 本行同一期间内获准展示的各份职责。
 	group      string                   // 独立工资组
@@ -214,7 +214,19 @@ func (x *rosterSession) page(key string) (*api.PersonnelRosterReply, error) {
 	if plan.Size == 0 {
 		plan.Size = 20
 	}
-	return x.rosterTotals(x.reply(p, plan), key)
+	return x.pageDetails(x.reply(p, plan), key)
+}
+
+// pageDetails 只对最终入页的工作核准备注，避免翻页前解封无关人员的资料。
+func (x *rosterSession) pageDetails(page *api.PersonnelRosterReply, key string) (*api.PersonnelRosterReply, error) {
+	out, err := x.rosterTotals(page, key)
+	if err != nil {
+		return nil, err
+	}
+	if err = x.pageNotes(out.Items); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // reply 统计和分页来自相同事务及相同投影。

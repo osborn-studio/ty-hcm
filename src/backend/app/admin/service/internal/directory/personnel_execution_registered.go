@@ -80,6 +80,10 @@ func (t *entryExecution) loadRegistered(action string) error {
 	if err := t.guardExitExecution(action); err != nil {
 		return err
 	}
+	// 到岗单复核锁内查验记录，离职保留独立的执行前核查。
+	if err := t.loadVisit(action); err != nil {
+		return err
+	}
 	// 先查原件和登录资格，再核实到岗确认与生效期间。
 	if err := t.inspectEntry(action); err != nil {
 		return err

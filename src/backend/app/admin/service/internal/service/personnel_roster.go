@@ -33,17 +33,29 @@ func rosterCall[T any](ctx context.Context, s *Platform, in proto.Message, run f
 
 // PersonnelRoster 读取一页及当前筛选的统计。
 func (s *Platform) PersonnelRoster(ctx context.Context, in *api.PersonnelRosterQuery) (*api.PersonnelRosterReply, error) {
-	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelRosterReply, error) { return a.Roster(ctx, in, nil) })
+	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelRosterReply, error) {
+		return a.Roster(s.rosterMaterials(ctx, a), in, nil)
+	})
 }
 
 // PersonnelDetail 重新核对当前可见关系。
 func (s *Platform) PersonnelDetail(ctx context.Context, in *api.PersonnelRosterTarget) (*api.PersonnelRosterReply, error) {
 	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelRosterReply, error) {
-		return a.Roster(ctx, in.GetQuery(), in)
+		return a.Roster(s.rosterMaterials(ctx, a), in.GetQuery(), in)
 	})
 }
 
 // SavePersonnelNote 仅提交独立的人员备注补丁。
 func (s *Platform) SavePersonnelNote(ctx context.Context, in *api.PersonnelNoteRequest) (*api.PersonnelRosterItem, error) {
-	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelRosterItem, error) { return a.RosterNote(ctx, in) })
+	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelRosterItem, error) {
+		return a.RosterNote(s.rosterMaterials(ctx, a), in)
+	})
+}
+
+// rosterMaterials 资料仓储只按已登录的企业装配，缺密钥时不启用旧人员表写入。
+func (s *Platform) rosterMaterials(ctx context.Context, a directory.SelfAccess) context.Context {
+	if s.Materials == nil {
+		return ctx
+	}
+	return directory.WithRosterNotes(ctx, s.Materials(int64(a.User.TenantID)))
 }

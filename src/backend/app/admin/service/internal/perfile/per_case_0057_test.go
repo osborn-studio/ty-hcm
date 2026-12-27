@@ -28,6 +28,20 @@ func TestPER0057Template(t *testing.T) {
 	}
 }
 
+// TestPER0057PolicyColumns 用独立列序验证用途、换列和未支持的校验版。
+func TestPER0057PolicyColumns(t *testing.T) {
+	if !HireLayout.MatchesTemplate("ENTRY", 1, hireColumns) || !OpeningLayout.MatchesTemplate("HISTORY", 1, openingColumns) {
+		t.Fatal("签认列与实际表头不符")
+	}
+	// 列数相同也不能把银行和号码的顺序调换。
+	other := slices.Clone(openingColumns)
+	other[12], other[13] = other[13], other[12]
+	if OpeningLayout.MatchesTemplate("HISTORY", 1, other) || HireLayout.MatchesTemplate("HISTORY", 1, hireColumns) ||
+		HireLayout.MatchesTemplate("ENTRY", 2, hireColumns) || ImportLayout("").MatchesTemplate("ENTRY", 1, nil) {
+		t.Fatal("误收未支持的模板")
+	}
+}
+
 // readTemplate 只能生成单张、明确版本的工作表。
 func readTemplate(t *testing.T, layout ImportLayout, ids []string) Sheet {
 	t.Helper()

@@ -23,6 +23,7 @@ var allowedActions = map[string]struct{}{
 	"FieldHistory":       {},
 	"FieldNotices":       {},
 	"ReadLegacyReceipt":  {},
+	"PreviewOpening":     {}, "SubmitOpening": {}, "ReviewOpening": {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

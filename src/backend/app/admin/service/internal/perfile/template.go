@@ -95,6 +95,8 @@ func matchTab(tab string, sheets []Sheet) ([]Sheet, error) {
 
 // 修正说明只能来自服务器枚举。
 var hints = map[string]string{
+	"HEADER":      "重新下载当前模板，按原顺序保留全部表头",
+	"FORMULA":     "删除公式，按模板要求填写原始值",
 	"CAPACITY":    "请先核实并调整本岗位可用编制",
 	"SALARY":      "填写 0.01 至 999999999.99 的十进制金额，最多两位小数",
 	"TRIAL":       "试用期结束日不早于入职日，全职须在结束日和没有试用期之间二选一",
@@ -157,6 +159,15 @@ func (l ImportLayout) columns() []string {
 		return slices.Concat([]string{"姓名", "手机号", "证件类型", "证件号码", "原工号", "公司", "部门", "门店", "岗位", "用工类型", "工资组", "工资金额", "开户银行", "银行卡号", "入职日期", "员工状态"}, tail)
 	}
 	return nil
+}
+
+// MatchesTemplate 只接受已实现的表头、用途和校验版本，不能把历史版套在新人表上。
+func (l ImportLayout) MatchesTemplate(kind string, version int64, columns []string) bool {
+	// 现有两个工作表都只定义了第一版校验规则。
+	if version != 1 || !slices.Equal(columns, l.columns()) {
+		return false
+	}
+	return l == HireLayout && kind == "ENTRY" || l == OpeningLayout && kind == "HISTORY"
 }
 
 // Template 仅消费登记服务给出的预发号，不生成号码或绑定人员。

@@ -94,14 +94,14 @@ func (p HirePreview) byKey() map[string]hireLine {
 
 // confirm 事务返回成功后才发布受理凭据。失联或结果不明时绝不盲目重试。
 func (v hireLine) confirm(ctx context.Context, port HirePort, b directory.ImportPreflight, g directory.ImportChoice) HireResult {
-	if g.State != "SELECTED" || v.notice.State != "" || !v.bound() {
+	if v.notice.State != "" || !v.original(g.Unit) || !v.eligible(g) {
 		return HireResult{Key: g.Key, State: "FAILED"}
 	}
 	k := HireKey{Basis: b, Group: g.Unit, Person: v.person, Match: v.match}
 	var result HireResult
 	err := port.WithRegistration(ctx, k, func(tx HireIssuer) error {
 		var e error
-		result, e = k.apply(ctx, tx, v.row)
+		result, e = k.resume(ctx, tx, v.row, g)
 		return e
 	})
 	// 记录原组供恢复程序核对，不将事务错误或敏感字段带回页面。
@@ -114,8 +114,24 @@ func (v hireLine) confirm(ctx context.Context, port HirePort, b directory.Import
 	return result
 }
 
+// original 发单前重新按已选登记和原工作簿校验，不能用同一登记的其他安排替换。
+func (v hireLine) original(g perstore.ImportGroup) bool {
+	// 新人每组只有一个实际账套和一条原始业务行。
+	if !g.Hire || len(g.Lines) != 1 || g.Lines[0].Row != v.row.Line || g.Book != v.person.Book {
+		return false
+	}
+	// 以本次预检时的公司、登记、本人和原行复算，跨批换序仍按实际新行核验。
+	original := perfile.ImportOriginal{Digest: v.row.Sum(), Identity: v.person}
+	return g.Key == v.person.Origin(g.Tenant) && perfile.ImportDigest(g.Key, []perfile.ImportOriginal{original}) == g.Digest
+}
+
 // apply 取得登记锁后才读取当前命令，避免把预检结论当成最终事实。
 func (k HireKey) apply(ctx context.Context, tx HireIssuer, row perfile.Row) (HireResult, error) {
+	return k.resume(ctx, tx, row, directory.ImportChoice{})
+}
+
+// resume 锁内核对同一尝试，已收或已采用后即使误报未收也不能再次开户。
+func (k HireKey) resume(ctx context.Context, tx HireIssuer, row perfile.Row, g directory.ImportChoice) (HireResult, error) {
 	if tx == nil {
 		return HireResult{}, roles.ErrConflict
 	}
@@ -123,7 +139,18 @@ func (k HireKey) apply(ctx context.Context, tx HireIssuer, row perfile.Row) (Hir
 	if e != nil {
 		return HireResult{}, e
 	}
+	if g.Original != "" && (locked.Attempt.Ref.Attempt != g.Original || g.State != "SELECTED" && locked.Receipt.State == "VERIFIED_EMPTY") {
+		return HireResult{}, roles.ErrConflict
+	}
 	return locked.confirm(ctx, tx, k, row)
+}
+
+// eligible 已收登记的账号可能已建立，只能核准身份后查原单，不能据此再走新人开户。
+func (v hireLine) eligible(g directory.ImportChoice) bool {
+	if g.State == "ACCEPTED" || g.State == "APPLIED" {
+		return g.Original != "" && v.person.Subject != "" && v.match.Subject == v.person.Subject && v.match.Registration == v.person.RegKey && v.row.Values["入职登记号"] == v.person.RegKey
+	}
+	return g.State == "SELECTED" && v.bound()
 }
 
 // confirm 先重验原身份再读已收证据。无任何原收件时还须核对核实版与首次截止。

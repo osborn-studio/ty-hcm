@@ -21,6 +21,7 @@ type DailyExport struct {
 
 // ExportProjection 由当前登录身份和完整授权重新获取。
 type ExportProjection struct {
+	phones   *dailyPhones         // 仅本事务使用的获权定位，清单只留摘要
 	Quota    perstore.ExportQuota // 外部预览使用锁内校验的自然人和账套
 	Basis    RosterBasis          // 只提供当前获权的工作及字段
 	Coverage []string             // 服务器给出的稳定对象范围标记，不能取自请求
@@ -123,24 +124,37 @@ func (r DailyExport) Freeze(now time.Time, check ExportRecheck) (*FrozenRoster, 
 	f := &FrozenRoster{owner: grant.Basis.Principal, request: r.clone(), created: now, coverage: slices.Clone(grant.Coverage)}
 	f.request.Query.Day = list.Day
 	f.request.Query.Page, f.request.Query.Snapshot = 0, ""
-	return f.freezeMarks(list)
+	return f.freezeMarks(list, grant.phones)
 }
 
 // freezeMarks 记录全量命中结果，无分页截取。
-func (f *FrozenRoster) freezeMarks(list per.DailyList) (*FrozenRoster, error) {
+func (f *FrozenRoster) freezeMarks(list per.DailyList, phones *dailyPhones) (*FrozenRoster, error) {
+	missing := false
 	for _, line := range list.Lines {
-		mark, _, err := f.mark(line.Work)
+		mark, _, err := f.mark(line.Work, phones)
+		if err == ErrDailyPhoneMissing {
+			missing = true
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		f.marks = append(f.marks, mark)
 	}
+	// 先核全范围，避免无权时披露另一个人的缺号情况。
+	if missing {
+		return nil, ErrDailyPhoneMissing
+	}
 	return f, nil
 }
 
 // mark 原工作和字段值一起签入行摘要，不能以同名同值的新行替换旧行。
-func (f *FrozenRoster) mark(w per.DailyWork) (exportRowMark, map[string]string, error) {
+func (f *FrozenRoster) mark(w per.DailyWork, phones *dailyPhones) (exportRowMark, map[string]string, error) {
 	values := w.ExportFields()
+	id := dailyIdentity(w)
+	if phones != nil && slices.Contains(f.request.Fields, "phone") {
+		return phones.mark(id, f.request.Fields, values)
+	}
 	if v, ok := w.Fields["phone"]; ok {
 		values["phone"] = v
 	}
@@ -149,8 +163,12 @@ func (f *FrozenRoster) mark(w per.DailyWork) (exportRowMark, map[string]string, 
 		return exportRowMark{}, nil, roles.ErrForbidden
 	}
 	// 不把新增授权列写入清单。
-	id := orgDigest("dailyExport", w.ID, w.Root, w.CompanyID, w.Job, w.Segment)
 	return exportRowMark{identity: id, digest: orgDigest(id, f.request.Fields, selected)}, values, nil
+}
+
+// dailyIdentity 同一名册行的授权、原件和重验均按实际人员和工作配对。
+func dailyIdentity(w per.DailyWork) string {
+	return orgDigest("dailyExport", w.ID, w.Root, w.CompanyID, w.Job, w.Segment)
 }
 
 // original 按原范围、原人、原始筛选条件重新核对，任何缺口都拒绝整份。
@@ -166,15 +184,15 @@ func (f *FrozenRoster) original(now time.Time, action string, check ExportRechec
 	if current.Basis.Principal != f.owner || !exportContainsMarks(f.coverage, current.Coverage) {
 		return nil, roles.ErrForbidden
 	}
-	return f.resolve(list)
+	return f.resolve(list, current.phones)
 }
 
 // resolve 全部原工作和所选列仍获权时，内容变化按版本冲突要求重新导出。
-func (f *FrozenRoster) resolve(list per.DailyList) ([]map[string]string, error) {
+func (f *FrozenRoster) resolve(list per.DailyList, phones *dailyPhones) ([]map[string]string, error) {
 	visible := make(map[exportRowMark]map[string]string, len(list.Lines))
 	authorized := make(map[string]bool, len(list.Lines))
 	for _, line := range list.Lines {
-		mark, values, err := f.mark(line.Work)
+		mark, values, err := f.mark(line.Work, phones)
 		if err == nil {
 			authorized[mark.identity] = true
 			visible[mark] = values
@@ -183,6 +201,9 @@ func (f *FrozenRoster) resolve(list per.DailyList) ([]map[string]string, error) 
 	// 原工作缺失和缺列统一拒取，先检查整份，防止用较早行的冲突探测后续撤权。
 	for _, mark := range f.marks {
 		if !authorized[mark.identity] {
+			if phones != nil {
+				return nil, ErrDailyPhoneScope
+			}
 			return nil, roles.ErrForbidden
 		}
 	}

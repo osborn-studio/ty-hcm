@@ -30,6 +30,11 @@ func personnelStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
 	case errors.Is(err, perstore.ErrDutyMissing):
 		return kerr.Conflict("PER_CONFLICT", perstore.ErrDutyMissing.Error())
+	// 手机号资料缺失与读取越权需要不同处置。
+	case errors.Is(err, directory.ErrDailyPhoneMissing):
+		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
+	case errors.Is(err, directory.ErrDailyPhoneScope):
+		return kerr.Forbidden("PER_FORBIDDEN", "所选范围不能完整导出手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):

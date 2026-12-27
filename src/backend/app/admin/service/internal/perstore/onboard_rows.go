@@ -29,7 +29,9 @@ type OnboardRows struct {
 	PersonID     int64      // 自然人标识
 	EventID      int64      // 生效事件标识
 	OrgID        int64      // 主职组织标识
-	DepartmentID *int64     // 调动接收岗在生效日所属部门
+	DepartmentID *int64     // 核准岗位的实际部门
+	SupervisorID *int64     // 当日有效的直接上级
+	PlannedUntil *time.Time // 试用期结束次日，仅用于提醒
 	Day          time.Time  // 实际到岗日
 	Company      string     // 实际雇主及工号公司域
 	// 用工关系依据和员工原文编号。
@@ -149,7 +151,7 @@ func (r OnboardRows) insertEmployment(ctx context.Context, tx *ent.Tx) (int64, e
 func (r OnboardRows) insertStatus(ctx context.Context, tx *ent.Tx, employment int64) error {
 	return tx.HcmPerTerm.Create().SetTenantID(r.Tenant).SetValidFrom(r.Day).
 		SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetEmploymentID(employment).
-		SetAxis("STATUS").SetValueKey(r.Status).SetProofRef(r.Proof).Exec(ctx)
+		SetAxis("STATUS").SetValueKey(r.Status).SetNillablePlannedUntil(r.PlannedUntil).SetProofRef(r.Proof).Exec(ctx)
 }
 
 // InsertPrimary 创建首个 PRIMARY 主职段并返回数据库主键。
@@ -178,8 +180,10 @@ func (r OnboardRows) insertAssignment(ctx context.Context, tx *ent.Tx, employmen
 	if r.ExemptRef != nil && (r.Relation != "LABOR" || *r.ExemptRef <= 0 || parent != nil || !r.additional && r.Until != nil) {
 		return 0, roles.ErrInvalid
 	}
+	// 首职记录核准的上级与部门，旧来源没有的字段保持空值。
 	row, err := tx.HcmPerSegment.Create().SetTenantID(r.Tenant).SetValidFrom(r.Day).
-		SetNillableDepartmentID(r.DepartmentID).SetSeatExempt(r.ExemptRef != nil).SetNillableExemptRef(r.ExemptRef).
+		SetNillableDepartmentID(r.DepartmentID).SetNillableSupervisorID(r.SupervisorID).
+		SetSeatExempt(r.ExemptRef != nil).SetNillableExemptRef(r.ExemptRef).
 		SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentNo(r.Segment).
 		SetEmploymentID(employment).SetKind(r.assignmentKind(parent)).SetNillableParentID(parent).SetNillableValidUntil(r.Until).SetOrgID(r.OrgID).SetWorksiteKey(r.Worksite).
 		SetSiteZone(r.Zone).SetPositionKey(r.Position).SetShareKey(r.Share).SetFte(r.FTE).

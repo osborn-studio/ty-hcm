@@ -86,6 +86,7 @@ func cardStoreLines(lines []*rosterLine, store string) []*rosterLine {
 // DetailCopy 来源和可用性必须由服务端核对，不从页面提交字段生成。
 type DetailCopy struct {
 	DetailScope                 // 该份用途所属工作
+	File           per.Original `json:"-"` // 原单照片的稳定定位，永不作为显示值返回
 	Source         DetailSource // 原单与原修订
 	From, Until    string       // 包含首日，不含失效日
 	Current        bool         // 现值或历史独立副本
@@ -151,6 +152,9 @@ func (c DetailCopy) covers(day string) bool {
 
 // display 独立块不能输出旧掩码、内部识别内容或其他字段。
 func (c DetailCopy) display() (DetailValue, bool) {
+	if c.File != (per.Original{}) && !c.fileCategory() {
+		return DetailValue{}, false
+	}
 	if strings.TrimSpace(c.Value) == "" || strings.ContainsAny(c.Value, "*＊") {
 		return DetailValue{}, false
 	}

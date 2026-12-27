@@ -31,12 +31,14 @@ type ImportChoice struct {
 
 // ImportPlan 绑定原件、模板、规则、身份范围及逐组核对依据。
 type ImportPlan struct {
-	Basis    ImportPreflight // 首次接收依据
-	Tenant   int64           // 企业
-	Receive  int64           // 上传账套
-	Groups   []ImportChoice  // 稳定次序
-	Snapshot string          // 选择提交时重新比对
-	report   []byte          // 仅本次预检的问题位置和固定改法，不入组摘要
+	Basis    ImportPreflight         // 首次接收依据
+	Tenant   int64                   // 企业
+	Receive  int64                   // 上传账套
+	Groups   []ImportChoice          // 稳定次序
+	Snapshot string                  // 选择提交时重新比对
+	report   []byte                  // 仅本次预检的问题位置和固定改法，不入组摘要
+	resume   map[string]ImportChoice // 未改内容的新人回读凭据及真实行，不向页面发布
+	progress string                  // 当前在内存中的选择及前件完整性
 }
 
 // Report 交出独立副本，防止下载方改写同一预检依据。
@@ -77,7 +79,11 @@ func (x ImportIndex) plan(p ImportPreflight, checked CheckedImport) (ImportPlan,
 	}
 	plan := ImportPlan{Basis: p, Tenant: x.Tenant, Receive: x.Receive, report: checked.Report}
 	for _, g := range groups {
-		plan.Groups = append(plan.Groups, x.choice(g, p.Layout))
+		v := x.choice(g, p.Layout)
+		plan.Groups = append(plan.Groups, v)
+		if p.Layout == perfile.HireLayout && !v.Changed && (v.State == "SELECTED" || v.State == "ACCEPTED" || v.State == "APPLIED") {
+			plan.remember(v, x.unit(g, perselect.Disposition{}, p.Layout))
+		}
 	}
 	// 同登记改变内容须先比较原组摘要，不能提前标为坏行而丢失回查关系。
 	if p.Layout == perfile.HireLayout {
@@ -85,6 +91,7 @@ func (x ImportIndex) plan(p ImportPreflight, checked CheckedImport) (ImportPlan,
 			return ImportPlan{}, err
 		}
 	}
+	plan.progress = orgDigest(plan.Groups)
 	plan.Snapshot = plan.seal()
 	return plan, nil
 }
@@ -113,7 +120,7 @@ func (p *ImportPlan) changedReport(rows []perfile.Row, facts map[int]perfile.Imp
 
 // seal 确认时在服务端按同样结构重算，页面只提交摘要和组键。
 func (p ImportPlan) seal() string {
-	return orgDigest("PER_IMPORT_SELECTION", p.Basis, p.Tenant, p.Receive, p.Groups)
+	return orgDigest("PER_IMPORT_SELECTION", p.Basis, p.Tenant, p.Receive, p.snapshotGroups())
 }
 
 // choice 有问题行阻断本组；查不到前件结论时保留待核，不自动当成新组。
@@ -161,7 +168,7 @@ func (x ImportIndex) unit(g perfile.Group, prior perselect.Disposition, l perfil
 
 // Select 先按预检原貌选择，再在提交前整批重核，一行失权整组不写。
 func (p ImportPlan) Select(now time.Time, req ImportSelection, check ImportRecheck) ([]ImportChoice, error) {
-	if check == nil || p.Snapshot == "" || req.Snapshot != p.Snapshot || p.Snapshot != p.seal() {
+	if check == nil || p.Snapshot == "" || req.Snapshot != p.Snapshot || p.progress != orgDigest(p.Groups) || p.Snapshot != p.seal() {
 		return nil, roles.ErrConflict
 	}
 	if p.Basis.First.IsZero() || now.Before(p.Basis.First) || !now.Before(p.Basis.First.Add(24*time.Hour)) {
@@ -176,7 +183,7 @@ func (p ImportPlan) Select(now time.Time, req ImportSelection, check ImportReche
 	if err != nil {
 		return nil, err
 	}
-	return reviewedGroups(units, ok), nil
+	return p.restore(reviewedGroups(units, ok)), nil
 }
 
 // cloneUnits 连同行切片一起复制，不暴露可变引用。
@@ -192,7 +199,7 @@ func cloneUnits(units []perstore.ImportGroup) []perstore.ImportGroup {
 func (p ImportPlan) choose(keys []string) ([]perstore.ImportGroup, error) {
 	choices := make([]perselect.Choice, len(p.Groups))
 	byKey := map[string]perstore.ImportGroup{}
-	for i, v := range p.Groups {
+	for i, v := range p.intent() {
 		choices[i] = perselect.Choice{Key: v.Key, State: v.State}
 		byKey[v.Key] = v.Unit
 	}

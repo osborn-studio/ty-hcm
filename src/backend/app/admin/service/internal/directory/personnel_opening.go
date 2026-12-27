@@ -1,0 +1,222 @@
+// 名单的核对与入职发单分开，所有步骤都在当前经办及企业锁内重新取证。
+package directory
+
+import (
+	"context"
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	post "go-wind-admin/app/admin/service/internal/data/ent/hcmperpostversion"
+	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"strconv"
+	"time"
+)
+
+// openingSession 事务内核准的岗位、待遇及完整人组。
+type openingSession struct {
+	*importSession
+	in      *api.OpeningRequest    // 仅在本次请求存在
+	vault   data.SecretRepo        // 当前企业受控存储
+	lookup  perstore.Lookup        // 当日获权范围
+	rule    perstore.OpeningPolicy // 雇主启用及永久号
+	duty    *perstore.DutyFacts    // 工资组合和责任资料
+	post    *ent.HcmPerPostVersion // 核准岗位
+	row     perfile.Row            // 原始物理行
+	unit    perstore.ImportGroup   // 已核验组
+	frozen  openingFrozen          // 受理时依据
+	group   *ent.HcmPerGroup       // 原组
+	rev     *ent.HcmRevision       // 独立修订
+	command *ent.HcmCommand        // 当前命令
+}
+
+// openingFrozen 保留原件引用和经办身份，不写入敏感原文。
+type openingFrozen struct {
+	Template string         // 模板业务键
+	Facts    string         // 已核准依赖
+	Subject  string         // 归根标识
+	Actor    string         // 原经办人
+	Member   uint32         // 原成员
+	User     uint32         // 原账号
+	Epoch    int64          // 原账号代次
+	Binding  int64          // 实名绑定
+	Maker    string         // 原来源
+	Attempt  string         // 原尝试
+	Ref      data.SecretRef // 加密原件
+}
+
+// Opening 核对者仅能按原组办理，不能替换文件和适用政策。
+func (s SelfAccess) Opening(ctx context.Context, in *api.OpeningRequest, vault data.SecretRepo, step string) (out *api.OpeningReply, err error) {
+	action := "enroll_submit"
+	if step == "review" {
+		action = "enroll_check"
+	}
+	if !matchKey(in.RequestId) || vault.Keys == nil {
+		return nil, roles.ErrInvalid
+	}
+	// 实际资格随每次业务请求在人员锁内重新确定。
+	err = s.fileAction(ctx, in.ObjectId, fileAccess{action, true}, func(job *importSession) error {
+		x := &openingSession{importSession: job, in: in, vault: vault}
+		x.lookup = perstore.Lookup{Tenant: int64(job.Actor.TenantID), Book: job.Actor.BookID, Store: job.store, Day: job.validToday(), Key: in.TemplateKey}
+		var e error
+		out, e = x.processOpening(step)
+		return e
+	})
+	return out, err
+}
+
+// processOpening 预检只返回依赖凭据，提交重算后才能创建待核修订。
+func (x *openingSession) processOpening(step string) (*api.OpeningReply, error) {
+	if step == "review" {
+		return x.reviewOpening()
+	}
+	if x.in.GroupId != "" || x.in.Decision != "" {
+		return nil, roles.ErrInvalid
+	}
+	return x.receiveOpening(step)
+}
+
+// receiveOpening 受理前重放先查原号，避免已生效资料使本次重放误判重名。
+func (x *openingSession) receiveOpening(step string) (*api.OpeningReply, error) {
+	x.frozen = openingFrozen{Template: x.in.TemplateKey, Actor: x.access.q.Actor, Member: x.Actor.MembershipID, User: x.Actor.UserID, Epoch: x.Actor.Epoch, Binding: x.binding, Attempt: x.in.RequestId}
+	if step == "submit" {
+		x.frozen.Facts = x.in.Snapshot
+		if old, err := x.openingPrior("PER_SUBMIT"); err != nil || old != nil {
+			return old, err
+		}
+	}
+	// 预检不创建原单。
+	if err := x.prepareOpening(x.in.Content); err != nil {
+		return nil, err
+	}
+	if step == "preview" {
+		return x.replyOpening("ELIGIBLE"), nil
+	}
+	if step != "submit" || x.in.Snapshot != x.frozen.Facts {
+		return nil, roles.ErrConflict
+	}
+	return x.submitOpening()
+}
+
+// replyOpening 仅交付原组标识与当前办理状态。
+func (x *openingSession) replyOpening(state string) *api.OpeningReply {
+	out := &api.OpeningReply{State: state, Snapshot: x.frozen.Facts}
+	if x.group != nil {
+		out.GroupId = fmt.Sprint(x.group.ID)
+	}
+	return out
+}
+
+// prepareOpening 每次使用相同的模板与逐行校验，跨人组不能截取第一行办理。
+func (x *openingSession) prepareOpening(raw []byte) error {
+	q := x.lookup
+	t, err := perstore.LoadImportTemplate(x.ctx, x.Tx.Client(), q, perfile.OpeningLayout)
+	if err != nil {
+		return err
+	}
+	rows, err := perfile.OpeningLayout.Check(raw)
+	if err != nil || len(rows) != 1 || len(rows[0].Issues) != 0 {
+		return roles.ErrInvalid
+	}
+	x.row = rows[0]
+	v := x.row.Values
+	if v["公司"] != t.Company || v["门店"] != q.Store {
+		return roles.ErrForbidden
+	}
+	// 只将已核实的全职主岗交给实占服务。
+	if err = x.validateOpening(); err != nil {
+		return err
+	}
+	return x.freezeOpening(t)
+}
+
+// validateOpening 同时满足岗位责任和人员身份。
+func (x *openingSession) validateOpening() error {
+	if err := x.openingFacts(); err != nil {
+		return err
+	}
+	return x.openingIdentity()
+}
+
+// openingFacts 启用日决定岗位和工资组合的择期，不从真实入职日回溯占用。
+func (x *openingSession) openingFacts() error {
+	q, v := x.lookup, x.row.Values
+	rule, err := q.OpeningPolicy(x.ctx, x.Tx.Client(), v["公司"])
+	if err != nil {
+		return err
+	}
+	x.rule, q.Day = rule, rule.Day
+	x.duty, err = q.Duty(x.ctx, x.Tx.Client(), perstore.DutyRequest{Company: v["公司"], Group: v["工资组"]})
+	if err != nil {
+		return err
+	}
+	// 用稳定岗位与真实组织核对，不按名称猜测。
+	org, err := strconv.ParseInt(q.Store, 10, 64)
+	if err != nil {
+		return roles.ErrInvalid
+	}
+	x.post, err = x.Tx.HcmPerPostVersion.Query().Where(post.TenantID(q.Tenant), post.BookID(q.Book), post.EmployerKey(v["公司"]), post.OrgID(org),
+		post.PositionKey(v["岗位"]), post.ReplacedByIsNil(), post.ValidFromLTE(q.Day), post.Or(post.ValidUntilIsNil(), post.ValidUntilGT(q.Day))).Only(x.ctx)
+	if err != nil {
+		return err
+	}
+	return x.checkOpeningRow()
+}
+
+// checkOpeningRow 尚不能确认的行不许在新建时变成默认全职。
+func (x *openingSession) checkOpeningRow() error {
+	v := x.row.Values
+	if fmt.Sprint(x.post.DepartmentID) != v["部门"] || v["入职日期"] > x.rule.Day.Format(time.DateOnly) || v["用工类型"] != "全职" || v["是否占用编制"] != "是" {
+		return roles.ErrConflict
+	}
+	status := map[string]string{"正式": "REGULAR", "试用期": "PROBATION"}[v["员工状态"]]
+	if status == "" || status != x.duty.Status {
+		return roles.ErrConflict
+	}
+	_, err := per.EntryAmount(v["工资金额"])
+
+	return err
+}
+
+// openingIdentity 原件不是新人的充分证明，已存在同证、同名时不得直接新建。
+func (x *openingSession) openingIdentity() error {
+	q, v := x.lookup, x.row.Values
+	marker, err := x.vault.Keys.DocumentMarker(openingDocument(v["证件类型"]), []byte(v["证件号码"]))
+	if err != nil {
+		return err
+	}
+	exists, err := x.Tx.HcmPerSecret.Query().Where(secret.TenantID(q.Tenant), secret.Item("ID"), secret.Marker(marker)).Exist(x.ctx)
+	if err != nil || exists {
+		return roles.ErrConflict
+	}
+	exists, err = x.Tx.HcmPerPerson.Query().Where(person.TenantID(q.Tenant), person.DisplayName(v["姓名"])).Exist(x.ctx)
+	if err != nil || exists {
+		return roles.ErrConflict
+	}
+	// 主体用企业内核准的独立匹配键派生，原工号不作为人员身份。
+	x.frozen.Subject = orgDigest([]any{"OPENING", q.Tenant, marker})
+	return x.bindOpening()
+}
+
+// bindOpening 对照全组原工号与真实人员键生成稳定组号。
+func (x *openingSession) bindOpening() error {
+	q, v := x.lookup, x.row.Values
+	a := perfile.ImportIdentity{Company: v["公司"], Subject: x.frozen.Subject, StaffNo: v["原工号"], Book: q.Book}
+	g, err := perfile.OpeningLayout.Bind(q.Tenant, []perfile.Row{x.row}, map[int]perfile.ImportIdentity{x.row.Line: a})
+	if err != nil || len(g) != 1 || g[0].Issue != "" {
+		return roles.ErrConflict
+	}
+	route := perstore.ImportRoute{Row: x.row.Line, Book: q.Book, Origin: a.Origin(q.Tenant)}
+	x.unit = perstore.ImportGroup{Tenant: q.Tenant, Book: q.Book, Key: g[0].Key, Digest: g[0].Digest, Lines: []perstore.ImportRoute{route}}
+	return nil
+}
+
+// openingDocument 对应受控资料的证件类别。
+func openingDocument(v string) string {
+	return map[string]string{"身份证": "ID", "居民身份证": "ID", "护照": "PASSPORT", "其他": "OTHER"}[v]
+}

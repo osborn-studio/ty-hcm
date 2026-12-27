@@ -2,8 +2,6 @@
 package service
 
 import (
-	"maps"
-	"slices"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -84,7 +82,7 @@ func ReviewHires(b directory.ImportPreflight, raw []byte, now time.Time, inspect
 	}
 	var p HirePreview
 	plan, err := b.Plan(raw, now, func(rows []perfile.Row) (directory.ImportIndex, error) {
-		x, e := inspect(cloneHireRows(rows))
+		x, e := inspect(perfile.CloneRows(rows))
 		if e != nil {
 			return directory.ImportIndex{}, e
 		}
@@ -97,16 +95,6 @@ func ReviewHires(b directory.ImportPreflight, raw []byte, now time.Time, inspect
 	}
 	p.plan = plan
 	return p, nil
-}
-
-// cloneHireRows 批量核实端不能改写已校验的行、问题或原值。
-func cloneHireRows(rows []perfile.Row) []perfile.Row {
-	out := slices.Clone(rows)
-	for i, r := range out {
-		out[i].Values = maps.Clone(r.Values)
-		out[i].Issues = slices.Clone(r.Issues)
-	}
-	return out
 }
 
 // hireCounts 只列待核候选，不以相似条件替代本人或原登记。

@@ -272,7 +272,8 @@ message PersonnelRosterQuery {
 // 结果只在同一快照内可用，未获原文权时不提供原值键。
 message PersonnelRosterItem {
   string key = 1;
-  string name = 2;
+  // 仅在当前行获准读取姓名原文时返回。
+  optional string name = 2;
   string person_no = 3;
   string staff_no = 4;
   string company = 5;

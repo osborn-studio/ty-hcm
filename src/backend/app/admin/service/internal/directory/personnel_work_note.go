@@ -1,4 +1,4 @@
-// 备注切换点复用原名册授权和受理事务。接入资料密封与受控读取前不注册新版写路由。
+// 备注切换点复用原名册授权和受理事务。旧备注归属核实前不注册新版写路由。
 package directory
 
 import (
@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	n "go-wind-admin/app/admin/service/internal/data/ent/hcmpernote"
 	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
@@ -17,6 +18,12 @@ import (
 
 // NoteSeal 由资料保护服务在同一事务中按本命令及工作版密封正文，返回密文引用。
 type NoteSeal func(context.Context, *ent.Tx, int64, perstore.WorkNoteVersion) (int64, error)
+
+// WorkNoteSeal 只从原会话确定企业和选账，由 0019 的实际登记簿按本次工作版密封。
+func (s SelfAccess) WorkNoteSeal(store data.SecretRepo) NoteSeal {
+	store.Session = s.personnelActor()
+	return data.WorkNotes{Store: store}.Seal
+}
 
 // WorkNote 在当前主岗重验读取、备注写权及主核算账套，回执仅返回新增版本。
 func (s SelfAccess) WorkNote(ctx context.Context, in *api.PersonnelNoteRequest, seal NoteSeal) (*api.PersonnelRosterItem, error) {
@@ -78,7 +85,8 @@ func (x *rosterSession) priorNoteEdition(command, job int64) (int64, error) {
 // nextWorkNote 取本工作最后一版核掩码、前版和明确清空，不读取历史正文。
 func (x *rosterSession) nextWorkNote(in *api.PersonnelNoteRequest, job int64) (perstore.WorkNoteVersion, error) {
 	q := perstore.WorkNoteChange{Employment: job, Mask: in.UpdateMask, Patch: per.NotePatch{Value: in.Note, Clear: in.Clear, Confirm: in.Confirm}}
-	if in.ExpectedVersion != "" {
+	// 首版之前旧名册以 "0" 表示无前版。已有版本时仍由 Next 比对并拒绝。
+	if in.ExpectedVersion != "" && in.ExpectedVersion != "0" {
 		id, e := per.RecordID(in.ExpectedVersion)
 		if e != nil {
 			return perstore.WorkNoteVersion{}, roles.ErrInvalid
@@ -139,7 +147,8 @@ func (x *rosterSession) sealWorkNote(c *ent.HcmCommand, v perstore.WorkNoteVersi
 		return nil, e
 	}
 	// 不信任单独返回的密文编号，复核企业、命令及清除状态。
-	ok, e := x.Tx.HcmPerSecret.Query().Where(secret.TenantID(c.TenantID), secret.ID(id), secret.CommandID(c.ID), secret.EraseState("OPEN"), secret.PurgedAtIsNil()).Exist(x.ctx)
+	ok, e := x.Tx.HcmPerSecret.Query().Where(secret.TenantID(c.TenantID), secret.ID(id), secret.CommandID(c.ID), secret.Item("NOTE"),
+		secret.EraseState("OPEN"), secret.EraseEpoch(0), secret.PurgedAtIsNil(), secret.CipherNotNil(), secret.CaseIDIsNil(), secret.PersonIDNotNil()).Exist(x.ctx)
 	if e != nil {
 		return nil, e
 	}

@@ -11,6 +11,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -21,7 +22,7 @@ import (
 func (v *intake0035) activate0037(t *testing.T, operator uint32) identity.EntryScope {
 	t.Helper()
 	db, ctx := v.db.Client, v.ctx
-	a := db.HcmPerEntryAccess.Query().OnlyX(ctx)
+	a := db.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID)).OnlyX(ctx)
 	now := time.Now().UTC()
 	s := data.Activation{Tenant: 1, User: uint32(a.UserID), Operator: operator, Command: v.command(t, "PER_ISSUE_TICKET").ID,
 		Epoch: a.Epoch, Subject: v.d.SubjectKey, At: now, Expires: now.Add(time.Hour), Proof: "face"}
@@ -47,7 +48,8 @@ func (v *intake0035) login0037(t *testing.T, use data.ActivationUse) identity.En
 	ensure(t, err)
 	use.PasswordHash = hash
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error { return data.ConsumeActivation(ctx, tx, use) }).Err)
-	token, err := auth.Login(ctx, "joiner", password)
+	login := db.User.GetX(ctx, use.Verified.User).Username
+	token, err := auth.Login(ctx, *login, password)
 	ensure(t, err)
 	session, err := auth.EntrySession(ctx, token.Access, v.d.CaseID, "SUBMIT")
 	ensure(t, err)

@@ -26,7 +26,7 @@ type rosterExportColumn struct {
 // rosterExportColumns 可导出列的白名单；行键和人员版本不是可导出列。
 var rosterExportColumns = map[string]rosterExportColumn{
 	// 直出列按本行单份授权允许原文或掩码，掩码值保持原样。
-	"name":         {header: "姓名", use: "name", value: (*api.PersonnelRosterItem).GetName},
+	"name":         {header: "姓名", use: "name", plain: true, value: (*api.PersonnelRosterItem).GetName},
 	"personNo":     {header: "人员号", use: "personNo", value: (*api.PersonnelRosterItem).GetPersonNo},
 	"staffNo":      {header: "工号", use: "staffNo", value: (*api.PersonnelRosterItem).GetStaffNo},
 	"company":      {header: "雇主", use: "company", value: (*api.PersonnelRosterItem).GetCompany},

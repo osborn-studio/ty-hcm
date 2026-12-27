@@ -42,11 +42,22 @@ func (x *localEntry) finalize(cmd, emp, segment int64) error {
 	if err := log.writeBasis(segment); err != nil {
 		return err
 	}
+	if x.issued != nil {
+		if err := log.installIssued(emp); err != nil {
+			return err
+		}
+	}
 	return log.recordRows(emp, segment)
 }
 
 // registerPerson 只有新人新建档案，异雇主仅增加核准的公司域标识。
 func (x *localEntry) registerPerson() (*ent.HcmPerPerson, error) {
+	if x.issued != nil {
+		if x.person != nil {
+			return x.person, nil
+		}
+		return x.lookup.ConfirmIssued(x.ctx, x.Tx, x.issued.candidate(x.registered.Docket))
+	}
 	if x.person == nil {
 		return x.lookup.ConfirmNew(x.ctx, x.Tx, x.row.ID)
 	}
