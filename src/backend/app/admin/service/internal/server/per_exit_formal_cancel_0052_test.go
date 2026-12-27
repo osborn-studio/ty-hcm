@@ -9,6 +9,8 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/pkg/entgo/viewer"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 )
@@ -24,8 +26,20 @@ func (a *formalExit52) cut52(t *testing.T) *ent.HcmPerDelivery {
 		t.Fatal("停权意图与当地截止不符")
 	}
 	a.choose0037(t, next)
-	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(task.NextAt).AddVersion(1).ExecX(ctx)
-	return db.HcmPerDelivery.UpdateOne(task).SetState("SUCCESS").SetReceiptKey(fmt.Sprint("ack-", task.ID)).SetReceiptRef(fmt.Sprint("proof-", task.ID)).SetAttempt(1).AddVersion(1).SaveX(ctx)
+	at := task.NextAt.Add(time.Second)
+	vctx := viewer.NewSystemViewerContext(ctx)
+	tx, err := db.Tx(vctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := directory.RunExitCut(vctx, tx, task, at); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return db.HcmPerDelivery.GetX(ctx, task.ID)
 }
 
 // TestPER0052FormalCrossCancel 跨日后旧批准预览作废，同一单补核后取消。
