@@ -31,15 +31,18 @@ func NewIssuePort(access directory.SelfAccess, materials func(int64) data.Secret
 
 // LockIssue 只接受直接发起，先按已核登记生成命令再返回范围。
 func (p *IssuePortAdapter) LockIssue(ctx context.Context, tx *ent.Tx, q ManualEntry) (IssueScope, error) {
+	// 端口只承接直接发起，登记和账号必须完整。
 	if p == nil || p.Access.Store == nil || tx == nil || q.Draft != (EntryDraftRef{}) || q.Login == "" || q.Name == "" {
 		return IssueScope{}, roles.ErrInvalid
 	}
 	in := &api.PersonnelIssueRequest{Registration: q.Registration, Login: q.Login, Name: q.Name, Mode: q.Mode,
 		ProxyKind: q.Proxy.Kind, ProxyDetail: q.Proxy.Detail, RequestId: q.RequestID, Confirmed: q.Confirmed, Terms: manualTerms(q.Terms)}
+	// 目录在调用方事务内重新规划本单范围。
 	plan, err := p.Access.LockDirect(ctx, tx, in, time.Now().UTC())
 	if err != nil {
 		return IssueScope{}, err
 	}
+	// 命令与本单登记同号，重放只回读原结果。
 	id, err := p.command(ctx, tx, q, plan)
 	if err != nil {
 		return IssueScope{}, err
@@ -61,6 +64,7 @@ func (p *IssuePortAdapter) SealIssue(ctx context.Context, tx *ent.Tx, id int64, 
 
 // command 同一请求号只复用原命令，重放由仓储回读原单。
 func (p *IssuePortAdapter) command(ctx context.Context, tx *ent.Tx, q ManualEntry, plan *directory.EntryIssuePlan) (int64, error) {
+	// 同一请求号只复用原命令，重复提交不另开户。
 	a := p.Access.User
 	row, err := tx.HcmCommand.Query().Where(command.TenantID(int64(a.TenantID)), command.BookID(a.BookID),
 		command.ActionCode("PER_ENTRY_ISSUE"), command.ObjectKey("entry:"+q.Registration), command.RequestKey(q.RequestID)).Only(ctx)
@@ -70,10 +74,12 @@ func (p *IssuePortAdapter) command(ctx context.Context, tx *ent.Tx, q ManualEntr
 	if !ent.IsNotFound(err) {
 		return 0, err
 	}
+	// 新命令的操作人取当前有效实名绑定。
 	b, err := tx.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(a.UserID)), hcmpersonbinding.EndedAtIsNil()).Only(ctx)
 	if err != nil {
 		return 0, roles.ErrConflict
 	}
+	// 登记入口后由仓储回填原单结果。
 	out, err := tx.HcmCommand.Create().SetTenantID(int64(a.TenantID)).SetBookID(a.BookID).SetActorKey(b.PersonKey).
 		SetActionCode("PER_ENTRY_ISSUE").SetObjectKey("entry:" + q.Registration).SetRequestKey(q.RequestID).
 		SetRequestDigest(plan.Digest).SetTraceID(rand.Text()).SetOutcome("ACCEPTED").SetResultRef("pending").Save(ctx)

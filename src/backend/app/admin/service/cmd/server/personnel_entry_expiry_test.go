@@ -18,10 +18,17 @@ func TestPersonnelEntryExpiryGate(t *testing.T) {
 	}
 	// 记录任何写库尝试并拒绝，资格不足时一次都不应出现。
 	writes := entryExpiryRejectWrites(db.Client)
+	requireExpiryRefused(t, db.Client, writes)
+	requireExpiryStarted(t, db.Client, writes)
+}
+
+// requireExpiryRefused 三个资格开关任一缺失时均不得启动或写库。
+func requireExpiryRefused(t *testing.T, db *ent.Client, writes *atomic.Int32) {
+	t.Helper()
 	for _, miss := range [][2]string{{"PLAT_BOOKS", "0"}, {"PLAT_WORKSPACE", "0"}, {"PLAT_DIRECTORY_ONLY", "1"}} {
 		entryExpiryEnableWrites(t)
 		t.Setenv(miss[0], miss[1])
-		stop, running := startPersonnelEntryExpiry(db.Client)
+		stop, running := startPersonnelEntryExpiry(db)
 		if running {
 			t.Fatal("资格不满足仍启动了专号到期停用", miss)
 		}
@@ -30,10 +37,14 @@ func TestPersonnelEntryExpiryGate(t *testing.T) {
 			t.Fatal("资格不满足仍尝试写库", miss)
 		}
 	}
-	// 旧入口停用开关不参与这道门，空库启动也不产生写入。
+}
+
+// requireExpiryStarted 资格齐备时启动，且旧入口停用开关不参与这道门。
+func requireExpiryStarted(t *testing.T, db *ent.Client, writes *atomic.Int32) {
+	t.Helper()
 	entryExpiryEnableWrites(t)
 	t.Setenv("PLAT_PER_LEGACY_DISABLED", "1")
-	stop, running := startPersonnelEntryExpiry(db.Client)
+	stop, running := startPersonnelEntryExpiry(db)
 	if !running {
 		t.Fatal("具备资格时未启动专号到期停用")
 	}

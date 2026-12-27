@@ -219,10 +219,12 @@ func consumePrior(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeReq
 
 // consumeNew 锁内核实本人后设密，命令与结果同一事务提交。
 func (s *Platform) consumeNew(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest, found data.Activation) (*api.ActivationConsumeReply, error) {
+	// 票号只接受正十进制整数。
 	number, err := activationNumber(req.GetIssueNo())
 	if err != nil {
 		return nil, err
 	}
+	// 命令记录与票据同源，重放只回原结果。
 	q, err := consumeCommand(ctx, tx, req, found)
 	if err != nil {
 		return nil, err
@@ -231,6 +233,7 @@ func (s *Platform) consumeNew(ctx context.Context, tx *ent.Tx, req *api.Activati
 	if err != nil {
 		return nil, err
 	}
+	// 设密和命令完成使用同一事务。
 	in := consumeAttempt{tx: tx, req: req, found: found, number: number, cmd: cmd}
 	if err = s.consumeApply(ctx, in); err != nil {
 		return nil, err

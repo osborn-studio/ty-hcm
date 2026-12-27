@@ -178,8 +178,19 @@ func TestPER0034IssuePort(t *testing.T) {
 	port := service.NewIssuePort(x.maker, x.platform.Materials)
 	q := service.ManualEntry{RequestID: rand.Text(), Registration: key, Login: x.person.Login, Name: x.person.Name,
 		Confirmed: true, Mode: "SELF", Terms: x.terms0037()}
+	id := issueThroughPort34(t, x, port, q)
+	require.NotZero(t, id)
+	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id)).OnlyX(x.ctx)
+	require.Equal(t, "FILL", d.Stage)
+	require.Equal(t, id, *x.db.Client.HcmPerRegistration.Query().Where(hcmperregistration.RegKey(key)).OnlyX(x.ctx).CaseID)
+}
+
+// issueThroughPort34 在调用方持锁事务内走一次直接发单端口。
+func issueThroughPort34(t *testing.T, x *formal0037, port *service.IssuePortAdapter, q service.ManualEntry) int64 {
+	t.Helper()
 	var id int64
 	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
+		// 按实际经办账号与企业取锁后再进入发单端口。
 		a := x.maker.User
 		actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
 		if _, err := roles.LockPersonnel(x.ctx, tx, actor, roles.AccountOperation{Write: true, Username: q.Login}); err != nil {
@@ -190,8 +201,5 @@ func TestPER0034IssuePort(t *testing.T) {
 		return err
 	})
 	require.NoError(t, result.Err)
-	require.NotZero(t, id)
-	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id), hcmperdocket.RevisionID(x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id)).OnlyX(x.ctx).RevisionID)).OnlyX(x.ctx)
-	require.Equal(t, "FILL", d.Stage)
-	require.Equal(t, id, *x.db.Client.HcmPerRegistration.Query().Where(hcmperregistration.RegKey(key)).OnlyX(x.ctx).CaseID)
+	return id
 }

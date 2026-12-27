@@ -48,9 +48,11 @@ func (v activationVerifier) issue(ctx context.Context, tx *ent.Tx, claim Activat
 
 // consume 只用未消费票据定位本人，并核同企业、当前代次和当面发行记录。
 func (v activationVerifier) consume(ctx context.Context, tx *ent.Tx, claim ActivationClaim) (data.Activation, error) {
+	// 消费只允许本人持完整票号和单次凭据。
 	if claim.Operator != v.Actor.UserID || claim.Ticket.Number <= 0 || claim.Ticket.Token == "" {
 		return data.Activation{}, roles.ErrForbidden
 	}
+	// 票据定位后复核同企业、同账号。
 	found, err := data.LocateActivation(ctx, tx.Client(), claim.Ticket.Number, claim.Ticket.Token)
 	if err != nil {
 		return data.Activation{}, err
@@ -58,9 +60,11 @@ func (v activationVerifier) consume(ctx context.Context, tx *ent.Tx, claim Activ
 	if found.Tenant != v.Actor.TenantID || found.User != v.Target {
 		return data.Activation{}, roles.ErrForbidden
 	}
+	// 必须存在由另一管理员当面发行的同代次记录。
 	if err = v.issued(ctx, tx, found, claim.Ticket.Number); err != nil {
 		return data.Activation{}, err
 	}
+	// 到期时刻以锁内数据库时间为基准。
 	at, err := roles.CurrentTime(ctx, tx, found.Tenant)
 	if err != nil {
 		return data.Activation{}, err

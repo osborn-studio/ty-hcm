@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"github.com/go-kratos/kratos/v2"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/localdb"
 )
 
@@ -45,40 +46,74 @@ func run(ctx context.Context, args []string) error {
 
 // serve 仅普通启动需要配置传输密钥。
 func serve(db *localdb.Database) error {
+	key, err := serveKey()
+	if err != nil {
+		return err
+	}
+	stop := startServeJobs(db.Client)
+	// 与启动相反的顺序停止后台任务，避免退出时仍在办理。
+	defer stop()
+	mode, err := serveMode()
+	if err != nil {
+		return err
+	}
+	if err := seedServePermissions(db.Client, mode); err != nil {
+		return err
+	}
+	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(wireServer(db.Client, key, mode))).Run()
+}
+
+// serveKey 仅接受平台口令传输的有效密钥长度。
+func serveKey() (string, error) {
 	key := os.Getenv("VITE_AES_KEY")
 	// 未配置有效密钥时拒绝启动。
 	if n := len(key); n != 16 && n != 24 && n != 32 {
-		return errors.New("缺少平台口令传输配置")
+		return "", errors.New("缺少平台口令传输配置")
 	}
-	stopCleanup := startPersonnelCleanup(db.Client)
-	stopEntryExpiry, _ := startPersonnelEntryExpiry(db.Client)
-	// 与启动相反的顺序停止，先结束专号到期再结束导出清理。
-	defer func() {
+	return key, nil
+}
+
+// startServeJobs 先启动导出清理和专号到期停用，返回逆序停止函数。
+func startServeJobs(client *ent.Client) func() {
+	stopCleanup := startPersonnelCleanup(client)
+	stopEntryExpiry, _ := startPersonnelEntryExpiry(client)
+	// 先结束专号到期，再结束导出清理。
+	return func() {
 		stopEntryExpiry()
 		stopCleanup()
-	}()
-	// 独立目录的权限点只在专用环境补齐，绝不清理企业现有记录。
+	}
+}
+
+// serveMode 读取互斥的运行模式开关，组合冲突时拒绝启动。
+func serveMode() (directory.Mode, error) {
+	// 默认按原平台兼容模式启动。
 	mode := directory.LegacyMode
+	// 纯目录模式只能与未启用整合/账套同时出现。
 	if os.Getenv("PLAT_DIRECTORY_ONLY") == "1" {
 		mode = directory.DirectoryMode
 	}
+	// 整合模式不能叠加纯目录模式。
 	if os.Getenv("PLAT_WORKSPACE") == "1" {
 		if mode != directory.LegacyMode {
-			return errors.New("通用目录与整合模式不能同时启用")
+			return directory.LegacyMode, errors.New("通用目录与整合模式不能同时启用")
 		}
 		mode = directory.WorkspaceMode
 	}
+	// 账套隔离只允许在整合模式中启用。
 	if os.Getenv("PLAT_BOOKS") == "1" {
 		if mode != directory.WorkspaceMode {
-			return errors.New("账套隔离只允许在整合模式中使用")
+			return directory.LegacyMode, errors.New("账套隔离只允许在整合模式中使用")
 		}
 		mode = directory.BooksMode
 	}
-	if mode != directory.LegacyMode {
-		ctx := viewer.NewSystemViewerContext(context.Background())
-		if err := directory.SeedPermissions(ctx, db.Client); err != nil {
-			return err
-		}
+	return mode, nil
+}
+
+// seedServePermissions 只给目录和整合模式补齐独立权限点，不清理旧记录。
+func seedServePermissions(client *ent.Client, mode directory.Mode) error {
+	if mode == directory.LegacyMode {
+		return nil
 	}
-	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(wireServer(db.Client, key, mode))).Run()
+	ctx := viewer.NewSystemViewerContext(context.Background())
+	return directory.SeedPermissions(ctx, client)
 }

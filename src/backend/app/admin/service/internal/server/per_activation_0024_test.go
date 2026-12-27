@@ -84,14 +84,45 @@ func TestPER0024ActivationHTTP(t *testing.T) {
 	x := startFormal0037(t)
 	f := x.fixture
 	joiner := pendingActivation24(t, x, "joiner24").user
-	// 无用户管理权限的普通账号不能发行。
-	_, secret := rand.Text()[:16], rand.Text()
+	other := activationOther24(t, f)
+	assertActivationDenied24(t, f, other, joiner)
+	firstNo, firstToken := issue24(t, f, joiner, "issue-1")
+	assertActivationTicket24(t, f, joiner, ticket24{firstNo, firstToken})
+	secondNo, secondToken := issue24(t, f, joiner, "issue-2")
+	pair := activationPair24{joiner: joiner, first: ticket24{firstNo, firstToken}, second: ticket24{secondNo, secondToken}}
+	assertActivationRetry24(t, f, pair)
+	assertActivationResult24(t, f, joiner, pair.second)
+}
+
+// ticket24 一次发行的票号和单次凭据。
+type ticket24 struct {
+	number string // 发行序号
+	token  string // 单次凭据
+}
+
+// activationPair24 首次发行与重发的两张票。
+type activationPair24 struct {
+	joiner uint32   // 待激活账号
+	first  ticket24 // 首次发行
+	second ticket24 // 重发
+}
+
+// activationOther24 建立无用户管理权限的普通账号并返回其登录会话。
+func activationOther24(t *testing.T, f *fixture) *fixture {
+	t.Helper()
+	secret := rand.Text()
 	nonAdmin24(t, f, "hr24", secret)
 	other := *f
 	raw, err := crypto.AesEncrypt([]byte(secret), []byte(f.key), []byte(f.key))
 	ensure(t, err)
 	other.token = other.call(t, "login", object{"username": "hr24", "password": base64.StdEncoding.EncodeToString(raw), "grant_type": "password"}, 200)["access_token"].(string)
-	code, body := activationRaw24(&other, activationIssuePath, object{"userId": joiner, "requestId": rand.Text()})
+	return &other
+}
+
+// assertActivationDenied24 普通成员、自办和结果回查越权均须拒绝。
+func assertActivationDenied24(t *testing.T, f, other *fixture, joiner uint32) {
+	t.Helper()
+	code, body := activationRaw24(other, activationIssuePath, object{"userId": joiner, "requestId": rand.Text()})
 	if code != 403 {
 		t.Fatalf("普通成员发行返回 %d %v", code, body)
 	}
@@ -100,39 +131,49 @@ func TestPER0024ActivationHTTP(t *testing.T) {
 	// 经办人不得给自己发行，结果回查同样要求用户管理查看权。
 	f.call(t, activationIssuePath, object{"userId": me["id"], "requestId": rand.Text()}, 403)
 	other.call(t, activationResultPath, object{"userId": joiner}, 403)
-	// 首次发行返回一次凭据，摘要不落原文。
-	firstNo, firstToken := issue24(t, f, joiner, "issue-1")
-	if firstNo != "1" || firstToken == "" {
+}
+
+// assertActivationTicket24 首次发行只返回一次凭据，重放不返密且摘要不落原文。
+func assertActivationTicket24(t *testing.T, f *fixture, joiner uint32, first ticket24) {
+	t.Helper()
+	if first.number != "1" || first.token == "" {
 		t.Fatal("首次发行未返回单次凭据")
 	}
 	cred := f.db.Client.UserCredential.Query().Where(usercredential.ActivateTokenHashNotNil()).OnlyX(viewer.NewSystemViewerContext(t.Context()))
-	if cred.ActivateTokenHash != nil && *cred.ActivateTokenHash == firstToken {
+	if cred.ActivateTokenHash != nil && *cred.ActivateTokenHash == first.token {
 		t.Fatal("凭据原文进入数据库")
 	}
 	// 同一请求重放不再返密。
 	replay := f.call(t, activationIssuePath, object{"userId": joiner, "requestId": "issue-1"}, 200)
-	if replay["token"] != "" || replay["issueNo"] != firstNo {
+	if replay["token"] != "" || replay["issueNo"] != first.number {
 		t.Fatal("重放返回了旧凭据")
 	}
-	// 重发撤销旧票，旧票不能设密。
-	secondNo, secondToken := issue24(t, f, joiner, "issue-2")
-	if secondNo == firstNo || secondToken == firstToken {
+}
+
+// assertActivationRetry24 重发换票后旧票失效，新票设密与重放只回原结果。
+func assertActivationRetry24(t *testing.T, f *fixture, p activationPair24) {
+	t.Helper()
+	if p.second.number == p.first.number || p.second.token == p.first.token {
 		t.Fatal("重发未换票")
 	}
-	f.call(t, activationConsumePath, object{"issueNo": firstNo, "token": firstToken, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-old"}, 403)
+	f.call(t, activationConsumePath, object{"issueNo": p.first.number, "token": p.first.token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-old"}, 403)
 	// 新票由本人设密，重放只返回结果。
-	f.call(t, activationConsumePath, object{"issueNo": secondNo, "token": secondToken, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-1"}, 200)
-	again := f.call(t, activationConsumePath, object{"issueNo": secondNo, "token": secondToken, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-1"}, 200)
+	f.call(t, activationConsumePath, object{"issueNo": p.second.number, "token": p.second.token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-1"}, 200)
+	again := f.call(t, activationConsumePath, object{"issueNo": p.second.number, "token": p.second.token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-1"}, 200)
 	if again["used"] != true {
 		t.Fatal("重放未返回原结果")
 	}
-	f.call(t, activationConsumePath, object{"issueNo": secondNo, "token": secondToken, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-2"}, 403)
-	// 结果回查只返回状态和时刻。
+	f.call(t, activationConsumePath, object{"issueNo": p.second.number, "token": p.second.token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-2"}, 403)
+}
+
+// assertActivationResult24 结果回查只返回状态、发行序号和时刻，不泄漏凭据。
+func assertActivationResult24(t *testing.T, f *fixture, joiner uint32, second ticket24) {
+	t.Helper()
 	result := f.call(t, activationResultPath, object{"userId": joiner}, 200)
-	if result["status"] != "NORMAL" || result["issueNo"] != secondNo || result["usedAt"] == "" {
+	if result["status"] != "NORMAL" || result["issueNo"] != second.number || result["usedAt"] == "" {
 		t.Fatalf("结果回查错误 %v", result)
 	}
-	if strings.Contains(result["usedAt"].(string), secondToken) {
+	if strings.Contains(result["usedAt"].(string), second.token) {
 		t.Fatal("结果含凭据")
 	}
 }
@@ -143,33 +184,50 @@ func TestPER0024ActivationConcurrent(t *testing.T) {
 	f := x.fixture
 	joiner := pendingActivation24(t, x, "race24").user
 	no, token := issue24(t, f, joiner, "race-issue")
-	body := func(request string) object {
-		return object{"issueNo": no, "token": token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": request}
+	codes := raceConsume24(t, f, no, token)
+	assertOneConsume24(t, codes)
+	// 并发消费只生成一条设密事件。
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if n := f.db.Client.HcmPerActivation.Query().Where(hcmperactivation.Kind("USED")).CountX(ctx); n != 1 {
+		t.Fatalf("设密事件 %d 条", n)
 	}
-	run := func(request string) int {
-		code, _ := activationRaw24(f, activationConsumePath, body(request))
-		return code
-	}
+}
+
+// raceConsume24 两个不同请求号同时消费同一张票并返回各自状态码。
+func raceConsume24(t *testing.T, f *fixture, no, token string) []int {
+	t.Helper()
 	var wait sync.WaitGroup
 	codes := make(chan int, 2)
 	for _, request := range []string{"race-use-1", "race-use-2"} {
 		wait.Add(1)
-		go func(request string) { defer wait.Done(); codes <- run(request) }(request)
+		go func(request string) {
+			// 每个请求使用独立口令密文与请求号。
+			defer wait.Done()
+			body := object{"issueNo": no, "token": token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": request}
+			code, _ := activationRaw24(f, activationConsumePath, body)
+			codes <- code
+		}(request)
 	}
 	wait.Wait()
 	close(codes)
-	ok := 0
+	out := make([]int, 0, 2)
 	for code := range codes {
+		out = append(out, code)
+	}
+	return out
+}
+
+// assertOneConsume24 同一张票只能成功消费一次。
+func assertOneConsume24(t *testing.T, codes []int) {
+	t.Helper()
+	ok := 0
+	for _, code := range codes {
 		if code == 200 {
 			ok++
 		}
 	}
 	if ok != 1 {
 		t.Fatalf("同一张票成功 %d 次", ok)
-	}
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	if n := f.db.Client.HcmPerActivation.Query().Where(hcmperactivation.Kind("USED")).CountX(ctx); n != 1 {
-		t.Fatalf("设密事件 %d 条", n)
 	}
 }
 
