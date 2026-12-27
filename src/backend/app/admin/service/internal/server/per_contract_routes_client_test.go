@@ -1,4 +1,4 @@
-// 前端客户端核对：解析真实生成的 admin/service/v1/index.ts，只取 EnterprisePersonnel 的接口段与工厂段。
+// 前端客户端核对：逐服务解析真实生成的 admin/service/v1/index.ts 的接口段与工厂段。
 package server_test
 
 import (
@@ -17,26 +17,33 @@ const perClientPrefix = "hcmservicev1_"
 
 // perClient 保存扫描生成客户端时的状态。
 type perClient struct {
-	t     *testing.T             // 用于报告结构问题
-	part  string                 // 当前段落：interface、factory 或空
-	iface map[string]perRouteRow // 接口段按 RPC 名记录的输入与返回类型
-	facts map[string]perRouteRow // 工厂段按 RPC 名记录的路径、协议方法与返回类型
-	svc   string                 // 工厂段当前方法块元信息里的服务名
-	open  perRouteRow            // 接口段中已读到方法名、尚待补全类型的方法
-	cur   perRouteRow            // 工厂段当前方法块
+	service string                 // 当前目标服务名
+	t       *testing.T             // 用于报告结构问题
+	part    string                 // 当前段落：interface、factory 或空
+	iface   map[string]perRouteRow // 接口段按 RPC 名记录的输入与返回类型
+	facts   map[string]perRouteRow // 工厂段按 RPC 名记录的路径、协议方法与返回类型
+	svc     string                 // 工厂段当前方法块元信息里的服务名
+	open    perRouteRow            // 接口段中已读到方法名、尚待补全类型的方法
+	cur     perRouteRow            // 工厂段当前方法块
 }
 
 // perRoutesClient 解析真实生成的管理端客户端，返回 EnterprisePersonnel 每个方法对应的契约行。
 func perRoutesClient(t *testing.T, root string) []perRouteRow {
 	t.Helper()
-	x := perClient{t: t, iface: map[string]perRouteRow{}, facts: map[string]perRouteRow{}}
+	return perServiceClient(t, root, perClientService)
+}
+
+// perServiceClient 接口段、工厂段和元信息必须同时是指定服务。
+func perServiceClient(t *testing.T, root, name string) []perRouteRow {
+	t.Helper()
+	x := perClient{t: t, service: name, iface: map[string]perRouteRow{}, facts: map[string]perRouteRow{}}
 	// 逐行扫描，进入目标接口段或工厂段后才识别方法。
 	for _, line := range perRoutesLines(t, filepath.Join(root, perRoutesClientFile)) {
 		x.step(strings.TrimSpace(line))
 	}
 	// 两段都没有读到，说明生成客户端尚未包含人员服务。
 	if len(x.iface) == 0 && len(x.facts) == 0 {
-		t.Fatalf("生成的客户端 %s 中没有 %s", perRoutesClientFile, perClientService)
+		t.Fatalf("生成的客户端 %s 中没有 %s", perRoutesClientFile, name)
 	}
 	return x.rows()
 }
@@ -45,9 +52,9 @@ func perRoutesClient(t *testing.T, root string) []perRouteRow {
 func (x *perClient) step(text string) {
 	switch {
 	// 只进入目标服务的接口段与工厂段，其他服务的同名方法不受影响。
-	case text == "export interface "+perClientService+" {":
+	case text == "export interface "+x.service+" {":
 		x.part = "interface"
-	case strings.HasPrefix(text, "export function create"+perClientService+"Client("):
+	case strings.HasPrefix(text, "export function create"+x.service+"Client("):
 		x.part = "factory"
 	// 顶格右花括号结束当前段。
 	case text == "}" && x.part != "":
@@ -102,7 +109,7 @@ func (x *perClient) factory(text string) {
 // closed 在工厂段一个方法块结束时记录它，并核对元信息里的服务名仍是人员服务。
 func (x *perClient) closed() {
 	// 元信息里的服务名必须是人员服务。
-	if x.svc != perClientService {
+	if x.svc != x.service {
 		x.t.Errorf("前端客户端 %s 的元信息指向服务 %q", x.cur.rpc, x.svc)
 	}
 	x.facts[x.cur.rpc] = x.cur
