@@ -19,12 +19,13 @@ type SeatProof struct {
 	Version string `json:"sourceVersion"` // 原始版本
 	Segment string `json:"segmentNo"`     // 预留段号
 	// 预留单位、份额和预占政策。
-	Arrival string `json:"arrivalDate"` // 到岗日
-	Quota   string `json:"quota"`       // 额度
-	Unit    string `json:"unit"`        // 已批准的唯一单位
-	Share   string `json:"share"`       // 份额
-	Amount  string `json:"amount"`      // 预占数值
-	Reserve *bool  `json:"reserve"`     // 是否在送审时预占
+	Arrival     string `json:"arrivalDate"`           // 到岗日
+	Quota       string `json:"quota"`                 // 额度
+	Unit        string `json:"unit"`                  // 已批准的唯一单位
+	Share       string `json:"share"`                 // 份额
+	Amount      string `json:"amount"`                // 预占数值
+	Reserve     *bool  `json:"reserve"`               // 是否在送审时预占
+	ExemptOffer int64  `json:"exemptOffer,omitempty"` // 只由本次核准的发单赋值
 }
 
 // ApprovedSeat 按业务日验证批准件，禁止未核准或缺失预占政策时默认扣减。
@@ -39,7 +40,7 @@ func (q Lookup) approvedSeat(ctx context.Context, db *ent.Client, key string, ex
 	if err != nil {
 		return s, err
 	}
-	if decode(row.Spec, &s) != nil || s.Reserve == nil || s.Book != fmt.Sprint(q.Book) || s.Store != q.Store || s.Source != q.Key || s.Version != fmt.Sprint(q.Version) {
+	if decode(row.Spec, &s) != nil || s.Reserve == nil || s.ExemptOffer != 0 || s.Book != fmt.Sprint(q.Book) || s.Store != q.Store || s.Source != q.Key || s.Version != fmt.Sprint(q.Version) {
 		return SeatProof{}, roles.ErrConflict
 	}
 	// 同一个占用凭据不可借给另一到岗日。
@@ -68,4 +69,15 @@ func (s SeatProof) OriginalUnit() string {
 		return s.Unit
 	}
 	return ""
+}
+
+// EntrySeat 新登记必须送审即占，劳务免占则核对无占用单位的原批准件。
+func (q Lookup) EntrySeat(ctx context.Context, db *ent.Client, key string, offer int64) (SeatProof, error) {
+	s, err := q.approvedSeat(ctx, db, key, offer > 0)
+	if err != nil {
+		return SeatProof{}, err
+	}
+	s.ExemptOffer = offer
+	*s.Reserve = offer == 0
+	return s, nil
 }

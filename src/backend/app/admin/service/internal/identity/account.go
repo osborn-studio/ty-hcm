@@ -28,6 +28,7 @@ var (
 
 // Actor 保存当前请求获准使用的账号上下文。业务授权仍须逐笔核验。
 type Actor struct {
+	entryOnly          bool         // 仅供签发时记录用途，不向普通调用者授予此身份。
 	SelectionEnabled   bool         // 整合装配开启本人选账。
 	Books              []BookOption // 管理资格或实际可办业务形成的候选。
 	MustReselect       bool         // 已选资格失效后禁止自动切换。

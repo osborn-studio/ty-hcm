@@ -78,14 +78,16 @@
 
 ### 已登记入职的预留与到岗（756044 第 5 批定向联调）
 
-合成登记通过 `POST /admin/v1/enterprise-personnel/approvals/preview` 预览、`POST /admin/v1/enterprise-personnel/approvals/change` 确认。两者均使用 `PersonnelApprovalAction` 和 `PersonnelApprovalReceipt`。本节只记录在已登记原单上的实测行为。真实写入关闭，核看凭据来自公共原件接口的测试夹具。
+合成登记通过 `POST /admin/v1/enterprise-personnel/approvals/preview` 预览、`POST /admin/v1/enterprise-personnel/approvals/change` 确认。两者均使用 `PersonnelApprovalAction` 和 `PersonnelApprovalReceipt`。本节只记录在已登记原单上的实测行为。真实写入关闭。联调用合成照片、密钥和用途时钟。已发单后的本人填写使用真实分块和归单，待核验前的本人签署切步暂由夹具完成。核验、送审、逐件展示与批准沿用现有服务，不另开放开户或填写路由。
 
 | 动作 | 实测结果和处理 |
 | --- | --- |
-| `SUBMIT` | 同修订两份预览并发确认，分别收到 HTTP 200 和 409。按原受理号回查，只有一份号额和一组按期预留的编制。免预占时仍查号额。 |
-| `APPROVE` | 本版未核看原件时预览返回 400，审批人失去核看权限时返回 403。退回重送后须按新修订重新核看。 |
+| `SUBMIT` | 受控资料先核证件齐套、卡照仍可用及七项人工核实。缺一项、改期后有效期核验过版或卡照已撤用，预览返回 409。同修订两份预览并发确认，分别收到 HTTP 200 和 409。按原受理号回查，只有一份号额和一组按期预留的编制。免预占时仍查号额。 |
+| `APPROVE` | 审批人只能看本版证件原件，下载后未登记展示时预览返回 400，审批人失去核看权限时返回 403。退回重送后须按新修订重新核看。 |
 | `RETURN`、`WITHDRAW` | 退本次号额和预留，保留入职在办。改用回执的新修订、版本及代次重新预览。 |
 | `DISPATCH` | 缺执行权时预览返回 403，已有执行权但尚未亲验时返回 409。批准后新增同名仍须核清。实际生效才登记正式工号并转实全部预留。相同请求重放不重复发号。 |
+
+已登记入职送审、批准缺本企业原件密钥或用途判定时返回 HTTP 503（`PER_UNAVAILABLE`）。不生成新的待办、号额或预留。已核验的经办记录不能代替独立审批人的展示凭据。
 
 ### 各类异动
 
@@ -221,3 +223,18 @@
 ### 后续接口与页面
 
 目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期由 0041 接入。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。
+
+### 第 4 批本人入口定向联验（0024，未正式验收）
+
+[本人查询绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_entry.proto)独立声明 PersonnelEntry。使用平台登录签发的访问令牌，专号不选账，在职账号保留原访问方式。两条 POST 均只接受 JSON 正文。服务端按当前企业、主成员、账号代次、本人绑定及单据归属重新过滤。
+
+| 路径 | 请求示例 | 隔离库实测 |
+| --- | --- | --- |
+| `/admin/v1/enterprise-personnel-entry/list` | `{"page":1,"pageSize":20}` | 先过滤再分页，按本人入口编号升序，返回 `items` 和十进制字符串 `total`。页码从 1 开始，每页 1～100。多传 userId 或超限返回 400。 |
+| `/admin/v1/enterprise-personnel-entry/status` | `{"caseId":"1"}` | 单号须为正十进制字符串。返回字段仅有 `caseId` 和 `accessState`，与列表单项相同。实测 WRITABLE 和 CANCELLED。换单无权与不存在统一 404，单号传数值返回 400。 |
+
+缺登录令牌或绑定失效返回 401。专号调用普通人事能力入口返回 401。状态只说明本单的访问方式，不能据此推断审批结果、入职是否生效或恢复任职。真实资料、原件、填写和当面交付尚未完成端到端验收。
+
+### 入职与调动共用的算薪责任资料
+
+依据 PRD 4.8、6.7 和设计 Q3、15.6。系统配置人员通过现有政策命令准备 APPROVAL，另一人核对。DUTY 用 `duty-<责任资料编号>`，正文共用 `schemaVersion=1`、`subtype=DUTY`、`companyKey`、单账套 `bookScope`、单门店 `orgScope`、`zone`、`business=PER` 和 `basis`。另登记 `group`、`payor`、`currency`、`operator`、`legal`、`declarant`、`calendar`、`worksite`、`status`、`center` 和十进制字符串 `ratio`。现有任职原件使用单成本中心，比例须精确为 1。PAYROLL 的 `responsibilityVersion` 对应同公司、账套、门店和工资组下的 DUTY 修订号，发薪方、币种须一致。按生效业务日及半开期间核对，换版使用原业务键。资料不齐允许保留草稿，提交前由系统配置人员补齐并交另一人核对。HR 不填这些配置字段。

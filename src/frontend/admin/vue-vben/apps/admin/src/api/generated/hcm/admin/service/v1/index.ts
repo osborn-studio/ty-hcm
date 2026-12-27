@@ -3574,6 +3574,61 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
+export interface PersonnelEntry {
+  ListMyEntries(
+    request: hcmservicev1_MyEntriesQuery,
+  ): Promise<hcmservicev1_MyEntriesReply>;
+  ReadMyEntryStatus(
+    request: hcmservicev1_MyEntryQuery,
+  ): Promise<hcmservicev1_MyEntryStatus>;
+}
+
+export function createPersonnelEntryClient(
+  transport: ClientTransport,
+): PersonnelEntry {
+  return {
+    ListMyEntries(request) {
+      const path = `/admin/v1/enterprise-personnel-entry/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelEntry',
+        method: 'ListMyEntries',
+      }) as Promise<hcmservicev1_MyEntriesReply>;
+    },
+    ReadMyEntryStatus(request) {
+      const path = `/admin/v1/enterprise-personnel-entry/status`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelEntry',
+        method: 'ReadMyEntryStatus',
+      }) as Promise<hcmservicev1_MyEntryStatus>;
+    },
+  };
+}
+// 先筛本人可见范围，再按稳定顺序分页。
+export type hcmservicev1_MyEntriesQuery = {
+  page: number | undefined;
+  pageSize: number | undefined;
+};
+
+// 总数为本次本人会话获准的原单数。
+export type hcmservicev1_MyEntriesReply = {
+  items: hcmservicev1_MyEntryStatus[] | undefined;
+  total: string | undefined;
+};
+
+// 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+export type hcmservicev1_MyEntryStatus = {
+  accessState: string | undefined;
+  caseId: string | undefined;
+};
+
+// 原单编号在 JSON 中保持十进制字符串。
+export type hcmservicev1_MyEntryQuery = {
+  caseId: string | undefined;
+};
+
 // 员工资料权限管理，复用当前企业和账套。
 export interface PersonnelStewards {
   ReadStewards(
@@ -3902,6 +3957,7 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
@@ -3943,6 +3999,10 @@ export class ApiClient {
 
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
+  }
+
+  get personnelEntry(): PersonnelEntry {
+    return this._personnelEntry ??= createPersonnelEntryClient(this._transport);
   }
 
   get personnelFields(): PersonnelFields {

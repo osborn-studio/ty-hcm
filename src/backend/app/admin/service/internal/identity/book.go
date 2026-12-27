@@ -72,7 +72,7 @@ func (m *Manager) SelectBook(ctx context.Context, token string, bookID int64) (T
 	}
 	key := sha256.Sum256([]byte(token))
 	s := m.lookup(key)
-	if s == nil || s.access != key || !m.now().Before(s.expires) {
+	if s == nil || s.entryOnly || s.access != key || !m.now().Before(s.expires) {
 		return Tokens{}, ErrUnauthenticated
 	}
 	// 不依赖浏览器传回的角色或权限，目标仅用来匹配当前候选。

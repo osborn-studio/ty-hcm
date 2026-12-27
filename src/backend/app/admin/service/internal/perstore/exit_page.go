@@ -32,17 +32,29 @@ type LockedExit struct {
 	person    string                 // 原单的人员根
 }
 
-// Load 调用前先按原单核实企业和完整关联账号。已关闭的旧版不能凭相同日期复用。
-func (q ExitPage) Load(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*LockedExit, error) {
-	if tx == nil || d == nil || d.Kind != "EXIT" || d.EmploymentID == nil || d.PersonID == nil || q.ID <= 0 || q.Epoch < 1 || q.Version < 1 {
-		return nil, roles.ErrConflict
-	}
-	if q.State != "PENDING" && q.State != "CONFIRMED" {
+// exitEmployment 以锁内原单限定本人和雇主，不能用同人的另一份工作补齐空引用。
+func exitEmployment(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*ent.HcmPerEmployment, error) {
+	if tx == nil || d == nil || d.Kind != "EXIT" || d.EmploymentID == nil || d.PersonID == nil {
 		return nil, roles.ErrConflict
 	}
 	job, err := tx.HcmPerEmployment.Query().Where(j.TenantID(d.TenantID), j.ID(*d.EmploymentID), j.PersonID(*d.PersonID), j.EmployerKey(d.CompanyKey)).ForUpdate().Only(ctx)
 	if err != nil {
 		return nil, exitReadError(err)
+	}
+	return job, nil
+}
+
+// Load 调用前先按原单核实企业和完整关联账号。已关闭的旧版不能凭相同日期复用。
+func (q ExitPage) Load(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*LockedExit, error) {
+	if q.ID <= 0 || q.Epoch < 1 || q.Version < 1 {
+		return nil, roles.ErrConflict
+	}
+	if q.State != "PENDING" && q.State != "CONFIRMED" {
+		return nil, roles.ErrConflict
+	}
+	job, err := exitEmployment(ctx, tx, d)
+	if err != nil {
+		return nil, err
 	}
 	// 在同一工作的当前代核对截止及停权，不借同人的另一份工作。
 	cut, err := tx.HcmPerExitCurrent.Query().Where(c.TenantID(d.TenantID), c.BookID(d.BookID), c.EmploymentID(job.ID), c.RevisionID(d.RevisionID),
