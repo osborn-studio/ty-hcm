@@ -173,7 +173,9 @@ func (x *transferChange) receive() error {
 		return err
 	}
 	x.next = n
-	if !n.activePosition() || n.coverage(fmt.Sprint(x.job.PersonID)) != nil {
+	// 接收方有独立的组织和核算校验，同岗也不能跳过。
+	err = x.keepOriginalUnits()
+	if err != nil || !n.activePosition() || n.coverage(fmt.Sprint(x.job.PersonID)) != nil {
 		return roles.ErrConflict
 	}
 	// 首次送审在本事务末尾预留，实际派发前重核原预留。
