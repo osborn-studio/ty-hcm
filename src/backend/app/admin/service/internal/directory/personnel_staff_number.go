@@ -12,8 +12,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
-// needsNumber 只有新工作需要核对本公司主号。
+// needsNumber 只有新工作需要核对本公司主号，改期沿用原预留。
 func (t *approvalTicket) needsNumber() bool {
+	if t.dateChild() {
+		return false
+	}
 	p := t.body.Term
 	return t.owners != nil && (t.row.FormKey == "entry" || p != nil && p.Target != nil && p.Target.Company != p.Company)
 }

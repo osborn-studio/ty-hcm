@@ -108,6 +108,10 @@ func (t *approvalTicket) advanceDocket() error {
 	if t.owners == nil {
 		return nil
 	}
+	// 改期子单只推进自身状态，不自动开下一稿。
+	if t.dateChild() {
+		return t.advanceDateDocket()
+	}
 	row := t.owners.docket
 	stage := t.nextDocketStage()
 	// 退回和撤回须先重开原在办，再以原持锁版本推进。

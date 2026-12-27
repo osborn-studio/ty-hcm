@@ -257,6 +257,10 @@ func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.Pe
 	if err := t.instructApproved(); err != nil {
 		return nil, err
 	}
+	// 已批改期在同一事务内落实新日或登记受阻。
+	if err := t.applyDateApproved(); err != nil {
+		return nil, err
+	}
 	return t.receipt(), nil
 }
 
@@ -297,7 +301,6 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 	}
 	return t.finishDocket(c)
 }
-
 
 // approvalCommandRow 改期子单沿用入口先登记的原单受理号，普通审批仍新记命令。
 func (t *approvalTicket) approvalCommandRow(req flow.Request) (*ent.HcmCommand, error) {

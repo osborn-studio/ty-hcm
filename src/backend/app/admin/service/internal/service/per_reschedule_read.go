@@ -4,6 +4,7 @@ package service
 import (
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
@@ -79,7 +80,17 @@ func rescheduleCase(w *directory.RescheduleWork) (ArrivalCase, ArrivalGrant) {
 	v := ArrivalCase{Key: key, Version: doc.Version, Zone: w.Zone, Now: w.Now, Subject: doc.SubjectKey,
 		Aliases: w.Aliases, Approved: true, Execution: r.Exec.State, Change: r.DateState(), Review: rescheduleVerification(w.State, w.Authority),
 		Fact: ArrivalFact{State: "ABSENT"}}
+	v.Review.Stage = rescheduleStage(doc.Stage)
 	return v, grant
+}
+
+// rescheduleStage 已结束或已落实的日期进度回到待到岗，在审和待落实保持原阶段。
+func rescheduleStage(stage string) string {
+	switch stage {
+	case data.DateApproved, "DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
+		return "ARRIVAL"
+	}
+	return stage
 }
 
 // rescheduleVacancy 只读闭包已经绑定当前锁内原单，不接受页面指定其他指令。

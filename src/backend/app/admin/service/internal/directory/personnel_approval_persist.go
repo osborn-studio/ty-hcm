@@ -64,8 +64,11 @@ func (t *approvalTicket) sourceAndSeat(move per.ApprovalMove, q *api.PersonnelAp
 	}
 	// 撤回和退回需一并归还来源，任何失败均回滚。
 	if move.ReleaseSeat {
-		if err := t.closeClaim("RELEASED"); err != nil {
-			return err
+		// 改期没有新来源，只退本修订新增日期的预留。
+		if !t.dateChild() {
+			if err := t.closeClaim("RELEASED"); err != nil {
+				return err
+			}
 		}
 		return t.releaseDocket(q.Action, orgDigest(q))
 	}
