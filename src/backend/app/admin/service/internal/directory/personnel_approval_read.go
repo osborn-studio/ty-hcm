@@ -23,6 +23,7 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
+	exitDate     string                  // 仅锁内离职及已确认回执使用的实际生效日。
 	exitReview   *exitReview             // 关联终审在本事务内重查的原离职。
 	*ticket                              // 平台原单、修订、任务、指令
 	body         approvalPayload         // 人事申请

@@ -159,5 +159,9 @@ func (v *exitReview) replayConfirmation(ref string) (*api.PersonnelApprovalRecei
 		return nil, err
 	}
 	v.cut = b.Prior
+	v.useExitDate(v.cut)
+	if !v.exitPermit("CONFIRM_EXIT") {
+		return nil, ErrForbidden
+	}
 	return v.exitReceipt(v.receipt()), nil
 }
