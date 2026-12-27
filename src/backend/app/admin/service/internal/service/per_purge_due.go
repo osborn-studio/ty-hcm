@@ -218,11 +218,28 @@ func (p purgeDue) openPage(ctx context.Context, tenant int64, rows []*ent.HcmPer
 // sealOne 先封闭再清除，任何一步失败都保持已封闭状态供下一轮重试。
 func (p purgeDue) sealOne(ctx context.Context, tenant, id int64) (int, error) {
 	key, err := p.seal(ctx, tenant, id)
-	if err != nil || key.Epoch == 0 {
+	if err != nil {
+		if p.sealedByOther(ctx, tenant, id) {
+			return 0, nil
+		}
 		return 0, err
+	}
+	if key.Epoch == 0 {
+		return 0, nil
 	}
 	// 删除不在请求路径上等待，同一轮由正式清除编排异步完成。
 	return 1, p.svc.Run(ctx, key)
+}
+
+// sealedByOther 并发调度已封闭或清除且无开放用途时按原回执回读，不重复告警。
+func (p purgeDue) sealedByOther(ctx context.Context, tenant, id int64) bool {
+	open, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(id), u.State("OPEN")).Exist(ctx)
+	if err != nil || open {
+		return false
+	}
+	ok, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.ID(id),
+		s.Or(s.EraseState("SEALED"), s.EraseState("DELETING"), s.EraseState("PURGED"))).Exist(ctx)
+	return err == nil && ok
 }
 
 // expired 事务内按现有计期实现取结论，只把明确到期的资料交给封闭，暂缓与未决不代签。

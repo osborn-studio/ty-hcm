@@ -21,11 +21,12 @@ type journal56 struct {
 	fail    bool                            // 模拟副本不可用或进度缺口。
 	events  map[per.PurgeKey]map[int64]bool // 已复制事件的对象版本。
 	appends int                             // 本次实际复制事件数。
+	stages  map[string]int                  // 按阶段统计已复制事件数。
 }
 
 // newJournal56 从指定水位开始，初始无事件。
 func newJournal56(latest int64) *journal56 {
-	return &journal56{latest: latest, events: map[per.PurgeKey]map[int64]bool{}}
+	return &journal56{latest: latest, events: map[per.PurgeKey]map[int64]bool{}, stages: map[string]int{}}
 }
 
 // Current 只有连续可用的副本才返回最新水位。
@@ -53,7 +54,15 @@ func (j *journal56) Append(_ context.Context, _ *ent.Tx, event data.PurgeEvent) 
 	byVersion[event.Version] = true
 	j.latest++
 	j.appends++
+	j.stages[event.Stage]++
 	return j.latest, nil
+}
+
+// stageCount 返回指定阶段已复制的批次数。
+func (j *journal56) stageCount(stage string) int {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.stages[stage]
 }
 
 // Confirm 只有该对象版本已在连续副本中才通过。

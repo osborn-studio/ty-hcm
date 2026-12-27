@@ -2,6 +2,7 @@
 package service
 
 import (
+	"errors"
 	"sync"
 	"testing"
 
@@ -11,15 +12,37 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
+// errSweepNoProgress57 表示本轮调度未产生任何进度，测试不能静默吞掉。
+var errSweepNoProgress57 = errors.New("暂存清理未产生进度")
+
 // TestPER0057ScheduledSweep 过期上传先封闭再清理，重复与并发只保留同一回执。
 func TestPER0057ScheduledSweep(t *testing.T) {
 	f := dueFacts56(t)
 	f.write56(t)
 	f.seedSweep56()
 	upload, key := f.stagedSweep56(t)
-	first, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
-	if err != nil || first == 0 {
-		t.Fatal("暂存清理未执行", first, err)
+	initial := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(upload.ID)).OnlyX(f.ctx).Version
+	// 首次清理前同时启动两个调度方，物理删除与回执版本只能发生一次。
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			done, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
+			if err == nil && done == 0 {
+				err = errSweepNoProgress57
+			}
+			results <- err
+		}()
+	}
+	close(start)
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal("首次并发暂存清理失败", err)
+		}
+	}
+	if got := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(upload.ID)).OnlyX(f.ctx).Version; got != initial+2 {
+		t.Fatalf("首次并发产生重复回执版本：%d %d", got, initial)
 	}
 	f.assertSwept57(t, upload.ID, key)
 	repeatSweep57(t, f, upload.ID, key)
@@ -35,13 +58,24 @@ func repeatSweep57(t *testing.T, f *dueFixture56, id int64, key string) {
 	if got := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(id)).OnlyX(f.ctx).Version; got != version {
 		t.Fatal("重复清理产生第二份回执", got, version)
 	}
-	// 两个调度方同时回查，不能生成新的清除结果。
+	// 两个调度方同时回查，不能生成新的清除结果，也不吞错误。
 	var wg sync.WaitGroup
+	errs := make(chan error, 2)
 	for range 2 {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, _ = RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt) }()
+		go func() {
+			defer wg.Done()
+			_, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
+			errs <- err
+		}()
 	}
 	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal("重复并发暂存清理失败", err)
+		}
+	}
 	f.assertSwept57(t, id, key)
 }
 

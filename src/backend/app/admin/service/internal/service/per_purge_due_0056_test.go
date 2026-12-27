@@ -215,21 +215,59 @@ func TestPER0056ScheduledPurge(t *testing.T) {
 	if err := f.expired56(); err != nil {
 		t.Fatal(err)
 	}
-	first, err := f.runDue56(t)
-	if err != nil || first == 0 {
-		t.Fatal("正式定时清除未执行", first, err)
+	// 首次 OPEN/SEALED 前同时启动两个调度方，只允许一次清除事件。
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	counts := make(chan int, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			n, err := f.runDue56(t)
+			counts <- n
+			results <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	close(counts)
+	total := 0
+	for err := range results {
+		if err != nil {
+			t.Fatal("首次并发清除失败", err)
+		}
+	}
+	for n := range counts {
+		total += n
+	}
+	if total != 1 || f.journal.stageCount("PURGED") != 1 || f.journal.stageCount("SEALED") != 1 {
+		t.Fatalf("首次并发产生重复清除：done=%d 事件=%+v", total, f.journal.stages)
 	}
 	f.assertPurged56(t)
 	// 同一轮再次执行只核对既有回执。
 	if again, err := f.runDue56(t); err != nil || again != 0 || f.row56().EraseState != "PURGED" {
 		t.Fatal("重复执行产生第二份清除", again, err)
 	}
-	var wg sync.WaitGroup
+	// 已清除后并发也只回读同一回执，且不吞错误。
+	repeatResults := make(chan error, 2)
 	for range 2 {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, _ = f.runDue56(t) }()
+		go func() {
+			defer wg.Done()
+			_, err := f.runDue56(t)
+			repeatResults <- err
+		}()
 	}
 	wg.Wait()
+	close(repeatResults)
+	for err := range repeatResults {
+		if err != nil || f.row56().EraseState != "PURGED" {
+			t.Fatal("重复并发回读失败", err)
+		}
+	}
 	f.assertPurged56(t)
 }
 
