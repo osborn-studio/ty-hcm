@@ -17,16 +17,7 @@ func (f *trial56) restored56(t *testing.T) (*ent.HcmPerSecret, *RestoreProof) {
 	old := f.row()
 	use := f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(old.ID)).OnlyX(f.ctx)
 	copy := &RestoreProof{Isolated: true, Through: 43, Latest: 43}
-	f.repo.Record = func(_ context.Context, _ *ent.Tx, event PurgeEvent) error {
-		if event.Stage == "SEALED" {
-			copy.Seal = event
-		} else if event.Stage == "PURGED" {
-			copy.Receipt = event
-		} else {
-			return errSecret
-		}
-		return nil
-	}
+	f.repo.Record = copy.record56
 	// 两次真实提交成功后才将事件副本用于还原。
 	order, err := f.repo.Prepare(f.ctx, f.seal(t))
 	if err != nil || order.Action != per.PurgeDone || f.hasCipher() {
@@ -144,4 +135,17 @@ func (f *trial56) finishRecovery56(t *testing.T, job PurgeRecovery, key per.Purg
 	if _, err = f.q.Ref.Freeze().Resolve(f.ctx, tx); err == nil {
 		t.Fatal("还原后旧链接仍可解析")
 	}
+}
+
+// record56 只捕获原有清单所需的两种成功事件，其他阶段立即报错。
+func (p *RestoreProof) record56(_ context.Context, _ *ent.Tx, event PurgeEvent) error {
+	switch event.Stage {
+	case "SEALED":
+		p.Seal = event
+	case "PURGED":
+		p.Receipt = event
+	default:
+		return errSecret
+	}
+	return nil
 }
