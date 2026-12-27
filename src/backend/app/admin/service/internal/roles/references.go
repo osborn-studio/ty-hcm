@@ -16,6 +16,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/data/ent/membershiprole"
 	"go-wind-admin/app/admin/service/internal/data/ent/role"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // references 使用有效和预约分配、在途任务、固定规则判断归档条件。
@@ -177,14 +178,10 @@ func (op *operation) update(ctx context.Context, tx *ent.Tx) error {
 func (op *operation) revoke(ctx context.Context, tx *ent.Tx) error {
 	tid, id := int64(op.actor.TenantID), int64(op.input.ID)
 	now := op.now
-	err := tx.HcmAssignment.Update().Where(hcmassignment.TenantID(tid), hcmassignment.RoleID(id),
-		hcmassignment.ValidUntilGT(now), hcmassignment.Or(hcmassignment.RevokedAtIsNil(), hcmassignment.RevokedAtGT(now))).
-		SetRevokedAt(now).AddVersion(1).Exec(ctx)
-	// 主分配无法收回时全部回滚。
-	if err != nil {
+	if err := op.endAssignments(ctx, tx, tid, id); err != nil {
 		return err
 	}
-	err = tx.HcmMemberScope.Update().Where(hcmmemberscope.TenantID(tid), hcmmemberscope.RoleID(id),
+	err := tx.HcmMemberScope.Update().Where(hcmmemberscope.TenantID(tid), hcmmemberscope.RoleID(id),
 		hcmmemberscope.ValidUntilGT(now), hcmmemberscope.Or(hcmmemberscope.RevokedAtIsNil(), hcmmemberscope.RevokedAtGT(now))).
 		SetRevokedAt(now).AddVersion(1).Exec(ctx)
 	// 范围撤销不完整时不得继续。
@@ -192,6 +189,20 @@ func (op *operation) revoke(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	return op.disableMemberRole(ctx, tx, tid, id)
+}
+
+// endAssignments 按原角色批量终止同一批次的分配和授权来源。
+func (op *operation) endAssignments(ctx context.Context, tx *ent.Tx, tid, id int64) error {
+	now := op.now
+	ids, err := tx.HcmAssignment.Query().Where(hcmassignment.TenantID(tid), hcmassignment.RoleID(id),
+		hcmassignment.ValidUntilGT(now), hcmassignment.Or(hcmassignment.RevokedAtIsNil(), hcmassignment.RevokedAtGT(now))).IDs(ctx)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	if err = tx.HcmAssignment.Update().Where(hcmassignment.IDIn(ids...)).SetRevokedAt(now).AddVersion(1).Exec(ctx); err != nil {
+		return err
+	}
+	return (grantbasis.Ending{Tenant: tid, Kind: grantbasis.Assignment, Rows: ids, At: now}).Close(ctx, tx)
 }
 
 // disableMemberRole 撤下平台投影，后续重新启用时不恢复成员。

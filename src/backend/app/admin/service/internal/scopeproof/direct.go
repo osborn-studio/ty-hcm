@@ -4,6 +4,7 @@ package scopeproof
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/grantwindow"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	"go-wind-admin/app/admin/service/internal/scopelimit"
@@ -13,7 +14,7 @@ import (
 // loadDirect 个人权限严格限定当前绑定、企业、成员及授权窗口。
 func (s *reader) loadDirect() error {
 	k := s.k
-	q := s.db.HcmDirectGrant.Query().Where(hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.UserID(int64(k.UserID)),
+	q := s.db.HcmDirectGrant.Query().Where(grantbasis.Allowed(grantbasis.Direct, k.At), hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.UserID(int64(k.UserID)),
 		hcmdirectgrant.MembershipID(int64(k.MembershipID)), hcmdirectgrant.BindingID(s.binding),
 		hcmdirectgrant.ValidFromLTE(k.At), hcmdirectgrant.ValidUntilGT(k.At),
 		hcmdirectgrant.Or(hcmdirectgrant.RevokedAtIsNil(), hcmdirectgrant.RevokedAtGT(k.At)))
@@ -110,6 +111,7 @@ func (s *reader) directObject(d *ent.HcmDirectGrant, item scopecatalog.Item) (sc
 	if err != nil || len(objects) != 1 || objects[0] != v || s.denied.matches(g, v) {
 		return scopecatalog.Object{}, false
 	}
+	// 叶级键必须同时属于核准目录中的同一对象。
 	for _, o := range item.Objects {
 		if o.ID == d.ObjectID && o.Kind == v.Kind && o.Key == v.Key && o.Group == v.Group {
 			return o, true

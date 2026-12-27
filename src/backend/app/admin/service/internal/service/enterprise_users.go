@@ -9,6 +9,7 @@ import (
 	identity "go-wind-admin/api/gen/go/identity/service/v1"
 	"go-wind-admin/app/admin/service/internal/adminwrite"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -28,6 +29,9 @@ func editorError(err error) error {
 		return nil
 	case errors.Is(err, adminwrite.ErrGap):
 		return adminError(err)
+	// 只返回固定的补证提示，内部凭据和来源文件不得进入响应。
+	case errors.Is(err, grantbasis.ErrSource):
+		return kerr.Conflict("USER_EDITOR_CHANGED", grantbasis.ErrSource.Error())
 	case errors.Is(err, roles.ErrConflict), errors.Is(err, directory.ErrConflict):
 		return kerr.Conflict("USER_EDITOR_CHANGED", "申请、身份、授权或预览已变化，请重新核对后确认")
 	case errors.Is(err, directory.ErrInvalid), errors.Is(err, directory.ErrForbidden), errors.Is(err, directory.ErrNotFound), errors.Is(err, directory.ErrInUse):
