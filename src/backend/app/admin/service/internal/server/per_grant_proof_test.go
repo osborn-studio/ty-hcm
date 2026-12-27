@@ -85,6 +85,7 @@ func TestPERGrantBadProof(t *testing.T) {
 // TestPERGrantNewAccount 批量开户的预览和确认会取到不同自增编号，审批按核准人员和实际请求匹配。
 func TestPERGrantNewAccount(t *testing.T) {
 	f := templateFixture(t)
+	catalog(t, f, "two")
 	role := enterpriseMemberRole(t, f)
 	in := editorInput(t, f)
 	item := editorAllocation(role, "a")

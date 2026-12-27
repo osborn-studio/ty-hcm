@@ -114,11 +114,11 @@ func grantParty(t *testing.T, f *fixture, key string) allocation.GrantParty {
 
 // TestPERGrantDelegate 核实委托双方，兼容期先保留待核凭据，换版和提前撤销不覆盖旧原件。
 func TestPERGrantDelegate(t *testing.T) {
-	f := templateFixture(t)
+	f := personnelFixture(t, approvalItems)
 	id, _ := bindEditor(t, f)
 	second := sourceAccount(t, f)
-	directCommit(t, f, directRequest(t, f, id, "GRANT"))
-	directCommit(t, f, directRequest(t, f, second, "GRANT"))
+	perDirect(t, f, id, "approve")
+	perDirect(t, f, second, "approve")
 	s, actor := sourceStore(t, f)
 	start := time.Now().UTC().Add(time.Minute).Truncate(time.Second)
 	q := allocation.DelegationFact{Key: rand.Text(), Principal: grantParty(t, f, "m1"), Delegate: grantParty(t, f, "m2"),

@@ -32,6 +32,7 @@ type DelegationFact struct {
 	Source, Edition     string              // 批准来源及版本
 	Approval            string              // 受控委托批准引用
 	Prior, Version      int64               // 前件及期望版本
+	WithdrawAt          time.Time           // 预约撤回时刻，零值立即生效
 	Withdraw            bool                // 只撤回，不建新行
 	Evidence            grantbasis.Evidence // 受托方的核准来源
 }

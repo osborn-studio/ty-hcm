@@ -91,7 +91,7 @@ func (b *registration) add(g Grant, e Evidence) error {
 		// 待核只记录受理号，不把经办人填写的理由作为核准证据。
 		b.pending = true
 		b.bases = append(b.bases, g.basis(b.tx, "PENDING", fmt.Sprintf("command:%d", g.Command)))
-	case !e.valid():
+	case !e.Valid():
 		return ErrSource
 	case e.Independent:
 		b.bases = append(b.bases, g.basis(b.tx, "INDEPENDENT", e.Proof))
