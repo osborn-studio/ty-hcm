@@ -3,9 +3,7 @@ package server_test
 
 import (
 	"fmt"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"testing"
-	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
@@ -101,13 +99,10 @@ func requireIntent0054(t *testing.T, a *closing0017, key string) {
 
 // TestPER0054DispatchRace 原提交有权时的执行预览和失权后替代同时确认，只能受理替代。
 func TestPER0054DispatchRace(t *testing.T) {
-	a := replacementEnv0054(t)
+	a, prior, _ := confirmReplacement0054(t)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.PersonKey("m3")).OnlyX(ctx)
-	perDirect(t, a.fixture, b.UserID, "exit")
-	prior := pendingAction(t, a.officer, entryAction(a.ready, "DISPATCH"))
-	db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
+	// 通用派发不得借用在权时的专用确认签名。
+	prior["action"] = "DISPATCH"
 	next := pendingAction(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	// 两个独立请求同时提交，不用先后顺序代替竞争。
 	win, _ := perContentionWinner(t, perContentionRun(t, a.officer, prior, next))

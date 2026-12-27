@@ -24,6 +24,7 @@ func confirmReplacement0054(t *testing.T) (*closing0017, object, object) {
 	perDirect(t, a.fixture, agent.UserID, "exit_replace")
 	perDirect(t, a.fixture, a.account, "verify_exit_replacement")
 	a.actualCut51(t)
+	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
 	prior := pendingAction(t, a.officer, entryAction(a.ready, "CONFIRM_EXIT"))
 	// 两份签名均取自真实入口，不伪造同一绑定同时在权和失权。
 	db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
