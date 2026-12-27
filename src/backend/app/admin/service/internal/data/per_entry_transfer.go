@@ -90,11 +90,18 @@ func (k EntryTransfer) endBinding(ctx context.Context, tx *ent.Tx, r *ent.HcmPer
 func (k EntryTransfer) reassign(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEntryAccess) error {
 	a := k.Original
 	row, err := tx.HcmPerRegistration.UpdateOneID(r.RegistrationID).Where(reg.TenantID(r.TenantID), reg.IssueBookID(r.BookID),
-		reg.Version(k.RegistrationVersion), reg.CaseID(r.CaseID), reg.RegKey(a.Key), reg.SubjectKey(k.PreviousSubject), reg.State("ACCEPTED"),
+		reg.Version(k.RegistrationVersion), reg.CaseID(r.CaseID), reg.RegKey(a.Key), reg.SubjectKey(k.PreviousSubject), reg.StateIn("ACCEPTED", "VERIFIED"),
 		reg.CompanyKey(a.Company), reg.ScopeDigest(a.ScopeDigest), reg.BodyDigest(a.BodyDigest)).
-		SetSubjectKey(a.Subject).SetVerifiedRef(a.VerifiedRef).AddVersion(1).Save(ctx)
+		SetState("VERIFIED").SetSubjectKey(a.Subject).SetVerifiedRef(a.VerifiedRef).AddVersion(1).Save(ctx)
 	if err != nil {
 		return err
 	}
-	return a.attach(ctx, tx, row)
+	if err = a.attach(ctx, tx, row); err != nil {
+		return err
+	}
+	revision, err := a.currentRevision(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return a.associate(ctx, tx, row, revision)
 }

@@ -15,6 +15,10 @@ func verifiedTransfer(ctx context.Context, c *ent.Client, a Activation) EntryTra
 	row := c.HcmPerRegistration.GetX(ctx, old.RegistrationID)
 	in := EntryRegistration{Tenant: a.Tenant, Book: old.BookID, Case: old.CaseID, Command: 21, Issuer: 2, Company: *row.CompanyKey, Key: row.RegKey,
 		Subject: "confirmed-owner", VerifiedRef: "rechecked", BodyDigest: *row.BodyDigest, ScopeDigest: row.ScopeDigest, Login: "known-owner", At: a.At}
+	// 当前修订与发单共用原单指针。
+	c.HcmRevision.Create().SetTenantID(row.TenantID).SetBookID(in.Book).SetCaseID(in.Case).SetRevisionNo(1).
+		SetOwnerMemberID(int64(in.Issuer)).SetOwnerBindingID(7).SetSubjectKey(row.SubjectKey).SetFormKey("entry").SetFormVersion("1").
+		SetPayload([]byte("{}")).SetApprovalState("DRAFT").ExecX(ctx)
 	knownOwner(ctx, c, &in)
 	return EntryTransfer{Original: in, Previous: EntryExpiry{Tenant: a.Tenant, User: a.User, Access: old.ID, Version: old.Version,
 		Epoch: old.Epoch, At: a.At, Command: in.Command}, RegistrationVersion: row.Version, PreviousSubject: row.SubjectKey}
@@ -78,4 +82,25 @@ func assertTransferred(t *testing.T, ctx context.Context, c *ent.Client, in Entr
 	require.Equal(t, in.Original.Owner.Epoch, c.HcmAccountEpoch.GetX(ctx, active.UserID).Version)
 	require.Equal(t, 1, c.HcmPerRegistration.Query().CountX(ctx))
 	require.Error(t, moveEntry(ctx, c, in))
+}
+
+// TestPER0023VerifiedTransfer 归属复核用当前修订和新版本，关联失败不得收走原入口。
+func TestPER0023VerifiedTransfer(t *testing.T) {
+	ctx, c, a := activationFixture(t)
+	in := verifiedTransfer(ctx, c, a)
+	original := c.HcmRevision.Query().OnlyX(ctx)
+	called := false
+	in.Original.AfterVerified = func(ctx context.Context, tx *ent.Tx, v VerifiedEntry) error {
+		row := tx.HcmPerRegistration.GetX(ctx, v.ID)
+		require.Equal(t, "VERIFIED", row.State)
+		require.Equal(t, in.Original.VerifiedRef, *row.VerifiedRef)
+		require.Equal(t, in.RegistrationVersion+1, v.Version)
+		require.Equal(t, original.ID, v.Revision)
+		called = true
+		return context.Canceled
+	}
+	require.ErrorIs(t, moveEntry(ctx, c, in), context.Canceled)
+	require.True(t, called)
+	require.Equal(t, "PENDING", c.HcmPerEntryAccess.Query().OnlyX(ctx).State)
+	require.Equal(t, in.RegistrationVersion, c.HcmPerRegistration.Query().OnlyX(ctx).Version)
 }

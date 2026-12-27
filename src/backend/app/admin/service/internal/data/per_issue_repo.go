@@ -84,7 +84,7 @@ func (v EntryIssue) prior(ctx context.Context, tx *ent.Tx) (int64, error) {
 		return 0, err
 	}
 	// 预发号和未受理的已核号可进入首次发起。
-	if r.State == "ISSUED" || r.State == "VERIFIED" {
+	if r.State == "ISSUED" || r.State == "VERIFIED" && r.CaseID == nil {
 		return 0, nil
 	}
 	if a.Case != 0 && (r.CaseID == nil || a.Case != *r.CaseID) {
@@ -164,6 +164,9 @@ func (v EntryIssue) publish(ctx context.Context, tx *ent.Tx, seal SealEntry) (in
 		return 0, roles.ErrInvalid
 	}
 	if err = v.openDocket(ctx, tx, refs, date); err != nil {
+		return 0, err
+	}
+	if err = v.verifyIssued(ctx, tx); err != nil {
 		return 0, err
 	}
 	return v.Registration.Case, nil

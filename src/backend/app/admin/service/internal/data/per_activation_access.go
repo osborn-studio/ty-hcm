@@ -40,7 +40,7 @@ func (a Activation) verifySubjects(ctx context.Context, tx *ent.Tx, rows []*ent.
 		return err
 	}
 	list, err := tx.HcmPerRegistration.Query().Where(reg.IDIn(ids...), reg.TenantID(int64(a.Tenant)), reg.SubjectKey(a.Subject),
-		reg.State("ACCEPTED"), reg.VerifiedRefNotNil(), reg.CaseIDNotNil()).Order(ent.Asc(reg.FieldID)).ForUpdate().All(ctx)
+		reg.StateIn("ACCEPTED", "VERIFIED"), reg.VerifiedRefNotNil(), reg.CaseIDNotNil()).Order(ent.Asc(reg.FieldID)).ForUpdate().All(ctx)
 	if err != nil {
 		return err
 	}

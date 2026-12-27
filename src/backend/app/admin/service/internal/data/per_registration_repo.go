@@ -17,21 +17,22 @@ import (
 
 // EntryRegistration 仅由复验发单授权、主体和历史账号后的内部命令构造。
 type EntryRegistration struct {
-	Tenant      uint32      // 受理企业
-	Book        int64       // 目的账套
-	Case        int64       // 同事务原单
-	Command     int64       // 本次发单命令
-	Issuer      uint32      // 签发成员
-	Company     string      // 真实公司
-	Key         string      // 企业内登记号
-	Subject     string      // 已核本人键，无正式人时为登记键
-	VerifiedRef string      // 核实凭据引用
-	BodyDigest  string      // 服务端计算的规范正文摘要，含账号选择
-	ScopeDigest string      // 本次核实的范围摘要
-	Login       string      // 平台登录名
-	Name        string      // 新人姓名
-	At          time.Time   // 办理时间
-	Owner       *EntryOwner // 既有本人账号，空值表示新开户
+	AfterVerified EntryAssociation `json:"-"` // 已核正式档案的同事务关联入口
+	Tenant        uint32           // 受理企业
+	Book          int64            // 目的账套
+	Case          int64            // 同事务原单
+	Command       int64            // 本次发单命令
+	Issuer        uint32           // 签发成员
+	Company       string           // 真实公司
+	Key           string           // 企业内登记号
+	Subject       string           // 已核本人键，无正式人时为登记键
+	VerifiedRef   string           // 核实凭据引用
+	BodyDigest    string           // 服务端计算的规范正文摘要，含账号选择
+	ScopeDigest   string           // 本次核实的范围摘要
+	Login         string           // 平台登录名
+	Name          string           // 新人姓名
+	At            time.Time        // 办理时间
+	Owner         *EntryOwner      // 既有本人账号，空值表示新开户
 }
 
 // RegisterEntry 手工、代录、导入均在原单事务调用，任何错误须整体回滚。
@@ -42,7 +43,7 @@ func RegisterEntry(ctx context.Context, tx *ent.Tx, in EntryRegistration) (int64
 	}
 	row, err := tx.HcmPerRegistration.Query().Where(reg.TenantID(int64(in.Tenant)), reg.RegKey(in.Key)).ForUpdate().Only(ctx)
 	// 已经受理的同号登记只允许查询。
-	if err == nil && row.State != "ISSUED" && row.State != "VERIFIED" {
+	if err == nil && row.State != "ISSUED" && (row.State != "VERIFIED" || row.CaseID != nil) {
 		return in.replay(row)
 	}
 	// 存储故障不能当作新登记。
@@ -95,7 +96,7 @@ func (in EntryRegistration) replay(row *ent.HcmPerRegistration) (int64, error) {
 		return 0, accountwrite.ErrForbidden
 	}
 	// 已受理内容变化须按原单核对，禁止再发单。
-	if row.State != "ACCEPTED" || row.BodyDigest == nil || *row.BodyDigest != in.BodyDigest || row.CaseID == nil {
+	if (row.State != "ACCEPTED" && row.State != "VERIFIED") || row.BodyDigest == nil || *row.BodyDigest != in.BodyDigest || row.CaseID == nil {
 		return 0, accountwrite.ErrConflict
 	}
 	return *row.CaseID, nil
