@@ -138,14 +138,8 @@ func (x monthEntry65) checkPiece65(t *testing.T, p directory.PayrollMonth, pay *
 
 // TestPER0065OnboardAxes 正式发单、本人填写、核准和到岗后，从原账重取核算月。
 func TestPER0065OnboardAxes(t *testing.T) {
-	x := startFormalWith0037(t, formalOptions0037{Extend: func(items []object) []object {
-		payrollRosterItems(slices.Clone(items))
-		return items
-	}})
-	grant := payrollRosterGrant(t, x.fixture, payrollReaderID(t, x.approvalEnv), x.book.TimeZone)
-	id, err := strconv.ParseInt(fmt.Sprint(grant["id"]), 10, 64)
-	ensure(t, err)
-	m := monthEntry65{formal0037: x, grant: x.db.Client.HcmDirectGrant.GetX(x.ctx, id)}
+	m := startPayroll65(t)
+	x := m.formal0037
 	// 只有执行真正落地以后才能查到这次的雇佣、主职和工资。
 	d := x.register0037(t)
 	v, ap := x.approve0037(t, d)
@@ -265,5 +259,39 @@ func (x monthEntry65) checkSources65(t *testing.T, rows []*ent.HcmPerBasis) {
 	other.ResultRef = "group:999999"
 	if src.Matches(rows, []*ent.HcmPerEffect{&other}) {
 		t.Fatal("接受其他启用组回执")
+	}
+}
+
+// startPayroll65 发单前扩展实际工资查看权和业务期限，不修改入职用工、工号或审批结论。
+func startPayroll65(t *testing.T) monthEntry65 {
+	t.Helper()
+	x := startFormalWith0037(t, formalOptions0037{Extend: func(items []object) []object {
+		payrollRosterItems(slices.Clone(items))
+		return items
+	}})
+	grant := payrollRosterGrant(t, x.fixture, payrollReaderID(t, x.approvalEnv), x.book.TimeZone)
+	id, err := strconv.ParseInt(fmt.Sprint(grant["id"]), 10, 64)
+	ensure(t, err)
+	return monthEntry65{formal0037: x, grant: x.db.Client.HcmDirectGrant.GetX(x.ctx, id)}
+}
+
+// TestPER0065FormalLabor 正式劳务免占另核已密封原因，不能用空引用、普通全职或另一条凭据代替。
+func TestPER0065FormalLabor(t *testing.T) {
+	m := startPayroll65(t)
+	m.job = m.employ0037(t, formalApplicant0037{Relation: "LABOR", Exempt: true, Reason: "合成劳务免占已核准"})
+	db, ctx := m.db.Client, m.ctx
+	m.seg = db.HcmPerSegment.Query().Where(hcmpersegment.EmploymentID(m.job.ID), hcmpersegment.Kind("PRIMARY")).OnlyX(ctx)
+	if m.job.RelationKind != "LABOR" || !m.seg.SeatExempt || m.seg.ExemptRef == nil || *m.seg.ExemptRef <= 0 {
+		t.Fatal("缺实际劳务免占依据")
+	}
+	m.preview65(t)
+	m.checkMonth65(t)
+	// 不写回实际任职，仅将内存副本换成错误的免占引用。
+	rows := db.HcmPerBasis.Query().Where(hcmperbasis.SegmentID(m.seg.ID), hcmperbasis.ReplacedByIsNil()).AllX(ctx)
+	seg := *m.seg
+	other := *seg.ExemptRef + 1
+	seg.ExemptRef = &other
+	if perstore.CheckPayrollBasis(m.job, &seg, rows) == nil {
+		t.Error("劳务免占引用被替换")
 	}
 }
