@@ -2073,6 +2073,8 @@ export type ProfilePhoneReply = {
 // 姓名和证件更正只发起独立审批，不直接改现值。
 export type ProfileIdentityRequest = {
   basis: string | undefined;
+  expiry: string | undefined;
+  expiryNote: string | undefined;
   extension: string | undefined;
   field: string | undefined;
   kind: string | undefined;

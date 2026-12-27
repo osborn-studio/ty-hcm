@@ -292,15 +292,17 @@ func (x *ProfilePhoneReply) GetEdition() int64 {
 // 姓名和证件更正只发起独立审批，不直接改现值。
 type ProfileIdentityRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`    // 人员编号
-	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // 幂等请求号
-	Basis         string                 `protobuf:"bytes,3,opt,name=basis,proto3" json:"basis,omitempty"`                          // 预取范围摘要
-	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`                          // NAME 或 ID
-	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                            // 证件类型，仅证件更正
-	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`                          // 新姓名或新证件号码
-	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                        // 变更原因
-	Proof         []byte                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`                          // 本次上传的证明原件
-	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`                  // 证明文件扩展名
+	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`        // 人员编号
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`     // 幂等请求号
+	Basis         string                 `protobuf:"bytes,3,opt,name=basis,proto3" json:"basis,omitempty"`                              // 预取范围摘要
+	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`                              // NAME 或 ID
+	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                                // 证件类型，仅证件更正
+	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`                              // 新姓名或新证件号码
+	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                            // 变更原因
+	Proof         []byte                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`                              // 本次上传的证明原件
+	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`                      // 证明文件扩展名
+	Expiry        string                 `protobuf:"bytes,10,opt,name=expiry,proto3" json:"expiry,omitempty"`                           // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
+	ExpiryNote    string                 `protobuf:"bytes,11,opt,name=expiry_note,json=expiryNote,proto3" json:"expiry_note,omitempty"` // 证件已过期时另行核实的说明
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -394,6 +396,20 @@ func (x *ProfileIdentityRequest) GetProof() []byte {
 func (x *ProfileIdentityRequest) GetExtension() string {
 	if x != nil {
 		return x.Extension
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetExpiry() string {
+	if x != nil {
+		return x.Expiry
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetExpiryNote() string {
+	if x != nil {
+		return x.ExpiryNote
 	}
 	return ""
 }
@@ -723,7 +739,7 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\x06masked\x18\x02 \x01(\tR\x06masked\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x03 \x01(\tR\tprofileId\x12\x18\n" +
-	"\aedition\x18\x04 \x01(\x03R\aedition\"\xf6\x01\n" +
+	"\aedition\x18\x04 \x01(\x03R\aedition\"\xaf\x02\n" +
 	"\x16ProfileIdentityRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1d\n" +
 	"\n" +
@@ -734,7 +750,11 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\x05value\x18\x06 \x01(\tR\x05value\x12\x16\n" +
 	"\x06reason\x18\a \x01(\tR\x06reason\x12\x14\n" +
 	"\x05proof\x18\b \x01(\fR\x05proof\x12\x1c\n" +
-	"\textension\x18\t \x01(\tR\textension\"\xc1\x01\n" +
+	"\textension\x18\t \x01(\tR\textension\x12\x16\n" +
+	"\x06expiry\x18\n" +
+	" \x01(\tR\x06expiry\x12\x1f\n" +
+	"\vexpiry_note\x18\v \x01(\tR\n" +
+	"expiryNote\"\xc1\x01\n" +
 	"\x14ProfileIdentityReply\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +

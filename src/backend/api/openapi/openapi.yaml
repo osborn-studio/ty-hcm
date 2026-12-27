@@ -5848,6 +5848,10 @@ components:
                     format: bytes
                 extension:
                     type: string
+                expiry:
+                    type: string
+                expiryNote:
+                    type: string
             description: 姓名和证件更正只发起独立审批，不直接改现值。
         ProfilePhoneReply:
             type: object

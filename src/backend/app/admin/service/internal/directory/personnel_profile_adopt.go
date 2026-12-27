@@ -7,6 +7,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	pf "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -30,7 +31,21 @@ func (t *approvalTicket) finishProfile(c *ent.HcmCommand) error {
 	if err = archive.Freeze(key, c.ID, grant); err != nil {
 		return err
 	}
-	return t.adoptProfile(c, key, p)
+	if err = t.adoptProfile(c, key, p); err != nil {
+		return err
+	}
+	return t.closeProfileExclusion()
+}
+
+// closeProfileExclusion 资料更正批准、退回或撤回后关闭在办占用，允许后续更正。
+func (t *approvalTicket) closeProfileExclusion() error {
+	n, err := t.Tx.HcmPerExclusion.Update().Where(e.TenantID(int64(t.Actor.TenantID)), e.CaseID(t.record.ID), e.RevisionID(t.row.ID),
+		e.SubjectKey(t.body.Key), e.CompanyKey(t.record.CompanyKey), e.Kind(t.sourceKind()), e.ClosedAtIsNil()).
+		SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
+	if err == nil && n != 1 {
+		return ErrConflict
+	}
+	return err
 }
 
 // approverGrant 按当前全部工作重算终审授权，不能沿用页面或原提交范围。
@@ -65,7 +80,7 @@ func firstGrant(grants []per.ProfileGrant, action string, works []int64) per.Pro
 	return per.ProfileGrant{Action: action}
 }
 
-// verifyProfile 原值、工作、证据和双方授权任一变化都不得采用。
+// verifyProfile 原值、工作、证据、期限和双方授权任一变化都不得采用。
 func (t *approvalTicket) verifyProfile(key per.ApprovalKey, archive ProfileArchive, grant per.ProfileGrant, command int64) error {
 	p := t.body.Profile
 	sub, err := archive.ReadSubmission(key)
@@ -80,10 +95,54 @@ func (t *approvalTicket) verifyProfile(key per.ApprovalKey, archive ProfileArchi
 	if !p.validChecks() {
 		return ErrConflict
 	}
+	// 证件到期日按批准时当地业务日复查，过期须有另核凭据。
+	if p.Field == "ID" && !p.Checks.validThrough(t.profileDay()) && p.Checks.ExpiryProof <= 0 {
+		return ErrConflict
+	}
+	if err = t.profileRefs(p); err != nil {
+		return err
+	}
+	if err = t.currentSubmitter(p, sub.Grant); err != nil {
+		return err
+	}
 	if err = t.profileCurrent(p); err != nil {
 		return err
 	}
 	return t.profileUses(p, command)
+}
+
+// profileDay 采用办理账套当地业务日，过期复查不随服务器时区改变。
+func (t *approvalTicket) profileDay() string {
+	return (&ProfileSession{x: t.workSession}).BusinessDay()
+}
+
+// profileRefs 证明与原因引用必须真实存在且属于同一人员。
+func (t *approvalTicket) profileRefs(p *profilePayload) error {
+	rows, err := t.Tx.HcmPerSecret.Query().Where(s.TenantID(int64(t.Actor.TenantID)), s.PersonID(p.Person),
+		s.IDIn(p.Proof, p.Reason), s.PurgedAtIsNil(), s.EraseState("OPEN"), s.CipherNotNil()).All(t.ctx)
+	if err != nil || len(rows) != 2 {
+		return ErrConflict
+	}
+	for _, row := range rows {
+		if row.Item != "PROFILE" && row.Item != "REASON" {
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
+// currentSubmitter 审批时重算原提交人当前完整授权，撤权或换绑即不可采用。
+func (t *approvalTicket) currentSubmitter(p *profilePayload, old per.ProfileGrant) error {
+	ps := &ProfileSession{x: t.workSession}
+	grants, err := ps.MemberGrants(old.Actor, old.Member, old.Binding, p.Action, p.Subject, p.works(), profileEditFields(p.Field))
+	if err != nil {
+		return err
+	}
+	current := firstGrant(grants, p.Action, p.ids())
+	if !current.Covers(p.Action, p.ids()) || !old.SameAuthority(current) || !current.Independent(t.aliases, []string{p.Subject}) {
+		return ErrConflict
+	}
+	return nil
 }
 
 // validChecks 姓名和证件分别要求核名、查重与期限证据。
@@ -145,6 +204,12 @@ func (t *approvalTicket) adoptProfile(c *ent.HcmCommand, key per.ApprovalKey, p 
 	}
 	a := data.ProfileAdoption{Keys: t.profileStore.Keys, Tenant: int64(t.Actor.TenantID), Person: p.Person, Field: p.Field,
 		Previous: p.Previous, Expected: p.Expected, Secret: p.Secret, Revision: &t.row.ID, Command: c.ID, At: t.Now, Uses: profileUses(p)}
+	// 提交到批准之间可能新增他人证件归属，采用前再查重一次。
+	if p.Field == "ID" {
+		if err = a.RequireDocumentOwner(t.ctx, t.Tx); err != nil {
+			return err
+		}
+	}
 	if _, err = data.AdoptProfile(t.ctx, t.Tx, a); err != nil {
 		return err
 	}

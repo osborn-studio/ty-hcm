@@ -79,6 +79,11 @@ func (r *profileProduction) profileContext(in Correction, operator data.EntryOpe
 	}
 	r.previous, r.expectedVersion = profileVersion(profiles, in.Field)
 	r.subject = person.PersonKey
+	if r.write {
+		if err = r.session.ProfileInFlight(person.ID, person.PersonKey); err != nil {
+			return ProfileContext{}, err
+		}
+	}
 	scope := ProfileContext{Tenant: person.TenantID, Book: operator.Actor.BookID, Subject: person.PersonKey, Works: ids,
 		Submitter: submitter, Aliases: aliases, EntrySubmitted: sent, Basis: profileDigest(person.ID, works, grants),
 		Profile: profileDigest(profiles)}

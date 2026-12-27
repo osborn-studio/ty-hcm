@@ -30,11 +30,18 @@ func profileCatalog26(items []object) []object {
 // profileRule26 按正式流程发布独立更正规则。
 func profileRule26(t *testing.T, x *formal0037) string {
 	t.Helper()
-	perDirect(t, x.fixture, x.maker.User.UserID, "identity_edit")
+	key, _ := profileRuleGrant26(t, x)
+	return key
+}
+
+// profileRuleGrant26 同时返回经办直授，供撤权后重查用例收回原授权。
+func profileRuleGrant26(t *testing.T, x *formal0037) (string, object) {
+	t.Helper()
+	grant := perDirect(t, x.fixture, x.maker.User.UserID, "identity_edit")
 	q := x.routeConfig11(t, "profile", routeSteps11(""))
 	q.Draft.Key = "PER-PROFILE-" + strings.TrimPrefix(q.Draft.Key, "PER-")
 	x.confirmDraft11(t, x.maker, x.checkerHR, q)
-	return q.Draft.Key
+	return q.Draft.Key, grant
 }
 
 // TestPER0026FormalRule 资料更正独立核准一步，不能套入职、合拆、接收店或二级审批。

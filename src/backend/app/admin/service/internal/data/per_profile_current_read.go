@@ -10,11 +10,12 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// ProfileCurrentQuery 业务日由调用方按账套时区换算，查询不做本地时区猜测。
+// ProfileCurrentQuery 业务日由调用方按账套时区换算成半开区间。
 type ProfileCurrentQuery struct {
 	Tenant int64     // 企业
 	Person int64     // 人员根
-	Day    time.Time // 业务日
+	From   time.Time // 业务日起点
+	To     time.Time // 业务日终点
 }
 
 // ProfileCurrentRow 只含版本定位和脱敏值，不携带密文。
@@ -29,18 +30,21 @@ type ProfileCurrentRow struct {
 	ActiveUntil *time.Time // 失效时刻
 }
 
-// ReadProfileCurrent 取业务日当天生效的唯一版本，历史版本不参与展示。
+// ReadProfileCurrent 取业务日内生效的最新版本，同日多个版本按版号取最新；工资卡另由 CurrentCard 查询。
 func ReadProfileCurrent(ctx context.Context, tx *ent.Tx, q ProfileCurrentQuery) ([]ProfileCurrentRow, error) {
-	if tx == nil || q.Tenant <= 0 || q.Person <= 0 || q.Day.IsZero() {
+	if tx == nil || q.Tenant <= 0 || q.Person <= 0 || q.From.IsZero() || !q.To.After(q.From) {
 		return nil, roles.ErrInvalid
 	}
-	rows, err := tx.HcmPerProfile.Query().Where(p.TenantID(q.Tenant), p.PersonID(q.Person),
-		p.ActiveFromLT(q.Day.Add(24*time.Hour)), p.Or(p.ActiveUntilIsNil(), p.ActiveUntilGT(q.Day))).Order(ent.Asc(p.FieldFieldCode)).All(ctx)
+	rows, err := tx.HcmPerProfile.Query().Where(p.TenantID(q.Tenant), p.PersonID(q.Person), p.FieldCodeNEQ("CARD"),
+		p.ActiveFromLT(q.To), p.Or(p.ActiveUntilIsNil(), p.ActiveUntilGT(q.From))).Order(ent.Asc(p.FieldFieldCode), ent.Desc(p.FieldEdition)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ProfileCurrentRow, 0, len(rows))
 	for _, row := range rows {
+		if len(out) > 0 && out[len(out)-1].Field == row.FieldCode {
+			continue
+		}
 		out = append(out, ProfileCurrentRow{Field: row.FieldCode, Masked: maskProfileValue(row.FieldCode), ProfileID: row.ID,
 			Edition: row.Edition, RevisionID: row.RevisionID, CommandID: row.CommandID, ActiveFrom: row.ActiveFrom, ActiveUntil: row.ActiveUntil})
 	}

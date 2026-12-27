@@ -55,6 +55,7 @@ func identityInput26(t *testing.T, tc identityCase26, basis object) object {
 		"value": tc.value, "reason": "本人提交资料更正", "proof": draftImage(t), "extension": "png"}
 	if tc.kind != "" {
 		in["kind"] = tc.kind
+		in["expiry"] = "2030-12-31"
 	}
 	return in
 }

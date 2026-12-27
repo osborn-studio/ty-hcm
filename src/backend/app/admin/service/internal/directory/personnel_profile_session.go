@@ -12,7 +12,10 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -164,11 +167,35 @@ func (p *ProfileSession) mainSegments(uses []data.ProfileUse, at time.Time) (map
 
 // Grants 按每份独立授权来源核全部工作，不能跨角色或对象拼接权限。
 func (p *ProfileSession) Grants(action, subject string, works []ProfileWork, fields map[string]string) ([]per.ProfileGrant, error) {
-	direct := p.directGrants(p.x.me, action, subject, works, fields)
+	return p.grantsFor(p.x.me, action, subject, works, fields)
+}
+
+// MemberGrants 复核原提交人当前仍持有同一份完整授权，换绑或撤权不得沿用。
+func (p *ProfileSession) MemberGrants(actor string, member, binding int64, action, subject string, works []ProfileWork, fields map[string]string) ([]per.ProfileGrant, error) {
+	m := p.findMember(actor, member, binding)
+	if m == nil {
+		return nil, nil
+	}
+	return p.grantsFor(m, action, subject, works, fields)
+}
+
+// grantsFor 从指定当前成员取直接与委托授权，调用方已确定业务主体。
+func (p *ProfileSession) grantsFor(m *scopeproof.Colleague, action, subject string, works []ProfileWork, fields map[string]string) ([]per.ProfileGrant, error) {
+	direct := p.directGrants(m, action, subject, works, fields)
 	if err := p.x.approvalDelegates(); err != nil {
 		return nil, err
 	}
-	return p.delegatedGrants(direct, action, subject, works, fields), nil
+	return p.delegatedGrants(m, direct, action, subject, works, fields), nil
+}
+
+// findMember 只按当前团队的原成员、绑定和自然人对上历史授权。
+func (p *ProfileSession) findMember(actor string, member, binding int64) *scopeproof.Colleague {
+	for _, m := range p.x.team.Members {
+		if int64(m.MembershipID) == member && m.BindingID == binding && m.Person == actor {
+			return m
+		}
+	}
+	return nil
 }
 
 // directGrants 按分配或直授原件分别形成候选，保留原始授权依据。
@@ -189,10 +216,10 @@ func (p *ProfileSession) directGrants(m *scopeproof.Colleague, action, subject s
 }
 
 // delegatedGrants 委托双方分别取得完整范围，并排除本人及委托关系中的同一自然人。
-func (p *ProfileSession) delegatedGrants(direct []per.ProfileGrant, action, subject string, works []ProfileWork, fields map[string]string) []per.ProfileGrant {
+func (p *ProfileSession) delegatedGrants(m *scopeproof.Colleague, direct []per.ProfileGrant, action, subject string, works []ProfileWork, fields map[string]string) []per.ProfileGrant {
 	out := append([]per.ProfileGrant{}, direct...)
 	for _, d := range p.x.delegates {
-		if d.Delegate != workActor(p.x.me) || d.NodeCode != action {
+		if d.Delegate != workActor(m) || d.NodeCode != action {
 			continue
 		}
 		principal := p.x.team.Members[d.Principal.MemberID]
@@ -308,6 +335,36 @@ func (p *ProfileSession) RecordChange(cmd *ent.HcmCommand, row *ent.HcmPerProfil
 		SetObjectKind(row.FieldCode).SetObjectID(row.ID).SetObjectVersion(row.Version).SetBeforeRef(before).SetAfterRef(after).SetEventID(event).Exec(p.x.ctx)
 }
 
+// ProfileInFlight 同一人的共用资料修改一次只办一项，待核期间不得并行直改或另提。
+func (p *ProfileSession) ProfileInFlight(person int64, subject string) error {
+	open, err := p.x.Tx.HcmPerExclusion.Query().Where(hcmperexclusion.TenantID(int64(p.x.Actor.TenantID)), hcmperexclusion.SubjectKey(subject),
+		hcmperexclusion.Kind("IDENTITY"), hcmperexclusion.ClosedAtIsNil()).Exist(p.x.ctx)
+	if err != nil {
+		return err
+	}
+	if open {
+		return ErrConflict
+	}
+	return nil
+}
+
+// ActiveProfile 核实现值版本与对应未清除密文同时存在，供姓名换版核验证件和持卡人依据。
+func (p *ProfileSession) ActiveProfile(person int64, field string) (bool, error) {
+	rows, err := p.x.Tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(int64(p.x.Actor.TenantID)), hcmperprofile.PersonID(person),
+		hcmperprofile.FieldCode(field), hcmperprofile.ActiveUntilIsNil(), hcmperprofile.SecretIDNotNil()).All(p.x.ctx)
+	if err != nil || len(rows) != 1 {
+		return false, err
+	}
+	return p.x.Tx.HcmPerSecret.Query().Where(hcmpersecret.ID(*rows[0].SecretID), hcmpersecret.TenantID(int64(p.x.Actor.TenantID)),
+		hcmpersecret.PersonID(person), hcmpersecret.Item(field), hcmpersecret.PurgedAtIsNil(), hcmpersecret.EraseState("OPEN"), hcmpersecret.CipherNotNil()).Exist(p.x.ctx)
+}
+
+// NameExists 同名候选人另交独立审批核对，不把同名直接当同一人。
+func (p *ProfileSession) NameExists(person int64, name string) (bool, error) {
+	return p.x.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(int64(p.x.Actor.TenantID)), hcmperperson.DisplayName(name),
+		hcmperperson.State("ACTIVE"), hcmperperson.IDNEQ(person)).Exist(p.x.ctx)
+}
+
 // CurrentProfiles 读取指定人员的资料版本，调用方负责业务日和权限过滤。
 func (p *ProfileSession) CurrentProfiles(person int64) ([]*ent.HcmPerProfile, error) {
 	return p.x.Tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(int64(p.x.Actor.TenantID)), hcmperprofile.PersonID(person)).Order(ent.Asc(hcmperprofile.FieldID)).All(p.x.ctx)
@@ -333,6 +390,19 @@ func (p *ProfileSession) ApprovalAction(q *api.PersonnelApprovalAction, write bo
 
 // ApprovalViews 返回本事务实际审批核看适配，缺实现时必须拒绝。
 func (p *ProfileSession) ApprovalViews() ApprovalViews { return p.x.approvalViews }
+
+// DayRange 返回账套时区的业务日半开区间，历史资料按业务日重叠查询。
+func (p *ProfileSession) DayRange(day string) (time.Time, time.Time, error) {
+	loc, err := time.LoadLocation(p.x.team.Book.TimeZone)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	start, err := time.ParseInLocation(time.DateOnly, day, loc)
+	if err != nil {
+		return time.Time{}, time.Time{}, ErrInvalid
+	}
+	return start, start.AddDate(0, 0, 1), nil
+}
 
 // BusinessDay 返回账套当地业务日，避免服务器时区改写生效日。
 func (p *ProfileSession) BusinessDay() string {

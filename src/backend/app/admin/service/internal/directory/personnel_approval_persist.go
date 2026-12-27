@@ -37,6 +37,16 @@ func (t *approvalTicket) sourceAndSeat(move per.ApprovalMove, q *api.PersonnelAp
 	if t.body.History != nil {
 		return nil
 	}
+	// 资料更正在同一批准事务内采用，不建立执行来源；只占用同一人修改在办。
+	if t.body.Profile != nil {
+		if q.Action == "SUBMIT" {
+			return t.reserveDocket()
+		}
+		if move.ReleaseSeat {
+			return t.closeProfileExclusion()
+		}
+		return nil
+	}
 	if q.Action == "SUBMIT" {
 		if err := t.claimEntry(); err != nil {
 			return err

@@ -52,6 +52,8 @@ message ProfileIdentityRequest {
   string reason = 7; // 变更原因
   bytes proof = 8; // 本次上传的证明原件
   string extension = 9; // 证明文件扩展名
+  string expiry = 10; // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
+  string expiry_note = 11; // 证件已过期时另行核实的说明
 }
 
 // 提交回执只返回审批定位，不含姓名或证件原文。
