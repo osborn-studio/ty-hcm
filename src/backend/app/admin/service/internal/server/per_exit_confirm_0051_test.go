@@ -3,6 +3,8 @@ package server_test
 
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/pkg/entgo/viewer"
 	"strings"
@@ -38,12 +40,13 @@ func (a *closing0017) grantConfirm51(t *testing.T) {
 	perDirect(t, a.fixture, float64(uid), "confirm_exit")
 }
 
-// actualCut51 仅模拟 0050 已投递且取得成功回执的结果。
+// actualCut51 仅模拟 0050 已投递且取得成功回执的结果，字段口径与处理器一致。
 func (a *closing0017) actualCut51(t *testing.T) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	db.HcmPerDelivery.Update().SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.Update().SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	writeFixtureCut(t, db, ctx, cut, task, time.Now().UTC())
 }
 
 // TestPER0051Confirm 各权限独立，停权前拒绝。回查不重退、不重建交接。

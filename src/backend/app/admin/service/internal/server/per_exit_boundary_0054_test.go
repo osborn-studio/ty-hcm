@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
@@ -15,6 +16,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -87,9 +90,8 @@ func TestPER0054AlreadyCut(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	old := db.HcmPerExitCurrent.Query().OnlyX(ctx)
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	db.HcmPerExitCurrent.UpdateOne(old).SetCutAt(at).AddVersion(1).ExecX(ctx)
 	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
-	db.HcmPerDelivery.UpdateOne(intent).SetState("SUCCESS").SetAttempt(1).SetReceiptKey("cut-once").SetReceiptRef("cut-proof").AddVersion(1).ExecX(ctx)
+	writeFixtureCut(t, db, ctx, old, intent, at)
 	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	// 同一已执行的停权和在用编制、交接仍未动。
@@ -100,6 +102,42 @@ func TestPER0054AlreadyCut(t *testing.T) {
 	}
 	signer := independentOfficer0054(t, a)
 	signer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+}
+
+// TestPER0054ReplaceAfterProcessorCut 真实处理器停权后仍可替代原安排，继承回执不再升代。
+func TestPER0054ReplaceAfterProcessorCut(t *testing.T) {
+	a := verified0054(t)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	a.processorCut0054(t)
+	old := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
+	if old.CutAt == nil || intent.State != "SUCCESS" || intent.Attempt != 1 || intent.ReceiptKey == nil || intent.ReceiptRef == nil {
+		t.Fatal("真实处理器未写出停权结果")
+	}
+	epoch := db.HcmAccountEpoch.GetX(ctx, int64(a.userID)).Version
+	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
+	approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	// 继承同一停权回执和实际时刻，不再升代，也不重复停权。
+	now := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	after := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
+	if now.CutAt == nil || !now.CutAt.Equal(*old.CutAt) || *now.CutKey != *old.CutKey ||
+		after.ID != intent.ID || after.State != "SUCCESS" || after.Attempt != 1 || *after.ReceiptKey != *intent.ReceiptKey ||
+		db.HcmAccountEpoch.GetX(ctx, int64(a.userID)).Version != epoch ||
+		db.HcmPerSeat.Query().OnlyX(ctx).State != "USED" || db.HcmPerHandoff.Query().ExistX(ctx) {
+		t.Fatal("替代重复停权、升代或动了在用编制与交接")
+	}
+}
+
+// processorCut0054 由真实到期停权处理器执行原安排，最后工作日已过，按数据库实际时刻判断。
+func (a *closing0017) processorCut0054(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+		_, err := directory.RunExitCut(ctx, tx, task)
+		return err
+	}).Err)
 }
 
 // TestPER0054NewOwner 未停权的原指令改由新责任人承担，原审批人失权不影响新办理。
@@ -135,13 +173,13 @@ func requireNewOwner0054(t *testing.T, a *closing0017, ready object) {
 	}
 }
 
-// currentCut0054 只回报当前有效安排，旧安排不得补记实际时间。
+// currentCut0054 只回报当前有效安排，旧安排不得补记实际时间，字段口径与处理器一致。
 func (a *closing0017) currentCut0054(t *testing.T) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	db.HcmPerDelivery.Update().SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.Update().Where(hcmperexitcurrent.ClosedAtIsNil()).SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	writeFixtureCut(t, db, ctx, cut, task, time.Now().UTC())
 }
 
 // TestPER0054NoLegacyTermination 有通用终止资格也不能终止旧离职或为未登记单发起替代。

@@ -26,8 +26,7 @@ func TestPER0053NewOwnerRace(t *testing.T) {
 	next := db.HcmPerDelivery.Query().Where(d.InstructionKey(*cut.CutKey)).OnlyX(ctx)
 	a.expirePrevious53(t, cut)
 	db.HcmTenantGuard.Intercept(exitClock51(next.NextAt.Add(time.Minute)))
-	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(next.NextAt).AddVersion(1).ExecX(ctx)
-	db.HcmPerDelivery.UpdateOne(next).SetState("SUCCESS").SetReceiptKey("only-current").SetReceiptRef("current-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
+	writeFixtureCut(t, db, ctx, cut, next, next.NextAt.Add(time.Minute))
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "CONFIRM_EXIT"), 409)
 	db.HcmDirectGrant.Update().Where(g.ItemID("per.exit"), g.BindingID(cut.SubmitBindingID)).SetDateTo(a.day.AddDate(0, 0, 14)).AddVersion(1).ExecX(ctx)
 	// 两个请求只可关账一次。

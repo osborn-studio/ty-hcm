@@ -69,8 +69,7 @@ func (a *closing0017) advanceSlice51(t *testing.T, today time.Time) {
 	a.day = today.AddDate(0, 0, 1)
 	a.nextExitRule51(t)
 	db.HcmTenantGuard.Intercept(exitClock51(delivery.NextAt.Add(time.Minute)))
-	db.HcmPerDelivery.UpdateOne(delivery).SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(delivery.NextAt).AddVersion(1).ExecX(ctx)
+	writeFixtureCut(t, db, ctx, cut, delivery, delivery.NextAt.Add(time.Minute))
 }
 
 // exitClock51 只调整本次独立测试企业锁后的核验时刻，版本和其他查询仍由主库返回。

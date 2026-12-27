@@ -6,6 +6,7 @@ import (
 	"time"
 
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -78,8 +79,8 @@ func (a *closing0017) finishTwice52(t *testing.T, id, version int64) {
 	}
 	row := db.HcmPerDelivery.Query().Where(d.State("PENDING")).OnlyX(ctx)
 	db.HcmTenantGuard.Intercept(exitClock51(row.NextAt.Add(time.Minute)))
-	db.HcmPerDelivery.UpdateOne(row).SetState("SUCCESS").SetReceiptKey("third-ack").SetReceiptRef("third-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.Update().SetCutAt(row.NextAt).AddVersion(1).ExecX(ctx)
+	cut := db.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(ctx)
+	writeFixtureCut(t, db, ctx, cut, row, row.NextAt.Add(time.Minute))
 	// 唯一实占必须恰好推进一个版本。
 	q := entryAction(a.ready, "CONFIRM_EXIT")
 	approvalConfirm(t, a.officer, q)
