@@ -4,6 +4,8 @@ package directory
 import (
 	"errors"
 	"fmt"
+	"time"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
@@ -115,21 +117,40 @@ func (v *termChange) reviewPurpose() error {
 	return nil
 }
 
+// targetJob 只有离职可提前截止固定期限雇佣，原期间须覆盖最后工作日且尚未办理离职。
+func (v *termChange) targetJob() (*ent.HcmPerEmployment, error) {
+	p, q := v.proof, v.q
+	end := hcmperemployment.ValidUntilIsNil()
+	if p.Axis == "EXIT" {
+		// q.Day 为首个不在册日，原排他止日可等于它，但不能更早。
+		end = hcmperemployment.And(hcmperemployment.ExitRefIsNil(), hcmperemployment.Or(end, hcmperemployment.ValidUntilGTE(q.Day)))
+	}
+	return v.Tx.HcmPerEmployment.Query().Where(hcmperemployment.TenantID(q.Tenant), hcmperemployment.EmploymentNo(p.Job),
+		hcmperemployment.EmployerKey(p.Company), hcmperemployment.ValidFromLTE(q.Day), end).ForShare().Only(v.ctx)
+}
+
+// originalEnd 对照原段的精确止日或空上界，查验和落库均不得覆盖其他已排期间。
+func originalEnd[P any](until *time.Time, open func() P, equal func(time.Time) P) P {
+	if until == nil {
+		return open()
+	}
+	return equal(*until)
+}
+
 // target 同一人另一雇佣不参与本次变动。
 func (v *termChange) target() error {
-	p, q := v.proof, v.q
-	job, err := v.Tx.HcmPerEmployment.Query().Where(hcmperemployment.TenantID(q.Tenant), hcmperemployment.EmploymentNo(p.Job),
-		hcmperemployment.EmployerKey(p.Company), hcmperemployment.ValidFromLTE(q.Day), hcmperemployment.ValidUntilIsNil()).ForShare().Only(v.ctx)
+	job, err := v.targetJob()
 	if err != nil {
 		return termLookupError(err)
 	}
 	// 已预约后续主职的情况不能直接覆盖。
-	seg, err := v.Tx.HcmPerSegment.Query().Where(hcmpersegment.TenantID(q.Tenant), hcmpersegment.EmploymentID(job.ID), hcmpersegment.Kind("PRIMARY"),
-		hcmpersegment.ReplacedByIsNil(), hcmpersegment.ValidFromLTE(q.Day), hcmpersegment.ValidUntilIsNil()).ForShare().Only(v.ctx)
+	end := originalEnd(job.ValidUntil, hcmpersegment.ValidUntilIsNil, hcmpersegment.ValidUntil)
+	seg, err := v.Tx.HcmPerSegment.Query().Where(hcmpersegment.TenantID(v.q.Tenant), hcmpersegment.EmploymentID(job.ID), hcmpersegment.Kind("PRIMARY"),
+		hcmpersegment.ReplacedByIsNil(), hcmpersegment.ValidFromLTE(v.q.Day), end).ForShare().Only(v.ctx)
 	if err != nil {
 		return termLookupError(err)
 	}
-	if fmt.Sprint(seg.OrgID) != p.Store {
+	if fmt.Sprint(seg.OrgID) != v.proof.Store {
 		return roles.ErrForbidden
 	}
 	v.job, v.segment = job, seg

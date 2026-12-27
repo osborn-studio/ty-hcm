@@ -62,6 +62,7 @@ func (x *fieldQueue) openDockets() ([]*ent.HcmPerDocket, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 按原单收集关联编号，不为每个登记分别查任务。
 	for _, row := range rows {
 		x.cases = append(x.cases, row.CaseID)
 		x.revisions = append(x.revisions, row.RevisionID)
@@ -80,6 +81,7 @@ func (x *fieldQueue) loadQueue() error {
 	if err != nil {
 		return err
 	}
+	// 用同一批任务编号加载本代候选，避免按人逐个查询。
 	ids := make([]int64, 0, len(tasks))
 	for _, task := range tasks {
 		x.tasks[task.RevisionID] = append(x.tasks[task.RevisionID], task)
@@ -99,6 +101,7 @@ func (x *fieldQueue) loadReviews(tasks []int64) error {
 		return err
 	}
 	var ids []int64
+	// 按原修订归集复核来源，避免从其他修订补入已失效的资格。
 	for _, review := range reviews {
 		x.reviews[review.RevisionID] = append(x.reviews[review.RevisionID], review)
 		ids = append(ids, review.ID)

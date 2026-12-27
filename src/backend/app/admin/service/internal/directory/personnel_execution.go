@@ -46,8 +46,7 @@ func (w Workflow) executionEntry(ctx context.Context, id int64, q *api.Personnel
 		// 从本次登录的服务上下文获取处理方。
 		t.processor, _ = ctx.Value(entryProcessorKey{}).(EntryProcessor)
 		out, err = w.allowedEntry(t, q, write)
-		delivery = t.delivery
-		rejected = t.rejected
+		delivery, rejected = t.delivery, t.rejected
 		return err
 	})
 	// 失效决定独立留证并已提交，此时才向原签署返回冲突。
@@ -114,6 +113,7 @@ type entryExecution struct {
 	facts      EntryFacts                // 到岗、服务资格或永久失效凭据
 	registered *perstore.ExecutionRecord // 已登记原单的有效指令和签署。
 	closing    perstore.Closure          // 经核实的期间、未生效证明和原始签署人。
+	bindingEnd string                    // 原提交绑定正式终结的版本依据，仅在已批准入职的受阻签署中使用。
 	rejected   bool                      // 保留失效决定后才返回拒绝。
 }
 
@@ -122,6 +122,7 @@ func (t *entryExecution) entryOperator(action string) bool {
 	if t.owners != nil {
 		return t.registeredOperator(action)
 	}
+	// 未登记的原单保留发起人办理和独立授权两条路径。
 	actor := workActor(t.me)
 	edit := t.permit(t.me, "entry", "submit", "DRAFT")
 	owner := actor == t.Value.Owner && edit
@@ -135,7 +136,11 @@ func (t *entryExecution) entryOperator(action string) bool {
 			return true
 		}
 	}
-	// 终止要求独立核准，执行授权不得替代。
+	return t.independentExecution(actor, action)
+}
+
+// independentExecution 终止要求独立核准，执行授权不得替代。
+func (t *entryExecution) independentExecution(actor flow.Actor, action string) bool {
 	op := "execute"
 	if action == "TERMINATE" {
 		op = "terminate"
@@ -178,6 +183,7 @@ func (t *entryExecution) changeEntry(q *api.PersonnelApprovalAction, req flow.Re
 		}
 		return t.staleClosure(q, req)
 	}
+	// 受阻等处置依赖原单登记及指令证据，旧执行不能绕过登记。
 	if t.owners != nil {
 		return t.changeRegistered(q, req, write)
 	}

@@ -21,12 +21,17 @@ type CandidateScope struct {
 
 // Load 在办单和在职段均批量查，结果排序后纳入预览签署。
 func (c *CandidateScope) Load(ctx context.Context, tx *ent.Tx) error {
-	drafts, err := tx.HcmPerDocket.Query().Where(d.TenantID(c.Tenant), d.PersonIDIn(c.People...), d.StageNotIn("APPLIED", "COMPLETED", "CANCELLED", "TERMINATED")).Select(d.FieldOrgID).All(ctx)
+	drafts, err := tx.HcmPerDocket.Query().Where(d.TenantID(c.Tenant), d.PersonIDIn(c.People...), d.StageNotIn("APPLIED", "COMPLETED", "CANCELLED", "TERMINATED")).
+		Select(d.FieldOrgID, d.FieldOtherOrgID).All(ctx)
 	if err != nil {
 		return err
 	}
 	for _, v := range drafts {
 		c.Stores = append(c.Stores, v.OrgID)
+		// 原单已按来源核实两侧，同店不需要第二个组织，跨店不能漏掉接收店。
+		if v.OtherOrgID != nil {
+			c.Stores = append(c.Stores, *v.OtherOrgID)
+		}
 	}
 	return c.primary(ctx, tx)
 }

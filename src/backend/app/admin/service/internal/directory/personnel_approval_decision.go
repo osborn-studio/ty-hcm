@@ -39,6 +39,12 @@ func (t *approvalTicket) resolveMove(c flow.Decision) (per.ApprovalMove, error) 
 	if c.Action == "REASSIGN" {
 		c.Next = c.Route
 	}
+	// 未登记的单人指派也须在送审时验证终审候选，不允许接收后才发现全员无权。
+	if c.Action == "SUBMIT" && len(t.fixed.rule.Nodes) == 2 {
+		if _, err := currentCandidate(t.approvalRoute(2)); err != nil {
+			return per.ApprovalMove{}, ErrConflict
+		}
+	}
 	move, err := per.MoveApproval(v, c, valueOf(t.seat.Reserve))
 	if err != nil {
 		return per.ApprovalMove{}, err

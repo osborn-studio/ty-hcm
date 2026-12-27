@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	o "go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
@@ -120,10 +121,24 @@ func TestPER0033TransferSlots(t *testing.T) {
 	db.HcmPerDocket.UpdateOne(d).SetOtherOrgID(4002).SetPersonID(p.ID).AddVersion(1).ExecX(ctx)
 	series0037(t, a.approvalEnv, db.HcmRevision.GetX(ctx, d.RevisionID), "co2")
 	receiving0033(t, a)
-	originalUse0033(t, a)
+	originalUse0033(t, a.termEnv)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	a.transferSlots0033(t, d, p)
-	executeMove0033(t, a, sent, operator)
+	received := a.receiveMove0033(t, d, p, sent)
+	executeMove0033(t, a, received, operator)
+	a.assertSteps15(t, d.RevisionID, []string{"receive", "approve"})
+}
+
+// receiveMove0033 接收只进入终审，两侧在办和目标号额保持，不能提前发出执行。
+func (a *transferEnv) receiveMove0033(t *testing.T, d *ent.HcmPerDocket, p *ent.HcmPerPerson, sent object) object {
+	t.Helper()
+	row := a.receive15(t, sent)
+	a.transferSlots0033(t, d, p)
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if a.db.Client.HcmExecution.Query().Where(hcmexecution.RevisionID(d.RevisionID)).ExistX(ctx) {
+		t.Fatal("接收后未经终审已有执行")
+	}
+	return row
 }
 
 // receiving0033 接收方引用独立的核准岗位和额度，旧转出工作保留原版证据。
@@ -144,8 +159,8 @@ func receiving0033(t *testing.T, a *transferEnv) {
 		SetQuotaKey("quota2").SetValidFrom(a.day).SetLimitCount(1).ExecX(ctx)
 }
 
-// originalUse0033 转出方有已核准的工作主号和真实的旧工作标识。
-func originalUse0033(t *testing.T, a *transferEnv) {
+// originalUse0033 转出或离职前须有可按真实标识回查的原工作用途及独立公司主号。
+func originalUse0033(t *testing.T, a *termEnv) {
 	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	j := db.HcmPerEmployment.Query().OnlyX(ctx)
@@ -153,7 +168,10 @@ func originalUse0033(t *testing.T, a *transferEnv) {
 	staff := db.HcmPerIdentifier.Query().Where(i.Kind("STAFF")).OnlyX(ctx)
 	owner := db.HcmPerStaffOwner.Create().SetTenantID(1).SetCompanyKey("co1").SetSubjectKey(p.PersonKey).SetStaffNo(staff.ValueKey).SetProofKey("history").SetRevisionID(staff.RevisionID).SaveX(ctx)
 	db.HcmPerStaffUse.Create().SetTenantID(1).SetOriginBookID(j.OriginBookID).SetCompanyKey("co1").SetPersonID(p.ID).SetOwnerID(owner.ID).
-		SetRole("WORK").SetIdentifierID(staff.ID).SetEmploymentID(j.ID).SetRevisionID(staff.RevisionID).SetValidFrom(j.ValidFrom).ExecX(ctx)
+		SetRole("WORK").SetIdentifierID(staff.ID).SetEmploymentID(j.ID).SetRevisionID(staff.RevisionID).SetValidFrom(j.ValidFrom).SetNillableValidUntil(j.ValidUntil).ExecX(ctx)
+	// 公司主号不随单次工作结束。
+	db.HcmPerStaffUse.Create().SetTenantID(1).SetOriginBookID(j.OriginBookID).SetCompanyKey("co1").SetPersonID(p.ID).SetOwnerID(owner.ID).
+		SetRole("COMPANY").SetRevisionID(staff.RevisionID).SetValidFrom(j.ValidFrom).ExecX(ctx)
 }
 
 // executeMove0033 新公司发新号，同日结束原公司工作号，两个占位同时关闭。

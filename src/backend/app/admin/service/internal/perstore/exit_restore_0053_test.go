@@ -2,6 +2,7 @@
 package perstore
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func restore0053(last string) (exitCorrection, exitRestoreView) {
 	b := exitRestoreBasis{day: "2026-12-23", scope: "甲乙", materials: "资料一", card: "乙现卡", includesRecovery: last == "" || last >= "2026-12-23"}
 	q := exitCorrection{original: source, change: case0053(61, "b"), last: last, revoke: last == "", basis: b,
 		submitter: party0054(2, "乙"), approver: party0054(3, "丙"), approvalRef: "approval-61",
-		rule: flow.Basis{RuleID: 7, Steps: 2, Digest: strings.Repeat("b", 64), EffectiveAt: day0053(23)}}
+		rule: flow.Basis{RuleID: 7, Steps: 1, Digest: strings.Repeat("b", 64), EffectiveAt: day0053(23)}}
 	return q, view0053(q)
 }
 
@@ -101,10 +102,17 @@ func checkPending0053(t *testing.T, q exitCorrection, v exitRestoreView, n exitP
 	if s.submitter != q.submitter.actor || s.arrangement.SubmitBindingID != 12 || n.approver != q.approver.actor || n.approvalRef != q.approvalRef {
 		t.Fatal("错误沿用首次离职旧提交或审批身份")
 	}
-	// 新冻结修订已批准，没有二审任务，执行至新截止次日才可确认。
+	checkExecution0053(t, q, v, n)
+}
+
+// checkExecution0053 新冻结修订已批准，没有二审任务，执行至新截止次日才可确认。
+func checkExecution0053(t *testing.T, q exitCorrection, v exitRestoreView, n exitPending) {
+	t.Helper()
+	s := n.source
 	if n.revision.State != "APPROVED" || n.revision.Assignee != (flow.Actor{}) || n.revision.Submitter != s.submitter || n.revision.Frozen.RuleID != q.rule.RuleID || n.revision.Frozen.Digest != v.fresh.effect.InputDigest {
 		t.Fatalf("新修订缺少冻结内容或多出一次审批 %+v", n.revision)
 	}
+	// 截止时间取自新安排，不能沿用上次离职的执行身份。
 	st, err := s.arrangement.At(v.at)
 	if err != nil || n.execution.State != "READY" || n.execution.Identity != s.effect || !n.execution.DueAt.Equal(st.Cutoff) || n.execution.InitiatorKey != "乙" {
 		t.Fatal("新执行没有绑定新截止或本次提交人")
@@ -124,6 +132,17 @@ func TestPER0053RevokeOnlyPrimary(t *testing.T) {
 	}
 	if !got.use.supplement || got.use.card != "" || got.clearFrom != "" || got.original.source.arrangement.State != "CONFIRMED" {
 		t.Fatalf("错误重开旧件或覆盖原确认 %+v", got)
+	}
+}
+
+// TestPER0053SingleApproval 已离职更正只能使用一步审批，零步或两步都不能直接生效。
+func TestPER0053SingleApproval(t *testing.T) {
+	for _, steps := range []int32{0, 2} {
+		t.Run(fmt.Sprintf("steps=%d", steps), func(t *testing.T) {
+			q, v := restore0053("2026-12-31")
+			q.rule.Steps = steps
+			expect0053(t, q, v, "REJECT")
+		})
 	}
 }
 

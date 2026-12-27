@@ -98,7 +98,8 @@ func (x *transferChange) receiveSegment(log *entryChanges) (int64, error) {
 // endJob 结束一份明确的原关系及其唯一工号。
 func (x *transferChange) endJob(log *changeBatch) error {
 	j, s := x.job, x.exit.Staff
-	err := x.Tx.HcmPerEmployment.UpdateOne(j).Where(hcmperemployment.ValidUntilIsNil(), hcmperemployment.Version(j.Version)).
+	end := originalEnd(j.ValidUntil, hcmperemployment.ValidUntilIsNil, hcmperemployment.ValidUntil)
+	err := x.Tx.HcmPerEmployment.UpdateOne(j).Where(end, hcmperemployment.Version(j.Version)).
 		SetValidUntil(x.q.Day).SetExitRef(x.revisionRef()).SetLastEventID(log.event).SetUpdatedAt(x.Now).AddVersion(1).Exec(x.ctx)
 	if err != nil {
 		return err

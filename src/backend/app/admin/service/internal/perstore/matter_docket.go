@@ -134,7 +134,7 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 	if p.Company != m.Company || p.Day == "" || m.Period.From != "" && m.Period.From != p.Day {
 		return m, flow.ErrConflict
 	}
-	period, err := per.BusinessPeriod(p.Day, p.Last)
+	period, err := p.matterPeriod()
 	if err != nil {
 		return m, flow.ErrConflict
 	}
@@ -149,6 +149,19 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 		m.Kind = map[string]string{"SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY", "EXIT": "EXIT"}[p.Axis]
 	}
 	return m, nil
+}
+
+// matterPeriod 离职的生效日是首个不在册日。只有支援、兼岗等普通任职把 Last 当期间末日。
+func (p *TermProof) matterPeriod() (orgfacts.Period, error) {
+	if p.Axis != "EXIT" {
+		return per.BusinessPeriod(p.Day, p.Last)
+	}
+	last, err := per.BusinessPeriod(p.Last, p.Last)
+	if err != nil || last.Until != p.Day {
+		return orgfacts.Period{}, flow.ErrConflict
+	}
+	// 在办互斥以最后工作日定位，不按首个不在册日解锁。实际锁期另据原雇佣止日核对。
+	return orgfacts.Period{From: last.From}, nil
 }
 
 // transferMatter 只有跨公司同时占接收公司，调店按原公司业务判断。

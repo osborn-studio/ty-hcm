@@ -56,7 +56,9 @@ func (x *entryChanges) staffUse(role string) *ent.HcmPerStaffUseCreate {
 // closeStaffUse 仅截止本次离开的工作主号，历史尚未切换的标识没有独立工作用途。
 func (x *transferChange) closeStaffUse(log *changeBatch) error {
 	j := x.job
-	r, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(j.TenantID), u.EmploymentID(j.ID), u.ReplacedByIsNil(), u.Role("WORK"), u.ValidUntilIsNil()).ForUpdate().Only(x.ctx)
+	// 固定期限的工作主号与原雇佣同止。锁定和截止都必须核对同一上界。
+	end := originalEnd(j.ValidUntil, u.ValidUntilIsNil, u.ValidUntil)
+	r, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(j.TenantID), u.EmploymentID(j.ID), u.ReplacedByIsNil(), u.Role("WORK"), end).ForUpdate().Only(x.ctx)
 	if ent.IsNotFound(err) && x.owners == nil {
 		return nil
 	}
@@ -67,5 +69,5 @@ func (x *transferChange) closeStaffUse(log *changeBatch) error {
 		return ErrConflict
 	}
 	log.closeRow("STAFF_USE", r.ID, r.Version)
-	return x.Tx.HcmPerStaffUse.UpdateOne(r).Where(u.Version(r.Version), u.ValidUntilIsNil()).SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).Exec(x.ctx)
+	return x.Tx.HcmPerStaffUse.UpdateOne(r).Where(u.Version(r.Version), end).SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).Exec(x.ctx)
 }

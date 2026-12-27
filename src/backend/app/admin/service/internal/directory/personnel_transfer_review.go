@@ -104,6 +104,7 @@ func (x *transferChange) occupied() error {
 	if err != nil {
 		return termLookupError(err)
 	}
+	// 逐片核占用键，末片止日须与原主职止日精确相符，不能按末日过滤掉中间片。
 	if !coveredOriginal(s, x.original) || !x.original[len(x.original)-1].ValidFrom.Before(q.Day) {
 		return roles.ErrConflict
 	}

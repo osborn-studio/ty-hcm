@@ -11,18 +11,39 @@ import (
 )
 
 // handoverFields 缺少版本时不能推断任何办理资料已授权。
-func (t *approvalTicket) handoverFields(d *ent.HcmPerDocket, m *scopeproof.Colleague) (perstore.FieldVersion, error) {
-	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, []string{d.CompanyKey})
+func (t *approvalTicket) handoverFields(d *ent.HcmPerDocket, m *scopeproof.Colleague) ([]perstore.FieldVersion, error) {
+	companies, err := t.docketCompanies(d)
 	if err != nil {
-		return perstore.FieldVersion{}, err
+		return nil, err
 	}
-	fields, ok := versions.Resolve(d.CompanyKey, d.OrgID)
-	if !ok || !fields.Matrix.Allows("handle", "name", false) || !fields.Matrix.Allows("handle", "staffNo", false) {
-		return fields, ErrForbidden
+	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, companies)
+	if err != nil {
+		return nil, err
 	}
-	// 已批后仅核实资料，不把交接当成代录授权。
-	if d.FillMode == "PROXY" && d.Stage != "ARRIVAL" && !t.proxyHandover(d, m, fields) {
-		return fields, ErrForbidden
+	// 组装已核准的两侧版本，同店同公司只有一侧。
+	fields, err := handoverVersions(d, versions, companies)
+	if err != nil {
+		return nil, err
+	}
+	if d.FillMode == "PROXY" && d.Stage != "ARRIVAL" && !t.proxyHandover(d, m, fields[0]) {
+		return nil, ErrForbidden
+	}
+	return fields, nil
+}
+
+// handoverVersions 两侧资料权限均应允许经办人读取核对身份所需的姓名、工号。
+func handoverVersions(d *ent.HcmPerDocket, versions perstore.FieldVersions, companies []string) ([]perstore.FieldVersion, error) {
+	var fields []perstore.FieldVersion
+	for i, company := range companies {
+		store := d.OrgID
+		if i > 0 {
+			store = valueOf(d.OtherOrgID)
+		}
+		v, ok := versions.Resolve(company, store)
+		if !ok || !v.Matrix.Allows("handle", "name", false) || !v.Matrix.Allows("handle", "staffNo", false) {
+			return nil, ErrForbidden
+		}
+		fields = append(fields, v)
 	}
 	return fields, nil
 }
@@ -51,6 +72,7 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	if err != nil {
 		return err
 	}
+	// 按当前账套日核实候选人及其归并身份所在门店。
 	now := t.Now.In(zone)
 	set := perstore.CandidateScope{Tenant: t.row.TenantID, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
 	for _, v := range rows {
@@ -62,6 +84,7 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	if err = set.Load(t.ctx, t.Tx); err != nil {
 		return err
 	}
+	// 接手人须有权看到全部候选范围。
 	op.Stores = set.Stores
 	if !t.coversCandidates(t.team.Members[op.Next.MemberID], set.Stores) {
 		return ErrForbidden

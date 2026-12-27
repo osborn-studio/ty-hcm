@@ -30,8 +30,8 @@ func TestPER0011LockEveryRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 另一连接不能更新已经被拒绝的历史版或本企业的保护行。
-	expectPER0009(t, o.db, `SELECT id FROM hcm_per_policy WHERE id=$1 FOR NO KEY UPDATE NOWAIT`, "55P03", a.ID)
-	expectPER0009(t, o.db, `SELECT tenant_id FROM hcm_tenant_guard WHERE tenant_id=$1 FOR UPDATE NOWAIT`, "55P03", 1)
+	policyCheck9{t, o.db}.expectState(`SELECT id FROM hcm_per_policy WHERE id=$1 FOR NO KEY UPDATE NOWAIT`, "55P03", a.ID)
+	policyCheck9{t, o.db}.expectState(`SELECT tenant_id FROM hcm_tenant_guard WHERE tenant_id=$1 FOR UPDATE NOWAIT`, "55P03", 1)
 	checkOK(t, tx.Commit())
 }
 

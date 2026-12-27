@@ -18,6 +18,7 @@ func TestPER0018RegisteredActions(t *testing.T) {
 		t.Run(want, func(t *testing.T) {
 			buf := capturePersonnelLog(t)
 			req := httptest.NewRequest("POST", prefix+path+"?s=synthetic-param", strings.NewReader("synthetic-body"))
+			// 只允许固定注册路径映射到受控动作名。
 			if !isPersonnelHTTP(req) || personnelAction(req) != want {
 				t.Fatal("未识别受控动作")
 			}

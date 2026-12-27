@@ -30,33 +30,49 @@ func (t *approvalTicket) approvedInstruction() string {
 
 // registeredOperator 真实执行另验操作权，已办同键只回读原许可范围。
 func (t *entryExecution) registeredOperator(action string) bool {
-	state := t.current.State
-	if state == "APPLIED" {
-		state = "READY"
-	}
-	if state == "TERMINATED" {
-		state = "READY"
-		if action == "TERMINATE" {
-			state = "BLOCKED"
-		}
-	}
+	state := t.registeredState(action)
 	switch action {
 	case "CANCEL":
 		return t.permit(t.me, "cancel", "execute", state)
 	case "CONFIRM_CANCEL":
 		return t.permit(t.me, "cancel_confirm", "execute", state)
-	case "NO_SHOW":
-		return t.permit(t.me, "execute", "execute", state)
 	case "TERMINATE":
 		return t.permit(t.me, "terminate", "execute", state)
-	case "DISPATCH", "CHECK", "RESTORE", "BLOCK":
+	case "DISPATCH", "CHECK", "RESTORE", "BLOCK", "NO_SHOW":
 		return t.permit(t.me, "execute", "execute", state)
 	}
 	return false
 }
 
+// registeredState 终态按原操作所在节点复核，异常终止的签署只来自受阻节点。
+func (t *entryExecution) registeredState(action string) string {
+	state := t.current.State
+	if state == "TERMINATED" && action == "TERMINATE" {
+		return "BLOCKED"
+	}
+	if state == "APPLIED" || state == "TERMINATED" {
+		return "READY"
+	}
+	return state
+}
+
 // loadRegistered 各事务分别装配当前代，审批内容只取真正冻结的修订。
 func (t *entryExecution) loadRegistered(action string) error {
+	if err := t.readRegistered(); err != nil {
+		return err
+	}
+	// 先查原件和登录资格，再核实到岗确认与生效期间。
+	if err := t.inspectEntry(action); err != nil {
+		return err
+	}
+	if err := t.confirmEntry(action); err != nil {
+		return err
+	}
+	return t.periods(action)
+}
+
+// readRegistered 当前代须与原修订、处理方和生效日期相符。
+func (t *entryExecution) readRegistered() error {
 	d, err := t.docket()
 	if err != nil {
 		return err
@@ -69,16 +85,7 @@ func (t *entryExecution) loadRegistered(action string) error {
 		return err
 	}
 	t.registered = v
-	if err = t.matchInstruction(); err != nil {
-		return err
-	}
-	if err = t.inspectEntry(action); err != nil {
-		return err
-	}
-	if err = t.confirmEntry(action); err != nil {
-		return err
-	}
-	return t.periods(action)
+	return t.matchInstruction()
 }
 
 // matchInstruction 原代须能从冻结原单还原，禁止用其他业务的处理方。
@@ -101,12 +108,18 @@ func (t *entryExecution) changeRegistered(q *api.PersonnelApprovalAction, req fl
 	if q.Action != "DISPATCH" && q.Action != "CHECK" {
 		return t.closureCommand(q, req, write)
 	}
+	return t.executeRegistered(q, req, write)
+}
+
+// executeRegistered 预览和真正的派发或回查须面对相同的批准、确认和投递状态。
+func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	next, err := t.registeredStep(q)
 	if err != nil {
 		return nil, err
 	}
 	r := t.registered
 	proof := orgDigest(t.Guard, t.current, q.Action, q.Reason, r.Actor, r.Docket.Version, r.Instruction, r.Inspection, r.Confirmation, t.gate, t.facts, next)
+	// 预览只签署本次核实的步骤。
 	if !write {
 		out := t.receipt()
 		out.Proof = proof
@@ -140,6 +153,7 @@ func (t *entryExecution) writeRegistered(q *api.PersonnelApprovalAction, req flo
 	if q.Action == "CHECK" {
 		return t.registeredReceipt(cmd, "CHECK")
 	}
+	// 取得实际投递权时，作废未决取消并留存尝试证据。
 	if err = t.expireCancellations(); err != nil {
 		return nil, err
 	}

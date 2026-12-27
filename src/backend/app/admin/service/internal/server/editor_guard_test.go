@@ -40,6 +40,7 @@ func TestEditorDisable(t *testing.T) {
 	f.call(t, editorPath+"/preview", in, 200)
 	f.call(t, editorPath+"/apply", in, 200)
 	other := *f
+	// 停用前先取得独立会话，验证原登录也会随停用失效。
 	other.token = other.call(t, "login", login, 200)["access_token"].(string)
 	editorAction(t, f, id, "DISABLE")
 	other.call(t, "me", nil, 401)
@@ -80,6 +81,7 @@ func TestEditorConcurrentRemoval(t *testing.T) {
 	f.call(t, editorPath+"/apply", in, 200)
 	other := *f
 	other.token = other.call(t, "login", login, 200)["access_token"].(string)
+	// 两份请求共用起跑信号，避免第二次预览已获知第一次提交结果。
 	start := make(chan struct{})
 	a := removal(t, f, id, start)
 	b := removal(t, &other, f.call(t, "me", nil, 200)["id"], start)
@@ -103,6 +105,7 @@ func removal(t *testing.T, f *fixture, id any, start <-chan struct{}) <-chan int
 	ensure(t, err)
 	req := httptest.NewRequest(http.MethodPost, "/admin/v1/"+editorPath+"/apply", bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
+	// 请求必须携带各自的真实会话，不能共享同一管理员令牌。
 	req.Header.Set("Authorization", "Bearer "+f.token)
 	result := make(chan int, 1)
 	go func() {

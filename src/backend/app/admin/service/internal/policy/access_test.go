@@ -23,6 +23,28 @@ func sample(now time.Time) Request {
 		Objects: []string{"A"}, Group: "G", Date: "2026-04-30", Actor: "reviewer", Maker: "maker"}
 }
 
+// TestCapabilityScope 查询只显示无待核件时的单对象能力，不能取得实际复核决定。
+func TestCapabilityScope(t *testing.T) {
+	now := time.Now().UTC()
+	q, g := sample(now), allowed(now)
+	if g.CoversCapability(q) {
+		t.Fatal("不得用目录分支决定已有经办人的业务请求")
+	}
+	q.Maker = ""
+	if !g.CoversCapability(q) || Allows(q, []Grant{g}) {
+		t.Fatal("展示资格与业务核准未隔离")
+	}
+	// 拒绝行与多对象请求都不能借单行展示扩大能力。
+	g.Deny = true
+	if g.CoversCapability(q) {
+		t.Fatal("拒绝行被用作能力")
+	}
+	g.Deny, g.Objects, q.Objects = false, g.Ceiling, g.Ceiling
+	if g.CoversCapability(q) {
+		t.Fatal("单行提示错误覆盖多个对象")
+	}
+}
+
 // 每项校验前都先验证基准允许，避免全部拒绝也能通过。
 func TestAccessBoundary(t *testing.T) {
 	now := time.Now().UTC()

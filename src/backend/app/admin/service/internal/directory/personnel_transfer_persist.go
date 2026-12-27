@@ -30,7 +30,8 @@ func (x *transferChange) persist(log *changeBatch) error {
 // closeOriginal 持锁且带版本关闭原任职，同时截止该段全部已核准依据。
 func (x *transferChange) closeOriginal(log *changeBatch) error {
 	s := x.segment
-	err := x.Tx.HcmPerSegment.UpdateOne(s).Where(hcmpersegment.Version(s.Version), hcmpersegment.ValidUntilIsNil()).
+	end := originalEnd(s.ValidUntil, hcmpersegment.ValidUntilIsNil, hcmpersegment.ValidUntil)
+	err := x.Tx.HcmPerSegment.UpdateOne(s).Where(hcmpersegment.Version(s.Version), end).
 		SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).Exec(x.ctx)
 	if err != nil {
 		return err
@@ -61,7 +62,8 @@ func (x *transferChange) releaseOriginal(log *changeBatch) error {
 func (x *transferChange) closeSeats(log *changeBatch, from, until int) error {
 	keys := make([]predicate.HcmPerSeat, 0, until-from)
 	for _, old := range x.original[from:until] {
-		keys = append(keys, hcmperseat.And(hcmperseat.ID(old.ID), hcmperseat.Version(old.Version)))
+		end := originalEnd(old.ValidUntil, hcmperseat.ValidUntilIsNil, hcmperseat.ValidUntil)
+		keys = append(keys, hcmperseat.And(hcmperseat.ID(old.ID), hcmperseat.Version(old.Version), end))
 		log.closeRow("SEAT", old.ID, old.Version)
 	}
 	u := x.Tx.HcmPerSeat.Update().Where(hcmperseat.TenantID(x.q.Tenant), hcmperseat.SegmentID(x.segment.ID), hcmperseat.Or(keys...),

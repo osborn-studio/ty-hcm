@@ -106,6 +106,7 @@ func (w Workflow) LegacyTermReceipt(ctx context.Context, q *api.PersonnelTermReq
 			return nil, err
 		}
 		if take.GetDraftCaseId() != "" {
+			// 接手过的旧草稿仍须校验原单和本次办理身份。
 			if err = x.checkLegacyTake(take); err != nil {
 				return nil, err
 			}
@@ -158,6 +159,7 @@ func (w Workflow) LegacyRuleReceipt(ctx context.Context, q *api.PersonnelRuleReq
 		if err != nil {
 			return nil, err
 		}
+		// 按表单和原发布参数还原命令域，避免不同规则共用回执。
 		req := x.request(publicationCode(form), q.Change.RequestKey, form+":"+orgDigest(company, store)[:40], q)
 		saved, err := x.legacyReceipt(req, "")
 		if err != nil {
