@@ -91,8 +91,18 @@ func (q DocketIssue) create(ctx context.Context, tx *ent.Tx, reg *ent.HcmPerRegi
 	if err != nil {
 		return nil, err
 	}
+	subject, err := verifiedSubject(ctx, tx, reg)
+	if err != nil {
+		return nil, err
+	}
+	if subject.key == q.Owner.PersonKey {
+		return nil, flow.ErrForbidden
+	}
+	if err = subject.checkEntry(ctx, tx, *reg.CaseID); err != nil {
+		return nil, err
+	}
 	return tx.HcmPerDocket.Create().SetTenantID(reg.TenantID).SetBookID(reg.IssueBookID).SetCaseID(*reg.CaseID).
-		SetRootCaseID(*reg.CaseID).SetRevisionID(q.RevisionID).SetKind("ENTRY").SetSubjectKey(reg.SubjectKey).
+		SetRootCaseID(*reg.CaseID).SetRevisionID(q.RevisionID).SetKind("ENTRY").SetSubjectKey(subject.key).SetNillablePersonID(subject.id).
 		SetCompanyKey(*reg.CompanyKey).SetOrgID(q.Store).SetOwnerMember(reg.IssuerMember).SetOwnerBindingID(q.Owner.BindingID).
 		SetStage("FILL").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(reg.ScopeDigest).SetForm(form).Save(ctx)
 }
