@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"entgo.io/ent/dialect/sql"
 	"fmt"
 	"time"
 
@@ -76,7 +77,7 @@ func (x *exitConfirmation) endBasis(log *changeBatch, touched map[int64]bool) er
 	return exitCount(n, ids, err)
 }
 
-// endSeats 横跨截止的才缩短。整片处于退出之后时只留退回记录，避免空期间。
+// endSeats 横跨截止的才缩短。截止后才开始的实占在原起日退回，保留空片凭据。
 func (x *exitConfirmation) endSeats(log *changeBatch) error {
 	var whole, part []int64
 	day := x.close.q.Day
@@ -105,8 +106,12 @@ func (x *exitConfirmation) releaseSeats(ids []int64, day *time.Time) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	n, err := x.Tx.HcmPerSeat.Update().Where(u.TenantID(x.job.TenantID), u.IDIn(ids...), u.State("USED"), u.SupersededByIsNil()).
-		SetNillableValidUntil(day).SetReleaseRef(x.revisionRef()).SetState("RELEASED").SetReleasedAt(x.Now).SetUpdatedAt(x.Now).AddVersion(1).Save(x.ctx)
+	change := x.Tx.HcmPerSeat.Update().Where(u.TenantID(x.job.TenantID), u.IDIn(ids...), u.State("USED"), u.SupersededByIsNil()).
+		SetNillableValidUntil(day).SetReleaseRef(x.revisionRef()).SetState("RELEASED").SetReleasedAt(x.Now).SetUpdatedAt(x.Now).AddVersion(1)
+	if day == nil {
+		change.Modify(func(q *sql.UpdateBuilder) { q.Set(u.FieldValidUntil, sql.Expr(u.FieldValidFrom)) })
+	}
+	n, err := change.Save(x.ctx)
 	return exitCount(n, ids, err)
 }
 

@@ -121,7 +121,7 @@ func (x *exitConfirmation) commit(req flow.Request) error {
 // recordConfirmation 先留完整来源和实际时刻，再用版本推进截止状态。
 func (x *exitConfirmation) recordConfirmation(cmd *ent.HcmCommand) error {
 	old := x.cut
-	basis := map[string]any{"until": x.dates.Until, "prior": old, "receipt": x.cutReceipt, "work": orgDigest(x.work), "confirmedAt": x.Now}
+	basis := map[string]any{"until": x.dates.Until, "prior": old, "receipt": x.cutReceipt, "work": orgDigest(x.work), "seats": x.work.Seats, "confirmedAt": x.Now}
 	ev := perstore.ExecutionEvidence{Kind: "EXIT_CONFIRM", Edition: 1, Digest: orgDigest(basis), Basis: basis}
 	if _, err := x.registered.Evidence(x.ctx, x.Tx, cmd, ev); err != nil {
 		return err
@@ -146,7 +146,11 @@ func (v *exitReview) exitPermit(action string) bool {
 	q := v.approvalRequest(v.me, "execute", "execute", "READY")
 	q.Action = "confirm_exit"
 	q.Actor, q.Maker = v.partyRoot(v.me.Person), v.partyRoot(v.owners.docket.SubjectKey)
-	return q.Actor != q.Maker && v.storePermit(v.me, q, v.body.Store)
+	if q.Actor == q.Maker || !v.storePermit(v.me, q, v.body.Store) {
+		return false
+	}
+	v.projectExitReason(q)
+	return true
 }
 
 // replayConfirmation 从原批准执行和确认代回查，不依赖已换代的新安排。
@@ -159,5 +163,9 @@ func (v *exitReview) replayConfirmation(ref string) (*api.PersonnelApprovalRecei
 		return nil, err
 	}
 	v.cut = b.Prior
+	v.useExitDate(v.cut)
+	if !v.exitPermit("CONFIRM_EXIT") {
+		return nil, ErrForbidden
+	}
 	return v.exitReceipt(v.receipt()), nil
 }

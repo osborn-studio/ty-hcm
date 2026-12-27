@@ -36,6 +36,7 @@ type exitReview struct {
 	recovery        *perstore.ExitRecovery // 当日核查依据。
 	cutReceipt      string                 // 按工作查实的停权回执。
 	applicant       flow.Actor             // 本次关联申请人。
+	beforeSeats     []*ent.HcmPerSeat      // 确认前的原始席位，不由已退还的空片反推。
 	restore         *exitRestore           // 当前已确认离职的补回计划。
 }
 
@@ -80,11 +81,8 @@ func (t *approvalTicket) authorizedExit(a flow.Actor, action string) bool {
 		t.permit(m, strings.ToLower(action), "submit", "DRAFT")
 }
 
-// requestExit 先验权回查，旧请求不按新截止再次办理。
+// requestExit 区分本人旧命令和新办，分别按原代和现行截止验权后返回。
 func (v *exitReview) requestExit(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if !v.exitPermit(q.Action) {
-		return nil, ErrForbidden
-	}
 	req, err := v.approvalCommand(q)
 	if err != nil {
 		return nil, err
@@ -111,6 +109,9 @@ func (v *exitReview) beginExit(q *api.PersonnelApprovalAction, req flow.Request,
 	if err = v.lockExit(0); err != nil {
 		return nil, err
 	}
+	if !v.exitPermit(q.Action) {
+		return nil, ErrForbidden
+	}
 	if q.Action == "CONFIRM_EXIT" {
 		return v.confirmExit(q, req, write)
 	}
@@ -134,6 +135,9 @@ func (v *exitReview) exitReplay(ref, action string) (*api.PersonnelApprovalRecei
 	if len(rows) != 1 || rows[0].body.ExitLink == nil || rows[0].body.ExitLink.Action != action || rows[0].body.ExitLink.Original != v.record.ID || rows[0].Value.Owner != workActor(v.me) {
 		return nil, ErrConflict
 	}
+	if !v.replayExitPermit(rows[0].body.ExitLink) {
+		return nil, ErrForbidden
+	}
 	return rows[0].receipt(), nil
 }
 
@@ -150,6 +154,7 @@ func (v *exitReview) lockExit(except int64) error {
 	// 原批准与当前代必须同时吻合。
 	page := perstore.ExitPage{ID: cut.ID, Version: cut.Version, Epoch: cut.CutoffEpoch, State: cut.State}
 	v.cut = cut
+	v.useExitDate(cut)
 	v.locked, err = page.Load(v.ctx, v.Tx, d)
 	if err != nil {
 		return err
@@ -185,4 +190,14 @@ func (v *exitReview) propose(q *api.PersonnelApprovalAction, req flow.Request, w
 		return nil, ErrConflict
 	}
 	return next.submitExitLink(v, req, q.Reason)
+}
+
+// replayExitPermit 旧改动回查只核对当时签署的截止，不按后续改期重新判断。
+func (v *exitReview) replayExitPermit(l *exitLink) bool {
+	span, err := per.BusinessPeriod(l.Source.LastDay, l.Source.LastDay)
+	if err != nil {
+		return false
+	}
+	v.exitDate = span.Until
+	return v.authorizedExit(workActor(v.me), l.Action)
 }
