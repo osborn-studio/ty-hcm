@@ -107,7 +107,7 @@ func (x *formal0037) policies0037(t *testing.T) {
 	d := routeDraft11(t, x.approvalEnv, object{"mode": "PERSON", "personKey": "m2"})
 	x.confirmDraft11(t, x.maker, x.checkerHR, d)
 	// 与登记、密封、核验及审批共用企业，不直接注入审批核看结论。
-	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON")
+	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY")
 	x.store = data.SecretRepo{DB: x.db.Client, Keys: keys, Jobs: photoJobs0035()}
 	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
 	x.platform.ApprovalViews = nil
@@ -190,6 +190,6 @@ func TestPER0037FormalCycle(t *testing.T) {
 	if x.db.Client.HcmPerSeries.Query().CountX(x.ctx) != 1 {
 		t.Error("公司工号双核后未形成可受理的号段")
 	}
-	// 发单后尚无可审批资料，其他人在办工作台必须仍然可用。
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
+	x.approve0037(t, d)
 }
