@@ -219,3 +219,11 @@
 ### 入职与调动共用的算薪责任资料
 
 依据 PRD 4.8、6.7 和设计 Q3、15.6。系统配置人员通过现有政策命令准备 APPROVAL，另一人核对。DUTY 用 `duty-<责任资料编号>`，正文共用 `schemaVersion=1`、`subtype=DUTY`、`companyKey`、单账套 `bookScope`、单门店 `orgScope`、`zone`、`business=PER` 和 `basis`。另登记 `group`、`payor`、`currency`、`operator`、`legal`、`declarant`、`calendar`、`worksite`、`status`、`center` 和十进制字符串 `ratio`。现有任职原件使用单成本中心，比例须精确为 1。PAYROLL 的 `responsibilityVersion` 对应同公司、账套、门店和工资组下的 DUTY 修订号，发薪方、币种须一致。按生效业务日及半开期间核对，换版使用原业务键。资料不齐允许保留草稿，提交前由系统配置人员补齐并交另一人核对。HR 不填这些配置字段。
+
+### 首次入职发单接口（0034/0023 正式入口，选账模式，真实写入关闭）
+
+- `POST /admin/v1/enterprise-personnel/drafts/issue`：`PersonnelIssue.IssuePersonnelEntry`。仅在选账模式注册，目录模式和无选账整合模式不注册；不属于免登录接口。调用方须持有当前选账会话。
+- 请求 `PersonnelIssueRequest`：可带已保存稿 `draft`（`sourceKey`、`sourceVersion`、`objectId`、`revisionId`、`revisionNo`、`expectedVersion`，不可夹带保存字段）；或直接发起（省略 `draft`，使用 `registration`、`login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms`、`requestId`、`confirmed`）。`terms` 含 `company`、`store`、`position`、`start`、`employment`、`probationEnd`、`noProbation`、`supervisor`、`seat`、`exemptReason`、`payGroup`、`amount`。本人填写 `mode=SELF` 不得带代录原因；`mode=PROXY` 必须带合法 `proxyKind`（`NO_COMPUTER`、`NO_LOGIN`、`OTHER`，`OTHER` 必须带 1～500 字说明）。
+- 应答 `PersonnelIssueReply`：`caseId`、`revisionId`、`docketId`、`state`（首次为 `FILL`）、`registration`、`login`；编号均为十进制字符串。同一 `requestId` 重放只回读原命令，不产生第二个账号、原单或办理稿。
+- 校验与失败：未确认、请求号含空白或超过 128 字符、模式未知、登记号或公司不匹配、上级无效、无权账号等 400/403/409 拒绝且整笔回滚；登录名重复返回 409 `PER_LOGIN_CONFLICT`；开户失败不改变待发起稿。响应不返回密码，账号为待激活且凭据未验证。真实业务写入总开关保持关闭。
+- 对应测试：`TestPER0023FormalIssue`、`TestPER0023DirectTakenLogin`、`TestPER0023OpeningFailure`、`TestPER0034FormalIssue`、`TestPER0034WrongSupervisor`、`TestPER0034ExemptLabor`、`TestPER0034IssueGuard`、`TestPER0034ProxyNormal`，及 `TestPER0037FormalCycle`/`FormalTeam`/`FormalTypes`/`FormalShared`、`TestPER0036FormalProxy`、`TestPER0043*`、`TestPER0029Formal*` 等正式链路。
