@@ -227,17 +227,14 @@ func (t *approvalTicket) arrivalHandlerScope(op *perstore.Takeover) error {
 	if t.Value.State != "APPROVED" {
 		return ErrForbidden
 	}
-	b, err := t.Tx.HcmPersonBinding.Get(t.ctx, t.Value.Owner.BindingID)
-	if err != nil {
-		return err
-	}
-	cause, err := t.handlerCause(t.Value.Owner, b)
+	cause, err := t.arrivalHandlerCause()
 	if err != nil {
 		return err
 	}
 	if cause != "DISABLED" && cause != "LEFT" {
 		return ErrForbidden
 	}
+	// 最新直接候选必须与原同名组完全一致。
 	rows, err := t.latestNames(op)
 	if err != nil {
 		return err
@@ -248,18 +245,29 @@ func (t *approvalTicket) arrivalHandlerScope(op *perstore.Takeover) error {
 	return nil
 }
 
+// arrivalHandlerCause 只按当前绑定识别已经确认的停用或离职事由。
+func (t *approvalTicket) arrivalHandlerCause() (string, error) {
+	b, err := t.Tx.HcmPersonBinding.Get(t.ctx, t.Value.Owner.BindingID)
+	if err != nil {
+		return "", err
+	}
+	return t.handlerCause(t.Value.Owner, b)
+}
+
 // sameNameGroup 只接受最新直接候选与既有核对组逐项一致。
 func sameNameGroup(rows []*ent.HcmPerPerson, reviews []*ent.HcmPerReview) bool {
 	if len(rows) != len(reviews) {
 		return false
 	}
 	ids := map[int64]bool{}
+	// 直接候选中的空行、非法编号和重复编号均不允许。
 	for _, row := range rows {
 		if row == nil || row.ID <= 0 || ids[row.ID] {
 			return false
 		}
 		ids[row.ID] = true
 	}
+	// 既有核对组必须恰好覆盖上述候选集合。
 	for _, row := range reviews {
 		if row == nil || row.CandidateID == nil || !ids[*row.CandidateID] {
 			return false

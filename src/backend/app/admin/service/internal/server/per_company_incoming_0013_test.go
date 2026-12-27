@@ -108,22 +108,8 @@ func TestPER0013ClosedSidesUnlocked(t *testing.T) {
 	approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	revision := db.HcmPerDocket.Query().OnlyX(ctx).RevisionID
-	if execution := db.HcmExecution.Query().Where(hcmexecution.RevisionID(revision)).OnlyX(ctx); execution.State != "APPLIED" {
-		tx, err := db.Tx(ctx)
-		ensure(t, err)
-		defer func() { _ = tx.Rollback() }()
-		claim := tx.HcmPerClaim.Query().Where(hcmperclaim.RevisionID(revision)).OnlyX(ctx)
-		result := "registered"
-		if execution.ResultRef != nil {
-			result = *execution.ResultRef
-		}
-		tx.HcmPerClaim.UpdateOne(claim).SetState("APPLIED").SetClosedAt(time.Now().UTC()).SetUpdatedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-		tx.HcmPerEffect.Create().SetTenantID(claim.TenantID).SetBookID(claim.BookID).SetRevisionID(revision).SetSourceSystem(claim.SourceSystem).
-			SetSourceKind(claim.SourceKind).SetSourceKey(claim.SourceKey).SetSourceVersion(claim.SourceVersion).SetDigest(claim.Digest).
-			SetExecutionID(execution.ID).SetResultRef(result).SetAppliedAt(time.Now().UTC()).ExecX(ctx)
-		tx.HcmExecution.UpdateOne(execution).SetState("APPLIED").SetFinishedAt(time.Now().UTC()).SetReceiptKey("applied").SetResultRef(result).ExecX(ctx)
-		ensure(t, tx.Commit())
-	}
+	// 先补齐办结执行，再验证资料设置不再预锁。
+	completeIncoming13(t, a, revision)
 	a.targetStewards13(t)
 	scope := object{"companyKey": "co2"}
 	old := a.reader.call(t, fieldsPath13+"read", scope, 200)
@@ -134,4 +120,29 @@ func TestPER0013ClosedSidesUnlocked(t *testing.T) {
 		t.Fatal("办结调动仍计为在办", p["inProgress"], p["eligible"], p["blocked"])
 	}
 	a.saveLock13(t, q, false)
+}
+
+// completeIncoming13 为尚未生效的调动补齐同修订的办结执行和实际影响。
+func completeIncoming13(t *testing.T, a *transferEnv, revision int64) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	execution := db.HcmExecution.Query().Where(hcmexecution.RevisionID(revision)).OnlyX(ctx)
+	if execution.State == "APPLIED" {
+		return
+	}
+	// 只在尚未生效时补齐同修订的办结事实。
+	tx, err := db.Tx(ctx)
+	ensure(t, err)
+	defer func() { _ = tx.Rollback() }()
+	claim := tx.HcmPerClaim.Query().Where(hcmperclaim.RevisionID(revision)).OnlyX(ctx)
+	result := "registered"
+	if execution.ResultRef != nil {
+		result = *execution.ResultRef
+	}
+	tx.HcmPerClaim.UpdateOne(claim).SetState("APPLIED").SetClosedAt(time.Now().UTC()).SetUpdatedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	tx.HcmPerEffect.Create().SetTenantID(claim.TenantID).SetBookID(claim.BookID).SetRevisionID(revision).SetSourceSystem(claim.SourceSystem).
+		SetSourceKind(claim.SourceKind).SetSourceKey(claim.SourceKey).SetSourceVersion(claim.SourceVersion).SetDigest(claim.Digest).
+		SetExecutionID(execution.ID).SetResultRef(result).SetAppliedAt(time.Now().UTC()).ExecX(ctx)
+	tx.HcmExecution.UpdateOne(execution).SetState("APPLIED").SetFinishedAt(time.Now().UTC()).SetReceiptKey("applied").SetResultRef(result).ExecX(ctx)
+	ensure(t, tx.Commit())
 }
