@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -13,6 +14,8 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/orgclock"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
@@ -131,6 +134,10 @@ func (t *approvalTicket) checkTransfer(q *api.PersonnelApprovalAction, op *perst
 	if err := t.prepareTakeover(op); err != nil {
 		return nil, err
 	}
+	// 仅换版查重新增候选依据，其他接手仍按原预览签署。
+	if op.NameBasis != "" {
+		op.Basis = orgDigest(op.Basis, op.NameBasis)
+	}
 	// 预览后事由发生变化必须重新核对。
 	op.Basis = orgDigest(op.Basis, op.Cause)
 	if q.Proof != "" && q.Proof != op.Basis {
@@ -197,14 +204,52 @@ func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
 	if err = op.ReadRelease(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	if err = op.ReadNames(t.ctx, t.Tx); err != nil || len(op.Names) == 0 {
+	if err = op.ReadNames(t.ctx, t.Tx); err != nil {
 		return err
+	}
+	// 新稿的同名候选独立重算，即使旧稿没有候选也不能跳过。
+	if t.row.FormKey == "entry" && t.row.PreviousID != nil {
+		return t.reviewLatestNames(op)
 	}
 	return t.readNameCandidates(op)
 }
 
+// reviewLatestNames 以新组涉及的全部门店核验接手权限，再选独立核对人。
+func (t *approvalTicket) reviewLatestNames(op *perstore.Takeover) error {
+	rows, err := t.latestNames(op)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	if !t.coversCandidates(t.team.Members[op.Next.MemberID], op.Stores) {
+		return ErrForbidden
+	}
+	t.nameReviewers(op, rows)
+	return nil
+}
+
+// latestNames 按登录账套的当前营业日重新读取本版核准来源。
+func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson, error) {
+	version, err := per.RecordID(t.body.Version)
+	if err != nil {
+		return nil, ErrConflict
+	}
+	date, err := orgclock.Day(t.Now, t.team.Book.TimeZone)
+	if err != nil {
+		return nil, err
+	}
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return nil, err
+	}
+	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Day: day, Store: t.body.Store, Key: t.body.Key, Version: version}
+	return op.RebuildNames(t.ctx, t.Tx, q, t.body.Digest)
+}
+
 // readNameCandidates 批量取得整个候选组，缺失或重复均不允许转办。
 func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
+	if len(op.Names) == 0 {
+		return nil
+	}
 	var ids []int64
 	for _, v := range op.Names {
 		ids = append(ids, *v.CandidateID)

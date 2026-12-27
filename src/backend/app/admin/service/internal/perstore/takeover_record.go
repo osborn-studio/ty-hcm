@@ -25,6 +25,8 @@ type Takeover struct {
 	Basis      string              // 原人、进度、依据和指派说明的摘要。
 	Parties    Parties             // 同根参与链。
 	Names      []*ent.HcmPerReview // 当前同名组。
+	NameBasis  string              // 最新有序集合摘要，绑定接手预览。
+	fresh      *takeoverNames      // 只由本事务的核准来源生成。
 	priorNames []*ent.HcmPerReview // 失效组仅用于追溯历次核对双方。
 	Reviewers  []NameSource        // 真实候选资格。
 	Released   bool                // 已核实旧修订释放。
@@ -54,6 +56,9 @@ func (s *Takeover) Prepare() error {
 	}
 	var err error
 	s.delta, err = decideTakeover(q)
+	if s.fresh != nil && s.fresh.changed {
+		s.delta.recheckNames = true
+	}
 	return err
 }
 
