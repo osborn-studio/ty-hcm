@@ -906,7 +906,7 @@ func (f *mirrorFixture14) addMirror(book int64) {
 
 // submitCommand 以原单为对象，每次提交回执对应实际修订。
 func (f *mirrorFixture14) submitCommand(r *ent.HcmRevision, key string) *ent.HcmCommand {
-	return f.db.HcmCommand.Create().SetTenantID(1).SetBookID(r.BookID).SetActorKey("maker").SetActionCode("PER_SUBMIT").
+	return f.db.HcmCommand.Create().SetTenantID(1).SetBookID(r.BookID).SetActorKey("u:1:m:10:b:20").SetActionCode("PER_SUBMIT").
 		SetObjectKey("case:" + strconv.FormatInt(r.CaseID, 10)).SetRequestKey(key).SetRequestDigest(strings.Repeat("b", 64)).
 		SetTraceID(key).SetOutcome("ACCEPTED").SetResultRef(strconv.FormatInt(r.ID, 10)).SaveX(f.ctx)
 }
@@ -914,7 +914,7 @@ func (f *mirrorFixture14) submitCommand(r *ent.HcmRevision, key string) *ent.Hcm
 // reviewCommand 核对命令以真实修订为对象，独立请求可投向同一修订。
 func (f *mirrorFixture14) reviewCommand(r *ent.HcmRevision, key string) *ent.HcmCommand {
 	id := strconv.FormatInt(r.ID, 10)
-	return f.db.HcmCommand.Create().SetTenantID(1).SetBookID(r.BookID).SetActorKey("checker").SetActionCode("PER_REVIEW").
+	return f.db.HcmCommand.Create().SetTenantID(1).SetBookID(r.BookID).SetActorKey("u:2:m:30:b:40").SetActionCode("PER_REVIEW").
 		SetObjectKey("revision:" + id).SetRequestKey(key).SetRequestDigest(strings.Repeat("c", 64)).
 		SetTraceID(key).SetOutcome("ACCEPTED").SetResultRef(id).SaveX(f.ctx)
 }
