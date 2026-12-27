@@ -55,13 +55,18 @@ func Allows(r Request, grants []Grant) bool {
 
 // 身份未确定、无业务对象、经办人自审都不得继续。
 func valid(r Request) bool {
-	if r.Tenant < 1 || r.Book < 1 || r.Member < 1 || r.Menu == "" || r.Action == "" || len(r.Objects) == 0 || slices.Contains(r.Objects, "") {
-		return false
-	}
 	if r.Flow != "" && r.Flow != "submit" && r.Flow != "withdraw" {
 		if r.Actor == "" || r.Maker == "" || r.Actor == r.Maker {
 			return false
 		}
+	}
+	return validScope(r)
+}
+
+// validScope 无论是否已有原单，身份、对象和时间都必须有效。
+func validScope(r Request) bool {
+	if r.Tenant < 1 || r.Book < 1 || r.Member < 1 || r.Menu == "" || r.Action == "" || len(r.Objects) == 0 || slices.Contains(r.Objects, "") {
+		return false
 	}
 	_, err := time.Parse(time.DateOnly, r.Date)
 	return err == nil && !r.At.IsZero()

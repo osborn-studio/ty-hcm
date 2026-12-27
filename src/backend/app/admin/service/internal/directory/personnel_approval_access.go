@@ -33,8 +33,14 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 
 // storePermit 每一侧各有独立授权，不拼接两条不完整许可。
 func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, store string) bool {
+	return policy.Allows(q, t.storeGrants(m, q, store))
+}
+
+// storeGrants 按当前店和动作提取独立授权，配置核对和单据办理均不得跨店拼接。
+func (t *approvalTicket) storeGrants(m *scopeproof.Colleague, q policy.Request, store string) []policy.Grant {
 	node := q.Node
 	items := personnelItems(t.team.Catalog)
+	var grants []policy.Grant
 	for _, row := range m.Rows {
 		it, ok := items[row.ItemID]
 		if !ok || it.Action != q.Action || row.ObjectID != q.Objects[0] || row.Kind != "STORE" || row.Key != store || row.Group != "" {
@@ -42,11 +48,11 @@ func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, 
 		}
 		p, err := scopecatalog.NormalizeProfile(it.Profile)
 		// 原始许可已由 TeamAt 批量排除明确拒绝。
-		if err == nil && p.Node == node && approvalAllowed(q, p, row) {
-			return true
+		if err == nil && p.Node == node {
+			grants = append(grants, approvalGrant(q, p, row))
 		}
 	}
-	return false
+	return grants
 }
 
 // approvalAllowed 按签发时的期限、动作和字段用途构造一份完整许可。

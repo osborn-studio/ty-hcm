@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/policy"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
@@ -34,17 +35,17 @@ func PolicyDependencies(ctx context.Context, tx *ent.Tx, tenant int64) func(pers
 }
 
 // qualifyPolicy 固定门店与审批表单共同决定规则号。同一锁内按真实成员、分配及归并身份复核每一步。
-func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) bool {
+func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) ([]PolicyWarning, bool) {
 	store := fmt.Sprint(q.Org)
 	if x.entryStore(q.Object) != store || personnelRuleKey(q.Form, q.Company, store) != q.Key || len(q.Steps) == 0 {
-		return false
+		return nil, false
 	}
 	if err := x.loadTree(); err != nil {
-		return false
+		return nil, false
 	}
 	aliases, err := x.approvalAliases()
 	if err != nil {
-		return false
+		return nil, false
 	}
 	// 当前实际团队已滤掉停用、无权、绑定过期的成员及显式拒绝。
 	t := approvalTicket{ticket: &ticket{workSession: x}, aliases: aliases}
@@ -54,34 +55,42 @@ func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) bool {
 	return t.configSteps(q)
 }
 
-// configSteps 逐步核资格。入职至少要有三个独立自然人，不能靠同一人的多个账号补足。
-func (t *approvalTicket) configSteps(q perstore.PolicyRoute) bool {
+// configSteps 每步必须有合格人，独立经办和替补是否充足只作为配置提醒。
+func (t *approvalTicket) configSteps(q perstore.PolicyRoute) ([]PolicyWarning, bool) {
 	managers := t.approvalManagers()
-	seen := map[string]bool{}
-	for _, step := range q.Steps {
-		if !t.stepHolders(step, managers, seen) {
-			return false
+	steps := make([]map[string]bool, len(q.Steps))
+	for i, step := range q.Steps {
+		steps[i] = t.stepHolders(step, managers)
+		if len(steps[i]) == 0 {
+			return nil, false
 		}
 	}
-	return q.Form != "entry" || len(seen) >= 3
+	handlers, ok := t.policyHandlers()
+	if !ok {
+		return nil, false
+	}
+	return staffingWarnings(handlers, steps), true
 }
 
 // stepHolders 每一步都要有真实处理人，按自然人去重。
-func (t *approvalTicket) stepHolders(step flow.Node, managers []string, seen map[string]bool) bool {
-	n := 0
+func (t *approvalTicket) stepHolders(step flow.Node, managers []string) map[string]bool {
+	seen := map[string]bool{}
 	for _, m := range t.team.Members {
-		if !assignedConfig(step, m, managers) || !t.permit(m, step.Action, step.Code, "PENDING") {
+		if !assignedConfig(step, m, managers) {
+			continue
+		}
+		q := t.approvalRequest(m, step.Action, step.Code, "PENDING")
+		if !policy.QualifiesStep(q, t.storeGrants(m, q, t.body.Store)) {
 			continue
 		}
 		// 当前账号沿核准归并链计数。
 		key := perstore.PolicyPerson(m.Person, t.aliases)
 		if key == "" {
-			return false
+			return nil
 		}
 		seen[key] = true
-		n++
 	}
-	return n > 0
+	return seen
 }
 
 // assignedConfig 指定人、角色及当前组织负责人只能按各自实际依据入选。
