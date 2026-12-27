@@ -14,11 +14,15 @@ import (
 
 // edit 代录在待核验或退回允许改错，已批不得修改。
 func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
-	if f.Mode != "PROXY" || f.Content.Reason <= 0 || f.Content.ProxyBy != q.Binding || q.Reason != 0 || len(q.Items) != 0 {
+	if f.Mode != "PROXY" || f.Content.Reason <= 0 || f.Content.ProxyBy <= 0 || q.Reason != 0 || len(q.Items) != 0 {
 		return roles.ErrForbidden
 	}
 	if f.Stage != "FILL" && f.Stage != "SUPPLEMENT" && f.Stage != "VERIFY" && f.Stage != "RETURNED" {
 		return roles.ErrConflict
+	}
+	// 当前办理人不是原代录人时还须查实接手依据。
+	if err := q.transferred(ctx, tx, f.Content.ProxyBy); err != nil {
+		return err
 	}
 	if q.Action == "PROXY_SAVE" && len(q.Values) == 0 {
 		return roles.ErrInvalid
@@ -26,7 +30,11 @@ func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) 
 	if err := q.merge(f); err != nil {
 		return err
 	}
-	return q.finishProxy(ctx, tx, f)
+	// 经办身份由已核准的原单与接手记录决定，不能覆盖原代录事由和经办人。
+	if err := q.finishProxy(ctx, tx, f); err != nil {
+		return err
+	}
+	return q.rememberProxy(ctx, tx, f)
 }
 
 // finishProxy 代录提交不生成本人真实性勾选，须核实全部退回项。
