@@ -28,8 +28,8 @@ func entry61(ctx context.Context, db *ent.Client) DailyAssignment {
 // pendingAccess61 请求投影故意残留旧工作身份及不可信的进度。
 func pendingAccess61() DailyAssignment {
 	r := rows61()[0]
-	r.Request.State = "PENDING_ARRIVAL"
-	r.Grants[0].State = []string{"PENDING_ARRIVAL"}
+	r.Request.State = "ARRIVAL"
+	r.Grants[0].State = []string{"ARRIVAL"}
 	r.Work.Kind, r.Work.Root, r.Work.Progress = "ENTRY", "保留人", "APPROVING"
 	r.Work.Fields["phone"] = "旧列"
 	return r

@@ -88,8 +88,8 @@ func TestPER0061Observation(t *testing.T) {
 	if _, e = rosterBasis().Project(ctx, db, rows); e == nil {
 		t.Fatal("待入职套用在职权")
 	}
-	rows[0].Request.State = "PENDING_ARRIVAL"
-	rows[0].Grants[0].State = []string{"PENDING_ARRIVAL"}
+	rows[0].Request.State = "ARRIVAL"
+	rows[0].Grants[0].State = []string{"ARRIVAL"}
 	got, e = rosterBasis().Project(ctx, db, rows)
 	if e != nil || len(got.Works) != 1 || len(got.Works[0].History) != 0 {
 		t.Fatal("待入职授权", e)
