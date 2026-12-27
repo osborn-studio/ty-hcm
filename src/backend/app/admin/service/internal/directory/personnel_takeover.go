@@ -122,7 +122,7 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 		return nil, err
 	}
 	// 预览不输出原经办人和候选的个人资料。
-	op.Basis = orgDigest(t.Guard, row.ID, row.Version, row.OwnerBindingID, row.OwnerEpoch, row.FillEpoch, row.MatchEpoch, row.Stage, row.BasisDigest, t.row.ID, t.Value.Version, op.Officer, op.Next, q.Reason, op.Names, op.Parties, op.Reviewers, fields, op.Stores)
+	op.Basis = orgDigest(t.Guard, row.ID, row.Version, row.OwnerBindingID, row.OwnerEpoch, row.FillEpoch, row.MatchEpoch, row.Stage, row.BasisDigest, t.row.ID, t.Value.Version, op.Officer, op.Next, q.Reason, op.Names, op.Parties, op.Reviewers, fields, op.Stores, op.NameDigest)
 	return t.checkTransfer(q, op, req)
 }
 
@@ -221,7 +221,7 @@ func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
 		return err
 	}
 	t.nameReviewers(op, rows)
-	return nil
+	return data.TakeoverNameSet(t.ctx, t.Tx, op, rows)
 }
 
 // nameReviewers 逐人复算同一授权，避开本人、候选和整条经办链。

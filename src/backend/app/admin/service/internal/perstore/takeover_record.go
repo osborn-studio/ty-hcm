@@ -24,6 +24,7 @@ type Takeover struct {
 	At         time.Time           // 当前事务时刻。
 	Basis      string              // 原人、进度、依据和指派说明的摘要。
 	Parties    Parties             // 同根参与链。
+	NameDigest string              // 接手后新核查组的当前候选摘要。
 	Names      []*ent.HcmPerReview // 当前同名组。
 	Reviewers  []NameSource        // 真实候选资格。
 	Released   bool                // 已核实旧修订释放。
