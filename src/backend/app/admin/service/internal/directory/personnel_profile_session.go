@@ -245,7 +245,7 @@ func (p *ProfileSession) grantWork(m *scopeproof.Colleague, action, subject stri
 // allowedProfile 用实际字段掩码验证一条完整许可，不能用声明替代真实变更。
 func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, action, subject string, work ProfileWork, fields []string, profile scopecatalog.Profile, row scopeproof.Row) bool {
 	q := policy.Request{Tenant: int64(p.x.Actor.TenantID), Book: p.x.Actor.BookID, Member: int64(m.MembershipID), At: p.x.Now,
-		Menu: "personnel", Action: action, Flow: profile.Flow, Node: profile.Node, State: "ACTIVE", Actor: m.Person, Objects: []string{work.Object}}
+		Menu: "personnel", Action: action, Flow: profile.Flow, Node: profile.Node, State: profileGrantState(action), Actor: m.Person, Objects: []string{work.Object}}
 	access := per.FieldAccess{Subject: subject, UpdateMask: fields, Data: map[string]any{}}
 	for _, key := range fields {
 		putFieldLeaf(access.Data, key)
@@ -260,9 +260,18 @@ func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, action, subject
 	return access.Allows(q, []policy.Grant{grant})
 }
 
+// profileGrantState 核对动作只在自己声明的业务阶段生效，其余沿用在职。
+func profileGrantState(action string) string {
+	if action == "checkCard" {
+		return "VERIFY"
+	}
+	return "ACTIVE"
+}
+
 // profileCatalogAction 对外授权动作与字段矩阵内部动作保持固定映射。
 func profileCatalogAction(catalog, action string) bool {
-	mapped := map[string]string{"changePhone": "phone_edit", "requestName": "identity_edit", "requestIdentity": "identity_edit"}[action]
+	mapped := map[string]string{"changePhone": "phone_edit", "requestName": "identity_edit", "requestIdentity": "identity_edit",
+		"requestCard": "card_edit", "checkCard": "card_check"}[action]
 	if mapped == "" {
 		mapped = action
 	}

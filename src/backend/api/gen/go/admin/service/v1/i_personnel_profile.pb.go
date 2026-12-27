@@ -26,27 +26,54 @@ var File_admin_service_v1_i_personnel_profile_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_profile_proto_rawDesc = "" +
 	"\n" +
-	"*admin/service/v1/i_personnel_profile.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a&hcm/service/v1/personnel_profile.proto2\xc0\x02\n" +
+	"*admin/service/v1/i_personnel_profile.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a&hcm/service/v1/personnel_profile.proto2\xa6\b\n" +
 	"\x10PersonnelProfile\x12\x93\x01\n" +
 	"\x10ReadProfileBasis\x12#.hcm.service.v1.ProfileBasisRequest\x1a!.hcm.service.v1.ProfileBasisReply\"7\x82\xd3\xe4\x93\x021:\x01*\",/admin/v1/enterprise-personnel-profile/basis\x12\x95\x01\n" +
-	"\x12ChangeProfilePhone\x12#.hcm.service.v1.ProfilePhoneRequest\x1a!.hcm.service.v1.ProfilePhoneReply\"7\x82\xd3\xe4\x93\x021:\x01*\",/admin/v1/enterprise-personnel-profile/phoneB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x12ChangeProfilePhone\x12#.hcm.service.v1.ProfilePhoneRequest\x1a!.hcm.service.v1.ProfilePhoneReply\"7\x82\xd3\xe4\x93\x021:\x01*\",/admin/v1/enterprise-personnel-profile/phone\x12\x8f\x01\n" +
+	"\rReadCardBasis\x12 .hcm.service.v1.CardBasisRequest\x1a\x1e.hcm.service.v1.CardBasisReply\"<\x82\xd3\xe4\x93\x026:\x01*\"1/admin/v1/enterprise-personnel-profile/card/basis\x12\x8f\x01\n" +
+	"\n" +
+	"SubmitCard\x12!.hcm.service.v1.CardSubmitRequest\x1a\x1f.hcm.service.v1.CardSubmitReply\"=\x82\xd3\xe4\x93\x027:\x01*\"2/admin/v1/enterprise-personnel-profile/card/submit\x12\x97\x01\n" +
+	"\x0fListCardReviews\x12\x1f.hcm.service.v1.CardReviewQuery\x1a#.hcm.service.v1.CardReviewListReply\">\x82\xd3\xe4\x93\x028:\x01*\"3/admin/v1/enterprise-personnel-profile/card/reviews\x12\x8f\x01\n" +
+	"\n" +
+	"ReturnCard\x12!.hcm.service.v1.CardReturnRequest\x1a\x1f.hcm.service.v1.CardReturnReply\"=\x82\xd3\xe4\x93\x027:\x01*\"2/admin/v1/enterprise-personnel-profile/card/return\x12\x93\x01\n" +
+	"\vConfirmCard\x12\".hcm.service.v1.CardConfirmRequest\x1a .hcm.service.v1.CardConfirmReply\">\x82\xd3\xe4\x93\x028:\x01*\"3/admin/v1/enterprise-personnel-profile/card/confirmB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_profile_proto_goTypes = []any{
 	(*v1.ProfileBasisRequest)(nil), // 0: hcm.service.v1.ProfileBasisRequest
 	(*v1.ProfilePhoneRequest)(nil), // 1: hcm.service.v1.ProfilePhoneRequest
-	(*v1.ProfileBasisReply)(nil),   // 2: hcm.service.v1.ProfileBasisReply
-	(*v1.ProfilePhoneReply)(nil),   // 3: hcm.service.v1.ProfilePhoneReply
+	(*v1.CardBasisRequest)(nil),    // 2: hcm.service.v1.CardBasisRequest
+	(*v1.CardSubmitRequest)(nil),   // 3: hcm.service.v1.CardSubmitRequest
+	(*v1.CardReviewQuery)(nil),     // 4: hcm.service.v1.CardReviewQuery
+	(*v1.CardReturnRequest)(nil),   // 5: hcm.service.v1.CardReturnRequest
+	(*v1.CardConfirmRequest)(nil),  // 6: hcm.service.v1.CardConfirmRequest
+	(*v1.ProfileBasisReply)(nil),   // 7: hcm.service.v1.ProfileBasisReply
+	(*v1.ProfilePhoneReply)(nil),   // 8: hcm.service.v1.ProfilePhoneReply
+	(*v1.CardBasisReply)(nil),      // 9: hcm.service.v1.CardBasisReply
+	(*v1.CardSubmitReply)(nil),     // 10: hcm.service.v1.CardSubmitReply
+	(*v1.CardReviewListReply)(nil), // 11: hcm.service.v1.CardReviewListReply
+	(*v1.CardReturnReply)(nil),     // 12: hcm.service.v1.CardReturnReply
+	(*v1.CardConfirmReply)(nil),    // 13: hcm.service.v1.CardConfirmReply
 }
 var file_admin_service_v1_i_personnel_profile_proto_depIdxs = []int32{
-	0, // 0: admin.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
-	1, // 1: admin.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
-	2, // 2: admin.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
-	3, // 3: admin.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0,  // 0: admin.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
+	1,  // 1: admin.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
+	2,  // 2: admin.service.v1.PersonnelProfile.ReadCardBasis:input_type -> hcm.service.v1.CardBasisRequest
+	3,  // 3: admin.service.v1.PersonnelProfile.SubmitCard:input_type -> hcm.service.v1.CardSubmitRequest
+	4,  // 4: admin.service.v1.PersonnelProfile.ListCardReviews:input_type -> hcm.service.v1.CardReviewQuery
+	5,  // 5: admin.service.v1.PersonnelProfile.ReturnCard:input_type -> hcm.service.v1.CardReturnRequest
+	6,  // 6: admin.service.v1.PersonnelProfile.ConfirmCard:input_type -> hcm.service.v1.CardConfirmRequest
+	7,  // 7: admin.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
+	8,  // 8: admin.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
+	9,  // 9: admin.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
+	10, // 10: admin.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
+	11, // 11: admin.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
+	12, // 12: admin.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
+	13, // 13: admin.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
+	7,  // [7:14] is the sub-list for method output_type
+	0,  // [0:7] is the sub-list for method input_type
+	0,  // [0:0] is the sub-list for extension type_name
+	0,  // [0:0] is the sub-list for extension extendee
+	0,  // [0:0] is the sub-list for field type_name
 }
 
 func init() { file_admin_service_v1_i_personnel_profile_proto_init() }

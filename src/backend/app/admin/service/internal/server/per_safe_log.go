@@ -41,6 +41,11 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-legacy/receipt":       path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
 	"/admin/v1/enterprise-personnel-profile/basis":        path.Base(admin.OperationPersonnelProfileReadProfileBasis),
 	"/admin/v1/enterprise-personnel-profile/phone":        path.Base(admin.OperationPersonnelProfileChangeProfilePhone),
+	"/admin/v1/enterprise-personnel-profile/card/basis":   path.Base(admin.OperationPersonnelProfileReadCardBasis),
+	"/admin/v1/enterprise-personnel-profile/card/submit":  path.Base(admin.OperationPersonnelProfileSubmitCard),
+	"/admin/v1/enterprise-personnel-profile/card/reviews": path.Base(admin.OperationPersonnelProfileListCardReviews),
+	"/admin/v1/enterprise-personnel-profile/card/return":  path.Base(admin.OperationPersonnelProfileReturnCard),
+	"/admin/v1/enterprise-personnel-profile/card/confirm": path.Base(admin.OperationPersonnelProfileConfirmCard),
 	// 原始四十项操作。
 	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
 	"/admin/v1/enterprise-personnel/imports/groups":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportGroups),

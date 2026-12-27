@@ -13,4 +13,19 @@ service PersonnelProfile {
   rpc ChangeProfilePhone(hcm.service.v1.ProfilePhoneRequest) returns (hcm.service.v1.ProfilePhoneReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/phone" body: "*" };
   }
+  rpc ReadCardBasis(hcm.service.v1.CardBasisRequest) returns (hcm.service.v1.CardBasisReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/basis" body: "*" };
+  }
+  rpc SubmitCard(hcm.service.v1.CardSubmitRequest) returns (hcm.service.v1.CardSubmitReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/submit" body: "*" };
+  }
+  rpc ListCardReviews(hcm.service.v1.CardReviewQuery) returns (hcm.service.v1.CardReviewListReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/reviews" body: "*" };
+  }
+  rpc ReturnCard(hcm.service.v1.CardReturnRequest) returns (hcm.service.v1.CardReturnReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/return" body: "*" };
+  }
+  rpc ConfirmCard(hcm.service.v1.CardConfirmRequest) returns (hcm.service.v1.CardConfirmReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/confirm" body: "*" };
+  }
 }

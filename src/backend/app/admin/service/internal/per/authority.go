@@ -40,6 +40,10 @@ func personnelCatalog(action string) (personnelSpec, bool) {
 		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "write"}}, true
 	case "download":
 		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "original"}}, true
+	// 换工资卡由经办提交，卡面四项同属一笔写入。
+	case "requestCard":
+		return personnelSpec{state: "ACTIVE", flow: "submit", node: "submit",
+			fields: map[string]string{"bank.name": "write", "bank.number": "write", "bank.holder": "write", "bank.photo": "write"}}, true
 	// 入职提交在草稿上写入工号和姓名，属于 submit 节点的 submit 操作。
 	case "entry":
 		return personnelSpec{state: "DRAFT", flow: "submit", node: "submit",

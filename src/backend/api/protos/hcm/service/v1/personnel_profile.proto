@@ -6,6 +6,12 @@ option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 service PersonnelProfile {
   rpc ReadProfileBasis(ProfileBasisRequest) returns (ProfileBasisReply);
   rpc ChangeProfilePhone(ProfilePhoneRequest) returns (ProfilePhoneReply);
+  // 换工资卡：现行依据、提交、待核列表、退回和核对确认。
+  rpc ReadCardBasis(CardBasisRequest) returns (CardBasisReply);
+  rpc SubmitCard(CardSubmitRequest) returns (CardSubmitReply);
+  rpc ListCardReviews(CardReviewQuery) returns (CardReviewListReply);
+  rpc ReturnCard(CardReturnRequest) returns (CardReturnReply);
+  rpc ConfirmCard(CardConfirmRequest) returns (CardConfirmReply);
 }
 
 // 预取只指定当前人员和字段，企业账套从会话取得。
@@ -37,4 +43,102 @@ message ProfilePhoneReply {
   string masked = 2;
   string profile_id = 3;
   int64 edition = 4;
+}
+
+// 换卡预取只指定人员，卡号和原因永不回显。
+message CardBasisRequest {
+  string person_id = 1;
+}
+
+// 换卡依据只给版本和掩码，原文仍走受控查看。
+message CardBasisReply {
+  string person_id = 1;
+  string basis = 2;
+  string profile_id = 3;
+  int64 edition = 4;
+  string bank = 5;
+  string masked = 6;
+  string holder = 7;
+  string photo_id = 8;
+  int64 photo_edition = 9;
+  bool pending = 10;
+}
+
+// 换卡提交由获权 HR 填写新卡、原因和本人照片。
+message CardSubmitRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string basis = 3;
+  string bank = 4;
+  string number = 5;
+  string holder = 6;
+  string photo_id = 7;
+  int64 photo_edition = 8;
+  string reason = 9;
+}
+
+// 提交回执只给待核号和代次。
+message CardSubmitReply {
+  string state = 1;
+  string review_id = 2;
+  int32 generation = 3;
+}
+
+// 待核列表按人员过滤，只返回核对所需定位。
+message CardReviewQuery {
+  string person_id = 1;
+}
+
+// 单条待核不返回卡号原文或原因。
+message CardReviewItem {
+  string review_id = 1;
+  int32 generation = 2;
+  string person_id = 3;
+  string state = 4;
+  string bank = 5;
+  string masked = 6;
+  string submitted_at = 7;
+}
+
+// 待核列表按提交时间排列。
+message CardReviewListReply {
+  repeated CardReviewItem items = 1;
+}
+
+// 退回只关闭本代核对，原卡保持不变。
+message CardReturnRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string review_id = 3;
+  int32 generation = 4;
+  string basis = 5;
+  string reason = 6;
+}
+
+// 退回回执给关闭状态。
+message CardReturnReply {
+  string state = 1;
+  string review_id = 2;
+}
+
+// 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+message CardConfirmRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string review_id = 3;
+  int32 generation = 4;
+  string basis = 5;
+  string proof = 6;
+  bool photo_viewed = 7;
+  string recognition = 8;
+  string explanation = 9;
+  bool other_owner = 10;
+  bool owner_confirmed = 11;
+}
+
+// 确认回执给采用的资料版本。
+message CardConfirmReply {
+  string state = 1;
+  string profile_id = 2;
+  int64 edition = 3;
 }
