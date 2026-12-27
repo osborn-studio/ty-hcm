@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"crypto/rand"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func (v *intake0035) verifyField0037(t *testing.T, field per.PhotoField) {
 	ensure(t, err)
 	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
 	ensure(t, err)
-	d := per.PhotoReview{Choice: "PASS", Checked: true, Reason: "已人工核查合成原件"}
+	d := per.PhotoReview{RequestKey: rand.Text(), Choice: "PASS", Checked: true, Reason: "已人工核查合成原件"}
 	if field == per.CardHolder {
 		d.Owner = "CONTACTED"
 	}
