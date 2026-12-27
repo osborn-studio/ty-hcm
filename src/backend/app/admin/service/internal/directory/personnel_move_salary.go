@@ -68,7 +68,7 @@ func (v *termChange) freezeMove() error {
 			return err
 		}
 	}
-	v.digest = orgDigest(v.subject, v.job, v.segment, v.previous, v.proof)
+	v.digest = orgDigest(v.subject, v.job, v.salaryOrigin(), v.previous, v.proof)
 	if v.salary != nil {
 		v.digest = orgDigest(v.digest, v.salary)
 	}
@@ -91,8 +91,20 @@ func (v *termChange) loadSalary() error {
 	if !v.matchesSalary(old) {
 		return roles.ErrConflict
 	}
-	if err = v.salaryCombination(old); err != nil {
+	return v.salaryInStores(old)
+}
+
+// salaryInStores 同日调店后，两店仍须适用同一份正式工资政策。
+func (v *termChange) salaryInStores(old *ent.HcmPerPay) error {
+	if err := v.salaryCombination(old); err != nil {
 		return err
+	}
+	if v.relocated != nil {
+		next := *v
+		next.segment, next.q.Store = v.relocated, fmt.Sprint(v.relocated.OrgID)
+		if err := next.salaryCombination(old); err != nil {
+			return err
+		}
 	}
 	return v.salaryAmounts(old)
 }

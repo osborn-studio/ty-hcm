@@ -3,6 +3,7 @@ package directory
 
 import (
 	"fmt"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
@@ -42,6 +43,10 @@ func (v *termChange) transferSalary() error {
 func (v *termChange) groupOrigin(old *ent.HcmPerPay) error {
 	check := *v
 	check.proof.Axis, check.proof.Value = "PAY_BASIS", ""
+	// 沿用待遇只核对截至当日的完整链，允许当日已生效的独立调薪。
+	if v.keepsPayBasis() && old.ValidFrom.Equal(v.q.Day) {
+		check.proof.Day = v.q.Day.AddDate(0, 0, 1).Format(time.DateOnly)
+	}
 	if err := check.lookupTerms(); err != nil {
 		return err
 	}
@@ -99,7 +104,8 @@ func (v *termChange) keepGroup(old *ent.HcmPerPay) error {
 			return err
 		}
 	}
-	v.digest = orgDigest(v.digest, old, v.previous)
+	// 调店没有改金额的权限，只冻结两店共同覆盖的组合和政策。
+	v.digest = orgDigest(v.digest, salaryTerms(old, d.Payor), old.PolicyID)
 	return nil
 }
 

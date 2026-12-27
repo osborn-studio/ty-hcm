@@ -21,15 +21,16 @@ import (
 
 // termChange 仅在持有企业锁的当前事务中使用。
 type termChange struct {
-	sourceZone      string          // 已核实原主账的业务时区。
-	salary          *moveSalary     // 只在直接调薪时加载原待遇和密封引用。
-	subject         string          // 直接异动锁内还原的正式人员键。
-	originalCase    *int64          // 已核准被更正的原单
-	correction      *identityChange // 身份纠错的全部锁内依据
-	access          *exitSources    // 离职来源
-	leaving         *transferChange // 离职复用关联合同截止核验
-	transfer        *transferChange // 调动双侧实际依赖
-	*approvalTicket                 // 受理及权限
+	relocated       *ent.HcmPerSegment // 同日先办完调店时，独立调薪须再核新店和新岗
+	sourceZone      string             // 已核实原主账的业务时区。
+	salary          *moveSalary        // 只在直接调薪时加载原待遇和密封引用。
+	subject         string             // 直接异动锁内还原的正式人员键。
+	originalCase    *int64             // 已核准被更正的原单
+	correction      *identityChange    // 身份纠错的全部锁内依据
+	access          *exitSources       // 离职来源
+	leaving         *transferChange    // 离职复用关联合同截止核验
+	transfer        *transferChange    // 调动双侧实际依赖
+	*approvalTicket                    // 受理及权限
 	// 核准后仍须核验的实际业务对象。
 	q        perstore.Lookup       // 服务端核验的查询
 	proof    perstore.TermProof    // 原批准行
@@ -185,10 +186,13 @@ func (v *termChange) target() error {
 	if err != nil {
 		return termLookupError(err)
 	}
+	v.job, v.segment = job, seg
+	if v.salaryMove() && v.row != nil && seg.SegmentNo != v.body.Segment {
+		return v.sameDayTransfer()
+	}
 	if fmt.Sprint(seg.OrgID) != v.proof.Store {
 		return roles.ErrForbidden
 	}
-	v.job, v.segment = job, seg
 	return nil
 }
 
