@@ -148,6 +148,7 @@ func TestPER0016LeftArrival(t *testing.T) {
 	// 核准的雇佣结束与当前账号原绑定终止分别有据。
 	db.HcmPersonBinding.UpdateOneID(a.before.OwnerBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
 	authorizeOnboard(t, a.approvalEnv, a.spec)
+	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "BLOCK"), 409)
 	a.inspectOther16(t)
 	a.applyOnce16(t)
 }

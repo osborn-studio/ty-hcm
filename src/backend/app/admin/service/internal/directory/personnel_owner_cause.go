@@ -38,6 +38,18 @@ func (t *approvalTicket) handlerCause(a flow.Actor, b *ent.HcmPersonBinding) (st
 	return "", nil
 }
 
+// bindingEndProof 账号服务只结束原段并增加版本，新绑定另建编号。缺席、撤权和口头说明均不是终结凭据。
+func (t *approvalTicket) bindingEndProof(cause string, b *ent.HcmPersonBinding) string {
+	if cause != "REBOUND" || b.EndedAt == nil || b.EndedAt.After(t.Now) || !b.EndedAt.After(b.BoundAt) {
+		return ""
+	}
+	// handlerCause 已按原成员、所属企业、账号和人员核对绑定。签名再绑定本段凭据和版本。
+	if b.Version <= 1 || !orgText(b.EvidenceRef) {
+		return ""
+	}
+	return orgDigest(b.ID, b.UserID, b.PersonKey, b.Version, b.BoundAt, b.EndedAt, b.EvidenceRef)
+}
+
 // handlerStop 沿原绑定验证同企业原成员和账号。团队名单会过滤临时锁定等情况，缺席不足以证明停用。
 func (t *approvalTicket) handlerStop(a flow.Actor, b *ent.HcmPersonBinding) (string, error) {
 	if b.UserID <= 0 || b.UserID > math.MaxUint32 {

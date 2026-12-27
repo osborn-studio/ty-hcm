@@ -42,10 +42,7 @@ func (t *entryExecution) buildGate() error {
 	if err != nil {
 		return err
 	}
-	// 离职伴随的绑定结束不是本单的永久障碍。
-	if per.ExcusedEntryOwner(cause) {
-		t.ended = false
-	}
+	// 已批准入职的永久失效由本次原绑定核查决定，不能沿用上一次受阻结论。
 	t.gate = per.EntryGate{Original: a, Current: workActor(m), Active: m != nil, Granted: t.permit(m, "entry", "submit", "DRAFT"),
 		OwnerCause: cause, Service: t.facts.Service, Dependencies: t.facts.Arrived && t.facts.Evidence != "", Permanent: t.ended}
 	if t.facts.Service && t.facts.Permanent && !t.facts.Arrived && t.facts.Evidence != "" {
@@ -69,7 +66,14 @@ func (t *entryExecution) approvedOwnerCause() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return t.handlerCause(a, b)
+	cause, err := t.handlerCause(a, b)
+	if err != nil {
+		return "", err
+	}
+	// 普通流程只在已受阻后查结束段。登记入职要从首次登记起每次复查，离职或停用时不据此阻断。
+	t.bindingEnd = t.bindingEndProof(cause, b)
+	t.ended = t.bindingEnd != ""
+	return cause, nil
 }
 
 // originalEntry 重建受理时的摘要，核对来源、名额凭据、材料和全部业务字段。

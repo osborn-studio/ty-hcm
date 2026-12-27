@@ -27,8 +27,8 @@ func (t *entryExecution) periods(action string) error {
 	if err := t.periodDates(w); err != nil {
 		return err
 	}
-	if p := t.body.Term; p != nil && p.Target != nil {
-		w.Companies = append(w.Companies, p.Target.Company)
+	if target := t.body.Term.OtherSide(); target != nil {
+		w.Companies = append(w.Companies, target.Company)
 	}
 	// 两侧任一核准锁命中均阻断整单。
 	if err := v.Periods(t.ctx, t.Tx, w); err != nil {
@@ -126,6 +126,10 @@ func (t *entryExecution) obstacle() error {
 	}
 	// 预览不签当前时钟，保留实际批准版本及障碍来源。
 	c.Basis = orgDigest(t.registered.Instruction.BasisDigest, c.Cause, c.Permanent, c.Periods.Locks, c.Periods.Policies, t.gate, t.facts, t.registered.Confirmation)
+	// 原提交绑定的结束证据或版本发生变化时，旧受阻不得再签署终止，须重记当前证据。
+	if c.Cause == "PER_IDENTITY_LOST" && t.bindingEnd != "" {
+		c.Basis = orgDigest(c.Basis, t.bindingEnd)
+	}
 	return nil
 }
 
@@ -159,10 +163,23 @@ func (t *entryExecution) closeReview(qAction, reason string, id int64) flow.Pers
 	if check := t.registered.Inspection; check != nil {
 		p.Excluded = append(p.Excluded, t.partyRoot(check.ActorKey))
 	}
+	t.excludeBindingReporter(&p)
 	if c.Waiting != nil && qAction == "CONFIRM_CANCEL" {
 		t.cancellationActors(&p, c.Waiting)
 	}
 	return p
+}
+
+// excludeBindingReporter 入职原绑定终结须由登记人以外的独立处置者复核，不得以新账号自证。
+func (t *entryExecution) excludeBindingReporter(p *flow.PersonnelExecutionReview) {
+	b := t.closing.Block
+	if b == nil || t.bindingEnd == "" || t.closing.Cause != "PER_IDENTITY_LOST" || p.Request.Action != "TERMINATE" {
+		return
+	}
+	p.Excluded = append(p.Excluded, t.partyRoot(b.ActorKey))
+	if b.PrincipalKey != nil {
+		p.Excluded = append(p.Excluded, t.partyRoot(*b.PrincipalKey))
+	}
 }
 
 // cancellationActors 重新核对首人原成员、绑定、自然人和当前两店授权。
