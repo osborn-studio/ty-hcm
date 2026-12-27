@@ -19,9 +19,10 @@ message PersonnelMoveRequest {
   string effective_on = 5; // 生效业务日
   string kind = 6; // 异动类别
   string reason = 7; // 受控说明
-  optional string amount = 8; // 仅用于调薪的十进制新金额
+  optional string amount = 8; // 调薪或换单位、币种时的十进制新金额
   string target_key = 9; // 职级或调动的核准目标键
   string target_version = 10; // 核准目标版本
+  string pay_policy_key = 11; // 岗位变动使用的目标工资组合政策键
 }
 
 // 只按待审原单反查，不能指定人员或金额引用。
@@ -37,4 +38,7 @@ message PersonnelMovePayReply {
   string unit = 3; // 核准单位
   string currency = 4; // 核准币种
   string pay_group = 5; // 核准组
+  string after_unit = 6; // 拟生效单位
+  string after_currency = 7; // 拟生效币种
+  string after_pay_group = 8; // 拟生效组
 }

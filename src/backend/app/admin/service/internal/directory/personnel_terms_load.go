@@ -317,7 +317,7 @@ func (v *termChange) checkPending() error {
 // inspectTerm 锁期、授权或批准发生变化只能阻断，数据库故障必须原样返回。
 func (t *entryExecution) inspectTerm() error {
 	t.facts = EntryFacts{Service: true}
-	if t.salaryMove() {
+	if t.changesAmount() {
 		if ok, err := t.salaryActors(); err != nil || !ok {
 			return err
 		}

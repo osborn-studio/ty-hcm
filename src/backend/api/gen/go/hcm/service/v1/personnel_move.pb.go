@@ -31,9 +31,10 @@ type PersonnelMoveRequest struct {
 	EffectiveOn     string                 `protobuf:"bytes,5,opt,name=effective_on,json=effectiveOn,proto3" json:"effective_on,omitempty"`             // 生效业务日
 	Kind            string                 `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`                                              // 异动类别
 	Reason          string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 受控说明
-	Amount          *string                `protobuf:"bytes,8,opt,name=amount,proto3,oneof" json:"amount,omitempty"`                                    // 仅用于调薪的十进制新金额
+	Amount          *string                `protobuf:"bytes,8,opt,name=amount,proto3,oneof" json:"amount,omitempty"`                                    // 调薪或换单位、币种时的十进制新金额
 	TargetKey       string                 `protobuf:"bytes,9,opt,name=target_key,json=targetKey,proto3" json:"target_key,omitempty"`                   // 职级或调动的核准目标键
 	TargetVersion   string                 `protobuf:"bytes,10,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`      // 核准目标版本
+	PayPolicyKey    string                 `protobuf:"bytes,11,opt,name=pay_policy_key,json=payPolicyKey,proto3" json:"pay_policy_key,omitempty"`       // 岗位变动使用的目标工资组合政策键
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -138,6 +139,13 @@ func (x *PersonnelMoveRequest) GetTargetVersion() string {
 	return ""
 }
 
+func (x *PersonnelMoveRequest) GetPayPolicyKey() string {
+	if x != nil {
+		return x.PayPolicyKey
+	}
+	return ""
+}
+
 // 只按待审原单反查，不能指定人员或金额引用。
 type PersonnelMovePayQuery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -194,11 +202,14 @@ func (x *PersonnelMovePayQuery) GetCaseId() string {
 // 纯调薪沿用同一工资组、单位和币种。
 type PersonnelMovePayReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Before        string                 `protobuf:"bytes,1,opt,name=before,proto3" json:"before,omitempty"`                     // 先前金额
-	After         string                 `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`                       // 拟生效金额
-	Unit          string                 `protobuf:"bytes,3,opt,name=unit,proto3" json:"unit,omitempty"`                         // 核准单位
-	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`                 // 核准币种
-	PayGroup      string                 `protobuf:"bytes,5,opt,name=pay_group,json=payGroup,proto3" json:"pay_group,omitempty"` // 核准组
+	Before        string                 `protobuf:"bytes,1,opt,name=before,proto3" json:"before,omitempty"`                                      // 先前金额
+	After         string                 `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`                                        // 拟生效金额
+	Unit          string                 `protobuf:"bytes,3,opt,name=unit,proto3" json:"unit,omitempty"`                                          // 核准单位
+	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`                                  // 核准币种
+	PayGroup      string                 `protobuf:"bytes,5,opt,name=pay_group,json=payGroup,proto3" json:"pay_group,omitempty"`                  // 核准组
+	AfterUnit     string                 `protobuf:"bytes,6,opt,name=after_unit,json=afterUnit,proto3" json:"after_unit,omitempty"`               // 拟生效单位
+	AfterCurrency string                 `protobuf:"bytes,7,opt,name=after_currency,json=afterCurrency,proto3" json:"after_currency,omitempty"`   // 拟生效币种
+	AfterPayGroup string                 `protobuf:"bytes,8,opt,name=after_pay_group,json=afterPayGroup,proto3" json:"after_pay_group,omitempty"` // 拟生效组
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -268,11 +279,32 @@ func (x *PersonnelMovePayReply) GetPayGroup() string {
 	return ""
 }
 
+func (x *PersonnelMovePayReply) GetAfterUnit() string {
+	if x != nil {
+		return x.AfterUnit
+	}
+	return ""
+}
+
+func (x *PersonnelMovePayReply) GetAfterCurrency() string {
+	if x != nil {
+		return x.AfterCurrency
+	}
+	return ""
+}
+
+func (x *PersonnelMovePayReply) GetAfterPayGroup() string {
+	if x != nil {
+		return x.AfterPayGroup
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_move_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
 	"\n" +
-	"#hcm/service/v1/personnel_move.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xdf\x02\n" +
+	"#hcm/service/v1/personnel_move.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\x85\x03\n" +
 	"\x14PersonnelMoveRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
@@ -286,18 +318,23 @@ const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
 	"\n" +
 	"target_key\x18\t \x01(\tR\ttargetKey\x12%\n" +
 	"\x0etarget_version\x18\n" +
-	" \x01(\tR\rtargetVersionB\t\n" +
+	" \x01(\tR\rtargetVersion\x12$\n" +
+	"\x0epay_policy_key\x18\v \x01(\tR\fpayPolicyKeyB\t\n" +
 	"\a_amount\"O\n" +
 	"\x15PersonnelMovePayQuery\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x17\n" +
-	"\acase_id\x18\x02 \x01(\tR\x06caseId\"\x92\x01\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\"\x80\x02\n" +
 	"\x15PersonnelMovePayReply\x12\x16\n" +
 	"\x06before\x18\x01 \x01(\tR\x06before\x12\x14\n" +
 	"\x05after\x18\x02 \x01(\tR\x05after\x12\x12\n" +
 	"\x04unit\x18\x03 \x01(\tR\x04unit\x12\x1a\n" +
 	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12\x1b\n" +
-	"\tpay_group\x18\x05 \x01(\tR\bpayGroup2\xdc\x01\n" +
+	"\tpay_group\x18\x05 \x01(\tR\bpayGroup\x12\x1d\n" +
+	"\n" +
+	"after_unit\x18\x06 \x01(\tR\tafterUnit\x12%\n" +
+	"\x0eafter_currency\x18\a \x01(\tR\rafterCurrency\x12&\n" +
+	"\x0fafter_pay_group\x18\b \x01(\tR\rafterPayGroup2\xdc\x01\n" +
 	"\rPersonnelMove\x12e\n" +
 	"\x13CreatePersonnelMove\x12$.hcm.service.v1.PersonnelMoveRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\x12d\n" +
 	"\x14ReadPersonnelMovePay\x12%.hcm.service.v1.PersonnelMovePayQuery\x1a%.hcm.service.v1.PersonnelMovePayReplyB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"

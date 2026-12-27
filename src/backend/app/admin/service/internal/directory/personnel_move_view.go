@@ -36,7 +36,7 @@ func (w Workflow) MovePay(ctx context.Context, in *api.PersonnelMovePayQuery) (*
 
 // canReadPay 只给原经办和当前池中有实际资格的批准人查看。
 func (t *approvalTicket) canReadPay() bool {
-	if !t.salaryMove() || t.pool == nil || t.entryStore(t.body.Object) != t.body.Store {
+	if !t.changesAmount() || t.pool == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return false
 	}
 	if t.Value.State != "DRAFT" && t.Value.State != "PENDING" {
@@ -48,7 +48,7 @@ func (t *approvalTicket) canReadPay() bool {
 	if t.currentOwner() && t.canAct("SUBMIT") {
 		return true
 	}
-	return t.Value.State == "PENDING" && t.canAct("APPROVE")
+	return t.Value.State == "PENDING" && t.canAct("APPROVE") && t.fixed.rule.Nodes[t.Value.Step-1].Code == "approve"
 }
 
 // readPay 原单重验后才有权限读取前后值。
@@ -70,8 +70,9 @@ func (t *approvalTicket) readPay(in *api.PersonnelMovePayQuery) (*api.PersonnelM
 	if err != nil {
 		return nil, err
 	}
-	old := v.salary.Old
-	return &api.PersonnelMovePayReply{Before: before, After: after, Unit: old.UnitKey, Currency: old.Currency, PayGroup: old.PayGroup}, nil
+	old, next := v.salary.Old, v.salary.combination()
+	return &api.PersonnelMovePayReply{Before: before, After: after, Unit: old.UnitKey, Currency: old.Currency, PayGroup: old.PayGroup,
+		AfterUnit: next.UnitKey, AfterCurrency: next.Currency, AfterPayGroup: next.PayGroup}, nil
 }
 
 // auditSalary 绑定原单及当前修订，事件只包含查看范围与密文摘要。

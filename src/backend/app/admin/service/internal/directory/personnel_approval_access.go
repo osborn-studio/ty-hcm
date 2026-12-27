@@ -57,6 +57,27 @@ func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, 
 	if t.salaryMove() && q.Action == "pay_change" {
 		return salaryWriter(q, grants)
 	}
+	if !policy.Allows(q, grants) {
+		return false
+	}
+	// 同单换单位或币种，换岗与调薪两份完整资格须同时具备。
+	if t.body.Payroll != nil && t.body.Payroll.NewAmount && (q.Action == "transfer" || q.Action == "transfer_approve") {
+		return t.transferSalaryPermit(m, q, store)
+	}
+	return true
+}
+
+// transferSalaryPermit 按当前步骤重建工资读写要求，接收及执行人不读金额。
+func (t *approvalTicket) transferSalaryPermit(m *scopeproof.Colleague, q policy.Request, store string) bool {
+	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
+	if q.Action == "transfer" {
+		q.Action = "entry"
+	}
+	salaryFields(&q)
+	grants := t.storeGrants(m, q, store)
+	if q.Action == "pay_change" {
+		return salaryWriter(q, grants)
+	}
 	return policy.Allows(q, grants)
 }
 

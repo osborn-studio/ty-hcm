@@ -16,6 +16,7 @@ import (
 
 // moveSalary 仅保存前段和核实过的密文引用。
 type moveSalary struct {
+	Next *ent.HcmPerPay      // 换岗时核准的新组合，纯调薪沿用旧组合
 	Old  *ent.HcmPerPay      // 待接续的原待遇
 	Pair perstore.SalaryPair // 由当次原单及前段确定的金额
 }
@@ -48,6 +49,10 @@ func (t *approvalTicket) sealMoveSalary(job *ent.HcmPerEmployment, value string)
 	id, err := perstore.SealSalary(t.ctx, t.Tx, job, value)
 	if err != nil {
 		return err
+	}
+	if t.body.Payroll != nil {
+		t.body.Payroll.AmountID = id
+		return nil
 	}
 	t.body.Term.Value = fmt.Sprintf("amount-%d", id)
 	return nil
@@ -83,7 +88,7 @@ func (v *termChange) loadSalary() error {
 		return termLookupError(err)
 	}
 	// 任职、待遇轴和正式版必须同源。
-	if fmt.Sprint(old.ID) != v.previous.ValueKey || old.RevisionID != v.previous.RevisionID || !old.ValidFrom.Equal(v.previous.ValidFrom) || old.OriginBookID != v.q.Book {
+	if !v.matchesSalary(old) {
 		return roles.ErrConflict
 	}
 	if err = v.salaryCombination(old); err != nil {
@@ -104,7 +109,11 @@ func (v *termChange) salaryAccess() error {
 		}
 		fields, _ = versions.Resolve(v.job.EmployerKey, v.segment.OrgID)
 	}
-	// 不能将普通异动权限或单独一项工资查看权拼成调薪。
+	return salaryMatrix(fields)
+}
+
+// salaryMatrix 不能将普通异动权限或单独一项工资查看权拼成调薪。
+func salaryMatrix(fields perstore.FieldVersion) error {
 	m := fields.Matrix
 	if !m.Allows("arrange", "salary", true) || !m.Allows("arrange", "history.salary", false) || !m.Allows("approve", "salary", false) || !m.Allows("approve", "history.salary", false) {
 		return roles.ErrForbidden
@@ -157,15 +166,24 @@ func (v *termChange) replaceSalary(log *changeBatch) error {
 		return err
 	}
 	log.add("PAY", old.ID, 2).SetBeforeRef(fmt.Sprintf("PAY:%d:1", old.ID))
-	// 新段沿用政策、工资组和单位，不改在岗、支援和份额。
+	// 纯调薪沿用原组合，换岗按目标政策。
+	next := v.salary.combination()
 	r, err := v.Tx.HcmPerPay.Create().SetTenantID(q.Tenant).SetOriginBookID(q.Book).SetEmploymentID(v.job.ID).SetRevisionID(v.row.ID).
-		SetPayGroup(old.PayGroup).SetUnitKey(old.UnitKey).SetCurrency(old.Currency).SetPolicyID(old.PolicyID).SetAmountID(v.salary.Pair.After).SetValidFrom(q.Day).Save(v.ctx)
+		SetPayGroup(next.PayGroup).SetUnitKey(next.UnitKey).SetCurrency(next.Currency).SetPolicyID(next.PolicyID).SetAmountID(v.salary.Pair.After).SetValidFrom(q.Day).Save(v.ctx)
 	if err != nil {
 		return err
 	}
 	log.add("PAY", r.ID, 1)
 	v.proof.Value = fmt.Sprint(r.ID)
 	return nil
+}
+
+// combination 只接受本次核实过的组合。
+func (s *moveSalary) combination() *ent.HcmPerPay {
+	if s.Next != nil {
+		return s.Next
+	}
+	return s.Old
 }
 
 // salaryDecimal 仅去掉小数部分尾零，保留整数位和十进制精度。

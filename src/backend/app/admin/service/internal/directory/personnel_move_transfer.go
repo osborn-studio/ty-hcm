@@ -35,6 +35,9 @@ func (v *termChange) transferAuthority() error {
 
 // reviewRegisteredTransfer 现时经办授权和两侧资料缺一不可。接收时不向接收人展示原店内容。
 func (v *termChange) reviewRegisteredTransfer() error {
+	if err := v.transferSalary(); err != nil {
+		return err
+	}
 	if err := v.transferAuthority(); err != nil {
 		return err
 	}
@@ -45,6 +48,12 @@ func (v *termChange) reviewRegisteredTransfer() error {
 	if d.Kind == "MOVE" {
 		return v.reviewMoveTarget()
 	}
+	return v.reviewTransferOwner()
+}
+
+// reviewTransferOwner 旧登记即使没有工作行号也须检查现时经办。
+func (v *termChange) reviewTransferOwner() error {
+	d := v.owners.docket
 	if !v.matchesDocket(d) || d.PersonID != nil && *d.PersonID != v.job.PersonID || d.EmploymentID != nil && *d.EmploymentID != v.job.ID {
 		return roles.ErrConflict
 	}

@@ -5091,6 +5091,12 @@ components:
                     type: string
                 payGroup:
                     type: string
+                afterUnit:
+                    type: string
+                afterCurrency:
+                    type: string
+                afterPayGroup:
+                    type: string
             description: 纯调薪沿用同一工资组、单位和币种。
         PersonnelMoveRequest:
             type: object
@@ -5114,6 +5120,8 @@ components:
                 targetKey:
                     type: string
                 targetVersion:
+                    type: string
+                payPolicyKey:
                     type: string
             description: 不接受外部批准号、原薪资、目标状态或参与人。
         PersonnelNoteRequest:

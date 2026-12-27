@@ -122,3 +122,43 @@ func salaryValue(v *per.Envelope, r *ent.HcmPerSecret) (string, error) {
 	}
 	return string(raw), nil
 }
+
+// TransferPayroll 只把目标组织核准的工资单位和真实行号交给调动原件。
+func (q Lookup) TransferPayroll(ctx context.Context, db *ent.Client, target *TransferTarget, key string) (*ent.HcmPerPay, error) {
+	q.Store = target.Store
+	row, err := q.PolicyAt(ctx, db, PolicyRead{Kind: "APPROVAL", Key: key})
+	if err != nil {
+		return nil, err
+	}
+	spec, err := parseApproval(row.Spec)
+	if err != nil || spec.Company != target.Company || spec.pay == nil {
+		return nil, roles.ErrConflict
+	}
+	// 在相同政策键下也不得借用其他发薪方或币种。
+	p := spec.pay
+	if p.Group != target.PayGroup || p.Currency != target.Currency || p.Payor != target.Payor {
+		return nil, roles.ErrConflict
+	}
+	return &ent.HcmPerPay{PolicyID: row.ID, PayGroup: p.Group, UnitKey: p.Unit, Currency: p.Currency}, nil
+}
+
+// ReuseSalary 只复核既有工资密文的归属、完整性和可用性，不返回金额。
+func (p *SalaryPair) ReuseSalary(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment) error {
+	v, _ := ctx.Value(personnelVaultKey{}).(*per.Envelope)
+	if v == nil {
+		return ErrVaultUnavailable
+	}
+	row, err := tx.HcmPerSecret.Query().Where(k.TenantID(job.TenantID), k.PersonID(job.PersonID), k.Item("SALARY"), k.PurgedAtIsNil(), k.ID(p.Before)).ForShare().Only(ctx)
+	if ent.IsNotFound(err) || p.Before != p.After {
+		return roles.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	// 密钥、金额或摘要无效时不可沿用。
+	if _, err = salaryValue(v, row); err != nil {
+		return err
+	}
+	p.Proof = row.Digest
+	return nil
+}

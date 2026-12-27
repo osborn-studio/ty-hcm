@@ -55,11 +55,25 @@ func validMove(in *api.PersonnelMoveRequest) bool {
 
 // validMoveTarget 核准目标与直接录入互斥，不接受额外的目标或金额。
 func validMoveTarget(in *api.PersonnelMoveRequest) bool {
+	if !validMoveAmount(in) {
+		return false
+	}
 	if in.Kind == "GRADE" || in.Kind == "TRANSFER" {
 		version, err := per.RecordID(in.TargetVersion)
-		return err == nil && fmt.Sprint(version) == in.TargetVersion && per.TermReference(in.TargetKey) && in.Amount == nil
+		return err == nil && fmt.Sprint(version) == in.TargetVersion && per.TermReference(in.TargetKey)
 	}
-	return in.TargetKey == "" && in.TargetVersion == "" && (in.Kind == "PROBATION" && in.Amount == nil || in.Kind == "PAY" && per.ValidSalaryAmount(in.GetAmount()))
+	return in.TargetKey == "" && in.TargetVersion == "" && (in.Kind == "PROBATION" || in.Kind == "PAY")
+}
+
+// validMoveAmount 只有调薪、核准换单位或币种可填新金额。
+func validMoveAmount(in *api.PersonnelMoveRequest) bool {
+	if in.PayPolicyKey != "" {
+		return in.Kind == "TRANSFER" && per.TermReference(in.PayPolicyKey) && (in.Amount == nil || per.ValidSalaryAmount(in.GetAmount()))
+	}
+	if in.Kind == "PAY" {
+		return per.ValidSalaryAmount(in.GetAmount())
+	}
+	return in.Amount == nil
 }
 
 // moveTicket 门店权限通过后才能查具体工作，主岗归属按生效日重查。
@@ -76,15 +90,23 @@ func (x *workSession) moveTicket(in *api.PersonnelMoveRequest) (*approvalTicket,
 	t := &approvalTicket{ticket: &ticket{workSession: x}}
 	t.body.entryPayload = entryPayload{Owner: x.me.Person, Store: store, Object: in.ObjectId, Key: rand.Text(), Version: in.ExpectedVersion, Term: p,
 		Data: &api.PersonnelDraftData{ArrivalDate: &in.EffectiveOn}}
-	// 使用既有核准目标读取器，不接收客户端指定的岗位和份额。
-	if in.TargetKey != "" {
-		p.Axis, p.Service, p.Value = in.Kind, "", ""
-		t.body.Key, t.body.Version = in.TargetKey, in.TargetVersion
-	}
+	t.setMoveTarget(in)
 	if !t.permit(x.me, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
 	}
 	return t, nil
+}
+
+// setMoveTarget 使用既有核准目标读取器，不接收客户端指定的岗位和份额。
+func (t *approvalTicket) setMoveTarget(in *api.PersonnelMoveRequest) {
+	p := t.body.Term
+	if in.TargetKey != "" {
+		p.Axis, p.Service, p.Value = in.Kind, "", ""
+		t.body.Key, t.body.Version = in.TargetKey, in.TargetVersion
+	}
+	if in.PayPolicyKey != "" {
+		t.body.Payroll = &movePayroll{Key: in.PayPolicyKey, NewAmount: in.Amount != nil}
+	}
 }
 
 // requestMove 同键异义拒绝，已受理的原请求只按当前权限回查。
@@ -137,7 +159,7 @@ func (t *approvalTicket) createMove(req flow.Request, in *api.PersonnelMoveReque
 		return nil, ErrConflict
 	}
 	// 只允许调薪封存金额。
-	if t.salaryMove() {
+	if t.changesAmount() {
 		if err = t.sealMoveSalary(job, in.GetAmount()); err != nil {
 			return nil, err
 		}

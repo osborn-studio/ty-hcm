@@ -24,6 +24,9 @@ func (x *transferChange) persist(log *changeBatch) error {
 		return err
 	}
 	// 接收方必须有核准的正式实占和责任。
+	if err = x.writeGroup(log, segment); err != nil {
+		return err
+	}
 	return changes.acceptTransfer(segment)
 }
 

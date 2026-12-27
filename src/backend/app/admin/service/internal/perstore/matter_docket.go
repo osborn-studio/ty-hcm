@@ -79,6 +79,9 @@ func (s *matterScope) check(ctx context.Context, tx *ent.Tx) error {
 
 // matterPayload 只读已有的业务日期、调出资料及目标，不对表单明文做二次存储。
 type matterPayload struct {
+	Payroll *struct {
+		NewAmount bool // 换岗时只有单位或币种变动才核准同单新金额
+	} // 本次调动的调薪互斥依据
 	Data         *api.PersonnelDraftData      // 原单入职日期
 	Term         *TermProof                   // 有效异动决定
 	TransferFrom *api.PersonnelAssignmentView // 变更前工资组
@@ -172,6 +175,7 @@ func (v matterPayload) transferMatter(m per.Matter) (per.Matter, error) {
 	}
 	m.Kind = "MOVE"
 	m.GroupChange = v.TransferFrom == nil || dest.PayGroup != v.TransferFrom.GetPayGroup()
+	m.UnitChange = v.Payroll != nil && v.Payroll.NewAmount
 	if dest.Company != m.Company {
 		m.Kind, m.Target = "TRANSFER", dest.Company
 	}

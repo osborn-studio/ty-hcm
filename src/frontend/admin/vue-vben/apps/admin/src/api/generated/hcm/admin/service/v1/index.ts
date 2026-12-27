@@ -3860,6 +3860,7 @@ export type hcmservicev1_PersonnelMoveRequest = {
   expectedVersion: string | undefined;
   kind: string | undefined;
   objectId: string | undefined;
+  payPolicyKey: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   targetKey: string | undefined;
@@ -3875,6 +3876,9 @@ export type hcmservicev1_PersonnelMovePayQuery = {
 // 纯调薪沿用同一工资组、单位和币种。
 export type hcmservicev1_PersonnelMovePayReply = {
   after: string | undefined;
+  afterCurrency: string | undefined;
+  afterPayGroup: string | undefined;
+  afterUnit: string | undefined;
   before: string | undefined;
   currency: string | undefined;
   payGroup: string | undefined;
