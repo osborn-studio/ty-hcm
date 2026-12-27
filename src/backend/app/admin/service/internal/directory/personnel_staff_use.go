@@ -3,7 +3,9 @@ package directory
 
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersliceproof"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 )
 
 // recordUses 本次新标识仅用于这份工作，不能把其他域的同号误认为本人。
@@ -69,5 +71,35 @@ func (x *transferChange) closeStaffUse(log *changeBatch) error {
 		return ErrConflict
 	}
 	log.closeRow("STAFF_USE", r.ID, r.Version)
+	return x.endUse(log, r, end)
+}
+
+// endUse 无签发引用时原地缩短；已被签发片引用的原行和原期间原样退出当前版本。
+func (x *transferChange) endUse(log *changeBatch, r *ent.HcmPerStaffUse, end predicate.HcmPerStaffUse) error {
+	signed, err := signedScope{Tx: x.Tx, Ctx: x.ctx, Tenant: x.q.Tenant}.frozen(r.ID, x.q.Day, hcmpersliceproof.UseID)
+	if err != nil {
+		return err
+	}
+	if signed {
+		return x.renewUse(log, r)
+	}
 	return x.Tx.HcmPerStaffUse.UpdateOne(r).Where(u.Version(r.Version), end).SetValidUntil(x.q.Day).AddVersion(1).SetUpdatedAt(x.Now).Exec(x.ctx)
+}
+
+// renewUse 原行保留原期间并由本次修订替代，另立截止本次日期的当前有效片。
+func (x *transferChange) renewUse(log *changeBatch, r *ent.HcmPerStaffUse) error {
+	err := x.Tx.HcmPerStaffUse.UpdateOne(r).Where(u.Version(r.Version), u.ReplacedByIsNil()).
+		SetReplacedBy(x.row.ID).SetUpdatedAt(x.Now).AddVersion(1).Exec(x.ctx)
+	if err != nil {
+		return err
+	}
+	// 新片沿用原起始、公司主号和工号，只把真实截止日落在当前版本上。
+	next, err := x.Tx.HcmPerStaffUse.Create().SetTenantID(r.TenantID).SetOriginBookID(x.q.Book).SetRevisionID(x.row.ID).
+		SetCompanyKey(r.CompanyKey).SetPersonID(r.PersonID).SetEmploymentID(*r.EmploymentID).SetOwnerID(r.OwnerID).
+		SetNillableIdentifierID(r.IdentifierID).SetRole(r.Role).SetValidFrom(r.ValidFrom).SetValidUntil(x.q.Day).Save(x.ctx)
+	if err != nil {
+		return err
+	}
+	log.add("STAFF_USE", next.ID, 1)
+	return nil
 }

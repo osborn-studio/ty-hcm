@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersliceproof"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
@@ -173,8 +174,12 @@ func (v *termChange) salaryAmounts(old *ent.HcmPerPay) error {
 // replaceSalary 在执行原事务中写入真实新版本，随后仅把该版行号写入待遇轴。
 func (v *termChange) replaceSalary(log *changeBatch) error {
 	old, q := v.salary.Old, v.q
-	err := v.Tx.HcmPerPay.UpdateOne(old).Where(p.ValidUntilIsNil(), p.ReplacedByIsNil(), p.AmountID(old.AmountID), p.RevisionID(old.RevisionID)).SetValidUntil(q.Day).Exec(v.ctx)
+	signed, err := signedScope{Tx: v.Tx, Ctx: v.ctx, Tenant: q.Tenant}.frozen(old.ID, q.Day, hcmpersliceproof.PayID)
 	if err != nil {
+		return err
+	}
+	// 先让原行退出当前版本，新行才不与之重叠。
+	if err = v.retirePay(old, signed); err != nil {
 		return err
 	}
 	log.add("PAY", old.ID, 2).SetBeforeRef(fmt.Sprintf("PAY:%d:1", old.ID))
@@ -188,6 +193,15 @@ func (v *termChange) replaceSalary(log *changeBatch) error {
 	log.add("PAY", r.ID, 1)
 	v.proof.Value = fmt.Sprint(r.ID)
 	return nil
+}
+
+// retirePay 无签发引用时按生效日截止；已签发片引用的原行保留原期间，只按本次修订退出当前版本。
+func (v *termChange) retirePay(old *ent.HcmPerPay, signed bool) error {
+	update := v.Tx.HcmPerPay.UpdateOne(old).Where(p.ValidUntilIsNil(), p.ReplacedByIsNil(), p.AmountID(old.AmountID), p.RevisionID(old.RevisionID))
+	if signed {
+		return update.SetReplacedBy(v.row.ID).Exec(v.ctx)
+	}
+	return update.SetValidUntil(v.q.Day).Exec(v.ctx)
 }
 
 // combination 只接受本次核实过的组合。

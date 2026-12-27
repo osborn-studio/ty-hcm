@@ -5,21 +5,45 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersliceproof"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 )
 
 // TestPER0048FormalCompanyTransfer 空库正式入职后同店更换雇主，两侧审批和发号均走真实配置。
 func TestPER0048FormalCompanyTransfer(t *testing.T) {
+	a := companySetup48(t)
+	before := a.segment7("PRIMARY")
+	sent := a.send7(t, movePath44, a.companyMove48())
+	a.apply7(t, sent)
+	a.companyResult48(t, before)
+}
+
+// TestPER0048SignedCompanyTransfer 已签发工资片引用的工作主号不原地缩短，调入后另立当前片。
+func TestPER0048SignedCompanyTransfer(t *testing.T) {
+	a := companySetup48(t)
+	use := a.signedUse48(t)
+	before := a.segment7("PRIMARY")
+	sent := a.send7(t, movePath44, a.companyMove48())
+	a.apply7(t, sent)
+	a.companyResult48(t, before)
+	a.signedUseResult48(t, use)
+}
+
+// companySetup48 两家雇主各自核准组织和单步审批，生效日为到岗次日。
+func companySetup48(t *testing.T) *formalMove7 {
+	t.Helper()
 	a := beginMove44(t, formalApplicant0037{})
 	a.secondCompany0037(t)
 	// 两家雇主各有核准的组织叶子，调动范围按公司分别核对。
@@ -35,12 +59,95 @@ func TestPER0048FormalCompanyTransfer(t *testing.T) {
 	}
 	a.rule7(t, "transfer", "")
 	a.rule48(t, "co2", "")
-	// 生效日为到岗次日，原关系当日截止。
 	a.advance7(t, 1)
-	before := a.segment7("PRIMARY")
-	sent := a.send7(t, movePath44, a.companyMove48())
-	a.apply7(t, sent)
-	a.companyResult48(t, before)
+	return a
+}
+
+// signedUse48 为入职当月起的工作主号和待遇登记一份已签发片及其引用。
+func (a *formalMove7) signedUse48(t *testing.T) *ent.HcmPerStaffUse {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	seg := a.segment7("PRIMARY")
+	pay := db.HcmPerPay.Query().Where(hcmperpay.EmploymentID(a.job.ID), hcmperpay.ReplacedByIsNil()).Order(ent.Asc(hcmperpay.FieldID)).FirstX(ctx)
+	use := db.HcmPerStaffUse.Query().Where(hcmperstaffuse.EmploymentID(a.job.ID), hcmperstaffuse.Role("WORK"), hcmperstaffuse.ReplacedByIsNil()).OnlyX(ctx)
+	slice := a.signedSlice48(t, seg, a.signedBasis48(t, seg))
+	// 签发引用锁定原待遇与工作主号，后续期间校验以该片为准。
+	db.HcmPerSliceProof.Create().SetTenantID(a.job.TenantID).SetBookID(a.book.ID).SetSliceID(slice.ID).
+		SetPayID(pay.ID).SetUseID(use.ID).SetRevisionID(a.job.RevisionID).SetSourceRows([]byte(`{"rows":[]}`)).
+		SetBasisDigest(strings.Repeat("b", 64)).SaveX(ctx)
+	return use
+}
+
+// signedSlice48 在同一事务内登记受理命令、工资批次和覆盖入职当月的签发片。
+func (a *formalMove7) signedSlice48(t *testing.T, seg *ent.HcmPerSegment, basis *ent.HcmPerBasis) *ent.HcmPerSlice {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	bind := db.HcmPersonBinding.Query().Order(ent.Asc("id")).FirstX(ctx)
+	until := time.Date(a.job.ValidFrom.Year(), a.job.ValidFrom.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, 0)
+	tx, err := db.Tx(ctx)
+	ensure(t, err)
+	cmd := tx.HcmCommand.Create().SetTenantID(a.job.TenantID).SetBookID(a.book.ID).SetActorKey("signed48").
+		SetActionCode("PER_ISSUE").SetObjectKey(fmt.Sprint(a.job.ID)).SetRequestKey("signed48").
+		SetRequestDigest(strings.Repeat("1", 64)).SetTraceID("trace48").SetOutcome("ACCEPTED").SetResultRef("result48").SaveX(ctx)
+	batch := tx.HcmPerBatch.Create().SetTenantID(a.job.TenantID).SetBookID(a.book.ID).SetKind("PAYROLL").SetOwnerID(bind.UserID).
+		SetBindingID(bind.ID).SetCommandID(cmd.ID).SetScopeDigest(strings.Repeat("d", 64)).SetSnapshotVersion(1).
+		SetCriteria([]byte(fmt.Sprintf(`{"version":1,"first":%q,"last":%q}`, a.job.ValidFrom.Format(time.DateOnly), until.AddDate(0, 0, -1).Format(time.DateOnly)))).
+		SetDigest(strings.Repeat("e", 64)).SetState("RECEIVED").SetExpiresAt(time.Now().Add(time.Hour)).SaveX(ctx)
+	// 签发片沿用正式批次，只冻结本月实际在职区间。
+	slice := tx.HcmPerSlice.Create().SetTenantID(a.job.TenantID).SetBookID(a.book.ID).SetBatchID(batch.ID).SetOrdinal(1).
+		SetSegmentID(seg.ID).SetSegmentVersion(seg.Version).SetFromDay(a.job.ValidFrom).SetUntilDay(until).
+		SetPrimaryBookID(a.book.ID).SetBasisIds([]byte(fmt.Sprintf("[%d]", basis.ID))).SetSourceRef("source48").
+		SetRowDigest(strings.Repeat("f", 64)).SetSnapshotRef("snapshot48").SaveX(ctx)
+	ensure(t, tx.Commit())
+	return slice
+}
+
+// signedBasis48 切片必须回指同段且覆盖整月的核准依据，缺失时按正式字段补一枚组织依据。
+func (a *formalMove7) signedBasis48(t *testing.T, seg *ent.HcmPerSegment) *ent.HcmPerBasis {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	row, err := db.HcmPerBasis.Query().Where(hcmperbasis.SegmentID(seg.ID), hcmperbasis.Kind("ORG"),
+		hcmperbasis.ValidFromLTE(a.job.ValidFrom)).Order(ent.Asc(hcmperbasis.FieldID)).First(ctx)
+	if err == nil {
+		return row
+	}
+	if !ent.IsNotFound(err) {
+		t.Fatal("读取核准依据", err)
+	}
+	return db.HcmPerBasis.Create().SetTenantID(seg.TenantID).SetOriginBookID(a.book.ID).SetRevisionID(a.job.RevisionID).
+		SetSegmentID(seg.ID).SetKind("ORG").SetSourceKey("source48").SetObjectKey("object48").SetSourceVersion(1).
+		SetEvidence("evidence48").SetFacts([]byte(`{"org":"a"}`)).SetDigest(strings.Repeat("2", 64)).
+		SetProofSchema("ORG").SetValidFrom(a.job.ValidFrom).SaveX(ctx)
+}
+
+// signedUseResult48 原工作主号保留原期间并退出当前版本，当前片止于实际调入日且签发未改写。
+func (a *formalMove7) signedUseResult48(t *testing.T, signed *ent.HcmPerStaffUse) {
+	t.Helper()
+	orig, next := a.signedUseRows48(t, signed)
+	if *orig.ReplacedBy != next.RevisionID {
+		t.Fatal("原工作主号未按修订退出当前版本")
+	}
+	ctx := a.ctx
+	if a.db.Client.HcmPerSliceProof.Query().Where(hcmpersliceproof.UseID(orig.ID)).CountX(ctx) == 0 ||
+		a.db.Client.HcmPerSliceProof.Query().Where(hcmpersliceproof.UseID(next.ID)).ExistX(ctx) {
+		t.Fatal("签发引用被改写")
+	}
+}
+
+// signedUseRows48 原行期间不变，当前片沿用原起始并止于实际调入日。
+func (a *formalMove7) signedUseRows48(t *testing.T, signed *ent.HcmPerStaffUse) (*ent.HcmPerStaffUse, *ent.HcmPerStaffUse) {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	orig := db.HcmPerStaffUse.GetX(ctx, signed.ID)
+	if orig.ValidUntil != nil || orig.ReplacedBy == nil {
+		t.Fatal("已签发工资片引用的工作主号被改期")
+	}
+	next := db.HcmPerStaffUse.Query().Where(hcmperstaffuse.EmploymentID(a.job.ID), hcmperstaffuse.Role("WORK"),
+		hcmperstaffuse.ReplacedByIsNil()).OnlyX(ctx)
+	if next.ID == orig.ID || !next.ValidFrom.Equal(orig.ValidFrom) || next.ValidUntil == nil || next.ValidUntil.Format(time.DateOnly) != a.date7(1) {
+		t.Fatal("工作主号未按实际截止另立当前片")
+	}
+	return orig, next
 }
 
 // companyMove48 同店更换雇主只选接收公司、岗位和待遇，不预填工号或状态。
