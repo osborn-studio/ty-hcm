@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	arrival "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -43,7 +44,27 @@ func (x *workSession) visibleProgress(w Workflow, id int64) (per.DeskProgress, e
 		return per.DeskProgress{}, roles.ErrNotFound
 	}
 	w.legacyActions(t, item)
+	return t.storedProgress(item)
+}
+
+// storedProgress 仅在已授权的单据详情内读取报到事实，列表不逐单查库。
+func (t *approvalTicket) storedProgress(item *api.WorkItem) (per.DeskProgress, error) {
+	if !deskCurrent(t, item) {
+		return per.DeskProgress{}, roles.ErrNotFound
+	}
 	out, ok := deskProgress(t, item)
+	d := t.owners.docket
+	if ok && d.Kind == "ENTRY" && item.State == "APPROVED" && item.Execution != "CHECKING" {
+		seen, err := t.Tx.HcmPerArrival.Query().Where(arrival.TenantID(d.TenantID), arrival.BookID(d.BookID),
+			arrival.CaseID(d.CaseID), arrival.RevisionID(d.RevisionID), arrival.Kind("REPORT")).Exist(t.ctx)
+		if err != nil {
+			return per.DeskProgress{}, err
+		}
+		// 已报到即使后续亲验受阻也不得展示未到操作。
+		if seen {
+			out, ok = deskFacts(t, item, true)
+		}
+	}
 	if !ok {
 		return per.DeskProgress{}, roles.ErrNotFound
 	}
@@ -55,11 +76,19 @@ func deskProgress(t *approvalTicket, item *api.WorkItem) (per.DeskProgress, bool
 	if !deskCurrent(t, item) {
 		return per.DeskProgress{}, false
 	}
+	return deskFacts(t, item, false)
+}
+
+// deskFacts 待办、报到与实际批准进度均来自同一修订。
+func deskFacts(t *approvalTicket, item *api.WorkItem, reported bool) (per.DeskProgress, bool) {
 	d := t.owners.docket
-	q := per.DeskCase{Tenant: d.TenantID, Business: item.Business, Kind: d.Kind, Subject: t.partyRoot(d.SubjectKey), Stage: d.Stage, ByHR: d.FillMode == "PROXY"}
+	q := per.DeskCase{Tenant: d.TenantID, Business: item.Business, Kind: d.Kind, Subject: t.partyRoot(d.SubjectKey), Stage: d.Stage, ByHR: d.FillMode == "PROXY", Reported: reported}
 	// 待审或受阻的原单须有相同代次和步骤的真实任务池。
 	if item.State == "PENDING" || item.State == "BLOCKED" {
 		if t.pool == nil || t.pool.task == nil || t.pool.task.Generation != item.Generation || t.pool.task.StepNo != item.Step {
+			return per.DeskProgress{}, false
+		}
+		if item.State == "PENDING" && t.pool.task.State != "OPEN" || item.State == "BLOCKED" && t.pool.task.State != "BLOCKED" {
 			return per.DeskProgress{}, false
 		}
 		q.Stage = item.State
