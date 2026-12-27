@@ -1819,6 +1819,36 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 员工、公司、主岗、审批及实际执行状态均由服务器从工作确定。
+export type PersonnelExitIssue = {
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  explanation: string | undefined;
+  handovers: ExitHandover[] | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 仅接收本次填写的交接信息，不能替系统核实结清或停权。
+export type ExitHandover = {
+  completed?: boolean;
+  note: string | undefined;
+  owner: string | undefined;
+  title: string | undefined;
+};
+
+// 经办人直接建稿，后续送审、批准与确认沿用原单审批。
+export interface PersonnelExit {
+}
+
+export function createPersonnelExitClient(
+  transport: ClientTransport,
+): PersonnelExit {
+  return {
+  };
+}
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
@@ -1987,6 +2017,7 @@ export function createPersonnelLegacyClient(
 }
 export class ApiClient {
   private _personnel?: Personnel;
+  private _personnelExit?: PersonnelExit;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelStewards?: PersonnelStewards;
@@ -1998,6 +2029,10 @@ export class ApiClient {
 
   get personnel(): Personnel {
     return this._personnel ??= createPersonnelClient(this._transport);
+  }
+
+  get personnelExit(): PersonnelExit {
+    return this._personnelExit ??= createPersonnelExitClient(this._transport);
   }
 
   get personnelFields(): PersonnelFields {

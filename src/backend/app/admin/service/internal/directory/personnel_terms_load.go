@@ -42,6 +42,9 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	if t.body.IssuedExit != "" {
+		return t.reviewIssuedExit(q)
+	}
 	proof, row, err := t.readTermOrigin(q)
 	if err != nil {
 		return nil, err

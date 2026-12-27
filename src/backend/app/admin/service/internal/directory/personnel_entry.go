@@ -14,6 +14,7 @@ import (
 
 // entryPayload 只保留来源、经办原人及可编辑业务字段。
 type entryPayload struct {
+	IssuedExit    string                       `json:",omitempty"` // 工作直接发起的密封受理摘要，历史核准件没有此标记。
 	ExitItemsFrom int64                        `json:",omitempty"` // 恢复后沿用首次确认的交接修订。
 	Replacement   *replacementLink             `json:",omitempty"` // 独立申请锁定的原单及核实凭据。
 	ExitLink      *exitLink                    `json:",omitempty"` // 关联离职冻结的原截止和新安排。
