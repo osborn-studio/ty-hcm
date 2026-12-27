@@ -31,7 +31,14 @@ func (a ProfileApplication) Apply(ctx context.Context, tx *ent.Tx) error {
 	if err := now.verifyUses(ctx, tx, v); err != nil {
 		return err
 	}
-	if err := a.permitted(directory.ProfileArchive{Ctx: ctx, Tx: tx}); err != nil {
+	// 冻结之后也可能有新核实的别名，采用与终审按同一份人员关系回避。
+	archive := directory.ProfileArchive{Ctx: ctx, Tx: tx}
+	aliases, err := archive.CurrentAliases(a.Operator.Actor)
+	if err != nil {
+		return err
+	}
+	a.Decision.Current.Aliases = aliases
+	if err := a.permitted(archive); err != nil {
 		return err
 	}
 	return a.adopt(ctx, tx)

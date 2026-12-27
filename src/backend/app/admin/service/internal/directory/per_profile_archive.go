@@ -178,3 +178,12 @@ func (a ProfileArchive) ReadSubmission(k per.ApprovalKey) (ResolutionSubmission,
 	r, err := a.read(k, "SUBMITTER")
 	return ResolutionSubmission(r), err
 }
+
+// CurrentAliases 资料采用时在办理锁内复用原审批的自然人归属，防止冻结后双方才被核实为同一人。
+func (a ProfileArchive) CurrentAliases(actor roles.Actor) (map[string]string, error) {
+	if a.Tx == nil || a.Ctx == nil || actor.TenantID == 0 {
+		return nil, roles.ErrForbidden
+	}
+	x := &workSession{ctx: a.Ctx, Editor: roles.Editor{Tx: a.Tx, Actor: actor}}
+	return x.approvalAliases()
+}
