@@ -36,12 +36,16 @@ func LockPersonnelJob[T personnelJob](ctx context.Context, tx *ent.Tx, task T, r
 	}
 	// 后台没有办理账号。如涉及原办理人等主体，必须通过 Related 预查并按同一顺序锁定。
 	actor := Actor{TenantID: uint32(job.tenant)}
-	version, err := lockPersonnel(ctx, tx, actor, AccountOperation{Related: related})
+	version, ids, err := lockPersonnel(ctx, tx, actor, AccountOperation{Related: related})
 	if err != nil {
 		return 0, err
 	}
 	// Ent 的存在性查询会修改选择列，复核必须从独立的新查询开始。
-	return version, jobScope(tx, task).verify(ctx)
+	err = jobScope(tx, task).verify(ctx)
+	if b, ok := any(task).(*ent.HcmPerBatch); err == nil && ok && related != nil {
+		rememberPersonnel(ctx, tx, personnelOwner{tenant: actor.TenantID, batch: b.ID, related: ids})
+	}
+	return version, err
 }
 
 // jobIdentity 任务类型确定允许的表，存在性检查不持有后序业务行锁。
