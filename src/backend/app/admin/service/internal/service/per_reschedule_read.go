@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // rescheduleVerification 资料版取 b36e 读取器，证件只保留结论与原依据日。
@@ -27,14 +28,22 @@ func rescheduleVerification(st directory.VerifyState, authority string) EntryVer
 // rescheduleExpiry 已过期但说明通过与没有过期必须分开，缺失结论保持空值。
 func rescheduleExpiry(st directory.VerifyState) ExpiryCheck {
 	row := conclusionOf(st, "identity.expiry")
+	// 旧识别行沿用统一字段键读取，不另查第二套数据源。
+	if row.Item == "" {
+		row = conclusionOf(st, string(per.IDExpiry))
+	}
 	if !row.Pass || st.Start == "" {
 		return ExpiryCheck{}
 	}
-	state := "CURRENT"
-	if row.Verdict == "EXPIRED" {
-		state = "EXPIRED"
+	// 只有明确的两种有效期结论才可参与改期判定。
+	switch row.Verdict {
+	case "CURRENT", "CONFIRMED", string(per.CurrentID):
+		return ExpiryCheck{State: "CURRENT", Basis: st.Start}
+	case "EXPIRED", string(per.ExpiredID):
+		return ExpiryCheck{State: "EXPIRED", Basis: st.Start}
+	default:
+		return ExpiryCheck{}
 	}
-	return ExpiryCheck{State: state, Basis: st.Start}
 }
 
 // rescheduleResult 逐项核看人、代次、证明和原始识别结论完整保留。

@@ -3567,6 +3567,125 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 已选账的本店 HR 或门店按真实日期办理报到、亲验和收到消息待核。
+export interface PersonnelArrival {
+  // 报到只登记真实到店，不代替本人确认或批准。
+  ReportPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalReport,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 亲验须已有本次报到事实，逐项核本人和证件原件。
+  InspectPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalInspect,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 仅有消息时只记来源待核，不算实到。
+  RecordPersonnelArrivalMessage(
+    request: hcmservicev1_PersonnelArrivalMessage,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 回读本原单已登记的报到、消息和亲验事实。
+  ReadPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalDetailRequest,
+  ): Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+}
+
+export function createPersonnelArrivalClient(
+  transport: ClientTransport,
+): PersonnelArrival {
+  return {
+    ReportPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/report`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ReportPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    InspectPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/inspect`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'InspectPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    RecordPersonnelArrivalMessage(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/message`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'RecordPersonnelArrivalMessage',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    ReadPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ReadPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+    },
+  };
+}
+// 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+export type hcmservicev1_PersonnelArrivalReport = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+export type hcmservicev1_PersonnelArrivalReceipt = {
+  actualDay: string | undefined;
+  arrivalId: string | undefined;
+  edition: string | undefined;
+  kind: string | undefined;
+  state: string | undefined;
+};
+
+// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+export type hcmservicev1_PersonnelArrivalInspect = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  match: boolean | undefined;
+  originalSeen: boolean | undefined;
+  personSeen: boolean | undefined;
+  requestId: string | undefined;
+};
+
+// 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+export type hcmservicev1_PersonnelArrivalMessage = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reportedDay: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 回读当前原单上已登记的报到、消息和亲验事实。
+export type hcmservicev1_PersonnelArrivalDetailRequest = {
+  caseId: string | undefined;
+};
+
+// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+export type hcmservicev1_PersonnelArrivalDetailReply = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  checkState: string | undefined;
+  facts: hcmservicev1_PersonnelArrivalFact[] | undefined;
+  state: string | undefined;
+};
+
+// 单条事实只含编号、类别、版本和业务日。
+export type hcmservicev1_PersonnelArrivalFact = {
+  actualDay: string | undefined;
+  edition: string | undefined;
+  id: string | undefined;
+  inspected: boolean | undefined;
+  kind: string | undefined;
+};
+
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
 export interface PersonnelEntry {
   ListMyEntries(
@@ -4120,6 +4239,129 @@ export type hcmservicev1_EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
+// 已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。
+// 审批、退回和撤回仍走现有审批入口，本服务不另造审批。
+export interface PersonnelReschedule {
+  PreviewReschedule(
+    request: hcmservicev1_ReschedulePreviewRequest,
+  ): Promise<hcmservicev1_ReschedulePreviewReply>;
+  SubmitReschedule(
+    request: hcmservicev1_RescheduleSubmitRequest,
+  ): Promise<hcmservicev1_RescheduleSubmitReply>;
+  ReadReschedule(
+    request: hcmservicev1_RescheduleReadRequest,
+  ): Promise<hcmservicev1_RescheduleReadReply>;
+  RecheckRescheduleExpiry(
+    request: hcmservicev1_RescheduleExpiryRequest,
+  ): Promise<hcmservicev1_RescheduleExpiryReply>;
+}
+
+export function createPersonnelRescheduleClient(
+  transport: ClientTransport,
+): PersonnelReschedule {
+  return {
+    PreviewReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'PreviewReschedule',
+      }) as Promise<hcmservicev1_ReschedulePreviewReply>;
+    },
+    SubmitReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/submit`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'SubmitReschedule',
+      }) as Promise<hcmservicev1_RescheduleSubmitReply>;
+    },
+    ReadReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'ReadReschedule',
+      }) as Promise<hcmservicev1_RescheduleReadReply>;
+    },
+    RecheckRescheduleExpiry(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/expiry`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'RecheckRescheduleExpiry',
+      }) as Promise<hcmservicev1_RescheduleExpiryReply>;
+    },
+  };
+}
+// 入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
+// 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
+export type hcmservicev1_ReschedulePreviewRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 受阻时逐条给出原因，缺额只列新增日，新增期间为半开区间。
+export type hcmservicev1_ReschedulePreviewReply = {
+  action: string | undefined;
+  blocks: string[] | undefined;
+  extraFrom: string | undefined;
+  extraUntil: string | undefined;
+  missing: string[] | undefined;
+};
+
+// 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
+export type hcmservicev1_RescheduleSubmitRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 关联单号与新修订只返回给有权办理的人，回执按命令键回读。
+export type hcmservicev1_RescheduleSubmitReply = {
+  caseId: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
+// 回读按原单和请求号取本次改期结果，不返回其他关联单。
+export type hcmservicev1_RescheduleReadRequest = {
+  caseId: string | undefined;
+  requestId: string | undefined;
+};
+
+// 结果未知时只回查对应指令，新日与指令代次由服务端权威值给出。
+export type hcmservicev1_RescheduleReadReply = {
+  blocks: string[] | undefined;
+  caseId: string | undefined;
+  day: string | undefined;
+  generation: string | undefined;
+  originalDay: string | undefined;
+  state: string | undefined;
+};
+
+// 证件有效期只存结论，不存到期日；重核单独一个动作，由有权核验的 HR 看原件后给出。
+// 服务端把结论绑定原单已批修订、证件照片版本、新日期、核验人和本次查看凭据，换照片或换日期即作废。
+export type hcmservicev1_RescheduleExpiryRequest = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 只回本次结论，证据引用留在服务端，页面不能拿它替代下一次查找。
+export type hcmservicev1_RescheduleExpiryReply = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
+};
+
 // 已选账的本店人事经办办理代录、逐项核验、当面核对及审批原件核看，不进入选账以外的模式。
 export interface PersonnelVerify {
   // 切换填写方：待填写或待补交时改为代录须写明原因，改回本人不带原因。
@@ -4400,12 +4642,14 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelArrival?: PersonnelArrival;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
+  private _personnelReschedule?: PersonnelReschedule;
   private _personnelStewards?: PersonnelStewards;
   private _personnelVerify?: PersonnelVerify;
   private _platformDirectory?: PlatformDirectory;
@@ -4447,6 +4691,10 @@ export class ApiClient {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
   }
 
+  get personnelArrival(): PersonnelArrival {
+    return this._personnelArrival ??= createPersonnelArrivalClient(this._transport);
+  }
+
   get personnelEntry(): PersonnelEntry {
     return this._personnelEntry ??= createPersonnelEntryClient(this._transport);
   }
@@ -4469,6 +4717,10 @@ export class ApiClient {
 
   get personnelReissue(): PersonnelReissue {
     return this._personnelReissue ??= createPersonnelReissueClient(this._transport);
+  }
+
+  get personnelReschedule(): PersonnelReschedule {
+    return this._personnelReschedule ??= createPersonnelRescheduleClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

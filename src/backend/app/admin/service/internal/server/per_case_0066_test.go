@@ -15,13 +15,14 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
-		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
-		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
-		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
-		"PersonnelReissue":  {"reopen": "ReissueEntry"},
-		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
-		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
-		"PersonnelVerify":   {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "material/view": "ViewEntryMaterial",
+		"PersonnelStewards":   {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
+		"PersonnelFields":     {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelEntry":      {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue":    {"reopen": "ReissueEntry"},
+		"PersonnelOpening":    {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelLegacy":     {"receipt": "ReadLegacyReceipt"},
+		"PersonnelReschedule": {"preview": "PreviewReschedule", "submit": "SubmitReschedule", "read": "ReadReschedule", "expiry": "RecheckRescheduleExpiry"},
+		"PersonnelVerify": {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "material/view": "ViewEntryMaterial",
 			"material/shown": "AckEntryMaterialView", "item/verify": "VerifyEntryItem", "dispute/resolve": "ResolveEntryDispute",
 			"proxy/witness": "WitnessEntryProxy", "read": "ReadEntryVerification", "original/view": "ViewApprovalOriginal", "original/shown": "AckApprovalOriginal"},
 	}
@@ -40,6 +41,8 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 		return admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"
 	case "PersonnelVerify":
 		return admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"
+	case "PersonnelReschedule":
+		return admin.File_admin_service_v1_i_personnel_reschedule_proto, "/admin/v1/enterprise-personnel-reschedule/"
 	default:
 		// 办理人和资料矩阵沿用同一描述符。
 		return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
@@ -105,7 +108,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 24 || len(perRoutesIndex(extra)) != 24 {
+	if len(extra) != 28 || len(perRoutesIndex(extra)) != 28 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

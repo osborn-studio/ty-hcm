@@ -35,6 +35,11 @@ var allowedActions = map[string]struct{}{
 	"InspectPersonnelArrival":       {},
 	"RecordPersonnelArrivalMessage": {},
 	"ReadPersonnelArrival":          {},
+	// 改期四个正式动作只记固定 RPC 名。
+	"PreviewReschedule":       {},
+	"SubmitReschedule":        {},
+	"ReadReschedule":          {},
+	"RecheckRescheduleExpiry": {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},
