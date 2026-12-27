@@ -7,11 +7,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/data/ent/usercredential"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/service"
 )
 
 const issuePath = "enterprise-personnel/drafts/issue"
@@ -164,4 +168,30 @@ func TestPER0034ExemptLabor(t *testing.T) {
 	got := x.reader.call(t, issuePath, q, 200)
 	require.Equal(t, "FILL", got["state"])
 	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("OFFER")).CountX(x.ctx))
+}
+
+// TestPER0034IssuePort 端口在调用方事务内复用直接发单规划并只密封一次。
+func TestPER0034IssuePort(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	port := service.NewIssuePort(x.maker, x.platform.Materials)
+	q := service.ManualEntry{RequestID: rand.Text(), Registration: key, Login: x.person.Login, Name: x.person.Name,
+		Confirmed: true, Mode: "SELF", Terms: x.terms0037()}
+	var id int64
+	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
+		a := x.maker.User
+		actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
+		if _, err := roles.LockPersonnel(x.ctx, tx, actor, roles.AccountOperation{Write: true, Username: q.Login}); err != nil {
+			return err
+		}
+		var err error
+		id, err = (service.IssueService{Port: port}).Issue(x.ctx, tx, q)
+		return err
+	})
+	require.NoError(t, result.Err)
+	require.NotZero(t, id)
+	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id), hcmperdocket.RevisionID(x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id)).OnlyX(x.ctx).RevisionID)).OnlyX(x.ctx)
+	require.Equal(t, "FILL", d.Stage)
+	require.Equal(t, id, *x.db.Client.HcmPerRegistration.Query().Where(hcmperregistration.RegKey(key)).OnlyX(x.ctx).CaseID)
 }

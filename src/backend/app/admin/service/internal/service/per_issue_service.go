@@ -29,6 +29,8 @@ type ProxyReason struct {
 type ManualEntry struct {
 	RequestID    string         // 命令请求号
 	Registration string         // 已核登记号
+	Login        string         // 新开号登录名
+	Name         string         // 新开号显示姓名
 	Draft        EntryDraftRef  // 未发起稿
 	Confirmed    bool           // 再次确认
 	Mode         string         // 本人填或代录

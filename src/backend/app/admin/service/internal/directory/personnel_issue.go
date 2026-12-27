@@ -22,13 +22,14 @@ type IssueProxy struct {
 
 // EntryIssuePlan 是锁前可回读、锁内必须重新核对的发单依据。
 type EntryIssuePlan struct {
-	Source *api.PersonnelDraftRequest // 原稿引用及本次请求号
-	Issue  data.EntryIssue            // 登记、账号及当前原稿
-	Offer  per.EntryOffer             // 已核用工安排
-	Proxy  IssueProxy                 // 已规范化的代录原因
-	Tenant int64                      // 密封所属企业
-	Login  string                     // 回执中的登录名
-	Digest string                     // 本次请求的唯一摘要
+	Source  *api.PersonnelDraftRequest // 原稿引用及本次请求号
+	Issue   data.EntryIssue            // 登记、账号及当前原稿
+	Offer   per.EntryOffer             // 已核用工安排
+	Catalog per.EntryCatalog           // 同一已核安排的可选范围
+	Proxy   IssueProxy                 // 已规范化的代录原因
+	Tenant  int64                      // 密封所属企业
+	Login   string                     // 回执中的登录名
+	Digest  string                     // 本次请求的唯一摘要
 }
 
 // IssueSeal 由资料服务在命令事务内实现，目录层不持有密钥。

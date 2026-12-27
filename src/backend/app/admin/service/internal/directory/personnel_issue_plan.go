@@ -62,8 +62,8 @@ func (e *entrySession) draftPlan(in *api.PersonnelIssueRequest, b *draftBuild) (
 	if !ok {
 		return nil, roles.ErrInvalid
 	}
-	return &EntryIssuePlan{Source: in.GetDraft(), Issue: v, Offer: b.Terms.Offer, Proxy: proxy, Tenant: int64(v.Registration.Tenant),
-		Login: v.Registration.Login, Digest: issueDigest(in)}, nil
+	return &EntryIssuePlan{Source: in.GetDraft(), Issue: v, Offer: b.Terms.Offer, Catalog: b.Terms.Catalog, Proxy: proxy,
+		Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login, Digest: issueDigest(in)}, nil
 }
 
 // draftBuild 原稿、登记和安排的同一快照。
