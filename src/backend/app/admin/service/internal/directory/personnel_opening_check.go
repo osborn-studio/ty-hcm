@@ -3,6 +3,8 @@ package directory
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -28,6 +30,23 @@ type OpeningCheck struct {
 
 // Inspect 仅用于预演，事务结束后不可使用返回的计划发起写入。
 func (c OpeningCheck) Inspect(ctx context.Context) (perstore.OpeningDecision, error) {
+	return c.process(ctx, nil)
+}
+
+// OpeningWrite 正式建档服务在本事务按整组计划登记工作及修订，不自行提交。
+type OpeningWrite func(context.Context, *ent.Tx, perstore.OpeningPlan) error
+
+// Adopt 重新核对全组，不接受外部预演结果。只在正式建档与转实均成功后提交。
+func (c OpeningCheck) Adopt(ctx context.Context, write OpeningWrite) error {
+	if write == nil {
+		return roles.ErrForbidden
+	}
+	_, err := c.process(ctx, write)
+	return err
+}
+
+// process 预演与采用共用相同的经办人、企业锁和逐组核验。
+func (c OpeningCheck) process(ctx context.Context, write OpeningWrite) (perstore.OpeningDecision, error) {
 	if c.Store == nil || c.Related == nil || c.Read == nil {
 		return perstore.OpeningDecision{}, roles.ErrForbidden
 	}
@@ -35,21 +54,39 @@ func (c OpeningCheck) Inspect(ctx context.Context) (perstore.OpeningDecision, er
 	op := roles.AccountOperation{Related: c.Related, Write: true}
 	// 取锁后重读全组凭据，不在两次检验间传递可写计划。
 	op.Run = func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
+		var q OpeningEvidence
 		var err error
 		d, err = data.InspectOpening(ctx, tx, int64(c.Actor.TenantID), func() (data.OpeningAttempt, error) {
-			q, e := c.Read(ctx, tx, s)
-			if e != nil {
-				return data.OpeningAttempt{}, e
+			q, err = c.Read(ctx, tx, s)
+			if err != nil {
+				return data.OpeningAttempt{}, err
 			}
-			// 交给期初检查的凭据须与锁内经办人一致。
 			return q.checked(ctx, tx, c.Actor)
 		})
-		return err
+		if err != nil || write == nil {
+			return err
+		}
+		return q.bind(ctx, tx, d, write)
 	}
 	if e := c.Store.WithWork(ctx, c.Actor, op); e != nil {
 		return perstore.OpeningDecision{}, e
 	}
 	return d, nil
+}
+
+// bind 建档只能读取核准计划副本，席位仍逐一对照核过的原行、镜像和正式段。
+func (q OpeningEvidence) bind(ctx context.Context, tx *ent.Tx, d perstore.OpeningDecision, write OpeningWrite) error {
+	if d.Action != "APPLY" || q.Receipt.State != "ACCEPTED" {
+		return roles.ErrConflict
+	}
+	p := d.Plan
+	p.Pay = maps.Clone(p.Pay)
+	p.Create = slices.Clone(p.Create)
+	p.Occupy = slices.Clone(p.Occupy)
+	if err := write(ctx, tx, p); err != nil {
+		return err
+	}
+	return data.BindOpeningSeats(ctx, tx, q.Receipt, d)
 }
 
 // checked 缺镜像不能猜测未受理。结果不明只许查原命令。
