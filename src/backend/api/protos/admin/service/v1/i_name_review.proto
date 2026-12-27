@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package admin.service.v1;
+
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/name_review.proto";
+
+// 同名核对由被派到的 HR 在本人待办内办理。
+service NameReview {
+  rpc ListNameTasks(hcm.service.v1.NameTaskQuery) returns (hcm.service.v1.NameTaskPage) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/names/tasks" body: "*" };
+  }
+  rpc GetNameTask(hcm.service.v1.NameTaskQuery) returns (hcm.service.v1.NameTask) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/names/task" body: "*" };
+  }
+  rpc DecideNameTask(hcm.service.v1.NameDecision) returns (hcm.service.v1.NameDecisionReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/names/decide" body: "*" };
+  }
+}
