@@ -69,8 +69,12 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if !t.matchesDocket(d) || t.pool != nil && (t.pool.docket.ID != d.ID || t.pool.docket.Version != d.Version) {
 		return ErrConflict
 	}
-	if action != "SUBMIT" {
+	// 接收和终审共用 APPROVE，退回、撤回及无人处置不推进原批准。
+	if action != "SUBMIT" && action != "APPROVE" {
 		return nil
+	}
+	if err := t.approvalPeriods(d, action); err != nil || action != "SUBMIT" {
+		return err
 	}
 	// 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
 	basis, err := t.docketVersions(d)

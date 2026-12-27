@@ -24,12 +24,26 @@ type ExecutionPeriods struct {
 	Policies  []*ent.HcmPerPolicy     // 只用于核准与摘要，不进入事件正文。
 }
 
+// periodScope 已登记单以原单为准，旧批准收尾仅取已锁定的执行行，不补造登记。
+func (s *ExecutionRecord) periodScope() (int64, int64) {
+	if s.Docket != nil {
+		return s.Docket.TenantID, s.Docket.BookID
+	}
+	if s.Row != nil {
+		return s.Row.TenantID, s.Row.BookID
+	}
+	return 0, 0
+}
+
 // Periods 主库现查，已撤销或尚未启用的锁不得构成阻碍。
 func (s *ExecutionRecord) Periods(ctx context.Context, tx *ent.Tx, w *ExecutionPeriods) error {
-	d := s.Docket
+	tenant, book := s.periodScope()
+	if tenant <= 0 || book <= 0 {
+		return flow.ErrConflict
+	}
 	// 仅排除与冻结业务无关的已知锁，未知旧码仍按同一公司、期间和核准依据查验。
 	_, unrelated := per.PeriodLockCodes(w.Business)
-	q := tx.HcmPerPeriodLock.Query().Where(l.TenantID(d.TenantID), l.BookID(d.BookID), l.CompanyKeyIn(w.Companies...),
+	q := tx.HcmPerPeriodLock.Query().Where(l.TenantID(tenant), l.BookID(book), l.CompanyKeyIn(w.Companies...),
 		l.BusinessCodeNotIn(unrelated...), l.ActivatedAtLTE(s.At), l.Or(l.RevokedAtIsNil(), l.RevokedAtGT(s.At)),
 		l.Or(l.ValidUntilIsNil(), l.ValidUntilGT(w.From)))
 	// 原排他止日当天开始的锁与改写期间无交集。
@@ -41,7 +55,7 @@ func (s *ExecutionRecord) Periods(ctx context.Context, tx *ent.Tx, w *ExecutionP
 		return err
 	}
 	w.Locks = rows
-	return w.approved(ctx, tx, d.TenantID)
+	return w.approved(ctx, tx, tenant)
 }
 
 // approved 每段的原核准均必须存在，不能只认一条或只检查日期。

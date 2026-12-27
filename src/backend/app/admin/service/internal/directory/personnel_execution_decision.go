@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
+	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
@@ -79,7 +80,7 @@ func (t *entryExecution) rejectSignature(q *api.PersonnelApprovalAction, req flo
 		return nil, err
 	}
 	// 失效决定和证据同事务落库，外层在提交后返回冲突。
-	if err = t.invalidateDecision(cmd, term); err != nil {
+	if err = t.invalidateDecision(cmd, q); err != nil {
 		return nil, err
 	}
 	if _, err = t.executionEvidence(cmd, "INVALID", cmd.ID, q.Proof); err != nil {
@@ -90,18 +91,45 @@ func (t *entryExecution) rejectSignature(q *api.PersonnelApprovalAction, req flo
 	return nil, err
 }
 
-// invalidateDecision 旧终止签署独立留证，取消则令未决首签失效。
-func (t *entryExecution) invalidateDecision(cmd *ent.HcmCommand, term bool) error {
-	if term {
+// invalidateDecision 旧终止签署独立留证，过期二签不得改变恢复后重新提出的取消。
+func (t *entryExecution) invalidateDecision(cmd *ent.HcmCommand, q *api.PersonnelApprovalAction) error {
+	if q.Action == "TERMINATE" {
 		return t.newDecision(cmd, "TERMINATE", "INVALID")
 	}
-	return t.expireCancellations()
+	if !t.validVersion(q) {
+		return nil
+	}
+	// 失配的证明不能指认当前首签。只有独立复核确已失权时才退掉该申请。
+	old := t.closing.Waiting
+	var review flow.PersonnelExecutionReview
+	t.cancellationActors(&review, old)
+	if t.proof != q.Proof && review.ProposerAuthorized {
+		return nil
+	}
+	return t.Tx.HcmPerDecision.UpdateOne(old).Where(d.State("WAITING"), d.Version(old.Version), d.ExecutionID(t.execution.ID),
+		d.ExecutionVersion(t.current.Version), d.InstructionGeneration(t.registered.Instruction.Generation)).
+		SetState("INVALID").SetUpdatedAt(t.Now).SetDecidedAt(t.Now).AddVersion(1).Exec(t.ctx)
 }
 
-// invalidClosure 同键重试已失效的签署仍然拒绝。
-func (t *entryExecution) invalidClosure(id int64) bool {
-	exists, err := t.Tx.HcmPerDecision.Query().Where(d.TenantID(t.row.TenantID), d.BookID(t.row.BookID), d.CommandID(id), d.State("INVALID")).Exist(t.ctx)
-	return err != nil || exists
+// checkClosureReplay 取消决定的命令号属于首签，复核拒绝须按二签命令所留证据回读。
+func (t *entryExecution) checkClosureReplay(cmd *ent.HcmCommand) error {
+	if t.owners == nil {
+		return nil
+	}
+	var invalid bool
+	var err error
+	r := t.row
+	// 同一命令的失效证据和原决定均限于本企业及选定账套。
+	if cmd.ActionCode == "PER_CONFIRM_CANCEL" {
+		invalid, err = t.Tx.HcmPerEvidence.Query().Where(ev.TenantID(r.TenantID), ev.BookID(r.BookID), ev.RevisionID(r.ID),
+			ev.CommandID(cmd.ID), ev.Edition(cmd.ID), ev.EventKeyHasPrefix("INVALID-")).Exist(t.ctx)
+	} else {
+		invalid, err = t.Tx.HcmPerDecision.Query().Where(d.TenantID(r.TenantID), d.BookID(r.BookID), d.CommandID(cmd.ID), d.State("INVALID")).Exist(t.ctx)
+	}
+	if invalid {
+		return ErrConflict
+	}
+	return err
 }
 
 // recordBlock 先关未决取消，再记录本版受阻的核准来源、交集和旧尝试。

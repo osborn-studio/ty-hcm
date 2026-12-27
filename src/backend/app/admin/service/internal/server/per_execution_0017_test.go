@@ -161,3 +161,40 @@ func TestPER0017NoShow(t *testing.T) {
 		t.Fatal("未入职未原子封代、记事实和退还占用")
 	}
 }
+
+// TestPER0017RepeatedSeal 连续两轮查实未生效后，同一指令仍能经人工恢复完成第三次办理。
+func TestPER0017RepeatedSeal(t *testing.T) {
+	a := execution0017(t)
+	a.enableArrival0017(t)
+	p := entryProbe()
+	p.install(a.reader)
+	// 两轮均先模拟投递失联，再凭本轮尝试的封止回执登记受阻。
+	ready := a.sealedAttempt(t, p, a.ready)
+	ready = a.sealedAttempt(t, p, ready)
+	p.outcome = "APPLIED"
+	done := approvalConfirm(t, a.reader, entryAction(ready, "DISPATCH"))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 重放不再联系处理方，前两轮的失败不能使成功重复采用。
+	if done["execution"] != "APPLIED" || len(p.calls) != 5 || p.calls[4].Attempt != 3 || p.calls[4].Identity != p.calls[0].Identity ||
+		db.HcmPerEffect.Query().CountX(ctx) != 1 || db.HcmExecution.Query().OnlyX(ctx).AttemptNo != 3 {
+		t.Fatal("未按同指令第三次尝试唯一采用")
+	}
+}
+
+// sealedAttempt 复核原号并重放，受阻保留来源，恢复不得自行投递。
+func (a *registeredExecution) sealedAttempt(t *testing.T, p *executionProbe, ready object) object {
+	t.Helper()
+	p.outcome = ""
+	pending := approvalConfirm(t, a.reader, entryAction(ready, "DISPATCH"))
+	p.outcome = "NOT_APPLIED"
+	q := entryAction(pending, "CHECK")
+	blocked := approvalConfirm(t, a.reader, q)
+	again := a.reader.call(t, approvalPath+"change", q, 200)
+	// 当前指针必须切到本次受阻记录且没有提前释放。
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	if blocked["execution"] != "BLOCKED" || again["executionVersion"] != blocked["executionVersion"] ||
+		db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID == nil || db.HcmPerClaim.Query().OnlyX(ctx).State != "OPEN" {
+		t.Fatal("本轮封止未登记受阻或重放改变了状态")
+	}
+	return approvalConfirm(t, a.reader, entryAction(blocked, "RESTORE"))
+}

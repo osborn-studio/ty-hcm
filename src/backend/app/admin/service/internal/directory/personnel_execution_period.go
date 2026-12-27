@@ -20,9 +20,31 @@ func (t *entryExecution) periods(action string) error {
 	if action == "CHECK" {
 		return nil
 	}
-	v, w := t.registered, &t.closing.Periods
+	v := t.registered
+	var w perstore.ExecutionPeriods
+	if err := t.readPeriods(v, &w, v.Instruction.EffectiveDay); err != nil {
+		return err
+	}
+	// 取消只退预留，不改锁定期间。待生效时两签不绑定期间锁，先受阻则由执行版本和状态拒绝。
+	if action != "CANCEL" && action != "CONFIRM_CANCEL" {
+		t.closing.Periods = w
+	}
+	return t.obstacle()
+}
+
+// readPeriods 两侧共用同一冻结业务范围，旧执行从原批准单取公司，不能借用当前登录店。
+func (t *entryExecution) readPeriods(v *perstore.ExecutionRecord, w *perstore.ExecutionPeriods, day time.Time) error {
+	var company string
+	if v.Docket != nil {
+		company = v.Docket.CompanyKey
+	} else if t.record != nil {
+		company = t.record.CompanyKey
+	}
+	if company == "" || day.IsZero() {
+		return ErrConflict
+	}
 	w.Business, w.Aliases = t.business(), t.aliases
-	w.Companies, w.From = []string{v.Docket.CompanyKey}, v.Instruction.EffectiveDay
+	w.Companies, w.From = []string{company}, day
 	// 按原单类别确定改写范围，接收方已在送审和执行时校验主账。
 	if err := t.periodDates(w); err != nil {
 		return err
@@ -30,11 +52,51 @@ func (t *entryExecution) periods(action string) error {
 	if target := t.body.Term.OtherSide(); target != nil {
 		w.Companies = append(w.Companies, target.Company)
 	}
-	// 两侧任一核准锁命中均阻断整单。
-	if err := v.Periods(t.ctx, t.Tx, w); err != nil {
+	return v.Periods(t.ctx, t.Tx, w)
+}
+
+// legacyPeriods 在受理和实际发送两次事务内重查当前锁，旧指令没有登记时不得伪造受阻证据。
+func (t *entryExecution) legacyPeriods() error {
+	if t.row.BusinessDate == nil || t.body.Term != nil && t.term == nil {
+		return ErrConflict
+	}
+	// 身份纠错只按原核准及独立期间依据办理，不改写异动段。
+	if p := t.body.Term; t.row.FormKey == "resolution" && p != nil && p.Axis == "RESOLUTION" && p.Resolution != nil && p.Day == t.row.BusinessDate.Format(time.DateOnly) {
+		return nil
+	}
+	return t.rejectLocked(&perstore.ExecutionRecord{Row: t.execution, At: t.Now}, *t.row.BusinessDate)
+}
+
+// approvalPeriods 提交读取即将冻结的业务日，接收和批准还需匹配已冻结的日期。
+func (t *approvalTicket) approvalPeriods(d *ent.HcmPerDocket, action string) error {
+	e := entryExecution{approvalTicket: t}
+	if kind := e.business(); kind != "MOVE" && kind != "TRANSFER" {
+		return nil
+	}
+	q, err := t.termLookup()
+	if err != nil {
 		return err
 	}
-	return t.obstacle()
+	// 须在第一次派单前和每次决定时重核两侧，不能用当前店替代另一家公司。
+	if action != "SUBMIT" && (t.row.BusinessDate == nil || !t.row.BusinessDate.Equal(q.Day)) {
+		return ErrConflict
+	}
+	if _, err := t.docketCompanies(d); err != nil {
+		return err
+	}
+	return e.rejectLocked(&perstore.ExecutionRecord{Docket: d, At: t.Now}, q.Day)
+}
+
+// rejectLocked 送审、接收、批准和旧单派发均不得越过任一侧实际改写段的核准锁。
+func (t *entryExecution) rejectLocked(v *perstore.ExecutionRecord, day time.Time) error {
+	w := &perstore.ExecutionPeriods{}
+	if err := t.readPeriods(v, w, day); err != nil {
+		return err
+	}
+	if len(w.Locks) != 0 {
+		return ErrConflict
+	}
+	return nil
 }
 
 // periodDates 资料过期也要能查明离职受阻。只核对原雇佣和主职，不补全执行资格。

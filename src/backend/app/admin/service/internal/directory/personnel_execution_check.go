@@ -31,7 +31,11 @@ func (t *entryExecution) inspectEntry(mode string) error {
 	} else if err := t.inspectLocal(); err != nil {
 		return err
 	}
-	return t.buildGate()
+	// 仅对旧批准可实际派发的尝试补查新锁，原号回查不因后来启锁而中断。
+	if err := t.buildGate(); err != nil || mode != "DISPATCH" || t.owners != nil || t.entryIssue() != "" {
+		return err
+	}
+	return t.legacyPeriods()
 }
 
 // buildGate 原经办资格与实办人分开核查，真实投递与预览共用本次锁内的事实。
