@@ -7,6 +7,11 @@ import (
 	"fmt"
 	"testing"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpostversion"
 )
@@ -34,7 +39,30 @@ func (x *formal0037) secondCompany0037(t *testing.T) {
 	x.secondPolicy0037(t, "APPROVAL", "DUTY", dutyBody44("co2"))
 	x.secondPolicy0037(t, "APPROVAL", "PAYROLL", object{"group": "pay2", "payor": "co2", "currency": "CNY", "unit": "MONTH", "responsibilityVersion": 1})
 	x.secondRoute0037(t)
+	x.secondSupervisor0037(t, db.HcmPerPostVersion.GetX(ctx, post))
 	x.companies["co2"] = &formalCompany0037{post: post, position: "post2", prefix: "NT"}
+}
+
+// secondSupervisor0037 第二家公司须有本公司有效上级，不能借用只在一家公司任职的上级。
+func (x *formal0037) secondSupervisor0037(t *testing.T, post *ent.HcmPerPostVersion) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	person := db.HcmPerPerson.Query().Where(p.PersonKey(x.supervisor)).OnlyX(ctx)
+	oldJob := db.HcmPerEmployment.Query().Where(e.PersonID(person.ID), e.EmployerKey("co1")).OnlyX(ctx)
+	oldSeg := db.HcmPerSegment.Query().Where(s.EmploymentID(oldJob.ID), s.Kind("PRIMARY")).OnlyX(ctx)
+	tx, err := db.Tx(ctx)
+	ensure(t, err)
+	defer tx.Rollback()
+	job := tx.HcmPerEmployment.Create().SetTenantID(oldJob.TenantID).SetEmploymentNo("SUP-CO2").SetPersonID(person.ID).
+		SetEmployerKey("co2").SetRelationKind(oldJob.RelationKind).SetRelationProof("SUP-CO2").SetLastEventID(oldJob.LastEventID).
+		SetValidFrom(oldJob.ValidFrom).SetOriginBookID(oldJob.OriginBookID).SetRevisionID(oldJob.RevisionID).
+		SetNillableHiredOn(oldJob.HiredOn).SaveX(ctx)
+	tx.HcmPerSegment.Create().SetTenantID(oldSeg.TenantID).SetSegmentNo("SUP-CO2").SetEmploymentID(job.ID).SetKind("PRIMARY").
+		SetOrgID(post.OrgID).SetWorksiteKey(post.LocationKey).SetSiteZone(oldSeg.SiteZone).SetPositionKey(post.PositionKey).
+		SetShareKey("SUP-CO2").SetFte(oldSeg.Fte).SetQuotaKey("quota2").SetOccupancyKey("SUP-CO2").SetPayGroup(oldSeg.PayGroup).
+		SetPayorKey("co2").SetCurrency(oldSeg.Currency).SetProofRef(oldSeg.ProofRef).SetValidFrom(oldSeg.ValidFrom).
+		SetOriginBookID(oldSeg.OriginBookID).SetRevisionID(oldSeg.RevisionID).SetSeatExempt(false).SaveX(ctx)
+	ensure(t, tx.Commit())
 }
 
 // secondPolicy0037 通用配置目录共用，只改本公司业务归属及规则键。

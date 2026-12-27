@@ -49,11 +49,7 @@ func TestPER0023FormalIssue(t *testing.T) {
 // seedRegistration23 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。
 func seedRegistration23(t *testing.T, x *formal0037) string {
 	t.Helper()
-	key := "reg-" + rand.Text()
-	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
-		SetCompanyKey("co1").SetRegKey(key).SetSubjectKey(x.person.Subject).SetState("VERIFIED").SetVerifiedRef("verified").
-		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
-	return key
+	return x.seedRegistration0037(t, "reg-"+rand.Text(), x.person.Subject, "verified")
 }
 
 // checkIssued23 只允许待激活账号，不发密码、不建档、不提前进入审批。
