@@ -341,6 +341,7 @@ func selfUploadCommand(ctx context.Context, tx *ent.Tx, scope identity.EntryScop
 	if err != nil {
 		return nil, err
 	}
+	// 命令对象和摘要必须属于本单本次上传。
 	if row.ObjectKey != fmt.Sprintf("case:%d", e.Row.CaseID) || row.RequestDigest != selfUploadDigest(r.in) {
 		return nil, roles.ErrConflict
 	}
