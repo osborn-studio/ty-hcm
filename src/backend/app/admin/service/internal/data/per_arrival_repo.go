@@ -390,12 +390,12 @@ func (w ArrivalWrite) factUsed(ctx context.Context, tx *ent.Tx, id int64) (bool,
 		event.RevisionID(w.Revision), event.PriorID(id), event.KindIn("VERIFY", "INVALID")).Exist(ctx)
 }
 
-// unused 同一来源仅在整家企业的本人及公司范围判重。消息不是实到，不占用来源。
+// unused 同单已有实到不得再报，受控引用只在整家企业的本人及公司范围判重。
 func (w ArrivalWrite) unused(ctx context.Context, tx *ent.Tx) error {
 	var refs []int64
 	err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.Or(
 		event.And(event.CaseID(w.Case), event.KindIn("REPORT", "INSPECT")),
-		event.And(event.Kind("REPORT"), event.ProofRef(strconv.FormatInt(w.Source, 10))))).Select(event.FieldCaseID).Scan(ctx, &refs)
+		event.And(event.Kind("REPORT"), event.ProofRef(w.proofRef())))).Select(event.FieldCaseID).Scan(ctx, &refs)
 	if err != nil || len(refs) == 0 {
 		return err
 	}

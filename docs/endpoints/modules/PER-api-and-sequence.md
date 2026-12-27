@@ -203,7 +203,7 @@
 
 ### 756044 第 6 批 · 报到、亲验与仅有消息（0042，未正式验收）
 
-[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。六条 POST 均只接受 JSON 正文；编号、版本、原消息号和来源引用必须为规范值，缺失或非规范写法返回 400。
+[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。六条 POST 均只接受 JSON 正文；编号、版本、原消息号必须为规范十进制字符串，缺失或非规范写法返回 400。报到与消息的 `sourceRef` 只作“门店记录编号”文字说明（非空、无控制字符，最多 500 字），不解析为数字、不作证据或来源判重；各事实的 `proof_ref`/回读 `reference` 均由服务端按原单、门店、登记人、服务端时间与受理命令生成受控引用（`arr:...`）。说明文字另记在对应事实事件的 `storeRecord` 字段，不进入受控引用。
 
 | 路径 | 用途 | 回执 |
 | --- | --- | --- |
@@ -222,7 +222,7 @@
 - 报到成功时，当天 `ATTENDANCE` 按日跟进与原事实在同一事务登记；跟进失败则实到、命令和跟进全部回滚，返回 503 和 `PER_UNAVAILABLE`，可用原请求号重试。
 - 原单生效后到岗窗口关闭，迟到消息、追加核实与再次亲验返回 409，不增写报到事实或按日跟进。
 - 权限沿用配置的本店到岗资格和原单范围；待到岗的核实允许到岗办理人或当前经办 HR，受阻后允许当前核实经办或独立处置人回读本单报到、查验结论与锁定依据（`issue`、`lockBasis`、`blockDigest`）；普通到岗确认人仍按原到岗读取规则关闭。复核时核对 `codex/per-756044-b45` 的 0043 处置入口只有内部 `EntryStop` 读取、没有可直接复用的明细读接口，因此复用既有执行权限判定并新增到岗回读投影，未改表。未取得相应资格返回 403 和 `PER_FORBIDDEN`。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
-- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalInspectMismatch`、`TestPER0042ArrivalSelfObjection`、`TestPER0042ArrivalIssueGuards`、`TestPER0042ArrivalBlockedRead`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
+- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalInspectMismatch`、`TestPER0042ArrivalSelfObjection`、`TestPER0042ArrivalIssueGuards`、`TestPER0042ArrivalBlockedRead`、`TestPER0042ArrivalControlledSource`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
 
 ### 后续接口与页面
 

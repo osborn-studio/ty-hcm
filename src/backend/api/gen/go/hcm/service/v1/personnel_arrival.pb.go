@@ -27,7 +27,7 @@ type PersonnelArrivalReport struct {
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
 	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
 	ActualDay       string                 `protobuf:"bytes,3,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`                   // 员工真实到岗日 YYYY-MM-DD
-	SourceRef       string                 `protobuf:"bytes,4,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 门店核实实际到店的受控来源
+	SourceRef       string                 `protobuf:"bytes,4,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 门店记录编号文字说明，不作为证据或受控来源
 	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号，同一请求只办一次
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -374,7 +374,7 @@ type PersonnelArrivalMessage struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
 	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
-	SourceRef       string                 `protobuf:"bytes,3,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 消息来源凭据
+	SourceRef       string                 `protobuf:"bytes,3,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 门店记录编号文字说明，不作为证据或受控来源
 	ReportedDay     string                 `protobuf:"bytes,4,opt,name=reported_day,json=reportedDay,proto3" json:"reported_day,omitempty"`             // 消息所指的当地业务日 YYYY-MM-DD
 	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号
 	unknownFields   protoimpl.UnknownFields

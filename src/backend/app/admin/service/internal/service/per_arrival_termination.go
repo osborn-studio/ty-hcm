@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/directory"
-	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // decideEntryStop 关闭及余额处理仍由同一执行命令完成，服务层只作业务判断。
@@ -49,7 +48,7 @@ func stopVisit(q directory.EntryStop) (ArrivalCase, error) {
 		return v, nil
 	}
 	// 到岗日取实际报到，补报时间和亲验时刻不替换真实日期。
-	source, err := per.RecordID(report.ProofRef)
+	source, err := arrivalSource(report.ProofRef, report.ID)
 	if err != nil {
 		return v, err
 	}

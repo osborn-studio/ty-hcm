@@ -26,17 +26,18 @@ import (
 type arrivalInput struct {
 	Case    string // 原单原文
 	Version string // 办理版本原文
-	Source  string // 来源或亲验指向原文
+	Source  string // 亲验或核实指向的原事实编号原文
 	Day     string // 业务日原文
 	Request string // 本次请求号
 }
 
-// arrivalRequest 本次入口已核的原单、办理版本、来源和业务日。
+// arrivalRequest 本次入口已核的原单、办理版本、来源、业务日和说明。
 type arrivalRequest struct {
 	Case    int64  // 入职原单
 	Version int64  // 页面上的办理版本，回读为零
-	Source  int64  // 受控来源依据
+	Source  int64  // 亲验、核实或异议指向的原事实编号
 	Day     string // 严格业务日
+	Note    string // 页面传来的门店记录编号文字说明
 	Request string // 本次请求号
 }
 
@@ -71,8 +72,10 @@ type arrivalIssueInput struct {
 
 // ReportArrival 本店 HR 或门店按真实到店登记报到，同日跟进与原事实同事务提交。
 func (w Workflow) ReportArrival(ctx context.Context, in *api.PersonnelArrivalReport) (*api.PersonnelArrivalReceipt, error) {
-	q, err := (arrivalInput{Case: in.GetCaseId(), Version: in.GetExpectedVersion(), Source: in.GetSourceRef(),
-		Day: in.GetActualDay(), Request: in.GetRequestId()}).target()
+	q, err := arrivalTextInput(in.GetCaseId(), in.GetExpectedVersion(), in.GetRequestId(), in.GetSourceRef())
+	if err == nil {
+		err = q.withDay(in.GetActualDay())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -162,8 +165,10 @@ func (w Workflow) RecordArrivalObjection(ctx context.Context, in *api.PersonnelA
 
 // RecordArrivalMessage 仅有消息先记来源待核，不产生实到、不改计划日、不占号额。
 func (w Workflow) RecordArrivalMessage(ctx context.Context, in *api.PersonnelArrivalMessage) (*api.PersonnelArrivalReceipt, error) {
-	q, err := (arrivalInput{Case: in.GetCaseId(), Version: in.GetExpectedVersion(), Source: in.GetSourceRef(),
-		Day: in.GetReportedDay(), Request: in.GetRequestId()}).target()
+	q, err := arrivalTextInput(in.GetCaseId(), in.GetExpectedVersion(), in.GetRequestId(), in.GetSourceRef())
+	if err == nil {
+		err = q.withDay(in.GetReportedDay())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -266,16 +271,20 @@ func arrivalObjectionInput(in *api.PersonnelArrivalObjection) (arrivalIssueInput
 	return arrivalIssueInput{Q: arrivalRequest{Case: caseNo, Version: ver, Request: in.GetRequestId()}, Kind: kind, Reason: reason}, nil
 }
 
-// target 逐项核对原单、办理版本、受控来源、严格业务日和请求号。
-func (a arrivalInput) target() (arrivalRequest, error) {
-	q, err := a.targetID()
-	if err == nil {
-		err = q.withDay(a.Day)
+// arrivalTextInput 核对原单、版本、请求号及门店记录编号文字说明，页面文本不当证据。
+func arrivalTextInput(caseID, version, request, note string) (arrivalRequest, error) {
+	caseNo, err := per.RecordID(caseID)
+	ver, verr := per.RecordID(version)
+	// 原单与版本仍须规范十进制编号。
+	if err != nil || verr != nil || fmt.Sprint(caseNo) != caseID || fmt.Sprint(ver) != version || !validKey(request) {
+		return arrivalRequest{}, ErrInvalid
 	}
-	if err != nil {
-		return arrivalRequest{}, err
+	// 页面来源只作文字说明，按普通受控文本长度校验。
+	text, ok := per.ProfileText(note, 500)
+	if !ok {
+		return arrivalRequest{}, ErrInvalid
 	}
-	return q, nil
+	return arrivalRequest{Case: caseNo, Version: ver, Note: text, Request: request}, nil
 }
 
 // targetID 只核对编号和请求号，业务日与亲验指向由原事实另行核对。
@@ -466,13 +475,13 @@ func (v *ArrivalWork) newReport(req flow.Request, q arrivalRequest) (*api.Person
 	if err != nil {
 		return nil, err
 	}
-	row, err := v.append(arrivalFact{Command: commandID(cmd), Kind: "REPORT", Actual: q.Day, Source: q.Source})
+	row, err := v.append(arrivalFact{Command: commandID(cmd), Kind: "REPORT", Actual: q.Day, Proof: v.proofRef("REPORT", "", cmd)})
 	if err != nil {
 		return nil, err
 	}
 	// 已有实到才按日跟进，重放不再领取新的交接。
 	if !replay {
-		err = v.arrived(cmd, row)
+		err = v.arrived(cmd, row, q.Note)
 	}
 	if err != nil {
 		return nil, err
@@ -511,7 +520,7 @@ func (v *ArrivalWork) newInspect(req flow.Request, q arrivalRequest) (*api.Perso
 	}
 	// 重放只回原事实，不再写审计。
 	if !replay {
-		err = v.trace(cmd, row)
+		err = v.trace(cmd, row, "")
 	}
 	if err != nil {
 		return nil, err
@@ -549,7 +558,7 @@ func (v *ArrivalWork) newMessage(req flow.Request, q arrivalRequest) (*api.Perso
 	}
 	// 重放只回原事实，不再重复记审计。
 	if !replay {
-		err = v.trace(cmd, row)
+		err = v.trace(cmd, row, q.Note)
 	}
 	if err != nil {
 		return nil, err
@@ -624,7 +633,7 @@ func (v *ArrivalWork) resolveIssue(cmd *ent.HcmCommand, kind, reason string) (*a
 		return nil, err
 	}
 	// 新异议留审计并发送系统内待办提醒，失败整笔回滚。
-	if err = v.trace(cmd, row); err != nil {
+	if err = v.trace(cmd, row, ""); err != nil {
 		return nil, err
 	}
 	if err = v.notifyIssue(cmd); err != nil {
@@ -701,7 +710,7 @@ func (v *ArrivalWork) resolveMessage(cmd *ent.HcmCommand, msg *ent.HcmPerArrival
 		return nil, err
 	}
 	// 新事实留一条命令审计，失败整笔回滚。
-	if err = v.trace(cmd, row); err != nil {
+	if err = v.trace(cmd, row, ""); err != nil {
 		return nil, err
 	}
 	return v.receipt(row, result), nil
@@ -772,7 +781,7 @@ func (v *ArrivalWork) replayFact(cmd *ent.HcmCommand, kind string) (*api.Personn
 // visit 亲验只指向本次原报到，签署时刻取服务器时间。
 func (v *ArrivalWork) visit(report *ent.HcmPerArrival, cmd *ent.HcmCommand) arrivalFact {
 	day := report.ActualDay.Format(time.DateOnly)
-	return arrivalFact{Command: commandID(cmd), Kind: "INSPECT", Actual: day, Source: arrivalSource(report),
+	return arrivalFact{Command: commandID(cmd), Kind: "INSPECT", Actual: day, Proof: v.proofRef("INSPECT", "", cmd),
 		Visit: &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: v.ticket.Now}}
 }
 
@@ -818,11 +827,11 @@ func commandID(c *ent.HcmCommand) int64 {
 }
 
 // arrived 实到新事实与当日跟进的登记和审计同事务完成。
-func (v *ArrivalWork) arrived(cmd *ent.HcmCommand, row *ent.HcmPerArrival) error {
+func (v *ArrivalWork) arrived(cmd *ent.HcmCommand, row *ent.HcmPerArrival, note string) error {
 	if err := v.followups(row, cmd.ID); err != nil {
 		return err
 	}
-	return v.trace(cmd, row)
+	return v.trace(cmd, row, note)
 }
 
 // append 交由报到仓储写入，事实类别和亲验指向均来自本次核准。
@@ -835,8 +844,8 @@ func (v *ArrivalWork) append(f arrivalFact) (*ent.HcmPerArrival, error) {
 }
 
 // trace 新事实留一条命令审计，失败必须整笔回滚。
-func (v *ArrivalWork) trace(cmd *ent.HcmCommand, row *ent.HcmPerArrival) error {
-	_, err := v.ticket.log(cmd, caseRef(row.CaseID), workLog{After: row.FactNo, Receipt: row.Kind})
+func (v *ArrivalWork) trace(cmd *ent.HcmCommand, row *ent.HcmPerArrival, note string) error {
+	_, err := v.ticket.log(cmd, caseRef(row.CaseID), workLog{After: row.FactNo, Receipt: row.Kind, StoreRecord: note})
 	return err
 }
 
@@ -1105,13 +1114,4 @@ func (v *ArrivalWork) checkState() string {
 		return ""
 	}
 	return row.State
-}
-
-// arrivalSource 复用原报到的受控来源编号，亲验不得另造出处。
-func arrivalSource(row *ent.HcmPerArrival) int64 {
-	id, err := per.RecordID(row.ProofRef)
-	if err != nil {
-		return 0
-	}
-	return id
 }

@@ -7,7 +7,7 @@ message PersonnelArrivalReport {
   string case_id = 1;          // 入职原单
   string expected_version = 2; // 页面上的原单办理版本
   string actual_day = 3;       // 员工真实到岗日 YYYY-MM-DD
-  string source_ref = 4;       // 门店核实实际到店的受控来源
+  string source_ref = 4;       // 门店记录编号文字说明，不作为证据或受控来源
   string request_id = 5;       // 本次请求号，同一请求只办一次
 }
 
@@ -47,7 +47,7 @@ message PersonnelArrivalObjection {
 message PersonnelArrivalMessage {
   string case_id = 1;          // 入职原单
   string expected_version = 2; // 页面上的原单办理版本
-  string source_ref = 3;       // 消息来源凭据
+  string source_ref = 3;       // 门店记录编号文字说明，不作为证据或受控来源
   string reported_day = 4;     // 消息所指的当地业务日 YYYY-MM-DD
   string request_id = 5;       // 本次请求号
 }
