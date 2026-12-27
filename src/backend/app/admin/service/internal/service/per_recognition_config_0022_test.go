@@ -32,7 +32,7 @@ func TestPER0022InstalledRecognitionDisabled(t *testing.T) {
 	// 模型缺失时部署进程不会绑定套接字，启动装配按停用处理。
 	dir := shortPrivateDir22(t)
 	t.Setenv("PLAT_PER_OCR_DIR", dir)
-	if cfg := InstalledRecognition(); cfg.Enabled {
+	if cfg := InstalledRecognition(); cfg.Enabled || cfg.Version != "MANUAL" {
 		t.Fatal("没有私有套接字仍启用识别")
 	}
 }

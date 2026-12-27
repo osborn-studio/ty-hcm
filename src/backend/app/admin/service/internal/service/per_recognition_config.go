@@ -21,15 +21,9 @@ const (
 func InstalledRecognition() LocalRecognition {
 	slots := recognitionSlots()
 	dir := strings.TrimSpace(os.Getenv(recognitionDirEnv))
-	// 没有配置独立目录时不使用任何识别引擎，人工核验继续可用。
-	if dir == "" {
+	// 没有配置独立目录或模型进程尚未就绪时都按人工模式停用。
+	if dir == "" || !perocr.Ready(dir) {
 		return LocalRecognition{Enabled: false, Version: "MANUAL", Slots: slots}
-	}
-	// 模型或进程核对在部署进程绑定套接字前完成，未就绪时按停用处理。
-	if !perocr.Ready(dir) {
-		cfg := PaddleOCR(dir, false)
-		cfg.Slots = slots
-		return cfg
 	}
 	cfg := PaddleOCR(dir, true)
 	cfg.Slots = slots
