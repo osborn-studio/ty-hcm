@@ -71,7 +71,7 @@ func (x *formal0037) employed0040(t *testing.T, id int64) *ent.HcmPerEmployment 
 	return j
 }
 
-// placement0040 初始主职须写正式岗位核准的部门和上级，未试用不得生成计划结束日。
+// placement0040 初始主职须写正式岗位核准的部门和上级。有试用时保留计划止日，否则不得生成。
 func (x *formal0037) placement0040(t *testing.T, j *ent.HcmPerEmployment, seg *ent.HcmPerSegment) {
 	t.Helper()
 	require.NotNil(t, seg.DepartmentID)
@@ -80,6 +80,14 @@ func (x *formal0037) placement0040(t *testing.T, j *ent.HcmPerEmployment, seg *e
 	db, ctx := x.db.Client, x.ctx
 	require.Equal(t, x.supervisor, db.HcmPerPerson.GetX(ctx, *seg.SupervisorID).PersonKey)
 	status := db.HcmPerTerm.Query().Where(hcmperterm.EmploymentID(j.ID), hcmperterm.Axis("STATUS")).OnlyX(ctx)
+	// 试用只登记计划提醒，正式入职不产生计划结束日。
+	if x.person.TrialDays > 0 {
+		require.Equal(t, "PROBATION", status.ValueKey)
+		require.NotNil(t, status.PlannedUntil)
+		// 计划止日为试用结束次日，只作提醒。
+		require.Equal(t, j.ValidFrom.AddDate(0, 0, x.person.TrialDays+1).Format(time.DateOnly), status.PlannedUntil.Format(time.DateOnly))
+		return
+	}
 	require.Equal(t, "REGULAR", status.ValueKey)
 	require.Nil(t, status.PlannedUntil)
 }
