@@ -108,7 +108,7 @@ func (f *retentionBatch) work(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, id 
 		return PurgeKeep
 	}
 	// 迟到确认、改期、撤销要在每次交付或清除前重新取数。
-	if cut == nil || cut.CutAt == nil || cut.CutKey == nil || *cut.CutKey == "" || cut.BookID != v.BookID || cut.LastDay.Before(job.ValidFrom) || !f.authorized(cut) {
+	if !retentionCut(cut, v.BookID, job.ValidFrom) || !f.authorized(cut) {
 		return PurgePending
 	}
 	if cut.State == "PENDING" && job.ValidUntil == nil {
@@ -136,10 +136,10 @@ func (f *retentionBatch) owns(job *ent.HcmPerEmployment, doc *ent.HcmPerDocket, 
 // authorized 与离职方按相同修订、批准和实际执行核对，不调用反向加锁入口。
 func (f *retentionBatch) authorized(cut *ent.HcmPerExitCurrent) bool {
 	rev, approval, exec := f.revisions[cut.RevisionID], f.revisions[cut.ApprovalID], f.executions[cut.RevisionID]
-	if rev == nil || approval == nil || exec == nil || rev.BookID != cut.BookID || approval.BookID != cut.BookID || exec.BookID != cut.BookID {
+	if !approvedExit(rev, approval, cut.BookID) || exec == nil || exec.BookID != cut.BookID {
 		return false
 	}
-	if rev.FormKey != "exit" || rev.AcceptNo == nil || rev.ApprovalState != "APPROVED" || approval.ApprovalState != "APPROVED" || exec.HandlerCode != "PER_TERM" || exec.InitiatorBindingID != cut.SubmitBindingID {
+	if exec.HandlerCode != "PER_TERM" || exec.InitiatorBindingID != cut.SubmitBindingID {
 		return false
 	}
 	// 不以审批通过推断离职已确认。
@@ -158,4 +158,15 @@ func (f *retentionBatch) pendingExit(v *ent.HcmPerRetention, cut *ent.HcmPerExit
 		v.UseUntil = &at
 	}
 	return PurgeKeep
+}
+
+// retentionCut 停权时刻和指令必须属于本工作有效期内的同账安排。
+func retentionCut(cut *ent.HcmPerExitCurrent, book int64, start time.Time) bool {
+	return cut != nil && cut.CutAt != nil && cut.CutKey != nil && *cut.CutKey != "" && cut.BookID == book && !cut.LastDay.Before(start)
+}
+
+// approvedExit 原受理与安排所据批准有可能不是同一修订。
+func approvedExit(rev, approval *ent.HcmRevision, book int64) bool {
+	return rev != nil && approval != nil && rev.BookID == book && approval.BookID == book && rev.FormKey == "exit" &&
+		rev.AcceptNo != nil && rev.ApprovalState == "APPROVED" && approval.ApprovalState == "APPROVED"
 }
