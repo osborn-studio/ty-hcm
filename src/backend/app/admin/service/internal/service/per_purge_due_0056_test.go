@@ -269,6 +269,18 @@ func TestPER0056ScheduledMixed(t *testing.T) {
 	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 1 {
 		t.Fatal("同日重复接办", n)
 	}
+	// 次日只在系统内补一条提醒，同日重入仍不重复。
+	if _, err := RunDuePurges(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1)); err != nil {
+		t.Fatal("次日提醒失败", err)
+	}
+	rows := f.db.HcmPerDelivery.Query().Order(ent.Asc(hcmperdelivery.FieldID)).AllX(f.ctx)
+	if len(rows) != 2 || rows[1].Kind != "MIXED_REMIND" || rows[1].State != "PENDING" {
+		t.Fatal("次日未生成系统内提醒", len(rows))
+	}
+	_, _ = RunDuePurges(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1))
+	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 2 {
+		t.Fatal("提醒在同日重复登记", n)
+	}
 }
 
 // TestPER0056ScheduledKeepsName 清理只去载体，姓名、工号与任职不进入清除范围。
