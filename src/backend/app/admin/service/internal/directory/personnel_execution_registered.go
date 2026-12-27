@@ -38,10 +38,27 @@ func (t *entryExecution) registeredOperator(action string) bool {
 		return t.permit(t.me, "cancel_confirm", "execute", state)
 	case "TERMINATE":
 		return t.permit(t.me, "terminate", "execute", state)
-	case "DISPATCH", "CHECK", "RESTORE", "BLOCK", "NO_SHOW":
+	case "DISPATCH":
+		return t.dispatchPermit(state)
+	case "CHECK", "RESTORE", "BLOCK", "NO_SHOW":
 		return t.permit(t.me, "execute", "execute", state)
 	}
 	return false
+}
+
+// dispatchPermit 异动由现经办确认生效时回避员工本人，仍须有执行权和两侧门店范围。
+func (t *entryExecution) dispatchPermit(state string) bool {
+	business := t.business()
+	if (business != "MOVE" && business != "TRANSFER") || t.me == nil || !t.owners.excluded(t.me.Person, t.aliases) {
+		return t.permit(t.me, "execute", "execute", state)
+	}
+	// 历任经办只允许本次重送的成员和绑定，旧经办不能另凭执行许可办理。
+	if !t.currentOwner() || workActor(t.me) != t.Value.Owner {
+		return false
+	}
+	q := t.approvalRequest(t.me, "execute", "execute", state)
+	q.Actor, q.Maker = t.partyRoot(t.me.Person), t.partyRoot(t.owners.docket.SubjectKey)
+	return t.storePermit(t.me, q, t.body.Store) && t.assignmentPermit(t.me, q)
 }
 
 // registeredState 终态按原操作所在节点复核，异常终止的签署只来自受阻节点。
