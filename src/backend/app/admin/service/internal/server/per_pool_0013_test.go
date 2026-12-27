@@ -77,21 +77,28 @@ func TestPER0013RealPool(t *testing.T) {
 	// 送审后在途人数取自真实审批池：当前有资格的审批人与预览人数一致。
 	pending := impactPool13(t, a.approvalEnv, storeScope13, 1)
 	a.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 200)
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	g := a.db.Client.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.term_approve")).OnlyX(ctx)
-	revoke := directRequest(t, a.fixture, float64(g.UserID), "REVOKE")
-	revoke["recordId"], revoke["recordVersion"] = g.ID, g.Version
-	directCommit(t, a.fixture, revoke)
+	id := revokePoolApprover13(t, a.approvalEnv)
 	// 撤销入池来源后旧预览失效，在途单据无人可办并提示受阻。
 	a.reader.call(t, fieldsPath13+"save", pending, 409)
 	impactPool13(t, a.approvalEnv, storeScope13, 0)
 	impactPool13(t, a.approvalEnv, companyScope13, 0)
 	a.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 403)
 	// 同人重新获权得到的是另一份来源，不能继承撤销前的旧待办。
-	perDirect(t, a.fixture, float64(g.UserID), "term_approve")
+	perDirect(t, a.fixture, id, "term_approve")
 	a.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 403)
 	for _, scope := range []object{storeScope13, companyScope13} {
 		blocked := impactPool13(t, a.approvalEnv, scope, 0)
 		a.reader.call(t, fieldsPath13+"save", blocked, 409)
 	}
+}
+
+// revokePoolApprover13 通过实际目录操作撤销该份审批资格，保留原账号供重新授权。
+func revokePoolApprover13(t *testing.T, a *approvalEnv) float64 {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	g := a.db.Client.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.term_approve")).OnlyX(ctx)
+	revoke := directRequest(t, a.fixture, float64(g.UserID), "REVOKE")
+	revoke["recordId"], revoke["recordVersion"] = g.ID, g.Version
+	directCommit(t, a.fixture, revoke)
+	return float64(g.UserID)
 }

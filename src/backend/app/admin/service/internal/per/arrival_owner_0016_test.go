@@ -37,6 +37,7 @@ func TestPER0016OwnerChecks(t *testing.T) {
 		func(x *EntryGate) { x.Service = false }, func(x *EntryGate) { x.Dependencies = false },
 		func(x *EntryGate) { x.Permanent = true },
 	}
+	// 每轮从完整资格重新开始，仅移除一项，避免前一轮的拒绝掩盖问题。
 	for i, alter := range checks {
 		v := g
 		alter(&v)

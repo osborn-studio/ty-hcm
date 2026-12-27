@@ -149,6 +149,12 @@ func (t *entryExecution) confirmEntry(action string) error {
 	if action != "DISPATCH" {
 		return nil
 	}
+	return t.confirmInspector()
+}
+
+// confirmInspector 派发前复查亲验人、原始凭据和同名核实，不能由接手指派代替。
+func (t *entryExecution) confirmInspector() error {
+	v := t.registered
 	if v.Inspection == nil || v.Docket.Stage != "ARRIVAL" || v.Inspection.PrincipalKey != nil {
 		return ErrConflict
 	}

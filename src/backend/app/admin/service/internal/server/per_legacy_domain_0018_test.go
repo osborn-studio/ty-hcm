@@ -16,6 +16,7 @@ func TestPER0018PublishReceipts(t *testing.T) {
 		rule := approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"})
 		op := "PublishPersonnel" + form + "Rule"
 		saved[op] = rule
+		// 保存各业务实际发布的编号，用于切换后逐项核对受理回执。
 		ids[op] = a.call(t, "enterprise-personnel/"+prefix+"/publish", rule, 200)["id"]
 	}
 	cutover18(t, a)

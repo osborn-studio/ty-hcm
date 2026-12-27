@@ -78,17 +78,13 @@ func (t *approvalTicket) handlerExit(key string) (string, error) {
 	if root == "" {
 		return "", ErrConflict
 	}
-	keys := []string{root}
-	for other := range t.aliases {
-		if perstore.PolicyPerson(other, t.aliases) == root {
-			keys = append(keys, other)
-		}
-	}
+	keys := t.handlerKeys(root)
 	tenant := int64(t.Actor.TenantID)
 	ids, err := t.Tx.HcmPerPerson.Query().Where(person.TenantID(tenant), person.PersonKeyIn(keys...)).IDs(t.ctx)
 	if err != nil || len(ids) == 0 {
 		return "", err
 	}
+	// 存在另一份当前雇佣时，已关闭的历史段不能证明离职。
 	rows, err := t.Tx.HcmPerEmployment.Query().Where(job.TenantID(tenant), job.PersonIDIn(ids...)).
 		Select(job.FieldValidFrom, job.FieldValidUntil, job.FieldExitRef).All(t.ctx)
 	if err != nil {
@@ -110,6 +106,7 @@ func (t *approvalTicket) effectiveExit(rows []*ent.HcmPerEmployment) (string, er
 		if r.ValidFrom.Format(time.DateOnly) > day {
 			continue
 		}
+		// 止日为第一个不再在职的日期，到止日当天才可采用离职原单。
 		if r.ValidUntil == nil || r.ValidUntil.Format(time.DateOnly) > day {
 			return "", nil
 		}
@@ -118,4 +115,15 @@ func (t *approvalTicket) effectiveExit(rows []*ent.HcmPerEmployment) (string, er
 		}
 	}
 	return cause, nil
+}
+
+// handlerKeys 取同一保留人名下全部历史人员键，不接受不同人员的离职原件。
+func (t *approvalTicket) handlerKeys(root string) []string {
+	keys := []string{root}
+	for other := range t.aliases {
+		if perstore.PolicyPerson(other, t.aliases) == root {
+			keys = append(keys, other)
+		}
+	}
+	return keys
 }

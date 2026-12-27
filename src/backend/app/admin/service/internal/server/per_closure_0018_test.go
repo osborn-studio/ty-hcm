@@ -21,6 +21,7 @@ func TestPER0018OldDraft(t *testing.T) {
 	cutover18(t, a)
 	before := legacyCounts18(t, a.fixture)
 	a.checker.call(t, draftPath+"read", draftTarget(row), 403)
+	// 同一草稿由原经办读取时须保留最后保存的版本。
 	if a.reader.call(t, draftPath+"read", draftTarget(row), 200)["version"] != "2" {
 		t.Fatal("不能按旧页读当前稿")
 	}
@@ -41,6 +42,7 @@ func discard18(t *testing.T, a *approvalEnv, row, saved object) {
 	a.checker.call(t, draftPath+"void", q, 403)
 	a.reader.call(t, draftPath+"void", q, 409)
 	q["expectedVersion"] = saved["version"]
+	// 修正为当前版本后才允许作废，并核对服务端推进的版本。
 	out := a.reader.call(t, draftPath+"void", q, 200)
 	if out["state"] != "VOID" || out["version"] != "3" {
 		t.Fatal("丢弃后状态不符")
@@ -80,6 +82,7 @@ func TestPER0018FrozenApproval(t *testing.T) {
 	cutover18(t, a)
 	a.checker.call(t, approvalPath+"change", approve, 409)
 	current := db.HcmTask.Query().OnlyX(ctx)
+	// 切换开关不能改变已冻结待办的编号、代次或指派模式。
 	if current.ID != task.ID || current.Generation != task.Generation || current.PoolMode || current.State != "OPEN" || db.HcmPerTaskPool.Query().ExistX(ctx) {
 		t.Fatal("冻结任务被重建")
 	}

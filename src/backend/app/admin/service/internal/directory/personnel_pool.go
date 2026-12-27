@@ -56,6 +56,11 @@ func (x *workSession) attachPools(all []*approvalTicket) error {
 			tickets[t.record.ID] = t
 		}
 	}
+	return x.loadPoolRows(all, rows, tickets)
+}
+
+// loadPoolRows 收齐历任名单和必看件后，才能据实时资格解析已登记的任务。
+func (x *workSession) loadPoolRows(all []*approvalTicket, rows []*ent.HcmPerDocket, tickets map[int64]*approvalTicket) error {
 	if len(rows) > 0 {
 		if err := x.poolHistory(rows, tickets); err != nil {
 			return err
@@ -93,7 +98,7 @@ func (t *approvalTicket) preparePool() error {
 	}
 	// 按稳定顺序构造服务器预览凭据。
 	nodes := t.fixed.rule.Nodes
-	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, nodes, t.sourceKind(), len(nodes) == 2)
+	p.plan = base.NewPersonnelPool(p.docket.SubjectKey, nodes, t.sourceKind(), len(nodes) == 2)
 	if t.crossStore() {
 		p.plan.ReceiptStore(t.body.Term.Target.Object)
 	}

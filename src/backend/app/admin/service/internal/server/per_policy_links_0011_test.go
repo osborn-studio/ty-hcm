@@ -77,6 +77,7 @@ func TestPER0011RealCapacity(t *testing.T) {
 	post := object{"orgVersionId": org, "positionKey": "post1", "employerKey": "co1", "departmentId": 4001,
 		"quotaKey": "quota1", "positionId": pos, "locationKey": "S1", "rosterRevision": 1}
 	id := a.publish11(t, a.publication11(t, "APPROVAL", "POST", post), 0)
+	// 编制引用实际发布的岗位版本，不能用输入里的岗位号代替。
 	row := db.HcmPerPostVersion.Query().Where(hcmperpostversion.PolicyID(id)).OnlyX(ctx)
 	capacity := object{"positionKey": "post1", "postId": row.ID, "quotaKey": "quota1", "rosterRevision": 1, "limit": 3}
 	linked := a.publish11(t, a.publication11(t, "APPROVAL", "CAPACITY", capacity), 0)

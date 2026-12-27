@@ -21,6 +21,7 @@ func TestPER0015DelegatedSource(t *testing.T) {
 	task := db.HcmTask.Query().Where(hcmtask.RevisionID(docket.RevisionID)).OnlyX(ctx)
 	key := fmt.Sprintf("delegate:%d:%d", d.ID, d.Version)
 	ids := map[int64]string{}
+	// 以数据库内实际授权号核对双方来源，不能只比较最终办理人。
 	for _, g := range db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.approve")).AllX(ctx) {
 		ids[g.MembershipID] = fmt.Sprintf("direct:%d", g.ID)
 	}

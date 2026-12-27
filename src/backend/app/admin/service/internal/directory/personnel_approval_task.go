@@ -28,7 +28,12 @@ func (t *approvalTicket) openApproval() error {
 	if v.State == "BLOCKED" {
 		return b.SetState("BLOCKED").SetIssueCode(v.IssueCode).SetResolution([]byte("{}")).Exec(t.ctx)
 	}
-	// 指派不能只比对账号。
+	return t.assignCurrent(b)
+}
+
+// assignCurrent 旧流程的单人指派必须按完整资格和绑定核实，不能只比对账号。
+func (t *approvalTicket) assignCurrent(b *ent.HcmTaskCreate) error {
+	v := t.Value
 	c, err := currentCandidate(t.approvalRoute(v.Step))
 	if err != nil || c.Assignee != v.Assignee {
 		return ErrConflict

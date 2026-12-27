@@ -36,6 +36,11 @@ func (x *workSession) poolHistory(rows []*ent.HcmPerDocket, tickets map[int64]*a
 	if err := h.load(x); err != nil {
 		return err
 	}
+	return h.assignExclusions(x, rows, tickets)
+}
+
+// assignExclusions 按根单逐一排除曾经参与办理的自然人。
+func (h *poolParties) assignExclusions(x *workSession, rows []*ent.HcmPerDocket, tickets map[int64]*approvalTicket) error {
 	for _, d := range rows {
 		t := tickets[d.CaseID]
 		if t.pool == nil {
@@ -66,6 +71,7 @@ func (h *poolParties) load(x *workSession) error {
 	for _, d := range rows {
 		h.cases[d.CaseID] = d.RootCaseID
 		h.add(d.RootCaseID, d.SubjectKey, poolBindingKey(d.OwnerBindingID))
+		// 已建档人员还需关联正式人员键，未建档登记仍保留原主体。
 		if d.PersonID != nil {
 			h.people = append(h.people, *d.PersonID)
 			h.add(d.RootCaseID, fmt.Sprintf("\x00p:%d", *d.PersonID))
@@ -110,6 +116,11 @@ func (h *poolParties) revisions(x *workSession) error {
 	for _, r := range rows {
 		h.add(h.cases[r.CaseID], poolBindingKey(r.OwnerBindingID), poolBindingKey(valueOf(r.SubmitterBindingID)))
 	}
+	return h.selfParticipants(x, ids)
+}
+
+// selfParticipants 本人入口的账号和历史绑定也属于本单回避依据。
+func (h *poolParties) selfParticipants(x *workSession, ids []int64) error {
 	self, err := x.Tx.HcmPerEntryAccess.Query().Where(access.TenantID(h.tenant), access.CaseIDIn(ids...)).
 		Select(access.FieldCaseID, access.FieldBindingID, access.FieldUserID).All(x.ctx)
 	if err != nil {
@@ -130,6 +141,11 @@ func (h *poolParties) identities(x *workSession) error {
 	for _, p := range people {
 		h.link(fmt.Sprintf("\x00p:%d", p.ID), p.PersonKey)
 	}
+	return h.linkAccounts(x)
+}
+
+// linkAccounts 沿企业成员批量关联原账号和曾用绑定，不以登录名判断同一人。
+func (h *poolParties) linkAccounts(x *workSession) error {
 	users, err := x.Tx.Membership.Query().Where(membership.TenantID(x.Actor.TenantID)).Select(membership.FieldUserID).All(x.ctx)
 	if err != nil {
 		return err
@@ -140,6 +156,7 @@ func (h *poolParties) identities(x *workSession) error {
 			ids = append(ids, int64(*u.UserID))
 		}
 	}
+	// 现用和已结束的绑定都保留在回避关系中。
 	bindings, err := x.Tx.HcmPersonBinding.Query().Where(binding.UserIDIn(ids...)).Select(binding.FieldUserID, binding.FieldPersonKey).All(x.ctx)
 	if err != nil {
 		return err

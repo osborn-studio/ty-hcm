@@ -112,6 +112,7 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 	if !t.permit(candidate, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
 	}
+	// 确定接手目标后再核对两侧当前资料版与全部必需字段。
 	fields, err := t.handoverFields(row, candidate)
 	if err != nil {
 		return nil, err
@@ -212,6 +213,7 @@ func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
 	if err != nil {
 		return err
 	}
+	// 候选编号与原组必须一一对应，不能用部分可见人员缩小回避范围。
 	if len(rows) != len(ids) {
 		return ErrConflict
 	}
@@ -233,6 +235,7 @@ func (t *approvalTicket) nameReviewers(op *perstore.Takeover, rows []*ent.HcmPer
 	for _, key := range denied {
 		blocked[t.partyRoot(key)] = true
 	}
+	// 先排除关联自然人，再独立核实其是否覆盖整组候选。
 	for _, member := range t.team.Members {
 		if blocked[t.partyRoot(member.Person)] || !t.coversCandidates(member, op.Stores) {
 			continue
@@ -263,6 +266,7 @@ func (t *approvalTicket) nameSources(m *scopeproof.Colleague) []perstore.NameSou
 		if it.Action != req.Action || row.ObjectID != t.body.Object || row.Kind != "STORE" || row.Key != t.body.Store || row.Group != "" {
 			continue
 		}
+		// 在同一来源内核全本步查阅字段，不能把缺项借给其他授权补足。
 		profile, err := scopecatalog.NormalizeProfile(it.Profile)
 		if err != nil || profile.Node != req.Node || !approvalAllowed(req, profile, row) {
 			continue

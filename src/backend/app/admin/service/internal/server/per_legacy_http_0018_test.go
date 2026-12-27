@@ -39,6 +39,7 @@ func TestPER0018SavedReceipt(t *testing.T) {
 	void := draftTarget(saved)
 	void["requestId"], void["confirm"] = rand.Text(), true
 	a.reader.call(t, draftPath+"void", void, 200)
+	// 从原稿已作废的状态开始比对，查回执不应改变现状。
 	before := legacyCounts18(t, a.fixture)
 	for name, q := range map[string]object{"SavePersonnelDraft": save, "VoidPersonnelDraft": void} {
 		read := object{"operation": name, "draft": q}
@@ -145,6 +146,7 @@ func TestPER0018BlockedWithdraw(t *testing.T) {
 	cutover18(t, a)
 	officer = perLoginHTTP(t, a.fixture, officer.login)
 	denied := officer.call(t, approvalPath+"preview", approvalAction(blocked, "REASSIGN"), 409)
+	// 已受阻的旧单只能按允许的收尾操作处理，不得另开改派。
 	if denied["reason"] != "PER_LEGACY_DISABLED" {
 		t.Fatal("旧任务仍能启动改派")
 	}
@@ -255,6 +257,7 @@ func TestPER0018OldChecking(t *testing.T) {
 	p.install(a.reader)
 	p.install(officer)
 	officer.call(t, approvalPath+"preview", endRequest(pending), 409)
+	// 结果尚未查明时禁止再次派发，原预约必须继续保留。
 	a.reader.call(t, approvalPath+"preview", entryAction(pending, "DISPATCH"), 409)
 	held18(t, a)
 	p.outcome = "APPLIED"

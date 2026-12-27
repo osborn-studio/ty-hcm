@@ -24,6 +24,7 @@ func perCatalogText(item string) string {
 			return strings.ReplaceAll(part, "::text", "") + "::text[]"
 		})
 	}
+	// 索引的枚举数组按元素统一表示，其他索引条件原样参与指纹。
 	if strings.HasPrefix(item, "index|") {
 		return perIndexArray.ReplaceAllStringFunc(item, func(part string) string {
 			raw := strings.NewReplacer("('", "'", ")::text", "").Replace(part)

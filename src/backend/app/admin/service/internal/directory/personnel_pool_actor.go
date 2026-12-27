@@ -45,19 +45,8 @@ func (t *approvalTicket) poolSource(n flow.Node, c flow.Candidate, pair grantPai
 func (t *approvalTicket) poolActor(q *api.PersonnelApprovalAction, key string) (string, error) {
 	p := t.pool
 	if q.Proof != "" {
-		for _, task := range t.tasks {
-			if valueOf(task.HandledBy) != int64(t.Actor.UserID) || task.Generation != q.Generation {
-				continue
-			}
-			var result poolResult
-			if json.Unmarshal(task.Resolution, &result) != nil || result.Proof != q.Proof {
-				continue
-			}
-			if !t.recheckWinner(task, result.Pool, q.Action) {
-				return "", ErrForbidden
-			}
-			p.replay = task
-			return fmt.Sprintf("%s:pool:%d", key, result.Pool), nil
+		if result, err := t.replayActor(q, key); err != nil || result != "" {
+			return result, err
 		}
 	}
 	if p.chosen != nil {
@@ -86,4 +75,24 @@ func (t *approvalTicket) recheckWinner(a *ent.HcmTask, id int64, action string) 
 		}
 	}
 	return false
+}
+
+// replayActor 只有原办理人持有同代证明并仍具资格，才能按原池来源回查。
+func (t *approvalTicket) replayActor(q *api.PersonnelApprovalAction, key string) (string, error) {
+	for _, task := range t.tasks {
+		if valueOf(task.HandledBy) != int64(t.Actor.UserID) || task.Generation != q.Generation {
+			continue
+		}
+		var result poolResult
+		if json.Unmarshal(task.Resolution, &result) != nil || result.Proof != q.Proof {
+			continue
+		}
+		// 命中同代证明后仍须复查实办人当时使用的候选来源。
+		if !t.recheckWinner(task, result.Pool, q.Action) {
+			return "", ErrForbidden
+		}
+		t.pool.replay = task
+		return fmt.Sprintf("%s:pool:%d", key, result.Pool), nil
+	}
+	return "", nil
 }

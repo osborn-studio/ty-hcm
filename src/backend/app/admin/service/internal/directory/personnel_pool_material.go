@@ -35,17 +35,7 @@ type poolDocuments struct {
 
 // poolMaterials 按本次工作台或具体办理批量核准资料，不能按单查询。
 func (x *workSession) poolMaterials(all []*approvalTicket) error {
-	q := ApprovalRevisions{Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID}
-	var companies []string
-	for _, t := range all {
-		if t.pool == nil {
-			continue
-		}
-		companies = append(companies, t.record.CompanyKey)
-		if t.sourceKind() == "ENTRY" {
-			q.IDs = append(q.IDs, t.row.ID)
-		}
-	}
+	q, companies := x.poolRevisions(all)
 	if len(companies) == 0 {
 		return nil
 	}
@@ -118,4 +108,20 @@ func (t *approvalTicket) approvalViewed() {
 	if r.Valid() && t.approvalViews.RequireViewed(t.ctx, t.Tx, r) == nil {
 		p.plan.ConfirmViewed(workActor(t.me), s.ViewSet)
 	}
+}
+
+// poolRevisions 汇集候选所需公司，只有入职修订还需批查原件。
+func (x *workSession) poolRevisions(all []*approvalTicket) (ApprovalRevisions, []string) {
+	q := ApprovalRevisions{Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID}
+	var companies []string
+	for _, t := range all {
+		if t.pool == nil {
+			continue
+		}
+		companies = append(companies, t.record.CompanyKey)
+		if t.sourceKind() == "ENTRY" {
+			q.IDs = append(q.IDs, t.row.ID)
+		}
+	}
+	return q, companies
 }

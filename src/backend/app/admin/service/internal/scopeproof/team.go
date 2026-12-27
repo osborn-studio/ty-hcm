@@ -69,6 +69,7 @@ func (x *teamReader) source() error {
 	if ok, err := x.verifyMember(); err != nil || !ok {
 		return roles.ErrForbidden
 	}
+	// 核实企业配置后才允许使用该企业的组织范围。
 	org, err := x.db.Tenant.Query().Where(tenant.ID(k.TenantID)).Only(x.ctx)
 	if err != nil {
 		return err
