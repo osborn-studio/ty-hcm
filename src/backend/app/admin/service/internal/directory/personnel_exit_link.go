@@ -95,6 +95,8 @@ func (v *exitReview) exitDraft() (*approvalTicket, error) {
 	d.Kind, d.Stage, d.ParentRevisionID = v.link.Action, "SUBMIT", &v.row.ID
 	o := &caseOwners{docket: &d, people: v.owners.people, assigned: map[int64]flow.Actor{a.BindingID: a}}
 	p := v.body.entryPayload
+	// 替代已生效后本次只继承有效离职内容，不复用上一次申请。
+	p.Replacement = nil
 	p.ExitLink, p.Owner, p.Key = &v.link, a.PersonKey, orgDigest(v.link, v.current.Identity)
 	// 新关联键和提交日与原工作分别冻结，避免修改原始申请内容。
 	p.Digest = orgDigest(p.Key, p.Term)

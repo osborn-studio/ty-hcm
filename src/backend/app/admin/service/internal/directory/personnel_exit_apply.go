@@ -72,16 +72,19 @@ func (t *approvalTicket) applyLinked(cmd *ent.HcmCommand) error {
 	if err = e.readRegistered(); err != nil {
 		return err
 	}
-	return e.localExitResult(cmd)
+	return e.localExitResult(cmd, e.current.DueAt)
 }
 
 // localExitResult 原子本地办理。尝试、成功回执和采用事实均能按原指令回查。
-func (t *entryExecution) localExitResult(cmd *ent.HcmCommand) error {
+func (t *entryExecution) localExitResult(cmd *ent.HcmCommand, due time.Time) error {
 	e := t.current
+	e.DueAt = due
 	next, err := flow.Execute(e, flow.Command{Action: "DISPATCH", ExpectedVersion: e.Version, At: t.Now, Authorized: true, Eligible: true, InitiatorKey: e.InitiatorKey})
 	if err != nil {
 		return err
 	}
+	// 只按现行截止判断是否到期，原指令的冻结时间保持不变。
+	next.DueAt = t.current.DueAt
 	if _, err = t.executionEvidence(cmd, "ATTEMPT", int64(next.AttemptNo), next); err != nil {
 		return err
 	}
