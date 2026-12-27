@@ -16,7 +16,7 @@ func (v ArrivalCase) Absent(g ArrivalGrant, q Absence) string {
 	if q.Key != v.Key || q.Expected != v.Version || q.Evidence <= 0 || !v.CanInspect(g) {
 		return "DENY"
 	}
-	if _, ok := per.ProfileText(q.Reason, 500); !ok {
+	if !per.AbsenceConfirmed(v.Fact.State, q.Reason) {
 		return "DENY"
 	}
 	// 未决争议或任何报到痕迹都须先核实，不能以资料错误报没来。
