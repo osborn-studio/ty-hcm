@@ -9,8 +9,10 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperiodlock"
 	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // endLaterSetup45 建一份自然止日晚于首次提交日的兼岗并在次日后停在第 2 天。
@@ -250,4 +252,48 @@ func TestPER0045FormalEndStaleApproveSameReason(t *testing.T) {
 	stale := approvalAction(sent, "APPROVE")
 	stale["requestId"], stale["proof"] = back["requestId"], back["proof"]
 	a.checker.call(t, approvalPath+"change", stale, 409)
+}
+
+// lock45 经正式配置准备与独立核准发布锁期，不直接写锁记录。
+func (a *formalMove7) lock45(t *testing.T, code, from, until, activated string) {
+	t.Helper()
+	spec := object{"schemaVersion": 1, "subtype": "LOCK", "companyKey": "co1", "bookScope": []int64{a.book.ID}, "orgScope": []int64{4001},
+		"zone": a.book.TimeZone, "business": "PER", "basis": "lock-basis", "businessCode": code, "activatedAt": activated}
+	d := a.publication11(t, "APPROVAL", "LOCK", spec)
+	d.Draft.Key, d.Draft.From, d.Draft.Until = "period-lock-move", from, until
+	a.confirmDraft11(t, a.maker, a.checkerHR, d)
+}
+
+// lockActivation45 返回指定业务日当地零时的带时区启用时刻。
+func (a *formalMove7) lockActivation45(t *testing.T, day string) string {
+	t.Helper()
+	loc, err := time.LoadLocation(a.book.TimeZone)
+	ensure(t, err)
+	at, err := time.ParseInLocation(time.DateOnly, day, loc)
+	ensure(t, err)
+	return at.Format(time.RFC3339)
+}
+
+// assertConfigLock45 锁记录须来自独立双人核准的已发布配置。
+func (a *formalMove7) assertConfigLock45(t *testing.T, code string) {
+	t.Helper()
+	lock := a.db.Client.HcmPerPeriodLock.Query().Where(hcmperperiodlock.BusinessCode(code), hcmperperiodlock.RevokedAtIsNil()).OnlyX(a.ctx)
+	p := a.db.Client.HcmPerPolicy.GetX(a.ctx, lock.PolicyID)
+	if p.State != "CONFIRMED" || p.MakerBindingID == nil || p.CheckerBindingID == nil || *p.MakerBindingID == *p.CheckerBindingID {
+		t.Fatal("锁期未经正式双人配置核准", p.State)
+	}
+}
+
+// TestPER0045FormalEndLockConfig 锁期经正式配置入口发布并在启用后阻断提前结束执行。
+func TestPER0045FormalEndLockConfig(t *testing.T) {
+	a, segment := endLaterSetup45(t)
+	// 锁期先在无在办原单时经真实配置核准，启用日落在在途审批期间。
+	a.grant7(t, a.reader, per.ConfigLoad, "a")
+	a.grant7(t, a.checker, per.ConfigConfirm, "a")
+	a.lock45(t, "MOVE", a.date7(3), a.date7(5), a.lockActivation45(t, a.date7(3)))
+	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(4)))
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	a.advance7(t, 4)
+	a.assertConfigLock45(t, "MOVE")
+	a.blockLockedEnd45(t, ready)
 }
