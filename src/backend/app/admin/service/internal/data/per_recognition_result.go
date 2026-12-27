@@ -108,7 +108,7 @@ func (r RecognitionRepo) Finish(ctx context.Context, l per.PhotoLease, o per.Obs
 
 // finish 实测读数必须与本次领取的取图记录匹配。
 func (t *recognitionTx) finish(ctx context.Context, l per.PhotoLease, o per.Observation, row *ent.HcmPerRecognition) (per.PhotoHint, error) {
-	use, err := t.currentUse(ctx)
+	use, err := t.finishUse(ctx, o)
 	if err != nil {
 		return per.PhotoHint{}, errSecret
 	}
@@ -119,6 +119,14 @@ func (t *recognitionTx) finish(ctx context.Context, l per.PhotoLease, o per.Obse
 		return per.PhotoHint{}, errSecret
 	}
 	return h, nil
+}
+
+// finishUse 无读数时无需打开比对原文；已有输入须同一事务核对两份当前资料。
+func (t *recognitionTx) finishUse(ctx context.Context, o per.Observation) (*ent.HcmPerRetention, error) {
+	if !o.Unavailable && t.Target.Automatic() && t.Input.Value.ID > 0 {
+		return t.comparisonUse(ctx)
+	}
+	return t.currentUse(ctx)
 }
 
 // currentUse 原件变更、清除或期限到达均立即阻断结果采纳。

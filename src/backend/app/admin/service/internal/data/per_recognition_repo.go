@@ -28,6 +28,7 @@ type RecognitionAccess struct {
 
 // RecognitionTarget 以业务锁内查询为准，依据摘要应绑定相关姓名及待入职日。
 type RecognitionTarget struct {
+	Input     Comparison       // 仅采纳时解析的授权比对引用。
 	Job       per.PhotoRequest // 当前单据、引擎、关联依据和核验代次
 	Asset     UploadedAsset    // 当前照片
 	Target    per.PhotoTarget  // 仅采纳时需要当前值
@@ -55,7 +56,7 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 	if err != nil {
 		return nil, errSecret
 	}
-	current, err := r.Guard(ctx, tx, RecognitionAccess{j, action})
+	current, err := r.lockedTarget(ctx, tx, RecognitionAccess{j, action})
 	t := &recognitionTx{tx, current, r.Store}
 	// 没有实时授权、照片已被替换、结论已形成任一均不得继续。
 	if err != nil || !current.matches(j) || !t.lockAsset(ctx) || !t.pending(ctx) || !t.permitted(ctx, action) {
@@ -63,6 +64,25 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 		return nil, errSecret
 	}
 	return t, nil
+}
+
+// lockedTarget 先锁定当前登录账号和任务所属原单。守卫仅在同一事务中复核。
+func (r RecognitionRepo) lockedTarget(ctx context.Context, tx *ent.Tx, q RecognitionAccess) (RecognitionTarget, error) {
+	a := r.Store.Session
+	target := materialTarget{tenant: q.Job.Tenant, book: q.Job.Book, user: int64(a.UserID), revision: q.Job.Revision}
+	if err := r.Store.lockRequest(ctx, tx, target); err != nil {
+		return RecognitionTarget{}, errSecret
+	}
+	current, err := r.Guard(ctx, tx, q)
+	if err != nil || current.User != int64(a.UserID) || current.Member != int64(a.MembershipID) {
+		return RecognitionTarget{}, errSecret
+	}
+	// 即使任务版本正确，绑定不属于登录账号也不能交付。
+	binding, err := tx.HcmPersonBinding.Get(ctx, current.Binding)
+	if err != nil || binding.UserID != current.User {
+		return RecognitionTarget{}, errSecret
+	}
+	return current, nil
 }
 
 // matches 防止跨账套、跨字段或改版后冒用旧任务。

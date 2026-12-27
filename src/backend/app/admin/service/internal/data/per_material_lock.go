@@ -11,6 +11,7 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmdelegation"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -20,6 +21,7 @@ type materialTarget struct {
 	tenant, book  int64  // 所选账套。
 	user, binding int64  // 请求账号与绑定。
 	root, person  int64  // 业务原单与人员。
+	revision      int64  // 识别任务关联的修订，由库内关系反查原单。
 	secret        int64  // 普通查看的原密文。
 	use           string // 具体使用事项。
 }
@@ -88,6 +90,11 @@ func (k *materialKeys) discover(ctx context.Context, tx *ent.Tx) ([]uint32, erro
 func (k *materialKeys) accounts(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
 	q := k.target
 	k.scope = &PERApprovalScope{Tenant: q.tenant, Book: q.book, Case: q.root}
+	if q.revision != 0 {
+		if err := k.revisionScope(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
 	if q.secret != 0 {
 		if err := k.readScope(ctx, tx); err != nil {
 			return nil, err
@@ -150,5 +157,18 @@ func (k *materialKeys) delegates(ctx context.Context, tx *ent.Tx) error {
 		k.versions = append(k.versions, [2]int64{row.ID, row.Version})
 		k.scope.bindings = append(k.scope.bindings, row.PrincipalBindingID, row.DelegateBindingID)
 	}
+	return nil
+}
+
+// revisionScope 锁前锁后读取同一企业和账套的来源，不相信外部声称的原单。
+func (k *materialKeys) revisionScope(ctx context.Context, tx *ent.Tx) error {
+	q := k.target
+	row, err := tx.HcmRevision.Query().Where(r.TenantID(q.tenant), r.BookID(q.book), r.ID(q.revision)).
+		Select(r.FieldID, r.FieldCaseID, r.FieldVersion).Only(ctx)
+	if err != nil || row.CaseID <= 0 {
+		return errSecret
+	}
+	k.scope.Case = row.CaseID
+	k.versions = append(k.versions, [2]int64{row.ID, row.Version})
 	return nil
 }
