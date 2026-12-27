@@ -66,7 +66,7 @@ func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction, c *ent.HcmC
 
 // decisionAuthorized 按冻结步骤重验双方范围与回避，只核原指派，不让其他现行候选替代或干扰已办决定。
 func (t *approvalTicket) decisionAuthorized(row *ent.HcmTask) bool {
-	route := t.approvalRoute(row.StepNo)
+	route := t.approvalCandidates(row.StepNo)
 	for _, c := range route.Candidates {
 		// 指派原件必须与当前实名绑定、原应办成员和原委托逐项相符。
 		if c.Assignee != workActor(t.me) || int64(c.Principal.MemberID) != valueOf(row.PrincipalMemberID) || t.delegationID(c) != valueOf(row.DelegationID) {
