@@ -163,7 +163,7 @@ func (q EntryCapture) write(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDock
 	f := q.Form
 	seal := func(item, kind string, body []byte) (Comparison, error) {
 		defer clear(body)
-		u := entryUse(doc, q.Command.ID, item)
+		u := issuedUse(doc, q.Command.ID, item)
 		ref, err := q.Store.Write(ctx, tx, SecretWrite{Use: u, Item: item, Kind: kind, Plain: body})
 		return Comparison{Value: ref.Freeze(), Scope: u.Scope}, err
 	}

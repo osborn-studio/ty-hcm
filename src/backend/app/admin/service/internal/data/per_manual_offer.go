@@ -27,7 +27,7 @@ func (v ManualOffer) Issue(ctx context.Context, tx *ent.Tx, q perstore.DocketIss
 	if err != nil {
 		return nil, err
 	}
-	use := entryUse(doc, q.Command.ID, "OFFER")
+	use := issuedUse(doc, q.Command.ID, "OFFER")
 	ref, err := v.Seal(ctx, tx, use)
 	if err != nil {
 		return nil, err
@@ -52,8 +52,8 @@ func (v ManualOffer) bind(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket
 	return tx.HcmPerDocket.UpdateOne(doc).Where(d.Version(doc.Version), d.Stage("FILL")).SetForm(raw).SetEffectiveOn(day).AddVersion(1).Save(ctx)
 }
 
-// entryUse 使用命令与原单共同定位，登记主体与公司只能从锁内原单取得。
-func entryUse(doc *ent.HcmPerDocket, command int64, item string) SecretUse {
+// issuedUse 使用命令与原单共同定位，登记主体与公司只能从锁内原单取得。
+func issuedUse(doc *ent.HcmPerDocket, command int64, item string) SecretUse {
 	use := SecretUse{Tenant: doc.TenantID, Book: doc.BookID, Command: command, Case: doc.CaseID, Company: doc.CompanyKey, Subject: doc.SubjectKey,
 		Scope: fmt.Sprintf("ENTRY/%d/%s/%d", doc.RevisionID, item, command)}
 	if doc.PersonID != nil {

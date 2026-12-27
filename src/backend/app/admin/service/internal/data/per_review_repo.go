@@ -1,0 +1,172 @@
+// 入职代录、逐项核验和可写资格由同一原单事务串行处理。
+package data
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// EntryReviewCommand 来自上游权限、原件、命令和本人范围复核，拒绝客户端自报身份。
+type EntryReviewCommand struct {
+	Checked    map[string]int64    // 经办核实的只读版本，不生成本人确认
+	Tenant     int64               // 用户企业
+	Book       int64               // 目的账套
+	Member     int64               // 当前经办成员
+	Binding    int64               // 当前绑定
+	Actor      string              // 已核自然人
+	Principal  string              // 委托自然人
+	OwnerEpoch int64               // 当前经办代次
+	Target     FormTarget          // 当前原单版本
+	Command    int64               // 操作命令
+	At         time.Time           // 服务器时间
+	Digest     string              // 受控摘要
+	Action     string              // 转录、改录、提交或核验
+	Reason     int64               // 已密封的代录原因
+	Permitted  []string            // 在职关系和步骤核准的可写项
+	Values     map[string]int64    // 代录字段的新密封引用
+	Items      []EntryItemDecision // 核验结论
+}
+
+// EntryItemDecision 上游逐项核验和核看后给出的不可变凭据。
+type EntryItemDecision struct {
+	Key        string // 核验字段
+	Generation int32  // 本次核验代
+	Proof      int64  // 证据引用
+	Reason     int64  // 受控说明引用
+	Pass       bool   // 通过或退回
+}
+
+// RecordEntryReview 调用方在命令事务持有权限锁，失败按原事务整体回滚。
+func RecordEntryReview(ctx context.Context, tx *ent.Tx, q EntryReviewCommand) error {
+	if tx == nil || q.Actor == "" || q.Actor == q.Principal || q.Member <= 0 || q.Binding <= 0 || q.Command <= 0 || q.At.IsZero() || !digestOK(q.Digest) {
+		return roles.ErrInvalid
+	}
+	access, err := tx.HcmPerEntryAccess.Query().Where(e.TenantID(q.Tenant), e.BookID(q.Book), e.CaseID(q.Target.Case),
+		e.StateIn("WRITABLE", "PENDING", "READ_ONLY")).ForUpdate().Only(ctx)
+	if err != nil {
+		return err
+	}
+	// 转录期间本人仍能读这张单，写入人只在办理稿上切换。
+	row, err := currentDocket(ctx, tx, access)
+	if err != nil {
+		return err
+	}
+	if !q.matches(row) {
+		return roles.ErrConflict
+	}
+	return q.apply(ctx, tx, reviewDocket{row: row, self: entryWriter(access)})
+}
+
+// reviewDocket 保留本人定位，不能以经办人身份取代本人账号。
+type reviewDocket struct {
+	row  *ent.HcmPerDocket // 已锁当前办理稿
+	self string            // 从登记反查的填写人
+}
+
+// matches 防止接手、改期或切换填写代次后沿用旧页。
+func (q EntryReviewCommand) matches(row *ent.HcmPerDocket) bool {
+	return formTarget(row) == q.Target && row.OwnerEpoch == q.OwnerEpoch && row.OwnerMember == q.Member && row.OwnerBindingID == q.Binding
+}
+
+// apply 只接收当前未送审修订，不借审批中或已批准的修订继续修改。
+func (q EntryReviewCommand) apply(ctx context.Context, tx *ent.Tx, k reviewDocket) error {
+	ok, err := tx.HcmRevision.Query().Where(r.ID(q.Target.Revision), r.ApprovalState("DRAFT")).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return roles.ErrConflict
+	}
+	// 在原单锁内解读已有字段版本，避免覆盖最新值。
+	form, err := liveEntryForm(ctx, tx, k, q.At)
+	if err != nil {
+		return err
+	}
+	if err = q.restrictProxy(form); err != nil {
+		return err
+	}
+	if err = q.change(ctx, tx, &form); err != nil {
+		return err
+	}
+	return q.persist(ctx, tx, k, form)
+}
+
+// change 审核依据和变更字段不能在同一命令混送。
+func (q EntryReviewCommand) change(ctx context.Context, tx *ent.Tx, form *EntryForm) error {
+	if q.Action != "PROXY_SUBMIT" && len(q.Checked) > 0 {
+		return roles.ErrInvalid
+	}
+	switch q.Action {
+	case "TO_SELF", "TO_PROXY":
+		return q.switchWriter(form)
+	case "PROXY_SAVE", "PROXY_SUBMIT":
+		return q.edit(ctx, tx, form)
+	case "CHECK":
+		return q.check(ctx, tx, form)
+	default:
+		return roles.ErrInvalid
+	}
+}
+
+// switchWriter 只在填写或补交时切换，保留本人已保存的所有引用。
+func (q EntryReviewCommand) switchWriter(f *EntryForm) error {
+	if f.Stage != "FILL" && f.Stage != "SUPPLEMENT" || len(q.Values)+len(q.Items) > 0 {
+		return roles.ErrInvalid
+	}
+	if q.Action == "TO_PROXY" && f.Mode == "SELF" && q.Reason > 0 {
+		f.Mode = "PROXY"
+		f.Content.Reason, f.Content.ProxyBy, f.Content.ProxyAt = q.Reason, q.Binding, &q.At
+	} else if q.Action == "TO_SELF" && f.Mode == "PROXY" && q.Reason == 0 {
+		f.Mode = "SELF"
+	} else {
+		return roles.ErrInvalid
+	}
+	// 换人后重新计算写入范围及本人确认资格。
+	f.Allowed = q.Permitted
+	f.Content.Truth = 0
+	return nil
+}
+
+// persist 原单与核验凭据一起提交，切步骤或填写方式必须另升代。
+func (q EntryReviewCommand) persist(ctx context.Context, tx *ent.Tx, k reviewDocket, f EntryForm) error {
+	raw, err := json.Marshal(f.Content)
+	if err != nil {
+		return err
+	}
+	allowed, err := entryWritable(f.Allowed)
+	if err != nil {
+		return err
+	}
+	u := tx.HcmPerDocket.UpdateOne(k.row).Where(d.Version(q.Target.Version), d.FillEpoch(q.Target.Epoch), d.OwnerEpoch(q.OwnerEpoch)).
+		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(raw).SetAllowedFields(allowed).SetBasisDigest(q.Digest).AddVersion(1).SetUpdatedAt(q.At)
+	// 姓名及证件改动同时使旧查重依据过期。
+	if entryMatchChanged(q.Values) {
+		u.AddMatchEpoch(1)
+	}
+	if k.row.Stage != f.Stage || k.row.FillMode != f.Mode {
+		k.writer(u, f)
+	}
+	return u.Exec(ctx)
+}
+
+// writer 切换时只允许当前经办绑定或本单登记的本人账号。
+func (k reviewDocket) writer(u *ent.HcmPerDocketUpdateOne, f EntryForm) {
+	u.AddFillEpoch(1)
+	if f.Stage != "FILL" && f.Stage != "SUPPLEMENT" {
+		u.ClearWriterRef()
+		return
+	}
+	if f.Mode == "PROXY" {
+		u.SetWriterRef(fmt.Sprintf("binding:%d", k.row.OwnerBindingID))
+		return
+	}
+	u.SetWriterRef(k.self)
+}

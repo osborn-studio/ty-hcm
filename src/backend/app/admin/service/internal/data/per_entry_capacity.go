@@ -43,7 +43,7 @@ func (q EntryCapacity) BindReason(ctx context.Context, tx *ent.Tx, r SecretRepo,
 	if v.Capacity != "EXEMPT" || use.Person <= 0 || use.Command <= 0 {
 		return nil, roles.ErrConflict
 	}
-	u := entryUse(q.Doc, use.Command, "EXEMPT_REASON")
+	u := issuedUse(q.Doc, use.Command, "EXEMPT_REASON")
 	if u.Person != 0 && u.Person != use.Person {
 		return nil, roles.ErrConflict
 	}

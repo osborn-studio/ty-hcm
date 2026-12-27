@@ -1,114 +1,185 @@
-// 本人证件和卡照沿用临时密文分块、验真、归单及统一锁序，不接受请求方指定业务归属。
+// 同一填报稿的首传、续传和合件都复核真实的本人入口与材料版次。
 package data
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"slices"
-
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// EntryUpload 每次请求仅限本次获准的原单、账号、用途及照片版。
-type EntryUpload struct {
-	self  EntryReader // 本人准入及原单页
-	store SecretRepo  // 已选企业的材料服务
-	plan  UploadPlan  // 原始首传意图
-	use   SecretUse   // 命令关联的正式用途
+// UploadTarget 目标不含版本化文件名、明文或临时密钥。
+func (m EntryMaterials) UploadTarget() string {
+	return fmt.Sprintf("entry/%d/%d", m.Write.Target.Case, m.Write.Target.Revision)
 }
 
-// Photos 文件声明提供格式和长度，归属来自已经核定的登记和当前指令。
-func (q EntryReader) Photos(store SecretRepo, doc *ent.HcmPerDocket, p UploadPlan) (EntryUpload, error) {
-	if !q.current() || doc == nil || !q.photoRight(doc, p.Category) || p.Command <= 0 || p.Sequence <= 0 || p.Edition <= 0 {
-		return EntryUpload{}, roles.ErrForbidden
-	}
-	if err := store.EntryMaterials(doc.TenantID, "TEMP", "ASSET"); err != nil {
-		return EntryUpload{}, err
-	}
-	u := EntryUpload{self: q, store: store, use: entryUse(doc, p.Command, p.Category)}
-	// 只允许本人的当前绑定上传，清除外部填写的人员与代理关系。
-	u.store.Session = q.Actor
-	p.Tenant, p.Book, p.Case, p.Person = doc.TenantID, doc.BookID, doc.CaseID, u.use.Person
-	p.Member, p.Binding, p.Actor, p.Principal = q.Access.MemberID, *q.Access.BindingID, doc.SubjectKey, ""
-	p.Target = fmt.Sprintf("ENTRY/%d/%d/%d/%d", doc.CaseID, doc.RevisionID, q.Page.OwnerEpoch, q.Page.FillEpoch)
-	u.plan = p
-	return u, nil
+// Upload 逐阶段复用 0020 的命令、时钟、分块密封和去重。
+func (m EntryMaterials) Upload() UploadRepo {
+	return (EntryUpload{store: m.Store, materials: &m}).uploader()
 }
 
-// photoRight 代录、旁观及只读入口均不得使用本人的上传会话。
-func (q EntryReader) photoRight(doc *ent.HcmPerDocket, category string) bool {
-	if doc.Kind != "ENTRY" || doc.FillMode != "SELF" || q.Access.State != "WRITABLE" || !q.forEntry(doc) || q.Grant.Root != doc.SubjectKey {
-		return false
+// uploadGuard 不允许填写人以附件入口改动未点名项或他人的证件。
+func (m EntryMaterials) uploadGuard(ctx context.Context, tx *ent.Tx, p UploadPlan) error {
+	s := m.Write.Session
+	if p.Case != s.Case || p.Person != 0 || p.Binding != s.Binding || p.Principal != "" || p.Command != m.Command || p.Target != m.UploadTarget() {
+		return roles.ErrForbidden
 	}
-	if doc.TenantID != q.Access.TenantID || doc.BookID != q.Access.BookID || doc.CaseID != q.Page.Case || doc.RevisionID != q.Page.Revision {
-		return false
+	f, err := m.load(ctx, tx)
+	if err != nil {
+		return err
 	}
-	action := map[string]string{"FILL": "SAVE", "SUPPLEMENT": "SUPPLEMENT"}[doc.Stage]
-	field := photoLeaf(category)
-	var allowed []string
-	return action != "" && slices.Contains(q.Grant.Allowed, action) && field != "" && json.Unmarshal(doc.AllowedFields, &allowed) == nil && slices.Contains(allowed, field)
+	if p.Actor != f.actor || !f.CanEdit(photoKey(p)) || !f.Content.nextAsset(p) {
+		return roles.ErrConflict
+	}
+	return nil
 }
 
-// photoLeaf 按实际资料项核准，非证件及银行卡用途一律拒绝。
-func photoLeaf(category string) string {
-	switch category {
-	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO":
-		return "identity.photo"
+// photoKey 卡片和证件只允许按自己的范围写入。
+func photoKey(p UploadPlan) string {
+	switch p.Category {
 	case "BANK_CARD":
 		return "bank.photo"
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO":
+		return "identity.photo"
 	}
 	return ""
 }
 
-// checked 在 0020 取得人员锁和原单锁后只重读页面和准入，不重取外层锁。
-func (u EntryUpload) checked(ctx context.Context, tx *ent.Tx, p UploadPlan) error {
-	q := u.self
-	doc, err := q.Page.current(ctx, tx, q.Actor)
-	if err != nil || !q.current() || !q.photoRight(doc, p.Category) || entryUse(doc, p.Command, p.Category) != u.use {
-		return roles.ErrForbidden
+// nextAsset 按当前稳定槽位的下一版受理，多资料页只能按顺序增加。
+func (c FormContent) nextAsset(p UploadPlan) bool {
+	if p.Category == "BANK_CARD" {
+		return p.Sequence == 1 && p.Edition == c.Card.Edition+1
 	}
-	if err = q.authorize(ctx, tx); err != nil {
+	o := c.Originals
+	if o.Document == "" || !identitySlot(p, o) {
+		return false
+	}
+	// 其他证件只允许继续按序归单或逐页换版。
+	if o.Other {
+		if p.Sequence > int32(len(o.Files)) {
+			return int(p.Sequence) == len(o.Files)+1 && p.Edition == 1
+		}
+		return p.Sequence > 0 && p.Edition == o.Files[p.Sequence-1].Edition+1
+	}
+	for _, v := range o.Files {
+		if v.Category == p.Category {
+			return p.Edition == v.Edition+1
+		}
+	}
+	return p.Edition == 1
+}
+
+// identitySlot 居民身份证只允许约定的两面或明确同件。
+func identitySlot(p UploadPlan, o per.OriginalSet) bool {
+	if o.Other {
+		return p.Category == "ID_INFO" && o.Document != "ID"
+	}
+	return o.Document == "ID" && p.Sequence == 1 && (p.Category == "ID_FRONT" || p.Category == "ID_BACK" || p.Category == "ID_BOTH")
+}
+
+// Attach 本人明确声明双面同件后才按合件归单，声明不能改变既有上传意图。
+func (m EntryMaterials) Attach(ctx context.Context, p UploadPlan, declaration string) (UploadedAsset, error) {
+	if m.Store.DB == nil || declaration != p.Category {
+		return UploadedAsset{}, roles.ErrInvalid
+	}
+	d, err := m.docket(ctx, m.Store.DB)
+	if err != nil {
+		return UploadedAsset{}, err
+	}
+	use := entryUse(d, p.Command, fmt.Sprintf("%s/%s/%d", photoKey(p), p.Category, p.Sequence))
+	// 预读仅用于构造独立用途，最终绑定须在 0020 合件事务复核原登记。
+	return (EntryUpload{materials: &m, store: m.Store, plan: p, use: use}).adopt(ctx)
+}
+
+// place 锁内复核原单归属，旧版撤用、写回及审计必须一起提交。
+func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) error {
+	m, p := *u.materials, u.plan
+	f, err := m.load(ctx, tx)
+	if err != nil || f.row.SubjectKey != u.use.Subject || f.row.CompanyKey != u.use.Company {
+		return roles.ErrConflict
+	}
+	if err = u.replace(ctx, tx, f.Content.previous(p)); err != nil {
 		return err
 	}
-	_, err = u.command(ctx, tx)
-	return err
-}
-
-// command 上传指令不可借给其他门店、主体、修订或用途。
-func (u EntryUpload) command(ctx context.Context, tx *ent.Tx) (*ent.HcmCommand, error) {
-	p := u.plan
-	return tx.HcmCommand.Query().Where(c.ID(p.Command), c.TenantID(p.Tenant), c.BookID(p.Book), c.ActorKey(p.Actor), c.ActionCode("PER_ASSET"),
-		c.ObjectKey(fmt.Sprintf("case:%d", p.Case)), c.Outcome("COMPLETED"), c.ResultRef(fmt.Sprint(u.self.Page.Revision))).Only(ctx)
-}
-
-// uploader 每次调用保留一致的锁内守卫。
-func (u EntryUpload) uploader() UploadRepo { return UploadRepo{Store: u.store, Guard: u.checked} }
-
-// Begin 复用首次上传及改错期限。
-func (u EntryUpload) Begin(ctx context.Context) (UploadTicket, error) {
-	return u.uploader().Begin(ctx, u.plan)
-}
-
-// Receive 不允许单块更换原始上传声明。
-func (u EntryUpload) Receive(ctx context.Context, part UploadPart) (int, error) {
-	part.Plan = u.plan
-	return u.uploader().Receive(ctx, part)
-}
-
-// Attach 文件归单、原件版、原单及审计同成同败。
-func (u EntryUpload) Attach(ctx context.Context) (per.Original, error) {
-	asset, err := u.uploader().Attach(ctx, u.plan, Adoption{Use: u.use, Bind: u.bind})
-	if err != nil {
-		return per.Original{}, err
+	f.Content.place(u.original(x), p.Sequence)
+	m.Write.Values = map[string]int64{photoKey(p): x.ID}
+	if err = m.persist(ctx, tx, f); err != nil {
+		return err
 	}
-	return u.original(asset), nil
+	// 审计只引用本次已成功换版的原单。
+	cmd, err := tx.HcmCommand.Get(ctx, m.Command)
+	if err != nil {
+		return err
+	}
+	f.row.Version++
+	return entryAudit(ctx, tx, cmd, f.row)
 }
 
-// original 只保留审批和识别所需的不可变定位。
-func (u EntryUpload) original(a UploadedAsset) per.Original {
-	return per.Original{ID: a.ID, Edition: a.Edition, Secret: a.Ref.ID, UID: a.Ref.UID, Category: a.Category, Scope: u.use.Scope}
+// previous 证件正反面各自计版，其他证件按序号定位。
+func (c FormContent) previous(p UploadPlan) per.Original {
+	if p.Category == "BANK_CARD" {
+		return c.Card
+	}
+	for i, v := range c.Originals.Files {
+		if v.Category == p.Category && (!c.Originals.Other || i+1 == int(p.Sequence)) {
+			return v
+		}
+	}
+	return per.Original{}
+}
+
+// place 新图只改用到本件的逐项识别版本。
+func (c *FormContent) place(v per.Original, sequence int32) {
+	switch v.Category {
+	case "BANK_CARD":
+		c.Card = v
+		c.retarget(v.ID, per.CardBank, per.CardNumber, per.CardHolder)
+	case "ID_INFO":
+		if int(sequence) > len(c.Originals.Files) {
+			c.Originals.Files = append(c.Originals.Files, v)
+		} else {
+			c.Originals.Files[sequence-1] = v
+		}
+		// 其余资料页不替代首页的比对位置。
+		if sequence == 1 {
+			c.retarget(v.ID, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
+		}
+	case "ID_BOTH":
+		c.Originals.Files, c.Originals.Confirmed = []per.Original{v}, true
+		c.retarget(v.ID, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
+	default:
+		c.side(v)
+	}
+}
+
+// side 从双面合件切回单面时对未重新上传的另一面立即失效。
+func (c *FormContent) side(v per.Original) {
+	o := &c.Originals
+	if o.Confirmed {
+		o.Files, o.Confirmed = nil, false
+		c.retarget(0, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
+	}
+	// 仅保留同一证件的另一面，不能纳入同槽旧件。
+	files := []per.Original{v}
+	for _, old := range o.Files {
+		if old.Category != v.Category {
+			files = append(files, old)
+		}
+	}
+	o.Files = files
+	if v.Category == "ID_FRONT" {
+		c.retarget(v.ID, per.IDName, per.IDType, per.IDNumber)
+	} else {
+		c.retarget(v.ID, per.IDExpiry)
+	}
+}
+
+// retarget 仅改照片依据，保留已经密封的原值和用途。
+func (c *FormContent) retarget(id int64, fields ...per.PhotoField) {
+	for _, field := range fields {
+		old := c.Comparisons[field]
+		old.Asset = id
+		c.link(field, old)
+	}
 }

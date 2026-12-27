@@ -4466,6 +4466,210 @@ func (x *PersonnelExportReply) GetRows() uint32 {
 	return 0
 }
 
+// 先筛本人可见范围，再按稳定顺序分页。
+type MyEntriesQuery struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Page          uint32                 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize      uint32                 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MyEntriesQuery) Reset() {
+	*x = MyEntriesQuery{}
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MyEntriesQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MyEntriesQuery) ProtoMessage() {}
+
+func (x *MyEntriesQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MyEntriesQuery.ProtoReflect.Descriptor instead.
+func (*MyEntriesQuery) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *MyEntriesQuery) GetPage() uint32 {
+	if x != nil {
+		return x.Page
+	}
+	return 0
+}
+
+func (x *MyEntriesQuery) GetPageSize() uint32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+// 原单编号在 JSON 中保持十进制字符串。
+type MyEntryQuery struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaseId        int64                  `protobuf:"varint,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MyEntryQuery) Reset() {
+	*x = MyEntryQuery{}
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MyEntryQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MyEntryQuery) ProtoMessage() {}
+
+func (x *MyEntryQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MyEntryQuery.ProtoReflect.Descriptor instead.
+func (*MyEntryQuery) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *MyEntryQuery) GetCaseId() int64 {
+	if x != nil {
+		return x.CaseId
+	}
+	return 0
+}
+
+// 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+type MyEntryStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaseId        int64                  `protobuf:"varint,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	AccessState   string                 `protobuf:"bytes,2,opt,name=access_state,json=accessState,proto3" json:"access_state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MyEntryStatus) Reset() {
+	*x = MyEntryStatus{}
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MyEntryStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MyEntryStatus) ProtoMessage() {}
+
+func (x *MyEntryStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MyEntryStatus.ProtoReflect.Descriptor instead.
+func (*MyEntryStatus) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *MyEntryStatus) GetCaseId() int64 {
+	if x != nil {
+		return x.CaseId
+	}
+	return 0
+}
+
+func (x *MyEntryStatus) GetAccessState() string {
+	if x != nil {
+		return x.AccessState
+	}
+	return ""
+}
+
+// 总数为本次本人会话获准的原单数。
+type MyEntriesReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*MyEntryStatus       `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	Total         int64                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MyEntriesReply) Reset() {
+	*x = MyEntriesReply{}
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MyEntriesReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MyEntriesReply) ProtoMessage() {}
+
+func (x *MyEntriesReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MyEntriesReply.ProtoReflect.Descriptor instead.
+func (*MyEntriesReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *MyEntriesReply) GetItems() []*MyEntryStatus {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *MyEntriesReply) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
 var File_hcm_service_v1_personnel_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_proto_rawDesc = "" +
@@ -4943,7 +5147,18 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"expires_at\x18\b \x01(\tR\texpiresAt\x12\x14\n" +
 	"\x05issue\x18\t \x01(\tR\x05issue\x12\x12\n" +
 	"\x04rows\x18\n" +
-	" \x01(\rR\x04rows2\x80 \n" +
+	" \x01(\rR\x04rows\"A\n" +
+	"\x0eMyEntriesQuery\x12\x12\n" +
+	"\x04page\x18\x01 \x01(\rR\x04page\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\rR\bpageSize\"'\n" +
+	"\fMyEntryQuery\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\x03R\x06caseId\"K\n" +
+	"\rMyEntryStatus\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12!\n" +
+	"\faccess_state\x18\x02 \x01(\tR\vaccessState\"[\n" +
+	"\x0eMyEntriesReply\x123\n" +
+	"\x05items\x18\x01 \x03(\v2\x1d.hcm.service.v1.MyEntryStatusR\x05items\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total2\x80 \n" +
 	"\tPersonnel\x12^\n" +
 	"\x1bPublishPersonnelHistoryRule\x12$.hcm.service.v1.PersonnelRuleRequest\x1a\x19.hcm.service.v1.FixedRule\x12p\n" +
 	"\x15PersonnelImportGroups\x12+.hcm.service.v1.PersonnelImportBatchRequest\x1a*.hcm.service.v1.PersonnelImportGroupsReply\x12t\n" +
@@ -4984,7 +5199,10 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\x17PersonnelPayrollPreview\x12%.hcm.service.v1.PersonnelPayrollQuery\x1a%.hcm.service.v1.PersonnelPayrollReply\x12e\n" +
 	"\x15CreatePersonnelExport\x12&.hcm.service.v1.PersonnelExportRequest\x1a$.hcm.service.v1.PersonnelExportReply\x12e\n" +
 	"\x17PersonnelExportProgress\x12$.hcm.service.v1.PersonnelExportQuery\x1a$.hcm.service.v1.PersonnelExportReply\x12s\n" +
-	"\x17DownloadPersonnelExport\x12..hcm.service.v1.PersonnelExportDownloadRequest\x1a(.hcm.service.v1.PersonnelImportFileReplyB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x17DownloadPersonnelExport\x12..hcm.service.v1.PersonnelExportDownloadRequest\x1a(.hcm.service.v1.PersonnelImportFileReply2\xb3\x01\n" +
+	"\x0ePersonnelEntry\x12O\n" +
+	"\rListMyEntries\x12\x1e.hcm.service.v1.MyEntriesQuery\x1a\x1e.hcm.service.v1.MyEntriesReply\x12P\n" +
+	"\x11ReadMyEntryStatus\x12\x1c.hcm.service.v1.MyEntryQuery\x1a\x1d.hcm.service.v1.MyEntryStatusB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_proto_rawDescOnce sync.Once
@@ -4998,7 +5216,7 @@ func file_hcm_service_v1_personnel_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_hcm_service_v1_personnel_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_hcm_service_v1_personnel_proto_goTypes = []any{
 	(*PersonnelCapability)(nil),            // 0: hcm.service.v1.PersonnelCapability
 	(*PersonnelCapabilitiesReply)(nil),     // 1: hcm.service.v1.PersonnelCapabilitiesReply
@@ -5047,13 +5265,17 @@ var file_hcm_service_v1_personnel_proto_goTypes = []any{
 	(*PersonnelExportQuery)(nil),           // 44: hcm.service.v1.PersonnelExportQuery
 	(*PersonnelExportDownloadRequest)(nil), // 45: hcm.service.v1.PersonnelExportDownloadRequest
 	(*PersonnelExportReply)(nil),           // 46: hcm.service.v1.PersonnelExportReply
-	nil,                                    // 47: hcm.service.v1.PersonnelImportPartRequest.MappingEntry
-	(*RuleChange)(nil),                     // 48: hcm.service.v1.RuleChange
-	(*Empty)(nil),                          // 49: hcm.service.v1.Empty
-	(*DeskQuery)(nil),                      // 50: hcm.service.v1.DeskQuery
-	(*FixedRule)(nil),                      // 51: hcm.service.v1.FixedRule
-	(*WorkRules)(nil),                      // 52: hcm.service.v1.WorkRules
-	(*WorkDesk)(nil),                       // 53: hcm.service.v1.WorkDesk
+	(*MyEntriesQuery)(nil),                 // 47: hcm.service.v1.MyEntriesQuery
+	(*MyEntryQuery)(nil),                   // 48: hcm.service.v1.MyEntryQuery
+	(*MyEntryStatus)(nil),                  // 49: hcm.service.v1.MyEntryStatus
+	(*MyEntriesReply)(nil),                 // 50: hcm.service.v1.MyEntriesReply
+	nil,                                    // 51: hcm.service.v1.PersonnelImportPartRequest.MappingEntry
+	(*RuleChange)(nil),                     // 52: hcm.service.v1.RuleChange
+	(*Empty)(nil),                          // 53: hcm.service.v1.Empty
+	(*DeskQuery)(nil),                      // 54: hcm.service.v1.DeskQuery
+	(*FixedRule)(nil),                      // 55: hcm.service.v1.FixedRule
+	(*WorkRules)(nil),                      // 56: hcm.service.v1.WorkRules
+	(*WorkDesk)(nil),                       // 57: hcm.service.v1.WorkDesk
 }
 var file_hcm_service_v1_personnel_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.PersonnelCapabilitiesReply.items:type_name -> hcm.service.v1.PersonnelCapability
@@ -5067,7 +5289,7 @@ var file_hcm_service_v1_personnel_proto_depIdxs = []int32{
 	8,  // 8: hcm.service.v1.PersonnelDownloadRequest.target:type_name -> hcm.service.v1.PersonnelDraftRequest
 	9,  // 9: hcm.service.v1.PersonnelDownloadRequest.material:type_name -> hcm.service.v1.PersonnelMaterial
 	3,  // 10: hcm.service.v1.PersonnelRuleRequest.source:type_name -> hcm.service.v1.PersonnelMatchRequest
-	48, // 11: hcm.service.v1.PersonnelRuleRequest.change:type_name -> hcm.service.v1.RuleChange
+	52, // 11: hcm.service.v1.PersonnelRuleRequest.change:type_name -> hcm.service.v1.RuleChange
 	7,  // 12: hcm.service.v1.PersonnelApprovalReceipt.data:type_name -> hcm.service.v1.PersonnelDraftData
 	24, // 13: hcm.service.v1.PersonnelApprovalReceipt.transfer_from:type_name -> hcm.service.v1.PersonnelAssignmentView
 	24, // 14: hcm.service.v1.PersonnelApprovalReceipt.transfer_to:type_name -> hcm.service.v1.PersonnelAssignmentView
@@ -5077,98 +5299,103 @@ var file_hcm_service_v1_personnel_proto_depIdxs = []int32{
 	25, // 18: hcm.service.v1.PersonnelRosterReply.fte_periods:type_name -> hcm.service.v1.PersonnelFtePeriod
 	17, // 19: hcm.service.v1.PersonnelRosterTarget.query:type_name -> hcm.service.v1.PersonnelRosterQuery
 	20, // 20: hcm.service.v1.PersonnelNoteRequest.target:type_name -> hcm.service.v1.PersonnelRosterTarget
-	47, // 21: hcm.service.v1.PersonnelImportPartRequest.mapping:type_name -> hcm.service.v1.PersonnelImportPartRequest.MappingEntry
+	51, // 21: hcm.service.v1.PersonnelImportPartRequest.mapping:type_name -> hcm.service.v1.PersonnelImportPartRequest.MappingEntry
 	34, // 22: hcm.service.v1.PersonnelImportSelectRequest.batch:type_name -> hcm.service.v1.PersonnelImportBatchRequest
 	34, // 23: hcm.service.v1.PersonnelImportConfirmRequest.batch:type_name -> hcm.service.v1.PersonnelImportBatchRequest
 	38, // 24: hcm.service.v1.PersonnelImportGroupsReply.groups:type_name -> hcm.service.v1.PersonnelImportGroup
 	41, // 25: hcm.service.v1.PersonnelPayrollReply.items:type_name -> hcm.service.v1.PersonnelPayrollRow
 	17, // 26: hcm.service.v1.PersonnelExportRequest.roster:type_name -> hcm.service.v1.PersonnelRosterQuery
 	40, // 27: hcm.service.v1.PersonnelExportRequest.payroll:type_name -> hcm.service.v1.PersonnelPayrollQuery
-	14, // 28: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	34, // 29: hcm.service.v1.Personnel.PersonnelImportGroups:input_type -> hcm.service.v1.PersonnelImportBatchRequest
-	35, // 30: hcm.service.v1.Personnel.PersonnelImportSelect:input_type -> hcm.service.v1.PersonnelImportSelectRequest
-	37, // 31: hcm.service.v1.Personnel.PersonnelImportConfirm:input_type -> hcm.service.v1.PersonnelImportConfirmRequest
-	29, // 32: hcm.service.v1.Personnel.PersonnelImportTemplate:input_type -> hcm.service.v1.PersonnelImportTemplateRequest
-	30, // 33: hcm.service.v1.Personnel.UploadPersonnelImport:input_type -> hcm.service.v1.PersonnelImportPartRequest
-	31, // 34: hcm.service.v1.Personnel.PersonnelImportProgress:input_type -> hcm.service.v1.PersonnelImportQueryRequest
-	31, // 35: hcm.service.v1.Personnel.PersonnelImportReport:input_type -> hcm.service.v1.PersonnelImportQueryRequest
-	22, // 36: hcm.service.v1.Personnel.CreatePersonnelResolution:input_type -> hcm.service.v1.PersonnelTermRequest
-	14, // 37: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	26, // 38: hcm.service.v1.Personnel.CreatePersonnelExit:input_type -> hcm.service.v1.PersonnelExitRequest
-	14, // 39: hcm.service.v1.Personnel.PublishPersonnelExitRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	22, // 40: hcm.service.v1.Personnel.CreatePersonnelSecondment:input_type -> hcm.service.v1.PersonnelTermRequest
-	14, // 41: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	23, // 42: hcm.service.v1.Personnel.CreatePersonnelTransfer:input_type -> hcm.service.v1.PersonnelTransferRequest
-	14, // 43: hcm.service.v1.Personnel.PublishPersonnelTransferRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	22, // 44: hcm.service.v1.Personnel.CreatePersonnelTerm:input_type -> hcm.service.v1.PersonnelTermRequest
-	14, // 45: hcm.service.v1.Personnel.PublishPersonnelTermRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	17, // 46: hcm.service.v1.Personnel.PersonnelRoster:input_type -> hcm.service.v1.PersonnelRosterQuery
-	20, // 47: hcm.service.v1.Personnel.PersonnelDetail:input_type -> hcm.service.v1.PersonnelRosterTarget
-	21, // 48: hcm.service.v1.Personnel.SavePersonnelNote:input_type -> hcm.service.v1.PersonnelNoteRequest
-	49, // 49: hcm.service.v1.Personnel.PersonnelRules:input_type -> hcm.service.v1.Empty
-	14, // 50: hcm.service.v1.Personnel.PublishPersonnelRule:input_type -> hcm.service.v1.PersonnelRuleRequest
-	15, // 51: hcm.service.v1.Personnel.PreviewPersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
-	15, // 52: hcm.service.v1.Personnel.ChangePersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
-	50, // 53: hcm.service.v1.Personnel.PersonnelApprovalDesk:input_type -> hcm.service.v1.DeskQuery
-	8,  // 54: hcm.service.v1.Personnel.CreatePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 55: hcm.service.v1.Personnel.SavePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 56: hcm.service.v1.Personnel.ReadPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 57: hcm.service.v1.Personnel.PreviewPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	8,  // 58: hcm.service.v1.Personnel.VoidPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
-	11, // 59: hcm.service.v1.Personnel.UploadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelUploadRequest
-	12, // 60: hcm.service.v1.Personnel.DownloadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelDownloadRequest
-	3,  // 61: hcm.service.v1.Personnel.MatchPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
-	3,  // 62: hcm.service.v1.Personnel.PendingPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
-	49, // 63: hcm.service.v1.Personnel.PersonnelCapabilities:input_type -> hcm.service.v1.Empty
-	40, // 64: hcm.service.v1.Personnel.PersonnelPayrollPreview:input_type -> hcm.service.v1.PersonnelPayrollQuery
-	43, // 65: hcm.service.v1.Personnel.CreatePersonnelExport:input_type -> hcm.service.v1.PersonnelExportRequest
-	44, // 66: hcm.service.v1.Personnel.PersonnelExportProgress:input_type -> hcm.service.v1.PersonnelExportQuery
-	45, // 67: hcm.service.v1.Personnel.DownloadPersonnelExport:input_type -> hcm.service.v1.PersonnelExportDownloadRequest
-	51, // 68: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:output_type -> hcm.service.v1.FixedRule
-	39, // 69: hcm.service.v1.Personnel.PersonnelImportGroups:output_type -> hcm.service.v1.PersonnelImportGroupsReply
-	36, // 70: hcm.service.v1.Personnel.PersonnelImportSelect:output_type -> hcm.service.v1.PersonnelImportSelectionReply
-	39, // 71: hcm.service.v1.Personnel.PersonnelImportConfirm:output_type -> hcm.service.v1.PersonnelImportGroupsReply
-	32, // 72: hcm.service.v1.Personnel.PersonnelImportTemplate:output_type -> hcm.service.v1.PersonnelImportFileReply
-	33, // 73: hcm.service.v1.Personnel.UploadPersonnelImport:output_type -> hcm.service.v1.PersonnelImportProgressReply
-	33, // 74: hcm.service.v1.Personnel.PersonnelImportProgress:output_type -> hcm.service.v1.PersonnelImportProgressReply
-	32, // 75: hcm.service.v1.Personnel.PersonnelImportReport:output_type -> hcm.service.v1.PersonnelImportFileReply
-	16, // 76: hcm.service.v1.Personnel.CreatePersonnelResolution:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 77: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:output_type -> hcm.service.v1.FixedRule
-	16, // 78: hcm.service.v1.Personnel.CreatePersonnelExit:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 79: hcm.service.v1.Personnel.PublishPersonnelExitRule:output_type -> hcm.service.v1.FixedRule
-	16, // 80: hcm.service.v1.Personnel.CreatePersonnelSecondment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 81: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:output_type -> hcm.service.v1.FixedRule
-	16, // 82: hcm.service.v1.Personnel.CreatePersonnelTransfer:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 83: hcm.service.v1.Personnel.PublishPersonnelTransferRule:output_type -> hcm.service.v1.FixedRule
-	16, // 84: hcm.service.v1.Personnel.CreatePersonnelTerm:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	51, // 85: hcm.service.v1.Personnel.PublishPersonnelTermRule:output_type -> hcm.service.v1.FixedRule
-	19, // 86: hcm.service.v1.Personnel.PersonnelRoster:output_type -> hcm.service.v1.PersonnelRosterReply
-	19, // 87: hcm.service.v1.Personnel.PersonnelDetail:output_type -> hcm.service.v1.PersonnelRosterReply
-	18, // 88: hcm.service.v1.Personnel.SavePersonnelNote:output_type -> hcm.service.v1.PersonnelRosterItem
-	52, // 89: hcm.service.v1.Personnel.PersonnelRules:output_type -> hcm.service.v1.WorkRules
-	51, // 90: hcm.service.v1.Personnel.PublishPersonnelRule:output_type -> hcm.service.v1.FixedRule
-	16, // 91: hcm.service.v1.Personnel.PreviewPersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	16, // 92: hcm.service.v1.Personnel.ChangePersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	53, // 93: hcm.service.v1.Personnel.PersonnelApprovalDesk:output_type -> hcm.service.v1.WorkDesk
-	10, // 94: hcm.service.v1.Personnel.CreatePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 95: hcm.service.v1.Personnel.SavePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 96: hcm.service.v1.Personnel.ReadPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 97: hcm.service.v1.Personnel.PreviewPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 98: hcm.service.v1.Personnel.VoidPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
-	10, // 99: hcm.service.v1.Personnel.UploadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelDraftReply
-	13, // 100: hcm.service.v1.Personnel.DownloadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelMaterialBody
-	4,  // 101: hcm.service.v1.Personnel.MatchPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
-	4,  // 102: hcm.service.v1.Personnel.PendingPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
-	1,  // 103: hcm.service.v1.Personnel.PersonnelCapabilities:output_type -> hcm.service.v1.PersonnelCapabilitiesReply
-	42, // 104: hcm.service.v1.Personnel.PersonnelPayrollPreview:output_type -> hcm.service.v1.PersonnelPayrollReply
-	46, // 105: hcm.service.v1.Personnel.CreatePersonnelExport:output_type -> hcm.service.v1.PersonnelExportReply
-	46, // 106: hcm.service.v1.Personnel.PersonnelExportProgress:output_type -> hcm.service.v1.PersonnelExportReply
-	32, // 107: hcm.service.v1.Personnel.DownloadPersonnelExport:output_type -> hcm.service.v1.PersonnelImportFileReply
-	68, // [68:108] is the sub-list for method output_type
-	28, // [28:68] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	49, // 28: hcm.service.v1.MyEntriesReply.items:type_name -> hcm.service.v1.MyEntryStatus
+	14, // 29: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	34, // 30: hcm.service.v1.Personnel.PersonnelImportGroups:input_type -> hcm.service.v1.PersonnelImportBatchRequest
+	35, // 31: hcm.service.v1.Personnel.PersonnelImportSelect:input_type -> hcm.service.v1.PersonnelImportSelectRequest
+	37, // 32: hcm.service.v1.Personnel.PersonnelImportConfirm:input_type -> hcm.service.v1.PersonnelImportConfirmRequest
+	29, // 33: hcm.service.v1.Personnel.PersonnelImportTemplate:input_type -> hcm.service.v1.PersonnelImportTemplateRequest
+	30, // 34: hcm.service.v1.Personnel.UploadPersonnelImport:input_type -> hcm.service.v1.PersonnelImportPartRequest
+	31, // 35: hcm.service.v1.Personnel.PersonnelImportProgress:input_type -> hcm.service.v1.PersonnelImportQueryRequest
+	31, // 36: hcm.service.v1.Personnel.PersonnelImportReport:input_type -> hcm.service.v1.PersonnelImportQueryRequest
+	22, // 37: hcm.service.v1.Personnel.CreatePersonnelResolution:input_type -> hcm.service.v1.PersonnelTermRequest
+	14, // 38: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	26, // 39: hcm.service.v1.Personnel.CreatePersonnelExit:input_type -> hcm.service.v1.PersonnelExitRequest
+	14, // 40: hcm.service.v1.Personnel.PublishPersonnelExitRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	22, // 41: hcm.service.v1.Personnel.CreatePersonnelSecondment:input_type -> hcm.service.v1.PersonnelTermRequest
+	14, // 42: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	23, // 43: hcm.service.v1.Personnel.CreatePersonnelTransfer:input_type -> hcm.service.v1.PersonnelTransferRequest
+	14, // 44: hcm.service.v1.Personnel.PublishPersonnelTransferRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	22, // 45: hcm.service.v1.Personnel.CreatePersonnelTerm:input_type -> hcm.service.v1.PersonnelTermRequest
+	14, // 46: hcm.service.v1.Personnel.PublishPersonnelTermRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	17, // 47: hcm.service.v1.Personnel.PersonnelRoster:input_type -> hcm.service.v1.PersonnelRosterQuery
+	20, // 48: hcm.service.v1.Personnel.PersonnelDetail:input_type -> hcm.service.v1.PersonnelRosterTarget
+	21, // 49: hcm.service.v1.Personnel.SavePersonnelNote:input_type -> hcm.service.v1.PersonnelNoteRequest
+	53, // 50: hcm.service.v1.Personnel.PersonnelRules:input_type -> hcm.service.v1.Empty
+	14, // 51: hcm.service.v1.Personnel.PublishPersonnelRule:input_type -> hcm.service.v1.PersonnelRuleRequest
+	15, // 52: hcm.service.v1.Personnel.PreviewPersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
+	15, // 53: hcm.service.v1.Personnel.ChangePersonnelApproval:input_type -> hcm.service.v1.PersonnelApprovalAction
+	54, // 54: hcm.service.v1.Personnel.PersonnelApprovalDesk:input_type -> hcm.service.v1.DeskQuery
+	8,  // 55: hcm.service.v1.Personnel.CreatePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 56: hcm.service.v1.Personnel.SavePersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 57: hcm.service.v1.Personnel.ReadPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 58: hcm.service.v1.Personnel.PreviewPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	8,  // 59: hcm.service.v1.Personnel.VoidPersonnelDraft:input_type -> hcm.service.v1.PersonnelDraftRequest
+	11, // 60: hcm.service.v1.Personnel.UploadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelUploadRequest
+	12, // 61: hcm.service.v1.Personnel.DownloadPersonnelMaterial:input_type -> hcm.service.v1.PersonnelDownloadRequest
+	3,  // 62: hcm.service.v1.Personnel.MatchPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
+	3,  // 63: hcm.service.v1.Personnel.PendingPersonnel:input_type -> hcm.service.v1.PersonnelMatchRequest
+	53, // 64: hcm.service.v1.Personnel.PersonnelCapabilities:input_type -> hcm.service.v1.Empty
+	40, // 65: hcm.service.v1.Personnel.PersonnelPayrollPreview:input_type -> hcm.service.v1.PersonnelPayrollQuery
+	43, // 66: hcm.service.v1.Personnel.CreatePersonnelExport:input_type -> hcm.service.v1.PersonnelExportRequest
+	44, // 67: hcm.service.v1.Personnel.PersonnelExportProgress:input_type -> hcm.service.v1.PersonnelExportQuery
+	45, // 68: hcm.service.v1.Personnel.DownloadPersonnelExport:input_type -> hcm.service.v1.PersonnelExportDownloadRequest
+	47, // 69: hcm.service.v1.PersonnelEntry.ListMyEntries:input_type -> hcm.service.v1.MyEntriesQuery
+	48, // 70: hcm.service.v1.PersonnelEntry.ReadMyEntryStatus:input_type -> hcm.service.v1.MyEntryQuery
+	55, // 71: hcm.service.v1.Personnel.PublishPersonnelHistoryRule:output_type -> hcm.service.v1.FixedRule
+	39, // 72: hcm.service.v1.Personnel.PersonnelImportGroups:output_type -> hcm.service.v1.PersonnelImportGroupsReply
+	36, // 73: hcm.service.v1.Personnel.PersonnelImportSelect:output_type -> hcm.service.v1.PersonnelImportSelectionReply
+	39, // 74: hcm.service.v1.Personnel.PersonnelImportConfirm:output_type -> hcm.service.v1.PersonnelImportGroupsReply
+	32, // 75: hcm.service.v1.Personnel.PersonnelImportTemplate:output_type -> hcm.service.v1.PersonnelImportFileReply
+	33, // 76: hcm.service.v1.Personnel.UploadPersonnelImport:output_type -> hcm.service.v1.PersonnelImportProgressReply
+	33, // 77: hcm.service.v1.Personnel.PersonnelImportProgress:output_type -> hcm.service.v1.PersonnelImportProgressReply
+	32, // 78: hcm.service.v1.Personnel.PersonnelImportReport:output_type -> hcm.service.v1.PersonnelImportFileReply
+	16, // 79: hcm.service.v1.Personnel.CreatePersonnelResolution:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	55, // 80: hcm.service.v1.Personnel.PublishPersonnelResolutionRule:output_type -> hcm.service.v1.FixedRule
+	16, // 81: hcm.service.v1.Personnel.CreatePersonnelExit:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	55, // 82: hcm.service.v1.Personnel.PublishPersonnelExitRule:output_type -> hcm.service.v1.FixedRule
+	16, // 83: hcm.service.v1.Personnel.CreatePersonnelSecondment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	55, // 84: hcm.service.v1.Personnel.PublishPersonnelSecondmentRule:output_type -> hcm.service.v1.FixedRule
+	16, // 85: hcm.service.v1.Personnel.CreatePersonnelTransfer:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	55, // 86: hcm.service.v1.Personnel.PublishPersonnelTransferRule:output_type -> hcm.service.v1.FixedRule
+	16, // 87: hcm.service.v1.Personnel.CreatePersonnelTerm:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	55, // 88: hcm.service.v1.Personnel.PublishPersonnelTermRule:output_type -> hcm.service.v1.FixedRule
+	19, // 89: hcm.service.v1.Personnel.PersonnelRoster:output_type -> hcm.service.v1.PersonnelRosterReply
+	19, // 90: hcm.service.v1.Personnel.PersonnelDetail:output_type -> hcm.service.v1.PersonnelRosterReply
+	18, // 91: hcm.service.v1.Personnel.SavePersonnelNote:output_type -> hcm.service.v1.PersonnelRosterItem
+	56, // 92: hcm.service.v1.Personnel.PersonnelRules:output_type -> hcm.service.v1.WorkRules
+	55, // 93: hcm.service.v1.Personnel.PublishPersonnelRule:output_type -> hcm.service.v1.FixedRule
+	16, // 94: hcm.service.v1.Personnel.PreviewPersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	16, // 95: hcm.service.v1.Personnel.ChangePersonnelApproval:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	57, // 96: hcm.service.v1.Personnel.PersonnelApprovalDesk:output_type -> hcm.service.v1.WorkDesk
+	10, // 97: hcm.service.v1.Personnel.CreatePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 98: hcm.service.v1.Personnel.SavePersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 99: hcm.service.v1.Personnel.ReadPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 100: hcm.service.v1.Personnel.PreviewPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 101: hcm.service.v1.Personnel.VoidPersonnelDraft:output_type -> hcm.service.v1.PersonnelDraftReply
+	10, // 102: hcm.service.v1.Personnel.UploadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelDraftReply
+	13, // 103: hcm.service.v1.Personnel.DownloadPersonnelMaterial:output_type -> hcm.service.v1.PersonnelMaterialBody
+	4,  // 104: hcm.service.v1.Personnel.MatchPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
+	4,  // 105: hcm.service.v1.Personnel.PendingPersonnel:output_type -> hcm.service.v1.PersonnelMatchReply
+	1,  // 106: hcm.service.v1.Personnel.PersonnelCapabilities:output_type -> hcm.service.v1.PersonnelCapabilitiesReply
+	42, // 107: hcm.service.v1.Personnel.PersonnelPayrollPreview:output_type -> hcm.service.v1.PersonnelPayrollReply
+	46, // 108: hcm.service.v1.Personnel.CreatePersonnelExport:output_type -> hcm.service.v1.PersonnelExportReply
+	46, // 109: hcm.service.v1.Personnel.PersonnelExportProgress:output_type -> hcm.service.v1.PersonnelExportReply
+	32, // 110: hcm.service.v1.Personnel.DownloadPersonnelExport:output_type -> hcm.service.v1.PersonnelImportFileReply
+	50, // 111: hcm.service.v1.PersonnelEntry.ListMyEntries:output_type -> hcm.service.v1.MyEntriesReply
+	49, // 112: hcm.service.v1.PersonnelEntry.ReadMyEntryStatus:output_type -> hcm.service.v1.MyEntryStatus
+	71, // [71:113] is the sub-list for method output_type
+	29, // [29:71] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_proto_init() }
@@ -5192,9 +5419,9 @@ func file_hcm_service_v1_personnel_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_proto_rawDesc), len(file_hcm_service_v1_personnel_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   48,
+			NumMessages:   52,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_hcm_service_v1_personnel_proto_goTypes,
 		DependencyIndexes: file_hcm_service_v1_personnel_proto_depIdxs,

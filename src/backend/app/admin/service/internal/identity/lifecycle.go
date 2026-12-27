@@ -85,6 +85,10 @@ func (m *Manager) snapshot(ctx context.Context, s *session) (Actor, error) {
 	if err != nil {
 		return Actor{}, err
 	}
+	// 专号从不进入账套候选计算，连唯一账套也不得自动选中。
+	if a.entryOnly {
+		return Actor{entryOnly: true}, nil
+	}
 	return m.choose(ctx, a, s)
 }
 
@@ -106,7 +110,7 @@ func (m *Manager) verified(ctx context.Context, s *session) (Actor, error) {
 	}
 	// 固定本次请求持有的版本，禁止写事务改用新身份。
 	a.Epoch = current.epoch
-	return a, nil
+	return m.entryPurpose(ctx, a, s)
 }
 
 // Logout 当前访问令牌及配对续期凭据同步删除。
