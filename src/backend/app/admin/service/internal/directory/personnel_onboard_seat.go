@@ -46,14 +46,15 @@ func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
 	return data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}, nil
 }
 
-// hold 原件经办仍由公共审批检查，名额只走整单预留。
-func (t *approvalTicket) hold() error {
+// reserveSeats 原件经办仍由公共审批检查，名额只走整单预留。
+func (t *approvalTicket) reserveSeats(number *data.NumberRequest) error {
 	q, err := t.seatOrder()
 	if err != nil {
 		return err
 	}
+	q.Number = number
 	_, err = q.Reserve(t.ctx, t.Tx)
-	return seatError(err)
+	return numberError(err)
 }
 
 // reserveUnit 只做锁内试算，预览不写入席位。
@@ -71,7 +72,7 @@ func (x *entryChanges) occupy(segment int64) error {
 		return ErrConflict
 	}
 	if !*x.seat.Reserve {
-		if err := x.hold(); err != nil {
+		if err := x.reserveSeats(nil); err != nil {
 			return err
 		}
 	}

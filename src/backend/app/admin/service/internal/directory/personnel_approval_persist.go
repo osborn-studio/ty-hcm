@@ -41,9 +41,7 @@ func (t *approvalTicket) sourceAndSeat(move per.ApprovalMove, q *api.PersonnelAp
 		if err := t.claimEntry(); err != nil {
 			return err
 		}
-	}
-	if move.HoldSeat {
-		return t.hold()
+		return t.submitSeats(move.HoldSeat)
 	}
 	// 撤回和退回需一并归还来源，任何失败均回滚。
 	if move.ReleaseSeat {
