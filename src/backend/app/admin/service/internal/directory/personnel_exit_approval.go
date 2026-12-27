@@ -52,9 +52,9 @@ func (v *replacementCheck) checkApplication(t *approvalTicket) error {
 }
 
 // sameExit 核对不可变原件及实际登记，不仅比较请求中的原单号。
-func (v *replacementCheck) sameExit(t *approvalTicket, link *exitLink) bool {
+func (v *replacementCheck) sameExit(t *approvalTicket, link *replacementLink) bool {
 	a, b := v.registered.Docket, t.owners.docket
-	var copy exitLink
+	var copy replacementLink
 	if json.Unmarshal(b.Form, &copy) != nil || copy != *link || *t.body.Replacement != copy || b.BasisDigest != orgDigest(link) {
 		return false
 	}
@@ -137,16 +137,4 @@ func (t *approvalTicket) promoteReplacement() error {
 	}
 	row.Kind = "EXIT"
 	return perstore.ReserveDocket(t.ctx, t.Tx, row)
-}
-
-// checkExitInProgress 替代审批中原执行不能恢复或再次办理；未知结果仍允许查证。
-func (t *entryExecution) checkExitInProgress(action string) error {
-	if t.business() != "EXIT" || action == "CHECK" || t.owners == nil || t.owners.docket.EmploymentID == nil {
-		return nil
-	}
-	_, busy, err := perstore.LoadExitInterlock(t.ctx, t.Tx, t.owners.docket, 0)
-	if err == nil && busy != (per.ExitInterlock{}) {
-		return ErrConflict
-	}
-	return err
 }

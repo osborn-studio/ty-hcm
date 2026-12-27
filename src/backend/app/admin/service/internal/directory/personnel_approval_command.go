@@ -15,7 +15,7 @@ import (
 // Approval 分离只读预览和实际确认，禁止草稿或组织操作进入。
 func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	id, err := per.RecordID(q.GetCaseId())
-	if err != nil || fmt.Sprint(id) != q.CaseId {
+	if err != nil || fmt.Sprint(id) != q.CaseId || !validExitFields(q.Action, q.ExitChange) {
 		return nil, ErrInvalid
 	}
 	// 接手只变更办理记录，不执行审批的换人重开逻辑。
@@ -34,6 +34,10 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 
 // routeApproval 普通审批与执行分域校验。
 func (w Workflow) routeApproval(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	// 离职关联办理只接已登记的原单，不能经普通改稿路径覆盖旧批准。
+	if exitAction(q.Action) {
+		return w.exitAction(ctx, id, q, write)
+	}
 	if q.ExecutionVersion != "" {
 		if !executionAction(q, write) {
 			return nil, ErrInvalid
@@ -41,6 +45,19 @@ func (w Workflow) routeApproval(ctx context.Context, id int64, q *api.PersonnelA
 		return w.executionEntry(ctx, id, q, write)
 	}
 	return w.standardApproval(ctx, id, q, write)
+}
+
+// validExitFields 只接受真实的新末日或明确的更正撤销，旧动作连空对象也不能带。
+func validExitFields(action string, change *api.PersonnelExitChange) bool {
+	if action != "RESCHEDULE_EXIT" && action != "RESTORE_EXIT" {
+		return change == nil
+	}
+	// 更正撤销时不指定末日。
+	if change.GetRevoke() {
+		return action == "RESTORE_EXIT" && change.LastDay == ""
+	}
+	_, err := per.BusinessPeriod(change.GetLastDay(), change.GetLastDay())
+	return err == nil
 }
 
 // standardApproval 执行以外的动作保持原审批边界。
@@ -216,6 +233,9 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 
 // bindApprovalProof 核对本单的资料版本和接收人实际可见内容，不改变旧单原有凭据。
 func (t *approvalTicket) bindApprovalProof() {
+	if v := t.exitReview; v != nil {
+		t.proof = orgDigest(t.proof, v.cut, v.current, v.dates, v.link, v.recovery, v.cutReceipt)
+	}
 	if t.docketBasis != nil {
 		t.proof = orgDigest(t.proof, t.docketBasis)
 	}
@@ -230,6 +250,9 @@ func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.Pe
 		return nil, err
 	}
 	// 终审先由 readyEntry 建立唯一执行，再关联人事有效代。
+	if t.body.ExitLink != nil {
+		return t.receipt(), nil
+	}
 	if err := t.instructApproved(); err != nil {
 		return nil, err
 	}
@@ -263,9 +286,13 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 	if err = t.docketParticipation(c); err != nil {
 		return err
 	}
+	// 记录本次动作而非原单批准。
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
 	if err != nil {
 		return err
+	}
+	if t.body.ExitLink != nil {
+		return t.finishExitLink(c)
 	}
 	return t.finishDocket(c)
 }

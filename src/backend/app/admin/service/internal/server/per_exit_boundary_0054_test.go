@@ -75,7 +75,7 @@ func TestPER0054Rollback(t *testing.T) {
 	}
 }
 
-// TestPER0054AlreadyCut 已经实际停权也不再补发。原办理和办结审批绑定结束后仍能按新提交继续。
+// TestPER0054AlreadyCut 已经实际停权也不再补发，不能以旧派发入口替代正式确认。
 func TestPER0054AlreadyCut(t *testing.T) {
 	a := verified0054(t)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -92,6 +92,15 @@ func TestPER0054AlreadyCut(t *testing.T) {
 		db.HcmPerSeat.Query().OnlyX(ctx).State != "USED" || db.HcmPerHandoff.Query().ExistX(ctx) {
 		t.Fatal("替代重复停权、动了在用编制或交接")
 	}
+	signer := independentOfficer0054(t, a)
+	signer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+}
+
+// TestPER0054NewOwner 未停权的原指令改由新责任人承担，原审批人失权不影响新办理。
+func TestPER0054NewOwner(t *testing.T) {
+	a := verified0054(t)
+	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	requireNewOwner0054(t, a, ready)
 }
 

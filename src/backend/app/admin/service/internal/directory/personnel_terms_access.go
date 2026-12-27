@@ -36,6 +36,11 @@ func (t *approvalTicket) termFields(q *policy.Request) {
 		return
 	}
 	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
+	// 关联送审独立授权，不能将其重写为原始离职发起。
+	if q.Action == "reschedule_exit" || q.Action == "cancel_exit" {
+		q.Fields["term"], q.Flow = "write", "submit"
+		return
+	}
 	if q.Action == "entry" {
 		q.Action = termAction(t.body.Term.Axis)
 		q.Fields["term"] = "write"
@@ -97,8 +102,18 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 	if p == nil {
 		return
 	}
+	if l := t.body.ExitLink; l != nil {
+		out.TermAxis, out.EmploymentNo, out.AssignmentLast = l.Action, p.Job, l.Last
+		return
+	}
 	out.TermAxis, out.EmploymentNo, out.TermValue, out.EffectiveOn = p.Axis, p.Job, p.Value, p.Day
 	// 离职与接收回执使用各自的核准字段。
+	t.showTermResult(out)
+}
+
+// showTermResult 交接指令只投影原业务凭据。
+func (t *approvalTicket) showTermResult(out *api.PersonnelApprovalReceipt) {
+	p := t.body.Term
 	if p.Resolution != nil {
 		out.ResolutionItems = p.Resolution.Receipt()
 	}

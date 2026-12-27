@@ -13,11 +13,22 @@ import (
 // replacementCatalog0054 独立核实和申请分别授权，离职本身不能暗含这两个动作。
 func replacementCatalog0054(items []object) []object {
 	items = exitClosingItems(items)
+	return addReplacementReturn0054(items)
+}
+
+// addReplacementItems0054 为多套离职夹具提供独立核实和替代动作，不自动授权。
+func addReplacementItems0054(items []object) []object {
 	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "term": []string{"read"}}
 	for _, action := range []string{"verify_exit_replacement", "exit_replace"} {
 		profile := object{"node": "execute", "flow": "confirm", "fields": fields, "states": []string{"READY", "BLOCKED"}}
 		items = append(items, object{"id": "per." + action, "resource": "personnel", "action": action, "name": "替代" + action, "objects": items[0]["objects"], "profile": profile})
 	}
+	return items
+}
+
+// addReplacementReturn0054 退撤单独授权，不能由独立核实权限推出。
+func addReplacementReturn0054(items []object) []object {
+	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "term": []string{"read"}}
 	for _, name := range []string{"return", "withdraw"} {
 		items = append(items, object{"id": "per.exit_" + name, "resource": "personnel", "action": "exit_" + name, "name": "离职" + name, "objects": items[0]["objects"], "profile": approvalProfile(name, fields)})
 	}

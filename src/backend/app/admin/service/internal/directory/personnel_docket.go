@@ -38,7 +38,10 @@ func (t *approvalTicket) matchesDocketScope(d *ent.HcmPerDocket) bool {
 
 // docketKind 已登记的异动允许统一 MOVE 类别，仍由原修订区分异动、调动和支援步骤。
 func docketKind(form, kind string) bool {
-	return form == "exit" && kind == "EXIT_REPLACE" || kind == strings.ToUpper(form) || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
+	if form == "exit" && (exitAction(kind) || kind == "EXIT_REPLACE") {
+		return true
+	}
+	return kind == strings.ToUpper(form) || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
 }
 
 // docketSnapshot 仅冻结版本、稳定引用和授权依据摘要，不把新的明文抄入原件。
@@ -78,11 +81,15 @@ func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) e
 		return ErrConflict
 	}
 	// 退回和撤回仍需允许释放原单，只有将继续办理的请求复核冲突。
+	if t.body.ExitLink != nil {
+		return t.reviewExitLink(action)
+	}
 	if action == "SUBMIT" || action == "APPROVE" {
 		if err := perstore.CheckDocket(t.ctx, t.Tx, d, action); err != nil {
 			return err
 		}
 	}
+	// 同内容替代仍须重查核实人及原责任人。
 	if d.Kind == "EXIT_REPLACE" && action == "APPROVE" {
 		return t.recheckReplacement()
 	}

@@ -4429,6 +4429,10 @@ components:
                     type: integer
                     description: 仅接手时指定新经办成员，绑定和资格由服务器重查。
                     format: uint32
+                exitChange:
+                    allOf:
+                        - $ref: '#/components/schemas/PersonnelExitChange'
+                    description: 仅离职改期和更正使用，其他动作带值一律拒绝。
             description: 只接受已保存的当前单据，提交人与候选人由服务端确定。
         PersonnelApprovalReceipt:
             type: object
@@ -4648,6 +4652,14 @@ components:
                 clearNote:
                     type: boolean
             description: 手工来源与对象不可变。更新掩码为英文逗号分隔的 JSON 字段名。
+        PersonnelExitChange:
+            type: object
+            properties:
+                lastDay:
+                    type: string
+                revoke:
+                    type: boolean
+            description: 新末日和撤销互斥，离职变更原因单独密封。
         PersonnelExitItem:
             type: object
             properties:

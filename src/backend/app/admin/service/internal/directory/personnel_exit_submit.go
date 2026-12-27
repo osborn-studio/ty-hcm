@@ -28,7 +28,7 @@ func (t *entryExecution) requestReplacement(q *api.PersonnelApprovalAction, req 
 }
 
 // signReplacement 核实的原件、当次办理身份和规则均参与预览签名。
-func (v *replacementCheck) signReplacement(q *api.PersonnelApprovalAction, req flow.Request, link *exitLink, write bool) (*api.PersonnelApprovalReceipt, error) {
+func (v *replacementCheck) signReplacement(q *api.PersonnelApprovalAction, req flow.Request, link *replacementLink, write bool) (*api.PersonnelApprovalReceipt, error) {
 	t := v.entryExecution
 	var rules []string
 	for _, r := range t.rulesPER {
@@ -45,7 +45,7 @@ func (v *replacementCheck) signReplacement(q *api.PersonnelApprovalAction, req f
 }
 
 // submitReplacement 申请人不继承任何旧批准。当前版本重新选取规则、建立审批池并占用在办。
-func (v *replacementCheck) submitReplacement(link *exitLink, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+func (v *replacementCheck) submitReplacement(link *replacementLink, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
 	draft := &approvalTicket{ticket: &ticket{workSession: v.workSession}}
 	draft.body.entryPayload = v.body.entryPayload
 	draft.body.Owner, draft.body.Replacement = v.me.Person, link
@@ -78,7 +78,7 @@ func (t *approvalTicket) prepareReplacement(req flow.Request) (*api.PersonnelApp
 }
 
 // registerReplacement 新经办只取得另单，不覆盖原办理指针和工作。
-func (v *replacementCheck) registerReplacement(t *approvalTicket, link *exitLink) error {
+func (v *replacementCheck) registerReplacement(t *approvalTicket, link *replacementLink) error {
 	d := v.registered.Docket
 	raw, err := json.Marshal(link)
 	if err != nil {

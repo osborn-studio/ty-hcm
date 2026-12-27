@@ -61,6 +61,9 @@ func (t *entryExecution) loadRegistered(action string) error {
 	if err := t.readRegistered(); err != nil {
 		return err
 	}
+	if err := t.guardExitExecution(action); err != nil {
+		return err
+	}
 	// 先查原件和登录资格，再核实到岗确认与生效期间。
 	if err := t.inspectEntry(action); err != nil {
 		return err
@@ -102,9 +105,6 @@ func (t *entryExecution) matchInstruction() error {
 
 // changeRegistered 预览锁定实际确认、原批准和当前身份，确认时从主库重查。
 func (t *entryExecution) changeRegistered(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if err := t.checkExitInProgress(q.Action); err != nil {
-		return nil, err
-	}
 	if err := t.loadRegistered(q.Action); err != nil {
 		return nil, err
 	}

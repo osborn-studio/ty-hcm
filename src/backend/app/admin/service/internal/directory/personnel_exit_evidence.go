@@ -12,8 +12,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
-// exitLink 由服务器冻结，客户端不能另填原单、依据或核实人。
-type exitLink struct {
+// replacementLink 由服务器冻结，客户端不能另填原单、依据或核实人。
+type replacementLink struct {
 	Case     int64  // 被替代的原单。
 	Revision int64  // 被替代的修订。
 	Evidence int64  // 采用的独立核实证据。
@@ -21,7 +21,7 @@ type exitLink struct {
 }
 
 // findReview 仅接受对应执行版本、代次、截止及实际核实人的同一命令。
-func (v *replacementCheck) findReview() (*exitLink, perstore.ExitSubstitution, error) {
+func (v *replacementCheck) findReview() (*replacementLink, perstore.ExitSubstitution, error) {
 	q := perstore.ExitSubstitution{Original: v.Value.Owner, At: v.Now, Zone: v.team.Book.TimeZone, Aliases: v.aliases,
 		Proof: v.originalProof(), Loss: v.bindingEnd, Handlers: v.closing.Parties.Handlers}
 	d := v.registered.Docket
@@ -39,7 +39,7 @@ func (v *replacementCheck) findReview() (*exitLink, perstore.ExitSubstitution, e
 	if json.Unmarshal(ev.Basis, &seen) != nil || seen != v.verified || ev.PrincipalKey != nil {
 		return nil, q, ErrConflict
 	}
-	link := &exitLink{Case: d.CaseID, Revision: d.RevisionID, Evidence: ev.ID, Digest: ev.Digest}
+	link := &replacementLink{Case: d.CaseID, Revision: d.RevisionID, Evidence: ev.ID, Digest: ev.Digest}
 	err = v.reviewSigners(ev, &q)
 	return link, q, err
 }

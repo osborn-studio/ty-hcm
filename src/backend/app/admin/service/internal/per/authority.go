@@ -51,6 +51,9 @@ func personnelCatalog(action string) (personnelSpec, bool) {
 // configOrFileSpec 规则由有权准备人提交，待核版只能由另一位有确认资格的自然人核对。
 func configOrFileSpec(action string) (personnelSpec, bool) {
 	switch action {
+	case "reschedule_exit", "cancel_exit":
+		return personnelSpec{state: "DRAFT", flow: "submit", node: "submit",
+			fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "write"}}, true
 	case ConfigLoad:
 		return personnelSpec{state: "STATELESS", fields: map[string]string{"config": "write"}}, true
 	case ConfigConfirm:
