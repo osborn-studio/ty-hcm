@@ -29,7 +29,8 @@ func (g UseGuard) readable(ctx context.Context, tx *ent.Tx, links []SecretLink) 
 		return nil, errSecret
 	}
 	// 无论单件或多件，均只向期限方提交一批完整用途。
-	decisions, err := g.readDecisions(ctx, tx, rows)
+	uses, _ := purgeUses(rows)
+	decisions, err := g.Clock.Classify(ctx, tx, uses)
 	if err != nil || len(decisions) != len(rows) {
 		return nil, errSecret
 	}

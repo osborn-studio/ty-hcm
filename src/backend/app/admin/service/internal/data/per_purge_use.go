@@ -51,7 +51,7 @@ func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
 	if err != nil {
 		return purgePlan{}, errSecretFault
 	}
-	decisions, err := p.classifySource(ctx, rows, uses)
+	decisions, err := p.repo.Clock.Classify(ctx, p.Tx, uses)
 	if err != nil || len(decisions) != len(rows) {
 		return purgePlan{}, errSecret
 	}
