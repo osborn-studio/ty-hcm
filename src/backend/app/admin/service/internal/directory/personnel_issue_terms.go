@@ -21,9 +21,10 @@ import (
 
 // issuePlanTerms 保留已核安排和解析后的本人安排，密封只使用 Offer。
 type issuePlanTerms struct {
-	Entry per.EntryTerms
-	Issue per.IssueTerms
-	Offer per.EntryOffer
+	Entry   per.EntryTerms   // 已核安排
+	Issue   per.IssueTerms   // 正式规则输入
+	Offer   per.EntryOffer   // 已核报价
+	Catalog per.EntryCatalog // 报价所用可选范围
 }
 
 // issueTerms 先按原稿还原安排，再按当天岗位、工资组和唯一上级解析。
@@ -302,7 +303,7 @@ func (e *entrySession) offerIssue(r issueResolve, issue per.IssueTerms, arr per.
 	if err != nil {
 		return issuePlanTerms{}, err
 	}
-	return issuePlanTerms{Entry: entry, Issue: issue, Offer: offer}, nil
+	return issuePlanTerms{Entry: entry, Issue: issue, Offer: offer, Catalog: catalog}, nil
 }
 
 // issueDuty 工资组、币种和单位按当日有效职责取得。

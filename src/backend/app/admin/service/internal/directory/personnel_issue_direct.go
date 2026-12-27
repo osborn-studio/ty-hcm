@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -12,6 +13,7 @@ import (
 	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // validDirectInput 直接发起必须已有已核登记，页面不能自带核验引用或摘要。
@@ -30,6 +32,18 @@ func validDirectTerms(t *api.PersonnelIssueTerms) bool {
 		return false
 	}
 	return t.GetSeat() == "" || t.GetSeat() == "COUNT" || t.GetSeat() == "EXEMPT"
+}
+
+// LockDirect 在调用方事务内复用同一直接发单规划，供 IssuePort 冻结范围。
+func (s SelfAccess) LockDirect(ctx context.Context, tx *ent.Tx, in *api.PersonnelIssueRequest, now time.Time) (*EntryIssuePlan, error) {
+	if tx == nil || !validDirectInput(in) {
+		return nil, roles.ErrInvalid
+	}
+	actor := s.personnelActor()
+	w := &workSession{ctx: viewer.NewSystemViewerContext(ctx), subject: s.User,
+		Editor: roles.Editor{Tx: tx, Actor: actor, AccountSnapshot: roles.AccountSnapshot{Now: now}}}
+	e := &entrySession{workSession: w, input: &api.PersonnelDraftRequest{ObjectId: in.GetTerms().GetStore()}}
+	return e.planDirect(s, in)
 }
 
 // PlanDirect 只读复核已核登记、岗位和上级，任何缺项都退回重选。
@@ -81,8 +95,8 @@ func (e *entrySession) directPlan(in *api.PersonnelIssueRequest, b *directBuild)
 		return nil, roles.ErrInvalid
 	}
 	v := b.Issue
-	return &EntryIssuePlan{Issue: v, Offer: b.Terms.Offer, Proxy: proxy, Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login,
-		Digest: issueDigest(in)}, nil
+	return &EntryIssuePlan{Issue: v, Offer: b.Terms.Offer, Catalog: b.Terms.Catalog, Proxy: proxy, Tenant: int64(v.Registration.Tenant),
+		Login: v.Registration.Login, Digest: issueDigest(in)}, nil
 }
 
 // directBuild 直接发起复核后的同一依据。
