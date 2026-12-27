@@ -214,11 +214,59 @@ func (t *approvalTicket) checkHandlerScope(op *perstore.Takeover) error {
 		return nil
 	}
 	handler, ok := t.currentHandler()
-	if !ok {
+	if ok {
+		if _, err := t.nameScope(op, handler); err == nil {
+			return nil
+		}
+	}
+	return t.arrivalHandlerScope(op)
+}
+
+// arrivalHandlerScope 仅已批准的停用或离职接手人无须再次接手，最新候选变化仍须补核。
+func (t *approvalTicket) arrivalHandlerScope(op *perstore.Takeover) error {
+	if t.Value.State != "APPROVED" {
 		return ErrForbidden
 	}
-	_, err := t.nameScope(op, handler)
-	return err
+	b, err := t.Tx.HcmPersonBinding.Get(t.ctx, t.Value.Owner.BindingID)
+	if err != nil {
+		return err
+	}
+	cause, err := t.handlerCause(t.Value.Owner, b)
+	if err != nil {
+		return err
+	}
+	if cause != "DISABLED" && cause != "LEFT" {
+		return ErrForbidden
+	}
+	rows, err := t.latestNames(op)
+	if err != nil {
+		return err
+	}
+	if !sameNameGroup(rows, op.Names) {
+		return ErrConflict
+	}
+	return nil
+}
+
+// sameNameGroup 只接受最新直接候选与既有核对组逐项一致。
+func sameNameGroup(rows []*ent.HcmPerPerson, reviews []*ent.HcmPerReview) bool {
+	if len(rows) != len(reviews) {
+		return false
+	}
+	ids := map[int64]bool{}
+	for _, row := range rows {
+		if row == nil || row.ID <= 0 || ids[row.ID] {
+			return false
+		}
+		ids[row.ID] = true
+	}
+	for _, row := range reviews {
+		if row == nil || row.CandidateID == nil || !ids[*row.CandidateID] {
+			return false
+		}
+		delete(ids, *row.CandidateID)
+	}
+	return len(ids) == 0
 }
 
 // currentHandler 按当前办理代和历史绑定还原经办。已批准后的交接不影响 t.Value.Owner。
