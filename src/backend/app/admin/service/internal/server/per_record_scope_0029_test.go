@@ -60,7 +60,8 @@ func pairGrant29(t *testing.T, a *transferEnv, key string) {
 	t.Helper()
 	a.transferGrant(t, a.userID, "resolve", key)
 	a.transferGrant(t, a.account, "resolution_approve", key)
-	a.transferGrant(t, a.account, "resolution_execute", key)
+	// 保存最后一家公司的执行授权，供批准后撤权复验。
+	a.grant = a.transferGrant(t, a.account, "resolution_execute", key)
 }
 
 // TestPER0029FormalOverlap 同公司当前两份在职时，即使原件完整且双方均获权也要拒绝。
@@ -79,4 +80,24 @@ func TestPER0029FormalOverlap(t *testing.T) {
 	x.reader.call(t, pairPath29+"open", q, 409)
 	require.Equal(t, n, db.HcmPerDocket.Query().CountX(ctx))
 	require.Zero(t, db.HcmPerResolution.Query().CountX(ctx))
+}
+
+// TestPER0029FormalExecutionLost 批准不能替代执行资格，丢失一家公司权限后不得沿用旧预览。
+func TestPER0029FormalExecutionLost(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: pairCatalog29})
+	a, b := pairPeople29(t, x)
+	office := pairOffice29(t, x)
+	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成撤权", "requestId": rand.Text()}
+	draft := x.reader.call(t, pairPath29+"open", q, 200)
+	sent := pairReview29(t, x.reader, draft, "SUBMIT")
+	approved := pairReview29(t, x.checker, sent, "APPROVE")
+	action := entryAction(approved, "DISPATCH")
+	pv := x.checker.call(t, approvalPath+"preview", action, 200)
+	// 只撤乙公司，不影响甲公司和审批授权。
+	revokePolicy11(t, x.approvalEnv, office.grant)
+	action["requestId"], action["proof"] = rand.Text(), pv["proof"]
+	x.checker.call(t, approvalPath+"change", action, 403)
+	require.Zero(t, x.db.Client.HcmPerResolution.Query().CountX(x.ctx))
+	require.Nil(t, x.db.Client.HcmPerPerson.GetX(x.ctx, a.ID).CanonicalID)
+	pairNumbers29(t, x, a.ID, b.ID)
 }
