@@ -13,6 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -116,13 +119,15 @@ func (x *formal0037) submitProxy0036(t *testing.T, v *intake0035) {
 func TestPER0036FormalProxy(t *testing.T) {
 	x, v := formalProxy0036(t)
 	x.submitProxy0036(t, v)
+	x.editProxy0036(t, v)
 	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
 		v.verifyField0037(t, field)
 	}
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.reader.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 403)
 	v.view(t, v.checker, sent)
-	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	ap := approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	x.arrive0037(t, v, ap)
 }
 
 // mode0036 由实际发单选择确定填写方式。
@@ -131,4 +136,54 @@ func (x *formal0037) mode0036() string {
 		return "PROXY"
 	}
 	return "SELF"
+}
+
+// proxyOwner0036 取本人当次登录的受限授权，重登时不能借用经办人的账号。
+func (x *formal0037) proxyOwner0036(t *testing.T, v *intake0035) roles.Actor {
+	t.Helper()
+	return ownerActor0036(t, x.session0037(t, v), v)
+}
+
+// again0036 已启用的本人账号按当前有效入口重登，不再签发第二次启用票据。
+func (x *formal0037) again0036(t *testing.T, v *intake0035) roles.Actor {
+	t.Helper()
+	row := v.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID), hcmperentryaccess.StateNEQ("INVALID")).FirstX(v.ctx)
+	return ownerActor0036(t, v.loginKnown0037(t, uint32(row.UserID), x.logins[v.d.SubjectKey]), v)
+}
+
+// ownerActor0036 本人身份来自实际登录，且不能与当前经办人是同一成员。
+func ownerActor0036(t *testing.T, scope identity.EntryScope, v *intake0035) roles.Actor {
+	t.Helper()
+	require.NotEqual(t, scope.Member, v.store.Session.MembershipID)
+	return roles.Actor{TenantID: scope.Tenant, UserID: scope.User, MembershipID: scope.Member, BookID: scope.Book, Epoch: scope.Epoch}
+}
+
+// editProxy0036 本人实际确认后经办改正银行名称。旧确认失效，原代录人、时间和原因不可重写。
+func (x *formal0037) editProxy0036(t *testing.T, v *intake0035) {
+	t.Helper()
+	self := x.proxyOwner0036(t, v)
+	v.approvalEnv.proxy0036Case(t, self, "CONFIRM", v.d)
+	proof := &takeoverSample{approvalEnv: x.approvalEnv, docket: v.d, before: x.db.Client.HcmRevision.GetX(x.ctx, v.d.RevisionID)}
+	before := proof.status0036(t, v.store.Session)
+	require.Equal(t, "本人已确认", before.Label())
+	// 整卡按一份受控密文改写，不能只替换其中一项。
+	x.person.Bank = "示例银行新城支行"
+	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SUBMIT"), map[string]string{"bank.name": x.person.Bank, "bank.number": x.person.Card})
+	after := proof.status0036(t, v.store.Session)
+	require.Equal(t, "本人未确认", after.Label())
+	require.Equal(t, before.Edition+1, after.Edition)
+	require.Equal(t, before.Clerk, after.Clerk)
+	require.True(t, before.Recorded.Equal(after.Recorded))
+	require.Equal(t, before.ReasonRef, after.ReasonRef)
+}
+
+// confirmProxy0036 亲验完成后仍不能代替本人认可。独立登录确认后继续原批准。
+func (x *formal0037) confirmProxy0036(t *testing.T, v *intake0035, a *registeredExecution) {
+	t.Helper()
+	v.reader.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+	d := x.db.Client.HcmPerDocket.GetX(x.ctx, v.d.ID)
+	require.Equal(t, "ARRIVAL", d.Stage)
+	require.Zero(t, x.db.Client.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(d.RevisionID)).CountX(x.ctx))
+	v.approvalEnv.proxy0036Case(t, x.again0036(t, v), "CONFIRM", d)
+	require.Equal(t, "本人已确认", a.status0036(t, v.store.Session).Label())
 }

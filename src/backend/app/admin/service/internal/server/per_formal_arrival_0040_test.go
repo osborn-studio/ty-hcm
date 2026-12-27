@@ -31,7 +31,20 @@ func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) *ent.Hcm
 	}
 	sample := &takeoverSample{approvalEnv: v.approvalEnv, officer: v.reader, docket: d, before: db.HcmRevision.GetX(ctx, d.RevisionID)}
 	a := &registeredExecution{takeoverSample: sample, ready: ap}
-	// 仅有批准或报到不产生查验结论、工号和工作。
+	report, check := a.formalVisit0037(t, v)
+	// 已经亲验原件的代录稿仍需独立完成本人确认。
+	if d.FillMode == "PROXY" {
+		x.confirmProxy0036(t, v, a)
+	}
+	a.applyAdded16(t, x.added0037())
+	a.checkConfirmation42(t, report, check)
+	return x.employed0040(t, d.ID)
+}
+
+// formalVisit0037 仅有批准或报到不产生查验结论、工号和工作。
+func (a *registeredExecution) formalVisit0037(t *testing.T, v *intake0035) (*ent.HcmPerArrival, *ent.HcmPerArrival) {
+	t.Helper()
+	db, ctx, d, ap := v.db.Client, v.ctx, a.docket, a.ready
 	w := a.arrivalWrite42(t)
 	report := a.append42(t, w)
 	v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 409)
@@ -40,10 +53,7 @@ func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) *ent.Hcm
 	w.Expected++
 	w.Source++
 	w.Inspection = &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: w.At}
-	check := a.append42(t, w)
-	a.applyAdded16(t, x.added0037())
-	a.checkConfirmation42(t, report, check)
-	return x.employed0040(t, d.ID)
+	return report, a.append42(t, w)
 }
 
 // employed0040 取发单时没有人员号的当事人，核实一次性建档、生效和发号。

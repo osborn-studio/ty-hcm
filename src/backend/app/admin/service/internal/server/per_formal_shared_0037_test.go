@@ -100,7 +100,11 @@ func (v *intake0035) loginKnown0037(t *testing.T, user uint32, password string) 
 	login := db.User.GetX(ctx, user).Username
 	token, err := auth.Login(ctx, *login, password)
 	ensure(t, err)
-	session, err := auth.EntrySession(ctx, token.Access, v.d.CaseID, "SUBMIT")
+	action := "SUBMIT"
+	if v.d.FillMode == "PROXY" {
+		action = "CONFIRM"
+	}
+	session, err := auth.EntrySession(ctx, token.Access, v.d.CaseID, action)
 	ensure(t, err)
 	require.Equal(t, user, session.User)
 	return session
