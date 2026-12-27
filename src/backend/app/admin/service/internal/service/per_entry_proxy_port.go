@@ -173,11 +173,12 @@ func (p *entryVerifyPort) completeScope(in proxyFactsInput) ProxyScope {
 // reviewActor 经办、原件和整卡资格分别按同一资料矩阵复核。
 func (p *entryVerifyPort) reviewActor(authority string) ReviewActor {
 	a := p.work.Actor
-	all := per.EntryReviewItems(true, true)
+	all := per.EntryReviewFields(false, false)
 	_, original := p.work.FieldRight("proxyFill", all)
 	_, card := p.work.FieldRight("proxyFill", []string{"bank.name", "bank.number", "bank.holder", "bank.photo"})
+	_, meet := p.work.WitnessRight()
 	return ReviewActor{Member: int64(a.MemberID), Binding: a.BindingID, Epoch: p.work.Doc.OwnerEpoch, Actor: a.PersonKey,
-		Authority: authority, Handle: true, Original: original, Card: card}
+		Authority: authority, Handle: true, Original: original, Card: card, Meet: meet}
 }
 
 // permitted 可写项逐项经过字段矩阵，不能仅沿用发单时的旧掩码。
@@ -219,6 +220,8 @@ func verifyAnswer(st directory.VerifyState, owner ReviewStamp) EntryAnswer {
 		answer.State, answer.Keys = "CHECK", append([]string(nil), st.Person.Disputed...)
 	case "UPHELD", "CORRECTED":
 		answer.State = "ACCEPT"
+	case "REOPEN":
+		answer.State = "REOPEN"
 	}
 	return answer
 }
@@ -352,7 +355,13 @@ func (p *EntryPhotos) placeID(row *ent.HcmPerAsset) error {
 // RecordProxy 先登记统一命令，再密封原因、写原单和追加代录证据，任一步失败整笔回滚。
 func (p *entryVerifyPort) RecordProxy(ctx context.Context, tx *ent.Tx, scope ProxyScope, change ProxyChange) error {
 	receipt := map[string]string{"stage": change.Review.Stage, "mode": change.Review.Mode, "confirmation": change.Review.ConfirmationLabel()}
-	cmd, err := p.work.Record(p.work.Doc.Version, p.work.Doc.Version+1, receipt)
+	kind := "START"
+	if change.Action != "PROXY_SUBMIT" {
+		kind = "SAVE"
+	} else if scope.Facts.ProxyStarted {
+		kind = "EDIT"
+	}
+	cmd, err := p.work.RecordProxyAction(kind, p.work.Doc.Version, p.work.Doc.Version+1, receipt)
 	if err != nil {
 		return err
 	}
@@ -437,6 +446,7 @@ func (p *entryVerifyPort) appendProxy(ctx context.Context, tx *ent.Tx, record pr
 	action := per.ProxyAction{Kind: kind, ReasonRef: reasonRef}
 	if scope.Facts.ProxyStarted {
 		action.Kind = "EDIT"
+		action.Checked = scope.Review.Answer.Disputed
 		action.ReasonRef = 0
 		if err := p.correction(ctx, tx, record, &action); err != nil {
 			return err

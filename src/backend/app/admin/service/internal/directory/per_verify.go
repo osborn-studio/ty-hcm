@@ -29,6 +29,7 @@ type VerifyTarget struct {
 type VerifyCommand struct {
 	Target  VerifyTarget // 页面版本
 	Kind    string       // 资料目录的原子动作：proxyFill、verify 或 inPerson
+	Action  string       // 代录证据动作：SAVE、START、EDIT、UPHOLD、REOPEN 或 WITNESS
 	Request string       // 请求号
 	Summary string       // 服务端对规范化业务值算出的受控摘要
 }
@@ -130,16 +131,25 @@ func (x *workSession) verifyTicket(q VerifyCommand) (*VerifyWork, error) {
 	return rows[0].verifyWork(q)
 }
 
-// verifyRead 回读按当前阶段核同类动作权限，不再比对页面版本。
+// verifyRead 回读按当前阶段核同类动作权限，沿用实际办理动作的获权，不再比对页面版本。
 func (t *approvalTicket) verifyRead() (*VerifyWork, error) {
-	action := "proxyFill"
-	switch t.owners.docket.Stage {
-	case "VERIFY", "RETURNED":
-		action = "verify"
-	case "ARRIVAL":
-		action = "inPerson"
+	actions := map[string][]string{
+		"VERIFY": {"verify", "proxyFill"}, "RETURNED": {"verify", "proxyFill"}, "ARRIVAL": {"inPerson", "verify"},
+	}[t.owners.docket.Stage]
+	// 未列阶段只认代录回读。
+	if len(actions) == 0 {
+		actions = []string{"proxyFill"}
 	}
-	return t.verifyLoad(action)
+	// 任一份阶段内实际办理动作获权即可回读状态。
+	var last error = ErrForbidden
+	for _, action := range actions {
+		work, err := t.verifyLoad(action)
+		if err == nil {
+			return work, nil
+		}
+		last = err
+	}
+	return nil, last
 }
 
 // verifyWork 只限当前账套、本店在职单上的获权经办，页面版本必须与锁内一致。
@@ -194,17 +204,48 @@ func (t *approvalTicket) handlerPermit(m *scopeproof.Colleague, action, state st
 	return t.storePermit(m, q, t.body.Store)
 }
 
+// proxyAction 由实际请求和既有证据决定审计动作，重试不能换成另一条命令。
+func (x *VerifyWork) proxyAction(q VerifyCommand) (string, error) {
+	switch q.Action {
+	case "", "PROXY_SAVE", "TO_PROXY", "TO_SELF":
+		return "SAVE", nil
+	case "PROXY_SUBMIT":
+		started, err := x.HasProxyEvidence(x.t.ctx)
+		if err != nil {
+			return "", err
+		}
+		if started {
+			return "EDIT", nil
+		}
+		return "START", nil
+	case "UPHOLD", "REOPEN", "WITNESS":
+		return q.Action, nil
+	default:
+		return "", ErrInvalid
+	}
+}
+
 // prior 相同请求号只能重放同一内容，命中后只回读不再执行。
 func (x *VerifyWork) prior(q VerifyCommand) error {
 	t, d := x.t, x.Doc
+	action, err := x.proxyAction(q)
+	if err != nil {
+		return err
+	}
 	x.Request = flow.Request{TenantID: t.Actor.TenantID, BookID: d.BookID, ActorKey: t.personnelActor(x.Actor.BindingID),
-		ActionCode: "PER_VERIFY_" + q.Kind, ObjectKey: caseRef(d.CaseID), RequestKey: q.Request, Digest: orgDigest(q.Kind, q.Target, q.Summary, x.Actor)}
+		ActionCode: "PER_PROXY_" + action, ObjectKey: caseRef(d.CaseID), RequestKey: q.Request, Digest: orgDigest(q.Kind, q.Target, q.Summary, x.Actor)}
 	old, err := t.prior(x.Request)
 	if err != nil {
 		return err
 	}
 	x.Prior = old != nil
 	return nil
+}
+
+// RecordProxyAction 按既有代录证据要求写 PER_PROXY 动作命令，再复用统一受理与审计。
+func (x *VerifyWork) RecordProxyAction(kind string, before, after int64, receipt map[string]string) (*ent.HcmCommand, error) {
+	x.Request.ActionCode = "PER_PROXY_" + kind
+	return x.Record(before, after, receipt)
 }
 
 // Record 受理与审计事件同事务提交；回执只含步骤和确认状态，不含资料。

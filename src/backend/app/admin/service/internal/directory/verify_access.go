@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"strings"
 
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
@@ -16,11 +17,40 @@ func (x *VerifyWork) FieldRight(action string, sources []string) (per.EntryRight
 	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now,
 		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: action, State: x.Doc.Stage, Actor: m.Person, Objects: []string{t.body.Object}}
 	grants := t.storeGrants(m, q, t.body.Store)
-	values := make(map[string]any, len(sources))
-	for _, key := range sources {
-		values[key] = ""
+	access := per.FieldAccess{Subject: x.Doc.SubjectKey, Sources: sources, UpdateMask: sources, Fillable: sources, Data: fieldValues(sources)}
+	right := per.EntryRight{Request: q, Grants: grants, Access: access, Matrix: x.Fields.Matrix}
+	return right, access.AllowsVersion(q, grants, x.Fields.Matrix)
+}
+
+// fieldValues 把点分字段路径展开为与掩码逐层对应的空值对象，供写入范围核对。
+func fieldValues(keys []string) map[string]any {
+	values := map[string]any{}
+	for _, key := range keys {
+		parent, leaf, nested := strings.Cut(key, ".")
+		if !nested {
+			values[key] = ""
+			continue
+		}
+		// 已有点分层对象沿用，避免覆盖同层其他子项。
+		child, ok := values[parent].(map[string]any)
+		if !ok {
+			child = map[string]any{}
+			values[parent] = child
+		}
+		child[leaf] = ""
 	}
-	access := per.FieldAccess{Subject: x.Doc.SubjectKey, Sources: sources, UpdateMask: sources, Fillable: sources, Data: values}
+	return values
+}
+
+// WitnessRight 当面核对需要看全本人基本资料，核验动作本身只落确认结论。
+func (x *VerifyWork) WitnessRight() (per.EntryRight, bool) {
+	t, m := x.t, x.t.me
+	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now,
+		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "inPerson", State: x.Doc.Stage, Actor: m.Person, Objects: []string{t.body.Object}}
+	grants := t.storeGrants(m, q, t.body.Store)
+	// 当面核对只写确认项，授权来源覆盖本人证件、联系方式和银行卡。
+	access := per.FieldAccess{Subject: x.Doc.SubjectKey, Sources: per.EntryReviewFields(false, false),
+		UpdateMask: []string{"confirmation"}, Fillable: []string{"confirmation"}, Data: map[string]any{"confirmation": ""}}
 	right := per.EntryRight{Request: q, Grants: grants, Access: access, Matrix: x.Fields.Matrix}
 	return right, access.AllowsVersion(q, grants, x.Fields.Matrix)
 }

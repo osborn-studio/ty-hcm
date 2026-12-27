@@ -23,15 +23,21 @@ func verifyTarget0036(version, epoch, revision, caseID int64) object {
 // callVerify0036 失败时保留实际状态和响应体，便于定位正式入口错误。
 func callVerify0036(t *testing.T, x *formal0037, action string, input object, want int) object {
 	t.Helper()
+	return callVerifyFixture0036(t, x.reader, action, input, want)
+}
+
+// callVerifyFixture0036 复用不同正式夹具的当前登录人。
+func callVerifyFixture0036(t *testing.T, f *fixture, action string, input object, want int) object {
+	t.Helper()
 	raw, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/admin/v1/enterprise-personnel-verify/"+action, bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+x.reader.token)
+	req.Header.Set("Authorization", "Bearer "+f.token)
 	out := httptest.NewRecorder()
-	x.reader.http.ServeHTTP(out, req)
+	f.http.ServeHTTP(out, req)
 	if out.Code != want {
 		t.Fatalf("%s 期望 %d，实际 %d：%s", action, want, out.Code, out.Body.String())
 	}

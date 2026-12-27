@@ -51,7 +51,7 @@ func (c proxyCall) command() (directory.VerifyCommand, ProxyInput, error) {
 	in := c.input
 	in.Target = data.FormTarget{Case: parsed.Case, Revision: parsed.Revision, Version: parsed.Version, Epoch: parsed.Epoch}
 	in.Request = c.request
-	command := directory.VerifyCommand{Target: parsed, Kind: "proxyFill", Request: c.request, Summary: proxySummary(in)}
+	command := directory.VerifyCommand{Target: parsed, Kind: "proxyFill", Action: in.Action, Request: c.request, Summary: proxySummary(in)}
 	return command, in, nil
 }
 

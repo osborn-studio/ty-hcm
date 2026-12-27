@@ -19,6 +19,11 @@ func EntryReviewItems(registration, materials bool) []string {
 	return items
 }
 
+// EntryReviewFields 返回可直接核权的资料字段源；证件有效期由证件照片派生，不作为独立字段。
+func EntryReviewFields(registration, materials bool) []string {
+	return slices.DeleteFunc(EntryReviewItems(registration, materials), func(key string) bool { return key == "identity.expiry" })
+}
+
 // EntryRecheck 合并重复依赖，返回受影响核验项及是否须重新查重。
 func EntryRecheck(fields []string) ([]string, bool, error) {
 	if len(fields) == 0 {

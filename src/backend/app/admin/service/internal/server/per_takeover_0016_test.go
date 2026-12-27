@@ -24,7 +24,7 @@ func takeoverItems(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
 	items[0]["objects"].([]object)[1]["key"] = "4002"
 	items = approvalItems(items)
-	proxy := object{"fields": object{"name": []string{"write"}}, "states": []string{"VERIFY", "FILL", "SUPPLEMENT", "RETURNED"}}
+	proxy := object{"fields": entryFields0037("write"), "states": []string{"VERIFY", "FILL", "SUPPLEMENT", "RETURNED"}}
 	items = append(items, object{"id": "per.proxyFill", "resource": "personnel", "action": "proxyFill", "name": "代录", "objects": items[0]["objects"], "profile": proxy})
 	fields := object{"staffNo": []string{"read"}, "arrivalDate": []string{"read"}}
 	profile := object{"flow": "confirm", "node": "takeover", "states": []string{"DRAFT", "APPROVED", "PENDING", "RETURNED"}, "fields": fields}

@@ -128,6 +128,12 @@ func viewKey(key string) bool {
 	return len(key) >= 16 && len(key) <= 128
 }
 
+// viewReason 异议和登录说明均须为有效文本且不含控制字符。
+func viewReason(reason string) bool {
+	_, ok := per.ProfileText(reason, 500)
+	return ok
+}
+
 // VerifyEntryItem 逐项通过或退回补交。
 func (s *Platform) VerifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRequest) (*api.EntryVerifyReceipt, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
@@ -141,20 +147,20 @@ func (s *Platform) VerifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRe
 // ResolveEntryDispute 异议核实无误时写明结果。
 func (s *Platform) ResolveEntryDispute(ctx context.Context, q *api.EntryDisputeResolveRequest) (*api.EntryVerifyReceipt, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
-		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil {
+		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || !viewReason(q.GetReason()) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		return s.runEntryDispute(ctx, w, q)
 	})
 }
 
 // WitnessEntryProxy 本人登录不了时由获权 HR 逐项当面核对。
 func (s *Platform) WitnessEntryProxy(ctx context.Context, q *api.EntryWitnessRequest) (*api.EntryVerifyReceipt, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
-		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || len(q.GetItems()) == 0 {
+		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || len(q.GetItems()) == 0 || !viewReason(q.GetLoginReason()) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		return s.runEntryWitness(ctx, w, q)
 	})
 }
 

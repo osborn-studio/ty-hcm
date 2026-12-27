@@ -49,7 +49,7 @@ func (p ProxyRecord) Label() string {
 		return "本人已确认"
 	case "WITNESSED":
 		return "已当面核对"
-	case "DISPUTED", "UPHELD", "CORRECTED":
+	case "DISPUTED", "UPHELD", "CORRECTED", "REOPEN":
 		return "本人说有误"
 	case "UNCONFIRMED":
 		return "本人未确认"
@@ -78,8 +78,13 @@ func (p ProxyRecord) Decide(a ProxyAction) (ProxyRecord, error) {
 	if a.Actor == p.Subject {
 		return p.respond(a)
 	}
-	if a.Kind == "WITNESS" && a.Stage == "ARRIVAL" && p.Response == "UNCONFIRMED" && a.witness(p.Subject) {
+	if a.Kind == "WITNESS" && a.Stage == "ARRIVAL" && (p.Response == "UNCONFIRMED" || p.Response == "UPHELD" || p.Response == "CORRECTED") && a.witness(p.Subject) {
 		p.Response = "WITNESSED"
+		return p, nil
+	}
+	// 已核实有误只能终止本次并重开，不得写成核实无误。
+	if a.Kind == "REOPEN" && a.Stage == "ARRIVAL" && a.Actor == p.Clerk && p.Response == "DISPUTED" && a.ReasonRef > 0 {
+		p.Response = "REOPEN"
 		return p, nil
 	}
 	if editable && a.Actor == p.Clerk {
@@ -130,13 +135,40 @@ func (p ProxyRecord) edit(reason int64) (ProxyRecord, error) {
 	return p, nil
 }
 
-// witness 逐项核实全部证件、联系方式和银行卡，以单份获权为准。
+// witness 逐项核实全部必核项，登记表和材料按本单实际存在项一并核实。
 func (a ProxyAction) witness(subject string) bool {
-	all := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.holder", "bank.photo"}
 	r := a.Right
-	if r.Request.Actor != a.Actor || r.Request.Action != "inPerson" || r.Access.Subject != subject || !sameEntryFields(all, a.Checked) {
+	if r.Request.Actor != a.Actor || r.Request.Action != "inPerson" || r.Access.Subject != subject {
 		return false
 	}
-	r.Access.Sources = all
+	// 必核项必须齐全，登记表和材料仅在本人列出时纳入。
+	hasReg, hasMat := slices.Contains(a.Checked, "registration"), slices.Contains(a.Checked, "materials")
+	if !sameReviewItems(EntryReviewItems(hasReg, hasMat), a.Checked) {
+		return false
+	}
+	// 授权来源覆盖本人基本资料，证件有效期和混合材料不作为独立来源。
+	r.Access.Sources = EntryReviewFields(false, false)
 	return r.Access.AllowsVersion(r.Request, r.Grants, r.Matrix)
+}
+
+// sameReviewItems 逐项核对项目集合，允许派生项但不能重复或缺失。
+func sameReviewItems(want, got []string) bool {
+	if len(want) != len(got) {
+		return false
+	}
+	seen := make(map[string]bool, len(got))
+	// 重复项目视为不完整清单。
+	for _, key := range got {
+		if seen[key] {
+			return false
+		}
+		seen[key] = true
+	}
+	// 每个必核项目都必须出现。
+	for _, key := range want {
+		if !seen[key] {
+			return false
+		}
+	}
+	return true
 }

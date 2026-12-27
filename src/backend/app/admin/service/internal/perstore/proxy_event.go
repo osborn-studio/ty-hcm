@@ -70,7 +70,7 @@ func (q ProxyEvent) matches(d *ent.HcmPerDocket) bool {
 		return false
 	}
 	switch q.Action.Kind {
-	case "START", "EDIT", "UPHOLD":
+	case "START", "EDIT", "UPHOLD", "REOPEN":
 		return int64(a.MemberID) == d.OwnerMember && a.BindingID == d.OwnerBindingID
 	case "CONFIRM", "DISPUTE":
 		return a.PersonKey == d.SubjectKey
