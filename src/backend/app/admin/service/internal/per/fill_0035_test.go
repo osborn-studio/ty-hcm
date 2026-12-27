@@ -24,6 +24,7 @@ func TestPER0035Supplement(t *testing.T) {
 		if step.CanEdit(a) {
 			t.Fatal("无当前矩阵仍可填写")
 		}
+		// 取得生效矩阵后还要逐项对照本次点名补交范围。
 		a.Matrix = per.InitialFieldMatrix()
 		ok := step.CanEdit(a)
 		if ok != (key == "phone" || key == "identity.photo") {
@@ -43,6 +44,7 @@ func TestPER0035Submit(t *testing.T) {
 	if !s.Accept(q) {
 		t.Fatal("完整补交未通过")
 	}
+	// 单独改变声明、代次或确认集合，其他输入保持完整。
 	for _, change := range []func(*per.FillSubmission){
 		func(v *per.FillSubmission) { v.Truth = false }, func(v *per.FillSubmission) { v.Actor = "other" }, func(v *per.FillSubmission) { v.Version-- },
 		func(v *per.FillSubmission) { v.Epoch-- }, func(v *per.FillSubmission) { v.Revision-- }, func(v *per.FillSubmission) { v.Provided = v.Provided[:1] },
@@ -54,6 +56,7 @@ func TestPER0035Submit(t *testing.T) {
 			t.Fatal("缺项、越权或旧页仍可提交")
 		}
 	}
+	// 切到代录后，即使沿用完整填写内容也不能再按本人提交。
 	s.Mode = "PROXY"
 	if s.Accept(q) {
 		t.Fatal("代录后本人仍能填")

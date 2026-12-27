@@ -33,7 +33,11 @@ func (t *approvalTicket) staffOrder() (*data.NumberRequest, error) {
 			return nil, err
 		}
 	}
-	// 新人在本人核实后沿登记主体预留，正式人员必须另查公司主号。
+	return t.prepareStaffOrder(q)
+}
+
+// prepareStaffOrder 新人在本人核实后沿登记主体预留，正式人员必须另查公司主号。
+func (t *approvalTicket) prepareStaffOrder(q *data.NumberRequest) (*data.NumberRequest, error) {
 	d := t.owners.docket
 	q.Lookup.Root, q.Lookup.Start = d.SubjectKey, t.row.BusinessDate.Format(time.DateOnly)
 	if d.PersonID == nil {
@@ -54,6 +58,7 @@ func (t *approvalTicket) verifiedApplicant(d *ent.HcmPerDocket) error {
 	}
 	row, err := t.Tx.HcmPerRegistration.Query().Where(g.TenantID(d.TenantID), g.IssueBookID(d.BookID), g.CaseID(d.CaseID),
 		g.SubjectKey(d.SubjectKey), g.CompanyKey(d.CompanyKey), g.AliasIDIsNil(), g.VerifiedRefNotNil()).ForShare().Only(t.ctx)
+	// 缺当前登记属于办理冲突，保留数据库原始错误供上层重试。
 	if ent.IsNotFound(err) {
 		return ErrConflict
 	}

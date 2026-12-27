@@ -32,6 +32,7 @@ func (q IssueTerms) Check(action string) (EntryArrangement, error) {
 	if !q.keys() || !validPay(a.PayAmount) || !q.trial() || !q.capacity() {
 		return EntryArrangement{}, orgfacts.ErrInvalid
 	}
+	// 导入可暂存未选上级的资料，手工发单及正式送审须确定上级。
 	a.Supervisor = q.supervisor()
 	if a.Supervisor == "" && action == "IMPORT" && q.Arrangement.Supervisor == "" {
 		return a, nil
@@ -68,6 +69,7 @@ func (q IssueTerms) supervisor() string {
 	for _, k := range q.Eligible {
 		valid[k] = true
 	}
+	// 建议上级在获权范围内只有一位时才可自动带出。
 	one := ""
 	for _, k := range q.Suggested {
 		if valid[k] && k != "" {

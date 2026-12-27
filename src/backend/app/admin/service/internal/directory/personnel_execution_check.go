@@ -120,6 +120,12 @@ func (t *entryExecution) confirmEntry(action string) error {
 	if v.Docket.Kind != "ENTRY" {
 		return nil
 	}
+	return t.inspectArrival(action)
+}
+
+// inspectArrival 查回执仍须取真实查验，但不再要求当前查询人就是原查验人。
+func (t *entryExecution) inspectArrival(action string) error {
+	v := t.registered
 	if err := v.Arrival(t.ctx, t.Tx); err != nil {
 		return err
 	}

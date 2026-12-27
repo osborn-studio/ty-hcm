@@ -26,6 +26,7 @@ func (f issueInput14) personIssue0034(ctx context.Context, verified bool) error 
 			return err
 		}
 		q := f.record14(ctx, tx)
+		// 只有核实成功才留凭据，并把新版本作为发单前件。
 		if verified {
 			reg, err := tx.HcmPerRegistration.UpdateOneID(q.RegistrationID).SetVerifiedRef("confirmed-person").AddVersion(1).Save(ctx)
 			if err != nil {
@@ -66,6 +67,7 @@ func TestPER0034IssuePerson(t *testing.T) {
 	db.OrgUnit.Create().SetID(4002).SetTenantID(1).SetCode("S2").SetName("二店").SetType("DIVISION").ExecX(ctx)
 	installPool0015(t, a.fixture)
 	p := person0034(t, a, "known-person")
+	// 同一人两笔入职不得因为新建了另一份草稿而绕过限制。
 	for range 2 {
 		a.reader.call(t, draftPath+"create", draftCreate(), 200)
 	}
@@ -89,6 +91,7 @@ func otherStore0034(t *testing.T, f issueInput14, rev *ent.HcmRevision, id int64
 		SetKind("MOVE").SetSubjectKey("earlier-registration").SetPersonID(id).SetCompanyKey("co1").SetOrgID(4002).SetOwnerMember(rev.OwnerMemberID).
 		SetOwnerBindingID(rev.OwnerBindingID).SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).
 		SetBasisDigest(strings.Repeat("a", 64)).SetForm([]byte("{}")).ExecX(ctx)
+	// 按正式人员归属重建完整门店清单，与临时登记键无关。
 	scope := perstore.CandidateScope{Tenant: 1, Day: time.Now(), People: []int64{id}}
 	attempt := roles.AttemptTransaction(ctx, f.db, func(tx *ent.Tx) error {
 		if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
@@ -110,6 +113,7 @@ func TestPER0034PendingPerson(t *testing.T) {
 	a.reader.call(t, draftPath+"create", draftCreate(), 200)
 	f := issueInput(t, a, db.HcmRevision.Query().Where(r.ApprovalState("DRAFT")).OnlyX(ctx))
 	a.reader.call(t, draftPath+"create", draftCreate(), 200)
+	// 故意让登记键与正式档案相同，验证仍然需要本人核实依据。
 	f.subject = p.PersonKey
 	ensure(t, f.personIssue0034(ctx, false))
 	if db.HcmPerDocket.Query().Where(d.PersonIDNotNil()).ExistX(ctx) {

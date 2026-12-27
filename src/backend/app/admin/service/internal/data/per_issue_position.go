@@ -62,6 +62,7 @@ func (x *postSelection) position(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 岗位只提供建议上级，能否选择仍取决于有效任职和本次授权。
 	if row.ReportsTo != nil {
 		x.reportsTo = *row.ReportsTo
 	}
@@ -93,6 +94,7 @@ func (x *postSelection) supervisors(ctx context.Context, tx *ent.Tx) error {
 	if err != nil || len(rows) == 0 {
 		return err
 	}
+	// 先归并全部获权段所属工作，避免为每个候选单独查雇佣。
 	jobs := map[int64]bool{}
 	ids := make([]int64, 0, len(rows))
 	for _, r := range rows {
@@ -127,6 +129,7 @@ func (x *postSelection) eligible(ctx context.Context, tx *ent.Tx, active map[int
 	if err != nil {
 		return err
 	}
+	// 候选依据是当前有效根，合并前的名字或旧键不单独提供选择。
 	for _, r := range rows {
 		x.terms.Eligible = append(x.terms.Eligible, r.PersonKey)
 		if active[r.ID] {

@@ -39,15 +39,7 @@ func TestPER0035Applied(t *testing.T) {
 	approvalConfirm(t, a.reader, entryAction(ap, "DISPATCH"))
 	d := db.HcmPerDocket.Query().OnlyX(ctx)
 	q := self0035(t, a, d)
-	check := func(query data.EntryReader) error {
-		return roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
-			v, err := query.Read(ctx, tx, data.SelfDetails{Arrangement: per.EntryArrangement{PayAmount: "0.01"}})
-			if err == nil && (v.StaffNo != "ST99999" || len(v.Actions) > 0 || v.Arrangement.PayAmount != "0.01" || len(v.Writable) != 0) {
-				t.Fatal("已办显示草稿、内部字段或错误动作")
-			}
-			return err
-		}).Err
-	}
+	check := func(query data.EntryReader) error { return a.appliedPrompt0035(t, query) }
 	ensure(t, check(q))
 	refuseSelf0035(t, q, check)
 	q.Access = db.HcmPerEntryAccess.UpdateOne(q.Access).SetExpiresAt(time.Now().Add(-time.Hour)).AddVersion(1).SaveX(ctx)
@@ -63,6 +55,7 @@ func refuseSelf0035(t *testing.T, q data.EntryReader, check func(data.EntryReade
 		func(v *data.EntryReader) { v.Grant.Root = "other" }, func(v *data.EntryReader) { v.Grant.Current = false }, func(v *data.EntryReader) { v.Actor.Epoch++ }, func(v *data.EntryReader) { v.Actor.MembershipID++ },
 		func(v *data.EntryReader) { v.Page.Case++ }, func(v *data.EntryReader) { v.Grant.Principal = "boss" },
 	} {
+		// 每次只改变一项，越权和对象不存在应给出相同错误。
 		v := q
 		deny(&v)
 		if err := check(v); !errors.Is(err, roles.ErrNotFound) {
@@ -84,6 +77,7 @@ func TestPER0035ReadStep(t *testing.T) {
 	writer := fmt.Sprintf("registration:%d:user:%d", q.Access.RegistrationID, q.Access.UserID)
 	d = db.HcmPerDocket.UpdateOne(d).SetStage("SUPPLEMENT").SetFillMode("SELF").SetWriterRef(writer).SetAllowedFields([]byte(`["phone","identity.photo"]`)).AddFillEpoch(1).AddVersion(1).SaveX(ctx)
 	q.Page.Version, q.Page.FillEpoch = d.Version, d.FillEpoch
+	// 当前退补仅提供点名项的原因，在用卡只允许确认。
 	details := data.SelfDetails{Reasons: map[string]string{"phone": "请核对电话", "identity.photo": "请补交背面"}, ReadOnly: []string{"bank.number"}}
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		v, err := q.Read(ctx, tx, details)
@@ -92,6 +86,13 @@ func TestPER0035ReadStep(t *testing.T) {
 		}
 		return err
 	}).Err)
+	a.unbind0035(t, d, q, details)
+}
+
+// unbind0035 解绑后原入口即使持有完整的旧版本也不能读取。
+func (a *approvalEnv) unbind0035(t *testing.T, d *ent.HcmPerDocket, q data.EntryReader, details data.SelfDetails) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	db.HcmPersonBinding.UpdateOneID(*q.Access.BindingID).SetEndedAt(time.Now()).AddVersion(1).ExecX(ctx)
 	attempt := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		_, err := q.Read(ctx, tx, details)
@@ -103,4 +104,19 @@ func TestPER0035ReadStep(t *testing.T) {
 	if row := db.HcmPerDocket.GetX(ctx, d.ID); row.Version != d.Version || row.Stage != "SUPPLEMENT" {
 		t.Fatal("读取改变原办理状态")
 	}
+
+}
+
+// appliedPrompt0035 办成后仅按当前工作读取实发号和获权金额。
+func (a *approvalEnv) appliedPrompt0035(t *testing.T, query data.EntryReader) error {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	return roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+		v, err := query.Read(ctx, tx, data.SelfDetails{Arrangement: per.EntryArrangement{PayAmount: "0.01"}})
+		if err == nil && (v.StaffNo != "ST99999" || len(v.Actions) > 0 || v.Arrangement.PayAmount != "0.01" || len(v.Writable) != 0) {
+			t.Fatal("已办显示草稿、内部字段或错误动作")
+		}
+		return err
+	}).Err
+
 }

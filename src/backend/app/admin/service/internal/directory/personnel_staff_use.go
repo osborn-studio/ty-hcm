@@ -26,6 +26,7 @@ func (x *entryChanges) useNumber(emp, id int64) error {
 	main, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(r.Tenant), u.CompanyKey(r.Company), u.PersonID(r.PersonID), u.Role("COMPANY"),
 		u.ReplacedByIsNil(), u.Or(u.ValidUntilIsNil(), u.ValidUntilGT(r.Day))).ForShare().Only(x.ctx)
 	rows := []*ent.HcmPerStaffUseCreate{x.staffUse("WORK").SetIdentifierID(id).SetEmploymentID(emp).SetNillableValidUntil(r.Until)}
+	// 公司主号建立后不能因新增一份工作而改写原号主。
 	switch {
 	case ent.IsNotFound(err):
 		rows = append(rows, x.staffUse("COMPANY"))
@@ -34,6 +35,7 @@ func (x *entryChanges) useNumber(emp, id int64) error {
 	case main.OwnerID != x.staffOwner || main.ValidFrom.After(r.Day) || main.ValidUntil != nil:
 		return ErrConflict
 	}
+	// 公司主号和工作主号一并写入，审计采用实际持久化编号。
 	saved, err := x.Tx.HcmPerStaffUse.CreateBulk(rows...).Save(x.ctx)
 	if err != nil {
 		return err

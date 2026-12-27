@@ -98,6 +98,7 @@ func (q DocketIssue) create(ctx context.Context, tx *ent.Tx, reg *ent.HcmPerRegi
 	if err != nil {
 		return nil, err
 	}
+	// 经办与员工的回避须按核实后的当前根判断。
 	if subject.key == q.Owner.PersonKey {
 		return nil, flow.ErrForbidden
 	}

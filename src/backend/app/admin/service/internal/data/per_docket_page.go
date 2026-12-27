@@ -27,6 +27,7 @@ func (q DocketPage) Lock(ctx context.Context, tx *ent.Tx, a roles.Actor) (*ent.H
 	if _, err := roles.LockPersonnel(ctx, tx, a, roles.AccountOperation{Related: scope.checkedAccounts()}); err != nil {
 		return nil, err
 	}
+	// 取齐关联账号后才锁定原单和当前修订，键变化须重启整个事务。
 	ok, err := scope.Lock(ctx, tx)
 	if err != nil {
 		return nil, err

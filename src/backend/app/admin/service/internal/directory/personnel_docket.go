@@ -71,6 +71,7 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if !t.matchesDocket(d) || t.pool != nil && (t.pool.docket.ID != d.ID || t.pool.docket.Version != d.Version) {
 		return ErrConflict
 	}
+	// 退回和撤回仍需允许释放原单，只有将继续办理的请求复核冲突。
 	if action == "SUBMIT" || action == "APPROVE" {
 		if err := perstore.CheckDocket(t.ctx, t.Tx, d, action); err != nil {
 			return err
@@ -79,7 +80,11 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if action != "SUBMIT" {
 		return nil
 	}
-	// 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
+	return t.prepareDocketVersions(d)
+}
+
+// prepareDocketVersions 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
+func (t *approvalTicket) prepareDocketVersions(d *ent.HcmPerDocket) error {
 	basis, err := t.docketVersions(d)
 	if err != nil {
 		return err

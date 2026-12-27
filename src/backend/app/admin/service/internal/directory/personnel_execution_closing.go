@@ -41,6 +41,7 @@ func (t *entryExecution) entryEffects(cmd *ent.HcmCommand, next flow.Execution) 
 	if next.State != "TERMINATED" {
 		return t.adoptSource(next)
 	}
+	// 只有能指明本次封止命令和证据，才能同时退回预占和号额。
 	if next.EvidenceRef == "" || next.TerminateCommandID <= 0 {
 		return ErrConflict
 	}

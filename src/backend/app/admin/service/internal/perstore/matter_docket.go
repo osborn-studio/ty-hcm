@@ -23,6 +23,7 @@ func CheckDocket(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, action st
 	if err := checkProxy(ctx, tx, d, action); err != nil {
 		return err
 	}
+	// 从本账套原修订还原业务意图，不能依赖当前页面的显示状态。
 	rev, err := tx.HcmRevision.Query().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.ID(d.RevisionID), r.CaseID(d.CaseID)).ForShare().Only(ctx)
 	if err != nil {
 		return docketError(err)
@@ -65,6 +66,7 @@ func (s *matterScope) check(ctx context.Context, tx *ent.Tx) error {
 		}
 		return err
 	}
+	// 跨单冲突和需退组的结果都不向当前经办披露其他单据。
 	result, groups, err := RecheckMatters(ctx, tx, m, s.load)
 	if errors.Is(err, orgfacts.ErrConflict) || errors.Is(err, orgfacts.ErrInvalid) {
 		return flow.ErrConflict
@@ -91,6 +93,7 @@ func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 	if d.ParentRevisionID != nil {
 		m.Parent = d.RootCaseID
 	}
+	// 原修订提供实际改动轴与接收公司，避免只看统一的异动分类。
 	var v matterPayload
 	if json.Unmarshal(rev.Payload, &v) != nil {
 		return m, flow.ErrConflict
@@ -113,6 +116,7 @@ func matterStage(d *ent.HcmPerDocket) string {
 			return "ISSUED"
 		}
 		return "DRAFT"
+	// 待到岗已经批准，审批中和执行结果待核分别保留其办理限制。
 	case "ARRIVAL":
 		return "APPROVED"
 	case "APPROVING":
@@ -134,6 +138,7 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 	if err != nil {
 		return m, flow.ErrConflict
 	}
+	// 派出段及改写范围确定后，另按各轴核对目标公司和岗位。
 	m.Period, m.ParentSegment = period, p.ParentSegment
 	switch p.Axis {
 	case "TRANSFER":

@@ -23,12 +23,14 @@ func TestPER0035ID(t *testing.T) {
 	if err := f.Check(codes0035()); err != nil {
 		t.Fatal("合法身份证未通过", err)
 	}
+	// 按合法身份证分别破坏日期、校验位或输入格式。
 	for _, bad := range []string{"", "1234", "99000020000229001Y", "990000200002290010", "990000200102290017", "99000020000229 01X", "99000020000229001X\n"} {
 		f.Number = bad
 		if f.Check(codes0035()) == nil {
 			t.Fatal("错误身份证可提交")
 		}
 	}
+	// 证件类型变化时，旧照片不能顶替本次要求的信息页。
 	f = filled0035()
 	f.Document, f.Number = "PASSPORT", "0012"
 	if f.Check(codes0035()) == nil {
@@ -72,6 +74,12 @@ func TestPER0035Photos(t *testing.T) {
 	if f.Check(codes0035()) != nil {
 		t.Fatal("明确双面不能提交")
 	}
+	checkCardPhoto0035(t, f)
+}
+
+// checkCardPhoto0035 银行卡照须独立提供，不能用同一证件照片代替。
+func checkCardPhoto0035(t *testing.T, f EntryForm) {
+	t.Helper()
 	f.Photos = nil
 	if f.Check(codes0035()) == nil {
 		t.Fatal("缺卡照")
@@ -96,7 +104,13 @@ func TestPER0035Profile(t *testing.T) {
 			t.Fatal("卡号越界")
 		}
 	}
-	f = filled0035()
+	checkProfile0035(t)
+}
+
+// checkProfile0035 文本、持卡人和当前属地规则都要独立核实。
+func checkProfile0035(t *testing.T) {
+	t.Helper()
+	f := filled0035()
 	for field, bad := range map[*string]string{&f.Bank: strings.Repeat("银", 61), &f.Name: strings.Repeat("名", 121), &f.Phone: "+8613900000001", &f.Holder: "他人"} {
 		old := *field
 		*field = bad

@@ -23,6 +23,7 @@ func TestPER0034Amount(t *testing.T) {
 			t.Fatal("合法文本被改写或拒绝")
 		}
 	}
+	// 非法文本不交给数值转换处理，避免舍入或忽略控制符。
 	for _, raw := range []string{"0", "0.00", "1.009", "1.000", "1000000000", "-1", "+1", ".5", "1.", "1e3", "1\n", " 1", "1\u0000", "１.００", "", "9,000"} {
 		in := issue0034()
 		in.Arrangement.PayAmount = raw
@@ -39,6 +40,7 @@ func TestPER0034Supervisor(t *testing.T) {
 	if err != nil || got.Supervisor != "one" || in.Arrangement.Supervisor != "" {
 		t.Fatal("唯一上级带出错误")
 	}
+	// 暂存允许未确定，手工发单和实际送审均要明确。
 	for _, options := range [][]string{nil, {"one", "two"}, {"gone"}} {
 		in.Suggested = options
 		in.Arrangement.Supervisor = ""
@@ -51,14 +53,20 @@ func TestPER0034Supervisor(t *testing.T) {
 		if _, err = in.Check("IMPORT"); err != nil {
 			t.Fatal("无法暂存导入")
 		}
-		in.Arrangement.Supervisor = "two"
-		if _, err = in.Check("ISSUE"); err != nil {
-			t.Fatal("不能更换有效上级")
-		}
-		in.Arrangement.Supervisor = "denied"
-		if _, err = in.Check("ISSUE"); err == nil {
-			t.Fatal("越权选择上级")
-		}
+		checkChoice0034(t, &in)
+	}
+}
+
+// checkChoice0034 暂存不影响最终必须选择在授权范围内的有效上级。
+func checkChoice0034(t *testing.T, in *IssueTerms) {
+	t.Helper()
+	in.Arrangement.Supervisor = "two"
+	if _, err := in.Check("ISSUE"); err != nil {
+		t.Fatal("不能更换有效上级")
+	}
+	in.Arrangement.Supervisor = "denied"
+	if _, err := in.Check("ISSUE"); err == nil {
+		t.Fatal("越权选择上级")
 	}
 }
 
@@ -74,6 +82,13 @@ func TestPER0034Required(t *testing.T) {
 		}
 		*p = old
 	}
+	checkExempt0034(t, in)
+}
+
+// checkExempt0034 全职不能免占，劳务必须有明确的合规原因。
+func checkExempt0034(t *testing.T, in IssueTerms) {
+	t.Helper()
+	v := &in.Arrangement
 	in.Capacity = "EXEMPT"
 	if _, err := in.Check("ISSUE"); err == nil {
 		t.Fatal("全职免占")
@@ -82,6 +97,7 @@ func TestPER0034Required(t *testing.T) {
 	if _, err := in.Check("ISSUE"); err == nil {
 		t.Fatal("无由免占")
 	}
+	// 合规说明允许写满上限，但不能多一个字。
 	in.Reason = strings.Repeat("合", 500)
 	if _, err := in.Check("ISSUE"); err != nil {
 		t.Fatal("有效劳务免占")
@@ -101,6 +117,7 @@ func TestPER0034Trial(t *testing.T) {
 		{"FULL_TIME", "", false, false}, {"FULL_TIME", "", true, true}, {"FULL_TIME", "2028-02-29", true, false}, {"FULL_TIME", "2028-02-29", false, true},
 		{"PART_TIME", "", false, true}, {"LABOR", "", false, true}, {"INTERN", "2028-02-28", false, false}, {"FULL_TIME", "2028-02-30", false, false},
 	} {
+		// 同一份入职安排只换用工类型和试用条件。
 		in := issue0034()
 		in.Arrangement.TrialUntil, in.Arrangement.Relation, in.NoTrial = v.until, v.relation, v.none
 		if _, err := in.Check("ISSUE"); (err == nil) != v.want {

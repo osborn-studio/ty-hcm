@@ -27,6 +27,7 @@ func inbound0033(t *testing.T, a *approvalEnv, r *ent.HcmRevision, target string
 	db = tx.Client()
 	c := db.HcmCase.Create().SetTenantID(1).SetBookID(r.BookID).SetCompanyKey("co2").SetBusinessCode("PER").SetObjectKey("move-other").SaveX(ctx)
 	day := time.Date(2028, 2, 1, 0, 0, 0, 0, time.UTC)
+	// 调入冲突取接收侧实际公司，不以调出方的公司代替。
 	term := object{"axis": "TRANSFER", "company": "co2", "effectiveOn": day.Format(time.DateOnly), "target": object{"company": target}}
 	raw, sum := digestSpec(t, object{"Term": term})
 	v := db.HcmRevision.Create().SetTenantID(1).SetCaseID(c.ID).SetBookID(c.BookID).SetRevisionNo(c.CurrentNo).SetOwnerMemberID(r.OwnerMemberID).
@@ -79,6 +80,7 @@ func TestPER0033AtApproval(t *testing.T) {
 			sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 			completeView0015(t, a, "independent_checker")
 			ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+			// 核看完成后再加入不同调入目标，批准时须重查。
 			d := inbound0033(t, a, db.HcmRevision.Query().OnlyX(ctx), dest)
 			db.HcmPerDocket.UpdateOne(d).SetStage("BLOCKED").AddVersion(1).ExecX(ctx)
 			if dest == "co1" {
@@ -111,6 +113,7 @@ func TestPER0033TransferSlots(t *testing.T) {
 	a.allowPeriod(t, "", "")
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	draft := a.reader.call(t, transferPath+"create", a.source(t, "co2", a.day), 200)
+	// 接收侧使用独立的资料权限和号段，不能沿用转出公司设置。
 	seedMatrix12(t, a.approvalEnv, "co2")
 	p := db.HcmPerPerson.Query().OnlyX(ctx)
 	d := docket0015(t, a.approvalEnv, "transfer", p.PersonKey)
@@ -119,13 +122,7 @@ func TestPER0033TransferSlots(t *testing.T) {
 	receiving0033(t, a)
 	originalUse0033(t, a)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
-	rows := db.HcmPerExclusion.Query().Where(e.CaseID(d.CaseID), e.RevisionID(d.RevisionID), e.SubjectKey(p.PersonKey), e.ClosedAtIsNil()).Order(ent.Asc(e.FieldCompanyKey)).AllX(ctx)
-	if len(rows) != 2 || rows[0].CompanyKey == nil || rows[1].CompanyKey == nil || *rows[0].CompanyKey != "co1" || *rows[1].CompanyKey != "co2" || rows[0].SlotKey == rows[1].SlotKey {
-		t.Fatal("漏记一侧在办", len(rows))
-	}
-	if db.HcmPerNumberHold.Query().OnlyX(ctx).RevisionID != d.RevisionID {
-		t.Fatal("调入未锁定目标公司号额")
-	}
+	a.transferSlots0033(t, d, p)
 	executeMove0033(t, a, sent, operator)
 }
 
@@ -174,4 +171,18 @@ func executeMove0033(t *testing.T, a *transferEnv, sent object, operator *fixtur
 		db.HcmPerIdentifier.GetX(ctx, *next.IdentifierID).ValueKey != "ST99999" || db.HcmPerNumberHold.Query().OnlyX(ctx).State != "USED" {
 		t.Fatal("未按真实雇主同时接续主号")
 	}
+}
+
+// transferSlots0033 同一人员的双侧在办和接收公司号额均须绑定本修订。
+func (a *transferEnv) transferSlots0033(t *testing.T, d *ent.HcmPerDocket, p *ent.HcmPerPerson) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	rows := db.HcmPerExclusion.Query().Where(e.CaseID(d.CaseID), e.RevisionID(d.RevisionID), e.SubjectKey(p.PersonKey), e.ClosedAtIsNil()).Order(ent.Asc(e.FieldCompanyKey)).AllX(ctx)
+	if len(rows) != 2 || rows[0].CompanyKey == nil || rows[1].CompanyKey == nil || *rows[0].CompanyKey != "co1" || *rows[1].CompanyKey != "co2" || rows[0].SlotKey == rows[1].SlotKey {
+		t.Fatal("漏记一侧在办", len(rows))
+	}
+	if db.HcmPerNumberHold.Query().OnlyX(ctx).RevisionID != d.RevisionID {
+		t.Fatal("调入未锁定目标公司号额")
+	}
+
 }

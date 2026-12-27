@@ -34,7 +34,12 @@ func verifiedSubject(ctx context.Context, tx *ent.Tx, reg *ent.HcmPerRegistratio
 	if err != nil {
 		return s, err
 	}
-	// 合并后的在办以最新归属判重，不就地重写历史人员。
+	return s.personRoot(ctx, tx, person)
+}
+
+// personRoot 合并后的在办以最新归属判重，不就地重写历史人员。
+func (s entrySubject) personRoot(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson) (entrySubject, error) {
+	var err error
 	if person.State == "MERGED" && person.CanonicalID != nil {
 		person, err = tx.HcmPerPerson.Query().Where(p.TenantID(s.tenant), p.ID(*person.CanonicalID), p.OriginBookID(person.OriginBookID)).ForShare().Only(ctx)
 		if err != nil {
@@ -93,7 +98,11 @@ func (q DocketLink) Associate(ctx context.Context, tx *ent.Tx) error {
 	if err != nil || subject.id == nil {
 		return err
 	}
-	// 原单与登记必须互相引用，不能因为账号相同而转挂。
+	return q.linkVerified(ctx, tx, reg, subject)
+}
+
+// linkVerified 原单与登记必须互相引用，不能因为账号相同而转挂。
+func (q DocketLink) linkVerified(ctx context.Context, tx *ent.Tx, reg *ent.HcmPerRegistration, subject entrySubject) error {
 	row, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(reg.IssueBookID), d.CaseID(*reg.CaseID),
 		d.RevisionID(q.Revision), d.Kind("ENTRY"), d.CompanyKey(*reg.CompanyKey), d.StageNotIn("COMPLETED", "APPLIED", "TERMINATED", "CANCELLED")).ForUpdate().Only(ctx)
 	if err != nil {
@@ -129,6 +138,17 @@ func (s entrySubject) bind(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocke
 		}
 		match = d.PersonID(*row.PersonID)
 	}
+	if err := s.recheckLink(ctx, tx, row); err != nil {
+		return err
+	}
+	// 尚未完成的核对仍须逐项办理，不能靠提升代次移除候选。
+	err := tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), match).
+		SetSubjectKey(s.key).SetPersonID(*s.id).AddVersion(1).Exec(ctx)
+	return docketError(err)
+}
+
+// recheckLink 仅在新根没有互斥单据时切换占用，原单仍由同一事务条件更新。
+func (s entrySubject) recheckLink(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket) error {
 	if err := s.checkEntry(ctx, tx, row.CaseID); err != nil {
 		return err
 	}
@@ -137,13 +157,7 @@ func (s entrySubject) bind(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocke
 	if err := CheckDocket(ctx, tx, &next, "LINK"); err != nil {
 		return err
 	}
-	if err := s.rekey(ctx, tx, row); err != nil {
-		return err
-	}
-	// 尚未完成的核对仍须逐项办理，不能靠提升代次移除候选。
-	err := tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), match).
-		SetSubjectKey(s.key).SetPersonID(*s.id).AddVersion(1).Exec(ctx)
-	return docketError(err)
+	return s.rekey(ctx, tx, row)
 }
 
 // rekey 只转换本原单持续保有的一条在办，不解除其他单的排他。

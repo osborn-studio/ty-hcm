@@ -70,9 +70,10 @@ func (q DeskCase) verifyStep() DeskProgress {
 	// 代录有误时必须先核实，不能带着异议送审。
 	if q.ByHR {
 		p.Actions = append(p.Actions, "EDIT_PROXY")
-		if q.Response == "CORRECTED" || q.Response == "UPHELD" {
+		switch q.Response {
+		case "CORRECTED", "UPHELD":
 			p.Next, p.Actions = "等本人重新确认", []string{"EDIT_PROXY", "CANCEL"}
-		} else if q.Response == "DISPUTED" {
+		case "DISPUTED":
 			p.Next, p.Actions = "先核实代录内容", []string{"EDIT_PROXY", "CANCEL"}
 		}
 	}

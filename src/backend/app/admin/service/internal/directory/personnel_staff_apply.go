@@ -55,6 +55,7 @@ func (t *entryExecution) takeNumber(q data.NumberRequest) (data.NumberOutcome, e
 		x := data.NumberExecution{Request: q, ApprovedRoot: t.registered.Docket.SubjectKey, Proof: t.revisionRef(), Phase: "EXECUTING"}
 		return data.IssueNumber(t.ctx, t.Tx, x)
 	}
+	// 沿用旧号前确认本次没有多扣新额度。
 	live, err := t.Tx.HcmPerNumberHold.Query().Where(h.TenantID(q.Lookup.TenantID), h.CaseID(q.CaseID), h.RevisionID(q.Revision), h.EndedAtIsNil()).Exist(t.ctx)
 	if err != nil {
 		return data.NumberOutcome{}, err

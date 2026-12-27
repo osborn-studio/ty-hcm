@@ -27,6 +27,7 @@ func (f issueInput14) temporary0034(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		// 先按临时登记主体发单，后续核对本人时才转到正式根。
 		if err = tx.HcmPerRegistration.UpdateOne(reg).SetSubjectKey(reg.RegKey).AddVersion(1).Exec(ctx); err != nil {
 			return err
 		}
@@ -97,11 +98,14 @@ func TestPER0034PersonRecusal(t *testing.T) {
 	// 除了核实本人，候选资格及原件都没有变化。
 	a.reader.call(t, approvalPath+"preview", approvalAction(draft, "SUBMIT"), 200)
 	ensure(t, f.confirm0034(ctx, p.PersonKey))
-	// 同时存在另一个门店的在办事项，接手要核两店，审批本人仍须回避。
-	db.OrgUnit.Create().SetID(4002).SetTenantID(1).SetCode("S2").SetName("二店").SetType("DIVISION").ExecX(ctx)
-	a.reader.call(t, draftPath+"create", draftCreate(), 200)
-	second := db.HcmRevision.Query().Where(r.ApprovalState("DRAFT"), r.IDNEQ(f.revision.ID)).OnlyX(ctx)
-	otherStore0034(t, f, second, p.ID)
+	a.otherCase0034(t, f, p)
+	a.checkRecusal0034(t, row, draft)
+}
+
+// checkRecusal0034 只切换正式人员引用，验证回避不能仅依赖登记键。
+func (a *approvalEnv) checkRecusal0034(t *testing.T, row *ent.HcmPerDocket, draft object) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	// 保留初始登记键的历史单仍须按正式人员回避，不能只依赖主体字符串碰巧相同。
 	db.HcmPerDocket.UpdateOneID(row.ID).SetSubjectKey(row.SubjectKey).AddVersion(1).ExecX(ctx)
 	a.reader.call(t, approvalPath+"preview", approvalAction(draft, "SUBMIT"), 409)
@@ -111,4 +115,16 @@ func TestPER0034PersonRecusal(t *testing.T) {
 	if db.HcmPerSeat.Query().ExistX(ctx) || db.HcmPerTaskPool.Query().ExistX(ctx) {
 		t.Fatal("本人仍取得审批任务或预占")
 	}
+
+}
+
+// otherCase0034 增加第二家店的在办，接手要核两店，审批本人仍须回避。
+func (a *approvalEnv) otherCase0034(t *testing.T, f issueInput14, p *ent.HcmPerPerson) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	db.OrgUnit.Create().SetID(4002).SetTenantID(1).SetCode("S2").SetName("二店").SetType("DIVISION").ExecX(ctx)
+	a.reader.call(t, draftPath+"create", draftCreate(), 200)
+	second := db.HcmRevision.Query().Where(r.ApprovalState("DRAFT"), r.IDNEQ(f.revision.ID)).OnlyX(ctx)
+	otherStore0034(t, f, second, p.ID)
+
 }

@@ -30,9 +30,7 @@ func mergedLink0034(t *testing.T, when string) {
 	a.reader.call(t, draftPath+"create", draftCreate(), 200)
 	f := issueInput(t, a, db.HcmRevision.Query().Where(r.ApprovalState("DRAFT")).OnlyX(ctx))
 	f.subject = old.PersonKey
-	merge := func() {
-		db.HcmPerPerson.UpdateOne(old).SetState("MERGED").SetCanonicalID(root.ID).AddVersion(1).SetProofRef("confirmed-merge").ExecX(ctx)
-	}
+	merge := func() { mergePeople0034(t, db, old, root) }
 	if when == "before" {
 		merge()
 	}
@@ -54,14 +52,8 @@ func checkLink0034(t *testing.T, f issueInput14, root *ent.HcmPerPerson, when st
 	reg := db.HcmPerRegistration.Query().OnlyX(ctx)
 	link := perstore.DocketLink{Tenant: 1, Registration: reg.ID, Version: reg.Version, Revision: f.revision.ID}
 	before := db.HcmPerDocket.Query().OnlyX(ctx)
-	again := func() error {
-		return roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
-			if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
-				return err
-			}
-			return link.Associate(ctx, tx)
-		}).Err
-	}
+	again := func() error { return f.link0034(t, link) }
+	// 错误归属即使其他引用都一致也不能写入或提升原单版本。
 	if when == "other" {
 		if err := again(); !errors.Is(err, flow.ErrConflict) || db.HcmPerDocket.GetX(ctx, before.ID).Version != before.Version {
 			t.Fatal("错配人员未拒绝", err)
@@ -87,4 +79,25 @@ func verifyLink0034(t *testing.T, f issueInput14, first *ent.HcmPerDocket, root 
 		slot.SubjectKey != root.PersonKey || slot.Version != row.Version || db.HcmPerRegistration.Query().OnlyX(ctx).SubjectKey != f.subject {
 		t.Fatal("归根后重复关联改写历史或未保留排他")
 	}
+}
+
+// link0034 每次核实重新取账号及企业锁，不能复用前一事务。
+func (f issueInput14) link0034(t *testing.T, link perstore.DocketLink) error {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), f.db
+	return roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+		if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
+			return err
+		}
+		return link.Associate(ctx, tx)
+	}).Err
+
+}
+
+// mergePeople0034 发单前后分别更换归属，保留原档案键。
+func mergePeople0034(t *testing.T, db *ent.Client, old, root *ent.HcmPerPerson) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerPerson.UpdateOne(old).SetState("MERGED").SetCanonicalID(root.ID).AddVersion(1).SetProofRef("confirmed-merge").ExecX(ctx)
+
 }

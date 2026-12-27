@@ -15,6 +15,7 @@ import (
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
 // staffSource 只在本次受理或生效事务内使用，不能从用户指定原工号。
@@ -55,9 +56,14 @@ func (x *staffSource) identities(d *ent.HcmPerDocket) error {
 	if err != nil {
 		return err
 	}
+	return x.collectRoots(rows, *d.PersonID)
+}
+
+// collectRoots 只有当前有效根可以承接历史号，合并前各键仍参与追溯。
+func (x *staffSource) collectRoots(rows []*ent.HcmPerPerson, person int64) error {
 	found := false
 	for _, r := range rows {
-		if r.ID == *d.PersonID && r.State == "ACTIVE" && r.CanonicalID == nil {
+		if r.ID == person && r.State == "ACTIVE" && r.CanonicalID == nil {
 			x.q.Root, found = r.PersonKey, true
 		}
 		x.people = append(x.people, r.ID)
@@ -88,8 +94,13 @@ func (x *staffSource) history() error {
 	if len(x.jobs) == 0 {
 		return x.noHistory()
 	}
-	q.Rehire = true
-	if err = x.permissions(); err != nil {
+	return x.rehire()
+}
+
+// rehire 有历史工作的返聘先核覆盖范围，再核每份原号用途。
+func (x *staffSource) rehire() error {
+	x.q.Rehire = true
+	if err := x.permissions(); err != nil {
 		return err
 	}
 	return x.uses()
@@ -119,7 +130,11 @@ func (x *staffSource) permissions() error {
 	if err != nil {
 		return err
 	}
-	// 使用曾任职的实际门店和业务日，禁止借调入资格反查旧店。
+	return x.readableHistory(rows, matrix)
+}
+
+// readableHistory 必须逐份覆盖曾任职的实际门店，不能借调入资格反查旧店。
+func (x *staffSource) readableHistory(rows []*ent.HcmPerSegment, matrix perstore.FieldVersions) error {
 	seen := map[int64]bool{}
 	for _, row := range rows {
 		if !x.canRead(row, matrix) {
@@ -142,6 +157,11 @@ func (x *staffSource) canRead(row *ent.HcmPerSegment, matrix perstore.FieldVersi
 	if m == nil || !ok || row.OriginBookID != x.row.BookID {
 		return false
 	}
+	return x.rosterAccess(m, row, v)
+}
+
+// rosterAccess 以历史段当时的业务日和本次经办的单一授权限定原号范围。
+func (x *staffSource) rosterAccess(m *scopeproof.Colleague, row *ent.HcmPerSegment, v perstore.FieldVersion) bool {
 	q := policy.Request{Tenant: x.q.TenantID, Book: x.row.BookID, Member: int64(m.MembershipID), At: x.Now, Date: row.ValidFrom.Format(time.DateOnly), Actor: m.Person}
 	items := personnelItems(x.team.Catalog)
 	read := personnelRead{q: q, cat: x.team.Catalog}
@@ -171,12 +191,16 @@ func (x *staffSource) uses() error {
 		}
 		uses[*row.EmploymentID] = row
 	}
-	// 不推测缺失履历，不按编号大小选择返聘号。
+	return x.attachUses(uses)
+}
+
+// attachUses 不推测缺失履历，不按编号大小选择返聘号。
+func (x *staffSource) attachUses(uses map[int64]*ent.HcmPerStaffUse) error {
 	if len(uses) != len(x.jobs) {
 		return ErrConflict
 	}
 	for _, j := range x.jobs {
-		if err = x.addWork(j, uses[j.ID]); err != nil {
+		if err := x.addWork(j, uses[j.ID]); err != nil {
 			return err
 		}
 	}

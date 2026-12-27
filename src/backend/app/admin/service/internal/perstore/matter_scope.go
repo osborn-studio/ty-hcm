@@ -50,6 +50,7 @@ func (x *matterScope) subjects(ctx context.Context, tx *ent.Tx) error {
 	if x.owner.PersonID == nil && x.next.Other == "" && x.next.Kind == "ENTRY" {
 		return nil
 	}
+	// 按正式归属和业务引用一次找齐两侧的当前人员。
 	roots, err := tx.HcmPerPerson.Query().Where(p.TenantID(x.next.Tenant), p.Or(p.IDIn(idOf(x.owner.PersonID)...), p.PersonKeyIn(x.keys...))).ForShare().All(ctx)
 	if err != nil {
 		return err
@@ -81,6 +82,7 @@ func (x *matterScope) aliases(ctx context.Context, tx *ent.Tx, roots []*ent.HcmP
 			ids = append(ids, row.ID)
 		}
 	}
+	// 沿根批量纳入被合并的原档案，旧键上的工作也参与核对。
 	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(x.next.Tenant), p.Or(p.IDIn(ids...), p.CanonicalIDIn(ids...))).ForShare().All(ctx)
 	if err != nil {
 		return err
@@ -100,6 +102,7 @@ func (x *matterScope) dockets(ctx context.Context, tx *ent.Tx) error {
 	if err != nil || len(docs) == 0 {
 		return err
 	}
+	// 先汇总在办修订，再从同一事务读取所有相关业务内容。
 	ids := make([]int64, 0, len(docs))
 	for _, v := range docs {
 		ids = append(ids, v.RevisionID)
@@ -121,6 +124,7 @@ func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRev
 		if row.Kind != "ENTRY" && (matterStage(row) == "DRAFT" || row.Stage == "RETURNED" || row.Stage == "WITHDRAWN") {
 			continue
 		}
+		// 冻结业务与在办登记相互校验，关联不全不能当作无冲突。
 		m, err := readMatter(row, byID[row.RevisionID])
 		if err != nil {
 			return err
@@ -137,6 +141,7 @@ func (x *matterScope) jobs(ctx context.Context, tx *ent.Tx) error {
 	if err != nil || len(jobs) == 0 {
 		return err
 	}
+	// 保留工作到公司的映射，后续支援需按派出工作的实际公司核查。
 	ids := make([]int64, 0, len(jobs))
 	companies := map[int64]string{}
 	for _, v := range jobs {
@@ -161,6 +166,7 @@ func (x *matterScope) supports(companies map[int64]string, rows []*ent.HcmPerSeg
 		if v.Kind != "SECONDMENT" {
 			continue
 		}
+		// 派出主岗缺失时不能推定支援与本次改动无关。
 		if v.ParentID == nil || byID[*v.ParentID] == nil || byID[*v.ParentID].EmploymentID != v.EmploymentID {
 			return flow.ErrConflict
 		}

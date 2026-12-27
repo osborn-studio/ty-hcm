@@ -69,17 +69,7 @@ func TestPER0032ReservePublish(t *testing.T) {
 	installSeat0032(t, x.fixture)
 	w := linkSession(ctx, x.db.Client)
 	order := orgOrder0032(t, x, w, int64(id.(float64)))
-	w.first = true
-	w.observe()
-	done := make(chan error, 1)
-	go func() { done <- w.reserveBeforePublish(ctx, order) }()
-	select {
-	case <-w.start:
-	case err := <-done:
-		t.Fatal("预留失败", err)
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
+	done := w.waitReservation0032(t, ctx, order)
 	// 原预览不能跨过预留直接停用门店。
 	x.call(t, orgApply, req, 409)
 	ensure(t, <-done)
@@ -132,6 +122,7 @@ func approvalSlices0032(t *testing.T, act string) {
 	now := time.Now().UTC()
 	day, err := time.Parse(time.DateOnly, now.Format(time.DateOnly))
 	ensure(t, err)
+	// 跨越岗位版的预留必须覆盖两段，并且日期首尾相接。
 	catalog0032(t, db, 4001, day)
 	saved := a.submitApproval(t)
 	held := db.HcmPerSeat.Query().Where(u.State("HELD")).Order(ent.Asc(u.FieldValidFrom)).AllX(ctx)
@@ -139,12 +130,7 @@ func approvalSlices0032(t *testing.T, act string) {
 		t.Fatal("没有逐片送审预留", len(held))
 	}
 	if act == "RETURN" {
-		q := approvalAction(saved, act)
-		q["reason"] = "请更正到岗日"
-		approvalConfirm(t, a.checker, q)
-		if db.HcmPerSeat.Query().Where(u.State("RELEASED"), u.ReleaseRefNotNil()).CountX(ctx) != 2 {
-			t.Fatal("退回漏片")
-		}
+		a.returnSlices0032(t, saved, act)
 		return
 	}
 	arrivalSlices0032(t, a, spec, saved)
@@ -159,6 +145,7 @@ func arrivalSlices0032(t *testing.T, a *approvalEnv, spec, saved object) {
 	spec["arrivalDate"], spec["segmentNo"] = rev.BusinessDate.Format(time.DateOnly), db.HcmPerSeat.Query().FirstX(ctx).SegmentNo
 	spec["revisionId"] = fmt.Sprint(rev.ID)
 	a.policy(t, "APPROVAL", "entry-"+spec["segmentNo"].(string), spec)
+	// 到岗后两段预留都应转成当前任职实占。
 	out := approvalConfirm(t, a.reader, entryAction(approved, "DISPATCH"))
 	if out["execution"] != "APPLIED" {
 		t.Fatal("实际到岗失败", out["execution"])
@@ -167,4 +154,34 @@ func arrivalSlices0032(t *testing.T, a *approvalEnv, spec, saved object) {
 	if db.HcmPerSeat.Query().Where(u.State("USED"), u.SegmentID(id), u.Version(2)).CountX(ctx) != 2 {
 		t.Fatal("实占不完整")
 	}
+}
+
+// returnSlices0032 核退回凭据覆盖送审时的两段预留。
+func (a *approvalEnv) returnSlices0032(t *testing.T, saved object, act string) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	q := approvalAction(saved, act)
+	q["reason"] = "请更正到岗日"
+	approvalConfirm(t, a.checker, q)
+	if db.HcmPerSeat.Query().Where(u.State("RELEASED"), u.ReleaseRefNotNil()).CountX(ctx) != 2 {
+		t.Fatal("退回漏片")
+	}
+
+}
+
+// waitReservation0032 在预留取得企业锁后开始发布，明确竞争次序。
+func (w linkWorker) waitReservation0032(t *testing.T, ctx context.Context, order data.SeatOrder) <-chan error {
+	t.Helper()
+	w.first = true
+	w.observe()
+	done := make(chan error, 1)
+	go func() { done <- w.reserveBeforePublish(ctx, order) }()
+	select {
+	case <-w.start:
+	case err := <-done:
+		t.Fatal("预留失败", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	return done
 }

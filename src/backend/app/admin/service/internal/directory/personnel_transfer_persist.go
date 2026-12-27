@@ -66,6 +66,7 @@ func (x *transferChange) closeSeats(log *changeBatch, from, until int) error {
 	}
 	u := x.Tx.HcmPerSeat.Update().Where(hcmperseat.TenantID(x.q.Tenant), hcmperseat.SegmentID(x.segment.ID), hcmperseat.Or(keys...),
 		hcmperseat.State("USED"), hcmperseat.SupersededByIsNil()).SetState("RELEASED").AddVersion(1).SetUpdatedAt(x.Now).SetReleasedAt(x.Now).SetReleaseRef(x.revisionRef())
+	// 只有最后一个分段采用切断日，之前的有限段保留原有边界。
 	if until == len(x.original) {
 		u.SetValidUntil(x.q.Day)
 	}

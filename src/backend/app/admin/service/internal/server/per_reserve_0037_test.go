@@ -45,20 +45,7 @@ func entry0037(t *testing.T, seat bool) (*approvalEnv, object, object) {
 	spec := onboardFixture(t, a)
 	draft := a.completeEntry(t, seat)
 	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
-	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	r := db.HcmRevision.Query().OnlyX(ctx)
-	day, err := time.Parse(time.DateOnly, time.Now().UTC().Format(time.DateOnly))
-	ensure(t, err)
-	catalog0032(t, db, 4001, day)
-	series0037(t, a, r, "co1")
-	ensure(t, issueInput(t, a, r).personIssue0034(ctx, true))
-	// 先完成发单，后续本人资料由独立核验覆盖。
-	row := db.HcmPerDocket.Query().OnlyX(ctx)
-	row = db.HcmPerDocket.UpdateOne(row).SetStage("VERIFY").AddVersion(1).SaveX(ctx)
-	asset0015(t, a, row)
-	if db.HcmPerSeat.Query().ExistX(ctx) || db.HcmPerNumberHold.Query().ExistX(ctx) || db.HcmPerStaffOwner.Query().ExistX(ctx) {
-		t.Fatal("发单提前占额或发号")
-	}
+	a.prepare0037(t)
 	return a, draft, spec
 }
 
@@ -100,4 +87,24 @@ func checkNumber0037(t *testing.T, a *approvalEnv, seats int) {
 		db.HcmPerExclusion.Query().Where(e.ClosedAtIsNil()).CountX(ctx) != 1 {
 		t.Fatal("撤回未按修订归还全部差额")
 	}
+}
+
+// prepare0037 建立真实核准岗位和工号序列，发单不提前预留。
+func (a *approvalEnv) prepare0037(t *testing.T) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	r := db.HcmRevision.Query().OnlyX(ctx)
+	day, err := time.Parse(time.DateOnly, time.Now().UTC().Format(time.DateOnly))
+	ensure(t, err)
+	catalog0032(t, db, 4001, day)
+	series0037(t, a, r, "co1")
+	ensure(t, issueInput(t, a, r).personIssue0034(ctx, true))
+	// 先完成发单，后续本人资料由独立核验覆盖。
+	row := db.HcmPerDocket.Query().OnlyX(ctx)
+	row = db.HcmPerDocket.UpdateOne(row).SetStage("VERIFY").AddVersion(1).SaveX(ctx)
+	asset0015(t, a, row)
+	if db.HcmPerSeat.Query().ExistX(ctx) || db.HcmPerNumberHold.Query().ExistX(ctx) || db.HcmPerStaffOwner.Query().ExistX(ctx) {
+		t.Fatal("发单提前占额或发号")
+	}
+
 }

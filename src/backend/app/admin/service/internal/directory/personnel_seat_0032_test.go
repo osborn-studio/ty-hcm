@@ -21,14 +21,21 @@ func TestPER0032ParentSlices(t *testing.T) {
 	if !validParentSeat(child, p, rows) || validParentSeat(child, p, rows[:1]) {
 		t.Fatal("两片未按完整日期覆盖")
 	}
-	// 不能把不同的份额、重叠片或已替代片拼成完整占用。
+	invalidParent0032(t, child, p, rows)
+}
+
+// invalidParent0032 不能把不同的份额、重叠片或已替代片拼成完整占用。
+func invalidParent0032(t *testing.T, child, p *ent.HcmPerSegment, rows []*ent.HcmPerSeat) {
+	t.Helper()
+	left, right := rows[0], *rows[1]
+	day, end := child.ValidFrom, *child.ValidUntil
 	for _, change := range []func(*ent.HcmPerSeat){
 		func(r *ent.HcmPerSeat) { r.ShareKey = "other" }, func(r *ent.HcmPerSeat) { r.ValidFrom = end },
 		func(r *ent.HcmPerSeat) { r.ValidFrom = day }, func(r *ent.HcmPerSeat) { r.SupersededBy = &p.ID },
 	} {
 		bad := right
 		change(&bad)
-		if validParentSeat(child, p, []*ent.HcmPerSeat{&left, &bad}) {
+		if validParentSeat(child, p, []*ent.HcmPerSeat{left, &bad}) {
 			t.Fatal("无效拼接通过")
 		}
 	}

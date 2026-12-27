@@ -58,6 +58,7 @@ func TestPER0031Arrival(t *testing.T) {
 	if db.HcmPerNumberHold.Query().OnlyX(ctx).State != "USED" || db.HcmPerSeries.Query().OnlyX(ctx).State != "RECHECK" {
 		t.Fatal("未按公司核准水位取末号", db.HcmExecution.Query().OnlyX(ctx).State)
 	}
+	// 实发结果还要落到本人和实际工作，不能只产生号主。
 	owner, d := db.HcmPerStaffOwner.Query().OnlyX(ctx), db.HcmPerDocket.Query().OnlyX(ctx)
 	j := db.HcmPerEmployment.Query().OnlyX(ctx)
 	if owner.StaffNo != "ST99999" || owner.SubjectKey != d.SubjectKey || d.PersonID == nil || *d.PersonID != j.PersonID || d.Stage != "APPLIED" {
@@ -95,6 +96,7 @@ func TestPER0031ArrivalRollback(t *testing.T) {
 			return nil, errors.New("合成用途写入失败")
 		})
 	})
+	// 已登记尝试只能回查，号主、工作和实占不能部分提交。
 	out := approvalConfirm(t, a.reader, entryAction(ap, "DISPATCH"))
 	if out["execution"] != "CHECKING" || db.HcmPerStaffOwner.Query().ExistX(ctx) || db.HcmPerSeries.Query().OnlyX(ctx).VerifiedMax != 99998 ||
 		db.HcmPerNumberHold.Query().OnlyX(ctx).State != "RESERVED" || db.HcmPerDocket.Query().OnlyX(ctx).PersonID != nil {
@@ -114,6 +116,7 @@ func TestPER0034AppliedScope(t *testing.T) {
 	approvalConfirm(t, a.reader, entryAction(ap, "DISPATCH"))
 	p := db.HcmPerEmployment.Query().OnlyX(ctx).PersonID
 	w := linkWorker{&jobWait0010{db: db}, issueInput(t, a, r).actor}
+	// 对照入职前一天，排除已办原单把旧门店带入工作范围。
 	scope := perstore.CandidateScope{Tenant: 1, People: []int64{p}, Day: r.BusinessDate.AddDate(0, 0, -1)}
 	ensure(t, w.operate(ctx, func(c context.Context, tx *ent.Tx) error { return scope.Load(c, tx) }))
 	if len(scope.Stores) != 0 {

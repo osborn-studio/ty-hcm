@@ -39,11 +39,17 @@ func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
 	if end != nil {
 		need.Kind = "PART_TIME"
 	}
-	j := data.SeatJob{Need: need, Company: s.Company, OrgID: int64(id), Share: s.Share, Position: t.body.Data.GetPositionKey(), Occupancy: t.body.Data.GetOccupancyKey()}
+	return t.seatJob(need, int64(id)), nil
+}
+
+// seatJob 调入使用接收岗位和单位，其他业务沿用本人岗位依据。
+func (t *approvalTicket) seatJob(need per.SeatNeed, id int64) data.SeatOrder {
+	s := t.seat
+	j := data.SeatJob{Need: need, Company: s.Company, OrgID: id, Share: s.Share, Position: t.body.Data.GetPositionKey(), Occupancy: t.body.Data.GetOccupancyKey()}
 	if p := t.body.Term; p != nil && p.Target != nil {
 		j.Position, j.Occupancy = p.Target.Position, p.Target.Occupancy
 	}
-	return data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}, nil
+	return data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}
 }
 
 // reserveSeats 原件经办仍由公共审批检查，名额只走整单预留。
@@ -76,6 +82,11 @@ func (x *entryChanges) occupy(segment int64) error {
 			return err
 		}
 	}
+	return x.bindReserved(segment)
+}
+
+// bindReserved 绑定前取全修订的预占片，只有成功后才入审计记录。
+func (x *entryChanges) bindReserved(segment int64) error {
 	doc := x.seatDocument()
 	rows, err := doc.Reserved(x.ctx, x.Tx, x.rows.Segment)
 	if err != nil {

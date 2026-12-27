@@ -93,13 +93,18 @@ func (s sourceSnapshot) replay(h matches, rev int64) (*ent.HcmPerPerson, error) 
 	return p, nil
 }
 
-// create 在现有事务中取号、写档案及两条归属，不做外部调用。
-func (s sourceSnapshot) create(ctx context.Context, tx *ent.Tx, rev int64) (*ent.HcmPerPerson, error) {
+// takePersonNo 永久号只按当前企业有效的批准序列取用。
+func (s sourceSnapshot) takePersonNo(ctx context.Context, tx *ent.Tx) (string, error) {
 	rule, err := s.numberRule(ctx, tx.Client())
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	number, err := NextNumber(ctx, tx, rule)
+	return NextNumber(ctx, tx, rule)
+}
+
+// create 在现有事务中取号、写档案及两条归属，不做外部调用。
+func (s sourceSnapshot) create(ctx context.Context, tx *ent.Tx, rev int64) (*ent.HcmPerPerson, error) {
+	number, err := s.takePersonNo(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
