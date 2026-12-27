@@ -161,7 +161,7 @@ func (x *openingSession) openingSetup(extra []per.ActionArea) (openingSetup, err
 
 // openingGroup 先取在册现职范围，再按完整双人授权重算主岗与实际容量。
 func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
-	group := perstore.OpeningGroup{Names: perstore.OpeningNames{Epoch: 1, Set: x.frozen.Facts}, Day: x.access.q.Date}
+	group := perstore.OpeningGroup{Day: x.access.q.Date}
 	if err := x.openingLoadFacts(&group); err != nil {
 		return perstore.OpeningGroup{}, err
 	}
@@ -171,6 +171,10 @@ func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
 		return perstore.OpeningGroup{}, err
 	}
 	group.Frozen, group.Current, group.Review = setup.basis, setup.basis, setup.review
+	// 同名候选及其结论按当前代重算，未核清前不能进入采用计划。
+	if err = x.openingNames(&group); err != nil {
+		return perstore.OpeningGroup{}, err
+	}
 	jobs, err := x.openingSeats(&group, setup.maker)
 	if err != nil {
 		return perstore.OpeningGroup{}, err
@@ -273,4 +277,22 @@ func (x *openingSession) approveOpening(ev OpeningEvidence) (string, error) {
 	}
 	a.Checks = map[int64]perstore.OpeningCheckRef{x.lookup.Book: {Version: x.rev.Version, Command: c.ID}}
 	return a.Approve(x.ctx, x.Tx, x.Actor)
+}
+
+// openingNames 从 REVIEW 原单读取候选，并按逐人结论补齐回避与证明。
+func (x *openingSession) openingNames(group *perstore.OpeningGroup) error {
+	q := x.lookup
+	doc, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.RevisionID(x.rev.ID), d.Kind("REVIEW")).Only(x.ctx)
+	if err != nil {
+		return err
+	}
+	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: x.vault, Docket: doc, At: x.Now})
+	if err != nil {
+		return err
+	}
+	group.Names = state.Names
+	group.Review.Candidates = state.Candidates
+	group.Review.Handlers = state.Handlers
+	group.Review.Members = state.Members
+	return nil
 }

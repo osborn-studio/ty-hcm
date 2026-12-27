@@ -4,6 +4,7 @@ package directory
 import (
 	claim "go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	effect "go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
+	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 )
 
@@ -32,9 +33,13 @@ func (x *openingSession) activeOwnerCompanies() (map[string]bool, error) {
 	if x.frozen.Person <= 0 || len(companies) == 0 {
 		return out, nil
 	}
-	// 只取当前仍有效的在职公司，离职历史不算补缺。
-	rows, err := x.Tx.HcmPerStaffUse.Query().Where(use.TenantID(x.lookup.Tenant), use.PersonID(x.frozen.Person),
-		use.Role("WORK"), use.ReplacedByIsNil(), use.CompanyKeyIn(companies...),
+	// 根和已合并别名当前有效的在职公司都算补缺范围，未来生效不算现职。
+	ids, err := x.openingPersonAliases()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := x.Tx.HcmPerStaffUse.Query().Where(use.TenantID(x.lookup.Tenant), use.PersonIDIn(ids...),
+		use.Role("WORK"), use.ReplacedByIsNil(), use.CompanyKeyIn(companies...), use.ValidFromLTE(x.Now),
 		use.Or(use.ValidUntilIsNil(), use.ValidUntilGT(x.Now))).Select(use.FieldCompanyKey).Strings(x.ctx)
 	if err != nil {
 		return nil, err
@@ -43,6 +48,16 @@ func (x *openingSession) activeOwnerCompanies() (map[string]bool, error) {
 		out[v] = true
 	}
 	return out, nil
+}
+
+// openingPersonAliases 列出当前根及已合并别名，供在职范围一次批量查询。
+func (x *openingSession) openingPersonAliases() ([]int64, error) {
+	aliases, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.State("MERGED"),
+		person.CanonicalID(x.frozen.Person)).IDs(x.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append([]int64{x.frozen.Person}, aliases...), nil
 }
 
 // revisionClaims 只返回本修订实际登记并仍 OPEN 的启用来源。

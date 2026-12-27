@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fr "go-wind-admin/app/admin/service/internal/data/ent/hcmflowrule"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -30,6 +31,10 @@ func (x *openingSession) submitOpening() (*api.OpeningReply, error) {
 		return nil, err
 	}
 	if err = x.openingBatch(); err != nil {
+		return nil, err
+	}
+	// 同名候选在提交事务内冻结并派核对任务，未出结论前不得启用。
+	if err = x.dispatchOpeningNames(); err != nil {
 		return nil, err
 	}
 	_, err = x.log(x.command, x.command.ObjectKey, workLog{After: x.rev.Version, Receipt: x.group.ID})
@@ -258,4 +263,17 @@ func (x *openingSession) reservePart(y *openingSession, adopted, active map[stri
 		return nil
 	}
 	return y.openingClaim().reserve()
+}
+
+// dispatchOpeningNames 按 REVIEW 原单为同名候选建共用核对任务。
+func (x *openingSession) dispatchOpeningNames() error {
+	q := x.lookup
+	doc, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.RevisionID(x.rev.ID), d.Kind("REVIEW")).Only(x.ctx)
+	if err != nil {
+		return err
+	}
+	// 启用名单核对沿用共用任务表，但核对来源由启用原单的现经办范围决定。
+	repo := x.vault
+	repo.Reviewers = DispatchOpeningNameReviewers
+	return data.DispatchOpeningNames(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now}, x.command.ID)
 }

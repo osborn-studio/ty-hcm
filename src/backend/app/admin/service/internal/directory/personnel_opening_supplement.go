@@ -25,16 +25,10 @@ func (x *openingSession) assignOpeningPerson(m openingMatch) error {
 	if err != nil {
 		return err
 	}
-	// 在册人员只复用现档，其他同名仍须先核实。
+	// 在册人员只复用现档，其他同名候选转人工同名核对。
 	if id > 0 {
-		if err := x.sameNameOther(id, x.row.Values["姓名"]); err != nil {
-			return err
-		}
 		x.frozen.Person, x.frozen.Subject = id, root
 		return nil
-	}
-	if err := x.sameNameOther(0, x.row.Values["姓名"]); err != nil {
-		return err
 	}
 	// 新人主体用企业内核准的独立匹配键派生。
 	x.frozen.Subject = orgDigest([]any{"OPENING", x.lookup.Tenant, m.marker})
@@ -164,38 +158,46 @@ func keysOf(rows map[string]bool) []string {
 	return out
 }
 
-// openingActivePerson 只接受企业内有效且未合并的现档。
+// openingActivePerson 接受有效根或已合并别名，统一归到当前有效根。
 func (x *openingSession) openingActivePerson(id int64) (*ent.HcmPerPerson, error) {
-	p, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.ID(id),
-		person.State("ACTIVE"), person.CanonicalIDIsNil()).Only(x.ctx)
-	if err != nil || p.PersonKey == "" {
+	p, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.ID(id)).Only(x.ctx)
+	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	return p, nil
+	return x.openingCanonicalPerson(p)
 }
 
-// openingOwnerPerson 公司原号只归当前有效根，已合并别名不得直接承接。
+// openingOwnerPerson 公司原号归当前有效根，历史别名号主按归并链解析。
 func (x *openingSession) openingOwnerPerson(root string) (*ent.HcmPerPerson, error) {
-	p, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.PersonKey(root),
-		person.State("ACTIVE"), person.CanonicalIDIsNil()).Only(x.ctx)
-	if err != nil || p.PersonKey == "" {
+	p, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.PersonKey(root)).Only(x.ctx)
+	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	return p, nil
+	return x.openingCanonicalPerson(p)
 }
 
-// sameNameOther 存在其他同名有效档案时不能自动补缺或新建。
-func (x *openingSession) sameNameOther(id int64, name string) error {
-	q := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.DisplayName(name),
-		person.State("ACTIVE"), person.CanonicalIDIsNil())
-	if id > 0 {
-		q = q.Where(person.IDNEQ(id))
+// openingCanonicalPerson 已合并别名仅沿当前根解析，非有效根一律拒绝。
+func (x *openingSession) openingCanonicalPerson(p *ent.HcmPerPerson) (*ent.HcmPerPerson, error) {
+	if p == nil || p.PersonKey == "" {
+		return nil, roles.ErrConflict
 	}
-	exists, err := q.Exist(x.ctx)
-	if err != nil || exists {
-		return roles.ErrConflict
+	if p.CanonicalID == nil {
+		// 未合并档案必须仍是有效根。
+		if p.State != "ACTIVE" {
+			return nil, roles.ErrConflict
+		}
+		return p, nil
 	}
-	return nil
+	// 已合并档案只能指向当前有效根，不允许静默取历史别名。
+	if p.State != "MERGED" {
+		return nil, roles.ErrConflict
+	}
+	root, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.ID(*p.CanonicalID),
+		person.State("ACTIVE"), person.CanonicalIDIsNil()).Only(x.ctx)
+	if err != nil || root.PersonKey == "" {
+		return nil, roles.ErrConflict
+	}
+	return root, nil
 }
 
 // openingCaseKey 同人不同补缺内容各自成单，同内容重传仍命中同一原单。
