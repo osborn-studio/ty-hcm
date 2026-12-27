@@ -5,6 +5,7 @@ import (
 	"context"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 )
@@ -35,5 +36,13 @@ func (v checkedOriginals) CompleteOriginals(ctx context.Context, tx *ent.Tx, q d
 			return nil, err
 		}
 	}
-	return v.OriginalAccess.CompleteOriginals(ctx, tx, q)
+	rows, err := v.OriginalAccess.CompleteOriginals(ctx, tx, q)
+	if err != nil {
+		return nil, err
+	}
+	checks := data.EntryReviews{Store: v.Store, Tenant: q.Tenant, Book: q.Book, Complete: rows}
+	if err = checks.Require(ctx, tx); err != nil {
+		return nil, err
+	}
+	return rows, nil
 }

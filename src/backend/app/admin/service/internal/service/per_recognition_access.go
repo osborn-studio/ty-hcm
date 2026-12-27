@@ -14,8 +14,8 @@ func (s *Platform) PersonnelRecognitionRepo(ctx context.Context, engine string) 
 		return data.RecognitionRepo{}, errRecognition
 	}
 	a, ok := w.ApprovalViews.(directory.OriginalAccess)
-	if !ok {
-		return data.RecognitionRepo{}, errRecognition
+	if !ok || a.Store.EntryMaterials(int64(w.Editor.Actor.TenantID), "ASSET", "REASON") != nil {
+		return data.RecognitionRepo{}, personnelFailure(errRecognition)
 	}
 	return a.Recognition(engine), nil
 }

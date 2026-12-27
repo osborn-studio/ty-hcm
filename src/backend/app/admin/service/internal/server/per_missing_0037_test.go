@@ -37,6 +37,9 @@ func (o *originals21) unavailable0037(t *testing.T, draft object) {
 	if db.HcmTask.Query().ExistX(ctx) || db.HcmPerNumberHold.Query().ExistX(ctx) || db.HcmPerSeat.Query().ExistX(ctx) {
 		t.Fatal("依赖缺失仍生成审批或预留")
 	}
+	if _, err := o.platform.PersonnelRecognitionRepo(identity22(t, o.reader), "MANUAL"); kerr.Code(err) != 503 {
+		t.Fatal("缺识别资料服务未返回不可用")
+	}
 	if _, err := o.platform.PersonnelOriginals(identity22(t, o.checker)); kerr.Code(err) != 503 {
 		t.Fatal("缺核看依赖未返回服务不可用")
 	}

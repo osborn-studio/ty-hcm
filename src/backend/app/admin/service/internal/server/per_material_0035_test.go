@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -31,7 +32,7 @@ type intake0035 struct {
 // start0035 在已发单的当前原单上启用合成本人与受控材料。
 func start0035(t *testing.T) *intake0035 {
 	t.Helper()
-	a, draft, _ := entry0037(t, true)
+	a, draft := intakeEnv0037(t)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	o := &originals21{approvalEnv: a, d: db.HcmPerDocket.Query().OnlyX(ctx)}
 	self := self0035(t, a, o.d)
@@ -40,7 +41,7 @@ func start0035(t *testing.T) *intake0035 {
 	raw, err := json.Marshal(fields)
 	ensure(t, err)
 	// 重新置回本例本人填写步骤，去掉审批夹具预置的虚拟照片引用。
-	o.d = db.HcmPerDocket.UpdateOne(o.d).SetWriterRef(writer).SetFillMode("SELF").SetStage("FILL").SetAllowedFields(raw).AddVersion(1).SaveX(ctx)
+	o.d = db.HcmPerDocket.UpdateOne(o.d).SetWriterRef(writer).SetFillMode("SELF").SetStage("FILL").SetEffectiveOn(time.Now().UTC()).SetAllowedFields(raw).AddVersion(1).SaveX(ctx)
 	self.Page.Version = o.d.Version
 	o.platform.ApprovalViews = nil
 	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING")
