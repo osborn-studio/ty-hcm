@@ -36,6 +36,7 @@ func (s SelfAccess) run(ctx context.Context, fn func(context.Context, *accessChe
 			}
 			return err
 		}
+		// 锁内重新核实本人绑定及授权，不能沿用选账之前的访问范围。
 		x := accessCheck{tx: tx, actor: actor}
 		if err := x.self(ctx, now); err != nil {
 			return err
@@ -84,6 +85,7 @@ func (s SelfAccess) Use(ctx context.Context, id string) (*api.AccessResult, erro
 		if err != nil {
 			return err
 		}
+		// 允许和拒绝都要留下本次判定，审计失败时不交付内容。
 		d := x.decide(c)
 		if err = x.audit(ctx, "ACCESS_USE", c, d); err != nil {
 			return err
