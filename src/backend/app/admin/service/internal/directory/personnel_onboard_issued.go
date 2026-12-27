@@ -189,9 +189,10 @@ func (x *entryChanges) installIssued(emp int64) error {
 	x.add("PAY", out.Pay.ID, 1)
 	x.add("PAY_BASIS", out.Basis.ID, 1)
 	x.add("RELATION", out.Relation.ID, 1)
-	// 原人加工作不改写共用现值。
+	// 原人加工作只增加合法用途，不改写共用现值。
 	if x.person != nil {
-		return nil
+		w := data.FirstWork{Person: r.PersonID, Employment: emp, Command: x.cmd, At: x.Now}
+		return x.issued.profile.ShareWork(x.ctx, x.Tx, w)
 	}
 	return x.installProfile(emp)
 }

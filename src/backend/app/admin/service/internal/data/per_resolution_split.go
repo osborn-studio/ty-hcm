@@ -36,6 +36,7 @@ func (f *ResolutionFacts) Unchanged(ctx context.Context, tx *ent.Tx, q SplitChec
 	if q.Case == nil || q.Case.CorrectionOfID == nil || len(q.History) == 0 || q.PriorID <= 0 {
 		return false, roles.ErrConflict
 	}
+	f.BlockingRevision = 0
 	s := splitHistory{SplitCheck: q, ResolutionFacts: f, ctx: ctx, tx: tx}
 	if err := s.original(); err != nil {
 		return false, err
@@ -109,12 +110,12 @@ func (s *splitHistory) applied() error {
 func (s *splitHistory) workChanged() bool {
 	for _, j := range s.Jobs {
 		if j.CreatedAt.After(s.at) || j.UpdatedAt.After(s.at) {
-			return true
+			return s.blocked(j.RevisionID)
 		}
 	}
 	for _, seg := range s.Segments {
 		if seg.CreatedAt.After(s.at) || seg.UpdatedAt.After(s.at) {
-			return true
+			return s.blocked(seg.RevisionID)
 		}
 	}
 	// 原合并本身产生的更正交接不算后续新业务。
@@ -123,20 +124,29 @@ func (s *splitHistory) workChanged() bool {
 			continue
 		}
 		if x.CreatedAt.After(s.at) || x.UpdatedAt.After(s.at) {
-			return true
+			return s.blocked(x.RevisionID)
 		}
 	}
 	return false
 }
 
-// docketChanged 当前拆回及其原合并不参与比较，后办完结的其他原单仍属于新事实。
+// blocked 保留触发判断的修订号，避免事后按最新一单猜测来源。
+func (s *splitHistory) blocked(revision int64) bool {
+	s.BlockingRevision = revision
+	return true
+}
+
+// docketChanged 当前在办冲突由双方现况核实。取消或终止的稿件不以最后更新时间冒充生效。
 func (s *splitHistory) docketChanged() bool {
 	for _, d := range s.Dockets {
-		if d.CaseID == s.Case.ID || d.RevisionID == s.PriorID {
+		if d.CaseID == s.Case.ID || d.RevisionID == s.PriorID || d.Stage != "COMPLETED" {
 			continue
 		}
-		if d.CreatedAt.After(s.at) || d.UpdatedAt.After(s.at) {
-			return true
+		switch d.Kind {
+		case "ENTRY", "MOVE", "TRANSFER", "SECONDMENT", "TERM", "EXIT":
+			if d.CreatedAt.After(s.at) || d.UpdatedAt.After(s.at) {
+				return s.blocked(d.RevisionID)
+			}
 		}
 	}
 	return false
@@ -148,8 +158,15 @@ func (s *splitHistory) exitChanged() (bool, error) {
 	for _, j := range s.Jobs {
 		ids = append(ids, j.ID)
 	}
-	return s.tx.HcmPerExitCurrent.Query().Where(exitrow.TenantID(s.Case.TenantID), exitrow.EmploymentIDIn(ids...),
-		exitrow.Or(exitrow.CreatedAtGT(s.at), exitrow.UpdatedAtGT(s.at))).Exist(s.ctx)
+	row, err := s.tx.HcmPerExitCurrent.Query().Where(exitrow.TenantID(s.Case.TenantID), exitrow.EmploymentIDIn(ids...),
+		exitrow.Or(exitrow.CreatedAtGT(s.at), exitrow.UpdatedAtGT(s.at))).Order(exitrow.ByID()).First(s.ctx)
+	if ent.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return s.blocked(row.RevisionID), nil
 }
 
 // relatedRevisions 兼顾按人和按工作办理的各账套修订，避免漏掉旧单后执行。
@@ -179,10 +196,25 @@ func (s *splitHistory) executionChanged() (bool, error) {
 		return false, err
 	}
 	tenant := s.Case.TenantID
-	changed, err := s.tx.HcmExecution.Query().Where(e.TenantID(tenant), e.RevisionIDIn(ids...),
-		e.Or(e.StateIn("READY", "CHECKING", "BLOCKED"), e.And(e.State("APPLIED"), e.FinishedAtGT(s.at)))).Exist(s.ctx)
-	if err != nil || changed {
-		return changed, err
+	row, err := s.tx.HcmExecution.Query().Where(e.TenantID(tenant), e.RevisionIDIn(ids...),
+		e.Or(e.StateIn("READY", "CHECKING", "BLOCKED"), e.And(e.State("APPLIED"), e.FinishedAtGT(s.at)))).Order(e.ByID()).First(s.ctx)
+	if err == nil {
+		return s.blocked(row.RevisionID), nil
 	}
-	return s.tx.HcmPerEffect.Query().Where(effect.TenantID(tenant), effect.RevisionIDIn(ids...), effect.AppliedAtGT(s.at)).Exist(s.ctx)
+	if !ent.IsNotFound(err) {
+		return false, err
+	}
+	return s.effectChanged(tenant, ids)
+}
+
+// effectChanged 采用记录独立于原单终态，回查已生效事实不能只看原单更新时间。
+func (s *splitHistory) effectChanged(tenant int64, ids []int64) (bool, error) {
+	applied, err := s.tx.HcmPerEffect.Query().Where(effect.TenantID(tenant), effect.RevisionIDIn(ids...), effect.AppliedAtGT(s.at)).Order(effect.ByID()).First(s.ctx)
+	if ent.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return s.blocked(applied.RevisionID), nil
 }

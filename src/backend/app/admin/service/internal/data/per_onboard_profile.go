@@ -56,7 +56,7 @@ func (a *IssuedProfile) Install(ctx context.Context, tx *ent.Tx, w FirstWork) ([
 	if len(uses) != 1 || uses[0].Work != w.Employment || uses[0].Company != d.CompanyKey || uses[0].Book != d.BookID {
 		return nil, roles.ErrConflict
 	}
-	plan := ProfileAdoption{Tenant: d.TenantID, Person: w.Person, Revision: &d.RevisionID, Command: w.Command, At: w.At, Uses: uses}
+	plan := ProfileAdoption{Keys: a.reader.store.Keys, Tenant: d.TenantID, Person: w.Person, Revision: &d.RevisionID, Command: w.Command, At: w.At, Uses: uses}
 	var out []*ent.HcmPerProfile
 	// 个人现值与入职单用途分开留存，原单清除不提前收回工作用途。
 	for _, key := range []string{"name", "phone", "identity.number", "bank.name"} {

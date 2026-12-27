@@ -8,6 +8,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -70,7 +71,7 @@ func (a ProfileAdoption) available(ctx context.Context, tx *ent.Tx, subject stri
 	}
 	// 任一已核别名的在审入职都不能绕过共用资料限制。
 	sent, err := tx.HcmPerDocket.Query().Where(d.TenantID(a.Tenant), d.Kind("ENTRY"), d.SubjectKeyIn(keys...),
-		d.StageIn("APPROVING", "APPROVED", "PENDING_ARRIVAL", "BLOCKED")).Exist(ctx)
+		d.StageIn(perstore.FrozenEntryStages()...)).Exist(ctx)
 	if err == nil && sent {
 		return roles.ErrConflict
 	}

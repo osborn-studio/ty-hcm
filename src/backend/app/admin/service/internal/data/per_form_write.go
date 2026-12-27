@@ -126,6 +126,9 @@ func (w SelfWrite) persist(ctx context.Context, tx *ent.Tx, raw []byte) error {
 		SetForm(raw).SetBasisDigest(w.Digest).AddVersion(1).SetUpdatedAt(w.At)
 	// 旧候选集不得覆盖新的身份信息。
 	if entryMatchChanged(w.Values) {
+		if err := w.expireNames(ctx, tx); err != nil {
+			return err
+		}
 		update.AddMatchEpoch(1)
 	}
 	if w.Submit {

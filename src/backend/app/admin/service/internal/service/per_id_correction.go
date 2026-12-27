@@ -47,7 +47,7 @@ func (s ProfileService) correctDocument(w ProfileWrite) (ProfileWrite, error) {
 	if err != nil || w.Field != "ID" || !checks.Verified || !checks.inDate() || !s.validDocument(w.Kind, number) {
 		return ProfileWrite{}, roles.ErrInvalid
 	}
-	w.Value = number
+	w.Value = per.DocumentNumber(w.Kind, number)
 	return w, nil
 }
 

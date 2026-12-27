@@ -21,7 +21,7 @@ func (x *openingSession) openingProfile(r perstore.OnboardRows, emp int64) error
 		return err
 	}
 	u := data.ProfileUse{Book: r.Book, Company: r.Company, Work: emp}
-	a := data.ProfileAdoption{Tenant: r.Tenant, Person: r.PersonID, Revision: &r.Revision, Command: x.command.ID, At: x.Now, Uses: []data.ProfileUse{u}}
+	a := data.ProfileAdoption{Keys: x.vault.Keys, Tenant: r.Tenant, Person: r.PersonID, Revision: &r.Revision, Command: x.command.ID, At: x.Now, Uses: []data.ProfileUse{u}}
 	// 现值四类分别建立，不将原件下载权限传播到单项。
 	if err = x.openingField(a, "NAME", []byte(v["姓名"])); err != nil {
 		return err

@@ -24,6 +24,7 @@ type ProfileUse struct {
 
 // ProfileAdoption 不含原文，调用方须先核定权限、审批或核对结果、密文及全部用途。
 type ProfileAdoption struct {
+	Keys     *SecretKeys  `json:"-"` // 受控资料库，仅在本事务核实采用的密文。
 	Tenant   int64        // 企业
 	Person   int64        // 已核根档案
 	Field    string       // 整项类别
@@ -50,10 +51,16 @@ func AdoptProfile(ctx context.Context, tx *ent.Tx, a ProfileAdoption) (*ent.HcmP
 
 // install 新值必须是同一企业、人员和资料项的未清除密文。
 func (a ProfileAdoption) install(ctx context.Context, tx *ent.Tx, edition int64) (*ent.HcmPerProfile, error) {
-	_, err := tx.HcmPerSecret.Query().Where(s.ID(a.Secret), s.TenantID(a.Tenant), s.PersonID(a.Person), s.Item(a.Field),
+	value, err := tx.HcmPerSecret.Query().Where(s.ID(a.Secret), s.TenantID(a.Tenant), s.PersonID(a.Person), s.Item(a.Field),
 		s.CipherNotNil(), s.PurgedAtIsNil(), s.EraseState("OPEN")).ForUpdate().Only(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// 姓名查重与资料现值必须同时可见，写用途失败也一并回滚。
+	if a.Field == "NAME" {
+		if err = a.applyName(ctx, tx, value); err != nil {
+			return nil, err
+		}
 	}
 	row, err := tx.HcmPerProfile.Create().SetTenantID(a.Tenant).SetPersonID(a.Person).SetFieldCode(a.Field).
 		SetActiveFrom(a.At).SetEdition(edition).SetSecretID(a.Secret).SetCommandID(a.Command).SetNillableRevisionID(a.Revision).Save(ctx)
@@ -133,10 +140,15 @@ func (a ProfileAdoption) closeUses(ctx context.Context, tx *ent.Tx, id int64) er
 func (a ProfileAdoption) addUses(ctx context.Context, tx *ent.Tx, id int64) error {
 	bulk := make([]*ent.HcmPerRetentionCreate, 0, len(a.Uses))
 	for _, u := range a.Uses {
-		key := fmt.Sprintf("profile:%d:%s", u.Work, a.Field)
-		bulk = append(bulk, tx.HcmPerRetention.Create().SetTenantID(a.Tenant).SetBookID(u.Book).SetCompanyKey(u.Company).
-			SetSecretID(a.Secret).SetProfileID(id).SetEmploymentID(u.Work).SetScopeKey(key).SetState("OPEN").
-			SetFromAt(a.At).SetNillableUseUntil(u.Until).SetNillableDueAt(u.Due))
+		bulk = append(bulk, a.profileUse(tx, id, u))
 	}
 	return tx.HcmPerRetention.CreateBulk(bulk...).Exec(ctx)
+}
+
+// profileUse 资料换版与新工作开始共用工作用途键，截止与清除日均由对应的工作决定。
+func (a ProfileAdoption) profileUse(tx *ent.Tx, id int64, u ProfileUse) *ent.HcmPerRetentionCreate {
+	key := fmt.Sprintf("profile:%d:%s", u.Work, a.Field)
+	return tx.HcmPerRetention.Create().SetTenantID(a.Tenant).SetBookID(u.Book).SetCompanyKey(u.Company).
+		SetSecretID(a.Secret).SetProfileID(id).SetEmploymentID(u.Work).SetScopeKey(key).SetState("OPEN").
+		SetFromAt(a.At).SetNillableUseUntil(u.Until).SetNillableDueAt(u.Due)
 }

@@ -127,7 +127,7 @@ func (v *EntryVerification) Check(a ReviewActor, p ItemCheck) error {
 	if v.Results == nil {
 		v.Results = map[string]ItemResult{}
 	}
-	v.Results[p.Field] = ItemResult{ItemCheck: p, Manual: p.Recognition == "UNAVAILABLE" || p.Recognition == "MANUAL" || p.Recognition == "PENDING"}
+	v.Results[p.Field] = ItemResult{ItemCheck: p, Manual: manualRecognition(p.Recognition)}
 	return nil
 }
 
@@ -159,10 +159,18 @@ func (p *ItemCheck) allowed(expired bool) bool {
 	return p.hasExplanation(ok)
 }
 
+// manualRecognition 识别未提供可用结论时，入职核验和换卡复核统一注明人工核对。
+func manualRecognition(state string) bool {
+	return state == "UNAVAILABLE" || state == "MANUAL" || state == "PENDING"
+}
+
 // hasExplanation 识别待处理或不可用时可以人工核对。
 func (p ItemCheck) hasExplanation(ok bool) bool {
+	if manualRecognition(p.Recognition) {
+		return true
+	}
 	switch p.Recognition {
-	case "MATCH", "MANUAL", "UNAVAILABLE", "PENDING":
+	case "MATCH":
 		return true
 	case "EXPIRED", "BLURRED", "DIFFERENCE":
 		return ok

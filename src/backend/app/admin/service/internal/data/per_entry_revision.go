@@ -133,7 +133,7 @@ func (k revisionUses) retain(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 		return nil
 	}
 	ids := slices.Compact(slices.Sorted(maps.Values(k.wanted)))
-	current, err := tx.HcmPerSecret.Query().Where(s.TenantID(d.TenantID), s.CaseID(d.CaseID), s.IDIn(ids...), s.EraseEpoch(0),
+	current, err := tx.HcmPerSecret.Query().Where(s.TenantID(d.TenantID), entrySecrets(d), s.IDIn(ids...), s.EraseEpoch(0),
 		s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil()).Order(s.ByID()).ForUpdate().IDs(ctx)
 	if err != nil {
 		return err

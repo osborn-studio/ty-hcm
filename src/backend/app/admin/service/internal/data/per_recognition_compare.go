@@ -16,7 +16,11 @@ func (t *recognitionTx) comparisonUse(ctx context.Context) (*ent.HcmPerRetention
 	if original.Tenant != value.Tenant || value.ID == original.ID || value.ID <= 0 {
 		return nil, errSecret
 	}
-	rows, err := t.HcmPerSecret.Query().Where(s.TenantID(t.Job.Tenant), s.IDIn(original.ID, value.ID), s.CaseID(t.Use.Case), s.EraseState("OPEN"),
+	scope, err := t.comparisonSecrets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := t.HcmPerSecret.Query().Where(s.TenantID(t.Job.Tenant), s.IDIn(original.ID, value.ID), scope, s.EraseState("OPEN"),
 		s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).Order(s.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(rows) != 2 {
 		return nil, errSecret
