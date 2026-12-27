@@ -85,19 +85,3 @@ func earlierPair(v time.Time, ends ...*time.Time) time.Time {
 func (z *recordCheck) openUse(u *ent.HcmPerRetention) bool {
 	return u.State == "OPEN" && u.ClosedAt == nil && !u.FromAt.After(z.Now) && (u.UseUntil == nil || z.Now.Before(*u.UseUntil)) && (u.DueAt == nil || z.Now.Before(*u.DueAt))
 }
-
-// reconcileCards 两份现职整卡各有合法用途时，只比对整项，不把卡号或其指纹返回核对方。
-func (z *recordCheck) reconcileCards() error {
-	a, b := &z.check.From, &z.check.To
-	if a.active() && b.active() && a.Card > 0 && b.Card > 0 {
-		err := z.facts.RequireMatchingCards(z.ctx, z.Tx, z.nameStore())
-		if err != nil {
-			return err
-		}
-		a.CardBasis, b.CardBasis = orgDigest(a.Card, b.Card), orgDigest(a.Card, b.Card)
-	}
-	if _, ok := z.check.currentCard(); !ok {
-		return ErrConflict
-	}
-	return z.check.reconcileFacts(z.approvalTicket, z.facts)
-}

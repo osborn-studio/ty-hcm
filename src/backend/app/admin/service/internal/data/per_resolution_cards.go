@@ -1,30 +1,101 @@
-// 合拆的整卡核同仅在已锁定的实际工作内进行，不向调用人提供卡内容或比对标记。
+// 两档只比较已经核准且仍在使用的整卡，资料到期后不尝试解封。
 package data
 
 import (
 	"bytes"
 	"context"
-	"fmt"
-
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// RequireMatchingCards 批量查两份原资料，任一不可验或不相同都不允许合拆换卡。
-func (f *ResolutionFacts) RequireMatchingCards(ctx context.Context, tx *ent.Tx, store SecretRepo) error {
-	refs := f.cardReferences()
-	if len(refs) != 2 || store.Keys == nil || store.Keys.tenant != f.From.TenantID {
+// ResolutionCard 以原主的完整版本和实际在用工作为准。
+type ResolutionCard struct {
+	Owner  int64   // 不可变的原主
+	Secret int64   // 同企业原密文
+	Uses   []int64 // 允许继续使用的工作份额
+}
+
+// CheckResolutionCards 同时核对现用份额、撤用和计期，不能因为没有第二张卡而放过无效的第一张。
+func (store SecretRepo) CheckResolutionCards(ctx context.Context, tx *ent.Tx, cards []ResolutionCard) error {
+	if len(cards) == 0 {
+		return nil
+	}
+	if store.Keys == nil || len(cards) > 2 {
 		return roles.ErrConflict
 	}
-	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(f.From.TenantID), s.Item("CARD"), s.IDIn(refs...), s.EraseState("OPEN"), s.PurgedAtIsNil()).Order(s.ByID()).ForUpdate().All(ctx)
+	rows, err := store.cardRows(ctx, tx, cards)
 	if err != nil {
 		return err
 	}
-	if len(rows) != 2 {
-		return roles.ErrConflict
+	// 单卡也要验读正在采用的完整内容。
+	if len(rows) == 2 {
+		return samePairCards(rows, store.Keys)
 	}
-	return samePairCards(rows, store.Keys)
+	raw, err := store.Keys.verify(rows[0])
+	defer clear(raw)
+	return err
+}
+
+// cardRows 锁定全部原卡，缺一份即停止。
+func (store SecretRepo) cardRows(ctx context.Context, tx *ent.Tx, cards []ResolutionCard) ([]*ent.HcmPerSecret, error) {
+	ids := make([]int64, len(cards))
+	for i, c := range cards {
+		ids[i] = c.Secret
+	}
+	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(store.Keys.tenant), s.Item("CARD"), s.IDIn(ids...), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != len(cards) {
+		return nil, roles.ErrConflict
+	}
+	return rows, store.cardUses(ctx, tx, rows, cards)
+}
+
+// cardUses 清除规则核实到使用权本身，不以其他用途仍有效为由恢复已失效的工作用途。
+func (store SecretRepo) cardUses(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerSecret, cards []ResolutionCard) error {
+	owners := map[int64]int64{}
+	links := make([]SecretLink, len(rows))
+	for i, r := range rows {
+		if r.PersonID == nil {
+			return roles.ErrConflict
+		}
+		owners[r.ID] = *r.PersonID
+		links[i] = reference(r).Freeze()
+	}
+	permitted, err := store.Uses.readable(ctx, tx, links)
+	if err != nil {
+		return err
+	}
+	return matchCardUses(permitted, owners, cards)
+}
+
+// matchCardUses 工作期限及原主按同一版密文核定。
+func matchCardUses(permitted []*ent.HcmPerRetention, owners map[int64]int64, cards []ResolutionCard) error {
+	active := map[int64]int64{}
+	for _, r := range permitted {
+		active[r.ID] = r.SecretID
+	}
+	for _, c := range cards {
+		if !c.covers(owners[c.Secret], active) {
+			return roles.ErrConflict
+		}
+	}
+	return nil
+}
+
+// covers 每份在职工作都需有自己的原用途。
+func (c ResolutionCard) covers(owner int64, active map[int64]int64) bool {
+	if owner <= 0 || owner != c.Owner || len(c.Uses) == 0 {
+		return false
+	}
+	for _, u := range c.Uses {
+		if active[u] != c.Secret {
+			return false
+		}
+	}
+	return true
 }
 
 // samePairCards 验证两份完整卡资料，临时内容不离开本次函数。
@@ -43,25 +114,4 @@ func samePairCards(rows []*ent.HcmPerSecret, keys *SecretKeys) error {
 		return roles.ErrConflict
 	}
 	return nil
-}
-
-// cardReferences 从原版与真实工作用途的交集取密文，拒绝仅供结清的用途。
-func (f *ResolutionFacts) cardReferences() []int64 {
-	var ids []int64
-	for _, p := range f.Profiles {
-		if p.FieldCode != "CARD" || p.SecretID == nil || p.ActiveUntil != nil {
-			continue
-		}
-		// 同一版多个工作用途只取一次。
-		for _, u := range f.Retentions {
-			if u.ProfileID == nil || *u.ProfileID != p.ID || u.SecretID != *p.SecretID || u.EmploymentID == nil || !usable(u) {
-				continue
-			}
-			if u.State == "OPEN" && u.ClosedAt == nil && u.ScopeKey == fmt.Sprintf("profile:%d:CARD", *u.EmploymentID) {
-				ids = append(ids, *p.SecretID)
-				break
-			}
-		}
-	}
-	return ids
 }

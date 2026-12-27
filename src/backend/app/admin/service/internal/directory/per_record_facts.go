@@ -29,6 +29,7 @@ type recordWork struct {
 // recordCheck 不跨事务复用。当前任务、凭据和原件均在授权后重验。
 type recordCheck struct {
 	*identityChange                       // 经原流程持久化的逐条归属变更
+	card            *cardTransfer         // 经准确定位的唯一在用整卡
 	facts           *data.ResolutionFacts // 本次原始范围
 	check           ResolutionReview      // 本次双方事实与审批依据
 	plan            ResolutionPlan        // 后续落账只能使用实际核对的结论

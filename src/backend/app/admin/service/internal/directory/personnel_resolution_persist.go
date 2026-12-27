@@ -36,6 +36,9 @@ func (c *identityChange) applyIdentity(log *changeBatch) error {
 		if err := c.pair.companyNumbers(log); err != nil {
 			return err
 		}
+		if err := c.pair.persistCard(log); err != nil {
+			return err
+		}
 	}
 	return c.handoffs(log)
 }

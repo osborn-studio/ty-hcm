@@ -2,6 +2,8 @@
 package directory
 
 import (
+	"slices"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 )
 
@@ -12,26 +14,20 @@ func (z *recordCheck) ownershipTraces() error {
 		z.mergeTraces()
 		return nil
 	}
-	if len(k.Prior) == 0 {
-		return ErrConflict
-	}
-	// 从原批准读取清单，不能使用未经审核的经办草稿。
-	old, err := z.readEvidence(k.Prior[0].RevisionID, "APPROVER")
-	if err != nil {
-		return err
-	}
-	if old.From.ID != k.To.ID || old.To.ID != k.From.ID {
-		return ErrConflict
-	}
-	k.Original = old.Traces
-	return z.reverseTraces(old.Traces)
+	return z.reverseTraces(k.Original)
 }
 
 // mergeTraces 资料、原标记和使用权都保持原始引用，前后映射以本人记录和核准修订区分。
 func (z *recordCheck) mergeTraces() {
 	owners := map[int64]int64{}
 	for _, p := range z.facts.Profiles {
+		// 转入版由原批准同一项派生，撤销只对照原始归属。
+		if z.check.Kind == "SPLIT" && z.card != nil && p.ID == z.card.Current.ID {
+			owners[p.ID] = z.card.Original.PersonID
+			continue
+		}
 		owners[p.ID] = p.PersonID
+		// 证件标记与它的资料版本分别保留核对依据。
 		table := "PROFILE"
 		if p.FieldCode == "CARD" {
 			table = "CARD"
@@ -41,7 +37,11 @@ func (z *recordCheck) mergeTraces() {
 			z.trace("MARKER", p, "ID")
 		}
 	}
-	// 使用关系不随档案现值一起改写。
+	z.traceUses(owners)
+}
+
+// traceUses 记录每份许可的原主和到期状态。
+func (z *recordCheck) traceUses(owners map[int64]int64) {
 	for _, u := range z.facts.Retentions {
 		owner := owners[valueOf(u.ProfileID)]
 		if owner == 0 {
@@ -69,11 +69,33 @@ func (z *recordCheck) reverseTraces(old []ResolutionTrace) error {
 	// 逐项比对原主，清除后的用途不得重新开放。
 	for _, r := range old {
 		v := now[traceKey{r.Table, r.Record, r.Usage}]
+		if err := z.normalizeCard(r, &v); err != nil {
+			return err
+		}
 		if v.Owner != r.Owner || r.Closed && !v.Closed || !v.Closed && v.Version != r.Version {
 			return ErrConflict
 		}
 		r.Root, r.Before, r.After, r.Closed = r.Owner, r.After, r.Before, v.Closed
 		z.check.Traces = append(z.check.Traces, r)
 	}
+	return nil
+}
+
+// normalizeCard 原卡因转入新根正常结束一版，工作份额只允许当时切换引用引起的那次升版。
+func (z *recordCheck) normalizeCard(old ResolutionTrace, now *ResolutionTrace) error {
+	c := z.card
+	if c == nil {
+		return nil
+	}
+	if old.Table == "CARD" && old.Record == c.Original.ID {
+		now.Closed = len(c.Uses) == 0
+	} else if old.Table != "USE" || !slices.Contains(c.Uses, old.Record) {
+		return nil
+	}
+	// 已清除的用途不可重开，其他后续变化应另行核清。
+	if old.Closed || now.Version != old.Version+1 {
+		return ErrConflict
+	}
+	now.Version = old.Version
 	return nil
 }
