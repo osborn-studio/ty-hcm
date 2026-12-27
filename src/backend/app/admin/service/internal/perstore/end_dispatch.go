@@ -6,8 +6,8 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 )
@@ -19,12 +19,13 @@ type EndDispatchQuery struct {
 	Subject  string          // 正式人员键
 	Company  string          // 原公司
 	Segment  string          // 要结束的兼岗段号
+	ParentID int64           // 目标兼岗段行号，限定实际派出关系
 	Period   orgfacts.Period // 本次可能改写的期间
 }
 
 // EndDispatches 读取全部相关在办及已生效事实，仅返回该兼岗派出的支援。
 func EndDispatches(ctx context.Context, tx *ent.Tx, q EndDispatchQuery) ([]per.Matter, error) {
-	if tx == nil || q.Tenant < 1 || q.PersonID < 1 || q.Subject == "" || q.Company == "" || q.Segment == "" {
+	if tx == nil || q.Tenant < 1 || q.PersonID < 1 || q.Subject == "" || q.Company == "" || q.Segment == "" || q.ParentID < 1 {
 		return nil, orgfacts.ErrInvalid
 	}
 	docs, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.PersonID(q.PersonID), d.Kind("MOVE"),
@@ -55,7 +56,7 @@ func EndDispatches(ctx context.Context, tx *ent.Tx, q EndDispatchQuery) ([]per.M
 		}
 	}
 	// 未换代的支援段本身也是已生效事实，按派生出它的兼岗精确匹配。
-	rows, err := tx.HcmPerSegment.Query().Where(s.TenantID(q.Tenant), s.Kind("SECONDMENT"), s.ReplacedByIsNil(), s.ParentIDIn(partID(ctx, tx, q)...)).ForShare().All(ctx)
+	rows, err := tx.HcmPerSegment.Query().Where(s.TenantID(q.Tenant), s.Kind("SECONDMENT"), s.ReplacedByIsNil(), s.ParentIDIn(q.ParentID)).ForShare().All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,13 +65,4 @@ func EndDispatches(ctx context.Context, tx *ent.Tx, q EndDispatchQuery) ([]per.M
 			Company: q.Company, Period: workPeriod(row.ValidFrom, row.ValidUntil), ParentSegment: q.Segment})
 	}
 	return out, nil
-}
-
-// partID 只按段号反查本企业目标兼岗，避免跨企业拼接支援。
-func partID(ctx context.Context, tx *ent.Tx, q EndDispatchQuery) []int64 {
-	id, err := tx.HcmPerSegment.Query().Where(s.TenantID(q.Tenant), s.SegmentNo(q.Segment), s.ReplacedByIsNil()).OnlyID(ctx)
-	if err != nil {
-		return nil
-	}
-	return []int64{id}
 }

@@ -112,16 +112,19 @@ func (x *workSession) endSegment(job, segment string) (*ent.HcmPerSegment, error
 	return row, termLookupError(err)
 }
 
-// endTicket 先核本店资格，再写入固定异动表单所需的原工作引用。
+// endTicket 先核原工作所在门店资格，再写入固定异动表单所需的原工作引用。
 func (x *workSession) endTicket(seg *ent.HcmPerSegment, in *api.PersonnelAssignmentEndRequest) (*approvalTicket, error) {
 	object := in.ObjectId
-	store := x.entryStore(object)
-	if x.me == nil || store == "" || store != fmt.Sprint(seg.OrgID) {
-		return nil, ErrForbidden
-	}
 	day, err := x.businessToday()
 	if err != nil {
 		return nil, err
+	}
+	store, err := x.endStore(seg.EmploymentID, day)
+	if err != nil {
+		return nil, err
+	}
+	if x.me == nil || x.entryStore(object) == "" || x.entryStore(object) != store {
+		return nil, ErrForbidden
 	}
 	p := &perstore.TermProof{Axis: endAxis(seg.Kind), Day: in.LastDay, Last: in.LastDay, Job: in.EmploymentNo, Segment: in.SegmentNo,
 		Store: store, Book: fmt.Sprint(x.Actor.BookID), Service: "PER_ADDITIONAL", Authority: "LOCAL", Submitted: day}
@@ -135,6 +138,23 @@ func (x *workSession) endTicket(seg *ent.HcmPerSegment, in *api.PersonnelAssignm
 	return t, nil
 }
 
+// endStore 提前结束按原主职门店授权，派出店与兼岗门店不能借接收权替代。
+func (x *workSession) endStore(job int64, day string) (string, error) {
+	today, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return "", ErrInvalid
+	}
+	row, err := x.Tx.HcmPerSegment.Query().Where(s.TenantID(int64(x.Actor.TenantID)), s.EmploymentID(job), s.Kind("PRIMARY"),
+		s.ReplacedByIsNil(), s.ValidFromLTE(today), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(today))).ForShare().Only(x.ctx)
+	if ent.IsNotFound(err) {
+		return "", roles.ErrConflict
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprint(row.OrgID), nil
+}
+
 // businessToday 使用账套当地业务日，不换算服务器时区。
 func (x *workSession) businessToday() (string, error) {
 	loc, err := time.LoadLocation(x.team.Book.TimeZone)
@@ -144,14 +164,26 @@ func (x *workSession) businessToday() (string, error) {
 	return x.Now.In(loc).Format(time.DateOnly), nil
 }
 
-// endPreview 只投影获准的原止日、末日和退额日期。
+// endPreview 只投影获准的原止日、末日和将退回的实际占用。
 func (v *termChange) endPreview() *api.PersonnelAssignmentEndPreview {
 	out := &api.PersonnelAssignmentEndPreview{EmploymentNo: v.proof.Job, SegmentNo: v.proof.Segment, Kind: v.segment.Kind,
 		OriginalLast: v.end.originalLast, LastDay: v.proof.Day}
-	for _, r := range v.end.plan.Release {
+	plan := v.previewEndPlan()
+	for _, r := range plan.Release {
 		out.Releases = append(out.Releases, &api.PersonnelAssignmentEndRelease{QuotaKey: r.Quota, From: r.Period.From, Until: lastDayOf(r.Period.Until)})
 	}
 	return out
+}
+
+// previewEndPlan 复用同一规则按获准生效口径给出将退回的实占。
+func (v *termChange) previewEndPlan() per.AdditionalEndPlan {
+	if v.end.plan.Action == "APPLY" || v.end.rule.Segment.Segment == "" {
+		return v.end.plan
+	}
+	if plan, err := v.end.rule.Plan(v.proof.Day, "APPROVED", v.end.seats); err == nil && plan.Action == "APPLY" {
+		return plan
+	}
+	return v.end.plan
 }
 
 // nextDay 由包含末日得到排他上界。
@@ -178,6 +210,8 @@ func lastDayOf(until string) string {
 // endFacts 保存本次核实后的计划和建议处置，不写入数据库。
 type endFacts struct {
 	plan         per.AdditionalEndPlan // 规则层返回的提交、生效或处置建议
+	rule         per.AdditionalEnd     // 本次复算的规则输入
+	seats        []per.SeatPart        // 当前目标段的实际占用
 	originalLast string                // 原自然止日
 	naturalUntil string                // 原自然止日的排他上界
 	block        string                // 执行受阻类别
@@ -291,33 +325,51 @@ func (v *termChange) matchEnd(natural, stage string) bool {
 
 // planEnd 按阶段重算规则；执行阶段的新派出、锁期和自然到期转受阻。
 func (v *termChange) planEnd(today, natural string) error {
-	p := &v.proof
-	dispatches, err := perstore.EndDispatches(v.ctx, v.Tx, perstore.EndDispatchQuery{Tenant: v.q.Tenant, PersonID: v.job.PersonID,
-		Subject: v.subject, Company: p.Company, Segment: p.Segment, Period: orgfacts.Period{From: p.Day, Until: natural}})
-	if err != nil {
-		return err
-	}
-	locks, err := v.endLocks(orgfacts.Period{From: p.Day, Until: natural})
+	dispatches, locks, err := v.endEvidence(natural)
 	if err != nil {
 		return err
 	}
 	v.end = &endFacts{originalLast: lastDayOf(natural), naturalUntil: natural}
-	if natural != "" && v.end.originalLast < p.Day {
+	if natural != "" && v.end.originalLast < v.proof.Day {
 		return roles.ErrConflict
-	}
-	stage := v.endStage()
-	// 派出或锁期已不允许继续办理时保留原段，只记录可供独立处置的依据。
-	if v.endBlocked(dispatches, locks, stage) {
-		dispatches, locks = nil, nil
 	}
 	seats, err := v.endSeats()
 	if err != nil {
 		return err
 	}
-	plan, err := per.AdditionalEnd{DispatchComplete: true, LockedComplete: true, Dispatch: dispatches, Segment: formalAssignment(v.segment, v.job, v.subject),
-		Work: rosterSpan(v.job.ValidFrom, v.job.ValidUntil), Submitted: p.Submitted, LastDay: p.Day, Locked: locks}.Plan(today, stage, seats)
+	q := v.endRule(dispatches, locks)
+	v.end.rule, v.end.seats = q, seats
+	return v.resolveEnd(q, today, v.endStage(), seats)
+}
+
+// endEvidence 锁内读取派出支援与锁期，漏装或无效按冲突处理。
+func (v *termChange) endEvidence(natural string) ([]per.Matter, []orgfacts.Period, error) {
+	p := v.proof
+	period := orgfacts.Period{From: p.Day, Until: natural}
+	dispatches, err := perstore.EndDispatches(v.ctx, v.Tx, perstore.EndDispatchQuery{Tenant: v.q.Tenant, PersonID: v.job.PersonID,
+		Subject: v.subject, Company: p.Company, Segment: p.Segment, ParentID: v.segment.ID, Period: period})
 	if err != nil {
-		return conflictOf(err)
+		return nil, nil, conflictOf(err)
+	}
+	locks, err := v.endLocks(period)
+	return dispatches, locks, err
+}
+
+// endRule 组装规则层唯一输入，全部业务判定仍由 per.AdditionalEnd 完成。
+func (v *termChange) endRule(dispatches []per.Matter, locks []orgfacts.Period) per.AdditionalEnd {
+	p := v.proof
+	return per.AdditionalEnd{DispatchComplete: true, LockedComplete: true, Dispatch: dispatches, Segment: formalAssignment(v.segment, v.job, v.subject),
+		Work: rosterSpan(v.job.ValidFrom, v.job.ValidUntil), Submitted: p.Submitted, LastDay: p.Day, Locked: locks}
+}
+
+// resolveEnd 提交、审批和执行采用同一规则结果，执行阶段冲突只转受阻。
+func (v *termChange) resolveEnd(q per.AdditionalEnd, today, stage string, seats []per.SeatPart) error {
+	plan, err := q.Plan(today, stage, seats)
+	if err != nil {
+		if stage != "APPROVED" || !errors.Is(err, orgfacts.ErrConflict) {
+			return conflictOf(err)
+		}
+		return v.blockedEnd(q, today, seats)
 	}
 	v.end.plan = plan
 	if plan.Action == "VERIFY_TERMINATION" {
@@ -326,46 +378,37 @@ func (v *termChange) planEnd(today, natural string) error {
 	return nil
 }
 
-// endBlocked 执行阶段的派出或锁期冲突不提前退额，只转受阻。
-func (v *termChange) endBlocked(dispatches []per.Matter, locks []orgfacts.Period, stage string) bool {
-	if stage != "APPROVED" {
-		return false
+// blockedEnd 执行受阻只记录原因，不提前退额也不改写原自然止日。
+func (v *termChange) blockedEnd(q per.AdditionalEnd, today string, seats []per.SeatPart) error {
+	cause, err := endBlockCause(q, today, "APPROVED", seats)
+	if err != nil {
+		return err
 	}
-	if v.dispatchBlocked(dispatches, v.proof.Day) {
-		v.end.block = "PER_DEPENDENCY"
-		return true
-	}
-	if windowLocked(orgfacts.Period{From: v.proof.Day, Until: v.end.naturalUntil}, locks) {
-		v.end.block = "PER_PERIOD_LOCK"
-		return true
-	}
-	return false
+	v.end.block = cause
+	return nil
 }
 
-// dispatchBlocked 兼岗仍有未结束的派出支援时不能提前结束。
-func (v *termChange) dispatchBlocked(rows []per.Matter, today string) bool {
-	if v.segment.Kind != "PART_TIME" {
-		return false
-	}
-	for _, r := range rows {
-		if r.Kind != "SUPPORT" || r.ParentSegment != v.proof.Segment {
-			continue
+// endBlockCause 只按规则层对同一输入的结果区分派出依赖与锁期，不另写判定。
+func endBlockCause(q per.AdditionalEnd, today, stage string, seats []per.SeatPart) (string, error) {
+	noLock := q
+	noLock.Locked = nil
+	if _, err := noLock.Plan(today, stage, seats); err != nil {
+		if !errors.Is(err, orgfacts.ErrConflict) {
+			return "", conflictOf(err)
 		}
-		if r.Stage != "EFFECTIVE" || r.Period.Until == "" || r.Period.Until > today {
-			return true
+		none := noLock
+		none.Dispatch = nil
+		if _, e := none.Plan(today, stage, seats); e != nil {
+			return "", conflictOf(err)
 		}
+		return "PER_DEPENDENCY", nil
 	}
-	return false
-}
-
-// windowLocked 剩余期间与已启用锁期有交集即须转执行受阻。
-func windowLocked(p orgfacts.Period, rows []orgfacts.Period) bool {
-	for _, r := range rows {
-		if (p.Until == "" || r.From < p.Until) && (r.Until == "" || p.From < r.Until) {
-			return true
-		}
+	noDispatch := q
+	noDispatch.Dispatch = nil
+	if _, err := noDispatch.Plan(today, stage, seats); err == nil {
+		return "", roles.ErrConflict
 	}
-	return false
+	return "PER_PERIOD_LOCK", nil
 }
 
 // endLocks 按原单公司读取本次核对期间的已启用锁。
@@ -431,6 +474,30 @@ func conflictOf(err error) error {
 		return roles.ErrInvalid
 	}
 	return roles.ErrConflict
+}
+
+// endOverdueReason 越过原自然止日的提前结束统一使用同一退回理由。
+const endOverdueReason = "已越过原自然止日，提前结束申请退回"
+
+// forcedReturn 越过自然止日的提前结束在审批前转为正式退回，保留同一请求摘要。
+func (t *approvalTicket) forcedReturn(q *api.PersonnelApprovalAction) error {
+	if q.Action != "APPROVE" || !t.returnEnd() && !t.returnedOverdue() {
+		return nil
+	}
+	q.Action, q.Reason = "RETURN", endOverdueReason
+	return nil
+}
+
+// returnedOverdue 退回后另开的草稿重放旧批准请求时仍按原退回结果回读。
+func (t *approvalTicket) returnedOverdue() bool {
+	if t.row == nil || t.row.PreviousID == nil || t.row.ApprovalState != "DRAFT" {
+		return false
+	}
+	prev, err := t.Tx.HcmRevision.Get(t.ctx, *t.row.PreviousID)
+	if err != nil || prev.ApprovalState != "RETURNED" || prev.DecisionReason == nil {
+		return false
+	}
+	return *prev.DecisionReason == endOverdueReason
 }
 
 // returnEnd 审批时原自然止日已过，只能退回而不能继续批准。

@@ -113,6 +113,10 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
+	// 越过自然止日的提前结束按正式退回办理，先定动作再生成命令和摘要。
+	if err := t.forcedReturn(q); err != nil {
+		return nil, err
+	}
 	if write && t.previousDocket(q) {
 		return t.replayDocket(q)
 	}

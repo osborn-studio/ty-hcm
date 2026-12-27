@@ -232,9 +232,14 @@ func (v *termChange) recordMove(req flow.Request, in moveInput) (*api.PersonnelA
 // registerMove 每份新修订都有当前经办，锁内核对本人后才允许登记。
 func (v *termChange) registerMove(cmd *ent.HcmCommand, form []byte) error {
 	t, r := v.approvalTicket, v.row
+	// 原单门店始终取本次授权门店，提前结束派出支援不回写接收店。
+	store, err := per.PlatformID(v.body.Store)
+	if err != nil {
+		return ErrConflict
+	}
 	row := t.Tx.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
 		SetRevisionID(r.ID).SetKind("MOVE").SetSubjectKey(v.subject).SetPersonID(v.job.PersonID).SetEmploymentID(v.job.ID).
-		SetCompanyKey(v.job.EmployerKey).SetOrgID(v.segment.OrgID).SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).
+		SetCompanyKey(v.job.EmployerKey).SetOrgID(int64(store)).SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).
 		SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(v.initialDigest()).SetForm(form)
 	// 只有实际接收一侧需要登记接收店。
 	if target := v.proof.OtherSide(); target != nil {

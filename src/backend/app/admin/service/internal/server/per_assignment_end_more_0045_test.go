@@ -2,6 +2,8 @@
 package server_test
 
 import (
+	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -19,9 +21,21 @@ func TestPER0045FormalEndReturn(t *testing.T) {
 	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
 	// 审批拖到自然止日之后，系统不能继续批准。
 	a.advance7(t, 5)
-	got := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
-	if got["state"] != "RETURNED" {
-		t.Fatal("越过自然止日未退回", got["state"], got["execution"])
+	change := pendingAction(t, a.checker, approvalAction(sent, "APPROVE"))
+	got := a.checker.call(t, approvalPath+"change", change, 200)
+	// 同一请求重发只回读原退回结果，不能再次推进修订或另开草稿。
+	if again := a.checker.call(t, approvalPath+"change", change, 200); again["revisionId"] != got["revisionId"] || again["state"] != got["state"] {
+		t.Fatal("退回请求重放结果不一致", again, got)
+	}
+	// 异动原单退回保留原修订终态，正式路径另开下一修订草稿待重办，回执返回新稿。
+	oldID, err := strconv.ParseInt(fmt.Sprint(sent["revisionId"]), 10, 64)
+	if err != nil {
+		t.Fatal("原修订号无效", sent["revisionId"])
+	}
+	old := a.db.Client.HcmRevision.GetX(a.ctx, oldID)
+	if old.ApprovalState != "RETURNED" || old.DecisionReason == nil || *old.DecisionReason == "" || got["state"] != "DRAFT" ||
+		got["revisionNo"] != "2" || got["execution"] != "" {
+		t.Fatal("越过自然止日未退回", old.ApprovalState, got["state"], got["revisionNo"], got["execution"])
 	}
 	part := a.segment7("PART_TIME")
 	seat := a.db.Client.HcmPerSeat.Query().Where(hcmperseat.SegmentID(part.ID)).OnlyX(a.ctx)
