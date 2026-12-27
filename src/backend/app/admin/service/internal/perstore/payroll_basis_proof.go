@@ -67,6 +67,10 @@ func (c *payrollCheck) rowKind(row *ent.HcmPerBasis) error {
 
 // readPayrollProof 先核规范化摘要，再严格解析平面或嵌套批准件。
 func readPayrollProof(row *ent.HcmPerBasis) (payrollProof, error) {
+	// 直接以同一条原件的标识裁定，不能通过单独传入的版本把新版正文降为旧版。
+	if row.ProofSchema != "" && row.ProofSchema != "LEGACY" {
+		return payrollProof{}, errPayrollInvalid
+	}
 	body, err := normalizedSpec(row.Facts)
 	if err != nil || digest(body) != row.Digest {
 		return payrollProof{}, errPayrollInvalid

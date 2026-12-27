@@ -34,3 +34,18 @@ func TestPER0065ProofSchema(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0065StoredSchema 标识从实际取到的原行读取，调用方不能覆盖成兼容格式。
+func TestPER0065StoredSchema(t *testing.T) {
+	f := payrollBasisNewEntry(t)
+	versions := make([]PayrollBasisVersion, len(f.rows))
+	for i, row := range f.rows {
+		versions[i] = PayrollBasisVersion{Row: row, Schema: "LEGACY"}
+	}
+	for _, mark := range []string{"DIRECT", "OPENING", "MOVE", "EXEMPT", "V999"} {
+		f.rows[0].ProofSchema = mark
+		if CheckPayrollBasis(f.job, f.seg, f.rows) == nil || CheckLegacyPayrollBasis(f.job, f.seg, versions) == nil {
+			t.Errorf("按旧版解析了 %q", mark)
+		}
+	}
+}
