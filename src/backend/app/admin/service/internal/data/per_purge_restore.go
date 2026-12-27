@@ -54,12 +54,15 @@ func (j PurgeRecovery) replay(ctx context.Context, key per.PurgeKey) error {
 	}
 	defer cleanup.Finish(p.Rollback)
 	// 仅对确实早于封闭的快照重放原事件。
-	if p.row.EraseState != "OPEN" {
+	if p.row.EraseState != "OPEN" && p.archive == nil {
 		return errSecret
 	}
 	revoke, err := j.pending(ctx, p, key)
 	if err != nil {
 		return err
+	}
+	if p.archive != nil && !p.archiveDue(ctx) {
+		return errSecret
 	}
 	return p.seal(ctx, purgePlan{ready: true, revoke: revoke})
 }
@@ -100,7 +103,14 @@ func (j PurgeRecovery) pending(ctx context.Context, p *purgeTxn, key per.PurgeKe
 		return nil, errSecret
 	}
 	rows, err := lockedUses(ctx, p.Tx, key.Tenant, []int64{key.ID})
-	if err != nil || len(rows) == 0 || len(rows) != len(proof.Prior)+len(proof.Seal.Revoked) {
+	if err != nil || len(rows) == 0 {
+		return nil, errSecret
+	}
+	// 迁出原件的用途创建即封闭，不能套用普通撤权前版。
+	if p.archive != nil {
+		return nil, p.archiveReplay(rows, proof)
+	}
+	if len(rows) != len(proof.Prior)+len(proof.Seal.Revoked) {
 		return nil, errSecret
 	}
 	return proof.missing(rows)
@@ -119,6 +129,9 @@ func (v RestoreProof) matches(key per.PurgeKey, row *ent.HcmPerSecret) bool {
 	case "OPEN":
 		return row.Version == v.Seal.Version-1
 	case "SEALED":
+		if row.EraseEpoch == 0 {
+			return row.Version == v.Seal.Version-1
+		}
 		return row.Version == v.Seal.Version
 	case "PURGED":
 		return row.Version == v.Receipt.Version

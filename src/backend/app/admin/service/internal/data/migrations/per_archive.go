@@ -59,11 +59,16 @@ func (p PERPiece) stage(ctx context.Context, db *sql.DB, v *envelope.Envelope, d
 
 // proven 原签发凭据、指令和已核主体必须仍与部署清单相符。
 func (p PERPiece) proven(ctx context.Context, tx *sql.Tx) bool {
+	return p.allowedTime(ctx, tx) && p.approvedSource(ctx, tx)
+}
+
+// approvedSource 复清已销毁件和迁出共同核对原签发关系，时限分别由各自的凭据判定。
+func (p PERPiece) approvedSource(ctx context.Context, tx *sql.Tx) bool {
 	const artifact = `SELECT true FROM hcm_per_artifact a
  JOIN hcm_per_person u ON u.tenant_id=a.tenant_id AND u.id=$7 AND u.person_key=$8
  JOIN hcm_command c ON c.tenant_id=a.tenant_id AND c.book_id=a.book_id AND c.id=$9
  WHERE a.tenant_id=$1 AND a.book_id=$2 AND a.id=$3 AND a.file_id=$4 AND a.file_version=$5
- AND a.digest=$6 AND a.state='ISSUED' AND a.archive_ref IS NOT NULL AND $10::boolean
+ AND a.digest=$6 AND a.state='ISSUED' AND a.archive_ref IS NOT NULL
  FOR UPDATE OF a`
 	q := artifact
 	// 附件必须仍是该修订上的有效人事材料，不能借用其他模块的文件号。
@@ -75,7 +80,7 @@ func (p PERPiece) proven(ctx context.Context, tx *sql.Tx) bool {
 	var ok bool
 	// 只接受核实过的单项，拒绝不明快照或缺失的迁出依据。
 	return p.Proof != "" && p.Company != "" && p.Edition > 0 &&
-		tx.QueryRowContext(ctx, q, p.Tenant, p.Book, p.Row, p.File, p.Version, p.Digest, p.Person, p.Subject, p.Command, p.allowedTime(ctx, tx)).Scan(&ok) == nil && ok
+		tx.QueryRowContext(ctx, q, p.Tenant, p.Book, p.Row, p.File, p.Version, p.Digest, p.Person, p.Subject, p.Command).Scan(&ok) == nil && ok
 }
 
 // allowedTime 到期后只允许复清已核迁出的恢复副本，禁止新建映射。
@@ -136,7 +141,9 @@ const readPiece = `SELECT s.uid,s.key_version,s.cipher FROM hcm_per_archive_map 
  AND m.edition=$6 AND m.command_id=$7 AND m.original_digest=$8 AND m.proof_ref=$9
  AND m.state IN ('ISOLATED','MOVED') AND s.person_id=$10 AND s.command_id=m.command_id
  AND s.item=m.field_code AND s.digest=m.original_digest AND s.erase_state='SEALED'
- AND s.purged_at IS NULL AND s.erase_epoch=0 AND s.object_key IS NULL
+ AND s.purged_at IS NULL AND s.object_key IS NULL
+ -- 只在已迁出、原期限已过且尚未销毁时，允许验读本次清除代次。
+ AND (s.erase_epoch=0 OR (s.erase_epoch=1 AND m.state='MOVED' AND r.due_at<=now() AND s.version=2))
  AND r.company_key=$11 AND r.book_id=$12 AND r.subject_key=$13 AND r.due_at=$14
  AND r.scope_key=m.field_code AND r.state='CLOSED' AND r.closed_at IS NOT NULL
  FOR UPDATE OF m,s,r`
@@ -162,4 +169,4 @@ const sourceFile8 = `SELECT true FROM hcm_file_ref f
  JOIN hcm_command c ON c.tenant_id=f.tenant_id AND c.book_id=f.book_id AND c.id=$9
  WHERE f.tenant_id=$1 AND f.book_id=$2 AND f.id=$3 AND f.file_id=$4 AND f.file_version=$5
  AND f.content_digest=$6 AND left(f.slot_key,4)='PER_' AND f.removed_at IS NULL
- AND $10::boolean FOR UPDATE OF f`
+ FOR UPDATE OF f`
