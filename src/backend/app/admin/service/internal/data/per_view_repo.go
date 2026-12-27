@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 )
@@ -169,15 +170,27 @@ func (r ViewRepo) openContent(ctx context.Context, f *viewFrame, p *viewPiece, t
 // RequireViewed 只证明本次审批步骤具备全部原件回执，不代替审批决定或核验结论。
 func (r ViewRepo) RequireViewed(ctx context.Context, tx *ent.Tx, route per.ViewRoute) error {
 	if route.Purpose != "APPROVAL" {
-		return errSecret
+		return flow.ErrIncomplete
 	}
 	f, err := r.current(ctx, tx, per.ViewRequest{Route: route})
 	if err != nil {
-		return err
+		return viewProofError(err)
 	}
+	// 日志仓储故障不能归为核看不全，也不能使用缓存的旧凭据。
 	seen, err := f.history(ctx, "")
-	if err != nil || !f.live(ctx) {
-		return errSecret
+	if err != nil {
+		return viewProofError(err)
 	}
-	return f.complete(seen)
+	if !f.live(ctx) || f.complete(seen) != nil {
+		return flow.ErrIncomplete
+	}
+	return nil
+}
+
+// viewProofError 只有明确拒绝核验才转成缺少本次凭据，保留依赖故障。
+func viewProofError(err error) error {
+	if err == errSecret {
+		return flow.ErrIncomplete
+	}
+	return err
 }
