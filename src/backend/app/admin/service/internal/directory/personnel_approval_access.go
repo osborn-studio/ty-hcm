@@ -105,10 +105,19 @@ func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, 
 		q.Maker = t.partyRoot(t.owners.docket.SubjectKey)
 		q.Actor = t.partyRoot(m.Person)
 	}
-	if t.body.Term != nil {
-		t.termFields(&q)
-	}
+	t.reviewFields(&q)
 	return q
+}
+
+// reviewFields 在通用字段上按冻结的业务用途选取专属审批动作。
+func (t *approvalTicket) reviewFields(q *policy.Request) {
+	if t.body.Term != nil {
+		t.termFields(q)
+	}
+	// 历史采用与入职字段相同，审批授权各自独立。
+	if t.body.History != nil && q.Action == "approve" {
+		q.Action = "history_approve"
+	}
 }
 
 // canAct 只有原经办人能递交或重送，审批、撤回、受阻处置分别核权。

@@ -50,13 +50,22 @@ func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) ([]PolicyWarning, bo
 	// 当前实际团队已滤掉停用、无权、绑定过期的成员及显式拒绝。
 	t := approvalTicket{ticket: &ticket{workSession: x}, aliases: aliases}
 	t.body.Object, t.body.Store = q.Object, store
+	t.policyForm(q)
+	return t.configSteps(q)
+}
+
+// policyForm 与送审共用表单和动作判断，仅设置本次资格核验所需的业务日与表单类型。
+func (t *approvalTicket) policyForm(q perstore.PolicyRoute) {
 	day := q.From.Format(time.DateOnly)
 	t.body.Data = &api.PersonnelDraftData{ArrivalDate: &day}
 	// 按正式异动表单构造申请，不能借用入职审批人的权限。
 	if axis := map[string]string{"transfer": "TRANSFER", "secondment": "SECONDMENT", "exit": "EXIT", "resolution": "RESOLUTION", "term": "STATUS"}[q.Form]; axis != "" {
 		t.body.Term = &perstore.TermProof{Axis: axis}
 	}
-	return t.configSteps(q)
+	// 历史采用仅标识审批用途，核准规则不需要取得历史原件。
+	if q.Form == "history" {
+		t.body.History = &historyBasis{}
+	}
 }
 
 // configSteps 每步必须有合格人，独立经办和替补是否充足只作为配置提醒。

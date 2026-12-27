@@ -25,7 +25,13 @@ func applyTab(t *testing.T, tab string) *matchEnv {
 func applyMode(t *testing.T, tab, mode string) *matchEnv {
 	t.Helper()
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
-	f := personnelFixture(t, func(items []object) []object { return importCatalog(approvalItems(items)) })
+	f := personnelFixture(t, func(items []object) []object {
+		rows := importCatalog(approvalItems(items))
+		if tab == "历史" {
+			return historyApprove11(rows)
+		}
+		return rows
+	})
 	m := entryAt(t, f, "S1", "import", "import_download", "upload")
 	return signTab(t, m, tab, mode)
 }

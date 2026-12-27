@@ -84,7 +84,7 @@ func (a *approvalEnv) denyTransfer11(t *testing.T, q directory.PolicyCommand) {
 	before := a.policyWrites11(t)
 	r, err := configActor11(t, a.checker).ConfigurePolicy(t.Context(), q)
 	if r != nil || !errors.Is(err, roles.ErrForbidden) || a.policyWrites11(t) != before {
-		t.Fatal("调动缺人仍被其他动作资格替代", err)
+		t.Fatal("本表单缺人仍被其他动作资格替代", err)
 	}
 }
 
