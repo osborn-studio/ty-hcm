@@ -23,6 +23,7 @@ import (
 
 // TestPER0057FormalUploadRejects 上下界与危险工作簿均从 HTTP 上传拒绝，不写入业务档案。
 func TestPER0057FormalUploadRejects(t *testing.T) {
+	// 规则发布正式入口尚由 756044-cfg 建设，本用例只暂用现有双签内部命令准备模板；上传与预检均走 HTTP。
 	x := startFormalWith0037(t, formalOptions0037{Extend: formalIntake57})
 	sheet := hireFile57(t, x)
 	raw, err := perfile.Workbook(sheet)
