@@ -16,6 +16,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 
 	"go-wind-admin/pkg/entgo/viewer"
@@ -56,8 +57,12 @@ func (v *views0015) CompleteOriginals(_ context.Context, tx *ent.Tx, q directory
 
 // RequireViewed 查询错误和其他步骤、代次、绑定、来源上的已看记录不能通过。
 func (v *views0015) RequireViewed(_ context.Context, tx *ent.Tx, r per.ViewRoute) error {
-	if tx == nil || v.fail || !r.Valid() || r != v.accepted {
-		return errors.New("未完成本次核看")
+	if tx == nil || v.fail {
+		return errors.New("核看服务不可用")
+	}
+	// 只有正常完成查询后，才可能确认缺少本次核看。
+	if !r.Valid() || r != v.accepted {
+		return flow.ErrIncomplete
 	}
 	return nil
 }
@@ -160,13 +165,25 @@ func TestPER0015OriginalProof(t *testing.T) {
 	a.checker.call(t, approvalPath+"preview", q, 400)
 	completeView0015(t, a, "independent_checker")
 	// 既有查看记录不能掩盖本次原件服务查询故障。
-	a.views.fail = true
-	a.checker.call(t, approvalPath+"preview", q, 400)
-	a.views.fail = false
-	approvalConfirm(t, a.checker, q)
+	change := pendingAction(t, a.checker, approvalAction(out, "APPROVE"))
+	checkViewFault15(t, a, q, change)
+	a.checker.call(t, approvalPath+"change", change, 200)
 	if a.db.Client.HcmExecution.Query().CountX(viewer.NewSystemViewerContext(t.Context())) != 1 {
 		t.Fatal("没有按本人本次完整核看批准")
 	}
+}
+
+// checkViewFault15 故障时预览和正式确认都要中止并保持原任务。
+func checkViewFault15(t *testing.T, a *approvalEnv, q, change object) {
+	t.Helper()
+	a.views.fail = true
+	a.checker.call(t, approvalPath+"preview", q, 503)
+	a.checker.call(t, approvalPath+"change", change, 503)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	if db.HcmExecution.Query().ExistX(ctx) || db.HcmRevision.Query().OnlyX(ctx).ApprovalState != "PENDING" || db.HcmTask.Query().OnlyX(ctx).State != "OPEN" {
+		t.Fatal("查询失败后仍批准、推进任务或生成执行")
+	}
+	a.views.fail = false
 }
 
 // TestPER0015OriginalAgain 恢复资格后原代已关闭，重新派给同一人也要重新看。

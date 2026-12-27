@@ -40,7 +40,7 @@ func TestPER0022Existing(t *testing.T) {
 	if _, err := f.repo.Claim(f.ctx, f.target.Job); err == nil {
 		t.Fatal("已比对项再次领取")
 	}
-	d := per.PhotoReview{Choice: "PASS", Checked: true}
+	d := per.PhotoReview{RequestKey: "review-22", Choice: "PASS", Checked: true}
 	if _, err := f.repo.Review(f.ctx, f.target.Job, d); err == nil {
 		t.Fatal("换引擎绕过异常说明")
 	}
@@ -93,7 +93,7 @@ func TestPER0022Bank(t *testing.T) {
 
 // reviewOwner 有理由也不能替代本人核对。
 func (f *scene22) reviewOwner(t *testing.T, j per.PhotoRequest) {
-	d := per.PhotoReview{Choice: "PASS", Checked: true, Owner: "OTHER", Reason: "已核实"}
+	d := per.PhotoReview{RequestKey: "review-22", Choice: "PASS", Checked: true, Owner: "OTHER", Reason: "已核实"}
 	if _, err := f.repo.Review(f.ctx, j, d); err == nil {
 		t.Fatal("允许他人卡")
 	}
@@ -110,7 +110,7 @@ func TestPER0022ChangedDay(t *testing.T) {
 	f.target.Target.Start = "2027-01-24"
 	f.readExpiry(t, per.CurrentID)
 	old := f.target.Job
-	d := per.PhotoReview{Checked: true, Choice: "PASS"}
+	d := per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS"}
 	if _, err := f.repo.Review(f.ctx, old, d); err != nil {
 		t.Fatal("有效证件不能人工通过")
 	}
@@ -123,6 +123,7 @@ func (f *scene22) changeDay(t *testing.T, d per.PhotoReview) {
 	f.target.Job.Generation++
 	f.target.Job.Basis = strings.Repeat("e", 64)
 	f.readExpiry(t, per.ExpiredID)
+	d.RequestKey = "rescheduled-review-22"
 	if _, err := f.repo.Review(f.ctx, f.target.Job, d); err == nil {
 		t.Fatal("改期直接免说明通过")
 	}

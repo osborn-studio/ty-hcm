@@ -9,6 +9,7 @@ import (
 
 	// 按当前修订限制数据库写入条件。
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -109,12 +110,28 @@ func (e DraftEdit) Save(ctx context.Context, db *ent.Client, row *ent.HcmRevisio
 	if db == nil {
 		return nil, flow.ErrInvalid
 	}
+	// 发单后只能带原因整单取消，不能让旧草稿作废留下未关闭的在办。
+	if e.Action == draftVoid {
+		if err := checkUnissuedDraft(ctx, db, row); err != nil {
+			return nil, err
+		}
+	}
 	saved, err := e.draftUpdate(db, row, next).Save(ctx)
 	// 条件不成立说明行已被其他窗口推进或关闭，按版本冲突处理。
 	if ent.IsNotFound(err) {
 		return nil, flow.ErrConflict
 	}
 	return saved, err
+}
+
+// checkUnissuedDraft 在原单锁内按原单查办理登记，当前修订和经办人不变也算已发。
+func checkUnissuedDraft(ctx context.Context, db *ent.Client, row *ent.HcmRevision) error {
+	issued, err := db.HcmPerDocket.Query().Where(hcmperdocket.TenantID(row.TenantID),
+		hcmperdocket.BookID(row.BookID), hcmperdocket.CaseID(row.CaseID)).Exist(ctx)
+	if issued {
+		return flow.ErrConflict
+	}
+	return err
 }
 
 // draftUpdate 只组装备好条件的更新：写新版本、状态和服务时刻；暂存才覆盖表单对象，作废保留原稿。
