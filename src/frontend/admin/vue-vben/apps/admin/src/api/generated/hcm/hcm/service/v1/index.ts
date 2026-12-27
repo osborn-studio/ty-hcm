@@ -1977,6 +1977,49 @@ export function createPersonnelFieldsClient(
   return {
   };
 }
+// 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
+export type IntakeRequest = {
+  content: string | undefined;
+  count: number | undefined;
+  digest: string | undefined;
+  keys: string[] | undefined;
+  objectId: string | undefined;
+  ordinal: number | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  snapshot: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 只公开本次原件可见的行号、去向和已核原单。
+export type IntakeLine = {
+  caseId: string | undefined;
+  key: string | undefined;
+  needSupervisor: boolean | undefined;
+  row: number | undefined;
+  shortage: boolean | undefined;
+  state: string | undefined;
+};
+
+// 模板与问题清单只在有对应权限时返回。
+export type IntakeReply = {
+  content: string | undefined;
+  lines: IntakeLine[] | undefined;
+  received: number | undefined;
+  snapshot: string | undefined;
+  state: string | undefined;
+};
+
+// 新版正式导入按预发登记、原件分块、逐组确认办理。
+export interface PersonnelIntake {
+}
+
+export function createPersonnelIntakeClient(
+  transport: ClientTransport,
+): PersonnelIntake {
+  return {
+  };
+}
 // 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
 export type PersonnelLegacyQuery = {
   draft: PersonnelDraftRequest | undefined;
@@ -2043,6 +2086,7 @@ export class ApiClient {
   private _personnel?: Personnel;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
+  private _personnelIntake?: PersonnelIntake;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
   private _personnelStewards?: PersonnelStewards;
@@ -2062,6 +2106,10 @@ export class ApiClient {
 
   get personnelFields(): PersonnelFields {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelIntake(): PersonnelIntake {
+    return this._personnelIntake ??= createPersonnelIntakeClient(this._transport);
   }
 
   get personnelLegacy(): PersonnelLegacy {

@@ -572,6 +572,126 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-intake/begin:
+        post:
+            tags:
+                - PersonnelIntake
+            operationId: PersonnelIntake_BeginIntake
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IntakeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/IntakeReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-intake/confirm:
+        post:
+            tags:
+                - PersonnelIntake
+            operationId: PersonnelIntake_ConfirmIntake
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IntakeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/IntakeReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-intake/part:
+        post:
+            tags:
+                - PersonnelIntake
+            operationId: PersonnelIntake_PartIntake
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IntakeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/IntakeReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-intake/preview:
+        post:
+            tags:
+                - PersonnelIntake
+            operationId: PersonnelIntake_PreviewIntake
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IntakeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/IntakeReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-intake/template:
+        post:
+            tags:
+                - PersonnelIntake
+            operationId: PersonnelIntake_TemplateIntake
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IntakeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/IntakeReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-legacy/receipt:
         post:
             tags:
@@ -4187,6 +4307,70 @@ components:
                     description: The type of the serialized message.
             additionalProperties: true
             description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        IntakeLine:
+            type: object
+            properties:
+                row:
+                    type: integer
+                    format: int32
+                key:
+                    type: string
+                state:
+                    type: string
+                caseId:
+                    type: string
+                shortage:
+                    type: boolean
+                needSupervisor:
+                    type: boolean
+            description: 只公开本次原件可见的行号、去向和已核原单。
+        IntakeReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+                snapshot:
+                    type: string
+                received:
+                    type: integer
+                    format: int32
+                lines:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/IntakeLine'
+            description: 模板与问题清单只在有对应权限时返回。
+        IntakeRequest:
+            type: object
+            properties:
+                objectId:
+                    type: string
+                requestId:
+                    type: string
+                templateKey:
+                    type: string
+                count:
+                    type: integer
+                    format: int32
+                size:
+                    type: string
+                digest:
+                    type: string
+                ordinal:
+                    type: integer
+                    format: int32
+                content:
+                    type: string
+                    format: bytes
+                snapshot:
+                    type: string
+                keys:
+                    type: array
+                    items:
+                        type: string
+            description: 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
         LoginRequest:
             type: object
             properties:
@@ -6493,6 +6677,8 @@ tags:
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields
       description: 只有有效的负责人能读取或保存矩阵。
+    - name: PersonnelIntake
+      description: 新版正式导入按预发登记、原件分块、逐组确认办理。
     - name: PersonnelLegacy
       description: 兼容期存量命令只读回查。
     - name: PersonnelOpening

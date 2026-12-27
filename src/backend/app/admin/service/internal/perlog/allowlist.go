@@ -22,6 +22,11 @@ var allowedActions = map[string]struct{}{
 	"SaveFieldMatrix":    {},
 	"FieldHistory":       {},
 	"FieldNotices":       {},
+	"TemplateIntake":     {},
+	"BeginIntake":        {},
+	"PartIntake":         {},
+	"PreviewIntake":      {},
+	"ConfirmIntake":      {},
 	"ReadLegacyReceipt":  {},
 	"PreviewOpening":     {}, "SubmitOpening": {}, "ReviewOpening": {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
