@@ -54,40 +54,77 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 	if e.Form.Stage == "CANCELLED" || e.Form.Stage == "TERMINATED" || action == "STATUS" {
 		return f, nil
 	}
-	store, err := p.store(e.Row.TenantID)
-	if err != nil {
-		return EntryFacts{}, err
-	}
-	if f.Plan, err = e.Plan(ctx, tx); err != nil {
-		return EntryFacts{}, err
-	}
-	if f.Values, err = e.Values(ctx, tx, store); err != nil {
-		return EntryFacts{}, err
-	}
-	if f.Reasons, err = e.Reasons(ctx, tx, store); err != nil {
-		return EntryFacts{}, err
-	}
-	if f.Offer, err = offerOf(ctx, tx, e, store); err != nil {
-		return EntryFacts{}, err
-	}
-	if f.ArrivalState, err = e.ArrivalFact(ctx, tx); err != nil {
-		return EntryFacts{}, err
-	}
-	if f.AnswerState, err = e.ProxyAnswer(ctx, tx); err != nil {
-		return EntryFacts{}, err
-	}
-	stage, err := responseStage(ctx, tx, e)
-	if err != nil {
-		return EntryFacts{}, err
-	}
-	f.CanRespond = e.Form.Mode == "PROXY" && (EntryVerification{Stage: stage, Mode: e.Form.Mode}).responseOpen()
-	if f.Region, err = selfRegion(ctx, tx, k.User); err != nil {
-		return EntryFacts{}, err
-	}
-	if f.Staff, err = selfStaff(ctx, tx, e); err != nil {
+	load := selfFactsLoad{port: p, ctx: ctx, tx: tx, k: k, entry: e}
+	if err = load.fill(&f); err != nil {
 		return EntryFacts{}, err
 	}
 	return f, nil
+}
+
+// selfFactsLoad 在同一锁内事务装配本人可见事实。
+type selfFactsLoad struct {
+	port  SelfPortImpl
+	ctx   context.Context
+	tx    *ent.Tx
+	k     identity.EntryScope
+	entry data.SelfEntry
+}
+
+// fill 按顺序补齐计划、字段、安排、报到和回应状态。
+func (r selfFactsLoad) fill(f *EntryFacts) error {
+	store, err := r.port.store(r.entry.Row.TenantID)
+	if err != nil {
+		return err
+	}
+	if err = r.planValues(store, f); err != nil {
+		return err
+	}
+	if err = r.offerArrival(f); err != nil {
+		return err
+	}
+	return r.responseStaff(f)
+}
+
+// planValues 读取当前计划、现值、原因和已核准安排。
+func (r selfFactsLoad) planValues(store data.SecretRepo, f *EntryFacts) error {
+	var err error
+	// 计划差异由锁内共用资料现值与补交项计算。
+	if f.Plan, err = r.entry.Plan(r.ctx, r.tx, store); err != nil {
+		return err
+	}
+	if f.Values, err = r.entry.Values(r.ctx, r.tx, store); err != nil {
+		return err
+	}
+	if f.Reasons, err = r.entry.Reasons(r.ctx, r.tx, store); err != nil {
+		return err
+	}
+	f.Offer, err = offerOf(r.ctx, r.tx, r.entry, store)
+	return err
+}
+
+// offerArrival 补报到事实与本人当前回应状态。
+func (r selfFactsLoad) offerArrival(f *EntryFacts) error {
+	var err error
+	if f.ArrivalState, err = r.entry.ArrivalFact(r.ctx, r.tx); err != nil {
+		return err
+	}
+	f.AnswerState, err = r.entry.ProxyAnswer(r.ctx, r.tx)
+	return err
+}
+
+// responseStaff 补回应资格、手机属地与已办成实发工号。
+func (r selfFactsLoad) responseStaff(f *EntryFacts) error {
+	stage, err := responseStage(r.ctx, r.tx, r.entry)
+	if err != nil {
+		return err
+	}
+	// 代录确认只在当前步骤和原单模式下开放。
+	f.CanRespond = r.entry.Form.Mode == "PROXY" && (EntryVerification{Stage: stage, Mode: r.entry.Form.Mode}).responseOpen()
+	if f.Region, err = selfRegion(r.ctx, r.tx, r.k.User); err != nil {
+		return err
+	}
+	f.Staff, err = selfStaff(r.ctx, r.tx, r.entry)
+	return err
 }
 
 // offerOf 只投影本人安排，金额单位不在此拼接。
@@ -119,11 +156,11 @@ func (p SelfPortImpl) CheckFiles(ctx context.Context, tx *ent.Tx, k identity.Ent
 // RecordSelf 暂存只密封掩码项，声明时落本人真实性证据并切步。
 func (p SelfPortImpl) RecordSelf(ctx context.Context, tx *ent.Tx, k identity.EntryScope, edit EntryEdit) error {
 	e, err := data.LoadSelfEntry(ctx, tx, k, time.Now().UTC())
-	if err != nil {
+	if err != nil || e.Form.Target != edit.Target {
+		if err == nil {
+			err = roles.ErrConflict
+		}
 		return err
-	}
-	if e.Form.Target != edit.Target {
-		return roles.ErrConflict
 	}
 	store, err := p.store(e.Row.TenantID)
 	if err != nil {
@@ -133,24 +170,30 @@ func (p SelfPortImpl) RecordSelf(ctx context.Context, tx *ent.Tx, k identity.Ent
 	if edit.Submit {
 		code = selfSubmitCommand
 	}
-	cmd, err := selfCommandRow(ctx, tx, e, code, edit.Request)
+	cmd, err := selfCommandRow(ctx, tx, e, selfCommandKey{Code: code, Request: edit.Request})
 	if err != nil {
 		return err
 	}
+	write := data.SelfWriteContext{TX: tx, Store: store, Command: cmd.ID}
 	if edit.Submit {
-		return e.Declare(ctx, tx, store, cmd.ID, edit.Confirm)
+		return e.Declare(ctx, write, edit.Confirm)
 	}
+	return e.SaveValues(ctx, write, selfMasked(edit))
+}
+
+// selfMasked 只取本次掩码声明的变更值，未点名项不接受页面输入。
+func selfMasked(edit EntryEdit) map[string]string {
 	changes := map[string]string{}
 	for _, key := range edit.Mask {
 		changes[key] = edit.Values[key]
 	}
-	return e.SaveValues(ctx, tx, store, cmd.ID, changes)
+	return changes
 }
 
-// selfCommandRow 暂存与声明共用已受理命令，缺失即视为未受理。
-func selfCommandRow(ctx context.Context, tx *ent.Tx, e data.SelfEntry, code, request string) (*ent.HcmCommand, error) {
+// selfCommandRow 暂存、声明与回应共用已受理命令，缺失即视为未受理。
+func selfCommandRow(ctx context.Context, tx *ent.Tx, e data.SelfEntry, key selfCommandKey) (*ent.HcmCommand, error) {
 	row, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(e.Row.TenantID), hcmcommand.BookID(e.Row.BookID),
-		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(code), hcmcommand.RequestKey(request)).Only(ctx)
+		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(key.Code), hcmcommand.RequestKey(key.Request)).Only(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, roles.ErrConflict
@@ -204,12 +247,9 @@ type SelfResponsePort struct {
 
 // LoadResponse 只有本单当前版本可被本人回应，代录须有本版记录。
 func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identity.EntryScope, target data.FormTarget) (EntryVerification, error) {
-	e, err := data.LoadSelfEntry(ctx, tx, k, time.Now().UTC())
+	e, err := selfResponseEntry(ctx, tx, k, target)
 	if err != nil {
 		return EntryVerification{}, err
-	}
-	if e.Form.Target != target {
-		return EntryVerification{}, errSelfVersion
 	}
 	stage, err := responseStage(ctx, tx, e)
 	if err != nil {
@@ -220,6 +260,23 @@ func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identi
 	if e.Row.FillMode != "PROXY" {
 		return v, nil
 	}
+	return p.proxyVerification(ctx, tx, e, v)
+}
+
+// selfResponseEntry 读取当前版本，页面定位不符时要求重新读取。
+func selfResponseEntry(ctx context.Context, tx *ent.Tx, k identity.EntryScope, target data.FormTarget) (data.SelfEntry, error) {
+	e, err := data.LoadSelfEntry(ctx, tx, k, time.Now().UTC())
+	if err != nil {
+		return data.SelfEntry{}, err
+	}
+	if e.Form.Target != target {
+		return data.SelfEntry{}, errSelfVersion
+	}
+	return e, nil
+}
+
+// proxyVerification 只按当前表单的受控代录结论映射本人回应状态。
+func (p SelfResponsePort) proxyVerification(ctx context.Context, tx *ent.Tx, e data.SelfEntry, v EntryVerification) (EntryVerification, error) {
 	record, err := e.ProxyRecord(ctx, tx)
 	if err != nil {
 		// 资料改版或缺少当版代录记录时视为未确认，由本人重新核对。
@@ -256,26 +313,25 @@ func responseStage(ctx context.Context, tx *ent.Tx, e data.SelfEntry) (string, e
 
 // StoreResponse 说明只密封到本命令，确认与异议均追加到代录证据。
 func (p SelfResponsePort) StoreResponse(ctx context.Context, tx *ent.Tx, k identity.EntryScope, c ResponseChange) error {
-	e, err := data.LoadSelfEntry(ctx, tx, k, time.Now().UTC())
+	e, err := selfResponseEntry(ctx, tx, k, c.Target)
 	if err != nil {
 		return err
-	}
-	if e.Form.Target != c.Target {
-		return errSelfVersion
 	}
 	store, err := (SelfPortImpl{Materials: p.Materials}).store(e.Row.TenantID)
 	if err != nil {
 		return err
 	}
 	code := selfConfirmCommand
+	// 报错使用独立动作码，证据仍指向同一原修订。
 	if c.Action == "DISPUTE" {
 		code = selfDisputeCommand
 	}
-	cmd, err := selfCommandRow(ctx, tx, e, code, c.Request)
+	cmd, err := selfCommandRow(ctx, tx, e, selfCommandKey{Code: code, Request: c.Request})
 	if err != nil {
 		return err
 	}
-	return e.SaveAnswer(ctx, tx, store, cmd.ID, c.Action, c.Reason, c.State.Answer.Keys)
+	return e.SaveAnswer(ctx, data.SelfAnswerWrite{TX: tx, Store: store, Command: cmd.ID,
+		Action: c.Action, Reason: c.Reason, Checked: c.State.Answer.Keys})
 }
 
 // selfFailure 未装配正式密钥的本人入口一律停办。

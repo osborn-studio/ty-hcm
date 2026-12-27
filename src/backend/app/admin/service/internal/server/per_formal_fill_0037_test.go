@@ -64,29 +64,31 @@ func (v *intake0035) uploadParts0037(t *testing.T, u data.UploadRepo, p data.Upl
 // fill0037 本人经专用入口完成读取、暂存、上传和声明，不修改原单阶段和密封版本。
 func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	t.Helper()
-	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
-	v := &intake0035{originals21: o, ctx: x.ctx}
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
-	s := x.session0037(t, v)
-	f := x.selfLogin0037(t, v, s)
+	v, f := x.selfOpen0035(t, d)
 	t.Log("本人独立登录")
 	v.selfRead0037(t, f)
-	if x.person.Existing != 0 {
-		// 共用资料只读，借暂存改写他人现版必须被拒绝。
-		f.call(t, "my-entry/save", v.selfBody0037(t, x.person.details0037()), 409)
-	} else {
-		v.selfSave0037(t, f, x.person.details0037())
-	}
+	x.selfBegin0037(t, v, f)
 	t.Log("资料密封")
 	v.selfPhoto0037(t, f, "ID_BOTH")
 	v.selfPhoto0037(t, f, "BANK_CARD")
 	t.Log("完成原件归单")
+	// 声明前再读当前页，补交与重认项随声明一并提交。
 	view := v.selfRead0037(t, f)
 	v.selfDeclare0037(t, f, view)
 	t.Log("本人声明送审")
 	v.readDraft0037(t)
 	return v
+}
+
+// selfBegin0037 首次填写提交资料，已有在职共用资料时只确认只读拒绝改写。
+func (x *formal0037) selfBegin0037(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
+	if x.person.Existing != 0 {
+		// 共用资料只读，借暂存改写他人现版必须被拒绝。
+		f.call(t, "my-entry/save", v.selfBody0037(t, x.person.details0037()), 409)
+		return
+	}
+	v.selfSave0037(t, f, x.person.details0037())
 }
 
 // readDraft0037 取实际提交的受控引用作为核验依据。

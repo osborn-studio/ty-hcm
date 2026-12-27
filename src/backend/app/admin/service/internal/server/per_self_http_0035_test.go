@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -11,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
@@ -24,17 +25,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
-
-// selfOpen0035 从真实登记激活并登录本人专用入口。
-func (x *formal0037) selfOpen0035(t *testing.T, d *ent.HcmPerDocket) (*intake0035, *fixture) {
-	t.Helper()
-	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
-	v := &intake0035{originals21: o, ctx: x.ctx}
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
-	s := x.session0037(t, v)
-	return v, x.selfLogin0037(t, v, s)
-}
 
 // selfRelogin0035 使用已启用的本人账号重新登录，不签发第二张启用票。
 func (x *formal0037) selfRelogin0035(t *testing.T, v *intake0035) *fixture {
@@ -58,21 +48,29 @@ func (v *intake0035) selfChangeBody0035(t *testing.T, values map[string]string, 
 	return body
 }
 
+// selfAnswer0035 一次代录确认或报错的请求参数。
+type selfAnswer0035 struct {
+	Action  string
+	Fields  []string
+	Reason  string
+	Request string
+}
+
 // selfAnswerBody0035 本人确认或报错只带当前版本和本次请求号。
-func (v *intake0035) selfAnswerBody0035(t *testing.T, action string, fields []string, reason, request string) object {
+func (v *intake0035) selfAnswerBody0035(t *testing.T, q selfAnswer0035) object {
 	t.Helper()
 	v.refresh0037(t)
-	if request == "" {
-		request = rand.Text()
+	if q.Request == "" {
+		q.Request = rand.Text()
 	}
-	body := object{"caseId": strconv.FormatInt(v.d.CaseID, 10), "requestId": request,
+	body := object{"caseId": strconv.FormatInt(v.d.CaseID, 10), "requestId": q.Request,
 		"revision": strconv.FormatInt(v.d.RevisionID, 10), "version": strconv.FormatInt(v.d.Version, 10),
-		"epoch": strconv.FormatInt(v.d.FillEpoch, 10), "action": action}
-	if len(fields) > 0 {
-		body["fields"] = fields
+		"epoch": strconv.FormatInt(v.d.FillEpoch, 10), "action": q.Action}
+	if len(q.Fields) > 0 {
+		body["fields"] = q.Fields
 	}
-	if reason != "" {
-		body["reason"] = reason
+	if q.Reason != "" {
+		body["reason"] = q.Reason
 	}
 	return body
 }
@@ -82,6 +80,13 @@ func (v *intake0035) selfEvidenceCount(t *testing.T, event string) int {
 	t.Helper()
 	return v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(1), hcmperevidence.RevisionID(v.d.RevisionID),
 		hcmperevidence.EventKey(event)).CountX(v.ctx)
+}
+
+// selfProxyEvents0035 统计本修订代录证据数量。
+func (v *intake0035) selfProxyEvents0035(t *testing.T) int {
+	t.Helper()
+	return v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID),
+		hcmperevidence.EventKey("ENTRY_PROXY")).CountX(v.ctx)
 }
 
 // selfProxyStatus0035 使用现有原单查询核对本人结论，不手动写证据表。
@@ -98,14 +103,28 @@ func TestPER0035SelfEntryHTTP(t *testing.T) {
 	x.prepareApplicant0037(t, formalApplicant0037{})
 	d := x.register0037(t)
 	v, f := x.selfOpen0035(t, d)
+	selfRejectGuests0035(t, v, f)
+	selfAssertFirstView0035(t, v.selfRead0037(t, f))
+	selfAssertMissingCase0035(t, v, f)
+	selfSaveFlow0035(t, x, v, f)
+	selfUploadFlow0035(t, x, v, f)
+	selfDeclareFlow0035(t, v, f)
+	selfCancelledView0035(t, v, f)
+}
+
+// selfRejectGuests0035 未登录和伪造令牌都不返回任何单据内容。
+func selfRejectGuests0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
 	caseID := strconv.FormatInt(v.d.CaseID, 10)
-	// 未登录与伪造令牌都按会话拒绝，不返回任何单据内容。
 	ghost := &fixture{http: f.http}
 	ghost.call(t, selfRead0037Path, object{"caseId": caseID}, 401)
 	ghost.token = "forged"
 	ghost.call(t, selfRead0037Path, object{"caseId": caseID}, 401)
-	// 本人读取当前步骤、可改项、安排与金额；工资组、编制与意见不在投影内。
-	view := v.selfRead0037(t, f)
+}
+
+// selfAssertFirstView0035 校验首次页面的步骤、动作、安排和允许项白名单。
+func selfAssertFirstView0035(t *testing.T, view object) {
+	t.Helper()
 	require.Equal(t, "FILL", view["stage"])
 	require.Equal(t, "待填写", view["message"])
 	require.Equal(t, []any{"SAVE", "SUBMIT"}, view["actions"])
@@ -117,57 +136,94 @@ func TestPER0035SelfEntryHTTP(t *testing.T) {
 	require.Equal(t, "MONTH", offer["unit"])
 	require.Contains(t, fmt.Sprint(view["allowed"]), "name")
 	require.NotContains(t, fmt.Sprint(view["allowed"]), "payGroup")
-	// 借传其他单号与不存在同错，不泄露他人单据。
+}
+
+// selfAssertMissingCase0035 借传不存在或其他单号与其他单据同错。
+func selfAssertMissingCase0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
 	f.call(t, selfRead0037Path, object{"caseId": strconv.FormatInt(v.d.CaseID+100000, 10)}, 404)
-	// 旧页面版本先给版本冲突提示，不推进填写稿。
-	stale := v.selfChangeBody0035(t, x.person.details0037(), "")
-	stale["version"] = "999"
-	conflict := f.call(t, "my-entry/save", stale, 409)
-	require.Contains(t, fmt.Sprint(conflict["message"]), "资料版本已变化")
-	// 首次暂存与同请求号重试只推进一版并只保留一条受理。
+}
+
+// selfSaveFlow0035 覆盖旧版本提示、首次暂存和同请求号重放与冲突。
+func selfSaveFlow0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+	t.Helper()
+	selfSaveStale0035(t, x, v, f)
 	request := rand.Text()
 	values := x.person.details0037()
 	saveBody := v.selfChangeBody0035(t, values, request)
 	first := f.call(t, "my-entry/save", saveBody, 200)
 	v.refresh0037(t)
 	require.Equal(t, strconv.FormatInt(v.d.Version, 10), fmt.Sprint(first["version"]))
-	beforeRetry := v.d.Version
+	selfSaveReplay0035(t, v, f, request, saveBody, first["version"])
+	selfSaveChanged0035(t, v, f, values, saveBody)
+	selfSavePhone0035(t, v, f)
+}
+
+// selfSaveStale0035 旧页面版本先给明确版本冲突提示，不推进填写稿。
+func selfSaveStale0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+	t.Helper()
+	stale := v.selfChangeBody0035(t, x.person.details0037(), "")
+	stale["version"] = "999"
+	conflict := f.call(t, "my-entry/save", stale, 409)
+	require.Contains(t, fmt.Sprint(conflict["message"]), "资料版本已变化")
+}
+
+// selfSaveReplay0035 同请求号重试只回读数、不推进版本且只保留一条受理。
+func selfSaveReplay0035(t *testing.T, v *intake0035, f *fixture, request string, saveBody object, version any) {
+	t.Helper()
+	before := v.d.Version
 	retry := f.call(t, "my-entry/save", saveBody, 200)
-	require.Equal(t, first["version"], retry["version"])
-	require.Equal(t, beforeRetry, v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID).Version)
+	require.Equal(t, version, retry["version"])
+	require.Equal(t, before, v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID).Version)
 	require.Equal(t, 1, v.db.Client.HcmCommand.Query().Where(hcmcommand.TenantID(1),
 		hcmcommand.ActionCode("PER_SELF_SAVE"), hcmcommand.RequestKey(request)).CountX(v.ctx))
-	// 同一请求号更换内容必须冲突，不能伪装重放。
+}
+
+// selfSaveChanged0035 同一请求号换内容必须冲突，不能伪装重放。
+func selfSaveChanged0035(t *testing.T, v *intake0035, f *fixture, values map[string]string, saveBody object) {
+	t.Helper()
 	diff := object{}
 	for k, value := range saveBody {
 		diff[k] = value
 	}
-	changedValues := map[string]string{}
+	changed := map[string]string{}
 	for k, value := range values {
-		changedValues[k] = value
+		changed[k] = value
 	}
-	changedValues["phone"] = "+8613900000001"
-	diff["values"] = changedValues
+	changed["phone"] = "+8613900000001"
+	diff["values"] = changed
 	f.call(t, "my-entry/save", diff, 409)
-	// 本人改手机号后回读新值，不能写回共用或安排字段。
+}
+
+// selfSavePhone0035 本人改手机号后回读新值。
+func selfSavePhone0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
 	updateBody := v.selfChangeBody0035(t, map[string]string{"phone": "+8613900000002"}, rand.Text())
 	f.call(t, "my-entry/save", updateBody, 200)
-	view = v.selfRead0037(t, f)
+	view := v.selfRead0037(t, f)
 	require.Equal(t, "+8613900000002", view["values"].(object)["phone"])
-	// 上传证件和银行卡原件，替换证件须递增版本并刷新原件。
+}
+
+// selfUploadFlow0035 上传证件和银行卡原件，替换证件递增版号。
+func selfUploadFlow0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+	t.Helper()
+	_ = x
 	v.selfPhoto0037(t, f, "ID_BOTH")
 	v.selfPhoto0037(t, f, "BANK_CARD")
-	view = v.selfRead0037(t, f)
+	view := v.selfRead0037(t, f)
 	require.Equal(t, "1", view["values"].(object)["identity.photo"])
 	require.Equal(t, "1", view["values"].(object)["bank.photo"])
 	v.selfPhoto0037(t, f, "ID_BOTH")
 	var form data.FormContent
 	require.NoError(t, json.Unmarshal(v.d.Form, &form))
 	require.Equal(t, int64(2), form.Originals.Files[0].Edition)
-	// 缺少真实性声明不能提交。
+}
+
+// selfDeclareFlow0035 缺少声明拒交，声明与切步同事务且重放不重复留证。
+func selfDeclareFlow0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
 	noTruth := v.selfChangeBody0035(t, nil, rand.Text())
 	f.call(t, "my-entry/declare", noTruth, 400)
-	// 声明与原单切步同一次提交，重试不追加第二份真实性证据。
 	declare := v.selfChangeBody0035(t, nil, rand.Text())
 	declare["truth"] = true
 	declared := f.call(t, "my-entry/declare", declare, 200)
@@ -177,15 +233,24 @@ func TestPER0035SelfEntryHTTP(t *testing.T) {
 	replayed := f.call(t, "my-entry/declare", declare, 200)
 	require.Equal(t, declared["version"], replayed["version"])
 	require.Equal(t, 1, v.selfEvidenceCount(t, "ENTRY_TRUTH"))
-	// 声明后回读进入等待 HR 核验，旧页面不能再改资料。
-	view = v.selfRead0037(t, f)
+	selfDeclaredView0035(t, v, f)
+}
+
+// selfDeclaredView0035 声明后进入等待核验，旧页面不能再改资料。
+func selfDeclaredView0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
+	view := v.selfRead0037(t, f)
 	require.Equal(t, "VERIFY", view["stage"])
 	require.Equal(t, "等待 HR 核验", view["message"])
 	require.Empty(t, view["actions"])
 	old := v.selfChangeBody0035(t, map[string]string{"name": "合成姓名乙"}, rand.Text())
 	old["version"] = strconv.FormatInt(v.d.Version-1, 10)
 	f.call(t, "my-entry/save", old, 409)
-	// 取消后只保留状态提示，不返回资料、安排或动作。
+}
+
+// selfCancelledView0035 取消后只留状态提示，不返回资料、安排或动作。
+func selfCancelledView0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
 	v.db.Client.HcmPerEntryAccess.Update().Where(hcmperentryaccess.CaseID(v.d.CaseID),
 		hcmperentryaccess.StateIn("WRITABLE", "READ_ONLY")).SetState("CANCELLED").
 		SetExpiresAt(time.Now().UTC().Add(24 * time.Hour)).ExecX(v.ctx)
@@ -204,9 +269,16 @@ func TestPER0035SelfEntryHTTP(t *testing.T) {
 func TestPER0035SelfEntryProxyHTTP(t *testing.T) {
 	x, v := formalProxy0036(t)
 	x.submitProxy0036(t, v)
-	s := x.session0037(t, v)
-	f := x.selfLogin0037(t, v, s)
-	view := v.selfRead0037(t, f)
+	f := x.selfLogin0037(t, v, x.session0037(t, v))
+	selfProxyView0035(t, x, v.selfRead0037(t, f))
+	selfProxyConfirm0035(t, v, f)
+	selfProxyEdit0035(t, x, v, f)
+	selfProxyDispute0035(t, v, f)
+}
+
+// selfProxyView0035 本人经入口看到代录内容和本人动作。
+func selfProxyView0035(t *testing.T, x *formal0037, view object) {
+	t.Helper()
 	require.Equal(t, "VERIFY", view["stage"])
 	values := view["values"].(object)
 	require.Equal(t, x.person.Name, values["name"])
@@ -214,101 +286,146 @@ func TestPER0035SelfEntryProxyHTTP(t *testing.T) {
 	require.Equal(t, x.person.Card, values["bank.number"])
 	require.Equal(t, "6300.00", view["offer"].(object)["amount"])
 	require.ElementsMatch(t, []any{"CONFIRM", "DISPUTE"}, view["actions"])
-	// 本人确认只追加一份证据，同请求号重试不重复写入。
-	confirm := v.selfAnswerBody0035(t, "CONFIRM", nil, "", rand.Text())
+}
+
+// selfProxyConfirm0035 确认与重试只追加一份证据。
+func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
+	confirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
 	confirmed := f.call(t, "my-entry/answer", confirm, 200)
 	require.Equal(t, "", confirmed["state"])
 	require.Equal(t, "本人已确认", v.selfProxyStatus0035(t).Label())
 	retry := f.call(t, "my-entry/answer", confirm, 200)
 	require.Equal(t, confirmed["version"], retry["version"])
-	same := f.call(t, "my-entry/answer", confirm, 200)
-	require.Equal(t, "", same["state"])
-	proxyEvents := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID),
-		hcmperevidence.EventKey("ENTRY_PROXY")).CountX(v.ctx)
-	require.Equal(t, 2, proxyEvents)
-	// 经办再改银行名称后旧确认作废，本人读取新内容并重新确认。
+	require.Equal(t, "", retry["state"])
+	require.Equal(t, 2, v.selfProxyEvents0035(t))
+}
+
+// selfProxyEdit0035 经办再改银行名称后旧确认作废，本人重读新值并重新确认。
+func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+	t.Helper()
 	// HR 代录改写入口由 b36e 线提供，此处沿用其既有正式代录夹具推动原单。
 	x.person.Bank = "示例银行新城支行"
 	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SUBMIT"), map[string]string{"bank.name": x.person.Bank, "bank.number": x.person.Card})
 	require.Equal(t, "本人未确认", v.selfProxyStatus0035(t).Label())
-	view = v.selfRead0037(t, f)
+	view := v.selfRead0037(t, f)
 	require.Equal(t, x.person.Bank, view["values"].(object)["bank.name"])
-	f.call(t, "my-entry/answer", v.selfAnswerBody0035(t, "CONFIRM", nil, "", rand.Text()), 200)
+	reconfirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
+	f.call(t, "my-entry/answer", reconfirm, 200)
 	require.Equal(t, "本人已确认", v.selfProxyStatus0035(t).Label())
-	proxyEvents += 2
-	// 点有误须写明原因并选择项目，原因只以密文引用落账。
-	dispute := v.selfAnswerBody0035(t, "DISPUTE", []string{"phone"}, "手机号填写有误", rand.Text())
+}
+
+// selfProxyDispute0035 点有误须写明原因并选择项目，原因只以密文引用落账。
+func selfProxyDispute0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
+	dispute := v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Fields: []string{"phone"}, Reason: "手机号填写有误", Request: rand.Text()})
 	disputed := f.call(t, "my-entry/answer", dispute, 200)
 	require.Equal(t, "CHECK", disputed["state"])
 	require.Equal(t, "本人说有误", v.selfProxyStatus0035(t).Label())
 	replayed := f.call(t, "my-entry/answer", dispute, 200)
 	require.Equal(t, "CHECK", replayed["state"])
-	require.Equal(t, proxyEvents+1, v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID),
-		hcmperevidence.EventKey("ENTRY_PROXY")).CountX(v.ctx))
+	require.Equal(t, 1, v.selfProxyEvents0035(t)-4)
+	selfProxyReason0035(t, v)
+	selfProxyBlocked0035(t, v, f)
+}
+
+// selfProxyReason0035 最后一份代录证据引用说明密文，不保存原文。
+func selfProxyReason0035(t *testing.T, v *intake0035) {
+	t.Helper()
 	last := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID),
 		hcmperevidence.EventKey("ENTRY_PROXY")).Order(ent.Desc(hcmperevidence.FieldEdition)).FirstX(v.ctx)
 	require.NotNil(t, last.ReasonRef)
 	require.Positive(t, v.db.Client.HcmPerSecret.Query().Where(hcmpersecret.ID(*last.ReasonRef),
 		hcmpersecret.Item("REASON"), hcmpersecret.CaseID(v.d.CaseID)).CountX(v.ctx))
-	// 异议未解决时不能直接确认，读取时显示等待 HR 核实。
-	f.call(t, "my-entry/answer", v.selfAnswerBody0035(t, "CONFIRM", nil, "", rand.Text()), 409)
+}
+
+// selfProxyBlocked0035 异议未解决时不能确认，缺原因或空字段直接拒绝。
+func selfProxyBlocked0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
+	confirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
+	f.call(t, "my-entry/answer", confirm, 409)
 	blocked := v.selfRead0037(t, f)
 	require.Equal(t, "等待 HR 核实", blocked["message"])
 	require.Empty(t, blocked["actions"])
-	// 缺原因或空字段的报错直接拒绝。
-	f.call(t, "my-entry/answer", v.selfAnswerBody0035(t, "DISPUTE", []string{"phone"}, "", rand.Text()), 400)
-	f.call(t, "my-entry/answer", v.selfAnswerBody0035(t, "DISPUTE", nil, "缺少项目", rand.Text()), 400)
+	badReason := v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Fields: []string{"phone"}, Request: rand.Text()})
+	f.call(t, "my-entry/answer", badReason, 400)
+	badFields := v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Reason: "缺少项目", Request: rand.Text()})
+	f.call(t, "my-entry/answer", badFields, 400)
 }
 
-// swapSharedProfile0035 模拟另一家公司在用资料换版（0026 正式入口尚未合入），走生产资料采用接口。
-func swapSharedProfile0035(t *testing.T, x *formal0037, v *intake0035, field, value string) {
+// sharedSwap0035 模拟另一家公司在用资料换版（0026 正式入口尚未合入）。
+type sharedSwap0035 struct {
+	x     *formal0037
+	v     *intake0035
+	field string
+	value string
+}
+
+// swapShared0035 经生产资料采用接口写入共用现值并切换档案版本。
+func (w sharedSwap0035) swap(t *testing.T) {
 	t.Helper()
-	ctx, db := viewer.NewSystemViewerContext(t.Context()), x.db.Client
-	row := db.HcmPerDocket.GetX(ctx, v.d.ID)
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), w.x.db.Client
+	row := db.HcmPerDocket.GetX(ctx, w.v.d.ID)
 	require.NotNil(t, row.PersonID)
-	root := *row.PersonID
-	cmd := v.command(t, "PER_TEST_PROFILE_CHANGE")
-	item := "NAME"
-	if field == "PHONE" {
-		item = "PHONE"
-	}
+	cmd := w.v.command(t, "PER_TEST_PROFILE_CHANGE")
 	ensure(t, roles.AttemptTransaction(t.Context(), db, func(tx *ent.Tx) error {
-		p := db.HcmPerPerson.GetX(ctx, root)
-		at := time.Now().UTC()
-		uses, err := data.LockProfileWorks(ctx, tx, data.ProfileWorkQuery{Tenant: p.TenantID, Person: p.ID, At: at})
-		if err != nil {
-			return err
-		}
-		if len(uses) == 0 {
-			return errors.New("模拟换版缺少在职用途")
-		}
-		prof, err := tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(p.TenantID), hcmperprofile.PersonID(p.ID),
-			hcmperprofile.FieldCode(field), hcmperprofile.ActiveUntilIsNil()).Order(ent.Desc(hcmperprofile.FieldEdition)).Only(ctx)
-		if err != nil {
-			return err
-		}
-		use := data.SecretUse{Tenant: p.TenantID, Book: row.BookID, Command: cmd.ID, Person: p.ID, Company: row.CompanyKey,
-			Subject: p.PersonKey, Scope: "profile/change"}
-		ref, err := x.store.Write(ctx, tx, data.SecretWrite{Use: use, Item: item, Plain: []byte(value)})
-		if err != nil {
-			return err
-		}
-		rev := row.RevisionID
-		_, err = data.AdoptProfile(ctx, tx, data.ProfileAdoption{Keys: x.store.Keys, Tenant: p.TenantID, Person: p.ID,
-			Field: field, Previous: prof.ID, Expected: prof.Version, Secret: ref.ID, Revision: &rev,
-			Command: cmd.ID, At: at, Uses: uses})
-		return err
+		return w.adopt(ctx, tx, row, cmd.ID)
 	}).Err)
 }
 
-// TestPER0035SelfEntryProfileHTTP 未送审共用资料换版只作废相关核验，在审时必须先撤回或退回。
+// adopt 在同一事务锁在职用途、密封新值并采用新档案版。
+func (w sharedSwap0035) adopt(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, cmd int64) error {
+	p := tx.Client().HcmPerPerson.GetX(ctx, *row.PersonID)
+	at := time.Now().UTC()
+	uses, err := data.LockProfileWorks(ctx, tx, data.ProfileWorkQuery{Tenant: p.TenantID, Person: p.ID, At: at})
+	if err != nil || len(uses) == 0 {
+		if err == nil {
+			err = errors.New("模拟换版缺少在职用途")
+		}
+		return err
+	}
+	prof, err := tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(p.TenantID), hcmperprofile.PersonID(p.ID),
+		hcmperprofile.FieldCode(w.field), hcmperprofile.ActiveUntilIsNil()).Order(ent.Desc(hcmperprofile.FieldEdition)).Only(ctx)
+	if err != nil {
+		return err
+	}
+	return w.adoptSecret(ctx, tx, data.ProfileAdoption{Keys: w.x.store.Keys, Tenant: p.TenantID, Person: p.ID,
+		Field: w.field, Previous: prof.ID, Expected: prof.Version, Revision: &row.RevisionID, Command: cmd, At: at, Uses: uses},
+		data.SecretUse{Tenant: p.TenantID, Book: row.BookID, Command: cmd, Person: p.ID, Company: row.CompanyKey,
+			Subject: p.PersonKey, Scope: "profile/change"})
+}
+
+// adoptSecret 密封本次共用现值并完成档案采用。
+func (w sharedSwap0035) adoptSecret(ctx context.Context, tx *ent.Tx, a data.ProfileAdoption, use data.SecretUse) error {
+	item := "NAME"
+	if w.field == "PHONE" {
+		item = "PHONE"
+	}
+	ref, err := w.x.store.Write(ctx, tx, data.SecretWrite{Use: use, Item: item, Plain: []byte(w.value)})
+	if err != nil {
+		return err
+	}
+	a.Secret = ref.ID
+	_, err = data.AdoptProfile(ctx, tx, a)
+	return err
+}
+
+// TestPER0035SelfEntryProfileHTTP 未送审共用资料换版只作废相关项，在审时必须先撤回或退回。
 func TestPER0035SelfEntryProfileHTTP(t *testing.T) {
 	x := startFormal0037(t)
 	first := x.employ0037(t, formalApplicant0037{})
 	x.prepareApplicant0037(t, formalApplicant0037{Company: "co2", Existing: first.PersonID})
 	d := x.register0037(t)
 	v, f := x.selfOpen0035(t, d)
-	// 已有在职档案时共用值只读，首次读取按现档收窄并只允许补本单照片。
+	selfProfileOpen0035(t, v, f)
+	selfProfileUnsent0035(t, x, v, f)
+	selfProfileSubmit0035(t, v, f)
+	selfProfileFrozen0035(t, x, v, f)
+}
+
+// selfProfileOpen0035 已有在职档案时首次读取只允许补本单照片。
+func selfProfileOpen0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
 	initial := v.selfRead0037(t, f)
 	require.Equal(t, "FILL", initial["stage"])
 	require.NotContains(t, fmt.Sprint(initial["allowed"]), "name")
@@ -318,15 +435,24 @@ func TestPER0035SelfEntryProfileHTTP(t *testing.T) {
 	require.Equal(t, "FILL", view["stage"])
 	require.NotContains(t, fmt.Sprint(view["allowed"]), "name")
 	v.selfDeclare0037(t, f, view)
-	// 未送审时共用姓名换版只点名新姓名，其他资料继续沿用原值。
-	swapSharedProfile0035(t, x, v, "NAME", "合成新名")
-	view = v.selfRead0037(t, f)
+}
+
+// selfProfileUnsent0035 未送审共用姓名换版只点名新姓名，其他值继续沿用。
+func selfProfileUnsent0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+	t.Helper()
+	sharedSwap0035{x: x, v: v, field: "NAME", value: "合成新名"}.swap(t)
+	view := v.selfRead0037(t, f)
 	require.Equal(t, "SUPPLEMENT", view["stage"])
 	require.Contains(t, fmt.Sprint(view["reasons"]), "在用资料已变化")
 	require.Len(t, view["reasons"].(object), 1)
 	require.Equal(t, "合成新名", view["values"].(object)["name"])
 	require.Equal(t, "+8613900000000", view["values"].(object)["phone"])
-	// 重认只读新姓名版本后可继续补交。
+	selfProfileReconfirm0035(t, v, f, view)
+}
+
+// selfProfileReconfirm0035 重认只读新姓名版本后可继续补交。
+func selfProfileReconfirm0035(t *testing.T, v *intake0035, f *fixture, view object) {
+	t.Helper()
 	confirm := view["confirm"].(object)
 	require.Len(t, confirm, 1)
 	body := v.selfChangeBody0035(t, nil, rand.Text())
@@ -335,16 +461,24 @@ func TestPER0035SelfEntryProfileHTTP(t *testing.T) {
 	f.call(t, "my-entry/declare", body, 200)
 	v.refresh0037(t)
 	v.readDraft0037(t)
-	// 送审后进入审批在审，本人再改资料必须先撤回或退回。
+}
+
+// selfProfileSubmit0035 七项核验后送审进入审批在审。
+func selfProfileSubmit0035(t *testing.T, v *intake0035, f *fixture) {
+	t.Helper()
 	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
 		v.verifyField0037(t, field)
 	}
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	require.Equal(t, "PENDING", sent["state"])
 	v.refresh0037(t)
-	// 在审期间共用电话再次换版，本人保存必须被拒并给出撤回或退回提示。
+}
+
+// selfProfileFrozen0035 在审期间换版只能撤回或退回，本人保存不改原单。
+func selfProfileFrozen0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+	t.Helper()
 	before := v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID)
-	swapSharedProfile0035(t, x, v, "PHONE", "+8613900000008")
+	sharedSwap0035{x: x, v: v, field: "PHONE", value: "+8613900000008"}.swap(t)
 	inReview := v.selfRead0037(t, f)
 	require.Equal(t, "PENDING", inReview["stage"])
 	require.Equal(t, "公司正在审批", inReview["message"])
@@ -366,49 +500,84 @@ func TestPER0035SelfEntryOtherCaseHTTP(t *testing.T) {
 		Identity: document0037(9), Phone: "+8613900000009", Bank: "合成银行", Card: "000012345679"})
 	other := x.register0037(t)
 	require.NotEqual(t, first.CaseID, other.CaseID)
-	before := x.db.Client.HcmPerDocket.GetX(x.ctx, other.ID)
+	selfOtherProbe0035(t, v, f, other)
+}
+
+// selfOtherProbe0035 用本人令牌读取、保存、上传和回应他单均返回不可见且原单不变。
+func selfOtherProbe0035(t *testing.T, v *intake0035, f *fixture, other *ent.HcmPerDocket) {
+	t.Helper()
+	before := v.db.Client.HcmPerDocket.GetX(v.ctx, other.ID)
 	caseID := strconv.FormatInt(other.CaseID, 10)
 	f.call(t, selfRead0037Path, object{"caseId": caseID}, 404)
-	change := v.selfChangeBody0035(t, map[string]string{"name": "合成他名"}, rand.Text())
-	change["caseId"], change["revision"] = caseID, strconv.FormatInt(other.RevisionID, 10)
-	change["version"], change["epoch"] = strconv.FormatInt(other.Version, 10), strconv.FormatInt(other.FillEpoch, 10)
-	f.call(t, "my-entry/save", change, 404)
-	upload := object{"caseId": caseID, "requestId": rand.Text(), "revision": strconv.FormatInt(other.RevisionID, 10),
-		"version": strconv.FormatInt(other.Version, 10), "epoch": strconv.FormatInt(other.FillEpoch, 10),
-		"phase": "BEGIN", "category": "ID_BOTH", "sequence": 1, "edition": "1", "extension": "png",
-		"size": "16", "digest": strings.Repeat("a", 64)}
-	f.call(t, "my-entry/photo", upload, 404)
-	answer := v.selfAnswerBody0035(t, "CONFIRM", nil, "", rand.Text())
-	answer["caseId"], answer["revision"] = caseID, strconv.FormatInt(other.RevisionID, 10)
-	answer["version"], answer["epoch"] = strconv.FormatInt(other.Version, 10), strconv.FormatInt(other.FillEpoch, 10)
-	f.call(t, "my-entry/answer", answer, 404)
-	after := x.db.Client.HcmPerDocket.GetX(x.ctx, other.ID)
+	selfOtherSave0035(t, v, f, other)
+	selfOtherUpload0035(t, v, f, other)
+	selfOtherAnswer0035(t, v, f, other)
+	after := v.db.Client.HcmPerDocket.GetX(v.ctx, other.ID)
 	require.Equal(t, before.Version, after.Version)
 	require.Equal(t, before.Form, after.Form)
 }
 
+// selfOtherSave0035 借他单编号暂存同样不可见。
+func selfOtherSave0035(t *testing.T, v *intake0035, f *fixture, other *ent.HcmPerDocket) {
+	t.Helper()
+	change := v.selfChangeBody0035(t, map[string]string{"name": "合成他名"}, rand.Text())
+	selfLocateCase0035(change, other)
+	f.call(t, "my-entry/save", change, 404)
+}
+
+// selfLocateCase0035 把请求定位替换成指定他单当前版本。
+func selfLocateCase0035(body object, other *ent.HcmPerDocket) {
+	body["caseId"], body["revision"] = strconv.FormatInt(other.CaseID, 10), strconv.FormatInt(other.RevisionID, 10)
+	body["version"], body["epoch"] = strconv.FormatInt(other.Version, 10), strconv.FormatInt(other.FillEpoch, 10)
+}
+
+// selfOtherUpload0035 借他单编号上传同样不可见。
+func selfOtherUpload0035(t *testing.T, v *intake0035, f *fixture, other *ent.HcmPerDocket) {
+	t.Helper()
+	upload := object{"requestId": rand.Text(), "phase": "BEGIN", "category": "ID_BOTH", "sequence": 1,
+		"edition": "1", "extension": "png", "size": "16", "digest": strings.Repeat("a", 64)}
+	selfLocateCase0035(upload, other)
+	f.call(t, "my-entry/photo", upload, 404)
+}
+
+// selfOtherAnswer0035 借他单编号确认同样不可见。
+func selfOtherAnswer0035(t *testing.T, v *intake0035, f *fixture, other *ent.HcmPerDocket) {
+	t.Helper()
+	answer := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
+	selfLocateCase0035(answer, other)
+	f.call(t, "my-entry/answer", answer, 404)
+}
+
 // TestPER0035SelfEntryModeHTTP 本人入口只在已装配数据库的选账模式注册，不进免登录名单。
 func TestPER0035SelfEntryModeHTTP(t *testing.T) {
-	registered := func(f *fixture, path string) bool {
-		t.Helper()
-		found := false
-		ensure(t, f.http.(*khttp.Server).WalkRoute(func(r khttp.RouteInfo) error {
-			if r.Path == path {
-				found = true
-			}
-			return nil
-		}))
-		return found
-	}
 	// 目录与未选账整合模式不注册本人入口。
 	for _, build := range []func(*testing.T) *fixture{directoryFixture, workspaceFixture} {
 		f := build(t)
-		require.False(t, registered(f, "/admin/v1/my-entry/read"))
-		require.False(t, registered(f, "/admin/v1/my-entry/photo"))
+		require.False(t, selfModeRegistered0035(t, f, "/admin/v1/my-entry/read"))
+		require.False(t, selfModeRegistered0035(t, f, "/admin/v1/my-entry/photo"))
 	}
 	// 选账模式真实注册并校验专用会话，空令牌和伪造令牌均为会话失效。
 	f := bookFixture(t)
-	require.True(t, registered(f, "/admin/v1/my-entry/read"))
+	require.True(t, selfModeRegistered0035(t, f, "/admin/v1/my-entry/read"))
+	selfModeSession0035(t, f)
+}
+
+// selfModeRegistered0035 枚举实际注册路由确认本人入口是否装配。
+func selfModeRegistered0035(t *testing.T, f *fixture, path string) bool {
+	t.Helper()
+	found := false
+	ensure(t, f.http.(*khttp.Server).WalkRoute(func(r khttp.RouteInfo) error {
+		if r.Path == path {
+			found = true
+		}
+		return nil
+	}))
+	return found
+}
+
+// selfModeSession0035 选账入口必须按专用会话拒绝空令牌与伪造令牌。
+func selfModeSession0035(t *testing.T, f *fixture) {
+	t.Helper()
 	// 会话校验先于资料服务装配，缺令牌同样要求重新登录。
 	f.platform.Materials = func(int64) data.SecretRepo { return data.SecretRepo{} }
 	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)

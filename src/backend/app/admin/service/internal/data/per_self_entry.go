@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	arrival "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
-	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -31,12 +31,10 @@ type SelfEntry struct {
 
 // LoadSelfEntry 只认专用链接的当前版本，取消单仍可回报状态。
 func LoadSelfEntry(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at time.Time) (SelfEntry, error) {
-	if tx == nil || at.IsZero() || k.Access <= 0 || k.Version <= 0 || k.Binding <= 0 || k.Epoch <= 0 || k.Case <= 0 {
+	if tx == nil || at.IsZero() || !selfScopeReady(k) {
 		return SelfEntry{}, roles.ErrForbidden
 	}
-	access, err := tx.HcmPerEntryAccess.Query().Where(e.ID(k.Access), e.Version(k.Version), e.BindingID(k.Binding), e.Epoch(k.Epoch),
-		e.TenantID(int64(k.Tenant)), e.BookID(k.Book), e.CaseID(k.Case), e.UserID(int64(k.User)), e.MemberID(int64(k.Member)),
-		e.Or(e.ExpiresAtIsNil(), e.ExpiresAtGT(at))).ForUpdate().Only(ctx)
+	access, err := lockSelfAccess(ctx, tx, k, at)
 	if err != nil {
 		return SelfEntry{}, err
 	}
@@ -53,6 +51,18 @@ func LoadSelfEntry(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at ti
 		return SelfEntry{}, err
 	}
 	return SelfEntry{Form: form, Row: row, Access: access}, nil
+}
+
+// selfScopeReady 专用会话必须带齐入口、版本、绑定、代次和单据。
+func selfScopeReady(k identity.EntryScope) bool {
+	return k.Access > 0 && k.Version > 0 && k.Binding > 0 && k.Epoch > 0 && k.Case > 0
+}
+
+// lockSelfAccess 锁内按专用链接、账号、成员、绑定和代次定位本人入口。
+func lockSelfAccess(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at time.Time) (*ent.HcmPerEntryAccess, error) {
+	return tx.HcmPerEntryAccess.Query().Where(e.ID(k.Access), e.Version(k.Version), e.BindingID(k.Binding), e.Epoch(k.Epoch),
+		e.TenantID(int64(k.Tenant)), e.BookID(k.Book), e.CaseID(k.Case), e.UserID(int64(k.User)), e.MemberID(int64(k.Member)),
+		e.Or(e.ExpiresAtIsNil(), e.ExpiresAtGT(at))).ForUpdate().Only(ctx)
 }
 
 // Actor 只由专用链接的已核成员、账套和代次构造。
@@ -84,6 +94,7 @@ func selfBit(key string) perstore.ProfileItems {
 		return perstore.NameValue
 	case "phone":
 		return perstore.PhoneValue
+	// 证件和卡片各共用一个资料位。
 	case "identity.kind", "identity.number":
 		return perstore.IDValue
 	case "bank.name", "bank.number":
@@ -127,10 +138,24 @@ func selfItem(key string) string {
 
 // Values 本人可见的现值：本单自有字段统一走共用解封口，共用资料只读当前在用版本。
 func (e SelfEntry) Values(ctx context.Context, tx *ent.Tx, store SecretRepo) (map[string]string, error) {
-	out := map[string]string{}
+	own, shared := selfValueGroups(e.Form)
+	r := &selfValueRead{entry: e, ctx: ctx, tx: tx, store: store, out: map[string]string{}}
+	if err := r.own(own); err != nil {
+		return nil, err
+	}
+	// 共用值按本单引用的现值版次核对，版本不一致不返回旧值。
+	if err := r.shared(shared); err != nil {
+		return nil, err
+	}
+	r.photoFlags()
+	return r.out, nil
+}
+
+// selfValueGroups 按字段来源拆分本单自有值与共用值。
+func selfValueGroups(form EntryForm) ([]string, []string) {
 	var own, shared []string
 	for _, key := range []string{"name", "phone", "identity.kind", "identity.number", "bank.name", "bank.number"} {
-		v := e.Form.Content.Fields[key]
+		v := form.Content.Fields[key]
 		if v.Ref <= 0 || v.Edition <= 0 || selfItem(key) == "" {
 			continue
 		}
@@ -140,40 +165,63 @@ func (e SelfEntry) Values(ctx context.Context, tx *ent.Tx, store SecretRepo) (ma
 			own = append(own, key)
 		}
 	}
-	// 本单自有字段只通过共用解封口读取，未获权或跨版同样整批拒绝。
-	if len(own) > 0 {
-		vals, err := (EntryUnseal{Store: store}).Read(ctx, tx, EntryUnsealQuery{Docket: e.Row, Form: e.Form, Fields: own, Allowed: own})
+	return own, shared
+}
+
+// selfValueRead 在一次锁内事务聚合本人可见现值。
+type selfValueRead struct {
+	entry SelfEntry
+	ctx   context.Context
+	tx    *ent.Tx
+	store SecretRepo
+	out   map[string]string
+}
+
+// own 本单自有字段只通过共用解封口读取，未获权或跨版同样整批拒绝。
+func (r *selfValueRead) own(keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	vals, err := (EntryUnseal{Store: r.store}).Read(r.ctx, r.tx, EntryUnsealQuery{Docket: r.entry.Row, Form: r.entry.Form, Fields: keys, Allowed: keys})
+	if err != nil {
+		return err
+	}
+	for key, value := range vals {
+		r.out[key] = value
+	}
+	return nil
+}
+
+// shared 共用值只读取与当前档案现值版本一致的字段。
+func (r *selfValueRead) shared(keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	rows, err := r.entry.sharedRows(r.ctx, r.tx)
+	if err != nil {
+		return err
+	}
+	read := selfSharedRead{entry: r.entry, ctx: r.ctx, tx: r.tx, store: r.store, rows: rows}
+	for _, key := range keys {
+		text, err := read.text(key)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		for key, value := range vals {
-			out[key] = value
-		}
-	}
-	// 共用值按本单引用的现值版次核对，版本不一致不返回旧值。
-	if len(shared) > 0 {
-		rows, err := e.sharedRows(ctx, tx)
-		if err != nil {
-			return nil, err
-		}
-		for _, key := range shared {
-			text, err := e.sharedText(ctx, tx, store, rows, key)
-			if err != nil {
-				return nil, err
-			}
-			if text != "" {
-				out[key] = text
-			}
+		if text != "" {
+			r.out[key] = text
 		}
 	}
-	// 照片只回报是否已有可用原件，不暴露编号。
-	if e.Form.Content.Fields["identity.photo"].Ref > 0 && e.hasOriginal() {
-		out["identity.photo"] = "1"
+	return nil
+}
+
+// photoFlags 照片只回报是否已有可用原件，不暴露编号。
+func (r *selfValueRead) photoFlags() {
+	if r.entry.Form.Content.Fields["identity.photo"].Ref > 0 && r.entry.hasOriginal() {
+		r.out["identity.photo"] = "1"
 	}
-	if e.Form.Content.Fields["bank.photo"].Ref > 0 && e.Form.Content.Card.ID > 0 {
-		out["bank.photo"] = "1"
+	if r.entry.Form.Content.Fields["bank.photo"].Ref > 0 && r.entry.Form.Content.Card.ID > 0 {
+		r.out["bank.photo"] = "1"
 	}
-	return out, nil
 }
 
 // hasOriginal 已归单证件至少一份且属于本修订。
@@ -189,14 +237,14 @@ func (e SelfEntry) hasOriginal() bool {
 // sharedRows 先取本人当前有效共用资料，字段版次不一致时不返回旧值。
 func (e SelfEntry) sharedRows(ctx context.Context, tx *ent.Tx) (map[string]*ent.HcmPerProfile, error) {
 	rows := map[string]*ent.HcmPerProfile{}
-	root := e.Row.PersonID
-	if root == nil {
+	if e.Row.PersonID == nil {
 		return rows, nil
 	}
-	found, err := (ProfileWorkQuery{Tenant: e.Row.TenantID, Person: *root, At: time.Now().UTC()}).currentProfiles(ctx, tx)
+	found, err := (ProfileWorkQuery{Tenant: e.Row.TenantID, Person: *e.Row.PersonID, At: time.Now().UTC()}).currentProfiles(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
+	// 同一档案项对应的字段共用一份现值版本。
 	for _, row := range found {
 		for _, key := range sharedKeys(row.FieldCode) {
 			rows[key] = row
@@ -205,55 +253,91 @@ func (e SelfEntry) sharedRows(ctx context.Context, tx *ent.Tx) (map[string]*ent.
 	return rows, nil
 }
 
-// sharedText 共用字段必须先与本单现值版本一致，再按用途解锁。
-func (e SelfEntry) sharedText(ctx context.Context, tx *ent.Tx, store SecretRepo, rows map[string]*ent.HcmPerProfile, key string) (string, error) {
-	v := e.Form.Content.Fields[key]
-	row := rows[key]
-	if row == nil || row.SecretID == nil || *row.SecretID != v.Ref || row.Edition != v.Edition {
+// selfSharedRead 在一次锁内事务读取共用资料现值与证件类别。
+type selfSharedRead struct {
+	entry SelfEntry
+	ctx   context.Context
+	tx    *ent.Tx
+	store SecretRepo
+	rows  map[string]*ent.HcmPerProfile
+}
+
+// text 共用字段必须先与本单现值版本一致，再按用途解锁。
+func (r selfSharedRead) text(key string) (string, error) {
+	v := r.entry.Form.Content.Fields[key]
+	row := r.rows[key]
+	if !sharedValueMatches(v, row) {
 		return "", nil
 	}
-	if store.Keys == nil {
+	if r.store.Keys == nil {
 		return "", roles.ErrForbidden
 	}
-	// 共用密文类别以档案项为准，身份证种类和号码共用同一份证件密文。
-	item := row.FieldCode
-	if item != "ID" && item != "NAME" && item != "PHONE" && item != "CARD" {
-		item = selfItem(key)
-	}
-	secret, err := tx.HcmPerSecret.Query().Where(s.ID(v.Ref), s.TenantID(e.Row.TenantID), s.Item(item),
-		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().Only(ctx)
-	if err != nil {
+	secret, used, err := r.secret(key, v, row)
+	if err != nil || !usable(used) {
+		if err == nil {
+			err = roles.ErrNotFound
+		}
 		return "", err
-	}
-	used, err := tx.HcmPerRetention.Query().Where(u.TenantID(e.Row.TenantID), u.SecretID(v.Ref), u.ProfileID(row.ID),
-		u.State("OPEN"), u.ClosedAtIsNil(), u.Or(u.UseUntilIsNil(), u.UseUntilGT(time.Now().UTC()))).Order(ent.Desc(u.FieldID)).First(ctx)
-	if err != nil {
-		return "", err
-	}
-	if !usable(used) {
-		return "", roles.ErrNotFound
 	}
 	if key == "identity.kind" {
-		// 证件种类只取本人已核准的证件登记，不从号码或页面推断。
-		if secret.Marker == nil || e.Row.PersonID == nil {
-			return "", roles.ErrConflict
-		}
-		ident, err := tx.HcmPerIdentifier.Query().Where(i.TenantID(e.Row.TenantID), i.PersonID(*e.Row.PersonID), i.Kind("VERIFIED"),
-			i.ValueKey(*secret.Marker), i.ReplacedByIsNil(), i.ValidUntilIsNil()).ForShare().Only(ctx)
-		if err != nil {
-			return "", err
-		}
-		return ident.Namespace, nil
+		return r.kind(secret)
 	}
-	raw, err := store.Keys.verify(secret)
+	raw, err := r.store.Keys.verify(secret)
 	if err != nil {
 		return "", errSecret
 	}
 	return entrySecretValue(key, raw)
 }
 
+// sharedValueMatches 共用引用、资料版号与来源必须同时与现值一致。
+func sharedValueMatches(v FormValue, row *ent.HcmPerProfile) bool {
+	return row != nil && row.SecretID != nil && row.Edition > 0 && *row.SecretID == v.Ref && row.Edition == v.Edition
+}
+
+// secret 共用密文类别以档案项为准，身份证种类和号码共用同一份证件密文。
+func (r selfSharedRead) secret(key string, v FormValue, row *ent.HcmPerProfile) (*ent.HcmPerSecret, *ent.HcmPerRetention, error) {
+	item := row.FieldCode
+	if item != "ID" && item != "NAME" && item != "PHONE" && item != "CARD" {
+		item = selfItem(key)
+	}
+	secret, err := r.tx.HcmPerSecret.Query().Where(s.ID(v.Ref), s.TenantID(r.entry.Row.TenantID), s.Item(item),
+		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().Only(r.ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	used, err := r.tx.HcmPerRetention.Query().Where(u.TenantID(r.entry.Row.TenantID), u.SecretID(v.Ref), u.ProfileID(row.ID),
+		u.State("OPEN"), u.ClosedAtIsNil(), u.Or(u.UseUntilIsNil(), u.UseUntilGT(time.Now().UTC()))).Order(ent.Desc(u.FieldID)).First(r.ctx)
+	return secret, used, err
+}
+
+// kind 证件种类只取本人已核准的证件登记，不从号码或页面推断。
+func (r selfSharedRead) kind(secret *ent.HcmPerSecret) (string, error) {
+	if secret.Marker == nil || r.entry.Row.PersonID == nil {
+		return "", roles.ErrConflict
+	}
+	ident, err := r.tx.HcmPerIdentifier.Query().Where(i.TenantID(r.entry.Row.TenantID), i.PersonID(*r.entry.Row.PersonID), i.Kind("VERIFIED"),
+		i.ValueKey(*secret.Marker), i.ReplacedByIsNil(), i.ValidUntilIsNil()).ForShare().Only(r.ctx)
+	if err != nil {
+		return "", err
+	}
+	return ident.Namespace, nil
+}
+
 // Reasons 只解封本修订核验记录引用过的说明。
 func (e SelfEntry) Reasons(ctx context.Context, tx *ent.Tx, store SecretRepo) (map[int64]string, error) {
+	ids := e.reasonIDs()
+	if len(ids) == 0 {
+		return map[int64]string{}, nil
+	}
+	if err := e.reasonCommands(ctx, tx, ids); err != nil {
+		return nil, err
+	}
+	r := selfReasonRead{entry: e, ctx: ctx, tx: tx, store: store}
+	return r.texts(ids)
+}
+
+// reasonIDs 只收集本单补交项实际引用过的原因编号。
+func (e SelfEntry) reasonIDs() map[int64]int64 {
 	ids := map[int64]int64{}
 	for _, item := range e.Form.Content.Returns {
 		for _, id := range append([]int64{item.Reason}, item.More...) {
@@ -262,25 +346,40 @@ func (e SelfEntry) Reasons(ctx context.Context, tx *ent.Tx, store SecretRepo) (m
 			}
 		}
 	}
-	if len(ids) == 0 {
-		return map[int64]string{}, nil
-	}
+	return ids
+}
+
+// reasonCommands 说明密文必须属于本修订产生该退回记录的同一命令。
+func (e SelfEntry) reasonCommands(ctx context.Context, tx *ent.Tx, ids map[int64]int64) error {
 	rows, err := tx.HcmPerReview.Query().Where(review.TenantID(e.Row.TenantID), review.BookID(e.Row.BookID),
 		review.RevisionID(e.Row.RevisionID), review.ReasonRefIn(keysOf(ids)...)).All(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, row := range rows {
 		if row.ReasonRef != nil {
 			ids[*row.ReasonRef] = row.CommandID
 		}
 	}
+	return nil
+}
+
+// selfReasonRead 在一组已锁命令内解封本人补交原因。
+type selfReasonRead struct {
+	entry SelfEntry
+	ctx   context.Context
+	tx    *ent.Tx
+	store SecretRepo
+}
+
+// texts 逐条解封仍有效的受控说明，缺密钥时留空。
+func (r selfReasonRead) texts(ids map[int64]int64) (map[int64]string, error) {
 	out := map[int64]string{}
 	for id, command := range ids {
-		if command <= 0 || store.Keys == nil {
+		if command <= 0 || r.store.Keys == nil {
 			continue
 		}
-		text, err := e.reason(ctx, tx, store, id, command)
+		text, err := r.text(id, command)
 		if err != nil {
 			return nil, err
 		}
@@ -289,22 +388,22 @@ func (e SelfEntry) Reasons(ctx context.Context, tx *ent.Tx, store SecretRepo) (m
 	return out, nil
 }
 
-// reason 说明密文必须属于产生该退回记录的同一命令。
-func (e SelfEntry) reason(ctx context.Context, tx *ent.Tx, store SecretRepo, id, command int64) (string, error) {
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(id), s.TenantID(e.Row.TenantID), s.CommandID(command), s.Item("REASON"),
-		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().Only(ctx)
+// text 说明密文必须仍在保留用途内且未清除。
+func (r selfReasonRead) text(id, command int64) (string, error) {
+	row, err := r.tx.HcmPerSecret.Query().Where(s.ID(id), s.TenantID(r.entry.Row.TenantID), s.CommandID(command), s.Item("REASON"),
+		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().Only(r.ctx)
 	if err != nil {
 		return "", err
 	}
-	used, err := tx.HcmPerRetention.Query().Where(u.TenantID(e.Row.TenantID), u.SecretID(id), u.State("OPEN"), u.ClosedAtIsNil()).
-		Order(ent.Desc(u.FieldID)).First(ctx)
+	used, err := r.tx.HcmPerRetention.Query().Where(u.TenantID(r.entry.Row.TenantID), u.SecretID(id), u.State("OPEN"), u.ClosedAtIsNil()).
+		Order(ent.Desc(u.FieldID)).First(r.ctx)
 	if err != nil {
 		return "", err
 	}
 	if !usable(used) {
 		return "", roles.ErrNotFound
 	}
-	raw, err := store.Keys.verify(row)
+	raw, err := r.store.Keys.verify(row)
 	if err != nil {
 		return "", errSecret
 	}
@@ -322,24 +421,16 @@ func keysOf(ids map[int64]int64) []int64 {
 
 // Offer 只解封本单为本人保留的安排用途。
 func (e SelfEntry) Offer(ctx context.Context, tx *ent.Tx, store SecretRepo) (per.EntryArrangement, error) {
-	var refs struct {
-		Offer int64 `json:"offer,string"`
-	}
-	if json.Unmarshal(e.Row.Form, &refs) != nil || refs.Offer <= 0 || store.Keys == nil {
+	ref, err := e.offerRef()
+	if err != nil || store.Keys == nil {
 		return per.EntryArrangement{}, roles.ErrNotFound
 	}
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(refs.Offer), s.TenantID(e.Row.TenantID), s.CaseID(e.Row.CaseID), s.Item("OFFER"),
-		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().Only(ctx)
+	row, err := e.offerSecret(ctx, tx, ref)
 	if err != nil {
 		return per.EntryArrangement{}, err
 	}
-	used, err := tx.HcmPerRetention.Query().Where(u.TenantID(e.Row.TenantID), u.BookID(e.Row.BookID), u.CaseID(e.Row.CaseID),
-		u.SubjectKey(e.Row.SubjectKey), u.CompanyKey(e.Row.CompanyKey), u.SecretID(refs.Offer), u.State("OPEN"), u.ClosedAtIsNil()).First(ctx)
-	if err != nil {
+	if err = e.offerUse(ctx, tx, ref); err != nil {
 		return per.EntryArrangement{}, err
-	}
-	if !usable(used) {
-		return per.EntryArrangement{}, roles.ErrNotFound
 	}
 	raw, err := store.Keys.verify(row)
 	if err != nil {
@@ -347,6 +438,36 @@ func (e SelfEntry) Offer(ctx context.Context, tx *ent.Tx, store SecretRepo) (per
 	}
 	defer clear(raw)
 	return projectOffer(raw)
+}
+
+// offerRef 只读取原单保存的密封安排编号。
+func (e SelfEntry) offerRef() (int64, error) {
+	var refs struct {
+		Offer int64 `json:"offer,string"`
+	}
+	if json.Unmarshal(e.Row.Form, &refs) != nil || refs.Offer <= 0 {
+		return 0, roles.ErrNotFound
+	}
+	return refs.Offer, nil
+}
+
+// offerSecret 安排密文必须归本单本修订且未清除。
+func (e SelfEntry) offerSecret(ctx context.Context, tx *ent.Tx, ref int64) (*ent.HcmPerSecret, error) {
+	return tx.HcmPerSecret.Query().Where(s.ID(ref), s.TenantID(e.Row.TenantID), s.CaseID(e.Row.CaseID), s.Item("OFFER"),
+		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().Only(ctx)
+}
+
+// offerUse 安排用途必须仍属本单本人和公司且在保留期内。
+func (e SelfEntry) offerUse(ctx context.Context, tx *ent.Tx, ref int64) error {
+	used, err := tx.HcmPerRetention.Query().Where(u.TenantID(e.Row.TenantID), u.BookID(e.Row.BookID), u.CaseID(e.Row.CaseID),
+		u.SubjectKey(e.Row.SubjectKey), u.CompanyKey(e.Row.CompanyKey), u.SecretID(ref), u.State("OPEN"), u.ClosedAtIsNil()).First(ctx)
+	if err != nil {
+		return err
+	}
+	if !usable(used) {
+		return roles.ErrNotFound
+	}
+	return nil
 }
 
 // ArrivalFact 只有本修订已核实的报到事实才计为已报到。
@@ -360,7 +481,7 @@ func (e SelfEntry) ArrivalFact(ctx context.Context, tx *ent.Tx) (string, error) 
 }
 
 // Plan 本人当前步骤只按档案差异和本单待补项计算，在审时同样复核共用资料是否变化。
-func (e SelfEntry) Plan(ctx context.Context, tx *ent.Tx) (perstore.EntryPlan, error) {
+func (e SelfEntry) Plan(ctx context.Context, tx *ent.Tx, store SecretRepo) (perstore.EntryPlan, error) {
 	stage := e.Form.Stage
 	if e.Row.PersonID == nil {
 		if stage != "FILL" && stage != "SUPPLEMENT" {
@@ -368,67 +489,15 @@ func (e SelfEntry) Plan(ctx context.Context, tx *ent.Tx) (perstore.EntryPlan, er
 		}
 		return perstore.EntryPlan{Stage: stage, Collect: returns(e.Form.Content.Returns)}, nil
 	}
-	profile, err := e.profile(ctx, tx)
-	if err != nil {
-		return perstore.EntryPlan{}, err
-	}
 	k := EntryProfileCheck{Operator: EntryOperator{Actor: e.Actor(), Binding: e.binding(), Person: e.Row.SubjectKey,
-		At: time.Now().UTC()}, Revision: e.Row.RevisionID, Root: *e.Row.PersonID, Profile: profile, Materials: e.review}
+		At: time.Now().UTC()}, Revision: e.Row.RevisionID, Root: *e.Row.PersonID,
+		Materials: EntryProfileMaterials{Store: store}.Read}
 	return k.LockedPlan(ctx, tx)
 }
 
-// profile 以本人共用资料现值和本单补交项构造差异。
-func (e SelfEntry) profile(ctx context.Context, tx *ent.Tx) (perstore.EntryProfile, error) {
-	out := perstore.EntryProfile{Stage: e.Form.Stage, WasShared: e.sharedUsed(), PreviousRequired: returns(e.Form.Content.Returns)}
-	// 缺件按当前表单实际引用计算，照片与号码都须有合法版本。
-	for _, key := range []string{"name", "phone", "identity.kind", "identity.number", "bank.name", "bank.number", "identity.photo", "bank.photo"} {
-		if e.Form.Content.Fields[key].Ref <= 0 {
-			out.Missing |= selfBit(key)
-		}
-	}
-	rows, err := (ProfileWorkQuery{Tenant: e.Row.TenantID, Person: *e.Row.PersonID, At: time.Now().UTC()}).currentProfiles(ctx, tx)
-	if err != nil {
-		return perstore.EntryProfile{}, err
-	}
-	current := map[string]*ent.HcmPerProfile{}
-	for _, row := range rows {
-		for _, key := range sharedKeys(row.FieldCode) {
-			current[key] = row
-		}
-	}
-	for key, value := range e.Form.Content.Fields {
-		if value.Source != "SHARED" {
-			continue
-		}
-		bit, row := selfBit(key), current[key]
-		if bit == 0 || row == nil || row.SecretID == nil || *row.SecretID != value.Ref || row.Edition != value.Edition {
-			out.Changed |= bit
-		}
-	}
-	return out, nil
-}
-
-// sharedUsed 本单此前已沿用共用资料。
-func (e SelfEntry) sharedUsed() bool {
-	for _, value := range e.Form.Content.Fields {
-		if value.Source == "SHARED" {
-			return true
-		}
-	}
-	return false
-}
-
-// review 共用资料差异由 Profile.Changed 记录，这里只复核同一确认上下文。
-func (e SelfEntry) review(_ context.Context, _ *ent.Tx, v EntryProfileCheck) error {
-	if e.Row.PersonID == nil || v.Root != *e.Row.PersonID || v.Revision != e.Row.RevisionID {
-		return roles.ErrConflict
-	}
-	return nil
-}
-
 // enforcePlan 本人保存前按锁内差异复核步骤，未送审时只作废相关核验。
-func (e SelfEntry) enforcePlan(ctx context.Context, tx *ent.Tx) error {
-	plan, err := e.Plan(ctx, tx)
+func (e SelfEntry) enforcePlan(ctx context.Context, tx *ent.Tx, store SecretRepo) error {
+	plan, err := e.Plan(ctx, tx, store)
 	if err != nil {
 		return err
 	}
@@ -449,24 +518,19 @@ func (e SelfEntry) enforcePlan(ctx context.Context, tx *ent.Tx) error {
 
 // planKeys 将差异位映射到原核验项，联动范围由同一 EntryRecheck 展开。
 func planKeys(items perstore.ProfileItems) []string {
+	order := []struct {
+		bit perstore.ProfileItems
+		key string
+	}{
+		{perstore.NameValue, "name"}, {perstore.PhoneValue, "phone"}, {perstore.IDValue, "identity.number"},
+		{perstore.CardValue, "bank.number"}, {perstore.IDPhoto, "identity.photo"}, {perstore.CardPhoto, "bank.photo"},
+	}
 	var keys []string
-	if items&perstore.NameValue != 0 {
-		keys = append(keys, "name")
-	}
-	if items&perstore.PhoneValue != 0 {
-		keys = append(keys, "phone")
-	}
-	if items&perstore.IDValue != 0 {
-		keys = append(keys, "identity.number")
-	}
-	if items&perstore.CardValue != 0 {
-		keys = append(keys, "bank.number")
-	}
-	if items&perstore.IDPhoto != 0 {
-		keys = append(keys, "identity.photo")
-	}
-	if items&perstore.CardPhoto != 0 {
-		keys = append(keys, "bank.photo")
+	// 按固定顺序输出已命中的原核验项。
+	for _, item := range order {
+		if items&item.bit != 0 {
+			keys = append(keys, item.key)
+		}
 	}
 	return keys
 }
@@ -482,6 +546,17 @@ type SelfPhotos struct {
 
 // Photos 归单原件必须仍属本修订且未被换版。
 func (e SelfEntry) Photos(ctx context.Context, tx *ent.Tx) (SelfPhotos, error) {
+	out, ids := e.photoSlots()
+	for id, secret := range ids {
+		if err := e.picture(ctx, tx, id, secret); err != nil {
+			return SelfPhotos{}, err
+		}
+	}
+	return out, nil
+}
+
+// photoSlots 收集本单当前原件定位，原图与银行卡分别记录。
+func (e SelfEntry) photoSlots() (SelfPhotos, map[int64]int64) {
 	var out SelfPhotos
 	ids := map[int64]int64{}
 	for _, file := range e.Form.Content.Originals.Files {
@@ -497,32 +572,22 @@ func (e SelfEntry) Photos(ctx context.Context, tx *ent.Tx) (SelfPhotos, error) {
 			ids[file.ID] = file.Secret
 		}
 	}
+	// 双面同件与工资卡各保留自己的原件定位。
 	out.Both = e.Form.Content.Originals.Confirmed
 	if e.Form.Content.Card.ID > 0 {
 		out.Card = e.Form.Content.Card.ID
 		ids[out.Card] = e.Form.Content.Card.Secret
 	}
-	for id, secret := range ids {
-		if err := e.picture(ctx, tx, id, secret); err != nil {
-			return SelfPhotos{}, err
-		}
-	}
-	return out, nil
+	return out, ids
 }
 
 // picture 原件、密文和保留用途须同时属于本单当前版本。
 func (e SelfEntry) picture(ctx context.Context, tx *ent.Tx, id, secret int64) error {
-	ok, err := tx.HcmPerAsset.Query().Where(a.ID(id), a.TenantID(e.Row.TenantID), a.SupersededAtIsNil()).Exist(ctx)
-	if err != nil {
+	if err := e.assetLive(ctx, tx, id, secret); err != nil {
 		return err
 	}
-	if !ok || secret <= 0 {
-		return roles.ErrConflict
-	}
-	ok, err = tx.HcmPerSecret.Query().Where(s.ID(secret), s.TenantID(e.Row.TenantID), s.CaseID(e.Row.CaseID), s.CipherNotNil(),
-		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil()).Exist(ctx)
-	if err != nil || !ok {
-		return roles.ErrNotFound
+	if err := e.secretLive(ctx, tx, secret); err != nil {
+		return err
 	}
 	used, err := tx.HcmPerRetention.Query().Where(u.TenantID(e.Row.TenantID), u.SecretID(secret), u.State("OPEN"),
 		u.ClosedAtIsNil()).Order(ent.Desc(u.FieldID)).First(ctx)
@@ -535,19 +600,48 @@ func (e SelfEntry) picture(ctx context.Context, tx *ent.Tx, id, secret int64) er
 	return nil
 }
 
+// assetLive 原件必须仍有效且对应密文编号非空。
+func (e SelfEntry) assetLive(ctx context.Context, tx *ent.Tx, id, secret int64) error {
+	ok, err := tx.HcmPerAsset.Query().Where(a.ID(id), a.TenantID(e.Row.TenantID), a.SupersededAtIsNil()).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok || secret <= 0 {
+		return roles.ErrConflict
+	}
+	return nil
+}
+
+// secretLive 原件密文必须归本单且尚未清除。
+func (e SelfEntry) secretLive(ctx context.Context, tx *ent.Tx, secret int64) error {
+	ok, err := tx.HcmPerSecret.Query().Where(s.ID(secret), s.TenantID(e.Row.TenantID), s.CaseID(e.Row.CaseID), s.CipherNotNil(),
+		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil()).Exist(ctx)
+	if err != nil || !ok {
+		return roles.ErrNotFound
+	}
+	return nil
+}
+
+// SelfWriteContext 一次本人写入共用的事务、密钥与受理命令。
+type SelfWriteContext struct {
+	TX      *ent.Tx
+	Store   SecretRepo
+	Command int64
+}
+
 // SaveValues 只密封本次掩码内的改动项，原单版本由同一事务复核。
-func (e SelfEntry) SaveValues(ctx context.Context, tx *ent.Tx, store SecretRepo, command int64, values map[string]string) error {
+func (e SelfEntry) SaveValues(ctx context.Context, w SelfWriteContext, values map[string]string) error {
 	if e.Row.PersonID != nil && e.Form.Content.Revision != 0 {
 		// 已转正式档案的单据不再接收普通值改写，只能补交原件。
 		return roles.ErrForbidden
 	}
-	if err := e.enforcePlan(ctx, tx); err != nil {
+	if err := e.enforcePlan(ctx, w.TX, w.Store); err != nil {
 		return err
 	}
-	store.Session = e.Actor()
-	m := EntryMaterials{Store: store, Command: command,
-		Write: SelfWrite{Session: e.Scope(), Target: e.Form.Target, At: time.Now().UTC(), Store: store}}
-	return m.Save(ctx, tx, values)
+	w.Store.Session = e.Actor()
+	m := EntryMaterials{Store: w.Store, Command: w.Command,
+		Write: SelfWrite{Session: e.Scope(), Target: e.Form.Target, At: time.Now().UTC(), Store: w.Store}}
+	return m.Save(ctx, w.TX, values)
 }
 
 // Scope 重新构造专用会话凭据，不能从页面取用户或成员。
@@ -558,23 +652,32 @@ func (e SelfEntry) Scope() identity.EntryScope {
 }
 
 // Declare 落本人真实性证据并切步，证据与原单版本同一事务。
-func (e SelfEntry) Declare(ctx context.Context, tx *ent.Tx, store SecretRepo, command int64, confirm map[string]int64) error {
-	now := time.Now().UTC()
+func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[string]int64) error {
 	session := e.Scope()
 	if session.Binding <= 0 || session.User == 0 || session.Member == 0 {
 		return roles.ErrForbidden
 	}
-	if err := e.enforcePlan(ctx, tx); err != nil {
+	if err := e.enforcePlan(ctx, w.TX, w.Store); err != nil {
 		return err
 	}
-	proof, err := tx.HcmPerEvidence.Create().SetTenantID(e.Row.TenantID).SetBookID(e.Row.BookID).SetRevisionID(e.Row.RevisionID).
-		SetCommandID(command).SetMemberID(int64(session.Member)).SetBindingID(session.Binding).SetActorKey(e.Row.SubjectKey).
-		SetEventKey("ENTRY_TRUTH").SetEdition(e.Row.Version).SetBasis([]byte(`{"truth":true}`)).SetDigest(e.Row.BasisDigest).Save(ctx)
+	proof, err := e.truthProof(ctx, w, session)
 	if err != nil {
 		return err
 	}
-	return SaveEntryForm(ctx, tx, SelfWrite{Session: session, Target: e.Form.Target, Store: store, At: now, Digest: e.Row.BasisDigest,
-		Confirm: confirm, Submit: true, Truth: proof.ID, Command: command})
+	// 声明证据与切步一起提交，重试沿用同一条命令。
+	return SaveEntryForm(ctx, w.TX, SelfWrite{Session: session, Target: e.Form.Target, Store: w.Store, At: time.Now().UTC(),
+		Digest: e.Row.BasisDigest, Confirm: confirm, Submit: true, Truth: proof, Command: w.Command})
+}
+
+// truthProof 写入本人真实性证据并返回其编号。
+func (e SelfEntry) truthProof(ctx context.Context, w SelfWriteContext, session identity.EntryScope) (int64, error) {
+	row, err := w.TX.HcmPerEvidence.Create().SetTenantID(e.Row.TenantID).SetBookID(e.Row.BookID).SetRevisionID(e.Row.RevisionID).
+		SetCommandID(w.Command).SetMemberID(int64(session.Member)).SetBindingID(session.Binding).SetActorKey(e.Row.SubjectKey).
+		SetEventKey("ENTRY_TRUTH").SetEdition(e.Row.Version).SetBasis([]byte(`{"truth":true}`)).SetDigest(e.Row.BasisDigest).Save(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return row.ID, nil
 }
 
 // ProxyAnswer 本人对代录内容的当前结论只取本修订最新证据。
@@ -607,15 +710,18 @@ func (e SelfEntry) ProxyRecord(ctx context.Context, tx *ent.Tx) (per.ProxyRecord
 // NextEdition 服务端计算下一版原件，不接受页面指定版本。
 func (e SelfEntry) NextEdition(category string, sequence int32) int64 {
 	c := e.Form.Content
+	// 工资卡独立计版。
 	if category == "BANK_CARD" {
 		return c.Card.Edition + 1
 	}
+	// 其他证件按页面顺序逐页递增。
 	if c.Originals.Other {
 		if sequence > 0 && int(sequence) <= len(c.Originals.Files) {
 			return c.Originals.Files[sequence-1].Edition + 1
 		}
 		return 1
 	}
+	// 居民身份证按同槽位替换时递增版号。
 	for _, file := range c.Originals.Files {
 		if file.Category == category {
 			return file.Edition + 1
@@ -624,28 +730,46 @@ func (e SelfEntry) NextEdition(category string, sequence int32) int64 {
 	return 1
 }
 
+// SelfAnswerWrite 本人确认或报错所需的事务、密钥与受理输入。
+type SelfAnswerWrite struct {
+	TX      *ent.Tx
+	Store   SecretRepo
+	Command int64
+	Action  string
+	Reason  string
+	Checked []string
+}
+
 // SaveAnswer 本人确认或报错，说明密封后只以引用进入证据。
-func (e SelfEntry) SaveAnswer(ctx context.Context, tx *ent.Tx, store SecretRepo, command int64, action, reason string, checked []string) error {
+func (e SelfEntry) SaveAnswer(ctx context.Context, w SelfAnswerWrite) error {
 	if e.Row.FillMode != "PROXY" {
 		return roles.ErrConflict
 	}
-	used := entryUse(e.Row, command, "proxy.dispute")
-	// 代录说明沿用统一用途前缀，便于原经办与核实人按同一口径读取。
-	used.Scope = "entry/proxy"
-	var ref int64
-	if action == "DISPUTE" {
-		store.Session = e.Actor()
-		sealed, err := store.Write(ctx, tx, SecretWrite{Use: used, Item: "REASON", Plain: []byte(reason)})
-		if err != nil {
-			return err
-		}
-		ref = sealed.ID
-	}
-	cmd, err := tx.HcmCommand.Get(ctx, command)
+	ref, err := w.reasonRef(ctx, e)
 	if err != nil {
 		return err
 	}
-	event := perstore.ProxyEvent{Command: cmd, Action: per.ProxyAction{Kind: action, ReasonRef: ref, Checked: checked},
+	cmd, err := w.TX.HcmCommand.Get(ctx, w.Command)
+	if err != nil {
+		return err
+	}
+	event := perstore.ProxyEvent{Command: cmd, Action: per.ProxyAction{Kind: w.Action, ReasonRef: ref, Checked: w.Checked},
 		Actor: flow.Actor{MemberID: uint32(e.Access.MemberID), BindingID: e.binding(), PersonKey: e.Row.SubjectKey}}
-	return event.Append(ctx, tx, e.Row)
+	return event.Append(ctx, w.TX, e.Row)
+}
+
+// reasonRef 报错说明沿用统一代录用途前缀，确认不额外写密文。
+func (w SelfAnswerWrite) reasonRef(ctx context.Context, e SelfEntry) (int64, error) {
+	if w.Action != "DISPUTE" {
+		return 0, nil
+	}
+	used := entryUse(e.Row, w.Command, "proxy.dispute")
+	// 代录说明沿用统一用途前缀，便于原经办与核实人按同一口径读取。
+	used.Scope = "entry/proxy"
+	w.Store.Session = e.Actor()
+	sealed, err := w.Store.Write(ctx, w.TX, SecretWrite{Use: used, Item: "REASON", Plain: []byte(w.Reason)})
+	if err != nil {
+		return 0, err
+	}
+	return sealed.ID, nil
 }
