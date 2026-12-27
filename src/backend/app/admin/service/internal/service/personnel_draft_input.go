@@ -32,7 +32,7 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 		return false
 	}
 	var a, b map[string]any
-	return json.Unmarshal(raw, &a) == nil && json.Unmarshal(standard, &b) == nil && reflect.DeepEqual(a, b)
+	return json.Unmarshal(raw, &a) == nil && json.Unmarshal(standard, &b) == nil && canonicalExitChange(in, a) && reflect.DeepEqual(a, b)
 }
 
 // validDraftInput 创建、更新和作废分别限制传入字段，版本均为十进制文本。
@@ -42,7 +42,7 @@ func validDraftInput(q *api.PersonnelDraftRequest, action string) bool {
 	}
 	hasRevision := q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != ""
 	if action == "CREATE" {
-		return q.Origin == "MANUAL" && q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == "" && q.RequestId != "" && validEntryFields(q)
+		return validDraftCreate(q)
 	}
 	// 非新建动作不再接收来源类型。
 	if !hasRevision || q.Origin != "" {
@@ -52,6 +52,11 @@ func validDraftInput(q *api.PersonnelDraftRequest, action string) bool {
 		return q.RequestId != "" && q.UpdateMask != "" && validEntryFields(q)
 	}
 	return validDraftTarget(q, action)
+}
+
+// validDraftCreate 新建仅限人工来源，不接受既有修订。
+func validDraftCreate(q *api.PersonnelDraftRequest) bool {
+	return q.Origin == "MANUAL" && q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == "" && q.RequestId != "" && validEntryFields(q)
 }
 
 // validDraftTarget 文件、读取和作废不得夹带业务字段。

@@ -23,6 +23,10 @@ func (x *exitConfirmation) endWork(log *changeBatch) error {
 	if err := x.close.endJob(log); err != nil {
 		return err
 	}
+	// 更正不产生新的交接原件，本次只记实际变化。
+	if x.body.ExitItemsFrom != 0 {
+		return x.reconfirm(log)
+	}
 	// 冻结的月件按原顺序和原单发依据落库。
 	if err := x.close.saveHandoffs(log); err != nil {
 		return err

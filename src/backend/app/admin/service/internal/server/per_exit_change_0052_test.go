@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
@@ -168,7 +169,7 @@ func TestPER0052Recovery(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	tx, err := db.Tx(ctx)
 	ensure(t, err)
-	defer tx.Rollback()
+	defer cleanup.Finish(tx.Rollback)
 	d := tx.HcmPerDocket.Query().Where(hcmperdocket.Kind("EXIT")).OnlyX(ctx)
 	r := perstore.ExitRecovery{Day: a.day}
 	if err := r.Load(ctx, tx, d); err != nil || len(r.Segments) == 0 {

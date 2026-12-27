@@ -34,7 +34,7 @@ func (t *approvalTicket) reviewExitLink(action string) error {
 	// 每次签署都复核当前绑定，获批前再读一次。
 	v.link = *l
 	t.exitReview = v
-	return v.checkChange(t.Value.Submitter)
+	return v.reviewProposal(t)
 }
 
 // finishExitLink 退回与撤回只结束关联单，不重开或改写原单。
@@ -50,8 +50,12 @@ func (t *approvalTicket) finishExitLink(cmd *ent.HcmCommand) error {
 	if err := v.lockExit(t.row.ID); err != nil {
 		return err
 	}
-	if err := v.checkChange(t.Value.Submitter); err != nil {
+	if err := v.reviewProposal(t); err != nil {
 		return err
+	}
+	// 已确认后的更正不走未确认改期路径。
+	if v.restore != nil {
+		return v.applyRestore(t, cmd)
 	}
 	if err := t.applyLinked(cmd); err != nil {
 		return err
@@ -71,6 +75,9 @@ func (t *approvalTicket) applyLinked(cmd *ent.HcmCommand) error {
 	}
 	if err = e.readRegistered(); err != nil {
 		return err
+	}
+	if t.exitReview.restore != nil {
+		t.exitReview.restore.record = e.registered
 	}
 	return e.localExitResult(cmd, e.current.DueAt)
 }

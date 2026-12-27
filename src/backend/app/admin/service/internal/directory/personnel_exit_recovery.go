@@ -42,12 +42,16 @@ func (v *exitReview) recoverExit(actor flow.Actor) error {
 		return err
 	}
 	r := &perstore.ExitRecovery{Day: day, At: v.Now, From: v.cut.LastDay.AddDate(0, 0, 1)}
+	r.HistoryOnly = v.link.Action == "RESTORE_EXIT" && !v.link.Revoke && v.link.Last < day.Format(time.DateOnly)
 	if err = r.Load(v.ctx, v.Tx, v.owners.docket); err != nil {
 		return err
 	}
 	// 依据去掉精确时钟，保留业务日和现行资料引用。
 	r.At = time.Time{}
 	v.recovery = r
+	if v.link.Action == "RESTORE_EXIT" {
+		return nil
+	}
 	return v.recoveryScope(actor)
 }
 
@@ -69,6 +73,9 @@ func (v *exitReview) exitScope(a flow.Actor, action, node, state string) bool {
 		return false
 	}
 	q := v.approvalRequest(m, action, node, state)
+	if action == "restore_exit_approve" {
+		q.Action, q.Flow = action, "approve"
+	}
 	// 恢复所需权限按实际办理日逐店核验。
 	q.Date = v.recovery.Day.Format(time.DateOnly)
 	for _, s := range v.recovery.Segments {

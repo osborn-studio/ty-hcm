@@ -154,10 +154,10 @@ func (v *exitReview) replayConfirmation(ref string) (*api.PersonnelApprovalRecei
 	if ref != fmt.Sprint(v.row.ID) || v.current.State != "APPLIED" {
 		return nil, ErrConflict
 	}
-	cut, err := v.Tx.HcmPerExitCurrent.Query().Where(c.TenantID(v.row.TenantID), c.BookID(v.row.BookID), c.RevisionID(v.row.ID)).Only(v.ctx)
+	b, err := v.confirmationFacts()
 	if err != nil {
-		return nil, termLookupError(err)
+		return nil, err
 	}
-	v.cut = cut
+	v.cut = b.Prior
 	return v.exitReceipt(v.receipt()), nil
 }
