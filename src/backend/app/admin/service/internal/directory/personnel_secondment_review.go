@@ -144,8 +144,11 @@ func (x *transferChange) parentSeat(end time.Time) error {
 	if err != nil {
 		return err
 	}
-	if x.segment.OccupancyKey != p.ParentOccupancy || x.segment.ShareKey != p.Share || !coveredOriginal(x.segment, rows) {
+	if x.segment.OccupancyKey != p.ParentOccupancy || x.segment.ShareKey != p.Share {
 		return roles.ErrConflict
+	}
+	if err = x.parentCoverage(rows, end); err != nil {
+		return err
 	}
 	// 业务核准的接收证据明确回指这一组原额。
 	x.original = rows

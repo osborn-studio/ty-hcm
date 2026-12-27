@@ -107,13 +107,10 @@ func (x *transferChange) dependencies() error {
 	return x.readParts(rows)
 }
 
-// keepParts 同店只换主岗，不改兼岗；支援和后续预约仍须先处理。
+// keepParts 同公司调店或调岗保留独立兼岗，已派出支援仍须先处理。
 func (x *transferChange) keepParts(rows []*ent.HcmPerSegment) error {
-	if x.proof.Store != x.proof.Target.Store {
-		return roles.ErrConflict
-	}
 	for _, r := range rows {
-		if r.Kind != "PART_TIME" || !r.ValidFrom.Before(x.q.Day) || r.ShareKey == x.segment.ShareKey {
+		if r.Kind != "PART_TIME" || r.ShareKey == x.segment.ShareKey {
 			return roles.ErrConflict
 		}
 	}
