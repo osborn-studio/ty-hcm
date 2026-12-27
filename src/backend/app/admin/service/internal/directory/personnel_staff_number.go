@@ -89,10 +89,36 @@ func (t *approvalTicket) submitSeats(hold bool) error {
 // numberError 原单外不暴露号主、待核人数或他店的履历。
 func numberError(err error) error {
 	for _, reason := range []error{perstore.ErrNumberRule, perstore.ErrSeriesMissing, perstore.ErrSeriesPolicy, perstore.ErrSeriesChanged, perstore.ErrNumberOverflow,
-		perstore.ErrNumberWaiting, perstore.ErrStaffOwnerMissing, perstore.ErrNumberHoldMissing} {
+		perstore.ErrSeriesSuspended, perstore.ErrNumberWaiting, perstore.ErrStaffOwnerMissing, perstore.ErrNumberHoldMissing} {
 		if errors.Is(err, reason) {
 			return ErrConflict
 		}
 	}
 	return seatError(err)
+}
+
+// approvalNumber 复核接收或终审当前仍能使用本单原号额，原登记以外的旧审批沿旧流程。
+func (t *approvalTicket) approvalNumber() error {
+	if !t.needsNumber() {
+		return nil
+	}
+	lookup, err := t.termLookup()
+	if err != nil {
+		return err
+	}
+	// 调入使用接收方原件，入职使用原核准安排。
+	if p := t.body.Term; p != nil {
+		t.seat, err = lookup.TransferSeat(t.ctx, t.Tx.Client(), *p)
+	} else {
+		err = t.approvalUnit(lookup)
+	}
+	if err != nil {
+		return err
+	}
+	// 按与送审相同的原经办、人员归根和目标公司重读完整号史。
+	q, err := t.staffOrder()
+	if err != nil || q == nil {
+		return numberError(err)
+	}
+	return numberError(q.CheckReservation(t.ctx, t.Tx))
 }
