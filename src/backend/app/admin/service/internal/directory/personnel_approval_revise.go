@@ -141,8 +141,9 @@ func (t *approvalTicket) nextDocketStage() string {
 
 // moveDocket 条件更新防止锁内切错原稿或覆盖新经办。
 func (t *approvalTicket) moveDocket(row *ent.HcmPerDocket, stage string) error {
-	return t.Tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), d.OwnerEpoch(row.OwnerEpoch)).
-		SetRevisionID(t.row.ID).SetStage(stage).AddVersion(1).SetUpdatedAt(t.Now).Exec(t.ctx)
+	update := t.Tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), d.OwnerEpoch(row.OwnerEpoch)).
+		SetRevisionID(t.row.ID).SetStage(stage).AddVersion(1).SetUpdatedAt(t.Now)
+	return t.advanceEntryForm(row, update)
 }
 
 // reopenDocket 使用已核实的原经办身份建立后继，退回人不取得经办身份。

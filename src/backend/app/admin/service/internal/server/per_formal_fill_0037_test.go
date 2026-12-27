@@ -57,15 +57,14 @@ func (v *intake0035) login0037(t *testing.T, use data.ActivationUse) identity.En
 }
 
 // save0037 锁内按本人表单实际可写项密封，姓名与证件号写入正式用途。
-func (v *intake0035) save0037(t *testing.T, s identity.EntryScope) data.EntryMaterials {
+func (v *intake0035) save0037(t *testing.T, s identity.EntryScope, a formalApplicant0037) data.EntryMaterials {
 	t.Helper()
 	ctx := v.ctx
 	v.store.Session = roles.Actor{TenantID: s.Tenant, UserID: s.User, MembershipID: s.Member, BookID: s.Book, Epoch: s.Epoch}
 	d := v.d
 	w := data.SelfWrite{Session: s, Target: data.FormTarget{Case: s.Case, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}}
 	m := data.EntryMaterials{Store: v.store, Write: w, Command: v.command(t, "PER_SELF_SAVE").ID}
-	values := map[string]string{"name": "合成姓名", "phone": "+8613900000000", "identity.kind": "CN_ID", "identity.number": "99000020000229001X", "bank.name": "合成银行", "bank.number": "000012345678"}
-	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error { return m.Save(ctx, tx, values) }).Err
+	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error { return m.Save(ctx, tx, a.details0037()) }).Err
 	ensure(t, err)
 	v.d = v.db.Client.HcmPerDocket.GetX(ctx, d.ID)
 	m.Write.Target.Version = v.d.Version
@@ -147,7 +146,7 @@ func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
 	s := v.activate0037(t, x.maker.User.UserID)
 	t.Log("本人独立登录")
-	m := v.save0037(t, s)
+	m := v.save0037(t, s, x.person)
 	t.Log("资料密封")
 	v.photo0037(t, &m, "ID_BOTH")
 	v.photo0037(t, &m, "BANK_CARD")
