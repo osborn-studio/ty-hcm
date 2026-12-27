@@ -16,11 +16,11 @@ func lockFacts() MoveFacts {
 	return f
 }
 
-// TestPER0049LockFirst 任一公司被锁都仅登记受阻和废旧取消，不直接终止或改变工作。
+// TestPER0049LockFirst 确认或核查先正式登记受阻才废旧取消，双人取消本身不触发锁期核查。
 func TestPER0049LockFirst(t *testing.T) {
 	m, cancel := cancelRequest(t, pendingMove())
 	f := lockFacts()
-	for _, a := range []MoveAction{moveAction(m, "past", "CONFIRM"), moveAction(m, "judge", "INSPECT"), cancel} {
+	for _, a := range []MoveAction{moveAction(m, "past", "CONFIRM"), moveAction(m, "judge", "INSPECT")} {
 		d, err := m.Decide(f, a)
 		if err != nil || d.Action != "BLOCK" || d.State != "BLOCKED" || d.Invalidate != 17 || d.ReleaseRevision != 0 {
 			t.Fatal("先锁仍取消或执行", d.Action, err)
@@ -32,6 +32,11 @@ func TestPER0049LockFirst(t *testing.T) {
 		if d.Block.Hits[0].Period != (orgfacts.Period{From: "2026-12-27", Until: "2026-12-28"}) {
 			t.Fatal("交集不实")
 		}
+	}
+	// 取消先办成则只退原修订，不写成受阻。
+	d, err := m.Decide(f, cancel)
+	if err != nil || d.Action != "CANCEL" || d.State != "TERMINATED" || d.ReleaseRevision != m.Current.Revision || d.Block.Issue != "" {
+		t.Fatal("待生效取消被当成主动查锁", d.Action, err)
 	}
 	testEarlyInspect(t, m, f)
 }
@@ -125,5 +130,20 @@ func TestPER0049Natural(t *testing.T) {
 		if err != nil || d.Action != "BLOCK" || d.Block.NaturalLast != m.NaturalLast || d.Invalidate != 17 || d.ReleaseRevision != 0 {
 			t.Fatal("漏记自然到期", kind, err)
 		}
+	}
+}
+
+// TestPER0049ProposeLock 锁启用本身不使提出取消成为正式核查，提议后主动核查才使该提议失效。
+func TestPER0049ProposeLock(t *testing.T) {
+	m, f := pendingMove(), lockFacts()
+	a := moveAction(m, "one", "PROPOSE")
+	first, err := m.Decide(f, a)
+	if err != nil || first.Action != "PROPOSE" || first.State != "READY" || first.Pending == nil || first.ReleaseRevision != 0 {
+		t.Fatal("锁启用时未能提出取消", first.Action, err)
+	}
+	m.Pending = first.Pending
+	check, err := m.Decide(f, moveAction(m, "judge", "INSPECT"))
+	if err != nil || check.State != "BLOCKED" || check.Invalidate != a.Decision || check.Block.Issue != "PER_PERIOD_LOCK" {
+		t.Fatal("正式登记受阻未作废原提议", check.Action, err)
 	}
 }
