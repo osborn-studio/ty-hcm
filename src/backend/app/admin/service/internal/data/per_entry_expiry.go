@@ -49,8 +49,12 @@ func CancelEntry(ctx context.Context, tx *ent.Tx, k EntryExpiry) error {
 	if r.State != "WRITABLE" && r.State != "PENDING" && r.State != "READ_ONLY" {
 		return accountwrite.ErrConflict
 	}
-	return tx.HcmPerEntryAccess.UpdateOne(r).Where(entry.Version(k.Version)).SetState("CANCELLED").
-		SetExpiresAt(k.At.Add(30 * 24 * time.Hour)).AddVersion(1).Exec(ctx)
+	cancelled, err := tx.HcmPerEntryAccess.UpdateOne(r).Where(entry.Version(k.Version)).SetState("CANCELLED").
+		SetExpiresAt(k.At.Add(30 * 24 * time.Hour)).AddVersion(1).Save(ctx)
+	if err != nil {
+		return err
+	}
+	return k.schedule(ctx, tx, cancelled)
 }
 
 // ExpireEntry 到期仅回收这张单，保留新单和其他工作。
