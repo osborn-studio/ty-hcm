@@ -7,14 +7,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
-// companyMovePermit 只有同店换公司走此分支。执行处置仍用独立动作核对原门店和两侧期间。
+// companyMovePermit 同店换公司在送审、审批、执行和处置时，均按本次动作另核两家公司的独立授权。
 func (t *approvalTicket) companyMovePermit(m *scopeproof.Colleague, q policy.Request) bool {
 	p := t.body.Term
 	if p.Axis != "TRANSFER" || p.Target.Object != t.body.Object || p.Store != t.body.Store {
 		return false
-	}
-	if q.Node == "execute" {
-		return true
 	}
 	// 每个公司由一条真实授权覆盖整套字段和本次用途。
 	return t.companyAction(m, q, p.Company) && t.companyAction(m, q, p.Target.Company)
