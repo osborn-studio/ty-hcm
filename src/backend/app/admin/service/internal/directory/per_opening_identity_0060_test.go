@@ -17,9 +17,7 @@ func TestPER0060OpeningAliasAndOwner(t *testing.T) {
 	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	root, alias := seedOpeningIdentity60(t, ctx, db)
 	// 根与别名的现职公司合并，未来生效公司不计入。
-	seedOpeningUse60(t, ctx, db, root.ID, "co2", now.AddDate(0, -1, 0))
-	seedOpeningUse60(t, ctx, db, alias.ID, "co2", now.AddDate(0, -1, 0))
-	seedOpeningUse60(t, ctx, db, root.ID, "co3", now.AddDate(0, 1, 0))
+	openingSeed60{t: t, ctx: ctx, db: db, now: now}.uses(root, alias)
 	tx, err := db.Tx(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +25,12 @@ func TestPER0060OpeningAliasAndOwner(t *testing.T) {
 	defer tx.Rollback()
 	f := identityFixture60{ctx: ctx, tx: tx, now: now}
 	x := f.session(root.ID, "co2", "co3", "co4")
+	assertOpeningAlias60(t, x, root, alias)
+}
+
+// assertOpeningAlias60 核别名归当前根，现职公司只含当前生效的根与别名。
+func assertOpeningAlias60(t *testing.T, x *openingSession, root, alias *ent.HcmPerPerson) {
+	t.Helper()
 	// 别名证件和原号均归当前有效根。
 	if got, err := x.openingActivePerson(alias.ID); err != nil || got.ID != root.ID {
 		t.Fatalf("别名证件未归当前根：%v %v", got, err)
@@ -69,9 +73,23 @@ func (f identityFixture60) session(person int64, companies ...string) *openingSe
 		lookup: perstore.Lookup{Tenant: 1}, frozen: openingFrozen{Person: person}, parts: parts}
 }
 
-// seedOpeningUse60 写入一条指定生效日的在职用途，不建其他业务记录。
-func seedOpeningUse60(t *testing.T, ctx context.Context, db *ent.Client, person int64, company string, from time.Time) {
-	t.Helper()
-	db.HcmPerStaffUse.Create().SetTenantID(1).SetOriginBookID(1).SetRevisionID(1).SetCompanyKey(company).
-		SetPersonID(person).SetOwnerID(1).SetRole("WORK").SetValidFrom(from).ExecX(ctx)
+// openingSeed60 写入身份和在职用途所需的独立事务外测试数据。
+type openingSeed60 struct {
+	t   *testing.T      // 当前测试
+	ctx context.Context // 系统视图
+	db  *ent.Client     // 独立内存库
+	now time.Time       // 参考时刻
+}
+
+// uses 写入根与别名的现职用途及一条未来生效用途。
+func (s openingSeed60) uses(root, alias *ent.HcmPerPerson) {
+	s.t.Helper()
+	use := func(person int64, company string, from time.Time) {
+		s.db.HcmPerStaffUse.Create().SetTenantID(1).SetOriginBookID(1).SetRevisionID(1).SetCompanyKey(company).
+			SetPersonID(person).SetOwnerID(1).SetRole("WORK").SetValidFrom(from).ExecX(s.ctx)
+	}
+	// 根和别名同一公司的现职合并，未来生效公司不能提前纳入。
+	use(root.ID, "co2", s.now.AddDate(0, -1, 0))
+	use(alias.ID, "co2", s.now.AddDate(0, -1, 0))
+	use(root.ID, "co3", s.now.AddDate(0, 1, 0))
 }
