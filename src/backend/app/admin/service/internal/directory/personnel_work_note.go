@@ -1,0 +1,135 @@
+// 备注切换点复用原名册授权和受理事务。接入资料密封与受控读取前不注册新版写路由。
+package directory
+
+import (
+	"context"
+	"fmt"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	n "go-wind-admin/app/admin/service/internal/data/ent/hcmpernote"
+	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// NoteSeal 由资料保护服务在同一事务中按本命令及工作版密封正文，返回密文引用。
+type NoteSeal func(context.Context, *ent.Tx, int64, perstore.WorkNoteVersion) (int64, error)
+
+// WorkNote 在当前主岗重验读取、备注写权及主核算账套，回执仅返回新增版本。
+func (s SelfAccess) WorkNote(ctx context.Context, in *api.PersonnelNoteRequest, seal NoteSeal) (*api.PersonnelRosterItem, error) {
+	if in.GetTarget().GetQuery() == nil || !validKey(in.RequestId) {
+		return nil, roles.ErrInvalid
+	}
+	return rosterTransaction(ctx, s, personnelCommand, func(x *rosterSession) (*api.PersonnelRosterItem, error) {
+		if e := x.load(s, in.Target.Query); e != nil {
+			return nil, e
+		}
+		line, e := x.noteTarget(in.Target.Key)
+		if e != nil {
+			return nil, e
+		}
+		edition, e := x.appendWorkNote(in, line.employment, seal)
+		if e != nil {
+			return nil, e
+		}
+		return &api.PersonnelRosterItem{Key: line.output.Key, Version: fmt.Sprint(edition)}, nil
+	})
+}
+
+// appendWorkNote 独立于人员版和其他公司，旧请求需重新核权后方可回读原版。
+func (x *rosterSession) appendWorkNote(in *api.PersonnelNoteRequest, job int64, seal NoteSeal) (int64, error) {
+	if job < 1 || x.command == nil || x.binding < 1 || x.query.Day != x.access.q.Date {
+		return 0, roles.ErrForbidden
+	}
+	req := x.request("PER_NOTE", in.RequestId, fmt.Sprintf("EMPLOYMENT:%d", job), in)
+	req.ActionCode, req.ActorKey = "PER_NOTE", x.personnelActor(x.binding)
+	prior, e := x.prior(req)
+	if e != nil {
+		return 0, e
+	}
+	if prior != nil {
+		v, e := x.Tx.HcmPerNote.Query().Where(n.TenantID(x.access.q.Tenant), n.CommandID(prior.ID), n.EmploymentID(job), n.BindingID(x.binding)).Only(x.ctx)
+		if e != nil {
+			return 0, e
+		}
+		return v.Edition, nil
+	}
+	if e = x.current(true); e != nil {
+		return 0, e
+	}
+	v, e := x.nextWorkNote(in, job)
+	if e != nil {
+		return 0, e
+	}
+	return x.persistWorkNote(req, v, seal)
+}
+
+// nextWorkNote 取本工作最后一版核掩码、前版和明确清空，不读取历史正文。
+func (x *rosterSession) nextWorkNote(in *api.PersonnelNoteRequest, job int64) (perstore.WorkNoteVersion, error) {
+	q := perstore.WorkNoteChange{Employment: job, Mask: in.UpdateMask, Patch: per.NotePatch{Value: in.Note, Clear: in.Clear, Confirm: in.Confirm}}
+	if in.ExpectedVersion != "" {
+		id, e := per.RecordID(in.ExpectedVersion)
+		if e != nil {
+			return perstore.WorkNoteVersion{}, roles.ErrInvalid
+		}
+		q.Previous = &id
+	}
+	state := perstore.WorkNoteState{Employment: job, Day: x.query.Day, Today: x.access.q.Date, Active: true, Writable: true}
+	last, e := x.Tx.HcmPerNote.Query().Where(n.TenantID(x.access.q.Tenant), n.EmploymentID(job)).Order(ent.Desc(n.FieldEdition)).First(x.ctx)
+	if e == nil {
+		state.Edition = last.Edition
+	} else if !ent.IsNotFound(e) {
+		return perstore.WorkNoteVersion{}, e
+	}
+	return q.Next(state)
+}
+
+// persistWorkNote 命令、密文、备注、事件及事实水位全部在同一事务提交。
+func (x *rosterSession) persistWorkNote(req flow.Request, v perstore.WorkNoteVersion, seal NoteSeal) (int64, error) {
+	ref := fmt.Sprintf("%s:%d", req.ObjectKey, v.Edition)
+	c, e := x.record(req, ref, "COMPLETED")
+	if e != nil {
+		return 0, e
+	}
+	id, e := x.sealWorkNote(c, v, seal)
+	if e != nil {
+		return 0, e
+	}
+	e = x.Tx.HcmPerNote.Create().SetCreatedAt(x.Now).SetTenantID(c.TenantID).SetCommandID(c.ID).SetMemberID(int64(x.Actor.MembershipID)).
+		SetBindingID(x.binding).SetActorKey(x.access.q.Actor).SetEmploymentID(v.Employment).SetEdition(v.Edition).SetNillableSecretID(id).SetCleared(v.Cleared).Exec(x.ctx)
+	if e != nil {
+		return 0, e
+	}
+	event, e := x.log(c, req.ObjectKey, workLog{Before: v.Edition - 1, After: v.Edition, Receipt: ref})
+	if e != nil {
+		return 0, e
+	}
+	e = x.Tx.HcmPerChange.Create().SetTenantID(c.TenantID).SetBookID(x.Actor.BookID).SetCommandID(c.ID).SetEventID(event).
+		SetObjectKind("NOTE").SetObjectID(v.Employment).SetObjectVersion(v.Edition).SetAfterRef(ref).Exec(x.ctx)
+	return v.Edition, e
+}
+
+// sealWorkNote 清空不写正文，缺少受控来源、失效或串命令的密文全部拒绝。
+func (x *rosterSession) sealWorkNote(c *ent.HcmCommand, v perstore.WorkNoteVersion, seal NoteSeal) (*int64, error) {
+	if v.Cleared {
+		return nil, nil
+	}
+	if seal == nil {
+		return nil, roles.ErrForbidden
+	}
+	id, e := seal(x.ctx, x.Tx, c.ID, v)
+	if e != nil {
+		return nil, e
+	}
+	ok, e := x.Tx.HcmPerSecret.Query().Where(secret.TenantID(c.TenantID), secret.ID(id), secret.CommandID(c.ID), secret.EraseState("OPEN"), secret.PurgedAtIsNil()).Exist(x.ctx)
+	if e != nil {
+		return nil, e
+	}
+	if !ok {
+		return nil, roles.ErrConflict
+	}
+	return &id, nil
+}

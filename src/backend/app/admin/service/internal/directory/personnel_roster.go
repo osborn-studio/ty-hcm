@@ -44,6 +44,7 @@ type rosterSession struct {
 
 // rosterLine 行键不含任何可逆业务号。
 type rosterLine struct {
+	employment int64                    // 实际工作主键，不从显示工号反查
 	item       per.RosterItem           // 统计粒度和排序
 	output     *api.PersonnelRosterItem // 已脱敏结果
 	person     *ent.HcmPerPerson        // 备注更新目标

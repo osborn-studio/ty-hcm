@@ -233,6 +233,7 @@ func (f *rosterFacts) emitPeriod(s *ent.HcmPerSegment, j *ent.HcmPerEmployment, 
 	f.sources = append(f.sources, orgDigest(r, e.ID))
 	// 分别保留观察期间与当前主职，用于查看和写入复核。
 	fact := rosterFact{raw: raw, person: p, span: span, org: uint32(s.OrgID), assignment: formalAssignment(s, j, p.PersonNo)}
+	fact.employment = j.ID
 	fact.currentOrg = fact.activeStore(f.access.q.Date, rosterSpan(j.ValidFrom, j.ValidUntil))
 	return f.status(fact, j)
 }
