@@ -51,9 +51,10 @@ func docketReceipt(e *ent.HcmExecution) bool {
 	return false
 }
 
-// docketRefs 保留企业锁内批量发现的原单和修订。仅政策核准需要另核业务载荷。
+// docketRefs 保留企业锁内批量发现的原单和修订。政策核准与双侧资料变更还要核对业务载荷。
 type docketRefs struct {
 	personnelImpact                             // 本次受影响的组织范围
+	withSides       bool                        // 资料变更需核对接收侧的真实雇主
 	cases           []int64                     // 同企业原单
 	revisions       []int64                     // 登记行指向的修订
 	roots           map[int64]*ent.HcmCase      // 已核原单和当前版号
@@ -106,7 +107,7 @@ func (x docketRefs) lockCases(ctx context.Context) error {
 // lockRevisions 持有原单锁后一次性锁定所有被引用的修订。结构检查无须加载原文。
 func (x docketRefs) lockRevisions(ctx context.Context) error {
 	fields := []string{r.FieldID, r.FieldTenantID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldApprovalState}
-	if x.policy != nil {
+	if x.policy != nil || x.withSides {
 		fields = append(fields, r.FieldFormKey, r.FieldPayload, r.FieldBusinessDate)
 	}
 	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(x.revisions...)).Order(ent.Asc(r.FieldID)).ForShare().

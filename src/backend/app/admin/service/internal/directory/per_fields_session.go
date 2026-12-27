@@ -59,15 +59,16 @@ type fieldSession struct {
 	*workSession // 原授权事务
 	fieldTarget  // 目标公司
 
-	stores        []uint32                 // 登录账套内可选门店及总部
-	companyStores []uint32                 // 本公司实际使用资料版的全部组织
-	primary       map[uint32]int64         // 各组织当日唯一人事主核算账套
-	day           string                   // 企业当日
-	orgProof      string                   // 组织及账套范围摘要
-	current       []*ent.HcmPerStewardship // 尚未主动撤销的任期
-	active        map[uint32]string        // 有效负责人对应归并后的自然人
-	aliases       map[string]string        // 归并别名索引
-	people        map[uint32]string        // 有效成员与归并后的自然人
+	stores        []uint32                             // 登录账套内可选门店及总部
+	companyStores []uint32                             // 本公司实际使用资料版的全部组织
+	primary       map[uint32]int64                     // 各组织当日唯一人事主核算账套
+	day           string                               // 当前业务账套的当地日期
+	orgProof      string                               // 组织及账套范围摘要
+	current       []*ent.HcmPerStewardship             // 尚未主动撤销的任期
+	active        map[uint32]string                    // 有效负责人对应归并后的自然人
+	aliases       map[string]string                    // 归并别名索引
+	jobs          map[fieldJob][]*ent.HcmPerEmployment // 同一事务批量读取的公司雇佣期间
+	people        map[uint32]string                    // 有效成员与归并后的自然人
 }
 
 // fieldWork 与审批共用命令事务，失联重试只允许重新验权并按原号查证。
@@ -106,7 +107,8 @@ func (q fieldTarget) fieldCommand(tenant uint32) commandWork {
 func (q fieldTarget) related(tenant uint32) func(context.Context, *ent.Tx) ([]uint32, error) {
 	return func(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
 		members := tx.Membership.Query().Where(membership.TenantID(tenant), membership.UserIDGT(0))
-		pending, err := tx.HcmPerDocket.Query().Where(d.TenantID(int64(tenant)), d.CompanyKey(q.company)).Exist(ctx)
+		// 接收雇主保存在修订中。账号锁先覆盖双侧登记，企业锁内再按雇主和门店精确核对。
+		pending, err := tx.HcmPerDocket.Query().Where(d.TenantID(int64(tenant)), d.Or(d.CompanyKey(q.company), d.OtherOrgIDNotNil())).Exist(ctx)
 		if err != nil {
 			return nil, err
 		}

@@ -45,5 +45,5 @@ func (s *fieldSession) impactBook(book int64) error {
 	x := &workSession{ctx: s.ctx, Editor: s.Editor, team: team, me: team.Members[a.MembershipID], approvalViews: s.approvalViews}
 	x.Actor.BookID = book
 	s.workSession, s.day = x, day
-	return nil
+	return s.indexPeople()
 }
