@@ -76,7 +76,7 @@ func (t *approvalTicket) prepareDocket(action string) error {
 		}
 	}
 	// 直接填写的变更在终审前重验原工作和送审版本。
-	if action == "APPROVE" && (t.directMove() || t.registeredTransfer()) {
+	if action == "APPROVE" && t.registeredMove() {
 		return t.recheckMove()
 	}
 	if action != "SUBMIT" {

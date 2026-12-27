@@ -8,8 +8,11 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/data/ent/position"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -128,4 +131,78 @@ func TestPER0044Mapping(t *testing.T) {
 		t.Fatal("组织失效仍切断原试用状态")
 	}
 	a.checkCounts(t, 1, 0)
+}
+
+// TestPER0044GradeDocket 按核准职级依据直接建原单，不能跳过原工作和权限核验。
+func TestPER0044GradeDocket(t *testing.T) {
+	a := moveSetup44(t)
+	operator := a.approvalAgent(t, "term_execute")
+	a.allowPeriod(t, "", "")
+	target := a.termSource(t, "GRADE", "rank-3", 0)
+	q := a.moveInput44(t, 0)
+	q["kind"], q["targetKey"], q["targetVersion"] = "GRADE", target["sourceKey"], target["sourceVersion"]
+	draft := a.reader.call(t, movePath44, q, 200)
+	a.checkMove44(t)
+	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	a.confirmMove44(t, operator, ready)
+	a.checkCounts(t, 2, 0)
+	a.statusAt(t, 0, "PROBATION")
+}
+
+// TestPER0044SameStore 原工作换岗只批准一步，无接收人，预约转实仍使用真实岗位和名额。
+func TestPER0044SameStore(t *testing.T) {
+	t.Helper()
+	a := transferSetup(t, true)
+	operator := a.recoveryAgent(t)
+	operator = perLoginHTTP(t, a.fixture, operator.login)
+	a.allowPeriod(t, "", "")
+	reasonVault0016(t, a.reader)
+	installPool0015(t, a.fixture)
+	c := storeRoute15{"TRANSFER", true}
+	target := c.source(t, a, c.target(t, a))
+	a.localPost44(t, target)
+	// 换岗不能凭请求指定是否需要接收。
+	q := a.moveInput44(t, 0)
+	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
+	sent := a.sentMove44(t, q)
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	d := a.db.Client.HcmPerDocket.Query().OnlyX(viewer.NewSystemViewerContext(t.Context()))
+	a.assertSteps15(t, d.RevisionID, []string{"approve"})
+	a.confirmMove44(t, operator, ready)
+	a.checkLocalPost44(t)
+}
+
+// localPost44 本店另一个岗位有独立的核准名额。
+func (a *transferEnv) localPost44(t *testing.T, target object) {
+	t.Helper()
+	a.policy(t, "APPROVAL", "own-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": "co1", "store": "4001",
+		"sourceKey": target["sourceKey"], "sourceVersion": "1", "segmentNo": "own-segment", "arrivalDate": target["effectiveOn"],
+		"quota": "quota2", "unit": "unit-4001", "share": "share1", "amount": "1", "reserve": true})
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	org := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001), hcmorgversion.Status("ON")).OnlyX(ctx)
+	raw, digest := digestSpec(t, object{"position": "otherPost", "quota": "quota2"})
+	people := db.HcmPersonBinding.Query().IDsX(ctx)
+	rule := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("other-post").SetRevisionNo(1).SetApprovalRef("review").
+		SetValidFrom(a.day).SetSpec(raw).SetDigest(digest).SetState("REQUESTED").SetMakerBindingID(people[0]).SaveX(ctx)
+	db.HcmPerPolicy.UpdateOne(rule).SetState("CONFIRMED").SetCheckerBindingID(people[1]).SetDecisionAt(time.Now()).AddVersion(1).ExecX(ctx)
+	// 岗位与独立占用都在本店。
+	post := db.Position.Query().Where(position.Code("otherPost")).OnlyIDX(ctx)
+	db.HcmPerPostVersion.Create().SetTenantID(1).SetCompanyKey("co1").SetEmployerKey("co1").SetPolicyID(rule.ID).SetOrgID(4001).
+		SetOrgVersionID(org.ID).SetDepartmentID(4001).SetPositionID(int64(post)).SetPositionKey("otherPost").SetBookID(a.book.ID).
+		SetLocationKey("S1").SetQuotaKey("quota2").SetValidFrom(a.day).ExecX(ctx)
+	db.HcmPerCapacity.Create().SetTenantID(1).SetCompanyKey("co1").SetPolicyID(rule.ID).SetOrgID(4001).SetPositionKey("otherPost").
+		SetQuotaKey("quota2").SetValidFrom(a.day).SetLimitCount(1).ExecX(ctx)
+}
+
+// checkLocalPost44 原岗占用按批准日排他结束，新岗同日转实，保留雇佣。
+func (a *transferEnv) checkLocalPost44(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	job := db.HcmPerEmployment.Query().OnlyX(ctx)
+	old := db.HcmPerSeat.Query().Where(hcmperseat.ValidUntilNotNil()).OnlyX(ctx)
+	next := db.HcmPerSeat.Query().Where(hcmperseat.ValidUntilIsNil()).OnlyX(ctx)
+	if job.EmploymentNo != a.job || !old.ValidUntil.Equal(a.day) || !next.ValidFrom.Equal(a.day) || next.State != "USED" || next.SegmentID == nil {
+		t.Fatal("原工作或换岗实占不符")
+	}
 }

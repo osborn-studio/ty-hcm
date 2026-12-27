@@ -54,6 +54,10 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 新建和重验原件都不能将其他工作的核准目标带入当前工作锁。
+	if p := t.body.Term; p.Job != "" && (p.Job != proof.Job || p.Company != proof.Company) {
+		return nil, roles.ErrConflict
+	}
 	v := &termChange{approvalTicket: t, q: q, proof: proof, source: row}
 	return v.reviewTerm()
 }
@@ -95,7 +99,27 @@ func (v *termChange) reviewKind() (*termChange, error) {
 		}
 		return v, v.reviewRegisteredTransfer()
 	}
-	return v, nil
+	return v, v.reviewGrade()
+}
+
+// reviewGrade 职级目标也须与原单的工作和本人一致。
+func (v *termChange) reviewGrade() error {
+	if !v.registeredGrade() {
+		return nil
+	}
+	return v.reviewMoveTarget()
+}
+
+// reviewMoveTarget 通过新入口登记的目标原件带有真实工作和人员键。
+func (v *termChange) reviewMoveTarget() error {
+	if err := v.moveSubject(); err != nil {
+		return err
+	}
+	err := v.checkMoveDocket()
+	if errors.Is(err, ErrConflict) {
+		return roles.ErrConflict
+	}
+	return err
 }
 
 // reviewOriginal 调动另核对全部期间，普通异动只变更核准的属性。

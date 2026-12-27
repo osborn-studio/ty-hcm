@@ -32,6 +32,8 @@ type PersonnelMoveRequest struct {
 	Kind            string                 `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`                                              // 异动类别
 	Reason          string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 受控说明
 	Amount          *string                `protobuf:"bytes,8,opt,name=amount,proto3,oneof" json:"amount,omitempty"`                                    // 仅用于调薪的十进制新金额
+	TargetKey       string                 `protobuf:"bytes,9,opt,name=target_key,json=targetKey,proto3" json:"target_key,omitempty"`                   // 职级或调动的核准目标键
+	TargetVersion   string                 `protobuf:"bytes,10,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`      // 核准目标版本
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -118,6 +120,20 @@ func (x *PersonnelMoveRequest) GetReason() string {
 func (x *PersonnelMoveRequest) GetAmount() string {
 	if x != nil && x.Amount != nil {
 		return *x.Amount
+	}
+	return ""
+}
+
+func (x *PersonnelMoveRequest) GetTargetKey() string {
+	if x != nil {
+		return x.TargetKey
+	}
+	return ""
+}
+
+func (x *PersonnelMoveRequest) GetTargetVersion() string {
+	if x != nil {
+		return x.TargetVersion
 	}
 	return ""
 }
@@ -256,7 +272,7 @@ var File_hcm_service_v1_personnel_move_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
 	"\n" +
-	"#hcm/service/v1/personnel_move.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\x99\x02\n" +
+	"#hcm/service/v1/personnel_move.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xdf\x02\n" +
 	"\x14PersonnelMoveRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
@@ -266,7 +282,11 @@ const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
 	"\feffective_on\x18\x05 \x01(\tR\veffectiveOn\x12\x12\n" +
 	"\x04kind\x18\x06 \x01(\tR\x04kind\x12\x16\n" +
 	"\x06reason\x18\a \x01(\tR\x06reason\x12\x1b\n" +
-	"\x06amount\x18\b \x01(\tH\x00R\x06amount\x88\x01\x01B\t\n" +
+	"\x06amount\x18\b \x01(\tH\x00R\x06amount\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"target_key\x18\t \x01(\tR\ttargetKey\x12%\n" +
+	"\x0etarget_version\x18\n" +
+	" \x01(\tR\rtargetVersionB\t\n" +
 	"\a_amount\"O\n" +
 	"\x15PersonnelMovePayQuery\x12\x1d\n" +
 	"\n" +

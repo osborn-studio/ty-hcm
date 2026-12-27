@@ -42,6 +42,9 @@ func (v *termChange) reviewRegisteredTransfer() error {
 		return nil
 	}
 	d := v.owners.docket
+	if d.Kind == "MOVE" {
+		return v.reviewMoveTarget()
+	}
 	if !v.matchesDocket(d) || d.PersonID != nil && *d.PersonID != v.job.PersonID || d.EmploymentID != nil && *d.EmploymentID != v.job.ID {
 		return roles.ErrConflict
 	}

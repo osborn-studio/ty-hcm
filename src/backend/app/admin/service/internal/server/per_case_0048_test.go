@@ -30,6 +30,8 @@ func submitted48(t *testing.T) *move48 {
 	operator = perLoginHTTP(t, a.fixture, operator.login)
 	a.allowPeriod(t, "", "")
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.roster"), hcmdirectgrant.RevokedAtIsNil()).OnlyX(ctx)
+	a.exitLink(t, "DIRECT_GRANT", g.ID)
 	draft := a.reader.call(t, transferPath+"create", a.source(t, "co2", a.day), 200)
 	seedMatrix12(t, a.approvalEnv, "co2")
 	// 原单及目标公司的号段、组织、岗位与额度。
@@ -49,6 +51,10 @@ func (a *move48) untouched48(t *testing.T) {
 	t.Helper()
 	a.transferSlots0033(t, a.d, a.p)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	link := db.HcmPerAccessLink.Query().OnlyX(ctx)
+	if link.EndedAt != nil || db.HcmDirectGrant.GetX(ctx, link.GrantRowID).RevokedAt != nil {
+		t.Fatal("跨公司回滚未保留原授权")
+	}
 	j := db.HcmPerEmployment.Query().OnlyX(ctx)
 	seg := db.HcmPerSegment.Query().OnlyX(ctx)
 	old := db.HcmPerSeat.Query().Where(hcmperseat.State("USED")).OnlyX(ctx)
@@ -147,4 +153,58 @@ func TestPER0048InvalidRelation(t *testing.T) {
 		"segmentNo": "segment-02", "arrivalDate": q["effectiveOn"], "quota": "quota2", "unit": "unit2", "share": "share1", "amount": "1", "reserve": true})
 	a.reader.call(t, transferPath+"create", q, 409)
 	a.checkCounts(t, 1, 0)
+}
+
+// TestPER0048CloseAccess 仅原工作提供的授权最终结束，不能自动复制到调入工作。
+func TestPER0048CloseAccess(t *testing.T) {
+	a := submitted48(t)
+	received := a.receiveMove0033(t, a.d, a.p, a.sent)
+	executeMove0033(t, a.transferEnv, received, a.officer)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	r := db.HcmPerAccessLink.Query().OnlyX(ctx)
+	grant := db.HcmDirectGrant.GetX(ctx, r.GrantRowID)
+	if r.EndedAt == nil || grant.RevokedAt == nil || r.Version != 2 || grant.RevokeReason == nil {
+		t.Fatal("旧工作授权未随调入清退")
+	}
+}
+
+// TestPER0048Registered 核准目标与原工作号直接建真实原单，不用测试夹具代登记。
+func TestPER0048Registered(t *testing.T) {
+	a := transferSetup(t, true)
+	officer := a.recoveryAgent(t)
+	officer = perLoginHTTP(t, a.fixture, officer.login)
+	a.allowPeriod(t, "", "")
+	reasonVault0016(t, a.reader)
+	seedMatrix12(t, a.approvalEnv, "co2")
+	installPool0015(t, a.fixture)
+	// 调入目标已独立批准，当前工作、权限和两侧版本仍须锁内重查。
+	target := a.source(t, "co2", a.day)
+	q := a.moveInput44(t, 0)
+	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
+	draft := a.reader.call(t, movePath44, q, 200)
+	if a.reader.call(t, movePath44, q, 200)["caseId"] != draft["caseId"] {
+		t.Fatal("同一调入原单重复建立")
+	}
+	a.checkMove44(t)
+	a.applyRegistered48(t, draft, officer)
+}
+
+// applyRegistered48 直接原单仍走 0033 的受理、预约和实际执行。
+func (a *transferEnv) applyRegistered48(t *testing.T, draft object, officer *fixture) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	d := db.HcmPerDocket.Query().OnlyX(ctx)
+	if d.OtherOrgID == nil || *d.OtherOrgID != 4002 {
+		t.Fatal("未登记接收店")
+	}
+	p := db.HcmPerPerson.Query().OnlyX(ctx)
+	// 复用既有的号段和两侧占用，无需另立执行入口。
+	series0037(t, a.approvalEnv, db.HcmRevision.GetX(ctx, d.RevisionID), "co2")
+	receiving0033(t, a)
+	originalUse0033(t, a.termEnv)
+	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	a.transferSlots0033(t, d, p)
+	received := a.receiveMove0033(t, d, p, sent)
+	executeMove0033(t, a, received, officer)
+	a.assertSteps15(t, d.RevisionID, []string{"receive", "approve"})
 }

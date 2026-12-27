@@ -3862,6 +3862,8 @@ export type hcmservicev1_PersonnelMoveRequest = {
   objectId: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
+  targetKey: string | undefined;
+  targetVersion: string | undefined;
 };
 
 // 只按待审原单反查，不能指定人员或金额引用。

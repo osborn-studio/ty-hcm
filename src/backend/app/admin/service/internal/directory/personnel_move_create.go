@@ -50,7 +50,16 @@ func validMove(in *api.PersonnelMoveRequest) bool {
 	if err != nil {
 		return false
 	}
-	return in.Kind == "PROBATION" && in.Amount == nil || in.Kind == "PAY" && per.ValidSalaryAmount(in.GetAmount())
+	return validMoveTarget(in)
+}
+
+// validMoveTarget 核准目标与直接录入互斥，不接受额外的目标或金额。
+func validMoveTarget(in *api.PersonnelMoveRequest) bool {
+	if in.Kind == "GRADE" || in.Kind == "TRANSFER" {
+		version, err := per.RecordID(in.TargetVersion)
+		return err == nil && fmt.Sprint(version) == in.TargetVersion && per.TermReference(in.TargetKey) && in.Amount == nil
+	}
+	return in.TargetKey == "" && in.TargetVersion == "" && (in.Kind == "PROBATION" && in.Amount == nil || in.Kind == "PAY" && per.ValidSalaryAmount(in.GetAmount()))
 }
 
 // moveTicket 门店权限通过后才能查具体工作，主岗归属按生效日重查。
@@ -67,6 +76,11 @@ func (x *workSession) moveTicket(in *api.PersonnelMoveRequest) (*approvalTicket,
 	t := &approvalTicket{ticket: &ticket{workSession: x}}
 	t.body.entryPayload = entryPayload{Owner: x.me.Person, Store: store, Object: in.ObjectId, Key: rand.Text(), Version: in.ExpectedVersion, Term: p,
 		Data: &api.PersonnelDraftData{ArrivalDate: &in.EffectiveOn}}
+	// 使用既有核准目标读取器，不接收客户端指定的岗位和份额。
+	if in.TargetKey != "" {
+		p.Axis, p.Service, p.Value = in.Kind, "", ""
+		t.body.Key, t.body.Version = in.TargetKey, in.TargetVersion
+	}
 	if !t.permit(x.me, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
 	}
@@ -106,7 +120,7 @@ func (t *approvalTicket) moveReceipt(cmd *ent.HcmCommand) (*api.PersonnelApprova
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) != 1 || !rows[0].directMove() || !rows[0].currentOwner() || !rows[0].permit(t.me, "entry", "submit", "DRAFT") {
+	if len(rows) != 1 || !rows[0].registeredMove() || !rows[0].currentOwner() || !rows[0].permit(t.me, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
 	}
 	return rows[0].receipt(), nil
@@ -119,6 +133,10 @@ func (t *approvalTicket) createMove(req flow.Request, in *api.PersonnelMoveReque
 		return nil, termLookupError(err)
 	}
 	t.body.Term.Company = job.EmployerKey
+	if fmt.Sprint(job.Version) != in.ExpectedVersion || job.ExitRef != nil || job.OriginBookID != t.Actor.BookID {
+		return nil, ErrConflict
+	}
+	// 只允许调薪封存金额。
 	if t.salaryMove() {
 		if err = t.sealMoveSalary(job, in.GetAmount()); err != nil {
 			return nil, err
@@ -135,6 +153,15 @@ func (t *approvalTicket) createMove(req flow.Request, in *api.PersonnelMoveReque
 // saveMove 按同一份核准工作与变动内容生成首修订、原单和经办。
 func (t *approvalTicket) saveMove(change *termChange, req flow.Request, in *api.PersonnelMoveRequest) (*api.PersonnelApprovalReceipt, error) {
 	t.bindChange(change)
+	if t.body.Handover || !t.permit(t.me, "entry", "submit", "DRAFT") {
+		return nil, ErrForbidden
+	}
+	if in.TargetKey != "" {
+		if err := change.moveSubject(); err != nil {
+			return nil, err
+		}
+	}
+	// 原件仅在两侧权限均通过后生成。
 	if err := t.createTermRevision(nil); err != nil {
 		return nil, err
 	}
@@ -169,10 +196,19 @@ func (v *termChange) recordMove(req flow.Request, in *api.PersonnelMoveRequest) 
 // registerMove 每份新修订都有当前经办，锁内核对本人后才允许登记。
 func (v *termChange) registerMove(cmd *ent.HcmCommand, form []byte) error {
 	t, r := v.approvalTicket, v.row
-	d, err := t.Tx.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
+	row := t.Tx.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
 		SetRevisionID(r.ID).SetKind("MOVE").SetSubjectKey(v.subject).SetPersonID(v.job.PersonID).SetEmploymentID(v.job.ID).
 		SetCompanyKey(v.job.EmployerKey).SetOrgID(v.segment.OrgID).SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).
-		SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(v.digest).SetForm(form).Save(t.ctx)
+		SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(v.digest).SetForm(form)
+	// 只有实际接收一侧需要登记接收店。
+	if target := v.proof.OtherSide(); target != nil {
+		id, err := per.PlatformID(target.Store)
+		if err != nil {
+			return ErrConflict
+		}
+		row.SetOtherOrgID(int64(id))
+	}
+	d, err := row.Save(t.ctx)
 	if err != nil {
 		return err
 	}

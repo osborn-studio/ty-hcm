@@ -9,6 +9,16 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
+// registeredMove 直接填报与使用核准目标的原单均须在批准时重验。
+func (t *approvalTicket) registeredMove() bool {
+	return t.directMove() || t.registeredTransfer() || t.registeredGrade()
+}
+
+// registeredGrade 只处理已登记的职级变更。
+func (t *approvalTicket) registeredGrade() bool {
+	return t.owners != nil && t.owners.docket.Kind == "MOVE" && t.body.Term != nil && t.body.Term.Axis == "GRADE"
+}
+
 // directMove 仅由服务端新建的本地异动使用直接填报路径。
 func (t *approvalTicket) directMove() bool {
 	return t.body.Term != nil && t.body.Term.Service == "PER_MOVE"

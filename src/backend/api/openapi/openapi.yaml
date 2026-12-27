@@ -5111,6 +5111,10 @@ components:
                     type: string
                 amount:
                     type: string
+                targetKey:
+                    type: string
+                targetVersion:
+                    type: string
             description: 不接受外部批准号、原薪资、目标状态或参与人。
         PersonnelNoteRequest:
             type: object
