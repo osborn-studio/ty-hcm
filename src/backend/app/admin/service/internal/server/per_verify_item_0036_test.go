@@ -307,3 +307,18 @@ func TestPER0036VerifyAllSubmit(t *testing.T) {
 	v.view(t, v.checker, sent)
 	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
 }
+
+// TestPER0036VerifyItemManual 识别或页面勾选不能代替人工核实，他人卡不能通过。
+func TestPER0036VerifyItemManual(t *testing.T) {
+	o := prepareItem36(t)
+	key := viewKey36(t, o)
+	// 未勾人工核实不能通过。
+	q := itemRequest36(itemTarget36(t, o), "name", 1)
+	delete(q, "verified")
+	q["readKey"] = key
+	o.reader.call(t, verifyPath+"item/verify", q, 400)
+	// 明确他人卡即使有说明也只能退回。
+	q = itemRequest36(itemTarget36(t, o), "bank.holder", 1)
+	q["readKey"], q["otherOwner"], q["explanation"] = key, true, "已核为他人卡"
+	o.reader.call(t, verifyPath+"item/verify", q, 400)
+}
