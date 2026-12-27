@@ -107,15 +107,15 @@ func (v *exitReview) exitStore(a flow.Actor, q policy.Request, key string) bool 
 
 // guardExitExecution 旧执行路径不得绕过关联互斥、换代或补查后确认。
 func (t *entryExecution) guardExitExecution(action string) error {
-	// 旧指令已投递的第二笔事务只按原尝试收取回执。
-	if t.business() != "EXIT" || action == "CHECK" || t.current.State == "CHECKING" {
+	// 旧尝试只能按原号核实，禁止在第二事务重新投递。
+	if t.business() != "EXIT" || action == "CHECK" {
 		return nil
 	}
 	c, busy, err := perstore.LoadExitInterlock(t.ctx, t.Tx, t.registered.Docket, 0)
 	if err != nil {
 		return err
 	}
-	if c == nil || busy != (per.ExitInterlock{}) || action == "DISPATCH" && (c.CutoffEpoch != 1 || c.CutAt != nil) {
+	if c == nil || busy != (per.ExitInterlock{}) || action == "DISPATCH" {
 		return ErrConflict
 	}
 	return nil

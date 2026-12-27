@@ -12,7 +12,11 @@ import (
 
 // exitCatalog51 明确增加单独确认权限。
 func exitCatalog51(items []object) []object {
-	items = exitCatalog52(items)
+	return exitCatalog52(items)
+}
+
+// confirmItems51 给已登记的执行业务提供独立确认资格。
+func confirmItems51(items []object) []object {
 	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "term": []string{"read"}}
 	profile := object{"node": "execute", "flow": "confirm", "fields": fields, "states": []string{"READY"}}
 	return append(items, object{"id": "per.confirm_exit", "action": "confirm_exit", "name": "确认离职", "resource": "personnel", "objects": items[0]["objects"], "profile": profile})
@@ -22,10 +26,16 @@ func exitCatalog51(items []object) []object {
 func confirmEnv51(t *testing.T, items func([]object) []object) *closing0017 {
 	t.Helper()
 	a := approvedExit0017(t, setupTermCatalog(t, items))
+	a.grantConfirm51(t)
+	return a
+}
+
+// grantConfirm51 独立授予确认权，不继承处置权。
+func (a *closing0017) grantConfirm51(t *testing.T) {
+	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	uid := a.db.Client.User.Query().Where(user.Username("approval_agent")).OnlyIDX(ctx)
 	perDirect(t, a.fixture, float64(uid), "confirm_exit")
-	return a
 }
 
 // actualCut51 仅模拟 0050 已投递且取得成功回执的结果。
@@ -111,5 +121,25 @@ func TestPER0051Recheck(t *testing.T) {
 	a.officer.call(t, approvalPath+"change", q, 409)
 	if db.HcmPerHandoff.Query().ExistX(ctx) || db.HcmPerSeat.Query().OnlyX(ctx).State != "USED" {
 		t.Fatal("失权仍生效")
+	}
+}
+
+// TestPER0051NoBypass 已登记离职必须先取得实际停权成功回执，再由专用确认生效。
+func TestPER0051NoBypass(t *testing.T) {
+	a := confirmEnv51(t, exitCatalog51)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	for _, state := range []string{"PENDING", "CHECKING", "FAILED"} {
+		t.Run(state, func(t *testing.T) {
+			if state != "PENDING" {
+				db.HcmPerDelivery.Update().SetState(state).SetAttempt(1).AddVersion(1).ExecX(ctx)
+			}
+			// 两个入口都不能把失败或尚未核实的停权当作成功。
+			a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "CONFIRM_EXIT"), 409)
+			a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+			a.exitReady0017(t)
+		})
+	}
+	if db.HcmPerEmployment.Query().OnlyX(ctx).ExitRef != nil || db.HcmPerSeat.Query().OnlyX(ctx).State != "USED" || db.HcmPerHandoff.Query().ExistX(ctx) {
+		t.Fatal("停权未明即关账")
 	}
 }
