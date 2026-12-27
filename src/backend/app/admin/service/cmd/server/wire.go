@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/accounts"
 	"go-wind-admin/app/admin/service/internal/adminchange"
 	"go-wind-admin/app/admin/service/internal/allocation"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -19,6 +20,6 @@ import (
 
 // wireServer 会话、账号与角色服务在本进程中各构造一次。
 func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
-	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, server.NewHTTP)
+	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, data.InstalledPersonnelKeys, server.NewPersonnelHTTP)
 	return nil
 }

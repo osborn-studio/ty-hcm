@@ -34,22 +34,19 @@ func (q Lookup) SalaryPolicy(ctx context.Context, db *ent.Client, p *ent.HcmPerP
 
 // SealSalary 授权和精度核验后密封本人的新金额，原单失败则密文也回滚。
 func SealSalary(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment, amount string) (int64, error) {
-	v, _ := ctx.Value(personnelVaultKey{}).(*per.Envelope)
-	if v == nil {
+	facility := Vault(ctx)
+	if facility == nil {
 		return 0, ErrVaultUnavailable
 	}
 	if !per.ValidSalaryAmount(amount) {
 		return 0, roles.ErrInvalid
 	}
 	// 轮换后不能再使用旧版设施写入。
+	v, err := facility.Writer(ctx, tx, job.TenantID, "SALARY")
+	if err != nil || v == nil {
+		return 0, ErrVaultUnavailable
+	}
 	ref := per.SecretRef{Tenant: job.TenantID, UID: rand.Text(), Item: "SALARY", Version: v.Version()}
-	newer, err := tx.HcmPerSecret.Query().Where(k.TenantID(ref.Tenant), k.Item(ref.Item), k.KeyVersionGT(ref.Version)).Exist(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if newer {
-		return 0, roles.ErrConflict
-	}
 	// 密文必须与所属企业、用途和资料号同时匹配。
 	raw, err := v.Seal(ref, []byte(amount))
 	if err != nil {
@@ -77,7 +74,7 @@ type SalaryPair struct {
 
 // Amounts 批量读取，只在对照接口返回明文，业务办理仅核对后丢弃。
 func (p *SalaryPair) Amounts(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment) (string, string, error) {
-	v, _ := ctx.Value(personnelVaultKey{}).(*per.Envelope)
+	v := Vault(ctx)
 	if v == nil {
 		return "", "", ErrVaultUnavailable
 	}
@@ -93,7 +90,7 @@ func (p *SalaryPair) Amounts(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmp
 }
 
 // values 两个引用均可读取才产生用于冻结的证明。
-func (p *SalaryPair) values(v *per.Envelope, rows []*ent.HcmPerSecret) (string, string, error) {
+func (p *SalaryPair) values(v EnterpriseVault, rows []*ent.HcmPerSecret) (string, string, error) {
 	// 引用按业务方向取，不能假定最晚创建者就是新值。
 	values := map[int64]string{}
 	for _, r := range rows {
@@ -108,15 +105,21 @@ func (p *SalaryPair) values(v *per.Envelope, rows []*ent.HcmPerSecret) (string, 
 }
 
 // salaryValue 无法按原密钥版本解封时不接受该依据。
-func salaryValue(v *per.Envelope, r *ent.HcmPerSecret) (string, error) {
+func salaryValue(facility EnterpriseVault, r *ent.HcmPerSecret) (string, error) {
 	if r.Cipher == nil || r.Digest != digest(*r.Cipher) {
 		return "", roles.ErrConflict
 	}
 	ref := per.SecretRef{Tenant: r.TenantID, UID: r.UID, Item: r.Item, Version: r.KeyVersion}
+	v := facility.Reader(ref.Tenant, ref.Item, ref.Version)
+	if v == nil || ref.Version <= 0 {
+		return "", ErrVaultUnavailable
+	}
 	raw, err := v.Open(ref, *r.Cipher)
 	if err != nil {
 		return "", ErrVaultUnavailable
 	}
+	// 仅允许符合工资精度的实际金额，解封后清理临时缓冲。
+	defer clear(raw)
 	if !per.ValidSalaryAmount(string(raw)) {
 		return "", roles.ErrConflict
 	}
@@ -144,7 +147,7 @@ func (q Lookup) TransferPayroll(ctx context.Context, db *ent.Client, target *Tra
 
 // ReuseSalary 只复核既有工资密文的归属、完整性和可用性，不返回金额。
 func (p *SalaryPair) ReuseSalary(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment) error {
-	v, _ := ctx.Value(personnelVaultKey{}).(*per.Envelope)
+	v := Vault(ctx)
 	if v == nil {
 		return ErrVaultUnavailable
 	}

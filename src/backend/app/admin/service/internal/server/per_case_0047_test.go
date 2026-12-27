@@ -6,18 +6,18 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -55,32 +55,30 @@ func paySetup47(t *testing.T) *salary47 {
 func salaryCatalog47(t *testing.T, catalog func([]object) []object) *salary47 {
 	t.Helper()
 	a := setupTermCatalog(t, catalog)
-	k := per.EnvelopeKeys{Tenant: 1, Version: 1}
-	rand.Read(k.SealKey[:])
-	rand.Read(k.MatchKey[:])
-	k.SealCheck, k.MatchCheck = k.Checks()
-	v, err := per.NewEnvelope(k)
-	ensure(t, err)
 	// 给核准与办理分配独立的原始授权。
 	perDirect(t, a.fixture, a.userID, per.ConfigLoad)
 	perDirect(t, a.fixture, a.account, per.ConfigConfirm)
 	perDirect(t, a.fixture, a.userID, "pay_change")
-	s := &salary47{termEnv: a, vault: v, officer: a.approvalAgent(t, "term_execute", "term_terminate")}
-	s.attach47()
+	s := &salary47{termEnv: a, officer: a.approvalAgent(t, "term_execute", "term_terminate")}
+	s.vault = moveVault47(t, s.reader, s.checker, s.officer)
 	a.publishTerms(t)
 	installPool0015(t, a.fixture)
 	s.seed47(t)
 	return s
 }
 
-// attach47 三个账号同用服务端企业设施，逐个请求仍须验权。
-func (s *salary47) attach47() {
-	for _, f := range []*fixture{s.reader, s.checker, s.officer} {
-		next := f.http
-		f.http = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(perstore.WithPersonnelVault(r.Context(), s.vault)))
-		})
+// moveVault47 仅为合成测试装配同一企业的说明、工资用途，逐个请求仍须验权。
+func moveVault47(t *testing.T, accounts ...*fixture) *per.Envelope {
+	t.Helper()
+	rows := vaultRows19()
+	rows[0].Item = "SALARY"
+	defer clear(rows)
+	keys, err := data.LoadPersonnelKeys(vaultFile19(t, rows))
+	ensure(t, err)
+	for _, f := range accounts {
+		f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, keys)
 	}
+	return keys.Reader(1, "SALARY", 1)
 }
 
 // seed47 待遇轴的值引用真实 pay 行，不把金额写入工作和主岗。

@@ -10,9 +10,10 @@ import (
 
 // CanManageFields 只开放已具备密封设施的部署。菜单协商头不参与授权。
 func (a SelfAccess) CanManageFields(ctx context.Context) (bool, error) {
-	if ctx.Value(fieldVaultKey{}) == nil {
+	if fieldReader(ctx, int64(a.User.TenantID), 0) == nil {
 		return false, nil
 	}
+	// 配置密钥不能替代负责人任期和成员资格。
 	ok, err := personnelWork(ctx, a, personnelReadOnly, func(x *workSession) (*bool, error) {
 		if err := x.loadWorkTeam(Workflow{User: a.User}, false); err != nil {
 			return nil, err

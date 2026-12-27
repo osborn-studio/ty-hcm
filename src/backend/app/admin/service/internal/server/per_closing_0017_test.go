@@ -46,6 +46,12 @@ func move0017(t *testing.T) *closing0017 {
 // move0017Vault 按用例选择是否装配说明密封设施，其他原单路径完全相同。
 func move0017Vault(t *testing.T, sealed bool) *closing0017 {
 	t.Helper()
+	return regularize0017(t, sealed, "TERM")
+}
+
+// regularize0017 保持同一转正业务，只在终审前选择允许的登记类别。
+func regularize0017(t *testing.T, sealed bool, kind string) *closing0017 {
+	t.Helper()
 	a := setupTermCatalog(t, closingItems0017)
 	officer := a.approvalAgent(t, "term_cancel_confirm", "term_execute", "term_terminate")
 	if sealed {
@@ -62,18 +68,12 @@ func move0017Vault(t *testing.T, sealed bool) *closing0017 {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	r := db.HcmRevision.Query().Where(hcmrevision.FormKey("term")).OnlyX(ctx)
 	c := &closing0017{termEnv: a, officer: officer, row: r}
-	c.register(t)
+	c.registerAs(t, kind)
 	c.ready = approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	return c
 }
 
-// register 沿用真实雇佣和原单，经办不是被调人员。
-func (a *closing0017) register(t *testing.T) {
-	t.Helper()
-	a.registerAs(t, "TERM")
-}
-
-// registerAs 按冻结业务登记原单，执行分流和锁期范围由此确定。
+// registerAs 登记已送审的原单，锁期分类仍由冻结表单决定。
 func (a *closing0017) registerAs(t *testing.T, kind string) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -94,17 +94,27 @@ func (a *closing0017) lock(t *testing.T) *ent.HcmPerPeriodLock {
 // lockBusiness 只锁指定的自然日，按相同业务和日期生成双人核准正文。
 func (a *closing0017) lockBusiness(t *testing.T, business string, day time.Time) *ent.HcmPerPeriodLock {
 	t.Helper()
+	return a.companyLock0017(t, "co1", business, day)
+}
+
+// companyLock0017 由同一公司和业务的核准件创建锁，调动沿用独立调动授权签发。
+func (a *closing0017) companyLock0017(t *testing.T, company, business string, day time.Time) *ent.HcmPerPeriodLock {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	other := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.term_approve")).OnlyX(ctx)
+	item, proof := "per.term_approve", "approved-lock"
+	if a.row.FormKey == "transfer" {
+		item, proof = "per.transfer_execute", "approved-period"
+	}
+	other := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID(item)).OnlyX(ctx)
 	when := time.Now().UTC().Add(-time.Second)
-	raw, digest := digestSpec(t, object{"bookId": "1", "company": "co1", "business": business, "from": day.Format(time.DateOnly)})
+	raw, digest := digestSpec(t, object{"bookId": "1", "company": company, "business": business, "from": day.Format(time.DateOnly)})
 	p := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("period-" + rand.Text()).
-		SetRevisionNo(1).SetApprovalRef("approved-lock").SetValidFrom(day).SetSpec(raw).SetDigest(digest).
+		SetRevisionNo(1).SetApprovalRef(proof).SetValidFrom(day).SetSpec(raw).SetDigest(digest).
 		SetState("REQUESTED").SetMakerBindingID(a.row.OwnerBindingID).SaveX(ctx)
 	// 核准和启用在查验时已经完成。
 	db.HcmPerPolicy.UpdateOne(p).SetState("CONFIRMED").SetCheckerBindingID(other.BindingID).SetDecisionAt(when).AddVersion(1).ExecX(ctx)
-	return db.HcmPerPeriodLock.Create().SetTenantID(1).SetBookID(1).SetCompanyKey("co1").SetBusinessCode(business).
-		SetPolicyID(p.ID).SetActivatedAt(when).SetProofKey("approved-lock").SetValidFrom(day).SetValidUntil(day.AddDate(0, 0, 1)).SaveX(ctx)
+	return db.HcmPerPeriodLock.Create().SetTenantID(1).SetBookID(1).SetCompanyKey(company).SetBusinessCode(business).
+		SetPolicyID(p.ID).SetActivatedAt(when).SetProofKey(proof).SetValidFrom(day).SetValidUntil(day.AddDate(0, 0, 1)).SaveX(ctx)
 }
 
 // TestPER0017Blocked 批准未受阻不得异常终止，已核锁期先写受阻记录，审计失败整笔退回。

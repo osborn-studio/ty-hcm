@@ -111,10 +111,14 @@ func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow
 	if err != nil {
 		return nil, err
 	}
-	if old != nil {
-		return t.replayed(q)
+	if old == nil {
+		return t.newApproval(q, req, true)
 	}
-	return t.newApproval(q, req, true)
+	// 非候选池任务可有同人同代的两次决定，须带原命令定位。
+	if t.pool == nil && (q.Action == "APPROVE" || q.Action == "RETURN") {
+		return t.pastReceipt(q, old)
+	}
+	return t.replayed(q)
 }
 
 // newApproval 只接受当前可见且版本一致的原单。
@@ -155,32 +159,12 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 		}
 		return t.nodeReceipt(t.pool.replay.NodeCode)
 	}
-	// 原单指派的接收和终审可能同代，回查须限制在实际办过的接收权限内。
-	if q.Action == "APPROVE" || q.Action == "RETURN" {
-		return t.pastReceipt(q)
-	}
 	// 接手之后按当前办理身份限制回查。
 	if t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT") {
 		return t.receipt(), nil
 	}
 	if t.canAct(q.Action) {
 		return t.receipt(), nil
-	}
-	return t.pastReceipt(q)
-}
-
-// pastReceipt 已办审批人仍需当前具备原步骤资格。
-func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
-	for _, r := range t.tasks {
-		if valueOf(r.HandledBy) != int64(t.Actor.UserID) || r.Generation != q.Generation {
-			continue
-		}
-		if q.Action == "APPROVE" && t.permit(t.me, r.NodeCode, r.NodeCode, "PENDING") {
-			return t.nodeReceipt(r.NodeCode)
-		}
-		if q.Action == "RETURN" && t.permit(t.me, "return", r.NodeCode, "PENDING") {
-			return t.nodeReceipt(r.NodeCode)
-		}
 	}
 	return nil, ErrForbidden
 }

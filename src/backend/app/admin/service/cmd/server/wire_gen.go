@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/accounts"
 	"go-wind-admin/app/admin/service/internal/adminchange"
 	"go-wind-admin/app/admin/service/internal/allocation"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -39,6 +40,7 @@ func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
 		Authority:   adminchangeStore,
 	}
 	platform := service.NewPlatform(manager, store, accountsStore, management)
-	httpServer := server.NewHTTP(platform)
+	personnelKeys := data.InstalledPersonnelKeys()
+	httpServer := server.NewPersonnelHTTP(platform, db, personnelKeys)
 	return httpServer
 }

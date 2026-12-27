@@ -1,0 +1,186 @@
+// 撤用登记可能失败，读取侧仍须按锁内最新事实核实原用途和混件的所有份额。
+package data
+
+import (
+	"context"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/per"
+)
+
+// UseGuard 业务方先按统一顺序锁定会话、业务和对象。回调只读锁内事实，不得反向加锁。
+type UseGuard struct {
+	Clock  PurgeClock                                                                          // 与清除方共用 0055 逐份判定
+	Scopes func(context.Context, *ent.Tx, []SecretLink) (map[SecretLink]per.PurgeScope, error) // 批量核实每件内容及混件切换情况
+}
+
+// readable 在已有密文锁内，整批加载所有用途，不能只查申请人的一份。
+func (g UseGuard) readable(ctx context.Context, tx *ent.Tx, links []SecretLink) ([]*ent.HcmPerRetention, error) {
+	if tx == nil || g.Clock == nil || g.Scopes == nil || len(links) == 0 {
+		return nil, errSecretFault
+	}
+	scopes, err := g.Scopes(ctx, tx, links)
+	if err != nil {
+		return nil, errSecret
+	}
+	rows, err := lockedReadUses(ctx, tx, links, scopes)
+	if err != nil || len(rows) < len(links) {
+		return nil, errSecret
+	}
+	// 无论单件或多件，均只向期限方提交一批完整用途。
+	uses, _ := purgeUses(rows)
+	decisions, err := g.Clock.Classify(ctx, tx, uses)
+	if err != nil || len(decisions) != len(rows) {
+		return nil, errSecret
+	}
+	return readableUses(rows, scopes, decisions)
+}
+
+// lockedReadUses 跨企业或漏件时拒绝，非证卡项不套用证卡期限。
+func lockedReadUses(ctx context.Context, tx *ent.Tx, links []SecretLink, scopes map[SecretLink]per.PurgeScope) ([]*ent.HcmPerRetention, error) {
+	if len(links) != len(scopes) {
+		return nil, errSecret
+	}
+	ids := make([]int64, len(links))
+	for i, k := range links {
+		scope, ok := scopes[k]
+		if !ok || k.Tenant != links[0].Tenant || k.ID <= 0 || k.UID == "" {
+			return nil, errSecret
+		}
+		// 号码、整卡和读数的归类不允许被降为无关资料。
+		if (k.Item == "ID" || k.Item == "CARD" || k.Item == "READING") && !scope.Covers(k.Item) {
+			return nil, errSecret
+		}
+		ids[i] = k.ID
+	}
+	return lockedUses(ctx, tx, links[0].Tenant, ids)
+}
+
+// readableUses 不合并多件的混件判定，更不能因为无删除许可就反推可读。
+func readableUses(rows []*ent.HcmPerRetention, scopes map[SecretLink]per.PurgeScope, decisions map[PurgeUse]PurgeDecision) ([]*ent.HcmPerRetention, error) {
+	group := make(map[int64][]*ent.HcmPerRetention)
+	for _, row := range rows {
+		group[row.SecretID] = append(group[row.SecretID], row)
+	}
+	// 按同一密文内的所有份额判定，不按同批请求合并。
+	var allowed []*ent.HcmPerRetention
+	for k, scope := range scopes {
+		active := (useRules{scope: scope}).permitted(group[k.ID], decisions)
+		if len(active) == 0 {
+			return nil, errSecret
+		}
+		allowed = append(allowed, active...)
+	}
+	return allowed, nil
+}
+
+// permitted 只出具仍有效的份额，暂缓和未决不自动扩大可见范围。
+func (rules useRules) permitted(rows []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision) []*ent.HcmPerRetention {
+	plan, err := rules.evaluate(rows, decisions, false)
+	if err != nil || plan.mixed {
+		return nil
+	}
+	active := plan.active(rows)
+	if rules.scope.Mixed && !rules.scope.Preserved {
+		// 任何一份已不可见都要停读，不能只看本份的静态截止。
+		if len(active) != len(rows) {
+			return nil
+		}
+		boundMixed(active)
+	}
+	return active
+}
+
+// boundMixed 将已有的最早截止用于本次交付及提交，不写回他人的保留行。
+func boundMixed(rows []*ent.HcmPerRetention) {
+	var end *time.Time
+	for _, row := range rows {
+		for _, at := range []*time.Time{row.UseUntil, row.DueAt} {
+			if at != nil && (end == nil || at.Before(*end)) {
+				end = at
+			}
+		}
+	}
+	// 仅覆盖事务内查出的临时值，原数据及各份真实期限不变。
+	for _, row := range rows {
+		row.UseUntil = end
+	}
+}
+
+// active 不能恢复已经封闭的用途，原日期边界与锁内重新判定均须满足。
+func (p purgePlan) active(rows []*ent.HcmPerRetention) []*ent.HcmPerRetention {
+	closed := make(map[int64]bool, len(p.revoke))
+	for _, k := range p.revoke {
+		closed[k.ID] = true
+	}
+	var active []*ent.HcmPerRetention
+	for _, row := range rows {
+		if !closed[row.ID] && row.State == "OPEN" && row.ClosedAt == nil && row.Version > 0 && usable(row) {
+			active = append(active, row)
+		}
+	}
+	return active
+}
+
+// current 仅允许锁定的同一账套、同一作用域唯一命中。
+func (g UseGuard) current(ctx context.Context, tx *ent.Tx, q SecretRead) (*ent.HcmPerRetention, error) {
+	rows, err := g.readable(ctx, tx, []SecretLink{q.Ref.Freeze()})
+	if err != nil {
+		return nil, err
+	}
+	target := soleReadUse(q, rows)
+	if target == nil {
+		return nil, errSecret
+	}
+	// 业务提交跨过绝对截止时回滚，交付侧提交后仍须复核。
+	targetGuard(tx, target)
+	return target, nil
+}
+
+// soleReadUse 账套与事项均需精确到唯一的有效用途。
+func soleReadUse(q SecretRead, rows []*ent.HcmPerRetention) *ent.HcmPerRetention {
+	var target *ent.HcmPerRetention
+	for _, row := range rows {
+		if row.BookID != q.Book || row.ScopeKey != q.Scope {
+			continue
+		}
+		if target != nil {
+			return nil
+		}
+		target = row
+	}
+	return target
+}
+
+// targetGuard 最后在同一事务中复核截止，不再取另一把锁。
+func targetGuard(tx *ent.Tx, row *ent.HcmPerRetention) {
+	tx.OnCommit(func(next ent.Committer) ent.Committer {
+		return ent.CommitFunc(func(ctx context.Context, tx *ent.Tx) error {
+			if ctx.Err() != nil || !usable(row) {
+				return errSecret
+			}
+			return next.Commit(ctx, tx)
+		})
+	})
+}
+
+// GuardCopy 由复制方在新旧单据均获权且锁定后调用，源件不得靠普通查看许可续用。
+// 不交出正文或改变用途，目标授权、原事限制和复制均由调用方在同一事务落实。
+func (r SecretRepo) GuardCopy(ctx context.Context, tx *ent.Tx, q SecretRead) error {
+	if tx == nil || r.Keys == nil || q.Ref.Tenant != r.Keys.tenant || r.Authorize == nil || q.Purpose != "COPY" ||
+		q.User <= 0 || q.Binding <= 0 || q.Book <= 0 || q.Scope == "" {
+		return errSecret
+	}
+	scope, err := r.Authorize(ctx, tx, q)
+	if err != nil || !digestCode.MatchString(scope) {
+		return secretDenied(err)
+	}
+	// 只解析行版本，无需加载密文。
+	current, err := q.Ref.Freeze().Resolve(ctx, tx)
+	if err != nil || current != q.Ref {
+		return errSecret
+	}
+	_, err = r.Uses.current(ctx, tx, q)
+	return err
+}

@@ -3,12 +3,16 @@ package perstore
 
 import (
 	"context"
-	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // MoveDigest 未装配时不受理，不把原始参数带入错误。
 func MoveDigest(ctx context.Context, tenant int64, body []byte) (string, error) {
-	v, _ := ctx.Value(personnelVaultKey{}).(*per.Envelope)
+	facility := Vault(ctx)
+	if facility == nil {
+		return "", ErrVaultUnavailable
+	}
+	// 只用已登记的同企业说明用途计算受理摘要，不借用工资读权。
+	v := facility.Reader(tenant, decisionReason, 0)
 	if v == nil {
 		return "", ErrVaultUnavailable
 	}

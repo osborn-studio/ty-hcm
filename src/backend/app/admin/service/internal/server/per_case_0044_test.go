@@ -24,7 +24,7 @@ func moveSetup44(t *testing.T) *termEnv {
 	a := setupTermCatalog(t, closingItems0017)
 	perDirect(t, a.fixture, a.userID, "term_execute")
 	a.publishTerms(t)
-	reasonVault0016(t, a.reader)
+	moveVault47(t, a.reader)
 	installPool0015(t, a.fixture)
 	return a
 }
@@ -41,7 +41,7 @@ func (a *termEnv) moveInput44(t *testing.T, offset int) object {
 func TestPER0044Docket(t *testing.T) {
 	a := moveSetup44(t)
 	officer := a.approvalAgent(t, "term_execute")
-	reasonVault0016(t, officer)
+	moveVault47(t, officer)
 	q := a.moveInput44(t, 0)
 	draft := a.reader.call(t, movePath44, q, 200)
 	if a.reader.call(t, movePath44, q, 200)["caseId"] != draft["caseId"] {
@@ -157,7 +157,7 @@ func TestPER0044SameStore(t *testing.T) {
 	operator := a.recoveryAgent(t)
 	operator = perLoginHTTP(t, a.fixture, operator.login)
 	a.allowPeriod(t, "", "")
-	reasonVault0016(t, a.reader)
+	moveVault47(t, a.reader)
 	installPool0015(t, a.fixture)
 	c := storeRoute15{"TRANSFER", true}
 	target := c.source(t, a, c.target(t, a))

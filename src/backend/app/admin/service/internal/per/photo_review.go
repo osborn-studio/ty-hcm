@@ -8,8 +8,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
-// PhotoReview 从同一证件或银行卡的最新原件和人工核实证据重建。
-type PhotoReview struct {
+// EntryPhotoReview 从同一证件或银行卡的最新原件和人工核实证据重建。
+type EntryPhotoReview struct {
 	Kind           string // 证件或银行卡
 	State          string // 原件比对提示
 	Checked        bool   // 获权人员实际核过
@@ -21,7 +21,7 @@ type PhotoReview struct {
 }
 
 // Passed 改期按新日期再核，疑问必须有人工说明且不能推翻已知的归属冲突。
-func (r PhotoReview) Passed() bool {
+func (r EntryPhotoReview) Passed() bool {
 	if _, err := parseDay(r.Day); err != nil || !r.Checked || r.Foreign || r.Kind != "ID" && r.Kind != "CARD" {
 		return false
 	}

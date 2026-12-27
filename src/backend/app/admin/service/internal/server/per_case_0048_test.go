@@ -174,7 +174,7 @@ func TestPER0048Registered(t *testing.T) {
 	officer := a.recoveryAgent(t)
 	officer = perLoginHTTP(t, a.fixture, officer.login)
 	a.allowPeriod(t, "", "")
-	reasonVault0016(t, a.reader)
+	moveVault47(t, a.reader)
 	seedMatrix12(t, a.approvalEnv, "co2")
 	installPool0015(t, a.fixture)
 	// 调入目标已独立批准，当前工作、权限和两侧版本仍须锁内重查。
