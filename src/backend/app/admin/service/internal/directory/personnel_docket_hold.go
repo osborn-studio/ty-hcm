@@ -75,6 +75,9 @@ func (t *approvalTicket) docketParticipation(c *ent.HcmCommand) error {
 
 // finishDocket 新稿沿用原入职在办，不得重新占位或让竞争发起插入间隙。
 func (t *approvalTicket) finishDocket(c *ent.HcmCommand) error {
+	if err := t.registerApprovedExit(c); err != nil {
+		return err
+	}
 	if err := t.recordDocket(c); err != nil {
 		return err
 	}

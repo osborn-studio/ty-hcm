@@ -46,7 +46,7 @@ func (q ExitPage) Load(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*L
 	}
 	// 在同一工作的当前代核对截止及停权，不借同人的另一份工作。
 	cut, err := tx.HcmPerExitCurrent.Query().Where(c.TenantID(d.TenantID), c.BookID(d.BookID), c.EmploymentID(job.ID), c.RevisionID(d.RevisionID),
-		c.ID(q.ID), c.Version(q.Version), c.CutoffEpoch(q.Epoch), c.State(q.State), c.ClosedAtIsNil(), c.CutAtNotNil()).ForUpdate().Only(ctx)
+		c.ID(q.ID), c.Version(q.Version), c.CutoffEpoch(q.Epoch), c.State(q.State), c.ClosedAtIsNil()).ForUpdate().Only(ctx)
 	if err != nil {
 		return nil, exitReadError(err)
 	}
@@ -74,7 +74,8 @@ func (v *LockedExit) approval(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDock
 	if err != nil {
 		return exitReadError(err)
 	}
-	if e.InitiatorBindingID != v.cut.SubmitBindingID || e.State == "TERMINATED" || (v.cut.State == "CONFIRMED") != (e.State == "APPLIED") {
+	// 截止前可核实或改期，已确认必须有实际收权凭据。
+	if v.cut.State == "CONFIRMED" && v.cut.CutAt == nil || e.InitiatorBindingID != v.cut.SubmitBindingID || e.State == "TERMINATED" || (v.cut.State == "CONFIRMED") != (e.State == "APPLIED") {
 		return roles.ErrConflict
 	}
 	v.execution, v.revision = e, rev
