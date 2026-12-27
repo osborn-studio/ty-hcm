@@ -51,7 +51,12 @@ func TestPER0054InvalidEvidence(t *testing.T) {
 	db.HcmPerExitCurrent.UpdateOne(c).AddVersion(1).AddCutoffEpoch(1).ExecX(ctx)
 	a.officer.call(t, approvalPath+"change", old, 409)
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "EXIT_REPLACE"), 409)
-	// 重新核实后原执行再变化，原证据也不得使用。
+	a.checker.call(t, approvalPath+"preview", entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"), 409)
+}
+
+// TestPER0054InvalidExecution 在意图和代次相符的原单上重新核实，执行换版后证据失效。
+func TestPER0054InvalidExecution(t *testing.T) {
+	a := verified0054(t)
 	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
 	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
 	a.officer.call(t, approvalPath+"preview", entryAction(blocked, "EXIT_REPLACE"), 409)
