@@ -41,20 +41,34 @@ func CheckCatalog() (*CatalogCheckReport, error) {
 
 // checkCatalog 逐项比较一份目录，额外动作只列出不判为缺项。
 func (r *CatalogCheckReport) checkCatalog(catalog scopecatalog.Catalog, wanted []string) {
+	have := personnelActionSet(catalog)
+	r.addMissing(catalog, wanted, have)
+	r.addExtra(catalog, wanted, have)
+}
+
+// personnelActionSet 只索引人事资源的动作，其他模块目录项不参与。
+func personnelActionSet(catalog scopecatalog.Catalog) map[string]bool {
 	have := map[string]bool{}
 	for _, item := range catalog.Items {
-		// 只比较人事资源的动作，其他模块目录项不参与。
 		if item.Resource == "personnel" {
 			have[item.Action] = true
 		}
 	}
+	return have
+}
+
+// addMissing 列出代码已有但部署目录缺少的动作。
+func (r *CatalogCheckReport) addMissing(catalog scopecatalog.Catalog, wanted []string, have map[string]bool) {
 	for _, action := range wanted {
 		if !have[action] {
 			r.OK = false
 			r.Missing = append(r.Missing, CatalogMissing{TenantID: catalog.TenantID, BookID: catalog.BookID, Action: action})
 		}
 	}
-	// 额外动作稳定排序，便于部署人员删除过期项。
+}
+
+// addExtra 列出目录中代码未使用的额外动作，便于部署核对清理。
+func (r *CatalogCheckReport) addExtra(catalog scopecatalog.Catalog, wanted []string, have map[string]bool) {
 	var extra []string
 	for action := range have {
 		if !slices.Contains(wanted, action) {

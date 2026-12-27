@@ -185,6 +185,12 @@
 - 仍在职的原经办仅失去范围时，恢复原资格后再办。服务端查实原绑定已经终结，登记受阻后显示 `BLOCKED` 和 `PER_IDENTITY_LOST`，占用保留。独立处置人另行终止。原件版本变更或原因消失时，旧凭据返回 409，重新核对现况后按需登记。见 `TestPER0016ReboundTermination`、`TestPER0016ScopeTermination` 和 `TestPER0016BindingVersion`。
 - 接手、登记受阻、取消或终止收到 403 时，检查当前办理资格。缺少说明密封服务时返回 503 和 `PER_UNAVAILABLE`，待服务恢复后重试。两者均无业务写入，真正无权才留一条不含说明及个人资料的 `WF_DENIED`。见 `TestPER0016VaultRequired`、`TestPER0017ReasonDependencyHTTP` 和 `TestPER0018MissingVault`。
 
-### 后续接口与页面
+### 756044 第 2 批 · 配置命令（命令行入口，不新增 HTTP）
 
-目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期由 0041 接入。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。
+规则和算薪资料没有 HTTP 接口或页面，统一用服务端命令 `personnel-config` 办理；操作步骤、文件字段和业务口径见[规则和资料配置操作说明](PER-config-operations.md)。
+
+- **入口**：`src/backend/app/admin/service/cmd/server` 的 `personnel-config` 子命令，只从 `PLAT_PER_CONFIG_FILE` 指向的私有文件读取业务内容，口令从标准输入管道读取，不接受命令行参数中的业务内容或口令。执行后立即退出，不监听端口。
+- **动作与权限动作对应**：`submit` 使用 `per.config_load` 准备；`view` 使用 `per.config_load` 或 `per.config_confirm` 查看差异与逐步候选人数；`confirm`、`void`、`decline` 使用 `per.config_confirm` 独立核对、同日作废换版或拒绝待核；`check` 检查各公司备齐情况；`init-key` 初始化 `PLAT_PER_KEYS_FILE` 校验值；`catalog-check` 核对 `PLAT_SCOPE_CATALOG_FILE` 覆盖全部代码人事动作。身份、自然人回避、企业锁、请求号与摘要仍复用现有 `ConfigurePolicy`，不另建发布逻辑。
+- **结果回读**：命令输出 JSON 回执；`view` 显示当前有效版、待核版、脱敏差异和审批规则按公司计算的逐步候选人数。核对前业务读取仍经既有 HTTP 规则与办理入口，未核对内容不可被业务读取。
+- **旧入口**：旧的七个规则发布接口继续停用，保持 409 `PER_LEGACY_DISABLED`；目录与入口清单沿用 0066 的核对，不在仓库中另造第二份 HTTP 路由清单。新增的 CLI 入口、动作及 0066 待登记项见[配置命令交接](../../../plans/756044/tasks/0011-config-command-handoff.md)。
+- **后续**：0066 在装配与动作核对中登记上述 CLI 入口和 `config_load`、`config_confirm` 权限动作；0063 可在授权工作台展示准备、核对和备齐结果；0070 联测真实登录、撤权、重放和作废后当日重来。

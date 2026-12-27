@@ -20,7 +20,7 @@ func options(args []string) (bool, error) {
 	if len(args) == 1 && (args[0] == "init-local" || args[0] == "recover-admin" || args[0] == "personnel-config") {
 		return args[0] == "init-local", nil
 	}
-	return false, errors.New("只支持 init-local、recover-admin 或无参数启动")
+	return false, errors.New("只支持 init-local、recover-admin、personnel-config 或无参数启动")
 }
 
 // recoveryInput 未获批准时不可使用初始化配置兜底。

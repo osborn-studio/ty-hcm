@@ -19,16 +19,10 @@ type KeyCheckInitReport struct {
 // 已登记但错配、使用重复密钥、宽权限或非普通文件时整份拒绝且不改文件。
 func InitializePersonnelKeyChecks(path string) (KeyCheckInitReport, error) {
 	var report KeyCheckInitReport
-	body, err := privateKeyFile(path)
-	defer clear(body)
+	rows, err := readKeyRows(path)
+	defer clear(rows)
 	if err != nil {
 		// 无法读取私有文件时不得回退到其他密钥来源。
-		return report, errSecret
-	}
-	var rows []personnelKeyFileRow
-	err = json.Unmarshal(body, &rows, json.RejectUnknownMembers(true))
-	defer clear(rows)
-	if err != nil || len(rows) == 0 {
 		return report, errSecret
 	}
 	changed, err := fillKeyChecks(rows, &report)
@@ -36,8 +30,8 @@ func InitializePersonnelKeyChecks(path string) (KeyCheckInitReport, error) {
 		return KeyCheckInitReport{}, err
 	}
 	// 任一企业、用途或版本重复都在写回前整份拒绝。
-	if _, err = registeredKeys(rows); err != nil {
-		return KeyCheckInitReport{}, errSecret
+	if err = validateKeyRows(rows); err != nil {
+		return KeyCheckInitReport{}, err
 	}
 	if changed {
 		if err = writeKeyFile(path, rows); err != nil {
@@ -47,31 +41,72 @@ func InitializePersonnelKeyChecks(path string) (KeyCheckInitReport, error) {
 	return report, nil
 }
 
-// fillKeyChecks 只补齐缺失或全零的校验值，已存在但与实际密钥不匹配时拒绝。
+// readKeyRows 从私有普通文件严格解码整份密钥登记。
+func readKeyRows(path string) ([]personnelKeyFileRow, error) {
+	body, err := privateKeyFile(path)
+	defer clear(body)
+	if err != nil {
+		return nil, errSecret
+	}
+	var rows []personnelKeyFileRow
+	err = json.Unmarshal(body, &rows, json.RejectUnknownMembers(true))
+	if err != nil || len(rows) == 0 {
+		return nil, errSecret
+	}
+	return rows, nil
+}
+
+// validateKeyRows 复用正式密钥登记校验，禁止重复密钥或冲突校验值。
+func validateKeyRows(rows []personnelKeyFileRow) error {
+	if _, err := registeredKeys(rows); err != nil {
+		return errSecret
+	}
+	return nil
+}
+
+// fillKeyChecks 逐行补齐缺失校验值，任一行错配即整份拒绝。
 func fillKeyChecks(rows []personnelKeyFileRow, report *KeyCheckInitReport) (bool, error) {
-	var zero [32]byte
 	changed := false
 	for i := range rows {
-		current := rows[i].EnvelopeKeys
-		seal, match := current.Checks()
-		// 先验证原始密钥本身，再判断文件中的校验值。
-		if _, err := envelope.NewEnvelope(envelope.EnvelopeKeys{Tenant: current.Tenant, Version: current.Version,
-			SealKey: current.SealKey, MatchKey: current.MatchKey, SealCheck: seal, MatchCheck: match}); err != nil {
-			return false, errSecret
+		rowChanged, err := fillKeyCheck(&rows[i], report)
+		if err != nil {
+			return false, err
 		}
-		if current.SealCheck != zero && current.SealCheck != seal || current.MatchCheck != zero && current.MatchCheck != match {
-			return false, errSecret
-		}
-		if current.SealCheck == zero || current.MatchCheck == zero {
-			rows[i].SealCheck, rows[i].MatchCheck = seal, match
-			report.Initialized++
-			changed = true
-			continue
-		}
-		// 原本完整且匹配的登记保持原字节语义，不重新计算密钥。
-		report.Unchanged++
+		changed = changed || rowChanged
 	}
 	return changed, nil
+}
+
+// fillKeyCheck 只补齐缺失或全零的校验值，已存在但与实际密钥不匹配时拒绝。
+func fillKeyCheck(row *personnelKeyFileRow, report *KeyCheckInitReport) (bool, error) {
+	var zero [32]byte
+	current := row.EnvelopeKeys
+	seal, match := current.Checks()
+	// 先验证原始密钥本身，再判断文件中的校验值。
+	if err := checkKeyPair(current, seal, match); err != nil {
+		return false, err
+	}
+	if current.SealCheck != zero && current.SealCheck != seal || current.MatchCheck != zero && current.MatchCheck != match {
+		return false, errSecret
+	}
+	if current.SealCheck == zero || current.MatchCheck == zero {
+		row.SealCheck, row.MatchCheck = seal, match
+		report.Initialized++
+		return true, nil
+	}
+	// 原本完整且匹配的登记保持原字节语义，不重新计算密钥。
+	report.Unchanged++
+	return false, nil
+}
+
+// checkKeyPair 复用已有信封校验入口核对企业、版本和两把独立密钥。
+func checkKeyPair(key envelope.EnvelopeKeys, seal, match [32]byte) error {
+	_, err := envelope.NewEnvelope(envelope.EnvelopeKeys{Tenant: key.Tenant, Version: key.Version,
+		SealKey: key.SealKey, MatchKey: key.MatchKey, SealCheck: seal, MatchCheck: match})
+	if err != nil {
+		return errSecret
+	}
+	return nil
 }
 
 // writeKeyFile 以同目录私有临时文件原子替换，拒绝覆盖读取后变更的路径。
@@ -81,38 +116,68 @@ func writeKeyFile(path string, rows []personnelKeyFileRow) error {
 		return errSecret
 	}
 	defer clear(raw)
-	// 再次核验目标仍是原私有普通文件，不跟随链接改写其他位置。
-	before, err := os.Lstat(path)
-	if err != nil || !before.Mode().IsRegular() || before.Mode().Perm()&0077 != 0 {
-		return errSecret
-	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".per-keys-*")
+	return replaceKeyFile(path, raw)
+}
+
+// replaceKeyFile 写入临时私有文件并核对原路径后原子替换。
+func replaceKeyFile(path string, raw []byte) error {
+	original, err := keyTarget(path)
 	if err != nil {
-		return errSecret
+		return err
 	}
-	name := temp.Name()
+	temp, name, err := createKeyTemp(path)
+	if err != nil {
+		return err
+	}
 	defer os.Remove(name)
-	// 临时文件在建好即收紧权限，写入完整并落盘后才替换。
-	if err = temp.Chmod(0600); err != nil {
-		_ = temp.Close()
-		return errSecret
+	if err = writeKeyTemp(temp, raw); err != nil {
+		return err
 	}
-	if _, err = temp.Write(raw); err != nil {
-		_ = temp.Close()
-		return errSecret
-	}
-	if err = temp.Sync(); err != nil {
-		_ = temp.Close()
-		return errSecret
-	}
-	if err = temp.Close(); err != nil {
-		return errSecret
-	}
-	after, err := os.Lstat(path)
-	if err != nil || !os.SameFile(before, after) || after.Mode().Perm()&0077 != 0 {
+	// 替换前路径被调换或放宽权限时放弃写入。
+	current, err := keyTarget(path)
+	if err != nil || !os.SameFile(original, current) {
 		return errSecret
 	}
 	if err = os.Rename(name, path); err != nil {
+		return errSecret
+	}
+	return nil
+}
+
+// keyTarget 再次核验目标仍是原私有普通文件，不跟随链接改写其他位置。
+func keyTarget(path string) (os.FileInfo, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return nil, errSecret
+	}
+	return info, nil
+}
+
+// createKeyTemp 新建同目录临时文件并在写入前收紧权限。
+func createKeyTemp(path string) (*os.File, string, error) {
+	temp, err := os.CreateTemp(filepath.Dir(path), ".per-keys-*")
+	if err != nil {
+		return nil, "", errSecret
+	}
+	if err = temp.Chmod(0600); err != nil {
+		_ = temp.Close()
+		_ = os.Remove(temp.Name())
+		return nil, "", errSecret
+	}
+	return temp, temp.Name(), nil
+}
+
+// writeKeyTemp 写入完整并按需落盘，关闭后替换目标。
+func writeKeyTemp(temp *os.File, raw []byte) error {
+	if _, err := temp.Write(raw); err != nil {
+		_ = temp.Close()
+		return errSecret
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return errSecret
+	}
+	if err := temp.Close(); err != nil {
 		return errSecret
 	}
 	return nil

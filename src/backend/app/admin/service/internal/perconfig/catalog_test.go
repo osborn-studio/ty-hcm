@@ -40,29 +40,33 @@ func TestPERConfigCatalogComplete(t *testing.T) {
 	actions := per.PersonnelActionNames()
 	writeScopeCatalog(t, []scopecatalog.Catalog{{TenantID: 7, BookID: "11", Version: "v1", Items: catalogItems(actions)}})
 	report, err := CheckCatalog()
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !report.OK || len(report.Missing) != 0 {
+		t.Fatalf("完整目录被误判：%+v %v", report, err)
 	}
-	if !report.OK || len(report.Missing) != 0 {
-		t.Fatalf("完整目录被报缺项：%+v", report)
-	}
-	// 少一个动作必须定位到具体企业、账套和动作。
-	less := actions[1:]
-	writeScopeCatalog(t, []scopecatalog.Catalog{{TenantID: 7, BookID: "11", Version: "v1", Items: catalogItems(less)}})
-	report, err = CheckCatalog()
+}
+
+// TestPERConfigCatalogMissing 缺一个动作必须定位到具体企业、账套和动作。
+func TestPERConfigCatalogMissing(t *testing.T) {
+	actions := per.PersonnelActionNames()
+	writeScopeCatalog(t, []scopecatalog.Catalog{{TenantID: 7, BookID: "11", Version: "v1", Items: catalogItems(actions[1:])}})
+	report, err := CheckCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if report.OK || len(report.Missing) != 1 || report.Missing[0].Action != actions[0] || report.Missing[0].TenantID != 7 || report.Missing[0].BookID != "11" {
 		t.Fatalf("缺项未精确定位：%+v", report)
 	}
-	// 目录整体缺项或文件缺失均失败。
+}
+
+// TestPERConfigCatalogEmpty rejects 空目录和缺失文件，不能当作已备齐。
+func TestPERConfigCatalogEmpty(t *testing.T) {
+	actions := per.PersonnelActionNames()
 	writeScopeCatalog(t, []scopecatalog.Catalog{{TenantID: 7, BookID: "11", Version: "v1", Items: []scopecatalog.Item{}}})
-	if report, err = CheckCatalog(); err != nil || report.OK || len(report.Missing) != len(actions) {
+	if report, err := CheckCatalog(); err != nil || report.OK || len(report.Missing) != len(actions) {
 		t.Fatalf("空目录未逐项报缺：%+v %v", report, err)
 	}
 	t.Setenv("PLAT_SCOPE_CATALOG_FILE", filepath.Join(t.TempDir(), "missing.json"))
-	if report, err = CheckCatalog(); err == nil || report != nil {
+	if report, err := CheckCatalog(); err == nil || report != nil {
 		t.Fatal("目录文件缺失仍通过")
 	}
 }
