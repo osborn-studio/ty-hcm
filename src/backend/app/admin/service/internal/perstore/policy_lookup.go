@@ -3,6 +3,7 @@ package perstore
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -119,4 +121,32 @@ func (q Lookup) authorizedScope(v policyVersion, check policyContext, newWrite b
 		return check.scope(spec.policyArea, q.Day)
 	}
 	return nil
+}
+
+// CheckApprovalRule 新送审在企业锁内核对唯一核准原件、签署身份、摘要和对应签发版本。
+func (q Lookup) CheckApprovalRule(ctx context.Context, db *ent.Client, rule flow.Rule) error {
+	row, err := q.PolicyAt(ctx, db, PolicyRead{Kind: "APPROVAL", Key: q.Key})
+	if errors.Is(err, roles.ErrNotFound) || errors.Is(err, roles.ErrForbidden) || errors.Is(err, roles.ErrConflict) || errors.Is(err, roles.ErrInvalid) {
+		return flow.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	// 用原签发逻辑还原表单、组织和节点，避免只凭同名同版借用核准。
+	s, err := parseApproval(row.Spec)
+	if err != nil || s.route == nil || row.VoidedAt != nil || row.RevisionNo != q.Version {
+		return flow.ErrConflict
+	}
+	loc, err := time.LoadLocation(s.Zone)
+	if err != nil || !sameApprovalRule(rule, s.route.window(row, loc)) {
+		return flow.ErrConflict
+	}
+	return nil
+}
+
+// sameApprovalRule 日期端点按同一时刻比较，节点按签发顺序比较。
+func sameApprovalRule(got, want flow.Rule) bool {
+	return got.TenantID == want.TenantID && got.BookID == want.BookID && got.CompanyKey == want.CompanyKey &&
+		got.BusinessCode == want.BusinessCode && got.FormKey == want.FormKey && slices.Equal(got.Scope, want.Scope) &&
+		slices.Equal(got.Nodes, want.Nodes) && got.Start.Equal(want.Start) && got.End.Equal(want.End)
 }

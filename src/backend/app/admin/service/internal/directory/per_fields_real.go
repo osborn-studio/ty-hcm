@@ -17,7 +17,7 @@ func (x *fieldQueue) pooled(row *ent.HcmPerDocket, tasks []*ent.HcmTask) bool {
 	return row.Stage == "SUBMIT"
 }
 
-// realCases 只取本账套内按真实来源计数的原单。人数核对只计本账套，他账套登记一律按受阻处理。
+// realCases 每个业务账套只还原本批需要核对池化任务或送审的原单。
 func (x *fieldQueue) realCases() ([]int64, map[int64]*ent.HcmCase, error) {
 	var ids []int64
 	seen := map[int64]bool{}
