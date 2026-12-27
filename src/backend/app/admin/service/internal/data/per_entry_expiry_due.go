@@ -6,13 +6,36 @@ import (
 	"fmt"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmtenantguard"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // entryExpiryBatch 单轮最多领取的到期任务数，余下留给下一轮。
 const entryExpiryBatch = 100
+
+// EntryExpiryNow 取数据库时刻作为定时轮次的唯一基准，控制行缺失时不退回本地时钟。
+func EntryExpiryNow(ctx context.Context, db *ent.Client) (time.Time, error) {
+	if db == nil {
+		return time.Time{}, roles.ErrInvalid
+	}
+	tx, err := db.Tx(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer cleanup.Finish(tx.Rollback)
+	// 定时任务跨企业统一按数据库时刻领取，取首个控制行锁定基准。
+	ids, err := tx.HcmTenantGuard.Query().Order(ent.Asc(hcmtenantguard.FieldID)).Limit(1).IDs(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if len(ids) != 1 {
+		return time.Time{}, roles.ErrNotFound
+	}
+	return roles.CurrentTime(ctx, tx, uint32(ids[0]))
+}
 
 // RunDueEntryExpiry 定时入口：只按任务类别和到期时刻领取，逐份独立事务，单份失败不影响其余。
 func RunDueEntryExpiry(ctx context.Context, db *ent.Client, at time.Time) (int, error) {

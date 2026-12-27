@@ -26,6 +26,8 @@ type Activation struct {
 	Operator uint32    // 用户管理核实人，消费时须是本人
 	Command  int64     // 操作命令
 	Epoch    int64     // 发行代次
+	Member   uint32    // 当前有效主成员
+	Book     int64     // 本次待入职单所属账套
 	Subject  string    // 核实的登记主体键
 	Proof    string    // 核实依据
 	At       time.Time // 锁内办理时间
