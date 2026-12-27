@@ -113,6 +113,7 @@ func (k *materialKeys) subjects(ctx context.Context, tx *ent.Tx) ([]uint32, erro
 	if k.target.person > 0 {
 		k.scope.people = append(k.scope.people, k.target.person)
 	}
+	// 原单上的员工、委托双方和异动关联人员一并参与锁前后查键。
 	if err := k.delegates(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -132,6 +133,7 @@ func (k *materialKeys) readScope(ctx context.Context, tx *ent.Tx) error {
 	if row.CaseID != nil {
 		k.scope.Case = *row.CaseID
 	}
+	// 用途锁定业务原单，密文的当前归属另决定人员根。
 	value, err := tx.HcmPerSecret.Query().Where(s.TenantID(q.tenant), s.ID(q.secret)).Select(s.FieldID, s.FieldVersion, s.FieldPersonID).Only(ctx)
 	if err != nil {
 		return err

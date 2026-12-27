@@ -46,6 +46,7 @@ func lockScheduled[T any](ctx context.Context, tx *ent.Tx, tenant int64, source 
 	if _, err = roles.LockPersonnelJob(ctx, tx, first, nil); err != nil {
 		return err
 	}
+	// 同一目标在等待锁期间可能重新调度，只接受原任务及其原始版本。
 	current, err := source.resolve(ctx, tx, source.key)
 	if err != nil || current == nil || current.ID != first.ID || current.TenantID != tenant || current.Version != first.Version {
 		return errSecret

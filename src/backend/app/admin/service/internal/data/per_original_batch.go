@@ -47,16 +47,23 @@ func (b *originalBatch) add(d *ent.HcmPerDocket) {
 	}
 }
 
+// batchOriginals 在查库前收集整批引用，保留各修订自身的完整清单。
+func batchOriginals(tenant int64, docs []*ent.HcmPerDocket) originalBatch {
+	b := originalBatch{tenant: tenant, sets: map[int64]per.OriginalSet{}}
+	for _, d := range docs {
+		b.add(d)
+	}
+	return b
+}
+
 // CompleteSets 复用核看侧的原件、密文、用途和期限判定，不签发已看凭据。
 func (r SecretRepo) CompleteSets(ctx context.Context, tx *ent.Tx, docs []*ent.HcmPerDocket) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	if tx == nil || r.Keys == nil || r.Uses.Clock == nil || r.Uses.Scopes == nil {
 		return out, nil
 	}
-	b := originalBatch{tenant: r.Keys.tenant, sets: map[int64]per.OriginalSet{}}
-	for _, d := range docs {
-		b.add(d)
-	}
+	// 从已经锁定的登记中收齐本次需要检查的引用。
+	b := batchOriginals(r.Keys.tenant, docs)
 	if len(b.assets) == 0 {
 		return out, nil
 	}
@@ -105,6 +112,11 @@ func (b originalBatch) active(ctx context.Context, tx *ent.Tx, g UseGuard, links
 	if err != nil || len(decisions) != len(rows) {
 		return nil, errSecret
 	}
+	return originalShares(rows, scopes, decisions, links), nil
+}
+
+// originalShares 不得把其他份额的额度或期限授予本件。
+func originalShares(rows []*ent.HcmPerRetention, scopes map[SecretLink]per.PurgeScope, decisions map[PurgeUse]PurgeDecision, links []SecretLink) []*ent.HcmPerRetention {
 	byID := map[int64][]*ent.HcmPerRetention{}
 	for _, r := range rows {
 		byID[r.SecretID] = append(byID[r.SecretID], r)
@@ -115,7 +127,7 @@ func (b originalBatch) active(ctx context.Context, tx *ent.Tx, g UseGuard, links
 			active = append(active, (useRules{scope: scope}).permitted(byID[k.ID], decisions)...)
 		}
 	}
-	return active, nil
+	return active
 }
 
 // complete 同一修订任一份缺失、被替换、到期或归属不符均不齐备。

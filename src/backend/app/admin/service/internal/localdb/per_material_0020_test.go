@@ -72,6 +72,7 @@ func materialSources(t *testing.T, d *Database) *materialFixture {
 		t.Fatal("合成来源不符合正式保护", err)
 	}
 	f := &materialFixture{db: d, ctx: viewer.NewSystemViewerContext(t.Context()), decision: data.PurgeKeep}
+	// 分块接收和清扫共用本次隔离存储的互斥。
 	var lock sync.Mutex
 	jobs := data.MaterialJobs{WithParts: func(c context.Context, _ int64, run func(context.Context) error) error {
 		lock.Lock()

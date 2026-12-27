@@ -110,6 +110,7 @@ func (r ViewRepo) begin(ctx context.Context, q per.ViewRequest) (frame *viewFram
 			cleanup.Finish(tx.Rollback)
 		}
 	}()
+	// 核看不得在获得企业及原单锁之前解析当前授权。
 	if err = r.Store.lockRequest(ctx, tx, viewTarget(q.Route)); err != nil {
 		return nil, nil, errSecret
 	}

@@ -86,19 +86,7 @@ func (o *originals21) photo(t *testing.T) {
 		if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
 			return err
 		}
-		if o.file.ID != 0 {
-			tx.HcmPerAsset.UpdateOneID(o.file.ID).SetSupersededAt(time.Now()).AddVersion(1).ExecX(ctx)
-		}
-		if err := o.save(ctx, tx); err != nil {
-			return err
-		}
-		set := per.OriginalSet{Document: "ID", Confirmed: true, Files: []per.Original{o.file}}
-		raw, err := json.Marshal(object{"originals": set, "revision": o.d.RevisionID})
-		if err != nil {
-			return err
-		}
-		o.d = tx.HcmPerDocket.UpdateOneID(o.d.ID).SetForm(raw).AddVersion(1).SaveX(ctx)
-		return nil
+		return o.attachPhoto(ctx, tx)
 	}).Err)
 }
 
@@ -216,6 +204,7 @@ func TestPER0021ApprovalDelegate(t *testing.T) {
 	out := o.submit(t)
 	o.view(t, agent, out)
 	expireWorkDelegation(t, deleg, false)
+	// 保留已过期的来源，独立登记当前版本。
 	o.db.Client.HcmDelegation.Create().SetTenantID(1).SetBookID(1).SetPrincipalMemberID(deleg.PrincipalMemberID).
 		SetPrincipalBindingID(deleg.PrincipalBindingID).SetDelegateMemberID(deleg.DelegateMemberID).SetDelegateBindingID(deleg.DelegateBindingID).
 		SetBusinessCode("PER").SetNodeCode("approve").SetScopeSpec(deleg.ScopeSpec).SetSourceKey(deleg.SourceKey).SetSourceVersion("2").
@@ -250,6 +239,7 @@ func TestPER0021ApprovalBatch(t *testing.T) {
 	tx, err := o.db.Client.Tx(ctx)
 	ensure(t, err)
 	defer func() { ensure(t, tx.Rollback()) }()
+	// 同一件引用被抄到另一个原单时，不得认定为该单的必看件。
 	bad := *o.d
 	bad.CaseID++
 	bad.RevisionID++
@@ -263,4 +253,21 @@ func TestPER0021ApprovalBatch(t *testing.T) {
 	if !got[o.d.RevisionID] || got[bad.RevisionID] || got[missing.RevisionID] {
 		t.Fatal("整批核对把借件或缺件算作齐备，或合法一项被误拒")
 	}
+}
+
+// attachPhoto 合成归单保持新旧件互斥，登记与密文关联在同一事务生效。
+func (o *originals21) attachPhoto(ctx context.Context, tx *ent.Tx) error {
+	if o.file.ID != 0 {
+		tx.HcmPerAsset.UpdateOneID(o.file.ID).SetSupersededAt(time.Now()).AddVersion(1).ExecX(ctx)
+	}
+	if err := o.save(ctx, tx); err != nil {
+		return err
+	}
+	set := per.OriginalSet{Document: "ID", Confirmed: true, Files: []per.Original{o.file}}
+	raw, err := json.Marshal(object{"originals": set, "revision": o.d.RevisionID})
+	if err != nil {
+		return err
+	}
+	o.d = tx.HcmPerDocket.UpdateOneID(o.d.ID).SetForm(raw).AddVersion(1).SaveX(ctx)
+	return nil
 }

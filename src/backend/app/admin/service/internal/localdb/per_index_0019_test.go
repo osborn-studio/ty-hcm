@@ -142,6 +142,7 @@ func TestPER0019IndexUpgrade(t *testing.T) {
 	if _, err := d.db.ExecContext(t.Context(), legacy19); err != nil {
 		t.Fatal("合成旧密文建立失败", err)
 	}
+	// 在升级前后对同一组材料定位与用途逐一比对。
 	before := secretSnapshot19(t, d.db)
 	if secretIndex19(t, d).OID != 0 {
 		t.Fatal("升级前已有查版索引，夹具不成立")
@@ -246,6 +247,7 @@ func explain19(t *testing.T, tx *sql.Tx, q string) string {
 		t.Fatal("执行计划失败", err)
 	}
 	defer cleanup.Finish(rows.Close)
+	// 保留完整执行计划以核对三列索引条件和实际行数。
 	var lines []string
 	for rows.Next() {
 		var line string
@@ -275,7 +277,12 @@ func TestPER0019IndexPlan(t *testing.T) {
 	if _, err = tx.ExecContext(t.Context(), planSample19); err != nil {
 		t.Fatal("合成计划样本失败", err)
 	}
-	// 样本规模先核实，统计类的计划才有对照意义。
+	verifyPlans19(t, tx)
+}
+
+// verifyPlans19 样本规模先核实，统计类的计划才有对照意义。
+func verifyPlans19(t *testing.T, tx *sql.Tx) {
+	t.Helper()
 	for _, want := range []planCount19{{2, 100}, {1, 300}} {
 		if n := countVersion19(t, tx, want.version); n != want.rows {
 			t.Fatalf("样本版号 %d 应有 %d 行，实际 %d 行", want.version, want.rows, n)

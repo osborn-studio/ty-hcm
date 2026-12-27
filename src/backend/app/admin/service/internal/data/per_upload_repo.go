@@ -58,10 +58,14 @@ func (r UploadRepo) clock() time.Time {
 	return time.Now().UTC().Truncate(time.Microsecond)
 }
 
+// identified 暂存之前必须明确选账、人员、命令和挂接对象。
+func (p UploadPlan) identified() bool {
+	return p.Tenant > 0 && p.Book > 0 && p.Member > 0 && p.Binding > 0 && p.Actor != "" && p.Command > 0 && p.Target != ""
+}
+
 // valid 禁止零字节、超限或无法验真的声明进入暂存区。
 func (p UploadPlan) valid() bool {
-	if p.Tenant <= 0 || p.Book <= 0 || p.Member <= 0 || p.Binding <= 0 || p.Actor == "" || p.Command <= 0 || p.Target == "" ||
-		!itemCode.MatchString(p.Category) || p.Sequence <= 0 || p.Edition <= 0 || p.Size <= 0 || p.Size > per.MaterialLimit || !digestCode.MatchString(p.Digest) {
+	if !p.identified() || !itemCode.MatchString(p.Category) || p.Sequence <= 0 || p.Edition <= 0 || p.Size <= 0 || p.Size > per.MaterialLimit || !digestCode.MatchString(p.Digest) {
 		return false
 	}
 	// 新导入只收无宏工作簿，照片与材料另验结构。

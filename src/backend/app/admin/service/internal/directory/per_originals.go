@@ -71,16 +71,11 @@ func (a OriginalAccess) materialSession(ctx context.Context, tx *ent.Tx) (*workS
 		return nil, ErrForbidden
 	}
 	ctx = viewer.NewSystemViewerContext(ctx)
-	var rows []struct {
-		Version int64     // 撤回再授权也不会回退到原版本。
-		Stamp   time.Time // 锁内的真实时刻。
+	snapshot, err := materialSnapshot(ctx, tx, int64(actor.TenantID))
+	if err != nil {
+		return nil, err
 	}
-	err := tx.HcmTenantGuard.Query().Where(g.ID(int64(actor.TenantID))).Select(g.FieldVersion).
-		Modify(func(s *sql.Selector) { s.AppendSelectAs("clock_timestamp()", "stamp") }).Scan(ctx, &rows)
-	if err != nil || len(rows) != 1 || rows[0].Stamp.IsZero() {
-		return nil, ErrForbidden
-	}
-	snapshot := roles.AccountSnapshot{Now: rows[0].Stamp, Guard: rows[0].Version}
+	// 复用实际审批组池所用的材料服务，只查齐备，不在组池中签发回执。
 	w.ApprovalViews = a
 	x := &workSession{subject: w.User, ctx: ctx, Editor: roles.Editor{Tx: tx, Actor: actor, AccountSnapshot: snapshot}}
 	if err = x.begin(w, false); err != nil || x.me == nil {
@@ -157,4 +152,18 @@ func checkOriginalPool(ctx context.Context, tx *ent.Tx, grant per.ViewGrant) err
 		return ErrForbidden
 	}
 	return nil
+}
+
+// materialSnapshot 统一取锁后只读一次，不再次申请账号或企业锁。
+func materialSnapshot(ctx context.Context, tx *ent.Tx, tenant int64) (roles.AccountSnapshot, error) {
+	var rows []struct {
+		Version int64     // 撤回再授权也不会回退到原版本。
+		Stamp   time.Time // 锁内的真实时刻。
+	}
+	err := tx.HcmTenantGuard.Query().Where(g.ID(tenant)).Select(g.FieldVersion).
+		Modify(func(s *sql.Selector) { s.AppendSelectAs("clock_timestamp()", "stamp") }).Scan(ctx, &rows)
+	if err != nil || len(rows) != 1 || rows[0].Stamp.IsZero() {
+		return roles.AccountSnapshot{}, ErrForbidden
+	}
+	return roles.AccountSnapshot{Now: rows[0].Stamp, Guard: rows[0].Version}, nil
 }
