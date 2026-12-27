@@ -75,6 +75,7 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelReissueHTTPServer(s, svc)
 		// 当面激活的三个入口共用同一登录会话和命令事务。
 		admin.RegisterPersonnelActivationHTTPServer(s, svc)
+		admin.RegisterPersonnelIssueHTTPServer(s, svc)
 	}
 }
 
