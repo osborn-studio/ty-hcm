@@ -145,8 +145,17 @@ func buildRetireRun(ctx context.Context, env retireEnv) (retireRun, error) {
 	return retireRun{ctx: ctx, repo: repo, scope: env.scope, backup: env.input.Backup, actor: actor, io: env.io, db: env.db.Client}, nil
 }
 
-// checkRetirePeople 拒绝同一自然人既准备任务或重封，又来做退役核对。
+// checkRetirePeople 拒绝已退出版本重复办理及同一自然人既准备又核对。
 func checkRetirePeople(ctx context.Context, db *ent.Client, e data.KeyEdition, actor maintActor) error {
+	done, err := maintRetired(ctx, db, e.Tenant, maintKeyObject(e))
+	if err != nil || done {
+		return errMaintGate
+	}
+	return checkRetireSeparation(ctx, db, e, actor)
+}
+
+// checkRetireSeparation 任务发起人与重封准备人都必须和核对人属于不同自然人。
+func checkRetireSeparation(ctx context.Context, db *ent.Client, e data.KeyEdition, actor maintActor) error {
 	task, err := retireTask(ctx, db, e)
 	if err != nil {
 		return errMaintGate

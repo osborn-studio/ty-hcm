@@ -51,11 +51,26 @@ type maintPersonCheck struct {
 	PersonRoot string          // 当前操作人归并后的自然人键。
 }
 
-// recordMaintEvent 在系统视图下写入一条不含敏感信息的历史，失败即不返回成功。
+// recordMaintEvent 在系统视图下写入一条不含敏感信息的历史，同一请求结果不重复堆叠。
 func recordMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) error {
 	if !validMaintEvent(ev) {
 		return errMaintGate
 	}
+	system := viewer.NewSystemViewerContext(ctx)
+	// 同一请求号、动作、范围和结果重跑只复用既有历史，不追加重复记录。
+	exists, err := db.HcmEvent.Query().Where(e.TenantID(ev.TenantID), e.EventCode(ev.Action),
+		e.ObjectKey(ev.ObjectKey), e.TraceID(ev.RequestKey), e.Outcome(ev.Outcome)).Exist(system)
+	if err != nil {
+		return errMaintGate
+	}
+	if exists {
+		return nil
+	}
+	return insertMaintEvent(ctx, db, ev)
+}
+
+// insertMaintEvent 只在首次受理时写入完整维护历史。
+func insertMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) error {
 	payload, err := json.Marshal(ev.Details)
 	if err != nil {
 		return errMaintGate
@@ -67,6 +82,15 @@ func recordMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) error 
 		return errMaintGate
 	}
 	return nil
+}
+
+// maintRetired 核对同一范围是否已有已完成退役历史，已退出版本不得重复办理。
+func maintRetired(ctx context.Context, db *ent.Client, tenant int64, objectKey string) (bool, error) {
+	if db == nil || tenant <= 0 || objectKey == "" {
+		return false, errMaintGate
+	}
+	return db.HcmEvent.Query().Where(e.TenantID(tenant), e.EventCode("PER_RETIRE"), e.ObjectKey(objectKey),
+		e.Outcome("COMPLETED")).Exist(viewer.NewSystemViewerContext(ctx))
 }
 
 // validMaintEvent 在落库前核对范围、操作人和固定文本长度。

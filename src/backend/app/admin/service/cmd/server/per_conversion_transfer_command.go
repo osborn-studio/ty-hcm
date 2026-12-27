@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"log"
 	"strconv"
 	"time"
@@ -15,10 +16,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/localdb"
 )
 
-// signedConversionInput 是签发方提供的单件签章清单，不含任何私钥字段。
+// signedConversionInput 是签发方提供的单件签章清单，不含公钥或私钥字段。
 type signedConversionInput struct {
 	Conversion conversionInput `json:"conversion"` // 已核准清单原文。
-	PublicKey  string          `json:"publicKey"`  // 签发公钥 Base64。
 	Signature  string          `json:"signature"`  // 对原清单的 Base64 签名。
 }
 
@@ -69,11 +69,31 @@ type conversionItemReceipt struct {
 	Status  string `json:"status"`         // PLANNED 或 VERIFIED。
 }
 
+// conversionReject 只列出被拒清单项的安全定位和原因分类。
+type conversionReject struct {
+	Kind    string `json:"kind"`           // 原对象类别。
+	Row     int64  `json:"row,string"`     // 原记录号。
+	Field   string `json:"field"`          // 原用途。
+	Edition int64  `json:"edition,string"` // 已核版本。
+	Command int64  `json:"command,string"` // 迁出指令。
+	Reason  string `json:"reason"`         // 固定原因分类。
+}
+
 // conversionTransferReceipt 是本次清单的最小化回执。
 type conversionTransferReceipt struct {
-	RequestKey string                  `json:"requestKey"` // 原请求号。
-	Executed   bool                    `json:"executed"`   // 是否已进入写路径。
-	Items      []conversionItemReceipt `json:"items"`      // 逐件结果。
+	RequestKey string                  `json:"requestKey"`         // 原请求号。
+	Executed   bool                    `json:"executed"`           // 是否已进入写路径。
+	Items      []conversionItemReceipt `json:"items"`              // 逐件结果。
+	Rejected   []conversionReject      `json:"rejected,omitempty"` // 被拒清单项。
+}
+
+// conversionCheckEnv 汇总清单预检所需的上下文、操作人、密钥和部署公钥。
+type conversionCheckEnv struct {
+	ctx    context.Context     // 命令上下文。
+	db     *localdb.Database   // 启动连接池。
+	actor  maintActor          // 已核操作人。
+	keys   *data.PersonnelKeys // 私有密钥设施。
+	public ed25519.PublicKey   // 部署方登记的签发公钥。
 }
 
 // preparedConversion 绑定本次核验后的清单、签名公钥和密封设施。
@@ -129,7 +149,7 @@ func conversionTransfer(ctx context.Context, db *localdb.Database) error {
 	return runConversionTransfer(ctx, db, maintStdio())
 }
 
-// runConversionTransfer 先核身份、全部签名和密钥设施，再按显式开关执行。
+// runConversionTransfer 先核身份、部署签发公钥和全部清单，再按显式开关执行。
 func runConversionTransfer(ctx context.Context, db *localdb.Database, io maintIO) error {
 	log.Print("【人事-转换迁出】请求={}")
 	in, err := readTransferInput(db, io)
@@ -140,9 +160,14 @@ func runConversionTransfer(ctx context.Context, db *localdb.Database, io maintIO
 	if err != nil {
 		return errMaintAuth
 	}
-	items, err := prepareConversions(in.Items, actor, io.Env("PLAT_PER_KEYS_FILE"))
+	// 部署公钥或密钥设施不齐即停办，清单预检失败整单列出被拒件。
+	env, err := prepareTransfer(ctx, db, actor, io)
 	if err != nil {
 		return err
+	}
+	items, rejects := checkConversions(in.Items, env)
+	if len(rejects) > 0 {
+		return rejectTransfer(io.Out, in.RequestKey, items, rejects)
 	}
 	return transferCall{ctx: ctx, db: db, io: io, in: in, actor: actor, items: items}.run()
 }
@@ -170,44 +195,92 @@ func readTransferInput(db *localdb.Database, io maintIO) (conversionTransferInpu
 	return in, nil
 }
 
-// prepareConversions 在写任何一件之前核齐企业、签名和密封设施。
-func prepareConversions(raw []signedConversionInput, actor maintActor, keyPath string) ([]preparedConversion, error) {
-	keys, err := loadMaintKeys(keyPath)
+// prepareTransfer 读取部署配置中的签发公钥和私有密钥设施。
+func prepareTransfer(ctx context.Context, db *localdb.Database, actor maintActor, io maintIO) (conversionCheckEnv, error) {
+	public, err := maintSignKey(io.Env)
 	if err != nil {
-		return nil, errMaintGate
+		return conversionCheckEnv{}, errMaintGate
 	}
+	keys, err := loadMaintKeys(io.Env("PLAT_PER_KEYS_FILE"))
+	if err != nil {
+		return conversionCheckEnv{}, errMaintGate
+	}
+	return conversionCheckEnv{ctx: ctx, db: db, actor: actor, keys: keys, public: public}, nil
+}
+
+// checkConversions 逐件核对清单签名、结构、库内来源、期限和已有映射。
+func checkConversions(raw []signedConversionInput, env conversionCheckEnv) ([]preparedConversion, []conversionReject) {
 	out := make([]preparedConversion, 0, len(raw))
+	var rejects []conversionReject
 	for _, item := range raw {
-		// 任一清单失败即整单拒绝，不进入部分写入。
-		prepared, err := prepareConversion(item, actor, keys)
-		if err != nil {
-			return nil, errMaintGate
+		prepared, reason := env.check(item)
+		// 库内来源或已有映射不符时同样拒绝该件并保留安全定位。
+		if reason == "" && prepared.Conversion.Piece.Validate(env.ctx, env.db.MaintenanceSQL()) != nil {
+			reason = "SOURCE"
+		}
+		if reason != "" {
+			rejects = append(rejects, rejectItem(item, reason))
+			continue
 		}
 		out = append(out, prepared)
 	}
-	return out, nil
+	return out, rejects
 }
 
-// prepareConversion 核对单件签名、企业和当前用途密钥，签名原文与 Transfer 一致。
-func prepareConversion(raw signedConversionInput, actor maintActor, keys *data.PersonnelKeys) (preparedConversion, error) {
-	conv, err := raw.Conversion.toConversion()
-	if err != nil || conv.Piece.Tenant != actor.TenantID {
-		return preparedConversion{}, errMaintGate
+// rejectItem 只复制清单定位并附固定原因分类，不回显签名或正文。
+func rejectItem(raw signedConversionInput, reason string) conversionReject {
+	p := raw.Conversion.Piece
+	return conversionReject{Kind: p.Kind, Row: p.Row, Field: p.Field, Edition: p.Edition, Command: p.Command, Reason: reason}
+}
+
+// rejectTransfer 回执逐项列出被拒件，整单不进入任何写路径。
+func rejectTransfer(out io.Writer, request string, items []preparedConversion, rejects []conversionReject) error {
+	receipt := conversionTransferReceipt{RequestKey: request, Items: conversionReceipts(items), Rejected: rejects}
+	if writeMaintJSON(out, receipt) != nil {
+		return errMaintOutput
 	}
-	public, err := decodeMaintKey(raw.PublicKey, ed25519.PublicKeySize)
-	if err != nil || !maintVerifySignature(conv, public, raw.Signature) {
-		return preparedConversion{}, errMaintGate
+	return errMaintGate
+}
+
+// check 核对单件结构、企业、部署公钥签名和当前用途密钥。
+func (env conversionCheckEnv) check(raw signedConversionInput) (preparedConversion, string) {
+	conv, reason := conversionPiece(raw)
+	if reason != "" {
+		return preparedConversion{}, reason
+	}
+	// 企业范围必须与登录企业一致，签名只接受部署登记的签发公钥。
+	if conv.Piece.Tenant != env.actor.TenantID {
+		return preparedConversion{}, "TENANT"
+	}
+	return env.accept(raw, conv)
+}
+
+// conversionPiece 解析清单并区分缺少到期日与其他格式错误。
+func conversionPiece(raw signedConversionInput) (migrations.PERConversion, string) {
+	if raw.Conversion.Piece.Due == "" {
+		return migrations.PERConversion{}, "DUE"
+	}
+	conv, err := raw.Conversion.toConversion()
+	if err != nil {
+		return migrations.PERConversion{}, "INVALID"
+	}
+	return conv, ""
+}
+
+// accept 用部署公钥核对签章并绑定当前用途密钥，不读取清单中的公钥。
+func (env conversionCheckEnv) accept(raw signedConversionInput, conv migrations.PERConversion) (preparedConversion, string) {
+	if !maintVerifySignature(conv, env.public, raw.Signature) {
+		return preparedConversion{}, "SIGNATURE"
 	}
 	signature, err := base64.StdEncoding.Strict().DecodeString(raw.Signature)
 	if err != nil {
-		return preparedConversion{}, errMaintGate
+		return preparedConversion{}, "SIGNATURE"
 	}
-	// 密封设施只按企业和用途取当前已登记版，不读清单中的私钥。
-	vault := keys.Reader(conv.Piece.Tenant, conv.Piece.Field, 0)
+	vault := env.keys.Reader(conv.Piece.Tenant, conv.Piece.Field, 0)
 	if vault == nil {
-		return preparedConversion{}, errMaintGate
+		return preparedConversion{}, "KEY"
 	}
-	return preparedConversion{Conversion: conv, Approval: migrations.PERApproval{Public: public, Signature: signature, Vault: vault}}, nil
+	return preparedConversion{Conversion: conv, Approval: migrations.PERApproval{Public: env.public, Signature: signature, Vault: vault}}, ""
 }
 
 // decodeMaintKey 严格解码固定长度的公钥或签名，不接受未规范编码。
