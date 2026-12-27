@@ -3,14 +3,19 @@ package server_test
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
+	nethttp "net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	adminserver "go-wind-admin/app/admin/service/internal/server"
@@ -32,6 +37,7 @@ func TestPER0028NewPersonHTTP(t *testing.T) {
 	old := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME")).OnlyX(x.ctx)
 	require.Equal(t, "PENDING", old.State)
 	require.Equal(t, first.PersonID, *old.CandidateID)
+	requireEmployeeNoNameHint28(t, x, d, handler)
 	decideRevision28(t, x, d.RevisionID)
 	// 正式办理第三位同名员工后，第二位在办单的旧异人结论不能继续沿用。
 	employSameName28(t, x, name)
@@ -210,4 +216,75 @@ func TestPER0028ApprovedNewPersonHTTP(t *testing.T) {
 	require.Equal(t, "APPROVED", x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID).ApprovalState)
 	approved := x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_APPROVE"), hcmcommand.ObjectKey(fmt.Sprintf("case:%d", d.CaseID)))
 	require.Equal(t, 1, approved.CountX(x.ctx))
+}
+
+// TestPER0028BlockedRetryHTTP 无合格核对人时明确受阻，补上合格人后正式重派并完成送审。
+func TestPER0028BlockedRetryHTTP(t *testing.T) {
+	x := startNameFormalWith0037(t, func(items []object) []object { return proxyCatalog0036(nameCatalog28(items)) })
+	x.store.Reviewers = directory.DispatchNameReviewers
+	handler := adminserver.NewPersonnelHTTP(x.platform, x.db.Client, x.keys)
+	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
+	x.http, x.reader.http, x.checker.http, x.fixture.http = handler, handler, handler, handler
+	revokeCheckName28(t, x)
+	perDirect(t, x.fixture, float64(x.maker.User.UserID), "proxyFill")
+	name := "受阻同名员工"
+	first := x.employ0037(t, formalApplicant0037{Name: name})
+	x.proxy = service.ProxyReason{Kind: "OTHER", Detail: "本次委托经办人录入"}
+	x.prepareApplicant0037(t, formalApplicant0037{Name: name})
+	d := x.register0037(t)
+	v := proxyIntake28(t, x, d)
+	x.submitProxy0036(t, v)
+	old := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME")).OnlyX(x.ctx)
+	require.Equal(t, "BLOCKED", old.State)
+	require.Equal(t, first.PersonID, *old.CandidateID)
+	require.Zero(t, x.db.Client.HcmPerTaskPool.Query().Where(hcmpertaskpool.ReviewID(old.ID)).CountX(x.ctx))
+	// 补上合格核对人后由现任经办正式重派，受阻组按新代重建。
+	perDirect(t, x.fixture, x.account, "checkName")
+	v.d = x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID)
+	v.readDraft0037(t)
+	approvalConfirm(t, v.reader, approvalAction(v.draft, "REDISPATCH"))
+	require.Equal(t, "INVALID", x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).State)
+	doc := x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID)
+	rows := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME"), hcmperreview.StateNEQ("INVALID")).AllX(x.ctx)
+	require.Len(t, rows, 1)
+	require.Equal(t, "PENDING", rows[0].State)
+	require.Equal(t, doc.MatchEpoch, *rows[0].MatchEpoch)
+	require.Equal(t, doc.MatchEpoch, int64(rows[0].Generation))
+	require.Equal(t, 1, x.db.Client.HcmPerTaskPool.Query().Where(hcmpertaskpool.ReviewID(rows[0].ID), hcmpertaskpool.ClosedAtIsNil()).CountX(x.ctx))
+	decideRevision28(t, x, d.RevisionID)
+	v.d = doc
+	v.readDraft0037(t)
+	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
+		v.verifyField0037(t, field)
+	}
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	require.Equal(t, "PENDING", sent["state"])
+}
+
+// revokeCheckName28 通过正式直授撤销当前唯一核对人的同名核对权。
+func revokeCheckName28(t *testing.T, x *formal0037) {
+	t.Helper()
+	g := x.db.Client.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.checkName")).OnlyX(x.ctx)
+	rev := directRequest(t, x.fixture, g.UserID, "REVOKE")
+	rev["recordId"], rev["recordVersion"] = g.ID, g.Version
+	directCommit(t, x.fixture, rev)
+}
+
+// requireEmployeeNoNameHint28 员工端只看到本人资料提交状态，不泄露同名候选或核对任务。
+func requireEmployeeNoNameHint28(t *testing.T, x *formal0037, d *ent.HcmPerDocket, handler nethttp.Handler) {
+	t.Helper()
+	access := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(d.CaseID), hcmperentryaccess.BindingIDNotNil()).
+		Order(ent.Desc(hcmperentryaccess.FieldID)).FirstX(x.ctx)
+	user := x.db.Client.User.GetX(x.ctx, uint32(access.UserID))
+	login := object{"username": user.Username, "password": x.logins[d.SubjectKey], "grant_type": "password"}
+	emp := perLoginHTTP(t, x.checker, login)
+	emp.http = handler
+	status := emp.call(t, "enterprise-personnel-entry/status", object{"caseId": fmt.Sprint(d.CaseID)}, 200)
+	require.Equal(t, object{"caseId": fmt.Sprint(d.CaseID), "accessState": status["accessState"]}, status)
+	list := emp.call(t, "enterprise-personnel-entry/list", object{"page": 1, "pageSize": 20}, 200)
+	raw, err := json.Marshal(list)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "同名")
+	require.NotContains(t, string(raw), "candidate")
+	require.NotContains(t, string(raw), "review")
 }

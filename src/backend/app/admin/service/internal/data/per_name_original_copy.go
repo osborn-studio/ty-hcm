@@ -18,6 +18,7 @@ import (
 type nameCopyBatch struct {
 	files   map[int64]per.Original
 	docs    map[int64]*ent.HcmPerDocket
+	applied map[int64]bool
 	assets  map[int64]*ent.HcmPerAsset
 	secrets map[int64]*ent.HcmPerSecret
 	uses    []*ent.HcmPerRetention
@@ -33,7 +34,7 @@ func loadNameCopyBatch(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, p
 	if err != nil {
 		return nil, err
 	}
-	b := &nameCopyBatch{files: map[int64]per.Original{}, docs: map[int64]*ent.HcmPerDocket{}}
+	b := &nameCopyBatch{files: map[int64]per.Original{}, docs: map[int64]*ent.HcmPerDocket{}, applied: map[int64]bool{}}
 	b.selectFiles(docs)
 	return b, b.lockSources(ctx, tx, row.TenantID)
 }
@@ -41,6 +42,9 @@ func loadNameCopyBatch(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, p
 // selectFiles 同一候选有多份办成单时只取最新原档，多槽位证件仍保持完整单件。
 func (b *nameCopyBatch) selectFiles(docs []*ent.HcmPerDocket) {
 	for _, doc := range docs {
+		if doc.PersonID != nil {
+			b.applied[*doc.PersonID] = true
+		}
 		set, err := DocketOriginals(doc)
 		if doc.PersonID == nil || err != nil || len(set.Files) != 1 {
 			continue
@@ -48,6 +52,20 @@ func (b *nameCopyBatch) selectFiles(docs []*ent.HcmPerDocket) {
 		b.docs[*doc.PersonID] = doc
 		b.files[*doc.PersonID] = set.Files[0]
 	}
+}
+
+// state 候选旧件可用为 AVAILABLE；有旧件依据但已清除为 PURGED；办成单从未收件为 NEVER。
+func (b *nameCopyBatch) state(person int64) string {
+	if b.has(person) {
+		return "AVAILABLE"
+	}
+	if _, ok := b.files[person]; ok {
+		return "PURGED"
+	}
+	if b.applied[person] {
+		return "NEVER"
+	}
+	return ""
 }
 
 // lockSources 原件、密文和用途一次锁定，后续只在内存逐项复核归属。

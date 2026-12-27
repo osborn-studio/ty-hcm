@@ -52,9 +52,14 @@ func (w Workflow) DecideNameTask(ctx context.Context, in *api.NameDecision) (*ap
 			return err
 		}
 		grant := per.ProfileGrant{Action: "checkName", Actor: p.ActorKey, Member: p.MemberID, Binding: p.BindingID, Works: cand.Works, Authority: p.SourceKey}
+		photo, err := data.NamePhotoProofFor(ctx, x.Tx, q.Command.Set, cand.ID)
+		if err != nil {
+			return err
+		}
 		q.Command.Command = cmd.ID
 		q.Command.Check = perstore.NameCheck{Candidate: cand.ID, Version: cand.Version, Set: *r.SetDigest, Grant: grant,
-			Bound: p.BindingID, Source: p.SourceKey, Verdict: in.GetVerdict(), Reason: reason, NewID: true, Allowed: true}
+			Bound: p.BindingID, Source: p.SourceKey, Verdict: in.GetVerdict(), Reason: reason, NewID: true, Allowed: true,
+			MissingProof: photo.MissingProof, Marker: photo.Marker, Register: photo.Register, History: photo.History}
 		orig := oa.NameViews(q)
 		proof, err := orig.Stamp(ctx, x.Tx)
 		if err != nil {

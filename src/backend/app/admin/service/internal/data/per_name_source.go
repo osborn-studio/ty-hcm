@@ -126,8 +126,8 @@ func markNamePhotos(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands 
 		return err
 	}
 	for i := range cands {
-		if copies.has(cands[i].ID) {
-			cands[i].Photo = "AVAILABLE"
+		if st := copies.state(cands[i].ID); st != "" {
+			cands[i].Photo = st
 		}
 	}
 	return nil
@@ -143,6 +143,10 @@ func (entryNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceI
 	fresh, err := DocketOriginals(d)
 	if err != nil {
 		return nil, err
+	}
+	state := candidatePhotoState(k.Set, k.Check.Candidate)
+	if state == "NEVER" || state == "PURGED" {
+		return fresh.Files, nil
 	}
 	original, err := k.candidateFile(ctx, tx, v)
 	if err != nil {

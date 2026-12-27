@@ -45,29 +45,38 @@ type dispatchWork struct {
 
 // dispatchNames 候选全集来自同一次锁内查重，行与任务池按当前代一次写入。
 func (r SecretRepo) dispatchNames(ctx context.Context, tx *ent.Tx, in nameSubmit, hit nameHit) error {
+	w, err := r.newDispatch(ctx, tx, in, hit)
+	if err != nil || w == nil {
+		return err
+	}
+	return w.write()
+}
+
+// newDispatch 先准备本轮候选副本和来源，非候选状态返回空工作。
+func (r SecretRepo) newDispatch(ctx context.Context, tx *ent.Tx, in nameSubmit, hit nameHit) (*dispatchWork, error) {
 	if hit.match.State != "CANDIDATES" || len(hit.match.People) == 0 {
-		return nil
+		return nil, nil
 	}
 	owner, err := currentOwner(ctx, tx, in.Docket)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// 候选旧件先生成本任务独立副本，照片状态随同一代冻结。
 	copies, err := loadNameCopyBatch(ctx, tx, in.Docket, hit.match.People)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for i := range hit.cands {
-		if copies.has(hit.cands[i].ID) {
-			hit.cands[i].Photo = "AVAILABLE"
+		if st := copies.state(hit.cands[i].ID); st != "" {
+			hit.cands[i].Photo = st
 		}
 	}
 	w := &dispatchWork{repo: r, ctx: ctx, tx: tx, in: in, hit: hit, owner: owner, copies: copies}
 	// 摘要必须包含候选的现行工作，和后续核对重建保持同源。
 	if err = w.prepare(); err != nil {
-		return err
+		return nil, err
 	}
-	return w.write()
+	return w, nil
 }
 
 // prepare 先算摘要再定来源，失权时只写挂起不阻塞提交。
@@ -131,12 +140,14 @@ func (w *dispatchWork) row(person *ent.HcmPerPerson, actor string) error {
 	if err != nil {
 		return err
 	}
-	// 有可用旧件的候选复制本任务独立原件，核对人只按本任务看件。
-	if w.copies.has(person.ID) {
-		if err = w.copies.copy(w.ctx, w.tx, w.repo, d, person, row.ID, w.in.Command); err != nil {
-			return err
+	// 有可用旧件的候选复制本任务独立原件，缺件或已清旧档记录缺件依据。
+	if state := w.copies.state(person.ID); state != "" {
+		if state == "AVAILABLE" {
+			if err = w.copies.copy(w.ctx, w.tx, w.repo, d, person, row.ID, w.in.Command); err != nil {
+				return err
+			}
 		}
-		if err = w.tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(w.ctx); err != nil {
+		if err = w.tx.HcmPerReview.UpdateOne(row).SetPhotoState(state).Exec(w.ctx); err != nil {
 			return err
 		}
 	}
@@ -206,11 +217,13 @@ func (r SecretRepo) writeNameRow(ctx context.Context, tx *ent.Tx, d *ent.HcmPerD
 	if err != nil {
 		return err
 	}
-	if copies.has(person.ID) {
-		if err = copies.copy(ctx, tx, r, d, person, row.ID, spec.cmd); err != nil {
-			return err
+	if state := copies.state(person.ID); state != "" {
+		if state == "AVAILABLE" {
+			if err = copies.copy(ctx, tx, r, d, person, row.ID, spec.cmd); err != nil {
+				return err
+			}
 		}
-		if err = tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(ctx); err != nil {
+		if err = tx.HcmPerReview.UpdateOne(row).SetPhotoState(state).Exec(ctx); err != nil {
 			return err
 		}
 	}
