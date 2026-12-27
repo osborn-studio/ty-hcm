@@ -36,7 +36,7 @@ func (v *replacementCheck) signReplacement(q *api.PersonnelApprovalAction, req f
 	}
 	t.proof = orgDigest(t.Guard, q.Action, link, workActor(t.me), rules, t.me.Rows)
 	if !write {
-		return t.previewReceipt(), nil
+		return v.replacementReceipt(t.previewReceipt()), nil
 	}
 	if q.Proof != t.proof {
 		return nil, ErrConflict

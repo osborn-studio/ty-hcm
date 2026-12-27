@@ -193,12 +193,12 @@ func (t *entryExecution) verifyReplacement(q *api.PersonnelApprovalAction, req f
 	// 预览签名绑定当前原提交人及其真实失权版本。
 	t.proof = orgDigest(t.Guard, q.Action, m, v.verified)
 	if !write {
-		return t.previewReceipt(), nil
+		return v.replacementReceipt(t.previewReceipt()), nil
 	}
 	if q.Proof != t.proof {
 		return nil, ErrConflict
 	}
-	return t.receipt(), v.recordVerification(req)
+	return v.replacementReceipt(t.receipt()), v.recordVerification(req)
 }
 
 // recordVerification 证据、核实参与人及命令事件同事务提交，不改原单版本。

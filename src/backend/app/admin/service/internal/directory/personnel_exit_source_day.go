@@ -2,6 +2,7 @@
 package directory
 
 import (
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
@@ -59,4 +60,14 @@ func (t *approvalTicket) readTermOrigin(q perstore.Lookup) (perstore.TermProof, 
 		p.Day, p.Last = q.Day.Format(time.DateOnly), link.LastDay
 	}
 	return p, row, err
+}
+
+// replacementReceipt 改期后核实和送审均展示本次签署的实际截止，不改旧修订载荷。
+func (v *replacementCheck) replacementReceipt(out *api.PersonnelApprovalReceipt) *api.PersonnelApprovalReceipt {
+	current := exitReview{cut: v.cut}
+	current.exitReceipt(out)
+	if out.Data != nil {
+		out.Data.ArrivalDate = &out.EffectiveOn
+	}
+	return out
 }

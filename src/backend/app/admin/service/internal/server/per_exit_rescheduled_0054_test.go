@@ -19,7 +19,9 @@ func TestPER0054AfterReschedule(t *testing.T) {
 	a.approve52(t, sent)
 	extendExitScope0054(t, a)
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "EXIT_REPLACE"), 409)
+	assertReplacementDate0054(t, a, a.checker, "VERIFY_EXIT_REPLACEMENT")
 	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
+	assertReplacementDate0054(t, a, a.officer, "EXIT_REPLACE")
 	next := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	done := approvalConfirm(t, a.checker, approvalAction(next, "APPROVE"))
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -45,5 +47,16 @@ func extendExitScope0054(t *testing.T, a *closing0017) {
 		q := directRequest(t, a.fixture, r.UserID, "GRANT")
 		q["itemId"], q["dateTo"] = r.ItemID, a.day.AddDate(0, 0, 6).Format(time.DateOnly)
 		directCommit(t, a.fixture, q)
+	}
+}
+
+// assertReplacementDate0054 预览应展示本次认可的现行日期，不得同时展示原受理的过期日期。
+func assertReplacementDate0054(t *testing.T, a *closing0017, f *fixture, action string) {
+	t.Helper()
+	preview := f.call(t, approvalPath+"preview", entryAction(a.ready, action), 200)
+	expected := a.day.AddDate(0, 0, 4).Format(time.DateOnly)
+	if preview["assignmentLast"] != a.day.AddDate(0, 0, 3).Format(time.DateOnly) || preview["effectiveOn"] != expected ||
+		preview["data"].(object)["arrivalDate"] != expected {
+		t.Fatal("改期后仍展示旧生效日", action)
 	}
 }
