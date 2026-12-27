@@ -231,6 +231,10 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if !write {
 		return t.previewReceipt(), nil
 	}
+	// 改期子单与原审批共用送审落库，其他动作保持原路径。
+	if q.Action == "SUBMIT" {
+		return t.submitLocked(move, q, req)
+	}
 	// 旧权限、路由、版本和原件都使旧预览失效。
 	if t.proof != q.Proof {
 		return nil, ErrConflict
