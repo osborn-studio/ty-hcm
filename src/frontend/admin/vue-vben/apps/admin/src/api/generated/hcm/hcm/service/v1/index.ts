@@ -2070,6 +2070,104 @@ export type ProfilePhoneReply = {
   state: string | undefined;
 };
 
+// 换卡预取只指定人员，卡号和原因永不回显。
+export type CardBasisRequest = {
+  personId: string | undefined;
+};
+
+// 换卡依据只给版本和掩码，原文仍走受控查看。
+export type CardBasisReply = {
+  bank: string | undefined;
+  basis: string | undefined;
+  edition: string | undefined;
+  holder: string | undefined;
+  masked: string | undefined;
+  pending: boolean | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  profileId: string | undefined;
+};
+
+// 换卡提交由获权 HR 填写新卡、原因和本人照片。
+export type CardSubmitRequest = {
+  bank: string | undefined;
+  basis: string | undefined;
+  holder: string | undefined;
+  number: string | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 提交回执只给待核号和代次。
+export type CardSubmitReply = {
+  generation: number | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 待核列表按人员过滤，只返回核对所需定位。
+export type CardReviewQuery = {
+  personId: string | undefined;
+};
+
+// 单条待核不返回卡号原文或原因。
+export type CardReviewItem = {
+  bank: string | undefined;
+  generation: number | undefined;
+  masked: string | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+  submittedAt: string | undefined;
+};
+
+// 待核列表按提交时间排列。
+export type CardReviewListReply = {
+  items: CardReviewItem[] | undefined;
+};
+
+// 退回只关闭本代核对，原卡保持不变。
+export type CardReturnRequest = {
+  basis: string | undefined;
+  generation: number | undefined;
+  personId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 退回回执给关闭状态。
+export type CardReturnReply = {
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+export type CardConfirmRequest = {
+  basis: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  personId: string | undefined;
+  photoViewed: boolean | undefined;
+  proof: string | undefined;
+  recognition: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 确认回执给采用的资料版本。
+export type CardConfirmReply = {
+  edition: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
 // 在职共用资料预取与手机号直接更正。
 export interface PersonnelProfile {
 }
