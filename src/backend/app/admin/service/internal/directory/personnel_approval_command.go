@@ -26,6 +26,14 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if q.TakeoverMemberId != 0 {
 		return nil, ErrInvalid
 	}
+	if q.Action == "VERIFY_EXIT_REPLACEMENT" {
+		return w.exitReplacementAction(ctx, id, q, write)
+	}
+	return w.routeApproval(ctx, id, q, write)
+}
+
+// routeApproval 普通审批与执行分域校验。
+func (w Workflow) routeApproval(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	if q.ExecutionVersion != "" {
 		if !executionAction(q, write) {
 			return nil, ErrInvalid
