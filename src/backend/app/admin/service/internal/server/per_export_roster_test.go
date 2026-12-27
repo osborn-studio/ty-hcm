@@ -51,7 +51,7 @@ func TestPERExportRosterFileLimit(t *testing.T) {
 		t.Fatal("限流请求意外复用了原受理号")
 	}
 	requireExportLimited(t, exportPost(srv, a.reader.token, exportCreatePath, limited))
-	rosterExportReplay(t, srv, a.reader.token, request, accepted)
+	a.reader.rosterExportReplay(t, srv, request, accepted)
 }
 
 // rosterExportItems 扩展名册目录，生成与下载为无流程的独立文件动作。
@@ -232,8 +232,9 @@ func rosterExportBurst(t *testing.T, srv *httptest.Server, token string, q objec
 }
 
 // rosterExportReplay 超限不抹除已受理结果，原号重放仍返回同一签发文件。
-func rosterExportReplay(t *testing.T, srv *httptest.Server, token string, request, accepted object) {
+func (f *fixture) rosterExportReplay(t *testing.T, srv *httptest.Server, request, accepted object) {
 	t.Helper()
+	token := f.token
 	progress := rosterExportCompleted(t, exportPost(srv, token, rosterExportProgressPath, object{"requestId": request["requestId"]}))
 	replayed := rosterExportCompleted(t, exportPost(srv, token, exportCreatePath, request))
 	// 进度与重放必须共同指向首批次，不能借重放创建新文件。

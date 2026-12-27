@@ -67,6 +67,11 @@ func (n RosterNote) check(row *ent.HcmPerPerson) error {
 	if row.ID != n.PersonID || row.TenantID != n.Tenant || row.Version != n.Version || row.State != rosterPersonActive {
 		return roles.ErrConflict
 	}
+	return n.checkMask()
+}
+
+// checkMask 单独核对明确保留、写入和清空的掩码约束。
+func (n RosterNote) checkMask() error {
 	// 只有空掩码与全空补丁的组合可以保留原值。
 	if n.Mask == "" && n.Patch == (per.NotePatch{}) {
 		return nil
