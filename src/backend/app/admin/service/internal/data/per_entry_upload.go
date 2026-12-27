@@ -50,6 +50,7 @@ func (c FormContent) nextAsset(p UploadPlan) bool {
 	if o.Document == "" || !identitySlot(p, o) {
 		return false
 	}
+	// 其他证件只允许继续按序归单或逐页换版。
 	if o.Other {
 		if p.Sequence > int32(len(o.Files)) {
 			return int(p.Sequence) == len(o.Files)+1 && p.Edition == 1
@@ -109,6 +110,7 @@ func (c *FormContent) place(v per.Original, sequence int32) {
 		} else {
 			c.Originals.Files[sequence-1] = v
 		}
+		// 其余资料页不替代首页的比对位置。
 		if sequence == 1 {
 			c.retarget(v.ID, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
 		}
@@ -127,6 +129,7 @@ func (c *FormContent) side(v per.Original) {
 		o.Files, o.Confirmed = nil, false
 		c.retarget(0, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
 	}
+	// 仅保留同一证件的另一面，不能纳入同槽旧件。
 	files := []per.Original{v}
 	for _, old := range o.Files {
 		if old.Category != v.Category {

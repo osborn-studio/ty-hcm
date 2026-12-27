@@ -37,6 +37,11 @@ func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.View
 	if err != nil {
 		return nil, err
 	}
+	return separateNameFiles(fresh, original)
+}
+
+// separateNameFiles 候选的单人副本不能复用本人的现有材料。
+func separateNameFiles(fresh per.OriginalSet, original per.Original) ([]per.Original, error) {
 	for _, file := range fresh.Files {
 		if file.ID == original.ID || file.Secret == original.Secret {
 			return nil, roles.ErrConflict
@@ -62,26 +67,25 @@ func (k NameCommand) currentName(ctx context.Context, tx *ent.Tx, v per.ViewRout
 
 // candidateFile 只准使用当前候选人、当前核查号的单人密封副本，不回退到账套里同名人的照片。
 func (k NameCommand) candidateFile(ctx context.Context, tx *ent.Tx, v per.ViewRoute) (per.Original, error) {
-	var out per.Original
 	row, err := tx.HcmPerPerson.Query().Where(p.ID(k.Check.Candidate), p.Version(k.Check.Version), p.TenantID(v.Tenant)).Only(ctx)
 	if err != nil {
-		return out, roles.ErrConflict
+		return per.Original{}, roles.ErrConflict
 	}
 	scope := fmt.Sprintf("name/%d", v.Review)
 	use, err := tx.HcmPerRetention.Query().Where(u.TenantID(v.Tenant), u.BookID(v.Book), u.CaseID(v.Case), u.SubjectKey(row.PersonKey),
 		u.ScopeKey(scope), u.State("OPEN")).Only(ctx)
 	if err != nil {
-		return out, roles.ErrConflict
+		return per.Original{}, roles.ErrConflict
 	}
 	// 按用途取件，真正传送前 0021 还会复核每份用途、来源及密文是否仍可用。
 	ref, err := tx.HcmPerSecret.Query().Where(s.TenantID(v.Tenant), s.PersonID(row.ID), s.CaseID(v.Case), s.ID(use.SecretID), s.Item("ASSET")).
 		Select(s.FieldID, s.FieldUID).Only(ctx)
 	if err != nil {
-		return out, roles.ErrConflict
+		return per.Original{}, roles.ErrConflict
 	}
 	file, err := tx.HcmPerAsset.Query().Where(a.TenantID(v.Tenant), a.SecretID(ref.ID), a.SupersededAtIsNil(), a.CategoryIn("ID_FRONT", "ID_INFO", "ID_BOTH")).Only(ctx)
 	if err != nil {
-		return out, roles.ErrConflict
+		return per.Original{}, roles.ErrConflict
 	}
 	return per.Original{ID: file.ID, Secret: ref.ID, UID: ref.UID, Category: file.Category, Edition: file.Edition, Scope: scope}, nil
 }

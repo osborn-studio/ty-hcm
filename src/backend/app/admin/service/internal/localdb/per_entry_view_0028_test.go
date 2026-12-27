@@ -45,6 +45,7 @@ func (f entryGuard) copy28(t *testing.T, s data.SecretRepo, q directory.NameRevi
 	cmd := f.command("copy", k.Grant.Actor)
 	p := data.UploadPlan{Tenant: d.TenantID, Book: d.BookID, Case: d.CaseID, Member: k.Grant.Member, Binding: k.Bound, Actor: k.Grant.Actor, Command: cmd,
 		Target: fmt.Sprint("name/", q.Command.Review), Category: "ID_BOTH", Sequence: 1, Edition: 1, Extension: "png", Size: int64(len(raw)), Digest: fmt.Sprintf("%x", sha256.Sum256(raw))}
+	// 测试授权只适用于这一份确定的单人归单计划。
 	u := data.UploadRepo{Store: s, Guard: func(_ context.Context, _ *ent.Tx, v data.UploadPlan) error {
 		if v != p {
 			return roles.ErrForbidden
@@ -166,6 +167,7 @@ func (f entryGuard) denyOriginals28(t *testing.T, a directory.NameOriginals, id 
 		func(v *directory.NameOriginals) { v.Authorize = nil },
 		func(v *directory.NameOriginals) { v.Review.Query.Marker = v.Review.Command.Set.Basis },
 	} {
+		// 仍使用原页的请求，避免从变更后的错误条件重新生成有效请求。
 		alt := a
 		change(&alt)
 		_, err := alt.Repo().Start(f.ctx, req)

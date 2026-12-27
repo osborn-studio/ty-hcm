@@ -94,8 +94,7 @@ func (p NamePacket) Stamp(ctx context.Context, tx *ent.Tx) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	k, v := p.Command, p.Route
-	g := k.Check.Grant
+	k, v, g := p.Command, p.Route, p.Command.Check.Grant
 	// 保存真实身份，证据编号由数据库分配，不能从请求体指定。
 	b := tx.HcmPerEvidence.Create().SetTenantID(v.Tenant).SetBookID(v.Book).SetRevisionID(v.Revision).SetCommandID(k.Command).
 		SetMemberID(g.Member).SetBindingID(g.Binding).SetActorKey(g.Actor).SetReasonRef(k.Check.Reason).
@@ -116,8 +115,7 @@ func (p NamePacket) ProofFor(ctx context.Context, tx *ent.Tx, v NameEvidence) er
 	if id <= 0 || id != v.Check.Proof {
 		return roles.ErrConflict
 	}
-	v.Proof, v.Check.Proof = 0, 0
-	if !reflect.DeepEqual(v, p.expected()) {
+	if !p.sameEvidence(v) {
 		return roles.ErrConflict
 	}
 	seal, err := p.seal(ctx, tx)
@@ -134,4 +132,10 @@ func (p NamePacket) ProofFor(ctx context.Context, tx *ent.Tx, v NameEvidence) er
 		return roles.ErrConflict
 	}
 	return nil
+}
+
+// sameEvidence 证据号是留证后才取得的数据库主键，不参与原始意见摘要。
+func (p NamePacket) sameEvidence(v NameEvidence) bool {
+	v.Proof, v.Check.Proof = 0, 0
+	return reflect.DeepEqual(v, p.expected())
 }

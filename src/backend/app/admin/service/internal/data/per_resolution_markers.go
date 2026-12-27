@@ -33,14 +33,19 @@ func (m ResolutionMarkers) Compare(ctx context.Context, tx *ent.Tx, pair Resolut
 		if err != nil {
 			return ""
 		}
-		if held[id] == "" {
-			return "MISSING"
-		}
-		if held[id] != value {
-			return "MISMATCH"
-		}
-		return "MATCH"
+		return markerResult(held[id], value)
 	}, nil
+}
+
+// markerResult 未登记标记和确有差异须分别核实，不能视为命中。
+func markerResult(held, value string) string {
+	if held == "" {
+		return "MISSING"
+	}
+	if held != value {
+		return "MISMATCH"
+	}
+	return "MATCH"
 }
 
 // load 按主键批量锁定当前版，已清除的旧档仍可使用原登记标记。
@@ -59,6 +64,7 @@ func (m ResolutionMarkers) load(ctx context.Context, tx *ent.Tx, k ResolutionPai
 		refs[row.PersonID] = *row.SecretID
 		ids = append(ids, *row.SecretID)
 	}
+	// 只取必要的人员键和标记，无须读取密文正文。
 	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(k.Tenant), s.Item("ID"), s.IDIn(ids...)).Order(s.ByID()).ForUpdate().
 		Select(s.FieldID, s.FieldPersonID, s.FieldMarker).All(ctx)
 	if err != nil || len(rows) != len(ids) {

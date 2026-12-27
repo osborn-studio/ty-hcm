@@ -130,6 +130,7 @@ func decodeForm(row *ent.HcmPerDocket) (EntryForm, error) {
 	dec.DisallowUnknownFields()
 	if dec.Decode(&f.Content) != nil || f.Content.Offer <= 0 || json.Unmarshal(row.AllowedFields, &f.Allowed) != nil {
 		return EntryForm{}, roles.ErrInvalid
+		// 已经归单的证件与银行卡均随本修订办理。
 	}
 	if f.Content.Revision != 0 && f.Content.Revision != row.RevisionID {
 		return EntryForm{}, roles.ErrConflict

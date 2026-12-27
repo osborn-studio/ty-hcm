@@ -48,15 +48,20 @@ func (m EntryMaterials) load(ctx context.Context, tx *ent.Tx) (*materialForm, er
 		return nil, roles.ErrForbidden
 	}
 	// 账号本人、命令作者及当前业务单必须一致。
+	return m.materialAuthor(ctx, tx, f, b.PersonKey)
+}
+
+// materialAuthor 已通过本人入口的账号也不能借用他人的命令。
+func (m EntryMaterials) materialAuthor(ctx context.Context, tx *ent.Tx, f EntryForm, person string) (*materialForm, error) {
 	row, err := m.docket(ctx, tx.Client())
 	if err != nil {
 		return nil, err
 	}
 	cmd, err := tx.HcmCommand.Get(ctx, m.Command)
-	if err != nil || cmd.TenantID != row.TenantID || !viewID(cmd.BookID, row.BookID) || cmd.ActorKey != b.PersonKey {
+	if err != nil || cmd.TenantID != row.TenantID || !viewID(cmd.BookID, row.BookID) || cmd.ActorKey != person {
 		return nil, roles.ErrForbidden
 	}
-	return &materialForm{f, row, b.PersonKey}, nil
+	return &materialForm{f, row, person}, nil
 }
 
 // entryUse 同一命令不同资料各有独立用途键。

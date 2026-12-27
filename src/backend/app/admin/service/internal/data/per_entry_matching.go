@@ -18,19 +18,27 @@ func (r SecretRepo) EntryCandidate(ctx context.Context, tx *ent.Tx, d *ent.HcmPe
 	if err != nil || form.Content.Revision != d.RevisionID {
 		return empty, errSecret
 	}
+	// 逐项确认识别依据与填写值指向同一份密文。
 	c := form.Content
 	name, id := c.Comparisons[per.IDName], c.Comparisons[per.IDNumber]
 	if name.Value.Item != "NAME" || id.Value.Item != "ID" || name.Value.ID != c.Fields["name"].Ref || id.Value.ID != c.Fields["identity.number"].Ref {
 		return empty, errSecret
 	}
+	pair := entryPair{name, id, d, c.Originals.Document}
+	return pair.current(ctx, tx, r)
+}
+
+// current 核对真正持有的密文和使用份额，不能越过撤用或换版。
+func (pair entryPair) current(ctx context.Context, tx *ent.Tx, r SecretRepo) (CandidateQuery, error) {
+	var empty CandidateQuery
+	name, id, d := pair.name, pair.id, pair.row
 	// 只锁当前两份密文，候选组使用标记，不把号码交给后续业务。
 	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(d.TenantID), s.IDIn(name.Value.ID, id.Value.ID), s.CaseID(d.CaseID), s.EraseState("OPEN"),
 		s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(rows) != 2 {
 		return empty, errSecret
 	}
-	pair := entryPair{name, id, d, c.Originals.Document}
-	if err = pair.checkUses(ctx, tx, r); err != nil {
+	if err := pair.checkUses(ctx, tx, r); err != nil {
 		return empty, err
 	}
 	return pair.query(r, rows)
@@ -71,18 +79,9 @@ func (p entryPair) query(r SecretRepo, rows []*ent.HcmPerSecret) (CandidateQuery
 	if reference(name).Freeze() != p.name.Value || reference(id).Freeze() != p.id.Value || id.Marker == nil {
 		return empty, errSecret
 	}
-	kind := p.kind
-	if kind == "ID" {
-		kind = "CN_ID"
-	}
-	raw, err := r.Keys.verify(id)
-	defer clear(raw)
+	kind, marker, err := p.marker(r, id)
 	if err != nil {
 		return empty, err
-	}
-	marker, err := r.Keys.DocumentMarker(kind, raw)
-	if err != nil || *id.Marker != marker {
-		return empty, errSecret
 	}
 	// 通过核查后才短暂打开核准姓名。
 	text, err := r.Keys.verify(name)
@@ -91,4 +90,22 @@ func (p entryPair) query(r SecretRepo, rows []*ent.HcmPerSecret) (CandidateQuery
 		return empty, errSecret
 	}
 	return CandidateQuery{Tenant: p.row.TenantID, Document: kind, Marker: marker, Name: string(text)}, nil
+}
+
+// marker 同时核对证件种类、密文与匹配用途。
+func (p entryPair) marker(r SecretRepo, id *ent.HcmPerSecret) (string, string, error) {
+	kind := p.kind
+	if kind == "ID" {
+		kind = "CN_ID"
+	}
+	raw, err := r.Keys.verify(id)
+	defer clear(raw)
+	if err != nil {
+		return "", "", err
+	}
+	marker, err := r.Keys.DocumentMarker(kind, raw)
+	if err != nil || *id.Marker != marker {
+		return "", "", errSecret
+	}
+	return kind, marker, nil
 }

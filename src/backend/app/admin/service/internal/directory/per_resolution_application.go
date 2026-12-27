@@ -89,6 +89,13 @@ func (q *ResolutionApplication) checkPair(t *approvalTicket) (ResolutionPlan, er
 	if err = q.originals(t); err != nil {
 		return ResolutionPlan{}, err
 	}
+	return q.checkMarkers(t, pair)
+}
+
+// checkMarkers 原件和审批资格均已核实后，再在本事务取双方的标记。
+func (q *ResolutionApplication) checkMarkers(t *approvalTicket, pair data.ResolutionPair) (ResolutionPlan, error) {
+	k := &q.Check
+	var err error
 	if q.markers != nil && k.needsProof() && len(q.Raw) > 0 {
 		q.Compare, err = q.markers.Compare(t.ctx, t.Tx, pair)
 		if err != nil {

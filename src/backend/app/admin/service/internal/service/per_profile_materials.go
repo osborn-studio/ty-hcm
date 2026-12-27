@@ -24,32 +24,44 @@ type ProfileRefs struct {
 
 // SealChange 复用 0019 身份证号码及标记的单值写入，未获权的提交须由原命令拒绝。
 func (m ProfileMaterials) SealChange(ctx context.Context, tx *ent.Tx, c Correction) (ProfileRefs, error) {
-	if tx == nil || m.Store.Keys == nil || m.Use.Person <= 0 || profileAction(c.Field) == "" || c.Value == "" {
-		return ProfileRefs{}, roles.ErrInvalid
-	}
-	owner, err := tx.HcmPerPerson.Get(ctx, m.Use.Person)
-	if err != nil || owner.TenantID != m.Use.Tenant || owner.PersonKey != m.Use.Subject || owner.State != "ACTIVE" {
-		return ProfileRefs{}, roles.ErrConflict
+	if err := m.currentOwner(ctx, tx, c); err != nil {
+		return ProfileRefs{}, err
 	}
 	reason, ok := per.ProfileText(c.Reason, 500)
 	if !ok {
 		return ProfileRefs{}, roles.ErrInvalid
 	}
 	w := data.SecretWrite{Use: m.Use, Item: c.Field, Kind: c.Kind, Plain: []byte(c.Value)}
-	defer clear(w.Plain)
-	ref, err := m.Store.Write(ctx, tx, w)
+	ref, err := m.writeValue(ctx, tx, w)
 	if err != nil {
 		return ProfileRefs{}, err
 	}
 	// 原因只经单独授权用途读取。
-	w.Use.Scope += "/reason"
-	w.Item, w.Kind, w.Plain = "REASON", "", []byte(reason)
-	defer clear(w.Plain)
-	own, err := m.Store.Write(ctx, tx, w)
+	m.Use.Scope += "/reason"
+	w = data.SecretWrite{Use: m.Use, Item: "REASON", Plain: []byte(reason)}
+	own, err := m.writeValue(ctx, tx, w)
 	if err != nil {
 		return ProfileRefs{}, err
 	}
 	return ProfileRefs{Value: ref, Reason: own}, nil
+}
+
+// writeValue 每份原文在密封后立即清空，失败也不保留在临时缓冲区。
+func (m ProfileMaterials) writeValue(ctx context.Context, tx *ent.Tx, w data.SecretWrite) (data.SecretRef, error) {
+	defer clear(w.Plain)
+	return m.Store.Write(ctx, tx, w)
+}
+
+// currentOwner 锁内重验本次密封资料的登记人，禁止用历史别名覆盖现值。
+func (m ProfileMaterials) currentOwner(ctx context.Context, tx *ent.Tx, c Correction) error {
+	if tx == nil || m.Store.Keys == nil || m.Use.Person <= 0 || profileAction(c.Field) == "" || c.Value == "" {
+		return roles.ErrInvalid
+	}
+	owner, err := tx.HcmPerPerson.Get(ctx, m.Use.Person)
+	if err != nil || owner.TenantID != m.Use.Tenant || owner.PersonKey != m.Use.Subject || owner.State != "ACTIVE" {
+		return roles.ErrConflict
+	}
+	return nil
 }
 
 // Seal 接原发单事务。创建新原单后才取得实际单号，不允许使用另一原单资料。
@@ -84,6 +96,7 @@ func (m ProfileMaterials) issueRefs(ctx context.Context, tx *ent.Tx, v IssuedTer
 	if v.Proxy.Kind == "" {
 		return out, nil
 	}
+	// 代录说明独立于用工安排，不能借查看安排权限读取。
 	m.Use.Scope = "entry/proxy"
 	ref, err = m.record(ctx, tx, "REASON", map[string]string{"kind": v.Proxy.Kind, "detail": v.Proxy.Detail})
 	if err != nil {

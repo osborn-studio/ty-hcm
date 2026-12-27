@@ -43,11 +43,8 @@ func (m EntryMaterials) photoTarget(ctx context.Context, tx *ent.Tx, j per.Photo
 	if err != nil {
 		return RecognitionTarget{}, err
 	}
-	key := "identity.photo"
-	if v.Asset.Category == "BANK_CARD" {
-		key = "bank.photo"
-	}
-	if !f.CanEdit(key) {
+	// 银行卡和身份照片分别受填写权限约束。
+	if !f.CanEdit(photoKey(UploadPlan{Category: v.Asset.Category})) {
 		return RecognitionTarget{}, roles.ErrForbidden
 	}
 	s := m.Write.Session

@@ -60,6 +60,7 @@ func (a NameOriginals) revision(ctx context.Context, tx *ent.Tx, q per.ViewReque
 	if err = a.current(ctx, tx); err != nil {
 		return per.OriginalSet{}, err
 	}
+	// 逐件比对请求的资料编号和照片版，不能从其他候选借用。
 	files, err := a.Review.Command.NameOriginalSet(ctx, tx, v)
 	if err != nil {
 		return per.OriginalSet{}, err
@@ -170,6 +171,7 @@ func (a NameOriginals) Record(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 沿用本次取得的锁和核查来源，不另开资料事务。
 	p, err := a.packet(ctx, tx)
 	if err != nil {
 		return err
