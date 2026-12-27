@@ -19,14 +19,28 @@ func (t *approvalTicket) decisionBasis(action string) error {
 	if action != "SUBMIT" && action != "APPROVE" || p == nil || p.Axis != "EXIT" || t.body.Replacement != nil || t.body.ExitLink != nil {
 		return nil
 	}
+	return t.checkFirstExit(action, p)
+}
+
+// checkFirstExit 正式建稿的送审已由 loadTerm 完整复核，批准时再次查工作、锁期和管理权限接替。
+func (t *approvalTicket) checkFirstExit(action string, p *perstore.TermProof) error {
+	if t.body.IssuedExit != "" && action == "APPROVE" {
+		_, err := t.loadTerm()
+		return err
+	}
 	// 以最后工作日的次日确定当前雇佣，再针对原止日查锁。
 	day, err := time.Parse(time.DateOnly, p.Last)
 	if err != nil || day.AddDate(0, 0, 1).Format(time.DateOnly) != p.Day {
 		return ErrConflict
 	}
-	v := &termChange{approvalTicket: t, proof: *p, q: perstore.Lookup{Tenant: int64(t.Actor.TenantID), Day: day.AddDate(0, 0, 1)}}
+	v := &termChange{approvalTicket: t, proof: *p, q: perstore.Lookup{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Day: day.AddDate(0, 0, 1)}}
 	if err = v.target(); err != nil {
 		return err
+	}
+	if action == "APPROVE" && t.owners != nil {
+		if err = v.loadSources(); err != nil {
+			return err
+		}
 	}
 	return v.checkExitLocks(day)
 }
