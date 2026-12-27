@@ -70,10 +70,15 @@ func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, 
 		q.Fields = map[string]string{"name": "write", "staffNo": "write"}
 	}
 	// 处置和例外退回必须另行授权。
-	if action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" || action == "takeover" {
+	if action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" || action == "takeover" || action == "cancel" || action == "cancel_confirm" {
 		q.Flow = "confirm"
 	}
 	q.Maker = t.body.Owner
+	// 已批准的到岗查验按员工本人回避。原经办兼任查验须另有权限及本人亲验凭据。
+	if t.owners != nil && (action == "execute" && t.body.Term == nil || action == "cancel" || action == "cancel_confirm") {
+		q.Maker = t.partyRoot(t.owners.docket.SubjectKey)
+		q.Actor = t.partyRoot(m.Person)
+	}
 	if t.body.Term != nil {
 		t.termFields(&q)
 	}
