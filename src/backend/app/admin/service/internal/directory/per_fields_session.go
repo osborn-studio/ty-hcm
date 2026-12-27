@@ -107,7 +107,8 @@ func (q fieldTarget) fieldCommand(tenant uint32) commandWork {
 func (q fieldTarget) related(tenant uint32) func(context.Context, *ent.Tx) ([]uint32, error) {
 	return func(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
 		members := tx.Membership.Query().Where(membership.TenantID(tenant), membership.UserIDGT(0))
-		pending, err := tx.HcmPerDocket.Query().Where(d.TenantID(int64(tenant)), d.CompanyKey(q.company)).Exist(ctx)
+		// 接收雇主保存在修订中。账号锁先覆盖双侧登记，企业锁内再按雇主和门店精确核对。
+		pending, err := tx.HcmPerDocket.Query().Where(d.TenantID(int64(tenant)), d.Or(d.CompanyKey(q.company), d.OtherOrgIDNotNil())).Exist(ctx)
 		if err != nil {
 			return nil, err
 		}

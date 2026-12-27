@@ -81,7 +81,7 @@ func (x *fieldQueue) prepare(t *approvalTicket) bool {
 
 // proposedFields 受影响门店按拟采用的矩阵核对审批原件，未变动的门店沿用现行版。
 func (x *fieldQueue) proposedFields(t *approvalTicket) {
-	if t.pool != nil && slices.Contains(x.preview.Affected, uint32(t.pool.docket.OrgID)) {
+	if t.pool != nil && x.usesFields(t.record.CompanyKey, t.pool.docket.OrgID) {
 		t.pool.fields.Matrix = x.next
 	}
 }
