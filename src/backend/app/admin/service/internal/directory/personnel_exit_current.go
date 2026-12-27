@@ -93,7 +93,16 @@ func (t *approvalTicket) firstExitCut(cmd *ent.HcmCommand, doc *ent.HcmPerDocket
 // enqueueExitCut 停权意图与交接、编制分开，不凭批准产生下游回执。
 func (t *approvalTicket) enqueueExitCut(cmd *ent.HcmCommand, cut *ent.HcmPerExitCurrent, due time.Time) error {
 	digest := exitIntentDigest(cut, due)
-	return t.Tx.HcmPerDelivery.Create().SetTenantID(cut.TenantID).SetBookID(cut.BookID).SetCommandID(cmd.ID).
+	task, err := t.Tx.HcmPerDelivery.Create().SetTenantID(cut.TenantID).SetBookID(cut.BookID).SetCommandID(cmd.ID).
 		SetRevisionID(cut.RevisionID).SetInstructionKey(*cut.CutKey).SetKind("EXIT_CUT").SetTargetRef(fmt.Sprint(cut.EmploymentID)).
-		SetPayloadDigest(digest).SetState("PENDING").SetNextAt(due).Exec(t.ctx)
+		SetPayloadDigest(digest).SetState("PENDING").SetNextAt(due).Save(t.ctx)
+	if err != nil {
+		return err
+	}
+	// 逾期才生效的截止不等下一轮定时，在本事务内立即由同一处理器停权。
+	if t.Now.Before(due) {
+		return nil
+	}
+	_, err = (exitCutRun{ctx: t.ctx, tx: t.Tx, now: t.Now}).apply(task.ID)
+	return err
 }

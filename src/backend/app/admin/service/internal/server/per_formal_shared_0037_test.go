@@ -33,8 +33,16 @@ func (x *formal0037) existing0037(t *testing.T) {
 	if x.person.Existing == 0 {
 		return
 	}
+	x.prior = x.known0037(t, x.person.Existing)
+	p := x.prior.person
+	x.person.Subject, x.person.Login, x.person.Name = p.PersonKey, "", ""
+}
+
+// known0037 按已生效原单取人员、来源和本人账号，发单和授权共用同一核实。
+func (x *formal0037) known0037(t *testing.T, id int64) *known0037 {
+	t.Helper()
 	db, ctx := x.db.Client, x.ctx
-	p := db.HcmPerPerson.GetX(ctx, x.person.Existing)
+	p := db.HcmPerPerson.GetX(ctx, id)
 	d := db.HcmPerDocket.Query().Where(hcmperdocket.RevisionID(p.RevisionID), hcmperdocket.PersonID(p.ID), hcmperdocket.Stage("APPLIED")).OnlyX(ctx)
 	a := db.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(d.CaseID), hcmperentryaccess.BindingIDNotNil()).OnlyX(ctx)
 	// 既有绑定必须属于当前人员，账号代次由平台再次核准。
@@ -42,8 +50,7 @@ func (x *formal0037) existing0037(t *testing.T) {
 	require.Equal(t, p.PersonKey, b.PersonKey)
 	require.Nil(t, b.EndedAt)
 	epoch := db.HcmAccountEpoch.GetX(ctx, a.UserID)
-	x.prior = &known0037{person: p, source: d, owner: data.EntryOwner{User: uint32(a.UserID), Member: uint32(a.MemberID), Binding: b.ID, Epoch: epoch.Version}}
-	x.person.Subject, x.person.Login, x.person.Name = p.PersonKey, "", ""
+	return &known0037{person: p, source: d, owner: data.EntryOwner{User: uint32(a.UserID), Member: uint32(a.MemberID), Binding: b.ID, Epoch: epoch.Version}}
 }
 
 // account0037 原账号与开户用同一企业锁，不能按姓名推断归属。

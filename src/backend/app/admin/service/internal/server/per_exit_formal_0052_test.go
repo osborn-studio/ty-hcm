@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -38,7 +39,12 @@ func formalExitCatalog52(items []object) []object {
 func newFormalExit52(t *testing.T, applicant formalApplicant0037) *formalExit52 {
 	t.Helper()
 	x := startFormalWith0037(t, formalOptions0037{Extend: formalExitCatalog52})
-	job := x.employ0037(t, applicant)
+	return x.prepareExit52(t, x.employ0037(t, applicant))
+}
+
+// prepareExit52 授予离职动作并发布规则，同一企业的另一份工作沿用已发布的规则。
+func (x *formal0037) prepareExit52(t *testing.T, job *ent.HcmPerEmployment) *formalExit52 {
+	t.Helper()
 	a := &formalExit52{formal0037: x, job: job, last: job.ValidFrom.AddDate(0, 0, 1)}
 	for _, act := range []string{"exit", "reschedule_exit", "cancel_exit"} {
 		a.grant52(t, x.maker.User.UserID, act)
@@ -60,31 +66,51 @@ func (a *formalExit52) grant52(t *testing.T, id any, act string) {
 	directCommit(t, a.fixture, q)
 }
 
-// publishExit52 沿用正式单步配置原件，按相同企业门店发布独立离职流程。
+// publishExit52 沿用正式单步配置原件，按相同企业门店发布第一家公司的独立离职流程。
 func (a *formalExit52) publishExit52(t *testing.T) {
 	t.Helper()
-	v := routeDraft11(t, a.approvalEnv, object{"mode": "PERSON", "personKey": "m2"})
+	a.publishExitRule52(t, "co1")
+}
+
+// publishExitRule52 每个雇主各有按规则键区分的离职流程，另一家公司不能借用第一家的规则。
+func (x *formal0037) publishExitRule52(t *testing.T, company string) {
+	t.Helper()
+	v := routeDraft11(t, x.approvalEnv, object{"mode": "PERSON", "personKey": "m2"})
 	var spec object
 	ensure(t, json.Unmarshal(v.Draft.Spec, &spec))
-	spec["formKey"], spec["basis"] = "exit", "exit-proof"
+	spec["formKey"], spec["basis"], spec["companyKey"] = "exit", "exit-proof", company
 	raw, err := json.Marshal(spec)
 	ensure(t, err)
-	v.Draft.Key = "PER-EXIT-" + strings.TrimPrefix(v.Draft.Key, "PER-")
-	v.Draft.From, v.Draft.Proof, v.Draft.Spec = a.day, "exit-approved", raw
-	a.confirmDraft11(t, a.maker, a.checkerHR, v)
+	// 规则键由表单、雇主和门店决定，与正式发布一致。
+	source, err := json.Marshal([]string{company, "4001"})
+	ensure(t, err)
+	v.Draft.Key = fmt.Sprintf("PER-EXIT-%x", sha256.Sum256(source))[:len("PER-EXIT-")+48]
+	v.Draft.From, v.Draft.Proof, v.Draft.Spec = x.day, "exit-approved", raw
+	x.confirmDraft11(t, x.maker, x.checkerHR, v)
 	// 复用空库建档时的企业密钥。
-	for _, f := range []*fixture{a.reader, a.checker} {
-		f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, a.keys)
+	for _, f := range []*fixture{x.reader, x.checker} {
+		f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, x.keys)
 	}
 }
 
 // issue52 由工作号与版本发起，不能预先写入离职、审批或投递。
 func (a *formalExit52) issue52(t *testing.T) {
 	t.Helper()
+	a.approved52(t, a.sent52(t))
+}
+
+// sent52 发起并送审，返回待终审的回执。
+func (a *formalExit52) sent52(t *testing.T) object {
+	t.Helper()
 	q := object{"requestId": rand.Text(), "objectId": "a", "employmentNo": a.job.EmploymentNo,
 		"expectedVersion": fmt.Sprint(a.job.Version), "lastDay": a.last.Format(time.DateOnly), "reason": "CONTRACT_END", "explanation": "合成到期说明"}
 	draft := a.reader.call(t, issuePath50, q, 200)
-	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	return approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+}
+
+// approved52 独立终审批准，停权意图只能由这次批准登记。
+func (a *formalExit52) approved52(t *testing.T, sent object) {
+	t.Helper()
 	a.ready = approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 }
 
