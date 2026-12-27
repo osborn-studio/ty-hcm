@@ -5,6 +5,9 @@ import "go-wind-admin/app/admin/service/internal/data/ent"
 
 // originalEvidence 冻结本次依赖的全部切片，按业务日及主键稳定排序。
 func (x *transferChange) originalEvidence() any {
+	if len(x.exitProof) != 0 {
+		return x.exitProof
+	}
 	if len(x.original) == 1 {
 		return x.original[0]
 	}

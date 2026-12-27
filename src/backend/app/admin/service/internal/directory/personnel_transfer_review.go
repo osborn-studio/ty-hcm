@@ -21,9 +21,10 @@ import (
 type transferChange struct {
 	exit *transferExit // 跨雇主才结束旧关系
 	*termChange
-	original []*ent.HcmPerSeat  // 原实占
-	basis    []*ent.HcmPerBasis // 原段职责任职依据
-	next     *localEntry        // 接收段审批与实际登记行
+	exitProof []string           // 离职时复核的本人免占原因密文摘要
+	original  []*ent.HcmPerSeat  // 原实占
+	basis     []*ent.HcmPerBasis // 原段职责任职依据
+	next      *localEntry        // 接收段审批与实际登记行
 }
 
 // reviewTransfer 复核两侧身份、原始占用和接收方核准件。
@@ -97,6 +98,9 @@ func (x *transferChange) dependencies() error {
 
 // occupied 查实原占用，防止预占或其他段替代。
 func (x *transferChange) occupied() error {
+	if x.proof.Axis == "EXIT" && x.body.IssuedExit != "" && x.segment.SeatExempt {
+		return x.reviewExemptExit()
+	}
 	q, s := x.q, x.segment
 	if err := x.readOriginalSeats(); err != nil {
 		return err

@@ -19,6 +19,7 @@ import (
 
 // exitRestore 签名涵盖日期和真实占用，流程判定另保留核查时刻。
 type exitRestore struct {
+	Exemption   []string                  `json:",omitempty"` // 原主岗免占凭据。
 	AppliedDays []exitItemRef             // 补回期间内已有实际采用回执的原明细。
 	record      *perstore.ExecutionRecord // 同一事务已核验的指令。
 	Primary     *ent.HcmPerSegment        // 截止时的原主岗。
@@ -156,14 +157,23 @@ func (v *exitReview) reviewSpan() error {
 // reviewSeats 主岗额度按原岗位和单位逐日计算，拒绝借他人历史实占。
 func (v *exitReview) reviewSeats(span orgfacts.Period) error {
 	x, p := v.restore, v.restore.Primary
-	if p.SeatExempt && p.ExemptRef != nil {
-		return nil
-	}
 	var w perstore.ExitWork
 	if err := w.Load(v.ctx, v.Tx, v.job); err != nil {
 		return err
 	}
-	// 只允许上次确认收短的末片与新增额无缝相接。
+	if p.SeatExempt {
+		if len(w.Exemption) != 1 {
+			return ErrConflict
+		}
+		x.Exemption = w.Exemption
+		return nil
+	}
+	return v.reviewReleasedSeats(span, w)
+}
+
+// reviewReleasedSeats 只允许上次确认收短的末片与新增额无缝相接。
+func (v *exitReview) reviewReleasedSeats(span orgfacts.Period, w perstore.ExitWork) error {
+	x, p := v.restore, v.restore.Primary
 	for _, s := range w.Seats {
 		if valueOf(s.SegmentID) == p.ID && s.ValidUntil != nil && s.ValidUntil.Equal(v.recovery.From) && matchesOriginal(p, s) {
 			x.Seats.Prior = s
