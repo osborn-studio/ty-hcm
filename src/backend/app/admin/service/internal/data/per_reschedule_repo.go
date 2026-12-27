@@ -21,15 +21,19 @@ const (
 	DateApproved  = "DATE_APPROVED"  // 新日已落实，按新代办理
 )
 
-// rescheduleScope 一次改期的企业账套与原单号，仓储方法共用避免参数散落。
-type rescheduleScope struct {
+// RescheduleScope 一次改期的企业账套与原单号，仓储方法共用避免参数散落。
+// 入口层按已选账套和原单构造，判定层不另建第二套标识。
+type RescheduleScope struct {
 	Tenant int64 // 企业标识
 	Book   int64 // 账套标识
 	Case   int64 // 原入职单号
 }
 
+// rescheduleScope 保留包内旧名，仓储与用例继续按同一类型办理。
+type rescheduleScope = RescheduleScope
+
 // valid 三个标识缺一不可，拒绝把别的账套或别的单号带进改期。
-func (s rescheduleScope) valid() bool {
+func (s RescheduleScope) valid() bool {
 	return s.Tenant > 0 && s.Book > 0 && s.Case > 0
 }
 
