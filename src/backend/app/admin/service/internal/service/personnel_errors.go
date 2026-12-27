@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
+	"go-wind-admin/app/admin/service/internal/accountwrite"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -54,6 +55,8 @@ func personnelAccessStatus(err error) *kerr.Error {
 		return kerr.NotFound("PER_NOT_FOUND", "未找到可访问记录")
 	case errors.Is(err, roles.ErrConflict):
 		return kerr.Conflict("PER_CONFLICT", "状态已变化，请重新核对")
+	case errors.Is(err, accountwrite.ErrConflict):
+		return kerr.Conflict("PER_LOGIN_CONFLICT", "登录名重复或账号状态已变化，请更换登录名后重试")
 	case errors.Is(err, errPERBusy):
 		return kerr.New(429, "PER_BUSY", "请求较多，请稍后重试")
 	default:

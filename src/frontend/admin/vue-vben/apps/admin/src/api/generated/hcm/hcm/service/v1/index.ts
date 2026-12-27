@@ -1977,6 +1977,46 @@ export function createPersonnelFieldsClient(
   return {
   };
 }
+// 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
+export type PersonnelIssueTerms = {
+  amount: string | undefined;
+  company: string | undefined;
+  employment: string | undefined;
+  exemptReason: string | undefined;
+  noProbation: boolean | undefined;
+  payGroup: string | undefined;
+  position: string | undefined;
+  probationEnd: string | undefined;
+  seat: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+};
+
+// 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+export type PersonnelIssueRequest = {
+  confirmed: boolean | undefined;
+  draft: PersonnelDraftRequest | undefined;
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  registration: string | undefined;
+  requestId: string | undefined;
+  terms: PersonnelIssueTerms | undefined;
+};
+
+// 发单回执只返回原单、修订、办理稿和登记引用。
+export type PersonnelIssueReply = {
+  caseId: string | undefined;
+  docketId: string | undefined;
+  login: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
 // 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
 export type PersonnelLegacyQuery = {
   draft: PersonnelDraftRequest | undefined;

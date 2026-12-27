@@ -974,6 +974,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/issue:
+        post:
+            tags:
+                - PersonnelIssue
+            operationId: PersonnelIssue_IssuePersonnelEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelIssueRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelIssueReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/drafts/preview:
         post:
             tags:
@@ -5255,6 +5279,74 @@ components:
                 format:
                     type: string
             description: 仅返回指定类型的无数据模板。
+        PersonnelIssueReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                docketId:
+                    type: string
+                state:
+                    type: string
+                registration:
+                    type: string
+                login:
+                    type: string
+            description: 发单回执只返回原单、修订、办理稿和登记引用。
+        PersonnelIssueRequest:
+            type: object
+            properties:
+                draft:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
+                registration:
+                    type: string
+                login:
+                    type: string
+                name:
+                    type: string
+                mode:
+                    type: string
+                proxyKind:
+                    type: string
+                proxyDetail:
+                    type: string
+                terms:
+                    $ref: '#/components/schemas/PersonnelIssueTerms'
+                requestId:
+                    type: string
+                confirmed:
+                    type: boolean
+            description: 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+        PersonnelIssueTerms:
+            type: object
+            properties:
+                company:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+                start:
+                    type: string
+                employment:
+                    type: string
+                probationEnd:
+                    type: string
+                noProbation:
+                    type: boolean
+                supervisor:
+                    type: string
+                seat:
+                    type: string
+                exemptReason:
+                    type: string
+                payGroup:
+                    type: string
+                amount:
+                    type: string
+            description: 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
         PersonnelLegacyQuery:
             type: object
             properties:
@@ -6794,6 +6886,8 @@ tags:
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields
       description: 只有有效的负责人能读取或保存矩阵。
+    - name: PersonnelIssue
+      description: 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
     - name: PersonnelLegacy
       description: 兼容期存量命令只读回查。
     - name: PersonnelOpening

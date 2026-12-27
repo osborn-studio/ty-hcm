@@ -3831,6 +3831,67 @@ export type hcmservicev1_FieldNoticeList = {
   changedAt: string[] | undefined;
 };
 
+// 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
+export interface PersonnelIssue {
+  IssuePersonnelEntry(
+    request: hcmservicev1_PersonnelIssueRequest,
+  ): Promise<hcmservicev1_PersonnelIssueReply>;
+}
+
+export function createPersonnelIssueClient(
+  transport: ClientTransport,
+): PersonnelIssue {
+  return {
+    IssuePersonnelEntry(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'IssuePersonnelEntry',
+      }) as Promise<hcmservicev1_PersonnelIssueReply>;
+    },
+  };
+}
+// 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+export type hcmservicev1_PersonnelIssueRequest = {
+  confirmed: boolean | undefined;
+  draft: hcmservicev1_PersonnelDraftRequest | undefined;
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  registration: string | undefined;
+  requestId: string | undefined;
+  terms: hcmservicev1_PersonnelIssueTerms | undefined;
+};
+
+// 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
+export type hcmservicev1_PersonnelIssueTerms = {
+  amount: string | undefined;
+  company: string | undefined;
+  employment: string | undefined;
+  exemptReason: string | undefined;
+  noProbation: boolean | undefined;
+  payGroup: string | undefined;
+  position: string | undefined;
+  probationEnd: string | undefined;
+  seat: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+};
+
+// 发单回执只返回原单、修订、办理稿和登记引用。
+export type hcmservicev1_PersonnelIssueReply = {
+  caseId: string | undefined;
+  docketId: string | undefined;
+  login: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
 // 兼容期存量命令只读回查。
 export interface PersonnelLegacy {
   ReadLegacyReceipt(
@@ -4131,6 +4192,7 @@ export class ApiClient {
   private _hcmPlatform?: HcmPlatform;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
+  private _personnelIssue?: PersonnelIssue;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
   private _personnelRecords?: PersonnelRecords;
@@ -4181,6 +4243,10 @@ export class ApiClient {
 
   get personnelFields(): PersonnelFields {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelIssue(): PersonnelIssue {
+    return this._personnelIssue ??= createPersonnelIssueClient(this._transport);
   }
 
   get personnelLegacy(): PersonnelLegacy {

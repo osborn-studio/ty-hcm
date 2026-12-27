@@ -1,0 +1,162 @@
+// 手工发单只承接已保存草稿，登记、账号、原单和在办在同一命令事务内完成。
+package directory
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// IssueProxy 代录原因只在本笔事务内校验，不进入命令摘要或日志。
+type IssueProxy struct {
+	Kind   string // 不便使用电脑、暂时无法登录、其他
+	Detail string // 其他原因的原文
+}
+
+// EntryIssuePlan 是锁前可回读、锁内必须重新核对的发单依据。
+type EntryIssuePlan struct {
+	Source *api.PersonnelDraftRequest // 原稿引用及本次请求号
+	Issue  data.EntryIssue            // 登记、账号及当前原稿
+	Offer  per.EntryOffer             // 已核用工安排
+	Proxy  IssueProxy                 // 已规范化的代录原因
+	Tenant int64                      // 密封所属企业
+	Login  string                     // 回执中的登录名
+	Digest string                     // 本次请求的唯一摘要
+}
+
+// IssueSeal 由资料服务在命令事务内实现，目录层不持有密钥。
+type IssueSeal func(context.Context, *ent.Tx, int64, EntryIssuePlan) (data.EntryRefs, error)
+
+// validIssueInput 只接收草稿目标、发单安排和一次确认，任何来源或身份字段均不采信。
+func validIssueInput(q *api.PersonnelIssueRequest) bool {
+	if q == nil || !validIssueDraft(q.GetDraft()) || !validKey(q.GetRequestId()) ||
+		!q.GetConfirmed() || !validKey(q.GetRegistration()) || q.GetLogin() == "" || q.GetName() == "" || q.GetTerms() == nil {
+		return false
+	}
+	return q.GetMode() == "SELF" || q.GetMode() == "PROXY"
+}
+
+// validIssueDraft 发单只读取已保存草稿的目标和来源，不接收编辑内容或保存请求号。
+func validIssueDraft(q *api.PersonnelDraftRequest) bool {
+	if q == nil || q.GetSourceKey() == "" || q.GetSourceVersion() == "" || q.GetObjectId() == "" ||
+		q.GetRevisionId() == "" || q.GetRevisionNo() == "" || q.GetExpectedVersion() == "" {
+		return false
+	}
+	return q.GetOrigin() == "" && q.GetRequestId() == "" && q.GetData() == nil && q.GetUpdateMask() == "" && !q.GetConfirm() && !q.GetClearNote()
+}
+
+// normal 本人填写不得夹带代录信息，选择其他时必须写明原因。
+func (p IssueProxy) normal(mode string) (IssueProxy, bool) {
+	if mode == "SELF" {
+		return p, p == IssueProxy{}
+	}
+	if mode != "PROXY" {
+		return IssueProxy{}, false
+	}
+	switch p.Kind {
+	case "NO_COMPUTER", "NO_LOGIN":
+		return p, p.Detail == ""
+	case "OTHER":
+		detail, ok := per.ProfileText(p.Detail, 500)
+		p.Detail = detail
+		return p, ok
+	default:
+		return IssueProxy{}, false
+	}
+}
+
+// PlanIssue 在只读事务内复核原稿、登记和用工安排，写事务仍由 RegisterEntry 重做。
+func (s SelfAccess) PlanIssue(ctx context.Context, in *api.PersonnelIssueRequest) (*EntryIssuePlan, error) {
+	if s.Store == nil || !validIssueInput(in) {
+		return nil, roles.ErrInvalid
+	}
+	return personnelWork(ctx, s, personnelReadOnly, func(w *workSession) (*EntryIssuePlan, error) {
+		draft := &entrySession{workSession: w, input: in.GetDraft()}
+		return draft.planIssue(s, in)
+	})
+}
+
+// IssueEntry 复用草稿授权、公共命令和原单事务，密封失败不得留下任何开户结果。
+func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueRequest, seal IssueSeal) (*api.PersonnelIssueReply, error) {
+	if seal == nil {
+		return nil, roles.ErrInvalid
+	}
+	if in != nil && in.GetDraft() == nil {
+		return s.IssueDirect(ctx, in, seal)
+	}
+	plan, err := s.PlanIssue(ctx, in)
+	if err != nil || plan == nil {
+		return nil, err
+	}
+	if plan, err = plan.withRequest(in.GetRequestId()); err != nil {
+		return nil, err
+	}
+	command := EntryRegistrationCommand{Source: plan.Source, Issue: plan.Issue, Seal: plan.seal(seal)}
+	id, err := s.RegisterEntry(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	return s.issueReply(ctx, id, plan)
+}
+
+// withRequest 发单命令必须使用本次点击的请求号，不能沿用草稿保存号。
+func (p *EntryIssuePlan) withRequest(request string) (*EntryIssuePlan, error) {
+	if p == nil || p.Source == nil || !validKey(request) {
+		return nil, roles.ErrInvalid
+	}
+	src := *p.Source
+	src.RequestId = request
+	p.Source = &src
+	return p, nil
+}
+
+// seal 将已核安排交给资料服务，原单标识在开户后由仓储回填。
+func (p *EntryIssuePlan) seal(s IssueSeal) data.SealEntry {
+	return func(ctx context.Context, tx *ent.Tx, id int64) (data.EntryRefs, error) {
+		return s(ctx, tx, id, *p)
+	}
+}
+
+// issueReply 只回读本次原单的当前办理稿，不把内部字段返回给页面。
+func (s SelfAccess) issueReply(ctx context.Context, id int64, p *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
+	out, err := personnelWork(ctx, s, personnelReadOnly, func(w *workSession) (*api.PersonnelIssueReply, error) {
+		row, err := w.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(p.Issue.Registration.Tenant)),
+			docket.BookID(p.Issue.Registration.Book), docket.CaseID(id), docket.RevisionID(p.Issue.Revision)).Only(w.ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &api.PersonnelIssueReply{CaseId: fmt.Sprint(id), RevisionId: fmt.Sprint(row.RevisionID), DocketId: fmt.Sprint(row.ID),
+			State: row.Stage, Registration: p.Issue.Registration.Key, Login: p.Login}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		return nil, roles.ErrConflict
+	}
+	return out, nil
+}
+
+// issueDigest 直接发起的请求摘要只覆盖本次选择，不把登录密码或内部标识带入。
+func issueDigest(in *api.PersonnelIssueRequest) string {
+	q := in.GetTerms()
+	return orgDigest("PER_ENTRY_ISSUE", in.GetRegistration(), in.GetLogin(), in.GetName(), in.GetMode(), in.GetProxyKind(), in.GetProxyDetail(),
+		q.GetCompany(), q.GetStore(), q.GetPosition(), q.GetStart(), q.GetEmployment(), q.GetProbationEnd(), q.GetNoProbation(), q.GetSupervisor(),
+		q.GetSeat(), q.GetExemptReason(), q.GetPayGroup(), q.GetAmount())
+}
+
+// parseStore 只接受与授权门店完全一致的十进制文本。
+func parseStore(store string) (uint32, error) {
+	n, err := strconv.ParseUint(store, 10, 32)
+	if err != nil || n == 0 || fmt.Sprint(n) != store {
+		return 0, roles.ErrInvalid
+	}
+	return uint32(n), nil
+}
