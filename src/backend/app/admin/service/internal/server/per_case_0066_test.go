@@ -15,26 +15,36 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
-		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
-		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
-		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
-		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
+		"PersonnelStewards":   {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
+		"PersonnelFields":     {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelOpening":    {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelEntry":      {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelMove":       {"moves/create": "CreatePersonnelMove", "moves/pay": "ReadPersonnelMovePay"},
+		"PersonnelAssignment": {"assignments/create": "CreatePersonnelAssignment"},
+		"PersonnelRelation":   {"relations/create": "CreatePersonnelRelation"},
+		"PersonnelLegacy":     {"receipt": "ReadLegacyReceipt"},
 	}
 }
 
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
-	file := admin.File_admin_service_v1_i_personnel_fields_proto
-	prefix := "/admin/v1/enterprise-personnel-fields/"
-	if name == "PersonnelLegacy" {
-		file = admin.File_admin_service_v1_i_personnel_legacy_proto
-		prefix = "/admin/v1/enterprise-personnel-legacy/"
+	const moves = "/admin/v1/enterprise-personnel/"
+	switch name {
+	case "PersonnelEntry":
+		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
+	case "PersonnelMove":
+		return admin.File_admin_service_v1_i_personnel_move_proto, moves
+	case "PersonnelAssignment":
+		return admin.File_admin_service_v1_i_personnel_assignment_proto, moves
+	case "PersonnelRelation":
+		return admin.File_admin_service_v1_i_personnel_relation_proto, moves
+	// 原有独立入口使用各自的固定前缀。
+	case "PersonnelLegacy":
+		return admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"
+	case "PersonnelOpening":
+		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
 	}
-	if name == "PersonnelOpening" {
-		file = admin.File_admin_service_v1_i_personnel_opening_proto
-		prefix = "/admin/v1/enterprise-personnel-opening/"
-	}
-	return file, prefix
+	return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
 }
 
 // added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
@@ -57,7 +67,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	return rows
 }
 
-// TestPER0066Bindings 四项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
+// TestPER0066Bindings 逐一检查增量服务的方法、路径、入参、返回及生成客户端服务名。
 func TestPER0066Bindings(t *testing.T) {
 	root := perRoutesRoot(t)
 	for name, actions := range actions66() {
@@ -96,7 +106,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 11 || len(perRoutesIndex(extra)) != 11 {
+	if len(extra) != 17 || len(perRoutesIndex(extra)) != 17 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -129,10 +139,18 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
+	// 本人入口先解析分页或原单号，使用合法最小请求才能检验会话。
+	switch row.rpc {
+	case "ListMyEntries":
+		probe.body = `{"page":1,"pageSize":1}`
+	case "ReadMyEntryStatus":
+		probe.body = `{"caseId":"1"}`
+	}
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)
 	}
+	// 非选账服务不应注册这些入口，选账服务则必须先验证会话。
 	if want == http.StatusNotFound {
 		perInventoryUnregistered(t, client, probe, got)
 		return
