@@ -43,6 +43,7 @@ func (x *openingSession) verifyOpening() (*api.OpeningReply, error) {
 	if err != nil {
 		return nil, err
 	}
+	x.line = source
 	evidence, err := x.openingEvidence(source)
 	if err != nil {
 		return nil, err
