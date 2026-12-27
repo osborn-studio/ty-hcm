@@ -277,6 +277,6 @@ func (p *probe67) recognize(v *verification22, repo data.RecognitionRepo, j per.
 	if h.Result != per.Different {
 		t.Fatal("应识别为差异")
 	}
-	_, err = repo.Review(v.ctx, j, per.PhotoReview{Checked: true, Choice: "RETURN", Reason: p.markers["核验说明"]})
+	_, err = repo.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-67", Checked: true, Choice: "RETURN", Reason: p.markers["核验说明"]})
 	ensure(t, err)
 }
