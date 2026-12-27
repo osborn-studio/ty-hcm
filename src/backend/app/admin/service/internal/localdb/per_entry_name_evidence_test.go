@@ -43,7 +43,8 @@ func (f entryGuard) nameReview(t *testing.T) (directory.NameReview, nameViews) {
 	d := f.db.Client.HcmPerDocket.Query().OnlyX(f.ctx)
 	route := per.ViewRoute{Tenant: d.TenantID, Book: d.BookID, User: int64(op.Actor.UserID), Binding: g.Binding, Case: d.CaseID, Revision: d.RevisionID,
 		OwnerEpoch: d.OwnerEpoch, Pool: pool.Pool, Generation: in.Generation, Review: in.Review, Purpose: "NAME"}
-	return directory.NameReview{Operator: op, Source: pool, Command: in}, nameViews{route: route}
+	query := data.CandidateQuery{Tenant: d.TenantID, Document: "CN_ID", Name: f.draft.Registration.Name, Marker: d.BasisDigest}
+	return directory.NameReview{Query: query, Operator: op, Source: pool, Command: in}, nameViews{route: route}
 }
 
 // TestPER0028CandidateEvidence 缺公共核看、错候选和无绑定接点全部拒绝；正确核查关闭同代来源。
@@ -69,5 +70,24 @@ func TestPER0028CandidateEvidence(t *testing.T) {
 	require.NoError(t, f.write(run))
 	require.NotNil(t, f.db.Client.HcmPerTaskPool.GetX(f.ctx, q.Source.Pool).ClosedAt)
 	require.Error(t, f.write(run))
+	verifyEntryGuard(t, f.db)
+}
+
+// TestPER0028NewCandidate 建池后新增同名档，旧候选核对不能再通过。
+func TestPER0028NewCandidate(t *testing.T) {
+	f := issuedGuard(t)
+	q, v := f.nameReview(t)
+	v.shown = true
+	q.Views = v
+	a := f.draft.Registration
+	f.db.Client.HcmPerPerson.Create().SetTenantID(int64(a.Tenant)).SetOriginBookID(a.Book).SetRevisionID(f.revision(t, "third", "entry")).
+		SetPersonKey("additional").SetPersonNo("additional").SetDisplayName(a.Name).SetProofRef("verified").SetState("ACTIVE").ExecX(f.ctx)
+	require.ErrorIs(t, f.write(func(tx *ent.Tx) error { return q.Record(f.ctx, tx) }), roles.ErrConflict)
+	require.Equal(t, "PENDING", f.db.Client.HcmPerReview.Query().OnlyX(f.ctx).State)
+	require.NoError(t, f.write(func(tx *ent.Tx) error { return q.InvalidateChanged(f.ctx, tx) }))
+	require.Equal(t, "INVALID", f.db.Client.HcmPerReview.Query().OnlyX(f.ctx).State)
+	require.NotNil(t, f.db.Client.HcmPerTaskPool.GetX(f.ctx, q.Source.Pool).ClosedAt)
+	require.Equal(t, q.Command.Set.Epoch+1, f.db.Client.HcmPerDocket.Query().OnlyX(f.ctx).MatchEpoch)
+	require.Error(t, f.write(func(tx *ent.Tx) error { return q.InvalidateChanged(f.ctx, tx) }))
 	verifyEntryGuard(t, f.db)
 }

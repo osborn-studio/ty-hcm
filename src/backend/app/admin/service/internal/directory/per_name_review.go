@@ -7,42 +7,62 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
-	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // NameReview 使用服务端重建的完整组及当前授权，不能从页面接收核看结论。
 type NameReview struct {
-	Operator data.EntryOperator // 核对人的当前身份
-	Source   data.ReviewSource  // 核定来源
-	Command  data.NameCommand   // 同一核对任务和意见
-	Views    ApprovalViews      // 公共原件核看
+	Query    data.CandidateQuery `json:"-"` // 受控标记和核定姓名
+	Operator data.EntryOperator  // 核对人的当前身份
+	Source   data.ReviewSource   // 核定来源
+	Command  data.NameCommand    // 同一核对任务和意见
+	Views    ApprovalViews       // 公共原件核看
 }
 
 // Record 将公共锁、实办来源、原件和候选证据串在同一命令中。
 func (q NameReview) Record(ctx context.Context, tx *ent.Tx) error {
-	s, o := q.Command.Set, q.Operator
-	if q.Views == nil || q.Command.ProofFor == nil || s.Tenant != int64(o.Actor.TenantID) || s.Book != o.Actor.BookID || !q.Command.At.Equal(o.At) {
+	if q.Views == nil || q.Command.ProofFor == nil {
 		return roles.ErrForbidden
+	}
+	t, err := q.lock(ctx, tx)
+	if err != nil {
+		return err
+	}
+	changed, err := q.changed(t)
+	if err != nil {
+		return err
+	}
+	if changed {
+		return roles.ErrConflict
+	}
+	return q.record(t)
+}
+
+// lock 同一锁序供处理核对以及单独的旧组失效命令使用。
+func (q NameReview) lock(ctx context.Context, tx *ent.Tx) (*approvalTicket, error) {
+	s, o := q.Command.Set, q.Operator
+	if s.Tenant != int64(o.Actor.TenantID) || s.Book != o.Actor.BookID || !q.Command.At.Equal(o.At) || s.Tenant != q.Query.Tenant {
+		return nil, roles.ErrForbidden
 	}
 	roots := make([]int64, 0, len(s.Rows))
 	for _, row := range s.Rows {
 		roots = append(roots, row.Root)
 	}
 	if err := o.Lock(ctx, tx, s.Revision, roots); err != nil {
-		return err
+		return nil, err
 	}
 	x := &workSession{ctx: ctx, Editor: roles.Editor{Tx: tx, Actor: o.Actor}}
 	t, err := x.reviewParties(s.Revision)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = q.current(t); err != nil {
-		return err
+		return nil, err
 	}
-	return q.record(t)
+	return t, q.Source.Require(ctx, tx, s.Tenant, q.claim())
 }
 
 // reviewParties 复用公共办理记录，接手后不再用修订初始经办人代表当前经办人。
@@ -84,45 +104,45 @@ func (q NameReview) current(t *approvalTicket) error {
 	if t.owners.excluded(g.Actor, t.aliases) || g.Principal != "" && t.owners.excluded(g.Principal, t.aliases) {
 		return roles.ErrForbidden
 	}
-	return q.candidates(t)
+	return nil
 }
 
-// candidates 一次重查原档和根版本，拒绝冻结后换人或归并。
-func (q NameReview) candidates(t *approvalTicket) error {
-	s := q.Command.Set
-	ids := make([]int64, 0, len(s.Rows)*2)
-	for _, v := range s.Rows {
-		ids = append(ids, v.ID, v.Root)
-	}
-	rows, err := t.Tx.HcmPerPerson.Query().Where(p.TenantID(s.Tenant), p.IDIn(ids...)).Select(p.FieldID, p.FieldPersonKey, p.FieldVersion, p.FieldCanonicalID, p.FieldState).All(t.ctx)
+// changed 按姓名和可信标记重算全集，新增、归并、删失或标记变化会使整组失效。
+func (q NameReview) changed(t *approvalTicket) (bool, error) {
+	rows, err := data.LockCandidates(t.ctx, t.Tx, q.Query)
 	if err != nil {
-		return err
+		return false, err
 	}
-	byID := map[int64]*ent.HcmPerPerson{}
-	for _, item := range rows {
-		byID[item.ID] = item
+	old := q.Command.Set.Rows
+	if len(rows) != len(old) || !q.aliasesCurrent(t) {
+		return true, nil
 	}
-	for _, v := range s.Rows {
-		item, root := byID[v.ID], byID[v.Root]
-		if item == nil || root == nil || item.Version != v.Version || item.PersonKey != v.Person || root.PersonKey != v.Owner || root.Version != v.RootVersion || root.State != "ACTIVE" || root.CanonicalID != nil {
-			return roles.ErrConflict
+	byID := make(map[int64]perstore.Candidate, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	for _, v := range old {
+		item := byID[v.ID]
+		if item.Version != v.Version || item.Person != v.Person || item.Root != v.Root || item.Owner != v.Owner || item.RootVersion != v.RootVersion || item.Strong != v.Strong {
+			return true, nil
 		}
-		if v.Root != v.ID && (item.State != "MERGED" || valueOf(item.CanonicalID) != v.Root) {
-			return roles.ErrConflict
-		}
 	}
-	return nil
+	return false, nil
+}
+
+// claim 单一来源身份来自已核权限，不能另选同池获权人。
+func (q NameReview) claim() data.ReviewClaim {
+	v := q.Command
+	g := v.Check.Grant
+	return data.ReviewClaim{ID: v.Review, Book: v.Set.Book, Expected: v.Expected, Generation: v.Generation, Basis: v.Set.Basis,
+		Proof: v.Check.Proof, Member: g.Member, Binding: g.Binding, Actor: g.Actor, Principal: g.Principal}
 }
 
 // record 核看只认可本次来源。未收或已清的候选仍由原件方验证新证与替代证据。
 func (q NameReview) record(t *approvalTicket) error {
 	v := q.Command
 	g, d := v.Check.Grant, t.owners.docket
-	k := data.ReviewClaim{ID: v.Review, Book: d.BookID, Expected: v.Expected, Generation: v.Generation, Basis: v.Set.Basis, Proof: v.Check.Proof,
-		Member: g.Member, Binding: g.Binding, Actor: g.Actor, Principal: g.Principal}
-	if err := q.Source.Require(t.ctx, t.Tx, d.TenantID, k); err != nil {
-		return err
-	}
+	k := q.claim()
 	route := per.ViewRoute{Tenant: d.TenantID, Book: d.BookID, User: int64(t.Actor.UserID), Binding: g.Binding, Case: d.CaseID, Revision: d.RevisionID,
 		OwnerEpoch: d.OwnerEpoch, Review: v.Review, Pool: q.Source.Pool, Generation: v.Generation, Purpose: "NAME"}
 	if !route.Valid() {
@@ -132,10 +152,6 @@ func (q NameReview) record(t *approvalTicket) error {
 		return err
 	}
 	v.Check.Viewed = true
-	// 空映射与未填映射同义，不能改写冻结摘要的原始表示。
-	if !q.aliasesCurrent(t) {
-		return roles.ErrConflict
-	}
 	if err := data.RecordName(t.ctx, t.Tx, v); err != nil {
 		return err
 	}
