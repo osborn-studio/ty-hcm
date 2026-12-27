@@ -81,7 +81,7 @@ func (f entryGuard) checker() (int64, int64) {
 
 // registration 不预分配原单、正式工作、员工或工号。
 func (f entryGuard) registration(book int64) data.EntryRegistration {
-	return data.EntryRegistration{Tenant: f.hr.TenantID, Book: book, Issuer: f.hr.MembershipID, Company: "company", Key: "registration", Subject: "registration",
+	return data.EntryRegistration{AfterVerified: checkRegistration23, Tenant: f.hr.TenantID, Book: book, Issuer: f.hr.MembershipID, Company: "company", Key: "registration", Subject: "registration",
 		VerifiedRef: "verified", BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: "employee", Name: "合成员工", At: time.Now().UTC().Truncate(time.Second)}
 }
 

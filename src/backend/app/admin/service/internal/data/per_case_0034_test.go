@@ -16,6 +16,7 @@ import (
 // issueDraft 构造已有原稿，来源仍由经办本人持有。
 func issueDraft(ctx context.Context, c *ent.Client) EntryIssue {
 	a := entryFixture(ctx, c)
+	a.AfterVerified = checkAssociation23
 	// 与完整目录使用相同的经办成员和当前绑定关系，不预建员工账号。
 	c.Membership.Create().SetID(a.Issuer).SetTenantID(a.Tenant).SetUserID(901).SetIsPrimary(true).ExecX(ctx)
 	c.HcmPersonBinding.Create().SetID(7).SetUserID(901).SetPersonKey("issuer").SetBoundAt(a.At).SetEvidenceRef("verified").ExecX(ctx)

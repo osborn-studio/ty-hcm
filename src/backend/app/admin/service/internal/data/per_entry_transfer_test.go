@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
@@ -13,7 +14,7 @@ import (
 func verifiedTransfer(ctx context.Context, c *ent.Client, a Activation) EntryTransfer {
 	old := c.HcmPerEntryAccess.Query().Where(hcmperentryaccess.StateNEQ("INVALID")).OnlyX(ctx)
 	row := c.HcmPerRegistration.GetX(ctx, old.RegistrationID)
-	in := EntryRegistration{Tenant: a.Tenant, Book: old.BookID, Case: old.CaseID, Command: 21, Issuer: 2, Company: *row.CompanyKey, Key: row.RegKey,
+	in := EntryRegistration{AfterVerified: checkAssociation23, Tenant: a.Tenant, Book: old.BookID, Case: old.CaseID, Command: 21, Issuer: 2, Company: *row.CompanyKey, Key: row.RegKey,
 		Subject: "confirmed-owner", VerifiedRef: "rechecked", BodyDigest: *row.BodyDigest, ScopeDigest: row.ScopeDigest, Login: "known-owner", At: a.At}
 	// 当前修订与发单共用原单指针。
 	c.HcmRevision.Create().SetTenantID(row.TenantID).SetBookID(in.Book).SetCaseID(in.Case).SetRevisionNo(1).
@@ -103,4 +104,16 @@ func TestPER0023VerifiedTransfer(t *testing.T) {
 	require.True(t, called)
 	require.Equal(t, "PENDING", c.HcmPerEntryAccess.Query().OnlyX(ctx).State)
 	require.Equal(t, in.RegistrationVersion, c.HcmPerRegistration.Query().OnlyX(ctx).Version)
+}
+
+// checkAssociation23 轻量夹具只核对本人已核、修订及登记版本，不写正式档案。
+func checkAssociation23(ctx context.Context, tx *ent.Tx, v VerifiedEntry) error {
+	r, err := tx.HcmPerRegistration.Get(ctx, v.ID)
+	if err != nil {
+		return err
+	}
+	if r.State != "VERIFIED" || r.Version != v.Version || v.Revision <= 0 {
+		return errors.New("登记核实不符")
+	}
+	return nil
 }

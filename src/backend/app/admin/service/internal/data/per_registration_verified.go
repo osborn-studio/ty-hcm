@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 
 	"go-wind-admin/app/admin/service/internal/accountwrite"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -11,6 +12,9 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 )
 
+// ErrPERDependency 表示本次办理必需的协作方尚未接入，统一返回 PER_UNAVAILABLE。
+var ErrPERDependency = errors.New("人员办理依赖未就绪")
+
 // VerifiedEntry 版本取自登记更新结果，修订取当前原单，不从页面取得。
 type VerifiedEntry struct {
 	ID       int64 // 登记标识
@@ -18,7 +22,7 @@ type VerifiedEntry struct {
 	Revision int64 // 同一原单当前修订
 }
 
-// EntryAssociation 仅在已核本人确有正式档案时由 0034 注入，不自行提交。
+// EntryAssociation 由 0034 必接。锁内确认新人尚无档案才能跳过关联，已有档案须关联后才可成功。
 type EntryAssociation func(context.Context, *ent.Tx, VerifiedEntry) error
 
 // verifyIssued 原单、入口与办理登记已齐备后才允许关联正式档案。
@@ -41,8 +45,9 @@ func (a EntryRegistration) associate(ctx context.Context, tx *ent.Tx, row *ent.H
 	if row.State != "VERIFIED" || row.VerifiedRef == nil || *row.VerifiedRef != a.VerifiedRef || row.CaseID == nil || *row.CaseID != a.Case || revision <= 0 {
 		return accountwrite.ErrConflict
 	}
+	// 是否有档案只能由已接入的关联方判定。
 	if a.AfterVerified == nil {
-		return nil
+		return ErrPERDependency
 	}
 	return a.AfterVerified(ctx, tx, VerifiedEntry{ID: row.ID, Version: row.Version, Revision: revision})
 }

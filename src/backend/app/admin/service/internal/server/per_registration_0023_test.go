@@ -32,7 +32,7 @@ func registration23(t *testing.T, a *approvalEnv) directory.EntryRegistrationCom
 	input["sourceKey"] = source
 	a.reader.call(t, draftPath+"create", input, 200)
 	r := a.db.Client.HcmRevision.Query().OnlyX(ctx)
-	k := data.EntryRegistration{Case: r.CaseID, Company: "co1", Key: rand.Text(), Subject: "reg-subject", VerifiedRef: "verified",
+	k := data.EntryRegistration{AfterVerified: newEmployee23, Case: r.CaseID, Company: "co1", Key: rand.Text(), Subject: "reg-subject", VerifiedRef: "verified",
 		BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: "joiner", Name: "合成新人"}
 	return directory.EntryRegistrationCommand{Source: &api.PersonnelDraftRequest{ObjectId: "a", SourceKey: source, SourceVersion: "1", RequestId: rand.Text()},
 		Issue: data.EntryIssue{Registration: k, Store: 4001, Revision: r.ID, Expected: r.Version, Start: "2028-02-29", Mode: "SELF"}, Seal: offer23}
@@ -128,4 +128,18 @@ func TestPER0023Concurrent(t *testing.T) {
 	require.NoError(t, <-done)
 	checkRegistration23(t, a)
 	require.Equal(t, 1, a.db.Client.HcmPerChange.Query().CountX(viewer.NewSystemViewerContext(t.Context())))
+}
+
+// newEmployee23 仅合成首次发单使用，先确认没有正式档案再走新人分支。
+func newEmployee23(ctx context.Context, tx *ent.Tx, v data.VerifiedEntry) error {
+	r, err := tx.HcmPerRegistration.Get(ctx, v.ID)
+	if err != nil {
+		return err
+	}
+	exists, err := tx.HcmPerPerson.Query().Exist(ctx)
+	// 本夹具仅允许这个已核新人。
+	if exists || r.Version != v.Version || r.SubjectKey != "reg-subject" {
+		return errors.New("合成新人档案不符")
+	}
+	return err
 }
