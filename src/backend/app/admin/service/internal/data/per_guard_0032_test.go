@@ -25,7 +25,7 @@ func reloadSeatGuard(t *testing.T, db *sql.DB) {
 	}
 	// 实测目录，不能拿兼容期的成功冒充 0011。
 	checked, err := migrations.InspectPER(t.Context(), db)
-	if err != nil || checked.Stage != "0011" {
+	if err != nil || checked.Stage != "0011" || checked.Fingerprint != migrations.PERGuardFingerprint() {
 		t.Fatal("未装正式席位保护", checked.Stage, err)
 	}
 }
@@ -50,7 +50,17 @@ var seatKeyDDL string
 //go:embed migrations/per_policy_guard.sql
 var seatPolicyDDL string
 
-// 单位排他与历史保留。
+// 首装时的单位和段排他。
+//
+//go:embed migrations/per_seat_exclusion.sql
+var seatExclusionDDL string
+
+// 同一版本的增量保护。
+//
+//go:embed migrations/per_increment_guard.sql
+var seatIncrementDDL string
+
+// 历史保留。
 //
 //go:embed migrations/per_seat_guard.sql
 var seatHistoryDDL string
@@ -76,7 +86,7 @@ func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
 		t.Fatal(err)
 	}
 	checked, err := migrations.InspectPER(t.Context(), db)
-	if err != nil || checked.Stage != "0011" {
+	if err != nil || checked.Stage != "0011" || checked.Fingerprint != migrations.PERGuardFingerprint() {
 		t.Fatal("完整目录不符", checked.Stage, err)
 	}
 	return c, db
@@ -95,8 +105,10 @@ func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	run(seatReferenceDDL)
 	run(seatKeyDDL)
 	run(seatPolicyDDL)
+	run(seatExclusionDDL)
 	run(seatHistoryDDL)
 	run(seatIntegrityDDL)
+	run(seatIncrementDDL)
 	run("SET CONSTRAINTS ALL IMMEDIATE")
 }
 
