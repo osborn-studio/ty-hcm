@@ -198,15 +198,18 @@ func checkSignedRaise78(t *testing.T, m *formalMove7, old *ent.HcmPerPay) {
 func checkSignedExit78(t *testing.T, c *signedExit78, use *ent.HcmPerStaffUse, old *ent.HcmPerPay) {
 	t.Helper()
 	db, ctx := c.x.db.Client, c.x.ctx
+	// 原工作主号保留为签发引用，离职另立从次日截止的当前片。
 	origUse := db.HcmPerStaffUse.GetX(ctx, use.ID)
 	if origUse.ValidUntil != nil || origUse.ReplacedBy == nil {
 		t.Fatal("已签发工资片引用的工作主号被改期")
 	}
+	// 当前工号片必须由原工作延续，不能替代或改写原签发行。
 	cur := db.HcmPerStaffUse.Query().Where(hcmperstaffuse.EmploymentID(c.m.job.ID), hcmperstaffuse.Role("WORK"), hcmperstaffuse.ReplacedByIsNil()).OnlyX(ctx)
 	end := c.e.last.AddDate(0, 0, 1)
 	if cur.ID == origUse.ID || cur.ValidUntil == nil || !cur.ValidUntil.Equal(end) {
 		t.Fatal("离职未另立截止当前的工号片")
 	}
+	// 原工作引用和原签发待遇均保持原期间，不被离职改写。
 	if db.HcmPerSliceProof.Query().Where(hcmpersliceproof.UseID(origUse.ID)).CountX(ctx) == 0 {
 		t.Fatal("原签发工作主号引用被删除")
 	}

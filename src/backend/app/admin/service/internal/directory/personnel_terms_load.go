@@ -48,28 +48,40 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 正式离职建单按受控发单来源核对原件。
+	return t.termForSource(q)
+}
+
+// termForSource 按已登记来源选择正式或兼容读取路径，不混用旧外部核准件。
+func (t *approvalTicket) termForSource(q perstore.Lookup) (*termChange, error) {
+	// 正式离职建单按受控发单来源核对原件；合拆首次建单只按双方永久号重建归属。
 	if t.body.IssuedExit != "" {
 		return t.reviewIssuedExit(q)
 	}
-	// 合拆首次建单只按双方永久号重建归属，不借用外部核准来源。
 	if t.body.Pair != nil {
 		return t.loadRecordPair(q)
 	}
-	// 新原单以本修订和当前工作为依据，不读取旧外部批准件。
-	if t.relationMove() {
-		return t.readRelation(q)
-	}
-	if t.body.AssignmentDept != "" {
-		return t.readAssignment(q)
-	}
-	if t.body.Selection != nil {
-		return t.readSelection(q)
-	}
-	if t.directMove() {
-		return t.readMove(q)
+	if t.formalTermSource() {
+		return t.readFormalTerm(q)
 	}
 	return t.readLegacyTerm(q)
+}
+
+// formalTermSource 新原单以本修订和当前工作为依据，不读取旧外部批准件。
+func (t *approvalTicket) formalTermSource() bool {
+	return t.relationMove() || t.body.AssignmentDept != "" || t.body.Selection != nil || t.directMove()
+}
+
+// readFormalTerm 按关系、分配、选岗和直调的固定顺序读取当前原件。
+func (t *approvalTicket) readFormalTerm(q perstore.Lookup) (*termChange, error) {
+	switch {
+	case t.relationMove():
+		return t.readRelation(q)
+	case t.body.AssignmentDept != "":
+		return t.readAssignment(q)
+	case t.body.Selection != nil:
+		return t.readSelection(q)
+	}
+	return t.readMove(q)
 }
 
 // readLegacyTerm 旧修订保留原核准来源，正式受理不借用它。

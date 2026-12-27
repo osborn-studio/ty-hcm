@@ -15,7 +15,7 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 		return false
 	}
 	// 冻结规则产生的实办人与委托人都通过本方法验权，历史经办双向回避。
-	if t.owners != nil && (action == "approve" || action == "return" || action == "receive" || action == "review") && t.owners.excluded(m.Person, t.aliases) {
+	if t.owners != nil && t.ownerAction(action) && t.owners.excluded(m.Person, t.aliases) {
 		return false
 	}
 	q := t.approvalRequest(m, action, node, state)
@@ -26,6 +26,20 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 	if !t.storePermit(m, q, t.body.Store) {
 		return false
 	}
+	return t.workPermit(m, q)
+}
+
+// ownerAction 只有审批、退回、接收和复核需要排除经办链中的历史参与者。
+func (t *approvalTicket) ownerAction(action string) bool {
+	switch action {
+	case "approve", "return", "receive", "review":
+		return true
+	}
+	return false
+}
+
+// workPermit 同店、合拆范围及离职涉及门店须同时通过本次许可。
+func (t *approvalTicket) workPermit(m *scopeproof.Colleague, q policy.Request) bool {
 	return t.assignmentPermit(m, q) && t.pairScope(m, q) && t.exitSidePermit(m, q)
 }
 
