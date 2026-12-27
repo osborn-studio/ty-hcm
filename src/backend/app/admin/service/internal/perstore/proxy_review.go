@@ -23,7 +23,12 @@ type proxyBasis struct {
 
 // proxyDocket 代录只由该原单当前获权的经办人填写。
 func proxyDocket(d *ent.HcmPerDocket) bool {
-	return d != nil && d.Kind == "ENTRY" && d.FillMode == "PROXY" && d.WriterRef != nil && *d.WriterRef == fmt.Sprint(d.OwnerBindingID) && len(d.Form) > 0
+	if d == nil || d.Kind != "ENTRY" || d.FillMode != "PROXY" || d.WriterRef == nil || d.OwnerBindingID <= 0 || len(d.Form) == 0 {
+		return false
+	}
+	// 发单带类型前缀。历史接手记录直接使用十进制绑定主键。
+	id := fmt.Sprint(d.OwnerBindingID)
+	return *d.WriterRef == id || *d.WriterRef == "binding:"+id
 }
 
 // lastProxy 锁内只取当前修订最新一件。历史件即便结论通过也不回退查找。
