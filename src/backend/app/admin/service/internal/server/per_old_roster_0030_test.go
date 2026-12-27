@@ -38,14 +38,19 @@ func rosterCommand0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, acto
 	return int64(member), binding.ID, cmd.ID
 }
 
+// fallbackActor0030 保留调用方给出的账号，缺省使用原双人名册账号。
+func fallbackActor0030(actor, fallback string) string {
+	if actor == "" {
+		return fallback
+	}
+	return actor
+}
+
 // reviewedOwner0030 只准备确认前已核对的双人结论，不预写依据或号主。
 func reviewedOwner0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim) error {
-	if q.PreparedBy == "" {
-		q.PreparedBy = "m1"
-	}
-	if q.CheckedBy == "" {
-		q.CheckedBy = "m2"
-	}
+	q.PreparedBy = fallbackActor0030(q.PreparedBy, "m1")
+	q.CheckedBy = fallbackActor0030(q.CheckedBy, "m2")
+	// 双人结论各自保留真实命令、绑定和人员，再写核对行。
 	maker, mb, mc := rosterCommand0030(ctx, tx, q, q.PreparedBy)
 	checker, cb, cc := rosterCommand0030(ctx, tx, q, q.CheckedBy)
 	doc := tx.HcmRevision.GetX(ctx, q.RevisionID)
