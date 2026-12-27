@@ -333,6 +333,10 @@ func (g *mirrorGroup) validateLines(row *mirrorLoaded) error {
 	if len(row.input.Lines) != len(row.lines) {
 		return flow.ErrConflict
 	}
+	// 主单公司只需在同一账套中核一次，避免每条异公司明细反复扫描全组。
+	if len(row.lines) > 0 && !slices.ContainsFunc(row.lines, func(r *ent.HcmPerImportLine) bool { return r.CompanyKey == row.docket.CompanyKey }) {
+		return flow.ErrConflict
+	}
 	for i, line := range row.lines {
 		passed := row.input.Lines[i]
 		item := g.items[itemKey{line.SourceBookID, line.ItemID}]

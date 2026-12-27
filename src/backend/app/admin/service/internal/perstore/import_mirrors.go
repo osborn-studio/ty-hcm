@@ -205,11 +205,11 @@ func openingAuthority(a per.ActionAuthority, book int64, out MirrorAuthority) Mi
 	return out
 }
 
-// openingCompany 只允许同一待核名单中有本公司原工号、冻结来源和主单实际行的其他公司。
+// openingCompany 只有公司原号与该行冻结来源相符的名单，才可归入同账套其他公司的核对修订。
 func openingCompany(v *ent.HcmPerImportLine, item *ent.HcmPerItem, row *mirrorLoaded) bool {
 	if item == nil || v.StaffNo == nil || *v.StaffNo == "" || v.RegistrationID != nil || row.review.Kind != "REVIEW" || row.docket.Kind != "REVIEW" {
 		return false
 	}
 	id := perfile.ImportIdentity{Company: v.CompanyKey, StaffNo: *v.StaffNo}
-	return id.Origin(v.TenantID) == item.SourceKey && slices.ContainsFunc(row.lines, func(r *ent.HcmPerImportLine) bool { return r.CompanyKey == row.docket.CompanyKey })
+	return id.Origin(v.TenantID) == item.SourceKey
 }
