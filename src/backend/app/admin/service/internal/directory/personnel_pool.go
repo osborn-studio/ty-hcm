@@ -32,10 +32,11 @@ type personnelTaskPool struct {
 
 // poolAssignment 保留一条可独立重查的授权，按池行唯一标识。
 type poolAssignment struct {
-	flow.PoolSource        // 实际及应办双方和不可替换的来源。
-	Basis           string // 绑定资格、授权证明和当前规则的摘要。
-	ID              int64  // 本次选定的真实池行，初派前为零。
-	Version         int64  // 原行条件更新版本。
+	flow.PoolSource            // 实际及应办双方和不可替换的来源。
+	Basis           string     // 绑定资格、授权证明和当前规则的摘要。
+	Pair            *[2]string `json:",omitempty"` // 委托实际使用的受托人和委托人授权号。
+	ID              int64      // 本次选定的真实池行，初派前为零。
+	Version         int64      // 原行条件更新版本。
 }
 
 // attachPools 先按账套批量查登记，再依当前修订分派，办公列表不逐行访问数据库。
@@ -137,15 +138,10 @@ func (t *approvalTicket) poolAssignments(step int32, r flow.Resolution, n flow.N
 		if t.pool.excluded[c.Assignee.PersonKey] || t.pool.excluded[c.Principal.PersonKey] {
 			continue
 		}
-		m := t.team.Members[c.Assignee.MemberID]
-		for _, row := range t.poolGrants(m, n) {
-			s := t.poolSource(n, c, row)
-			t.originalScope(&s, n, row)
+		for _, pair := range t.grantPairs(n, c) {
+			s := t.poolSource(n, c, pair)
 			if t.pool.include(step, &s) {
 				rows = append(rows, s)
-			}
-			if c.Delegation != nil {
-				break
 			}
 		}
 	}

@@ -19,18 +19,26 @@ type poolResult struct {
 }
 
 // poolSource 委托人的审批资格和受托人的独立授权均纳入证明，不用当前时间代替授权版。
-func (t *approvalTicket) poolSource(n flow.Node, c flow.Candidate, row scopeproof.Row) poolAssignment {
-	s := flow.PoolSource{Candidate: c, Key: poolSourceKey(row), Generation: 1}
+func (t *approvalTicket) poolSource(n flow.Node, c flow.Candidate, pair grantPair) poolAssignment {
+	row := pair[0]
+	s := poolAssignment{PoolSource: flow.PoolSource{Candidate: c, Key: poolSourceKey(row.row), Generation: 1}}
 	var principal []scopeproof.Row
 	if c.Delegation != nil {
 		id := t.delegationID(c)
-		s.Key = fmt.Sprintf("delegate:%d:%d", id, t.delegationVersions[id])
-		principal = t.poolGrants(t.team.Members[c.Principal.MemberID], n)
-		if len(principal) == 0 || id <= 0 || t.delegationVersions[id] <= 0 {
-			s.Key = ""
+		if id <= 0 || t.delegationVersions[id] <= 0 {
+			return poolAssignment{}
 		}
+		refs := pair.references()
+		s.Key, s.Pair = fmt.Sprintf("delegate:%d:%d", id, t.delegationVersions[id]), &refs
+		principal = []scopeproof.Row{pair[1].row}
 	}
-	return poolAssignment{PoolSource: s, Basis: orgDigest(t.fixed.row.ID, n, c, s.Key, row, principal)}
+	// 只绑定被选中的原始行，其他授权顺序和无关变动不影响原件凭证。
+	s.Basis = orgDigest(t.fixed.row.ID, n, c, s.Key, row.row, principal)
+	if row.original && (c.Delegation == nil || pair.canView()) {
+		p := t.pool
+		s.ViewSet = orgDigest(s.Basis, p.fields.Company, p.fields.Store, p.docket.RevisionID)
+	}
+	return s
 }
 
 // poolActor 绑定实际人及来源行。迟到请求仍交给原版本检查，不能保存其意见。
