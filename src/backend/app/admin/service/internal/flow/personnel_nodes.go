@@ -11,6 +11,11 @@ var (
 	ErrRepublishPersonnel = errors.New("需要重新发布人事审批规则") // 已淘汰的分级规则。
 )
 
+// PersonnelForms 返回固定人事表单的稳定键，供动作目录统一枚举。
+func PersonnelForms() []string {
+	return []string{"entry", "exit", "history", "resolution", "secondment", "term", "transfer"}
+}
+
 // PersonnelActions 两种可能跨店的表单可配置接收和终审，其余表单只允许终审。
 func PersonnelActions(form string, count int) ([]string, error) {
 	switch form {
