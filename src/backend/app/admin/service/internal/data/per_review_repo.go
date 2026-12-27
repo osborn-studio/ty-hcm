@@ -86,8 +86,11 @@ func (q EntryReviewCommand) apply(ctx context.Context, tx *ent.Tx, k reviewDocke
 		return roles.ErrConflict
 	}
 	// 在原单锁内解读已有字段版本，避免覆盖最新值。
-	form, err := decodeForm(k.row)
+	form, err := liveEntryForm(ctx, tx, k.row, q.At)
 	if err != nil {
+		return err
+	}
+	if err = q.restrictProxy(form); err != nil {
 		return err
 	}
 	if err = q.change(ctx, tx, &form); err != nil {

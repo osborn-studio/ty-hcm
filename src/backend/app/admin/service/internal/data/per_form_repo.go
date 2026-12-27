@@ -54,6 +54,7 @@ type FormContent struct {
 
 // EntryForm 限同一事务内使用，外部输出另作字段投影。
 type EntryForm struct {
+	shared   bool        // 锁内已查到有效工作时，共用值禁止直接改动
 	Target   FormTarget  // 当前版本
 	Stage    string      // 当前步骤
 	Mode     string      // 当前填写方式
@@ -95,7 +96,7 @@ func LoadEntryForm(ctx context.Context, tx *ent.Tx, s identity.EntryScope, at ti
 	if err != nil {
 		return EntryForm{}, err
 	}
-	form, err := decodeForm(row)
+	form, err := liveEntryForm(ctx, tx, row, at)
 	form.Writable = access.State == "WRITABLE" && row.FillMode == "SELF" && row.WriterRef != nil && *row.WriterRef == entryWriter(access) &&
 		(row.Stage == "FILL" || row.Stage == "SUPPLEMENT")
 	return form, err
