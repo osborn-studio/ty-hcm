@@ -14,12 +14,36 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// fieldVaultKey 不接收请求头、客户端密钥版本或原文回退。
-type fieldVaultKey struct{}
-
-// WithFieldVault 由库外设施在受控上下文中提供已经核准的企业密封器。
+// WithFieldVault 独立服务的单用途兼容入口，不得覆盖正式装配。
 func WithFieldVault(ctx context.Context, v *per.Envelope) context.Context {
-	return context.WithValue(ctx, fieldVaultKey{}, v)
+	if perstore.Vault(ctx) != nil {
+		return ctx
+	}
+	return perstore.WithEnterpriseVault(ctx, fieldOnly{v})
+}
+
+// fieldOnly 旧调用方仅能提供原来指定的资料权限说明密封器。
+type fieldOnly struct{ vault *per.Envelope } // 单一企业和版本。
+
+// Reader 不得借用说明密钥读取其他用途。企业由 Envelope.Open 再校验。
+func (v fieldOnly) Reader(_ int64, item string, version int32) *per.Envelope {
+	if item != "FIELD_REASON" || version != 0 && version != v.vault.Version() {
+		return nil
+	}
+	return v.vault
+}
+
+// Writer 兼容入口仍受限于单一用途和密钥版本。
+func (v fieldOnly) Writer(_ context.Context, _ *ent.Tx, tenant int64, item string) (*per.Envelope, error) {
+	return v.Reader(tenant, item, 0), nil
+}
+
+// fieldReader 资料设置和菜单共用服务器选定的企业。
+func fieldReader(ctx context.Context, tenant int64, version int32) *per.Envelope {
+	if v := perstore.Vault(ctx); v != nil {
+		return v.Reader(tenant, "FIELD_REASON", version)
+	}
+	return nil
 }
 
 // fieldTarget 限定本次授权对象及需预先发现账号的成员。
@@ -32,16 +56,16 @@ type fieldTarget struct {
 
 // fieldSession 企业锁内本次操作的全部有效依据。
 type fieldSession struct {
-	*workSession                          // 原授权事务
-	fieldTarget                           // 目标公司
-	vault        *per.Envelope            // 原因密封器
-	stores       []uint32                 // 公司当前门店及总部
-	day          string                   // 企业当日
-	orgProof     string                   // 组织及账套范围摘要
-	current      []*ent.HcmPerStewardship // 尚未主动撤销的任期
-	active       map[uint32]string        // 有效负责人对应归并后的自然人
-	aliases      map[string]string        // 归并别名索引
-	people       map[uint32]string        // 有效成员与归并后的自然人
+	*workSession // 原授权事务
+	fieldTarget  // 目标公司
+
+	stores   []uint32                 // 公司当前门店及总部
+	day      string                   // 企业当日
+	orgProof string                   // 组织及账套范围摘要
+	current  []*ent.HcmPerStewardship // 尚未主动撤销的任期
+	active   map[uint32]string        // 有效负责人对应归并后的自然人
+	aliases  map[string]string        // 归并别名索引
+	people   map[uint32]string        // 有效成员与归并后的自然人
 }
 
 // fieldWork 与审批共用命令事务，失联重试只允许重新验权并按原号查证。
@@ -132,8 +156,8 @@ func (q fieldTarget) authorize(x *workSession, w Workflow) (*fieldSession, error
 	if x.me == nil || q.admin && !x.config {
 		return nil, ErrForbidden
 	}
-	v, _ := x.ctx.Value(fieldVaultKey{}).(*per.Envelope)
-	s := &fieldSession{workSession: x, fieldTarget: q, vault: v}
+
+	s := &fieldSession{workSession: x, fieldTarget: q}
 	// 先核实际指定，再检查门店，避免暴露无权公司的版号及内容。
 	if err := s.loadStewards(); err != nil {
 		return nil, err

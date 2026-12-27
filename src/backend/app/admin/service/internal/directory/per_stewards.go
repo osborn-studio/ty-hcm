@@ -14,6 +14,7 @@ import (
 	st "go-wind-admin/app/admin/service/internal/data/ent/hcmperstewardship"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // ReadStewards 只给具备实际管理资格的当前用户。
@@ -162,8 +163,17 @@ func (s *fieldSession) openGroup(cmd *ent.HcmCommand) error {
 
 // sealReason 复用已核准密封设施。无密钥、跨企业和密封失败均回滚。
 func (s *fieldSession) sealReason(cmd *ent.HcmCommand, reason string) (int64, error) {
-	ref := per.SecretRef{Tenant: cmd.TenantID, UID: rand.Text(), Item: "FIELD_REASON", Version: s.vault.Version()}
-	cipher, err := s.vault.Seal(ref, []byte(reason))
+	var vault *per.Envelope
+	if facility := perstore.Vault(s.ctx); facility != nil {
+		v, err := facility.Writer(s.ctx, s.Tx, cmd.TenantID, "FIELD_REASON")
+		if err != nil {
+			return 0, err
+		}
+		vault = v
+	}
+	// 缺密钥也必须由受控密封器拒绝，不能回退保存说明原文。
+	ref := per.SecretRef{Tenant: cmd.TenantID, UID: rand.Text(), Item: "FIELD_REASON", Version: vault.Version()}
+	cipher, err := vault.Seal(ref, []byte(reason))
 	if err != nil {
 		return 0, err
 	}

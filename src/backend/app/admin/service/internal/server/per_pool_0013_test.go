@@ -33,7 +33,7 @@ func stewardPool13(t *testing.T, a *approvalEnv) {
 	t.Helper()
 	// 本例随后要以管理员身份撤销直授，绑定须与核准目录的管理身份一致。
 	manager13(t, a.fixture)
-	a.fixture.token = perLoginHTTP(t, a.fixture, a.fixture.login).token
+	a.token = perLoginHTTP(t, a.fixture, a.fixture.login).token
 	vault := vault13(t)
 	for _, f := range []*fixture{a.fixture, a.reader} {
 		next := f.http
