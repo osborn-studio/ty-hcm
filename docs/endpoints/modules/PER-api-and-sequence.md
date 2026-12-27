@@ -203,24 +203,26 @@
 
 ### 756044 第 6 批 · 报到、亲验与仅有消息（0042，未正式验收）
 
-[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。五条 POST 均只接受 JSON 正文；编号、版本、原消息号和来源引用必须为规范值，缺失或非规范写法返回 400。
+[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。六条 POST 均只接受 JSON 正文；编号、版本、原消息号和来源引用必须为规范值，缺失或非规范写法返回 400。
 
 | 路径 | 用途 | 回执 |
 | --- | --- | --- |
 | `/admin/v1/enterprise-personnel-arrival/report` | 登记真实到店，`actualDay` 为当地业务日 | `arrivalId`、`edition`、`kind=REPORT`、`state=REPORTED`、`actualDay` |
-| `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验，`personSeen`、`originalSeen`、`match` 须全为 true | `kind=INSPECT`、`state=INSPECTED` |
+| `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验；`personSeen`、`originalSeen` 须为 true；`match=false` 时须写明 `reason` 并登记 `MISMATCH` 异议 | 对得上：`kind=INSPECT`、`state=INSPECTED`；对不上：`kind=MISMATCH`、`state=MISMATCH`、`result=MISMATCH` |
 | `/admin/v1/enterprise-personnel-arrival/message` | 多条消息来源并存待核，不算实到 | `kind=MESSAGE`、`state=MESSAGE`、`reportedDay`；不生成实际到岗日、人员、雇佣、工号、号额或待办 |
-| `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原消息行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原消息保留 |
+| `/admin/v1/enterprise-personnel-arrival/objection` | 登记本人异议（`kind=OBJECTION`）或查验对不上（`kind=MISMATCH`），须写明 `reason`；单据仍待到岗并通知经办 | `kind=OBJECTION/MISMATCH`、`state=OBJECTION/MISMATCH`、`actualDay` 为空 |
+| `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留 |
 | `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实 | `state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`） |
 
 - 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`。写入口先按当前身份重验权限，再按当前身份和请求号查原受理；同一请求重放只回原回执，不检查已推进版本或关窗状态，只有新请求才检查单据是否仍开放。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。
-- 核实/失效只在原消息所在当前修订上追加一行并指向原消息，原消息行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；已有正式报到加亲自查验的消息视为已核实，不再重复追加。
+- 核实/失效只在原消息或原异议所在当前修订上追加一行并指向原事实，原事实行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；已有正式报到加亲自查验的消息视为已核实，不再重复追加。
 - 存在未核实消息时不能确认未入职，也不能独立终止；核实为失效后可按真实未到办理，核实为属实（或已有正式报到亲验）则按已到事实处理，不能按未到关闭。
+- 查验对不上和本人异议使用独立 `MISMATCH`/`OBJECTION` 事实，不改写报到、亲验或计划，单据仍在 ARRIVAL；说明按 `DECISION_REASON` 密封保存，回读时仅在具备读取凭证的解封。通知按现有系统内提醒 `HcmEvent` 写法写入 `PER_ARRIVAL_NOTICE` 事件（按当前经办成员和绑定生成 `arrivalNotice:` 对象键，正文不携带原因和资料），不创建对外发送投递。未核清或已核清属实的异议阻断首次到岗确认；只有明确核实失效后才放行，且之后仍须满足原报到/亲验规则。
 - 已有实到时不能再报第二条；亲验只能引用本修订已保存的实到，引用不存在或不属于本修订返回 409。
 - 报到成功时，当天 `ATTENDANCE` 按日跟进与原事实在同一事务登记；跟进失败则实到、命令和跟进全部回滚，返回 503 和 `PER_UNAVAILABLE`，可用原请求号重试。
 - 原单生效后到岗窗口关闭，迟到消息、追加核实与再次亲验返回 409，不增写报到事实或按日跟进。
 - 权限沿用配置的本店到岗资格和原单范围；待到岗的核实允许到岗办理人或当前经办 HR，受阻后允许当前核实经办或独立处置人；未取得相应资格返回 403 和 `PER_FORBIDDEN`。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
-- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
+- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalInspectMismatch`、`TestPER0042ArrivalSelfObjection`、`TestPER0042ArrivalIssueGuards`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
 
 ### 后续接口与页面
 

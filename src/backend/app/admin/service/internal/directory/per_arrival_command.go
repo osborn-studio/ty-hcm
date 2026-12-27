@@ -59,6 +59,13 @@ type arrivalFact struct {
 	Visit     *data.ArrivalVisit // 亲验指向的原报到
 }
 
+// arrivalIssueInput 登记本人异议或查验对不上的已核请求、类别和原因。
+type arrivalIssueInput struct {
+	Q      arrivalRequest // 已核原单、版本和请求号
+	Kind   string         // OBJECTION 或 MISMATCH
+	Reason string         // 哪里不对或异议说明
+}
+
 // ReportArrival 本店 HR 或门店按真实到店登记报到，同日跟进与原事实同事务提交。
 func (w Workflow) ReportArrival(ctx context.Context, in *api.PersonnelArrivalReport) (*api.PersonnelArrivalReceipt, error) {
 	q, err := (arrivalInput{Case: in.GetCaseId(), Version: in.GetExpectedVersion(), Source: in.GetSourceRef(),
@@ -82,16 +89,30 @@ func (w Workflow) ReportArrival(ctx context.Context, in *api.PersonnelArrivalRep
 	return out, nil
 }
 
-// InspectArrival 亲验只由实际核对本人和证件原件的人签署，不能以接手代替。
+// InspectArrival 现场亲验：对得上写亲验，对不上写明原因登记独立异议事实。
 func (w Workflow) InspectArrival(ctx context.Context, in *api.PersonnelArrivalInspect) (*api.PersonnelArrivalReceipt, error) {
 	q, err := (arrivalInput{Case: in.GetCaseId(), Version: in.GetExpectedVersion(), Source: in.GetArrivalId(),
 		Request: in.GetRequestId()}).targetID()
-	if err != nil || !in.GetPersonSeen() || !in.GetOriginalSeen() || !in.GetMatch() {
+	if err != nil || !in.GetPersonSeen() || !in.GetOriginalSeen() {
 		return nil, ErrInvalid
 	}
+	// 对得上沿用原亲验入口。
+	if in.GetMatch() {
+		return w.inspectMatched(ctx, in, q)
+	}
+	reason, ok := per.ProfileText(in.GetReason(), 500)
+	if !ok {
+		return nil, ErrInvalid
+	}
+	// 对不上追加独立异议事实，不改写原亲验或报到。
+	return w.arrivalMismatch(ctx, in, q, reason)
+}
+
+// inspectMatched 对得上的现场亲验只追加 INSPECT 事实。
+func (w Workflow) inspectMatched(ctx context.Context, in *api.PersonnelArrivalInspect, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
 	var out *api.PersonnelArrivalReceipt
-	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
-		// 亲验也先重验当前门店资格，再由受理方法区分重放与新请求。
+	err := w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
+		// 亲验先重验当前门店资格，再由受理方法区分重放与新请求。
 		v, err := x.arrivalBaseTicket(q)
 		if err != nil {
 			return err
@@ -99,10 +120,41 @@ func (w Workflow) InspectArrival(ctx context.Context, in *api.PersonnelArrivalIn
 		out, err = v.inspect(in, q)
 		return err
 	})
+	return out, err
+}
+
+// arrivalMismatch 查验对不上须已保存报到事实，追加 MISMATCH 并通知经办。
+func (w Workflow) arrivalMismatch(ctx context.Context, in *api.PersonnelArrivalInspect, q arrivalRequest, reason string) (*api.PersonnelArrivalReceipt, error) {
+	var out *api.PersonnelArrivalReceipt
+	err := w.runPERScope(ctx, &data.PERApprovalScope{Case: q.Case}, true, func(x *workSession) error {
+		// 对不上由当前到岗办理人登记，重放仍先核当前权限。
+		v, err := x.arrivalBaseTicket(q)
+		if err != nil {
+			return err
+		}
+		out, err = v.mismatch(in, q, reason)
+		return err
+	})
+	return out, err
+}
+
+// RecordArrivalObjection 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+func (w Workflow) RecordArrivalObjection(ctx context.Context, in *api.PersonnelArrivalObjection) (*api.PersonnelArrivalReceipt, error) {
+	issue, err := arrivalObjectionInput(in)
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	var out *api.PersonnelArrivalReceipt
+	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: issue.Q.Case}, true, func(x *workSession) error {
+		// 异议先重验当前身份与核实或到岗办理权。
+		v, err := x.arrivalVerifyBase(issue.Q)
+		if err != nil {
+			return err
+		}
+		out, err = v.objection(in, issue)
+		return err
+	})
+	return out, err
 }
 
 // RecordArrivalMessage 仅有消息先记来源待核，不产生实到、不改计划日、不占号额。
@@ -188,6 +240,27 @@ func arrivalVerifyInput(in *api.PersonnelArrivalVerify) (arrivalRequest, string,
 		return arrivalRequest{}, "", err
 	}
 	return q, reason, nil
+}
+
+// arrivalObjectionInput 核对异议入口的原单、版本、类别、说明和请求号。
+func arrivalObjectionInput(in *api.PersonnelArrivalObjection) (arrivalIssueInput, error) {
+	caseNo, err := per.RecordID(in.GetCaseId())
+	ver, verr := per.RecordID(in.GetExpectedVersion())
+	// 编号必须规范且与原文一致。
+	if err != nil || verr != nil || fmt.Sprint(caseNo) != in.GetCaseId() || fmt.Sprint(ver) != in.GetExpectedVersion() || !validKey(in.GetRequestId()) {
+		return arrivalIssueInput{}, ErrInvalid
+	}
+	// 只接受本人异议或查验对不上两类。
+	kind := in.GetKind()
+	if kind != "OBJECTION" && kind != "MISMATCH" {
+		return arrivalIssueInput{}, ErrInvalid
+	}
+	// 说明必填并按现有资料文本规则限制长度。
+	reason, ok := per.ProfileText(in.GetReason(), 500)
+	if !ok {
+		return arrivalIssueInput{}, ErrInvalid
+	}
+	return arrivalIssueInput{Q: arrivalRequest{Case: caseNo, Version: ver, Request: in.GetRequestId()}, Kind: kind, Reason: reason}, nil
 }
 
 // target 逐项核对原单、办理版本、受控来源、严格业务日和请求号。
@@ -433,6 +506,101 @@ func (v *ArrivalWork) newMessage(req flow.Request, q arrivalRequest) (*api.Perso
 	return v.receipt(row, "MESSAGE"), nil
 }
 
+// mismatch 查验对不上先按请求号查重放，新请求才核对报到和单据开放状态。
+func (v *ArrivalWork) mismatch(in *api.PersonnelArrivalInspect, q arrivalRequest, reason string) (*api.PersonnelArrivalReceipt, error) {
+	req := v.request("PER_ARRIVAL_MISMATCH", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetMatch(), reason)
+	// 同请求重放只回原异议事实，不重复通知或改写原报到。
+	if out, ok, err := v.replayed(req, "MISMATCH"); err != nil || ok {
+		return out, err
+	}
+	// 新请求才核对单据是否开放及原报到是否存在。
+	if err := v.issueOpen(); err != nil {
+		return nil, err
+	}
+	if _, err := v.reported(q.Source); err != nil {
+		return nil, err
+	}
+	return v.newIssue(req, arrivalIssueInput{Q: q, Kind: "MISMATCH", Reason: reason})
+}
+
+// objection 登记本人异议，重放先回原事实，新请求才检查单据开放状态。
+func (v *ArrivalWork) objection(in *api.PersonnelArrivalObjection, issue arrivalIssueInput) (*api.PersonnelArrivalReceipt, error) {
+	req := v.request("PER_ARRIVAL_OBJECTION", in.GetRequestId(), issue.Kind, issue.Reason, in.GetExpectedVersion())
+	// 同请求重放只回原异议事实，不重复通知或新增行。
+	if out, ok, err := v.replayed(req, issue.Kind); err != nil || ok {
+		return out, err
+	}
+	// 新请求才检查单据是否仍开放。
+	if err := v.issueOpen(); err != nil {
+		return nil, err
+	}
+	return v.newIssue(req, issue)
+}
+
+// issueOpen 异议只允许待办理入职单在待到岗或受阻时登记，不重新开放终态。
+func (v *ArrivalWork) issueOpen() error {
+	d, e := v.docket, v.exec
+	// 原单仍须处于到岗步骤且尚未生效。
+	if d.Stage != "ARRIVAL" || d.EmploymentID != nil {
+		return ErrConflict
+	}
+	// 待到岗或执行受阻均可登记到场情况。
+	if e.current.State == "READY" || e.current.State == "BLOCKED" {
+		return nil
+	}
+	return ErrConflict
+}
+
+// newIssue 新写异议命令、受控说明和通知经办同事务完成。
+func (v *ArrivalWork) newIssue(req flow.Request, issue arrivalIssueInput) (*api.PersonnelArrivalReceipt, error) {
+	cmd, _, err := v.accept(req, issue.Q.Version)
+	if err != nil {
+		return nil, err
+	}
+	return v.resolveIssue(cmd, issue.Kind, issue.Reason)
+}
+
+// resolveIssue 密封异议原因、追加独立事实并通知经办核实。
+func (v *ArrivalWork) resolveIssue(cmd *ent.HcmCommand, kind, reason string) (*api.PersonnelArrivalReceipt, error) {
+	reasonRef, err := perstore.RecordReason(v.ticket.ctx, v.ticket.Tx, cmd, reason)
+	if err != nil {
+		return nil, entryEditError(err)
+	}
+	basis := orgDigest("PER_ARRIVAL_ISSUE", kind, reason)
+	fact := arrivalFact{Command: commandID(cmd), Kind: kind, Proof: v.proofRef(kind, "", cmd), ReasonRef: reasonRef, Basis: basis}
+	row, err := v.append(fact)
+	if err != nil {
+		return nil, err
+	}
+	// 新异议留审计并发送系统内待办提醒，失败整笔回滚。
+	if err = v.trace(cmd, row); err != nil {
+		return nil, err
+	}
+	if err = v.notifyIssue(cmd); err != nil {
+		return nil, err
+	}
+	return v.receipt(row, kind), nil
+}
+
+// notifyIssue 复用系统内提醒的事件写法通知当前经办，不走对外发送。
+func (v *ArrivalWork) notifyIssue(cmd *ent.HcmCommand) error {
+	d := v.docket
+	// 当前经办成员和绑定组成接收提示键，不写原因或个人资料。
+	key := "arrivalNotice:" + orgDigest(d.CaseID, d.OwnerMember, d.OwnerBindingID)
+	_, err := v.ticket.Tx.HcmEvent.Create().SetTenantID(cmd.TenantID).SetBookID(d.BookID).
+		SetCommandID(cmd.ID).SetTraceID(cmd.TraceID).SetEventCode("PER_ARRIVAL_NOTICE").SetActorKey(cmd.ActorKey).
+		SetObjectKey(key).SetOutcome("COMPLETED").SetDetails([]byte("{}")).Save(v.ticket.ctx)
+	return err
+}
+
+// arrivalVerifyWork 核实/失效已核请求、原消息和原因。
+type arrivalVerifyWork struct {
+	Req    flow.Request
+	In     *api.PersonnelArrivalVerify
+	Q      arrivalRequest
+	Reason string
+}
+
 // verify 核实或失效追加一行并指向原消息，记录核实人、时间、结果、依据和受控原因。
 func (v *ArrivalWork) verify(in *api.PersonnelArrivalVerify, q arrivalRequest, reason string) (*api.PersonnelArrivalReceipt, error) {
 	req := v.request("PER_ARRIVAL_VERIFY", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetResult(), reason)
@@ -440,24 +608,30 @@ func (v *ArrivalWork) verify(in *api.PersonnelArrivalVerify, q arrivalRequest, r
 	if out, ok, err := v.replayed(req, in.GetResult()); err != nil || ok {
 		return out, err
 	}
-	// 新请求才检查单据是否仍开放，再核对原消息。
+	// 新请求才检查单据是否仍开放。
 	if err := v.verifyOpen(); err != nil {
 		return nil, err
 	}
-	msg, err := v.messageByID(q.Source)
+	return v.verifyNew(arrivalVerifyWork{Req: req, In: in, Q: q, Reason: reason})
+}
+
+// verifyNew 新请求核对原事实后追加核实或失效结论。
+func (v *ArrivalWork) verifyNew(w arrivalVerifyWork) (*api.PersonnelArrivalReceipt, error) {
+	msg, err := v.factByID(w.Q.Source)
 	if err != nil {
 		return nil, err
 	}
-	// 新请求记录命令后再核消息是否仍待核。
-	cmd, _, err := v.accept(req, q.Version)
+	cmd, _, err := v.accept(w.Req, w.Q.Version)
 	if err != nil {
 		return nil, err
 	}
-	// 只有尚未处置且未被正式报到亲验覆盖的消息可追加结论。
-	if err = v.checkMessagePending(msg); err != nil {
-		return nil, err
+	// 消息还要核对未被正式报到亲验覆盖；异议由仓储防重复处置。
+	if msg.Kind == "MESSAGE" {
+		if err = v.checkMessagePending(msg); err != nil {
+			return nil, err
+		}
 	}
-	return v.resolveMessage(cmd, msg, in.GetResult(), reason)
+	return v.resolveMessage(cmd, msg, w.In.GetResult(), w.Reason)
 }
 
 // resolveMessage 新写核实或失效事实，原因和依据同命令密封保存。
@@ -482,11 +656,11 @@ func (v *ArrivalWork) resolveMessage(cmd *ent.HcmCommand, msg *ent.HcmPerArrival
 	return v.receipt(row, result), nil
 }
 
-// messageByID 核实只引用当前修订内已保存的消息事实。
-func (v *ArrivalWork) messageByID(id int64) (*ent.HcmPerArrival, error) {
+// factByID 核实或失效只引用当前修订内已保存的消息、对不上或本人异议。
+func (v *ArrivalWork) factByID(id int64) (*ent.HcmPerArrival, error) {
 	d := v.docket
 	row, err := v.ticket.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID),
-		fact.RevisionID(d.RevisionID), fact.ID(id), fact.Kind("MESSAGE")).Only(v.ticket.ctx)
+		fact.RevisionID(d.RevisionID), fact.ID(id), fact.KindIn("MESSAGE", "OBJECTION", "MISMATCH")).Only(v.ticket.ctx)
 	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
 		return nil, ErrConflict
 	}
@@ -675,7 +849,8 @@ func (v *ArrivalWork) receipt(row *ent.HcmPerArrival, state string) *api.Personn
 		day = row.ActualDay.Format(time.DateOnly)
 	}
 	result := ""
-	if row.Kind == "VERIFY" || row.Kind == "INVALID" {
+	switch row.Kind {
+	case "VERIFY", "INVALID", "OBJECTION", "MISMATCH":
 		result = row.Kind
 	}
 	return &api.PersonnelArrivalReceipt{ArrivalId: fmt.Sprint(row.ID), Edition: fmt.Sprint(row.FactNo), Kind: row.Kind,
@@ -711,7 +886,8 @@ func arrivalFactReply(row *ent.HcmPerArrival) *api.PersonnelArrivalFact {
 		day = row.ActualDay.Format(time.DateOnly)
 	}
 	result := ""
-	if row.Kind == "VERIFY" || row.Kind == "INVALID" {
+	switch row.Kind {
+	case "VERIFY", "INVALID", "OBJECTION", "MISMATCH":
 		result = row.Kind
 	}
 	return &api.PersonnelArrivalFact{Id: fmt.Sprint(row.ID), Kind: row.Kind, Edition: fmt.Sprint(row.FactNo),

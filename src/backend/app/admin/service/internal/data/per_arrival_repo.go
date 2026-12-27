@@ -108,11 +108,13 @@ func (w ArrivalWrite) write(ctx context.Context, tx *ent.Tx, current int32) (*en
 		return w.inspect(ctx, tx, d)
 	case "VERIFY", "INVALID":
 		return w.resolveMessage(ctx, tx, d)
+	case "OBJECTION", "MISMATCH":
+		return w.issue(ctx, tx, d)
 	}
 	return w.report(ctx, tx, d)
 }
 
-// factKind 事实类别只认实到、消息、亲验、核实和失效；旧调用方只给亲验指向时仍按亲验处理。
+// factKind 事实类别只认实到、消息、亲验、异议、核实和失效；旧调用方只给亲验指向时仍按亲验处理。
 func (w ArrivalWrite) factKind() string {
 	switch w.Kind {
 	case "":
@@ -120,7 +122,7 @@ func (w ArrivalWrite) factKind() string {
 			return "INSPECT"
 		}
 		return "REPORT"
-	case "REPORT", "MESSAGE", "INSPECT", "VERIFY", "INVALID":
+	case "REPORT", "MESSAGE", "INSPECT", "VERIFY", "INVALID", "OBJECTION", "MISMATCH":
 		return w.Kind
 	}
 	return ""
@@ -153,6 +155,8 @@ func (w ArrivalWrite) validDay(kind string) bool {
 		return w.messageDay()
 	case "VERIFY", "INVALID":
 		return w.Actual == "" && w.Reported == "" && w.Prior > 0 && w.Episode != "" && w.ReasonRef > 0
+	case "OBJECTION", "MISMATCH":
+		return w.Actual == "" && w.Reported == "" && w.Prior == 0 && w.ReasonRef > 0
 	default:
 		return w.visitDay()
 	}
@@ -292,24 +296,32 @@ func (w ArrivalWrite) proofRef() string {
 // sameFact 重放核对实际日、消息关联、结果和说明引用，不允许换义复写。
 func (w ArrivalWrite) sameFact(row *ent.HcmPerArrival) bool {
 	kind := w.factKind()
-	// 消息、核实和失效不得带实际到岗日，重放须对齐原消息和说明。
-	if kind == "MESSAGE" || kind == "VERIFY" || kind == "INVALID" {
-		if row.ActualDay != nil {
-			return false
-		}
-		if w.Prior > 0 && (row.PriorID == nil || *row.PriorID != w.Prior || row.EpisodeKey != w.Episode) {
-			return false
-		}
-		if w.ReasonRef > 0 && (row.ReasonRef == nil || *row.ReasonRef != w.ReasonRef) {
-			return false
-		}
-		return true
+	// 消息、异议、核实和失效不带实际到岗日，改用共同的无实际日核对。
+	if kind == "MESSAGE" || kind == "VERIFY" || kind == "INVALID" || kind == "OBJECTION" || kind == "MISMATCH" {
+		return w.sameResolved(row)
 	}
 	// 实到和亲验仍改写实际业务日，只有首次报到不得来自后继事实。
 	if row.ActualDay == nil || row.ActualDay.Format(time.DateOnly) != w.Actual {
 		return false
 	}
-	return w.factKind() != "REPORT" || row.PriorID == nil
+	return kind != "REPORT" || row.PriorID == nil
+}
+
+// sameResolved 核对无实际日事实的原事实指向、报到键和说明引用。
+func (w ArrivalWrite) sameResolved(row *ent.HcmPerArrival) bool {
+	// 任何无实际日事实都不得回写实际到岗日。
+	if row.ActualDay != nil {
+		return false
+	}
+	// 核实或失效必须指向同一条原事实和报到键。
+	if w.Prior > 0 && (row.PriorID == nil || *row.PriorID != w.Prior || row.EpisodeKey != w.Episode) {
+		return false
+	}
+	// 带说明的事实重放必须对齐原密封说明引用。
+	if w.ReasonRef > 0 && (row.ReasonRef == nil || *row.ReasonRef != w.ReasonRef) {
+		return false
+	}
+	return true
 }
 
 // sameInspection 仅有原亲验时核对版号和持久库的微秒时刻。
@@ -334,9 +346,15 @@ func (w ArrivalWrite) message(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDock
 	return w.append(ctx, tx, d, builder)
 }
 
+// issue 对不上或本人异议独立留证，不改写报到、亲验或实际到岗日。
+func (w ArrivalWrite) issue(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*ent.HcmPerArrival, error) {
+	builder := w.builder(tx).SetKind(w.factKind()).SetEpisodeKey(rand.Text()).SetFactNo(1)
+	return w.append(ctx, tx, d, builder)
+}
+
 // resolveMessage 核实或失效追加事实并指向原消息，不改写原行，也不重复处置。
 func (w ArrivalWrite) resolveMessage(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*ent.HcmPerArrival, error) {
-	prior, err := w.messagePrior(ctx, tx)
+	prior, err := w.factPrior(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +362,7 @@ func (w ArrivalWrite) resolveMessage(ctx context.Context, tx *ent.Tx, d *ent.Hcm
 	if prior.EpisodeKey != w.Episode {
 		return nil, roles.ErrConflict
 	}
-	used, err := w.messageUsed(ctx, tx, prior.ID)
+	used, err := w.factUsed(ctx, tx, prior.ID)
 	if err != nil || used {
 		if err == nil {
 			err = roles.ErrConflict
@@ -356,18 +374,18 @@ func (w ArrivalWrite) resolveMessage(ctx context.Context, tx *ent.Tx, d *ent.Hcm
 	return w.append(ctx, tx, d, builder)
 }
 
-// messagePrior 核实命令只能指向当前修订内已存在的消息事实。
-func (w ArrivalWrite) messagePrior(ctx context.Context, tx *ent.Tx) (*ent.HcmPerArrival, error) {
+// factPrior 核实或失效只能指向当前修订内已存在的消息、对不上或本人异议事实。
+func (w ArrivalWrite) factPrior(ctx context.Context, tx *ent.Tx) (*ent.HcmPerArrival, error) {
 	row, err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.BookID(w.Book), event.CaseID(w.Case),
-		event.RevisionID(w.Revision), event.ID(w.Prior), event.Kind("MESSAGE")).Only(ctx)
+		event.RevisionID(w.Revision), event.ID(w.Prior), event.KindIn("MESSAGE", "OBJECTION", "MISMATCH")).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, roles.ErrConflict
 	}
 	return row, err
 }
 
-// messageUsed 每条消息只允许追加一次核实或失效结论。
-func (w ArrivalWrite) messageUsed(ctx context.Context, tx *ent.Tx, id int64) (bool, error) {
+// factUsed 每条原事实只允许追加一次核实或失效结论。
+func (w ArrivalWrite) factUsed(ctx context.Context, tx *ent.Tx, id int64) (bool, error) {
 	return tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.BookID(w.Book), event.CaseID(w.Case),
 		event.RevisionID(w.Revision), event.PriorID(id), event.KindIn("VERIFY", "INVALID")).Exist(ctx)
 }

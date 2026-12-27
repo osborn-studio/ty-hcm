@@ -3581,6 +3581,10 @@ export interface PersonnelArrival {
   RecordPersonnelArrivalMessage(
     request: hcmservicev1_PersonnelArrivalMessage,
   ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+  RecordPersonnelArrivalObjection(
+    request: hcmservicev1_PersonnelArrivalObjection,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
   // 对消息来源追加核实或失效事实，不改原消息行。
   VerifyPersonnelArrival(
     request: hcmservicev1_PersonnelArrivalVerify,
@@ -3617,6 +3621,14 @@ export function createPersonnelArrivalClient(
       return transport.unary(path, 'POST', body, {
         service: 'PersonnelArrival',
         method: 'RecordPersonnelArrivalMessage',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    RecordPersonnelArrivalObjection(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/objection`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'RecordPersonnelArrivalObjection',
       }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
     },
     VerifyPersonnelArrival(request) {
@@ -3657,7 +3669,7 @@ export type hcmservicev1_PersonnelArrivalReceipt = {
   state: string | undefined;
 };
 
-// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
 export type hcmservicev1_PersonnelArrivalInspect = {
   arrivalId: string | undefined;
   caseId: string | undefined;
@@ -3665,6 +3677,7 @@ export type hcmservicev1_PersonnelArrivalInspect = {
   match: boolean | undefined;
   originalSeen: boolean | undefined;
   personSeen: boolean | undefined;
+  reason: string | undefined;
   requestId: string | undefined;
 };
 
@@ -3675,6 +3688,15 @@ export type hcmservicev1_PersonnelArrivalMessage = {
   reportedDay: string | undefined;
   requestId: string | undefined;
   sourceRef: string | undefined;
+};
+
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+export type hcmservicev1_PersonnelArrivalObjection = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
 };
 
 // 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。

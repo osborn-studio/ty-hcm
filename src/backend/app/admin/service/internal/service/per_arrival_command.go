@@ -29,6 +29,13 @@ func (s *Platform) RecordPersonnelArrivalMessage(ctx context.Context, in *api.Pe
 	})
 }
 
+// RecordPersonnelArrivalObjection 登记查验对不上或本人异议，单据仍待到岗。
+func (s *Platform) RecordPersonnelArrivalObjection(ctx context.Context, in *api.PersonnelArrivalObjection) (*api.PersonnelArrivalReceipt, error) {
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelArrivalReceipt, error) {
+		return w.RecordArrivalObjection(ctx, in)
+	})
+}
+
 // VerifyPersonnelArrival 核实或失效只追加事实，不改原消息。
 func (s *Platform) VerifyPersonnelArrival(ctx context.Context, in *api.PersonnelArrivalVerify) (*api.PersonnelArrivalReceipt, error) {
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelArrivalReceipt, error) {

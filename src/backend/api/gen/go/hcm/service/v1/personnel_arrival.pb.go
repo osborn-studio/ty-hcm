@@ -103,7 +103,7 @@ type PersonnelArrivalReceipt struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ArrivalId     string                 `protobuf:"bytes,1,opt,name=arrival_id,json=arrivalId,proto3" json:"arrival_id,omitempty"`       // 报到事实编号
 	Edition       string                 `protobuf:"bytes,2,opt,name=edition,proto3" json:"edition,omitempty"`                            // 事实版本
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                  // 事实类别：REPORT、MESSAGE、INSPECT、VERIFY 或 INVALID
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                  // 事实类别：REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
 	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`                                // 当前状况：未报到、仅有消息、已报到或已亲验
 	ActualDay     string                 `protobuf:"bytes,5,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`       // 已登记的实际到岗日
 	ReportedDay   string                 `protobuf:"bytes,6,opt,name=reported_day,json=reportedDay,proto3" json:"reported_day,omitempty"` // 消息所指的当地业务日，仅消息回执有值
@@ -191,7 +191,7 @@ func (x *PersonnelArrivalReceipt) GetResult() string {
 	return ""
 }
 
-// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
 type PersonnelArrivalInspect struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
@@ -199,8 +199,9 @@ type PersonnelArrivalInspect struct {
 	ExpectedVersion string                 `protobuf:"bytes,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
 	PersonSeen      bool                   `protobuf:"varint,4,opt,name=person_seen,json=personSeen,proto3" json:"person_seen,omitempty"`               // 已见到本人
 	OriginalSeen    bool                   `protobuf:"varint,5,opt,name=original_seen,json=originalSeen,proto3" json:"original_seen,omitempty"`         // 已对照证件原件
-	Match           bool                   `protobuf:"varint,6,opt,name=match,proto3" json:"match,omitempty"`                                           // 本人与原件一致
+	Match           bool                   `protobuf:"varint,6,opt,name=match,proto3" json:"match,omitempty"`                                           // 本人与原件一致；false 时登记对不上
 	RequestId       string                 `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号
+	Reason          string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 对不上时写明哪里不对
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -284,6 +285,90 @@ func (x *PersonnelArrivalInspect) GetRequestId() string {
 	return ""
 }
 
+func (x *PersonnelArrivalInspect) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+type PersonnelArrivalObjection struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
+	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
+	Kind            string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                              // OBJECTION 本人异议或 MISMATCH 查验对不上
+	Reason          string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 哪里不对或异议说明
+	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PersonnelArrivalObjection) Reset() {
+	*x = PersonnelArrivalObjection{}
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelArrivalObjection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelArrivalObjection) ProtoMessage() {}
+
+func (x *PersonnelArrivalObjection) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelArrivalObjection.ProtoReflect.Descriptor instead.
+func (*PersonnelArrivalObjection) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PersonnelArrivalObjection) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 // 只收到消息先记来源待核，不产生实到、不占用号额和席位。
 type PersonnelArrivalMessage struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -298,7 +383,7 @@ type PersonnelArrivalMessage struct {
 
 func (x *PersonnelArrivalMessage) Reset() {
 	*x = PersonnelArrivalMessage{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -310,7 +395,7 @@ func (x *PersonnelArrivalMessage) String() string {
 func (*PersonnelArrivalMessage) ProtoMessage() {}
 
 func (x *PersonnelArrivalMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -323,7 +408,7 @@ func (x *PersonnelArrivalMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalMessage.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalMessage) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{3}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PersonnelArrivalMessage) GetCaseId() string {
@@ -376,7 +461,7 @@ type PersonnelArrivalVerify struct {
 
 func (x *PersonnelArrivalVerify) Reset() {
 	*x = PersonnelArrivalVerify{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +473,7 @@ func (x *PersonnelArrivalVerify) String() string {
 func (*PersonnelArrivalVerify) ProtoMessage() {}
 
 func (x *PersonnelArrivalVerify) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +486,7 @@ func (x *PersonnelArrivalVerify) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalVerify.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalVerify) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PersonnelArrivalVerify) GetCaseId() string {
@@ -456,7 +541,7 @@ type PersonnelArrivalDetailRequest struct {
 
 func (x *PersonnelArrivalDetailRequest) Reset() {
 	*x = PersonnelArrivalDetailRequest{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -468,7 +553,7 @@ func (x *PersonnelArrivalDetailRequest) String() string {
 func (*PersonnelArrivalDetailRequest) ProtoMessage() {}
 
 func (x *PersonnelArrivalDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -481,7 +566,7 @@ func (x *PersonnelArrivalDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalDetailRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalDetailRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PersonnelArrivalDetailRequest) GetCaseId() string {
@@ -505,7 +590,7 @@ type PersonnelArrivalDetailReply struct {
 
 func (x *PersonnelArrivalDetailReply) Reset() {
 	*x = PersonnelArrivalDetailReply{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -517,7 +602,7 @@ func (x *PersonnelArrivalDetailReply) String() string {
 func (*PersonnelArrivalDetailReply) ProtoMessage() {}
 
 func (x *PersonnelArrivalDetailReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -530,7 +615,7 @@ func (x *PersonnelArrivalDetailReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalDetailReply.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalDetailReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PersonnelArrivalDetailReply) GetCaseId() string {
@@ -572,7 +657,7 @@ func (x *PersonnelArrivalDetailReply) GetFacts() []*PersonnelArrivalFact {
 type PersonnelArrivalFact struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                      // 事实编号
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`                                  // REPORT、MESSAGE、INSPECT、VERIFY 或 INVALID
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`                                  // REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
 	Edition       string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`                            // 事实版本
 	ActualDay     string                 `protobuf:"bytes,4,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`       // 已登记实际到岗日，仅实到与亲验有值
 	Inspected     bool                   `protobuf:"varint,5,opt,name=inspected,proto3" json:"inspected,omitempty"`                       // 是否已完成亲验
@@ -588,7 +673,7 @@ type PersonnelArrivalFact struct {
 
 func (x *PersonnelArrivalFact) Reset() {
 	*x = PersonnelArrivalFact{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -600,7 +685,7 @@ func (x *PersonnelArrivalFact) String() string {
 func (*PersonnelArrivalFact) ProtoMessage() {}
 
 func (x *PersonnelArrivalFact) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -613,7 +698,7 @@ func (x *PersonnelArrivalFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalFact.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalFact) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PersonnelArrivalFact) GetId() string {
@@ -716,7 +801,7 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\n" +
 	"actual_day\x18\x05 \x01(\tR\tactualDay\x12!\n" +
 	"\freported_day\x18\x06 \x01(\tR\vreportedDay\x12\x16\n" +
-	"\x06result\x18\a \x01(\tR\x06result\"\xf7\x01\n" +
+	"\x06result\x18\a \x01(\tR\x06result\"\x8f\x02\n" +
 	"\x17PersonnelArrivalInspect\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1d\n" +
 	"\n" +
@@ -727,7 +812,15 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\roriginal_seen\x18\x05 \x01(\bR\foriginalSeen\x12\x14\n" +
 	"\x05match\x18\x06 \x01(\bR\x05match\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\a \x01(\tR\trequestId\"\xbe\x01\n" +
+	"request_id\x18\a \x01(\tR\trequestId\x12\x16\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\"\xaa\x01\n" +
+	"\x19PersonnelArrivalObjection\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\"\xbe\x01\n" +
 	"\x17PersonnelArrivalMessage\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12)\n" +
 	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x1d\n" +
@@ -783,19 +876,20 @@ func file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_arrival_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_arrival_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_hcm_service_v1_personnel_arrival_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_hcm_service_v1_personnel_arrival_proto_goTypes = []any{
 	(*PersonnelArrivalReport)(nil),        // 0: hcm.service.v1.PersonnelArrivalReport
 	(*PersonnelArrivalReceipt)(nil),       // 1: hcm.service.v1.PersonnelArrivalReceipt
 	(*PersonnelArrivalInspect)(nil),       // 2: hcm.service.v1.PersonnelArrivalInspect
-	(*PersonnelArrivalMessage)(nil),       // 3: hcm.service.v1.PersonnelArrivalMessage
-	(*PersonnelArrivalVerify)(nil),        // 4: hcm.service.v1.PersonnelArrivalVerify
-	(*PersonnelArrivalDetailRequest)(nil), // 5: hcm.service.v1.PersonnelArrivalDetailRequest
-	(*PersonnelArrivalDetailReply)(nil),   // 6: hcm.service.v1.PersonnelArrivalDetailReply
-	(*PersonnelArrivalFact)(nil),          // 7: hcm.service.v1.PersonnelArrivalFact
+	(*PersonnelArrivalObjection)(nil),     // 3: hcm.service.v1.PersonnelArrivalObjection
+	(*PersonnelArrivalMessage)(nil),       // 4: hcm.service.v1.PersonnelArrivalMessage
+	(*PersonnelArrivalVerify)(nil),        // 5: hcm.service.v1.PersonnelArrivalVerify
+	(*PersonnelArrivalDetailRequest)(nil), // 6: hcm.service.v1.PersonnelArrivalDetailRequest
+	(*PersonnelArrivalDetailReply)(nil),   // 7: hcm.service.v1.PersonnelArrivalDetailReply
+	(*PersonnelArrivalFact)(nil),          // 8: hcm.service.v1.PersonnelArrivalFact
 }
 var file_hcm_service_v1_personnel_arrival_proto_depIdxs = []int32{
-	7, // 0: hcm.service.v1.PersonnelArrivalDetailReply.facts:type_name -> hcm.service.v1.PersonnelArrivalFact
+	8, // 0: hcm.service.v1.PersonnelArrivalDetailReply.facts:type_name -> hcm.service.v1.PersonnelArrivalFact
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -814,7 +908,7 @@ func file_hcm_service_v1_personnel_arrival_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_arrival_proto_rawDesc), len(file_hcm_service_v1_personnel_arrival_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
