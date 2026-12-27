@@ -54,6 +54,14 @@ func paySetup47(t *testing.T) *salary47 {
 // salaryCatalog47 只在支援用例中加入接收店及支援办理权限。
 func salaryCatalog47(t *testing.T, catalog func([]object) []object) *salary47 {
 	t.Helper()
+	s := salaryBase47(t, catalog)
+	s.seed47(t)
+	return s
+}
+
+// salaryBase47 同一份工作可从不同的已核准工资单位发起变更。
+func salaryBase47(t *testing.T, catalog func([]object) []object) *salary47 {
+	t.Helper()
 	a := setupTermCatalog(t, catalog)
 	// 给核准与办理分配独立的原始授权。
 	perDirect(t, a.fixture, a.userID, per.ConfigLoad)
@@ -63,7 +71,6 @@ func salaryCatalog47(t *testing.T, catalog func([]object) []object) *salary47 {
 	s.vault = moveVault47(t, s.reader, s.checker, s.officer).Reader(1, "SALARY", 1)
 	a.publishTerms(t)
 	installPool0015(t, a.fixture)
-	s.seed47(t)
 	return s
 }
 
@@ -84,16 +91,28 @@ func moveVault47(t *testing.T, accounts ...*fixture) *data.PersonnelKeys {
 // seed47 待遇轴的值引用真实 pay 行，不把金额写入工作和主岗。
 func (s *salary47) seed47(t *testing.T) {
 	t.Helper()
+	s.seedPay47(t, "MONTH", nil)
+}
+
+// seedPay47 按实际核准的单位及适用店建立原待遇，金额使用企业工资用途。
+func (s *salary47) seedPay47(t *testing.T, unit string, stores []int64) {
+	t.Helper()
 	db, ctx := s.db.Client, viewer.NewSystemViewerContext(t.Context())
 	seg := db.HcmPerSegment.Query().OnlyX(ctx)
-	spec := object{"group": seg.PayGroup, "payor": seg.PayorKey, "unit": "MONTH", "currency": seg.Currency, "responsibilityVersion": 1}
+	spec := object{"group": seg.PayGroup, "payor": seg.PayorKey, "unit": unit, "currency": seg.Currency, "responsibilityVersion": 1}
 	q := s.publication11(t, "APPROVAL", "PAYROLL", spec)
 	q.Draft.From = seg.ValidFrom.Format(time.DateOnly)
-	id := s.publish11(t, q, 0)
+	var id int64
+	if len(stores) == 0 {
+		id = s.publish11(t, q, 0)
+	} else {
+		spec["orgScope"] = stores
+		id = s.sharedPolicy47(t, spec, seg.ValidFrom)
+	}
 	// 原金额关联昨日到岗人员和原修订。
 	secret := s.amount47(t, seg)
 	s.old = db.HcmPerPay.Create().SetTenantID(1).SetOriginBookID(1).SetRevisionID(seg.RevisionID).SetEmploymentID(seg.EmploymentID).
-		SetPayGroup(seg.PayGroup).SetCurrency(seg.Currency).SetUnitKey("MONTH").SetPolicyID(id).SetAmountID(secret).SetValidFrom(seg.ValidFrom).SaveX(ctx)
+		SetPayGroup(seg.PayGroup).SetCurrency(seg.Currency).SetUnitKey(unit).SetPolicyID(id).SetAmountID(secret).SetValidFrom(seg.ValidFrom).SaveX(ctx)
 	db.HcmPerTerm.Create().SetTenantID(1).SetOriginBookID(1).SetRevisionID(seg.RevisionID).SetEmploymentID(seg.EmploymentID).
 		SetAxis("PAY_BASIS").SetValueKey(fmt.Sprint(s.old.ID)).SetProofRef(seg.ProofRef).SetValidFrom(seg.ValidFrom).ExecX(ctx)
 }
@@ -130,8 +149,11 @@ func TestPER0047Docket(t *testing.T) {
 	// 批准只产生指令，不可提前写入待遇。
 	ready := approvalConfirm(t, s.checker, approvalAction(sent, "APPROVE"))
 	s.checkCounts(t, 2, 0)
+	s.readAt47(t, 0, amount47{"MONTH", "CNY", "11832.26"})
 	s.confirmMove44(t, s.officer, ready)
 	s.actual47(t)
+	s.readAt47(t, -1, amount47{"MONTH", "CNY", "11832.26"})
+	s.readAt47(t, 0, amount47{"MONTH", "CNY", "12947.58"})
 }
 
 // compare47 当前有权的应办人可见单位、币种和前后金额，执行人不可查看。
@@ -196,6 +218,7 @@ func TestPER0047Revoked(t *testing.T) {
 	if blocked["issue"] != "PER_DEPENDENCY" || db.HcmPerDecision.Query().CountX(ctx) != 0 || db.HcmPerPay.Query().OnlyX(ctx).ValidUntil != nil {
 		t.Fatal("暂时缺权被当成永久失权")
 	}
+	s.readAt47(t, 0, amount47{"MONTH", "CNY", "11832.26"})
 	s.checkCounts(t, 2, 0)
 }
 

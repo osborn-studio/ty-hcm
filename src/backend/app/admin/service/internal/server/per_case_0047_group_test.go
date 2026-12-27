@@ -35,7 +35,14 @@ func groupItems47(items []object) []object {
 // groupSetup47 本店有权换岗和独立执行，工资组合由政策核准。
 func groupSetup47(t *testing.T, unit string) (*salary47, object) {
 	t.Helper()
-	s := salaryCatalog47(t, groupItems47)
+	return groupChange47(t, "MONTH", unit, "CNY")
+}
+
+// groupChange47 用同一流程验证换算方向、仅换币种及同时换单位币种。
+func groupChange47(t *testing.T, old, unit, currency string) (*salary47, object) {
+	t.Helper()
+	s := salaryBase47(t, groupItems47)
+	s.seedPay47(t, old, nil)
 	a := &transferEnv{termEnv: s.termEnv}
 	a.allowPeriod(t, "", "")
 	a.transferGrant(t, a.userID, "transfer", "a")
@@ -46,18 +53,19 @@ func groupSetup47(t *testing.T, unit string) (*salary47, object) {
 	a.call(t, transferPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	// 只提供经独立核准的接收岗及薪资组合，不接受明文工资组替换。
 	c := storeRoute15{"TRANSFER", true}
-	target := c.source(t, a, c.target(t, a))
+	dst := c.target(t, a)
+	dst["currency"] = currency
+	target := c.source(t, a, dst)
 	a.localPost44(t, target)
-	q := s.moveInput44(t, 0)
-	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
-	q["payPolicyKey"] = s.newPayPolicy47(t, unit)
+	q := a.transferInput48(t, target)
+	q["payPolicyKey"] = s.newPayPolicy47(t, unit, currency)
 	return s, q
 }
 
 // newPayPolicy47 另一组独立签发，不替换原工作仍有效的工资组。
-func (s *salary47) newPayPolicy47(t *testing.T, unit string) string {
+func (s *salary47) newPayPolicy47(t *testing.T, unit, currency string) string {
 	t.Helper()
-	spec := object{"group": "pay2", "payor": "co1", "unit": unit, "currency": "CNY", "responsibilityVersion": 1}
+	spec := object{"group": "pay2", "payor": "co1", "unit": unit, "currency": currency, "responsibilityVersion": 1}
 	q := s.publication11(t, "APPROVAL", "PAYROLL", spec)
 	q.Draft.Key, q.Draft.From = "pay-new-group", s.day.Format(time.DateOnly)
 	s.publish11(t, q, 0)

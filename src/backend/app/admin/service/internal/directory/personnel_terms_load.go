@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
@@ -307,9 +308,37 @@ func (v *termChange) checkPending() error {
 	if v.proof.Target == nil && v.proof.Axis != "EXIT" && v.correction == nil {
 		q.Where(hcmperclaim.SourceKindIn(t.sourceKind(), "TRANSFER", "EXIT", "RESOLUTION"))
 	}
+	if err := v.filterParallelClaims(q); err != nil {
+		return err
+	}
 	busy, err := q.Exist(t.ctx)
 	if err == nil && busy {
 		return ErrConflict
+	}
+	return err
+}
+
+// filterParallelClaims 双方都已登记的调店与调薪由 CheckDocket 核准组合冲突。
+// 仅排除同人同工作经该矩阵检查过的对方修订，旧单及其他轴仍按来源拦截。
+func (v *termChange) filterParallelClaims(q *ent.HcmPerClaimQuery) error {
+	if v.owners == nil || v.owners.docket.Kind != "MOVE" {
+		return nil
+	}
+	axis := "TRANSFER"
+	if !v.salaryMove() {
+		d := v.proof.Target
+		if !v.registeredTransfer() || d.Company != v.job.EmployerKey || d.PayGroup != v.segment.PayGroup || v.body.Payroll != nil {
+			return nil
+		}
+		axis = "PAY_BASIS"
+	}
+	// 排除范围只取本次锁内核实的在办单。
+	var ids []int64
+	err := v.Tx.HcmPerDocket.Query().Where(hcmperdocket.TenantID(v.q.Tenant), hcmperdocket.EmploymentID(v.job.ID), hcmperdocket.PersonID(v.job.PersonID),
+		hcmperdocket.Kind("MOVE"), hcmperdocket.CompanyKey(v.job.EmployerKey), hcmperdocket.StageIn("PENDING", "APPROVING", "APPROVED", "BLOCKED", "CHECKING")).
+		Select(hcmperdocket.FieldRevisionID).Scan(v.ctx, &ids)
+	if err == nil && len(ids) != 0 {
+		q.Where(hcmperclaim.Or(hcmperclaim.SourceKindNEQ(axis), hcmperclaim.RevisionIDNotIn(ids...)))
 	}
 	return err
 }
