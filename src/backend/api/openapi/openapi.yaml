@@ -5233,6 +5233,7 @@ components:
                     type: string
                 name:
                     type: string
+                    description: 仅在当前行获准读取姓名原文时返回。
                 personNo:
                     type: string
                 staffNo:

@@ -155,7 +155,7 @@ func TestPERRosterNote(t *testing.T) {
 	a.reader.call(t, rosterPath+"note", in, 400)
 	in["note"] = "交接确认"
 	row := a.reader.call(t, rosterPath+"note", in, 200)
-	if row["note"] != "交接确认" || row["version"] != "2" || row["name"] != "合***" {
+	if row["note"] != "交接确认" || row["version"] != "2" || row["name"] != nil {
 		t.Fatal("保存回读不符")
 	}
 	// 旧人和旧页都须重查。

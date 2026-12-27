@@ -11,7 +11,7 @@ import (
 // rosterProjection 仅供列显示和查询，不构造可用于办理、审批或薪酬的授权。
 type rosterProjection []rosterPermit
 
-// mode 取已核准的最大可见程度。旧名册只有掩码时仍按原协议返回。
+// mode 取已核准的最大可见程度。旧姓名掩码不构成原文资格。
 func (v rosterProjection) mode(key string) string {
 	mode := ""
 	for _, p := range v {
@@ -19,7 +19,9 @@ func (v rosterProjection) mode(key string) string {
 		case "read":
 			return "read"
 		case "masked":
-			mode = "masked"
+			if key != "name" {
+				mode = "masked"
+			}
 		}
 	}
 	return mode

@@ -220,7 +220,7 @@ func (f *rosterFacts) queryable(s *ent.HcmPerSegment, p *ent.HcmPerPerson, span 
 // emitPeriod 不在其他账套投影原单引用。
 func (f *rosterFacts) emitPeriod(s *ent.HcmPerSegment, j *ent.HcmPerEmployment, p *ent.HcmPerPerson, span orgfacts.Period) error {
 	r, e := f.revisions[s.RevisionID], f.effects[s.RevisionID]
-	raw := &api.PersonnelRosterItem{Name: p.DisplayName, PersonNo: p.PersonNo, Company: j.EmployerKey, EmploymentNo: j.EmploymentNo, SegmentNo: s.SegmentNo,
+	raw := &api.PersonnelRosterItem{Name: &p.DisplayName, PersonNo: p.PersonNo, Company: j.EmployerKey, EmploymentNo: j.EmploymentNo, SegmentNo: s.SegmentNo,
 		Store: fmt.Sprint(s.OrgID), Position: s.PositionKey, PayGroup: s.PayGroup, Relation: j.RelationKind, Kind: s.Kind, Version: fmt.Sprint(p.Version)}
 	// 先还原原始值，输出仍由对应授权逐列限制。
 	if p.Note != nil {

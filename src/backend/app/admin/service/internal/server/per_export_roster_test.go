@@ -57,10 +57,12 @@ func TestPERExportRosterFileLimit(t *testing.T) {
 // rosterExportItems 扩展名册目录，生成与下载为无流程的独立文件动作。
 func rosterExportItems(items []object) []object {
 	items = rosterItems(items)
-	// 只收紧本测试的名册目录，原单引用不再继承原文读取资格。
+	// 本测试明确授予姓名原文资格，原单引用仍不可读。
 	for _, item := range items {
 		if item["id"] == "per.roster" {
-			delete(item["profile"].(object)["fields"].(object), "origin")
+			fields := item["profile"].(object)["fields"].(object)
+			delete(fields, "origin")
+			fields["name"] = []string{"read"}
 		}
 	}
 	// 生成与下载分别追加无流程的文件读写资格。
@@ -93,15 +95,15 @@ func rosterExportReaderID(t *testing.T, a *approvalEnv) uint32 {
 	return a.db.Client.User.Query().Where(user.Username(a.reader.login["username"].(string))).OnlyIDX(ctx)
 }
 
-// rosterExportQuery 从真实首屏取得原查询快照和页面掩码期望值。
+// rosterExportQuery 从真实首屏取得原查询快照和页面姓名期望值。
 func rosterExportQuery(t *testing.T, a *approvalEnv, spec object) object {
 	t.Helper()
 	q := object{"day": spec["arrivalDate"], "staffNo": "0007"}
 	page := rosterQuery(t, a.reader, q)
 	q["snapshot"] = page["snapshot"]
 	row := oneRoster(t, page)
-	if q["snapshot"] == nil || q["snapshot"] == "" || row["staffNo"] != "0007" || row["name"] != "合***" {
-		t.Fatal("名册首屏缺少真实快照或页面掩码不正确")
+	if q["snapshot"] == nil || q["snapshot"] == "" || row["staffNo"] != "0007" || row["name"] != "合成员工" {
+		t.Fatal("名册首屏缺少真实快照或页面姓名不正确")
 	}
 	// Kratos 默认序列化空值键，两个原单字段都必须精确为空字符串。
 	if row["caseId"] != "" || row["revisionNo"] != "" {
@@ -181,7 +183,7 @@ func rosterExportDownload(t *testing.T, srv *httptest.Server, token string, crea
 	return got.body
 }
 
-// rosterExportCheckWorkbook 实际解码文件，严格核对单表、标题、列顺序和页面掩码。
+// rosterExportCheckWorkbook 实际解码文件，严格核对单表、标题、列顺序和页面姓名。
 func rosterExportCheckWorkbook(t *testing.T, file, created object) {
 	t.Helper()
 	sheets := rosterExportSheets(t, file)
@@ -193,8 +195,8 @@ func rosterExportCheckWorkbook(t *testing.T, file, created object) {
 		t.Fatal("当前名册工作表名称、行数或文本单元格不正确")
 	}
 	// 标题行与数据行均只能保留所选两列及其既定顺序。
-	if !slices.Equal(sheet.Rows[0], []string{"工号", "姓名"}) || !slices.Equal(sheet.Rows[1], []string{"0007", "合***"}) {
-		t.Fatal("当前名册未严格按选择列和页面掩码输出", sheet.Rows)
+	if !slices.Equal(sheet.Rows[0], []string{"工号", "姓名"}) || !slices.Equal(sheet.Rows[1], []string{"0007", "合成员工"}) {
+		t.Fatal("当前名册未严格按选择列和页面姓名输出", sheet.Rows)
 	}
 }
 

@@ -1726,18 +1726,19 @@ func (x *PersonnelRosterQuery) GetSegmentNo() string {
 
 // 结果只在同一快照内可用，未获原文权时不提供原值键。
 type PersonnelRosterItem struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	Key          string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Name         string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	PersonNo     string                 `protobuf:"bytes,3,opt,name=person_no,json=personNo,proto3" json:"person_no,omitempty"`
-	StaffNo      string                 `protobuf:"bytes,4,opt,name=staff_no,json=staffNo,proto3" json:"staff_no,omitempty"`
-	Company      string                 `protobuf:"bytes,5,opt,name=company,proto3" json:"company,omitempty"`
-	EmploymentNo string                 `protobuf:"bytes,6,opt,name=employment_no,json=employmentNo,proto3" json:"employment_no,omitempty"`
-	SegmentNo    string                 `protobuf:"bytes,7,opt,name=segment_no,json=segmentNo,proto3" json:"segment_no,omitempty"`
-	Store        string                 `protobuf:"bytes,8,opt,name=store,proto3" json:"store,omitempty"`
-	Department   string                 `protobuf:"bytes,9,opt,name=department,proto3" json:"department,omitempty"`
-	Position     string                 `protobuf:"bytes,10,opt,name=position,proto3" json:"position,omitempty"`
-	PayGroup     string                 `protobuf:"bytes,11,opt,name=pay_group,json=payGroup,proto3" json:"pay_group,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Key   string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// 仅在当前行获准读取姓名原文时返回。
+	Name         *string `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	PersonNo     string  `protobuf:"bytes,3,opt,name=person_no,json=personNo,proto3" json:"person_no,omitempty"`
+	StaffNo      string  `protobuf:"bytes,4,opt,name=staff_no,json=staffNo,proto3" json:"staff_no,omitempty"`
+	Company      string  `protobuf:"bytes,5,opt,name=company,proto3" json:"company,omitempty"`
+	EmploymentNo string  `protobuf:"bytes,6,opt,name=employment_no,json=employmentNo,proto3" json:"employment_no,omitempty"`
+	SegmentNo    string  `protobuf:"bytes,7,opt,name=segment_no,json=segmentNo,proto3" json:"segment_no,omitempty"`
+	Store        string  `protobuf:"bytes,8,opt,name=store,proto3" json:"store,omitempty"`
+	Department   string  `protobuf:"bytes,9,opt,name=department,proto3" json:"department,omitempty"`
+	Position     string  `protobuf:"bytes,10,opt,name=position,proto3" json:"position,omitempty"`
+	PayGroup     string  `protobuf:"bytes,11,opt,name=pay_group,json=payGroup,proto3" json:"pay_group,omitempty"`
 	// 在职和待入职分别呈现。
 	Relation   string `protobuf:"bytes,12,opt,name=relation,proto3" json:"relation,omitempty"`
 	Status     string `protobuf:"bytes,13,opt,name=status,proto3" json:"status,omitempty"`
@@ -1793,8 +1794,8 @@ func (x *PersonnelRosterItem) GetKey() string {
 }
 
 func (x *PersonnelRosterItem) GetName() string {
-	if x != nil {
-		return x.Name
+	if x != nil && x.Name != nil {
+		return *x.Name
 	}
 	return ""
 }
@@ -4666,10 +4667,10 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\x06status\x18\x14 \x01(\tR\x06status\x12#\n" +
 	"\remployment_no\x18\x15 \x01(\tR\femploymentNo\x12\x1d\n" +
 	"\n" +
-	"segment_no\x18\x16 \x01(\tR\tsegmentNo\"\xe9\x04\n" +
+	"segment_no\x18\x16 \x01(\tR\tsegmentNo\"\xf7\x04\n" +
 	"\x13PersonnelRosterItem\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x17\n" +
+	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1b\n" +
 	"\tperson_no\x18\x03 \x01(\tR\bpersonNo\x12\x19\n" +
 	"\bstaff_no\x18\x04 \x01(\tR\astaffNo\x12\x18\n" +
 	"\acompany\x18\x05 \x01(\tR\acompany\x12#\n" +
@@ -4695,7 +4696,8 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\x04kind\x18\x14 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
 	"applied_at\x18\x15 \x01(\tR\tappliedAt\x12 \n" +
-	"\tcard_tail\x18\x16 \x01(\tH\x00R\bcardTail\x88\x01\x01B\f\n" +
+	"\tcard_tail\x18\x16 \x01(\tH\x01R\bcardTail\x88\x01\x01B\a\n" +
+	"\x05_nameB\f\n" +
 	"\n" +
 	"_card_tail\"\xc6\x02\n" +
 	"\x14PersonnelRosterReply\x129\n" +

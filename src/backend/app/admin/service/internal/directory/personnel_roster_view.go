@@ -60,13 +60,17 @@ func (x *rosterSession) collect(line *rosterLine) {
 
 // rosterValues 与授权白名单使用同一列名。
 func rosterValues(r *api.PersonnelRosterItem) map[string]string {
-	return map[string]string{"name": r.Name, "personNo": r.PersonNo, "staffNo": r.StaffNo, "company": r.Company, "store": r.Store,
+	return map[string]string{"name": r.GetName(), "personNo": r.PersonNo, "staffNo": r.StaffNo, "company": r.Company, "store": r.Store,
 		"department": r.Department, "payGroup": r.PayGroup, "relation": r.Relation, "status": r.Status, "employmentNo": r.EmploymentNo, "segmentNo": r.SegmentNo}
 }
 
 // mask 每个字段均独立按获准的用途投影，禁止直出内部摘要。
 func (p rosterProjection) mask(r *api.PersonnelRosterItem) {
-	fields := map[string]*string{"name": &r.Name, "personNo": &r.PersonNo, "staffNo": &r.StaffNo, "company": &r.Company,
+	// 姓名无原文资格时连字段都不下发，保留 nil 与空文本的区别。
+	if p.mode("name") != "read" {
+		r.Name = nil
+	}
+	fields := map[string]*string{"personNo": &r.PersonNo, "staffNo": &r.StaffNo, "company": &r.Company,
 		"store": &r.Store, "department": &r.Department, "payGroup": &r.PayGroup, "relation": &r.Relation, "status": &r.Status,
 		"employmentNo": &r.EmploymentNo, "segmentNo": &r.SegmentNo, "position": &r.Position, "note": &r.Note}
 	for k, v := range fields {

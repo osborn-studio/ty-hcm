@@ -16,9 +16,9 @@ func TestPER0012CombinedReaders(t *testing.T) {
 		t.Run(first, func(t *testing.T) {
 			a, q, _ := fieldRoster(t, "roster")
 			perDirect(t, a.fixture, a.account, "note")
-			// 增加职责前，旧名册按原核准掩码显示，原筛选和备注仍可用。
+			// 增加职责前，旧名册不显示姓名，原筛选和备注仍可用。
 			q["personNo"], q["orderBy"] = "P0007", "payGroup"
-			saveCombinedNote(t, a.checker, q, "合***")
+			saveCombinedNote(t, a.checker, q, nil)
 			perDirect(t, a.fixture, a.account, first)
 			checkCombinedReaders(t, a, q)
 		})
@@ -39,7 +39,7 @@ func checkCombinedReaders(t *testing.T, a *approvalEnv, q object) {
 }
 
 // saveCombinedNote 只对实际可见的行写备注，核验返回值也按当次各职责投影。
-func saveCombinedNote(t *testing.T, f *fixture, q object, name string) {
+func saveCombinedNote(t *testing.T, f *fixture, q object, name any) {
 	t.Helper()
 	delete(q, "snapshot")
 	page := rosterQuery(t, f, q)
@@ -83,7 +83,7 @@ func combinedPages(t *testing.T, a *approvalEnv, day any) {
 	q := object{"day": day, "grain": "PERSON", "orderBy": "name", "personNo": "P0007"}
 	first := rosterQuery(t, a.reader, q)
 	row := oneRoster(t, first)
-	if fmt.Sprint(first["people"], first["employments"], first["segments"]) != "1 2 2" || row["name"] == "合***" || row["personNo"] != "P0007" {
+	if fmt.Sprint(first["people"], first["employments"], first["segments"]) != "1 2 2" || row["name"] != a.db.Client.HcmPerPerson.Query().OnlyX(viewer.NewSystemViewerContext(t.Context())).DisplayName || row["personNo"] != "P0007" {
 		t.Fatal("重叠授权后统计或展示异常")
 	}
 	// 同一快照内重复查询，详情与列表均不能因授权重叠而重复。
@@ -137,7 +137,7 @@ func TestPER0012CombinedDates(t *testing.T) {
 	two := directRequest(t, a.fixture, a.account, "GRANT")
 	two["itemId"], two["objectId"] = "per.storeView", "b"
 	directCommit(t, a.fixture, two)
-	// 本日原文可筛选，次日一店只能看到原名册的掩码。
+	// 本日原文可筛选，次日一店不再有姓名原文资格。
 	full := a.db.Client.HcmPerPerson.Query().OnlyX(viewer.NewSystemViewerContext(t.Context())).DisplayName
 	row := oneRoster(t, rosterQuery(t, a.checker, object{"day": day, "name": full}))
 	if row["name"] != full || row["personNo"] != "P0007" {
@@ -150,7 +150,7 @@ func TestPER0012CombinedDates(t *testing.T) {
 func combinedHiddenDay(t *testing.T, f *fixture, day, full string) {
 	t.Helper()
 	row := oneRoster(t, rosterQuery(t, f, object{"day": day}))
-	if row["name"] != "合***" || row["personNo"] != "P0007" {
+	if row["name"] != nil || row["personNo"] != "P0007" {
 		t.Fatal("别日或别店的权限扩大了本行可见范围")
 	}
 	for _, query := range []object{{"day": day, "name": full}, {"day": day, "name": "不存在"}, {"day": day, "orderBy": "name"}} {
@@ -168,7 +168,7 @@ func TestPER0012CombinedRoleDeny(t *testing.T) {
 	checker := perLoginHTTP(t, a.checker, a.checker.login)
 	day := accessFixtureDay(t, time.Now(), a.book.TimeZone)
 	// 合成入职按 UTC 日历，角色从实际账套日开始，不能借用后一天的职责。
-	if q["day"].(string) < day && oneRoster(t, rosterQuery(t, checker, q))["name"] != "合***" {
+	if q["day"].(string) < day && oneRoster(t, rosterQuery(t, checker, q))["name"] != nil {
 		t.Fatal("角色生效前即返回了姓名原文")
 	}
 	q["day"] = day
@@ -188,7 +188,7 @@ func denyCombinedRole(t *testing.T, a *approvalEnv, q object) {
 	directCommit(t, a.fixture, deny)
 	checker := perLoginHTTP(t, a.checker, a.checker.login)
 	row := oneRoster(t, rosterQuery(t, checker, q))
-	if row["name"] != "合***" || row["personNo"] != "P0007" {
+	if row["name"] != nil || row["personNo"] != "P0007" {
 		t.Fatal("显式拒绝被其他职责覆盖或误伤名册")
 	}
 	q["orderBy"] = "name"
