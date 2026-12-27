@@ -112,9 +112,8 @@ func (s sourceSnapshot) create(ctx context.Context, tx *ent.Tx, rev int64) (*ent
 	if err != nil {
 		return nil, err
 	}
-	// 数据库唯一约束同时保护有效及已合并人员的永久号。
-	p, err := tx.HcmPerPerson.Create().SetTenantID(s.Tenant).SetOriginBookID(s.Book).SetRevisionID(rev).
-		SetPersonKey(key).SetPersonNo(number).SetDisplayName(s.row.Name).SetState("ACTIVE").SetProofRef(s.proof).Save(ctx)
+	// 外部来源另保留独立的外部标识。
+	p, err := s.insertPerson(ctx, tx, rev, personNumbers{key, number})
 	if err != nil {
 		return nil, err
 	}
@@ -122,6 +121,18 @@ func (s sourceSnapshot) create(ctx context.Context, tx *ent.Tx, rev int64) (*ent
 		return nil, err
 	}
 	return p, nil
+}
+
+// personNumbers 永久号和已核主体各自独立，工号不参与档案键。
+type personNumbers struct {
+	key    string // 本人稳定键
+	number string // 企业永久号
+}
+
+// insertPerson 正式登记和旧来源使用同一建档方法，各自核实编号政策及标识。
+func (s sourceSnapshot) insertPerson(ctx context.Context, tx *ent.Tx, rev int64, n personNumbers) (*ent.HcmPerPerson, error) {
+	return tx.HcmPerPerson.Create().SetTenantID(s.Tenant).SetOriginBookID(s.Book).SetRevisionID(rev).
+		SetPersonKey(n.key).SetPersonNo(n.number).SetDisplayName(s.row.Name).SetState("ACTIVE").SetProofRef(s.proof).Save(ctx)
 }
 
 // bind 外部编号始终按公司和来源保留文本，核验键另以证件类型划域。

@@ -65,18 +65,7 @@ func (a pairReader) complete(ctx context.Context, tx *ent.Tx, v map[string]strin
 
 // companion 只打开本公司、同一原单仍在合法使用的字段，实际整卡只取所需的一项。
 func (a pairReader) companion(ctx context.Context, tx *ent.Tx, key string) (string, error) {
-	field, item := pairScope(key)
-	f, d := a.form, a.form.row
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(f.Content.Fields[key].Ref), s.TenantID(d.TenantID), s.CaseID(d.CaseID),
-		s.Item(item), s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForUpdate().Only(ctx)
-	if err != nil {
-		return "", err
-	}
-	// 使用本单实际修订的材料用途，不接受其他修订的同名字段。
-	if err = a.requireUse(ctx, tx, row, field); err != nil {
-		return "", err
-	}
-	raw, err := a.store.Keys.verify(row)
+	raw, err := a.openField(ctx, tx, key)
 	defer clear(raw)
 	if err != nil {
 		return "", err
@@ -84,9 +73,29 @@ func (a pairReader) companion(ctx context.Context, tx *ent.Tx, key string) (stri
 	return pairValue(key, raw)
 }
 
+// openField 补交配对和正式建档均按本单的真实密文和未到期用途取值，调用方用毕清除。
+func (a pairReader) openField(ctx context.Context, tx *ent.Tx, key string) ([]byte, error) {
+	field, item := pairScope(key)
+	f, d := a.form, a.form.row
+	row, err := tx.HcmPerSecret.Query().Where(s.ID(f.Content.Fields[key].Ref), s.TenantID(d.TenantID), s.CaseID(d.CaseID),
+		s.Item(item), s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForUpdate().Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 使用本单实际修订的材料用途，不接受其他修订的同名字段。
+	if err = a.requireUse(ctx, tx, row, field); err != nil {
+		return nil, err
+	}
+	return a.store.Keys.verify(row)
+}
+
 // pairScope 两个卡字段共用开户行名下的同一份密文用途，证件按各自用途读取。
 func pairScope(key string) (string, string) {
 	switch key {
+	case "name":
+		return key, "NAME"
+	case "phone":
+		return key, "PHONE"
 	case "identity.number":
 		return key, "ID"
 	case "bank.name", "bank.number":

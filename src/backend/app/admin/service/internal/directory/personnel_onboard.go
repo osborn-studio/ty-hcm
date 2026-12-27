@@ -20,6 +20,7 @@ type localEntry struct {
 	rows       perstore.OnboardRows // 正式行
 	staffOwner int64                // 本次实际使用的永久号主
 	person     *ent.HcmPerPerson    // 同范围独立雇主已核准的原人
+	issued     *issuedWork          // 正式登记仅按当前批准及实际亲验建立工作
 }
 
 // inspectLocal 只有核准服务绑定当前受理版本时才进入本地流程。
@@ -30,6 +31,10 @@ func (t *entryExecution) inspectLocal() error {
 		return ErrConflict
 	}
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store, Key: t.body.Key, Version: version, Day: day}
+	if t.body.Issued != nil {
+		return t.inspectIssued(q)
+	}
+	// 旧批准件只对切换前的原单适用。
 	p, row, err := q.EntryApproval(t.ctx, t.Tx.Client(), t.body.Segment)
 	if errors.Is(err, roles.ErrNotFound) || errors.Is(err, roles.ErrConflict) {
 		return nil
@@ -74,6 +79,8 @@ func (x *localEntry) ready() bool {
 		Relation: p.Relation, Status: p.Status, StaffNo: d.GetStaffNo(), EmploymentNo: fmt.Sprintf("E%d", x.row.ID), Segment: p.Segment, Worksite: p.Worksite,
 		Zone: p.Zone, Position: p.Position, Share: s.Share, FTE: s.Amount, Quota: p.Quota, Occupancy: d.GetOccupancyKey(), PayGroup: p.PayGroup,
 		Payor: p.Payor, Currency: p.Currency, Proof: x.policyRow.ApprovalRef}
-	x.person, err = x.lookup.EntryIdentity(x.ctx, x.Tx)
+	if x.issued == nil {
+		x.person, err = x.lookup.EntryIdentity(x.ctx, x.Tx)
+	}
 	return err == nil && x.activePosition() && x.reserveUnit() == nil && x.coverage(x.body.Key) == nil
 }
