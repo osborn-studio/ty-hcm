@@ -132,33 +132,56 @@ type RegisteredIssue struct {
 
 // IssueRegistered 复用同一发单命令和开户核心，供批量导入等非 HTTP 入口在同一事务接入。
 func IssueRegistered(ctx context.Context, tx *ent.Tx, q RegisteredIssue) (int64, int64, error) {
-	if tx == nil || q.Seal == nil || q.Issue.Registration.Key == "" || q.Request.ActionCode != "PER_ENTRY_ISSUE" || !validKey(q.Request.RequestKey) {
+	if !registeredValid(tx, q) {
 		return 0, 0, roles.ErrInvalid
 	}
-	actor := q.Actor
-	actor.BookID = q.Request.BookID
-	e := &entrySession{workSession: &workSession{ctx: viewer.NewSystemViewerContext(ctx), Editor: roles.Editor{Tx: tx, Actor: actor}}}
+	e := registeredSession(ctx, tx, q)
 	saved, err := e.prior(q.Request)
 	if err != nil {
 		return 0, 0, err
 	}
 	if saved != nil {
-		id, err := strconv.ParseInt(saved.ResultRef, 10, 64)
-		if err != nil || id <= 0 {
-			return 0, 0, roles.ErrConflict
-		}
-		return id, saved.ID, nil
+		return registeredReplay(saved)
 	}
+	return registeredCommit(e, tx, q)
+}
+
+// registeredValid 只接受已核动作、请求号、登记键和密封操作。
+func registeredValid(tx *ent.Tx, q RegisteredIssue) bool {
+	return tx != nil && q.Seal != nil && q.Issue.Registration.Key != "" && q.Request.ActionCode == "PER_ENTRY_ISSUE" && validKey(q.Request.RequestKey)
+}
+
+// registeredSession 沿用调用方已锁事务，事件账套以原请求为准。
+func registeredSession(ctx context.Context, tx *ent.Tx, q RegisteredIssue) *entrySession {
+	actor := q.Actor
+	actor.BookID = q.Request.BookID
+	return &entrySession{workSession: &workSession{ctx: viewer.NewSystemViewerContext(ctx), Editor: roles.Editor{Tx: tx, Actor: actor}}}
+}
+
+// registeredReplay 已提交命令只返回原单号和命令号。
+func registeredReplay(saved *ent.HcmCommand) (int64, int64, error) {
+	id, err := strconv.ParseInt(saved.ResultRef, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, 0, roles.ErrConflict
+	}
+	return id, saved.ID, nil
+}
+
+// registeredCommit 同一事务写命令、开户、结果回写和审计事件。
+func registeredCommit(e *entrySession, tx *ent.Tx, q RegisteredIssue) (int64, int64, error) {
+	// 命令必须先取得编号供登记和通知引用。
 	cmd, err := e.record(q.Request, "pending", "ACCEPTED")
 	if err != nil {
 		return 0, 0, err
 	}
 	v := q.Issue
 	v.Registration.Command = cmd.ID
+	// 开户、登记、在原单和密封统一由仓储执行。
 	id, err := data.IssueEntry(e.ctx, tx, v, q.Seal)
 	if err != nil {
 		return 0, 0, err
 	}
+	// 结果回写和审计与开户同事务，失败整笔回滚。
 	if err = tx.HcmCommand.UpdateOneID(cmd.ID).SetResultRef(fmt.Sprint(id)).Exec(e.ctx); err != nil {
 		return 0, 0, err
 	}
