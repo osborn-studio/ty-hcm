@@ -32,6 +32,7 @@ func (q CardApplication) Confirm(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	q.Command.Claim.Source = q.Source.Key
+	q.Command.Manual = manualRecognition(v.decision.Recognition)
 	if err := data.ConfirmCard(ctx, tx, q.Command); err != nil {
 		return err
 	}

@@ -29,11 +29,14 @@ func (m ResolutionMarkers) Compare(ctx context.Context, tx *ent.Tx, pair Resolut
 		if id != pair.From && id != pair.To {
 			return ""
 		}
-		value, err := m.Store.Keys.DocumentMarker(m.Kind, raw)
+		value, err := m.Store.Keys.documentTags(m.Kind, raw)
 		if err != nil {
 			return ""
 		}
-		return markerResult(held[id], value)
+		if value.previous != "" && held[id] == value.previous {
+			return "MATCH"
+		}
+		return markerResult(held[id], value.current)
 	}, nil
 }
 

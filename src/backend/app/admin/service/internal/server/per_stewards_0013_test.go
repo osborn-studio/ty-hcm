@@ -35,6 +35,12 @@ func newFieldLab13(t *testing.T) *fieldLab13 {
 	t.Helper()
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
 	a := approvalChecker(t, entryAt(t, personnelFixture(t, fieldCatalog13), "4001", "upload", "withdraw", "verify"))
+	return fieldLabWith13(t, a)
+}
+
+// fieldLabWith13 保留测试事先核准的业务目录和企业成员，另行指定资料负责人。
+func fieldLabWith13(t *testing.T, a *approvalEnv) *fieldLab13 {
+	t.Helper()
 	fieldOrigin13(t, a)
 	(&transferEnv{termEnv: &termEnv{approvalEnv: a}}).receivingOrg(t)
 	// 管理人与被指定人都要有独立自然人绑定。

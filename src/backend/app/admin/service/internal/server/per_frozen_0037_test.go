@@ -24,8 +24,7 @@ func (a *approvalEnv) freezeNumber0037(t *testing.T, company string) {
 		if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
 			return err
 		}
-		_, err := data.ClaimRosterOwner(ctx, tx, claim)
-		return err
+		return reviewedOwner0030(ctx, tx, claim)
 	}).Err)
 	// 同一预留转入待复核，禁止用第二条保留数代替。
 	next := db.HcmPerNumberHold.Query().OnlyX(ctx)

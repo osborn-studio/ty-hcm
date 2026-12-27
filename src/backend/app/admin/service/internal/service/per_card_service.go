@@ -128,15 +128,12 @@ func (r CardCheck) verdict() string {
 	return "APPLY"
 }
 
-// explained 识别缺失或差异时必须人工核实并说明。
+// explained 复用入职核卡的人工核对规则，识别不可用时不凭空要求填写差异。
 func (r CardCheck) explained() bool {
-	switch r.Recognition {
-	case "MATCH":
-		return true
-	case "DIFFERENCE", "BLURRED", "UNNAMED", "UNAVAILABLE":
-		_, ok := per.ProfileText(r.Explanation, 500)
-		return ok
-	default:
+	if r.Recognition == "EXPIRED" {
 		return false
 	}
+	_, ok := per.ProfileText(r.Explanation, 500)
+	item := ItemCheck{Recognition: r.Recognition, OwnerConfirmed: r.OwnerConfirmed, Field: "bank.number"}
+	return item.hasExplanation(ok)
 }

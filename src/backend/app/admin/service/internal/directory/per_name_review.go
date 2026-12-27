@@ -42,29 +42,52 @@ func (q NameReview) Record(ctx context.Context, tx *ent.Tx) error {
 	return q.record(t)
 }
 
-// lock 同一锁序供处理核对以及单独的旧组失效命令使用。
+// lock 只有领取任务、看原件和提交意见要求当前个人来源仍开放。
 func (q NameReview) lock(ctx context.Context, tx *ent.Tx) (*approvalTicket, error) {
-	s, o := q.Command.Set, q.Operator
-	if s.Tenant != int64(o.Actor.TenantID) || s.Book != o.Actor.BookID || !q.Command.At.Equal(o.At) || s.Tenant != q.Query.Tenant {
-		return nil, roles.ErrForbidden
-	}
-	roots := make([]int64, 0, len(s.Rows))
-	for _, row := range s.Rows {
-		roots = append(roots, row.Root)
-	}
-	// 候选人可能来自多个账套，所有根必须一次取锁。
-	if err := o.Lock(ctx, tx, s.Revision, roots); err != nil {
-		return nil, err
-	}
-	x := &workSession{ctx: ctx, Editor: roles.Editor{Tx: tx, Actor: o.Actor}}
-	t, err := x.reviewParties(s.Revision)
+	t, err := q.lockGroup(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
 	if err = q.current(t); err != nil {
 		return nil, err
 	}
-	return t, q.Source.Require(ctx, tx, s.Tenant, q.claim())
+	return t, q.Source.Require(ctx, tx, q.Command.Set.Tenant, q.claim())
+}
+
+// lockGroup 系统失效和个人核查都按相同顺序核实原单和整组身份。
+func (q NameReview) lockGroup(ctx context.Context, tx *ent.Tx) (*approvalTicket, error) {
+	s, o := q.Command.Set, q.Operator
+	if s.Tenant != int64(o.Actor.TenantID) || s.Book != o.Actor.BookID || !q.Command.At.Equal(o.At) || s.Tenant != q.Query.Tenant {
+		return nil, roles.ErrForbidden
+	}
+	// 候选人可能来自多个账套，所有根必须一次取锁。
+	if err := o.Lock(ctx, tx, s.Revision, nameRoots(s)); err != nil {
+		return nil, err
+	}
+	x := &workSession{ctx: ctx, Editor: roles.Editor{Tx: tx, Actor: o.Actor}}
+	return x.reviewParties(s.Revision)
+}
+
+// currentGroup 读取原件时已经持有公共锁，也必须复核该组当时的办理人、本人及组代。
+func (q NameReview) currentGroup(t *approvalTicket) error {
+	s, d := q.Command.Set, t.owners.docket
+	if d == nil || d.MatchEpoch != s.Epoch || d.SubjectKey != s.Subject || d.BasisDigest != s.Basis {
+		return roles.ErrConflict
+	}
+	handler, ok := t.currentHandler()
+	if !ok || handler.BindingID != s.Binding {
+		return roles.ErrConflict
+	}
+	return nil
+}
+
+// nameRoots 依核查全集而非个人可见范围取得锁定对象。
+func nameRoots(s perstore.CandidateSet) []int64 {
+	roots := make([]int64, 0, len(s.Rows))
+	for _, row := range s.Rows {
+		roots = append(roots, row.Root)
+	}
+	return roots
 }
 
 // reviewParties 复用公共办理记录，接手后不再用修订初始经办人代表当前经办人。
@@ -97,14 +120,12 @@ func (x *workSession) reviewOwners(row *ent.HcmRevision, root *ent.HcmCase) (*ap
 	return &approvalTicket{ticket: &ticket{workSession: x, row: row, record: root}, owners: owners[root.ID], aliases: aliases}, nil
 }
 
-// current 锁内重查原单组代、当前经办与历任回避，实际与委托人分别核对。
+// current 核实本人和委托人的实际资格与历任回避。
 func (q NameReview) current(t *approvalTicket) error {
-	s, o, g := q.Command.Set, q.Operator, q.Command.Check.Grant
-	d := t.owners.docket
-	handler, ok := t.currentHandler()
-	if !ok || handler.BindingID != s.Binding || d.MatchEpoch != s.Epoch || d.SubjectKey != s.Subject {
-		return roles.ErrConflict
+	if err := q.currentGroup(t); err != nil {
+		return err
 	}
+	o, g := q.Operator, q.Command.Check.Grant
 	if g.Member != int64(o.Actor.MembershipID) || g.Binding != o.Binding || g.Actor != o.Person || g.Authority != q.Source.Key {
 		return roles.ErrForbidden
 	}

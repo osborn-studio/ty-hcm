@@ -89,11 +89,11 @@ func (p entryPair) query(r SecretRepo, rows []*ent.HcmPerSecret) (CandidateQuery
 	if err != nil || len(text) == 0 {
 		return empty, errSecret
 	}
-	return CandidateQuery{Tenant: p.row.TenantID, Document: kind, Marker: marker, Name: string(text)}, nil
+	return CandidateQuery{Tenant: p.row.TenantID, Document: kind, Marker: marker.current, legacy: marker.previous, Name: string(text)}, nil
 }
 
 // marker 同时核对证件种类、密文与匹配用途。
-func (p entryPair) marker(r SecretRepo, id *ent.HcmPerSecret) (string, string, error) {
+func (p entryPair) marker(r SecretRepo, id *ent.HcmPerSecret) (string, documentTags, error) {
 	kind := p.kind
 	if kind == "ID" {
 		kind = "CN_ID"
@@ -101,11 +101,11 @@ func (p entryPair) marker(r SecretRepo, id *ent.HcmPerSecret) (string, string, e
 	raw, err := r.Keys.verify(id)
 	defer clear(raw)
 	if err != nil {
-		return "", "", err
+		return "", documentTags{}, err
 	}
-	marker, err := r.Keys.DocumentMarker(kind, raw)
-	if err != nil || *id.Marker != marker {
-		return "", "", errSecret
+	marker, err := r.Keys.documentTags(kind, raw)
+	if err != nil || *id.Marker != marker.original(raw) {
+		return "", documentTags{}, errSecret
 	}
 	return kind, marker, nil
 }

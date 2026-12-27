@@ -82,7 +82,8 @@ func TestPER0019DecisionBlocked(t *testing.T) {
 	defer clear(rows)
 	v := decisionHTTP19(t, a.officer, rows)
 	a.lock(t)
-	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+	trace := watch74(t, a.officer, "change")
+	blocked := trace.confirm(t, entryAction(a.ready, "BLOCK"))
 	a.blocked(t, blocked)
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	if v.db.HcmPerSecret.Query().Where(hcmpersecret.Item("DECISION_REASON")).ExistX(ctx) {
@@ -90,7 +91,7 @@ func TestPER0019DecisionBlocked(t *testing.T) {
 	}
 	// 用同一服务继续终止，核实关闭依据和原单占用。
 	q := endRequest(blocked)
-	approvalConfirm(t, a.officer, q)
+	trace.confirm(t, q)
 	a.closed(t)
 	d := v.db.HcmPerDecision.Query().OnlyX(ctx)
 	if d.ReasonRef == nil || *d.ReasonRef != v.check(t, d.CommandID, q) {

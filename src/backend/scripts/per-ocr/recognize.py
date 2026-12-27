@@ -124,17 +124,39 @@ def names(items, label):
             yield min(candidates)[1]
 
 
+def holder(items):
+    """图像质量合格仍可能漏读。只有明确的卡面声明且无冲突时才提示未印名。"""
+    notices = [s for _, _, s in items if s in ("本卡未印姓名", "本卡未印持卡人姓名")]
+    labels = [s for _, _, s in items if s.startswith("持卡人")]
+    if len(notices) == 1 and not labels:
+        return "UNPRINTED"
+    if notices or len(labels) != 1:
+        return "CHECK_PRINT"
+    name = next(names(items, "持卡人"), "")
+    if name in ("未印姓名", "姓名", "未印", "无姓名") or not re.fullmatch(r"[一-鿿·]{2,40}", name):
+        return "CHECK_PRINT"
+    return name
+
+
 def values(field, items):
     """按受控字段取单项。日期范围取截止日，卡号另由 Go 端核校验位。"""
-    if field in ("N", "H"):
-        label = "姓名" if field == "N" else "持卡人"
-        return [s for s in names(items, label) if re.fullmatch(r"[一-鿿·]{2,40}", s)]
+    if field == "H":
+        return [holder(items)]
+    if field == "N":
+        return [s for s in names(items, "姓名") if re.fullmatch(r"[一-鿿·]{2,40}", s)]
     words = [s for _, _, s in items]
     if field == "D":
         return [re.sub(r"[./]", "-", m.group()) for s in words
                 if (m := re.search(r"(?:长期|[0-9]{4}[./-][0-9]{2}[./-][0-9]{2})$", s))]
     if field == "T":
-        return ["居民身份证" for s in words if "身份证" in s]
+        # 只认完整证名或明确标注的人像面，不能从其他证件的说明文字中截取类型。
+        titles = [s for s in words if "身份证" in s]
+        if len(titles) != 1 or "临时" in titles[0]:
+            return []
+        title = titles[0]
+        if title in ("中华人民共和国居民身份证", "居民身份证", "身份证") or re.search(r"身份证\W?人像面$", title):
+            return ["居民身份证"]
+        return []
     pattern = {"I": r"[0-9]{17}[0-9Xx]", "C": r"[0-9]{12,19}", "B": r"[一-鿿]{2,30}银行"}
     return [s for s in words if re.fullmatch(pattern[field], s)]
 

@@ -1,0 +1,103 @@
+// 接手仅接续代录责任。签字人、原件和本人曾提出的异议均由原证据保留。
+package perstore
+
+import (
+	"context"
+	"fmt"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	h "go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
+	"go-wind-admin/app/admin/service/internal/flow"
+)
+
+// proxyWriter 当前可编辑稿只认本代经办。待到岗的填写引用须指向真实原代录人。
+func proxyWriter(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, error) {
+	if proxyDocket(d) {
+		return true, nil
+	}
+	if d == nil || d.Stage != "ARRIVAL" || d.Kind != "ENTRY" || d.FillMode != "PROXY" || d.WriterRef == nil || d.OwnerEpoch <= 1 || d.OwnerBindingID <= 0 || len(d.Form) == 0 {
+		return false, nil
+	}
+	// 不能只按旧引用文本推断接手关系。当前有效的接手和原本的填写人两边都要核对。
+	valid, err := proxyPeople(tx, d).Where(h.RoleCode("TAKEOVER"), h.OwnerEpoch(d.OwnerEpoch), h.RoleMemberID(d.OwnerMember), h.RoleBindingID(d.OwnerBindingID)).Exist(ctx)
+	if err != nil || !valid {
+		return false, err
+	}
+	return originalProxy(ctx, tx, d)
+}
+
+// proxyPeople 取同企业、账套、同一原单修订的参与记录。
+func proxyPeople(tx *ent.Tx, d *ent.HcmPerDocket) *ent.HcmPerInvolvementQuery {
+	return tx.HcmPerInvolvement.Query().Where(h.TenantID(d.TenantID), h.BookID(d.BookID), h.RootCaseID(d.RootCaseID), h.CaseID(d.CaseID), h.RevisionID(d.RevisionID))
+}
+
+// originalProxy 核实旧填写人只为查验原单，不向旧代录人恢复办理权限。
+func originalProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, error) {
+	former, err := proxyPeople(tx, d).Where(h.RoleCode("PROXY"), h.OwnerEpochLT(d.OwnerEpoch)).Order(ent.Desc(h.FieldOwnerEpoch)).First(ctx)
+	if ent.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	id := fmt.Sprint(former.RoleBindingID)
+	return *d.WriterRef == id || *d.WriterRef == "binding:"+id, nil
+}
+
+// continued 原代录证据仅在有完整接手轨迹、两代同步变化时可延续，其他失效一律保留。
+func (v proxyBasis) continued(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (proxyBasis, error) {
+	p := v.Record
+	if p.Current(d.OwnerEpoch, d.FillEpoch, p.Edition) {
+		return v, nil
+	}
+	delta := d.OwnerEpoch - p.OwnerEpoch
+	if delta <= 0 || d.FillEpoch-p.FillEpoch != delta || !p.Current(p.OwnerEpoch, p.FillEpoch, p.Edition) {
+		return proxyBasis{}, flow.ErrConflict
+	}
+	// 一次读取所有接手换代，不在逐代核查中再查库。
+	rows, err := proxyPeople(tx, d).Where(h.RoleCode("TAKEOVER"), h.OwnerEpochGT(p.OwnerEpoch), h.OwnerEpochLTE(d.OwnerEpoch)).
+		Order(ent.Asc(h.FieldOwnerEpoch)).All(ctx)
+	if err != nil {
+		return proxyBasis{}, err
+	}
+	if int64(len(rows)) != delta {
+		return proxyBasis{}, flow.ErrConflict
+	}
+	return v.transfer(d, rows)
+}
+
+// transfer 现经办须与最终指派完全一致。旧异议和纠正状态不因接手解除。
+func (v proxyBasis) transfer(d *ent.HcmPerDocket, rows []*ent.HcmPerInvolvement) (proxyBasis, error) {
+	if !v.advance(rows) {
+		return proxyBasis{}, flow.ErrConflict
+	}
+	p := &v.Record
+	last := rows[len(rows)-1]
+	if last.RoleBindingID != d.OwnerBindingID || last.RoleMemberID != d.OwnerMember {
+		return proxyBasis{}, flow.ErrConflict
+	}
+	// 待到岗不改原填写人。可编辑稿的新操作由刚接手的经办独立签字。
+	if d.Stage != "ARRIVAL" {
+		p.Clerk = last.RolePersonKey
+	}
+	if p.Ready() {
+		p.Response = "UNCONFIRMED"
+	}
+	if !p.Current(d.OwnerEpoch, d.FillEpoch, p.Edition) {
+		return proxyBasis{}, flow.ErrConflict
+	}
+	return v, nil
+}
+
+// advance 不允许跳过某代的指派或以旧的填写代次重放原证据。
+func (v *proxyBasis) advance(rows []*ent.HcmPerInvolvement) bool {
+	p := &v.Record
+	for _, r := range rows {
+		if r.OwnerEpoch != p.OwnerEpoch+1 || r.ReasonRef == nil || *r.ReasonRef <= 0 || r.RolePersonKey == p.Subject {
+			return false
+		}
+		p.OwnerEpoch++
+		p.FillEpoch++
+	}
+	return len(rows) > 0
+}

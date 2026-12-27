@@ -30,7 +30,7 @@ func newCorrection26(t *testing.T, field string) correction26 {
 	p := f.person(rev)
 	uses := f.works(t, p)
 	s := f.store25(t, f.actor())
-	a := data.ProfileAdoption{Tenant: p.TenantID, Person: p.ID, Field: field, Command: f.command("profile", "operator"), At: f.draft.Registration.At, Uses: uses}
+	a := data.ProfileAdoption{Keys: s.Keys, Tenant: p.TenantID, Person: p.ID, Field: field, Command: f.command("profile", "operator"), At: f.draft.Registration.At, Uses: uses}
 	if field != "PHONE" {
 		a.Revision = &rev
 	}
@@ -193,6 +193,8 @@ func TestPER0026OwnerChanged(t *testing.T) {
 		_, err := f.m.Store.Write(f.ctx, tx, data.SecretWrite{Use: u, Item: "ID", Kind: in.Kind, Plain: []byte(in.Value)})
 		return err
 	}))
+	// P43 迁入的旧证件必须有核准归属，未采用的孤立密文不能阻断换证。
+	f.verifiedOwner26(t, p, in)
 	require.ErrorIs(t, f.write(check), roles.ErrConflict)
 	require.Zero(t, c.HcmPerProfile.Query().CountX(f.ctx))
 	verifyEntryGuard(t, f.db)

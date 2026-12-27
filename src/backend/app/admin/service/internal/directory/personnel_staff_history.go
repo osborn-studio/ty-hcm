@@ -106,14 +106,26 @@ func (x *staffSource) rehire() error {
 	return x.uses()
 }
 
-// noHistory 无档但有认领或 STAFF 标识时不得再申请新号。
+// noHistory 无系统内工作时，只有可追溯到原双人核对的旧册可沿用。
 func (x *staffSource) noHistory() error {
 	q := x.q
-	seen, err := x.Tx.HcmPerIdentifier.Query().Where(i.TenantID(q.TenantID), i.PersonIDIn(x.people...), i.Namespace(q.Company), i.Kind("STAFF"), i.ReplacedByIsNil()).Exist(x.ctx)
-	if err == nil && (seen || len(x.owners) > 0) {
+	ids, err := x.Tx.HcmPerIdentifier.Query().Where(i.TenantID(q.TenantID), i.PersonIDIn(x.people...), i.Namespace(q.Company), i.Kind("STAFF"), i.ReplacedByIsNil()).Select(i.FieldValueKey).Strings(x.ctx)
+	if err != nil {
+		return err
+	}
+	if len(x.owners) == 0 && len(ids) == 0 {
+		return nil
+	}
+	if len(ids) != 0 {
 		return ErrConflict
 	}
-	return err
+	// 原主管已核实的两份签字仅供沿用判断，审批不返回旧册明细。
+	history, err := data.RosterHistory(x.ctx, x.Tx, x.owners, q.Root)
+	if err != nil {
+		return err
+	}
+	q.History, q.Rehire, q.CanRead = history, true, true
+	return nil
 }
 
 // permissions 用原经办当前的名册授权及字段矩阵逐份检查历史主岗，不向受理人披露隐藏履历。
@@ -177,25 +189,28 @@ func (x *staffSource) rosterAccess(m *scopeproof.Colleague, row *ent.HcmPerSegme
 	return false
 }
 
-// uses 每份原工作有唯一连续主号。尚未核对的空档或别号不能作为公司主号。
+// uses 每份原工作按实际生效日核对全部未替代的工作主号，别号不补空档。
 func (x *staffSource) uses() error {
 	q := x.q
-	rows, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(q.TenantID), u.CompanyKey(q.Company), u.PersonIDIn(x.people...), u.Role("WORK"), u.ReplacedByIsNil()).ForShare().All(x.ctx)
+	rows, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(q.TenantID), u.CompanyKey(q.Company), u.PersonIDIn(x.people...),
+		u.Role("WORK"), u.ReplacedByIsNil()).Order(ent.Asc(u.FieldEmploymentID, u.FieldValidFrom, u.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
 		return err
 	}
-	uses := map[int64]*ent.HcmPerStaffUse{}
+	// 按原工作聚合，不能把另一份雇佣的号码接到空档里。
+	uses := map[int64][]*ent.HcmPerStaffUse{}
 	for _, row := range rows {
-		if row.EmploymentID == nil || uses[*row.EmploymentID] != nil {
+		if row.EmploymentID == nil {
 			return ErrConflict
 		}
-		uses[*row.EmploymentID] = row
+		id := *row.EmploymentID
+		uses[id] = append(uses[id], row)
 	}
 	return x.attachUses(uses)
 }
 
-// attachUses 不推测缺失履历，不按编号大小选择返聘号。
-func (x *staffSource) attachUses(uses map[int64]*ent.HcmPerStaffUse) error {
+// attachUses 保留各号原始有效期间，返聘及历史回查共用同一组已核事实。
+func (x *staffSource) attachUses(uses map[int64][]*ent.HcmPerStaffUse) error {
 	if len(uses) != len(x.jobs) {
 		return ErrConflict
 	}
@@ -207,17 +222,24 @@ func (x *staffSource) attachUses(uses map[int64]*ent.HcmPerStaffUse) error {
 	return nil
 }
 
-// addWork 核对实际期间及离职依据，不按当前主店反推旧归属。
-func (x *staffSource) addWork(j *ent.HcmPerEmployment, r *ent.HcmPerStaffUse) error {
-	if r == nil || r.ValidUntil == nil || j.ValidUntil == nil || !r.ValidFrom.Equal(j.ValidFrom) || !r.ValidUntil.Equal(*j.ValidUntil) || j.ExitRef == nil || *j.ExitRef == "" {
+// addWork 核对实际期间及离职依据。相邻版本必须无缝衔接，最后一段恰好止于工作截止日。
+func (x *staffSource) addWork(j *ent.HcmPerEmployment, rows []*ent.HcmPerStaffUse) error {
+	if len(rows) == 0 || j.ValidUntil == nil || j.ExitRef == nil || *j.ExitRef == "" {
 		return ErrConflict
 	}
-	owner := x.owners[r.OwnerID]
-	if owner == nil {
+	q, next := x.q, j.ValidFrom
+	for _, r := range rows {
+		owner := x.owners[r.OwnerID]
+		if owner == nil || r.ValidUntil == nil || !r.ValidFrom.Equal(next) || !r.ValidUntil.After(next) {
+			return ErrConflict
+		}
+		// 原号主必须在本次已核准的同人根集合内，旧号不因换版而丢失。
+		w := perstore.StaffWork{TenantID: q.TenantID, Company: q.Company, Root: q.Root, OriginalSubject: owner.SubjectKey, Number: owner.StaffNo, Confirmed: true, Period: rosterSpan(r.ValidFrom, r.ValidUntil)}
+		q.History = append(q.History, w)
+		next = *r.ValidUntil
+	}
+	if !next.Equal(*j.ValidUntil) {
 		return ErrConflict
 	}
-	q := x.q
-	w := perstore.StaffWork{TenantID: q.TenantID, Company: q.Company, Root: q.Root, OriginalSubject: owner.SubjectKey, Number: owner.StaffNo, Confirmed: true, Period: rosterSpan(r.ValidFrom, r.ValidUntil)}
-	q.History = append(q.History, w)
 	return nil
 }

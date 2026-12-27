@@ -95,8 +95,22 @@ const workAccessGaps8 = `SELECT count(*) FROM (
  UNION ALL
  SELECT b.id FROM hcm_per_grant_basis b LEFT JOIN hcm_per_access_link l ON l.tenant_id=b.tenant_id AND l.id=b.access_link_id
  WHERE b.tenant_id=$1 AND b.state='WORK' AND b.end_at IS NULL
-  AND (l.id IS NULL OR l.ended_at IS NOT NULL OR l.kind IS DISTINCT FROM b.source_key OR l.book_id<>b.book_id OR l.grant_row_id<>b.grant_row_id)
+  AND (l.id IS NULL OR l.ended_at IS NOT NULL OR l.book_id<>b.book_id OR l.grant_row_id<>b.grant_row_id
+   OR b.kind<>'WORK' OR btrim(b.proof_ref)='' OR (b.source_key<>l.kind AND NOT (` + linkedGrant8 + `)))
 ) gap`
+
+// linkedGrant8 保留旧类别键。多工作来源按原授权类别和雇佣号精确核对，绑定还须属于原授权的成员。
+const linkedGrant8 = `b.source_key=l.kind||'.'||l.employment_id::text AND EXISTS (
+ SELECT FROM hcm_person_binding x JOIN sys_memberships m ON m.user_id=x.user_id AND m.tenant_id=l.tenant_id
+ WHERE x.id=b.binding_id AND x.bound_at<=b.start_at AND (x.ended_at IS NULL OR b.start_at<x.ended_at)
+ AND CASE l.kind
+  WHEN 'ASSIGNMENT' THEN EXISTS (SELECT FROM hcm_assignment a WHERE
+    (a.tenant_id,a.book_id,a.id,a.membership_id)=(l.tenant_id,l.book_id,l.grant_row_id,m.id))
+  WHEN 'DIRECT_GRANT' THEN EXISTS (SELECT FROM hcm_direct_grant g WHERE
+    (g.tenant_id,g.book_id,g.id,g.membership_id,g.binding_id)=(l.tenant_id,l.book_id,l.grant_row_id,m.id,x.id))
+  WHEN 'DELEGATION' THEN EXISTS (SELECT FROM hcm_delegation d WHERE
+    (d.tenant_id,d.book_id,d.id,d.delegate_member_id,d.delegate_binding_id)=(l.tenant_id,l.book_id,l.grant_row_id,m.id,x.id))
+  ELSE false END)`
 
 // workParticipantGaps8 原单根必须可追，单一接手或同人批准都不算完整经办与批准证据。
 const workParticipantGaps8 = `WITH RECURSIVE root AS (
@@ -125,29 +139,47 @@ const workReservationGaps8 = `SELECT count(*) FROM hcm_per_number_hold h
  LEFT JOIN hcm_per_series s ON (s.tenant_id,s.id)=(h.tenant_id,h.series_id)
  WHERE h.tenant_id=$1 AND h.ended_at IS NULL AND (s.id IS NULL OR h.accept_seq>s.last_seq OR h.generation<>s.generation)`
 
-// workPostGaps8 现行主职段没有被覆盖整段的现行岗位版本，逐段计一条。
+// workPostGaps8 同一公司、雇主、账套和岗位的有效版本可以相接，重叠版本不能靠并集合并消除。
 const workPostGaps8 = `SELECT count(*) FROM hcm_per_segment s
  JOIN hcm_per_employment e ON (e.tenant_id,e.id)=(s.tenant_id,s.employment_id)
  WHERE s.tenant_id=$1 AND s.kind='PRIMARY' AND s.replaced_by IS NULL AND NOT EXISTS (
-  SELECT 1 FROM hcm_per_post_version p WHERE p.tenant_id=s.tenant_id AND p.employer_key=e.employer_key
+  SELECT FROM (
+   SELECT p.company_key,daterange(p.valid_from,p.valid_until,'[)') AS span,
+    lag(daterange(p.valid_from,p.valid_until,'[)')) OVER (ORDER BY p.valid_from,p.id) AS prior
+   FROM hcm_per_post_version p WHERE p.tenant_id=s.tenant_id AND p.employer_key=e.employer_key
    AND p.book_id=s.origin_book_id AND p.quota_key=s.quota_key AND p.location_key=s.worksite_key
    AND p.org_id=s.org_id AND p.position_key=s.position_key AND p.replaced_by IS NULL
-   AND daterange(p.valid_from,p.valid_until,'[)') @> daterange(s.valid_from,s.valid_until,'[)'))`
+   AND daterange(p.valid_from,p.valid_until,'[)') && daterange(s.valid_from,s.valid_until,'[)')
+  ) v HAVING count(DISTINCT v.company_key)=1 AND ` + continuousVersions8 + `)`
 
-// workCapacityGaps8 现行主职段没有被覆盖整段的现行编制，逐段计一条。
+// workCapacityGaps8 按同公司同岗同额度核覆盖，逐片数量和单位另由 workSeats8 核对。
 const workCapacityGaps8 = `SELECT count(*) FROM hcm_per_segment s
  JOIN hcm_per_employment e ON (e.tenant_id,e.id)=(s.tenant_id,s.employment_id)
  WHERE s.tenant_id=$1 AND s.kind='PRIMARY' AND s.replaced_by IS NULL AND NOT EXISTS (
-  SELECT 1 FROM hcm_per_capacity c WHERE c.tenant_id=s.tenant_id AND c.company_key=e.employer_key
+  SELECT FROM (
+   SELECT daterange(c.valid_from,c.valid_until,'[)') AS span,
+    lag(daterange(c.valid_from,c.valid_until,'[)')) OVER (ORDER BY c.valid_from,c.id) AS prior
+   FROM hcm_per_capacity c WHERE c.tenant_id=s.tenant_id AND c.company_key=e.employer_key
    AND c.quota_key=s.quota_key AND c.org_id=s.org_id AND c.position_key=s.position_key AND c.superseded_by IS NULL
-   AND daterange(c.valid_from,c.valid_until,'[)') @> daterange(s.valid_from,s.valid_until,'[)'))`
+   AND daterange(c.valid_from,c.valid_until,'[)') && daterange(s.valid_from,s.valid_until,'[)')
+  ) v HAVING ` + continuousVersions8 + `)`
+
+// continuousVersions8 相邻两版不能重叠，并集须覆盖完整任职期，无界末段也要有无界版本。
+const continuousVersions8 = `bool_and(v.prior IS NULL OR NOT (v.prior && v.span))
+ AND range_agg(v.span) @> daterange(s.valid_from,s.valid_until,'[)')`
 
 // workDailyGaps8 已确认逐日交接没有同事项的成功回执计一条，声明区间内每个缺证日各计一条，不按前后日推断。
 const workDailyGaps8 = `SELECT
  (SELECT count(*) FROM hcm_per_handoff h
   WHERE h.tenant_id=$1 AND h.format_code='PER_DAY' AND h.state='CONFIRMED' AND NOT EXISTS (
    SELECT 1 FROM hcm_per_delivery d WHERE d.tenant_id=h.tenant_id AND d.book_id=h.book_id AND d.followup_id=h.followup_id
-    AND d.kind='HANDOFF' AND d.state='SUCCESS' AND d.receipt_key=h.receipt_ref))
+    AND d.kind='HANDOFF' AND d.state='SUCCESS' AND d.instruction_key=h.instruction_key AND d.revision_id=h.revision_id
+    AND btrim(d.target_ref)<>'' AND btrim(d.receipt_key)<>'' AND btrim(d.receipt_ref)<>'' AND d.receipt_ref=h.receipt_ref
+    -- 若有原始登记，目标必须一致。逐项目标和编号组合只能命中本次投递。
+    AND NOT EXISTS (SELECT FROM hcm_per_evidence e WHERE e.tenant_id=d.tenant_id AND e.followup_id=d.followup_id
+     AND e.proof_kind='REGISTER' AND (e.book_id,e.revision_id,e.basis->>'target') IS DISTINCT FROM (d.book_id,d.revision_id,d.target_ref))
+    AND NOT EXISTS (SELECT FROM hcm_per_delivery r WHERE r.tenant_id=d.tenant_id AND r.target_ref=d.target_ref
+     AND r.receipt_key=d.receipt_key AND r.id<>d.id)))
  +(SELECT count(*) FROM hcm_per_followup f
    CROSS JOIN LATERAL generate_series(f.from_day::timestamp,(f.until_day-1)::timestamp,interval '1 day') AS gap(missing)
    WHERE f.tenant_id=$1 AND f.routing='WORK' AND f.employment_id IS NOT NULL

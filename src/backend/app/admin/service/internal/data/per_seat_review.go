@@ -24,13 +24,13 @@ func (q *SeatOrder) fixedLimit() ([]per.SeatLimit, error) {
 	return []per.SeatLimit{{Quota: j.Need.Quota, Period: j.Need.Period, Limit: 1, Version: q.Document.RevisionID}}, nil
 }
 
-// unitNumber 固定单位是独立的原件，其余只能是从一开始的规范十进制编号。
-func (q SeatOrder) unitNumber(key string) (int32, bool) {
+// unitNumber 固定单位是独立的原件，名册启用后只取已核实的单位。
+func (q SeatOrder) unitNumber(row *ent.HcmPerSeat) (int32, bool) {
 	if q.fixed != "" {
-		return 1, key == q.fixed
+		return 1, row.UnitKey == q.fixed && row.Amount == "1"
 	}
-	n, err := strconv.ParseInt(key, 10, 32)
-	return int32(n), err == nil && n > 0 && strconv.FormatInt(n, 10) == key
+	n, ok := q.units[row.ID]
+	return n, ok
 }
 
 // unitKey 只在整单核对通过后将同一批准件的原键原样保存。

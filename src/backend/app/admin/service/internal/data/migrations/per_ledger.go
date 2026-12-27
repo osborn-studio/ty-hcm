@@ -269,6 +269,18 @@ UNION ALL
 SELECT tenant_id,'hcm_per_delivery',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_delivery r
 `
 
+// perBatchLeases 每个非空租约各算一笔，过期但尚未核清的任务也不能遗漏。
+const perBatchLeases = `), leases AS (
+ SELECT tenant_id FROM hcm_per_batch WHERE lease_until IS NOT NULL`
+
+// perRecognitionLeases 资料扩展已有识别任务，早于交接表上线。
+const perRecognitionLeases = `
+ UNION ALL SELECT tenant_id FROM hcm_per_recognition WHERE lease_until IS NOT NULL`
+
+// perDeliveryLeases 逐日交接扩展后再核对投递租约。
+const perDeliveryLeases = `
+ UNION ALL SELECT tenant_id FROM hcm_per_delivery WHERE lease_until IS NOT NULL`
+
 // perLedgerTotals 对新旧目录使用同一比较口径。
 const perLedgerTotals = `
 -- 固定来源与行摘要顺序，不依赖物理存储顺序。
@@ -278,7 +290,7 @@ const perLedgerTotals = `
 ), people AS (
  SELECT tenant_id,count(*) AS total,max(id) AS highest FROM hcm_per_person GROUP BY tenant_id
 ), jobs AS (
- SELECT tenant_id,count(*) AS active FROM hcm_per_batch WHERE lease_until IS NOT NULL GROUP BY tenant_id
+ SELECT tenant_id,count(*) AS active FROM leases GROUP BY tenant_id
 ), numbers AS (
  SELECT tenant_id,next_value FROM hcm_per_counter WHERE series_key='permanent'
 -- 永久编号水位与人员记录主键分别核验。
@@ -305,18 +317,22 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 
 // perLedgerQuery 按冻结目录选择已存在的表，旧版不尝试读取新增表。
 func perLedgerQuery(fp string) string {
-	query := perLedgerBase + perLedgerCases + perLedgerTotals
+	rows, leases := perLedgerBase+perLedgerCases, perBatchLeases
 	switch fp {
-	case per0007TrustedFingerprint, per0011TrustedFingerprint, per0011IncrementFingerprint, perSeatReleaseFingerprint, PERGuardFingerprint():
-		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerActions + perLedgerTotals
+	case per0007TrustedFingerprint, per0011TrustedFingerprint, per0011IncrementFingerprint, perSeatReleaseFingerprint, perRelationFingerprint, perPaidMonthFingerprint, PERGuardFingerprint():
+		rows += perLedgerMaterials + perLedgerPeriods + perLedgerActions
+		leases += perRecognitionLeases + perDeliveryLeases
+	// 期间和资料两版都有识别任务，均尚无投递表。
 	case per0006TrustedFingerprint:
-		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerTotals
+		rows += perLedgerMaterials + perLedgerPeriods
+		leases += perRecognitionLeases
 	case per0005TrustedFingerprint:
-		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerTotals
+		rows += perLedgerMaterials
+		leases += perRecognitionLeases
 	case per0010TrustedFingerprint:
-		query = perLedgerBase + perLedgerTotals
+		rows = perLedgerBase
 	}
-	return query
+	return rows + leases + perLedgerTotals
 }
 
 // scanPERTenants 逐行核实租户和摘要。

@@ -17,17 +17,27 @@ type MaterialJobs struct {
 	WithParts func(context.Context, int64, func(context.Context) error) error       // 覆盖同企业临时件的事务外删除互斥。
 }
 
-// lockUseJob 按本件持久用途定位，独立清除与重封不代表原经办人办理。
+// firstUseJob 只在取锁前定位本件的持久用途。
+func firstUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) (*ent.HcmPerRetention, error) {
+	return tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret)).Order(u.ByID()).First(ctx)
+}
+
+// lockUseJob 清除仍必须持有本件的保存依据。
 func lockUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) error {
-	row, err := tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret)).Order(u.ByID()).First(ctx)
+	row, err := firstUseJob(ctx, tx, tenant, secret)
 	if err != nil {
 		return err
 	}
-	if _, err = roles.LockPersonnelJob(ctx, tx, row, nil); err != nil {
+	return lockKnownUse(ctx, tx, row)
+}
+
+// lockKnownUse 独立清除与重封不代表原经办人办理。
+func lockKnownUse(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRetention) error {
+	if _, err := roles.LockPersonnelJob(ctx, tx, row, nil); err != nil {
 		return err
 	}
 	// 取锁期间保存期若已改挂或换版，本轮放弃。
-	ok, err := tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret), u.ID(row.ID), u.Version(row.Version)).Exist(ctx)
+	ok, err := tx.HcmPerRetention.Query().Where(u.TenantID(row.TenantID), u.SecretID(row.SecretID), u.ID(row.ID), u.Version(row.Version)).Exist(ctx)
 	if err != nil || !ok {
 		return errSecret
 	}

@@ -21,17 +21,18 @@ type ResolutionPair struct {
 
 // ResolutionFacts 仅供同一事务内复查，身份证件和工资卡只加载引用。
 type ResolutionFacts struct {
-	From       *ent.HcmPerPerson       // 转出档
-	To         *ent.HcmPerPerson       // 接受档
-	Jobs       []*ent.HcmPerEmployment // 历次雇佣
-	Segments   []*ent.HcmPerSegment    // 全部任职段
-	Bindings   []*ent.HcmPersonBinding // 原账号和当前账号
-	Dockets    []*ent.HcmPerDocket     // 原单，按状态复核冲突
-	Uses       []*ent.HcmPerStaffUse   // 历次工作号和公司主号
-	Owners     []*ent.HcmPerStaffOwner // 首次认领依据
-	Profiles   []*ent.HcmPerProfile    // 已封存的版本引用
-	Retentions []*ent.HcmPerRetention  // 使用权及清除期限
-	Handoffs   []*ent.HcmPerHandoff    // 相关交接清单
+	BlockingRevision int64                   `json:"-"` // 仅用于同事务回查已核实的阻断单据，不直接对外展示。
+	From             *ent.HcmPerPerson       // 转出档
+	To               *ent.HcmPerPerson       // 接受档
+	Jobs             []*ent.HcmPerEmployment // 历次雇佣
+	Segments         []*ent.HcmPerSegment    // 全部任职段
+	Bindings         []*ent.HcmPersonBinding // 原账号和当前账号
+	Dockets          []*ent.HcmPerDocket     // 原单，按状态复核冲突
+	Uses             []*ent.HcmPerStaffUse   // 历次工作号和公司主号
+	Owners           []*ent.HcmPerStaffOwner // 首次认领依据
+	Profiles         []*ent.HcmPerProfile    // 已封存的版本引用
+	Retentions       []*ent.HcmPerRetention  // 使用权及清除期限
+	Handoffs         []*ent.HcmPerHandoff    // 相关交接清单
 }
 
 // resolutionLock 批量装载期间只用本次事务，不在列表中逐项查库。

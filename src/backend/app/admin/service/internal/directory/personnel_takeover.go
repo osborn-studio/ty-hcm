@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -13,6 +14,8 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/orgclock"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
@@ -122,7 +125,7 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 		return nil, err
 	}
 	// 预览不输出原经办人和候选的个人资料。
-	op.Basis = orgDigest(t.Guard, row.ID, row.Version, row.OwnerBindingID, row.OwnerEpoch, row.FillEpoch, row.MatchEpoch, row.Stage, row.BasisDigest, t.row.ID, t.Value.Version, op.Officer, op.Next, q.Reason, op.Names, op.Parties, op.Reviewers, fields, op.Stores)
+	op.Basis = orgDigest(t.Guard, row.ID, row.Version, row.OwnerBindingID, row.OwnerEpoch, row.FillEpoch, row.MatchEpoch, row.Stage, row.BasisDigest, t.row.ID, t.Value.Version, op.Officer, op.Next, q.Reason, op.Names, op.Parties, op.Reviewers, fields, op.Stores, op.NameDigest)
 	return t.checkTransfer(q, op, req)
 }
 
@@ -130,6 +133,10 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 func (t *approvalTicket) checkTransfer(q *api.PersonnelApprovalAction, op *perstore.Takeover, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
 	if err := t.prepareTakeover(op); err != nil {
 		return nil, err
+	}
+	// 所有入职接手都要签署当前候选依据。
+	if op.NameBasis != "" {
+		op.Basis = orgDigest(op.Basis, op.NameBasis)
 	}
 	// 预览后事由发生变化必须重新核对。
 	op.Basis = orgDigest(op.Basis, op.Cause)
@@ -197,14 +204,71 @@ func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
 	if err = op.ReadRelease(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	if err = op.ReadNames(t.ctx, t.Tx); err != nil || len(op.Names) == 0 {
+	if err = op.ReadNames(t.ctx, t.Tx); err != nil {
 		return err
+	}
+	// 即使首稿尚无核对行，也按本次锁内的完整事实查重。
+	if t.row.FormKey == "entry" {
+		return t.reviewLatestNames(op)
 	}
 	return t.readNameCandidates(op)
 }
 
+// reviewLatestNames 以新组涉及的全部门店核验接手权限，再选独立核对人。
+func (t *approvalTicket) reviewLatestNames(op *perstore.Takeover) error {
+	rows, err := t.nameScope(op, op.Next)
+	if err != nil {
+		return err
+	}
+	// 核准唯一匹配和确实无人都不派同名任务。
+	if len(rows) != 0 {
+		t.nameReviewers(op, rows)
+	}
+	return nil
+}
+
+// nameScope 接手、送审、审批及确认生效均按经办人当前绑定核实本单和全部冲突门店。
+func (t *approvalTicket) nameScope(op *perstore.Takeover, handler flow.Actor) ([]*ent.HcmPerPerson, error) {
+	m := t.team.Members[handler.MemberID]
+	if m == nil || workActor(m) != handler || !t.permit(m, "entry", "submit", "DRAFT") {
+		return nil, ErrForbidden
+	}
+	rows, err := t.latestNames(op)
+	if err != nil {
+		return nil, err
+	}
+	// 任务为空并不代表没有门店范围，尤其是核准原人唯一命中。
+	if !t.coversCandidates(m, op.Stores) {
+		return nil, ErrForbidden
+	}
+	return rows, nil
+}
+
+// latestNames 按登录账套的当前营业日重新读取本版核准来源。
+func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson, error) {
+	version, err := per.RecordID(t.body.Version)
+	if err != nil {
+		return nil, ErrConflict
+	}
+	date, err := orgclock.Day(t.Now, t.team.Book.TimeZone)
+	if err != nil {
+		return nil, err
+	}
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return nil, err
+	}
+	// 各类命中均按同一当前版和执行回执确认哪些登记仍在办。
+	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Day: day, Store: t.body.Store, Key: t.body.Key, Version: version}
+	op.InProgress = CandidateDockets(t.ctx, t.Tx, t.row.TenantID)
+	return op.RebuildNames(t.ctx, t.Tx, q, t.body.Digest)
+}
+
 // readNameCandidates 批量取得整个候选组，缺失或重复均不允许转办。
 func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
+	if len(op.Names) == 0 {
+		return nil
+	}
 	var ids []int64
 	for _, v := range op.Names {
 		ids = append(ids, *v.CandidateID)
@@ -221,7 +285,20 @@ func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
 		return err
 	}
 	t.nameReviewers(op, rows)
-	return nil
+	return t.nameStore().TakeoverNameSet(t.ctx, t.Tx, op, rows)
+}
+
+// nameStore 只借用本次审批的企业资料库，不接收外部标记或姓名。
+func (t *approvalTicket) nameStore() data.SecretRepo {
+	switch a := t.approvalViews.(type) {
+	case OriginalAccess:
+		return a.Store
+	case *OriginalAccess:
+		if a != nil {
+			return a.Store
+		}
+	}
+	return data.SecretRepo{}
 }
 
 // nameReviewers 逐人复算同一授权，避开本人、候选和整条经办链。

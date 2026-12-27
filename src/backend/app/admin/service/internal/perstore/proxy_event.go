@@ -23,15 +23,8 @@ type ProxyEvent struct {
 
 // Append 每次在已锁原单上追加一份完整受控证据，改变版本防止另一页覆盖结论。
 func (q ProxyEvent) Append(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
-	if tx == nil || !proxyDocket(d) || !q.matches(d) {
-		return flow.ErrInvalid
-	}
-	ok, err := tx.HcmPersonBinding.Query().Where(b.ID(q.Actor.BindingID), b.PersonKey(q.Actor.PersonKey), b.EndedAtIsNil()).Exist(ctx)
-	if err != nil {
+	if err := q.authorizedProxy(ctx, tx, d); err != nil {
 		return err
-	}
-	if !ok {
-		return flow.ErrForbidden
 	}
 	// 先读上次决定，不能由请求跳过尚未解决的异议。
 	prev, err := lastProxy(ctx, tx, d)
@@ -44,6 +37,29 @@ func (q ProxyEvent) Append(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket)
 		return err
 	}
 	return q.persist(ctx, tx, d, proxyBasis{Record: next, Edition: prev.Edition + 1, Form: digest(d.Form), Kind: q.Action.Kind, Checked: q.Action.Checked})
+}
+
+// authorizedProxy 先核本代填写引用和指派，再校验实际办理账号。
+func (q ProxyEvent) authorizedProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
+	if tx == nil {
+		return flow.ErrInvalid
+	}
+	allowed, err := proxyWriter(ctx, tx, d)
+	if err != nil {
+		return err
+	}
+	if !allowed || !q.matches(d) {
+		return flow.ErrInvalid
+	}
+	// 本人确认与经办代录都必须由仍在用的本人绑定签字。
+	ok, err := tx.HcmPersonBinding.Query().Where(b.ID(q.Actor.BindingID), b.PersonKey(q.Actor.PersonKey), b.EndedAtIsNil()).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return flow.ErrForbidden
+	}
+	return nil
 }
 
 // matches 当前经办才能代录、改动和核实。本人反馈与当面核对人独立核对。
