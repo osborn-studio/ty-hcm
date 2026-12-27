@@ -66,6 +66,7 @@ func (v *intake0035) selfAnswerBody0035(t *testing.T, q selfAnswer0035) object {
 	body := object{"caseId": strconv.FormatInt(v.d.CaseID, 10), "requestId": q.Request,
 		"revision": strconv.FormatInt(v.d.RevisionID, 10), "version": strconv.FormatInt(v.d.Version, 10),
 		"epoch": strconv.FormatInt(v.d.FillEpoch, 10), "action": q.Action}
+	// 确认不带字段和原因，报错才带项目与说明。
 	if len(q.Fields) > 0 {
 		body["fields"] = q.Fields
 	}
@@ -154,8 +155,8 @@ func selfSaveFlow0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	first := f.call(t, "my-entry/save", saveBody, 200)
 	v.refresh0037(t)
 	require.Equal(t, strconv.FormatInt(v.d.Version, 10), fmt.Sprint(first["version"]))
-	selfSaveReplay0035(t, v, f, request, saveBody, first["version"])
-	selfSaveChanged0035(t, v, f, values, saveBody)
+	v.selfSaveReplay0035(t, f, saveBody, first)
+	v.selfSaveChanged0035(t, f, values, saveBody)
 	selfSavePhone0035(t, v, f)
 }
 
@@ -169,18 +170,19 @@ func selfSaveStale0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 }
 
 // selfSaveReplay0035 同请求号重试只回读数、不推进版本且只保留一条受理。
-func selfSaveReplay0035(t *testing.T, v *intake0035, f *fixture, request string, saveBody object, version any) {
+func (v *intake0035) selfSaveReplay0035(t *testing.T, f *fixture, saveBody, first object) {
 	t.Helper()
+	request := saveBody["requestId"].(string)
 	before := v.d.Version
 	retry := f.call(t, "my-entry/save", saveBody, 200)
-	require.Equal(t, version, retry["version"])
+	require.Equal(t, first["version"], retry["version"])
 	require.Equal(t, before, v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID).Version)
 	require.Equal(t, 1, v.db.Client.HcmCommand.Query().Where(hcmcommand.TenantID(1),
 		hcmcommand.ActionCode("PER_SELF_SAVE"), hcmcommand.RequestKey(request)).CountX(v.ctx))
 }
 
 // selfSaveChanged0035 同一请求号换内容必须冲突，不能伪装重放。
-func selfSaveChanged0035(t *testing.T, v *intake0035, f *fixture, values map[string]string, saveBody object) {
+func (v *intake0035) selfSaveChanged0035(t *testing.T, f *fixture, values map[string]string, saveBody object) {
 	t.Helper()
 	diff := object{}
 	for k, value := range saveBody {
@@ -377,6 +379,7 @@ func (w sharedSwap0035) swap(t *testing.T) {
 func (w sharedSwap0035) adopt(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, cmd int64) error {
 	p := tx.Client().HcmPerPerson.GetX(ctx, *row.PersonID)
 	at := time.Now().UTC()
+	// 真实在职用途与当前档案行一起锁定。
 	uses, err := data.LockProfileWorks(ctx, tx, data.ProfileWorkQuery{Tenant: p.TenantID, Person: p.ID, At: at})
 	if err != nil || len(uses) == 0 {
 		if err == nil {

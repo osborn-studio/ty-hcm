@@ -155,30 +155,45 @@ func (p SelfPortImpl) CheckFiles(ctx context.Context, tx *ent.Tx, k identity.Ent
 
 // RecordSelf 暂存只密封掩码项，声明时落本人真实性证据并切步。
 func (p SelfPortImpl) RecordSelf(ctx context.Context, tx *ent.Tx, k identity.EntryScope, edit EntryEdit) error {
-	e, err := data.LoadSelfEntry(ctx, tx, k, time.Now().UTC())
-	if err != nil || e.Form.Target != edit.Target {
-		if err == nil {
-			err = roles.ErrConflict
-		}
+	e, err := selfRecordEntry(ctx, tx, k, edit.Target)
+	if err != nil {
 		return err
 	}
 	store, err := p.store(e.Row.TenantID)
 	if err != nil {
 		return err
 	}
-	code := selfSaveCommand
-	if edit.Submit {
-		code = selfSubmitCommand
-	}
-	cmd, err := selfCommandRow(ctx, tx, e, selfCommandKey{Code: code, Request: edit.Request})
+	cmd, err := selfRecordCommand(ctx, tx, e, edit)
 	if err != nil {
 		return err
 	}
+	// 暂存与声明共用同一受理命令和本单页面版本。
 	write := data.SelfWriteContext{TX: tx, Store: store, Command: cmd.ID}
 	if edit.Submit {
 		return e.Declare(ctx, write, edit.Confirm)
 	}
 	return e.SaveValues(ctx, write, selfMasked(edit))
+}
+
+// selfRecordEntry 重新读取本单并核对本次页面版本。
+func selfRecordEntry(ctx context.Context, tx *ent.Tx, k identity.EntryScope, target data.FormTarget) (data.SelfEntry, error) {
+	e, err := data.LoadSelfEntry(ctx, tx, k, time.Now().UTC())
+	if err != nil {
+		return data.SelfEntry{}, err
+	}
+	if e.Form.Target != target {
+		return data.SelfEntry{}, roles.ErrConflict
+	}
+	return e, nil
+}
+
+// selfRecordCommand 定位本命令已登记的受理记录。
+func selfRecordCommand(ctx context.Context, tx *ent.Tx, e data.SelfEntry, edit EntryEdit) (*ent.HcmCommand, error) {
+	code := selfSaveCommand
+	if edit.Submit {
+		code = selfSubmitCommand
+	}
+	return selfCommandRow(ctx, tx, e, selfCommandKey{Code: code, Request: edit.Request})
 }
 
 // selfMasked 只取本次掩码声明的变更值，未点名项不接受页面输入。

@@ -202,6 +202,7 @@ func (r *selfValueRead) shared(keys []string) error {
 		return err
 	}
 	read := selfSharedRead{entry: r.entry, ctx: r.ctx, tx: r.tx, store: r.store, rows: rows}
+	// 逐项读取与当前档案现值一致的共用字段。
 	for _, key := range keys {
 		text, err := read.text(key)
 		if err != nil {
@@ -273,6 +274,7 @@ func (r selfSharedRead) text(key string) (string, error) {
 		return "", roles.ErrForbidden
 	}
 	secret, used, err := r.secret(key, v, row)
+	// 用途失效、缺字段或跨版都不能返回旧值。
 	if err != nil || !usable(used) {
 		if err == nil {
 			err = roles.ErrNotFound
@@ -282,6 +284,11 @@ func (r selfSharedRead) text(key string) (string, error) {
 	if key == "identity.kind" {
 		return r.kind(secret)
 	}
+	return r.value(key, secret)
+}
+
+// value 验读共用密文并按银行卡结构取出所需项。
+func (r selfSharedRead) value(key string, secret *ent.HcmPerSecret) (string, error) {
 	raw, err := r.store.Keys.verify(secret)
 	if err != nil {
 		return "", errSecret
@@ -395,6 +402,7 @@ func (r selfReasonRead) text(id, command int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// 说明用途必须仍在保留期内。
 	used, err := r.tx.HcmPerRetention.Query().Where(u.TenantID(r.entry.Row.TenantID), u.SecretID(id), u.State("OPEN"), u.ClosedAtIsNil()).
 		Order(ent.Desc(u.FieldID)).First(r.ctx)
 	if err != nil {
@@ -403,6 +411,7 @@ func (r selfReasonRead) text(id, command int64) (string, error) {
 	if !usable(used) {
 		return "", roles.ErrNotFound
 	}
+	// 密文摘要在验读前先核对。
 	raw, err := r.store.Keys.verify(row)
 	if err != nil {
 		return "", errSecret
@@ -432,6 +441,7 @@ func (e SelfEntry) Offer(ctx context.Context, tx *ent.Tx, store SecretRepo) (per
 	if err = e.offerUse(ctx, tx, ref); err != nil {
 		return per.EntryArrangement{}, err
 	}
+	// 验读密文后只投影本人可读安排。
 	raw, err := store.Keys.verify(row)
 	if err != nil {
 		return per.EntryArrangement{}, errSecret
@@ -560,14 +570,8 @@ func (e SelfEntry) photoSlots() (SelfPhotos, map[int64]int64) {
 	var out SelfPhotos
 	ids := map[int64]int64{}
 	for _, file := range e.Form.Content.Originals.Files {
-		switch file.Category {
-		case "ID_FRONT", "ID_BOTH":
-			out.Front = file.ID
-		case "ID_BACK":
-			out.Back = file.ID
-		case "ID_INFO":
-			out.Page = file.ID
-		}
+		// 按槽位记录证件正反面和其他资料页。
+		setPhotoSlot(&out, file.Category, file.ID)
 		if file.ID > 0 {
 			ids[file.ID] = file.Secret
 		}
@@ -581,6 +585,18 @@ func (e SelfEntry) photoSlots() (SelfPhotos, map[int64]int64) {
 	return out, ids
 }
 
+// setPhotoSlot 把原件类别映射到本人可见槽位。
+func setPhotoSlot(out *SelfPhotos, category string, id int64) {
+	switch category {
+	case "ID_FRONT", "ID_BOTH":
+		out.Front = id
+	case "ID_BACK":
+		out.Back = id
+	case "ID_INFO":
+		out.Page = id
+	}
+}
+
 // picture 原件、密文和保留用途须同时属于本单当前版本。
 func (e SelfEntry) picture(ctx context.Context, tx *ent.Tx, id, secret int64) error {
 	if err := e.assetLive(ctx, tx, id, secret); err != nil {
@@ -589,6 +605,7 @@ func (e SelfEntry) picture(ctx context.Context, tx *ent.Tx, id, secret int64) er
 	if err := e.secretLive(ctx, tx, secret); err != nil {
 		return err
 	}
+	// 保留用途仍须有效。
 	used, err := tx.HcmPerRetention.Query().Where(u.TenantID(e.Row.TenantID), u.SecretID(secret), u.State("OPEN"),
 		u.ClosedAtIsNil()).Order(ent.Desc(u.FieldID)).First(ctx)
 	if err != nil {

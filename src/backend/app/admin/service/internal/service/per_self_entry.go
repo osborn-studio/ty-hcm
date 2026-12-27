@@ -282,7 +282,7 @@ type selfUploadRun struct {
 
 // execute 先核专用会话和页面版本，再按阶段处理本次上传。
 func (r selfUploadRun) execute() (*api.MyEntryUploadReply, error) {
-	scope, err := r.platform.auth.EntrySession(r.ctx, token(r.ctx), r.in.CaseId, "UPLOAD")
+	scope, err := r.scope()
 	if err != nil {
 		return nil, err
 	}
@@ -294,6 +294,16 @@ func (r selfUploadRun) execute() (*api.MyEntryUploadReply, error) {
 	if err = r.checkPhase(e); err != nil {
 		return nil, err
 	}
+	return r.upload(scope, e)
+}
+
+// scope 每次上传都从当前专用会话重新定位本人与单据。
+func (r selfUploadRun) scope() (identity.EntryScope, error) {
+	return r.platform.auth.EntrySession(r.ctx, token(r.ctx), r.in.CaseId, "UPLOAD")
+}
+
+// upload 取正式材料仓储和命令后处理本次分块或合件。
+func (r selfUploadRun) upload(scope identity.EntryScope, e data.SelfEntry) (*api.MyEntryUploadReply, error) {
 	store, err := r.store(e)
 	if err != nil {
 		return nil, err
@@ -302,6 +312,7 @@ func (r selfUploadRun) execute() (*api.MyEntryUploadReply, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 目标与文件元数据只取服务端核过的本单。
 	return projectUpload(r.ctx, r.materials(scope, e, store, cmd), r.plan(e, store, cmd), r.in)
 }
 
