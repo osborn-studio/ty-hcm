@@ -78,6 +78,16 @@ func checkGuardReady22(t *testing.T, ready data.SecretRepo) {
 	if cfg := platform.RecognitionConfig(); !cfg.Enabled || cfg.Version != "PP-TEST" {
 		t.Fatal("完整守卫下错误停用")
 	}
+	// 全局探测不要求企业密钥，避免正式装配在租户 0 被误停用。
+	probe := ready
+	probe.Keys = nil
+	platform.Materials = func(int64) data.SecretRepo { return probe }
+	if cfg := platform.RecognitionConfig(); !cfg.Enabled {
+		t.Fatal("全局守卫齐全却被探测租户密钥误停用")
+	}
+	if recognitionMaterialsReady(probe) {
+		t.Fatal("已选企业入口缺少密钥仍被放行")
+	}
 	platform.Materials = nil
 	if cfg := platform.RecognitionConfig(); cfg.Enabled || cfg.Version != "MANUAL" {
 		t.Fatal("未装资料仓储时仍显示启用")

@@ -44,7 +44,7 @@ func NewRecognitionWorker(db *ent.Client, materials func(int64) data.SecretRepo,
 
 // Round 执行一轮扫描与识别，配置停用或没有新版本时返回零且不取照片。
 func (w *RecognitionWorker) Round(ctx context.Context, at time.Time) (int, error) {
-	if w == nil || w.DB == nil || w.Materials == nil || !w.Config.Enabled || at.IsZero() || !recognitionMaterialsReady(w.Materials(0)) {
+	if w == nil || w.DB == nil || w.Materials == nil || !w.Config.Enabled || at.IsZero() || !recognitionWiringReady(w.Materials(0)) {
 		return 0, nil
 	}
 	jobs, from, err := w.collect(ctx, at)

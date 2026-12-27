@@ -60,9 +60,9 @@ func (s *Platform) RecognitionConfig() LocalRecognition {
 	return cfg
 }
 
-// recognitionMaterials 只探测全局资料守卫，不打开任何企业资料或密钥。
+// recognitionMaterials 只探测全局资料守卫，不按探测租户要求企业密钥。
 func (s *Platform) recognitionMaterials() bool {
-	return s != nil && s.Materials != nil && recognitionMaterialsReady(s.Materials(0))
+	return s != nil && s.Materials != nil && recognitionWiringReady(s.Materials(0))
 }
 
 // token 只从请求头读取凭据，不接收查询参数。
