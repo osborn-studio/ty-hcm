@@ -16,9 +16,10 @@ import (
 
 // ExitWork 只包含本工作未被更正替代的历史和当前行。
 type ExitWork struct {
-	Segments []*ent.HcmPerSegment // 含提前结束的兼岗与支援。
-	Seats    []*ent.HcmPerSeat    // 已退的片段不会二次释放。
-	Basis    []*ent.HcmPerBasis   // 当前任职依据。
+	Exemption []string             `json:",omitempty"` // 当前主岗的免占原因密文摘要。
+	Segments  []*ent.HcmPerSegment // 含提前结束的兼岗与支援。
+	Seats     []*ent.HcmPerSeat    // 已退的片段不会二次释放。
+	Basis     []*ent.HcmPerBasis   // 当前任职依据。
 }
 
 // Load 逐类批量加锁，后续判断和写入不逐项往返。
@@ -38,7 +39,10 @@ func (w *ExitWork) Load(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment
 		return err
 	}
 	w.Basis, err = tx.HcmPerBasis.Query().Where(b.TenantID(j.TenantID), b.SegmentIDIn(ids...)).Order(ent.Asc(b.FieldID)).ForUpdate().All(ctx)
-	return err
+	if err != nil {
+		return err
+	}
+	return w.loadExemption(ctx, tx, j)
 }
 
 // ExitOrigin 来自当前执行、登记和原始提交绑定，不能传入另一份工作。
@@ -96,7 +100,7 @@ func (w ExitWork) occupied(a orgfacts.Assignment, span orgfacts.Period) (bool, e
 	}
 	// 免占也须有明确核准，不能将缺失当作零。
 	for _, row := range w.Segments {
-		if row.SegmentNo == a.Segment && (found && !row.SeatExempt || !found && row.SeatExempt && row.ExemptRef != nil) {
+		if row.SegmentNo == a.Segment && (found && !row.SeatExempt || !found && w.approvedExempt(row)) {
 			return used, nil
 		}
 	}

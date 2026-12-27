@@ -9,11 +9,10 @@ import (
 
 // approvalDecision 先校验当前步骤、依据和任务，再由平台决定迁移。
 func (t *approvalTicket) approvalDecision(q *api.PersonnelApprovalAction) (per.ApprovalMove, error) {
-	if q.Action == "APPROVE" && t.body.History != nil {
-		if _, err := t.historyDigest(t.Value.Version); err != nil {
-			return per.ApprovalMove{}, err
-		}
+	if err := t.decisionBasis(q.Action); err != nil {
+		return per.ApprovalMove{}, err
 	}
+	// 只有业务依据有效才允许计算审批迁移。
 	v := t.Value
 	c := flow.Decision{Action: q.Action, Actor: workActor(t.me), Authorized: true, Number: v.Number, ExpectedVersion: v.Version, Generation: v.Generation, Reason: q.Reason}
 	if q.Action == "SUBMIT" {

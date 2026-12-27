@@ -3,14 +3,12 @@ package directory
 
 import (
 	"entgo.io/ent/dialect/sql"
-	"fmt"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
-	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // endWork 交接失败也不能留下已确认或部分释放的工作。
@@ -29,7 +27,7 @@ func (x *exitConfirmation) endWork(log *changeBatch) error {
 		return x.reconfirm(log)
 	}
 	// 冻结的月件按原顺序和原单发依据落库。
-	if err := x.close.saveHandoffs(log); err != nil {
+	if err := x.close.saveExitItems(log, x.uses); err != nil {
 		return err
 	}
 	return x.followItems()
@@ -115,41 +113,34 @@ func (x *exitConfirmation) releaseSeats(ids []int64, day *time.Time) error {
 	return exitCount(n, ids, err)
 }
 
-// followItems 原件仅有月份时挂逐项人工核实，不能由月份推造逐日收款或下游回执。
+// followItems 缺日覆盖按事项待核，跨月同一来源只生成一个无日的待核项。
 func (x *exitConfirmation) followItems() error {
 	var rows []*ent.HcmPerFollowupCreate
-	for _, item := range x.body.Term.Items {
-		if item.State == "NOT_APPLICABLE" || item.State == "CONFIRMED" {
+	seen := map[string]bool{}
+	for idx, item := range x.body.Term.Items {
+		u := x.uses[idx]
+		if seen[u.Key] || len(u.Existing) > 0 || item.State == "NOT_APPLICABLE" || item.State == "CONFIRMED" || item.State == "CHECKING" {
 			continue
 		}
-		row, err := x.followItem(item)
-		if err != nil {
-			return err
-		}
-		rows = append(rows, row)
+		seen[u.Key] = true
+		rows = append(rows, x.manualItem(u, item.State, item.Proof))
 	}
-	// 全部已查清时保留原清单，不重复建跟进。
 	if len(rows) == 0 {
 		return nil
 	}
 	return x.Tx.HcmPerFollowup.CreateBulk(rows...).Exec(x.ctx)
 }
 
-// followItem 以工作、类别、真实项目和月份去重。原责任队列保留在交接，当前确认人负责逐项核实。
-func (x *exitConfirmation) followItem(i perstore.ExitItem) (*ent.HcmPerFollowupCreate, error) {
+// manualItem 按实际原单和核定责任人生成待核事项。
+func (x *exitConfirmation) manualItem(u exitItemUse, status, proof string) *ent.HcmPerFollowupCreate {
 	d := x.owners.docket
-	episode := fmt.Sprintf("WORK.%d", x.job.ID)
-	if x.job.EpisodeKey != nil {
-		episode = *x.job.EpisodeKey
+
+	state := "VERIFY"
+	if status == "MANUAL" {
+		state = "PENDING"
 	}
-	origin := orgDigest(i.Kind, i.Item, i.Period)
-	source := perstore.FollowupSource{TenantID: d.TenantID, Episode: episode, Kind: i.Kind, Origin: origin}
-	key, err := source.ItemKey()
-	if err != nil {
-		return nil, err
-	}
-	// 暂缺日覆盖的月件只核原清单，不混入已确认单发。
+	// 人工核查只能跟踪实际凭据，不代理确认原有下游投递。
 	return x.Tx.HcmPerFollowup.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).
-		SetCompanyKey(d.CompanyKey).SetSubjectKey(d.SubjectKey).SetEmploymentID(x.job.ID).SetEpisodeKey(episode).SetOriginLineKey(origin).
-		SetKind(i.Kind).SetItemKey(key).SetRouting("MANUAL").SetEdition(1).SetOwnerMember(int64(x.me.MembershipID)).SetProofRef(i.Proof).SetStatus("PENDING"), nil
+		SetCompanyKey(d.CompanyKey).SetSubjectKey(d.SubjectKey).SetEmploymentID(x.job.ID).SetEpisodeKey(u.Source.Episode).SetOriginLineKey(u.Source.Origin).
+		SetKind(u.Source.Kind).SetItemKey(u.Key).SetRouting("MANUAL").SetEdition(1).SetOwnerMember(u.Owner).SetProofRef(proof).SetStatus(state)
 }

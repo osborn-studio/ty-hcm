@@ -14,6 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -50,7 +51,12 @@ func TestPER0054InvalidEvidence(t *testing.T) {
 	db.HcmPerExitCurrent.UpdateOne(c).AddVersion(1).AddCutoffEpoch(1).ExecX(ctx)
 	a.officer.call(t, approvalPath+"change", old, 409)
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "EXIT_REPLACE"), 409)
-	// 重新核实后原执行再变化，原证据也不得使用。
+	a.checker.call(t, approvalPath+"preview", entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"), 409)
+}
+
+// TestPER0054InvalidExecution 在意图和代次相符的原单上重新核实，执行换版后证据失效。
+func TestPER0054InvalidExecution(t *testing.T) {
+	a := verified0054(t)
 	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
 	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
 	a.officer.call(t, approvalPath+"preview", entryAction(blocked, "EXIT_REPLACE"), 409)
@@ -83,7 +89,7 @@ func TestPER0054AlreadyCut(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	db.HcmPerExitCurrent.UpdateOne(old).SetCutAt(at).AddVersion(1).ExecX(ctx)
 	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
-	db.HcmPerDelivery.UpdateOne(intent).SetState("DONE").SetAttempt(1).SetReceiptKey("cut-once").AddVersion(1).ExecX(ctx)
+	db.HcmPerDelivery.UpdateOne(intent).SetState("SUCCESS").SetAttempt(1).SetReceiptKey("cut-once").SetReceiptRef("cut-proof").AddVersion(1).ExecX(ctx)
 	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	// 同一已执行的停权和在用编制、交接仍未动。
@@ -112,10 +118,30 @@ func requireNewOwner0054(t *testing.T, a *closing0017, ready object) {
 	reviewer := db.HcmPerInvolvement.Query().Where(hcmperinvolvement.RoleCode("REVIEW")).OnlyX(ctx)
 	db.HcmPersonBinding.UpdateOneID(reviewer.RoleBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
-	out := approvalConfirm(t, signer, entryAction(ready, "DISPATCH"))
+	signer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+	// 专用办理资格与原派发资格分开授予。
+	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.PersonKey("m4")).OnlyX(ctx)
+	perDirect(t, a.fixture, b.UserID, "confirm_exit")
+	q := entryAction(ready, "CONFIRM_EXIT")
+	signer.call(t, approvalPath+"preview", q, 409)
+	if db.HcmPerHandoff.Query().ExistX(ctx) || db.HcmPerEmployment.Query().OnlyX(ctx).ExitRef != nil {
+		t.Fatal("未停权已交接")
+	}
+	a.currentCut0054(t)
+	out := approvalConfirm(t, signer, q)
+	signer.call(t, approvalPath+"change", q, 200)
 	if out["execution"] != "APPLIED" || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) {
 		t.Fatal("旧人失权影响了新安排执行或交接")
 	}
+}
+
+// currentCut0054 只回报当前有效安排，旧安排不得补记实际时间。
+func (a *closing0017) currentCut0054(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerDelivery.Update().SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
+	db.HcmPerExitCurrent.Update().Where(hcmperexitcurrent.ClosedAtIsNil()).SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+
 }
 
 // TestPER0054NoLegacyTermination 有通用终止资格也不能终止旧离职或为未登记单发起替代。

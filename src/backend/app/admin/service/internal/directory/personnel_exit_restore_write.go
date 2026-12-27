@@ -161,7 +161,7 @@ func (v *exitReview) resumeStaff(use *ent.HcmPerStaffUse) error {
 func (v *exitReview) finishRestore(t, n *approvalTicket, cmd *ent.HcmCommand, mode string) error {
 	q := v.restore.check
 	basis := map[string]any{"prior": v.cut, "link": v.link, "approval": t.row.ID, "scope": v.restore.Scope, "includesRecovery": v.restore.Active,
-		"facts": v.recovery, "applicant": q.Applicant, "checker": q.Checker, "principal": q.Principal, "result": mode}
+		"facts": v.recovery, "applicant": q.Applicant, "checker": q.Checker, "principal": q.Principal, "result": mode, "appliedDays": v.restore.AppliedDays}
 	if n != nil {
 		basis["newRevision"] = n.row.ID
 	}

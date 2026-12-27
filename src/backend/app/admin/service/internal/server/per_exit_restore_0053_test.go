@@ -36,7 +36,13 @@ func exitCatalog53(items []object) []object {
 // restoredEnv53 使用 0051 实际确认，原申报和交接不由夹具拼接。
 func restoredEnv53(t *testing.T, offset int) (*closing0017, object) {
 	t.Helper()
-	a := prepareTermCatalog(t, exitCatalog53)
+	return restoredCatalog53(t, offset, exitCatalog53)
+}
+
+// restoredCatalog53 让涉及再次改期的用例单独配置退回权限。
+func restoredCatalog53(t *testing.T, offset int, catalog func([]object) []object) (*closing0017, object) {
+	t.Helper()
+	a := prepareTermCatalog(t, catalog)
 	a.day = a.day.AddDate(0, 0, offset)
 	c := scheduledExit53(t, a, offset)
 	ctx := viewer.NewSystemViewerContext(t.Context())
@@ -120,6 +126,7 @@ func TestPER0053Future(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	last := a.day.AddDate(0, 0, 4).Format(time.DateOnly)
 	sent := approvalConfirm(t, a.reader, correction53(done, last))
+	a.lossBeforeApproval53(t, sent)
 	approved := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
 	r := db.HcmRevision.Query().Where(hcmrevision.ID(cut.RevisionID)).OnlyX(ctx)

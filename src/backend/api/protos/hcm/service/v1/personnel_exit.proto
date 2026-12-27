@@ -1,0 +1,30 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 经办人直接建稿，后续送审、批准与确认沿用原单审批。
+service PersonnelExit {
+  rpc IssuePersonnelExit(PersonnelExitIssue) returns (PersonnelApprovalReceipt);
+}
+
+// 员工、公司、主岗、审批及实际执行状态均由服务器从工作确定。
+message PersonnelExitIssue {
+  string request_id = 1; // 当前账号的受理号
+  string object_id = 2; // 获准的主岗门店
+  string employment_no = 3; // 具体工作
+  string expected_version = 4; // 工作版本
+  string last_day = 5; // 最后工作日
+  string reason = 6; // 离职原因码
+  string explanation = 7; // 密封的原因说明
+  repeated ExitHandover handovers = 8; // HR 补充交接
+}
+
+// 仅接收本次填写的交接信息，不能替系统核实结清或停权。
+message ExitHandover {
+  string title = 1; // 事项名称
+  string owner = 2; // 本企业负责人自然人键
+  optional bool completed = 3; // 经办人核实的完成情况
+  string note = 4; // 密封的说明
+}

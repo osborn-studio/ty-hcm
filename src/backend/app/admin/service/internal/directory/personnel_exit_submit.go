@@ -3,7 +3,6 @@ package directory
 
 import (
 	"encoding/json"
-	"strconv"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -12,7 +11,7 @@ import (
 
 // requestReplacement 预览只读。核实证据、失权依据、经办身份及审批规则任一过期都不能提交。
 func (t *entryExecution) requestReplacement(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	v, err := t.replacementBasis(0)
+	v, err := t.replacementBasis(0, q.Action)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +35,7 @@ func (v *replacementCheck) signReplacement(q *api.PersonnelApprovalAction, req f
 	}
 	t.proof = orgDigest(t.Guard, q.Action, link, workActor(t.me), rules, t.me.Rows)
 	if !write {
-		return t.previewReceipt(), nil
+		return v.replacementReceipt(t.previewReceipt()), nil
 	}
 	if q.Proof != t.proof {
 		return nil, ErrConflict
@@ -47,8 +46,11 @@ func (v *replacementCheck) signReplacement(q *api.PersonnelApprovalAction, req f
 // submitReplacement 申请人不继承任何旧批准。当前版本重新选取规则、建立审批池并占用在办。
 func (v *replacementCheck) submitReplacement(link *replacementLink, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
 	draft := &approvalTicket{ticket: &ticket{workSession: v.workSession}}
-	draft.body.entryPayload = v.body.entryPayload
-	draft.body.Owner, draft.body.Replacement = v.me.Person, link
+	payload, err := v.replacementPayload(v.me.Person, link)
+	if err != nil {
+		return nil, err
+	}
+	draft.body.entryPayload = payload
 	if err := draft.createTermDraft(nil); err != nil {
 		return nil, err
 	}
@@ -60,11 +62,15 @@ func (v *replacementCheck) submitReplacement(link *replacementLink, req flow.Req
 	if err != nil {
 		return nil, err
 	}
+	t.showExitReason = v.showExitReason
 	return t.prepareReplacement(req)
 }
 
 // prepareReplacement 复用真实审批规则、字段版本与双向冲突复核。
 func (t *approvalTicket) prepareReplacement(req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	if !t.canAct("SUBMIT") {
+		return nil, ErrForbidden
+	}
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
@@ -119,21 +125,4 @@ func (t *entryExecution) replacementTicket(id int64) (*approvalTicket, error) {
 		return nil, ErrConflict
 	}
 	return child, nil
-}
-
-// repeatReplacement 按首次命令回读另单，旧请求不得再生成一个审批池。
-func (t *entryExecution) repeatReplacement(ref string) (*api.PersonnelApprovalReceipt, error) {
-	id, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil {
-		return nil, ErrConflict
-	}
-	r, err := t.Tx.HcmRevision.Get(t.ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	child, err := t.replacementTicket(r.CaseID)
-	if err != nil {
-		return nil, err
-	}
-	return child.receipt(), nil
 }

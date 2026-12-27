@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/policy"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
@@ -181,10 +182,18 @@ func poolSourceKey(r scopeproof.Row) string {
 // poolGrants 限本成员、当前账套和确切对象上完整覆盖本步的来源。
 func (t *approvalTicket) poolGrants(m *scopeproof.Colleague, n flow.Node) []scopeproof.Row {
 	q := t.approvalRequest(m, n.Action, n.Code, "PENDING")
+	if !t.exitSidePermit(m, q) {
+		return nil
+	}
 	store := t.body.Store
 	if n.Action == "receive" && t.crossStore() {
 		q.Objects, store = []string{t.body.Term.Target.Object}, t.body.Term.Target.Store
 	}
+	return t.poolSourcesFor(m, q, store)
+}
+
+// poolSourcesFor 在各侧资格齐备后，选择实际签署的主授权。
+func (t *approvalTicket) poolSourcesFor(m *scopeproof.Colleague, q policy.Request, store string) []scopeproof.Row {
 	items := personnelItems(t.team.Catalog)
 	var grants []scopeproof.Row
 	// 先逐条核对身份范围和目录叶子，再复验授权用途。
@@ -194,7 +203,7 @@ func (t *approvalTicket) poolGrants(m *scopeproof.Colleague, n flow.Node) []scop
 			continue
 		}
 		p, err := scopecatalog.NormalizeProfile(it.Profile)
-		if err == nil && p.Node == n.Code && approvalAllowed(q, p, row) {
+		if err == nil && p.Node == q.Node && approvalAllowed(q, p, row) {
 			grants = append(grants, row)
 		}
 	}

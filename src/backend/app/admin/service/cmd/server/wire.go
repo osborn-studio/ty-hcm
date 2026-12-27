@@ -19,7 +19,7 @@ import (
 )
 
 // wireServer 会话、账号与角色服务在本进程中各构造一次。
-func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
-	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, data.InstalledPersonnelKeys, server.NewPersonnelHTTP)
-	return nil
+func wireServer(db *ent.Client, key string, mode directory.Mode) (*http.Server, error) {
+	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, data.InstalledPersonnelKeys, server.PersonnelMaterials, server.PersonnelServer)
+	return nil, nil
 }

@@ -3671,6 +3671,47 @@ export type hcmservicev1_MyEntryQuery = {
   caseId: string | undefined;
 };
 
+// 以正式工作申请离职，与历史核准来源入口分开。
+export interface PersonnelExit {
+  IssuePersonnelExit(
+    request: hcmservicev1_PersonnelExitIssue,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+}
+
+export function createPersonnelExitClient(
+  transport: ClientTransport,
+): PersonnelExit {
+  return {
+    IssuePersonnelExit(request) {
+      const path = `/admin/v1/enterprise-personnel/exits/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelExit',
+        method: 'IssuePersonnelExit',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+  };
+}
+// 员工、公司、主岗、审批及实际执行状态均由服务器从工作确定。
+export type hcmservicev1_PersonnelExitIssue = {
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  explanation: string | undefined;
+  handovers: hcmservicev1_ExitHandover[] | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 仅接收本次填写的交接信息，不能替系统核实结清或停权。
+export type hcmservicev1_ExitHandover = {
+  completed?: boolean;
+  note: string | undefined;
+  owner: string | undefined;
+  title: string | undefined;
+};
+
 // 员工资料权限管理，复用当前企业和账套。
 export interface PersonnelStewards {
   ReadStewards(
@@ -4293,6 +4334,7 @@ export class ApiClient {
   private _hcmPlatform?: HcmPlatform;
   private _personnelAssignment?: PersonnelAssignment;
   private _personnelEntry?: PersonnelEntry;
+  private _personnelExit?: PersonnelExit;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
@@ -4346,6 +4388,10 @@ export class ApiClient {
 
   get personnelEntry(): PersonnelEntry {
     return this._personnelEntry ??= createPersonnelEntryClient(this._transport);
+  }
+
+  get personnelExit(): PersonnelExit {
+    return this._personnelExit ??= createPersonnelExitClient(this._transport);
   }
 
   get personnelFields(): PersonnelFields {

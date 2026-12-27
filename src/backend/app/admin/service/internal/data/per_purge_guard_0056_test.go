@@ -104,3 +104,13 @@ func TestPER0056Pending(t *testing.T) {
 	}
 	denied19(t, f.ctx, f.repo.Store, f.q)
 }
+
+// TestPER0056UnmappedSeal 新件即使被异常标记为零代封闭，也不得走迁出补办路径。
+func TestPER0056UnmappedSeal(t *testing.T) {
+	f := fixture56(t)
+	f.row().Update().SetEraseState("SEALED").ExecX(f.ctx)
+	f.notSealed(t)
+	if !f.hasCipher() || f.row().EraseState != "SEALED" {
+		t.Fatal("无迁出凭据的新件被重开或清除")
+	}
+}

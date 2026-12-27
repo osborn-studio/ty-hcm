@@ -24,12 +24,17 @@ func actions66() map[string]map[string]string {
 		"PersonnelAssignment": {"assignments/create": "CreatePersonnelAssignment"},
 		"PersonnelRelation":   {"relations/create": "CreatePersonnelRelation"},
 		"PersonnelLegacy":     {"receipt": "ReadLegacyReceipt"},
+		"PersonnelExit":       {"exits/issue": "IssuePersonnelExit"},
 	}
 }
 
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 	const moves = "/admin/v1/enterprise-personnel/"
+	// 正式离职与旧协议共用路径前缀，但描述符独立。
+	if name == "PersonnelExit" {
+		return admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix
+	}
 	switch name {
 	case "PersonnelMove":
 		return admin.File_admin_service_v1_i_personnel_move_proto, moves
@@ -110,7 +115,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 18 || len(perRoutesIndex(extra)) != 18 {
+	if len(extra) != 19 || len(perRoutesIndex(extra)) != 19 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

@@ -14,10 +14,12 @@ import (
 
 // replacementLink 由服务器冻结，客户端不能另填原单、依据或核实人。
 type replacementLink struct {
-	Case     int64  // 被替代的原单。
-	Revision int64  // 被替代的修订。
-	Evidence int64  // 采用的独立核实证据。
-	Digest   string // 当时的失权和未办核查摘要。
+	SourceDay string // 最初受控来源的生效日，用于核查核准件。
+	LastDay   string // 当前已批准生效的实际最后工作日。
+	Case      int64  // 被替代的原单。
+	Revision  int64  // 被替代的修订。
+	Evidence  int64  // 采用的独立核实证据。
+	Digest    string // 当时的失权和未办核查摘要。
 }
 
 // findReview 仅接受对应执行版本、代次、截止及实际核实人的同一命令。
@@ -39,15 +41,15 @@ func (v *replacementCheck) findReview() (*replacementLink, perstore.ExitSubstitu
 	if json.Unmarshal(ev.Basis, &seen) != nil || seen != v.verified || ev.PrincipalKey != nil {
 		return nil, q, ErrConflict
 	}
-	link := &replacementLink{Case: d.CaseID, Revision: d.RevisionID, Evidence: ev.ID, Digest: ev.Digest}
+	link := v.linkEvidence(ev)
 	err = v.reviewSigners(ev, &q)
 	return link, q, err
 }
 
-// reviewSigners 既核对实际签字，也排除同一原修订其他核实人员及其委托人。
+// reviewSigners 同一次有效核实的全部参与者须回避，改期前的历史签署只作审计。
 func (v *replacementCheck) reviewSigners(ev *ent.HcmPerEvidence, q *perstore.ExitSubstitution) error {
 	d := v.registered.Docket
-	rows, err := v.Tx.HcmPerInvolvement.Query().Where(i.TenantID(d.TenantID), i.BookID(d.BookID), i.CaseID(d.CaseID), i.RevisionID(d.RevisionID), i.RoleCode("REVIEW")).All(v.ctx)
+	rows, err := v.currentReviewers(d, ev)
 	if err != nil {
 		return err
 	}
@@ -76,4 +78,15 @@ func (v *replacementCheck) eligibleReplacement(q perstore.ExitSubstitution) erro
 		return ErrForbidden
 	}
 	return nil
+}
+
+// currentReviewers 按同一执行代、截止和失权证据查齐共同签署的原始命令。
+func (v *replacementCheck) currentReviewers(d *ent.HcmPerDocket, ev *ent.HcmPerEvidence) ([]*ent.HcmPerInvolvement, error) {
+	var ids []int64
+	err := v.Tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID),
+		e.EventKey(ev.EventKey), e.Digest(ev.Digest)).Select(e.FieldCommandID).Scan(v.ctx, &ids)
+	if err != nil {
+		return nil, err
+	}
+	return v.Tx.HcmPerInvolvement.Query().Where(i.TenantID(d.TenantID), i.BookID(d.BookID), i.CaseID(d.CaseID), i.RevisionID(d.RevisionID), i.RoleCode("REVIEW"), i.CommandIDIn(ids...)).All(v.ctx)
 }

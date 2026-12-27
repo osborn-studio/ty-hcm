@@ -37,6 +37,9 @@ func (x *transferChange) originalEvidence() any {
 	if len(x.parts) != 0 {
 		return []any{x.original, x.parts}
 	}
+	if len(x.exitProof) != 0 {
+		return x.exitProof
+	}
 	if len(x.original) == 1 {
 		return x.original[0]
 	}

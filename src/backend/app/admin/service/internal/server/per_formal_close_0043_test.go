@@ -24,7 +24,6 @@ import (
 func (a *registeredExecution) blocked0043(t *testing.T) object {
 	t.Helper()
 	perDirect(t, a.fixture, a.account, "terminate")
-	reasonVault0016(t, a.checker)
 	a.officer = a.approvalAgent(t, "execute", "entry")
 	a.closeBinding16(t)
 	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))

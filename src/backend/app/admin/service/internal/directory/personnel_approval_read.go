@@ -28,6 +28,7 @@ type approvalTicket struct {
 	pair           *recordCheck            // 当前事务内重建的归属清单。
 	relation       *relationWork           // 仅供当前锁内送审、批准和执行使用
 	continued      []*ent.HcmPerSeat       // 锁内重验后的同岗原实占，审批之前不切段
+	exitSegments   []*ent.HcmPerSegment    // 同一工作的兼岗、支援及自然止日。
 	showExitReason bool                    // 本次动作及企业、门店资料版都准读。
 	exitDate       string                  // 仅锁内离职及已确认回执使用的实际生效日。
 	exitReview     *exitReview             // 关联终审在本事务内重查的原离职。
@@ -173,6 +174,9 @@ func (x *workSession) attachApprovals(all []*approvalTicket, rules []*workRule, 
 	}
 	// 新旧任务先按真实修订和池化标志分离。
 	if err := x.attach(ids, byID); err != nil {
+		return err
+	}
+	if err := x.attachExitStores(all); err != nil {
 		return err
 	}
 	return x.attachPools(all)

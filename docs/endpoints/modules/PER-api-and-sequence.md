@@ -62,6 +62,8 @@
 
 离职关联操作复用 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。在原离职上携带当前修订、审批版本、代次和执行版本，获得预览签名后凭同一内容送审，再由独立审批人对新单使用 `APPROVE`。原因只填普通说明，受理时密封。核准并生效前原安排不变。相同请求号不得更换日期或撤销标记。
 
+- `VERIFY_EXIT_REPLACEMENT` 要求独立的 `verify_exit_replacement` 授权，命令域为 `PER_VERIFY_EXIT_REPLACEMENT`。独立办理人核实当前提交人永久失权、仍须办理且无未知结果和其他在办。核实证据绑定原修订、执行版本和截止代次，任一变化须重核。
+- `EXIT_REPLACE` 要求独立的 `exit_replace` 及离职办理授权，命令域为 `PER_EXIT_REPLACE`。由未参与核实的另一位 HR 在原单上预览，签名绑定核实证据。两个动作均不带 `reason` 或 `exitChange`。服务器按同一员工、内容和现行截止另单送审，退回或撤回保留原安排，终审通过才封存原执行并切换提交人。
 - `RESCHEDULE_EXIT` 要求独立的 `reschedule_exit` 授权，命令域为 `PER_RESCHEDULE_EXIT`。在 `exitChange.lastDay` 填新的当地最后工作日，格式为 YYYY-MM-DD，不能同时撤销。
 - `CANCEL_EXIT` 要求独立的 `cancel_exit` 授权，命令域为 `PER_CANCEL_EXIT`。禁止传入 `exitChange`，包括空对象。生效后旧截止意图失效，已撤销的授权不会自动恢复。
 - `RECHECK_EXIT` 由关联改动单的当前经办在审批前补核，命令域为 `PER_RECHECK_EXIT`。带关联单版本、修订和代次，不带执行版本、原因或日期。原办理动作授权和受影响范围须仍完整。核查日、现卡或在职范围变化时暂停同意，仍可退回或撤回。补记后必须重新预览批准，补核不改申请内容。
@@ -246,3 +248,17 @@
 ### 入职与调动共用的算薪责任资料
 
 依据 PRD 4.8、6.7 和设计 Q3、15.6。系统配置人员通过现有政策命令准备 APPROVAL，另一人核对。DUTY 用 `duty-<责任资料编号>`，正文共用 `schemaVersion=1`、`subtype=DUTY`、`companyKey`、单账套 `bookScope`、单门店 `orgScope`、`zone`、`business=PER` 和 `basis`。另登记 `group`、`payor`、`currency`、`operator`、`legal`、`declarant`、`calendar`、`worksite`、`status`、`center` 和十进制字符串 `ratio`。现有任职原件使用单成本中心，比例须精确为 1。PAYROLL 的 `responsibilityVersion` 对应同公司、账套、门店和工资组下的 DUTY 修订号，发薪方、币种须一致。按生效业务日及半开期间核对，换版使用原业务键。资料不齐允许保留草稿，提交前由系统配置人员补齐并交另一人核对。HR 不填这些配置字段。
+
+### 756044 第 8 批 · 正式离职建稿（0050，分线联调，未切换）
+
+`POST /admin/v1/enterprise-personnel/exits/issue` 调用独立服务 `PersonnelExit.IssuePersonnelExit`。沿用选账会话、`exit` 办理权和人事写入保护。历史 `exits/create` 继续执行原停用约定，不能通过新入口传入核准来源。
+
+| PersonnelExitIssue 字段 | 填写和复核 |
+| --- | --- |
+| `requestId`、`objectId` | 当前办理绑定的受理号和获权主店。重试用相同内容和原号，服务端按本次权限回读同一案件。 |
+| `employmentNo`、`expectedVersion` | 实际工作号及十进制文本版本。员工、雇主和原主岗由服务端定位，同时核对受影响的兼岗和支援门店。 |
+| `lastDay` | 账套当地最后工作日，格式为 YYYY-MM-DD。最后日仍在册，实际截止取次日零点。 |
+| `reason`、`explanation` | 原因码依次为个人原因 PERSONAL、合同到期 CONTRACT_END、实习结束 INTERNSHIP_END、公司辞退 DISMISSAL、其他 OTHER。说明必填，和交接正文一起密封。 |
+| `handovers` | 可选的人工事项清单，每项填写 title、owner（本企业有效负责人自然人键）、completed 和 note。系统七类核查另由服务端生成，缺结果时保留待核。 |
+
+受理命令为 `PER_EXIT_ISSUE`。返回 `PersonnelApprovalReceipt`，按回执的原单号、修订号和版本走共同审批预览及确认。建稿与经办登记同事务，送审冻结依据，批准才登记截止与停权意图。有可追溯的成功回执后使用 `CONFIRM_EXIT`。不能通用派发。未知字段、伪造批准号、流程参与人或状态返回 400，未授权返回 403，版本、同号异义、锁期或在办冲突返回 409，密封设施不可用时停办。

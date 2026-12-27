@@ -91,14 +91,14 @@ func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) e
 			return err
 		}
 	}
-	// 接收和批准不能沿用提交时已经失效的号额。
-	if action == "APPROVE" {
+	// 送审准备版本，终审另查当前批准依据。
+	switch action {
+	case "APPROVE":
 		return t.recheckApproval(d)
+	case "SUBMIT":
+		return t.prepareDocketVersions(d)
 	}
-	if action != "SUBMIT" {
-		return nil
-	}
-	return t.prepareDocketVersions(d)
+	return nil
 }
 
 // recheckApproval 正式调入先核准接收岗和工资责任，再用同一份接收依据检查工号。

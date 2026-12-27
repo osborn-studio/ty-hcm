@@ -68,6 +68,7 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelMoveHTTPServer(s, svc)
 		admin.RegisterPersonnelRelationHTTPServer(s, svc)
 		admin.RegisterPersonnelAssignmentHTTPServer(s, svc)
+		admin.RegisterPersonnelExitHTTPServer(s, svc)
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
 		admin.RegisterPersonnelRecordsHTTPServer(s, svc)

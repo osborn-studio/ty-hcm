@@ -48,6 +48,10 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 正式离职建单按受控发单来源核对原件。
+	if t.body.IssuedExit != "" {
+		return t.reviewIssuedExit(q)
+	}
 	// 合拆首次建单只按双方永久号重建归属，不借用外部核准来源。
 	if t.body.Pair != nil {
 		return t.loadRecordPair(q)
@@ -70,7 +74,7 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 
 // readLegacyTerm 旧修订保留原核准来源，正式受理不借用它。
 func (t *approvalTicket) readLegacyTerm(q perstore.Lookup) (*termChange, error) {
-	proof, row, err := q.TermOrigin(t.ctx, t.Tx.Client(), t.body.Term.Axis)
+	proof, row, err := t.readTermOrigin(q)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +109,8 @@ func (v *termChange) reviewKind() (*termChange, error) {
 	}
 	if x := v.leaving; x != nil {
 		v.digest = orgDigest(v.digest, x.originalEvidence(), x.basis, x.exit)
-		if v.access != nil {
+		// 替代只冻结离职原件。授权清单在持锁时随实际有效期重算，不能当成离职内容。
+		if v.access != nil && v.body.Replacement == nil {
 			v.digest = orgDigest(v.digest, v.access.links, v.access.revoke)
 		}
 	}

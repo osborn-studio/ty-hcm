@@ -45,13 +45,16 @@ func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
 	if err != nil || len(rows) == 0 {
 		return purgePlan{}, errSecret
 	}
+	if p.archive != nil && (len(rows) != 1 || !archivedUse(rows[0]) || rows[0].DueAt.After(p.now)) {
+		return purgePlan{}, errSecret
+	}
 	uses, ids := purgeUses(rows)
 	// 一份用途可被多份跟进暂缓，旧事项办结不能覆盖未结的新事项。
 	held, err := p.HcmPerHold.Query().Where(h.TenantID(p.key.Tenant), h.RetentionIDIn(ids...), h.EndedAtIsNil()).Exist(ctx)
 	if err != nil {
 		return purgePlan{}, errSecretFault
 	}
-	decisions, err := p.repo.Clock.Classify(ctx, p.Tx, uses)
+	decisions, err := p.classifySource(ctx, rows, uses)
 	if err != nil || len(decisions) != len(rows) {
 		return purgePlan{}, errSecret
 	}
@@ -153,7 +156,7 @@ func (r PurgeRepo) sealRef(ctx context.Context, k per.PurgeKey, version int64) (
 		return per.PurgeKey{}, err
 	}
 	defer cleanup.Finish(p.Rollback)
-	if p.row.ObjectKey != nil && r.WithLock == nil || p.row.Version != version || p.row.EraseState != "OPEN" {
+	if p.row.ObjectKey != nil && r.WithLock == nil || p.row.Version != version || p.row.EraseState != "OPEN" && p.archive == nil {
 		return per.PurgeKey{}, errSecret
 	}
 	plan, err := p.inspect(ctx)

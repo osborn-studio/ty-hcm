@@ -19,13 +19,15 @@ import (
 
 // exitRestore 签名涵盖日期和真实占用，流程判定另保留核查时刻。
 type exitRestore struct {
-	record  *perstore.ExecutionRecord // 同一事务已核验的指令。
-	Primary *ent.HcmPerSegment        // 截止时的原主岗。
-	Seats   data.ExitSeats            // 仅主岗需补的右侧期间。
-	Scope   string                    // 当前双方及受影响工作。
-	Until   *time.Time                // 恢复后的实际首个失效日。
-	Active  bool                      // 实际日仍须恢复在职。
-	check   perstore.ExitCorrection   // 提交、批准及执行共用的专业判定。
+	Exemption   []string                  `json:",omitempty"` // 原主岗免占凭据。
+	AppliedDays []exitItemRef             // 补回期间内已有实际采用回执的原明细。
+	record      *perstore.ExecutionRecord // 同一事务已核验的指令。
+	Primary     *ent.HcmPerSegment        // 截止时的原主岗。
+	Seats       data.ExitSeats            // 仅主岗需补的右侧期间。
+	Scope       string                    // 当前双方及受影响工作。
+	Until       *time.Time                // 恢复后的实际首个失效日。
+	Active      bool                      // 实际日仍须恢复在职。
+	check       perstore.ExitCorrection   // 提交、批准及执行共用的专业判定。
 }
 
 // restoreApproval 原离职审批权不能替代更正批准权。
@@ -45,7 +47,7 @@ func (v *exitReview) reviewProposal(t *approvalTicket) error {
 		if err := v.checkChange(a); err != nil || t == nil {
 			return err
 		}
-		return v.requireExitCheck(t)
+		return v.changeSigners(t)
 	}
 	if v.current.State != "APPLIED" || v.link.Source != v.arrangement() || v.job.ExitRef == nil || v.job.ValidUntil == nil || !v.authorizedExit(a, v.link.Action) {
 		return ErrConflict
@@ -67,11 +69,15 @@ func (v *exitReview) reviewConfirmed(t *approvalTicket, a flow.Actor) error {
 	if err := v.restorePlan(); err != nil {
 		return err
 	}
+	if err := v.appliedDays(); err != nil {
+		return err
+	}
 	return v.reviewSignatures(t)
 }
 
 // exitConfirmedFacts 原确认的生效日期与原雇佣的自然止日不随历史更正变化。
 type exitConfirmedFacts struct {
+	Items []exitItemUse          `json:"items"` // 已接续事项及原有逐日投递。
 	Seats []*ent.HcmPerSeat      `json:"seats"` // 截止前的完整席位期间。
 	Prior *ent.HcmPerExitCurrent `json:"prior"` // 办成时核准的截止。
 	Until *string                `json:"until"` // 空串代表开放期间。
@@ -151,14 +157,23 @@ func (v *exitReview) reviewSpan() error {
 // reviewSeats 主岗额度按原岗位和单位逐日计算，拒绝借他人历史实占。
 func (v *exitReview) reviewSeats(span orgfacts.Period) error {
 	x, p := v.restore, v.restore.Primary
-	if p.SeatExempt && p.ExemptRef != nil {
-		return nil
-	}
 	var w perstore.ExitWork
 	if err := w.Load(v.ctx, v.Tx, v.job); err != nil {
 		return err
 	}
-	// 只允许上次确认收短的末片与新增额无缝相接。
+	if p.SeatExempt {
+		if len(w.Exemption) != 1 {
+			return ErrConflict
+		}
+		x.Exemption = w.Exemption
+		return nil
+	}
+	return v.reviewReleasedSeats(span, w)
+}
+
+// reviewReleasedSeats 只允许上次确认收短的末片与新增额无缝相接。
+func (v *exitReview) reviewReleasedSeats(span orgfacts.Period, w perstore.ExitWork) error {
+	x, p := v.restore, v.restore.Primary
 	for _, s := range w.Seats {
 		if valueOf(s.SegmentID) == p.ID && s.ValidUntil != nil && s.ValidUntil.Equal(v.recovery.From) && matchesOriginal(p, s) {
 			x.Seats.Prior = s
@@ -169,9 +184,9 @@ func (v *exitReview) reviewSeats(span orgfacts.Period) error {
 	}
 	// 预览期不写预占，落地时使用更正修订追加同一段的差额。
 	n := per.SeatNeed{Job: p.SegmentNo, Quota: p.QuotaKey, Kind: p.Kind, Period: span, FTE: p.Fte}
-	x.Seats.Document = v.seatDocument()
+	x.Seats.Document, x.Seats.Primary = v.seatDocument(), p
 	x.Seats.Job = data.SeatJob{Need: n, Company: v.job.EmployerKey, OrgID: p.OrgID, Position: p.PositionKey, Share: p.ShareKey, Occupancy: p.OccupancyKey}
-	return x.Seats.Review(v.ctx, v.Tx)
+	return seatError(x.Seats.Review(v.ctx, v.Tx))
 }
 
 // reviewSignatures 只有回到待确认才要求双方同时具备离职资格。

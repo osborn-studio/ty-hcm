@@ -19,6 +19,7 @@ type entryPayload struct {
 	AssignmentDept string                       `json:",omitempty"` // 兼岗或支援申请中由经办人选定的接收部门
 	Selection      *moveSelection               `json:",omitempty"` // 新办调动的选择和待核状态
 	Issued         *issuedEntry                 `json:",omitempty"` // 正式登记单的发单与职责引用
+	IssuedExit     string                       `json:",omitempty"` // 工作直接发起的密封受理摘要，历史核准件没有此标记。
 	Payroll        *movePayroll                 `json:",omitempty"` // 调动原件只保存核准组合与密文引用
 	ExitItemsFrom  int64                        `json:",omitempty"` // 恢复后沿用首次确认的交接修订。
 	Replacement    *replacementLink             `json:",omitempty"` // 独立申请锁定的原单及核实凭据。

@@ -67,11 +67,47 @@ func (x *transferChange) closeStaffUse(log *changeBatch) error {
 	if err != nil {
 		return termLookupError(err)
 	}
-	if r.PersonID != j.PersonID || r.CompanyKey != j.EmployerKey || r.IdentifierID == nil || *r.IdentifierID != x.exit.Staff.ID || !r.ValidFrom.Equal(j.ValidFrom) {
+	if r.PersonID != j.PersonID || r.CompanyKey != j.EmployerKey || r.IdentifierID == nil || *r.IdentifierID != x.exit.Staff.ID {
 		return ErrConflict
+	}
+	// 多段相接的主号只截止实际受影响的末段，其他历史段保持原期间。
+	if err := x.joinedUse(r); err != nil {
+		return err
 	}
 	log.closeRow("STAFF_USE", r.ID, r.Version)
 	return x.endUse(log, r, end)
+}
+
+// joinedUse 主号版本须自工作首日按日相接，空档、重复和尚未生效的段都不放行。
+func (x *transferChange) joinedUse(tail *ent.HcmPerStaffUse) error {
+	rows, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(x.job.TenantID), u.EmploymentID(x.job.ID),
+		u.ReplacedByIsNil(), u.Role("WORK")).Order(ent.Asc(u.FieldValidFrom)).ForUpdate().All(x.ctx)
+	if err != nil {
+		return err
+	}
+	// 逐段核对衔接，末段即离职实际截止的一段。
+	from := x.job.ValidFrom
+	for _, r := range rows {
+		if !r.ValidFrom.Equal(from) {
+			return ErrConflict
+		}
+		if r.ID == tail.ID {
+			return x.usableTail(r)
+		}
+		if r.ValidUntil == nil {
+			return ErrConflict
+		}
+		from = *r.ValidUntil
+	}
+	return ErrConflict
+}
+
+// usableTail 末段必须在离职日之前已生效，否则没有任何期间可截止。
+func (x *transferChange) usableTail(r *ent.HcmPerStaffUse) error {
+	if !r.ValidFrom.Before(x.q.Day) {
+		return ErrConflict
+	}
+	return nil
 }
 
 // endUse 无签发引用时原地缩短；已被签发片引用的原行和原期间原样退出当前版本。
