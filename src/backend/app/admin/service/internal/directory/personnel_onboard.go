@@ -14,11 +14,12 @@ import (
 // localEntry 仅在持有当前企业锁的业务事务中有效。
 type localEntry struct {
 	*entryExecution
-	lookup    perstore.Lookup      // 原始来源
-	proofRow  perstore.EntryProof  // 实际到岗
-	policyRow *ent.HcmPerPolicy    // 核准依据
-	rows      perstore.OnboardRows // 正式行
-	person    *ent.HcmPerPerson    // 同范围独立雇主已核准的原人
+	lookup     perstore.Lookup      // 原始来源
+	proofRow   perstore.EntryProof  // 实际到岗
+	policyRow  *ent.HcmPerPolicy    // 核准依据
+	rows       perstore.OnboardRows // 正式行
+	staffOwner int64                // 本次实际使用的永久号主
+	person     *ent.HcmPerPerson    // 同范围独立雇主已核准的原人
 }
 
 // inspectLocal 只有核准服务绑定当前受理版本时才进入本地流程。

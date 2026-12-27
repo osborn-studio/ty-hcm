@@ -3,7 +3,6 @@ package perstore
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"strconv"
 
@@ -104,9 +103,13 @@ func (s sourceSnapshot) create(ctx context.Context, tx *ent.Tx, rev int64) (*ent
 	if err != nil {
 		return nil, err
 	}
+	key, err := s.personKey(ctx, tx, rev)
+	if err != nil {
+		return nil, err
+	}
 	// 数据库唯一约束同时保护有效及已合并人员的永久号。
 	p, err := tx.HcmPerPerson.Create().SetTenantID(s.Tenant).SetOriginBookID(s.Book).SetRevisionID(rev).
-		SetPersonKey(rand.Text()).SetPersonNo(number).SetDisplayName(s.row.Name).SetState("ACTIVE").SetProofRef(s.proof).Save(ctx)
+		SetPersonKey(key).SetPersonNo(number).SetDisplayName(s.row.Name).SetState("ACTIVE").SetProofRef(s.proof).Save(ctx)
 	if err != nil {
 		return nil, err
 	}

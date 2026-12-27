@@ -15,6 +15,9 @@ func (x *localEntry) persist(cmd, event int64) error {
 		return err
 	}
 
+	if err = x.bindEmployee(person); err != nil {
+		return err
+	}
 	if err = x.coverage(person.PersonNo); err != nil {
 		return err
 	}
@@ -131,6 +134,9 @@ func (x *entryChanges) recordDetails(emp int64) error {
 	// 原人的旧标识未被修改，不重复登记。
 	ids, err := x.Tx.HcmPerIdentifier.Query().Where(id.TenantID(r.Tenant), id.RevisionID(r.Revision), id.PersonID(r.PersonID)).All(x.ctx)
 	if err != nil {
+		return err
+	}
+	if err = x.recordUses(emp, ids); err != nil {
 		return err
 	}
 	for _, v := range ids {

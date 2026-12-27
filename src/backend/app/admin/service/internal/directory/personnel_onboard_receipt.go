@@ -35,6 +35,13 @@ func (t *entryExecution) handleEntry(mode string) (flow.Receipt, error) {
 	r := flow.Receipt{Identity: v.Identity, AttemptNo: v.AttemptNo}
 	// 只有本次受理后提交的派发才写正式行。
 	if mode == "DISPATCH" && t.entryIssue() == "" {
+		frozen, err := t.applyNumber()
+		if err != nil {
+			return flow.Receipt{}, err
+		}
+		if frozen {
+			return t.checkLocal("CHECK", r)
+		}
 		r.Outcome, r.ReceiptKey, r.ResultRef = "APPLIED", localAttempt(v), fmt.Sprintf("employment:E%d", t.row.ID)
 		if t.term != nil {
 			r.ResultRef = t.revisionRef()

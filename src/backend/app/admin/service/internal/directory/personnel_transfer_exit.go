@@ -111,6 +111,9 @@ func (x *transferChange) endJob(log *changeBatch) error {
 		return err
 	}
 	log.closeRow("IDENTIFIER", s.ID, s.Version)
+	if err = x.closeStaffUse(log); err != nil {
+		return err
+	}
 	return x.endTerms(log)
 }
 

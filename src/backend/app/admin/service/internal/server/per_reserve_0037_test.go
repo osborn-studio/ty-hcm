@@ -35,11 +35,14 @@ func series0037(t *testing.T, a *approvalEnv, rev *ent.HcmRevision) {
 }
 
 // entry0037 本人材料资格使用审批公共核看接口，送审前尚无号额、正式人员或实占。
-func entry0037(t *testing.T, seat bool) (*approvalEnv, object) {
+func entry0037(t *testing.T, seat bool) (*approvalEnv, object, object) {
 	t.Helper()
-	a := approvalAt(t, originalCatalog0015, "4001")
+	a := approvalAt(t, func(items []object) []object {
+		items[0]["objects"].([]object)[0]["key"] = "4001"
+		return grantOriginal0015(executionItems(items))
+	}, "4001")
 	installSeat0032(t, a.fixture)
-	onboardFixture(t, a)
+	spec := onboardFixture(t, a)
 	draft := a.completeEntry(t, seat)
 	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
@@ -56,12 +59,12 @@ func entry0037(t *testing.T, seat bool) (*approvalEnv, object) {
 	if db.HcmPerSeat.Query().ExistX(ctx) || db.HcmPerNumberHold.Query().ExistX(ctx) || db.HcmPerStaffOwner.Query().ExistX(ctx) {
 		t.Fatal("发单提前占额或发号")
 	}
-	return a, draft
+	return a, draft, spec
 }
 
 // TestPER0037Reservation 两个请求同时送审，同一修订只有一份号额和一组完整席位。
 func TestPER0037Reservation(t *testing.T) {
-	a, draft := entry0037(t, true)
+	a, draft, _ := entry0037(t, true)
 	one := pendingAction(t, a.reader, approvalAction(draft, "SUBMIT"))
 	two := pendingAction(t, a.reader, approvalAction(draft, "SUBMIT"))
 	codes := a.raceEntries([]object{one, two})
@@ -73,7 +76,7 @@ func TestPER0037Reservation(t *testing.T) {
 
 // TestPER0037NoPrehold 即便到岗才用席，送审照常留号，撤回一并归还。
 func TestPER0037NoPrehold(t *testing.T) {
-	a, draft := entry0037(t, false)
+	a, draft, _ := entry0037(t, false)
 	approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	checkNumber0037(t, a, 0)
 }

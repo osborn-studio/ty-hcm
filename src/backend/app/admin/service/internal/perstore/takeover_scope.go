@@ -21,7 +21,7 @@ type CandidateScope struct {
 
 // Load 在办单和在职段均批量查，结果排序后纳入预览签署。
 func (c *CandidateScope) Load(ctx context.Context, tx *ent.Tx) error {
-	drafts, err := tx.HcmPerDocket.Query().Where(d.TenantID(c.Tenant), d.PersonIDIn(c.People...), d.StageNotIn("COMPLETED", "CANCELLED", "TERMINATED")).Select(d.FieldOrgID).All(ctx)
+	drafts, err := tx.HcmPerDocket.Query().Where(d.TenantID(c.Tenant), d.PersonIDIn(c.People...), d.StageNotIn("APPLIED", "COMPLETED", "CANCELLED", "TERMINATED")).Select(d.FieldOrgID).All(ctx)
 	if err != nil {
 		return err
 	}
