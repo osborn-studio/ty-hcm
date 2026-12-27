@@ -80,23 +80,19 @@ func (x *transferChange) closeStaffUse(log *changeBatch) error {
 
 // joinedUse 主号版本须自工作首日按日相接，空档、重复和尚未生效的段都不放行。
 func (x *transferChange) joinedUse(tail *ent.HcmPerStaffUse) error {
-	j := x.job
-	rows, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(j.TenantID), u.EmploymentID(j.ID), u.ReplacedByIsNil(), u.Role("WORK")).
-		Order(ent.Asc(u.FieldValidFrom)).ForUpdate().All(x.ctx)
+	rows, err := x.Tx.HcmPerStaffUse.Query().Where(u.TenantID(x.job.TenantID), u.EmploymentID(x.job.ID),
+		u.ReplacedByIsNil(), u.Role("WORK")).Order(ent.Asc(u.FieldValidFrom)).ForUpdate().All(x.ctx)
 	if err != nil {
 		return err
 	}
-	from := j.ValidFrom
+	// 逐段核对衔接，末段即离职实际截止的一段。
+	from := x.job.ValidFrom
 	for _, r := range rows {
-		// 每段必须从上段首个失效日接着生效，末段即离职实际截止的一段。
 		if !r.ValidFrom.Equal(from) {
 			return ErrConflict
 		}
 		if r.ID == tail.ID {
-			if !r.ValidFrom.Before(x.q.Day) {
-				return ErrConflict
-			}
-			return nil
+			return x.usableTail(r)
 		}
 		if r.ValidUntil == nil {
 			return ErrConflict
@@ -104,6 +100,14 @@ func (x *transferChange) joinedUse(tail *ent.HcmPerStaffUse) error {
 		from = *r.ValidUntil
 	}
 	return ErrConflict
+}
+
+// usableTail 末段必须在离职日之前已生效，否则没有任何期间可截止。
+func (x *transferChange) usableTail(r *ent.HcmPerStaffUse) error {
+	if !r.ValidFrom.Before(x.q.Day) {
+		return ErrConflict
+	}
+	return nil
 }
 
 // endUse 无签发引用时原地缩短；已被签发片引用的原行和原期间原样退出当前版本。

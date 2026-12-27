@@ -89,21 +89,36 @@ func seedPay79(ctx context.Context, db *ent.Client) *ent.HcmPerEmployment {
 	if err != nil {
 		panic(err)
 	}
-	job := tx.HcmPerEmployment.Create().SetID(31).SetTenantID(1).SetOriginBookID(1).SetRevisionID(9).SetEmploymentNo("0009").
-		SetPersonID(12).SetEmployerKey("company").SetRelationKind("LABOR").SetRelationProof("proof").
-		SetLastEventID(4).SetValidFrom(day79("2026-01-01")).SaveX(ctx)
+	job := openJob79(ctx, tx)
+	openSegment79(ctx, tx)
+	openPay79(ctx, tx)
+	if err = tx.Commit(); err != nil {
+		panic(err)
+	}
+	return job
+}
+
+// openJob79 雇佣自年初开放，与主职段一起送交延迟校验。
+func openJob79(ctx context.Context, tx *ent.Tx) *ent.HcmPerEmployment {
+	return tx.HcmPerEmployment.Create().SetID(31).SetTenantID(1).SetOriginBookID(1).SetRevisionID(9).
+		SetEmploymentNo("0009").SetPersonID(12).SetEmployerKey("company").SetRelationKind("LABOR").
+		SetRelationProof("proof").SetLastEventID(4).SetValidFrom(day79("2026-01-01")).SaveX(ctx)
+}
+
+// openSegment79 主职段覆盖整个雇佣期间，只看正式字段。
+func openSegment79(ctx context.Context, tx *ent.Tx) {
 	tx.HcmPerSegment.Create().SetID(41).SetTenantID(1).SetOriginBookID(1).SetRevisionID(9).SetSegmentNo("segment79").
 		SetEmploymentID(31).SetKind("PRIMARY").SetOrgID(1).SetWorksiteKey("shop").SetSiteZone("Asia/Shanghai").
 		SetPositionKey("post").SetShareKey("share").SetFte("1").SetQuotaKey("quota").SetOccupancyKey("unit").
 		SetPayGroup("组").SetPayorKey("company").SetCurrency("CNY").SetProofRef("proof").SetSeatExempt(false).
 		SetValidFrom(day79("2026-01-01")).ExecX(ctx)
+}
+
+// openPay79 二月待遇自年初持续有效，签发片按原待遇行登记。
+func openPay79(ctx context.Context, tx *ent.Tx) {
 	tx.HcmPerPay.Create().SetID(91).SetTenantID(1).SetOriginBookID(1).SetRevisionID(9).SetEmploymentID(31).
 		SetPayGroup("组").SetCurrency("CNY").SetUnitKey("unit79").SetAmountID(51).SetPolicyID(61).
 		SetValidFrom(day79("2026-01-01")).ExecX(ctx)
-	if err = tx.Commit(); err != nil {
-		panic(err)
-	}
-	return job
 }
 
 // seedSignedUse79 工作主号自年初开放，工作段与人员根均按正式字段登记。
@@ -124,17 +139,9 @@ func seedSignedUse79(ctx context.Context, db *ent.Client) exitUse79 {
 // signSlice79 通过正式签发写证函数登记二月整月原片及其工作、待遇引用。
 func signSlice79(t *testing.T, ctx context.Context, db *ent.Client) {
 	t.Helper()
-	now := time.Now().UTC()
-	db.HcmCommand.Create().SetID(31).SetTenantID(1).SetBookID(1).SetActorKey("actor79").SetActionCode("PER_ISSUE").
-		SetObjectKey("case79").SetRequestKey("request79").SetRequestDigest(strings.Repeat("1", 64)).
-		SetTraceID("trace79").SetOutcome("ACCEPTED").SetResultRef("result79").ExecX(ctx)
-	db.HcmPerBatch.Create().SetID(31).SetTenantID(1).SetBookID(1).SetKind("PAYROLL").SetOwnerID(1).SetBindingID(1).
-		SetCommandID(31).SetScopeDigest(strings.Repeat("d", 64)).SetSnapshotVersion(1).SetCriteria([]byte(`{"version":1,"first":"2026-02-01","last":"2026-02-28"}`)).
-		SetDigest(strings.Repeat("e", 64)).SetState("RECEIVED").SetCreatedAt(now).SetExpiresAt(now.Add(time.Hour)).ExecX(ctx)
-	db.HcmPerSlice.Create().SetID(78).SetTenantID(1).SetBookID(1).SetBatchID(31).SetOrdinal(1).SetSegmentID(41).
-		SetSegmentVersion(1).SetFromDay(day79(signedFrom79)).SetUntilDay(day79(signedUntil79)).SetPrimaryBookID(1).
-		SetBasisIds([]byte("[1]")).SetSourceRef("source79").SetRowDigest(strings.Repeat("f", 64)).
-		SetSnapshotRef("snapshot79").ExecX(ctx)
+	signBatch79(ctx, db)
+	signRow79(ctx, db)
+	// 原片只登记原待遇与原工作主号两条引用。
 	proof := &ent.HcmPerSliceProof{TenantID: 1, BookID: 1, SliceID: 78, PayID: 91, UseID: 79, RevisionID: 9,
 		SourceRows: []byte(`{"rows":[]}`), BasisDigest: strings.Repeat("b", 64)}
 	tx, err := db.Tx(ctx)
@@ -147,6 +154,33 @@ func signSlice79(t *testing.T, ctx context.Context, db *ent.Client) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal("提交签发", err)
 	}
+}
+
+// signBatch79 只受理一份二月工资批次，范围为整月起止。
+func signBatch79(ctx context.Context, db *ent.Client) {
+	now := time.Now().UTC()
+	db.HcmCommand.Create().SetID(31).SetTenantID(1).SetBookID(1).SetActorKey("actor79").SetActionCode("PER_ISSUE").
+		SetObjectKey("case79").SetRequestKey("request79").SetRequestDigest(strings.Repeat("1", 64)).
+		SetTraceID("trace79").SetOutcome("ACCEPTED").SetResultRef("result79").ExecX(ctx)
+	db.HcmPerBatch.Create().SetID(31).SetTenantID(1).SetBookID(1).SetKind("PAYROLL").SetOwnerID(1).SetBindingID(1).
+		SetCommandID(31).SetScopeDigest(strings.Repeat("d", 64)).SetSnapshotVersion(1).
+		SetCriteria([]byte(`{"version":1,"first":"2026-02-01","last":"2026-02-28"}`)).
+		SetDigest(strings.Repeat("e", 64)).SetState("RECEIVED").SetCreatedAt(now).SetExpiresAt(now.Add(time.Hour)).ExecX(ctx)
+}
+
+// signRow79 原片按整月登记，引用主职段原版和核准依据。
+func signRow79(ctx context.Context, db *ent.Client) {
+	db.HcmPerSlice.Create().SetID(78).SetTenantID(1).SetBookID(1).SetBatchID(31).SetOrdinal(1).SetSegmentID(41).
+		SetSegmentVersion(1).SetFromDay(day79(signedFrom79)).SetUntilDay(day79(signedUntil79)).SetPrimaryBookID(1).
+		SetBasisIds([]byte("[1]")).SetSourceRef("source79").SetRowDigest(strings.Repeat("f", 64)).
+		SetSnapshotRef("snapshot79").ExecX(ctx)
+}
+
+// currentUse79 取离职后唯一仍有效的当前工作主号。
+func currentUse79(t *testing.T, ctx context.Context, db *ent.Client, job int64) *ent.HcmPerStaffUse {
+	t.Helper()
+	return db.HcmPerStaffUse.Query().Where(hcmperstaffuse.ReplacedByIsNil(), hcmperstaffuse.Role("WORK"),
+		hcmperstaffuse.EmploymentID(job)).OnlyX(ctx)
 }
 
 // day79 只生成 UTC 零时的业务日期。
@@ -162,20 +196,21 @@ func day79(day string) time.Time {
 func TestPER0079ExitSignedSlice(t *testing.T) {
 	ctx, db, f := signedExit79(t)
 	day := day79(exitDay79)
-	if err := closeUse79(t, db, ctx, f.job, f.staff, day); err != nil {
+	if err := f.closeAt(t, ctx, db, day); err != nil {
 		t.Fatal("已签发后补办离职", err)
 	}
 	orig := db.HcmPerStaffUse.GetX(ctx, f.tail.ID)
 	if orig.ValidUntil != nil || orig.ReplacedBy == nil || *orig.ReplacedBy != 9 {
 		t.Fatal("原行期间被改或未退出当前版本")
 	}
-	next := db.HcmPerStaffUse.Query().Where(hcmperstaffuse.ReplacedByIsNil(), hcmperstaffuse.Role("WORK"),
-		hcmperstaffuse.EmploymentID(f.job.ID)).OnlyX(ctx)
+	next := currentUse79(t, ctx, db, f.job.ID)
 	if next.ValidUntil == nil || !next.ValidUntil.Equal(day) || !next.ValidFrom.Equal(orig.ValidFrom) || next.ID == orig.ID {
 		t.Fatal("未按实际截止另立当前片")
 	}
+	// 原签发只认原版，另立片不得再挂同一条工资引用。
 	proof := db.HcmPerSliceProof.Query().Where(hcmpersliceproof.UseID(orig.ID)).OnlyX(ctx)
-	if proof.BasisDigest != strings.Repeat("b", 64) || db.HcmPerSliceProof.Query().Where(hcmpersliceproof.UseID(next.ID)).ExistX(ctx) {
+	if proof.BasisDigest != strings.Repeat("b", 64) ||
+		db.HcmPerSliceProof.Query().Where(hcmpersliceproof.UseID(next.ID)).ExistX(ctx) {
 		t.Fatal("签发引用被改写")
 	}
 }
