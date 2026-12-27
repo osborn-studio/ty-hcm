@@ -188,22 +188,28 @@ func (s *Takeover) bindNames(group *takeoverNames, h matches) error {
 		return err
 	}
 	s.fresh, s.NameBasis = group, digest(raw)
-	group.changed = !s.sameNames(group.Members)
+	// 接手换人必须换核对人；首次派发按档案号和人员号比对冻结组。
+	group.changed = s.Next.BindingID > 0 || !s.sameNames(group.Members)
 	if s.Next.BindingID == 0 && group.changed {
 		return flow.ErrConflict
 	}
 	return nil
 }
 
-// sameNames 不把相同数量、不同成员的旧结论当成现行组。
+// sameNames 不把相同数量、不同成员的旧结论当成现行组。组摘要随经办和代次变化，此处只比对冻结成员。
 func (s *Takeover) sameNames(members []nameMember) bool {
 	return slices.EqualFunc(s.Names, members, func(r *ent.HcmPerReview, m nameMember) bool {
-		return *r.CandidateID == m.ID && r.ObjectKey == m.Number && *r.SetDigest == s.NameBasis
+		return *r.CandidateID == m.ID && r.ObjectKey == m.Number
 	})
 }
 
-// saveNameSet 新一代按原单证据留存有序清单，已核实无人也留证。
+// saveNameSet 接手升代后按新代留存有序清单，已核实无人也留证。
 func (s *Takeover) saveNameSet(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand) error {
+	return s.saveNameSetAt(ctx, tx, cmd, s.Docket.MatchEpoch+1)
+}
+
+// saveNameSetAt 首次办理提交时仍停在当前代，证据代次由调用方的已升代原单决定。
+func (s *Takeover) saveNameSetAt(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, edition int64) error {
 	d, a := s.Docket, s.Officer
 	raw, err := json.Marshal(s.fresh)
 	if err != nil {
@@ -211,7 +217,7 @@ func (s *Takeover) saveNameSet(ctx context.Context, tx *ent.Tx, cmd *ent.HcmComm
 	}
 	return tx.HcmPerEvidence.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
 		SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).SetCommandID(cmd.ID).
-		SetEventKey("NAME_SET").SetEdition(d.MatchEpoch + 1).SetBasis(raw).SetDigest(s.NameBasis).Exec(ctx)
+		SetEventKey("NAME_SET").SetEdition(edition).SetBasis(raw).SetDigest(s.NameBasis).Exec(ctx)
 }
 
 // emptyNames 出现过核对任务却没有有效行时，依当前代的原单证据区分缺失和已核实无人。

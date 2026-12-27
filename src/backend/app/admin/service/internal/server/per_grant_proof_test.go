@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -36,7 +37,9 @@ func directApproval(t *testing.T, f *fixture, q object) object {
 	require.NoError(t, err)
 	require.NoError(t, protojson.Unmarshal(raw, in))
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	b := f.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(in.UserId)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
+	// 同一账号后续绑定新当事人时，原直授仍按最初绑定核准。
+	b := f.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(in.UserId)), hcmpersonbinding.EndedAtIsNil()).
+		Order(ent.Asc(hcmpersonbinding.FieldID)).FirstX(ctx)
 	return grantApproval(t, f, b.PersonKey, in)
 }
 
