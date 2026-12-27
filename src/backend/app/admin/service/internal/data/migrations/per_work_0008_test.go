@@ -93,15 +93,7 @@ func workReceipt8(id int, key string, item any, receipt any) []any {
 // writeWorkDaily8 在同一事务写入事项、逐日交接与成功回执。
 func writeWorkDaily8(t *testing.T, db *sql.DB) {
 	t.Helper()
-	tx, err := db.BeginTx(t.Context(), nil)
-	checkOK(t, err)
-	_, err = tx.ExecContext(t.Context(), followup7, workItem7(71, 1, nil, 91)...)
-	checkOK(t, err)
-	_, err = tx.ExecContext(t.Context(), workInsert7, firstWork7()...)
-	checkOK(t, err)
-	_, err = tx.ExecContext(t.Context(), delivery7, workReceipt8(191, "PF7.71", 71, "ack1")...)
-	checkOK(t, err)
-	checkOK(t, tx.Commit())
+	writeDailyReceipt8(t, db, "ack1", "ack1")
 }
 
 // breakWorkAccess8 先后制造依据超出链接、原权限缺失两类授权差异。
@@ -169,7 +161,7 @@ func breakWorkRecord8(t *testing.T, db *sql.DB) {
 	breakWorkDaily8(t, db)
 }
 
-// breakWorkDaily8 回执键与交接引用错配计一条，声明区间内缺两天各计一条。
+// breakWorkDaily8 回执引用错配计一条，声明区间内缺两天各计一条。
 func breakWorkDaily8(t *testing.T, db *sql.DB) {
 	t.Helper()
 	writeWorkReceiptGap8(t, db)
@@ -179,7 +171,7 @@ func breakWorkDaily8(t *testing.T, db *sql.DB) {
 	requireWorkGaps8(t, db, 1, map[string]int64{"ACCESS": 2, "PARTICIPANT": 2, "RESERVATION": 1, "CAPACITY": 1, "DAILY_RECEIPT": 3})
 }
 
-// writeWorkReceiptGap8 第二条逐日交接已确认，但下游回执键与其引用不一致。
+// writeWorkReceiptGap8 第二条逐日交接已确认，但下游回执引用不一致。
 func writeWorkReceiptGap8(t *testing.T, db *sql.DB) {
 	t.Helper()
 	tx, err := db.BeginTx(t.Context(), nil)
@@ -188,8 +180,10 @@ func writeWorkReceiptGap8(t *testing.T, db *sql.DB) {
 	checkOK(t, err)
 	_, err = tx.ExecContext(t.Context(), workInsert7, workSecondHandoff8()...)
 	checkOK(t, err)
-	// 下游回执键 ack-x 与交接引用 ack2 不一致。
-	_, err = tx.ExecContext(t.Context(), delivery7, workReceipt8(192, "PF7.92", 72, "ack-x")...)
+	// 下游实际回执引用与交接引用 ack2 不一致。
+	_, err = tx.ExecContext(t.Context(), delivery7, workReceipt8(192, "PF7.72", 72, "ack-x")...)
+	checkOK(t, err)
+	_, err = tx.ExecContext(t.Context(), `UPDATE hcm_per_delivery SET receipt_ref='ack-x' WHERE id=192`)
 	checkOK(t, err)
 	checkOK(t, tx.Commit())
 }

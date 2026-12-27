@@ -16,7 +16,8 @@ const retiredObjects8 = `WITH source(kind,id,file_id,digest) AS (
 SELECT coalesce(f.file_guid,'') FROM hcm_per_archive_map m
  LEFT JOIN source a ON (a.kind,a.id,a.digest)=(m.object_kind,m.row_id,m.original_digest)
  LEFT JOIN files f ON f.tenant_id=m.tenant_id AND f.id=a.file_id AND f.content_hash=a.digest AND f.provider='LOCAL'
- WHERE m.tenant_id=$1 AND m.object_kind IN ('FILE','ARTIFACT') AND m.state IN ('MOVED','CLEARED')`
+ WHERE m.tenant_id=$1 AND m.object_kind IN ('FILE','ARTIFACT') AND m.state IN ('MOVED','CLEARED')
+ UNION ALL SELECT b.criteria->>'sourceRef' FROM hcm_per_batch b WHERE b.tenant_id=$1 AND ` + cleanedExport8
 
 // restoreGaps 一次性读取受控定位键，只传出未核清的总数。
 func (s workGapScan8) restoreGaps() error {
