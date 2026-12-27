@@ -16,9 +16,8 @@ import (
 )
 
 // selected60 从真实预检的默认选择取跨公司人组。
-func selected60(t *testing.T) (perstore.ImportAttempt, map[int]per.ActionArea) {
+func selected60(t *testing.T, f *importFixture) (perstore.ImportAttempt, map[int]per.ActionArea) {
 	t.Helper()
-	f := newImportFixture(t)
 	p := f.plan(t)
 	groups, e := p.Select(p.Basis.First, ImportSelection{Snapshot: p.Snapshot}, allowImports)
 	if e != nil {
@@ -78,8 +77,14 @@ func basis60(a perstore.ImportAttempt, areas map[int]per.ActionArea) perstore.Op
 	return g
 }
 
+// source60 保持原件摘要与各行真实业务范围配对。
+type source60 struct {
+	perstore.OpeningRow        // 公司原号及已核身份
+	sum                 string // 本次原件行摘要
+}
+
 // mirror60 每个账套各有原命令和待核修订，原组只挂本账套修订。
-func mirror60(ctx context.Context, db *ent.Client, a perstore.ImportAttempt, row perstore.OpeningRow) perstore.ImportLink {
+func mirror60(ctx context.Context, db *ent.Client, a perstore.ImportAttempt, row source60) perstore.ImportLink {
 	b, k := row.Area.Book, a.Ref
 	n := int(6 - b)
 	route := perstore.ImportRoute{Row: n, Book: b, Origin: row.Origin}
@@ -95,11 +100,11 @@ func mirror60(ctx context.Context, db *ent.Client, a perstore.ImportAttempt, row
 }
 
 // savedLine60 原件在受理账套，核对及原号在实际业务账套。
-func savedLine60(ctx context.Context, db *ent.Client, k perstore.ImportRef, row perstore.OpeningRow) {
+func savedLine60(ctx context.Context, db *ent.Client, k perstore.ImportRef, row source60) {
 	b := row.Area.Book
 	n := 6 - b
 	db.HcmPerItem.Create().SetID(n).SetTenantID(1).SetBookID(k.Book).SetGroupID(7).SetSourceSystem("PER").SetSourceKind("OPENING").
-		SetSourceKey(row.Origin).SetSourceVersion("1").SetSheetKey("OPENING").SetRowNo(int32(n)).SetDigest(row.Origin).SetIssues([]byte("[]")).SetDataRef("合成").ExecX(ctx)
+		SetSourceKey(row.Origin).SetSourceVersion("1").SetSheetKey("OPENING").SetRowNo(int32(n)).SetDigest(row.sum).SetIssues([]byte("[]")).SetDataRef("合成").ExecX(ctx)
 	db.HcmPerImportLine.Create().SetTenantID(1).SetAttemptKey(k.Attempt).SetSubjectKey("甲").SetCompanyKey(row.Area.Company).
 		SetStaffNo(row.Number).SetBatchID(6).SetGroupID(7).SetItemID(n).SetRowNo(int32(n)).SetBookID(b).SetSourceBookID(k.Book).
 		SetCommandID(b).SetCaseID(b).SetRevisionID(b).SetReviewID(b).SetState("REVIEW").ExecX(ctx)
@@ -107,13 +112,19 @@ func savedLine60(ctx context.Context, db *ent.Client, k perstore.ImportRef, row 
 
 // ready60 原回执允许与原件行序不同。
 func ready60(t *testing.T, ctx context.Context, db *ent.Client) OpeningEvidence {
-	a, areas := selected60(t)
+	f := newImportFixture(t)
+	a, areas := selected60(t, f)
+	rows, err := f.first.Layout.Check(f.raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	g := basis60(a, areas)
 	k := a.Ref
 	db.HcmPerGroup.Create().SetID(7).SetTenantID(1).SetBookID(k.Book).SetBatchID(6).SetGroupKey(k.Key).SetDigest(k.Digest).
 		SetState("ACCEPTED").SetCaseID(k.Book).SetRevisionID(k.Book).ExecX(ctx)
 	r := perstore.ImportReceipt{Ref: k, State: "ACCEPTED", Case: k.Book, Revision: k.Book}
-	r.Lines = []perstore.ImportLink{mirror60(ctx, db, a, g.Rows[1]), mirror60(ctx, db, a, g.Rows[0])}
+	// 每个镜像持有原工作簿上对应行的摘要，即使重启后回执顺序相反。
+	r.Lines = []perstore.ImportLink{mirror60(ctx, db, a, source60{g.Rows[1], rows[1].Sum()}), mirror60(ctx, db, a, source60{g.Rows[0], rows[0].Sum()})}
 	return OpeningEvidence{Attempt: a, Receipt: r, Group: g, Verdict: "PASS"}
 }
 

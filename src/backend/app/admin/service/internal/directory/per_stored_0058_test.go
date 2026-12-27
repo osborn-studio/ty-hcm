@@ -17,13 +17,18 @@ func savedHire58(ctx context.Context, db *ent.Client) ImportCheckpoint {
 	c := savedAttempt(1)
 	key := perfile.ImportIdentity{RegKey: "0007"}.Origin(1)
 	c.Attempt.Ref.Key, c.Attempt.Unit.Key, c.Attempt.Unit.Lines[0].Origin = key, key, key
+	// 使用与受理相同的行摘要及企业登记，不以来源键冒充原件。
+	row := perfile.Row{Tab: string(perfile.HireLayout), Line: 2, Values: map[string]string{"入职登记号": "0007", "公司": "公司"}}
+	origin := perfile.ImportOriginal{Digest: row.Sum(), Identity: perfile.ImportIdentity{RegKey: "0007", Company: "公司", Subject: "本人", Book: 2}}
+	c.Attempt.Ref.Digest = perfile.ImportDigest(key, []perfile.ImportOriginal{origin})
+	c.Attempt.Unit.Digest = c.Attempt.Ref.Digest
 	db.HcmPerRegistration.Create().SetID(10).SetTenantID(1).SetRegKey("0007").SetSubjectKey("本人").SetCompanyKey("公司").
 		SetIssueBookID(2).SetIssuerMember(3).SetScopeDigest(key).SetBodyDigest(c.Attempt.Ref.Digest).SetState("ACCEPTED").SetCaseID(5).ExecX(ctx)
 	// 本账套组、原文件项及业务行。
 	db.HcmPerGroup.Create().SetID(1).SetTenantID(1).SetBookID(2).SetBatchID(3).SetGroupKey(key).SetDigest(c.Attempt.Ref.Digest).
 		SetState("ACCEPTED").SetCaseID(5).SetRevisionID(6).ExecX(ctx)
 	db.HcmPerItem.Create().SetID(1).SetTenantID(1).SetBookID(2).SetGroupID(1).SetSourceSystem("PER").SetSourceKind("HIRE").
-		SetSourceKey(key).SetSourceVersion("1").SetSheetKey("HIRE").SetRowNo(2).SetDigest(key).SetIssues([]byte("[]")).SetDataRef("原件").ExecX(ctx)
+		SetSourceKey(key).SetSourceVersion("1").SetSheetKey("HIRE").SetRowNo(2).SetDigest(row.Sum()).SetIssues([]byte("[]")).SetDataRef("原件").ExecX(ctx)
 	saveMirror58(ctx, db, c.Attempt.Ref)
 	return c
 }

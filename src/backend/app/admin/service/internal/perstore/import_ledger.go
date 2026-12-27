@@ -22,6 +22,7 @@ type ImportLedger struct {
 	groups        map[int64]*ent.HcmPerGroup        // 真实受理账套组
 	items         map[int64]*ent.HcmPerItem         // 原批物理行
 	rows          map[int64][]*ent.HcmPerImportLine // 每组的全部业务行
+	counts        map[string]int                    // 企业内每次尝试的全部明细数，包含错挂其他组的行
 	commands      map[int64]*ent.HcmCommand         // 各账套子命令
 	seen          map[string]bool                   // 原尝试是否已有命令或其他组的行
 	revisions     map[int64]*ent.HcmRevision        // 各业务账套原修订
@@ -94,10 +95,12 @@ func (q ledgerQuery) attempts(l *ImportLedger) error {
 // indexRows 先归组再收集外键，空外键不能产生真实命中。
 func (q ledgerQuery) indexRows(l *ImportLedger, rows []*ent.HcmPerImportLine) error {
 	l.rows = map[int64][]*ent.HcmPerImportLine{}
+	l.counts = map[string]int{}
 	l.seen = map[string]bool{}
 	var revisions, regs, reviews, prior []int64
 	for _, v := range rows {
 		l.rows[v.GroupID] = append(l.rows[v.GroupID], v)
+		l.counts[v.AttemptKey]++
 		if v.CommandID != nil || v.RevisionID != nil || v.CaseID != nil || v.ReviewID != nil {
 			l.seen[v.AttemptKey] = true
 		}
@@ -187,7 +190,8 @@ func (l ImportLedger) Confirms(a ImportAttempt, r ImportReceipt) bool {
 		return false
 	}
 	rows := l.rows[k.Group]
-	if len(rows) != len(a.Items) {
+	// 每条组内明细另核尝试键，两边同时相等才能排除同键错挂。
+	if len(rows) != len(a.Items) || l.counts[k.Attempt] != len(rows) {
 		return false
 	}
 	// 已核未收也须逐行核实，发现任何真实命令或原单均停止续办。
@@ -214,6 +218,7 @@ func (k ImportRef) matchesGroup(g *ent.HcmPerGroup) bool {
 // matchesLines 以原物理行重新定位原件、登记和前件，顺序无关。
 func (l ImportLedger) matchesLines(a ImportAttempt, r ImportReceipt, rows []*ent.HcmPerImportLine) bool {
 	links := r.byItem()
+	originals := make([]perfile.ImportOriginal, 0, len(rows))
 	routes := map[int]ImportRoute{}
 	for _, v := range a.Unit.Lines {
 		routes[v.Row] = v
@@ -228,9 +233,22 @@ func (l ImportLedger) matchesLines(a ImportAttempt, r ImportReceipt, rows []*ent
 		if r.State == "VERIFIED_EMPTY" && v.State != "SELECTED" || r.State != "VERIFIED_EMPTY" && !l.mirror(v, links[v.ItemID].Mirror) {
 			return false
 		}
+		originals = append(originals, l.frozen(v))
 		delete(routes, n)
 	}
-	return len(routes) == 0
+	return len(routes) == 0 && perfile.ImportDigest(a.Ref.Key, originals) == a.Ref.Digest
+}
+
+// frozen 仅在原件与登记归属已核实后调用，复算时不信任回执提供的姓名或业务号。
+func (l ImportLedger) frozen(v *ent.HcmPerImportLine) perfile.ImportOriginal {
+	f := perfile.ImportIdentity{Subject: v.SubjectKey, Company: v.CompanyKey, Book: v.BookID}
+	// 名单使用公司原号，新人使用企业登记号，禁止两种编号互换。
+	if v.StaffNo != nil {
+		f.StaffNo = *v.StaffNo
+	} else {
+		f.RegKey = l.registrations[importID(v.RegistrationID)].RegKey
+	}
+	return perfile.ImportOriginal{Digest: l.items[v.ItemID].Digest, Identity: f}
 }
 
 // byItem Match 已经排除重复行，按原文件项查找，不依赖回执顺序。
@@ -263,7 +281,7 @@ func (l ImportLedger) original(a ImportAttempt, v *ent.HcmPerImportLine, route I
 // matchesItem 同时核原件的物理位置、来源键和受理批次。
 func (l ImportLedger) matchesItem(k ImportRef, v *ent.HcmPerImportLine, route ImportRoute) bool {
 	i := l.items[v.ItemID]
-	return i != nil && i.GroupID == k.Group && i.BookID == k.Book && i.RowNo == v.RowNo && v.BatchID == k.Batch &&
+	return i != nil && batchDigest.MatchString(i.Digest) && i.GroupID == k.Group && i.BookID == k.Book && i.RowNo == v.RowNo && v.BatchID == k.Batch &&
 		v.SourceBookID == k.Book && v.BookID == route.Book && v.AttemptKey == k.Attempt && i.SourceKey == route.Origin
 }
 
