@@ -1,0 +1,168 @@
+// 在专用 PostgreSQL 隔离模式验证改期落实只切换原执行的指令代。
+package data
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/localdb"
+	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// date41 改期前后的两个业务日，均为公司当地自然日。
+var (
+	date41Old = time.Date(2026, 1, 26, 0, 0, 0, 0, time.UTC)
+	date41New = time.Date(2026, 1, 24, 0, 0, 0, 0, time.UTC)
+)
+
+// switch41 一次改期落实用的原执行、改期执行和新有效日。
+type switch41 struct {
+	Entry int64 // 原入职执行
+	Amend int64 // 已批准改期执行
+	Day   time.Time
+}
+
+// db41 每例只使用自动回收的隔离模式，装入原单、两条修订和两条执行。
+func db41(t *testing.T) (*ent.Client, context.Context, switch41) {
+	t.Helper()
+	dsn := os.Getenv("PLAT_TEST_DSN")
+	if dsn == "" {
+		t.Skip("需专用本机测试库")
+	}
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	db, err := localdb.OpenTest(ctx, dsn)
+	if err != nil {
+		t.Fatal("打开隔离模式失败")
+	}
+	t.Cleanup(db.Close)
+	if err = db.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c := db.Client
+	c.HcmTenantGuard.Create().SetID(1).ExecX(ctx)
+	c.HcmBook.Create().SetID(2).SetTenantID(1).SetCode("TEST").SetName("合成").SetTimeZone("UTC").ExecX(ctx)
+	// 原单当前号与原修订在同一事务内建立，延后外键在提交时校验。
+	tx, err := c.Tx(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx.HcmAccountEpoch.Create().SetID(7).ExecX(ctx)
+	tx.HcmPersonBinding.Create().SetID(9).SetUserID(7).SetPersonKey("subject").SetBoundAt(date41Old.AddDate(-1, 0, 0)).SetEvidenceRef("seed").ExecX(ctx)
+	tx.HcmCase.Create().SetID(11).SetTenantID(1).SetBookID(2).SetBusinessCode("PER").SetCompanyKey("合成公司").SetObjectKey("subject").SetCurrentNo(1).ExecX(ctx)
+	rule := tx.HcmFlowRule.Create().SetTenantID(1).SetBookID(2).SetRuleKey("entry").SetCompanyKey("合成公司").SetBusinessCode("PER").
+		SetFormKey("entry").SetRevisionNo(1).SetScopeSpec([]byte("{}")).SetNodes([]byte("[{}]")).SetPublishedBy(3).
+		SetValidFrom(date41Old.AddDate(-1, 0, 0)).SetValidUntil(date41Old.AddDate(1, 0, 0)).SaveX(ctx)
+	old := tx.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(11).SetRevisionNo(1).SetOwnerMemberID(3).
+		SetOwnerBindingID(9).SetSubjectKey("subject").SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).
+		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(rule.ID).
+		SetSubmitterBindingID(9).SetAcceptNo("entry-1").SaveX(ctx)
+	// 改期另占一份修订，只记新日及原批准依据。
+	amended := tx.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(11).SetRevisionNo(2).SetOwnerMemberID(3).
+		SetOwnerBindingID(9).SetSubjectKey("subject").SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).
+		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(rule.ID).
+		SetSubmitterBindingID(9).SetAcceptNo("date-2").SetPreviousID(old.ID).SaveX(ctx)
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	entry := execution41(t, c, old, "entry")
+	amend := execution41(t, c, amended, "arrival_date")
+	instruction41(t, c, entry, 1, date41Old)
+	return c, ctx, switch41{Entry: entry.ID, Amend: amend.ID, Day: date41New}
+}
+
+// execution41 每条修订只有一条执行，指令号与义务键在账套内唯一。
+func execution41(t *testing.T, c *ent.Client, r *ent.HcmRevision, key string) *ent.HcmExecution {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	return c.HcmExecution.Create().SetTenantID(1).SetBookID(2).SetRevisionID(r.ID).SetInitiatorBindingID(9).SetOwnerMemberID(3).
+		SetInstructionKey(key + strings.Repeat("0", 63-len(key))).SetExecutorKey("local").SetHandlerCode(key).
+		SetEffectKey(strings.Repeat("e", 60) + key[:4]).SetInputDigest(strings.Repeat("i", 64)).SetDueAt(date41Old).SetState("READY").SaveX(ctx)
+}
+
+// instruction41 原执行的未封指令代带冻结输入和依据摘要。
+func instruction41(t *testing.T, c *ent.Client, e *ent.HcmExecution, gen int64, day time.Time) *ent.HcmPerInstruction {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	return c.HcmPerInstruction.Create().SetTenantID(1).SetBookID(2).SetExecutionID(e.ID).SetGeneration(gen).
+		SetEffectiveDay(day).SetDueAt(e.DueAt).SetInputDigest(e.InputDigest).SetBasisDigest(strings.Repeat("b", 64)).SaveX(ctx)
+}
+
+// switchIn41 在真实事务内执行切换，失败时回滚并由调用方核对未留半份结果。
+func switchIn41(ctx context.Context, c *ent.Client, s switch41) (*ent.HcmPerInstruction, error) {
+	tx, err := c.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := SwitchInstruction(ctx, tx, InstructionSwitch{Tenant: 1, Book: 2, Execution: s.Entry, Amend: s.Amend, Day: s.Day, Basis: strings.Repeat("c", 64)})
+	if err != nil {
+		// 回滚结果不能覆盖真实原因。
+		_ = tx.Rollback()
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+// TestPER0041InstructionSwitch 落实新日只封旧代并立一代，重复提交取同一代。
+func TestPER0041InstructionSwitch(t *testing.T) {
+	c, ctx, s := db41(t)
+	row, err := switchIn41(ctx, c, s)
+	if err != nil {
+		t.Fatalf("切换失败 %v", err)
+	}
+	// 新代必须指向改期执行、写新有效日并承接原冻结输入。
+	if row.Generation != 2 || row.AmendID == nil || *row.AmendID != s.Amend || !row.EffectiveDay.Equal(s.Day) || row.SealedAt != nil ||
+		row.InputDigest != strings.Repeat("i", 64) || row.BasisDigest != strings.Repeat("c", 64) {
+		t.Fatal("新代内容错误", row)
+	}
+	sealed := c.HcmPerInstruction.Query().Where(hcmperinstruction.Generation(1)).OnlyX(ctx)
+	if sealed.SealedAt == nil || sealed.AmendID != nil || !sealed.EffectiveDay.Equal(date41Old) {
+		t.Fatal("旧代未按原日封存", sealed)
+	}
+	// 同一改期再次提交不得再升代，回读仍取这一代。
+	again, err := switchIn41(ctx, c, s)
+	if err != nil || again.ID != row.ID || c.HcmPerInstruction.Query().CountX(ctx) != 2 {
+		t.Fatal("重复提交未回读同一代", err, again)
+	}
+	got, err := ReadInstructionByAmend(ctx, c, 1, 2, s.Amend)
+	if err != nil || got.ID != row.ID {
+		t.Fatal("按改期执行回读错误", err)
+	}
+	// 同一改期执行不得再绑到另一个生效日。
+	bad := s
+	bad.Day = date41Old.AddDate(0, 0, 1)
+	if _, err = switchIn41(ctx, c, bad); !errors.Is(err, flow.ErrConflict) {
+		t.Fatal("改用另一日覆盖同一改期为冲突", err)
+	}
+	if row := c.HcmPerInstruction.Query().Where(hcmperinstruction.Generation(2)).OnlyX(ctx); row.SealedAt != nil || c.HcmPerInstruction.Query().CountX(ctx) != 2 {
+		t.Fatal("被拒的切换留下了半份结果")
+	}
+}
+
+// TestPER0041InstructionGuards 越账套、已终止执行和缺失改期执行一律拒绝。
+func TestPER0041InstructionGuards(t *testing.T) {
+	c, ctx, s := db41(t)
+	foreign := s
+	foreign.Amend = 9999
+	if _, err := switchIn41(ctx, c, foreign); !errors.Is(err, flow.ErrConflict) {
+		t.Fatal("未知改期执行未拒绝", err)
+	}
+	// 已终止的原执行不能再切代。
+	entry := c.HcmExecution.GetX(ctx, s.Entry)
+	c.HcmExecution.UpdateOne(entry).SetState("TERMINATED").SetFinishedAt(date41Old.Add(time.Hour)).SetEvidenceRef("terminated").AddVersion(1).ExecX(ctx)
+	if _, err := switchIn41(ctx, c, s); !errors.Is(err, flow.ErrConflict) {
+		t.Fatal("已终止执行未拒绝", err)
+	}
+	if sealed := c.HcmPerInstruction.Query().Where(hcmperinstruction.Generation(1)).OnlyX(ctx); sealed.SealedAt != nil {
+		t.Fatal("被拒的切换封了旧代")
+	}
+}
