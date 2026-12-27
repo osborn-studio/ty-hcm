@@ -1,4 +1,4 @@
-// 正式待遇存在时，换岗和调入必须先核准目标工资组合，再与岗位同单接续。
+// 新办换岗和调入必须核实原待遇及目标工资组合，再与岗位同单接续。
 package directory
 
 import (
@@ -23,19 +23,32 @@ func (t *approvalTicket) changesAmount() bool {
 	return t.salaryMove() || t.body.Payroll != nil && t.body.Payroll.NewAmount
 }
 
-// transferSalary 无待遇的旧入职不得借调动伪造新待遇。
+// transferSalary 新办时原待遇必须唯一，缺金额政策不代表可以跳过原待遇。
 func (v *termChange) transferSalary() error {
 	rows, err := v.Tx.HcmPerPay.Query().Where(p.TenantID(v.q.Tenant), p.EmploymentID(v.job.ID), p.ReplacedByIsNil(), p.ValidUntilIsNil()).ForShare().All(v.ctx)
 	if err != nil {
 		return err
 	}
-	if len(rows) == 0 && v.body.Payroll == nil {
+	// 切换前的兼容单没有待遇轴，不能把例外扩展给新建的异动。
+	if len(rows) == 0 && v.legacyUnpaidTransfer() {
 		return nil
 	}
 	if len(rows) != 1 {
 		return roles.ErrConflict
 	}
 	return v.groupOrigin(rows[0])
+}
+
+// legacyUnpaidTransfer 旧受理只带来源引用，登记后按不可变的单据类别区分。
+func (v *termChange) legacyUnpaidTransfer() bool {
+	if v.source == nil || v.source.State != "LEGACY" || v.body.Payroll != nil {
+		return false
+	}
+	// 新办在首次加载前即锁定雇佣号，后续始终按 MOVE 原单重验。
+	if v.row == nil {
+		return v.body.Term.Job == ""
+	}
+	return v.owners == nil || v.owners.docket.Kind == "TRANSFER"
 }
 
 // groupOrigin 用旧待遇轴逐一核对真实起始日和雇佣。

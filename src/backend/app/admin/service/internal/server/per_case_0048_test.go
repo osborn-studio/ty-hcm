@@ -174,13 +174,12 @@ func TestPER0048Registered(t *testing.T) {
 	officer := a.recoveryAgent(t)
 	officer = perLoginHTTP(t, a.fixture, officer.login)
 	a.allowPeriod(t, "", "")
-	moveVault47(t, a.reader)
+	a.seedTransferPay48(t, moveVault47(t, a.reader, a.checker, officer).Reader(1, "SALARY", 1))
 	seedMatrix12(t, a.approvalEnv, "co2")
 	installPool0015(t, a.fixture)
 	// 调入目标已独立批准，当前工作、权限和两侧版本仍须锁内重查。
 	target := a.source(t, "co2", a.day)
-	q := a.moveInput44(t, 0)
-	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
+	q := a.paidInput48(t, target, "co2")
 	draft := a.reader.call(t, movePath44, q, 200)
 	if a.reader.call(t, movePath44, q, 200)["caseId"] != draft["caseId"] {
 		t.Fatal("同一调入原单重复建立")

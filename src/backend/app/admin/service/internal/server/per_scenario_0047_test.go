@@ -172,13 +172,13 @@ func (a *transferEnv) sameGroup47(t *testing.T) object {
 	return a.transferInput48(t, r)
 }
 
-// sharedPolicy47 原岗位和接收岗由两位独立绑定核准同一工资政策，正式办理仍重读全部范围。
-func (s *salary47) sharedPolicy47(t *testing.T, spec object, from time.Time) int64 {
+// approvedPayroll47 由两位独立绑定核准指定工资政策，正式办理仍重读全部范围。
+func (s *salary47) approvedPayroll47(t *testing.T, key string, spec object, from time.Time) int64 {
 	t.Helper()
 	db, ctx := s.db.Client, viewer.NewSystemViewerContext(t.Context())
 	people := db.HcmPersonBinding.Query().IDsX(ctx)
 	raw, digest := digestSpec(t, spec)
-	row := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("two-shops").SetRevisionNo(1).SetApprovalRef("prior-check").
+	row := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey(key).SetRevisionNo(1).SetApprovalRef("prior-check").
 		SetValidFrom(from).SetSpec(raw).SetDigest(digest).SetState("REQUESTED").SetMakerBindingID(people[0]).SaveX(ctx)
 	db.HcmPerPolicy.UpdateOne(row).SetState("CONFIRMED").SetCheckerBindingID(people[1]).SetDecisionAt(time.Now()).AddVersion(1).ExecX(ctx)
 	return row.ID

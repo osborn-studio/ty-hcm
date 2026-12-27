@@ -30,6 +30,7 @@ func arrival48(t *testing.T) (*arrivalTeam48, *fixture) {
 	officer = perLoginHTTP(t, a.fixture, officer.login)
 	a.allowPeriod(t, "", "")
 	keys := moveVault47(t, a.reader, a.checker, officer)
+	a.seedTransferPay48(t, keys.Reader(1, "SALARY", 1))
 	seedMatrix12(t, a.approvalEnv, "co2")
 	installPool0015(t, a.fixture)
 	return &arrivalTeam48{a, keys.Reader(1, "EXEMPT_REASON", 2)}, officer
@@ -122,7 +123,7 @@ func TestPER0048CloseParts(t *testing.T) {
 	active := a.extra48(t, "active", nil)
 	finite := a.extra48(t, "finite", &later)
 	ended := a.extra48(t, "ended", &earlier)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.source(t, "co2", a.day), "co2"))
 	a.checkPart48(t, active, false)
 	if approvalConfirm(t, officer, entryAction(ready, "DISPATCH"))["execution"] != "APPLIED" {
 		t.Fatal("调入未落账")
@@ -142,7 +143,7 @@ func TestPER0048CloseParts(t *testing.T) {
 func TestPER0048FreePart(t *testing.T) {
 	a, officer := arrival48(t)
 	p := a.extra48(t, "free", nil)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.source(t, "co2", a.day), "co2"))
 	if approvalConfirm(t, officer, entryAction(ready, "DISPATCH"))["execution"] != "APPLIED" {
 		t.Fatal("免占兼岗阻止合法调入")
 	}
@@ -153,7 +154,7 @@ func TestPER0048FreePart(t *testing.T) {
 func TestPER0048PartsRollback(t *testing.T) {
 	a, officer := arrival48(t)
 	p := a.extra48(t, "active", nil)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.source(t, "co2", a.day), "co2"))
 	fail := failOnboardAudit(a.approvalEnv)
 	out := approvalConfirm(t, officer, entryAction(ready, "DISPATCH"))
 	if !fail.Load() || out["execution"] != "CHECKING" {
@@ -171,7 +172,7 @@ func TestPER0048KeepLoan(t *testing.T) {
 	a, _ := arrival48(t)
 	later := a.day.AddDate(0, 0, 2)
 	p := a.extra48(t, "loan", &later)
-	a.reader.call(t, movePath44, a.transferInput48(t, a.source(t, "co2", a.day)), 409)
+	a.reader.call(t, movePath44, a.paidInput48(t, a.source(t, "co2", a.day), "co2"), 409)
 	a.checkPart48(t, p, false)
 }
 

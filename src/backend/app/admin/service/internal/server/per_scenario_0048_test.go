@@ -28,7 +28,7 @@ func TestPER0048Competing(t *testing.T) {
 func competing48(t *testing.T, reverse bool) {
 	t.Helper()
 	a, officer := arrival48(t)
-	first := a.reader.call(t, movePath44, a.transferInput48(t, a.source(t, "co2", a.day)), 200)
+	first := a.reader.call(t, movePath44, a.paidInput48(t, a.source(t, "co2", a.day), "co2"), 200)
 	other := a.reader.call(t, movePath44, a.otherTransfer48(t), 200)
 	if reverse {
 		first, other = other, first
@@ -57,7 +57,7 @@ func (a *transferEnv) otherTransfer48(t *testing.T) object {
 	r := (storeRoute15{"TRANSFER", false}).source(t, a, dst)
 	a.policy(t, "APPROVAL", "another-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": "co2", "store": "4002", "sourceKey": r["sourceKey"], "sourceVersion": "1",
 		"segmentNo": "another-segment", "arrivalDate": r["effectiveOn"], "quota": "quota2", "unit": "unit2", "share": "share1", "amount": "1", "reserve": true})
-	return a.transferInput48(t, r)
+	return a.paidInput48(t, r, "co2")
 }
 
 // noSecond48 后提交不占位、不领号、不切原工作，另一份的持有量不变。
@@ -127,10 +127,10 @@ func (a *termEnv) independent48(t *testing.T, job *ent.HcmPerEmployment) object 
 func TestPER0048ActiveTarget(t *testing.T) {
 	a := transferSetup(t, true)
 	a.allowPeriod(t, "", "")
-	moveVault47(t, a.reader, a.checker)
+	a.seedTransferPay48(t, moveVault47(t, a.reader, a.checker).Reader(1, "SALARY", 1))
 	installPool0015(t, a.fixture)
 	secondOrigin(t, a.approvalEnv, "co2")
-	q := a.transferInput48(t, a.source(t, "co2", a.day))
+	q := a.paidInput48(t, a.source(t, "co2", a.day), "co2")
 	draft := a.reader.call(t, movePath44, q, 200)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	docket := db.HcmPerDocket.Query().OnlyX(ctx)

@@ -15,7 +15,7 @@ func TestPER0044KeepPart(t *testing.T) {
 	c := storeRoute15{"TRANSFER", true}
 	target := c.source(t, a.transferEnv, c.target(t, a.transferEnv))
 	a.localPost44(t, target)
-	sent := a.sentMove44(t, a.transferInput48(t, target))
+	sent := a.sentMove44(t, a.paidInput48(t, target, "co1"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	a.confirmMove44(t, officer, ready)
 	a.checkPart48(t, part, false)
@@ -29,7 +29,7 @@ func TestPER0044KeepPart(t *testing.T) {
 // TestPER0044RestoreOwner 临时失权必须等原人补齐资格后再办，同一批准只交割一次。
 func TestPER0044RestoreOwner(t *testing.T) {
 	a, officer := arrival48(t)
-	ready := a.approveArrival48(t, a.transferInput48(t, a.source(t, "co2", a.day)))
+	ready := a.approveArrival48(t, a.paidInput48(t, a.source(t, "co2", a.day), "co2"))
 	cmd := pendingAction(t, officer, entryAction(ready, "DISPATCH"))
 	revoke := directRequest(t, a.fixture, a.userID, "REVOKE")
 	revoke["recordId"], revoke["recordVersion"] = a.grant["id"], a.grant["version"]

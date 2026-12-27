@@ -14,7 +14,7 @@ import (
 func TestPER0044KeepStorePart(t *testing.T) {
 	a, officer := arrival48(t)
 	part := a.extra48(t, "other-store", nil)
-	sent := a.sentMove44(t, a.transferInput48(t, a.source(t, "co1", a.day)))
+	sent := a.sentMove44(t, a.paidInput48(t, a.source(t, "co1", a.day), "co1"))
 	received := a.receive15(t, sent)
 	ready := approvalConfirm(t, a.checker, approvalAction(received, "APPROVE"))
 	a.confirmMove44(t, officer, ready)

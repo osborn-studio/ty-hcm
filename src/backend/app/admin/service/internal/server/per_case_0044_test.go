@@ -157,14 +157,13 @@ func TestPER0044SameStore(t *testing.T) {
 	operator := a.recoveryAgent(t)
 	operator = perLoginHTTP(t, a.fixture, operator.login)
 	a.allowPeriod(t, "", "")
-	moveVault47(t, a.reader)
+	a.seedTransferPay48(t, moveVault47(t, a.reader, a.checker, operator).Reader(1, "SALARY", 1))
 	installPool0015(t, a.fixture)
 	c := storeRoute15{"TRANSFER", true}
 	target := c.source(t, a, c.target(t, a))
 	a.localPost44(t, target)
 	// 换岗不能凭请求指定是否需要接收。
-	q := a.moveInput44(t, 0)
-	q["kind"], q["targetKey"], q["targetVersion"] = "TRANSFER", target["sourceKey"], target["sourceVersion"]
+	q := a.paidInput48(t, target, "co1")
 	sent := a.sentMove44(t, q)
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	d := a.db.Client.HcmPerDocket.Query().OnlyX(viewer.NewSystemViewerContext(t.Context()))
