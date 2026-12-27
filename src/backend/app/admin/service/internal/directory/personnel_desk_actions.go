@@ -59,7 +59,7 @@ func (x *entryExecution) inspectionActions(w Workflow, i *api.WorkItem) {
 		return
 	}
 	i.Actions = append(i.Actions, "ARRIVED", "ACTUAL_DATE", "CHANGE_PLAN")
-	if !w.restrictLegacy(t, "NO_SHOW") && x.entryOperator("NO_SHOW") && x.loadRegistered("NO_SHOW") == nil && x.noArrival() {
+	if !w.restrictLegacy(t, "NO_SHOW") && x.entryOperator("NO_SHOW") && x.loadRegistered("NO_SHOW") == nil && x.mayRecordAbsence() == nil {
 		i.Actions = append(i.Actions, "NO_SHOW")
 	}
 }

@@ -15,10 +15,18 @@ import (
 
 // noArrival 同一命令核实确实没来。既不能用处理方未就绪替代核实，也不能以旧取消覆盖报到和号尽。
 func (t *entryExecution) noArrival(reason string) error {
+	if !per.AbsenceConfirmed("ABSENT", reason) {
+		return ErrConflict
+	}
+	return t.mayRecordAbsence()
+}
+
+// mayRecordAbsence 工作台和确认命令共用到岗事实，确认时另核实际填写的原因。
+func (t *entryExecution) mayRecordAbsence() error {
 	if t.registered.Confirmation != nil || t.closing.Waiting != nil || t.current.AttemptNo != 0 || t.current.IssueCode == "PER_CANCEL" {
 		return ErrConflict
 	}
-	if !t.validAbsence(reason) {
+	if !t.validAbsence() {
 		return ErrConflict
 	}
 	// 锁内贯穿当前原单的全部修订检查报到或待查记录。
@@ -34,13 +42,13 @@ func (t *entryExecution) noArrival(reason string) error {
 }
 
 // validAbsence 有效核准仍在等到岗时，本店确认权人凭当次签署作出明确结论。保留旧核准明确撤销的路径。
-func (t *entryExecution) validAbsence(reason string) bool {
+func (t *entryExecution) validAbsence() bool {
 	f := t.facts
 	if !f.Service || f.Arrived || f.Evidence == "" {
 		return false
 	}
 	if t.closing.Cause == "PER_BASIS_INVALID" && f.Permanent {
-		return per.AbsenceConfirmed("ABSENT", reason)
+		return true
 	}
 	if t.local == nil || t.closing.Cause != "PER_DEPENDENCY" || t.entryIssue() != "PER_ARRIVAL" {
 		return false
@@ -50,7 +58,7 @@ func (t *entryExecution) validAbsence(reason string) bool {
 	if state == "PENDING" {
 		state = "ABSENT"
 	}
-	return per.AbsenceConfirmed(state, reason)
+	return state == "ABSENT"
 }
 
 // checkExhaustion 公司号段已经核尽的，须走独立核实终止。
