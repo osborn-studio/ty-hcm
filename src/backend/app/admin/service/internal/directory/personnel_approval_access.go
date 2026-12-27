@@ -61,20 +61,27 @@ func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, 
 		return false
 	}
 	// 同单换单位或币种，换岗与调薪两份完整资格须同时具备。
-	if t.body.Payroll != nil && t.body.Payroll.NewAmount && (q.Action == "transfer" || q.Action == "transfer_approve") {
-		return t.transferSalaryPermit(m, q, store)
+	if salary, ok := t.transferSalaryRequest(q); ok {
+		return salaryAllowed(salary, t.storeGrants(m, salary, store))
 	}
 	return true
 }
 
-// transferSalaryPermit 按当前步骤重建工资读写要求，接收及执行人不读金额。
-func (t *approvalTicket) transferSalaryPermit(m *scopeproof.Colleague, q policy.Request, store string) bool {
+// transferSalaryRequest 门店和两家公司共用同一套工资用途，接收及执行人不读金额。
+func (t *approvalTicket) transferSalaryRequest(q policy.Request) (policy.Request, bool) {
+	if t.body.Payroll == nil || !t.body.Payroll.NewAmount || q.Action != "transfer" && q.Action != "transfer_approve" {
+		return policy.Request{}, false
+	}
 	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
 	if q.Action == "transfer" {
 		q.Action = "entry"
 	}
 	salaryFields(&q)
-	grants := t.storeGrants(m, q, store)
+	return q, true
+}
+
+// salaryAllowed 经办的读写须来自同一条授权，终审则须能读前后两项。
+func salaryAllowed(q policy.Request, grants []policy.Grant) bool {
 	if q.Action == "pay_change" {
 		return salaryWriter(q, grants)
 	}

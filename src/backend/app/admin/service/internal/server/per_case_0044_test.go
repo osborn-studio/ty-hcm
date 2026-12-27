@@ -176,7 +176,13 @@ func TestPER0044SameStore(t *testing.T) {
 // localPost44 本店另一个岗位有独立的核准名额。
 func (a *transferEnv) localPost44(t *testing.T, target object) {
 	t.Helper()
-	a.policy(t, "APPROVAL", "own-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": "co1", "store": "4001",
+	a.localCompanyPost44(t, target, "co1")
+}
+
+// localCompanyPost44 同店可为不同雇主核准岗位及编制。
+func (a *transferEnv) localCompanyPost44(t *testing.T, target object, company string) {
+	t.Helper()
+	a.policy(t, "APPROVAL", "own-seat", object{"bookId": fmt.Sprint(a.book.ID), "company": company, "store": "4001",
 		"sourceKey": target["sourceKey"], "sourceVersion": "1", "segmentNo": "own-segment", "arrivalDate": target["effectiveOn"],
 		"quota": "quota2", "unit": "unit-4001", "share": "share1", "amount": "1", "reserve": true})
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -188,10 +194,10 @@ func (a *transferEnv) localPost44(t *testing.T, target object) {
 	db.HcmPerPolicy.UpdateOne(rule).SetState("CONFIRMED").SetCheckerBindingID(people[1]).SetDecisionAt(time.Now()).AddVersion(1).ExecX(ctx)
 	// 岗位与独立占用都在本店。
 	post := db.Position.Query().Where(position.Code("otherPost")).OnlyIDX(ctx)
-	db.HcmPerPostVersion.Create().SetTenantID(1).SetCompanyKey("co1").SetEmployerKey("co1").SetPolicyID(rule.ID).SetOrgID(4001).
+	db.HcmPerPostVersion.Create().SetTenantID(1).SetCompanyKey(company).SetEmployerKey(company).SetPolicyID(rule.ID).SetOrgID(4001).
 		SetOrgVersionID(org.ID).SetDepartmentID(4001).SetPositionID(int64(post)).SetPositionKey("otherPost").SetBookID(a.book.ID).
 		SetLocationKey("S1").SetQuotaKey("quota2").SetValidFrom(a.day).ExecX(ctx)
-	db.HcmPerCapacity.Create().SetTenantID(1).SetCompanyKey("co1").SetPolicyID(rule.ID).SetOrgID(4001).SetPositionKey("otherPost").
+	db.HcmPerCapacity.Create().SetTenantID(1).SetCompanyKey(company).SetPolicyID(rule.ID).SetOrgID(4001).SetPositionKey("otherPost").
 		SetQuotaKey("quota2").SetValidFrom(a.day).SetLimitCount(1).ExecX(ctx)
 }
 
