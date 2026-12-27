@@ -13,8 +13,8 @@ func issue0034() IssueTerms {
 	return IssueTerms{Arrangement: plan, PayGroup: "month", Currency: "CNY", Unit: "元/月", Capacity: "COUNT", Suggested: []string{"one"}, Eligible: []string{"one", "two"}}
 }
 
-// TestPER0034Amount 金额只用精确文本，不接受空白、指数、静默裁位或越界。
-func TestPER0034Amount(t *testing.T) {
+// TestPER0034IssueAmount 金额只用精确文本，不接受空白、指数、静默裁位或越界。
+func TestPER0034IssueAmount(t *testing.T) {
 	for _, raw := range []string{"0.01", "1", "2.0", "000001.20", "999999999.99"} {
 		in := issue0034()
 		in.Arrangement.PayAmount = raw
@@ -33,8 +33,8 @@ func TestPER0034Amount(t *testing.T) {
 	}
 }
 
-// TestPER0034Supervisor 唯一上级自动带出但允许换选，缺建议或多位建议手工必选。
-func TestPER0034Supervisor(t *testing.T) {
+// TestPER0034IssueSupervisor 唯一上级自动带出但允许换选，缺建议或多位建议手工必选。
+func TestPER0034IssueSupervisor(t *testing.T) {
 	in := issue0034()
 	got, err := in.Check("ISSUE")
 	if err != nil || got.Supervisor != "one" || in.Arrangement.Supervisor != "" {
