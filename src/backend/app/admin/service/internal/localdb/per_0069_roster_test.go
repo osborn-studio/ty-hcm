@@ -60,7 +60,7 @@ const current69 = `SELECT s.id,p.person_key,e.employment_no,s.segment_no,e.hired
  FROM hcm_per_segment s JOIN hcm_per_employment e ON e.tenant_id=s.tenant_id AND e.id=s.employment_id
  JOIN hcm_per_person p ON p.tenant_id=e.tenant_id AND p.id=e.person_id
  JOIN hcm_per_identifier i ON i.tenant_id=p.tenant_id AND i.person_id=p.id AND i.kind='STAFF' AND i.namespace=e.employer_key
- JOIN hcm_per_term t ON t.tenant_id=e.tenant_id AND t.employment_id=e.id AND t.axis='STATUS'
+ JOIN hcm_per_term t ON t.tenant_id=e.tenant_id AND t.employment_id=e.id AND t.axis='STATUS' AND t.replaced_by IS NULL
  WHERE s.tenant_id=1 AND s.kind='PRIMARY' AND s.replaced_by IS NULL AND s.valid_from<=$1
  AND (s.valid_until IS NULL OR s.valid_until>$1) AND t.valid_from<=$1 AND i.valid_from<=$1
  AND (t.valid_until IS NULL OR t.valid_until>$1) AND (i.valid_until IS NULL OR i.valid_until>$1)`
