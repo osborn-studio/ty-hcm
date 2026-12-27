@@ -356,6 +356,54 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-activation/issue:
+        post:
+            tags:
+                - PersonnelActivation
+            operationId: PersonnelActivation_IssueActivation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ActivationIssueRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ActivationIssueReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-activation/result:
+        post:
+            tags:
+                - PersonnelActivation
+            operationId: PersonnelActivation_ReadActivationResult
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ActivationResultRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ActivationResultReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-entry/list:
         post:
             tags:
@@ -2852,6 +2900,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/personnel-activation/consume:
+        post:
+            tags:
+                - PersonnelActivation
+            operationId: PersonnelActivation_ConsumeActivation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ActivationConsumeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ActivationConsumeReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/positions:
         get:
             tags:
@@ -3470,6 +3542,62 @@ components:
                 action:
                     type: string
             description: 确认返回受理版本。界面另行回读当前可见详情。
+        ActivationConsumeReply:
+            type: object
+            properties:
+                used:
+                    type: boolean
+            description: 本人只能知道是否已设置，不能再次取密。
+        ActivationConsumeRequest:
+            type: object
+            properties:
+                issueNo:
+                    type: string
+                token:
+                    type: string
+                password:
+                    type: string
+                requestId:
+                    type: string
+            description: 本人凭原密码协议提交单次凭据，不携带账号或企业。
+        ActivationIssueReply:
+            type: object
+            properties:
+                issueNo:
+                    type: string
+                token:
+                    type: string
+                expiresAt:
+                    type: string
+            description: 凭据原文只在首次提交后当面返回一次，重放不再返回。
+        ActivationIssueRequest:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+                requestId:
+                    type: string
+            description: 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+        ActivationResultReply:
+            type: object
+            properties:
+                status:
+                    type: string
+                issueNo:
+                    type: string
+                usedAt:
+                    type: string
+                expiresAt:
+                    type: string
+            description: 结果只含状态与受控时刻。
+        ActivationResultRequest:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+            description: 用户管理按账号回查激活结果，不返回凭据。
         AdminConfirm:
             type: object
             properties:
@@ -6790,6 +6918,8 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: PersonnelActivation
+      description: 当面激活：用户管理发行、本人设密、用户管理回查结果。
     - name: PersonnelEntry
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields

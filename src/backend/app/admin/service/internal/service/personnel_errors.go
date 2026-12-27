@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
+	"go-wind-admin/app/admin/service/internal/accountwrite"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -47,7 +48,7 @@ func personnelAccessStatus(err error) *kerr.Error {
 		return kerr.BadRequest("PER_INVALID", "请检查请求参数")
 	case errors.Is(err, identity.ErrUnauthenticated):
 		return kerr.Unauthorized("SESSION_INVALID", "请重新登录")
-	case errors.Is(err, roles.ErrForbidden), errors.Is(err, identity.ErrBookForbidden):
+	case errors.Is(err, roles.ErrForbidden), errors.Is(err, identity.ErrBookForbidden), errors.Is(err, accountwrite.ErrForbidden):
 		return kerr.Forbidden("PER_FORBIDDEN", "当前账套无此权限")
 	// 记录不存在和版本冲突分别允许重新查询、重新核对。
 	case errors.Is(err, roles.ErrNotFound), errors.Is(err, identity.ErrEntryHidden):

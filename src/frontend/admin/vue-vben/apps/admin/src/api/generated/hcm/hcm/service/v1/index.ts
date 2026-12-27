@@ -1845,6 +1845,45 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+export type ActivationIssueRequest = {
+  requestId: string | undefined;
+  userId: number | undefined;
+};
+
+// 凭据原文只在首次提交后当面返回一次，重放不再返回。
+export type ActivationIssueReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  token: string | undefined;
+};
+
+// 本人凭原密码协议提交单次凭据，不携带账号或企业。
+export type ActivationConsumeRequest = {
+  issueNo: string | undefined;
+  password: string | undefined;
+  requestId: string | undefined;
+  token: string | undefined;
+};
+
+// 本人只能知道是否已设置，不能再次取密。
+export type ActivationConsumeReply = {
+  used: boolean | undefined;
+};
+
+// 用户管理按账号回查激活结果，不返回凭据。
+export type ActivationResultRequest = {
+  userId: number | undefined;
+};
+
+// 结果只含状态与受控时刻。
+export type ActivationResultReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  status: string | undefined;
+  usedAt: string | undefined;
+};
+
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
