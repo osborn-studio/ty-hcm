@@ -130,6 +130,12 @@ func TestPER0048CloseParts(t *testing.T) {
 	a.checkPart48(t, active, true)
 	a.checkPart48(t, finite, true)
 	a.checkPart48(t, ended, false)
+	// P69、原20 新雇主首段只有主职，不自动转入原兼岗。
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	next := db.HcmPerSegment.Query().Where(j.ValidUntilIsNil()).OnlyX(ctx)
+	if next.Kind != "PRIMARY" || next.EmploymentID == active.EmploymentID || db.HcmPerSegment.Query().Where(j.EmploymentID(next.EmploymentID)).CountX(ctx) != 1 {
+		t.Fatal("新公司自动承接原有兼岗")
+	}
 }
 
 // TestPER0048FreePart 免占兼岗只结束依据，不能产生虚构的实占释放。

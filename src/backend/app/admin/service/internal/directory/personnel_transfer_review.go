@@ -98,10 +98,26 @@ func (x *transferChange) dependencies() error {
 		return err
 	}
 	// 只有跨公司调入才随关系一并结束兼岗。
-	if x.proof.Target == nil || x.job.EmployerKey == x.proof.Target.Company {
+	if x.proof.Target == nil {
 		return roles.ErrConflict
 	}
+	if x.job.EmployerKey == x.proof.Target.Company {
+		return x.keepParts(rows)
+	}
 	return x.readParts(rows)
+}
+
+// keepParts 同店只换主岗，不改兼岗；支援和后续预约仍须先处理。
+func (x *transferChange) keepParts(rows []*ent.HcmPerSegment) error {
+	if x.proof.Store != x.proof.Target.Store {
+		return roles.ErrConflict
+	}
+	for _, r := range rows {
+		if r.Kind != "PART_TIME" || !r.ValidFrom.Before(x.q.Day) || r.ShareKey == x.segment.ShareKey {
+			return roles.ErrConflict
+		}
+	}
+	return nil
 }
 
 // occupied 查实原占用，防止预占或其他段替代。
