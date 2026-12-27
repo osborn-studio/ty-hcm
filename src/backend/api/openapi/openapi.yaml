@@ -404,6 +404,106 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-arrival/detail:
+        post:
+            tags:
+                - PersonnelArrival
+            description: 回读本原单已登记的报到、消息和亲验事实。
+            operationId: PersonnelArrival_ReadPersonnelArrival
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelArrivalDetailRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelArrivalDetailReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-arrival/inspect:
+        post:
+            tags:
+                - PersonnelArrival
+            description: 亲验须已有本次报到事实，逐项核本人和证件原件。
+            operationId: PersonnelArrival_InspectPersonnelArrival
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelArrivalInspect'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelArrivalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-arrival/message:
+        post:
+            tags:
+                - PersonnelArrival
+            description: 仅有消息时只记来源待核，不算实到。
+            operationId: PersonnelArrival_RecordPersonnelArrivalMessage
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelArrivalMessage'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelArrivalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-arrival/report:
+        post:
+            tags:
+                - PersonnelArrival
+            description: 报到只登记真实到店，不代替本人确认或批准。
+            operationId: PersonnelArrival_ReportPersonnelArrival
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelArrivalReport'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelArrivalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-entry/list:
         post:
             tags:
@@ -4962,6 +5062,102 @@ components:
                     items:
                         $ref: '#/components/schemas/PersonnelResolutionItem'
             description: 预览与受理仅显示当前可见的审批结果，不返回材料正文。
+        PersonnelArrivalDetailReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                state:
+                    type: string
+                actualDay:
+                    type: string
+                checkState:
+                    type: string
+                facts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelArrivalFact'
+            description: 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+        PersonnelArrivalDetailRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+            description: 回读当前原单上已登记的报到、消息和亲验事实。
+        PersonnelArrivalFact:
+            type: object
+            properties:
+                id:
+                    type: string
+                kind:
+                    type: string
+                edition:
+                    type: string
+                actualDay:
+                    type: string
+                inspected:
+                    type: boolean
+            description: 单条事实只含编号、类别、版本和业务日。
+        PersonnelArrivalInspect:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                arrivalId:
+                    type: string
+                expectedVersion:
+                    type: string
+                personSeen:
+                    type: boolean
+                originalSeen:
+                    type: boolean
+                match:
+                    type: boolean
+                requestId:
+                    type: string
+            description: 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+        PersonnelArrivalMessage:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                expectedVersion:
+                    type: string
+                sourceRef:
+                    type: string
+                reportedDay:
+                    type: string
+                requestId:
+                    type: string
+            description: 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+        PersonnelArrivalReceipt:
+            type: object
+            properties:
+                arrivalId:
+                    type: string
+                edition:
+                    type: string
+                kind:
+                    type: string
+                state:
+                    type: string
+                actualDay:
+                    type: string
+            description: 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+        PersonnelArrivalReport:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                expectedVersion:
+                    type: string
+                actualDay:
+                    type: string
+                sourceRef:
+                    type: string
+                requestId:
+                    type: string
+            description: 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
         PersonnelAssignmentView:
             type: object
             properties:
@@ -7012,6 +7208,8 @@ tags:
       description: 企业公共平台。所有身份和企业从平台会话取得。
     - name: PersonnelActivation
       description: 当面激活：用户管理发行、本人设密、用户管理回查结果。
+    - name: PersonnelArrival
+      description: 已选账的本店 HR 或门店按真实日期办理报到、亲验和收到消息待核。
     - name: PersonnelEntry
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields

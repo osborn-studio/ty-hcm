@@ -201,6 +201,24 @@
 - 仍在职的原经办仅失去范围时，恢复原资格后再办。服务端查实原绑定已经终结，登记受阻后显示 `BLOCKED` 和 `PER_IDENTITY_LOST`，占用保留。独立处置人另行终止。原件版本变更或原因消失时，旧凭据返回 409，重新核对现况后按需登记。见 `TestPER0016ReboundTermination`、`TestPER0016ScopeTermination` 和 `TestPER0016BindingVersion`。
 - 接手、登记受阻、取消或终止收到 403 时，检查当前办理资格。缺少说明密封服务时返回 503 和 `PER_UNAVAILABLE`，待服务恢复后重试。两者均无业务写入，真正无权才留一条不含说明及个人资料的 `WF_DENIED`。见 `TestPER0016VaultRequired`、`TestPER0017ReasonDependencyHTTP` 和 `TestPER0018MissingVault`。
 
+### 756044 第 6 批 · 报到、亲验与仅有消息（0042，未正式验收）
+
+[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。四条 POST 均只接受 JSON 正文，`caseId`、`arrivalId`、`expectedVersion` 和 `sourceRef` 一律使用十进制字符串，缺失或非规范写法返回 400。
+
+| 路径 | 用途 | 回执 |
+| --- | --- | --- |
+| `/admin/v1/enterprise-personnel-arrival/report` | 登记真实到店，`actualDay` 为当地业务日 | `arrivalId`、`edition`、`kind=REPORT`、`state=REPORTED`、`actualDay` |
+| `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验，`personSeen`、`originalSeen`、`match` 须全为 true | `kind=INSPECT`、`state=INSPECTED` |
+| `/admin/v1/enterprise-personnel-arrival/message` | 只收到消息待核，不算实到 | `kind=MESSAGE`、`state=MESSAGE`，不生成人员、雇佣、工号或待办 |
+| `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实 | `state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]` |
+
+- 三类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`，同请求号重放只回原回执，换请求号再记同一来源同样返回 409。
+- 已有实到时不能再报第二条，也不能用消息代替核实；消息只在不早于实到日的待核阶段使用。亲验只能引用本修订已保存的实到，引用不存在或不属于本修订返回 409。
+- 报到成功时，当天 `ATTENDANCE` 按日跟进与原事实在同一事务登记；跟进失败则实到、命令和跟进全部回滚，返回 503 和 `PER_UNAVAILABLE`，可用原请求号重试。
+- 原单生效后到岗窗口关闭，迟到消息与再次亲验返回 409，不增写报到事实或按日跟进。
+- 权限沿用配置的本店到岗资格和原单范围，未取得该资格返回 403 和 `PER_FORBIDDEN`，不因是否经办人不同而额外限制。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
+- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
+
 ### 后续接口与页面
 
 目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期由 0041 接入。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。
