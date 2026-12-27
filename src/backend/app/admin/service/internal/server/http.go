@@ -77,6 +77,7 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelActivationHTTPServer(s, svc)
 		admin.RegisterPersonnelIssueHTTPServer(s, svc)
 		admin.RegisterPersonnelArrivalHTTPServer(s, svc)
+		admin.RegisterPersonnelFollowupHTTPServer(s, svc)
 	}
 }
 
