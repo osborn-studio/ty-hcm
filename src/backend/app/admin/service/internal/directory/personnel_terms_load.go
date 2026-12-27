@@ -305,9 +305,13 @@ func (v *termChange) checkPending() error {
 	t := v.approvalTicket
 	q := t.Tx.HcmPerClaim.Query().Where(hcmperclaim.TenantID(v.q.Tenant), hcmperclaim.State("OPEN"),
 		hcmperclaim.SourceSystem("PER_TERM"), hcmperclaim.SourceKeyHasPrefix(t.termPrefix()))
+	if link := t.body.Replacement; link != nil && v.proof.Axis == "EXIT" {
+		q.Where(hcmperclaim.RevisionIDNEQ(link.Revision))
+	}
 	if v.proof.Target == nil && v.proof.Axis != "EXIT" && v.correction == nil {
 		q.Where(hcmperclaim.SourceKindIn(t.sourceKind(), "TRANSFER", "EXIT", "RESOLUTION"))
 	}
+	// 登记原单的工资组合互斥已由同一企业锁内的冲突矩阵核对。
 	if err := v.filterParallelClaims(q); err != nil {
 		return err
 	}

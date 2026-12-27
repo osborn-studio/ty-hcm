@@ -120,7 +120,7 @@ func approvalGrant(q policy.Request, p scopecatalog.Profile, row scopeproof.Row)
 
 // approvalRequest 核对审批或原经办授权的实际使用目的。
 func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, state string) policy.Request {
-	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now, Date: t.body.Data.GetArrivalDate(),
+	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now, Date: t.approvalDate(),
 		Menu: "personnel", Action: action, Flow: action, Node: node, State: state, Actor: m.Person, Objects: []string{t.body.Object},
 		Fields: map[string]string{"staffNo": "read", "arrivalDate": "read"}}
 	if action == "entry" {

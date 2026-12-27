@@ -44,12 +44,18 @@ func (t *approvalTicket) termFields(q *policy.Request) {
 		salaryFields(q)
 		return
 	}
+	// 关联送审独立授权，不能将其重写为原始离职发起。
+	if q.Action == "reschedule_exit" || q.Action == "cancel_exit" || q.Action == "restore_exit" {
+		q.Fields["term"], q.Flow = "write", "submit"
+		return
+	}
 	if q.Action == "entry" {
 		q.Action = termAction(t.body.Term.Axis)
 		q.Fields["term"] = "write"
 		return
 	}
 	q.Action = t.body.form() + "_" + q.Action
+	t.restoreApproval(q)
 }
 
 // personnelTitle 不把异动待办误标为入职。
@@ -91,6 +97,9 @@ func (t *approvalTicket) termPrefix() string { return orgDigest(t.body.Term.Job)
 // claimKey 同一雇佣的独立原单可以顺序生效，原单自身的改版仍须走更正。
 func (t *approvalTicket) claimKey() string {
 	if t.body.Term != nil {
+		if t.body.Replacement != nil {
+			return t.termPrefix() + orgDigest("EXIT_REPLACE", t.row.CaseID)
+		}
 		return t.termPrefix() + t.body.Key
 	}
 	return t.body.Key
@@ -102,12 +111,22 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 	if p == nil {
 		return
 	}
+	if l := t.body.ExitLink; l != nil {
+		out.TermAxis, out.EmploymentNo, out.AssignmentLast = l.Action, p.Job, l.Last
+		return
+	}
 	out.TermAxis, out.EmploymentNo, out.TermValue, out.EffectiveOn = p.Axis, p.Job, p.Value, p.Day
-	// 直接调薪不得在工作台显示密文编号。
-	if t.salaryMove() {
+	// 工资密文引用和未获权的离职原因都不进入回执。
+	if t.salaryMove() || p.Axis == "EXIT" && t.owners != nil && !t.showExitReason {
 		out.TermValue = ""
 	}
 	// 离职与接收回执使用各自的核准字段。
+	t.showTermResult(out)
+}
+
+// showTermResult 交接指令只投影原业务凭据。
+func (t *approvalTicket) showTermResult(out *api.PersonnelApprovalReceipt) {
+	p := t.body.Term
 	if p.Resolution != nil {
 		out.ResolutionItems = p.Resolution.Receipt()
 	}

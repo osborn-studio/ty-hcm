@@ -184,7 +184,7 @@ func (t *approvalTicket) saveMove(change *termChange, req flow.Request, in *api.
 		}
 	}
 	// 原件仅在两侧权限均通过后生成。
-	if err := t.createTermRevision(nil); err != nil {
+	if err := t.createTermDraft(nil); err != nil {
 		return nil, err
 	}
 	if !t.decode() {
