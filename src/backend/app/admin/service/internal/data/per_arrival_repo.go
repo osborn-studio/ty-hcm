@@ -51,6 +51,7 @@ type ArrivalWrite struct {
 	Actual     string        // 实到业务日
 	Zone       string        // 核准业务时区
 	At         time.Time     // 记录时刻
+	Kind       string        // 事实类别，空值按实到处理
 	Inspection *ArrivalVisit // 实到为空，亲验指明原记录
 	CheckView  ArrivalView   `json:"-"` // 历史回读必须重新核权
 }
@@ -93,16 +94,34 @@ func (w ArrivalWrite) write(ctx context.Context, tx *ent.Tx, current int32) (*en
 	if d.Version != w.Expected {
 		return nil, roles.ErrConflict
 	}
-	// 实到和每次有效亲验分别留证。
-	if w.Inspection == nil {
-		return w.report(ctx, tx, d)
+	// 实到、仅有消息和每次有效亲验分别留证。
+	switch w.factKind() {
+	case "MESSAGE":
+		return w.message(ctx, tx, d)
+	case "INSPECT":
+		return w.inspect(ctx, tx, d)
 	}
-	return w.inspect(ctx, tx, d)
+	return w.report(ctx, tx, d)
+}
+
+// factKind 事实类别只认实到、消息和亲验，空值沿用实到。
+func (w ArrivalWrite) factKind() string {
+	switch w.Kind {
+	case "":
+		return "REPORT"
+	case "REPORT", "MESSAGE", "INSPECT":
+		return w.Kind
+	}
+	return ""
 }
 
 // valid 本单、来源、办理人和时区均取自上游锁内核准结果。
 func (w ArrivalWrite) valid() bool {
 	if w.Tenant <= 0 || w.Book <= 0 || w.Store <= 0 || w.Case <= 0 || w.Revision <= 0 || w.Expected <= 0 || w.Expected == math.MaxInt64 {
+		return false
+	}
+	kind := w.factKind()
+	if kind == "" || (kind == "INSPECT") != (w.Inspection != nil) {
 		return false
 	}
 	return w.Command > 0 && w.Source > 0 && w.Company != "" && digestOK(w.Basis) && w.validDay()
@@ -165,14 +184,10 @@ func (w ArrivalWrite) lockCurrent(ctx context.Context, tx *ent.Tx, current int32
 	return w.scope(tx).Where(docket.RevisionID(w.Revision), docket.Stage("ARRIVAL")).ForUpdate().Only(ctx)
 }
 
-// replay 同一命令可在实到和亲验各记一次，异义重放不得返回另一笔事实。
+// replay 同一命令可在实到、消息和亲验各记一次，异义重放不得返回另一笔事实。
 func (w ArrivalWrite) replay(ctx context.Context, tx *ent.Tx) (*ent.HcmPerArrival, error) {
-	kind := "REPORT"
-	if w.Inspection != nil {
-		kind = "INSPECT"
-	}
 	row, err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.BookID(w.Book), event.CaseID(w.Case),
-		event.CommandID(w.Command), event.Kind(kind)).Only(ctx)
+		event.CommandID(w.Command), event.Kind(w.factKind())).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, nil
 	}
@@ -239,10 +254,30 @@ func (w ArrivalWrite) report(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 	return w.append(ctx, tx, d, builder)
 }
 
-// unused 同一来源仅在整家企业的本人及公司范围判重。
+// message 仅有消息时只留来源待核，不当作实到，也不改计划日期和号额。
+func (w ArrivalWrite) message(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*ent.HcmPerArrival, error) {
+	if err := w.unreported(ctx, tx); err != nil {
+		return nil, err
+	}
+	builder := w.builder(tx).SetKind("MESSAGE").SetEpisodeKey(rand.Text()).SetFactNo(1)
+	return w.append(ctx, tx, d, builder)
+}
+
+// unreported 已有实到、亲验或另一条消息时不得再以消息代替核实。
+func (w ArrivalWrite) unreported(ctx context.Context, tx *ent.Tx) error {
+	ok, err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.BookID(w.Book), event.CaseID(w.Case),
+		event.KindIn("REPORT", "INSPECT", "MESSAGE")).Exist(ctx)
+	if err == nil && ok {
+		return roles.ErrConflict
+	}
+	return err
+}
+
+// unused 同一来源仅在整家企业的本人及公司范围判重。消息不是实到，不占用来源。
 func (w ArrivalWrite) unused(ctx context.Context, tx *ent.Tx) error {
 	var refs []int64
-	err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.Or(event.CaseID(w.Case),
+	err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.Or(
+		event.And(event.CaseID(w.Case), event.KindIn("REPORT", "INSPECT")),
 		event.And(event.Kind("REPORT"), event.ProofRef(strconv.FormatInt(w.Source, 10))))).Select(event.FieldCaseID).Scan(ctx, &refs)
 	if err != nil || len(refs) == 0 {
 		return err

@@ -30,6 +30,11 @@ var allowedActions = map[string]struct{}{
 	"ReadLegacyReceipt":  {},
 	"PreviewOpening":     {}, "SubmitOpening": {}, "ReviewOpening": {},
 	"ReissueEntry": {},
+	// 到岗、亲验与消息待核各自独立动作，不记录证件或来源正文。
+	"ReportPersonnelArrival":        {},
+	"InspectPersonnelArrival":       {},
+	"RecordPersonnelArrivalMessage": {},
+	"ReadPersonnelArrival":          {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

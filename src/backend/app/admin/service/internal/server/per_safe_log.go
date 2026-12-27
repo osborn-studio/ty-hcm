@@ -42,7 +42,12 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-fields/save":          path.Base(admin.OperationPersonnelFieldsSaveFieldMatrix),
 	"/admin/v1/enterprise-personnel-fields/history":       path.Base(admin.OperationPersonnelFieldsFieldHistory),
 	"/admin/v1/enterprise-personnel-fields/notices":       path.Base(admin.OperationPersonnelFieldsFieldNotices),
-	"/admin/v1/enterprise-personnel-opening/preview":      path.Base(admin.OperationPersonnelOpeningPreviewOpening),
+	// 到岗事实与消息来源只按固定动作名记录，正文永不进入日志。
+	"/admin/v1/enterprise-personnel-arrival/report":  path.Base(admin.OperationPersonnelArrivalReportPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/inspect": path.Base(admin.OperationPersonnelArrivalInspectPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/message": path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalMessage),
+	"/admin/v1/enterprise-personnel-arrival/detail":  path.Base(admin.OperationPersonnelArrivalReadPersonnelArrival),
+	"/admin/v1/enterprise-personnel-opening/preview": path.Base(admin.OperationPersonnelOpeningPreviewOpening),
 	"/admin/v1/enterprise-personnel-opening/submit":       path.Base(admin.OperationPersonnelOpeningSubmitOpening),
 	"/admin/v1/enterprise-personnel-opening/review":       path.Base(admin.OperationPersonnelOpeningReviewOpening),
 	"/admin/v1/enterprise-personnel-legacy/receipt":       path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
@@ -97,7 +102,7 @@ var perHTTPActions = map[string]string{
 func isPersonnelHTTP(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
-		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/")
+		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/")
 }
 
 // personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。
