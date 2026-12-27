@@ -219,6 +219,10 @@ func (t *entryExecution) executionEvidence(cmd *ent.HcmCommand, kind string, edi
 	if v.Confirmation != nil {
 		basis["confirmation"] = v.Confirmation.ID
 	}
+	// 独立终止仅引用原始核实记录，不复制出勤或说明明文。
+	if kind == "CLOSE" && t.stop != nil {
+		basis["stop"] = t.stop.references()
+	}
 	ev := perstore.ExecutionEvidence{Kind: kind, Edition: edition, Digest: orgDigest(basis), Basis: basis}
 	return v.Evidence(t.ctx, t.Tx, cmd, ev)
 }
