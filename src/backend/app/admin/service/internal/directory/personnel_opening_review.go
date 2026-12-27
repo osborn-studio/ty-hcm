@@ -142,14 +142,14 @@ type openingSetup struct {
 	basis          perstore.OpeningBasis
 }
 
-// openingSetup 重新取得当前双人授权及原组冻结依据。
-func (x *openingSession) openingSetup() (openingSetup, error) {
+// openingSetup 重新取得当前双人授权及原组冻结依据，并覆盖全部相关公司。
+func (x *openingSession) openingSetup(extra []per.ActionArea) (openingSetup, error) {
 	q, f := x.lookup, x.frozen
-	maker, err := x.openingMaker()
+	maker, err := x.openingMaker(extra)
 	if err != nil {
 		return openingSetup{}, err
 	}
-	checker, err := x.openingAuthority(x.access, "enroll_check")
+	checker, err := x.openingAuthority("enroll_check", x.checkerActor(), extra)
 	if err != nil {
 		return openingSetup{}, err
 	}
@@ -159,20 +159,20 @@ func (x *openingSession) openingSetup() (openingSetup, error) {
 	return openingSetup{maker: maker, checker: checker, review: review, basis: basis}, nil
 }
 
-// openingGroup 真实主岗与实际容量在采用事务中重算。
+// openingGroup 先取在册现职范围，再按完整双人授权重算主岗与实际容量。
 func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
-	setup, err := x.openingSetup()
+	group := perstore.OpeningGroup{Names: perstore.OpeningNames{Epoch: 1, Set: x.frozen.Facts}, Day: x.access.q.Date}
+	if err := x.openingLoadFacts(&group); err != nil {
+		return perstore.OpeningGroup{}, err
+	}
+	// 先装载全部现职公司，再按完整范围重核双方授权。
+	setup, err := x.openingSetup(openingWorkAreas(group.Active))
 	if err != nil {
 		return perstore.OpeningGroup{}, err
 	}
-	group := perstore.OpeningGroup{Frozen: setup.basis, Current: setup.basis, Review: setup.review,
-		Names: perstore.OpeningNames{Epoch: 1, Set: x.frozen.Facts}, Day: x.access.q.Date}
-	// 与正式转实共用外层锁和原占用。
+	group.Frozen, group.Current, group.Review = setup.basis, setup.basis, setup.review
 	jobs, err := x.openingSeats(&group, setup.maker)
 	if err != nil {
-		return perstore.OpeningGroup{}, err
-	}
-	if err = x.openingLoadFacts(&group); err != nil {
 		return perstore.OpeningGroup{}, err
 	}
 	err = x.openingCapacity(&group, jobs)
@@ -199,32 +199,7 @@ func (x *openingSession) openingCapacity(group *perstore.OpeningGroup, jobs []da
 func (x *openingSession) loadOpeningFacts(group *perstore.OpeningGroup) error {
 	q := x.lookup
 	in := data.OpeningFactQuery{Tenant: q.Tenant, Person: x.frozen.Person, Root: x.frozen.Subject, Keys: x.vault.Keys, At: x.Now, Companies: x.openingCompanies()}
-	if err := data.LoadOpeningFacts(x.ctx, x.Tx, in, group); err != nil {
-		return err
-	}
-	return x.extendOpeningAreas(group)
-}
-
-// extendOpeningAreas 把同门店同账套的既有在职公司纳入双人覆盖范围。
-func (x *openingSession) extendOpeningAreas(group *perstore.OpeningGroup) error {
-	for _, work := range group.Active {
-		if work.Area.Book != x.lookup.Book || work.Area.Store != x.lookup.Store {
-			continue
-		}
-		appendArea(&group.Review.Maker, work.Area)
-		appendArea(&group.Review.Checker, work.Area)
-	}
-	return nil
-}
-
-// appendArea 同一范围只保留一次，避免授权基准出现重复项。
-func appendArea(a *per.ActionAuthority, area per.ActionArea) {
-	for _, v := range a.Areas {
-		if v == area {
-			return
-		}
-	}
-	a.Areas = append(a.Areas, area)
+	return data.LoadOpeningFacts(x.ctx, x.Tx, in, group)
 }
 
 // openingSeats 同时生成岗位计划与实占核对项。

@@ -180,7 +180,7 @@ func (x *openingSession) addPart(i int, r perfile.Row, key string) error {
 // openingFacts 启用日决定岗位和工资组合的择期，不从真实入职日回溯占用。
 func (x *openingSession) openingFacts() error {
 	q, v := x.lookup, x.row.Values
-	rule, err := q.OpeningPolicy(x.ctx, x.Tx.Client(), v["公司"])
+	rule, err := q.OpeningPolicy(x.ctx, x.Tx.Client(), v["公司"], x.frozen.Person > 0)
 	if err != nil {
 		return err
 	}

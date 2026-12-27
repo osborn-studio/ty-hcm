@@ -40,6 +40,14 @@ type openingFactsData struct {
 	matters []per.Matter            // 在办及已生效工作
 }
 
+// LoadOpeningActive 只读已在册人员的完整在职范围，供跨账套双人授权先核全部公司。
+func LoadOpeningActive(ctx context.Context, tx *ent.Tx, q OpeningFactQuery) ([]perstore.OpeningWork, error) {
+	if tx == nil || q.Tenant <= 0 || q.Person <= 0 || q.Root == "" || q.Keys == nil || q.At.IsZero() {
+		return nil, roles.ErrInvalid
+	}
+	return q.openingActive(ctx, tx)
+}
+
 // LoadOpeningFacts 填充在册补缺所需的现值、在职、号史和在办事实。
 func LoadOpeningFacts(ctx context.Context, tx *ent.Tx, q OpeningFactQuery, g *perstore.OpeningGroup) error {
 	if tx == nil || q.valid() != nil || g == nil {
