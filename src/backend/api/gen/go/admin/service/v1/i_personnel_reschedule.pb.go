@@ -26,29 +26,34 @@ var File_admin_service_v1_i_personnel_reschedule_proto protoreflect.FileDescript
 
 const file_admin_service_v1_i_personnel_reschedule_proto_rawDesc = "" +
 	"\n" +
-	"-admin/service/v1/i_personnel_reschedule.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a)hcm/service/v1/personnel_reschedule.proto2\xf7\x03\n" +
+	"-admin/service/v1/i_personnel_reschedule.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a)hcm/service/v1/personnel_reschedule.proto2\xa0\x05\n" +
 	"\x13PersonnelReschedule\x12\xa3\x01\n" +
 	"\x11PreviewReschedule\x12(.hcm.service.v1.ReschedulePreviewRequest\x1a&.hcm.service.v1.ReschedulePreviewReply\"<\x82\xd3\xe4\x93\x026:\x01*\"1/admin/v1/enterprise-personnel-reschedule/preview\x12\x9f\x01\n" +
 	"\x10SubmitReschedule\x12'.hcm.service.v1.RescheduleSubmitRequest\x1a%.hcm.service.v1.RescheduleSubmitReply\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel-reschedule/submit\x12\x97\x01\n" +
-	"\x0eReadReschedule\x12%.hcm.service.v1.RescheduleReadRequest\x1a#.hcm.service.v1.RescheduleReadReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-reschedule/readB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x0eReadReschedule\x12%.hcm.service.v1.RescheduleReadRequest\x1a#.hcm.service.v1.RescheduleReadReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-reschedule/read\x12\xa6\x01\n" +
+	"\x17RecheckRescheduleExpiry\x12'.hcm.service.v1.RescheduleExpiryRequest\x1a%.hcm.service.v1.RescheduleExpiryReply\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel-reschedule/expiryB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_reschedule_proto_goTypes = []any{
 	(*v1.ReschedulePreviewRequest)(nil), // 0: hcm.service.v1.ReschedulePreviewRequest
 	(*v1.RescheduleSubmitRequest)(nil),  // 1: hcm.service.v1.RescheduleSubmitRequest
 	(*v1.RescheduleReadRequest)(nil),    // 2: hcm.service.v1.RescheduleReadRequest
-	(*v1.ReschedulePreviewReply)(nil),   // 3: hcm.service.v1.ReschedulePreviewReply
-	(*v1.RescheduleSubmitReply)(nil),    // 4: hcm.service.v1.RescheduleSubmitReply
-	(*v1.RescheduleReadReply)(nil),      // 5: hcm.service.v1.RescheduleReadReply
+	(*v1.RescheduleExpiryRequest)(nil),  // 3: hcm.service.v1.RescheduleExpiryRequest
+	(*v1.ReschedulePreviewReply)(nil),   // 4: hcm.service.v1.ReschedulePreviewReply
+	(*v1.RescheduleSubmitReply)(nil),    // 5: hcm.service.v1.RescheduleSubmitReply
+	(*v1.RescheduleReadReply)(nil),      // 6: hcm.service.v1.RescheduleReadReply
+	(*v1.RescheduleExpiryReply)(nil),    // 7: hcm.service.v1.RescheduleExpiryReply
 }
 var file_admin_service_v1_i_personnel_reschedule_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.PersonnelReschedule.PreviewReschedule:input_type -> hcm.service.v1.ReschedulePreviewRequest
 	1, // 1: admin.service.v1.PersonnelReschedule.SubmitReschedule:input_type -> hcm.service.v1.RescheduleSubmitRequest
 	2, // 2: admin.service.v1.PersonnelReschedule.ReadReschedule:input_type -> hcm.service.v1.RescheduleReadRequest
-	3, // 3: admin.service.v1.PersonnelReschedule.PreviewReschedule:output_type -> hcm.service.v1.ReschedulePreviewReply
-	4, // 4: admin.service.v1.PersonnelReschedule.SubmitReschedule:output_type -> hcm.service.v1.RescheduleSubmitReply
-	5, // 5: admin.service.v1.PersonnelReschedule.ReadReschedule:output_type -> hcm.service.v1.RescheduleReadReply
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	3, // 3: admin.service.v1.PersonnelReschedule.RecheckRescheduleExpiry:input_type -> hcm.service.v1.RescheduleExpiryRequest
+	4, // 4: admin.service.v1.PersonnelReschedule.PreviewReschedule:output_type -> hcm.service.v1.ReschedulePreviewReply
+	5, // 5: admin.service.v1.PersonnelReschedule.SubmitReschedule:output_type -> hcm.service.v1.RescheduleSubmitReply
+	6, // 6: admin.service.v1.PersonnelReschedule.ReadReschedule:output_type -> hcm.service.v1.RescheduleReadReply
+	7, // 7: admin.service.v1.PersonnelReschedule.RecheckRescheduleExpiry:output_type -> hcm.service.v1.RescheduleExpiryReply
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

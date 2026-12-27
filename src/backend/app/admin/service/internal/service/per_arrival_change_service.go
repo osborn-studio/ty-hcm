@@ -85,18 +85,23 @@ func (d ArrivalDates) submission(v ArrivalCase, g ArrivalGrant) ArrivalDateResul
 	return result
 }
 
-// expiryChecked 有效期含最后一日，过期时核本次经办、核看证据及逐项说明。
+// expiryChecked 只问该日期是否已有有效结论，新日不晚于原依据日且未过期时沿用原结论。
 func (c ArrivalChange) expiryChecked(v ArrivalCase) bool {
 	r := v.Review
-	r.Start = c.Dates.Day
-	if _, err := per.BusinessPeriod(r.ValidThrough, ""); err != nil || r.Version <= 0 {
+	// 没有原结论、依据日不明或版本缺失都不能视作已核。
+	if r.Version <= 0 || !r.Expiry.validExpiry() {
 		return false
 	}
-	if !r.Expired() {
+	// 新日不晚于原依据日且原结论是没有过期，原结论仍成立，不必重看原件。
+	if c.Dates.Day <= r.Expiry.Basis && r.Expiry.State == "CURRENT" {
 		return true
 	}
+	// 更晚或原结论已过期，必须对新日期另有一次有权重核。
+	if r.Expiry.Day != c.Dates.Day {
+		return false
+	}
 	e := c.Expiry
-	if e == nil || e.Key != v.Key || e.Version != r.Version || e.Day != r.Start || !v.permits(e.Grant) {
+	if e == nil || e.Key != v.Key || e.Version != r.Version || e.Day != c.Dates.Day || !v.permits(e.Grant) {
 		return false
 	}
 	return e.validProof(v)

@@ -22,11 +22,13 @@ const _ = http.SupportPackageIsVersion1
 
 const OperationPersonnelReschedulePreviewReschedule = "/admin.service.v1.PersonnelReschedule/PreviewReschedule"
 const OperationPersonnelRescheduleReadReschedule = "/admin.service.v1.PersonnelReschedule/ReadReschedule"
+const OperationPersonnelRescheduleRecheckRescheduleExpiry = "/admin.service.v1.PersonnelReschedule/RecheckRescheduleExpiry"
 const OperationPersonnelRescheduleSubmitReschedule = "/admin.service.v1.PersonnelReschedule/SubmitReschedule"
 
 type PersonnelRescheduleHTTPServer interface {
 	PreviewReschedule(context.Context, *v1.ReschedulePreviewRequest) (*v1.ReschedulePreviewReply, error)
 	ReadReschedule(context.Context, *v1.RescheduleReadRequest) (*v1.RescheduleReadReply, error)
+	RecheckRescheduleExpiry(context.Context, *v1.RescheduleExpiryRequest) (*v1.RescheduleExpiryReply, error)
 	SubmitReschedule(context.Context, *v1.RescheduleSubmitRequest) (*v1.RescheduleSubmitReply, error)
 }
 
@@ -35,6 +37,7 @@ func RegisterPersonnelRescheduleHTTPServer(s *http.Server, srv PersonnelReschedu
 	r.POST("/admin/v1/enterprise-personnel-reschedule/preview", _PersonnelReschedule_PreviewReschedule0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-reschedule/submit", _PersonnelReschedule_SubmitReschedule0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-reschedule/read", _PersonnelReschedule_ReadReschedule0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-reschedule/expiry", _PersonnelReschedule_RecheckRescheduleExpiry0_HTTP_Handler(srv))
 }
 
 func _PersonnelReschedule_PreviewReschedule0_HTTP_Handler(srv PersonnelRescheduleHTTPServer) func(ctx http.Context) error {
@@ -103,9 +106,32 @@ func _PersonnelReschedule_ReadReschedule0_HTTP_Handler(srv PersonnelRescheduleHT
 	}
 }
 
+func _PersonnelReschedule_RecheckRescheduleExpiry0_HTTP_Handler(srv PersonnelRescheduleHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.RescheduleExpiryRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelRescheduleRecheckRescheduleExpiry)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.RecheckRescheduleExpiry(ctx, req.(*v1.RescheduleExpiryRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.RescheduleExpiryReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelRescheduleHTTPClient interface {
 	PreviewReschedule(ctx context.Context, req *v1.ReschedulePreviewRequest, opts ...http.CallOption) (rsp *v1.ReschedulePreviewReply, err error)
 	ReadReschedule(ctx context.Context, req *v1.RescheduleReadRequest, opts ...http.CallOption) (rsp *v1.RescheduleReadReply, err error)
+	RecheckRescheduleExpiry(ctx context.Context, req *v1.RescheduleExpiryRequest, opts ...http.CallOption) (rsp *v1.RescheduleExpiryReply, err error)
 	SubmitReschedule(ctx context.Context, req *v1.RescheduleSubmitRequest, opts ...http.CallOption) (rsp *v1.RescheduleSubmitReply, err error)
 }
 
@@ -135,6 +161,19 @@ func (c *PersonnelRescheduleHTTPClientImpl) ReadReschedule(ctx context.Context, 
 	pattern := "/admin/v1/enterprise-personnel-reschedule/read"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelRescheduleReadReschedule))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelRescheduleHTTPClientImpl) RecheckRescheduleExpiry(ctx context.Context, in *v1.RescheduleExpiryRequest, opts ...http.CallOption) (*v1.RescheduleExpiryReply, error) {
+	var out v1.RescheduleExpiryReply
+	pattern := "/admin/v1/enterprise-personnel-reschedule/expiry"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelRescheduleRecheckRescheduleExpiry))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

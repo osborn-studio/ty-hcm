@@ -17,4 +17,7 @@ service PersonnelReschedule {
   rpc ReadReschedule(hcm.service.v1.RescheduleReadRequest) returns (hcm.service.v1.RescheduleReadReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-reschedule/read" body: "*" };
   }
+  rpc RecheckRescheduleExpiry(hcm.service.v1.RescheduleExpiryRequest) returns (hcm.service.v1.RescheduleExpiryReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-reschedule/expiry" body: "*" };
+  }
 }

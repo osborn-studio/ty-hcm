@@ -444,6 +444,153 @@ func (x *RescheduleReadReply) GetBlocks() []string {
 	return nil
 }
 
+// 证件有效期只存结论，不存到期日；重核单独一个动作，由有权核验的 HR 看原件后给出。
+// 服务端把结论绑定原单已批修订、证件照片版本、新日期、核验人和本次查看凭据，换照片或换日期即作废。
+type RescheduleExpiryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`             // 原入职单
+	RevisionId    string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"` // 原单已批修订
+	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                                 // 本次核到的拟生效日
+	Conclusion    string                 `protobuf:"bytes,4,opt,name=conclusion,proto3" json:"conclusion,omitempty"`                   // CURRENT 没有过期；EXPIRED 已过期仍通过
+	Reason        string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`                           // 已过期仍通过时的核实情况和原因
+	RequestId     string                 `protobuf:"bytes,6,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`    // 本次重核的请求号
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RescheduleExpiryRequest) Reset() {
+	*x = RescheduleExpiryRequest{}
+	mi := &file_hcm_service_v1_personnel_reschedule_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RescheduleExpiryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RescheduleExpiryRequest) ProtoMessage() {}
+
+func (x *RescheduleExpiryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_reschedule_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RescheduleExpiryRequest.ProtoReflect.Descriptor instead.
+func (*RescheduleExpiryRequest) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_reschedule_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RescheduleExpiryRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *RescheduleExpiryRequest) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *RescheduleExpiryRequest) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *RescheduleExpiryRequest) GetConclusion() string {
+	if x != nil {
+		return x.Conclusion
+	}
+	return ""
+}
+
+func (x *RescheduleExpiryRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *RescheduleExpiryRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+// 只回本次结论，证据引用留在服务端，页面不能拿它替代下一次查找。
+type RescheduleExpiryReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"` // 原入职单
+	Day           string                 `protobuf:"bytes,2,opt,name=day,proto3" json:"day,omitempty"`                     // 已核到的拟生效日
+	Conclusion    string                 `protobuf:"bytes,3,opt,name=conclusion,proto3" json:"conclusion,omitempty"`       // CURRENT 或 EXPIRED
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RescheduleExpiryReply) Reset() {
+	*x = RescheduleExpiryReply{}
+	mi := &file_hcm_service_v1_personnel_reschedule_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RescheduleExpiryReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RescheduleExpiryReply) ProtoMessage() {}
+
+func (x *RescheduleExpiryReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_reschedule_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RescheduleExpiryReply.ProtoReflect.Descriptor instead.
+func (*RescheduleExpiryReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_reschedule_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RescheduleExpiryReply) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *RescheduleExpiryReply) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *RescheduleExpiryReply) GetConclusion() string {
+	if x != nil {
+		return x.Conclusion
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_reschedule_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_reschedule_proto_rawDesc = "" +
@@ -489,7 +636,24 @@ const file_hcm_service_v1_personnel_reschedule_proto_rawDesc = "" +
 	"\n" +
 	"generation\x18\x05 \x01(\tR\n" +
 	"generation\x12\x16\n" +
-	"\x06blocks\x18\x06 \x03(\tR\x06blocksB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x06blocks\x18\x06 \x03(\tR\x06blocks\"\xbc\x01\n" +
+	"\x17RescheduleExpiryRequest\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
+	"\vrevision_id\x18\x02 \x01(\tR\n" +
+	"revisionId\x12\x10\n" +
+	"\x03day\x18\x03 \x01(\tR\x03day\x12\x1e\n" +
+	"\n" +
+	"conclusion\x18\x04 \x01(\tR\n" +
+	"conclusion\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x06 \x01(\tR\trequestId\"b\n" +
+	"\x15RescheduleExpiryReply\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x10\n" +
+	"\x03day\x18\x02 \x01(\tR\x03day\x12\x1e\n" +
+	"\n" +
+	"conclusion\x18\x03 \x01(\tR\n" +
+	"conclusionB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_reschedule_proto_rawDescOnce sync.Once
@@ -503,7 +667,7 @@ func file_hcm_service_v1_personnel_reschedule_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_reschedule_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_reschedule_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_hcm_service_v1_personnel_reschedule_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_hcm_service_v1_personnel_reschedule_proto_goTypes = []any{
 	(*ReschedulePreviewRequest)(nil), // 0: hcm.service.v1.ReschedulePreviewRequest
 	(*ReschedulePreviewReply)(nil),   // 1: hcm.service.v1.ReschedulePreviewReply
@@ -511,6 +675,8 @@ var file_hcm_service_v1_personnel_reschedule_proto_goTypes = []any{
 	(*RescheduleSubmitReply)(nil),    // 3: hcm.service.v1.RescheduleSubmitReply
 	(*RescheduleReadRequest)(nil),    // 4: hcm.service.v1.RescheduleReadRequest
 	(*RescheduleReadReply)(nil),      // 5: hcm.service.v1.RescheduleReadReply
+	(*RescheduleExpiryRequest)(nil),  // 6: hcm.service.v1.RescheduleExpiryRequest
+	(*RescheduleExpiryReply)(nil),    // 7: hcm.service.v1.RescheduleExpiryReply
 }
 var file_hcm_service_v1_personnel_reschedule_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -531,7 +697,7 @@ func file_hcm_service_v1_personnel_reschedule_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_reschedule_proto_rawDesc), len(file_hcm_service_v1_personnel_reschedule_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

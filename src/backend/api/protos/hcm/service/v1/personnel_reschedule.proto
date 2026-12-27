@@ -51,3 +51,21 @@ message RescheduleReadReply {
   string generation = 5;           // 已落实的指令代次
   repeated string blocks = 6;      // 未解阻碍
 }
+
+// 证件有效期只存结论，不存到期日；重核单独一个动作，由有权核验的 HR 看原件后给出。
+// 服务端把结论绑定原单已批修订、证件照片版本、新日期、核验人和本次查看凭据，换照片或换日期即作废。
+message RescheduleExpiryRequest {
+  string case_id = 1;     // 原入职单
+  string revision_id = 2; // 原单已批修订
+  string day = 3;         // 本次核到的拟生效日
+  string conclusion = 4;  // CURRENT 没有过期；EXPIRED 已过期仍通过
+  string reason = 5;      // 已过期仍通过时的核实情况和原因
+  string request_id = 6;  // 本次重核的请求号
+}
+
+// 只回本次结论，证据引用留在服务端，页面不能拿它替代下一次查找。
+message RescheduleExpiryReply {
+  string case_id = 1;    // 原入职单
+  string day = 2;        // 已核到的拟生效日
+  string conclusion = 3; // CURRENT 或 EXPIRED
+}
