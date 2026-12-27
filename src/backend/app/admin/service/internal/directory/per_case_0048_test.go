@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -27,15 +28,10 @@ func companyMove() (MoveGuard, CompanyTransfer) {
 	old := &ent.HcmPerEmployment{ID: g.Ref.Job, TenantID: 1, PersonID: 9, EmployerKey: "甲", EmploymentNo: "00009", ValidFrom: payrollTime(m.Original.Period.From)}
 	target := TransferWork{Job: 99, Person: 9, Company: "乙", Employment: "00010", Period: orgfacts.Period{From: g.Ref.Day}, Status: "REGULAR", Relation: "FULL_TIME"}
 	return g, CompanyTransfer{Jobs: []*ent.HcmPerEmployment{old}, Target: target, Main: m, Complete: true,
-		Clock: TransferClock{At: payrollTime(g.Today), Source: "UTC", Target: "Asia/Shanghai"}, KnownRelation: knownForTest,
+		Clock: TransferClock{At: payrollTime(g.Today), Source: "UTC", Target: "Asia/Shanghai"}, KnownRelation: per.IsKnownRelation,
 		Side: func(MoveRef, string) error { return nil }, Number: func(ref MoveRef) (TransferNumber, error) {
 			return TransferNumber{Ref: ref, Action: "RESERVED", HoldID: 601}, nil
 		}}
-}
-
-// knownForTest 仅为 0046 注入合成核准定义，业务代码不复制类型清单。
-func knownForTest(kind string) bool {
-	return slices.Contains([]string{"LABOR", "PART_TIME", "INTERN", "FULL_TIME"}, kind)
 }
 
 // sidePost 只生成原工作附属段，免占不伪造单位。
@@ -250,5 +246,13 @@ func TestPER0048KnownRelation(t *testing.T) {
 		}
 	}
 	x.KnownRelation = nil
+	rejectTransfer(t, g, x)
+}
+
+// TestPER0048SharedRelation 本地条件即使放行，也不能越过共享的用工关系判断。
+func TestPER0048SharedRelation(t *testing.T) {
+	g, x := companyMove()
+	x.KnownRelation = func(string) bool { return true }
+	x.Target.Relation = "UNKNOWN"
 	rejectTransfer(t, g, x)
 }

@@ -30,7 +30,7 @@ type TransferNumber struct {
 // CompanyTransfer 输入由同一企业锁内一次加载，禁止填入未经核准的录用来源。
 type CompanyTransfer struct {
 	Clock         TransferClock                         // 两家公司在同一瞬间各自的业务日
-	KnownRelation func(string) bool                     // 0046 共享的核准用工类型判定，缺失时拒绝
+	KnownRelation func(string) bool                     // 调入方对核准用工类型的额外限制，缺失时拒绝
 	Jobs          []*ent.HcmPerEmployment               // 本人全部相关工作，含历史和并行
 	Target        TransferWork                          // 目标核准工作
 	Main          PostMove                              // 跨公司原主岗、新公司首段和待遇
@@ -41,6 +41,7 @@ type CompanyTransfer struct {
 }
 
 // TransferPlan 全部核实后作为整体交给同一事务，按原单和修订作幂等回查。
+// 0048 待接第 5 批新席位入口，同笔处理 Primary 和 Release，未接时不落库。
 type TransferPlan struct {
 	Ref            MoveRef        // 双方共同的交接引用
 	Source, Target TransferWork   // 原雇佣截止及新雇佣首日
@@ -162,7 +163,7 @@ func (x CompanyTransfer) matches(r MoveRef) bool {
 	if w.Company != r.Target || w.Job <= 0 || w.Job == r.Job || !moveKeys(w.Employment, w.Relation) {
 		return false
 	}
-	if x.KnownRelation == nil || !x.KnownRelation(w.Relation) {
+	if !per.IsKnownRelation(w.Relation) || x.KnownRelation == nil || !x.KnownRelation(w.Relation) {
 		return false
 	}
 	if w.Status != "PROBATION" && w.Status != "REGULAR" {
