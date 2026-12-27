@@ -27,6 +27,12 @@ func (b activeBook59) Revision() uint64 { return 1 }
 // store59 只建立平台账号、真实绑定和企业控制行。
 func store59(t *testing.T) *roles.Store {
 	t.Helper()
+	return roles.New(database59(t))
+}
+
+// database59 暴露同一个合成隔离库，供并发回滚后独立核对已提交结果。
+func database59(t *testing.T) *ent.Client {
+	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	db, err := localdb.OpenTest(ctx, os.Getenv("PLAT_TEST_DSN"))
 	if err != nil {
@@ -41,7 +47,7 @@ func store59(t *testing.T) *roles.Store {
 	db.Client.HcmTenantGuard.Create().SetID(1).ExecX(ctx)
 	db.Client.HcmAccountEpoch.Create().SetID(1).ExecX(ctx)
 	db.Client.HcmPersonBinding.Create().SetUserID(1).SetPersonKey("合成经办").SetEvidenceRef("合成").SetBoundAt(time.Now().Add(-time.Hour)).ExecX(ctx)
-	return roles.New(db.Client)
+	return db.Client
 }
 
 // TestPER0059Locked 原依赖改变先回滚，第二次锁前后相同才允许给发单器事务。
