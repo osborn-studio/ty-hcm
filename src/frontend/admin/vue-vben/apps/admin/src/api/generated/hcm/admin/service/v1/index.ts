@@ -3567,6 +3567,88 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 当面激活：用户管理发行、本人设密、用户管理回查结果。
+export interface PersonnelActivation {
+  IssueActivation(
+    request: hcmservicev1_ActivationIssueRequest,
+  ): Promise<hcmservicev1_ActivationIssueReply>;
+  ConsumeActivation(
+    request: hcmservicev1_ActivationConsumeRequest,
+  ): Promise<hcmservicev1_ActivationConsumeReply>;
+  ReadActivationResult(
+    request: hcmservicev1_ActivationResultRequest,
+  ): Promise<hcmservicev1_ActivationResultReply>;
+}
+
+export function createPersonnelActivationClient(
+  transport: ClientTransport,
+): PersonnelActivation {
+  return {
+    IssueActivation(request) {
+      const path = `/admin/v1/enterprise-personnel-activation/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'IssueActivation',
+      }) as Promise<hcmservicev1_ActivationIssueReply>;
+    },
+    ConsumeActivation(request) {
+      const path = `/admin/v1/personnel-activation/consume`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'ConsumeActivation',
+      }) as Promise<hcmservicev1_ActivationConsumeReply>;
+    },
+    ReadActivationResult(request) {
+      const path = `/admin/v1/enterprise-personnel-activation/result`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'ReadActivationResult',
+      }) as Promise<hcmservicev1_ActivationResultReply>;
+    },
+  };
+}
+// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+export type hcmservicev1_ActivationIssueRequest = {
+  requestId: string | undefined;
+  userId: number | undefined;
+};
+
+// 凭据原文只在首次提交后当面返回一次，重放不再返回。
+export type hcmservicev1_ActivationIssueReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  token: string | undefined;
+};
+
+// 本人凭原密码协议提交单次凭据，不携带账号或企业。
+export type hcmservicev1_ActivationConsumeRequest = {
+  issueNo: string | undefined;
+  password: string | undefined;
+  requestId: string | undefined;
+  token: string | undefined;
+};
+
+// 本人只能知道是否已设置，不能再次取密。
+export type hcmservicev1_ActivationConsumeReply = {
+  used: boolean | undefined;
+};
+
+// 用户管理按账号回查激活结果，不返回凭据。
+export type hcmservicev1_ActivationResultRequest = {
+  userId: number | undefined;
+};
+
+// 结果只含状态与受控时刻。
+export type hcmservicev1_ActivationResultReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  status: string | undefined;
+  usedAt: string | undefined;
+};
+
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
 export interface PersonnelEntry {
   ListMyEntries(
@@ -4129,6 +4211,7 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelActivation?: PersonnelActivation;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
@@ -4173,6 +4256,10 @@ export class ApiClient {
 
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
+  }
+
+  get personnelActivation(): PersonnelActivation {
+    return this._personnelActivation ??= createPersonnelActivationClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {
