@@ -46,6 +46,7 @@ func (x *workSession) visibleProgress(w Workflow, id int64) (per.DeskProgress, e
 	}
 	w.legacyActions(t, item)
 	t.previewDeskSubmit(w, item)
+	t.stageActions(w, item)
 	return t.storedProgress(item)
 }
 
