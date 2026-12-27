@@ -19,11 +19,21 @@ func actions66() map[string]map[string]string {
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
+		"PersonnelExit":     {"exits/issue": "IssuePersonnelExit"},
+		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
 	}
 }
 
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
+	// 正式离职与旧协议共用路径前缀，但描述符独立。
+	if name == "PersonnelExit" {
+		return admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix
+	}
+	if name == "PersonnelEntry" {
+		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
+	}
+	// 配置、交接与旧件回查按各服务自己的前缀核准。
 	file := admin.File_admin_service_v1_i_personnel_fields_proto
 	prefix := "/admin/v1/enterprise-personnel-fields/"
 	if name == "PersonnelLegacy" {
@@ -57,7 +67,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	return rows
 }
 
-// TestPER0066Bindings 四项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
+// TestPER0066Bindings 六项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
 func TestPER0066Bindings(t *testing.T) {
 	root := perRoutesRoot(t)
 	for name, actions := range actions66() {
@@ -96,7 +106,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 11 || len(perRoutesIndex(extra)) != 11 {
+	if len(extra) != 14 || len(perRoutesIndex(extra)) != 14 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -129,10 +139,18 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
+	// 本人服务先校验分页和目标原单，传合法参数才能实测会话失效。
+	switch row.rpc {
+	case "ListMyEntries":
+		probe.body = `{"page":1,"pageSize":1}`
+	case "ReadMyEntryStatus":
+		probe.body = `{"caseId":"1"}`
+	}
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)
 	}
+	// 未装配模式必须完全无路由，选账模式则检验缺失和伪造两种会话。
 	if want == http.StatusNotFound {
 		perInventoryUnregistered(t, client, probe, got)
 		return
