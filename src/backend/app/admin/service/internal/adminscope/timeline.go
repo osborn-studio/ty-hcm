@@ -15,6 +15,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/data/ent/role"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // adminCode 是系统管理员预设的稳定编码，管理覆盖只由该编码的受保护预设承担。
@@ -116,7 +117,7 @@ func (t *timeline) loadBooks(ctx context.Context) (bool, error) {
 
 // loadAssignments 取预设在本企业启用账套上的分配。
 func (t *timeline) loadAssignments(ctx context.Context) (bool, error) {
-	q := t.db.HcmAssignment.Query().Where(hcmassignment.TenantIDEQ(int64(t.tenantID)),
+	q := t.db.HcmAssignment.Query().Where(grantbasis.Allowed(grantbasis.Assignment, t.at), hcmassignment.TenantIDEQ(int64(t.tenantID)),
 		hcmassignment.RoleIDEQ(int64(t.role)), hcmassignment.BookIDIn(keys(t.books)...))
 	var err error
 	// 分配的时段在求区间时核对。

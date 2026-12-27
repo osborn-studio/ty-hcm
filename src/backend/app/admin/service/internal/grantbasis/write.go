@@ -73,10 +73,11 @@ func Approved(ctx context.Context, tx *ent.Tx, g Grant, e Evidence) error {
 
 // registration 同一账套、同一受让对象的多项划分，工作按批读取。
 type registration struct {
-	tx     *ent.Tx                       // 外层平台授权事务
-	target Grant                         // 批次首件限定身份
-	bases  []*ent.HcmPerGrantBasisCreate // 独立、待核及工作依据
-	work   []workSource                  // 待核对的工作明细
+	pending bool                          // 本次办理缺批准件时需检查是否已经切换
+	tx      *ent.Tx                       // 外层平台授权事务
+	target  Grant                         // 批次首件限定身份
+	bases   []*ent.HcmPerGrantBasisCreate // 独立、待核及工作依据
+	work    []workSource                  // 待核对的工作明细
 }
 
 // add 唯有批准件明确给出独立依据才跳过工作校验。
@@ -88,8 +89,9 @@ func (b *registration) add(g Grant, e Evidence) error {
 	switch {
 	case e.Proof == "" && len(e.Jobs) == 0 && !e.Independent:
 		// 待核只记录受理号，不把经办人填写的理由作为核准证据。
+		b.pending = true
 		b.bases = append(b.bases, g.basis(b.tx, "PENDING", fmt.Sprintf("command:%d", g.Command)))
-	case !e.valid():
+	case !e.Valid():
 		return ErrSource
 	case e.Independent:
 		b.bases = append(b.bases, g.basis(b.tx, "INDEPENDENT", e.Proof))
@@ -109,6 +111,16 @@ func (g Grant) valid() bool {
 
 // save 先写核实的工作链接，再把依据与链接主键逐一固定。
 func (b *registration) save(ctx context.Context) error {
+	if b.pending {
+		strict, err := Required(ctx, b.tx.Client(), b.target.Tenant)
+		if err != nil {
+			return err
+		}
+		if strict {
+			return ErrSource
+		}
+	}
+	// 受控工作集合全部关联成功后再写依据。
 	if len(b.work) > 0 {
 		if err := b.writeWork(ctx); err != nil {
 			return err

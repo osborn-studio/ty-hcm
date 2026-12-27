@@ -45,8 +45,8 @@ func Intent(in proto.Message) string {
 // proofKey 文件和双人补核均只受理稳定的核准引用。
 var proofKey = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}$`)
 
-// valid 重复、空号、同时宣称两种来源均不能代替明确批准。
-func (v Evidence) valid() bool {
+// Valid 重复、空号、同时宣称两种来源均不能代替明确批准。
+func (v Evidence) Valid() bool {
 	if !proofKey.MatchString(v.Proof) || v.Independent == (len(v.Jobs) > 0) {
 		return false
 	}
@@ -102,5 +102,5 @@ func decodeApprovals(raw []byte) (map[string]Approval, error) {
 // complete 委托批准由专用内部入口接收，文件不得改写委托双方。
 func (v Approval) complete() bool {
 	return v.Tenant > 0 && v.Book > 0 && strings.TrimSpace(v.Person) != "" && len(v.Intent) == 64 &&
-		(v.Kind == Assignment || v.Kind == Direct) && v.valid()
+		(v.Kind == Assignment || v.Kind == Direct) && v.Valid()
 }
