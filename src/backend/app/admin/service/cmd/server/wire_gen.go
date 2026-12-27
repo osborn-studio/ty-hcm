@@ -34,10 +34,12 @@ func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
 	directoryStore := directory.NewWithMode(db, manager, mode)
 	allocationStore := allocation.New(db, store)
 	adminchangeStore := adminchange.New(store)
+	localRecognition := service.InstalledRecognition()
 	management := service.Management{
 		Directory:   directoryStore,
 		Allocations: allocationStore,
 		Authority:   adminchangeStore,
+		Recognition: localRecognition,
 	}
 	platform := service.NewPlatform(manager, store, accountsStore, management)
 	personnelKeys := data.InstalledPersonnelKeys()
