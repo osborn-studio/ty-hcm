@@ -30,8 +30,8 @@ func TestPER0071Scenarios(t *testing.T) {
 	}
 }
 
-// 审阅签名绑定快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "c1d94fb46bac6371793e7e20375628cc0ed8ea3a5b44cdb9588c9609cf0d1f5a"
+// 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
+const reviewed71 = "5924e07732fc53ba2ea210a8c34dbd9597692788cbf040877f91e69fa713fa02"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {
@@ -51,10 +51,11 @@ type source71 struct {
 func document71(t *testing.T, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("../../../../../../..", name))
-	// 统一换行，避免平台差异改变审阅记录。
+	// 缺少文档时明确给出文件名。
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 统一换行，避免平台差异改变审阅记录。
 	return strings.ReplaceAll(string(data), "\r\n", "\n")
 }
 
@@ -81,9 +82,8 @@ func table71(t *testing.T, doc, header string) [][]string {
 }
 
 // checkSources71 逐字比对 PRD 第七节、主计划的责任卡和原号决定，摘要不能替代预期。
-func checkSources71(t *testing.T, rows [][]string) {
+func checkSources71(t *testing.T, prd string, rows [][]string) {
 	t.Helper()
-	prd := document71(t, "docs/prd/modules/PER-员工与任职-prd.md")
 	plan := document71(t, "plans/756044-20261224-plan.md")
 	cases := table71(t, prd, "| 编号 | 对应需求 | 操作与通过条件 |")
 	tasks := table71(t, plan, "| 用例 | 业务核对点 | 设计章节 | 任务 | 批次 |")
@@ -92,29 +92,51 @@ func checkSources71(t *testing.T, rows [][]string) {
 	if len(cases) != 123 || len(tasks) != len(cases) || len(originals) != 23 || len(rows) != len(cases)+len(originals) {
 		t.Fatalf("场景 %d，分工 %d，原号 %d，记录 %d", len(cases), len(tasks), len(originals), len(rows))
 	}
-	// 同一卡可以负责多个用例，同一个问次也可能对应多个原号。
+	// 案例原文和任务分工分别取自两个来源。
 	for i, c := range cases {
-		checkSource71(t, rows[i], c, tasks[i])
+		row := rows[i]
+		// 不使用主计划摘要代替完整预期。
+		if row[0] != c[0] || tasks[i][0] != c[0] || row[1] != tasks[i][3] || row[3] != c[2] {
+			t.Fatalf("%s 动作、预期或责任卡与来源不一致", c[0])
+		}
 	}
-	for i, q := range originals {
-		checkSource71(t, rows[len(cases)+i], []string{"原" + q[1], q[1], q[2] + "（" + q[4] + "）"}, q)
-	}
+	checkDecisions71(t, prd, originals, rows[len(cases):])
 }
 
-// checkSource71 核对业务原文和负责卡，不以编号相同判定已覆盖。
-func checkSource71(t *testing.T, row, expected, task []string) {
+// checkDecisions71 对照 PRD 6.14 已确认做法。主计划把两处分号排成逗号。
+func checkDecisions71(t *testing.T, prd string, questions, rows [][]string) {
 	t.Helper()
-	// 原号的计划行首列为问次，第二列才是原号。
-	if row[0] != expected[0] || row[1] != task[3] || row[3] != expected[2] || (strings.HasPrefix(row[0], "P") && task[0] != row[0]) {
-		t.Fatalf("%s 动作、预期或责任卡与来源不一致", expected[0])
+	answers := make(map[string]string)
+	// 同一个问次可能有多个原号，用原号查决定。
+	for _, q := range table71(t, prd, "| 序号 | 问题 | 已确认的做法 | 影响 |") {
+		answers[q[0]] = q[1] + "？" + strings.ReplaceAll(q[2], "；", "，")
+	}
+	// 一一消费，防止重复号覆盖漏项。
+	for i, q := range questions {
+		row := rows[i]
+		if row[0] != "原"+q[1] || row[1] != q[3] || answers[q[1]] != q[2] || row[3] != q[2]+"（"+q[4]+"）" {
+			t.Fatalf("原%s 业务决定、复核用例或责任卡不一致", q[1])
+		}
+		delete(answers, q[1])
+	}
+	// PRD 新增的决定也需分配责任卡。
+	if len(answers) != 0 {
+		t.Fatalf("未核业务决定 %v", answers)
 	}
 }
 
 // checkReview71 保护人工审阅关联，更新摘要前必须重新检查变化的动作、预期及断言。
-func checkReview71(t *testing.T, card string) {
+func checkReview71(t *testing.T, prd, card string) {
 	t.Helper()
 	var audit strings.Builder
-	// 只绑定证据和快照，允许在卡内继续补记执行记录。
+	// 6.15 包含混合用例的拆分范围，范围变化须重新判定归属。
+	start := strings.Index(prd, "### 6.15 ")
+	end := strings.Index(prd, "### 6.16 ")
+	if start < 0 || end <= start {
+		t.Fatal("未定位到 PRD 6.15 验收范围")
+	}
+	audit.WriteString(prd[start:end])
+	// 卡片只绑定证据和快照，允许在卡内继续补记执行记录。
 	for line := range strings.Lines(card) {
 		if strings.HasPrefix(line, "- b") || strings.HasPrefix(line, "| ") {
 			audit.WriteString(line)
@@ -122,7 +144,7 @@ func checkReview71(t *testing.T, card string) {
 	}
 	// 已有的证据不能直接移植到不同业务结论。
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(audit.String()))); got != reviewed71 {
-		t.Fatalf("0071 核证表已变化，需逐项复核断言与版本。当前摘要 %s", got)
+		t.Fatalf("0071 验收范围或核证表已变化，需逐项复核断言与版本。当前摘要 %s", got)
 	}
 }
 
@@ -130,9 +152,10 @@ func checkReview71(t *testing.T, card string) {
 func readAcceptance71(t *testing.T) *acceptance71 {
 	t.Helper()
 	card := document71(t, "plans/756044/tasks/0071-756044-task.md")
+	prd := document71(t, "docs/prd/modules/PER-员工与任职-prd.md")
 	book := &acceptance71{proofs: make(map[string][]string), files: make(map[string]*source71)}
 	book.cases = table71(t, card, "| 用例 | 原卡 | 范围 | 动作与预期 | 已核断言 | 结论 | 建议补测位置与缺口 | 证据 |")
-	checkSources71(t, book.cases)
+	checkSources71(t, prd, book.cases)
 	// 限制到 internal 内的测试文件，拒绝重复或越界登记。
 	for _, p := range table71(t, card, "| 证据 | 快照 | 文件 | 测试 | 文件 SHA256 |") {
 		if book.proofs[p[0]] != nil || !filepath.IsLocal(p[2]) || !strings.HasSuffix(p[2], "_test.go") {
@@ -144,7 +167,7 @@ func readAcceptance71(t *testing.T) *acceptance71 {
 	for _, row := range book.cases {
 		book.checkLinks(t, row)
 	}
-	checkReview71(t, card)
+	checkReview71(t, prd, card)
 	return book
 }
 
