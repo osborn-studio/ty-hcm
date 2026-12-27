@@ -133,7 +133,7 @@ func (x *formal0037) policies0037(t *testing.T) {
 	d.Draft.From = min(x.day, x.today0037())
 	x.confirmDraft11(t, x.maker, x.checkerHR, d)
 	// 与登记、密封、核验及审批共用企业，不直接注入审批核看结论。
-	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY")
+	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON")
 	x.store = data.SecretRepo{DB: x.db.Client, Keys: x.keys.Tenant(1), Jobs: photoJobs0035()}
 	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
 	x.platform.ApprovalViews = nil
