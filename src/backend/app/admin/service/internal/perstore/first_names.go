@@ -58,6 +58,22 @@ func (s *Takeover) firstFamily(ctx context.Context, tx *ent.Tx, g *takeoverNames
 	return nil
 }
 
+// RebuildDirectNames 自填和手工来源按本单已核资料重建同名组，不要求外部来源文件摘要。
+func (s *Takeover) RebuildDirectNames(ctx context.Context, tx *ent.Tx, h FirstMatch) error {
+	d := s.Docket
+	if tx == nil || d == nil || h.Source == "" || h.Version <= 0 || len(h.People) > 100 {
+		return flow.ErrConflict
+	}
+	if h.Outcome != "NONE" && h.Outcome != "UNIQUE" && h.Outcome != "CANDIDATES" {
+		return flow.ErrConflict
+	}
+	g := &takeoverNames{Source: h.Source, Version: h.Version}
+	if err := s.firstFamily(ctx, tx, g, h.People); err != nil {
+		return err
+	}
+	return s.bindNames(g, matches{outcome: h.Outcome, people: h.People})
+}
+
 // FrozenNames 已冻结组摘要及其复核参数，候选行未存版次时以人员集合比对。
 type FrozenNames struct {
 	Source  string  // 冻结时的原件摘要。

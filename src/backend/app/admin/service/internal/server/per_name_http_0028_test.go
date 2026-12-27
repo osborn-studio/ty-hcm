@@ -29,11 +29,17 @@ func nameCatalog28(items []object) []object {
 // startNameFormal0037 在正式切换前给原终审人补同名核对权，之后不再手插授权。
 func startNameFormal0037(t *testing.T) *formal0037 {
 	t.Helper()
+	return startNameFormalWith0037(t, nameCatalog28)
+}
+
+// startNameFormalWith0037 按需扩展目录后启动正式入职环境，权限仍走正式直授。
+func startNameFormalWith0037(t *testing.T, extend func([]object) []object) *formal0037 {
+	t.Helper()
 	t.Setenv(legacySwitch18, "1")
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
 	dir := t.TempDir()
 	t.Setenv("PLAT_PER_SOURCE_DIR", dir)
-	options := formalOptions0037{Extend: nameCatalog28}
+	options := formalOptions0037{Extend: extend}
 	f := personnelFixture(t, options.catalog0037)
 	id, login := bindEditor(t, f)
 	for _, action := range []string{"entry", per.ConfigLoad, "upload", "withdraw", "verify"} {

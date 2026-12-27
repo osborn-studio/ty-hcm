@@ -25,6 +25,16 @@ func (store SecretRepo) TakeoverNameSet(ctx context.Context, tx *ent.Tx, op *per
 	if err = q.nameWorks(ctx, tx, rows); err != nil {
 		return err
 	}
+	// 候选仍有效的旧件会在新任务下独立复制，本代摘要按可核看状态冻结。
+	copies, err := loadNameCopyBatch(ctx, tx, d, people)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if copies.has(rows[i].ID) {
+			rows[i].Photo = "AVAILABLE"
+		}
+	}
 	op.NameDigest = takeoverSet(op, rows).Digest()
 	if op.NameDigest == "" {
 		return roles.ErrConflict
@@ -141,7 +151,10 @@ func takeoverSet(op *perstore.Takeover, rows []perstore.Candidate) perstore.Cand
 	}
 	keys := append([]string{d.SubjectKey}, set.Handlers...)
 	for i, r := range rows {
-		rows[i].Photo = photos[r.ID]
+		// 来源已核实可复制的照片优先，否则沿用旧代记录的照片状态。
+		if rows[i].Photo == "" {
+			rows[i].Photo = photos[r.ID]
+		}
 		keys = append(keys, r.Person, r.Owner)
 	}
 	set.Aliases = takeoverAliases(keys, op.Aliases)
@@ -160,4 +173,41 @@ func takeoverAliases(keys []string, aliases map[string]string) map[string]string
 		}
 	}
 	return out
+}
+
+// CopyNameOriginals 新代核对行落库后复制候选旧件并标记本任务照片可用。
+func (r SecretRepo) CopyNameOriginals(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, d *ent.HcmPerDocket, rows []*ent.HcmPerReview) error {
+	if tx == nil || cmd == nil || d == nil || len(rows) == 0 {
+		return roles.ErrInvalid
+	}
+	var ids []int64
+	for _, row := range rows {
+		if row.CandidateID != nil {
+			ids = append(ids, *row.CandidateID)
+		}
+	}
+	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(d.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
+	if err != nil || len(people) != len(ids) {
+		return roles.ErrConflict
+	}
+	copies, err := loadNameCopyBatch(ctx, tx, d, people)
+	if err != nil {
+		return err
+	}
+	byID := map[int64]*ent.HcmPerPerson{}
+	for _, person := range people {
+		byID[person.ID] = person
+	}
+	for _, row := range rows {
+		if row.CandidateID == nil || !copies.has(*row.CandidateID) {
+			continue
+		}
+		if err = copies.copy(ctx, tx, r, d, byID[*row.CandidateID], row.ID, cmd.ID); err != nil {
+			return err
+		}
+		if err = tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
