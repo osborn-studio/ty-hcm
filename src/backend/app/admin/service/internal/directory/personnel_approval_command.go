@@ -67,15 +67,12 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 	return out, err
 }
 
-// legacyApprovalLookup 只回查切换前已经冻结的送审、退回和批准，重送后沿原修订核实送审。
+// legacyApprovalLookup 只回查切换前已冻结的送审、退回和批准，手动重开后沿原修订核实。
 func (t *approvalTicket) legacyApprovalLookup(q *api.PersonnelApprovalAction, write bool) bool {
-	if !write {
+	if !write || !slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN"}, q.Action) {
 		return false
 	}
-	if q.Action == "SUBMIT" && t.previousDocket(q) {
-		return true
-	}
-	return t.row.FlowRuleID != nil && slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN"}, q.Action)
+	return t.row.FlowRuleID != nil || t.previousDocket(q)
 }
 
 // validApproval 预览不受理也不允许预先指定凭据。
@@ -150,10 +147,15 @@ func (t *approvalTicket) approvalReceipt(q *api.PersonnelApprovalAction, old *en
 		return t.receipt(), nil
 	}
 	// 非候选池任务可有同人同代的两次决定，须带原命令定位。
-	if t.pool == nil && (q.Action == "APPROVE" || q.Action == "RETURN") {
+	if t.singleDecision(q.Action) {
 		return t.pastReceipt(q, old)
 	}
 	return t.replayed(q)
+}
+
+// singleDecision 旧单人指派按原任务和命令还原决定，不能借用候选池的胜者凭据。
+func (t *approvalTicket) singleDecision(action string) bool {
+	return t.pool == nil && (action == "APPROVE" || action == "RETURN")
 }
 
 // newApproval 只接受当前可见且版本一致的原单。

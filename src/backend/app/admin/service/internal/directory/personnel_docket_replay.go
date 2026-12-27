@@ -10,9 +10,9 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 )
 
-// previousDocket 新旧指派都能回查原送审，自动开稿的退审只适用于已登记单。
+// previousDocket 旧指派手动开稿前的接收或退回也属于原修订。
 func (t *approvalTicket) previousDocket(q *api.PersonnelApprovalAction) bool {
-	return q.RevisionNo != fmt.Sprint(t.row.RevisionNo) && (q.Action == "SUBMIT" ||
+	return q.RevisionNo != fmt.Sprint(t.row.RevisionNo) && (q.Action == "SUBMIT" || t.singleDecision(q.Action) ||
 		t.owners != nil && (poolRecovery(q.Action) || q.Action == "RETURN" || q.Action == "WITHDRAW" || q.Action == "EXCEPTION_RETURN"))
 }
 
@@ -27,11 +27,16 @@ func (t *approvalTicket) replayDocket(q *api.PersonnelApprovalAction) (*api.Pers
 		return nil, err
 	}
 	// 回执所属修订以原受理的结果引用为准，不能用新稿的受理号。
-	if err = old.checkDocketReceipt(q); err != nil {
+	cmd, err := old.priorDocket(q)
+	if err != nil {
 		return nil, err
 	}
-	if q.Action == "SUBMIT" || poolRecovery(q.Action) {
-		return old.receipt(), nil
+	// 手动重开是另一笔命令，旧决定不得套用自动开稿的后继回执。
+	if q.Action == "SUBMIT" || old.pool != nil && poolRecovery(q.Action) || old.singleDecision(q.Action) {
+		return old.approvalReceipt(q, cmd, true)
+	}
+	if err = old.priorAuthority(q); err != nil {
+		return nil, err
 	}
 	return old.successorReceipt(rows[1]), nil
 }
@@ -104,27 +109,20 @@ func (t *approvalTicket) loadPastPool(d *ent.HcmPerDocket) error {
 	return t.attachPoolRows(all)
 }
 
-// checkDocketReceipt 先核原命令再按真实动作核权，换键、换人为新的无效旧版请求。
-func (t *approvalTicket) checkDocketReceipt(q *api.PersonnelApprovalAction) error {
+// priorDocket 只接受原修订上已完成的同一命令，绝不对旧修订发起新办理。
+func (t *approvalTicket) priorDocket(q *api.PersonnelApprovalAction) (*ent.HcmCommand, error) {
 	req, err := t.approvalCommand(q)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd, err := t.prior(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if cmd == nil || cmd.ResultRef != fmt.Sprint(t.row.ID) || cmd.Outcome != "COMPLETED" {
-		return ErrConflict
+		return nil, ErrConflict
 	}
-	// 旧送审必须有本次请求版本对应的提交事件。
-	if q.Action == "SUBMIT" {
-		return t.submissionAuthority(q, cmd)
-	}
-	if t.pool != nil && poolRecovery(q.Action) {
-		return t.recoveryAuthority(q, cmd)
-	}
-	return t.priorAuthority(q)
+	return cmd, nil
 }
 
 // submissionAuthority 原提交人须仍是经办人并保有该单的提交权限。
