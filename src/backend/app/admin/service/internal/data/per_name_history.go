@@ -21,7 +21,7 @@ func (p NamePacket) nameBatch(ctx context.Context, tx *ent.Tx) (*viewFrame, erro
 		return nil, roles.ErrConflict
 	}
 	// 复核本次意见所指候选，禁止替换同组另一人的展示依据。
-	files, err := p.Command.NameOriginalSet(ctx, tx, v)
+	files, err := p.Command.NameOriginalSet(ctx, tx, v, p.Repo.Store)
 	if err != nil || !slices.Equal(files, set.Files) {
 		return nil, roles.ErrConflict
 	}

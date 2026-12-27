@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
@@ -101,9 +101,9 @@ func (x *workSession) nameTask(p *ent.HcmPerTaskPool) (*api.NameTask, error) {
 	if err != nil || r.Kind != "NAME" || r.SetDigest == nil {
 		return nil, err
 	}
-	d, err := x.Tx.HcmPerDocket.Query().Where(docket.TenantID(r.TenantID), docket.BookID(r.BookID), docket.RevisionID(r.RevisionID), docket.Kind("ENTRY")).Only(x.ctx)
-	if err != nil {
-		return nil, err
+	_, d, err := data.NameSourceForReview(x.ctx, x.Tx.Client(), r)
+	if err != nil || d == nil {
+		return nil, roles.ErrConflict
 	}
 	group, err := x.Tx.HcmPerReview.Query().Where(review.TenantID(r.TenantID), review.BookID(r.BookID), review.RevisionID(r.RevisionID),
 		review.Kind("NAME"), review.SetDigest(*r.SetDigest), review.StateNEQ("INVALID")).Order(ent.Asc(review.FieldCandidateID)).All(x.ctx)

@@ -80,39 +80,16 @@ func (w *dispatchWork) prepare() error {
 	return err
 }
 
-// dispatchSet 候选的现行工作和归并别名都进同一摘要。
+// dispatchSet 候选的现行工作和整条经办链都进同一摘要。
 func (w *dispatchWork) dispatchSet() (perstore.CandidateSet, error) {
-	d := w.in.Docket
-	q := ProfileWorkQuery{Tenant: d.TenantID, At: w.in.At}
-	if err := q.nameWorks(w.ctx, w.tx, w.hit.cands); err != nil {
-		return perstore.CandidateSet{}, err
-	}
-	aliases, err := tenantAliases(w.ctx, w.tx, d.TenantID)
+	set, err := entryNameSet(w.ctx, w.tx, w.in.Docket, w.hit.cands, w.in.At)
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	set := w.buildSet(aliases)
 	if set.Digest() == "" {
 		return perstore.CandidateSet{}, roles.ErrConflict
 	}
 	return set, nil
-}
-
-// buildSet 只把本单、经办和候选相关人员带入组摘要。
-func (w *dispatchWork) buildSet(aliases map[string]string) perstore.CandidateSet {
-	d, owner := w.in.Docket, w.owner
-	handler := owner.personKey
-	if !owner.valid {
-		handler = d.SubjectKey
-	}
-	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: d.OwnerBindingID,
-		Epoch: d.MatchEpoch, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: []string{handler}, Rows: w.hit.cands}
-	keys := append([]string{d.SubjectKey, handler}, set.Handlers...)
-	for _, v := range w.hit.cands {
-		keys = append(keys, v.Person, v.Owner)
-	}
-	set.Aliases = takeoverAliases(keys, aliases)
-	return set
 }
 
 // sources 现任经办停用、换绑或失权时不再找来源，由接手重派。

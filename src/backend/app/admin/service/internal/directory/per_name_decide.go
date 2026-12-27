@@ -10,7 +10,6 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -86,29 +85,26 @@ func validNameDecision(in *api.NameDecision) bool {
 		!strings.ContainsRune(reason, 0) && utf8.RuneCountInString(reason) <= 500
 }
 
-// nameReviewFor 派发和接手两种来源都按行记录值重建组，不另造摘要。
+// nameReviewFor 按核对行来源重建组，首次派发和接手都走来源适配器，不另造摘要。
 func (x *workSession) nameReviewFor(p *ent.HcmPerTaskPool, candidate int64) (NameReview, perstore.Candidate, OriginalAccess, error) {
 	r, err := x.Tx.HcmPerReview.Get(x.ctx, *p.ReviewID)
 	if err != nil || r.Kind != "NAME" || r.State != "PENDING" || r.SetDigest == nil || r.MatchEpoch == nil {
 		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, roles.ErrConflict
 	}
-	d, err := x.Tx.HcmPerDocket.Query().Where(docket.TenantID(r.TenantID), docket.BookID(r.BookID), docket.RevisionID(r.RevisionID), docket.Kind("ENTRY")).Only(x.ctx)
-	if err != nil {
-		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, err
+	src, d, err := data.NameSourceForReview(x.ctx, x.Tx.Client(), r)
+	if err != nil || d == nil {
+		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, roles.ErrConflict
 	}
 	oa, ok := x.approvalViews.(OriginalAccess)
 	if !ok || oa.Store.Keys == nil {
 		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, roles.ErrForbidden
 	}
-	query, err := oa.Store.EntryIdentifier(x.ctx, x.Tx, d)
+	in := data.NameSourceInput{Review: r, Docket: d, Store: oa.Store, At: x.Now}
+	query, err := src.Query(x.ctx, x.Tx, in)
 	if err != nil {
 		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, err
 	}
-	cands, err := data.LockCandidates(x.ctx, x.Tx, query)
-	if err != nil {
-		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, err
-	}
-	built, err := oa.Store.FirstNameSet(x.ctx, x.Tx, d, cands, x.Now)
+	built, err := src.Candidates(x.ctx, x.Tx, in, query)
 	if err != nil {
 		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, err
 	}
@@ -116,16 +112,14 @@ func (x *workSession) nameReviewFor(p *ent.HcmPerTaskPool, candidate int64) (Nam
 	if err != nil {
 		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, err
 	}
-	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: r.BindingID,
-		Epoch: *r.MatchEpoch, Basis: r.BasisDigest, Subject: d.SubjectKey, Handlers: []string{r.ActorKey}, Rows: built.Rows, Aliases: built.Aliases}
-	if set.Digest() != *r.SetDigest {
+	if built.Digest() != *r.SetDigest {
 		return NameReview{}, perstore.Candidate{}, OriginalAccess{}, roles.ErrConflict
 	}
 	grant := per.ProfileGrant{Action: "checkName", Actor: p.ActorKey, Member: p.MemberID, Binding: p.BindingID, Works: cand.Works, Authority: p.SourceKey}
 	check := perstore.NameCheck{Candidate: cand.ID, Version: cand.Version, Set: *r.SetDigest, Bound: p.BindingID, Source: p.SourceKey, Grant: grant}
 	return NameReview{Query: query, Operator: data.EntryOperator{Actor: x.Actor, Binding: p.BindingID, Person: p.ActorKey, At: x.Now},
 		Source:  data.ReviewSource{Pool: p.ID, Version: p.Version, Key: p.SourceKey, Basis: p.BasisDigest},
-		Command: data.NameCommand{Set: set, Check: check, Review: r.ID, Expected: r.Version, Generation: r.Generation, At: x.Now}}, cand, oa, nil
+		Command: data.NameCommand{Set: built, Check: check, Review: r.ID, Expected: r.Version, Generation: r.Generation, At: x.Now}}, cand, oa, nil
 }
 
 // projectNameRows 冻结身份全集不变，仅按本代核对行恢复服务端可见性和照片状态。
