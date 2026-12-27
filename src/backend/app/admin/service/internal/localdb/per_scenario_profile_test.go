@@ -30,7 +30,7 @@ func newCorrection26(t *testing.T, field string) correction26 {
 	p := f.person(rev)
 	uses := f.works(t, p)
 	s := f.store25(t, f.actor())
-	a := data.ProfileAdoption{Tenant: p.TenantID, Person: p.ID, Field: field, Command: f.command("profile", "operator"), At: f.draft.Registration.At, Uses: uses}
+	a := data.ProfileAdoption{Keys: s.Keys, Tenant: p.TenantID, Person: p.ID, Field: field, Command: f.command("profile", "operator"), At: f.draft.Registration.At, Uses: uses}
 	if field != "PHONE" {
 		a.Revision = &rev
 	}

@@ -92,6 +92,8 @@ func entryValue(key string, v map[string]string) (SecretWrite, error) {
 	switch key {
 	case "identity.number":
 		w.Item, w.Kind = "ID", v["identity.kind"]
+		w.Plain = []byte(per.DocumentNumber(w.Kind, v[key]))
+		return w, nil
 	case "bank.name":
 		raw, err := json.Marshal(map[string]string{"name": v[key], "number": v["bank.number"]})
 		return SecretWrite{Item: "CARD", Plain: raw}, err

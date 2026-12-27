@@ -221,7 +221,20 @@ func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
 		return err
 	}
 	t.nameReviewers(op, rows)
-	return data.TakeoverNameSet(t.ctx, t.Tx, op, rows)
+	return t.nameStore().TakeoverNameSet(t.ctx, t.Tx, op, rows)
+}
+
+// nameStore 只借用本次审批的企业资料库，不接收外部标记或姓名。
+func (t *approvalTicket) nameStore() data.SecretRepo {
+	switch a := t.approvalViews.(type) {
+	case OriginalAccess:
+		return a.Store
+	case *OriginalAccess:
+		if a != nil {
+			return a.Store
+		}
+	}
+	return data.SecretRepo{}
 }
 
 // nameReviewers 逐人复算同一授权，避开本人、候选和整条经办链。

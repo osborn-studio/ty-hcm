@@ -7,16 +7,16 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
-	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"slices"
 )
 
 // TakeoverNameSet 仅供本次接手使用，不向处置页输出人员或证件标记。
-func TakeoverNameSet(ctx context.Context, tx *ent.Tx, op *perstore.Takeover, people []*ent.HcmPerPerson) error {
+func (store SecretRepo) TakeoverNameSet(ctx context.Context, tx *ent.Tx, op *perstore.Takeover, people []*ent.HcmPerPerson) error {
 	d := op.Docket
-	rows, err := takeoverRows(ctx, tx, d, people)
+	rows, err := store.takeoverRows(ctx, tx, d, people)
 	if err != nil {
 		return err
 	}
@@ -32,38 +32,42 @@ func TakeoverNameSet(ctx context.Context, tx *ent.Tx, op *perstore.Takeover, peo
 	return nil
 }
 
-// takeoverRows 先还原现根，再合并原单证件的已核归属。
-func takeoverRows(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, people []*ent.HcmPerPerson) ([]perstore.Candidate, error) {
-	roots, err := (CandidateQuery{Tenant: d.TenantID}).roots(ctx, tx, people)
-	if err != nil {
-		return nil, err
-	}
-	hits, err := takeoverMarkers(ctx, tx, d)
-	if err != nil {
-		return nil, err
-	}
-	return candidateRows(people, roots, hits)
-}
-
-// takeoverMarkers 历史登记可能只做过姓名核对，已有本单证件时按原件标记核实强匹配。
-func takeoverMarkers(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (map[int64]bool, error) {
+// takeoverRows 真实表单必须和原件核看使用同一姓名、证件及历史标记重查，不能沿用已经失效的成员。
+func (store SecretRepo) takeoverRows(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, people []*ent.HcmPerPerson) ([]perstore.Candidate, error) {
 	var f FormContent
 	if len(d.Form) > 0 && json.Unmarshal(d.Form, &f) != nil {
 		return nil, roles.ErrConflict
 	}
-	ref := f.Fields["identity.number"].Ref
-	if ref == 0 {
-		return nil, nil
+	if f.Fields["identity.number"].Ref > 0 || f.Fields["name"].Ref > 0 {
+		q, err := store.EntryCandidate(ctx, tx, d)
+		if err != nil {
+			return nil, err
+		}
+		return q.sameCandidates(ctx, tx, people)
 	}
-	// 不打开证件原文，只取本单所指版本的标记。
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(ref), s.TenantID(d.TenantID), s.Item("ID")).Select(s.FieldMarker).ForUpdate().Only(ctx)
+	// 旧登记没有密封表单时，只复建原有姓名线索，不推断证件已核准。
+	roots, err := (CandidateQuery{Tenant: d.TenantID}).roots(ctx, tx, people)
 	if err != nil {
 		return nil, err
 	}
-	if row.Marker == nil || !digestOK(*row.Marker) {
+	return candidateRows(people, roots, nil)
+}
+
+// sameCandidates 审批入口和查重入口均按原档号升序读。全集变化先作废旧组，不将新候选漏在接手范围外。
+func (q CandidateQuery) sameCandidates(ctx context.Context, tx *ent.Tx, people []*ent.HcmPerPerson) ([]perstore.Candidate, error) {
+	rows, err := LockCandidates(ctx, tx, q)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != len(people) {
 		return nil, roles.ErrConflict
 	}
-	return (CandidateQuery{Tenant: d.TenantID, Marker: *row.Marker}).verified(ctx, tx)
+	for i, v := range people {
+		if rows[i].ID != v.ID || rows[i].Version != v.Version {
+			return nil, roles.ErrConflict
+		}
+	}
+	return rows, nil
 }
 
 // nameWorks 将有效根及其别名一次映射到工作，避免逐候选查库。

@@ -20,6 +20,7 @@ type CandidateQuery struct {
 	Name     string // 已规范化姓名
 	Document string // 证件类别
 	Marker   string // 核准匹配标记
+	legacy   string // 本次由资料库复算出的同号旧标记
 }
 
 // LockCandidates 调用方另将未核登记冲突、整组人员、授权和原件状态装入同一快照。
@@ -46,7 +47,7 @@ func LockCandidates(ctx context.Context, tx *ent.Tx, q CandidateQuery) ([]persto
 
 // verified 已清原件仍按标记查重，只读人员号，查询中不装载密文。
 func (q CandidateQuery) verified(ctx context.Context, tx *ent.Tx) (map[int64]bool, error) {
-	rows, err := tx.HcmPerSecret.Query().Where(secret.TenantID(q.Tenant), secret.Item("ID"), secret.Marker(q.Marker),
+	rows, err := tx.HcmPerSecret.Query().Where(secret.TenantID(q.Tenant), secret.Item("ID"), secret.MarkerIn(q.markers()...),
 		secret.PersonIDNotNil()).Select(secret.FieldID, secret.FieldPersonID).Order(ent.Asc(secret.FieldID)).ForUpdate().All(ctx)
 	if err != nil {
 		return nil, err
@@ -94,7 +95,7 @@ func verifiedOwners(versions []*ent.HcmPerProfile, owners map[int64]int64) (map[
 
 // historical 有效和历史归属均参与冲突识别，已更正的错误标记不自动认领。
 func (q CandidateQuery) historical(ctx context.Context, tx *ent.Tx, hits map[int64]bool) error {
-	query := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.Tenant), id.Kind("VERIFIED"), id.ReplacedByIsNil(), id.ValueKey(q.Marker))
+	query := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.Tenant), id.Kind("VERIFIED"), id.ReplacedByIsNil(), id.ValueKeyIn(q.markers()...))
 	if q.Document != "" {
 		query.Where(id.Namespace(q.Document))
 	}
@@ -172,15 +173,19 @@ func (a ProfileAdoption) RequireDocumentOwner(ctx context.Context, tx *ent.Tx) e
 		return roles.ErrInvalid
 	}
 	row, err := tx.HcmPerSecret.Query().Where(secret.ID(a.Secret), secret.TenantID(a.Tenant), secret.PersonID(a.Person),
-		secret.Item("ID"), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).Select(secret.FieldMarker).ForUpdate().Only(ctx)
+		secret.Item("ID"), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).ForUpdate().Only(ctx)
 	if err != nil {
 		return err
 	}
 	if row.Marker == nil || !digestOK(*row.Marker) {
 		return roles.ErrConflict
 	}
-	// 0019 标记本身包含证件类型，核实已密封版本时无需恢复原号或信任外部类型。
-	hits, err := (CandidateQuery{Tenant: a.Tenant, Marker: *row.Marker}).verified(ctx, tx)
+	// 只允许用本次提议复算同号标记，不从页面接收另一标记。
+	q, err := a.proposedID(row)
+	if err != nil {
+		return err
+	}
+	hits, err := q.verified(ctx, tx)
 	if err != nil {
 		return err
 	}
