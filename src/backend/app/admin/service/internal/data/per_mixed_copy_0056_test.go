@@ -1,0 +1,95 @@
+// 多人合成原件与获准拆出的独立副本用真实密文及 archive_map 关联。
+package data
+
+import (
+	"fmt"
+	"testing"
+
+	"go-wind-admin/app/admin/service/internal/cleanup"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+)
+
+// splitSource56 同一原件既含离职到期工作，又含另一人办理中的申请。
+func splitSource56(t *testing.T) (*trial56, SecretUse) {
+	f := overdue55(t)
+	f.seedApplication55(t, 5, "DRAFT", "FILL")
+	db, ctx := f.repo.Store.DB, f.ctx
+	other := f.second(t)
+	use := use19()
+	use.Subject, use.Case, use.Scope, use.Due = "second", 5, other.Scope, nil
+	doc := db.HcmPerDocket.Query().Where(d.CaseID(5)).OnlyX(ctx)
+	db.HcmRevision.UpdateOneID(doc.RevisionID).SetSubjectKey(use.Subject).ExecX(ctx)
+	doc.Update().SetSubjectKey(use.Subject).ExecX(ctx)
+	// 首次没有拆清证据，外部即便误报保全也必须整件拒读。
+	db.HcmPerRetention.UpdateOneID(f.keep).SetCaseID(5).SetSubjectKey(use.Subject).ClearDueAt().ExecX(ctx)
+	f.scope.Mixed, f.scope.Preserved = true, true
+	denied19(t, ctx, f.repo.Store, other)
+	f.stillMixed56(t)
+	return f, use
+}
+
+// stillMixed56 未经保全核验不能擦除，且所有原用途都要封闭。
+func (f *trial56) stillMixed56(t *testing.T) {
+	t.Helper()
+	key, err := f.repo.Seal(f.ctx, f.q.Ref)
+	open := f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(f.q.Ref.ID), u.State("OPEN")).ExistX(f.ctx)
+	if err != nil || open || key.Epoch != 0 || !f.hasCipher() {
+		t.Fatal("保全未核清即撤除或未关闭整件", err)
+	}
+}
+
+// splitCopy56 已授权的隔离拆件方独立写入合成数据，记录源用途、版号和摘要。
+func (f *trial56) splitCopy56(t *testing.T, use SecretUse) SecretRead {
+	tx, err := f.repo.Store.DB.Tx(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup.Finish(tx.Rollback)
+	if err = lockUseJob(f.ctx, tx, 1, f.q.Ref.ID); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := f.repo.Store.Write(f.ctx, tx, SecretWrite{Use: use, Item: "ID", Kind: "PASSPORT", Plain: []byte("synthetic-second")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 映射与独立密文同时提交。
+	f.mapCopy56(tx, ref, use)
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	q := f.q
+	q.Ref, q.Scope = ref, use.Scope
+	return q
+}
+
+// mapCopy56 一开始给错原件摘要，必须阻止切换。
+func (f *trial56) mapCopy56(tx *ent.Tx, ref SecretRef, use SecretUse) {
+	old := tx.HcmPerSecret.GetX(f.ctx, f.q.Ref.ID)
+	tx.HcmPerArchiveMap.Create().SetTenantID(1).SetObjectKind("MIXED").SetRowID(old.ID).SetEdition(old.Version).
+		SetFieldCode(fmt.Sprintf("ID.%d", f.keep)).SetOriginalDigest(sumText([]byte("wrong"))).SetProofRef("approved-split").
+		SetSecretID(ref.ID).SetState("MOVED").SetCommandID(use.Command).ExecX(f.ctx)
+}
+
+// TestPER0056Preserve 保全他人的独立用途，错误摘要与损坏副本均不得授权删除。
+func TestPER0056Preserve(t *testing.T) {
+	f, use := splitSource56(t)
+	original := f.row()
+	q := f.splitCopy56(t, use)
+	f.stillMixed56(t)
+	db, ctx := f.repo.Store.DB, f.ctx
+	db.HcmPerArchiveMap.Update().SetOriginalDigest(original.Digest).ExecX(ctx)
+	key := f.seal(t)
+	// 删前再次检查独立副本，故障只停删。
+	copy := db.HcmPerSecret.GetX(ctx, q.Ref.ID)
+	copy.Update().SetDigest(sumText([]byte("damaged"))).ExecX(ctx)
+	f.paused(t, key)
+	copy.Update().SetDigest(copy.Digest).ExecX(ctx)
+	f.finishInline(t, key, original)
+	body, err := f.repo.Store.Read(ctx, q)
+	defer clear(body)
+	if err != nil || string(body) != "synthetic-second" {
+		t.Fatal("保全副本不可用", err)
+	}
+}
