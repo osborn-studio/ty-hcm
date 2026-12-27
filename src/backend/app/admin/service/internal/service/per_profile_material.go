@@ -13,7 +13,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	cmdp "go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	rt "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	sc "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
@@ -41,6 +41,41 @@ type materialInput struct {
 	content           []byte
 }
 
+// materialPrep 一次阶段处理的锁内依据与上传参数。
+type materialPrep struct {
+	operator  data.EntryOperator
+	draft     data.MaterialDraft
+	commandID int64
+	plan      data.UploadPlan
+	use       data.SecretUse
+	replay    *api.ProfileMaterialUploadReply
+	tenant    int64
+	book      int64
+}
+
+// materialAuth 本次授权复核得到的来源公司和依据版本。
+type materialAuth struct {
+	company string
+	org     int64
+	basis   string
+}
+
+// materialCall 一次上传请求的平台、会话、输入和阶段结果。
+type materialCall struct {
+	platform *Platform
+	access   directory.SelfAccess
+	in       *api.ProfileMaterialUpload
+	mi       materialInput
+	prep     materialPrep
+}
+
+// materialAttachResult 合件重试回执所需的命令、原件引用和来源单据。
+type materialAttachResult struct {
+	command int64
+	ref     data.MaterialResultRef
+	draft   data.MaterialDraft
+}
+
 // UploadProfileMaterial 受理有权限 HR 的新卡照片或资料更正材料分块上传。
 func (s *Platform) UploadProfileMaterial(ctx context.Context, in *api.ProfileMaterialUpload) (*api.ProfileMaterialUploadReply, error) {
 	return rosterCall(ctx, s, in, func(access directory.SelfAccess) (*api.ProfileMaterialUploadReply, error) {
@@ -51,53 +86,77 @@ func (s *Platform) UploadProfileMaterial(ctx context.Context, in *api.ProfileMat
 		if err != nil {
 			return nil, err
 		}
-		prep, err := s.materialPrepare(ctx, access, in, mi)
-		if err != nil {
+		// 先定位来源单据和命令，再按阶段调受控上传仓储。
+		call := &materialCall{platform: s, access: access, in: in, mi: mi}
+		if err = call.prepare(ctx); err != nil {
 			return nil, err
 		}
-		if prep.replay != nil {
-			return prep.replay, nil
+		if call.prep.replay != nil {
+			return call.prep.replay, nil
 		}
-		return s.materialUpload(ctx, access, in, mi, prep)
+		return call.upload(ctx)
 	})
 }
 
 // materialInputOf 校验三阶段、槽位、大小类型和摘要，不接受任意文件名。
 func materialInputOf(in *api.ProfileMaterialUpload) (materialInput, error) {
-	if in == nil || !entryRequest.MatchString(in.GetRequestId()) {
+	mi, err := materialTargetInput(in)
+	if err != nil {
+		return materialInput{}, err
+	}
+	// 文件扩展名、大小和摘要只按受控槽位受理。
+	if !materialFileValid(in, mi.category) {
 		return materialInput{}, roles.ErrInvalid
 	}
-	if in.GetPurpose() == "CARD" && in.GetBasis() == "" {
+	phase, err := materialPhaseValid(in)
+	if err != nil {
+		return materialInput{}, err
+	}
+	mi.extension, mi.digest, mi.phase = strings.ToLower(in.GetExtension()), in.GetDigest(), phase
+	mi.partDigest, mi.ordinal, mi.content = in.GetPartDigest(), in.GetOrdinal(), in.GetContent()
+	return mi, nil
+}
+
+// materialTargetInput 人员、用途、槽位与版号必须完整匹配。
+func materialTargetInput(in *api.ProfileMaterialUpload) (materialInput, error) {
+	if in == nil || !entryRequest.MatchString(in.GetRequestId()) || in.GetPurpose() == "CARD" && in.GetBasis() == "" {
 		return materialInput{}, roles.ErrInvalid
 	}
 	person, err := per.RecordID(in.GetPersonId())
 	if err != nil || fmt.Sprint(person) != in.GetPersonId() {
 		return materialInput{}, roles.ErrInvalid
 	}
-	purpose, category := in.GetPurpose(), in.GetCategory()
-	if !materialSlot(purpose, category) || in.GetSequence() <= 0 || in.GetSequence() > 100 || in.GetEdition() <= 0 {
+	// 槽位与用途一一对应，序号和版号只能为正数。
+	if !materialSlot(in.GetPurpose(), in.GetCategory()) || in.GetSequence() <= 0 || in.GetSequence() > 100 || in.GetEdition() <= 0 {
 		return materialInput{}, roles.ErrInvalid
 	}
+	return materialInput{person: person, purpose: in.GetPurpose(), category: in.GetCategory(), requestID: in.GetRequestId(),
+		basis: in.GetBasis(), sequence: in.GetSequence(), edition: in.GetEdition(), size: in.GetSize()}, nil
+}
+
+// materialFileValid 照片只收受控图片，证明另可收 PDF，摘要须为完整 SHA-256。
+func materialFileValid(in *api.ProfileMaterialUpload, category string) bool {
 	ext := strings.ToLower(in.GetExtension())
-	if !materialExtension(category, ext) || in.GetSize() <= 0 || in.GetSize() > per.MaterialLimit || !materialDigestCode.MatchString(in.GetDigest()) {
-		return materialInput{}, roles.ErrInvalid
-	}
+	return materialExtension(category, ext) && in.GetSize() > 0 && in.GetSize() <= per.MaterialLimit &&
+		materialDigestCode.MatchString(in.GetDigest())
+}
+
+// materialPhaseValid 分块阶段严格区分声明、单块和合件。
+func materialPhaseValid(in *api.ProfileMaterialUpload) (string, error) {
 	phase := in.GetPhase()
 	switch phase {
 	case "BEGIN", "ATTACH":
 		if len(in.GetContent()) != 0 || in.GetOrdinal() != 0 || in.GetPartDigest() != "" {
-			return materialInput{}, roles.ErrInvalid
+			return "", roles.ErrInvalid
 		}
 	case "PART":
 		if in.GetOrdinal() <= 0 || len(in.GetContent()) == 0 || !materialDigestCode.MatchString(in.GetPartDigest()) {
-			return materialInput{}, roles.ErrInvalid
+			return "", roles.ErrInvalid
 		}
 	default:
-		return materialInput{}, roles.ErrInvalid
+		return "", roles.ErrInvalid
 	}
-	return materialInput{person: person, purpose: purpose, category: category, requestID: in.GetRequestId(), phase: phase,
-		basis: in.GetBasis(), extension: ext, digest: in.GetDigest(), partDigest: in.GetPartDigest(),
-		sequence: in.GetSequence(), ordinal: in.GetOrdinal(), edition: in.GetEdition(), size: in.GetSize(), content: in.GetContent()}, nil
+	return phase, nil
 }
 
 // materialSlot 槽位与业务用途一一对应，资料更正证明可用图片或 PDF。
@@ -141,241 +200,328 @@ func materialRequest(o data.EntryOperator, person int64, in *api.ProfileMaterial
 		ObjectKey: fmt.Sprintf("profile:%d:%s", person, in.GetPurpose()), RequestKey: in.GetRequestId(), Digest: materialIntentDigest(in)}
 }
 
-// materialPrep 一次阶段处理的锁内依据与上传参数。
-type materialPrep struct {
-	operator  data.EntryOperator
-	draft     data.MaterialDraft
-	commandID int64
-	plan      data.UploadPlan
-	use       data.SecretUse
-	replay    *api.ProfileMaterialUploadReply
-	tenant    int64
-	book      int64
+// prepare 先按当前授权和依据定位命令与来源单据，阶段之间不另写入口。
+func (c *materialCall) prepare(ctx context.Context) error {
+	c.prep.tenant, c.prep.book = int64(c.access.User.TenantID), c.access.User.BookID
+	// 首传写事务登记草稿和命令，续传只读定位原命令。
+	err := c.access.Profile(ctx, directory.ProfileTarget{Person: c.mi.person}, c.mi.phase == "BEGIN", c.prepSession)
+	if err != nil {
+		return err
+	}
+	return c.applyPlan()
 }
 
-// materialPrepare 先按当前授权和依据定位命令与来源单据，阶段之间不另写入口。
-func (s *Platform) materialPrepare(ctx context.Context, access directory.SelfAccess, in *api.ProfileMaterialUpload, mi materialInput) (*materialPrep, error) {
-	prep := &materialPrep{tenant: int64(access.User.TenantID), book: access.User.BookID}
-	target := directory.ProfileTarget{Person: mi.person}
-	write := mi.phase == "BEGIN"
-	err := access.Profile(ctx, target, write, func(session *directory.ProfileSession) error {
-		op := session.Operator()
-		prep.operator = op
-		sc := session.Context()
-		if mi.phase == "BEGIN" {
-			// 首传在本人锁内登记，防止并发首传为同一上传意图各建一笔命令。
-			if err := session.Operator().Lock(sc, session.Tx(), 0, []int64{mi.person}); err != nil {
-				return err
-			}
-		}
-		company, org, basis, err := s.materialAuthorize(sc, session, mi.person, mi.purpose, mi.basis)
-		if err != nil {
+// prepSession 在资料事务内锁定首传、重算授权并接续原命令。
+func (c *materialCall) prepSession(session *directory.ProfileSession) error {
+	sc := session.Context()
+	c.prep.operator = session.Operator()
+	// 首传在本人锁内防止并发为同一上传意图各建一笔命令。
+	if c.mi.phase == "BEGIN" {
+		if err := c.prep.operator.Lock(sc, session.Tx(), 0, []int64{c.mi.person}); err != nil {
 			return err
 		}
-		req := materialRequest(op, mi.person, in)
-		tx := session.Tx()
-		saved, err := tx.HcmCommand.Query().Where(c.TenantID(prep.tenant), c.BookID(prep.book), c.ActorKey(req.ActorKey),
-			c.ActionCode(req.ActionCode), c.RequestKey(req.RequestKey), c.ObjectKey(req.ObjectKey)).Only(sc)
-		if err != nil && !ent.IsNotFound(err) {
-			return err
-		}
-		if err != nil {
-			saved = nil
-		}
-		if saved != nil {
-			if saved.RequestDigest != req.Digest {
-				return roles.ErrConflict
-			}
-			draft, err := data.LoadProfileMaterialDraft(sc, tx, prep.tenant, prep.book, saved, mi.purpose)
-			if err != nil {
-				return err
-			}
-			prep.commandID, prep.draft = saved.ID, *draft
-			if mi.phase == "ATTACH" {
-				ref, err := data.ParseMaterialResultRef(saved.ResultRef)
-				if err != nil {
-					return err
-				}
-				if ref.Attached {
-					prep.replay, err = s.materialAttachedReply(sc, tx, saved.ID, ref, *draft)
-					return err
-				}
-			}
-			return nil
-		}
-		if mi.phase != "BEGIN" {
-			return roles.ErrConflict
-		}
-		person, err := session.Person(mi.person)
-		if err != nil || person.TenantID != prep.tenant {
-			return roles.ErrNotFound
-		}
-		now := session.Now()
-		draft, err := data.EnsureProfileMaterialDraft(sc, session.Tx(), data.MaterialDraftQuery{Tenant: prep.tenant, Book: prep.book,
-			Person: mi.person, OwnerMember: int64(op.Actor.MembershipID), OwnerBinding: op.Binding, OwnerEpoch: 1, Purpose: mi.purpose,
-			Subject: person.PersonKey, Company: company, Org: org, Basis: basis, At: now})
-		if err != nil {
-			return err
-		}
-		// 草稿主体和公司必须与本次锁内授权一致。
-		if draft.Docket.SubjectKey != person.PersonKey || draft.Docket.CompanyKey != company || draft.Docket.OrgID != org {
-			return roles.ErrConflict
-		}
-		cmd, err := session.Record(req, fmt.Sprintf("case:%d:rev:%d", draft.CaseID, draft.RevisionID), "ACCEPTED")
-		if err != nil {
-			return err
-		}
-		prep.commandID, prep.draft = cmd.ID, *draft
-		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
-	targetKey := fmt.Sprintf("profile/%s/%d/%d", mi.purpose, mi.person, prep.commandID)
-	prep.plan = data.UploadPlan{Tenant: prep.tenant, Book: prep.book, Case: prep.draft.CaseID, Person: mi.person,
-		Member: int64(prep.operator.Actor.MembershipID), Binding: prep.operator.Binding, Actor: materialActor(prep.operator),
-		Command: prep.commandID, Target: targetKey, Category: mi.category, Sequence: mi.sequence, Edition: mi.edition,
-		Extension: mi.extension, Size: mi.size, Digest: mi.digest}
-	prep.use = data.SecretUse{Tenant: prep.tenant, Book: prep.book, Command: prep.commandID, Case: prep.draft.CaseID,
-		Person: mi.person, Company: prep.draft.Docket.CompanyKey, Subject: prep.draft.Docket.SubjectKey,
-		Scope: fmt.Sprintf("profile/%s/%s/%d/%d", mi.purpose, mi.category, mi.sequence, mi.edition)}
-	return prep, nil
+	auth, err := materialAuthorize(sc, session, materialAuthQuery{Person: c.mi.person, Purpose: c.mi.purpose, Basis: c.mi.basis})
+	if err != nil {
+		return err
+	}
+	return c.prepCommand(sc, session, auth)
+}
+
+// materialAuthQuery 授权复核所需的已核人员与用途。
+type materialAuthQuery struct {
+	Person  int64
+	Purpose string
+	Basis   string
 }
 
 // materialAuthorize 锁内重算换卡或资料更正授权、范围和本次依据。
-func (s *Platform) materialAuthorize(ctx context.Context, session *directory.ProfileSession, person int64, purpose, basis string) (string, int64, string, error) {
-	target := directory.ProfileTarget{Person: person}
-	if purpose == "CARD" {
-		repo := &cardProduction{session: session, target: target, expected: basis}
+func materialAuthorize(ctx context.Context, session *directory.ProfileSession, q materialAuthQuery) (materialAuth, error) {
+	target := directory.ProfileTarget{Person: q.Person}
+	if q.Purpose == "CARD" {
+		repo := &cardProduction{session: session, target: target, expected: q.Basis}
 		if _, err := repo.LockCard(ctx, session.Tx(), 0); err != nil {
-			return "", 0, "", err
+			return materialAuth{}, err
 		}
-		return repo.company, repo.org, repo.basis, nil
+		return materialAuth{company: repo.company, org: repo.org, basis: repo.basis}, nil
 	}
-	repo := &profileProduction{session: session, target: target, write: false, expected: basis}
-	if _, err := repo.LockProfile(ctx, session.Tx(), Correction{Field: purpose}); err != nil {
-		return "", 0, "", err
+	// 资料更正复用正式提交时的范围与字段授权。
+	repo := &profileProduction{session: session, target: target, write: false, expected: q.Basis}
+	if _, err := repo.LockProfile(ctx, session.Tx(), Correction{Field: q.Purpose}); err != nil {
+		return materialAuth{}, err
 	}
 	if len(repo.works) == 0 {
-		return "", 0, "", roles.ErrForbidden
+		return materialAuth{}, roles.ErrForbidden
 	}
+	// 来源原单需要真实主店号，解析失败不建单。
 	org, err := strconv.ParseInt(repo.works[0].Store, 10, 64)
 	if err != nil || org <= 0 {
-		return "", 0, "", roles.ErrInvalid
+		return materialAuth{}, roles.ErrInvalid
 	}
-	return repo.works[0].Use.Company, org, repo.basis, nil
+	return materialAuth{company: repo.works[0].Use.Company, org: org, basis: repo.basis}, nil
 }
 
-// materialUpload 调既有上传仓储处理三阶段，守卫在仓储自身事务内复算授权。
-func (s *Platform) materialUpload(ctx context.Context, access directory.SelfAccess, in *api.ProfileMaterialUpload, mi materialInput, prep *materialPrep) (*api.ProfileMaterialUploadReply, error) {
-	store := s.Materials(prep.tenant)
-	store.Session = prep.operator.Actor
-	repo := data.UploadRepo{Store: store, Guard: s.materialGuard(access, in, mi)}
-	u := viewer.NewSystemViewerContext(ctx)
-	switch mi.phase {
-	case "BEGIN":
-		ticket, err := repo.Begin(u, prep.plan)
-		if err != nil {
-			return nil, err
-		}
-		return &api.ProfileMaterialUploadReply{UploadId: prep.commandID, CommandId: prep.commandID, Received: 0, State: ticket.State,
-			CaseId: fmt.Sprint(prep.draft.CaseID), RevisionId: prep.draft.RevisionID}, nil
-	case "PART":
-		n, err := repo.Receive(u, data.UploadPart{Plan: prep.plan, Ordinal: mi.ordinal, Size: int64(len(mi.content)), Digest: mi.partDigest, Content: bytes.NewReader(mi.content)})
-		if err != nil {
-			return nil, err
-		}
-		return &api.ProfileMaterialUploadReply{UploadId: prep.commandID, CommandId: prep.commandID, Received: int32(n), State: "RECEIVED",
-			CaseId: fmt.Sprint(prep.draft.CaseID), RevisionId: prep.draft.RevisionID}, nil
-	default:
-		asset, err := repo.Attach(u, prep.plan, data.Adoption{Use: prep.use, Bind: s.materialBind(prep, mi)})
-		if err != nil {
-			return nil, err
-		}
-		return &api.ProfileMaterialUploadReply{UploadId: prep.commandID, CommandId: prep.commandID, State: "ATTACHED",
-			CaseId: fmt.Sprint(prep.draft.CaseID), RevisionId: prep.draft.RevisionID, AssetId: asset.ID, AssetEdition: asset.Edition,
-			Category: asset.Category, Scope: prep.use.Scope, SecretId: asset.Ref.ID, SecretUid: asset.Ref.UID}, nil
+// prepCommand 优先接续同请求已登记命令，只有首传才新建草稿。
+func (c *materialCall) prepCommand(ctx context.Context, session *directory.ProfileSession, auth materialAuth) error {
+	req := materialRequest(session.Operator(), c.mi.person, c.in)
+	saved, err := c.findCommand(ctx, session.Tx(), req)
+	if err != nil {
+		return err
 	}
+	if saved != nil {
+		return c.reuseSaved(ctx, session, saved, req)
+	}
+	if c.mi.phase != "BEGIN" {
+		return roles.ErrConflict
+	}
+	return c.createDraft(session, req, auth)
 }
 
-// materialGuard 在仓储锁内重核当前授权、命令和草稿，不能用首传结论代替。
-func (s *Platform) materialGuard(access directory.SelfAccess, in *api.ProfileMaterialUpload, mi materialInput) func(context.Context, *ent.Tx, data.UploadPlan) error {
-	return func(ctx context.Context, tx *ent.Tx, p data.UploadPlan) error {
-		session, err := access.ProfileOnTx(ctx, tx, directory.ProfileTarget{Person: mi.person})
-		if err != nil {
-			return roles.ErrForbidden
-		}
-		op := session.Operator()
-		if p.Actor != materialActor(op) || p.Member != int64(op.Actor.MembershipID) || p.Binding != op.Binding ||
-			p.Target != fmt.Sprintf("profile/%s/%d/%d", mi.purpose, mi.person, p.Command) ||
-			p.Case <= 0 || p.Person != mi.person || p.Category != mi.category || p.Sequence != mi.sequence ||
-			p.Edition != mi.edition || p.Extension != mi.extension || p.Size != mi.size || p.Digest != mi.digest {
-			return roles.ErrConflict
-		}
-		sc := session.Context()
-		company, org, basis, err := s.materialAuthorize(sc, session, mi.person, mi.purpose, mi.basis)
-		if err != nil {
-			return err
-		}
-		if mi.basis != "" && basis != mi.basis {
-			return roles.ErrConflict
-		}
-		cmd, err := tx.HcmCommand.Query().Where(c.ID(p.Command), c.TenantID(p.Tenant), c.ActorKey(p.Actor), c.ActionCode(materialAction),
-			c.RequestKey(in.GetRequestId()), c.ObjectKey(fmt.Sprintf("profile:%d:%s", mi.person, mi.purpose)), c.Outcome("ACCEPTED")).Only(sc)
-		if err != nil {
-			return roles.ErrConflict
-		}
-		if cmd.BookID == nil || *cmd.BookID != p.Book || cmd.RequestDigest != materialIntentDigest(in) {
-			return roles.ErrConflict
-		}
-		draft, err := data.LoadProfileMaterialDraft(sc, tx, p.Tenant, p.Book, cmd, mi.purpose)
-		if err != nil || draft.CaseID != p.Case {
-			return roles.ErrConflict
-		}
-		d := draft.Docket
-		person, err := tx.HcmPerPerson.Get(sc, mi.person)
-		if err != nil || person.TenantID != p.Tenant || person.PersonKey != d.SubjectKey {
-			return roles.ErrConflict
-		}
-		if d.CompanyKey != company || d.OrgID != org || d.BasisDigest != basis || d.OwnerMember != p.Member || d.OwnerBindingID != p.Binding ||
-			d.PersonID == nil || *d.PersonID != mi.person || d.RevisionID != draft.RevisionID {
-			return roles.ErrConflict
-		}
+// findCommand 按经办、动作、对象和请求号查原上传命令。
+func (c *materialCall) findCommand(ctx context.Context, tx *ent.Tx, req flow.Request) (*ent.HcmCommand, error) {
+	row, err := tx.HcmCommand.Query().Where(cmdp.TenantID(c.prep.tenant), cmdp.BookID(c.prep.book), cmdp.ActorKey(req.ActorKey),
+		cmdp.ActionCode(req.ActionCode), cmdp.RequestKey(req.RequestKey), cmdp.ObjectKey(req.ObjectKey)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	return row, err
+}
+
+// reuseSaved 同一请求号只接受同一摘要，并回读已归单回执。
+func (c *materialCall) reuseSaved(ctx context.Context, session *directory.ProfileSession, saved *ent.HcmCommand, req flow.Request) error {
+	if saved.RequestDigest != req.Digest {
+		return roles.ErrConflict
+	}
+	draft, err := data.LoadProfileMaterialDraft(session.Context(), session.Tx(), data.MaterialDraftLoad{Tenant: c.prep.tenant,
+		Book: c.prep.book, Command: saved, Purpose: c.mi.purpose})
+	if err != nil {
+		return err
+	}
+	c.prep.commandID, c.prep.draft = saved.ID, *draft
+	// 合件重试直接回读原回执，不重复归单。
+	return c.replayAttach(ctx, session, saved, *draft)
+}
+
+// replayAttach 合件重试回读原命令的归单定位，不重复追加原件。
+func (c *materialCall) replayAttach(ctx context.Context, session *directory.ProfileSession, saved *ent.HcmCommand, draft data.MaterialDraft) error {
+	if c.mi.phase != "ATTACH" {
 		return nil
 	}
+	ref, err := data.ParseMaterialResultRef(saved.ResultRef)
+	if err != nil {
+		return err
+	}
+	if !ref.Attached {
+		return nil
+	}
+	// 回执只返回已落库的定位和用途，不返回文件正文。
+	c.prep.replay, err = c.attachedReply(ctx, session, materialAttachResult{command: saved.ID, ref: ref, draft: draft})
+	return err
 }
 
-// materialBind 归单必须与守卫同一事务，写回失败整笔回滚。
-func (s *Platform) materialBind(prep *materialPrep, mi materialInput) func(context.Context, *ent.Tx, data.UploadedAsset) error {
-	return func(ctx context.Context, tx *ent.Tx, x data.UploadedAsset) error {
-		cmd, err := tx.HcmCommand.Query().Where(c.ID(prep.commandID), c.TenantID(prep.tenant)).Only(ctx)
-		if err != nil {
-			return roles.ErrConflict
-		}
-		draft, err := data.LoadProfileMaterialDraft(ctx, tx, prep.tenant, prep.book, cmd, mi.purpose)
-		if err != nil {
-			return err
-		}
-		return data.BindProfileMaterial(ctx, tx, *draft, prep.plan, prep.use, x, time.Now().UTC())
+// createDraft 首传建立来源单据与上传命令，后续阶段只接续。
+func (c *materialCall) createDraft(session *directory.ProfileSession, req flow.Request, auth materialAuth) error {
+	person, err := session.Person(c.mi.person)
+	if err != nil || person.TenantID != c.prep.tenant {
+		return roles.ErrNotFound
+	}
+	draft, err := data.EnsureProfileMaterialDraft(session.Context(), session.Tx(), data.MaterialDraftQuery{Tenant: c.prep.tenant,
+		Book: c.prep.book, Person: c.mi.person, OwnerMember: int64(c.prep.operator.Actor.MembershipID), OwnerBinding: c.prep.operator.Binding,
+		OwnerEpoch: 1, Purpose: c.mi.purpose, Subject: person.PersonKey, Company: auth.company, Org: auth.org, Basis: auth.basis,
+		At: session.Now()})
+	if err != nil {
+		return err
+	}
+	// 草稿主体和公司必须与本次锁内授权一致。
+	if draft.Docket.SubjectKey != person.PersonKey || draft.Docket.CompanyKey != auth.company || draft.Docket.OrgID != auth.org {
+		return roles.ErrConflict
+	}
+	cmd, err := session.Record(req, fmt.Sprintf("case:%d:rev:%d", draft.CaseID, draft.RevisionID), "ACCEPTED")
+	if err != nil {
+		return err
+	}
+	c.prep.commandID, c.prep.draft = cmd.ID, *draft
+	return nil
+}
+
+// applyPlan 按已核草稿和命令构造上传计划与独立密文用途。
+func (c *materialCall) applyPlan() error {
+	target := fmt.Sprintf("profile/%s/%d/%d", c.mi.purpose, c.mi.person, c.prep.commandID)
+	// 上传目标只用稳定业务定位，不带原文或临时文件名。
+	c.prep.plan = data.UploadPlan{Tenant: c.prep.tenant, Book: c.prep.book, Case: c.prep.draft.CaseID, Person: c.mi.person,
+		Member: int64(c.prep.operator.Actor.MembershipID), Binding: c.prep.operator.Binding, Actor: materialActor(c.prep.operator),
+		Command: c.prep.commandID, Target: target, Category: c.mi.category, Sequence: c.mi.sequence, Edition: c.mi.edition,
+		Extension: c.mi.extension, Size: c.mi.size, Digest: c.mi.digest}
+	// 归单密文用途绑定来源原单、本人和本次槽位版号。
+	c.prep.use = data.SecretUse{Tenant: c.prep.tenant, Book: c.prep.book, Command: c.prep.commandID, Case: c.prep.draft.CaseID,
+		Person: c.mi.person, Company: c.prep.draft.Docket.CompanyKey, Subject: c.prep.draft.Docket.SubjectKey,
+		Scope: fmt.Sprintf("profile/%s/%s/%d/%d", c.mi.purpose, c.mi.category, c.mi.sequence, c.mi.edition)}
+	return nil
+}
+
+// upload 调既有上传仓储处理三阶段，守卫在仓储自身事务内复算授权。
+func (c *materialCall) upload(ctx context.Context) (*api.ProfileMaterialUploadReply, error) {
+	store := c.platform.Materials(c.prep.tenant)
+	store.Session = c.prep.operator.Actor
+	repo := data.UploadRepo{Store: store, Guard: c.guard}
+	u := viewer.NewSystemViewerContext(ctx)
+	// 三个受控阶段共用同一计划、命令和守卫。
+	switch c.mi.phase {
+	case "BEGIN":
+		return c.uploadBegin(u, repo)
+	case "PART":
+		return c.uploadPart(u, repo)
+	default:
+		return c.uploadAttach(u, repo)
 	}
 }
 
-// materialAttachedReply 合件重试回读原命令的归单定位，不重复追加原件。
-func (s *Platform) materialAttachedReply(ctx context.Context, tx *ent.Tx, cmdID int64, ref data.MaterialResultRef, draft data.MaterialDraft) (*api.ProfileMaterialUploadReply, error) {
-	tenant := draft.Docket.TenantID
-	row, err := tx.HcmPerAsset.Query().Where(a.ID(ref.AssetID), a.TenantID(tenant), a.Edition(ref.Edition)).Only(ctx)
+// uploadBegin 首传只返回进度与来源单据定位。
+func (c *materialCall) uploadBegin(ctx context.Context, repo data.UploadRepo) (*api.ProfileMaterialUploadReply, error) {
+	ticket, err := repo.Begin(ctx, c.prep.plan)
 	if err != nil {
 		return nil, err
 	}
-	secret, err := tx.HcmPerSecret.Query().Where(sc.TenantID(tenant), sc.ID(row.SecretID)).Only(ctx)
+	return c.phaseReply(ticket.State, 0), nil
+}
+
+// uploadPart 单块只回已接收块数，不返回临时地址。
+func (c *materialCall) uploadPart(ctx context.Context, repo data.UploadRepo) (*api.ProfileMaterialUploadReply, error) {
+	n, err := repo.Receive(ctx, data.UploadPart{Plan: c.prep.plan, Ordinal: c.mi.ordinal, Size: int64(len(c.mi.content)),
+		Digest: c.mi.partDigest, Content: bytes.NewReader(c.mi.content)})
 	if err != nil {
 		return nil, err
 	}
-	ret, err := tx.HcmPerRetention.Query().Where(rt.TenantID(tenant), rt.SecretID(secret.ID)).Order(ent.Desc(rt.FieldID)).First(ctx)
+	return c.phaseReply("RECEIVED", n), nil
+}
+
+// uploadAttach 合件写回草稿后只返回原件、密文定位和渠道用途。
+func (c *materialCall) uploadAttach(ctx context.Context, repo data.UploadRepo) (*api.ProfileMaterialUploadReply, error) {
+	asset, err := repo.Attach(ctx, c.prep.plan, data.Adoption{Use: c.prep.use, Bind: c.bindAsset})
 	if err != nil {
 		return nil, err
 	}
-	return &api.ProfileMaterialUploadReply{UploadId: cmdID, CommandId: cmdID, State: "ATTACHED", CaseId: fmt.Sprint(draft.CaseID),
-		RevisionId: draft.RevisionID, AssetId: row.ID, AssetEdition: row.Edition, Category: row.Category, Scope: ret.ScopeKey,
+	return &api.ProfileMaterialUploadReply{UploadId: c.prep.commandID, CommandId: c.prep.commandID, State: "ATTACHED",
+		CaseId: fmt.Sprint(c.prep.draft.CaseID), RevisionId: c.prep.draft.RevisionID, AssetId: asset.ID, AssetEdition: asset.Edition,
+		Category: asset.Category, Scope: c.prep.use.Scope, SecretId: asset.Ref.ID, SecretUid: asset.Ref.UID}, nil
+}
+
+// phaseReply 首传和分块回执只带固定进度与来源单据号。
+func (c *materialCall) phaseReply(state string, received int) *api.ProfileMaterialUploadReply {
+	return &api.ProfileMaterialUploadReply{UploadId: c.prep.commandID, CommandId: c.prep.commandID, Received: int32(received),
+		State: state, CaseId: fmt.Sprint(c.prep.draft.CaseID), RevisionId: c.prep.draft.RevisionID}
+}
+
+// guard 在仓储锁内重核当前授权、命令和草稿，不能用首传结论代替。
+func (c *materialCall) guard(ctx context.Context, tx *ent.Tx, p data.UploadPlan) error {
+	session, err := c.access.ProfileOnTx(ctx, tx, directory.ProfileTarget{Person: c.mi.person})
+	if err != nil {
+		return roles.ErrForbidden
+	}
+	op := session.Operator()
+	// 上传计划必须仍是本次登录人、原单、槽位和文件指纹。
+	if !c.planMatches(op, p) {
+		return roles.ErrConflict
+	}
+	auth, err := materialAuthorize(session.Context(), session, materialAuthQuery{Person: c.mi.person, Purpose: c.mi.purpose, Basis: c.mi.basis})
+	if err != nil {
+		return err
+	}
+	// 旧依据或新授权变化立即拒绝归单。
+	if c.mi.basis != "" && auth.basis != c.mi.basis {
+		return roles.ErrConflict
+	}
+	return c.guardDraft(session, tx, p, auth)
+}
+
+// planMatches 核对计划确由本次请求推导，不能借旧命令上传其他槽位。
+func (c *materialCall) planMatches(o data.EntryOperator, p data.UploadPlan) bool {
+	return p.Actor == materialActor(o) && p.Member == int64(o.Actor.MembershipID) && p.Binding == o.Binding &&
+		p.Target == fmt.Sprintf("profile/%s/%d/%d", c.mi.purpose, c.mi.person, p.Command) &&
+		p.Case > 0 && p.Person == c.mi.person && p.Category == c.mi.category && p.Sequence == c.mi.sequence &&
+		p.Edition == c.mi.edition && p.Extension == c.mi.extension && p.Size == c.mi.size && p.Digest == c.mi.digest
+}
+
+// guardDraft 锁内复核命令、来源单据、本人和经办没有变化。
+func (c *materialCall) guardDraft(session *directory.ProfileSession, tx *ent.Tx, p data.UploadPlan, auth materialAuth) error {
+	cmd, err := c.loadCommand(session.Context(), tx, p)
+	if err != nil {
+		return err
+	}
+	draft, err := data.LoadProfileMaterialDraft(session.Context(), tx, data.MaterialDraftLoad{Tenant: p.Tenant, Book: p.Book,
+		Command: cmd, Purpose: c.mi.purpose})
+	if err != nil || draft.CaseID != p.Case {
+		return roles.ErrConflict
+	}
+	// 草稿主体、公司、依据和经办都必须与当前复核结果一致。
+	return c.draftMatches(session.Context(), tx, materialDraftCheck{plan: p, draft: *draft, auth: auth})
+}
+
+// loadCommand 锁内重读原上传命令并核固定请求与摘要。
+func (c *materialCall) loadCommand(ctx context.Context, tx *ent.Tx, p data.UploadPlan) (*ent.HcmCommand, error) {
+	cmd, err := tx.HcmCommand.Query().Where(cmdp.ID(p.Command), cmdp.TenantID(p.Tenant), cmdp.ActorKey(p.Actor), cmdp.ActionCode(materialAction),
+		cmdp.RequestKey(c.in.GetRequestId()), cmdp.ObjectKey(fmt.Sprintf("profile:%d:%s", c.mi.person, c.mi.purpose)),
+		cmdp.Outcome("ACCEPTED")).Only(ctx)
+	if err != nil || cmd.BookID == nil || *cmd.BookID != p.Book || cmd.RequestDigest != materialIntentDigest(c.in) {
+		return nil, roles.ErrConflict
+	}
+	return cmd, nil
+}
+
+// materialDraftCheck 守卫复核来源草稿所需的已锁字段。
+type materialDraftCheck struct {
+	plan  data.UploadPlan
+	draft data.MaterialDraft
+	auth  materialAuth
+}
+
+// draftMatches 确认来源草稿和本人仍对应当前上传计划。
+func (c *materialCall) draftMatches(ctx context.Context, tx *ent.Tx, q materialDraftCheck) error {
+	d, p := q.draft.Docket, q.plan
+	person, err := tx.HcmPerPerson.Get(ctx, c.mi.person)
+	if err != nil || person.TenantID != p.Tenant || person.PersonKey != d.SubjectKey {
+		return roles.ErrConflict
+	}
+	// 公司、门店、依据、经办和草稿修订缺一不可。
+	if d.CompanyKey != q.auth.company || d.OrgID != q.auth.org || d.BasisDigest != q.auth.basis || d.OwnerMember != p.Member ||
+		d.OwnerBindingID != p.Binding || d.PersonID == nil || *d.PersonID != c.mi.person || d.RevisionID != q.draft.RevisionID {
+		return roles.ErrConflict
+	}
+	return nil
+}
+
+// bindAsset 归单与守卫同一事务，写回失败整笔回滚。
+func (c *materialCall) bindAsset(ctx context.Context, tx *ent.Tx, x data.UploadedAsset) error {
+	cmd, err := tx.HcmCommand.Query().Where(cmdp.ID(c.prep.commandID), cmdp.TenantID(c.prep.tenant)).Only(ctx)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	draft, err := data.LoadProfileMaterialDraft(ctx, tx, data.MaterialDraftLoad{Tenant: c.prep.tenant, Book: c.prep.book,
+		Command: cmd, Purpose: c.mi.purpose})
+	if err != nil {
+		return err
+	}
+	return data.BindProfileMaterial(ctx, tx, data.MaterialBind{Draft: *draft, Plan: c.prep.plan, Use: c.prep.use, Asset: x, At: time.Now().UTC()})
+}
+
+// attachedReply 合件重试回读原命令的归单定位，不重复追加原件。
+func (c *materialCall) attachedReply(ctx context.Context, session *directory.ProfileSession, q materialAttachResult) (*api.ProfileMaterialUploadReply, error) {
+	tenant := q.draft.Docket.TenantID
+	// 按命令登记的原件号和版次重读正式原件。
+	row, err := session.Tx().HcmPerAsset.Query().Where(a.ID(q.ref.AssetID), a.TenantID(tenant), a.Edition(q.ref.Edition)).Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 密文和用途必须仍与原件同属本次归单。
+	secret, err := session.Tx().HcmPerSecret.Query().Where(sc.TenantID(tenant), sc.ID(row.SecretID)).Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ret, err := session.Tx().HcmPerRetention.Query().Where(rt.TenantID(tenant), rt.SecretID(secret.ID)).Order(ent.Desc(rt.FieldID)).First(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &api.ProfileMaterialUploadReply{UploadId: q.command, CommandId: q.command, State: "ATTACHED", CaseId: fmt.Sprint(q.draft.CaseID),
+		RevisionId: q.draft.RevisionID, AssetId: row.ID, AssetEdition: row.Edition, Category: row.Category, Scope: ret.ScopeKey,
 		SecretId: secret.ID, SecretUid: secret.UID}, nil
 }

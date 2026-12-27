@@ -45,101 +45,194 @@ type MaterialDraft struct {
 	Purpose    string
 }
 
+// materialDocKind 资料类别对应的原单、修订表单和阶段。
+type materialDocKind struct {
+	Kind    string
+	FormKey string
+	Stage   string
+}
+
 // materialKinds 换卡沿用 CARD 办理稿，资料更正使用独立 IDENTITY 草稿。
-func materialKinds(purpose string) (kind, formKey, stage string, ok bool) {
+func materialKinds(purpose string) (materialDocKind, bool) {
 	switch purpose {
 	case "CARD":
-		return "CARD", "card", "CARD", true
+		return materialDocKind{Kind: "CARD", FormKey: "card", Stage: "CARD"}, true
 	case "NAME", "ID":
-		return "IDENTITY", "profile", "DRAFT", true
+		return materialDocKind{Kind: "IDENTITY", FormKey: "profile", Stage: "DRAFT"}, true
 	}
-	return "", "", "", false
+	return materialDocKind{}, false
 }
 
 // EnsureProfileMaterialDraft 复用同一经办与依据的草稿，存在在办换卡时返回原办理稿。
 func EnsureProfileMaterialDraft(ctx context.Context, tx *ent.Tx, q MaterialDraftQuery) (*MaterialDraft, error) {
-	kind, formKey, stage, ok := materialKinds(q.Purpose)
-	if tx == nil || !ok || q.Tenant <= 0 || q.Book <= 0 || q.Person <= 0 || q.OwnerMember <= 0 || q.OwnerBinding <= 0 ||
-		q.Subject == "" || q.Company == "" || !digestOK(q.Basis) || q.At.IsZero() {
+	kind, ok := materialKinds(q.Purpose)
+	if tx == nil || !ok || !validMaterialQuery(q) {
 		return nil, roles.ErrInvalid
 	}
+	// 先找可接续的草稿，找不到才建立来源原单和修订。
+	doc, err := reuseMaterialDoc(ctx, tx, q, kind)
+	if err != nil {
+		return nil, err
+	}
+	if doc != nil {
+		return loadMaterialDraft(ctx, tx, doc, q.Purpose)
+	}
+	return createMaterialDraft(ctx, tx, q, kind)
+}
+
+// validMaterialQuery 来源单据必须绑定真实经办、主体、公司和本次依据。
+func validMaterialQuery(q MaterialDraftQuery) bool {
+	if q.Tenant <= 0 || q.Book <= 0 || q.Person <= 0 || q.OwnerMember <= 0 || q.OwnerBinding <= 0 || q.At.IsZero() {
+		return false
+	}
+	return q.Subject != "" && q.Company != "" && digestOK(q.Basis)
+}
+
+// reuseMaterialDoc 查找同一经办、本人、公司和依据下仍可接续的草稿。
+func reuseMaterialDoc(ctx context.Context, tx *ent.Tx, q MaterialDraftQuery, kind materialDocKind) (*ent.HcmPerDocket, error) {
 	rows, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.PersonID(q.Person),
-		d.SubjectKey(q.Subject), d.CompanyKey(q.Company), d.Kind(kind), d.Stage(stage), d.OwnerMember(q.OwnerMember),
+		d.SubjectKey(q.Subject), d.CompanyKey(q.Company), d.Kind(kind.Kind), d.Stage(kind.Stage), d.OwnerMember(q.OwnerMember),
 		d.OwnerBindingID(q.OwnerBinding), d.BasisDigest(q.Basis)).Order(ent.Desc(d.FieldID)).Limit(10).All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range rows {
-		// 姓名与证件各自使用独立草稿，不能仅按 KIND 合并。
-		if q.Purpose != "CARD" {
-			var f profileMaterialForm
-			if json.Unmarshal(row.Form, &f) != nil || (f.Purpose != q.Purpose && f.Field != q.Purpose) {
-				continue
-			}
+	// 姓名与证件各自使用独立草稿，不能仅按 KIND 合并。
+	for _, doc := range rows {
+		if materialDocMatches(doc, q.Purpose) {
+			return doc, nil
 		}
-		return loadMaterialDraft(ctx, tx, row, q.Purpose, formKey)
 	}
-	row, err := tx.HcmCase.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetBusinessCode("PER").
-		SetObjectKey(rand.Text()).SetCompanyKey(q.Company).SetCurrentNo(1).Save(ctx)
-	if err != nil {
+	return nil, nil
+}
+
+// materialDocMatches 资料更正草稿还需要表单字段与本次用途一致。
+func materialDocMatches(doc *ent.HcmPerDocket, purpose string) bool {
+	if purpose == "CARD" {
+		return true
+	}
+	var form profileMaterialForm
+	return json.Unmarshal(doc.Form, &form) == nil && (form.Purpose == purpose || form.Field == purpose)
+}
+
+// materialDraftBuilder 复用事务和查询参数，分步建立来源原单、修订与办理稿。
+type materialDraftBuilder struct {
+	ctx     context.Context
+	tx      *ent.Tx
+	q       MaterialDraftQuery
+	kind    materialDocKind
+	caseRow *ent.HcmCase
+	rev     *ent.HcmRevision
+	doc     *ent.HcmPerDocket
+}
+
+// createMaterialDraft 建立新的资料上传来源单据和草稿修订。
+func createMaterialDraft(ctx context.Context, tx *ent.Tx, q MaterialDraftQuery, kind materialDocKind) (*MaterialDraft, error) {
+	b := &materialDraftBuilder{ctx: ctx, tx: tx, q: q, kind: kind}
+	// 原单、修订和办理稿必须同事务建立。
+	if err := b.install(); err != nil {
 		return nil, err
 	}
+	return &MaterialDraft{CaseID: b.caseRow.ID, RevisionID: b.rev.ID, Docket: b.doc, Revision: b.rev, Purpose: q.Purpose}, nil
+}
+
+// install 依次写入来源原单、草稿修订和办理稿。
+func (b *materialDraftBuilder) install() error {
+	if err := b.installCase(); err != nil {
+		return err
+	}
+	if err := b.installRevision(); err != nil {
+		return err
+	}
+	return b.installDocket()
+}
+
+// installCase 来源原单只登记企业和主公司，不复制敏感资料。
+func (b *materialDraftBuilder) installCase() error {
+	row, err := b.tx.HcmCase.Create().SetTenantID(b.q.Tenant).SetBookID(b.q.Book).SetBusinessCode("PER").
+		SetObjectKey(rand.Text()).SetCompanyKey(b.q.Company).SetCurrentNo(1).Save(b.ctx)
+	if err != nil {
+		return err
+	}
+	b.caseRow = row
+	return nil
+}
+
+// installRevision 草稿修订在提交前只保存字段和依据。
+func (b *materialDraftBuilder) installRevision() error {
 	raw := []byte(`{}`)
-	if q.Purpose != "CARD" {
-		form, err := json.Marshal(profileMaterialForm{Field: q.Purpose, Purpose: q.Purpose, Basis: q.Basis})
+	if b.q.Purpose != "CARD" {
+		// 资料更正草稿记录用途与依据，便于按姓名或证件分别复用。
+		form, err := json.Marshal(profileMaterialForm{Field: b.q.Purpose, Purpose: b.q.Purpose, Basis: b.q.Basis})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		raw = form
 	}
-	rev, err := tx.HcmRevision.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetCaseID(row.ID).SetRevisionNo(1).
-		SetFormKey(formKey).SetFormVersion("1").SetSubjectKey(q.Subject).SetOwnerMemberID(q.OwnerMember).
-		SetOwnerBindingID(q.OwnerBinding).SetPayload(raw).SetApprovalState("DRAFT").Save(ctx)
+	rev, err := b.tx.HcmRevision.Create().SetTenantID(b.q.Tenant).SetBookID(b.q.Book).SetCaseID(b.caseRow.ID).SetRevisionNo(1).
+		SetFormKey(b.kind.FormKey).SetFormVersion("1").SetSubjectKey(b.q.Subject).SetOwnerMemberID(b.q.OwnerMember).
+		SetOwnerBindingID(b.q.OwnerBinding).SetPayload(raw).SetApprovalState("DRAFT").Save(b.ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	form, err := json.Marshal(map[string]any{"field": q.Purpose, "basis": q.Basis})
+	b.rev = rev
+	return nil
+}
+
+// installDocket 办理稿冻结当前经办、主店与依据摘要，不预占排他。
+func (b *materialDraftBuilder) installDocket() error {
+	form, err := json.Marshal(map[string]any{"field": b.q.Purpose, "basis": b.q.Basis})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	doc, err := tx.HcmPerDocket.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetCaseID(row.ID).SetRootCaseID(row.ID).
-		SetRevisionID(rev.ID).SetKind(kind).SetSubjectKey(q.Subject).SetCompanyKey(q.Company).SetOrgID(q.Org).
-		SetPersonID(q.Person).SetOwnerMember(q.OwnerMember).SetOwnerBindingID(q.OwnerBinding).SetOwnerEpoch(1).SetMatchEpoch(1).
-		SetStage(stage).SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(q.Basis).SetForm(form).Save(ctx)
+	// 原单主体是本人，经办绑定只用于归单和后续识别。
+	doc, err := b.tx.HcmPerDocket.Create().SetTenantID(b.q.Tenant).SetBookID(b.q.Book).SetCaseID(b.caseRow.ID).SetRootCaseID(b.caseRow.ID).
+		SetRevisionID(b.rev.ID).SetKind(b.kind.Kind).SetSubjectKey(b.q.Subject).SetCompanyKey(b.q.Company).SetOrgID(b.q.Org).
+		SetPersonID(b.q.Person).SetOwnerMember(b.q.OwnerMember).SetOwnerBindingID(b.q.OwnerBinding).SetOwnerEpoch(1).SetMatchEpoch(1).
+		SetStage(b.kind.Stage).SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(b.q.Basis).SetForm(form).Save(b.ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return &MaterialDraft{CaseID: row.ID, RevisionID: rev.ID, Docket: doc, Revision: rev, Purpose: q.Purpose}, nil
+	b.doc = doc
+	return nil
 }
 
 // loadMaterialDraft 校验草稿原单与修订一致且仍为当前版本。
-func loadMaterialDraft(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, purpose, formKey string) (*MaterialDraft, error) {
-	if tx == nil || doc == nil {
+func loadMaterialDraft(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, purpose string) (*MaterialDraft, error) {
+	kind, ok := materialKinds(purpose)
+	if tx == nil || doc == nil || !ok {
 		return nil, roles.ErrInvalid
 	}
 	rev, err := tx.HcmRevision.Query().Where(rv.ID(doc.RevisionID), rv.TenantID(doc.TenantID), rv.BookID(doc.BookID),
-		rv.CaseID(doc.CaseID), rv.FormKey(formKey), rv.SubjectKey(doc.SubjectKey)).Only(ctx)
+		rv.CaseID(doc.CaseID), rv.FormKey(kind.FormKey), rv.SubjectKey(doc.SubjectKey)).Only(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &MaterialDraft{CaseID: doc.CaseID, RevisionID: rev.ID, Docket: doc, Revision: rev, Purpose: purpose}, nil
 }
 
+// MaterialDraftLoad 按上传命令读取来源单据的查询条件。
+type MaterialDraftLoad struct {
+	Tenant, Book int64
+	Command      *ent.HcmCommand
+	Purpose      string
+}
+
 // LoadProfileMaterialDraft 按上传命令读取已受理的来源单据与修订。
-func LoadProfileMaterialDraft(ctx context.Context, tx *ent.Tx, tenant, book int64, cmd *ent.HcmCommand, purpose string) (*MaterialDraft, error) {
-	_, formKey, _, ok := materialKinds(purpose)
-	if tx == nil || cmd == nil || !ok || cmd.TenantID != tenant || (cmd.BookID != nil && *cmd.BookID != book) {
+func LoadProfileMaterialDraft(ctx context.Context, tx *ent.Tx, q MaterialDraftLoad) (*MaterialDraft, error) {
+	if tx == nil || q.Command == nil || q.Tenant <= 0 || q.Book <= 0 || q.Purpose == "" ||
+		q.Command.TenantID != q.Tenant || q.Command.BookID == nil || *q.Command.BookID != q.Book {
 		return nil, roles.ErrInvalid
 	}
-	ref, err := parseMaterialRef(cmd.ResultRef)
+	ref, err := ParseMaterialResultRef(q.Command.ResultRef)
 	if err != nil || ref.CaseID <= 0 || ref.RevisionID <= 0 {
 		return nil, roles.ErrInvalid
 	}
-	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(tenant), d.BookID(book), d.CaseID(ref.CaseID), d.RevisionID(ref.RevisionID)).Only(ctx)
+	// 办理稿必须与命令登记的原单和修订完全一致。
+	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.CaseID(ref.CaseID), d.RevisionID(ref.RevisionID)).Only(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return loadMaterialDraft(ctx, tx, doc, purpose, formKey)
+	return loadMaterialDraft(ctx, tx, doc, q.Purpose)
 }
 
 // MaterialResultRef 上传命令结果引用中的来源原单、修订和已归单原件定位。
@@ -158,6 +251,7 @@ func ParseMaterialResultRef(raw string) (MaterialResultRef, error) { return pars
 func parseMaterialRef(raw string) (MaterialResultRef, error) {
 	var out MaterialResultRef
 	var rev, asset, edition int64
+	// 已归单引用携带原件号与版次，未归单只记来源单据。
 	if _, err := fmt.Sscanf(raw, "case:%d:rev:%d:asset:%d:%d", &out.CaseID, &rev, &asset, &edition); err == nil && asset > 0 && edition > 0 {
 		out.RevisionID, out.AssetID, out.Edition, out.Attached = rev, asset, edition, true
 		return out, nil
@@ -169,7 +263,7 @@ func parseMaterialRef(raw string) (MaterialResultRef, error) {
 	return MaterialResultRef{}, roles.ErrInvalid
 }
 
-// materialForm 资料更正草稿只记录字段、依据和已归单材料定位。
+// profileMaterialForm 资料更正草稿只记录字段、依据和已归单材料定位。
 type profileMaterialForm struct {
 	Field     string                `json:"field"`
 	Purpose   string                `json:"purpose,omitempty"`
@@ -177,7 +271,7 @@ type profileMaterialForm struct {
 	Materials []profileMaterialSlot `json:"materials,omitempty"`
 }
 
-// materialSlot 同一资料页按槽位与序号保存最新原件定位。
+// profileMaterialSlot 同一资料页按槽位与序号保存最新原件定位。
 type profileMaterialSlot struct {
 	Category string       `json:"category"`
 	Sequence int32        `json:"sequence"`
@@ -191,161 +285,270 @@ type cardMaterialForm struct {
 	Basis string `json:"basis"`
 }
 
-// BindProfileMaterial 锁内归单：撤用旧版、写回草稿并记录命令结果引用。
-func BindProfileMaterial(ctx context.Context, tx *ent.Tx, draft MaterialDraft, p UploadPlan, use SecretUse, x UploadedAsset, at time.Time) error {
-	if tx == nil || draft.Docket == nil || draft.Revision == nil || x.ID <= 0 || p.Command <= 0 || at.IsZero() {
-		return roles.ErrInvalid
-	}
-	original := per.Original{ID: x.ID, Edition: x.Edition, Secret: x.Ref.ID, UID: x.Ref.UID, Category: x.Category, Scope: use.Scope}
-	doc := draft.Docket
-	if draft.Purpose == "CARD" {
-		return bindCardMaterial(ctx, tx, doc, draft, p, original, use, at)
-	}
-	return bindIdentityMaterial(ctx, tx, doc, draft, p, original, use, at)
+// MaterialBind 一次归单需要写回的草稿、计划、用途与原位。
+type MaterialBind struct {
+	Draft MaterialDraft
+	Plan  UploadPlan
+	Use   SecretUse
+	Asset UploadedAsset
+	At    time.Time
 }
 
-// bindCardMaterial 同一换卡草稿只允许向后换一版照片；换照使在办核对立即作废。
-func bindCardMaterial(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, draft MaterialDraft, p UploadPlan, original per.Original, use SecretUse, at time.Time) error {
-	var old comparisonForm
-	if json.Unmarshal(doc.Form, &old) != nil {
-		old = comparisonForm{}
+// BindProfileMaterial 锁内归单：撤用旧版、写回草稿并记录命令结果引用。
+func BindProfileMaterial(ctx context.Context, tx *ent.Tx, b MaterialBind) error {
+	if tx == nil || b.Draft.Docket == nil || b.Draft.Revision == nil || b.Asset.ID <= 0 || b.Plan.Command <= 0 || b.At.IsZero() {
+		return roles.ErrInvalid
 	}
-	if p.Edition != old.Card.Edition+1 || (old.Card.ID > 0 && old.Card.Edition+1 != p.Edition) {
+	original := per.Original{ID: b.Asset.ID, Edition: b.Asset.Edition, Secret: b.Asset.Ref.ID, UID: b.Asset.Ref.UID,
+		Category: b.Asset.Category, Scope: b.Use.Scope}
+	// 换卡与资料更正分别写回自己的来源单据。
+	if b.Draft.Purpose == "CARD" {
+		return bindCardMaterial(ctx, tx, b, original)
+	}
+	return bindIdentityMaterial(ctx, tx, b, original)
+}
+
+// bindCardMaterial 换卡草稿只允许向后换一版照片，换照使在办核对立即作废。
+func bindCardMaterial(ctx context.Context, tx *ent.Tx, b MaterialBind, original per.Original) error {
+	doc, draft := b.Draft.Docket, b.Draft
+	old := oldCardForm(doc)
+	if !cardEditionNext(old.Card, b.Plan.Edition) {
 		return roles.ErrConflict
 	}
-	if err := supersedeMaterial(ctx, tx, p, old.Card, at); err != nil {
+	// 先撤用旧照片并收回在办核对，再更新当前办理稿。
+	if err := supersedeSlot(ctx, tx, materialSlot{Plan: b.Plan, Old: old.Card, At: b.At}); err != nil {
 		return err
 	}
-	reviewed, err := tx.HcmPerReview.Query().Where(r.RevisionID(draft.RevisionID), r.TenantID(doc.TenantID), r.BookID(doc.BookID), r.Kind("CARD")).Exist(ctx)
+	if err := invalidateStaleCardReview(ctx, tx, doc, b.At); err != nil {
+		return err
+	}
+	if err := refreshCardRevision(ctx, tx, draft, original); err != nil {
+		return err
+	}
+	// 当前办理稿只保留最新原照，旧修订保留提交时的照片版本。
+	media := cardPhotoMedia{Bind: b, Old: old, Original: original}
+	if err := writeCardPhotoForm(ctx, tx, media); err != nil {
+		return err
+	}
+	return markMaterialAttached(ctx, tx, materialAttachRef{Command: b.Plan.Command, CaseID: draft.CaseID,
+		RevisionID: draft.RevisionID, Original: original})
+}
+
+// oldCardForm 解析当前换卡办理稿的对比表单，坏表单按空处理。
+func oldCardForm(doc *ent.HcmPerDocket) comparisonForm {
+	var old comparisonForm
+	if json.Unmarshal(doc.Form, &old) != nil {
+		return comparisonForm{}
+	}
+	return old
+}
+
+// cardEditionNext 同一换卡槽位只接受上一版之后的新版。
+func cardEditionNext(old per.Original, edition int64) bool {
+	return edition == old.Edition+1
+}
+
+// refreshCardRevision 未提交前同步草稿修订里的照片位置，已提交时保留冻结版本。
+func refreshCardRevision(ctx context.Context, tx *ent.Tx, draft MaterialDraft, original per.Original) error {
+	reviewed, err := anyCardReview(ctx, tx, draft)
+	if err != nil || reviewed {
+		return err
+	}
+	// 合并既有草稿正文，只替换当前照片和依据定位。
+	body := map[string]any{}
+	if raw, err := json.Marshal(draft.Revision.Payload); err == nil {
+		_ = json.Unmarshal(raw, &body)
+	}
+	body["field"], body["basis"], body["photo"], body["edition"] = "CARD", draft.Docket.BasisDigest, original.ID, original.Edition
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	if err = invalidateStaleCardReview(ctx, tx, doc, draft.RevisionID, at); err != nil {
-		return err
-	}
-	if !reviewed {
-		body := map[string]any{}
-		if raw, err := json.Marshal(draft.Revision.Payload); err == nil {
-			_ = json.Unmarshal(raw, &body)
-		}
-		body["field"], body["basis"], body["photo"], body["edition"] = "CARD", doc.BasisDigest, original.ID, original.Edition
-		payload, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		if err = tx.HcmRevision.UpdateOneID(draft.RevisionID).Where(rv.Version(draft.Revision.Version)).SetPayload(payload).AddVersion(1).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	// 旧修订保留提交时的照片版本，换照只改当前办理稿原照。
-	form, err := json.Marshal(cardMaterialForm{comparisonForm: comparisonForm{Revision: draft.RevisionID, Originals: old.Originals,
-		Card: original, Fields: old.Fields}, Field: "CARD", Basis: doc.BasisDigest})
+	return tx.HcmRevision.UpdateOneID(draft.RevisionID).Where(rv.Version(draft.Revision.Version)).SetPayload(payload).AddVersion(1).Exec(ctx)
+}
+
+// anyCardReview 判断该换卡修订是否已有历史核对行。
+func anyCardReview(ctx context.Context, tx *ent.Tx, draft MaterialDraft) (bool, error) {
+	return tx.HcmPerReview.Query().Where(r.RevisionID(draft.RevisionID), r.TenantID(draft.Docket.TenantID),
+		r.BookID(draft.Docket.BookID), r.Kind("CARD")).Exist(ctx)
+}
+
+// cardPhotoMedia 换卡办理稿写回当前原照所需的已锁参数。
+type cardPhotoMedia struct {
+	Bind     MaterialBind
+	Old      comparisonForm
+	Original per.Original
+}
+
+// writeCardPhotoForm 写回新原照并提升办理稿版本。
+func writeCardPhotoForm(ctx context.Context, tx *ent.Tx, m cardPhotoMedia) error {
+	doc := m.Bind.Draft.Docket
+	form, err := json.Marshal(cardMaterialForm{comparisonForm: comparisonForm{Revision: m.Bind.Draft.RevisionID,
+		Originals: m.Old.Originals, Card: m.Original, Fields: m.Old.Fields}, Field: "CARD", Basis: doc.BasisDigest})
 	if err != nil {
 		return err
 	}
+	return saveMaterialForm(ctx, tx, doc, form)
+}
+
+// saveMaterialForm 按当前办理稿版本写回表单，并更新调用方实例版本。
+func saveMaterialForm(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, form []byte) error {
 	next, err := tx.HcmPerDocket.UpdateOne(doc).Where(d.Version(doc.Version), d.RevisionID(doc.RevisionID)).
 		SetForm(form).AddVersion(1).Save(ctx)
 	if err == nil {
 		doc.Version = next.Version
 	}
-	if err != nil {
-		return err
-	}
-	return markMaterialAttached(ctx, tx, p, draft.CaseID, draft.RevisionID, original)
-}
-
-// invalidateStaleCardReview 照片被替换后旧核对整代失效，来源池与排他同步关闭。
-func invalidateStaleCardReview(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, revision int64, at time.Time) error {
-	rows, err := tx.HcmPerReview.Query().Where(r.RevisionID(revision), r.TenantID(doc.TenantID), r.BookID(doc.BookID),
-		r.Kind("CARD"), r.State("PENDING")).All(ctx)
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	for _, row := range rows {
-		claim := ReviewClaim{ID: row.ID, Book: row.BookID, Generation: row.Generation}
-		if err = claim.CloseReviewPool(ctx, tx, row.TenantID, at); err != nil {
-			return err
-		}
-		n, err := tx.HcmPerReview.Update().Where(r.ID(row.ID), r.TenantID(row.TenantID), r.BookID(row.BookID), r.Kind("CARD"),
-			r.State("PENDING"), r.Generation(row.Generation), r.Version(row.Version)).ClearProofID().ClearPhotoState().ClearSourceKey().
-			SetState("INVALID").SetUpdatedAt(at).AddVersion(1).Save(ctx)
-		if err == nil && n != 1 {
-			return roles.ErrConflict
-		}
-		if err != nil {
-			return err
-		}
-	}
-	_, err = tx.HcmPerExclusion.Update().Where(ex.CaseID(doc.CaseID), ex.RevisionID(doc.RevisionID), ex.Kind("CARD"),
-		ex.ClosedAtIsNil()).SetClosedAt(at).AddVersion(1).Save(ctx)
 	return err
 }
 
-// bindIdentityMaterial 资料更正草稿按类别与序号保存最新材料，旧版只标记被替代。
-func bindIdentityMaterial(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, draft MaterialDraft, p UploadPlan, original per.Original, use SecretUse, at time.Time) error {
-	var form profileMaterialForm
-	if err := json.Unmarshal(doc.Form, &form); err != nil {
-		form = profileMaterialForm{Field: draft.Purpose, Purpose: draft.Purpose}
+// invalidateStaleCardReview 照片被替换后旧核对整代失效，来源池与排他同步关闭。
+func invalidateStaleCardReview(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, at time.Time) error {
+	rows, err := pendingCardReviews(ctx, tx, doc)
+	if err != nil || len(rows) == 0 {
+		return err
 	}
-	form.Basis = doc.BasisDigest
-	var previous per.Original
-	for i := range form.Materials {
-		if form.Materials[i].Category == p.Category && form.Materials[i].Sequence == p.Sequence {
-			previous = form.Materials[i].Original
-			if p.Edition != previous.Edition+1 {
-				return roles.ErrConflict
-			}
-			form.Materials[i].Original = original
-			break
+	// 逐笔关闭来源池并清除待核证据，历史查阅只留档。
+	for _, row := range rows {
+		if err = retirePendingReview(ctx, tx, row, at); err != nil {
+			return err
 		}
 	}
-	if previous.ID == 0 {
-		if p.Edition != 1 {
-			return roles.ErrConflict
-		}
-		form.Materials = append(form.Materials, profileMaterialSlot{Category: p.Category, Sequence: p.Sequence, Original: original})
-	}
-	if err := supersedeMaterial(ctx, tx, p, previous, at); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(form)
-	if err != nil {
-		return err
-	}
-	next, err := tx.HcmPerDocket.UpdateOne(doc).Where(d.Version(doc.Version), d.RevisionID(doc.RevisionID)).
-		SetForm(raw).AddVersion(1).Save(ctx)
-	if err == nil {
-		doc.Version = next.Version
-	}
-	if err != nil {
-		return err
-	}
-	return markMaterialAttached(ctx, tx, p, draft.CaseID, draft.RevisionID, original)
+	return closeCardExclusion(ctx, tx, doc, at)
 }
 
-// supersedeMaterial 只撤用本槽位上一版原件，不能跨原单搬运。
-func supersedeMaterial(ctx context.Context, tx *ent.Tx, p UploadPlan, old per.Original, at time.Time) error {
-	if old.ID == 0 {
-		return nil
+// pendingCardReviews 读取本办理稿修订仍在待核的换卡行。
+func pendingCardReviews(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) ([]*ent.HcmPerReview, error) {
+	return tx.HcmPerReview.Query().Where(r.RevisionID(doc.RevisionID), r.TenantID(doc.TenantID), r.BookID(doc.BookID),
+		r.Kind("CARD"), r.State("PENDING")).All(ctx)
+}
+
+// retirePendingReview 关闭来源池并把本代待核标为失效。
+func retirePendingReview(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, at time.Time) error {
+	claim := ReviewClaim{ID: row.ID, Book: row.BookID, Generation: row.Generation}
+	if err := claim.CloseReviewPool(ctx, tx, row.TenantID, at); err != nil {
+		return err
 	}
-	if p.Category == "BANK_CARD" && p.Edition != old.Edition+1 {
-		return roles.ErrConflict
-	}
-	n, err := tx.HcmPerAsset.Update().Where(a.ID(old.ID), a.TenantID(p.Tenant), a.Edition(old.Edition), a.SecretID(old.Secret),
-		a.Category(p.Category), a.Seq(p.Sequence), a.SupersededAtIsNil()).SetSupersededAt(at).AddVersion(1).Save(ctx)
+	// 旧证明、照片状态和来源全部清空，旧代不能继续确认。
+	n, err := tx.HcmPerReview.Update().Where(r.ID(row.ID), r.TenantID(row.TenantID), r.BookID(row.BookID), r.Kind("CARD"),
+		r.State("PENDING"), r.Generation(row.Generation), r.Version(row.Version)).ClearProofID().ClearPhotoState().ClearSourceKey().
+		SetState("INVALID").SetUpdatedAt(at).AddVersion(1).Save(ctx)
 	if err == nil && n != 1 {
 		return roles.ErrConflict
 	}
 	return err
 }
 
+// closeCardExclusion 收回照片替换后不再适用的在办换卡排他。
+func closeCardExclusion(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, at time.Time) error {
+	_, err := tx.HcmPerExclusion.Update().Where(ex.CaseID(doc.CaseID), ex.RevisionID(doc.RevisionID), ex.Kind("CARD"),
+		ex.ClosedAtIsNil()).SetClosedAt(at).AddVersion(1).Save(ctx)
+	return err
+}
+
+// bindIdentityMaterial 资料更正草稿按类别与序号保存最新材料，旧版只标记被替代。
+func bindIdentityMaterial(ctx context.Context, tx *ent.Tx, b MaterialBind, original per.Original) error {
+	doc, draft := b.Draft.Docket, b.Draft
+	form, previous, ok := identitySlotChange(identitySlotInput{Raw: doc.Form, Purpose: b.Draft.Purpose,
+		Basis: doc.BasisDigest, Plan: b.Plan, Original: original})
+	if !ok {
+		return roles.ErrConflict
+	}
+	// 旧材料只在本槽位内撤用，不跨原单搬运。
+	if err := supersedeSlot(ctx, tx, materialSlot{Plan: b.Plan, Old: previous, At: b.At}); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(form)
+	if err != nil {
+		return err
+	}
+	if err := saveMaterialForm(ctx, tx, doc, raw); err != nil {
+		return err
+	}
+	return markMaterialAttached(ctx, tx, materialAttachRef{Command: b.Plan.Command, CaseID: draft.CaseID,
+		RevisionID: draft.RevisionID, Original: original})
+}
+
+// identitySlotInput 资料更正经办稿槽位变更所需的已锁输入。
+type identitySlotInput struct {
+	Raw      []byte
+	Purpose  string
+	Basis    string
+	Plan     UploadPlan
+	Original per.Original
+}
+
+// identitySlotChange 计算同一槽位的新表单，并返回被替代的旧原件。
+func identitySlotChange(in identitySlotInput) (profileMaterialForm, per.Original, bool) {
+	form := identityFormOf(in.Raw, in.Purpose)
+	form.Basis = in.Basis
+	previous, ok := identitySlotUpdate(&form, in.Plan, in.Original)
+	return form, previous, ok
+}
+
+// identityFormOf 读取来源草稿表单，损坏或缺失时按本用途重建。
+func identityFormOf(raw []byte, purpose string) profileMaterialForm {
+	var form profileMaterialForm
+	if json.Unmarshal(raw, &form) != nil {
+		return profileMaterialForm{Field: purpose, Purpose: purpose}
+	}
+	return form
+}
+
+// identitySlotUpdate 同类同序号只接受向后一版，首次登记必须为第一版。
+func identitySlotUpdate(form *profileMaterialForm, p UploadPlan, original per.Original) (per.Original, bool) {
+	for i := range form.Materials {
+		if form.Materials[i].Category != p.Category || form.Materials[i].Sequence != p.Sequence {
+			continue
+		}
+		previous := form.Materials[i].Original
+		if p.Edition != previous.Edition+1 {
+			return per.Original{}, false
+		}
+		// 槽位已存在时只替换为下一版原件。
+		form.Materials[i].Original = original
+		return previous, true
+	}
+	if p.Edition != 1 {
+		return per.Original{}, false
+	}
+	// 新槽位登记第一版原件。
+	form.Materials = append(form.Materials, profileMaterialSlot{Category: p.Category, Sequence: p.Sequence, Original: original})
+	return per.Original{}, true
+}
+
+// materialSlot 需要撤用的旧原件上下文。
+type materialSlot struct {
+	Plan UploadPlan
+	Old  per.Original
+	At   time.Time
+}
+
+// supersedeSlot 只撤用本槽位上一版原件，不能跨原单搬运。
+func supersedeSlot(ctx context.Context, tx *ent.Tx, m materialSlot) error {
+	old, p := m.Old, m.Plan
+	if old.ID == 0 {
+		return nil
+	}
+	// 撤用必须仍指向本企业、同版本、同槽位的未替代原件。
+	n, err := tx.HcmPerAsset.Update().Where(a.ID(old.ID), a.TenantID(p.Tenant), a.Edition(old.Edition), a.SecretID(old.Secret),
+		a.Category(p.Category), a.Seq(p.Sequence), a.SupersededAtIsNil()).SetSupersededAt(m.At).AddVersion(1).Save(ctx)
+	if err == nil && n != 1 {
+		return roles.ErrConflict
+	}
+	return err
+}
+
+// materialAttachRef 命令回执里需要保存的来源定位。
+type materialAttachRef struct {
+	Command            int64
+	CaseID, RevisionID int64
+	Original           per.Original
+}
+
 // markMaterialAttached 在命令回执记录来源单据与已归单原件定位，供断网重试回读。
-func markMaterialAttached(ctx context.Context, tx *ent.Tx, p UploadPlan, caseID, revision int64, original per.Original) error {
-	ref := fmt.Sprintf("case:%d:rev:%d:asset:%d:%d", caseID, revision, original.ID, original.Edition)
-	_, err := tx.HcmCommand.UpdateOneID(p.Command).SetResultRef(ref).Save(ctx)
+func markMaterialAttached(ctx context.Context, tx *ent.Tx, r materialAttachRef) error {
+	ref := fmt.Sprintf("case:%d:rev:%d:asset:%d:%d", r.CaseID, r.RevisionID, r.Original.ID, r.Original.Edition)
+	_, err := tx.HcmCommand.UpdateOneID(r.Command).SetResultRef(ref).Save(ctx)
 	return err
 }
 
@@ -367,43 +570,116 @@ type ProfileMaterialRef struct {
 	Company    string
 }
 
+// MaterialRefQuery 按原件号与版次定位已归单材料。
+type MaterialRefQuery struct {
+	Tenant  int64
+	AssetID int64
+	Edition int64
+}
+
+// materialRefLoader 分步读取原件、密文、用途和来源办理稿。
+type materialRefLoader struct {
+	ctx    context.Context
+	db     *ent.Client
+	q      MaterialRefQuery
+	asset  *ent.HcmPerAsset
+	secret *ent.HcmPerSecret
+	ret    *ent.HcmPerRetention
+	doc    *ent.HcmPerDocket
+}
+
 // MaterialRef 按原件号与版次复核密文、来源原单和用途，缺任何一项均拒绝。
-func MaterialRef(ctx context.Context, db *ent.Client, tenant, assetID, edition int64) (ProfileMaterialRef, error) {
-	if db == nil || tenant <= 0 || assetID <= 0 || edition <= 0 {
+func MaterialRef(ctx context.Context, db *ent.Client, q MaterialRefQuery) (ProfileMaterialRef, error) {
+	if db == nil || q.Tenant <= 0 || q.AssetID <= 0 || q.Edition <= 0 {
 		return ProfileMaterialRef{}, roles.ErrInvalid
 	}
-	row, err := db.HcmPerAsset.Query().Where(a.TenantID(tenant), a.ID(assetID), a.Edition(edition), a.SupersededAtIsNil()).Only(ctx)
-	if err != nil {
+	l := &materialRefLoader{ctx: ctx, db: db, q: q}
+	// 任何一步缺失都不能拼出部分材料定位。
+	if err := l.load(); err != nil {
 		return ProfileMaterialRef{}, err
 	}
-	secret, err := db.HcmPerSecret.Query().Where(s.TenantID(tenant), s.ID(row.SecretID), s.Item("ASSET"), s.CaseIDNotNil()).Only(ctx)
+	return l.result(), nil
+}
+
+// load 依次读取未替代原件、归单密文、有效用途和来源原单。
+func (l *materialRefLoader) load() error {
+	if err := l.loadAsset(); err != nil {
+		return err
+	}
+	if err := l.loadSecret(); err != nil {
+		return err
+	}
+	if err := l.loadRetention(); err != nil {
+		return err
+	}
+	return l.loadDocket()
+}
+
+// loadAsset 原件必须仍为当前版本且未替代。
+func (l *materialRefLoader) loadAsset() error {
+	row, err := l.db.HcmPerAsset.Query().Where(a.TenantID(l.q.Tenant), a.ID(l.q.AssetID), a.Edition(l.q.Edition),
+		a.SupersededAtIsNil()).Only(l.ctx)
 	if err != nil {
-		return ProfileMaterialRef{}, err
+		return err
 	}
-	if secret.CaseID == nil {
-		return ProfileMaterialRef{}, roles.ErrInvalid
-	}
-	ret, err := db.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret.ID), u.CaseID(*secret.CaseID), u.State("OPEN"), u.ClosedAtIsNil()).Only(ctx)
+	l.asset = row
+	return nil
+}
+
+// loadSecret 密文仍是本企业开放的归单附件密文。
+func (l *materialRefLoader) loadSecret() error {
+	row, err := l.db.HcmPerSecret.Query().Where(s.TenantID(l.q.Tenant), s.ID(l.asset.SecretID), s.Item("ASSET"),
+		s.CaseIDNotNil(), s.EraseState("OPEN")).Only(l.ctx)
 	if err != nil {
-		return ProfileMaterialRef{}, err
+		return err
 	}
-	doc, err := db.HcmPerDocket.Query().Where(d.TenantID(tenant), d.CaseID(*secret.CaseID)).Only(ctx)
+	l.secret = row
+	return nil
+}
+
+// loadRetention 当前用途未封闭且仍绑定来源原单。
+func (l *materialRefLoader) loadRetention() error {
+	row, err := l.db.HcmPerRetention.Query().Where(u.TenantID(l.q.Tenant), u.SecretID(l.secret.ID),
+		u.CaseID(*l.secret.CaseID), u.State("OPEN"), u.ClosedAtIsNil()).Only(l.ctx)
 	if err != nil {
-		return ProfileMaterialRef{}, err
+		return err
 	}
-	if doc.PersonID == nil {
-		return ProfileMaterialRef{}, roles.ErrInvalid
+	l.ret = row
+	return nil
+}
+
+// loadDocket 来源原单必须存在且明确人员归属。
+func (l *materialRefLoader) loadDocket() error {
+	row, err := l.db.HcmPerDocket.Query().Where(d.TenantID(l.q.Tenant), d.CaseID(*l.secret.CaseID)).Only(l.ctx)
+	if err != nil {
+		return err
 	}
-	purpose := "CARD"
-	if doc.Kind != "CARD" {
-		var f profileMaterialForm
-		if json.Unmarshal(doc.Form, &f) == nil && f.Purpose != "" {
-			purpose = f.Purpose
-		} else {
-			purpose = "NAME"
-		}
+	if row.PersonID == nil {
+		return roles.ErrInvalid
 	}
-	return ProfileMaterialRef{Tenant: tenant, Book: doc.BookID, CaseID: doc.CaseID, RevisionID: doc.RevisionID, AssetID: row.ID,
-		Edition: row.Edition, SecretID: secret.ID, SecretUID: secret.UID, Category: row.Category, Purpose: purpose,
-		Scope: ret.ScopeKey, Person: *doc.PersonID, Subject: doc.SubjectKey, Company: doc.CompanyKey}, nil
+	l.doc = row
+	return nil
+}
+
+// result 把已核行组装成脱敏定位，材料类别只取服务端表单。
+func (l *materialRefLoader) result() ProfileMaterialRef {
+	return ProfileMaterialRef{Tenant: l.q.Tenant, Book: l.doc.BookID, CaseID: l.doc.CaseID, RevisionID: l.doc.RevisionID,
+		AssetID: l.asset.ID, Edition: l.asset.Edition, SecretID: l.secret.ID, SecretUID: l.secret.UID,
+		Category: l.asset.Category, Purpose: materialPurpose(l.doc), Scope: l.ret.ScopeKey,
+		Person: *l.doc.PersonID, Subject: l.doc.SubjectKey, Company: l.doc.CompanyKey}
+}
+
+// materialPurpose 取来源办理稿的用途，兼容旧换卡表单。
+func materialPurpose(doc *ent.HcmPerDocket) string {
+	if doc.Kind == "CARD" {
+		return "CARD"
+	}
+	var f profileMaterialForm
+	if json.Unmarshal(doc.Form, &f) == nil && f.Purpose != "" {
+		return f.Purpose
+	}
+	if json.Unmarshal(doc.Form, &f) == nil && f.Field != "" {
+		return f.Field
+	}
+	return "NAME"
 }
