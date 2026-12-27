@@ -672,6 +672,156 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-followup/close:
+        post:
+            tags:
+                - PersonnelFollowup
+            description: 责任人办结本人在无下游系统时负责的人工事项。
+            operationId: PersonnelFollowup_ClosePersonnelFollowup
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelFollowupClose'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelFollowupReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-followup/correct:
+        post:
+            tags:
+                - PersonnelFollowup
+            description: 已完成事项只能追加更正，原版本和原结论保留。
+            operationId: PersonnelFollowup_CorrectPersonnelFollowup
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelFollowupCorrect'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelFollowupReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-followup/detail:
+        post:
+            tags:
+                - PersonnelFollowup
+            description: 回读原单上的逐日交接事项、历次版本和说明。
+            operationId: PersonnelFollowup_ReadPersonnelFollowups
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelFollowupQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelFollowupReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-followup/manual:
+        post:
+            tags:
+                - PersonnelFollowup
+            description: 未接外部系统时将已落库的投递意图转人工核对，不发送。
+            operationId: PersonnelFollowup_ManualCheckPersonnelFollowup
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelFollowupManualCheck'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelFollowupDeliveryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-followup/note:
+        post:
+            tags:
+                - PersonnelFollowup
+            description: 追加纯说明证据，不另升事项版本或生成下游投递。
+            operationId: PersonnelFollowup_AddPersonnelFollowupNote
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelFollowupNoteRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelFollowupReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-followup/result:
+        post:
+            tags:
+                - PersonnelFollowup
+            description: 登记人工核对结果；真实回执仅按既有确认规则回写本地。
+            operationId: PersonnelFollowup_RecordPersonnelFollowupDelivery
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelFollowupDeliveryResult'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelFollowupDeliveryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-legacy/receipt:
         post:
             tags:
@@ -5280,6 +5430,196 @@ components:
                         type: string
                     description: 仅普通名册可选择字段，且不得超出原获准字段。
             description: 导出请求按类型只携带一种预览查询及其快照，签发时重新核验原范围和字段。
+        PersonnelFollowupClose:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                followupId:
+                    type: string
+                expectedEdition:
+                    type: string
+                expectedVersion:
+                    type: string
+                proofRef:
+                    type: string
+                requestId:
+                    type: string
+            description: 责任人办结本人人工事项，完成后只能追加更正。
+        PersonnelFollowupCorrect:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                followupId:
+                    type: string
+                expectedEdition:
+                    type: string
+                expectedVersion:
+                    type: string
+                correctionKey:
+                    type: string
+                proofRef:
+                    type: string
+                differenceRef:
+                    type: string
+                requestId:
+                    type: string
+            description: 已完成事项误点时只能追加下一版，不修改原记录。
+        PersonnelFollowupDeliveryReceipt:
+            type: object
+            properties:
+                followupId:
+                    type: string
+                deliveryId:
+                    type: string
+                state:
+                    type: string
+                version:
+                    type: string
+                attempt:
+                    type: string
+                action:
+                    type: string
+            description: 人工核对只回传本地投递状态，不承接外部发送。
+        PersonnelFollowupDeliveryResult:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                followupId:
+                    type: string
+                expectedVersion:
+                    type: string
+                result:
+                    type: string
+                receiptKey:
+                    type: string
+                receiptRef:
+                    type: string
+                proofRef:
+                    type: string
+                requestId:
+                    type: string
+            description: 登记人工核对结果；没有真实尝试或真实凭据时只登记待查事实。
+        PersonnelFollowupItem:
+            type: object
+            properties:
+                id:
+                    type: string
+                edition:
+                    type: string
+                version:
+                    type: string
+                kind:
+                    type: string
+                routing:
+                    type: string
+                day:
+                    type: string
+                status:
+                    type: string
+                ownerMemberId:
+                    type: string
+                proofRef:
+                    type: string
+                priorId:
+                    type: string
+                superseded:
+                    type: boolean
+                correctionKey:
+                    type: string
+                deliveryState:
+                    type: string
+            description: 单条事项版本只回传受控编号、期间与结论，不返回人员资料原文。
+        PersonnelFollowupManualCheck:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                followupId:
+                    type: string
+                expectedVersion:
+                    type: string
+                proofRef:
+                    type: string
+                requestId:
+                    type: string
+            description: 未接外部系统时把投递意图转人工核对，不发送也不伪造对方。
+        PersonnelFollowupNote:
+            type: object
+            properties:
+                key:
+                    type: string
+                proof:
+                    type: string
+                edition:
+                    type: string
+            description: 纯说明只追加证据，不另起事项版本。
+        PersonnelFollowupNoteRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                followupId:
+                    type: string
+                expectedEdition:
+                    type: string
+                expectedVersion:
+                    type: string
+                noteKey:
+                    type: string
+                proofRef:
+                    type: string
+                requestId:
+                    type: string
+            description: 补充说明不改结论，原事项和版本保持不变。
+        PersonnelFollowupQuery:
+            type: object
+            properties:
+                caseId:
+                    type: string
+            description: 交接事项（逐日跟进）按原单回读、办结、追加更正与说明；所有长编号为十进制字符串。
+        PersonnelFollowupReceipt:
+            type: object
+            properties:
+                followupId:
+                    type: string
+                edition:
+                    type: string
+                version:
+                    type: string
+                status:
+                    type: string
+                kind:
+                    type: string
+                routing:
+                    type: string
+                day:
+                    type: string
+                proofRef:
+                    type: string
+                priorId:
+                    type: string
+                correctionKey:
+                    type: string
+                deliveryState:
+                    type: string
+            description: 只回传本次受理后的受控编号与当前结论。
+        PersonnelFollowupReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelFollowupItem'
+                notes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelFollowupNote'
+            description: 原单全部事项版本及说明，按稳定明细和版次排列。
         PersonnelFtePeriod:
             type: object
             properties:
@@ -6992,6 +7332,8 @@ tags:
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields
       description: 只有有效的负责人能读取或保存矩阵。
+    - name: PersonnelFollowup
+      description: 选账后的责任人按原单查看、办结、追加更正与人工核对下游交接；不增加对外发送。
     - name: PersonnelLegacy
       description: 兼容期存量命令只读回查。
     - name: PersonnelOpening

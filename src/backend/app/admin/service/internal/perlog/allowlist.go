@@ -35,6 +35,13 @@ var allowedActions = map[string]struct{}{
 	"InspectPersonnelArrival":       {},
 	"RecordPersonnelArrivalMessage": {},
 	"ReadPersonnelArrival":          {},
+	// 交接事项查看、办结、更正与人工核对只登记静态方法名。
+	"ReadPersonnelFollowups":          {},
+	"ClosePersonnelFollowup":          {},
+	"CorrectPersonnelFollowup":        {},
+	"AddPersonnelFollowupNote":        {},
+	"ManualCheckPersonnelFollowup":    {},
+	"RecordPersonnelFollowupDelivery": {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

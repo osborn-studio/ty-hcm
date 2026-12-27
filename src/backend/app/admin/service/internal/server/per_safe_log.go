@@ -47,10 +47,17 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-arrival/inspect": path.Base(admin.OperationPersonnelArrivalInspectPersonnelArrival),
 	"/admin/v1/enterprise-personnel-arrival/message": path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalMessage),
 	"/admin/v1/enterprise-personnel-arrival/detail":  path.Base(admin.OperationPersonnelArrivalReadPersonnelArrival),
-	"/admin/v1/enterprise-personnel-opening/preview": path.Base(admin.OperationPersonnelOpeningPreviewOpening),
-	"/admin/v1/enterprise-personnel-opening/submit":       path.Base(admin.OperationPersonnelOpeningSubmitOpening),
-	"/admin/v1/enterprise-personnel-opening/review":       path.Base(admin.OperationPersonnelOpeningReviewOpening),
-	"/admin/v1/enterprise-personnel-legacy/receipt":       path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
+	// 交接事项只按固定方法名记录，事项依据和办理内容永不进入日志。
+	"/admin/v1/enterprise-personnel-followup/detail":  path.Base(admin.OperationPersonnelFollowupReadPersonnelFollowups),
+	"/admin/v1/enterprise-personnel-followup/close":   path.Base(admin.OperationPersonnelFollowupClosePersonnelFollowup),
+	"/admin/v1/enterprise-personnel-followup/correct": path.Base(admin.OperationPersonnelFollowupCorrectPersonnelFollowup),
+	"/admin/v1/enterprise-personnel-followup/note":    path.Base(admin.OperationPersonnelFollowupAddPersonnelFollowupNote),
+	"/admin/v1/enterprise-personnel-followup/manual":  path.Base(admin.OperationPersonnelFollowupManualCheckPersonnelFollowup),
+	"/admin/v1/enterprise-personnel-followup/result":  path.Base(admin.OperationPersonnelFollowupRecordPersonnelFollowupDelivery),
+	"/admin/v1/enterprise-personnel-opening/preview":  path.Base(admin.OperationPersonnelOpeningPreviewOpening),
+	"/admin/v1/enterprise-personnel-opening/submit":   path.Base(admin.OperationPersonnelOpeningSubmitOpening),
+	"/admin/v1/enterprise-personnel-opening/review":   path.Base(admin.OperationPersonnelOpeningReviewOpening),
+	"/admin/v1/enterprise-personnel-legacy/receipt":   path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
 	// 原始四十项操作。
 	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
 	"/admin/v1/enterprise-personnel/imports/groups":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportGroups),
@@ -102,7 +109,7 @@ var perHTTPActions = map[string]string{
 func isPersonnelHTTP(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
-		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/")
+		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-followup/")
 }
 
 // personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。
