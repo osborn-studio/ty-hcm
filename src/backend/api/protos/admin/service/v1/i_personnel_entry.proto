@@ -1,0 +1,16 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel.proto";
+
+// 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
+service PersonnelEntry {
+  rpc ListMyEntries(hcm.service.v1.MyEntriesQuery) returns (hcm.service.v1.MyEntriesReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-entry/list" body: "*" };
+  }
+  rpc ReadMyEntryStatus(hcm.service.v1.MyEntryQuery) returns (hcm.service.v1.MyEntryStatus) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-entry/status" body: "*" };
+  }
+}

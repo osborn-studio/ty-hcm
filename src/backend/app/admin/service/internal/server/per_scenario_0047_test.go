@@ -133,6 +133,7 @@ func parallelMove47(t *testing.T, moveFirst bool) {
 	a.receivingOrg(t)
 	a.allowPeriod(t, "", "")
 	a.inboundGrants48(t)
+	s.grant = a.secondStore47(t)
 	s.seedPay47(t, "MONTH", []int64{4001, 4002})
 	perDirect(t, s.fixture, s.account, "pay_approve")
 	salary, sent := s.submitBoth47(t, a.sameGroup47(t), moveFirst)
@@ -144,6 +145,7 @@ func parallelMove47(t *testing.T, moveFirst bool) {
 		t.Fatal("未保留同一工作两张独立批准单")
 	}
 	s.readAt47(t, 0, amount47{"MONTH", "CNY", "11832.26"})
+	s.finishBoth47(t, approved, pay, moveFirst)
 }
 
 // submitBoth47 两张单据各自由申请人提交，返回顺序统一为调薪、调店。

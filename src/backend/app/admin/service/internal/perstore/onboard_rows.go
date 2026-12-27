@@ -21,15 +21,16 @@ var ErrOnboardTransaction = errors.New("入职行必须在调用方事务内写�
 
 // OnboardRows 是已经由外层核准的入职事务行。
 type OnboardRows struct {
-	Until    *time.Time // 非主职的首个失效日
-	Tenant   int64      // 企业标识
-	Book     int64      // 原办理账套
-	Revision int64      // 核准修订
-	PersonID int64      // 自然人标识
-	EventID  int64      // 生效事件标识
-	OrgID    int64      // 主职组织标识
-	Day      time.Time  // 实际到岗日
-	Company  string     // 实际雇主及工号公司域
+	Until        *time.Time // 非主职的首个失效日
+	Tenant       int64      // 企业标识
+	Book         int64      // 原办理账套
+	Revision     int64      // 核准修订
+	PersonID     int64      // 自然人标识
+	EventID      int64      // 生效事件标识
+	OrgID        int64      // 主职组织标识
+	DepartmentID *int64     // 调动接收岗在生效日所属部门
+	Day          time.Time  // 实际到岗日
+	Company      string     // 实际雇主及工号公司域
 	// 用工关系依据和员工原文编号。
 	Relation     string // 用工关系类型
 	Proof        string // 核准依据
@@ -176,7 +177,7 @@ func (r OnboardRows) insertAssignment(ctx context.Context, tx *ent.Tx, employmen
 		return 0, roles.ErrInvalid
 	}
 	row, err := tx.HcmPerSegment.Create().SetTenantID(r.Tenant).SetValidFrom(r.Day).
-		SetSeatExempt(r.ExemptRef != nil).SetNillableExemptRef(r.ExemptRef).
+		SetNillableDepartmentID(r.DepartmentID).SetSeatExempt(r.ExemptRef != nil).SetNillableExemptRef(r.ExemptRef).
 		SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentNo(r.Segment).
 		SetEmploymentID(employment).SetKind(r.assignmentKind(parent)).SetNillableParentID(parent).SetNillableValidUntil(r.Until).SetOrgID(r.OrgID).SetWorksiteKey(r.Worksite).
 		SetSiteZone(r.Zone).SetPositionKey(r.Position).SetShareKey(r.Share).SetFte(r.FTE).

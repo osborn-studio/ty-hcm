@@ -23,6 +23,7 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
+	continued      []*ent.HcmPerSeat       // 锁内重验后的同岗原实占，审批之前不切段
 	showExitReason bool                    // 本次动作及企业、门店资料版都准读。
 	exitDate       string                  // 仅锁内离职及已确认回执使用的实际生效日。
 	exitReview     *exitReview             // 关联终审在本事务内重查的原离职。
@@ -100,6 +101,9 @@ func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*
 // decode 持久化载荷中的状态、身份和修订须与行列一致。
 func (t *approvalTicket) decode() bool {
 	r := t.row
+	if string(r.Payload) == "{}" && r.FormKey == "entry" {
+		return t.issuedDraft()
+	}
 	if json.Unmarshal(r.Payload, &t.body) != nil || t.body.Data == nil || r.SubjectKey == nil || *r.SubjectKey != t.body.Store || t.body.Segment == "" {
 		return false
 	}

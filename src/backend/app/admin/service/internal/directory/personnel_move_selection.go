@@ -45,6 +45,7 @@ func (v *termChange) resolveSelection() error {
 	if fmt.Sprint(post.DepartmentID) != v.body.Selection.Department {
 		return roles.ErrConflict
 	}
+	v.post = post
 	d.Quota, d.Worksite = post.QuotaKey, post.LocationKey
 	v.digest = orgDigest(v.subject, v.job, v.segment, v.proof.Book, v.proof.Day, post)
 	return v.resolveDuty()

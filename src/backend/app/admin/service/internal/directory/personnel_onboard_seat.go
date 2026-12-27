@@ -47,13 +47,22 @@ func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
 func (t *approvalTicket) seatJob(need per.SeatNeed, id int64) data.SeatOrder {
 	s := t.seat
 	j := data.SeatJob{Need: need, Company: s.Company, OrgID: id, Share: s.Share, Position: t.body.Data.GetPositionKey(), Occupancy: t.body.Data.GetOccupancyKey()}
+	if s.ExemptOffer > 0 {
+		j.Need.Exempt, j.Need.Labor, j.Need.Reason = true, t.body.Data.GetRelation() == "LABOR", fmt.Sprint(s.ExemptOffer)
+	}
 	if p := t.body.Term; p != nil && p.Target != nil {
 		j.Position, j.Occupancy = p.Target.Position, p.Target.Occupancy
 		if p.Target.SeatExempt && p.Target.ExemptRef != nil {
 			j.Need.Exempt, j.Need.Labor, j.Need.Reason = true, p.Target.Relation == "LABOR", fmt.Sprint(*p.Target.ExemptRef)
 		}
 	}
-	return data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}
+	// 同岗换组只核原实占，其余业务按接收任职号独立登记。
+	q := data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}
+	for _, r := range t.continued {
+		q.Jobs[0].Need.Job = r.SegmentNo
+		q.Carry = append(q.Carry, perstore.SeatReturn{ID: r.ID, Version: r.Version})
+	}
+	return q
 }
 
 // reserveSeats 原件经办仍由公共审批检查，名额只走整单预留。
@@ -63,7 +72,10 @@ func (t *approvalTicket) reserveSeats(number *data.NumberRequest) error {
 		return err
 	}
 	q.Number = number
-	_, err = q.Reserve(t.ctx, t.Tx)
+	result, err := q.Reserve(t.ctx, t.Tx)
+	if err == nil && len(q.Carry) > 0 && (len(result.Seats.Add) != 0 || len(result.Seats.Release) != 0 || len(result.Seats.Keep) == 0) {
+		return ErrConflict
+	}
 	return numberError(err)
 }
 
@@ -73,7 +85,7 @@ func (x *localEntry) reserveUnit() error {
 	if err != nil || x.seat.Reserve == nil {
 		return ErrConflict
 	}
-	return seatError(q.ReviewSeats(x.ctx, x.Tx, *x.seat.Reserve))
+	return seatError(q.ReviewSeats(x.ctx, x.Tx, *x.seat.Reserve && len(q.Carry) == 0))
 }
 
 // occupy 免预占政策到实际办理时才预约，随后整组转实并逐片记变更。
@@ -87,6 +99,10 @@ func (x *entryChanges) occupy(segment int64) error {
 			return ErrConflict
 		}
 		return nil
+	}
+	// 原岗沿用由锁内原片决定，不能按免预占再选号。
+	if len(x.continued) > 0 {
+		return x.continueOriginalUnits(segment)
 	}
 	if !*x.seat.Reserve {
 		if err := x.reserveSeats(nil); err != nil {

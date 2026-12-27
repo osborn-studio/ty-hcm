@@ -172,7 +172,9 @@ func (x *transferChange) receive() error {
 		return err
 	}
 	x.next = n
-	if !n.activePosition() || n.coverage(fmt.Sprint(x.job.PersonID)) != nil {
+	// 接收方有独立的组织和核算校验，同岗也不能跳过。
+	err = x.keepOriginalUnits()
+	if err != nil || !n.activePosition() || n.coverage(fmt.Sprint(x.job.PersonID)) != nil {
 		return roles.ErrConflict
 	}
 	// 首次送审在本事务末尾预留，实际派发前重核原预留。
@@ -205,7 +207,24 @@ func (x *transferChange) prepareReceiving() (*localEntry, error) {
 	n := &localEntry{entryExecution: e, proofRow: d.EntryProof, policyRow: x.source, lookup: x.q}
 	n.proofRow.Org, n.proofRow.Arrival = d.Store, p.Day
 	n.rows = x.receivingRows(int64(id))
-	return n, nil
+	return n, x.receivingDepartment(n)
+}
+
+// receivingDepartment 旧审批保持原有依据，登记调动按正式名册确定部门。
+func (x *transferChange) receivingDepartment(n *localEntry) error {
+	if !x.registeredTransfer() || x.owners.docket.Kind != "MOVE" {
+		return nil
+	}
+	if x.post != nil {
+		n.rows.DepartmentID = &x.post.DepartmentID
+		return nil
+	}
+	post, err := x.q.TransferPost(x.ctx, x.Tx.Client(), x.proof.Target)
+	if err != nil {
+		return err
+	}
+	x.post, n.rows.DepartmentID = post, &post.DepartmentID
+	return nil
 }
 
 // receivingRows 创建接收段需要的事实，不复制原用工关系。

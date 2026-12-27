@@ -97,12 +97,15 @@ func (t *entryExecution) resolveBlock(p flow.PersonnelExecutionReview, id int64)
 
 // normalClose 真未到与异动双人取消分别复核，离职不得借此终止。
 func (t *entryExecution) normalClose(q *api.PersonnelApprovalAction, p flow.PersonnelExecutionReview) (flow.Execution, error) {
-	c, e := &t.closing, t.current
+	e := t.current
 	if e.State != "READY" || p.EmployeeKey == p.Current.Actor.PersonKey {
 		return e, ErrConflict
 	}
 	if q.Action == "NO_SHOW" {
-		p.NoShowVerified = c.Cause == "PER_BASIS_INVALID" && t.registered.Confirmation == nil && c.Waiting == nil && t.noArrival()
+		if err := t.noArrival(q.Reason); err != nil {
+			return e, err
+		}
+		p.NoShowVerified = true
 		return flow.ResolvePersonnelExecution(e, p)
 	}
 	return t.cancelClosure(q.Action, p)
