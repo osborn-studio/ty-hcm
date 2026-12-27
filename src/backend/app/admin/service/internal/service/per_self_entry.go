@@ -289,6 +289,7 @@ func (r selfUploadRun) execute() (*api.MyEntryUploadReply, error) {
 	if reply, ok, err := r.attachReplay(scope); ok || err != nil {
 		return reply, err
 	}
+	// 未归单的请求再按当前页面版本复核目标。
 	target := data.FormTarget{Case: r.in.CaseId, Revision: r.in.Revision, Version: r.in.Version, Epoch: r.in.Epoch}
 	e, err := r.platform.selfTarget(r.ctx, scope, target)
 	if err != nil {
@@ -327,6 +328,7 @@ func selfUploadCommand(ctx context.Context, tx *ent.Tx, scope identity.EntryScop
 	if _, err := roles.LockPersonnel(ctx, tx, selfActor(scope), roles.AccountOperation{}); err != nil {
 		return nil, err
 	}
+	// 当前本人单据重新核验后才查询命令。
 	e, err := data.LoadSelfEntry(ctx, tx, scope, time.Now().UTC())
 	if err != nil {
 		return nil, err
@@ -565,6 +567,7 @@ func (s *Platform) submitAnswer(ctx context.Context, tx *ent.Tx, scope identity.
 	if _, err := roles.LockPersonnel(ctx, tx, selfActor(scope), roles.AccountOperation{}); err != nil {
 		return nil, err
 	}
+	// 当前本人单据重新核验后才查询命令。
 	e, err := data.LoadSelfEntry(ctx, tx, scope, time.Now().UTC())
 	if err != nil {
 		return nil, err
