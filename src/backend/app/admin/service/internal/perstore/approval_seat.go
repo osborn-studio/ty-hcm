@@ -11,6 +11,7 @@ import (
 
 // SeatProof 仅从受控记录解析，界面不允许提交名额单位和占量。
 type SeatProof struct {
+	legacy  bool   // 只由切换前有效原件标记，不能从快照反序列化。
 	Book    string `json:"bookId"`        // 当前账套
 	Company string `json:"company"`       // 实际雇主
 	Store   string `json:"store"`         // 门店
@@ -44,5 +45,14 @@ func (q Lookup) ApprovedSeat(ctx context.Context, db *ent.Client, key string) (S
 	if _, err = per.Quantity(s.Amount); err != nil {
 		return SeatProof{}, roles.ErrConflict
 	}
+	s.legacy = row.State == "LEGACY"
 	return s, nil
+}
+
+// OriginalUnit 只有兼容阶段仍允许直接采用的原始批准件能提供固定单位。
+func (s SeatProof) OriginalUnit() string {
+	if s.legacy {
+		return s.Unit
+	}
+	return ""
 }

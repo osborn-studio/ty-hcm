@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -30,6 +31,15 @@ func (s FollowupSource) ItemKey() (string, error) {
 	}
 	value := fmt.Sprintf("%d\x00%s\x00%s\x00%s", s.TenantID, s.Episode, s.Kind, s.Origin)
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(value))), nil
+}
+
+// FollowupKeys 只接受逐日版本的持久行号。旧月件继续按原清单行号核验。
+func FollowupKeys(id int64) (string, string, error) {
+	if id <= 0 {
+		return "", "", roles.ErrInvalid
+	}
+	n := strconv.FormatInt(id, 10)
+	return "FR7." + n, "PF7." + n, nil
 }
 
 // FollowupRef 保留受控引用的前零和原文，拒绝超限或控制字符。

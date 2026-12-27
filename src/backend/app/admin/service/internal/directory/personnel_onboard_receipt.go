@@ -35,13 +35,25 @@ func (t *entryExecution) handleEntry(mode string) (flow.Receipt, error) {
 	r := flow.Receipt{Identity: v.Identity, AttemptNo: v.AttemptNo}
 	// 只有本次受理后提交的派发才写正式行。
 	if mode == "DISPATCH" && t.entryIssue() == "" {
-		r.Outcome, r.ReceiptKey, r.ResultRef = "APPLIED", localAttempt(v), fmt.Sprintf("employment:E%d", t.row.ID)
-		if t.term != nil {
-			r.ResultRef = t.revisionRef()
-		}
-		return r, nil
+		return t.entryReceipt(r)
 	}
 	return t.checkLocal(mode, r)
+}
+
+// entryReceipt 先确认号额没有冻结，再产生与原尝试相同的业务结果。
+func (t *entryExecution) entryReceipt(r flow.Receipt) (flow.Receipt, error) {
+	frozen, err := t.applyNumber()
+	if err != nil {
+		return flow.Receipt{}, err
+	}
+	if frozen {
+		return t.checkLocal("CHECK", r)
+	}
+	r.Outcome, r.ReceiptKey, r.ResultRef = "APPLIED", localAttempt(t.current), fmt.Sprintf("employment:E%d", t.row.ID)
+	if t.term != nil {
+		r.ResultRef = t.revisionRef()
+	}
+	return r, nil
 }
 
 // checkLocal 仅能查证同库未生效，回查本身绝不建人。

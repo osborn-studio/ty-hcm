@@ -3,7 +3,6 @@ package data
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -24,6 +23,15 @@ func (q SeatOrder) reserveSeats(ctx context.Context, tx *ent.Tx, limits []per.Se
 	if err != nil {
 		return per.SeatDelta{}, err
 	}
+	delta, err := q.plan(ledger, limits)
+	if err != nil {
+		return per.SeatDelta{}, err
+	}
+	return delta, q.saveSeats(ctx, tx, delta.Add)
+}
+
+// plan 送审落库和到岗试算必须针对同一份锁内原账。
+func (q SeatOrder) plan(ledger seatLedger, limits []per.SeatLimit) (per.SeatDelta, error) {
 	needs := make([]per.SeatNeed, 0, len(q.Jobs))
 	for _, job := range q.Jobs {
 		needs = append(needs, job.Need)
@@ -36,7 +44,7 @@ func (q SeatOrder) reserveSeats(ctx context.Context, tx *ent.Tx, limits []per.Se
 	if len(ledger.repeated) > 0 && (len(delta.Add) > 0 || ledger.changed(delta.Release)) {
 		return per.SeatDelta{}, orgfacts.ErrConflict
 	}
-	return delta, q.saveSeats(ctx, tx, delta.Add)
+	return delta, nil
 }
 
 // changed 本次原片不应因重放被纳入待释放范围。
@@ -87,6 +95,9 @@ func (q SeatOrder) readParts(rows []*ent.HcmPerSeat) (seatLedger, error) {
 func (q SeatOrder) collectParts(rows []*ent.HcmPerSeat, carry map[int64]int64) (seatLedger, error) {
 	var l seatLedger
 	for _, r := range rows {
+		if q.fixed != "" && r.UnitKey != q.fixed && r.RevisionID != q.Document.RevisionID && r.SegmentNo != q.Jobs[0].Need.Job {
+			continue
+		}
 		part, err := q.readPart(r, carry)
 		if err != nil {
 			return seatLedger{}, err
@@ -105,11 +116,11 @@ func (q SeatOrder) collectParts(rows []*ent.HcmPerSeat, carry map[int64]int64) (
 
 // readPart 仅接受核准的一至上限的规范编号，旧制单位无法对应时先核实。
 func (q SeatOrder) readPart(r *ent.HcmPerSeat, carry map[int64]int64) (per.SeatPart, error) {
-	n, err := strconv.ParseInt(r.UnitKey, 10, 32)
-	if err != nil || n <= 0 || strconv.FormatInt(n, 10) != r.UnitKey || r.Amount != "1" {
+	n, ok := q.unitNumber(r.UnitKey)
+	if !ok || r.Amount != "1" {
 		return per.SeatPart{}, orgfacts.ErrConflict
 	}
-	p := per.SeatPart{Job: r.SegmentNo, Quota: r.QuotaKey, Unit: int32(n), Period: seatDates(r.ValidFrom, r.ValidUntil)}
+	p := per.SeatPart{Job: r.SegmentNo, Quota: r.QuotaKey, Unit: n, Period: seatDates(r.ValidFrom, r.ValidUntil)}
 	// 其他来源保留全量占用，不从他单借用同名段。
 	if r.RevisionID == q.Document.RevisionID {
 		j, ok := q.source(p)
@@ -176,7 +187,7 @@ func (q SeatOrder) createPart(tx *ent.Tx, p per.SeatPart, slice int32) (*ent.Hcm
 	}
 	d := q.Document
 	row := tx.HcmPerSeat.Create().SetTenantID(d.TenantID).SetOriginBookID(d.BookID).SetRevisionID(d.RevisionID).
-		SetSegmentNo(p.Job).SetSliceNo(slice).SetQuotaKey(p.Quota).SetUnitKey(strconv.FormatInt(int64(p.Unit), 10)).
+		SetSegmentNo(p.Job).SetSliceNo(slice).SetQuotaKey(p.Quota).SetUnitKey(q.unitKey(p.Unit)).
 		SetShareKey(j.Share).SetOccupancyKey(j.Occupancy).SetAmount("1").SetState("HELD")
 	return seatPartDates(row, p.Period)
 }

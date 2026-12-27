@@ -14,9 +14,7 @@ func (t *approvalTicket) reserveDocket() error {
 	}
 	d := t.owners.docket
 	if d.Kind != "ENTRY" {
-		slot := *d
-		slot.Kind = t.sourceKind()
-		return perstore.ReserveDocket(t.ctx, t.Tx, &slot)
+		return t.reserveMove(d)
 	}
 	// 发起已建在办，不允许在提交时给失效原单补造。
 	held, err := t.openDocketExclusion(d).Where(e.Kind("ENTRY")).Exist(t.ctx)
@@ -26,6 +24,21 @@ func (t *approvalTicket) reserveDocket() error {
 	return err
 }
 
+// reserveMove 调动同时保护转出与接收范围，任一侧失败由外层整笔回滚。
+func (t *approvalTicket) reserveMove(d *ent.HcmPerDocket) error {
+	slot := *d
+	slot.Kind = t.sourceKind()
+	if err := perstore.ReserveDocket(t.ctx, t.Tx, &slot); err != nil {
+		return err
+	}
+	p := t.body.Term
+	if p == nil || p.Axis != "TRANSFER" || p.Target == nil || p.Target.Company == slot.CompanyKey {
+		return nil
+	}
+	slot.CompanyKey = p.Target.Company
+	return perstore.ReserveDocket(t.ctx, t.Tx, &slot)
+}
+
 // openDocketExclusion 保留企业级排他，但只能归还本原单当前修订持有的键。
 func (t *approvalTicket) openDocketExclusion(d *ent.HcmPerDocket) *ent.HcmPerExclusionQuery {
 	return t.Tx.HcmPerExclusion.Query().Where(e.TenantID(d.TenantID), e.CaseID(d.CaseID), e.RevisionID(d.RevisionID),
@@ -33,9 +46,9 @@ func (t *approvalTicket) openDocketExclusion(d *ent.HcmPerDocket) *ent.HcmPerExc
 }
 
 // releaseDocket 批准前撤回和退回只释放非入职的在办，保留原修订的历史证据。
-func (t *approvalTicket) releaseDocket(proof string) error {
+func (t *approvalTicket) releaseDocket(action, proof string) error {
 	if t.pool == nil {
-		return t.releaseHeld(proof)
+		return t.releaseHeld(action, proof)
 	}
 	d := t.pool.docket
 	// 入职直到正式生效或整单取消才归还在办，撤回时保留至新修订。
@@ -49,8 +62,7 @@ func (t *approvalTicket) releaseDocket(proof string) error {
 			return ErrConflict
 		}
 	}
-	q := perstore.DocketRelease{Revision: t.row, At: t.Now, Proof: proof}
-	return q.Release(t.ctx, t.Tx)
+	return t.releaseHeld(action, proof)
 }
 
 // docketParticipation 首次办理和自动开稿的 HANDLER 由 recordDocket 按经办代次核准，另存实际送审人。

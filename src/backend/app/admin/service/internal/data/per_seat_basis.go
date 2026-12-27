@@ -33,26 +33,30 @@ type seatCatalog struct {
 }
 
 // limits 同批不能以两个额度键分别领同一岗位，也不能让两个岗位用同一额度。
-func (q SeatOrder) limits(ctx context.Context, tx *ent.Tx) ([]per.SeatLimit, error) {
+func (q *SeatOrder) limits(ctx context.Context, tx *ent.Tx) ([]per.SeatLimit, error) {
 	b := seatCatalog{tenant: q.Document.TenantID, places: make(map[seatPlace]string), quotas: make(map[string]seatPlace)}
 	if len(q.Jobs) == 0 {
 		return nil, orgfacts.ErrMissing
 	}
 	// 先确定查询全集，避免按行补锁。
-	if err := b.indexJobs(q.Jobs); err != nil {
+	q.fixed = ""
+	if err := b.indexJobs(*q); err != nil {
 		return nil, err
 	}
 	if err := b.load(ctx, tx); err != nil {
 		return nil, err
 	}
+	if len(b.posts) == 0 && len(b.capacities) == 0 && q.Original.OriginalUnit() != "" {
+		return q.fixedLimit()
+	}
 	return b.checkedLimits(q.Jobs)
 }
 
 // indexJobs 按双向键检查整单。
-func (b seatCatalog) indexJobs(jobs []SeatJob) error {
-	for _, j := range jobs {
+func (b seatCatalog) indexJobs(q SeatOrder) error {
+	for _, j := range q.Jobs {
 		p := seatPlace{j.Company, j.OrgID, j.Position}
-		if !j.valid() {
+		if !j.valid() || j.OrgID <= 0 && q.Original.OriginalUnit() == "" {
 			return orgfacts.ErrInvalid
 		}
 		if !b.matches(p, j.Need.Quota) {

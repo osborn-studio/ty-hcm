@@ -36,7 +36,7 @@ func ApplyDeliveryReceipt(ctx context.Context, tx *ent.Tx, l DeliveryLease, a De
 	if !a.Actor.valid() || a.At.IsZero() {
 		return DeliveryResult{}, roles.ErrInvalid
 	}
-	d, err := l.lock(ctx, tx)
+	d, err := l.job(ctx, tx)
 	if err != nil {
 		return DeliveryResult{}, err
 	}
@@ -191,7 +191,7 @@ func VerifyDeliverySettlement(ctx context.Context, tx *ent.Tx, id DeliveryID, a 
 	if !a.Actor.valid() || a.At.IsZero() {
 		return DeliveryResult{}, roles.ErrInvalid
 	}
-	d, err := id.lock(ctx, tx)
+	d, err := id.job(ctx, tx)
 	if err != nil {
 		return DeliveryResult{}, err
 	}

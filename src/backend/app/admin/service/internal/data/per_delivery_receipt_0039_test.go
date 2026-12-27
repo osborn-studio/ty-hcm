@@ -3,6 +3,7 @@ package data
 
 import (
 	"errors"
+	"go-wind-admin/pkg/entgo/viewer"
 	"testing"
 	"time"
 
@@ -48,7 +49,7 @@ func answerDelivery(t *testing.T, c *ent.Client, l DeliveryLease, a DeliveryAnsw
 	var out DeliveryResult
 	if err := staffTransaction(t.Context(), c, func(tx *ent.Tx) error {
 		var err error
-		out, err = ApplyDeliveryReceipt(t.Context(), tx, l, a)
+		out, err = ApplyDeliveryReceipt(viewer.NewSystemViewerContext(t.Context()), tx, l, a)
 		return err
 	}); err != nil {
 		t.Fatal("回执事务", err)
@@ -91,7 +92,7 @@ func failLocal(t *testing.T, c *ent.Client, l DeliveryLease, a DeliveryAnswer) {
 	t.Helper()
 	stop := errors.New("本地未提交")
 	err := staffTransaction(t.Context(), c, func(tx *ent.Tx) error {
-		if _, e := ApplyDeliveryReceipt(t.Context(), tx, l, a); e != nil {
+		if _, e := ApplyDeliveryReceipt(viewer.NewSystemViewerContext(t.Context()), tx, l, a); e != nil {
 			return e
 		}
 		return stop
