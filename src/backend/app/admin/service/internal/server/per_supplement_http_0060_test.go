@@ -18,6 +18,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/perfile"
 )
 
+// openingSpec60 描述启用模板中一行人事安排及真实日期。
+type openingSpec60 struct {
+	number, company, position, salary, hired string
+}
+
 // TestPER0060FormalSupplement 在册员工补入新公司时只增缺的任职，原卡、原职和原号归属不变。
 func TestPER0060FormalSupplement(t *testing.T) {
 	x := startFormal0037(t)
@@ -26,24 +31,12 @@ func TestPER0060FormalSupplement(t *testing.T) {
 	x.secondCompany0037(t)
 	x.secondPolicy0037(t, "APPROVAL", "ENABLE", object{"employerKey": "co2", "enabledFrom": x.day})
 	before := snapshotSupplement60(t, x)
-	payload := supplementFile60(t, x, openingRow60("0008", "co1", "post1", "6800.00", "2020-01-02"), openingRow60("0009", "co2", "post2", "4275.00", "2022-06-15"))
+	rows := []openingSpec60{{"0008", "co1", "post1", "6800.00", "2020-01-02"}, {"0009", "co2", "post2", "4275.00", "2022-06-15"}}
+	payload := supplementFile60(t, openingRow60(rows[0]), openingRow60(rows[1]))
 	sent := submitSupplement60(t, x, payload)
 	reviewSupplement60(t, x, sent)
-	after := snapshotSupplement60(t, x)
-	// 原公司现值、任职、待遇、号主及工号用途必须逐项保持原样。
-	require.Equal(t, before.profiles, after.profiles)
-	require.Equal(t, before.jobs, after.jobs)
-	require.Equal(t, before.segments, after.segments)
-	require.Equal(t, before.pays, after.pays)
-	require.Equal(t, before.owners, after.owners)
-	require.Equal(t, before.identifiers, after.identifiers)
-	require.Equal(t, before.uses, after.uses)
-	require.Equal(t, 2, x.db.Client.HcmPerEmployment.Query().CountX(x.ctx))
-	require.Equal(t, 2, x.db.Client.HcmPerStaffOwner.Query().CountX(x.ctx))
-	require.Equal(t, 1, x.db.Client.HcmPerPerson.Query().CountX(x.ctx))
-	second := x.db.Client.HcmPerEmployment.Query().Where(hcmperemployment.EmployerKey("co2")).OnlyX(x.ctx)
-	require.Equal(t, first.PersonID, second.PersonID)
-	require.Equal(t, "0009", x.db.Client.HcmPerStaffOwner.Query().Where(hcmperstaffowner.CompanyKey("co2")).OnlyX(x.ctx).StaffNo)
+	assertSupplementUnchanged60(t, before, snapshotSupplement60(t, x))
+	assertSupplementAdded60(t, x, first.PersonID)
 }
 
 // TestPER0060FormalDuplicate 已在册人员原样重传不得另开原单或重复建档。
@@ -51,12 +44,18 @@ func TestPER0060FormalDuplicate(t *testing.T) {
 	x := startFormal0037(t)
 	openFirst60(t, x)
 	before := snapshotSupplement60(t, x)
-	payload := supplementFile60(t, x, openingRow60("0008", "co1", "post1", "6800.00", "2020-01-02"))
+	payload := supplementFile60(t, openingRow60(openingSpec60{"0008", "co1", "post1", "6800.00", "2020-01-02"}))
 	q := object{"objectId": "a", "templateKey": "rule-HISTORY", "requestId": rand.Text(), "content": payload}
 	q["snapshot"] = x.reader.call(t, openingPath60+"preview", q, 200)["snapshot"]
 	// 同内容已在册原单存在，提交必须冲突退出而不是重写现值。
 	x.reader.call(t, openingPath60+"submit", q, 409)
-	after := snapshotSupplement60(t, x)
+	assertSupplementUnchanged60(t, before, snapshotSupplement60(t, x))
+	require.Equal(t, 1, x.db.Client.HcmPerPerson.Query().CountX(x.ctx))
+}
+
+// assertSupplementUnchanged60 逐项核对原公司档案快照前后一致。
+func assertSupplementUnchanged60(t *testing.T, before, after supplementRows60) {
+	t.Helper()
 	require.Equal(t, before.profiles, after.profiles)
 	require.Equal(t, before.jobs, after.jobs)
 	require.Equal(t, before.segments, after.segments)
@@ -64,7 +63,17 @@ func TestPER0060FormalDuplicate(t *testing.T) {
 	require.Equal(t, before.owners, after.owners)
 	require.Equal(t, before.identifiers, after.identifiers)
 	require.Equal(t, before.uses, after.uses)
+}
+
+// assertSupplementAdded60 核新增的只是缺的第二家公司任职和号主。
+func assertSupplementAdded60(t *testing.T, x *formal0037, person int64) {
+	t.Helper()
+	require.Equal(t, 2, x.db.Client.HcmPerEmployment.Query().CountX(x.ctx))
+	require.Equal(t, 2, x.db.Client.HcmPerStaffOwner.Query().CountX(x.ctx))
 	require.Equal(t, 1, x.db.Client.HcmPerPerson.Query().CountX(x.ctx))
+	second := x.db.Client.HcmPerEmployment.Query().Where(hcmperemployment.EmployerKey("co2")).OnlyX(x.ctx)
+	require.Equal(t, person, second.PersonID)
+	require.Equal(t, "0009", x.db.Client.HcmPerStaffOwner.Query().Where(hcmperstaffowner.CompanyKey("co2")).OnlyX(x.ctx).StaffNo)
 }
 
 // supplementRows60 一次在册补缺覆盖的原始事实，均为只读规范投影。
@@ -82,6 +91,7 @@ type supplementRows60 struct {
 func snapshotSupplement60(t *testing.T, x *formal0037) supplementRows60 {
 	t.Helper()
 	jobs := x.db.Client.HcmPerEmployment.Query().Where(hcmperemployment.EmployerKey("co1")).AllX(x.ctx)
+	// 任职段和待遇按原公司工作编号批量取回。
 	ids := make([]int64, len(jobs))
 	for i, job := range jobs {
 		ids[i] = job.ID
@@ -176,12 +186,12 @@ func ptrVal60[T any](v *T) T {
 }
 
 // openingRow60 复用已核准表头写出一行，既存共用值和原号逐字保留。
-func openingRow60(number, company, position, salary, hired string) []string {
-	return []string{"合成上级", "13800000001", "其他", "000007", number, company, "4001", "4001", position, "全职", "pay2", salary, "合成银行", "000000000001", hired, "正式", "", "是", "是", ""}
+func openingRow60(spec openingSpec60) []string {
+	return []string{"合成上级", "13800000001", "其他", "000007", spec.number, spec.company, "4001", "4001", spec.position, "全职", "pay2", spec.salary, "合成银行", "000000000001", spec.hired, "正式", "", "是", "是", ""}
 }
 
 // supplementFile60 只按已签认启用模板打包，不再次发布模板或启用规则。
-func supplementFile60(t *testing.T, _ *formal0037, rows ...[]string) string {
+func supplementFile60(t *testing.T, rows ...[]string) string {
 	t.Helper()
 	raw, err := perfile.OpeningLayout.Template(nil)
 	require.NoError(t, err)

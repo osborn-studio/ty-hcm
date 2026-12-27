@@ -13,66 +13,81 @@ import (
 	"go-wind-admin/app/admin/service/internal/perfile"
 )
 
+// expiry58 是部分确认断点及前后计数快照。
+type expiry58 struct {
+	x                  *formal0037
+	q                  object
+	keys               []string
+	firstCase          any
+	users, entryAccess int
+}
+
+// expirySetup58 建两行名单、只确认第一组，保留原快照与前后计数。
+func expirySetup58(t *testing.T, valid time.Duration) expiry58 {
+	x := startFormalWith0037(t, formalOptions0037{Extend: formalIntake57})
+	// 规则发布暂用内部双签命令，业务确认仍从 HTTP 入口走完。
+	sheet := hireSheet58(publishIntake58(t, x, 2, valid), x)
+	db, ctx := x.db.Client, x.ctx
+	out := expiry58{x: x, users: db.User.Query().CountX(ctx), entryAccess: db.HcmPerEntryAccess.Query().CountX(ctx)}
+	q, p := preview58(t, x, sheet)
+	out.q, out.keys = q, intakeKeys58(t, p)
+	out.q["keys"] = out.keys[:1]
+	first := x.reader.call(t, intakePath57+"confirm", out.q, 200)
+	out.firstCase = intakeLine58(t, first, out.keys[0])["caseId"]
+	require.NotEmpty(t, out.firstCase)
+	// 首人已开户且回执可回读，后续步骤只核唯一性。
+	assertCounts58(t, x, out.users+1, out.entryAccess+1)
+	return out
+}
+
+// assertCounts58 核对开户与本人填写资格没有多开。
+func assertCounts58(t *testing.T, x *formal0037, users, access int) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	require.Equal(t, users, db.User.Query().CountX(ctx))
+	require.Equal(t, access, db.HcmPerEntryAccess.Query().CountX(ctx))
+}
+
+// assertAcceptedFirst58 重验首组只回原回执，不得换单。
+func assertAcceptedFirst58(t *testing.T, out object, keys []string, firstCase any) {
+	t.Helper()
+	line := intakeLine58(t, out, keys[0])
+	require.Equal(t, "ACCEPTED", line["state"])
+	require.Equal(t, firstCase, line["caseId"])
+}
+
 // TestPER0058FormalExpiry 部分确认后办理资格到期，恢复重验只补剩余登记且原回执不变。
 func TestPER0058FormalExpiry(t *testing.T) {
-	x := startFormalWith0037(t, formalOptions0037{Extend: formalIntake57})
-	sheet := hireSheet58(publishIntake58(t, x, 2, 5*time.Minute), x)
-	db, ctx := x.db.Client, x.ctx
-	beforeUsers, beforeAccess := db.User.Query().CountX(ctx), db.HcmPerEntryAccess.Query().CountX(ctx)
-	q, p := preview58(t, x, sheet)
-	keys := intakeKeys58(t, p)
-	// 先只确认第一组，形成部分已受理断点。
-	q["keys"] = keys[:1]
-	first := x.reader.call(t, intakePath57+"confirm", q, 200)
-	firstCase := intakeLine58(t, first, keys[0])["caseId"]
-	require.NotEmpty(t, firstCase)
-	require.Equal(t, beforeUsers+1, db.User.Query().CountX(ctx))
-	require.Equal(t, beforeAccess+1, db.HcmPerEntryAccess.Query().CountX(ctx))
+	setup := expirySetup58(t, 5*time.Minute)
 	// 资格到期后同一请求被拒绝，不重复开户。
-	x.formalClock0037.offset.Store(int64(15 * time.Minute))
-	x.reader.call(t, intakePath57+"confirm", q, 403)
-	require.Equal(t, beforeUsers+1, db.User.Query().CountX(ctx))
-	require.Equal(t, beforeAccess+1, db.HcmPerEntryAccess.Query().CountX(ctx))
+	setup.x.offset.Store(int64(15 * time.Minute))
+	setup.x.reader.call(t, intakePath57+"confirm", setup.q, 403)
+	assertCounts58(t, setup.x, setup.users+1, setup.entryAccess+1)
 	// 资格恢复后重验原回执，只补第二人。
-	x.formalClock0037.offset.Store(0)
-	delete(q, "keys")
-	again := x.reader.call(t, intakePath57+"confirm", q, 200)
-	require.Equal(t, beforeUsers+2, db.User.Query().CountX(ctx))
-	require.Equal(t, beforeAccess+2, db.HcmPerEntryAccess.Query().CountX(ctx))
-	require.Equal(t, firstCase, intakeLine58(t, again, keys[0])["caseId"])
-	require.Equal(t, "ACCEPTED", intakeLine58(t, again, keys[0])["state"])
-	require.NotEqual(t, firstCase, intakeLine58(t, again, keys[1])["caseId"])
+	setup.x.offset.Store(0)
+	delete(setup.q, "keys")
+	again := setup.x.reader.call(t, intakePath57+"confirm", setup.q, 200)
+	assertAcceptedFirst58(t, again, setup.keys, setup.firstCase)
+	require.NotEqual(t, setup.firstCase, intakeLine58(t, again, setup.keys[1])["caseId"])
+	assertCounts58(t, setup.x, setup.users+2, setup.entryAccess+2)
 }
 
 // TestPER0058FormalUploadExpiry 首传绝对到期后再次确认被拒，恢复后断点续办不重复开户。
 func TestPER0058FormalUploadExpiry(t *testing.T) {
-	x := startFormalWith0037(t, formalOptions0037{Extend: formalIntake57})
-	sheet := hireSheet58(publishIntake58(t, x, 2, 48*time.Hour), x)
-	db, ctx := x.db.Client, x.ctx
-	beforeUsers, beforeAccess := db.User.Query().CountX(ctx), db.HcmPerEntryAccess.Query().CountX(ctx)
-	q, p := preview58(t, x, sheet)
-	keys := intakeKeys58(t, p)
-	q["keys"] = keys[:1]
-	first := x.reader.call(t, intakePath57+"confirm", q, 200)
-	firstCase := intakeLine58(t, first, keys[0])["caseId"]
-	require.NotEmpty(t, firstCase)
+	setup := expirySetup58(t, 48*time.Hour)
 	// 超过首传 24 小时截止后先回原回执，未收新人不得再办。
-	x.formalClock0037.offset.Store(int64(25 * time.Hour))
-	delete(q, "keys")
-	expired := x.reader.call(t, intakePath57+"confirm", q, 200)
-	require.Equal(t, "ACCEPTED", intakeLine58(t, expired, keys[0])["state"])
-	require.Equal(t, firstCase, intakeLine58(t, expired, keys[0])["caseId"])
-	require.Equal(t, "FAILED", intakeLine58(t, expired, keys[1])["state"])
-	require.Equal(t, beforeUsers+1, db.User.Query().CountX(ctx))
-	require.Equal(t, beforeAccess+1, db.HcmPerEntryAccess.Query().CountX(ctx))
-	// 回到有效办理时刻，按原快照续办只补第二人，第一人只回原回执。
-	x.formalClock0037.offset.Store(0)
-	again := x.reader.call(t, intakePath57+"confirm", q, 200)
-	require.Equal(t, beforeUsers+2, db.User.Query().CountX(ctx))
-	require.Equal(t, beforeAccess+2, db.HcmPerEntryAccess.Query().CountX(ctx))
-	require.Equal(t, "ACCEPTED", intakeLine58(t, again, keys[0])["state"])
-	require.Equal(t, firstCase, intakeLine58(t, again, keys[0])["caseId"])
-	require.NotEqual(t, firstCase, intakeLine58(t, again, keys[1])["caseId"])
+	setup.x.offset.Store(int64(25 * time.Hour))
+	delete(setup.q, "keys")
+	expired := setup.x.reader.call(t, intakePath57+"confirm", setup.q, 200)
+	assertAcceptedFirst58(t, expired, setup.keys, setup.firstCase)
+	require.Equal(t, "FAILED", intakeLine58(t, expired, setup.keys[1])["state"])
+	assertCounts58(t, setup.x, setup.users+1, setup.entryAccess+1)
+	// 回到有效办理时刻，按原快照续办只补第二人。
+	setup.x.offset.Store(0)
+	again := setup.x.reader.call(t, intakePath57+"confirm", setup.q, 200)
+	assertAcceptedFirst58(t, again, setup.keys, setup.firstCase)
+	require.NotEqual(t, setup.firstCase, intakeLine58(t, again, setup.keys[1])["caseId"])
+	assertCounts58(t, setup.x, setup.users+2, setup.entryAccess+2)
 }
 
 // TestPER0058FormalReorder 换行序重传仍按原登记定位回执，不重复开户。
@@ -133,33 +148,47 @@ func TestPER0058FormalOldTemplate(t *testing.T) {
 	require.Equal(t, beforeAccess, db.HcmPerEntryAccess.Query().CountX(ctx))
 }
 
-// TestPER0058FormalRepair 错行只阻断本人，修复后重传只补该组并保留已收回执。
-func TestPER0058FormalRepair(t *testing.T) {
+// repair58 是错行待办和已办第一组的前置状态。
+type repair58 struct {
+	x                  *formal0037
+	sheet              []perfile.Sheet
+	q, p               object
+	keys               []string
+	firstCase          any
+	users, entryAccess int
+}
+
+// repairSetup58 让第二行工资留空并只先办合格第一组。
+func repairSetup58(t *testing.T) repair58 {
 	x := startFormalWith0037(t, formalOptions0037{Extend: formalIntake57})
 	sheet := hireSheet58(publishIntake58(t, x, 2, 0), x)
 	db, ctx := x.db.Client, x.ctx
-	beforeUsers, beforeAccess := db.User.Query().CountX(ctx), db.HcmPerEntryAccess.Query().CountX(ctx)
+	out := repair58{x: x, sheet: sheet, users: db.User.Query().CountX(ctx), entryAccess: db.HcmPerEntryAccess.Query().CountX(ctx)}
 	// 第二行工资留空，预检只标该组失败。
 	sheet[0].Rows[2][8] = ""
-	q, p := preview58(t, x, sheet)
-	keys := intakeKeys58(t, p)
-	require.Equal(t, "FAILED", intakeLine58(t, p, keys[1])["state"])
-	// 明选合格第一组先办，另一人不受阻。
-	q["keys"] = keys[:1]
-	first := x.reader.call(t, intakePath57+"confirm", q, 200)
-	firstCase := intakeLine58(t, first, keys[0])["caseId"]
-	require.NotEmpty(t, firstCase)
+	out.q, out.p = preview58(t, x, sheet)
+	out.keys = intakeKeys58(t, out.p)
+	require.Equal(t, "FAILED", intakeLine58(t, out.p, out.keys[1])["state"])
+	out.q["keys"] = out.keys[:1]
+	first := x.reader.call(t, intakePath57+"confirm", out.q, 200)
+	out.firstCase = intakeLine58(t, first, out.keys[0])["caseId"]
+	require.NotEmpty(t, out.firstCase)
+	return out
+}
+
+// TestPER0058FormalRepair 错行只阻断本人，修复后重传只补该组并保留已收回执。
+func TestPER0058FormalRepair(t *testing.T) {
+	setup := repairSetup58(t)
 	// 修正错行后重传，第一人回原回执，第二人只办一次。
-	fixed := cloneSheets58(sheet)
+	fixed := cloneSheets58(setup.sheet)
 	fixed[0].Rows[2][8] = "6250.00"
-	q2, p2 := preview58(t, x, fixed)
-	require.Equal(t, "ELIGIBLE", intakeLine58(t, p2, keys[1])["state"])
-	again := x.reader.call(t, intakePath57+"confirm", q2, 200)
-	require.Equal(t, firstCase, intakeLine58(t, again, keys[0])["caseId"])
-	require.Equal(t, "ACCEPTED", intakeLine58(t, again, keys[0])["state"])
-	require.NotEqual(t, firstCase, intakeLine58(t, again, keys[1])["caseId"])
-	require.Equal(t, beforeUsers+2, db.User.Query().CountX(ctx))
-	require.Equal(t, beforeAccess+2, db.HcmPerEntryAccess.Query().CountX(ctx))
+	q2, p2 := preview58(t, setup.x, fixed)
+	require.Equal(t, "ELIGIBLE", intakeLine58(t, p2, setup.keys[1])["state"])
+	again := setup.x.reader.call(t, intakePath57+"confirm", q2, 200)
+	assertAcceptedFirst58(t, again, setup.keys, setup.firstCase)
+	require.NotEqual(t, setup.firstCase, intakeLine58(t, again, setup.keys[1])["caseId"])
+	require.Equal(t, setup.users+2, setup.x.db.Client.User.Query().CountX(setup.x.ctx))
+	require.Equal(t, setup.entryAccess+2, setup.x.db.Client.HcmPerEntryAccess.Query().CountX(setup.x.ctx))
 }
 
 // publishIntake58 规则发布暂用内部双签命令，导入授权可按需设置有效期；业务入口仍走 HTTP。

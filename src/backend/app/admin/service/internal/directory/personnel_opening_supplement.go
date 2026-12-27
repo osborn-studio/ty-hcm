@@ -10,30 +10,59 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
+// openingMatch 是同一行已核证件与公司原号指向的现档候选。
+type openingMatch struct {
+	marker string // 证件企业匹配标记
+	mid    int64  // 证件归属人员
+	mroot  string // 证件归属根键
+	oid    int64  // 原号归属人员
+	oroot  string // 原号归属根键
+}
+
+// assignOpeningPerson 同证件与原号不得指向不同现档，否则按在册或新人处理。
+func (x *openingSession) assignOpeningPerson(m openingMatch) error {
+	id, root, err := matchOpeningPerson(m)
+	if err != nil {
+		return err
+	}
+	// 在册人员只复用现档，其他同名仍须先核实。
+	if id > 0 {
+		if err := x.sameNameOther(id, x.row.Values["姓名"]); err != nil {
+			return err
+		}
+		x.frozen.Person, x.frozen.Subject = id, root
+		return nil
+	}
+	if err := x.sameNameOther(0, x.row.Values["姓名"]); err != nil {
+		return err
+	}
+	// 新人主体用企业内核准的独立匹配键派生。
+	x.frozen.Subject = orgDigest([]any{"OPENING", x.lookup.Tenant, m.marker})
+	return nil
+}
+
+// matchOpeningPerson 合并证件与原号归属，两者冲突即拒绝。
+func matchOpeningPerson(m openingMatch) (int64, string, error) {
+	if m.mid > 0 && m.oid > 0 && (m.mid != m.oid || m.mroot != m.oroot) {
+		return 0, "", roles.ErrConflict
+	}
+	if m.mid > 0 {
+		return m.mid, m.mroot, nil
+	}
+	return m.oid, m.oroot, nil
+}
+
 // markerPerson 按证件标记定位唯一有效档案，未命中返回零值。
 func (x *openingSession) markerPerson(marker string) (int64, string, error) {
-	rows, err := x.Tx.HcmPerSecret.Query().Where(secret.TenantID(x.lookup.Tenant), secret.Item("ID"),
-		secret.Marker(marker), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).All(x.ctx)
+	rows, err := x.markerSecrets(marker)
 	if err != nil {
 		return 0, "", err
 	}
-	ids := map[int64]bool{}
-	for _, row := range rows {
-		if row.PersonID == nil {
-			return 0, "", roles.ErrConflict
-		}
-		ids[*row.PersonID] = true
+	id, err := markerOwnerID(rows)
+	if err != nil || id == 0 {
+		return 0, "", err
 	}
-	if len(ids) == 0 {
-		return 0, "", nil
-	}
-	if len(ids) != 1 {
-		return 0, "", roles.ErrConflict
-	}
-	id := int64(0)
-	for v := range ids {
-		id = v
-	}
+	// 命中证件还必须落在当前有效且未合并的现档。
 	p, err := x.openingActivePerson(id)
 	if err != nil {
 		return 0, "", err
@@ -41,30 +70,43 @@ func (x *openingSession) markerPerson(marker string) (int64, string, error) {
 	return p.ID, p.PersonKey, nil
 }
 
+// markerSecrets 取当前有效证件密文行，清除或历史件不参与在册识别。
+func (x *openingSession) markerSecrets(marker string) ([]*ent.HcmPerSecret, error) {
+	return x.Tx.HcmPerSecret.Query().Where(secret.TenantID(x.lookup.Tenant), secret.Item("ID"),
+		secret.Marker(marker), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).All(x.ctx)
+}
+
+// markerOwnerID 证件标记只能唯一指向一个有归属的人员。
+func markerOwnerID(rows []*ent.HcmPerSecret) (int64, error) {
+	ids := map[int64]bool{}
+	for _, row := range rows {
+		// 缺人员归属或同标记多人时不能直接复用。
+		if row.PersonID == nil {
+			return 0, roles.ErrConflict
+		}
+		ids[*row.PersonID] = true
+	}
+	if len(ids) > 1 {
+		return 0, roles.ErrConflict
+	}
+	for id := range ids {
+		return id, nil
+	}
+	return 0, nil
+}
+
 // ownerPerson 用本次各公司原号批量定位号主，多个现档不能混作一人。
 func (x *openingSession) ownerPerson(rows []perfile.Row) (int64, string, error) {
 	pairs, companies, numbers := openingPairs(rows)
-	owners, err := x.Tx.HcmPerStaffOwner.Query().Where(owner.TenantID(x.lookup.Tenant),
-		owner.CompanyKeyIn(companies...), owner.StaffNoIn(numbers...)).All(x.ctx)
+	owners, err := x.openingOwnerRows(companies, numbers)
 	if err != nil {
 		return 0, "", err
 	}
-	subjects := map[string]bool{}
-	for _, row := range owners {
-		if pairs[row.CompanyKey+"\x1f"+row.StaffNo] {
-			subjects[row.SubjectKey] = true
-		}
+	root, err := openingOwnerRoot(owners, pairs)
+	if err != nil || root == "" {
+		return 0, "", err
 	}
-	if len(subjects) == 0 {
-		return 0, "", nil
-	}
-	if len(subjects) != 1 {
-		return 0, "", roles.ErrConflict
-	}
-	root := ""
-	for v := range subjects {
-		root = v
-	}
+	// 原号主必须对应当前有效现档，已合并别名不直接承接。
 	p, err := x.openingOwnerPerson(root)
 	if err != nil {
 		return 0, "", err
@@ -72,10 +114,35 @@ func (x *openingSession) ownerPerson(rows []perfile.Row) (int64, string, error) 
 	return p.ID, p.PersonKey, nil
 }
 
+// openingOwnerRows 一次批量取回本次涉及公司的号主记录。
+func (x *openingSession) openingOwnerRows(companies, numbers []string) ([]*ent.HcmPerStaffOwner, error) {
+	return x.Tx.HcmPerStaffOwner.Query().Where(owner.TenantID(x.lookup.Tenant),
+		owner.CompanyKeyIn(companies...), owner.StaffNoIn(numbers...)).All(x.ctx)
+}
+
+// openingOwnerRoot 只采纳本次公司与原号成对命中的号主，多个根即拒绝。
+func openingOwnerRoot(owners []*ent.HcmPerStaffOwner, pairs map[string]bool) (string, error) {
+	subjects := map[string]bool{}
+	for _, row := range owners {
+		// 只有成对命中的公司原号才属于本次名单。
+		if pairs[row.CompanyKey+"\x1f"+row.StaffNo] {
+			subjects[row.SubjectKey] = true
+		}
+	}
+	if len(subjects) > 1 {
+		return "", roles.ErrConflict
+	}
+	for root := range subjects {
+		return root, nil
+	}
+	return "", nil
+}
+
 // openingPairs 收集本次各行的公司与公司原号配对及查询集合。
 func openingPairs(rows []perfile.Row) (map[string]bool, []string, []string) {
 	pairs, companies, numbers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, row := range rows {
+		// 空白公司或原号不参与号主查询。
 		company, number := row.Values["公司"], row.Values["原工号"]
 		if company == "" || number == "" {
 			continue
@@ -97,7 +164,7 @@ func keysOf(rows map[string]bool) []string {
 	return out
 }
 
-// openingPerson 只接受企业内有效且未合并的现档。
+// openingActivePerson 只接受企业内有效且未合并的现档。
 func (x *openingSession) openingActivePerson(id int64) (*ent.HcmPerPerson, error) {
 	p, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(x.lookup.Tenant), person.ID(id),
 		person.State("ACTIVE"), person.CanonicalIDIsNil()).Only(x.ctx)
@@ -140,6 +207,7 @@ func (x *openingSession) openingCaseKey() string {
 func (x *openingSession) openingCompanies() []string {
 	seen, out := map[string]bool{}, make([]string, 0, len(x.parts))
 	for _, part := range x.parts {
+		// 同一公司只纳入一次，跳过尚未核准岗位的行。
 		if part.post == nil || part.post.EmployerKey == "" || seen[part.post.EmployerKey] {
 			continue
 		}

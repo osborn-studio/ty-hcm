@@ -10,6 +10,7 @@ import (
 // profileRefs 为一行启用名单生成与现值可比的四类资料引用。
 func (x *openingSession) profileRefs() (perstore.OpeningProfile, error) {
 	v, keys := x.row.Values, x.vault.Keys
+	// 姓名、手机、证件和银行卡分别按各自用途派生引用。
 	name, err := data.OpeningProfileRef(keys, "NAME", []byte(v["姓名"]))
 	if err != nil {
 		return perstore.OpeningProfile{}, roles.ErrConflict
@@ -18,6 +19,7 @@ func (x *openingSession) profileRefs() (perstore.OpeningProfile, error) {
 	if err != nil {
 		return perstore.OpeningProfile{}, roles.ErrConflict
 	}
+	// 证件复用写入时的企业匹配标记规则。
 	doc, err := keys.DocumentMarker(openingDocument(v["证件类型"]), []byte(v["证件号码"]))
 	if err != nil {
 		return perstore.OpeningProfile{}, roles.ErrConflict
@@ -36,6 +38,7 @@ func (x *openingSession) payRef() (string, error) {
 		return "", roles.ErrConflict
 	}
 	v := x.row.Values
+	// 待遇引用必须同时覆盖工资组、币种、单位、政策版和金额。
 	terms := data.OpeningPayTerms{Group: v["工资组"], Currency: d.Currency, Unit: d.Unit, Policy: d.Payroll.ID, Amount: v["工资金额"]}
 	ref, err := data.OpeningPayRef(x.vault.Keys, terms)
 	if err != nil {

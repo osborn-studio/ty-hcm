@@ -33,20 +33,26 @@ func (x *openingSession) openingFillPay(plan perstore.OpeningPlan, in openingIns
 	if err != nil {
 		return err
 	}
+	// 逐份缺待遇工作在当前公司名单行内复算并补首版。
 	for work, ref := range plan.Pay {
-		job := openingJob(jobs, work)
-		if job == nil {
-			return roles.ErrConflict
-		}
-		part := x.partForCompany(job.EmployerKey)
-		if part == nil {
-			return roles.ErrConflict
-		}
-		if err := part.fillExistingPay(job, ref, in); err != nil {
+		if err := x.fillPlanPay(jobs, work, ref, in); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// fillPlanPay 按原工作和公司行定位后交首版待遇写入。
+func (x *openingSession) fillPlanPay(jobs []*ent.HcmPerEmployment, work int64, ref string, in openingInstall) error {
+	job := openingJob(jobs, work)
+	if job == nil {
+		return roles.ErrConflict
+	}
+	part := x.partForCompany(job.EmployerKey)
+	if part == nil {
+		return roles.ErrConflict
+	}
+	return part.fillExistingPay(job, ref, in)
 }
 
 // openingJob 在已锁同人工作中定位待补待遇的一份。

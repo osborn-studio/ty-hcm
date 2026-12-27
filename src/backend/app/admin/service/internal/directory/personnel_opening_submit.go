@@ -240,16 +240,22 @@ func (x *openingSession) reserveGroup() error {
 	if err != nil {
 		return err
 	}
+	// 逐公司判断是否已有采用来源，再由原单事务占号。
 	for _, y := range x.parts {
-		if adopted[y.origin] {
-			if !active[y.post.EmployerKey] {
-				return roles.ErrConflict
-			}
-			continue
-		}
-		if err := y.openingClaim().reserve(); err != nil {
+		if err := x.reservePart(y, adopted, active); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// reservePart 已采用的来源只在现职补缺时放行，否则登记新在办。
+func (x *openingSession) reservePart(y *openingSession, adopted, active map[string]bool) error {
+	if adopted[y.origin] {
+		if !active[y.post.EmployerKey] {
+			return roles.ErrConflict
+		}
+		return nil
+	}
+	return y.openingClaim().reserve()
 }

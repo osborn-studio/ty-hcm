@@ -36,11 +36,13 @@ func (x *openingSession) openingProfile(id int64, add perstore.OpeningProfile, u
 // profileFields 按计划补齐缺失的姓名、手机和证件，不把空项当清除。
 func (x *openingSession) profileFields(a data.ProfileAdoption, add perstore.OpeningProfile) error {
 	v := x.row.Values
+	// 只补计划确认缺失的字段，已有值保持不动。
 	if add.Name != "" {
 		if err := x.openingField(a, "NAME", []byte(v["姓名"])); err != nil {
 			return err
 		}
 	}
+	// 手机号和证件分别按现用途写入。
 	if add.Phone != "" {
 		if err := x.openingField(a, "PHONE", []byte(v["手机号"])); err != nil {
 			return err

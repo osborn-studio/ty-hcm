@@ -32,6 +32,7 @@ func (x *openingSession) activeOwnerCompanies() (map[string]bool, error) {
 	if x.frozen.Person <= 0 || len(companies) == 0 {
 		return out, nil
 	}
+	// 只取当前仍有效的在职公司，离职历史不算补缺。
 	rows, err := x.Tx.HcmPerStaffUse.Query().Where(use.TenantID(x.lookup.Tenant), use.PersonID(x.frozen.Person),
 		use.Role("WORK"), use.ReplacedByIsNil(), use.CompanyKeyIn(companies...),
 		use.Or(use.ValidUntilIsNil(), use.ValidUntilGT(x.Now))).Select(use.FieldCompanyKey).Strings(x.ctx)
@@ -51,6 +52,7 @@ func (x *openingSession) revisionClaims() (map[string]bool, error) {
 	if len(origins) == 0 {
 		return out, nil
 	}
+	// 只回读本修订仍占用的在办来源，旧行没有新来源。
 	rows, err := x.Tx.HcmPerClaim.Query().Where(claim.TenantID(x.lookup.Tenant), claim.RevisionID(x.rev.ID),
 		claim.SourceSystem("PER"), claim.SourceKind("OPENING"), claim.SourceKeyIn(origins...), claim.SourceVersion("1"),
 		claim.State("OPEN")).Select(claim.FieldSourceKey).Strings(x.ctx)

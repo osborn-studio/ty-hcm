@@ -32,29 +32,46 @@ type OpeningFactQuery struct {
 	Companies []string    // 本次名单涉及的公司
 }
 
+// openingFactsData 同一锁内装载的现值、在职、号史和在办四组事实。
+type openingFactsData struct {
+	profile perstore.OpeningProfile // 共用资料引用
+	active  []perstore.OpeningWork  // 完整在职范围
+	history []perstore.StaffWork    // 原号归属与工作段
+	matters []per.Matter            // 在办及已生效工作
+}
+
 // LoadOpeningFacts 填充在册补缺所需的现值、在职、号史和在办事实。
 func LoadOpeningFacts(ctx context.Context, tx *ent.Tx, q OpeningFactQuery, g *perstore.OpeningGroup) error {
 	if tx == nil || q.valid() != nil || g == nil {
 		return roles.ErrInvalid
 	}
-	profile, err := q.openingProfile(ctx, tx)
+	f, err := q.loadFacts(ctx, tx)
 	if err != nil {
 		return err
 	}
-	active, err := q.openingActive(ctx, tx)
-	if err != nil {
-		return err
-	}
-	history, err := q.openingHistory(ctx, tx)
-	if err != nil {
-		return err
-	}
-	matters, err := q.openingMatters(ctx, tx)
-	if err != nil {
-		return err
-	}
-	g.Profile, g.Active, g.History, g.Matters = profile, active, history, matters
+	// 四类事实在同一锁内交付，任何一类失败都不采用部分结果。
+	g.Profile, g.Active, g.History, g.Matters = f.profile, f.active, f.history, f.matters
 	return nil
+}
+
+// loadFacts 逐项读取四组事实，任一项失败整组返回。
+func (q OpeningFactQuery) loadFacts(ctx context.Context, tx *ent.Tx) (openingFactsData, error) {
+	var out openingFactsData
+	var err error
+	// 先核资料现值、在职范围、原号历史和在办事项，再交给判定层。
+	if out.profile, err = q.openingProfile(ctx, tx); err != nil {
+		return openingFactsData{}, err
+	}
+	if out.active, err = q.openingActive(ctx, tx); err != nil {
+		return openingFactsData{}, err
+	}
+	if out.history, err = q.openingHistory(ctx, tx); err != nil {
+		return openingFactsData{}, err
+	}
+	if out.matters, err = q.openingMatters(ctx, tx); err != nil {
+		return openingFactsData{}, err
+	}
+	return out, nil
 }
 
 // valid 拒绝缺企业、缺主体、缺密钥或未取锁内时刻的查询。
@@ -76,12 +93,19 @@ func (q OpeningFactQuery) openingProfile(ctx context.Context, tx *ent.Tx) (perst
 	if err != nil {
 		return perstore.OpeningProfile{}, err
 	}
+	// 逐项核对当前值引用，缺失字段留空交给补缺差额处理。
+	return q.profileRefs(rows, secrets)
+}
+
+// profileRefs 把四类现值密文转换为可比较引用，重复或未知字段一律拒绝。
+func (q OpeningFactQuery) profileRefs(rows []*ent.HcmPerProfile, secrets map[int64]*ent.HcmPerSecret) (perstore.OpeningProfile, error) {
 	var out perstore.OpeningProfile
 	refs := map[string]*string{"NAME": &out.Name, "PHONE": &out.Phone, "ID": &out.Document, "CARD": &out.Card}
 	seen := map[string]bool{}
 	for _, row := range rows {
-		ref, e := q.profileRef(row, currentProfileSecret(row, secrets))
-		if e != nil || refs[row.FieldCode] == nil || seen[row.FieldCode] {
+		// 同字段只能有一条现行版本，值引用由密文校验后生成。
+		ref, err := q.profileRef(row, currentProfileSecret(row, secrets))
+		if err != nil || refs[row.FieldCode] == nil || seen[row.FieldCode] {
 			return perstore.OpeningProfile{}, roles.ErrConflict
 		}
 		seen[row.FieldCode] = true
@@ -102,6 +126,7 @@ func (q OpeningFactQuery) profileSecrets(ctx context.Context, tx *ent.Tx, rows [
 	if len(ids) == 0 {
 		return out, nil
 	}
+	// 一次批量取回全部当前密文行，再按主键建索引。
 	list, err := tx.HcmPerSecret.Query().Where(s.TenantID(q.Tenant), s.IDIn(ids...)).All(ctx)
 	if err != nil {
 		return nil, err
@@ -112,7 +137,7 @@ func (q OpeningFactQuery) profileSecrets(ctx context.Context, tx *ent.Tx, rows [
 	return out, nil
 }
 
-// profileSecret 缺密文引用的现值不能被当成已核事实。
+// currentProfileSecret 缺密文引用的现值不能被当成已核事实。
 func currentProfileSecret(row *ent.HcmPerProfile, secrets map[int64]*ent.HcmPerSecret) *ent.HcmPerSecret {
 	if row.SecretID == nil {
 		return nil
@@ -125,6 +150,7 @@ func (q OpeningFactQuery) profileRef(row *ent.HcmPerProfile, secret *ent.HcmPerS
 	if secret == nil || secret.Item != row.FieldCode || secret.Cipher == nil || secret.EraseState != "OPEN" || secret.PurgedAt != nil {
 		return "", roles.ErrConflict
 	}
+	// 现值密文先完整验读，再按字段生成引用。
 	plain, err := q.Keys.verify(secret)
 	defer clear(plain)
 	if err != nil {
@@ -132,13 +158,16 @@ func (q OpeningFactQuery) profileRef(row *ent.HcmPerProfile, secret *ent.HcmPerS
 	}
 	switch row.FieldCode {
 	case "ID":
+		// 证件引用直接复用写入时保存的企业匹配标记。
 		if secret.Marker == nil || *secret.Marker == "" {
 			return "", roles.ErrConflict
 		}
 		return *secret.Marker, nil
 	case "CARD":
+		// 银行卡按开户行和卡号规范化比较。
 		return q.cardRef(plain)
 	default:
+		// 姓名和手机号按同一用途派生引用。
 		return OpeningProfileRef(q.Keys, row.FieldCode, plain)
 	}
 }
@@ -153,6 +182,12 @@ func (q OpeningFactQuery) cardRef(plain []byte) (string, error) {
 		return "", roles.ErrConflict
 	}
 	return OpeningCardRef(q.Keys, card.Name, card.Number)
+}
+
+// activeTables 一次批量读取的在职主岗和待遇表。
+type activeTables struct {
+	segs map[int64]*ent.HcmPerSegment // 当前主岗
+	pays map[int64]*ent.HcmPerPay     // 当前待遇，缺失为空
 }
 
 // openingActive 重算完整在职范围、主岗门店和现行待遇引用。
@@ -170,15 +205,8 @@ func (q OpeningFactQuery) openingActive(ctx context.Context, tx *ent.Tx) ([]pers
 	if err != nil {
 		return nil, err
 	}
-	out := make([]perstore.OpeningWork, 0, len(uses))
-	for _, use := range uses {
-		row, err := q.activeWork(ctx, tx, use, segs[use.Work], pays[use.Work])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, row)
-	}
-	return out, nil
+	// 批量表交给逐份在职核对，不再逐行查询数据库。
+	return q.activeWorks(ctx, tx, uses, activeTables{segs: segs, pays: pays})
 }
 
 // activeIDs 只取一次在职工作中的编号供批量查询。
@@ -190,6 +218,20 @@ func activeIDs(uses []ProfileUse) []int64 {
 	return ids
 }
 
+// activeWorks 逐份组合在职范围与现行待遇引用。
+func (q OpeningFactQuery) activeWorks(ctx context.Context, tx *ent.Tx, uses []ProfileUse, tables activeTables) ([]perstore.OpeningWork, error) {
+	out := make([]perstore.OpeningWork, 0, len(uses))
+	for _, use := range uses {
+		// 每份现职对应唯一主岗门店和当前待遇。
+		row, err := q.activeWork(ctx, tx, use, tables)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
 // activeSegments 批量读当前主岗，重复主岗不能任取其一。
 func (q OpeningFactQuery) activeSegments(ctx context.Context, tx *ent.Tx, ids []int64) (map[int64]*ent.HcmPerSegment, error) {
 	rows, err := tx.HcmPerSegment.Query().Where(g.TenantID(q.Tenant), g.EmploymentIDIn(ids...), g.Kind("PRIMARY"), g.ReplacedByIsNil(),
@@ -199,6 +241,7 @@ func (q OpeningFactQuery) activeSegments(ctx context.Context, tx *ent.Tx, ids []
 	}
 	out := map[int64]*ent.HcmPerSegment{}
 	for _, row := range rows {
+		// 同一工作存在两段当前主岗时停止判断。
 		if out[row.EmploymentID] != nil {
 			return nil, roles.ErrConflict
 		}
@@ -216,6 +259,7 @@ func (q OpeningFactQuery) activePays(ctx context.Context, tx *ent.Tx, ids []int6
 	}
 	out := map[int64]*ent.HcmPerPay{}
 	for _, row := range rows {
+		// 同一工作存在两份当前待遇时不任选其一代入。
 		if out[row.EmploymentID] != nil {
 			return nil, roles.ErrConflict
 		}
@@ -225,7 +269,8 @@ func (q OpeningFactQuery) activePays(ctx context.Context, tx *ent.Tx, ids []int6
 }
 
 // activeWork 组合一份在职范围与当前待遇引用。
-func (q OpeningFactQuery) activeWork(ctx context.Context, tx *ent.Tx, use ProfileUse, seg *ent.HcmPerSegment, row *ent.HcmPerPay) (perstore.OpeningWork, error) {
+func (q OpeningFactQuery) activeWork(ctx context.Context, tx *ent.Tx, use ProfileUse, tables activeTables) (perstore.OpeningWork, error) {
+	seg, row := tables.segs[use.Work], tables.pays[use.Work]
 	if seg == nil || seg.OrgID <= 0 {
 		return perstore.OpeningWork{}, roles.ErrConflict
 	}
@@ -233,6 +278,7 @@ func (q OpeningFactQuery) activeWork(ctx context.Context, tx *ent.Tx, use Profil
 	if err != nil {
 		return perstore.OpeningWork{}, err
 	}
+	// 门店取当前主岗，工资引用按完整待遇计算。
 	area := per.ActionArea{Book: use.Book, Company: use.Company, Store: strconv.FormatInt(seg.OrgID, 10)}
 	return perstore.OpeningWork{Work: use.Work, Area: area, Pay: ref}, nil
 }
@@ -246,6 +292,7 @@ func (q OpeningFactQuery) workPayRef(ctx context.Context, tx *ent.Tx, row *ent.H
 	if err != nil || secret.Cipher == nil || secret.EraseState != "OPEN" || secret.PurgedAt != nil {
 		return "", roles.ErrConflict
 	}
+	// 金额密文验读后计入待遇等值引用。
 	plain, err := q.Keys.verify(secret)
 	defer clear(plain)
 	if err != nil {
@@ -260,7 +307,7 @@ func (q OpeningFactQuery) openingHistory(ctx context.Context, tx *ent.Tx) ([]per
 	if len(companies) == 0 {
 		return nil, roles.ErrInvalid
 	}
-	owners, err := tx.HcmPerStaffOwner.Query().Where(o.TenantID(q.Tenant), o.CompanyKeyIn(companies...)).Order(ent.Asc(o.FieldID)).All(ctx)
+	owners, err := q.historyOwners(ctx, tx, companies)
 	if err != nil || len(owners) == 0 {
 		return nil, err
 	}
@@ -268,12 +315,24 @@ func (q OpeningFactQuery) openingHistory(ctx context.Context, tx *ent.Tx) ([]per
 	if err != nil {
 		return nil, err
 	}
+	// 只把已核原号主和未替代工作主号段映射成号史。
+	return staffWorks(owners, uses)
+}
+
+// historyOwners 按目标公司批量读原号主，不依赖当前可见范围。
+func (q OpeningFactQuery) historyOwners(ctx context.Context, tx *ent.Tx, companies []string) ([]*ent.HcmPerStaffOwner, error) {
+	return tx.HcmPerStaffOwner.Query().Where(o.TenantID(q.Tenant), o.CompanyKeyIn(companies...)).Order(ent.Asc(o.FieldID)).All(ctx)
+}
+
+// staffWorks 按原号主索引工作主号用途，缺号主引用即拒绝。
+func staffWorks(owners []*ent.HcmPerStaffOwner, uses []*ent.HcmPerStaffUse) ([]perstore.StaffWork, error) {
 	byID := map[int64]*ent.HcmPerStaffOwner{}
 	for _, row := range owners {
 		byID[row.ID] = row
 	}
 	out := make([]perstore.StaffWork, 0, len(uses))
 	for _, row := range uses {
+		// 每条工作主号用途都必须能回到本次已核号主。
 		owner := byID[row.OwnerID]
 		if owner == nil {
 			return nil, roles.ErrConflict
@@ -289,6 +348,7 @@ func (q OpeningFactQuery) staffUses(ctx context.Context, tx *ent.Tx, owners []*e
 	for i, v := range owners {
 		ids[i] = v.ID
 	}
+	// 按号主与起始日排序，保持历史期间比较稳定。
 	return tx.HcmPerStaffUse.Query().Where(u.TenantID(q.Tenant), u.OwnerIDIn(ids...), u.Role("WORK"), u.ReplacedByIsNil()).
 		Order(ent.Asc(u.FieldOwnerID), ent.Asc(u.FieldValidFrom), ent.Asc(u.FieldID)).All(ctx)
 }
@@ -325,6 +385,7 @@ func (q OpeningFactQuery) openingMatters(ctx context.Context, tx *ent.Tx) ([]per
 	}
 	out := make([]per.Matter, 0, len(jobs)+1)
 	for _, job := range jobs {
+		// 已生效事实按工作逐条纳入，原号补缺仍由号史规则核对。
 		out = append(out, workMatter(q.Root, job))
 	}
 	return q.appendActiveDockets(ctx, tx, out)
@@ -349,6 +410,7 @@ func (q OpeningFactQuery) appendActiveDockets(ctx context.Context, tx *ent.Tx, o
 	}
 	day := q.At.Format(time.DateOnly)
 	for _, row := range rows {
+		// 缺公司或原单编号的未结入职不能静默忽略。
 		if row.CompanyKey == "" || row.CaseID <= 0 {
 			return nil, roles.ErrConflict
 		}

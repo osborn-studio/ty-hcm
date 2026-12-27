@@ -135,12 +135,14 @@ func wide57(t *testing.T, raw []byte, cols int) []byte {
 	t.Helper()
 	parts := splitZip57(t, raw)
 	var b strings.Builder
+	// 首行写满指定列数，第二行副本用于通过最小行数检查。
 	b.WriteString(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">`)
 	for i := 1; i <= cols; i++ {
 		ref := columnName57(i) + "1"
 		fmt.Fprintf(&b, `<c r="%s" t="inlineStr"><is><t>%d</t></is></c>`, ref, i)
 	}
 	b.WriteString(`</row><row r="2">`)
+	// 数据行保持与首行同宽，避免先撞宽度校验。
 	for i := 1; i <= cols; i++ {
 		ref := columnName57(i) + "2"
 		fmt.Fprintf(&b, `<c r="%s" t="inlineStr"><is><t>x</t></is></c>`, ref)
@@ -230,6 +232,7 @@ func joinZip57(t *testing.T, parts map[string][]byte) []byte {
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	names := make([]string, 0, len(parts))
+	// 条目名固定排序，保证同一内容生成稳定摘要。
 	for name := range parts {
 		names = append(names, name)
 	}
@@ -237,6 +240,7 @@ func joinZip57(t *testing.T, parts map[string][]byte) []byte {
 	for _, name := range names {
 		f, err := w.Create(name)
 		require.NoError(t, err)
+		// 每个条目只写一次，不重复归档。
 		_, err = f.Write(parts[name])
 		require.NoError(t, err)
 	}

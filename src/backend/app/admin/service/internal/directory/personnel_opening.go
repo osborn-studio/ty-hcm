@@ -219,7 +219,7 @@ func (x *openingSession) checkOpeningRow() error {
 
 // openingIdentity 已核在册人员按同证或原号复用，其他同名仍须先核实。
 func (x *openingSession) openingIdentity(rows []perfile.Row) error {
-	q, v := x.lookup, x.row.Values
+	v := x.row.Values
 	marker, err := x.vault.Keys.DocumentMarker(openingDocument(v["证件类型"]), []byte(v["证件号码"]))
 	if err != nil {
 		return err
@@ -232,27 +232,8 @@ func (x *openingSession) openingIdentity(rows []perfile.Row) error {
 	if err != nil {
 		return err
 	}
-	// 同一证件与公司原号不得指向不同现档。
-	if mid > 0 && oid > 0 && (mid != oid || mroot != oroot) {
-		return roles.ErrConflict
-	}
-	id, root := mid, mroot
-	if id == 0 {
-		id, root = oid, oroot
-	}
-	if id > 0 {
-		if err := x.sameNameOther(id, v["姓名"]); err != nil {
-			return err
-		}
-		x.frozen.Person, x.frozen.Subject = id, root
-		return nil
-	}
-	if err := x.sameNameOther(0, v["姓名"]); err != nil {
-		return err
-	}
-	// 主体用企业内核准的独立匹配键派生，原工号不作为人员身份。
-	x.frozen.Subject = orgDigest([]any{"OPENING", q.Tenant, marker})
-	return nil
+	// 同证件与原号必须指向同一现档，否则按冲突或新档处理。
+	return x.assignOpeningPerson(openingMatch{marker: marker, mid: mid, mroot: mroot, oid: oid, oroot: oroot})
 }
 
 // bindOpening 对照全组原工号与真实人员键生成稳定组号。

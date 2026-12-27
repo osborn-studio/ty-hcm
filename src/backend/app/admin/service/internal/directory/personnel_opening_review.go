@@ -135,36 +135,64 @@ func (x *openingSession) openingEvidence(lines []*ent.HcmPerImportLine) (Opening
 	return OpeningEvidence{Attempt: a, Receipt: receipt, Group: group, Verdict: x.in.Decision}, err
 }
 
-// openingGroup 真实主岗与实际容量在采用事务中重算。
-func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
+// openingSetup 汇总本次双人授权与冻结依据。
+type openingSetup struct {
+	maker, checker per.ActionAuthority // 经办与独立核对授权
+	review         perstore.OpeningReview
+	basis          perstore.OpeningBasis
+}
+
+// openingSetup 重新取得当前双人授权及原组冻结依据。
+func (x *openingSession) openingSetup() (openingSetup, error) {
 	q, f := x.lookup, x.frozen
 	maker, err := x.openingMaker()
 	if err != nil {
-		return perstore.OpeningGroup{}, err
+		return openingSetup{}, err
 	}
 	checker, err := x.openingAuthority(x.access, "enroll_check")
 	if err != nil {
-		return perstore.OpeningGroup{}, err
+		return openingSetup{}, err
 	}
+	// 人员和双方权限均在本企业锁内重取，不接受旧结论。
 	review := perstore.OpeningReview{Tenant: q.Tenant, Person: f.Subject, Members: []string{f.Subject}, Maker: maker, Checker: checker, Salary: true}
-	b := perstore.OpeningBasis{Group: x.group.ID, Attempt: f.Attempt, Digest: x.unit.Digest, Facts: f.Facts, Maker: f.Maker, Checker: checker.Basis, Count: len(x.parts)}
+	basis := perstore.OpeningBasis{Group: x.group.ID, Attempt: f.Attempt, Digest: x.unit.Digest, Facts: f.Facts, Maker: f.Maker, Checker: checker.Basis, Count: len(x.parts)}
+	return openingSetup{maker: maker, checker: checker, review: review, basis: basis}, nil
+}
 
-	group := perstore.OpeningGroup{Frozen: b, Current: b, Review: review, Names: perstore.OpeningNames{Epoch: 1, Set: f.Facts}, Day: x.access.q.Date}
-	// 与正式转实共用外层锁和原占用。
-	jobs, err := x.openingSeats(&group, maker)
+// openingGroup 真实主岗与实际容量在采用事务中重算。
+func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
+	setup, err := x.openingSetup()
 	if err != nil {
 		return perstore.OpeningGroup{}, err
 	}
-	if x.frozen.Person > 0 {
-		if err = x.loadOpeningFacts(&group); err != nil {
-			return perstore.OpeningGroup{}, err
-		}
+	group := perstore.OpeningGroup{Frozen: setup.basis, Current: setup.basis, Review: setup.review,
+		Names: perstore.OpeningNames{Epoch: 1, Set: x.frozen.Facts}, Day: x.access.q.Date}
+	// 与正式转实共用外层锁和原占用。
+	jobs, err := x.openingSeats(&group, setup.maker)
+	if err != nil {
+		return perstore.OpeningGroup{}, err
 	}
-	doc := data.SeatDocument{TenantID: q.Tenant, BookID: q.Book, CaseID: x.rev.CaseID, RevisionID: x.rev.ID}
-	order := data.SeatOrder{Document: doc, Jobs: jobs}
-	err = order.OpeningCapacity(x.ctx, x.Tx, &group)
+	if err = x.openingLoadFacts(&group); err != nil {
+		return perstore.OpeningGroup{}, err
+	}
+	err = x.openingCapacity(&group, jobs)
 	group.Complete = err == nil
 	return group, err
+}
+
+// openingLoadFacts 仅对在册人员装载现值、在职、号史与在办事实。
+func (x *openingSession) openingLoadFacts(group *perstore.OpeningGroup) error {
+	if x.frozen.Person == 0 {
+		return nil
+	}
+	return x.loadOpeningFacts(group)
+}
+
+// openingCapacity 在已持锁事务内读取实际岗位容量和占用。
+func (x *openingSession) openingCapacity(group *perstore.OpeningGroup, jobs []data.SeatJob) error {
+	q := x.lookup
+	doc := data.SeatDocument{TenantID: q.Tenant, BookID: q.Book, CaseID: x.rev.CaseID, RevisionID: x.rev.ID}
+	return data.SeatOrder{Document: doc, Jobs: jobs}.OpeningCapacity(x.ctx, x.Tx, group)
 }
 
 // openingFacts 在册补缺读取现值、在职、号史与在办，不把文件当现状。

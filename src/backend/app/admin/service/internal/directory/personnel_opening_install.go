@@ -23,29 +23,44 @@ func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string)
 	if proof == "" || len(plan.Create) > len(x.parts) {
 		return roles.ErrConflict
 	}
-	event, err := x.log(x.command, x.command.ObjectKey, workLog{Before: x.rev.Version, After: x.rev.Version + 1, Receipt: x.group.ID})
+	in, err := x.beginOpeningInstall(plan, proof)
 	if err != nil {
 		return err
 	}
-	p, err := x.openingInstallPerson(plan, proof)
-	if err != nil {
-		return err
-	}
-	in := openingInstall{proof: proof, person: p.ID, event: event}
 	if err = x.installOpeningRows(plan, in); err != nil {
 		return err
 	}
 	if err = x.openingFillPay(plan, in); err != nil {
 		return err
 	}
+	// 仅在资料确有缺项时采用现值，完整档案不重写。
 	if plan.Add == (perstore.OpeningProfile{}) {
 		return nil
 	}
-	uses, err := x.openingUses(in.person)
+	return x.openingProfileAdd(in.person, plan.Add)
+}
+
+// beginOpeningInstall 先记同批事件，再按计划确定本人现档。
+func (x *openingSession) beginOpeningInstall(plan perstore.OpeningPlan, proof string) (openingInstall, error) {
+	event, err := x.log(x.command, x.command.ObjectKey, workLog{Before: x.rev.Version, After: x.rev.Version + 1, Receipt: x.group.ID})
+	if err != nil {
+		return openingInstall{}, err
+	}
+	// 现档由原身份和本次计划共同确定，缺失即回滚。
+	p, err := x.openingInstallPerson(plan, proof)
+	if err != nil {
+		return openingInstall{}, err
+	}
+	return openingInstall{proof: proof, person: p.ID, event: event}, nil
+}
+
+// openingProfileAdd 在锁内重算完整在职用途后只补缺失资料。
+func (x *openingSession) openingProfileAdd(person int64, add perstore.OpeningProfile) error {
+	uses, err := x.openingUses(person)
 	if err != nil {
 		return err
 	}
-	return x.openingProfile(p.ID, plan.Add, uses)
+	return x.openingProfile(person, add, uses)
 }
 
 // openingInstallPerson 在册补缺复用有效现档，首次建档须整组新增。
