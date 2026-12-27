@@ -26,16 +26,21 @@ import (
 
 // formal0037 共用同一批已核准的业务日和门店，不预置原单、待办和受理结论。
 type formal0037 struct {
-	*approvalEnv                          // 两位独立登录人
-	*formalClock0037                      // 本用例的办理时刻
-	keys             *data.PersonnelKeys  // 同企业独立材料和金额密钥
-	supervisor       string               // 由启用流程产生的实际人员键
-	primary          int64                // 正式上级主岗
-	post             int64                // 本店核准岗位
-	ctx              context.Context      // 本用例的企业上下文
-	day              string               // 本次到岗日
-	maker, checkerHR directory.SelfAccess // 正式配置的独立准备人和核准人
-	store            data.SecretRepo      // 原件和录入资料共用的密钥目录
+	*approvalEnv                                   // 两位独立登录人
+	*formalClock0037                               // 本用例的办理时刻
+	keys             *data.PersonnelKeys           // 同企业独立材料和金额密钥
+	supervisor       string                        // 由启用流程产生的实际人员键
+	primary          int64                         // 正式上级主岗
+	post             int64                         // 本店核准岗位
+	firstDay         string                        // 默认入职日
+	position         string                        // 当前核准岗位键
+	person           formalApplicant0037           // 当前申请
+	people           int                           // 已正式建档的申请人数
+	companies        map[string]*formalCompany0037 // 每家公司独立的号段与岗位
+	ctx              context.Context               // 本用例的企业上下文
+	day              string                        // 本次到岗日
+	maker, checkerHR directory.SelfAccess          // 正式配置的独立准备人和核准人
+	store            data.SecretRepo               // 原件和录入资料共用的密钥目录
 }
 
 // formalCatalog0037 真实机构授权和独立配置权限。
@@ -84,6 +89,9 @@ func (options formalOptions0037) begin0037(t *testing.T, a *approvalEnv, ctx con
 	}
 	x := &formal0037{approvalEnv: a, ctx: ctx, formalClock0037: c, day: day, maker: configActor11(t, a.reader), checkerHR: configActor11(t, a.checker)}
 	x.setup0037(t)
+	// 初始化第一家公司的独立职位和号段。
+	x.firstDay, x.position, x.person = x.day, "post1", (formalApplicant0037{}).applicant0037(1)
+	x.companies = map[string]*formalCompany0037{"co1": {post: x.post, position: x.position, prefix: "ST"}}
 	return x
 }
 
@@ -168,8 +176,8 @@ func (x *formal0037) issue0037(t *testing.T) data.EntryIssue {
 	t.Helper()
 	db, ctx, u := x.db.Client, x.ctx, x.maker.User
 	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(u.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
-	g := data.EntryRegistration{Tenant: u.TenantID, Book: u.BookID, Issuer: u.MembershipID, Company: "co1", Key: rand.Text(), Subject: "verified-joiner",
-		VerifiedRef: "verified", BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: "joiner", Name: "合成姓名", At: time.Now().UTC()}
+	g := data.EntryRegistration{Tenant: u.TenantID, Book: u.BookID, Issuer: u.MembershipID, Company: x.person.Company, Key: rand.Text(), Subject: x.person.Subject,
+		VerifiedRef: "verified", BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: x.person.Login, Name: x.person.Name, At: time.Now().UTC()}
 	g.Command = db.HcmCommand.Create().SetTenantID(int64(g.Tenant)).SetBookID(g.Book).SetActorKey(b.PersonKey).SetActionCode("PER_ISSUE").
 		SetObjectKey(g.Key).SetRequestKey(rand.Text()).SetRequestDigest(g.BodyDigest).SetTraceID(rand.Text()).SetOutcome("ACCEPTED").SetResultRef("accepted").SaveX(ctx).ID
 	// 只按当前登记真实归根，禁止预分配正式人员。
@@ -183,19 +191,19 @@ func (x *formal0037) issue0037(t *testing.T) data.EntryIssue {
 // seal0037 密封时工资与单位来自正式组合，门店与上级由发单岗位重新核准。
 func (x *formal0037) seal0037(tx *ent.Tx, v data.EntryIssue, pos data.IssuePosition, day time.Time) error {
 	q := perstore.Lookup{Tenant: 1, Book: x.book.ID, Store: "4001", Day: day}
-	duty, err := q.Duty(x.ctx, tx.Client(), perstore.DutyRequest{Company: "co1", Group: "pay2"})
+	duty, err := q.Duty(x.ctx, tx.Client(), perstore.DutyRequest{Company: x.person.Company, Group: "pay2"})
 	if err != nil {
 		return fmt.Errorf("取正式职责 %w", err)
 	}
-	p := per.EntryTerms{Company: "co1", Store: 4001, Position: "post1", Start: x.day, Employment: "FULL", NoProbation: true, Supervisor: x.supervisor, Seat: "COUNT", PayGroup: "pay2", Amount: "6300"}
-	terms := per.IssueTerms{PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit, NoTrial: true, Capacity: p.Seat}
-	terms.Arrangement = per.EntryArrangement{Company: p.Company, Store: "4001", Position: p.Position, Relation: "FULL_TIME", Start: x.day, Supervisor: p.Supervisor, PayAmount: p.Amount}
+	p := x.terms0037()
+	terms := per.IssueTerms{PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit, NoTrial: true, Capacity: p.Seat, Reason: p.ExemptReason}
+	terms.Arrangement = per.EntryArrangement{Company: p.Company, Store: "4001", Position: p.Position, Relation: x.person.Relation, Start: x.day, Supervisor: p.Supervisor, PayAmount: p.Amount}
 	a, err := pos.Arrange(x.ctx, tx, terms)
 	if err != nil {
 		return fmt.Errorf("岗位 %w", err)
 	}
 	// 使用第 4 批的密封格式与传递用途。
-	plan, err := p.Resolve(per.EntryCatalog{Company: a.Company, Store: 4001, Position: a.Position, Department: a.Department, Worksite: a.Location, Eligible: []string{a.Supervisor}, PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit})
+	plan, err := p.Resolve(per.EntryCatalog{Company: a.Company, Store: 4001, Position: a.Position, Department: a.Department, Worksite: a.Location, Eligible: []string{a.Supervisor}, CanExempt: p.Employment == "LABOR", PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit})
 	if err != nil {
 		return err
 	}
@@ -207,16 +215,5 @@ func (x *formal0037) seal0037(tx *ent.Tx, v data.EntryIssue, pos data.IssuePosit
 // TestPER0037FormalCycle 第一份新单不得依赖旧来源或旧占编批准件。
 func TestPER0037FormalCycle(t *testing.T) {
 	x := startFormal0037(t)
-	d := x.register0037(t)
-	r := x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)
-	if r.SubjectKey == nil || *r.SubjectKey != "4001" || *r.SubjectKey == d.SubjectKey || string(r.Payload) != "{}" || d.PersonID != nil {
-		t.Fatal("发单伪造来源或预建档案")
-	}
-	t.Log("无旧来源发单完成")
-	if x.db.Client.HcmPerSeries.Query().CountX(x.ctx) != 1 {
-		t.Error("公司工号双核后未形成可受理的号段")
-	}
-	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
-	v, ap := x.approve0037(t, d)
-	x.arrive0037(t, v, ap)
+	x.employ0037(t, formalApplicant0037{})
 }
