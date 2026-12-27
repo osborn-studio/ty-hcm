@@ -219,8 +219,15 @@ func TestPER0017RestoreInvalidates(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
 	approvalConfirm(t, a.officer, entryAction(blocked, "RESTORE"))
+	// 失效签署先留证再返回冲突，首次错误体的跟踪号须能查回原命令和事件。
+	p := watch74(t, a.officer, "change")
 	a.officer.call(t, approvalPath+"change", old, 409)
+	first := *p
+	original := first.saved(t, "TERMINATE")
 	a.officer.call(t, approvalPath+"change", old, 409)
+	if p.id == original.trace || first.saved(t, "TERMINATE") != original {
+		t.Fatal("冲突重放复用入口跟踪号或更改了首次签署记录")
+	}
 	decision := db.HcmPerDecision.Query().OnlyX(ctx)
 	if decision.State != "INVALID" {
 		t.Fatal("恢复后的旧终止签名未留下失效决定")

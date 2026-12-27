@@ -1,13 +1,17 @@
+// 办理命令、回执与审计事件共享受理时的跟踪依据。
 package directory
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"strings"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/flow"
-	"strings"
+	"go-wind-admin/app/admin/service/internal/perlog"
 )
 
 // request 绑定企业、账套、实际发起账号和操作摘要。
@@ -37,10 +41,18 @@ func (x *workSession) prior(q flow.Request) (*ent.HcmCommand, error) {
 	return c, flow.Replay(saved, q, true)
 }
 
-// record 受理、状态与事件处于同一写事务。
+// workflowTrace 只信任服务端受控入口建立的跟踪号，无入口的任务独立生成随机号。
+func workflowTrace(ctx context.Context) string {
+	if id := perlog.Trace(ctx); id != "" {
+		return id
+	}
+	return rand.Text()
+}
+
+// record 受理、状态与事件处于同一写事务。重放只回查原命令，不更换原号。
 func (x *workSession) record(q flow.Request, result, outcome string) (*ent.HcmCommand, error) {
 	return x.Tx.HcmCommand.Create().SetTenantID(int64(q.TenantID)).SetBookID(q.BookID).SetActorKey(q.ActorKey).SetActionCode(q.ActionCode).
-		SetObjectKey(q.ObjectKey).SetRequestKey(q.RequestKey).SetRequestDigest(q.Digest).SetTraceID(rand.Text()).SetOutcome(outcome).SetResultRef(result).Save(x.ctx)
+		SetObjectKey(q.ObjectKey).SetRequestKey(q.RequestKey).SetRequestDigest(q.Digest).SetTraceID(workflowTrace(x.ctx)).SetOutcome(outcome).SetResultRef(result).Save(x.ctx)
 }
 
 // workLog 只保留请求依据的摘要、稳定编号和受理元数据。
