@@ -46,23 +46,39 @@ type EntryItemDecision struct {
 
 // RecordEntryReview 调用方在命令事务持有权限锁，失败按原事务整体回滚。
 func RecordEntryReview(ctx context.Context, tx *ent.Tx, q EntryReviewCommand) error {
+	k, err := q.current(ctx, tx)
+	if err != nil {
+		return err
+	}
+	form, err := q.draft(ctx, tx, k)
+	if err != nil {
+		return err
+	}
+	if err = q.change(ctx, tx, form); err != nil {
+		return err
+	}
+	return q.persist(ctx, tx, k, form.EntryForm)
+}
+
+// current 核验、更正和代录传送都以同一原单、填写代次及实际经办身份为准。
+func (q EntryReviewCommand) current(ctx context.Context, tx *ent.Tx) (reviewDocket, error) {
 	if tx == nil || q.Actor == "" || q.Actor == q.Principal || q.Member <= 0 || q.Binding <= 0 || q.Command <= 0 || q.At.IsZero() || !digestOK(q.Digest) {
-		return roles.ErrInvalid
+		return reviewDocket{}, roles.ErrInvalid
 	}
 	access, err := tx.HcmPerEntryAccess.Query().Where(e.TenantID(q.Tenant), e.BookID(q.Book), e.CaseID(q.Target.Case),
 		e.StateIn("WRITABLE", "PENDING", "READ_ONLY")).ForUpdate().Only(ctx)
 	if err != nil {
-		return err
+		return reviewDocket{}, err
 	}
 	// 转录期间本人仍能读这张单，写入人只在办理稿上切换。
 	row, err := currentDocket(ctx, tx, access)
 	if err != nil {
-		return err
+		return reviewDocket{}, err
 	}
 	if !q.matches(row) {
-		return roles.ErrConflict
+		return reviewDocket{}, roles.ErrConflict
 	}
-	return q.apply(ctx, tx, reviewDocket{row: row, self: entryWriter(access)})
+	return reviewDocket{row: row, self: entryWriter(access)}, nil
 }
 
 // reviewDocket 保留本人定位，不能以经办人身份取代本人账号。
@@ -76,41 +92,38 @@ func (q EntryReviewCommand) matches(row *ent.HcmPerDocket) bool {
 	return formTarget(row) == q.Target && row.OwnerEpoch == q.OwnerEpoch && row.OwnerMember == q.Member && row.OwnerBindingID == q.Binding
 }
 
-// apply 只接收当前未送审修订，不借审批中或已批准的修订继续修改。
-func (q EntryReviewCommand) apply(ctx context.Context, tx *ent.Tx, k reviewDocket) error {
+// draft 只接收当前未送审修订，不借审批中或已批准的修订继续修改。
+func (q *EntryReviewCommand) draft(ctx context.Context, tx *ent.Tx, k reviewDocket) (*materialForm, error) {
 	ok, err := tx.HcmRevision.Query().Where(r.ID(q.Target.Revision), r.ApprovalState("DRAFT")).Exist(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !ok {
-		return roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
 	// 在原单锁内解读已有字段版本，避免覆盖最新值。
 	form, err := liveEntryForm(ctx, tx, k, q.At)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = q.restrictProxy(form); err != nil {
-		return err
+		return nil, err
 	}
-	if err = q.change(ctx, tx, &form); err != nil {
-		return err
-	}
-	return q.persist(ctx, tx, k, form)
+	return &materialForm{EntryForm: form, row: k.row, actor: q.Actor}, nil
 }
 
 // change 审核依据和变更字段不能在同一命令混送。
-func (q EntryReviewCommand) change(ctx context.Context, tx *ent.Tx, form *EntryForm) error {
+func (q EntryReviewCommand) change(ctx context.Context, tx *ent.Tx, form *materialForm) error {
 	if q.Action != "PROXY_SUBMIT" && len(q.Checked) > 0 {
 		return roles.ErrInvalid
 	}
 	switch q.Action {
 	case "TO_SELF", "TO_PROXY":
-		return q.switchWriter(form)
+		return q.switchWriter(&form.EntryForm)
 	case "PROXY_SAVE", "PROXY_SUBMIT":
 		return q.edit(ctx, tx, form)
 	case "CHECK":
-		return q.check(ctx, tx, form)
+		return q.check(ctx, tx, &form.EntryForm)
 	default:
 		return roles.ErrInvalid
 	}
