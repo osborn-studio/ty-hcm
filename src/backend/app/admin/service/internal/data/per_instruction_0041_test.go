@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/localdb"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -82,8 +84,8 @@ func execution41(t *testing.T, c *ent.Client, r *ent.HcmRevision, key string) *e
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	return c.HcmExecution.Create().SetTenantID(1).SetBookID(2).SetRevisionID(r.ID).SetInitiatorBindingID(9).SetOwnerMemberID(3).
-		SetInstructionKey(key + strings.Repeat("0", 63-len(key))).SetExecutorKey("local").SetHandlerCode(key).
-		SetEffectKey(strings.Repeat("e", 60) + key[:4]).SetInputDigest(strings.Repeat("i", 64)).SetDueAt(date41Old).SetState("READY").SaveX(ctx)
+		SetInstructionKey(fmt.Sprintf("%s-%d", key, r.ID)).SetExecutorKey("local").SetHandlerCode(key).
+		SetEffectKey(fmt.Sprintf("%s/%d", key, r.ID)).SetInputDigest(strings.Repeat("i", 64)).SetDueAt(date41Old).SetState("READY").SaveX(ctx)
 }
 
 // instruction41 原执行的未封指令代带冻结输入和依据摘要。
@@ -145,6 +147,41 @@ func TestPER0041InstructionSwitch(t *testing.T) {
 	}
 	if row := c.HcmPerInstruction.Query().Where(hcmperinstruction.Generation(2)).OnlyX(ctx); row.SealedAt != nil || c.HcmPerInstruction.Query().CountX(ctx) != 2 {
 		t.Fatal("被拒的切换留下了半份结果")
+	}
+}
+
+// TestPER0041InstructionAgain 第二次合法改期在前一代之上再立一代，只认最后生效版。
+func TestPER0041InstructionAgain(t *testing.T) {
+	c, ctx, s := db41(t)
+	first, err := switchIn41(ctx, c, s)
+	if err != nil || first.Generation != 2 {
+		t.Fatal("首次改期未立第二代", err)
+	}
+	// 另一笔关联单有自己的修订和执行，工号与编制归属由原单承接。
+	var prior *ent.HcmRevision
+	tx, err := c.Tx(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior = tx.HcmRevision.Query().Where(hcmrevision.CaseID(11)).Order(ent.Desc(hcmrevision.FieldRevisionNo)).FirstX(ctx)
+	next := tx.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(11).SetRevisionNo(3).SetOwnerMemberID(3).
+		SetOwnerBindingID(9).SetSubjectKey("subject").SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).
+		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(1).
+		SetSubmitterBindingID(9).SetAcceptNo("date-3").SetPreviousID(prior.ID).SaveX(ctx)
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	amend := execution41(t, c, next, "arrival_date")
+	second, err := switchIn41(ctx, c, switch41{Entry: s.Entry, Amend: amend.ID, Day: date41Old.AddDate(0, 0, 1)})
+	if err != nil || second.Generation != 3 || second.AmendID == nil || *second.AmendID != amend.ID || !second.EffectiveDay.Equal(date41Old.AddDate(0, 0, 1)) {
+		t.Fatal("第二次改期未在前一代上再立一代", err, second)
+	}
+	// 两代都已封存，只有最后一代驱动执行。
+	if sealed := c.HcmPerInstruction.Query().Where(hcmperinstruction.Generation(2)).OnlyX(ctx); sealed.SealedAt == nil {
+		t.Fatal("前一改期代未封存")
+	}
+	if got, err := ReadInstructionByAmend(ctx, c, 1, 2, s.Amend); err != nil || got.SealedAt == nil {
+		t.Fatal("首次改期回读未保留已封代", err)
 	}
 }
 

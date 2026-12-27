@@ -51,9 +51,9 @@ func SwitchInstruction(ctx context.Context, tx *ent.Tx, s InstructionSwitch) (*e
 	if err != nil {
 		return nil, err
 	}
-	// 已绑过同一改期的代次原样回读，改日或换改期均视为冲突。
-	if open.AmendID != nil {
-		if *open.AmendID == s.Amend && open.EffectiveDay.Equal(s.Day) {
+	// 同一改期重放按原代回读，改日视为篡改；另一笔改期在其前一代之上再立一代。
+	if open.AmendID != nil && *open.AmendID == s.Amend {
+		if open.EffectiveDay.Equal(s.Day) {
 			return open, nil
 		}
 		return nil, flow.ErrConflict
