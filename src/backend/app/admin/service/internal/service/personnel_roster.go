@@ -24,7 +24,7 @@ func rosterCall[T any](ctx context.Context, s *Platform, in proto.Message, run f
 	if !draftBody(ctx, in) {
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
-	out, err = run(directory.SelfAccess{Store: s.roles, User: a})
+	out, err = run(directory.SelfAccess{Store: s.roles, User: a, Files: s.directory})
 	if err != nil {
 		return nil, approvalError(err)
 	}

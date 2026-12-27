@@ -9,6 +9,7 @@ import (
 	// 只读原批受理和受控文件。
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -22,6 +23,7 @@ var importActive sync.Map
 
 // importRun 只跨事务保存服务端对象引用及原始受理摘要。
 type importRun struct {
+	task           int64 // 回执给出的真实批号，领取后仍按原命令独立核对
 	id, request    string
 	batch, version int64
 	digest         string
@@ -39,11 +41,15 @@ func (s SelfAccess) scheduleImport(q *api.PersonnelImportQueryRequest, out *api.
 	if out.State != "RECEIVED" && out.State != "CHECKING" {
 		return
 	}
+	id, err := per.RecordID(out.BatchId)
+	if err != nil {
+		return
+	}
 	key := fmt.Sprintf("%p/%d/%d/%s", s.Store, s.User.TenantID, s.User.BookID, out.BatchId)
 	if _, busy := importActive.LoadOrStore(key, true); busy {
 		return
 	}
-	job := &importRun{id: q.ObjectId, request: q.RequestId}
+	job := &importRun{task: id, id: q.ObjectId, request: q.RequestId}
 	go job.background(s, key)
 }
 
@@ -55,7 +61,7 @@ func (j *importRun) background(s SelfAccess, key string) {
 
 // run 领取失败时不猜测状态，下一次回查将重新读取。
 func (j *importRun) run(ctx context.Context, s SelfAccess) error {
-	if err := s.fileWork(ctx, j.id, true, j.claim); err != nil {
+	if err := j.importWork(ctx, s, j.claim); err != nil {
 		return err
 	}
 	// 其他工作者持有租约时不继续处理。
@@ -66,7 +72,7 @@ func (j *importRun) run(ctx context.Context, s SelfAccess) error {
 		return err
 	}
 	// 完成失败仍清理未登记的报告。
-	err := s.fileWork(ctx, j.id, true, j.finish)
+	err := j.importWork(ctx, s, j.finish)
 	if err != nil && j.report != nil {
 		personnelCleanup(j.report.Discard)
 	}
@@ -84,7 +90,7 @@ func (j *importRun) claim(x *importSession) error {
 		return err
 	}
 	// 失效批次不得重新领取。
-	if !x.Now.Before(b.ExpiresAt) {
+	if b.ID != j.task || !x.Now.Before(b.ExpiresAt) {
 		return roles.ErrConflict
 	}
 	if err = j.canClaim(x, b); err != nil {

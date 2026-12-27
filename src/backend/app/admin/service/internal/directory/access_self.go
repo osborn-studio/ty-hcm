@@ -16,6 +16,7 @@ import (
 
 // SelfAccess 身份从已登录会话构建，严禁接受他人的账号标识。
 type SelfAccess struct {
+	Files *Store         // 已受理导入导出的后台任务使用同一主库
 	Store *roles.Store   // 锁和数据库时钟
 	User  identity.Actor // 实际访问人
 }
