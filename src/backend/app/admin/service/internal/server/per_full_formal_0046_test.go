@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
@@ -108,9 +109,17 @@ func (a *formalMove7) fullTime7(t *testing.T, old *ent.HcmPerTerm) {
 	}
 }
 
-// TestPER0046FormalCarry 实习原岗已占名额，转全职仅续接类型，不能再预占或改派原实占。
+// TestPER0046FormalCarry 兼职工和实习原岗均已占名额，转全职仅续接类型。
 func TestPER0046FormalCarry(t *testing.T) {
-	a := beginMove7(t, formalApplicant0037{Relation: "INTERN"})
+	for _, relation := range []string{"INTERN", "PART_TIME"} {
+		t.Run(relation, func(t *testing.T) { carry46(t, relation) })
+	}
+}
+
+// carry46 不能再预占或改派原实占。
+func carry46(t *testing.T, relation string) {
+	t.Helper()
+	a := beginMove7(t, formalApplicant0037{Relation: relation})
 	a.term7(t, "relation_change")
 	main := a.segment7("PRIMARY")
 	db, ctx := a.db.Client, a.ctx
@@ -119,7 +128,7 @@ func TestPER0046FormalCarry(t *testing.T) {
 	q := a.action7(1)
 	q["relation"], q["occupy"] = "FULL_TIME", true
 	sent := a.send7(t, relationChange46, q)
-	if db.HcmPerSeat.Query().Where(u.State("HELD")).ExistX(ctx) || a.axis7("RELATION").ValueKey != "INTERN" {
+	if db.HcmPerSeat.Query().Where(u.State("HELD")).ExistX(ctx) || a.axis7("RELATION").ValueKey != relation {
 		t.Fatal("原岗被重复预占或类型提前生效")
 	}
 	// 实占键、原始起日和版本均保持。
@@ -127,5 +136,44 @@ func TestPER0046FormalCarry(t *testing.T) {
 	next := db.HcmPerSeat.Query().Where(u.SegmentID(main.ID)).OnlyX(ctx)
 	if a.axis7("RELATION").ValueKey != "FULL_TIME" || a.segment7("PRIMARY").ID != main.ID || seat.ID != next.ID || next.Version != seat.Version || next.State != "USED" || !next.ValidFrom.Equal(a.entry) || next.ValidUntil != nil {
 		t.Fatal("原实占未沿用或出现多余任职段")
+	}
+	a.sameJob46(t, relation)
+}
+
+// sameJob46 用本人全部工作和工号期间核对人数，历史类型以生效日为界。
+func (a *formalMove7) sameJob46(t *testing.T, relation string) {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	job := db.HcmPerEmployment.Query().Where(e.PersonID(a.job.PersonID)).OnlyX(ctx)
+	number := db.HcmPerStaffUse.Query().Where(use.PersonID(job.PersonID)).OnlyX(ctx)
+	if job.ID != a.job.ID || job.EmploymentNo != a.job.EmploymentNo || !job.ValidFrom.Equal(a.entry) || number.EmploymentID == nil || *number.EmploymentID != job.ID || number.ValidUntil != nil || !number.ValidFrom.Equal(a.entry) {
+		t.Fatal("转全职重开雇佣、工号或入职日")
+	}
+	// 前一日和当日分别属于两种用工关系。
+	old := db.HcmPerTerm.Query().Where(h.EmploymentID(job.ID), h.Axis("RELATION"), h.ValueKey(relation)).OnlyX(ctx)
+	day := a.entry.AddDate(0, 0, 1)
+	if !old.ValidFrom.Equal(a.entry) || old.ValidUntil == nil || !old.ValidUntil.Equal(day) || !a.axis7("RELATION").ValidFrom.Equal(day) {
+		t.Fatal("生效日前后类型期间不连续")
+	}
+}
+
+// TestPER0046FormalNoRoom 追溯期仅有一天的兼职无空缺，主岗即使有额度也不得部分预占。
+func TestPER0046FormalNoRoom(t *testing.T) {
+	a := beginMove7(t, formalApplicant0037{Relation: "LABOR", Exempt: true, Reason: "批准劳务免占"})
+	a.post7(t, 4001, false)
+	a.capacity7(t, 4001, 0)
+	a.assignment7(t, false)
+	a.term7(t, "relation_change")
+	a.advance7(t, 1)
+	a.apply7(t, a.part7(t, false))
+	// 补办时兼职已结束。不得按办理日只算主岗。
+	a.advance7(t, 3)
+	a.reload7()
+	q := a.action7(2)
+	q["relation"], q["occupy"] = "FULL_TIME", true
+	d := a.reader.call(t, relationChange46, q, 200)
+	a.reader.call(t, approvalPath+"preview", approvalAction(d, "SUBMIT"), 409)
+	if a.axis7("RELATION").ValueKey != "LABOR" || !a.segment7("PRIMARY").SeatExempt || !a.segment7("PART_TIME").SeatExempt || a.db.Client.HcmPerSeat.Query().Where(u.State("HELD")).ExistX(a.ctx) {
+		t.Fatal("兼职无空缺却留下主岗预占或部分生效")
 	}
 }

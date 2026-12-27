@@ -32,6 +32,7 @@ func moveCatalog7(items []object) []object {
 	add("secondment", moveEdit7("assignment", false))
 	// 操作和审批分别授权，普通审批不具备金额查看权。
 	add("term_approve", approvalProfile("approve", moveFields7("term")))
+	add("term_withdraw", approvalProfile("withdraw", moveFields7("term")))
 	add("secondment_approve", approvalProfile("approve", moveFields7("assignment")))
 	fields := moveFields7("term")
 	fields["salary"], fields["history.salary"] = []string{"read"}, []string{"read"}

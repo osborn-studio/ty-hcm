@@ -34,15 +34,15 @@ func (a *formalMove7) post7(t *testing.T, store int64, capacity bool) {
 	// 实际部门来自本次核准的岗位。
 	a.publish7(t, store, "POST", object{"orgVersionId": org, "positionKey": "post2", "employerKey": "co1", "departmentId": store, "quotaKey": "quota2", "positionId": pos, "locationKey": fmt.Sprint("S", store-4000), "rosterRevision": 1})
 	if capacity {
-		a.capacity7(t, store)
+		a.capacity7(t, store, 1)
 	}
 }
 
-// capacity7 只为本次岗位核准一个独立名额。
-func (a *formalMove7) capacity7(t *testing.T, store int64) {
+// capacity7 按本次岗位核准实际容量，包含正式核准的零空缺。
+func (a *formalMove7) capacity7(t *testing.T, store int64, limit int) {
 	t.Helper()
 	id := a.db.Client.HcmPerPostVersion.Query().Where(hcmperpostversion.PositionKey("post2")).OnlyIDX(a.ctx)
-	a.publish7(t, store, "CAPACITY", object{"positionKey": "post2", "postId": id, "quotaKey": "quota2", "rosterRevision": 1, "limit": 1})
+	a.publish7(t, store, "CAPACITY", object{"positionKey": "post2", "postId": id, "quotaKey": "quota2", "rosterRevision": 1, "limit": limit})
 }
 
 // publish7 明确本版本的生效范围，避免复用一店主岗编号。
@@ -90,13 +90,18 @@ func (a *formalMove7) segment7(kind string) *ent.HcmPerSegment {
 // part7 明确选择免占和截止日，或独立占编且不设置截止日。
 func (a *formalMove7) part7(t *testing.T, occupy bool) object {
 	t.Helper()
+	return a.send7(t, postChange45, a.partInput7(occupy))
+}
+
+// partInput7 只传申请人选定的同店兼岗资料，任职及占用号由受理生成。
+func (a *formalMove7) partInput7(occupy bool) object {
 	q := a.action7(1)
 	q["kind"], q["targetObjectId"], q["departmentId"], q["positionKey"], q["payGroup"] = "PART_TIME", "a", "4001", "post2", "pay2"
 	q["fte"], q["occupy"] = "0.25", occupy
 	if !occupy {
 		q["exemptReason"], q["lastDay"] = "核准的短期服务免占", a.date7(2)
 	}
-	return a.send7(t, postChange45, q)
+	return q
 }
 
 // TestPER0045FormalPart 同店只终审，兼岗生效不关闭原主岗，也不另建工作。
