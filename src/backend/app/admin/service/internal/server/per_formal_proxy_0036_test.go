@@ -162,7 +162,7 @@ func ownerActor0036(t *testing.T, scope identity.EntryScope, v *intake0035) role
 func (x *formal0037) editProxy0036(t *testing.T, v *intake0035) {
 	t.Helper()
 	self := x.proxyOwner0036(t, v)
-	v.approvalEnv.proxy0036Case(t, self, "CONFIRM", v.d)
+	v.proxy0036Case(t, self, "CONFIRM", v.d)
 	proof := &takeoverSample{approvalEnv: x.approvalEnv, docket: v.d, before: x.db.Client.HcmRevision.GetX(x.ctx, v.d.RevisionID)}
 	before := proof.status0036(t, v.store.Session)
 	require.Equal(t, "本人已确认", before.Label())
@@ -184,6 +184,6 @@ func (x *formal0037) confirmProxy0036(t *testing.T, v *intake0035, a *registered
 	d := x.db.Client.HcmPerDocket.GetX(x.ctx, v.d.ID)
 	require.Equal(t, "ARRIVAL", d.Stage)
 	require.Zero(t, x.db.Client.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(d.RevisionID)).CountX(x.ctx))
-	v.approvalEnv.proxy0036Case(t, x.again0036(t, v), "CONFIRM", d)
+	v.proxy0036Case(t, x.again0036(t, v), "CONFIRM", d)
 	require.Equal(t, "本人已确认", a.status0036(t, v.store.Session).Label())
 }
