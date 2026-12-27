@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -75,10 +77,10 @@ func atomic59(db *ent.Client, fail bool) LockedHires {
 	a := roles.Actor{TenantID: 1, UserID: 1, MembershipID: 1, BookID: 2, SelectionEnabled: true, Choice: activeBook59(2)}
 	port := LockedHires{Store: roles.New(db), Actor: a, Check: (&fakeHires{}).Recheck}
 	port.Resolve = func(k HireKey) (HireBinding, error) {
-		b := HireBinding{Username: "syn-atomic-59"}
+		b := HireBinding{Username: fmt.Sprint("syn-atomic-59-", k.Group.Lines[0].Row)}
 		b.Related = func(context.Context, *ent.Tx) ([]uint32, error) { return []uint32{1}, nil }
 		b.Issuer = func(ctx context.Context, tx *ent.Tx, _ roles.AccountSnapshot) (HireIssuer, error) {
-			f := &fakeHireTx{db: &fakeHires{}, key: k}
+			f := &fakeHireTx{db: &fakeHires{issues: k.Group.Lines[0].Row}, key: k}
 			return &atomicIssuer59{fakeHireTx: f, tx: tx, fail: fail}, nil
 		}
 		return b, nil
@@ -99,7 +101,7 @@ func (i *atomicIssuer59) Current(ctx context.Context) (HireLock, error) {
 	if e != nil {
 		return HireLock{}, e
 	}
-	row, e := i.tx.HcmEvent.Query().Only(ctx)
+	row, e := i.tx.HcmEvent.Query().Where(hcmevent.ObjectKey(i.key.Group.Key)).Only(ctx)
 	if ent.IsNotFound(e) {
 		return v, nil
 	}
@@ -116,7 +118,9 @@ func (i *atomicIssuer59) Issue(ctx context.Context, q HireOrder) (perstore.Impor
 	if e != nil {
 		return r, e
 	}
-	if e = i.tx.User.Create().SetID(2).SetTenantID(1).SetUsername("syn-atomic-59").SetStatus("NORMAL").Exec(ctx); e != nil {
+	// 同批多份登记独立写入，测试账号按工作簿原行区分。
+	row := i.key.Group.Lines[0].Row
+	if e = i.tx.User.Create().SetID(uint32(row)).SetTenantID(1).SetUsername(fmt.Sprint("syn-atomic-59-", row)).SetStatus("NORMAL").Exec(ctx); e != nil {
 		return r, e
 	}
 	if e = i.receipt(ctx, r); e != nil {

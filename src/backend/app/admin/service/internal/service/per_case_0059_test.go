@@ -65,6 +65,12 @@ func previewHires(t *testing.T, book []perfile.Sheet, change func(HireIndex)) Hi
 	if e != nil {
 		t.Fatal(e)
 	}
+	return previewRawHires(t, raw, change)
+}
+
+// previewRawHires 每次重读同一份已签收字节，重新打包可能改变归档成员顺序与全件摘要。
+func previewRawHires(t *testing.T, raw []byte, change func(HireIndex)) HirePreview {
+	t.Helper()
 	p := directory.ImportPreflight{Layout: perfile.HireLayout, Revision: "版本1", Scope: "范围1", First: time.Unix(1800000000, 0), Digest: sha256.Sum256(raw)}
 	// 一次读取全部相关身份。
 	calls := 0
