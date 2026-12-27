@@ -21,15 +21,18 @@ var ErrOnboardTransaction = errors.New("入职行必须在调用方事务内写�
 
 // OnboardRows 是已经由外层核准的入职事务行。
 type OnboardRows struct {
-	Until    *time.Time // 非主职的首个失效日
-	Tenant   int64      // 企业标识
-	Book     int64      // 原办理账套
-	Revision int64      // 核准修订
-	PersonID int64      // 自然人标识
-	EventID  int64      // 生效事件标识
-	OrgID    int64      // 主职组织标识
-	Day      time.Time  // 实际到岗日
-	Company  string     // 实际雇主及工号公司域
+	Until        *time.Time // 非主职的首个失效日
+	Tenant       int64      // 企业标识
+	Book         int64      // 原办理账套
+	Revision     int64      // 核准修订
+	PersonID     int64      // 自然人标识
+	EventID      int64      // 生效事件标识
+	OrgID        int64      // 主职组织标识
+	DepartmentID *int64     // 核准岗位的实际部门
+	SupervisorID *int64     // 当日有效的直接上级
+	PlannedUntil *time.Time // 试用期结束次日，仅用于提醒
+	Day          time.Time  // 实际到岗日
+	Company      string     // 实际雇主及工号公司域
 	// 用工关系依据和员工原文编号。
 	Relation     string // 用工关系类型
 	Proof        string // 核准依据
@@ -147,7 +150,7 @@ func (r OnboardRows) insertEmployment(ctx context.Context, tx *ent.Tx) (int64, e
 func (r OnboardRows) insertStatus(ctx context.Context, tx *ent.Tx, employment int64) error {
 	return tx.HcmPerTerm.Create().SetTenantID(r.Tenant).SetValidFrom(r.Day).
 		SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetEmploymentID(employment).
-		SetAxis("STATUS").SetValueKey(r.Status).SetProofRef(r.Proof).Exec(ctx)
+		SetAxis("STATUS").SetValueKey(r.Status).SetNillablePlannedUntil(r.PlannedUntil).SetProofRef(r.Proof).Exec(ctx)
 }
 
 // InsertPrimary 创建首个 PRIMARY 主职段并返回数据库主键。
@@ -175,7 +178,9 @@ func (r OnboardRows) insertAssignment(ctx context.Context, tx *ent.Tx, employmen
 	if r.ExemptRef != nil && (r.Relation != "LABOR" || *r.ExemptRef <= 0 || parent != nil || r.Until != nil) {
 		return 0, roles.ErrInvalid
 	}
+	// 首职记录核准的上级与部门，旧来源没有的字段保持空值。
 	row, err := tx.HcmPerSegment.Create().SetTenantID(r.Tenant).SetValidFrom(r.Day).
+		SetNillableDepartmentID(r.DepartmentID).SetNillableSupervisorID(r.SupervisorID).
 		SetSeatExempt(r.ExemptRef != nil).SetNillableExemptRef(r.ExemptRef).
 		SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentNo(r.Segment).
 		SetEmploymentID(employment).SetKind(r.assignmentKind(parent)).SetNillableParentID(parent).SetNillableValidUntil(r.Until).SetOrgID(r.OrgID).SetWorksiteKey(r.Worksite).
