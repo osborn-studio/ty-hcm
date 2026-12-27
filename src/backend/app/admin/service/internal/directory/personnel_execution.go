@@ -119,6 +119,10 @@ type entryExecution struct {
 
 // entryOperator 当前经办资格与原身份必须同时满足。
 func (t *entryExecution) entryOperator(action string) bool {
+	// 新旧离职原单都不能从通用终止入口关闭。
+	if action == "TERMINATE" && t.row.FormKey == "exit" {
+		return false
+	}
 	if t.owners != nil {
 		return t.registeredOperator(action)
 	}

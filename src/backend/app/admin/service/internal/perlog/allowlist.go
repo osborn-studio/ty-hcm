@@ -27,6 +27,7 @@ var allowedActions = map[string]struct{}{
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},
+	"IssuePersonnelExit":        {},
 	"CreatePersonnelExit":       {},
 	"CreatePersonnelExport":     {},
 	"CreatePersonnelResolution": {},

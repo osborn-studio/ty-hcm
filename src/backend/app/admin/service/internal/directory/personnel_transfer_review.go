@@ -21,9 +21,10 @@ import (
 type transferChange struct {
 	exit *transferExit // 跨雇主才结束旧关系
 	*termChange
-	original []*ent.HcmPerSeat  // 原实占
-	basis    []*ent.HcmPerBasis // 原段职责任职依据
-	next     *localEntry        // 接收段审批与实际登记行
+	exitProof []string           // 离职时复核的本人免占原因密文摘要
+	original  []*ent.HcmPerSeat  // 原实占
+	basis     []*ent.HcmPerBasis // 原段职责任职依据
+	next      *localEntry        // 接收段审批与实际登记行
 }
 
 // reviewTransfer 复核两侧身份、原始占用和接收方核准件。
@@ -97,15 +98,18 @@ func (x *transferChange) dependencies() error {
 
 // occupied 查实原占用，防止预占或其他段替代。
 func (x *transferChange) occupied() error {
-	q, s := x.q, x.segment
-	var err error
-	x.original, err = x.Tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(q.Tenant), hcmperseat.SegmentID(s.ID), hcmperseat.State("USED"),
-		hcmperseat.SupersededByIsNil()).Order(ent.Asc(hcmperseat.FieldValidFrom, hcmperseat.FieldID)).ForUpdate().All(x.ctx)
-	if err != nil {
-		return termLookupError(err)
+	if x.proof.Axis == "EXIT" && x.body.IssuedExit != "" && x.segment.SeatExempt {
+		return x.reviewExemptExit()
 	}
+	q, s := x.q, x.segment
+	if err := x.readOriginalSeats(); err != nil {
+		return err
+	}
+	var err error
 	// 逐片核占用键，末片止日须与原主职止日精确相符，不能按末日过滤掉中间片。
-	if !coveredOriginal(s, x.original) || !x.original[len(x.original)-1].ValidFrom.Before(q.Day) {
+	// 正式离职在确认时逐片释放，允许最后完整分片位于截止之后。
+	singleEnd := x.proof.Axis != "EXIT" || x.owners == nil && x.body.IssuedExit == ""
+	if !coveredOriginal(s, x.original) || singleEnd && !x.original[len(x.original)-1].ValidFrom.Before(q.Day) {
 		return roles.ErrConflict
 	}
 	// 原段责任记录与对应占用一起复查。
@@ -115,6 +119,22 @@ func (x *transferChange) occupied() error {
 		return err
 	}
 	return x.basisReady()
+}
+
+// readOriginalSeats 恢复后同一主岗由历史已释放与恢复后的实占共同覆盖，只查未被取代的分片。
+func (x *transferChange) readOriginalSeats() error {
+	q, s := x.q, x.segment
+	states := []string{"USED"}
+	if x.proof.Axis == "EXIT" && x.body.ExitItemsFrom != 0 {
+		states = append(states, "RELEASED")
+	}
+	var err error
+	x.original, err = x.Tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(q.Tenant), hcmperseat.SegmentID(s.ID), hcmperseat.StateIn(states...),
+		hcmperseat.SupersededByIsNil()).Order(ent.Asc(hcmperseat.FieldValidFrom, hcmperseat.FieldID)).ForUpdate().All(x.ctx)
+	if err != nil {
+		return termLookupError(err)
+	}
+	return nil
 }
 
 // basisReady 拒绝已配置后段的职责，不隐式删除已排好的任职依据。

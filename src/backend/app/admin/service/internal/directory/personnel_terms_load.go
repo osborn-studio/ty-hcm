@@ -42,8 +42,10 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	db := t.Tx.Client()
-	proof, row, err := q.TermOrigin(t.ctx, db, t.body.Term.Axis)
+	if t.body.IssuedExit != "" {
+		return t.reviewIssuedExit(q)
+	}
+	proof, row, err := t.readTermOrigin(q)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +76,8 @@ func (v *termChange) reviewKind() (*termChange, error) {
 	}
 	if x := v.leaving; x != nil {
 		v.digest = orgDigest(v.digest, x.originalEvidence(), x.basis, x.exit)
-		if v.access != nil {
+		// 替代只冻结离职原件。授权清单在持锁时随实际有效期重算，不能当成离职内容。
+		if v.access != nil && v.body.Replacement == nil {
 			v.digest = orgDigest(v.digest, v.access.links, v.access.revoke)
 		}
 	}
@@ -269,6 +272,9 @@ func (v *termChange) checkPending() error {
 	t := v.approvalTicket
 	q := t.Tx.HcmPerClaim.Query().Where(hcmperclaim.TenantID(v.q.Tenant), hcmperclaim.State("OPEN"),
 		hcmperclaim.SourceSystem("PER_TERM"), hcmperclaim.SourceKeyHasPrefix(t.termPrefix()))
+	if link := t.body.Replacement; link != nil && v.proof.Axis == "EXIT" {
+		q.Where(hcmperclaim.RevisionIDNEQ(link.Revision))
+	}
 	if v.proof.Target == nil && v.proof.Axis != "EXIT" && v.correction == nil {
 		q.Where(hcmperclaim.SourceKindIn(t.sourceKind(), "TRANSFER", "EXIT", "RESOLUTION"))
 	}

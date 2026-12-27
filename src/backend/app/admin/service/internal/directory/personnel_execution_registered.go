@@ -77,6 +77,9 @@ func (t *entryExecution) loadRegistered(action string) error {
 	if err := t.readRegistered(); err != nil {
 		return err
 	}
+	if err := t.guardExitExecution(action); err != nil {
+		return err
+	}
 	if err := t.loadVisit(action); err != nil {
 		return err
 	}

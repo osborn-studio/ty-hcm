@@ -48,7 +48,10 @@ func (t *approvalTicket) sourceAndSeat(move per.ApprovalMove, q *api.PersonnelAp
 		if err := t.closeClaim("RELEASED"); err != nil {
 			return err
 		}
-		return t.releaseDocket(q.Action, orgDigest(q))
+		// 离职关联单以原雇佣在办互斥，无独立排他占用需要归还。
+		if t.body.ExitLink == nil {
+			return t.releaseDocket(q.Action, orgDigest(q))
+		}
 	}
 	return nil
 }

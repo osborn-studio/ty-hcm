@@ -1,0 +1,14 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel.proto";
+import "hcm/service/v1/personnel_exit.proto";
+
+// 以正式工作申请离职，与历史核准来源入口分开。
+service PersonnelExit {
+  rpc IssuePersonnelExit(hcm.service.v1.PersonnelExitIssue) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/exits/issue" body: "*" };
+  }
+}

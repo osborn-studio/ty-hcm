@@ -1279,6 +1279,8 @@ export type PersonnelApprovalAction = {
   caseId: string | undefined;
   // 执行动作另核原指令版本。
   executionVersion: string | undefined;
+  // 仅离职改期和更正使用，其他动作带值一律拒绝。
+  exitChange: PersonnelExitChange | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
   proof: string | undefined;
@@ -1287,6 +1289,12 @@ export type PersonnelApprovalAction = {
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
+};
+
+// 新末日和撤销互斥，离职变更原因单独密封。
+export type PersonnelExitChange = {
+  lastDay: string | undefined;
+  revoke: boolean | undefined;
 };
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。
@@ -1845,6 +1853,36 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 员工、公司、主岗、审批及实际执行状态均由服务器从工作确定。
+export type PersonnelExitIssue = {
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  explanation: string | undefined;
+  handovers: ExitHandover[] | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 仅接收本次填写的交接信息，不能替系统核实结清或停权。
+export type ExitHandover = {
+  completed?: boolean;
+  note: string | undefined;
+  owner: string | undefined;
+  title: string | undefined;
+};
+
+// 经办人直接建稿，后续送审、批准与确认沿用原单审批。
+export interface PersonnelExit {
+}
+
+export function createPersonnelExitClient(
+  transport: ClientTransport,
+): PersonnelExit {
+  return {
+  };
+}
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
@@ -2042,6 +2080,7 @@ export function createPersonnelOpeningClient(
 export class ApiClient {
   private _personnel?: Personnel;
   private _personnelEntry?: PersonnelEntry;
+  private _personnelExit?: PersonnelExit;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
@@ -2058,6 +2097,10 @@ export class ApiClient {
 
   get personnelEntry(): PersonnelEntry {
     return this._personnelEntry ??= createPersonnelEntryClient(this._transport);
+  }
+
+  get personnelExit(): PersonnelExit {
+    return this._personnelExit ??= createPersonnelExitClient(this._transport);
   }
 
   get personnelFields(): PersonnelFields {

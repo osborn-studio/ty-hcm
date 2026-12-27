@@ -31,7 +31,7 @@ func (v *termChange) reviewExit() error {
 	}
 	x := &transferChange{termChange: v}
 	v.leaving = x
-	if err := x.dependencies(); err != nil {
+	if err := v.reviewExitSegments(); err != nil {
 		return err
 	}
 	// 未生效预约先处理，已生效的目标属性再核实。
@@ -43,6 +43,9 @@ func (v *termChange) reviewExit() error {
 
 // exitInstruction 与原申请的清单顺序一一对应，重放不另编号。
 func (t *approvalTicket) exitInstruction(n int64) string {
+	if t.body.ExitItemsFrom != 0 {
+		return fmt.Sprintf("PER-EXIT-%d-%d", t.body.ExitItemsFrom, n)
+	}
 	return fmt.Sprintf("%s-%d", t.revisionRef(), n)
 }
 
