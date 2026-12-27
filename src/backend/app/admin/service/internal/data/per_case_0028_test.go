@@ -22,6 +22,9 @@ func TestPER0028Find(t *testing.T) {
 	id := profileSecret(ctx, c, ProfileAdoption{Tenant: 1, Field: "ID", Person: a.ID, Command: 1})
 	q := CandidateQuery{Tenant: 1, Name: p.DisplayName, Document: "CN_ID", Marker: strings.Repeat("d", 64)}
 	c.HcmPerSecret.UpdateOneID(id).SetMarker(q.Marker).SetPurgedAt(time.Now()).ClearCipher().SetEraseState("PURGED").ExecX(ctx)
+	// P43、P61 保留已清历史证件的采用依据，孤立的申请密文不能作为本人证件。
+	c.HcmPerProfile.Create().SetTenantID(1).SetPersonID(a.ID).SetCommandID(1).SetSecretID(id).
+		SetFieldCode("ID").SetEdition(1).SetActiveFrom(time.Now().Add(-time.Hour)).SetActiveUntil(time.Now()).ExecX(ctx)
 	// 核对时只应接触原档和根的引用。
 	tx, err := c.Tx(ctx)
 	require.NoError(t, err)

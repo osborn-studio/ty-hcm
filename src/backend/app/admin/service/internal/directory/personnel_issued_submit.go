@@ -64,7 +64,11 @@ func (t *approvalTicket) issuedTerms(d *ent.HcmPerDocket) (per.IssueTerms, error
 	if err := t.issuedMaterials(d); err != nil {
 		return per.IssueTerms{}, err
 	}
-	return (data.EntryCapacity{Doc: d, Offer: t.body.Issued.Offer}).Approved(t.ctx, t.Tx, store)
+	q := data.EntryCapacity{Doc: d, Offer: t.body.Issued.Offer}
+	if err := q.CheckShared(t.ctx, t.Tx, t.Now); err != nil {
+		return per.IssueTerms{}, err
+	}
+	return q.Approved(t.ctx, t.Tx, store)
 }
 
 // issuedMaterials 当前修订须有已签声明或本代代录事实，七项原件沿用统一核实服务。

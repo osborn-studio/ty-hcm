@@ -178,8 +178,11 @@ func (e EntryEdit) clean(key, raw string) bool {
 // document 有号码时必须同时用核准类型校验。
 func (e EntryEdit) document(s ProfileService) error {
 	kind, number := e.Values["identity.kind"], e.Values["identity.number"]
-	if number != "" && !s.validDocument(kind, number) {
-		return roles.ErrInvalid
+	if number != "" {
+		if !s.validDocument(kind, number) {
+			return roles.ErrInvalid
+		}
+		e.Values["identity.number"] = per.DocumentNumber(kind, number)
 	}
 	return nil
 }

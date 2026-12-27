@@ -46,6 +46,8 @@ func perDirect(t *testing.T, f *fixture, id any, action string) object {
 	t.Helper()
 	q := directRequest(t, f, id, "GRANT")
 	q["itemId"] = "per." + action
+	// 尚未建档的经办和核对人依靠独立批准提供管理服务。
+	grantDocument(t, directApproval(t, f, q))
 	return directCommit(t, f, q)
 }
 

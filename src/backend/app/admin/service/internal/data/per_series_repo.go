@@ -66,7 +66,7 @@ func (q RosterClaim) claimLocked(ctx context.Context, tx *ent.Tx) (*ent.HcmPerSt
 	if err := k.check(ctx, tx); err != nil {
 		return nil, err
 	}
-	owner, err := q.recordOwner(ctx, tx.HcmPerStaffOwner)
+	owner, err := q.reviewedRoster(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -78,16 +78,17 @@ func (q RosterClaim) claimLocked(ctx context.Context, tx *ent.Tx) (*ent.HcmPerSt
 }
 
 // recordOwner 认领键不含门店和账套。
-func (q RosterClaim) recordOwner(ctx context.Context, client *ent.HcmPerStaffOwnerClient) (*ent.HcmPerStaffOwner, error) {
+func (q RosterClaim) recordOwner(ctx context.Context, client *ent.HcmPerStaffOwnerClient) (*ent.HcmPerStaffOwner, bool, error) {
 	row, err := client.Query().Where(hcmperstaffowner.TenantID(q.TenantID),
 		hcmperstaffowner.CompanyKey(q.Company), hcmperstaffowner.StaffNo(q.Number)).Only(ctx)
 	if ent.IsNotFound(err) {
-		return client.Create().SetTenantID(q.TenantID).SetCompanyKey(q.Company).SetStaffNo(q.Number).
+		row, err = client.Create().SetTenantID(q.TenantID).SetCompanyKey(q.Company).SetStaffNo(q.Number).
 			SetSubjectKey(q.Subject).SetRevisionID(q.RevisionID).SetProofKey(q.Proof).Save(ctx)
+		return row, true, err
 	}
 	// 已有认领不能随重传更换原主体、凭据或修订。
 	if err == nil && (row.SubjectKey != q.Subject || row.RevisionID != q.RevisionID || row.ProofKey != q.Proof) {
-		return nil, orgfacts.ErrConflict
+		return nil, false, orgfacts.ErrConflict
 	}
-	return row, err
+	return row, false, err
 }

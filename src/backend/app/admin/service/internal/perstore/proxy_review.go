@@ -46,17 +46,25 @@ func lastProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (proxyBasis
 		return proxyBasis{}, flow.ErrConflict
 	}
 	raw, err := json.Marshal(v)
-	if err != nil || digest(raw) != row.Digest || !v.Record.Current(d.OwnerEpoch, d.FillEpoch, v.Record.Edition) {
+	if err != nil || digest(raw) != row.Digest {
 		return proxyBasis{}, flow.ErrConflict
 	}
-	return v, nil
+	return v.continued(ctx, tx, d)
 }
 
 // ProxyStatus 供获权的待办和办理步骤取本次确认，缺证据与资料版变化都须重核。
 func ProxyStatus(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (per.ProxyRecord, error) {
-	if tx == nil || !proxyDocket(d) {
+	if tx == nil {
 		return per.ProxyRecord{}, flow.ErrConflict
 	}
+	ok, err := proxyWriter(ctx, tx, d)
+	if err != nil {
+		return per.ProxyRecord{}, err
+	}
+	if !ok {
+		return per.ProxyRecord{}, flow.ErrConflict
+	}
+	// 只读取该修订最新依据，不能退回上一版确认。
 	v, err := lastProxy(ctx, tx, d)
 	if err != nil {
 		return per.ProxyRecord{}, err

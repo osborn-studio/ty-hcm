@@ -107,5 +107,8 @@ func (k EntryTransfer) reassign(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEn
 	if err != nil {
 		return err
 	}
+	if err = k.transferForm(ctx, tx, revision, r); err != nil {
+		return err
+	}
 	return a.associate(ctx, tx, row, revision)
 }

@@ -86,12 +86,12 @@ func (k *EntryProfileCheck) current(ctx context.Context, tx *ent.Tx, keys []stri
 	k.Profile.Stage = row.Stage
 	// 资料恢复前须检查同一人在其他账套已送出的入职单。
 	if k.Profile.Recovery {
-		sent, err := all.Where(d.StageIn("APPROVING", "APPROVED", "PENDING_ARRIVAL", "BLOCKED")).Exist(ctx)
+		sent, err := all.Where(d.StageIn(perstore.FrozenEntryStages()...)).Exist(ctx)
 		if err != nil {
 			return err
 		}
 		if sent {
-			k.Profile.Stage = "APPROVING"
+			k.Profile.Stage = "PENDING"
 		}
 	}
 	return k.card(ctx, tx, keys)

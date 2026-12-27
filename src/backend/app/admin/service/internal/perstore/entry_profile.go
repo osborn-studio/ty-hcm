@@ -1,6 +1,25 @@
 // 跨公司办理按锁内工作、共用资料及入职状态决定补交、失效和恢复先后。
 package perstore
 
+import "slices"
+
+// FrozenEntryStages 只把实际送审、待到岗及受阻状态用于办理表查询。
+func FrozenEntryStages() []string {
+	return []string{"PENDING", "ARRIVAL", "BLOCKED"}
+}
+
+// docketStage 兼容服务层的展示名称，数据库与复核判定使用同一组办理状态。
+func (k EntryProfile) docketStage() string {
+	switch k.Stage {
+	case "APPROVING":
+		return "PENDING"
+	case "APPROVED", "PENDING_ARRIVAL":
+		return "ARRIVAL"
+	default:
+		return k.Stage
+	}
+}
+
 // ProfileItems 资料与照片分别计入待补项，不包含工资组等后台字段。
 type ProfileItems uint16
 
@@ -62,9 +81,10 @@ func (k EntryProfile) Reconcile() EntryPlan {
 		return k.recoveryPlan()
 	}
 	p := k.differences()
-	switch k.Stage {
-	case "APPROVING", "APPROVED", "PENDING_ARRIVAL", "BLOCKED":
+	if slices.Contains(FrozenEntryStages(), k.docketStage()) {
 		return k.frozenPlan(p)
+	}
+	switch k.Stage {
 	case "FILL", "VERIFY", "RETURNED", "SUPPLEMENT", "REOPEN":
 		return k.openPlan(p)
 	default:
@@ -77,7 +97,7 @@ func (k EntryProfile) frozenPlan(p EntryPlan) EntryPlan {
 	stage := k.Stage
 	if p.Reconfirm || k.Disputed || k.CardPending {
 		stage = "BLOCKED"
-		if k.Stage == "APPROVING" {
+		if k.docketStage() == "PENDING" {
 			stage = "RETURN_FIRST"
 		}
 	}
@@ -136,9 +156,10 @@ func (k EntryProfile) openPlan(p EntryPlan) EntryPlan {
 
 // recoveryPlan 先送审的入职优先，恢复只能确认现卡，不能写回旧值。
 func (k EntryProfile) recoveryPlan() EntryPlan {
-	switch k.Stage {
-	case "APPROVING", "APPROVED", "PENDING_ARRIVAL", "BLOCKED":
+	if slices.Contains(FrozenEntryStages(), k.docketStage()) {
 		return EntryPlan{Stage: "HOLD_RECOVERY"}
+	}
+	switch k.Stage {
 	case "FILL", "SUPPLEMENT", "VERIFY", "RETURNED", "REOPEN", "NONE", "COMPLETED", "CANCELLED":
 		if k.RecoveryStale || k.CurrentCard < 0 {
 			return EntryPlan{Stage: "BLOCK_RECOVERY"}

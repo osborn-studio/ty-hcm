@@ -99,7 +99,7 @@ func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand
 		u := tx.HcmPerReview.Create().SetTenantID(v.TenantID).SetBookID(v.BookID).SetRevisionID(v.RevisionID).
 			SetMemberID(int64(s.Next.MemberID)).SetBindingID(s.Next.BindingID).SetActorKey(s.Next.PersonKey).SetCommandID(cmd.ID).
 			SetKind(v.Kind).SetObjectKey(v.ObjectKey).SetCandidateID(*v.CandidateID).SetMatchEpoch(s.Docket.MatchEpoch + 1).
-			SetGeneration(v.Generation + 1).SetSetDigest(s.Basis).SetBasisDigest(s.Basis).SetState(state).SetNillablePhotoState(v.PhotoState)
+			SetGeneration(v.Generation + 1).SetSetDigest(s.NameDigest).SetBasisDigest(s.Docket.BasisDigest).SetState(state).SetNillablePhotoState(v.PhotoState)
 		updates = append(updates, u)
 	}
 	// 没有合格核对人只登记受阻，不能下发待办。

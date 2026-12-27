@@ -36,12 +36,13 @@ type ResolutionReview struct {
 
 // ResolutionPlan 核准后只切换归属和合法用途，账号须另核绑定。
 type ResolutionPlan struct {
-	State          string           // 本次检查结果
-	CompanyOwners  map[string]int64 // 公司现用号的原始号主记录
-	Card           int64            // 在用整卡版本
-	MissingID      bool             // 在职缺合法现值须另审
-	RevokeAccess   bool             // 撤销受影响身份的旧授权、委托和会话
-	CorrectionOnly bool             // 工资和考勤只可追加更正
+	BlockingRevision int64            `json:"-"` // 在办冲突或生效记录的修订，展示前须另核该单可见性。
+	State            string           // 本次检查结果
+	CompanyOwners    map[string]int64 // 公司现用号的原始号主记录
+	Card             int64            // 在用整卡版本
+	MissingID        bool             // 在职缺合法现值须另审
+	RevokeAccess     bool             // 撤销受影响身份的旧授权、委托和会话
+	CorrectionOnly   bool             // 工资和考勤只可追加更正
 }
 
 // Review 仅依据已经核准的当前材料，不从旧原文推定确证。

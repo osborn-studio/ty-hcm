@@ -21,17 +21,24 @@ func (k *ResolutionReview) reconcileFacts(t *approvalTicket, f *data.ResolutionF
 	if err = k.matchJobs(f, uses); err != nil {
 		return err
 	}
-	// 排除本次申请本身，其他未结束的原单均须保留冲突。
-	for _, row := range f.Dockets {
-		if row.CaseID != t.record.ID && row.Stage != "COMPLETED" && row.Stage != "CANCELLED" && row.Stage != "TERMINATED" {
-			k.clearance = conflictingPair
-		}
-	}
+	k.detectConflict(t.record.ID, f)
 	// 在用整卡仍以锁内引用为准，缺历史不能当作两卡一致。
 	if !k.From.matchesCard(f.Profiles) || !k.To.matchesCard(f.Profiles) {
 		return roles.ErrConflict
 	}
 	return nil
+}
+
+// detectConflict 记录当次在办冲突的原修订，和已生效的历史变更分别核实。
+func (k *ResolutionReview) detectConflict(caseID int64, f *data.ResolutionFacts) {
+	// 排除本次申请本身，其他未结束的原单均须保留冲突。
+	for _, row := range f.Dockets {
+		if row.CaseID != caseID && row.Stage != "COMPLETED" && row.Stage != "CANCELLED" && row.Stage != "TERMINATED" {
+			k.clearance = conflictingPair
+			f.BlockingRevision = row.RevisionID
+			return
+		}
+	}
 }
 
 // matchesCard 只比较当前引用，不解封资料或重建已清用途。
