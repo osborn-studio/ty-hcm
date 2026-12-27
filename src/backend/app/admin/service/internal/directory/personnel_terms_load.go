@@ -53,6 +53,7 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if t.relationMove() {
 		return t.readRelation(q)
 	}
+	// 提前结束按同一规则重算任职期间，不借用旧属性来源。
 	if t.body.Term != nil && endAssignment(t.body.Term.Axis) {
 		return t.readAssignmentEnd(q)
 	}

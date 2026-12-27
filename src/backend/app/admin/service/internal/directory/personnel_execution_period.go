@@ -101,30 +101,41 @@ func moveDates(w *perstore.ExecutionPeriods, p *perstore.TermProof) error {
 			return nil
 		}
 	case "END_PART", "END_SUPPORT":
-		if p.NaturalLast == "" {
-			return nil
-		}
-		last, err := time.Parse(time.DateOnly, p.NaturalLast)
-		if err != nil {
-			return ErrConflict
-		}
-		end := last.AddDate(0, 0, 1)
-		w.Until = &end
-		return nil
+		return endMoveDates(w, p)
 	case "SECONDMENT", "PART_TIME", "RELATION":
-		// 与接收侧、预占使用相同的自然日截止算法。
-		if p.Axis == "RELATION" && p.Last == "" {
-			return nil
-		}
-		end, err := additionalEnd(*p)
-		if err == nil {
-			if !end.IsZero() {
-				w.Until = &end
-			}
-			return nil
-		}
+		return assignmentMoveDates(w, p)
 	}
 	return ErrConflict
+}
+
+// endMoveDates 提前结束的改写上界覆盖原自然止日为止的剩余期间。
+func endMoveDates(w *perstore.ExecutionPeriods, p *perstore.TermProof) error {
+	if p.NaturalLast == "" {
+		return nil
+	}
+	last, err := time.Parse(time.DateOnly, p.NaturalLast)
+	if err != nil {
+		return ErrConflict
+	}
+	// 原自然止日为包含末日，排他上界取其次日。
+	end := last.AddDate(0, 0, 1)
+	w.Until = &end
+	return nil
+}
+
+// assignmentMoveDates 新增兼岗、支援沿用同一自然日截止算法。
+func assignmentMoveDates(w *perstore.ExecutionPeriods, p *perstore.TermProof) error {
+	if p.Axis == "RELATION" && p.Last == "" {
+		return nil
+	}
+	end, err := additionalEnd(*p)
+	if err != nil {
+		return ErrConflict
+	}
+	if !end.IsZero() {
+		w.Until = &end
+	}
+	return nil
 }
 
 // obstacle 仅双人核准的有效锁、已核实的永久失权或不可恢复依据允许独立终止。

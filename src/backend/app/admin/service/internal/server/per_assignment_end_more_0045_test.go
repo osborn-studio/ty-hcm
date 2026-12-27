@@ -10,24 +10,17 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 )
 
-// TestPER0045FormalEndReturn 已越过自然止日的待批申请只能退回，原占用不变。
-func TestPER0045FormalEndReturn(t *testing.T) {
-	a := beginMove7(t, formalApplicant0037{})
-	a.post7(t, 4001, true)
-	a.assignment7(t, false)
-	a.advance7(t, 1)
-	_, segment := a.partEnd45(t)
-	a.advance7(t, 2)
-	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
-	// 审批拖到自然止日之后，系统不能继续批准。
-	a.advance7(t, 5)
-	change := pendingAction(t, a.checker, approvalAction(sent, "APPROVE"))
-	got := a.checker.call(t, approvalPath+"change", change, 200)
-	// 同一请求重发只回读原退回结果，不能再次推进修订或另开草稿。
+// assertReturnReplay45 同一退回请求重发只回读原结果。
+func (a *formalMove7) assertReturnReplay45(t *testing.T, change, got object) {
+	t.Helper()
 	if again := a.checker.call(t, approvalPath+"change", change, 200); again["revisionId"] != got["revisionId"] || again["state"] != got["state"] {
 		t.Fatal("退回请求重放结果不一致", again, got)
 	}
-	// 异动原单退回保留原修订终态，正式路径另开下一修订草稿待重办，回执返回新稿。
+}
+
+// assertReturned45 原修订已退回并另开草稿，正式路径不写执行结果。
+func (a *formalMove7) assertReturned45(t *testing.T, sent, got object) {
+	t.Helper()
 	oldID, err := strconv.ParseInt(fmt.Sprint(sent["revisionId"]), 10, 64)
 	if err != nil {
 		t.Fatal("原修订号无效", sent["revisionId"])
@@ -37,22 +30,45 @@ func TestPER0045FormalEndReturn(t *testing.T) {
 		got["revisionNo"] != "2" || got["execution"] != "" {
 		t.Fatal("越过自然止日未退回", old.ApprovalState, got["state"], got["revisionNo"], got["execution"])
 	}
+}
+
+// assertPartHeld45 退回或终止都不得改写原段止日或原占用。
+func (a *formalMove7) assertPartHeld45(t *testing.T, end, reason string) {
+	t.Helper()
 	part := a.segment7("PART_TIME")
 	seat := a.db.Client.HcmPerSeat.Query().Where(hcmperseat.SegmentID(part.ID)).OnlyX(a.ctx)
-	if part.ValidUntil == nil || part.ValidUntil.Format(time.DateOnly) != a.date7(4) || seat.State != "USED" || seat.ValidUntil == nil || seat.ValidUntil.Format(time.DateOnly) != a.date7(4) {
-		t.Fatal("退回改动了原段或占用", part.ValidUntil, seat.State, seat.ValidUntil)
+	if part.ValidUntil == nil || part.ValidUntil.Format(time.DateOnly) != end || seat.State != "USED" || seat.ValidUntil == nil || seat.ValidUntil.Format(time.DateOnly) != end {
+		t.Fatal(reason, part.ValidUntil, seat.State, seat.ValidUntil)
 	}
+}
+
+// grantEnd45 独立授予处置和终止权限，并用真实密封设施写入终止说明。
+func (a *formalMove7) grantEnd45(t *testing.T) {
+	t.Helper()
+	for _, act := range []string{"secondment_cancel", "secondment_cancel_confirm", "secondment_terminate"} {
+		a.grant7(t, a.officer, act, "a")
+	}
+	a.officer = perLoginHTTP(t, a.fixture, a.officer.login)
+	reasonVault0016(t, a.officer)
+}
+
+// TestPER0045FormalEndReturn 已越过自然止日的待批申请只能退回，原占用不变。
+func TestPER0045FormalEndReturn(t *testing.T) {
+	a, segment := endReady45(t)
+	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
+	// 审批拖到自然止日之后，系统不能继续批准。
+	a.advance7(t, 5)
+	change := pendingAction(t, a.checker, approvalAction(sent, "APPROVE"))
+	got := a.checker.call(t, approvalPath+"change", change, 200)
+	a.assertReturnReplay45(t, change, got)
+	a.assertReturned45(t, sent, got)
+	a.assertPartHeld45(t, a.date7(4), "退回改动了原段或占用")
 }
 
 // TestPER0045FormalEndExpired 已批准但越过自然止日的结束只记受阻并独立终止，保留原止日。
 func TestPER0045FormalEndExpired(t *testing.T) {
 	a := beginMove7(t, formalApplicant0037{})
-	for _, act := range []string{"secondment_cancel", "secondment_cancel_confirm", "secondment_terminate"} {
-		a.grant7(t, a.officer, act, "a")
-	}
-	a.officer = perLoginHTTP(t, a.fixture, a.officer.login)
-	// 终止说明必须由已装配的密封设施写入，不能用明文替代。
-	reasonVault0016(t, a.officer)
+	a.grantEnd45(t)
 	a.post7(t, 4001, true)
 	a.assignment7(t, false)
 	a.advance7(t, 1)
@@ -71,9 +87,5 @@ func TestPER0045FormalEndExpired(t *testing.T) {
 	if done["execution"] != "TERMINATED" {
 		t.Fatal("独立终止未完成", done["execution"], done["issue"])
 	}
-	part := a.segment7("PART_TIME")
-	seat := a.db.Client.HcmPerSeat.Query().Where(hcmperseat.SegmentID(part.ID)).OnlyX(a.ctx)
-	if part.ValidUntil == nil || part.ValidUntil.Format(time.DateOnly) != a.date7(4) || seat.State != "USED" || seat.ValidUntil == nil || seat.ValidUntil.Format(time.DateOnly) != a.date7(4) {
-		t.Fatal("终止改动了自然止日或原占用", part.ValidUntil, seat.State, seat.ValidUntil)
-	}
+	a.assertPartHeld45(t, a.date7(4), "终止改动了自然止日或原占用")
 }

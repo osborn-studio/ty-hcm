@@ -24,34 +24,53 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 	}
 	t.useNodes(nodes)
 	// 资料版本按登记范围复核，随后才计算业务日和不可变摘要。
-	if err := t.submitDocket(); err != nil {
+	if err = t.submitDocket(); err != nil {
 		return err
 	}
-	p := t.body
-	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
-		return ErrInvalid
+	if err = t.checkEntryBody(); err != nil {
+		return err
 	}
-	day, err := time.Parse(time.DateOnly, p.Data.GetArrivalDate())
+	day, err := time.Parse(time.DateOnly, t.body.Data.GetArrivalDate())
 	if err != nil {
 		return ErrInvalid
 	}
 	t.day = day
-	// 提前结束在正式提交日重新核对末日，不能借补填提交日保留已过日期。
-	if p.Term != nil && endAssignment(p.Term.Axis) {
-		today, err := t.businessToday()
-		if err != nil {
-			return err
-		}
-		p.Term.Submitted = today
-		v, err := t.loadTerm()
-		if err != nil {
-			return conflictOf(err)
-		}
-		if v.end == nil || v.end.plan.Action != "SUBMIT" {
-			return ErrConflict
-		}
+	// 提前结束按实际提交日重新核对末日和自然止日。
+	if err = t.submitEnd(); err != nil {
+		return err
 	}
 	return t.approvalTime(c)
+}
+
+// checkEntryBody 送审数据必须完整且属于当前受理公司。
+func (t *approvalTicket) checkEntryBody() error {
+	p := t.body
+	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// submitEnd 提前结束在正式提交日重新核对末日，不能借补填提交日保留已过日期。
+func (t *approvalTicket) submitEnd() error {
+	p := t.body
+	if p.Term == nil || !endAssignment(p.Term.Axis) {
+		return nil
+	}
+	today, err := t.businessToday()
+	if err != nil {
+		return err
+	}
+	p.Term.Submitted = today
+	v, err := t.loadTerm()
+	if err != nil {
+		return conflictOf(err)
+	}
+	// 规则层只允许干净提交，越过自然止日或末日已过都要在此拒绝。
+	if v.end == nil || v.end.plan.Action != "SUBMIT" {
+		return ErrConflict
+	}
+	return nil
 }
 
 // approvalTime 以账套当地的到岗日零点冻结执行时间。

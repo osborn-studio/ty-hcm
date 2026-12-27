@@ -13,6 +13,7 @@ import (
 // persistEnd 生效时改写目标段、关闭依据并按计划退回实占。
 func (v *termChange) persistEnd(log *changeBatch) error {
 	plan := v.end.plan
+	// 只有规则层明确允许生效时才改段、关依据并退额。
 	if plan.Action != "APPLY" || plan.Period.Until == "" {
 		return ErrConflict
 	}
@@ -23,12 +24,14 @@ func (v *termChange) persistEnd(log *changeBatch) error {
 	if err = v.closeEndSegment(end, log); err != nil {
 		return err
 	}
+	// 依据按新终点关闭，再退该段尚未替代的实际占用。
 	if err = v.closeEndBasis(end, log); err != nil {
 		return err
 	}
 	if err = v.releaseEndSeats(end, log); err != nil {
 		return err
 	}
+	// 段、依据、实占和审计变化随同一执行回执原子提交。
 	return v.Tx.HcmPerChange.CreateBulk(log.changes...).Exec(v.ctx)
 }
 

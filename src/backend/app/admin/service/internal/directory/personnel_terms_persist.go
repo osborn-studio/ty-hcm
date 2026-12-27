@@ -9,28 +9,39 @@ import (
 // persistTerms 交接、旧段结束、新段和审计必须随同一个执行回执提交。
 func (v *termChange) persistTerms(cmd, event int64) error {
 	log := v.changeLog(cmd, event)
-	if v.end != nil {
-		return v.persistEnd(log)
-	}
-	if v.correction != nil {
-		return v.correction.persist(log)
-	}
-	if v.leaving != nil {
-		return v.leaving.persistExit(log)
-	}
-	// 额外任职与既有调动分别办理。
-	if additionalAssignment(v.proof.Axis) {
-		return v.transfer.persistAdditional(log)
-	}
-	if v.transfer != nil {
-		if v.access != nil {
-			if err := v.access.clearAccess(log); err != nil {
-				return err
-			}
-		}
-		return v.transfer.persist(log)
+	// 提前结束、身份更正、离职及额外任职各走专用持久化。
+	if done, err := v.persistSpecial(log); done || err != nil {
+		return err
 	}
 	return v.saveAttribute(log)
+}
+
+// persistSpecial 先分派会改写任职段或依据的专用结局。
+func (v *termChange) persistSpecial(log *changeBatch) (bool, error) {
+	switch {
+	case v.end != nil:
+		return true, v.persistEnd(log)
+	case v.correction != nil:
+		return true, v.correction.persist(log)
+	case v.leaving != nil:
+		return true, v.leaving.persistExit(log)
+	case additionalAssignment(v.proof.Axis):
+		return true, v.transfer.persistAdditional(log)
+	case v.transfer != nil:
+		return true, v.persistTransfer(log)
+	default:
+		return false, nil
+	}
+}
+
+// persistTransfer 转移原授权并写入调动双侧任职。
+func (v *termChange) persistTransfer(log *changeBatch) error {
+	if v.access != nil {
+		if err := v.access.clearAccess(log); err != nil {
+			return err
+		}
+	}
+	return v.transfer.persist(log)
 }
 
 // saveAttribute 处理不改变任职的普通属性。

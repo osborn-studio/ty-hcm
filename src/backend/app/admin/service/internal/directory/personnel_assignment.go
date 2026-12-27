@@ -118,23 +118,31 @@ func (t *approvalTicket) sealIntent(job *ent.HcmPerEmployment, in moveInput) err
 	case *api.PersonnelMoveRequest:
 		return t.sealMoveInput(job, q)
 	case *api.PersonnelAssignmentEndRequest:
-		// 提前结束不封存免占原因，但仍复核发起资格。
-		if !t.permit(t.me, "entry", "submit", "DRAFT") {
-			return ErrForbidden
-		}
-		return nil
+		return t.sealEndIntent()
 	case *api.PersonnelAssignmentRequest:
-		// 封存原因前先复核双方权限，不能给无权申请留下密文。
-		p := t.body.Term
-		d := p.Target
-		d.Company, d.Relation = job.EmployerKey, job.RelationKind
-		if d.Store == "" || p.Axis == "SECONDMENT" && d.Store == p.Store {
-			return roles.ErrConflict
-		}
-		if !t.permit(t.me, "entry", "submit", "DRAFT") {
-			return ErrForbidden
-		}
-		return t.sealChoiceReason(job, q.ExemptReason)
+		return t.sealAssignmentIntent(job, q)
 	}
 	return ErrInvalid
+}
+
+// sealEndIntent 提前结束不封存免占原因，但仍复核发起资格。
+func (t *approvalTicket) sealEndIntent() error {
+	if !t.permit(t.me, "entry", "submit", "DRAFT") {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// sealAssignmentIntent 封存原因前先复核双方权限，不能给无权申请留下密文。
+func (t *approvalTicket) sealAssignmentIntent(job *ent.HcmPerEmployment, in *api.PersonnelAssignmentRequest) error {
+	p := t.body.Term
+	d := p.Target
+	d.Company, d.Relation = job.EmployerKey, job.RelationKind
+	if d.Store == "" || p.Axis == "SECONDMENT" && d.Store == p.Store {
+		return roles.ErrConflict
+	}
+	if !t.permit(t.me, "entry", "submit", "DRAFT") {
+		return ErrForbidden
+	}
+	return t.sealChoiceReason(job, in.ExemptReason)
 }
