@@ -134,7 +134,7 @@ func (t *approvalTicket) checkTransfer(q *api.PersonnelApprovalAction, op *perst
 	if err := t.prepareTakeover(op); err != nil {
 		return nil, err
 	}
-	// 仅换版查重新增候选依据，其他接手仍按原预览签署。
+	// 所有入职接手都要签署当前候选依据。
 	if op.NameBasis != "" {
 		op.Basis = orgDigest(op.Basis, op.NameBasis)
 	}
@@ -207,8 +207,8 @@ func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
 	if err = op.ReadNames(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	// 新稿的同名候选独立重算，即使旧稿没有候选也不能跳过。
-	if t.row.FormKey == "entry" && t.row.PreviousID != nil {
+	// 即使首稿尚无核对行，也按本次锁内的完整事实查重。
+	if t.row.FormKey == "entry" {
 		return t.reviewLatestNames(op)
 	}
 	return t.readNameCandidates(op)

@@ -193,8 +193,8 @@ func (t *approvalTicket) namesReady() error {
 	if err := op.ReadNames(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	// 换版接手后不能沿用已变化的候选全集，包括先前已核实无人。
-	if t.row.FormKey == "entry" && t.row.PreviousID != nil && row.OwnerEpoch > 1 {
+	// 首稿与换版接手都需复验候选全集，包括先前已核实无人。
+	if t.row.FormKey == "entry" && row.OwnerEpoch > 1 {
 		if _, err := t.latestNames(&op); err != nil {
 			return err
 		}
