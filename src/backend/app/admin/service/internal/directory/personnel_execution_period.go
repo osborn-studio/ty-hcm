@@ -34,8 +34,13 @@ func (t *entryExecution) periods(action string) error {
 
 // readPeriods 两侧共用同一冻结业务范围，旧执行从原批准单取公司，不能借用当前登录店。
 func (t *entryExecution) readPeriods(v *perstore.ExecutionRecord, w *perstore.ExecutionPeriods, day time.Time) error {
-	company := t.record.CompanyKey
-	if company == "" || day.IsZero() || v.Docket != nil && v.Docket.CompanyKey != company {
+	var company string
+	if v.Docket != nil {
+		company = v.Docket.CompanyKey
+	} else if t.record != nil {
+		company = t.record.CompanyKey
+	}
+	if company == "" || day.IsZero() {
 		return ErrConflict
 	}
 	w.Business, w.Aliases = t.business(), t.aliases
@@ -55,9 +60,33 @@ func (t *entryExecution) legacyPeriods() error {
 	if t.row.BusinessDate == nil || t.body.Term != nil && t.term == nil {
 		return ErrConflict
 	}
-	v := &perstore.ExecutionRecord{Row: t.execution, At: t.Now}
+	return t.rejectLocked(&perstore.ExecutionRecord{Row: t.execution, At: t.Now}, *t.row.BusinessDate)
+}
+
+// approvalPeriods 提交读取即将冻结的业务日，接收和批准还需匹配已冻结的日期。
+func (t *approvalTicket) approvalPeriods(d *ent.HcmPerDocket, action string) error {
+	e := entryExecution{approvalTicket: t}
+	if kind := e.business(); kind != "MOVE" && kind != "TRANSFER" {
+		return nil
+	}
+	q, err := t.termLookup()
+	if err != nil {
+		return err
+	}
+	// 须在第一次派单前和每次决定时重核两侧，不能用当前店替代另一家公司。
+	if action != "SUBMIT" && (t.row.BusinessDate == nil || !t.row.BusinessDate.Equal(q.Day)) {
+		return ErrConflict
+	}
+	if _, err := t.docketCompanies(d); err != nil {
+		return err
+	}
+	return e.rejectLocked(&perstore.ExecutionRecord{Docket: d, At: t.Now}, q.Day)
+}
+
+// rejectLocked 送审、接收、批准和旧单派发均不得越过任一侧实际改写段的核准锁。
+func (t *entryExecution) rejectLocked(v *perstore.ExecutionRecord, day time.Time) error {
 	w := &perstore.ExecutionPeriods{}
-	if err := t.readPeriods(v, w, *t.row.BusinessDate); err != nil {
+	if err := t.readPeriods(v, w, day); err != nil {
 		return err
 	}
 	if len(w.Locks) != 0 {
