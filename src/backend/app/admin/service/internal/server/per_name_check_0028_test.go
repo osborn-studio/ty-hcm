@@ -36,7 +36,7 @@ func TestPER0028TakeoverCheck(t *testing.T) {
 	work := a.employ28(t, db.HcmPerPerson.Query().Where(hcmperperson.PersonNo("P0028")).OnlyX(ctx))
 	db.HcmPerReview.Update().SetPhotoState("AVAILABLE").ExecX(ctx)
 	approvalConfirm(t, a.officer, a.in)
-	doc, r, set := a.rebuilt28(t, work)
+	doc, r, set := a.rebuilt28(t, []int64{work})
 	// 打开候选的现行组条件与交结论的更新条件完全一致。
 	require.Equal(t, doc.MatchEpoch, *r.MatchEpoch)
 	require.Equal(t, doc.BasisDigest, r.BasisDigest)
@@ -78,7 +78,7 @@ func (a *takeoverSample) ctx28(t *testing.T) context.Context {
 }
 
 // rebuilt28 按核对页规则从原单和候选重建当前组，不读取旧行摘要。
-func (a *takeoverSample) rebuilt28(t *testing.T, work int64) (*ent.HcmPerDocket, *ent.HcmPerReview, perstore.CandidateSet) {
+func (a *takeoverSample) rebuilt28(t *testing.T, works []int64) (*ent.HcmPerDocket, *ent.HcmPerReview, perstore.CandidateSet) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	doc := db.HcmPerDocket.Query().OnlyX(ctx)
@@ -86,7 +86,7 @@ func (a *takeoverSample) rebuilt28(t *testing.T, work int64) (*ent.HcmPerDocket,
 	p := db.HcmPerPerson.GetX(ctx, *r.CandidateID)
 	set := perstore.CandidateSet{Tenant: doc.TenantID, Book: doc.BookID, Revision: doc.RevisionID, Epoch: doc.MatchEpoch, Binding: doc.OwnerBindingID,
 		Basis: doc.BasisDigest, Subject: doc.SubjectKey, Handlers: []string{"m1", "m2"}, Rows: []perstore.Candidate{
-			{ID: p.ID, Version: p.Version, Person: p.PersonKey, Root: p.ID, RootVersion: p.Version, Owner: p.PersonKey, Visible: true, Photo: "AVAILABLE", Works: []int64{work}}}}
+			{ID: p.ID, Version: p.Version, Person: p.PersonKey, Root: p.ID, RootVersion: p.Version, Owner: p.PersonKey, Visible: true, Photo: "AVAILABLE", Works: works}}}
 	return doc, r, set
 }
 
@@ -132,4 +132,29 @@ func (a *takeoverSample) proof28(t *testing.T, tx *ent.Tx, doc *ent.HcmPerDocket
 	return tx.HcmPerEvidence.Create().SetTenantID(doc.TenantID).SetBookID(doc.BookID).SetRevisionID(doc.RevisionID).SetCommandID(cmd).
 		SetMemberID(g.MembershipID).SetBindingID(b.ID).SetActorKey(b.PersonKey).SetEventKey("NAME_VIEW").SetEdition(1).
 		SetBasis([]byte(`{"view":"name"}`)).SetDigest(strings.Repeat("c", 64)).SaveX(a.ctx28(t)).ID
+}
+
+// TestPER0028TakeoverVersion 接手时人没换但档案版本或归并已变，旧结论不得沿用。
+func TestPER0028TakeoverVersion(t *testing.T) {
+	a := takeoverFixture(t)
+	a.revokeEntry0016(t)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	reviewer := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.takeover")).OnlyX(ctx)
+	perDirect(t, a.fixture, float64(reviewer.UserID), "checkName")
+	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
+	db.HcmPerDocket.UpdateOne(a.docket).SetBasisDigest(strings.Repeat("b", 64)).AddVersion(1).ExecX(ctx)
+	a.nameRow(t, "P0028")
+	old := db.HcmPerReview.Query().Order(ent.Asc(hcmperreview.FieldID)).FirstX(ctx)
+	// 候选档案版本推进，成员与人员号不变。
+	db.HcmPerPerson.UpdateOneID(*old.CandidateID).AddVersion(1).ExecX(ctx)
+	db.HcmPerReview.Update().SetPhotoState("AVAILABLE").ExecX(ctx)
+	approvalConfirm(t, a.officer, a.in)
+	doc, r, set := a.rebuilt28(t, nil)
+	// 旧行保持原结论，新组另起一代，摘要不可复用。
+	require.Equal(t, "INVALID", db.HcmPerReview.GetX(ctx, old.ID).State)
+	require.NotEqual(t, old.ID, r.ID)
+	require.Equal(t, int32(2), r.Generation)
+	require.Equal(t, doc.MatchEpoch, *r.MatchEpoch)
+	require.Equal(t, set.Digest(), *r.SetDigest)
+	require.NotEqual(t, *old.SetDigest, *r.SetDigest)
 }
