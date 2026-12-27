@@ -51,7 +51,7 @@ func docketReceipt(e *ent.HcmExecution) bool {
 	return false
 }
 
-// docketRefs 保留企业锁内批量发现的原单和修订。仅取依赖编号，不加载原文及个人资料。
+// docketRefs 保留企业锁内批量发现的原单和修订。仅政策核准需要另核业务载荷。
 type docketRefs struct {
 	personnelImpact                             // 本次受影响的组织范围
 	cases           []int64                     // 同企业原单
@@ -64,7 +64,8 @@ type docketRefs struct {
 // docketsClear 企业保护锁下先找键，主店、接收店及所有账套都要查，不按人员、日期或处理阶段提前过滤。
 func (x personnelImpact) docketsClear(ctx context.Context) bool {
 	rows, err := x.tx.HcmPerDocket.Query().Where(d.TenantID(x.tenant), d.Or(d.OrgIDIn(x.units...), d.OtherOrgIDIn(x.units...))).
-		Order(ent.Asc(d.FieldID)).Select(d.FieldID, d.FieldBookID, d.FieldTenantID, d.FieldCaseID, d.FieldRevisionID).All(ctx)
+		Order(ent.Asc(d.FieldID)).Select(d.FieldID, d.FieldBookID, d.FieldTenantID, d.FieldCaseID, d.FieldRevisionID,
+		d.FieldOrgID, d.FieldOtherOrgID, d.FieldKind, d.FieldCompanyKey, d.FieldEffectiveOn).All(ctx)
 	// 查询失败时不能把空结果当作没有依赖。
 	if err != nil || len(rows) == 0 {
 		return err == nil
@@ -79,9 +80,9 @@ func (x personnelImpact) docketsClear(ctx context.Context) bool {
 	if refs.lockCases(ctx) != nil || refs.lockActions(ctx) != nil {
 		return false
 	}
-	// 每条办理记录都要有同一当前修订的办结依据。
+	// 仅公司政策允许排除已证明无交集的当前办理，结构调整仍逐单核实办结依据。
 	for _, row := range rows {
-		if !docketFinished(row, refs.roots[row.CaseID], refs.versions[row.RevisionID], refs.actions[row.RevisionID]) {
+		if !refs.clearForChange(row) {
 			return false
 		}
 	}
@@ -91,7 +92,7 @@ func (x personnelImpact) docketsClear(ctx context.Context) bool {
 // lockCases 原单、修订按主键升序分别锁定，避免逐单查询。
 func (x docketRefs) lockCases(ctx context.Context) error {
 	roots, err := x.tx.HcmCase.Query().Where(c.TenantID(x.tenant), c.IDIn(x.cases...), c.BusinessCode("PER")).
-		Order(ent.Asc(c.FieldID)).ForShare().Select(c.FieldID, c.FieldTenantID, c.FieldBookID, c.FieldCurrentNo, c.FieldBusinessCode).All(ctx)
+		Order(ent.Asc(c.FieldID)).ForShare().Select(c.FieldID, c.FieldTenantID, c.FieldBookID, c.FieldCurrentNo, c.FieldBusinessCode, c.FieldCompanyKey).All(ctx)
 	if err != nil {
 		return err
 	}
@@ -99,9 +100,17 @@ func (x docketRefs) lockCases(ctx context.Context) error {
 	for _, root := range roots {
 		x.roots[root.ID] = root
 	}
-	// 持有原单锁后再一次性锁定所有被引用的修订。
+	return x.lockRevisions(ctx)
+}
+
+// lockRevisions 持有原单锁后一次性锁定所有被引用的修订。结构检查无须加载原文。
+func (x docketRefs) lockRevisions(ctx context.Context) error {
+	fields := []string{r.FieldID, r.FieldTenantID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldApprovalState}
+	if x.policy != nil {
+		fields = append(fields, r.FieldFormKey, r.FieldPayload, r.FieldBusinessDate)
+	}
 	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(x.revisions...)).Order(ent.Asc(r.FieldID)).ForShare().
-		Select(r.FieldID, r.FieldTenantID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldApprovalState).All(ctx)
+		Select(fields...).All(ctx)
 	if err != nil {
 		return err
 	}
