@@ -69,7 +69,11 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if !t.matchesDocket(d) || t.pool != nil && (t.pool.docket.ID != d.ID || t.pool.docket.Version != d.Version) {
 		return ErrConflict
 	}
-	// 替代退撤后只能在原单重新申请。
+	return t.checkDocketAction(d, action)
+}
+
+// checkDocketAction 替代退撤后只能在原单重新申请。
+func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) error {
 	if d.Kind == "EXIT_REPLACE" && (action == "SUBMIT" || action == "REVISE") {
 		return ErrConflict
 	}
@@ -78,6 +82,9 @@ func (t *approvalTicket) prepareDocket(action string) error {
 		if err := perstore.CheckDocket(t.ctx, t.Tx, d, action); err != nil {
 			return err
 		}
+	}
+	if d.Kind == "EXIT_REPLACE" && action == "APPROVE" {
+		return t.recheckReplacement()
 	}
 	if action != "SUBMIT" {
 		return nil

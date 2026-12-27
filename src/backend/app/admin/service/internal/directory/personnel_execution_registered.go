@@ -102,6 +102,9 @@ func (t *entryExecution) matchInstruction() error {
 
 // changeRegistered 预览锁定实际确认、原批准和当前身份，确认时从主库重查。
 func (t *entryExecution) changeRegistered(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.checkExitInProgress(q.Action); err != nil {
+		return nil, err
+	}
 	if err := t.loadRegistered(q.Action); err != nil {
 		return nil, err
 	}

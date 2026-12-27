@@ -18,6 +18,9 @@ func (t *approvalTicket) registerApprovedExit(cmd *ent.HcmCommand) error {
 		return nil
 	}
 	doc := t.owners.docket
+	if doc.Kind == "EXIT_REPLACE" {
+		return t.applyReplacement(cmd)
+	}
 	if doc.Kind != "EXIT" || t.execution == nil || t.row.SubmitterBindingID == nil || *t.row.SubmitterBindingID != t.execution.InitiatorBindingID {
 		return ErrConflict
 	}
@@ -89,7 +92,7 @@ func (t *approvalTicket) firstExitCut(cmd *ent.HcmCommand, doc *ent.HcmPerDocket
 
 // enqueueExitCut 停权意图与交接、编制分开，不凭批准产生下游回执。
 func (t *approvalTicket) enqueueExitCut(cmd *ent.HcmCommand, cut *ent.HcmPerExitCurrent, due time.Time) error {
-	digest := orgDigest(cut.ID, cut.EmploymentID, cut.RevisionID, cut.CutoffEpoch, cut.LastDay, due, cut.CutKey)
+	digest := exitIntentDigest(cut, due)
 	return t.Tx.HcmPerDelivery.Create().SetTenantID(cut.TenantID).SetBookID(cut.BookID).SetCommandID(cmd.ID).
 		SetRevisionID(cut.RevisionID).SetInstructionKey(*cut.CutKey).SetKind("EXIT_CUT").SetTargetRef(fmt.Sprint(cut.EmploymentID)).
 		SetPayloadDigest(digest).SetState("PENDING").SetNextAt(due).Exec(t.ctx)

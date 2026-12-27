@@ -97,6 +97,7 @@ type exitVerification struct {
 
 // replacementCheck 同一锁内装配原单、指令与当前安排。
 type replacementCheck struct {
+	principal       string                 // 终审实际委托人。
 	*entryExecution                        // 原提交与批准。
 	locked          *perstore.LockedExit   // 本次实际工作与原批准。
 	except          int64                  // 仅重验本申请时排除自身。
@@ -150,12 +151,14 @@ func (v *replacementCheck) readOriginal() error {
 	if err := v.readRegistered(); err != nil {
 		return err
 	}
+	v.closing.ReplacementRevision = v.except
 	if err := v.registered.ReviewClosure(v.ctx, v.Tx, &v.closing); err != nil {
 		return err
 	}
 	if v.closing.Waiting != nil {
 		return ErrConflict
 	}
+	// 最终核实摘要只从服务器读取。
 	i, c := v.registered.Instruction, v.cut
 	v.verified = exitVerification{Revision: c.RevisionID, Execution: v.execution.ID, Version: v.current.Version, Generation: i.Generation,
 		Epoch: c.CutoffEpoch, Cut: c.ID, Binding: c.SubmitBindingID, Loss: v.bindingEnd,

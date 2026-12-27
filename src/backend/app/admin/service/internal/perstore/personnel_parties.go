@@ -180,3 +180,27 @@ func historicalDelegates(ctx context.Context, tx *ent.Tx, tenant int64, refs []i
 	}
 	return ids, nil
 }
+
+// onlyReplacement 仅替代终审可忽略当前在审关联单，其他未明或已批未办必须保留。
+func (p Parties) onlyReplacement(original, pending int64) bool {
+	if pending <= 0 || pending == original {
+		return false
+	}
+	found := false
+	for _, v := range p.Revisions {
+		if v.ApprovalState == "PENDING" && v.ID == pending && v.FormKey == "exit" {
+			found = true
+			continue
+		}
+		if v.ApprovalState == "PENDING" || v.ApprovalState == "BLOCKED" {
+			return false
+		}
+	}
+	// 本次关联单在审批通过前不应已有执行。
+	for _, v := range p.Executions {
+		if v.RevisionID == pending || v.RevisionID != original && v.State != "APPLIED" && v.State != "TERMINATED" {
+			return false
+		}
+	}
+	return found
+}
