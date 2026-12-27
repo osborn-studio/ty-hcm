@@ -212,7 +212,7 @@ func (x *transferChange) prepareReceiving() (*localEntry, error) {
 
 // receivingDepartment 旧审批保持原有依据，登记调动按正式名册确定部门。
 func (x *transferChange) receivingDepartment(n *localEntry) error {
-	if !x.registeredTransfer() || x.owners.docket.Kind != "MOVE" {
+	if x.body.AssignmentDept == "" && (!x.registeredTransfer() || x.owners.docket.Kind != "MOVE") {
 		return nil
 	}
 	if x.post != nil {

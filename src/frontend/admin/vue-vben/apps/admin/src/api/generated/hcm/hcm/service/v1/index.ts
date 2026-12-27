@@ -1852,6 +1852,36 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelAssignmentRequest = {
+  departmentId: string | undefined;
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  expectedVersion: string | undefined;
+  fte: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  parentSegment: string | undefined;
+  payGroup: string | undefined;
+  positionKey: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  targetObjectId: string | undefined;
+};
+
+// 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
+export interface PersonnelAssignment {
+}
+
+export function createPersonnelAssignmentClient(
+  transport: ClientTransport,
+): PersonnelAssignment {
+  return {
+  };
+}
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
@@ -2078,6 +2108,7 @@ export function createPersonnelMoveClient(
 }
 export class ApiClient {
   private _personnel?: Personnel;
+  private _personnelAssignment?: PersonnelAssignment;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
@@ -2091,6 +2122,10 @@ export class ApiClient {
 
   get personnel(): Personnel {
     return this._personnel ??= createPersonnelClient(this._transport);
+  }
+
+  get personnelAssignment(): PersonnelAssignment {
+    return this._personnelAssignment ??= createPersonnelAssignmentClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {

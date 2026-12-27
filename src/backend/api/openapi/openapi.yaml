@@ -716,6 +716,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/assignments/create:
+        post:
+            tags:
+                - PersonnelAssignment
+            operationId: PersonnelAssignment_CreatePersonnelAssignment
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelAssignmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/capabilities:
         get:
             tags:
@@ -4625,6 +4649,42 @@ components:
                     items:
                         $ref: '#/components/schemas/PersonnelResolutionItem'
             description: 预览与受理仅显示当前可见的审批结果，不返回材料正文。
+        PersonnelAssignmentRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                objectId:
+                    type: string
+                employmentNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                effectiveOn:
+                    type: string
+                reason:
+                    type: string
+                kind:
+                    type: string
+                targetObjectId:
+                    type: string
+                departmentId:
+                    type: string
+                positionKey:
+                    type: string
+                payGroup:
+                    type: string
+                lastDay:
+                    type: string
+                parentSegment:
+                    type: string
+                fte:
+                    type: string
+                occupy:
+                    type: boolean
+                exemptReason:
+                    type: string
+            description: 公司、工作地、原任职和审批依据由服务端核实。
         PersonnelAssignmentView:
             type: object
             properties:
@@ -6527,6 +6587,8 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: PersonnelAssignment
+      description: 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
     - name: PersonnelEntry
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields

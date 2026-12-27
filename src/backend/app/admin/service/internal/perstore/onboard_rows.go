@@ -21,6 +21,7 @@ var ErrOnboardTransaction = errors.New("入职行必须在调用方事务内写�
 
 // OnboardRows 是已经由外层核准的入职事务行。
 type OnboardRows struct {
+	additional   bool       // 只由 InsertAdditional 标记，不能从止日推定类型
 	Until        *time.Time // 非主职的首个失效日
 	Tenant       int64      // 企业标识
 	Book         int64      // 原办理账套
@@ -161,9 +162,10 @@ func (r OnboardRows) InsertPrimary(ctx context.Context, tx *ent.Tx, employment i
 
 // InsertAdditional 支援必须给出原段，独立兼职只有自己的核准份额。
 func (r OnboardRows) InsertAdditional(ctx context.Context, tx *ent.Tx, employment int64, parent *int64) (int64, error) {
-	if r.Until == nil || !r.Day.Before(*r.Until) || parent != nil && *parent <= 0 {
+	if r.Until != nil && !r.Day.Before(*r.Until) || parent != nil && (*parent <= 0 || r.Until == nil) {
 		return 0, roles.ErrInvalid
 	}
+	r.additional = true
 	return r.insertAssignment(ctx, tx, employment, parent)
 }
 
@@ -173,7 +175,7 @@ func (r OnboardRows) insertAssignment(ctx context.Context, tx *ent.Tx, employmen
 		return 0, roles.ErrInvalid
 	}
 	// 同一笔任职同时固定名额、支付责任和依据。
-	if r.ExemptRef != nil && (r.Relation != "LABOR" || *r.ExemptRef <= 0 || parent != nil || r.Until != nil) {
+	if r.ExemptRef != nil && (r.Relation != "LABOR" || *r.ExemptRef <= 0 || parent != nil || !r.additional && r.Until != nil) {
 		return 0, roles.ErrInvalid
 	}
 	row, err := tx.HcmPerSegment.Create().SetTenantID(r.Tenant).SetValidFrom(r.Day).
@@ -189,12 +191,12 @@ func (r OnboardRows) insertAssignment(ctx context.Context, tx *ent.Tx, employmen
 	return row.ID, nil
 }
 
-// assignmentKind 额外任职均有期限，主职首段按长期建立。
+// assignmentKind 兼岗可长期有效，支援必须有派出原段。
 func (r OnboardRows) assignmentKind(parent *int64) string {
 	if parent != nil {
 		return "SECONDMENT"
 	}
-	if r.Until != nil {
+	if r.additional {
 		return "PART_TIME"
 	}
 	return "PRIMARY"

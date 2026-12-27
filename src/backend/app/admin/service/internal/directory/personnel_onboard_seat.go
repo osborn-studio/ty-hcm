@@ -36,8 +36,8 @@ func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
 		return data.SeatOrder{}, ErrConflict
 	}
 	need := per.SeatNeed{Job: s.Segment, Kind: "PRIMARY", Quota: s.Quota, Period: rosterSpan(day, end), FTE: s.Amount}
-	// 只有兼职独立占用有限期间，调入取接收段的名额。
-	if end != nil {
+	// 兼岗可以没有结束日，类别始终由原申请决定。
+	if t.body.Term != nil && t.body.Term.Axis == "PART_TIME" {
 		need.Kind = "PART_TIME"
 	}
 	return t.seatJob(need, int64(id)), nil

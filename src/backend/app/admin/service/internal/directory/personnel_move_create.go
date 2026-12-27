@@ -121,13 +121,21 @@ func (t *approvalTicket) setMoveTarget(in *api.PersonnelMoveRequest) {
 	}
 }
 
+// moveInput 各正式入口保留完整原请求参与摘要，服务端固定的段号不参与幂等比较。
+type moveInput interface {
+	GetRequestId() string
+	GetEmploymentNo() string
+	GetExpectedVersion() string
+	GetReason() string
+}
+
 // requestMove 同键异义拒绝，已受理的原请求只按当前权限回查。
-func (t *approvalTicket) requestMove(in *api.PersonnelMoveRequest) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) requestMove(in moveInput) (*api.PersonnelApprovalReceipt, error) {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return nil, err
 	}
-	req := t.request("MOVE", in.RequestId, "move:"+orgDigest(in.EmploymentNo), nil)
+	req := t.request("MOVE", in.GetRequestId(), "move:"+orgDigest(in.GetEmploymentNo()), nil)
 	req.ActionCode, req.ActorKey = "PER_MOVE_CREATE", t.personnelActor(t.me.BindingID)
 	req.Digest, err = perstore.MoveDigest(t.ctx, int64(t.Actor.TenantID), body)
 	if err != nil {
@@ -161,17 +169,17 @@ func (t *approvalTicket) moveReceipt(cmd *ent.HcmCommand) (*api.PersonnelApprova
 }
 
 // createMove 公司由实际工作确定，禁止以其他账套或过期工作版本建稿。
-func (t *approvalTicket) createMove(req flow.Request, in *api.PersonnelMoveRequest) (*api.PersonnelApprovalReceipt, error) {
-	job, err := t.Tx.HcmPerEmployment.Query().Where(j.TenantID(int64(t.Actor.TenantID)), j.EmploymentNo(in.EmploymentNo)).ForUpdate().Only(t.ctx)
+func (t *approvalTicket) createMove(req flow.Request, in moveInput) (*api.PersonnelApprovalReceipt, error) {
+	job, err := t.Tx.HcmPerEmployment.Query().Where(j.TenantID(int64(t.Actor.TenantID)), j.EmploymentNo(in.GetEmploymentNo())).ForUpdate().Only(t.ctx)
 	if err != nil {
 		return nil, termLookupError(err)
 	}
 	t.body.Term.Company = job.EmployerKey
-	if fmt.Sprint(job.Version) != in.ExpectedVersion || job.ExitRef != nil || job.OriginBookID != t.Actor.BookID {
+	if fmt.Sprint(job.Version) != in.GetExpectedVersion() || job.ExitRef != nil || job.OriginBookID != t.Actor.BookID {
 		return nil, ErrConflict
 	}
 	// 只有核对工作版本后才封存本次受理的个人资料。
-	if err = t.sealMoveInput(job, in); err != nil {
+	if err = t.sealIntent(job, in); err != nil {
 		return nil, err
 	}
 
@@ -184,7 +192,7 @@ func (t *approvalTicket) createMove(req flow.Request, in *api.PersonnelMoveReque
 }
 
 // saveMove 按同一份核准工作与变动内容生成首修订、原单和经办。
-func (t *approvalTicket) saveMove(change *termChange, req flow.Request, in *api.PersonnelMoveRequest) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) saveMove(change *termChange, req flow.Request, in moveInput) (*api.PersonnelApprovalReceipt, error) {
 	t.bindChange(change)
 	if t.body.Handover || !t.permit(t.me, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
@@ -200,17 +208,17 @@ func (t *approvalTicket) saveMove(change *termChange, req flow.Request, in *api.
 }
 
 // recordMove 密封与登记、事件和原修订同成败。
-func (v *termChange) recordMove(req flow.Request, in *api.PersonnelMoveRequest) (*api.PersonnelApprovalReceipt, error) {
+func (v *termChange) recordMove(req flow.Request, in moveInput) (*api.PersonnelApprovalReceipt, error) {
 	cmd, err := v.workSession.record(req, fmt.Sprint(v.record.ID), "COMPLETED")
 	if err != nil {
 		return nil, err
 	}
-	reason, err := perstore.RecordReason(v.ctx, v.Tx, cmd, in.Reason)
+	reason, err := perstore.RecordReason(v.ctx, v.Tx, cmd, in.GetReason())
 	if err != nil {
 		return nil, err
 	}
 	// 原单只保留密文引用。
-	form, err := json.Marshal(map[string]any{"kind": in.Kind, "reasonId": fmt.Sprint(reason), "commandId": fmt.Sprint(cmd.ID)})
+	form, err := json.Marshal(map[string]any{"kind": v.originalKind(in), "reasonId": fmt.Sprint(reason), "commandId": fmt.Sprint(cmd.ID)})
 	if err != nil {
 		return nil, err
 	}

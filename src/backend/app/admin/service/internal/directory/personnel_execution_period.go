@@ -104,7 +104,9 @@ func moveDates(w *perstore.ExecutionPeriods, p *perstore.TermProof) error {
 		// 与接收侧、预占使用相同的自然日截止算法。
 		end, err := additionalEnd(*p)
 		if err == nil {
-			w.Until = &end
+			if !end.IsZero() {
+				w.Until = &end
+			}
 			return nil
 		}
 	}

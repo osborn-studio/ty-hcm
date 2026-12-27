@@ -3574,6 +3574,47 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
+export interface PersonnelAssignment {
+  CreatePersonnelAssignment(
+    request: hcmservicev1_PersonnelAssignmentRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+}
+
+export function createPersonnelAssignmentClient(
+  transport: ClientTransport,
+): PersonnelAssignment {
+  return {
+    CreatePersonnelAssignment(request) {
+      const path = `/admin/v1/enterprise-personnel/assignments/create`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelAssignment',
+        method: 'CreatePersonnelAssignment',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+  };
+}
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type hcmservicev1_PersonnelAssignmentRequest = {
+  departmentId: string | undefined;
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  expectedVersion: string | undefined;
+  fte: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  parentSegment: string | undefined;
+  payGroup: string | undefined;
+  positionKey: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  targetObjectId: string | undefined;
+};
+
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
 export interface PersonnelEntry {
   ListMyEntries(
@@ -3972,6 +4013,7 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelAssignment?: PersonnelAssignment;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
@@ -4014,6 +4056,10 @@ export class ApiClient {
 
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
+  }
+
+  get personnelAssignment(): PersonnelAssignment {
+    return this._personnelAssignment ??= createPersonnelAssignmentClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {

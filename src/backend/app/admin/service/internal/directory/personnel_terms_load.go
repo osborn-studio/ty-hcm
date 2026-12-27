@@ -48,15 +48,22 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	db := t.Tx.Client()
 	// 新原单以本修订和当前工作为依据，不读取旧外部批准件。
+	if t.body.AssignmentDept != "" {
+		return t.readAssignment(q)
+	}
 	if t.body.Selection != nil {
 		return t.readSelection(q)
 	}
 	if t.directMove() {
 		return t.readMove(q)
 	}
-	proof, row, err := q.TermOrigin(t.ctx, db, t.body.Term.Axis)
+	return t.readLegacyTerm(q)
+}
+
+// readLegacyTerm 旧修订保留原核准来源，正式受理不借用它。
+func (t *approvalTicket) readLegacyTerm(q perstore.Lookup) (*termChange, error) {
+	proof, row, err := q.TermOrigin(t.ctx, t.Tx.Client(), t.body.Term.Axis)
 	if err != nil {
 		return nil, err
 	}

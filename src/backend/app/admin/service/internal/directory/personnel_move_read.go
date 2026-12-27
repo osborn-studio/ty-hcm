@@ -11,7 +11,7 @@ import (
 
 // registeredMove 直接填报与使用核准目标的原单均须在批准时重验。
 func (t *approvalTicket) registeredMove() bool {
-	return t.directMove() || t.registeredTransfer() || t.registeredGrade()
+	return t.directMove() || t.registeredTransfer() || t.registeredGrade() || t.body.AssignmentDept != ""
 }
 
 // registeredGrade 只处理已登记的职级变更。
@@ -100,6 +100,17 @@ func (v *termChange) movePeriod() error {
 		business = "TRANSFER"
 	}
 	w := perstore.ExecutionPeriods{Business: business, Companies: companies, From: v.q.Day, Aliases: v.aliases}
+	return v.checkMovePeriod(w)
+}
+
+// checkMovePeriod 兼岗和支援按原单的有限期间查锁。
+func (v *termChange) checkMovePeriod(w perstore.ExecutionPeriods) error {
+	if additionalAssignment(v.proof.Axis) {
+		if err := moveDates(&w, &v.proof); err != nil {
+			return err
+		}
+	}
+	d := v.owners.docket
 	r := perstore.ExecutionRecord{Docket: d, At: v.Now, Row: &ent.HcmExecution{HandlerCode: v.handlerCode()}}
 	if err := r.Periods(v.ctx, v.Tx, &w); err != nil {
 		return err

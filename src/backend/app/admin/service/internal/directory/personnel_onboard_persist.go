@@ -70,8 +70,11 @@ type changeBatch struct {
 // writeBasis 将实际采用的原批准版本随任职归档，原件的摘要与正文相符。
 func (x *entryChanges) writeBasis(segment int64) error {
 	r, p := x.rows, *x.policyRow
-	if err := r.ExemptBasis(&p); err != nil {
-		return err
+	// 正式异动的目标段已随原件冻结免占说明，只有入职须在此补入。
+	if x.body.Term == nil {
+		if err := r.ExemptBasis(&p); err != nil {
+			return err
+		}
 	}
 	rows := make([]*ent.HcmPerBasisCreate, 0, 11)
 	add := func(kind, key string) {

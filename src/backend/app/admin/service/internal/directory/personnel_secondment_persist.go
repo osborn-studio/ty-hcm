@@ -3,6 +3,7 @@ package directory
 
 import (
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
@@ -15,8 +16,10 @@ func (x *transferChange) reviewDestination(end time.Time) error {
 		return err
 	}
 	x.next = n
-	n.rows.Until = &end
-	if !n.activePosition() || n.additionalCoverage(x.job.PersonID) != nil {
+	if !end.IsZero() {
+		n.rows.Until = &end
+	}
+	if !n.activePosition() || n.additionalCoverage(x.job) != nil {
 		return roles.ErrConflict
 	}
 	// 支援不能申请第二份实占。
@@ -29,7 +32,7 @@ func (x *transferChange) reviewDestination(end time.Time) error {
 }
 
 // additionalCoverage 在全部任职日核查实际组织和接收依据。
-func (n *localEntry) additionalCoverage(person int64) error {
+func (n *localEntry) additionalCoverage(job *ent.HcmPerEmployment) error {
 	plan, err := n.organization()
 	if err != nil {
 		return err
@@ -38,17 +41,19 @@ func (n *localEntry) additionalCoverage(person int64) error {
 	if err != nil {
 		return err
 	}
-	a := n.assignment(fmt.Sprint(person))
+	a := n.assignment(fmt.Sprint(job.PersonID))
 	a.Kind = n.body.Term.Axis
-	a.Period.Until = n.rows.Until.Format(time.DateOnly)
+	a.Period = rosterSpan(n.rows.Day, n.rows.Until)
 	// 派出任职由原事实核对，这里仅验证接收范围。
 	p := per.CoveragePlan{Org: plan, Business: "HR", Books: links, Duties: n.duties(a)}
+	p.Terms = []per.EmploymentWindow{{Tenant: uint32(job.TenantID), Person: a.Person, Employer: job.EmployerKey, Employment: job.EmploymentNo,
+		Period: rosterSpan(job.ValidFrom, job.ValidUntil), Proof: job.RelationProof}}
 	return p.CheckAdditional(n.segmentBasis(a, plan.Zone))
 }
 
 // persistAdditional 不结束原职，原职职责和名额继续生效。
 func (x *transferChange) persistAdditional(log *changeBatch) error {
-	if x.next == nil || x.next.rows.Until == nil {
+	if x.next == nil || x.proof.Axis == "SECONDMENT" && x.next.rows.Until == nil {
 		return ErrConflict
 	}
 	var parent *int64
@@ -83,5 +88,8 @@ func (t *approvalTicket) holdUntil() (*time.Time, error) {
 		return nil, nil
 	}
 	end, err := additionalEnd(*t.body.Term)
+	if end.IsZero() {
+		return nil, err
+	}
 	return &end, err
 }
