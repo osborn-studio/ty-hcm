@@ -25,6 +25,7 @@ type Takeover struct {
 	Basis      string              // 原人、进度、依据和指派说明的摘要。
 	Parties    Parties             // 同根参与链。
 	Names      []*ent.HcmPerReview // 当前同名组。
+	priorNames []*ent.HcmPerReview // 失效组仅用于追溯历次核对双方。
 	Reviewers  []NameSource        // 真实候选资格。
 	Released   bool                // 已核实旧修订释放。
 	Confirmed  bool                // 已有实际到岗确认。
@@ -45,7 +46,8 @@ func (s *Takeover) Prepare() error {
 	if r.PreviousID != nil && r.ApprovalState == "DRAFT" && row.Stage == "RETURNED" {
 		q.approval = "RETURNED"
 	}
-	s.reviewers(&q)
+	s.reviewers(&q, s.priorNames)
+	s.reviewers(&q, s.Names)
 	// 处置人不能自行认定原办理资格丧失。
 	if q.root(s.Officer.PersonKey) == q.root(q.employee) || s.excludes(s.Officer.PersonKey) {
 		return flow.ErrForbidden
@@ -56,8 +58,8 @@ func (s *Takeover) Prepare() error {
 }
 
 // reviewers 回避整组实际核对人及其被代理人。
-func (s *Takeover) reviewers(q *takeoverInput) {
-	for _, v := range s.Names {
+func (s *Takeover) reviewers(q *takeoverInput, rows []*ent.HcmPerReview) {
+	for _, v := range rows {
 		if v.CheckActorKey != nil {
 			q.reviewers = append(q.reviewers, *v.CheckActorKey)
 		}
