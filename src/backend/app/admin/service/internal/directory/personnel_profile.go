@@ -78,11 +78,8 @@ func profileEditFields(field string) map[string]string {
 
 // profileReadFields 终审必须同时看到变更字段、对应原件及独立证明。
 func profileReadFields(field string) map[string]string {
-	out := profileEditFields(field)
-	for key, use := range out {
-		if use == "write" {
-			out[key] = "read"
-		}
+	if field == "ID" {
+		return map[string]string{"identity.kind": "read", "identity.number": "read", "identity.photo": "original", "changeProof": "original"}
 	}
-	return out
+	return map[string]string{"name": "read", "changeProof": "original"}
 }

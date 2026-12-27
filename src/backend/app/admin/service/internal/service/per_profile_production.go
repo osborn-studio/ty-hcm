@@ -103,16 +103,16 @@ func profileVersion(rows []*ent.HcmPerProfile, field string) (int64, int64) {
 }
 
 // profileFields 只向权限层提供本次真实修改字段。
-func profileFields(field string) []string {
+func profileFields(field string) map[string]string {
 	switch field {
 	case "PHONE":
-		return []string{"phone"}
+		return map[string]string{"phone": "read"}
 	case "NAME":
-		return []string{"name", "changeProof"}
+		return map[string]string{"name": "read", "changeProof": "original"}
 	case "ID":
-		return []string{"identity.kind", "identity.number", "identity.photo", "changeProof"}
+		return map[string]string{"identity.kind": "read", "identity.number": "read", "identity.photo": "original", "changeProof": "original"}
 	case "CARD":
-		return []string{"bank.name", "bank.number", "bank.photo"}
+		return map[string]string{"bank.name": "read", "bank.number": "read", "bank.photo": "original"}
 	}
 	return nil
 }

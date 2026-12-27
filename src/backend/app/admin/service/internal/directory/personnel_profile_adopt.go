@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"slices"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -35,13 +36,20 @@ func (t *approvalTicket) finishProfile(c *ent.HcmCommand) error {
 // approverGrant 按当前全部工作重算终审授权，不能沿用页面或原提交范围。
 func (t *approvalTicket) approverGrant(p *profilePayload) (per.ProfileGrant, error) {
 	ps := &ProfileSession{x: t.workSession}
-	grants, err := ps.Grants("approve", p.Subject, p.works(), profileFieldList(profileReadFields(p.Field)))
+	grants, err := ps.Grants("approve", p.Subject, p.works(), profileReadFields(p.Field))
 	if err != nil {
 		return per.ProfileGrant{}, err
 	}
 	g := firstGrant(grants, "approve", p.ids())
 	excluded := []string{p.Subject, p.Submitter.Actor}
+	if p.Submitter.Principal != "" {
+		excluded = append(excluded, p.Submitter.Principal)
+	}
 	if !g.Covers("approve", p.ids()) || !g.Independent(t.aliases, excluded) {
+		return per.ProfileGrant{}, ErrForbidden
+	}
+	// 历史经办、复核及委托双方仍须回避本次批准。
+	if t.owners != nil && (t.owners.excluded(g.Actor, t.aliases) || g.Principal != "" && t.owners.excluded(g.Principal, t.aliases)) {
 		return per.ProfileGrant{}, ErrForbidden
 	}
 	return g, nil
@@ -64,8 +72,9 @@ func (t *approvalTicket) verifyProfile(key per.ApprovalKey, archive ProfileArchi
 	if err != nil || !sub.Grant.Covers(p.Action, p.ids()) || !sub.Grant.Independent(t.aliases, []string{p.Subject}) {
 		return ErrConflict
 	}
-	// 批准人不得是本人、原提交人或其代理人。
-	if grant.Actor == sub.Grant.Actor || grant.Actor == p.Subject || grant.Principal == p.Subject || grant.Principal == sub.Grant.Actor {
+	// 批准人及其委托人不得是本人、原提交人或其委托双方。
+	parties := []string{sub.Grant.Actor, sub.Grant.Principal, p.Subject}
+	if slices.ContainsFunc(parties, func(party string) bool { return party != "" && (party == grant.Actor || party == grant.Principal) }) {
 		return ErrForbidden
 	}
 	if !p.validChecks() {
@@ -160,13 +169,4 @@ func (t *approvalTicket) oldMarker(p *profilePayload) (string, error) {
 		return "", nil
 	}
 	return *old.Marker, nil
-}
-
-// profileFieldList 权限层按字段清单核权，映射只用于请求用途。
-func profileFieldList(fields map[string]string) []string {
-	out := make([]string, 0, len(fields))
-	for key := range fields {
-		out = append(out, key)
-	}
-	return out
 }

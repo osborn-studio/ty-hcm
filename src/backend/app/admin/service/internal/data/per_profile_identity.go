@@ -25,45 +25,92 @@ type IdentitySwitch struct {
 	OldMarker string    // 原有效标记，可为空
 }
 
-// SwitchIdentity 先失效原归属，再写入新标记和 NUMBER 明细。
+// SwitchIdentity 先留核准明细，再失效原归属并写入新标记。
 func SwitchIdentity(ctx context.Context, tx *ent.Tx, a IdentitySwitch) error {
 	if tx == nil || a.Tenant <= 0 || a.Book <= 0 || a.Person <= 0 || a.Kind == "" || a.Secret <= 0 || a.Revision <= 0 || a.At.IsZero() {
 		return roles.ErrInvalid
 	}
-	if err := a.close(ctx, tx); err != nil {
+	marker, err := a.secretMarker(ctx, tx)
+	if err != nil {
 		return err
 	}
-	return a.install(ctx, tx)
-}
-
-// close 只失效同企业同人的原有效标记，其他证件域不受影响。
-func (a IdentitySwitch) close(ctx context.Context, tx *ent.Tx) error {
-	if a.OldMarker == "" {
-		return nil
+	oldID, err := a.oldID(ctx, tx)
+	if err != nil {
+		return err
 	}
-	_, err := tx.HcmPerIdentifier.Update().Where(i.TenantID(a.Tenant), i.PersonID(a.Person), i.Kind("VERIFIED"),
-		i.ValueKey(a.OldMarker), i.ReplacedByIsNil()).SetReplacedBy(a.Revision).SetUpdatedAt(a.At).AddVersion(1).Save(ctx)
-	return err
+	// 数据库约束要求旧标记失效前已有同修订核准明细。
+	if oldID > 0 {
+		if err = a.resolution(ctx, tx, oldID, marker); err != nil {
+			return err
+		}
+	}
+	if err = a.close(ctx, tx, oldID); err != nil {
+		return err
+	}
+	newID, err := a.install(ctx, tx, marker)
+	if err != nil {
+		return err
+	}
+	if oldID == 0 {
+		return a.resolution(ctx, tx, newID, marker)
+	}
+	return nil
 }
 
-// install 新标记为当前有效归属，更正明细逐项指向本次修订。
-func (a IdentitySwitch) install(ctx context.Context, tx *ent.Tx) error {
+// secretMarker 只读取本次密封的号码标记，不接受调用方传入。
+func (a IdentitySwitch) secretMarker(ctx context.Context, tx *ent.Tx) (string, error) {
 	secret, err := tx.HcmPerSecret.Query().Where(s.ID(a.Secret), s.TenantID(a.Tenant), s.PersonID(a.Person), s.Item("ID"),
 		s.PurgedAtIsNil(), s.EraseState("OPEN")).Only(ctx)
 	if err != nil || secret.Marker == nil {
-		return roles.ErrConflict
+		return "", roles.ErrConflict
 	}
-	if _, err = tx.HcmPerIdentifier.Create().SetTenantID(a.Tenant).SetPersonID(a.Person).SetKind("VERIFIED").
-		SetNamespace(a.Kind).SetSourceKey("profile").SetValueKey(*secret.Marker).SetProofRef(fmt.Sprint(a.Proof)).
-		SetValidFrom(a.At).Save(ctx); err != nil {
-		return err
-	}
-	return a.resolution(ctx, tx, *secret.Marker)
+	return *secret.Marker, nil
 }
 
-// resolution 记录新旧标记和双方人员，不复制号码明文。
-func (a IdentitySwitch) resolution(ctx context.Context, tx *ent.Tx, marker string) error {
+// oldID 定位待替代的当前有效归属行，无旧值时允许新登记。
+func (a IdentitySwitch) oldID(ctx context.Context, tx *ent.Tx) (int64, error) {
+	if a.OldMarker == "" {
+		return 0, nil
+	}
+	row, err := tx.HcmPerIdentifier.Query().Where(i.TenantID(a.Tenant), i.PersonID(a.Person), i.Kind("VERIFIED"),
+		i.ValueKey(a.OldMarker), i.ReplacedByIsNil()).Only(ctx)
+	if err != nil {
+		return 0, roles.ErrConflict
+	}
+	return row.ID, nil
+}
+
+// close 只失效同企业同人的原有效标记，其他证件域不受影响。
+func (a IdentitySwitch) close(ctx context.Context, tx *ent.Tx, oldID int64) error {
+	if oldID <= 0 {
+		return nil
+	}
+	n, err := tx.HcmPerIdentifier.Update().Where(i.ID(oldID), i.TenantID(a.Tenant), i.PersonID(a.Person), i.Kind("VERIFIED"),
+		i.ValueKey(a.OldMarker), i.ReplacedByIsNil()).SetReplacedBy(a.Revision).SetUpdatedAt(a.At).AddVersion(1).Save(ctx)
+	if err == nil && n != 1 {
+		return roles.ErrConflict
+	}
+	return err
+}
+
+// install 新标记为当前有效归属，明细逐项指向本次修订和旧归属行。
+func (a IdentitySwitch) install(ctx context.Context, tx *ent.Tx, marker string) (int64, error) {
+	row, err := tx.HcmPerIdentifier.Create().SetTenantID(a.Tenant).SetOriginBookID(a.Book).SetRevisionID(a.Revision).
+		SetPersonID(a.Person).SetKind("VERIFIED").SetNamespace(a.Kind).SetSourceKey("profile").SetValueKey(marker).
+		SetProofRef(fmt.Sprint(a.Proof)).SetValidFrom(a.At).Save(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return row.ID, nil
+}
+
+// resolution 记录新旧归属行和双方人员，不复制号码明文。
+func (a IdentitySwitch) resolution(ctx context.Context, tx *ent.Tx, target int64, marker string) error {
+	before := a.OldMarker
+	if before == "" {
+		before = "none"
+	}
 	return tx.HcmPerResolution.Create().SetTenantID(a.Tenant).SetBookID(a.Book).SetRevisionID(a.Revision).SetOrdinal(1).
-		SetKind("NUMBER").SetTargetType("IDENTIFIER").SetTargetKey(marker).SetOldPersonID(a.Person).SetNewPersonID(a.Person).
-		SetBeforeRef(a.OldMarker).SetAfterRef(marker).SetProofRef(fmt.Sprint(a.Proof)).Exec(ctx)
+		SetKind("NUMBER").SetTargetType("IDENTIFIER").SetTargetKey(fmt.Sprint(target)).SetOldPersonID(a.Person).SetNewPersonID(a.Person).
+		SetBeforeRef(before).SetAfterRef(marker).SetProofRef(fmt.Sprint(a.Proof)).Exec(ctx)
 }

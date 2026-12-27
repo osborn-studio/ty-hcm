@@ -21,13 +21,6 @@ func (t *approvalTicket) approvalDecision(q *api.PersonnelApprovalAction) (per.A
 			return per.ApprovalMove{}, err
 		}
 	}
-	// 资料更正只有单人审批，不进入入职多人任务池。
-	if t.body.Profile != nil {
-		if err := t.checkAssignment(&c); err != nil {
-			return per.ApprovalMove{}, err
-		}
-		return t.resolveMove(c)
-	}
 	// 登记过的新单使用同一修订和副作用判定，只替换指派依据。
 	if t.pool != nil {
 		return t.poolMove(c)
