@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
+	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/flow"
 )
 
@@ -33,12 +34,13 @@ type takeoverNames struct {
 	Source      string           // 原件摘要。
 	Version     int64            // 本次核准版。
 	Members     []nameMember     // 按档案号升序。
+	Related     []nameMember     `json:",omitempty"` // 同根但未直接命中的档案，只作归属依据。
 	Identifiers []nameIdentifier // 候选和归并人的归属依据。
 	Stores      []int64          // 当前涉及门店。
 	changed     bool             // 与有效核对组不同。
 }
 
-// RebuildNames 新稿接手与重送均查全企业原件及归属，不允许用不完整结果重派。
+// RebuildNames 接手与重送均查全企业原件及归属，不允许用不完整结果重派。
 func (s *Takeover) RebuildNames(ctx context.Context, tx *ent.Tx, q Lookup, sum string) ([]*ent.HcmPerPerson, error) {
 	source, err := q.loadSource(ctx, tx.Client())
 	if err != nil {
@@ -63,12 +65,10 @@ func (s *Takeover) RebuildNames(ctx context.Context, tx *ent.Tx, q Lookup, sum s
 
 // freezeNames 每个旧号命中都要有可核实档案，候选及其归并人批量读取证件与号码版次。
 func (src sourceSnapshot) freezeNames(ctx context.Context, tx *ent.Tx, s *Takeover, h matches) error {
-	people := make([]int64, 0, len(h.people))
-	for _, p := range h.people {
-		people = append(people, p.ID)
-		if p.CanonicalID != nil {
-			people = append(people, *p.CanonicalID)
-		}
+	g := &takeoverNames{Source: src.scope.FileDigest, Version: src.Version}
+	people, err := s.nameFamily(ctx, tx, g, h.people)
+	if err != nil {
+		return err
 	}
 	// 不允许从部分档案或失联的旧号推断空组。
 	for _, v := range h.identifiers {
@@ -76,12 +76,63 @@ func (src sourceSnapshot) freezeNames(ctx context.Context, tx *ent.Tx, s *Takeov
 			return flow.ErrConflict
 		}
 	}
-	g := &takeoverNames{Source: src.scope.FileDigest, Version: src.Version}
 	if err := g.dependencies(ctx, tx, src, people); err != nil {
 		return err
 	}
 	s.Stores = g.Stores
 	return s.bindNames(g, h.people)
+}
+
+// nameFamily 同一企业锁内从匹配档案的根反查所有异名旧档，不扩大实际派发名单。
+func (s *Takeover) nameFamily(ctx context.Context, tx *ent.Tx, g *takeoverNames, hits []*ent.HcmPerPerson) ([]int64, error) {
+	ids := namePersonIDs(hits)
+	// 同一保留人可有多个旧档，当前命中可能是保留人，也可能只是其中一个旧档。
+	related := s.relatedKeys(hits)
+	if len(related) == 0 {
+		return ids, nil
+	}
+	rows, err := tx.HcmPerPerson.Query().Where(person.TenantID(s.Docket.TenantID), person.PersonKeyIn(related...)).
+		Order(ent.Asc(person.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != len(related) {
+		return nil, flow.ErrConflict
+	}
+	// 只有全部档案可读且根有效时才参与依据签署。
+	g.Related, err = s.members(rows)
+	return append(ids, namePersonIDs(rows)...), err
+}
+
+// namePersonIDs 只将档案编号传给后续门店和归属核实。
+func namePersonIDs(rows []*ent.HcmPerPerson) []int64 {
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	return ids
+}
+
+// relatedKeys 归并图来自本次全企业身份读取，按当前根取全组并排除已命中档案。
+func (s *Takeover) relatedKeys(rows []*ent.HcmPerPerson) []string {
+	roots, hits := map[string]bool{}, map[string]bool{}
+	for _, p := range rows {
+		roots[PolicyPerson(p.PersonKey, s.Aliases)] = true
+		hits[p.PersonKey] = true
+	}
+	var keys []string
+	for root := range roots {
+		if !hits[root] {
+			keys = append(keys, root)
+		}
+	}
+	// 闭环、断链和多级非法归并由接手原有的身份校验拒绝。
+	for key, root := range s.Aliases {
+		if roots[root] && !hits[key] {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 // dependencies 旧工号按观察日参与匹配，故历史未替换段也保留其版次。
@@ -106,14 +157,25 @@ func (g *takeoverNames) dependencies(ctx context.Context, tx *ent.Tx, src source
 	return nil
 }
 
-// bindNames 原件查询按人员编号排序，当前代的清单和旧组须逐项核对。
-func (s *Takeover) bindNames(group *takeoverNames, people []*ent.HcmPerPerson) error {
+// members 直接候选与仅作范围核实的同根档案共用同一身份检查。
+func (s *Takeover) members(people []*ent.HcmPerPerson) ([]nameMember, error) {
+	var members []nameMember
 	for _, p := range people {
 		root := PolicyPerson(p.PersonKey, s.Aliases)
 		if root == "" || p.Version < 1 || p.PersonNo == "" || p.State == "MERGED" && root == p.PersonKey {
-			return flow.ErrConflict
+			return nil, flow.ErrConflict
 		}
-		group.Members = append(group.Members, nameMember{p.ID, p.PersonNo, root, p.Version})
+		members = append(members, nameMember{p.ID, p.PersonNo, root, p.Version})
+	}
+	return members, nil
+}
+
+// bindNames 原件查询按人员编号排序，当前代的清单和旧组须逐项核对。
+func (s *Takeover) bindNames(group *takeoverNames, people []*ent.HcmPerPerson) error {
+	var err error
+	group.Members, err = s.members(people)
+	if err != nil {
+		return err
 	}
 	// 不向签署和审计传递实名信息。
 	raw, err := json.Marshal(group)
