@@ -119,9 +119,8 @@ func (p *EntryIssuePlan) withRequest(request string) (*EntryIssuePlan, error) {
 	if p == nil || p.Source == nil || !validKey(request) {
 		return nil, roles.ErrInvalid
 	}
-	src := *p.Source
-	src.RequestId = request
-	p.Source = &src
+	// 草稿目标只在本笔命令内补请求号，不复制含锁的协议消息。
+	p.Source.RequestId = request
 	return p, nil
 }
 
