@@ -81,7 +81,7 @@ func (f *viewFrame) guardCommit() {
 // eligible 不以经办、普通资料查看或现场查验替代审批资格。
 func (r ViewRepo) eligible(ctx context.Context, tx *ent.Tx, g per.ViewGrant) bool {
 	switch g.Route.Purpose {
-	case "APPROVAL", "NAME":
+	case "APPROVAL", "NAME", "CARD":
 		return r.Pool != nil && r.Pool(ctx, tx, g) == nil
 	case "VERIFY":
 		return r.Verify != nil && r.Verify(ctx, tx, g) == nil
@@ -168,7 +168,8 @@ func (r ViewRepo) openContent(ctx context.Context, f *viewFrame, p *viewPiece, t
 
 // RequireViewed 只证明本次审批步骤具备全部原件回执，不代替审批决定或核验结论。
 func (r ViewRepo) RequireViewed(ctx context.Context, tx *ent.Tx, route per.ViewRoute) error {
-	if route.Purpose != "APPROVAL" {
+	// 核对用途只在本代来源仍开放时成立，其余用途仍在入口拒绝。
+	if route.Purpose != "APPROVAL" && route.Purpose != "CARD" {
 		return errSecret
 	}
 	f, err := r.current(ctx, tx, per.ViewRequest{Route: route})

@@ -191,7 +191,8 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 	operator := r.session.Operator()
 	revision := data.CardRevision{Tenant: k.Scope.Tenant, Book: k.Scope.Book, Command: r.command.ID, Person: r.target.Person,
 		Subject: k.Scope.Subject, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
-		Binding: operator.Binding, ActorKey: operator.Person, Card: refs[0], Reason: refs[1], Basis: r.basis, At: r.session.Now()}
+		Binding: operator.Binding, ActorKey: operator.Person, Card: refs[0], Reason: refs[1], Basis: r.basis,
+		Photo: k.Photo, Edition: k.Edition, At: r.session.Now()}
 	// 原单、修订、参与人和待核行同事务建立。
 	row, err := data.CreateCardRevision(ctx, tx, revision)
 	if err != nil {

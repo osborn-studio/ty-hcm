@@ -31,7 +31,7 @@ func (s OriginalSet) Valid(purpose string) bool {
 		return strings.TrimSpace(s.Document) != "" && s.required()
 	case "NAME":
 		return len(s.Files) == 1 && s.Files[0].Category != "BANK_CARD"
-	case "PREVIEW", "DETAIL", "OWNER", "VERIFY":
+	case "CARD", "PREVIEW", "DETAIL", "OWNER", "VERIFY":
 		return len(s.Files) == 1
 	}
 	return false

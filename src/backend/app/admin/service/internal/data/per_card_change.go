@@ -32,6 +32,8 @@ type CardRevision struct {
 	Card     SecretRef // 已密封整卡
 	Reason   SecretRef // 已密封原因
 	Basis    string    // 本次范围摘要
+	Photo    int64     // 本人原件
+	Edition  int64     // 原件版本
 	At       time.Time // 锁内时刻
 }
 
@@ -60,7 +62,8 @@ func CreateCardRevision(ctx context.Context, tx *ent.Tx, in CardRevision) (*ent.
 // valid 换卡必须同时具备本人、公司、经办和两份密封引用。
 func (in CardRevision) valid() bool {
 	return in.Tenant > 0 && in.Book > 0 && in.Command > 0 && in.Person > 0 && in.Subject != "" && in.Company != "" &&
-		in.Member > 0 && in.Binding > 0 && in.ActorKey != "" && in.Card.ID > 0 && in.Reason.ID > 0 && digestOK(in.Basis) && !in.At.IsZero()
+		in.Member > 0 && in.Binding > 0 && in.ActorKey != "" && in.Card.ID > 0 && in.Reason.ID > 0 && digestOK(in.Basis) &&
+		in.Photo > 0 && in.Edition > 0 && !in.At.IsZero()
 }
 
 // newReview 首代待核行引用本次修订，版本与摘要由提交时冻结。
@@ -72,7 +75,8 @@ func (in CardRevision) newReview(ctx context.Context, tx *ent.Tx, revision int64
 
 // installRevision 修订正文只保存定位和摘要，不复制卡号或原因原文。
 func (in CardRevision) installRevision(ctx context.Context, tx *ent.Tx, caseID int64) (*ent.HcmRevision, error) {
-	body, err := json.Marshal(map[string]string{"field": "CARD", "card": in.Card.UID, "reason": in.Reason.UID, "basis": in.Basis})
+	body, err := json.Marshal(map[string]any{"field": "CARD", "card": in.Card.UID, "reason": in.Reason.UID,
+		"basis": in.Basis, "photo": in.Photo, "edition": in.Edition})
 	if err != nil {
 		return nil, err
 	}
