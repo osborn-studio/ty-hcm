@@ -66,6 +66,10 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel/transfers/publish":   path.Base(admin.OperationEnterprisePersonnelPublishPersonnelTransferRule),
 	"/admin/v1/enterprise-personnel/terms/create":        path.Base(admin.OperationEnterprisePersonnelCreatePersonnelTerm),
 	"/admin/v1/enterprise-personnel/terms/publish":       path.Base(admin.OperationEnterprisePersonnelPublishPersonnelTermRule),
+	// 同名核对任务、回读与结论均不记录候选或证件。
+	"/admin/v1/enterprise-personnel/names/tasks":  path.Base(admin.OperationNameReviewListNameTasks),
+	"/admin/v1/enterprise-personnel/names/task":   path.Base(admin.OperationNameReviewGetNameTask),
+	"/admin/v1/enterprise-personnel/names/decide": path.Base(admin.OperationNameReviewDecideNameTask),
 	// 名册及审批入口。
 	"/admin/v1/enterprise-personnel/roster/list":       path.Base(admin.OperationEnterprisePersonnelPersonnelRoster),
 	"/admin/v1/enterprise-personnel/roster/detail":     path.Base(admin.OperationEnterprisePersonnelPersonnelDetail),

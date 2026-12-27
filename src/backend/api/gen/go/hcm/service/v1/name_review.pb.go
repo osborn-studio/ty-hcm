@@ -298,6 +298,7 @@ type NameDecision struct {
 	CandidateId   int64                  `protobuf:"varint,4,opt,name=candidate_id,json=candidateId,proto3" json:"candidate_id,omitempty"`
 	Verdict       string                 `protobuf:"bytes,5,opt,name=verdict,proto3" json:"verdict,omitempty"`
 	Reason        string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
+	RequestId     string                 `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -370,6 +371,13 @@ func (x *NameDecision) GetVerdict() string {
 func (x *NameDecision) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *NameDecision) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
 	}
 	return ""
 }
@@ -447,7 +455,7 @@ const file_hcm_service_v1_name_review_proto_rawDesc = "" +
 	"\rNameTaskQuery\x12\x1b\n" +
 	"\treview_id\x18\x01 \x01(\x03R\breviewId\">\n" +
 	"\fNameTaskPage\x12.\n" +
-	"\x05items\x18\x01 \x03(\v2\x18.hcm.service.v1.NameTaskR\x05items\"\xbc\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x18.hcm.service.v1.NameTaskR\x05items\"\xdb\x01\n" +
 	"\fNameDecision\x12\x1b\n" +
 	"\treview_id\x18\x01 \x01(\x03R\breviewId\x12\x1a\n" +
 	"\bexpected\x18\x02 \x01(\x03R\bexpected\x12\x1e\n" +
@@ -456,7 +464,9 @@ const file_hcm_service_v1_name_review_proto_rawDesc = "" +
 	"generation\x12!\n" +
 	"\fcandidate_id\x18\x04 \x01(\x03R\vcandidateId\x12\x18\n" +
 	"\averdict\x18\x05 \x01(\tR\averdict\x12\x16\n" +
-	"\x06reason\x18\x06 \x01(\tR\x06reason\"A\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\a \x01(\tR\trequestId\"A\n" +
 	"\x11NameDecisionReply\x12,\n" +
 	"\x04task\x18\x01 \x01(\v2\x18.hcm.service.v1.NameTaskR\x04taskB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 

@@ -43,6 +43,7 @@ message NameDecision {
   int64 candidate_id = 4;
   string verdict = 5;
   string reason = 6;
+  string request_id = 7;
 }
 
 // NameDecisionReply 回读竞争后的任务状态。
