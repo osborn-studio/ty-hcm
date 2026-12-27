@@ -28,10 +28,7 @@ func (v *replacementCheck) replacementPayload(owner string, link *replacementLin
 	p.Term = &term
 	p.Data = proto.CloneOf(p.Data)
 	p.Data.ArrivalDate = &term.Day
-	if p.Term.Day == v.body.Term.Day {
-		return p, nil
-	}
-	// 改期后的期间、编制和交接依据按现行日重新核准，原修订的摘要不动。
+	// 即使没有改期，当前待撤授权也可能自然到期。重读原件并核实实际清单。
 	current := *v.approvalTicket
 	current.body.entryPayload = p
 	termChange, err := current.loadTerm()

@@ -73,7 +73,8 @@ func (v *termChange) reviewKind() (*termChange, error) {
 	}
 	if x := v.leaving; x != nil {
 		v.digest = orgDigest(v.digest, x.originalEvidence(), x.basis, x.exit)
-		if v.access != nil {
+		// 替代只冻结离职原件。授权清单在持锁时随实际有效期重算，不能当成离职内容。
+		if v.access != nil && v.body.Replacement == nil {
 			v.digest = orgDigest(v.digest, v.access.links, v.access.revoke)
 		}
 	}
