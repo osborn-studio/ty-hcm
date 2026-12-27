@@ -65,6 +65,11 @@ var seatIncrementDDL string
 //go:embed migrations/per_seat_release.sql
 var seatReleaseDDL string
 
+// seatRelationDDL 在整片释放后安装正式用工关系轴保护。
+//
+//go:embed migrations/per_relation_guard.sql
+var seatRelationDDL string
+
 // 历史保留。
 //
 //go:embed migrations/per_seat_guard.sql
@@ -115,6 +120,7 @@ func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	run(seatIntegrityDDL)
 	run(seatIncrementDDL)
 	run(seatReleaseDDL)
+	run(seatRelationDDL)
 	run("SET CONSTRAINTS ALL IMMEDIATE")
 }
 
