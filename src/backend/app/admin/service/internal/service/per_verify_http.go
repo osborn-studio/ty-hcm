@@ -215,22 +215,43 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 	})
 }
 
-// ViewApprovalOriginal 审批人查看本修订必看原件。
+// ViewApprovalOriginal 审批人查看本修订必看原件，任务和池行由服务端确定。
 func (s *Platform) ViewApprovalOriginal(ctx context.Context, q *api.ApprovalOriginalViewRequest) (*api.EntryMaterialBody, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryMaterialBody, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) {
-			return nil, roles.ErrInvalid
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil {
+			return nil, err
 		}
-		return nil, errVerifyDependency
+		a, err := approvalOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		route, err := a.ApprovalRoute(ctx, m.Case)
+		if err != nil {
+			return nil, err
+		}
+		return receive((ViewService{Store: a.Repo()}).Receive(ctx, m.request(route)))
 	})
 }
 
-// AckApprovalOriginal 审批人回传查阅键确认已完整展示。
+// AckApprovalOriginal 审批人回传查阅键确认已完整展示，仍以本次核看记录为准。
 func (s *Platform) AckApprovalOriginal(ctx context.Context, q *api.ApprovalOriginalViewAck) (*api.Empty, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) || !viewKey(q.GetReadKey()) {
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil || !viewKey(q.GetReadKey()) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		a, err := approvalOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		route, err := a.ApprovalRoute(ctx, m.Case)
+		if err != nil {
+			return nil, err
+		}
+		if err = (ViewService{Store: a.Repo()}).Displayed(ctx, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()}); err != nil {
+			return nil, err
+		}
+		return &api.Empty{}, nil
 	})
 }
