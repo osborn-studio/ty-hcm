@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -174,5 +175,38 @@ func TestPER0045FormalEndStaleAuthority(t *testing.T) {
 	restore()
 	if got := approvalConfirm(t, a.officer, entryAction(ready, "DISPATCH")); got["execution"] != "APPLIED" {
 		t.Fatal("恢复原主职与主账后未按原单生效", got["execution"], got["issue"])
+	}
+}
+
+// sameEndReply45 忽略跟踪元数据，拒绝内容必须与不存在完全一致。
+func sameEndReply45(t *testing.T, left, right object) {
+	t.Helper()
+	delete(left, "metadata")
+	delete(right, "metadata")
+	if left["reason"] != "PER_FORBIDDEN" || !reflect.DeepEqual(left, right) {
+		t.Fatal("无权与不存在的提前结束结果可区分", left, right)
+	}
+}
+
+// TestPER0045FormalEndUnauthorizedHidesLookup 先验原店发起权限，不查人和任职段，且不登记原单。
+func TestPER0045FormalEndUnauthorizedHidesLookup(t *testing.T) {
+	a, segment := endReady45(t)
+	existing := a.end45(segment, a.date7(2))
+	missingSeg := a.end45("missing00", a.date7(2))
+	missingJob := a.end45(segment, a.date7(2))
+	missingJob["employmentNo"] = "missing-job"
+	// 终审人没有发起兼岗权限；已有段与不存在的段、工作都返回同一无权结果。
+	seen := a.checker.call(t, postEndPreview45, existing, 403)
+	absent := a.checker.call(t, postEndPreview45, missingSeg, 403)
+	absentJob := a.checker.call(t, postEndPreview45, missingJob, 403)
+	sameEndReply45(t, seen, absent)
+	sameEndReply45(t, seen, absentJob)
+	// 正式创建入口同样先验权且无权时不留下原单或审批。
+	before := a.db.Client.HcmCase.Query().CountX(a.ctx)
+	created := a.checker.call(t, postEnd45, existing, 403)
+	missing := a.checker.call(t, postEnd45, missingSeg, 403)
+	sameEndReply45(t, created, missing)
+	if a.db.Client.HcmCase.Query().CountX(a.ctx) != before {
+		t.Fatal("无权发起登记了原单")
 	}
 }

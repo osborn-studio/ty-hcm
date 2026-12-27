@@ -74,13 +74,42 @@ func (w Workflow) PreviewAssignmentEnd(ctx context.Context, in *api.PersonnelAss
 	return out, err
 }
 
-// endTicketFor 定位目标段后构造本次提前结束的原单上下文。
+// endTicketFor 先验原主职门店发起权，再定位目标段构造提前结束上下文。
 func (x *workSession) endTicketFor(in *api.PersonnelAssignmentEndRequest) (*approvalTicket, error) {
+	// 未获原店发起权时不查人员和任职段，避免泄露其是否存在。
+	t, err := x.endPrecheck(in)
+	if err != nil {
+		return nil, err
+	}
 	seg, err := x.endSegment(in.EmploymentNo, in.SegmentNo)
 	if err != nil {
 		return nil, err
 	}
-	return x.endTicket(seg, in)
+	return x.endTicket(t, seg, in)
+}
+
+// endPrecheck 仅按目录对象对应的原主职门店核发起权，不读工作或任职段。
+func (x *workSession) endPrecheck(in *api.PersonnelAssignmentEndRequest) (*approvalTicket, error) {
+	store := x.entryStore(in.ObjectId)
+	if x.me == nil || store == "" {
+		return nil, ErrForbidden
+	}
+	t := x.endDraftTicket(in, store)
+	if !t.endSourceAllowed() {
+		return nil, ErrForbidden
+	}
+	return t, nil
+}
+
+// endDraftTicket 用原主职门店固定表单身份，供发起前权限核对。
+func (x *workSession) endDraftTicket(in *api.PersonnelAssignmentEndRequest, store string) *approvalTicket {
+	t := &approvalTicket{ticket: &ticket{workSession: x}}
+	p := &perstore.TermProof{Axis: endPartAxis, Day: in.LastDay, Last: in.LastDay, Job: in.EmploymentNo, Segment: in.SegmentNo,
+		Store: store, Book: fmt.Sprint(x.Actor.BookID), Service: "PER_ADDITIONAL", Authority: "LOCAL", Submitted: in.LastDay}
+	p.Owner = x.me.Person
+	t.body.entryPayload = entryPayload{Owner: x.me.Person, Store: store, Object: in.ObjectId, Key: rand.Text(), Version: in.ExpectedVersion, Term: p,
+		Data: &api.PersonnelDraftData{ArrivalDate: &in.LastDay}}
+	return t
 }
 
 // endPreviewFor 在锁内重算本次提前结束的预览。
@@ -118,8 +147,8 @@ func (x *workSession) endSegment(job, segment string) (*ent.HcmPerSegment, error
 	return row, termLookupError(err)
 }
 
-// endTicket 先核原主职门店资格，再按目标段服务端反查接收门店资格并写原工作引用。
-func (x *workSession) endTicket(seg *ent.HcmPerSegment, in *api.PersonnelAssignmentEndRequest) (*approvalTicket, error) {
+// endTicket 核当前主职门店与请求原店一致，再按目标段反查接收门店资格并写原工作引用。
+func (x *workSession) endTicket(t *approvalTicket, seg *ent.HcmPerSegment, in *api.PersonnelAssignmentEndRequest) (*approvalTicket, error) {
 	// 原主职门店取自当前主职段，页面对象只能对应它。
 	day, err := x.businessToday()
 	if err != nil {
@@ -129,15 +158,11 @@ func (x *workSession) endTicket(seg *ent.HcmPerSegment, in *api.PersonnelAssignm
 	if err != nil {
 		return nil, err
 	}
-	if x.me == nil || x.entryStore(in.ObjectId) != store {
+	if t.body.Store != store {
 		return nil, ErrForbidden
 	}
-	t := &approvalTicket{ticket: &ticket{workSession: x}}
+	// 固定异动原引用按当前主职门店重建，接收门店由服务端反查后核权。
 	t.body.entryPayload = x.endPayload(seg, in, day, store)
-	// 原主职门店无权直接拒绝，接收门店由目标段反查且缺失时与不存在相同。
-	if !t.endSourceAllowed() {
-		return nil, ErrForbidden
-	}
 	if !t.endTargetAllowed(seg) {
 		return nil, roles.ErrNotFound
 	}
