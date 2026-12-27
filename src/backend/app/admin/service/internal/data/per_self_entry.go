@@ -550,7 +550,7 @@ func (e SelfEntry) Scope() identity.EntryScope {
 }
 
 // Declare 落本人真实性证据并切步，证据与原单版本同一事务。
-func (e SelfEntry) Declare(ctx context.Context, tx *ent.Tx, command int64, confirm map[string]int64) error {
+func (e SelfEntry) Declare(ctx context.Context, tx *ent.Tx, store SecretRepo, command int64, confirm map[string]int64) error {
 	now := time.Now().UTC()
 	session := e.Scope()
 	if session.Binding <= 0 || session.User == 0 || session.Member == 0 {
@@ -562,7 +562,7 @@ func (e SelfEntry) Declare(ctx context.Context, tx *ent.Tx, command int64, confi
 	if err != nil {
 		return err
 	}
-	return SaveEntryForm(ctx, tx, SelfWrite{Session: session, Target: e.Form.Target, At: now, Digest: e.Row.BasisDigest,
+	return SaveEntryForm(ctx, tx, SelfWrite{Session: session, Target: e.Form.Target, Store: store, At: now, Digest: e.Row.BasisDigest,
 		Confirm: confirm, Submit: true, Truth: proof.ID, Command: command})
 }
 

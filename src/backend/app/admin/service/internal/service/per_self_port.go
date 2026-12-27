@@ -129,7 +129,7 @@ func (p SelfPortImpl) RecordSelf(ctx context.Context, tx *ent.Tx, k identity.Ent
 		return err
 	}
 	if edit.Submit {
-		return e.Declare(ctx, tx, cmd.ID, edit.Confirm)
+		return e.Declare(ctx, tx, store, cmd.ID, edit.Confirm)
 	}
 	changes := map[string]string{}
 	for _, key := range edit.Mask {

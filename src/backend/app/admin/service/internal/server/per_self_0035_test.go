@@ -108,6 +108,10 @@ func (v *intake0035) selfPhoto0037(t *testing.T, f *fixture, kind string) {
 	if done["assetId"] == nil || done["assetId"] == "0" {
 		t.Fatalf("未归单：%v", done)
 	}
+	// 核看原件时须与实际归单的本件字节比对。
+	if kind == "ID_BOTH" {
+		v.body = raw
+	}
 	v.refresh0037(t)
 }
 
