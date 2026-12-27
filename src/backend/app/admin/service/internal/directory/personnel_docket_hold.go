@@ -9,7 +9,7 @@ import (
 
 // reserveDocket 送审时入职核对已持有的在办，其他原单才新占对应业务轴。
 func (t *approvalTicket) reserveDocket() error {
-	if t.owners == nil {
+	if t.owners == nil || t.body.ExitLink != nil {
 		return nil
 	}
 	d := t.owners.docket

@@ -14,6 +14,7 @@ import (
 
 // entryPayload 只保留来源、经办原人及可编辑业务字段。
 type entryPayload struct {
+	ExitLink     *exitLink                    `json:",omitempty"` // 关联离职冻结的原截止和新安排。
 	History      *historyBasis                `json:",omitempty"` // 核准历史的原始依据和组摘要
 	Handover     bool                         `json:",omitempty"` // 单店交接草稿需双侧经办重新承接
 	TransferFrom *api.PersonnelAssignmentView `json:",omitempty"` // 转出事实
