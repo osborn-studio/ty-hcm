@@ -28,9 +28,10 @@
 ## 验证记录
 
 - 0060 正式入口用例（UTC，本机 55526 专库）：`TestPER0060FormalSupplement`（已册人员同批补第二家公司，原资料/任职/待遇/号主/工号用途逐项不变，只新增 co2 任职与号主）、`TestPER0060FormalDuplicate`（同内容重传冲突且不新增档案）均通过；同批 `TestPER0060FirstEmployee`、`TestPER0060FormalGroup`、`TestPER0037FormalCycle`、`TestPER0059FormalIssue`、`TestPER0057FormalIntake` 回归通过。
+- 0058 正式入口用例（UTC，本机 55526 专库）：`TestPER0058FormalExpiry`（部分确认→办理资格到期拒绝→恢复重验只补剩余人，原回执不变）、`TestPER0058FormalUploadExpiry`（首传 24 小时到期后原回执只读、未收人拒办）、`TestPER0058FormalReorder`（换序重传回原单号）、`TestPER0058FormalRetransmit`（同内容跨批重传不重复开户）、`TestPER0058FormalOldTemplate`（未签认旧模板键与旧列模板拒绝且不开户）、`TestPER0058FormalRepair`（错行只阻断本人，修复后只补该组）全部通过。
 - 其余定向测试、双时区、竞态与质量检查待执行；未完成不登记为通过。
 
 ## 未完成
 
-0058 正式入口补测、0057 上传拒绝补测与全部质量检查尚在进行。
+0057 上传拒绝补测与全部质量检查尚在进行。
  
