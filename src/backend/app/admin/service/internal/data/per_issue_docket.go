@@ -36,7 +36,10 @@ func (v EntryIssue) openDocket(ctx context.Context, tx *ent.Tx, refs EntryRefs, 
 	if err != nil {
 		return err
 	}
-	return v.enable(ctx, tx, fillStart{form: form, fields: fields, writer: writer, date: date})
+	if err = v.enable(ctx, tx, fillStart{form: form, fields: fields, writer: writer, date: date}); err != nil {
+		return err
+	}
+	return v.reserveEntry(ctx, tx)
 }
 
 // fillStart 本次核准填写的必要数据。
