@@ -43,8 +43,15 @@ func TestPER0036Evidence(t *testing.T) {
 // proxy0036 以当前操作账号取得公共锁，从有效绑定追加证据，不从输入取经办人。
 func (a *approvalEnv) proxy0036(t *testing.T, actor roles.Actor, kind string) {
 	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	row := a.db.Client.HcmPerDocket.Query().OnlyX(ctx)
+	a.proxy0036Case(t, actor, kind, row)
+}
+
+// proxy0036Case 只在指定原单上追加代录事件，供多单正式流程使用。
+func (a *approvalEnv) proxy0036Case(t *testing.T, actor roles.Actor, kind string, row *ent.HcmPerDocket) {
+	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	row := db.HcmPerDocket.Query().OnlyX(ctx)
 	page := data.DocketPage{Case: row.CaseID, Revision: row.RevisionID, Version: row.Version, OwnerEpoch: row.OwnerEpoch, FillEpoch: row.FillEpoch}
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		d, err := page.Lock(ctx, tx, actor)

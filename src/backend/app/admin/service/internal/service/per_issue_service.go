@@ -80,6 +80,7 @@ func (s IssueService) Issue(ctx context.Context, tx *ent.Tx, q ManualEntry) (int
 			return 0, err
 		}
 		k.Issue.Mode, k.Issue.Start = q.Mode, plan.Offer.Start
+		k.Issue.Registration.AfterVerified = data.AssociateEntry(k.Issue.Registration.Tenant)
 		return data.IssueEntry(ctx, tx, k.Issue, func(ctx context.Context, tx *ent.Tx, id int64) (data.EntryRefs, error) {
 			return s.Port.SealIssue(ctx, tx, id, plan)
 		})
