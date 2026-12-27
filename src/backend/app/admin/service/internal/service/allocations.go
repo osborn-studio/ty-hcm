@@ -6,6 +6,7 @@ import (
 	"errors"
 	kerr "github.com/go-kratos/kratos/v2/errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -16,6 +17,8 @@ func scopeError(err error) error {
 		return kerr.Forbidden("SCOPE_FORBIDDEN", "请核对转授权资格、人员绑定和同人限制")
 	case errors.Is(err, roles.ErrInvalid):
 		return kerr.BadRequest("SCOPE_INVALID", "请核对角色上限、成员范围、期限和原因")
+	case errors.Is(err, grantbasis.ErrSource):
+		return kerr.Conflict("SCOPE_CONFLICT", grantbasis.ErrSource.Error())
 	case errors.Is(err, roles.ErrConflict):
 		return kerr.Conflict("SCOPE_CONFLICT", "授权配置或预览已变化，请重新读取后预览")
 	case errors.Is(err, roles.ErrNotFound):

@@ -12,6 +12,7 @@ import (
 
 // formalApplicant0037 不指定时按调用次序生成不同的合成员工，第一人为默认全职占编。
 type formalApplicant0037 struct {
+	Existing int64  // 同一前置先前正式入职的人员，按已核证件和原账号重验
 	Company  string // 本次核准雇主，默认 co1
 	Entry    string // 本次入职日，默认前置约定日期
 	Relation string // FULL_TIME、PART_TIME、INTERN 或 LABOR
@@ -83,8 +84,13 @@ func (x *formal0037) employ0037(t *testing.T, applicant formalApplicant0037) *en
 	x.prepareApplicant0037(t, applicant)
 	d := x.register0037(t)
 	r := x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)
-	if r.SubjectKey == nil || *r.SubjectKey != "4001" || *r.SubjectKey == d.SubjectKey || string(r.Payload) != "{}" || d.PersonID != nil {
+	if r.SubjectKey == nil || *r.SubjectKey != "4001" || *r.SubjectKey == d.SubjectKey || string(r.Payload) != "{}" {
 		t.Fatal("发单伪造来源或预建档案")
+	}
+	if x.prior == nil {
+		require.Nil(t, d.PersonID)
+	} else {
+		require.Equal(t, &x.prior.person.ID, d.PersonID)
 	}
 	t.Log("无旧来源发单完成")
 	// 已启用的雇主分别拥有唯一的公司号段。
@@ -99,6 +105,7 @@ func (x *formal0037) prepareApplicant0037(t *testing.T, a formalApplicant0037) {
 	t.Helper()
 	x.manager0037(t)
 	x.person = a.applicant0037(x.people + 1)
+	x.existing0037(t)
 	x.day = default0037(a.Entry, x.firstDay)
 	if x.person.Company == "co2" && x.companies["co2"] == nil {
 		x.secondCompany0037(t)
@@ -129,6 +136,10 @@ func TestPER0037FormalTypes(t *testing.T) {
 	require.Equal(t, "LABOR", first.RelationKind)
 	require.Equal(t, "PART_TIME", second.RelationKind)
 	require.Equal(t, "INTERN", third.RelationKind)
+	// 同一套正式配置下每份工作须回查各自的生效指令。
+	for _, j := range []*ent.HcmPerEmployment{first, second, third} {
+		require.Equal(t, fmt.Sprintf("PER-ENTRY-%d", j.RevisionID), j.RelationProof)
+	}
 	// 企业时刻单独推进，原入职日不跟着变。
 	x.choose0037(t, first.ValidFrom.AddDate(0, 0, 1).Format("2006-01-02"))
 	require.Equal(t, first.ValidFrom.AddDate(0, 0, 1).Format("2006-01-02"), x.today0037())

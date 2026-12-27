@@ -66,6 +66,6 @@ func (f entryGuard) proxyName28(t *testing.T, m data.EntryMaterials) {
 	require.NoError(t, f.write(save))
 	q = f.review()
 	q.Action = "PROXY_SAVE"
-	q.Values = map[string]int64{"name": f.seal25(t, m.Store, q, "NAME")}
+	q.Values = map[string]int64{"name": f.proxyValue25(t, m.Store, q, data.SecretWrite{Item: "NAME", Plain: []byte("更正后姓名")})}
 	require.NoError(t, f.write(save))
 }

@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -75,6 +76,20 @@ func (x *directRequest) recordDirect(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// 撤回在更新原件时就已同步关闭来源。
+	if x.in.Action != "REVOKE" {
+		g := grantbasis.Grant{Tenant: cmd.TenantID, Book: a.BookID, Kind: grantbasis.Direct, Row: r.Id,
+			Binding: x.target.BindingID, Command: cmd.ID, At: x.Now, Person: x.target.PersonKey, From: x.in.From, Intent: grantbasis.Intent(x.in)}
+		if err = grantbasis.Record(ctx, x.Tx, []grantbasis.Grant{g}); err != nil {
+			return err
+		}
+	}
+	return x.directHistory(ctx, cmd, payload)
+}
+
+// directHistory 受理和授权依据落在同一事务，失败不留下半份授权。
+func (x *directRequest) directHistory(ctx context.Context, cmd *ent.HcmCommand, payload []byte) error {
+	a, r := x.Actor, x.receipt
 	event := x.Tx.HcmEvent.Create().SetTenantID(cmd.TenantID).SetBookID(a.BookID).SetCommandID(cmd.ID).SetTraceID(cmd.TraceID).
 		SetObjectKey(cmd.ObjectKey).SetActorKey(cmd.ActorKey).SetEventCode(cmd.ActionCode).SetNewVersion(r.Version).SetOutcome(cmd.Outcome).SetDetails(payload)
 	if r.Version > 1 {

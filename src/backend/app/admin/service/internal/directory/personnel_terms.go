@@ -167,6 +167,9 @@ func (t *approvalTicket) recordTerm(req flow.Request) (*api.PersonnelApprovalRec
 	if err != nil {
 		return nil, err
 	}
+	if err = t.registerPair(cmd); err != nil {
+		return nil, err
+	}
 	_, err = t.log(cmd, caseRef(t.record.ID), workLog{Revision: t.Value.Number, After: 1, Receipt: "DRAFT"})
 	return t.receipt(), err
 }

@@ -11,6 +11,7 @@ import (
 	handoff "go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	profile "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	retention "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	segment "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	owner "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
@@ -98,6 +99,10 @@ func (l *resolutionLock) profiles() error {
 		ids = append(ids, r.ID)
 	}
 	l.facts.Profiles = rows
+	// 资料清除和合拆均先按密文编号锁定，再查工作用途。
+	if err = l.lockMaterials(rows); err != nil {
+		return err
+	}
 	l.facts.Retentions, err = l.tx.HcmPerRetention.Query().Where(retention.TenantID(l.Tenant), retention.Or(
 		retention.ProfileIDIn(ids...), retention.EmploymentIDIn(l.jobIDs()...))).Order(ent.Asc(retention.FieldID)).ForUpdate().All(l.ctx)
 	return err
@@ -110,4 +115,19 @@ func (f *ResolutionFacts) ActiveWorks(ctx context.Context, tx *ent.Tx, at time.T
 	}
 	q := ProfileWorkQuery{Tenant: f.From.TenantID, At: at}
 	return q.loadCutoffs(ctx, tx, f.Jobs)
+}
+
+// lockMaterials 只锁本次双档现用证卡，不读取内容，也不为已清资料另开用途。
+func (l *resolutionLock) lockMaterials(rows []*ent.HcmPerProfile) error {
+	var keys []int64
+	for _, p := range rows {
+		if p.SecretID != nil && p.ActiveUntil == nil && (p.FieldCode == "CARD" || p.FieldCode == "ID") {
+			keys = append(keys, *p.SecretID)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	_, err := l.tx.HcmPerSecret.Query().Where(secret.TenantID(l.Tenant), secret.IDIn(keys...)).Select(secret.FieldID).Order(secret.ByID()).ForUpdate().All(l.ctx)
+	return err
 }

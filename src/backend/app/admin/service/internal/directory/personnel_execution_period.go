@@ -11,6 +11,9 @@ import (
 
 // business 使用冻结表单选择处理方，普通异动与额外任职均在异动范围。
 func (t *entryExecution) business() string {
+	if t.body.Pair != nil {
+		return "RESOLUTION"
+	}
 	return map[string]string{"entry": "ENTRY", "transfer": "TRANSFER", "exit": "EXIT", "term": "MOVE", "secondment": "MOVE"}[t.row.FormKey]
 }
 
@@ -105,22 +108,35 @@ func (t *entryExecution) periodDates(w *perstore.ExecutionPeriods) error {
 		return t.actualPeriod(w)
 	}
 	p, v := t.body.Term, t.term
-	if w.Business == "EXIT" && v == nil {
-		// 只认当前登记原单中的公司、门店及雇佣，不能从请求补录。
-		if p == nil || p.Axis != "EXIT" || p.Company != t.registered.Docket.CompanyKey || p.Store != t.body.Store {
-			return ErrConflict
-		}
-		q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store, Day: w.From}
-		v = &termChange{approvalTicket: t.approvalTicket, proof: *p, q: q}
-		if err := v.target(); err != nil {
-			return err
-		}
-		// 此局部结果只供查锁，不回填 t.term，仍须补齐原依赖才可恢复。
-		if v.segment.SegmentNo != t.body.Segment {
-			return ErrConflict
-		}
+	if t.body.Pair != nil {
+		return t.pairPeriods(w)
+	}
+	v, err := t.exitPeriodChange(w, p, v)
+	if err != nil {
+		return err
 	}
 	return executionDates(w, p, v)
+}
+
+// exitPeriodChange 离职只按当前登记原单还原查锁所需的局部任职变化。
+func (t *entryExecution) exitPeriodChange(w *perstore.ExecutionPeriods, p *perstore.TermProof, v *termChange) (*termChange, error) {
+	if w.Business != "EXIT" || v != nil {
+		return v, nil
+	}
+	// 不能从请求补录公司、门店及雇佣。
+	if p == nil || p.Axis != "EXIT" || p.Company != t.registered.Docket.CompanyKey || p.Store != t.body.Store {
+		return nil, ErrConflict
+	}
+	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store, Day: w.From}
+	v = &termChange{approvalTicket: t.approvalTicket, proof: *p, q: q}
+	if err := v.target(); err != nil {
+		return nil, err
+	}
+	// 局部结果只供查锁，不回填 t.term。
+	if v.segment.SegmentNo != t.body.Segment {
+		return nil, ErrConflict
+	}
+	return v, nil
 }
 
 // executionDates 按冻结业务和属性核对有效日，尚未接入的改期、取消等不得推断期间。
