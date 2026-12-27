@@ -115,28 +115,39 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 		return err
 	}
 	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
-	form, err := decodeForm(in.Docket)
-	if err != nil {
+	q, ok, err := r.entryNameQuery(ctx, tx, in.Docket)
+	if err != nil || !ok {
 		return err
 	}
-	if form.Content.Fields["name"].Ref <= 0 || form.Content.Fields["identity.number"].Ref <= 0 {
-		return nil
-	}
-	q, err := r.EntryIdentifier(ctx, tx, in.Docket)
-	if err != nil {
-		return err
-	}
+	return r.settleMatches(ctx, tx, in, q)
+}
+
+// settleMatches 候选在同事务派发，冲突只留证据不派任务。
+func (r SecretRepo) settleMatches(ctx context.Context, tx *ent.Tx, in nameSubmit, q CandidateQuery) error {
 	m, cands, err := entryMatches(ctx, tx, q)
 	if err != nil {
 		return err
 	}
-	if err = r.dispatchNames(ctx, tx, in, m, cands); err != nil {
+	if err = r.dispatchNames(ctx, tx, in, nameHit{match: m, cands: cands}); err != nil {
 		return err
 	}
 	if m.State == "CONFLICT" {
 		return nil
 	}
 	return r.firstNames(ctx, tx, in, m)
+}
+
+// entryNameQuery 只领取姓名和证件都已填的原单，其余合法跳过。
+func (r SecretRepo) entryNameQuery(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (CandidateQuery, bool, error) {
+	form, err := decodeForm(d)
+	if err != nil {
+		return CandidateQuery{}, false, err
+	}
+	if form.Content.Fields["name"].Ref <= 0 || form.Content.Fields["identity.number"].Ref <= 0 {
+		return CandidateQuery{}, false, nil
+	}
+	q, err := r.EntryIdentifier(ctx, tx, d)
+	return q, err == nil, err
 }
 
 // namesRecorded 同代已有证据即复用，避免重复提交追加第二份。
