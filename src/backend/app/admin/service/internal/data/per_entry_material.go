@@ -94,6 +94,7 @@ func (m EntryMaterials) Save(ctx context.Context, tx *ent.Tx, values map[string]
 // persist 保存原件和识别依据只取新资料引用的摘要，避免将原文哈希写入原单。
 func (m EntryMaterials) persist(ctx context.Context, tx *ent.Tx, f *materialForm) error {
 	w := m.Write
+	w.Command = m.Command
 	f.Content.Revision = f.Target.Revision
 	raw, err := json.Marshal([]any{f.row.BasisDigest, m.Command, w.Values, f.Content.Originals, f.Content.Card, f.Content.Comparisons})
 	if err != nil {

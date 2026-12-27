@@ -1,0 +1,51 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_verify.proto";
+import "hcm/service/v1/platform.proto";
+
+// 已选账的本店人事经办办理代录、逐项核验、当面核对及审批原件核看，不进入选账以外的模式。
+service PersonnelVerify {
+  // 切换填写方：待填写或待补交时改为代录须写明原因，改回本人不带原因。
+  rpc SwitchEntryProxy(hcm.service.v1.EntryProxySwitchRequest) returns (hcm.service.v1.EntryVerifyReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/proxy/switch" body: "*" };
+  }
+  // 代录保存或提交：改过的项目重新比对，本人原确认作废。
+  rpc SaveEntryProxy(hcm.service.v1.EntryProxySaveRequest) returns (hcm.service.v1.EntryVerifyReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/proxy/save" body: "*" };
+  }
+  // 核验用查看原件：授准、传送和展示各留一条记录。
+  rpc ViewEntryMaterial(hcm.service.v1.EntryMaterialViewRequest) returns (hcm.service.v1.EntryMaterialBody) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/material/view" body: "*" };
+  }
+  // 客户端回传查阅键确认已完整展示。
+  rpc AckEntryMaterialView(hcm.service.v1.EntryMaterialViewAck) returns (hcm.service.v1.Empty) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/material/shown" body: "*" };
+  }
+  // 逐项通过或退回补交，凭据取自本次实际查看记录并在同一事务回查。
+  rpc VerifyEntryItem(hcm.service.v1.EntryItemVerifyRequest) returns (hcm.service.v1.EntryVerifyReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/item/verify" body: "*" };
+  }
+  // 异议核实无误时写明结果，本人仍须重新认可。
+  rpc ResolveEntryDispute(hcm.service.v1.EntryDisputeResolveRequest) returns (hcm.service.v1.EntryVerifyReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/dispute/resolve" body: "*" };
+  }
+  // 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+  rpc WitnessEntryProxy(hcm.service.v1.EntryWitnessRequest) returns (hcm.service.v1.EntryVerifyReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/proxy/witness" body: "*" };
+  }
+  // 经办回读当前核验状态。
+  rpc ReadEntryVerification(hcm.service.v1.EntryVerifyReadRequest) returns (hcm.service.v1.EntryVerificationView) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/read" body: "*" };
+  }
+  // 审批人查看本修订必看原件，沿用授准、传送和展示三阶段。
+  rpc ViewApprovalOriginal(hcm.service.v1.ApprovalOriginalViewRequest) returns (hcm.service.v1.EntryMaterialBody) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/original/view" body: "*" };
+  }
+  // 审批人回传查阅键确认已完整展示，同一键只回执一次。
+  rpc AckApprovalOriginal(hcm.service.v1.ApprovalOriginalViewAck) returns (hcm.service.v1.Empty) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/original/shown" body: "*" };
+  }
+}
