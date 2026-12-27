@@ -59,6 +59,6 @@ func (a *approvalEnv) proxy0036(t *testing.T, actor roles.Actor, kind string) {
 			SetObjectKey(fmt.Sprintf("case:%d", d.CaseID)).SetRequestKey(key).SetRequestDigest(strings.Repeat("b", 64)).
 			SetTraceID(key).SetOutcome("COMPLETED").SetResultRef(fmt.Sprint(d.RevisionID)).SaveX(ctx)
 		event := perstore.ProxyEvent{Command: k, Actor: who, Action: per.ProxyAction{Kind: kind}, Reason: "NO_LOGIN"}
-		return event.Append(ctx, tx, d)
+		return appendProxy0036(ctx, tx, event, d)
 	}).Err)
 }
