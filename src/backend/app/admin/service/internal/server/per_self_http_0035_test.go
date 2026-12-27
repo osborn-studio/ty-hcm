@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
@@ -352,4 +354,64 @@ func TestPER0035SelfEntryProfileHTTP(t *testing.T) {
 	after := v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID)
 	require.Equal(t, before.Version, after.Version)
 	require.Equal(t, before.Form, after.Form)
+}
+
+// TestPER0035SelfEntryOtherCaseHTTP 本人令牌只能看办自己的单，换成他单编号读写均不可见。
+func TestPER0035SelfEntryOtherCaseHTTP(t *testing.T) {
+	x := startFormal0037(t)
+	x.prepareApplicant0037(t, formalApplicant0037{})
+	first := x.register0037(t)
+	v, f := x.selfOpen0035(t, first)
+	x.prepareApplicant0037(t, formalApplicant0037{Subject: "other-self", Login: "otherself", Name: "合成他单",
+		Identity: document0037(9), Phone: "+8613900000009", Bank: "合成银行", Card: "000012345679"})
+	other := x.register0037(t)
+	require.NotEqual(t, first.CaseID, other.CaseID)
+	before := x.db.Client.HcmPerDocket.GetX(x.ctx, other.ID)
+	caseID := strconv.FormatInt(other.CaseID, 10)
+	f.call(t, selfRead0037Path, object{"caseId": caseID}, 404)
+	change := v.selfChangeBody0035(t, map[string]string{"name": "合成他名"}, rand.Text())
+	change["caseId"], change["revision"] = caseID, strconv.FormatInt(other.RevisionID, 10)
+	change["version"], change["epoch"] = strconv.FormatInt(other.Version, 10), strconv.FormatInt(other.FillEpoch, 10)
+	f.call(t, "my-entry/save", change, 404)
+	upload := object{"caseId": caseID, "requestId": rand.Text(), "revision": strconv.FormatInt(other.RevisionID, 10),
+		"version": strconv.FormatInt(other.Version, 10), "epoch": strconv.FormatInt(other.FillEpoch, 10),
+		"phase": "BEGIN", "category": "ID_BOTH", "sequence": 1, "edition": "1", "extension": "png",
+		"size": "16", "digest": strings.Repeat("a", 64)}
+	f.call(t, "my-entry/photo", upload, 404)
+	answer := v.selfAnswerBody0035(t, "CONFIRM", nil, "", rand.Text())
+	answer["caseId"], answer["revision"] = caseID, strconv.FormatInt(other.RevisionID, 10)
+	answer["version"], answer["epoch"] = strconv.FormatInt(other.Version, 10), strconv.FormatInt(other.FillEpoch, 10)
+	f.call(t, "my-entry/answer", answer, 404)
+	after := x.db.Client.HcmPerDocket.GetX(x.ctx, other.ID)
+	require.Equal(t, before.Version, after.Version)
+	require.Equal(t, before.Form, after.Form)
+}
+
+// TestPER0035SelfEntryModeHTTP 本人入口只在已装配数据库的选账模式注册，不进免登录名单。
+func TestPER0035SelfEntryModeHTTP(t *testing.T) {
+	registered := func(f *fixture, path string) bool {
+		t.Helper()
+		found := false
+		ensure(t, f.http.(*khttp.Server).WalkRoute(func(r khttp.RouteInfo) error {
+			if r.Path == path {
+				found = true
+			}
+			return nil
+		}))
+		return found
+	}
+	// 目录与未选账整合模式不注册本人入口。
+	for _, build := range []func(*testing.T) *fixture{directoryFixture, workspaceFixture} {
+		f := build(t)
+		require.False(t, registered(f, "/admin/v1/my-entry/read"))
+		require.False(t, registered(f, "/admin/v1/my-entry/photo"))
+	}
+	// 选账模式真实注册并校验专用会话，空令牌和伪造令牌均为会话失效。
+	f := bookFixture(t)
+	require.True(t, registered(f, "/admin/v1/my-entry/read"))
+	// 会话校验先于资料服务装配，缺令牌同样要求重新登录。
+	f.platform.Materials = func(int64) data.SecretRepo { return data.SecretRepo{} }
+	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)
+	f.token = "forged"
+	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)
 }
