@@ -29,17 +29,34 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	db, err := localdb.Open(ctx, os.Getenv("PLAT_DSN"))
+	db, err := openRunDB(ctx)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	// 两个运维命令执行后均立即退出，不提供 HTTP 入口。
+	return runWithDB(ctx, db, args, init)
+}
+
+// openRunDB 仅连接本机受控开发库，不执行迁移。
+func openRunDB(ctx context.Context) (*localdb.Database, error) {
+	db, err := localdb.Open(ctx, os.Getenv("PLAT_DSN"))
+	if err != nil {
+		return nil, err
+	}
+	return db, nil
+}
+
+// runWithDB 按已识别入口分发到引导、恢复、维护或 HTTP 服务。
+func runWithDB(ctx context.Context, db *localdb.Database, args []string, init bool) error {
+	// 引导与运维命令执行后立即退出，不开放 HTTP。
 	if init {
 		return bootstrap(ctx, db)
 	}
 	if len(args) == 1 && args[0] == "recover-admin" {
 		return recoverAdmin(ctx, db)
+	}
+	if handled, err := dispatchMaintCommand(ctx, db, args); handled {
+		return err
 	}
 	return serve(db)
 }
@@ -53,21 +70,17 @@ func serve(db *localdb.Database) error {
 	stop := startServeJobs(db.Client)
 	// 与启动相反的顺序停止后台任务，避免退出时仍在办理。
 	defer stop()
-	mode, err := serveMode()
+	mode, err := directoryMode()
 	if err != nil {
 		return err
 	}
-	if err := seedServePermissions(db.Client, mode); err != nil {
+	if err = seedDirectory(db, mode); err != nil {
 		return err
 	}
-	bundle := wireServer(db.Client, key, mode)
-	// 本地识别只使用启动装配的配置，停用或未就绪时停止函数为空操作。
-	stopRecognition, _ := startPersonnelRecognition(db.Client, bundle.Platform)
-	defer stopRecognition()
-	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(bundle.Server)).Run()
+	return serveHTTP(db, key, mode)
 }
 
-// serveKey 仅接受平台口令传输的有效密钥长度。
+// serveKey 校验平台口令传输配置，缺失时拒绝启动。
 func serveKey() (string, error) {
 	key := os.Getenv("VITE_AES_KEY")
 	// 未配置有效密钥时拒绝启动。
@@ -88,9 +101,8 @@ func startServeJobs(client *ent.Client) func() {
 	}
 }
 
-// serveMode 读取互斥的运行模式开关，组合冲突时拒绝启动。
-func serveMode() (directory.Mode, error) {
-	// 默认按原平台兼容模式启动。
+// directoryMode 读取独立目录、整合和账套隔离的互斥开关。
+func directoryMode() (directory.Mode, error) {
 	mode := directory.LegacyMode
 	// 纯目录模式只能与未启用整合/账套同时出现。
 	if os.Getenv("PLAT_DIRECTORY_ONLY") == "1" {
@@ -99,25 +111,34 @@ func serveMode() (directory.Mode, error) {
 	// 整合模式不能叠加纯目录模式。
 	if os.Getenv("PLAT_WORKSPACE") == "1" {
 		if mode != directory.LegacyMode {
-			return directory.LegacyMode, errors.New("通用目录与整合模式不能同时启用")
+			return mode, errors.New("通用目录与整合模式不能同时启用")
 		}
 		mode = directory.WorkspaceMode
 	}
-	// 账套隔离只允许在整合模式中启用。
+	// 隔离启动仍要求整合工作台。
 	if os.Getenv("PLAT_BOOKS") == "1" {
 		if mode != directory.WorkspaceMode {
-			return directory.LegacyMode, errors.New("账套隔离只允许在整合模式中使用")
+			return mode, errors.New("账套隔离只允许在整合模式中使用")
 		}
 		mode = directory.BooksMode
 	}
 	return mode, nil
 }
 
-// seedServePermissions 只给目录和整合模式补齐独立权限点，不清理旧记录。
-func seedServePermissions(client *ent.Client, mode directory.Mode) error {
+// seedDirectory 为独立目录补齐权限点，绝不清理企业现有记录。
+func seedDirectory(db *localdb.Database, mode directory.Mode) error {
 	if mode == directory.LegacyMode {
 		return nil
 	}
 	ctx := viewer.NewSystemViewerContext(context.Background())
-	return directory.SeedPermissions(ctx, client)
+	return directory.SeedPermissions(ctx, db.Client)
+}
+
+// serveHTTP 启动唯一管理服务端口和随服务运行的后台识别。
+func serveHTTP(db *localdb.Database, key string, mode directory.Mode) error {
+	bundle := wireServer(db.Client, key, mode)
+	// 本地识别只使用启动装配的配置，停用或未就绪时停止函数为空操作。
+	stopRecognition, _ := startPersonnelRecognition(db.Client, bundle.Platform)
+	defer stopRecognition()
+	return kratos.New(kratos.Name("hcm.admin"), kratos.Server(bundle.Server)).Run()
 }
