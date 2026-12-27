@@ -312,9 +312,14 @@ func (l ImportLedger) origin(v *ent.HcmPerImportLine, key string, hire bool) boo
 	return f.Origin(v.TenantID) == key
 }
 
+// recognizes 0014 待核和核准明细仅用于独立核对，不能替代新人草稿。
+func (m ImportMirror) recognizes(state string) bool {
+	return state == m.Use || state == "APPLIED" || state == "ACCEPTED" || m.Use == "REVIEW" && (state == "PENDING" || state == "APPROVED")
+}
+
 // mirror 受理后的单据可继续流转，首份草稿与独立核对不能互借。
 func (l ImportLedger) mirror(v *ent.HcmPerImportLine, m ImportMirror) bool {
-	if v.State != m.Use && v.State != "APPLIED" && v.State != "ACCEPTED" {
+	if !m.recognizes(v.State) {
 		return false
 	}
 	c, r := l.commands[m.Command], l.revisions[m.Revision]
