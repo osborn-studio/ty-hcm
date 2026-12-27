@@ -2,6 +2,7 @@
 package data
 
 import (
+	"go-wind-admin/pkg/entgo/viewer"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -78,7 +79,7 @@ func settleDaily(t *testing.T, c *ent.Client, id DeliveryID, a DeliveryAnswer) D
 	var r DeliveryResult
 	if err := staffTransaction(t.Context(), c, func(tx *ent.Tx) error {
 		var err error
-		r, err = VerifyDeliverySettlement(t.Context(), tx, id, a)
+		r, err = VerifyDeliverySettlement(viewer.NewSystemViewerContext(t.Context()), tx, id, a)
 		return err
 	}); err != nil {
 		t.Fatal(err)

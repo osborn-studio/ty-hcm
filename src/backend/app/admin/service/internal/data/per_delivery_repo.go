@@ -49,11 +49,31 @@ type lockedDelivery struct {
 	line perstore.DeliveryLine // 下游识别依据
 }
 
-// lock 在原账内读取，旧版也可供核对重发回执。
-func (id DeliveryID) lock(ctx context.Context, tx *ent.Tx) (lockedDelivery, error) {
-	if err := lockStaffTenant(ctx, tx, id.Tenant); err != nil {
+// job 后台只可借已落地的原指令进入企业锁。锁后再按原账重查同一任务与最新事项。
+func (id DeliveryID) job(ctx context.Context, tx *ent.Tx) (lockedDelivery, error) {
+	task, err := id.task(tx).Select(hcmperdelivery.FieldID, hcmperdelivery.FieldTenantID).Only(ctx)
+	if err != nil {
 		return lockedDelivery{}, err
 	}
+	if _, err = roles.LockPersonnelJob(ctx, tx, task, nil); err != nil {
+		return lockedDelivery{}, err
+	}
+	d, err := id.lock(ctx, tx)
+	// 锁前的指令被替换时禁止领取另一任务。
+	if err == nil && d.row.ID != task.ID {
+		return lockedDelivery{}, roles.ErrWorkSetChanged
+	}
+	return d, err
+}
+
+// task 只用持久的原账和逐日键定位投递。
+func (id DeliveryID) task(tx *ent.Tx) *ent.HcmPerDeliveryQuery {
+	return tx.HcmPerDelivery.Query().Where(hcmperdelivery.TenantID(id.Tenant), hcmperdelivery.BookID(id.Book),
+		hcmperdelivery.Kind("HANDOFF"), hcmperdelivery.FollowupID(id.Followup))
+}
+
+// lock 调用方已持有企业锁，旧版也可供核对重发回执。
+func (id DeliveryID) lock(ctx context.Context, tx *ent.Tx) (lockedDelivery, error) {
 	f, err := tx.HcmPerFollowup.Query().Where(hcmperfollowup.TenantID(id.Tenant), hcmperfollowup.BookID(id.Book), hcmperfollowup.ID(id.Followup)).ForUpdate().Only(ctx)
 	if err != nil {
 		return lockedDelivery{}, err
@@ -63,8 +83,7 @@ func (id DeliveryID) lock(ctx context.Context, tx *ent.Tx) (lockedDelivery, erro
 
 // read 投递目标、指令、摘要均取自持久行。
 func (id DeliveryID) read(ctx context.Context, tx *ent.Tx, f *ent.HcmPerFollowup) (lockedDelivery, error) {
-	d, err := tx.HcmPerDelivery.Query().Where(hcmperdelivery.TenantID(id.Tenant), hcmperdelivery.BookID(id.Book),
-		hcmperdelivery.Kind("HANDOFF"), hcmperdelivery.FollowupID(id.Followup)).ForUpdate().Only(ctx)
+	d, err := id.task(tx).ForUpdate().Only(ctx)
 	if err != nil {
 		return lockedDelivery{}, err
 	}
@@ -82,7 +101,7 @@ func ClaimDelivery(ctx context.Context, tx *ent.Tx, q DeliveryClaim) (DeliveryLe
 	if q.At.IsZero() || !q.At.Before(q.Until) {
 		return DeliveryLease{}, roles.ErrInvalid
 	}
-	d, err := q.lock(ctx, tx)
+	d, err := q.job(ctx, tx)
 	if err != nil {
 		return DeliveryLease{}, err
 	}
