@@ -216,18 +216,32 @@ func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
 
 // reviewLatestNames 以新组涉及的全部门店核验接手权限，再选独立核对人。
 func (t *approvalTicket) reviewLatestNames(op *perstore.Takeover) error {
-	rows, err := t.latestNames(op)
+	rows, err := t.nameScope(op, op.Next)
 	if err != nil {
 		return err
-	}
-	if !t.coversCandidates(t.team.Members[op.Next.MemberID], op.Stores) {
-		return ErrForbidden
 	}
 	// 核准唯一匹配和确实无人都不派同名任务。
 	if len(rows) != 0 {
 		t.nameReviewers(op, rows)
 	}
 	return nil
+}
+
+// nameScope 接手、送审、审批及确认生效均按经办人当前绑定核实本单和全部冲突门店。
+func (t *approvalTicket) nameScope(op *perstore.Takeover, handler flow.Actor) ([]*ent.HcmPerPerson, error) {
+	m := t.team.Members[handler.MemberID]
+	if m == nil || workActor(m) != handler || !t.permit(m, "entry", "submit", "DRAFT") {
+		return nil, ErrForbidden
+	}
+	rows, err := t.latestNames(op)
+	if err != nil {
+		return nil, err
+	}
+	// 任务为空并不代表没有门店范围，尤其是核准原人唯一命中。
+	if !t.coversCandidates(m, op.Stores) {
+		return nil, ErrForbidden
+	}
+	return rows, nil
 }
 
 // latestNames 按登录账套的当前营业日重新读取本版核准来源。
@@ -246,7 +260,7 @@ func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson
 	}
 	// 各类命中均按同一当前版和执行回执确认哪些登记仍在办。
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Day: day, Store: t.body.Store, Key: t.body.Key, Version: version}
-	op.InProgress = t.candidateDockets
+	op.InProgress = CandidateDockets(t.ctx, t.Tx, t.row.TenantID)
 	return op.RebuildNames(t.ctx, t.Tx, q, t.body.Digest)
 }
 
