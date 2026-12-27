@@ -38,12 +38,8 @@ func (q EntryReader) Offer(ctx context.Context, store SecretRepo) (per.EntryArra
 
 // projectOffer 只解析获权的本人安排字段，拒绝空的密封载荷。
 func projectOffer(raw []byte) (per.EntryArrangement, error) {
-	var v struct {
-		Arrangement per.EntryArrangement // 不解出工资组、免占说明与内部选择依据
-		Currency    string               // 工资组核准币种
-		Unit        string               // 核准计薪单位
-	}
-	if json.Unmarshal(raw, &v) != nil || v.Arrangement.PayAmount == "" || v.Currency == "" || v.Unit == "" {
+	v, err := decodeOffer(raw)
+	if err != nil || v.Arrangement.PayAmount == "" || v.Currency == "" || v.Unit == "" {
 		return per.EntryArrangement{}, errSecret
 	}
 	// 旧密文的单位和币种仅在顶层，始终以发单时的核准项为准。
