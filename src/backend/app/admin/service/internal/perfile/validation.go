@@ -221,13 +221,24 @@ func (r *Row) dates(o Options, index map[string]int) {
 func (l ImportLayout) Check(data []byte) ([]Row, error) {
 	sheets, err := ReadWorkbook(data)
 	// 表头必须与版本完全相符，空表不产生预检批次。
-	if err != nil || len(sheets) != 1 || sheets[0].Name != string(l) || len(sheets[0].Rows) < 2 || !slices.Equal(sheets[0].Rows[0], l.columns()) {
+	if err != nil || len(sheets) != 1 {
 		return nil, ErrFormat
 	}
-	sheet := sheets[0]
+	return l.CheckSheet(sheets[0])
+}
+
+// CheckSheet 直接复用受控上传验签后的物理行和数字单元格，避免重编码把数字编号改成文本。
+func (l ImportLayout) CheckSheet(sheet Sheet) ([]Row, error) {
+	cols := l.columns()
+	if len(cols) == 0 || sheet.Name != string(l) || len(sheet.Rows) < 2 || len(sheet.Rows) > MaxRows+1 || !slices.Equal(sheet.Rows[0], cols) {
+		return nil, ErrFormat
+	}
 	rows := make([]Row, len(sheet.Rows)-1)
 	// 单元格沿用解析器给出的物理行号和文本值。
 	for i, line := range sheet.Rows[1:] {
+		if len(line) != len(cols) {
+			return nil, ErrFormat
+		}
 		row := Row{Line: i + 2, Tab: sheet.Name, Values: make(map[string]string)}
 		row.inspectImport(sheet, line)
 		rows[i] = row
