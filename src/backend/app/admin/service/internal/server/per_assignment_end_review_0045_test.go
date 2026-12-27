@@ -255,10 +255,10 @@ func TestPER0045FormalEndStaleApproveSameReason(t *testing.T) {
 }
 
 // lock45 经正式配置准备与独立核准发布锁期，不直接写锁记录。
-func (a *formalMove7) lock45(t *testing.T, code, from, until, activated string) {
+func (a *formalMove7) lock45(t *testing.T, from, until, activated string) {
 	t.Helper()
 	spec := object{"schemaVersion": 1, "subtype": "LOCK", "companyKey": "co1", "bookScope": []int64{a.book.ID}, "orgScope": []int64{4001},
-		"zone": a.book.TimeZone, "business": "PER", "basis": "lock-basis", "businessCode": code, "activatedAt": activated}
+		"zone": a.book.TimeZone, "business": "PER", "basis": "lock-basis", "businessCode": "MOVE", "activatedAt": activated}
 	d := a.publication11(t, "APPROVAL", "LOCK", spec)
 	d.Draft.Key, d.Draft.From, d.Draft.Until = "period-lock-move", from, until
 	a.confirmDraft11(t, a.maker, a.checkerHR, d)
@@ -290,7 +290,7 @@ func TestPER0045FormalEndLockConfig(t *testing.T) {
 	// 锁期先在无在办原单时经真实配置核准，启用日落在在途审批期间。
 	a.grant7(t, a.reader, per.ConfigLoad, "a")
 	a.grant7(t, a.checker, per.ConfigConfirm, "a")
-	a.lock45(t, "MOVE", a.date7(3), a.date7(5), a.lockActivation45(t, a.date7(3)))
+	a.lock45(t, a.date7(3), a.date7(5), a.lockActivation45(t, a.date7(3)))
 	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(4)))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	a.advance7(t, 4)
