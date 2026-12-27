@@ -15,7 +15,7 @@ import (
 // TestPER0013MatrixLifecycle 公司与单店隔离，恢复时取最新公司版。
 func TestPER0013MatrixLifecycle(t *testing.T) {
 	l := newFieldLab13(t)
-	l.fixture.call(t, fieldsPath13+"read", object{"companyKey": "A"}, 403)
+	l.call(t, fieldsPath13+"read", object{"companyKey": "A"}, 403)
 	l.reader.call(t, fieldsPath13+"read", object{"companyKey": "A"}, 403)
 	l.appoint13(t)
 	l.initMatrix13(t)

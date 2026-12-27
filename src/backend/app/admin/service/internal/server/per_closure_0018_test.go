@@ -195,9 +195,12 @@ func TestPER0018NewTakeover(t *testing.T) {
 	link := object{"target": draftTarget(saved), "material": saved["materials"].([]any)[0]}
 	cutover18(t, a.approvalEnv)
 	a.officer = perLoginHTTP(t, a.fixture, a.officer.login)
+	// 切换后的新服务仍须持有密封接手说明的测试密钥。
+	reasonVault0016(t, a.officer)
 	a.reader.call(t, draftPath+"download", link, 200)
 	a.revokeEntry0016(t)
 	approvalConfirm(t, a.officer, a.in)
+	a.checkTakeover(t)
 	a.reader.call(t, draftPath+"download", link, 403)
 	perDirect(t, a.fixture, float64(g.UserID), "entry")
 	a.reader.call(t, draftPath+"download", link, 404)
