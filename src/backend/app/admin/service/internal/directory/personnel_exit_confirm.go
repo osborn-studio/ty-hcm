@@ -146,7 +146,7 @@ func (v *exitReview) exitPermit(action string) bool {
 	q := v.approvalRequest(v.me, "execute", "execute", "READY")
 	q.Action = "confirm_exit"
 	q.Actor, q.Maker = v.partyRoot(v.me.Person), v.partyRoot(v.owners.docket.SubjectKey)
-	if q.Actor == q.Maker || !v.storePermit(v.me, q, v.body.Store) {
+	if q.Actor == q.Maker || !v.storePermit(v.me, q, v.body.Store) || !v.exitSidePermit(v.me, q) {
 		return false
 	}
 	v.projectExitReason(q)

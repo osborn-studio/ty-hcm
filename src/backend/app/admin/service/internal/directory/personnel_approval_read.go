@@ -23,6 +23,7 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
+	exitSegments   []*ent.HcmPerSegment    // 同一工作的兼岗、支援及自然止日。
 	showExitReason bool                    // 本次动作及企业、门店资料版都准读。
 	exitDate       string                  // 仅锁内离职及已确认回执使用的实际生效日。
 	exitReview     *exitReview             // 关联终审在本事务内重查的原离职。
@@ -165,6 +166,9 @@ func (x *workSession) attachApprovals(all []*approvalTicket, rules []*workRule, 
 	}
 	// 新旧任务先按真实修订和池化标志分离。
 	if err := x.attach(ids, byID); err != nil {
+		return err
+	}
+	if err := x.attachExitStores(all); err != nil {
 		return err
 	}
 	return x.attachPools(all)

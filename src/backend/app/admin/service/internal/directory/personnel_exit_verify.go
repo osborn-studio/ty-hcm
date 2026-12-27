@@ -46,7 +46,7 @@ func (t *entryExecution) replacementPermit(actor flow.Actor, action string) bool
 	q := t.approvalRequest(m, "execute", "execute", t.registeredState(action))
 	q.Action = strings.ToLower(action)
 	q.Actor, q.Maker = t.partyRoot(m.Person), t.partyRoot(t.owners.docket.SubjectKey)
-	if !t.storePermit(m, q, t.body.Store) {
+	if !t.storePermit(m, q, t.body.Store) || !t.exitSidePermit(m, q) {
 		return false
 	}
 	// 审核其他参与者资格时不得覆盖实际查阅人的字段权限。
