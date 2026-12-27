@@ -129,6 +129,10 @@ func TestPER0037FormalTypes(t *testing.T) {
 	require.Equal(t, "LABOR", first.RelationKind)
 	require.Equal(t, "PART_TIME", second.RelationKind)
 	require.Equal(t, "INTERN", third.RelationKind)
+	// 同一套正式配置下每份工作须回查各自的生效指令。
+	for _, j := range []*ent.HcmPerEmployment{first, second, third} {
+		require.Equal(t, fmt.Sprintf("PER-ENTRY-%d", j.RevisionID), j.RelationProof)
+	}
 	// 企业时刻单独推进，原入职日不跟着变。
 	x.choose0037(t, first.ValidFrom.AddDate(0, 0, 1).Format("2006-01-02"))
 	require.Equal(t, first.ValidFrom.AddDate(0, 0, 1).Format("2006-01-02"), x.today0037())
