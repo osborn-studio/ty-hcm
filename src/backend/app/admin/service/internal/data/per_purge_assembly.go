@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"math"
 	"time"
 
@@ -30,7 +31,13 @@ func purgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bo
 		return per.PurgeScope{}, errSecret
 	}
 	scope, err := purgeReadScope(ctx, tx, k)
-	if err != nil || purgeCarrierGuard(ctx, tx, k, allowObjects) != nil {
+	if err != nil {
+		if errors.Is(err, ErrPurgePending) {
+			return per.PurgeScope{}, err
+		}
+		return per.PurgeScope{}, errSecret
+	}
+	if purgeCarrierGuard(ctx, tx, k, allowObjects) != nil {
 		return per.PurgeScope{}, errSecret
 	}
 	if !allowObjects {
@@ -49,8 +56,11 @@ func purgeReadScope(ctx context.Context, tx *ent.Tx, k per.PurgeKey) (per.PurgeS
 		return per.PurgeScope{}, errSecret
 	}
 	scope, ok := scopes[link]
-	if !ok || !scope.Covers(k.Item) {
+	if !ok {
 		return per.PurgeScope{}, errSecret
+	}
+	if !scope.Covers(k.Item) {
+		return per.PurgeScope{}, ErrPurgePending
 	}
 	return scope, nil
 }

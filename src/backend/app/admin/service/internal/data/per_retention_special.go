@@ -46,6 +46,9 @@ func classifySpecialScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, 
 		group[v.SecretID] = append(group[v.SecretID], v)
 	}
 	for _, link := range links {
+		if !specialItem(link.Item) {
+			continue
+		}
 		ok, err := specialCertificate(ctx, tx, link, group[link.ID])
 		if err != nil {
 			return err
