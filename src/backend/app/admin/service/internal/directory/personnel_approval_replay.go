@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
+	"go-wind-admin/app/admin/service/internal/flow"
 )
 
 // oldDecisionActor 只在原绑定已经办过本代时定位受理主体。原请求号和摘要必须同时相符。
@@ -53,18 +54,29 @@ func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction, c *ent.HcmC
 		return nil, err
 	}
 	row := t.decisionTask(q, state)
-	if row == nil || !t.sameDecisionActor(row, c) {
+	if row == nil || !t.sameDecisionActor(row, c) || !t.decisionAuthorized(row) {
 		return nil, ErrForbidden
 	}
-	// 只允许按已办节点的现行权限读回，不能借终审资格查看接收或相反。
-	action := row.NodeCode
-	if q.Action == "RETURN" {
-		action = "return"
-	}
-	if !t.permit(t.me, action, row.NodeCode, "PENDING") {
+	// 与首次退回相同，实办人还须保有该节点独立的退回权。
+	if q.Action == "RETURN" && !t.permit(t.me, "return", row.NodeCode, "PENDING") {
 		return nil, ErrForbidden
 	}
 	return t.nodeReceipt(row.NodeCode)
+}
+
+// decisionAuthorized 按冻结步骤重验双方范围与回避，只核原指派，不让其他现行候选替代或干扰已办决定。
+func (t *approvalTicket) decisionAuthorized(row *ent.HcmTask) bool {
+	route := t.approvalRoute(row.StepNo)
+	for _, c := range route.Candidates {
+		// 指派原件必须与当前实名绑定、原应办成员和原委托逐项相符。
+		if c.Assignee != workActor(t.me) || int64(c.Principal.MemberID) != valueOf(row.PrincipalMemberID) || t.delegationID(c) != valueOf(row.DelegationID) {
+			continue
+		}
+		route.Candidates = []flow.Candidate{c}
+		_, err := flow.Resolve(route)
+		return err == nil
+	}
+	return false
 }
 
 // decisionState 原事件绑定修订和旧版本。终审推进到 APPROVED，接收后仍待办或下一步受阻。
