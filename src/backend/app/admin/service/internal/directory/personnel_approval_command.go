@@ -235,15 +235,7 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if q.Action == "SUBMIT" {
 		return t.submitLocked(move, q, req)
 	}
-	// 旧权限、路由、版本和原件都使旧预览失效。
-	if t.proof != q.Proof {
-		return nil, ErrConflict
-	}
-	before := t.Value.Version
-	if err = t.persistMove(move, q); err != nil {
-		return nil, err
-	}
-	return t.finishApproval(req, before)
+	return t.commitLocked(move, q, req)
 }
 
 // bindApprovalProof 核对本单的资料版本和接收人实际可见内容，不改变旧单原有凭据。

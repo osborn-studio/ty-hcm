@@ -16,6 +16,11 @@ import (
 
 // submitLocked 在调用方已取得企业锁和单据锁后完成原送审写入及回执。
 func (t *approvalTicket) submitLocked(move per.ApprovalMove, q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	return t.commitLocked(move, q, req)
+}
+
+// commitLocked 共用预览校验和落库顺序，不让其他审批动作产生第二份实现。
+func (t *approvalTicket) commitLocked(move per.ApprovalMove, q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
 	// 预览后的权限、路由、版本和原件变化一律失效。
 	if t.proof != q.Proof {
 		return nil, ErrConflict
