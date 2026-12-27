@@ -41,6 +41,9 @@ func (t *entryExecution) noArrival(reason string) error {
 // validAbsence 有效核准仍在等到岗时，本店确认权人凭当次签署作出明确结论。保留旧核准明确撤销的路径。
 func (t *entryExecution) validAbsence(reason string) bool {
 	f := t.facts
+	if t.body.Issued != nil {
+		return t.issuedAbsence(reason)
+	}
 	if !f.Service || f.Arrived || f.Evidence == "" {
 		return false
 	}
@@ -56,6 +59,12 @@ func (t *entryExecution) validAbsence(reason string) bool {
 		state = "ABSENT"
 	}
 	return per.AbsenceConfirmed(state, reason)
+}
+
+// issuedAbsence 正式单由本次签署明确未到，另在原单锁内排除全部报到、争议及号尽。
+func (t *entryExecution) issuedAbsence(reason string) bool {
+	return t.gate.Frozen && t.local != nil && t.local.issued != nil && t.registered.Inspection == nil &&
+		t.closing.Cause == "PER_DEPENDENCY" && t.entryIssue() == "PER_ARRIVAL" && per.AbsenceConfirmed("ABSENT", reason)
 }
 
 // checkExhaustion 仅已核尽且本人确需新号时，须走独立核实终止。
