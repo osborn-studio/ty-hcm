@@ -53,10 +53,14 @@ func (t *entryExecution) nextClosure(q *api.PersonnelApprovalAction, id int64) (
 	p := t.closeReview(q.Action, q.Reason, id)
 	switch q.Action {
 	case "BLOCK":
-		if c.Cause == "" || e.State != "READY" && !t.changedBlock() {
+		// 首次受阻或仍有阻碍的重记；是否确属新阻碍由执行判定对照原证据摘要。
+		if c.Cause == "" || e.State != "READY" && e.State != "BLOCKED" {
 			return e, ErrConflict
 		}
-		p.NewBlockID = id
+		p.NewBlockID, p.Basis = id, c.Basis
+		if c.Block != nil {
+			p.PriorBasis = c.Block.Digest
+		}
 	case "RESTORE":
 		if c.Cause != "" || e.State != "BLOCKED" || c.Block == nil {
 			return e, ErrConflict

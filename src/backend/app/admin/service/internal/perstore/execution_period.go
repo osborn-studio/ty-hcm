@@ -15,7 +15,6 @@ import (
 type ExecutionPeriods struct {
 	Business  string                  // 服务端冻结的处理分类。
 	Companies []string                // 派出、接收各侧。
-	Books     []int64                 // 各侧实际主核算账套。
 	From      time.Time               // 实际改写首日。
 	Until     *time.Time              // 首个不改写的日期，空表示尚无上界。
 	Aliases   map[string]string       // 账号背后的核准自然人。
@@ -26,11 +25,7 @@ type ExecutionPeriods struct {
 // Periods 主库现查，已撤销或尚未启用的锁不得构成阻碍。
 func (s *ExecutionRecord) Periods(ctx context.Context, tx *ent.Tx, w *ExecutionPeriods) error {
 	d := s.Docket
-	books := w.Books
-	if len(books) == 0 {
-		books = []int64{d.BookID}
-	}
-	q := tx.HcmPerPeriodLock.Query().Where(l.TenantID(d.TenantID), l.BookIDIn(books...), l.CompanyKeyIn(w.Companies...),
+	q := tx.HcmPerPeriodLock.Query().Where(l.TenantID(d.TenantID), l.BookID(d.BookID), l.CompanyKeyIn(w.Companies...),
 		l.BusinessCodeIn("PER", d.Kind, w.Business, s.Row.HandlerCode), l.ActivatedAtLTE(s.At), l.Or(l.RevokedAtIsNil(), l.RevokedAtGT(s.At)),
 		l.Or(l.ValidUntilIsNil(), l.ValidUntilGT(w.From)))
 	if w.Until != nil {

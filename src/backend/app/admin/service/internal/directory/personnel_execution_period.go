@@ -4,8 +4,6 @@ package directory
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
-	"go-wind-admin/app/admin/service/internal/orgfacts"
-	"go-wind-admin/app/admin/service/internal/per"
 	"time"
 )
 
@@ -21,15 +19,10 @@ func (t *entryExecution) periods(action string) error {
 	}
 	v, w := t.registered, &t.closing.Periods
 	w.Business, w.Aliases = t.business(), t.aliases
-	w.Companies, w.Books, w.From = []string{v.Docket.CompanyKey}, []int64{v.Docket.BookID}, v.Instruction.EffectiveDay
+	w.Companies, w.From = []string{v.Docket.CompanyKey}, v.Instruction.EffectiveDay
 	if t.body.Term != nil {
 		if dest := t.body.Term.Target; dest != nil {
 			w.Companies = append(w.Companies, dest.Company)
-			books, err := t.receivingBooks(dest.Store, w.From)
-			if err != nil {
-				return err
-			}
-			w.Books = append(w.Books, books...)
 		}
 		if last := t.body.Term.Last; last != "" {
 			day, err := time.Parse(time.DateOnly, last)
@@ -44,42 +37,6 @@ func (t *entryExecution) periods(action string) error {
 		return err
 	}
 	return t.obstacle()
-}
-
-// receivingBooks 按接收店组织历史和主核算映射确定实际账套。
-func (t *entryExecution) receivingBooks(store string, day time.Time) ([]int64, error) {
-	id, err := per.PlatformID(store)
-	if err != nil {
-		return nil, ErrConflict
-	}
-	x := &localEntry{entryExecution: t}
-	x.rows.OrgID, x.proofRow.Arrival = int64(id), day.Format(time.DateOnly)
-	plan, err := x.organization()
-	if err != nil {
-		return nil, err
-	}
-	links, err := x.bookLinks()
-	if err != nil {
-		return nil, err
-	}
-	span, err := per.BusinessPeriod(day.Format(time.DateOnly), day.Format(time.DateOnly))
-	if err != nil {
-		return nil, err
-	}
-	a := orgfacts.Assignment{TenantID: t.Actor.TenantID, OrgID: id, Period: span}
-	books, err := per.ExpandBooks(a, plan, "HR", links)
-	return primaryBookIDs(books), err
-}
-
-// primaryBookIDs 只保留可办理的主账，集团统计账不产生写入锁范围。
-func primaryBookIDs(rows []per.PrimaryBook) []int64 {
-	var ids []int64
-	for _, row := range rows {
-		if !row.GroupOnly {
-			ids = append(ids, row.BookID)
-		}
-	}
-	return ids
 }
 
 // obstacle 仅双人核准的有效锁、已核实的永久失权或不可恢复依据允许独立终止。
@@ -98,12 +55,6 @@ func (t *entryExecution) obstacle() error {
 	// 预览不签当前时钟，保留实际批准版本及障碍来源。
 	c.Basis = orgDigest(t.registered.Instruction.BasisDigest, c.Cause, c.Permanent, c.Periods.Locks, c.Periods.Policies, t.gate, t.facts, t.registered.Confirmation)
 	return nil
-}
-
-// changedBlock 同代仍有阻碍时，只允许摘要或类别已变化的新登记。
-func (t *entryExecution) changedBlock() bool {
-	c := &t.closing
-	return t.current.State == "BLOCKED" && c.Block != nil && (c.Block.Digest != c.Basis || c.Cause != t.current.IssueCode)
 }
 
 // checkedClosure 阻碍签名必须与本代登记相同。旧版如已可执行，仅允许回到原步骤。

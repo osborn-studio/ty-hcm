@@ -27,6 +27,8 @@ type personnelExecutionReview struct {
 	ClosedThrough           int32                   // 连续核实不可再投的最后尝试号。
 	NewBlockID              int64                   // 本次新登记的受阻证据号。
 	Obstacle                string                  // 重新核实的具体受阻类别。
+	Basis                   string                  // 本次核实阻碍的依据摘要，新受阻证据按此留档。
+	PriorBasis              string                  // 当前受阻证据登记时的依据摘要，未受阻为空。
 	Verified                bool                    // 已核实阻碍适用范围、现行依据及无待核更正。
 	EmployeeKey             string                  // 本单员工自然人键。
 	Excluded                []string                // 已核全的回避人员，含历次经办、提出、查验及被认定失权者。
@@ -163,7 +165,8 @@ func (p personnelExecutionReview) block(e Execution) (Execution, error) {
 
 // reblock 保留旧证据及尝试，只把当前阻碍推进到本次核实版本。
 func (p personnelExecutionReview) reblock(e Execution) (Execution, error) {
-	if p.Request.Action != "BLOCK" || p.Current.BlockID <= 0 || p.NewBlockID <= 0 || e.IssueCode == "" {
+	// 仅依据确已变化的阻碍可以重记，完全相同只是重复登记。
+	if p.Request.Action != "BLOCK" || p.Current.BlockID <= 0 || p.NewBlockID <= 0 || e.IssueCode == "" || !p.changedObstacle() {
 		return e, ErrState
 	}
 	// 未投递的执行以最新受阻证明作为关闭前核据。
@@ -175,6 +178,11 @@ func (p personnelExecutionReview) reblock(e Execution) (Execution, error) {
 	}
 	e.IssueCode = p.Obstacle
 	return e.progress(e, nil)
+}
+
+// changedObstacle 新登记必须绑定与当前受阻证据不同的核实依据。
+func (p personnelExecutionReview) changedObstacle() bool {
+	return validDigest(p.Basis) && validDigest(p.PriorBasis) && p.Basis != p.PriorBasis
 }
 
 // blockReady 未到生效日也可查实受阻，不制造一次虚假投递。
