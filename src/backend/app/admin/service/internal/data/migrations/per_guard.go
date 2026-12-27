@@ -73,6 +73,11 @@ var releaseGuardDDL string
 //go:embed per_relation_guard.sql
 var relationGuardDDL string
 
+// monthGuardDDL 月单发逐日补差按同一登记证据核验。
+//
+//go:embed per_paid_month.sql
+var monthGuardDDL string
+
 // referenceCheckDDL 在已有外键的恢复库也逐项核验原件，不删除或重建外键。
 //
 //go:embed per_reference_check.sql
@@ -123,7 +128,7 @@ func baseGuardSQL(first bool) string {
 // installGuardDDL 仅执行编译时嵌入的固定脚本，不接收外部 SQL 片段。
 func installGuardDDL(ctx context.Context, tx *sql.Tx, before string) error {
 	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
-	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL + "\n" + releaseGuardDDL + "\n" + relationGuardDDL
+	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL + "\n" + releaseGuardDDL + "\n" + relationGuardDDL + "\n" + monthGuardDDL
 	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)

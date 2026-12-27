@@ -306,14 +306,14 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 // perLedgerQuery 按冻结目录选择已存在的表，旧版不尝试读取新增表。
 func perLedgerQuery(fp string) string {
 	query := perLedgerBase + perLedgerCases + perLedgerTotals
-	switch fp {
-	case per0007TrustedFingerprint, per0011TrustedFingerprint, per0011IncrementFingerprint, perSeatReleaseFingerprint, PERGuardFingerprint():
+	switch {
+	case fp == per0007TrustedFingerprint || guardSource(fp):
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerActions + perLedgerTotals
-	case per0006TrustedFingerprint:
+	case fp == per0006TrustedFingerprint:
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerPeriods + perLedgerTotals
-	case per0005TrustedFingerprint:
+	case fp == per0005TrustedFingerprint:
 		query = perLedgerBase + perLedgerCases + perLedgerMaterials + perLedgerTotals
-	case per0010TrustedFingerprint:
+	case fp == per0010TrustedFingerprint:
 		query = perLedgerBase + perLedgerTotals
 	}
 	return query
