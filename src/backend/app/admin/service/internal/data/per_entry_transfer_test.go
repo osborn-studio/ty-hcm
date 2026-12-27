@@ -17,9 +17,10 @@ func verifiedTransfer(ctx context.Context, c *ent.Client, a Activation) EntryTra
 	in := EntryRegistration{AfterVerified: checkAssociation23, Tenant: a.Tenant, Book: old.BookID, Case: old.CaseID, Command: 21, Issuer: 2, Company: *row.CompanyKey, Key: row.RegKey,
 		Subject: "confirmed-owner", VerifiedRef: "rechecked", BodyDigest: *row.BodyDigest, ScopeDigest: row.ScopeDigest, Login: "known-owner", At: a.At}
 	// 当前修订与发单共用原单指针。
-	c.HcmRevision.Create().SetTenantID(row.TenantID).SetBookID(in.Book).SetCaseID(in.Case).SetRevisionNo(1).
+	rev := c.HcmRevision.Create().SetTenantID(row.TenantID).SetBookID(in.Book).SetCaseID(in.Case).SetRevisionNo(1).
 		SetOwnerMemberID(int64(in.Issuer)).SetOwnerBindingID(7).SetSubjectKey(row.SubjectKey).SetFormKey("entry").SetFormVersion("1").
-		SetPayload([]byte("{}")).SetApprovalState("DRAFT").ExecX(ctx)
+		SetPayload([]byte("{}")).SetApprovalState("DRAFT").SaveX(ctx)
+	originalForm23(ctx, c, rev, old)
 	knownOwner(ctx, c, &in)
 	workingAlias23(ctx, c, in.Subject, "UTC")
 	return EntryTransfer{Original: in, Previous: EntryExpiry{Tenant: a.Tenant, User: a.User, Access: old.ID, Version: old.Version,
@@ -118,4 +119,26 @@ func checkAssociation23(ctx context.Context, tx *ent.Tx, v VerifiedEntry) error 
 		return errors.New("登记核实不符")
 	}
 	return nil
+}
+
+// originalForm23 原账号只能接回已发出的原单，补齐原稿的填写人和实际占用。
+func originalForm23(ctx context.Context, c *ent.Client, rev *ent.HcmRevision, old *ent.HcmPerEntryAccess) {
+	c.HcmPerDocket.Create().SetTenantID(rev.TenantID).SetBookID(rev.BookID).SetCaseID(rev.CaseID).SetRootCaseID(rev.CaseID).
+		SetRevisionID(rev.ID).SetKind("ENTRY").SetSubjectKey(*rev.SubjectKey).SetCompanyKey("company").SetOrgID(2).
+		SetOwnerMember(rev.OwnerMemberID).SetOwnerBindingID(rev.OwnerBindingID).SetStage("FILL").SetFillMode("SELF").SetFillEpoch(1).
+		SetWriterRef(entryWriter(old)).SetAllowedFields([]byte("[]")).SetBasisDigest("verified").SetForm([]byte("{}")).ExecX(ctx)
+	c.HcmPerExclusion.Create().SetTenantID(rev.TenantID).SetCaseID(rev.CaseID).SetRevisionID(rev.ID).
+		SetSubjectKey(*rev.SubjectKey).SetCompanyKey("company").SetKind("ENTRY").SetSlotKey("old").ExecX(ctx)
+}
+
+// TestPER0023TransferStore 来源稿仍以核准门店定位，只有办理原单切换到确认的登记主体。
+func TestPER0023TransferStore(t *testing.T) {
+	ctx, c, a := activationFixture(t)
+	in := verifiedTransfer(ctx, c, a)
+	rev := c.HcmRevision.Query().OnlyX(ctx)
+	c.HcmRevision.UpdateOne(rev).SetPayload([]byte(`{"Store":"2"}`)).SetSubjectKey("2").ExecX(ctx)
+	require.NoError(t, moveEntry(ctx, c, in))
+	require.Equal(t, "2", *c.HcmRevision.GetX(ctx, rev.ID).SubjectKey)
+	require.Equal(t, in.Original.Subject, c.HcmPerDocket.Query().OnlyX(ctx).SubjectKey)
+	assertTransferred(t, ctx, c, in)
 }
