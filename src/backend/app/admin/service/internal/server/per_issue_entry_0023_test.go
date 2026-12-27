@@ -7,15 +7,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/data/ent/usercredential"
-	"go-wind-admin/app/admin/service/internal/roles"
-	"go-wind-admin/app/admin/service/internal/service"
 )
 
 const issuePath = "enterprise-personnel/drafts/issue"
@@ -166,28 +162,36 @@ func TestPER0034ExemptLabor(t *testing.T) {
 	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("OFFER")).CountX(x.ctx))
 }
 
-// TestPER0034IssuePort 端口在调用方事务内复用直接发单规划并只密封一次。
-func TestPER0034IssuePort(t *testing.T) {
+// TestPER0034IssueGuard 正式入口拒绝未确认、异常请求号、未知模式、错公司、缺上级及无权经办。
+func TestPER0034IssueGuard(t *testing.T) {
 	x := startFormal0037(t)
 	x.manager0037(t)
 	key := seedRegistration23(t, x)
-	port := service.NewIssuePort(x.maker, x.platform.Materials)
-	q := service.ManualEntry{RequestID: rand.Text(), Registration: key, Login: x.person.Login, Name: x.person.Name,
-		Confirmed: true, Mode: "SELF", Terms: x.terms0037()}
-	var id int64
-	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
-		a := x.maker.User
-		actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
-		if _, err := roles.LockPersonnel(x.ctx, tx, actor, roles.AccountOperation{Write: true, Username: q.Login}); err != nil {
-			return err
-		}
-		var err error
-		id, err = (service.IssueService{Port: port}).Issue(x.ctx, tx, q)
-		return err
-	})
-	require.NoError(t, result.Err)
-	require.NotZero(t, id)
-	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id), hcmperdocket.RevisionID(x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(id)).OnlyX(x.ctx).RevisionID)).OnlyX(x.ctx)
-	require.Equal(t, "FILL", d.Stage)
-	require.Equal(t, id, *x.db.Client.HcmPerRegistration.Query().Where(hcmperregistration.RegKey(key)).OnlyX(x.ctx).CaseID)
+	dockets := x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
+	body := func() object {
+		q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+		q["terms"].(object)["supervisor"] = x.supervisor
+		return q
+	}
+	for _, tc := range []struct {
+		edit func(object)
+		want int
+	}{
+		{func(q object) { q["confirmed"] = false }, 400},
+		{func(q object) { q["requestId"] = "x " }, 400},
+		{func(q object) { q["requestId"] = strings.Repeat("1", 129) }, 400},
+		{func(q object) { q["mode"] = "UNKNOWN" }, 400},
+		{func(q object) { q["terms"].(object)["company"] = "co2" }, 409},
+		{func(q object) { delete(q["terms"].(object), "supervisor") }, 409},
+	} {
+		q := body()
+		tc.edit(q)
+		x.reader.call(t, issuePath, q, tc.want)
+	}
+	// 越权账号不能借用他人入口发单。
+	x.checker.call(t, issuePath, body(), 403)
+	// 失败不留下原单、账号或命令，合法请求仍可办理。
+	require.Equal(t, dockets, x.db.Client.HcmPerDocket.Query().CountX(x.ctx))
+	require.Zero(t, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
+	x.reader.call(t, issuePath, body(), 200)
 }

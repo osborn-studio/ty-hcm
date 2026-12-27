@@ -4,16 +4,10 @@ package directory
 import (
 	"context"
 	"fmt"
-	"strconv"
-	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/data/ent"
-	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/roles"
-	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // validDirectInput 直接发起必须已有已核登记，页面不能自带核验引用或摘要。
@@ -32,18 +26,6 @@ func validDirectTerms(t *api.PersonnelIssueTerms) bool {
 		return false
 	}
 	return t.GetSeat() == "" || t.GetSeat() == "COUNT" || t.GetSeat() == "EXEMPT"
-}
-
-// LockDirect 在调用方事务内复用同一直接发单规划，供 IssuePort 冻结范围。
-func (s SelfAccess) LockDirect(ctx context.Context, tx *ent.Tx, in *api.PersonnelIssueRequest, now time.Time) (*EntryIssuePlan, error) {
-	if tx == nil || !validDirectInput(in) {
-		return nil, roles.ErrInvalid
-	}
-	actor := s.personnelActor()
-	w := &workSession{ctx: viewer.NewSystemViewerContext(ctx), subject: s.User,
-		Editor: roles.Editor{Tx: tx, Actor: actor, AccountSnapshot: roles.AccountSnapshot{Now: now}}}
-	e := &entrySession{workSession: w, input: &api.PersonnelDraftRequest{ObjectId: in.GetTerms().GetStore()}}
-	return e.planDirect(s, in)
 }
 
 // PlanDirect 只读复核已核登记、岗位和上级，任何缺项都退回重选。
@@ -143,81 +125,4 @@ func (e *entrySession) issueFromDirect(in *api.PersonnelIssueRequest, g data.Ent
 		return data.EntryIssue{}, err
 	}
 	return data.EntryIssue{Registration: g, Binding: e.owner.BindingID, Store: store, Start: t.Offer.Start, Mode: in.GetMode(), Writable: w}, nil
-}
-
-// IssueDirect 登记、账号、原单和在办只在一个命令事务内完成。
-func (s SelfAccess) IssueDirect(ctx context.Context, in *api.PersonnelIssueRequest, seal IssueSeal) (*api.PersonnelIssueReply, error) {
-	if seal == nil {
-		return nil, roles.ErrInvalid
-	}
-	plan, err := s.PlanDirect(ctx, in)
-	if err != nil || plan == nil {
-		return nil, err
-	}
-	return personnelWork(ctx, s, personnelCommand, func(w *workSession) (*api.PersonnelIssueReply, error) {
-		return w.writeDirect(in, plan, seal)
-	})
-}
-
-// writeDirect 先记录命令再开户，任何失败由同一事务回滚。
-func (w *workSession) writeDirect(in *api.PersonnelIssueRequest, plan *EntryIssuePlan, seal IssueSeal) (*api.PersonnelIssueReply, error) {
-	req := w.directRequest(in, plan)
-	cmd, err := w.prior(req)
-	if err != nil {
-		return nil, err
-	}
-	if cmd != nil {
-		return w.directReply(cmd, plan)
-	}
-	return w.commitDirect(req, plan, seal)
-}
-
-// directRequest 命令键只含服务端登记和本次可见请求号。
-func (w *workSession) directRequest(in *api.PersonnelIssueRequest, plan *EntryIssuePlan) flow.Request {
-	return flow.Request{TenantID: plan.Issue.Registration.Tenant, BookID: plan.Issue.Registration.Book,
-		ActorKey: w.personnelActor(plan.Issue.Binding), ActionCode: "PER_ENTRY_ISSUE", ObjectKey: "entry:" + plan.Issue.Registration.Key,
-		RequestKey: in.GetRequestId(), Digest: plan.Digest}
-}
-
-// commitDirect 首次发单在同一事务写入命令、账号、登记、原单和在办。
-func (w *workSession) commitDirect(req flow.Request, plan *EntryIssuePlan, seal IssueSeal) (*api.PersonnelIssueReply, error) {
-	cmd, err := w.record(req, "pending", "ACCEPTED")
-	if err != nil {
-		return nil, err
-	}
-	plan.Issue.Registration.Command = cmd.ID
-	id, err := data.IssueEntry(w.ctx, w.Tx, plan.Issue, plan.seal(seal))
-	if err != nil {
-		return nil, err
-	}
-	return w.finishDirect(cmd, id, plan)
-}
-
-// finishDirect 命令结果只保存原单号，重放按该号回读办理稿。
-func (w *workSession) finishDirect(cmd *ent.HcmCommand, id int64, plan *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
-	if err := w.Tx.HcmCommand.UpdateOneID(cmd.ID).SetResultRef(fmt.Sprint(id)).Exec(w.ctx); err != nil {
-		return nil, err
-	}
-	cmd.ResultRef = fmt.Sprint(id)
-	if _, err := w.log(cmd, "case:"+fmt.Sprint(id), workLog{Receipt: id}); err != nil {
-		return nil, err
-	}
-	return w.directReply(cmd, plan)
-}
-
-// directReply 只回读本次原单的办理稿，重放不重新开户。
-func (w *workSession) directReply(cmd *ent.HcmCommand, plan *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
-	// 未完成首笔写入的命令没有可回读原单。
-	id, err := strconv.ParseInt(cmd.ResultRef, 10, 64)
-	if err != nil || id <= 0 {
-		return nil, roles.ErrConflict
-	}
-	// 办理稿是本次事务唯一可回执状态。
-	row, err := w.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(plan.Issue.Registration.Tenant)),
-		docket.BookID(plan.Issue.Registration.Book), docket.CaseID(id)).Only(w.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &api.PersonnelIssueReply{CaseId: fmt.Sprint(id), RevisionId: fmt.Sprint(row.RevisionID), DocketId: fmt.Sprint(row.ID),
-		State: row.Stage, Registration: plan.Issue.Registration.Key, Login: plan.Login}, nil
 }

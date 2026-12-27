@@ -141,3 +141,28 @@ func TestPER0036SharedProxy(t *testing.T) {
 	require.False(t, f.changes[0].Review.Confirmed())
 	require.Equal(t, "VERIFY", f.changes[0].Review.Stage)
 }
+
+// TestPER0034ProxyNormal 代录原因进入密封前统一规范化，本人模式不得夹带说明。
+func TestPER0034ProxyNormal(t *testing.T) {
+	r, ok := (ProxyReason{Kind: "OTHER", Detail: " 现场协助 "}).normal("PROXY")
+	require.True(t, ok)
+	require.Equal(t, "现场协助", r.Detail)
+	if _, ok = (ProxyReason{}).normal("PROXY"); ok {
+		t.Fatal("代录缺少原因")
+	}
+	if _, ok = (ProxyReason{Kind: "NO_LOGIN", Detail: "说明"}).normal("PROXY"); ok {
+		t.Fatal("预设原因夹带说明")
+	}
+	if _, ok = (ProxyReason{Kind: "OTHER", Detail: "  "}).normal("PROXY"); ok {
+		t.Fatal("其他原因空白")
+	}
+	if _, ok = (ProxyReason{Kind: "OTHER", Detail: "现场协助"}).normal("SELF"); ok {
+		t.Fatal("本人模式夹带代录说明")
+	}
+	if _, ok = (ProxyReason{}).normal("UNKNOWN"); ok {
+		t.Fatal("未知填写方式")
+	}
+	r, ok = (ProxyReason{Kind: "NO_LOGIN"}).normal("PROXY")
+	require.True(t, ok)
+	require.Equal(t, "NO_LOGIN", r.Kind)
+}
