@@ -134,7 +134,9 @@ func (t *approvalTicket) profileRefs(p *profilePayload) error {
 // currentSubmitter 审批时重算原提交人当前完整授权，撤权或换绑即不可采用。
 func (t *approvalTicket) currentSubmitter(p *profilePayload, old per.ProfileGrant) error {
 	ps := &ProfileSession{x: t.workSession}
-	grants, err := ps.MemberGrants(old.Actor, old.Member, old.Binding, p.Action, p.Subject, p.works(), profileEditFields(p.Field))
+	q := profileGrantQuery{actor: old.Actor, member: old.Member, binding: old.Binding, action: p.Action,
+		subject: p.Subject, works: p.works(), fields: profileEditFields(p.Field)}
+	grants, err := ps.memberGrants(q)
 	if err != nil {
 		return err
 	}

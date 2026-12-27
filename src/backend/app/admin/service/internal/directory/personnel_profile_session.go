@@ -34,6 +34,23 @@ type ProfileTarget struct {
 	Revision int64 // 审批修订，直改和首次申请为零
 }
 
+// profileGrantQuery 一次权限核验所需的成员、动作、字段和真实工作。
+type profileGrantQuery struct {
+	actor   string            // 当前成员自然人键
+	member  int64             // 当前成员编号
+	binding int64             // 当前绑定编号
+	action  string            // 本次动作
+	subject string            // 被办理员工自然人键
+	works   []ProfileWork     // 全部受影响工作
+	fields  map[string]string // 字段及用途
+}
+
+// catalogGrant 将归一化目录配置和实际授权行配对核验。
+type catalogGrant struct {
+	profile scopecatalog.Profile // 已归一化流程和字段条件
+	row     scopeproof.Row       // 原始授权行
+}
+
 // ProfileSession 仅在同一个真实事务内暴露资料办理所需能力。
 type ProfileSession struct{ x *workSession }
 
@@ -126,6 +143,7 @@ func (p *ProfileSession) Works(person int64, at time.Time) ([]ProfileWork, error
 	if err != nil {
 		return nil, err
 	}
+	// 每份工作只回填其有效主店，不用请求指定门店。
 	out := make([]ProfileWork, 0, len(uses))
 	for _, use := range uses {
 		segment := segments[use.Work]
@@ -167,25 +185,27 @@ func (p *ProfileSession) mainSegments(uses []data.ProfileUse, at time.Time) (map
 
 // Grants 按每份独立授权来源核全部工作，不能跨角色或对象拼接权限。
 func (p *ProfileSession) Grants(action, subject string, works []ProfileWork, fields map[string]string) ([]per.ProfileGrant, error) {
-	return p.grantsFor(p.x.me, action, subject, works, fields)
+	q := profileGrantQuery{actor: p.x.me.Person, member: int64(p.x.me.MembershipID), binding: p.x.me.BindingID,
+		action: action, subject: subject, works: works, fields: fields}
+	return p.grantsFor(p.x.me, q)
 }
 
-// MemberGrants 复核原提交人当前仍持有同一份完整授权，换绑或撤权不得沿用。
-func (p *ProfileSession) MemberGrants(actor string, member, binding int64, action, subject string, works []ProfileWork, fields map[string]string) ([]per.ProfileGrant, error) {
-	m := p.findMember(actor, member, binding)
+// memberGrants 复核原提交人当前仍持有同一份完整授权，换绑或撤权不得沿用。
+func (p *ProfileSession) memberGrants(q profileGrantQuery) ([]per.ProfileGrant, error) {
+	m := p.findMember(q.actor, q.member, q.binding)
 	if m == nil {
 		return nil, nil
 	}
-	return p.grantsFor(m, action, subject, works, fields)
+	return p.grantsFor(m, q)
 }
 
 // grantsFor 从指定当前成员取直接与委托授权，调用方已确定业务主体。
-func (p *ProfileSession) grantsFor(m *scopeproof.Colleague, action, subject string, works []ProfileWork, fields map[string]string) ([]per.ProfileGrant, error) {
-	direct := p.directGrants(m, action, subject, works, fields)
+func (p *ProfileSession) grantsFor(m *scopeproof.Colleague, q profileGrantQuery) ([]per.ProfileGrant, error) {
+	direct := p.directGrants(m, q)
 	if err := p.x.approvalDelegates(); err != nil {
 		return nil, err
 	}
-	return p.delegatedGrants(m, direct, action, subject, works, fields), nil
+	return p.delegatedGrants(m, direct, q), nil
 }
 
 // findMember 只按当前团队的原成员、绑定和自然人对上历史授权。
@@ -199,15 +219,16 @@ func (p *ProfileSession) findMember(actor string, member, binding int64) *scopep
 }
 
 // directGrants 按分配或直授原件分别形成候选，保留原始授权依据。
-func (p *ProfileSession) directGrants(m *scopeproof.Colleague, action, subject string, works []ProfileWork, fields map[string]string) []per.ProfileGrant {
+func (p *ProfileSession) directGrants(m *scopeproof.Colleague, q profileGrantQuery) []per.ProfileGrant {
 	groups := map[string][]scopeproof.Row{}
+	// 同一分配或直授原件的多行合并为一份来源。
 	for _, row := range m.Rows {
-		groups[fmt.Sprintf("%d/%d", row.AssignmentID, row.DirectID)] = append(groups[fmt.Sprintf("%d/%d", row.AssignmentID, row.DirectID)], row)
+		key := fmt.Sprintf("%d/%d", row.AssignmentID, row.DirectID)
+		groups[key] = append(groups[key], row)
 	}
 	out := []per.ProfileGrant{}
 	for _, key := range slices.Sorted(maps.Keys(groups)) {
-		rows := groups[key]
-		g := p.grantSource(m, action, subject, works, fields, rows)
+		g := p.grantSource(m, q, groups[key])
 		if g.Authority != "" {
 			out = append(out, g)
 		}
@@ -216,34 +237,44 @@ func (p *ProfileSession) directGrants(m *scopeproof.Colleague, action, subject s
 }
 
 // delegatedGrants 委托双方分别取得完整范围，并排除本人及委托关系中的同一自然人。
-func (p *ProfileSession) delegatedGrants(m *scopeproof.Colleague, direct []per.ProfileGrant, action, subject string, works []ProfileWork, fields map[string]string) []per.ProfileGrant {
+func (p *ProfileSession) delegatedGrants(m *scopeproof.Colleague, direct []per.ProfileGrant, q profileGrantQuery) []per.ProfileGrant {
 	out := append([]per.ProfileGrant{}, direct...)
+	// 只取当前成员在本次节点上的有效委托。
 	for _, d := range p.x.delegates {
-		if d.Delegate != workActor(m) || d.NodeCode != action {
+		if d.Delegate != workActor(m) || d.NodeCode != q.action {
 			continue
 		}
-		principal := p.x.team.Members[d.Principal.MemberID]
-		principalGrants := p.directGrants(principal, action, subject, works, fields)
-		for _, grant := range direct {
-			if len(principalGrants) == 0 {
-				continue
-			}
-			delegated := grant
-			delegated.Principal = d.Principal.PersonKey
-			delegated.PrincipalWorks = principalGrants[0].Works
-			delegated.Delegation = per.ProfileDelegation{ID: p.x.delegationIDs[orgDigest(d)], Member: int64(d.Principal.MemberID), Binding: d.Principal.BindingID, Authority: orgDigest(d)}
-			delegated.Authority = orgDigest(grant.Authority, delegated.Delegation.Authority)
-			out = append(out, delegated)
-		}
+		out = p.appendDelegated(out, direct, d, q)
+	}
+	return out
+}
+
+// appendDelegated 将委托人完整范围并入每条受托授权依据。
+func (p *ProfileSession) appendDelegated(out, direct []per.ProfileGrant, d flow.Delegation, q profileGrantQuery) []per.ProfileGrant {
+	principal := p.x.team.Members[d.Principal.MemberID]
+	principalGrants := p.directGrants(principal, q)
+	// 缺委托人当前完整授权时不形成代理来源。
+	if len(principalGrants) == 0 {
+		return out
+	}
+	for _, grant := range direct {
+		delegated := grant
+		delegated.Principal = d.Principal.PersonKey
+		delegated.PrincipalWorks = principalGrants[0].Works
+		delegated.Delegation = per.ProfileDelegation{ID: p.x.delegationIDs[orgDigest(d)], Member: int64(d.Principal.MemberID), Binding: d.Principal.BindingID, Authority: orgDigest(d)}
+		delegated.Authority = orgDigest(grant.Authority, delegated.Delegation.Authority)
+		out = append(out, delegated)
 	}
 	return out
 }
 
 // grantSource 逐工作检查动作、对象、字段、流程及业务日，只保存获准工作号。
-func (p *ProfileSession) grantSource(m *scopeproof.Colleague, action, subject string, works []ProfileWork, fields map[string]string, rows []scopeproof.Row) per.ProfileGrant {
-	g := per.ProfileGrant{Actor: m.Person, Member: int64(m.MembershipID), Binding: m.BindingID, Epoch: 1, Action: action, Authority: orgDigest(rows, p.x.team.Catalog.Version)}
-	for _, work := range works {
-		if p.grantWork(m, action, subject, work, fields, rows) {
+func (p *ProfileSession) grantSource(m *scopeproof.Colleague, q profileGrantQuery, rows []scopeproof.Row) per.ProfileGrant {
+	g := per.ProfileGrant{Actor: m.Person, Member: int64(m.MembershipID), Binding: m.BindingID, Epoch: 1,
+		Action: q.action, Authority: orgDigest(rows, p.x.team.Catalog.Version)}
+	// 授权范围只保留当前仍有效的真实工作。
+	for _, work := range q.works {
+		if p.grantWork(m, q, work, rows) {
 			g.Works = append(g.Works, work.Use.Work)
 		}
 	}
@@ -254,15 +285,16 @@ func (p *ProfileSession) grantSource(m *scopeproof.Colleague, action, subject st
 }
 
 // grantWork 同一来源必须覆盖单个真实工作及本次实际写入字段。
-func (p *ProfileSession) grantWork(m *scopeproof.Colleague, action, subject string, work ProfileWork, fields map[string]string, rows []scopeproof.Row) bool {
+func (p *ProfileSession) grantWork(m *scopeproof.Colleague, q profileGrantQuery, work ProfileWork, rows []scopeproof.Row) bool {
 	items := personnelItems(p.x.team.Catalog)
+	// 逐条核对象、门店和目录动作，不跨店拼接。
 	for _, row := range rows {
 		item := items[row.ItemID]
-		if !profileCatalogAction(item.Action, action) || row.ObjectID != work.Object || row.Kind != "STORE" || row.Key != work.Store || row.Group != "" {
+		if !profileCatalogAction(item.Action, q.action) || row.ObjectID != work.Object || row.Kind != "STORE" || row.Key != work.Store || row.Group != "" {
 			continue
 		}
 		profile, err := scopecatalog.NormalizeProfile(item.Profile)
-		if err == nil && p.allowedProfile(m, action, subject, work, fields, profile, row) {
+		if err == nil && p.allowedProfile(m, q, work, catalogGrant{profile: profile, row: row}) {
 			return true
 		}
 	}
@@ -270,23 +302,40 @@ func (p *ProfileSession) grantWork(m *scopeproof.Colleague, action, subject stri
 }
 
 // allowedProfile 用实际字段掩码验证一条完整许可，不能用声明替代真实变更。
-func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, action, subject string, work ProfileWork, fields map[string]string, profile scopecatalog.Profile, row scopeproof.Row) bool {
-	q := policy.Request{Tenant: int64(p.x.Actor.TenantID), Book: p.x.Actor.BookID, Member: int64(m.MembershipID), At: p.x.Now,
-		Menu: "personnel", Action: action, Flow: profile.Flow, Node: profile.Node, State: "ACTIVE", Actor: m.Person, Objects: []string{work.Object}}
+func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, q profileGrantQuery, work ProfileWork, match catalogGrant) bool {
 	// 审批按独立流程和待审状态核权，不复用办理阶段的写用途。
-	if action == "approve" {
-		q.State, q.Maker, q.Date, q.Fields = "PENDING", subject, p.BusinessDay(), fields
-		return policy.Allows(q, []policy.Grant{approvalGrant(q, profile, row)})
+	if q.action == "approve" {
+		return p.approvalAllowed(m, q, work, match)
 	}
-	// 更正原件必须有可追溯的基础资料作为来源，不能只凭混合文件本身。
-	access := per.FieldAccess{Subject: subject, UpdateMask: fieldKeys(fields), Data: map[string]any{}, Sources: profileSources(action)}
-	for _, key := range fieldKeys(fields) {
+	return p.editAllowed(m, q, work, match)
+}
+
+// policyRequest 按本次实际身份和业务日组织统一授权输入。
+func (p *ProfileSession) policyRequest(m *scopeproof.Colleague, q profileGrantQuery, work ProfileWork, profile scopecatalog.Profile) policy.Request {
+	return policy.Request{Tenant: int64(p.x.Actor.TenantID), Book: p.x.Actor.BookID, Member: int64(m.MembershipID), At: p.x.Now,
+		Menu: "personnel", Action: q.action, Flow: profile.Flow, Node: profile.Node, State: "ACTIVE", Actor: m.Person, Objects: []string{work.Object}}
+}
+
+// approvalAllowed 独立审批字段按待审状态与原件用途核验。
+func (p *ProfileSession) approvalAllowed(m *scopeproof.Colleague, q profileGrantQuery, work ProfileWork, match catalogGrant) bool {
+	req := p.policyRequest(m, q, work, match.profile)
+	req.State, req.Maker, req.Date, req.Fields = "PENDING", q.subject, p.BusinessDay(), q.fields
+	return policy.Allows(req, []policy.Grant{approvalGrant(req, match.profile, match.row)})
+}
+
+// editAllowed 更正原件必须有可追溯的基础资料作为来源，不能只凭混合文件本身。
+func (p *ProfileSession) editAllowed(m *scopeproof.Colleague, q profileGrantQuery, work ProfileWork, match catalogGrant) bool {
+	req := p.policyRequest(m, q, work, match.profile)
+	keys := fieldKeys(q.fields)
+	access := per.FieldAccess{Subject: q.subject, UpdateMask: keys, Data: map[string]any{}, Sources: profileSources(q.action)}
+	// 掩码与写入叶子一一对应，不能多报或漏报字段。
+	for _, key := range keys {
 		putFieldLeaf(access.Data, key)
 	}
-	grant := policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until, First: row.First, Last: row.Last,
-		Enabled: true, Menu: q.Menu, Action: action, Flow: profile.Flow, Node: profile.Node, State: profile.States, Fields: profile.Fields, Ceiling: q.Objects, Objects: q.Objects}
-	q.Date = p.BusinessDay()
-	return access.Allows(q, []policy.Grant{grant})
+	grant := policy.Grant{Tenant: req.Tenant, Book: match.row.BookID, Member: req.Member, From: req.At, Until: match.row.Until, First: match.row.First, Last: match.row.Last,
+		Enabled: true, Menu: req.Menu, Action: q.action, Flow: match.profile.Flow, Node: match.profile.Node, State: match.profile.States, Fields: match.profile.Fields, Ceiling: req.Objects, Objects: req.Objects}
+	req.Date = p.BusinessDay()
+	return access.Allows(req, []policy.Grant{grant})
 }
 
 // fieldKeys 以稳定顺序返回字段键，供掩码和逐叶写入共用。
