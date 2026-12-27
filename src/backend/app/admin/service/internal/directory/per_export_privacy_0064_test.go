@@ -48,6 +48,7 @@ func scope64(t *testing.T) *exportTrial {
 			w.Fields[k] = v
 		}
 	}
+	// 固定乙店的查询版本，生成和领取都沿用该范围。
 	q := per.DailyQuery{Filters: map[string]string{"store": "乙"}, Size: 1}
 	page, err := x.grant.Basis.Page(q)
 	if err != nil || len(page.Items) != 1 {
@@ -56,6 +57,20 @@ func scope64(t *testing.T) *exportTrial {
 	q.Snapshot = page.Snapshot
 	x.request = DailyExport{Query: q, Fields: []string{"staffNo", "company"}}
 	return x
+}
+
+// readPart64 检查压缩部件的读取及关闭错误，避免空内容造成误判。
+func readPart64(t *testing.T, part *zip.File) []byte {
+	t.Helper()
+	r, e := part.Open()
+	if e != nil {
+		t.Fatal(e)
+	}
+	buf, e := io.ReadAll(r)
+	if err := r.Close(); err != nil || e != nil {
+		t.Fatal("读取部件", e, err)
+	}
+	return buf
 }
 
 // inspectArchive64 直接按下载字节读取每个部件，不能只检查默认工作表。
@@ -69,14 +84,7 @@ func inspectArchive64(t *testing.T, raw []byte) {
 	bad["company"] = "公司甲"
 	bad["staffNo"] = "0007"
 	for _, part := range z.File {
-		r, e := part.Open()
-		if e != nil {
-			t.Fatal(e)
-		}
-		buf, e := io.ReadAll(r)
-		if err := r.Close(); err != nil || e != nil {
-			t.Fatal("读取部件", e, err)
-		}
+		buf := readPart64(t, part)
 		// 即使不在可见表格内也不得保留隐藏原值。
 		for k, v := range bad {
 			if bytes.Contains(buf, []byte(v)) {

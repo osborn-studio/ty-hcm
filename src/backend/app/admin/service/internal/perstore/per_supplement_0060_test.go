@@ -9,17 +9,23 @@ import (
 	"testing"
 )
 
+// supplementGroup60 分别准备跨账启用、单行补录与在册补缺。
+func supplementGroup60(mode string) OpeningGroup {
+	g := openingUnit()
+	if mode == "补录" {
+		g.Rows = g.Rows[:1]
+		g.Current.Count, g.Frozen.Count = 1, 1
+	}
+	if mode == "补缺" {
+		openingExisting(&g)
+	}
+	return g
+}
+
 // TestPER0060Supplement 从真实单据阶段映射后分别交换发单与送核先后，不能借他司绕开。
 func TestPER0060Supplement(t *testing.T) {
 	for _, mode := range []string{"启用", "补录", "补缺"} {
-		g := openingUnit()
-		if mode == "补录" {
-			g.Rows = g.Rows[:1]
-			g.Current.Count, g.Frozen.Count = 1, 1
-		}
-		if mode == "补缺" {
-			openingExisting(&g)
-		}
+		g := supplementGroup60(mode)
 		guard, err := g.Reserve()
 		if err != nil {
 			t.Fatal(mode, err)

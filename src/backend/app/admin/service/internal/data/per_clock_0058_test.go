@@ -46,10 +46,9 @@ func preflight58(ctx context.Context, tx *ent.Tx, b *ImportSource) error {
 	return err
 }
 
-// retry58 只改第一人的安排，第二人仍不合格。
-func retry58(t *testing.T, r UploadRepo, p UploadPlan, end time.Time) UploadPlan {
+// corrected58 构造仍有一人不合格的改错副本。
+func corrected58(t *testing.T) []byte {
 	t.Helper()
-	ctx := viewer.NewSystemViewerContext(t.Context())
 	raw, err := perfile.HireLayout.Template([]string{"0001", "0002"})
 	if err != nil {
 		t.Fatal(err)
@@ -58,11 +57,20 @@ func retry58(t *testing.T, r UploadRepo, p UploadPlan, end time.Time) UploadPlan
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 只修正第一行，让另一行保留未受理状态。
 	copy(sheets[0].Rows[1][1:], []string{"合成,甲", "", "甲公司", "甲店", "店员", "全职", "月薪", "0.01", "2028-02-29", "", "是", "是", ""})
 	body, err := perfile.Workbook(sheets)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return body
+}
+
+// retry58 只改第一人的安排，第二人仍不合格。
+func retry58(t *testing.T, r UploadRepo, p UploadPlan, end time.Time) UploadPlan {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	body := corrected58(t)
 	// 真实签收两次相同分块，原件只留一份。
 	p.Command++
 	p.Size, p.Digest = int64(len(body)), sumText(body)
@@ -120,11 +128,19 @@ func cleared58(t *testing.T, r UploadRepo, partial bool, end time.Time) {
 			t.Fatal("分块仍可使用")
 		}
 	}
-	// 原件到期不误删个人正式副本。
+	kept58(t, r, partial, end)
+}
+
+// kept58 原件到期不误删个人正式副本。
+func kept58(t *testing.T, r UploadRepo, partial bool, end time.Time) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	db := r.Store.DB
 	refs := db.HcmPerSecret.Query().AllX(ctx)
 	if len(refs) != map[bool]int{false: 1, true: 2}[partial] {
 		t.Fatal("正式副本数量异常")
 	}
+	// 问题报告不得计为正式副本。
 	assets := 0
 	for _, s := range refs {
 		if s.Item == "ASSET" {
