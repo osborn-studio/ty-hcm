@@ -14,11 +14,29 @@ func (t *approvalTicket) registeredTransfer() bool {
 	return t.owners != nil && p != nil && p.Axis == "TRANSFER" && p.Target != nil
 }
 
+// transferAuthority 只冻结调出工作提供的授权，调入工作不能继承这些资格。
+func (v *termChange) transferAuthority() error {
+	p := v.proof
+	if p.Company == p.Target.Company {
+		return nil
+	}
+	if !per.IsKnownRelation(p.Target.Relation) {
+		return roles.ErrConflict
+	}
+	if err := v.loadSources(); err != nil {
+		return err
+	}
+	// 独立授权依据发生变化也要重新审批。
+	if v.access != nil {
+		v.digest = orgDigest(v.digest, v.access.links, v.access.revoke)
+	}
+	return nil
+}
+
 // reviewRegisteredTransfer 现时经办授权和两侧资料缺一不可。接收时不向接收人展示原店内容。
 func (v *termChange) reviewRegisteredTransfer() error {
-	p := v.proof
-	if p.Company != p.Target.Company && !per.IsKnownRelation(p.Target.Relation) {
-		return roles.ErrConflict
+	if err := v.transferAuthority(); err != nil {
+		return err
 	}
 	if !v.registeredTransfer() {
 		return nil

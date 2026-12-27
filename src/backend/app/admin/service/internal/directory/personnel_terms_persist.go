@@ -20,6 +20,11 @@ func (v *termChange) persistTerms(cmd, event int64) error {
 		return v.transfer.persistAdditional(log)
 	}
 	if v.transfer != nil {
+		if v.access != nil {
+			if err := v.access.clearAccess(log); err != nil {
+				return err
+			}
+		}
 		return v.transfer.persist(log)
 	}
 	return v.saveAttribute(log)
