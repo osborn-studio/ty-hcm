@@ -96,3 +96,19 @@ func exportCleanupDue(at time.Time) []predicate.HcmPerArtifact {
 	return []predicate.HcmPerArtifact{hcmperartifact.KindIn(exportCleanupKinds...), hcmperartifact.StateIn(exportCleanupStates...),
 		hcmperartifact.ArchiveRefIsNil(), hcmperartifact.ExpiresAtNotNil(), hcmperartifact.ExpiresAtLTE(at)}
 }
+
+// eraseVerifiedMaterial 证卡密文只复用导出的普通文件和摘要校验，不套用导出到期规则。
+// 会话对象锁覆盖核对及删除。始终操作已打开的同一材料根，不重新解析目录配置。
+func eraseVerifiedMaterial(ctx context.Context, root *os.Root, obj MaterialObject) error {
+	if err := exportObjectVerified(root, obj); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	err := root.Remove(obj.Key)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
