@@ -1,0 +1,44 @@
+// 采用密封版本前重新装入真实工作集合，不能用只看得见的一个公司代替全部公司。
+package localdb
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/service"
+)
+
+// TestPER0026LiveUses 原工作全量相同且经办身份一致才能同时切换两家公司。
+func TestPER0026LiveUses(t *testing.T) {
+	f, k := sharedEntry(t)
+	a := k.Operator.Actor
+	uses := []data.ProfileUse{}
+	require.NoError(t, f.write(func(tx *ent.Tx) error {
+		var err error
+		uses, err = data.LockProfileWorks(f.ctx, tx, data.ProfileWorkQuery{Tenant: int64(a.TenantID), Person: k.Root, At: k.Operator.At})
+		return err
+	}))
+	works := []int64{uses[0].Work, uses[1].Work}
+	g := per.ProfileGrant{Member: int64(a.MembershipID), Binding: k.Operator.Binding, Epoch: 1, Actor: k.Operator.Person, Action: "changePhone", Authority: "approved", Works: works}
+	now := service.ProfileContext{Tenant: int64(a.TenantID), Book: a.BookID, Subject: "subject", Works: works, Submitter: g, Basis: "basis", Profile: "original"}
+	req := service.ProfileApplication{Operator: k.Operator, Decision: service.ProfileDecision{Field: "PHONE", Current: now}}
+	req.Version = data.ProfileAdoption{Tenant: now.Tenant, Person: k.Root, At: k.Operator.At, Command: f.command("changePhone", "operator"),
+		Secret: f.secret(k.Root, "PHONE"), Field: "PHONE", Uses: uses[:1]}
+	run := func(tx *ent.Tx) error { return req.Apply(f.ctx, tx) }
+	require.ErrorIs(t, f.write(run), roles.ErrConflict)
+	req.Version.Uses = append([]data.ProfileUse{}, uses...)
+	req.Version.Uses[1].Company = "other"
+	require.ErrorIs(t, f.write(run), roles.ErrConflict)
+	req.Version.Uses = uses
+	req.Decision.Current.Submitter.Binding++
+	require.ErrorIs(t, f.write(run), roles.ErrForbidden)
+	req.Decision.Current.Submitter = g
+	require.NoError(t, f.write(run))
+	require.Equal(t, 2, f.db.Client.HcmPerProfile.Query().CountX(f.ctx))
+	require.Equal(t, 4, f.db.Client.HcmPerRetention.Query().CountX(f.ctx))
+	verifyEntryGuard(t, f.db)
+}
