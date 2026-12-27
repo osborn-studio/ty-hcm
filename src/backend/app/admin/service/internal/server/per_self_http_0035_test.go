@@ -26,18 +26,6 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// selfRelogin0035 使用已启用的本人账号重新登录，不签发第二张启用票。
-func (x *formal0037) selfRelogin0035(t *testing.T, v *intake0035) *fixture {
-	t.Helper()
-	a := v.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID), hcmperentryaccess.StateNEQ("INVALID")).FirstX(v.ctx)
-	u := v.db.Client.User.GetX(v.ctx, uint32(a.UserID))
-	pwd := x.logins[v.d.SubjectKey]
-	if pwd == "" {
-		t.Fatal("本人账号缺少本次登录口令")
-	}
-	return perLoginHTTP(t, x.fixture, object{"username": *u.Username, "password": pwd, "grant_type": "password"})
-}
-
 // selfChangeBody0035 页面定位只取当前库内版本，用于新请求或重放。
 func (v *intake0035) selfChangeBody0035(t *testing.T, values map[string]string, request string) object {
 	t.Helper()

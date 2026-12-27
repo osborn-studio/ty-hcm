@@ -332,7 +332,7 @@ func (p SelfResponsePort) StoreResponse(ctx context.Context, tx *ent.Tx, k ident
 	if err != nil {
 		return err
 	}
-	store, err := (SelfPortImpl{Materials: p.Materials}).store(e.Row.TenantID)
+	store, err := SelfPortImpl(p).store(e.Row.TenantID)
 	if err != nil {
 		return err
 	}
