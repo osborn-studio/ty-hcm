@@ -179,17 +179,19 @@ func (g *mirrorGroup) readAttempt(ctx context.Context, tx *ent.Tx, lines []*ent.
 
 // readItems 按来源账套批量读取冻结原件，供逐条核对登记组和摘要。
 func (g *mirrorGroup) readItems(ctx context.Context, tx *ent.Tx) error {
-	var ids []int64
-	// 汇总各业务账套的原件号，统一到受理组的来源账套查找。
-	for _, lines := range g.lines {
-		for _, line := range lines {
-			ids = append(ids, line.ItemID)
-		}
-	}
+	// 按冻结组独立取全集，不能用可能缺行的明细反向限制原件。
 	rows, err := tx.HcmPerItem.Query().Where(hcmperitem.TenantID(g.tenant()), hcmperitem.BookID(g.source.BookID),
-		hcmperitem.GroupID(g.group()), hcmperitem.IDIn(ids...)).All(ctx)
+		hcmperitem.GroupID(g.group())).All(ctx)
 	if err != nil {
 		return err
+	}
+	// 每份原件只能对应一条明细，后续再逐条核对来源、原行号和摘要。
+	total := 0
+	for _, lines := range g.lines {
+		total += len(lines)
+	}
+	if len(rows) != total {
+		return flow.ErrConflict
 	}
 	// 保留复合键，错挂其他来源账套的明细不能借用同号原件。
 	for _, row := range rows {

@@ -597,6 +597,19 @@ func TestPER0014MirrorGroupPostgres(t *testing.T) {
 	}
 }
 
+// TestPER0014MirrorMissingLine 冻结组多一条原件时，调用方和已保存明细彼此一致也不能核准。
+func TestPER0014MirrorMissingLine(t *testing.T) {
+	raw := os.Getenv("PLAT_TEST_DSN")
+	// 缺少本机隔离库时不尝试连接其他库。
+	if raw == "" {
+		t.Skip("未配置本机隔离库")
+	}
+	f := mirrorPostgres14(t, raw)
+	// 第三条冻结原件未生成 import_line，原有两账套的核对资料完整。
+	f.sourceItem(103, 3, f.group)
+	f.reject(flow.ErrConflict)
+}
+
 // mirrorPostgres14 为每个子项创建独立随机模式。
 func mirrorPostgres14(t *testing.T, raw string) *mirrorFixture14 {
 	t.Helper()
