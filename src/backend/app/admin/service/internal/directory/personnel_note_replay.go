@@ -4,6 +4,7 @@ package directory
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -55,9 +56,13 @@ func (x *rosterSession) replayNote(in *api.PersonnelNoteRequest) (*api.Personnel
 	if err != nil {
 		return nil, err
 	}
-	line, err := x.noteTarget(key)
+	// 受理凭据只用来恢复定位，工作和当前授权仍从本次查询取得。
+	line, err := x.authorizedNote(key)
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(c.ObjectKey, "EMPLOYMENT:") {
+		return x.replayEmploymentNote(c, line)
 	}
 	return line.output, nil
 }
@@ -72,17 +77,55 @@ func (x *rosterSession) noteWorkKey(c *ent.HcmCommand) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// 同一本人同一工作也要对应已提交的版本，不以最近一次编辑替代原受理。
+	return x.noteReceiptKey(c, event)
+}
+
+// noteReceiptKey 按事件实际存储格式核对原命令，不将人员号猜测为工作号。
+func (x *rosterSession) noteReceiptKey(c *ent.HcmCommand, event *ent.HcmEvent) (string, error) {
 	var log struct {
-		Receipt noteReceipt // 原备注事件的回执。
+		Receipt json.RawMessage // 人员旧件为对象，按工作密封的回执仅存工作与版号。
 	}
-	if c.Outcome != "COMPLETED" || json.Unmarshal(event.Details, &log) != nil || log.Receipt.Result != c.ResultRef {
+	if c.Outcome != "COMPLETED" || json.Unmarshal(event.Details, &log) != nil {
 		return "", roles.ErrNotFound
 	}
+	if strings.HasPrefix(c.ObjectKey, "EMPLOYMENT:") {
+		return x.employmentNoteKey(c, log.Receipt)
+	}
+	var old noteReceipt
+	if json.Unmarshal(log.Receipt, &old) != nil || old.Result != c.ResultRef {
+		return "", roles.ErrNotFound
+	}
+	// 旧事件必须有完整工作摘要，避免同人另一雇佣取得回执。
 	for key, line := range x.rows {
-		if line.person != nil && c.ObjectKey == fmt.Sprintf("PERSON:%d", line.person.ID) && line.noteWork() == log.Receipt.Work {
+		if line.person != nil && c.ObjectKey == fmt.Sprintf("PERSON:%d", line.person.ID) && line.noteWork() == old.Work {
 			return key, nil
 		}
 	}
 	return "", roles.ErrNotFound
+}
+
+// employmentNoteKey 当前页按雇佣主键查主职，历史其他段、支援和兼岗均不接收回执。
+func (x *rosterSession) employmentNoteKey(c *ent.HcmCommand, raw json.RawMessage) (string, error) {
+	var ref string
+	if json.Unmarshal(raw, &ref) != nil || ref != c.ResultRef {
+		return "", roles.ErrNotFound
+	}
+	for key, line := range x.rows {
+		if line.primary && line.employment > 0 && c.ObjectKey == fmt.Sprintf("EMPLOYMENT:%d", line.employment) {
+			return key, nil
+		}
+	}
+	return "", roles.ErrNotFound
+}
+
+// replayEmploymentNote 沿原受理命令和绑定查回该工作版本；新版本不能替代原版。
+func (x *rosterSession) replayEmploymentNote(c *ent.HcmCommand, line *rosterLine) (*api.PersonnelRosterItem, error) {
+	edition, err := x.priorNoteEdition(c.ID, line.employment)
+	if err != nil {
+		return nil, err
+	}
+	if c.ResultRef != fmt.Sprintf("%s:%d", c.ObjectKey, edition) {
+		return nil, roles.ErrNotFound
+	}
+	return x.noteReply(line, edition)
 }
