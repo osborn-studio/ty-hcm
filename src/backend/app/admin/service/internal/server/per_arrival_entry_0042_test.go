@@ -98,6 +98,37 @@ func TestPER0042ArrivalRace(t *testing.T) {
 	require.Equal(t, 1, db.HcmPerFollowup.Query().CountX(ctx))
 }
 
+// TestPER0042ArrivalClosedWindow 已生效的原单不再接受迟到消息或追加亲验。
+func TestPER0042ArrivalClosedWindow(t *testing.T) {
+	a := execution0017(t)
+	authorizeOnboard(t, a.approvalEnv, a.spec)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	// 原经办接受到岗资格后由本店查验人签署，再完成首次生效。
+	perDirect(t, a.fixture, a.account, "execute")
+	report := a.arrivalRow42(t, a.officerArrival42(t, "report", a.reportBody42(day, "81")))
+	visit := object{"caseId": fmt.Sprint(a.docket.CaseID), "arrivalId": fmt.Sprint(report.ID),
+		"expectedVersion": fmt.Sprint(a.currentVersion42(t)), "personSeen": true, "originalSeen": true, "match": true, "requestId": rand.Text()}
+	a.officerArrival42(t, "inspect", visit)
+	a.applyOnce16(t)
+	a.closedWindow42(t, day, report.ID)
+}
+
+// closedWindow42 生效后迟到消息与再次亲验均被拒，原事实和当日跟进不增写。
+func (a *registeredExecution) closedWindow42(t *testing.T, day string, reportID int64) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 生效后到岗窗口关闭，任何迟到消息都不能追加入已建人员的原单。
+	code, out := postAs42(t, a.officer, "message", a.messageBody42(day, "82"))
+	require.Equal(t, 409, code, out)
+	// 再次亲验同样关闭，不得追加到旧报到之后。
+	visit := object{"caseId": fmt.Sprint(a.docket.CaseID), "arrivalId": fmt.Sprint(reportID),
+		"expectedVersion": fmt.Sprint(a.currentVersion42(t)), "personSeen": true, "originalSeen": true, "match": true, "requestId": rand.Text()}
+	code, out = postAs42(t, a.officer, "inspect", visit)
+	require.Equal(t, 409, code, out)
+	require.Equal(t, 2, db.HcmPerArrival.Query().CountX(ctx))
+	require.Equal(t, 1, db.HcmPerFollowup.Query().CountX(ctx))
+}
+
 // TestPER0040ArrivalRollback 报到已写入但按日跟进失败时，事实、命令和跟进一并撤销。
 func TestPER0040ArrivalRollback(t *testing.T) {
 	a := execution0017(t)
