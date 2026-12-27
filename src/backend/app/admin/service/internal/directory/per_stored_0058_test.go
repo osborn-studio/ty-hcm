@@ -96,6 +96,38 @@ func TestPER0058StoredMismatch(t *testing.T) {
 func selectedOnly58(ctx context.Context, db *ent.Client) {
 	db.HcmPerGroup.Update().SetState("SELECTED").ClearCaseID().ClearRevisionID().ExecX(ctx)
 	db.HcmCommand.Delete().ExecX(ctx)
-	db.HcmPerRegistration.Update().ClearCaseID().ExecX(ctx)
+	db.HcmPerRegistration.Update().SetState("VERIFIED").ClearCaseID().ExecX(ctx)
 	db.HcmPerImportLine.Update().SetState("SELECTED").ClearCommandID().ClearCaseID().ClearRevisionID().ExecX(ctx)
+}
+
+// TestPER0058StoredRegistration 已收登记即使原单引用缺失也不能重发，已关联登记须查正本。
+func TestPER0058StoredRegistration(t *testing.T) {
+	ctx, db := dirEntFixture(t)
+	c := savedHire58(ctx, db)
+	selectedOnly58(ctx, db)
+	empty := perstore.ImportReceipt{State: "VERIFIED_EMPTY", Ref: c.Attempt.Ref}
+	check := func() {
+		t.Helper()
+		l, e := perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{empty.Ref})
+		if e != nil || l.Confirms(c.Attempt, empty) {
+			t.Error("存疑登记被当作未收", e)
+		}
+	}
+	db.HcmPerRegistration.Update().SetState("ACCEPTED").ExecX(ctx)
+	check()
+	db.HcmPerRegistration.Update().SetState("VERIFIED").SetAliasID(99).ExecX(ctx)
+	check()
+}
+
+// TestPER0058StoredOrigin 不能只核物理行号，原件来源和已核对的登记必须一致。
+func TestPER0058StoredOrigin(t *testing.T) {
+	ctx, db := dirEntFixture(t)
+	c := savedHire58(ctx, db)
+	r := originalDraft(c)
+	other := perfile.ImportIdentity{RegKey: "0008"}.Origin(1)
+	db.HcmPerItem.Update().SetSourceKey(other).ExecX(ctx)
+	l, e := perstore.LoadImportLedger(ctx, db, []perstore.ImportRef{r.Ref})
+	if e != nil || l.Confirms(c.Attempt, r) {
+		t.Fatal("原件来自另一登记", e)
+	}
 }

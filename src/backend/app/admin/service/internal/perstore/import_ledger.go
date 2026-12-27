@@ -233,8 +233,15 @@ func (l ImportLedger) original(a ImportAttempt, v *ent.HcmPerImportLine, route I
 	if i == nil || i.GroupID != k.Group || i.BookID != k.Book || i.RowNo != v.RowNo || v.BatchID != k.Batch || v.SourceBookID != k.Book || v.BookID != route.Book || v.AttemptKey != k.Attempt {
 		return false
 	}
-	if v.SubjectKey == "" || v.CompanyKey == "" || route.Prior != importID(v.PriorID) || !l.origin(v, route.Origin, a.Unit.Hire) {
+	if v.SubjectKey == "" || v.CompanyKey == "" || i.SourceKey != route.Origin || route.Prior != importID(v.PriorID) || !l.origin(v, route.Origin, a.Unit.Hire) {
 		return false
+	}
+	// 同号已收或关联到正本时，即使单号丢失也必须先追查原登记。
+	if a.Unit.Hire && v.CaseID == nil {
+		r := l.registrations[importID(v.RegistrationID)]
+		if r.State != "VERIFIED" || r.AliasID != nil {
+			return false
+		}
 	}
 	if route.Prior == 0 {
 		return true
