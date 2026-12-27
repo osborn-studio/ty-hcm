@@ -31,6 +31,7 @@ type ArrivalView func(context.Context, *ent.Tx, *ent.HcmPerDocket) error
 
 // ArrivalWrite 由办理服务在锁内核准的本人、来源、当前授权和原单，禁止从请求直接反序列化。
 type ArrivalWrite struct {
+	Session    roles.Actor   `json:"-"` // 由平台验证的当前账号和会话代次
 	Tenant     int64         // 企业
 	Book       int64         // 办理账套
 	Company    string        // 法定雇主
@@ -58,6 +59,19 @@ func AppendArrival(ctx context.Context, tx *ent.Tx, w ArrivalWrite) (*ent.HcmPer
 	if tx == nil || !w.valid() {
 		return nil, roles.ErrInvalid
 	}
+	a := w.Session
+	if w.Tenant != int64(a.TenantID) || w.Book != a.BookID || w.Member != int64(a.MembershipID) {
+		return nil, roles.ErrForbidden
+	}
+	op := EntryOperator{Actor: a, Binding: w.Binding, Person: w.Actor, At: w.At}
+	if err := op.Lock(ctx, tx, w.Revision, nil); err != nil {
+		return nil, err
+	}
+	return w.appendLocked(ctx, tx)
+}
+
+// appendLocked 仅在企业与同根原单均锁定后，区分原命令回查与新报到。
+func (w ArrivalWrite) appendLocked(ctx context.Context, tx *ent.Tx) (*ent.HcmPerArrival, error) {
 	c, err := w.lockCase(ctx, tx)
 	if err != nil {
 		return nil, err

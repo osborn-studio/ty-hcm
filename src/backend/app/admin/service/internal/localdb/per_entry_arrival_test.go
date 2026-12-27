@@ -24,7 +24,9 @@ func (f entryGuard) arrivalDraft(t *testing.T) data.ArrivalWrite {
 	c.HcmRevision.UpdateOneID(d.RevisionID).SetSubmittedAt(at.Add(-time.Hour)).SetSnapshot([]byte("{}")).SetFlowRuleID(rule.ID).
 		SetSubmitterBindingID(d.OwnerBindingID).SetAcceptNo("accepted").SetApprovalState("APPROVED").SetDecidedAt(at).AddVersion(1).ExecX(ctx)
 	d = c.HcmPerDocket.UpdateOne(d).SetStage("PENDING_ARRIVAL").ClearWriterRef().AddVersion(1).SaveX(ctx)
-	return data.ArrivalWrite{Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID, Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID,
+	session := f.actor()
+	session.Epoch = 1
+	return data.ArrivalWrite{Session: session, Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID, Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID,
 		Expected: d.Version, Member: d.OwnerMember, Binding: d.OwnerBindingID, Actor: "operator", Command: f.command("arrive", "operator"), Source: 31,
 		Actual: "2028-02-24", Zone: "Asia/Shanghai", At: at.Add(time.Hour), Basis: d.BasisDigest, CheckView: f.arrivalView}
 }

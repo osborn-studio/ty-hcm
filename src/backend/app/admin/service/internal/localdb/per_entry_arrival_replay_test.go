@@ -203,3 +203,14 @@ func TestPER0042ReplayParallel(t *testing.T) {
 	require.Equal(t, id, <-ids)
 	require.Equal(t, id, <-ids)
 }
+
+// TestPER0042DisabledWriter 已失效的原经办即使仍保留历史绑定也不能写新报到。
+func TestPER0042DisabledWriter(t *testing.T) {
+	f := issuedGuard(t)
+	q := f.arrivalDraft(t)
+	f.db.Client.Membership.UpdateOneID(f.hr.MembershipID).SetStatus(membership.StatusDisabled).ExecX(f.ctx)
+	row, err := f.arrive(q)
+	require.ErrorIs(t, err, roles.ErrForbidden)
+	require.Nil(t, row)
+	require.Zero(t, f.db.Client.HcmPerArrival.Query().CountX(f.ctx))
+}
