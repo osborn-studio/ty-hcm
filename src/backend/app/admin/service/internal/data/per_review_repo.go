@@ -162,6 +162,9 @@ func (q EntryReviewCommand) persist(ctx context.Context, tx *ent.Tx, k reviewDoc
 		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(raw).SetAllowedFields(allowed).SetBasisDigest(q.Digest).AddVersion(1).SetUpdatedAt(q.At)
 	// 姓名及证件改动同时使旧查重依据过期。
 	if entryMatchChanged(q.Values) {
+		if err := invalidateDocketNames(ctx, tx, k.row, q.At); err != nil {
+			return err
+		}
 		u.AddMatchEpoch(1)
 	}
 	if k.row.Stage != f.Stage || k.row.FillMode != f.Mode {

@@ -38,17 +38,17 @@ func TestPER0025Exit(t *testing.T) {
 	// 重开和已送审时不能沿用普通待补步骤。
 	k.Stage = "REOPEN"
 	require.Equal(t, "FILL", k.Reconcile().Stage)
-	k.Stage = "APPROVING"
+	k.Stage = "PENDING"
 	require.Equal(t, "RETURN_FIRST", k.Reconcile().Stage)
-	k.Stage = "APPROVED"
+	k.Stage = "ARRIVAL"
 	require.Equal(t, "BLOCKED", k.Reconcile().Stage)
 }
 
 // TestPER0025Recovery 恢复不能抢在已送审入职前，先恢复须重认，先换卡只按现卡。
 func TestPER0025Recovery(t *testing.T) {
-	k := EntryProfile{Stage: "APPROVING", Recovery: true, CurrentCard: 7}
+	k := EntryProfile{Stage: "PENDING", Recovery: true, CurrentCard: 7}
 	require.Equal(t, "HOLD_RECOVERY", k.Reconcile().Stage)
-	k.Stage = "APPROVED"
+	k.Stage = "ARRIVAL"
 	require.Equal(t, "HOLD_RECOVERY", k.Reconcile().Stage)
 	k.Stage = "FILL"
 	require.Equal(t, int64(7), k.Reconcile().UseCard)
