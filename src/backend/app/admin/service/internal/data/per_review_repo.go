@@ -39,9 +39,14 @@ type EntryReviewCommand struct {
 type EntryItemDecision struct {
 	Key        string // 核验字段
 	Generation int32  // 本次核验代
-	Proof      int64  // 证据引用
+	Proof      int64  // 证据引用，按 ProofKind 解释为证据、核看记录或密封核实说明
 	Reason     int64  // 受控说明引用
 	Pass       bool   // 通过或退回
+	ProofKind  string // 空值为逐项证据；VIEW 为 VERIFY 展示记录；PHONE 为密封电话核实说明
+	SourceKey  string // 照片项本次原件来源 ASSET/<asset>/<edition>
+	Basis      string // 本项当前依据摘要，空时沿用命令摘要
+	Asset      int64  // 照片原件编号，VIEW 回查用
+	Edition    int64  // 照片原件版本，VIEW 回查用
 }
 
 // RecordEntryReview 调用方在命令事务持有权限锁，失败按原事务整体回滚。
@@ -123,7 +128,7 @@ func (q EntryReviewCommand) change(ctx context.Context, tx *ent.Tx, form *materi
 	case "PROXY_SAVE", "PROXY_SUBMIT":
 		return q.edit(ctx, tx, form)
 	case "CHECK":
-		return q.check(ctx, tx, &form.EntryForm)
+		return q.check(ctx, tx, form)
 	default:
 		return roles.ErrInvalid
 	}
@@ -150,27 +155,63 @@ func (q EntryReviewCommand) switchWriter(f *EntryForm) error {
 
 // persist 原单与核验凭据一起提交，切步骤或填写方式必须另升代。
 func (q EntryReviewCommand) persist(ctx context.Context, tx *ent.Tx, k reviewDocket, f EntryForm) error {
-	raw, err := json.Marshal(f.Content)
+	payload, err := entryFormBytes(f)
 	if err != nil {
 		return err
 	}
-	allowed, err := entryWritable(f.Allowed)
-	if err != nil {
-		return err
-	}
-	u := tx.HcmPerDocket.UpdateOne(k.row).Where(d.Version(q.Target.Version), d.FillEpoch(q.Target.Epoch), d.OwnerEpoch(q.OwnerEpoch)).
-		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(raw).SetAllowedFields(allowed).SetBasisDigest(q.Digest).AddVersion(1).SetUpdatedAt(q.At)
+	// 表格和可写范围必须与结论同事务落盘。
+	u := q.docketUpdate(tx, k, f, payload)
 	// 姓名及证件改动同时使旧查重依据过期。
-	if entryMatchChanged(q.Values) {
-		if err := invalidateDocketNames(ctx, tx, k.row, q.At); err != nil {
-			return err
-		}
-		u.AddMatchEpoch(1)
+	if err = q.persistNames(ctx, tx, k, u); err != nil {
+		return err
 	}
+	// 切步骤或填写方式另升填写代并收回旧页面写资格。
 	if k.row.Stage != f.Stage || k.row.FillMode != f.Mode {
 		k.writer(u, f)
 	}
 	return u.Exec(ctx)
+}
+
+// formPayload 已编码的表单和可写集合，避免更新语句参数过多。
+type formPayload struct {
+	raw     []byte // 本版受控表单
+	allowed []byte // 本步可写字段
+}
+
+// entryFormBytes 先校验表单与可写集合，失败整笔不落库。
+func entryFormBytes(f EntryForm) (formPayload, error) {
+	raw, err := json.Marshal(f.Content)
+	if err != nil {
+		return formPayload{}, err
+	}
+	allowed, err := entryWritable(f.Allowed)
+	if err != nil {
+		return formPayload{}, err
+	}
+	return formPayload{raw: raw, allowed: allowed}, nil
+}
+
+// docketUpdate 汇总本版形式和代次更新；核验只追加结论不改业务依据。
+func (q EntryReviewCommand) docketUpdate(tx *ent.Tx, k reviewDocket, f EntryForm, payload formPayload) *ent.HcmPerDocketUpdateOne {
+	u := tx.HcmPerDocket.UpdateOne(k.row).Where(d.Version(q.Target.Version), d.FillEpoch(q.Target.Epoch), d.OwnerEpoch(q.OwnerEpoch)).
+		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(payload.raw).SetAllowedFields(payload.allowed).AddVersion(1).SetUpdatedAt(q.At)
+	// 逐项核验只追加结论，不改表单业务依据，已核照片依据仍与当前表单一致。
+	if q.Action != "CHECK" {
+		u.SetBasisDigest(q.Digest)
+	}
+	return u
+}
+
+// persistNames 资料变化时作废旧候选并使当前查重代上升。
+func (q EntryReviewCommand) persistNames(ctx context.Context, tx *ent.Tx, k reviewDocket, u *ent.HcmPerDocketUpdateOne) error {
+	if !entryMatchChanged(q.Values) {
+		return nil
+	}
+	if err := invalidateDocketNames(ctx, tx, k.row, q.At); err != nil {
+		return err
+	}
+	u.AddMatchEpoch(1)
+	return nil
 }
 
 // writer 切换时只允许当前经办绑定或本单登记的本人账号。

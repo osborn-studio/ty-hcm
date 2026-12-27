@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -145,13 +146,17 @@ func (r ViewRepo) Returned(ctx context.Context, t per.ViewTicket) error {
 	return err
 }
 
-// Shown 普通预览、同名核对及现场核验都不能签发审批核看凭据。
+// Shown 审批核看与逐件核验分别签各自的展示回执，普通预览和同名核对不签发。
 func (r ViewRepo) Shown(ctx context.Context, t per.ViewTicket) error {
-	if t.Request.Route.Purpose != "APPROVAL" {
+	switch t.Request.Route.Purpose {
+	case "APPROVAL", "VERIFY":
+	default:
 		return errSecret
 	}
-	_, err := r.transition(ctx, t, "VIEWED")
-	return err
+	if _, err := r.transition(ctx, t, "VIEWED"); err != nil {
+		return errors.Join(ErrViewProof, err)
+	}
+	return nil
 }
 
 // transition 同一事务重取当前集合并核对前一阶段。

@@ -14,9 +14,8 @@ import (
 func verificationView(st directory.VerifyState) *api.EntryVerificationView {
 	v := &api.EntryVerificationView{Target: verifyTargetView(st), Stage: st.Stage, Mode: st.Mode,
 		Confirmation: confirmationLabel(st), Dispute: disputeState(st.Person)}
-	for _, item := range entryVerifyItems(st) {
-		v.Items = append(v.Items, item)
-	}
+	// 必核项按固定顺序展开，未核项照常展示待核。
+	v.Items = append(v.Items, entryVerifyItems(st)...)
 	return v
 }
 

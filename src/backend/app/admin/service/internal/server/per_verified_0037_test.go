@@ -19,9 +19,11 @@ func reviewCatalog0037(items []object) []object {
 		if row["action"] == "verify" {
 			fields := row["profile"].(object)["fields"].(object)
 			fields["bank.photo"] = []string{"original"}
-			for _, key := range []string{"bank.name", "bank.holder", "bank.number"} {
+			for _, key := range []string{"phone", "identity.expiry", "bank.name", "bank.holder", "bank.number"} {
 				fields[key] = []string{"read"}
 			}
+			fields["registration"] = []string{"original"}
+			fields["materials"] = []string{"original"}
 		}
 	}
 	return rows

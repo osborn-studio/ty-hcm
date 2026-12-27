@@ -80,6 +80,23 @@ func (f Original) valid() bool {
 	return false
 }
 
+// IdentityCategory 待到岗阶段只允许重看证件页，不开放工资卡等其他受控原件。
+func IdentityCategory(category string) bool {
+	switch category {
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO":
+		return true
+	}
+	return false
+}
+
+// OriginalField 原件查看权限落在已有资料字段，不另立并行动作或新表。
+func OriginalField(category string) string {
+	if category == "BANK_CARD" {
+		return "bank.photo"
+	}
+	return "identity.photo"
+}
+
 // OriginalBytes 复用 0020 的全内容验真，只信任归单时已规范化的扩展名。
 func OriginalBytes(extension string, body []byte) bool {
 	ext, err := CheckMaterial("original."+extension, body)

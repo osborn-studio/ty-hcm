@@ -49,11 +49,8 @@ func openingFile60(t *testing.T, x *formal0037) string {
 // openFirst60 复用正式配置，在确认前没有任何雇佣，核对成功后同号回查原工作。
 func openFirst60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
 	t.Helper()
-	o := &originals21{approvalEnv: x.approvalEnv, store: x.store}
-	x.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
-	perDirect(t, x.fixture, x.maker.User.UserID, "enroll_submit")
-	perDirect(t, x.fixture, x.checkerHR.User.UserID, "enroll_check")
-	perDirect(t, x.fixture, x.maker.User.UserID, "enroll_check")
+	// 公司侧与独立核对角色均按正式入口授权。
+	openingGrant60(t, x)
 	q := object{"objectId": "a", "templateKey": "rule-HISTORY", "requestId": rand.Text(), "content": openingFile60(t, x)}
 	first := x.reader.call(t, openingPath60+"preview", q, 200)
 	require.Equal(t, "ELIGIBLE", first["state"])
@@ -61,6 +58,25 @@ func openFirst60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
 	sent := x.reader.call(t, openingPath60+"submit", q, 200)
 	require.Equal(t, "PENDING", sent["state"])
 	require.Zero(t, x.db.Client.HcmPerEmployment.Query().CountX(x.ctx))
+	// 本人、同人异号和独立核对人均按正式复核规则处理。
+	answer := openingReview60(t, x, sent, q)
+	require.Equal(t, sent, answer)
+	return x.db.Client.HcmPerEmployment.Query().OnlyX(x.ctx)
+}
+
+// openingGrant60 为本次正式配置授予启用提交和独立核对动作。
+func openingGrant60(t *testing.T, x *formal0037) {
+	t.Helper()
+	o := &originals21{approvalEnv: x.approvalEnv, store: x.store}
+	x.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
+	perDirect(t, x.fixture, x.maker.User.UserID, "enroll_submit")
+	perDirect(t, x.fixture, x.checkerHR.User.UserID, "enroll_check")
+	perDirect(t, x.fixture, x.maker.User.UserID, "enroll_check")
+}
+
+// openingReview60 校验本人回避、同人异号回避、重复确认只建档一次及重放回执。
+func openingReview60(t *testing.T, x *formal0037, sent, q object) object {
+	t.Helper()
 	// 本人不能自核，同一个独立核对决定不得重复建档。
 	check := object{"objectId": "a", "requestId": rand.Text(), "groupId": sent["groupId"], "decision": "PASS", "snapshot": sent["snapshot"]}
 	x.reader.call(t, openingPath60+"review", check, 403)
@@ -70,10 +86,10 @@ func openFirst60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
 	review := x.db.Client.HcmPerReview.Query().OnlyX(x.ctx)
 	command := x.db.Client.HcmCommand.GetX(x.ctx, review.CommandID)
 	require.Equal(t, fmt.Sprintf("u:%d:m:%d:b:%d", x.maker.User.UserID, review.MemberID, review.BindingID), command.ActorKey)
+	// 确认只应用一次，重复回查返回同一状态。
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
-	require.Equal(t, sent, x.reader.call(t, openingPath60+"submit", q, 200))
-	return x.db.Client.HcmPerEmployment.Query().OnlyX(x.ctx)
+	return x.reader.call(t, openingPath60+"submit", q, 200)
 }
 
 // TestPER0060FirstEmployee 在职起日取启用日，工号照原样使用，首版待遇和关系由正式流程写入。

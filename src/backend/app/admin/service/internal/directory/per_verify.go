@@ -158,16 +158,12 @@ func (t *approvalTicket) verifyWork(q VerifyCommand) (*VerifyWork, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 同一请求先按原摘要回查，允许旧页面取得原受理结果。
+	// 同一请求先按原摘要回查，已命中的重试只回读原受理，不因请求自身升级版本误判。
 	if err := x.prior(q); err != nil {
 		return nil, err
 	}
-	if x.Prior {
-		return x, nil
-	}
 	d := x.Doc
-	// 新请求的旧页面不能并写：修订、办理版本和填写代必须与锁内一致。
-	if d.RevisionID != q.Target.Revision || d.Version != q.Target.Version || d.FillEpoch != q.Target.Epoch {
+	if !x.Prior && (d.RevisionID != q.Target.Revision || d.Version != q.Target.Version || d.FillEpoch != q.Target.Epoch) {
 		return nil, ErrConflict
 	}
 	return x, nil
