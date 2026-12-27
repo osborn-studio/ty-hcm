@@ -60,6 +60,7 @@ func NewHTTP(svc *service.Platform) *http.Server {
 func registerPersonnel(s *http.Server, svc *service.Platform) {
 	if svc.Directory() != nil && svc.BooksEnabled() {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
+		admin.RegisterPersonnelMoveHTTPServer(s, svc)
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
 		admin.RegisterPersonnelLegacyHTTPServer(s, svc)

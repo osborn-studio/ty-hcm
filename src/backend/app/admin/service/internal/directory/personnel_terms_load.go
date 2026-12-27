@@ -20,6 +20,7 @@ import (
 
 // termChange 仅在持有企业锁的当前事务中使用。
 type termChange struct {
+	subject         string          // 直接异动锁内还原的正式人员键。
 	originalCase    *int64          // 已核准被更正的原单
 	correction      *identityChange // 身份纠错的全部锁内依据
 	access          *exitSources    // 离职来源
@@ -43,6 +44,10 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 		return nil, err
 	}
 	db := t.Tx.Client()
+	// 新原单以本修订和当前工作为依据，不读取旧外部批准件。
+	if t.directMove() {
+		return t.readMove(q)
+	}
 	proof, row, err := q.TermOrigin(t.ctx, db, t.body.Term.Axis)
 	if err != nil {
 		return nil, err

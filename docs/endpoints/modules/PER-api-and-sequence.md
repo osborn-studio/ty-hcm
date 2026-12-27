@@ -70,6 +70,8 @@
 
 ### 各类异动
 
+直接填写转正使用 `moves/create`，传 `kind=PROBATION`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`reason` 和 `requestId`。工作号和版本取自正式工作，原单只保存说明的密封引用。后续由原经办送审、独立人批准、到日有权人确认。未装配企业密封服务时拒绝受理。
+
 | 业务 | 提交时特别核对 | 生效后回查 |
 | --- | --- | --- |
 | 转正、调级等 | 受控来源、`axis`、`effectiveOn` 及选中雇佣 | 仅目标雇佣变动，核准待遇和实际工资另行处理 |
@@ -134,6 +136,7 @@
 | POST | /admin/v1/enterprise-personnel/transfers/create | CreatePersonnelTransfer | PersonnelTransferRequest | PersonnelApprovalReceipt | P06、P12、P20 双侧核实与冲突 |
 | POST | /admin/v1/enterprise-personnel/transfers/publish | PublishPersonnelTransferRule | PersonnelRuleRequest | FixedRule | P06 发布调动规则 |
 | POST | /admin/v1/enterprise-personnel/terms/create | CreatePersonnelTerm | PersonnelTermRequest | PersonnelApprovalReceipt | P07、P25 转正和待遇依据 |
+| POST | /admin/v1/enterprise-personnel/moves/create | CreatePersonnelMove | PersonnelMoveRequest | PersonnelApprovalReceipt | P12 填写异动原单 |
 | POST | /admin/v1/enterprise-personnel/terms/publish | PublishPersonnelTermRule | PersonnelRuleRequest | FixedRule | P25 发布异动规则 |
 | POST | /admin/v1/enterprise-personnel/secondments/create | CreatePersonnelSecondment | PersonnelTermRequest | PersonnelApprovalReceipt | P08、P21、P23 借调、兼职及期间份额 |
 | POST | /admin/v1/enterprise-personnel/secondments/publish | PublishPersonnelSecondmentRule | PersonnelRuleRequest | FixedRule | P08 发布借调与兼职规则 |

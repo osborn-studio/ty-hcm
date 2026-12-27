@@ -57,7 +57,10 @@ func (v *termChange) replaceTerm(log *changeBatch) error {
 // newTerm 正式待遇只能引用独立核准的版本。
 func (v *termChange) newTerm(log *changeBatch) error {
 	p, q := v.proof, v.q
-	ref := v.source.ApprovalRef
+	ref := v.revisionRef()
+	if v.source != nil {
+		ref = v.source.ApprovalRef
+	}
 	if p.Axis == "PAY_BASIS" {
 		ref = p.Proof
 	}

@@ -3820,6 +3820,39 @@ export type hcmservicev1_PersonnelLegacyReceipt = {
   version: string | undefined;
 };
 
+// 直接登记工作异动，禁止按旧批准来源建单。
+export interface PersonnelMove {
+  CreatePersonnelMove(
+    request: hcmservicev1_PersonnelMoveRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+}
+
+export function createPersonnelMoveClient(
+  transport: ClientTransport,
+): PersonnelMove {
+  return {
+    CreatePersonnelMove(request) {
+      const path = `/admin/v1/enterprise-personnel/moves/create`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelMove',
+        method: 'CreatePersonnelMove',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+  };
+}
+// 不接受外部批准号、原薪资、目标状态或参与人。
+export type hcmservicev1_PersonnelMoveRequest = {
+  amount?: string;
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -3831,6 +3864,7 @@ export class ApiClient {
   private _hcmPlatform?: HcmPlatform;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
+  private _personnelMove?: PersonnelMove;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -3877,6 +3911,10 @@ export class ApiClient {
 
   get personnelLegacy(): PersonnelLegacy {
     return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
+  }
+
+  get personnelMove(): PersonnelMove {
+    return this._personnelMove ??= createPersonnelMoveClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

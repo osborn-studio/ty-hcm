@@ -1,0 +1,127 @@
+// 直接异动按原单重验工作、主岗、状态和资料版本，审批与真正执行共用。
+package directory
+
+import (
+	"encoding/json"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/perstore"
+)
+
+// directMove 仅由服务端新建的本地异动使用直接填报路径。
+func (t *approvalTicket) directMove() bool {
+	return t.body.Term != nil && t.body.Term.Service == "PER_MOVE"
+}
+
+// readMove 原工作必须与授权门店、有效主账及预期版相符。
+func (t *approvalTicket) readMove(q perstore.Lookup) (*termChange, error) {
+	v := &termChange{approvalTicket: t, q: q, proof: *t.body.Term}
+	if v.proof.Axis != "STATUS" || v.proof.Value != "REGULAR" || v.proof.Target != nil {
+		return nil, ErrConflict
+	}
+	if err := v.reviewOriginal(); err != nil {
+		return nil, err
+	}
+	if v.job.Version != q.Version || v.job.ExitRef != nil || v.job.OriginBookID != q.Book {
+		return nil, ErrConflict
+	}
+	if err := v.moveSubject(); err != nil {
+		return nil, err
+	}
+	// 冻结全部原始事实，审批后任何前段变动均不得沿用批准。
+	v.digest = orgDigest(v.subject, v.job, v.segment, v.previous, v.proof)
+	if t.row != nil {
+		if err := v.checkMoveDocket(); err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
+}
+
+// moveSubject 原工作与当前自然人必须唯一匹配，不能给自己办理。
+func (v *termChange) moveSubject() error {
+	p, err := v.Tx.HcmPerPerson.Get(v.ctx, v.job.PersonID)
+	if err != nil {
+		return termLookupError(err)
+	}
+	if p.TenantID != v.q.Tenant || p.CanonicalID != nil || p.PersonKey == "" {
+		return ErrConflict
+	}
+	// 首次受理尚无原单，须主动加载同人归并记录。
+	if v.row == nil {
+		v.aliases, err = v.approvalAliases()
+		if err != nil {
+			return err
+		}
+	}
+	v.subject = p.PersonKey
+	if v.partyRoot(v.body.Owner) == v.subject {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// checkMoveDocket 不允许从未登记旧单或其他人员、工作接续本次批准。
+func (v *termChange) checkMoveDocket() error {
+	if v.owners == nil || !v.matchesDocket(v.owners.docket) {
+		return ErrConflict
+	}
+	d := v.owners.docket
+	if d.SubjectKey != v.subject || valueOf(d.EmploymentID) != v.job.ID || valueOf(d.PersonID) != v.job.PersonID || d.BasisDigest != v.digest {
+		return ErrConflict
+	}
+	if !v.ownerAllowed() {
+		return ErrForbidden
+	}
+	if v.row.ApprovalState == "APPROVED" {
+		return v.moveVersions()
+	}
+	return v.movePeriod()
+}
+
+// movePeriod 送审与终审均按整个改写期间查锁，执行交给共同的受阻流程。
+func (v *termChange) movePeriod() error {
+	d := v.owners.docket
+	w := perstore.ExecutionPeriods{Business: "MOVE", Companies: []string{d.CompanyKey}, From: v.q.Day, Aliases: v.aliases}
+	r := perstore.ExecutionRecord{Docket: d, At: v.Now, Row: &ent.HcmExecution{HandlerCode: v.handlerCode()}}
+	if err := r.Periods(v.ctx, v.Tx, &w); err != nil {
+		return err
+	}
+	if len(w.Locks) != 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// recheckMove 只认送审时的版本、内容和原单，不由审批人换填。
+func (t *approvalTicket) recheckMove() error {
+	v, err := t.loadTerm()
+	if err != nil {
+		return err
+	}
+	return v.moveVersions()
+}
+
+// moveVersions 资料版和冻结摘要在批准与执行时都要匹配。
+func (v *termChange) moveVersions() error {
+	var snap struct {
+		DraftVersion int64          // 冻结前的工作流版本
+		Docket       docketSnapshot // 送审时的资料版本
+	}
+	if json.Unmarshal(v.row.Snapshot, &snap) != nil || snap.DraftVersion <= 0 {
+		return ErrConflict
+	}
+	// 对照送审时的生效版本，不能静默换用新配置。
+	now, err := v.docketVersions(v.owners.docket)
+	if err != nil {
+		return err
+	}
+	if now.Company != snap.Docket.Company || now.Store != snap.Docket.Store || now.ID != snap.Docket.ID {
+		return ErrConflict
+	}
+	digest, err := v.frozenTerm(snap.DraftVersion)
+	if err != nil || digest != v.Value.Frozen.Digest {
+		return ErrConflict
+	}
+	return nil
+}

@@ -1977,10 +1977,33 @@ export function createPersonnelLegacyClient(
   return {
   };
 }
+// 不接受外部批准号、原薪资、目标状态或参与人。
+export type PersonnelMoveRequest = {
+  amount?: string;
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 经办人直接填写变更意图，后续动作走共同的原单审批。
+export interface PersonnelMove {
+}
+
+export function createPersonnelMoveClient(
+  transport: ClientTransport,
+): PersonnelMove {
+  return {
+  };
+}
 export class ApiClient {
   private _personnel?: Personnel;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
+  private _personnelMove?: PersonnelMove;
   private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
 
@@ -1998,6 +2021,10 @@ export class ApiClient {
 
   get personnelLegacy(): PersonnelLegacy {
     return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
+  }
+
+  get personnelMove(): PersonnelMove {
+    return this._personnelMove ??= createPersonnelMoveClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

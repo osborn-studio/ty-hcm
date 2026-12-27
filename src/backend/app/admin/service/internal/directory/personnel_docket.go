@@ -69,6 +69,10 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if !t.matchesDocket(d) || t.pool != nil && (t.pool.docket.ID != d.ID || t.pool.docket.Version != d.Version) {
 		return ErrConflict
 	}
+	// 直接填写的变更在终审前重验原工作和送审版本。
+	if action == "APPROVE" && t.directMove() {
+		return t.recheckMove()
+	}
 	if action != "SUBMIT" {
 		return nil
 	}

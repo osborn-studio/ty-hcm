@@ -1,0 +1,22 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 经办人直接填写变更意图，后续动作走共同的原单审批。
+service PersonnelMove {
+  rpc CreatePersonnelMove(PersonnelMoveRequest) returns (PersonnelApprovalReceipt);
+}
+
+// 不接受外部批准号、原薪资、目标状态或参与人。
+message PersonnelMoveRequest {
+  string request_id = 1; // 幂等请求号
+  string object_id = 2; // 当前授权对象
+  string employment_no = 3; // 实际工作号
+  string expected_version = 4; // 工作版本
+  string effective_on = 5; // 生效业务日
+  string kind = 6; // 异动类别
+  string reason = 7; // 受控说明
+  optional string amount = 8; // 仅用于调薪的十进制新金额
+}
