@@ -65,16 +65,20 @@ func (q NameReview) lockGroup(ctx context.Context, tx *ent.Tx) (*approvalTicket,
 		return nil, err
 	}
 	x := &workSession{ctx: ctx, Editor: roles.Editor{Tx: tx, Actor: o.Actor}}
-	t, err := x.reviewParties(s.Revision)
-	if err != nil {
-		return nil, err
+	return x.reviewParties(s.Revision)
+}
+
+// currentGroup 读取原件时已经持有公共锁，也必须复核该组当时的办理人、本人及组代。
+func (q NameReview) currentGroup(t *approvalTicket) error {
+	s, d := q.Command.Set, t.owners.docket
+	if d == nil || d.MatchEpoch != s.Epoch || d.SubjectKey != s.Subject || d.BasisDigest != s.Basis {
+		return roles.ErrConflict
 	}
-	d := t.owners.docket
 	handler, ok := t.currentHandler()
-	if !ok || d == nil || handler.BindingID != s.Binding || d.MatchEpoch != s.Epoch || d.SubjectKey != s.Subject || d.BasisDigest != s.Basis {
-		return nil, roles.ErrConflict
+	if !ok || handler.BindingID != s.Binding {
+		return roles.ErrConflict
 	}
-	return t, nil
+	return nil
 }
 
 // nameRoots 依核查全集而非个人可见范围取得锁定对象。
@@ -118,6 +122,9 @@ func (x *workSession) reviewOwners(row *ent.HcmRevision, root *ent.HcmCase) (*ap
 
 // current 核实本人和委托人的实际资格与历任回避。
 func (q NameReview) current(t *approvalTicket) error {
+	if err := q.currentGroup(t); err != nil {
+		return err
+	}
 	o, g := q.Operator, q.Command.Check.Grant
 	if g.Member != int64(o.Actor.MembershipID) || g.Binding != o.Binding || g.Actor != o.Person || g.Authority != q.Source.Key {
 		return roles.ErrForbidden
