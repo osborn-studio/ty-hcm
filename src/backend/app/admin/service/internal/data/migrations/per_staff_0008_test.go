@@ -93,7 +93,7 @@ func seedStaffGapOwners8(t *testing.T, db *sql.DB) {
  (id,tenant_id,company_key,staff_no,subject_key,proof_key,revision_id) VALUES
  (101,1,'C1','C1-0001','P2','proof-1',1),(102,1,'C2','C1-0001','P1','proof-2',1),
  (104,1,'C4','C4-0001','P1','proof-4',1),(105,1,'C5','C5-0001','P1','proof-5',1),
- (106,1,'C6','C6-0001','P1','proof-6',1)`)
+ (106,1,'C6','C6-0001','P1','proof-6',1),(107,2,'C1','C1-0001','P1','other',3)`)
 }
 
 // seedStaffGapUses8 当前根指向 P1；C4 故意缺少现行主号。
@@ -104,7 +104,12 @@ func seedStaffGapUses8(t *testing.T, db *sql.DB) {
  (201,1,'C1',11,31,101,'WORK','2028-02-01','2028-03-01',1,1),
  (202,1,'C2',11,NULL,102,'COMPANY','2028-02-01',NULL,1,1),
  (205,1,'C5',11,NULL,105,'COMPANY','2028-02-01',NULL,1,1),
- (206,1,'C6',11,NULL,106,'COMPANY','2028-02-01',NULL,1,1)`)
+ (206,1,'C6',11,NULL,106,'COMPANY','2028-02-01',NULL,1,1),
+ -- 支援夹具另有两份主职，公司主号与工作主号独立。
+ (208,1,'C1',11,NULL,101,'COMPANY','2028-02-01',NULL,1,1),
+ (209,1,'C1',11,32,101,'WORK','2028-02-01','2028-03-01',2,2),
+ (210,2,'C1',21,33,107,'WORK','2028-02-01','2028-03-01',3,3),
+ (211,2,'C1',21,NULL,107,'COMPANY','2028-02-01',NULL,3,3)`)
 }
 
 // seedStaffGapHolds8 C5 次序跳空，C6 没有可证明的受理记录。
