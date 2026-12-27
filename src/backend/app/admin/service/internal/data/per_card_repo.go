@@ -10,6 +10,7 @@ import (
 
 // ReviewClaim 核权后的当前办理凭据，不从客户端接受复核人或证据标识。
 type ReviewClaim struct {
+	Source     string // 本次获准池行的来源键
 	ID         int64  // 待核事项
 	Book       int64  // 办理账套
 	Expected   int64  // 待核版本
@@ -61,6 +62,10 @@ func (k ReviewClaim) recordCard(ctx context.Context, u *ent.HcmPerReviewUpdate, 
 	if k.Principal != "" {
 		persons = append(persons, k.Principal)
 		u.SetCheckPrincipalKey(k.Principal)
+	}
+	// 原任务未入池时不伪造来源；已入池的真实核对保留获胜来源。
+	if k.Source != "" {
+		u.SetSourceKey(k.Source)
 	}
 	// 抢占时再次排除提交人和代理来源。
 	n, err := u.Where(r.ActorKeyNotIn(persons...), r.Or(r.PrincipalKeyIsNil(), r.PrincipalKeyNotIn(persons...))).
