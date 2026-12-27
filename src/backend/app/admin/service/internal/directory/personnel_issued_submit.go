@@ -64,7 +64,11 @@ func (t *approvalTicket) issuedTerms(d *ent.HcmPerDocket) (per.IssueTerms, error
 	if err := t.issuedMaterials(d); err != nil {
 		return per.IssueTerms{}, err
 	}
-	return (data.EntryCapacity{Doc: d, Offer: t.body.Issued.Offer}).Approved(t.ctx, t.Tx, store)
+	q := data.EntryCapacity{Doc: d, Offer: t.body.Issued.Offer}
+	if err := q.CheckShared(t.ctx, t.Tx, t.Now); err != nil {
+		return per.IssueTerms{}, err
+	}
+	return q.Approved(t.ctx, t.Tx, store)
 }
 
 // issuedMaterials 当前修订须有已签声明或本代代录事实，七项原件沿用统一核实服务。
@@ -111,10 +115,9 @@ func (t *approvalTicket) issuedDeclaration(d *ent.HcmPerDocket, f data.FormConte
 		query.Where(h.ID(f.Truth), h.ActorKey(d.SubjectKey), h.PrincipalKeyIsNil(), h.EventKeyNotIn("PROXY_SAVE", "PROXY_SUBMIT", "ENTRY_REVISE"))
 	// 实际代录人和代录原因按本次承担的办理责任确定。
 	case "PROXY":
-		if f.Reason <= 0 || f.ProxyBy <= 0 || f.ProxyAt == nil {
-			return ErrConflict
+		if err := t.issuedProxy(d, f, query); err != nil {
+			return err
 		}
-		query.Where(h.EventKey("PROXY_SUBMIT"), h.BindingID(d.OwnerBindingID), h.MemberID(d.OwnerMember))
 	default:
 		return ErrConflict
 	}
@@ -123,6 +126,22 @@ func (t *approvalTicket) issuedDeclaration(d *ent.HcmPerDocket, f data.FormConte
 		return ErrConflict
 	}
 	return err
+}
+
+// issuedProxy 送核时要求本代经办人亲自签署，接手到岗还要复核原代录人的留存签名。
+func (t *approvalTicket) issuedProxy(d *ent.HcmPerDocket, f data.FormContent, query *ent.HcmPerEvidenceQuery) error {
+	if f.Reason <= 0 || f.ProxyBy <= 0 || f.ProxyAt == nil {
+		return ErrConflict
+	}
+	proof, err := perstore.ProxyStatus(t.ctx, t.Tx, d)
+	if err != nil {
+		return err
+	}
+	query.Where(h.EventKey("PROXY_SUBMIT"), h.ActorKey(proof.Clerk))
+	if d.Stage != "ARRIVAL" || d.OwnerEpoch <= 1 {
+		query.Where(h.BindingID(d.OwnerBindingID), h.MemberID(d.OwnerMember))
+	}
+	return nil
 }
 
 // issuedFacts 以同一账套的入职日复核责任与工资。主岗无原止日，不用短期政策覆盖后续期间。
