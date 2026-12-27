@@ -20,7 +20,7 @@ type ImportCopy struct {
 // Adopt 持有上传锁与业务锁的调用者须将任何失败传回原事务。
 func (s ImportSession) Adopt(ctx context.Context, c ImportCopy) (data.UploadedAsset, error) {
 	k, u := c.Attempt.Ref, c.Adoption.Use
-	if k.Tenant != s.Intake.Upload.Tenant || u.Case <= 0 || u.Case != c.Receipt.Case || c.Adoption.Bind == nil || c.Attempt.Unit.Hire != (s.Intake.Layout == perfile.HireLayout) {
+	if k.Tenant != s.Intake.Upload.Tenant || !c.destination(s.Intake.Upload.Command) || c.Adoption.Bind == nil || c.Attempt.Unit.Hire != (s.Intake.Layout == perfile.HireLayout) {
 		return data.UploadedAsset{}, roles.ErrConflict
 	}
 	rows, err := s.Source.OriginalRows(s.Tx, s.Intake.Upload, s.Intake.Layout)
@@ -37,4 +37,19 @@ func (s ImportSession) Adopt(ctx context.Context, c ImportCopy) (data.UploadedAs
 		return data.UploadedAsset{}, err
 	}
 	return s.Source.Adopt(ctx, lines, c.Adoption)
+}
+
+// destination 限定接收实际副本的本账套镜像，台账还须独立验证所有其他镜像。
+func (c ImportCopy) destination(upload int64) bool {
+	k, u := c.Attempt.Ref, c.Adoption.Use
+	if k.Tenant != u.Tenant || k.Book != u.Book || u.Case <= 0 || u.Case != c.Receipt.Case || u.Command == upload {
+		return false
+	}
+	for _, link := range c.Receipt.Lines {
+		m := link.Mirror
+		if link.Route.Book == u.Book && m.Command == u.Command && m.Revision == c.Receipt.Revision && m.CommandCase == u.Case {
+			return true
+		}
+	}
+	return false
 }

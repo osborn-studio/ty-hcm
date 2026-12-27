@@ -89,7 +89,7 @@ func (b *ImportSource) Report(ctx context.Context, u SecretUse, rows []perfile.R
 
 // Adopt 单人组只复制已获准的原始行。调用方的绑定须在同一事务核对行归属并撤该组临时使用。
 func (b *ImportSource) Adopt(ctx context.Context, lines []int, a Adoption) (UploadedAsset, error) {
-	if b.tx == nil || !b.plan.belongs(a.Use) || a.Bind == nil {
+	if b == nil || b.tx == nil || a.Bind == nil || !b.canAdopt(ctx, lines, a.Use) {
 		return UploadedAsset{}, roles.ErrInvalid
 	}
 	body, err := b.subset(lines)
