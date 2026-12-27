@@ -23,6 +23,10 @@ func moveCompanies15(rows []object) []object {
 				stores = append(stores, object{"id": "org-" + co, "name": "公司" + co, "kind": "COMPANY", "key": key, "group": ""})
 			}
 			row["objects"] = stores
+			// 处置与执行分别授权，范围沿用同一份组织目录。
+			if row["action"] == "transfer_execute" {
+				rows = append(rows, companyControls17(row)...)
+			}
 		}
 	}
 	return rows
@@ -103,6 +107,8 @@ func (a *transferEnv) checkOtherCompany15(t *testing.T, d *ent.HcmPerDocket, app
 		t.Fatal("同店跨公司遗漏资料版本")
 	}
 	a.moveLock15(t, row, "co2")
+	a.transferGrant(t, a.account, "transfer_execute", "org-co1")
+	a.transferGrant(t, a.account, "transfer_execute", "org-co2")
 	b := approvalConfirm(t, a.checker, entryAction(approved, "BLOCK"))
 	(&closing0017{termEnv: a.termEnv, row: row}).blocked(t, b)
 }

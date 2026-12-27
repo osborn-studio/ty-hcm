@@ -14,6 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperitem"
@@ -126,15 +127,15 @@ func (g *mirrorGroup) readGroup(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return mirrorConflict(err)
 	}
+	// 待核组须已选定且登记了原单与修订，失败、已采用及未选组不能再核对。
+	if source.SelectedAt == nil || (source.State != "SELECTED" && source.State != "ACCEPTED") || source.CaseID == nil || source.RevisionID == nil {
+		return flow.ErrConflict
+	}
 	// 受理账套必须是本次业务账套之一，不得填入另一账套的原单。
-	g.source = source
 	for _, row := range g.rows {
 		ref := row.input.Revision
-		if source.BookID != ref.Book {
-			continue
-		}
-		if source.CaseID == nil && source.RevisionID == nil ||
-			source.CaseID != nil && source.RevisionID != nil && *source.CaseID == ref.Case && *source.RevisionID == ref.Revision {
+		if source.BookID == ref.Book && *source.CaseID == ref.Case && *source.RevisionID == ref.Revision {
+			g.source = source
 			return nil
 		}
 	}
@@ -214,17 +215,43 @@ func (g *mirrorGroup) readReviews(ctx context.Context, tx *ent.Tx) error {
 	return err
 }
 
-// readCommands 逐账套核对办理和核对命令的真实归属。
+// readCommands 在企业锁内一次取回双方命令，单独归集不能重复使用的核对命令。
 func (g *mirrorGroup) readCommands(ctx context.Context, tx *ent.Tx) error {
-	var ids []int64
+	ids := make([]int64, 0, 2*len(g.rows))
+	checks := make([]int64, 0, len(g.rows))
 	for _, row := range g.rows {
 		ids = append(ids, row.input.Maker.Command, row.input.Checker.Command)
+		checks = append(checks, row.input.Checker.Command)
 	}
 	rows, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(g.tenant()), hcmcommand.IDIn(ids...)).All(ctx)
+	if err != nil {
+		return err
+	}
+	// 真实命令按原号索引，核验双方时不再逐行查库。
 	for _, row := range rows {
 		g.commands[row.ID] = row
 	}
-	return err
+	return g.checkUnusedCommands(ctx, tx, checks)
+}
+
+// checkUnusedCommands 按企业反查所有组，不能只检查本次镜像中的审核和证据。
+func (g *mirrorGroup) checkUnusedCommands(ctx context.Context, tx *ent.Tx, checks []int64) error {
+	used, err := tx.HcmPerReview.Query().Where(hcmperreview.TenantID(g.tenant()), hcmperreview.CheckCommandIDIn(checks...)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if used {
+		return flow.ErrConflict
+	}
+	// 即使审核未引用该命令，历史证据占用也禁止生成新的决定。
+	used, err = tx.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(g.tenant()), hcmperevidence.CommandIDIn(checks...)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if used {
+		return flow.ErrConflict
+	}
+	return nil
 }
 
 // validate 逐镜像复核全部关联、明细和双方独立资格，最后核对门店归属。
@@ -288,8 +315,10 @@ func (g *mirrorGroup) validateBusiness(row *mirrorLoaded) error {
 
 // pendingRevision 待核镜像必须已受理，仍有第一步、冻结规则和提交快照。
 func (ref MirrorRevision) pendingRevision(r *ent.HcmRevision) bool {
+	// 缺失提交绑定属于受理记录不完整，只有绑定存在后才判断办理人是否相符。
 	return r.CaseID == ref.Case && r.BookID == ref.Book && r.Version == ref.Expected && r.ApprovalState == "PENDING" &&
-		r.CurrentStep != nil && *r.CurrentStep == 1 && r.FlowRuleID != nil && r.SubmittedAt != nil && r.Snapshot != nil && r.AcceptNo != nil
+		r.CurrentStep != nil && *r.CurrentStep == 1 && r.FlowRuleID != nil && r.SubmittedAt != nil && r.SubmitterBindingID != nil &&
+		r.Snapshot != nil && r.AcceptNo != nil
 }
 
 // pendingReview 核对人、代理、命令和核对凭据须全部未填写。
@@ -337,7 +366,9 @@ func (g *mirrorGroup) validateSameGroup(row *mirrorLoaded) error {
 	if row.docket.SubjectKey != first.docket.SubjectKey || row.review.Kind != first.review.Kind || row.review.Kind == "" || row.review.BasisDigest != first.review.BasisDigest {
 		return flow.ErrConflict
 	}
-	if row.input.Maker.Command == row.input.Checker.Command || !g.command(row.input.Maker.Command, row.input.Revision.Book) || !g.command(row.input.Checker.Command, row.input.Revision.Book) {
+	// 受理动作由办理环节固定，不能按调用方提供的权限名称推断。
+	m, c, ref := row.input.Maker, row.input.Checker, row.input.Revision
+	if m.Command == c.Command || !g.command(ref, m, "PER_SUBMIT") || !g.command(ref, c, "PER_REVIEW") {
 		return flow.ErrConflict
 	}
 	return nil
@@ -423,10 +454,16 @@ func (g *mirrorGroup) books() []int64 {
 	return mirrorIDs(g.rows, func(r mirrorLoaded) int64 { return r.input.Revision.Book })
 }
 
-// command 只接受本账套已受理或已完成的真实命令。
-func (g *mirrorGroup) command(id, book int64) bool {
-	row := g.commands[id]
-	return row != nil && row.BookID != nil && *row.BookID == book && (row.Outcome == "ACCEPTED" || row.Outcome == "COMPLETED")
+// command 按受理时的账套、动作和实际办理人查验原始命令。
+func (g *mirrorGroup) command(ref MirrorRevision, actor MirrorAuthority, action string) bool {
+	row := g.commands[actor.Command]
+	if row == nil || row.BookID == nil || *row.BookID != ref.Book || row.ActionCode != action || row.ActorKey != actor.Actor {
+		return false
+	}
+	// 原单可能已有多次修订，命令对象和修订号回执必须同时指向本次办理。
+	revision := strconv.FormatInt(ref.Revision, 10)
+	return (row.Outcome == "ACCEPTED" || row.Outcome == "COMPLETED") && row.ResultRef == revision &&
+		(row.ObjectKey == "case:"+strconv.FormatInt(ref.Case, 10) || row.ObjectKey == "revision:"+revision)
 }
 
 // tenant 返回已验证的同组企业。
