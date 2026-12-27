@@ -17,22 +17,46 @@ func (t *approvalTicket) claimEntry() error {
 	if err := t.reserveDocket(); err != nil {
 		return err
 	}
-	r, p := t.row, t.body
+	return t.sourceClaim().reserve()
+}
+
+// personnelSource 实际版本、摘要和原件稳定键共同标识一次业务受理。
+type personnelSource struct {
+	*workSession
+	revision *ent.HcmRevision // 本次修订
+	system   string           // 上游系统
+	kind     string           // 原件类型
+	key      string           // 登记或原号来源
+	version  string           // 原件版次
+	digest   string           // 冻结内容
+}
+
+// sourceClaim 普通审批和独立核对使用同一套来源防重。
+func (t *approvalTicket) sourceClaim() personnelSource {
+	return personnelSource{t.workSession, t.row, t.body.SourceSystem, t.sourceKind(), t.claimKey(), t.body.Version, t.claimDigest()}
+}
+
+// reserve 在原单事务内登记唯一在办来源。
+func (t personnelSource) reserve() error {
+	r := t.revision
 	err := t.Tx.HcmPerClaim.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).
-		SetSourceSystem(p.SourceSystem).SetSourceKind(t.sourceKind()).SetSourceKey(t.claimKey()).SetSourceVersion(p.Version).
-		SetDigest(t.claimDigest()).SetState("OPEN").Exec(t.ctx)
+		SetSourceSystem(t.system).SetSourceKind(t.kind).SetSourceKey(t.key).SetSourceVersion(t.version).
+		SetDigest(t.digest).SetState("OPEN").Exec(t.ctx)
 	if ent.IsConstraintError(err) {
 		return ErrConflict
 	}
 	return err
 }
 
-// closeClaim 只关闭原账套、当前修订、内容与版本仍一致的在办来源。
-func (t *approvalTicket) closeClaim(state string) error {
-	r, p := t.row, t.body
+// closeClaim 仅原来源与修订可关闭占用。
+func (t *approvalTicket) closeClaim(state string) error { return t.sourceClaim().close(state) }
+
+// close 原账套、实际修订和原件版次都须一致。
+func (t personnelSource) close(state string) error {
+	r := t.revision
 	n, err := t.Tx.HcmPerClaim.Update().Where(claim.TenantID(r.TenantID), claim.BookID(r.BookID), claim.RevisionID(r.ID),
-		claim.SourceSystem(p.SourceSystem), claim.SourceKind(t.sourceKind()), claim.SourceKey(t.claimKey()), claim.SourceVersion(p.Version),
-		claim.Digest(t.claimDigest()), claim.State("OPEN")).SetState(state).SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
+		claim.SourceSystem(t.system), claim.SourceKind(t.kind), claim.SourceKey(t.key), claim.SourceVersion(t.version),
+		claim.Digest(t.digest), claim.State("OPEN")).SetState(state).SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
 	if err == nil && n != 1 {
 		return ErrConflict
 	}

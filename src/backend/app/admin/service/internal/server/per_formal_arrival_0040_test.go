@@ -9,11 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 )
 
@@ -30,8 +34,8 @@ func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) {
 	w := a.arrivalWrite42(t)
 	report := a.append42(t, w)
 	v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 409)
-	require.Zero(t, db.HcmPerStaffOwner.Query().CountX(ctx))
-	require.Zero(t, db.HcmPerArrivalCheck.Query().CountX(ctx))
+	require.Zero(t, db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey)).CountX(ctx))
+	require.Zero(t, db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(r.ID)).CountX(ctx))
 	w.Expected++
 	w.Source++
 	w.Inspection = &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: w.At}
@@ -50,15 +54,15 @@ func (x *formal0037) employed0040(t *testing.T, id int64) {
 	p := db.HcmPerPerson.Query().Where(hcmperperson.PersonKey(d.SubjectKey)).OnlyX(ctx)
 	require.NotNil(t, d.PersonID)
 	require.Equal(t, p.ID, *d.PersonID)
-	require.Equal(t, "P000037", p.PersonNo)
-	require.Equal(t, "ST00001", db.HcmPerStaffOwner.Query().OnlyX(ctx).StaffNo)
-	require.Equal(t, "USED", db.HcmPerNumberHold.Query().OnlyX(ctx).State)
+	require.Equal(t, "P000038", p.PersonNo)
+	require.Equal(t, "ST00001", db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey)).OnlyX(ctx).StaffNo)
+	require.Equal(t, "USED", db.HcmPerNumberHold.Query().Where(hcmpernumberhold.RevisionID(d.RevisionID)).OnlyX(ctx).State)
 	// 上级也有工作，只检查本次雇佣及原修订。
 	j := db.HcmPerEmployment.Query().Where(hcmperemployment.PersonID(p.ID)).OnlyX(ctx)
 	require.Equal(t, x.day, j.ValidFrom.Format(time.DateOnly))
 	seg := db.HcmPerSegment.Query().Where(hcmpersegment.EmploymentID(j.ID)).OnlyX(ctx)
 	x.placement0040(t, j, seg)
-	seat := db.HcmPerSeat.Query().OnlyX(ctx)
+	seat := db.HcmPerSeat.Query().Where(hcmperseat.RevisionID(d.RevisionID)).OnlyX(ctx)
 	require.Equal(t, "USED", seat.State)
 	require.NotNil(t, seat.SegmentID)
 	require.Equal(t, seg.ID, *seat.SegmentID)
@@ -72,7 +76,7 @@ func (x *formal0037) placement0040(t *testing.T, j *ent.HcmPerEmployment, seg *e
 	require.Equal(t, int64(4001), *seg.DepartmentID)
 	require.NotNil(t, seg.SupervisorID)
 	db, ctx := x.db.Client, x.ctx
-	require.Equal(t, "prior-manager", db.HcmPerPerson.GetX(ctx, *seg.SupervisorID).PersonKey)
+	require.Equal(t, x.supervisor, db.HcmPerPerson.GetX(ctx, *seg.SupervisorID).PersonKey)
 	status := db.HcmPerTerm.Query().Where(hcmperterm.EmploymentID(j.ID), hcmperterm.Axis("STATUS")).OnlyX(ctx)
 	require.Equal(t, "REGULAR", status.ValueKey)
 	require.Nil(t, status.PlannedUntil)

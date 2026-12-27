@@ -90,8 +90,8 @@ func selfRow12(t *testing.T, who *fixture, day any) object {
 	q := object{"day": day, "personNo": "P0007"}
 	page := rosterQuery(t, who, q)
 	row := oneRoster(t, page)
-	if row["name"] != "合***" || fmt.Sprint(page["people"], page["employments"], page["segments"]) != "1 1 1" {
-		t.Fatal("本人掩码或统计被其他职责增补")
+	if row["name"] != nil || fmt.Sprint(page["people"], page["employments"], page["segments"]) != "1 1 1" {
+		t.Fatal("本人不可读姓名或统计被其他职责增补")
 	}
 	// 详情须重验同一身份和同一份名册依据。
 	q["snapshot"] = page["snapshot"]

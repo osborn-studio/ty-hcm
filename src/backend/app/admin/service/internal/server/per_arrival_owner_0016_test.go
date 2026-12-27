@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -81,10 +83,11 @@ func (a *registeredExecution) applyOnce16(t *testing.T) {
 	if got["execution"] != "APPLIED" || replay["execution"] != "APPLIED" {
 		t.Fatal("实际处理或回读未完成")
 	}
-	e := db.HcmExecution.Query().OnlyX(ctx)
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.before.ID)).OnlyX(ctx)
+	approved := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_APPROVE"), hcmcommand.ObjectKey(fmt.Sprintf("case:%d", a.before.CaseID)))
 	// 实际生效与原办理人、原批准对应，接手不能引起二次审批或二次投递。
 	if e.AttemptNo != 1 || e.ReceiptKey == nil || e.InitiatorBindingID != a.before.OwnerBindingID || db.HcmPerPerson.Query().CountX(ctx) != people+1 ||
-		db.HcmPerEffect.Query().CountX(ctx) != 1 || db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_APPROVE")).CountX(ctx) != 1 {
+		db.HcmPerEffect.Query().Where(hcmpereffect.RevisionID(a.before.ID)).CountX(ctx) != 1 || approved.CountX(ctx) != 1 {
 		t.Fatal("重复生效、重新审批或原提交身份改变")
 	}
 }

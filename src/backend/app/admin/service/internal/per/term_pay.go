@@ -1,9 +1,11 @@
-// 待遇只登记受控版本，不接收工资数额。
+// 旧交接只登记受控版本，直接调薪和导入复用金额文本校验。
 package per
 
 import (
-	"go-wind-admin/app/admin/service/internal/roles"
 	"regexp"
+	"strings"
+
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // PayTransfer 独立转交权限与正式批准分别来自当前授权和已验原件。
@@ -40,4 +42,12 @@ func (p PayTransfer) Resolve() (string, error) {
 		return "", roles.ErrInvalid
 	}
 	return p.Basis, nil
+}
+
+// salaryText 十进制金额按原文核对，范围为 0.01 至 999999999.99。
+var salaryText = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,2})?$`)
+
+// ValidSalaryAmount 不解析为浮点，也不把零值或超过两位小数的金额写入。
+func ValidSalaryAmount(value string) bool {
+	return salaryText.MatchString(value) && strings.Trim(value, "0.") != ""
 }

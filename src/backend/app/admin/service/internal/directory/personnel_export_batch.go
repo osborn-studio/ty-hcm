@@ -40,8 +40,9 @@ type exportManifest struct {
 
 // exportEnvelope 私有 JSON 仅含原请求和全量稳定行摘要。
 type exportEnvelope struct {
-	Request *api.PersonnelExportRequest `json:"request"` // 服务端冻结的原请求
-	Marks   []string                    `json:"marks"`   // 创建时核准的完整行摘要
+	Daily   *dailyManifest              `json:"daily,omitempty"` // 日名册清单独立核验，禁止混用旧请求和工资条件
+	Request *api.PersonnelExportRequest `json:"request"`         // 服务端冻结的原请求
+	Marks   []string                    `json:"marks"`           // 创建时核准的完整行摘要
 }
 
 // exportAcceptance 汇总一次受理所需的服务端对象。
@@ -247,20 +248,9 @@ func exportScopeFields(q *api.PersonnelExportRequest) []string {
 
 // checkExportCapacity 企业写锁内执行全类型分钟额度和同范围互斥。
 func (x *rosterSession) checkExportCapacity(kind, scope string) error {
-	q := x.Tx.HcmPerBatch.Query().Where(hcmperbatch.TenantID(int64(x.Actor.TenantID)), hcmperbatch.BookID(x.Actor.BookID))
-	// 同人同账套的滚动窗口内全部种类合计不超过文件额度。
-	used, err := q.Clone().Where(hcmperbatch.OwnerID(int64(x.Actor.UserID)), hcmperbatch.CreatedAtGT(x.Now.Add(-ExportWindow))).Count(x.ctx)
-	if err != nil {
-		return err
-	}
-	if used >= 10 {
-		return ErrImportLimit
-	}
-	// 同类同范围仍有未结批次时拒绝，防止并发重复生成。
-	busy, err := q.Where(hcmperbatch.Kind(kind), hcmperbatch.ScopeDigest(scope),
-		hcmperbatch.StateIn("RECEIVED", "PROCESSING")).Exist(x.ctx)
-	if err == nil && busy {
-		return roles.ErrConflict
+	wait, err := x.exportQuota().File(x.ctx, x.Tx, kind, scope)
+	if err == nil && wait > 0 {
+		return ExportLimited{Wait: wait}
 	}
 	return err
 }
