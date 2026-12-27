@@ -14,9 +14,7 @@ func (t *approvalTicket) reserveDocket() error {
 	}
 	d := t.owners.docket
 	if d.Kind != "ENTRY" {
-		slot := *d
-		slot.Kind = t.sourceKind()
-		return perstore.ReserveDocket(t.ctx, t.Tx, &slot)
+		return t.reserveMove(d)
 	}
 	// 发起已建在办，不允许在提交时给失效原单补造。
 	held, err := t.openDocketExclusion(d).Where(e.Kind("ENTRY")).Exist(t.ctx)
@@ -24,6 +22,21 @@ func (t *approvalTicket) reserveDocket() error {
 		return ErrConflict
 	}
 	return err
+}
+
+// reserveMove 调动同时保护转出与接收范围，任一侧失败由外层整笔回滚。
+func (t *approvalTicket) reserveMove(d *ent.HcmPerDocket) error {
+	slot := *d
+	slot.Kind = t.sourceKind()
+	if err := perstore.ReserveDocket(t.ctx, t.Tx, &slot); err != nil {
+		return err
+	}
+	p := t.body.Term
+	if p == nil || p.Axis != "TRANSFER" || p.Target == nil || p.Target.Company == slot.CompanyKey {
+		return nil
+	}
+	slot.CompanyKey = p.Target.Company
+	return perstore.ReserveDocket(t.ctx, t.Tx, &slot)
 }
 
 // openDocketExclusion 保留企业级排他，但只能归还本原单当前修订持有的键。

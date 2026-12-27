@@ -71,6 +71,11 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if !t.matchesDocket(d) || t.pool != nil && (t.pool.docket.ID != d.ID || t.pool.docket.Version != d.Version) {
 		return ErrConflict
 	}
+	if action == "SUBMIT" || action == "APPROVE" {
+		if err := perstore.CheckDocket(t.ctx, t.Tx, d, action); err != nil {
+			return err
+		}
+	}
 	if action != "SUBMIT" {
 		return nil
 	}

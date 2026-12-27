@@ -132,6 +132,11 @@ func (s entrySubject) bind(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocke
 	if err := s.checkEntry(ctx, tx, row.CaseID); err != nil {
 		return err
 	}
+	next := *row
+	next.PersonID, next.SubjectKey = s.id, s.key
+	if err := CheckDocket(ctx, tx, &next, "LINK"); err != nil {
+		return err
+	}
 	if err := s.rekey(ctx, tx, row); err != nil {
 		return err
 	}

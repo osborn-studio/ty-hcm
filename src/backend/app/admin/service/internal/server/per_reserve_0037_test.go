@@ -17,18 +17,18 @@ import (
 )
 
 // series0037 单独核准公司工号，上限只剩一号。人员永久号另有序列。
-func series0037(t *testing.T, a *approvalEnv, rev *ent.HcmRevision) {
+func series0037(t *testing.T, a *approvalEnv, rev *ent.HcmRevision, company string) {
 	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	raw, digest := digestSpec(t, object{"companyKey": "co1", "seriesKey": "staff-co1", "prefix": "ST", "width": 5})
+	raw, digest := digestSpec(t, object{"companyKey": company, "seriesKey": "staff-" + company, "prefix": "ST", "width": 5})
 	people := db.HcmPersonBinding.Query().IDsX(ctx)
-	p := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("NUMBER").SetPolicyKey("staff-co1").SetRevisionNo(1).
+	p := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("NUMBER").SetPolicyKey("staff-" + company).SetRevisionNo(1).
 		SetApprovalRef("review").SetValidFrom(time.Now().AddDate(0, -1, 0)).SetSpec(raw).SetDigest(digest).
 		SetState("REQUESTED").SetMakerBindingID(people[0]).SaveX(ctx)
 	db.HcmPerPolicy.UpdateOne(p).SetState("CONFIRMED").SetCheckerBindingID(people[1]).SetDecisionAt(time.Now().Add(-time.Second)).AddVersion(1).ExecX(ctx)
 	// 真实建序列，经办和核准身份由测试目录独立提供。
-	rule := perstore.NumberRule{TenantID: 1, PolicyID: p.ID, Prefix: "ST", Width: 5, Series: "staff-co1"}
-	review := perstore.StaffSeriesReview{Rule: rule, Company: "co1", PreparedBy: "maker", CheckedBy: "checker", Complete: true, VerifiedMax: 99998}
+	rule := perstore.NumberRule{TenantID: 1, PolicyID: p.ID, Prefix: "ST", Width: 5, Series: "staff-" + company}
+	review := perstore.StaffSeriesReview{Rule: rule, Company: company, PreparedBy: "maker", CheckedBy: "checker", Complete: true, VerifiedMax: 99998}
 	q := data.SeriesApproval{Zone: a.book.TimeZone, Review: review, CheckedAt: time.Now(), Revision: rev.ID}
 	w := linkSession(ctx, db)
 	ensure(t, w.operate(ctx, func(c context.Context, tx *ent.Tx) error { return data.OpenStaffSeries(c, tx, q) }))
@@ -50,7 +50,7 @@ func entry0037(t *testing.T, seat bool) (*approvalEnv, object, object) {
 	day, err := time.Parse(time.DateOnly, time.Now().UTC().Format(time.DateOnly))
 	ensure(t, err)
 	catalog0032(t, db, 4001, day)
-	series0037(t, a, r)
+	series0037(t, a, r, "co1")
 	ensure(t, issueInput(t, a, r).personIssue0034(ctx, true))
 	// 先完成发单，后续本人资料由独立核验覆盖。
 	row := db.HcmPerDocket.Query().OnlyX(ctx)

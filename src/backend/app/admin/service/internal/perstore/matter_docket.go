@@ -1,0 +1,174 @@
+// 在已锁企业内将原单和修订还原为双向冲突矩阵，禁止借操作人的门店范围过滤。
+package perstore
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/per"
+)
+
+// CheckDocket 在发单、核对、送审、批准和实际生效前复核，退回与查明原尝试不受新冲突阻断。
+func CheckDocket(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, action string) error {
+	if tx == nil || d == nil || d.TenantID <= 0 || d.SubjectKey == "" {
+		return flow.ErrInvalid
+	}
+	rev, err := tx.HcmRevision.Query().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.ID(d.RevisionID), r.CaseID(d.CaseID)).ForShare().Only(ctx)
+	if err != nil {
+		return docketError(err)
+	}
+	next, err := readMatter(d, rev)
+	if err != nil {
+		return err
+	}
+	if err = actionStage(&next, action); err != nil {
+		return err
+	}
+	scope := matterScope{owner: d, next: next}
+	return scope.check(ctx, tx)
+}
+
+// actionStage 预览和实际受理均按将要进入的阶段判断。
+func actionStage(m *per.Matter, action string) error {
+	switch action {
+	case "ISSUE", "LINK":
+		if m.Kind != "ENTRY" {
+			return flow.ErrConflict
+		}
+	case "SUBMIT":
+		m.Stage = "PENDING"
+	case "APPROVE", "DISPATCH":
+		m.Stage = "APPROVED"
+	default:
+		return flow.ErrInvalid
+	}
+	return nil
+}
+
+// check 未填到岗日的旧登记只在无同人事项和工作时可发，不能杜撰日期跳过冲突。
+func (s *matterScope) check(ctx context.Context, tx *ent.Tx) error {
+	m := s.next
+	if m.Kind == "ENTRY" && m.Stage == "ISSUED" && m.Period.From == "" {
+		rows, err := s.load(ctx, tx)
+		if err == nil && len(rows) != 0 {
+			return flow.ErrConflict
+		}
+		return err
+	}
+	result, groups, err := RecheckMatters(ctx, tx, m, s.load)
+	if errors.Is(err, orgfacts.ErrConflict) || errors.Is(err, orgfacts.ErrInvalid) {
+		return flow.ErrConflict
+	}
+	if err == nil && (result.Recheck || len(groups) != 0) {
+		return flow.ErrConflict
+	}
+	return err
+}
+
+// matterPayload 只读已有的业务日期、调出资料及目标，不对表单明文做二次存储。
+type matterPayload struct {
+	Data         *api.PersonnelDraftData      // 原单入职日期
+	Term         *TermProof                   // 有效异动决定
+	TransferFrom *api.PersonnelAssignmentView // 变更前工资组
+}
+
+// readMatter 实际受理日和原有效日分开，旧修订状态与当前原单阶段不能互换。
+func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
+	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: d.Kind, Stage: matterStage(d)}
+	if rev == nil || d.RevisionID != rev.ID || rev.CaseID != d.CaseID || d.BookID != rev.BookID {
+		return m, flow.ErrConflict
+	}
+	if d.ParentRevisionID != nil {
+		m.Parent = d.RootCaseID
+	}
+	var v matterPayload
+	if json.Unmarshal(rev.Payload, &v) != nil {
+		return m, flow.ErrConflict
+	}
+	m.Period.From = v.Data.GetArrivalDate()
+	if rev.BusinessDate != nil {
+		m.Period.From = rev.BusinessDate.Format(time.DateOnly)
+	}
+	if v.Term != nil {
+		return v.termMatter(m)
+	}
+	return m, nil
+}
+
+// matterStage 已报到仍属已批准，待核、暂等继续排他。
+func matterStage(d *ent.HcmPerDocket) string {
+	switch d.Stage {
+	case "FILL", "SUPPLEMENT", "VERIFY", "SUBMIT", "DRAFT":
+		if d.Kind == "ENTRY" {
+			return "ISSUED"
+		}
+		return "DRAFT"
+	case "ARRIVAL":
+		return "APPROVED"
+	case "APPROVING":
+		return "PENDING"
+	case "CHECKING":
+		return "UNKNOWN"
+	default:
+		return d.Stage
+	}
+}
+
+// termMatter 原异动共用 MOVE 登记，必须恢复真实业务轴和受影响首尾日。
+func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
+	p := v.Term
+	if p.Company != m.Company || p.Day == "" || m.Period.From != "" && m.Period.From != p.Day {
+		return m, flow.ErrConflict
+	}
+	period, err := per.BusinessPeriod(p.Day, p.Last)
+	if err != nil {
+		return m, flow.ErrConflict
+	}
+	m.Period, m.ParentSegment = period, p.ParentSegment
+	switch p.Axis {
+	case "TRANSFER":
+		return v.transferMatter(m)
+	case "RESOLUTION":
+		return v.resolutionMatter(m)
+	default:
+		m.Kind = map[string]string{"SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY", "EXIT": "EXIT"}[p.Axis]
+	}
+	return m, nil
+}
+
+// transferMatter 只有跨公司同时占接收公司，调店按原公司业务判断。
+func (v matterPayload) transferMatter(m per.Matter) (per.Matter, error) {
+	dest := v.Term.Target
+	if dest == nil || dest.Company == "" {
+		return m, flow.ErrConflict
+	}
+	m.Kind = "MOVE"
+	m.GroupChange = v.TransferFrom == nil || dest.PayGroup != v.TransferFrom.GetPayGroup()
+	if dest.Company != m.Company {
+		m.Kind, m.Target = "TRANSFER", dest.Company
+	}
+	return m, nil
+}
+
+// resolutionMatter 只依赖已锁定的人员键，不把永久号、登录名当作自然人。
+func (v matterPayload) resolutionMatter(m per.Matter) (per.Matter, error) {
+	p := v.Term.Resolution
+	if p == nil || p.FromKey == "" || p.ToKey == "" || m.Subject != p.FromKey && m.Subject != p.ToKey {
+		return m, flow.ErrConflict
+	}
+	m.Kind, m.Other = "MERGE", p.ToKey
+	if m.Subject == p.ToKey {
+		m.Other = p.FromKey
+	}
+	if p.Prior != "" {
+		m.Kind = "SPLIT"
+	}
+	return m, nil
+}

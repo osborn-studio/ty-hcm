@@ -45,6 +45,9 @@ func (q DocketIssue) Open(ctx context.Context, tx *ent.Tx) (*ent.HcmPerDocket, e
 	if err != nil {
 		return nil, docketError(err)
 	}
+	if err = CheckDocket(ctx, tx, d, "ISSUE"); err != nil {
+		return nil, err
+	}
 	return q.reserve(ctx, tx, d)
 }
 
