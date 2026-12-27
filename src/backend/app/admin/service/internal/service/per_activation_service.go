@@ -18,6 +18,8 @@ type ActivationVerifier interface {
 
 // ActivationService 调用方负责同事务保存命令结果并在提交后向本人交付一次。
 type ActivationService struct {
+	Actor    roles.Actor        // 平台本次核定的操作人
+	Target   uint32             // 平台预查的待激活账号
 	Platform ActivationVerifier // 用户管理实名核实
 	Identity *identity.Manager  // 平台口令策略
 }
@@ -56,10 +58,21 @@ func startPersonnelAction(ctx context.Context) (context.Context, error) {
 
 // verify 无平台核实或缺失命令事务时拒绝。
 func (s ActivationService) verify(ctx context.Context, tx *ent.Tx, verb string) (data.Activation, error) {
-	if tx == nil || s.Platform == nil {
+	if tx == nil || s.Platform == nil || s.Target == 0 {
 		return data.Activation{}, roles.ErrForbidden
 	}
-	return s.Platform.VerifyActivation(ctx, tx, verb)
+	if _, err := roles.LockPersonnel(ctx, tx, s.Actor, roles.AccountOperation{TargetID: s.Target}); err != nil {
+		return data.Activation{}, err
+	}
+	a, err := s.Platform.VerifyActivation(ctx, tx, verb)
+	if err != nil {
+		return data.Activation{}, err
+	}
+	// 当面核实发现其他账号必须整笔退出，不能转用未锁定的身份。
+	if a.Tenant != s.Actor.TenantID || a.Operator != s.Actor.UserID || a.User != s.Target {
+		return data.Activation{}, roles.ErrForbidden
+	}
+	return a, nil
 }
 
 // Issue 经平台面对面核实后才能发行或重发。
