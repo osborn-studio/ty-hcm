@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
@@ -15,6 +16,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -33,14 +36,29 @@ func exitCatalog53(items []object) []object {
 	return items
 }
 
+// cutEntry53 停权入口：既有夹具直写外部回执，新用例只走真实处理器。
+type cutEntry53 func(*closing0017, *testing.T)
+
 // restoredEnv53 使用 0051 实际确认，原申报和交接不由夹具拼接。
 func restoredEnv53(t *testing.T, offset int) (*closing0017, object) {
 	t.Helper()
 	return restoredCatalog53(t, offset, exitCatalog53)
 }
 
+// restoredEnv53Processor 停权改由真实处理器执行，其余仍用既有正式确认和更正入口。
+func restoredEnv53Processor(t *testing.T, offset int) (*closing0017, object) {
+	t.Helper()
+	return restoredCatalog53Cut(t, offset, exitCatalog53, (*closing0017).processorCut51)
+}
+
 // restoredCatalog53 让涉及再次改期的用例单独配置退回权限。
 func restoredCatalog53(t *testing.T, offset int, catalog func([]object) []object) (*closing0017, object) {
+	t.Helper()
+	return restoredCatalog53Cut(t, offset, catalog, (*closing0017).actualCut51)
+}
+
+// restoredCatalog53Cut 按指定停权入口准备已停权后的更正环境。
+func restoredCatalog53Cut(t *testing.T, offset int, catalog func([]object) []object, cut cutEntry53) (*closing0017, object) {
 	t.Helper()
 	a := prepareTermCatalog(t, catalog)
 	a.day = a.day.AddDate(0, 0, offset)
@@ -51,13 +69,25 @@ func restoredCatalog53(t *testing.T, offset int, catalog func([]object) []object
 	// 终审成功才会在关联审批池生成更正待办。
 	installPool0015(t, a.fixture)
 	reasonVault0016(t, a.reader)
-	c.actualCut51(t)
+	cut(c, t)
 	orig := entryAction(c.ready, "CONFIRM_EXIT")
 	done := approvalConfirm(t, c.officer, orig)
 	done["confirmationKey"] = orig
 	grantExit53(t, a.fixture, a.userID, "restore_exit")
 	perDirect(t, a.fixture, a.account, "restore_exit_approve")
 	return c, done
+}
+
+// processorCut51 由真实到期停权处理器执行本代意图，原安排最后工作日已过，按数据库实际时刻判断。
+func (a *closing0017) processorCut51(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+		_, err := directory.RunExitCut(ctx, tx, task)
+		return err
+	}).Err)
 }
 
 // grantExit53 授权明确覆盖合成测试原业务日和当前核查日。
@@ -117,6 +147,32 @@ func TestPER0053Revoke(t *testing.T) {
 	// 原离职终态不改，实占仅补前次释放差额。
 	if db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx).State != "APPLIED" || db.HcmPerSeat.Query().Where(hcmperseat.State("USED")).CountX(ctx) != 1 {
 		t.Fatal("重写旧执行或占用错误")
+	}
+}
+
+// TestPER0053RevokeAfterProcessorCut 到期停权由真实处理器执行后仍可按更正撤销恢复在职，且不重复停权。
+func TestPER0053RevokeAfterProcessorCut(t *testing.T) {
+	a, done := restoredEnv53Processor(t, 0)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 停权结果来自真实处理器：实际时刻和成功回执齐全。
+	cut := db.HcmPerExitCurrent.Query().OnlyX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
+	if cut.CutAt == nil || task.State != "SUCCESS" || task.Attempt != 1 || task.ReceiptKey == nil || task.ReceiptRef == nil {
+		t.Fatal("真实处理器未写出停权结果")
+	}
+	// 停权后本人已无权发起更正，改由独立经办提交，审批人不变。
+	uid := db.User.Query().Where(user.Username("approval_agent")).OnlyIDX(ctx)
+	grantExit53(t, a.fixture, float64(uid), "restore_exit")
+	sent := approvalConfirm(t, a.officer, correction53(done, ""))
+	out := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	j := db.HcmPerEmployment.Query().OnlyX(ctx)
+	if out["execution"] != "APPLIED" || j.ValidUntil != nil || j.ExitRef != nil || db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).ExistX(ctx) {
+		t.Fatal("处理器停权后未恢复在职")
+	}
+	// 原停权只执行一次，恢复不改写旧回执。
+	again := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
+	if again.ID != task.ID || again.State != "SUCCESS" || again.Attempt != 1 || *again.ReceiptKey != *task.ReceiptKey {
+		t.Fatal("恢复重复停权或改写旧回执")
 	}
 }
 
@@ -208,8 +264,8 @@ func TestPER0053ConfirmAgain(t *testing.T) {
 	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(r.ID)).OnlyX(ctx)
 	// 临近截止后取得新收权回执。
 	db.HcmTenantGuard.Intercept(exitClock51(e.DueAt.Add(time.Minute)))
-	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(e.DueAt).AddVersion(1).ExecX(ctx)
-	db.HcmPerDelivery.Update().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).SetState("SUCCESS").SetReceiptKey("cut2-ack").SetReceiptRef("cut2-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	writeFixtureCut(t, db, ctx, cut, task, e.DueAt.Add(time.Minute))
 	a.ready = object{"caseId": fmt.Sprint(r.CaseID), "revisionNo": "1", "version": fmt.Sprint(r.Version), "generation": 0, "executionVersion": fmt.Sprint(e.Version)}
 	approvalConfirm(t, a.officer, entryAction(a.ready, "CONFIRM_EXIT"))
 	if db.HcmPerFollowup.Query().CountX(ctx) != 7 || db.HcmPerHandoff.Query().CountX(ctx) != 7 || db.HcmPerEmployment.Query().OnlyX(ctx).ExitRef == nil {

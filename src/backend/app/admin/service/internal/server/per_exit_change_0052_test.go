@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
 	"path/filepath"
@@ -159,7 +160,9 @@ func TestPER0052Late(t *testing.T) {
 	perDirect(t, a.fixture, a.userID, "cancel_exit")
 	a.reader.call(t, approvalPath+"preview", a.change52("CANCEL_EXIT"), 409)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	db.HcmPerExitCurrent.Update().SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	writeFixtureCut(t, db, ctx, cut, task, time.Now().UTC())
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
 }
 

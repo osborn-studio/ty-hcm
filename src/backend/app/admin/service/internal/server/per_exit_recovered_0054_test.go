@@ -75,8 +75,7 @@ func (a *closing0017) nextCut0054(t *testing.T, current *ent.HcmPerExitCurrent) 
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	delivery := db.HcmPerDelivery.Query().Where(d.InstructionKey(*current.CutKey)).OnlyX(ctx)
 	db.HcmTenantGuard.Intercept(exitClock51(delivery.NextAt.Add(time.Minute)))
-	db.HcmPerExitCurrent.UpdateOne(current).SetCutAt(delivery.NextAt).AddVersion(1).ExecX(ctx)
-	db.HcmPerDelivery.UpdateOne(delivery).SetState("SUCCESS").SetReceiptKey("ack2").SetReceiptRef("proof2").SetAttempt(1).AddVersion(1).ExecX(ctx)
+	writeFixtureCut(t, db, ctx, current, delivery, delivery.NextAt.Add(time.Minute))
 }
 
 // confirmLatest0054 仅实际确认时核验现提交人，重放不重新生成任何旧事项。
