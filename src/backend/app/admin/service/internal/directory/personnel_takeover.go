@@ -135,7 +135,7 @@ func (t *approvalTicket) checkTransfer(q *api.PersonnelApprovalAction, op *perst
 		out.Proof = op.Basis
 		return out, nil
 	}
-	return t.commitTakeover(op, req)
+	return t.commitTakeover(op, req, q.Reason)
 }
 
 // prepareTakeover 以历史绑定取原自然人，以现时授权判断能否继续办理。
@@ -169,8 +169,12 @@ func (t *approvalTicket) findTransferCause(op *perstore.Takeover, b *ent.HcmPers
 }
 
 // commitTakeover 先建受理，再写条件更新、参与链和唯一事件。
-func (t *approvalTicket) commitTakeover(op *perstore.Takeover, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) commitTakeover(op *perstore.Takeover, req flow.Request, reason string) (*api.PersonnelApprovalReceipt, error) {
 	cmd, err := t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
+	if err != nil {
+		return nil, err
+	}
+	op.ReasonID, err = perstore.RecordReason(t.ctx, t.Tx, cmd, reason)
 	if err != nil {
 		return nil, err
 	}

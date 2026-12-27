@@ -24,7 +24,7 @@ func TestPER0016ReturnTerm(t *testing.T) {
 	perDirect(t, a.fixture, a.account, "term_return")
 	draft, d := termDocket0015(t, a)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	db.HcmPerDocket.UpdateOne(d).SetKind("MOVE").SetStage("SUBMIT").ExecX(ctx)
+	db.HcmPerDocket.UpdateOne(d).SetStage("SUBMIT").ExecX(ctx)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	handler0016(t, a.approvalEnv, d)
 	q := approvalAction(sent, "RETURN")

@@ -42,6 +42,16 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 		return nil, ErrConflict
 	}
 	t.processor = d.processor
+	// 在已提交的尝试上再次核对实际确认和当前指令，只允许本次联系处理方。
+	if t.owners != nil {
+		if err = t.loadRegistered("DISPATCH"); err != nil {
+			return nil, err
+		}
+		if t.entryIssue() != "" || t.closing.Cause != "" {
+			return nil, ErrConflict
+		}
+		return t.registeredReceipt(d.command, "DISPATCH")
+	}
 	if err = t.inspectEntry("DISPATCH"); err != nil {
 		return nil, err
 	}

@@ -62,6 +62,7 @@ func TestPER0015Owner(t *testing.T) {
 func TestPER0015AfterTakeover(t *testing.T) {
 	a := approvalAt(t, func(items []object) []object { return grantOriginal0015(takeoverItems(items)) }, "4001")
 	officer := a.approvalAgent(t, "takeover", "approve")
+	reasonVault0016(t, officer)
 	perDirect(t, a.fixture, a.account, "entry")
 	onboardFixture(t, a)
 	draft := a.completeEntry(t, true)
