@@ -146,7 +146,11 @@ func (v *exitReview) exitPermit(action string) bool {
 	q := v.approvalRequest(v.me, "execute", "execute", "READY")
 	q.Action = "confirm_exit"
 	q.Actor, q.Maker = v.partyRoot(v.me.Person), v.partyRoot(v.owners.docket.SubjectKey)
-	return q.Actor != q.Maker && v.storePermit(v.me, q, v.body.Store)
+	if q.Actor == q.Maker || !v.storePermit(v.me, q, v.body.Store) {
+		return false
+	}
+	v.projectExitReason(q)
+	return true
 }
 
 // replayConfirmation 从原批准执行和确认代回查，不依赖已换代的新安排。

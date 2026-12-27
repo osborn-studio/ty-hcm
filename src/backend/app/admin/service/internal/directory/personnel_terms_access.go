@@ -108,6 +108,10 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 		return
 	}
 	out.TermAxis, out.EmploymentNo, out.TermValue, out.EffectiveOn = p.Axis, p.Job, p.Value, p.Day
+	// 已登记离职默认不返回原因，取得专门字段资格才能投影。
+	if p.Axis == "EXIT" && t.owners != nil && !t.showExitReason {
+		out.TermValue = ""
+	}
 	// 离职与接收回执使用各自的核准字段。
 	t.showTermResult(out)
 }
