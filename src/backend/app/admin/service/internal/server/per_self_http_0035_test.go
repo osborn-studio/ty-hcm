@@ -387,6 +387,7 @@ func (w sharedSwap0035) adopt(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDo
 		}
 		return err
 	}
+	// 当前档案版本必须与采用请求精确匹配。
 	prof, err := tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(p.TenantID), hcmperprofile.PersonID(p.ID),
 		hcmperprofile.FieldCode(w.field), hcmperprofile.ActiveUntilIsNil()).Order(ent.Desc(hcmperprofile.FieldEdition)).Only(ctx)
 	if err != nil {
