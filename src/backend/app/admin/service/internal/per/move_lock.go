@@ -45,6 +45,10 @@ func (m MoveCase) ready(f MoveFacts, a MoveAction) (MoveDecision, error) {
 	if err != nil {
 		return MoveDecision{}, err
 	}
+	// 待生效原单取消不改写锁期。只有确认或主动核查先登记受阻，未决取消才失效。
+	if a.Action == "PROPOSE" || a.Action == "CANCEL" {
+		f.Locks = nil
+	}
 	block, err := m.obstacles(f)
 	if err != nil {
 		return MoveDecision{}, err

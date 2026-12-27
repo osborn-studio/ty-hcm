@@ -11,6 +11,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -29,8 +31,8 @@ func TestPER0042ApprovedVisit(t *testing.T) {
 	check := a.append42(t, w)
 	require.Equal(t, "INSPECT", check.Kind)
 	require.Equal(t, report.ID, *check.PriorID)
-	a.confirm42(t, report, check)
 	a.applyOnce16(t)
+	a.checkConfirmation42(t, report, check)
 }
 
 // arrivalWrite42 从登录、当前批准和实际绑定装配仓储输入，不手改审批状态。
@@ -43,8 +45,8 @@ func (a *registeredExecution) arrivalWrite42(t *testing.T) data.ArrivalWrite {
 	d := db.HcmPerDocket.GetX(ctx, a.docket.ID)
 	require.Equal(t, "ARRIVAL", d.Stage)
 	// 指令、门店与实际查验身份均来自原账套。
-	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.execute")).OnlyX(ctx)
-	e := db.HcmExecution.Query().OnlyX(ctx)
+	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.execute"), hcmdirectgrant.UserID(int64(u.UserID))).OnlyX(ctx)
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(d.RevisionID)).OnlyX(ctx)
 	day := *a.before.BusinessDate
 	return data.ArrivalWrite{Session: actor, Tenant: d.TenantID, Book: d.BookID, Company: d.CompanyKey, Store: d.OrgID,
 		Subject: d.SubjectKey, Case: d.CaseID, Revision: d.RevisionID, Expected: d.Version, Member: g.MembershipID, Binding: g.BindingID,
@@ -68,12 +70,16 @@ func (a *registeredExecution) append42(t *testing.T, w data.ArrivalWrite) *ent.H
 	return row
 }
 
-// confirm42 仅补充上游确认记录，实到和亲验直接引用仓储结果。
-func (a *registeredExecution) confirm42(t *testing.T, report, check *ent.HcmPerArrival) {
+// checkConfirmation42 确认只能由本次执行命令写入，重试不产生第二次确认。
+func (a *registeredExecution) checkConfirmation42(t *testing.T, report, check *ent.HcmPerArrival) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	e := db.HcmExecution.Query().OnlyX(ctx)
-	db.HcmPerArrivalCheck.Create().SetTenantID(report.TenantID).SetBookID(report.BookID).SetRevisionID(report.RevisionID).SetCaseID(report.CaseID).
-		SetTryKey(rand.Text()).SetArrivalID(report.ID).SetInspectionID(check.ID).SetEntryExecID(e.ID).SetEdition(1).
-		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(check.CommandID).ExecX(ctx)
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(report.RevisionID)).OnlyX(ctx)
+	c := db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(report.RevisionID)).OnlyX(ctx)
+	require.Equal(t, "CONFIRMED", c.State)
+	require.Equal(t, e.ID, c.EntryExecID)
+	require.Equal(t, report.ID, c.ArrivalID)
+	require.NotNil(t, c.InspectionID)
+	require.Equal(t, check.ID, *c.InspectionID)
+	require.Equal(t, "PER_DISPATCH", db.HcmCommand.GetX(ctx, c.CommandID).ActionCode)
 }
