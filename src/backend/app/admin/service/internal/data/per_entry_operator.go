@@ -41,6 +41,19 @@ func (o EntryOperator) Lock(ctx context.Context, tx *ent.Tx, revision int64, roo
 	return set.lock(ctx, tx)
 }
 
+// EntryAccountQuery 指定原单和人员根，不夹带锁外身份。
+type EntryAccountQuery struct {
+	Operator EntryOperator // 当前办理人
+	Revision int64         // 可选原单修订
+	Roots    []int64       // 受影响人员根
+}
+
+// RelatedEntryAccounts 在首次企业锁前发现同一人员与原单的全部相关账号。
+func RelatedEntryAccounts(ctx context.Context, tx *ent.Tx, q EntryAccountQuery) ([]uint32, error) {
+	set := entrySubjects{operator: q.Operator, revision: q.Revision, roots: q.Roots}
+	return set.related(ctx, tx)
+}
+
 // lock 复核双方时将原账号也交给公共账号锁，不在企业锁内补锁。
 func (set *entrySubjects) lock(ctx context.Context, tx *ent.Tx) error {
 	if err := set.validateLock(tx); err != nil {

@@ -219,3 +219,17 @@
 ### 入职与调动共用的算薪责任资料
 
 依据 PRD 4.8、6.7 和设计 Q3、15.6。系统配置人员通过现有政策命令准备 APPROVAL，另一人核对。DUTY 用 `duty-<责任资料编号>`，正文共用 `schemaVersion=1`、`subtype=DUTY`、`companyKey`、单账套 `bookScope`、单门店 `orgScope`、`zone`、`business=PER` 和 `basis`。另登记 `group`、`payor`、`currency`、`operator`、`legal`、`declarant`、`calendar`、`worksite`、`status`、`center` 和十进制字符串 `ratio`。现有任职原件使用单成本中心，比例须精确为 1。PAYROLL 的 `responsibilityVersion` 对应同公司、账套、门店和工资组下的 DUTY 修订号，发薪方、币种须一致。按生效业务日及半开期间核对，换版使用原业务键。资料不齐允许保留草稿，提交前由系统配置人员补齐并交另一人核对。HR 不填这些配置字段。
+
+
+## 在职共用资料 · 手机号直接更正（b04p 实测）
+
+以下入口独立绑定到 `PersonnelProfile`，仅在选账整合服务注册，目录与无选账整合模式为 404。请求仍须有效会话，真实业务写入总开关保持关闭。
+
+| 方法 | 路径 | 请求要点 | 实测结果 |
+| --- | --- | --- | --- |
+| ReadProfileBasis | `POST /admin/v1/enterprise-personnel-profile/basis` | `personId` 为十进制字符串，`field` 首批仅 `PHONE` | 返回 `basis`，包含全部在职工作、现值版本和当前授权摘要；无完整授权或本人操作返回 403 |
+| ChangeProfilePhone | `POST /admin/v1/enterprise-personnel-profile/phone` | `personId`、`requestId`、`basis`、`region`、`phone`、`reason` | 写原因直改，返回 `state=APPLIED`、`masked`、`profileId`、`edition`；不返回完整号码或原因，不创建审批修订 |
+
+`basis` 之后增加工作、原资料或授权变化时，旧提交返回 409。相同请求号和载荷回读同一回执；同键异义返回 409。新版 PHONE 与命令、变更、事件同事务提交，旧版关闭，每份真实在职工作取得新的用途。
+
+实测：`TestPER0026FormalPhone` 从空库正式入职得到同一员工的两份工作，验证无权 HR 403、旧 basis 409、两工作采用、回执幂等和异义 409；UTC、Asia/Shanghai 均通过。`TestPER0066Bindings`、`TestPER0066Modes` 核对路由、OpenAPI、生成客户端及三种装配模式。

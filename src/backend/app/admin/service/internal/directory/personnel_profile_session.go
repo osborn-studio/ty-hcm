@@ -1,0 +1,323 @@
+// 共用资料事务复用平台账号锁、当前团队和原单审批，不开放独立提交通道。
+package directory
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/policy"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopecatalog"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
+)
+
+// ProfileTarget 指定本次办理的人员和可选原单，企业账套只取当前会话。
+type ProfileTarget struct {
+	Person   int64 // 已核人员根
+	Revision int64 // 审批修订，直改和首次申请为零
+}
+
+// ProfileSession 仅在同一个真实事务内暴露资料办理所需能力。
+type ProfileSession struct{ x *workSession }
+
+// ProfileWork 一份实际在职工作及其授权对象。
+type ProfileWork struct {
+	Use    data.ProfileUse // 真实工作及使用截止
+	Object string          // 组织稳定标识
+	Store  string          // 主店稳定键
+}
+
+// Profile 以统一命令事务处理资料，读取只取共享锁。
+func (s SelfAccess) Profile(ctx context.Context, target ProfileTarget, command bool, fn func(*ProfileSession) error) error {
+	work := commandWork{op: roles.AccountOperation{Write: command}}
+	if command {
+		work.cmd = &perstore.Command{}
+	}
+	work.op.Related = profileAccounts(s, target)
+	work.op.Run = func(c context.Context, tx *ent.Tx, snapshot roles.AccountSnapshot) error {
+		x := &workSession{ctx: c, subject: s.User, command: work.cmd, Editor: roles.Editor{Tx: tx, Actor: s.personnelActor(), AccountSnapshot: snapshot}}
+		if err := x.loadProfileTeam(s); err != nil {
+			return err
+		}
+		return fn(&ProfileSession{x: x})
+	}
+	return work.execute(ctx, s, s.personnelActor())
+}
+
+// loadProfileTeam 只核业务身份和范围，不把管理资格当作资料办理权限。
+func (x *workSession) loadProfileTeam(s SelfAccess) error {
+	if err := identity.RecheckBook(x.ctx, x.Tx.Client(), s.User); err != nil {
+		return ErrForbidden
+	}
+	a := x.Actor
+	k := scopeproof.Key{TenantID: a.TenantID, BookID: a.BookID, MembershipID: a.MembershipID, UserID: a.UserID, Epoch: a.Epoch, Choice: a.Choice, At: x.Now}
+	team, err := scopeproof.TeamAt(x.ctx, x.Tx.Client(), k)
+	if err != nil {
+		return err
+	}
+	x.team, x.me = team, team.Members[a.MembershipID]
+	if x.me == nil {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// profileAccounts 首次取锁即收集原单与人员的全部账号，禁止后续逆序补锁。
+func profileAccounts(s SelfAccess, target ProfileTarget) func(context.Context, *ent.Tx) ([]uint32, error) {
+	return func(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
+		binding, err := tx.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(s.User.UserID)), hcmpersonbinding.EndedAtIsNil()).Only(ctx)
+		if err != nil {
+			return nil, err
+		}
+		o := data.EntryOperator{Actor: s.personnelActor(), Binding: binding.ID, Person: binding.PersonKey}
+		query := data.EntryAccountQuery{Operator: o, Revision: target.Revision, Roots: []int64{target.Person}}
+		return data.RelatedEntryAccounts(ctx, tx, query)
+	}
+}
+
+// Context 返回当前事务上下文，不能跨请求保存。
+func (p *ProfileSession) Context() context.Context { return p.x.ctx }
+
+// Tx 返回当前真实事务，调用方不得另行提交。
+func (p *ProfileSession) Tx() *ent.Tx { return p.x.Tx }
+
+// Operator 返回锁内实际登录人与绑定，不从请求接收身份。
+func (p *ProfileSession) Operator() data.EntryOperator {
+	return data.EntryOperator{Actor: p.x.Actor, Binding: p.x.me.BindingID, Person: p.x.me.Person, At: p.x.Now}
+}
+
+// Person 核对当前企业和人员根，不返回其他人员资料。
+func (p *ProfileSession) Person(id int64) (*ent.HcmPerPerson, error) {
+	return p.x.Tx.HcmPerPerson.Get(p.x.ctx, id)
+}
+
+// Aliases 返回当前企业已核准的归并别名。
+func (p *ProfileSession) Aliases() (map[string]string, error) {
+	return p.x.approvalAliases()
+}
+
+// Now 返回锁内数据库时刻。
+func (p *ProfileSession) Now() time.Time { return p.x.Now }
+
+// Works 批量读取全部在职工作和主店，不在循环中逐份工作查库。
+func (p *ProfileSession) Works(person int64, at time.Time) ([]ProfileWork, error) {
+	uses, err := data.LockProfileWorks(p.x.ctx, p.x.Tx, data.ProfileWorkQuery{Tenant: int64(p.x.Actor.TenantID), Person: person, At: at})
+	if err != nil {
+		return nil, err
+	}
+	segments, err := p.mainSegments(uses, at)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ProfileWork, 0, len(uses))
+	for _, use := range uses {
+		segment := segments[use.Work]
+		store := fmt.Sprint(segment.OrgID)
+		out = append(out, ProfileWork{Use: use, Object: p.profileObject(store), Store: store})
+	}
+	return out, nil
+}
+
+// profileObject 组织号是门店键，授权对象标识须从受控目录反查。
+func (p *ProfileSession) profileObject(store string) string {
+	for _, item := range p.x.team.Catalog.Items {
+		for _, object := range item.Objects {
+			if object.Kind == "STORE" && object.Key == store && object.Group == "" {
+				return object.ID
+			}
+		}
+	}
+	return ""
+}
+
+// mainSegments 一次取齐本次工作的有效主职段，过期或不明确的归属不放行。
+func (p *ProfileSession) mainSegments(uses []data.ProfileUse, at time.Time) (map[int64]*ent.HcmPerSegment, error) {
+	ids := make([]int64, 0, len(uses))
+	for _, use := range uses {
+		ids = append(ids, use.Work)
+	}
+	rows, err := p.x.Tx.HcmPerSegment.Query().Where(hcmpersegment.EmploymentIDIn(ids...), hcmpersegment.Kind("PRIMARY"),
+		hcmpersegment.ValidFromLTE(at), hcmpersegment.Or(hcmpersegment.ValidUntilIsNil(), hcmpersegment.ValidUntilGT(at)), hcmpersegment.ReplacedByIsNil()).All(p.x.ctx)
+	out := map[int64]*ent.HcmPerSegment{}
+	for _, row := range rows {
+		out[row.EmploymentID] = row
+	}
+	if err == nil && len(out) != len(uses) {
+		return nil, ErrConflict
+	}
+	return out, err
+}
+
+// Grants 按每份独立授权来源核全部工作，不能跨角色或对象拼接权限。
+func (p *ProfileSession) Grants(action, subject string, works []ProfileWork, fields []string) ([]per.ProfileGrant, error) {
+	direct := p.directGrants(p.x.me, action, subject, works, fields)
+	if err := p.x.approvalDelegates(); err != nil {
+		return nil, err
+	}
+	return p.delegatedGrants(direct, action, subject, works, fields), nil
+}
+
+// directGrants 按分配或直授原件分别形成候选，保留原始授权依据。
+func (p *ProfileSession) directGrants(m *scopeproof.Colleague, action, subject string, works []ProfileWork, fields []string) []per.ProfileGrant {
+	groups := map[string][]scopeproof.Row{}
+	for _, row := range m.Rows {
+		groups[fmt.Sprintf("%d/%d", row.AssignmentID, row.DirectID)] = append(groups[fmt.Sprintf("%d/%d", row.AssignmentID, row.DirectID)], row)
+	}
+	out := []per.ProfileGrant{}
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		rows := groups[key]
+		g := p.grantSource(m, action, subject, works, fields, rows)
+		if g.Authority != "" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// delegatedGrants 委托双方分别取得完整范围，并排除本人及委托关系中的同一自然人。
+func (p *ProfileSession) delegatedGrants(direct []per.ProfileGrant, action, subject string, works []ProfileWork, fields []string) []per.ProfileGrant {
+	out := append([]per.ProfileGrant{}, direct...)
+	for _, d := range p.x.delegates {
+		if d.Delegate != workActor(p.x.me) || d.NodeCode != action {
+			continue
+		}
+		principal := p.x.team.Members[d.Principal.MemberID]
+		principalGrants := p.directGrants(principal, action, subject, works, fields)
+		for _, grant := range direct {
+			if len(principalGrants) == 0 {
+				continue
+			}
+			delegated := grant
+			delegated.Principal = d.Principal.PersonKey
+			delegated.PrincipalWorks = principalGrants[0].Works
+			delegated.Delegation = per.ProfileDelegation{ID: p.x.delegationIDs[orgDigest(d)], Member: int64(d.Principal.MemberID), Binding: d.Principal.BindingID, Authority: orgDigest(d)}
+			delegated.Authority = orgDigest(grant.Authority, delegated.Delegation.Authority)
+			out = append(out, delegated)
+		}
+	}
+	return out
+}
+
+// grantSource 逐工作检查动作、对象、字段、流程及业务日，只保存获准工作号。
+func (p *ProfileSession) grantSource(m *scopeproof.Colleague, action, subject string, works []ProfileWork, fields []string, rows []scopeproof.Row) per.ProfileGrant {
+	g := per.ProfileGrant{Actor: m.Person, Member: int64(m.MembershipID), Binding: m.BindingID, Epoch: 1, Action: action, Authority: orgDigest(rows, p.x.team.Catalog.Version)}
+	for _, work := range works {
+		if p.grantWork(m, action, subject, work, fields, rows) {
+			g.Works = append(g.Works, work.Use.Work)
+		}
+	}
+	if len(g.Works) == 0 {
+		return per.ProfileGrant{}
+	}
+	return g
+}
+
+// grantWork 同一来源必须覆盖单个真实工作及本次实际写入字段。
+func (p *ProfileSession) grantWork(m *scopeproof.Colleague, action, subject string, work ProfileWork, fields []string, rows []scopeproof.Row) bool {
+	items := personnelItems(p.x.team.Catalog)
+	for _, row := range rows {
+		item := items[row.ItemID]
+		if !profileCatalogAction(item.Action, action) || row.ObjectID != work.Object || row.Kind != "STORE" || row.Key != work.Store || row.Group != "" {
+			continue
+		}
+		profile, err := scopecatalog.NormalizeProfile(item.Profile)
+		if err == nil && p.allowedProfile(m, action, subject, work, fields, profile, row) {
+			return true
+		}
+	}
+	return false
+}
+
+// allowedProfile 用实际字段掩码验证一条完整许可，不能用声明替代真实变更。
+func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, action, subject string, work ProfileWork, fields []string, profile scopecatalog.Profile, row scopeproof.Row) bool {
+	q := policy.Request{Tenant: int64(p.x.Actor.TenantID), Book: p.x.Actor.BookID, Member: int64(m.MembershipID), At: p.x.Now,
+		Menu: "personnel", Action: action, Flow: profile.Flow, Node: profile.Node, State: "ACTIVE", Actor: m.Person, Objects: []string{work.Object}}
+	access := per.FieldAccess{Subject: subject, UpdateMask: fields, Data: map[string]any{}}
+	for _, key := range fields {
+		putFieldLeaf(access.Data, key)
+	}
+	grant := policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until, First: row.First, Last: row.Last,
+		Enabled: true, Menu: q.Menu, Action: action, Flow: profile.Flow, Node: profile.Node, State: profile.States, Fields: profile.Fields, Ceiling: q.Objects, Objects: q.Objects}
+	zone, err := time.LoadLocation(p.x.team.Book.TimeZone)
+	if err != nil {
+		return false
+	}
+	q.Date = p.x.Now.In(zone).Format(time.DateOnly)
+	return access.Allows(q, []policy.Grant{grant})
+}
+
+// profileCatalogAction 对外授权动作与字段矩阵内部动作保持固定映射。
+func profileCatalogAction(catalog, action string) bool {
+	mapped := map[string]string{"changePhone": "phone_edit", "requestName": "identity_edit", "requestIdentity": "identity_edit"}[action]
+	if mapped == "" {
+		mapped = action
+	}
+	return catalog == mapped
+}
+
+// Prior 先复核当前授权，再读取同键原命令。
+func (p *ProfileSession) Prior(q flow.Request) (*ent.HcmCommand, error) { return p.x.prior(q) }
+
+// Record 在业务事务内登记命令，失败由外层事务统一回滚。
+func (p *ProfileSession) Record(q flow.Request, result, outcome string) (*ent.HcmCommand, error) {
+	return p.x.record(q, result, outcome)
+}
+
+// FinishCommand 只保存非敏感回执，原文和原因不进入结果引用。
+func (p *ProfileSession) FinishCommand(cmd *ent.HcmCommand, reply any) error {
+	result, err := json.Marshal(reply)
+	if err != nil {
+		return err
+	}
+	return p.x.Tx.HcmCommand.UpdateOne(cmd).SetOutcome("COMPLETED").SetResultRef(string(result)).Exec(p.x.ctx)
+}
+
+// RecordChange 审计只引用资料版本和事件，不保存敏感值或原因。
+func (p *ProfileSession) RecordChange(cmd *ent.HcmCommand, row *ent.HcmPerProfile, before, after string) error {
+	event, err := p.x.log(cmd, fmt.Sprint(row.ID), workLog{Before: row.Version - 1, After: row.Version, ReasonDigest: after})
+	if err != nil {
+		return err
+	}
+	return p.x.Tx.HcmPerChange.Create().SetTenantID(row.TenantID).SetBookID(valueOf(cmd.BookID)).SetCommandID(cmd.ID).SetNillableRevisionID(row.RevisionID).
+		SetObjectKind(row.FieldCode).SetObjectID(row.ID).SetObjectVersion(row.Version).SetBeforeRef(before).SetAfterRef(after).SetEventID(event).Exec(p.x.ctx)
+}
+
+// CurrentProfiles 读取指定人员的资料版本，调用方负责业务日和权限过滤。
+func (p *ProfileSession) CurrentProfiles(person int64) ([]*ent.HcmPerProfile, error) {
+	return p.x.Tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(int64(p.x.Actor.TenantID)), hcmperprofile.PersonID(person)).Order(ent.Asc(hcmperprofile.FieldID)).All(p.x.ctx)
+}
+
+// EntrySubmitted 检查本人及别名是否已有冻结中的入职。
+func (p *ProfileSession) EntrySubmitted(person int64, subject string) (bool, error) {
+	return data.EntryProfileSubmitted(p.x.ctx, p.x.Tx, data.ProfileSubjectQuery{Tenant: int64(p.x.Actor.TenantID), Person: person, Subject: subject})
+}
+
+// ApprovalAction 使用当前真实审批事务执行动作，资料采用在批准事件之后完成。
+func (p *ProfileSession) ApprovalAction(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	id, err := per.RecordID(q.GetCaseId())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := p.x.approvalTickets(id)
+	if err != nil || len(rows) != 1 {
+		return nil, roles.ErrNotFound
+	}
+	return rows[0].respond(q, write)
+}
+
+// ApprovalViews 返回本事务实际审批核看适配，缺实现时必须拒绝。
+func (p *ProfileSession) ApprovalViews() ApprovalViews { return p.x.approvalViews }

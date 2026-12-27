@@ -18,6 +18,8 @@ func actions66() map[string]map[string]string {
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelProfile":  {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone"},
+		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
 	}
 }
@@ -33,6 +35,15 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 	if name == "PersonnelOpening" {
 		file = admin.File_admin_service_v1_i_personnel_opening_proto
 		prefix = "/admin/v1/enterprise-personnel-opening/"
+	}
+	if name == "PersonnelProfile" {
+		file = admin.File_admin_service_v1_i_personnel_profile_proto
+		prefix = "/admin/v1/enterprise-personnel-profile/"
+	}
+	// 本人入口沿用既有独立描述符。
+	if name == "PersonnelEntry" {
+		file = admin.File_admin_service_v1_i_personnel_entry_proto
+		prefix = "/admin/v1/enterprise-personnel-entry/"
 	}
 	return file, prefix
 }
@@ -96,7 +107,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 11 || len(perRoutesIndex(extra)) != 11 {
+	if len(extra) != 15 || len(perRoutesIndex(extra)) != 15 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -129,6 +140,13 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
+	if strings.HasSuffix(row.path, "/list") {
+		probe.body = `{"page":1,"pageSize":1}`
+	}
+	// 状态查询还需提供原单号。
+	if strings.HasSuffix(row.path, "/status") {
+		probe.body = `{"caseId":"1"}`
+	}
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)

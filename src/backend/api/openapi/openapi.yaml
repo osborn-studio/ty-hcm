@@ -668,6 +668,54 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/basis:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadProfileBasis
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileBasisRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileBasisReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/phone:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ChangeProfilePhone
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfilePhoneRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfilePhoneReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/approvals/change:
         post:
             tags:
@@ -5655,6 +5703,52 @@ components:
                     type: string
                     description: 只有唯一且获准的管理账套可以返回名称。
             description: 当前登录成员。角色编码只用于展示。
+        ProfileBasisReply:
+            type: object
+            properties:
+                personId:
+                    type: string
+                field:
+                    type: string
+                basis:
+                    type: string
+            description: 范围摘要包含全部工作、现值版本和当前授权依据。
+        ProfileBasisRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                field:
+                    type: string
+            description: 预取只指定当前人员和字段，企业账套从会话取得。
+        ProfilePhoneReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                masked:
+                    type: string
+                profileId:
+                    type: string
+                edition:
+                    type: string
+            description: 手机号回执不返回完整号码或原因。
+        ProfilePhoneRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                basis:
+                    type: string
+                region:
+                    type: string
+                phone:
+                    type: string
+                reason:
+                    type: string
+            description: 手机号请求只允许区号、本地号码、原因及预取版本。
         RefreshRequest:
             type: object
             properties:
@@ -6497,6 +6591,8 @@ tags:
       description: 兼容期存量命令只读回查。
     - name: PersonnelOpening
       description: 正式启用独立核对，不进入入职审批。
+    - name: PersonnelProfile
+      description: 在职共用资料的独立管理端入口。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
     - name: PlatformDirectory

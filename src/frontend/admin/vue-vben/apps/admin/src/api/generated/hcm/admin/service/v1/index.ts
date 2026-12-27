@@ -3937,6 +3937,69 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 在职共用资料的独立管理端入口。
+export interface PersonnelProfile {
+  ReadProfileBasis(
+    request: hcmservicev1_ProfileBasisRequest,
+  ): Promise<hcmservicev1_ProfileBasisReply>;
+  ChangeProfilePhone(
+    request: hcmservicev1_ProfilePhoneRequest,
+  ): Promise<hcmservicev1_ProfilePhoneReply>;
+}
+
+export function createPersonnelProfileClient(
+  transport: ClientTransport,
+): PersonnelProfile {
+  return {
+    ReadProfileBasis(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/basis`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadProfileBasis',
+      }) as Promise<hcmservicev1_ProfileBasisReply>;
+    },
+    ChangeProfilePhone(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/phone`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ChangeProfilePhone',
+      }) as Promise<hcmservicev1_ProfilePhoneReply>;
+    },
+  };
+}
+// 预取只指定当前人员和字段，企业账套从会话取得。
+export type hcmservicev1_ProfileBasisRequest = {
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+export type hcmservicev1_ProfileBasisReply = {
+  basis: string | undefined;
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+export type hcmservicev1_ProfilePhoneRequest = {
+  basis: string | undefined;
+  personId: string | undefined;
+  phone: string | undefined;
+  reason: string | undefined;
+  region: string | undefined;
+  requestId: string | undefined;
+};
+
+// 手机号回执不返回完整号码或原因。
+export type hcmservicev1_ProfilePhoneReply = {
+  edition: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -3950,6 +4013,7 @@ export class ApiClient {
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelProfile?: PersonnelProfile;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -4004,6 +4068,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelProfile(): PersonnelProfile {
+    return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

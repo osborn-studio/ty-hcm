@@ -1,0 +1,16 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_profile.proto";
+
+// 在职共用资料的独立管理端入口。
+service PersonnelProfile {
+  rpc ReadProfileBasis(hcm.service.v1.ProfileBasisRequest) returns (hcm.service.v1.ProfileBasisReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/basis" body: "*" };
+  }
+  rpc ChangeProfilePhone(hcm.service.v1.ProfilePhoneRequest) returns (hcm.service.v1.ProfilePhoneReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/phone" body: "*" };
+  }
+}
