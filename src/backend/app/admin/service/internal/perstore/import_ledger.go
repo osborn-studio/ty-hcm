@@ -279,3 +279,41 @@ func (l ImportLedger) mirror(v *ent.HcmPerImportLine, m ImportMirror) bool {
 	check := l.reviews[importID(v.ReviewID)]
 	return check != nil && check.BookID == v.BookID && check.RevisionID == r.ID && check.CommandID == c.ID
 }
+
+// ConfirmsOpening 整组原号必须与文件及待核修订一一对应，不能从本次意见倒推依据。
+func (l ImportLedger) ConfirmsOpening(a ImportAttempt, r ImportReceipt, g OpeningGroup) bool {
+	k, f := a.Ref, g.Frozen
+	if a.Unit.Hire || r.State != "ACCEPTED" && r.State != "APPLIED" || !l.Confirms(a, r) {
+		return false
+	}
+	if g.Review.Tenant != k.Tenant || f.Group != k.Group || f.Attempt != k.Attempt || f.Digest != k.Digest || f.Count != len(a.Items) || len(g.Rows) != f.Count || f.Facts == "" {
+		return false
+	}
+	rows := map[string]OpeningRow{}
+	for _, v := range g.Rows {
+		if v.Person != g.Review.Person || v.Number == "" || v.Origin == "" {
+			return false
+		}
+		rows[v.Area.Company] = v
+	}
+	for _, v := range l.rows[k.Group] {
+		if !l.openingLine(v, rows[v.CompanyKey], f, r.State) {
+			return false
+		}
+		delete(rows, v.CompanyKey)
+	}
+	return len(rows) == 0
+}
+
+// openingLine 待核依据按原件冻结的依赖摘要核对。失效的核对不得再次采用。
+func (l ImportLedger) openingLine(v *ent.HcmPerImportLine, row OpeningRow, f OpeningBasis, state string) bool {
+	x := l.reviews[importID(v.ReviewID)]
+	if x == nil || x.BasisDigest != f.Facts || v.SubjectKey != row.Person || v.BookID != row.Area.Book || v.StaffNo == nil || *v.StaffNo != row.Number {
+		return false
+	}
+	if state == "ACCEPTED" && (x.State != "PENDING" || x.Verdict != nil || x.DecidedAt != nil) {
+		return false
+	}
+	origin := perfile.ImportIdentity{Company: v.CompanyKey, StaffNo: *v.StaffNo}
+	return origin.Origin(v.TenantID) == row.Origin
+}
