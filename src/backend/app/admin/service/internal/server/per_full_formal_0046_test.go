@@ -124,6 +124,7 @@ func carry46(t *testing.T, relation string) {
 	main := a.segment7("PRIMARY")
 	db, ctx := a.db.Client, a.ctx
 	seat := db.HcmPerSeat.Query().Where(u.SegmentID(main.ID)).OnlyX(ctx)
+	before := db.HcmPerStaffUse.Query().Where(use.PersonID(a.job.PersonID), use.Role("WORK")).OnlyX(ctx)
 	a.advance7(t, 1)
 	q := a.action7(1)
 	q["relation"], q["occupy"] = "FULL_TIME", true
@@ -137,20 +138,30 @@ func carry46(t *testing.T, relation string) {
 	if a.axis7("RELATION").ValueKey != "FULL_TIME" || a.segment7("PRIMARY").ID != main.ID || seat.ID != next.ID || next.Version != seat.Version || next.State != "USED" || !next.ValidFrom.Equal(a.entry) || next.ValidUntil != nil {
 		t.Fatal("原实占未沿用或出现多余任职段")
 	}
-	a.sameJob46(t, relation)
+	a.sameJob46(t, relation, before)
 }
 
 // sameJob46 用本人全部工作和工号期间核对人数，历史类型以生效日为界。
-func (a *formalMove7) sameJob46(t *testing.T, relation string) {
+func (a *formalMove7) sameJob46(t *testing.T, relation string, before *ent.HcmPerStaffUse) {
 	t.Helper()
 	db, ctx := a.db.Client, a.ctx
 	job := db.HcmPerEmployment.Query().Where(e.PersonID(a.job.PersonID)).OnlyX(ctx)
-	number := db.HcmPerStaffUse.Query().Where(use.PersonID(job.PersonID)).OnlyX(ctx)
+	number := db.HcmPerStaffUse.Query().Where(use.PersonID(job.PersonID), use.Role("WORK")).OnlyX(ctx)
+	// 首次入职同时确立公司主号和工作主号，只有后者挂在工作上。
+	company := db.HcmPerStaffUse.Query().Where(use.PersonID(job.PersonID), use.Role("COMPANY")).OnlyX(ctx)
+	if number.ID != before.ID || number.OwnerID != before.OwnerID || company.OwnerID != before.OwnerID || company.ValidUntil != nil || !company.ValidFrom.Equal(a.entry) {
+		t.Fatal("转全职改变工号归属或用途")
+	}
 	if job.ID != a.job.ID || job.EmploymentNo != a.job.EmploymentNo || !job.ValidFrom.Equal(a.entry) || number.EmploymentID == nil || *number.EmploymentID != job.ID || number.ValidUntil != nil || !number.ValidFrom.Equal(a.entry) {
 		t.Fatal("转全职重开雇佣、工号或入职日")
 	}
-	// 前一日和当日分别属于两种用工关系。
-	old := db.HcmPerTerm.Query().Where(h.EmploymentID(job.ID), h.Axis("RELATION"), h.ValueKey(relation)).OnlyX(ctx)
+	a.formerRelation46(t, relation)
+}
+
+// formerRelation46 前一日和当日分别属于两种用工关系。
+func (a *formalMove7) formerRelation46(t *testing.T, relation string) {
+	t.Helper()
+	old := a.db.Client.HcmPerTerm.Query().Where(h.EmploymentID(a.job.ID), h.Axis("RELATION"), h.ValueKey(relation)).OnlyX(a.ctx)
 	day := a.entry.AddDate(0, 0, 1)
 	if !old.ValidFrom.Equal(a.entry) || old.ValidUntil == nil || !old.ValidUntil.Equal(day) || !a.axis7("RELATION").ValidFrom.Equal(day) {
 		t.Fatal("生效日前后类型期间不连续")
