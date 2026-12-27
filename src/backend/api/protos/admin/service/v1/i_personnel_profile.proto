@@ -28,4 +28,10 @@ service PersonnelProfile {
   rpc ConfirmCard(hcm.service.v1.CardConfirmRequest) returns (hcm.service.v1.CardConfirmReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/confirm" body: "*" };
   }
+  rpc ReadCardPhoto(hcm.service.v1.CardPhotoRequest) returns (hcm.service.v1.CardPhotoReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/photo" body: "*" };
+  }
+  rpc DisplayCardPhoto(hcm.service.v1.CardDisplayRequest) returns (hcm.service.v1.CardDisplayReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/display" body: "*" };
+  }
 }

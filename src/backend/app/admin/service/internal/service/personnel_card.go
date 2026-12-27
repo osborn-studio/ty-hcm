@@ -164,10 +164,10 @@ func cardSourced(session *directory.ProfileSession, row *ent.HcmPerReview, o dat
 		p.BindingID(o.Binding), p.ActorKey(o.Person), p.ClosedAtIsNil()).Exist(session.Context())
 }
 
-// cardItem 待核行只给定位、代次和提交时刻。
+// cardItem 待核行只给定位、代次、依据摘要和提交时刻。
 func cardItem(row *ent.HcmPerReview, person int64) *api.CardReviewItem {
 	return &api.CardReviewItem{ReviewId: fmt.Sprint(row.ID), Generation: row.Generation, PersonId: fmt.Sprint(person),
-		State: row.State, SubmittedAt: row.CreatedAt.UTC().Format(time.RFC3339)}
+		State: row.State, Basis: row.BasisDigest, SubmittedAt: row.CreatedAt.UTC().Format(time.RFC3339)}
 }
 
 // ReturnCard 核对人退回只关闭本代来源，原卡与其他版本均不改动。
@@ -244,16 +244,6 @@ func cardReturnable(session *directory.ProfileSession, review int64, generation 
 		return nil, roles.ErrForbidden
 	}
 	return row, nil
-}
-
-// ConfirmCard 核对确认在核看证据接入前一律拒绝，绝不凭页面字段采用。
-func (s *Platform) ConfirmCard(ctx context.Context, in *api.CardConfirmRequest) (*api.CardConfirmReply, error) {
-	return rosterCall(ctx, s, in, func(access directory.SelfAccess) (*api.CardConfirmReply, error) {
-		if _, err := cardTarget(in.GetPersonId()); err != nil {
-			return nil, roles.ErrInvalid
-		}
-		return nil, data.ErrPERDependency
-	})
 }
 
 // cardTarget 只接受十进制人员号，企业账套取当前会话。

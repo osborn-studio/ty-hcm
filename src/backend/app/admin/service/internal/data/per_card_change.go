@@ -13,28 +13,34 @@ import (
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // CardRevision 一次换卡提交的受控输入，卡号与原因只保留密封引用。
 type CardRevision struct {
-	Tenant   int64     // 企业
-	Book     int64     // 原账套
-	Command  int64     // 本次命令
-	Person   int64     // 永久档案
-	Subject  string    // 已核本人
-	Company  string    // 主职公司
-	Org      int64     // 主职门店
-	Member   uint32    // 当前经办成员
-	Binding  int64     // 经办绑定
-	ActorKey string    // 经办自然人
-	Card     SecretRef // 已密封整卡
-	Reason   SecretRef // 已密封原因
-	Basis    string    // 本次范围摘要
-	Photo    int64     // 本人原件
-	Edition  int64     // 原件版本
-	At       time.Time // 锁内时刻
+	Tenant     int64            // 企业
+	Book       int64            // 原账套
+	Command    int64            // 本次命令
+	Person     int64            // 永久档案
+	Subject    string           // 已核本人
+	Company    string           // 主职公司
+	Org        int64            // 主职门店
+	Member     uint32           // 当前经办成员
+	Binding    int64            // 经办绑定
+	ActorKey   string           // 经办自然人
+	Card       SecretRef        // 已密封整卡
+	Reason     SecretRef        // 已密封原因
+	Basis      string           // 本次范围摘要
+	ScopeBasis string           // 提交时范围摘要
+	Profile    string           // 提交时整卡摘要
+	Works      []int64          // 提交时全部在职工作
+	Name       string           // 提交时已核姓名
+	Submitter  per.ProfileGrant // 提交人完整授权
+	Photo      int64            // 本人原件
+	Edition    int64            // 原件版本
+	At         time.Time        // 锁内时刻
 }
 
 // CreateCardRevision 原单、首修订、办理记录和唯一待核行在同一事务建立。
@@ -59,11 +65,25 @@ func CreateCardRevision(ctx context.Context, tx *ent.Tx, in CardRevision) (*ent.
 	return in.newReview(ctx, tx, rev.ID)
 }
 
-// valid 换卡必须同时具备本人、公司、经办和两份密封引用。
+// valid 换卡必须同时具备本人、公司、经办、冻结范围摘要和两份密封引用。
 func (in CardRevision) valid() bool {
-	return in.Tenant > 0 && in.Book > 0 && in.Command > 0 && in.Person > 0 && in.Subject != "" && in.Company != "" &&
-		in.Member > 0 && in.Binding > 0 && in.ActorKey != "" && in.Card.ID > 0 && in.Reason.ID > 0 && digestOK(in.Basis) &&
-		in.Photo > 0 && in.Edition > 0 && !in.At.IsZero()
+	return in.basic() && in.identity() && in.frozen()
+}
+
+// basic 原单、人员、公司和命令必须齐备。
+func (in CardRevision) basic() bool {
+	return in.Tenant > 0 && in.Book > 0 && in.Command > 0 && in.Person > 0 && in.Subject != "" && in.Company != ""
+}
+
+// identity 经办、密封引用和锁内时刻不能缺失。
+func (in CardRevision) identity() bool {
+	return in.Member > 0 && in.Binding > 0 && in.ActorKey != "" && in.Card.ID > 0 && in.Reason.ID > 0 && !in.At.IsZero()
+}
+
+// frozen 提交时内容摘要、工作集、姓名和提交人须一并冻结。
+func (in CardRevision) frozen() bool {
+	return digestOK(in.Basis) && digestOK(in.ScopeBasis) && digestOK(in.Profile) && len(in.Works) > 0 &&
+		in.Name != "" && in.Submitter.Action != "" && in.Photo > 0 && in.Edition > 0
 }
 
 // newReview 首代待核行引用本次修订，版本与摘要由提交时冻结。
@@ -76,7 +96,8 @@ func (in CardRevision) newReview(ctx context.Context, tx *ent.Tx, revision int64
 // installRevision 修订正文只保存定位和摘要，不复制卡号或原因原文。
 func (in CardRevision) installRevision(ctx context.Context, tx *ent.Tx, caseID int64) (*ent.HcmRevision, error) {
 	body, err := json.Marshal(map[string]any{"field": "CARD", "card": in.Card.UID, "reason": in.Reason.UID,
-		"basis": in.Basis, "photo": in.Photo, "edition": in.Edition})
+		"basis": in.Basis, "scope_basis": in.ScopeBasis, "profile": in.Profile, "works": in.Works, "name": in.Name, "subject": in.Subject,
+		"submitter": in.Submitter, "photo": in.Photo, "edition": in.Edition})
 	if err != nil {
 		return nil, err
 	}

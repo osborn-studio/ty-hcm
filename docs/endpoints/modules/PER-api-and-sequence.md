@@ -233,3 +233,19 @@
 `basis` 之后增加工作、原资料或授权变化时，旧提交返回 409。相同请求号和载荷回读同一回执；同键异义返回 409。新版 PHONE 与命令、变更、事件同事务提交，旧版关闭，每份真实在职工作取得新的用途。
 
 实测：`TestPER0026FormalPhone` 从空库正式入职得到同一员工的两份工作，验证无权 HR 403、旧 basis 409、两工作采用、回执幂等和异义 409；UTC、Asia/Shanghai 均通过。`TestPER0066Bindings`、`TestPER0066Modes` 核对路由、OpenAPI、生成客户端及三种装配模式。
+
+## 在职共用资料 · 换工资卡（b04k 实测）
+
+以下入口同样独立绑定到 `PersonnelProfile`，仅在选账整合服务注册，目录与无选账整合模式为 404。换卡不进审批，由另一位 HR 独立核对；确认前沿用原卡，退回不改原卡。
+
+| 方法 | 路径 | 请求要点 | 实测结果 |
+| --- | --- | --- | --- |
+| ReadCardBasis | `POST /admin/v1/enterprise-personnel-profile/card/basis` | `personId` | 返回当前整卡摘要、`basis`、照片版本和在办状态；无 `requestCard` 授权返回 403 |
+| SubmitCard | `POST /admin/v1/enterprise-personnel-profile/card/submit` | `personId`、`requestId`、`basis`、`bank`、`number`、`holder`、`photoId`、`photoEdition`、`reason` | 持卡人须为本人、卡号保留前导零；只建立待核修订，回执 `state=PENDING`、`reviewId`、`generation`，不返回卡号或原因 |
+| ListCardReviews | `POST /admin/v1/enterprise-personnel-profile/card/reviews` | `personId` | 只列当前登录人仍有开放来源的本代待核，含 `reviewId`、`generation`、`basis` |
+| ReadCardPhoto | `POST /admin/v1/enterprise-personnel-profile/card/photo` | `personId`、`reviewId`、`generation` | 核对人按本代待核读取原照，返回 `content`（base64）、`viewKey`、`photoId`、`photoEdition` |
+| DisplayCardPhoto | `POST /admin/v1/enterprise-personnel-profile/card/display` | `personId`、`reviewId`、`generation`、`viewKey` | 登记原照已展示 `state=VIEWED`，确认前必须有该回执 |
+| ConfirmCard | `POST /admin/v1/enterprise-personnel-profile/card/confirm` | `personId`、`requestId`、`reviewId`、`generation`、`basis`、`recognition`、`explanation`、`otherOwner`、`ownerConfirmed` | 另一位 HR 看过原照且申请未变化时一次采用，返回 `state=APPLIED`、`profileId`、`edition`；换键冲突 409，提交人自核 403 |
+| ReturnCard | `POST /admin/v1/enterprise-personnel-profile/card/return` | `personId`、`requestId`、`reviewId`、`generation`、`reason` | 只关闭本代待核与来源并释放排他，返回 `state=RETURNED`，原卡不变 |
+
+原资料、原卡版本、提交人授权变化或核对人失权时，确认触发重核回收：内容变化整单失效，单纯核对人失权关闭旧来源并升代挂起，均不写现值。实测 `TestPER0027FormalCardConfirm`、`TestPER0027CardReassess`、`TestPER0027CardConfirmRace` 在 UTC、Asia/Shanghai 通过，concurrent `-race` 通过；0066 路由登记清单见 `plans/756044/tasks/0027-b04k-handoff.md`。

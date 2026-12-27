@@ -12,7 +12,8 @@ import (
 func (p *ProfileSession) CardCheckers(subject, maker string, works []ProfileWork) []per.ProfileGrant {
 	p.cardMaker = maker
 	fields := []string{"name", "bank.name", "bank.number", "bank.holder", "bank.photo"}
-	out := p.directGrants(p.x.me, "checkCard", subject, works, fields)
+	scope := GrantScope{Action: "checkCard", Subject: subject, Works: works, Fields: fields}
+	out := p.directGrants(p.x.me, scope)
 	// 当前登录人的委托来源与其直授分开保留。
 	if delegated, err := p.Grants("checkCard", subject, works, fields); err == nil {
 		out = append(out, delegated...)
@@ -21,7 +22,7 @@ func (p *ProfileSession) CardCheckers(subject, maker string, works []ProfileWork
 		if member.MembershipID == p.x.me.MembershipID {
 			continue
 		}
-		out = append(out, p.directGrants(member, "checkCard", subject, works, fields)...)
+		out = append(out, p.directGrants(member, scope)...)
 	}
 	// 复核请求必须携带独立经办人，核对人不能自核。
 	// 团队映射顺序不得影响入池依据。

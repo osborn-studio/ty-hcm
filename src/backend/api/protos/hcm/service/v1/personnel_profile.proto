@@ -12,6 +12,9 @@ service PersonnelProfile {
   rpc ListCardReviews(CardReviewQuery) returns (CardReviewListReply);
   rpc ReturnCard(CardReturnRequest) returns (CardReturnReply);
   rpc ConfirmCard(CardConfirmRequest) returns (CardConfirmReply);
+  // 核对人读取原照并登记已展示，确认前必须由本人完成。
+  rpc ReadCardPhoto(CardPhotoRequest) returns (CardPhotoReply);
+  rpc DisplayCardPhoto(CardDisplayRequest) returns (CardDisplayReply);
 }
 
 // 预取只指定当前人员和字段，企业账套从会话取得。
@@ -98,6 +101,7 @@ message CardReviewItem {
   string bank = 5;
   string masked = 6;
   string submitted_at = 7;
+  string basis = 8;
 }
 
 // 待核列表按提交时间排列。
@@ -141,4 +145,32 @@ message CardConfirmReply {
   string state = 1;
   string profile_id = 2;
   int64 edition = 3;
+}
+
+// 核对人取原照只按本代待核定位，不接受任意原件编号。
+message CardPhotoRequest {
+  string person_id = 1;
+  string review_id = 2;
+  int32 generation = 3;
+}
+
+// 原照正文与一次性查看键，展示回执必须使用同一代次。
+message CardPhotoReply {
+  bytes content = 1;
+  string view_key = 2;
+  string photo_id = 3;
+  int64 photo_edition = 4;
+}
+
+// 仅登记客户端确认已完整展示的原照，不重新授权原件。
+message CardDisplayRequest {
+  string person_id = 1;
+  string review_id = 2;
+  int32 generation = 3;
+  string view_key = 4;
+}
+
+// 展示回执闭合后才能被确认渠道的核看证明接受。
+message CardDisplayReply {
+  string state = 1;
 }

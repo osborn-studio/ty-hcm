@@ -31,6 +31,8 @@ var allowedActions = map[string]struct{}{
 	"ListCardReviews":    {},
 	"ReturnCard":         {},
 	"ConfirmCard":        {},
+	"ReadCardPhoto":      {},
+	"DisplayCardPhoto":   {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

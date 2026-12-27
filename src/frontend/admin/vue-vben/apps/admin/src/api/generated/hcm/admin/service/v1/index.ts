@@ -3960,6 +3960,12 @@ export interface PersonnelProfile {
   ConfirmCard(
     request: hcmservicev1_CardConfirmRequest,
   ): Promise<hcmservicev1_CardConfirmReply>;
+  ReadCardPhoto(
+    request: hcmservicev1_CardPhotoRequest,
+  ): Promise<hcmservicev1_CardPhotoReply>;
+  DisplayCardPhoto(
+    request: hcmservicev1_CardDisplayRequest,
+  ): Promise<hcmservicev1_CardDisplayReply>;
 }
 
 export function createPersonnelProfileClient(
@@ -4021,6 +4027,22 @@ export function createPersonnelProfileClient(
         service: 'PersonnelProfile',
         method: 'ConfirmCard',
       }) as Promise<hcmservicev1_CardConfirmReply>;
+    },
+    ReadCardPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/photo`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadCardPhoto',
+      }) as Promise<hcmservicev1_CardPhotoReply>;
+    },
+    DisplayCardPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/display`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'DisplayCardPhoto',
+      }) as Promise<hcmservicev1_CardDisplayReply>;
     },
   };
 }
@@ -4107,6 +4129,7 @@ export type hcmservicev1_CardReviewListReply = {
 // 单条待核不返回卡号原文或原因。
 export type hcmservicev1_CardReviewItem = {
   bank: string | undefined;
+  basis: string | undefined;
   generation: number | undefined;
   masked: string | undefined;
   personId: string | undefined;
@@ -4150,6 +4173,34 @@ export type hcmservicev1_CardConfirmRequest = {
 export type hcmservicev1_CardConfirmReply = {
   edition: string | undefined;
   profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 核对人取原照只按本代待核定位，不接受任意原件编号。
+export type hcmservicev1_CardPhotoRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 原照正文与一次性查看键，展示回执必须使用同一代次。
+export type hcmservicev1_CardPhotoReply = {
+  content: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 仅登记客户端确认已完整展示的原照，不重新授权原件。
+export type hcmservicev1_CardDisplayRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 展示回执闭合后才能被确认渠道的核看证明接受。
+export type hcmservicev1_CardDisplayReply = {
   state: string | undefined;
 };
 

@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // ViewRepo 所有回调使用传入的事务。缺失的职责适配不得退回普通查看。
@@ -181,4 +182,13 @@ func (r ViewRepo) RequireViewed(ctx context.Context, tx *ent.Tx, route per.ViewR
 		return errSecret
 	}
 	return f.complete(seen)
+}
+
+// CardShown 只为换卡核对用途闭合展示环节，普通预览或审批记录均不可替代。
+func (r ViewRepo) CardShown(ctx context.Context, t per.ViewTicket) error {
+	if t.Request.Route.Purpose != "CARD" {
+		return roles.ErrForbidden
+	}
+	_, err := r.transition(ctx, t, "VIEWED")
+	return err
 }

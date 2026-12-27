@@ -22,8 +22,10 @@ const _ = http.SupportPackageIsVersion1
 
 const OperationPersonnelProfileChangeProfilePhone = "/admin.service.v1.PersonnelProfile/ChangeProfilePhone"
 const OperationPersonnelProfileConfirmCard = "/admin.service.v1.PersonnelProfile/ConfirmCard"
+const OperationPersonnelProfileDisplayCardPhoto = "/admin.service.v1.PersonnelProfile/DisplayCardPhoto"
 const OperationPersonnelProfileListCardReviews = "/admin.service.v1.PersonnelProfile/ListCardReviews"
 const OperationPersonnelProfileReadCardBasis = "/admin.service.v1.PersonnelProfile/ReadCardBasis"
+const OperationPersonnelProfileReadCardPhoto = "/admin.service.v1.PersonnelProfile/ReadCardPhoto"
 const OperationPersonnelProfileReadProfileBasis = "/admin.service.v1.PersonnelProfile/ReadProfileBasis"
 const OperationPersonnelProfileReturnCard = "/admin.service.v1.PersonnelProfile/ReturnCard"
 const OperationPersonnelProfileSubmitCard = "/admin.service.v1.PersonnelProfile/SubmitCard"
@@ -31,8 +33,10 @@ const OperationPersonnelProfileSubmitCard = "/admin.service.v1.PersonnelProfile/
 type PersonnelProfileHTTPServer interface {
 	ChangeProfilePhone(context.Context, *v1.ProfilePhoneRequest) (*v1.ProfilePhoneReply, error)
 	ConfirmCard(context.Context, *v1.CardConfirmRequest) (*v1.CardConfirmReply, error)
+	DisplayCardPhoto(context.Context, *v1.CardDisplayRequest) (*v1.CardDisplayReply, error)
 	ListCardReviews(context.Context, *v1.CardReviewQuery) (*v1.CardReviewListReply, error)
 	ReadCardBasis(context.Context, *v1.CardBasisRequest) (*v1.CardBasisReply, error)
+	ReadCardPhoto(context.Context, *v1.CardPhotoRequest) (*v1.CardPhotoReply, error)
 	ReadProfileBasis(context.Context, *v1.ProfileBasisRequest) (*v1.ProfileBasisReply, error)
 	ReturnCard(context.Context, *v1.CardReturnRequest) (*v1.CardReturnReply, error)
 	SubmitCard(context.Context, *v1.CardSubmitRequest) (*v1.CardSubmitReply, error)
@@ -47,6 +51,8 @@ func RegisterPersonnelProfileHTTPServer(s *http.Server, srv PersonnelProfileHTTP
 	r.POST("/admin/v1/enterprise-personnel-profile/card/reviews", _PersonnelProfile_ListCardReviews0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-profile/card/return", _PersonnelProfile_ReturnCard0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-profile/card/confirm", _PersonnelProfile_ConfirmCard0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-profile/card/photo", _PersonnelProfile_ReadCardPhoto0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-profile/card/display", _PersonnelProfile_DisplayCardPhoto0_HTTP_Handler(srv))
 }
 
 func _PersonnelProfile_ReadProfileBasis0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
@@ -203,11 +209,57 @@ func _PersonnelProfile_ConfirmCard0_HTTP_Handler(srv PersonnelProfileHTTPServer)
 	}
 }
 
+func _PersonnelProfile_ReadCardPhoto0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.CardPhotoRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelProfileReadCardPhoto)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ReadCardPhoto(ctx, req.(*v1.CardPhotoRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.CardPhotoReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelProfile_DisplayCardPhoto0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.CardDisplayRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelProfileDisplayCardPhoto)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.DisplayCardPhoto(ctx, req.(*v1.CardDisplayRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.CardDisplayReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelProfileHTTPClient interface {
 	ChangeProfilePhone(ctx context.Context, req *v1.ProfilePhoneRequest, opts ...http.CallOption) (rsp *v1.ProfilePhoneReply, err error)
 	ConfirmCard(ctx context.Context, req *v1.CardConfirmRequest, opts ...http.CallOption) (rsp *v1.CardConfirmReply, err error)
+	DisplayCardPhoto(ctx context.Context, req *v1.CardDisplayRequest, opts ...http.CallOption) (rsp *v1.CardDisplayReply, err error)
 	ListCardReviews(ctx context.Context, req *v1.CardReviewQuery, opts ...http.CallOption) (rsp *v1.CardReviewListReply, err error)
 	ReadCardBasis(ctx context.Context, req *v1.CardBasisRequest, opts ...http.CallOption) (rsp *v1.CardBasisReply, err error)
+	ReadCardPhoto(ctx context.Context, req *v1.CardPhotoRequest, opts ...http.CallOption) (rsp *v1.CardPhotoReply, err error)
 	ReadProfileBasis(ctx context.Context, req *v1.ProfileBasisRequest, opts ...http.CallOption) (rsp *v1.ProfileBasisReply, err error)
 	ReturnCard(ctx context.Context, req *v1.CardReturnRequest, opts ...http.CallOption) (rsp *v1.CardReturnReply, err error)
 	SubmitCard(ctx context.Context, req *v1.CardSubmitRequest, opts ...http.CallOption) (rsp *v1.CardSubmitReply, err error)
@@ -247,6 +299,19 @@ func (c *PersonnelProfileHTTPClientImpl) ConfirmCard(ctx context.Context, in *v1
 	return &out, nil
 }
 
+func (c *PersonnelProfileHTTPClientImpl) DisplayCardPhoto(ctx context.Context, in *v1.CardDisplayRequest, opts ...http.CallOption) (*v1.CardDisplayReply, error) {
+	var out v1.CardDisplayReply
+	pattern := "/admin/v1/enterprise-personnel-profile/card/display"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelProfileDisplayCardPhoto))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *PersonnelProfileHTTPClientImpl) ListCardReviews(ctx context.Context, in *v1.CardReviewQuery, opts ...http.CallOption) (*v1.CardReviewListReply, error) {
 	var out v1.CardReviewListReply
 	pattern := "/admin/v1/enterprise-personnel-profile/card/reviews"
@@ -265,6 +330,19 @@ func (c *PersonnelProfileHTTPClientImpl) ReadCardBasis(ctx context.Context, in *
 	pattern := "/admin/v1/enterprise-personnel-profile/card/basis"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelProfileReadCardBasis))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelProfileHTTPClientImpl) ReadCardPhoto(ctx context.Context, in *v1.CardPhotoRequest, opts ...http.CallOption) (*v1.CardPhotoReply, error) {
+	var out v1.CardPhotoReply
+	pattern := "/admin/v1/enterprise-personnel-profile/card/photo"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelProfileReadCardPhoto))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

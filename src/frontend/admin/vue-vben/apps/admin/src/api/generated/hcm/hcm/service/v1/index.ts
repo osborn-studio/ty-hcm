@@ -2117,6 +2117,7 @@ export type CardReviewQuery = {
 // 单条待核不返回卡号原文或原因。
 export type CardReviewItem = {
   bank: string | undefined;
+  basis: string | undefined;
   generation: number | undefined;
   masked: string | undefined;
   personId: string | undefined;
@@ -2165,6 +2166,34 @@ export type CardConfirmRequest = {
 export type CardConfirmReply = {
   edition: string | undefined;
   profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 核对人取原照只按本代待核定位，不接受任意原件编号。
+export type CardPhotoRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 原照正文与一次性查看键，展示回执必须使用同一代次。
+export type CardPhotoReply = {
+  content: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 仅登记客户端确认已完整展示的原照，不重新授权原件。
+export type CardDisplayRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 展示回执闭合后才能被确认渠道的核看证明接受。
+export type CardDisplayReply = {
   state: string | undefined;
 };
 

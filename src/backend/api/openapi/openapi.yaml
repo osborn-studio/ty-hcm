@@ -740,6 +740,54 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/display:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_DisplayCardPhoto
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardDisplayRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardDisplayReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/photo:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadCardPhoto
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardPhotoRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardPhotoReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-profile/card/return:
         post:
             tags:
@@ -3896,6 +3944,49 @@ components:
                 ownerConfirmed:
                     type: boolean
             description: 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+        CardDisplayReply:
+            type: object
+            properties:
+                state:
+                    type: string
+            description: 展示回执闭合后才能被确认渠道的核看证明接受。
+        CardDisplayRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                viewKey:
+                    type: string
+            description: 仅登记客户端确认已完整展示的原照，不重新授权原件。
+        CardPhotoReply:
+            type: object
+            properties:
+                content:
+                    type: string
+                    format: bytes
+                viewKey:
+                    type: string
+                photoId:
+                    type: string
+                photoEdition:
+                    type: string
+            description: 原照正文与一次性查看键，展示回执必须使用同一代次。
+        CardPhotoRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+            description: 核对人取原照只按本代待核定位，不接受任意原件编号。
         CardReturnReply:
             type: object
             properties:
@@ -3938,6 +4029,8 @@ components:
                 masked:
                     type: string
                 submittedAt:
+                    type: string
+                basis:
                     type: string
             description: 单条待核不返回卡号原文或原因。
         CardReviewListReply:

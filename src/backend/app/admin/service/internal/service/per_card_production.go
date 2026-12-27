@@ -14,6 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -55,7 +56,7 @@ func (r *cardProduction) LockCard(ctx context.Context, tx *ent.Tx, photo int64) 
 		return CardBasis{}, err
 	}
 	// 照片版本和在办状态同事务回查，请求里的值只作定位。
-	edition, pending, err := r.cardState(ctx, tx, person.ID, photo)
+	edition, pending, err := r.cardState(ctx, tx, person, photo)
 	if err != nil {
 		return CardBasis{}, err
 	}
@@ -71,12 +72,12 @@ func (r *cardProduction) lockCard(ctx context.Context, tx *ent.Tx) error {
 }
 
 // cardState 回读照片版本和是否已有在办换卡。
-func (r *cardProduction) cardState(ctx context.Context, tx *ent.Tx, person, photo int64) (int64, bool, error) {
+func (r *cardProduction) cardState(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson, photo int64) (int64, bool, error) {
 	edition, err := cardEdition(ctx, tx, person, photo)
 	if err != nil {
 		return 0, false, err
 	}
-	pending, err := cardPending(ctx, tx, person)
+	pending, err := cardPending(ctx, tx, person.ID)
 	return edition, pending, err
 }
 
@@ -94,7 +95,7 @@ func (r *cardProduction) cardSubject(ctx context.Context) (*ent.HcmPerPerson, []
 }
 
 // cardEdition 未带照片时按零版本处理，其余只认本人在用原件。
-func cardEdition(ctx context.Context, tx *ent.Tx, person, photo int64) (int64, error) {
+func cardEdition(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson, photo int64) (int64, error) {
 	if photo <= 0 {
 		return 0, nil
 	}
@@ -189,12 +190,8 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 		return err
 	}
 	operator := r.session.Operator()
-	revision := data.CardRevision{Tenant: k.Scope.Tenant, Book: k.Scope.Book, Command: r.command.ID, Person: r.target.Person,
-		Subject: k.Scope.Subject, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
-		Binding: operator.Binding, ActorKey: operator.Person, Card: refs[0], Reason: refs[1], Basis: r.basis,
-		Photo: k.Photo, Edition: k.Edition, At: r.session.Now()}
 	// 原单、修订、参与人和待核行同事务建立。
-	row, err := data.CreateCardRevision(ctx, tx, revision)
+	row, err := data.CreateCardRevision(ctx, tx, r.revision(k, refs, operator))
 	if err != nil {
 		return err
 	}
@@ -203,6 +200,15 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 	}
 	r.reply = &api.CardSubmitReply{State: "PENDING", ReviewId: fmt.Sprint(row.ID), Generation: row.Generation}
 	return r.session.FinishCommand(r.command, r.reply)
+}
+
+// revision 提交时冻结范围摘要、工作集、姓名和提交人授权。
+func (r *cardProduction) revision(k CardBasis, refs [2]data.SecretRef, operator data.EntryOperator) data.CardRevision {
+	return data.CardRevision{Tenant: k.Scope.Tenant, Book: k.Scope.Book, Command: r.command.ID, Person: r.target.Person,
+		Subject: k.Scope.Subject, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
+		Binding: operator.Binding, ActorKey: operator.Person, Card: refs[0], Reason: refs[1], Basis: r.basis,
+		ScopeBasis: k.Scope.Basis, Profile: k.Scope.Profile, Works: k.Scope.Works, Name: k.Name, Submitter: k.Scope.Submitter,
+		Photo: k.Photo, Edition: k.Edition, At: r.session.Now()}
 }
 
 // seal 整卡和原因分别密封，正文写后立即清除。
@@ -245,13 +251,23 @@ func (r *cardProduction) sources(ctx context.Context, tx *ent.Tx, row *ent.HcmPe
 	return out
 }
 
-// cardPhoto 只接受本企业、本人仍在用的原件和实际版本。
-func cardPhoto(ctx context.Context, tx *ent.Tx, person, id int64) (int64, error) {
-	row, err := tx.HcmPerAsset.Query().Where(a.ID(id), a.SupersededAtIsNil()).Only(ctx)
+// cardPhoto 只接受本企业、本人仍在用的整卡原件和实际版本。
+func cardPhoto(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson, id int64) (int64, error) {
+	row, err := tx.HcmPerAsset.Query().Where(a.ID(id), a.TenantID(person.TenantID), a.Category("BANK_CARD"), a.SupersededAtIsNil()).Only(ctx)
 	if err != nil || row.Edition <= 0 {
 		return 0, roles.ErrNotFound
 	}
-	ok, err := tx.HcmPerSecret.Query().Where(s.ID(row.SecretID), s.PersonID(person), s.CipherNotNil(), s.PurgedAtIsNil(), s.EraseState("OPEN")).Exist(ctx)
+	secret, err := tx.HcmPerSecret.Query().Where(s.ID(row.SecretID), s.TenantID(person.TenantID), s.Item("ASSET"),
+		s.CipherNotNil(), s.PurgedAtIsNil(), s.EraseState("OPEN")).Only(ctx)
+	if err != nil {
+		return 0, roles.ErrForbidden
+	}
+	// 本人入职原件以用途归属本人主体，其他人员共用照片不因入职上传被接受。
+	if secret.PersonID != nil && *secret.PersonID == person.ID {
+		return row.Edition, nil
+	}
+	ok, err := tx.HcmPerRetention.Query().Where(u.SecretID(secret.ID), u.TenantID(person.TenantID),
+		u.SubjectKey(person.PersonKey), u.State("OPEN"), u.ClosedAtIsNil()).Exist(ctx)
 	if err != nil || !ok {
 		return 0, roles.ErrForbidden
 	}
