@@ -21,6 +21,8 @@ import (
 // openingSession 事务内核准的岗位、待遇及完整人组。
 type openingSession struct {
 	*importSession
+	parts   []*openingSession      // 按原件顺序核准的公司主岗
+	origin  string                 // 本行在企业内的工号来源
 	in      *api.OpeningRequest    // 仅在本次请求存在
 	vault   data.SecretRepo        // 当前企业受控存储
 	lookup  perstore.Lookup        // 当日获权范围
@@ -121,27 +123,59 @@ func (x *openingSession) prepareOpening(raw []byte) error {
 		return err
 	}
 	rows, err := perfile.OpeningLayout.Check(raw)
-	if err != nil || len(rows) != 1 || len(rows[0].Issues) != 0 {
+	if err != nil || len(rows) == 0 || rows[0].Values["公司"] != t.Company {
 		return roles.ErrInvalid
 	}
-	x.row = rows[0]
-	v := x.row.Values
-	if v["公司"] != t.Company || v["门店"] != q.Store {
-		return roles.ErrForbidden
-	}
-	// 只将已核实的全职主岗交给实占服务。
-	if err = x.validateOpening(); err != nil {
+	if err = x.bindRows(rows); err != nil {
 		return err
 	}
 	return x.freezeOpening(t)
 }
 
-// validateOpening 同时满足岗位责任和人员身份。
-func (x *openingSession) validateOpening() error {
-	if err := x.openingFacts(); err != nil {
+// bindRows 新名单按一位员工整组办理，各公司的岗位、薪资和原号独立保留。
+func (x *openingSession) bindRows(rows []perfile.Row) error {
+	x.row = rows[0]
+	if err := x.openingIdentity(); err != nil {
 		return err
 	}
-	return x.openingIdentity()
+	facts := map[int]perfile.ImportIdentity{}
+	for i, r := range rows {
+		v := r.Values
+		if len(r.Issues) > 0 || v["门店"] != x.store || !x.sameProfile(v) {
+			return roles.ErrInvalid
+		}
+		a := perfile.ImportIdentity{Company: v["公司"], Subject: x.frozen.Subject, StaffNo: v["原工号"], Book: x.lookup.Book}
+		facts[r.Line] = a
+		// 首行承载本账套主单，后续公司保留各自核准版本。
+		if err := x.addPart(i, r, a.Origin(x.lookup.Tenant)); err != nil {
+			return err
+		}
+	}
+	return x.bindOpening(rows, facts)
+}
+
+// sameProfile 共用值须逐项同意，不以同名代替同证件。
+func (x *openingSession) sameProfile(v map[string]string) bool {
+	for _, k := range []string{"姓名", "手机号", "证件类型", "证件号码", "开户银行", "银行卡号"} {
+		if x.row.Values[k] != v[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// addPart 本行先按当期独立雇主版本核实。
+func (x *openingSession) addPart(i int, r perfile.Row, key string) error {
+	y := x
+	if i > 0 {
+		y = &openingSession{importSession: x.importSession, in: x.in, vault: x.vault, lookup: x.lookup, frozen: x.frozen, row: r}
+	}
+	y.origin = key
+	if err := y.openingFacts(); err != nil {
+		return err
+	}
+	x.parts = append(x.parts, y)
+	return nil
 }
 
 // openingFacts 启用日决定岗位和工资组合的择期，不从真实入职日回溯占用。
@@ -201,20 +235,28 @@ func (x *openingSession) openingIdentity() error {
 	}
 	// 主体用企业内核准的独立匹配键派生，原工号不作为人员身份。
 	x.frozen.Subject = orgDigest([]any{"OPENING", q.Tenant, marker})
-	return x.bindOpening()
+	return nil
 }
 
 // bindOpening 对照全组原工号与真实人员键生成稳定组号。
-func (x *openingSession) bindOpening() error {
-	q, v := x.lookup, x.row.Values
-	a := perfile.ImportIdentity{Company: v["公司"], Subject: x.frozen.Subject, StaffNo: v["原工号"], Book: q.Book}
-	g, err := perfile.OpeningLayout.Bind(q.Tenant, []perfile.Row{x.row}, map[int]perfile.ImportIdentity{x.row.Line: a})
+func (x *openingSession) bindOpening(rows []perfile.Row, facts map[int]perfile.ImportIdentity) error {
+	q := x.lookup
+	g, err := perfile.OpeningLayout.Bind(q.Tenant, rows, facts)
 	if err != nil || len(g) != 1 || g[0].Issue != "" {
 		return roles.ErrConflict
 	}
-	route := perstore.ImportRoute{Row: x.row.Line, Book: q.Book, Origin: a.Origin(q.Tenant)}
-	x.unit = perstore.ImportGroup{Tenant: q.Tenant, Book: q.Book, Key: g[0].Key, Digest: g[0].Digest, Lines: []perstore.ImportRoute{route}}
+	x.unit = perstore.ImportGroup{Tenant: q.Tenant, Book: q.Book, Key: g[0].Key, Digest: g[0].Digest}
+	for _, y := range x.parts {
+		x.unit.Lines = append(x.unit.Lines, perstore.ImportRoute{Row: y.row.Line, Book: q.Book, Origin: y.origin})
+	}
 	return nil
+}
+
+// linkParts 账套内同一人组共用一份核对修订及同一命令。
+func (x *openingSession) linkParts() {
+	for _, y := range x.parts {
+		y.rev, y.group, y.command, y.frozen, y.unit = x.rev, x.group, x.command, x.frozen, x.unit
+	}
 }
 
 // openingDocument 对应受控资料的证件类别。

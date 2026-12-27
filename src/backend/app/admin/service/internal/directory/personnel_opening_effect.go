@@ -50,6 +50,16 @@ func (x *openingSession) openingEffect() error {
 
 // saveOpeningEffect 原来登记的来源和生效记录逐项对应，不能漏掉组中任何原件。
 func (x *openingSession) saveOpeningEffect(exec int64, result string) error {
+	for _, y := range x.parts {
+		if err := y.recordPartEffect(exec, result); err != nil {
+			return err
+		}
+	}
+	return x.finishOpening()
+}
+
+// recordPartEffect 逐项核销原工号占用并登记同一执行回执。
+func (x *openingSession) recordPartEffect(exec int64, result string) error {
 	source := x.openingClaim()
 	if err := source.close("APPLIED"); err != nil {
 		return err
@@ -57,10 +67,7 @@ func (x *openingSession) saveOpeningEffect(exec int64, result string) error {
 	err := x.Tx.HcmPerEffect.Create().SetTenantID(x.lookup.Tenant).SetBookID(x.lookup.Book).SetRevisionID(x.rev.ID).
 		SetSourceSystem(source.system).SetSourceKind(source.kind).SetSourceKey(source.key).SetSourceVersion(source.version).
 		SetDigest(source.digest).SetExecutionID(exec).SetResultRef(result).SetAppliedAt(x.Now).Exec(x.ctx)
-	if err != nil {
-		return err
-	}
-	return x.finishOpening()
+	return err
 }
 
 // finishOpening 单组只更新已独立批准且仍与原尝试对应的明细。

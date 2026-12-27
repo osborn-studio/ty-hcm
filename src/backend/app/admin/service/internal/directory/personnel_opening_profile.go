@@ -6,22 +6,24 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/perstore"
 	"time"
 )
 
-// openingProfile 不把启用日当成真实入职日，原册工作保留独立业务来源。
-func (x *openingSession) openingProfile(r perstore.OnboardRows, emp int64) error {
+// openingDate 不把启用日当成真实入职日，原册工作保留独立业务来源。
+func (x *openingSession) openingDate(emp int64) error {
 	v := x.row.Values
 	day, err := time.Parse(time.DateOnly, v["入职日期"])
 	if err != nil {
 		return err
 	}
-	if err = x.Tx.HcmPerEmployment.UpdateOneID(emp).SetHiredOn(day).SetEpisodeKey(x.unit.Lines[0].Origin).Exec(x.ctx); err != nil {
-		return err
-	}
-	u := data.ProfileUse{Book: r.Book, Company: r.Company, Work: emp}
-	a := data.ProfileAdoption{Tenant: r.Tenant, Person: r.PersonID, Revision: &r.Revision, Command: x.command.ID, At: x.Now, Uses: []data.ProfileUse{u}}
+	return x.Tx.HcmPerEmployment.UpdateOneID(emp).SetHiredOn(day).SetEpisodeKey(x.origin).Exec(x.ctx)
+}
+
+// openingProfile 共同资料绑定整组工作的采用范围。
+func (x *openingSession) openingProfile(id int64, uses []data.ProfileUse) error {
+	v := x.row.Values
+	var err error
+	a := data.ProfileAdoption{Tenant: x.lookup.Tenant, Person: id, Revision: &x.rev.ID, Command: x.command.ID, At: x.Now, Uses: uses}
 	// 现值四类分别建立，不将原件下载权限传播到单项。
 	if err = x.openingField(a, "NAME", []byte(v["姓名"])); err != nil {
 		return err

@@ -13,7 +13,7 @@ import (
 
 // installOpening 与入职共用工作、状态、主职和待遇的首版写入。
 func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string) error {
-	if len(plan.Create) != 1 || len(plan.Pay) != 0 || proof == "" {
+	if len(plan.Create) != len(x.parts) || len(plan.Pay) != 0 || proof == "" {
 		return roles.ErrConflict
 	}
 	event, err := x.log(x.command, x.command.ObjectKey, workLog{Before: x.rev.Version, After: x.rev.Version + 1, Receipt: x.group.ID})
@@ -25,12 +25,41 @@ func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string)
 		return err
 	}
 	// 工作及首个主职来自同一计划。
-	rows := x.openingRows(plan.Create[0], proof, p.ID, event)
-	emp, segment, err := rows.Insert(x.ctx, x.Tx)
-	if err != nil {
-		return err
+	return x.installGroup(plan.Create, proof, p.ID, event)
+}
+
+// installGroup 按原号来源匹配核准行，同一人的资料只建立一次。
+func (x *openingSession) installGroup(create []perstore.OpeningRow, proof string, id, event int64) error {
+	byOrigin := x.openingOrigins()
+	var uses []data.ProfileUse
+	// 每份工作分别保留公司归属和资料用途。
+	for _, row := range create {
+		y := byOrigin[row.Origin]
+		if y == nil {
+			return roles.ErrConflict
+		}
+		delete(byOrigin, row.Origin)
+		// 实际归属由各行岗位政策决定。
+		rows := y.openingRows(row, proof, id, event)
+		emp, segment, err := rows.Insert(x.ctx, x.Tx)
+		if err != nil {
+			return err
+		}
+		if err = y.installOpeningDetails(rows, emp, segment); err != nil {
+			return err
+		}
+		uses = append(uses, data.ProfileUse{Book: rows.Book, Company: rows.Company, Work: emp})
 	}
-	return x.installOpeningDetails(rows, emp, segment)
+	return x.openingProfile(id, uses)
+}
+
+// openingOrigins 按来源关联每行的实际公司。
+func (x *openingSession) openingOrigins() map[string]*openingSession {
+	byOrigin := map[string]*openingSession{}
+	for _, y := range x.parts {
+		byOrigin[y.origin] = y
+	}
+	return byOrigin
 }
 
 // installOpeningDetails 原号归属和首版待遇均不可晚于实占。
@@ -42,7 +71,7 @@ func (x *openingSession) installOpeningDetails(rows perstore.OnboardRows, emp, s
 	if err = x.openingPay(rows, emp); err != nil {
 		return err
 	}
-	if err = x.openingProfile(rows, emp); err != nil {
+	if err = x.openingDate(emp); err != nil {
 		return err
 	}
 	return x.openingBasis(rows, emp, segment)
@@ -62,7 +91,7 @@ func (x *openingSession) openingPerson(proof string) (*ent.HcmPerPerson, error) 
 func (x *openingSession) openingRows(row perstore.OpeningRow, proof string, person, event int64) perstore.OnboardRows {
 	p, d := x.post, x.duty
 	return perstore.OnboardRows{Tenant: x.lookup.Tenant, Book: x.lookup.Book, Revision: x.rev.ID, PersonID: person, EventID: event, OrgID: p.OrgID, Day: x.rule.Day, Company: p.EmployerKey,
-		Relation: "FULL_TIME", Proof: proof, Status: d.Status, StaffNo: row.Number, EmploymentNo: fmt.Sprintf("opening-%d", x.rev.ID), Segment: row.Job.Job, Worksite: d.Worksite,
+		Relation: "FULL_TIME", Proof: proof, Status: d.Status, StaffNo: row.Number, EmploymentNo: fmt.Sprintf("opening-%d-%d", x.rev.ID, x.row.Line), Segment: row.Job.Job, Worksite: d.Worksite,
 		Zone: x.rule.Zone, Position: p.PositionKey, Share: "1", FTE: row.Job.FTE, Quota: row.Job.Quota, Occupancy: row.Job.Job, PayGroup: d.PayGroup, Payor: d.Payor, Currency: d.Currency}
 }
 

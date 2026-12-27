@@ -17,9 +17,21 @@ func (x *openingSession) freezeOpening(t perstore.ImportTemplateRef) error {
 	}
 	f := &x.frozen
 	f.Maker = maker.Basis
-	f.Facts = orgDigest([]any{x.unit, t, x.rule.Enable.ID, x.rule.Rule.PolicyID, x.post.ID, x.duty.Duty.ID, x.duty.Payroll.ID, f.Maker, f.Binding, f.Attempt})
+	numbers := map[string]string{}
+	var deps []int64
+	for _, y := range x.parts {
+		numbers[y.post.EmployerKey] = y.row.Values["原工号"]
+		deps = append(deps, y.rule.Enable.ID, y.rule.Rule.PolicyID, y.post.ID, y.duty.Duty.ID, y.duty.Payroll.ID)
+	}
+	f.Facts = orgDigest(x.unit, t, deps, f.Maker, f.Binding, f.Attempt)
 	// 每家公司原号必须先查历史水位。
-	q := data.OpeningNumbers{Tenant: x.lookup.Tenant, Person: f.Subject, Original: map[string]string{t.Company: x.row.Values["原工号"]}}
+	return x.checkNumbers(numbers)
+}
+
+// checkNumbers 未核准跳号前不办理。
+func (x *openingSession) checkNumbers(numbers map[string]string) error {
+	f := x.frozen
+	q := data.OpeningNumbers{Tenant: x.lookup.Tenant, Person: f.Subject, Original: numbers}
 	raised, err := data.CheckOpeningNumbers(x.ctx, x.Tx, q)
 	if err != nil {
 		return err
@@ -55,9 +67,13 @@ func (x *openingSession) openingAuthority(r personnelRead, action string) (per.A
 		if r.proof.Denied(r.cat, it.ID, x.object) || !personnelAllowed(r.q, it, row) {
 			continue
 		}
-		area := per.ActionArea{Book: x.lookup.Book, Company: x.row.Values["公司"], Store: x.store}
-		basis := orgDigest([]any{r.cat.Version, r.q.Member, r.q.Actor, row.DirectID, row.AssignmentID, row.GrantID, row.ItemID, area})
-		return per.ActionAuthority{Tenant: x.lookup.Tenant, Root: r.q.Actor, Action: action, Areas: []per.ActionArea{area}, Basis: basis, Salary: true}, nil
+		// 同一授权覆盖本次门店下的各公司。
+		areas := make([]per.ActionArea, len(x.parts))
+		for i, y := range x.parts {
+			areas[i] = per.ActionArea{Book: x.lookup.Book, Company: y.post.EmployerKey, Store: x.store}
+		}
+		basis := orgDigest([]any{r.cat.Version, r.q.Member, r.q.Actor, row.DirectID, row.AssignmentID, row.GrantID, row.ItemID, areas})
+		return per.ActionAuthority{Tenant: x.lookup.Tenant, Root: r.q.Actor, Action: action, Areas: areas, Basis: basis, Salary: true}, nil
 	}
 	return per.ActionAuthority{}, roles.ErrForbidden
 }
