@@ -45,7 +45,7 @@ func (v *exitReview) reviewProposal(t *approvalTicket) error {
 		if err := v.checkChange(a); err != nil || t == nil {
 			return err
 		}
-		return v.requireExitCheck(t)
+		return v.changeSigners(t)
 	}
 	if v.current.State != "APPLIED" || v.link.Source != v.arrangement() || v.job.ExitRef == nil || v.job.ValidUntil == nil || !v.authorizedExit(a, v.link.Action) {
 		return ErrConflict

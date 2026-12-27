@@ -49,13 +49,31 @@ func (v *exitReview) recoverExit(actor flow.Actor) error {
 	return v.recoveryScope(actor)
 }
 
-// recoveryScope 直接审批和提出分别校验。
+// recoveryScope 申请环节只核实际经办的完整范围。
 func (v *exitReview) recoveryScope(actor flow.Actor) error {
 	if !v.exitScope(actor, strings.ToLower(v.link.Action), "submit", "DRAFT") {
 		return ErrForbidden
 	}
-	if actor != workActor(v.me) && !v.exitScope(workActor(v.me), "approve", "approve", "PENDING") {
-		return ErrForbidden
+	return nil
+}
+
+// changeSigners 选中原店来源后再逐店核对当前双方，不能用另一个候选人的授权补足。
+func (v *exitReview) changeSigners(t *approvalTicket) error {
+	if err := v.requireExitCheck(t); err != nil {
+		return err
+	}
+	if t.pool == nil || t.pool.chosen == nil || t.pool.chosen.Candidate.Assignee != workActor(v.me) {
+		return ErrConflict
+	}
+	if v.recovery == nil {
+		return nil
+	}
+	// 直接办理与代理采用同一原店选中来源。
+	c := t.pool.chosen.Candidate
+	for _, a := range []flow.Actor{c.Assignee, c.Principal} {
+		if !v.exitScope(a, "approve", "approve", "PENDING") {
+			return ErrForbidden
+		}
 	}
 	return nil
 }
