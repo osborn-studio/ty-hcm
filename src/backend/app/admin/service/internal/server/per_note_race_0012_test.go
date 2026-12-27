@@ -116,12 +116,23 @@ func TestPER0012RebindLost(t *testing.T) {
 	a, spec := liveRoster(t)
 	in := noteInput(t, a, spec["arrivalDate"])
 	var commits atomic.Int32
-	injectPER0010Commit(a.db.Client, func(next ent.Committer) ent.Committer {
+	injectPER0010Commit(a.db.Client, lostNoteReceipt12(t, a, &commits))
+	out := a.reader.call(t, rosterPath+"note", in, 403)
+	noteClosed0012(t, out, in)
+	if commits.Load() != 1 {
+		t.Fatal("提交未知后重复落库或未产生提交")
+	}
+	verifyNote0012(t, a, in, in)
+}
+
+
+// lostNoteReceipt12 仅丢弃首次备注提交的回执并换绑；后续独立授权正常提交，不被同一钩子拖入未知结果。
+func lostNoteReceipt12(t *testing.T, a *approvalEnv, commits *atomic.Int32) ent.CommitHook {
+	return func(next ent.Committer) ent.Committer {
 		return ent.CommitFunc(func(ctx context.Context, tx *ent.Tx) error {
 			if err := next.Commit(ctx, tx); err != nil {
 				return err
 			}
-			// 只丢失首次备注提交的回执；后续独立授权走正常提交，不被同一钩子拖入未知结果。
 			if commits.Add(1) > 1 {
 				return nil
 			}
@@ -129,13 +140,7 @@ func TestPER0012RebindLost(t *testing.T) {
 			rebindExportReader(t, a)
 			return context.DeadlineExceeded
 		})
-	})
-	out := a.reader.call(t, rosterPath+"note", in, 403)
-	noteClosed0012(t, out, in)
-	if commits.Load() != 1 {
-		t.Fatal("提交未知后重复落库或未产生提交")
 	}
-	verifyNote0012(t, a, in, in)
 }
 
 // noteClosed0012 核验序列化后的完整错误对象，不能在元数据或嵌套详情夹带内容。

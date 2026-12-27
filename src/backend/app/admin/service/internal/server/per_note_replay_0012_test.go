@@ -34,7 +34,10 @@ func TestPER0012NoteNextDay(t *testing.T) {
 	if fresh["key"] == out["key"] || fresh["version"] != "1" {
 		t.Fatal("未跨越名册页有效日或首次保存失败")
 	}
-	checkNextDay12(t, a, q, fresh, clock)
+	checkNextDay12(t, a, q, fresh)
+	// 回查断言完成后恢复原业务日，撤权和独立查阅仍走真实入口，不借合成时钟跳过会话核对。
+	clock.choose0037(t, time.Now().UTC().Format(time.DateOnly))
+	verifyNote0012(t, a, q, q)
 	revokeNote12(t, a)
 	a.reader.call(t, rosterPath+"note", q, 403)
 }
@@ -69,7 +72,7 @@ func extendNoteGrants12(t *testing.T, a *approvalEnv) {
 }
 
 // checkNextDay12 回查返回当前可见行，不提升旧凭据为新写权限。
-func checkNextDay12(t *testing.T, a *approvalEnv, q, fresh object, clock *formalClock0037) {
+func checkNextDay12(t *testing.T, a *approvalEnv, q, fresh object) {
 	t.Helper()
 	before := legacyCounts18(t, a.fixture)
 	got := a.reader.call(t, rosterPath+"note", q, 200)
@@ -85,9 +88,6 @@ func checkNextDay12(t *testing.T, a *approvalEnv, q, fresh object, clock *formal
 	if !slices.Equal(before, legacyCounts18(t, a.fixture)) {
 		t.Fatal("跨日重放新增受理或事件")
 	}
-	// 回查断言完成后恢复原业务日，撤权和独立查阅仍走真实入口，不借合成时钟跳过会话核对。
-	clock.choose0037(t, time.Now().UTC().Format(time.DateOnly))
-	verifyNote0012(t, a, q, q)
 }
 
 // revokeNote12 仅撤备注权，保留原账套和名册查看权限。
