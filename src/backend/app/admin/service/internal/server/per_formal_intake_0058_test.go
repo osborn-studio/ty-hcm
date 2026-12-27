@@ -199,6 +199,8 @@ func publishIntake58(t *testing.T, x *formal0037, count int, valid time.Duration
 	if valid > 0 {
 		grant["until"] = time.Now().UTC().Add(valid).Format(time.RFC3339)
 	}
+	// 正式保护阶段要求直授对应独立批准依据。
+	grantDocument(t, directApproval(t, x.fixture, grant))
 	directCommit(t, x.fixture, grant)
 	perDirect(t, x.fixture, x.maker.User.UserID, "import_download")
 	raw, err := perfile.HireLayout.Template([]string{"1"})

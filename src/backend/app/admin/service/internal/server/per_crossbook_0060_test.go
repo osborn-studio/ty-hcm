@@ -17,6 +17,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpostversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
@@ -168,7 +169,22 @@ func cloneGrant60(t *testing.T, x *formal0037, book int64, g *ent.HcmDirectGrant
 	if g.NodeCode != nil {
 		b.SetNodeCode(*g.NodeCode)
 	}
-	b.ExecX(x.ctx)
+	cloned := b.SaveX(x.ctx)
+	cloneBasis60(t, x, g, cloned)
+}
+
+// cloneBasis60 复制原直授的独立批准依据到第二账套，授权投影才能继续识别。
+func cloneBasis60(t *testing.T, x *formal0037, old, next *ent.HcmDirectGrant) {
+	t.Helper()
+	book := next.BookID
+	rows := x.db.Client.HcmPerGrantBasis.Query().Where(hcmpergrantbasis.TenantID(old.TenantID),
+		hcmpergrantbasis.BookID(old.BookID), hcmpergrantbasis.GrantRowID(old.ID), hcmpergrantbasis.AccessLinkIDIsNil()).AllX(x.ctx)
+	for _, src := range rows {
+		// 原直授均为独立批准，只改账套和授权行主键。
+		x.db.Client.HcmPerGrantBasis.Create().SetTenantID(src.TenantID).SetBookID(book).SetVersion(1).
+			SetKind(src.Kind).SetGrantRowID(next.ID).SetSourceKey(src.SourceKey).SetBindingID(src.BindingID).
+			SetProofRef(src.ProofRef).SetStartAt(src.StartAt).SetNillableEndAt(src.EndAt).SetState(src.State).ExecX(x.ctx)
+	}
 }
 
 // moveCeiling60 将受控对象键从主账门店改为第二账套门店。

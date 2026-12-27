@@ -249,8 +249,8 @@ func (c OpeningNameCall) work(query CandidateQuery) (openingNameWork, error) {
 func openingMarkPhotos(rows []perstore.Candidate, copies *nameCopyBatch) {
 	for i := range rows {
 		// 无照片路径由共用入口另行核实，不能在此伪造可用。
-		if copies.has(rows[i].ID) {
-			rows[i].Photo = "AVAILABLE"
+		if state := copies.state(rows[i].ID); state != "" {
+			rows[i].Photo = state
 		}
 	}
 }
