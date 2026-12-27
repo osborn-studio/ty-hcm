@@ -43,7 +43,7 @@ func (s *Platform) DownloadPersonnelExport(ctx context.Context, in *api.Personne
 // exportCall 沿用服务统一禁缓存响应，并在名册错误转换前识别文件限流。
 func exportCall[T any](ctx context.Context, s *Platform, in proto.Message, run func(directory.SelfAccess) (*T, error)) (*T, error) {
 	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*T, error) {
-		out, err := run(a)
+		out, err := run(a.WithDaily(s.dailyVault(a)))
 		return out, exportError(ctx, err)
 	})
 }

@@ -114,7 +114,7 @@ func (r DailyAssignment) columns(a per.FieldAccess, m per.FieldMatrix) map[strin
 func (r DailyAssignment) stage() bool {
 	q, w := r.Request, r.Work
 	if w.Kind == "ENTRY" {
-		return w.Valid && w.Submitted && (q.State == "APPROVING" || q.State == "PENDING_ARRIVAL")
+		return w.Valid && w.Submitted && (q.State == "APPROVING" || q.State == "ARRIVAL" || q.State == "PENDING_ARRIVAL")
 	}
 	if w.LastDay != "" && w.LastDay < q.Date {
 		return w.Confirmed && q.State == "EXIT"

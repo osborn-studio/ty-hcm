@@ -38,8 +38,7 @@ func (x *rosterSession) facts() error {
 	if x.query.View == "PENDING" {
 		return nil
 	}
-	f := &rosterFacts{rosterSession: x, jobs: map[int64]*ent.HcmPerEmployment{}, people: map[int64]*ent.HcmPerPerson{},
-		numbers: map[int64][]*ent.HcmPerIdentifier{}, states: map[int64][]*ent.HcmPerTerm{}, revisions: map[int64]*ent.HcmRevision{}, effects: map[int64]*ent.HcmPerEffect{}}
+	f := x.newRosterFacts()
 	if err := f.find(); err != nil || len(f.segments) == 0 {
 		return err
 	}
@@ -126,16 +125,9 @@ func (f *rosterFacts) identities() error {
 		ids = append(ids, j.PersonID)
 	}
 	tenant := f.access.q.Tenant
-	subjects := hcmperperson.Or(hcmperperson.IDIn(ids...), hcmperperson.PersonKey(f.access.q.Actor))
-	people, err := f.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(tenant), subjects).All(f.ctx)
-	if err != nil {
+	if err := f.workPeople(tenant, ids); err != nil {
 		return err
 	}
-	// 复用同一人员记录。
-	if err := f.resolvePeople(people); err != nil {
-		return err
-	}
-	f.resolveActor(people)
 	return f.staffNumbers(tenant, ids)
 }
 
@@ -301,5 +293,26 @@ func rosterDependency(matched bool) error {
 	if !matched {
 		return roles.ErrConflict
 	}
+	return nil
+}
+
+// newRosterFacts 历史和正式日名册共享同一批量读取器。
+func (x *rosterSession) newRosterFacts() *rosterFacts {
+	return &rosterFacts{rosterSession: x, jobs: map[int64]*ent.HcmPerEmployment{}, people: map[int64]*ent.HcmPerPerson{},
+		numbers: map[int64][]*ent.HcmPerIdentifier{}, states: map[int64][]*ent.HcmPerTerm{}, revisions: map[int64]*ent.HcmRevision{}, effects: map[int64]*ent.HcmPerEffect{}}
+}
+
+// workPeople 先批量定位真实人员及本人回避所需的现行根。
+func (f *rosterFacts) workPeople(tenant int64, ids []int64) error {
+	subjects := hcmperperson.Or(hcmperperson.IDIn(ids...), hcmperperson.PersonKey(f.access.q.Actor))
+	people, err := f.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(tenant), subjects).All(f.ctx)
+	if err != nil {
+		return err
+	}
+	// 复用同一人员记录。
+	if err := f.resolvePeople(people); err != nil {
+		return err
+	}
+	f.resolveActor(people)
 	return nil
 }

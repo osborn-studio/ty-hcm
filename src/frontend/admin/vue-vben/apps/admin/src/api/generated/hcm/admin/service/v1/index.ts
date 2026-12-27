@@ -3567,6 +3567,87 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 正式日名册依据每日有效关系按人归并。
+export interface PersonnelDaily {
+  ListDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  DetailDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  ExportDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_PersonnelExportReply>;
+}
+
+export function createPersonnelDailyClient(
+  transport: ClientTransport,
+): PersonnelDaily {
+  return {
+    ListDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ListDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    DetailDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'DetailDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    ExportDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/export`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ExportDaily',
+      }) as Promise<hcmservicev1_PersonnelExportReply>;
+    },
+  };
+}
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type hcmservicev1_DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
+};
+
+// 导出后仅凭原受理号继续进度和下载。
+export type hcmservicev1_DailyRosterReply = {
+  fte: string | undefined;
+  items: hcmservicev1_DailyRosterLine[] | undefined;
+  jobs: number | undefined;
+  page: number | undefined;
+  reset: boolean | undefined;
+  segments: number | undefined;
+  snapshot: string | undefined;
+  total: number | undefined;
+};
+
+// 没有权限的字段不提供键。
+export type hcmservicev1_DailyRosterLine = {
+  fields: { [key: string]: string } | undefined;
+  key: string | undefined;
+  multiple: boolean | undefined;
+  progress: string | undefined;
+  reentering: boolean | undefined;
+  support: string[] | undefined;
+};
+
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
 export interface PersonnelEntry {
   ListMyEntries(
@@ -4044,6 +4125,7 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelDaily?: PersonnelDaily;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelIntake?: PersonnelIntake;
@@ -4087,6 +4169,10 @@ export class ApiClient {
 
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
+  }
+
+  get personnelDaily(): PersonnelDaily {
+    return this._personnelDaily ??= createPersonnelDailyClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {
