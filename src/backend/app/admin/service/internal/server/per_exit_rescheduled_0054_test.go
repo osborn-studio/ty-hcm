@@ -14,10 +14,12 @@ import (
 // TestPER0054AfterReschedule 在办时拦截替代。改期已生效后仅接受新代核实，替代仍由另一申请人负责。
 func TestPER0054AfterReschedule(t *testing.T) {
 	a := futureReplacement0054(t)
+	old := pendingAction(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	sent := approvalConfirm(t, a.officer, a.change52("RESCHEDULE_EXIT"))
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "EXIT_REPLACE"), 409)
 	a.approve52(t, sent)
 	extendExitScope0054(t, a)
+	a.officer.call(t, approvalPath+"change", old, 409)
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "EXIT_REPLACE"), 409)
 	assertReplacementDate0054(t, a, a.checker, "VERIFY_EXIT_REPLACEMENT")
 	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
