@@ -99,38 +99,44 @@ func (q DocketLink) Associate(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return docketError(err)
 	}
-	if !validLink(reg, row) {
+	if !subject.validLink(reg, row) {
 		return flow.ErrConflict
 	}
 	return subject.bind(ctx, tx, row)
 }
 
 // validLink 原登记号、已核实的原键和表单引用共同限定本次核实。
-func validLink(reg *ent.HcmPerRegistration, row *ent.HcmPerDocket) bool {
+func (s entrySubject) validLink(reg *ent.HcmPerRegistration, row *ent.HcmPerDocket) bool {
 	var ref struct {
-		Registration int64
-		Version      int64
+		Registration int64 // 所属登记
+		Version      int64 // 发单时所据版本
 	}
 	return json.Unmarshal(row.Form, &ref) == nil && ref.Registration == reg.ID && ref.Version > 0 && ref.Version <= reg.Version &&
-		(row.SubjectKey == reg.RegKey || row.SubjectKey == reg.SubjectKey)
+		(row.SubjectKey == reg.RegKey || row.SubjectKey == reg.SubjectKey || row.SubjectKey == s.key || row.PersonID != nil && *row.PersonID == *s.id)
 }
 
 // bind 在原单受理和在办占位中同时归根，任何条件失败由外层整体回滚。
 func (s entrySubject) bind(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket) error {
+	if row.PersonID != nil && *row.PersonID == *s.id {
+		return nil
+	}
+	match := d.PersonIDIsNil()
+	if row.PersonID != nil {
+		// 发单后才合并时只认原档案直接指向当前根的事实。
+		_, err := tx.HcmPerPerson.Query().Where(p.TenantID(s.tenant), p.ID(*row.PersonID), p.State("MERGED"), p.CanonicalID(*s.id)).ForShare().OnlyID(ctx)
+		if err != nil {
+			return docketError(err)
+		}
+		match = d.PersonID(*row.PersonID)
+	}
 	if err := s.checkEntry(ctx, tx, row.CaseID); err != nil {
 		return err
-	}
-	if row.PersonID != nil {
-		if *row.PersonID != *s.id {
-			return flow.ErrConflict
-		}
-		return nil
 	}
 	if err := s.rekey(ctx, tx, row); err != nil {
 		return err
 	}
 	// 尚未完成的核对仍须逐项办理，不能靠提升代次移除候选。
-	err := tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), d.PersonIDIsNil()).
+	err := tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), match).
 		SetSubjectKey(s.key).SetPersonID(*s.id).AddVersion(1).Exec(ctx)
 	return docketError(err)
 }
