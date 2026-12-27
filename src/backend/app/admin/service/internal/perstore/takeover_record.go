@@ -33,6 +33,7 @@ type Takeover struct {
 	Confirmed  bool                // 已有实际到岗确认。
 	CrossScope bool                // 接手人覆盖触发转办的所有冲突门店。
 	Stores     []int64             // 含候选当前可核实的全部冲突店。
+	InProgress DocketFilter        // 与组织依赖、资料变更共用在办判定。
 	delta      takeoverDelta       // 仅成功校验后可提交。
 }
 
