@@ -7,7 +7,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
-	"go-wind-admin/app/admin/service/internal/per"
 	"strconv"
 )
 
@@ -64,20 +63,29 @@ func (x *workSession) approvalDelegates() error {
 	return nil
 }
 
-// approvalRoute 只从冻结规则选人，表单不提供候选人或委托人。
+// approvalRoute 新指派和在办任务仍须从冻结节点中唯一确定实办人。
 func (t *approvalTicket) approvalRoute(step int32) flow.Resolution {
+	route := t.approvalCandidates(step)
+	if _, err := flow.Resolve(route); err != nil {
+		route.Candidates = nil
+	}
+	return route
+}
+
+// approvalCandidates 依冻结步骤重验当前成员、委托和别名回避，保留原指派供已办回查逐项核实。
+func (t *approvalTicket) approvalCandidates(step int32) flow.Resolution {
 	if t.fixed == nil || step < 1 || int(step) > len(t.fixed.rule.Nodes) {
 		return flow.Resolution{}
 	}
 	n := t.fixed.rule.Nodes[step-1]
 	base := flow.Resolution{TenantID: t.Actor.TenantID, BookID: t.Actor.BookID, BusinessCode: "PER", ScopeKey: t.body.Object,
 		NodeCode: n.Code, OwnerKey: t.body.Owner, SubmitterKey: t.body.Owner, At: t.Now}
-	in := t.nodeRoute(base, n)
-	// 每一候选人都使用自己的完整授权。
-	for _, m := range t.team.Members {
-		in.Members = append(in.Members, flowroute.Member{Actor: workActor(m), RoleIDs: m.Roles, Allowed: t.permit(m, n.Action, n.Code, "PENDING")})
+	// 与多人审批共用节点授权判定，旧指派仍取本单的经办与提交依据。
+	route, err := t.poolRoute(base, n)
+	if err != nil {
+		return base
 	}
-	return t.checkRoute(in)
+	return route
 }
 
 // nodeRoute 接收委托和主管均严格取目标门店，其他动作按原店核验。
@@ -91,25 +99,6 @@ func (t *approvalTicket) nodeRoute(base flow.Resolution, n flow.Node) flowroute.
 		in.Managers = t.storeManagers(store)
 	}
 	return in
-}
-
-// checkRoute 过滤别名冲突和不再有效的授权。
-func (t *approvalTicket) checkRoute(in flowroute.Input) flow.Resolution {
-	base := in.Base
-	r, err := flowroute.Build(in)
-	if err != nil {
-		return base
-	}
-	// 核对本次变更拟形成的身份映射。
-	aliases, err := t.routeAliases()
-	if err != nil {
-		return base
-	}
-	filtered, err := per.IndependentResolution(r, aliases)
-	if err != nil {
-		return base
-	}
-	return filtered
 }
 
 // approvalManagers 在组织历史中复查门店原始稳定编号，未同步的门店不推断人选。

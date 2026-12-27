@@ -50,9 +50,15 @@ func (t *entryExecution) registeredOperator(action string) bool {
 	return false
 }
 
-// formerHandler 交出的异动不能凭独立许可再次办理，换绑及归并别名仍按历任自然人核实。
+// handlerParty 已登记异动和离职均按员工本人及历任经办链核实，入职另验到岗资格。
+func (t *entryExecution) handlerParty(key string) bool {
+	kind := t.business()
+	return (kind == "MOVE" || kind == "TRANSFER" || kind == "EXIT") && t.owners.excluded(key, t.aliases)
+}
+
+// formerHandler 所有处置都要求经办链中的操作者同时是现任经办和本次冻结提交人。
 func (t *entryExecution) formerHandler(a flow.Actor) bool {
-	if kind := t.business(); kind != "MOVE" && kind != "TRANSFER" || !t.owners.excluded(a.PersonKey, t.aliases) {
+	if !t.handlerParty(a.PersonKey) {
 		return false
 	}
 	current, ok := t.currentHandler()
@@ -61,15 +67,10 @@ func (t *entryExecution) formerHandler(a flow.Actor) bool {
 
 // dispatchPermit 现经办确认异动或离职时回避员工本人，仍须有执行权和涉及门店的范围。
 func (t *entryExecution) dispatchPermit(state string) bool {
-	business := t.business()
-	if (business != "MOVE" && business != "TRANSFER" && business != "EXIT") || t.me == nil || !t.owners.excluded(t.me.Person, t.aliases) {
+	if t.me == nil || !t.handlerParty(t.me.Person) {
 		return t.permit(t.me, "execute", "execute", state)
 	}
-	// 异动统一在 registeredOperator 核对历任经办，登记离职只在确认时核对现任和冻结提交人。
-	if business == "EXIT" && (!t.currentOwner() || workActor(t.me) != t.Value.Owner) {
-		return false
-	}
-	// 确认仍须有专项执行权，跨店时两侧均须获权。
+	// 公共入口已核实本次经办身份，确认仍须有专项执行权及两侧范围。
 	q := t.approvalRequest(t.me, "execute", "execute", state)
 	q.Actor, q.Maker = t.partyRoot(t.me.Person), t.partyRoot(t.owners.docket.SubjectKey)
 	return t.storePermit(t.me, q, t.body.Store) && t.assignmentPermit(t.me, q)

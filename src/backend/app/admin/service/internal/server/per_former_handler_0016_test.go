@@ -90,3 +90,27 @@ func TestPER0016FormerHandler(t *testing.T) {
 	a.deniedFormer16(t, entryAction(blocked, "RESTORE"))
 	approvalConfirm(t, a.checker, entryAction(blocked, "RESTORE"))
 }
+
+// TestPER0016FormerExit 旧经办保留离职执行权，交接后也不能登记受阻或恢复本单。
+func TestPER0016FormerExit(t *testing.T) {
+	a := setupTermCatalog(t, revisions46)
+	next := a.approvalAgent(t, "exit", "exit_takeover", "exit_approve")
+	reasonVault0016(t, next)
+	perDirect(t, a.fixture, a.account, "exit_execute")
+	sent := a.replaced94(t, next, "exit", "exit")
+	ready := a.independent94(t, next, sent)
+	// 锁期及处置均针对接手人重送并经第三人批准的当前修订。
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	row := db.HcmRevision.GetX(ctx, db.HcmPerDocket.Query().OnlyX(ctx).RevisionID)
+	c := &closing0017{termEnv: a, officer: a.checker, row: row, ready: ready}
+	lock := c.lockBusiness(t, "EXIT", a.day)
+	c.deniedFormer16(t, entryAction(ready, "BLOCK"))
+	c.exitReady0017(t)
+	// 独立人可依法登记和恢复，旧人两次被拒均不得改变原执行。
+	blocked := approvalConfirm(t, c.officer, entryAction(ready, "BLOCK"))
+	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	c.deniedFormer16(t, entryAction(blocked, "RESTORE"))
+	c.blocked(t, blocked)
+	approvalConfirm(t, c.officer, entryAction(blocked, "RESTORE"))
+	c.exitReady0017(t)
+}
