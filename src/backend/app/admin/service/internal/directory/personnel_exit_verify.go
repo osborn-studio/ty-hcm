@@ -169,7 +169,7 @@ func (v *replacementCheck) readOriginal() error {
 	i, c := v.registered.Instruction, v.cut
 	v.verified = exitVerification{Revision: c.RevisionID, Execution: v.execution.ID, Version: v.current.Version, Generation: i.Generation,
 		Epoch: c.CutoffEpoch, Cut: c.ID, Binding: c.SubmitBindingID, Loss: v.bindingEnd,
-		Basis: orgDigest(c.EmploymentID, c.LastDay, v.Value.Frozen, i.BasisDigest, i.CurrentBlockID, v.closing.Last, v.current.Identity)}
+		Basis: orgDigest(c.EmploymentID, c.ApprovalID, c.LastDay, v.Value.Frozen, i.BasisDigest, i.CurrentBlockID, v.closing.Last, v.current.Identity)}
 	return nil
 }
 

@@ -42,8 +42,7 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	db := t.Tx.Client()
-	proof, row, err := q.TermOrigin(t.ctx, db, t.body.Term.Axis)
+	proof, row, err := t.readTermOrigin(q)
 	if err != nil {
 		return nil, err
 	}

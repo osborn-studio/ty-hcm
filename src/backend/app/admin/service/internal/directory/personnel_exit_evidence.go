@@ -14,10 +14,12 @@ import (
 
 // replacementLink 由服务器冻结，客户端不能另填原单、依据或核实人。
 type replacementLink struct {
-	Case     int64  // 被替代的原单。
-	Revision int64  // 被替代的修订。
-	Evidence int64  // 采用的独立核实证据。
-	Digest   string // 当时的失权和未办核查摘要。
+	SourceDay string // 最初受控来源的生效日，用于核查核准件。
+	LastDay   string // 当前已批准生效的实际最后工作日。
+	Case      int64  // 被替代的原单。
+	Revision  int64  // 被替代的修订。
+	Evidence  int64  // 采用的独立核实证据。
+	Digest    string // 当时的失权和未办核查摘要。
 }
 
 // findReview 仅接受对应执行版本、代次、截止及实际核实人的同一命令。
@@ -39,7 +41,7 @@ func (v *replacementCheck) findReview() (*replacementLink, perstore.ExitSubstitu
 	if json.Unmarshal(ev.Basis, &seen) != nil || seen != v.verified || ev.PrincipalKey != nil {
 		return nil, q, ErrConflict
 	}
-	link := &replacementLink{Case: d.CaseID, Revision: d.RevisionID, Evidence: ev.ID, Digest: ev.Digest}
+	link := v.linkEvidence(ev)
 	err = v.reviewSigners(ev, &q)
 	return link, q, err
 }

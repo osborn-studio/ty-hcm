@@ -47,8 +47,11 @@ func (v *replacementCheck) signReplacement(q *api.PersonnelApprovalAction, req f
 // submitReplacement 申请人不继承任何旧批准。当前版本重新选取规则、建立审批池并占用在办。
 func (v *replacementCheck) submitReplacement(link *replacementLink, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
 	draft := &approvalTicket{ticket: &ticket{workSession: v.workSession}}
-	draft.body.entryPayload = v.body.entryPayload
-	draft.body.Owner, draft.body.Replacement = v.me.Person, link
+	payload, err := v.replacementPayload(v.me.Person, link)
+	if err != nil {
+		return nil, err
+	}
+	draft.body.entryPayload = payload
 	if err := draft.createTermDraft(nil); err != nil {
 		return nil, err
 	}
@@ -65,6 +68,9 @@ func (v *replacementCheck) submitReplacement(link *replacementLink, req flow.Req
 
 // prepareReplacement 复用真实审批规则、字段版本与双向冲突复核。
 func (t *approvalTicket) prepareReplacement(req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	if !t.canAct("SUBMIT") {
+		return nil, ErrForbidden
+	}
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
