@@ -19,7 +19,7 @@ import (
 
 // CreateTerm 创建一张异动申请，不从请求取得原值或审核人。
 func (w Workflow) CreateTerm(ctx context.Context, in *api.PersonnelTermRequest) (*api.PersonnelApprovalReceipt, error) {
-	if in.GetAxis() == "RESOLUTION" || in.GetAxis() == "EXIT" || in.GetAxis() == "TRANSFER" || additionalAssignment(in.GetAxis()) {
+	if in.GetAxis() == "RESOLUTION" || in.GetAxis() == "EXIT" || in.GetAxis() == "TRANSFER" || in.GetAxis() == "RELATION" || additionalAssignment(in.GetAxis()) {
 		return nil, ErrInvalid
 	}
 	return w.createPersonnelTerm(ctx, in)

@@ -185,7 +185,7 @@ func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
 		if p.Axis == "EXIT" && m.Kind == "EXIT_REPLACE" {
 			return m, nil
 		}
-		m.Kind = map[string]string{"EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
+		m.Kind = map[string]string{"RELATION": "TYPE", "EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
 	}
 	return m, nil
 }

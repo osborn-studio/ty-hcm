@@ -100,8 +100,11 @@ func moveDates(w *perstore.ExecutionPeriods, p *perstore.TermProof) error {
 		if p.Last == "" {
 			return nil
 		}
-	case "SECONDMENT", "PART_TIME":
+	case "SECONDMENT", "PART_TIME", "RELATION":
 		// 与接收侧、预占使用相同的自然日截止算法。
+		if p.Axis == "RELATION" && p.Last == "" {
+			return nil
+		}
 		end, err := additionalEnd(*p)
 		if err == nil {
 			if !end.IsZero() {

@@ -49,6 +49,9 @@ func (t *approvalTicket) loadTerm() (*termChange, error) {
 		return nil, err
 	}
 	// 新原单以本修订和当前工作为依据，不读取旧外部批准件。
+	if t.relationMove() {
+		return t.readRelation(q)
+	}
 	if t.body.AssignmentDept != "" {
 		return t.readAssignment(q)
 	}

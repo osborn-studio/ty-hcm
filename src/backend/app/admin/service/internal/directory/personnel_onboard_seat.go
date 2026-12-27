@@ -22,6 +22,14 @@ func (t *approvalTicket) seatDocument() data.SeatDocument {
 
 // seatOrder 目标公司和门店按受理时核准的接收段取值，支援沿用派出段。
 func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
+	if t.relation != nil {
+		return t.relation.order, nil
+	}
+	return t.singleSeatOrder()
+}
+
+// singleSeatOrder 兼岗、调动和入职每次只新增一段。
+func (t *approvalTicket) singleSeatOrder() (data.SeatOrder, error) {
 	s := t.seat
 	end, err := t.holdUntil()
 	if err != nil {

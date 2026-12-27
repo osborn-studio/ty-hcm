@@ -105,7 +105,7 @@ func (v *termChange) movePeriod() error {
 
 // checkMovePeriod 兼岗和支援按原单的有限期间查锁。
 func (v *termChange) checkMovePeriod(w perstore.ExecutionPeriods) error {
-	if additionalAssignment(v.proof.Axis) {
+	if additionalAssignment(v.proof.Axis) || v.relationMove() {
 		if err := moveDates(&w, &v.proof); err != nil {
 			return err
 		}

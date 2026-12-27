@@ -26,6 +26,8 @@ func termAction(axis string) string {
 		return "regularize"
 	case "GRADE":
 		return "promote"
+	case "RELATION":
+		return "relation_change"
 	case "PAY_BASIS":
 		return "pay_change"
 	}
@@ -63,7 +65,7 @@ func (t *approvalTicket) personnelTitle() string {
 	if t.body.Term == nil {
 		return "人工入职"
 	}
-	return map[string]string{"RESOLUTION": "身份更正", "EXIT": "离职", "SECONDMENT": "跨店支援", "PART_TIME": "兼职", "TRANSFER": "调店与雇主转移", "STATUS": "试用转正", "GRADE": "晋级", "PAY_BASIS": "调薪交接"}[t.body.Term.Axis]
+	return map[string]string{"RELATION": "转全职", "RESOLUTION": "身份更正", "EXIT": "离职", "SECONDMENT": "跨店支援", "PART_TIME": "兼职", "TRANSFER": "调店与雇主转移", "STATUS": "试用转正", "GRADE": "晋级", "PAY_BASIS": "调薪交接"}[t.body.Term.Axis]
 }
 
 // sourceKind 同雇佣的三条属性轴分别防重。

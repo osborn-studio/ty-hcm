@@ -32,6 +32,9 @@ func (v *termChange) persistTerms(cmd, event int64) error {
 
 // saveAttribute 处理不改变任职的普通属性。
 func (v *termChange) saveAttribute(log *changeBatch) error {
+	if v.relationMove() {
+		return v.relation.apply(log)
+	}
 	if v.salary != nil {
 		if err := v.replaceSalary(log); err != nil {
 			return err

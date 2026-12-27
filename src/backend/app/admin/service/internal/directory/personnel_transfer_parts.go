@@ -48,8 +48,16 @@ func (x *transferChange) partFacts(ids []int64, byID map[int64]*transferPart) er
 		p := byID[f.SegmentID]
 		p.Basis = append(p.Basis, f)
 	}
-	// 每段实际占用按时间和主键排序，摘要不依赖查询计划。
-	rows, err := x.Tx.HcmPerSeat.Query().Where(u.TenantID(x.q.Tenant), u.SegmentIDIn(ids...), u.State("USED"), u.SupersededByIsNil()).
+	return x.partSeats(ids, byID)
+}
+
+// partSeats 每段实际占用按时间和主键排序，摘要不依赖查询计划。
+func (x *transferChange) partSeats(ids []int64, byID map[int64]*transferPart) error {
+	states := u.State("USED")
+	if x.relationMove() {
+		states = u.StateIn("USED", "RELEASED")
+	}
+	rows, err := x.Tx.HcmPerSeat.Query().Where(perstore.SeatPeriod, u.TenantID(x.q.Tenant), u.SegmentIDIn(ids...), states, u.SupersededByIsNil()).
 		Order(ent.Asc(u.FieldValidFrom, u.FieldID)).ForUpdate().All(x.ctx)
 	if err != nil {
 		return err

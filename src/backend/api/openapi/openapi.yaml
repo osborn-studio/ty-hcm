@@ -1362,6 +1362,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/relations/create:
+        post:
+            tags:
+                - PersonnelRelation
+            operationId: PersonnelRelation_CreatePersonnelRelation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelRelationRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/resolutions/create:
         post:
             tags:
@@ -5480,6 +5504,26 @@ components:
                     type: boolean
                     description: 不可计薪行，仅供核对：借调行不重复计薪，另含依据缺失、重叠或待核。
             description: 一行是同一人员在任职段内按计薪依据切出的月内片，所有首末日均含当天；只含获权片。
+        PersonnelRelationRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                objectId:
+                    type: string
+                employmentNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                effectiveOn:
+                    type: string
+                reason:
+                    type: string
+                relation:
+                    type: string
+                occupy:
+                    type: boolean
+            description: 公司、工作地、原任职和审批依据由服务端核实。
         PersonnelResolutionItem:
             type: object
             properties:
@@ -6597,6 +6641,8 @@ tags:
       description: 兼容期存量命令只读回查。
     - name: PersonnelMove
       description: 直接登记工作异动，禁止按旧批准来源建单。
+    - name: PersonnelRelation
+      description: 在原工作办理转全职，沿用原试用安排与已占名额。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
     - name: PlatformDirectory

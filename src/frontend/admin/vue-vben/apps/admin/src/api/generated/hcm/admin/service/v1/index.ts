@@ -4004,6 +4004,39 @@ export type hcmservicev1_PersonnelMovePayReply = {
   unit: string | undefined;
 };
 
+// 在原工作办理转全职，沿用原试用安排与已占名额。
+export interface PersonnelRelation {
+  CreatePersonnelRelation(
+    request: hcmservicev1_PersonnelRelationRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+}
+
+export function createPersonnelRelationClient(
+  transport: ClientTransport,
+): PersonnelRelation {
+  return {
+    CreatePersonnelRelation(request) {
+      const path = `/admin/v1/enterprise-personnel/relations/create`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelRelation',
+        method: 'CreatePersonnelRelation',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+  };
+}
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type hcmservicev1_PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -4018,6 +4051,7 @@ export class ApiClient {
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
+  private _personnelRelation?: PersonnelRelation;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -4076,6 +4110,10 @@ export class ApiClient {
 
   get personnelMove(): PersonnelMove {
     return this._personnelMove ??= createPersonnelMoveClient(this._transport);
+  }
+
+  get personnelRelation(): PersonnelRelation {
+    return this._personnelRelation ??= createPersonnelRelationClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

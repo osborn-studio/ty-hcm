@@ -14,6 +14,7 @@ import (
 
 // entryPayload 只保留来源、经办原人及可编辑业务字段。
 type entryPayload struct {
+	RelationRanges []relationRange              `json:",omitempty"` // 按工作及岗位逐段冻结授权范围
 	AssignmentDept string                       `json:",omitempty"` // 兼岗或支援申请中由经办人选定的接收部门
 	Selection      *moveSelection               `json:",omitempty"` // 新办调动的选择和待核状态
 	Issued         *issuedEntry                 `json:",omitempty"` // 正式登记单的发单与职责引用

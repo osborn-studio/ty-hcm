@@ -31,6 +31,9 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 
 // assignmentPermit 同店共用一份许可，跨店调动必须独立核对接收店。
 func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Request) bool {
+	if t.relationMove() {
+		return t.relationPermit(m, q)
+	}
 	if t.body.Term == nil || t.body.Term.Target == nil {
 		return true
 	}

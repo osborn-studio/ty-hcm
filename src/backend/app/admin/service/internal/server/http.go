@@ -66,6 +66,7 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 	if svc.Directory() != nil && svc.BooksEnabled() {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
 		admin.RegisterPersonnelMoveHTTPServer(s, svc)
+		admin.RegisterPersonnelRelationHTTPServer(s, svc)
 		admin.RegisterPersonnelAssignmentHTTPServer(s, svc)
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)

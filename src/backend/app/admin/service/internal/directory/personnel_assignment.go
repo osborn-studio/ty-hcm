@@ -113,6 +113,8 @@ func (v *termChange) originalKind(in moveInput) string {
 // sealIntent 同一雇主才可新增兼岗或支援，免占说明必须绑定实际员工。
 func (t *approvalTicket) sealIntent(job *ent.HcmPerEmployment, in moveInput) error {
 	switch q := in.(type) {
+	case *api.PersonnelRelationRequest:
+		return nil
 	case *api.PersonnelMoveRequest:
 		return t.sealMoveInput(job, q)
 	case *api.PersonnelAssignmentRequest:
