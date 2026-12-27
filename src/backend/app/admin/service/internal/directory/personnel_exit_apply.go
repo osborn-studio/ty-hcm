@@ -84,7 +84,7 @@ func (v *exitReview) applyExitLink(t *approvalTicket, cmd *ent.HcmCommand) error
 	if err := t.applyLinked(cmd); err != nil {
 		return err
 	}
-	return v.replaceCut(cmd, t.row.ID)
+	return v.replaceCut(cmd, t)
 }
 
 // applyLinked 生成并在本地办理关联指令。
@@ -148,7 +148,7 @@ func (t *entryExecution) applyLocal(cmd *ent.HcmCommand, r flow.Receipt) error {
 }
 
 // replaceCut 撤销未投递的旧意图，已停权的历史凭据保留，不恢复授权。
-func (v *exitReview) replaceCut(cmd *ent.HcmCommand, approval int64) error {
+func (v *exitReview) replaceCut(cmd *ent.HcmCommand, t *approvalTicket) error {
 	old := v.cut
 	if old.CutAt == nil {
 		n, err := v.Tx.HcmPerDelivery.Update().Where(d.TenantID(old.TenantID), d.BookID(old.BookID), d.RevisionID(old.RevisionID), d.Kind("EXIT_CUT"),
@@ -161,12 +161,14 @@ func (v *exitReview) replaceCut(cmd *ent.HcmCommand, approval int64) error {
 		}
 	}
 	// 同步保留旧代引用和本次核准记录。
-	basis := map[string]any{"prior": old, "link": v.link, "approval": approval, "includesRecovery": v.recovery != nil, "facts": v.recovery, "submitter": v.applicant, "approver": workActor(v.me), "scope": v.Guard}
+	chosen := t.pool.chosen
+	basis := map[string]any{"prior": old, "link": v.link, "approval": t.row.ID, "includesRecovery": v.recovery != nil, "facts": v.recovery, "submitter": v.applicant, "approver": chosen.Candidate.Assignee, "scope": v.Guard,
+		"principal": chosen.Candidate.Principal, "source": chosen.Key, "authority": orgDigest(chosen.Basis, chosen.Pair, v.Guard, v.checkedID, v.recovery)}
 	ev := perstore.ExecutionEvidence{Kind: "EXIT_CHANGE", Edition: cmd.ID, Digest: orgDigest(basis), Basis: basis}
 	if _, err := v.registered.Evidence(v.ctx, v.Tx, cmd, ev); err != nil {
 		return err
 	}
-	return v.updateCut(cmd, approval)
+	return v.updateCut(cmd, t.row.ID)
 }
 
 // updateCut 当前指针按旧版本和旧截止代同时比较，只有新截止需要新意图。
