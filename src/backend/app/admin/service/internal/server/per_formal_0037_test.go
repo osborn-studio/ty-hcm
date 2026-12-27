@@ -172,7 +172,7 @@ func (x *formal0037) seedIssueRegistration0037(t *testing.T) string {
 		v := data.EntryRegistration{Tenant: x.maker.User.TenantID, Book: x.maker.User.BookID, Issuer: x.maker.User.MembershipID,
 			Company: x.person.Company, Key: key, Subject: subject, BodyDigest: strings.Repeat("a", 64),
 			ScopeDigest: strings.Repeat("b", 64), Login: x.person.Login, Name: x.person.Name, At: time.Now().UTC()}
-		v.Owner, verified = &x.prior.owner, ""
+		v.Owner = &x.prior.owner
 		result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
 			a := x.maker.User
 			actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}

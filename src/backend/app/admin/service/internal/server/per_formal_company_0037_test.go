@@ -52,7 +52,7 @@ func (x *formal0037) secondSupervisor0037(t *testing.T, post *ent.HcmPerPostVers
 	oldSeg := db.HcmPerSegment.Query().Where(s.EmploymentID(oldJob.ID), s.Kind("PRIMARY")).OnlyX(ctx)
 	tx, err := db.Tx(ctx)
 	ensure(t, err)
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	job := tx.HcmPerEmployment.Create().SetTenantID(oldJob.TenantID).SetEmploymentNo("SUP-CO2").SetPersonID(person.ID).
 		SetEmployerKey("co2").SetRelationKind(oldJob.RelationKind).SetRelationProof("SUP-CO2").SetLastEventID(oldJob.LastEventID).
 		SetValidFrom(oldJob.ValidFrom).SetOriginBookID(oldJob.OriginBookID).SetRevisionID(oldJob.RevisionID).
