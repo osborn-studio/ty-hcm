@@ -24,8 +24,18 @@ func (i ExitIssue) issue() exitIssue {
 	return exitIssue{caseID: r.CaseID, revisionID: r.ID, executionID: e.ID, acceptance: *r.AcceptNo, effect: i.Value.Identity}
 }
 
+// ExitCheck 经办签署的恢复范围，独立于终审和实际执行的现况。
+type ExitCheck struct {
+	Day       string // 属地核查日。
+	Scope     string // 工作及门店摘要。
+	Materials string // 当前资料版本。
+	Card      string // 当前卡引用。
+	Recovery  bool   // 是否涉及恢复现值。
+}
+
 // ExitCorrection 保存真实核查日及双人资格，供提交、批准和执行三次判定使用。
 type ExitCorrection struct {
+	Checked    ExitCheck           // 当前经办最近一次独立签署。
 	ExitOrigin                     // 最新生效离职。
 	Last       string              // 新末日。
 	Revoke     bool                // 撤销离职。
@@ -70,6 +80,10 @@ func (c ExitCorrection) review(old exitConfirmed, stage string) (exitCorrection,
 	b := exitRestoreBasis{day: c.Day, scope: c.Scope, materials: c.Materials, card: c.Card, includesRecovery: c.Revoke || c.Last >= c.Day}
 	q := exitCorrection{original: old, last: c.Last, revoke: c.Revoke, basis: b, rule: c.Rule, change: c.Change.issue(),
 		submitter: exitParty{actor: c.Applicant, authorized: true}, approver: exitParty{actor: c.Checker, authorized: true, principal: c.Principal}}
+	if stage != "SUBMIT" {
+		prior := c.Checked
+		q.basis = exitRestoreBasis{day: prior.Day, scope: prior.Scope, materials: prior.Materials, card: prior.Card, includesRecovery: prior.Recovery}
+	}
 	q.approvalRef = q.change.acceptance
 	f := exitRestoreView{current: old, at: c.At, stage: stage, dates: c.Dates, basis: b, aliases: c.Aliases, historyVerified: true, handlers: c.Handlers,
 		submitter: exitRestoreRight{party: q.submitter, state: "ACTIVE", exit: c.Dual}, approver: exitRestoreRight{party: q.approver, state: "ACTIVE", exit: c.Dual},

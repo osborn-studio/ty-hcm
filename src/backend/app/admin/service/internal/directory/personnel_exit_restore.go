@@ -42,7 +42,10 @@ func (v *exitReview) reviewProposal(t *approvalTicket) error {
 		a = t.Value.Submitter
 	}
 	if v.link.Action != "RESTORE_EXIT" {
-		return v.checkChange(a)
+		if err := v.checkChange(a); err != nil || t == nil {
+			return err
+		}
+		return v.requireExitCheck(t)
 	}
 	if v.current.State != "APPLIED" || v.link.Source != v.arrangement() || v.job.ExitRef == nil || v.job.ValidUntil == nil || !v.authorizedExit(a, v.link.Action) {
 		return ErrConflict
@@ -179,7 +182,7 @@ func (v *exitReview) reviewSignatures(t *approvalTicket) error {
 		return ErrForbidden
 	}
 	x.Scope = orgDigest(v.Guard, r.Jobs, r.Segments, v.applicant, workActor(v.me))
-	q := perstore.ExitCorrection{ExitOrigin: v.origin(), Last: v.link.Last, Revoke: v.link.Revoke, Dates: v.dates, Day: r.Day.Format(time.DateOnly), Scope: x.Scope,
+	q := perstore.ExitCorrection{ExitOrigin: v.origin(), Last: v.link.Last, Revoke: v.link.Revoke, Dates: v.dates, Day: r.Day.Format(time.DateOnly), Scope: orgDigest(r.Jobs, r.Segments),
 		Materials: orgDigest(r.Profiles), Primary: formalAssignment(x.Primary, v.job, v.owners.docket.SubjectKey), Capacity: x.Seats.Job.Need.Period, Exempt: x.Primary.SeatExempt, Applicant: v.applicant, Dual: dual}
 	q.Card = r.CardRef()
 	// 审批阶段才引入真正选中的独立审批人。
@@ -200,6 +203,10 @@ func (v *exitReview) checkSigner(t *approvalTicket, q *perstore.ExitCorrection) 
 	if t.pool == nil || t.pool.chosen == nil || t.Value.Frozen.Steps != 1 || !t.openClaim() || t.pool.chosen.Candidate.Assignee != workActor(v.me) {
 		return ErrConflict
 	}
+	if err := v.requireExitCheck(t); err != nil {
+		return err
+	}
+	q.Checked = v.checked
 	c := t.pool.chosen.Candidate
 	// 取当前签署人和原代理链完整授权。
 	for _, a := range []flow.Actor{c.Assignee, c.Principal} {
@@ -211,12 +218,18 @@ func (v *exitReview) checkSigner(t *approvalTicket, q *perstore.ExitCorrection) 
 	if c.Assignee != c.Principal {
 		q.Principal = c.Principal.PersonKey
 	}
-	// 原经办和本次签署人按同一自然人根完整回避。
-	for person := range t.owners.people {
-		q.Handlers = append(q.Handlers, person)
-	}
-	slices.Sort(q.Handlers)
+	q.Handlers = t.exitHandlers()
 	return nil
+}
+
+// exitHandlers 原经办和本次签署人按同一自然人根完整回避。
+func (t *approvalTicket) exitHandlers() []string {
+	var handlers []string
+	for person := range t.owners.people {
+		handlers = append(handlers, person)
+	}
+	slices.Sort(handlers)
+	return handlers
 }
 
 // originalCoverage 空片不能反推出当时的上界，须从本次确认前像还原整段占用。

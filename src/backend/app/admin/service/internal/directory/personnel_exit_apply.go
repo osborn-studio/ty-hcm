@@ -20,7 +20,19 @@ func (t *approvalTicket) reviewExitLink(action string) error {
 	if action != "APPROVE" {
 		return nil
 	}
-	// 只沿着受理时冻结的指针取原单。
+	if err := t.loadExitLink(); err != nil {
+		return err
+	}
+	return t.exitReview.reviewProposal(t)
+}
+
+// loadExitLink 仅沿受理时冻结的指针取原单，补核与批准采用同一套归属检查。
+func (t *approvalTicket) loadExitLink() error {
+	l, d := t.body.ExitLink, t.owners.docket
+	if d.Kind != l.Action || valueOf(d.ParentRevisionID) != l.Source.RevisionID || valueOf(t.record.CorrectionOfID) != l.Original {
+		return ErrConflict
+	}
+
 	v, err := t.originalExit(l.Original)
 	if err != nil {
 		return err
@@ -34,7 +46,7 @@ func (t *approvalTicket) reviewExitLink(action string) error {
 	// 每次签署都复核当前绑定，获批前再读一次。
 	v.link = *l
 	t.exitReview = v
-	return v.reviewProposal(t)
+	return nil
 }
 
 // finishExitLink 退回与撤回只结束关联单，不重开或改写原单。

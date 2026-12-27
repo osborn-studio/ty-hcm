@@ -83,7 +83,11 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 		if w.restrictLegacy(rows[0], q.Action) {
 			return rows[0].legacyActor(q.Action)
 		}
-		out, err = rows[0].respond(q, write)
+		if q.Action == "RECHECK_EXIT" {
+			out, err = rows[0].recheckExitLink(q, write)
+		} else {
+			out, err = rows[0].respond(q, write)
+		}
 		return err
 	})
 	return out, err
@@ -91,7 +95,7 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 
 // validApproval 预览不受理也不允许预先指定凭据。
 func validApproval(q *api.PersonnelApprovalAction, write bool) bool {
-	if !slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN", "WITHDRAW", "REVISE", "SUSPEND", "REASSIGN", "EXCEPTION_RETURN"}, q.Action) {
+	if !slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN", "WITHDRAW", "REVISE", "SUSPEND", "REASSIGN", "EXCEPTION_RETURN", "RECHECK_EXIT"}, q.Action) {
 		return false
 	}
 	reason := q.Action == "RETURN" || q.Action == "EXCEPTION_RETURN"
@@ -218,7 +222,7 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 // bindApprovalProof 核对本单的资料版本和接收人实际可见内容，不改变旧单原有凭据。
 func (t *approvalTicket) bindApprovalProof() {
 	if v := t.exitReview; v != nil {
-		t.proof = orgDigest(t.proof, v.cut, v.current, v.dates, v.link, v.recovery, v.cutReceipt, v.restore)
+		t.proof = orgDigest(t.proof, v.cut, v.current, v.dates, v.link, v.recovery, v.cutReceipt, v.restore, v.checkedID)
 	}
 	if t.docketBasis != nil {
 		t.proof = orgDigest(t.proof, t.docketBasis)
