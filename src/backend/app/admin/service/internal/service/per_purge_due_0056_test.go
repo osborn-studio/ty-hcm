@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
@@ -228,7 +229,7 @@ func (f *dueFixture56) expired56() error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer cleanup.Finish(tx.Rollback)
 	clock := data.RetentionRepo{}.At(purgeDueAt)
 	_, err = clock.Classify(f.ctx, tx, []data.PurgeUse{use})
 	return err
