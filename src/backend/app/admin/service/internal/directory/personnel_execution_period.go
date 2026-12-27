@@ -21,8 +21,20 @@ func (t *entryExecution) periods(action string) error {
 		return nil
 	}
 	v, w := t.registered, &t.closing.Periods
+	if err := t.readPeriods(v, w, v.Instruction.EffectiveDay); err != nil {
+		return err
+	}
+	return t.obstacle()
+}
+
+// readPeriods 两侧共用同一冻结业务范围，旧执行从原批准单取公司，不能借用当前登录店。
+func (t *entryExecution) readPeriods(v *perstore.ExecutionRecord, w *perstore.ExecutionPeriods, day time.Time) error {
+	company := t.record.CompanyKey
+	if company == "" || day.IsZero() || v.Docket != nil && v.Docket.CompanyKey != company {
+		return ErrConflict
+	}
 	w.Business, w.Aliases = t.business(), t.aliases
-	w.Companies, w.From = []string{v.Docket.CompanyKey}, v.Instruction.EffectiveDay
+	w.Companies, w.From = []string{company}, day
 	// 按原单类别确定改写范围，接收方已在送审和执行时校验主账。
 	if err := t.periodDates(w); err != nil {
 		return err
@@ -30,11 +42,23 @@ func (t *entryExecution) periods(action string) error {
 	if target := t.body.Term.OtherSide(); target != nil {
 		w.Companies = append(w.Companies, target.Company)
 	}
-	// 两侧任一核准锁命中均阻断整单。
-	if err := v.Periods(t.ctx, t.Tx, w); err != nil {
+	return v.Periods(t.ctx, t.Tx, w)
+}
+
+// legacyPeriods 在受理和实际发送两次事务内重查当前锁，旧指令没有登记时不得伪造受阻证据。
+func (t *entryExecution) legacyPeriods() error {
+	if t.row.BusinessDate == nil || t.body.Term != nil && t.term == nil {
+		return ErrConflict
+	}
+	v := &perstore.ExecutionRecord{Row: t.execution, At: t.Now}
+	w := &perstore.ExecutionPeriods{}
+	if err := t.readPeriods(v, w, *t.row.BusinessDate); err != nil {
 		return err
 	}
-	return t.obstacle()
+	if len(w.Locks) != 0 {
+		return ErrConflict
+	}
+	return nil
 }
 
 // periodDates 资料过期也要能查明离职受阻。只核对原雇佣和主职，不补全执行资格。
