@@ -21,6 +21,15 @@ func (e *entrySession) planIssue(s SelfAccess, in *api.PersonnelIssueRequest) (*
 	if err := e.authorize(s); err != nil {
 		return nil, err
 	}
+	b, err := e.draftBuild(in)
+	if err != nil {
+		return nil, err
+	}
+	return e.draftPlan(in, b)
+}
+
+// draftBuild 在同一只读事务复核原稿、登记和安排。
+func (e *entrySession) draftBuild(in *api.PersonnelIssueRequest) (*draftBuild, error) {
 	d, err := e.currentEntry(in.GetDraft().GetRevisionId())
 	if err != nil {
 		return nil, err
@@ -36,7 +45,12 @@ func (e *entrySession) planIssue(s SelfAccess, in *api.PersonnelIssueRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	v, err := e.issueFromDraft(in, d, g, t)
+	return &draftBuild{Record: d, Registration: g, Terms: t}, nil
+}
+
+// draftPlan 代录原因和新旧原稿由同一规则确定。
+func (e *entrySession) draftPlan(in *api.PersonnelIssueRequest, b *draftBuild) (*EntryIssuePlan, error) {
+	v, err := e.issueFromDraft(in, b.Record, b.Registration, b.Terms)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +58,15 @@ func (e *entrySession) planIssue(s SelfAccess, in *api.PersonnelIssueRequest) (*
 	if !ok {
 		return nil, roles.ErrInvalid
 	}
-	return &EntryIssuePlan{Source: in.GetDraft(), Issue: v, Offer: t.Offer, Proxy: proxy, Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login}, nil
+	return &EntryIssuePlan{Source: in.GetDraft(), Issue: v, Offer: b.Terms.Offer, Proxy: proxy, Tenant: int64(v.Registration.Tenant),
+		Login: v.Registration.Login, Digest: issueDigest(in)}, nil
+}
+
+// draftBuild 原稿、登记和安排的同一快照。
+type draftBuild struct {
+	Record       entryRecord            // 当前修订
+	Registration data.EntryRegistration // 已核登记
+	Terms        issuePlanTerms         // 已核安排
 }
 
 // checkIssueDraft 页面版本与当前修订必须一致，已发起稿只允许同一命令回查。
@@ -92,15 +114,19 @@ func (e *entrySession) newRegistration(in *api.PersonnelIssueRequest) data.Entry
 
 // issueFromDraft 复用原稿当前版本和办理稿版本，已发起稿仍允许同一命令回查。
 func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryRecord, g data.EntryRegistration, t issuePlanTerms) (data.EntryIssue, error) {
+	// 门店只来自授权快照。
 	store, err := parseStore(e.store)
 	if err != nil {
 		return data.EntryIssue{}, err
 	}
+	// 已有办理稿只作为同一命令重放依据。
 	dv, err := e.docketVersion(d.row.CaseID, d.row.ID)
 	if err != nil {
 		return data.EntryIssue{}, err
 	}
+	// 受理标识和时刻由当前锁内身份产生。
 	g.Case, g.Tenant, g.Book, g.Issuer, g.At = d.row.CaseID, e.Actor.TenantID, e.Actor.BookID, e.owner.MemberID, e.Now
+	// 已有自然人只能沿用原账号。
 	if err = e.attachOwner(&g); err != nil {
 		return data.EntryIssue{}, err
 	}
@@ -136,20 +162,40 @@ func (e *entrySession) attachOwner(g *data.EntryRegistration) error {
 	return nil
 }
 
-// issueOwner 只按登记主体查当前有效主成员和绑定，缺绑定视为冲突而非新开号。
+// issueOwner 只按登记主体查当前有效主成员和绑定。
 func (e *entrySession) issueOwner(subject string) (*data.EntryOwner, error) {
-	p, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.PersonKey(subject), person.State("ACTIVE"), person.CanonicalIDIsNil()).Only(e.ctx)
-	if ent.IsNotFound(err) {
-		return nil, nil
+	p, err := e.activePerson(subject)
+	if err != nil || p == nil {
+		return nil, err
 	}
+	b, err := e.activeBinding(p.PersonKey)
 	if err != nil {
 		return nil, err
 	}
-	b, err := e.Tx.HcmPersonBinding.Query().Where(binding.PersonKey(p.PersonKey), binding.BoundAtLTE(e.Now),
-		binding.EndedAtIsNil()).Only(e.ctx)
+	return e.ownerClock(b)
+}
+
+// activePerson 已归并或停用的人员不能作为本次账号归属。
+func (e *entrySession) activePerson(subject string) (*ent.HcmPerPerson, error) {
+	p, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.PersonKey(subject), person.State("ACTIVE"),
+		person.CanonicalIDIsNil()).Only(e.ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	return p, err
+}
+
+// activeBinding 人员存在但缺少当前绑定视为冲突，不能改为新开号。
+func (e *entrySession) activeBinding(subject string) (*ent.HcmPersonBinding, error) {
+	b, err := e.Tx.HcmPersonBinding.Query().Where(binding.PersonKey(subject), binding.BoundAtLTE(e.Now), binding.EndedAtIsNil()).Only(e.ctx)
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
+	return b, nil
+}
+
+// ownerClock 绑定、成员和企业代次全部就绪才允许复用账号。
+func (e *entrySession) ownerClock(b *ent.HcmPersonBinding) (*data.EntryOwner, error) {
 	member, err := e.Tx.Membership.Query().Where(membership.UserID(uint32(b.UserID)), membership.TenantID(e.Actor.TenantID),
 		membership.IsPrimary(true), membership.StatusEQ(membership.StatusActive), membership.DeletedAtIsNil()).OnlyID(e.ctx)
 	if err != nil {

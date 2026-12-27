@@ -28,55 +28,92 @@ type issuePlanTerms struct {
 
 // issueTerms 先按原稿还原安排，再按当天岗位、工资组和唯一上级解析。
 func (e *entrySession) issueTerms(in *api.PersonnelIssueRequest, d entryRecord, subject string) (issuePlanTerms, error) {
-	entry, err := e.issueEntryTerms(in, d)
+	b, err := e.issueBase(in, d)
 	if err != nil {
-		return issuePlanTerms{}, fmt.Errorf("entryTerms: %w", err)
+		return issuePlanTerms{}, err
 	}
-	day, err := time.Parse(time.DateOnly, entry.Start)
-	if err != nil {
-		return issuePlanTerms{}, roles.ErrInvalid
-	}
-	p, err := e.issuePost(entry, day)
+	p, err := e.issuePost(b.Entry, b.Day)
 	if err != nil {
 		return issuePlanTerms{}, fmt.Errorf("post: %w", err)
 	}
-	sup, key, err := e.issueSupervisor(p, day, subject, entry.Supervisor)
+	sup, key, err := e.issueSupervisor(p, b, subject, b.Entry.Supervisor)
 	if err != nil {
 		return issuePlanTerms{}, fmt.Errorf("supervisor: %w", err)
 	}
-	out, err := e.resolveIssueTerms(entry, p, sup, key, subject, day)
+	out, err := e.resolveIssueTerms(issueResolve{Entry: b.Entry, Post: p, Sup: sup, Key: key, Subject: subject, Day: b.Day})
 	if err != nil {
 		return issuePlanTerms{}, fmt.Errorf("resolve: %w", err)
 	}
 	return out, nil
 }
 
+// issueBase 原稿安排与业务日必须来自同一份只读快照。
+func (e *entrySession) issueBase(in *api.PersonnelIssueRequest, d entryRecord) (issueBase, error) {
+	entry, err := e.issueEntryTerms(in, d)
+	if err != nil {
+		return issueBase{}, fmt.Errorf("entryTerms: %w", err)
+	}
+	day, err := time.Parse(time.DateOnly, entry.Start)
+	if err != nil {
+		return issueBase{}, roles.ErrInvalid
+	}
+	return issueBase{Entry: entry, Day: day}, nil
+}
+
+// issueBase 已核安排和业务日。
+type issueBase struct {
+	Entry per.EntryTerms // 原稿或本次选择还原的安排
+	Day   time.Time      // 岗位和上级的生效日
+}
+
 // issueEntryTerms 原稿已有安排不得被页面改写，缺项才取本次发单输入。
 func (e *entrySession) issueEntryTerms(in *api.PersonnelIssueRequest, d entryRecord) (per.EntryTerms, error) {
-	q := in.GetTerms()
-	x := d.body.Data
-	company, err := e.issueCompany(x, q)
+	// 公司必须与原稿及授权企业一致。
+	company, err := e.issueCompany(d.body.Data, in.GetTerms())
 	if err != nil {
 		return per.EntryTerms{}, err
 	}
+	// 门店只取授权快照，不能由页面另选。
 	store, err := parseStore(e.store)
 	if err != nil {
 		return per.EntryTerms{}, err
 	}
-	position := firstText(x.GetPositionKey(), q.GetPosition())
-	start := firstText(x.GetArrivalDate(), q.GetStart())
-	group := firstText(x.GetPayGroup(), q.GetPayGroup())
-	relation, err := issueRelation(firstText(x.GetRelation(), q.GetEmployment()))
+	v, err := issueTexts(d.body.Data, in.GetTerms())
 	if err != nil {
 		return per.EntryTerms{}, err
+	}
+	return per.EntryTerms{Company: company, Store: store, Position: v.Position, Start: v.Start, Employment: v.Employment,
+		ProbationEnd: v.ProbationEnd, NoProbation: v.NoProbation, Supervisor: v.Supervisor, Seat: v.Seat, ExemptReason: v.ExemptReason,
+		PayGroup: v.PayGroup, Amount: v.Amount}, nil
+}
+
+// issueTexts 原稿字段优先，缺项才使用本次操作输入。
+func issueTexts(x *api.PersonnelDraftData, q *api.PersonnelIssueTerms) (entryTexts, error) {
+	relation, err := issueRelation(firstText(x.GetRelation(), q.GetEmployment()))
+	if err != nil {
+		return entryTexts{}, err
 	}
 	seat := q.GetSeat()
 	if seat == "" {
 		seat = "COUNT"
 	}
-	return per.EntryTerms{Company: company, Store: store, Position: position, Start: start, Employment: relation,
-		ProbationEnd: q.GetProbationEnd(), NoProbation: q.GetNoProbation(), Supervisor: q.GetSupervisor(), Seat: seat,
-		ExemptReason: q.GetExemptReason(), PayGroup: group, Amount: q.GetAmount()}, nil
+	return entryTexts{Position: firstText(x.GetPositionKey(), q.GetPosition()), Start: firstText(x.GetArrivalDate(), q.GetStart()),
+		Employment: relation, ProbationEnd: q.GetProbationEnd(), NoProbation: q.GetNoProbation(), Supervisor: q.GetSupervisor(),
+		Seat: seat, ExemptReason: q.GetExemptReason(), PayGroup: firstText(x.GetPayGroup(), q.GetPayGroup()), Amount: q.GetAmount()}, nil
+}
+
+// entryTexts 发单可编辑安排，关系已规范为正式规则码。
+type entryTexts struct {
+	Position     string // 岗位键
+	Start        string // 到岗日
+	Employment   string // FULL、PART_TIME、INTERN 或 LABOR
+	ProbationEnd string // 试用截止
+	NoProbation  bool   // 是否免试用
+	Supervisor   string // 指定上级人员键
+	Seat         string // COUNT 或 EXEMPT
+	ExemptReason string // 免占说明
+	PayGroup     string // 工资组
+	Amount       string // 金额
 }
 
 // issueCompany 原稿所属雇主必须与来源和企业范围一致，页面不能改到另一公司。
@@ -116,24 +153,34 @@ func (e *entrySession) issuePost(v per.EntryTerms, day time.Time) (*ent.HcmPerPo
 }
 
 // issueSupervisor 只在当日唯一建议上级时自动带出，页面指定不同人员必须拒绝。
-func (e *entrySession) issueSupervisor(post *ent.HcmPerPostVersion, day time.Time, subject, chosen string) (perstore.Supervisor, string, error) {
+func (e *entrySession) issueSupervisor(post *ent.HcmPerPostVersion, b issueBase, subject, chosen string) (perstore.Supervisor, string, error) {
 	id, err := e.issuePersonID(subject)
 	if err != nil {
 		return perstore.Supervisor{}, "", err
 	}
-	choice, err := e.supervisorChoice(chosen, post, day)
+	choice, err := e.supervisorChoice(chosen, post, b.Day)
 	if err != nil {
 		return perstore.Supervisor{}, "", fmt.Errorf("choice: %w", err)
 	}
-	store, err := parseStore(e.store)
-	if err != nil {
-		return perstore.Supervisor{}, "", err
-	}
-	lookup := perstore.Lookup{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: e.store, Day: day}
-	sup, err := lookup.SupervisorAt(e.ctx, e.Tx.Client(), perstore.SupervisorRequest{Post: post.ID, Subject: id, Units: []int64{int64(store)}, Choice: choice})
+	sup, err := e.supervisorAt(post, choice, b.Day, id)
 	if err != nil {
 		return perstore.Supervisor{}, "", fmt.Errorf("at: %w", err)
 	}
+	return e.supervisorKey(sup, chosen)
+}
+
+// supervisorAt 使用授权组织和当日岗位取唯一上级。
+func (e *entrySession) supervisorAt(post *ent.HcmPerPostVersion, choice perstore.Supervisor, day time.Time, subject int64) (perstore.Supervisor, error) {
+	store, err := parseStore(e.store)
+	if err != nil {
+		return perstore.Supervisor{}, err
+	}
+	lookup := perstore.Lookup{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: e.store, Day: day}
+	return lookup.SupervisorAt(e.ctx, e.Tx.Client(), perstore.SupervisorRequest{Post: post.ID, Subject: subject, Units: []int64{int64(store)}, Choice: choice})
+}
+
+// supervisorKey 回读实际上级人员键，人工指定不同人员必须拒绝。
+func (e *entrySession) supervisorKey(sup perstore.Supervisor, chosen string) (perstore.Supervisor, string, error) {
 	row, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.ID(sup.Person)).Only(e.ctx)
 	if err != nil {
 		return perstore.Supervisor{}, "", err
@@ -149,25 +196,50 @@ func (e *entrySession) supervisorChoice(chosen string, post *ent.HcmPerPostVersi
 	if chosen == "" {
 		return perstore.Supervisor{}, nil
 	}
-	p, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.PersonKey(chosen), person.State("ACTIVE"),
-		person.CanonicalIDIsNil()).Only(e.ctx)
-	if ent.IsNotFound(err) {
-		return perstore.Supervisor{}, roles.ErrConflict
-	}
+	p, err := e.choosePerson(chosen)
 	if err != nil {
 		return perstore.Supervisor{}, err
 	}
+	job, err := e.chooseJob(p, post, day)
+	if err != nil {
+		return perstore.Supervisor{}, err
+	}
+	seg, err := e.chooseSegment(job, post, day)
+	if err != nil {
+		return perstore.Supervisor{}, err
+	}
+	return perstore.Supervisor{Person: p.ID, Employment: job.ID, Segment: seg.ID, Post: post.ID}, nil
+}
+
+// choosePerson 只接受当前有效且未归并的自然人。
+func (e *entrySession) choosePerson(chosen string) (*ent.HcmPerPerson, error) {
+	p, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.PersonKey(chosen), person.State("ACTIVE"),
+		person.CanonicalIDIsNil()).Only(e.ctx)
+	if err != nil {
+		return nil, roles.ErrConflict
+	}
+	return p, nil
+}
+
+// chooseJob 只接受当日有效且属于该雇主的唯一工作。
+func (e *entrySession) chooseJob(p *ent.HcmPerPerson, post *ent.HcmPerPostVersion, day time.Time) (*ent.HcmPerEmployment, error) {
 	job, err := e.Tx.HcmPerEmployment.Query().Where(employment.PersonID(p.ID), employment.EmployerKey(post.EmployerKey), employment.ValidFromLTE(day),
 		employment.Or(employment.ValidUntilIsNil(), employment.ValidUntilGT(day))).Only(e.ctx)
 	if err != nil {
-		return perstore.Supervisor{}, roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
+	return job, nil
+}
+
+// chooseSegment 只接受该岗位、组织和工作地的当前主段。
+func (e *entrySession) chooseSegment(job *ent.HcmPerEmployment, post *ent.HcmPerPostVersion, day time.Time) (*ent.HcmPerSegment, error) {
 	seg, err := e.Tx.HcmPerSegment.Query().Where(segment.EmploymentID(job.ID), segment.OrgID(int64(post.OrgID)), segment.PositionKey(post.PositionKey),
-		segment.WorksiteKey(post.LocationKey), segment.Kind("PRIMARY"), segment.ValidFromLTE(day), segment.Or(segment.ValidUntilIsNil(), segment.ValidUntilGT(day))).Only(e.ctx)
+		segment.WorksiteKey(post.LocationKey), segment.Kind("PRIMARY"), segment.ValidFromLTE(day),
+		segment.Or(segment.ValidUntilIsNil(), segment.ValidUntilGT(day))).Only(e.ctx)
 	if err != nil {
-		return perstore.Supervisor{}, roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
-	return perstore.Supervisor{Person: p.ID, Employment: job.ID, Segment: seg.ID, Post: post.ID}, nil
+	return seg, nil
 }
 
 // issuePersonID 未建档主体没有可排除的人员标识。
@@ -180,22 +252,31 @@ func (e *entrySession) issuePersonID(subject string) (int64, error) {
 	return id, err
 }
 
+// issueResolve 已核岗位、上级和业务日。
+type issueResolve struct {
+	Entry   per.EntryTerms         // 发单安排
+	Post    *ent.HcmPerPostVersion // 当天岗位
+	Sup     perstore.Supervisor    // 唯一上级
+	Key     string                 // 上级人员键
+	Subject string                 // 本次登记主体
+	Day     time.Time              // 业务日
+}
+
 // resolveIssueTerms 岗位带出的部门、地点和上级必须与工资组、金额共同通过正式规则。
-func (e *entrySession) resolveIssueTerms(entry per.EntryTerms, p *ent.HcmPerPostVersion, sup perstore.Supervisor, key, subject string, day time.Time) (issuePlanTerms, error) {
-	lookup := perstore.Lookup{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: e.store, Day: day}
-	duty, err := lookup.Duty(e.ctx, e.Tx.Client(), perstore.DutyRequest{Company: entry.Company, Group: entry.PayGroup})
+func (e *entrySession) resolveIssueTerms(r issueResolve) (issuePlanTerms, error) {
+	duty, err := e.issueDuty(r)
 	if err != nil {
 		return issuePlanTerms{}, err
 	}
-	issue := per.IssueTerms{Arrangement: per.EntryArrangement{Company: entry.Company, Store: strconv.FormatUint(uint64(entry.Store), 10),
-		Position: entry.Position, Relation: issueRelationValue(entry.Employment), Start: entry.Start, TrialUntil: entry.ProbationEnd,
-		PayAmount: entry.Amount, Supervisor: key}, PayGroup: entry.PayGroup, Currency: duty.Currency, Unit: duty.Unit,
-		NoTrial: entry.NoProbation, Capacity: entry.Seat, Reason: entry.ExemptReason}
-	pos := data.IssuePosition{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: int64(entry.Store), Post: p.ID, Subject: subject, Segments: []int64{sup.Segment}}
+	issue := issueFromResolve(r, duty)
+	store := int64(r.Entry.Store)
+	pos := data.IssuePosition{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: store, Post: r.Post.ID, Subject: r.Subject,
+		Segments: []int64{r.Sup.Segment}}
 	arr, err := pos.Arrange(e.ctx, e.Tx, issue)
 	if err != nil {
 		return issuePlanTerms{}, err
 	}
+	entry := r.Entry
 	entry.Supervisor = arr.Supervisor
 	catalog := per.EntryCatalog{Company: entry.Company, Store: entry.Store, Position: entry.Position, Department: arr.Department,
 		Worksite: arr.Location, Eligible: []string{arr.Supervisor}, CanExempt: entry.Employment == "LABOR", PayGroup: entry.PayGroup,
@@ -205,6 +286,20 @@ func (e *entrySession) resolveIssueTerms(entry per.EntryTerms, p *ent.HcmPerPost
 		return issuePlanTerms{}, err
 	}
 	return issuePlanTerms{Entry: entry, Issue: issue, Offer: offer}, nil
+}
+
+// issueDuty 工资组、币种和单位按当日有效职责取得。
+func (e *entrySession) issueDuty(r issueResolve) (*perstore.DutyFacts, error) {
+	lookup := perstore.Lookup{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: e.store, Day: r.Day}
+	return lookup.Duty(e.ctx, e.Tx.Client(), perstore.DutyRequest{Company: r.Entry.Company, Group: r.Entry.PayGroup})
+}
+
+// issueFromResolve 正式岗位核验使用完整关系码和核准职责。
+func issueFromResolve(r issueResolve, duty *perstore.DutyFacts) per.IssueTerms {
+	return per.IssueTerms{Arrangement: per.EntryArrangement{Company: r.Entry.Company, Store: strconv.FormatUint(uint64(r.Entry.Store), 10),
+		Position: r.Entry.Position, Relation: issueRelationValue(r.Entry.Employment), Start: r.Entry.Start, TrialUntil: r.Entry.ProbationEnd,
+		PayAmount: r.Entry.Amount, Supervisor: r.Key}, PayGroup: r.Entry.PayGroup, Currency: duty.Currency, Unit: duty.Unit,
+		NoTrial: r.Entry.NoProbation, Capacity: r.Entry.Seat, Reason: r.Entry.ExemptReason}
 }
 
 // issueRelationValue IssueTerms 保留完整关系码，EntryTerms 使用发单规则码。

@@ -17,15 +17,19 @@ import (
 // validDirectInput 直接发起必须已有已核登记，页面不能自带核验引用或摘要。
 func validDirectInput(q *api.PersonnelIssueRequest) bool {
 	if q == nil || q.GetDraft() != nil || !validKey(q.GetRequestId()) || !q.GetConfirmed() || !validKey(q.GetRegistration()) ||
-		q.GetLogin() == "" || q.GetName() == "" || q.GetTerms() == nil {
+		q.GetLogin() == "" || q.GetName() == "" {
 		return false
 	}
-	t := q.GetTerms()
-	if t.GetCompany() == "" || t.GetStore() == "" || t.GetPosition() == "" || t.GetStart() == "" || t.GetEmployment() == "" ||
-		t.GetPayGroup() == "" || t.GetAmount() == "" || t.GetSeat() != "" && t.GetSeat() != "COUNT" && t.GetSeat() != "EXEMPT" {
+	return validDirectTerms(q.GetTerms()) && (q.GetMode() == "SELF" || q.GetMode() == "PROXY")
+}
+
+// validDirectTerms 直接发起缺少任一安排都不得落单。
+func validDirectTerms(t *api.PersonnelIssueTerms) bool {
+	if t == nil || t.GetCompany() == "" || t.GetStore() == "" || t.GetPosition() == "" || t.GetStart() == "" ||
+		t.GetEmployment() == "" || t.GetPayGroup() == "" || t.GetAmount() == "" {
 		return false
 	}
-	return q.GetMode() == "SELF" || q.GetMode() == "PROXY"
+	return t.GetSeat() == "" || t.GetSeat() == "COUNT" || t.GetSeat() == "EXEMPT"
 }
 
 // PlanDirect 只读复核已核登记、岗位和上级，任何缺项都退回重选。
@@ -45,6 +49,15 @@ func (e *entrySession) planDirect(s SelfAccess, in *api.PersonnelIssueRequest) (
 		return nil, fmt.Errorf("entryAccess: %w", err)
 	}
 	e.company = in.GetTerms().GetCompany()
+	b, err := e.directBuild(in)
+	if err != nil {
+		return nil, err
+	}
+	return e.directPlan(in, b)
+}
+
+// directBuild 生成同一事务内可回读的登记、安排和发单依据。
+func (e *entrySession) directBuild(in *api.PersonnelIssueRequest) (*directBuild, error) {
 	g, err := e.issueRegistrationEntry(in, 0)
 	if err != nil {
 		return nil, fmt.Errorf("registration: %w", err)
@@ -56,14 +69,26 @@ func (e *entrySession) planDirect(s SelfAccess, in *api.PersonnelIssueRequest) (
 	}
 	v, err := e.issueFromDirect(in, g, t)
 	if err != nil {
-		return nil, fmt.Errorf("fromDraft: %w", err)
+		return nil, fmt.Errorf("direct: %w", err)
 	}
+	return &directBuild{Issue: v, Terms: t}, nil
+}
+
+// directPlan 代录原因与草稿路径共用同一规则。
+func (e *entrySession) directPlan(in *api.PersonnelIssueRequest, b *directBuild) (*EntryIssuePlan, error) {
 	proxy, ok := IssueProxy{Kind: in.GetProxyKind(), Detail: in.GetProxyDetail()}.normal(in.GetMode())
 	if !ok {
 		return nil, roles.ErrInvalid
 	}
-	return &EntryIssuePlan{Issue: v, Offer: t.Offer, Proxy: proxy, Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login,
+	v := b.Issue
+	return &EntryIssuePlan{Issue: v, Offer: b.Terms.Offer, Proxy: proxy, Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login,
 		Digest: issueDigest(in)}, nil
+}
+
+// directBuild 直接发起复核后的同一依据。
+type directBuild struct {
+	Issue data.EntryIssue // 登记、账号、范围及版本
+	Terms issuePlanTerms  // 已核安排和报价
 }
 
 // matchEntryStore 直接发起按门店键授权，草稿仍按来源对象授权。
@@ -122,9 +147,7 @@ func (s SelfAccess) IssueDirect(ctx context.Context, in *api.PersonnelIssueReque
 
 // writeDirect 先记录命令再开户，任何失败由同一事务回滚。
 func (w *workSession) writeDirect(in *api.PersonnelIssueRequest, plan *EntryIssuePlan, seal IssueSeal) (*api.PersonnelIssueReply, error) {
-	req := flow.Request{TenantID: plan.Issue.Registration.Tenant, BookID: plan.Issue.Registration.Book,
-		ActorKey: w.personnelActor(plan.Issue.Binding), ActionCode: "PER_ENTRY_ISSUE", ObjectKey: "entry:" + plan.Issue.Registration.Key,
-		RequestKey: in.GetRequestId(), Digest: plan.Digest}
+	req := w.directRequest(in, plan)
 	cmd, err := w.prior(req)
 	if err != nil {
 		return nil, err
@@ -132,7 +155,20 @@ func (w *workSession) writeDirect(in *api.PersonnelIssueRequest, plan *EntryIssu
 	if cmd != nil {
 		return w.directReply(cmd, plan)
 	}
-	if cmd, err = w.record(req, "pending", "ACCEPTED"); err != nil {
+	return w.commitDirect(req, plan, seal)
+}
+
+// directRequest 命令键只含服务端登记和本次可见请求号。
+func (w *workSession) directRequest(in *api.PersonnelIssueRequest, plan *EntryIssuePlan) flow.Request {
+	return flow.Request{TenantID: plan.Issue.Registration.Tenant, BookID: plan.Issue.Registration.Book,
+		ActorKey: w.personnelActor(plan.Issue.Binding), ActionCode: "PER_ENTRY_ISSUE", ObjectKey: "entry:" + plan.Issue.Registration.Key,
+		RequestKey: in.GetRequestId(), Digest: plan.Digest}
+}
+
+// commitDirect 首次发单在同一事务写入命令、账号、登记、原单和在办。
+func (w *workSession) commitDirect(req flow.Request, plan *EntryIssuePlan, seal IssueSeal) (*api.PersonnelIssueReply, error) {
+	cmd, err := w.record(req, "pending", "ACCEPTED")
+	if err != nil {
 		return nil, err
 	}
 	plan.Issue.Registration.Command = cmd.ID
@@ -140,12 +176,16 @@ func (w *workSession) writeDirect(in *api.PersonnelIssueRequest, plan *EntryIssu
 	if err != nil {
 		return nil, err
 	}
-	// 命令结果只保存原单号，重放按该号回读办理稿。
-	if err = w.Tx.HcmCommand.UpdateOneID(cmd.ID).SetResultRef(fmt.Sprint(id)).Exec(w.ctx); err != nil {
+	return w.finishDirect(cmd, id, plan)
+}
+
+// finishDirect 命令结果只保存原单号，重放按该号回读办理稿。
+func (w *workSession) finishDirect(cmd *ent.HcmCommand, id int64, plan *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
+	if err := w.Tx.HcmCommand.UpdateOneID(cmd.ID).SetResultRef(fmt.Sprint(id)).Exec(w.ctx); err != nil {
 		return nil, err
 	}
 	cmd.ResultRef = fmt.Sprint(id)
-	if _, err = w.log(cmd, "case:"+fmt.Sprint(id), workLog{Receipt: id}); err != nil {
+	if _, err := w.log(cmd, "case:"+fmt.Sprint(id), workLog{Receipt: id}); err != nil {
 		return nil, err
 	}
 	return w.directReply(cmd, plan)
@@ -153,10 +193,12 @@ func (w *workSession) writeDirect(in *api.PersonnelIssueRequest, plan *EntryIssu
 
 // directReply 只回读本次原单的办理稿，重放不重新开户。
 func (w *workSession) directReply(cmd *ent.HcmCommand, plan *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
+	// 未完成首笔写入的命令没有可回读原单。
 	id, err := strconv.ParseInt(cmd.ResultRef, 10, 64)
 	if err != nil || id <= 0 {
 		return nil, roles.ErrConflict
 	}
+	// 办理稿是本次事务唯一可回执状态。
 	row, err := w.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(plan.Issue.Registration.Tenant)),
 		docket.BookID(plan.Issue.Registration.Book), docket.CaseID(id)).Only(w.ctx)
 	if err != nil {

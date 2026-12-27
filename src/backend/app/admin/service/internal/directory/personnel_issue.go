@@ -54,16 +54,19 @@ func validIssueDraft(q *api.PersonnelDraftRequest) bool {
 
 // normal 本人填写不得夹带代录信息，选择其他时必须写明原因。
 func (p IssueProxy) normal(mode string) (IssueProxy, bool) {
+	// 本人模式不能夹带任何代录说明。
 	if mode == "SELF" {
 		return p, p == IssueProxy{}
 	}
 	if mode != "PROXY" {
 		return IssueProxy{}, false
 	}
+	// 代录只接受预设原因，其他类别必须补说明。
 	switch p.Kind {
 	case "NO_COMPUTER", "NO_LOGIN":
 		return p, p.Detail == ""
 	case "OTHER":
+		// 其他原因按操作原因上限规范化。
 		detail, ok := per.ProfileText(p.Detail, 500)
 		p.Detail = detail
 		return p, ok
@@ -85,19 +88,24 @@ func (s SelfAccess) PlanIssue(ctx context.Context, in *api.PersonnelIssueRequest
 
 // IssueEntry 复用草稿授权、公共命令和原单事务，密封失败不得留下任何开户结果。
 func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueRequest, seal IssueSeal) (*api.PersonnelIssueReply, error) {
+	// 没有真实密封实现时不得开立任何账号。
 	if seal == nil {
 		return nil, roles.ErrInvalid
 	}
+	// 无草稿走直接发起，二者共用同一发单仓储。
 	if in != nil && in.GetDraft() == nil {
 		return s.IssueDirect(ctx, in, seal)
 	}
+	// 有草稿先在只读事务复核已保存版本。
 	plan, err := s.PlanIssue(ctx, in)
 	if err != nil || plan == nil {
 		return nil, err
 	}
+	// 命令请求号必须是本次点击号，不能沿用草稿保存号。
 	if plan, err = plan.withRequest(in.GetRequestId()); err != nil {
 		return nil, err
 	}
+	// 写事务重新核权、核版本并回查原命令。
 	command := EntryRegistrationCommand{Source: plan.Source, Issue: plan.Issue, Seal: plan.seal(seal)}
 	id, err := s.RegisterEntry(ctx, command)
 	if err != nil {
@@ -127,8 +135,10 @@ func (p *EntryIssuePlan) seal(s IssueSeal) data.SealEntry {
 // issueReply 只回读本次原单的当前办理稿，不把内部字段返回给页面。
 func (s SelfAccess) issueReply(ctx context.Context, id int64, p *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
 	out, err := personnelWork(ctx, s, personnelReadOnly, func(w *workSession) (*api.PersonnelIssueReply, error) {
+		// 回读本次原单当前办理稿。
 		row, err := w.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(p.Issue.Registration.Tenant)),
 			docket.BookID(p.Issue.Registration.Book), docket.CaseID(id), docket.RevisionID(p.Issue.Revision)).Only(w.ctx)
+		// 没有办理稿说明事务未留下可回执结果。
 		if err != nil {
 			return nil, err
 		}

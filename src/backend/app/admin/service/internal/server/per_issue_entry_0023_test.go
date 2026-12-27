@@ -83,7 +83,7 @@ func TestPER0023DirectTakenLogin(t *testing.T) {
 	accessBefore, docketBefore := x.db.Client.HcmPerEntryAccess.Query().CountX(x.ctx), x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
 	got := x.reader.call(t, issuePath, bad, 409)
 	require.Equal(t, "PER_LOGIN_CONFLICT", got["reason"])
-	checkNoIssue23(t, x, key, accessBefore, docketBefore)
+	checkNoIssue23(t, x, key, issueCounts{accessBefore, docketBefore})
 	// 新请求号与未被占用的登录名可完成首次发单。
 	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
 	good["terms"].(object)["supervisor"] = x.supervisor
@@ -99,7 +99,7 @@ func TestPER0023OpeningFailure(t *testing.T) {
 	bad["terms"].(object)["supervisor"] = x.supervisor
 	accessBefore, docketBefore := x.db.Client.HcmPerEntryAccess.Query().CountX(x.ctx), x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
 	x.reader.call(t, issuePath, bad, 400)
-	checkNoIssue23(t, x, key, accessBefore, docketBefore)
+	checkNoIssue23(t, x, key, issueCounts{accessBefore, docketBefore})
 	// 失败后原登记仍可用新请求号重试。
 	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
 	good["terms"].(object)["supervisor"] = x.supervisor
@@ -107,12 +107,12 @@ func TestPER0023OpeningFailure(t *testing.T) {
 }
 
 // checkNoIssue23 只允许已核登记保留，其余均未落库。
-func checkNoIssue23(t *testing.T, x *formal0037, key string, accessBefore, docketBefore int) {
+func checkNoIssue23(t *testing.T, x *formal0037, key string, before issueCounts) {
 	t.Helper()
 	db, ctx := x.db.Client, x.ctx
 	require.Zero(t, db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(ctx))
-	require.Equal(t, accessBefore, db.HcmPerEntryAccess.Query().CountX(ctx))
-	require.Equal(t, docketBefore, db.HcmPerDocket.Query().CountX(ctx))
+	require.Equal(t, before.Access, db.HcmPerEntryAccess.Query().CountX(ctx))
+	require.Equal(t, before.Docket, db.HcmPerDocket.Query().CountX(ctx))
 	require.Equal(t, "VERIFIED", db.HcmPerRegistration.Query().Where(hcmperregistration.RegKey(key)).OnlyX(ctx).State)
 	require.Zero(t, db.User.Query().Where(user.Username(strings.Repeat("a", 129))).CountX(ctx))
 }
@@ -130,4 +130,10 @@ func TestPER0034FormalIssue(t *testing.T) {
 	require.Equal(t, "FILL", got["state"])
 	// 原因只在独立用途下密封一次，响应和事件不得回显。
 	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("REASON")).CountX(x.ctx))
+}
+
+// issueCounts 失败前后可比较的在办和办理稿数量。
+type issueCounts struct {
+	Access int // 本人可填写权限行
+	Docket int // 办理稿
 }
