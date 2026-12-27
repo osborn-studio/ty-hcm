@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"crypto/rand"
+	"fmt"
 	"testing"
 	"time"
 
@@ -17,18 +18,18 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// TestPER0042ApprovedVisit 从实际终审结果登记报到及亲验，交回原执行并重放。
+// TestPER0042ApprovedVisit 从实际终审结果经正式入口登记报到及亲验，交回原执行并重放。
 func TestPER0042ApprovedVisit(t *testing.T) {
 	a := execution0017(t)
 	authorizeOnboard(t, a.approvalEnv, a.spec)
-	w := a.arrivalWrite42(t)
-	report := a.append42(t, w)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	// 原经办只在审批范围外接受到岗资格，报到与亲验仍由本店查验人签署。
+	perDirect(t, a.fixture, a.account, "execute")
+	report := a.arrivalRow42(t, a.officerArrival42(t, "report", a.reportBody42(day, "31")))
 	require.Equal(t, "REPORT", report.Kind)
 	// 亲验以报到记录为依据，不重写计划或审批。
-	w.Expected++
-	w.Source++
-	w.Inspection = &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: w.At}
-	check := a.append42(t, w)
+	check := a.arrivalRow42(t, a.officerArrival42(t, "inspect", object{"caseId": fmt.Sprint(a.docket.CaseID), "arrivalId": fmt.Sprint(report.ID),
+		"expectedVersion": fmt.Sprint(a.currentVersion42(t)), "personSeen": true, "originalSeen": true, "match": true, "requestId": "req-inspect-0016"}))
 	require.Equal(t, "INSPECT", check.Kind)
 	require.Equal(t, report.ID, *check.PriorID)
 	a.applyOnce16(t)
@@ -61,13 +62,21 @@ func (a *registeredExecution) append42(t *testing.T, w data.ArrivalWrite) *ent.H
 	tx, err := a.db.Client.Tx(ctx)
 	require.NoError(t, err)
 	defer cleanup.Finish(tx.Rollback)
-	// 两次操作各有唯一的受理记录。
-	w.Command = tx.HcmCommand.Create().SetTenantID(w.Tenant).SetBookID(w.Book).SetActorKey(w.Actor).SetActionCode("ARRIVE").
+	// 重验场景复用正式亲验动作名，仍由报到仓储落库。
+	w.Command = tx.HcmCommand.Create().SetTenantID(w.Tenant).SetBookID(w.Book).SetActorKey(w.Actor).SetActionCode("PER_ARRIVAL_INSPECT").
 		SetObjectKey(w.Subject).SetRequestKey(rand.Text()).SetRequestDigest(w.Basis).SetTraceID(rand.Text()).SetOutcome("ACCEPTED").SetResultRef("accepted").SaveX(ctx).ID
 	row, err := data.AppendArrival(ctx, tx, w)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit())
 	return row
+}
+
+// officerArrival42 由本店独立查验人发起报到或亲验，返回原回执。
+func (a *registeredExecution) officerArrival42(t *testing.T, action string, in object) object {
+	t.Helper()
+	code, out := postAs42(t, a.officer, action, in)
+	require.Equal(t, 200, code, out)
+	return out
 }
 
 // checkConfirmation42 确认只能由本次执行命令写入，重试不产生第二次确认。

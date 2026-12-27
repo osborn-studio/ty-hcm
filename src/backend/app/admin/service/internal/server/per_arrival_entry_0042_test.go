@@ -254,13 +254,19 @@ func (a *registeredExecution) detail42(t *testing.T, want int) object {
 // post42 发送真实 HTTP 请求，不经过内部服务直调。
 func (a *registeredExecution) post42(t *testing.T, action string, in object) (int, object) {
 	t.Helper()
+	return postAs42(t, a.reader, action, in)
+}
+
+// postAs42 以指定已登录身份发送到岗请求。
+func postAs42(t *testing.T, f *fixture, action string, in object) (int, object) {
+	t.Helper()
 	body, err := json.Marshal(in)
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPost, "/admin/v1/"+arrivalPath42+action, strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+a.reader.token)
+	req.Header.Set("Authorization", "Bearer "+f.token)
 	out := httptest.NewRecorder()
-	a.reader.http.ServeHTTP(out, req)
+	f.http.ServeHTTP(out, req)
 	var reply object
 	if out.Body.Len() > 0 {
 		_ = json.Unmarshal(out.Body.Bytes(), &reply)

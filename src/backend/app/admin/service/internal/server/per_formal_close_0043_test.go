@@ -40,14 +40,14 @@ func TestPER0043FormalEndAbsent(t *testing.T) {
 	require.Zero(t, x.db.Client.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID)).CountX(x.ctx))
 }
 
-// TestPER0043FormalEndAttendance 没有出勤核实和交接时，即使确有永久障碍也不能关闭。
+// TestPER0043FormalEndAttendance 报到同事务留下当日跟进，终止只引用该交接并保留事实。
 func TestPER0043FormalEndAttendance(t *testing.T) {
 	x, a := approved0043(t)
 	report := a.arrivalRow42(t, a.report42(t, a.before.BusinessDate.Format(time.DateOnly), "45"))
 	b := a.blocked0043(t)
 	q := endRequest(b)
 	q["reason"] = "已到店但未生效，原经办绑定永久结束"
-	a.checker.call(t, approvalPath+"preview", q, 409)
+	a.checker.call(t, approvalPath+"preview", q, 200)
 	db, ctx := x.db.Client, x.ctx
 	require.Zero(t, db.HcmPerDecision.Query().Where(hcmperdecision.RevisionID(a.before.ID)).CountX(ctx))
 	require.Equal(t, "RESERVED", db.HcmPerNumberHold.Query().Where(hcmpernumberhold.RevisionID(a.before.ID)).OnlyX(ctx).State)
