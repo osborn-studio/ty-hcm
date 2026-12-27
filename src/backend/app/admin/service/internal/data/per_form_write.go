@@ -19,12 +19,20 @@ func SaveEntryForm(ctx context.Context, tx *ent.Tx, w SelfWrite) error {
 	if !f.Writable || f.Target != w.Target || !digestOK(w.Digest) {
 		return roles.ErrConflict
 	}
-	if err = w.merge(f); err != nil {
+	if f.Content.Revision != 0 && len(w.Values) > 0 {
+		return roles.ErrForbidden
+	}
+	return w.saveForm(ctx, tx, f)
+}
+
+// saveForm 真实密封和补交共用逐项写权限、核验失效和提交校验。
+func (w SelfWrite) saveForm(ctx context.Context, tx *ent.Tx, f EntryForm) error {
+	if err := w.merge(f); err != nil {
 		return err
 	}
 	// 修改后关联核验逐项失效，不可再用旧原件结论。
 	k := entryReviewScope{tenant: int64(w.Session.Tenant), book: w.Session.Book, revision: w.Target.Revision}
-	if err = k.invalidateItems(ctx, tx, w.Values); err != nil {
+	if err := k.invalidateItems(ctx, tx, w.Values); err != nil {
 		return err
 	}
 	return w.finish(ctx, tx, f)
