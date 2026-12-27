@@ -64,12 +64,18 @@ func (t *approvalTicket) approvalActor(q *api.PersonnelApprovalAction) (string, 
 	if t.pool != nil {
 		return t.poolActor(q, key)
 	}
-	// 旧任务只按原代次和本次实际办理绑定找委托。
+	// 原号先按受理时的绑定和请求摘要查命令。回读资料前再核原节点与委托。
+	if actor, err := t.oldDecisionActor(q, key); err != nil || actor != "" {
+		return actor, err
+	}
+	// 新决定只使用当前开放的指派，前一步同代委托不能代替本步。
 	for _, row := range t.tasks {
-		if row.Generation != q.Generation || valueOf(row.AssigneeBindingID) != t.me.BindingID || row.DelegationID == nil {
+		if row.State != "OPEN" || row.StepNo != t.Value.Step || row.Generation != q.Generation {
 			continue
 		}
-		return t.delegatedApprovalActor(key, row)
+		if valueOf(row.AssigneeBindingID) == t.me.BindingID && row.DelegationID != nil {
+			return t.delegatedApprovalActor(key, row)
+		}
 	}
 	return key, nil
 }

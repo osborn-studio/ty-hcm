@@ -1,0 +1,139 @@
+// 清除与撤用复用资料库和调用方的业务锁。全部依赖必须由受控任务提供。
+package data
+
+import (
+	"context"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/cleanup"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
+	"go-wind-admin/app/admin/service/internal/per"
+)
+
+// PurgeRepo Guard 必须先核同会话对象锁，再按统一序取业务锁，核归属、混件、副本及事件水位。
+type PurgeRepo struct {
+	WithLock func(context.Context, per.PurgeKey, func(context.Context) error) error // 封闭外置件前持有，与投递方共用。
+	Store    SecretRepo                                                             // 复用 0019 正式资料与 0020 归单副本
+	Clock    PurgeClock                                                             // 0055 逐用途结论
+	Guard    func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error)   // 缺席拒办
+	Record   func(context.Context, *ent.Tx, PurgeEvent) error                       // 同事务记撤权、意图和回执并交连续事件复制
+}
+
+// PurgeEvent 不含原文、文件路径、摘要或标记。撤用按每份用途和原版防重。
+// 删除意图按对象和代次唯一，封止后重判的尝试另按行版区分。
+type PurgeEvent struct {
+	Key     per.PurgeKey // 资料及代次
+	Version int64        // 转换后的行版
+	Stage   string       // 关闭用途、混件告警、封闭、投递、回封或清除
+	Revoked []PurgeUse   // 本次新关闭的用途原版本
+}
+
+// purgeTxn 单次复核只能在当前事务有效，不跨提交复用。
+type purgeTxn struct {
+	*ent.Tx                   // 持有原行锁
+	repo    PurgeRepo         // 清除依赖
+	key     per.PurgeKey      // 本次核对目标
+	scope   per.PurgeScope    // 最新范围
+	row     *ent.HcmPerSecret // 当前状态和定位
+	held    bool              // 事务是否已交给调用方
+	now     time.Time         // 记账时刻，不用于计算期限
+}
+
+// locked 先复核业务依据，再核本企业不可变资料身份和代次。
+func (r PurgeRepo) locked(ctx context.Context, key per.PurgeKey) (*purgeTxn, error) {
+	if !r.available(key) {
+		return nil, errSecret
+	}
+	tx, err := r.Store.DB.Tx(ctx)
+	if err != nil {
+		return nil, errSecretFault
+	}
+	p := &purgeTxn{Tx: tx, repo: r, key: key}
+	// 异常退出同样不得遗留开放事务。
+	defer p.releaseUnlessHeld()
+	if err = lockUseJob(ctx, tx, key.Tenant, key.ID); err != nil {
+		return nil, errSecret
+	}
+	if err = p.load(ctx); err != nil {
+		return nil, err
+	}
+	p.held = true
+	return p, nil
+}
+
+// available 缺少锁、时钟、回执或企业归属时不进入清除事务。
+func (r PurgeRepo) available(k per.PurgeKey) bool {
+	return r.Store.DB != nil && r.Store.Keys != nil && k.Tenant == r.Store.Keys.tenant && k.ID > 0 && k.UID != "" &&
+		k.Epoch >= 0 && r.Clock != nil && r.Guard != nil && r.Record != nil
+}
+
+// releaseUnlessHeld 异常退出时关闭未移交的事务。
+func (p *purgeTxn) releaseUnlessHeld() {
+	if !p.held {
+		cleanup.Finish(p.Rollback)
+	}
+}
+
+// load 行号、企业、用途、不可变编号和代次必须同时一致。
+func (p *purgeTxn) load(ctx context.Context) error {
+	k := p.key
+	scope, err := p.repo.Guard(ctx, p.Tx, k)
+	if err != nil || !scope.Covers(k.Item) {
+		return errSecret
+	}
+	p.scope = scope
+	row, err := p.HcmPerSecret.Query().Where(s.ID(k.ID), s.TenantID(k.Tenant), s.UID(k.UID), s.Item(k.Item),
+		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldTenantID, s.FieldUID, s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).
+		ForUpdate().Only(ctx)
+	if err != nil || row.Version <= 0 {
+		return errSecret
+	}
+	// 不加载待清除的密文、匹配标记或任何人员资料。
+	p.row = row
+	p.now = time.Now().UTC()
+	return nil
+}
+
+// purgeCarrier 已清除行不能残存任何载体，其他行必须恰有一种载体。
+func purgeCarrier() predicate.HcmPerSecret {
+	return s.Or(
+		s.And(s.EraseState("PURGED"), s.PurgedAtNotNil(), s.CipherIsNil(), s.ObjectKeyIsNil()),
+		s.And(s.EraseStateNEQ("PURGED"), s.PurgedAtIsNil(), s.Or(s.And(s.CipherNotNil(), s.ObjectKeyIsNil()), s.And(s.CipherIsNil(), s.ObjectKeyNotNil()))),
+	)
+}
+
+// uniqueObject 只认本企业独占的原版本键，遇到重复绑定交由盘点方处理。
+func (p *purgeTxn) uniqueObject(ctx context.Context) bool {
+	if p.row.ObjectKey == nil {
+		return true
+	}
+	other, err := p.HcmPerSecret.Query().Where(s.TenantID(p.key.Tenant), s.ObjectKey(*p.row.ObjectKey), s.IDNEQ(p.key.ID)).Exist(ctx)
+	return err == nil && !other
+}
+
+// change 所有物理状态转换均按原版和代次做条件更新。
+func (p *purgeTxn) change() *ent.HcmPerSecretUpdate {
+	row := p.row
+	return p.HcmPerSecret.Update().Where(s.ID(row.ID), s.TenantID(row.TenantID), s.UID(row.UID), s.Item(row.Item),
+		s.Version(row.Version), s.EraseState(row.EraseState), s.EraseEpoch(row.EraseEpoch), s.PurgedAtIsNil()).AddVersion(1)
+}
+
+// save 只有原行和受控事件同时成功才允许提交。
+func (p *purgeTxn) save(ctx context.Context, b *ent.HcmPerSecretUpdate, event PurgeEvent) error {
+	event.Key = p.key
+	event.Version = p.row.Version
+	if b != nil {
+		n, err := b.Save(ctx)
+		if err != nil || n != 1 {
+			return errSecretFault
+		}
+		event.Version++
+	}
+	// 失败由调用者回滚，提交结果不明按原定位重新核对。
+	if p.repo.Record(ctx, p.Tx, event) != nil || p.Commit() != nil {
+		return errSecretFault
+	}
+	return nil
+}

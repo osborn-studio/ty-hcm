@@ -186,3 +186,23 @@
 - 切换后，原建稿、保存、预览，五种来源式异动，七种规则发布，查重和待核共 17 个旧操作先核原授权。有权者收到 HTTP 409 和 `PER_LEGACY_DISABLED`。原稿按当前授权读取或明确丢弃，旧模板只允许查询已确认原结果。旧批准按原冻结指令完成、查证或独立终止，审批中的旧单只允许正常撤回。新登记单据的池审批和接手继续按各自权限办理。
 - `POST /admin/v1/enterprise-personnel-legacy/receipt` 的 `ReadLegacyReceipt` 接收 `PersonnelLegacyQuery`。operation 填生成的原方法短名，按原消息类型仅传 draft、term、transfer、exit、rule 之一，须含原 requestId 或 change.requestKey 和原请求内容。调动接手必须含原 draftCaseId。仅受理写操作有命令可查，查重、只读和预览没有写回执。
 - 回查按当前会话、账套、原绑定、业务范围、规范摘要、原审计对象和实际结果复核。新旧异动命令域均可查。返回 `PersonnelLegacyReceipt` 的请求号、命令号、结果状态及对应原单或发布版号，不返回原文和文件。原号无受理返回 404，异义或结果证据不一致返回 409。长编号、修订和版本均用十进制文本，错误带稳定原因码和服务端跟踪号。
+
+### 756044 第 2 批 · 资料可见范围与审批步骤（合并联测，未切换）
+
+| 场景 | 前端处理 | 已核对用例 |
+| --- | --- | --- |
+| 查询配置能力 | `GET /admin/v1/enterprise-personnel/capabilities` 分别列出可见门店的 `config_load` 和 `config_confirm`。有核对入口时，提交仍核对本版准备人和当前身份。撤去唯一相关授权后收到 403，重新读取能力。 | `TestPER0012ConfigCapabilities`、`TestPER0012ConfigProjection` |
+| 本人及归并别名 | 只持 `handle` 或 `storeView` 时，本人不出现在列表和计数中。另获 `roster` 时，本人行、筛选和详情均只用该项授予的列。对本人或并入本人的旧档写备注返回 404，即使另有备注资格也一样。 | `TestPER0012SelfDuties`、`TestPER0012SelfRoster`、`TestPER0012Alias`、`TestPER0012RetainedSelf` |
+| 同店与跨店 | 调动或兼岗只在跨店时先由接收店确认，跨店支援也要确认。同店换公司只办终审，仍核两家公司的权限、资料和锁期。同店同公司只核一侧。办理时使用修订冻结的步骤。 | `TestPER0015ActualSteps`、`TestPER0015OneRule`、`TestPER0015CompanyChange`、`TestPER0017PeriodSides` |
+| 两步办理 | 每一步都按当前待办重新预览并提交 `APPROVE`。接收后状态仍为 `PENDING`，终审通过才为 `APPROVED` 并有执行。接收时只展示本次工号、生效日和目标岗位。接收失权重派后仍先接收。 | `TestPER0015CrossStore`、`TestPER0015ReceiverFields`、`TestPER0015ReassignReceive` |
+| 规则不合用 | 跨店单缺少接收步骤或新单仍用旧版 `review`，送审预览均返回 409 和 `PER_CONFLICT`。显示服务端的重新发布提示，不创建待办。已在途的旧复核按原步骤走完。 | `TestPER0015ReceiveRequired`、`TestPER0015LegacyReview` |
+
+### 756044 第 2 批 · 到岗与受阻处理（合并联测，未切换）
+
+- 已批准入职的原经办离职或停用，允许合格查验人继续亲验和派发，无须先接手或重新审批。原经办也任查验人时仍要核查验资格。异动和离职沿用原提交资格检查。见 `TestPER0016DisabledArrival`、`TestPER0016LeftArrival`、`TestPER0016InspectorDisabled` 和 `TestPER0016TermDisabled`。
+- 仍在职的原经办仅失去范围时，恢复原资格后再办。服务端查实原绑定已经终结，登记受阻后显示 `BLOCKED` 和 `PER_IDENTITY_LOST`，占用保留。独立处置人另行终止。原件版本变更或原因消失时，旧凭据返回 409，重新核对现况后按需登记。见 `TestPER0016ReboundTermination`、`TestPER0016ScopeTermination` 和 `TestPER0016BindingVersion`。
+- 接手、登记受阻、取消或终止收到 403 时，检查当前办理资格。缺少说明密封服务时返回 503 和 `PER_UNAVAILABLE`，待服务恢复后重试。两者均无业务写入，真正无权才留一条不含说明及个人资料的 `WF_DENIED`。见 `TestPER0016VaultRequired`、`TestPER0017ReasonDependencyHTTP` 和 `TestPER0018MissingVault`。
+
+### 后续接口与页面
+
+目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期由 0041 接入。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。

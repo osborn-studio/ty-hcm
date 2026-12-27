@@ -1,0 +1,61 @@
+// 资料维护只接受真实保存期或调度方逐项核准的任务，绝不从任意企业行推定作业身份。
+package data
+
+import (
+	"context"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// MaterialJobs 调度方在企业锁前后按具体退钥版本或清理范围核任务、租约和处理资格。
+// 正式调度未接入时保持为空，禁止外删、回填和退钥。
+type MaterialJobs struct {
+	Retire    func(context.Context, *ent.Tx, KeyEdition) (*ent.HcmExecution, error) // 独立的退钥任务。
+	Sweep     func(context.Context, *ent.Tx, int64) (*ent.HcmExecution, error)      // 本企业临时分块清理任务。
+	WithParts func(context.Context, int64, func(context.Context) error) error       // 覆盖同企业临时件的事务外删除互斥。
+}
+
+// lockUseJob 按本件持久用途定位，独立清除与重封不代表原经办人办理。
+func lockUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) error {
+	row, err := tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret)).Order(u.ByID()).First(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err = roles.LockPersonnelJob(ctx, tx, row, nil); err != nil {
+		return err
+	}
+	// 取锁期间保存期若已改挂或换版，本轮放弃。
+	ok, err := tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret), u.ID(row.ID), u.Version(row.Version)).Exist(ctx)
+	if err != nil || !ok {
+		return errSecret
+	}
+	return nil
+}
+
+// lockScheduled 调度方按核准事实取得实际指令。锁前后核对来源，状态和处理条件由同一调度方复核。
+func lockScheduled[T any](ctx context.Context, tx *ent.Tx, tenant int64, source jobSource[T]) error {
+	if source.resolve == nil {
+		return errSecret
+	}
+	first, err := source.resolve(ctx, tx, source.key)
+	if err != nil || first == nil || first.TenantID != tenant {
+		return errSecret
+	}
+	if _, err = roles.LockPersonnelJob(ctx, tx, first, nil); err != nil {
+		return err
+	}
+	// 同一目标在等待锁期间可能重新调度，只接受原任务及其原始版本。
+	current, err := source.resolve(ctx, tx, source.key)
+	if err != nil || current == nil || current.ID != first.ID || current.TenantID != tenant || current.Version != first.Version {
+		return errSecret
+	}
+	return nil
+}
+
+// jobSource 每次只能传入该项维护自身的业务键。
+type jobSource[T any] struct {
+	key     T                                                            // 受控维护目标。
+	resolve func(context.Context, *ent.Tx, T) (*ent.HcmExecution, error) // 从登记的任务队列查找。
+}
