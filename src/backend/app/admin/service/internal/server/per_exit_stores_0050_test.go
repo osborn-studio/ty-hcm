@@ -40,7 +40,6 @@ func (a *transferEnv) applyWork0050(t *testing.T, kind string) {
 	} else {
 		a.loanApply(t, spec)
 	}
-
 }
 
 // TestPER0050Stores 副店经办权缺失不能建稿，补齐后原段在确认前不动。
@@ -49,10 +48,12 @@ func TestPER0050Stores(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			a := additionalExit0050(t, kind)
 			a.transferGrant(t, a.userID, "exit", "a")
-			q := a.exitSource(t, exitList())
-			a.reader.call(t, exitPath+"create", q, 403)
+			installPool0015(t, a.fixture)
+			issueVault50(t, a.reader)
+			q := (&closing0017{termEnv: a.termEnv}).issueInput50(t)
+			a.reader.call(t, issuePath50, q, 403)
 			a.transferGrant(t, a.userID, "exit", "b")
-			draft := a.reader.call(t, exitPath+"create", q, 200)
+			draft := a.reader.call(t, issuePath50, q, 200)
 			// 预览和审批均须复核副店。
 			a.transferGrant(t, a.account, "exit_approve", "a")
 			a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
@@ -73,4 +74,14 @@ func (a *transferEnv) checkOriginal0050(t *testing.T, kind string) {
 	if row.ValidUntil == nil || row.ValidUntil.Format(time.DateOnly) != a.day.AddDate(0, 0, 2).Format(time.DateOnly) {
 		t.Fatal("提前改写原止日")
 	}
+}
+
+// TestPER0050LegacySide 未登记旧单的通用派发只关闭主岗，不得在副岗仍有效时新办。
+func TestPER0050LegacySide(t *testing.T) {
+	a := additionalExit0050(t, "SECONDMENT")
+	for _, store := range []string{"a", "b"} {
+		a.transferGrant(t, a.userID, "exit", store)
+	}
+	a.reader.call(t, exitPath+"create", a.exitSource(t, exitList()), 409)
+	a.checkOriginal0050(t, "SECONDMENT")
 }

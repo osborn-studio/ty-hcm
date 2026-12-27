@@ -104,7 +104,7 @@ func (x *transferChange) occupied() error {
 	var err error
 	// 逐片核占用键，末片止日须与原主职止日精确相符，不能按末日过滤掉中间片。
 	// 正式离职在确认时逐片释放，允许最后完整分片位于截止之后。
-	singleEnd := x.proof.Axis != "EXIT" || x.owners == nil
+	singleEnd := x.proof.Axis != "EXIT" || x.owners == nil && x.body.IssuedExit == ""
 	if !coveredOriginal(s, x.original) || singleEnd && !x.original[len(x.original)-1].ValidFrom.Before(q.Day) {
 		return roles.ErrConflict
 	}

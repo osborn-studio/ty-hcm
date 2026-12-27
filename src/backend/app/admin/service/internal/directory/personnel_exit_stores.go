@@ -82,6 +82,10 @@ func (t *approvalTicket) exitSidePermit(m *scopeproof.Colleague, q policy.Reques
 
 // reviewExitSegments 不把有效的兼岗和支援当成转店冲突，晚于末日的开始则拒绝。
 func (v *termChange) reviewExitSegments() error {
+	// 未登记旧入口只支持原主岗派发，保留原来对跨截止副岗的拒绝。
+	if v.owners == nil && v.body.IssuedExit == "" {
+		return v.leaving.dependencies()
+	}
 	rows, err := v.extraExitSegments([]*ent.HcmPerEmployment{v.job})
 	if err != nil {
 		return err
