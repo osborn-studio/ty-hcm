@@ -16,6 +16,7 @@ import (
 	// 使用真实的资料仓储和 Ent，授权及业务单据为合成数据。
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/migrations"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -49,11 +50,11 @@ func guardedMaterial(t *testing.T) *materialFixture {
 	if d.Prepare(t.Context()) != nil {
 		t.Fatal("兼容目录安装失败")
 	}
-	// 已验收第 1 批的权威指纹，增量切换需按签发目标更新。
+	// 登记目标由迁移包给出，随受控增量同步，不在夹具写死。
 	p.Before = perRead(t, d)
 	p.Restored = p.Before
 	p.Created = p.Before.Fingerprint
-	p.Installed = "2fffed19f5c2e677b992f912b0dd2adbcf30d1f9bd6eaead71c5268d2e48fd17"
+	p.Installed = migrations.PERGuardFingerprint()
 	p.Fence.Version = "0011"
 	signPERPermit(t, p)
 	if d.Prepare(t.Context()) != nil || perRead(t, d).Stage != "0011" {
