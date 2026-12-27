@@ -23,7 +23,7 @@ func (k *ResolutionReview) reconcileFacts(t *approvalTicket, f *data.ResolutionF
 	}
 	for _, row := range f.Dockets {
 		if row.CaseID != t.record.ID && row.Stage != "COMPLETED" && row.Stage != "CANCELLED" && row.Stage != "TERMINATED" {
-			k.Conflict = true
+			k.clearance = conflictingPair
 		}
 	}
 	// 在用整卡仍以锁内引用为准，缺历史不能当作两卡一致。

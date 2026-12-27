@@ -61,9 +61,9 @@ func (f entryGuard) mergeCheck(t *testing.T, d *ent.HcmPerDocket, from, to *ent.
 	maker := per.ProfileGrant{Actor: op.Person, Member: d.OwnerMember, Binding: op.Binding, Epoch: 1, Action: "MERGE", Authority: "full", Works: []int64{left.ID, right.ID}}
 	h := &ent.HcmPerResolution{TenantID: d.TenantID, BookID: d.BookID, RevisionID: d.RevisionID, Ordinal: 1, Kind: "MERGE", TargetType: "EMPLOYMENT",
 		TargetKey: "company", OldPersonID: &from.ID, NewPersonID: &to.ID, BeforeRef: "old", AfterRef: "new", ProofRef: "reference"}
-	k := directory.ResolutionReview{Tenant: d.TenantID, Book: d.BookID, Kind: "MERGE", Step: "DRAFT", At: op.At, Continuity: true,
+	k := directory.ResolutionReview{Tenant: d.TenantID, Book: d.BookID, Kind: "MERGE", Step: "DRAFT", At: op.At,
 		From: file(from, left), To: file(to, right), Maker: maker, History: []*ent.HcmPerResolution{h}}
-	return directory.ResolutionApplication{Operator: op, Check: k}
+	return directory.ResolutionApplication{Operator: op, Check: k, Guards: guards29{}, Materials: guards29{}.materials}
 }
 
 // TestPER0029Locked 原件未收时仍需两方标记。号主、人员或工作不符必须拦截。

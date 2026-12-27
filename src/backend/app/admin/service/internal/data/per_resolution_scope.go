@@ -63,7 +63,7 @@ func (l *resolutionLock) workDetails() error {
 func (l *resolutionLock) dockets() error {
 	rows, err := l.tx.HcmPerDocket.Query().Where(docket.TenantID(l.Tenant), docket.Or(docket.PersonIDIn(l.From, l.To),
 		docket.EmploymentIDIn(l.jobIDs()...), docket.SubjectKeyIn(l.facts.From.PersonKey, l.facts.To.PersonKey))).
-		Select(docket.FieldID, docket.FieldCaseID, docket.FieldRevisionID, docket.FieldKind, docket.FieldStage, docket.FieldVersion).
+		Select(docket.FieldID, docket.FieldCaseID, docket.FieldRevisionID, docket.FieldKind, docket.FieldStage, docket.FieldVersion, docket.FieldCreatedAt, docket.FieldUpdatedAt).
 		Order(ent.Asc(docket.FieldID)).ForUpdate().All(l.ctx)
 	l.facts.Dockets = rows
 	return err

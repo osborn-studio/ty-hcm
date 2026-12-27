@@ -3,6 +3,8 @@ package directory
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -12,12 +14,14 @@ import (
 
 // ResolutionApplication 核准后的原清单、当面临时输入和本次原件核看来源。
 type ResolutionApplication struct {
-	Operator data.EntryOperator         // 当前经办或审批人
-	Check    ResolutionReview           // 受控资料与核准归属清单
-	Route    per.ViewRoute              // 与当前办理一致的核看用途
-	Views    ApprovalViews              // 原件核看公共实现
-	Raw      []byte                     `json:"-"` // 本次临时比对输入
-	Compare  func(int64, []byte) string `json:"-"` // 受控标记比较
+	Guards    ResolutionGuards                                                        // 管理交接与其他在办核实
+	Materials func(context.Context, *ent.Tx, ResolutionScope, ResolutionReview) error // 双方资料、授权及清单的受控核实
+	Operator  data.EntryOperator                                                      // 当前经办或审批人
+	Check     ResolutionReview                                                        // 受控资料与核准归属清单
+	Route     per.ViewRoute                                                           // 与当前办理一致的核看用途
+	Views     ApprovalViews                                                           // 原件核看公共实现
+	Raw       []byte                                                                  `json:"-"` // 本次临时比对输入
+	Compare   func(int64, []byte) string                                              `json:"-"` // 受控标记比较
 }
 
 // Evaluate 还未取得企业锁时调用，任何错误都必须清空当面输入。
@@ -42,20 +46,31 @@ func (q ResolutionApplication) Evaluate(ctx context.Context, tx *ent.Tx) (Resolu
 // evaluateLocked 由同一个已取审批锁的原流程复用，未明提交仅回查。
 func (q ResolutionApplication) evaluateLocked(t *approvalTicket) (ResolutionPlan, error) {
 	defer clear(q.Raw)
-	k := &q.Check
 	if err := q.parties(t); err != nil {
 		return ResolutionPlan{}, err
 	}
-	if state := k.currentResult(); state != "" {
+	if err := q.Check.executionResult(t); err != nil {
+		return ResolutionPlan{}, err
+	}
+	if state := q.Check.currentResult(); state != "" {
 		return ResolutionPlan{State: state}, nil
 	}
+	return q.checkPair(t)
+}
+
+// checkPair 进入双根核实后，先排除新事实和冲突，再读取原件。
+func (q *ResolutionApplication) checkPair(t *approvalTicket) (ResolutionPlan, error) {
+	k := &q.Check
 	pair := data.ResolutionPair{Tenant: k.Tenant, From: k.From.ID, To: k.To.ID, Kind: k.Kind}
 	facts, err := data.LockResolutionPair(t.ctx, t.Tx, pair)
 	if err != nil {
 		return ResolutionPlan{}, err
 	}
-	if err = k.reconcileFacts(t, facts); err != nil {
+	if err = q.verifyPair(t, facts); err != nil {
 		return ResolutionPlan{}, err
+	}
+	if k.clearance != clearPair {
+		return ResolutionPlan{State: "BLOCKED"}, nil
 	}
 	if state := k.gate(); state != "" {
 		return ResolutionPlan{State: state}, nil
@@ -91,6 +106,8 @@ func (q *ResolutionApplication) parties(t *approvalTicket) error {
 			return roles.ErrForbidden
 		}
 	}
+	k.Handlers = slices.Collect(maps.Keys(t.owners.people))
+	k.From.Viewed, k.To.Viewed = false, false
 	archive := ProfileArchive{Ctx: t.ctx, Tx: t.Tx}
 	k.Aliases, k.Submission, k.Archive = t.aliases, archive, archive
 	return nil

@@ -27,9 +27,7 @@ type ResolutionReview struct {
 	Archive    per.ApprovalArchive     // 只读原修订批准记录
 	Handlers   []string                // 历次经办及代理
 	Aliases    map[string]string       // 已核准归属
-	Continuity bool                    // 已验证管理连续性和拒绝项
-	Conflict   bool                    // 存在在办冲突或归属矛盾
-	NewFact    bool                    // 合并后另有新入、转岗或退出生效
+	clearance  resolutionGate          // 同一事务内原单、两方工作、管理交接和在办核实
 	History    []*ent.HcmPerResolution // 本修订逐项去向
 	Prior      []*ent.HcmPerResolution // 拆回时原合并清单
 	Original   []ResolutionTrace       // 合并时的资料归属证据
@@ -139,7 +137,7 @@ func (k ResolutionReview) approverEligible(parties []string, works []int64) bool
 
 // validPair 首批禁止二次合并，拆回必须逐项反向接续原清单。
 func (k ResolutionReview) validPair() bool {
-	if !k.Continuity || k.Conflict || k.At.IsZero() || k.From.ID == k.To.ID || k.Kind == "SPLIT" && k.NewFact {
+	if k.clearance != clearPair || k.At.IsZero() || k.From.ID == k.To.ID {
 		return false
 	}
 	if _, err := perstore.ResolutionAliases(k.Aliases, k.From.Key, k.To.Key, k.Kind); err != nil {

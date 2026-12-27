@@ -20,7 +20,7 @@ func resolutionSample() ResolutionReview {
 	approver := per.ProfileGrant{Member: 2, Binding: 4, Actor: "independent", Action: "APPROVE_MERGE", Authority: "now", Works: []int64{101, 102}}
 	return ResolutionReview{Tenant: 1, Book: 3, Kind: "MERGE", Step: "APPROVING", At: at, From: right, To: left, Selected: 32,
 		Traces: []ResolutionTrace{{Table: "CARD", Record: 51, Version: 1, Owner: 12, Root: 11, Usage: "work", Before: 4, After: 5}},
-		Maker:  maker, Submission: submittedPair("MERGE"), Approver: approver, Handlers: []string{"prior"}, Continuity: true, History: resolutionRows("MERGE", 12, 11)}
+		Maker:  maker, Submission: submittedPair("MERGE"), Approver: approver, Handlers: []string{"prior"}, clearance: clearPair, History: resolutionRows("MERGE", 12, 11)}
 }
 
 // resolutionRows 原归属清单的工作、账号和交接均须能逐项还原。
@@ -66,8 +66,8 @@ func TestPER0029Blocked(t *testing.T) {
 			k.To.Card = 53
 			k.To.CardBasis = "another"
 		},
-		func(k *ResolutionReview) { k.Continuity = false }, func(k *ResolutionReview) { k.Aliases = map[string]string{"alias": "former"} },
-		func(k *ResolutionReview) { k.Conflict = true }, func(k *ResolutionReview) { k.History[1].NewPersonID = &k.From.ID },
+		func(k *ResolutionReview) { k.clearance = unresolvedPair }, func(k *ResolutionReview) { k.Aliases = map[string]string{"alias": "former"} },
+		func(k *ResolutionReview) { k.clearance = conflictingPair }, func(k *ResolutionReview) { k.History[1].NewPersonID = &k.From.ID },
 	} {
 		k := resolutionSample()
 		edit(&k)
@@ -131,9 +131,9 @@ func TestPER0029Split(t *testing.T) {
 	p := k.Review()
 	require.Equal(t, "READY", p.State)
 	require.True(t, p.RevokeAccess && p.CorrectionOnly)
-	k.NewFact = true
+	k.clearance = changedPair
 	require.Equal(t, "BLOCKED", k.Review().State)
-	k.NewFact = false
+	k.clearance = clearPair
 	k.History[0].TargetKey = "someone-else"
 	require.Equal(t, "BLOCKED", k.Review().State)
 }
