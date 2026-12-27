@@ -188,9 +188,6 @@ func (x *workSession) arrivalTicket(q arrivalRequest) (*ArrivalWork, error) {
 	if d.Stage != "ARRIVAL" || d.EmploymentID != nil || e.current.State != "READY" || e.current.TerminateCommandID != 0 {
 		return nil, ErrConflict
 	}
-	if q.Version > 0 && d.Version != q.Version {
-		return nil, ErrConflict
-	}
 	// 到岗、查验和消息来源都要求当前配置的门店办理资格。
 	if !e.entryOperator("DISPATCH") || e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
 		return nil, ErrForbidden
@@ -200,8 +197,8 @@ func (x *workSession) arrivalTicket(q arrivalRequest) (*ArrivalWork, error) {
 
 // report 首次实到与原日跟进同事务提交，重放只回查原事实。
 func (v *ArrivalWork) report(in *api.PersonnelArrivalReport, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
-	req := v.request("PER_ARRIVAL_REPORT", in.GetRequestId(), in.GetActualDay(), in.GetSourceRef(), in.GetExpectedVersion())
-	cmd, replay, err := v.accept(req)
+	req, gate := v.request("PER_ARRIVAL_REPORT", in.GetRequestId(), in.GetActualDay(), in.GetSourceRef(), in.GetExpectedVersion()), q.Version
+	cmd, replay, err := v.accept(req, gate)
 	if err != nil {
 		return nil, err
 	}
@@ -225,8 +222,8 @@ func (v *ArrivalWork) inspect(in *api.PersonnelArrivalInspect, q arrivalRequest)
 	if err != nil {
 		return nil, err
 	}
-	req := v.request("PER_ARRIVAL_INSPECT", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetPersonSeen())
-	cmd, replay, err := v.accept(req)
+	req, gate := v.request("PER_ARRIVAL_INSPECT", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetPersonSeen()), q.Version
+	cmd, replay, err := v.accept(req, gate)
 	if err != nil {
 		return nil, err
 	}
@@ -246,8 +243,8 @@ func (v *ArrivalWork) inspect(in *api.PersonnelArrivalInspect, q arrivalRequest)
 
 // message 仅有消息只留来源待核，不当作实到，也不生成跟进。
 func (v *ArrivalWork) message(in *api.PersonnelArrivalMessage, q arrivalRequest) (*api.PersonnelArrivalReceipt, error) {
-	req := v.request("PER_ARRIVAL_MESSAGE", in.GetRequestId(), in.GetReportedDay(), in.GetSourceRef(), in.GetExpectedVersion())
-	cmd, replay, err := v.accept(req)
+	req, gate := v.request("PER_ARRIVAL_MESSAGE", in.GetRequestId(), in.GetReportedDay(), in.GetSourceRef(), in.GetExpectedVersion()), q.Version
+	cmd, replay, err := v.accept(req, gate)
 	if err != nil {
 		return nil, err
 	}
@@ -286,16 +283,20 @@ func (v *ArrivalWork) reported(id int64) (*ent.HcmPerArrival, error) {
 // request 摘要覆盖原单、修订、办理版本、业务日、来源和请求号，换义重放即拒绝。
 func (v *ArrivalWork) request(action, request string, extra ...any) flow.Request {
 	d := v.docket
-	digest := orgDigest(append([]any{action, d.TenantID, d.BookID, d.CaseID, d.RevisionID, d.Version, v.exec.current.Identity.InstructionKey}, extra...)...)
+	digest := orgDigest(append([]any{action, d.TenantID, d.BookID, d.CaseID, d.RevisionID, v.exec.current.Identity.InstructionKey}, extra...)...)
 	return flow.Request{TenantID: uint32(d.TenantID), BookID: d.BookID, ActorKey: v.ticket.personnelActor(v.ticket.me.BindingID),
 		ActionCode: action, ObjectKey: caseRef(d.CaseID), RequestKey: request, Digest: digest}
 }
 
-// accept 先查同请求回执，首次受理在原命令内创建唯一事实。
-func (v *ArrivalWork) accept(req flow.Request) (*ent.HcmCommand, bool, error) {
+// accept 先查同请求回执；首受理才核对页面版本，重放不受后续版本影响。
+func (v *ArrivalWork) accept(req flow.Request, version int64) (*ent.HcmCommand, bool, error) {
 	old, err := v.ticket.prior(req)
 	if err != nil || old != nil {
 		return old, old != nil, err
+	}
+	// 版本只在首次受理时核对，同请求重放仍回原事实。
+	if version > 0 && v.docket.Version != version {
+		return nil, false, ErrConflict
 	}
 	cmd, err := v.ticket.workSession.record(req, req.ObjectKey, "COMPLETED")
 	return cmd, false, err
@@ -341,9 +342,9 @@ func (v *ArrivalWork) write(f arrivalFact) data.ArrivalWrite {
 		Actual: f.Actual, Zone: v.ticket.team.Book.TimeZone, At: v.ticket.Now, Kind: f.Kind, Inspection: f.Visit, CheckView: v.view}
 }
 
-// view 回读历史事实时重新核当前门店及办理资格。
+// view 回读历史事实时只核同一企业、账套和原单，范围已由查询限定。
 func (v *ArrivalWork) view(_ context.Context, _ *ent.Tx, d *ent.HcmPerDocket) error {
-	if d.TenantID != v.docket.TenantID || d.BookID != v.docket.BookID || d.CaseID != v.docket.CaseID || d.Kind != "ENTRY" {
+	if d.TenantID != v.docket.TenantID || d.BookID != v.docket.BookID || d.CaseID != v.docket.CaseID {
 		return ErrForbidden
 	}
 	return nil
