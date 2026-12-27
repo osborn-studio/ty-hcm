@@ -16,8 +16,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
-// TestPER0070FirstDispatch 候选行按当前代次和摘要写入，任务池只派有资格的来源。
-func TestPER0070FirstDispatch(t *testing.T) {
+// TestPER0028FirstDispatch 候选行按当前代次和摘要写入，任务池只派有资格的来源。
+func TestPER0028FirstDispatch(t *testing.T) {
 	for _, blocked := range []bool{false, true} {
 		name := "PENDING"
 		if blocked {
