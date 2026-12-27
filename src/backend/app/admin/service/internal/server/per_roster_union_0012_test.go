@@ -15,6 +15,7 @@ func TestPER0012CombinedReaders(t *testing.T) {
 	for _, first := range []string{"handle", "storeView"} {
 		t.Run(first, func(t *testing.T) {
 			a, q, _ := fieldRoster(t, "roster")
+			material62(t, a)
 			perDirect(t, a.fixture, a.account, "note")
 			// 增加职责前，旧名册不显示姓名，原筛选和备注仍可用。
 			q["personNo"], q["orderBy"] = "P0007", "payGroup"

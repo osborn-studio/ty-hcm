@@ -85,7 +85,8 @@ func (x *rosterSession) priorNoteEdition(command, job int64) (int64, error) {
 // nextWorkNote 取本工作最后一版核掩码、前版和明确清空，不读取历史正文。
 func (x *rosterSession) nextWorkNote(in *api.PersonnelNoteRequest, job int64) (perstore.WorkNoteVersion, error) {
 	q := perstore.WorkNoteChange{Employment: job, Mask: in.UpdateMask, Patch: per.NotePatch{Value: in.Note, Clear: in.Clear, Confirm: in.Confirm}}
-	if in.ExpectedVersion != "" {
+	// 首版之前旧名册以 "0" 表示无前版。已有版本时仍由 Next 比对并拒绝。
+	if in.ExpectedVersion != "" && in.ExpectedVersion != "0" {
 		id, e := per.RecordID(in.ExpectedVersion)
 		if e != nil {
 			return perstore.WorkNoteVersion{}, roles.ErrInvalid

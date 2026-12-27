@@ -221,11 +221,8 @@ func (f *rosterFacts) queryable(s *ent.HcmPerSegment, p *ent.HcmPerPerson, span 
 func (f *rosterFacts) emitPeriod(s *ent.HcmPerSegment, j *ent.HcmPerEmployment, p *ent.HcmPerPerson, span orgfacts.Period) error {
 	r, e := f.revisions[s.RevisionID], f.effects[s.RevisionID]
 	raw := &api.PersonnelRosterItem{Name: &p.DisplayName, PersonNo: p.PersonNo, Company: j.EmployerKey, EmploymentNo: j.EmploymentNo, SegmentNo: s.SegmentNo,
-		Store: fmt.Sprint(s.OrgID), Position: s.PositionKey, PayGroup: s.PayGroup, Relation: j.RelationKind, Kind: s.Kind, Version: fmt.Sprint(p.Version)}
-	// 先还原原始值，输出仍由对应授权逐列限制。
-	if p.Note != nil {
-		raw.Note = *p.Note
-	}
+		Store: fmt.Sprint(s.OrgID), Position: s.PositionKey, PayGroup: s.PayGroup, Relation: j.RelationKind, Kind: s.Kind}
+	// 旧人员备注没有逐工作归属与生效日，获权页另按工作查当日版。
 	// 只有原账套可以关联自己的受理依据。
 	if r.BookID == f.Actor.BookID {
 		raw.CaseId, raw.RevisionNo, raw.AppliedAt = fmt.Sprint(r.CaseID), fmt.Sprint(r.RevisionNo), e.AppliedAt.UTC().Format(time.RFC3339Nano)

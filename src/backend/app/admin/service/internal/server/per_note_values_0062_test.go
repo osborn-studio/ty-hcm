@@ -20,7 +20,7 @@ func TestPER0062NotePreserves(t *testing.T) {
 	if old.DisplayName != next.DisplayName || old.PersonNo != next.PersonNo || old.PersonKey != next.PersonKey || old.ID != next.ID || old.State != next.State || old.ProofRef != next.ProofRef {
 		t.Fatal("改动了其他原值")
 	}
-	if _, ok := row["name"]; ok || row["note"] != "交接确认" || row["staffNo"] != "0007" || row["version"] != "2" {
+	if _, ok := row["name"]; ok || row["note"] != "交接确认" || row["staffNo"] != "0007" || row["version"] != "1" {
 		t.Fatal("重登后的备注或原值有误")
 	}
 }

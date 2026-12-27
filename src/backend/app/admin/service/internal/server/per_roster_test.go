@@ -21,6 +21,7 @@ const rosterPath = "enterprise-personnel/roster/"
 func rosterFixture(t *testing.T) *approvalEnv {
 	t.Helper()
 	a := approvalAt(t, rosterItems, "4001")
+	material62(t, a)
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	id := a.db.Client.User.Query().Where(user.Username(a.reader.login["username"].(string))).OnlyIDX(ctx)
 	perDirect(t, a.fixture, id, "roster")

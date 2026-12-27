@@ -17,7 +17,7 @@ func TestPER0062NameAbsent(t *testing.T) {
 			t.Errorf("第 %d 份回包泄露了姓名字段", i)
 		}
 	}
-	if saved["note"] != "交接确认" || saved["version"] != "2" {
+	if saved["note"] != "交接确认" || saved["version"] != "1" {
 		t.Fatal("独立备注回执错误")
 	}
 }
