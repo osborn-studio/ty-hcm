@@ -13,7 +13,18 @@ import (
 )
 
 // edit 代录在待核验或退回允许改错，已批不得修改。
-func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
+func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *materialForm) error {
+	if err := q.proxyWriter(ctx, tx, f); err != nil {
+		return err
+	}
+	if err := q.associate(ctx, tx, f); err != nil {
+		return err
+	}
+	return q.submitChanges(ctx, tx, &f.EntryForm)
+}
+
+// proxyWriter 区分原代录人与当前实际写入人，当前命令不能借用他人账号或其他企业的权限。
+func (q EntryReviewCommand) proxyWriter(ctx context.Context, tx *ent.Tx, f *materialForm) error {
 	if f.Mode != "PROXY" || f.Content.Reason <= 0 || f.Content.ProxyBy <= 0 || q.Reason != 0 || len(q.Items) != 0 {
 		return roles.ErrForbidden
 	}
@@ -23,6 +34,28 @@ func (q EntryReviewCommand) edit(ctx context.Context, tx *ent.Tx, f *EntryForm) 
 	// 当前办理人不是原代录人时还须查实接手依据。
 	if err := q.transferred(ctx, tx, f.Content.ProxyBy); err != nil {
 		return err
+	}
+	return q.author(ctx, tx, f.row)
+}
+
+// author 实际经办必须与当前生效绑定、账号、命令和核准主体一致。
+func (q EntryReviewCommand) author(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
+	a := EntryRegistration{Tenant: uint32(q.Tenant), Issuer: uint32(q.Member), Subject: d.SubjectKey, At: q.At}
+	h, err := (EntryIssue{Registration: a, Binding: q.Binding}).handler(ctx, tx)
+	if err != nil || h.PersonKey != q.Actor || int64(h.MemberID) != q.Member {
+		return roles.ErrForbidden
+	}
+	cmd, err := tx.HcmCommand.Get(ctx, q.Command)
+	if err != nil || cmd.TenantID != q.Tenant || !viewID(cmd.BookID, q.Book) || cmd.ActorKey != q.Actor {
+		return roles.ErrForbidden
+	}
+	return nil
+}
+
+// submitChanges 只把本次已核实的材料写入对应字段，统一失效关联审核和保留经办记录。
+func (q EntryReviewCommand) submitChanges(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
+	if len(q.Values) > 0 {
+		f.Content.Revision = q.Target.Revision
 	}
 	if q.Action == "PROXY_SAVE" && len(q.Values) == 0 {
 		return roles.ErrInvalid
