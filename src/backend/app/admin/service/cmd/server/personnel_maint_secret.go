@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"regexp"
 	"strconv"
 
@@ -10,6 +11,18 @@ import (
 	"go-wind-admin/app/admin/service/internal/localdb"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
+
+// maintSignKey 只从部署环境读取受控签发公钥，清单自报的公钥不参与验签。
+func maintSignKey(env func(string) string) (ed25519.PublicKey, error) {
+	if env == nil {
+		return nil, errMaintGate
+	}
+	raw, err := decodeMaintKey(env("PLAT_PER_SIGN_KEY"), ed25519.PublicKeySize)
+	if err != nil {
+		return nil, errMaintGate
+	}
+	return ed25519.PublicKey(raw), nil
+}
 
 // maintItemCode 与密钥登记使用同一用途格式，拒绝任意表名或路径。
 var maintItemCode = regexp.MustCompile("^[A-Z][A-Z0-9_]{0,23}$")

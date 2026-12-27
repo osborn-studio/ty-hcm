@@ -241,6 +241,7 @@ func (f *maintFixture) signItems(t *testing.T, fence fenceInput, pieces ...migra
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.signKey = signPub(private)
 	out := make([]signedConversionInput, 0, len(pieces))
 	for _, piece := range pieces {
 		out = append(out, signConversion(t, f.conversionInputOf(t, piece, fence), private))
@@ -297,12 +298,12 @@ func cliNormalG1Transfer(t *testing.T, runner cliRunner, s cliNormalG1State, fen
 	transfer := conversionTransferInput{Username: s.f.preparer.Username, BookID: s.f.bookID, RequestKey: "cli-transfer",
 		Items: s.f.signItems(t, fence, s.piece)}
 	res := runner.run(t, cliInvocation{command: "per-conversion-transfer", input: transfer, password: s.f.preparerPwd,
-		env: map[string]string{"PLAT_PER_MATERIAL_DIR": s.root, "PLAT_PER_KEYS_FILE": s.vault}})
+		env: map[string]string{"PLAT_PER_MATERIAL_DIR": s.root, "PLAT_PER_KEYS_FILE": s.vault, "PLAT_PER_SIGN_KEY": s.f.signKey}})
 	if res.err != nil || !strings.Contains(res.stdout, `"executed":false`) || countTable(t, s.f, "hcm_per_archive_map") != 0 {
 		t.Fatalf("默认不写流程异常：%v %s", res.err, res.stdout)
 	}
 	// 显式开关后才写映射并清理受控旧件。
-	env := map[string]string{"PLAT_PER_MATERIAL_DIR": s.root, "PLAT_PER_KEYS_FILE": s.vault, "PLAT_PER_MAINT_EXECUTE": "1"}
+	env := map[string]string{"PLAT_PER_MATERIAL_DIR": s.root, "PLAT_PER_KEYS_FILE": s.vault, "PLAT_PER_SIGN_KEY": s.f.signKey, "PLAT_PER_MAINT_EXECUTE": "1"}
 	if res = runner.run(t, cliInvocation{command: "per-conversion-transfer", input: transfer, password: s.f.preparerPwd, env: env}); res.err != nil {
 		t.Fatalf("二进制迁出失败：%v %s", res.err, res.stderr)
 	}
@@ -381,7 +382,7 @@ func newCLIResumeG1(t *testing.T, runner cliRunner, f *maintFixture) cliResumeG1
 		Items: f.signItems(t, fence, pieceA, pieceB)}
 	vault := writeMaintVault(t, maintVaultRows([2]any{"ID", int32(1)}))
 	return cliResumeG1State{f: f, root: root, transfer: transfer, keyB: keyB, rawB: rawB,
-		env: map[string]string{"PLAT_PER_MATERIAL_DIR": root, "PLAT_PER_KEYS_FILE": vault, "PLAT_PER_MAINT_EXECUTE": "1"}}
+		env: map[string]string{"PLAT_PER_MATERIAL_DIR": root, "PLAT_PER_KEYS_FILE": vault, "PLAT_PER_SIGN_KEY": f.signKey, "PLAT_PER_MAINT_EXECUTE": "1"}}
 }
 
 // cliResumeG1 覆盖 G1 逐件中断后同单重跑。
@@ -466,7 +467,7 @@ func cliScenarioTampered(t *testing.T, runner cliRunner) {
 	vault := writeMaintVault(t, maintVaultRows([2]any{"ID", int32(1)}))
 	items := f.signItems(t, fence, piece)
 	items[0].Conversion.Piece.Subject = "P999"
-	env := map[string]string{"PLAT_PER_MATERIAL_DIR": root, "PLAT_PER_KEYS_FILE": vault, "PLAT_PER_MAINT_EXECUTE": "1"}
+	env := map[string]string{"PLAT_PER_MATERIAL_DIR": root, "PLAT_PER_KEYS_FILE": vault, "PLAT_PER_SIGN_KEY": f.signKey, "PLAT_PER_MAINT_EXECUTE": "1"}
 	res := runner.run(t, cliInvocation{command: "per-conversion-transfer", password: f.preparerPwd, env: env,
 		input: conversionTransferInput{Username: f.preparer.Username, BookID: f.bookID, RequestKey: "cli-tamper", Items: items}})
 	// 篡改后既不落映射也不能删除原附件。

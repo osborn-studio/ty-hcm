@@ -37,6 +37,7 @@ type keyResealReceipt struct {
 	OldVersion  int32                  `json:"oldVersion"`         // 旧密钥版本。
 	Pending     data.RetirementBlocked `json:"pending"`            // 与退钥同口径的阻断计数。
 	Resealed    int                    `json:"resealed"`           // 本次重封数量。
+	Remaining   int                    `json:"remaining"`          // 处理后的真实剩余待重封库内件。
 	NextAfterID int64                  `json:"nextAfterId,string"` // 下一批续跑游标。
 	Done        bool                   `json:"done"`               // 本范围是否已无待重封库内件。
 }
@@ -168,7 +169,7 @@ func (r resealRun) process() (keyResealReceipt, error) {
 		return keyResealReceipt{}, errMaintGate
 	}
 	receipt := keyResealReceipt{TenantID: r.scope.Edition.Tenant, Item: r.scope.Edition.Item, OldVersion: r.scope.Edition.Version,
-		Pending: pending, NextAfterID: r.target.AfterID, Done: pending.Inline == 0, Executed: maintExecute(r.io.Env)}
+		Pending: pending, Remaining: pending.Inline, NextAfterID: r.target.AfterID, Done: pending.Inline == 0, Executed: maintExecute(r.io.Env)}
 	// 默认或没有待重封库内件时不进入写路径。
 	if !receipt.Executed || pending.Inline == 0 {
 		return receipt, nil
@@ -193,10 +194,24 @@ func (r resealRun) execute(pending int, receipt *keyResealReceipt) error {
 	if err != nil {
 		return errMaintGate
 	}
-	// 本轮回执记录实际提交数量和下一批起点。
+	// 完成与否只看处理后的库内真实剩余，跳过的更早旧版行如实计为剩余。
 	receipt.Resealed, receipt.NextAfterID = count, next
-	receipt.Done = len(rows) < r.target.Batch || pending <= count
+	remaining, err := r.remaining()
+	if err != nil {
+		return errMaintGate
+	}
+	receipt.Remaining, receipt.Done = remaining, remaining == 0
 	return r.record("COMPLETED", pending, count)
+}
+
+// remaining 按与待重封同一条件统计库内真实剩余旧版行，不受游标影响。
+func (r resealRun) remaining() (int, error) {
+	n, err := r.db.Client.HcmPerSecret.Query().Where(s.TenantID(r.scope.Edition.Tenant), s.Item(r.scope.Edition.Item),
+		s.KeyVersion(r.scope.Edition.Version), s.EraseState("OPEN"), s.CipherNotNil(), s.ObjectKeyIsNil()).Count(r.ctx)
+	if err != nil {
+		return 0, errMaintGate
+	}
+	return n, nil
 }
 
 // fetch 按主键顺序取旧版可重封的库内密文定位，不读取密文和原文。

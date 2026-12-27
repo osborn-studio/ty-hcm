@@ -22,6 +22,7 @@ type g1State struct {
 	fence         fenceInput              // 冻结围栏。
 	root          string                  // 私有材料根。
 	keyPath       string                  // 单版密钥文件。
+	signKey       string                  // 当前测试签发方的 Base64 公钥。
 	private       ed25519.PrivateKey      // 仅在测试侧持有的签发私钥。
 	transferInput conversionTransferInput // 续跑用例共用的同一清单。
 }
@@ -37,7 +38,7 @@ func newG1State(t *testing.T) g1State {
 	}
 	root := t.TempDir()
 	t.Setenv("PLAT_PER_MATERIAL_DIR", root)
-	return g1State{t: t, f: f, fence: f.fence(t), root: root, keyPath: keyPath, private: private}
+	return g1State{t: t, f: f, fence: f.fence(t), root: root, keyPath: keyPath, signKey: signPub(private), private: private}
 }
 
 // addPiece 建立一份合成旧附件并返回清单和签名项。
@@ -73,7 +74,7 @@ func TestMaintConversionTrialReadOnly(t *testing.T) {
 		t.Fatal("只读试算发生写入或删除旧件")
 	}
 	// 默认迁出只回报计划，不落映射、不清理原件。
-	out, err := s.call(runConversionTransfer, s.transfer(item), map[string]string{"PLAT_PER_KEYS_FILE": s.keyPath})
+	out, err := s.call(runConversionTransfer, s.transfer(item), map[string]string{"PLAT_PER_KEYS_FILE": s.keyPath, "PLAT_PER_SIGN_KEY": s.signKey})
 	if err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"executed":false`) {
 		t.Fatalf("默认计划输出异常：%v %s", err, out)
 	}
@@ -89,7 +90,7 @@ func TestMaintConversionTransferTamper(t *testing.T) {
 	_, key, item := s.addPiece(fileSeed{rowID: 84, fileID: 27, revisionID: 101, slot: "PER_a"}, []byte("synthetic-old-a"))
 	tampered := item
 	tampered.Conversion.Piece.Subject = "P2"
-	env := map[string]string{"PLAT_PER_KEYS_FILE": s.keyPath, "PLAT_PER_MAINT_EXECUTE": "1"}
+	env := map[string]string{"PLAT_PER_KEYS_FILE": s.keyPath, "PLAT_PER_SIGN_KEY": s.signKey, "PLAT_PER_MAINT_EXECUTE": "1"}
 	if _, err := s.call(runConversionTransfer, s.transfer(tampered), env); err == nil {
 		t.Fatal("篡改清单仍被接受")
 	}
@@ -115,7 +116,7 @@ func newG1Resume(t *testing.T) g1ResumeState {
 	rawB := []byte("synthetic-old-b")
 	_, keyB, itemB := base.addPiece(fileSeed{rowID: 85, fileID: 28, revisionID: 102, slot: "PER_b"}, rawB)
 	base.transferInput = base.transfer(itemA, itemB)
-	env := map[string]string{"PLAT_PER_KEYS_FILE": base.keyPath, "PLAT_PER_MAINT_EXECUTE": "1"}
+	env := map[string]string{"PLAT_PER_KEYS_FILE": base.keyPath, "PLAT_PER_SIGN_KEY": base.signKey, "PLAT_PER_MAINT_EXECUTE": "1"}
 	return g1ResumeState{base: base, env: env, keyA: keyA, keyB: keyB, rawB: rawB}
 }
 

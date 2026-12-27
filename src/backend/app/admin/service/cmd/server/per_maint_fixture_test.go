@@ -47,6 +47,7 @@ type maintFixture struct {
 	checkerPwd  string            // 核对人口令，仅留测试内存。
 	preparerID  int64             // 准备人绑定。
 	checkerID   int64             // 核对人绑定。
+	signKey     string            // 当前测试签发方的 Base64 公钥，仅注入部署环境。
 	adminID     uint32            // 准备人平台账号。
 	memberID    int64             // 准备人成员。
 	commandSet  bool              // 是否已建立合成受理命令。
@@ -457,8 +458,7 @@ func signConversion(t *testing.T, in conversionInput, private ed25519.PrivateKey
 		t.Fatal("编码签名原文失败")
 	}
 	signature := ed25519.Sign(private, body)
-	public := private.Public().(ed25519.PublicKey)
-	return signedConversionInput{Conversion: in, PublicKey: base64.StdEncoding.EncodeToString(public), Signature: base64.StdEncoding.EncodeToString(signature)}
+	return signedConversionInput{Conversion: in, Signature: base64.StdEncoding.EncodeToString(signature)}
 }
 
 // seededSecrets 是合成旧版密文和两版密钥文件的测试夹具。
