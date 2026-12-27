@@ -26,6 +26,7 @@ func TestPER0069Tool(t *testing.T) {
 		verifyMixed69(t, d)
 		t.Log("独立合成样本通过兼岗、支援、离职和待入职核对")
 	}
+	// 正式计时仍使用原规模和原结构，混合样本不计入耗时。
 	p, raw := prepare69(t, loadScale69(mode != "sample"))
 	if err := saveFile69(dir, raw); err != nil {
 		t.Fatal(err)

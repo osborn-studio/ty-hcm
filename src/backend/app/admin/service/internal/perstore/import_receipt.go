@@ -81,6 +81,12 @@ func (a ImportAttempt) valid() bool {
 	if u.Tenant != r.Tenant || u.Book != r.Book || u.Key != r.Key || u.Digest != r.Digest {
 		return false
 	}
+	return a.validRows()
+}
+
+// validRows 核实同一尝试中的业务行数量、原组键和逐行来源。
+func (a ImportAttempt) validRows() bool {
+	u, r := a.Unit, a.Ref
 	// 同号新人只有本次一行，名单允许跨账套。
 	n := len(u.Lines)
 	if n == 0 || n > perfile.MaxRows || n != len(a.Items) || u.Hire && n != 1 {

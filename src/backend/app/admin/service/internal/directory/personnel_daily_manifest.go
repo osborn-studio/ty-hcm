@@ -58,6 +58,7 @@ func (x *rosterSession) dailyCheck(s SelfAccess) ExportRecheck {
 		if check == nil {
 			return ExportProjection{}, roles.ErrForbidden
 		}
+		// 使用本次动作和列集重新查权，同时核对额度持有人。
 		p, e := check(action, q, fields)
 		if e != nil {
 			return ExportProjection{}, e
@@ -77,6 +78,7 @@ func (e *exportEnvelope) dailyFrozen(b *ent.HcmPerBatch) (*FrozenRoster, error) 
 		cfg.Version != 1 || cfg.Columns != orgDigest(e.Marks) || cfg.Scope != b.ScopeDigest || cfg.Dependencies != orgDigest(b.Digest, b.SnapshotVersion) {
 		return nil, roles.ErrConflict
 	}
+	// 使用受理时点和原观察日，防止重取时延长有效期或跨日换行。
 	f := &FrozenRoster{request: m.Order.Export.clone(), owner: m.Owner, created: b.CreatedAt, coverage: slices.Clone(m.Coverage)}
 	f.request.Query.Day = m.Day
 	f.request.Query.Page, f.request.Query.Snapshot = 0, ""
@@ -96,6 +98,7 @@ func (x *rosterSession) dailyContent(s SelfAccess, b *ent.HcmPerBatch, e *export
 		return nil, err
 	}
 	content := &exportContent{marks: e.Marks}
+	// 领取只核对旧文件的授权交集，生成才允许构建工作簿。
 	if download {
 		_, err = f.original(x.Now, "DOWNLOAD", x.dailyCheck(s))
 		return content, err

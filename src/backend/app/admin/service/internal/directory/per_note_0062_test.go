@@ -52,6 +52,7 @@ func TestPER0062StoredClear(t *testing.T) {
 		}
 	}
 	ctx := t.Context()
+	// 从库中重新读取已提交备注，核对工作归属及是否留有正文。
 	v := db.HcmPerNote.Query().Where(hcmpernote.Edition(2)).OnlyX(ctx)
 	if v.EmploymentID != 5 || v.SecretID != nil || !v.Cleared || db.HcmPerNote.Query().CountX(ctx) != 3 ||
 		db.HcmEvent.Query().CountX(ctx) != 1 || db.HcmPerChange.Query().CountX(ctx) != 1 {

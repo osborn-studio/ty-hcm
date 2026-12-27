@@ -38,6 +38,7 @@ func issued65(ctx context.Context, db *ent.Client) payrollSigning {
 		SetCommandID(31).SetScopeDigest(orgDigest(31)).SetSnapshotVersion(1).SetCriteria([]byte("{}")).SetDigest(orgDigest("工资", 31)).
 		SetState("RECEIVED").SetCreatedAt(time.Now()).SetExpiresAt(time.Now().Add(time.Hour)).SaveX(ctx)
 	c := payrollSigning{batch: b, snapshot: "snapshot-65", months: []PayrollMonth{p}, sources: map[string]*payrollExportSlice{}}
+	// 按冻结时的区间生成原片，供后续独立事务逐行复核。
 	rows, _ := p.Preview()
 	var builds []*ent.HcmPerSliceCreate
 	for i, r := range rows {
@@ -73,6 +74,7 @@ func TestPER0065Issued(t *testing.T) {
 		t.Fatal("重算", e)
 	}
 	checkRefs65(t, db.HcmPerSliceProof.Query().AllX(ctx))
+	// 仅改变工作轴版本，原签发件必须维持原样。
 	c.months[0].Axes[1].Version++
 	if e := check65(ctx, db, c, true); !errors.Is(e, roles.ErrConflict) {
 		t.Fatal("已采用定版后仍可更换来源", e)
@@ -103,6 +105,7 @@ func TestPER0065ProofMismatch(t *testing.T) {
 	if e := check65(ctx, db, c, true); !errors.Is(e, roles.ErrConflict) {
 		t.Fatal("凭据缺失当成已采用", e)
 	}
+	// 只破坏其中一片的批准摘要，验证整批不会部分落库。
 	for _, a := range c.sources {
 		a.basis[0].Digest = orgDigest("不同批准版本")
 		if e := check65(ctx, db, c, false); !errors.Is(e, roles.ErrConflict) {

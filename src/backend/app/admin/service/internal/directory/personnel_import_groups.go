@@ -100,6 +100,7 @@ func (p *ImportPlan) changedReport(rows []perfile.Row, facts map[int]perfile.Imp
 	if len(changed) == 0 {
 		return nil
 	}
+	// 按登记键定位变动行，工作簿换序不会改变查原单的指引。
 	for i, r := range rows {
 		if changed[facts[r.Line].Origin(p.Tenant)] {
 			rows[i].Issues = append(r.Issues, perfile.Issue{Column: 1, Code: "ORIGINAL"})

@@ -32,6 +32,7 @@ func TestPER0061Matrix(t *testing.T) {
 	db.HcmPerFieldPolicy.CreateBulk(matrixRow13(db, 1, per.InitialFieldMatrix()), matrixRow13(db, 2, m).SetOrgID(10)).ExecX(ctx)
 	rows := rows61()
 	b := rosterBasis(rows[1].Work)
+	// 用授权当天观察，排除日期差异对店版判断的影响。
 	b.Today = rows[0].Request.Date
 	got, e := b.Project(ctx, db, rows)
 	if e != nil || len(got.Works) != 1 || got.Works[0].Fields["store"] != "甲" || got.Works[0].Fields["salary"] != "" {
@@ -58,6 +59,7 @@ func TestPER0061Revocation(t *testing.T) {
 	if e == nil || len(got.Works) > 0 {
 		t.Fatal("允许自办")
 	}
+	// 重置原工作，单独核验已撤授权不能沿用。
 	rows = rows61()[:1]
 	rows[0].Grants[0].Enabled = false
 	if _, e = rosterBasis().Project(ctx, db, rows); e == nil {
@@ -80,6 +82,7 @@ func TestPER0061Observation(t *testing.T) {
 		t.Fatal(e)
 	}
 	changedDay61(t, got)
+	// 保留同一人的原工号历史，检验待入职不能拿到在职资料。
 	w := &rows[0].Work
 	w.Kind, w.Job, w.Segment, w.Progress, w.Valid, w.Submitted = "ENTRY", "", "", "PENDING_ARRIVAL", true, true
 	if _, e = rosterBasis().Project(ctx, db, rows); e == nil {

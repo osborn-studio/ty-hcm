@@ -194,6 +194,7 @@ func TestPER0059Definite(t *testing.T) {
 			t.Error("确定未办理被混为结果不明", got)
 		}
 	}
+	// 每次仅改变一项锁内条件，避免其他拒绝原因掩盖结果。
 	f := &fakeHires{tweak: func(l *HireLock) { l.Receipt.State = "UNKNOWN" }}
 	got := confirmHires(t, p, f, key)
 	if len(got) != 1 || got[0].State != "VERIFY" || got[0].Case != 0 || f.issues != 0 {

@@ -42,6 +42,7 @@ func database59(t *testing.T) *ent.Client {
 	if err = db.Client.Schema.Create(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// 合成账号需要真实有效的自然人绑定，才能通过平台事务核验。
 	db.Client.Tenant.Create().SetID(1).SetName("合成企业").SetCode("test59").SetStatus("ON").ExecX(ctx)
 	db.Client.User.Create().SetID(1).SetTenantID(1).SetUsername("synthetic59").SetStatus("NORMAL").ExecX(ctx)
 	db.Client.HcmTenantGuard.Create().SetID(1).ExecX(ctx)
@@ -59,6 +60,7 @@ func TestPER0059Locked(t *testing.T) {
 	port.Resolve = func(k HireKey) (HireBinding, error) {
 		return binding59(k, f, &reads, &issues), nil
 	}
+	// 只选择一个登记，分别统计依赖重取次数和实际发单次数。
 	sel := directory.ImportSelection{Snapshot: p.Snapshot(), Keys: []string{p.Notices()[0].Key}}
 	got, e := p.Confirm(t.Context(), p.plan.Basis.First, sel, port)
 	if e != nil || len(got) != 1 || got[0].State != "FILL" || reads != 4 || issues != 1 {
@@ -81,6 +83,7 @@ func binding59(k HireKey, f *fakeHires, reads, issues *int) HireBinding {
 		}
 		return []uint32{1}, nil
 	}
+	// 锁前后账号集合一致才允许把事务交给发单器。
 	b.Issuer = func(_ context.Context, tx *ent.Tx, v roles.AccountSnapshot) (HireIssuer, error) {
 		if tx == nil || v.Now.IsZero() || *reads < 4 {
 			return nil, errors.New("未锁定原登记")

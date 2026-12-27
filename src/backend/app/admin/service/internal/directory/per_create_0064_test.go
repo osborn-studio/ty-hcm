@@ -43,6 +43,7 @@ func TestPER0064CreateQuota(t *testing.T) {
 	if _, e = start64(t, db, f, "daily-2"); !errors.Is(e, roles.ErrConflict) {
 		t.Fatal("重复范围", e)
 	}
+	// 其余已受理批次填满窗口，原号仍应回到同一份任务。
 	more64(ctx, db)
 	checkLimit64(t, db, f)
 	again, e := start64(t, db, f, "daily-1")
@@ -98,6 +99,7 @@ func TestPER0064CreateIdentity(t *testing.T) {
 	if _, e := start64(t, db, f, "daily-identity"); !errors.Is(e, roles.ErrForbidden) {
 		t.Error("串用身份", e)
 	}
+	// 恢复原人的额度后，再单独验证撤权对重放的影响。
 	f.grant.Quota.Person = "合成人甲"
 	if _, e := start64(t, db, f, "daily-identity"); e != nil {
 		t.Fatal(e)

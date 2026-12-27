@@ -33,6 +33,7 @@ func (c OpeningCheck) Inspect(ctx context.Context) (perstore.OpeningDecision, er
 	}
 	var d perstore.OpeningDecision
 	op := roles.AccountOperation{Related: c.Related, Write: true}
+	// 取锁后重读全组凭据，不在两次检验间传递可写计划。
 	op.Run = func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
 		var err error
 		d, err = data.InspectOpening(ctx, tx, int64(c.Actor.TenantID), func() (data.OpeningAttempt, error) {
@@ -40,6 +41,7 @@ func (c OpeningCheck) Inspect(ctx context.Context) (perstore.OpeningDecision, er
 			if e != nil {
 				return data.OpeningAttempt{}, e
 			}
+			// 交给期初检查的凭据须与锁内经办人一致。
 			return q.checked(ctx, tx, c.Actor)
 		})
 		return err
@@ -59,6 +61,7 @@ func (q OpeningEvidence) checked(ctx context.Context, tx *ent.Tx, a roles.Actor)
 	if q.Attempt.Unit.Hire || k != r.Ref || g.Current.Group != k.Group || g.Current.Attempt != k.Attempt {
 		return data.OpeningAttempt{}, roles.ErrConflict
 	}
+	// 结果未明时只许回查，不推定未收或已采用。
 	if r.State == "UNKNOWN" {
 		return data.OpeningAttempt{Group: g, Status: r.State}, nil
 	}

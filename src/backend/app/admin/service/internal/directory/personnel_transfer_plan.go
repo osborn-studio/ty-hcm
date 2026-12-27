@@ -159,7 +159,7 @@ func transferSource(j *ent.HcmPerEmployment, r MoveRef) TransferWork {
 
 // matches 新工作及首段从同一天建立，不承接原公司的未来预约。
 func (x CompanyTransfer) matches(r MoveRef) bool {
-	w, p := x.Target, x.Main
+	w := x.Target
 	if w.Company != r.Target || w.Job <= 0 || w.Job == r.Job || !moveKeys(w.Employment, w.Relation) {
 		return false
 	}
@@ -169,6 +169,12 @@ func (x CompanyTransfer) matches(r MoveRef) bool {
 	if w.Status != "PROBATION" && w.Status != "REGULAR" {
 		return false
 	}
+	return x.matchesPeriod(r)
+}
+
+// matchesPeriod 调入工作和接收主岗同日开始，不能沿用原公司的待遇期间。
+func (x CompanyTransfer) matchesPeriod(r MoveRef) bool {
+	w, p := x.Target, x.Main
 	if w.Period.From != r.Day || w.Period.Until != "" || w.Job != p.Target.Job || w.Company != p.Target.Company || w.Period != p.Target.Period {
 		return false
 	}

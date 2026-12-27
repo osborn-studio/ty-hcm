@@ -191,13 +191,7 @@ func (x *rosterSession) confirmDownload(s SelfAccess, t *exportDownloadTicket, e
 		return roles.ErrConflict
 	}
 	if e.Daily != nil {
-		if err := x.checkExportManifest(t.batch, t.manifest, t.binding); err != nil {
-			return err
-		}
-		if _, err := x.dailyContent(s, t.batch, e, true); err != nil {
-			return err
-		}
-		return x.auditExportDownload(t)
+		return x.confirmDailyDownload(s, t, e)
 	}
 	content, err := x.exportContentFor(s, e.Request, true)
 	if err != nil {
@@ -206,6 +200,17 @@ func (x *rosterSession) confirmDownload(s SelfAccess, t *exportDownloadTicket, e
 	// 内容方按当前授权只重算行摘要，原行减少或工资行变化都不得发放。
 	if content == nil || !exportDownloadMarks(t.batch.Kind, e.Marks, content.marks) {
 		return roles.ErrForbidden
+	}
+	return x.auditExportDownload(t)
+}
+
+// confirmDailyDownload 先核受理原件及本次取件权，两者都成立才登记成功审计。
+func (x *rosterSession) confirmDailyDownload(s SelfAccess, t *exportDownloadTicket, e *exportEnvelope) error {
+	if err := x.checkExportManifest(t.batch, t.manifest, t.binding); err != nil {
+		return err
+	}
+	if _, err := x.dailyContent(s, t.batch, e, true); err != nil {
+		return err
 	}
 	return x.auditExportDownload(t)
 }

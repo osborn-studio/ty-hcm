@@ -33,6 +33,7 @@ func (c payrollSigning) proofs(ctx context.Context, tx *ent.Tx, replay bool) err
 	if e != nil {
 		return e
 	}
+	// 全部原片重算成功后再决定只读核对或追加证据。
 	proofs, e := c.rebuild(rows)
 	if e != nil {
 		return e
@@ -50,6 +51,7 @@ func (c payrollSigning) rebuild(rows []*ent.HcmPerSlice) ([]*ent.HcmPerSliceProo
 		return nil, roles.ErrConflict
 	}
 	out := make([]*ent.HcmPerSliceProof, 0, len(rows))
+	// 每个行摘要只能匹配一份实际签发片，重复引用亦须拒绝。
 	for _, row := range rows {
 		r, ok := index[row.RowDigest]
 		a := c.sources[row.RowDigest]
@@ -77,6 +79,7 @@ func (c payrollSigning) index() (map[string]PaySlice, error) {
 		if e != nil {
 			return nil, e
 		}
+		// 重算的每一片都要对回原工作和物理段。
 		for _, r := range rows {
 			a := c.sources[r.Digest]
 			if !a.matchesPost(p.Job, r) || index[r.Digest].Digest != "" {
@@ -104,6 +107,7 @@ func (a *payrollExportSlice) matchesSlice(row *ent.HcmPerSlice, r PaySlice) bool
 		return false
 	}
 	s := a.segment
+	// 原单修订、段版本和期间须与当前复核的签发片完全一致。
 	if row.ID <= 0 || row.PrimaryBookID != a.bookID || row.SegmentID != s.ID || row.SegmentVersion != s.Version ||
 		s.SegmentNo != r.Segment || s.Kind != r.Kind || a.revision.BookID != row.BookID || row.SourceRef != payrollExportSource(a.revision) ||
 		rosterSpan(row.FromDay, &row.UntilDay) != span {

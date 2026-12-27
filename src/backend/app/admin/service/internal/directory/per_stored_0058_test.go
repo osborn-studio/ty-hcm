@@ -50,6 +50,7 @@ func TestPER0058StoredRecovery(t *testing.T) {
 	r.Lookup = func([]perstore.ImportRef) (map[string]perstore.ImportReceipt, error) {
 		return map[string]perstore.ImportReceipt{c.Attempt.Ref.Attempt: receipt}, nil
 	}
+	// 在同一人组上依次对照正确凭据、伪空回执及错账命令。
 	check := func(want string) { checkRecovery58(t, r, db, want) }
 	check("ADOPT")
 	receipt = perstore.ImportReceipt{State: "VERIFIED_EMPTY", Ref: c.Attempt.Ref}
@@ -113,6 +114,7 @@ func TestPER0058StoredRegistration(t *testing.T) {
 			t.Error("存疑登记被当作未收", e)
 		}
 	}
+	// 分别构造已收却缺失原单号和已关联到其他登记的记录。
 	db.HcmPerRegistration.Update().SetState("ACCEPTED").ExecX(ctx)
 	check()
 	db.HcmPerRegistration.Update().SetState("VERIFIED").SetAliasID(99).ExecX(ctx)

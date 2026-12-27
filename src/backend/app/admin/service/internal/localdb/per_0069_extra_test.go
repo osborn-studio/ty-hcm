@@ -65,6 +65,7 @@ func mixedWorks69(ctx context.Context, d *Database) ([]per.DailyWork, error) {
 	}
 	defer cleanup.Finish(rows.Close)
 	var all []per.DailyWork
+	// 逐行还原同一合成快照，不在循环中另查人员资料。
 	for rows.Next() {
 		w := per.DailyWork{CompanyID: 1}
 		var store string

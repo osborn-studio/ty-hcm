@@ -35,6 +35,7 @@ func (b RosterBasis) Project(ctx context.Context, db *ent.Client, rows []DailyAs
 		}
 		companies[r.Company] = true
 	}
+	// 汇总公司后一次加载当期门店设置，避免逐工作查库。
 	versions, e := perstore.LoadFieldVersions(ctx, db, q.Tenant, slices.Collect(maps.Keys(companies)))
 	if e != nil {
 		return RosterBasis{}, e
@@ -58,6 +59,7 @@ func (b RosterBasis) restrict(rows []DailyAssignment, versions perstore.FieldVer
 		if !ok {
 			continue
 		}
+		// 只有通过整行核权的工作才参与人数与快照计算。
 		w, ok := r.visible(version.Matrix)
 		if !ok {
 			continue

@@ -27,6 +27,7 @@ func (s SelfAccess) WorkNote(ctx context.Context, in *api.PersonnelNoteRequest, 
 		if e := x.load(s, in.Target.Query); e != nil {
 			return nil, e
 		}
+		// 重新定位本人可办理的工作，避免借其他公司的行键追加备注。
 		line, e := x.noteTarget(in.Target.Key)
 		if e != nil {
 			return nil, e
@@ -46,6 +47,7 @@ func (x *rosterSession) appendWorkNote(in *api.PersonnelNoteRequest, job int64, 
 	}
 	req := x.request("PER_NOTE", in.RequestId, fmt.Sprintf("EMPLOYMENT:%d", job), in)
 	req.ActionCode, req.ActorKey = "PER_NOTE", x.personnelActor(x.binding)
+	// 已受理请求只回读原工作版，不能按最新版本再追加。
 	prior, e := x.prior(req)
 	if e != nil {
 		return 0, e
@@ -53,6 +55,7 @@ func (x *rosterSession) appendWorkNote(in *api.PersonnelNoteRequest, job int64, 
 	if prior != nil {
 		return x.priorNoteEdition(prior.ID, job)
 	}
+	// 新请求追加工作版之前再核对当前权限和版本。
 	if e = x.current(true); e != nil {
 		return 0, e
 	}
@@ -83,6 +86,7 @@ func (x *rosterSession) nextWorkNote(in *api.PersonnelNoteRequest, job int64) (p
 		q.Previous = &id
 	}
 	state := perstore.WorkNoteState{Employment: job, Day: x.query.Day, Today: x.access.q.Date, Active: true, Writable: true}
+	// 版本链按工作隔离，不读取同一人在别家公司的备注。
 	last, e := x.Tx.HcmPerNote.Query().Where(n.TenantID(x.access.q.Tenant), n.EmploymentID(job)).Order(ent.Desc(n.FieldEdition)).First(x.ctx)
 	if e == nil {
 		state.Edition = last.Edition
@@ -103,6 +107,7 @@ func (x *rosterSession) persistWorkNote(req flow.Request, v perstore.WorkNoteVer
 	if e != nil {
 		return 0, e
 	}
+	// 清空与正文使用同一版本链，只有正文包含密文引用。
 	e = x.Tx.HcmPerNote.Create().SetCreatedAt(x.Now).SetTenantID(c.TenantID).SetCommandID(c.ID).SetMemberID(int64(x.Actor.MembershipID)).
 		SetBindingID(x.binding).SetActorKey(x.access.q.Actor).SetEmploymentID(v.Employment).SetEdition(v.Edition).SetNillableSecretID(id).SetCleared(v.Cleared).Exec(x.ctx)
 	if e != nil {
@@ -133,6 +138,7 @@ func (x *rosterSession) sealWorkNote(c *ent.HcmCommand, v perstore.WorkNoteVersi
 	if e != nil {
 		return nil, e
 	}
+	// 不信任单独返回的密文编号，复核企业、命令及清除状态。
 	ok, e := x.Tx.HcmPerSecret.Query().Where(secret.TenantID(c.TenantID), secret.ID(id), secret.CommandID(c.ID), secret.EraseState("OPEN"), secret.PurgedAtIsNil()).Exist(x.ctx)
 	if e != nil {
 		return nil, e

@@ -34,6 +34,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	if svc == nil || svc.Methods().Len() != len(actions) {
 		t.Fatalf("%s 动作数量变化", name)
 	}
+	// 每个实际绑定需独立命中固定动作清单。
 	var rows []perRouteRow
 	for i := range svc.Methods().Len() {
 		r := perRouteMethod(t, svc.Methods().Get(i))
@@ -64,6 +65,7 @@ func TestPER0066Modes(t *testing.T) {
 	for _, mode := range modes {
 		t.Run(mode.name, func(t *testing.T) {
 			f := mode.newFixture(t)
+			// 无人员入口的模式先登录通用目录，证明有效会话也不能进入。
 			if mode.want == 404 {
 				perInventoryDirectory(t, f, mode.name)
 			}
@@ -100,6 +102,7 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 		if !strings.HasPrefix(r.Path, "/admin/v1/enterprise-personnel") {
 			return nil
 		}
+		// 每个路径仅允许命中一次，验证后从待核集合移除。
 		if v, ok := want[r.Path]; !ok || v.method != r.Method {
 			t.Errorf("额外或错误绑定 %s %s", r.Method, r.Path)
 		}
@@ -136,6 +139,7 @@ func TestPER0066Reconnect(t *testing.T) {
 	preview13(t, l.checker, q)
 	save13(t, l.checker, q)
 	probe := acceptanceProbe{method: "POST", path: "/admin/v1/" + fieldsPath13 + "notices", body: `{"companyKey":"A"}`, session: acceptanceValid}
+	// 两次分别建立连接，不沿用前一次响应或缓存。
 	for range 2 {
 		out := acceptanceLoopback(t, l.reader.http, l.reader.token).send(t, probe)
 		if out.status != 200 || out.cache != "no-store" {

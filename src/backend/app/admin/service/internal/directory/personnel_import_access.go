@@ -42,6 +42,7 @@ func (x ImportIndex) Restrict(ctx context.Context, db *ent.Client, a ImportAutho
 	if len(companies) == 0 {
 		return x, nil
 	}
+	// 只为经过整行核权的公司批量读取资料矩阵。
 	versions, err := perstore.LoadFieldVersions(ctx, db, x.Tenant, slices.Collect(maps.Keys(companies)))
 	if err != nil {
 		return ImportIndex{}, err
@@ -76,6 +77,7 @@ func (p ImportPermit) readWrite(q policy.Request) bool {
 		}
 	}
 	allowed := false
+	// 每份授权独立覆盖读写，不将不同来源的许可拼接。
 	for _, g := range p.Grants {
 		one := []policy.Grant{g}
 		view, write := policy.Decide(read, one), policy.Decide(q, one)

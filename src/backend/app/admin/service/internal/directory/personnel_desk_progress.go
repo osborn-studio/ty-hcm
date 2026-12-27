@@ -36,6 +36,7 @@ func (x *workSession) visibleProgress(w Workflow, id int64) (per.DeskProgress, e
 	if len(all) != 1 {
 		return per.DeskProgress{}, roles.ErrNotFound
 	}
+	// 只把当前会话能看到的动作交给进度计算。
 	t := all[0]
 	item := t.approvalItem()
 	if item == nil {
@@ -56,12 +57,14 @@ func deskProgress(t *approvalTicket, item *api.WorkItem) (per.DeskProgress, bool
 	}
 	d := t.owners.docket
 	q := per.DeskCase{Tenant: d.TenantID, Business: item.Business, Kind: d.Kind, Subject: t.partyRoot(d.SubjectKey), Stage: d.Stage, ByHR: d.FillMode == "PROXY"}
+	// 待审或受阻的原单须有相同代次和步骤的真实任务池。
 	if item.State == "PENDING" || item.State == "BLOCKED" {
 		if t.pool == nil || t.pool.task == nil || t.pool.task.Generation != item.Generation || t.pool.task.StepNo != item.Step {
 			return per.DeskProgress{}, false
 		}
 		q.Stage = item.State
 		q.Pool.Checked = true
+		// 当前可办与可补入的人选分别决定进度提示。
 		if t.pool.live {
 			q.Pool.Live = 1
 		}
@@ -78,13 +81,19 @@ func deskCurrent(t *approvalTicket, i *api.WorkItem) bool {
 	if t == nil || t.ticket == nil || t.workSession == nil || t.me == nil || t.record == nil || t.row == nil || t.owners == nil || t.owners.docket == nil || i == nil {
 		return false
 	}
-	d, c, r, v := t.owners.docket, t.record, t.row, t.Value
 	_, ok := t.currentHandler()
-	return ok && i.Business == "PER" && c.BusinessCode == "PER" && d.SubjectKey != "" &&
+	v := t.Value
+	return ok && sameDeskCase(t, i) && i.Revision == v.Number && i.Version == v.Version &&
+		i.Generation == v.Generation && i.Step == v.Step && i.State == v.State
+}
+
+// sameDeskCase 核对登记、原单、修订与待办在同企业同账套对应同一人事单据。
+func sameDeskCase(t *approvalTicket, i *api.WorkItem) bool {
+	d, c, r := t.owners.docket, t.record, t.row
+	return i.Business == "PER" && c.BusinessCode == "PER" && d.SubjectKey != "" &&
 		d.TenantID == int64(t.Actor.TenantID) && c.TenantID == d.TenantID && r.TenantID == c.TenantID &&
 		d.BookID == t.Actor.BookID && c.BookID == d.BookID && r.BookID == c.BookID &&
-		i.CaseId == c.ID && d.CaseID == c.ID && r.CaseID == c.ID && i.Revision == v.Number && i.Version == v.Version &&
-		i.Generation == v.Generation && i.Step == v.Step && i.State == v.State
+		i.CaseId == c.ID && d.CaseID == c.ID && r.CaseID == c.ID
 }
 
 // deskAccess 经办移交、实名绑定和代理双方均按同一份池来源判断，不直接向界面传来源键。
@@ -96,6 +105,7 @@ func deskAccess(t *approvalTicket, i *api.WorkItem) per.DeskAccess {
 	if t.pool == nil || t.pool.chosen == nil || !t.pool.live {
 		return v
 	}
+	// 代理双方都要核历任经办回避，防止接手后借委托绕过。
 	c := t.pool.chosen.Candidate
 	if c.Assignee != workActor(t.me) || t.owners.excluded(c.Assignee.PersonKey, t.aliases) || t.owners.excluded(c.Principal.PersonKey, t.aliases) {
 		return per.DeskAccess{}

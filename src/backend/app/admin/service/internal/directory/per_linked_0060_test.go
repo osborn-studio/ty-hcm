@@ -24,6 +24,7 @@ func selected60(t *testing.T) (perstore.ImportAttempt, map[int]per.ActionArea) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	// 每个原件行按实际业务账套确定独立核对范围。
 	areas := map[int]per.ActionArea{}
 	for n, v := range f.index.Facts {
 		areas[n] = per.ActionArea{Book: v.Book, Company: v.Company, Store: "乙店"}
@@ -51,6 +52,7 @@ func data60(t *testing.T) (context.Context, *ent.Client) {
 	if e = d.Client.Schema.Create(ctx); e != nil {
 		t.Fatal(e)
 	}
+	// 仅准备办理锁需要的企业、合成账号和控制行。
 	db := d.Client
 	db.Tenant.Create().SetID(1).SetName("合成企业").SetCode("syn60").SetStatus("ON").ExecX(ctx)
 	db.User.Create().SetID(1).SetTenantID(1).SetUsername("synthetic60").SetStatus("NORMAL").ExecX(ctx)
@@ -118,8 +120,11 @@ func ready60(t *testing.T, ctx context.Context, db *ent.Client) OpeningEvidence 
 // selectedBook60 当前有效选择。
 type selectedBook60 int64
 
+// Current 核对夹具中的原账套仍处于选中状态。
 func (b selectedBook60) Current(id int64) bool { return int64(b) == id }
-func (b selectedBook60) Revision() uint64      { return 1 }
+
+// Revision 本场景只发生一次选账，不模拟切账。
+func (b selectedBook60) Revision() uint64 { return 1 }
 
 // checked60 所有核实依据只在平台锁内提供。
 func checked60(db *ent.Client, q *OpeningEvidence) OpeningCheck {
@@ -143,6 +148,7 @@ func TestPER0060Linked(t *testing.T) {
 	if e != nil || d.Action != "APPLY" || len(d.Plan.Create) != 2 {
 		t.Fatal("整组回查", d.Action, e)
 	}
+	// 模拟核对前资料换版，原批不得沿用旧依据。
 	q.Group.Current.Facts = "重核后依赖"
 	d, e = check.Inspect(ctx)
 	if e != nil || d.Action != "RETURN" || len(d.Plan.Create) != 0 {
@@ -163,6 +169,7 @@ func TestPER0060Crossed(t *testing.T) {
 	c := checked60(db, &q)
 	q.Group.Rows[0].Number = "8"
 	denied60(t, c)
+	// 还原带前零的原号后，单独验证镜像不能指向另一账套。
 	q.Group.Rows[0].Number = "0008"
 	q.Receipt.Lines[0].Mirror.RevisionBook = 17
 	denied60(t, c)

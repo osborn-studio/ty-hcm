@@ -27,6 +27,7 @@ func verifyMixed69(t *testing.T, d *Database) {
 	if e != nil || len(rows) != 9 {
 		t.Fatal("合成工作及待入职", len(rows), e)
 	}
+	// 分页签核人数与工作数，兼岗和支援不应重复计人。
 	for tab, want := range map[string]int{"ALL": 7, "ACTIVE": 5, "PENDING": 1, "EXITED": 1} {
 		q := per.DailyQuery{Day: "2028-03-01", Tab: tab, Page: 1, Size: 20}
 		got, err := q.Collect(rows)

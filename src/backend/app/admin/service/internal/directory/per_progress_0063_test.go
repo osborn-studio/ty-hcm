@@ -52,6 +52,7 @@ func TestPER0063Scope(t *testing.T) {
 	if _, ok := deskProgress(a, i); ok {
 		t.Fatal("混入组织任务")
 	}
+	// 恢复业务类别后，再模拟待办代次已被替换。
 	i.Business = "PER"
 	i.Generation++
 	if _, ok := deskProgress(a, i); ok {
@@ -71,6 +72,7 @@ func TestPER0063Recovery(t *testing.T) {
 	i.State, a.Value.State = "BLOCKED", "BLOCKED"
 	a.pool.task.State = "BLOCKED"
 	i.Actions = []string{"REASSIGN", "EXCEPTION_RETURN"}
+	// 先有新来源，再移除新来源，分别核对可用的补救动作。
 	p, ok := deskProgress(a, i)
 	if !ok || !slices.Equal(p.Actions, []string{"REASSIGN"}) {
 		t.Fatal("有新来源", p)

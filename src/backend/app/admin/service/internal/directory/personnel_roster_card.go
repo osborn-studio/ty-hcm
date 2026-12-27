@@ -109,6 +109,7 @@ func (b DetailBasis) private() (map[string]DetailValue, error) {
 		if !c.matches(b) {
 			continue
 		}
+		// 先确认副本属于当前目标，再读取获权的展示内容。
 		v, ok := c.display()
 		if !ok {
 			continue

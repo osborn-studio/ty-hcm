@@ -30,6 +30,7 @@ func checkGuide59(t *testing.T, p HirePreview, want []string) {
 		t.Fatal("问题清单行数", err)
 	}
 	hints := map[string]string{"ORIGINAL": "查原单", "REHIRE": "重新入职", "VERIFY": "核实本人"}
+	// 按原行逐一核对下载清单中的改法，不仅检查预检状态。
 	for i, code := range want {
 		row := book[0].Rows[i+1]
 		if len(row) != 4 || row[2] != code || !strings.Contains(row[3], hints[code]) {

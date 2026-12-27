@@ -122,6 +122,7 @@ func (x *rosterSession) persistDaily(q DailyOrder, a *exportAcceptance, f *Froze
 	}
 	req := x.request("PER_EXPORT", q.ID, x.exportObject(a.binding), q)
 	req.ActionCode = "PER_EXPORT"
+	// 原件暂存后才登记受理命令，写入失败清理未提交对象。
 	cmd, e := x.record(req, "EXPORT", "ACCEPTED")
 	if e != nil {
 		a.discard()

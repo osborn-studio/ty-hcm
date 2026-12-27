@@ -21,6 +21,7 @@ func TestPER0064BatchJob(t *testing.T) {
 	if err := lockJob64(ctx, db, j); err != nil {
 		t.Fatal(err)
 	}
+	// 即使批次属实，普通成员也不能作为系统任务取锁。
 	if err := lockJob64(viewer.WithMember(t.Context(), 1, 1), db, j); !errors.Is(err, roles.ErrForbidden) {
 		t.Fatal("办理人冒用任务", err)
 	}

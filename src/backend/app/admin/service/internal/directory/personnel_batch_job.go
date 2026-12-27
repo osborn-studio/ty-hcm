@@ -28,6 +28,7 @@ func (j batchJob) lock(ctx context.Context, tx *ent.Tx) (roles.AccountSnapshot, 
 		ID    int64
 		Stamp time.Time
 	}
+	// 锁后以同一查询复核账号、账套并读取数据库时刻。
 	e = j.original(tx).Select(b.FieldID).Modify(func(s *sql.Selector) { s.AppendSelectAs("clock_timestamp()", "stamp") }).Scan(ctx, &result)
 	if e != nil {
 		return roles.AccountSnapshot{}, e
@@ -61,6 +62,7 @@ func (s SelfAccess) batchWork(ctx context.Context, id int64, run func(*workSessi
 	if s.Files == nil || s.Files.db == nil || id < 1 || !a.SelectionEnabled || a.Choice == nil || !a.ContextCurrent() || a.MembershipID == 0 {
 		return roles.ErrForbidden
 	}
+	// 只从原登录账号和批号确定任务，后台不沿用请求事务。
 	j := batchJob{ID: id, Actor: s.personnelActor()}
 	return roles.AttemptTransaction(ctx, s.Files.db, func(tx *ent.Tx) error {
 		v, e := j.lock(ctx, tx)
@@ -71,6 +73,7 @@ func (s SelfAccess) batchWork(ctx context.Context, id int64, run func(*workSessi
 		if e = run(w); e != nil {
 			return e
 		}
+		// 批处理期间登录上下文失效时，整笔事务回滚。
 		if !a.ContextCurrent() {
 			return roles.ErrForbidden
 		}

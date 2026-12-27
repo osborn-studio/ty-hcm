@@ -104,6 +104,7 @@ func (f *file64) retrieve() ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	// 实物读取和清单核对之间不共享前一笔事务的授权。
 	doc, e := t.envelope(manifest)
 	if e != nil {
 		return nil, e
@@ -135,6 +136,7 @@ func TestPER0064StoredFile(t *testing.T) {
 	if e := f.work(func(x *rosterSession) error { return x.finishExport(f.access(), f.job) }); e != nil {
 		t.Fatal("生成", e)
 	}
+	// 通过原批查询重新取得下载凭证，按真实列序解包核对。
 	raw, e := f.retrieve()
 	if e != nil {
 		t.Fatal("领取", e)

@@ -31,6 +31,7 @@ func TestPER0057RowPermissions(t *testing.T) {
 	store["handle"]["salary"] = "read"
 	db.HcmPerFieldPolicy.CreateBulk(matrixRow13(db, 1, per.InitialFieldMatrix()), matrixRow13(db, 2, store).SetOrgID(10)).ExecX(ctx)
 	p := importPermit57()
+	// 用同一原行分别核对公司授权、独立店版及显式拒绝。
 	check := func(want bool) {
 		t.Helper()
 		x := ImportIndex{Tenant: 1, Reviews: map[int]ImportReview{2: {Checked: true}}, Facts: map[int]perfile.ImportIdentity{2: {Subject: "本人", Company: "company", Book: 8, RegKey: "0001"}}}

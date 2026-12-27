@@ -360,6 +360,7 @@ func (r ImportRecovery) RecoverStored(ctx context.Context, db *ent.Client, now t
 		if err != nil {
 			return nil, err
 		}
+		// 先取得原命令回执，再批量核对主库记录是否一致。
 		ledger, err := perstore.LoadImportLedger(ctx, db, refs)
 		if err != nil {
 			return nil, err
