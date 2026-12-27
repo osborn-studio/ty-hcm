@@ -59,13 +59,17 @@ func (t *entryExecution) formerHandler(a flow.Actor) bool {
 	return !ok || a != current || a != t.Value.Owner
 }
 
-// dispatchPermit 异动由现经办确认生效时回避员工本人，仍须有执行权和两侧门店范围。
+// dispatchPermit 现经办确认异动或离职时回避员工本人，仍须有执行权和涉及门店的范围。
 func (t *entryExecution) dispatchPermit(state string) bool {
 	business := t.business()
-	if (business != "MOVE" && business != "TRANSFER") || t.me == nil || !t.owners.excluded(t.me.Person, t.aliases) {
+	if (business != "MOVE" && business != "TRANSFER" && business != "EXIT") || t.me == nil || !t.owners.excluded(t.me.Person, t.aliases) {
 		return t.permit(t.me, "execute", "execute", state)
 	}
-	// 现经办已核对本次重送绑定，专项许可还要核两侧。
+	// 异动统一在 registeredOperator 核对历任经办，登记离职只在确认时核对现任和冻结提交人。
+	if business == "EXIT" && (!t.currentOwner() || workActor(t.me) != t.Value.Owner) {
+		return false
+	}
+	// 确认仍须有专项执行权，跨店时两侧均须获权。
 	q := t.approvalRequest(t.me, "execute", "execute", state)
 	q.Actor, q.Maker = t.partyRoot(t.me.Person), t.partyRoot(t.owners.docket.SubjectKey)
 	return t.storePermit(t.me, q, t.body.Store) && t.assignmentPermit(t.me, q)
