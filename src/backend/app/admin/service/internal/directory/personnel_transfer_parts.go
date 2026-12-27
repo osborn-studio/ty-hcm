@@ -74,7 +74,7 @@ func (x *transferChange) planParts() error {
 		posts = append(posts, x.observedPost(p.Post, p.Seats))
 	}
 	// 同一原工作跨段去重，包含原主职，不混入接收工作。
-	if err := plan.closeAssignments(posts, MovePost.validAssignment); err != nil || len(plan.Ended) != len(posts) {
+	if err := plan.closeAssignments(posts, MovePost.storedAssignment); err != nil || len(plan.Ended) != len(posts) {
 		return roles.ErrConflict
 	}
 	return nil
@@ -118,7 +118,6 @@ func (x *transferChange) checkExemptions() error {
 func (x *transferChange) observedPost(p *ent.HcmPerSegment, rows []*ent.HcmPerSeat) MovePost {
 	m := MovePost{Job: p.EmploymentID, Company: x.job.EmployerKey, Kind: p.Kind, Number: p.SegmentNo, Position: p.PositionKey,
 		Store: fmt.Sprint(p.OrgID), Share: p.ShareKey, FTE: p.Fte, Period: rosterSpan(p.ValidFrom, p.ValidUntil), Quota: p.QuotaKey, Exempt: p.SeatExempt}
-	m.Department = m.Store
 	if p.DepartmentID != nil {
 		m.Department = fmt.Sprint(*p.DepartmentID)
 	}

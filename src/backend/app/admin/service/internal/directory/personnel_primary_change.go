@@ -141,7 +141,12 @@ func (p MovePost) validPost(kind string) bool {
 
 // validAssignment 任职段未存待遇单位，已生效段只按实际任职和席位核对。
 func (p MovePost) validAssignment(kind string) bool {
-	if p.Job <= 0 || p.Kind != kind || !moveKeys(p.Number, p.Company, p.Store, p.Department, p.Position, p.Share) {
+	return moveKeys(p.Department) && p.storedAssignment(kind)
+}
+
+// storedAssignment 历史任职允许部门为空，释放只依赖对应工作、岗位、份额和名额。
+func (p MovePost) storedAssignment(kind string) bool {
+	if p.Job <= 0 || p.Kind != kind || !moveKeys(p.Number, p.Company, p.Store, p.Position, p.Share) {
 		return false
 	}
 	if payrollQuantity(p.FTE) == "" {

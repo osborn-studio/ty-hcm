@@ -21,10 +21,11 @@ import (
 type transferChange struct {
 	exit *transferExit // 跨雇主才结束旧关系
 	*termChange
-	original []*ent.HcmPerSeat  // 原实占
-	parts    []*transferPart    // 调出时一并结束的已核准兼岗
-	basis    []*ent.HcmPerBasis // 原段职责任职依据
-	next     *localEntry        // 接收段审批与实际登记行
+	original []*ent.HcmPerSeat      // 原实占
+	parts    []*transferPart        // 调出时一并结束的已核准兼岗
+	basis    []*ent.HcmPerBasis     // 原段职责任职依据
+	next     *localEntry            // 接收段审批与实际登记行
+	post     *ent.HcmPerPostVersion // 已登记调动的接收岗位版本
 }
 
 // reviewTransfer 复核两侧身份、原始占用和接收方核准件。
@@ -205,7 +206,20 @@ func (x *transferChange) prepareReceiving() (*localEntry, error) {
 	n := &localEntry{entryExecution: e, proofRow: d.EntryProof, policyRow: x.source, lookup: x.q}
 	n.proofRow.Org, n.proofRow.Arrival = d.Store, p.Day
 	n.rows = x.receivingRows(int64(id))
-	return n, nil
+	return n, x.receivingDepartment(n)
+}
+
+// receivingDepartment 旧审批保持原有依据，登记调动按正式名册确定部门。
+func (x *transferChange) receivingDepartment(n *localEntry) error {
+	if !x.registeredTransfer() || x.owners.docket.Kind != "MOVE" {
+		return nil
+	}
+	post, err := x.q.TransferPost(x.ctx, x.Tx.Client(), x.proof.Target)
+	if err != nil {
+		return err
+	}
+	x.post, n.rows.DepartmentID = post, &post.DepartmentID
+	return nil
 }
 
 // receivingRows 创建接收段需要的事实，不复制原用工关系。

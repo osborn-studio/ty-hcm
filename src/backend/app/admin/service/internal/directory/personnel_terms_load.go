@@ -297,7 +297,13 @@ func (v *termChange) frozenTerm(version int64) (string, error) {
 			return "", err
 		}
 	}
-	return orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, p.entryPayload, v.digest), nil
+	digest := orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, p.entryPayload, v.digest)
+	// 从送审起冻结岗位版本及所属部门，批准后变更须重新送审。
+	if v.transfer != nil && v.transfer.post != nil {
+		r := v.transfer.post
+		digest = orgDigest(digest, r.ID, r.PolicyID, r.PositionID, r.DepartmentID, r.OrgVersionID)
+	}
+	return digest, nil
 }
 
 // checkPending 调动切换主职，原职上的异动必须先核清。其他独立属性仍可并行。

@@ -178,7 +178,11 @@ func (s *salary47) sharedPolicy47(t *testing.T, spec object, from time.Time) int
 	db, ctx := s.db.Client, viewer.NewSystemViewerContext(t.Context())
 	people := db.HcmPersonBinding.Query().IDsX(ctx)
 	raw, digest := digestSpec(t, spec)
-	row := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey("two-shops").SetRevisionNo(1).SetApprovalRef("prior-check").
+	key := "two-shops"
+	if spec["position"] != nil {
+		key = "second-position"
+	}
+	row := db.HcmPerPolicy.Create().SetTenantID(1).SetKind("APPROVAL").SetPolicyKey(key).SetRevisionNo(1).SetApprovalRef("prior-check").
 		SetValidFrom(from).SetSpec(raw).SetDigest(digest).SetState("REQUESTED").SetMakerBindingID(people[0]).SaveX(ctx)
 	db.HcmPerPolicy.UpdateOne(row).SetState("CONFIRMED").SetCheckerBindingID(people[1]).SetDecisionAt(time.Now()).AddVersion(1).ExecX(ctx)
 	return row.ID
