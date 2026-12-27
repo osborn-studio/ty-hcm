@@ -46,14 +46,15 @@ func (clock RetentionRepo) Classify(ctx context.Context, tx *ent.Tx, keys []Purg
 
 // retentionBatch 仅存本次事务内的原始事实，不跨事务缓存结论。
 type retentionBatch struct {
-	retentionWork                             // 同批工作及确认依据
-	tenant        int64                       // 企业
-	at            time.Time                   // 判定时点
-	zones         map[int64]string            // 账套时区
-	cases         map[int64]*ent.HcmCase      // 原单
-	dockets       map[int64]*ent.HcmPerDocket // 当前办理
-	revisions     map[int64]*ent.HcmRevision  // 当前修订
-	executions    map[int64]*ent.HcmExecution // 修订对应执行
+	retentionHolds                             // 逐日事项、暂缓和更正
+	retentionWork                              // 同批工作及确认依据
+	tenant         int64                       // 企业
+	at             time.Time                   // 判定时点
+	zones          map[int64]string            // 账套时区
+	cases          map[int64]*ent.HcmCase      // 原单
+	dockets        map[int64]*ent.HcmPerDocket // 当前办理
+	revisions      map[int64]*ent.HcmRevision  // 当前修订
+	executions     map[int64]*ent.HcmExecution // 修订对应执行
 }
 
 // classify 对缺失、冲突事实返回待核，数据库故障整批拒绝。
@@ -69,7 +70,7 @@ func (clock RetentionRepo) classify(ctx context.Context, tx *ent.Tx, rows []*ent
 	// 逐份核实原件及业务状态，结果严格对应输入版本。
 	for _, v := range rows {
 		key := PurgeUse{v.TenantID, v.ID, v.Version}
-		out[key] = facts.decide(v)
+		out[key] = facts.checked(v)
 	}
 	for _, k := range keys {
 		if out[k] == 0 {
@@ -115,7 +116,10 @@ func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 	if err := f.applications(ctx, tx, cases); err != nil {
 		return err
 	}
-	return f.workFacts(ctx, tx, rows)
+	if err := f.workFacts(ctx, tx, rows); err != nil {
+		return err
+	}
+	return f.loadHolds(ctx, tx, rows)
 }
 
 // applications 只按原申请查当前修订，重开的子单不改变原件期限。
