@@ -4,7 +4,9 @@ package server_test
 import (
 	"encoding/json"
 	"fmt"
+	jb "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	idn "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"testing"
 	"time"
 
@@ -117,17 +119,50 @@ func (a *closing0017) registerDay51(t *testing.T, q data.FollowupRequest) *ent.H
 	return db.HcmPerFollowup.GetX(ctx, ids[0])
 }
 
-// finishDay51 收到下游实际确认后三张表同时结束，不让人工事项替代回执。
+// finishDay51 领取原日件，再由独立事务按真实回执处理器确认。
 func (a *closing0017) finishDay51(t *testing.T, old *ent.HcmPerFollowup) {
+	t.Helper()
+	a.closeDay51(t, a.claimDay51(t, old.ID), a.dailyPay51(t).Actor)
+}
+
+// claimDay51 本地只领取一笔，外部接收端用合成凭据。
+func (a *closing0017) claimDay51(t *testing.T, id int64) data.DeliveryLease {
+	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	tx, err := a.db.Client.Tx(ctx)
 	ensure(t, err)
 	defer cleanup.Finish(tx.Rollback)
-	ack := fmt.Sprintf("day-receipt-%d", old.ID)
-	tx.HcmPerDelivery.Update().Where(d.FollowupID(old.ID)).SetState("SUCCESS").SetAttempt(1).SetReceiptKey(ack).SetReceiptRef(ack).AddVersion(1).ExecX(ctx)
-	tx.HcmPerHandoff.UpdateOneID(*old.HandoffID).SetState("CONFIRMED").SetReceiptRef(ack).AddVersion(1).ExecX(ctx)
-	tx.HcmPerFollowup.UpdateOneID(old.ID).SetClosedAt(time.Now()).SetStatus("CLOSED").AddVersion(1).ExecX(ctx)
+	q := data.DeliveryClaim{DeliveryID: data.DeliveryID{Tenant: 1, Book: 1, Followup: id}, At: time.Now(), Until: time.Now().Add(10 * time.Minute), Authorized: true, CanQuery: true, Deduplicates: true}
+	l, err := data.ClaimDelivery(ctx, tx, q)
+	ensure(t, err)
+	if l.Action != "SEND" {
+		t.Fatal("原指令未领取", l.Action)
+	}
 	ensure(t, tx.Commit())
+	return l
+}
+
+// closeDay51 同键同回执只回查原件。
+func (a *closing0017) closeDay51(t *testing.T, l data.DeliveryLease, actor data.FollowupActor) {
+	t.Helper()
+	key := fmt.Sprintf("day-receipt-%d", l.Followup)
+	r := data.DeliveryAnswer{At: time.Now(), Actor: actor, Trusted: true, Authorized: true, Receipt: perstore.DeliveryReceipt{Line: l.Line, Attempt: l.Attempt, Key: key, Ref: key, Result: "CLOSED"}}
+	if a.ackDay51(t, l, r) != "CLOSED" || a.ackDay51(t, l, r) != "REPLAY" {
+		t.Fatal("逐日回执或重放错误")
+	}
+}
+
+// ackDay51 回执在领取事务之外提交。
+func (a *closing0017) ackDay51(t *testing.T, l data.DeliveryLease, r data.DeliveryAnswer) string {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	tx, err := a.db.Client.Tx(ctx)
+	ensure(t, err)
+	defer cleanup.Finish(tx.Rollback)
+	out, err := data.ApplyDeliveryReceipt(ctx, tx, l, r)
+	ensure(t, err)
+	ensure(t, tx.Commit())
+	return out.Action
 }
 
 // checkDaily51 使用真正的原交接前件和版本。
@@ -196,5 +231,52 @@ func (a *closing0017) adoptedOnce53(t *testing.T, base *ent.HcmPerFollowup) {
 	}
 	if db.HcmPerDelivery.Query().Where(d.Kind("HANDOFF")).CountX(ctx) != 1 || db.HcmPerHandoff.Query().Where(h.Kind("ADJUST")).ExistX(ctx) {
 		t.Fatal("恢复重复交接或虚构了补差")
+	}
+}
+
+// TestPER0051LateReceipt P13、P14 建立另一公司工作后收到前一天回执，不能覆盖次日两笔更正。
+func TestPER0051LateReceipt(t *testing.T) {
+	a := setupTermCatalog(t, exitCatalog51)
+	items := exitList()
+	items[6]["period"] = a.day.Format("2006-01")
+	c := a.confirmItems51(t, items)
+	q := c.dailyPay51(t)
+	yesterday := q
+	yesterday.Period = orgfacts.Period{From: a.day.AddDate(0, 0, -1).Format(time.DateOnly), Until: q.Period.From}
+	prev := c.registerDay51(t, yesterday)
+	lease := c.claimDay51(t, prev.ID)
+	base := c.registerDay51(t, q)
+	c.finishDay51(t, base)
+	// 先确认并提交次日的两次更正，旧日件仍在途中。
+	approvalConfirm(t, c.officer, entryAction(c.ready, "CONFIRM_EXIT"))
+	latest := c.changeTwice51(t, q, base)
+	c.exitOther(t)
+	c.closeDay51(t, lease, q.Actor)
+	c.verifyLate51(t, prev, latest)
+}
+
+// changeTwice51 两次独立更正各自指向最后确认件。
+func (a *closing0017) changeTwice51(t *testing.T, q data.FollowupRequest, base *ent.HcmPerFollowup) *ent.HcmPerFollowup {
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	first := a.registerDay51(t, dayChange51(db.HcmPerFollowup.GetX(ctx, base.ID), q, "first"))
+	a.finishDay51(t, first)
+	return a.registerDay51(t, dayChange51(db.HcmPerFollowup.GetX(ctx, first.ID), q, "second"))
+}
+
+// verifyLate51 原工作结束，新工作与永久人号不变；旧日已结、次日更正仍在途。
+func (a *closing0017) verifyLate51(t *testing.T, prev, latest *ent.HcmPerFollowup) {
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	old := db.HcmPerEmployment.Query().Where(jb.EmployerKey("co1")).OnlyX(ctx)
+	job := db.HcmPerEmployment.Query().Where(jb.EmployerKey("co2")).OnlyX(ctx)
+	a.exitNumber0030(t, old)
+	checkTrialJob(t, a.termEnv)
+	if old.PersonID != job.PersonID || old.ID == job.ID || job.ValidUntil != nil || !db.HcmPerIdentifier.Query().Where(idn.Kind("STAFF"), idn.PersonID(job.PersonID), idn.ValueKey("0008")).ExistX(ctx) {
+		t.Fatal("首次异司入职未按同档案另立工作、发新号")
+	}
+	// 跨日旧回执不能把另一日的未结更正一并关闭。
+	first := db.HcmPerFollowup.GetX(ctx, prev.ID)
+	last := db.HcmPerFollowup.GetX(ctx, latest.ID)
+	if first.ItemKey != prev.ItemKey || first.Status != "CLOSED" || first.ClosedAt == nil || last.Edition != 3 || last.Version != latest.Version || last.ClosedAt != nil || last.Status != latest.Status || db.HcmPerDelivery.Query().Where(d.Kind("HANDOFF")).CountX(ctx) != 4 {
+		t.Fatal("旧回执冲销了次日更正或提前结清")
 	}
 }
