@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
@@ -15,29 +14,24 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// NameOriginalSet 先按实际核查行和完整组锁定候选，再取得本修订的新证及本人的候选件。
-func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.ViewRoute) ([]per.Original, error) {
+// NameOriginalSet 先按实际核查行和完整组锁定候选，再由来源适配器给出可看原件。
+func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.ViewRoute, store SecretRepo) ([]per.Original, error) {
 	if tx == nil || v.Purpose != "NAME" || !v.Valid() || v.Review != k.Review || v.Generation != k.Generation || v.Revision != k.Set.Revision {
 		return nil, roles.ErrConflict
 	}
 	if err := k.currentName(ctx, tx, v); err != nil {
 		return nil, err
 	}
-	row, err := tx.HcmPerDocket.Query().Where(d.TenantID(v.Tenant), d.BookID(v.Book), d.CaseID(v.Case), d.RevisionID(v.Revision),
-		d.MatchEpoch(k.Set.Epoch), d.OwnerEpoch(v.OwnerEpoch), d.BasisDigest(k.Set.Basis)).Only(ctx)
+	row, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision), r.Kind("NAME")).Only(ctx)
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	// 新证必须是审批所认的完整组合，候选副本不在审批必看件中。
-	fresh, err := DocketOriginals(row)
-	if err != nil {
-		return nil, err
+	src, d, err := NameSourceForReview(ctx, tx.Client(), row)
+	if err != nil || d == nil {
+		return nil, roles.ErrConflict
 	}
-	original, err := k.candidateFile(ctx, tx, v)
-	if err != nil {
-		return nil, err
-	}
-	return separateNameFiles(fresh, original)
+	in := NameSourceInput{Review: row, Docket: d, Store: store, At: k.At, Command: k}
+	return src.Originals(ctx, tx, in, v)
 }
 
 // separateNameFiles 候选的单人副本不能复用本人的现有材料。

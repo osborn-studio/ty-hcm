@@ -68,12 +68,16 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
 		admin.RegisterPersonnelRecordsHTTPServer(s, svc)
+		admin.RegisterNameReviewHTTPServer(s, svc)
 		admin.RegisterPersonnelLegacyHTTPServer(s, svc)
 		admin.RegisterPersonnelOpeningHTTPServer(s, svc)
 		admin.RegisterPersonnelProfileHTTPServer(s, svc)
 		// 本人入口只核登录令牌与单据，不从当前选择的账套推断本人。
 		admin.RegisterPersonnelEntryHTTPServer(s, svc)
 		admin.RegisterPersonnelReissueHTTPServer(s, svc)
+		admin.RegisterPersonnelIssueHTTPServer(s, svc)
+		// 当面激活的三个入口共用同一登录会话和命令事务。
+		admin.RegisterPersonnelActivationHTTPServer(s, svc)
 	}
 }
 

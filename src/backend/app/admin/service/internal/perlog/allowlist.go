@@ -34,6 +34,10 @@ var allowedActions = map[string]struct{}{
 	"ChangeProfileIdentity": {},
 	"ReadProfileCurrent":    {},
 	"ReissueEntry":          {},
+	// 同名核对只记录固定方法名，不记录候选、证件或结论。
+	"ListNameTasks": {}, "GetNameTask": {}, "ReadNameOriginal": {}, "DecideNameTask": {},
+	// 当面激活的三个入口只记录固定方法名。
+	"IssueActivation": {}, "ConsumeActivation": {}, "ReadActivationResult": {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

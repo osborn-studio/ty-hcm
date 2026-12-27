@@ -17,7 +17,7 @@ import (
 type platform24 struct{ checked data.Activation }
 
 // VerifyActivation 使用固定的已核主体以验证换人时办理被拒绝。
-func (p platform24) VerifyActivation(context.Context, *ent.Tx, string) (data.Activation, error) {
+func (p platform24) VerifyActivation(context.Context, *ent.Tx, service.ActivationClaim) (data.Activation, error) {
 	return p.checked, nil
 }
 

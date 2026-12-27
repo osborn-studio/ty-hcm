@@ -15,14 +15,17 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
-		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
-		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
-		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
-		"PersonnelReissue":  {"reopen": "ReissueEntry"},
-		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
-		"PersonnelProfile":  {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone", "identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent"},
-		"PersonnelRecords":  {"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair", "identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair"},
-		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
+		"PersonnelStewards":   {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
+		"PersonnelFields":     {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelEntry":      {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue":    {"reopen": "ReissueEntry"},
+		"PersonnelOpening":    {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelProfile":    {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone", "identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent"},
+		"PersonnelRecords":    {"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair", "identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair"},
+		"PersonnelLegacy":     {"receipt": "ReadLegacyReceipt"},
+		"PersonnelIssue":      {"drafts/issue": "IssuePersonnelEntry"},
+		"NameReview":          {"names/tasks": "ListNameTasks", "names/task": "GetNameTask", "names/original": "ReadNameOriginal", "names/decide": "DecideNameTask"},
+		"PersonnelActivation": {"enterprise-personnel-activation/issue": "IssueActivation", "enterprise-personnel-activation/result": "ReadActivationResult", "personnel-activation/consume": "ConsumeActivation"},
 	}
 }
 
@@ -41,6 +44,12 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 		return admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"
 	case "PersonnelRecords":
 		return admin.File_admin_service_v1_i_personnel_records_proto, "/admin/v1/enterprise-personnel-records/"
+	case "PersonnelIssue":
+		return admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"
+	case "NameReview":
+		return admin.File_admin_service_v1_i_name_review_proto, "/admin/v1/enterprise-personnel/"
+	case "PersonnelActivation":
+		return admin.File_admin_service_v1_i_personnel_activation_proto, "/admin/v1/"
 	default:
 		// 办理人和资料矩阵沿用同一描述符。
 		return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
@@ -107,10 +116,17 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 22 || len(perRoutesIndex(extra)) != 22 {
+	// 本人当面激活消费口不属于管理端 enterprise-personnel 路由，不按管理端会话口径核验。
+	admin := make([]perRouteRow, 0, len(extra))
+	for _, row := range extra {
+		if strings.HasPrefix(row.path, "/admin/v1/enterprise-personnel") {
+			admin = append(admin, row)
+		}
+	}
+	if len(admin) != 29 || len(perRoutesIndex(admin)) != 29 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
-	return extra
+	return admin
 }
 
 // checkRegistered66 枚举实际装配结果，任何额外路径、重复方法和错误的开关状态都报错。
@@ -147,6 +163,15 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 	// 状态查询还需提供原单号。
 	if strings.HasSuffix(row.path, "/status") || row.rpc == "ReadMyEntryStatus" {
 		probe.body = `{"caseId":"1"}`
+	}
+	// 激活入口先验必要参数，合法探针才能核到会话拒绝。
+	switch row.rpc {
+	case "IssueActivation":
+		probe.body = `{"userId":1,"requestId":"1"}`
+	case "ConsumeActivation":
+		probe.body = `{"issueNo":"1","token":"1","password":"x","requestId":"1"}`
+	case "ReadActivationResult":
+		probe.body = `{"userId":1}`
 	}
 	got := client.send(t, probe)
 	if got.cache != "no-store" {

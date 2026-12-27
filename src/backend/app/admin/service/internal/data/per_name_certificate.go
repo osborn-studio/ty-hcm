@@ -19,6 +19,15 @@ type NamePacket struct {
 	Command NameCommand   // 整组候选和本项意见
 }
 
+// Originals 只返回经当前任务、候选、用途和完整资料权限核准的定位，不写核看记录。
+func (p NamePacket) Originals(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
+	frame, err := p.nameBatch(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return frame.set.Files, nil
+}
+
 // viewed 在同一授权下加载全部原件，仍按逐件展示时的摘要验读。
 func (p NamePacket) viewed(ctx context.Context, tx *ent.Tx) ([]string, error) {
 	frame, err := p.nameBatch(ctx, tx)

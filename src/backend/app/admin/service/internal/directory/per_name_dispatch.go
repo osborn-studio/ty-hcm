@@ -60,7 +60,7 @@ func dispatchSession(ctx context.Context, tx *ent.Tx, in data.NameDispatch, b *e
 	if ent.IsNotFound(err) {
 		return nil, nil
 	}
-	if err != nil || ep.InvalidatedAt != nil {
+	if err != nil {
 		return nil, err
 	}
 	// 范围按账号当前代重算，不沿用提交员工的历史团队。

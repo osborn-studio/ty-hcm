@@ -1845,6 +1845,116 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+export type NameCandidate = {
+  candidateId: string | undefined;
+  displayName: string | undefined;
+  personNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameTask 一次待核候选及其当前结论。
+export type NameTask = {
+  candidateId: string | undefined;
+  candidates: NameCandidate[] | undefined;
+  caseId: string | undefined;
+  generation: number | undefined;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  originals: NameOriginalRef[] | undefined;
+  reviewId: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  verdict: string | undefined;
+  version: string | undefined;
+};
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+export type NameOriginalRef = {
+  assetId: string | undefined;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  candidate: boolean | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
+// NameTaskQuery 查询本人待办或指定任务。
+export type NameTaskQuery = {
+  reviewId: string | undefined;
+};
+
+// NameTaskPage 仅返回当前账号有资格的待办。
+export type NameTaskPage = {
+  items: NameTask[] | undefined;
+};
+
+// NameDecision 提交一次当面核对结论，expected 为任务版本。
+export type NameDecision = {
+  candidateId: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+  verdict: string | undefined;
+};
+
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+export type NameOriginalQuery = {
+  assetId: string | undefined;
+  candidateId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+export type NameOriginal = {
+  content: string | undefined;
+  readKey: string | undefined;
+};
+
+// NameDecisionReply 回读竞争后的任务状态。
+export type NameDecisionReply = {
+  task: NameTask | undefined;
+};
+
+// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+export type ActivationIssueRequest = {
+  requestId: string | undefined;
+  userId: number | undefined;
+};
+
+// 凭据原文只在首次提交后当面返回一次，重放不再返回。
+export type ActivationIssueReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  token: string | undefined;
+};
+
+// 本人凭原密码协议提交单次凭据，不携带账号或企业。
+export type ActivationConsumeRequest = {
+  issueNo: string | undefined;
+  password: string | undefined;
+  requestId: string | undefined;
+  token: string | undefined;
+};
+
+// 本人只能知道是否已设置，不能再次取密。
+export type ActivationConsumeReply = {
+  used: boolean | undefined;
+};
+
+// 用户管理按账号回查激活结果，不返回凭据。
+export type ActivationResultRequest = {
+  userId: number | undefined;
+};
+
+// 结果只含状态与受控时刻。
+export type ActivationResultReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  status: string | undefined;
+  usedAt: string | undefined;
+};
+
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
@@ -1977,6 +2087,46 @@ export function createPersonnelFieldsClient(
   return {
   };
 }
+// 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
+export type PersonnelIssueTerms = {
+  amount: string | undefined;
+  company: string | undefined;
+  employment: string | undefined;
+  exemptReason: string | undefined;
+  noProbation: boolean | undefined;
+  payGroup: string | undefined;
+  position: string | undefined;
+  probationEnd: string | undefined;
+  seat: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+};
+
+// 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+export type PersonnelIssueRequest = {
+  confirmed: boolean | undefined;
+  draft: PersonnelDraftRequest | undefined;
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  registration: string | undefined;
+  requestId: string | undefined;
+  terms: PersonnelIssueTerms | undefined;
+};
+
+// 发单回执只返回原单、修订、办理稿和登记引用。
+export type PersonnelIssueReply = {
+  caseId: string | undefined;
+  docketId: string | undefined;
+  login: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
 // 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
 export type PersonnelLegacyQuery = {
   draft: PersonnelDraftRequest | undefined;

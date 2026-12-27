@@ -204,7 +204,7 @@ func (t *approvalTicket) namesReady() error {
 		return err
 	}
 	for _, r := range op.Names {
-		if r.State != "COMPLETED" || valueOf(r.Verdict) != "DISTINCT" || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
+		if !nameReviewPassed(r) || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
 			return ErrConflict
 		}
 		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
@@ -212,6 +212,14 @@ func (t *approvalTicket) namesReady() error {
 		}
 	}
 	return nil
+}
+
+// nameReviewPassed 现行异人结论与历史已完成记录都可续办，其他状态一律停止。
+func nameReviewPassed(r *ent.HcmPerReview) bool {
+	if r == nil {
+		return false
+	}
+	return r.State == "PASSED" && valueOf(r.Verdict) == "DIFFERENT" || r.State == "COMPLETED" && valueOf(r.Verdict) == "DISTINCT"
 }
 
 // compareEntryNames 送审只读比对，不用最新全集覆盖已冻结证据。

@@ -50,7 +50,13 @@ func serve(db *localdb.Database) error {
 	if n := len(key); n != 16 && n != 24 && n != 32 {
 		return errors.New("缺少平台口令传输配置")
 	}
-	defer startPersonnelCleanup(db.Client)()
+	stopCleanup := startPersonnelCleanup(db.Client)
+	stopEntryExpiry, _ := startPersonnelEntryExpiry(db.Client)
+	// 与启动相反的顺序停止，先结束专号到期再结束导出清理。
+	defer func() {
+		stopEntryExpiry()
+		stopCleanup()
+	}()
 	// 独立目录的权限点只在专用环境补齐，绝不清理企业现有记录。
 	mode := directory.LegacyMode
 	if os.Getenv("PLAT_DIRECTORY_ONLY") == "1" {

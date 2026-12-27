@@ -63,3 +63,19 @@ func (r personnelRead) matchSource(ctx context.Context, store string, in *api.Pe
 	q := perstore.Lookup{Tenant: r.q.Tenant, Book: r.q.Book, Day: day, Store: store, Key: in.SourceKey, Version: version, Trace: in.TraceId}
 	return q.Preview(ctx, r.db)
 }
+
+// matchStoreKey 直接发起没有来源对象，只能按已授权门店键匹配同一证明。
+func (r personnelRead) matchStoreKey(key, action string) bool {
+	items := personnelItems(r.cat)
+	for _, row := range r.proof.Rows {
+		it, ok := items[row.ItemID]
+		// 目录项、对象和拒绝必须同时成立。
+		if !ok || it.Action != action || row.Kind != "STORE" || row.Key != key || r.proof.Denied(r.cat, it.ID, row.ObjectID) {
+			continue
+		}
+		if personnelAllowed(r.q, it, row) {
+			return true
+		}
+	}
+	return false
+}

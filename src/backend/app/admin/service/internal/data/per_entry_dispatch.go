@@ -30,15 +30,16 @@ type nameHit struct {
 
 // dispatchWork 一次提交内的候选、经办和派发结果。
 type dispatchWork struct {
-	repo  SecretRepo
-	ctx   context.Context
-	tx    *ent.Tx
-	in    nameSubmit
-	hit   nameHit
-	owner ownerState
-	set   perstore.CandidateSet
-	state string
-	src   []perstore.NameSource
+	repo   SecretRepo
+	ctx    context.Context
+	tx     *ent.Tx
+	in     nameSubmit
+	hit    nameHit
+	owner  ownerState
+	copies *nameCopyBatch
+	set    perstore.CandidateSet
+	state  string
+	src    []perstore.NameSource
 }
 
 // dispatchNames 候选全集来自同一次锁内查重，行与任务池按当前代一次写入。
@@ -50,7 +51,17 @@ func (r SecretRepo) dispatchNames(ctx context.Context, tx *ent.Tx, in nameSubmit
 	if err != nil {
 		return err
 	}
-	w := &dispatchWork{repo: r, ctx: ctx, tx: tx, in: in, hit: hit, owner: owner}
+	// 候选旧件先生成本任务独立副本，照片状态随同一代冻结。
+	copies, err := loadNameCopyBatch(ctx, tx, in.Docket, hit.match.People)
+	if err != nil {
+		return err
+	}
+	for i := range hit.cands {
+		if copies.has(hit.cands[i].ID) {
+			hit.cands[i].Photo = "AVAILABLE"
+		}
+	}
+	w := &dispatchWork{repo: r, ctx: ctx, tx: tx, in: in, hit: hit, owner: owner, copies: copies}
 	// 摘要必须包含候选的现行工作，和后续核对重建保持同源。
 	if err = w.prepare(); err != nil {
 		return err
@@ -69,39 +80,16 @@ func (w *dispatchWork) prepare() error {
 	return err
 }
 
-// dispatchSet 候选的现行工作和归并别名都进同一摘要。
+// dispatchSet 候选的现行工作和整条经办链都进同一摘要。
 func (w *dispatchWork) dispatchSet() (perstore.CandidateSet, error) {
-	d := w.in.Docket
-	q := ProfileWorkQuery{Tenant: d.TenantID, At: w.in.At}
-	if err := q.nameWorks(w.ctx, w.tx, w.hit.cands); err != nil {
-		return perstore.CandidateSet{}, err
-	}
-	aliases, err := tenantAliases(w.ctx, w.tx, d.TenantID)
+	set, err := entryNameSet(w.ctx, w.tx, w.in.Docket, w.hit.cands, w.in.At)
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	set := w.buildSet(aliases)
 	if set.Digest() == "" {
 		return perstore.CandidateSet{}, roles.ErrConflict
 	}
 	return set, nil
-}
-
-// buildSet 只把本单、经办和候选相关人员带入组摘要。
-func (w *dispatchWork) buildSet(aliases map[string]string) perstore.CandidateSet {
-	d, owner := w.in.Docket, w.owner
-	handler := owner.personKey
-	if !owner.valid {
-		handler = d.SubjectKey
-	}
-	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: d.OwnerBindingID,
-		Epoch: d.MatchEpoch, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: []string{handler}, Rows: w.hit.cands}
-	keys := append([]string{d.SubjectKey, handler}, set.Handlers...)
-	for _, v := range w.hit.cands {
-		keys = append(keys, v.Person, v.Owner)
-	}
-	set.Aliases = takeoverAliases(keys, aliases)
-	return set
 }
 
 // sources 现任经办停用、换绑或失权时不再找来源，由接手重派。
@@ -142,6 +130,15 @@ func (w *dispatchWork) row(person *ent.HcmPerPerson, actor string) error {
 	if err != nil {
 		return err
 	}
+	// 有可用旧件的候选复制本任务独立原件，核对人只按本任务看件。
+	if w.copies.has(person.ID) {
+		if err = w.copies.copy(w.ctx, w.tx, w.repo, d, person, row.ID, w.in.Command); err != nil {
+			return err
+		}
+		if err = w.tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(w.ctx); err != nil {
+			return err
+		}
+	}
 	for _, src := range w.src {
 		if err = w.pool(row, src); err != nil {
 			return err
@@ -155,6 +152,16 @@ func (w *dispatchWork) pool(row *ent.HcmPerReview, src perstore.NameSource) erro
 	return w.tx.HcmPerTaskPool.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetReviewID(row.ID).SetGeneration(row.Generation).
 		SetMemberID(int64(src.Actor.MemberID)).SetBindingID(src.Actor.BindingID).SetActorKey(src.Actor.PersonKey).
 		SetSourceKey(src.Source).SetBasisDigest(src.Digest).Exec(w.ctx)
+}
+
+// FirstNameSet 首次派发与 HR 回读共用同一摘要口径。
+func (r SecretRepo) FirstNameSet(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate, at time.Time) (perstore.CandidateSet, error) {
+	owner, err := currentOwner(ctx, tx, d)
+	if err != nil {
+		return perstore.CandidateSet{}, err
+	}
+	w := &dispatchWork{repo: r, ctx: ctx, tx: tx, in: nameSubmit{Docket: d, At: at}, hit: nameHit{cands: cands}, owner: owner}
+	return w.dispatchSet()
 }
 
 // ownerState 只取本单锁内重读的现任经办，不沿用提交员工身份。
