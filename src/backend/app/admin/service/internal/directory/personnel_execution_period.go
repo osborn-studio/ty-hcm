@@ -24,7 +24,7 @@ func (t *entryExecution) periods(action string) error {
 	w.Business, w.Aliases = t.business(), t.aliases
 	w.Companies, w.From = []string{v.Docket.CompanyKey}, v.Instruction.EffectiveDay
 	// 按原单类别确定改写范围，接收方已在送审和执行时校验主账。
-	if err := executionDates(w, t.body.Term, t.term); err != nil {
+	if err := t.periodDates(w); err != nil {
 		return err
 	}
 	if p := t.body.Term; p != nil && p.Target != nil {
@@ -35,6 +35,27 @@ func (t *entryExecution) periods(action string) error {
 		return err
 	}
 	return t.obstacle()
+}
+
+// periodDates 资料过期也要能查明离职受阻。只核对原雇佣和主职，不补全执行资格。
+func (t *entryExecution) periodDates(w *perstore.ExecutionPeriods) error {
+	p, v := t.body.Term, t.term
+	if w.Business == "EXIT" && v == nil {
+		// 只认当前登记原单中的公司、门店及雇佣，不能从请求补录。
+		if p == nil || p.Axis != "EXIT" || p.Company != t.registered.Docket.CompanyKey || p.Store != t.body.Store {
+			return ErrConflict
+		}
+		q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store, Day: w.From}
+		v = &termChange{approvalTicket: t.approvalTicket, proof: *p, q: q}
+		if err := v.target(); err != nil {
+			return err
+		}
+		// 此局部结果只供查锁，不回填 t.term，仍须补齐原依赖才可恢复。
+		if v.segment.SegmentNo != t.body.Segment {
+			return ErrConflict
+		}
+	}
+	return executionDates(w, p, v)
 }
 
 // executionDates 按冻结业务和属性核对有效日，尚未接入的改期、取消等不得推断期间。

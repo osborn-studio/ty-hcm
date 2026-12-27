@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -142,6 +143,23 @@ func TestPER0017ExitOriginalEnd(t *testing.T) {
 		lock := a.lockBusiness(t, "EXIT", until.AddDate(0, 0, -1))
 		a.blockExit0017(t, lock, &until)
 	})
+}
+
+// TestPER0017ExitDependency 原复核资料过期时，仍按原雇佣范围重记受阻，不能恢复或终止。
+func TestPER0017ExitDependency(t *testing.T) {
+	a, until := boundedExit0017(t)
+	lock := a.lockBusiness(t, "EXIT", a.day)
+	blocked := a.blockExit0017(t, lock, &until)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 锁解除后，原雇佣期限外仍有另一把锁，且原单的期间复核资料已到期。
+	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	a.lockBusiness(t, "EXIT", until)
+	db.HcmPerPolicy.Update().Where(hcmperpolicy.PolicyKey("term-period-" + a.job)).SetValidUntil(a.day).ExecX(ctx)
+	again := a.requireReblock(t, blocked, "PER_DEPENDENCY")
+	// 只能留痕待补证，不得用残缺依据恢复、重记相同阻碍或通用终止。
+	a.officer.call(t, approvalPath+"preview", entryAction(again, "RESTORE"), 409)
+	a.officer.call(t, approvalPath+"preview", entryAction(again, "BLOCK"), 409)
+	a.officer.call(t, approvalPath+"preview", endRequest(again), 403)
 }
 
 // boundedExit0017 原雇佣已有限期，提前离职的首个不在册日比原排他止日早一周。
