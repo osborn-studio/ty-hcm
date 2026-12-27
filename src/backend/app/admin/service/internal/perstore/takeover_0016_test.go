@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // TestPER0016TakeoverEligibility 校验同一接手判定的白名单、授权、回避和失效范围。
@@ -84,7 +85,11 @@ func checkTakeoverAllowed(t *testing.T, c takeoverAllowed) {
 	q.releaseVerified = c.approval == "RETURNED" || c.approval == "WITHDRAWN"
 	want := takeoverDelta{
 		revoke: q.current, next: takeoverLease{owner: q.candidate, version: 6, ownerEpoch: 3, fillEpoch: 8},
-		duty: c.duty, transferWriter: c.writer, recheckApproval: c.recheck,
+		transferWriter: c.writer,
+	}
+	// 核实职责和执行前原经办复核均调用实际业务判定。
+	if q.duty() != c.duty || (q.stage == "ARRIVAL" && !per.ExcusedEntryOwner(q.cause)) != c.recheck {
+		t.Fatal("交接职责或原经办复核条件不符")
 	}
 	// 先验本人办理，再验代理原先核过同名时须整组重核，并保留委托链。
 	assertTakeover(t, q, want, nil)

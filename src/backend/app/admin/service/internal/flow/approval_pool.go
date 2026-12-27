@@ -38,6 +38,7 @@ type approvalSource struct {
 
 // approvalStep 保留冻结节点的业务含义，不用角色或显示名推断接收。
 type approvalStep struct {
+	store     string           // 接收确认使用已冻结目标店，其他节点沿用原范围。
 	nodeCode  string           // 冻结节点编码。
 	receiving bool             // 是否接收店确认。
 	sources   []approvalSource // 送审时为原规则候选，办理时仅取该任务未关闭的池行。
@@ -74,6 +75,9 @@ func (p approvalPool) ordered() bool {
 // resolution 以修订当事人覆盖外部身份，复用原有节点、委托与自然人校验。
 func (p approvalPool) resolution(step approvalStep) Resolution {
 	r := p.base
+	if step.receiving && step.store != "" {
+		r.ScopeKey = step.store
+	}
 	r.NodeCode, r.Candidates = step.nodeCode, nil
 	r.OwnerKey, r.SubmitterKey = p.revision.Owner.PersonKey, p.revision.Submitter.PersonKey
 	return r
@@ -188,13 +192,16 @@ func (p approvalPool) checkSubmission() (int32, error) {
 func (p approvalPool) checkStep(c Decision, step int32) error {
 	r, q := p.revision, c.Route
 	// 使用当前登录范围复核原单，切账后的旧页不能继续。
-	if q.TenantID != p.base.TenantID || q.BookID != p.base.BookID || q.BusinessCode != p.base.BusinessCode || q.ScopeKey != p.base.ScopeKey {
+	if q.TenantID != p.base.TenantID || q.BookID != p.base.BookID || q.BusinessCode != p.base.BusinessCode {
 		return ErrForbidden
 	}
 	// 单人任务、关闭任务、无效代次或无接收依据的第二步不得竞争。
 	if r.Assignee != (Actor{}) || r.Generation < 1 || r.Step < 1 ||
-		r.Step > r.Frozen.Steps || p.received != (r.Step == 2) {
+		r.Step > r.Frozen.Steps || int(r.Step) > len(p.steps) || p.received != (r.Step == 2) {
 		return ErrState
+	}
+	if q.ScopeKey != p.resolution(p.steps[r.Step-1]).ScopeKey {
+		return ErrForbidden
 	}
 	// 不能以另一节点的动作越步。
 	if step != r.Step || q.NodeCode != p.steps[r.Step-1].nodeCode {

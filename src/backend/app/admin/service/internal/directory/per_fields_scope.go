@@ -39,6 +39,7 @@ func (s *fieldSession) fieldStores() (map[string][]uint32, error) {
 	if err := x.books(); err != nil {
 		return nil, err
 	}
+	// 门店归属以企业当地日为准，不能套用服务进程时区。
 	day, err := orgclock.Day(s.Now, x.org.Zone)
 	if err != nil {
 		return nil, err
@@ -104,6 +105,7 @@ func (s *fieldSession) loadStewards() error {
 			delete(s.people, id)
 		}
 	}
+	// 办理人自身必须仍具有效的实名绑定。
 	if s.people[s.Actor.MembershipID] == "" {
 		return ErrForbidden
 	}
@@ -139,6 +141,7 @@ func (s *fieldSession) loadFieldPeople(companies []string) (map[fieldJob]bool, e
 	if err != nil {
 		return nil, err
 	}
+	// 先还原全部有效别名，防止同一人以多个账号占用核准名额。
 	aliases, err := approvalAliasMap(people)
 	if err != nil {
 		return nil, err
@@ -191,6 +194,7 @@ func (s *fieldSession) departed(people []*ent.HcmPerPerson, companies []string) 
 	for _, person := range people {
 		roots[person.ID] = fieldPerson(person.PersonKey, s.aliases)
 	}
+	// 以人员和公司为键判定离职，不把另一家公司的历史雇佣当成现职。
 	left := map[fieldJob]bool{}
 	for _, job := range rows {
 		key := fieldJob{job.EmployerKey, roots[job.PersonID]}

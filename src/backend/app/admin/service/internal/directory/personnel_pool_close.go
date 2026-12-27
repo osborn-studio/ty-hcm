@@ -45,6 +45,7 @@ func (t *approvalTicket) resolvePoolTask(b *ent.HcmTaskUpdateOne, action string)
 		b.SetPrincipalMemberID(int64(t.me.MembershipID))
 	case "APPROVE", "RETURN":
 		s := t.pool.chosen
+		// 无获胜来源时不能把当前登录人写成任务实办人。
 		if s == nil {
 			return ErrConflict
 		}
@@ -84,6 +85,7 @@ func (t *approvalTicket) closeSources(a *ent.HcmTask) error {
 			versions = append(versions, pool.And(pool.ID(r.ID), pool.Version(r.Version)))
 		}
 	}
+	// 只有受阻任务才允许本代没有可关闭的候选行。
 	if len(versions) == 0 {
 		if a.State != "BLOCKED" {
 			return ErrConflict
@@ -104,10 +106,7 @@ func (t *approvalTicket) poolEvidence(c *ent.HcmCommand) error {
 		return nil
 	}
 	a := t.pool.task
-	role := c.ActionCode[len("PER_"):]
-	if role == "APPROVE" && t.fixed.rule.Nodes[a.StepNo-1].Action == "receive" {
-		role = "RECEIVE"
-	}
+	role := t.poolRole(c)
 	// 不将未生效的意见、授权明文或材料写入证据。
 	source, principal := t.winner(role)
 	raw, err := json.Marshal(map[string]any{"task": a.ID, "step": a.StepNo, "version": a.Version, "generation": a.Generation,
@@ -148,4 +147,14 @@ func (t *approvalTicket) participate(command int64, role string, principal *stri
 	}
 	i := perstore.DocketParticipant{Docket: t.pool.docket, CommandID: command, Actor: workActor(t.me), Role: role, Principal: valueOf(principal)}
 	return i.Add(t.ctx, t.Tx)
+}
+
+// poolRole 同一个同意动作在接收步骤必须以接收身份记录。
+func (t *approvalTicket) poolRole(c *ent.HcmCommand) string {
+	a := t.pool.task
+	role := c.ActionCode[len("PER_"):]
+	if role == "APPROVE" && t.fixed.rule.Nodes[a.StepNo-1].Action == "receive" {
+		role = "RECEIVE"
+	}
+	return role
 }

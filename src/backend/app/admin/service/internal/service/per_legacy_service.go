@@ -19,6 +19,7 @@ func (s *Platform) ReadLegacyReceipt(ctx context.Context, q *api.PersonnelLegacy
 		if q.Draft != nil {
 			return lookupDraft(ctx, w, op, q.Draft)
 		}
+		// 规则回执按已验证的服务动作映射表单，不能回退到其他业务域。
 		if q.Rule != nil {
 			return w.LegacyRuleReceipt(ctx, q.Rule, legacyForm(op))
 		}

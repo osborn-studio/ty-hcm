@@ -126,6 +126,12 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 	if !t.canAct(q.Action) {
 		return nil, ErrForbidden
 	}
+	// 办理后步骤会前移，先记下本次操作的原始用途。
+	if q.Action == "APPROVE" || q.Action == "RETURN" {
+		if err := t.readReception(t.fixed.rule.Nodes[t.Value.Step-1].Action); err != nil {
+			return nil, err
+		}
+	}
 	if err := t.prepareDocket(q.Action); err != nil {
 		return nil, err
 	}
@@ -147,7 +153,11 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 		if t.pool.replay == nil {
 			return nil, ErrForbidden
 		}
-		return t.receipt(), nil
+		return t.nodeReceipt(t.pool.replay.NodeCode)
+	}
+	// 原单指派的接收和终审可能同代，回查须限制在实际办过的接收权限内。
+	if q.Action == "APPROVE" || q.Action == "RETURN" {
+		return t.pastReceipt(q)
 	}
 	// 接手之后按当前办理身份限制回查。
 	if t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT") {
@@ -166,10 +176,10 @@ func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction) (*api.Perso
 			continue
 		}
 		if q.Action == "APPROVE" && t.permit(t.me, r.NodeCode, r.NodeCode, "PENDING") {
-			return t.receipt(), nil
+			return t.nodeReceipt(r.NodeCode)
 		}
 		if q.Action == "RETURN" && t.permit(t.me, "return", r.NodeCode, "PENDING") {
-			return t.receipt(), nil
+			return t.nodeReceipt(r.NodeCode)
 		}
 	}
 	return nil, ErrForbidden
@@ -181,9 +191,7 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err != nil {
 		return nil, err
 	}
-	if t.docketBasis != nil {
-		t.proof = orgDigest(t.proof, t.docketBasis)
-	}
+	t.bindApprovalProof()
 	if !write {
 		return t.previewReceipt(), nil
 	}
@@ -196,6 +204,16 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 		return nil, err
 	}
 	return t.finishApproval(req, before)
+}
+
+// bindApprovalProof 核对本单的资料版本和接收人实际可见内容，不改变旧单原有凭据。
+func (t *approvalTicket) bindApprovalProof() {
+	if t.docketBasis != nil {
+		t.proof = orgDigest(t.proof, t.docketBasis)
+	}
+	if t.receiving != nil {
+		t.proof = orgDigest(t.proof, t.receiving)
+	}
 }
 
 // finishApproval 原事件和新办理进度同事务落账。
@@ -215,6 +233,11 @@ func (t *approvalTicket) receipt() *api.PersonnelApprovalReceipt {
 	v, r := t.Value, t.row
 	out := &api.PersonnelApprovalReceipt{CaseId: fmt.Sprint(r.CaseID), RevisionId: fmt.Sprint(r.ID), RevisionNo: fmt.Sprint(v.Number),
 		Version: fmt.Sprint(v.Version), Generation: v.Generation, State: v.State, AcceptNo: valueOf(r.AcceptNo), SegmentNo: t.body.Segment}
+	if t.receiving != nil {
+		out.SegmentNo = ""
+		out.Data = t.receiving
+		return out
+	}
 	t.termReceipt(out)
 	if t.execution != nil {
 		out.Execution = t.execution.State
@@ -243,6 +266,8 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 func (t *approvalTicket) previewReceipt() *api.PersonnelApprovalReceipt {
 	out := t.receipt()
 	out.Proof = t.proof
-	out.Data = &api.PersonnelDraftData{StaffNo: t.body.Data.StaffNo, ArrivalDate: t.body.Data.ArrivalDate}
+	if t.receiving == nil {
+		out.Data = &api.PersonnelDraftData{StaffNo: t.body.Data.StaffNo, ArrivalDate: t.body.Data.ArrivalDate}
+	}
 	return out
 }

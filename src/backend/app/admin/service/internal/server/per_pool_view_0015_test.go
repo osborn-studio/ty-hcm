@@ -101,20 +101,12 @@ func originalUse0015(t *testing.T, allowed bool) {
 	for _, c := range catalogs {
 		for i := range c.Items {
 			p := c.Items[i].Profile
+			// 只变更终审动作的证件原件用途，其他资料及动作保持原样。
 			if c.Items[i].Action != "approve" || p == nil {
 				continue
 			}
 			found = true
-			uses := slices.DeleteFunc(p.Fields["identity.photo"], func(use string) bool { return use == "original" })
-			if allowed {
-				uses = append(uses, "original")
-			}
-			// 目录不接受空用途，收回后整项移除。
-			if len(uses) == 0 {
-				delete(p.Fields, "identity.photo")
-				continue
-			}
-			p.Fields["identity.photo"] = uses
+			setOriginalUse15(p.Fields, allowed)
 		}
 	}
 	if !found {
@@ -167,6 +159,7 @@ func TestPER0015OriginalProof(t *testing.T) {
 	a.views.accepted.Pool++
 	a.checker.call(t, approvalPath+"preview", q, 400)
 	completeView0015(t, a, "independent_checker")
+	// 既有查看记录不能掩盖本次原件服务查询故障。
 	a.views.fail = true
 	a.checker.call(t, approvalPath+"preview", q, 400)
 	a.views.fail = false
@@ -186,6 +179,7 @@ func TestPER0015OriginalAgain(t *testing.T) {
 	originalUse0015(t, false)
 	blocked := approvalConfirm(t, agent, approvalAction(out, "SUSPEND"))
 	originalUse0015(t, true)
+	// 撤销后重新获权走新代指派，旧代查看证明不可复用。
 	q := approvalAction(blocked, "REASSIGN")
 	q["reason"] = "已恢复原件查看资格"
 	next := approvalConfirm(t, agent, q)
@@ -193,4 +187,18 @@ func TestPER0015OriginalAgain(t *testing.T) {
 	a.checker.call(t, approvalPath+"preview", approvalAction(next, "APPROVE"), 400)
 	completeView0015(t, a, "independent_checker")
 	approvalConfirm(t, a.checker, approvalAction(next, "APPROVE"))
+}
+
+// setOriginalUse15 原件许可单独调整，其他已核准的用途保持原样。
+func setOriginalUse15(fields map[string][]string, allowed bool) {
+	uses := slices.DeleteFunc(fields["identity.photo"], func(use string) bool { return use == "original" })
+	if allowed {
+		uses = append(uses, "original")
+	}
+	// 目录不接受空用途，收回后整项移除。
+	if len(uses) == 0 {
+		delete(fields, "identity.photo")
+		return
+	}
+	fields["identity.photo"] = uses
 }

@@ -61,7 +61,7 @@ func (x *workSession) makeApprovalRule(q *api.FixedRule, scope approvalScope) (f
 	a := x.Actor
 	r := flow.Rule{TenantID: a.TenantID, BookID: a.BookID, CompanyKey: scope.company, BusinessCode: "PER", FormKey: scope.form, Scope: []string{q.ObjectId}}
 	var err error
-	r.Nodes, err = x.makeNodes(q.Nodes)
+	r.Nodes, err = x.personnelNodes(scope.form, q.Nodes)
 	if err != nil {
 		return r, err
 	}
@@ -75,6 +75,22 @@ func (x *workSession) makeApprovalRule(q *api.FixedRule, scope approvalScope) (f
 		return r, ErrInvalid
 	}
 	return r, nil
+}
+
+// personnelNodes 旧协议只提供指派对象，步骤的业务含义由正式发布规则统一确定。
+func (x *workSession) personnelNodes(form string, in []*api.FlowTarget) ([]flow.Node, error) {
+	actions, err := flow.PersonnelActions(form, len(in))
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	nodes := make([]flow.Node, len(in))
+	for i, target := range in {
+		if target == nil || !x.validTarget(target) {
+			return nil, ErrInvalid
+		}
+		nodes[i] = flow.Node{Code: actions[i], Action: actions[i], Mode: target.Mode, RoleID: target.RoleId, PersonKey: target.PersonKey}
+	}
+	return nodes, nil
 }
 
 // insertApprovalRule 用实际门店键归并别名，不允许相同法人同店同时间发布两次。

@@ -25,10 +25,11 @@ type Colleague struct {
 
 // Team 限定在一个企业和账套内，禁止直接作为客户端响应。
 type Team struct {
-	Members map[uint32]*Colleague // 仅纳入有效账号与成员
-	Book    *ent.HcmBook          // 当前账套
-	Catalog scopecatalog.Catalog  // 经组织范围过滤的可用事项
-	Roles   map[int64]string      // 已启用业务角色
+	Members     map[uint32]*Colleague // 仅纳入有效账号与成员
+	Book        *ent.HcmBook          // 当前账套
+	Catalog     scopecatalog.Catalog  // 经组织范围过滤的可用事项
+	Roles       map[int64]string      // 已启用业务角色
+	CompanyKeys map[string]string     // 当前可核的公司编码到企业组织号，仅供匹配独立的公司范围授权。
 }
 
 // teamReader 仅在一次锁内读取期间存在。
@@ -68,6 +69,7 @@ func (x *teamReader) source() error {
 	if ok, err := x.verifyMember(); err != nil || !ok {
 		return roles.ErrForbidden
 	}
+	// 核实企业配置后才允许使用该企业的组织范围。
 	org, err := x.db.Tenant.Query().Where(tenant.ID(k.TenantID)).Only(x.ctx)
 	if err != nil {
 		return err
@@ -106,6 +108,7 @@ func (x *teamReader) loadCatalog() error {
 		return err
 	}
 	x.out.Catalog = x.organizations.Catalog(cat)
+	x.out.CompanyKeys = x.organizations.CompanyKeys(x.out.Catalog)
 	return nil
 
 }

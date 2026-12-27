@@ -36,6 +36,7 @@ func (s *ExecutionRecord) ReviewClosure(ctx context.Context, tx *ent.Tx, v *Clos
 	if used || r.ReceiptKey != nil || r.ResultRef != nil || r.TerminateCommandID != nil {
 		return flow.ErrConflict
 	}
+	// 已生效、已有回执或正在终止的记录不再进入独立处置。
 	v.Parties, err = LoadParties(ctx, tx, s.Docket)
 	if err != nil {
 		return err
@@ -43,6 +44,7 @@ func (s *ExecutionRecord) ReviewClosure(ctx context.Context, tx *ent.Tx, v *Clos
 	if v.Parties.Unresolved {
 		return flow.ErrConflict
 	}
+	// 先验当前证据和取消状态，再核对已投递尝试是否全部封止。
 	if err = s.closeContext(ctx, tx, v); err != nil {
 		return err
 	}
@@ -56,12 +58,14 @@ func (s *ExecutionRecord) closeContext(ctx context.Context, tx *ent.Tx, v *Closu
 	if err != nil {
 		return err
 	}
+	// 仅允许当前执行有一份待复核的取消。
 	if len(rows) > 0 {
 		if len(rows) > 1 || rows[0].Kind != "CANCEL" || rows[0].ExecutionID == nil || *rows[0].ExecutionID != r.ID {
 			return flow.ErrConflict
 		}
 		v.Waiting = rows[0]
 	}
+	// 受阻证据须精确匹配执行版本，旧版本仅供追溯。
 	if id := s.Instruction.CurrentBlockID; id != nil {
 		v.Block, err = tx.HcmPerEvidence.Query().Where(e.TenantID(r.TenantID), e.BookID(r.BookID), e.ID(*id), e.RevisionID(r.RevisionID),
 			e.EventKey(s.event("BLOCK")), e.Edition(r.Version)).Only(ctx)
@@ -82,6 +86,11 @@ func (s *ExecutionRecord) checkAttempts(ctx context.Context, tx *ent.Tx, v *Clos
 	if err != nil {
 		return err
 	}
+	return s.checkAttemptOrder(v, rows)
+}
+
+// checkAttemptOrder 每次投递序号必须连续，且上一次已取得明确回执。
+func (s *ExecutionRecord) checkAttemptOrder(v *Closure, rows []*ent.HcmPerEvidence) error {
 	var count int32
 	for _, row := range rows {
 		if row.EventKey == s.event("ATTEMPT") {
@@ -91,11 +100,13 @@ func (s *ExecutionRecord) checkAttempts(ctx context.Context, tx *ent.Tx, v *Clos
 			count++
 			continue
 		}
-		if err = s.readAttempt(v, row, count); err != nil {
+		// 回执沿用已核对的尝试号，不允许先回执后投递。
+		if err := s.readAttempt(v, row, count); err != nil {
 			return err
 		}
 	}
-	if r.AttemptNo != count || count != v.Last.AttemptNo {
+	// 执行行、尝试证据及末次回执必须指向同一次投递。
+	if s.Row.AttemptNo != count || count != v.Last.AttemptNo {
 		return flow.ErrConflict
 	}
 	return nil
@@ -113,6 +124,7 @@ func (s *ExecutionRecord) readAttempt(v *Closure, row *ent.HcmPerEvidence, n int
 		int64(k.TenantID) != r.TenantID || k.BookID != r.BookID || k.EffectKey != r.EffectKey {
 		return flow.ErrConflict
 	}
+	// 未知结果留给原号回查，仅明确未生效且封止的回执可用于关闭。
 	if x.Outcome == "UNKNOWN" {
 		return nil
 	}

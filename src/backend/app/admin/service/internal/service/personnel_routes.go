@@ -18,12 +18,8 @@ func (s *Platform) personnelNavigation(ctx context.Context, a identity.Actor, ro
 	}
 	// 每个请求独立判定，拒绝不影响其余菜单，查询故障沿用服务错误。
 	access := directory.SelfAccess{Store: s.roles, User: a}
-	show, err := access.CanManageFields(ctx)
-	if err != nil && !errors.Is(err, roles.ErrForbidden) {
-		return nil, personnelFailure(err)
-	}
-	if show && a.ContextCurrent() {
-		root.Children = append(root.Children, &api.Route{Name: "PersonnelFieldSettings", Path: "/app/roles/personnel-fields", Component: "/app/roles/personnel-fields/index", Meta: &api.RouteMeta{Title: "资料权限", Icon: "lucide:shield-check"}})
+	if err := fieldSettingsRoute(ctx, access, a, root); err != nil {
+		return nil, err
 	}
 	caps, err := access.PersonnelEntry(ctx)
 	if errors.Is(err, roles.ErrForbidden) {
@@ -47,4 +43,16 @@ func personnelRoutePair() []*api.Route {
 		{Name: "PersonnelRoster", Path: path, Component: path + "/index", Meta: &api.RouteMeta{Title: "花名册", Icon: "lucide:users"}},
 		{Name: "PersonnelDetail", Path: path + "/detail/:ref", Component: path + "/detail/index", Meta: &api.RouteMeta{Title: "员工详情", HideInMenu: &hidden}},
 	}
+}
+
+// fieldSettingsRoute 资料权限菜单只依据配置资格，缺该资格不影响其他入口。
+func fieldSettingsRoute(ctx context.Context, access directory.SelfAccess, a identity.Actor, root *api.Route) error {
+	show, err := access.CanManageFields(ctx)
+	if err != nil && !errors.Is(err, roles.ErrForbidden) {
+		return personnelFailure(err)
+	}
+	if show && a.ContextCurrent() {
+		root.Children = append(root.Children, &api.Route{Name: "PersonnelFieldSettings", Path: "/app/roles/personnel-fields", Component: "/app/roles/personnel-fields/index", Meta: &api.RouteMeta{Title: "资料权限", Icon: "lucide:shield-check"}})
+	}
+	return nil
 }
