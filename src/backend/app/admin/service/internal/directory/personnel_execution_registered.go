@@ -113,7 +113,9 @@ func (t *entryExecution) changeRegistered(q *api.PersonnelApprovalAction, req fl
 
 // executeRegistered 预览和真正的派发或回查须面对相同的批准、确认和投递状态。
 func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	next, err := t.registeredStep(q)
+	// 仅已签署的异动派发可在真实确认时登记新遇到的锁，预览不得写受阻。
+	block := write && q.Action == "DISPATCH" && t.closing.Cause == "PER_PERIOD_LOCK" && (t.business() == "MOVE" || t.business() == "TRANSFER")
+	next, err := t.registeredStep(q, block)
 	if err != nil {
 		return nil, err
 	}
@@ -128,16 +130,28 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	if proof != q.Proof {
 		return nil, ErrConflict
 	}
+	if block {
+		return t.blockDispatch(req)
+	}
 	return t.writeRegistered(q, req, next)
 }
 
+// blockDispatch 保留原派发命令和请求号，复核旧尝试及未决取消后只登记受阻。
+func (t *entryExecution) blockDispatch(req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	block := &api.PersonnelApprovalAction{Action: "BLOCK"}
+	if err := t.signClosure(block); err != nil {
+		return nil, err
+	}
+	return t.commitClosure(block, req)
+}
+
 // registeredStep 未知只能核实原号，不允许再次执行或凭待核放弃。
-func (t *entryExecution) registeredStep(q *api.PersonnelApprovalAction) (flow.Execution, error) {
+func (t *entryExecution) registeredStep(q *api.PersonnelApprovalAction, block bool) (flow.Execution, error) {
 	e := t.current
 	if q.Action == "CHECK" && e.State == "CHECKING" && t.facts.Service {
 		return e, nil
 	}
-	if q.Action != "DISPATCH" || e.State != "READY" || t.entryIssue() != "" || t.closing.Cause != "" {
+	if q.Action != "DISPATCH" || e.State != "READY" || t.entryIssue() != "" || t.closing.Cause != "" && !block {
 		return e, ErrConflict
 	}
 	c := flow.Command{Action: q.Action, ExpectedVersion: e.Version, At: t.Now, Authorized: true}

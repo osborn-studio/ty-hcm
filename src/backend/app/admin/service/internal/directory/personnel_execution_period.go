@@ -20,9 +20,14 @@ func (t *entryExecution) periods(action string) error {
 	if action == "CHECK" {
 		return nil
 	}
-	v, w := t.registered, &t.closing.Periods
-	if err := t.readPeriods(v, w, v.Instruction.EffectiveDay); err != nil {
+	v := t.registered
+	var w perstore.ExecutionPeriods
+	if err := t.readPeriods(v, &w, v.Instruction.EffectiveDay); err != nil {
 		return err
+	}
+	// 取消只退预留，不改锁定期间。待生效时两签不绑定期间锁，先受阻则由执行版本和状态拒绝。
+	if action != "CANCEL" && action != "CONFIRM_CANCEL" {
+		t.closing.Periods = w
 	}
 	return t.obstacle()
 }
