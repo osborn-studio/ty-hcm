@@ -148,7 +148,7 @@ func (s *Takeover) nameCreates(tx *ent.Tx, cmd *ent.HcmCommand, state string) []
 			u := tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
 				SetMemberID(int64(s.Next.MemberID)).SetBindingID(s.Next.BindingID).SetActorKey(s.Next.PersonKey).SetCommandID(cmd.ID).
 				SetKind("NAME").SetObjectKey(m.Number).SetCandidateID(m.ID).SetMatchEpoch(d.MatchEpoch + 1).
-				SetGeneration(int32(d.MatchEpoch + 1)).SetSetDigest(s.NameBasis).SetBasisDigest(s.Basis).SetState(state)
+				SetGeneration(int32(d.MatchEpoch + 1)).SetSetDigest(s.NameDigest).SetBasisDigest(d.BasisDigest).SetState(state)
 			updates = append(updates, u)
 		}
 		return updates

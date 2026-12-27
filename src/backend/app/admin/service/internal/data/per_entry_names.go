@@ -114,15 +114,40 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 	if err != nil || done {
 		return err
 	}
-	q, err := r.EntryIdentifier(ctx, tx, in.Docket)
-	if err != nil {
-		return nil
-	}
-	m, err := EntryMatches(ctx, tx, q)
-	if err != nil || m.State == "CONFLICT" {
+	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
+	q, ok, err := r.entryNameQuery(ctx, tx, in.Docket)
+	if err != nil || !ok {
 		return err
 	}
+	return r.settleMatches(ctx, tx, in, q)
+}
+
+// settleMatches 候选在同事务派发，冲突只留证据不派任务。
+func (r SecretRepo) settleMatches(ctx context.Context, tx *ent.Tx, in nameSubmit, q CandidateQuery) error {
+	m, cands, err := entryMatches(ctx, tx, q)
+	if err != nil {
+		return err
+	}
+	if err = r.dispatchNames(ctx, tx, in, nameHit{match: m, cands: cands}); err != nil {
+		return err
+	}
+	if m.State == "CONFLICT" {
+		return nil
+	}
 	return r.firstNames(ctx, tx, in, m)
+}
+
+// entryNameQuery 只领取姓名和证件都已填的原单，其余合法跳过。
+func (r SecretRepo) entryNameQuery(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (CandidateQuery, bool, error) {
+	form, err := decodeForm(d)
+	if err != nil {
+		return CandidateQuery{}, false, err
+	}
+	if form.Content.Fields["name"].Ref <= 0 || form.Content.Fields["identity.number"].Ref <= 0 {
+		return CandidateQuery{}, false, nil
+	}
+	q, err := r.EntryIdentifier(ctx, tx, d)
+	return q, err == nil, err
 }
 
 // namesRecorded 同代已有证据即复用，避免重复提交追加第二份。
@@ -173,17 +198,23 @@ func (w SelfWrite) submittedDocket(ctx context.Context, tx *ent.Tx) (*ent.HcmPer
 
 // EntryMatches 与审批查重共用原件标记和整组锁定，结论仅取当前代。
 func EntryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameMatch, error) {
+	m, _, err := entryMatches(ctx, tx, q)
+	return m, err
+}
+
+// entryMatches 同一次锁定同时给出结论和候选全集，派发不再查第二遍。
+func entryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameMatch, []perstore.Candidate, error) {
 	cands, err := LockCandidates(ctx, tx, q)
 	if err != nil || len(cands) == 0 {
-		return EntryNameMatch{State: "NONE"}, err
+		return EntryNameMatch{State: "NONE"}, cands, err
 	}
 	ids, strong, weak := candidateIDs(cands)
 	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
 	if err != nil || len(people) != len(ids) {
-		return EntryNameMatch{}, roles.ErrConflict
+		return EntryNameMatch{}, nil, roles.ErrConflict
 	}
 	state, _ := per.ClassifyMatch(strong, weak)
-	return EntryNameMatch{People: people, State: state}, nil
+	return EntryNameMatch{People: people, State: state}, cands, nil
 }
 
 // candidateIDs 只按证件强命中区分唯一同一人，其余同名都进入人工核对。

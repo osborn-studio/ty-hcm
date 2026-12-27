@@ -221,10 +221,12 @@ func (t *approvalTicket) reviewLatestNames(op *perstore.Takeover) error {
 		return err
 	}
 	// 核准唯一匹配和确实无人都不派同名任务。
-	if len(rows) != 0 {
-		t.nameReviewers(op, rows)
+	if len(rows) == 0 {
+		return nil
 	}
-	return nil
+	t.nameReviewers(op, rows)
+	// 首次派发也按同一候选全集留摘要，供核对页组比对和交结论。
+	return t.nameStore().TakeoverNameSet(t.ctx, t.Tx, op, rows)
 }
 
 // nameScope 接手、送审、审批及确认生效均按经办人当前绑定核实本单和全部冲突门店。
