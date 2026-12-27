@@ -33,6 +33,12 @@ type MixedJob struct {
 	now        func() time.Time                                            // 隔离测试的时点
 }
 
+// At 指定调度方的判定时点，未设置时使用服务端当前时刻。
+func (j MixedJob) At(now func() time.Time) MixedJob {
+	j.now = now
+	return j
+}
+
 // Run 首次消费 MIXED 事件时执行，之后每天按企业清单重入。失败保持封闭待重试。
 func (j MixedJob) Run(ctx context.Context, ref SecretRef) error {
 	if j.Department == nil || ref.Version <= 0 {

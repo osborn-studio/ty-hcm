@@ -19,8 +19,12 @@ const personnelExitCutBudget = 50 * time.Second
 func startPersonnelBackground(db *ent.Client) func() {
 	stopCleanup := startPersonnelCleanup(db)
 	stopExitCut, _ := startPersonnelExitCut(db)
-	// 与启动相反的顺序停止，先结束到期停权再结束清理。
+	stopPurge, _ := startPersonnelPurge(db)
+	stopSweep, _ := startPersonnelUploadSweep(db)
+	// 与启动相反的顺序停止，先结束暂存清理和到期清除再结束其余任务。
 	return func() {
+		stopSweep()
+		stopPurge()
 		stopExitCut()
 		stopCleanup()
 	}

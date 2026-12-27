@@ -22,6 +22,15 @@ type RetentionRepo struct {
 	now func() time.Time // 隔离验证可固定核对时点
 }
 
+// At 指定调度方的判定时点，未设置时使用服务端当前时刻。
+func (clock RetentionRepo) At(at time.Time) RetentionRepo {
+	if at.IsZero() {
+		return clock
+	}
+	clock.now = func() time.Time { return at }
+	return clock
+}
+
 // Classify 只接受同一企业、不重复的当前用途版号。
 func (clock RetentionRepo) Classify(ctx context.Context, tx *ent.Tx, keys []PurgeUse) (map[PurgeUse]PurgeDecision, error) {
 	if tx == nil || len(keys) == 0 || keys[0].Tenant <= 0 {

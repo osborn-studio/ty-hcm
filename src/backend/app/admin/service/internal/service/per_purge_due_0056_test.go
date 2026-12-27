@@ -1,0 +1,279 @@
+// 到期封闭、清除和混件接办从正式定时入口执行，业务事实按 0055 已核场景合成。
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	"go-wind-admin/app/admin/service/internal/per/envelope"
+	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// purgeDueLast 合成离职末日，按上海时区六个月后到期。
+var purgeDueLast = time.Date(2025, 12, 23, 0, 0, 0, 0, time.UTC)
+
+// purgeDueAt 判定时点已晚于六个月保留期。
+var purgeDueAt = time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+
+// dueFixture56 一例一件已入职并确认离职的合成资料，清除入口只接收真实的期限和用途。
+type dueFixture56 struct {
+	db    *ent.Client         // 隔离库
+	ctx   context.Context     // 系统视图
+	keys  *data.PersonnelKeys // 正式装配的企业密钥
+	store data.SecretRepo     // 同一密钥的资料仓储
+	ref   data.SecretRef      // 当前资料
+	cmd   int64               // 原受理命令
+}
+
+// dueFacts56 建立账套、原单、入职结果和确认离职。
+func dueFacts56(t *testing.T) *dueFixture56 {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), database59(t)
+	f := &dueFixture56{db: db, ctx: ctx}
+	f.seedBook56()
+	f.seedEntry56()
+	f.seedExit56()
+	ring, keys := dueKeys56(t)
+	f.keys = keys
+	f.store = data.SecretRepo{DB: db, Keys: ring}
+	return f
+}
+
+// seedBook56 门店、账套和决策人只建立一次。
+func (f *dueFixture56) seedBook56() {
+	f.db.HcmBook.Create().SetID(2).SetTenantID(1).SetCode("b2").SetName("合成账套").SetStatus("ACTIVE").SetTimeZone("Asia/Shanghai").ExecX(f.ctx)
+	f.db.OrgUnit.Create().SetID(1).SetTenantID(1).SetCode("A").SetName("合成门店").SetStatus("ON").SetLeaderID(7).ExecX(f.ctx)
+	f.db.User.Create().SetID(7).SetTenantID(1).SetUsername("synthetic7").SetStatus("NORMAL").ExecX(f.ctx)
+	f.db.Membership.Create().SetID(7).SetTenantID(1).SetUserID(7).SetOrgUnitID(1).SetStatus("ACTIVE").ExecX(f.ctx)
+	f.db.HcmFlowRule.Create().SetTenantID(1).SetBookID(2).SetBusinessCode("PER").SetCompanyKey("synthetic").
+		SetRuleKey("maintenance").SetFormKey("maintenance").SetValidFrom(purgeDueLast.AddDate(-1, 0, 0)).
+		SetValidUntil(purgeDueLast.AddDate(1, 0, 0)).SetPublishedBy(7).SetPublishedAt(purgeDueLast).
+		SetScopeSpec([]byte("{}")).SetNodes([]byte(`["maintenance"]`)).ExecX(f.ctx)
+	f.db.HcmCase.Create().SetID(4).SetTenantID(1).SetBookID(2).SetCompanyKey("synthetic").SetBusinessCode("PER").SetObjectKey("entry").SetCurrentNo(1).ExecX(f.ctx)
+	f.db.HcmCase.Create().SetID(6).SetTenantID(1).SetBookID(2).SetCompanyKey("synthetic").SetBusinessCode("PER").SetObjectKey("exit").SetCurrentNo(1).ExecX(f.ctx)
+	f.db.HcmPersonBinding.Create().SetID(9).SetUserID(7).SetPersonKey("synthetic").SetEvidenceRef("proof").SetBoundAt(purgeDueLast).ExecX(f.ctx)
+}
+
+// seedEntry56 入职结果与实际工作区间一致。
+func (f *dueFixture56) seedEntry56() {
+	rev := f.revision56(4, "entry", "APPROVED", "subject")
+	f.db.HcmPerPerson.Create().SetID(11).SetTenantID(1).SetOriginBookID(2).SetRevisionID(rev).
+		SetPersonKey("subject").SetPersonNo("0007").SetDisplayName("合成甲").SetState("ACTIVE").SetProofRef("proof").ExecX(f.ctx)
+	f.db.HcmPerDocket.Create().SetTenantID(1).SetBookID(2).SetCaseID(4).SetRootCaseID(4).SetRevisionID(rev).
+		SetKind("ENTRY").SetSubjectKey("subject").SetCompanyKey("synthetic").SetPersonID(11).SetEmploymentID(31).SetOrgID(1).
+		SetOwnerMember(3).SetOwnerBindingID(9).SetStage("COMPLETED").SetFillMode("NONE").SetFillEpoch(1).
+		SetAllowedFields([]byte("[]")).SetBasisDigest(digest56("entry")).SetForm([]byte("{}")).ExecX(f.ctx)
+	f.db.HcmPerEmployment.Create().SetID(31).SetTenantID(1).SetOriginBookID(2).SetRevisionID(rev).SetEmploymentNo("job-31").
+		SetPersonID(11).SetEmployerKey("synthetic").SetRelationKind("LABOR").SetRelationProof("proof").SetLastEventID(1).
+		SetValidFrom(purgeDueLast.AddDate(-1, 0, 0)).SetValidUntil(purgeDueLast.AddDate(0, 0, 1)).SetEpisodeKey("episode").ExecX(f.ctx)
+	f.db.HcmPerSegment.Create().SetTenantID(1).SetOriginBookID(2).SetRevisionID(rev).SetSegmentNo("segment").SetEmploymentID(31).
+		SetKind("PRIMARY").SetOrgID(1).SetWorksiteKey("store").SetSiteZone("Asia/Shanghai").SetPositionKey("post").SetShareKey("share").
+		SetFte("1").SetQuotaKey("quota").SetOccupancyKey("unit").SetPayGroup("group").SetPayorKey("synthetic").SetCurrency("CNY").
+		SetProofRef("proof").SetValidFrom(purgeDueLast.AddDate(-1, 0, 0)).SetValidUntil(purgeDueLast.AddDate(0, 0, 1)).ExecX(f.ctx)
+}
+
+// seedExit56 确认离职、实际结束与停权回执齐备。
+func (f *dueFixture56) seedExit56() {
+	rev := f.revision56(6, "exit", "APPROVED", "subject")
+	f.db.HcmPerExitCurrent.Create().SetTenantID(1).SetBookID(2).SetEmploymentID(31).SetRevisionID(rev).SetApprovalID(rev).
+		SetLastDay(purgeDueLast).SetSubmitBindingID(9).SetState("CONFIRMED").SetCutAt(purgeDueLast.AddDate(0, 0, 1)).SetCutKey("cut").ExecX(f.ctx)
+	f.db.HcmExecution.Create().SetTenantID(1).SetBookID(2).SetRevisionID(rev).SetInitiatorBindingID(9).SetOwnerMemberID(3).
+		SetInstructionKey("exit").SetExecutorKey("synthetic").SetHandlerCode("PER_TERM").SetEffectKey("exit").SetInputDigest(digest56("exit")).
+		SetDueAt(purgeDueLast).SetState("APPLIED").SetFinishedAt(purgeDueLast.AddDate(0, 0, 7)).SetReceiptKey("receipt").SetResultRef("result").ExecX(f.ctx)
+}
+
+// revision56 已批修订具备原受理依据。
+func (f *dueFixture56) revision56(caseID int64, form, state, subject string) int64 {
+	return f.db.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(caseID).SetRevisionNo(1).SetOwnerMemberID(3).
+		SetOwnerBindingID(9).SetFormKey(form).SetFormVersion("v1").SetPayload([]byte("{}")).SetSubjectKey(subject).
+		SetApprovalState(state).SetUpdatedAt(purgeDueLast).SetDecidedAt(purgeDueLast).SetSubmittedAt(purgeDueLast).
+		SetSubmitterBindingID(9).SetAcceptNo("synthetic-" + form).SetFlowRuleID(1).SetSnapshot([]byte("{}")).SaveX(f.ctx).ID
+}
+
+// write56 通过正式资料写入登记一件证件照片及用途。
+func (f *dueFixture56) write56(t *testing.T) {
+	t.Helper()
+	cmd := f.db.HcmCommand.Create().SetTenantID(1).SetBookID(2).SetActorKey("m1").SetActionCode("PER_ASSET").SetObjectKey("subject").
+		SetRequestKey("req").SetRequestDigest(digest56("req")).SetTraceID("trace").SetOutcome("COMPLETED").SetResultRef("result").SaveX(f.ctx)
+	tx, err := f.db.Tx(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	use := data.SecretUse{Tenant: 1, Book: 2, Command: cmd.ID, Case: 4, Subject: "subject", Company: "synthetic", Scope: "asset"}
+	ref, err := f.store.Write(f.ctx, tx, data.SecretWrite{Use: use, Item: "ASSET", Plain: []byte("synthetic-image")})
+	if err != nil {
+		t.Fatal("合成资料写入失败", err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal("合成资料提交失败", err)
+	}
+	f.ref, f.cmd = ref, cmd.ID
+	f.db.HcmPerAsset.Create().SetTenantID(1).SetSecretID(ref.ID).SetCategory("ID_BOTH").SetSeq(1).SetEdition(1).
+		SetFieldSet([]byte(`{"category":"ID_BOTH"}`)).SetFirstAt(time.Now().UTC()).SetSizeBytes(15).ExecX(f.ctx)
+	f.db.HcmPerRetention.Update().Where(hcmperretention.SecretID(ref.ID)).SetEmploymentID(31).ExecX(f.ctx)
+}
+
+// addMixed56 同一原件另立他人用途，构成待拆的整件。
+func (f *dueFixture56) addMixed56(t *testing.T) {
+	t.Helper()
+	f.db.HcmPerRetention.Create().SetTenantID(1).SetBookID(2).SetSecretID(f.ref.ID).SetScopeKey("asset-other").
+		SetFromAt(time.Now().UTC()).SetState("OPEN").SetSubjectKey("other").SetCompanyKey("synthetic").SetCaseID(4).ExecX(f.ctx)
+}
+
+// runDue56 从正式定时入口执行一轮，重复与并发均由调用方决定。
+func (f *dueFixture56) runDue56(t *testing.T) (int, error) {
+	t.Helper()
+	return RunDuePurges(f.ctx, f.db, f.keys, purgeDueAt)
+}
+
+// row56 读取当前资料行。
+func (f *dueFixture56) row56() *ent.HcmPerSecret {
+	return f.db.HcmPerSecret.GetX(f.ctx, f.ref.ID)
+}
+
+// dueKeys56 以正式密钥文件装入企业簿，同时返回同一密钥索引。
+func dueKeys56(t *testing.T) (*data.SecretKeys, *data.PersonnelKeys) {
+	t.Helper()
+	var k envelope.EnvelopeKeys
+	k.Tenant, k.Version = 1, 1
+	rand.Read(k.SealKey[:])
+	rand.Read(k.MatchKey[:])
+	k.SealCheck, k.MatchCheck = k.Checks()
+	ring, err := data.NewSecretKeys([]data.SecretKey{{Item: "ASSET", Keys: k}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal([]map[string]any{{"Item": "ASSET", "Tenant": 1, "Version": 1, "SealKey": k.SealKey,
+		"MatchKey": k.MatchKey, "SealCheck": k.SealCheck, "MatchCheck": k.MatchCheck}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "keys.json")
+	if err = os.WriteFile(path, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := data.LoadPersonnelKeys(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ring, keys
+}
+
+// digest56 只用于合成摘要字段。
+func digest56(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+// TestPER0056ScheduledPurge 到期后先封闭再清除，重复与并发执行不产生第二份清除。
+func TestPER0056ScheduledPurge(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	if err := f.expired56(); err != nil {
+		t.Fatal(err)
+	}
+	first, err := f.runDue56(t)
+	if err != nil || first == 0 {
+		t.Fatal("正式定时清除未执行", first, err)
+	}
+	f.assertPurged56(t)
+	// 同一轮再次执行只核对既有回执。
+	if again, err := f.runDue56(t); err != nil || again != 0 || f.row56().EraseState != "PURGED" {
+		t.Fatal("重复执行产生第二份清除", again, err)
+	}
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, _ = f.runDue56(t) }()
+	}
+	wg.Wait()
+	f.assertPurged56(t)
+}
+
+// expired56 入口前按真实计期确认该用途确实到期。
+func (f *dueFixture56) expired56() error {
+	row := f.db.HcmPerRetention.Query().Where(hcmperretention.SecretID(f.ref.ID)).OnlyX(f.ctx)
+	use := data.PurgeUse{Tenant: 1, ID: row.ID, Version: row.Version}
+	tx, err := f.db.Tx(f.ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	clock := data.RetentionRepo{}.At(purgeDueAt)
+	if _, err = clock.Classify(f.ctx, tx, []data.PurgeUse{use}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// assertPurged56 只看可核状态：载体已清、用途关闭、不可逆标记与人员归属仍在。
+func (f *dueFixture56) assertPurged56(t *testing.T) {
+	t.Helper()
+	row := f.row56()
+	asset := f.db.HcmPerAsset.Query().Where(hcmperasset.SecretID(row.ID)).CountX(f.ctx)
+	if row.EraseState != "PURGED" || row.PurgedAt == nil || row.Cipher != nil || row.ObjectKey != nil || asset != 1 {
+		t.Fatal("资料未按库内载体清除")
+	}
+	if row.Marker == nil || row.PersonID == nil || *row.PersonID != 11 || f.db.HcmPerRetention.Query().Where(hcmperretention.SecretID(row.ID)).OnlyX(f.ctx).State != "CLOSED" {
+		t.Fatal("不可逆标记或人员归属被改动")
+	}
+}
+
+// TestPER0056ScheduledExternal 外置载体没有删除者时保持封闭待核，不改动任何行。
+func TestPER0056ScheduledExternal(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).ClearCipher().SetObjectKey("synthetic-external").ExecX(f.ctx)
+	if _, err := f.runDue56(t); err == nil {
+		t.Fatal("外置载体被库内清除")
+	}
+	row := f.row56()
+	if row.EraseState != "OPEN" || row.ObjectKey == nil || *row.ObjectKey != "synthetic-external" {
+		t.Fatal("外置载体行被改动")
+	}
+}
+
+// TestPER0056ScheduledMixed 整件未拆清时按原经办部门接办一次，同日重入不重复。
+func TestPER0056ScheduledMixed(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.addMixed56(t)
+	if _, err := f.runDue56(t); err != nil {
+		t.Fatal(err)
+	}
+	first := f.db.HcmPerDelivery.Query().Order(ent.Asc(hcmperdelivery.FieldID)).AllX(f.ctx)
+	if len(first) != 1 || first[0].Kind != "MIXED_ASSIGN" || first[0].TargetRef != "HR/1/7" || first[0].State != "PENDING" {
+		t.Fatal("混件未按原部门接办", len(first))
+	}
+	// 第二次执行同日不新增投递。
+	_, _ = f.runDue56(t)
+	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 1 {
+		t.Fatal("同日重复接办", n)
+	}
+}
+
+// TestPER0056ScheduledKeepsName 清理只去载体，姓名、工号与任职不进入清除范围。
+func TestPER0056ScheduledKeepsName(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	if _, err := f.runDue56(t); err != nil {
+		t.Fatal(err)
+	}
+	person := f.db.HcmPerPerson.GetX(f.ctx, 11)
+	if person.DisplayName != "合成甲" || person.PersonNo != "0007" || f.db.HcmPerEmployment.GetX(f.ctx, 31).EmploymentNo != "job-31" {
+		t.Fatal("清除改动了不可逆标记以外的资料")
+	}
+}

@@ -1,0 +1,256 @@
+// 到期封闭、清除和混件接办由唯一服务的正式定时入口发起，逐企业复核后处理。
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/cleanup"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// purgeDuePage 单页领取的到期事项数，余下留给下一轮。
+const purgeDuePage = 100
+
+// purgeDuePages 单轮每阶段最多翻页数，避免一次触发占用整轮预算。
+const purgeDuePages = 5
+
+// RunDuePurges 定时入口：先重试已封闭待清除，再按锁内重算封闭到期用途，最后接办混件。
+// 只扫描已登记密钥的企业；未登记密钥时不构造依赖，也不动任何资料。
+func RunDuePurges(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, at time.Time) (int, error) {
+	if db == nil || keys == nil || at.IsZero() {
+		return 0, roles.ErrInvalid
+	}
+	done, failure := 0, error(nil)
+	for _, tenant := range keys.Tenants() {
+		count, err := runTenantPurge(ctx, db, keys, tenant, at)
+		done += count
+		// 单企业失败不影响其余企业，首个失败由调用方记录后留待下一轮。
+		if err != nil && failure == nil {
+			failure = fmt.Errorf("企业 %d: %w", tenant, err)
+		}
+	}
+	return done, failure
+}
+
+// runTenantPurge 一个企业复用同一集合的清除依赖和混件接办器。
+func runTenantPurge(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, tenant int64, at time.Time) (int, error) {
+	repo := data.PurgeAssembly(db, keys, tenant, at)
+	if repo.Store.Keys == nil {
+		return 0, nil
+	}
+	task := purgeDue{repo: repo, at: at}
+	task.svc = PurgeService{Store: repo, WithLock: directLock}
+	task.mixed = data.MixedJob{Repo: repo, Department: data.MixedDepartment}.At(func() time.Time { return at })
+	sealed, first := task.retry(ctx, tenant)
+	opens, second := task.open(ctx, tenant)
+	mixed, third := task.closed(ctx, tenant)
+	return sealed + opens + mixed, errors.Join(first, second, third)
+}
+
+// directLock 库内密文只依赖行锁和版本条件，本装配没有外置对象需要会话级互斥。
+func directLock(ctx context.Context, _ per.PurgeKey, run func(context.Context) error) error {
+	return run(ctx)
+}
+
+// purgeDue 单企业的一轮处理，业务时点只由调度方给出。
+type purgeDue struct {
+	repo  data.PurgeRepo // 已核企业、密钥和用途期限
+	svc   PurgeService   // 复用同一清除编排
+	mixed data.MixedJob  // 同日只接办一次并逐日提醒
+	at    time.Time      // 本轮判定时点
+}
+
+// retry 已封闭但结果未完成的件逐份重试，已清除或未知结果的件由仓储自行核对。
+func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
+	done, failure := 0, error(nil)
+	after := int64(0)
+	for page := 0; page < purgeDuePages; page++ {
+		rows, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.EraseState("SEALED"), s.IDGT(after)).
+			Order(ent.Asc(s.FieldID)).Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch).Limit(purgeDuePage).All(ctx)
+		if err != nil {
+			return done, err
+		}
+		count, first := p.retryPage(ctx, tenant, rows)
+		done, failure = done+count, errors.Join(failure, first)
+		if len(rows) < purgeDuePage {
+			break
+		}
+		after = rows[len(rows)-1].ID
+	}
+	return done, failure
+}
+
+// retryPage 每份已封闭件单独执行，重复执行只核对既有回执。
+func (p purgeDue) retryPage(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) (int, error) {
+	done, failure := 0, error(nil)
+	for _, row := range rows {
+		key := per.PurgeKey{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: row.EraseEpoch}
+		if err := p.svc.Run(ctx, key); err != nil {
+			if failure == nil {
+				failure = fmt.Errorf("重试清除 %d: %w", row.ID, err)
+			}
+			continue
+		}
+		done++
+	}
+	return done, failure
+}
+
+// open 到期清单只作粗筛，封读和清除代次均由仓储在锁内按现行事实重算。
+func (p purgeDue) open(ctx context.Context, tenant int64) (int, error) {
+	done, failure := 0, error(nil)
+	after := int64(0)
+	seen := map[int64]bool{}
+	for page := 0; page < purgeDuePages; page++ {
+		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("OPEN"), u.IDGT(after)).
+			Order(ent.Asc(u.FieldID)).Limit(purgeDuePage).All(ctx)
+		if err != nil {
+			return done, err
+		}
+		count, first := p.openPage(ctx, tenant, rows, seen)
+		done, failure = done+count, errors.Join(failure, first)
+		if len(rows) < purgeDuePage {
+			break
+		}
+		after = rows[len(rows)-1].ID
+	}
+	return done, failure
+}
+
+// openPage 只处理明确到期且本轮尚未封闭的资料，封底后立即交给清除编排。
+func (p purgeDue) openPage(ctx context.Context, tenant int64, rows []*ent.HcmPerRetention, seen map[int64]bool) (int, error) {
+	expired, err := p.expired(ctx, rows)
+	if err != nil {
+		return 0, err
+	}
+	done, failure := 0, error(nil)
+	for _, row := range rows {
+		if !expired[row.SecretID] || seen[row.SecretID] {
+			continue
+		}
+		seen[row.SecretID] = true
+		count, err := p.sealOne(ctx, tenant, row.SecretID)
+		done += count
+		if err != nil && failure == nil {
+			failure = fmt.Errorf("封闭 %d: %w", row.SecretID, err)
+		}
+	}
+	return done, failure
+}
+
+// sealOne 先封闭再清除，任何一步失败都保持已封闭状态供下一轮重试。
+func (p purgeDue) sealOne(ctx context.Context, tenant, id int64) (int, error) {
+	key, err := p.seal(ctx, tenant, id)
+	if err != nil || key.Epoch == 0 {
+		return 0, err
+	}
+	// 删除不在请求路径上等待，同一轮由正式清除编排异步完成。
+	return 1, p.svc.Run(ctx, key)
+}
+
+// expired 事务内按现有计期实现取结论，只把明确到期的资料交给封闭，暂缓与未决不代签。
+func (p purgeDue) expired(ctx context.Context, rows []*ent.HcmPerRetention) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	tx, err := p.repo.Store.DB.Tx(ctx)
+	if err != nil {
+		return out, errors.New("到期清单读取失败")
+	}
+	defer cleanup.Finish(tx.Rollback)
+	uses := make([]data.PurgeUse, len(rows))
+	for i, row := range rows {
+		uses[i] = data.PurgeUse{Tenant: row.TenantID, ID: row.ID, Version: row.Version}
+	}
+	decisions, err := p.repo.Clock.Classify(ctx, tx, uses)
+	if err != nil || len(decisions) != len(uses) {
+		return out, errors.New("到期结论不可用")
+	}
+	for _, row := range rows {
+		if decisions[data.PurgeUse{Tenant: row.TenantID, ID: row.ID, Version: row.Version}] == data.PurgeExpired {
+			out[row.SecretID] = true
+		}
+	}
+	return out, nil
+}
+
+// seal 按资料当前版本先封闭，回读行版仅用于本轮定位，不作为下次依据。
+func (p purgeDue) seal(ctx context.Context, tenant, id int64) (per.PurgeKey, error) {
+	row, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.ID(id), s.EraseState("OPEN"), s.EraseEpoch(0)).
+		Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldVersion).Only(ctx)
+	if err != nil {
+		return per.PurgeKey{}, errors.New("待封闭资料不可用")
+	}
+	ref := data.SecretRef{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Version: row.Version}
+	return p.repo.Seal(ctx, ref)
+}
+
+// closed 已关闭用途且原件仍开放的整件就是待拆混件，接办与提醒同一天只登记一次。
+func (p purgeDue) closed(ctx context.Context, tenant int64) (int, error) {
+	done, failure := 0, error(nil)
+	after := int64(0)
+	seen := map[int64]bool{}
+	for page := 0; page < purgeDuePages; page++ {
+		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("CLOSED"), u.IDGT(after)).
+			Order(ent.Asc(u.FieldID)).Select(u.FieldID, u.FieldSecretID).Limit(purgeDuePage).All(ctx)
+		if err != nil {
+			return done, err
+		}
+		count, first := p.closedPage(ctx, tenant, rows, seen)
+		done, failure = done+count, errors.Join(failure, first)
+		if len(rows) < purgeDuePage {
+			break
+		}
+		after = rows[len(rows)-1].ID
+	}
+	return done, failure
+}
+
+// closedPage 复核是否仍有未拆清的整件，只有仍需接办时登记当日投递。
+func (p purgeDue) closedPage(ctx context.Context, tenant int64, rows []*ent.HcmPerRetention, seen map[int64]bool) (int, error) {
+	done, failure := 0, error(nil)
+	for _, row := range rows {
+		if seen[row.SecretID] {
+			continue
+		}
+		seen[row.SecretID] = true
+		ref, err := p.openRef(ctx, tenant, row.SecretID)
+		if err != nil {
+			continue
+		}
+		if err = p.dispatch(ctx, ref); err != nil && failure == nil {
+			failure = fmt.Errorf("混件接办 %d: %w", row.SecretID, err)
+		} else if err == nil {
+			done++
+		}
+	}
+	return done, failure
+}
+
+// dispatch 先由仓储持锁重算，确认仍需接办后才交给混件任务。
+func (p purgeDue) dispatch(ctx context.Context, ref data.SecretRef) error {
+	due, err := p.repo.MixedDue(ctx, ref)
+	if err != nil || !due {
+		return err
+	}
+	return p.mixed.Run(ctx, ref)
+}
+
+// openRef 只接办仍未封闭的原件，已清除或已封底的行不再产生投递。
+func (p purgeDue) openRef(ctx context.Context, tenant, id int64) (data.SecretRef, error) {
+	row, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.ID(id), s.EraseState("OPEN"), s.EraseEpoch(0)).
+		Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldVersion).Only(ctx)
+	if err != nil {
+		return data.SecretRef{}, errors.New("整件不可用")
+	}
+	return data.SecretRef{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Version: row.Version}, nil
+}
