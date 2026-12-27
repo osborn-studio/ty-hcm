@@ -46,8 +46,7 @@ func TestPER0017LegacyLock(t *testing.T) {
 	revoked := a.lockBusiness(t, "PER_EXIT", a.day)
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	a.db.Client.HcmPerPeriodLock.UpdateOne(revoked).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-	// 先证没有其他阻碍，再在首个不在册日启用未知码。
-	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 200)
+	// 已停权原单的通用派发固定拒绝，启用未知码后由受阻依据只列本锁，核他司、过期和已撤锁均不入依据。
 	lock := a.lockBusiness(t, "OFFBOARD", a.day)
 	a.blockExit0017(t, lock, nil)
 }

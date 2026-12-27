@@ -50,7 +50,7 @@ func TestPER0054Issued(t *testing.T) {
 	// m3 代 m2 实际批准，m4 经办，均使用独立会话。
 	linked := approvalConfirm(t, applicant, entryAction(a.ready, "EXIT_REPLACE"))
 	ready := approvalConfirm(t, a.officer, approvalAction(linked, "APPROVE"))
-	a.actualCut51(t)
+	// 逾期批准已由处理器完成停权，替代继承原回执，确认不再手工写回执。
 	approvalConfirm(t, a.officer, entryAction(ready, "CONFIRM_EXIT"))
 	assertConfirmed0054(t, a)
 }
