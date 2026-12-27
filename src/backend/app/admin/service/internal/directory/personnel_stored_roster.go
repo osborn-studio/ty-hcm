@@ -15,28 +15,56 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// ProjectStored 只接收当前授权查询取得的实际段。日投影先补齐归属，再按 0012 的独立授权裁剪。
+// ProjectStored 只接收当前授权查询取得的实际段和实际人员单。先补齐归属，再按 0012 裁剪。
 func (b RosterBasis) ProjectStored(ctx context.Context, db *ent.Client, rows []DailyAssignment) (RosterBasis, error) {
 	if db == nil || len(rows) == 0 || b.Watermark == "" {
 		return RosterBasis{}, roles.ErrForbidden
 	}
-	next := slices.Clone(rows)
+	next, pending, err := splitRoster(rows)
+	if err != nil {
+		return RosterBasis{}, err
+	}
 	b.phoneOwners = map[string]phoneOwner{}
 	marks, err := b.formalMarks(ctx, db, next)
 	if err != nil {
 		return RosterBasis{}, err
 	}
-	return b.projectNumbers(ctx, db, next, marks)
+	// 原单与实际段可同号，两类资格独立重验后才按人合并。
+	if len(pending) > 0 {
+		if err = projectPending(ctx, db, pending, marks); err != nil {
+			return RosterBasis{}, err
+		}
+	}
+	return b.projectNumbers(ctx, db, append(next, pending...), marks)
+}
+
+// splitRoster 不用雇佣表查找尚未到岗的人员单。切分前核同次选账和授权身份。
+func splitRoster(rows []DailyAssignment) ([]DailyAssignment, []DailyAssignment, error) {
+	var next, pending []DailyAssignment
+	for _, r := range rows {
+		if !r.sameRead(rows[0].Request) || r.Work.ID <= 0 {
+			return nil, nil, roles.ErrForbidden
+		}
+		if r.Work.Kind == "ENTRY" {
+			pending = append(pending, r)
+		} else {
+			next = append(next, r)
+		}
+	}
+	return next, pending, nil
 }
 
 // formalMarks 当前实际段与同一份工作的号码归属同时装入，查询结果不得跨人。
-func (b RosterBasis) formalMarks(ctx context.Context, db *ent.Client, next []DailyAssignment) (map[int64]string, error) {
+func (b RosterBasis) formalMarks(ctx context.Context, db *ent.Client, next []DailyAssignment) (map[string]string, error) {
+	marks := map[string]string{}
+	if len(next) == 0 {
+		return marks, nil
+	}
 	segs, jobs, err := storedSegments(ctx, db, next[0].Request.Tenant, next)
 	if err != nil {
 		return nil, err
 	}
 	// 按同一段和工作校对来源后再投影，不得借原人员的权限读保留人。
-	marks := map[int64]string{}
 	for ix := range next {
 		r := &next[ix]
 		seg := segs[r.Work.ID]
@@ -46,13 +74,13 @@ func (b RosterBasis) formalMarks(ctx context.Context, db *ent.Client, next []Dai
 		// 授权重读后换人、换号或段版变化都使旧页失效。
 		w := jobs[seg.EmploymentID]
 		b.phoneOwners[dailyIdentity(r.Work)] = phoneOwner{person: w.root.ID, job: w.job.ID, org: seg.OrgID, company: w.job.EmployerKey}
-		marks[seg.ID] = orgDigest(seg.ID, seg.Version, w.job.Version, w.root.Version, w.main, w.aliases)
+		marks[dailyIdentity(r.Work)] = orgDigest(seg.ID, seg.Version, w.job.Version, w.root.Version, w.main, w.aliases)
 	}
 	return marks, nil
 }
 
 // projectNumbers 只把实际可见工作关联到快照，无权工作变动不应使本次翻页失效。
-func (b RosterBasis) projectNumbers(ctx context.Context, db *ent.Client, rows []DailyAssignment, marks map[int64]string) (RosterBasis, error) {
+func (b RosterBasis) projectNumbers(ctx context.Context, db *ent.Client, rows []DailyAssignment, marks map[string]string) (RosterBasis, error) {
 	if err := alignRosterActor(ctx, db, rows); err != nil {
 		return RosterBasis{}, err
 	}
@@ -62,7 +90,7 @@ func (b RosterBasis) projectNumbers(ctx context.Context, db *ent.Client, rows []
 	}
 	visible := make([]string, len(out.Works))
 	for k, w := range out.Works {
-		visible[k] = marks[w.ID]
+		visible[k] = marks[dailyIdentity(w)]
 	}
 	slices.Sort(visible)
 	out.Watermark = orgDigest(b.Watermark, visible)
