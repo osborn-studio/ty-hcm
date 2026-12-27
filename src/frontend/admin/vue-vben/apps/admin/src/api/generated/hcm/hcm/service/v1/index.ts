@@ -2051,6 +2051,147 @@ export type EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
+// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
+export type EntryVerifyTarget = {
+  caseId: string | undefined;
+  fillEpoch: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
+export type EntryProxyReason = {
+  detail: string | undefined;
+  kind: string | undefined;
+};
+
+// 切换填写方只接受原因，不接受任何资料值。
+export type EntryProxySwitchRequest = {
+  proxy: boolean | undefined;
+  reason: EntryProxyReason | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
+export type EntryProxySaveRequest = {
+  checked: { [key: string]: string } | undefined;
+  requestId: string | undefined;
+  submit: boolean | undefined;
+  target: EntryVerifyTarget | undefined;
+  updateMask: string[] | undefined;
+  values: { [key: string]: string } | undefined;
+};
+
+// 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+export type EntryMaterialViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+};
+
+// 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
+export type EntryMaterialBody = {
+  content: string | undefined;
+  extension: string | undefined;
+  mediaType: string | undefined;
+  readKey: string | undefined;
+};
+
+// 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
+export type EntryMaterialViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
+};
+
+// 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+export type EntryItemVerifyRequest = {
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  pass: boolean | undefined;
+  readKey: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+  verified: boolean | undefined;
+};
+
+// 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。
+export type EntryDisputeResolveRequest = {
+  reason: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+  wrong: boolean | undefined;
+};
+
+// 当面核对每一项都记本次查看凭据和代次。
+export type EntryWitnessItem = {
+  generation: number | undefined;
+  readKey: string | undefined;
+};
+
+// 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+export type EntryWitnessRequest = {
+  acknowledged: { [key: string]: number } | undefined;
+  items: { [key: string]: EntryWitnessItem } | undefined;
+  loginReason: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 经办回读当前核验状态，只按原单定位。
+export type EntryVerifyReadRequest = {
+  caseId: string | undefined;
+};
+
+// 单项核验结果，说明只向有权者解封。
+export type EntryVerifyItemView = {
+  decidedAt: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  manual: boolean | undefined;
+  state: string | undefined;
+  verdict: string | undefined;
+};
+
+// 当前核验状态投影，不含工资、编制、查重和内部意见。
+export type EntryVerificationView = {
+  confirmation: string | undefined;
+  dispute: string | undefined;
+  items: EntryVerifyItemView[] | undefined;
+  mode: string | undefined;
+  stage: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 写入类入口统一回读页面版本、步骤和本人确认状态。
+export type EntryVerifyReceipt = {
+  confirmation: string | undefined;
+  mode: string | undefined;
+  stage: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
+export type ApprovalOriginalViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+};
+
+// 审批人确认已完整展示本次查阅，同一查阅键只回执一次。
+export type ApprovalOriginalViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
+};
+
 export class ApiClient {
   private _personnel?: Personnel;
   private _personnelEntry?: PersonnelEntry;

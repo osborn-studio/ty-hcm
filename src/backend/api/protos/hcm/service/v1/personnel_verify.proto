@@ -1,0 +1,146 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/platform.proto";
+
+// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
+message EntryVerifyTarget {
+  string case_id = 1;     // 原单
+  string revision_id = 2; // 当前修订
+  string version = 3;     // 办理版本
+  string fill_epoch = 4;  // 填写代次
+}
+
+// 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
+message EntryProxyReason {
+  string kind = 1;  // NO_COMPUTER、NO_LOGIN 或 OTHER
+  string detail = 2; // 仅 OTHER 必填
+}
+
+// 切换填写方只接受原因，不接受任何资料值。
+message EntryProxySwitchRequest {
+  EntryVerifyTarget target = 1;
+  string request_id = 2;
+  bool proxy = 3; // true 改为代录，false 改回本人
+  EntryProxyReason reason = 4;
+}
+
+// 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
+message EntryProxySaveRequest {
+  EntryVerifyTarget target = 1;
+  string request_id = 2;
+  bool submit = 3;                 // 提交后进入待核验
+  repeated string update_mask = 4; // 实际变更字段
+  map<string, string> values = 5;  // 仅掩码内字段
+  map<string, int64> checked = 6;  // 经办核过的本版只读项
+}
+
+// 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+message EntryMaterialViewRequest {
+  string case_id = 1;
+  string asset_id = 2;
+  string edition = 3;
+}
+
+// 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
+message EntryMaterialBody {
+  bytes content = 1;
+  string media_type = 2;
+  string extension = 3;
+  string read_key = 4;
+}
+
+// 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
+message EntryMaterialViewAck {
+  string case_id = 1;
+  string asset_id = 2;
+  string edition = 3;
+  string read_key = 4;
+}
+
+// 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+message EntryItemVerifyRequest {
+  EntryVerifyTarget target = 1;
+  string request_id = 2;
+  string item = 3;           // 核验项目键
+  int32 generation = 4;      // 页面持有的核验代次
+  bool pass = 5;             // 通过或退回
+  bool verified = 6;         // 已人工对照
+  string read_key = 7;       // 照片或材料项必填
+  string explanation = 8;    // 退回原因或例外说明
+  bool other_owner = 9;      // 已确认为他人卡，只能退回
+  bool owner_confirmed = 10; // 已向本人核实无印名卡
+}
+
+// 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。
+message EntryDisputeResolveRequest {
+  EntryVerifyTarget target = 1;
+  string request_id = 2;
+  string reason = 3;
+  bool wrong = 4; // 确需改动且已待到岗时转重开
+}
+
+// 当面核对每一项都记本次查看凭据和代次。
+message EntryWitnessItem {
+  int32 generation = 1;
+  string read_key = 2;
+}
+
+// 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+message EntryWitnessRequest {
+  EntryVerifyTarget target = 1;
+  string request_id = 2;
+  string login_reason = 3;                 // 本人无法登录的原因
+  map<string, EntryWitnessItem> items = 4; // 本版全部项目
+  map<string, int32> acknowledged = 5;     // 本人当面认可的原异议项
+}
+
+// 经办回读当前核验状态，只按原单定位。
+message EntryVerifyReadRequest {
+  string case_id = 1;
+}
+
+// 单项核验结果，说明只向有权者解封。
+message EntryVerifyItemView {
+  string item = 1;
+  int32 generation = 2;
+  string state = 3;        // 待核、通过、退回或失效
+  string verdict = 4;
+  string explanation = 5;
+  string decided_at = 6;   // RFC3339
+  bool manual = 7;         // 人工替代识别
+}
+
+// 当前核验状态投影，不含工资、编制、查重和内部意见。
+message EntryVerificationView {
+  EntryVerifyTarget target = 1;
+  string stage = 2;
+  string mode = 3;
+  string confirmation = 4; // 本人未确认、本人已确认、本人说有误或已当面核对
+  string dispute = 5;       // 异议处理状态
+  repeated EntryVerifyItemView items = 6;
+}
+
+// 写入类入口统一回读页面版本、步骤和本人确认状态。
+message EntryVerifyReceipt {
+  EntryVerifyTarget target = 1;
+  string stage = 2;
+  string mode = 3;
+  string confirmation = 4;
+}
+
+// 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
+message ApprovalOriginalViewRequest {
+  string case_id = 1;
+  string asset_id = 2;
+  string edition = 3;
+}
+
+// 审批人确认已完整展示本次查阅，同一查阅键只回执一次。
+message ApprovalOriginalViewAck {
+  string case_id = 1;
+  string asset_id = 2;
+  string edition = 3;
+  string read_key = 4;
+}
