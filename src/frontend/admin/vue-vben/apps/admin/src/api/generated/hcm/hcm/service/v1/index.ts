@@ -2197,6 +2197,40 @@ export type CardDisplayReply = {
   state: string | undefined;
 };
 
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+export type ProfileMaterialUpload = {
+  basis: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  personId: string | undefined;
+  phase: string | undefined;
+  purpose: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+};
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+export type ProfileMaterialUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  caseId: string | undefined;
+  category: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  revisionId: string | undefined;
+  scope: string | undefined;
+  secretId: string | undefined;
+  secretUid: string | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
 // 在职共用资料预取与手机号直接更正。
 export interface PersonnelProfile {
 }

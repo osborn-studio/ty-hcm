@@ -83,8 +83,7 @@ func ScanRecognitionJobs(ctx context.Context, db *ent.Client, q RecognitionScan)
 
 // scanDockets 按主键翻页读取仍在办理中的入职稿，避免每轮从头扫。
 func scanDockets(ctx context.Context, db *ent.Client, afterID int64, limit int) ([]*ent.HcmPerDocket, error) {
-	query := db.HcmPerDocket.Query().Where(d.Kind("ENTRY"), d.StageIn("FILL", "SUPPLEMENT", "VERIFY", "RETURNED"),
-		d.EffectiveOnNotNil(), d.IDGT(afterID)).Order(ent.Asc(d.FieldID)).Limit(limit)
+	query := db.HcmPerDocket.Query().Where(recognitionDocketQuery(afterID)).Order(ent.Asc(d.FieldID)).Limit(limit)
 	return query.All(ctx)
 }
 
@@ -108,7 +107,7 @@ func activeDockets(ctx context.Context, db *ent.Client, docs []*ent.HcmPerDocket
 	for _, doc := range docs {
 		// 只有同一企业账套、原单的草稿修订才处理。
 		rev := byID[doc.RevisionID]
-		if rev != nil && rev.TenantID == doc.TenantID && rev.BookID == doc.BookID && rev.CaseID == doc.CaseID && rev.FormKey == "entry" && rev.ApprovalState == "DRAFT" {
+		if recognitionActive(doc, rev) {
 			active[doc.ID] = true
 		}
 	}
@@ -147,7 +146,7 @@ func candidateJobs(docs []*ent.HcmPerDocket, active map[int64]bool, engine strin
 
 // docketJobs 为同一办理稿按固定字段顺序生成当前版本定位。
 func docketJobs(doc *ent.HcmPerDocket, engine string) []per.PhotoRequest {
-	day := doc.EffectiveOn.Format(time.DateOnly)
+	day := recognitionDay(doc)
 	out := make([]per.PhotoRequest, 0, len(recognitionFields()))
 	for _, field := range recognitionFields() {
 		// 未登记的字段依据不生成任务，留给人工核对。

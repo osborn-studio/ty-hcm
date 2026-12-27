@@ -184,12 +184,21 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 	if r.command == nil || len(r.workIDs) == 0 || len(r.checkers) == 0 {
 		return roles.ErrConflict
 	}
+	operator := r.session.Operator()
+	// 正式上传的新卡照片归入换卡草稿原单，提交沿用同一修订；旧入职原件只保留兼容路径。
+	draft, photo, err := data.FindCardDraft(ctx, tx, data.CardDraftQuery{Tenant: r.tenant, Book: operator.Actor.BookID, Person: r.target.Person,
+		OwnerMember: int64(operator.Actor.MembershipID), OwnerBinding: operator.Binding, Basis: r.basis, Photo: k.Photo, Edition: k.Edition})
+	if err != nil {
+		return err
+	}
+	if draft != nil {
+		return r.submitDraft(ctx, tx, k, in, *draft, photo, operator)
+	}
 	// 卡号与原因先密封，再建立只引用摘要的修订。
 	refs, err := r.seal(ctx, tx, in)
 	if err != nil {
 		return err
 	}
-	operator := r.session.Operator()
 	// 原单、修订、参与人和待核行同事务建立。
 	row, err := data.CreateCardRevision(ctx, tx, r.revision(k, refs, operator))
 	if err != nil {
@@ -200,6 +209,53 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 	}
 	r.reply = &api.CardSubmitReply{State: "PENDING", ReviewId: fmt.Sprint(row.ID), Generation: row.Generation}
 	return r.session.FinishCommand(r.command, r.reply)
+}
+
+// submitDraft 在已归单的换卡草稿上补齐密封值、识别依据和新代待核。
+func (r *cardProduction) submitDraft(ctx context.Context, tx *ent.Tx, k CardBasis, in CardChange, draft data.MaterialDraft, photo per.Original, operator data.EntryOperator) error {
+	refs, name, err := r.sealDraft(ctx, tx, in, draft, k.Name)
+	if err != nil {
+		return err
+	}
+	form, err := data.CardForm(draft.RevisionID, photo, refs[0], name, r.basis)
+	if err != nil {
+		return err
+	}
+	row, err := data.SubmitCardDraft(ctx, tx, draft, r.revision(k, refs, operator), form)
+	if err != nil {
+		return err
+	}
+	if err = data.IssueCardPool(ctx, tx, row, r.sources(ctx, tx, row, operator)); err != nil {
+		return err
+	}
+	r.reply = &api.CardSubmitReply{State: "PENDING", ReviewId: fmt.Sprint(row.ID), Generation: row.Generation}
+	return r.session.FinishCommand(r.command, r.reply)
+}
+
+// sealDraft 换卡草稿的整卡、原因与卡面姓名对照值同单密封，密文用途归属本人原单。
+func (r *cardProduction) sealDraft(ctx context.Context, tx *ent.Tx, in CardChange, draft data.MaterialDraft, name string) ([2]data.SecretRef, data.SecretRef, error) {
+	var refs [2]data.SecretRef
+	var nameRef data.SecretRef
+	body, err := json.Marshal(map[string]string{"name": in.Bank, "number": in.Number})
+	if err != nil {
+		return refs, nameRef, roles.ErrConflict
+	}
+	defer clear(body)
+	store := r.storeRepo
+	store.Session = r.session.Operator().Actor
+	base := data.SecretUse{Tenant: r.tenant, Book: r.session.Operator().Actor.BookID, Command: r.command.ID, Case: draft.CaseID,
+		Person: r.target.Person, Company: r.company, Subject: draft.Docket.SubjectKey}
+	base.Scope = "card/change"
+	if refs[0], err = store.Write(ctx, tx, data.SecretWrite{Use: base, Item: "CARD", Plain: body}); err != nil {
+		return refs, nameRef, err
+	}
+	base.Scope = "card/change/reason"
+	if refs[1], err = store.Write(ctx, tx, data.SecretWrite{Use: base, Item: "REASON", Plain: []byte(in.Reason)}); err != nil {
+		return refs, nameRef, err
+	}
+	base.Scope = "card/change/name"
+	nameRef, err = store.Write(ctx, tx, data.SecretWrite{Use: base, Item: "NAME", Plain: []byte(name)})
+	return refs, nameRef, err
 }
 
 // revision 提交时冻结范围摘要、工作集、姓名和提交人授权。

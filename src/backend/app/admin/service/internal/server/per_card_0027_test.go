@@ -262,7 +262,7 @@ func (x *formal0037) assertCardAdopted27(t *testing.T, old *ent.HcmPerProfile, p
 	require.NotNil(t, x.db.Client.HcmPerProfile.GetX(x.ctx, old.ID).ActiveUntil)
 	require.Equal(t, 2, x.db.Client.HcmPerRetention.Query().Where(u.ProfileID(now.ID), u.State("OPEN")).CountX(x.ctx))
 	// 原待核完成且同代来源全部关闭。
-	row := x.db.Client.HcmPerReview.Query().Where(rv.Kind("CARD")).FirstX(x.ctx)
+	row := x.db.Client.HcmPerReview.Query().Where(rv.Kind("CARD")).Order(ent.Desc(rv.FieldID)).FirstX(x.ctx)
 	require.Equal(t, "PASSED", row.State)
 	require.NotNil(t, x.db.Client.HcmPerTaskPool.Query().Where(pool.ReviewID(row.ID)).FirstX(x.ctx).ClosedAt)
 }

@@ -1380,6 +1380,288 @@ func (x *CardDisplayReply) GetState() string {
 	return ""
 }
 
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+type ProfileMaterialUpload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Purpose       string                 `protobuf:"bytes,3,opt,name=purpose,proto3" json:"purpose,omitempty"`   // CARD / NAME / ID
+	Category      string                 `protobuf:"bytes,4,opt,name=category,proto3" json:"category,omitempty"` // BANK_CARD / ID_FRONT / ID_BACK / ID_BOTH / ID_INFO / PROOF
+	Phase         string                 `protobuf:"bytes,5,opt,name=phase,proto3" json:"phase,omitempty"`       // BEGIN / PART / ATTACH
+	Basis         string                 `protobuf:"bytes,6,opt,name=basis,proto3" json:"basis,omitempty"`
+	Sequence      int32                  `protobuf:"varint,7,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Edition       int64                  `protobuf:"varint,8,opt,name=edition,proto3" json:"edition,omitempty"`
+	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`
+	Size          int64                  `protobuf:"varint,10,opt,name=size,proto3" json:"size,omitempty"`
+	Digest        string                 `protobuf:"bytes,11,opt,name=digest,proto3" json:"digest,omitempty"`
+	Ordinal       int32                  `protobuf:"varint,12,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	Content       []byte                 `protobuf:"bytes,13,opt,name=content,proto3" json:"content,omitempty"`
+	PartDigest    string                 `protobuf:"bytes,14,opt,name=part_digest,json=partDigest,proto3" json:"part_digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileMaterialUpload) Reset() {
+	*x = ProfileMaterialUpload{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileMaterialUpload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileMaterialUpload) ProtoMessage() {}
+
+func (x *ProfileMaterialUpload) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileMaterialUpload.ProtoReflect.Descriptor instead.
+func (*ProfileMaterialUpload) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ProfileMaterialUpload) GetPersonId() string {
+	if x != nil {
+		return x.PersonId
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetPurpose() string {
+	if x != nil {
+		return x.Purpose
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetCategory() string {
+	if x != nil {
+		return x.Category
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetBasis() string {
+	if x != nil {
+		return x.Basis
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetSequence() int32 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUpload) GetEdition() int64 {
+	if x != nil {
+		return x.Edition
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUpload) GetExtension() string {
+	if x != nil {
+		return x.Extension
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUpload) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUpload) GetOrdinal() int32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUpload) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *ProfileMaterialUpload) GetPartDigest() string {
+	if x != nil {
+		return x.PartDigest
+	}
+	return ""
+}
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+type ProfileMaterialUploadReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UploadId      int64                  `protobuf:"varint,1,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	CommandId     int64                  `protobuf:"varint,2,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Received      int32                  `protobuf:"varint,3,opt,name=received,proto3" json:"received,omitempty"`
+	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	CaseId        string                 `protobuf:"bytes,5,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	RevisionId    int64                  `protobuf:"varint,6,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
+	AssetId       int64                  `protobuf:"varint,7,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	AssetEdition  int64                  `protobuf:"varint,8,opt,name=asset_edition,json=assetEdition,proto3" json:"asset_edition,omitempty"`
+	Category      string                 `protobuf:"bytes,9,opt,name=category,proto3" json:"category,omitempty"`
+	Scope         string                 `protobuf:"bytes,10,opt,name=scope,proto3" json:"scope,omitempty"`
+	SecretId      int64                  `protobuf:"varint,11,opt,name=secret_id,json=secretId,proto3" json:"secret_id,omitempty"`
+	SecretUid     string                 `protobuf:"bytes,12,opt,name=secret_uid,json=secretUid,proto3" json:"secret_uid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileMaterialUploadReply) Reset() {
+	*x = ProfileMaterialUploadReply{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileMaterialUploadReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileMaterialUploadReply) ProtoMessage() {}
+
+func (x *ProfileMaterialUploadReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileMaterialUploadReply.ProtoReflect.Descriptor instead.
+func (*ProfileMaterialUploadReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ProfileMaterialUploadReply) GetUploadId() int64 {
+	if x != nil {
+		return x.UploadId
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUploadReply) GetCommandId() int64 {
+	if x != nil {
+		return x.CommandId
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUploadReply) GetReceived() int32 {
+	if x != nil {
+		return x.Received
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUploadReply) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUploadReply) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUploadReply) GetRevisionId() int64 {
+	if x != nil {
+		return x.RevisionId
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUploadReply) GetAssetId() int64 {
+	if x != nil {
+		return x.AssetId
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUploadReply) GetAssetEdition() int64 {
+	if x != nil {
+		return x.AssetEdition
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUploadReply) GetCategory() string {
+	if x != nil {
+		return x.Category
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUploadReply) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *ProfileMaterialUploadReply) GetSecretId() int64 {
+	if x != nil {
+		return x.SecretId
+	}
+	return 0
+}
+
+func (x *ProfileMaterialUploadReply) GetSecretUid() string {
+	if x != nil {
+		return x.SecretUid
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_profile_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
@@ -1507,7 +1789,42 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"generation\x12\x19\n" +
 	"\bview_key\x18\x04 \x01(\tR\aviewKey\"(\n" +
 	"\x10CardDisplayReply\x12\x14\n" +
-	"\x05state\x18\x01 \x01(\tR\x05state2\x9e\x06\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\"\x8a\x03\n" +
+	"\x15ProfileMaterialUpload\x12\x1b\n" +
+	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x12\x18\n" +
+	"\apurpose\x18\x03 \x01(\tR\apurpose\x12\x1a\n" +
+	"\bcategory\x18\x04 \x01(\tR\bcategory\x12\x14\n" +
+	"\x05phase\x18\x05 \x01(\tR\x05phase\x12\x14\n" +
+	"\x05basis\x18\x06 \x01(\tR\x05basis\x12\x1a\n" +
+	"\bsequence\x18\a \x01(\x05R\bsequence\x12\x18\n" +
+	"\aedition\x18\b \x01(\x03R\aedition\x12\x1c\n" +
+	"\textension\x18\t \x01(\tR\textension\x12\x12\n" +
+	"\x04size\x18\n" +
+	" \x01(\x03R\x04size\x12\x16\n" +
+	"\x06digest\x18\v \x01(\tR\x06digest\x12\x18\n" +
+	"\aordinal\x18\f \x01(\x05R\aordinal\x12\x18\n" +
+	"\acontent\x18\r \x01(\fR\acontent\x12\x1f\n" +
+	"\vpart_digest\x18\x0e \x01(\tR\n" +
+	"partDigest\"\xf2\x02\n" +
+	"\x1aProfileMaterialUploadReply\x12\x1b\n" +
+	"\tupload_id\x18\x01 \x01(\x03R\buploadId\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x02 \x01(\x03R\tcommandId\x12\x1a\n" +
+	"\breceived\x18\x03 \x01(\x05R\breceived\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x17\n" +
+	"\acase_id\x18\x05 \x01(\tR\x06caseId\x12\x1f\n" +
+	"\vrevision_id\x18\x06 \x01(\x03R\n" +
+	"revisionId\x12\x19\n" +
+	"\basset_id\x18\a \x01(\x03R\aassetId\x12#\n" +
+	"\rasset_edition\x18\b \x01(\x03R\fassetEdition\x12\x1a\n" +
+	"\bcategory\x18\t \x01(\tR\bcategory\x12\x14\n" +
+	"\x05scope\x18\n" +
+	" \x01(\tR\x05scope\x12\x1b\n" +
+	"\tsecret_id\x18\v \x01(\x03R\bsecretId\x12\x1d\n" +
+	"\n" +
+	"secret_uid\x18\f \x01(\tR\tsecretUid2\x9e\x06\n" +
 	"\x10PersonnelProfile\x12Z\n" +
 	"\x10ReadProfileBasis\x12#.hcm.service.v1.ProfileBasisRequest\x1a!.hcm.service.v1.ProfileBasisReply\x12\\\n" +
 	"\x12ChangeProfilePhone\x12#.hcm.service.v1.ProfilePhoneRequest\x1a!.hcm.service.v1.ProfilePhoneReply\x12Q\n" +
@@ -1533,27 +1850,29 @@ func file_hcm_service_v1_personnel_profile_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_profile_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_hcm_service_v1_personnel_profile_proto_goTypes = []any{
-	(*ProfileBasisRequest)(nil), // 0: hcm.service.v1.ProfileBasisRequest
-	(*ProfileBasisReply)(nil),   // 1: hcm.service.v1.ProfileBasisReply
-	(*ProfilePhoneRequest)(nil), // 2: hcm.service.v1.ProfilePhoneRequest
-	(*ProfilePhoneReply)(nil),   // 3: hcm.service.v1.ProfilePhoneReply
-	(*CardBasisRequest)(nil),    // 4: hcm.service.v1.CardBasisRequest
-	(*CardBasisReply)(nil),      // 5: hcm.service.v1.CardBasisReply
-	(*CardSubmitRequest)(nil),   // 6: hcm.service.v1.CardSubmitRequest
-	(*CardSubmitReply)(nil),     // 7: hcm.service.v1.CardSubmitReply
-	(*CardReviewQuery)(nil),     // 8: hcm.service.v1.CardReviewQuery
-	(*CardReviewItem)(nil),      // 9: hcm.service.v1.CardReviewItem
-	(*CardReviewListReply)(nil), // 10: hcm.service.v1.CardReviewListReply
-	(*CardReturnRequest)(nil),   // 11: hcm.service.v1.CardReturnRequest
-	(*CardReturnReply)(nil),     // 12: hcm.service.v1.CardReturnReply
-	(*CardConfirmRequest)(nil),  // 13: hcm.service.v1.CardConfirmRequest
-	(*CardConfirmReply)(nil),    // 14: hcm.service.v1.CardConfirmReply
-	(*CardPhotoRequest)(nil),    // 15: hcm.service.v1.CardPhotoRequest
-	(*CardPhotoReply)(nil),      // 16: hcm.service.v1.CardPhotoReply
-	(*CardDisplayRequest)(nil),  // 17: hcm.service.v1.CardDisplayRequest
-	(*CardDisplayReply)(nil),    // 18: hcm.service.v1.CardDisplayReply
+	(*ProfileBasisRequest)(nil),        // 0: hcm.service.v1.ProfileBasisRequest
+	(*ProfileBasisReply)(nil),          // 1: hcm.service.v1.ProfileBasisReply
+	(*ProfilePhoneRequest)(nil),        // 2: hcm.service.v1.ProfilePhoneRequest
+	(*ProfilePhoneReply)(nil),          // 3: hcm.service.v1.ProfilePhoneReply
+	(*CardBasisRequest)(nil),           // 4: hcm.service.v1.CardBasisRequest
+	(*CardBasisReply)(nil),             // 5: hcm.service.v1.CardBasisReply
+	(*CardSubmitRequest)(nil),          // 6: hcm.service.v1.CardSubmitRequest
+	(*CardSubmitReply)(nil),            // 7: hcm.service.v1.CardSubmitReply
+	(*CardReviewQuery)(nil),            // 8: hcm.service.v1.CardReviewQuery
+	(*CardReviewItem)(nil),             // 9: hcm.service.v1.CardReviewItem
+	(*CardReviewListReply)(nil),        // 10: hcm.service.v1.CardReviewListReply
+	(*CardReturnRequest)(nil),          // 11: hcm.service.v1.CardReturnRequest
+	(*CardReturnReply)(nil),            // 12: hcm.service.v1.CardReturnReply
+	(*CardConfirmRequest)(nil),         // 13: hcm.service.v1.CardConfirmRequest
+	(*CardConfirmReply)(nil),           // 14: hcm.service.v1.CardConfirmReply
+	(*CardPhotoRequest)(nil),           // 15: hcm.service.v1.CardPhotoRequest
+	(*CardPhotoReply)(nil),             // 16: hcm.service.v1.CardPhotoReply
+	(*CardDisplayRequest)(nil),         // 17: hcm.service.v1.CardDisplayRequest
+	(*CardDisplayReply)(nil),           // 18: hcm.service.v1.CardDisplayReply
+	(*ProfileMaterialUpload)(nil),      // 19: hcm.service.v1.ProfileMaterialUpload
+	(*ProfileMaterialUploadReply)(nil), // 20: hcm.service.v1.ProfileMaterialUploadReply
 }
 var file_hcm_service_v1_personnel_profile_proto_depIdxs = []int32{
 	9,  // 0: hcm.service.v1.CardReviewListReply.items:type_name -> hcm.service.v1.CardReviewItem
@@ -1593,7 +1912,7 @@ func file_hcm_service_v1_personnel_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_profile_proto_rawDesc), len(file_hcm_service_v1_personnel_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

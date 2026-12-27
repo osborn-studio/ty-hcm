@@ -34,4 +34,7 @@ service PersonnelProfile {
   rpc DisplayCardPhoto(hcm.service.v1.CardDisplayRequest) returns (hcm.service.v1.CardDisplayReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/display" body: "*" };
   }
+  rpc UploadProfileMaterial(hcm.service.v1.ProfileMaterialUpload) returns (hcm.service.v1.ProfileMaterialUploadReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/material" body: "*" };
+  }
 }

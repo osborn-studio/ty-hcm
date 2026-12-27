@@ -174,3 +174,37 @@ message CardDisplayRequest {
 message CardDisplayReply {
   string state = 1;
 }
+
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+message ProfileMaterialUpload {
+  string person_id = 1;
+  string request_id = 2;
+  string purpose = 3;   // CARD / NAME / ID
+  string category = 4;  // BANK_CARD / ID_FRONT / ID_BACK / ID_BOTH / ID_INFO / PROOF
+  string phase = 5;     // BEGIN / PART / ATTACH
+  string basis = 6;
+  int32 sequence = 7;
+  int64 edition = 8;
+  string extension = 9;
+  int64 size = 10;
+  string digest = 11;
+  int32 ordinal = 12;
+  bytes content = 13;
+  string part_digest = 14;
+}
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+message ProfileMaterialUploadReply {
+  int64 upload_id = 1;
+  int64 command_id = 2;
+  int32 received = 3;
+  string state = 4;
+  string case_id = 5;
+  int64 revision_id = 6;
+  int64 asset_id = 7;
+  int64 asset_edition = 8;
+  string category = 9;
+  string scope = 10;
+  int64 secret_id = 11;
+  string secret_uid = 12;
+}

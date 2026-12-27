@@ -62,6 +62,22 @@ func (s SelfAccess) Profile(ctx context.Context, target ProfileTarget, command b
 	return work.execute(ctx, s, s.personnelActor())
 }
 
+// ProfileOnTx 在调用方已锁的真实事务内重建同一登录人的资料会话，供上传守卫锁内复核。
+func (s SelfAccess) ProfileOnTx(ctx context.Context, tx *ent.Tx, target ProfileTarget) (*ProfileSession, error) {
+	if tx == nil || !s.User.ContextCurrent() || !s.User.SelectionEnabled {
+		return nil, ErrForbidden
+	}
+	snap, err := materialSnapshot(ctx, tx, int64(s.User.TenantID))
+	if err != nil {
+		return nil, ErrForbidden
+	}
+	x := &workSession{ctx: ctx, subject: s.User, Editor: roles.Editor{Tx: tx, Actor: s.personnelActor(), AccountSnapshot: snap}}
+	if err = x.loadProfileTeam(s); err != nil {
+		return nil, err
+	}
+	return &ProfileSession{x: x}, nil
+}
+
 // loadProfileTeam 只核业务身份和范围，不把管理资格当作资料办理权限。
 func (x *workSession) loadProfileTeam(s SelfAccess) error {
 	if err := identity.RecheckBook(x.ctx, x.Tx.Client(), s.User); err != nil {

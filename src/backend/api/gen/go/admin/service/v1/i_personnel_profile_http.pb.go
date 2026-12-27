@@ -29,6 +29,7 @@ const OperationPersonnelProfileReadCardPhoto = "/admin.service.v1.PersonnelProfi
 const OperationPersonnelProfileReadProfileBasis = "/admin.service.v1.PersonnelProfile/ReadProfileBasis"
 const OperationPersonnelProfileReturnCard = "/admin.service.v1.PersonnelProfile/ReturnCard"
 const OperationPersonnelProfileSubmitCard = "/admin.service.v1.PersonnelProfile/SubmitCard"
+const OperationPersonnelProfileUploadProfileMaterial = "/admin.service.v1.PersonnelProfile/UploadProfileMaterial"
 
 type PersonnelProfileHTTPServer interface {
 	ChangeProfilePhone(context.Context, *v1.ProfilePhoneRequest) (*v1.ProfilePhoneReply, error)
@@ -40,6 +41,7 @@ type PersonnelProfileHTTPServer interface {
 	ReadProfileBasis(context.Context, *v1.ProfileBasisRequest) (*v1.ProfileBasisReply, error)
 	ReturnCard(context.Context, *v1.CardReturnRequest) (*v1.CardReturnReply, error)
 	SubmitCard(context.Context, *v1.CardSubmitRequest) (*v1.CardSubmitReply, error)
+	UploadProfileMaterial(context.Context, *v1.ProfileMaterialUpload) (*v1.ProfileMaterialUploadReply, error)
 }
 
 func RegisterPersonnelProfileHTTPServer(s *http.Server, srv PersonnelProfileHTTPServer) {
@@ -53,6 +55,7 @@ func RegisterPersonnelProfileHTTPServer(s *http.Server, srv PersonnelProfileHTTP
 	r.POST("/admin/v1/enterprise-personnel-profile/card/confirm", _PersonnelProfile_ConfirmCard0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-profile/card/photo", _PersonnelProfile_ReadCardPhoto0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-profile/card/display", _PersonnelProfile_DisplayCardPhoto0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-profile/material", _PersonnelProfile_UploadProfileMaterial0_HTTP_Handler(srv))
 }
 
 func _PersonnelProfile_ReadProfileBasis0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
@@ -253,6 +256,28 @@ func _PersonnelProfile_DisplayCardPhoto0_HTTP_Handler(srv PersonnelProfileHTTPSe
 	}
 }
 
+func _PersonnelProfile_UploadProfileMaterial0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.ProfileMaterialUpload
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelProfileUploadProfileMaterial)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.UploadProfileMaterial(ctx, req.(*v1.ProfileMaterialUpload))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.ProfileMaterialUploadReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelProfileHTTPClient interface {
 	ChangeProfilePhone(ctx context.Context, req *v1.ProfilePhoneRequest, opts ...http.CallOption) (rsp *v1.ProfilePhoneReply, err error)
 	ConfirmCard(ctx context.Context, req *v1.CardConfirmRequest, opts ...http.CallOption) (rsp *v1.CardConfirmReply, err error)
@@ -263,6 +288,7 @@ type PersonnelProfileHTTPClient interface {
 	ReadProfileBasis(ctx context.Context, req *v1.ProfileBasisRequest, opts ...http.CallOption) (rsp *v1.ProfileBasisReply, err error)
 	ReturnCard(ctx context.Context, req *v1.CardReturnRequest, opts ...http.CallOption) (rsp *v1.CardReturnReply, err error)
 	SubmitCard(ctx context.Context, req *v1.CardSubmitRequest, opts ...http.CallOption) (rsp *v1.CardSubmitReply, err error)
+	UploadProfileMaterial(ctx context.Context, req *v1.ProfileMaterialUpload, opts ...http.CallOption) (rsp *v1.ProfileMaterialUploadReply, err error)
 }
 
 type PersonnelProfileHTTPClientImpl struct {
@@ -382,6 +408,19 @@ func (c *PersonnelProfileHTTPClientImpl) SubmitCard(ctx context.Context, in *v1.
 	pattern := "/admin/v1/enterprise-personnel-profile/card/submit"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelProfileSubmitCard))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelProfileHTTPClientImpl) UploadProfileMaterial(ctx context.Context, in *v1.ProfileMaterialUpload, opts ...http.CallOption) (*v1.ProfileMaterialUploadReply, error) {
+	var out v1.ProfileMaterialUploadReply
+	pattern := "/admin/v1/enterprise-personnel-profile/material"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelProfileUploadProfileMaterial))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

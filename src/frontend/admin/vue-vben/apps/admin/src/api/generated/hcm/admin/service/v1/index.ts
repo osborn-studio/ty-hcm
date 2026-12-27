@@ -3966,6 +3966,9 @@ export interface PersonnelProfile {
   DisplayCardPhoto(
     request: hcmservicev1_CardDisplayRequest,
   ): Promise<hcmservicev1_CardDisplayReply>;
+  UploadProfileMaterial(
+    request: hcmservicev1_ProfileMaterialUpload,
+  ): Promise<hcmservicev1_ProfileMaterialUploadReply>;
 }
 
 export function createPersonnelProfileClient(
@@ -4043,6 +4046,14 @@ export function createPersonnelProfileClient(
         service: 'PersonnelProfile',
         method: 'DisplayCardPhoto',
       }) as Promise<hcmservicev1_CardDisplayReply>;
+    },
+    UploadProfileMaterial(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/material`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'UploadProfileMaterial',
+      }) as Promise<hcmservicev1_ProfileMaterialUploadReply>;
     },
   };
 }
@@ -4202,6 +4213,40 @@ export type hcmservicev1_CardDisplayRequest = {
 // 展示回执闭合后才能被确认渠道的核看证明接受。
 export type hcmservicev1_CardDisplayReply = {
   state: string | undefined;
+};
+
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+export type hcmservicev1_ProfileMaterialUpload = {
+  basis: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  personId: string | undefined;
+  phase: string | undefined;
+  purpose: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+};
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+export type hcmservicev1_ProfileMaterialUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  caseId: string | undefined;
+  category: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  revisionId: string | undefined;
+  scope: string | undefined;
+  secretId: string | undefined;
+  secretUid: string | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
 };
 
 // 档案双向核对独立于已停用的纠错来源。

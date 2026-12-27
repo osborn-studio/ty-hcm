@@ -860,6 +860,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/material:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_UploadProfileMaterial
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileMaterialUpload'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileMaterialUploadReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-profile/phone:
         post:
             tags:
@@ -6228,6 +6252,70 @@ components:
                 field:
                     type: string
             description: 预取只指定当前人员和字段，企业账套从会话取得。
+        ProfileMaterialUpload:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                purpose:
+                    type: string
+                category:
+                    type: string
+                phase:
+                    type: string
+                basis:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                edition:
+                    type: string
+                extension:
+                    type: string
+                size:
+                    type: string
+                digest:
+                    type: string
+                ordinal:
+                    type: integer
+                    format: int32
+                content:
+                    type: string
+                    format: bytes
+                partDigest:
+                    type: string
+            description: 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+        ProfileMaterialUploadReply:
+            type: object
+            properties:
+                uploadId:
+                    type: string
+                commandId:
+                    type: string
+                received:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                assetId:
+                    type: string
+                assetEdition:
+                    type: string
+                category:
+                    type: string
+                scope:
+                    type: string
+                secretId:
+                    type: string
+                secretUid:
+                    type: string
+            description: 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
         ProfilePhoneReply:
             type: object
             properties:
