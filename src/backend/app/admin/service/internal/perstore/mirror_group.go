@@ -70,6 +70,10 @@ func DecideMirrorGroup(ctx context.Context, tx *ent.Tx, actor roles.Actor, rows 
 	if tx == nil || len(rows) == 0 {
 		return "", flow.ErrInvalid
 	}
+	// 镜像必须属于本次持锁的企业，不能借用别家企业的锁和核权时刻。
+	if int64(actor.TenantID) != rows[0].Revision.Tenant {
+		return "", flow.ErrForbidden
+	}
 	if _, err := roles.LockPersonnel(ctx, tx, actor, roles.AccountOperation{}); err != nil {
 		return "", err
 	}

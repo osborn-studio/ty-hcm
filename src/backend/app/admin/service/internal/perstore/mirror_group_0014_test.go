@@ -53,6 +53,11 @@ func TestPER0014MirrorGroup(t *testing.T) {
 		{"重复账套", func(f *mirrorFixture14) { f.rows = append(f.rows, f.rows[0]) }, flow.ErrConflict},
 		{"缺真实修订", func(f *mirrorFixture14) { f.rows[1].Revision.Revision = 99999 }, flow.ErrConflict},
 		{"登记组不符", func(f *mirrorFixture14) { f.rows[1].Revision.Group++ }, flow.ErrConflict},
+		{"跨企业镜像", func(f *mirrorFixture14) {
+			for i := range f.rows {
+				f.rows[i].Revision.Tenant++
+			}
+		}, flow.ErrForbidden},
 		{"预期版本过期", func(f *mirrorFixture14) { f.rows[1].Revision.Expected++ }, flow.ErrConflict},
 		{"经办绑定不符", func(f *mirrorFixture14) { f.rows[1].Maker.Binding++ }, flow.ErrForbidden},
 		{"核对范围不全", func(f *mirrorFixture14) { f.rows[1].Checker.Areas = f.rows[1].Checker.Areas[:0] }, flow.ErrForbidden},
@@ -161,22 +166,24 @@ func TestPER0014MirrorTime(t *testing.T) {
 	f := newMirrorFixture14(t)
 	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	f.db.HcmTenantGuard.UpdateOneID(1).SetUpdatedAt(old).SaveX(f.ctx)
+	before := time.Now().Add(-time.Second)
 	proof, err := f.decide(f.rows)
 	if err != nil || len(proof) != 64 {
 		t.Fatalf("核准失败 %v", err)
 	}
-	checkMirrorTime14(f, old)
+	checkMirrorTime14(f, old, before)
 }
 
-// checkMirrorTime14 所有账套共用一次数据库核权时刻，且明显晚于旧水位。
-func checkMirrorTime14(f *mirrorFixture14, old time.Time) {
+// checkMirrorTime14 所有账套共用一次数据库核权时刻，落在本次办理区间内且明显晚于旧水位。
+func checkMirrorTime14(f *mirrorFixture14, old, before time.Time) {
 	f.t().Helper()
 	for _, row := range f.rows {
 		r := f.db.HcmRevision.GetX(f.ctx, row.Revision.Revision)
 		v := f.db.HcmPerReview.Query().Where(hcmperreview.RevisionID(row.Revision.Revision)).OnlyX(f.ctx)
 		e := f.db.HcmPerEvidence.GetX(f.ctx, *v.ProofID)
 		if r.DecidedAt == nil || v.DecidedAt == nil || !r.DecidedAt.Equal(*v.DecidedAt) ||
-			!r.UpdatedAt.Equal(v.UpdatedAt) || !r.DecidedAt.Equal(r.UpdatedAt) || !r.DecidedAt.Equal(e.CreatedAt) || !r.DecidedAt.After(old) {
+			!r.UpdatedAt.Equal(v.UpdatedAt) || !r.DecidedAt.Equal(r.UpdatedAt) || !r.DecidedAt.Equal(e.CreatedAt) ||
+			!r.DecidedAt.After(old) || r.DecidedAt.Before(before) || r.DecidedAt.After(time.Now().Add(time.Second)) {
 			f.t().Fatal("决定或证据没有使用本次事务核权时刻")
 		}
 	}
@@ -202,6 +209,7 @@ func TestPER0014MirrorGroupPostgres(t *testing.T) {
 			f := newMirrorFixture14DB(t, db.Client)
 			old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 			f.db.HcmTenantGuard.UpdateOneID(1).SetUpdatedAt(old).SaveX(f.ctx)
+			before := time.Now().Add(-time.Second)
 			f.rows[1].Checker.Areas = nil
 			if !failed {
 				f.rows[1].Checker.Areas = f.rows[1].Maker.Areas
@@ -218,7 +226,7 @@ func TestPER0014MirrorGroupPostgres(t *testing.T) {
 				t.Fatalf("真实数据库未形成共享决定 %v", err)
 			}
 			f.checkCommitted(proof)
-			checkMirrorTime14(f, old)
+			checkMirrorTime14(f, old, before)
 		})
 	}
 }
