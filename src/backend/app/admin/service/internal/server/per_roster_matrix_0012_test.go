@@ -39,7 +39,7 @@ func (m matrixRecord12) save(t *testing.T, a *approvalEnv) *ent.HcmPerFieldPolic
 func (m matrixRecord12) saveFor(t *testing.T, a *approvalEnv, company string) *ent.HcmPerFieldPolicy {
 	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	// 同一自然人可同时持有多个账号，名册配置固定取最早建立的本人账号。
+	// 同一自然人可有多个在用账号，矩阵配置固定取最早签入的经办绑定。
 	binding := db.HcmPersonBinding.Query().Where(hcmpersonbinding.PersonKey("m1"), hcmpersonbinding.EndedAtIsNil()).
 		Order(ent.Asc(hcmpersonbinding.FieldID)).FirstX(ctx)
 	member := db.Membership.Query().Where(membership.UserID(uint32(binding.UserID)), membership.TenantID(1)).OnlyIDX(ctx)
