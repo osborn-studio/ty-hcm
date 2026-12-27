@@ -166,6 +166,34 @@ func TestPER0029FormalSplit(t *testing.T) {
 	pairNumbers29(t, x, a.ID, b.ID)
 }
 
+// TestPER0029FormalSplitRefused 同一合并只能撤一次，方向和原单都不得由申请人自选。
+func TestPER0029FormalSplitRefused(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: pairCatalog29})
+	a, b := pairPeople29(t, x)
+	pairOffice29(t, x)
+	db, ctx := x.db.Client, x.ctx
+	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成再拆", "requestId": rand.Text()}
+	applied := pairApply29(t, x, q)
+	// 合并方向反向申请不能成立，保留人才是被并档。
+	wrong := object{"kind": "SPLIT", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成反向拆", "requestId": rand.Text(), "mergeRevisionId": applied["revisionId"]}
+	n := db.HcmPerDocket.Query().CountX(ctx)
+	x.reader.call(t, pairPath29+"open", wrong, 409)
+	require.Equal(t, n, db.HcmPerDocket.Query().CountX(ctx))
+	split := object{"kind": "SPLIT", "fromNumber": b.PersonNo, "toNumber": a.PersonNo, "objectId": "a", "reason": "合成首次拆", "requestId": rand.Text(), "mergeRevisionId": applied["revisionId"]}
+	undone := pairApply29(t, x, split)
+	require.Equal(t, "APPLIED", undone["execution"])
+	require.Nil(t, db.HcmPerPerson.GetX(ctx, a.ID).CanonicalID)
+	// 已撤销的合并修订不能再次拆回，也不能改用本次拆回单充当合并。
+	n = db.HcmPerDocket.Query().CountX(ctx)
+	again := object{"kind": "SPLIT", "fromNumber": b.PersonNo, "toNumber": a.PersonNo, "objectId": "a", "reason": "合成重复拆", "requestId": rand.Text(), "mergeRevisionId": applied["revisionId"]}
+	x.reader.call(t, pairPath29+"open", again, 409)
+	again["requestId"], again["mergeRevisionId"] = rand.Text(), undone["revisionId"]
+	x.reader.call(t, pairPath29+"open", again, 409)
+	require.Equal(t, n, db.HcmPerDocket.Query().CountX(ctx))
+	require.Equal(t, "ACTIVE", db.HcmPerPerson.GetX(ctx, a.ID).State)
+	pairNumbers29(t, x, a.ID, b.ID)
+}
+
 // checkArchives29 只有档案号和去向不足以核实双方，还须逐份展示已核的公司、任职、工号与账号影响。
 func checkArchives29(t *testing.T, z object) {
 	t.Helper()
