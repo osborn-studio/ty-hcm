@@ -109,6 +109,10 @@ func (t *entryExecution) loadRegistered(action string) error {
 	if err := t.readRegistered(); err != nil {
 		return err
 	}
+	if err := t.guardExitExecution(action); err != nil {
+		return err
+	}
+	// 到岗单复核锁内查验记录，离职保留独立的执行前核查。
 	if err := t.loadVisit(action); err != nil {
 		return err
 	}

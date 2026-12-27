@@ -19,7 +19,7 @@ import (
 
 // CreateTerm 创建一张异动申请，不从请求取得原值或审核人。
 func (w Workflow) CreateTerm(ctx context.Context, in *api.PersonnelTermRequest) (*api.PersonnelApprovalReceipt, error) {
-	if in.GetAxis() == "RESOLUTION" || in.GetAxis() == "EXIT" || in.GetAxis() == "TRANSFER" || additionalAssignment(in.GetAxis()) {
+	if in.GetAxis() == "RESOLUTION" || in.GetAxis() == "EXIT" || in.GetAxis() == "TRANSFER" || in.GetAxis() == "RELATION" || additionalAssignment(in.GetAxis()) {
 		return nil, ErrInvalid
 	}
 	return w.createPersonnelTerm(ctx, in)
@@ -132,25 +132,30 @@ func (t *approvalTicket) termReplay(ref string) (*api.PersonnelApprovalReceipt, 
 
 // insertTerm 申请、首修订和受理记录由同一事务提交。
 func (t *approvalTicket) insertTerm(req flow.Request, original *int64) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.createTermDraft(original); err != nil {
+		return nil, err
+	}
+	return t.firstTerm(req)
+}
+
+// createTermDraft 草稿和首修订同事务建立，替代只随实际提交登记命令。
+func (t *approvalTicket) createTermDraft(original *int64) error {
 	p, a := t.body.entryPayload, t.Actor
 	raw, err := json.Marshal(p)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// 主单号和公司来自当前受理。
 	t.record, err = t.Tx.HcmCase.Create().SetTenantID(int64(a.TenantID)).SetBookID(a.BookID).SetBusinessCode("PER").
 		SetObjectKey(rand.Text()).SetCompanyKey(p.Term.Company).SetNillableCorrectionOfID(original).Save(t.ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// 固定异动表单，与有材料的入职草稿隔离。
 	t.row, err = t.Tx.HcmRevision.Create().SetTenantID(int64(a.TenantID)).SetBookID(a.BookID).SetCaseID(t.record.ID).
 		SetRevisionNo(1).SetOwnerMemberID(int64(a.MembershipID)).SetOwnerBindingID(t.me.BindingID).SetFormKey(p.form()).SetFormVersion("1").
 		SetSubjectKey(p.Store).SetPayload(raw).SetApprovalState("DRAFT").Save(t.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return t.firstTerm(req)
+	return err
 }
 
 // firstTerm 回读修订后再记录首个受理事件。

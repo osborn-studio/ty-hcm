@@ -23,21 +23,27 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
-	pairReason  string                  // 只在首次登记的受理事务内交给企业密封设施。
-	pairReview  *api.RecordPairReview   // 本次经办或独立核对，不能随修订保存临时号码。
-	pair        *recordCheck            // 当前事务内重建的归属清单。
-	*ticket                             // 平台原单、修订、任务、指令
-	body        approvalPayload         // 人事申请
-	rulesPER    []*workRule             // 人事规则版本
-	fixed       *workRule               // 当前应使用版本
-	aliases     map[string]string       // 同企业已核准的人员合并
-	day         time.Time               // 实际到岗业务日
-	seat        perstore.SeatProof      // 受控预占依据
-	proof       string                  // 服务器生成的预览摘要
-	pool        *personnelTaskPool      // 有当版登记的多人任务及当前来源。
-	docketBasis *docketSnapshot         // 送审时锁内重读，预览和入库必须一致。
-	owners      *caseOwners             // 同根历代经办及现时办理身份。
-	receiving   *api.PersonnelDraftData // 接收确认的限定回执，原号回查也不能展示整份异动。
+	pairReason     string                  // 只在首次登记的受理事务内交给企业密封设施。
+	pairReview     *api.RecordPairReview   // 本次经办或独立核对，不能随修订保存临时号码。
+	pair           *recordCheck            // 当前事务内重建的归属清单。
+	relation       *relationWork           // 仅供当前锁内送审、批准和执行使用
+	continued      []*ent.HcmPerSeat       // 锁内重验后的同岗原实占，审批之前不切段
+	showExitReason bool                    // 本次动作及企业、门店资料版都准读。
+	exitDate       string                  // 仅锁内离职及已确认回执使用的实际生效日。
+	exitReview     *exitReview             // 关联终审在本事务内重查的原离职。
+	*ticket                                // 平台原单、修订、任务、指令
+	body           approvalPayload         // 人事申请
+	rulesPER       []*workRule             // 人事规则版本
+	fixed          *workRule               // 当前应使用版本
+	aliases        map[string]string       // 同企业已核准的人员合并
+	day            time.Time               // 实际到岗业务日
+	seat           perstore.SeatProof      // 受控预占依据
+	proof          string                  // 服务器生成的预览摘要
+	pool           *personnelTaskPool      // 有当版登记的多人任务及当前来源。
+	docketBasis    *docketSnapshot         // 送审时锁内重读，预览和入库必须一致。
+	substitution   *replacementCheck       // 本事务已复核的替代依据。
+	owners         *caseOwners             // 同根历代经办及现时办理身份。
+	receiving      *api.PersonnelDraftData // 接收确认的限定回执，原号回查也不能展示整份异动。
 }
 
 // approvalTickets 仅读当前修订，工作台和具体办理复用同一选账限定。

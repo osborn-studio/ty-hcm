@@ -14,6 +14,7 @@ import (
 // localEntry 仅在持有当前企业锁的业务事务中有效。
 type localEntry struct {
 	*entryExecution
+	bookZone   string               // 实际接收主账的时区，不能使用工作地点的时区。
 	lookup     perstore.Lookup      // 原始来源
 	proofRow   perstore.EntryProof  // 实际到岗
 	policyRow  *ent.HcmPerPolicy    // 核准依据

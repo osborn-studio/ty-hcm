@@ -60,6 +60,14 @@
 
 ## 3. 查重、草稿和独立审批
 
+离职关联操作复用 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。在原离职上携带当前修订、审批版本、代次和执行版本，获得预览签名后凭同一内容送审，再由独立审批人对新单使用 `APPROVE`。原因只填普通说明，受理时密封。核准并生效前原安排不变。相同请求号不得更换日期或撤销标记。
+
+- `RESCHEDULE_EXIT` 要求独立的 `reschedule_exit` 授权，命令域为 `PER_RESCHEDULE_EXIT`。在 `exitChange.lastDay` 填新的当地最后工作日，格式为 YYYY-MM-DD，不能同时撤销。
+- `CANCEL_EXIT` 要求独立的 `cancel_exit` 授权，命令域为 `PER_CANCEL_EXIT`。禁止传入 `exitChange`，包括空对象。生效后旧截止意图失效，已撤销的授权不会自动恢复。
+- `RECHECK_EXIT` 由关联改动单的当前经办在审批前补核，命令域为 `PER_RECHECK_EXIT`。带关联单版本、修订和代次，不带执行版本、原因或日期。原办理动作授权和受影响范围须仍完整。核查日、现卡或在职范围变化时暂停同意，仍可退回或撤回。补记后必须重新预览批准，补核不改申请内容。
+- `CONFIRM_EXIT` 要求独立的 `confirm_exit` 授权，命令域为 `PER_CONFIRM_EXIT`。在实际截止和收权后凭原单版本预览、确认，不带 `reason` 或 `exitChange`。回执按有效安排显示末日及每项交接，结果不明保留原号回查。
+- `RESTORE_EXIT` 在已确认的离职上凭 `restore_exit` 授权提交，命令域为 `PER_RESTORE_EXIT`。仅允许填更晚的 `exitChange.lastDay` 或单独设 `exitChange.revoke` 为真，必须一步独立审批，批准人另验 `restore_exit_approve`。延至今天及以后还需双方对应的离职办理和批准权。更正生效后，历史延后不再发起确认，未来安排则使用新受理号、修订和执行版本继续办理。
+
 1. **来源引用**由 `objectId`、`sourceKey` 和 `sourceVersion` 组成。查重首次不传 `traceId`。按结果分别处理未命中、唯一、候选、冲突和待核。待核只保留跟踪号，用原来源和 `traceId` 回查。不得从隐藏结果推断人数。只有可见候选才显示脱敏姓名、号码和依据。
 2. **同名核对**由受控来源独立核准。不能在客户端勾选“异人”绕过查重。同名且同工号时，按企业、原公司和观察日回查。已归并、多候选、强标识冲突或旧核准失效时，保持阻断并交核准人员处理。
 3. **人工草稿**以 `origin=MANUAL` 创建。保留 `caseId`、`revisionId`、`revisionNo`、`version`、`segmentNo`。按 `missing` 提示缺项。保存时带 `expectedVersion`，用英文逗号分隔的 `updateMask` 列明 `data` 中本次确实修改的字段。草稿段号用于关联材料，不计正式在职。
@@ -81,6 +89,23 @@
 已登记入职送审、批准缺本企业原件密钥或用途判定时返回 HTTP 503（`PER_UNAVAILABLE`）。不生成新的待办、号额或预留。已核验的经办记录不能代替独立审批人的展示凭据。
 
 ### 各类异动
+
+直接填写转正使用 `moves/create`，传 `kind=PROBATION`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`reason` 和 `requestId`。工作号和版本取自正式工作，原单只保存说明的密封引用。后续由原经办送审、独立人批准、到日有权人确认。未装配企业密封服务时拒绝受理。
+
+按 PRD 4.8、6.7 和设计 15.6，职级变更和调动使用同一入口。新办拒绝 `targetKey`、`targetVersion`，旧批准来源保留给旧单回查。仅调整职级时传 `kind=GRADE` 和 `target.grade`。晋升同时换岗、调店或跨公司调入时传 `kind=TRANSFER` 和以下 `target` 字段。
+
+| 经办选择 | 提交内容 |
+| --- | --- |
+| 公司与门店 | `company` 为接收公司，`objectId` 为接收门店目录对象。外层 `objectId` 仍为原店。公司内用 `transferType=INTERNAL`，跨公司用 `transferType=CROSS_COMPANY` |
+| 部门与岗位 | `departmentId` 为部门编号字符串，`position` 为岗位稳定键。服务端核实生效日唯一有效的岗位及所属部门，额度和工作地由配置带出 |
+| 用工与核算 | `relation` 为用工类型，`payGroup` 为目标工资组。同公司换岗保留原用工类型。发薪、经营、申报、法人、币种、日历和成本中心由核准责任资料提供 |
+| 编制 | 必传布尔值 `occupy`。劳务免占时另传 `exemptReason`，与异动原因分开密封。不得传预占号、份额、免占原因引用、工号或审批人 |
+
+未核实唯一原待遇返回 409。只有接收方缺算薪配置时可以暂存。送审前须补齐，返回提示写明联系系统配置人员准备并由另一人核对。换店先接收再批准，同店只批准一次。换公司另验两侧授权、资料版、锁期和当地到期日。两侧主核算账套不同返回 409。
+
+独立调薪使用同一入口，传 `kind=PAY` 和十进制字符串 `amount`。原工资组、发薪方、单位和币种取自正式待遇和获批政策。前后对照走 `moves/pay`，仅原经办和当前有权的审批人传 `requestId`、`caseId` 查询，登记查看事件后返回 `before`、`after`、`payGroup`、`unit` 和 `currency`。普通回执不含金额。到期执行和恢复均重新核对原提交人与原批准来源，按有效日接续待遇和待遇轴，形成待接收交接。
+
+已有正式待遇的换岗或调入由目标工资组查接收门店核准组合，可传 `payPolicyKey` 限定该组合。只换组时沿用原金额，单位或币种变化须在同单传 `amount`，并独立核实调薪经办和批准资格。金额对照另返回 `afterPayGroup`、`afterUnit`、`afterCurrency`，接收步骤没有金额查看权。调入后新的待遇轴和工资交接均指向接收雇佣。
 
 | 业务 | 提交时特别核对 | 生效后回查 |
 | --- | --- | --- |
@@ -146,6 +171,8 @@
 | POST | /admin/v1/enterprise-personnel/transfers/create | CreatePersonnelTransfer | PersonnelTransferRequest | PersonnelApprovalReceipt | P06、P12、P20 双侧核实与冲突 |
 | POST | /admin/v1/enterprise-personnel/transfers/publish | PublishPersonnelTransferRule | PersonnelRuleRequest | FixedRule | P06 发布调动规则 |
 | POST | /admin/v1/enterprise-personnel/terms/create | CreatePersonnelTerm | PersonnelTermRequest | PersonnelApprovalReceipt | P07、P25 转正和待遇依据 |
+| POST | /admin/v1/enterprise-personnel/moves/create | CreatePersonnelMove | PersonnelMoveRequest | PersonnelApprovalReceipt | P12 填写异动原单 |
+| POST | /admin/v1/enterprise-personnel/moves/pay | ReadPersonnelMovePay | PersonnelMovePayQuery | PersonnelMovePayReply | P67 调薪前后对照 |
 | POST | /admin/v1/enterprise-personnel/terms/publish | PublishPersonnelTermRule | PersonnelRuleRequest | FixedRule | P25 发布异动规则 |
 | POST | /admin/v1/enterprise-personnel/secondments/create | CreatePersonnelSecondment | PersonnelTermRequest | PersonnelApprovalReceipt | P08、P21、P23 借调、兼职及期间份额 |
 | POST | /admin/v1/enterprise-personnel/secondments/publish | PublishPersonnelSecondmentRule | PersonnelRuleRequest | FixedRule | P08 发布借调与兼职规则 |

@@ -14,7 +14,12 @@ func (t *approvalTicket) companyMovePermit(m *scopeproof.Colleague, q policy.Req
 		return false
 	}
 	// 每个公司由一条真实授权覆盖整套字段和本次用途。
-	return t.companyAction(m, q, p.Company) && t.companyAction(m, q, p.Target.Company)
+	if !t.companyAction(m, q, p.Company) || !t.companyAction(m, q, p.Target.Company) {
+		return false
+	}
+	// 同单新金额须再核原、目标公司各自的工资用途。
+	salary, required := t.transferSalaryRequest(q)
+	return !required || t.companyAction(m, salary, p.Company) && t.companyAction(m, salary, p.Target.Company)
 }
 
 // companyAction 公司号只用授权目录与当期组织树的交集，不能把名称、工资组或门店号当作公司号。
@@ -32,9 +37,17 @@ func (t *approvalTicket) companyAction(m *scopeproof.Colleague, q policy.Request
 		it := items[row.ItemID]
 		p, err := scopecatalog.NormalizeProfile(it.Profile)
 		q.Objects = []string{row.ObjectID}
-		if it.Action == q.Action && err == nil && p.Node == q.Node && approvalAllowed(q, p, row) {
+		if it.Action == q.Action && err == nil && p.Node == q.Node && companyGrantAllows(q, p, row) {
 			return true
 		}
 	}
 	return false
+}
+
+// companyGrantAllows 仅调薪写入要求同一份授权另具工资读权。
+func companyGrantAllows(q policy.Request, p scopecatalog.Profile, row scopeproof.Row) bool {
+	if q.Action == "pay_change" {
+		return salaryWriter(q, []policy.Grant{approvalGrant(q, p, row)})
+	}
+	return approvalAllowed(q, p, row)
 }

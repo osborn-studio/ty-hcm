@@ -200,6 +200,14 @@ message PersonnelApprovalAction {
   string execution_version = 9;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   uint32 takeover_member_id = 10;
+  // 仅离职改期和更正使用，其他动作带值一律拒绝。
+  PersonnelExitChange exit_change = 11;
+}
+
+// 新末日和撤销互斥，离职变更原因单独密封。
+message PersonnelExitChange {
+  string last_day = 1; // 新的最后工作日，YYYY-MM-DD
+  bool revoke = 2;     // 仅更正时撤销离职，此时 last_day 必须为空
 }
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。

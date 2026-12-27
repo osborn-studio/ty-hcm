@@ -4,6 +4,7 @@ package server_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -12,19 +13,20 @@ import (
 
 // formalApplicant0037 不指定时按调用次序生成不同的合成员工，第一人为默认全职占编。
 type formalApplicant0037 struct {
-	Existing int64  // 同一前置先前正式入职的人员，按已核证件和原账号重验
-	Company  string // 本次核准雇主，默认 co1
-	Entry    string // 本次入职日，默认前置约定日期
-	Relation string // FULL_TIME、PART_TIME、INTERN 或 LABOR
-	Exempt   bool   // 仅允许核准的劳务主岗免占
-	Reason   string // 免占原因随安排密封
-	Subject  string // 本次核验后的独立登记键
-	Login    string // 本人账号
-	Name     string // 合成姓名
-	Identity string // 合成证件号码
-	Phone    string // 合成手机号码
-	Bank     string // 开户行
-	Card     string // 本人卡号，可用同卡复核两份档案
+	Existing  int64  // 同一前置先前正式入职的人员，按已核证件和原账号重验
+	Company   string // 本次核准雇主，默认 co1
+	Entry     string // 本次入职日，默认前置约定日期
+	Relation  string // FULL_TIME、PART_TIME、INTERN 或 LABOR
+	TrialDays int    // 试用止日相对入职日的自然日数，零表示无试用
+	Exempt    bool   // 仅允许核准的劳务主岗免占
+	Reason    string // 免占原因随安排密封
+	Subject   string // 本次核验后的独立登记键
+	Login     string // 本人账号
+	Name      string // 合成姓名
+	Identity  string // 合成证件号码
+	Phone     string // 合成手机号码
+	Bank      string // 开户行
+	Card      string // 本人卡号，可用同卡复核两份档案
 }
 
 // default0037 不覆盖明确给定的合成原值。
@@ -64,11 +66,19 @@ func (a formalApplicant0037) details0037() map[string]string {
 	return map[string]string{"name": a.Name, "phone": a.Phone, "identity.kind": "CN_ID", "identity.number": a.Identity, "bank.name": a.Bank, "bank.number": a.Card}
 }
 
-// terms0037 只有劳务免占可带非空说明，校验由真实发单流程执行。
+// terms0037 只有劳务免占可带非空说明，校验由真实发单流程执行；试用止日按入职日推算。
 func (x *formal0037) terms0037() per.EntryTerms {
 	a := x.person
 	p := per.EntryTerms{Company: a.Company, Store: 4001, Position: x.position, Start: x.day, Employment: a.Relation,
-		NoProbation: true, Supervisor: x.supervisor, Seat: "COUNT", ExemptReason: a.Reason, PayGroup: "pay2", Amount: "6300"}
+		NoProbation: a.TrialDays == 0, Supervisor: x.supervisor, Seat: "COUNT", ExemptReason: a.Reason, PayGroup: "pay2", Amount: "6300"}
+	// 试用止日按入职日加上约定天数推算，无试用时保持空值。
+	if a.TrialDays > 0 {
+		start, err := time.Parse(time.DateOnly, x.day)
+		if err == nil {
+			p.ProbationEnd = start.AddDate(0, 0, a.TrialDays).Format(time.DateOnly)
+		}
+	}
+	// 正式发单只接受实际关系代码。
 	if p.Employment == "FULL_TIME" {
 		p.Employment = "FULL"
 	}

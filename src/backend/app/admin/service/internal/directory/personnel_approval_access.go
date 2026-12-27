@@ -31,6 +31,9 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 
 // assignmentPermit 同店共用一份许可，跨店调动必须独立核对接收店。
 func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Request) bool {
+	if t.relationMove() {
+		return t.relationPermit(m, q)
+	}
 	if t.body.Term == nil || t.body.Term.Target == nil {
 		return true
 	}
@@ -52,7 +55,40 @@ func (t *approvalTicket) targetPermit(m *scopeproof.Colleague, q policy.Request)
 
 // storePermit 每一侧各有独立授权，不拼接两条不完整许可。
 func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, store string) bool {
-	return policy.Allows(q, t.storeGrants(m, q, store))
+	grants := t.storeGrants(m, q, store)
+	// 调薪经办人的前后查看和填写权限必须落在同一份授权上。
+	if t.salaryMove() && q.Action == "pay_change" {
+		return salaryWriter(q, grants)
+	}
+	if !policy.Allows(q, grants) {
+		return false
+	}
+	// 同单换单位或币种，换岗与调薪两份完整资格须同时具备。
+	if salary, ok := t.transferSalaryRequest(q); ok {
+		return salaryAllowed(salary, t.storeGrants(m, salary, store))
+	}
+	return true
+}
+
+// transferSalaryRequest 门店和两家公司共用同一套工资用途，接收及执行人不读金额。
+func (t *approvalTicket) transferSalaryRequest(q policy.Request) (policy.Request, bool) {
+	if t.body.Payroll == nil || !t.body.Payroll.NewAmount || q.Action != "transfer" && q.Action != "transfer_approve" {
+		return policy.Request{}, false
+	}
+	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
+	if q.Action == "transfer" {
+		q.Action = "entry"
+	}
+	salaryFields(&q)
+	return q, true
+}
+
+// salaryAllowed 经办的读写须来自同一条授权，终审则须能读前后两项。
+func salaryAllowed(q policy.Request, grants []policy.Grant) bool {
+	if q.Action == "pay_change" {
+		return salaryWriter(q, grants)
+	}
+	return policy.Allows(q, grants)
 }
 
 // storeGrants 按当前店和动作提取独立授权，配置核对和单据办理均不得跨店拼接。
@@ -87,7 +123,7 @@ func approvalGrant(q policy.Request, p scopecatalog.Profile, row scopeproof.Row)
 
 // approvalRequest 核对审批或原经办授权的实际使用目的。
 func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, state string) policy.Request {
-	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now, Date: t.body.Data.GetArrivalDate(),
+	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now, Date: t.approvalDate(),
 		Menu: "personnel", Action: action, Flow: action, Node: node, State: state, Actor: m.Person, Objects: []string{t.body.Object},
 		Fields: map[string]string{"staffNo": "read", "arrivalDate": "read"}}
 	if action == "entry" {

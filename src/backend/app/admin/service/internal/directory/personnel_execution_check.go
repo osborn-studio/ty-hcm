@@ -117,7 +117,7 @@ func (t *entryExecution) originalTerm(version int64) bool {
 }
 
 // openClaim 原业务行和受理内容仍属于本指令。
-func (t *entryExecution) openClaim() bool {
+func (t *approvalTicket) openClaim() bool {
 	r, p := t.row, t.body
 	ok, err := t.Tx.HcmPerClaim.Query().Where(hcmperclaim.TenantID(r.TenantID), hcmperclaim.BookID(r.BookID), hcmperclaim.RevisionID(r.ID),
 		hcmperclaim.SourceSystem(p.SourceSystem), hcmperclaim.SourceKind(t.sourceKind()), hcmperclaim.SourceKey(t.claimKey()), hcmperclaim.SourceVersion(p.Version),
@@ -145,6 +145,9 @@ func (t *entryExecution) entryIssue() string {
 func (t *entryExecution) confirmEntry(action string) error {
 	v := t.registered
 	if action == "DISPATCH" {
+		if t.registeredTransfer() && !t.transferDue() {
+			return ErrConflict
+		}
 		if err := perstore.CheckDocket(t.ctx, t.Tx, v.Docket, action); err != nil {
 			return err
 		}

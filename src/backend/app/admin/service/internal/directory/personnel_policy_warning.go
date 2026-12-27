@@ -52,12 +52,12 @@ func (t *approvalTicket) policyHandlers() (map[string]bool, bool) {
 	return handlers, true
 }
 
-// canStartPolicy 普通属性共用一份规则，三种提交动作任一具备即可算作该表单的经办人。
+// canStartPolicy 普通属性共用一份规则，能独立办理任一属性的成员都算该表单的经办人。
 func (t approvalTicket) canStartPolicy(m *scopeproof.Colleague) bool {
 	if t.body.form() != "term" {
 		return t.permit(m, "entry", "submit", "DRAFT")
 	}
-	for _, axis := range []string{"STATUS", "GRADE", "PAY_BASIS"} {
+	for _, axis := range []string{"STATUS", "GRADE", "PAY_BASIS", "RELATION"} {
 		t.body.Term = &perstore.TermProof{Axis: axis}
 		if t.permit(m, "entry", "submit", "DRAFT") {
 			return true

@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -25,6 +26,11 @@ func personnelFailure(err error) error {
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
 	switch {
+	case errors.Is(err, directory.ErrExitRecheck):
+		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
+	case errors.Is(err, perstore.ErrDutyMissing):
+		return kerr.Conflict("PER_CONFLICT", perstore.ErrDutyMissing.Error())
+	// 手机号资料缺失与读取越权需要不同处置。
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):

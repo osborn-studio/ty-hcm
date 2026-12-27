@@ -203,8 +203,9 @@ func (x *formal0037) seal0037(tx *ent.Tx, v data.EntryIssue, pos data.IssuePosit
 		return fmt.Errorf("取正式职责 %w", err)
 	}
 	p := x.terms0037()
-	terms := per.IssueTerms{PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit, NoTrial: true, Capacity: p.Seat, Reason: p.ExemptReason}
-	terms.Arrangement = per.EntryArrangement{Company: p.Company, Store: "4001", Position: p.Position, Relation: x.person.Relation, Start: x.day, Supervisor: p.Supervisor, PayAmount: p.Amount}
+	terms := per.IssueTerms{PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit, NoTrial: p.NoProbation, Capacity: p.Seat, Reason: p.ExemptReason}
+	// 试用止日随核准安排一并密封，首段状态由实到登记按该止日判定。
+	terms.Arrangement = per.EntryArrangement{Company: p.Company, Store: "4001", Position: p.Position, Relation: x.person.Relation, Start: x.day, Supervisor: p.Supervisor, PayAmount: p.Amount, TrialUntil: p.ProbationEnd}
 	a, err := pos.Arrange(x.ctx, tx, terms)
 	if err != nil {
 		return fmt.Errorf("岗位 %w", err)

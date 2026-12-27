@@ -1,0 +1,122 @@
+// 转全职同笔提交类型轴、原段截止、接续依据、差额实占与审计。
+package directory
+
+import (
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	h "go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
+)
+
+// apply 既有占用只核不改。实际新占的每片都必须来自本单预留。
+func (w *relationWork) apply(log *changeBatch) error {
+	if err := w.writeAxis(log); err != nil {
+		return err
+	}
+	changes := w.seatChanges()
+	if err := changes.apply(w, log); err != nil {
+		return err
+	}
+	held, err := w.order.Document.BindRelation(w.ctx, w.Tx, w.job.ID, changes.numbers)
+	if err != nil {
+		return seatError(err)
+	}
+	// 试用起止及工资、工号均沿用，只有实际转占和类型续版记变更。
+	for _, r := range held {
+		log.closeRow("SEAT", r.ID, r.Version)
+	}
+	return w.Tx.HcmPerChange.CreateBulk(log.changes...).Exec(w.ctx)
+}
+
+// writeAxis 原类型保留到变更日前，后继已生效类型和 STATUS 不写。
+func (w *relationWork) writeAxis(log *changeBatch) error {
+	old := w.previous
+	end := originalEnd(old.ValidUntil, h.ValidUntilIsNil, h.ValidUntil)
+	err := w.Tx.HcmPerTerm.UpdateOne(old).Where(h.TenantID(w.q.Tenant), h.EmploymentID(w.job.ID), h.Axis("RELATION"), end, h.ReplacedByIsNil()).SetValidUntil(w.q.Day).Exec(w.ctx)
+	if err != nil {
+		return err
+	}
+	log.closeRow("RELATION", old.ID, 1)
+	// 生效日期和新类型只取核准修订。
+	row, err := w.Tx.HcmPerTerm.Create().SetTenantID(w.q.Tenant).SetOriginBookID(w.q.Book).SetRevisionID(w.row.ID).SetEmploymentID(w.job.ID).
+		SetAxis("RELATION").SetValueKey(w.proof.Value).SetValidFrom(w.q.Day).SetNillableValidUntil(old.ValidUntil).SetProofRef(w.revisionRef()).Save(w.ctx)
+	if err != nil {
+		return err
+	}
+	log.add("RELATION", row.ID, 1)
+	return nil
+}
+
+// relationSeats 变更日之前有免占期间的另开接续段，整段转占的保留原稳定段号。
+type relationSeats struct {
+	whole, cut []predicate.HcmPerSegment // 两类原段的精确版本条件
+	prior      []*ent.HcmPerBasis        // 要随原段截止的任职依据
+	next       []*transferPart           // 要接续的原岗位
+	numbers    []string                  // 本次预占的全部目标段号
+}
+
+// seatChanges 仅为原免占岗位生成实际变动，沿用岗位不能重复占用。
+func (w *relationWork) seatChanges() relationSeats {
+	var c relationSeats
+	for i, p := range w.posts {
+		r := p.Post
+		if !r.SeatExempt {
+			continue
+		}
+		key := s.And(s.ID(r.ID), s.Version(r.Version), s.SeatExempt(true), s.ExemptRef(*r.ExemptRef), originalEnd(r.ValidUntil, s.ValidUntilIsNil, s.ValidUntil))
+		c.numbers = append(c.numbers, w.needs[i].Job)
+		if !r.ValidFrom.Before(w.q.Day) {
+			c.whole = append(c.whole, key)
+			continue
+		}
+		// 原段仍可回查免占原因和当时的完整核准件。
+		c.cut = append(c.cut, key)
+		c.prior = append(c.prior, p.Basis...)
+		c.next = append(c.next, p)
+	}
+	return c
+}
+
+// apply 按两类批量处理，整段转占的原核准说明保留在历史 QUOTA 依据。
+func (c *relationSeats) apply(w *relationWork, log *changeBatch) error {
+	if err := w.convert(c.whole, nil); err != nil {
+		return err
+	}
+	if err := w.convert(c.cut, &w.q.Day); err != nil {
+		return err
+	}
+	for _, p := range w.posts {
+		if p.Post.SeatExempt {
+			log.closeRow("SEGMENT", p.Post.ID, p.Post.Version)
+		}
+	}
+	if len(c.cut) == 0 {
+		return nil
+	}
+	// 截断任职及依据必须同成败，新增席位随后才能绑定。
+	x := &transferChange{termChange: w.termChange}
+	if err := x.endBasis(log, c.prior); err != nil {
+		return err
+	}
+	return w.continuePosts(log, c.next)
+}
+
+// convert 版本和核准期间须仍匹配，先前已经转占、换版的任职不能再次切段。
+func (w *relationWork) convert(keys []predicate.HcmPerSegment, end *time.Time) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	q := w.Tx.HcmPerSegment.Update().Where(s.TenantID(w.q.Tenant), s.EmploymentID(w.job.ID), s.ReplacedByIsNil(), s.Or(keys...)).AddVersion(1).SetUpdatedAt(w.Now)
+	if end == nil {
+		q.SetSeatExempt(false).ClearExemptRef()
+	} else {
+		q.SetValidUntil(*end)
+	}
+	n, err := q.Save(w.ctx)
+	if err == nil && n != len(keys) {
+		return ErrConflict
+	}
+	return err
+}

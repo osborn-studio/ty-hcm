@@ -22,6 +22,7 @@ type transferChange struct {
 	exit *transferExit // 跨雇主才结束旧关系
 	*termChange
 	original []*ent.HcmPerSeat  // 原实占
+	parts    []*transferPart    // 调出时一并结束的已核准兼岗
 	basis    []*ent.HcmPerBasis // 原段职责任职依据
 	next     *localEntry        // 接收段审批与实际登记行
 }
@@ -46,12 +47,15 @@ func (v *termChange) reviewTransfer() error {
 // reviewSeat 冻结接收名额依据，实际接收时再检查岗位和占用。
 func (x *transferChange) reviewSeat() error {
 	v := x.termChange
-	seat, err := v.q.TransferSeat(v.ctx, v.Tx.Client(), v.proof)
+	seat, err := x.receivingSeat()
 	if err != nil {
 		return err
 	}
 	// 送审时可预占，目标占用的实时状态不纳入初次受理摘要。
 	v.seat = seat
+	if err = x.checkExemptions(); err != nil {
+		return err
+	}
 	v.digest = orgDigest(v.digest, x.originalEvidence(), x.basis, seat, x.exit)
 	if v.row == nil {
 		return nil
@@ -84,15 +88,33 @@ func (x *transferChange) sourceRows() error {
 // dependencies 未重新核准的后续预约及跨越变动日的支援不得直接切断。
 func (x *transferChange) dependencies() error {
 	q, s := x.q, x.segment
-	clash, err := x.Tx.HcmPerSegment.Query().Where(hcmpersegment.TenantID(q.Tenant), hcmpersegment.EmploymentID(s.EmploymentID),
-		hcmpersegment.IDNEQ(s.ID), hcmpersegment.ReplacedByIsNil(), hcmpersegment.Or(hcmpersegment.ValidUntilIsNil(), hcmpersegment.ValidUntilGT(q.Day))).Exist(x.ctx)
+	rows, err := x.Tx.HcmPerSegment.Query().Where(hcmpersegment.TenantID(q.Tenant), hcmpersegment.EmploymentID(s.EmploymentID),
+		hcmpersegment.IDNEQ(s.ID), hcmpersegment.ReplacedByIsNil(), hcmpersegment.Or(hcmpersegment.ValidUntilIsNil(), hcmpersegment.ValidUntilGT(q.Day))).
+		Order(ent.Asc(hcmpersegment.FieldID)).ForUpdate().All(x.ctx)
 	if err != nil {
 		return err
 	}
-	if clash {
+	if err = x.occupied(); err != nil || len(rows) == 0 {
+		return err
+	}
+	// 只有跨公司调入才随关系一并结束兼岗。
+	if x.proof.Target == nil {
 		return roles.ErrConflict
 	}
-	return x.occupied()
+	if x.job.EmployerKey == x.proof.Target.Company {
+		return x.keepParts(rows)
+	}
+	return x.readParts(rows)
+}
+
+// keepParts 同公司调店或调岗保留独立兼岗，已派出支援仍须先处理。
+func (x *transferChange) keepParts(rows []*ent.HcmPerSegment) error {
+	for _, r := range rows {
+		if r.Kind != "PART_TIME" || r.ShareKey == x.segment.ShareKey {
+			return roles.ErrConflict
+		}
+	}
+	return nil
 }
 
 // occupied 查实原占用，防止预占或其他段替代。
@@ -104,24 +126,28 @@ func (x *transferChange) occupied() error {
 	if err != nil {
 		return termLookupError(err)
 	}
-	// 逐片核占用键，末片止日须与原主职止日精确相符，不能按末日过滤掉中间片。
-	if !coveredOriginal(s, x.original) || !x.original[len(x.original)-1].ValidFrom.Before(q.Day) {
-		return roles.ErrConflict
-	}
 	// 原段责任记录与对应占用一起复查。
 	x.basis, err = x.Tx.HcmPerBasis.Query().Where(hcmperbasis.TenantID(q.Tenant), hcmperbasis.SegmentID(s.ID), hcmperbasis.ReplacedByIsNil()).
 		Order(ent.Asc(hcmperbasis.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
 		return err
 	}
+	if !x.validOccupation(&transferPart{Post: s, Basis: x.basis, Seats: x.original}) {
+		return roles.ErrConflict
+	}
 	return x.basisReady()
 }
 
 // basisReady 拒绝已配置后段的职责，不隐式删除已排好的任职依据。
 func (x *transferChange) basisReady() error {
+	return x.requiredBasis(x.basis, nil)
+}
+
+// requiredBasis 原主职开放，有限兼岗须保留其原有的批准终点。
+func (x *transferChange) requiredBasis(rows []*ent.HcmPerBasis, end *time.Time) error {
 	kinds := map[string]bool{}
-	for _, b := range x.basis {
-		if b.ValidUntil != nil || !b.ValidFrom.Before(x.q.Day) {
+	for _, b := range rows {
+		if !valueOf(b.ValidUntil).Equal(valueOf(end)) || !b.ValidFrom.Before(x.q.Day) {
 			return roles.ErrConflict
 		}
 		kinds[b.Kind] = true
@@ -146,11 +172,13 @@ func (x *transferChange) receive() error {
 		return err
 	}
 	x.next = n
-	if !n.activePosition() || n.coverage(fmt.Sprint(x.job.PersonID)) != nil {
+	// 接收方有独立的组织和核算校验，同岗也不能跳过。
+	err = x.keepOriginalUnits()
+	if err != nil || !n.activePosition() || n.coverage(fmt.Sprint(x.job.PersonID)) != nil {
 		return roles.ErrConflict
 	}
 	// 首次送审在本事务末尾预留，实际派发前重核原预留。
-	if x.row.FlowRuleID != nil {
+	if x.row.FlowRuleID != nil || d.SeatExempt {
 		if err = n.reserveUnit(); err != nil {
 			return roles.ErrConflict
 		}
@@ -179,7 +207,24 @@ func (x *transferChange) prepareReceiving() (*localEntry, error) {
 	n := &localEntry{entryExecution: e, proofRow: d.EntryProof, policyRow: x.source, lookup: x.q}
 	n.proofRow.Org, n.proofRow.Arrival = d.Store, p.Day
 	n.rows = x.receivingRows(int64(id))
-	return n, nil
+	return n, x.receivingDepartment(n)
+}
+
+// receivingDepartment 旧审批保持原有依据，登记调动按正式名册确定部门。
+func (x *transferChange) receivingDepartment(n *localEntry) error {
+	if x.body.AssignmentDept == "" && (!x.registeredTransfer() || x.owners.docket.Kind != "MOVE") {
+		return nil
+	}
+	if x.post != nil {
+		n.rows.DepartmentID = &x.post.DepartmentID
+		return nil
+	}
+	post, err := x.q.TransferPost(x.ctx, x.Tx.Client(), x.proof.Target)
+	if err != nil {
+		return err
+	}
+	x.post, n.rows.DepartmentID = post, &post.DepartmentID
+	return nil
 }
 
 // receivingRows 创建接收段需要的事实，不复制原用工关系。
@@ -187,7 +232,7 @@ func (x *transferChange) receivingRows(id int64) perstore.OnboardRows {
 	d, s := x.proof.Target, x.seat
 	return perstore.OnboardRows{Tenant: x.q.Tenant, Book: x.q.Book, Revision: x.row.ID, PersonID: x.job.PersonID, Day: x.q.Day, OrgID: id, Company: d.Company,
 		Relation: d.Relation, Status: d.Status, StaffNo: d.StaffNo, EmploymentNo: x.receivingJob(), Segment: d.Segment, Worksite: d.Worksite, Zone: d.Zone,
-		Position: d.Position, Share: s.Share, FTE: s.Amount, Quota: d.Quota, Occupancy: d.Occupancy, PayGroup: d.PayGroup, Payor: d.Payor, Currency: d.Currency, Proof: x.source.ApprovalRef}
+		Position: d.Position, Share: s.Share, FTE: s.Amount, Quota: d.Quota, Occupancy: d.Occupancy, ExemptRef: d.ExemptRef, PayGroup: d.PayGroup, Payor: d.Payor, Currency: d.Currency, Proof: x.source.ApprovalRef}
 }
 
 // receivingJob 只在跨雇主时独立建立新关系。

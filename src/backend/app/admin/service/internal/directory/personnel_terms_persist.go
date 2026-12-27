@@ -20,6 +20,11 @@ func (v *termChange) persistTerms(cmd, event int64) error {
 		return v.transfer.persistAdditional(log)
 	}
 	if v.transfer != nil {
+		if v.access != nil {
+			if err := v.access.clearAccess(log); err != nil {
+				return err
+			}
+		}
 		return v.transfer.persist(log)
 	}
 	return v.saveAttribute(log)
@@ -27,6 +32,14 @@ func (v *termChange) persistTerms(cmd, event int64) error {
 
 // saveAttribute 处理不改变任职的普通属性。
 func (v *termChange) saveAttribute(log *changeBatch) error {
+	if v.relationMove() {
+		return v.relation.apply(log)
+	}
+	if v.salary != nil {
+		if err := v.replaceSalary(log); err != nil {
+			return err
+		}
+	}
 	if v.proof.Value != "" {
 		if err := v.replaceTerm(log); err != nil {
 			return err
@@ -57,8 +70,11 @@ func (v *termChange) replaceTerm(log *changeBatch) error {
 // newTerm 正式待遇只能引用独立核准的版本。
 func (v *termChange) newTerm(log *changeBatch) error {
 	p, q := v.proof, v.q
-	ref := v.source.ApprovalRef
-	if p.Axis == "PAY_BASIS" {
+	ref := v.revisionRef()
+	if v.source != nil {
+		ref = v.source.ApprovalRef
+	}
+	if p.Axis == "PAY_BASIS" && v.salary == nil {
 		ref = p.Proof
 	}
 	// 新行只带受控引用。

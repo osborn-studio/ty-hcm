@@ -908,6 +908,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/assignments/create:
+        post:
+            tags:
+                - PersonnelAssignment
+            operationId: PersonnelAssignment_CreatePersonnelAssignment
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelAssignmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/capabilities:
         get:
             tags:
@@ -1433,6 +1457,54 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/moves/create:
+        post:
+            tags:
+                - PersonnelMove
+            operationId: PersonnelMove_CreatePersonnelMove
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelMoveRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/moves/pay:
+        post:
+            tags:
+                - PersonnelMove
+            operationId: PersonnelMove_ReadPersonnelMovePay
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelMovePayQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelMovePayReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/payroll/preview:
         post:
             tags:
@@ -1476,6 +1548,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/PersonnelMatchReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/relations/create:
+        post:
+            tags:
+                - PersonnelRelation
+            operationId: PersonnelRelation_CreatePersonnelRelation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelRelationRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelApprovalReceipt'
                 default:
                     description: Default error response
                     content:
@@ -4748,6 +4844,10 @@ components:
                     type: integer
                     description: 仅接手时指定新经办成员，绑定和资格由服务器重查。
                     format: uint32
+                exitChange:
+                    allOf:
+                        - $ref: '#/components/schemas/PersonnelExitChange'
+                    description: 仅离职改期和更正使用，其他动作带值一律拒绝。
             description: 只接受已保存的当前单据，提交人与候选人由服务端确定。
         PersonnelApprovalReceipt:
             type: object
@@ -4810,6 +4910,42 @@ components:
                     items:
                         $ref: '#/components/schemas/PersonnelResolutionItem'
             description: 预览与受理仅显示当前可见的审批结果，不返回材料正文。
+        PersonnelAssignmentRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                objectId:
+                    type: string
+                employmentNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                effectiveOn:
+                    type: string
+                reason:
+                    type: string
+                kind:
+                    type: string
+                targetObjectId:
+                    type: string
+                departmentId:
+                    type: string
+                positionKey:
+                    type: string
+                payGroup:
+                    type: string
+                lastDay:
+                    type: string
+                parentSegment:
+                    type: string
+                fte:
+                    type: string
+                occupy:
+                    type: boolean
+                exemptReason:
+                    type: string
+            description: 公司、工作地、原任职和审批依据由服务端核实。
         PersonnelAssignmentView:
             type: object
             properties:
@@ -4967,6 +5103,14 @@ components:
                 clearNote:
                     type: boolean
             description: 手工来源与对象不可变。更新掩码为英文逗号分隔的 JSON 字段名。
+        PersonnelExitChange:
+            type: object
+            properties:
+                lastDay:
+                    type: string
+                revoke:
+                    type: boolean
+            description: 新末日和撤销互斥，离职变更原因单独密封。
         PersonnelExitItem:
             type: object
             properties:
@@ -5341,6 +5485,86 @@ components:
                 extension:
                     type: string
             description: 仅含重新核验后的字节与类型，客户端按受控扩展名保存。
+        PersonnelMovePayQuery:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                caseId:
+                    type: string
+            description: 只按待审原单反查，不能指定人员或金额引用。
+        PersonnelMovePayReply:
+            type: object
+            properties:
+                before:
+                    type: string
+                after:
+                    type: string
+                unit:
+                    type: string
+                currency:
+                    type: string
+                payGroup:
+                    type: string
+                afterUnit:
+                    type: string
+                afterCurrency:
+                    type: string
+                afterPayGroup:
+                    type: string
+            description: 纯调薪沿用同一工资组、单位和币种。
+        PersonnelMoveRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                objectId:
+                    type: string
+                employmentNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                effectiveOn:
+                    type: string
+                kind:
+                    type: string
+                reason:
+                    type: string
+                amount:
+                    type: string
+                targetKey:
+                    type: string
+                targetVersion:
+                    type: string
+                payPolicyKey:
+                    type: string
+                target:
+                    $ref: '#/components/schemas/PersonnelMoveTarget'
+            description: 不接受外部批准号、原薪资、目标状态或参与人。
+        PersonnelMoveTarget:
+            type: object
+            properties:
+                grade:
+                    type: string
+                company:
+                    type: string
+                objectId:
+                    type: string
+                departmentId:
+                    type: string
+                position:
+                    type: string
+                relation:
+                    type: string
+                payGroup:
+                    type: string
+                occupy:
+                    type: boolean
+                exemptReason:
+                    type: string
+                transferType:
+                    type: string
+            description: 只传实际选择，核算主体、币种、日历、成本、额度、工号和审批资格由服务端核定。
         PersonnelNoteRequest:
             type: object
             properties:
@@ -5517,6 +5741,26 @@ components:
                     type: boolean
                     description: 不可计薪行，仅供核对：借调行不重复计薪，另含依据缺失、重叠或待核。
             description: 一行是同一人员在任职段内按计薪依据切出的月内片，所有首末日均含当天；只含获权片。
+        PersonnelRelationRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                objectId:
+                    type: string
+                employmentNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                effectiveOn:
+                    type: string
+                reason:
+                    type: string
+                relation:
+                    type: string
+                occupy:
+                    type: boolean
+            description: 公司、工作地、原任职和审批依据由服务端核实。
         PersonnelResolutionItem:
             type: object
             properties:
@@ -6790,18 +7034,24 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: PersonnelAssignment
+      description: 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
     - name: PersonnelEntry
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields
       description: 只有有效的负责人能读取或保存矩阵。
     - name: PersonnelLegacy
       description: 兼容期存量命令只读回查。
+    - name: PersonnelMove
+      description: 直接登记工作异动，禁止按旧批准来源建单。
     - name: PersonnelOpening
       description: 正式启用独立核对，不进入入职审批。
     - name: PersonnelRecords
       description: 档案双向核对独立于已停用的纠错来源。
     - name: PersonnelReissue
       description: 已选账的本店人事经办从取消单发起独立的新入职登记。
+    - name: PersonnelRelation
+      description: 在原工作办理转全职，沿用原试用安排与已占名额。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
     - name: PlatformDirectory

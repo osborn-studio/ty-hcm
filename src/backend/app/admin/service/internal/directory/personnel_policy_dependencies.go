@@ -28,7 +28,8 @@ func PolicyDependencies(ctx context.Context, tx *ent.Tx, tenant int64) func(pers
 				return ErrConflict
 			}
 			x := personnelImpact{tx: tx, tenant: tenant, units: q.Units, position: q.Position, policy: &q}
-			if !x.docketsClear(ctx) {
+			// 仅算薪责任与工资组合允许先核准未送审或待补资料的草稿。
+			if !x.docketsReady(ctx, q.Subtype == "DUTY" || q.Subtype == "PAYROLL") {
 				return ErrConflict
 			}
 			return x.promises(ctx)

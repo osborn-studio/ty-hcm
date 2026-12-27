@@ -1279,6 +1279,8 @@ export type PersonnelApprovalAction = {
   caseId: string | undefined;
   // 执行动作另核原指令版本。
   executionVersion: string | undefined;
+  // 仅离职改期和更正使用，其他动作带值一律拒绝。
+  exitChange: PersonnelExitChange | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
   proof: string | undefined;
@@ -1287,6 +1289,12 @@ export type PersonnelApprovalAction = {
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
+};
+
+// 新末日和撤销互斥，离职变更原因单独密封。
+export type PersonnelExitChange = {
+  lastDay: string | undefined;
+  revoke: boolean | undefined;
 };
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。
@@ -1845,6 +1853,36 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelAssignmentRequest = {
+  departmentId: string | undefined;
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  expectedVersion: string | undefined;
+  fte: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  parentSegment: string | undefined;
+  payGroup: string | undefined;
+  positionKey: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  targetObjectId: string | undefined;
+};
+
+// 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
+export interface PersonnelAssignment {
+}
+
+export function createPersonnelAssignmentClient(
+  transport: ClientTransport,
+): PersonnelAssignment {
+  return {
+  };
+}
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
@@ -2011,6 +2049,64 @@ export function createPersonnelLegacyClient(
   return {
   };
 }
+// 不接受外部批准号、原薪资、目标状态或参与人。
+export type PersonnelMoveRequest = {
+  amount?: string;
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  objectId: string | undefined;
+  payPolicyKey: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  target: PersonnelMoveTarget | undefined;
+  targetKey: string | undefined;
+  targetVersion: string | undefined;
+};
+
+// 只传实际选择，核算主体、币种、日历、成本、额度、工号和审批资格由服务端核定。
+export type PersonnelMoveTarget = {
+  company: string | undefined;
+  departmentId: string | undefined;
+  exemptReason: string | undefined;
+  grade: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  payGroup: string | undefined;
+  position: string | undefined;
+  relation: string | undefined;
+  transferType: string | undefined;
+};
+
+// 只按待审原单反查，不能指定人员或金额引用。
+export type PersonnelMovePayQuery = {
+  caseId: string | undefined;
+  requestId: string | undefined;
+};
+
+// 纯调薪沿用同一工资组、单位和币种。
+export type PersonnelMovePayReply = {
+  after: string | undefined;
+  afterCurrency: string | undefined;
+  afterPayGroup: string | undefined;
+  afterUnit: string | undefined;
+  before: string | undefined;
+  currency: string | undefined;
+  payGroup: string | undefined;
+  unit: string | undefined;
+};
+
+// 经办人直接填写变更意图，后续动作走共同的原单审批。
+export interface PersonnelMove {
+}
+
+export function createPersonnelMoveClient(
+  transport: ClientTransport,
+): PersonnelMove {
+  return {
+  };
+}
 // 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
 export type OpeningRequest = {
   content: string | undefined;
@@ -2157,13 +2253,38 @@ export type EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
+// 在原工作办理转全职，沿用原试用安排与已占名额。
+export interface PersonnelRelation {
+}
+
+export function createPersonnelRelationClient(
+  transport: ClientTransport,
+): PersonnelRelation {
+  return {
+  };
+}
 export class ApiClient {
   private _personnel?: Personnel;
+  private _personnelAssignment?: PersonnelAssignment;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
+  private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
   private _personnelRecords?: PersonnelRecords;
+  private _personnelRelation?: PersonnelRelation;
   private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
 
@@ -2173,6 +2294,10 @@ export class ApiClient {
 
   get personnel(): Personnel {
     return this._personnel ??= createPersonnelClient(this._transport);
+  }
+
+  get personnelAssignment(): PersonnelAssignment {
+    return this._personnelAssignment ??= createPersonnelAssignmentClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {
@@ -2187,12 +2312,20 @@ export class ApiClient {
     return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
   }
 
+  get personnelMove(): PersonnelMove {
+    return this._personnelMove ??= createPersonnelMoveClient(this._transport);
+  }
+
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {
     return this._personnelRecords ??= createPersonnelRecordsClient(this._transport);
+  }
+
+  get personnelRelation(): PersonnelRelation {
+    return this._personnelRelation ??= createPersonnelRelationClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

@@ -111,10 +111,10 @@ func (t *approvalTicket) approvalNumber() error {
 		return err
 	}
 	// 调入使用接收方原件，入职使用原核准安排。
-	if p := t.body.Term; p != nil {
-		t.seat, err = lookup.TransferSeat(t.ctx, t.Tx.Client(), *p)
-	} else {
+	if p := t.body.Term; p == nil {
 		err = t.approvalUnit(lookup)
+	} else if t.body.Selection == nil {
+		t.seat, err = lookup.TransferSeat(t.ctx, t.Tx.Client(), *p)
 	}
 	if err != nil {
 		return err

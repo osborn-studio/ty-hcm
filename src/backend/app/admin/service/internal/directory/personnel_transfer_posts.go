@@ -30,6 +30,11 @@ func (s transferShares) add(v MovePost) bool {
 
 // closeOthers 仅处理原雇佣的完整附属段集合，已结束的不延长。
 func (p *TransferPlan) closeOthers(rows []MovePost) error {
+	return p.closeAssignments(rows, MovePost.validPost)
+}
+
+// closeAssignments 已落库段核对原任职，待批准的计划还须核对待遇组合。
+func (p *TransferPlan) closeAssignments(rows []MovePost, valid func(MovePost, string) bool) error {
 	seen := transferShares{segments: map[string]bool{}, units: map[MoveSeat]bool{}, shares: map[string]bool{}}
 	// 份额去重只覆盖原工作，接收方首段不参与释放。
 	if !seen.add(p.Primary.Before) {
@@ -37,7 +42,7 @@ func (p *TransferPlan) closeOthers(rows []MovePost) error {
 	}
 	p.releaseUnit(p.Primary.Before)
 	for _, v := range rows {
-		if err := p.closeOne(v, seen); err != nil {
+		if err := p.closeOne(v, seen, valid); err != nil {
 			return err
 		}
 	}
@@ -50,7 +55,7 @@ func (p *TransferPlan) closeOthers(rows []MovePost) error {
 }
 
 // closeOne 0033 审核支援冲突。若锁内仍有未结束的非兼岗段，不能当作兼岗关闭。
-func (p *TransferPlan) closeOne(v MovePost, seen transferShares) error {
+func (p *TransferPlan) closeOne(v MovePost, seen transferShares, valid func(MovePost, string) bool) error {
 	if v.Job != p.Source.Job || v.Company != p.Source.Company || v.Period.From < p.Source.Period.From {
 		return roles.ErrConflict
 	}
@@ -58,7 +63,7 @@ func (p *TransferPlan) closeOne(v MovePost, seen transferShares) error {
 	if err != nil || !hit {
 		return err
 	}
-	if !v.validPost("PART_TIME") || !seen.add(v) {
+	if !valid(v, "PART_TIME") || !seen.add(v) {
 		return roles.ErrConflict
 	}
 	// 未来预约不能生成空的兼岗，核准日期之前的部分原样保留。

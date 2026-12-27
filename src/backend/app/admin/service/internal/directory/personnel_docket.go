@@ -38,6 +38,9 @@ func (t *approvalTicket) matchesDocketScope(d *ent.HcmPerDocket) bool {
 
 // docketKind 已登记的异动允许统一 MOVE 类别，仍由原修订区分异动、调动和支援步骤。
 func docketKind(form, kind string) bool {
+	if form == "exit" && (exitAction(kind) || kind == "EXIT_REPLACE") {
+		return true
+	}
 	return kind == strings.ToUpper(form) || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
 }
 
@@ -70,19 +73,45 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if !t.matchesDocket(d) || t.pool != nil && (t.pool.docket.ID != d.ID || t.pool.docket.Version != d.Version) {
 		return ErrConflict
 	}
+	// 替代退撤后只能在原单重新申请。
+	if d.Kind == "EXIT_REPLACE" && (action == "SUBMIT" || action == "REVISE") {
+		return ErrConflict
+	}
+	return t.checkDocketAction(d, action)
+}
+
+// checkDocketAction 审批冲突检查后，按原申请种类重验依据。
+func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) error {
 	// 退回和撤回仍需允许释放原单，只有将继续办理的请求复核冲突。
+	if t.body.ExitLink != nil {
+		return t.reviewExitLink(action)
+	}
 	if action == "SUBMIT" || action == "APPROVE" {
 		if err := t.checkHandledEntry(d, action); err != nil {
 			return err
 		}
 	}
+	// 接收和批准不能沿用提交时已经失效的号额。
 	if action == "APPROVE" {
-		return t.approvalNumber()
+		return t.recheckApproval(d)
 	}
 	if action != "SUBMIT" {
 		return nil
 	}
 	return t.prepareDocketVersions(d)
+}
+
+// recheckApproval 正式调入先核准接收岗和工资责任，再用同一份接收依据检查工号。
+func (t *approvalTicket) recheckApproval(d *ent.HcmPerDocket) error {
+	if d.Kind == "EXIT_REPLACE" {
+		return t.recheckReplacement()
+	}
+	if t.registeredMove() {
+		if err := t.recheckMove(); err != nil {
+			return err
+		}
+	}
+	return t.approvalNumber()
 }
 
 // prepareDocketVersions 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
