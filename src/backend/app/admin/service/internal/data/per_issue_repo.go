@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -17,7 +18,6 @@ import (
 
 // EntryIssue 已核权限、在办范围及组织依据的手工发单。
 type EntryIssue struct {
-	StoreDraft    bool              // 已核准来源草稿的作用对象为门店
 	Registration  EntryRegistration // 受理登记及核准账号
 	Binding       int64             // 实际经办绑定
 	Store         uint32            // 有权的门店
@@ -131,20 +131,31 @@ func (v EntryIssue) resume(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	// 无权用另一份稿的所有者、旧修订或状态覆盖原记录。
-	subject := a.Subject
-	if v.StoreDraft {
-		subject = fmt.Sprint(v.Store)
-	}
-	_, err = tx.HcmRevision.Query().Where(rev.ID(v.Revision), rev.TenantID(c.TenantID), rev.BookID(c.BookID), rev.CaseID(c.ID),
+	row, err := tx.HcmRevision.Query().Where(rev.ID(v.Revision), rev.TenantID(c.TenantID), rev.BookID(c.BookID), rev.CaseID(c.ID),
 		rev.RevisionNo(c.CurrentNo), rev.Version(v.Expected), rev.ApprovalState("DRAFT"), rev.FormKey("entry"),
-		rev.OwnerMemberID(int64(a.Issuer)), rev.OwnerBindingID(v.Binding), rev.SubjectKey(subject)).ForUpdate().OnlyID(ctx)
+		rev.OwnerMemberID(int64(a.Issuer)), rev.OwnerBindingID(v.Binding)).ForUpdate().Only(ctx)
 	if ent.IsNotFound(err) {
 		return roles.ErrConflict
 	}
 	if err != nil {
 		return err
 	}
+	if !v.subjectMatches(row) {
+		return roles.ErrConflict
+	}
 	return v.checkDraft(ctx, tx)
+}
+
+// subjectMatches 来源稿由锁内修订的核准门店定位，普通登记稿由原主体定位。
+func (v EntryIssue) subjectMatches(r *ent.HcmRevision) bool {
+	var source struct{ Store string } // 来源版本的门店，直接发起没有该字段
+	if r.SubjectKey == nil || json.Unmarshal(r.Payload, &source) != nil {
+		return false
+	}
+	if source.Store != "" {
+		return source.Store == fmt.Sprint(v.Store) && *r.SubjectKey == source.Store
+	}
+	return *r.SubjectKey == v.Registration.Subject
 }
 
 // publish 开户成功后取得受控引用并切换为待填写，审批仍保持草稿。

@@ -21,6 +21,7 @@ func verifiedTransfer(ctx context.Context, c *ent.Client, a Activation) EntryTra
 		SetOwnerMemberID(int64(in.Issuer)).SetOwnerBindingID(7).SetSubjectKey(row.SubjectKey).SetFormKey("entry").SetFormVersion("1").
 		SetPayload([]byte("{}")).SetApprovalState("DRAFT").ExecX(ctx)
 	knownOwner(ctx, c, &in)
+	workingAlias23(ctx, c, in.Subject, "UTC")
 	return EntryTransfer{Original: in, Previous: EntryExpiry{Tenant: a.Tenant, User: a.User, Access: old.ID, Version: old.Version,
 		Epoch: old.Epoch, At: a.At, Command: in.Command}, RegistrationVersion: row.Version, PreviousSubject: row.SubjectKey}
 }
@@ -63,9 +64,9 @@ func TestPER0023TransferActivated(t *testing.T) {
 	a.Operator, a.Command = a.User, a.Command+1
 	require.NoError(t, consumeForEntry(ctx, c, a, ticket))
 	in := verifiedTransfer(ctx, c, a)
-	in.Previous.Employed = true
+	work := workingAlias23(ctx, c, in.PreviousSubject, "Asia/Shanghai")
 	require.Error(t, moveEntry(ctx, c, in))
-	in.Previous.Employed = false
+	c.HcmPerEmployment.UpdateOne(work).SetValidUntil(work.ValidFrom.AddDate(0, 0, 1)).ExecX(ctx)
 	require.NoError(t, moveEntry(ctx, c, in))
 	require.NotNil(t, c.HcmPersonBinding.Query().Order(ent.Asc("id")).FirstX(ctx).EndedAt)
 	assertTransferred(t, ctx, c, in)

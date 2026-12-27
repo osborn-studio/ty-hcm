@@ -101,7 +101,8 @@ func TestPER0036AccessGuard(t *testing.T) {
 	a := c.HcmPerEntryAccess.Query().OnlyX(ctx)
 	q := reviewCommand(ctx, c)
 	q.Action, q.Reason = "TO_PROXY", 87
-	k := EntryExpiry{Tenant: uint32(a.TenantID), User: uint32(a.UserID), Epoch: a.Epoch, Access: a.ID, Version: a.Version, Command: 26, At: q.At, Employed: true}
+	k := EntryExpiry{Tenant: uint32(a.TenantID), User: uint32(a.UserID), Epoch: a.Epoch, Access: a.ID, Version: a.Version, Command: 26, At: q.At}
+	workingAlias23(ctx, c, "employee", "UTC")
 	for i, state := range []string{"CANCELLED", "INVALID"} {
 		tx, err := c.Tx(ctx)
 		require.NoError(t, err)

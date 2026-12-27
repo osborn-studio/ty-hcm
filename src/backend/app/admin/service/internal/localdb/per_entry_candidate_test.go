@@ -3,6 +3,7 @@ package localdb
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -30,17 +31,18 @@ func (f entryGuard) pendingName(t *testing.T) data.NameCommand {
 		SetBasisDigest(d.BasisDigest).SetCommandID(f.command("requestName", "operator")).SetMemberID(d.OwnerMember).SetBindingID(d.OwnerBindingID).SetActorKey("operator").SaveX(f.ctx)
 	k := f.claim(r)
 	grant := per.ProfileGrant{Action: "checkName", Actor: k.Actor, Member: k.Member, Binding: k.Binding, Works: ids, Authority: "current"}
+	check := perstore.NameCheck{Candidate: p.ID, Version: p.Version, Set: set.Digest(), Bound: k.Binding, Source: grant.Authority, Proof: k.Proof, Reason: f.secret(p.ID, "reason"),
+		Grant: grant, Verdict: "DIFFERENT", Allowed: true, Viewed: true, NewID: true}
 	proofFor := func(_ context.Context, _ *ent.Tx, e data.NameEvidence) error {
-		want := data.NameEvidence{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Review: r.ID, Generation: r.Generation, Candidate: p.ID,
+		want := data.NameEvidence{Check: check, Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Review: r.ID, Generation: r.Generation, Candidate: p.ID,
 			Version: p.Version, Epoch: d.MatchEpoch, Digest: set.Digest(), Proof: k.Proof}
-		if e != want {
+		if !reflect.DeepEqual(e, want) {
 			return roles.ErrConflict
 		}
 		return nil
 	}
 	return data.NameCommand{ProofFor: proofFor, Set: set, Review: r.ID, Expected: r.Version, Generation: r.Generation, At: time.Now().UTC(), Command: f.command("checkName", k.Actor),
-		Check: perstore.NameCheck{Candidate: p.ID, Version: p.Version, Set: set.Digest(), Bound: k.Binding, Source: grant.Authority, Proof: k.Proof, Reason: f.secret(p.ID, "reason"),
-			Grant: grant, Verdict: "DIFFERENT", Allowed: true, Viewed: true, NewID: true}}
+		Check: check}
 }
 
 // TestPER0028GuardedClaim 同名核实不借旧修订依据，当前证据仍只可抢占一次。

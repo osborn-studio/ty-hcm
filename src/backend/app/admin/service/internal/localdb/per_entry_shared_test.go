@@ -2,6 +2,7 @@
 package localdb
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,12 @@ func sharedEntry(t *testing.T) (entryGuard, data.EntryProfileCheck) {
 	op := data.EntryOperator{Actor: a, Binding: d.OwnerBindingID, Person: "operator", At: card.Adoption.At}
 	k := data.EntryProfileCheck{Operator: op, Revision: d.RevisionID, Root: card.Adoption.Person}
 	k.Profile = perstore.EntryProfile{Stage: "APPROVED", WasShared: true, Missing: perstore.IDPhoto, CurrentCard: 999}
+	k.Materials = func(_ context.Context, tx *ent.Tx, v data.EntryProfileCheck) error {
+		if tx == nil || v.Root != card.Adoption.Person || v.Revision != d.RevisionID || !v.Profile.Shared {
+			return roles.ErrForbidden
+		}
+		return nil
+	}
 	return f, k
 }
 
@@ -90,4 +97,15 @@ func TestPER0025BlockedCard(t *testing.T) {
 		require.Equal(t, state == "INVALID", plan.MaySubmit, state)
 	}
 	verifyEntryGuard(t, f.db)
+}
+
+// TestPER0025MissingMaterials 未取得历史确认和差异证据不返回可修改计划。
+func TestPER0025MissingMaterials(t *testing.T) {
+	f, k := sharedEntry(t)
+	k.Materials = nil
+	err := f.write(func(tx *ent.Tx) error {
+		_, err := k.Reconcile(f.ctx, tx)
+		return err
+	})
+	require.ErrorIs(t, err, data.ErrPERDependency)
 }

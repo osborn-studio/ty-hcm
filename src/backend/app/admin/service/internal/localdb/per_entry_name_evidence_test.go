@@ -91,3 +91,20 @@ func TestPER0028NewCandidate(t *testing.T) {
 	require.Error(t, f.write(func(tx *ent.Tx) error { return q.InvalidateChanged(f.ctx, tx) }))
 	verifyEntryGuard(t, f.db)
 }
+
+// TestPER0028EvidenceChecks 证明须绑定受核人、核实意见、资料依据及实际授权。
+func TestPER0028EvidenceChecks(t *testing.T) {
+	f := issuedGuard(t)
+	q, v := f.nameReview(t)
+	v.shown = true
+	q.Views = v
+	q.Command.ProofFor = func(_ context.Context, _ *ent.Tx, b data.NameEvidence) error {
+		want := q.Command.Check
+		want.Viewed = true
+		require.Equal(t, want, b.Check)
+		return roles.ErrForbidden
+	}
+	run := func(tx *ent.Tx) error { return q.Record(f.ctx, tx) }
+	require.ErrorIs(t, f.write(run), roles.ErrForbidden)
+	require.Equal(t, "PENDING", f.db.Client.HcmPerReview.Query().OnlyX(f.ctx).State)
+}

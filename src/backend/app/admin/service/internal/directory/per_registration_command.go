@@ -71,7 +71,7 @@ func (e *entrySession) acceptRegistration(q EntryRegistrationCommand) error {
 		return roles.ErrConflict
 	}
 	a.Tenant, a.Book, a.Issuer, a.At = e.Actor.TenantID, e.Actor.BookID, e.owner.MemberID, e.Now
-	v.Binding, v.StoreDraft = e.owner.BindingID, true
+	v.Binding = e.owner.BindingID
 	req := e.registrationRequest(v)
 	saved, err := e.prior(req)
 	if err != nil {

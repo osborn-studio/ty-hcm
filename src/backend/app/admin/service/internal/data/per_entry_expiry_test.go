@@ -47,7 +47,11 @@ func TestPER0024Expiry(t *testing.T) {
 func TestPER0024Keep(t *testing.T) {
 	for _, employed := range []bool{true, false} {
 		ctx, c, k := cancelledEntry(t)
-		k.Employed = employed
+		if employed {
+			r := c.HcmPerEntryAccess.GetX(ctx, k.Access)
+			subject := c.HcmPersonBinding.GetX(ctx, *r.BindingID).PersonKey
+			profileEmployment(ctx, c, profilePerson(ctx, c, subject, nil).ID, "UTC")
+		}
 		// 无工作时构造另一未到期的有效原单。
 		if !employed {
 			r := c.HcmPerEntryAccess.GetX(ctx, k.Access)

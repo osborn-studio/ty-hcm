@@ -16,10 +16,11 @@ import (
 
 // EntryProfileCheck 资料差异仅取受控核实结果。当前步骤和共享范围不取自页面。
 type EntryProfileCheck struct {
-	Operator EntryOperator         // 已核实际办理人
-	Revision int64                 // 待办理入职修订
-	Root     int64                 // 当前档案根
-	Profile  perstore.EntryProfile // 上次确认和资料差异
+	Materials func(context.Context, *ent.Tx, EntryProfileCheck) error // 同一原单的历史确认、资料差异和恢复依据
+	Operator  EntryOperator                                           // 已核实际办理人
+	Revision  int64                                                   // 待办理入职修订
+	Root      int64                                                   // 当前档案根
+	Profile   perstore.EntryProfile                                   // 上次确认和资料差异
 }
 
 // Reconcile 自管事务先取统一账号锁，再与原单和当前档案复核。
@@ -50,6 +51,12 @@ func (k EntryProfileCheck) LockedPlan(ctx context.Context, tx *ent.Tx) (perstore
 	}
 	k.Profile.Shared = len(uses) > 0
 	if err = k.current(ctx, tx, keys); err != nil {
+		return perstore.EntryPlan{}, err
+	}
+	if k.Materials == nil {
+		return perstore.EntryPlan{}, ErrPERDependency
+	}
+	if err = k.Materials(ctx, tx, k); err != nil {
 		return perstore.EntryPlan{}, err
 	}
 	return k.Profile.Reconcile(), nil

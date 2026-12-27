@@ -13,9 +13,10 @@ import (
 
 // ProfileApplication 经办直改或执行原批准时的受控范围，不含任何原文。
 type ProfileApplication struct {
-	Operator data.EntryOperator   // 当前办理人
-	Decision ProfileDecision      // 原冻结和本次重核结果
-	Version  data.ProfileAdoption // 已密封新版本与用途
+	Materials func(context.Context, *ent.Tx, ProfileDecision, data.ProfileAdoption) error // 复验资料、操作者授权及采用引用
+	Operator  data.EntryOperator                                                          // 当前办理人
+	Decision  ProfileDecision                                                             // 原冻结和本次重核结果
+	Version   data.ProfileAdoption                                                        // 已密封新版本与用途
 }
 
 // Apply 在命令事务的取锁点调用，任何一个公司失效都必须回滚。
@@ -31,6 +32,12 @@ func (a ProfileApplication) Apply(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	if err := a.permitted(directory.ProfileArchive{Ctx: ctx, Tx: tx}); err != nil {
+		return err
+	}
+	if a.Materials == nil {
+		return data.ErrPERDependency
+	}
+	if err := a.Materials(ctx, tx, a.Decision, v); err != nil {
 		return err
 	}
 	_, err := data.AdoptProfile(ctx, tx, v)

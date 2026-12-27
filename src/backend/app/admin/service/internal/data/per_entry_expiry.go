@@ -16,14 +16,13 @@ import (
 
 // EntryExpiry 由持有原单及本人范围锁的调用方在真实工作集合上重算。
 type EntryExpiry struct {
-	Tenant   uint32    // 企业
-	User     uint32    // 账号
-	Epoch    int64     // 本次账号版本
-	Access   int64     // 本单入口
-	Version  int64     // 入口版本
-	Command  int64     // 停用命令
-	At       time.Time // 取消或回收时刻
-	Employed bool      // 仍有其他有效工作
+	Tenant  uint32    // 企业
+	User    uint32    // 账号
+	Epoch   int64     // 本次账号版本
+	Access  int64     // 本单入口
+	Version int64     // 入口版本
+	Command int64     // 停用命令
+	At      time.Time // 取消或回收时刻
 }
 
 // lock 账号与入口都必须匹配同一代次。
@@ -66,8 +65,12 @@ func ExpireEntry(ctx context.Context, tx *ent.Tx, k EntryExpiry) error {
 	if r.State != "CANCELLED" || r.ExpiresAt == nil || k.At.Before(*r.ExpiresAt) {
 		return accountwrite.ErrConflict
 	}
+	employed, err := (expiryJob{entry: r, at: k.At}).employed(ctx, tx)
+	if err != nil {
+		return err
+	}
 	err = tx.HcmPerEntryAccess.UpdateOne(r).Where(entry.Version(k.Version)).SetState("INVALID").AddVersion(1).Exec(ctx)
-	if err != nil || !r.Dedicated || k.Employed {
+	if err != nil || !r.Dedicated || employed {
 		return err
 	}
 	// 其他未回收入口由各单原到期任务处理。

@@ -2,11 +2,13 @@
 package localdb
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -37,6 +39,14 @@ func TestPER0026LiveUses(t *testing.T) {
 	req.Decision.Current.Submitter.Binding++
 	require.ErrorIs(t, f.write(run), roles.ErrForbidden)
 	req.Decision.Current.Submitter = g
+	require.ErrorIs(t, f.write(run), data.ErrPERDependency)
+	require.Zero(t, f.db.Client.HcmPerProfile.Query().Where(hcmperprofile.FieldCode("PHONE")).CountX(f.ctx))
+	req.Materials = func(_ context.Context, tx *ent.Tx, p service.ProfileDecision, v data.ProfileAdoption) error {
+		if tx == nil || p.Current.Basis != now.Basis || p.Current.Submitter.Authority != g.Authority || v.Secret != req.Version.Secret {
+			return roles.ErrForbidden
+		}
+		return nil
+	}
 	require.NoError(t, f.write(run))
 	require.Equal(t, 2, f.db.Client.HcmPerProfile.Query().CountX(f.ctx))
 	require.Equal(t, 4, f.db.Client.HcmPerRetention.Query().CountX(f.ctx))

@@ -17,7 +17,7 @@ func knownOwner(ctx context.Context, c *ent.Client, in *EntryRegistration) {
 	m := c.Membership.Create().SetTenantID(in.Tenant).SetUserID(u.ID).SetIsPrimary(true).SetStatus("ACTIVE").SaveX(ctx)
 	c.HcmAccountEpoch.Create().SetID(int64(u.ID)).SaveX(ctx)
 	b := c.HcmPersonBinding.Create().SetUserID(int64(u.ID)).SetPersonKey(in.Subject).SetEvidenceRef("confirmed").SetBoundAt(in.At).SaveX(ctx)
-	in.Owner = &EntryOwner{User: u.ID, Member: m.ID, Binding: b.ID, Epoch: 1, Employed: true}
+	in.Owner = &EntryOwner{User: u.ID, Member: m.ID, Binding: b.ID, Epoch: 1}
 	in.Login, in.Name = "", ""
 }
 
@@ -26,6 +26,7 @@ func TestPER0023Owner(t *testing.T) {
 	ctx, c := entryDB(t)
 	in := entryFixture(ctx, c)
 	knownOwner(ctx, c, &in)
+	profileEmployment(ctx, c, profilePerson(ctx, c, in.Subject, nil).ID, "UTC")
 	// 换绑后不能凭旧证据受理。
 	in.Owner.Binding++
 	rejectEntry(t, ctx, c, in)
@@ -54,7 +55,6 @@ func TestPER0023Reopen(t *testing.T) {
 	ctx, c := entryDB(t)
 	in := entryFixture(ctx, c)
 	knownOwner(ctx, c, &in)
-	in.Owner.Employed = false
 	c.User.UpdateOneID(in.Owner.User).SetStatus("DISABLED").ExecX(ctx)
 	rejectEntry(t, ctx, c, in)
 	source := EntryStop{Kind: "EXIT", Source: 51, Epoch: 1, From: in.At}

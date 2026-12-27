@@ -34,9 +34,6 @@ func (o EntryOperator) Transfer(ctx context.Context, tx *ent.Tx, revision int64,
 	if err := set.checkAccess(ctx, tx, k.Previous); err != nil {
 		return err
 	}
-	if err := k.workStatus(ctx, tx); err != nil {
-		return err
-	}
 	return TransferEntry(ctx, tx, k)
 }
 
@@ -71,9 +68,5 @@ func (k *EntryTransfer) workStatus(ctx context.Context, tx *ent.Tx) error {
 	if active {
 		return roles.ErrConflict
 	}
-	employment.key = a.Subject
-	owner := *a.Owner
-	owner.Employed, err = employment.employed(ctx, tx)
-	k.Original.Owner = &owner
-	return err
+	return nil
 }

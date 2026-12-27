@@ -35,6 +35,9 @@ func TransferEntry(ctx context.Context, tx *ent.Tx, k EntryTransfer) error {
 	if err = k.Original.checkCase(ctx, tx); err != nil {
 		return err
 	}
+	if err = k.workStatus(ctx, tx); err != nil {
+		return err
+	}
 	if err = k.retire(ctx, tx, r); err != nil {
 		return err
 	}
@@ -45,7 +48,7 @@ func TransferEntry(ctx context.Context, tx *ent.Tx, k EntryTransfer) error {
 func (k EntryTransfer) valid() bool {
 	a, b := k.Original, k.Previous
 	return a.valid() && a.Owner != nil && a.Tenant == b.Tenant && a.Command == b.Command && a.At.Equal(b.At) &&
-		!b.Employed && a.Owner.User != b.User && k.RegistrationVersion > 0 && k.PreviousSubject != ""
+		a.Owner.User != b.User && k.RegistrationVersion > 0 && k.PreviousSubject != ""
 }
 
 // retire 保留专号、旧绑定、原单和命令历史，注销代次。其他在用入口必须另行整组核实。

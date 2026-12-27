@@ -12,13 +12,12 @@ import (
 	"time"
 )
 
-// EntryOwner 由企业锁内重算全部工作的发单方提供，禁止直接使用页面输入。
+// EntryOwner 仅携带已核账号标识，任职状态在当前办理事务内重算。
 type EntryOwner struct {
-	User     uint32 // 已核原账号
-	Member   uint32 // 同企业主成员
-	Binding  int64  // 当前自然人绑定
-	Epoch    int64  // 锁内账号代次
-	Employed bool   // 确认仍有其他有效工作
+	User    uint32 // 已核原账号
+	Member  uint32 // 同企业主成员
+	Binding int64  // 当前自然人绑定
+	Epoch   int64  // 锁内账号代次
 }
 
 // EntryStop 对应平台账号停用来源，历史只结束不抹除。
@@ -31,7 +30,7 @@ type EntryStop struct {
 }
 
 // ownerEpoch 复核平台账号、代次和主成员，禁用原因不明不能恢复。
-func (in EntryRegistration) ownerEpoch(ctx context.Context, tx *ent.Tx) (int64, error) {
+func (in EntryRegistration) ownerEpoch(ctx context.Context, tx *ent.Tx, employed bool) (int64, error) {
 	o := in.Owner
 	if in.Login != "" || in.Name != "" || o.Binding <= 0 || o.User == 0 || o.Member == 0 || o.Epoch <= 0 {
 		return 0, accountwrite.ErrInvalid
@@ -47,11 +46,11 @@ func (in EntryRegistration) ownerEpoch(ctx context.Context, tx *ent.Tx) (int64, 
 	if e.Version != o.Epoch {
 		return 0, accountwrite.ErrConflict
 	}
-	return in.accountState(ctx, tx, e)
+	return in.accountState(ctx, tx, e, employed)
 }
 
 // accountState 仅平台正常账号或有确定可恢复依据的停用账号能继续。
-func (in EntryRegistration) accountState(ctx context.Context, tx *ent.Tx, e *ent.HcmAccountEpoch) (int64, error) {
+func (in EntryRegistration) accountState(ctx context.Context, tx *ent.Tx, e *ent.HcmAccountEpoch, employed bool) (int64, error) {
 	o := in.Owner
 	u, err := tx.User.Query().Where(user.ID(o.User), user.TenantID(in.Tenant), user.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
@@ -64,7 +63,7 @@ func (in EntryRegistration) accountState(ctx context.Context, tx *ent.Tx, e *ent
 	if *u.Status == user.StatusNormal {
 		return e.Version, nil
 	}
-	if *u.Status != user.StatusDisabled || o.Employed {
+	if *u.Status != user.StatusDisabled || employed {
 		return 0, accountwrite.ErrForbidden
 	}
 	return in.restore(ctx, tx, e)

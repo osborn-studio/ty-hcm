@@ -74,13 +74,9 @@ func RunEntryExpiry(ctx context.Context, tx *ent.Tx, task *ent.HcmPerDelivery, a
 	if _, err := roles.LockPersonnelJob(ctx, tx, task, j.related); err != nil {
 		return err
 	}
-	employed, err := j.employed(ctx, tx)
-	if err != nil {
-		return err
-	}
 	r := j.entry
-	k := EntryExpiry{Tenant: uint32(r.TenantID), User: uint32(r.UserID), Epoch: r.Epoch, Access: r.ID, Version: r.Version, Command: j.command, At: at, Employed: employed}
-	if err = ExpireEntry(ctx, tx, k); err != nil {
+	k := EntryExpiry{Tenant: uint32(r.TenantID), User: uint32(r.UserID), Epoch: r.Epoch, Access: r.ID, Version: r.Version, Command: j.command, At: at}
+	if err := ExpireEntry(ctx, tx, k); err != nil {
 		return err
 	}
 	return tx.HcmPerDelivery.UpdateOneID(task.ID).Where(d.Version(task.Version), d.State("PENDING")).
