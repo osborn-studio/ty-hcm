@@ -82,6 +82,5 @@ func (scan workGapScan8) legacy() error {
 	if err := scan.restoreGaps(); err != nil {
 		return errPERGate
 	}
-	const legacy = `SELECT count(*) FROM hcm_per_handoff WHERE tenant_id=$1 AND format_code='LEGACY'`
-	return scan.add("LEGACY_RECEIPT", legacy)
+	return scan.add("LEGACY_RECEIPT", legacyGaps8)
 }

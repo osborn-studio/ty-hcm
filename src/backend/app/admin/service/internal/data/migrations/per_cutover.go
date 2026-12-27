@@ -17,7 +17,7 @@ const guardGaps = `SELECT EXISTS (
  CROSS JOIN LATERAL (` + staffGapsQuery8 + `) AS h(roster,owner,uses,accepts,water)
  WHERE h.roster+h.owner+h.uses+h.accepts+h.water>0
  OR EXISTS (` + sourceRows8 + `)
- OR EXISTS (SELECT FROM hcm_per_handoff WHERE tenant_id=$1 AND format_code='LEGACY')
+ OR (` + legacyGaps8 + `)>0
  -- 岗位、容量、已占和预约分别验证，不能互相抵消。
  OR (` + workAccessGaps8 + `)>0 OR (` + workParticipantGaps8 + `)>0
  OR (` + workReservationGaps8 + `)>0 OR (` + workPostGaps8 + `)>0
