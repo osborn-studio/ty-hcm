@@ -23,6 +23,7 @@ type maintEventDetails struct {
 	Row       int64  `json:"row,omitempty"`       // 转换来源记录。
 	Edition   int64  `json:"edition,omitempty"`   // 转换来源版本。
 	Command   int64  `json:"command,omitempty"`   // 转换来源指令。
+	Evidence  string `json:"evidence,omitempty"`  // 独立核对或签发依据引用。
 }
 
 // maintEvent 是一次受控维护动作的历史登记内容。

@@ -94,7 +94,7 @@ func prepareCLIDatabase(t *testing.T, dsn string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	if _, err = raw.Exec(`DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public`); err != nil {
 		t.Fatal("清理维护测试公共模式失败", err)
 	}
@@ -176,7 +176,7 @@ func dropCLISchema(t *testing.T, dsn, schema string) {
 	if err != nil {
 		return
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	_, _ = raw.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+pq.QuoteIdentifier(schema)+" CASCADE")
 }
 

@@ -216,6 +216,7 @@ func (r retireRun) reconcile(_ context.Context, e data.KeyEdition) error {
 func (r retireRun) record() error {
 	ev := maintEvent{TenantID: r.scope.Edition.Tenant, BookID: r.actor.BookID, RequestKey: r.scope.Operator.RequestKey,
 		Action: "PER_RETIRE", ObjectKey: maintKeyObject(r.scope.Edition), Outcome: "COMPLETED", Actor: r.actor,
-		Details: maintEventDetails{BindingID: r.actor.BindingID, Item: r.scope.Edition.Item, Version: r.scope.Edition.Version}}
+		Details: maintEventDetails{BindingID: r.actor.BindingID, Item: r.scope.Edition.Item, Version: r.scope.Edition.Version,
+			Evidence: r.backup.EvidenceRef}}
 	return recordMaintEvent(r.ctx, r.db, ev)
 }

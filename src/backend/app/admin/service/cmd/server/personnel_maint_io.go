@@ -95,5 +95,5 @@ func writeMaintJSON(out io.Writer, value any) error {
 
 // maintKey 生成只含平台标识的受控操作人键，不含姓名、口令或密钥。
 func maintRequestKey(raw string) bool {
-	return raw != "" && len(raw) <= 64 && utf8.ValidString(raw) && bytes.IndexAny([]byte(raw), " \t\r\n") < 0
+	return raw != "" && len(raw) <= 64 && utf8.ValidString(raw) && !bytes.ContainsAny([]byte(raw), " \t\r\n")
 }
