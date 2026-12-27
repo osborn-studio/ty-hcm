@@ -126,8 +126,10 @@ func (t *approvalTicket) priorAuthority(q *api.PersonnelApprovalAction) error {
 
 // successorReceipt 只输出第一次自动开稿时的固定版本和原单资料，不取后来的字段或新受理号。
 func (t *approvalTicket) successorReceipt(next *ent.HcmRevision) *api.PersonnelApprovalReceipt {
-	out := &api.PersonnelApprovalReceipt{CaseId: fmt.Sprint(next.CaseID), RevisionId: fmt.Sprint(next.ID),
-		RevisionNo: fmt.Sprint(next.RevisionNo), Version: "1", State: "DRAFT", SegmentNo: t.body.Segment}
-	t.termReceipt(out)
+	// 按原节点复用首办的字段投影，接收人不能看到原职及调动两侧的明细。
+	out := t.receipt()
+	out.RevisionId, out.RevisionNo = fmt.Sprint(next.ID), fmt.Sprint(next.RevisionNo)
+	// 自动开稿时没有受理号和待办代次，不带入旧件或重送后的进度。
+	out.Version, out.State, out.Generation, out.AcceptNo = "1", "DRAFT", 0, ""
 	return out
 }
