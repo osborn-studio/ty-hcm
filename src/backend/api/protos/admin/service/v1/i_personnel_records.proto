@@ -1,0 +1,23 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel.proto";
+import "hcm/service/v1/personnel_records.proto";
+
+// 档案双向核对独立于已停用的纠错来源。
+service PersonnelRecords {
+  rpc OpenPersonnelRecordPair(hcm.service.v1.RecordPairRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-records/open" body: "*" };
+  }
+  rpc InspectPersonnelRecordPair(hcm.service.v1.RecordPairTarget) returns (hcm.service.v1.RecordPairInventory) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-records/inspect" body: "*" };
+  }
+  rpc ReadPersonnelRecordIdentity(hcm.service.v1.RecordPairTarget) returns (hcm.service.v1.RecordIdentityView) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-records/identity" body: "*" };
+  }
+  rpc ReviewPersonnelRecordPair(hcm.service.v1.RecordPairReview) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-records/review" body: "*" };
+  }
+}

@@ -3937,6 +3937,136 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 档案双向核对独立于已停用的纠错来源。
+export interface PersonnelRecords {
+  OpenPersonnelRecordPair(
+    request: hcmservicev1_RecordPairRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+  InspectPersonnelRecordPair(
+    request: hcmservicev1_RecordPairTarget,
+  ): Promise<hcmservicev1_RecordPairInventory>;
+  ReadPersonnelRecordIdentity(
+    request: hcmservicev1_RecordPairTarget,
+  ): Promise<hcmservicev1_RecordIdentityView>;
+  ReviewPersonnelRecordPair(
+    request: hcmservicev1_RecordPairReview,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+}
+
+export function createPersonnelRecordsClient(
+  transport: ClientTransport,
+): PersonnelRecords {
+  return {
+    OpenPersonnelRecordPair(request) {
+      const path = `/admin/v1/enterprise-personnel-records/open`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelRecords',
+        method: 'OpenPersonnelRecordPair',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+    InspectPersonnelRecordPair(request) {
+      const path = `/admin/v1/enterprise-personnel-records/inspect`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelRecords',
+        method: 'InspectPersonnelRecordPair',
+      }) as Promise<hcmservicev1_RecordPairInventory>;
+    },
+    ReadPersonnelRecordIdentity(request) {
+      const path = `/admin/v1/enterprise-personnel-records/identity`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelRecords',
+        method: 'ReadPersonnelRecordIdentity',
+      }) as Promise<hcmservicev1_RecordIdentityView>;
+    },
+    ReviewPersonnelRecordPair(request) {
+      const path = `/admin/v1/enterprise-personnel-records/review`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelRecords',
+        method: 'ReviewPersonnelRecordPair',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+  };
+}
+// 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
+export type hcmservicev1_RecordPairRequest = {
+  fromNumber: string | undefined;
+  kind: string | undefined;
+  mergeRevisionId: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  toNumber: string | undefined;
+};
+
+// 按当前原单和修订取逐项核对清单。
+export type hcmservicev1_RecordPairTarget = {
+  caseId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 只列当次核对所需引用，不包含可还原的证件或账号。
+export type hcmservicev1_RecordPairInventory = {
+  basis: string | undefined;
+  companies: hcmservicev1_RecordPairCompany[] | undefined;
+  fromNumber: string | undefined;
+  fromUse: string | undefined;
+  items: hcmservicev1_RecordPairItem[] | undefined;
+  kind: string | undefined;
+  toNumber: string | undefined;
+  toUse: string | undefined;
+};
+
+// 拆回时每项只能归回已批准的原档。
+export type hcmservicev1_RecordPairItem = {
+  category: string | undefined;
+  recipient: string | undefined;
+  reference: string | undefined;
+};
+
+// 工作主号始终保留，以下为合并后每家公司优先使用的工号。
+export type hcmservicev1_RecordPairCompany = {
+  company: string | undefined;
+  staffNumber: string | undefined;
+};
+
+// 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
+export type hcmservicev1_RecordIdentityView = {
+  fromIdentity: string | undefined;
+  fromReceipt: string | undefined;
+  toIdentity: string | undefined;
+  toReceipt: string | undefined;
+};
+
+// 经办与审批人分别核对，临时出示的证件号仅供本次当面比对。
+export type hcmservicev1_RecordPairReview = {
+  action: hcmservicev1_PersonnelApprovalAction | undefined;
+  basis: string | undefined;
+  documentKind: string | undefined;
+  from: hcmservicev1_RecordSideProof | undefined;
+  // 仅实际存在合法可用原号时逐份确认已展示的回执。
+  fromReceipt: string | undefined;
+  items: hcmservicev1_RecordPairItem[] | undefined;
+  selected: string | undefined;
+  temporaryNumber: string | undefined;
+  to: hcmservicev1_RecordSideProof | undefined;
+  toReceipt: string | undefined;
+};
+
+// 核对结论只记类别，不能以文字说明代替核对标记或原件核看。
+export type hcmservicev1_RecordSideProof = {
+  changeProof: boolean | undefined;
+  changed: boolean | undefined;
+  correct: boolean | undefined;
+  history: boolean | undefined;
+  linkProof: boolean | undefined;
+  register: boolean | undefined;
+  verified: boolean | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -3950,6 +4080,7 @@ export class ApiClient {
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelRecords?: PersonnelRecords;
   private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
@@ -4004,6 +4135,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelRecords(): PersonnelRecords {
+    return this._personnelRecords ??= createPersonnelRecordsClient(this._transport);
   }
 
   get personnelStewards(): PersonnelStewards {

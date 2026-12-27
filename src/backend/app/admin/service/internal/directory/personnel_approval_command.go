@@ -146,6 +146,10 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.Request, error) {
 	req := t.request(q.Action, q.RequestId, caseRef(t.record.ID), q)
 	req.ActionCode = "PER_" + q.Action
+	if v := t.pairReview; v != nil {
+		// 请求只绑定逐项结论和已核清单，不持久化临时核对号码或其摘要。
+		req.Digest = orgDigest(q, v.From, v.To, v.Selected, v.Items, v.Basis, v.DocumentKind, v.FromReceipt, v.ToReceipt)
+	}
 	actor, err := t.approvalActor(q)
 	req.ActorKey = actor
 	return req, err
@@ -169,14 +173,21 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 	return nil, ErrForbidden
 }
 
+// verifyMaterials 同时核实工号归属和合拆原件，预览不确认核看回执。
+func (t *approvalTicket) verifyMaterials(action string, write bool) error {
+	if err := t.numberFinding(); err != nil {
+		return err
+	}
+	return t.reviewPair(action, write)
+}
+
 // perform 比对冻结摘要后才允许条件更新、预占及派单。
 func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
 	move, err := t.docketMove(q)
 	if err != nil {
 		return nil, err
 	}
-	// 同单核实目标公司的旧号归属和实时余量，不向预览人派具体号码。
-	if err = t.numberFinding(); err != nil {
+	if err = t.verifyMaterials(q.Action, write); err != nil {
 		return nil, err
 	}
 	t.bindApprovalProof()
@@ -241,6 +252,10 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 		return err
 	}
 	if err = t.docketParticipation(c); err != nil {
+		return err
+	}
+	// 核准必须能在同一命令下查到参与记录才可冻结。
+	if err = t.freezePair(c); err != nil {
 		return err
 	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})

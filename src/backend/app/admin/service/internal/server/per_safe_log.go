@@ -24,6 +24,11 @@ const perHTTPPrefix = "/admin/v1/enterprise-personnel/"
 
 // perHTTPActions 以真实注册路径映射生成常量中的 RPC 方法名，拒绝请求自由文本。
 var perHTTPActions = map[string]string{
+	// 合拆原因、临时号码和逐份核实均不得进入日志。
+	"/admin/v1/enterprise-personnel-records/identity": path.Base(admin.OperationPersonnelRecordsReadPersonnelRecordIdentity),
+	"/admin/v1/enterprise-personnel-records/open":     path.Base(admin.OperationPersonnelRecordsOpenPersonnelRecordPair),
+	"/admin/v1/enterprise-personnel-records/inspect":  path.Base(admin.OperationPersonnelRecordsInspectPersonnelRecordPair),
+	"/admin/v1/enterprise-personnel-records/review":   path.Base(admin.OperationPersonnelRecordsReviewPersonnelRecordPair),
 	// 本人状态独立登记，参数永不进入日志。
 	"/admin/v1/enterprise-personnel-entry/list":   path.Base(admin.OperationPersonnelEntryListMyEntries),
 	"/admin/v1/enterprise-personnel-entry/status": path.Base(admin.OperationPersonnelEntryReadMyEntryStatus),
@@ -88,7 +93,8 @@ var perHTTPActions = map[string]string{
 
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
 func isPersonnelHTTP(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
+	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
 		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/")
 }
 

@@ -1,0 +1,89 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 从两份已建档人员开始，办理端不得指定审批人、来源政策或批准结果。
+service PersonnelRecords {
+  rpc OpenPersonnelRecordPair(RecordPairRequest) returns (PersonnelApprovalReceipt);
+  rpc InspectPersonnelRecordPair(RecordPairTarget) returns (RecordPairInventory);
+  rpc ReadPersonnelRecordIdentity(RecordPairTarget) returns (RecordIdentityView);
+  rpc ReviewPersonnelRecordPair(RecordPairReview) returns (PersonnelApprovalReceipt);
+}
+
+// 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
+message RecordPairRequest {
+  string kind = 1;
+  string from_number = 2;
+  string to_number = 3;
+  string object_id = 4;
+  string reason = 5;
+  string request_id = 6;
+  string merge_revision_id = 7;
+}
+
+// 按当前原单和修订取逐项核对清单。
+message RecordPairTarget {
+  string case_id = 1;
+  string revision_id = 2;
+}
+
+// 只列当次核对所需引用，不包含可还原的证件或账号。
+message RecordPairInventory {
+  string kind = 1;
+  string from_number = 2;
+  string to_number = 3;
+  repeated RecordPairItem items = 4;
+  repeated RecordPairCompany companies = 5;
+  string from_use = 6;
+  string to_use = 7;
+  string basis = 8;
+}
+
+// 拆回时每项只能归回已批准的原档。
+message RecordPairItem {
+  string category = 1;
+  string reference = 2;
+  string recipient = 3;
+}
+
+// 工作主号始终保留，以下为合并后每家公司优先使用的工号。
+message RecordPairCompany {
+  string company = 1;
+  string staff_number = 2;
+}
+
+// 核对结论只记类别，不能以文字说明代替核对标记或原件核看。
+message RecordSideProof {
+  bool verified = 1;
+  bool register = 2;
+  bool history = 3;
+  bool link_proof = 4;
+  bool changed = 5;
+  bool change_proof = 6;
+  bool correct = 7;
+}
+
+// 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
+message RecordIdentityView {
+  string from_identity = 1;
+  string to_identity = 2;
+  string from_receipt = 3;
+  string to_receipt = 4;
+}
+
+// 经办与审批人分别核对，临时出示的证件号仅供本次当面比对。
+message RecordPairReview {
+  PersonnelApprovalAction action = 1;
+  RecordSideProof from = 2;
+  RecordSideProof to = 3;
+  string selected = 4;
+  string document_kind = 5;
+  string temporary_number = 6;
+  repeated RecordPairItem items = 7;
+  string basis = 8;
+  // 仅实际存在合法可用原号时逐份确认已展示的回执。
+  string from_receipt = 9;
+  string to_receipt = 10;
+}

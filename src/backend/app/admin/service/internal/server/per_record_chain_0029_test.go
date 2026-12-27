@@ -1,0 +1,135 @@
+// 档案合并、反向拆分的前件均走正式配置、批准、报到、执行和建档。
+package server_test
+
+import (
+	"crypto/rand"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
+)
+
+// pairPeople29 两位分别在同店不同公司工作，现用整卡一致，不写任何旧合拆来源。
+func pairPeople29(t *testing.T, x *formal0037) (*ent.HcmPerPerson, *ent.HcmPerPerson) {
+	t.Helper()
+	a := x.employ0037(t, formalApplicant0037{Card: "000012345678"})
+	b := x.employ0037(t, formalApplicant0037{Company: "co2", Card: "000012345678"})
+	db := x.db.Client.HcmPerPerson
+	require.NotEqual(t, a.PersonID, b.PersonID)
+	return db.GetX(x.ctx, a.PersonID), db.GetX(x.ctx, b.PersonID)
+}
+
+// TestPER0029FormalMerge 只合并根关系，原工作及工号不得销号重发。
+func TestPER0029FormalMerge(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: pairCatalog29})
+	a, b := pairPeople29(t, x)
+	pairOffice29(t, x)
+	db, ctx := x.db.Client, x.ctx
+	n := db.HcmPerStaffOwner.Query().CountX(ctx)
+	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成归属核对", "requestId": rand.Text()}
+	merged := pairApply29(t, x, q)
+	require.Equal(t, "APPLIED", merged["execution"])
+	require.Equal(t, n, db.HcmPerStaffOwner.Query().CountX(ctx))
+	alias := db.HcmPerPerson.GetX(ctx, a.ID)
+	require.Equal(t, "MERGED", alias.State)
+	require.Equal(t, b.ID, *alias.CanonicalID)
+	pairNumbers29(t, x, b.ID, b.ID)
+}
+
+// pairApply29 先核原单，再独立终审，派发回查不能重复生效。
+func pairApply29(t *testing.T, x *formal0037, q object) object {
+	t.Helper()
+	draft := x.reader.call(t, pairPath29+"open", q, 200)
+	sent := pairReview29(t, x.reader, draft, "SUBMIT")
+	ap := pairReview29(t, x.checker, sent, "APPROVE")
+	action := entryAction(ap, "DISPATCH")
+	x.reader.call(t, approvalPath+"preview", action, 403)
+	out := approvalConfirm(t, x.checker, action)
+	recovered := x.checker.call(t, approvalPath+"change", action, 200)
+	require.Equal(t, out["execution"], recovered["execution"])
+	return out
+}
+
+// pairReview29 每位实际人读取各自的逐条清单、核看双方原号码，再明确确认。
+func pairReview29(t *testing.T, f *fixture, r object, action string) object {
+	t.Helper()
+	target := object{"caseId": r["caseId"], "revisionId": r["revisionId"]}
+	z := f.call(t, pairPath29+"inspect", target, 200)
+	require.Equal(t, "AVAILABLE", z["fromUse"])
+	require.Equal(t, "AVAILABLE", z["toUse"])
+	require.NotEmpty(t, z["items"])
+	require.Len(t, z["companies"], 2)
+	q := approvalAction(r, action)
+	proof := object{"verified": true, "correct": true}
+	body := object{"action": q, "items": z["items"], "basis": z["basis"], "from": proof, "to": proof}
+	if z["kind"] == "MERGE" {
+		body["selected"] = "TO"
+	}
+	// 未读或用一份回执代两份都不成立。
+	f.call(t, pairPath29+"review", body, 403)
+	pairView29(t, f, target, body)
+	pv := f.call(t, pairPath29+"review", body, 200)
+	q["requestId"], q["proof"] = rand.Text(), pv["proof"]
+	return f.call(t, pairPath29+"review", body, 200)
+}
+
+// pairView29 原证件号只判是否取得，失败消息不记录内容。
+func pairView29(t *testing.T, f *fixture, target, body object) {
+	t.Helper()
+	v := f.call(t, pairPath29+"identity", target, 200)
+	for _, side := range []string{"from", "to"} {
+		if id, _ := v[side+"Identity"].(string); id == "" {
+			t.Fatal("缺当前获权原号")
+		}
+		require.NotEmpty(t, v[side+"Receipt"])
+	}
+	body["fromReceipt"], body["toReceipt"] = v["fromReceipt"], v["fromReceipt"]
+	f.call(t, pairPath29+"review", body, 403)
+	body["toReceipt"] = v["toReceipt"]
+}
+
+// pairNumbers29 归属变化不改两份工作的工号或永久号主，返聘按当前根逐公司取号。
+func pairNumbers29(t *testing.T, x *formal0037, primary, other int64) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	jobs := db.HcmPerEmployment.Query().AllX(ctx)
+	require.Len(t, jobs, 3)
+	byID := map[int64]int64{}
+	for _, j := range jobs {
+		byID[j.ID] = j.PersonID
+	}
+	work := db.HcmPerStaffUse.Query().Where(u.Role("WORK"), u.ReplacedByIsNil()).AllX(ctx)
+	require.Len(t, work, 3)
+	for _, r := range work {
+		require.Equal(t, byID[*r.EmploymentID], r.PersonID)
+	}
+	// 启用员工另有独立主号，按地位不参与本次处理。
+	companies := db.HcmPerStaffUse.Query().Where(u.Role("COMPANY"), u.ReplacedByIsNil(), u.PersonIDIn(primary, other)).AllX(ctx)
+	require.Len(t, companies, 2)
+	roots := map[string]int64{}
+	for _, r := range companies {
+		roots[r.CompanyKey] = r.PersonID
+	}
+	require.Equal(t, map[string]int64{"co1": primary, "co2": other}, roots)
+}
+
+// TestPER0029FormalSplit 指定合并的批准修订并逐项反向归还，不能拿建档修订冒充合并。
+func TestPER0029FormalSplit(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: pairCatalog29})
+	a, b := pairPeople29(t, x)
+	pairOffice29(t, x)
+	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成合并", "requestId": rand.Text()}
+	applied := pairApply29(t, x, q)
+	require.Equal(t, "APPLIED", applied["execution"])
+	// 反向申请必须精确指定已生效的那一版合并。
+	split := object{"kind": "SPLIT", "fromNumber": b.PersonNo, "toNumber": a.PersonNo, "objectId": "a", "reason": "合成拆回", "requestId": rand.Text(), "mergeRevisionId": "1"}
+	x.reader.call(t, pairPath29+"open", split, 409)
+	split["mergeRevisionId"] = applied["revisionId"]
+	undone := pairApply29(t, x, split)
+	require.Equal(t, "APPLIED", undone["execution"])
+	p := x.db.Client.HcmPerPerson.GetX(x.ctx, a.ID)
+	require.Nil(t, p.CanonicalID)
+	require.Equal(t, "ACTIVE", p.State)
+	pairNumbers29(t, x, a.ID, b.ID)
+}
