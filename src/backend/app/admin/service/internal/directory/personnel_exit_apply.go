@@ -65,6 +65,18 @@ func (t *approvalTicket) finishExitLink(cmd *ent.HcmCommand) error {
 	if err := v.reviewProposal(t); err != nil {
 		return err
 	}
+	return v.applyExitLink(t, cmd)
+}
+
+// applyExitLink 仅在正式办理时使未送审的旧核查失效。
+func (v *exitReview) applyExitLink(t *approvalTicket, cmd *ent.HcmCommand) error {
+	if v.recovery != nil {
+		facts := *v.recovery
+		facts.At = v.Now
+		if err := facts.InvalidateEntries(v.ctx, v.Tx, v.cut.TenantID, orgDigest(cmd.ID, v.cut.ID, facts.Entries)); err != nil {
+			return err
+		}
+	}
 	// 已确认后的更正不走未确认改期路径。
 	if v.restore != nil {
 		return v.applyRestore(t, cmd)
