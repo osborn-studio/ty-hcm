@@ -19,19 +19,25 @@ import (
 var purgeStages = map[string]struct{}{"CLOSED": {}, "MIXED": {}, "SEALED": {}, "DELETING": {}, "PURGED": {}, "REFUSED": {}}
 
 // PurgeGuard 生产清除守卫：在已锁事务内按现有用途、内容归类和载体复核，不接受请求参数。
-// 外置对象和受控迁出原件仍归独立删除者，本守卫一律拒绝，交由复核方处理。
+// 受控迁出原件一律拒绝；外置载体仅在装配了独立删除器时允许查证。
 func PurgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey) (per.PurgeScope, error) {
+	return purgeGuard(ctx, tx, k, false)
+}
+
+// purgeGuard 按是否装配外置删除器选择是否接受外置载体，其他复核不变。
+func purgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bool) (per.PurgeScope, error) {
 	if tx == nil || k.Tenant <= 0 || k.ID <= 0 || k.UID == "" || k.Item == "" || k.Epoch < 0 {
 		return per.PurgeScope{}, errSecret
 	}
 	scope, err := purgeReadScope(ctx, tx, k)
-	if err != nil || purgeCarrierGuard(ctx, tx, k) != nil {
+	if err != nil || purgeCarrierGuard(ctx, tx, k, allowObjects) != nil {
 		return per.PurgeScope{}, errSecret
 	}
-	// 库内密文没有外置去向，本库全部定位可一次核对；库外副本由装配方另核。
+	if !allowObjects {
+		scope.Size = 0
+	}
 	scope.Locations = per.AllPurgeLocations
 	scope.Verified = false
-	scope.Size = 0
 	return scope, nil
 }
 
@@ -50,10 +56,10 @@ func purgeReadScope(ctx context.Context, tx *ent.Tx, k per.PurgeKey) (per.PurgeS
 }
 
 // purgeCarrierGuard 排除外置对象和受控迁出件，避免绕过各自删除证明。
-func purgeCarrierGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey) error {
+func purgeCarrierGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bool) error {
 	row, err := tx.HcmPerSecret.Query().Where(s.TenantID(k.Tenant), s.ID(k.ID), s.UID(k.UID), s.Item(k.Item), s.EraseEpoch(k.Epoch)).
 		Select(s.FieldObjectKey, s.FieldEraseState).Only(ctx)
-	if err != nil || row.ObjectKey != nil {
+	if err != nil || row.ObjectKey != nil && !allowObjects {
 		return errSecret
 	}
 	archived, err := tx.HcmPerArchiveMap.Query().Where(a.TenantID(k.Tenant), a.SecretID(k.ID)).Exist(ctx)
@@ -110,11 +116,21 @@ func PurgeAssembly(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Ti
 
 // PurgeAssemblyWithJournal 装配受控库外副本接口，缺失或进度不明时保持待处理。
 func PurgeAssemblyWithJournal(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time, journal PurgeJournal) PurgeRepo {
+	return purgeAssembly(db, keys, tenant, at, journal, false)
+}
+
+// PurgeAssemblyWithObjects 为已配置删除器的部署允许外置载体查证，仍须库外副本。
+func PurgeAssemblyWithObjects(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time, journal PurgeJournal) PurgeRepo {
+	return purgeAssembly(db, keys, tenant, at, journal, true)
+}
+
+// purgeAssembly 统一构建清除依赖，外置删除器是否装配决定允许的载体范围。
+func purgeAssembly(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time, journal PurgeJournal, allowObjects bool) PurgeRepo {
 	ring := keys.Tenant(tenant)
 	if db == nil || ring == nil {
 		return PurgeRepo{}
 	}
 	clock := RetentionRepo{now: func() time.Time { return at }}
 	store := SecretRepo{DB: db, Keys: ring, Uses: clock.Uses()}
-	return PurgeRepo{Store: store, Clock: clock, Guard: purgeGuardWith(journal), Record: purgeRecordWith(journal), Journal: journal}
+	return PurgeRepo{Store: store, Clock: clock, Guard: purgeGuardWith(journal, allowObjects), Record: purgeRecordWith(journal), Journal: journal}
 }

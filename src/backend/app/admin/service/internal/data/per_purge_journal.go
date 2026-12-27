@@ -97,9 +97,9 @@ func chunkPurgeUses(rows []PurgeUse, size int) [][]PurgeUse {
 }
 
 // purgeGuardWith 只有库外水位有效时才把 Verified 标为真；否则按待处理拒绝。
-func purgeGuardWith(journal PurgeJournal) func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
+func purgeGuardWith(journal PurgeJournal, allowObjects bool) func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
 	return func(ctx context.Context, tx *ent.Tx, k per.PurgeKey) (per.PurgeScope, error) {
-		scope, err := PurgeGuard(ctx, tx, k)
+		scope, err := purgeGuard(ctx, tx, k, allowObjects)
 		if err != nil || journal == nil {
 			return per.PurgeScope{}, errors.Join(ErrPurgePending, err)
 		}

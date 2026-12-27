@@ -52,7 +52,7 @@ func readScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64
 	if err != nil {
 		return nil, errSecretFault
 	}
-	assets, err := tx.HcmPerAsset.Query().Where(a.TenantID(links[0].Tenant), a.SecretIDIn(ids...)).Select(a.FieldSecretID, a.FieldCategory).All(ctx)
+	assets, err := tx.HcmPerAsset.Query().Where(a.TenantID(links[0].Tenant), a.SecretIDIn(ids...)).Select(a.FieldSecretID, a.FieldCategory, a.FieldSizeBytes).All(ctx)
 	if err != nil {
 		return nil, errSecretFault
 	}
@@ -98,6 +98,9 @@ func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAss
 	case "ASSET":
 		scope.Certificate = certificateAsset(file)
 		scope.Mixed = scope.Mixed || len(uses) > 1
+		if file != nil && file.SizeBytes > 0 {
+			scope.Size = uint64(file.SizeBytes)
+		}
 	}
 	return scope, len(uses) > 0 && scope.Certificate
 }

@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarchivemap"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -64,6 +65,9 @@ type tenantPurge struct {
 // runTenantPurge 一个企业复用同一集合的清除依赖和混件接办器。
 func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
 	repo := data.PurgeAssemblyWithJournal(in.db, in.keys, in.tenant, in.at, in.deps.Journal)
+	if in.deps.Objects != nil {
+		repo = data.PurgeAssemblyWithObjects(in.db, in.keys, in.tenant, in.at, in.deps.Journal)
+	}
 	if repo.Store.Keys == nil {
 		return 0, nil
 	}
@@ -98,9 +102,14 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 	done, failure := 0, error(nil)
 	after := int64(0)
 	for page := 0; page < purgeDuePages; page++ {
-		// 已封闭件按行号续页，单件失败不阻断其余对象。
-		rows, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.EraseState("SEALED"), s.IDGT(after)).
-			Order(ent.Asc(s.FieldID)).Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch).Limit(purgeDuePage).All(ctx)
+		// 已封闭或删除中件按行号续页；旧系统迁出件和零代件不进入定时任务。
+		rows, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.EraseStateIn("SEALED", "DELETING"),
+			s.EraseEpochGT(0), s.IDGT(after)).Order(ent.Asc(s.FieldID)).
+			Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch, s.FieldEraseState).Limit(purgeDuePage).All(ctx)
+		if err != nil {
+			return done, err
+		}
+		rows, err = p.skipArchive(ctx, tenant, rows)
 		if err != nil {
 			return done, err
 		}
@@ -114,10 +123,42 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 	return done, failure
 }
 
-// retryPage 每份已封闭件单独执行，重复执行只核对既有回执。
+// skipArchive 排除有旧系统迁出凭据的原件，交给独立迁出删除者处理。
+func (p purgeDue) skipArchive(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) ([]*ent.HcmPerSecret, error) {
+	if len(rows) == 0 {
+		return rows, nil
+	}
+	ids := make([]int64, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	archived, err := p.repo.Store.DB.HcmPerArchiveMap.Query().Where(a.TenantID(tenant), a.SecretIDIn(ids...)).IDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	drop := map[int64]bool{}
+	for _, id := range archived {
+		drop[id] = true
+	}
+	out := make([]*ent.HcmPerSecret, 0, len(rows))
+	for _, row := range rows {
+		if !drop[row.ID] {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+// retryPage 每份已封闭件单独执行；删除中无删除器时明确报警，不静默跳过。
 func (p purgeDue) retryPage(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) (int, error) {
 	done, failure := 0, error(nil)
 	for _, row := range rows {
+		if row.EraseState == "DELETING" && p.svc.Objects == nil {
+			if failure == nil {
+				failure = fmt.Errorf("重试清除 %d: %w", row.ID, ErrPurgeStorage)
+			}
+			continue
+		}
 		key := per.PurgeKey{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: row.EraseEpoch}
 		if err := p.svc.Run(ctx, key); err != nil {
 			if failure == nil {

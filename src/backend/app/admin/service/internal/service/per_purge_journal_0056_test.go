@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
@@ -65,6 +66,18 @@ func (j *journal56) Confirm(_ context.Context, _ *ent.Tx, key per.PurgeKey, vers
 	return nil
 }
 
+// seed 将既有回执版本加入合成副本，不推进企业最新水位。
+func (j *journal56) seed(key per.PurgeKey, versions ...int64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.events[key] == nil {
+		j.events[key] = map[int64]bool{}
+	}
+	for _, v := range versions {
+		j.events[key][v] = true
+	}
+}
+
 // TestPER0056ScheduledPending 未接入库外副本时不得清除，返回待处理而非成功。
 func TestPER0056ScheduledPending(t *testing.T) {
 	f := dueFacts56(t)
@@ -108,5 +121,72 @@ func TestPER0056ScheduledJournalGap(t *testing.T) {
 	journal.events = map[per.PurgeKey]map[int64]bool{}
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt.Add(time.Second), DuePurgeDeps{Journal: journal}); !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil {
 		t.Fatalf("回执缺失仍清除：%v", err)
+	}
+}
+
+// storage56 模拟配置删除器后的查证与删除。
+type storage56 struct {
+	probes int
+}
+
+// Erase 只用于外删路径，本测试不发送新意图。
+func (s *storage56) Erase(context.Context, per.PurgeOrder) (per.PurgeResult, error) {
+	return per.PurgeAbsent, nil
+}
+
+// Probe 查询原对象并确认已不存在。
+func (s *storage56) Probe(context.Context, per.PurgeOrder) (per.PurgeResult, error) {
+	s.probes++
+	return per.PurgeAbsent, nil
+}
+
+// TestPER0056ScheduledDeletingProbe 删除中件配置删除器后按原版本查证并完成清除。
+func TestPER0056ScheduledDeletingProbe(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).SetEraseState("DELETING").SetEraseEpoch(1).ClearCipher().
+		SetObjectKey("synthetic-external").ExecX(f.ctx)
+	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(time.Now().UTC()).ExecX(f.ctx)
+	row := f.row56()
+	f.journal.seed(per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}, row.Version)
+	storage := &storage56{}
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal, Objects: storage}); err != nil {
+		t.Fatalf("删除中查证失败：%v", err)
+	}
+	if storage.probes != 1 || f.row56().EraseState != "PURGED" || f.row56().ObjectKey != nil {
+		t.Fatalf("删除中未按原对象查证：%d %s", storage.probes, f.row56().EraseState)
+	}
+}
+
+// TestPER0056ScheduledSkipsArchive 旧系统迁出件或零代封闭件不由定时任务触碰。
+func TestPER0056ScheduledSkipsArchive(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	// 模拟旧系统迁出的已封闭零代行；不能因无法取得新代次而反复报错。
+	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).SetEraseState("SEALED").SetEraseEpoch(0).ExecX(f.ctx)
+	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(time.Now().UTC()).ExecX(f.ctx)
+	f.db.HcmPerArchiveMap.Create().SetTenantID(1).SetObjectKind("MIXED").SetRowID(f.ref.ID).SetEdition(1).
+		SetFieldCode("ASSET").SetOriginalDigest(digest56("archive")).SetProofRef("archive-proof").SetState("MOVED").SetCommandID(1).
+		SetSecretID(f.ref.ID).ExecX(f.ctx)
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal}); err != nil {
+		t.Fatalf("定时任务触碰旧迁出件：%v", err)
+	}
+	if row := f.row56(); row.EraseState != "SEALED" || row.EraseEpoch != 0 {
+		t.Fatal("旧迁出件被定时任务改动", row.EraseState, row.EraseEpoch)
+	}
+}
+
+// TestPER0056ScheduledDeletingAlert 删除中结果不明且无删除器时必须明确报警且不改行。
+func TestPER0056ScheduledDeletingAlert(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).SetEraseState("DELETING").SetEraseEpoch(1).ClearCipher().
+		SetObjectKey("synthetic-external").ExecX(f.ctx)
+	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(time.Now().UTC()).ExecX(f.ctx)
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal}); !errors.Is(err, ErrPurgeStorage) {
+		t.Fatalf("删除中无删除器未明确报警：%v", err)
+	}
+	if row := f.row56(); row.EraseState != "DELETING" || row.ObjectKey == nil {
+		t.Fatal("删除中行被无删除器任务改动")
 	}
 }
