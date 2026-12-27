@@ -49,6 +49,7 @@ func TestPERTransferRevoke(t *testing.T) {
 	source := a.source(t, "co1", a.day)
 	saved := a.reader.call(t, transferPath+"create", source, 200)
 	row := approvalConfirm(t, a.reader, approvalAction(saved, "SUBMIT"))
+	row = a.receive15(t, row)
 	out := approvalConfirm(t, a.checker, approvalAction(row, "APPROVE"))
 	cmd := entryAction(out, "DISPATCH")
 	preview := a.reader.call(t, approvalPath+"preview", cmd, 200)

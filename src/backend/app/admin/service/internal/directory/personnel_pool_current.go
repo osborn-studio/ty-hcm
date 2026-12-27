@@ -20,6 +20,7 @@ func (x *workSession) attachPoolRows(all []*approvalTicket) error {
 			if task.PoolMode != (t.pool != nil) {
 				return ErrConflict
 			}
+			// 仅将已核实为池模式的真实任务加入批量回查。
 			if task.PoolMode {
 				ids = append(ids, task.ID)
 				byID[task.ID] = t.pool
@@ -64,9 +65,7 @@ func (t *approvalTicket) currentPool() error {
 		return ErrConflict
 	}
 	p.task = a
-	received := slices.ContainsFunc(t.tasks, func(r *ent.HcmTask) bool {
-		return r.StepNo == 1 && r.State == "APPROVED" && r.HandledBy != nil && r.AssigneeBindingID != nil && r.NodeCode == t.fixed.rule.Nodes[0].Code
-	})
+	received := slices.ContainsFunc(t.tasks, t.receivedTask)
 	var err error
 	p.current, err = p.plan.Current(v, received)
 	return err
@@ -135,10 +134,7 @@ func (t *approvalTicket) canHandlePool(action string, node flow.Node) bool {
 		return false
 	}
 	if action == "APPROVE" || action == "RETURN" {
-		if action == "APPROVE" && t.sourceKind() == "ENTRY" && (p.chosen == nil || p.chosen.ViewSet == "") {
-			return false
-		}
-		return p.live && p.chosen != nil && (action != "RETURN" || t.permit(t.me, "return", node.Code, "PENDING"))
+		return t.canDecidePool(action, node)
 	}
 	// 旧池还有人时不能无理由换人。
 	if p.live || p.excluded[t.me.Person] || !t.independentHandler(workActor(t.me)) {
@@ -169,4 +165,18 @@ func (t *approvalTicket) poolActions(out *api.WorkItem) bool {
 		}
 	}
 	return true
+}
+
+// receivedTask 仅已核准且能定位实办绑定的首步，才算实际完成了接收。
+func (t *approvalTicket) receivedTask(r *ent.HcmTask) bool {
+	return r.StepNo == 1 && r.State == "APPROVED" && r.HandledBy != nil && r.AssigneeBindingID != nil && r.NodeCode == t.fixed.rule.Nodes[0].Code
+}
+
+// canDecidePool 终审入职需本人原件查看资格，退回还需专门授权。
+func (t *approvalTicket) canDecidePool(action string, node flow.Node) bool {
+	p := t.pool
+	if action == "APPROVE" && t.sourceKind() == "ENTRY" && (p.chosen == nil || p.chosen.ViewSet == "") {
+		return false
+	}
+	return p.live && p.chosen != nil && (action != "RETURN" || t.permit(t.me, "return", node.Code, "PENDING"))
 }

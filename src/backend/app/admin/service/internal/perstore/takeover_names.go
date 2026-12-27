@@ -43,7 +43,7 @@ func (s *Takeover) ReadNames(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	for _, v := range rows {
-		if v.MatchEpoch == nil || *v.MatchEpoch != d.MatchEpoch || v.SetDigest == nil || v.CandidateID == nil || v.Generation >= math.MaxInt32 || *v.SetDigest != *rows[0].SetDigest {
+		if v.MatchEpoch == nil || *v.MatchEpoch != d.MatchEpoch || v.SetDigest == nil || v.CandidateID == nil || v.Generation == math.MaxInt32 || *v.SetDigest != *rows[0].SetDigest {
 			return flow.ErrConflict
 		}
 	}
@@ -93,6 +93,7 @@ func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand
 	if len(s.Reviewers) == 0 {
 		state = "BLOCKED"
 	}
+	// 换代后保留候选对象，为每条核对记录绑定接手人。
 	var updates []*ent.HcmPerReviewCreate
 	for _, v := range s.Names {
 		u := tx.HcmPerReview.Create().SetTenantID(v.TenantID).SetBookID(v.BookID).SetRevisionID(v.RevisionID).
@@ -101,6 +102,7 @@ func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand
 			SetGeneration(v.Generation + 1).SetSetDigest(s.Basis).SetBasisDigest(s.Basis).SetState(state).SetNillablePhotoState(v.PhotoState)
 		updates = append(updates, u)
 	}
+	// 没有合格核对人只登记受阻，不能下发待办。
 	rows, err := tx.HcmPerReview.CreateBulk(updates...).Save(ctx)
 	if err != nil || state == "BLOCKED" {
 		return err

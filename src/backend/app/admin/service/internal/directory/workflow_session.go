@@ -14,10 +14,11 @@ import (
 
 // Workflow 对应一次当前登录的流程请求。
 type Workflow struct {
-	ApprovalViews ApprovalViews  // 本次真实审批的必看件核对，不从请求体取值。
-	Endpoint      string         // 后端固定接口名
-	User          identity.Actor // 原登录与选账代次
-	Editor        UserEditor     // 配置权限复验和 Holo 操作入口
+	ApprovalViews ApprovalViews     // 本次真实审批的必看件核对，不从请求体取值。
+	LegacyClosing func(string) bool // 由服务层设置，仅在锁内认定为旧审批时限制动作。
+	Endpoint      string            // 后端固定接口名
+	User          identity.Actor    // 原登录与选账代次
+	Editor        UserEditor        // 配置权限复验和 Holo 操作入口
 }
 
 // workSession 所有候选人和个人权限均取自同一事务。
@@ -52,6 +53,7 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 		}
 		return fn(x)
 	}}
+	// 配置操作必须取得涉及账号的完整锁集，普通办理沿用流程锁。
 	run := w.Editor.Access.WithWork
 	if config {
 		run = w.Editor.Access.WithAccounts
@@ -63,8 +65,8 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 	return err
 }
 
-// begin 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
-func (x *workSession) begin(w Workflow, config bool) error {
+// loadWorkTeam 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
+func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 	x.approvalViews = w.ApprovalViews
 	db, a := x.Tx.Client(), x.Actor
 	if err := identity.RecheckBook(x.ctx, db, w.User); err != nil {
@@ -73,16 +75,25 @@ func (x *workSession) begin(w Workflow, config bool) error {
 	if err := x.checkAdmin(w, config); err != nil {
 		return err
 	}
+	// 按刚复验过的选账和身份代次装配本次团队。
 	k := scopeproof.Key{TenantID: a.TenantID, BookID: a.BookID, MembershipID: a.MembershipID, UserID: a.UserID, Epoch: a.Epoch, Choice: a.Choice, At: x.Now}
 	var err error
 	if x.team, err = scopeproof.TeamAt(x.ctx, db, k); err != nil {
 		return err
 	}
 	x.me = x.team.Members[a.MembershipID]
-	if err = x.loadTree(); err != nil {
+	return nil
+}
+
+// begin 仅需办理流程时再读取流程树与批准规则。
+func (x *workSession) begin(w Workflow, config bool) error {
+	if err := x.loadWorkTeam(w, config); err != nil {
 		return err
 	}
-	if err = x.loadRules(); err != nil {
+	if err := x.loadTree(); err != nil {
+		return err
+	}
+	if err := x.loadRules(); err != nil {
 		return err
 	}
 	return x.sources()

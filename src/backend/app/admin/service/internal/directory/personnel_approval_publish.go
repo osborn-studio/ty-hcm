@@ -61,13 +61,9 @@ func (x *workSession) makeApprovalRule(q *api.FixedRule, scope approvalScope) (f
 	a := x.Actor
 	r := flow.Rule{TenantID: a.TenantID, BookID: a.BookID, CompanyKey: scope.company, BusinessCode: "PER", FormKey: scope.form, Scope: []string{q.ObjectId}}
 	var err error
-	r.Nodes, err = x.makeNodes(q.Nodes)
+	r.Nodes, err = x.personnelNodes(scope.form, q.Nodes)
 	if err != nil {
 		return r, err
-	}
-	// 三类跨店表单的第一步只核接收，第二步才是终审。
-	if len(r.Nodes) == 2 && (scope.form == "transfer" || scope.form == "secondment") {
-		r.Nodes[0].Code, r.Nodes[0].Action = "receive", "receive"
 	}
 	// 半开区间使用整秒，避免数据库精度变化。
 	r.Start, err = time.Parse(time.RFC3339, q.From)
@@ -79,6 +75,22 @@ func (x *workSession) makeApprovalRule(q *api.FixedRule, scope approvalScope) (f
 		return r, ErrInvalid
 	}
 	return r, nil
+}
+
+// personnelNodes 旧协议只提供指派对象，步骤的业务含义由正式发布规则统一确定。
+func (x *workSession) personnelNodes(form string, in []*api.FlowTarget) ([]flow.Node, error) {
+	actions, err := flow.PersonnelActions(form, len(in))
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	nodes := make([]flow.Node, len(in))
+	for i, target := range in {
+		if target == nil || !x.validTarget(target) {
+			return nil, ErrInvalid
+		}
+		nodes[i] = flow.Node{Code: actions[i], Action: actions[i], Mode: target.Mode, RoleID: target.RoleId, PersonKey: target.PersonKey}
+	}
+	return nodes, nil
 }
 
 // insertApprovalRule 用实际门店键归并别名，不允许相同法人同店同时间发布两次。

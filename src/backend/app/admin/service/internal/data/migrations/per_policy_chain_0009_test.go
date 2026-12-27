@@ -35,11 +35,11 @@ func policyGap9(t *testing.T, laterFirst bool) *sql.DB {
 func TestPER0009PolicyGap(t *testing.T) {
 	t.Run("先一月", func(t *testing.T) {
 		db := policyGap9(t, false)
-		expectPER0009(t, db, perConfirm0009, "23514", "CONFIRMED", 2, "2028-01-02", 1, 4, "REQUESTED")
+		policyCheck9{t, db}.expectState(perConfirm0009, "23514", "CONFIRMED", 2, "2028-01-02", 1, 4, "REQUESTED")
 	})
 	t.Run("先三月", func(t *testing.T) {
 		db := policyGap9(t, true)
-		expectPER0009(t, db, perConfirm0009, "23514", "CONFIRMED", 2, "2028-01-02", 1, 3, "REQUESTED")
+		policyCheck9{t, db}.expectState(perConfirm0009, "23514", "CONFIRMED", 2, "2028-01-02", 1, 3, "REQUESTED")
 	})
 }
 
@@ -69,15 +69,15 @@ func TestPER0009PolicyReissue(t *testing.T) {
 	db := policyPair9(t, "2028-02-01")
 	replacePolicy9(t, db, 4, false)
 	// 即使有既存前件也不能单独提交作废，更不能先作废已收口的原版。
-	expectPER0009(t, db, perVoid0009, "23514", "VOIDED", "2028-02-03", 1, 3)
-	expectPER0009(t, db, perVoid0009, "23514", "VOIDED", "2028-02-03", 1, 4)
+	policyCheck9{t, db}.expectState(perVoid0009, "23514", "VOIDED", "2028-02-03", 1, 3)
+	policyCheck9{t, db}.expectState(perVoid0009, "23514", "VOIDED", "2028-02-03", 1, 4)
 	sameStart9(t, db, 5)
 	sameStart9(t, db, 6)
 	const read = `SELECT count(*)=2 FROM hcm_per_policy WHERE id IN (4,5) AND state=$1`
 	requireRollbackRows9(t, db, read, "VOIDED")
 	// 真正采用后，最后的核准版仍不得再作废。
 	adoptPER0009(t, db, 6)
-	expectPER0009(t, db, perVoid0009, "23514", "VOIDED", "2028-02-03", 1, 6)
+	policyCheck9{t, db}.expectState(perVoid0009, "23514", "VOIDED", "2028-02-03", 1, 6)
 	checkOK(t, PreparePER(t.Context(), db, signGuard9(t, db), func() error { return errPERGate }))
 }
 

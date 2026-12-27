@@ -28,6 +28,7 @@ func (s *PERApprovalScope) reviewKeys(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 同一复核的经办、核对人及候选人须一并纳入锁序。
 	for _, r := range rows {
 		s.reviews = append(s.reviews, r.ID)
 		s.bindings = append(s.bindings, r.BindingID)

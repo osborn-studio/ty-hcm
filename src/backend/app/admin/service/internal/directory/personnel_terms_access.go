@@ -63,10 +63,10 @@ func (t *approvalTicket) sourceKind() string {
 	return "ENTRY"
 }
 
-// crossStore 只有接收店与原店不同才需要接收店确认。
+// crossStore 只有实际更换门店才增加接收确认。同店换公司按两侧授权、一步终审处理。
 func (t *approvalTicket) crossStore() bool {
-	p := t.body.Term
-	return p != nil && p.Target != nil && p.Target.Store != "" && p.Target.Store != t.body.Store
+	d := t.body.Term.OtherSide()
+	return d != nil && d.Store != t.body.Term.Store
 }
 
 // handlerCode 异动只能进入对应的本地处理方。

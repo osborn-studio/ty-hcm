@@ -43,13 +43,11 @@ type takeoverInput struct {
 // takeoverDelta 只追加本次接手事实。历史经办和新经办双方均须回避原单及改期审批。
 // 原步骤、填写方式、已填内容、材料、补件单、原核验和历次参与记录不在更新范围内。
 type takeoverDelta struct {
-	revoke          takeoverLease // 撤销旧经办办理、待办、缓存和读件资格，旧链接及旧填写页失效。
-	next            takeoverLease // 新经办资格，连同委托人追加参与记录，禁止覆盖原创建或提交人。
-	principal       string        // 追加记录保留原委托键，不能写成当前根。
-	duty            string        // 仅延续当前经办步骤或移交核实，不含审批、亲验、处置及执行。
-	transferWriter  bool          // 仅可编辑的代录稿换绑填写人，本人填写权不移交。
-	recheckNames    bool          // 接手方曾核同名，须整组换代重核并保留旧结论。
-	recheckApproval bool          // 已批入职仅因换绑或范围失效换人时，执行前复查原批准资格。
+	revoke         takeoverLease // 撤销旧经办办理、待办、缓存和读件资格，旧链接及旧填写页失效。
+	next           takeoverLease // 新经办资格，连同委托人追加参与记录，禁止覆盖原创建或提交人。
+	principal      string        // 追加记录保留原委托键，不能写成当前根。
+	transferWriter bool          // 仅可编辑的代录稿换绑填写人，本人填写权不移交。
+	recheckNames   bool          // 接手方曾核同名，须整组换代重核并保留旧结论。
 }
 
 // decideTakeover 只产出同一事务要应用的变更，拒绝时不返回任何部分指令。
@@ -199,13 +197,15 @@ func (q takeoverInput) delta() takeoverDelta {
 		revoke: old, principal: q.principal, recheckNames: q.includesParty(q.reviewers...),
 		next: takeoverLease{owner: q.candidate, version: old.version + 1, ownerEpoch: old.ownerEpoch + 1, fillEpoch: old.fillEpoch + 1},
 	}
-	// 已批待到岗仅交核实事项，即使实际日期被锁也不能移交亲验。
-	if q.stage == "ARRIVAL" {
-		d.duty = "VERIFY_ONLY"
-		d.recheckApproval = q.cause == "REBOUND" || q.cause == "SCOPE_LOST"
-		return d
-	}
-	// 其他允许阶段只延续原步骤，员工本人填写始终不随经办转移。
-	d.duty, d.transferWriter = "CONTINUE", q.fillMode == "PROXY"
+	// 仅延续可编辑步骤时移交代录，员工本人填写始终不随经办转移。
+	d.transferWriter = q.duty() == "CONTINUE" && q.fillMode == "PROXY"
 	return d
+}
+
+// duty 已批待到岗只交核实事项，批准效力在办理当时按原经办现状核对。
+func (q takeoverInput) duty() string {
+	if q.stage == "ARRIVAL" {
+		return "VERIFY_ONLY"
+	}
+	return "CONTINUE"
 }

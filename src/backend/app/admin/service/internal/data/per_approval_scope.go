@@ -33,11 +33,15 @@ func (s *PERApprovalScope) Lock(ctx context.Context, tx *ent.Tx) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	// 办理记录和审批状态均在变更前占有，避免业务条件检查后再发现新版本。
-	if err = s.lockDecisions(ctx, tx); err != nil {
+	return s.lockApprovalRows(ctx, tx)
+}
+
+// lockApprovalRows 锁住原单和修订后，依次锁定审批状态、参与者及关联资源。
+func (s *PERApprovalScope) lockApprovalRows(ctx context.Context, tx *ent.Tx) (bool, error) {
+	if err := s.lockDecisions(ctx, tx); err != nil {
 		return false, err
 	}
-	if err = s.lockParticipants(ctx, tx); err != nil {
+	if err := s.lockParticipants(ctx, tx); err != nil {
 		return false, err
 	}
 	return true, s.lockResources(ctx, tx)

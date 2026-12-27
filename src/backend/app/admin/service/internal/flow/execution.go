@@ -280,3 +280,14 @@ func applied(e Execution, r Receipt) (Execution, error) {
 	e.State, e.ReceiptKey, e.ResultRef, e.IssueCode = "APPLIED", r.ReceiptKey, r.ResultRef, ""
 	return e, nil
 }
+
+// PersonnelExecutionBasis 由人事事务从原批准和当前指令装配的签署依据。
+type PersonnelExecutionBasis = personnelExecutionBasis
+
+// PersonnelExecutionReview 仅接收锁内复核的资料和权威回执。
+type PersonnelExecutionReview = personnelExecutionReview
+
+// ResolvePersonnelExecution 复用已验证的回查、受阻及关闭判定。
+func ResolvePersonnelExecution(e Execution, p PersonnelExecutionReview) (Execution, error) {
+	return resolvePersonnelExecution(e, p)
+}

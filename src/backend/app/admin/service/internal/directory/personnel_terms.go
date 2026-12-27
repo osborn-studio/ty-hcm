@@ -187,6 +187,10 @@ func (w Workflow) runTermSource(ctx context.Context, in *api.PersonnelTermReques
 	if !validTermRequest(in) {
 		return ErrInvalid
 	}
+	// 与停用入口共用只读动作核对，避免关联账号查键先读取无权来源。写入时仍在企业锁内重新核权。
+	if err := w.LegacyTermAccess(ctx, in, nil); err != nil {
+		return err
+	}
 	version, err := per.RecordID(in.SourceVersion)
 	if err != nil {
 		return ErrInvalid

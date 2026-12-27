@@ -17,6 +17,7 @@ func (x *workSession) sources() error {
 		return err
 	}
 	a := x.Actor
+	// 只读本企业、本账套且当前时刻仍有效的委托。
 	rows, err := x.Tx.HcmDelegation.Query().Where(hcmdelegation.TenantID(int64(a.TenantID)), hcmdelegation.BookID(a.BookID),
 		hcmdelegation.ValidFromLTE(x.Now), hcmdelegation.ValidUntilGT(x.Now), hcmdelegation.Or(hcmdelegation.RevokedAtIsNil(), hcmdelegation.RevokedAtGT(x.Now))).All(x.ctx)
 	if err != nil {
@@ -44,11 +45,18 @@ func (x *workSession) delegate(r *ent.HcmDelegation) error {
 	if a.BindingID != r.DelegateBindingID {
 		a = flow.Actor{}
 	}
+	// 只认已在本账套核准的委托范围。
 	d := flow.Delegation{TenantID: x.Actor.TenantID, BookID: x.Actor.BookID, BusinessCode: r.BusinessCode, NodeCode: r.NodeCode,
 		Start: r.ValidFrom, End: r.ValidUntil, Principal: p, Delegate: a, Approved: true}
 	if json.Unmarshal(r.ScopeSpec, &d.Scope) != nil || len(d.Scope) == 0 {
 		return ErrConflict
 	}
+	x.trackDelegation(r, d)
+	return nil
+}
+
+// trackDelegation 保留审批委托编号及人事委托版本，防止原号回查换用当前新授权。
+func (x *workSession) trackDelegation(r *ent.HcmDelegation, d flow.Delegation) {
 	x.delegates = append(x.delegates, d)
 	x.delegationIDs[orgDigest(d)] = r.ID
 	if r.BusinessCode == "PER" {
@@ -57,7 +65,6 @@ func (x *workSession) delegate(r *ent.HcmDelegation) error {
 		}
 		x.delegationVersions[r.ID] = r.Version
 	}
-	return nil
 }
 
 // rule 草稿取当前唯一规则，已提交取冻结版本，即便规则窗口后来到期。
@@ -67,6 +74,7 @@ func (t *ticket) rule() *workRule {
 		if r.row.RuleKey != workKey(t.Form.Business, t.Scope) || r.rule.BusinessCode != t.Form.Business || r.rule.Scope[0] != t.Form.ObjectId {
 			continue
 		}
+		// 原单已冻结时只认对应版本，不能因后续换版重新选规则。
 		if id := t.Value.Frozen.RuleID; id > 0 {
 			if r.row.ID == id {
 				return r
@@ -76,6 +84,7 @@ func (t *ticket) rule() *workRule {
 		if t.Now.Before(r.rule.Start) || !t.Now.Before(r.rule.End) || r.row.RevokedAt != nil && !t.Now.Before(*r.row.RevokedAt) {
 			continue
 		}
+		// 草稿命中多个有效窗口时拒绝选取，不能依赖查询次序。
 		if match != nil {
 			return nil
 		}
@@ -102,6 +111,7 @@ func (t *ticket) route(step int32) flow.Resolution {
 	base := flow.Resolution{TenantID: t.Actor.TenantID, BookID: t.Actor.BookID, BusinessCode: t.Form.Business, ScopeKey: t.Form.ObjectId,
 		NodeCode: node.Code, At: t.Now, OwnerKey: t.Value.Owner.PersonKey, SubmitterKey: t.Value.Owner.PersonKey}
 	in := flowroute.Input{Base: base, Node: node, Delegations: t.delegates}
+	// 仅直属主管指派读取实际组织关系，不用当前登录人代替。
 	if node.Mode == "MANAGER" {
 		in.Managers = t.managers()
 	}
@@ -122,6 +132,7 @@ func (t *ticket) selected(step int32) (flow.Candidate, error) {
 	if err != nil {
 		return flow.Candidate{}, err
 	}
+	// 同时核对应办人与代理来源，防止换绑后沿用旧指派。
 	for _, c := range r.Candidates {
 		if c.Assignee != a {
 			continue

@@ -116,6 +116,7 @@ func TestPERTransferFuture(t *testing.T) {
 	// 两个不同草稿不能各自消耗相同的预约。
 	second := a.reader.call(t, transferPath+"create", q, 200)
 	row := approvalConfirm(t, a.reader, approvalAction(saved, "SUBMIT"))
+	row = a.receive15(t, row)
 	out := approvalConfirm(t, a.checker, approvalAction(row, "APPROVE"))
 	a.reader.call(t, approvalPath+"preview", entryAction(out, "DISPATCH"), 409)
 	a.reader.call(t, approvalPath+"preview", approvalAction(second, "SUBMIT"), 409)

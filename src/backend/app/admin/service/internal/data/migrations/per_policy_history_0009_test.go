@@ -27,13 +27,13 @@ func TestPER0009CounterMove(t *testing.T) {
 	adoptPER0009(t, db, 3)
 	insertPER0009(t, db, perPolicy0009{id: 5, key: "other", from: "2028-02-01", state: "REQUESTED"})
 	confirmPER0009(t, db, 5)
-	expectPER0009(t, db, counterChoice9, "23514", 5, 3)
+	policyCheck9{t, db}.expectState(counterChoice9, "23514", 5, 3)
 	// 新保护已禁止只收口不改挂。模拟旧库恢复，仍需独立拒绝事后补挂。
 	tx := recoveryTx9(t, db)
 	confirmSuccessor(t, tx)
 	checkOK(t, tx.Commit())
 	requireCounter(t, db, 3, 1)
-	expectPER0009(t, db, counterChoice9, "23514", 4, 3)
+	policyCheck9{t, db}.expectState(counterChoice9, "23514", 4, 3)
 }
 
 // TestPER0009CounterClose 在核准后继的同一事务内可推进计数器，不能回退或再作废原版。
@@ -46,8 +46,8 @@ func TestPER0009CounterClose(t *testing.T) {
 	seatWrite9(t, tx, counterChoice9, 4, 3)
 	checkOK(t, tx.Commit())
 	// 原版虽无直接引用，仍受收口历史保护。
-	expectPER0009(t, db, perVoid0009, "23514", "VOIDED", "2028-02-02", 1, 3)
-	expectPER0009(t, db, counterChoice9, "23514", 3, 3)
+	policyCheck9{t, db}.expectState(perVoid0009, "23514", "VOIDED", "2028-02-02", 1, 3)
+	policyCheck9{t, db}.expectState(counterChoice9, "23514", 3, 3)
 	checkOK(t, Apply(t.Context(), db))
 }
 
@@ -60,12 +60,12 @@ func TestPER0009KeepPolicy(t *testing.T) {
 	// 先核准另一版本，证明失败来自改挂而非新版状态。
 	insertPER0009(t, db, perPolicy0009{id: 5, key: "another", from: "2028-04-01", state: "REQUESTED"})
 	confirmPER0009(t, db, 5)
-	t.Run("移除模板", func(t *testing.T) { expectPER0009(t, db, attach, "23514", nil, 12) })
+	t.Run("移除模板", func(t *testing.T) { policyCheck9{t, db}.expectState(attach, "23514", nil, 12) })
 	t.Run("改挂编制", func(t *testing.T) {
-		expectPER0009(t, db, `UPDATE hcm_per_capacity SET policy_id=$1 WHERE id=$2`, "23514", 5, 83)
+		policyCheck9{t, db}.expectState(`UPDATE hcm_per_capacity SET policy_id=$1 WHERE id=$2`, "23514", 5, 83)
 	})
 	t.Run("删除引用", func(t *testing.T) {
-		expectPER0009(t, db, `DELETE FROM hcm_per_period_lock WHERE id=$1`, "23514", 102)
+		policyCheck9{t, db}.expectState(`DELETE FROM hcm_per_period_lock WHERE id=$1`, "23514", 102)
 	})
 }
 

@@ -125,6 +125,7 @@ func (p *Parties) addBindings(ctx context.Context, tx *ent.Tx, owners, approved 
 	for _, v := range rows {
 		people[v.ID] = v.PersonKey
 	}
+	// 按原角色还原经办和批准人，未能还原的身份不能放行。
 	for _, id := range owners {
 		p.Handlers = append(p.Handlers, people[id])
 	}
@@ -144,6 +145,7 @@ func (p *Parties) approvedBindings(ctx context.Context, tx *ent.Tx, tenant int64
 		if t.State != "APPROVED" || t.NodeCode == "receive" {
 			continue
 		}
+		// 已批准的任务必须有真实签署人和办理时刻。
 		if t.AssigneeBindingID == nil || t.HandledBy == nil || t.HandledAt == nil {
 			return nil, flow.ErrConflict
 		}
@@ -152,6 +154,7 @@ func (p *Parties) approvedBindings(ctx context.Context, tx *ent.Tx, tenant int64
 			refs = append(refs, *t.DelegationID)
 		}
 	}
+	// 委托过的批准还需计入被代理人。
 	delegates, err := historicalDelegates(ctx, tx, tenant, refs)
 	return append(ids, delegates...), err
 }
@@ -163,11 +166,13 @@ func historicalDelegates(ctx context.Context, tx *ent.Tx, tenant int64, refs []i
 	if err != nil {
 		return nil, err
 	}
+	// 逐份记录委托双方，防止委托人本人参与独立处置。
 	found := map[int64]bool{}
 	for _, v := range rows {
 		found[v.ID] = true
 		ids = append(ids, v.PrincipalBindingID, v.DelegateBindingID)
 	}
+	// 少一份历史委托即无法确认回避关系。
 	for _, id := range refs {
 		if !found[id] {
 			return nil, flow.ErrConflict

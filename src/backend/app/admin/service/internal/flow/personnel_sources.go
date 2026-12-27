@@ -2,7 +2,7 @@
 package flow
 
 // NewPersonnelPool 从本笔业务核实的门店和表单确定顺序，入职单须核看原件。
-func NewPersonnelPool(base Resolution, employee string, nodes []Node, kind string, crossStore bool) *PersonnelPool {
+func (base Resolution) NewPersonnelPool(employee string, nodes []Node, kind string, crossStore bool) *PersonnelPool {
 	p := approvalPool{base: base, employee: employee, kind: singleApproval}
 	// 只有实际接收店与原店不同才启用两步，其他同店事项保持一步。
 	if crossStore {
@@ -25,6 +25,13 @@ func NewPersonnelPool(base Resolution, employee string, nodes []Node, kind strin
 	return &PersonnelPool{approvalPool: p}
 }
 
+// ReceiptStore 使用本单冻结目标店验证接收委托，不改变终审的原店范围。
+func (p *PersonnelPool) ReceiptStore(object string) {
+	if len(p.steps) == 2 && p.steps[0].receiving {
+		p.steps[0].store = object
+	}
+}
+
 // PoolSource 标记一条独立审批授权，绝不把同人的其他来源拼接进来。
 type PoolSource struct {
 	ViewSet    string    // 当前来源有资格核看的完整原件范围。
@@ -42,7 +49,7 @@ func (p *PersonnelPool) Include(step int32, s PoolSource) bool {
 	}
 	node := &p.steps[step-1]
 	base := p.base
-	base.NodeCode = node.nodeCode
+	base.NodeCode, base.ScopeKey = node.nodeCode, p.resolution(*node).ScopeKey
 	// 初次分派也逐条拒绝无效委托、本人和经办人。
 	if !s.Candidate.eligible(base) || s.Candidate.Assignee.PersonKey == p.employee || s.Candidate.Principal.PersonKey == p.employee {
 		return false

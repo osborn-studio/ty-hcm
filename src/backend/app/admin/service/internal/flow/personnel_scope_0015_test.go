@@ -26,6 +26,7 @@ func TestPER0015StoreScope(t *testing.T) {
 		{name: "跨店少走接收", kind: "TRANSFER", cross: true, nodes: []Node{one}, want: ErrInvalid},
 		{name: "同店多加接收", kind: "PART_TIME", nodes: two, want: ErrInvalid},
 	} {
+		// 每种业务都用本单冻结的步骤和接收店关系构建真实审批池。
 		t.Run(tc.name, func(t *testing.T) {
 			p := scopePool0015(tc)
 			missing, err := p.checkSubmission()
@@ -40,7 +41,7 @@ func TestPER0015StoreScope(t *testing.T) {
 // scopePool0015 按真实类别和门店关系组池，候选身份不变。
 func scopePool0015(tc scopeCase0015) *PersonnelPool {
 	base := pool0015(singleApproval)
-	p := NewPersonnelPool(base.base, base.employee, tc.nodes, tc.kind, tc.cross)
+	p := base.base.NewPersonnelPool(base.employee, tc.nodes, tc.kind, tc.cross)
 	p.revision = base.revision
 	p.revision.Frozen.Steps = int32(len(tc.nodes))
 	for i := range tc.nodes {

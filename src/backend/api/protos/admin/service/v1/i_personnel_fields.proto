@@ -1,0 +1,35 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_fields.proto";
+
+// 员工资料权限管理，复用当前企业和账套。
+service PersonnelStewards {
+  rpc ReadStewards(hcm.service.v1.StewardQuery) returns (hcm.service.v1.StewardList) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-fields/stewards/read" body: "*" };
+  }
+  rpc SetStewards(hcm.service.v1.StewardChange) returns (hcm.service.v1.StewardList) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-fields/stewards/set" body: "*" };
+  }
+}
+
+// 只有有效的负责人能读取或保存矩阵。
+service PersonnelFields {
+  rpc ReadFieldMatrix(hcm.service.v1.FieldScope) returns (hcm.service.v1.FieldPreview) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-fields/read" body: "*" };
+  }
+  rpc PreviewFieldMatrix(hcm.service.v1.FieldChange) returns (hcm.service.v1.FieldPreview) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-fields/preview" body: "*" };
+  }
+  rpc SaveFieldMatrix(hcm.service.v1.FieldChange) returns (hcm.service.v1.FieldPreview) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-fields/save" body: "*" };
+  }
+  rpc FieldHistory(hcm.service.v1.FieldHistoryQuery) returns (hcm.service.v1.FieldHistoryPage) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-fields/history" body: "*" };
+  }
+  rpc FieldNotices(hcm.service.v1.StewardQuery) returns (hcm.service.v1.FieldNoticeList) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-fields/notices" body: "*" };
+  }
+}

@@ -51,6 +51,12 @@ func termsSetup(t *testing.T) *termEnv {
 // setupTermCatalog 复用昨日实际入职和业务日，允许按表单隔离测试权限。
 func setupTermCatalog(t *testing.T, catalog func([]object) []object) *termEnv {
 	t.Helper()
+	return prepareTermCatalog(t, catalog).priorJob(t)
+}
+
+// prepareTermCatalog 先核实业务日和授权，以便在入职时构造真实的固定期限样本。
+func prepareTermCatalog(t *testing.T, catalog func([]object) []object) *termEnv {
+	t.Helper()
 	a := approvalAt(t, catalog, "4001")
 	loc, err := time.LoadLocation(a.book.TimeZone)
 	ensure(t, err)
@@ -62,9 +68,15 @@ func setupTermCatalog(t *testing.T, catalog func([]object) []object) *termEnv {
 		perDirect(t, a.fixture, id, action)
 	}
 	perDirect(t, a.fixture, a.account, "term_approve")
-	// 核对上一业务日实际生效结果。
-	priorRosterSample(t, a, day.AddDate(0, 0, -1))
-	return &termEnv{a, day, db.HcmPerEmployment.Query().OnlyX(ctx).EmploymentNo, id}
+	return &termEnv{a, day, "", id}
+}
+
+// priorJob 核对上一业务日实际生效结果。
+func (a *termEnv) priorJob(t *testing.T) *termEnv {
+	t.Helper()
+	priorRosterSample(t, a.approvalEnv, a.day.AddDate(0, 0, -1))
+	a.job = a.db.Client.HcmPerEmployment.Query().OnlyX(viewer.NewSystemViewerContext(t.Context())).EmploymentNo
+	return a
 }
 
 // publishTerms 批准同店异动规则，不允许借用入职表单规则。

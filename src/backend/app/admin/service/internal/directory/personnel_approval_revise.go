@@ -62,12 +62,7 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		return err
 	}
 	if len(rows) == 0 {
-		// 普通异动和离职以核准的任职依据受理，可以没有附件。入职等仍须原件。
-		switch old.FormKey {
-		case "term", "secondment", "transfer", "exit":
-			return nil
-		}
-		return ErrConflict
+		return checkEmptyMaterials(old.FormKey)
 	}
 	builders := make([]*ent.HcmFileRefCreate, 0, len(rows))
 	// 循环只建立语句，统一提交。
@@ -79,6 +74,15 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		builders = append(builders, b)
 	}
 	return t.Tx.HcmFileRef.CreateBulk(builders...).Exec(t.ctx)
+}
+
+// checkEmptyMaterials 异动和离职可只凭核准任职依据受理，入职等仍须原件。
+func checkEmptyMaterials(form string) error {
+	switch form {
+	case "term", "secondment", "transfer", "exit":
+		return nil
+	}
+	return ErrConflict
 }
 
 // rebindOriginal 同一段号的原件不允许更换来源或绑定。
@@ -105,23 +109,34 @@ func (t *approvalTicket) advanceDocket() error {
 		return nil
 	}
 	row := t.owners.docket
+	stage := t.nextDocketStage()
+	// 退回和撤回须先重开原在办，再以原持锁版本推进。
+	if t.Value.State == "RETURNED" || t.Value.State == "WITHDRAWN" {
+		if err := t.reopenDocket(); err != nil {
+			return err
+		}
+	}
+	return t.moveDocket(row, stage)
+}
+
+// nextDocketStage 入职保留核对与到岗节点，其他表单退回或撤回后重新提交。
+func (t *approvalTicket) nextDocketStage() string {
 	stage := t.Value.State
 	switch stage {
 	case "RETURNED", "WITHDRAWN":
 		if t.row.FormKey != "entry" {
-			stage = "SUBMIT"
-		} else if stage == "WITHDRAWN" {
-			stage = "VERIFY"
+			return "SUBMIT"
 		}
-		if err := t.reopenDocket(); err != nil {
-			return err
+		if stage == "WITHDRAWN" {
+			return "VERIFY"
 		}
 	case "APPROVED":
+		// 入职批准后还需等待真实到岗。
 		if t.row.FormKey == "entry" {
-			stage = "ARRIVAL"
+			return "ARRIVAL"
 		}
 	}
-	return t.moveDocket(row, stage)
+	return stage
 }
 
 // moveDocket 条件更新防止锁内切错原稿或覆盖新经办。

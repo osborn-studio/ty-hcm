@@ -15,17 +15,36 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 		return false
 	}
 	// 冻结规则产生的实办人与委托人都通过本方法验权，历史经办双向回避。
-	if t.owners != nil && (action == "approve" || action == "return") && t.owners.excluded(m.Person, t.aliases) {
+	if t.owners != nil && (action == "approve" || action == "return" || action == "receive" || action == "review") && t.owners.excluded(m.Person, t.aliases) {
 		return false
 	}
 	q := t.approvalRequest(m, action, node, state)
+	// 接收只核本单目标店，原店动作权不得代替。退回接收单还须有独立退回许可。
+	if node == "receive" && (action == "receive" || action == "return") {
+		return t.crossStore() && t.targetPermit(m, q)
+	}
 	if !t.storePermit(m, q, t.body.Store) {
 		return false
 	}
-	// 调动必须独立核对接收店。
+	return t.assignmentPermit(m, q)
+}
+
+// assignmentPermit 同店共用一份许可，跨店调动必须独立核对接收店。
+func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Request) bool {
 	if t.body.Term == nil || t.body.Term.Target == nil {
 		return true
 	}
+	if t.body.Term.OtherSide() == nil {
+		return t.body.Term.Target.Object == t.body.Object && t.body.Term.Store == t.body.Store
+	}
+	if !t.crossStore() {
+		return t.companyMovePermit(m, q)
+	}
+	return t.targetPermit(m, q)
+}
+
+// targetPermit 接收店对象、门店编号以及本次授权必须同时一致。
+func (t *approvalTicket) targetPermit(m *scopeproof.Colleague, q policy.Request) bool {
 	d := t.body.Term.Target
 	q.Objects = []string{d.Object}
 	return t.entryStore(d.Object) == d.Store && t.storePermit(m, q, d.Store)
@@ -33,8 +52,14 @@ func (t *approvalTicket) permit(m *scopeproof.Colleague, action, node, state str
 
 // storePermit 每一侧各有独立授权，不拼接两条不完整许可。
 func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, store string) bool {
+	return policy.Allows(q, t.storeGrants(m, q, store))
+}
+
+// storeGrants 按当前店和动作提取独立授权，配置核对和单据办理均不得跨店拼接。
+func (t *approvalTicket) storeGrants(m *scopeproof.Colleague, q policy.Request, store string) []policy.Grant {
 	node := q.Node
 	items := personnelItems(t.team.Catalog)
+	var grants []policy.Grant
 	for _, row := range m.Rows {
 		it, ok := items[row.ItemID]
 		if !ok || it.Action != q.Action || row.ObjectID != q.Objects[0] || row.Kind != "STORE" || row.Key != store || row.Group != "" {
@@ -42,11 +67,11 @@ func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, 
 		}
 		p, err := scopecatalog.NormalizeProfile(it.Profile)
 		// 原始许可已由 TeamAt 批量排除明确拒绝。
-		if err == nil && p.Node == node && approvalAllowed(q, p, row) {
-			return true
+		if err == nil && p.Node == node {
+			grants = append(grants, approvalGrant(q, p, row))
 		}
 	}
-	return false
+	return grants
 }
 
 // approvalAllowed 按签发时的期限、动作和字段用途构造一份完整许可。
@@ -69,15 +94,30 @@ func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, 
 		q.Flow = "submit"
 		q.Fields = map[string]string{"name": "write", "staffNo": "write"}
 	}
-	// 接收、处置和例外退回必须分别使用确认用途的独立授权。
-	if action == "receive" || action == "recover" || action == "exception_return" || action == "execute" || action == "terminate" || action == "takeover" {
+	// 接收、处置、例外退回与双人取消分别使用确认用途的独立授权。
+	switch action {
+	case "receive", "recover", "exception_return", "execute", "terminate", "takeover", "cancel", "cancel_confirm":
 		q.Flow = "confirm"
 	}
 	q.Maker = t.body.Owner
-	if t.body.Term != nil {
-		t.termFields(&q)
+	// 已批准的到岗查验按员工本人回避。原经办兼任查验须另有权限及本人亲验凭据。
+	if t.owners != nil && (action == "execute" && t.body.Term == nil || action == "cancel" || action == "cancel_confirm") {
+		q.Maker = t.partyRoot(t.owners.docket.SubjectKey)
+		q.Actor = t.partyRoot(m.Person)
 	}
+	t.reviewFields(&q)
 	return q
+}
+
+// reviewFields 在通用字段上按冻结的业务用途选取专属审批动作。
+func (t *approvalTicket) reviewFields(q *policy.Request) {
+	if t.body.Term != nil {
+		t.termFields(q)
+	}
+	// 历史采用与入职字段相同，审批授权各自独立。
+	if t.body.History != nil && q.Action == "approve" {
+		q.Action = "history_approve"
+	}
 }
 
 // canAct 只有原经办人能递交或重送，审批、撤回、受阻处置分别核权。

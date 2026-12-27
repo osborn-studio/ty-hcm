@@ -81,16 +81,29 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	return nil
 }
 
-// docketVersions 调动、支援须同一次查询中复核两侧公司与门店，不按当前选中账套替代。
-func (t *approvalTicket) docketVersions(d *ent.HcmPerDocket) (*docketSnapshot, error) {
+// docketCompanies 送审、接手和执行都按批准来源核对登记，不能以重复本店代替空的另一门店。
+func (t *approvalTicket) docketCompanies(d *ent.HcmPerDocket) ([]string, error) {
 	companies := []string{d.CompanyKey}
-	if p := t.body.Term; p != nil && p.Target != nil {
-		if d.OtherOrgID == nil || fmt.Sprint(*d.OtherOrgID) != p.Target.Store {
+	p := t.body.Term
+	if p != nil && p.Target != nil && (p.Store != t.body.Store || p.Company != d.CompanyKey) {
+		return nil, ErrConflict
+	}
+	if dest := p.OtherSide(); dest != nil {
+		if d.OtherOrgID == nil || fmt.Sprint(*d.OtherOrgID) != dest.Store {
 			return nil, ErrConflict
 		}
-		companies = append(companies, p.Target.Company)
+		companies = append(companies, dest.Company)
 	} else if d.OtherOrgID != nil {
 		return nil, ErrConflict
+	}
+	return companies, nil
+}
+
+// docketVersions 调动、支援须同一次查询中复核两侧公司与门店，不按当前选中账套替代。
+func (t *approvalTicket) docketVersions(d *ent.HcmPerDocket) (*docketSnapshot, error) {
+	companies, err := t.docketCompanies(d)
+	if err != nil {
+		return nil, err
 	}
 	// 一笔读取覆盖全部已获授权的目标公司。
 	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, companies)

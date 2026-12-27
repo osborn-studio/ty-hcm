@@ -15,12 +15,12 @@ func TestPER0009PolicyAtomic(t *testing.T) {
 	confirmPER0009(t, db, 11)
 	insertPER0009(t, db, perPolicy0009{id: 12, key: "independent", from: "2028-02-01", state: "REQUESTED"})
 	// 任何单独提交都会留下缺口，逐一核验拒绝码。
-	expectPER0009(t, db, closePolicy9, "23514", "2028-02-01", 12, 1, 11)
-	expectPER0009(t, db, perVoid0009, "23514", "VOIDED", "2028-01-20", 1, 11)
-	expectPER0009(t, db, "DELETE FROM hcm_per_policy WHERE tenant_id=$1 AND id=$2", "23514", 1, 11)
+	policyCheck9{t, db}.expectState(closePolicy9, "23514", "2028-02-01", 12, 1, 11)
+	policyCheck9{t, db}.expectState(perVoid0009, "23514", "VOIDED", "2028-01-20", 1, 11)
+	policyCheck9{t, db}.expectState("DELETE FROM hcm_per_policy WHERE tenant_id=$1 AND id=$2", "23514", 1, 11)
 	const forge = `INSERT INTO hcm_per_policy(tenant_id,id,kind,policy_key,revision_no,spec,approval_ref,digest,valid_from,state)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`
-	expectPER0009(t, db, forge, "23514", 1, 19, "NUMBER", "new-rule", 1, `{"prefix":"P"}`, "ref", strings.Repeat("a", 64), "2028-01-01", "CONFIRMED")
+	policyCheck9{t, db}.expectState(forge, "23514", 1, 19, "NUMBER", "new-rule", 1, `{"prefix":"P"}`, "ref", strings.Repeat("a", 64), "2028-01-01", "CONFIRMED")
 }
 
 // closePolicy9 是合法收口和仅提交半笔两个分支的共同语句。

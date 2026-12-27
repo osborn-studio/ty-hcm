@@ -85,7 +85,7 @@ func (x *workSession) publishApproval(in *api.PersonnelRuleRequest, form string)
 	if err != nil {
 		return nil, err
 	}
-	action := map[string]string{"history": "PER_HISTORY_RULE", "entry": "PER_RULE", "term": "PER_TERM_RULE", "transfer": "PER_TRANSFER_RULE", "secondment": "PER_AUX_RULE", "exit": "PER_EXIT_RULE", "resolution": "PER_RESOLUTION_RULE"}[form]
+	action := publicationCode(form)
 	req := x.request(action, q.RequestKey, form+":"+orgDigest(company, store)[:40], in)
 	return x.releaseApproval(q, req, approvalScope{company: company, form: form}, rules)
 }
@@ -130,4 +130,9 @@ func (x *workSession) entryStore(id string) string {
 		}
 	}
 	return key
+}
+
+// publicationCode 规则回查和发布共用固定表单对应的原受理域。
+func publicationCode(form string) string {
+	return map[string]string{"history": "PER_HISTORY_RULE", "entry": "PER_RULE", "term": "PER_TERM_RULE", "transfer": "PER_TRANSFER_RULE", "secondment": "PER_AUX_RULE", "exit": "PER_EXIT_RULE", "resolution": "PER_RESOLUTION_RULE"}[form]
 }

@@ -56,6 +56,8 @@ func acceptanceP01Onboarded(t *testing.T) (*approvalEnv, object) {
 // acceptanceP01SecondOrigin 第二人使用独立核验标识和第二公司编号规则。
 func acceptanceP01SecondOrigin(t *testing.T, a *approvalEnv) {
 	t.Helper()
+	// 第二公司独立核准资料版，不能沿用首家公司的名册权限。
+	seedMatrix12(t, a, "co2")
 	row := sourceRow()
 	row["external"], row["verified"] = "0008", strings.Repeat("d", 64)
 	raw, sum := digestSpec(t, row)

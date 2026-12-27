@@ -32,10 +32,11 @@ type personnelTaskPool struct {
 
 // poolAssignment 保留一条可独立重查的授权，按池行唯一标识。
 type poolAssignment struct {
-	flow.PoolSource        // 实际及应办双方和不可替换的来源。
-	Basis           string // 绑定资格、授权证明和当前规则的摘要。
-	ID              int64  // 本次选定的真实池行，初派前为零。
-	Version         int64  // 原行条件更新版本。
+	flow.PoolSource            // 实际及应办双方和不可替换的来源。
+	Basis           string     // 绑定资格、授权证明和当前规则的摘要。
+	Pair            *[2]string `json:",omitempty"` // 委托实际使用的受托人和委托人授权号。
+	ID              int64      // 本次选定的真实池行，初派前为零。
+	Version         int64      // 原行条件更新版本。
 }
 
 // attachPools 先按账套批量查登记，再依当前修订分派，办公列表不逐行访问数据库。
@@ -55,6 +56,11 @@ func (x *workSession) attachPools(all []*approvalTicket) error {
 			tickets[t.record.ID] = t
 		}
 	}
+	return x.loadPoolRows(all, rows, tickets)
+}
+
+// loadPoolRows 收齐历任名单和必看件后，才能据实时资格解析已登记的任务。
+func (x *workSession) loadPoolRows(all []*approvalTicket, rows []*ent.HcmPerDocket, tickets map[int64]*approvalTicket) error {
 	if len(rows) > 0 {
 		if err := x.poolHistory(rows, tickets); err != nil {
 			return err
@@ -91,10 +97,20 @@ func (t *approvalTicket) preparePool() error {
 		base.SubmitterKey = base.OwnerKey
 	}
 	// 按稳定顺序构造服务器预览凭据。
-	p.plan = flow.NewPersonnelPool(base, p.docket.SubjectKey, t.fixed.rule.Nodes, t.sourceKind(), t.crossStore())
+	nodes := t.fixed.rule.Nodes
+	p.plan = base.NewPersonnelPool(p.docket.SubjectKey, nodes, t.sourceKind(), len(nodes) == 2)
+	if t.crossStore() {
+		p.plan.ReceiptStore(t.body.Term.Target.Object)
+	}
 	if err := t.currentPool(); err != nil {
 		return err
 	}
+	return t.poolRoutes(base)
+}
+
+// poolRoutes 只遍历本修订冻结的节点，不再重新选择规则。
+func (t *approvalTicket) poolRoutes(base flow.Resolution) error {
+	p := t.pool
 	for i, n := range t.fixed.rule.Nodes {
 		base.NodeCode = n.Code
 		route, err := t.poolRoute(base, n)
@@ -109,11 +125,8 @@ func (t *approvalTicket) preparePool() error {
 
 // poolRoute 保留同一节点的全部候选，组织单人流程仍自行解析唯一人。
 func (t *approvalTicket) poolRoute(base flow.Resolution, n flow.Node) (flow.Resolution, error) {
-	in := flowroute.Input{Base: base, Node: n, Delegations: t.delegates}
+	in := t.nodeRoute(base, n)
 	// 按有效成员和角色解析规则。
-	if n.Mode == "MANAGER" {
-		in.Managers = t.approvalManagers()
-	}
 	for _, m := range t.team.Members {
 		in.Members = append(in.Members, flowroute.Member{Actor: workActor(m), RoleIDs: m.Roles, Allowed: t.permit(m, n.Action, n.Code, "PENDING")})
 	}
@@ -137,15 +150,10 @@ func (t *approvalTicket) poolAssignments(step int32, r flow.Resolution, n flow.N
 		if t.pool.excluded[c.Assignee.PersonKey] || t.pool.excluded[c.Principal.PersonKey] {
 			continue
 		}
-		m := t.team.Members[c.Assignee.MemberID]
-		for _, row := range t.poolGrants(m, n) {
-			s := t.poolSource(n, c, row)
-			t.originalScope(&s, n, row)
+		for _, pair := range t.grantPairs(n, c) {
+			s := t.poolSource(n, c, pair)
 			if t.pool.include(step, &s) {
 				rows = append(rows, s)
-			}
-			if c.Delegation != nil {
-				break
 			}
 		}
 	}
@@ -173,12 +181,16 @@ func poolSourceKey(r scopeproof.Row) string {
 // poolGrants 限本成员、当前账套和确切对象上完整覆盖本步的来源。
 func (t *approvalTicket) poolGrants(m *scopeproof.Colleague, n flow.Node) []scopeproof.Row {
 	q := t.approvalRequest(m, n.Action, n.Code, "PENDING")
+	store := t.body.Store
+	if n.Action == "receive" && t.crossStore() {
+		q.Objects, store = []string{t.body.Term.Target.Object}, t.body.Term.Target.Store
+	}
 	items := personnelItems(t.team.Catalog)
 	var grants []scopeproof.Row
 	// 先逐条核对身份范围和目录叶子，再复验授权用途。
 	for _, row := range m.Rows {
 		it, ok := items[row.ItemID]
-		if !ok || it.Action != q.Action || row.ObjectID != q.Objects[0] || row.Key != t.body.Store || row.Group != "" || !matchesRosterLeaf(it, row) {
+		if !ok || it.Action != q.Action || row.ObjectID != q.Objects[0] || row.Key != store || row.Group != "" || !matchesRosterLeaf(it, row) {
 			continue
 		}
 		p, err := scopecatalog.NormalizeProfile(it.Profile)

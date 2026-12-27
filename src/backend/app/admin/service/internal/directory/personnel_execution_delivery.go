@@ -42,6 +42,10 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 		return nil, ErrConflict
 	}
 	t.processor = d.processor
+	// 在已提交的尝试上再次核对实际确认和当前指令，只允许本次联系处理方。
+	if t.owners != nil {
+		return t.sendRegistered(d)
+	}
 	if err = t.inspectEntry("DISPATCH"); err != nil {
 		return nil, err
 	}
@@ -50,6 +54,18 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 		return nil, ErrConflict
 	}
 	return t.receiveEntry(d.command, "DISPATCH")
+}
+
+// sendRegistered 已登记单据必须先在投递事务重核资格、期间及当前代。
+func (t *entryExecution) sendRegistered(d *entryDelivery) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.loadRegistered("DISPATCH"); err != nil {
+		return nil, err
+	}
+	// 任一实际阻碍都不能产生投递回执。
+	if t.entryIssue() != "" || t.closing.Cause != "" {
+		return nil, ErrConflict
+	}
+	return t.registeredReceipt(d.command, "DISPATCH")
 }
 
 // receiveEntry 处理错误使本次事务回滚，不能把断连推断为未生效。

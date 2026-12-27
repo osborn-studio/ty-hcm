@@ -6,6 +6,8 @@ import (
 	"errors"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -22,6 +24,20 @@ func personnelFailure(err error) error {
 
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
+	switch {
+	case errors.Is(err, flow.ErrMissingReceiptStep):
+		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
+	case errors.Is(err, flow.ErrRepublishPersonnel):
+		return kerr.Conflict("PER_CONFLICT", "原审批步骤已停用，请重新发布审批规则。")
+	case errors.Is(err, directory.ErrLegacyDisabled):
+		return kerr.Conflict("PER_LEGACY_DISABLED", "旧入口已停用，请使用新流程。已受理请求可按原请求号回查。")
+	default:
+		return personnelAccessStatus(err)
+	}
+}
+
+// personnelAccessStatus 不把未配置的内部依赖归为无权或不存在。
+func personnelAccessStatus(err error) *kerr.Error {
 	switch {
 	case errors.Is(err, roles.ErrInvalid):
 		return kerr.BadRequest("PER_INVALID", "请检查请求参数")

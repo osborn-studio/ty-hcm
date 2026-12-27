@@ -66,6 +66,14 @@ func (e *entrySession) process(s SelfAccess, action string) (*api.PersonnelDraft
 
 // authorize 先核同一条完整许可，再验证自然人绑定的当前版本。
 func (e *entrySession) authorize(s SelfAccess) error {
+	if err := e.entryAccess(s); err != nil {
+		return err
+	}
+	return e.verifySource()
+}
+
+// entryAccess 停用处理和旧入口复用登录、门店和自然人绑定。
+func (e *entrySession) entryAccess(s SelfAccess) error {
 	db := e.Tx.Client()
 	r, err := s.personnelSnapshot(e.ctx, db, e.Now)
 	if err != nil {
@@ -83,7 +91,7 @@ func (e *entrySession) authorize(s SelfAccess) error {
 	}
 	e.access, e.store = r, store
 	e.owner = flow.Actor{MemberID: e.Actor.MembershipID, BindingID: binding.ID, PersonKey: r.q.Actor}
-	return e.verifySource()
+	return nil
 }
 
 // verifySource 只接受核准人工来源和一致的原始版本。

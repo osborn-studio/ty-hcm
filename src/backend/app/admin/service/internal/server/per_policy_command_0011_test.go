@@ -20,7 +20,11 @@ import (
 // policyCatalog11 分别登记准备和核对。沿用已核准的真实组织目录及独立动作授权。
 func policyCatalog11(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
-	items = approvalItems(items)
+	return policyActions11(approvalItems(items))
+}
+
+// policyActions11 在各表单自己的经办和审批范围上附加独立配置资格。
+func policyActions11(items []object) []object {
 	for _, act := range []string{per.ConfigLoad, per.ConfigConfirm} {
 		p := object{"states": []string{"STATELESS"}, "fields": object{"config": []string{"write"}}}
 		if act == per.ConfigConfirm {
@@ -134,6 +138,12 @@ func configConfirmed11(t *testing.T, a *approvalEnv, maker, checker directory.Se
 	t.Helper()
 	draft := configDraft11(t, a)
 	draft.Draft.Until = "2028-02-01"
+	return a.confirmDraft11(t, maker, checker, draft)
+}
+
+// confirmDraft11 复用同一对实际经办和核准会话，保留各场景指定的原始配置内容。
+func (a *approvalEnv) confirmDraft11(t *testing.T, maker, checker directory.SelfAccess, draft directory.PolicyCommand) int64 {
+	t.Helper()
 	receipt, err := maker.ConfigurePolicy(t.Context(), draft)
 	ensure(t, err)
 	_, err = checker.ConfigurePolicy(t.Context(), policyDecision11(t, a, receipt.ID, 0))

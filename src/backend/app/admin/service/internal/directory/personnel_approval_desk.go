@@ -18,6 +18,7 @@ func (w Workflow) PersonnelApprovalDesk(ctx context.Context, q *api.DeskQuery) (
 		out.BookId, out.Zone = fmt.Sprint(x.Actor.BookID), x.team.Book.TimeZone
 		for _, t := range all {
 			if item := t.approvalItem(); item != nil {
+				w.legacyActions(t, item)
 				addWork(out, q.Tab, item)
 			}
 		}

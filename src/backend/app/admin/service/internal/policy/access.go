@@ -68,7 +68,7 @@ func valid(r Request) bool {
 	return validScope(r)
 }
 
-// validScope 目录展示与实际办理共用选账、对象、业务日和时刻校验。
+// validScope 目录展示、核准和实际办理共用选账、对象、业务日和时刻校验。
 func validScope(r Request) bool {
 	if r.Tenant < 1 || r.Book < 1 || r.Member < 1 || r.Menu == "" || r.Action == "" || len(r.Objects) == 0 || slices.Contains(r.Objects, "") {
 		return false

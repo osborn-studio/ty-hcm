@@ -1,0 +1,209 @@
+// 依据公司在当前树上的业务编码、主核算账套与真实人员关系复核资格。
+package directory
+
+import (
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	st "go-wind-admin/app/admin/service/internal/data/ent/hcmperstewardship"
+	"go-wind-admin/app/admin/service/internal/orgclock"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/orgperiod"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"slices"
+	"time"
+)
+
+// loadStores 当前账套只接受已核准的主核算范围。
+func (s *fieldSession) loadStores() error {
+	stores, err := s.fieldStores()
+	if err != nil {
+		return err
+	}
+	s.stores = stores[s.company]
+	if len(s.stores) == 0 {
+		return roles.ErrNotFound
+	}
+	slices.Sort(s.stores)
+	return nil
+}
+
+// fieldStores 按公司汇总已授权门店，总部也可单设。
+func (s *fieldSession) fieldStores() (map[string][]uint32, error) {
+	x := rosterSession{workSession: s.workSession}
+	x.access.q.Tenant = int64(s.Actor.TenantID)
+	if err := x.organization(); err != nil {
+		return nil, err
+	}
+	if err := x.books(); err != nil {
+		return nil, err
+	}
+	// 门店归属以企业当地日为准，不能套用服务进程时区。
+	day, err := orgclock.Day(s.Now, x.org.Zone)
+	if err != nil {
+		return nil, err
+	}
+	tree, err := orgperiod.At(x.org.Nodes, x.org.Root, day)
+	if err != nil {
+		return nil, err
+	}
+	s.orgProof = orgDigest(x.sources, day)
+	return s.includeEmployers(fieldUnits(&x, tree, day))
+}
+
+// fieldUnits 不借用其他公司的同名门店。
+func fieldUnits(x *rosterSession, tree map[uint32]orgperiod.Node, day string) map[string][]uint32 {
+	out := map[string][]uint32{}
+	for id, node := range tree {
+		company := fieldCompany(tree, id)
+		if node.Status == "ON" && company != "" && currentFieldBook(x, id, day) {
+			out[company] = append(out[company], id)
+		}
+	}
+	return out
+}
+
+// fieldCompany 总部及门店沿已核准上级追溯到最近的公司。
+func fieldCompany(nodes map[uint32]orgperiod.Node, id uint32) string {
+	kind := nodes[id].Kind
+	if kind != "STORE" && kind != "COMPANY" && kind != "SINGLE" {
+		return ""
+	}
+	// 已由 orgperiod.At 校验唯一根和无环结构。
+	for id != 0 {
+		n := nodes[id]
+		if n.Kind == "COMPANY" || n.Kind == "SINGLE" {
+			return n.Code
+		}
+		id = n.ParentID
+	}
+	return ""
+}
+
+// currentFieldBook 同日必须有唯一主核算覆盖。
+func currentFieldBook(x *rosterSession, id uint32, day string) bool {
+	start, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return false
+	}
+	main, _ := x.bookPartitions()
+	span := orgfacts.Period{From: day, Until: start.AddDate(0, 0, 1).Format(time.DateOnly)}
+	a := orgfacts.Assignment{TenantID: x.Actor.TenantID, OrgID: id, Period: span}
+	links, err := per.ExpandBooks(a, x.org, "HR", main)
+	return err == nil && len(links) == 1 && links[0].BookID == x.Actor.BookID && links[0].Period == span
+}
+
+// loadStewards 快照仅保留有效的原绑定，停用、换绑及离职均不占人数。
+func (s *fieldSession) loadStewards() error {
+	left, err := s.loadFieldPeople([]string{s.company})
+	if err != nil {
+		return err
+	}
+	for id, person := range s.people {
+		if left[fieldJob{s.company, person}] {
+			delete(s.people, id)
+		}
+	}
+	// 办理人自身必须仍具有效的实名绑定。
+	if s.people[s.Actor.MembershipID] == "" {
+		return ErrForbidden
+	}
+	s.current, err = s.Tx.HcmPerStewardship.Query().Where(st.TenantID(int64(s.Actor.TenantID)), st.CompanyKey(s.company), st.EndedAtIsNil()).Order(ent.Asc(st.FieldID)).All(s.ctx)
+	if err != nil {
+		return err
+	}
+	s.countStewards()
+	return nil
+}
+
+// countStewards 不同账号指向同一根时只计一次，不自动换绑。
+func (s *fieldSession) countStewards() {
+	s.active = map[uint32]string{}
+	seen := map[string]bool{}
+	for _, r := range s.current {
+		id := uint32(r.MemberID)
+		key := s.people[id]
+		if key != "" && key == r.ActorKey && !seen[key] && s.team.Members[id].BindingID == r.BindingID {
+			s.active[id], seen[key] = key, true
+		}
+	}
+}
+
+// loadFieldPeople 先归并同人再核雇佣，目录成员没有正式档案也能按管理员指定办理。
+func (s *fieldSession) loadFieldPeople(companies []string) (map[fieldJob]bool, error) {
+	day, err := orgclock.Day(s.Now, s.team.Book.TimeZone)
+	if err != nil {
+		return nil, err
+	}
+	s.day = day
+	people, err := s.Tx.HcmPerPerson.Query().Where(p.TenantID(int64(s.Actor.TenantID))).Select(p.FieldID, p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(s.ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 先还原全部有效别名，防止同一人以多个账号占用核准名额。
+	aliases, err := approvalAliasMap(people)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.indexPeople(aliases); err != nil {
+		return nil, err
+	}
+	return s.departed(people, companies)
+}
+
+// indexPeople 归并后本人身份不得以换账号规避。
+func (s *fieldSession) indexPeople(aliases map[string]string) error {
+	s.aliases = aliases
+	s.people = map[uint32]string{}
+	for id, m := range s.team.Members {
+		key := fieldPerson(m.Person, aliases)
+		if key == "" {
+			return ErrConflict
+		}
+		s.people[id] = key
+	}
+	return nil
+}
+
+// fieldPerson 拒绝循环别名。
+func fieldPerson(key string, aliases map[string]string) string {
+	for range len(aliases) + 1 {
+		if aliases[key] == "" {
+			return key
+		}
+		key = aliases[key]
+	}
+	return ""
+}
+
+// fieldJob 公司内的独立自然人。
+type fieldJob struct {
+	company string // 公司键
+	person  string // 归并后的自然人
+}
+
+// departed 按公司雇佣的半开业务日重算，返聘现职优先于历史离职。
+func (s *fieldSession) departed(people []*ent.HcmPerPerson, companies []string) (map[fieldJob]bool, error) {
+	rows, err := s.Tx.HcmPerEmployment.Query().Where(e.TenantID(int64(s.Actor.TenantID)), e.EmployerKeyIn(companies...)).
+		Select(e.FieldPersonID, e.FieldEmployerKey, e.FieldValidFrom, e.FieldValidUntil).All(s.ctx)
+	if err != nil {
+		return nil, err
+	}
+	roots := map[int64]string{}
+	for _, person := range people {
+		roots[person.ID] = fieldPerson(person.PersonKey, s.aliases)
+	}
+	// 以人员和公司为键判定离职，不把另一家公司的历史雇佣当成现职。
+	left := map[fieldJob]bool{}
+	for _, job := range rows {
+		key := fieldJob{job.EmployerKey, roots[job.PersonID]}
+		if key.person == "" {
+			return nil, ErrConflict
+		}
+		if prior, ok := left[key]; !ok || prior {
+			left[key] = job.ValidFrom.Format(time.DateOnly) > s.day || job.ValidUntil != nil && job.ValidUntil.Format(time.DateOnly) <= s.day
+		}
+	}
+	return left, nil
+}
