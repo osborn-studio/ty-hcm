@@ -16,9 +16,10 @@ const verifyPath = "enterprise-personnel-verify/"
 // verifyCatalog0036 在 0021 原件目录上追加逐件核验授权，其余项保持不变。
 func verifyCatalog0036(items []object) []object {
 	items = originalCatalog0015(items)
-	fields := object{"name": []string{"read"}, "identity.kind": []string{"read"}, "identity.number": []string{"read"},
-		"identity.photo": []string{"original"}, "identity.expiry": []string{"original"},
-		"bank.photo": []string{"original"}, "bank.holder": []string{"original"}}
+	fields := object{"name": []string{"read"}, "phone": []string{"read"}, "identity.kind": []string{"read"},
+		"identity.number": []string{"read"}, "identity.expiry": []string{"read"},
+		"identity.photo": []string{"original"}, "bank.name": []string{"read"}, "bank.number": []string{"read"},
+		"bank.holder": []string{"read"}, "bank.photo": []string{"original"}}
 	profile := object{"fields": fields, "states": []string{"VERIFY"}}
 	return append(items, object{"id": "per.verify", "resource": "personnel", "action": "verify", "name": "逐件核验",
 		"objects": items[0]["objects"], "profile": profile})

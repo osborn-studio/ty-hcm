@@ -58,12 +58,19 @@ func realOriginalsWith21(t *testing.T, env *approvalEnv) *originals21 {
 	t.Helper()
 	o := &originals21{approvalEnv: env}
 	o.platform.ApprovalViews = nil
-	var k envelope.EnvelopeKeys
-	k.Tenant, k.Version = 1, 1
-	rand.Read(k.SealKey[:])
-	rand.Read(k.MatchKey[:])
-	k.SealCheck, k.MatchCheck = k.Checks()
-	keys, err := data.NewSecretKeys([]data.SecretKey{{Item: "ASSET", Keys: k}})
+	// 原件与逐项核验说明使用同一企业的隔离密钥和匹配键。
+	var match [32]byte
+	rand.Read(match[:])
+	var keyRows []data.SecretKey
+	for _, item := range []string{"ASSET", "REASON"} {
+		var k envelope.EnvelopeKeys
+		k.Tenant, k.Version = 1, 1
+		k.MatchKey = match
+		rand.Read(k.SealKey[:])
+		k.SealCheck, k.MatchCheck = k.Checks()
+		keyRows = append(keyRows, data.SecretKey{Item: item, Keys: k})
+	}
+	keys, err := data.NewSecretKeys(keyRows)
 	ensure(t, err)
 	o.store = data.SecretRepo{DB: o.db.Client, Keys: keys, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
 	o.platform.Materials = func(int64) data.SecretRepo { return o.store }

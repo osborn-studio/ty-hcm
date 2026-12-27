@@ -126,11 +126,12 @@ func (k entryReviewScope) invalidateItems(ctx context.Context, tx *ent.Tx, value
 }
 
 // check 一次核验批量写入，不能在同一次提交中更改值或覆盖之前的结论。
-func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
+func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, material *materialForm) error {
+	f := &material.EntryForm
 	if f.Stage != "VERIFY" && f.Stage != "RETURNED" || len(q.Values) != 0 || q.Reason != 0 || len(q.Items) == 0 {
 		return roles.ErrInvalid
 	}
-	if err := q.checkVersions(ctx, tx); err != nil {
+	if err := q.checkVersions(ctx, tx, material); err != nil {
 		return err
 	}
 	rows := make([]*ent.HcmPerReviewCreate, 0, len(q.Items))
@@ -148,7 +149,7 @@ func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, f *EntryForm)
 }
 
 // checkVersions 通过和退回均不能被追加核验覆盖，旧代审查件不可复活。
-func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx) error {
+func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx, form *materialForm) error {
 	current, err := tx.HcmPerReview.Query().Where(r.TenantID(q.Tenant), r.BookID(q.Book), r.RevisionID(q.Target.Revision), r.Kind("FIELD")).ForUpdate().All(ctx)
 	if err != nil {
 		return err
@@ -156,16 +157,64 @@ func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx) error
 	if err = q.currentItems(current); err != nil {
 		return err
 	}
-	// 对应同一修订和核验人，一次核完本批实际证据。
-	ids := make([]int64, 0, len(q.Items))
+	// 逐项凭据按来源分别回查，缺失或混用均整批拒绝。
 	for _, item := range q.Items {
 		if item.Proof <= 0 {
 			return roles.ErrInvalid
 		}
-		ids = append(ids, item.Proof)
 	}
-	k := reviewProofScope{tenant: q.Tenant, book: q.Book, revision: q.Target.Revision, member: q.Member, binding: q.Binding, actor: q.Actor, principal: q.Principal}
-	return k.verify(ctx, tx, ids...)
+	if ids := evidenceProofs(q.Items); len(ids) > 0 {
+		k := reviewProofScope{tenant: q.Tenant, book: q.Book, revision: q.Target.Revision, member: q.Member, binding: q.Binding, actor: q.Actor, principal: q.Principal}
+		if err = k.verify(ctx, tx, ids...); err != nil {
+			return err
+		}
+	}
+	if err = q.verifyViewProofs(ctx, tx, form); err != nil {
+		return err
+	}
+	return q.verifyPhoneProofs(ctx, tx)
+}
+
+// evidenceProofs 只收旧证据类凭据，VIEW/PHONE 由各自作用域核对。
+func evidenceProofs(items []EntryItemDecision) []int64 {
+	var ids []int64
+	for _, item := range items {
+		if item.ProofKind == "" || item.ProofKind == "EVIDENCE" {
+			ids = append(ids, item.Proof)
+		}
+	}
+	return ids
+}
+
+// verifyViewProofs 核验查看凭据只认本次当事人、修订、原件版本和已展示记录。
+func (q EntryReviewCommand) verifyViewProofs(ctx context.Context, tx *ent.Tx, form *materialForm) error {
+	var items []EntryItemDecision
+	for _, item := range q.Items {
+		if item.ProofKind == "VIEW" {
+			items = append(items, item)
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	s := entryReviewViewScope{tenant: q.Tenant, book: q.Book, caseID: q.Target.Case, revision: q.Target.Revision,
+		ownerEpoch: q.OwnerEpoch, member: q.Member, binding: q.Binding, actor: q.Actor, command: q.Command}
+	return s.verify(ctx, tx, items, form)
+}
+
+// verifyPhoneProofs 手机号只认本命令密封的电话核实说明。
+func (q EntryReviewCommand) verifyPhoneProofs(ctx context.Context, tx *ent.Tx) error {
+	var ids []int64
+	for _, item := range q.Items {
+		if item.ProofKind == "PHONE" {
+			ids = append(ids, item.Proof)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	s := entryReviewPhoneScope{tenant: q.Tenant, caseID: q.Target.Case, command: q.Command}
+	return s.verify(ctx, tx, ids)
 }
 
 // currentItems 有效旧记录不可覆盖，已作废的核验须改代。
@@ -209,9 +258,20 @@ func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 
 // row 核验人和实际命令由上层身份锁确定，原件说明一律只存引用。
 func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerReviewCreate {
+	basis := q.Digest
+	if item.Basis != "" {
+		basis = item.Basis
+	}
 	b := tx.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetRevisionID(q.Target.Revision).
-		SetKind("FIELD").SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(q.Digest).SetProofID(item.Proof).
+		SetKind("FIELD").SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(basis).
 		SetActorKey(q.Actor).SetMemberID(q.Member).SetBindingID(q.Binding).SetCommandID(q.Command).SetDecidedAt(q.At)
+	// 核查证据列只指向人证证据；查看记录和密封说明由各自业务表回查，不混用外键。
+	if item.ProofKind == "" || item.ProofKind == "EVIDENCE" {
+		b.SetProofID(item.Proof)
+	}
+	if item.SourceKey != "" {
+		b.SetSourceKey(item.SourceKey)
+	}
 	if item.Reason > 0 {
 		b.SetReasonRef(item.Reason)
 	}

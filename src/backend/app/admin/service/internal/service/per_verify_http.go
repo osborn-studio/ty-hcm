@@ -176,14 +176,9 @@ func viewKey(key string) bool {
 	return len(key) >= 16 && len(key) <= 128
 }
 
-// VerifyEntryItem 逐项通过或退回补交。
+// VerifyEntryItem 逐项通过或退回补交，凭据按本次实际查看记录或密封说明回查。
 func (s *Platform) VerifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRequest) (*api.EntryVerifyReceipt, error) {
-	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
-		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || q.GetItem() == "" || q.GetGeneration() <= 0 {
-			return nil, roles.ErrInvalid
-		}
-		return nil, errVerifyDependency
-	})
+	return s.verifyEntryItem(ctx, q)
 }
 
 // ResolveEntryDispute 异议核实无误时写明结果。
