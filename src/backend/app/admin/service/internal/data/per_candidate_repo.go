@@ -62,8 +62,11 @@ func (q CandidateQuery) verified(ctx context.Context, tx *ent.Tx) (map[int64]boo
 
 // historical 有效和历史归属均参与冲突识别，已更正的错误标记不自动认领。
 func (q CandidateQuery) historical(ctx context.Context, tx *ent.Tx, hits map[int64]bool) error {
-	rows, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.Tenant), id.Kind("VERIFIED"), id.ReplacedByIsNil(),
-		id.Namespace(q.Document), id.ValueKey(q.Marker)).Order(ent.Asc(id.FieldID)).ForUpdate().All(ctx)
+	query := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.Tenant), id.Kind("VERIFIED"), id.ReplacedByIsNil(), id.ValueKey(q.Marker))
+	if q.Document != "" {
+		query.Where(id.Namespace(q.Document))
+	}
+	rows, err := query.Order(ent.Asc(id.FieldID)).ForUpdate().All(ctx)
 	if err != nil {
 		return err
 	}
@@ -129,4 +132,40 @@ func candidateOwner(r *ent.HcmPerPerson, roots map[int64]*ent.HcmPerPerson) *ent
 		return nil
 	}
 	return roots[*r.CanonicalID]
+}
+
+// RequireDocumentOwner 只取原申请的密封标记，提交和生效前均在企业锁内拒绝另一人占证。
+func (a ProfileAdoption) RequireDocumentOwner(ctx context.Context, tx *ent.Tx) error {
+	if tx == nil || a.Field != "ID" || a.Person <= 0 || a.Tenant <= 0 || a.Secret <= 0 {
+		return roles.ErrInvalid
+	}
+	row, err := tx.HcmPerSecret.Query().Where(secret.ID(a.Secret), secret.TenantID(a.Tenant), secret.PersonID(a.Person),
+		secret.Item("ID"), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).Select(secret.FieldMarker).ForUpdate().Only(ctx)
+	if err != nil {
+		return err
+	}
+	if row.Marker == nil || !digestOK(*row.Marker) {
+		return roles.ErrConflict
+	}
+	// 0019 标记本身包含证件类型，核实已密封版本时无需恢复原号或信任外部类型。
+	hits, err := (CandidateQuery{Tenant: a.Tenant, Marker: *row.Marker}).verified(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return a.requireSameRoot(ctx, tx, hits)
+}
+
+// requireSameRoot 当前根及已核归并别名之外只要还有一个命中，均须另行查明。
+func (a ProfileAdoption) requireSameRoot(ctx context.Context, tx *ent.Tx, hits map[int64]bool) error {
+	ids, err := (ProfileWorkQuery{Tenant: a.Tenant, Person: a.Person}).roots(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		delete(hits, id)
+	}
+	if len(hits) != 0 {
+		return roles.ErrConflict
+	}
+	return nil
 }
