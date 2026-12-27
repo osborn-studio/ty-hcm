@@ -9,7 +9,9 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -109,17 +111,110 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 	if r.Keys == nil || in.Command <= 0 || in.Docket == nil {
 		return nil
 	}
-	// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
-	done, err := r.namesRecorded(ctx, tx, in.Docket)
-	if err != nil || done {
+	// 无合格核对人挂起的当前组在补上来源后允许按新提交重派。
+	retry, err := r.blockedNames(ctx, tx, in.Docket)
+	if err != nil {
 		return err
+	}
+	if !retry {
+		// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
+		done, err := r.namesRecorded(ctx, tx, in.Docket)
+		if err != nil || done {
+			return err
+		}
 	}
 	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
 	q, ok, err := r.entryNameQuery(ctx, tx, in.Docket)
 	if err != nil || !ok {
 		return err
 	}
+	if retry {
+		return r.retryMatches(ctx, tx, in, q)
+	}
 	return r.settleMatches(ctx, tx, in, q)
+}
+
+// blockedNames 只把当前代全为 BLOCKED 且没有任务池的组视为可重派受阻。
+func (r SecretRepo) blockedNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, error) {
+	rows, err := tx.HcmPerReview.Query().Where(rv.TenantID(d.TenantID), rv.BookID(d.BookID), rv.RevisionID(d.RevisionID),
+		rv.Kind("NAME"), rv.MatchEpoch(d.MatchEpoch), rv.StateNEQ("INVALID")).All(ctx)
+	if err != nil || len(rows) == 0 {
+		return false, err
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.State != "BLOCKED" {
+			return false, nil
+		}
+		ids = append(ids, row.ID)
+	}
+	open, err := tx.HcmPerTaskPool.Query().Where(pool.ReviewIDIn(ids...), pool.ClosedAtIsNil()).Exist(ctx)
+	return !open, err
+}
+
+// retryMatches 来源补齐后升组代并重新派发，仍无来源则保持原受阻组。
+func (r SecretRepo) retryMatches(ctx context.Context, tx *ent.Tx, in nameSubmit, q CandidateQuery) error {
+	m, cands, err := entryMatches(ctx, tx, q)
+	if err != nil {
+		return err
+	}
+	hit := nameHit{match: m, cands: cands}
+	w, err := r.newDispatch(ctx, tx, in, hit)
+	if err != nil || w != nil && len(w.src) == 0 {
+		return err
+	}
+	// 补上来源或候选已变化时先核销旧受阻组，再按新代写入。
+	if err = r.expireBlocked(ctx, tx, in); err != nil {
+		return err
+	}
+	next, err := r.bumpEpoch(ctx, tx, in.Docket, in.At)
+	if err != nil {
+		return err
+	}
+	in.Docket = next
+	if m.State == "CONFLICT" {
+		return nil
+	}
+	if m.State != "CANDIDATES" || len(m.People) == 0 {
+		return r.firstNames(ctx, tx, in, m)
+	}
+	if w, err = r.newDispatch(ctx, tx, in, hit); err != nil {
+		return err
+	}
+	if err = w.write(); err != nil {
+		return err
+	}
+	return r.firstNames(ctx, tx, in, m)
+}
+
+// expireBlocked 只核销已挂起的当前代组并关闭遗留池，不删除原记录。
+func (r SecretRepo) expireBlocked(ctx context.Context, tx *ent.Tx, in nameSubmit) error {
+	d := in.Docket
+	ids, err := tx.HcmPerReview.Query().Where(rv.TenantID(d.TenantID), rv.BookID(d.BookID), rv.RevisionID(d.RevisionID),
+		rv.Kind("NAME"), rv.MatchEpoch(d.MatchEpoch), rv.StateNEQ("INVALID")).IDs(ctx)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	if err = invalidateReviews(ctx, tx, perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID}, ids); err != nil {
+		return err
+	}
+	return tx.HcmPerTaskPool.Update().Where(pool.ReviewIDIn(ids...), pool.ClosedAtIsNil()).
+		SetClosedAt(in.At).SetUpdatedAt(in.At).AddVersion(1).Exec(ctx)
+}
+
+// bumpEpoch 按当前原单版本升一个组代并返回更新后的快照。
+func (r SecretRepo) bumpEpoch(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, at time.Time) (*ent.HcmPerDocket, error) {
+	n, err := tx.HcmPerDocket.Update().Where(d.ID(row.ID), d.TenantID(row.TenantID), d.Version(row.Version), d.MatchEpoch(row.MatchEpoch)).
+		AddMatchEpoch(1).AddVersion(1).SetUpdatedAt(at).Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if n != 1 {
+		return nil, roles.ErrConflict
+	}
+	next := *row
+	next.MatchEpoch, next.Version = row.MatchEpoch+1, row.Version+1
+	return &next, nil
 }
 
 // settleMatches 候选在同事务派发，冲突只留证据不派任务。

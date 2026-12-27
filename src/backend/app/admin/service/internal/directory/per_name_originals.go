@@ -135,8 +135,8 @@ func (a NameOriginals) Bind() NameReview {
 	q.Views = a
 	q.Command.ProofFor = a.proofFor
 	c := &q.Command.Check
+	// 缺件核实标志由命令前已按服务端事实写入，不在绑定阶段清空。
 	c.NewID, c.Allowed, c.Viewed = true, true, false
-	c.MissingProof, c.Marker, c.Register, c.History = false, false, false, false
 	return q
 }
 

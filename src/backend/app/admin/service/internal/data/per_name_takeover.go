@@ -31,8 +31,8 @@ func (store SecretRepo) TakeoverNameSet(ctx context.Context, tx *ent.Tx, op *per
 		return err
 	}
 	for i := range rows {
-		if copies.has(rows[i].ID) {
-			rows[i].Photo = "AVAILABLE"
+		if st := copies.state(rows[i].ID); st != "" {
+			rows[i].Photo = st
 		}
 	}
 	op.NameDigest = takeoverSet(op, rows).Digest()
@@ -199,14 +199,19 @@ func (r SecretRepo) CopyNameOriginals(ctx context.Context, tx *ent.Tx, cmd *ent.
 		byID[person.ID] = person
 	}
 	for _, row := range rows {
-		if row.CandidateID == nil || !copies.has(*row.CandidateID) {
+		if row.CandidateID == nil {
 			continue
 		}
-		if err = copies.copy(ctx, tx, r, d, byID[*row.CandidateID], row.ID, cmd.ID); err != nil {
-			return err
+		state := copies.state(*row.CandidateID)
+		if state == "AVAILABLE" {
+			if err = copies.copy(ctx, tx, r, d, byID[*row.CandidateID], row.ID, cmd.ID); err != nil {
+				return err
+			}
 		}
-		if err = tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(ctx); err != nil {
-			return err
+		if state != "" {
+			if err = tx.HcmPerReview.UpdateOne(row).SetPhotoState(state).Exec(ctx); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

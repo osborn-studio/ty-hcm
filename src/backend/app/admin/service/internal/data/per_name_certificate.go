@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	emp "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"reflect"
 )
@@ -46,15 +49,90 @@ func (p NamePacket) RequireViewed(ctx context.Context, tx *ent.Tx, v per.ViewRou
 	return err
 }
 
-// expected 已看本人新证和旧档才计算意见依据，拒绝用替代证据标志绕过原件。
-func (p NamePacket) expected() NameEvidence {
+// NamePhotoProof 无照片旧档逐人核证的五项依据，全部由当前事务重算。
+type NamePhotoProof struct {
+	Available    bool // 候选原件仍可核看
+	MissingProof bool // 未收照片或已按规定清除有据
+	Marker       bool // 已核标记
+	Register     bool // 已有已核名册记录
+	History      bool // 已有工号经历
+}
+
+// NamePhotoProofFor 只把真实资料事实作为无照片核对依据，页面不能声明已核。
+func NamePhotoProofFor(ctx context.Context, tx *ent.Tx, s perstore.CandidateSet, candidate int64) (NamePhotoProof, error) {
+	state := candidatePhotoState(s, candidate)
+	if state == "" {
+		return NamePhotoProof{}, roles.ErrConflict
+	}
+	if state == "AVAILABLE" {
+		return NamePhotoProof{Available: true}, nil
+	}
+	if state != "NEVER" && state != "PURGED" {
+		return NamePhotoProof{}, roles.ErrConflict
+	}
+	row, ok := candidateRow(s, candidate)
+	if !ok {
+		return NamePhotoProof{}, roles.ErrConflict
+	}
+	ids := []int64{candidate, row.Root}
+	person, err := tx.HcmPerPerson.Get(ctx, candidate)
+	if err != nil {
+		return NamePhotoProof{}, roles.ErrConflict
+	}
+	copies, err := loadNameCopyBatch(ctx, tx, &ent.HcmPerDocket{TenantID: s.Tenant, BookID: s.Book}, []*ent.HcmPerPerson{person})
+	if err != nil {
+		return NamePhotoProof{}, err
+	}
+	// 旧件状态必须与冻结组一致，事后变化不能继续按缺件放行。
+	if copies.state(candidate) != state {
+		return NamePhotoProof{Available: true}, nil
+	}
+	proof := NamePhotoProof{MissingProof: true, Register: person.ProofRef != "" && person.PersonNo != ""}
+	marker, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(s.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"), id.ReplacedByIsNil()).Exist(ctx)
+	if err != nil {
+		return NamePhotoProof{}, err
+	}
+	history, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(s.Tenant), id.PersonIDIn(ids...)).Exist(ctx)
+	if err != nil {
+		return NamePhotoProof{}, err
+	}
+	proof.Marker, proof.History = marker, history
+	if !history {
+		employed, e := tx.HcmPerEmployment.Query().Where(emp.TenantID(s.Tenant), emp.PersonIDIn(ids...)).Exist(ctx)
+		if e != nil {
+			return NamePhotoProof{}, e
+		}
+		proof.History = employed
+	}
+	return proof, nil
+}
+
+// candidateRow 取冻结组中指定候选，缺失即不能继续。
+func candidateRow(s perstore.CandidateSet, candidate int64) (perstore.Candidate, bool) {
+	for _, row := range s.Rows {
+		if row.ID == candidate {
+			return row, true
+		}
+	}
+	return perstore.Candidate{}, false
+}
+
+// expected 已看本人新证和旧档才计算意见依据，回退不覆盖服务器重算事实。
+func (p NamePacket) expected(ctx context.Context, tx *ent.Tx) (NameEvidence, error) {
 	k := p.Command
 	c, s := k.Check, k.Set
 	c.Proof = 0
 	c.Viewed, c.Allowed, c.NewID = true, true, true
 	c.MissingProof, c.Register, c.Marker, c.History = false, false, false, false
+	proof, err := NamePhotoProofFor(ctx, tx, s, c.Candidate)
+	if err != nil {
+		return NameEvidence{}, err
+	}
+	if !proof.Available {
+		c.MissingProof, c.Register, c.Marker, c.History = proof.MissingProof, proof.Register, proof.Marker, proof.History
+	}
 	return NameEvidence{Check: c, Tenant: s.Tenant, Book: s.Book, Revision: s.Revision, Review: k.Review, Generation: k.Generation, Candidate: c.Candidate,
-		Version: c.Version, Epoch: s.Epoch, Digest: c.Set}
+		Version: c.Version, Epoch: s.Epoch, Digest: c.Set}, nil
 }
 
 // nameSeal 证据正文只保留不可逆的逐单签署摘要和候选定位，不复写姓名或号码。
@@ -67,7 +145,10 @@ type nameSeal struct {
 
 // seal 按已经闭合的每份展示、实际人和当前意见形成受控证据。
 func (p NamePacket) seal(ctx context.Context, tx *ent.Tx) (nameSeal, error) {
-	v := p.expected()
+	v, err := p.expected(ctx, tx)
+	if err != nil {
+		return nameSeal{}, err
+	}
 	scopes, err := p.viewed(ctx, tx)
 	if err != nil {
 		return nameSeal{}, err
@@ -110,7 +191,8 @@ func (p NamePacket) ProofFor(ctx context.Context, tx *ent.Tx, v NameEvidence) er
 	if id <= 0 || id != v.Check.Proof {
 		return roles.ErrConflict
 	}
-	if !p.sameEvidence(v) {
+	want, err := p.expected(ctx, tx)
+	if err != nil || !p.sameEvidence(v, want) {
 		return roles.ErrConflict
 	}
 	seal, err := p.seal(ctx, tx)
@@ -130,7 +212,7 @@ func (p NamePacket) ProofFor(ctx context.Context, tx *ent.Tx, v NameEvidence) er
 }
 
 // sameEvidence 证据号是留证后才取得的数据库主键，不参与原始意见摘要。
-func (p NamePacket) sameEvidence(v NameEvidence) bool {
+func (p NamePacket) sameEvidence(v, want NameEvidence) bool {
 	v.Proof, v.Check.Proof = 0, 0
-	return reflect.DeepEqual(v, p.expected())
+	return reflect.DeepEqual(v, want)
 }
