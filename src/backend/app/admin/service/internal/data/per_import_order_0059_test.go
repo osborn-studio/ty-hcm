@@ -46,15 +46,7 @@ func TestPER0059ImportOrder(t *testing.T) {
 		t.Fatal("锁前后未核实", calls, out.Err)
 	}
 	// 再次解开相同原件，模拟处理完成瞬间抵达首传截止。
-	op.Run = func(c context.Context, tx *ent.Tx, _ roles.AccountSnapshot, b *ImportSource) error {
-		rows, err := b.OriginalRows(tx, p, perfile.HireLayout)
-		if err != nil {
-			return err
-		}
-		_, err = b.SaveIssues(c, "company", rows)
-		*now = now.Add(24 * time.Hour)
-		return err
-	}
+	op.Run = expireOrder59(p, now)
 	out := r.TryImport(ctx, p, op)
 	if out.Err == nil || !out.CommitUnknown || r.Store.DB.HcmPerSecret.Query().ExistX(ctx) {
 		t.Fatal("超期仍提交或误作可重试", out)
@@ -72,4 +64,17 @@ func importOrder59(t *testing.T, p UploadPlan, calls *int) ImportOperation {
 		}
 		return nil
 	}}
+}
+
+// expireOrder59 先写入受控报告，再使原件到期，保证校验位于提交前。
+func expireOrder59(p UploadPlan, now *time.Time) func(context.Context, *ent.Tx, roles.AccountSnapshot, *ImportSource) error {
+	return func(c context.Context, tx *ent.Tx, _ roles.AccountSnapshot, b *ImportSource) error {
+		rows, err := b.OriginalRows(tx, p, perfile.HireLayout)
+		if err != nil {
+			return err
+		}
+		_, err = b.SaveIssues(c, "company", rows)
+		*now = now.Add(24 * time.Hour)
+		return err
+	}
 }

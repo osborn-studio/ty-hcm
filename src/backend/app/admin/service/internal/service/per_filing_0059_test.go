@@ -11,12 +11,7 @@ import (
 
 // TestPER0059Filing 发单前件、当前用途和正式内容副本缺一不可。
 func TestPER0059Filing(t *testing.T) {
-	p := previewHires(t, hireSheet(t), checkedHires)
-	v := p.lines[0]
-	k := HireKey{Basis: p.plan.Basis, Group: p.plan.Groups[0].Unit, Person: v.person, Match: v.match}
-	if k.Group.Key != v.notice.Key {
-		k.Group = p.plan.Groups[1].Unit
-	}
+	k, v := filingRow59(t)
 	i := &fakeHireTx{key: k, db: &fakeHires{}}
 	called := false
 	a := &filedIssuer{HireIssuer: i, use: func(_ context.Context, _ *ent.Tx, r perstore.ImportReceipt) (data.Adoption, error) {
@@ -35,4 +30,16 @@ func TestPER0059Filing(t *testing.T) {
 	if _, err := k.apply(t.Context(), a, v.row); err == nil || called {
 		t.Fatal("错误用途进入归单")
 	}
+}
+
+// filingRow59 组序与原表行序可不同，按登记键选中第一行的实际组。
+func filingRow59(t *testing.T) (HireKey, hireLine) {
+	t.Helper()
+	p := previewHires(t, hireSheet(t), checkedHires)
+	v := p.lines[0]
+	k := HireKey{Basis: p.plan.Basis, Group: p.plan.Groups[0].Unit, Person: v.person, Match: v.match}
+	if k.Group.Key != v.notice.Key {
+		k.Group = p.plan.Groups[1].Unit
+	}
+	return k, v
 }

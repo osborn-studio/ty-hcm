@@ -49,14 +49,7 @@ func (q ImportOperation) operation(r UploadRepo, p UploadPlan) roles.AccountOper
 	op := q.Accounts
 	a := r.Store.Session
 	keys := materialKeys{actor: a, target: materialTarget{tenant: p.Tenant, book: p.Book, user: int64(a.UserID), binding: p.Binding, root: p.Case, person: p.Person}}
-	op.Related = func(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
-		ids, err := keys.discover(ctx, tx)
-		if err != nil {
-			return nil, err
-		}
-		others, err := q.Accounts.Related(ctx, tx)
-		return append(ids, others...), err
-	}
+	op.Related = q.related(&keys)
 	// 原件资格与当前绑定须在真实业务锁内重验。
 	op.Run = func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
 		if err := keys.lockScope(ctx, tx); err != nil {
@@ -92,4 +85,16 @@ func (q ImportOperation) read(ctx context.Context, s roles.AccountSnapshot, src 
 	}
 	r.limitCommit(src.tx, row.Deadline)
 	return nil
+}
+
+// related 资料与开户的发现函数共用同一组材料版本，任何失配都须重新取锁。
+func (q ImportOperation) related(keys *materialKeys) func(context.Context, *ent.Tx) ([]uint32, error) {
+	return func(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
+		ids, err := keys.discover(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		others, err := q.Accounts.Related(ctx, tx)
+		return append(ids, others...), err
+	}
 }
