@@ -3,7 +3,6 @@ package data
 
 import (
 	"context"
-	"go-wind-admin/app/admin/service/internal/perstore"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
@@ -11,6 +10,7 @@ import (
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	h "go-wind-admin/app/admin/service/internal/data/ent/hcmperhold"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // retentionHolds 所有回执均以真实跟进编号索引，不能用日期或月份顶替。
@@ -29,7 +29,6 @@ func (f *retentionBatch) loadHolds(ctx context.Context, tx *ent.Tx, rows []*ent.
 		ids = append(ids, row.ID)
 	}
 	cases, jobs, episodes := f.origins()
-	// 获取整批各行关联。
 	// 先核本份关联，再取同次报到及同工作的完整更正链。
 	holds, err := tx.HcmPerHold.Query().Where(h.TenantID(f.tenant), h.RetentionIDIn(ids...), h.EndedAtIsNil()).All(ctx)
 	if err != nil {
@@ -101,6 +100,7 @@ func (f *retentionBatch) changes(ctx context.Context, tx *ent.Tx, ids []int64) e
 		return err
 	}
 	f.pending = unansweredRetention(proofs)
+	f.checkVersions()
 	return nil
 }
 
@@ -189,10 +189,7 @@ func (f *retentionBatch) received(v *ent.HcmPerFollowup) bool {
 
 // dailyReceipt 日键取本版实际覆盖日，不以同月的其他交接代替。
 func dailyReceipt(v *ent.HcmPerFollowup, handoff *ent.HcmPerHandoff, delivery *ent.HcmPerDelivery) bool {
-	period := "NONE"
-	if v.FromDay != nil {
-		period = v.FromDay.Format("D20060102")
-	}
+	period := followupPeriod(v)
 	if v.Routing != "WORK" || handoff == nil || handoff.FormatCode != "PER_DAY" || handoff.BookID != v.BookID {
 		return false
 	}
@@ -205,4 +202,37 @@ func dailyOrigin(v *ent.HcmPerFollowup, handoff *ent.HcmPerHandoff, period strin
 	source, _, err := perstore.FollowupKeys(v.ID)
 	return err == nil && handoff.SourceItem == source && handoff.PeriodKey == period && v.EmploymentID != nil &&
 		handoff.EmploymentID != nil && *handoff.EmploymentID == *v.EmploymentID
+}
+
+// checkVersions 只有同一日、同一事项的有效接续才能替代旧版，断链或多条后继均待核。
+func (f *retentionBatch) checkVersions() {
+	index := retentionIndex(f.items, func(v *ent.HcmPerFollowup) int64 { return v.ID })
+	successors := make(map[int64]int)
+	for _, v := range f.items {
+		prior := index[followupID(v.PriorID)]
+		if !retentionSuccessor(prior, v) {
+			f.pending[v.ID] = true
+			continue
+		}
+		if prior != nil {
+			successors[prior.ID]++
+		}
+	}
+	// 前件失去现行性，必须能在同一批事实中找到唯一后件。
+	for _, v := range f.items {
+		if v.SupersededAt != nil && successors[v.ID] != 1 {
+			f.pending[v.ID] = true
+		}
+	}
+}
+
+// retentionSuccessor 沿用逐日交接的版本规则，另核对办理归属与来源日。
+func retentionSuccessor(old, next *ent.HcmPerFollowup) bool {
+	if next.PriorID == nil {
+		return followsVersion(nil, next)
+	}
+	return old != nil && followsVersion([]*ent.HcmPerFollowup{old}, next) &&
+		old.BookID == next.BookID && old.SubjectKey == next.SubjectKey && old.CompanyKey == next.CompanyKey &&
+		old.EpisodeKey == next.EpisodeKey && old.OriginLineKey == next.OriginLineKey && old.Kind == next.Kind &&
+		followupPeriod(old) == followupPeriod(next)
 }
