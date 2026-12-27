@@ -21,14 +21,20 @@ var _ = binding.EncodeURL
 const _ = http.SupportPackageIsVersion1
 
 const OperationPersonnelAssignmentCreatePersonnelAssignment = "/admin.service.v1.PersonnelAssignment/CreatePersonnelAssignment"
+const OperationPersonnelAssignmentCreatePersonnelAssignmentEnd = "/admin.service.v1.PersonnelAssignment/CreatePersonnelAssignmentEnd"
+const OperationPersonnelAssignmentPreviewPersonnelAssignmentEnd = "/admin.service.v1.PersonnelAssignment/PreviewPersonnelAssignmentEnd"
 
 type PersonnelAssignmentHTTPServer interface {
 	CreatePersonnelAssignment(context.Context, *v1.PersonnelAssignmentRequest) (*v1.PersonnelApprovalReceipt, error)
+	CreatePersonnelAssignmentEnd(context.Context, *v1.PersonnelAssignmentEndRequest) (*v1.PersonnelApprovalReceipt, error)
+	PreviewPersonnelAssignmentEnd(context.Context, *v1.PersonnelAssignmentEndRequest) (*v1.PersonnelAssignmentEndPreview, error)
 }
 
 func RegisterPersonnelAssignmentHTTPServer(s *http.Server, srv PersonnelAssignmentHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel/assignments/create", _PersonnelAssignment_CreatePersonnelAssignment0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/assignments/end/preview", _PersonnelAssignment_PreviewPersonnelAssignmentEnd0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/assignments/end", _PersonnelAssignment_CreatePersonnelAssignmentEnd0_HTTP_Handler(srv))
 }
 
 func _PersonnelAssignment_CreatePersonnelAssignment0_HTTP_Handler(srv PersonnelAssignmentHTTPServer) func(ctx http.Context) error {
@@ -53,8 +59,54 @@ func _PersonnelAssignment_CreatePersonnelAssignment0_HTTP_Handler(srv PersonnelA
 	}
 }
 
+func _PersonnelAssignment_PreviewPersonnelAssignmentEnd0_HTTP_Handler(srv PersonnelAssignmentHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelAssignmentEndRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelAssignmentPreviewPersonnelAssignmentEnd)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.PreviewPersonnelAssignmentEnd(ctx, req.(*v1.PersonnelAssignmentEndRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelAssignmentEndPreview)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelAssignment_CreatePersonnelAssignmentEnd0_HTTP_Handler(srv PersonnelAssignmentHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelAssignmentEndRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelAssignmentCreatePersonnelAssignmentEnd)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.CreatePersonnelAssignmentEnd(ctx, req.(*v1.PersonnelAssignmentEndRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelApprovalReceipt)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelAssignmentHTTPClient interface {
 	CreatePersonnelAssignment(ctx context.Context, req *v1.PersonnelAssignmentRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
+	CreatePersonnelAssignmentEnd(ctx context.Context, req *v1.PersonnelAssignmentEndRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
+	PreviewPersonnelAssignmentEnd(ctx context.Context, req *v1.PersonnelAssignmentEndRequest, opts ...http.CallOption) (rsp *v1.PersonnelAssignmentEndPreview, err error)
 }
 
 type PersonnelAssignmentHTTPClientImpl struct {
@@ -70,6 +122,32 @@ func (c *PersonnelAssignmentHTTPClientImpl) CreatePersonnelAssignment(ctx contex
 	pattern := "/admin/v1/enterprise-personnel/assignments/create"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelAssignmentCreatePersonnelAssignment))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelAssignmentHTTPClientImpl) CreatePersonnelAssignmentEnd(ctx context.Context, in *v1.PersonnelAssignmentEndRequest, opts ...http.CallOption) (*v1.PersonnelApprovalReceipt, error) {
+	var out v1.PersonnelApprovalReceipt
+	pattern := "/admin/v1/enterprise-personnel/assignments/end"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelAssignmentCreatePersonnelAssignmentEnd))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelAssignmentHTTPClientImpl) PreviewPersonnelAssignmentEnd(ctx context.Context, in *v1.PersonnelAssignmentEndRequest, opts ...http.CallOption) (*v1.PersonnelAssignmentEndPreview, error) {
+	var out v1.PersonnelAssignmentEndPreview
+	pattern := "/admin/v1/enterprise-personnel/assignments/end/preview"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelAssignmentPreviewPersonnelAssignmentEnd))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

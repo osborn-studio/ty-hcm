@@ -14,6 +14,10 @@ func (t *approvalTicket) approvalDecision(q *api.PersonnelApprovalAction) (per.A
 			return per.ApprovalMove{}, err
 		}
 	}
+	// 越过原自然止日的提前结束不能再批准，按正式退回留在原单。
+	if q.Action == "APPROVE" && t.returnEnd() {
+		q.Action, q.Reason = "RETURN", "已越过原自然止日，提前结束申请退回"
+	}
 	v := t.Value
 	c := flow.Decision{Action: q.Action, Actor: workActor(t.me), Authorized: true, Number: v.Number, ExpectedVersion: v.Version, Generation: v.Generation, Reason: q.Reason}
 	if q.Action == "SUBMIT" {

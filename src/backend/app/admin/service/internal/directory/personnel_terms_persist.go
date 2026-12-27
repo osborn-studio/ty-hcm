@@ -9,6 +9,9 @@ import (
 // persistTerms 交接、旧段结束、新段和审计必须随同一个执行回执提交。
 func (v *termChange) persistTerms(cmd, event int64) error {
 	log := v.changeLog(cmd, event)
+	if v.end != nil {
+		return v.persistEnd(log)
+	}
 	if v.correction != nil {
 		return v.correction.persist(log)
 	}

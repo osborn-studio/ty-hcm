@@ -100,6 +100,17 @@ func moveDates(w *perstore.ExecutionPeriods, p *perstore.TermProof) error {
 		if p.Last == "" {
 			return nil
 		}
+	case "END_PART", "END_SUPPORT":
+		if p.NaturalLast == "" {
+			return nil
+		}
+		last, err := time.Parse(time.DateOnly, p.NaturalLast)
+		if err != nil {
+			return ErrConflict
+		}
+		end := last.AddDate(0, 0, 1)
+		w.Until = &end
+		return nil
 	case "SECONDMENT", "PART_TIME", "RELATION":
 		// 与接收侧、预占使用相同的自然日截止算法。
 		if p.Axis == "RELATION" && p.Last == "" {
@@ -128,6 +139,10 @@ func (t *entryExecution) obstacle() error {
 		c.Cause, c.Permanent = "PER_BASIS_INVALID", true
 	case t.entryIssue() != "":
 		c.Cause = "PER_DEPENDENCY"
+	}
+	// 提前结束的当前规则只允许记录受阻，退额仍须另行核实。
+	if c.Cause == "" && t.term != nil && t.term.end != nil && t.term.end.block != "" {
+		c.Cause, c.Permanent = t.term.end.block, t.term.end.block != "PER_DEPENDENCY"
 	}
 	// 预览不签当前时钟，保留实际批准版本及障碍来源。
 	c.Basis = orgDigest(t.registered.Instruction.BasisDigest, c.Cause, c.Permanent, c.Periods.Locks, c.Periods.Policies, t.gate, t.facts, t.registered.Confirmation)

@@ -39,6 +39,10 @@ func moveCatalog7(items []object) []object {
 	add("pay_approve", approvalProfile("approve", fields))
 	add("term_execute", moveExec7("term"))
 	add("secondment_execute", moveExec7("assignment"))
+	// 提前结束与原支援共用同一表单，取消、复核和终止分别授权。
+	add("secondment_cancel", moveExec7("assignment"))
+	add("secondment_cancel_confirm", moveExec7("assignment"))
+	add("secondment_terminate", moveExec7("assignment"))
 	return receptionItems15(items, "secondment")
 }
 

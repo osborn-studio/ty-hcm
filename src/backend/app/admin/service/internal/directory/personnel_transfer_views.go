@@ -26,7 +26,7 @@ func (p entryPayload) assignmentForm() string {
 		return "exit"
 	}
 	// 额外任职和调动有各自的固定流程。
-	if additionalAssignment(p.Term.Axis) {
+	if additionalAssignment(p.Term.Axis) || endAssignment(p.Term.Axis) {
 		return "secondment"
 	}
 	if p.Term.Axis == "TRANSFER" {

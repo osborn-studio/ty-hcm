@@ -36,6 +36,21 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 		return ErrInvalid
 	}
 	t.day = day
+	// 提前结束在正式提交日重新核对末日，不能借补填提交日保留已过日期。
+	if p.Term != nil && endAssignment(p.Term.Axis) {
+		today, err := t.businessToday()
+		if err != nil {
+			return err
+		}
+		p.Term.Submitted = today
+		v, err := t.loadTerm()
+		if err != nil {
+			return conflictOf(err)
+		}
+		if v.end == nil || v.end.plan.Action != "SUBMIT" {
+			return ErrConflict
+		}
+	}
 	return t.approvalTime(c)
 }
 

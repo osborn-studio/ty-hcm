@@ -117,6 +117,12 @@ func (t *approvalTicket) sealIntent(job *ent.HcmPerEmployment, in moveInput) err
 		return nil
 	case *api.PersonnelMoveRequest:
 		return t.sealMoveInput(job, q)
+	case *api.PersonnelAssignmentEndRequest:
+		// 提前结束不封存免占原因，但仍复核发起资格。
+		if !t.permit(t.me, "entry", "submit", "DRAFT") {
+			return ErrForbidden
+		}
+		return nil
 	case *api.PersonnelAssignmentRequest:
 		// 封存原因前先复核双方权限，不能给无权申请留下密文。
 		p := t.body.Term

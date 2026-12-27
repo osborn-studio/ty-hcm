@@ -12,6 +12,12 @@ import (
 // cancelEntry 未到期时不伪造已派发或受阻，保留完整占用。
 func (t *entryExecution) cancelEntry() (flow.Execution, error) {
 	e := t.current
+	// 提前结束只改止日，未执行前取消不会产生未到岗或退额后果。
+	if t.term != nil && t.term.end != nil && e.State == "READY" && e.AttemptNo == 0 && e.IssueCode == "" {
+		e.IssueCode, e.EvidenceRef = "PER_CANCEL", orgDigest(e.Identity, t.term.digest)
+		e.Version++
+		return e, nil
+	}
 	if e.State != "READY" || e.AttemptNo != 0 || e.IssueCode != "" {
 		return e, ErrConflict
 	}

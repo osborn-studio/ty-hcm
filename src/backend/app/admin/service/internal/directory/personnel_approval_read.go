@@ -91,7 +91,7 @@ func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*
 		}
 		// 单据必须与库内关联身份一致。
 		t := &approvalTicket{ticket: &ticket{workSession: x, record: c, row: r}, owners: owners[c.ID]}
-		if !t.decode() || r.FormKey != t.body.form() || ((r.FormKey == "transfer" || r.FormKey == "secondment") && t.body.Term.Target == nil) {
+		if !t.decode() || r.FormKey != t.body.form() || ((r.FormKey == "transfer" || r.FormKey == "secondment") && t.body.Term.Target == nil && !endAssignment(t.body.Term.Axis)) {
 			return nil, ErrConflict
 		}
 		out = append(out, t)
