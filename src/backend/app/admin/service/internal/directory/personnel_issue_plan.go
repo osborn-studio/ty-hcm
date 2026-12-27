@@ -30,17 +30,21 @@ func (e *entrySession) planIssue(s SelfAccess, in *api.PersonnelIssueRequest) (*
 
 // draftBuild 在同一只读事务复核原稿、登记和安排。
 func (e *entrySession) draftBuild(in *api.PersonnelIssueRequest) (*draftBuild, error) {
+	// 先锁定当前修订和版本。
 	d, err := e.currentEntry(in.GetDraft().GetRevisionId())
 	if err != nil {
 		return nil, err
 	}
+	// 来源、主体和版本必须与本次草稿一致。
 	if err = e.checkIssueDraft(d, in); err != nil {
 		return nil, err
 	}
+	// 登记行只按原单和已核主体查找。
 	g, err := e.issueRegistrationEntry(in, d.row.CaseID)
 	if err != nil {
 		return nil, err
 	}
+	// 安排从原稿还原，不信任页面新增值。
 	t, err := e.issueTerms(in, d, g.Subject)
 	if err != nil {
 		return nil, err

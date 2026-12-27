@@ -32,10 +32,12 @@ func (e *entrySession) issueTerms(in *api.PersonnelIssueRequest, d entryRecord, 
 	if err != nil {
 		return issuePlanTerms{}, err
 	}
+	// 岗位必须属于授权公司、门店且当日有效。
 	p, err := e.issuePost(b.Entry, b.Day)
 	if err != nil {
 		return issuePlanTerms{}, fmt.Errorf("post: %w", err)
 	}
+	// 上级按当天唯一建议或人工指定复核。
 	sup, key, err := e.issueSupervisor(p, b, subject, b.Entry.Supervisor)
 	if err != nil {
 		return issuePlanTerms{}, fmt.Errorf("supervisor: %w", err)
@@ -193,9 +195,11 @@ func (e *entrySession) supervisorKey(sup perstore.Supervisor, chosen string) (pe
 
 // supervisorChoice 人工指定时按人员、当日工作和任职段组成冻结选择。
 func (e *entrySession) supervisorChoice(chosen string, post *ent.HcmPerPostVersion, day time.Time) (perstore.Supervisor, error) {
+	// 未指定上级时由岗位当天建议产生。
 	if chosen == "" {
 		return perstore.Supervisor{}, nil
 	}
+	// 指定上级必须同时具备有效工作和工作地主段。
 	p, err := e.choosePerson(chosen)
 	if err != nil {
 		return perstore.Supervisor{}, err
@@ -268,14 +272,27 @@ func (e *entrySession) resolveIssueTerms(r issueResolve) (issuePlanTerms, error)
 	if err != nil {
 		return issuePlanTerms{}, err
 	}
-	issue := issueFromResolve(r, duty)
-	store := int64(r.Entry.Store)
-	pos := data.IssuePosition{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: store, Post: r.Post.ID, Subject: r.Subject,
-		Segments: []int64{r.Sup.Segment}}
-	arr, err := pos.Arrange(e.ctx, e.Tx, issue)
+	issue, arr, err := e.arrangeIssue(r, duty)
 	if err != nil {
 		return issuePlanTerms{}, err
 	}
+	return e.offerIssue(r, issue, arr, duty)
+}
+
+// arrangeIssue 门店、岗位、主体和上级段共同还原核准部门与地点。
+func (e *entrySession) arrangeIssue(r issueResolve, duty *perstore.DutyFacts) (per.IssueTerms, per.EntryArrangement, error) {
+	issue := issueFromResolve(r, duty)
+	pos := data.IssuePosition{Tenant: int64(e.Actor.TenantID), Book: e.Actor.BookID, Store: int64(r.Entry.Store), Post: r.Post.ID,
+		Subject: r.Subject, Segments: []int64{r.Sup.Segment}}
+	arr, err := pos.Arrange(e.ctx, e.Tx, issue)
+	if err != nil {
+		return per.IssueTerms{}, per.EntryArrangement{}, err
+	}
+	return issue, arr, nil
+}
+
+// offerIssue 只有岗位实际带出的上级和职责才能进入报价规则。
+func (e *entrySession) offerIssue(r issueResolve, issue per.IssueTerms, arr per.EntryArrangement, duty *perstore.DutyFacts) (issuePlanTerms, error) {
 	entry := r.Entry
 	entry.Supervisor = arr.Supervisor
 	catalog := per.EntryCatalog{Company: entry.Company, Store: entry.Store, Position: entry.Position, Department: arr.Department,
