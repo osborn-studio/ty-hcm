@@ -65,6 +65,10 @@ func (t *approvalTicket) advanceApproval(move per.ApprovalMove, q *api.Personnel
 		if t.body.History != nil {
 			return t.adoptHistory()
 		}
+		// 资料更正由批准命令统一采用，不能走入职执行。
+		if t.body.Profile != nil {
+			return nil
+		}
 		// 历史复核在终审事务内结案，不调用入职处理器。
 		return t.readyEntry()
 	}

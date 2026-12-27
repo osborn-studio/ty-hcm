@@ -28,7 +28,12 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 		return err
 	}
 	p := t.body
-	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
+	// 资料更正只核业务日和受控范围，不套用入职缺项或名额来源。
+	if p.Profile != nil {
+		if p.Profile.Day == "" || p.Data.GetArrivalDate() != p.Profile.Day {
+			return ErrInvalid
+		}
+	} else if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
 		return ErrInvalid
 	}
 	day, err := time.Parse(time.DateOnly, p.Data.GetArrivalDate())
@@ -69,10 +74,18 @@ func (t *approvalTicket) approvalDigest(version int64) (string, error) {
 	if p.Term != nil {
 		return t.termDigest(version)
 	}
+	if p.Profile != nil {
+		return t.profileDigest(version)
+	}
 	if p.Issued != nil {
 		return t.issuedDigest(version)
 	}
 	return t.entryDigest(version)
+}
+
+// profileDigest 资料类别、范围、证据和受控引用共同冻结。
+func (t *approvalTicket) profileDigest(version int64) (string, error) {
+	return orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, t.body.entryPayload, t.body.Profile), nil
 }
 
 // entryDigest 材料、占用和入职证据共同冻结。

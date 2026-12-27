@@ -692,6 +692,54 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/current:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadProfileCurrent
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileCurrentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileCurrentReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/identity:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ChangeProfileIdentity
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileIdentityRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileIdentityReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-profile/phone:
         post:
             tags:
@@ -5721,6 +5769,86 @@ components:
                 field:
                     type: string
             description: 预取只指定当前人员和字段，企业账套从会话取得。
+        ProfileCurrentItem:
+            type: object
+            properties:
+                field:
+                    type: string
+                masked:
+                    type: string
+                profileId:
+                    type: string
+                edition:
+                    type: string
+                revisionId:
+                    type: string
+                commandId:
+                    type: string
+                activeFrom:
+                    type: string
+                activeUntil:
+                    type: string
+            description: 单项资料版本及来源，不返回密文或原文。
+        ProfileCurrentReply:
+            type: object
+            properties:
+                personId:
+                    type: string
+                date:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ProfileCurrentItem'
+            description: 现行资料只列出该业务日有效的版本。
+        ProfileCurrentRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                date:
+                    type: string
+            description: 按人员与业务日查询现行资料。
+        ProfileIdentityReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+            description: 提交回执只返回审批定位，不含姓名或证件原文。
+        ProfileIdentityRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                basis:
+                    type: string
+                field:
+                    type: string
+                kind:
+                    type: string
+                value:
+                    type: string
+                reason:
+                    type: string
+                proof:
+                    type: string
+                    format: bytes
+                extension:
+                    type: string
+            description: 姓名和证件更正只发起独立审批，不直接改现值。
         ProfilePhoneReply:
             type: object
             properties:

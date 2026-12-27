@@ -30,6 +30,7 @@ type profileProduction struct {
 	previous        int64                     // 当前资料行
 	expectedVersion int64                     // 当前资料行版本
 	basis           string                    // 本次范围版本
+	subject         string                    // 已核自然人键
 	reply           *api.ProfilePhoneReply    // 已脱敏回执
 }
 
@@ -77,6 +78,7 @@ func (r *profileProduction) profileContext(in Correction, operator data.EntryOpe
 		return ProfileContext{}, err
 	}
 	r.previous, r.expectedVersion = profileVersion(profiles, in.Field)
+	r.subject = person.PersonKey
 	scope := ProfileContext{Tenant: person.TenantID, Book: operator.Actor.BookID, Subject: person.PersonKey, Works: ids,
 		Submitter: submitter, Aliases: aliases, EntrySubmitted: sent, Basis: profileDigest(person.ID, works, grants),
 		Profile: profileDigest(profiles)}

@@ -67,7 +67,7 @@ func (s *Platform) ChangeProfilePhone(ctx context.Context, in *api.ProfilePhoneR
 // profileTarget 仅接受十进制人员号及已开放的字段，路径不能携带企业或操作者。
 func profileTarget(raw, field string) (int64, string, error) {
 	person, err := per.RecordID(raw)
-	if err != nil || fmt.Sprint(person) != raw || field != "PHONE" {
+	if err != nil || fmt.Sprint(person) != raw || field != "PHONE" && field != "NAME" && field != "ID" {
 		return 0, "", roles.ErrInvalid
 	}
 	return person, field, nil

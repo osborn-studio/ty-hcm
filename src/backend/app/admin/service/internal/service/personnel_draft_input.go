@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	// 消息描述与当前接口保持一致。
 	"google.golang.org/protobuf/encoding/protojson"
@@ -22,8 +24,13 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 	if !ok || r.Body == nil || r.URL.RawQuery != "" {
 		return false
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 65537))
-	if err != nil || len(raw) > 65536 || !scopecatalog.ValidDocument(raw) {
+	// 资料更正证明与入职材料同源，按原件上限放宽但仍严格校验唯一键。
+	limit := 65536
+	if r.URL.Path == "/admin/v1/enterprise-personnel-profile/identity" {
+		limit = base64.StdEncoding.EncodedLen(per.MaterialLimit)
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, int64(limit+1)))
+	if err != nil || len(raw) > limit || !scopecatalog.ValidDocument(raw) {
 		return false
 	}
 	// 比对规范消息及原始键值，禁止利用解析器忽略字段。

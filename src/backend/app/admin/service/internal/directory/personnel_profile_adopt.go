@@ -1,0 +1,172 @@
+// 资料更正批准时重验原值、范围、证据和双方授权，再自动采用新值。
+package directory
+
+import (
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	pf "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/per"
+)
+
+// finishProfile 提交只冻结送审人，终审先重验再冻结批准人并采用。
+func (t *approvalTicket) finishProfile(c *ent.HcmCommand) error {
+	p := t.body.Profile
+	key := per.ApprovalKey{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Revision: t.row.ID, Kind: p.Field}
+	archive := ProfileArchive{Ctx: t.ctx, Tx: t.Tx}
+	if c.ActionCode == "PER_SUBMIT" {
+		return archive.Freeze(key, c.ID, p.Submitter)
+	}
+	grant, err := t.approverGrant(p)
+	if err != nil {
+		return err
+	}
+	if err = t.verifyProfile(key, archive, grant, c.ID); err != nil {
+		return err
+	}
+	if err = archive.Freeze(key, c.ID, grant); err != nil {
+		return err
+	}
+	return t.adoptProfile(c, key, p)
+}
+
+// approverGrant 按当前全部工作重算终审授权，不能沿用页面或原提交范围。
+func (t *approvalTicket) approverGrant(p *profilePayload) (per.ProfileGrant, error) {
+	ps := &ProfileSession{x: t.workSession}
+	grants, err := ps.Grants("approve", p.Subject, p.works(), profileFieldList(profileReadFields(p.Field)))
+	if err != nil {
+		return per.ProfileGrant{}, err
+	}
+	g := firstGrant(grants, "approve", p.ids())
+	excluded := []string{p.Subject, p.Submitter.Actor}
+	if !g.Covers("approve", p.ids()) || !g.Independent(t.aliases, excluded) {
+		return per.ProfileGrant{}, ErrForbidden
+	}
+	return g, nil
+}
+
+// firstGrant 只选一份覆盖全部工作的授权，局部授权不能相加。
+func firstGrant(grants []per.ProfileGrant, action string, works []int64) per.ProfileGrant {
+	for _, g := range grants {
+		if g.Covers(action, works) {
+			return g
+		}
+	}
+	return per.ProfileGrant{Action: action}
+}
+
+// verifyProfile 原值、工作、证据和双方授权任一变化都不得采用。
+func (t *approvalTicket) verifyProfile(key per.ApprovalKey, archive ProfileArchive, grant per.ProfileGrant, command int64) error {
+	p := t.body.Profile
+	sub, err := archive.ReadSubmission(key)
+	if err != nil || !sub.Grant.Covers(p.Action, p.ids()) || !sub.Grant.Independent(t.aliases, []string{p.Subject}) {
+		return ErrConflict
+	}
+	// 批准人不得是本人、原提交人或其代理人。
+	if grant.Actor == sub.Grant.Actor || grant.Actor == p.Subject || grant.Principal == p.Subject || grant.Principal == sub.Grant.Actor {
+		return ErrForbidden
+	}
+	if !p.validChecks() {
+		return ErrConflict
+	}
+	if err = t.profileCurrent(p); err != nil {
+		return err
+	}
+	return t.profileUses(p, command)
+}
+
+// validChecks 姓名和证件分别要求核名、查重与期限证据。
+func (p *profilePayload) validChecks() bool {
+	c := p.Checks
+	if c.ProofRef <= 0 || !c.MatchClear || c.EffectiveDay == "" {
+		return false
+	}
+	if p.Field == "NAME" {
+		return c.Holder && c.DocumentName
+	}
+	return p.Field == "ID" && c.Verified && (c.ExpiryProof > 0 || c.validThrough(c.EffectiveDay))
+}
+
+// validThrough 证件截止日不得早于生效日。
+func (c profileIdentityChecks) validThrough(day string) bool {
+	from, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return false
+	}
+	until, err := time.Parse(time.DateOnly, c.ValidThrough)
+	return err == nil && !until.Before(from)
+}
+
+// profileCurrent 现行资料行必须仍是提交时的行和版本。
+func (t *approvalTicket) profileCurrent(p *profilePayload) error {
+	row, err := t.Tx.HcmPerProfile.Query().Where(pf.TenantID(int64(t.Actor.TenantID)), pf.PersonID(p.Person), pf.FieldCode(p.Field),
+		pf.ActiveUntilIsNil()).Only(t.ctx)
+	if err != nil || row.ID != p.Previous || row.Version != p.Expected {
+		return ErrConflict
+	}
+	return nil
+}
+
+// profileUses 锁内重算全部在职工作，与提交冻结的用途逐项一致。
+func (t *approvalTicket) profileUses(p *profilePayload, command int64) error {
+	a := data.ProfileAdoption{Tenant: int64(t.Actor.TenantID), Person: p.Person, Field: p.Field, Secret: p.Secret,
+		Revision: &t.row.ID, Command: command, At: t.Now, Uses: profileUses(p)}
+	if _, err := a.VerifyUses(t.ctx, t.Tx, p.Subject); err != nil {
+		return err
+	}
+	return nil
+}
+
+// profileUses 把审批载荷还原为受控用途，不重复读取资料值。
+func profileUses(p *profilePayload) []data.ProfileUse {
+	out := make([]data.ProfileUse, 0, len(p.Works))
+	for _, w := range p.Works {
+		out = append(out, data.ProfileUse{Book: w.Book, Company: w.Company, Work: w.Work, Until: w.Until})
+	}
+	return out
+}
+
+// adoptProfile 采用新值并关闭原版；证件同时切换有效标记与更正明细。
+func (t *approvalTicket) adoptProfile(c *ent.HcmCommand, key per.ApprovalKey, p *profilePayload) error {
+	oldMarker, err := t.oldMarker(p)
+	if err != nil {
+		return err
+	}
+	a := data.ProfileAdoption{Keys: t.profileStore.Keys, Tenant: int64(t.Actor.TenantID), Person: p.Person, Field: p.Field,
+		Previous: p.Previous, Expected: p.Expected, Secret: p.Secret, Revision: &t.row.ID, Command: c.ID, At: t.Now, Uses: profileUses(p)}
+	if _, err = data.AdoptProfile(t.ctx, t.Tx, a); err != nil {
+		return err
+	}
+	if p.Field != "ID" {
+		return nil
+	}
+	return data.SwitchIdentity(t.ctx, t.Tx, data.IdentitySwitch{Tenant: a.Tenant, Book: t.Actor.BookID, Person: a.Person, Kind: p.Kind,
+		Secret: a.Secret, Revision: t.row.ID, Proof: p.Proof, At: a.At, OldMarker: oldMarker})
+}
+
+// oldMarker 只从原现行资料对应的密文读取旧标记，不接受页面传入。
+func (t *approvalTicket) oldMarker(p *profilePayload) (string, error) {
+	if p.Field != "ID" || p.Previous <= 0 {
+		return "", nil
+	}
+	row, err := t.Tx.HcmPerProfile.Get(t.ctx, p.Previous)
+	if err != nil || row.PersonID != p.Person || row.FieldCode != "ID" || row.SecretID == nil {
+		return "", ErrConflict
+	}
+	old, err := t.Tx.HcmPerSecret.Query().Where(s.ID(*row.SecretID), s.TenantID(row.TenantID), s.PurgedAtIsNil()).Only(t.ctx)
+	if err != nil || old.Marker == nil {
+		return "", nil
+	}
+	return *old.Marker, nil
+}
+
+// profileFieldList 权限层按字段清单核权，映射只用于请求用途。
+func profileFieldList(fields map[string]string) []string {
+	out := make([]string, 0, len(fields))
+	for key := range fields {
+		out = append(out, key)
+	}
+	return out
+}

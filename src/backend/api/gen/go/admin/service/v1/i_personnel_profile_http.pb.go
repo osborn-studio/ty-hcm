@@ -20,18 +20,24 @@ var _ = binding.EncodeURL
 
 const _ = http.SupportPackageIsVersion1
 
+const OperationPersonnelProfileChangeProfileIdentity = "/admin.service.v1.PersonnelProfile/ChangeProfileIdentity"
 const OperationPersonnelProfileChangeProfilePhone = "/admin.service.v1.PersonnelProfile/ChangeProfilePhone"
 const OperationPersonnelProfileReadProfileBasis = "/admin.service.v1.PersonnelProfile/ReadProfileBasis"
+const OperationPersonnelProfileReadProfileCurrent = "/admin.service.v1.PersonnelProfile/ReadProfileCurrent"
 
 type PersonnelProfileHTTPServer interface {
+	ChangeProfileIdentity(context.Context, *v1.ProfileIdentityRequest) (*v1.ProfileIdentityReply, error)
 	ChangeProfilePhone(context.Context, *v1.ProfilePhoneRequest) (*v1.ProfilePhoneReply, error)
 	ReadProfileBasis(context.Context, *v1.ProfileBasisRequest) (*v1.ProfileBasisReply, error)
+	ReadProfileCurrent(context.Context, *v1.ProfileCurrentRequest) (*v1.ProfileCurrentReply, error)
 }
 
 func RegisterPersonnelProfileHTTPServer(s *http.Server, srv PersonnelProfileHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel-profile/basis", _PersonnelProfile_ReadProfileBasis0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-profile/phone", _PersonnelProfile_ChangeProfilePhone0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-profile/identity", _PersonnelProfile_ChangeProfileIdentity0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-profile/current", _PersonnelProfile_ReadProfileCurrent0_HTTP_Handler(srv))
 }
 
 func _PersonnelProfile_ReadProfileBasis0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
@@ -78,9 +84,55 @@ func _PersonnelProfile_ChangeProfilePhone0_HTTP_Handler(srv PersonnelProfileHTTP
 	}
 }
 
+func _PersonnelProfile_ChangeProfileIdentity0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.ProfileIdentityRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelProfileChangeProfileIdentity)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ChangeProfileIdentity(ctx, req.(*v1.ProfileIdentityRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.ProfileIdentityReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelProfile_ReadProfileCurrent0_HTTP_Handler(srv PersonnelProfileHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.ProfileCurrentRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelProfileReadProfileCurrent)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ReadProfileCurrent(ctx, req.(*v1.ProfileCurrentRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.ProfileCurrentReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelProfileHTTPClient interface {
+	ChangeProfileIdentity(ctx context.Context, req *v1.ProfileIdentityRequest, opts ...http.CallOption) (rsp *v1.ProfileIdentityReply, err error)
 	ChangeProfilePhone(ctx context.Context, req *v1.ProfilePhoneRequest, opts ...http.CallOption) (rsp *v1.ProfilePhoneReply, err error)
 	ReadProfileBasis(ctx context.Context, req *v1.ProfileBasisRequest, opts ...http.CallOption) (rsp *v1.ProfileBasisReply, err error)
+	ReadProfileCurrent(ctx context.Context, req *v1.ProfileCurrentRequest, opts ...http.CallOption) (rsp *v1.ProfileCurrentReply, err error)
 }
 
 type PersonnelProfileHTTPClientImpl struct {
@@ -89,6 +141,19 @@ type PersonnelProfileHTTPClientImpl struct {
 
 func NewPersonnelProfileHTTPClient(client *http.Client) PersonnelProfileHTTPClient {
 	return &PersonnelProfileHTTPClientImpl{client}
+}
+
+func (c *PersonnelProfileHTTPClientImpl) ChangeProfileIdentity(ctx context.Context, in *v1.ProfileIdentityRequest, opts ...http.CallOption) (*v1.ProfileIdentityReply, error) {
+	var out v1.ProfileIdentityReply
+	pattern := "/admin/v1/enterprise-personnel-profile/identity"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelProfileChangeProfileIdentity))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (c *PersonnelProfileHTTPClientImpl) ChangeProfilePhone(ctx context.Context, in *v1.ProfilePhoneRequest, opts ...http.CallOption) (*v1.ProfilePhoneReply, error) {
@@ -109,6 +174,19 @@ func (c *PersonnelProfileHTTPClientImpl) ReadProfileBasis(ctx context.Context, i
 	pattern := "/admin/v1/enterprise-personnel-profile/basis"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelProfileReadProfileBasis))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelProfileHTTPClientImpl) ReadProfileCurrent(ctx context.Context, in *v1.ProfileCurrentRequest, opts ...http.CallOption) (*v1.ProfileCurrentReply, error) {
+	var out v1.ProfileCurrentReply
+	pattern := "/admin/v1/enterprise-personnel-profile/current"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelProfileReadProfileCurrent))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

@@ -24,7 +24,7 @@ func profileCatalog26(items []object) []object {
 	}
 	fields := object{"name": []string{"read", "write"}, "identity.kind": []string{"read", "write"}, "identity.number": []string{"read", "write"}, "identity.photo": []string{"original", "write"}, "changeProof": []string{"original", "write"}}
 	p := object{"fields": fields, "states": []string{"ACTIVE"}, "flow": "submit", "node": "submit"}
-	return append(items, object{"id": "per.identity_edit", "resource": "personnel", "action": "identity_edit", "name": "申请更正身份", "profile": p, "objects": items[0]["objects"]})
+	return append(items, object{"id": "per.identity_edit", "resource": "personnel", "action": "identity_edit", "name": "申请更正身份", "profile": p, "objects": items[len(items)-1]["objects"]})
 }
 
 // profileRule26 按正式流程发布独立更正规则。

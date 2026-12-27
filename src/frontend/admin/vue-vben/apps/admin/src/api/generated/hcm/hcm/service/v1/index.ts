@@ -2070,6 +2070,54 @@ export type ProfilePhoneReply = {
   state: string | undefined;
 };
 
+// 姓名和证件更正只发起独立审批，不直接改现值。
+export type ProfileIdentityRequest = {
+  basis: string | undefined;
+  extension: string | undefined;
+  field: string | undefined;
+  kind: string | undefined;
+  personId: string | undefined;
+  proof: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  value: string | undefined;
+};
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+export type ProfileIdentityReply = {
+  caseId: string | undefined;
+  generation: number | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 按人员与业务日查询现行资料。
+export type ProfileCurrentRequest = {
+  date: string | undefined;
+  personId: string | undefined;
+};
+
+// 现行资料只列出该业务日有效的版本。
+export type ProfileCurrentReply = {
+  date: string | undefined;
+  items: ProfileCurrentItem[] | undefined;
+  personId: string | undefined;
+};
+
+// 单项资料版本及来源，不返回密文或原文。
+export type ProfileCurrentItem = {
+  activeFrom: string | undefined;
+  activeUntil: string | undefined;
+  commandId: string | undefined;
+  edition: string | undefined;
+  field: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  revisionId: string | undefined;
+};
+
 // 在职共用资料预取与手机号直接更正。
 export interface PersonnelProfile {
 }

@@ -20,8 +20,8 @@ func (t *approvalTicket) openApproval() error {
 	if node.RoleID > 0 {
 		b.SetRoleID(int64(node.RoleID))
 	}
-	// 新原单一代一任务，决定前不指定任何实办人。
-	if t.pool != nil {
+	// 新原单一代一任务，决定前不指定任何实办人；资料更正只有单人审批。
+	if t.pool != nil && t.body.Profile == nil {
 		return t.openPool(b)
 	}
 	if v.State == "BLOCKED" {

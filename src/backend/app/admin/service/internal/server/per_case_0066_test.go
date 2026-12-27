@@ -18,7 +18,7 @@ func actions66() map[string]map[string]string {
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
-		"PersonnelProfile":  {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone"},
+		"PersonnelProfile":  {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone", "identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent"},
 		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
 	}

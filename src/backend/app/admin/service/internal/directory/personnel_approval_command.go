@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -136,8 +137,11 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 			return nil, err
 		}
 	}
-	if err := t.prepareDocket(q.Action); err != nil {
-		return nil, err
+	// 资料更正的办理记录在建立原单时已登记，确认不再推进草稿阶段。
+	if t.body.Profile == nil {
+		if err := t.prepareDocket(q.Action); err != nil {
+			return nil, err
+		}
 	}
 	return t.perform(q, req, write)
 }
@@ -175,9 +179,12 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err != nil {
 		return nil, err
 	}
-	// 同单核实目标公司的旧号归属和实时余量，不向预览人派具体号码。
-	if err = t.numberFinding(); err != nil {
-		return nil, err
+	// 资料更正不派工号，不核实时号源余量。
+	if t.body.Profile == nil {
+		// 同单核实目标公司的旧号归属和实时余量，不向预览人派具体号码。
+		if err = t.numberFinding(); err != nil {
+			return nil, err
+		}
 	}
 	t.bindApprovalProof()
 	if !write {
@@ -196,21 +203,32 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 
 // bindApprovalProof 核对本单的资料版本和接收人实际可见内容，不改变旧单原有凭据。
 func (t *approvalTicket) bindApprovalProof() {
+	// 每次都从本次基础摘要重新并入，预览后复用票据也不会自我叠加。
+	base := t.proof
 	if t.docketBasis != nil {
-		t.proof = orgDigest(t.proof, t.docketBasis)
+		base = orgDigest(base, t.docketBasis)
 	}
 	if t.receiving != nil {
-		t.proof = orgDigest(t.proof, t.receiving)
+		base = orgDigest(base, t.receiving)
 	}
+	t.proof = base
 }
 
 // finishApproval 原事件和新办理进度同事务落账。
 func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.PersonnelApprovalReceipt, error) {
-	if err := t.logApproval(req, before); err != nil {
+	c, err := t.logApproval(req, before)
+	if err != nil {
 		return nil, err
 	}
+	// 资料更正在同一批准命令内采用，不建立入职执行。
+	if t.body.Profile != nil {
+		if err = t.finishProfile(c); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
+	}
 	// 终审先由 readyEntry 建立唯一执行，再关联人事有效代。
-	if err := t.instructApproved(); err != nil {
+	if err = t.instructApproved(); err != nil {
 		return nil, err
 	}
 	return t.receipt(), nil
@@ -235,19 +253,19 @@ func (t *approvalTicket) receipt() *api.PersonnelApprovalReceipt {
 }
 
 // logApproval 业务行、受理与事件必须同事务生效。
-func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
+func (t *approvalTicket) logApproval(req flow.Request, before int64) (*ent.HcmCommand, error) {
 	c, err := t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = t.docketParticipation(c); err != nil {
-		return err
+		return nil, err
 	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return t.finishDocket(c)
+	return c, t.finishDocket(c)
 }
 
 // previewReceipt 只投影批准范围内的字段。

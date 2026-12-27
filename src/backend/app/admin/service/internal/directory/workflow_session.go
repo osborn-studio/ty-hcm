@@ -3,6 +3,7 @@ package directory
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -19,6 +20,7 @@ type Workflow struct {
 	Endpoint      string            // 后端固定接口名
 	User          identity.Actor    // 原登录与选账代次
 	Editor        UserEditor        // 配置权限复验和 Holo 操作入口
+	ProfileStore  data.SecretRepo   // 资料采用的同企业密钥，批准时只读
 }
 
 // workSession 所有候选人和个人权限均取自同一事务。
@@ -38,6 +40,7 @@ type workSession struct {
 	me                 *scopeproof.Colleague // 本人核实身份，可为空
 	config             bool                  // 本次核准配置资格
 	rules              []*workRule           // 已发布版本
+	profileStore       data.SecretRepo       // 资料采用的同企业密钥
 }
 
 // run 规则配置复用全企业管理资格，业务访问另行授权。
@@ -87,6 +90,7 @@ func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 
 // begin 仅需办理流程时再读取流程树与批准规则。
 func (x *workSession) begin(w Workflow, config bool) error {
+	x.profileStore = w.ProfileStore
 	if err := x.loadWorkTeam(w, config); err != nil {
 		return err
 	}

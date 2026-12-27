@@ -246,7 +246,8 @@ func (p *ProfileSession) grantWork(m *scopeproof.Colleague, action, subject stri
 func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, action, subject string, work ProfileWork, fields []string, profile scopecatalog.Profile, row scopeproof.Row) bool {
 	q := policy.Request{Tenant: int64(p.x.Actor.TenantID), Book: p.x.Actor.BookID, Member: int64(m.MembershipID), At: p.x.Now,
 		Menu: "personnel", Action: action, Flow: profile.Flow, Node: profile.Node, State: "ACTIVE", Actor: m.Person, Objects: []string{work.Object}}
-	access := per.FieldAccess{Subject: subject, UpdateMask: fields, Data: map[string]any{}}
+	// 更正原件必须有可追溯的基础资料作为来源，不能只凭混合文件本身。
+	access := per.FieldAccess{Subject: subject, UpdateMask: fields, Data: map[string]any{}, Sources: profileSources(action)}
 	for _, key := range fields {
 		putFieldLeaf(access.Data, key)
 	}
@@ -321,3 +322,23 @@ func (p *ProfileSession) ApprovalAction(q *api.PersonnelApprovalAction, write bo
 
 // ApprovalViews 返回本事务实际审批核看适配，缺实现时必须拒绝。
 func (p *ProfileSession) ApprovalViews() ApprovalViews { return p.x.approvalViews }
+
+// BusinessDay 返回账套当地业务日，避免服务器时区改写生效日。
+func (p *ProfileSession) BusinessDay() string {
+	loc, err := time.LoadLocation(p.x.team.Book.TimeZone)
+	if err != nil {
+		return p.x.Now.Format(time.DateOnly)
+	}
+	return p.x.Now.In(loc).Format(time.DateOnly)
+}
+
+// profileSources 指明更正原件所依据的基础资料，姓名与证件分别取各自主项。
+func profileSources(action string) []string {
+	if action == "requestName" {
+		return []string{"name"}
+	}
+	if action == "requestIdentity" {
+		return []string{"identity.number"}
+	}
+	return nil
+}

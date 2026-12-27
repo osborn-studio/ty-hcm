@@ -3945,6 +3945,12 @@ export interface PersonnelProfile {
   ChangeProfilePhone(
     request: hcmservicev1_ProfilePhoneRequest,
   ): Promise<hcmservicev1_ProfilePhoneReply>;
+  ChangeProfileIdentity(
+    request: hcmservicev1_ProfileIdentityRequest,
+  ): Promise<hcmservicev1_ProfileIdentityReply>;
+  ReadProfileCurrent(
+    request: hcmservicev1_ProfileCurrentRequest,
+  ): Promise<hcmservicev1_ProfileCurrentReply>;
 }
 
 export function createPersonnelProfileClient(
@@ -3966,6 +3972,22 @@ export function createPersonnelProfileClient(
         service: 'PersonnelProfile',
         method: 'ChangeProfilePhone',
       }) as Promise<hcmservicev1_ProfilePhoneReply>;
+    },
+    ChangeProfileIdentity(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/identity`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ChangeProfileIdentity',
+      }) as Promise<hcmservicev1_ProfileIdentityReply>;
+    },
+    ReadProfileCurrent(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/current`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadProfileCurrent',
+      }) as Promise<hcmservicev1_ProfileCurrentReply>;
     },
   };
 }
@@ -3998,6 +4020,54 @@ export type hcmservicev1_ProfilePhoneReply = {
   masked: string | undefined;
   profileId: string | undefined;
   state: string | undefined;
+};
+
+// 姓名和证件更正只发起独立审批，不直接改现值。
+export type hcmservicev1_ProfileIdentityRequest = {
+  basis: string | undefined;
+  extension: string | undefined;
+  field: string | undefined;
+  kind: string | undefined;
+  personId: string | undefined;
+  proof: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  value: string | undefined;
+};
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+export type hcmservicev1_ProfileIdentityReply = {
+  caseId: string | undefined;
+  generation: number | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 按人员与业务日查询现行资料。
+export type hcmservicev1_ProfileCurrentRequest = {
+  date: string | undefined;
+  personId: string | undefined;
+};
+
+// 现行资料只列出该业务日有效的版本。
+export type hcmservicev1_ProfileCurrentReply = {
+  date: string | undefined;
+  items: hcmservicev1_ProfileCurrentItem[] | undefined;
+  personId: string | undefined;
+};
+
+// 单项资料版本及来源，不返回密文或原文。
+export type hcmservicev1_ProfileCurrentItem = {
+  activeFrom: string | undefined;
+  activeUntil: string | undefined;
+  commandId: string | undefined;
+  edition: string | undefined;
+  field: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  revisionId: string | undefined;
 };
 
 export class ApiClient {

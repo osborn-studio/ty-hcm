@@ -289,6 +289,415 @@ func (x *ProfilePhoneReply) GetEdition() int64 {
 	return 0
 }
 
+// 姓名和证件更正只发起独立审批，不直接改现值。
+type ProfileIdentityRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`    // 人员编号
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // 幂等请求号
+	Basis         string                 `protobuf:"bytes,3,opt,name=basis,proto3" json:"basis,omitempty"`                          // 预取范围摘要
+	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`                          // NAME 或 ID
+	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                            // 证件类型，仅证件更正
+	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`                          // 新姓名或新证件号码
+	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                        // 变更原因
+	Proof         []byte                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`                          // 本次上传的证明原件
+	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`                  // 证明文件扩展名
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileIdentityRequest) Reset() {
+	*x = ProfileIdentityRequest{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileIdentityRequest) ProtoMessage() {}
+
+func (x *ProfileIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileIdentityRequest.ProtoReflect.Descriptor instead.
+func (*ProfileIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ProfileIdentityRequest) GetPersonId() string {
+	if x != nil {
+		return x.PersonId
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetBasis() string {
+	if x != nil {
+		return x.Basis
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ProfileIdentityRequest) GetProof() []byte {
+	if x != nil {
+		return x.Proof
+	}
+	return nil
+}
+
+func (x *ProfileIdentityRequest) GetExtension() string {
+	if x != nil {
+		return x.Extension
+	}
+	return ""
+}
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+type ProfileIdentityReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`                             // 审批状态
+	CaseId        string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`             // 原单编号
+	RevisionId    string                 `protobuf:"bytes,3,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"` // 修订编号
+	RevisionNo    string                 `protobuf:"bytes,4,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"` // 修订号
+	Version       string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`                         // 审批版本
+	Generation    int32                  `protobuf:"varint,6,opt,name=generation,proto3" json:"generation,omitempty"`                  // 办理代次
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileIdentityReply) Reset() {
+	*x = ProfileIdentityReply{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileIdentityReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileIdentityReply) ProtoMessage() {}
+
+func (x *ProfileIdentityReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileIdentityReply.ProtoReflect.Descriptor instead.
+func (*ProfileIdentityReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ProfileIdentityReply) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ProfileIdentityReply) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *ProfileIdentityReply) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *ProfileIdentityReply) GetRevisionNo() string {
+	if x != nil {
+		return x.RevisionNo
+	}
+	return ""
+}
+
+func (x *ProfileIdentityReply) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ProfileIdentityReply) GetGeneration() int32 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+// 按人员与业务日查询现行资料。
+type ProfileCurrentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"` // 人员编号
+	Date          string                 `protobuf:"bytes,2,opt,name=date,proto3" json:"date,omitempty"`                         // 业务日 YYYY-MM-DD
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileCurrentRequest) Reset() {
+	*x = ProfileCurrentRequest{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileCurrentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileCurrentRequest) ProtoMessage() {}
+
+func (x *ProfileCurrentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileCurrentRequest.ProtoReflect.Descriptor instead.
+func (*ProfileCurrentRequest) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ProfileCurrentRequest) GetPersonId() string {
+	if x != nil {
+		return x.PersonId
+	}
+	return ""
+}
+
+func (x *ProfileCurrentRequest) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+// 现行资料只列出该业务日有效的版本。
+type ProfileCurrentReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"` // 人员编号
+	Date          string                 `protobuf:"bytes,2,opt,name=date,proto3" json:"date,omitempty"`                         // 业务日
+	Items         []*ProfileCurrentItem  `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`                       // 各资料项现行版本
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileCurrentReply) Reset() {
+	*x = ProfileCurrentReply{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileCurrentReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileCurrentReply) ProtoMessage() {}
+
+func (x *ProfileCurrentReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileCurrentReply.ProtoReflect.Descriptor instead.
+func (*ProfileCurrentReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ProfileCurrentReply) GetPersonId() string {
+	if x != nil {
+		return x.PersonId
+	}
+	return ""
+}
+
+func (x *ProfileCurrentReply) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+func (x *ProfileCurrentReply) GetItems() []*ProfileCurrentItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+// 单项资料版本及来源，不返回密文或原文。
+type ProfileCurrentItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Field         string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`                                // 资料项
+	Masked        string                 `protobuf:"bytes,2,opt,name=masked,proto3" json:"masked,omitempty"`                              // 脱敏展示
+	ProfileId     string                 `protobuf:"bytes,3,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`       // 资料版本编号
+	Edition       int64                  `protobuf:"varint,4,opt,name=edition,proto3" json:"edition,omitempty"`                           // 版号
+	RevisionId    string                 `protobuf:"bytes,5,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`    // 来源修订
+	CommandId     string                 `protobuf:"bytes,6,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`       // 来源命令
+	ActiveFrom    string                 `protobuf:"bytes,7,opt,name=active_from,json=activeFrom,proto3" json:"active_from,omitempty"`    // 生效时刻
+	ActiveUntil   string                 `protobuf:"bytes,8,opt,name=active_until,json=activeUntil,proto3" json:"active_until,omitempty"` // 失效时刻
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileCurrentItem) Reset() {
+	*x = ProfileCurrentItem{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileCurrentItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileCurrentItem) ProtoMessage() {}
+
+func (x *ProfileCurrentItem) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileCurrentItem.ProtoReflect.Descriptor instead.
+func (*ProfileCurrentItem) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ProfileCurrentItem) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *ProfileCurrentItem) GetMasked() string {
+	if x != nil {
+		return x.Masked
+	}
+	return ""
+}
+
+func (x *ProfileCurrentItem) GetProfileId() string {
+	if x != nil {
+		return x.ProfileId
+	}
+	return ""
+}
+
+func (x *ProfileCurrentItem) GetEdition() int64 {
+	if x != nil {
+		return x.Edition
+	}
+	return 0
+}
+
+func (x *ProfileCurrentItem) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *ProfileCurrentItem) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *ProfileCurrentItem) GetActiveFrom() string {
+	if x != nil {
+		return x.ActiveFrom
+	}
+	return ""
+}
+
+func (x *ProfileCurrentItem) GetActiveUntil() string {
+	if x != nil {
+		return x.ActiveUntil
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_profile_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
@@ -314,10 +723,54 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\x06masked\x18\x02 \x01(\tR\x06masked\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x03 \x01(\tR\tprofileId\x12\x18\n" +
-	"\aedition\x18\x04 \x01(\x03R\aedition2\xcc\x01\n" +
+	"\aedition\x18\x04 \x01(\x03R\aedition\"\xf6\x01\n" +
+	"\x16ProfileIdentityRequest\x12\x1b\n" +
+	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x12\x14\n" +
+	"\x05basis\x18\x03 \x01(\tR\x05basis\x12\x14\n" +
+	"\x05field\x18\x04 \x01(\tR\x05field\x12\x12\n" +
+	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x14\n" +
+	"\x05value\x18\x06 \x01(\tR\x05value\x12\x16\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12\x14\n" +
+	"\x05proof\x18\b \x01(\fR\x05proof\x12\x1c\n" +
+	"\textension\x18\t \x01(\tR\textension\"\xc1\x01\n" +
+	"\x14ProfileIdentityReply\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +
+	"\vrevision_id\x18\x03 \x01(\tR\n" +
+	"revisionId\x12\x1f\n" +
+	"\vrevision_no\x18\x04 \x01(\tR\n" +
+	"revisionNo\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x06 \x01(\x05R\n" +
+	"generation\"H\n" +
+	"\x15ProfileCurrentRequest\x12\x1b\n" +
+	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x12\n" +
+	"\x04date\x18\x02 \x01(\tR\x04date\"\x80\x01\n" +
+	"\x13ProfileCurrentReply\x12\x1b\n" +
+	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x12\n" +
+	"\x04date\x18\x02 \x01(\tR\x04date\x128\n" +
+	"\x05items\x18\x03 \x03(\v2\".hcm.service.v1.ProfileCurrentItemR\x05items\"\xff\x01\n" +
+	"\x12ProfileCurrentItem\x12\x14\n" +
+	"\x05field\x18\x01 \x01(\tR\x05field\x12\x16\n" +
+	"\x06masked\x18\x02 \x01(\tR\x06masked\x12\x1d\n" +
+	"\n" +
+	"profile_id\x18\x03 \x01(\tR\tprofileId\x12\x18\n" +
+	"\aedition\x18\x04 \x01(\x03R\aedition\x12\x1f\n" +
+	"\vrevision_id\x18\x05 \x01(\tR\n" +
+	"revisionId\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x06 \x01(\tR\tcommandId\x12\x1f\n" +
+	"\vactive_from\x18\a \x01(\tR\n" +
+	"activeFrom\x12!\n" +
+	"\factive_until\x18\b \x01(\tR\vactiveUntil2\x95\x03\n" +
 	"\x10PersonnelProfile\x12Z\n" +
 	"\x10ReadProfileBasis\x12#.hcm.service.v1.ProfileBasisRequest\x1a!.hcm.service.v1.ProfileBasisReply\x12\\\n" +
-	"\x12ChangeProfilePhone\x12#.hcm.service.v1.ProfilePhoneRequest\x1a!.hcm.service.v1.ProfilePhoneReplyB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x12ChangeProfilePhone\x12#.hcm.service.v1.ProfilePhoneRequest\x1a!.hcm.service.v1.ProfilePhoneReply\x12e\n" +
+	"\x15ChangeProfileIdentity\x12&.hcm.service.v1.ProfileIdentityRequest\x1a$.hcm.service.v1.ProfileIdentityReply\x12`\n" +
+	"\x12ReadProfileCurrent\x12%.hcm.service.v1.ProfileCurrentRequest\x1a#.hcm.service.v1.ProfileCurrentReplyB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_profile_proto_rawDescOnce sync.Once
@@ -331,23 +784,33 @@ func file_hcm_service_v1_personnel_profile_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_profile_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_hcm_service_v1_personnel_profile_proto_goTypes = []any{
-	(*ProfileBasisRequest)(nil), // 0: hcm.service.v1.ProfileBasisRequest
-	(*ProfileBasisReply)(nil),   // 1: hcm.service.v1.ProfileBasisReply
-	(*ProfilePhoneRequest)(nil), // 2: hcm.service.v1.ProfilePhoneRequest
-	(*ProfilePhoneReply)(nil),   // 3: hcm.service.v1.ProfilePhoneReply
+	(*ProfileBasisRequest)(nil),    // 0: hcm.service.v1.ProfileBasisRequest
+	(*ProfileBasisReply)(nil),      // 1: hcm.service.v1.ProfileBasisReply
+	(*ProfilePhoneRequest)(nil),    // 2: hcm.service.v1.ProfilePhoneRequest
+	(*ProfilePhoneReply)(nil),      // 3: hcm.service.v1.ProfilePhoneReply
+	(*ProfileIdentityRequest)(nil), // 4: hcm.service.v1.ProfileIdentityRequest
+	(*ProfileIdentityReply)(nil),   // 5: hcm.service.v1.ProfileIdentityReply
+	(*ProfileCurrentRequest)(nil),  // 6: hcm.service.v1.ProfileCurrentRequest
+	(*ProfileCurrentReply)(nil),    // 7: hcm.service.v1.ProfileCurrentReply
+	(*ProfileCurrentItem)(nil),     // 8: hcm.service.v1.ProfileCurrentItem
 }
 var file_hcm_service_v1_personnel_profile_proto_depIdxs = []int32{
-	0, // 0: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
-	2, // 1: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
-	1, // 2: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
-	3, // 3: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	8, // 0: hcm.service.v1.ProfileCurrentReply.items:type_name -> hcm.service.v1.ProfileCurrentItem
+	0, // 1: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
+	2, // 2: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
+	4, // 3: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:input_type -> hcm.service.v1.ProfileIdentityRequest
+	6, // 4: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:input_type -> hcm.service.v1.ProfileCurrentRequest
+	1, // 5: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
+	3, // 6: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
+	5, // 7: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:output_type -> hcm.service.v1.ProfileIdentityReply
+	7, // 8: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:output_type -> hcm.service.v1.ProfileCurrentReply
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_profile_proto_init() }
@@ -361,7 +824,7 @@ func file_hcm_service_v1_personnel_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_profile_proto_rawDesc), len(file_hcm_service_v1_personnel_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

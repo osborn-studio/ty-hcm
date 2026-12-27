@@ -38,7 +38,7 @@ func (t *approvalTicket) matchesDocketScope(d *ent.HcmPerDocket) bool {
 
 // docketKind 已登记的异动允许统一 MOVE 类别，仍由原修订区分异动、调动和支援步骤。
 func docketKind(form, kind string) bool {
-	return kind == strings.ToUpper(form) || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
+	return kind == strings.ToUpper(form) || form == "profile" && kind == "IDENTITY" || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
 }
 
 // docketSnapshot 仅冻结版本、稳定引用和授权依据摘要，不把新的明文抄入原件。

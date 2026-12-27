@@ -13,4 +13,10 @@ service PersonnelProfile {
   rpc ChangeProfilePhone(hcm.service.v1.ProfilePhoneRequest) returns (hcm.service.v1.ProfilePhoneReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/phone" body: "*" };
   }
+  rpc ChangeProfileIdentity(hcm.service.v1.ProfileIdentityRequest) returns (hcm.service.v1.ProfileIdentityReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/identity" body: "*" };
+  }
+  rpc ReadProfileCurrent(hcm.service.v1.ProfileCurrentRequest) returns (hcm.service.v1.ProfileCurrentReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/current" body: "*" };
+  }
 }
