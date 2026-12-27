@@ -126,8 +126,8 @@ func (v ArrivalCase) inScope(a ArrivalGrant) bool {
 
 // CanInspect 只有待到岗的一人可按本店到岗权查看本单查验材料。
 func (v ArrivalCase) CanInspect(a ArrivalGrant) bool {
-	return v.permits(a) && a.Actor.Arrival && v.Approved && v.Saved == nil && v.Execution == "READY" &&
-		v.Review.Stage == "PENDING_ARRIVAL" && v.Change == "NONE"
+	return v.permits(a) && a.Actor.Arrival && a.Actor.Original && v.Approved && v.Saved == nil && v.Execution == "READY" &&
+		v.Review.Stage == "ARRIVAL" && v.Change == "NONE"
 }
 
 // Confirm 同日才确认，提前或推迟均留下真实报到和亲验，交改期另审。
@@ -194,7 +194,7 @@ func (v ArrivalCase) examined(a ArrivalGrant, q ArrivalRequest) bool {
 // present 只有核准的实际报到可以进入查验，不用登记时刻替换实际日期。
 func (f ArrivalFact) present(now time.Time, zone string) bool {
 	episode, err := per.BusinessKey(f.Episode)
-	return err == nil && episode == f.Episode && f.State == "PRESENT" && f.ID > 0 && f.Edition > 0 && f.Source > 0 && arrivalTime(f.Actual, f.ReportedAt, now, zone)
+	return err == nil && episode == f.Episode && f.State == "REPORT" && f.ID > 0 && f.Edition > 0 && f.Source > 0 && arrivalTime(f.Actual, f.ReportedAt, now, zone)
 }
 
 // arrivalTime 使用已核准的当地日期，禁止设备默认时区和未来报到。
@@ -232,7 +232,7 @@ func (v ArrivalCase) Resume(original ArrivalGrant) string {
 // canResume 受阻恢复仍要核待到岗或办理中，不能用单独的可执行状态绕过终态。
 func (v ArrivalCase) canResume(a ArrivalGrant) bool {
 	switch v.Review.Stage {
-	case "PENDING_ARRIVAL", "BLOCKED", "PROCESSING":
+	case "ARRIVAL", "BLOCKED", "PROCESSING":
 		return v.Approved && v.Saved != nil && v.Change == "NONE" && v.permits(a) && a.Actor.Arrival
 	default:
 		return false

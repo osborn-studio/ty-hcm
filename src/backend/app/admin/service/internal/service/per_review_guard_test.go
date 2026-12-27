@@ -43,7 +43,7 @@ func TestPER0036AssignmentGuard(t *testing.T) {
 // TestPER0036LoginRequired 能登录的须由本人核对，登录不了要另留有效原因。
 func TestPER0036LoginRequired(t *testing.T) {
 	v := verifiedSample(t)
-	v.Stage = "PENDING_ARRIVAL"
+	v.Stage = "ARRIVAL"
 	m := fullMeeting(v)
 	require.Error(t, v.Meet(reviewHR(), m))
 	v.LoginUnavailable = true
@@ -58,7 +58,7 @@ func TestPER0036LoginRequired(t *testing.T) {
 func TestPER0036MeetingConsent(t *testing.T) {
 	f, s, q := sampleResponse(t)
 	v := &f.state
-	v.LoginUnavailable, v.Stage = true, "PENDING_ARRIVAL"
+	v.LoginUnavailable, v.Stage = true, "ARRIVAL"
 	q.Fields = []string{"bank.holder", "identity.expiry"}
 	require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
 	m := fullMeeting(*v)
@@ -82,7 +82,7 @@ func TestPER0036MeetingCorrected(t *testing.T) {
 	require.NoError(t, s.Respond(t.Context(), &ent.Tx{}, q))
 	v := &f.state
 	require.NoError(t, v.Changed([]string{"name", "identity.photo"}))
-	v.LoginUnavailable, v.Stage = true, "PENDING_ARRIVAL"
+	v.LoginUnavailable, v.Stage = true, "ARRIVAL"
 	m := fullMeeting(*v)
 	for _, a := range []map[string]int32{nil, {"bank.holder": 2}, {"bank.holder": 2, "identity.expiry": 1}, {"bank.holder": 2, "phone": 1}} {
 		m.Acknowledged = a

@@ -64,7 +64,7 @@ func (s EntrySubmission) AfterApproval(saved per.ApprovalArchive, current per.Pr
 	}
 	// 这里只恢复补核前的步骤。即使是已批准的原单，实际办理仍应核亲验。
 	switch s.Review.Stage {
-	case "PENDING_ARRIVAL", "BLOCKED":
+	case "ARRIVAL", "BLOCKED":
 		return s.nameStep(s.Review.Stage)
 	default:
 		return "WAIT"

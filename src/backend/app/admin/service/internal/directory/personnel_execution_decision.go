@@ -15,6 +15,9 @@ import (
 
 // noArrival 同一命令核实确实没来。既不能用处理方未就绪替代核实，也不能以旧取消覆盖报到和号尽。
 func (t *entryExecution) noArrival(reason string) error {
+	if t.registered.Docket.Stage != "ARRIVAL" {
+		return ErrConflict
+	}
 	if t.registered.Confirmation != nil || t.closing.Waiting != nil || t.current.AttemptNo != 0 || t.current.IssueCode == "PER_CANCEL" {
 		return ErrConflict
 	}

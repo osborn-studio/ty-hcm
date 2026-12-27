@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	root "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	event "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	attempt "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	rev "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
@@ -54,7 +55,7 @@ type ArrivalWrite struct {
 	CheckView  ArrivalView   `json:"-"` // 历史回读必须重新核权
 }
 
-// AppendArrival 仅记首次报到及其亲验，不建执行、不改计划、不占号额。调用方处理未知结果并控制整笔提交。
+// AppendArrival 仅记首次报到及历次亲验，不建执行、不改计划、不占号额。调用方处理未知结果并控制整笔提交。
 func AppendArrival(ctx context.Context, tx *ent.Tx, w ArrivalWrite) (*ent.HcmPerArrival, error) {
 	if tx == nil || !w.valid() {
 		return nil, roles.ErrInvalid
@@ -92,7 +93,7 @@ func (w ArrivalWrite) write(ctx context.Context, tx *ent.Tx, current int32) (*en
 	if d.Version != w.Expected {
 		return nil, roles.ErrConflict
 	}
-	// 首次实到和首次亲验分别留证。
+	// 实到和每次有效亲验分别留证。
 	if w.Inspection == nil {
 		return w.report(ctx, tx, d)
 	}
@@ -150,18 +151,23 @@ func (w ArrivalWrite) scope(tx *ent.Tx) *ent.HcmPerDocketQuery {
 
 // lockCurrent 新写始终按原单、现行批准修订、办理稿的顺序加锁。
 func (w ArrivalWrite) lockCurrent(ctx context.Context, tx *ent.Tx, current int32) (*ent.HcmPerDocket, error) {
-	_, err := tx.HcmRevision.Query().Where(rev.ID(w.Revision), rev.TenantID(w.Tenant), rev.BookID(w.Book), rev.CaseID(w.Case),
-		rev.RevisionNo(current), rev.FormKey("entry"), rev.SubjectKey(w.Subject), rev.ApprovalState("APPROVED")).ForUpdate().Only(ctx)
+	row, err := tx.HcmRevision.Query().Where(rev.ID(w.Revision), rev.TenantID(w.Tenant), rev.BookID(w.Book), rev.CaseID(w.Case),
+		rev.RevisionNo(current), rev.FormKey("entry"), rev.ApprovalState("APPROVED")).ForUpdate().Only(ctx)
 	if err != nil {
 		return nil, err
 	}
+	// 来源修订记录门店，直接登记记录本人。沿用发单校验，再按办理单同时核门店和本人。
+	issue := EntryIssue{Store: uint32(w.Store), Registration: EntryRegistration{Subject: w.Subject}}
+	if w.Store > math.MaxUint32 || !issue.subjectMatches(row) {
+		return nil, roles.ErrConflict
+	}
 	// 接手后经办人与实际查验人可能不同，本步不拿经办人替代到岗资格。
-	return w.scope(tx).Where(docket.RevisionID(w.Revision), docket.Stage("PENDING_ARRIVAL")).ForUpdate().Only(ctx)
+	return w.scope(tx).Where(docket.RevisionID(w.Revision), docket.Stage("ARRIVAL")).ForUpdate().Only(ctx)
 }
 
 // replay 同一命令可在实到和亲验各记一次，异义重放不得返回另一笔事实。
 func (w ArrivalWrite) replay(ctx context.Context, tx *ent.Tx) (*ent.HcmPerArrival, error) {
-	kind := "PRESENT"
+	kind := "REPORT"
 	if w.Inspection != nil {
 		kind = "INSPECT"
 	}
@@ -193,6 +199,12 @@ func (w ArrivalWrite) readBack(ctx context.Context, tx *ent.Tx, row *ent.HcmPerA
 	if !w.same(row) {
 		return nil, roles.ErrConflict
 	}
+	// 重签时事实序号不再紧邻报到，必须按原始报到行核版。
+	if w.Inspection != nil {
+		if err = w.checkReport(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
 	return row, nil
 }
 
@@ -214,7 +226,7 @@ func (w ArrivalWrite) same(row *ent.HcmPerArrival) bool {
 // sameInspection 仅有原亲验时核对版号和持久库的微秒时刻。
 func (w ArrivalWrite) sameInspection(row *ent.HcmPerArrival) bool {
 	s := w.Inspection
-	return s == nil || row.PriorID != nil && *row.PriorID == s.ID && row.EpisodeKey == s.Episode && row.FactNo == s.Edition+1 &&
+	return s == nil || row.PriorID != nil && *row.PriorID == s.ID && row.EpisodeKey == s.Episode && row.FactNo > s.Edition &&
 		row.InspectedAt != nil && row.InspectedAt.Equal(s.At.Truncate(time.Microsecond))
 }
 
@@ -223,7 +235,7 @@ func (w ArrivalWrite) report(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 	if err := w.unused(ctx, tx); err != nil {
 		return nil, err
 	}
-	builder := w.builder(tx).SetKind("PRESENT").SetEpisodeKey(rand.Text()).SetFactNo(1)
+	builder := w.builder(tx).SetKind("REPORT").SetEpisodeKey(rand.Text()).SetFactNo(1)
 	return w.append(ctx, tx, d, builder)
 }
 
@@ -231,7 +243,7 @@ func (w ArrivalWrite) report(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 func (w ArrivalWrite) unused(ctx context.Context, tx *ent.Tx) error {
 	var refs []int64
 	err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.Or(event.CaseID(w.Case),
-		event.And(event.Kind("PRESENT"), event.ProofRef(strconv.FormatInt(w.Source, 10))))).Select(event.FieldCaseID).Scan(ctx, &refs)
+		event.And(event.Kind("REPORT"), event.ProofRef(strconv.FormatInt(w.Source, 10))))).Select(event.FieldCaseID).Scan(ctx, &refs)
 	if err != nil || len(refs) == 0 {
 		return err
 	}
@@ -244,21 +256,63 @@ func (w ArrivalWrite) unused(ctx context.Context, tx *ent.Tx) error {
 	return err
 }
 
-// inspect 仅首次有效查验可接当前实到，后续重签须等原尝试封存后单独核实。
+// inspect 亲验始终指向实到原版，事实序号按本次报到的历史向后追加。
 func (w ArrivalWrite) inspect(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*ent.HcmPerArrival, error) {
 	row, err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.BookID(w.Book), event.CaseID(w.Case)).
 		Order(ent.Desc(event.FieldFactNo), ent.Desc(event.FieldID)).First(ctx)
 	if err != nil {
 		return nil, err
 	}
-	s := w.Inspection
-	if row.Kind != "PRESENT" || row.RevisionID != w.Revision || row.ID != s.ID || row.FactNo != s.Edition || row.EpisodeKey != s.Episode ||
-		row.ActualDay == nil || row.ActualDay.Format(time.DateOnly) != w.Actual || row.CreatedAt.After(w.At) {
-		return nil, roles.ErrConflict
+	if err = w.checkReport(ctx, tx); err != nil {
+		return nil, err
+	}
+	if err = w.nextVisit(ctx, tx, row); err != nil {
+		return nil, err
 	}
 	// 亲验不得回写实到时刻和日期。
-	builder := w.builder(tx).SetKind("INSPECT").SetEpisodeKey(s.Episode).SetPriorID(s.ID).SetFactNo(s.Edition + 1).SetInspectedAt(s.At.Truncate(time.Microsecond))
+	s := w.Inspection
+	builder := w.builder(tx).SetKind("INSPECT").SetEpisodeKey(s.Episode).SetPriorID(s.ID).SetFactNo(row.FactNo + 1).SetInspectedAt(s.At.Truncate(time.Microsecond))
 	return w.append(ctx, tx, d, builder)
+}
+
+// checkReport 初验、重验与回读都核对同一条不可变报到，不从亲验序号倒推。
+func (w ArrivalWrite) checkReport(ctx context.Context, tx *ent.Tx) error {
+	s := w.Inspection
+	ok, err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.BookID(w.Book), event.CaseID(w.Case), event.RevisionID(w.Revision),
+		event.ID(s.ID), event.Kind("REPORT"), event.FactNo(s.Edition), event.EpisodeKey(s.Episode), event.CreatedAtLTE(w.At)).Exist(ctx)
+	if err == nil && !ok {
+		return roles.ErrConflict
+	}
+	return err
+}
+
+// nextVisit 只有最近一次亲验对应的尝试明确作废后才允许再次签署。
+func (w ArrivalWrite) nextVisit(ctx context.Context, tx *ent.Tx, row *ent.HcmPerArrival) error {
+	s := w.Inspection
+	if row.RevisionID != w.Revision || row.EpisodeKey != s.Episode || row.FactNo == math.MaxInt64 ||
+		row.ActualDay == nil || row.ActualDay.Format(time.DateOnly) != w.Actual || row.CreatedAt.After(w.At) {
+		return roles.ErrConflict
+	}
+	if row.ID == s.ID {
+		return nil
+	}
+	// 旧签名、他次报到或中途更正均不能直接代替本次亲验。
+	if row.Kind != "INSPECT" || row.PriorID == nil || *row.PriorID != s.ID || row.InspectedAt == nil || !s.At.Truncate(time.Microsecond).After(*row.InspectedAt) {
+		return roles.ErrConflict
+	}
+	return w.requireInvalid(ctx, tx, row)
+}
+
+// requireInvalid 锁定原单后按最新尝试判定，不能从历史记录中挑选已作废的一次。
+func (w ArrivalWrite) requireInvalid(ctx context.Context, tx *ent.Tx, row *ent.HcmPerArrival) error {
+	s := w.Inspection
+	last, err := tx.HcmPerArrivalCheck.Query().Where(attempt.TenantID(w.Tenant), attempt.BookID(w.Book), attempt.CaseID(w.Case)).
+		Order(ent.Desc(attempt.FieldID)).First(ctx)
+	if ent.IsNotFound(err) || err == nil && (last.State != "INVALID" || last.RevisionID != w.Revision || last.ArrivalID != s.ID ||
+		last.InspectionID == nil || *last.InspectionID != row.ID || last.CreatedAt.After(s.At)) {
+		return roles.ErrConflict
+	}
+	return err
 }
 
 // builder 日期已在入口按业务日验证，数据库 date 不按机器时区转换。

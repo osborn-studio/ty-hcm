@@ -119,7 +119,7 @@ func TestPER0035Status(t *testing.T) {
 		"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",
 	} {
 		f, s, q := sampleSelf()
-		f.facts.Form.Stage, f.facts.Staff, f.facts.ArrivalState = stage, "00123", "PRESENT"
+		f.facts.Form.Stage, f.facts.Staff, f.facts.ArrivalState = stage, "00123", "REPORT"
 		v, err := s.Read(t.Context(), &ent.Tx{}, q.Token, q.Target.Case)
 		require.NoError(t, err)
 		require.Equal(t, want, v.Message)

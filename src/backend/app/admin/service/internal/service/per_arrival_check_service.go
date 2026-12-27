@@ -38,6 +38,14 @@ func (d ArrivalDates) reportStep(v ArrivalCase, g ArrivalGrant) string {
 	if !v.Approved || !g.Actor.Arrival || d.Day != f.Actual || !v.verifiedVisit() || d.Day == d.Key.Day {
 		return "DENY"
 	}
+	return v.actualDateStep(g)
+}
+
+// actualDateStep 已有结果只回查，重新按实到发起前核实当前证件可见范围。
+func (v ArrivalCase) actualDateStep(g ArrivalGrant) string {
+	if v.Change == "NONE" && v.Execution == "READY" && !g.Actor.Original {
+		return "DENY"
+	}
 	// 已批准的改期只能按原授权回查，不可再受理一份。
 	return v.pendingDateStep()
 }
@@ -67,7 +75,7 @@ func (v ArrivalCase) pendingDateStep() string {
 	if v.Saved != nil {
 		return "DENY"
 	}
-	if v.Execution == "READY" && v.Review.Stage == "PENDING_ARRIVAL" || v.Execution == "BLOCKED" && v.Review.Stage == "DATE_BLOCKED" {
+	if v.Execution == "READY" && v.Review.Stage == "ARRIVAL" || v.Execution == "BLOCKED" && v.Review.Stage == "DATE_BLOCKED" {
 		return ""
 	}
 	return "DENY"

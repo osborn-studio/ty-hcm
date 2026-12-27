@@ -55,7 +55,7 @@ func (v ArrivalCase) pendingProposal() string {
 	if v.Change == "APPROVING" {
 		return "RETURN_FIRST"
 	}
-	if !v.Approved || v.Change != "NONE" || v.Execution != "READY" || v.Saved != nil || v.Review.Stage != "PENDING_ARRIVAL" {
+	if !v.Approved || v.Change != "NONE" || v.Execution != "READY" || v.Saved != nil || v.Review.Stage != "ARRIVAL" {
 		return "DENY"
 	}
 	if v.Review.Answer.State != "" || v.Review.ArrivalIssue || !v.Review.DuplicateClear {

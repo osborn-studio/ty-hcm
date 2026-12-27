@@ -48,7 +48,11 @@ func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, e
 	if err := s.termAccounts(ctx, tx); err != nil {
 		return nil, err
 	}
-	return s.accounts(ctx, tx)
+	ids, err := s.accounts(ctx, tx)
+	if err != nil || len(s.cases) == 0 {
+		return ids, err
+	}
+	return entryAccounts(ctx, tx, s, ids)
 }
 
 // discover 原单形成前只查受控来源，形成后按修订、待办与真实委托取得关联。

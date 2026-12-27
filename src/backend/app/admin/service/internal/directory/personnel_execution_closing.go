@@ -36,7 +36,7 @@ func (t *entryExecution) queryMode() string {
 // entryEffects 来源和预占只在受控终态下改变。约束在事务提交时再次检查。
 func (t *entryExecution) entryEffects(cmd *ent.HcmCommand, next flow.Execution) error {
 	if t.registered != nil && (next.State == "APPLIED" || next.State == "TERMINATED") {
-		if err := t.completeDocket(next); err != nil {
+		if err := t.completeDocket(cmd, next); err != nil {
 			return err
 		}
 	}
@@ -101,7 +101,7 @@ func (t *entryExecution) logReopen(req flow.Request) (*api.PersonnelApprovalRece
 }
 
 // completeDocket 只归还原单本修订的在办和未转实发号，其他单及原工作一律不动。
-func (t *entryExecution) completeDocket(next flow.Execution) error {
+func (t *entryExecution) completeDocket(cmd *ent.HcmCommand, next flow.Execution) error {
 	r, d := t.row, t.registered.Docket
 	err := t.Tx.HcmPerExclusion.Update().Where(x.TenantID(r.TenantID), x.CaseID(r.CaseID), x.RevisionID(r.ID),
 		x.SubjectKey(d.SubjectKey), x.ClosedAtIsNil()).SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
@@ -114,6 +114,10 @@ func (t *entryExecution) completeDocket(next flow.Execution) error {
 		if err != nil {
 			return err
 		}
+	}
+	// 确认未入职后只能按原内容另开，异常终止仍沿用原处置状态。
+	if next.State == "TERMINATED" && cmd.ActionCode == "PER_NO_SHOW" {
+		return t.cancelAbsent(cmd)
 	}
 	return t.moveDocket(d, next.State)
 }
