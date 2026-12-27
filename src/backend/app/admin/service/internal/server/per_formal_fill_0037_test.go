@@ -106,6 +106,7 @@ func (v *intake0035) uploadParts0037(t *testing.T, u data.UploadRepo, p data.Upl
 func (v *intake0035) sign0037(t *testing.T, m data.EntryMaterials) {
 	t.Helper()
 	ctx, w, d := v.ctx, m.Write, v.d
+	w.Store = m.Store
 	cmd := v.command(t, "PER_ENTRY_SUBMIT")
 	err := roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error {
 		if _, err := roles.LockPersonnel(ctx, tx, m.Store.Session, roles.AccountOperation{}); err != nil {
