@@ -1873,6 +1873,34 @@ export type PersonnelAssignmentRequest = {
   targetObjectId: string | undefined;
 };
 
+// 提前结束只针对当前有效的兼岗或支援，末日和原止日由服务端核对。
+export type PersonnelAssignmentEndRequest = {
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  segmentNo: string | undefined;
+};
+
+// 提前结束预览只返回原止日、所选末日和将退回的实际占用。
+export type PersonnelAssignmentEndPreview = {
+  employmentNo: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  originalLast: string | undefined;
+  releases: PersonnelAssignmentEndRelease[] | undefined;
+  segmentNo: string | undefined;
+};
+
+// 预览中的一段实际占用，日期均为包含末日。
+export type PersonnelAssignmentEndRelease = {
+  from: string | undefined;
+  quotaKey: string | undefined;
+  until: string | undefined;
+};
+
 // 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
 export interface PersonnelAssignment {
 }
