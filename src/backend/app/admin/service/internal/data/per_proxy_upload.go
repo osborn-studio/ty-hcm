@@ -58,7 +58,10 @@ func (m ProxyMaterials) Save(ctx context.Context, tx *ent.Tx, values map[string]
 	if err = m.seal(ctx, tx, f, proxyEdit{values, q.Values}); err != nil {
 		return err
 	}
-	return q.saveMaterials(ctx, tx, k, f)
+	if err = q.saveMaterials(ctx, tx, k, f); err != nil {
+		return err
+	}
+	return m.signProxy(ctx, tx, k)
 }
 
 // saveMaterials 复用核验失效和经办留证，表单与密文同事务生效。

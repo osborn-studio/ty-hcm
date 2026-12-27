@@ -26,6 +26,7 @@ import (
 
 // formal0037 共用同一批已核准的业务日和门店，不预置原单、待办和受理结论。
 type formal0037 struct {
+	proxy            service.ProxyReason           // 本次选择的代录原因，空值代表本人办理
 	prior            *known0037                    // 既有人员的核实来源
 	logins           map[string]string             // 仅本用例的随机登录凭据
 	*approvalEnv                                   // 两位独立登录人
@@ -191,7 +192,7 @@ func (x *formal0037) issue0037(t *testing.T) data.EntryIssue {
 		g.Owner, g.VerifiedRef = &x.prior.owner, ""
 	}
 	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"}
-	return data.EntryIssue{Registration: g, Binding: b.ID, Store: 4001, Start: x.day, Mode: "SELF", Writable: fields}
+	return data.EntryIssue{Registration: g, Binding: b.ID, Store: 4001, Start: x.day, Mode: x.mode0036(), Writable: fields}
 }
 
 // seal0037 密封时工资与单位来自正式组合，门店与上级由发单岗位重新核准。
@@ -213,7 +214,7 @@ func (x *formal0037) seal0037(tx *ent.Tx, v data.EntryIssue, pos data.IssuePosit
 	if err != nil {
 		return err
 	}
-	seal := (service.IssuedTerms{Offer: plan}).Seal(x.store, v)
+	seal := (service.IssuedTerms{Offer: plan, Proxy: x.proxy}).Seal(x.store, v)
 	_, err = data.IssueEntry(x.ctx, tx, v, seal)
 	return err
 }
