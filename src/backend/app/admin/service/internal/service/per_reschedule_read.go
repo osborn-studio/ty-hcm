@@ -2,7 +2,11 @@
 package service
 
 import (
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
 // rescheduleVerification 资料版取 b36e 读取器，证件只保留结论与原依据日。
@@ -40,4 +44,61 @@ func rescheduleResult(row directory.VerifyConclusion, authority string) ItemResu
 	check := ItemCheck{Field: row.Item, Generation: row.Generation, SeenBy: seen, Proof: row.Proof,
 		At: row.At, Recognition: row.Verdict, Verified: true, Pass: row.Pass}
 	return ItemResult{ItemCheck: check, Manual: row.State != ""}
+}
+
+// proposeReschedule 将锁内装配交给既有 ArrivalChange，不另写一套改期规则。
+func proposeReschedule(w *directory.RescheduleWork, day string) ArrivalDateResult {
+	if w == nil || w.Root == nil {
+		return ArrivalDateResult{Action: "DENY"}
+	}
+	v, grant := rescheduleCase(w)
+	dates := ArrivalDates{Key: v.Key, Expected: v.Version, Day: day, Known: true,
+		Locks: rescheduleLocks(w.Locks), Vacancy: rescheduleVacancy(w.Vacancy)}
+	change := ArrivalChange{Dates: dates, Employment: w.Employment, ProbationEnd: w.ProbationEnd, NoProbation: w.NoProbation}
+	return change.Propose(v, grant)
+}
+
+// rescheduleCase 原执行、指令代与当前已批修订构成唯一改期基准。
+func rescheduleCase(w *directory.RescheduleWork) (ArrivalCase, ArrivalGrant) {
+	r, doc := w.Root, w.Root.Doc
+	scope := ArrivalScope{Tenant: doc.TenantID, Book: doc.BookID, Company: doc.CompanyKey, Store: doc.OrgID}
+	key := ArrivalKey{Scope: scope, Case: doc.CaseID, Revision: r.Rev.ID, Execution: r.Exec.ID,
+		Generation: r.Instr.Generation, Day: r.Instr.EffectiveDay.Format(time.DateOnly)}
+	actor := ReviewActor{Member: int64(w.Actor.MemberID), Binding: w.Actor.BindingID, Epoch: w.Epoch, Actor: w.Actor.PersonKey,
+		Authority: w.Authority, Handle: w.Handle, Arrival: w.Arrival, Original: w.Original}
+	grant := ArrivalGrant{Scope: scope, Actor: actor, Role: w.Role}
+	v := ArrivalCase{Key: key, Version: doc.Version, Zone: w.Zone, Now: w.Now, Subject: doc.SubjectKey,
+		Aliases: w.Aliases, Approved: true, Execution: r.Exec.State, Change: r.DateState(), Review: rescheduleVerification(w.State, w.Authority),
+		Fact: ArrivalFact{State: "ABSENT"}}
+	return v, grant
+}
+
+// rescheduleVacancy 只读闭包已经绑定当前锁内原单，不接受页面指定其他指令。
+func rescheduleVacancy(check func(orgfacts.Period) ([]string, bool)) ArrivalVacancy {
+	if check == nil {
+		return nil
+	}
+	return func(_ ArrivalKey, p orgfacts.Period) ([]string, bool) { return check(p) }
+}
+
+// rescheduleLocks 锁期左闭右开，service 的含末日由止日减一天得到。
+func rescheduleLocks(rows []*ent.HcmPerPeriodLock) []ArrivalLock {
+	out := make([]ArrivalLock, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, rescheduleLock(row))
+	}
+	return out
+}
+
+// rescheduleLock policy_id 是双人核准依据，缺 policy_id 保持零并由判定层拒绝。
+func rescheduleLock(row *ent.HcmPerPeriodLock) ArrivalLock {
+	lock := ArrivalLock{Tenant: row.TenantID, Book: row.BookID, Company: row.CompanyKey, Business: row.BusinessCode,
+		First: row.ValidFrom.Format(time.DateOnly), ID: row.ID, Edition: row.Version, Proof: row.PolicyID, State: "ACTIVE"}
+	if row.ValidUntil != nil {
+		lock.Last = row.ValidUntil.AddDate(0, 0, -1).Format(time.DateOnly)
+	}
+	if !row.ActivatedAt.IsZero() {
+		lock.Effective = row.ActivatedAt
+	}
+	return lock
 }
