@@ -195,10 +195,15 @@ func personnelList(visible map[[2]string]time.Time) *api.PersonnelCapabilitiesRe
 // personnelItems 仅索引人员模块的受控项目。
 func personnelItems(cat scopecatalog.Catalog) map[string]scopecatalog.Item {
 	items := map[string]scopecatalog.Item{}
-	// 其他模块即便动作同名也必须隔离。
+	ids, actions := map[string]bool{}, map[string]bool{}
+	// 标识跨模块唯一，人事动作在模块内唯一。不能用后一项覆盖已经查验过的行。
 	for _, it := range cat.Items {
+		if ids[it.ID] || it.Resource == "personnel" && actions[it.Action] {
+			return nil
+		}
+		ids[it.ID] = true
 		if it.Resource == "personnel" {
-			items[it.ID] = it
+			items[it.ID], actions[it.Action] = it, true
 		}
 	}
 	return items

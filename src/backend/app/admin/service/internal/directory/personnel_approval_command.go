@@ -18,13 +18,25 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if err != nil || fmt.Sprint(id) != q.CaseId {
 		return nil, ErrInvalid
 	}
+	// 接手只变更办理记录，不执行审批的换人重开逻辑。
+	if q.Action == "TAKEOVER" {
+		return w.takeover(ctx, id, q, write)
+	}
+	// 其他动作不能夹带接手对象。
+	if q.TakeoverMemberId != 0 {
+		return nil, ErrInvalid
+	}
 	if q.ExecutionVersion != "" {
 		if !executionAction(q, write) {
 			return nil, ErrInvalid
 		}
 		return w.executionEntry(ctx, id, q, write)
 	}
-	// 执行以外的动作保持原审批边界。
+	return w.standardApproval(ctx, id, q, write)
+}
+
+// standardApproval 执行以外的动作保持原审批边界。
+func (w Workflow) standardApproval(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	if !validApproval(q, write) {
 		return nil, ErrInvalid
 	}
@@ -34,7 +46,7 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 // approvalChange 审批操作不得借用执行版本。
 func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
-	err := w.run(ctx, false, write, func(x *workSession) error {
+	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
 		rows, err := x.approvalTickets(id)
 		if err != nil {
 			return err
@@ -42,6 +54,9 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 		// 未获权不回显单据内容。
 		if len(rows) != 1 {
 			return roles.ErrNotFound
+		}
+		if w.restrictLegacy(rows[0], q.Action) {
+			return rows[0].legacyActor(q.Action)
 		}
 		out, err = rows[0].respond(q, write)
 		return err
@@ -55,7 +70,7 @@ func validApproval(q *api.PersonnelApprovalAction, write bool) bool {
 		return false
 	}
 	reason := q.Action == "RETURN" || q.Action == "EXCEPTION_RETURN"
-	if reason != (q.Reason != "") || q.Generation < 0 || q.ExpectedVersion == "" || q.RevisionNo == "" {
+	if q.Action != "REASSIGN" && reason != (q.Reason != "") || q.Generation < 0 || q.ExpectedVersion == "" || q.RevisionNo == "" {
 		return false
 	}
 	if write {
@@ -69,10 +84,21 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write bool) (*a
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
+	if write && t.previousDocket(q) {
+		return t.replayDocket(q)
+	}
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
-	req := t.approvalCommand(q)
+	// 旧指派不接收重派说明，新池不允许无理由替换。
+	if q.Action == "REASSIGN" && (t.pool != nil) != (q.Reason != "") {
+		return nil, ErrInvalid
+	}
+	// 原委托也必须在本次会话有效。
+	req, err := t.approvalCommand(q)
+	if err != nil {
+		return nil, err
+	}
 	if write {
 		return t.acceptApproval(q, req)
 	}
@@ -100,25 +126,41 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 	if !t.canAct(q.Action) {
 		return nil, ErrForbidden
 	}
+	if err := t.prepareDocket(q.Action); err != nil {
+		return nil, err
+	}
 	return t.perform(q, req, write)
 }
 
 // approvalCommand 冻结申请者账号、企业身份和绑定版本。
-func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) flow.Request {
-	req := t.request("PER_"+q.Action, q.RequestId, caseRef(t.record.ID), q)
-	req.ActorKey = fmt.Sprintf("u:%d:m:%d:b:%d", t.Actor.UserID, t.Actor.MembershipID, t.me.BindingID)
-	return req
+func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.Request, error) {
+	req := t.request(q.Action, q.RequestId, caseRef(t.record.ID), q)
+	req.ActionCode = "PER_" + q.Action
+	actor, err := t.approvalActor(q)
+	req.ActorKey = actor
+	return req, err
 }
 
 // replayed 受理重试只回执获权结果，绝不重复派单。
 func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
-	if t.Value.Owner == workActor(t.me) && t.permit(t.me, "entry", "submit", "DRAFT") {
+	if t.pool != nil && (q.Action == "APPROVE" || q.Action == "RETURN") {
+		if t.pool.replay == nil {
+			return nil, ErrForbidden
+		}
+		return t.receipt(), nil
+	}
+	// 接手之后按当前办理身份限制回查。
+	if t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT") {
 		return t.receipt(), nil
 	}
 	if t.canAct(q.Action) {
 		return t.receipt(), nil
 	}
-	// 已办审批人仍需当前具备原步骤资格。
+	return t.pastReceipt(q)
+}
+
+// pastReceipt 已办审批人仍需当前具备原步骤资格。
+func (t *approvalTicket) pastReceipt(q *api.PersonnelApprovalAction) (*api.PersonnelApprovalReceipt, error) {
 	for _, r := range t.tasks {
 		if valueOf(r.HandledBy) != int64(t.Actor.UserID) || r.Generation != q.Generation {
 			continue
@@ -135,9 +177,12 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 
 // perform 比对冻结摘要后才允许条件更新、预占及派单。
 func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
-	move, err := t.approvalDecision(q)
+	move, err := t.docketMove(q)
 	if err != nil {
 		return nil, err
+	}
+	if t.docketBasis != nil {
+		t.proof = orgDigest(t.proof, t.docketBasis)
 	}
 	if !write {
 		return t.previewReceipt(), nil
@@ -150,7 +195,12 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err = t.persistMove(move, q); err != nil {
 		return nil, err
 	}
-	if err = t.logApproval(req, before); err != nil {
+	return t.finishApproval(req, before)
+}
+
+// finishApproval 原事件和新办理进度同事务落账。
+func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.PersonnelApprovalReceipt, error) {
+	if err := t.logApproval(req, before); err != nil {
 		return nil, err
 	}
 	return t.receipt(), nil
@@ -175,8 +225,14 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 	if err != nil {
 		return err
 	}
+	if err = t.docketParticipation(c); err != nil {
+		return err
+	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
-	return err
+	if err != nil {
+		return err
+	}
+	return t.finishDocket(c)
 }
 
 // previewReceipt 只投影批准范围内的字段。

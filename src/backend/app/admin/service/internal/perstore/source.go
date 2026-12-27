@@ -12,8 +12,10 @@ import (
 	"time"
 
 	// 共用平台的事务和身份模型。
+	"entgo.io/ent/dialect/sql"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 )
@@ -57,11 +59,23 @@ type sourceSnapshot struct {
 	proof  string   // 来源核准依据
 }
 
-// policy 只加载当前企业业务日内唯一有效的核准版本。
+// PolicyForUse 兼容旧流程仅限切换前的原始五列更新保护。缺失、停用和切换后的目录均不放行旧版新采用。
+func PolicyForUse() predicate.HcmPerPolicy {
+	return p.Or(p.State("CONFIRMED"), p.And(p.State("LEGACY"), func(s *sql.Selector) {
+		s.Where(sql.ExprP(`EXISTS (SELECT FROM pg_trigger WHERE tgrelid='hcm_per_policy'::regclass
+ AND tgname='tr_per_policy_version' AND tgenabled='O' AND tgtype=19 AND cardinality(tgattr)=5)
+ AND NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid='hcm_per_policy'::regclass AND tgname='tr_per_policy_continuity')`))
+	}))
+}
+
+// policy 不带原签认引用的采用只能使用当前业务准许的版本。
 func (q Lookup) policy(ctx context.Context, db *ent.Client, kind, key string) (*ent.HcmPerPolicy, error) {
-	row, err := db.HcmPerPolicy.Query().Where(p.TenantID(q.Tenant), p.Kind(kind), p.PolicyKey(key),
-		// 只用于旧流程的核准来源，待核、拒绝或作废版本不参与择期。
-		p.StateIn("LEGACY", "CONFIRMED"),
+	return q.approvedPolicy(ctx, db, policyScope{q.Tenant, kind, key}, PolicyForUse())
+}
+
+// approvedPolicy 回查原件的调用方另须核对冻结签名或原号和版号。
+func (q Lookup) approvedPolicy(ctx context.Context, db *ent.Client, k policyScope, states predicate.HcmPerPolicy) (*ent.HcmPerPolicy, error) {
+	row, err := db.HcmPerPolicy.Query().Where(p.TenantID(q.Tenant), p.Kind(k.kind), p.PolicyKey(k.key), states,
 		p.ValidFromLTE(q.Day), p.Or(p.ValidUntilIsNil(), p.ValidUntilGT(q.Day))).ForShare().Only(ctx)
 	// 来源不存在与底层存储故障分别处理。
 	if ent.IsNotFound(err) {

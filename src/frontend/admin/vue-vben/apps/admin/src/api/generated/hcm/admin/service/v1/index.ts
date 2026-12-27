@@ -1891,6 +1891,8 @@ export type hcmservicev1_PersonnelNoteRequest = {
 export type hcmservicev1_WorkRules = {
   guard: string | undefined;
   people: hcmservicev1_WorkChoice[] | undefined;
+  // 人事规则按原类型和修订列出核对结果，不输出规则内容和办理人身份。
+  reviews: hcmservicev1_PersonnelRuleReview[] | undefined;
   roles: hcmservicev1_WorkChoice[] | undefined;
   rules: hcmservicev1_FixedRule[] | undefined;
   scopes: hcmservicev1_WorkChoice[] | undefined;
@@ -1907,6 +1909,19 @@ export type hcmservicev1_WorkChoice = {
   orgId: number | undefined;
 };
 
+// 固定审批原号和企业政策原号分别标识，旧规则没有双人核准记录。
+export type hcmservicev1_PersonnelRuleReview = {
+  formKey: string | undefined;
+  from: string | undefined;
+  kind: string | undefined;
+  policyId: string | undefined;
+  revision: string | undefined;
+  ruleId: string | undefined;
+  state: string | undefined;
+  subtype: string | undefined;
+  until: string | undefined;
+};
+
 // 只接受已保存的当前单据，提交人与候选人由服务端确定。
 export type hcmservicev1_PersonnelApprovalAction = {
   action: string | undefined;
@@ -1919,6 +1934,8 @@ export type hcmservicev1_PersonnelApprovalAction = {
   reason: string | undefined;
   requestId: string | undefined;
   revisionNo: string | undefined;
+  // 仅接手时指定新经办成员，绑定和资格由服务器重查。
+  takeoverMemberId: number | undefined;
 };
 
 // 仅对经过可见性核验的数据分页。
@@ -3549,6 +3566,260 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 员工资料权限管理，复用当前企业和账套。
+export interface PersonnelStewards {
+  ReadStewards(
+    request: hcmservicev1_StewardQuery,
+  ): Promise<hcmservicev1_StewardList>;
+  SetStewards(
+    request: hcmservicev1_StewardChange,
+  ): Promise<hcmservicev1_StewardList>;
+}
+
+export function createPersonnelStewardsClient(
+  transport: ClientTransport,
+): PersonnelStewards {
+  return {
+    ReadStewards(request) {
+      const path = `/admin/v1/enterprise-personnel-fields/stewards/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelStewards',
+        method: 'ReadStewards',
+      }) as Promise<hcmservicev1_StewardList>;
+    },
+    SetStewards(request) {
+      const path = `/admin/v1/enterprise-personnel-fields/stewards/set`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelStewards',
+        method: 'SetStewards',
+      }) as Promise<hcmservicev1_StewardList>;
+    },
+  };
+}
+// 只传公司稳定键，操作者及账套由服务端复核。
+export type hcmservicev1_StewardQuery = {
+  companyKey: string | undefined;
+};
+
+// 实际有效的负责人，不提供员工资料。
+export type hcmservicev1_StewardList = {
+  commandId: string | undefined;
+  memberIds: number[] | undefined;
+  needsBackup: boolean | undefined;
+  version: string | undefined;
+};
+
+// 负责人整组指定和撤销。
+export type hcmservicev1_StewardChange = {
+  companyKey: string | undefined;
+  expectedVersion: string | undefined;
+  memberIds: number[] | undefined;
+  reason: string | undefined;
+  requestKey: string | undefined;
+  updateMask: string | undefined;
+};
+
+// 只有有效的负责人能读取或保存矩阵。
+export interface PersonnelFields {
+  ReadFieldMatrix(
+    request: hcmservicev1_FieldScope,
+  ): Promise<hcmservicev1_FieldPreview>;
+  PreviewFieldMatrix(
+    request: hcmservicev1_FieldChange,
+  ): Promise<hcmservicev1_FieldPreview>;
+  SaveFieldMatrix(
+    request: hcmservicev1_FieldChange,
+  ): Promise<hcmservicev1_FieldPreview>;
+  FieldHistory(
+    request: hcmservicev1_FieldHistoryQuery,
+  ): Promise<hcmservicev1_FieldHistoryPage>;
+  FieldNotices(
+    request: hcmservicev1_StewardQuery,
+  ): Promise<hcmservicev1_FieldNoticeList>;
+}
+
+export function createPersonnelFieldsClient(
+  transport: ClientTransport,
+): PersonnelFields {
+  return {
+    ReadFieldMatrix(request) {
+      const path = `/admin/v1/enterprise-personnel-fields/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFields',
+        method: 'ReadFieldMatrix',
+      }) as Promise<hcmservicev1_FieldPreview>;
+    },
+    PreviewFieldMatrix(request) {
+      const path = `/admin/v1/enterprise-personnel-fields/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFields',
+        method: 'PreviewFieldMatrix',
+      }) as Promise<hcmservicev1_FieldPreview>;
+    },
+    SaveFieldMatrix(request) {
+      const path = `/admin/v1/enterprise-personnel-fields/save`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFields',
+        method: 'SaveFieldMatrix',
+      }) as Promise<hcmservicev1_FieldPreview>;
+    },
+    FieldHistory(request) {
+      const path = `/admin/v1/enterprise-personnel-fields/history`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFields',
+        method: 'FieldHistory',
+      }) as Promise<hcmservicev1_FieldHistoryPage>;
+    },
+    FieldNotices(request) {
+      const path = `/admin/v1/enterprise-personnel-fields/notices`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFields',
+        method: 'FieldNotices',
+      }) as Promise<hcmservicev1_FieldNoticeList>;
+    },
+  };
+}
+// 缺门店号表示公司。
+export type hcmservicev1_FieldScope = {
+  companyKey: string | undefined;
+  orgId?: number;
+};
+
+// 最新权限、差异和在途影响。
+export type hcmservicev1_FieldPreview = {
+  affected: number[] | undefined;
+  blocked: number | undefined;
+  commandId: string | undefined;
+  companyVersion: string | undefined;
+  data: hcmservicev1_FieldColumn[] | undefined;
+  differences: hcmservicev1_FieldDifference[] | undefined;
+  eligible: number | undefined;
+  inProgress: number | undefined;
+  mandatoryViolation: boolean | undefined;
+  mode: string | undefined;
+  proof: string | undefined;
+  storeVersion: string | undefined;
+  unchanged: number[] | undefined;
+};
+
+// 职责列的完整设置，单格 none、read、write。
+export type hcmservicev1_FieldColumn = {
+  cells: { [key: string]: string } | undefined;
+  duty: string | undefined;
+};
+
+// 单格变化不含个人信息。
+export type hcmservicev1_FieldDifference = {
+  after: string | undefined;
+  before: string | undefined;
+  duty: string | undefined;
+  field: string | undefined;
+};
+
+// 整份替换或恢复沿用。确认时回传预览依据。
+export type hcmservicev1_FieldChange = {
+  companyVersion: string | undefined;
+  data: hcmservicev1_FieldColumn[] | undefined;
+  mode: string | undefined;
+  proof: string | undefined;
+  reason: string | undefined;
+  requestKey: string | undefined;
+  scope: hcmservicev1_FieldScope | undefined;
+  storeVersion: string | undefined;
+  updateMask: string | undefined;
+};
+
+// 变更记录限现任负责人按公司和范围查询。
+export type hcmservicev1_FieldHistoryQuery = {
+  after: string | undefined;
+  before: string | undefined;
+  duty: string | undefined;
+  field: string | undefined;
+  from: string | undefined;
+  memberId: number | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  reason: string | undefined;
+  scope: hcmservicev1_FieldScope | undefined;
+  until: string | undefined;
+};
+
+// 同一作用域内按时间倒序。
+export type hcmservicev1_FieldHistoryPage = {
+  items: hcmservicev1_FieldRecord[] | undefined;
+  total: string | undefined;
+};
+
+// 记录只读，不提供修改和删除入口。
+export type hcmservicev1_FieldRecord = {
+  affected: number[] | undefined;
+  changedAt: string | undefined;
+  commandId: string | undefined;
+  companyVersion: string | undefined;
+  differences: hcmservicev1_FieldDifference[] | undefined;
+  memberId: number | undefined;
+  mode: string | undefined;
+  reason: string | undefined;
+  storeVersion: string | undefined;
+};
+
+// 公司内的状态提示，按当前绑定核验，不带姓名或改动内容。
+export type hcmservicev1_FieldNoticeList = {
+  changedAt: string[] | undefined;
+};
+
+// 兼容期存量命令只读回查。
+export interface PersonnelLegacy {
+  ReadLegacyReceipt(
+    request: hcmservicev1_PersonnelLegacyQuery,
+  ): Promise<hcmservicev1_PersonnelLegacyReceipt>;
+}
+
+export function createPersonnelLegacyClient(
+  transport: ClientTransport,
+): PersonnelLegacy {
+  return {
+    ReadLegacyReceipt(request) {
+      const path = `/admin/v1/enterprise-personnel-legacy/receipt`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelLegacy',
+        method: 'ReadLegacyReceipt',
+      }) as Promise<hcmservicev1_PersonnelLegacyReceipt>;
+    },
+  };
+}
+// 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
+export type hcmservicev1_PersonnelLegacyQuery = {
+  draft: hcmservicev1_PersonnelDraftRequest | undefined;
+  exit: hcmservicev1_PersonnelExitRequest | undefined;
+  operation: string | undefined;
+  rule: hcmservicev1_PersonnelRuleRequest | undefined;
+  term: hcmservicev1_PersonnelTermRequest | undefined;
+  transfer: hcmservicev1_PersonnelTransferRequest | undefined;
+};
+
+// 回执只给原请求标识、原单、修订或规则编号和状态，不含业务明细。
+export type hcmservicev1_PersonnelLegacyReceipt = {
+  acceptNo: string | undefined;
+  caseId: string | undefined;
+  commandId: string | undefined;
+  outcome: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  ruleId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -3558,6 +3829,9 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelFields?: PersonnelFields;
+  private _personnelLegacy?: PersonnelLegacy;
+  private _personnelStewards?: PersonnelStewards;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
 
@@ -3595,6 +3869,18 @@ export class ApiClient {
 
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
+  }
+
+  get personnelFields(): PersonnelFields {
+    return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelLegacy(): PersonnelLegacy {
+    return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
+  }
+
+  get personnelStewards(): PersonnelStewards {
+    return this._personnelStewards ??= createPersonnelStewardsClient(this._transport);
   }
 
   get platformDirectory(): PlatformDirectory {

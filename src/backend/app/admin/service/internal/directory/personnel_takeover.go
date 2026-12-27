@@ -1,0 +1,272 @@
+// 接手复用人事审批入口及命令域，不能通过换经办重开审批。
+package directory
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopecatalog"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
+)
+
+// takeover 先验协议再查本账原单，接手人也要在账号阶段锁定。
+func (w Workflow) takeover(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if q.TakeoverMemberId == 0 || q.ExecutionVersion != "" || !orgText(q.Reason) || !actionProof(q, write) {
+		return nil, ErrInvalid
+	}
+	var out *api.PersonnelApprovalReceipt
+	// 原单及相关改期由已有企业锁一次收齐。
+	scope := &data.PERApprovalScope{Case: id, Takeover: q.TakeoverMemberId}
+	err := w.runPERScope(ctx, scope, write, func(x *workSession) error {
+		rows, err := x.approvalTickets(id)
+		if err != nil {
+			return err
+		}
+		if len(rows) != 1 {
+			return roles.ErrNotFound
+		}
+		out, err = rows[0].takeoverCommand(q, write)
+		return err
+	})
+	return out, err
+}
+
+// actionProof 预览不得预置签署，写入必须同时具备请求号和签署。
+func actionProof(q *api.PersonnelApprovalAction, write bool) bool {
+	if write {
+		return validKey(q.RequestId) && len(q.Proof) == 64
+	}
+	return q.RequestId == "" && q.Proof == ""
+}
+
+// docket 仅允许当前账套、公司与修订一致的登记原单。
+func (t *approvalTicket) docket() (*ent.HcmPerDocket, error) {
+	r := t.row
+	row, err := t.Tx.HcmPerDocket.Query().Where(d.TenantID(r.TenantID), d.BookID(r.BookID), d.CaseID(r.CaseID)).Only(t.ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// 不能从组织或公司的另一份审批借用办理资格。
+	if row.RevisionID != r.ID || row.CompanyKey != t.record.CompanyKey || fmt.Sprint(row.OrgID) != t.body.Store {
+		return nil, ErrConflict
+	}
+	return row, nil
+}
+
+// takeoverCommand 锁内先验处置权，重试不允许改用其他身份或其他目标。
+func (t *approvalTicket) takeoverCommand(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	row, err := t.docket()
+	if err != nil {
+		return nil, err
+	}
+	if row == nil || row.CaseID != row.RootCaseID {
+		return nil, roles.ErrNotFound
+	}
+	// 处置权与接手后的办理权不相互推定。
+	if !t.permit(t.me, "takeover", "takeover", t.Value.State) {
+		return nil, ErrForbidden
+	}
+	return t.acceptTakeover(q, row, write)
+}
+
+// acceptTakeover 命令重试重新验权，已办单不再次换代。
+func (t *approvalTicket) acceptTakeover(q *api.PersonnelApprovalAction, row *ent.HcmPerDocket, write bool) (*api.PersonnelApprovalReceipt, error) {
+	req, err := t.approvalCommand(q)
+	if err != nil {
+		return nil, err
+	}
+	if write {
+		old, err := t.prior(req)
+		if err != nil {
+			return nil, err
+		}
+		if old != nil {
+			return t.receipt(), nil
+		}
+	}
+	return t.transferOwner(row, q, req)
+}
+
+// transferOwner 以预览所见的原单版、绑定、代次和目标为条件。
+func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	if q.RevisionNo != fmt.Sprint(t.Value.Number) || q.ExpectedVersion != fmt.Sprint(t.Value.Version) || q.Generation != t.Value.Generation {
+		return nil, ErrConflict
+	}
+	candidate := t.team.Members[q.TakeoverMemberId]
+	if !t.permit(candidate, "entry", "submit", "DRAFT") {
+		return nil, ErrForbidden
+	}
+	fields, err := t.handoverFields(row, candidate)
+	if err != nil {
+		return nil, err
+	}
+	op := &perstore.Takeover{Docket: row, Revision: t.row, Officer: workActor(t.me), Next: workActor(candidate), At: t.Now, Aliases: t.aliases}
+	if err := t.takeoverHistory(op); err != nil {
+		return nil, err
+	}
+	// 预览不输出原经办人和候选的个人资料。
+	op.Basis = orgDigest(t.Guard, row.ID, row.Version, row.OwnerBindingID, row.OwnerEpoch, row.FillEpoch, row.MatchEpoch, row.Stage, row.BasisDigest, t.row.ID, t.Value.Version, op.Officer, op.Next, q.Reason, op.Names, op.Parties, op.Reviewers, fields, op.Stores)
+	return t.checkTransfer(q, op, req)
+}
+
+// checkTransfer 签署验证与真实变更分开，预览不写入。
+func (t *approvalTicket) checkTransfer(q *api.PersonnelApprovalAction, op *perstore.Takeover, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	if q.Proof != "" && q.Proof != op.Basis {
+		return nil, ErrConflict
+	}
+	if err := t.prepareTakeover(op); err != nil {
+		return nil, err
+	}
+	if q.Proof == "" {
+		out := t.receipt()
+		out.Proof = op.Basis
+		return out, nil
+	}
+	return t.commitTakeover(op, req)
+}
+
+// prepareTakeover 以历史绑定取原自然人，以现时授权判断能否继续办理。
+func (t *approvalTicket) prepareTakeover(op *perstore.Takeover) error {
+	d := op.Docket
+	b, err := t.Tx.HcmPersonBinding.Get(t.ctx, d.OwnerBindingID)
+	if err != nil {
+		return err
+	}
+	op.Owner = flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: b.ID, PersonKey: b.PersonKey}
+	t.findTransferCause(op, b)
+	return op.Prepare()
+}
+
+// findTransferCause 原人无法办理的原因必须由服务端确定。
+func (t *approvalTicket) findTransferCause(op *perstore.Takeover, b *ent.HcmPersonBinding) {
+	owner := t.team.Members[op.Owner.MemberID]
+	// 原人仍可正常办理时禁止任意转单。
+	switch {
+	case b.EndedAt != nil && !b.EndedAt.After(t.Now):
+		op.Cause = "REBOUND"
+	case owner == nil:
+		op.Cause = "DISABLED"
+	case workActor(owner) != op.Owner:
+		op.Cause = "REBOUND"
+	case !t.permit(owner, "entry", "submit", "DRAFT"):
+		op.Cause = "SCOPE_LOST"
+	case !t.coversCandidates(owner, op.Stores):
+		op.Cause, op.CrossScope = "CROSS_SCOPE", true
+	}
+}
+
+// commitTakeover 先建受理，再写条件更新、参与链和唯一事件。
+func (t *approvalTicket) commitTakeover(op *perstore.Takeover, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	cmd, err := t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
+	if err != nil {
+		return nil, err
+	}
+	if err = op.Save(t.ctx, t.Tx, cmd); err != nil {
+		return nil, err
+	}
+	// 原件和原因正文均不复制到事件。
+	d := op.Docket
+	audit := map[string]any{"owner": d.OwnerBindingID, "next": op.Next.BindingID, "stage": d.Stage, "creator": t.row.OwnerBindingID, "epoch": d.OwnerEpoch + 1}
+	_, err = t.log(cmd, caseRef(d.CaseID), workLog{Revision: t.Value.Number, Before: d.Version, After: d.Version + 1, Reason: op.Cause, ReasonDigest: op.Basis, Receipt: audit})
+	return t.receipt(), err
+}
+
+// takeoverHistory 在同一企业锁下重读所有实际参与者和候选核对来源。
+func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
+	var err error
+	op.Parties, err = perstore.LoadParties(t.ctx, t.Tx, op.Docket)
+	if err != nil {
+		return err
+	}
+	if err = op.ReadRelease(t.ctx, t.Tx); err != nil {
+		return err
+	}
+	if err = op.ReadNames(t.ctx, t.Tx); err != nil || len(op.Names) == 0 {
+		return err
+	}
+	return t.readNameCandidates(op)
+}
+
+// readNameCandidates 批量取得整个候选组，缺失或重复均不允许转办。
+func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
+	var ids []int64
+	for _, v := range op.Names {
+		ids = append(ids, *v.CandidateID)
+	}
+	rows, err := t.Tx.HcmPerPerson.Query().Where(p.TenantID(t.row.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(t.ctx)
+	if err != nil {
+		return err
+	}
+	if len(rows) != len(ids) {
+		return ErrConflict
+	}
+	if err = t.candidateStores(op, rows); err != nil {
+		return err
+	}
+	t.nameReviewers(op, rows)
+	return nil
+}
+
+// nameReviewers 逐人复算同一授权，避开本人、候选和整条经办链。
+func (t *approvalTicket) nameReviewers(op *perstore.Takeover, rows []*ent.HcmPerPerson) {
+	denied := []string{op.Docket.SubjectKey, op.Next.PersonKey}
+	for _, v := range rows {
+		denied = append(denied, v.PersonKey)
+	}
+	denied = append(denied, op.Parties.Handlers...)
+	blocked := map[string]bool{}
+	for _, key := range denied {
+		blocked[t.partyRoot(key)] = true
+	}
+	for _, member := range t.team.Members {
+		if blocked[t.partyRoot(member.Person)] || !t.coversCandidates(member, op.Stores) {
+			continue
+		}
+		op.Reviewers = append(op.Reviewers, t.nameSources(member)...)
+	}
+	// 映射迭代顺序不得影响预览签署。
+	slices.SortFunc(op.Reviewers, func(a, b perstore.NameSource) int { return strings.Compare(a.Digest, b.Digest) })
+}
+
+// partyRoot 比对当前核准的合并别名，不改变历史记录。
+func (t *approvalTicket) partyRoot(key string) string {
+	if root := t.aliases[key]; root != "" {
+		return root
+	}
+	return key
+}
+
+// nameSources 检查核对动作、步骤、期间和三项必看资料。
+func (t *approvalTicket) nameSources(m *scopeproof.Colleague) []perstore.NameSource {
+	req := t.approvalRequest(m, "checkName", "name", "VERIFY")
+	req.Flow = "review"
+	req.Fields = map[string]string{"name": "read", "identity.number": "read", "identity.photo": "original"}
+	items := personnelItems(t.team.Catalog)
+	var out []perstore.NameSource
+	for _, row := range m.Rows {
+		it := items[row.ItemID]
+		if it.Action != req.Action || row.ObjectID != t.body.Object || row.Kind != "STORE" || row.Key != t.body.Store || row.Group != "" {
+			continue
+		}
+		profile, err := scopecatalog.NormalizeProfile(it.Profile)
+		if err != nil || profile.Node != req.Node || !approvalAllowed(req, profile, row) {
+			continue
+		}
+		source := fmt.Sprintf("direct:%d:grant:%d", row.DirectID, row.GrantID)
+		out = append(out, perstore.NameSource{Actor: workActor(m), Source: source, Digest: orgDigest(workActor(m), row, profile)})
+	}
+	return out
+}
