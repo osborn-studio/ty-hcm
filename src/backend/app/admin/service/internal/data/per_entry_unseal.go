@@ -53,7 +53,7 @@ func (u EntryUnseal) Read(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery) (
 // check 企业、原单、修订和填写代次必须与已锁原单及当版表单一致。
 func (q EntryUnsealQuery) check(tenant int64) error {
 	d := q.Docket
-	if d == nil || d.Kind != "ENTRY" || d.TenantID != tenant || q.Form.Content.Revision != d.RevisionID {
+	if d == nil || d.Kind != "ENTRY" || d.TenantID != tenant || q.Form.Content.Revision != 0 && q.Form.Content.Revision != d.RevisionID {
 		return roles.ErrForbidden
 	}
 	if q.Form.Target != formTarget(d) {
@@ -90,7 +90,7 @@ func (q EntryUnsealQuery) wanted() ([]string, error) {
 // read 锁住本单该字段当前引用的密文，核用途后返回明文。
 func (u EntryUnseal) read(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery, key string) (string, error) {
 	d := q.Docket
-	ref := q.Form.Content.Fields[key].Ref
+	ref := unsealRef(q.Form, key)
 	if ref <= 0 {
 		return "", roles.ErrConflict
 	}
@@ -112,6 +112,14 @@ func (u EntryUnseal) read(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery, k
 	return entrySecretValue(key, raw)
 }
 
+// unsealRef 普通字段取当前引用，代录原因取表单内的独立受控引用。
+func unsealRef(form EntryForm, key string) int64 {
+	if key == "proxy.reason" {
+		return form.Content.Reason
+	}
+	return form.Content.Fields[key].Ref
+}
+
 // entryUseCheck 一次解封的用途核对上下文，持锁原单一经确定不再更换。
 type entryUseCheck struct {
 	store  SecretRepo        // 受控密钥及计期检查
@@ -125,13 +133,22 @@ func (c entryUseCheck) require(ctx context.Context, tx *ent.Tx, row *ent.HcmPerS
 	if err != nil {
 		return err
 	}
-	q := SecretRead{Ref: reference(row), Book: d.BookID, Scope: entryUse(d, 0, field).Scope}
+	q := SecretRead{Ref: reference(row), Book: d.BookID, Scope: unsealScope(d, field)}
 	share := comparisonShare(q, uses)
+	// 用途必须仍开放，并绑定本单、本人和公司。
 	if share == nil || !usable(share) || !viewID(share.CaseID, d.CaseID) || share.SubjectKey == nil || *share.SubjectKey != d.SubjectKey || share.CompanyKey == nil || *share.CompanyKey != d.CompanyKey {
 		return roles.ErrConflict
 	}
 	targetGuard(tx, share)
 	return nil
+}
+
+// unsealScope 普通资料随修订隔离，代录原因使用发单时已核准的独立用途。
+func unsealScope(d *ent.HcmPerDocket, field string) string {
+	if field == "proxy.reason" {
+		return "entry/proxy"
+	}
+	return entryUse(d, 0, field).Scope
 }
 
 // entrySecretScope 两个卡字段共用开户行名下的同一份密文用途，证件按各自用途读取。
@@ -145,6 +162,8 @@ func entrySecretScope(key string) (string, string) {
 		return key, "ID"
 	case "bank.name", "bank.number":
 		return "bank.name", "CARD"
+	case "proxy.reason":
+		return key, "REASON"
 	default:
 		return key, "PROFILE"
 	}

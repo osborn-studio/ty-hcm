@@ -81,6 +81,14 @@ func (q *EntryReviewCommand) restrictProxy(form EntryForm) error {
 	return nil
 }
 
+// EntryProfileRoot 已锁原单按正式人员或预登记主体返回当前档案根。
+func EntryProfileRoot(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket) (int64, error) {
+	if tx == nil || row == nil || row.Kind != "ENTRY" {
+		return 0, roles.ErrInvalid
+	}
+	return (reviewDocket{row: row}).profileRoot(ctx, tx)
+}
+
 // EntryFormForDocket 已由办理命令持锁时直接复用原单读取，不再次取锁或反查本人会话。
 func EntryFormForDocket(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, at time.Time) (EntryForm, error) {
 	if tx == nil || row == nil || row.Kind != "ENTRY" || at.IsZero() {

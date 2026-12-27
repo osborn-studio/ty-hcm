@@ -34,6 +34,7 @@ message EntryProxySaveRequest {
   repeated string update_mask = 4; // 实际变更字段
   map<string, string> values = 5;  // 仅掩码内字段
   map<string, int64> checked = 6;  // 经办核过的本版只读项
+  string correction_reason = 7;     // 处理本人异议时的更正说明，由服务器密封保存
 }
 
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。

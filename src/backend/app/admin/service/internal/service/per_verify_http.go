@@ -9,6 +9,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -21,7 +22,12 @@ func (s *Platform) SwitchEntryProxy(ctx context.Context, q *api.EntryProxySwitch
 		if !proxySwitchInput(q) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		action := "TO_SELF"
+		if q.GetProxy() {
+			action = "TO_PROXY"
+		}
+		in := ProxyInput{Action: action, Reason: proxyReason(q.GetReason())}
+		return s.runEntryProxy(ctx, w, proxyCall{target: q.GetTarget(), request: q.GetRequestId(), input: in})
 	})
 }
 
@@ -48,7 +54,12 @@ func (s *Platform) SaveEntryProxy(ctx context.Context, q *api.EntryProxySaveRequ
 		if !proxySaveInput(q) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		action := "PROXY_SAVE"
+		if q.GetSubmit() {
+			action = "PROXY_SUBMIT"
+		}
+		in := ProxyInput{Action: action, Mask: q.GetUpdateMask(), Values: q.GetValues(), Checked: q.GetChecked(), Correction: q.GetCorrectionReason()}
+		return s.runEntryProxy(ctx, w, proxyCall{target: q.GetTarget(), request: q.GetRequestId(), input: in})
 	})
 }
 
@@ -60,6 +71,11 @@ func proxySaveInput(q *api.EntryProxySaveRequest) bool {
 	// 掩码与值一一对应，保存不能夹带提交以外的确认。
 	for key := range q.GetValues() {
 		if !proxyMasked(q, key) {
+			return false
+		}
+	}
+	if q.GetCorrectionReason() != "" {
+		if _, ok := per.ProfileText(q.GetCorrectionReason(), 500); !ok {
 			return false
 		}
 	}

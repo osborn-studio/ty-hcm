@@ -2076,6 +2076,7 @@ export type EntryProxySwitchRequest = {
 // 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
 export type EntryProxySaveRequest = {
   checked: { [key: string]: string } | undefined;
+  correctionReason: string | undefined;
   requestId: string | undefined;
   submit: boolean | undefined;
   target: EntryVerifyTarget | undefined;

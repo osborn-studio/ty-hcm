@@ -13,6 +13,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
@@ -34,7 +35,7 @@ type VerifyCommand struct {
 
 // VerifyWork 只在一次受理的回调内有效。调用人不提供身份、归属、权限及原登记。
 type VerifyWork struct {
-	t       *approvalTicket        // 本次锁内重新读取的原单
+	t       *approvalTicket       // 本次锁内重新读取的原单
 	Doc     *ent.HcmPerDocket     // 当前办理稿
 	Fields  perstore.FieldVersion // 本次门店资料矩阵
 	Request flow.Request          // 已核身份和原单版本
@@ -42,6 +43,7 @@ type VerifyWork struct {
 	Now     time.Time             // 业务时刻
 	Zone    string                // 公司当地时区
 	Actor   flow.Actor            // 本次办理人
+	Account roles.Actor           // 当前登录账号、企业和账套
 	Epoch   int64                 // 实际账号代次
 	Aliases map[string]string     // 企业核准的归属
 }
@@ -128,9 +130,16 @@ func (x *workSession) verifyTicket(q VerifyCommand) (*VerifyWork, error) {
 	return rows[0].verifyWork(q)
 }
 
-// verifyRead 回读也要核同一动作权限，但不再比对页面版本。
+// verifyRead 回读按当前阶段核同类动作权限，不再比对页面版本。
 func (t *approvalTicket) verifyRead() (*VerifyWork, error) {
-	return t.verifyLoad("verify")
+	action := "proxyFill"
+	switch t.owners.docket.Stage {
+	case "VERIFY", "RETURNED":
+		action = "verify"
+	case "ARRIVAL":
+		action = "inPerson"
+	}
+	return t.verifyLoad(action)
 }
 
 // verifyWork 只限当前账套、本店在职单上的获权经办，页面版本必须与锁内一致。
@@ -139,12 +148,19 @@ func (t *approvalTicket) verifyWork(q VerifyCommand) (*VerifyWork, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 同一请求先按原摘要回查，允许旧页面取得原受理结果。
+	if err := x.prior(q); err != nil {
+		return nil, err
+	}
+	if x.Prior {
+		return x, nil
+	}
 	d := x.Doc
-	// 旧页面不能并写：修订、办理版本和填写代必须与锁内一致。
+	// 新请求的旧页面不能并写：修订、办理版本和填写代必须与锁内一致。
 	if d.RevisionID != q.Target.Revision || d.Version != q.Target.Version || d.FillEpoch != q.Target.Epoch {
 		return nil, ErrConflict
 	}
-	return x, x.prior(q)
+	return x, nil
 }
 
 // verifyLoad 只确认当前账套、本店在职单上的获权经办并装入门店资料矩阵。
@@ -165,7 +181,7 @@ func (t *approvalTicket) verifyLoad(kind string) (*VerifyWork, error) {
 	if !ok {
 		return nil, ErrForbidden
 	}
-	return &VerifyWork{t: t, Doc: d, Fields: f, Now: t.Now, Zone: t.team.Book.TimeZone, Actor: workActor(t.me), Epoch: t.Actor.Epoch, Aliases: t.aliases}, nil
+	return &VerifyWork{t: t, Doc: d, Fields: f, Now: t.Now, Zone: t.team.Book.TimeZone, Actor: workActor(t.me), Account: t.Actor, Epoch: t.Actor.Epoch, Aliases: t.aliases}, nil
 }
 
 // handlerPermit 经办类动作没有流程节点，按当前账套、本店、动作和阶段核一份完整授权。

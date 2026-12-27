@@ -1,0 +1,41 @@
+// 代录正式入口的原件票据、核验状态和资料格式边界。
+package service
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// TestPER0036ProxyAssetRef 上传回执必须同时携带资产编号和版本。
+func TestPER0036ProxyAssetRef(t *testing.T) {
+	id, edition, err := parseProxyAsset("41:7")
+	require.NoError(t, err)
+	require.Equal(t, int64(41), id)
+	require.Equal(t, int64(7), edition)
+	for _, raw := range []string{"", "41", "41:0", "041:7", "41:07", "x:1", "1:1:1"} {
+		_, _, err = parseProxyAsset(raw)
+		require.Error(t, err, raw)
+	}
+}
+
+// TestPER0036VerifyStateConversion 核验现况与本人答复使用同一资料版，权限摘要保持稳定。
+func TestPER0036VerifyStateConversion(t *testing.T) {
+	st := verifyStateFixture()
+	st.Owner.Actor = "clerk"
+	got := verificationFromState(st, "company:store")
+	require.Equal(t, "CHECK", got.Answer.State)
+	require.Equal(t, []string{"phone"}, got.Answer.Keys)
+	require.Equal(t, "company:store", got.Owner.Authority)
+	require.Equal(t, int32(2), got.Results["phone"].Generation)
+	require.Equal(t, got.Owner, got.Results["phone"].SeenBy)
+}
+
+// TestPER0036EntryProfileRules 手机只接受明确区号和数字，本地未登记的其他证件一律拒绝。
+func TestPER0036EntryProfileRules(t *testing.T) {
+	rules := entryProfileRules{}
+	require.True(t, rules.PhoneAllowed("86", "13800000000"))
+	require.False(t, rules.PhoneAllowed("", "13800000000"))
+	require.False(t, rules.PhoneAllowed("86", "abc"))
+	require.False(t, rules.DocumentAllowed("PASSPORT", "E12345678"))
+}

@@ -214,15 +214,16 @@ func (x *EntryProxySwitchRequest) GetReason() *EntryProxyReason {
 
 // 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
 type EntryProxySaveRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Target        *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
-	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Submit        bool                   `protobuf:"varint,3,opt,name=submit,proto3" json:"submit,omitempty"`                                                                             // 提交后进入待核验
-	UpdateMask    []string               `protobuf:"bytes,4,rep,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`                                                    // 实际变更字段
-	Values        map[string]string      `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`    // 仅掩码内字段
-	Checked       map[string]int64       `protobuf:"bytes,6,rep,name=checked,proto3" json:"checked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 经办核过的本版只读项
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Target           *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	RequestId        string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Submit           bool                   `protobuf:"varint,3,opt,name=submit,proto3" json:"submit,omitempty"`                                                                             // 提交后进入待核验
+	UpdateMask       []string               `protobuf:"bytes,4,rep,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`                                                    // 实际变更字段
+	Values           map[string]string      `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`    // 仅掩码内字段
+	Checked          map[string]int64       `protobuf:"bytes,6,rep,name=checked,proto3" json:"checked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 经办核过的本版只读项
+	CorrectionReason string                 `protobuf:"bytes,7,opt,name=correction_reason,json=correctionReason,proto3" json:"correction_reason,omitempty"`                                  // 处理本人异议时的更正说明，由服务器密封保存
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *EntryProxySaveRequest) Reset() {
@@ -295,6 +296,13 @@ func (x *EntryProxySaveRequest) GetChecked() map[string]int64 {
 		return x.Checked
 	}
 	return nil
+}
+
+func (x *EntryProxySaveRequest) GetCorrectionReason() string {
+	if x != nil {
+		return x.CorrectionReason
+	}
+	return ""
 }
 
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
@@ -1254,7 +1262,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x02 \x01(\tR\trequestId\x12\x14\n" +
 	"\x05proxy\x18\x03 \x01(\bR\x05proxy\x128\n" +
-	"\x06reason\x18\x04 \x01(\v2 .hcm.service.v1.EntryProxyReasonR\x06reason\"\xba\x03\n" +
+	"\x06reason\x18\x04 \x01(\v2 .hcm.service.v1.EntryProxyReasonR\x06reason\"\xe7\x03\n" +
 	"\x15EntryProxySaveRequest\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x1d\n" +
 	"\n" +
@@ -1263,7 +1271,8 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\vupdate_mask\x18\x04 \x03(\tR\n" +
 	"updateMask\x12I\n" +
 	"\x06values\x18\x05 \x03(\v21.hcm.service.v1.EntryProxySaveRequest.ValuesEntryR\x06values\x12L\n" +
-	"\achecked\x18\x06 \x03(\v22.hcm.service.v1.EntryProxySaveRequest.CheckedEntryR\achecked\x1a9\n" +
+	"\achecked\x18\x06 \x03(\v22.hcm.service.v1.EntryProxySaveRequest.CheckedEntryR\achecked\x12+\n" +
+	"\x11correction_reason\x18\a \x01(\tR\x10correctionReason\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +

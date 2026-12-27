@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -46,7 +47,16 @@ func (q EntryReviewCommand) author(ctx context.Context, tx *ent.Tx, d *ent.HcmPe
 		return roles.ErrForbidden
 	}
 	cmd, err := tx.HcmCommand.Get(ctx, q.Command)
-	if err != nil || cmd.TenantID != q.Tenant || !viewID(cmd.BookID, q.Book) || cmd.ActorKey != q.Actor {
+	if err != nil || cmd.TenantID != q.Tenant || !viewID(cmd.BookID, q.Book) {
+		return roles.ErrForbidden
+	}
+	binding, err := tx.HcmPersonBinding.Get(ctx, q.Binding)
+	if err != nil {
+		return roles.ErrForbidden
+	}
+	// 既有审批命令使用账号、成员和绑定组成的审计键，资料证据使用自然人键。
+	audited := fmt.Sprintf("u:%d:m:%d:b:%d", binding.UserID, q.Member, q.Binding)
+	if cmd.ActorKey != q.Actor && cmd.ActorKey != audited {
 		return roles.ErrForbidden
 	}
 	return nil

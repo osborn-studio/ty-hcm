@@ -46,7 +46,22 @@ type formal0037 struct {
 // formalCatalog0037 真实机构授权和独立配置权限。
 func formalCatalog0037(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
+	// 代录原子动作与核验动作分权，字段仍使用同一份资料矩阵。
+	proxy := object{"fields": entryFields0037("write"), "states": []string{"FILL", "SUPPLEMENT", "VERIFY", "RETURNED"}}
+	items = append(items, object{"id": "per.proxyFill", "resource": "personnel", "action": "proxyFill", "name": "代录", "objects": items[0]["objects"], "profile": proxy})
 	return openingCatalog60(policyActions11(laborCatalog0037(items)))
+}
+
+// entryFields0037 给代录目录配置完整资料项，不能跨角色借权。
+func entryFields0037(mode string) object {
+	fields := object{}
+	for _, key := range []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.holder", "bank.photo", "registration", "materials"} {
+		fields[key] = []string{"read", mode}
+	}
+	for _, key := range []string{"identity.photo", "bank.photo", "registration", "materials"} {
+		fields[key] = []string{"read", mode, "original"}
+	}
+	return fields
 }
 
 // startFormal0037 启动即切换，原来源目录没有任何片段或批准件。
@@ -64,7 +79,7 @@ func startFormalWith0037(t *testing.T, options formalOptions0037) *formal0037 {
 	t.Setenv("PLAT_PER_SOURCE_DIR", dir)
 	f := personnelFixture(t, options.catalog0037)
 	id, login := bindEditor(t, f)
-	for _, action := range []string{"entry", per.ConfigLoad, "upload", "withdraw", "verify"} {
+	for _, action := range []string{"entry", per.ConfigLoad, "upload", "withdraw", "verify", "proxyFill"} {
 		perDirect(t, f, id, action)
 	}
 	// 旧夹具 entryAt 会写入 LEGACY 核对规则及来源，因此只复用独立身份。

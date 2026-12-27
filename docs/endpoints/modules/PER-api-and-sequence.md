@@ -219,3 +219,12 @@
 ### 入职与调动共用的算薪责任资料
 
 依据 PRD 4.8、6.7 和设计 Q3、15.6。系统配置人员通过现有政策命令准备 APPROVAL，另一人核对。DUTY 用 `duty-<责任资料编号>`，正文共用 `schemaVersion=1`、`subtype=DUTY`、`companyKey`、单账套 `bookScope`、单门店 `orgScope`、`zone`、`business=PER` 和 `basis`。另登记 `group`、`payor`、`currency`、`operator`、`legal`、`declarant`、`calendar`、`worksite`、`status`、`center` 和十进制字符串 `ratio`。现有任职原件使用单成本中心，比例须精确为 1。PAYROLL 的 `responsibilityVersion` 对应同公司、账套、门店和工资组下的 DUTY 修订号，发薪方、币种须一致。按生效业务日及半开期间核对，换版使用原业务键。资料不齐允许保留草稿，提交前由系统配置人员补齐并交另一人核对。HR 不填这些配置字段。
+
+### 代录正式入口（0036 接线，未完成）
+
+| 路径 | 已实测行为 | 验收用例 |
+| --- | --- | --- |
+| `POST /admin/v1/enterprise-personnel-verify/proxy/switch` | 待填写或待补交切换本人/代录；代录必填 NO_COMPUTER、NO_LOGIN 或带说明的 OTHER。代录人、时间和原因由锁内命令与密封服务生成。 | `TestPER0036ProxyHTTP`（UTC、Asia/Shanghai） |
+| `POST /admin/v1/enterprise-personnel-verify/proxy/save` | 按精确掩码保存；同请求同内容只办一次，同键异义返回 409。照片回执使用 `资产号:版本`，双证件件以逗号分隔。异议更正说明使用 `correctionReason` 密封。 | `TestPER0036ProxyHTTP`、`TestPER0036ProxyAssetRef` |
+
+其余材料核看、逐项核验、异议、当面核对、状态回读和审批原件两个动作尚属骨架，未验收。真实写入开关保持关闭。

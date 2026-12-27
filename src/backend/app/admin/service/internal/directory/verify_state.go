@@ -4,14 +4,15 @@ package directory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	access "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -110,7 +111,7 @@ func (x *VerifyWork) duplicatesClear() (bool, error) {
 	if err == nil {
 		return true, nil
 	}
-	if err == ErrConflict {
+	if errors.Is(err, ErrConflict) || errors.Is(err, flow.ErrConflict) {
 		return false, nil
 	}
 	return false, err
@@ -226,7 +227,7 @@ type proxyBasis struct {
 // fillPerson 本人意见和当面证据只认当前修订最后一份有效代录依据。
 func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
 	rec, err := perstore.ProxyStatus(ctx, x.t.Tx, x.Doc)
-	if err == flow.ErrConflict {
+	if errors.Is(err, flow.ErrConflict) {
 		// 非代录、证据缺失或资料版已变时没有本人结论，按未确认处理。
 		return nil
 	}

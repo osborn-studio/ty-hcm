@@ -48,6 +48,8 @@ type EntryFacts struct {
 	Region        string             // 手机属地
 	PreviousStart string             // 改期前日期
 	Staff         string             // 已办理实发工号
+	Proxy         ProxyReason        `json:"-"` // 当前代录原因
+	ProxyStarted  bool               // 本修订已有代录证据
 }
 
 // SelfInput 已核当前页面的变更和真实性勾选。
