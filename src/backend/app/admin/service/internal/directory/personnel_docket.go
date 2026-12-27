@@ -89,17 +89,18 @@ func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) e
 			return err
 		}
 	}
+	// 送审准备版本，终审另查当前批准依据。
 	switch action {
 	case "APPROVE":
-		return t.approvalBasis(d)
+		return t.checkDocketApproval(d)
 	case "SUBMIT":
 		return t.prepareDocketVersions(d)
 	}
 	return nil
 }
 
-// approvalBasis 同内容替代仍须重查核实人与原责任人，其他事项沿用发号复核。
-func (t *approvalTicket) approvalBasis(d *ent.HcmPerDocket) error {
+// checkDocketApproval 同内容替代仍须重查核实人与原责任人，其他事项沿用发号复核。
+func (t *approvalTicket) checkDocketApproval(d *ent.HcmPerDocket) error {
 	if d.Kind == "EXIT_REPLACE" {
 		return t.recheckReplacement()
 	}

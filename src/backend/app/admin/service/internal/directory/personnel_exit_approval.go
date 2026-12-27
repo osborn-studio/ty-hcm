@@ -100,18 +100,18 @@ func (v *replacementCheck) sealReplaced(cmd *ent.HcmCommand) error {
 	if _, err = v.executionEvidence(cmd, "CLOSE", next.Version, next); err != nil {
 		return err
 	}
-	return v.closeOriginal(next)
+	return v.closeOriginal(cmd, next)
 }
 
 // closeOriginal 只收回原单的办理键和来源。
-func (v *replacementCheck) closeOriginal(next flow.Execution) error {
+func (v *replacementCheck) closeOriginal(cmd *ent.HcmCommand, next flow.Execution) error {
 	if err := v.registered.Seal(v.ctx, v.Tx); err != nil {
 		return err
 	}
 	if err := v.closeClaim("RELEASED"); err != nil {
 		return err
 	}
-	if err := v.completeDocket(next); err != nil {
+	if err := v.completeDocket(cmd, next); err != nil {
 		return err
 	}
 	return v.persistExecution(next)

@@ -219,7 +219,7 @@ func (v *exitReview) cancelOriginal(cmd *ent.HcmCommand) error {
 		return err
 	}
 	// 原有任职和实占均不受取消影响。
-	if err = v.completeDocket(next); err != nil {
+	if err = v.completeDocket(cmd, next); err != nil {
 		return err
 	}
 	if err = v.closeClaim("RELEASED"); err != nil {
