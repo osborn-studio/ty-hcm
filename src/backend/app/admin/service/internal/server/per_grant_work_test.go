@@ -79,9 +79,14 @@ func (x *formal0037) checkTwoCuts(t *testing.T, row *ent.HcmDirectGrant, at time
 		owned[j.EmployerKey] = j
 	}
 	require.Len(t, owned, 2)
+	// 一笔原件在两份工作上各写一条来源；停一份只应影响该份。
+	open := db.HcmPerAccessLink.Query().Where(l.GrantRowID(row.ID), l.EndedAtIsNil()).CountX(ctx)
+	require.Equal(t, 2, open)
 	x.grantRight(t, time.Now(), 1)
 	x.workCut(t, owned["co1"], at)
 	x.grantRight(t, at, 1)
+	// 第一份截止只撤该份来源，原件仍由第二份工作支撑。
+	require.Nil(t, db.HcmDirectGrant.GetX(ctx, row.ID).RevokedAt)
 	// 同一事务口径对比早一瞬及下一刻，不依赖系统或会话时区。
 	x.workCut(t, owned["co2"], at)
 	x.grantRight(t, at.Add(-time.Second), 1)
