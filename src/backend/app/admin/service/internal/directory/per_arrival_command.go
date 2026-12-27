@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -13,6 +14,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fact "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	check "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
+	evidence "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	instruction "go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -211,8 +214,8 @@ func (w Workflow) ReadArrival(ctx context.Context, in *api.PersonnelArrivalDetai
 	q := arrivalRequest{Case: id}
 	var out *api.PersonnelArrivalDetailReply
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
-		// 回读沿用同一到岗办理资格。
-		v, err := x.arrivalTicket(q)
+		// 受阻后按核实或处置权回读，其余沿用原到岗读取门。
+		v, err := x.arrivalReadTicket(q)
 		if err != nil {
 			return err
 		}
@@ -308,6 +311,54 @@ func (x *workSession) arrivalTicket(q arrivalRequest) (*ArrivalWork, error) {
 		return nil, err
 	}
 	return v, nil
+}
+
+// arrivalReadTicket 受阻后允许核实经办或独立处置人回读，其他状态沿用原到岗读取规则。
+func (x *workSession) arrivalReadTicket(q arrivalRequest) (*ArrivalWork, error) {
+	v, err := x.arrivalBase(q.Case)
+	if err != nil {
+		return nil, err
+	}
+	d, e := v.docket, v.exec
+	// 本人回避始终生效。
+	if e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
+		return nil, ErrForbidden
+	}
+	// 受阻后仅核实经办或独立处置权人可读，普通到岗确认人仍关闭。
+	if v.blockedReadable() {
+		return v.blockedRead(e)
+	}
+	// 非受阻状态沿用原到岗办理资格与开放校验。
+	if !e.entryOperator("DISPATCH") {
+		return nil, ErrForbidden
+	}
+	if err = v.open(); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// blockedRead 按现有权限判定受阻回读：核实经办或处置人放行，普通确认人保持关闭。
+func (v *ArrivalWork) blockedRead(e *entryExecution) (*ArrivalWork, error) {
+	// 当前仍具核实经办权或独立处置权即可读取。
+	if e.entryHandler() || e.arrivalDisposeAllowed() {
+		return v, nil
+	}
+	// 无到岗资格仍拒绝，仅有到岗资格按原关窗规则冲突。
+	if !e.entryOperator("DISPATCH") {
+		return nil, ErrForbidden
+	}
+	return nil, ErrConflict
+}
+
+// blockedReadable 只判定执行受阻且原单仍在到岗步骤。
+func (v *ArrivalWork) blockedReadable() bool {
+	d, e := v.docket, v.exec
+	// 已入职或非到岗步骤不得按受阻读取。
+	if d.EmploymentID != nil || d.Stage != "ARRIVAL" && d.Stage != "ARRIVAL_LOCKED" {
+		return false
+	}
+	return e.current.State == "BLOCKED"
 }
 
 // arrivalBaseTicket 先按当前身份重验到岗办理权和本人回避，不先判单据是否开放。
@@ -876,7 +927,71 @@ func (v *ArrivalWork) detail() (*api.PersonnelArrivalDetailReply, error) {
 	// 当前状况取最近一次实到或亲验，最新查验尝试单列。
 	out.State, out.ActualDay = arrivalState(rows)
 	out.CheckState = v.checkState()
+	// 当前执行状态、受阻原因和锁期依据单独投影。
+	if err = v.detailMeta(out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// detailMeta 投影当前执行状态及受阻锁定依据，不暴露内部尝试凭据。
+func (v *ArrivalWork) detailMeta(out *api.PersonnelArrivalDetailReply) error {
+	out.ExecutionState = v.exec.current.State
+	out.Issue = v.exec.current.IssueCode
+	proof, err := v.blockEvidence()
+	if err != nil || proof == nil {
+		return err
+	}
+	// 受阻证据摘要与锁期摘要同时回读。
+	out.BlockDigest = proof.Digest
+	basis, err := arrivalLockBasis(proof.Basis)
+	if err != nil {
+		return err
+	}
+	out.LockBasis = basis
+	return nil
+}
+
+// blockEvidence 读取当前未封止指令上的受阻证据，非受阻或未登记时返回空。
+func (v *ArrivalWork) blockEvidence() (*ent.HcmPerEvidence, error) {
+	d := v.docket
+	ins, err := v.ticket.Tx.HcmPerInstruction.Query().Where(instruction.TenantID(d.TenantID), instruction.BookID(d.BookID),
+		instruction.ExecutionID(v.exec.execution.ID), instruction.SealedAtIsNil()).Only(v.ticket.ctx)
+	// 无未封止指令或尚无受阻指针时没有锁期证据。
+	if ent.IsNotFound(err) || err == nil && ins.CurrentBlockID == nil {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// 只按当前修订和指针回查原受阻证据。
+	proof, err := v.ticket.Tx.HcmPerEvidence.Query().Where(evidence.TenantID(d.TenantID), evidence.BookID(d.BookID),
+		evidence.RevisionID(d.RevisionID), evidence.ID(*ins.CurrentBlockID)).Only(v.ticket.ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	return proof, err
+}
+
+// arrivalLockBasis 只保留受阻原因、期间、公司和锁期，不投影内部摘要或旧尝试。
+func arrivalLockBasis(raw []byte) (string, error) {
+	var source map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &source); err != nil {
+		return "", ErrConflict
+	}
+	// 按固定允许键筛选锁定依据。
+	keep := map[string]json.RawMessage{}
+	for _, key := range []string{"issue", "state", "from", "until", "companies", "locks", "cancelled"} {
+		if val, ok := source[key]; ok {
+			keep[key] = val
+		}
+	}
+	// 重新编码为稳定 JSON 文本供受权回读。
+	out, err := json.Marshal(keep)
+	if err != nil {
+		return "", ErrConflict
+	}
+	return string(out), nil
 }
 
 // arrivalFactReply 单条事实只投影类别、版本、业务日、受控结果和引用。

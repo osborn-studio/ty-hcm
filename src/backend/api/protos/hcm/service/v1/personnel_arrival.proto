@@ -67,13 +67,17 @@ message PersonnelArrivalDetailRequest {
   string case_id = 1; // 入职原单
 }
 
-// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 message PersonnelArrivalDetailReply {
   string case_id = 1;                     // 入职原单
   string state = 2;                       // 当前状况
   string actual_day = 3;                  // 已登记的实际到岗日
   string check_state = 4;                 // 最新查验尝试结论
   repeated PersonnelArrivalFact facts = 5; // 有序事实
+  string execution_state = 6;             // 当前执行状态
+  string issue = 7;                       // 执行受阻原因类别
+  string lock_basis = 8;                  // 受阻锁定依据摘要 JSON：原因、期间、公司与锁期
+  string block_digest = 9;                // 受阻证据摘要
 }
 
 // 单条事实只含编号、类别、版本、业务日和受控结果。

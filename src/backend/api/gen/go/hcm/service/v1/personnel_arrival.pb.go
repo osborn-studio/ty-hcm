@@ -576,16 +576,20 @@ func (x *PersonnelArrivalDetailRequest) GetCaseId() string {
 	return ""
 }
 
-// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 type PersonnelArrivalDetailReply struct {
-	state         protoimpl.MessageState  `protogen:"open.v1"`
-	CaseId        string                  `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`             // 入职原单
-	State         string                  `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`                             // 当前状况
-	ActualDay     string                  `protobuf:"bytes,3,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`    // 已登记的实际到岗日
-	CheckState    string                  `protobuf:"bytes,4,opt,name=check_state,json=checkState,proto3" json:"check_state,omitempty"` // 最新查验尝试结论
-	Facts         []*PersonnelArrivalFact `protobuf:"bytes,5,rep,name=facts,proto3" json:"facts,omitempty"`                             // 有序事实
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState  `protogen:"open.v1"`
+	CaseId         string                  `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                         // 入职原单
+	State          string                  `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`                                         // 当前状况
+	ActualDay      string                  `protobuf:"bytes,3,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`                // 已登记的实际到岗日
+	CheckState     string                  `protobuf:"bytes,4,opt,name=check_state,json=checkState,proto3" json:"check_state,omitempty"`             // 最新查验尝试结论
+	Facts          []*PersonnelArrivalFact `protobuf:"bytes,5,rep,name=facts,proto3" json:"facts,omitempty"`                                         // 有序事实
+	ExecutionState string                  `protobuf:"bytes,6,opt,name=execution_state,json=executionState,proto3" json:"execution_state,omitempty"` // 当前执行状态
+	Issue          string                  `protobuf:"bytes,7,opt,name=issue,proto3" json:"issue,omitempty"`                                         // 执行受阻原因类别
+	LockBasis      string                  `protobuf:"bytes,8,opt,name=lock_basis,json=lockBasis,proto3" json:"lock_basis,omitempty"`                // 受阻锁定依据摘要 JSON：原因、期间、公司与锁期
+	BlockDigest    string                  `protobuf:"bytes,9,opt,name=block_digest,json=blockDigest,proto3" json:"block_digest,omitempty"`          // 受阻证据摘要
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PersonnelArrivalDetailReply) Reset() {
@@ -651,6 +655,34 @@ func (x *PersonnelArrivalDetailReply) GetFacts() []*PersonnelArrivalFact {
 		return x.Facts
 	}
 	return nil
+}
+
+func (x *PersonnelArrivalDetailReply) GetExecutionState() string {
+	if x != nil {
+		return x.ExecutionState
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalDetailReply) GetIssue() string {
+	if x != nil {
+		return x.Issue
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalDetailReply) GetLockBasis() string {
+	if x != nil {
+		return x.LockBasis
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalDetailReply) GetBlockDigest() string {
+	if x != nil {
+		return x.BlockDigest
+	}
+	return ""
 }
 
 // 单条事实只含编号、类别、版本、业务日和受控结果。
@@ -839,7 +871,7 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x06 \x01(\tR\trequestId\"8\n" +
 	"\x1dPersonnelArrivalDetailRequest\x12\x17\n" +
-	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xc8\x01\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xc9\x02\n" +
 	"\x1bPersonnelArrivalDetailReply\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1d\n" +
@@ -847,7 +879,12 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"actual_day\x18\x03 \x01(\tR\tactualDay\x12\x1f\n" +
 	"\vcheck_state\x18\x04 \x01(\tR\n" +
 	"checkState\x12:\n" +
-	"\x05facts\x18\x05 \x03(\v2$.hcm.service.v1.PersonnelArrivalFactR\x05facts\"\xb9\x02\n" +
+	"\x05facts\x18\x05 \x03(\v2$.hcm.service.v1.PersonnelArrivalFactR\x05facts\x12'\n" +
+	"\x0fexecution_state\x18\x06 \x01(\tR\x0eexecutionState\x12\x14\n" +
+	"\x05issue\x18\a \x01(\tR\x05issue\x12\x1d\n" +
+	"\n" +
+	"lock_basis\x18\b \x01(\tR\tlockBasis\x12!\n" +
+	"\fblock_digest\x18\t \x01(\tR\vblockDigest\"\xb9\x02\n" +
 	"\x14PersonnelArrivalFact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +

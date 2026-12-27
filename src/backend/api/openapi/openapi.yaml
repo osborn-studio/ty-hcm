@@ -4975,7 +4975,15 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/PersonnelArrivalFact'
-            description: 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+                executionState:
+                    type: string
+                issue:
+                    type: string
+                lockBasis:
+                    type: string
+                blockDigest:
+                    type: string
+            description: 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
         PersonnelArrivalDetailRequest:
             type: object
             properties:

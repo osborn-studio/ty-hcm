@@ -3714,12 +3714,16 @@ export type hcmservicev1_PersonnelArrivalDetailRequest = {
   caseId: string | undefined;
 };
 
-// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 export type hcmservicev1_PersonnelArrivalDetailReply = {
   actualDay: string | undefined;
+  blockDigest: string | undefined;
   caseId: string | undefined;
   checkState: string | undefined;
+  executionState: string | undefined;
   facts: hcmservicev1_PersonnelArrivalFact[] | undefined;
+  issue: string | undefined;
+  lockBasis: string | undefined;
   state: string | undefined;
 };
 
