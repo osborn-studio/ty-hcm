@@ -54,19 +54,9 @@ func (c OpeningCheck) process(ctx context.Context, write OpeningWrite) (perstore
 	op := roles.AccountOperation{Related: c.Related, Write: true}
 	// 取锁后重读全组凭据，不在两次检验间传递可写计划。
 	op.Run = func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
-		var q OpeningEvidence
 		var err error
-		d, err = data.InspectOpening(ctx, tx, int64(c.Actor.TenantID), func() (data.OpeningAttempt, error) {
-			q, err = c.Read(ctx, tx, s)
-			if err != nil {
-				return data.OpeningAttempt{}, err
-			}
-			return q.checked(ctx, tx, c.Actor)
-		})
-		if err != nil || write == nil {
-			return err
-		}
-		return q.bind(ctx, tx, d, write)
+		d, err = c.lockedPlan(ctx, tx, s, write)
+		return err
 	}
 	if e := c.Store.WithWork(ctx, c.Actor, op); e != nil {
 		return perstore.OpeningDecision{}, e
@@ -110,4 +100,22 @@ func (q OpeningEvidence) checked(ctx context.Context, tx *ent.Tx, a roles.Actor)
 		return data.OpeningAttempt{}, roles.ErrConflict
 	}
 	return data.OpeningAttempt{Group: g, Status: r.State, Verdict: q.Verdict}, nil
+}
+
+// lockedPlan 每次重试都重新读取当前授权和镜像，只在同一事务采用本次结果。
+func (c OpeningCheck) lockedPlan(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot, write OpeningWrite) (perstore.OpeningDecision, error) {
+	var q OpeningEvidence
+	d, err := data.InspectOpening(ctx, tx, int64(c.Actor.TenantID), func() (data.OpeningAttempt, error) {
+		var e error
+		q, e = c.Read(ctx, tx, s)
+		if e != nil {
+			return data.OpeningAttempt{}, e
+		}
+		return q.checked(ctx, tx, c.Actor)
+	})
+	// 预演不能写入正式工作，采用失败不得带回计划。
+	if err != nil || write == nil {
+		return d, err
+	}
+	return d, q.bind(ctx, tx, d, write)
 }
