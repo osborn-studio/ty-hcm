@@ -95,8 +95,22 @@ const workAccessGaps8 = `SELECT count(*) FROM (
  UNION ALL
  SELECT b.id FROM hcm_per_grant_basis b LEFT JOIN hcm_per_access_link l ON l.tenant_id=b.tenant_id AND l.id=b.access_link_id
  WHERE b.tenant_id=$1 AND b.state='WORK' AND b.end_at IS NULL
-  AND (l.id IS NULL OR l.ended_at IS NOT NULL OR l.kind IS DISTINCT FROM b.source_key OR l.book_id<>b.book_id OR l.grant_row_id<>b.grant_row_id)
+  AND (l.id IS NULL OR l.ended_at IS NOT NULL OR l.book_id<>b.book_id OR l.grant_row_id<>b.grant_row_id
+   OR b.kind<>'WORK' OR btrim(b.proof_ref)='' OR (b.source_key<>l.kind AND NOT (` + linkedGrant8 + `)))
 ) gap`
+
+// linkedGrant8 保留旧类别键。多工作来源按原授权类别和雇佣号精确核对，绑定还须属于原授权的成员。
+const linkedGrant8 = `b.source_key=l.kind||'.'||l.employment_id::text AND EXISTS (
+ SELECT FROM hcm_person_binding x JOIN sys_memberships m ON m.user_id=x.user_id AND m.tenant_id=l.tenant_id
+ WHERE x.id=b.binding_id AND x.bound_at<=b.start_at AND (x.ended_at IS NULL OR b.start_at<x.ended_at)
+ AND CASE l.kind
+  WHEN 'ASSIGNMENT' THEN EXISTS (SELECT FROM hcm_assignment a WHERE
+    (a.tenant_id,a.book_id,a.id,a.membership_id)=(l.tenant_id,l.book_id,l.grant_row_id,m.id))
+  WHEN 'DIRECT_GRANT' THEN EXISTS (SELECT FROM hcm_direct_grant g WHERE
+    (g.tenant_id,g.book_id,g.id,g.membership_id,g.binding_id)=(l.tenant_id,l.book_id,l.grant_row_id,m.id,x.id))
+  WHEN 'DELEGATION' THEN EXISTS (SELECT FROM hcm_delegation d WHERE
+    (d.tenant_id,d.book_id,d.id,d.delegate_member_id,d.delegate_binding_id)=(l.tenant_id,l.book_id,l.grant_row_id,m.id,x.id))
+  ELSE false END)`
 
 // workParticipantGaps8 原单根必须可追，单一接手或同人批准都不算完整经办与批准证据。
 const workParticipantGaps8 = `WITH RECURSIVE root AS (
