@@ -70,7 +70,7 @@ func (f *scene22) off54(t *testing.T, source string) per.PhotoLease {
 	hint, err := f.repo.Finish(f.ctx, l, per.Observation{Unavailable: true})
 	require.NoError(t, err)
 	require.Equal(t, per.NoReading, hint.Result)
-	require.Equal(t, "请人工核对"+source, hint.Instruction())
+	require.Equal(t, f.wantHint54(source), hint.Instruction())
 	// 不生成识别取图凭证或密文读数。
 	db := f.repo.Store.DB
 	require.Zero(t, db.HcmPerViewLog.Query().CountX(f.ctx))
@@ -80,10 +80,19 @@ func (f *scene22) off54(t *testing.T, source string) per.PhotoLease {
 	return l
 }
 
+// wantHint54 停用识别时卡主项还须交代是否印名及联系本人，其余项只指明核对哪张照片。
+func (f *scene22) wantHint54(source string) string {
+	if f.target.Job.Field != per.CardHolder {
+		return "请人工核对" + source
+	}
+	const verify = "，确认卡上是否印有姓名。未印姓名时无需重拍，请联系本人核实并写明核实方式"
+	return "请人工核对" + source + verify
+}
+
 // confirm54 未逐项对照不得通过，回读核验者、原照片版本、结论和人工标识。
 func (f *scene22) confirm54(t *testing.T, j per.PhotoRequest) per.PhotoConclusion {
 	t.Helper()
-	q := per.PhotoReview{Choice: "PASS"}
+	q := per.PhotoReview{RequestKey: "unchecked-" + string(j.Field), Choice: "PASS"}
 	if j.Field == per.CardHolder {
 		q.Owner = "SELF"
 	}
@@ -91,8 +100,8 @@ func (f *scene22) confirm54(t *testing.T, j per.PhotoRequest) per.PhotoConclusio
 	require.Error(t, err)
 	reviews := f.repo.Store.DB.HcmPerReview.Query().Where(hcmperreview.ObjectKey(string(j.Field)))
 	require.Zero(t, reviews.Clone().CountX(f.ctx))
-	// 仅补足当前项人工确认，其他值不动。
-	q.Checked = true
+	// 补足当前项人工确认后以新请求提交，避免重放未确认的请求。
+	q.Checked, q.RequestKey = true, "checked-"+string(j.Field)
 	out, err := f.repo.Review(f.ctx, j, q)
 	require.NoError(t, err)
 	row := reviews.OnlyX(f.ctx)
