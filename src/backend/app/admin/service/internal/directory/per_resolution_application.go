@@ -81,7 +81,7 @@ func (q *ResolutionApplication) checkPair(t *approvalTicket) (ResolutionPlan, er
 	}
 	// 合并后新事实和原单冲突均优先阻止进入原件核看。
 	if k.clearance != clearPair {
-		return ResolutionPlan{State: "BLOCKED"}, nil
+		return ResolutionPlan{State: "BLOCKED", BlockingRevision: facts.BlockingRevision}, nil
 	}
 	if state := k.gate(); state != "" {
 		return ResolutionPlan{State: state}, nil

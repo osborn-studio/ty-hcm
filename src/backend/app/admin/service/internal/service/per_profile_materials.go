@@ -31,7 +31,8 @@ func (m ProfileMaterials) SealChange(ctx context.Context, tx *ent.Tx, c Correcti
 	if !ok {
 		return ProfileRefs{}, roles.ErrInvalid
 	}
-	w := data.SecretWrite{Use: m.Use, Item: c.Field, Kind: c.Kind, Plain: []byte(c.Value)}
+	// 校验和密封共用相同的居民身份证尾位。
+	w := c.secretWrite(m.Use)
 	ref, err := m.changeValue(ctx, tx, w)
 	if err != nil {
 		return ProfileRefs{}, err
@@ -44,6 +45,14 @@ func (m ProfileMaterials) SealChange(ctx context.Context, tx *ent.Tx, c Correcti
 		return ProfileRefs{}, err
 	}
 	return ProfileRefs{Value: ref, Reason: own}, nil
+}
+
+// secretWrite 直接调用密封入口时也按证件种类规范化，保留原始号码的前导零。
+func (c Correction) secretWrite(use data.SecretUse) data.SecretWrite {
+	if c.Field == "ID" {
+		c.Value = per.DocumentNumber(c.Kind, c.Value)
+	}
+	return data.SecretWrite{Use: use, Item: c.Field, Kind: c.Kind, Plain: []byte(c.Value)}
 }
 
 // writeValue 每份原文在密封后立即清空，失败也不保留在临时缓冲区。
@@ -121,7 +130,7 @@ func (m ProfileMaterials) changeValue(ctx context.Context, tx *ent.Tx, w data.Se
 	if err != nil || w.Item != "ID" {
 		return ref, err
 	}
-	a := data.ProfileAdoption{Tenant: m.Use.Tenant, Person: m.Use.Person, Secret: ref.ID, Field: w.Item}
+	a := data.ProfileAdoption{Keys: m.Store.Keys, Tenant: m.Use.Tenant, Person: m.Use.Person, Secret: ref.ID, Field: w.Item}
 	if err = a.RequireDocumentOwner(ctx, tx); err != nil {
 		return data.SecretRef{}, err
 	}
