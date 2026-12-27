@@ -77,6 +77,9 @@ func (t *entryExecution) loadRegistered(action string) error {
 	if err := t.readRegistered(); err != nil {
 		return err
 	}
+	if err := t.loadVisit(action); err != nil {
+		return err
+	}
 	// 先查原件和登录资格，再核实到岗确认与生效期间。
 	if err := t.inspectEntry(action); err != nil {
 		return err
