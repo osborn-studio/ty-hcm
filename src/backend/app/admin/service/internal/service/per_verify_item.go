@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -24,118 +23,244 @@ func entryReviewFields() []string {
 	return []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo", "registration", "materials"}
 }
 
+// itemInput 逐项核验经原始输入校验后的稳定参数。
+type itemInput struct {
+	target         directory.VerifyTarget // 页面版本
+	item           string                 // 核验项目
+	requestID      string                 // 请求号
+	readKey        string                 // 本次查看凭据
+	note           string                 // 已规范化说明
+	generation     int32                  // 页面代次
+	pass           bool                   // 通过或退回
+	verified       bool                   // 已人工对照
+	otherOwner     bool                   // 已确认他人卡
+	ownerConfirmed bool                   // 已向本人核实无印名卡
+}
+
 // verifyEntryItem 先核页面版本与原始输入，再在统一锁内重验身份和凭据。
 func (s *Platform) verifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRequest) (*api.EntryVerifyReceipt, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
-		target, err := directory.ParseVerifyTarget(q.GetTarget())
-		if err != nil || target.Case <= 0 {
-			return nil, roles.ErrInvalid
-		}
-		item := q.GetItem()
-		note, ok := "", true
-		if q.GetExplanation() != "" {
-			note, ok = per.ProfileText(q.GetExplanation(), 500)
-		}
-		if !ok || item == "" || q.GetGeneration() <= 0 || q.GetRequestId() == "" {
-			return nil, roles.ErrInvalid
-		}
-		if q.GetReadKey() != "" && !viewKey(q.GetReadKey()) {
-			return nil, roles.ErrInvalid
-		}
-		a, err := entryOriginals(w)
-		if err != nil {
-			return nil, err
-		}
-		cmd := directory.VerifyCommand{Target: target, Kind: "verify", Request: q.GetRequestId(), Summary: verifyItemSummary(q, item, note)}
-		var out *api.EntryVerifyReceipt
-		err = w.VerifyEntry(ctx, cmd, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
-			receipt, err := s.applyEntryItem(ctx, tx, work, a, q, item, note)
-			if err == nil {
-				out = receipt
-			}
-			return err
-		})
-		return out, err
+		return s.runVerifyItem(ctx, w, q)
 	})
 }
 
+// runVerifyItem 在审批事务包装内校验输入、取得仓储并进入统一锁。
+func (s *Platform) runVerifyItem(ctx context.Context, w directory.Workflow, q *api.EntryItemVerifyRequest) (*api.EntryVerifyReceipt, error) {
+	// 入口只读取已校验的稳定参数，不把原始请求传给数据层。
+	in, err := parseItemInput(q)
+	if err != nil {
+		return nil, err
+	}
+	a, err := entryOriginals(w)
+	if err != nil {
+		return nil, err
+	}
+	cmd := directory.VerifyCommand{Target: in.target, Kind: "verify", Request: in.requestID, Summary: verifyItemSummary(in)}
+	var out *api.EntryVerifyReceipt
+	// 统一锁内重验身份、权限、页面版本和凭据来源。
+	err = w.VerifyEntry(ctx, cmd, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
+		run := itemApply{ctx: ctx, tx: tx, work: work, access: a, in: in}
+		receipt, err := s.applyEntryItem(run)
+		if err == nil {
+			out = receipt
+		}
+		return err
+	})
+	return out, err
+}
+
+// parseItemInput 先校验目标、项目、代次、请求号和说明格式。
+func parseItemInput(q *api.EntryItemVerifyRequest) (itemInput, error) {
+	target, err := directory.ParseVerifyTarget(q.GetTarget())
+	if err != nil || target.Case <= 0 || q.GetItem() == "" || q.GetGeneration() <= 0 || q.GetRequestId() == "" {
+		return itemInput{}, roles.ErrInvalid
+	}
+	// 说明为空可以用于普通通过，非空必须符合受控文本规范。
+	note, ok := "", true
+	if q.GetExplanation() != "" {
+		note, ok = per.ProfileText(q.GetExplanation(), 500)
+	}
+	if !ok || q.GetReadKey() != "" && !viewKey(q.GetReadKey()) {
+		return itemInput{}, roles.ErrInvalid
+	}
+	return itemInput{target: target, item: q.GetItem(), requestID: q.GetRequestId(), readKey: q.GetReadKey(), note: note,
+		generation: q.GetGeneration(), pass: q.GetPass(), verified: q.GetVerified(),
+		otherOwner: q.GetOtherOwner(), ownerConfirmed: q.GetOwnerConfirmed()}, nil
+}
+
 // verifyItemSummary 同请求号下业务字段必须完全一致，重试才能回读原受理。
-func verifyItemSummary(q *api.EntryItemVerifyRequest, item, note string) string {
-	raw, _ := json.Marshal([]any{q.GetTarget().GetCaseId(), q.GetTarget().GetRevisionId(), q.GetTarget().GetVersion(),
-		q.GetTarget().GetFillEpoch(), item, q.GetGeneration(), q.GetPass(), q.GetVerified(), q.GetReadKey(), note,
-		q.GetOtherOwner(), q.GetOwnerConfirmed()})
+func verifyItemSummary(in itemInput) string {
+	raw, _ := json.Marshal([]any{in.target.Case, in.target.Revision, in.target.Version, in.target.Epoch, in.item, in.generation,
+		in.pass, in.verified, in.readKey, in.note, in.otherOwner, in.ownerConfirmed})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 
+// itemApply 一次逐项核验的锁内上下文，依赖由调用方传入。
+type itemApply struct {
+	ctx    context.Context               // 锁内上下文
+	tx     *ent.Tx                       // 同一业务事务
+	work   *directory.VerifyWork         // 已核原单与经办
+	access directory.EntryOriginalAccess // 原件仓储
+	in     itemInput                     // 已校验输入
+}
+
 // applyEntryItem 只允许本单当前经办核验，并复用同一套逐项判断及写入。
-func (s *Platform) applyEntryItem(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork, a directory.EntryOriginalAccess,
-	q *api.EntryItemVerifyRequest, item, note string) (*api.EntryVerifyReceipt, error) {
-	if work == nil || work.Doc == nil || work.Doc.Kind != "ENTRY" || !currentEntryHandler(work) {
+func (s *Platform) applyEntryItem(run itemApply) (*api.EntryVerifyReceipt, error) {
+	if !run.currentHandler() {
 		return nil, roles.ErrForbidden
 	}
-	rights, err := work.Rights(item)
-	if err != nil || !rights.Handle || !rights.Field {
-		return nil, roles.ErrForbidden
-	}
-	state, err := work.ReadVerifyState(ctx)
+	rights, err := run.rights()
 	if err != nil {
 		return nil, err
 	}
-	if work.Prior {
+	state, err := run.work.ReadVerifyState(run.ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 同请求号重放直接回读当前页面版本，不再核验新凭据。
+	if run.work.Prior {
 		return entryVerifyReceipt(state), nil
 	}
-	if item == "phone" && (note == "" || q.GetReadKey() != "") {
-		return nil, roles.ErrInvalid
-	}
-	if item != "phone" && q.GetReadKey() == "" {
-		return nil, roles.ErrInvalid
-	}
+	// 先按人工规则核项目，再写命令、凭据和结论。
 	actor := itemReviewActor(rights)
+	if err = run.check(actor, state); err != nil {
+		return nil, err
+	}
+	return run.persist(rights, state)
+}
+
+// currentHandler 核验阶段只限当前经办，不能由同店其他核验人代核。
+func (run itemApply) currentHandler() bool {
+	if run.work == nil || run.work.Doc == nil {
+		return false
+	}
+	d, a := run.work.Doc, run.work.Actor
+	return d.Kind == "ENTRY" && d.OwnerMember > 0 && d.OwnerBindingID > 0 &&
+		int64(a.MemberID) == d.OwnerMember && a.BindingID == d.OwnerBindingID
+}
+
+// rights 当前核验的实际身份和独立权限，由锁内矩阵重建。
+func (run itemApply) rights() (directory.VerifyRights, error) {
+	rights, err := run.work.Rights(run.in.item)
+	if err != nil || !rights.Handle || !rights.Field {
+		return directory.VerifyRights{}, roles.ErrForbidden
+	}
+	return rights, nil
+}
+
+// check 校验凭据类型并复用既有逐项判断，识别只作人工核对的提示。
+func (run itemApply) check(actor ReviewActor, state directory.VerifyState) error {
+	if !run.inputValid() {
+		return roles.ErrInvalid
+	}
 	rule := entryRuleFromState(state, actor)
-	check := ItemCheck{Field: item, Generation: int32(q.GetGeneration()), SeenBy: actor.Stamp(), Proof: 1, At: work.Now,
-		Recognition: "MANUAL", Verified: q.GetVerified(), Pass: q.GetPass(), Explanation: note,
-		OtherOwner: q.GetOtherOwner(), OwnerConfirmed: q.GetOwnerConfirmed()}
-	if err = rule.Check(actor, check); err != nil {
-		return nil, err
+	return rule.Check(actor, run.itemCheck(actor))
+}
+
+// inputValid 手机只带说明，其他项目必须带本次查看凭据。
+func (run itemApply) inputValid() bool {
+	if run.in.item == "phone" {
+		return run.in.note != "" && run.in.readKey == ""
 	}
-	// 命令必须先于说明密封和结论写入，整个回调失败随事务回滚。
-	before := work.Doc.Version
-	cmd, err := work.StartCommand()
+	return run.in.readKey != ""
+}
+
+// itemCheck 把已验证输入映射为规则层的项核验凭据。
+func (run itemApply) itemCheck(actor ReviewActor) ItemCheck {
+	return ItemCheck{Field: run.in.item, Generation: run.in.generation, SeenBy: actor.Stamp(), Proof: 1, At: run.work.Now,
+		Recognition: "MANUAL", Verified: run.in.verified, Pass: run.in.pass, Explanation: run.in.note,
+		OtherOwner: run.in.otherOwner, OwnerConfirmed: run.in.ownerConfirmed}
+}
+
+// persist 在同一事务先建命令再密封说明和写结论，最后记录审计事件。
+func (run itemApply) persist(rights directory.VerifyRights, state directory.VerifyState) (*api.EntryVerifyReceipt, error) {
+	before := run.work.Doc.Version
+	cmd, err := run.work.StartCommand()
 	if err != nil {
 		return nil, err
 	}
-	decision, err := buildItemDecision(ctx, tx, work, a, state, q, item, note, cmd.ID)
+	decision, err := run.decision(state, cmd.ID)
 	if err != nil {
 		return nil, err
 	}
-	review := data.EntryReviewCommand{Tenant: work.Doc.TenantID, Book: work.Doc.BookID, Member: rights.Member, Binding: rights.Binding,
-		Actor: rights.Actor, OwnerEpoch: work.Doc.OwnerEpoch,
-		Target:  data.FormTarget{Case: work.Doc.CaseID, Revision: work.Doc.RevisionID, Version: work.Doc.Version, Epoch: work.Doc.FillEpoch},
-		Command: cmd.ID, At: work.Now, Digest: work.Request.Digest, Action: "CHECK", Permitted: entryReviewFields(),
+	// 逐项结论与命令、凭据、审计同事务提交。
+	review := run.review(rights, decision, cmd.ID)
+	if err = data.RecordEntryReview(run.ctx, run.tx, review); err != nil {
+		return nil, err
+	}
+	return run.finish(cmd, before, decision)
+}
+
+// decision 按项目来源生成凭据引用：手机密封说明，其余回查本次展示记录。
+func (run itemApply) decision(state directory.VerifyState, command int64) (data.EntryItemDecision, error) {
+	d := data.EntryItemDecision{Key: run.in.item, Generation: run.in.generation, Pass: run.in.pass}
+	if run.in.item == "phone" {
+		return run.phoneDecision(d, command)
+	}
+	// 非手机项的例外说明按本命令密封，再按本次查看记录取凭据。
+	if err := run.sealNote(&d, command); err != nil {
+		return d, err
+	}
+	proof, err := run.resolveProof(state)
+	if err != nil {
+		return d, err
+	}
+	d.Proof, d.ProofKind, d.Asset, d.Edition, d.SourceKey, d.Basis = proof.id, "VIEW", proof.asset, proof.edition, proof.source, proof.basis
+	return d, nil
+}
+
+// phoneDecision 手机号只认本命令密封的电话核实说明。
+func (run itemApply) phoneDecision(d data.EntryItemDecision, command int64) (data.EntryItemDecision, error) {
+	if run.in.readKey != "" {
+		return d, roles.ErrInvalid
+	}
+	ref, err := data.SealEntryReviewNote(run.ctx, run.tx, data.EntryReviewNote{Store: run.access.Store, Doc: run.work.Doc, Command: command, Item: run.in.item, Note: run.in.note})
+	if err != nil {
+		return d, roles.ErrConflict
+	}
+	d.Proof, d.Reason, d.ProofKind = ref, ref, "PHONE"
+	return d, nil
+}
+
+// sealNote 非空说明写入受控密文，结果只保留引用。
+func (run itemApply) sealNote(d *data.EntryItemDecision, command int64) error {
+	if run.in.note == "" {
+		return nil
+	}
+	ref, err := data.SealEntryReviewNote(run.ctx, run.tx, data.EntryReviewNote{Store: run.access.Store, Doc: run.work.Doc, Command: command, Item: run.in.item, Note: run.in.note})
+	if err != nil {
+		return roles.ErrConflict
+	}
+	d.Reason = ref
+	return nil
+}
+
+// review 按当前原单、经办和本项决定组装结论命令。
+func (run itemApply) review(rights directory.VerifyRights, decision data.EntryItemDecision, command int64) data.EntryReviewCommand {
+	d := run.work.Doc
+	return data.EntryReviewCommand{Tenant: d.TenantID, Book: d.BookID, Member: rights.Member, Binding: rights.Binding,
+		Actor: rights.Actor, OwnerEpoch: d.OwnerEpoch, Target: data.FormTarget{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch},
+		Command: command, At: run.work.Now, Digest: run.work.Request.Digest, Action: "CHECK", Permitted: entryReviewFields(),
 		Items: []data.EntryItemDecision{decision}}
-	if err = data.RecordEntryReview(ctx, tx, review); err != nil {
-		return nil, err
-	}
-	fresh, err := tx.HcmPerDocket.Get(ctx, work.Doc.ID)
+}
+
+// finish 回读最新页面版本并写入审计事件，回执只含受控摘要。
+func (run itemApply) finish(cmd *ent.HcmCommand, before int64, decision data.EntryItemDecision) (*api.EntryVerifyReceipt, error) {
+	fresh, err := run.tx.HcmPerDocket.Get(run.ctx, run.work.Doc.ID)
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	work.Doc = fresh
-	next, err := work.ReadVerifyState(ctx)
+	run.work.Doc = fresh
+	next, err := run.work.ReadVerifyState(run.ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err = work.Audit(cmd, before, fresh.Version, map[string]string{"item": item, "pass": strconv.FormatBool(q.GetPass())}); err != nil {
+	receipt := map[string]string{"item": decision.Key, "pass": strconv.FormatBool(decision.Pass)}
+	if err = run.work.Audit(cmd, before, fresh.Version, receipt); err != nil {
 		return nil, err
 	}
 	return entryVerifyReceipt(next), nil
-}
-
-// currentEntryHandler 核验阶段只限当前经办，不能由同店其他核验人代核。
-func currentEntryHandler(work *directory.VerifyWork) bool {
-	return work.Doc.OwnerMember > 0 && work.Doc.OwnerBindingID > 0 &&
-		int64(work.Actor.MemberID) == work.Doc.OwnerMember && work.Actor.BindingID == work.Doc.OwnerBindingID
 }
 
 // itemReviewActor 本次核验的实际身份和独立权限，由锁内矩阵重建。
@@ -171,37 +296,6 @@ func entryVerifyReceipt(state directory.VerifyState) *api.EntryVerifyReceipt {
 	return &api.EntryVerifyReceipt{Target: verifyTargetView(state), Stage: state.Stage, Mode: state.Mode, Confirmation: confirmationLabel(state)}
 }
 
-// buildItemDecision 按项目来源生成凭据引用：手机密封说明，其余回查本次展示记录。
-func buildItemDecision(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork, a directory.EntryOriginalAccess,
-	state directory.VerifyState, q *api.EntryItemVerifyRequest, item, note string, command int64) (data.EntryItemDecision, error) {
-	d := data.EntryItemDecision{Key: item, Generation: int32(q.GetGeneration()), Pass: q.GetPass()}
-	if item == "phone" {
-		if q.GetReadKey() != "" {
-			return d, roles.ErrInvalid
-		}
-		ref, err := data.SealEntryReviewNote(ctx, tx, a.Store, work.Doc, command, item, note)
-		if err != nil {
-			return d, roles.ErrConflict
-		}
-		d.Proof, d.Reason, d.ProofKind = ref, ref, "PHONE"
-		return d, nil
-	}
-	// 非手机项均按本次实际查看记录回查，失败不产生任何结论。
-	if note != "" {
-		ref, err := data.SealEntryReviewNote(ctx, tx, a.Store, work.Doc, command, item, note)
-		if err != nil {
-			return d, roles.ErrConflict
-		}
-		d.Reason = ref
-	}
-	proof, err := resolveItemProof(ctx, tx, work, a, state, q.GetReadKey(), item)
-	if err != nil {
-		return d, err
-	}
-	d.Proof, d.ProofKind, d.Asset, d.Edition, d.SourceKey, d.Basis = proof.id, "VIEW", proof.asset, proof.edition, proof.source, proof.basis
-	return d, nil
-}
-
 // itemProof 本次展示记录及对应原件版本。
 type itemProof struct {
 	id      int64  // HcmPerViewLog 展示记录
@@ -211,32 +305,39 @@ type itemProof struct {
 	basis   string // 照片当前依据摘要
 }
 
-// resolveItemProof 照片及照片派生项按当前字段版本取原件，再回查本次展示记录。
-func resolveItemProof(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork, a directory.EntryOriginalAccess, state directory.VerifyState, key, item string) (itemProof, error) {
-	route := itemViewRoute(work, a)
-	if field, ok := directory.VerifyPhotoField(item); ok {
-		day := work.Doc.EffectiveOn.Format(time.DateOnly)
-		j, err := data.CurrentPhoto(work.Doc, field, day, "MANUAL")
-		if err != nil {
-			return itemProof{}, roles.ErrConflict
-		}
-		if int32(j.Generation) != state.Generations[item] {
-			return itemProof{}, roles.ErrConflict
-		}
-		id, err := a.Proof(ctx, tx, per.ViewRequest{Route: route, Asset: j.Asset, Edition: j.Edition}, key)
-		if err != nil {
-			return itemProof{id: id}, err
-		}
-		return itemProof{id: id, asset: j.Asset, edition: j.Edition, source: fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition), basis: j.Basis}, nil
+// resolveProof 照片派生项按当前字段版本取原件，再回查本次展示记录。
+func (run itemApply) resolveProof(state directory.VerifyState) (itemProof, error) {
+	route := itemViewRoute(run.work, run.access)
+	if field, ok := directory.VerifyPhotoField(run.in.item); ok {
+		return run.mappedProof(route, field, state)
 	}
-	files, err := photoItemFiles(work.Doc, item)
+	return run.photoProof(route)
+}
+
+// mappedProof 照片对照字段按当前比对代次和原件版本回查。
+func (run itemApply) mappedProof(route per.ViewRoute, field per.PhotoField, state directory.VerifyState) (itemProof, error) {
+	day := run.work.Doc.EffectiveOn.Format(time.DateOnly)
+	j, err := data.CurrentPhoto(run.work.Doc, field, day, "MANUAL")
+	if err != nil || int32(j.Generation) != state.Generations[run.in.item] {
+		return itemProof{}, roles.ErrConflict
+	}
+	id, err := run.access.Proof(run.ctx, run.tx, per.ViewRequest{Route: route, Asset: j.Asset, Edition: j.Edition}, run.in.readKey)
+	if err != nil {
+		return itemProof{id: id}, err
+	}
+	return itemProof{id: id, asset: j.Asset, edition: j.Edition, source: fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition), basis: j.Basis}, nil
+}
+
+// photoProof 整张证件或卡照按当前原件逐个回查，只有当前件版可命中。
+func (run itemApply) photoProof(route per.ViewRoute) (itemProof, error) {
+	files, err := photoItemFiles(run.work.Doc, run.in.item)
 	if err != nil {
 		return itemProof{}, err
 	}
 	for _, file := range files {
-		id, err := a.Proof(ctx, tx, per.ViewRequest{Route: route, Asset: file.ID, Edition: file.Edition}, key)
+		id, err := run.access.Proof(run.ctx, run.tx, per.ViewRequest{Route: route, Asset: file.ID, Edition: file.Edition}, run.in.readKey)
 		if err == nil {
-			basis := photoItemBasis(work.Doc, item)
+			basis := photoItemBasis(run.work.Doc, run.in.item)
 			return itemProof{id: id, asset: file.ID, edition: file.Edition, source: fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition), basis: basis}, nil
 		}
 	}
@@ -259,6 +360,7 @@ func photoItemFiles(doc *ent.HcmPerDocket, item string) ([]per.Original, error) 
 	if json.Unmarshal(doc.Form, &content) != nil {
 		return nil, roles.ErrConflict
 	}
+	// 证件整组与卡照分别按当前办理稿定位，不接收其他槽位。
 	if item == "identity.photo" {
 		if len(content.Originals.Files) == 0 {
 			return nil, roles.ErrConflict
@@ -282,17 +384,4 @@ func photoItemBasis(doc *ent.HcmPerDocket, item string) string {
 		return ""
 	}
 	return j.Basis
-}
-
-// itemError 原规则错误按本模块稳定类别返回。
-func itemError(err error) error {
-	switch {
-	case errors.Is(err, roles.ErrForbidden):
-		return roles.ErrForbidden
-	case errors.Is(err, roles.ErrConflict):
-		return roles.ErrConflict
-	case errors.Is(err, roles.ErrInvalid):
-		return roles.ErrInvalid
-	}
-	return err
 }

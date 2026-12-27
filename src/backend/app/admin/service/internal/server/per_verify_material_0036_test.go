@@ -79,20 +79,33 @@ func TestPER0036VerifyMaterial(t *testing.T) {
 	}
 	q := o.viewTarget()
 	key := o.view36(t, q, 200)
-	if o.db.Client.HcmPerViewLog.Query().CountX(viewer.NewSystemViewerContext(t.Context())) != 2 {
-		t.Fatal("取得原件后应留下授权和完整返回记录")
-	}
 	// 审批人不是核验职责，不能借审批资格取得核验原件。
 	o.checker.call(t, verifyPath+"material/view", q, 403)
+	verifyMaterialRecords36(t, o, key)
+	// 换件后旧件和旧键都不再有效，必须按新件重看。
+	verifyMaterialReplacement36(t, o, key)
+}
+
+// verifyMaterialRecords36 授权、返回、展示三段齐全且同键只回执一次。
+func verifyMaterialRecords36(t *testing.T, o *originals21, key string) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if o.db.Client.HcmPerViewLog.Query().CountX(ctx) != 2 {
+		t.Fatal("取得原件后应留下授权和完整返回记录")
+	}
 	// 未展示前不能签发回执，错误键也不得推进。
 	o.shown36(t, o.viewTarget(), "not-a-real-read-key", 409)
 	o.shown36(t, o.viewTarget(), key, 200)
-	if o.db.Client.HcmPerViewLog.Query().CountX(viewer.NewSystemViewerContext(t.Context())) != 3 {
+	if o.db.Client.HcmPerViewLog.Query().CountX(ctx) != 3 {
 		t.Fatal("核验查看须有授权、返回和展示三条记录")
 	}
 	// 同一查阅键不能重复登记展示。
 	o.shown36(t, o.viewTarget(), key, 409)
-	// 换件后旧件和旧键都不再有效，必须按新件重看。
+}
+
+// verifyMaterialReplacement36 换件后旧件与旧键均拒绝，当前经办可重看新件。
+func verifyMaterialReplacement36(t *testing.T, o *originals21, key string) {
+	t.Helper()
 	old := o.viewTarget()
 	o.photo(t)
 	o.view36(t, old, 403)

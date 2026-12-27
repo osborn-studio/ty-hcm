@@ -81,6 +81,7 @@ func proxyMasked(q *api.EntryProxySaveRequest, key string) bool {
 // ViewEntryMaterial 核验用查看原件，授准、传送和展示各留一条记录。
 func (s *Platform) ViewEntryMaterial(ctx context.Context, q *api.EntryMaterialViewRequest) (*api.EntryMaterialBody, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryMaterialBody, error) {
+		// 页面只提交原单、原件和版本，导航定位由服务端重建。
 		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
 		if err != nil {
 			return nil, err
@@ -93,6 +94,7 @@ func (s *Platform) ViewEntryMaterial(ctx context.Context, q *api.EntryMaterialVi
 		if err != nil {
 			return nil, err
 		}
+		// 核验查看复用受控三段记录与完整返回登记。
 		outer, err := receive((ViewService{Store: a.Repo()}).Receive(ctx, m.request(route)))
 		return outer, err
 	})
@@ -101,6 +103,7 @@ func (s *Platform) ViewEntryMaterial(ctx context.Context, q *api.EntryMaterialVi
 // AckEntryMaterialView 客户端回传查阅键确认已完整展示。
 func (s *Platform) AckEntryMaterialView(ctx context.Context, q *api.EntryMaterialViewAck) (*api.Empty, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
+		// 回执编号和查阅键必须同时为本次核验输入。
 		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
 		if err != nil || !viewKey(q.GetReadKey()) {
 			return nil, roles.ErrInvalid
@@ -113,6 +116,7 @@ func (s *Platform) AckEntryMaterialView(ctx context.Context, q *api.EntryMateria
 		if err != nil {
 			return nil, err
 		}
+		// 同一查阅键只登记一次展示，跨件和旧键由仓储拒绝。
 		if err = (ViewService{Store: a.Repo()}).Displayed(ctx, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()}); err != nil {
 			return nil, err
 		}
@@ -146,16 +150,6 @@ func parseMaterialTarget(caseID, asset, edition string) (materialTarget, error) 
 // request 组合本次定位，原件和版本必须与页面一致。
 func (m materialTarget) request(route per.ViewRoute) per.ViewRequest {
 	return per.ViewRequest{Route: route, Asset: m.Asset, Edition: m.Edition}
-}
-
-// materialViewInput 原单编号必须是规范十进制字符串，供只读入口复用。
-func materialViewInput(ids ...string) bool {
-	for _, raw := range ids {
-		if n, err := directory.ParseRecordID(raw); err != nil || n <= 0 {
-			return false
-		}
-	}
-	return true
 }
 
 // receive 把内部交接正文转成返回体，媒体类型只取自已验真的扩展名。
@@ -226,6 +220,7 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 // ViewApprovalOriginal 审批人查看本修订必看原件，任务和池行由服务端确定。
 func (s *Platform) ViewApprovalOriginal(ctx context.Context, q *api.ApprovalOriginalViewRequest) (*api.EntryMaterialBody, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryMaterialBody, error) {
+		// 页面只提交原单、原件和版本，任务与池行由服务端补齐。
 		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
 		if err != nil {
 			return nil, err
@@ -234,6 +229,7 @@ func (s *Platform) ViewApprovalOriginal(ctx context.Context, q *api.ApprovalOrig
 		if err != nil {
 			return nil, err
 		}
+		// 审批原件沿用同一套当前任务定位和三段记录。
 		route, err := a.ApprovalRoute(ctx, m.Case)
 		if err != nil {
 			return nil, err
@@ -245,6 +241,7 @@ func (s *Platform) ViewApprovalOriginal(ctx context.Context, q *api.ApprovalOrig
 // AckApprovalOriginal 审批人回传查阅键确认已完整展示，仍以本次核看记录为准。
 func (s *Platform) AckApprovalOriginal(ctx context.Context, q *api.ApprovalOriginalViewAck) (*api.Empty, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
+		// 回执必须带同一次审批原件的编号与查阅键。
 		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
 		if err != nil || !viewKey(q.GetReadKey()) {
 			return nil, roles.ErrInvalid
@@ -257,6 +254,7 @@ func (s *Platform) AckApprovalOriginal(ctx context.Context, q *api.ApprovalOrigi
 		if err != nil {
 			return nil, err
 		}
+		// 同一查阅键只回执一次，批准仍只认完整展示记录。
 		if err = (ViewService{Store: a.Repo()}).Displayed(ctx, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()}); err != nil {
 			return nil, err
 		}

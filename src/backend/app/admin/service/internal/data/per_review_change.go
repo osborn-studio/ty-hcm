@@ -150,29 +150,47 @@ func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, material *mat
 
 // checkVersions 通过和退回均不能被追加核验覆盖，旧代审查件不可复活。
 func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx, form *materialForm) error {
+	// 先锁本单现行结论并确认本次项目未重复办理。
+	if err := q.checkCurrent(ctx, tx); err != nil {
+		return err
+	}
+	// 证据、查看记录和电话说明分别按各自来源回查。
+	if err := q.checkProofs(ctx, tx, form); err != nil {
+		return err
+	}
+	return q.verifyPhoneProofs(ctx, tx)
+}
+
+// checkCurrent 锁住现行结论，逐项必须有凭据且不能被同代覆盖。
+func (q EntryReviewCommand) checkCurrent(ctx context.Context, tx *ent.Tx) error {
 	current, err := tx.HcmPerReview.Query().Where(r.TenantID(q.Tenant), r.BookID(q.Book), r.RevisionID(q.Target.Revision), r.Kind("FIELD")).ForUpdate().All(ctx)
 	if err != nil {
 		return err
 	}
+	// 同代或有效旧结论均不得重办，作废后须升代。
 	if err = q.currentItems(current); err != nil {
 		return err
 	}
-	// 逐项凭据按来源分别回查，缺失或混用均整批拒绝。
+	// 每项证据引用都必须明确来源。
 	for _, item := range q.Items {
 		if item.Proof <= 0 {
 			return roles.ErrInvalid
 		}
 	}
+	return nil
+}
+
+// checkProofs 先核旧证据凭据，再核本次查看记录。
+func (q EntryReviewCommand) checkProofs(ctx context.Context, tx *ent.Tx, form *materialForm) error {
+	// 旧证据按同修订和实际核验人整批回查。
 	if ids := evidenceProofs(q.Items); len(ids) > 0 {
 		k := reviewProofScope{tenant: q.Tenant, book: q.Book, revision: q.Target.Revision, member: q.Member, binding: q.Binding, actor: q.Actor, principal: q.Principal}
-		if err = k.verify(ctx, tx, ids...); err != nil {
+		if err := k.verify(ctx, tx, ids...); err != nil {
 			return err
 		}
 	}
-	if err = q.verifyViewProofs(ctx, tx, form); err != nil {
-		return err
-	}
-	return q.verifyPhoneProofs(ctx, tx)
+	// 逐项查看凭据按本次原件的版本回查。
+	return q.verifyViewProofs(ctx, tx, form)
 }
 
 // evidenceProofs 只收旧证据类凭据，VIEW/PHONE 由各自作用域核对。
@@ -258,14 +276,24 @@ func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 
 // row 核验人和实际命令由上层身份锁确定，原件说明一律只存引用。
 func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerReviewCreate {
+	b := q.rowBase(tx, item)
+	q.rowEvidence(b, item)
+	return q.rowVerdict(b, item)
+}
+
+// rowBase 写入本项身份、代次和本项依据摘要。
+func (q EntryReviewCommand) rowBase(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerReviewCreate {
 	basis := q.Digest
 	if item.Basis != "" {
 		basis = item.Basis
 	}
-	b := tx.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetRevisionID(q.Target.Revision).
+	return tx.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetRevisionID(q.Target.Revision).
 		SetKind("FIELD").SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(basis).
 		SetActorKey(q.Actor).SetMemberID(q.Member).SetBindingID(q.Binding).SetCommandID(q.Command).SetDecidedAt(q.At)
-	// 核查证据列只指向人证证据；查看记录和密封说明由各自业务表回查，不混用外键。
+}
+
+// rowEvidence 证据列只指向人证证据，查看记录与密封说明不混用外键。
+func (q EntryReviewCommand) rowEvidence(b *ent.HcmPerReviewCreate, item EntryItemDecision) {
 	if item.ProofKind == "" || item.ProofKind == "EVIDENCE" {
 		b.SetProofID(item.Proof)
 	}
@@ -278,6 +306,10 @@ func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerR
 	if q.Principal != "" {
 		b.SetPrincipalKey(q.Principal)
 	}
+}
+
+// rowVerdict 通过和退回分别写入固定结论和状态。
+func (q EntryReviewCommand) rowVerdict(b *ent.HcmPerReviewCreate, item EntryItemDecision) *ent.HcmPerReviewCreate {
 	if item.Pass {
 		return b.SetVerdict("CONFIRMED").SetState("PASSED")
 	}

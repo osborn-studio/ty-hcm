@@ -3,7 +3,6 @@ package directory
 
 import (
 	"fmt"
-	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -34,10 +33,10 @@ func (x *VerifyWork) Rights(item string) (VerifyRights, error) {
 	r := VerifyRights{Member: int64(t.me.MembershipID), Binding: t.me.BindingID, Epoch: x.Epoch,
 		Actor: x.Actor.PersonKey, Authority: x.authority()}
 	r.Handle = t.handlerPermit(t.me, "verify", x.Doc.Stage)
-	r.Original = t.verifyFieldPermit(t.me, "identity.photo", "original", x.Doc.Stage, x.Now)
-	r.Card = t.verifyFieldPermit(t.me, "bank.photo", "original", x.Doc.Stage, x.Now)
+	r.Original = t.verifyFieldPermit(t.me, "identity.photo", "original", x.Doc.Stage)
+	r.Card = t.verifyFieldPermit(t.me, "bank.photo", "original", x.Doc.Stage)
 	r.Meet = t.handlerPermit(t.me, "inPerson", x.Doc.Stage)
-	r.Field = t.verifyFieldPermit(t.me, item, verifyItemPurpose(item), x.Doc.Stage, x.Now)
+	r.Field = t.verifyFieldPermit(t.me, item, verifyItemPurpose(item), x.Doc.Stage)
 	return r, nil
 }
 
@@ -48,11 +47,12 @@ func (x *VerifyWork) authority() string {
 }
 
 // verifyFieldPermit 按当前门店和核验动作复核一个字段用途。
-func (t *approvalTicket) verifyFieldPermit(m *scopeproof.Colleague, field, purpose, state string, at time.Time) bool {
+func (t *approvalTicket) verifyFieldPermit(m *scopeproof.Colleague, field, purpose, state string) bool {
 	if m == nil || m.Person == "" || t.body.Data == nil || field == "" || purpose == "" {
 		return false
 	}
-	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: at,
+	// 字段用途逐项独立核权，不借其他动作或分店拼接。
+	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now,
 		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "verify", State: state, Actor: m.Person,
 		Objects: []string{t.body.Object}, Fields: map[string]string{field: purpose}}
 	return t.storePermit(m, q, t.body.Store)

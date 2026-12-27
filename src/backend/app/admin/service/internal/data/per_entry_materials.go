@@ -101,7 +101,7 @@ func (m EntryProfileMaterials) differences(ctx context.Context, tx *ent.Tx, k *E
 		return nil
 	}
 	q := EntryUnsealQuery{Docket: loaded.row, Form: loaded.form, Fields: allowed, Allowed: allowed}
-	_, err := (EntryUnseal{Store: m.Store}).Read(ctx, tx, q)
+	_, err := EntryUnseal(m).Read(ctx, tx, q)
 	return err
 }
 

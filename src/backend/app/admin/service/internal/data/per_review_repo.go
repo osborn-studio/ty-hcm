@@ -155,31 +155,63 @@ func (q EntryReviewCommand) switchWriter(f *EntryForm) error {
 
 // persist 原单与核验凭据一起提交，切步骤或填写方式必须另升代。
 func (q EntryReviewCommand) persist(ctx context.Context, tx *ent.Tx, k reviewDocket, f EntryForm) error {
-	raw, err := json.Marshal(f.Content)
+	payload, err := entryFormBytes(f)
 	if err != nil {
 		return err
 	}
-	allowed, err := entryWritable(f.Allowed)
-	if err != nil {
-		return err
-	}
-	u := tx.HcmPerDocket.UpdateOne(k.row).Where(d.Version(q.Target.Version), d.FillEpoch(q.Target.Epoch), d.OwnerEpoch(q.OwnerEpoch)).
-		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(raw).SetAllowedFields(allowed).AddVersion(1).SetUpdatedAt(q.At)
-	// 逐项核验只追加结论，不改表单业务依据，已核照片依据仍与当前表单一致。
-	if q.Action != "CHECK" {
-		u.SetBasisDigest(q.Digest)
-	}
+	// 表格和可写范围必须与结论同事务落盘。
+	u := q.docketUpdate(tx, k, f, payload)
 	// 姓名及证件改动同时使旧查重依据过期。
-	if entryMatchChanged(q.Values) {
-		if err := invalidateDocketNames(ctx, tx, k.row, q.At); err != nil {
-			return err
-		}
-		u.AddMatchEpoch(1)
+	if err = q.persistNames(ctx, tx, k, u); err != nil {
+		return err
 	}
+	// 切步骤或填写方式另升填写代并收回旧页面写资格。
 	if k.row.Stage != f.Stage || k.row.FillMode != f.Mode {
 		k.writer(u, f)
 	}
 	return u.Exec(ctx)
+}
+
+// formPayload 已编码的表单和可写集合，避免更新语句参数过多。
+type formPayload struct {
+	raw     []byte // 本版受控表单
+	allowed []byte // 本步可写字段
+}
+
+// entryFormBytes 先校验表单与可写集合，失败整笔不落库。
+func entryFormBytes(f EntryForm) (formPayload, error) {
+	raw, err := json.Marshal(f.Content)
+	if err != nil {
+		return formPayload{}, err
+	}
+	allowed, err := entryWritable(f.Allowed)
+	if err != nil {
+		return formPayload{}, err
+	}
+	return formPayload{raw: raw, allowed: allowed}, nil
+}
+
+// docketUpdate 汇总本版形式和代次更新；核验只追加结论不改业务依据。
+func (q EntryReviewCommand) docketUpdate(tx *ent.Tx, k reviewDocket, f EntryForm, payload formPayload) *ent.HcmPerDocketUpdateOne {
+	u := tx.HcmPerDocket.UpdateOne(k.row).Where(d.Version(q.Target.Version), d.FillEpoch(q.Target.Epoch), d.OwnerEpoch(q.OwnerEpoch)).
+		SetStage(f.Stage).SetFillMode(f.Mode).SetForm(payload.raw).SetAllowedFields(payload.allowed).AddVersion(1).SetUpdatedAt(q.At)
+	// 逐项核验只追加结论，不改表单业务依据，已核照片依据仍与当前表单一致。
+	if q.Action != "CHECK" {
+		u.SetBasisDigest(q.Digest)
+	}
+	return u
+}
+
+// persistNames 资料变化时作废旧候选并使当前查重代上升。
+func (q EntryReviewCommand) persistNames(ctx context.Context, tx *ent.Tx, k reviewDocket, u *ent.HcmPerDocketUpdateOne) error {
+	if !entryMatchChanged(q.Values) {
+		return nil
+	}
+	if err := invalidateDocketNames(ctx, tx, k.row, q.At); err != nil {
+		return err
+	}
+	u.AddMatchEpoch(1)
+	return nil
 }
 
 // writer 切换时只允许当前经办绑定或本单登记的本人账号。

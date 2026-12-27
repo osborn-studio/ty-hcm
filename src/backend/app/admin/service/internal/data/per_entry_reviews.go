@@ -108,28 +108,56 @@ func reviewPass(row *ent.HcmPerReview) bool {
 	return row.State == "PASSED" && row.Verdict != nil && *row.Verdict == "CONFIRMED"
 }
 
+// reviewItemFields 逐项键到照片对照字段，未知键不参与照片对照。
+var reviewItemFields = map[string]per.PhotoField{
+	"name": per.IDName, "identity.kind": per.IDType, "identity.number": per.IDNumber, "identity.expiry": per.IDExpiry,
+	"bank.name": per.CardBank, "bank.number": per.CardNumber, "bank.holder": per.CardHolder,
+}
+
+// reviewPhotoItems 照片字段到逐项键，旧照片记录仍按原字段名识别。
+var reviewPhotoItems = map[per.PhotoField]string{
+	per.IDName: "name", per.IDType: "identity.kind", per.IDNumber: "identity.number", per.IDExpiry: "identity.expiry",
+	per.CardBank: "bank.name", per.CardNumber: "bank.number", per.CardHolder: "bank.holder",
+}
+
 // reviewedModern 新入口要求全部必核项在当前代次通过，照片项同时具备来源和本项依据。
 func (q EntryReviews) reviewedModern(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview) bool {
 	if doc.EffectiveOn == nil {
 		return false
 	}
 	var form EntryForm
+	// 同版表单必须可解码且属于本修订，未知键不放行。
 	if json.Unmarshal(doc.Form, &form.Content) != nil || form.Content.Revision != doc.RevisionID {
 		return false
 	}
+	// 七项照片对照先逐项核对当前版本和依据。
+	if !modernPhotos(doc, rows) {
+		return false
+	}
+	// 其余必核项按登记表和材料是否存在展开。
+	return modernItems(doc, rows, form)
+}
+
+// modernPhotos 七项照片对照均须有当前版本、完整依据和本项原件来源。
+func modernPhotos(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview) bool {
 	day := doc.EffectiveOn.Format(time.DateOnly)
-	photoChecked := map[string]bool{}
 	for _, field := range []per.PhotoField{per.IDName, per.IDType, per.IDNumber, per.IDExpiry, per.CardBank, per.CardNumber, per.CardHolder} {
+		// 任一项当前照片版本无有效结论即不放行。
 		j, err := CurrentPhoto(doc, field, day, "MANUAL")
 		if err != nil || !photoRowChecked(rows, j) {
 			return false
 		}
-		photoChecked[string(field)] = true
 	}
+	return true
+}
+
+// modernItems 非照片对照项按现行代次逐项核对，未知或退回项均阻断送审。
+func modernItems(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview, form EntryForm) bool {
 	registration := form.Content.Fields["registration"].Ref > 0
 	materials := form.Content.Fields["materials"].Ref > 0
 	for _, key := range per.EntryReviewItems(registration, materials) {
-		if photoChecked[string(reviewPhotoField(key))] && reviewPhotoField(key) != "" {
+		// 照片对照字段已在前一阶段按版本核对，避免重复计数。
+		if reviewPhotoField(key) != "" {
 			continue
 		}
 		if !itemRowChecked(doc, rows, key, form) {
@@ -140,64 +168,30 @@ func (q EntryReviews) reviewedModern(doc *ent.HcmPerDocket, rows []*ent.HcmPerRe
 }
 
 // reviewPhotoField 逐项键到照片字段的映射，空值表示非照片比对项。
-func reviewPhotoField(key string) per.PhotoField {
-	switch key {
-	case "name":
-		return per.IDName
-	case "identity.kind":
-		return per.IDType
-	case "identity.number":
-		return per.IDNumber
-	case "identity.expiry":
-		return per.IDExpiry
-	case "bank.name":
-		return per.CardBank
-	case "bank.number":
-		return per.CardNumber
-	case "bank.holder":
-		return per.CardHolder
-	}
-	return ""
-}
+func reviewPhotoField(key string) per.PhotoField { return reviewItemFields[key] }
 
 // photoRowChecked 同一项照片结论须绑定当前照片版本、完整依据和本项原件来源。
 func photoRowChecked(rows []*ent.HcmPerReview, j per.PhotoRequest) bool {
 	for _, row := range rows {
-		if row.Generation != j.Generation || row.BasisDigest != j.Basis || !reviewPass(row) ||
-			row.MemberID <= 0 || row.BindingID <= 0 || row.CommandID <= 0 || row.DecidedAt == nil || row.SourceKey == nil {
+		// 旧照片记录与逐项键均按同一字段和当前版本匹配。
+		if row.Generation != j.Generation || row.BasisDigest != j.Basis || !reviewPass(row) {
+			continue
+		}
+		if row.MemberID <= 0 || row.BindingID <= 0 || row.CommandID <= 0 || row.DecidedAt == nil || row.SourceKey == nil {
 			continue
 		}
 		if row.ObjectKey != string(j.Field) && row.ObjectKey != reviewItemKey(j.Field) {
 			continue
 		}
-		if *row.SourceKey != fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition) {
-			continue
+		if *row.SourceKey == fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition) {
+			return true
 		}
-		return true
 	}
 	return false
 }
 
 // reviewItemKey 新入口的照片字段使用资料目录项目键。
-func reviewItemKey(field per.PhotoField) string {
-	switch field {
-	case per.IDName:
-		return "name"
-	case per.IDType:
-		return "identity.kind"
-	case per.IDNumber:
-		return "identity.number"
-	case per.IDExpiry:
-		return "identity.expiry"
-	case per.CardBank:
-		return "bank.name"
-	case per.CardNumber:
-		return "bank.number"
-	case per.CardHolder:
-		return "bank.holder"
-	}
-	return ""
-}
+func reviewItemKey(field per.PhotoField) string { return reviewPhotoItems[field] }
 
 // itemRowChecked 非照片比对项按当前代次和本项凭据逐项核实。
 func itemRowChecked(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview, key string, form EntryForm) bool {
@@ -206,19 +200,36 @@ func itemRowChecked(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview, key string,
 		generation = 1
 	}
 	for _, row := range rows {
-		if row.ObjectKey != key || row.Generation != int32(generation) || !reviewPass(row) ||
-			row.MemberID <= 0 || row.BindingID <= 0 || row.CommandID <= 0 || row.DecidedAt == nil || !digestOK(row.BasisDigest) {
-			continue
+		if itemRowMatch(row, doc, key, int32(generation)) {
+			return true
 		}
-		if key == "phone" && row.ReasonRef == nil {
-			continue
-		}
-		if key == "identity.photo" && !sourceInFiles(row.SourceKey, doc, false) || key == "bank.photo" && !sourceInFiles(row.SourceKey, doc, true) {
-			continue
-		}
-		return true
 	}
 	return false
+}
+
+// itemRowMatch 一条现行结论只匹配本项、本代和对应归属凭据。
+func itemRowMatch(row *ent.HcmPerReview, doc *ent.HcmPerDocket, key string, generation int32) bool {
+	if row.ObjectKey != key || row.Generation != generation || !reviewPass(row) {
+		return false
+	}
+	if row.MemberID <= 0 || row.BindingID <= 0 || row.CommandID <= 0 || row.DecidedAt == nil || !digestOK(row.BasisDigest) {
+		return false
+	}
+	return itemProofOK(row, key, doc)
+}
+
+// itemProofOK 手机项必须有密封说明，整件照片来源须仍在当前表单。
+func itemProofOK(row *ent.HcmPerReview, key string, doc *ent.HcmPerDocket) bool {
+	switch key {
+	case "phone":
+		return row.ReasonRef != nil
+	case "identity.photo":
+		return sourceInFiles(row.SourceKey, doc, false)
+	case "bank.photo":
+		return sourceInFiles(row.SourceKey, doc, true)
+	default:
+		return true
+	}
 }
 
 // sourceInFiles 照片项保留的原件来源必须仍在当前办理稿中。

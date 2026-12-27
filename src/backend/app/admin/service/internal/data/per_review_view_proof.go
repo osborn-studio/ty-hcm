@@ -26,45 +26,90 @@ type entryReviewViewScope struct {
 
 // verify 逐项回查 HcmPerViewLog 和当前原件行，任何一项缺失或错配整批拒绝。
 func (s entryReviewViewScope) verify(ctx context.Context, tx *ent.Tx, items []EntryItemDecision, form *materialForm) error {
-	if tx == nil || form == nil || s.tenant <= 0 || s.book <= 0 || s.caseID <= 0 || s.revision <= 0 ||
-		s.ownerEpoch <= 0 || s.binding <= 0 || s.actor == "" || len(items) == 0 {
+	if !s.valid(tx, form, items) {
 		return roles.ErrConflict
 	}
-	binding, err := tx.HcmPersonBinding.Get(ctx, s.binding)
-	if err != nil || binding.UserID <= 0 || binding.PersonKey != s.actor {
+	binding, err := s.currentBinding(ctx, tx)
+	if err != nil {
 		return roles.ErrConflict
 	}
 	// 每个现场记录只能指向本项当前引用的原件和版本。
+	ids, ok := s.proofIDs(items, form)
+	if !ok {
+		return roles.ErrConflict
+	}
+	rows, err := s.rows(ctx, tx, binding.UserID, ids)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	return s.checkRows(ctx, tx, items, rows)
+}
+
+// valid 回查参数与调用表单必须完整且用于本单本次核验。
+func (s entryReviewViewScope) valid(tx *ent.Tx, form *materialForm, items []EntryItemDecision) bool {
+	if tx == nil || form == nil || s.tenant <= 0 || s.book <= 0 || s.caseID <= 0 || s.revision <= 0 || s.ownerEpoch <= 0 || s.binding <= 0 || s.actor == "" {
+		return false
+	}
+	return len(items) > 0
+}
+
+// binding 当前绑定必须仍属于本账号的实际自然人。
+func (s entryReviewViewScope) currentBinding(ctx context.Context, tx *ent.Tx) (*ent.HcmPersonBinding, error) {
+	binding, err := tx.HcmPersonBinding.Get(ctx, s.binding)
+	if err != nil || binding.UserID <= 0 || binding.PersonKey != s.actor {
+		return nil, roles.ErrConflict
+	}
+	return binding, nil
+}
+
+// proofIDs 收集本项展示记录并核对当前表单仍引用该件该版。
+func (s entryReviewViewScope) proofIDs(items []EntryItemDecision, form *materialForm) ([]int64, bool) {
 	ids := make([]int64, 0, len(items))
 	for _, item := range items {
-		if item.Proof <= 0 || item.Asset <= 0 || item.Edition <= 0 || !s.formHasOriginal(form, item.Asset, item.Edition) {
-			return roles.ErrConflict
+		if item.Proof <= 0 || item.Asset <= 0 || item.Edition <= 0 {
+			return nil, false
+		}
+		if !s.formHasOriginal(form, item.Asset, item.Edition) {
+			return nil, false
 		}
 		ids = append(ids, item.Proof)
 	}
+	return ids, true
+}
+
+// rows 一次锁定全部展示记录并核对数量，不允许同一凭据重复计入。
+func (s entryReviewViewScope) rows(ctx context.Context, tx *ent.Tx, user int64, ids []int64) (map[int64]*ent.HcmPerViewLog, error) {
 	rows, err := tx.HcmPerViewLog.Query().Where(v.TenantID(s.tenant), v.BookID(s.book), v.IDIn(ids...),
-		v.UserID(binding.UserID), v.BindingID(s.binding), v.Purpose("VERIFY"), v.Phase("VIEWED"),
+		v.UserID(user), v.BindingID(s.binding), v.Purpose("VERIFY"), v.Phase("VIEWED"),
 		v.CaseID(s.caseID), v.RevisionID(s.revision), v.OwnerEpoch(s.ownerEpoch), v.AssetIDNotNil(), v.SetDigestNotNil()).All(ctx)
 	if err != nil || len(rows) != len(ids) {
-		return roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
 	byID := make(map[int64]*ent.HcmPerViewLog, len(rows))
 	for _, row := range rows {
 		byID[row.ID] = row
 	}
-	// 同一凭据不能跨项或换版本重复使用。
+	return byID, nil
+}
+
+// checkRows 同一凭据不能跨项或换版本重复使用。
+func (s entryReviewViewScope) checkRows(ctx context.Context, tx *ent.Tx, items []EntryItemDecision, rows map[int64]*ent.HcmPerViewLog) error {
 	for _, item := range items {
-		row := byID[item.Proof]
-		if row == nil || row.AssetID == nil || *row.AssetID != item.Asset {
-			return roles.ErrConflict
-		}
-		current, err := tx.HcmPerAsset.Query().Where(asset.TenantID(s.tenant), asset.ID(item.Asset),
-			asset.Edition(item.Edition), asset.SupersededAtIsNil()).Only(ctx)
-		if err != nil || current.SecretID != row.SecretID || row.ReadKey == "" {
+		if !s.checkRow(ctx, tx, item, rows[item.Proof]) {
 			return roles.ErrConflict
 		}
 	}
 	return nil
+}
+
+// checkRow 单条记录须对应当前原件及未替换的版本行。
+func (s entryReviewViewScope) checkRow(ctx context.Context, tx *ent.Tx, item EntryItemDecision, row *ent.HcmPerViewLog) bool {
+	if row == nil || row.AssetID == nil || *row.AssetID != item.Asset || row.ReadKey == "" {
+		return false
+	}
+	current, err := tx.HcmPerAsset.Query().Where(asset.TenantID(s.tenant), asset.ID(item.Asset),
+		asset.Edition(item.Edition), asset.SupersededAtIsNil()).Only(ctx)
+	return err == nil && current.SecretID == row.SecretID
 }
 
 // formHasOriginal 当前办理稿必须仍引用该件该版，旧件和换版都不能沿用。

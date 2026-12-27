@@ -116,7 +116,7 @@ func (a EntryOriginalAccess) verify(ctx context.Context, tx *ent.Tx, g per.ViewG
 
 // current 锁内重读当前登录、原单阶段和经办身份，核验阶段只认本人办理。
 func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.ViewRoute) (*approvalTicket, *ent.HcmPerDocket, error) {
-	x, err := a.OriginalAccess.materialSession(ctx, tx)
+	x, err := a.materialSession(ctx, tx)
 	if err != nil {
 		return nil, nil, ErrForbidden
 	}

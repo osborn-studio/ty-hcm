@@ -10,10 +10,19 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
+// EntryReviewNote 一次逐项核验的说明密封上下文。
+type EntryReviewNote struct {
+	Store   SecretRepo        // 企业资料仓储
+	Doc     *ent.HcmPerDocket // 已锁当前原单
+	Command int64             // 本次核验命令
+	Item    string            // 核验项目键
+	Note    string            // 人工说明原文
+}
+
 // SealEntryReviewNote 按当前命令和字段用途密封说明，原文用毕即清除。
-func SealEntryReviewNote(ctx context.Context, tx *ent.Tx, store SecretRepo, doc *ent.HcmPerDocket, command int64, item, note string) (int64, error) {
-	text, ok := per.ProfileText(note, 500)
-	if tx == nil || doc == nil || command <= 0 || item == "" || !ok {
+func SealEntryReviewNote(ctx context.Context, tx *ent.Tx, q EntryReviewNote) (int64, error) {
+	text, ok := per.ProfileText(q.Note, 500)
+	if tx == nil || q.Doc == nil || q.Command <= 0 || q.Item == "" || !ok {
 		return 0, roles.ErrInvalid
 	}
 	raw, err := json.Marshal(struct {
@@ -22,8 +31,9 @@ func SealEntryReviewNote(ctx context.Context, tx *ent.Tx, store SecretRepo, doc 
 	if err != nil {
 		return 0, errSecret
 	}
+	// 原文用毕即清除，只保留受控密文引用。
 	defer clear(raw)
-	ref, err := store.Write(ctx, tx, SecretWrite{Use: entryUse(doc, command, "reason/"+item), Item: "REASON", Plain: raw})
+	ref, err := q.Store.Write(ctx, tx, SecretWrite{Use: entryUse(q.Doc, q.Command, "reason/"+q.Item), Item: "REASON", Plain: raw})
 	if err != nil {
 		return 0, roles.ErrConflict
 	}

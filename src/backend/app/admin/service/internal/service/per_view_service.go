@@ -173,17 +173,23 @@ func (s ViewService) Receive(ctx context.Context, q per.ViewRequest) (ViewReceip
 	if s.Store == nil || !q.Valid() || ctx.Err() != nil {
 		return ViewReceipt{}, viewFailure(ctx, errView)
 	}
+	// 先逐件授准并完整取回，长度和题目都须与原请求一致。
 	d, err := s.Store.Start(ctx, q)
 	if err != nil || d.Ticket.Request != q || d.Ticket.ReadKey == "" || len(d.Bytes) == 0 || len(d.Bytes) > per.MaterialLimit {
 		clear(d.Bytes)
 		return ViewReceipt{}, viewFailure(ctx, errors.Join(errView, err))
 	}
-	// 与分块交付同一提交语义：完整取出后才算已返回。
-	if err = s.Store.Returned(ctx, d.Ticket); err != nil {
+	return s.returned(ctx, d)
+}
+
+// returned 与分块交付同一提交语义：完整取出后才算已返回。
+func (s ViewService) returned(ctx context.Context, d per.ViewContent) (ViewReceipt, error) {
+	if err := s.Store.Returned(ctx, d.Ticket); err != nil {
 		s.abort(ctx, d.Ticket)
 		clear(d.Bytes)
 		return ViewReceipt{}, viewFailure(ctx, err)
 	}
+	// 采集成功后才向调用方发出本次查阅键。
 	if perlog.Record(ctx, "OK", nil) != nil {
 		clear(d.Bytes)
 		return ViewReceipt{}, errView

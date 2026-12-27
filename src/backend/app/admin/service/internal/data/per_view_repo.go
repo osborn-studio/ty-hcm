@@ -109,15 +109,12 @@ func (r ViewRepo) begin(ctx context.Context, q per.ViewRequest) (frame *viewFram
 	if r.Store.DB == nil || q.Asset <= 0 || q.Edition <= 0 || perlog.Trace(ctx) == "" {
 		return nil, nil, errSecret
 	}
+	// 平台事务建立失败按依赖故障返回，不纳管业务错误。
 	tx, err := r.Store.DB.Tx(ctx)
 	if err != nil {
 		return nil, nil, errSecretFault
 	}
-	defer func() {
-		if piece == nil {
-			cleanup.Finish(tx.Rollback)
-		}
-	}()
+	defer cleanupViewTx(tx, &piece)
 	// 核看不得在获得企业及原单锁之前解析当前授权。
 	if err = r.Store.lockRequest(ctx, tx, viewTarget(q.Route)); err != nil {
 		return nil, nil, errSecret
@@ -128,6 +125,13 @@ func (r ViewRepo) begin(ctx context.Context, q per.ViewRequest) (frame *viewFram
 		return nil, nil, err
 	}
 	return frame.find(q)
+}
+
+// cleanupViewTx 未取得具体件版时回滚事务，取得后由调用方管理。
+func cleanupViewTx(tx *ent.Tx, piece **viewPiece) {
+	if *piece == nil {
+		cleanup.Finish(tx.Rollback)
+	}
 }
 
 // find 按原件和版本同时定位，不能只比较上传槽位。

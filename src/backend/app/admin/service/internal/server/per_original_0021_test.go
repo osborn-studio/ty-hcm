@@ -59,10 +59,22 @@ func realOriginalsWith21(t *testing.T, env *approvalEnv) *originals21 {
 	o := &originals21{approvalEnv: env}
 	o.platform.ApprovalViews = nil
 	// 原件与逐项核验说明使用同一企业的隔离密钥和匹配键。
+	keys, err := originalKeys21(t)
+	ensure(t, err)
+	// 隔离密钥只挂在本场景的仓储，不落到其他实例。
+	o.store = data.SecretRepo{DB: o.db.Client, Keys: keys, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
+	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
+	return o
+}
+
+// originalKeys21 为本次合成场景生成同企业同匹配键的独立用途密钥。
+func originalKeys21(t *testing.T) (*data.SecretKeys, error) {
+	t.Helper()
 	var match [32]byte
 	rand.Read(match[:])
 	var keyRows []data.SecretKey
 	for _, item := range []string{"ASSET", "REASON"} {
+		// 每个用途独立密封键，共用同一企业匹配根。
 		var k envelope.EnvelopeKeys
 		k.Tenant, k.Version = 1, 1
 		k.MatchKey = match
@@ -70,11 +82,7 @@ func realOriginalsWith21(t *testing.T, env *approvalEnv) *originals21 {
 		k.SealCheck, k.MatchCheck = k.Checks()
 		keyRows = append(keyRows, data.SecretKey{Item: item, Keys: k})
 	}
-	keys, err := data.NewSecretKeys(keyRows)
-	ensure(t, err)
-	o.store = data.SecretRepo{DB: o.db.Client, Keys: keys, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
-	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
-	return o
+	return data.NewSecretKeys(keyRows)
 }
 
 // submit 旧附件无法替代必看原件，只有齐备的送审可以成功。
