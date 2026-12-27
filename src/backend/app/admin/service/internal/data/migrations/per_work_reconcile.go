@@ -125,22 +125,34 @@ const workReservationGaps8 = `SELECT count(*) FROM hcm_per_number_hold h
  LEFT JOIN hcm_per_series s ON (s.tenant_id,s.id)=(h.tenant_id,h.series_id)
  WHERE h.tenant_id=$1 AND h.ended_at IS NULL AND (s.id IS NULL OR h.accept_seq>s.last_seq OR h.generation<>s.generation)`
 
-// workPostGaps8 现行主职段没有被覆盖整段的现行岗位版本，逐段计一条。
+// workPostGaps8 同一公司、雇主、账套和岗位的有效版本可以相接，重叠版本不能靠并集合并消除。
 const workPostGaps8 = `SELECT count(*) FROM hcm_per_segment s
  JOIN hcm_per_employment e ON (e.tenant_id,e.id)=(s.tenant_id,s.employment_id)
  WHERE s.tenant_id=$1 AND s.kind='PRIMARY' AND s.replaced_by IS NULL AND NOT EXISTS (
-  SELECT 1 FROM hcm_per_post_version p WHERE p.tenant_id=s.tenant_id AND p.employer_key=e.employer_key
+  SELECT FROM (
+   SELECT p.company_key,daterange(p.valid_from,p.valid_until,'[)') AS span,
+    lag(daterange(p.valid_from,p.valid_until,'[)')) OVER (ORDER BY p.valid_from,p.id) AS prior
+   FROM hcm_per_post_version p WHERE p.tenant_id=s.tenant_id AND p.employer_key=e.employer_key
    AND p.book_id=s.origin_book_id AND p.quota_key=s.quota_key AND p.location_key=s.worksite_key
    AND p.org_id=s.org_id AND p.position_key=s.position_key AND p.replaced_by IS NULL
-   AND daterange(p.valid_from,p.valid_until,'[)') @> daterange(s.valid_from,s.valid_until,'[)'))`
+   AND daterange(p.valid_from,p.valid_until,'[)') && daterange(s.valid_from,s.valid_until,'[)')
+  ) v HAVING count(DISTINCT v.company_key)=1 AND ` + continuousVersions8 + `)`
 
-// workCapacityGaps8 现行主职段没有被覆盖整段的现行编制，逐段计一条。
+// workCapacityGaps8 按同公司同岗同额度核覆盖，逐片数量和单位另由 workSeats8 核对。
 const workCapacityGaps8 = `SELECT count(*) FROM hcm_per_segment s
  JOIN hcm_per_employment e ON (e.tenant_id,e.id)=(s.tenant_id,s.employment_id)
  WHERE s.tenant_id=$1 AND s.kind='PRIMARY' AND s.replaced_by IS NULL AND NOT EXISTS (
-  SELECT 1 FROM hcm_per_capacity c WHERE c.tenant_id=s.tenant_id AND c.company_key=e.employer_key
+  SELECT FROM (
+   SELECT daterange(c.valid_from,c.valid_until,'[)') AS span,
+    lag(daterange(c.valid_from,c.valid_until,'[)')) OVER (ORDER BY c.valid_from,c.id) AS prior
+   FROM hcm_per_capacity c WHERE c.tenant_id=s.tenant_id AND c.company_key=e.employer_key
    AND c.quota_key=s.quota_key AND c.org_id=s.org_id AND c.position_key=s.position_key AND c.superseded_by IS NULL
-   AND daterange(c.valid_from,c.valid_until,'[)') @> daterange(s.valid_from,s.valid_until,'[)'))`
+   AND daterange(c.valid_from,c.valid_until,'[)') && daterange(s.valid_from,s.valid_until,'[)')
+  ) v HAVING ` + continuousVersions8 + `)`
+
+// continuousVersions8 相邻两版不能重叠，并集须覆盖完整任职期，无界末段也要有无界版本。
+const continuousVersions8 = `bool_and(v.prior IS NULL OR NOT (v.prior && v.span))
+ AND range_agg(v.span) @> daterange(s.valid_from,s.valid_until,'[)')`
 
 // workDailyGaps8 已确认逐日交接没有同事项的成功回执计一条，声明区间内每个缺证日各计一条，不按前后日推断。
 const workDailyGaps8 = `SELECT
