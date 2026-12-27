@@ -33,6 +33,7 @@ type SeatJob struct {
 
 // SeatOrder 只接受服务端已复核的整单，关联改动不二次争号。
 type SeatOrder struct {
+	units    map[int64]int32       // 锁内已核对原始凭据的编制单位
 	Original perstore.SeatProof    // 只有切换前核准件可限定原始固定单位
 	fixed    string                // 无新名册时按原单位参与同一分配算法
 	Document SeatDocument          // 申请修订

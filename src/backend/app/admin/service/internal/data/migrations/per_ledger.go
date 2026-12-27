@@ -319,7 +319,7 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 func perLedgerQuery(fp string) string {
 	rows, leases := perLedgerBase+perLedgerCases, perBatchLeases
 	switch fp {
-	case per0007TrustedFingerprint, per0011TrustedFingerprint, per0011IncrementFingerprint, perSeatReleaseFingerprint, PERGuardFingerprint():
+	case per0007TrustedFingerprint, per0011TrustedFingerprint, per0011IncrementFingerprint, perSeatReleaseFingerprint, perRelationFingerprint, perPaidMonthFingerprint, PERGuardFingerprint():
 		rows += perLedgerMaterials + perLedgerPeriods + perLedgerActions
 		leases += perRecognitionLeases + perDeliveryLeases
 	// 期间和资料两版都有识别任务，均尚无投递表。

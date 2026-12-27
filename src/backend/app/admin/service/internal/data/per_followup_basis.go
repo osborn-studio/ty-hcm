@@ -43,6 +43,10 @@ func (q FollowupRequest) validBasis(day perstore.FollowupDay, rows []*ent.HcmPer
 	}
 	// 无补差依据只能接续明确拒收的单发，旧版重试仍回查当时的前件。
 	id := q.Change.PaidBasis
+	if _, ok := q.Legacy[day.Period]; ok {
+		first := h.handoffs[followupID(rows[0].HandoffID)]
+		return first != nil && first.Kind == "ADJUST" && followupID(first.PaidBasisID) == id
+	}
 	for _, row := range rows {
 		if id == 0 && row.ID == q.Change.Prior || id != 0 && followupID(row.HandoffID) == id {
 			return q.paidResult(day, row, h)
@@ -114,7 +118,7 @@ func (q FollowupRequest) matchMonths(days []perstore.FollowupDay, byMonth map[st
 		}
 		// 同月各日分别采用核过的结论。
 		old := byMonth[d.From.Format("200601")]
-		if ok != (old != nil) || ok && !cover.matches(old) {
+		if ok != (old != nil) || ok && (!cover.matches(old) || !q.monthPayment(cover, old)) {
 			return roles.ErrConflict
 		}
 	}
@@ -129,10 +133,31 @@ func (c LegacyCoverage) matches(h *ent.HcmPerHandoff) bool {
 	return c.State == "CLOSED" && c.Difference == "" || c.State == "OPEN" && perstore.FollowupRef(c.Difference) && c.Difference != h.PayloadRef
 }
 
-// newDay 没有前项不得凭空建立更正。
+// monthPayment 已确认月单发只允许重读已结结果或按本次核准的差额补差。
+func (q FollowupRequest) monthPayment(c LegacyCoverage, old *ent.HcmPerHandoff) bool {
+	if q.Source.Kind != "PAID" {
+		return true
+	}
+	if strings.TrimSpace(c.Receipt) == "" {
+		return false
+	}
+	if q.Change == nil {
+		return c.State == "CLOSED"
+	}
+	return q.Change.PaidBasis == old.ID && q.Change.Difference != old.PayloadRef &&
+		(c.State == "CLOSED" || c.Difference == q.Change.Difference)
+}
+
+// newDay 日版起点只有本日已核过的旧月单发才能直接补差。
 func (q FollowupRequest) newDay(day perstore.FollowupDay) (*dailyFollowup, int64, error) {
-	if q.Change != nil || q.Resume {
+	if q.Resume {
 		return nil, 0, roles.ErrConflict
+	}
+	if c := q.Change; c != nil {
+		if !c.startsMonth(q) || q.Legacy[day.Period].Handoff != c.PaidBasis {
+			return nil, 0, roles.ErrConflict
+		}
+		return &dailyFollowup{day: day}, 0, nil
 	}
 	if q.Legacy[day.Period].State == "CLOSED" {
 		return nil, 0, nil
