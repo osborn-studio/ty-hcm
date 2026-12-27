@@ -23,6 +23,9 @@ func (x *localEntry) persist(cmd, event int64) error {
 	}
 	// 绑定原人和本次执行成功的业务事件。
 	x.rows.PersonID, x.rows.EventID = person.ID, event
+	if err = x.exemptAssignment(cmd); err != nil {
+		return err
+	}
 	emp, segment, err := x.rows.Insert(x.ctx, x.Tx)
 	if err != nil {
 		return err
@@ -66,7 +69,10 @@ type changeBatch struct {
 
 // writeBasis 将实际采用的原批准版本随任职归档，原件的摘要与正文相符。
 func (x *entryChanges) writeBasis(segment int64) error {
-	r, p := x.rows, x.policyRow
+	r, p := x.rows, *x.policyRow
+	if err := r.ExemptBasis(&p); err != nil {
+		return err
+	}
 	rows := make([]*ent.HcmPerBasisCreate, 0, 11)
 	add := func(kind, key string) {
 		rows = append(rows, x.Tx.HcmPerBasis.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentID(segment).

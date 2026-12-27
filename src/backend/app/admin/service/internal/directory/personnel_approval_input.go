@@ -113,8 +113,8 @@ func (t *approvalTicket) approvalEvidence(q perstore.Lookup) error {
 // approvalUnit 缺失受控审批件不能由浏览器伪造或以免占代替。
 func (t *approvalTicket) approvalUnit(q perstore.Lookup) error {
 	var err error
-	db, p, company := t.Tx.Client(), t.body, t.record.CompanyKey
-	t.seat, err = q.ApprovedSeat(t.ctx, db, p.Data.GetOccupancyKey())
+	p, company := t.body, t.record.CompanyKey
+	t.seat, err = t.approvedEntrySeat(q)
 	if err != nil {
 		return err
 	}

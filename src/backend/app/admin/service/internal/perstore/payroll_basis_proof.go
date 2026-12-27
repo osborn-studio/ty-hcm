@@ -11,7 +11,8 @@ import (
 // payrollProof 保存入职正文或异动正文中的实际接收信息。
 type payrollProof struct {
 	// 入职或接收方字段
-	entry EntryProof
+	entry  EntryProof
+	exempt *int64 // 入职批准的独立免占依据
 	// 非入职时的异动顶层原单
 	term *TermProof
 }
@@ -27,6 +28,9 @@ func (c *payrollCheck) checkRow(row *ent.HcmPerBasis) {
 	if err != nil {
 		c.add(row, err)
 		return
+	}
+	if !proof.sameExemption(c.seg) {
+		c.add(row, errPayrollInvalid)
 	}
 	c.proofs[row] = proof.entry
 	c.add(row, c.proofVersion(row, proof))
@@ -72,9 +76,9 @@ func readPayrollProof(row *ent.HcmPerBasis) (payrollProof, error) {
 		return payrollProof{}, errPayrollInvalid
 	}
 	// 入职为平面 EntryProof，调动及借调为带 Target 的嵌套结构，均按严格字段解析。
-	var entry EntryProof
-	if decode(row.Facts, &entry) == nil {
-		return payrollProof{entry: entry}, nil
+	var entry entryBasis
+	if decode(row.Facts, &entry) == nil && entry.validExemption() {
+		return payrollProof{entry: entry.EntryProof, exempt: entry.ExemptRef}, nil
 	}
 	var term TermProof
 	if decode(row.Facts, &term) != nil || term.Target == nil {

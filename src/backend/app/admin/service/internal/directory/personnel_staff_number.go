@@ -77,7 +77,7 @@ func (t *approvalTicket) submitSeats(hold bool) error {
 	if err != nil {
 		return numberError(err)
 	}
-	if hold {
+	if hold || t.seat.ExemptOffer > 0 {
 		return t.reserveSeats(number)
 	}
 	if number != nil {

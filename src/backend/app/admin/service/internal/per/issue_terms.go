@@ -29,7 +29,7 @@ func (q IssueTerms) Check(action string) (EntryArrangement, error) {
 	if action != "IMPORT" && action != "ISSUE" && action != "SUBMIT" {
 		return EntryArrangement{}, orgfacts.ErrInvalid
 	}
-	if !q.keys() || !validPay(a.PayAmount) || !q.trial() || !q.capacity() {
+	if !q.keys() || !validPay(a.PayAmount) || !q.trial() || !q.ValidCapacity() {
 		return EntryArrangement{}, orgfacts.ErrInvalid
 	}
 	// 金额的币种和单位只取核准工资组，不采纳填写人自报的展示字段。
@@ -94,8 +94,8 @@ func (q IssueTerms) trial() bool {
 	return err == nil
 }
 
-// capacity 是否占编制为必选项。主岗免占仅接受劳务并须有合格原因。
-func (q IssueTerms) capacity() bool {
+// ValidCapacity 是否占编制为必选项。主岗免占仅接受劳务并须有合格原因。
+func (q IssueTerms) ValidCapacity() bool {
 	if q.Capacity == "COUNT" {
 		return q.Reason == ""
 	}

@@ -67,11 +67,11 @@ func TestPER0037Reservation(t *testing.T) {
 	checkNumber0037(t, a, 2)
 }
 
-// TestPER0037NoPrehold 即便到岗才用席，送审照常留号，撤回一并归还。
+// TestPER0037NoPrehold 全职登记单即使原批准件未要求预占也要送审留足全期，撤回一并归还。
 func TestPER0037NoPrehold(t *testing.T) {
 	a, draft, _ := entry0037(t, false)
 	approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
-	checkNumber0037(t, a, 0)
+	checkNumber0037(t, a, 2)
 }
 
 // checkNumber0037 号额和审批都指向原受理号，退审只退本次额，入职在办继续保留。
