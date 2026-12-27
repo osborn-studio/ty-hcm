@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/data/ent/usercredential"
 )
@@ -64,4 +65,69 @@ func checkIssued23(t *testing.T, x *formal0037, got object, beforePerson int) {
 	require.Equal(t, "VERIFIED", row.State)
 	require.NotNil(t, row.CaseID)
 	require.Equal(t, beforePerson, db.HcmPerPerson.Query().CountX(ctx))
+}
+
+// managerLogin23 取已建档上级的现有登录名，验证跨企业登录唯一。
+func managerLogin23(t *testing.T, x *formal0037) string {
+	t.Helper()
+	return *x.db.Client.User.GetX(x.ctx, x.maker.User.UserID).Username
+}
+
+// TestPER0023TakenLogin 登录名冲突整笔回滚，换名后同一登记可再次发起。
+func TestPER0023DirectTakenLogin(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	bad := issueBody23(key, managerLogin23(t, x), x.person.Name, x.day)
+	bad["terms"].(object)["supervisor"] = x.supervisor
+	accessBefore, docketBefore := x.db.Client.HcmPerEntryAccess.Query().CountX(x.ctx), x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
+	got := x.reader.call(t, issuePath, bad, 409)
+	require.Equal(t, "PER_LOGIN_CONFLICT", got["reason"])
+	checkNoIssue23(t, x, key, accessBefore, docketBefore)
+	// 新请求号与未被占用的登录名可完成首次发单。
+	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	good["terms"].(object)["supervisor"] = x.supervisor
+	x.reader.call(t, issuePath, good, 200)
+}
+
+// TestPER0023OpeningFailure 账号输入失败不得留下命令、原单、办理稿或登录账号。
+func TestPER0023OpeningFailure(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	bad := issueBody23(key, strings.Repeat("a", 129), x.person.Name, x.day)
+	bad["terms"].(object)["supervisor"] = x.supervisor
+	accessBefore, docketBefore := x.db.Client.HcmPerEntryAccess.Query().CountX(x.ctx), x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
+	x.reader.call(t, issuePath, bad, 400)
+	checkNoIssue23(t, x, key, accessBefore, docketBefore)
+	// 失败后原登记仍可用新请求号重试。
+	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	good["terms"].(object)["supervisor"] = x.supervisor
+	x.reader.call(t, issuePath, good, 200)
+}
+
+// checkNoIssue23 只允许已核登记保留，其余均未落库。
+func checkNoIssue23(t *testing.T, x *formal0037, key string, accessBefore, docketBefore int) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	require.Zero(t, db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(ctx))
+	require.Equal(t, accessBefore, db.HcmPerEntryAccess.Query().CountX(ctx))
+	require.Equal(t, docketBefore, db.HcmPerDocket.Query().CountX(ctx))
+	require.Equal(t, "VERIFIED", db.HcmPerRegistration.Query().Where(hcmperregistration.RegKey(key)).OnlyX(ctx).State)
+	require.Zero(t, db.User.Query().Where(user.Username(strings.Repeat("a", 129))).CountX(ctx))
+}
+
+// TestPER0034FormalIssue 代录原因独立密封，最低金额和免试用走同一正式发单。
+func TestPER0034FormalIssue(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	q["mode"], q["proxyKind"], q["proxyDetail"] = "PROXY", "OTHER", "本人不便操作"
+	q["terms"].(object)["supervisor"] = x.supervisor
+	q["terms"].(object)["amount"] = "0.01"
+	got := x.reader.call(t, issuePath, q, 200)
+	require.Equal(t, "FILL", got["state"])
+	// 原因只在独立用途下密封一次，响应和事件不得回显。
+	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("REASON")).CountX(x.ctx))
 }

@@ -57,6 +57,10 @@ func personnelAccessStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "状态已变化，请重新核对")
 	case errors.Is(err, accountwrite.ErrConflict):
 		return kerr.Conflict("PER_LOGIN_CONFLICT", "登录名重复或账号状态已变化，请更换登录名后重试")
+	case errors.Is(err, accountwrite.ErrInvalid):
+		return kerr.BadRequest("PER_INVALID", "请检查账号和登记信息")
+	case errors.Is(err, accountwrite.ErrForbidden):
+		return kerr.Forbidden("PER_FORBIDDEN", "当前账套无此权限")
 	case errors.Is(err, errPERBusy):
 		return kerr.New(429, "PER_BUSY", "请求较多，请稍后重试")
 	default:
