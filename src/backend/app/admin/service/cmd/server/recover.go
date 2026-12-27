@@ -17,7 +17,7 @@ func options(args []string) (bool, error) {
 		return false, nil
 	}
 	// 每个命令只接受来自独立环境变量的参数。
-	if len(args) == 1 && (args[0] == "init-local" || args[0] == "recover-admin") {
+	if len(args) == 1 && (args[0] == "init-local" || args[0] == "recover-admin" || args[0] == "personnel-config") {
 		return args[0] == "init-local", nil
 	}
 	return false, errors.New("只支持 init-local、recover-admin 或无参数启动")
