@@ -85,3 +85,47 @@ func (a *closing0017) onceAgain53(t *testing.T, cut *ent.HcmPerExitCurrent) {
 		t.Fatal("再次确认重复停权、释放、交接或提前截止")
 	}
 }
+
+// TestPER0052RestoredOrder P117 再改期退回仍认原截止，生效只换截止，不替换已失权的提出人。
+func TestPER0052RestoredOrder(t *testing.T) {
+	a, done := restoredCatalog53(t, 0, func(items []object) []object {
+		rows := exitCatalog53(items)
+		return addReplacementReturn0054(rows)[:len(rows)+1]
+	})
+	cut := a.changeOwner53(t, done)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	perDirect(t, a.fixture, a.userID, "reschedule_exit")
+	perDirect(t, a.fixture, a.account, "exit_return")
+	a.extendWindow52(t)
+	db.HcmPersonBinding.UpdateOneID(cut.SubmitBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	// 经办甲可以提出改期，无权取代乙成为新安排的提交人。
+	next := a.day.AddDate(0, 0, 1)
+	a.returnThenApply53(t, cut, next)
+	row := db.HcmPerExitCurrent.GetX(ctx, cut.ID)
+	if row.SubmitBindingID != cut.SubmitBindingID || !row.LastDay.Equal(next) || row.CutoffEpoch != cut.CutoffEpoch+1 {
+		t.Fatal("改期替换了应当另行办理替代的提交人或沿用旧日期")
+	}
+	a.roster52(t, next, 1)
+	a.roster52(t, next.AddDate(0, 0, 1), 0)
+}
+
+// returnThenApply53 退回时检查旧安排仍覆盖新截止，重新申请后才改动。
+func (a *closing0017) returnThenApply53(t *testing.T, cut *ent.HcmPerExitCurrent, next time.Time) {
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	q := a.change52("RESCHEDULE_EXIT")
+	q["exitChange"] = object{"lastDay": next.Format(time.DateOnly)}
+	sent := approvalConfirm(t, a.reader, q)
+	back := approvalAction(sent, "RETURN")
+	back["reason"] = "按原日期办理"
+	approvalConfirm(t, a.checker, back)
+	a.roster52(t, cut.LastDay, 1)
+	row := db.HcmPerExitCurrent.GetX(ctx, cut.ID)
+	if row.CutoffEpoch != cut.CutoffEpoch || !row.LastDay.Equal(cut.LastDay) || row.SubmitBindingID != cut.SubmitBindingID {
+		t.Fatal("退回动了原安排")
+	}
+	// 旧键只能回读第一次送审，新的申请独立审。
+	q = a.change52("RESCHEDULE_EXIT")
+	q["exitChange"] = object{"lastDay": next.Format(time.DateOnly)}
+	again := approvalConfirm(t, a.reader, q)
+	approvalConfirm(t, a.checker, approvalAction(again, "APPROVE"))
+}
