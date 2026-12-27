@@ -33,6 +33,7 @@ type policySpec struct {
 	post          *postPolicy     // 双签岗位名册
 	capacity      *capacityPolicy // 编制限额
 	enable        *enablePolicy   // 雇主启用
+	duty          *dutyPolicy     // 按雇主、门店、工资组双签的责任资料
 	pay           *payPolicy      // 工资组合
 	route         *routePolicy    // 固定审批规则
 }

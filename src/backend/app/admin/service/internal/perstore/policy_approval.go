@@ -70,6 +70,8 @@ func parseApproval(raw []byte) (policySpec, error) {
 // parseBusiness 启用与核算分别签认，不能拿核算组当作雇主编号。
 func (s policySpec) parseBusiness(raw []byte) (policySpec, error) {
 	switch s.Subtype {
+	case "DUTY":
+		return s.parseDuty(raw)
 	case "PAYROLL":
 		s.pay = &payPolicy{}
 		a := s.pay
