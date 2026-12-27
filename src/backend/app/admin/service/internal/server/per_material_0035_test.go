@@ -33,6 +33,12 @@ type intake0035 struct {
 func start0035(t *testing.T) *intake0035 {
 	t.Helper()
 	a, draft := intakeEnv0037(t)
+	return a.openIntake0035(t, draft)
+}
+
+// openIntake0035 本人领取该次发单所建的独立资料范围。
+func (a *approvalEnv) openIntake0035(t *testing.T, draft object) *intake0035 {
+	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	o := &originals21{approvalEnv: a, d: db.HcmPerDocket.Query().OnlyX(ctx)}
 	self := self0035(t, a, o.d)
