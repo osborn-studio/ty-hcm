@@ -141,7 +141,8 @@ func RosterReadFields(action, state string, approved map[string][]string) map[st
 	// 原件仅保留明确授权的原件用途，普通名册列不能带入额外用途。
 	columns := []string{"staffNo", "name", "status", "company", "store", "department", "position", "relation", "payGroup"}
 	for key, uses := range approved {
-		if !slices.Contains(columns, key) && !(step.duty == managing && optionalStoreView(key)) {
+		optional := step.duty == managing && optionalStoreView(key)
+		if !optional && !slices.Contains(columns, key) {
 			continue
 		}
 		if use := fieldUse(key); step.duty.readable(key) && slices.Contains(uses, use) {
