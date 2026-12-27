@@ -22,6 +22,7 @@ func (s *Store) ReceiveDelegation(ctx context.Context, a roles.Actor, f Delegati
 	op := roles.AccountOperation{Write: true, TargetID: f.Delegate.User}
 	op.Related = func(context.Context, *ent.Tx) ([]uint32, error) { return []uint32{f.Principal.User}, nil }
 	var id int64
+	// 两方账号锁定后才能按原批准件认领命令。
 	err := s.within(ctx, a, op, func(x *operation) error {
 		q := sourceCommand{x, "DELEGATION_RECORD", "delegate:" + f.Source, f.Key, sourceHash(f)}
 		var err error
@@ -56,17 +57,24 @@ func (q sourceCommand) saveDelegation(f DelegationFact) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	// 同一请求已受理时直接复用原命令结果。
 	if old != nil {
 		return strconv.ParseInt(old.ResultRef, 10, 64)
 	}
+	// 换版只结束指明的旧件，未通过的旧件不得进入新授权。
 	if err = q.replaceDelegation(f); err != nil {
 		return 0, err
 	}
+	// 收回不产生新原件，只结束原授权并留下受理命令。
 	if f.Withdraw {
 		_, err = q.accept(strconv.FormatInt(f.Prior, 10))
 		return f.Prior, err
 	}
-	// 新授权不得复用旧版本，即便原件已经撤回。
+	return q.registerDelegation(f)
+}
+
+// registerDelegation 将新授权、受理命令和受托方来源关联到同一版本。
+func (q sourceCommand) registerDelegation(f DelegationFact) (int64, error) {
 	row, err := q.createDelegation(f)
 	if err != nil {
 		return 0, err
@@ -85,14 +93,7 @@ func (x *operation) replaceDelegation(f DelegationFact) error {
 	tenant, book := int64(x.actor.TenantID), x.actor.BookID
 	all := x.tx.HcmDelegation.Query().Where(d.TenantID(tenant), d.BookID(book), d.SourceKey(f.Source))
 	if f.Prior == 0 {
-		used, err := all.Where(d.ValidUntilGT(x.now), d.Or(d.RevokedAtIsNil(), d.RevokedAtGT(x.now))).Exist(x.ctx)
-		if err != nil {
-			return err
-		}
-		if used {
-			return roles.ErrConflict
-		}
-		return nil
+		return x.checkUnusedDelegation(all)
 	}
 	// 委托人的原绑定不能由另一账号替换。
 	prior, err := all.Where(d.ID(f.Prior), d.Version(f.Version), d.PrincipalBindingID(f.Principal.Binding),
@@ -106,6 +107,18 @@ func (x *operation) replaceDelegation(f DelegationFact) error {
 	return x.closeDelegation(prior, f)
 }
 
+// checkUnusedDelegation 预约仍占用同一批准来源，不能按首次受理重复创建。
+func (x *operation) checkUnusedDelegation(all *ent.HcmDelegationQuery) error {
+	used, err := all.Where(d.ValidUntilGT(x.now), d.Or(d.RevokedAtIsNil(), d.RevokedAtGT(x.now))).Exist(x.ctx)
+	if err != nil {
+		return err
+	}
+	if used {
+		return roles.ErrConflict
+	}
+	return nil
+}
+
 // closeDelegation 预约换版在新件生效时衔接，直接撤回允许指定不晚于原授权的收回时刻。
 func (x *operation) closeDelegation(prior *ent.HcmDelegation, f DelegationFact) error {
 	at := x.now
@@ -115,6 +128,7 @@ func (x *operation) closeDelegation(prior *ent.HcmDelegation, f DelegationFact) 
 	if f.Withdraw && !f.WithdrawAt.IsZero() {
 		at = f.WithdrawAt
 	}
+	// 已安排的截止只允许提前，且不得追溯到受理之前。
 	if at.Before(x.now) || prior.RevokedAt != nil && !at.Before(*prior.RevokedAt) {
 		return roles.ErrConflict
 	}
@@ -133,13 +147,21 @@ func (x *operation) createDelegation(f DelegationFact) (*ent.HcmDelegation, erro
 	if !x.now.Before(f.Until) {
 		return nil, roles.ErrConflict
 	}
+	return x.bindDelegation(f)
+}
+
+// bindDelegation 校验批准时的双方绑定，保留受托方作为登记目标。
+func (x *operation) bindDelegation(f DelegationFact) (*ent.HcmDelegation, error) {
+	// 委托人的账号必须仍是批准时的主成员。
 	if err := x.targetAccount(f.Principal.User); err != nil {
 		return nil, err
 	}
 	principal := x.target
+	// 受托人的账号同样重新定位，不能沿用申请时的旧绑定。
 	if err := x.targetAccount(f.Delegate.User); err != nil {
 		return nil, err
 	}
+	// 任一方在受理前换过主绑定即视为另一件授权。
 	if principal.BindingID != f.Principal.Binding || x.target.BindingID != f.Delegate.Binding {
 		return nil, roles.ErrForbidden
 	}
@@ -147,9 +169,13 @@ func (x *operation) createDelegation(f DelegationFact) (*ent.HcmDelegation, erro
 	if err != nil {
 		return nil, err
 	}
-	// 只写新原件。从未使用过的来源版本才能进入后续登记。
+	return x.insertDelegation(f, int64(principal.MembershipID), raw)
+}
+
+// insertDelegation 只写新原件。从未使用过的来源版本才能进入后续登记。
+func (x *operation) insertDelegation(f DelegationFact, member int64, raw []byte) (*ent.HcmDelegation, error) {
 	row, err := x.tx.HcmDelegation.Create().SetTenantID(int64(x.actor.TenantID)).SetBookID(x.actor.BookID).
-		SetPrincipalMemberID(int64(principal.MembershipID)).SetPrincipalBindingID(principal.BindingID).
+		SetPrincipalMemberID(member).SetPrincipalBindingID(f.Principal.Binding).
 		SetDelegateMemberID(int64(x.target.MembershipID)).SetDelegateBindingID(x.target.BindingID).
 		SetBusinessCode(f.Business).SetNodeCode(f.Node).SetScopeSpec(raw).SetSourceKey(f.Source).
 		SetSourceVersion(f.Edition).SetApprovedRef(f.Approval).SetValidFrom(f.From).SetValidUntil(f.Until).Save(x.ctx)

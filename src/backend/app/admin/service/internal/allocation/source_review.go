@@ -13,8 +13,10 @@ import (
 // ProposeGrantSource 在原账套登记补证申请，尚不改变任何授权来源。
 func (s *Store) ProposeGrantSource(ctx context.Context, a roles.Actor, in SourceRequest) (int64, error) {
 	var id int64
-	err := s.within(ctx, a, roles.AccountOperation{TargetID: in.User, Write: true}, func(x *operation) error {
+	op := roles.AccountOperation{TargetID: in.User, Write: true}
+	err := s.within(ctx, a, op, func(x *operation) error {
 		q := x.sourceProposal(in)
+		// 同一申请键已受理时返回原命令，不重复登记。
 		old, err := q.prior()
 		if err != nil {
 			return err
@@ -23,20 +25,24 @@ func (s *Store) ProposeGrantSource(ctx context.Context, a roles.Actor, in Source
 			id = old.ID
 			return nil
 		}
-		// 待核原件必须属于实际已绑定的授予对象。
-		if _, err = x.missingSource(in); err != nil {
-			return err
-		}
-		cmd, err := q.accept(sourceHash(x.catalog.ManagerKey(a.UserID)))
-		if err == nil {
-			id = cmd.ID
-		}
-		return err
+		return x.offerSource(q, in, &id)
 	})
 	if err != nil {
 		return 0, err
 	}
 	return id, nil
+}
+
+// offerSource 待核原件必须属于实际已绑定的授予对象才能登记申请。
+func (x *operation) offerSource(q sourceCommand, in SourceRequest, id *int64) error {
+	if _, err := x.missingSource(in); err != nil {
+		return err
+	}
+	cmd, err := q.accept(sourceHash(x.catalog.ManagerKey(x.actor.UserID)))
+	if err == nil {
+		*id = cmd.ID
+	}
+	return err
 }
 
 // sourceProposal 原批准申请不允许换版、换绑或修改其工作清单。
@@ -49,18 +55,25 @@ func (s *Store) ConfirmGrantSource(ctx context.Context, a roles.Actor, in Source
 	if offer <= 0 {
 		return roles.ErrInvalid
 	}
-	return s.within(ctx, a, roles.AccountOperation{TargetID: in.User, Write: true}, func(x *operation) error {
-		q := x.sourceProposal(in)
-		if err := q.checkOffer(offer); err != nil {
-			return err
-		}
-		q.action = "GRANT_SOURCE_CHECK"
-		q.digest = sourceHash([]any{in, offer})
-		if prior, err := q.prior(); err != nil || prior != nil {
-			return err
-		}
-		return q.installSource(in, offer)
+	op := roles.AccountOperation{TargetID: in.User, Write: true}
+	return s.within(ctx, a, op, func(x *operation) error {
+		return x.commitOffer(in, offer)
 	})
+}
+
+// commitOffer 复核通过后写入已核依据，同一确认键重复提交返回原结果。
+func (x *operation) commitOffer(in SourceRequest, offer int64) error {
+	q := x.sourceProposal(in)
+	if err := q.checkOffer(offer); err != nil {
+		return err
+	}
+	// 确认命令以申请和原始依据共同摘要，避免跨申请复用同一回执。
+	q.action = "GRANT_SOURCE_CHECK"
+	q.digest = sourceHash([]any{in, offer})
+	if prior, err := q.prior(); err != nil || prior != nil {
+		return err
+	}
+	return q.installSource(in, offer)
 }
 
 // checkOffer 复核人不能是发起人、同一自然人的其他账号，或沿用已经失效的申请。
@@ -75,15 +88,23 @@ func (q sourceCommand) checkOffer(id int64) error {
 	if _, err = fmt.Sscanf(v.ActorKey, "%d/%d/%d", &first.UserID, &first.MembershipID, &first.Epoch); err != nil {
 		return roles.ErrForbidden
 	}
+	return q.reviewOffer(first, v.ResultRef)
+}
+
+// reviewOffer 原申请人须仍是独立自然人且在册管理员，换号或撤权都要重新申请。
+func (q sourceCommand) reviewOffer(first roles.Actor, result string) error {
+	a := q.actor
 	key := q.catalog.ManagerKey(first.UserID)
 	// 同一人换号、原批准目录变更或撤权均需重新申请。
-	if first.UserID == a.UserID || key == "" || sourceHash(key) != v.ResultRef {
+	if first.UserID == a.UserID || key == "" || sourceHash(key) != result {
 		return roles.ErrForbidden
 	}
-	if err = q.distinct(key, q.catalog.ManagerKey(a.UserID)); err != nil {
+	// 复核双方不得是同一自然人的不同账号。
+	if err := q.distinct(key, q.catalog.ManagerKey(a.UserID)); err != nil {
 		return err
 	}
-	if err = roles.ReviewManager(q.ctx, q.tx, first, q.now); err != nil {
+	// 原申请人当前仍须在该账套保有授权管理资格。
+	if err := roles.ReviewManager(q.ctx, q.tx, first, q.now); err != nil {
 		return err
 	}
 	prior := *q.operation

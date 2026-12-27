@@ -16,31 +16,44 @@ import (
 
 // missingSource 仅为受理时真实存在、有效或已预约、且尚无已核历史的原件提供补证。
 func (x *operation) missingSource(q SourceRequest) (grantbasis.Grant, error) {
-	var v grantbasis.Grant
 	if q.Row <= 0 || q.User == 0 || q.Version <= 0 || q.Binding <= 0 || !q.Evidence.Valid() {
-		return v, roles.ErrInvalid
+		return grantbasis.Grant{}, roles.ErrInvalid
 	}
+	// 补件对象必须仍是批准时的实际绑定，且不得由本人自核。
+	v, err := x.requestScope(q)
+	if err != nil {
+		return grantbasis.Grant{}, err
+	}
+	return v, x.checkPriorBasis(v)
+}
+
+// requestScope 还原补件所属人员与原件的同一账套身份，并给出待写依据。
+func (x *operation) requestScope(q SourceRequest) (grantbasis.Grant, error) {
 	if err := x.targetAccount(q.User); err != nil {
-		return v, err
+		return grantbasis.Grant{}, err
 	}
+	// 换绑或本人经办都不能作为补件的归属依据。
 	if q.Binding != x.target.BindingID || x.target.PersonKey == x.catalog.ManagerKey(x.actor.UserID) {
-		return v, roles.ErrForbidden
+		return grantbasis.Grant{}, roles.ErrForbidden
 	}
 	at, err := x.original(q)
 	if err != nil {
-		return v, roles.ErrConflict
+		return grantbasis.Grant{}, roles.ErrConflict
 	}
-	v = grantbasis.Grant{Tenant: int64(x.actor.TenantID), Book: x.actor.BookID, Kind: q.Kind, Row: q.Row, Binding: q.Binding,
-		At: x.now, Person: x.target.PersonKey, From: at.Format(time.RFC3339Nano)}
-	// 同号不同原表分开核对。过期、撤销或者曾有工作来源都不能重授旧键。
+	return grantbasis.Grant{Tenant: int64(x.actor.TenantID), Book: x.actor.BookID, Kind: q.Kind, Row: q.Row, Binding: q.Binding,
+		At: x.now, Person: x.target.PersonKey, From: at.Format(time.RFC3339Nano)}, nil
+}
+
+// checkPriorBasis 同号不同原表分开核对。过期、撤销或者曾有工作来源都不能重授旧键。
+func (x *operation) checkPriorBasis(v grantbasis.Grant) error {
 	rows, err := x.tx.HcmPerGrantBasis.Query().Where(sourceOf(v)).Limit(2).All(x.ctx)
 	if err != nil {
-		return v, err
+		return err
 	}
 	if len(rows) > 1 || len(rows) == 1 && !pendingBasis(rows[0], v) {
-		return v, roles.ErrConflict
+		return roles.ErrConflict
 	}
-	return v, nil
+	return nil
 }
 
 // pendingBasis 待核仅可属于原人员绑定，且必须仍在当次核准的授权期间。
@@ -62,27 +75,36 @@ func (x *operation) endPending(v grantbasis.Grant) error {
 
 // original 三张原表共用身份判定，只有受托方绑定能作为委托来源。
 func (x *operation) original(q SourceRequest) (time.Time, error) {
-	tenant, book, member := int64(x.actor.TenantID), x.actor.BookID, int64(x.target.MembershipID)
 	switch q.Kind {
 	case grantbasis.Assignment:
-		row, err := x.tx.HcmAssignment.Query().Where(a.TenantID(tenant), a.BookID(book), a.ID(q.Row), a.Version(q.Version),
-			a.MembershipID(member), a.BindingID(q.Binding), a.ValidUntilGT(x.now), a.Or(a.RevokedAtIsNil(), a.RevokedAtGT(x.now))).Only(x.ctx)
-		if err != nil {
-			return time.Time{}, err
-		}
-		return row.ValidFrom, nil
+		return x.assignedOrigin(q)
 	case grantbasis.Direct:
-		row, err := x.tx.HcmDirectGrant.Query().Where(g.TenantID(tenant), g.BookID(book), g.ID(q.Row), g.Version(q.Version),
-			g.MembershipID(member), g.UserID(int64(q.User)), g.BindingID(q.Binding), g.ValidUntilGT(x.now), g.Or(g.RevokedAtIsNil(), g.RevokedAtGT(x.now))).Only(x.ctx)
-		if err != nil {
-			return time.Time{}, err
-		}
-		return row.ValidFrom, nil
+		return x.directedOrigin(q)
 	case grantbasis.Delegation:
 		return x.delegatedOrigin(q)
 	default:
 		return time.Time{}, roles.ErrInvalid
 	}
+}
+
+// assignedOrigin 仅当原角色分配仍在有效期内且未被撤销时可作为补件来源。
+func (x *operation) assignedOrigin(q SourceRequest) (time.Time, error) {
+	row, err := x.tx.HcmAssignment.Query().Where(a.TenantID(int64(x.actor.TenantID)), a.BookID(x.actor.BookID), a.ID(q.Row), a.Version(q.Version),
+		a.MembershipID(int64(x.target.MembershipID)), a.BindingID(q.Binding), a.ValidUntilGT(x.now), a.Or(a.RevokedAtIsNil(), a.RevokedAtGT(x.now))).Only(x.ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return row.ValidFrom, nil
+}
+
+// directedOrigin 直授还须核对原授权的实际账号，防止同号他人行被认领。
+func (x *operation) directedOrigin(q SourceRequest) (time.Time, error) {
+	row, err := x.tx.HcmDirectGrant.Query().Where(g.TenantID(int64(x.actor.TenantID)), g.BookID(x.actor.BookID), g.ID(q.Row), g.Version(q.Version),
+		g.MembershipID(int64(x.target.MembershipID)), g.UserID(int64(q.User)), g.BindingID(q.Binding), g.ValidUntilGT(x.now), g.Or(g.RevokedAtIsNil(), g.RevokedAtGT(x.now))).Only(x.ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return row.ValidFrom, nil
 }
 
 // delegatedOrigin 委托补件须另核原委托双方仍然有资格。

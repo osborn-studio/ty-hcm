@@ -35,6 +35,7 @@ func (q sourceCommand) prior() (*ent.HcmCommand, error) {
 		return nil, roles.ErrInvalid
 	}
 	a := q.actor
+	// 查询故障不能当作首次受理，同键也必须核对已办摘要。
 	row, err := q.tx.HcmCommand.Query().Where(c.TenantID(int64(a.TenantID)), c.BookID(a.BookID), c.ActorKey(q.principal()),
 		c.ActionCode(q.action), c.RequestKey(q.key), c.ObjectKey(q.object)).Only(q.ctx)
 	if ent.IsNotFound(err) {
