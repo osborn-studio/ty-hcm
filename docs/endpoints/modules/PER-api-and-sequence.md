@@ -215,8 +215,9 @@
 - 三类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`，同请求号重放只回原回执，换请求号再记同一来源同样返回 409。
 - 已有实到时不能再报第二条，也不能用消息代替核实；消息只在不早于实到日的待核阶段使用。亲验只能引用本修订已保存的实到，引用不存在或不属于本修订返回 409。
 - 报到成功时，当天 `ATTENDANCE` 按日跟进与原事实在同一事务登记；跟进失败则实到、命令和跟进全部回滚，返回 503 和 `PER_UNAVAILABLE`，可用原请求号重试。
+- 原单生效后到岗窗口关闭，迟到消息与再次亲验返回 409，不增写报到事实或按日跟进。
 - 权限沿用配置的本店到岗资格和原单范围，未取得该资格返回 403 和 `PER_FORBIDDEN`，不因是否经办人不同而额外限制。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
-- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
+- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
 
 ### 后续接口与页面
 

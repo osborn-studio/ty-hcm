@@ -25,6 +25,8 @@
 - `TestPER0042ArrivalReplay`：同请求号重放只回原事实，换号重记同一来源被拒。
 - `TestPER0042ArrivalReject`：无到岗资格 403、非法日期与缺签署 400、版本过期与重复实到 409。
 - `TestPER0042ArrivalRace`：并发报到只成一笔。
+- `TestPER0042ArrivalClosedWindow`：原单生效后，迟到消息与再次亲验均返回 409，不增写事实或当日跟进。
+- `TestPER0042Reinspect`：记录时刻由绑定生效时刻加一分钟固定，业务日按账套时区从该时刻推导，不依赖本机时区或当前钟点。
 - `TestPER0040ArrivalRollback`：报到写入后跟进失败，整笔回滚并可用原请求号重试。
 - `TestPER0043FormalEndAttendance`、`TestPER0042ApprovedVisit`：正式用例改走新入口。
 
@@ -32,3 +34,37 @@
 
 - 0043 原用例断言“有报到但无出勤交接时关闭预览返回 409”。报到入口已在同一事务登记当日跟进，该中间态无法再由正式入口产生，因此该用例改为断言关闭预览 200、关闭引用该跟进且跟进保持 `PENDING`；同批“无报到不得按未到关闭”的反证由 `TestPER0043FormalEndAbsent`、`TestPER0043FormalNoShow` 保留。
 - `per_reinspect_0042_test.go` 仍以仓储层构造重验尝试（`hcm_per_arrival_check` 的 `SUBMITTED/INVALID` 版本由改期流程产生，属 0041 范围），其命令动作码已由无效的 `ARRIVE` 改为 `PER_ARRIVAL_INSPECT`。
+
+
+## 0042 / 0040 验收项与测试
+
+- 0042-1（26 日计划、24 日实到、25 日查验分记；24 日先锁不生成改期，原单待入职和 26 日预留保留）：`TestPER0042ApprovedVisit`、`TestPER0042EarlyVisit`、`TestPER0042GuardedArrival`、`TestPER0042Locked`、`TestPER0042Order`。
+- 0042-2（撤回或退回只退新增再判，已有冲突批准拒锁，HR 核实门店时段与考勤并按日跟进）：`TestPER0042Order`、`TestPER0042Pending`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalEntries`、`TestPER0040ArrivalRollback`。
+- 0042-3（解锁重验重签按 24 日重审，25 日满则两日均不增占，旧关闭失效，失权重派）：`TestPER0042Reinspect`、`TestPER0042OneFull`、`TestPER0042Pending`、`TestPER0042AllLocks`。
+- 0042-4（先收消息只记来源待核；先锁不改实到日，只对实到按日跟进；先批改期则拒绝相冲突锁定）：`TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalClosedWindow`、`TestPER0042Message`、`TestPER0042Locked`、`TestPER0042Order`。
+- 0040-1（经办兼查验可办，亲验核本人、实物和异议，代提无查验权拒绝）：`TestPER0042ApprovedVisit`、`TestPER0040ArrivalFields`、`TestPER0042ArrivalReject`、`TestPER0040Confirm`、`TestPER0040Scope`、`TestPER0040Evidence`、`TestPER0040Proxy`。
+- 0040-2（一次写人员、号、工作、首段、待遇、卡、占用和事件，重复只读一份）：`TestPER0037FormalCycle`、`TestPER0042ApprovedVisit`。
+- 0040-3（写入中途失败整笔回滚，续办复查原现场人资格，未亲验不自动办）：`TestPER0040ArrivalRollback`、`TestPER0040Resume`、`TestPER0042Reinspect`、`TestPER0037FormalCycle`。
+
+## 给 0041 改期线的核对结论
+
+- b41 合入的 `f2167f05` 早于本线 `ae131616`，缺少 `ArrivalWrite.factKind()` 对 `Kind==""` 且带 `Inspection` 的兼容，第二次亲验在 `valid()` 因类别不符返回 `ErrInvalid`（对应 `per_arrival_0042_test.go:68`），并非 `validDay`、业务日时区或测试日期写法问题。b41 合入本线最新提交后即可通过；本线未改 `validDay` 的业务判断。
+- 收尾另将重验夹具改为按绑定生效时刻和账套时区固定业务日与时刻（`57c92afd`），保证 UTC、Asia/Shanghai 和本机时区任意钟点一致。
+
+## 交付提交（`codex/per-756044-b42`）
+
+- 契约与生成物：`8e7d4db7`（Proto 与生成）、`5eb93b71`（OpenAPI）、`4eb74b43`（TS 客户端）。
+- 服务与权限：`5bba5a28`（锁内正式入口、平台绑定、路由和日志白名单）、`ae131616`（旧调用亲验类别兼容）。
+- 正式测试：`806bb25c`（正式入口验收）、`009de453`、`5578fbad`（正式用例改走入口）、`dcfc0508`（生效后关窗）、`57c92afd`（重验业务日与时刻固定）。
+- 文档：`d5c99f13` 与本文件收尾提交。
+- 分支基于 `770168e0`；之后 `origin/codex/per-756044-b45` 又前进 7 个提交（含 `9dd8b758` 的 0029 测试 helper 修复），未合入本分支。
+
+## 验证记录（2026-12-27，隔离库 55515，用完已停）
+
+- `TZ=UTC go test -run '^TestPER(0036|0037|0040|0042|0043)' ./app/admin/service/internal/server/`：52 项，48 通过、4 项既有失败（见下），532.17s。
+- `TZ=Asia/Shanghai go test -run '^(TestPER0029FormalOverlap|TestPER0036FormalProxy|TestPER0037Formal(Cycle|Team|Types)|TestPER0040|TestPER0042|TestPER0043)' ./app/admin/service/internal/server/`：28 项，27 通过；`TestPER0029FormalOverlap` 因基线缺 b45 的 `9dd8b758` 直授核准件测试 helper 失败（见下），309.43s。
+- `go test -run '^(TestPER0040|TestPER0042)' ./app/admin/service/internal/service/ ./app/admin/service/internal/localdb/`：UTC 36 项 61.64s、Asia/Shanghai 36 项 51.03s，全部通过。
+- `go test -race -run '^(TestPER0040|TestPER0042)' ./app/admin/service/internal/server/`：9 项全部通过，209.11s，无数据竞态。
+- `go build -mod=readonly ./...` 7.46s、`go vet -mod=readonly ./...` 3.07s、`golangci-lint run`（data、directory、service、server、perlog）9.54s 均 0；`harness-check` 0。
+- 既有失败（在本线基线和最新 `origin/codex/per-756044-b45` 均同样失败，不是本线改动引起）：`TestPER0037DifferentApplicants`、`TestPER0037FreezeApproval`、`TestPER0037LaborExemption`、`TestPER0036ForeignCard`。`TestPER0029FormalOverlap` 则因本线基线早于 b45 `9dd8b758`，缺少必要测试 helper。
+- 未做：全量测试与整批验收未跑；真实写入保持关闭；0041 改期入口及必须依赖改期的场景留 b41；0042/0043 中跨终止与重开的并发用例未在本线新增。
