@@ -65,7 +65,15 @@ func (f EntryFacts) prepare(q SelfInput, rules ProfileRules) (EntryEdit, error) 
 	if f.disputeBlocks(q.Action) {
 		return EntryEdit{}, roles.ErrConflict
 	}
-	if !form.Writable || form.Mode != "SELF" || form.Target != q.Target || form.Stage != f.Plan.Stage {
+	if form.Target != q.Target {
+		return EntryEdit{}, errSelfVersion
+	}
+	// 在审或审批受阻的资料变化必须先撤回或退回，不能直接覆盖原稿。
+	if slices.Contains(perstore.FrozenEntryStages(), form.Stage) || form.Stage == "APPROVING" || form.Stage == "APPROVAL_BLOCKED" ||
+		form.Stage != f.Plan.Stage && f.Plan.Stage == "RETURN_FIRST" {
+		return EntryEdit{}, errSelfInReview
+	}
+	if !form.Writable || form.Mode != "SELF" || form.Stage != f.Plan.Stage {
 		return EntryEdit{}, roles.ErrConflict
 	}
 	if form.Stage != "FILL" && form.Stage != "SUPPLEMENT" || q.Action != "SAVE" && (q.Action == "SUPPLEMENT") != (form.Stage == "SUPPLEMENT") {

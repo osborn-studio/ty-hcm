@@ -59,7 +59,7 @@ func (r SecretRepo) entryPair(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDo
 // entryNameRows 只锁本单两份仍开放且未清除的密文，缺失即视为未核。
 func (r SecretRepo) entryNameRows(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, form FormContent) ([]*ent.HcmPerSecret, error) {
 	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(row.TenantID), s.IDIn(form.Fields["name"].Ref, form.Fields["identity.number"].Ref),
-		s.CaseID(row.CaseID), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
+		entrySecrets(row), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(rows) != 2 {
 		return nil, errSecret
 	}
@@ -76,8 +76,16 @@ func namedPair(row *ent.HcmPerDocket, form FormContent, rows []*ent.HcmPerSecret
 		return entryPair{}, errSecret
 	}
 	return entryPair{row: row, kind: form.Originals.Document,
-		name: Comparison{Value: reference(nameRow).Freeze(), Scope: entryUse(row, 0, "name").Scope},
-		id:   Comparison{Value: reference(idRow).Freeze(), Scope: entryUse(row, 0, "identity.number").Scope}}, nil
+		name: Comparison{Value: reference(nameRow).Freeze(), Scope: namePayloadScope(row, form, "name", "name")},
+		id:   Comparison{Value: reference(idRow).Freeze(), Scope: namePayloadScope(row, form, "identity.number", "identity.number")}}, nil
+}
+
+// namePayloadScope 共用资料沿用换版登记的使用范围，自有字段按本单原修订登记。
+func namePayloadScope(row *ent.HcmPerDocket, form FormContent, field, key string) string {
+	if form.Fields[field].Source == "SHARED" {
+		return entryUse(row, 0, "shared/"+key).Scope
+	}
+	return entryUse(row, 0, field).Scope
 }
 
 // settleEntryNames 员工提交事务内按当前代重查并写入证据，缺证时保持无证据。

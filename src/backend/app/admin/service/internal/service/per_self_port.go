@@ -3,6 +3,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"strconv"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -10,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -73,7 +76,11 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 	if f.AnswerState, err = e.ProxyAnswer(ctx, tx); err != nil {
 		return EntryFacts{}, err
 	}
-	f.CanRespond = e.Form.Mode == "PROXY" && (EntryVerification{Stage: e.Form.Stage, Mode: e.Form.Mode}).responseOpen()
+	stage, err := responseStage(ctx, tx, e)
+	if err != nil {
+		return EntryFacts{}, err
+	}
+	f.CanRespond = e.Form.Mode == "PROXY" && (EntryVerification{Stage: stage, Mode: e.Form.Mode}).responseOpen()
 	if f.Region, err = selfRegion(ctx, tx, k.User); err != nil {
 		return EntryFacts{}, err
 	}
@@ -89,9 +96,11 @@ func offerOf(ctx context.Context, tx *ent.Tx, e data.SelfEntry, store data.Secre
 	if err != nil {
 		return per.EntryOffer{}, err
 	}
-	return per.EntryOffer{EntryTerms: per.EntryTerms{Company: v.Company, Start: v.Start, Employment: v.Relation,
-		ProbationEnd: v.TrialUntil, Supervisor: v.Supervisor, Amount: v.PayAmount}, Department: v.Department,
-		Worksite: v.Location, Currency: v.Currency, Unit: v.PayUnit}, nil
+	orgID, _ := strconv.ParseUint(v.Store, 10, 32)
+	return per.EntryOffer{EntryTerms: per.EntryTerms{Company: v.Company, Store: uint32(orgID), Position: v.Position,
+		Start: v.Start, Employment: v.Relation, ProbationEnd: v.TrialUntil, NoProbation: v.TrialUntil == "",
+		Supervisor: v.Supervisor, Amount: v.PayAmount}, Department: v.Department, Worksite: v.Location,
+		Currency: v.Currency, Unit: v.PayUnit}, nil
 }
 
 // CheckFiles 以当前原件集合判定缺件与同件声明。
@@ -200,20 +209,49 @@ func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identi
 		return EntryVerification{}, err
 	}
 	if e.Form.Target != target {
-		return EntryVerification{}, roles.ErrConflict
+		return EntryVerification{}, errSelfVersion
 	}
-	v := EntryVerification{Stage: e.Form.Stage, Mode: e.Form.Mode, Version: e.Row.Version}
+	stage, err := responseStage(ctx, tx, e)
+	if err != nil {
+		return EntryVerification{}, err
+	}
+	v := EntryVerification{Stage: stage, Mode: e.Form.Mode, Version: e.Row.Version,
+		Registration: e.Form.Content.Fields["registration"].Ref > 0, Materials: e.Form.Content.Fields["materials"].Ref > 0}
 	if e.Row.FillMode != "PROXY" {
 		return v, nil
 	}
 	record, err := e.ProxyRecord(ctx, tx)
 	if err != nil {
+		// 资料改版或缺少当版代录记录时视为未确认，由本人重新核对。
+		if errors.Is(err, flow.ErrConflict) {
+			return v, nil
+		}
 		return EntryVerification{}, err
 	}
-	if record.Response == "DISPUTED" {
+	switch record.Response {
+	case "DISPUTED":
 		v.Answer.State = "CHECK"
+	case "UPHELD", "CORRECTED":
+		v.Answer.State = "ACCEPT"
 	}
 	return v, nil
+}
+
+// responseStage 把原单审批阶段换成核验层展示名，不改库存阶段。
+func responseStage(ctx context.Context, tx *ent.Tx, e data.SelfEntry) (string, error) {
+	switch e.Row.Stage {
+	case "PENDING":
+		return "APPROVING", nil
+	case "BLOCKED":
+		rev, err := tx.HcmRevision.Get(ctx, e.Row.RevisionID)
+		if err != nil {
+			return "", err
+		}
+		if rev.ApprovalState == "BLOCKED" {
+			return "APPROVAL_BLOCKED", nil
+		}
+	}
+	return e.Row.Stage, nil
 }
 
 // StoreResponse 说明只密封到本命令，确认与异议均追加到代录证据。
@@ -223,7 +261,7 @@ func (p SelfResponsePort) StoreResponse(ctx context.Context, tx *ent.Tx, k ident
 		return err
 	}
 	if e.Form.Target != c.Target {
-		return roles.ErrConflict
+		return errSelfVersion
 	}
 	store, err := (SelfPortImpl{Materials: p.Materials}).store(e.Row.TenantID)
 	if err != nil {

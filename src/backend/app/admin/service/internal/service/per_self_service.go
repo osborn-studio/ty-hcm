@@ -74,7 +74,10 @@ type EntryEdit struct {
 
 // load 每次变更也必须核实原单，与普通员工菜单权限隔离。
 func (s SelfService) load(ctx context.Context, tx *ent.Tx, q SelfInput) (identity.EntryScope, EntryFacts, error) {
-	if s.Session == nil || s.Port == nil || tx == nil || q.Token == "" || q.Target.Case <= 0 {
+	if q.Token == "" {
+		return identity.EntryScope{}, EntryFacts{}, identity.ErrUnauthenticated
+	}
+	if s.Session == nil || s.Port == nil || tx == nil || q.Target.Case <= 0 {
 		return identity.EntryScope{}, EntryFacts{}, identity.ErrEntryHidden
 	}
 	scope, err := s.Session.EntrySession(ctx, q.Token, q.Target.Case, q.Action)

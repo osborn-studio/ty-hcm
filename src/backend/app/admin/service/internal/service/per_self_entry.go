@@ -4,6 +4,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,6 +21,12 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
+)
+
+// 本人入口专用错误文案，映射为 409 并明确提示下一步。
+var (
+	errSelfVersion  = errors.New("资料版本已变化，请重新读取后再操作")
+	errSelfInReview = errors.New("资料正在审核中，请先撤回或退回后再修改")
 )
 
 // ReadMyEntry 只按本人可见范围投影安排、资料和进度。
@@ -89,20 +96,22 @@ func (s *Platform) submitSelf(ctx context.Context, tx *ent.Tx, svc SelfService, 
 	if err != nil {
 		return nil, err
 	}
-	if e.Form.Target.Revision != in.Revision || e.Form.Target.Version != in.Version || e.Form.Target.Epoch != in.Epoch {
-		return nil, roles.ErrConflict
-	}
 	code := selfSaveCommand
 	if declare {
 		code = selfSubmitCommand
 	}
 	digest := selfDigest(in, action)
+	// 同一请求号先回读已受理结果，断网重试不能因版本已推进而误判冲突。
 	row, replay, err := selfCommand(ctx, tx, e, code, in.RequestId, digest)
 	if err != nil {
 		return nil, err
 	}
 	if reply, done, err := selfReplay(ctx, tx, e, row, replay, digest); done || err != nil {
 		return reply, err
+	}
+	// 新请求才核对页面版本，旧页面不能覆盖已推进的填写稿。
+	if e.Form.Target.Revision != in.Revision || e.Form.Target.Version != in.Version || e.Form.Target.Epoch != in.Epoch {
+		return nil, errSelfVersion
 	}
 	q := SelfInput{Token: token(ctx), Target: e.Form.Target, Action: action, Request: in.RequestId, Mask: in.Mask,
 		Values: in.Values, Confirm: in.Confirm, Truth: in.Truth}
@@ -128,7 +137,7 @@ func selfReplay(ctx context.Context, tx *ent.Tx, e data.SelfEntry, row *ent.HcmC
 		return nil, false, nil
 	}
 	if row.RequestDigest != digest || row.ResultRef == "" {
-		return nil, true, roles.ErrConflict
+		return nil, true, errSelfVersion
 	}
 	docket, err := tx.HcmPerDocket.Get(ctx, e.Row.ID)
 	if err != nil {
@@ -142,7 +151,7 @@ func selfCommand(ctx context.Context, tx *ent.Tx, e data.SelfEntry, code, reques
 	row, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(e.Row.TenantID), hcmcommand.BookID(e.Row.BookID),
 		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(code), hcmcommand.RequestKey(request)).Only(ctx)
 	if err == nil {
-		if row.ObjectKey != fmt.Sprintf("case:%d", e.Row.CaseID) || row.Outcome != "COMPLETED" {
+		if row.ObjectKey != fmt.Sprintf("case:%d", e.Row.CaseID) || row.Outcome != "COMPLETED" || row.RequestDigest != digest {
 			return nil, false, roles.ErrConflict
 		}
 		return row, true, nil
@@ -157,9 +166,19 @@ func selfCommand(ctx context.Context, tx *ent.Tx, e data.SelfEntry, code, reques
 	return row, false, err
 }
 
-// selfDigest 只摘要定位和掩码，不把资料值写入命令。
+// selfDigest 摘要定位、掩码及变更值，命令只存摘要不存资料原文。
 func selfDigest(in *api.MyEntryChange, action string) string {
-	raw, _ := json.Marshal([]any{in.CaseId, in.Revision, in.Version, in.Epoch, action, in.RequestId, in.Mask, in.Confirm, in.Truth})
+	raw, _ := json.Marshal([]any{in.CaseId, in.Revision, in.Version, in.Epoch, action, in.RequestId, in.Mask, hashMap(in.Values), hashMap(in.Confirm), in.Truth})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// hashMap 对映射做规范化摘要，同键异值不能复用原受理结果。
+func hashMap[T any](values map[string]T) string {
+	if values == nil {
+		return ""
+	}
+	raw, _ := json.Marshal(values)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
@@ -239,7 +258,7 @@ func (s *Platform) selfTarget(ctx context.Context, scope identity.EntryScope, re
 		return data.SelfEntry{}, err
 	}
 	if e.Form.Target.Revision != revision || e.Form.Target.Version != version || e.Form.Target.Epoch != epoch {
-		return data.SelfEntry{}, roles.ErrConflict
+		return data.SelfEntry{}, errSelfVersion
 	}
 	if e.Form.Stage != "FILL" && e.Form.Stage != "SUPPLEMENT" {
 		return data.SelfEntry{}, roles.ErrForbidden
@@ -310,7 +329,7 @@ func selfUploadDigest(in *api.MyEntryUpload) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// AnswerMyEntry 本人对代录内容确认或逐项报错。
+// AnswerMyEntry 本人对代录内容确认或逐项报错，命令和证据同一次事务。
 func (s *Platform) AnswerMyEntry(ctx context.Context, in *api.MyEntryAnswer) (*api.MyEntryAnswerReply, error) {
 	return draftResult(personnelAction(ctx, func(ctx context.Context) (*api.MyEntryAnswerReply, error) {
 		if s.auth == nil || s.Database == nil || s.Materials == nil {
@@ -323,40 +342,69 @@ func (s *Platform) AnswerMyEntry(ctx context.Context, in *api.MyEntryAnswer) (*a
 		if err != nil {
 			return nil, err
 		}
-		e, err := s.selfTarget(ctx, scope, in.Revision, in.Version, in.Epoch)
-		if err != nil {
-			return nil, err
-		}
-		code := selfConfirmCommand
-		if in.Action == "DISPUTE" {
-			code = selfDisputeCommand
-		}
-		replay, err := selfAttempt(ctx, s.Database, func(ctx context.Context, tx *ent.Tx) (bool, error) {
-			if _, err := roles.LockPersonnel(ctx, tx, selfActor(scope), roles.AccountOperation{}); err != nil {
-				return false, err
-			}
-			_, again, err := selfCommand(ctx, tx, e, code, in.RequestId, selfAnswerDigest(in))
-			return again, err
+		out, err := selfAttempt(ctx, s.Database, func(ctx context.Context, tx *ent.Tx) (*api.MyEntryAnswerReply, error) {
+			return s.submitAnswer(ctx, tx, scope, in)
 		})
 		if err != nil {
 			return nil, err
 		}
-		if !replay {
-			svc := ResponseService{Session: s.auth, Port: SelfResponsePort{Materials: s.Materials}}
-			err = selfAttempt0(ctx, s.Database, func(ctx context.Context, tx *ent.Tx) error {
-				return svc.Respond(ctx, tx, SelfResponse{Target: e.Form.Target, Token: token(ctx), Action: in.Action,
-					Request: in.RequestId, Fields: in.Fields, Reason: in.Reason})
-			})
-			if err != nil {
-				return nil, err
-			}
-		}
-		state := ""
-		if in.Action == "DISPUTE" {
-			state = "CHECK"
-		}
-		return &api.MyEntryAnswerReply{CaseId: in.CaseId, Version: e.Form.Target.Version, State: state}, nil
+		return out, nil
 	}))
+}
+
+// submitAnswer 锁内核对当前版本并复用原请求，确认或报错只落一次。
+func (s *Platform) submitAnswer(ctx context.Context, tx *ent.Tx, scope identity.EntryScope, in *api.MyEntryAnswer) (*api.MyEntryAnswerReply, error) {
+	if _, err := roles.LockPersonnel(ctx, tx, selfActor(scope), roles.AccountOperation{}); err != nil {
+		return nil, err
+	}
+	e, err := data.LoadSelfEntry(ctx, tx, scope, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	code := selfConfirmCommand
+	if in.Action == "DISPUTE" {
+		code = selfDisputeCommand
+	}
+	digest := selfAnswerDigest(in)
+	// 同一请求号先回读已受理结论，避免重发再追加证据。
+	_, replay, err := selfCommand(ctx, tx, e, code, in.RequestId, digest)
+	if err != nil {
+		return nil, err
+	}
+	if replay {
+		return currentAnswerReply(ctx, tx, e, in.Action)
+	}
+	// 新请求须匹配当前页面版本与填写代次。
+	if e.Form.Target.Revision != in.Revision || e.Form.Target.Version != in.Version || e.Form.Target.Epoch != in.Epoch {
+		return nil, errSelfVersion
+	}
+	// 代录证据要求命令结果引用原修订号，不改为页面版本。
+	svc := ResponseService{Session: s.auth, Port: SelfResponsePort{Materials: s.Materials}}
+	if err = svc.Respond(ctx, tx, SelfResponse{Target: e.Form.Target, Token: token(ctx), Action: in.Action,
+		Request: in.RequestId, Fields: in.Fields, Reason: in.Reason}); err != nil {
+		return nil, err
+	}
+	docket, err := tx.HcmPerDocket.Get(ctx, e.Row.ID)
+	if err != nil {
+		return nil, err
+	}
+	state := ""
+	if in.Action == "DISPUTE" {
+		state = "CHECK"
+	}
+	return &api.MyEntryAnswerReply{CaseId: docket.CaseID, Version: docket.Version, State: state}, nil
+}
+
+// currentAnswerReply 同一请求回读当前决定与版本，不再次写入证据。
+func currentAnswerReply(ctx context.Context, tx *ent.Tx, e data.SelfEntry, action string) (*api.MyEntryAnswerReply, error) {
+	state, err := e.ProxyAnswer(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if action == "CONFIRM" {
+		state = ""
+	}
+	return &api.MyEntryAnswerReply{CaseId: e.Row.CaseID, Version: e.Form.Target.Version, State: state}, nil
 }
 
 // selfAnswerInput 确认不带字段，报错须写明原因。
@@ -375,7 +423,7 @@ func selfAnswerInput(in *api.MyEntryAnswer) bool {
 	}
 	seen := map[string]bool{}
 	for _, key := range in.Fields {
-		if seen[key] || !selfKnown(key) {
+		if seen[key] || key == "" {
 			return false
 		}
 		seen[key] = true
@@ -383,21 +431,12 @@ func selfAnswerInput(in *api.MyEntryAnswer) bool {
 	return true
 }
 
-// selfKnown 报错只接受本人可见的核验项。
-func selfKnown(key string) bool {
-	for _, item := range per.EntryReviewItems(false, false) {
-		if item == key {
-			return true
-		}
-	}
-	return false
-}
-
 // selfAnswerDigest 只摘要定位、动作和字段集合。
 func selfAnswerDigest(in *api.MyEntryAnswer) string {
-	raw, _ := json.Marshal([]any{in.CaseId, in.Revision, in.Action, in.RequestId, in.Fields})
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	sum := sha256.Sum256([]byte(in.Reason))
+	raw, _ := json.Marshal([]any{in.CaseId, in.Revision, in.Version, in.Epoch, in.Action, in.RequestId, in.Fields, hex.EncodeToString(sum[:])})
+	out := sha256.Sum256(raw)
+	return hex.EncodeToString(out[:])
 }
 
 // selfAttempt0 只要求事务结果，不返回业务值。
@@ -425,14 +464,18 @@ func selfAttempt[T any](ctx context.Context, db *ent.Client, run func(context.Co
 
 // projectSelfView 只输出白名单字段。
 func projectSelfView(v SelfView) *api.MyEntryView {
-	return &api.MyEntryView{CaseId: v.Target.Case, Revision: v.Target.Revision, Version: v.Target.Version,
+	out := &api.MyEntryView{CaseId: v.Target.Case, Revision: v.Target.Revision, Version: v.Target.Version,
 		Epoch: v.Target.Epoch, Stage: v.Stage, Message: v.Message, Next: v.Next, Actions: v.Actions, Staff: v.Staff,
-		Allowed: v.Allowed, Values: v.Values, Reasons: v.Reasons, Confirm: v.Confirm,
-		Offer: &api.MyEntryOffer{Company: v.Offer.Company, Store: int64(v.Offer.Store), Position: v.Offer.Position,
+		Allowed: v.Allowed, Values: v.Values, Reasons: v.Reasons, Confirm: v.Confirm}
+	// 取消等终态不返回任何安排字段，避免零值对象泄露可读结构。
+	if v.Offer != (SelfOffer{}) {
+		out.Offer = &api.MyEntryOffer{Company: v.Offer.Company, Store: int64(v.Offer.Store), Position: v.Offer.Position,
 			Department: v.Offer.Department, Worksite: v.Offer.Worksite, Supervisor: v.Offer.Supervisor,
 			Employment: v.Offer.Employment, Start: v.Offer.Start, PreviousStart: v.Offer.PreviousStart,
 			ProbationEnd: v.Offer.ProbationEnd, NoProbation: v.Offer.NoProbation, Amount: v.Offer.Amount,
-			Currency: v.Offer.Currency, Unit: v.Offer.Unit}}
+			Currency: v.Offer.Currency, Unit: v.Offer.Unit}
+	}
+	return out
 }
 
 // selfService 未装配正式会话、连接或密钥时全部停办。
