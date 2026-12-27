@@ -132,7 +132,7 @@ func (m openingIndex) collect(x OpeningSubmission) ([]MirrorReview, error) {
 		}
 		rows[i].Lines = append(rows[i].Lines, line)
 	}
-	if len(rows) != len(x.Checks) || len(rows) == 0 {
+	if len(rows) != len(x.Checks) || len(rows) == 0 || !m.anchored(rows) {
 		return nil, roles.ErrConflict
 	}
 	return rows, nil
@@ -146,7 +146,7 @@ func (m openingIndex) line(v *ent.HcmPerImportLine, s OpeningOriginal) (MirrorLi
 	}
 	// 完整列和公司原号已经预检，复核时仍禁止跨公司和跨店套用。
 	docket := m.dockets[importID(v.RevisionID)]
-	if !s.matches(docket, m.areas[v.CompanyKey]) || row.Values["公司"] != v.CompanyKey || row.Values["原工号"] != *v.StaffNo {
+	if !s.matches(docket, m.areas[v.CompanyKey]) || m.areas[v.CompanyKey].Book != v.BookID || row.Values["公司"] != v.CompanyKey || row.Values["原工号"] != *v.StaffNo {
 		return MirrorLine{}, roles.ErrConflict
 	}
 	a := MirrorArea{Book: v.BookID, Company: v.CompanyKey, Store: s.Store}
@@ -158,10 +158,28 @@ func (m openingIndex) line(v *ent.HcmPerImportLine, s OpeningOriginal) (MirrorLi
 	return line, nil
 }
 
-// matches 接收店的有无及实际编号都从原单核对，不能只上报获权的一侧。
+// anchored 每份镜像仍须至少有一条主单公司及主店的实际业务行，不能凭外公司行虚设主单。
+func (m openingIndex) anchored(rows []MirrorReview) bool {
+	for _, r := range rows {
+		d := m.dockets[r.Revision.Revision]
+		if d == nil || !slices.ContainsFunc(r.Lines, func(line MirrorLine) bool {
+			return len(line.Areas) > 0 && line.Areas[0].Company == d.CompanyKey && line.Areas[0].Store == d.OrgID
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+// matches 单头只给本公司行提供接收店依据，其他公司按自己获核的主岗和实际店核验。
 func (s OpeningOriginal) matches(v *ent.HcmPerDocket, a per.ActionArea) bool {
-	return v != nil && v.CompanyKey == a.Company && s.Store > 0 && s.Store == v.OrgID && strconv.FormatInt(s.Store, 10) == a.Store &&
-		s.Other >= 0 && s.Other != s.Store && s.Other == importID(v.OtherOrgID)
+	if v == nil || s.Store <= 0 || strconv.FormatInt(s.Store, 10) != a.Store {
+		return false
+	}
+	if v.CompanyKey != a.Company {
+		return s.Other == 0
+	}
+	return s.Store == v.OrgID && s.Other >= 0 && s.Other != s.Store && s.Other == importID(v.OtherOrgID)
 }
 
 // review 经办身份来自原待核记录，核对人取当前账号，授权不由本次文件反推。
@@ -185,4 +203,13 @@ func openingAuthority(a per.ActionAuthority, book int64, out MirrorAuthority) Mi
 		}
 	}
 	return out
+}
+
+// openingCompany 只允许同一待核名单中有本公司原工号、冻结来源和主单实际行的其他公司。
+func openingCompany(v *ent.HcmPerImportLine, item *ent.HcmPerItem, row *mirrorLoaded) bool {
+	if item == nil || v.StaffNo == nil || *v.StaffNo == "" || v.RegistrationID != nil || row.review.Kind != "REVIEW" || row.docket.Kind != "REVIEW" {
+		return false
+	}
+	id := perfile.ImportIdentity{Company: v.CompanyKey, StaffNo: *v.StaffNo}
+	return id.Origin(v.TenantID) == item.SourceKey && slices.ContainsFunc(row.lines, func(r *ent.HcmPerImportLine) bool { return r.CompanyKey == row.docket.CompanyKey })
 }
