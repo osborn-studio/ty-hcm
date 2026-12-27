@@ -105,7 +105,7 @@ func TestPER0063Recognize(t *testing.T) {
 
 // TestPER0036Photo 错误卡必须退，有疑问必须人工查实；改期后对照实际证件有效期。
 func TestPER0036Photo(t *testing.T) {
-	v := per.PhotoReview{Kind: "ID", State: "MATCH", Checked: true, Expires: "2028-06-25", Day: "2028-06-25"}
+	v := per.EntryPhotoReview{Kind: "ID", State: "MATCH", Checked: true, Expires: "2028-06-25", Day: "2028-06-25"}
 	if !v.Passed() {
 		t.Fatal("有效期当天误拒")
 	}
@@ -124,7 +124,7 @@ func TestPER0036Photo(t *testing.T) {
 func testCard0036(t *testing.T, day string) {
 	t.Helper()
 	for _, state := range []string{"DIFFERENT", "UNCLEAR", "NO_NAME", "UNAVAILABLE"} {
-		r := per.PhotoReview{Kind: "CARD", State: state, Day: day, Checked: true}
+		r := per.EntryPhotoReview{Kind: "CARD", State: state, Day: day, Checked: true}
 		if r.Passed() {
 			t.Fatal("缺疑问说明")
 		}
