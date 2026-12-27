@@ -144,6 +144,15 @@ func (a NameOriginals) RequireViewed(ctx context.Context, tx *ent.Tx, r per.View
 	return p.RequireViewed(ctx, tx, r)
 }
 
+// Files 与传输共用实时回避、当前组、来源及用途核准，不生成展示凭据。
+func (a NameOriginals) Files(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
+	p, err := a.packet(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return p.Originals(ctx, tx)
+}
+
 // Stamp 先复核当前经办和候选池，再将核看证据交给原命令。
 func (a NameOriginals) Stamp(ctx context.Context, tx *ent.Tx) (int64, error) {
 	if _, err := a.Review.lock(ctx, tx); err != nil {

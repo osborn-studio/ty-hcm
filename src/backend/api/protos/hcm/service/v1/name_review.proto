@@ -23,6 +23,17 @@ message NameTask {
   string verdict = 7;
   int64 version = 8;
   repeated NameCandidate candidates = 9;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  repeated NameOriginalRef originals = 10;
+}
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+message NameOriginalRef {
+  int64 asset_id = 1;
+  int64 edition = 2;
+  string category = 3;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  bool candidate = 4;
 }
 
 // NameTaskQuery 查询本人待办或指定任务。

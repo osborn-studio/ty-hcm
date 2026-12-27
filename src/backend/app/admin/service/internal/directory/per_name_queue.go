@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"strings"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -52,7 +53,10 @@ func (w Workflow) GetNameTask(ctx context.Context, q *api.NameTaskQuery) (*api.N
 			return roles.ErrForbidden
 		}
 		out, err = x.nameTask(rows[0])
-		return err
+		if err != nil || out == nil {
+			return err
+		}
+		return x.nameTaskFiles(rows[0], out)
 	})
 	if err != nil {
 		return nil, err
@@ -127,6 +131,25 @@ func (x *workSession) nameTask(p *ent.HcmPerTaskPool) (*api.NameTask, error) {
 	return out, nil
 }
 
+// nameTaskFiles 只在详情按本任务候选复验当前代、完整权限和资料用途。
+func (x *workSession) nameTaskFiles(p *ent.HcmPerTaskPool, out *api.NameTask) error {
+	q, _, access, err := x.nameReviewFor(p, out.CandidateId)
+	if err != nil {
+		return err
+	}
+	files, err := access.NameViews(q).Files(x.ctx, x.Tx)
+	if err != nil {
+		return err
+	}
+	// 不向页面输出密文号、保存路径和后台用途定位。
+	for _, file := range files {
+		out.Originals = append(out.Originals, &api.NameOriginalRef{AssetId: file.ID, Edition: file.Edition,
+			Category: file.Category, Candidate: strings.HasPrefix(file.Scope, "name/")})
+	}
+	return nil
+}
+
+// derefID 可空候选编号不转成其他对象。
 func derefID(v *int64) int64 {
 	if v == nil {
 		return 0
