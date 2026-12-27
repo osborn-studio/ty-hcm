@@ -2,10 +2,12 @@
 package perstore
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -30,15 +32,16 @@ type itemKey struct {
 
 // mirrorGroup 保存排序后的完整输入和批量读取索引。
 type mirrorGroup struct {
-	rows      []mirrorLoaded
-	dockets   map[int64]*ent.HcmPerDocket
-	revisions map[int64]*ent.HcmRevision
-	cases     map[int64]*ent.HcmCase
-	lines     map[int64][]*ent.HcmPerImportLine
-	reviews   map[int64]*ent.HcmPerReview
-	commands  map[int64]*ent.HcmCommand
-	items     map[itemKey]*ent.HcmPerItem
-	now       time.Time // 本事务的数据库核权时刻
+	rows      []mirrorLoaded                    // 按业务账套排序的镜像
+	source    *ent.HcmPerGroup                  // 原批的唯一受理组
+	dockets   map[int64]*ent.HcmPerDocket       // 办理主单
+	revisions map[int64]*ent.HcmRevision        // 镜像修订
+	cases     map[int64]*ent.HcmCase            // 本组原单
+	lines     map[int64][]*ent.HcmPerImportLine // 按修订归集的全量明细
+	reviews   map[int64]*ent.HcmPerReview       // 待核事项
+	commands  map[int64]*ent.HcmCommand         // 双人命令
+	items     map[itemKey]*ent.HcmPerItem       // 来源账套中的原件
+	now       time.Time                         // 本事务的数据库核权时刻
 }
 
 // loadMirrorGroup 先排序并收集全部键，再按表批量读取，禁止循环查库。
@@ -58,28 +61,27 @@ func loadMirrorGroup(ctx context.Context, tx *ent.Tx, input []MirrorReview, now 
 // order 固定账套顺序并排除重复、跨组、空引用及重复传入的明细。
 func (g *mirrorGroup) order(input []MirrorReview) error {
 	tenant, group := input[0].Revision.Tenant, input[0].Revision.Group
-	books, lines := map[int64]bool{}, map[int64]bool{}
+	books := map[int64]bool{}
 	for _, row := range input {
-		if !row.Revision.validRef(tenant, group) || books[row.Revision.Book] || !row.validLines() {
+		if !row.Revision.validRef(tenant, group) || books[row.Revision.Book] {
 			return flow.ErrConflict
 		}
-		// 同一条明细不能跨账套或在同一账套重复传入。
-		for _, line := range row.Lines {
-			if lines[line.Line] {
-				return flow.ErrConflict
-			}
-			lines[line.Line] = true
+		if !row.validLines() {
+			return flow.ErrInvalid
 		}
+		// 排序副本，后续与库内同序行号逐个比对，重复或错挂都会破坏一一对应。
+		row.Lines = slices.Clone(row.Lines)
+		slices.SortFunc(row.Lines, func(a, b MirrorLine) int { return cmp.Compare(a.Line, b.Line) })
 		books[row.Revision.Book] = true
 		g.rows = append(g.rows, mirrorLoaded{input: row})
 	}
-	slices.SortFunc(g.rows, func(a, b mirrorLoaded) int { return int(a.input.Revision.Book - b.input.Revision.Book) })
+	slices.SortFunc(g.rows, func(a, b mirrorLoaded) int { return cmp.Compare(a.input.Revision.Book, b.input.Revision.Book) })
 	return nil
 }
 
 // read 一次取回所有镜像、明细、原件及授权命令，任何缺行都在内存校验中拒绝。
 func (g *mirrorGroup) read(ctx context.Context, tx *ent.Tx) error {
-	steps := []func(context.Context, *ent.Tx) error{g.readDockets, g.readRevisions, g.readCases, g.readLines, g.readCommands}
+	steps := []func(context.Context, *ent.Tx) error{g.readDockets, g.readRevisions, g.readCases, g.readGroup, g.readLines, g.readItems, g.readReviews, g.readCommands}
 	for _, step := range steps {
 		if err := step(ctx, tx); err != nil {
 			return err
@@ -118,51 +120,57 @@ func (g *mirrorGroup) readCases(ctx context.Context, tx *ent.Tx) error {
 	return err
 }
 
-// readLines 按登记组读取全部明细，再按共同尝试键反查本组以外的行。
+// readGroup 原批只允许挂接本账套的真实修订，其他账套通过明细关联。
+func (g *mirrorGroup) readGroup(ctx context.Context, tx *ent.Tx) error {
+	source, err := tx.HcmPerGroup.Query().Where(hcmpergroup.TenantID(g.tenant()), hcmpergroup.ID(g.group())).Only(ctx)
+	if err != nil {
+		return mirrorConflict(err)
+	}
+	// 受理账套必须是本次业务账套之一，不得填入另一账套的原单。
+	g.source = source
+	for _, row := range g.rows {
+		ref := row.input.Revision
+		if source.BookID != ref.Book {
+			continue
+		}
+		if source.CaseID == nil && source.RevisionID == nil ||
+			source.CaseID != nil && source.RevisionID != nil && *source.CaseID == ref.Case && *source.RevisionID == ref.Revision {
+			return nil
+		}
+	}
+	return flow.ErrConflict
+}
+
+// readLines 原批与受理账套固定，明细按稳定标识排序，业务账套在各自修订上复核。
 func (g *mirrorGroup) readLines(ctx context.Context, tx *ent.Tx) error {
-	lines, err := tx.HcmPerImportLine.Query().Where(hcmperimportline.TenantID(g.tenant()), hcmperimportline.GroupID(g.group())).All(ctx)
+	lines, err := tx.HcmPerImportLine.Query().Where(hcmperimportline.TenantID(g.tenant()), hcmperimportline.GroupID(g.group())).
+		Order(ent.Asc(hcmperimportline.FieldID)).All(ctx)
 	if err != nil {
 		return err
 	}
-	if len(lines) == 0 {
+	if len(lines) == 0 || strings.TrimSpace(lines[0].AttemptKey) == "" {
 		return flow.ErrConflict
 	}
-	keys := make([]string, 0, len(lines))
+	// 不能先按来源账套过滤明细，否则会漏掉错挂的原件。
 	for _, row := range lines {
-		if row.RevisionID == nil {
+		if row.RevisionID == nil || row.ReviewID == nil || row.AttemptKey != lines[0].AttemptKey ||
+			row.SourceBookID != g.source.BookID || row.BatchID != g.source.BatchID {
 			return flow.ErrConflict
 		}
 		g.lines[*row.RevisionID] = append(g.lines[*row.RevisionID], row)
-		keys = append(keys, row.AttemptKey)
 	}
-	if err := g.readAttempt(ctx, tx, keys, len(lines)); err != nil {
-		return err
-	}
-	for id := range g.lines {
-		slices.SortFunc(g.lines[id], func(a, b *ent.HcmPerImportLine) int { return int(a.ID - b.ID) })
-	}
-	return g.readItems(ctx, tx)
+	return g.readAttempt(ctx, tx, lines)
 }
 
-// readAttempt 组内尝试键必须唯一，同一尝试下出现本组以外的行即为遗漏。
-func (g *mirrorGroup) readAttempt(ctx context.Context, tx *ent.Tx, keys []string, total int) error {
-	// 已退组的旧尝试使用另一个尝试键，不参与本次反查。
-	for _, key := range keys {
-		if key != keys[0] {
-			return flow.ErrConflict
-		}
-	}
-	rows, err := tx.HcmPerImportLine.Query().Where(hcmperimportline.TenantID(g.tenant()), hcmperimportline.AttemptKey(keys[0])).All(ctx)
+// readAttempt 企业内反查同一次尝试的全部行号，另一个尝试键的退组历史不参与。
+func (g *mirrorGroup) readAttempt(ctx context.Context, tx *ent.Tx, lines []*ent.HcmPerImportLine) error {
+	ids, err := tx.HcmPerImportLine.Query().Where(hcmperimportline.TenantID(g.tenant()), hcmperimportline.AttemptKey(lines[0].AttemptKey)).
+		Order(ent.Asc(hcmperimportline.FieldID)).IDs(ctx)
 	if err != nil {
 		return err
 	}
-	for _, row := range rows {
-		if row.GroupID != g.group() {
-			return flow.ErrConflict
-		}
-	}
-	// 同一尝试的行必须全部落在本组，不多也不少。
-	if len(rows) != total {
+	// 两次查询必须逐个行号相等，不只比较数量。
+	if !slices.EqualFunc(ids, lines, func(id int64, line *ent.HcmPerImportLine) bool { return id == line.ID }) {
 		return flow.ErrConflict
 	}
 	return nil
@@ -176,14 +184,15 @@ func (g *mirrorGroup) readItems(ctx context.Context, tx *ent.Tx) error {
 			ids = append(ids, line.ItemID)
 		}
 	}
-	rows, err := tx.HcmPerItem.Query().Where(hcmperitem.TenantID(g.tenant()), hcmperitem.IDIn(ids...)).All(ctx)
+	rows, err := tx.HcmPerItem.Query().Where(hcmperitem.TenantID(g.tenant()), hcmperitem.BookID(g.source.BookID),
+		hcmperitem.GroupID(g.group()), hcmperitem.IDIn(ids...)).All(ctx)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
 		g.items[itemKey{row.BookID, row.ID}] = row
 	}
-	return g.readReviews(ctx, tx)
+	return nil
 }
 
 // readReviews 批量读取登记组关联的待核事项。
@@ -222,35 +231,12 @@ func (g *mirrorGroup) validate(ctx context.Context, tx *ent.Tx) error {
 	if len(g.lines) != len(g.rows) {
 		return flow.ErrConflict
 	}
-	if err := g.validateGroup(ctx, tx); err != nil {
-		return err
-	}
 	for i := range g.rows {
 		if err := g.validateMirror(&g.rows[i]); err != nil {
 			return err
 		}
 	}
 	return g.validateStores(ctx, tx)
-}
-
-// validateGroup 登记组本身必须存在，其真实账套和可选原单也在本组内。
-func (g *mirrorGroup) validateGroup(ctx context.Context, tx *ent.Tx) error {
-	row, err := tx.HcmPerGroup.Query().Where(hcmpergroup.TenantID(g.tenant()), hcmpergroup.ID(g.group())).Only(ctx)
-	if ent.IsNotFound(err) {
-		return flow.ErrConflict
-	}
-	if err != nil || !g.hasBook(row.BookID) {
-		return flow.ErrConflict
-	}
-	if row.CaseID == nil {
-		return nil
-	}
-	for _, item := range g.rows {
-		if item.input.Revision.Case == *row.CaseID && row.RevisionID != nil && item.input.Revision.Revision == *row.RevisionID {
-			return nil
-		}
-	}
-	return flow.ErrConflict
 }
 
 // validateMirror 每账套分别核对业务、明细、版本、身份、授权和自然人回避。
@@ -274,18 +260,10 @@ func (g *mirrorGroup) attach(row *mirrorLoaded) error {
 	if row.docket == nil || row.revision == nil || len(row.lines) == 0 || row.lines[0].ReviewID == nil {
 		return flow.ErrConflict
 	}
-	row.review, row.passed = g.reviews[*row.lines[0].ReviewID], map[int64]MirrorLine{}
+	// 同一修订的全部明细共用一份待核事项，逐行审核号在 lineConsistent 核对。
+	row.review = g.reviews[*row.lines[0].ReviewID]
 	if row.review == nil {
 		return flow.ErrConflict
-	}
-	for _, line := range row.input.Lines {
-		row.passed[line.Line] = line
-	}
-	// 同一修订的全部明细共用一份待核事项。
-	for _, line := range row.lines {
-		if line.ReviewID == nil || *line.ReviewID != row.review.ID {
-			return flow.ErrConflict
-		}
 	}
 	return nil
 }
@@ -294,7 +272,7 @@ func (g *mirrorGroup) attach(row *mirrorLoaded) error {
 func (g *mirrorGroup) validateBusiness(row *mirrorLoaded) error {
 	ref, d, r, v := row.input.Revision, row.docket, row.revision, row.review
 	c := g.cases[ref.Case]
-	if c == nil || c.BusinessCode != "PER" || c.CompanyKey != d.CompanyKey || c.CurrentNo != r.RevisionNo || d.CaseID != ref.Case || d.RevisionID != ref.Revision ||
+	if c == nil || c.BookID != ref.Book || d.BookID != ref.Book || c.BusinessCode != "PER" || c.CompanyKey != d.CompanyKey || c.CurrentNo != r.RevisionNo || d.CaseID != ref.Case || d.RevisionID != ref.Revision ||
 		r.CaseID != ref.Case || r.BookID != ref.Book || r.Version != ref.Expected || r.ApprovalState != "PENDING" || r.CurrentStep == nil || *r.CurrentStep != 1 ||
 		r.FlowRuleID == nil || r.SubmittedAt == nil || r.Snapshot == nil || r.AcceptNo == nil ||
 		v.BookID != ref.Book || v.RevisionID != ref.Revision || v.Version != ref.Expected || v.State != "PENDING" || v.ProofID != nil ||
@@ -307,13 +285,13 @@ func (g *mirrorGroup) validateBusiness(row *mirrorLoaded) error {
 // validateLines 库内每条明细与传入一一对应，行、原件、修订、主体、公司和状态逐条一致。
 func (g *mirrorGroup) validateLines(row *mirrorLoaded) error {
 	// 传入的明细集合必须与库内该镜像的全部明细完全相等。
-	if len(row.passed) != len(row.lines) {
+	if len(row.input.Lines) != len(row.lines) {
 		return flow.ErrConflict
 	}
-	for _, line := range row.lines {
-		passed, ok := row.passed[line.ID]
+	for i, line := range row.lines {
+		passed := row.input.Lines[i]
 		item := g.items[itemKey{line.SourceBookID, line.ItemID}]
-		if !ok || !lineConsistent(line, row) || !originConsistent(line, passed, item, g.group()) || !lineScope(line.CompanyKey, passed.Areas) {
+		if passed.Line != line.ID || !lineConsistent(line, row) || !originConsistent(line, passed, item, g.group()) || !lineScope(line.CompanyKey, passed.Areas) {
 			return flow.ErrConflict
 		}
 	}
@@ -324,12 +302,12 @@ func (g *mirrorGroup) validateLines(row *mirrorLoaded) error {
 func lineConsistent(line *ent.HcmPerImportLine, row *mirrorLoaded) bool {
 	ref, d, v := row.input.Revision, row.docket, row.review
 	return line.State == "PENDING" && line.CaseID != nil && *line.CaseID == ref.Case && *line.RevisionID == ref.Revision && line.BookID == ref.Book &&
-		line.SubjectKey != d.SubjectKey == false && line.CompanyKey == d.CompanyKey && line.ReviewID != nil && *line.ReviewID == v.ID
+		line.SubjectKey == d.SubjectKey && line.CompanyKey == d.CompanyKey && line.ReviewID != nil && *line.ReviewID == v.ID
 }
 
 // originConsistent 传入的原件须与本组冻结原件的行号、登记组和摘要一致。
 func originConsistent(line *ent.HcmPerImportLine, passed MirrorLine, item *ent.HcmPerItem, group int64) bool {
-	return line.ItemID == passed.Item && item != nil && item.GroupID == group && item.Digest == passed.Digest
+	return line.ItemID == passed.Item && item != nil && item.GroupID == group && item.RowNo == line.RowNo && item.Digest == passed.Digest
 }
 
 // lineScope 传入的门店范围必须与明细同属一家公司。
@@ -358,10 +336,10 @@ func (g *mirrorGroup) validateAuthority(row *mirrorLoaded) error {
 		return flow.ErrForbidden
 	}
 	// 每条明细的办理命令都须是本镜像的原办理来源。
-	for _, line := range row.lines {
-		if line.CommandID == nil || *line.CommandID != m.Command {
-			return flow.ErrForbidden
-		}
+	if slices.ContainsFunc(row.lines, func(line *ent.HcmPerImportLine) bool {
+		return line.CommandID == nil || *line.CommandID != m.Command
+	}) {
+		return flow.ErrForbidden
 	}
 	areas := row.areas()
 	excluded := append(slices.Clone(row.input.Excluded), row.docket.SubjectKey)
@@ -390,42 +368,42 @@ func (g *mirrorGroup) validateStores(ctx context.Context, tx *ent.Tx) error {
 	if g.tenant() > math.MaxUint32 {
 		return flow.ErrInvalid
 	}
-	var areas []MirrorArea
-	for i := range g.rows {
-		areas = append(areas, g.rows[i].areas()...)
-	}
 	view, err := orgscope.Load(ctx, tx.Client(), orgscope.Query{TenantID: uint32(g.tenant()), At: g.now, Books: g.books()})
 	if err != nil {
+		return mirrorConflict(err)
+	}
+	// 没有组织版本时 End 会沿用旧目录。镜像必须有真实账套映射才能核对。
+	if !view.RequiresPeriod("STORE") {
 		return flow.ErrConflict
 	}
-	for _, area := range areas {
-		store := scopecatalog.Object{Kind: "STORE", Key: strconv.FormatInt(area.Store, 10)}
-		// 尚未接入组织版本的企业沿 orgscope 既有口径不收紧，其余企业须有本账套的有效映射。
-		if _, ok := view.End(strconv.FormatInt(area.Book, 10), store, g.now); !ok {
+	for i := range g.rows {
+		if !g.rows[i].storesCovered(view, g.now) {
 			return flow.ErrConflict
 		}
 	}
 	return nil
 }
 
+// storesCovered 复用有效期、启用状态及包含下级的账套组织映射。
+func (row *mirrorLoaded) storesCovered(view *orgscope.View, at time.Time) bool {
+	for _, area := range row.areas() {
+		store := scopecatalog.Object{Kind: "STORE", Key: strconv.FormatInt(area.Store, 10)}
+		if _, ok := view.End(strconv.FormatInt(area.Book, 10), store, at); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // books 本组全部业务账套。
 func (g *mirrorGroup) books() []int64 {
-	out := make([]int64, 0, len(g.rows))
-	for _, row := range g.rows {
-		out = append(out, row.input.Revision.Book)
-	}
-	return out
+	return mirrorIDs(g.rows, func(r mirrorLoaded) int64 { return r.input.Revision.Book })
 }
 
 // command 只接受本账套已受理或已完成的真实命令。
 func (g *mirrorGroup) command(id, book int64) bool {
 	row := g.commands[id]
 	return row != nil && row.BookID != nil && *row.BookID == book && (row.Outcome == "ACCEPTED" || row.Outcome == "COMPLETED")
-}
-
-// hasBook 登记组的真实账套必须有业务镜像。
-func (g *mirrorGroup) hasBook(book int64) bool {
-	return slices.ContainsFunc(g.rows, func(row mirrorLoaded) bool { return row.input.Revision.Book == book })
 }
 
 // tenant 返回已验证的同组企业。
