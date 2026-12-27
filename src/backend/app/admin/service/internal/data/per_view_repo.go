@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -11,7 +12,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
+	"go-wind-admin/pkg/entgo/viewer"
 )
+
+// ErrViewProof 查看凭据与本件当前授权不符，调用方按状态变化处理而非依赖故障。
+var ErrViewProof = errors.New("查看凭据已失效")
 
 // ViewRepo 所有回调使用传入的事务。缺失的职责适配不得退回普通查看。
 // Revision 只复核已锁的修订。后续授权及用途复核不能反向补锁。
@@ -99,6 +104,8 @@ func (f *viewFrame) live(ctx context.Context) bool {
 
 // begin 仅处理一件原件，异常时回滚尚未交给调用者的事务。
 func (r ViewRepo) begin(ctx context.Context, q per.ViewRequest) (frame *viewFrame, piece *viewPiece, err error) {
+	// HTTP 入口没有会话视图，受控回调前统一放入系统视图，禁止游离查询。
+	ctx = viewer.NewSystemViewerContext(ctx)
 	if r.Store.DB == nil || q.Asset <= 0 || q.Edition <= 0 || perlog.Trace(ctx) == "" {
 		return nil, nil, errSecret
 	}
@@ -164,7 +171,8 @@ func (r ViewRepo) openContent(ctx context.Context, f *viewFrame, p *viewPiece, t
 		}
 		return per.ViewContent{}, errSecret
 	}
-	return per.ViewContent{Ticket: ticket, Bytes: raw}, nil
+	// 扩展名来自归单登记，正文已按该扩展名验真。
+	return per.ViewContent{Ticket: ticket, Bytes: raw, Extension: p.version.Extension}, nil
 }
 
 // RequireViewed 只证明本次审批步骤具备全部原件回执，不代替审批决定或核验结论。

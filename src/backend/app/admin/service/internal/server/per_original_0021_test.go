@@ -50,7 +50,13 @@ func (o *originals21) scopes(_ context.Context, _ *ent.Tx, links []data.SecretLi
 // realOriginals21 移除 0015 替身，密钥仅在本次用例中随机生成。
 func realOriginals21(t *testing.T) *originals21 {
 	t.Helper()
-	o := &originals21{approvalEnv: approvalAt(t, originalCatalog0015, "4001")}
+	return realOriginalsWith21(t, approvalAt(t, originalCatalog0015, "4001"))
+}
+
+// realOriginalsWith21 同一套真实仓储可接不同合成目录，断言不因目录分叉。
+func realOriginalsWith21(t *testing.T, env *approvalEnv) *originals21 {
+	t.Helper()
+	o := &originals21{approvalEnv: env}
 	o.platform.ApprovalViews = nil
 	var k envelope.EnvelopeKeys
 	k.Tenant, k.Version = 1, 1

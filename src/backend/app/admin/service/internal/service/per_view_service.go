@@ -4,8 +4,11 @@ package service
 import (
 	"context"
 	"errors"
-	"go-wind-admin/app/admin/service/internal/directory"
 	"time"
+
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/roles"
 
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
@@ -130,23 +133,75 @@ func (send ViewWriter) chunk(ctx context.Context, until time.Time, b []byte) err
 	return ctx.Err()
 }
 
-// Displayed 仅处理客户端确认已经完整展示的审批原件。
+// Displayed 仅处理客户端确认已经完整展示的审批或核验原件。
 func (s ViewService) Displayed(ctx context.Context, t per.ViewTicket) error {
 	ctx, err := perlog.Begin(ctx, "PERSONNEL")
 	if err != nil {
 		return errView
 	}
-	if s.Store == nil || !t.Request.Valid() || ctx.Err() != nil || t.Request.Route.Purpose != "APPROVAL" || t.ReadKey == "" {
+	purpose := t.Request.Route.Purpose
+	if s.Store == nil || !t.Request.Valid() || ctx.Err() != nil || (purpose != "APPROVAL" && purpose != "VERIFY") || t.ReadKey == "" {
 		return viewFailure(ctx, errView)
 	}
-	// 仓储重验当前完整来源并锁定全部必看件。
+	// 仓储重验当前完整来源并锁定本次应看的原件。
 	if err = s.Store.Shown(ctx, t); err != nil {
-		return viewFailure(ctx, err)
+		_ = viewFailure(ctx, err)
+		if errors.Is(err, data.ErrViewProof) {
+			return roles.ErrConflict
+		}
+		return errView
 	}
 	if perlog.Record(ctx, "OK", nil) != nil {
 		return errView
 	}
 	return nil
+}
+
+// ViewReceipt 一次查看的完整内容、媒体信息和查阅键，调用方负责清空正文。
+type ViewReceipt struct {
+	Key       string // 本次查阅键，仅用于同一件的展示回执
+	Extension string // 归单时验真的扩展名
+	Content   []byte // 已验真正文
+}
+
+// Receive 为返回体内联的核验入口缓冲交付；完整取回后才登记已返回。
+func (s ViewService) Receive(ctx context.Context, q per.ViewRequest) (ViewReceipt, error) {
+	ctx, err := perlog.Begin(ctx, "PERSONNEL")
+	if err != nil {
+		return ViewReceipt{}, errView
+	}
+	if s.Store == nil || !q.Valid() || ctx.Err() != nil {
+		return ViewReceipt{}, viewFailure(ctx, errView)
+	}
+	d, err := s.Store.Start(ctx, q)
+	if err != nil || d.Ticket.Request != q || d.Ticket.ReadKey == "" || len(d.Bytes) == 0 || len(d.Bytes) > per.MaterialLimit {
+		clear(d.Bytes)
+		return ViewReceipt{}, viewFailure(ctx, errors.Join(errView, err))
+	}
+	// 与分块交付同一提交语义：完整取出后才算已返回。
+	if err = s.Store.Returned(ctx, d.Ticket); err != nil {
+		s.abort(ctx, d.Ticket)
+		clear(d.Bytes)
+		return ViewReceipt{}, viewFailure(ctx, err)
+	}
+	if perlog.Record(ctx, "OK", nil) != nil {
+		clear(d.Bytes)
+		return ViewReceipt{}, errView
+	}
+	return ViewReceipt{Key: d.Ticket.ReadKey, Extension: d.Extension, Content: d.Bytes}, nil
+}
+
+// materialMedia 只从已验真的规范扩展名给出媒体类型。
+func materialMedia(extension string) string {
+	switch extension {
+	case "pdf":
+		return "application/pdf"
+	case "png":
+		return "image/png"
+	case "jpeg":
+		return "image/jpeg"
+	}
+	return ""
 }
 
 // viewFailure 只记录允许的安全类别。
@@ -171,4 +226,22 @@ func (s *Platform) PersonnelOriginals(ctx context.Context) (ViewService, error) 
 		return ViewService{}, personnelFailure(errView)
 	}
 	return ViewService{Store: a.Repo()}, nil
+}
+
+// entryOriginals 核验原件复用审批原件的仓储与选账，只换用核验职责的定位。
+func entryOriginals(w directory.Workflow) (directory.EntryOriginalAccess, error) {
+	a, ok := w.ApprovalViews.(directory.OriginalAccess)
+	if !ok || a.Store.Keys == nil || a.Store.EntryMaterials(int64(w.Editor.Actor.TenantID), "ASSET") != nil {
+		return directory.EntryOriginalAccess{}, errView
+	}
+	return directory.EntryOriginalAccess{OriginalAccess: a}, nil
+}
+
+// approvalOriginals 审批原件只由已装配的材料服务提供，不回落旧下载入口。
+func approvalOriginals(w directory.Workflow) (directory.OriginalAccess, error) {
+	a, ok := w.ApprovalViews.(directory.OriginalAccess)
+	if !ok || a.Store.Keys == nil || a.Store.EntryMaterials(int64(w.Editor.Actor.TenantID), "ASSET") != nil {
+		return directory.OriginalAccess{}, errView
+	}
+	return a, nil
 }

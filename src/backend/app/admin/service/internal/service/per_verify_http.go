@@ -8,6 +8,7 @@ import (
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -79,14 +80,74 @@ func proxyMasked(q *api.EntryProxySaveRequest, key string) bool {
 // ViewEntryMaterial 核验用查看原件，授准、传送和展示各留一条记录。
 func (s *Platform) ViewEntryMaterial(ctx context.Context, q *api.EntryMaterialViewRequest) (*api.EntryMaterialBody, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryMaterialBody, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) {
-			return nil, roles.ErrInvalid
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil {
+			return nil, err
 		}
-		return nil, errVerifyDependency
+		a, err := entryOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		route, err := a.Route(ctx, m.Case, m.Asset, m.Edition)
+		if err != nil {
+			return nil, err
+		}
+		outer, err := receive((ViewService{Store: a.Repo()}).Receive(ctx, m.request(route)))
+		return outer, err
 	})
 }
 
-// materialViewInput 原件查看的三个编号都必须是规范十进制字符串。
+// AckEntryMaterialView 客户端回传查阅键确认已完整展示。
+func (s *Platform) AckEntryMaterialView(ctx context.Context, q *api.EntryMaterialViewAck) (*api.Empty, error) {
+	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
+		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
+		if err != nil || !viewKey(q.GetReadKey()) {
+			return nil, roles.ErrInvalid
+		}
+		a, err := entryOriginals(w)
+		if err != nil {
+			return nil, err
+		}
+		route, err := a.Route(ctx, m.Case, m.Asset, m.Edition)
+		if err != nil {
+			return nil, err
+		}
+		if err = (ViewService{Store: a.Repo()}).Displayed(ctx, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()}); err != nil {
+			return nil, err
+		}
+		return &api.Empty{}, nil
+	})
+}
+
+// materialTarget 页面只能指定原单、原件和版本，其余定位均由服务端重建。
+type materialTarget struct {
+	Case    int64 // 原单
+	Asset   int64 // 单人原件
+	Edition int64 // 原件版
+}
+
+// parseMaterialTarget 三个编号都必须是规范十进制正编号。
+func parseMaterialTarget(caseID, asset, edition string) (materialTarget, error) {
+	out := materialTarget{}
+	for _, v := range []struct {
+		raw string // 页面原文
+		dst *int64 // 解析结果
+	}{{caseID, &out.Case}, {asset, &out.Asset}, {edition, &out.Edition}} {
+		n, err := directory.ParseRecordID(v.raw)
+		if err != nil || n <= 0 {
+			return materialTarget{}, roles.ErrInvalid
+		}
+		*v.dst = n
+	}
+	return out, nil
+}
+
+// request 组合本次定位，原件和版本必须与页面一致。
+func (m materialTarget) request(route per.ViewRoute) per.ViewRequest {
+	return per.ViewRequest{Route: route, Asset: m.Asset, Edition: m.Edition}
+}
+
+// materialViewInput 原单编号必须是规范十进制字符串，供只读入口复用。
 func materialViewInput(ids ...string) bool {
 	for _, raw := range ids {
 		if n, err := directory.ParseRecordID(raw); err != nil || n <= 0 {
@@ -96,14 +157,17 @@ func materialViewInput(ids ...string) bool {
 	return true
 }
 
-// AckEntryMaterialView 客户端回传查阅键确认已完整展示。
-func (s *Platform) AckEntryMaterialView(ctx context.Context, q *api.EntryMaterialViewAck) (*api.Empty, error) {
-	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
-		if !materialViewInput(q.GetCaseId(), q.GetAssetId(), q.GetEdition()) || !viewKey(q.GetReadKey()) {
-			return nil, roles.ErrInvalid
-		}
-		return nil, errVerifyDependency
-	})
+// receive 把内部交接正文转成返回体，媒体类型只取自已验真的扩展名。
+func receive(r ViewReceipt, err error) (*api.EntryMaterialBody, error) {
+	if err != nil {
+		return nil, err
+	}
+	media := materialMedia(r.Extension)
+	if media == "" || len(r.Content) == 0 {
+		clear(r.Content)
+		return nil, errView
+	}
+	return &api.EntryMaterialBody{Content: r.Content, MediaType: media, Extension: r.Extension, ReadKey: r.Key}, nil
 }
 
 // viewKey 查阅键是服务器签发的随机串，不接受空白或超长输入。

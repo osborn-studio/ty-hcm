@@ -120,6 +120,7 @@ type ViewTicket struct {
 
 // ViewContent 仅用于仓储和内部传输方交接，接收方须负责清空正文。
 type ViewContent struct {
-	Ticket ViewTicket `json:"-"` // 交付完成后才能出具
-	Bytes  []byte     `json:"-"` // 已由 0019 验读
+	Ticket    ViewTicket `json:"-"` // 交付完成后才能出具
+	Bytes     []byte     `json:"-"` // 已由 0019 验读
+	Extension string     `json:"-"` // 归单时已规范化的扩展名，不取上传文件名
 }

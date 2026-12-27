@@ -1,0 +1,40 @@
+// 核验原件只按当前办理稿取单件，不开放同集其他文件或历史版本。
+package data
+
+import (
+	"encoding/json"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/per"
+)
+
+// VerifyOriginal 重建当前办理稿的单件原件，件版不一致时按拒绝处理。
+func VerifyOriginal(d *ent.HcmPerDocket, asset, edition int64) (per.OriginalSet, error) {
+	if d == nil || len(d.Form) == 0 || asset <= 0 || edition <= 0 {
+		return per.OriginalSet{}, errSecret
+	}
+	var form struct {
+		Originals per.OriginalSet `json:"originals"` // 身份证及他证必看件
+		Card      per.OriginalSet `json:"card"`      // 工资卡
+		Revision  int64           `json:"revision"`  // 表单所属修订
+	}
+	if json.Unmarshal(d.Form, &form) != nil || form.Revision != d.RevisionID {
+		return per.OriginalSet{}, errSecret
+	}
+	for _, set := range []per.OriginalSet{form.Originals, form.Card} {
+		if one, ok := singleOriginal(set, asset, edition); ok {
+			return one, nil
+		}
+	}
+	return per.OriginalSet{}, errSecret
+}
+
+// singleOriginal 只放行本次点名的一件，其余同集文件不得顺带交付。
+func singleOriginal(set per.OriginalSet, asset, edition int64) (per.OriginalSet, bool) {
+	for _, f := range set.Files {
+		if f.ID == asset && f.Edition == edition && f.Category != "" && f.Secret > 0 {
+			return per.OriginalSet{Document: set.Document, Confirmed: set.Confirmed, Other: set.Other, Files: []per.Original{f}}, true
+		}
+	}
+	return per.OriginalSet{}, false
+}
