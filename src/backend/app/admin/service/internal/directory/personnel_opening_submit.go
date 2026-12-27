@@ -26,7 +26,7 @@ func (x *openingSession) submitOpening() (*api.OpeningReply, error) {
 		return nil, err
 	}
 	// 未通过原件防重时不登记待核组。
-	if err = x.openingClaim().reserve(); err != nil {
+	if err = x.reserveGroup(); err != nil {
 		return nil, err
 	}
 	if err = x.openingBatch(); err != nil {
@@ -200,18 +200,41 @@ func (x *openingSession) openingLine() error {
 	if err != nil {
 		return err
 	}
+	x.linkParts()
+	for _, y := range x.parts {
+		if err = y.saveOpeningLine(review.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// saveOpeningLine 同一份核对修订的所有业务公司逐行回指。
+func (x *openingSession) saveOpeningLine(review int64) error {
+	q, f := x.lookup, x.frozen
 	item, err := x.Tx.HcmPerItem.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetGroupID(x.group.ID).SetSourceSystem("PER").SetSourceKind("OPENING").
-		SetSourceKey(x.unit.Lines[0].Origin).SetSourceVersion("1").SetSheetKey(x.row.Tab).SetRowNo(int32(x.row.Line)).SetDigest(x.row.Sum()).SetIssues([]byte("[]")).SetDataRef(f.Ref.UID).Save(x.ctx)
+		SetSourceKey(x.origin).SetSourceVersion("1").SetSheetKey(x.row.Tab).SetRowNo(int32(x.row.Line)).SetDigest(x.row.Sum()).SetIssues([]byte("[]")).SetDataRef(f.Ref.UID).Save(x.ctx)
 	if err != nil {
 		return err
 	}
 	// 原行、原号和实际办理账套均从已验签原件取得。
 	return x.Tx.HcmPerImportLine.Create().SetTenantID(q.Tenant).SetAttemptKey(f.Attempt).SetSubjectKey(f.Subject).SetCompanyKey(x.post.EmployerKey).
 		SetStaffNo(x.row.Values["原工号"]).SetBatchID(x.group.BatchID).SetGroupID(x.group.ID).SetItemID(item.ID).SetRowNo(item.RowNo).SetBookID(q.Book).SetSourceBookID(q.Book).
-		SetCommandID(x.command.ID).SetCaseID(x.rev.CaseID).SetRevisionID(x.rev.ID).SetReviewID(review.ID).SetState("PENDING").Exec(x.ctx)
+		SetCommandID(x.command.ID).SetCaseID(x.rev.CaseID).SetRevisionID(x.rev.ID).SetReviewID(review).SetState("PENDING").Exec(x.ctx)
 }
 
 // openingClaim 企业和公司原工号对应的来源在待核期间始终占用。
 func (x *openingSession) openingClaim() personnelSource {
-	return personnelSource{x.workSession, x.rev, "PER", "OPENING", x.unit.Lines[0].Origin, "1", x.unit.Digest}
+	return personnelSource{x.workSession, x.rev, "PER", "OPENING", x.origin, "1", x.unit.Digest}
+}
+
+// reserveGroup 每一家公司原工号在同一事务中保留，不能拆办其中之一。
+func (x *openingSession) reserveGroup() error {
+	x.linkParts()
+	for _, y := range x.parts {
+		if err := y.openingClaim().reserve(); err != nil {
+			return err
+		}
+	}
+	return nil
 }

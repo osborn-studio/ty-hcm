@@ -1845,6 +1845,54 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
+};
+
+// 没有权限的字段不提供键。
+export type DailyRosterLine = {
+  fields: { [key: string]: string } | undefined;
+  key: string | undefined;
+  multiple: boolean | undefined;
+  progress: string | undefined;
+  reentering: boolean | undefined;
+  support: string[] | undefined;
+};
+
+// 导出后仅凭原受理号继续进度和下载。
+export type DailyRosterReply = {
+  fte: string | undefined;
+  items: DailyRosterLine[] | undefined;
+  jobs: number | undefined;
+  page: number | undefined;
+  reset: boolean | undefined;
+  segments: number | undefined;
+  snapshot: string | undefined;
+  total: number | undefined;
+};
+
+// 正式日名册依据每日有效关系按人归并。
+export interface PersonnelDaily {
+}
+
+export function createPersonnelDailyClient(
+  transport: ClientTransport,
+): PersonnelDaily {
+  return {
+  };
+}
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
@@ -2084,6 +2132,7 @@ export function createPersonnelOpeningClient(
 }
 export class ApiClient {
   private _personnel?: Personnel;
+  private _personnelDaily?: PersonnelDaily;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
   private _personnelIntake?: PersonnelIntake;
@@ -2098,6 +2147,10 @@ export class ApiClient {
 
   get personnel(): Personnel {
     return this._personnel ??= createPersonnelClient(this._transport);
+  }
+
+  get personnelDaily(): PersonnelDaily {
+    return this._personnelDaily ??= createPersonnelDailyClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {

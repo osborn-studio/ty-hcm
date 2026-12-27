@@ -356,6 +356,78 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-daily/detail:
+        post:
+            tags:
+                - PersonnelDaily
+            operationId: PersonnelDaily_DetailDaily
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DailyRosterRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DailyRosterReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-daily/export:
+        post:
+            tags:
+                - PersonnelDaily
+            operationId: PersonnelDaily_ExportDaily
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DailyRosterRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelExportReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-daily/list:
+        post:
+            tags:
+                - PersonnelDaily
+            operationId: PersonnelDaily_ListDaily
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DailyRosterRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DailyRosterReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-entry/list:
         post:
             tags:
@@ -3788,6 +3860,86 @@ components:
                     type: array
                     items:
                         type: string
+        DailyRosterLine:
+            type: object
+            properties:
+                key:
+                    type: string
+                fields:
+                    type: object
+                    additionalProperties:
+                        type: string
+                progress:
+                    type: string
+                multiple:
+                    type: boolean
+                reentering:
+                    type: boolean
+                support:
+                    type: array
+                    items:
+                        type: string
+            description: 没有权限的字段不提供键。
+        DailyRosterReply:
+            type: object
+            properties:
+                snapshot:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DailyRosterLine'
+                total:
+                    type: integer
+                    format: int32
+                jobs:
+                    type: integer
+                    format: int32
+                segments:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                reset:
+                    type: boolean
+                fte:
+                    type: string
+            description: 导出后仅凭原受理号继续进度和下载。
+        DailyRosterRequest:
+            type: object
+            properties:
+                day:
+                    type: string
+                tab:
+                    type: string
+                search:
+                    type: string
+                orderBy:
+                    type: string
+                descending:
+                    type: boolean
+                page:
+                    type: integer
+                    format: int32
+                size:
+                    type: integer
+                    format: int32
+                snapshot:
+                    type: string
+                filters:
+                    type: object
+                    additionalProperties:
+                        type: string
+                key:
+                    type: string
+                fields:
+                    type: array
+                    items:
+                        type: string
+                requestId:
+                    type: string
+            description: 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
         DeskQuery:
             type: object
             properties:
@@ -6673,6 +6825,8 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: PersonnelDaily
+      description: 正式日名册依据每日有效关系按人归并。
     - name: PersonnelEntry
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields
