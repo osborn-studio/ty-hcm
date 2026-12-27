@@ -2,7 +2,12 @@
 package server_test
 
 import (
+	"bytes"
 	"crypto/rand"
+	"maps"
+	"testing"
+	"time"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
@@ -11,9 +16,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/pkg/entgo/viewer"
-	"maps"
-	"testing"
-	"time"
 )
 
 // closingItems0017 发起取消、复核、终止和恢复各自核权。
@@ -216,66 +218,94 @@ func TestPER0017RestoreInvalidates(t *testing.T) {
 
 // TestPER0017Reblock 受阻依据变化时换证据留痕，不能把旧理由用于关闭。
 func TestPER0017Reblock(t *testing.T) {
-	t.Run("LockReplacement", func(t *testing.T) {
-		a := move0017(t)
-		first := a.lock(t)
-		request := pendingAction(t, a.officer, entryAction(a.ready, "BLOCK"))
-		blocked := a.officer.call(t, approvalPath+"change", request, 200)
-		old := pendingAction(t, a.officer, endRequest(blocked))
-		a.officer.call(t, approvalPath+"preview", entryAction(blocked, "BLOCK"), 409)
-		// 同一阻碍拿不到新签署：沿用首次登记的签署换请求号重发，同样拒绝且没有任何变化。
-		dup := maps.Clone(request)
-		dup["requestId"] = rand.Text()
-		before := a.closureState0017(t)
-		a.officer.call(t, approvalPath+"change", dup, 409)
-		// 同键重试只回读原结果，不会产生第二次登记。
-		a.officer.call(t, approvalPath+"change", request, 200)
-		if after := a.closureState0017(t); after != before {
-			t.Fatalf("重复登记改变了原单，之前 %+v 之后 %+v", before, after)
-		}
-		db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-		db.HcmPerPeriodLock.UpdateOne(first).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-		a.lock(t)
-		again := a.requireReblock(t, blocked, "PER_PERIOD_LOCK")
-		a.officer.call(t, approvalPath+"change", old, 409)
-		if db.HcmPerDecision.Query().Where(hcmperdecision.State("INVALID")).CountX(ctx) != 1 {
-			t.Fatal("重记后旧终止签署未失效留证")
-		}
-		approvalConfirm(t, a.officer, endRequest(again))
-		a.closed(t)
-	})
-	t.Run("IdentityLost", func(t *testing.T) {
-		a := move0017(t)
-		lock := a.lock(t)
-		blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
-		db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-		db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-		db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetEndedAt(time.Now().UTC().Add(-time.Second)).SetEvidenceRef("identity-ended").ExecX(ctx)
-		again := a.requireReblock(t, blocked, "PER_IDENTITY_LOST")
-		// 普通异动的永久失权属于可终止事由，仍由独立处置人按新证据关闭。
-		approvalConfirm(t, a.officer, endRequest(again))
-		a.closed(t)
-	})
-	t.Run("Dependency", func(t *testing.T) {
-		a := move0017(t)
-		lock := a.lock(t)
-		blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
-		db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-		db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
-		db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetPersonKey("temporary-binding").ExecX(ctx)
-		again := a.requireReblock(t, blocked, "PER_DEPENDENCY")
-		a.officer.call(t, approvalPath+"preview", endRequest(again), 403)
-		if db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx).TerminateCommandID != nil {
-			t.Fatal("仅依赖缺失被错误终止")
-		}
-	})
+	t.Run("LockReplacement", replaceLock0017)
+	t.Run("IdentityLost", identityLost0017)
+	t.Run("Dependency", dependencyBlock0017)
+}
+
+// replaceLock0017 锁的日期相同但核准件已换，只有按新证据复核的处置可以关单。
+func replaceLock0017(t *testing.T) {
+	a := move0017(t)
+	first := a.lock(t)
+	request := pendingAction(t, a.officer, entryAction(a.ready, "BLOCK"))
+	blocked := a.officer.call(t, approvalPath+"change", request, 200)
+	old := pendingAction(t, a.officer, endRequest(blocked))
+	a.repeatBlock0017(t, blocked, request)
+	// 同日用新核准件替代已撤销的锁。
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerPeriodLock.UpdateOne(first).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	a.lock(t)
+	again := a.requireReblock(t, blocked, "PER_PERIOD_LOCK")
+	// 旧终止重放两次，失效决定和证据均只留一份。
+	a.officer.call(t, approvalPath+"change", old, 409)
+	a.officer.call(t, approvalPath+"change", old, 409)
+	invalid := db.HcmPerDecision.Query().Where(hcmperdecision.State("INVALID")).OnlyX(ctx)
+	db.HcmPerEvidence.Query().Where(hcmperevidence.CommandID(invalid.CommandID), hcmperevidence.EventKeyHasPrefix("INVALID-")).OnlyX(ctx)
+	a.finishReblock(t, again)
+}
+
+// repeatBlock0017 新预览和挪用旧签署都拒绝，同键重试只回读原结果。
+func (a *closing0017) repeatBlock0017(t *testing.T, blocked, request object) {
+	t.Helper()
+	before := a.closureState0017(t)
+	a.officer.call(t, approvalPath+"preview", entryAction(blocked, "BLOCK"), 409)
+	// 换请求号不能凭原签署重复登记。
+	dup := maps.Clone(request)
+	dup["requestId"] = rand.Text()
+	a.officer.call(t, approvalPath+"change", dup, 409)
+	a.officer.call(t, approvalPath+"change", request, 200)
+	if after := a.closureState0017(t); after != before {
+		t.Fatalf("重复登记改变了原单，之前 %+v 之后 %+v", before, after)
+	}
+}
+
+// identityLost0017 普通异动的原经办永久失权后可由独立人员终止。
+func identityLost0017(t *testing.T) {
+	a := move0017(t)
+	lock := a.lock(t)
+	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetEndedAt(time.Now().UTC().Add(-time.Second)).SetEvidenceRef("identity-ended").ExecX(ctx)
+	again := a.requireReblock(t, blocked, "PER_IDENTITY_LOST")
+	// 普通异动的永久失权属于可终止事由，仍由独立处置人按新证据关闭。
+	a.finishReblock(t, again)
+}
+
+// dependencyBlock0017 暂时缺失绑定可重记，不能借此永久终止。
+func dependencyBlock0017(t *testing.T) {
+	a := move0017(t)
+	lock := a.lock(t)
+	blocked := approvalConfirm(t, a.officer, entryAction(a.ready, "BLOCK"))
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetPersonKey("temporary-binding").ExecX(ctx)
+	again := a.requireReblock(t, blocked, "PER_DEPENDENCY")
+	a.officer.call(t, approvalPath+"preview", endRequest(again), 403)
+	if db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx).TerminateCommandID != nil {
+		t.Fatal("仅依赖缺失被错误终止")
+	}
+}
+
+// finishReblock 关闭决定只认本次重记指针和执行版本。
+func (a *closing0017) finishReblock(t *testing.T, again object) {
+	t.Helper()
+	current := a.blockEvidence0017(t)
+	approvalConfirm(t, a.officer, endRequest(again))
+	a.closed(t)
+	// 处置须与本单当前受阻证据的版本和摘要一致。
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	d := a.db.Client.HcmPerDecision.Query().Where(hcmperdecision.State("COMPLETED")).OnlyX(ctx)
+	if d.BlockID == nil || *d.BlockID != current.ID || d.ExecutionVersion == nil || *d.ExecutionVersion != current.Edition || d.BasisDigest != current.Digest {
+		t.Fatal("终止决定未采用重记后的受阻依据")
+	}
 }
 
 // closureState0017 重记前后比较本单的执行版本、当前阻碍及各类留痕数量。
 type closureState0017 struct {
-	version                               int64
-	block                                 int64
-	evidence, decisions, commands, events int
+	version                               int64 // 执行版本。
+	block                                 int64 // 当前受阻证据。
+	evidence, decisions, commands, events int   // 证据、处置、命令和事件数量。
 }
 
 // closureState0017 只读本次隔离库里本单的执行与留痕。
@@ -347,20 +377,36 @@ func approvedExit0017(t *testing.T, a *termEnv) *closing0017 {
 	return c
 }
 
+// blockEvidence0017 当前指针必须指向本单受阻证据。
+func (a *closing0017) blockEvidence0017(t *testing.T) *ent.HcmPerEvidence {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	id := db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID
+	if id == nil {
+		t.Fatal("原指令缺少当前受阻证据")
+	}
+	return db.HcmPerEvidence.Query().Where(hcmperevidence.ID(*id), hcmperevidence.RevisionID(a.row.ID), hcmperevidence.EventKeyHasPrefix("BLOCK-")).OnlyX(ctx)
+}
+
 // requireReblock 重记只推进一个执行版本，新旧受阻证据均保留。
 func (a *closing0017) requireReblock(t *testing.T, blocked object, issue string) object {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	before := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
-	oldBlock := db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID
+	oldBlock := a.blockEvidence0017(t)
 	out := approvalConfirm(t, a.officer, entryAction(blocked, "BLOCK"))
 	after := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
-	newBlock := db.HcmPerInstruction.Query().OnlyX(ctx).CurrentBlockID
-	if out["execution"] != "BLOCKED" || out["issue"] != issue || after.Version != before.Version+1 || after.IssueCode == nil || *after.IssueCode != issue || oldBlock == nil || newBlock == nil || *oldBlock == *newBlock {
+	newBlock := a.blockEvidence0017(t)
+	// 已有尝试、受阻状态和版本必须一致。
+	if out["execution"] != "BLOCKED" || out["issue"] != issue || after.Version != before.Version+1 || after.IssueCode == nil || *after.IssueCode != issue ||
+		after.State != "BLOCKED" || after.AttemptNo != before.AttemptNo || oldBlock.ID == newBlock.ID || newBlock.Edition != after.Version {
 		t.Fatal("受阻重记未换证据或未保持执行状态")
 	}
-	db.HcmPerEvidence.GetX(ctx, *oldBlock)
-	db.HcmPerEvidence.GetX(ctx, *newBlock)
+	// 新受阻换了依据，原证据原文及摘要必须完整保留。
+	retained := db.HcmPerEvidence.GetX(ctx, oldBlock.ID)
+	if oldBlock.Digest == newBlock.Digest || retained.Digest != oldBlock.Digest || !bytes.Equal(retained.Basis, oldBlock.Basis) {
+		t.Fatal("旧依据被改写或重复登记相同依据")
+	}
 	return out
 }
 
