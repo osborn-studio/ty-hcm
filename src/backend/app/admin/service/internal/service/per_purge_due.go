@@ -22,15 +22,27 @@ const purgeDuePage = 100
 // purgeDuePages 单轮每阶段最多翻页数，避免一次触发占用整轮预算。
 const purgeDuePages = 5
 
+// DuePurgeDeps 是调度方注入的库外副本、删除器和混件部门来源；缺失时不得假报成功。
+type DuePurgeDeps struct {
+	Journal    data.PurgeJournal                                                // 快照外连续事件副本
+	Objects    PurgeStorage                                                     // 外置删除与查证器
+	Department func(context.Context, *ent.Tx, data.MixedSource) (uint32, error) // 混件接办部门资格
+}
+
 // RunDuePurges 定时入口：先重试已封闭待清除，再按锁内重算封闭到期用途，最后接办混件。
 // 只扫描已登记密钥的企业；未登记密钥时不构造依赖，也不动任何资料。
 func RunDuePurges(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, at time.Time) (int, error) {
+	return RunDuePurgesWith(ctx, db, keys, at, DuePurgeDeps{})
+}
+
+// RunDuePurgesWith 允许受控部署注入库外副本和删除器；未注入时按待处理停止。
+func RunDuePurgesWith(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, at time.Time, deps DuePurgeDeps) (int, error) {
 	if db == nil || keys == nil || at.IsZero() {
 		return 0, roles.ErrInvalid
 	}
 	done, failure := 0, error(nil)
 	for _, tenant := range keys.Tenants() {
-		count, err := runTenantPurge(ctx, tenantPurge{db: db, keys: keys, tenant: tenant, at: at})
+		count, err := runTenantPurge(ctx, tenantPurge{db: db, keys: keys, tenant: tenant, at: at, deps: deps})
 		done += count
 		// 单企业失败不影响其余企业，首个失败由调用方记录后留待下一轮。
 		if err != nil && failure == nil {
@@ -46,17 +58,22 @@ type tenantPurge struct {
 	keys   *data.PersonnelKeys // 企业密钥目录
 	tenant int64               // 当前企业
 	at     time.Time           // 本轮时点
+	deps   DuePurgeDeps        // 库外副本、删除器与部门资格
 }
 
 // runTenantPurge 一个企业复用同一集合的清除依赖和混件接办器。
 func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
-	repo := data.PurgeAssembly(in.db, in.keys, in.tenant, in.at)
+	repo := data.PurgeAssemblyWithJournal(in.db, in.keys, in.tenant, in.at, in.deps.Journal)
 	if repo.Store.Keys == nil {
 		return 0, nil
 	}
 	task := purgeDue{repo: repo, at: in.at}
-	task.svc = PurgeService{Store: repo, WithLock: directLock}
-	task.mixed = data.MixedJob{Repo: repo, Department: data.MixedDepartment}.At(func() time.Time { return in.at })
+	task.svc = PurgeService{Store: repo, Objects: in.deps.Objects, WithLock: directLock}
+	department := in.deps.Department
+	if department == nil {
+		department = data.MixedDepartment
+	}
+	task.mixed = data.MixedJob{Repo: repo, Department: department}.At(func() time.Time { return in.at })
 	sealed, first := task.retry(ctx, in.tenant)
 	opens, second := task.open(ctx, in.tenant)
 	mixed, third := task.closed(ctx, in.tenant)

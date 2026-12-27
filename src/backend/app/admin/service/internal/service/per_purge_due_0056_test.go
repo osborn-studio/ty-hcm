@@ -32,19 +32,20 @@ var purgeDueAt = time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
 
 // dueFixture56 一例一件已入职并确认离职的合成资料，清除入口只接收真实的期限和用途。
 type dueFixture56 struct {
-	db    *ent.Client         // 隔离库
-	ctx   context.Context     // 系统视图
-	keys  *data.PersonnelKeys // 正式装配的企业密钥
-	store data.SecretRepo     // 同一密钥的资料仓储
-	ref   data.SecretRef      // 当前资料
-	cmd   int64               // 原受理命令
+	db      *ent.Client         // 隔离库
+	ctx     context.Context     // 系统视图
+	keys    *data.PersonnelKeys // 正式装配的企业密钥
+	store   data.SecretRepo     // 同一密钥的资料仓储
+	ref     data.SecretRef      // 当前资料
+	cmd     int64               // 原受理命令
+	journal *journal56          // 测试用库外连续事件副本
 }
 
 // dueFacts56 建立账套、原单、入职结果和确认离职。
 func dueFacts56(t *testing.T) *dueFixture56 {
 	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), database59(t)
-	f := &dueFixture56{db: db, ctx: ctx}
+	f := &dueFixture56{db: db, ctx: ctx, journal: newJournal56(1)}
 	f.seedBook56()
 	f.seedEntry56()
 	f.seedExit56()
@@ -141,7 +142,7 @@ func (f *dueFixture56) addMixed56(t *testing.T) {
 // runDue56 从正式定时入口执行一轮，重复与并发均由调用方决定。
 func (f *dueFixture56) runDue56(t *testing.T) (int, error) {
 	t.Helper()
-	return RunDuePurges(f.ctx, f.db, f.keys, purgeDueAt)
+	return RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal})
 }
 
 // row56 读取当前资料行。
@@ -286,14 +287,14 @@ func TestPER0056ScheduledMixed(t *testing.T) {
 // assertMixedReminder56 次日只在系统内补一条提醒，同日重入仍不重复。
 func assertMixedReminder56(t *testing.T, f *dueFixture56) {
 	t.Helper()
-	if _, err := RunDuePurges(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1)); err != nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1), DuePurgeDeps{Journal: f.journal}); err != nil {
 		t.Fatal("次日提醒失败", err)
 	}
 	rows := f.db.HcmPerDelivery.Query().Order(ent.Asc(hcmperdelivery.FieldID)).AllX(f.ctx)
 	if len(rows) != 2 || rows[1].Kind != "MIXED_REMIND" || rows[1].State != "PENDING" {
 		t.Fatal("次日未生成系统内提醒", len(rows))
 	}
-	_, _ = RunDuePurges(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1))
+	_, _ = RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1), DuePurgeDeps{Journal: f.journal})
 	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 2 {
 		t.Fatal("提醒在同日重复登记", n)
 	}

@@ -3,7 +3,6 @@ package data
 
 import (
 	"context"
-	"log"
 	"math"
 	"time"
 
@@ -29,9 +28,9 @@ func PurgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey) (per.PurgeScope
 	if err != nil || purgeCarrierGuard(ctx, tx, k) != nil {
 		return per.PurgeScope{}, errSecret
 	}
-	// 库内密文没有外置去向，本库全部定位可一次核对。
+	// 库内密文没有外置去向，本库全部定位可一次核对；库外副本由装配方另核。
 	scope.Locations = per.AllPurgeLocations
-	scope.Verified = true
+	scope.Verified = false
 	scope.Size = 0
 	return scope, nil
 }
@@ -62,30 +61,6 @@ func purgeCarrierGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey) error {
 		return errSecret
 	}
 	return nil
-}
-
-// PurgeEvent 只写固定阶段、企业、行号、代次和撤用份数，不含用途键、主体、路径或摘要。
-// 当前事件副本进入受控安全日志；独立连续事件库仍由复核方接入，接入前不外删。
-var PurgeEventCopy = func(e PurgeEvent) error {
-	if _, ok := purgeStages[e.Stage]; !ok || len(e.Revoked) > 16 {
-		return errSecret
-	}
-	for _, v := range e.Revoked {
-		if v.Tenant != e.Key.Tenant || v.ID <= 0 || v.Version <= 0 {
-			return errSecret
-		}
-	}
-	log.Printf("PER_PURGE_EVENT stage=%s tenant=%d secret=%d epoch=%d version=%d revoked=%d",
-		e.Stage, e.Key.Tenant, e.Key.ID, e.Key.Epoch, e.Version, len(e.Revoked))
-	return nil
-}
-
-// PurgeRecord 同事务交给受控事件副本，副本未被接收时整笔回滚。
-func PurgeRecord(_ context.Context, tx *ent.Tx, e PurgeEvent) error {
-	if tx == nil || e.Key.Tenant <= 0 || e.Key.ID <= 0 || e.Key.UID == "" || e.Key.Item == "" || e.Version <= 0 {
-		return errSecret
-	}
-	return PurgeEventCopy(e)
 }
 
 // MixedDepartment 解析原经办部门：原单取登记门店，批次取发起成员的主组织。
@@ -128,13 +103,18 @@ func mixedBatchDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (
 	return *member.OrgUnitID, nil
 }
 
-// PurgeAssembly 按企业返回正式清除依赖。密钥未登记时返回空依赖，调用方不得借用其他企业。
+// PurgeAssembly 按企业返回未接库外副本的清除依赖，业务只能待处理不得删除。
 func PurgeAssembly(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time) PurgeRepo {
+	return PurgeAssemblyWithJournal(db, keys, tenant, at, nil)
+}
+
+// PurgeAssemblyWithJournal 装配受控库外副本接口，缺失或进度不明时保持待处理。
+func PurgeAssemblyWithJournal(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time, journal PurgeJournal) PurgeRepo {
 	ring := keys.Tenant(tenant)
 	if db == nil || ring == nil {
 		return PurgeRepo{}
 	}
 	clock := RetentionRepo{now: func() time.Time { return at }}
 	store := SecretRepo{DB: db, Keys: ring, Uses: clock.Uses()}
-	return PurgeRepo{Store: store, Clock: clock, Guard: PurgeGuard, Record: PurgeRecord}
+	return PurgeRepo{Store: store, Clock: clock, Guard: purgeGuardWith(journal), Record: purgeRecordWith(journal), Journal: journal}
 }
