@@ -34,6 +34,10 @@ func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Requ
 	if t.relationMove() {
 		return t.relationPermit(m, q)
 	}
+	// 提前结束的接收门店由目标段服务端反查，两侧都要有同一动作权限。
+	if t.body.Term != nil && endAssignment(t.body.Term.Axis) {
+		return t.endAssignmentPermit(m, q)
+	}
 	if t.body.Term == nil || t.body.Term.Target == nil {
 		return true
 	}
@@ -44,6 +48,16 @@ func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Requ
 		return t.companyMovePermit(m, q)
 	}
 	return t.targetPermit(m, q)
+}
+
+// endAssignmentPermit 接收门店权限按反查门店与当前动作复核，不能借原店许可。
+func (t *approvalTicket) endAssignmentPermit(m *scopeproof.Colleague, q policy.Request) bool {
+	site, ok := t.endTargetSite()
+	if !ok {
+		return false
+	}
+	q.Objects = []string{site.object}
+	return t.storePermit(m, q, site.store)
 }
 
 // targetPermit 接收店对象、门店编号以及本次授权必须同时一致。

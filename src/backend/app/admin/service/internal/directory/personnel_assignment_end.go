@@ -118,8 +118,9 @@ func (x *workSession) endSegment(job, segment string) (*ent.HcmPerSegment, error
 	return row, termLookupError(err)
 }
 
-// endTicket 先核原工作所在门店资格，再写入固定异动表单所需的原工作引用。
+// endTicket 先核原主职门店资格，再按目标段服务端反查接收门店资格并写原工作引用。
 func (x *workSession) endTicket(seg *ent.HcmPerSegment, in *api.PersonnelAssignmentEndRequest) (*approvalTicket, error) {
+	// 原主职门店取自当前主职段，页面对象只能对应它。
 	day, err := x.businessToday()
 	if err != nil {
 		return nil, err
@@ -128,16 +129,72 @@ func (x *workSession) endTicket(seg *ent.HcmPerSegment, in *api.PersonnelAssignm
 	if err != nil {
 		return nil, err
 	}
-	// 授权对象必须对应原主职门店，不能借其他门店或接收店代替。
 	if x.me == nil || x.entryStore(in.ObjectId) != store {
 		return nil, ErrForbidden
 	}
 	t := &approvalTicket{ticket: &ticket{workSession: x}}
 	t.body.entryPayload = x.endPayload(seg, in, day, store)
-	if !t.moveOriginAllowed() {
+	// 原主职门店无权直接拒绝，接收门店由目标段反查且缺失时与不存在相同。
+	if !t.endSourceAllowed() {
 		return nil, ErrForbidden
 	}
+	if !t.endTargetAllowed(seg) {
+		return nil, roles.ErrNotFound
+	}
 	return t, nil
+}
+
+// endSourceAllowed 发起只先核原主职门店动作资格，接收门店稍后由服务端反查。
+func (t *approvalTicket) endSourceAllowed() bool {
+	if t.me == nil || t.body.Data == nil {
+		return false
+	}
+	q := t.approvalRequest(t.me, "entry", "submit", "DRAFT")
+	q.Objects = []string{t.body.Object}
+	return t.storePermit(t.me, q, t.body.Store)
+}
+
+// endTargetAllowed 目标段接收门店及目录对象由服务端反查，发起人须同时获该店授权。
+func (t *approvalTicket) endTargetAllowed(seg *ent.HcmPerSegment) bool {
+	t.endSite = t.workSession.endSiteOf(seg)
+	if t.endSite == nil {
+		return false
+	}
+	q := t.approvalRequest(t.me, "entry", "submit", "DRAFT")
+	q.Objects = []string{t.endSite.object}
+	return t.storePermit(t.me, q, t.endSite.store)
+}
+
+// endTargetSite 审批和执行从目标段重查接收门店，不能沿用页面或旧授权输入。
+func (t *approvalTicket) endTargetSite() (*endStoreSite, bool) {
+	if t.endSite != nil {
+		return t.endSite, true
+	}
+	if t.row == nil {
+		return nil, false
+	}
+	// 目标段须仍是该工作未替代的当前兼岗或支援段。
+	job, err := t.Tx.HcmPerEmployment.Query().Where(j.TenantID(t.row.TenantID), j.EmploymentNo(t.body.Term.Job)).OnlyID(t.ctx)
+	if err != nil {
+		return nil, false
+	}
+	seg, err := t.Tx.HcmPerSegment.Query().Where(s.TenantID(t.row.TenantID), s.EmploymentID(job), s.SegmentNo(t.body.Term.Segment),
+		s.ReplacedByIsNil(), s.KindIn("PART_TIME", "SECONDMENT")).Only(t.ctx)
+	if err != nil {
+		return nil, false
+	}
+	t.endSite = t.workSession.endSiteOf(seg)
+	return t.endSite, t.endSite != nil
+}
+
+// endSiteOf 目标段门店键和目录对象必须唯一对应。
+func (x *workSession) endSiteOf(seg *ent.HcmPerSegment) *endStoreSite {
+	store := fmt.Sprint(seg.OrgID)
+	object := x.storeObject(store)
+	if object == "" {
+		return nil
+	}
+	return &endStoreSite{store: store, object: object}
 }
 
 // endPayload 生成提前结束固定表单所需的原工作、段和自然止日引用。
@@ -216,6 +273,12 @@ func lastDayOf(until string) string {
 		return ""
 	}
 	return day.AddDate(0, 0, -1).Format(time.DateOnly)
+}
+
+// endStoreSite 提前结束服务端反查的实际接收门店和对应目录对象。
+type endStoreSite struct {
+	store  string // 目标段当前任职的门店键
+	object string // 目录中该门店唯一对象编号
 }
 
 // endFacts 保存本次核实后的计划和建议处置，不写入数据库。
@@ -479,7 +542,7 @@ func (v *termChange) endLocks(period orgfacts.Period) ([]orgfacts.Period, error)
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	w := perstore.ExecutionPeriods{Business: "MOVE", Companies: []string{v.proof.Company}, From: from, Aliases: v.aliases}
+	w := perstore.ExecutionPeriods{Business: "MOVE", Companies: v.endLockCompanies(), From: from, Aliases: v.aliases}
 	if err := endLockUntil(&w, period.Until); err != nil {
 		return nil, err
 	}
@@ -490,6 +553,19 @@ func (v *termChange) endLocks(period orgfacts.Period) ([]orgfacts.Period, error)
 		return nil, err
 	}
 	return endLockSpans(w.Locks), nil
+}
+
+// endLockCompanies 锁期按原主职与目标工作实际两侧公司去重；当前创建约束两侧同公司。
+func (v *termChange) endLockCompanies() []string {
+	out := []string{}
+	if v.proof.Company != "" {
+		out = append(out, v.proof.Company)
+	}
+	// 目标侧同属原工作，当前跨公司不可达，仍按实际雇主补入并去重。
+	if v.job != nil && v.job.EmployerKey != "" && v.job.EmployerKey != v.proof.Company {
+		out = append(out, v.job.EmployerKey)
+	}
+	return out
 }
 
 // endLockUntil 将包含末日转换为执行期排他上界。
