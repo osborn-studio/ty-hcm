@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -16,8 +15,8 @@ func (k reviewDocket) recheckShared(ctx context.Context, tx *ent.Tx, f *EntryFor
 	default:
 		return nil
 	}
-	rows, err := tx.HcmPerProfile.Query().Where(p.TenantID(now.Tenant), p.PersonID(now.Person), p.ActiveFromLTE(now.At),
-		p.Or(p.ActiveUntilIsNil(), p.ActiveUntilGT(now.At))).Order(p.ByID()).ForUpdate().All(ctx)
+	// 本人打开表单和正式送审使用同一版本口径。
+	rows, err := now.currentProfiles(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -25,12 +24,22 @@ func (k reviewDocket) recheckShared(ctx context.Context, tx *ent.Tx, f *EntryFor
 	if err != nil || len(changed) == 0 {
 		return err
 	}
+	return k.acceptShared(ctx, tx, rows, sharedIssue{doc: k.row, form: f, at: now.At, changed: changed})
+}
+
+// acceptShared 本人再次打开表单前同时撤回旧的核验和确认。
+func (k reviewDocket) acceptShared(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerProfile, grant sharedIssue) error {
+	f := grant.form
+	// 共用资料限于本人有在职用途的版本，按新原单独立登记。
+	if err := grant.authorize(ctx, tx, rows); err != nil {
+		return err
+	}
 	// 保留已有应补项和未涉及的核验，旧确认不再适用于新现值。
 	f.Content.Truth = 0
 	if f.Stage != "FILL" {
 		f.Stage = "SUPPLEMENT"
 	}
-	return k.refreshShared(ctx, tx, f, EntryReviewCommand{Target: f.Target, OwnerEpoch: k.row.OwnerEpoch, At: now.At, Values: changed})
+	return k.refreshShared(ctx, tx, f, EntryReviewCommand{Target: f.Target, OwnerEpoch: k.row.OwnerEpoch, At: grant.at, Values: grant.changed})
 }
 
 // currentValues 同一整卡的开户行和卡号同时指向现卡，不能保留旧填报值。

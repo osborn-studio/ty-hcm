@@ -10,6 +10,7 @@ import (
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // ErrPERDependency 表示本次办理必需的协作方尚未接入，统一返回 PER_UNAVAILABLE。
@@ -24,6 +25,14 @@ type VerifiedEntry struct {
 
 // EntryAssociation 由 0034 必接。锁内确认新人尚无档案才能跳过关联，已有档案须关联后才可成功。
 type EntryAssociation func(context.Context, *ent.Tx, VerifiedEntry) error
+
+// AssociateEntry 只使用办理事务核实的原登记和版本。尚无正式档案的本人保留登记主体。
+func AssociateEntry(tenant uint32) EntryAssociation {
+	return func(ctx context.Context, tx *ent.Tx, v VerifiedEntry) error {
+		link := perstore.DocketLink{Tenant: int64(tenant), Registration: v.ID, Version: v.Version, Revision: v.Revision}
+		return link.Associate(ctx, tx)
+	}
+}
 
 // verifyIssued 原单、入口与办理登记已齐备后才允许关联正式档案。
 func (v EntryIssue) verifyIssued(ctx context.Context, tx *ent.Tx) error {

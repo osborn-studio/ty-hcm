@@ -35,13 +35,13 @@ func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) *ent.Hcm
 	w := a.arrivalWrite42(t)
 	report := a.append42(t, w)
 	v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 409)
-	require.Zero(t, db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey)).CountX(ctx))
+	require.Zero(t, db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey), hcmperstaffowner.CompanyKey(d.CompanyKey)).CountX(ctx))
 	require.Zero(t, db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(d.RevisionID)).CountX(ctx))
 	w.Expected++
 	w.Source++
 	w.Inspection = &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: w.At}
 	check := a.append42(t, w)
-	a.applyOnce16(t)
+	a.applyAdded16(t, x.added0037())
 	a.checkConfirmation42(t, report, check)
 	return x.employed0040(t, d.ID)
 }
@@ -55,14 +55,14 @@ func (x *formal0037) employed0040(t *testing.T, id int64) *ent.HcmPerEmployment 
 	p := db.HcmPerPerson.Query().Where(hcmperperson.PersonKey(d.SubjectKey)).OnlyX(ctx)
 	require.NotNil(t, d.PersonID)
 	require.Equal(t, p.ID, *d.PersonID)
-	x.people++
+	x.people += x.added0037()
 	c := x.companies[d.CompanyKey]
 	c.issued++
-	require.Equal(t, fmt.Sprintf("P%06d", 37+x.people), p.PersonNo)
+	require.Equal(t, x.number0037(), p.PersonNo)
 	require.Equal(t, fmt.Sprintf("%s%05d", c.prefix, c.issued), db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey), hcmperstaffowner.CompanyKey(d.CompanyKey)).OnlyX(ctx).StaffNo)
 	require.Equal(t, "USED", db.HcmPerNumberHold.Query().Where(hcmpernumberhold.RevisionID(d.RevisionID)).OnlyX(ctx).State)
 	// 上级也有工作，只检查本次雇佣及原修订。
-	j := db.HcmPerEmployment.Query().Where(hcmperemployment.PersonID(p.ID)).OnlyX(ctx)
+	j := db.HcmPerEmployment.Query().Where(hcmperemployment.PersonID(p.ID), hcmperemployment.RevisionID(d.RevisionID)).OnlyX(ctx)
 	require.Equal(t, x.day, j.ValidFrom.Format(time.DateOnly))
 	seg := db.HcmPerSegment.Query().Where(hcmpersegment.EmploymentID(j.ID)).OnlyX(ctx)
 	x.placement0040(t, j, seg)

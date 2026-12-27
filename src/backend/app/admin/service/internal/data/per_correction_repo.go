@@ -140,10 +140,15 @@ func (a ProfileAdoption) closeUses(ctx context.Context, tx *ent.Tx, id int64) er
 func (a ProfileAdoption) addUses(ctx context.Context, tx *ent.Tx, id int64) error {
 	bulk := make([]*ent.HcmPerRetentionCreate, 0, len(a.Uses))
 	for _, u := range a.Uses {
-		key := fmt.Sprintf("profile:%d:%s", u.Work, a.Field)
-		bulk = append(bulk, tx.HcmPerRetention.Create().SetTenantID(a.Tenant).SetBookID(u.Book).SetCompanyKey(u.Company).
-			SetSecretID(a.Secret).SetProfileID(id).SetEmploymentID(u.Work).SetScopeKey(key).SetState("OPEN").
-			SetFromAt(a.At).SetNillableUseUntil(u.Until).SetNillableDueAt(u.Due))
+		bulk = append(bulk, a.profileUse(tx, id, u))
 	}
 	return tx.HcmPerRetention.CreateBulk(bulk...).Exec(ctx)
+}
+
+// profileUse 资料换版与新工作开始共用工作用途键，截止与清除日均由对应的工作决定。
+func (a ProfileAdoption) profileUse(tx *ent.Tx, id int64, u ProfileUse) *ent.HcmPerRetentionCreate {
+	key := fmt.Sprintf("profile:%d:%s", u.Work, a.Field)
+	return tx.HcmPerRetention.Create().SetTenantID(a.Tenant).SetBookID(u.Book).SetCompanyKey(u.Company).
+		SetSecretID(a.Secret).SetProfileID(id).SetEmploymentID(u.Work).SetScopeKey(key).SetState("OPEN").
+		SetFromAt(a.At).SetNillableUseUntil(u.Until).SetNillableDueAt(u.Due)
 }

@@ -33,7 +33,7 @@ func (pair entryPair) current(ctx context.Context, tx *ent.Tx, r SecretRepo) (Ca
 	var empty CandidateQuery
 	name, id, d := pair.name, pair.id, pair.row
 	// 只锁当前两份密文，候选组使用标记，不把号码交给后续业务。
-	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(d.TenantID), s.IDIn(name.Value.ID, id.Value.ID), s.CaseID(d.CaseID), s.EraseState("OPEN"),
+	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(d.TenantID), s.IDIn(name.Value.ID, id.Value.ID), entrySecrets(d), s.EraseState("OPEN"),
 		s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(rows) != 2 {
 		return empty, errSecret

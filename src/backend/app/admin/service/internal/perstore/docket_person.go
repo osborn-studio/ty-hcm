@@ -8,9 +8,11 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	m "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/flow"
 )
 
@@ -108,20 +110,48 @@ func (q DocketLink) linkVerified(ctx context.Context, tx *ent.Tx, reg *ent.HcmPe
 	if err != nil {
 		return docketError(err)
 	}
-	if !subject.validLink(reg, row) {
-		return flow.ErrConflict
+	if err := subject.validLink(ctx, tx, reg, row); err != nil {
+		return err
 	}
 	return subject.bind(ctx, tx, row)
 }
 
-// validLink 原登记号、已核实的原键和表单引用共同限定本次核实。
-func (s entrySubject) validLink(reg *ent.HcmPerRegistration, row *ent.HcmPerDocket) bool {
+// validLink 旧办理稿保留原登记版本。正式稿以登记、本人入口及同单密封安排共同核实。
+func (s entrySubject) validLink(ctx context.Context, tx *ent.Tx, reg *ent.HcmPerRegistration, row *ent.HcmPerDocket) error {
 	var ref struct {
-		Registration int64 // 所属登记
-		Version      int64 // 发单时所据版本
+		Registration *int64 // 旧稿所属登记
+		Version      *int64 // 旧稿发单时所据版本
+		Offer        int64  `json:"offer,string"` // 正式稿的密封安排
 	}
-	return json.Unmarshal(row.Form, &ref) == nil && ref.Registration == reg.ID && ref.Version > 0 && ref.Version <= reg.Version &&
-		(row.SubjectKey == reg.RegKey || row.SubjectKey == reg.SubjectKey || row.SubjectKey == s.key || row.PersonID != nil && *row.PersonID == *s.id)
+	linked := row.PersonID != nil && *row.PersonID == *s.id
+	if !linked && row.SubjectKey != reg.RegKey && row.SubjectKey != reg.SubjectKey && row.SubjectKey != s.key {
+		return flow.ErrConflict
+	}
+	if json.Unmarshal(row.Form, &ref) != nil {
+		return flow.ErrConflict
+	}
+	// 两种稿件不能混用，失效的旧登记也不能凭安排引用绕过查验。
+	if ref.Registration != nil || ref.Version != nil {
+		if ref.Registration == nil || ref.Version == nil || *ref.Registration != reg.ID || *ref.Version <= 0 || *ref.Version > reg.Version || ref.Offer != 0 {
+			return flow.ErrConflict
+		}
+		return nil
+	}
+	return issuedLink(ctx, tx, reg, ref.Offer)
+}
+
+// issuedLink 同一登记和同一原单只认尚未交回的本人入口，密封引用不能串单。
+func issuedLink(ctx context.Context, tx *ent.Tx, reg *ent.HcmPerRegistration, offer int64) error {
+	if offer <= 0 {
+		return flow.ErrConflict
+	}
+	_, err := tx.HcmPerEntryAccess.Query().Where(a.TenantID(reg.TenantID), a.BookID(reg.IssueBookID), a.CaseID(*reg.CaseID),
+		a.RegistrationID(reg.ID), a.StateIn("PENDING", "WRITABLE")).ForShare().OnlyID(ctx)
+	if err != nil {
+		return docketError(err)
+	}
+	_, err = tx.HcmPerSecret.Query().Where(m.ID(offer), m.TenantID(reg.TenantID), m.CaseID(*reg.CaseID), m.Item("OFFER"), m.PurgedAtIsNil()).ForShare().OnlyID(ctx)
+	return docketError(err)
 }
 
 // bind 在原单受理和在办占位中同时归根，任何条件失败由外层整体回滚。

@@ -75,6 +75,12 @@ func (a *registeredExecution) inspectOther16(t *testing.T) {
 // applyOnce16 同键确认两次，实际人员、处理回执与批准均只产生一次。
 func (a *registeredExecution) applyOnce16(t *testing.T) {
 	t.Helper()
+	a.applyAdded16(t, 1)
+}
+
+// applyAdded16 新人增加一名，原员工办理其他公司入职时不增加档案。
+func (a *registeredExecution) applyAdded16(t *testing.T, added int) {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	people := db.HcmPerPerson.Query().CountX(ctx)
 	q := entryAction(a.ready, "DISPATCH")
@@ -86,7 +92,7 @@ func (a *registeredExecution) applyOnce16(t *testing.T) {
 	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.before.ID)).OnlyX(ctx)
 	approved := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_APPROVE"), hcmcommand.ObjectKey(fmt.Sprintf("case:%d", a.before.CaseID)))
 	// 实际生效与原办理人、原批准对应，接手不能引起二次审批或二次投递。
-	if e.AttemptNo != 1 || e.ReceiptKey == nil || e.InitiatorBindingID != a.before.OwnerBindingID || db.HcmPerPerson.Query().CountX(ctx) != people+1 ||
+	if e.AttemptNo != 1 || e.ReceiptKey == nil || e.InitiatorBindingID != a.before.OwnerBindingID || db.HcmPerPerson.Query().CountX(ctx) != people+added ||
 		db.HcmPerEffect.Query().Where(hcmpereffect.RevisionID(a.before.ID)).CountX(ctx) != 1 || approved.CountX(ctx) != 1 {
 		t.Fatal("重复生效、重新审批或原提交身份改变")
 	}
