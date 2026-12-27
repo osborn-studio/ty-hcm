@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"go-wind-admin/pkg/entgo/viewer"
+	"strconv"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func confirmDay65(ctx context.Context, db *ent.Client, q data.FollowupRequest, i
 		return err
 	}
 	// 领取提交后再模拟单日真实项的受控回执。
-	receipt := perstore.DeliveryReceipt{Line: l.Line, Attempt: l.Attempt, Result: "CLOSED", Key: "row-65", Ref: "signed-65"}
+	receipt := perstore.DeliveryReceipt{Line: l.Line, Attempt: l.Attempt, Result: "CLOSED", Key: "row-65-" + strconv.FormatInt(id, 10), Ref: "signed-65-" + strconv.FormatInt(id, 10)}
 	return roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		_, e := data.ApplyDeliveryReceipt(ctx, tx, l, data.DeliveryAnswer{At: l.Until.Add(-time.Second), Actor: q.Actor, Authorized: true, Trusted: true, Receipt: receipt})
 		return e
