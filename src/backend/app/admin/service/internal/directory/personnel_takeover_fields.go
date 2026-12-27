@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -74,7 +75,7 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	}
 	// 按当前账套日核实候选人及其归并身份所在门店。
 	now := t.Now.In(zone)
-	set := perstore.CandidateScope{Tenant: t.row.TenantID, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC), InProgress: t.candidateDockets}
+	set := perstore.CandidateScope{Tenant: t.row.TenantID, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC), InProgress: CandidateDockets(t.ctx, t.Tx, t.row.TenantID)}
 	for _, v := range rows {
 		set.People = append(set.People, v.ID)
 		if v.CanonicalID != nil {
@@ -92,19 +93,26 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	return nil
 }
 
-// candidateDockets 与组织变动共用当前版和执行凭据，缺引用或凭据不全仍保护两侧门店。
-func (t *approvalTicket) candidateDockets(rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
-	x := personnelImpact{tenant: t.row.TenantID, tx: t.Tx}
+// CandidateDockets 与组织变动共用当前版和执行凭据，缺引用或凭据不全仍保护两侧门店。
+func CandidateDockets(ctx context.Context, tx *ent.Tx, tenant int64) perstore.DocketFilter {
+	x := personnelImpact{tenant: tenant, tx: tx}
+	return func(rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
+		return x.inProgress(ctx, rows)
+	}
+}
+
+// inProgress 在调用方事务内批量核对这些登记的原单、当前版及办结依据。
+func (x personnelImpact) inProgress(ctx context.Context, rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
 	refs := docketRefs{personnelImpact: x, roots: map[int64]*ent.HcmCase{}, versions: map[int64]*ent.HcmRevision{}, actions: map[int64]*ent.HcmExecution{}}
 	for _, row := range rows {
 		refs.cases = append(refs.cases, row.CaseID)
 		refs.revisions = append(refs.revisions, row.RevisionID)
 	}
 	// 与组织检查相同的原单、修订、执行顺序，不在循环中查询。
-	if err := refs.lockCases(t.ctx); err != nil {
+	if err := refs.lockCases(ctx); err != nil {
 		return nil, err
 	}
-	if err := refs.lockActions(t.ctx); err != nil {
+	if err := refs.lockActions(ctx); err != nil {
 		return nil, err
 	}
 	var open []*ent.HcmPerDocket

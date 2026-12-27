@@ -194,10 +194,8 @@ func (t *approvalTicket) namesReady() error {
 		return err
 	}
 	// 首稿与换版接手都需复验候选全集，包括先前已核实无人。
-	if t.row.FormKey == "entry" && row.OwnerEpoch > 1 {
-		if _, err := t.latestNames(&op); err != nil {
-			return err
-		}
+	if err := t.checkHandlerScope(&op); err != nil {
+		return err
 	}
 	for _, r := range op.Names {
 		if r.State != "COMPLETED" || valueOf(r.Verdict) != "DISTINCT" || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
@@ -208,6 +206,19 @@ func (t *approvalTicket) namesReady() error {
 		}
 	}
 	return nil
+}
+
+// checkHandlerScope 审批人和查验人的权限不能替代本代接手人。
+func (t *approvalTicket) checkHandlerScope(op *perstore.Takeover) error {
+	if t.row.FormKey != "entry" || op.Docket.OwnerEpoch <= 1 {
+		return nil
+	}
+	handler, ok := t.currentHandler()
+	if !ok {
+		return ErrForbidden
+	}
+	_, err := t.nameScope(op, handler)
+	return err
 }
 
 // currentHandler 按当前办理代和历史绑定还原经办。已批准后的交接不影响 t.Value.Owner。

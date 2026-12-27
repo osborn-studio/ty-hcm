@@ -73,7 +73,7 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if action != "SUBMIT" && action != "APPROVE" {
 		return nil
 	}
-	if err := t.approvalPeriods(d, action); err != nil || action != "SUBMIT" {
+	if err := t.checkHandledEntry(d, action); err != nil || action != "SUBMIT" {
 		return err
 	}
 	// 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
@@ -83,6 +83,17 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	}
 	t.docketBasis = basis
 	return t.checkSubmissionPolicy()
+}
+
+// checkHandledEntry 独立终审人不得替接手经办人补足范围，退回和撤回不受影响。
+func (t *approvalTicket) checkHandledEntry(d *ent.HcmPerDocket, action string) error {
+	if err := t.approvalPeriods(d, action); err != nil {
+		return err
+	}
+	if action == "APPROVE" && t.row.FormKey == "entry" && d.OwnerEpoch > 1 {
+		return t.namesReady()
+	}
+	return nil
 }
 
 // checkSubmissionPolicy 按送审时的账套自然日核对整套签发节点，随后才按同店或跨店选择实际步骤。
