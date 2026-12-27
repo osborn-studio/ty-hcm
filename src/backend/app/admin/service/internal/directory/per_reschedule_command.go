@@ -138,7 +138,7 @@ func (x *workSession) rescheduleVacancy(t *approvalTicket, root *data.Reschedule
 	if err != nil {
 		return nil, err
 	}
-	order = dateSeatOrder(order, extra)
+	order = dateSeatOrder(order, extra, 0)
 	// 判定层给出的区间必须与锁内拟占区间完全一致。
 	return func(p orgfacts.Period) ([]string, bool) {
 		if p != extra {
@@ -150,8 +150,8 @@ func (x *workSession) rescheduleVacancy(t *approvalTicket, root *data.Reschedule
 }
 
 // dateSeatOrder 独立段号避免原修订被当重放，原岗位与免占依据保持不变。
-func dateSeatOrder(order data.SeatOrder, extra orgfacts.Period) data.SeatOrder {
-	order.Document.RevisionID = 0
+func dateSeatOrder(order data.SeatOrder, extra orgfacts.Period, revision int64) data.SeatOrder {
+	order.Document.RevisionID = revision
 	order.Original = perstore.SeatProof{}
 	order.Jobs = append([]data.SeatJob(nil), order.Jobs...)
 	order.Jobs[0].Need.Job += ":DATE"

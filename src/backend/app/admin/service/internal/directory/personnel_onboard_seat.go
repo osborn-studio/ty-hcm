@@ -23,24 +23,54 @@ func (t *approvalTicket) seatDocument() data.SeatDocument {
 // seatOrder 目标公司和门店按受理时核准的接收段取值，支援沿用派出段。
 func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
 	s := t.seat
-	end, err := t.holdUntil()
-	if err != nil {
-		return data.SeatOrder{}, err
-	}
+	// 调入门店不合法时仅在无固定单位时拒绝。
 	id, err := per.PlatformID(s.Store)
 	if err != nil && s.OriginalUnit() == "" {
 		return data.SeatOrder{}, ErrConflict
 	}
+	// 岗位需求按原到岗日和冻结期间组装。
+	need, err := t.rosterNeed(s)
+	if err != nil {
+		return data.SeatOrder{}, err
+	}
+	return t.seatDateOrder(t.seatJob(need, int64(id))), nil
+}
+
+// rosterNeed 原或改期单都从同一冻结到岗日计算岗位需求，不改原段号。
+func (t *approvalTicket) rosterNeed(s perstore.SeatProof) (per.SeatNeed, error) {
+	end, err := t.holdUntil()
+	if err != nil {
+		return per.SeatNeed{}, err
+	}
 	day, err := time.Parse(time.DateOnly, s.Arrival)
 	if err != nil {
-		return data.SeatOrder{}, ErrConflict
+		return per.SeatNeed{}, ErrConflict
 	}
 	need := per.SeatNeed{Job: s.Segment, Kind: "PRIMARY", Quota: s.Quota, Period: rosterSpan(day, end), FTE: s.Amount}
 	// 只有兼职独立占用有限期间，调入取接收段的名额。
 	if end != nil {
 		need.Kind = "PART_TIME"
 	}
-	return t.seatJob(need, int64(id)), nil
+	return need, nil
+}
+
+// seatDateOrder 改期子单只把新增日期段按独立段号送入正式分配。
+func (t *approvalTicket) seatDateOrder(order data.SeatOrder) data.SeatOrder {
+	// 非改期子单保持原岗位和原修订。
+	if !t.dateChild() {
+		return order
+	}
+	// 早到只占新增的 [新日, 原日) 段。
+	extra, ok := (data.DateSpan{Original: t.seat.Arrival, Next: t.body.Data.GetArrivalDate()}).Additions()
+	if !ok {
+		return order
+	}
+	return dateSeatOrder(order, extra, t.row.ID)
+}
+
+// dateChild 只有关联改期子单走差额占位，原单保持原规则。
+func (t *approvalTicket) dateChild() bool {
+	return t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE"
 }
 
 // seatJob 调入使用接收岗位和单位，其他业务沿用本人岗位依据。

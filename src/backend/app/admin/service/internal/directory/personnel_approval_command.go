@@ -280,7 +280,7 @@ func (t *approvalTicket) receipt() *api.PersonnelApprovalReceipt {
 
 // logApproval 业务行、受理与事件必须同事务生效。
 func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
-	c, err := t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
+	c, err := t.approvalCommandRow(req)
 	if err != nil {
 		return err
 	}
@@ -296,6 +296,21 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 		return err
 	}
 	return t.finishDocket(c)
+}
+
+
+// approvalCommandRow 改期子单沿用入口先登记的原单受理号，普通审批仍新记命令。
+func (t *approvalTicket) approvalCommandRow(req flow.Request) (*ent.HcmCommand, error) {
+	if t.sourceKind() == "ENTRY_DATE" && req.ActionCode == "PER_RESCHEDULE" {
+		old, err := t.priorRow(req)
+		if err != nil && !ent.IsNotFound(err) {
+			return nil, err
+		}
+		if old != nil {
+			return old, nil
+		}
+	}
+	return t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
 }
 
 // previewReceipt 只投影批准范围内的字段。

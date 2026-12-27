@@ -168,7 +168,7 @@ func conclusion(row *ent.HcmPerReview) VerifyConclusion {
 	if row.ProofID != nil {
 		proof = *row.ProofID
 	}
-	pass := row.State == "PASSED" || row.Verdict != nil && *row.Verdict == "CONFIRMED"
+	pass := row.State == "PASSED" || row.State == "PASS" || row.Verdict != nil && *row.Verdict == "CONFIRMED"
 	return VerifyConclusion{Item: row.ObjectKey, Generation: row.Generation, Pass: pass, Proof: proof,
 		Verdict: valueOf(row.Verdict), State: row.State, Actor: row.ActorKey, Principal: principal,
 		Member: int64(row.MemberID), Binding: row.BindingID, At: at}

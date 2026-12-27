@@ -185,6 +185,10 @@ func (t *approvalTicket) submitDocket() error {
 	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
 		return ErrConflict
 	}
+	// 改期预览已在原单锁内复核同名结论，子单没有第二套发单查重来源。
+	if row.Kind == "ENTRY_DATE" {
+		return nil
+	}
 	return t.namesReady()
 }
 

@@ -37,17 +37,23 @@ func (s RescheduleScope) valid() bool {
 	return s.Tenant > 0 && s.Book > 0 && s.Case > 0
 }
 
-// dateStageChange 日期进度从哪一阶段前进到哪一阶段，由调用方按已读结果给出。
-type dateStageChange struct {
+// DateStageChange 日期进度从哪一阶段前进到哪一阶段，由调用方按已读结果给出。
+type DateStageChange struct {
 	From string // 页面读到的当前阶段
 	To   string // 本次要写入的阶段
 }
 
-// rescheduleQuery 按请求号回读时的操作人和请求号。
-type rescheduleQuery struct {
+// dateStageChange 保留仓储包内旧名。
+type dateStageChange = DateStageChange
+
+// RescheduleQuery 按请求号回读时的操作人和请求号。
+type RescheduleQuery struct {
 	Actor   string // 提交改期的经办
 	Request string // 请求号
 }
+
+// rescheduleQuery 保留仓储包内旧名。
+type rescheduleQuery = RescheduleQuery
 
 // RescheduleRoot 一次锁内装载的原单、已批修订、原执行和关联改期。
 // 改期与原入职是两条修订和两条执行，任何一侧缺失都不能进入改期判定。
@@ -299,7 +305,7 @@ func openInstruction(ctx context.Context, tx *ent.Tx, s rescheduleScope, exec *e
 }
 
 // SetDateStage 原单日期进度按当前阶段条件更新，旧页不能覆盖已前进的办理。
-func SetDateStage(ctx context.Context, tx *ent.Tx, s rescheduleScope, c dateStageChange) (*ent.HcmPerDocket, error) {
+func SetDateStage(ctx context.Context, tx *ent.Tx, s rescheduleScope, c DateStageChange) (*ent.HcmPerDocket, error) {
 	if tx == nil || !s.valid() || !dateStage(c.From) || !dateStage(c.To) || c.From == c.To {
 		return nil, flow.ErrInvalid
 	}
@@ -330,7 +336,7 @@ func dateStage(stage string) bool {
 }
 
 // ReadRescheduleCommand 回读同一请求号的改期受理，未知请求不得返回别的关联单。
-func ReadRescheduleCommand(ctx context.Context, db *ent.Client, s rescheduleScope, q rescheduleQuery) (*ent.HcmCommand, error) {
+func ReadRescheduleCommand(ctx context.Context, db *ent.Client, s rescheduleScope, q RescheduleQuery) (*ent.HcmCommand, error) {
 	if db == nil || !s.valid() || q.Actor == "" || q.Request == "" {
 		return nil, flow.ErrInvalid
 	}

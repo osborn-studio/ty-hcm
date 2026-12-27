@@ -30,15 +30,15 @@ func reschedulePreview(work *directory.RescheduleWork, day string) *api.Reschedu
 
 // SubmitReschedule 在子单写入口接入前按依赖缺失拒绝，不返回空成功。
 func (s *Platform) SubmitReschedule(ctx context.Context, in *api.RescheduleSubmitRequest) (*api.RescheduleSubmitReply, error) {
-	return approvalCall(ctx, s, in, func(directory.Workflow) (*api.RescheduleSubmitReply, error) {
-		return nil, data.ErrPERDependency
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.RescheduleSubmitReply, error) {
+		return w.SubmitReschedule(ctx, in, reschedulePreview)
 	})
 }
 
 // ReadReschedule 在命令回读接入前按依赖缺失拒绝，不捏造结果。
 func (s *Platform) ReadReschedule(ctx context.Context, in *api.RescheduleReadRequest) (*api.RescheduleReadReply, error) {
-	return approvalCall(ctx, s, in, func(directory.Workflow) (*api.RescheduleReadReply, error) {
-		return nil, data.ErrPERDependency
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.RescheduleReadReply, error) {
+		return w.ReadReschedule(ctx, in)
 	})
 }
 
