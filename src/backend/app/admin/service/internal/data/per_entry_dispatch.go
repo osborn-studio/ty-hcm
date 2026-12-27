@@ -25,26 +25,10 @@ func (r SecretRepo) dispatchNames(ctx context.Context, tx *ent.Tx, in nameSubmit
 	if err != nil {
 		return err
 	}
-	// 摘要必须包含候选的现行工作，和后续核对重建保持同源。
-	q := ProfileWorkQuery{Tenant: d.TenantID, At: in.At}
-	if err = q.nameWorks(ctx, tx, cands); err != nil {
-		return err
-	}
-	aliases, err := tenantAliases(ctx, tx, d.TenantID)
+	set, err := r.firstNameSet(ctx, tx, d, cands, owner, in.At)
 	if err != nil {
 		return err
 	}
-	handler := owner.personKey
-	if !owner.valid {
-		handler = d.SubjectKey
-	}
-	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: d.OwnerBindingID,
-		Epoch: d.MatchEpoch, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: []string{handler}, Rows: cands}
-	keys := append([]string{d.SubjectKey, handler}, set.Handlers...)
-	for _, v := range cands {
-		keys = append(keys, v.Person, v.Owner)
-	}
-	set.Aliases = takeoverAliases(keys, aliases)
 	digest := set.Digest()
 	if digest == "" {
 		return roles.ErrConflict
@@ -82,6 +66,39 @@ func (r SecretRepo) dispatchNames(ctx context.Context, tx *ent.Tx, in nameSubmit
 		}
 	}
 	return nil
+}
+
+// FirstNameSet 首次派发与 HR 回读共用同一摘要口径。
+func (r SecretRepo) FirstNameSet(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate, at time.Time) (perstore.CandidateSet, error) {
+	owner, err := currentOwner(ctx, tx, d)
+	if err != nil {
+		return perstore.CandidateSet{}, err
+	}
+	return r.firstNameSet(ctx, tx, d, cands, owner, at)
+}
+
+// firstNameSet 摘要必须包含候选现行工作和归并链，后续核对才能复算。
+func (r SecretRepo) firstNameSet(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate, owner ownerState, at time.Time) (perstore.CandidateSet, error) {
+	q := ProfileWorkQuery{Tenant: d.TenantID, At: at}
+	if err := q.nameWorks(ctx, tx, cands); err != nil {
+		return perstore.CandidateSet{}, err
+	}
+	aliases, err := tenantAliases(ctx, tx, d.TenantID)
+	if err != nil {
+		return perstore.CandidateSet{}, err
+	}
+	handler := owner.personKey
+	if !owner.valid {
+		handler = d.SubjectKey
+	}
+	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: d.OwnerBindingID,
+		Epoch: d.MatchEpoch, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: []string{handler}, Rows: cands}
+	keys := append([]string{d.SubjectKey, handler}, set.Handlers...)
+	for _, v := range cands {
+		keys = append(keys, v.Person, v.Owner)
+	}
+	set.Aliases = takeoverAliases(keys, aliases)
+	return set, nil
 }
 
 // ownerState 只取本单锁内重读的现任经办，不沿用提交员工身份。
