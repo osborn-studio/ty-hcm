@@ -34,6 +34,11 @@ func (r UploadRepo) Attach(ctx context.Context, p UploadPlan, a Adoption) (Uploa
 	if p.Category == "IMPORT" || a.Bind == nil || !p.belongs(a.Use) {
 		return UploadedAsset{}, roles.ErrInvalid
 	}
+	return withPartArea(ctx, r.Store, p.Tenant, func(c context.Context) (UploadedAsset, error) { return r.attach(c, p, a) })
+}
+
+// attach 已持临时件互斥，归属回调沿用本次事务。
+func (r UploadRepo) attach(ctx context.Context, p UploadPlan, a Adoption) (UploadedAsset, error) {
 	tx, row, err := r.locked(ctx, p)
 	if err != nil {
 		return UploadedAsset{}, err

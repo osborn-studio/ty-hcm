@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"image"
 	"image/png"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,7 +72,13 @@ func materialSources(t *testing.T, d *Database) *materialFixture {
 		t.Fatal("合成来源不符合正式保护", err)
 	}
 	f := &materialFixture{db: d, ctx: viewer.NewSystemViewerContext(t.Context()), decision: data.PurgeKeep}
-	f.store = data.SecretRepo{DB: d.Client, Keys: materialKeys(t), Uses: data.UseGuard{Clock: f, Scopes: materialScopes},
+	var lock sync.Mutex
+	jobs := data.MaterialJobs{WithParts: func(c context.Context, _ int64, run func(context.Context) error) error {
+		lock.Lock()
+		defer lock.Unlock()
+		return run(c)
+	}}
+	f.store = data.SecretRepo{Jobs: jobs, Session: roles.Actor{TenantID: 1, BookID: 1, UserID: 31, MembershipID: 31}, DB: d.Client, Keys: materialKeys(t), Uses: data.UseGuard{Clock: f, Scopes: materialScopes},
 		Authorize: func(context.Context, *ent.Tx, data.SecretRead) (string, error) {
 			return materialDigest([]byte("access")), nil
 		}}

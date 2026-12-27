@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"os"
 	"strings"
 	"testing"
@@ -33,6 +34,10 @@ func db19(t *testing.T) (*ent.Client, context.Context) {
 	if err = db.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// 资料请求与平台企业共用同一锁行。
+	db.Client.HcmTenantGuard.Create().SetID(1).ExecX(ctx)
+	db.Client.HcmBook.Create().SetID(2).SetTenantID(1).SetCode("TEST").SetName("合成").SetTimeZone("UTC").ExecX(ctx)
+	seedJobs19(t, ctx, db.Client)
 	return db.Client, ctx
 }
 
@@ -42,7 +47,7 @@ func repo19(t *testing.T, db *ent.Client, keys []SecretKey) SecretRepo {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return SecretRepo{DB: db, Keys: ring, Uses: UseGuard{Clock: clock56(PurgeKeep), Scopes: scope56}, Authorize: func(context.Context, *ent.Tx, SecretRead) (string, error) {
+	return SecretRepo{Jobs: jobs19(), Session: roles.Actor{TenantID: 1, BookID: 2, UserID: 7, MembershipID: 3}, DB: db, Keys: ring, Uses: UseGuard{Clock: clock56(PurgeKeep), Scopes: scope56}, Authorize: func(context.Context, *ent.Tx, SecretRead) (string, error) {
 		return strings.Repeat("b", 64), nil
 	}}
 }

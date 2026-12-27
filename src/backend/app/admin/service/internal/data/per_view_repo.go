@@ -13,7 +13,7 @@ import (
 )
 
 // ViewRepo 所有回调使用传入的事务。缺失的职责适配不得退回普通查看。
-// Revision 先按 15.3 锁账号、企业、人员和原单。后续授权及用途复核不能反向补锁。
+// Revision 只复核已锁的修订。后续授权及用途复核不能反向补锁。
 type ViewRepo struct {
 	Store     SecretRepo                                                                            // 同企业资料库
 	Revision  func(context.Context, *ent.Tx, per.ViewRequest) (per.OriginalSet, error)              // 0014 锁定原单、修订、经办链和步骤
@@ -110,6 +110,9 @@ func (r ViewRepo) begin(ctx context.Context, q per.ViewRequest) (frame *viewFram
 			cleanup.Finish(tx.Rollback)
 		}
 	}()
+	if err = r.Store.lockRequest(ctx, tx, viewTarget(q.Route)); err != nil {
+		return nil, nil, errSecret
+	}
 	// 只在成功匹配具体件版后把事务交给传送方。
 	frame, err = r.current(ctx, tx, q)
 	if err != nil {

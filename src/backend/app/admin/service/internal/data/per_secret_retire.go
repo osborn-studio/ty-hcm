@@ -64,20 +64,27 @@ func (r SecretRepo) unload(ctx context.Context, e KeyEdition, reconcile func(con
 	if ctx.Err() != nil || !k.registered(e) {
 		return errSecret
 	}
-	// 未核实旧写者停用、备份、孤件和外部副本时不能继续。
-	if err := reconcile(ctx, e); err != nil {
-		return secretDenied(err)
+	// 临时块盘点要与清理使用同一个事务外互斥。
+	if e.Item == "TEMP" {
+		return r.Jobs.withParts(ctx, e.Tenant, func(c context.Context) error { return r.drain(c, e, reconcile) })
 	}
-	return r.drain(ctx, e)
+	return r.drain(ctx, e, reconcile)
 }
 
 // drain 先排空同企业已进入事务的写入，再用新的查询快照核对存量。
-func (r SecretRepo) drain(ctx context.Context, e KeyEdition) error {
+func (r SecretRepo) drain(ctx context.Context, e KeyEdition, reconcile func(context.Context, KeyEdition) error) error {
 	tx, err := r.DB.Tx(ctx)
 	if err != nil {
 		return err
 	}
 	defer cleanup.Finish(tx.Rollback)
+	if err = lockScheduled(ctx, tx, e.Tenant, jobSource[KeyEdition]{e, r.Jobs.Retire}); err != nil {
+		return err
+	}
+	// 无真实任务不得触发外部核对，未核实旧写及备份不得卸载。
+	if err = reconcile(ctx, e); err != nil {
+		return secretDenied(err)
+	}
 	if err = keyFence(ctx, tx, e.Tenant, true); err != nil {
 		return err
 	}

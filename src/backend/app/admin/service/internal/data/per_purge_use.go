@@ -130,12 +130,30 @@ func (p *purgeTxn) revoke(ctx context.Context, list []PurgeUse) error {
 // Seal 业务锁内关闭到期份额，只有最后用途结束才能封底件并生成清除代次。
 func (r PurgeRepo) Seal(ctx context.Context, ref SecretRef) (per.PurgeKey, error) {
 	k := per.PurgeKey{Tenant: ref.Tenant, ID: ref.ID, UID: ref.UID, Item: ref.Item}
+	if r.WithLock == nil {
+		return r.sealRef(ctx, k, ref.Version)
+	}
+	var out per.PurgeKey
+	result := errSecret
+	// 先锁不可变对象标识，再由后台保存期任务取企业锁。
+	err := r.WithLock(ctx, k, func(c context.Context) error {
+		out, result = r.sealRef(c, k, ref.Version)
+		return result
+	})
+	if err != nil || result != nil {
+		return per.PurgeKey{}, errSecret
+	}
+	return out, nil
+}
+
+// sealRef 仅库内密文可以没有外置对象删除互斥。
+func (r PurgeRepo) sealRef(ctx context.Context, k per.PurgeKey, version int64) (per.PurgeKey, error) {
 	p, err := r.locked(ctx, k)
 	if err != nil {
 		return per.PurgeKey{}, err
 	}
 	defer cleanup.Finish(p.Rollback)
-	if p.row.Version != ref.Version || p.row.EraseState != "OPEN" {
+	if p.row.ObjectKey != nil && r.WithLock == nil || p.row.Version != version || p.row.EraseState != "OPEN" {
 		return per.PurgeKey{}, errSecret
 	}
 	plan, err := p.inspect(ctx)

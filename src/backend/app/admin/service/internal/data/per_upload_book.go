@@ -25,6 +25,11 @@ func (r UploadRepo) Workbook(ctx context.Context, p UploadPlan, run func(context
 	if p.Category != "IMPORT" || run == nil {
 		return roles.ErrInvalid
 	}
+	return r.Store.Jobs.withParts(ctx, p.Tenant, func(c context.Context) error { return r.workbook(c, p, run) })
+}
+
+// workbook 原批与逐人副本共用同一存储互斥，回调只使用传入事务。
+func (r UploadRepo) workbook(ctx context.Context, p UploadPlan, run func(context.Context, *ent.Tx, *ImportSource) error) error {
 	tx, row, err := r.locked(ctx, p)
 	if err != nil {
 		return err

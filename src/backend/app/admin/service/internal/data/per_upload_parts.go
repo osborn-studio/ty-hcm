@@ -63,7 +63,8 @@ func (r UploadRepo) Receive(ctx context.Context, q UploadPart) (int, error) {
 	if err != nil || int64(len(plain)) != q.Size || sumText(plain) != q.Digest {
 		return 0, roles.ErrInvalid
 	}
-	return r.ready(ctx, q, row, plain)
+	// 客户端传输结束后才取删除互斥，随后另开就绪事务。
+	return withPartArea(ctx, r.Store, q.Plan.Tenant, func(c context.Context) (int, error) { return r.ready(c, q, row, plain) })
 }
 
 // acceptPart 仅在重取上传锁、密钥版本及当前占位之后落盘。

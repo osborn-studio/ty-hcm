@@ -42,6 +42,8 @@ func TestPER0021Guarded(t *testing.T) {
 // viewRepo 只有身份、范围和修订集合使用合成依据，传输和持久化均用实际实现。
 func (f *materialFixture) viewRepo(a data.UploadedAsset) data.ViewRepo {
 	r := data.ViewRepo{Store: f.store}
+	// 与原单经办人分开提供真实的查看账号。
+	r.Store.Session.UserID, r.Store.Session.MembershipID = 32, 32
 	r.Revision = func(context.Context, *ent.Tx, per.ViewRequest) (per.OriginalSet, error) {
 		file := per.Original{ID: a.ID, Edition: a.Edition, Category: a.Category, Secret: a.Ref.ID, UID: a.Ref.UID, Scope: "case-a"}
 		return per.OriginalSet{Document: "ID", Confirmed: true, Files: []per.Original{file}}, nil

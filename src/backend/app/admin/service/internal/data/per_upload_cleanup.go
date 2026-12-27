@@ -16,6 +16,41 @@ func (r UploadRepo) Sweep(ctx context.Context, tenant, after int64) (int64, erro
 	if tenant <= 0 || after < 0 || r.Store.DB == nil || r.Store.Keys == nil || r.Store.Keys.tenant != tenant {
 		return 0, errSecret
 	}
+	return withPartArea(ctx, r.Store, tenant, func(c context.Context) (int64, error) { return r.sweep(c, tenant, after) })
+}
+
+// withPartArea 与外删使用同一互斥，取锁或回调失败时不返回业务结果。
+func withPartArea[T any](ctx context.Context, store SecretRepo, tenant int64, run func(context.Context) (T, error)) (T, error) {
+	var out, zero T
+	if store.Keys == nil || tenant != store.Keys.tenant {
+		return zero, errSecret
+	}
+	err := store.Jobs.withParts(ctx, tenant, func(c context.Context) error {
+		var inner error
+		out, inner = run(c)
+		return inner
+	})
+	if err != nil {
+		return zero, err
+	}
+	return out, nil
+}
+
+// withParts 必须先取得删除互斥，覆盖封闭、实际删除和独立回填。
+func (j MaterialJobs) withParts(ctx context.Context, tenant int64, run func(context.Context) error) error {
+	if j.WithParts == nil {
+		return errSecret
+	}
+	result := errSecret
+	err := j.WithParts(ctx, tenant, func(c context.Context) error { result = run(c); return result })
+	if err != nil {
+		return err
+	}
+	return result
+}
+
+// sweep 未确认封闭提交时不删除，回填失败仍可按原前缀查证。
+func (r UploadRepo) sweep(ctx context.Context, tenant, after int64) (int64, error) {
 	ids, err := r.closeDue(ctx, tenant, after)
 	if err != nil || len(ids) == 0 {
 		return 0, err
@@ -24,17 +59,30 @@ func (r UploadRepo) Sweep(ctx context.Context, tenant, after int64) (int64, erro
 	if perstore.SweepParts(tenant, ids) != nil {
 		return 0, errSecret
 	}
-	err = r.Store.DB.HcmPerPart.Update().Where(part.TenantID(tenant), part.UploadIDIn(ids...), part.State("CLOSED")).
-		SetState("PURGED").AddVersion(1).Exec(ctx)
-	if err != nil {
+	if err = r.confirmSweep(ctx, tenant, ids); err != nil {
 		return 0, errSecret
 	}
 	return ids[len(ids)-1], nil
 }
 
+// confirmSweep 删除后重新取得同一类任务锁才能更新已封闭分块。
+func (r UploadRepo) confirmSweep(ctx context.Context, tenant int64, ids []int64) error {
+	tx, err := r.sweepTx(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	defer cleanup.Finish(tx.Rollback)
+	err = tx.HcmPerPart.Update().Where(part.TenantID(tenant), part.UploadIDIn(ids...), part.State("CLOSED")).
+		SetState("PURGED").AddVersion(1).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // closeDue 合件和清理共用上传行锁，不能改变已归单回执。
 func (r UploadRepo) closeDue(ctx context.Context, tenant, after int64) ([]int64, error) {
-	tx, err := r.Store.DB.Tx(ctx)
+	tx, err := r.sweepTx(ctx, tenant)
 	if err != nil {
 		return nil, errSecret
 	}
@@ -61,4 +109,17 @@ func sealParts(ctx context.Context, tx *ent.Tx, tenant int64, ids []int64) error
 	}
 	return tx.HcmPerPart.Update().Where(part.TenantID(tenant), part.UploadIDIn(ids...), part.StateIn("PENDING", "READY")).
 		SetState("CLOSED").AddVersion(1).Exec(ctx)
+}
+
+// sweepTx 两次自管事务均须由真实清理任务发起。
+func (r UploadRepo) sweepTx(ctx context.Context, tenant int64) (*ent.Tx, error) {
+	tx, err := r.Store.DB.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err = lockScheduled(ctx, tx, tenant, jobSource[int64]{tenant, r.Store.Jobs.Sweep}); err != nil {
+		cleanup.Finish(tx.Rollback)
+		return nil, errSecret
+	}
+	return tx, nil
 }

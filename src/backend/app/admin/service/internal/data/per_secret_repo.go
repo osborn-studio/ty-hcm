@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -14,6 +15,8 @@ import (
 
 // SecretRepo 注入同一企业的密钥簿和由上游实现的实时权限复核。
 type SecretRepo struct {
+	Jobs      MaterialJobs                                               // 可选的受控调度来源，未安装不得退钥或清扫临时件。
+	Session   roles.Actor                                                // 仅自管请求使用的真实登录人和选账。
 	Uses      UseGuard                                                   // 读、识别和复制在现有锁内核对逐份期限和混件
 	DB        *ent.Client                                                // 用于建立查阅凭据的独立事务
 	Keys      *SecretKeys                                                // 库外核准的用途版本

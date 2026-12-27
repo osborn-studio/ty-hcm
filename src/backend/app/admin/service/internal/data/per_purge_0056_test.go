@@ -2,7 +2,9 @@
 package data
 
 import (
+	"context"
 	"crypto/rand"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,6 +121,12 @@ func (f *trial56) notSealed(t *testing.T) {
 
 // external 在库内改成合成外置定位，不能依此直接访问文件。
 func (f *trial56) external(t *testing.T) per.PurgeKey {
+	var lock sync.Mutex
+	f.repo.WithLock = func(ctx context.Context, _ per.PurgeKey, run func(context.Context) error) error {
+		lock.Lock()
+		defer lock.Unlock()
+		return run(ctx)
+	}
 	f.scope.Size = uint64(len(*f.row().Cipher))
 	f.row().Update().ClearCipher().SetObjectKey(rand.Text()).ExecX(f.ctx)
 	return f.seal(t)

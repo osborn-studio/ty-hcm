@@ -23,20 +23,21 @@ type UploadRepo struct {
 
 // UploadPlan 由可信会话、原业务和声明构建，不接受原始文件名。
 type UploadPlan struct {
-	Tenant    int64  // 所属企业
-	Book      int64  // 收件账套
-	Member    int64  // 当前成员
-	Binding   int64  // 实际绑定
-	Actor     string // 操作者
-	Principal string // 被代理人
-	Command   int64  // 已登记的全局唯一上传命令
-	Target    string // 稳定业务对象和模板意图
-	Category  string // 材料槽位或导入
-	Sequence  int32  // 同类序号
-	Edition   int64  // 材料或模板版本
-	Extension string // 规范扩展名
-	Size      int64  // 声明全件字节数
-	Digest    string // 声明完整内容摘要
+	Case, Person int64  // 由上游受控来源指定的原单和人员，导入前可为空。
+	Tenant       int64  // 所属企业
+	Book         int64  // 收件账套
+	Member       int64  // 当前成员
+	Binding      int64  // 实际绑定
+	Actor        string // 操作者
+	Principal    string // 被代理人
+	Command      int64  // 已登记的全局唯一上传命令
+	Target       string // 稳定业务对象和模板意图
+	Category     string // 材料槽位或导入
+	Sequence     int32  // 同类序号
+	Edition      int64  // 材料或模板版本
+	Extension    string // 规范扩展名
+	Size         int64  // 声明全件字节数
+	Digest       string // 声明完整内容摘要
 }
 
 // UploadTicket 可回查的进度，不能当成读取凭据。
@@ -91,7 +92,8 @@ func (r UploadRepo) guarded(ctx context.Context, p UploadPlan) (*ent.Tx, error) 
 		return nil, errSecret
 	}
 	// 未授权或缺少命令依据必须回滚。
-	if err = r.Guard(ctx, tx, p); err != nil {
+	target := materialTarget{tenant: p.Tenant, book: p.Book, user: int64(r.Store.Session.UserID), binding: p.Binding, root: p.Case, person: p.Person}
+	if p.Member != int64(r.Store.Session.MembershipID) || r.Store.lockRequest(ctx, tx, target) != nil || r.Guard(ctx, tx, p) != nil {
 		cleanup.Finish(tx.Rollback)
 		return nil, roles.ErrForbidden
 	}

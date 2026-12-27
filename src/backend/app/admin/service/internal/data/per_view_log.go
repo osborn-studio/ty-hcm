@@ -198,6 +198,9 @@ func (r ViewRepo) Failed(ctx context.Context, t per.ViewTicket) error {
 		return errSecretFault
 	}
 	defer cleanup.Finish(tx.Rollback)
+	if err = r.Store.lockRequest(ctx, tx, viewTarget(q.Route)); err != nil {
+		return errSecret
+	}
 	// 只复制原授准的同一份依据，不信任中断后的新请求。
 	row := abortable(ctx, tx, t)
 	if row == nil {

@@ -65,6 +65,10 @@ func (r SecretRepo) read(ctx context.Context, q SecretRead) ([]byte, error) {
 
 // authorizedRead 旧凭据不可代替实时判定。
 func (r SecretRepo) authorizedRead(ctx context.Context, tx *ent.Tx, q SecretRead) ([]byte, error) {
+	target := materialTarget{tenant: q.Ref.Tenant, book: q.Book, user: q.User, binding: q.Binding, secret: q.Ref.ID, use: q.Scope}
+	if err := r.lockRequest(ctx, tx, target); err != nil {
+		return nil, err
+	}
 	scope, err := r.Authorize(ctx, tx, q)
 	if err != nil || !digestCode.MatchString(scope) {
 		return nil, secretDenied(err)
