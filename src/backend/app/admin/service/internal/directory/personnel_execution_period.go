@@ -60,6 +60,10 @@ func (t *entryExecution) legacyPeriods() error {
 	if t.row.BusinessDate == nil || t.body.Term != nil && t.term == nil {
 		return ErrConflict
 	}
+	// 身份纠错只按原核准及独立期间依据办理，不改写异动段。
+	if p := t.body.Term; t.row.FormKey == "resolution" && p != nil && p.Axis == "RESOLUTION" && p.Resolution != nil && p.Day == t.row.BusinessDate.Format(time.DateOnly) {
+		return nil
+	}
 	return t.rejectLocked(&perstore.ExecutionRecord{Row: t.execution, At: t.Now}, *t.row.BusinessDate)
 }
 

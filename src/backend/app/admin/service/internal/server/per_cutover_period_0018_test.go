@@ -64,3 +64,17 @@ func TestPER0018OldDelivery(t *testing.T) {
 	}
 	a.statusAt(t, 0, "PROBATION")
 }
+
+// TestPER0018OldCorrection 独立纠错不是任职异动，切换后无锁时仍能按原批准收尾。
+func TestPER0018OldCorrection(t *testing.T) {
+	a := resolutionSetup(t)
+	a.call(t, resolutionPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
+	ready := a.resolveApproval(t, a.resolutionSource(t, "NUMBER", resolutionNumber()))
+	cutover18(t, a.approvalEnv)
+	q := entryAction(ready, "DISPATCH")
+	got := approvalConfirm(t, a.reader, q)
+	a.reader.call(t, approvalPath+"change", q, 200)
+	if got["execution"] != "APPLIED" || a.db.Client.HcmPerResolution.Query().CountX(viewer.NewSystemViewerContext(t.Context())) != 1 {
+		t.Fatal("切换误拦无锁的旧纠错或重复采用")
+	}
+}
