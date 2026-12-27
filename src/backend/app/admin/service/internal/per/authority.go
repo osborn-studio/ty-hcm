@@ -40,16 +40,25 @@ func personnelCatalog(action string) (personnelSpec, bool) {
 		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "write"}}, true
 	case "download":
 		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "original"}}, true
-	// 换工资卡由经办提交，卡面四项同属一笔写入。
-	case "requestCard":
-		return personnelSpec{state: "ACTIVE", flow: "submit", node: "submit",
-			fields: map[string]string{"bank.name": "write", "bank.number": "write", "bank.holder": "write", "bank.photo": "write"}}, true
+	// 换卡提交与核对各有固定阶段、节点和字段用途。
+	case "requestCard", "checkCard":
+		return cardCatalog(action), true
 	// 入职提交在草稿上写入工号和姓名，属于 submit 节点的 submit 操作。
 	case "entry":
 		return personnelSpec{state: "DRAFT", flow: "submit", node: "submit",
 			fields: map[string]string{"staffNo": "write", "name": "write"}}, true
 	}
 	return configOrFileSpec(action)
+}
+
+// cardCatalog 换卡提交写四项新卡资料，核对只读卡面并单列原照用途。
+func cardCatalog(action string) personnelSpec {
+	if action == "checkCard" {
+		return personnelSpec{state: "VERIFY", flow: "review", node: "card", fields: map[string]string{
+			"name": "read", "bank.name": "read", "bank.number": "read", "bank.holder": "read", "bank.photo": "original"}}
+	}
+	return personnelSpec{state: "ACTIVE", flow: "submit", node: "submit", fields: map[string]string{
+		"bank.name": "write", "bank.number": "write", "bank.holder": "write", "bank.photo": "write"}}
 }
 
 // configOrFileSpec 规则由有权准备人提交，待核版只能由另一位有确认资格的自然人核对。

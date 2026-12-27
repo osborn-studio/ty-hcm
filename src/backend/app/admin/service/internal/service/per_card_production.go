@@ -42,69 +42,122 @@ func (r *cardProduction) LockCard(ctx context.Context, tx *ent.Tx, photo int64) 
 	if r.session == nil || r.target.Person <= 0 || photo < 0 {
 		return CardBasis{}, roles.ErrInvalid
 	}
-	operator := r.session.Operator()
-	if err := operator.Lock(ctx, tx, 0, []int64{r.target.Person}); err != nil {
+	// 只有受理命令才持锁，预取依据只读同一事务。
+	if err := r.lockCard(ctx, tx); err != nil {
 		return CardBasis{}, err
 	}
-	works, err := r.session.Works(r.target.Person, r.session.Now())
+	person, works, err := r.cardSubject(ctx)
 	if err != nil {
 		return CardBasis{}, err
-	}
-	person, err := r.session.Person(r.target.Person)
-	if err != nil || person.TenantID != int64(operator.Actor.TenantID) {
-		return CardBasis{}, roles.ErrNotFound
 	}
 	scope, err := r.cardScope(ctx, tx, person, works)
 	if err != nil {
 		return CardBasis{}, err
 	}
-	edition := int64(0)
-	if photo > 0 {
-		if edition, err = cardPhoto(ctx, tx, person.ID, photo); err != nil {
-			return CardBasis{}, err
-		}
-	}
-	pending, err := cardPending(ctx, tx, person.ID)
+	// 照片版本和在办状态同事务回查，请求里的值只作定位。
+	edition, pending, err := r.cardState(ctx, tx, person.ID, photo)
 	if err != nil {
 		return CardBasis{}, err
 	}
 	return CardBasis{Scope: scope, Name: person.DisplayName, Photo: photo, Edition: edition, Pending: pending}, nil
 }
 
+// lockCard 受理命令锁本人，只读预取不持写锁。
+func (r *cardProduction) lockCard(ctx context.Context, tx *ent.Tx) error {
+	if r.command == nil {
+		return nil
+	}
+	return r.session.Operator().Lock(ctx, tx, 0, []int64{r.target.Person})
+}
+
+// cardState 回读照片版本和是否已有在办换卡。
+func (r *cardProduction) cardState(ctx context.Context, tx *ent.Tx, person, photo int64) (int64, bool, error) {
+	edition, err := cardEdition(ctx, tx, person, photo)
+	if err != nil {
+		return 0, false, err
+	}
+	pending, err := cardPending(ctx, tx, person)
+	return edition, pending, err
+}
+
+// cardSubject 读取本人和全部在职工作，跨企业一律视为不存在。
+func (r *cardProduction) cardSubject(ctx context.Context) (*ent.HcmPerPerson, []directory.ProfileWork, error) {
+	works, err := r.session.Works(r.target.Person, r.session.Now())
+	if err != nil {
+		return nil, nil, err
+	}
+	person, err := r.session.Person(r.target.Person)
+	if err != nil || person.TenantID != int64(r.session.Operator().Actor.TenantID) {
+		return nil, nil, roles.ErrNotFound
+	}
+	return person, works, nil
+}
+
+// cardEdition 未带照片时按零版本处理，其余只认本人在用原件。
+func cardEdition(ctx context.Context, tx *ent.Tx, person, photo int64) (int64, error) {
+	if photo <= 0 {
+		return 0, nil
+	}
+	return cardPhoto(ctx, tx, person, photo)
+}
+
 // cardScope 装配人员主体、完整授权、现值摘要和在办状态。
 func (r *cardProduction) cardScope(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson, works []directory.ProfileWork) (ProfileContext, error) {
-	operator, now := r.session.Operator(), r.session.Now()
-	grants, err := r.session.Grants("requestCard", person.PersonKey, works, profileFields("CARD"))
+	// 现值按业务日取唯一在用版本，缺失按首卡处理。
+	f, err := r.cardFacts(ctx, tx, person, works)
 	if err != nil {
 		return ProfileContext{}, err
 	}
-	ids := profileWorkIDs(works)
-	submitter := firstProfileGrant(grants, "requestCard", ids)
-	aliases, err := r.session.Aliases()
-	if err != nil {
-		return ProfileContext{}, err
-	}
-	sent, err := r.session.EntrySubmitted(person.ID, person.PersonKey)
-	if err != nil {
-		return ProfileContext{}, err
-	}
-	current, err := currentCardRef(ctx, tx, person, now)
-	if err != nil {
-		return ProfileContext{}, err
-	}
-	scope := ProfileContext{Tenant: person.TenantID, Book: operator.Actor.BookID, Subject: person.PersonKey, Works: ids,
-		Submitter: submitter, Aliases: aliases, EntrySubmitted: sent, Basis: profileDigest(person.ID, works, grants),
-		Profile: profileDigest(current.ProfileID, current.Edition, current.Secret)}
+	scope := ProfileContext{Tenant: person.TenantID, Book: r.session.Operator().Actor.BookID, Subject: person.PersonKey, Works: f.ids,
+		Submitter: f.submitter, Aliases: f.aliases, EntrySubmitted: f.sent, Basis: profileDigest(person.ID, works, f.grants),
+		Profile: profileDigest(f.current.ProfileID, f.current.Edition, f.current.Secret)}
 	if !scope.allows("requestCard") {
 		return ProfileContext{}, roles.ErrForbidden
 	}
-	r.workIDs, r.basis, r.tenant = ids, profileDigest(scope.Basis, scope.Profile, submitter.Authority), scope.Tenant
-	r.company, r.org = works[0].Use.Company, cardOrg(works[0].Store)
-	if r.expected != "" && r.expected != r.basis {
-		return ProfileContext{}, roles.ErrConflict
+	if err = r.bindScope(scope, person, works, f.submitter); err != nil {
+		return ProfileContext{}, err
 	}
-	r.checkers = r.session.CardCheckers(person.PersonKey, works)
 	return scope, nil
+}
+
+// cardFacts 一次取齐授权、别名、冻结入职和现值。
+type cardFacts struct {
+	grants    []per.ProfileGrant // 全部办理授权
+	ids       []int64            // 覆盖的工作
+	submitter per.ProfileGrant   // 实际办理人
+	aliases   map[string]string  // 本人别名
+	sent      bool               // 已有冻结入职
+	current   data.CardCurrent   // 在用整卡
+}
+
+// cardFacts 别名、冻结入职和现值都属于同一把锁内的排他条件。
+func (r *cardProduction) cardFacts(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson, works []directory.ProfileWork) (cardFacts, error) {
+	grants, err := r.session.Grants("requestCard", person.PersonKey, works, profileFields("CARD"))
+	if err != nil {
+		return cardFacts{}, err
+	}
+	f := cardFacts{grants: grants, ids: profileWorkIDs(works), submitter: firstProfileGrant(grants, "requestCard", profileWorkIDs(works))}
+	if f.aliases, err = r.session.Aliases(); err != nil {
+		return cardFacts{}, err
+	}
+	if f.sent, err = r.session.EntrySubmitted(person.ID, person.PersonKey); err != nil {
+		return cardFacts{}, err
+	}
+	f.current, err = currentCardRef(ctx, tx, person, r.session.Now())
+	return f, err
+}
+
+// bindScope 冻结本次范围版本并按回避规则列出待核来源。
+func (r *cardProduction) bindScope(scope ProfileContext, person *ent.HcmPerPerson, works []directory.ProfileWork, submitter per.ProfileGrant) error {
+	r.workIDs, r.basis, r.tenant = scope.Works, profileDigest(scope.Basis, scope.Profile, submitter.Authority), scope.Tenant
+	r.company, r.org = works[0].Use.Company, cardOrg(works[0].Store)
+	// 回执版本不一致时只允许重新预览，不能沿用旧依据。
+	if r.expected != "" && r.expected != r.basis {
+		return roles.ErrConflict
+	}
+	// 待核来源按团队逐一复算，本人和经办都被排除。
+	r.checkers = r.session.CardCheckers(person.PersonKey, submitter.Actor, works)
+	return nil
 }
 
 // cardOrg 门店稳定号即门店标识，解析失败时按缺省门店处理。
@@ -130,6 +183,7 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 	if r.command == nil || len(r.workIDs) == 0 || len(r.checkers) == 0 {
 		return roles.ErrConflict
 	}
+	// 卡号与原因先密封，再建立只引用摘要的修订。
 	refs, err := r.seal(ctx, tx, in)
 	if err != nil {
 		return err
@@ -138,6 +192,7 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 	revision := data.CardRevision{Tenant: k.Scope.Tenant, Book: k.Scope.Book, Command: r.command.ID, Person: r.target.Person,
 		Subject: k.Scope.Subject, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
 		Binding: operator.Binding, ActorKey: operator.Person, Card: refs[0], Reason: refs[1], Basis: r.basis, At: r.session.Now()}
+	// 原单、修订、参与人和待核行同事务建立。
 	row, err := data.CreateCardRevision(ctx, tx, revision)
 	if err != nil {
 		return err
@@ -157,6 +212,7 @@ func (r *cardProduction) seal(ctx context.Context, tx *ent.Tx, in CardChange) ([
 		return refs, roles.ErrConflict
 	}
 	defer clear(body)
+	// 正文只在锁内落库，方法返回前清零。
 	store := r.storeRepo
 	store.Session = r.session.Operator().Actor
 	base := data.SecretUse{Tenant: r.tenant, Book: r.session.Operator().Actor.BookID, Command: r.command.ID,
@@ -165,6 +221,7 @@ func (r *cardProduction) seal(ctx context.Context, tx *ent.Tx, in CardChange) ([
 	if refs[0], err = store.Write(ctx, tx, data.SecretWrite{Use: base, Item: "CARD", Plain: body}); err != nil {
 		return refs, err
 	}
+	// 原因单独密封，读取走另一条受控用途。
 	base.Scope = "card/change/reason"
 	refs[1], err = store.Write(ctx, tx, data.SecretWrite{Use: base, Item: "REASON", Plain: []byte(in.Reason)})
 	return refs, err
@@ -202,9 +259,19 @@ func cardPhoto(ctx context.Context, tx *ent.Tx, person, id int64) (int64, error)
 
 // cardPending 同一人员的整卡申请只能有一笔待核。
 func cardPending(ctx context.Context, tx *ent.Tx, person int64) (bool, error) {
-	ids, err := tx.HcmPerDocket.Query().Where(d.PersonID(person), d.Kind("CARD")).Select(d.FieldRevisionID).IDs(ctx)
-	if err != nil || len(ids) == 0 {
+	rows, err := tx.HcmPerDocket.Query().Where(d.PersonID(person), d.Kind("CARD")).All(ctx)
+	if err != nil {
 		return false, err
+	}
+	// 换卡原单只引用本人员修订，零引用不参与待核判断。
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.RevisionID > 0 {
+			ids = append(ids, row.RevisionID)
+		}
+	}
+	if len(ids) == 0 {
+		return false, nil
 	}
 	return tx.HcmPerReview.Query().Where(rv.Kind("CARD"), rv.State("PENDING"), rv.RevisionIDIn(ids...)).Exist(ctx)
 }

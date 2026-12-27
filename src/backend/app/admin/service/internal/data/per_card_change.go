@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -38,6 +40,7 @@ func CreateCardRevision(ctx context.Context, tx *ent.Tx, in CardRevision) (*ent.
 	if !in.valid() || tx == nil {
 		return nil, roles.ErrInvalid
 	}
+	// 原单与修订同笔落库，延后外键只在事务末校验。
 	row, err := tx.HcmCase.Create().SetTenantID(in.Tenant).SetBookID(in.Book).SetBusinessCode("PER").
 		SetObjectKey(rand.Text()).SetCompanyKey(in.Company).Save(ctx)
 	if err != nil {
@@ -47,18 +50,24 @@ func CreateCardRevision(ctx context.Context, tx *ent.Tx, in CardRevision) (*ent.
 	if err != nil {
 		return nil, err
 	}
+	// 原单、参与人和排他占用在同一事务内建立。
 	if err = in.installDocket(ctx, tx, row.ID, rev.ID); err != nil {
 		return nil, err
 	}
-	return tx.HcmPerReview.Create().SetTenantID(in.Tenant).SetBookID(in.Book).SetRevisionID(rev.ID).SetKind("CARD").
-		SetObjectKey(fmt.Sprintf("card:%d", in.Person)).SetMemberID(int64(in.Member)).SetBindingID(in.Binding).SetActorKey(in.ActorKey).
-		SetCommandID(in.Command).SetGeneration(1).SetState("PENDING").SetBasisDigest(in.Basis).SetSetDigest(in.Basis).Save(ctx)
+	return in.newReview(ctx, tx, rev.ID)
 }
 
 // valid 换卡必须同时具备本人、公司、经办和两份密封引用。
 func (in CardRevision) valid() bool {
 	return in.Tenant > 0 && in.Book > 0 && in.Command > 0 && in.Person > 0 && in.Subject != "" && in.Company != "" &&
 		in.Member > 0 && in.Binding > 0 && in.ActorKey != "" && in.Card.ID > 0 && in.Reason.ID > 0 && digestOK(in.Basis) && !in.At.IsZero()
+}
+
+// newReview 首代待核行引用本次修订，版本与摘要由提交时冻结。
+func (in CardRevision) newReview(ctx context.Context, tx *ent.Tx, revision int64) (*ent.HcmPerReview, error) {
+	return tx.HcmPerReview.Create().SetTenantID(in.Tenant).SetBookID(in.Book).SetRevisionID(revision).SetKind("CARD").
+		SetObjectKey(fmt.Sprintf("card:%d", in.Person)).SetMemberID(int64(in.Member)).SetBindingID(in.Binding).SetActorKey(in.ActorKey).
+		SetCommandID(in.Command).SetGeneration(1).SetState("PENDING").SetBasisDigest(in.Basis).SetSetDigest(in.Basis).Save(ctx)
 }
 
 // installRevision 修订正文只保存定位和摘要，不复制卡号或原因原文。
@@ -78,6 +87,7 @@ func (in CardRevision) installDocket(ctx context.Context, tx *ent.Tx, caseID, re
 	if err != nil {
 		return err
 	}
+	// 原单只引用本修订和本次范围摘要。
 	row, err := tx.HcmPerDocket.Create().SetTenantID(in.Tenant).SetBookID(in.Book).SetCaseID(caseID).SetRootCaseID(caseID).
 		SetRevisionID(revisionID).SetKind("CARD").SetSubjectKey(in.Subject).SetCompanyKey(in.Company).SetOrgID(in.Org).
 		SetPersonID(in.Person).SetOwnerMember(int64(in.Member)).SetOwnerBindingID(in.Binding).SetStage("CARD").
@@ -85,6 +95,7 @@ func (in CardRevision) installDocket(ctx context.Context, tx *ent.Tx, caseID, re
 	if err != nil {
 		return err
 	}
+	// 同一主体同一企业只允许一条在办换卡。
 	if err = perstore.ReserveDocket(ctx, tx, row); err != nil {
 		return err
 	}
@@ -109,33 +120,63 @@ func IssueCardPool(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, sourc
 		return roles.ErrInvalid
 	}
 	for _, s := range sources {
-		if s.Member <= 0 || s.Binding <= 0 || s.Actor == "" || s.Source == "" || !digestOK(s.Basis) {
-			return roles.ErrInvalid
-		}
-		b := tx.HcmPerTaskPool.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetReviewID(row.ID).
-			SetGeneration(row.Generation).SetMemberID(s.Member).SetBindingID(s.Binding).SetActorKey(s.Actor).
-			SetSourceKey(s.Source).SetBasisDigest(s.Basis)
-		if s.Principal != "" {
-			b.SetPrincipalKey(s.Principal)
-		}
-		if err := b.Exec(ctx); err != nil {
+		if err := issueCardSource(ctx, tx, row, s); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// CloseCardReview 退回只结束本代核对，原卡与其他来源均不改动。
-func CloseCardReview(ctx context.Context, tx *ent.Tx, id, expected int64, generation int32, at time.Time) error {
-	if tx == nil || id <= 0 || expected <= 0 || generation <= 0 || at.IsZero() {
+// issueCardSource 一条来源一行，委托人只在代办时填写。
+func issueCardSource(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, s CardSource) error {
+	if s.Member <= 0 || s.Binding <= 0 || s.Actor == "" || s.Source == "" || !digestOK(s.Basis) {
 		return roles.ErrInvalid
 	}
-	n, err := tx.HcmPerReview.Update().Where(r.ID(id), r.Kind("CARD"), r.State("PENDING"), r.Generation(generation), r.Version(expected)).
-		SetState("RETURNED").SetDecidedAt(at).SetUpdatedAt(at).AddVersion(1).Save(ctx)
+	// 来源摘要与代次一起冻结，回读时逐项比对。
+	b := tx.HcmPerTaskPool.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetReviewID(row.ID).
+		SetGeneration(row.Generation).SetMemberID(s.Member).SetBindingID(s.Binding).SetActorKey(s.Actor).
+		SetSourceKey(s.Source).SetBasisDigest(s.Basis)
+	if s.Principal != "" {
+		b.SetPrincipalKey(s.Principal)
+	}
+	return b.Exec(ctx)
+}
+
+// CardClose 退回只结束指定版本和代次的待核行。
+type CardClose struct {
+	ID         int64     // 待核行
+	Expected   int64     // 回执版本
+	Generation int32     // 本次代次
+	At         time.Time // 锁内时刻
+}
+
+// CloseCardReview 退回只结束本代核对，原卡与其他来源均不改动。
+func CloseCardReview(ctx context.Context, tx *ent.Tx, k CardClose) error {
+	if tx == nil || k.ID <= 0 || k.Expected <= 0 || k.Generation <= 0 || k.At.IsZero() {
+		return roles.ErrInvalid
+	}
+	n, err := tx.HcmPerReview.Update().Where(r.ID(k.ID), r.Kind("CARD"), r.State("PENDING"), r.Generation(k.Generation), r.Version(k.Expected)).
+		SetState("RETURNED").SetDecidedAt(k.At).SetUpdatedAt(k.At).AddVersion(1).Save(ctx)
 	if err == nil && n != 1 {
 		return roles.ErrConflict
 	}
 	return err
+}
+
+// ReleaseCardDocket 退回后释放本人同一企业的换卡排他，旧原单与核看记录保留。
+func ReleaseCardDocket(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, at time.Time) error {
+	if tx == nil || row == nil || row.Kind != "CARD" || at.IsZero() {
+		return roles.ErrInvalid
+	}
+	docket, err := tx.HcmPerDocket.Query().Where(d.RevisionID(row.RevisionID), d.Kind("CARD")).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return tx.HcmPerExclusion.Update().Where(e.CaseID(docket.CaseID), e.RevisionID(docket.RevisionID), e.Kind("CARD"),
+		e.ClosedAtIsNil()).SetClosedAt(at).AddVersion(1).Exec(ctx)
 }
 
 // CloseCardPool 退回后关闭本代全部来源，历史核看日志保留。

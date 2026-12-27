@@ -32,7 +32,11 @@ type ProfileTarget struct {
 }
 
 // ProfileSession 仅在同一个真实事务内暴露资料办理所需能力。
-type ProfileSession struct{ x *workSession }
+type ProfileSession struct {
+	x *workSession
+	// cardMaker 只在校对换卡来源时标记经办人，避免候选人自证。
+	cardMaker string
+}
 
 // ProfileWork 一份实际在职工作及其授权对象。
 type ProfileWork struct {
@@ -235,7 +239,8 @@ func (p *ProfileSession) grantWork(m *scopeproof.Colleague, action, subject stri
 			continue
 		}
 		profile, err := scopecatalog.NormalizeProfile(item.Profile)
-		if err == nil && p.allowedProfile(m, action, subject, work, fields, profile, row) {
+		if err == nil && p.allowedProfile(grantInput{member: m, action: action, subject: subject, work: work,
+			fields: fields, profile: profile, row: row}) {
 			return true
 		}
 	}
@@ -243,21 +248,69 @@ func (p *ProfileSession) grantWork(m *scopeproof.Colleague, action, subject stri
 }
 
 // allowedProfile 用实际字段掩码验证一条完整许可，不能用声明替代真实变更。
-func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, action, subject string, work ProfileWork, fields []string, profile scopecatalog.Profile, row scopeproof.Row) bool {
-	q := policy.Request{Tenant: int64(p.x.Actor.TenantID), Book: p.x.Actor.BookID, Member: int64(m.MembershipID), At: p.x.Now,
-		Menu: "personnel", Action: action, Flow: profile.Flow, Node: profile.Node, State: profileGrantState(action), Actor: m.Person, Objects: []string{work.Object}}
-	access := per.FieldAccess{Subject: subject, UpdateMask: fields, Data: map[string]any{}}
-	for _, key := range fields {
-		putFieldLeaf(access.Data, key)
+func (p *ProfileSession) allowedProfile(g grantInput) bool {
+	q := p.grantRequest(g)
+	// 核对只复算读取集合，请求自带用途且必须标明独立经办人。
+	if profileGrantState(g.action) != "ACTIVE" {
+		q.Fields, q.Maker = profileReadUses(g.fields), p.cardMaker
 	}
-	grant := policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until, First: row.First, Last: row.Last,
-		Enabled: true, Menu: q.Menu, Action: action, Flow: profile.Flow, Node: profile.Node, State: profile.States, Fields: profile.Fields, Ceiling: q.Objects, Objects: q.Objects}
 	zone, err := time.LoadLocation(p.x.team.Book.TimeZone)
 	if err != nil {
 		return false
 	}
+	// 业务日按账套时区取，避免同一时刻跨日。
 	q.Date = p.x.Now.In(zone).Format(time.DateOnly)
-	return access.Allows(q, []policy.Grant{grant})
+	return p.grantAccess(g).Allows(q, []policy.Grant{grantRow(q, g)})
+}
+
+// grantInput 一次候选授权所需的成员、动作、字段和目录行。
+type grantInput struct {
+	member  *scopeproof.Colleague // 候选人
+	action  string                // 对外动作
+	subject string                // 本人
+	work    ProfileWork           // 工作对象
+	fields  []string              // 资料字段
+	profile scopecatalog.Profile  // 目录字段与流程
+	row     scopeproof.Row        // 授权行
+}
+
+// grantRequest 只用可信身份和工作对象构造请求，不接受调用方上下文。
+func (p *ProfileSession) grantRequest(g grantInput) policy.Request {
+	return policy.Request{Tenant: int64(p.x.Actor.TenantID), Book: p.x.Actor.BookID, Member: int64(g.member.MembershipID), At: p.x.Now,
+		Menu: "personnel", Action: g.action, Flow: g.profile.Flow, Node: g.profile.Node, State: profileGrantState(g.action),
+		Actor: g.member.Person, Objects: []string{g.work.Object}}
+}
+
+// grantAccess 核对只复算读取集合，不借写入形状扩大职责，也不接受自审。
+func (p *ProfileSession) grantAccess(g grantInput) per.FieldAccess {
+	if profileGrantState(g.action) != "ACTIVE" {
+		return per.FieldAccess{Subject: g.subject}
+	}
+	access := per.FieldAccess{Subject: g.subject, UpdateMask: g.fields, Data: map[string]any{}}
+	for _, key := range g.fields {
+		putFieldLeaf(access.Data, key)
+	}
+	return access
+}
+
+// grantRow 授权窗口沿用实际授权行，字段上限只取目录声明。
+func grantRow(q policy.Request, g grantInput) policy.Grant {
+	return policy.Grant{Tenant: q.Tenant, Book: g.row.BookID, Member: q.Member, From: q.At, Until: g.row.Until,
+		First: g.row.First, Last: g.row.Last, Enabled: true, Menu: q.Menu, Action: q.Action, Flow: q.Flow, Node: q.Node,
+		State: g.profile.States, Fields: g.profile.Fields, Ceiling: q.Objects, Objects: q.Objects}
+}
+
+// profileReadUses 只给照片类资料原件用途，其余按普通读取复算。
+func profileReadUses(fields []string) map[string]string {
+	out := make(map[string]string, len(fields))
+	for _, key := range fields {
+		if key == "bank.photo" {
+			out[key] = "original"
+			continue
+		}
+		out[key] = "read"
+	}
+	return out
 }
 
 // profileGrantState 核对动作只在自己声明的业务阶段生效，其余沿用在职。
