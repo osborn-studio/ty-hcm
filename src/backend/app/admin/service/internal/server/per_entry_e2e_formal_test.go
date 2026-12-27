@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"crypto/rand"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,8 @@ type e2eCase struct {
 	login    string      // 本人登录名
 	userID   uint32      // 待激活账号
 	token    string      // 本人专用会话
+	day      string      // 本次约定到岗日
+	approved object      // 终审通过回执
 }
 
 // TestPEREntryE2EPrefixHTTP 已有入口的发起、用户管理核实发行和本人激活登录全程走 HTTP。
@@ -46,23 +49,135 @@ func TestPEREntryE2EPrefixHTTP(t *testing.T) {
 
 // TestPEREntryE2EFormalSelf 本人填写到正式入职的端到端用例，缺入口时明确失败。
 func TestPEREntryE2EFormalSelf(t *testing.T) {
-	startE2EFormal(t, e2eMode{mode: "SELF"})
-	// 本人填写、上传、签署由 b35e 提供正式入口。
-	pendingE2E(t, "本人填写、上传、签署", "b35e", "/admin/v1/my-entry/read|save|photo|declare")
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	e2eFillSelf(t, &e)
+	e2eContinueToEmployment(t, &e)
 }
 
 // TestPEREntryE2EFormalProxy 代录后本人确认的端到端用例，缺入口时明确失败。
 func TestPEREntryE2EFormalProxy(t *testing.T) {
-	startE2EFormal(t, e2eMode{mode: "PROXY", proxyKind: "OTHER", proxyDetail: "本人不便操作"})
-	// 经办代录由 b36e 提供正式入口，本人确认再由 b35e 接续。
-	pendingE2E(t, "HR 代录", "b36e", "/admin/v1/enterprise-personnel-verify/proxy/save")
+	e := startE2EFormal(t, e2eMode{mode: "PROXY", proxyKind: "OTHER", proxyDetail: "本人不便操作"})
+	e2eProxyFill(t, &e)
+	e2eConfirmProxy(t, &e)
+	e2eContinueToEmployment(t, &e)
 }
 
 // TestPEREntryE2EReschedule 到岗前改期一次再入职的端到端用例，缺入口时明确失败。
 func TestPEREntryE2EReschedule(t *testing.T) {
-	startE2EFormal(t, e2eMode{mode: "SELF"})
-	// 改期由 b41 提供正式入口，前置的本人填写和核验分别等待 b35e、b36v。
-	pendingE2E(t, "到岗前改期（当前先停在本人填写）", "b41；前置还等 b35e、b36v、b45n-finish、b42", "/admin/v1/enterprise-personnel-reschedule/preview|submit")
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	e2eFillSelf(t, &e)
+	e2eVerifyOriginals(t, &e)
+	e2eNameReview(t, &e)
+	e2eSubmitAndApprove(t, &e)
+	// 改期须在到岗前完成，再按新日期报到查验并正式入职。
+	e2eReschedule(t, &e)
+	e2eReportAndInspect(t, &e)
+	e2eDispatch(t, &e)
+}
+
+// e2eContinueToEmployment 统一接上核验、同名、审批、报到查验和正式入职步骤。
+func e2eContinueToEmployment(t *testing.T, e *e2eCase) {
+	t.Helper()
+	e2eVerifyOriginals(t, e)
+	e2eNameReview(t, e)
+	e2eSubmitAndApprove(t, e)
+	e2eReportAndInspect(t, e)
+	e2eDispatch(t, e)
+}
+
+// e2eFillSelf 本人填写、上传和签署等待 b35e 的本人专用入口。
+func e2eFillSelf(t *testing.T, _ *e2eCase) {
+	t.Helper()
+	pendingE2E(t, "本人填写、上传、签署", "b35e", "/admin/v1/my-entry/read|save|photo|declare")
+}
+
+// e2eProxyFill 经办代录等待 b36e 的正式代录入口。
+func e2eProxyFill(t *testing.T, _ *e2eCase) {
+	t.Helper()
+	pendingE2E(t, "HR 代录", "b36e", "/admin/v1/enterprise-personnel-verify/proxy/save")
+}
+
+// e2eConfirmProxy 代录后的本人确认等待 b35e 的本人专用入口。
+func e2eConfirmProxy(t *testing.T, _ *e2eCase) {
+	t.Helper()
+	pendingE2E(t, "代录后本人确认", "b35e", "/admin/v1/my-entry/answer")
+}
+
+// e2eVerifyOriginals HR 看原件逐项核验等待 b36v 的核验入口。
+func e2eVerifyOriginals(t *testing.T, _ *e2eCase) {
+	t.Helper()
+	pendingE2E(t, "HR 看原件逐项核验", "b36v", "/admin/v1/enterprise-personnel-verify/item/verify")
+}
+
+// e2eNameReview 同名时另一位 HR 核对等待 b45n-finish 的同名任务入口。
+func e2eNameReview(t *testing.T, _ *e2eCase) {
+	t.Helper()
+	pendingE2E(t, "系统查出同名时另一位 HR 核对", "b45n-finish", "/admin/v1/enterprise-personnel/names/tasks|task|original|decide")
+}
+
+// e2eSubmitAndApprove 送审与两级审批的审批原件核看等待 b36v 的正式入口。
+func e2eSubmitAndApprove(t *testing.T, _ *e2eCase) {
+	t.Helper()
+	pendingE2E(t, "送审与两级审批（审批人先看原件）", "b36v；前置还等 b35e、b45n-finish",
+		"/admin/v1/enterprise-personnel/approvals/preview|change 与 /admin/v1/enterprise-personnel-verify/original/view|shown")
+}
+
+// e2eReschedule 到岗前改期一次等待 b41 的改期正式入口。
+func e2eReschedule(t *testing.T, _ *e2eCase) {
+	t.Helper()
+	pendingE2E(t, "到岗前改期一次", "b41", "/admin/v1/enterprise-personnel-reschedule/preview|submit")
+}
+
+// e2eReportAndInspect 报到和亲验均经 b42 的正式 HTTP 入口，先报到后亲验。
+func e2eReportAndInspect(t *testing.T, e *e2eCase) {
+	t.Helper()
+	e2eAllowExecute(t, e)
+	report := e2eReportArrival(t, e, e2eDocketVersion(t, e))
+	inspect := object{"caseId": e.caseID, "arrivalId": report["arrivalId"], "expectedVersion": e2eDocketVersion(t, e),
+		"personSeen": true, "originalSeen": true, "match": true, "requestId": rand.Text()}
+	if got := e.x.reader.call(t, arrivalPath42+"inspect", inspect, 200); got["state"] != "INSPECTED" {
+		t.Fatalf("亲验未受理：%v", got)
+	}
+}
+
+// e2eReportArrival 登记真实到店并核对返回的实到状态与业务日。
+func e2eReportArrival(t *testing.T, e *e2eCase, version string) object {
+	t.Helper()
+	q := object{"caseId": e.caseID, "expectedVersion": version, "actualDay": e.day,
+		"sourceRef": "31", "requestId": rand.Text()}
+	got := e.x.reader.call(t, arrivalPath42+"report", q, 200)
+	if got["state"] != "REPORTED" || got["actualDay"] != e.day {
+		t.Fatalf("报到未受理：%v", got)
+	}
+	return got
+}
+
+// e2eDispatch 到岗查验后由查验人经执行入口完成正式入职。
+func e2eDispatch(t *testing.T, e *e2eCase) {
+	t.Helper()
+	if e.approved == nil {
+		pendingE2E(t, "送审与审批（正式入职前）", "b36v、b45n-finish", "/admin/v1/enterprise-personnel/approvals/preview|change")
+	}
+	got := approvalConfirm(t, e.x.reader, entryAction(e.approved, "DISPATCH"))
+	if got["execution"] != "APPLIED" {
+		t.Fatalf("正式入职未生效：%v", got)
+	}
+}
+
+// e2eAllowExecute 只补齐测试环境中查验人本店到岗资格，不改业务单据。
+func e2eAllowExecute(t *testing.T, e *e2eCase) {
+	t.Helper()
+	perDirect(t, e.x.fixture, float64(e.x.maker.User.UserID), "execute")
+}
+
+// e2eDocketVersion 读取当前办理稿版本供页面 expectedVersion，不写入业务数据。
+func e2eDocketVersion(t *testing.T, e *e2eCase) string {
+	t.Helper()
+	id, err := strconv.ParseInt(e.docket, 10, 64)
+	if err != nil {
+		t.Fatalf("办理稿号不合法：%v", err)
+	}
+	return strconv.FormatInt(e.x.db.Client.HcmPerDocket.GetX(e.x.ctx, id).Version, 10)
 }
 
 // startE2EFormal 走完 HR 发起、用户管理当面核实发行和本人激活登录，不预置登记或入口行。
@@ -90,7 +205,7 @@ func e2eIssue(t *testing.T, x *formal0037, mode e2eMode) e2eCase {
 	if got["state"] != "FILL" || got["login"] != login {
 		t.Fatalf("HR 发起未进入待填写：%v", got)
 	}
-	return e2eCase{caseID: got["caseId"].(string), revision: got["revisionId"].(string), docket: got["docketId"].(string), login: login}
+	return e2eCase{caseID: got["caseId"].(string), revision: got["revisionId"].(string), docket: got["docketId"].(string), login: login, day: x.day}
 }
 
 // e2ePendingUser 由用户管理在真实用户列表中按登录名找到待激活账号。

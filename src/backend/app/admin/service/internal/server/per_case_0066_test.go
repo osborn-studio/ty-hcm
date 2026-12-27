@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -14,34 +15,89 @@ import (
 
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
-	return map[string]map[string]string{
+	out := baseActions66()
+	maps.Copy(out, addedActions66())
+	return out
+}
+
+// baseActions66 原有的办理人、资料、本人查询和旧开单入口。
+func baseActions66() map[string]map[string]string {
+	out := map[string]map[string]string{
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
-		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
-		"PersonnelReissue":  {"reopen": "ReissueEntry"},
-		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
-		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
-		"PersonnelIssue":    {"drafts/issue": "IssuePersonnelEntry"},
 	}
+	maps.Copy(out, issueActions66())
+	return out
+}
+
+// issueActions66 本人查询、重开、启用和首次发单的既有入口。
+func issueActions66() map[string]map[string]string {
+	return map[string]map[string]string{
+		"PersonnelEntry":   {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue": {"reopen": "ReissueEntry"},
+		"PersonnelOpening": {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelLegacy":  {"receipt": "ReadLegacyReceipt"},
+		"PersonnelIssue":   {"drafts/issue": "IssuePersonnelEntry"},
+	}
+}
+
+// addedActions66 本合并线合入的核对、激活、到岗和交接入口。
+func addedActions66() map[string]map[string]string {
+	out := map[string]map[string]string{
+		"PersonnelRecords": {
+			"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair",
+			"identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair",
+		},
+		"PersonnelActivation": {
+			"enterprise-personnel-activation/issue": "IssueActivation", "personnel-activation/consume": "ConsumeActivation",
+			"enterprise-personnel-activation/result": "ReadActivationResult",
+		},
+	}
+	maps.Copy(out, arrivalFollowupActions66())
+	return out
+}
+
+// arrivalFollowupActions66 报到查验与交接事项办理的入口。
+func arrivalFollowupActions66() map[string]map[string]string {
+	return map[string]map[string]string{
+		"PersonnelArrival": {
+			"report": "ReportPersonnelArrival", "inspect": "InspectPersonnelArrival",
+			"message": "RecordPersonnelArrivalMessage", "detail": "ReadPersonnelArrival",
+		},
+		"PersonnelFollowup": {
+			"detail": "ReadPersonnelFollowups", "close": "ClosePersonnelFollowup", "correct": "CorrectPersonnelFollowup",
+			"note": "AddPersonnelFollowupNote", "manual": "ManualCheckPersonnelFollowup", "result": "RecordPersonnelFollowupDelivery",
+		},
+	}
+}
+
+// extraService66 一项增量服务的描述符和路径前缀。
+type extraService66 struct {
+	file   protoreflect.FileDescriptor // 管理端服务描述符
+	prefix string                      // 固定路径前缀
+}
+
+// extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
+var extraServices66 = map[string]extraService66{
+	"PersonnelLegacy":  {admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"},
+	"PersonnelOpening": {admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"},
+	"PersonnelEntry":   {admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"},
+	"PersonnelReissue": {admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"},
+	"PersonnelIssue":   {admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelRecords": {admin.File_admin_service_v1_i_personnel_records_proto, "/admin/v1/enterprise-personnel-records/"},
+	// 激活含独立的公开设密入口，统一按管理端前缀逐方法核对。
+	"PersonnelActivation": {admin.File_admin_service_v1_i_personnel_activation_proto, "/admin/v1/"},
+	"PersonnelArrival":    {admin.File_admin_service_v1_i_personnel_arrival_proto, "/admin/v1/enterprise-personnel-arrival/"},
+	"PersonnelFollowup":   {admin.File_admin_service_v1_i_personnel_followup_proto, "/admin/v1/enterprise-personnel-followup/"},
 }
 
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
-	switch name {
-	case "PersonnelLegacy":
-		return admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"
-	case "PersonnelOpening":
-		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
-	case "PersonnelEntry":
-		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
-	case "PersonnelReissue":
-		return admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"
-	case "PersonnelIssue":
-		return admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"
-	default:
-		// 办理人和资料矩阵沿用同一描述符。
-		return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
+	if row, ok := extraServices66[name]; ok {
+		return row.file, row.prefix
 	}
+	// 办理人和资料矩阵沿用同一描述符。
+	return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
 }
 
 // added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
@@ -103,7 +159,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 15 || len(perRoutesIndex(extra)) != 15 {
+	if len(extra) != 32 || len(perRoutesIndex(extra)) != 32 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -117,8 +173,11 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 		want = perRoutesIndex(append(perInventoryRows(t), extra...))
 	}
 	ensure(t, f.http.(*khttp.Server).WalkRoute(func(r khttp.RouteInfo) error {
+		// 人员前缀之外的公开激活设密入口也只按增量清单核对。
 		if !strings.HasPrefix(r.Path, "/admin/v1/enterprise-personnel") {
-			return nil
+			if _, ok := want[r.Path]; !ok {
+				return nil
+			}
 		}
 		// 每个路径仅允许命中一次，验证后从待核集合移除。
 		if v, ok := want[r.Path]; !ok || v.method != r.Method {
@@ -135,14 +194,7 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 // checkSession66 只认可会话拒绝，不能把参数报错或异常当成鉴权通过。
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
-	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
-	// 本人入口先验参数，合法请求才能真实核验无令牌和伪造令牌两种拒绝。
-	switch row.rpc {
-	case "ListMyEntries":
-		probe.body = `{"page":1,"pageSize":1}`
-	case "ReadMyEntryStatus":
-		probe.body = `{"caseId":"1"}`
-	}
+	probe := sessionProbe66(row)
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)
@@ -151,10 +203,40 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 		perInventoryUnregistered(t, client, probe, got)
 		return
 	}
+	// 公开激活设密入口不靠会话鉴权，由独立断言核对参数拒绝。
+	if row.rpc == "ConsumeActivation" {
+		checkConsumeSession66(t, client, probe, got)
+		return
+	}
 	// 不能把响应状态码以外的解析错误当作登录拒绝。
 	acceptanceWant(t, probe, got, acceptanceLoginExpect())
 	probe.session = acceptanceForged
 	acceptanceWant(t, probe, client.send(t, probe), acceptanceLoginExpect())
+}
+
+// sessionProbe66 为需要先过参数的入口准备规范正文。
+func sessionProbe66(row perRouteRow) acceptanceProbe {
+	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
+	// 本人入口和激活入口先核参数，合法请求才能真实核验会话。
+	switch row.rpc {
+	case "ListMyEntries":
+		probe.body = `{"page":1,"pageSize":1}`
+	case "ReadMyEntryStatus":
+		probe.body = `{"caseId":"1"}`
+	case "IssueActivation":
+		probe.body = `{"userId":1,"requestId":"1"}`
+	case "ReadActivationResult":
+		probe.body = `{"userId":1}`
+	}
+	return probe
+}
+
+// checkConsumeSession66 公开设密入口不要求会话，空参数只能由参数校验拒绝。
+func checkConsumeSession66(t *testing.T, client acceptanceClient, probe acceptanceProbe, got acceptanceReply) {
+	t.Helper()
+	acceptanceWant(t, probe, got, acceptanceInvalid(acceptanceEmpty))
+	probe.session = acceptanceForged
+	acceptanceWant(t, probe, client.send(t, probe), acceptanceInvalid(acceptanceEmpty))
 }
 
 // TestPER0066Reconnect 每次新建连接只回获准变更时点，撤销后同一令牌也不能读取。
