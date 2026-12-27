@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"log"
 	"runtime/debug"
@@ -29,11 +30,12 @@ type Management struct {
 
 // Platform 所有方法复用同一会话管理器和角色仓储。
 type Platform struct {
-	ApprovalViews  directory.ApprovalViews // 批次 3 接入材料服务，未接入时不认定核看。
-	legacyDisabled bool                    // 启动时固定的旧入口切换状态
-	directory      *directory.Store        // 通用目录
-	authority      *adminchange.Store      // 管理员变更
-	allocations    *allocation.Store       // 业务上限与成员授权
+	Materials      func(int64) data.SecretRepo // 按已选企业提供独立密钥和用途守卫。
+	ApprovalViews  directory.ApprovalViews     // 批次 3 接入材料服务，未接入时不认定核看。
+	legacyDisabled bool                        // 启动时固定的旧入口切换状态
+	directory      *directory.Store            // 通用目录
+	authority      *adminchange.Store          // 管理员变更
+	allocations    *allocation.Store           // 业务上限与成员授权
 	auth           *identity.Manager
 	roles          *roles.Store    // 平台角色
 	accounts       *accounts.Store // 企业账号

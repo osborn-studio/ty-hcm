@@ -181,6 +181,7 @@ func (s *fieldSession) openReason(command string, r *ent.HcmPerSecret) (string, 
 		return "", ErrConflict
 	}
 	ref := per.SecretRef{Tenant: r.TenantID, UID: r.UID, Item: r.Item, Version: r.KeyVersion}
-	b, err := s.vault.Open(ref, *r.Cipher)
+	b, err := fieldReader(s.ctx, r.TenantID, r.KeyVersion).Open(ref, *r.Cipher)
+	defer clear(b)
 	return string(b), err
 }

@@ -37,6 +37,11 @@ func encodeCapabilities(w stdhttp.ResponseWriter, r *stdhttp.Request, v any) err
 
 // NewHTTP 只注册由 Protobuf 导出的接口。
 func NewHTTP(svc *service.Platform) *http.Server {
+	return newHTTP(svc)
+}
+
+// newHTTP 由受控装配选择额外设施，复用原路由与限流。
+func newHTTP(svc *service.Platform, filters ...http.FilterFunc) *http.Server {
 	addr := "127.0.0.1:7788"
 	filter := limit
 	if svc.Directory() != nil {
@@ -49,7 +54,7 @@ func NewHTTP(svc *service.Platform) *http.Server {
 	}
 	// 先选择恢复策略，再按运行模式装配业务路由。
 	s := http.NewServer(http.Address(addr), http.Timeout(10*time.Second),
-		http.Middleware(personnelRecovery()), http.Filter(filter), http.ResponseEncoder(encodeCapabilities))
+		http.Middleware(personnelRecovery()), http.Filter(append([]http.FilterFunc{filter}, filters...)...), http.ResponseEncoder(encodeCapabilities))
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
 	registerPersonnel(s, svc)
