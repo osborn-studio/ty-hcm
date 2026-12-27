@@ -18,3 +18,18 @@ func TestPER0046FormalGate(t *testing.T) {
 		t.Fatal("无权限仍登记了用工变更")
 	}
 }
+
+// TestPER0046FormalHandlers 只有转全职经办权也可独立发起，不能提示经办人和终审人重合。
+func TestPER0046FormalHandlers(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: moveCatalog7})
+	perDirect(t, x.fixture, float64(x.maker.User.UserID), "relation_change")
+	perDirect(t, x.fixture, x.account, "term_approve")
+	draft := x.routeConfig11(t, "term", routeSteps11(""))
+	draft.Draft.From = x.today0037()
+	pending, err := x.maker.ConfigurePolicy(t.Context(), draft)
+	ensure(t, err)
+	// 有独立经办和审批人，但只有一位审批人，仍应提示缺少替补。
+	result, err := x.checkerHR.ConfigurePolicy(t.Context(), policyDecision11(t, x.approvalEnv, pending.ID, 0))
+	ensure(t, err)
+	requireWarnings11(t, result, `[{"code":"PER_POLICY_NO_BACKUP","step":1}]`)
+}
