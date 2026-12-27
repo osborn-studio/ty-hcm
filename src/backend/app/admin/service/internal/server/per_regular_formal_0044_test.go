@@ -94,6 +94,8 @@ func (a *formalMove7) grant44(t *testing.T, actor *fixture, action, store string
 	// 授权时刻与业务日分开，业务日按录用后的固定窗口延伸。
 	q["until"], q["dateTo"] = time.Now().UTC().AddDate(0, 0, grant44Days+10).Format(time.RFC3339), a.date7(grant44Days)
 	q["objectId"], q["itemId"], q["dateFrom"] = store, "per."+action, a.date7(0)
+	// 正式企业清点后新授权须有受控批准件，不能只凭经办人自填来源。
+	grantDocument(t, directApproval(t, a.fixture, q))
 	directCommit(t, a.fixture, q)
 }
 

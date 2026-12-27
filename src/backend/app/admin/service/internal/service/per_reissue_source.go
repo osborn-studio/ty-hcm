@@ -198,7 +198,9 @@ func (r *reissueRepo) followups(ctx context.Context, tx *ent.Tx, f *ReissueScope
 		return err
 	}
 	f.Unsettled = ids
-	f.Resolved, err = tx.HcmPerHandoff.Query().Where(h.TenantID(d.TenantID), h.BookID(d.BookID), h.RevisionID(d.RevisionID), h.Kind("ATTENDANCE"), h.State("CONFIRMED"), h.ReceiptRefNotNil()).Exist(ctx)
+	// 未结事项已逐项查明可随新单接续；全部结清时仍须有已确认的原报到交接回执。
+	confirmed, err := tx.HcmPerHandoff.Query().Where(h.TenantID(d.TenantID), h.BookID(d.BookID), h.RevisionID(d.RevisionID), h.Kind("ATTENDANCE"), h.State("CONFIRMED"), h.ReceiptRefNotNil()).Exist(ctx)
+	f.Resolved = len(ids) > 0 || confirmed
 	return err
 }
 

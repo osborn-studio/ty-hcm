@@ -88,11 +88,14 @@ func (s *salary47) grantFiles47(t *testing.T) {
 	q["itemId"] = "per.roster"
 	days := payrollRosterDays(t, a.book.TimeZone)
 	q["dateFrom"], q["dateTo"] = days.first, days.last
+	// 正式企业清点后新授权须有受控批准件，不能只凭经办人自填来源。
+	grantDocument(t, directApproval(t, a.fixture, q))
 	directCommit(t, a.fixture, q)
 	for _, action := range []string{"payroll_issue", "payroll_download"} {
 		g := directRequest(t, a.fixture, a.account, "GRANT")
 		g["itemId"] = "per." + action
 		g["dateFrom"], g["dateTo"] = days.first, days.last
+		grantDocument(t, directApproval(t, a.fixture, g))
 		directCommit(t, a.fixture, g)
 	}
 }

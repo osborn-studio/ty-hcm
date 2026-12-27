@@ -13,6 +13,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/position"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -24,6 +25,21 @@ func moveSetup44(t *testing.T) *termEnv {
 	a := setupTermCatalog(t, closingItems0017)
 	// 执行确认由独立实办人取得，发起人不在本组用例内持有执行权。
 	a.publishTerms(t)
+	moveVault47(t, a.reader)
+	installPool0015(t, a.fixture)
+	return a
+}
+
+// movePolicySetup44 切换后新送审须有双人核准政策规则，按新入口发布当日异动规则。
+func movePolicySetup44(t *testing.T) *termEnv {
+	t.Helper()
+	catalog := func(items []object) []object { return policyActions11(closingItems0017(items)) }
+	a := setupTermCatalog(t, catalog)
+	perDirect(t, a.fixture, a.userID, per.ConfigLoad)
+	perDirect(t, a.fixture, a.account, per.ConfigConfirm)
+	d := a.routeConfig11(t, "term", routeSteps11(""))
+	d.Draft.From = a.day.Format(time.DateOnly)
+	a.confirmDraft11(t, configActor11(t, a.reader), configActor11(t, a.checker), d)
 	moveVault47(t, a.reader)
 	installPool0015(t, a.fixture)
 	return a
@@ -135,7 +151,7 @@ func TestPER0044Mapping(t *testing.T) {
 
 // TestPER0044GradeDocket 经办选择职级后按原单审批，不能跳过原工作和权限核验。
 func TestPER0044GradeDocket(t *testing.T) {
-	a := moveSetup44(t)
+	a := movePolicySetup44(t)
 	operator := a.approvalAgent(t, "term_execute")
 	a.allowPeriod(t, "", "")
 	cutover18(t, a.approvalEnv)

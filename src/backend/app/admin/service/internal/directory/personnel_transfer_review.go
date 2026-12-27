@@ -127,10 +127,8 @@ func (x *transferChange) occupied() error {
 	if err := x.readOriginalSeats(); err != nil {
 		return err
 	}
-	// 逐片核占用键，末片止日须与原主职止日精确相符，不能按末日过滤掉中间片。
-	// 正式离职在确认时逐片释放，允许最后完整分片位于截止之后。
-	singleEnd := x.proof.Axis != "EXIT" || x.owners == nil && x.body.IssuedExit == ""
-	if singleEnd && (len(x.original) == 0 || !x.original[len(x.original)-1].ValidFrom.Before(q.Day)) {
+	// 免占原段不产生席位，按受控原因及核准依据核对；其余段逐片核占用键。
+	if !x.originalStartAllowed(s, q.Day) {
 		return roles.ErrConflict
 	}
 	var err error
@@ -144,6 +142,14 @@ func (x *transferChange) occupied() error {
 		return roles.ErrConflict
 	}
 	return x.basisReady()
+}
+
+// originalStartAllowed 旧离职要求最后实占在截止前已开始，正式离职与调动按实际切片处理。
+func (x *transferChange) originalStartAllowed(s *ent.HcmPerSegment, day time.Time) bool {
+	if s.SeatExempt || x.proof.Axis != "EXIT" || x.owners != nil || x.body.IssuedExit != "" {
+		return true
+	}
+	return len(x.original) > 0 && x.original[len(x.original)-1].ValidFrom.Before(day)
 }
 
 // readOriginalSeats 恢复后同一主岗由历史已释放与恢复后的实占共同覆盖，只查未被取代的分片。

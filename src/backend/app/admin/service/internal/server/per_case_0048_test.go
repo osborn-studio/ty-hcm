@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
+	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -170,7 +171,7 @@ func TestPER0048CloseAccess(t *testing.T) {
 
 // TestPER0048Registered 核准目标与原工作号直接建真实原单，不用测试夹具代登记。
 func TestPER0048Registered(t *testing.T) {
-	a := transferSetup(t, true)
+	a := registeredSetup48(t)
 	officer := a.recoveryAgent(t)
 	cutover18(t, a.approvalEnv)
 	officer = perLoginHTTP(t, a.fixture, officer.login)
@@ -187,6 +188,47 @@ func TestPER0048Registered(t *testing.T) {
 	}
 	a.checkMove44(t)
 	a.applyRegistered48(t, draft, officer)
+}
+
+// registeredSetup48 切换后新调入须有双人核准政策规则，按新入口发布当日调动规则。
+func registeredSetup48(t *testing.T) *transferEnv {
+	t.Helper()
+	catalog := func(items []object) []object { return policyActions11(transferItems(items)) }
+	x := approvalAt(t, catalog, "4001")
+	db, ctx := x.db.Client, viewer.NewSystemViewerContext(t.Context())
+	now := time.Now().UTC()
+	day := time.Date(now.Year(), now.Month()-1, 16, 0, 0, 0, 0, time.UTC)
+	a := &transferEnv{termEnv: &termEnv{x, day, "", readerID48(t, x)}}
+	a.history(t)
+	priorRosterSample(t, x, day.AddDate(0, 0, -15))
+	a.job = db.HcmPerEmployment.Query().OnlyX(ctx).EmploymentNo
+	a.receivingOrg(t)
+	a.registeredRights48(t)
+	return a
+}
+
+// readerID48 取本用例经办账号编号。
+func readerID48(t *testing.T, x *approvalEnv) uint32 {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	return uint32(x.db.Client.User.Query().Where(user.Username(x.reader.login["username"].(string))).OnlyIDX(ctx))
+}
+
+// registeredRights48 授予调动与配置独立权限，并发布双人核准的调动政策规则。
+func (a *transferEnv) registeredRights48(t *testing.T) {
+	t.Helper()
+	a.transferGrant(t, a.userID, "transfer", "a")
+	a.transferGrant(t, a.userID, "roster", "a")
+	a.grant = a.transferGrant(t, a.userID, "transfer", "b")
+	for _, store := range []string{"a", "b"} {
+		a.transferGrant(t, a.account, "transfer_approve", store)
+	}
+	// 接收步骤由实际接收店资格核验，配置和规则核准分别授予独立动作。
+	a.transferGrant(t, a.account, "transfer_receive", "b")
+	perDirect(t, a.fixture, a.userID, per.ConfigLoad)
+	perDirect(t, a.fixture, a.account, per.ConfigConfirm)
+	d := a.routeConfig11(t, "transfer", routeSteps11("m2"))
+	a.confirmDraft11(t, configActor11(t, a.reader), configActor11(t, a.checker), d)
 }
 
 // applyRegistered48 直接原单仍走 0033 的受理、预约和实际执行。
