@@ -44,6 +44,7 @@ func wireKeyFile(t *testing.T, items ...string) string {
 		k.SealCheck, k.MatchCheck = k.Checks()
 		rows = append(rows, wireKeyRow{Item: item, EnvelopeKeys: k})
 	}
+	// 与正式库外登记采用同一 JSON 结构。
 	body, err := json.Marshal(rows)
 	if err != nil {
 		t.Fatal(err)
