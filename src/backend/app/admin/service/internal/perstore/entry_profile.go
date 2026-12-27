@@ -126,7 +126,7 @@ func (k EntryProfile) openPlan(p EntryPlan) EntryPlan {
 		if p.Collect != 0 || p.RevokeSession {
 			p.Stage = "FILL"
 		}
-	} else if p.Collect != 0 && k.Stage != "FILL" {
+	} else if p.Reconfirm && k.Stage != "FILL" {
 		p.Stage = "SUPPLEMENT"
 	}
 	// 只判本人资料这一项，不能替代提交时其余检查。

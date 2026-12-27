@@ -120,7 +120,7 @@ func (f EntryFacts) reconfirmed(edit EntryEdit) bool {
 		old := content.Fields[key]
 		// 只读版必须准确，其他项必须曾经或正在改动。
 		if item.ReadOnly {
-			if item.Reason <= 0 || entryProfileKeys[key] == 0 || old.Edition <= 0 || old.Edition != item.Edition || edit.Confirm[key] != old.Edition {
+			if item.Reason <= 0 && !content.SharedConfirmation(key) || entryProfileKeys[key] == 0 || old.Edition <= 0 || old.Edition != item.Edition || edit.Confirm[key] != old.Edition {
 				return false
 			}
 			count++

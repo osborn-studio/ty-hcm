@@ -97,7 +97,7 @@ func LoadEntryForm(ctx context.Context, tx *ent.Tx, s identity.EntryScope, at ti
 	if err != nil {
 		return EntryForm{}, err
 	}
-	form, err := liveEntryForm(ctx, tx, row, at)
+	form, err := liveEntryForm(ctx, tx, reviewDocket{row: row, self: entryWriter(access)}, at)
 	form.Writable = access.State == "WRITABLE" && row.FillMode == "SELF" && row.WriterRef != nil && *row.WriterRef == entryWriter(access) &&
 		(row.Stage == "FILL" || row.Stage == "SUPPLEMENT")
 	return form, err

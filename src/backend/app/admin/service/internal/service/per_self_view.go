@@ -180,7 +180,7 @@ func (v *SelfView) editable(f EntryFacts) {
 
 // supplements 每项只给本人的退补原因，禁止透出其余审批意见。
 func (v *SelfView) supplements(f EntryFacts) error {
-	if v.Stage != "SUPPLEMENT" || v.Next != "SELF" {
+	if v.Next != "SELF" || v.Stage != "SUPPLEMENT" && (v.Stage != "FILL" || len(f.Form.Content.Returns) == 0) {
 		return nil
 	}
 	if len(f.Form.Content.Returns) == 0 {
@@ -189,8 +189,13 @@ func (v *SelfView) supplements(f EntryFacts) error {
 	v.Reasons, v.Confirm = map[string]string{}, map[string]int64{}
 	for key, item := range f.Form.Content.Returns {
 		reason, ok := per.ProfileText(f.Reasons[item.Reason], 500)
+		if f.Form.Content.SharedConfirmation(key) {
+			reason, ok = "在用资料已变化，请核对并确认", true
+		} else if item.Reason <= 0 {
+			return roles.ErrConflict
+		}
 		// 补交项与重认项不可混用。
-		if !ok || item.Reason <= 0 || !v.expected(f, key, item) {
+		if !ok || !v.expected(f, key, item) {
 			return roles.ErrConflict
 		}
 		v.Reasons[key] = reason
