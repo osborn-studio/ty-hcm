@@ -24,6 +24,7 @@ func bookFixture(t *testing.T) *fixture {
 	svc := service.NewPlatform(auth, rs, accounts.New(rs, auth), m)
 	f.views = &views0015{}
 	svc.ApprovalViews = f.views
+	f.platform = svc
 	f.http = server.NewHTTP(svc)
 	return f
 }
