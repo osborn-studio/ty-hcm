@@ -1165,6 +1165,8 @@ type PersonnelApprovalAction struct {
 	Proof           string                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`
 	// 执行动作另核原指令版本。
 	ExecutionVersion string `protobuf:"bytes,9,opt,name=execution_version,json=executionVersion,proto3" json:"execution_version,omitempty"`
+	// 仅接手时指定新经办成员，绑定和资格由服务器重查。
+	TakeoverMemberId uint32 `protobuf:"varint,10,opt,name=takeover_member_id,json=takeoverMemberId,proto3" json:"takeover_member_id,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1260,6 +1262,13 @@ func (x *PersonnelApprovalAction) GetExecutionVersion() string {
 		return x.ExecutionVersion
 	}
 	return ""
+}
+
+func (x *PersonnelApprovalAction) GetTakeoverMemberId() uint32 {
+	if x != nil {
+		return x.TakeoverMemberId
+	}
+	return 0
 }
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。
@@ -4576,7 +4585,7 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\textension\x18\x03 \x01(\tR\textension\"\x89\x01\n" +
 	"\x14PersonnelRuleRequest\x12=\n" +
 	"\x06source\x18\x01 \x01(\v2%.hcm.service.v1.PersonnelMatchRequestR\x06source\x122\n" +
-	"\x06change\x18\x02 \x01(\v2\x1a.hcm.service.v1.RuleChangeR\x06change\"\xb0\x02\n" +
+	"\x06change\x18\x02 \x01(\v2\x1a.hcm.service.v1.RuleChangeR\x06change\"\xde\x02\n" +
 	"\x17PersonnelApprovalAction\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +
@@ -4590,7 +4599,9 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\a \x01(\tR\trequestId\x12\x14\n" +
 	"\x05proof\x18\b \x01(\tR\x05proof\x12+\n" +
-	"\x11execution_version\x18\t \x01(\tR\x10executionVersion\"\x87\b\n" +
+	"\x11execution_version\x18\t \x01(\tR\x10executionVersion\x12,\n" +
+	"\x12takeover_member_id\x18\n" +
+	" \x01(\rR\x10takeoverMemberId\"\x87\b\n" +
 	"\x18PersonnelApprovalReceipt\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +

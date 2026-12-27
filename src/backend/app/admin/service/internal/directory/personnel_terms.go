@@ -10,6 +10,7 @@ import (
 
 	"time"
 	// 统一流程和受控业务来源。
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -27,7 +28,7 @@ func (w Workflow) CreateTerm(ctx context.Context, in *api.PersonnelTermRequest) 
 // createPersonnelTerm 对照当前权限及受控版本创建修订。
 func (w Workflow) createPersonnelTerm(ctx context.Context, in *api.PersonnelTermRequest) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
-	err := w.run(ctx, false, true, func(x *workSession) error {
+	err := w.runTermSource(ctx, in, func(x *workSession) error {
 		t, err := x.termTicket(in)
 		if err != nil {
 			return err
@@ -77,7 +78,8 @@ func validTermRequest(in *api.PersonnelTermRequest) bool {
 // requestTerm 同请求号在原身份下只回读原受理。
 func (t *approvalTicket) requestTerm(in *api.PersonnelTermRequest) (*api.PersonnelApprovalReceipt, error) {
 	req := t.request("PER_TERM_CREATE", in.RequestId, "source:"+orgDigest(in.SourceKey, in.SourceVersion), in)
-	req.ActorKey = fmt.Sprintf("u:%d:m:%d:b:%d", t.Actor.UserID, t.Actor.MembershipID, t.me.BindingID)
+	req.ActionCode = "PER_TERM_CREATE"
+	req.ActorKey = t.personnelActor(t.me.BindingID)
 	old, err := t.prior(req)
 	if err != nil {
 		return nil, err
@@ -178,4 +180,17 @@ func (t *approvalTicket) termLookup() (perstore.Lookup, error) {
 		return perstore.Lookup{}, roles.ErrInvalid
 	}
 	return perstore.Lookup{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Store: p.Store, Key: p.Key, Version: version, Day: day}, nil
+}
+
+// runTermSource 原单形成前只从受控来源取账号和雇佣键，没有来源的请求仍先验权。
+func (w Workflow) runTermSource(ctx context.Context, in *api.PersonnelTermRequest, fn func(*workSession) error) error {
+	if !validTermRequest(in) {
+		return ErrInvalid
+	}
+	version, err := per.RecordID(in.SourceVersion)
+	if err != nil {
+		return ErrInvalid
+	}
+	source := data.PERTermSource{Key: perstore.TermPolicyKey(in.Axis, in.SourceKey), Version: version}
+	return w.runPERScope(ctx, &data.PERApprovalScope{Source: source}, true, fn)
 }

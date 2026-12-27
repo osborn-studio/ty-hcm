@@ -7,6 +7,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"google.golang.org/protobuf/proto"
 )
@@ -210,8 +211,12 @@ func rosterExportValues(line *rosterLine, keys []string) (map[string]rosterExpor
 		if mode != "read" && (column.plain || mode != "masked") {
 			return nil, roles.ErrForbidden
 		}
-		// 列值保持名册页面按同一份授权脱敏后的原样，掩码值不改写。
-		values[key] = rosterExportCell{mode: mode, value: column.value(line.output)}
+		// 页面可能通过另一职责看到原文。导出仍按单份用途脱敏，旧掩码不重复处理。
+		value := column.value(line.output)
+		if mode == "masked" && line.view.mode(column.use) == "read" {
+			value = perstore.RosterField(value, mode)
+		}
+		values[key] = rosterExportCell{mode: mode, value: value}
 	}
 	return values, nil
 }

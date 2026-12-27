@@ -17,6 +17,9 @@ import (
 
 // approvalInput 只有已完整保存的草稿才允许确认。
 func (t *approvalTicket) approvalInput(c *flow.Decision) error {
+	if err := t.submitDocket(); err != nil {
+		return err
+	}
 	p := t.body
 	if p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
 		return ErrInvalid
@@ -119,6 +122,8 @@ func (t *approvalTicket) approvalMaterials() ([]*api.PersonnelMaterial, error) {
 	p := t.body
 	e := entrySession{workSession: t.workSession, owner: t.Value.Owner, input: &api.PersonnelDraftRequest{SourceKey: p.Key, SourceVersion: p.Version},
 		access: personnelRead{q: policy.Request{Tenant: int64(t.Actor.TenantID)}}}
+	// 只核对上传时的原始绑定，不给原人当前读取权，也不重写原件归属。
+	e.owner.BindingID = t.row.OwnerBindingID
 	out := p.reply(t.row)
 	if err := e.listMaterials(out); err != nil {
 		return nil, err

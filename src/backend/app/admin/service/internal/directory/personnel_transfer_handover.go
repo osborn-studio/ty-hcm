@@ -25,7 +25,8 @@ func (t *approvalTicket) takeTransfer(in *api.PersonnelTransferRequest) (*api.Pe
 	// 请求绑定当前接手人，原草稿经办人不能借此重放。
 	v := rows[0]
 	req := t.request("PER_TRANSFER_TAKE", in.RequestId, caseRef(id), in)
-	req.ActorKey = fmt.Sprintf("u:%d:m:%d:b:%d", t.Actor.UserID, t.Actor.MembershipID, t.me.BindingID)
+	req.ActionCode = "PER_TRANSFER_TAKE"
+	req.ActorKey = t.personnelActor(t.me.BindingID)
 	return v.takeRequest(req)
 }
 

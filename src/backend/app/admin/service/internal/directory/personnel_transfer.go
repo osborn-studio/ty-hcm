@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // PublishTransferRule 固定调动规则，不混用普通人事异动的审批窗口。
@@ -16,11 +17,21 @@ func (w Workflow) CreateTransfer(ctx context.Context, in *api.PersonnelTransferR
 	if in == nil {
 		return nil, ErrInvalid
 	}
+	q := &api.PersonnelTermRequest{ObjectId: in.ObjectId, SourceKey: in.SourceKey, SourceVersion: in.SourceVersion, Axis: "TRANSFER", EffectiveOn: in.EffectiveOn, RequestId: in.RequestId}
+	if in.DraftCaseId == "" {
+		return w.createPersonnelTerm(ctx, q)
+	}
+	id, err := per.RecordID(in.DraftCaseId)
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	return w.acceptTransfer(ctx, id, in, q)
+}
+
+// acceptTransfer 承接和原单确认使用相同的账号、企业及修订锁。
+func (w Workflow) acceptTransfer(ctx context.Context, id int64, in *api.PersonnelTransferRequest, q *api.PersonnelTermRequest) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
-	err := w.run(ctx, false, true, func(x *workSession) error {
-		// 复用来源校验，异动类型固定为调动。
-		q := &api.PersonnelTermRequest{ObjectId: in.ObjectId, SourceKey: in.SourceKey, SourceVersion: in.SourceVersion,
-			Axis: "TRANSFER", EffectiveOn: in.EffectiveOn, RequestId: in.RequestId}
+	err := w.runPERAction(ctx, id, true, func(x *workSession) error {
 		var err error
 		out, err = x.createTransfer(in, q)
 		return err
@@ -37,8 +48,5 @@ func (x *workSession) createTransfer(in *api.PersonnelTransferRequest, q *api.Pe
 	if err != nil {
 		return nil, err
 	}
-	if in.DraftCaseId != "" {
-		return t.takeTransfer(in)
-	}
-	return t.requestTerm(q)
+	return t.takeTransfer(in)
 }

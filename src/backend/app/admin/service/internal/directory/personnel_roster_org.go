@@ -76,26 +76,26 @@ type rosterFact struct {
 	person              *ent.HcmPerPerson        // 未生效为空
 	span                orgfacts.Period          // 实际有效期间
 	primary             bool                     // 来自当前主核算
+	currentOrg          uint32                   // 仍然在职且本段是当前主职时才可单验备注
 	org                 uint32                   // 历史工作组织
 }
 
-// include 仅在同一门店与工资组均覆盖时查找核算归属。
+// include 先按各授权的起止切分，再核对本段查询列、核算范围和组织归属。
 func (x *rosterSession) include(f rosterFact) error {
-	for _, p := range x.permits {
-		if p.Action != "roster" || !p.matches(f.raw.Store, f.raw.PayGroup) {
-			continue
-		}
-		span, ok := rosterClip(x.span, p.Period, f.span)
-		if !ok {
+	readers, bounds := x.observationReaders(f)
+	for i := 1; i < len(bounds); i++ {
+		span := orgfacts.Period{From: bounds[i-1], Until: bounds[i]}
+		view := readers.covering(span)
+		// 不可查的行不比较原文，不进入排序、人数或后续依赖检查。
+		if len(view) == 0 || !view.canQuery(x.query) {
 			continue
 		}
 		a := orgfacts.Assignment{TenantID: x.Actor.TenantID, OrgID: f.org, Period: span}
-		// 账套与观察期同时裁剪。
 		links, err := x.visibleBooks(a)
 		if err != nil {
 			return err
 		}
-		if err = x.intersections(f, p, span, links); err != nil {
+		if err = x.intersections(f, view, span, links); err != nil {
 			return err
 		}
 	}
@@ -121,7 +121,7 @@ func (x *rosterSession) visibleBooks(a orgfacts.Assignment) ([]per.PrimaryBook, 
 }
 
 // intersections 一个历史段仅按可见交集投影。
-func (x *rosterSession) intersections(f rosterFact, p rosterPermit, span orgfacts.Period, links []per.PrimaryBook) error {
+func (x *rosterSession) intersections(f rosterFact, p rosterProjection, span orgfacts.Period, links []per.PrimaryBook) error {
 	var err error
 	for _, link := range links {
 		if link.BookID != x.Actor.BookID {

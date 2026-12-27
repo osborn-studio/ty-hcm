@@ -31,7 +31,11 @@ func (s *Platform) UploadPersonnelMaterial(ctx context.Context, in *api.Personne
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
 	// 失败时统一返回脱敏错误。
-	return draftResult((directory.SelfAccess{Store: s.roles, User: a}).AttachEntry(ctx, in))
+	access := directory.SelfAccess{Store: s.roles, User: a}
+	if s.legacyDisabled {
+		return nil, disabledAfter(access.LegacyUploadAccess(ctx, in.Target))
+	}
+	return draftResult(access.AttachEntry(ctx, in))
 }
 
 // validUpload 复核真实 JSON 消息，解码上限不包含传输编码开销。

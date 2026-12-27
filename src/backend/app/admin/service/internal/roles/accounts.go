@@ -24,6 +24,7 @@ type AccountSnapshot struct {
 
 // AccountOperation 只有通过复核才能在本次事务内执行。
 type AccountOperation struct {
+	Related  func(context.Context, *ent.Tx) ([]uint32, error)      // 涉及其他办理人时，在取账号锁前和企业锁后分别查全量账号。
 	Username string                                                // 仅开户时串行核对跨企业登录名
 	TargetID uint32                                                // 新建时为零
 	Write    bool                                                  // 确认时需要排他锁
@@ -32,11 +33,16 @@ type AccountOperation struct {
 
 // WithAccounts 预览和确认均要求仍有完整的管理员权限。
 func (s *Store) WithAccounts(ctx context.Context, a Actor, op AccountOperation) error {
+	return s.TryAccounts(ctx, a, op).BusinessError()
+}
+
+// TryAccounts 管理命令若需有限重取，调用方必须核对实际回滚结果。
+func (s *Store) TryAccounts(ctx context.Context, a Actor, op AccountOperation) WorkAttempt {
 	if !a.Admin || a.BookID < 1 || op.Run == nil {
-		return ErrForbidden
+		return WorkAttempt{Err: ErrForbidden}
 	}
 	ctx = viewer.WithMember(ctx, a.UserID, a.TenantID)
-	return s.inTx(ctx, func(tx *ent.Tx) error {
+	return AttemptTransaction(ctx, s.client, func(tx *ent.Tx) error {
 		// 互相停用时统一按账号升序，避免先持有自己的读锁再等对方。
 		if op.Write {
 			if err := lockForChange(ctx, tx, a, op); err != nil {
@@ -52,8 +58,9 @@ func (s *Store) WithAccounts(ctx context.Context, a Actor, op AccountOperation) 
 }
 
 // lockAccounts 只锁企业内相关账号，目标不存在或不可见时交给业务核验。
-func lockAccounts(ctx context.Context, tx *ent.Tx, a Actor, target uint32) error {
-	users := tx.User.Query().Where(user.TenantID(a.TenantID), user.IDIn(a.UserID, target))
+func lockAccounts(ctx context.Context, tx *ent.Tx, a Actor, targets ...uint32) error {
+	idsToLock := append([]uint32{a.UserID}, targets...)
+	users := tx.User.Query().Where(user.TenantID(a.TenantID), user.IDIn(idsToLock...))
 	ids, err := users.IDs(ctx)
 	if err != nil {
 		return err
@@ -75,15 +82,7 @@ func lockAccounts(ctx context.Context, tx *ent.Tx, a Actor, target uint32) error
 // LockDirectory 目录与原账户、分配入口共用账号、跨企业登录名和企业授权锁。
 // 锁定只保证串行顺序，调用方仍须按操作类型在锁内重新授权。
 func LockDirectory(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {
-	if err := lockAccounts(ctx, tx, a, op.TargetID); err != nil {
-		return err
-	}
-	if op.Username != "" {
-		if err := lockLogin(ctx, tx, a.TenantID, op.Username); err != nil {
-			return err
-		}
-	}
-	_, err := guard(ctx, tx, a.TenantID, true)
+	_, err := LockPersonnel(ctx, tx, a, op)
 	return err
 }
 

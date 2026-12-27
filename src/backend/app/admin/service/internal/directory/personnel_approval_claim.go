@@ -14,6 +14,9 @@ func (t *approvalTicket) claimDigest() string {
 
 // claimEntry 企业内同一来源仅可在办一次，并由数据库排除已采用的版本。
 func (t *approvalTicket) claimEntry() error {
+	if err := t.reserveDocket(); err != nil {
+		return err
+	}
 	r, p := t.row, t.body
 	err := t.Tx.HcmPerClaim.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).
 		SetSourceSystem(p.SourceSystem).SetSourceKind(t.sourceKind()).SetSourceKey(t.claimKey()).SetSourceVersion(p.Version).
