@@ -192,10 +192,11 @@ func (q OpeningFactQuery) cardRef(plain []byte) (string, error) {
 	return OpeningCardRef(q.Keys, card.Name, card.Number)
 }
 
-// activeTables 一次批量读取的在职主岗和待遇表。
+// activeTables 一次批量读取的在职主岗、待遇和工资密文表。
 type activeTables struct {
-	segs map[int64]*ent.HcmPerSegment // 当前主岗
-	pays map[int64]*ent.HcmPerPay     // 当前待遇，缺失为空
+	segs    map[int64]*ent.HcmPerSegment // 当前主岗
+	pays    map[int64]*ent.HcmPerPay     // 当前待遇，缺失为空
+	secrets map[int64]*ent.HcmPerSecret  // 按待遇金额编号索引的工资密文
 }
 
 // openingActive 重算完整在职范围、主岗门店和现行待遇引用。
@@ -205,16 +206,23 @@ func (q OpeningFactQuery) openingActive(ctx context.Context, tx *ent.Tx) ([]pers
 		return nil, err
 	}
 	ids := activeIDs(uses)
+	// 主岗、待遇和密文分别批量装载，不在循环中访问数据库。
 	segs, err := q.activeSegments(ctx, tx, ids)
 	if err != nil {
 		return nil, err
 	}
+	// 只有存在现职时才需要继续读取待遇版和金额密文。
 	pays, err := q.activePays(ctx, tx, ids)
 	if err != nil {
 		return nil, err
 	}
+	// 一次取回全部缺薪或现薪金额密文，交给内存比对。
+	secrets, err := q.activePaySecrets(ctx, tx, pays)
+	if err != nil {
+		return nil, err
+	}
 	// 批量表交给逐份在职核对，不再逐行查询数据库。
-	return q.activeWorks(ctx, tx, uses, activeTables{segs: segs, pays: pays})
+	return q.activeWorks(uses, activeTables{segs: segs, pays: pays, secrets: secrets})
 }
 
 // activeIDs 只取一次在职工作中的编号供批量查询。
@@ -227,11 +235,11 @@ func activeIDs(uses []ProfileUse) []int64 {
 }
 
 // activeWorks 逐份组合在职范围与现行待遇引用。
-func (q OpeningFactQuery) activeWorks(ctx context.Context, tx *ent.Tx, uses []ProfileUse, tables activeTables) ([]perstore.OpeningWork, error) {
+func (q OpeningFactQuery) activeWorks(uses []ProfileUse, tables activeTables) ([]perstore.OpeningWork, error) {
 	out := make([]perstore.OpeningWork, 0, len(uses))
 	for _, use := range uses {
 		// 每份现职对应唯一主岗门店和当前待遇。
-		row, err := q.activeWork(ctx, tx, use, tables)
+		row, err := q.activeWork(use, tables)
 		if err != nil {
 			return nil, err
 		}
@@ -276,13 +284,43 @@ func (q OpeningFactQuery) activePays(ctx context.Context, tx *ent.Tx, ids []int6
 	return out, nil
 }
 
+// activePaySecrets 一次按金额编号取回全部现行工资密文，避免逐份查库。
+func (q OpeningFactQuery) activePaySecrets(ctx context.Context, tx *ent.Tx, pays map[int64]*ent.HcmPerPay) (map[int64]*ent.HcmPerSecret, error) {
+	ids := make([]int64, 0, len(pays))
+	for _, row := range pays {
+		// 每个现职只取自己的金额密文编号。
+		if row != nil && row.AmountID > 0 {
+			ids = append(ids, row.AmountID)
+		}
+	}
+	out := map[int64]*ent.HcmPerSecret{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	// 按全部金额编号一次读取密文，再按主键建索引。
+	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(q.Tenant), s.IDIn(ids...), s.Item("SALARY")).Order(ent.Asc(s.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		// 金额密文与现职在内存一一对应。
+		out[row.ID] = row
+	}
+	return out, nil
+}
+
 // activeWork 组合一份在职范围与当前待遇引用。
-func (q OpeningFactQuery) activeWork(ctx context.Context, tx *ent.Tx, use ProfileUse, tables activeTables) (perstore.OpeningWork, error) {
+func (q OpeningFactQuery) activeWork(use ProfileUse, tables activeTables) (perstore.OpeningWork, error) {
 	seg, row := tables.segs[use.Work], tables.pays[use.Work]
 	if seg == nil || seg.OrgID <= 0 {
 		return perstore.OpeningWork{}, roles.ErrConflict
 	}
-	ref, err := q.workPayRef(ctx, tx, row)
+	// 缺失待遇时保持空引用以便名单补缺。
+	var secret *ent.HcmPerSecret
+	if row != nil {
+		secret = tables.secrets[row.AmountID]
+	}
+	ref, err := q.workPayRef(row, secret)
 	if err != nil {
 		return perstore.OpeningWork{}, err
 	}
@@ -291,13 +329,12 @@ func (q OpeningFactQuery) activeWork(ctx context.Context, tx *ent.Tx, use Profil
 	return perstore.OpeningWork{Work: use.Work, Area: area, Pay: ref}, nil
 }
 
-// workPayRef 待遇缺失返回空值，存在时按工资组、单位、政策版和金额比较。
-func (q OpeningFactQuery) workPayRef(ctx context.Context, tx *ent.Tx, row *ent.HcmPerPay) (string, error) {
+// workPayRef 待遇缺失返回空值，存在时用已装载密文计算等值引用。
+func (q OpeningFactQuery) workPayRef(row *ent.HcmPerPay, secret *ent.HcmPerSecret) (string, error) {
 	if row == nil {
 		return "", nil
 	}
-	secret, err := tx.HcmPerSecret.Query().Where(s.TenantID(q.Tenant), s.ID(row.AmountID), s.Item("SALARY")).Only(ctx)
-	if err != nil || secret.Cipher == nil || secret.EraseState != "OPEN" || secret.PurgedAt != nil {
+	if secret == nil || secret.Cipher == nil || secret.EraseState != "OPEN" || secret.PurgedAt != nil {
 		return "", roles.ErrConflict
 	}
 	// 金额密文验读后计入待遇等值引用。

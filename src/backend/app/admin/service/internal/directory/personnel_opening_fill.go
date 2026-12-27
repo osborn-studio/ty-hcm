@@ -24,45 +24,49 @@ func (x *openingSession) openingUses(person int64) ([]data.ProfileUse, error) {
 	return out, nil
 }
 
-// openingFillPay 只给确实缺工资的既有工作补第一版待遇。
+// openingFillPay 只给确实缺工资的既有工作补第一版待遇，查询与写入分批完成。
 func (x *openingSession) openingFillPay(plan perstore.OpeningPlan, in openingInstall) error {
 	if len(plan.Pay) == 0 {
 		return nil
 	}
-	jobs, err := x.Tx.HcmPerEmployment.Query().Where(e.TenantID(x.lookup.Tenant), e.PersonID(in.person)).All(x.ctx)
+	jobs, err := x.Tx.HcmPerEmployment.Query().Where(e.TenantID(x.lookup.Tenant), e.PersonID(in.person)).Order(ent.Asc(e.FieldID)).All(x.ctx)
 	if err != nil {
 		return err
 	}
-	// 逐份缺待遇工作在当前公司名单行内复算并补首版。
-	for work, ref := range plan.Pay {
-		if err := x.fillPlanPay(jobs, work, ref, in); err != nil {
-			return err
-		}
+	items, err := x.openingPayList(plan.Pay, jobs, in)
+	if err != nil {
+		return err
 	}
-	return nil
+	// 批量准备后再一次写入，避免逐份缺薪工作重复查询政策与主岗。
+	_, err = data.FirstPayList(items).Install(x.ctx, x.Tx, x.vault)
+	return err
 }
 
-// fillPlanPay 按原工作和公司行定位后交首版待遇写入。
-func (x *openingSession) fillPlanPay(jobs []*ent.HcmPerEmployment, work int64, ref string, in openingInstall) error {
-	job := openingJob(jobs, work)
-	if job == nil {
-		return roles.ErrConflict
-	}
-	part := x.partForCompany(job.EmployerKey)
-	if part == nil {
-		return roles.ErrConflict
-	}
-	return part.fillExistingPay(job, ref, in)
-}
-
-// openingJob 在已锁同人工作中定位待补待遇的一份。
-func openingJob(jobs []*ent.HcmPerEmployment, work int64) *ent.HcmPerEmployment {
+// openingPayList 在内存中按公司行生成缺薪计划，不逐份访问数据库。
+func (x *openingSession) openingPayList(pays map[int64]string, jobs []*ent.HcmPerEmployment, in openingInstall) ([]data.FirstPay, error) {
+	items := make([]data.FirstPay, 0, len(pays))
 	for _, job := range jobs {
-		if job.ID == work {
-			return job
+		// 只处理计划列明的缺薪工作。
+		ref, ok := pays[job.ID]
+		if !ok {
+			continue
 		}
+		// 缺薪计划只从同公司原名单行取政策与金额。
+		part := x.partForCompany(job.EmployerKey)
+		if part == nil {
+			return nil, roles.ErrConflict
+		}
+		item, err := part.fillExistingPay(job, ref, in)
+		if err != nil {
+			return nil, err
+		}
+		// 保留原工作顺序交给批量写入。
+		items = append(items, item)
 	}
-	return nil
+	if len(items) != len(pays) {
+		return nil, roles.ErrConflict
+	}
+	return items, nil
 }
 
 // partForCompany 一份待遇只能取自同公司的原名单行。
@@ -75,19 +79,18 @@ func (x *openingSession) partForCompany(company string) *openingSession {
 	return nil
 }
 
-// fillExistingPay 先复算待遇引用再建立首版，已有待遇由 FirstPay 拒绝覆盖。
-func (y *openingSession) fillExistingPay(job *ent.HcmPerEmployment, ref string, in openingInstall) error {
+// fillExistingPay 先复算待遇引用再交首版待遇写入，已有待遇由批量核对拒绝覆盖。
+func (y *openingSession) fillExistingPay(job *ent.HcmPerEmployment, ref string, in openingInstall) (data.FirstPay, error) {
 	if job.OriginBookID != y.lookup.Book || job.EmployerKey != y.post.EmployerKey {
-		return roles.ErrConflict
+		return data.FirstPay{}, roles.ErrConflict
 	}
 	cur, err := y.payRef()
 	if err != nil || cur != ref {
-		return roles.ErrConflict
+		return data.FirstPay{}, roles.ErrConflict
 	}
+	// 既有工作缺薪从启用日起补首版，不追溯原入职日。
 	u := data.SecretUse{Tenant: y.lookup.Tenant, Book: y.lookup.Book, Command: y.command.ID, Case: y.rev.CaseID,
 		Person: job.PersonID, Company: job.EmployerKey, Subject: y.frozen.Subject, Scope: fmt.Sprintf("pay:%d", job.ID)}
-	pay := data.FirstPay{Use: u, Employment: job.ID, Policy: y.duty.Payroll.ID, Group: y.row.Values["工资组"],
-		Currency: y.duty.Currency, Unit: y.duty.Unit, Amount: y.row.Values["工资金额"], Proof: in.proof}
-	_, err = pay.Install(y.ctx, y.Tx, y.vault)
-	return err
+	return data.FirstPay{Use: u, Employment: job.ID, Policy: y.duty.Payroll.ID, Group: y.row.Values["工资组"],
+		Currency: y.duty.Currency, Unit: y.duty.Unit, Amount: y.row.Values["工资金额"], Proof: in.proof, Since: y.rule.Day}, nil
 }
