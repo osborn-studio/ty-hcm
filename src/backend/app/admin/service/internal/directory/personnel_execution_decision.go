@@ -50,7 +50,7 @@ func (t *entryExecution) mayRecordAbsence() error {
 func (t *entryExecution) validAbsence() bool {
 	f := t.facts
 	if t.body.Issued != nil {
-		return t.issuedAbsence(reason)
+		return t.issuedAbsence()
 	}
 	if !f.Service || f.Arrived || f.Evidence == "" {
 		return false
@@ -70,9 +70,9 @@ func (t *entryExecution) validAbsence() bool {
 }
 
 // issuedAbsence 正式单由本次签署明确未到，另在原单锁内排除全部报到、争议及号尽。
-func (t *entryExecution) issuedAbsence(reason string) bool {
+func (t *entryExecution) issuedAbsence() bool {
 	return t.gate.Frozen && t.local != nil && t.local.issued != nil && t.registered.Inspection == nil &&
-		t.closing.Cause == "PER_DEPENDENCY" && t.entryIssue() == "PER_ARRIVAL" && per.AbsenceConfirmed("ABSENT", reason)
+		t.closing.Cause == "PER_DEPENDENCY" && t.entryIssue() == "PER_ARRIVAL"
 }
 
 // checkExhaustion 仅已核尽且本人确需新号时，须走独立核实终止。
