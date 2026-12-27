@@ -326,6 +326,7 @@ func (post PayPost) payOrigin(parent PayPost) PayPost {
 
 // freezeSlice 摘要只含本片真正采用的版本，之后的换版不重算历史。
 func (p PayrollMonth) freezeSlice(post PayPost, rate PayRate, r PaySlice, evidence []PayAxis) PaySlice {
+	r.segmentID = post.ID
 	r.FTE = payrollQuantity(post.FTE)
 	r.PayID = rate.ID
 	r.Share, r.Kind, r.Terms = post.Share, post.Kind, post.Terms

@@ -69,6 +69,7 @@ type PayrollMonth struct {
 
 // PaySlice 含可重算的机器依据，不向页面返回内部引用。
 type PaySlice struct {
+	segmentID     int64          // 签发复核物理段，已在行摘要内单独核入
 	Parent        int64          // 当前支援唯一派出段
 	ParentSources []PayAxis      // 原段获权和核准版本，只入引用摘要
 	Share         string         // 受理份额
