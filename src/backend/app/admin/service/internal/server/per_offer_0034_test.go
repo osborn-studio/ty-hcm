@@ -82,6 +82,9 @@ func TestPER0034SealedOffer(t *testing.T) {
 	if d.EffectiveOn == nil || !d.EffectiveOn.Equal(first) || row.CaseID == nil || *row.CaseID != d.CaseID || row.CommandID == nil || row.Cipher == nil {
 		t.Fatal("缺本次命令或安排日期")
 	}
+	if !db.HcmPerChange.Query().ExistX(ctx) {
+		t.Fatal("安排变更未留下审计")
+	}
 	inspectOffer0034(t, d, row, v.Terms)
 }
 

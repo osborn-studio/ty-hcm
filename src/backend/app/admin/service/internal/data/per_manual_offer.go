@@ -32,7 +32,15 @@ func (v ManualOffer) Issue(ctx context.Context, tx *ent.Tx, q perstore.DocketIss
 	if err != nil {
 		return nil, err
 	}
-	// 既有原单仅追加安排引用，保留首发登记和核实版本。
+	next, err := v.bind(ctx, tx, doc, ref)
+	if err != nil {
+		return nil, err
+	}
+	return next, entryAudit(ctx, tx, q.Command, next)
+}
+
+// bind 既有原单仅追加安排引用，保留首发登记和核实版本。
+func (v ManualOffer) bind(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, ref SecretRef) (*ent.HcmPerDocket, error) {
 	raw, err := addOffer(doc, ref)
 	if err != nil {
 		return nil, err

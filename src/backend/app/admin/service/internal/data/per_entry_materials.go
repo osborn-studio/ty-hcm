@@ -9,7 +9,7 @@ func (r SecretRepo) EntryMaterials(tenant int64, items ...string) error {
 	r.Keys.mu.RLock()
 	defer r.Keys.mu.RUnlock()
 	for _, item := range items {
-		if r.Keys.active[item] <= 0 {
+		if r.Keys.active[item] <= 0 || item == "TEMP" && r.Jobs.WithParts == nil {
 			return errSecretFault
 		}
 	}
