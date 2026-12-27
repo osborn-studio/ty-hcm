@@ -46,3 +46,17 @@ func TestPER0055MissingCut(t *testing.T) {
 	db.HcmExecution.Update().Where(x.HandlerCode("PER_TERM")).SetState("READY").ClearFinishedAt().ExecX(f.ctx)
 	f.decision55(t, now, PurgePending)
 }
+
+// TestPER0055BrokenChain 同日更正必须有唯一接续版，不能只根据前件失去现行性而清除。
+func TestPER0055BrokenChain(t *testing.T) {
+	f := overdue55(t)
+	old := f.day55(24, nil)
+	id := f.repo.Store.DB.HcmPerRetention.Query().OnlyIDX(f.ctx)
+	f.close55(old, f.hold(id, old.ID))
+	old.Update().SetSupersededAt(time.Now()).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+	// 另一天的回执即使已关闭也不能替代这一日。
+	next := f.day55(25, old)
+	f.close55(next, f.hold(id, next.ID))
+	f.decision55(t, time.Now(), PurgePending)
+}
