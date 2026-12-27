@@ -33,6 +33,10 @@ func (x *matterScope) load(ctx context.Context, tx *ent.Tx) ([]per.Matter, error
 	if err := x.dockets(ctx, tx); err != nil {
 		return nil, err
 	}
+	// 未迁移的合拆在受理时只占来源，不能因没有原单指针而跳过。
+	if err := x.legacyResolutions(ctx, tx); err != nil {
+		return nil, err
+	}
 	if len(x.people) > 0 {
 		if err := x.jobs(ctx, tx); err != nil {
 			return nil, err
@@ -98,7 +102,7 @@ func (x *matterScope) aliases(ctx context.Context, tx *ent.Tx, roots []*ent.HcmP
 func (x *matterScope) dockets(ctx context.Context, tx *ent.Tx) error {
 	docs, err := tx.HcmPerDocket.Query().Where(d.TenantID(x.next.Tenant), d.CaseIDNEQ(x.next.ID),
 		d.StageNotIn("APPLIED", "TERMINATED", "COMPLETED", "CANCELLED", "VOID"),
-		d.Or(d.SubjectKeyIn(x.keys...), d.PersonIDIn(x.people...))).ForShare().All(ctx)
+		d.Or(d.SubjectKeyIn(x.keys...), d.PersonIDIn(x.people...), x.reverseResolution)).ForShare().All(ctx)
 	if err != nil || len(docs) == 0 {
 		return err
 	}
@@ -129,8 +133,7 @@ func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRev
 		if err != nil {
 			return err
 		}
-		m.Subject = x.next.Subject
-		x.rows = append(x.rows, m)
+		x.appendRelated(m)
 	}
 	return nil
 }

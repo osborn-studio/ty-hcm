@@ -32,7 +32,38 @@ func ParkDeliveryChange(ctx context.Context, tx *ent.Tx, q FollowupRequest) erro
 	if !d.canPark(q, days[0]) {
 		return roles.ErrConflict
 	}
-	return d.parked(q, days[0]).record(ctx, tx)
+	return d.parkOnce(ctx, tx, q)
+}
+
+// parkOnce 持有当前原件锁后查同日所有前件，已经办成的更正不能移到另一版待核。
+func (d lockedDelivery) parkOnce(ctx context.Context, tx *ent.Tx, q FollowupRequest) error {
+	rows, err := followupDayRows(tx, d.item).Select(hcmperfollowup.FieldID, hcmperfollowup.FieldCorrectionKey).All(ctx)
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, f := range rows {
+		if f.CorrectionKey != nil && *f.CorrectionKey == q.Change.Key {
+			return roles.ErrConflict
+		}
+		ids = append(ids, f.ID)
+	}
+	return d.recordPending(ctx, tx, q, ids)
+}
+
+// recordPending 已在前版挂起的同义请求只回读，不再排队或改变原始经办记录。
+func (d lockedDelivery) recordPending(ctx context.Context, tx *ent.Tx, q FollowupRequest, ids []int64) error {
+	f := d.item
+	prev, err := tx.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(f.TenantID), hcmperevidence.BookID(f.BookID),
+		hcmperevidence.FollowupIDIn(ids...), hcmperevidence.ProofKind("PENDING_CHANGE"), hcmperevidence.ProofKey(q.Change.Key)).Only(ctx)
+	day := perstore.FollowupDay{Item: f.ItemKey, Period: followupPeriod(f)}
+	if ent.IsNotFound(err) {
+		return d.parked(q, day).record(ctx, tx)
+	}
+	if err != nil {
+		return err
+	}
+	return q.matchPending(prev, day)
 }
 
 // parked 冻结拟更正日、受理时刻和理由，待前件核清后复核。
@@ -54,15 +85,20 @@ func (d lockedDelivery) canPark(q FollowupRequest, day perstore.FollowupDay) boo
 	return d.row.State != "SUCCESS" || f.Status == "ACCEPTED"
 }
 
-// pendingForDay 同一明细按当地日期取全部历史版，避免遗漏前版未解决的待核。
-func pendingForDay(ctx context.Context, tx *ent.Tx, f *ent.HcmPerFollowup) (*ent.HcmPerEvidence, error) {
+// followupDayRows 暂挂和办结均按同一明细及当地日期取全部历史版。
+func followupDayRows(tx *ent.Tx, f *ent.HcmPerFollowup) *ent.HcmPerFollowupQuery {
 	query := tx.HcmPerFollowup.Query().Where(hcmperfollowup.TenantID(f.TenantID), hcmperfollowup.BookID(f.BookID), hcmperfollowup.ItemKey(f.ItemKey))
 	if f.FromDay == nil {
 		query.Where(hcmperfollowup.FromDayIsNil())
 	} else {
 		query.Where(hcmperfollowup.FromDay(*f.FromDay))
 	}
-	ids, err := query.IDs(ctx)
+	return query
+}
+
+// pendingForDay 取出同日尚未答复的第一条待核请求。
+func pendingForDay(ctx context.Context, tx *ent.Tx, f *ent.HcmPerFollowup) (*ent.HcmPerEvidence, error) {
+	ids, err := followupDayRows(tx, f).IDs(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -111,14 +147,35 @@ func (b followupBatch) saveInOrder(ctx context.Context, tx *ent.Tx) ([]int64, er
 // resolve 同一明细上有更早未解决请求时，保留原待核且不发指令。
 func (b followupBatch) resolve(ctx context.Context, tx *ent.Tx, pending *ent.HcmPerEvidence) ([]int64, error) {
 	q := b.request
-	if pending.ProofKey == nil || *pending.ProofKey != q.Change.Key {
-		return nil, roles.ErrConflict
+	if err := q.matchPending(pending, b.fresh[0].day); err != nil {
+		return nil, err
 	}
 	ids, err := b.save(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
 	return ids, b.reply(ctx, tx, pending)
+}
+
+// matchPending 按原证据核对业务内容。办理人、核实时刻及前件版本随接续更新。
+func (q FollowupRequest) matchPending(p *ent.HcmPerEvidence, day perstore.FollowupDay) error {
+	var v struct {
+		Change FollowupChange `json:"change"` // 登记时的差异及原单发依据
+		Item   string         `json:"item"`   // 稳定来源
+		Period string         `json:"period"` // 当地日期
+		Reason string         `json:"reason"` // 原核准原因
+		Target string         `json:"target"` // 接收方
+		Owner  int64          `json:"owner"`  // 交接责任人
+	}
+	if p.ProofKey == nil || *p.ProofKey != q.Change.Key || json.Unmarshal(p.Basis, &v) != nil {
+		return roles.ErrConflict
+	}
+	// 禁止将同一凭据换作另一笔差额或改变交接对象。
+	if v.Change.Key != q.Change.Key || v.Change.Difference != q.Change.Difference || v.Change.PaidBasis != q.Change.PaidBasis ||
+		v.Item != day.Item || v.Period != day.Period || v.Reason != q.Proof || v.Target != q.Target || v.Owner != q.OwnerMember {
+		return roles.ErrConflict
+	}
+	return nil
 }
 
 // reply 与新版本同一事务追加办理结论，不修改原请求。
