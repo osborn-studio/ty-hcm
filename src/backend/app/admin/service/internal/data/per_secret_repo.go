@@ -22,6 +22,7 @@ type SecretRepo struct {
 	DB              *ent.Client                                                // 用于建立查阅凭据的独立事务
 	Keys            *SecretKeys                                                // 库外核准的用途版本
 	Authorize       func(context.Context, *ent.Tx, SecretRead) (string, error) // 复核会话、绑定、对象、字段及动作，返回授权摘要
+	Reviewers       NameReviewers                                              // 同名候选的核对人解析，未装即不派发。
 }
 
 // SecretUse 表示已由业务层核准的单份使用范围。

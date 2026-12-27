@@ -7,13 +7,16 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/service"
 )
 
 // NewPersonnelHTTP 密封和资料仓储使用同一批凭据，缺正式用途守卫时仍停办读取。
 func NewPersonnelHTTP(svc *service.Platform, db *ent.Client, keys *data.PersonnelKeys) *khttp.Server {
-	svc.Materials = func(tenant int64) data.SecretRepo { return data.SecretRepo{DB: db, Keys: keys.Tenant(tenant)} }
+	svc.Materials = func(tenant int64) data.SecretRepo {
+		return data.SecretRepo{DB: db, Keys: keys.Tenant(tenant), Reviewers: directory.DispatchNameReviewers}
+	}
 	return newHTTP(svc, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := perstore.WithEnterpriseVault(r.Context(), keys)
