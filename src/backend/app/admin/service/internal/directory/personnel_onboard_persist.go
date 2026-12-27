@@ -30,7 +30,11 @@ func (x *localEntry) persist(cmd, event int64) error {
 	if err != nil {
 		return err
 	}
-	return x.finalize(cmd, emp, segment)
+	if err = x.finalize(cmd, emp, segment); err != nil {
+		return err
+	}
+	// 新人的工作和原单全部落定后再按最新全集重查其他在办同名组。
+	return x.refreshOtherNames(person, cmd)
 }
 
 // finalize 绑定到真实首职之后，再登记批准依据及业务审计。
