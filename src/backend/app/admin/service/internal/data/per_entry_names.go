@@ -135,7 +135,7 @@ func (w SelfWrite) firstNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDock
 		return roles.ErrConflict
 	}
 	actor := flow.Actor{MemberID: uint32(w.Session.Member), BindingID: w.Session.Binding, PersonKey: b.PersonKey}
-	op := perstore.Takeover{Docket: d, At: w.At, Officer: actor, Next: actor, InProgress: firstDockets}
+	op := perstore.Takeover{Docket: d, At: w.At, Officer: actor, Next: actor, InProgress: FirstDockets}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: d.BasisDigest, Version: rev.Version}
 	return op.FirstNames(ctx, tx, cmd, h)
 }
@@ -170,7 +170,7 @@ func candidateIDs(cands []perstore.Candidate) ([]int64, []int64, []int64) {
 	return ids, strong, weak
 }
 
-// firstDockets 首次办理没有既有办理链，保留全部关联登记以免缩小候选门店。
-func firstDockets(rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
+// FirstDockets 首次办理没有既有办理链，保留全部关联登记以免缩小候选门店。
+func FirstDockets(rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
 	return rows, nil
 }
