@@ -4,6 +4,7 @@ package server_test
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,12 @@ func openFirst60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
 	// 本人不能自核，同一个独立核对决定不得重复建档。
 	check := object{"objectId": "a", "requestId": rand.Text(), "groupId": sent["groupId"], "decision": "PASS", "snapshot": sent["snapshot"]}
 	x.reader.call(t, openingPath60+"review", check, 403)
+	// 同一自然人换用第二账号仍必须回避。
+	alias := authorityAccount(t, x.approvalEnv, "opening_same_person", "enroll_check")
+	alias.call(t, openingPath60+"review", check, 403)
+	review := x.db.Client.HcmPerReview.Query().OnlyX(x.ctx)
+	command := x.db.Client.HcmCommand.GetX(x.ctx, review.CommandID)
+	require.Equal(t, fmt.Sprintf("u:%d:m:%d:b:%d", x.maker.User.UserID, review.MemberID, review.BindingID), command.ActorKey)
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
 	require.Equal(t, sent, x.reader.call(t, openingPath60+"submit", q, 200))
