@@ -10,8 +10,15 @@ import (
 // executionItems 原审批人没有执行、终止的默认许可。
 func executionItems(items []object) []object {
 	items = approvalItems(items)
-	fields := object{"staffNo": []string{"read"}, "arrivalDate": []string{"read"}}
 	for _, action := range []string{"execute", "terminate"} {
+		fields := object{"staffNo": []string{"read"}, "arrivalDate": []string{"read"}}
+		if action == "execute" {
+			for _, key := range []string{"name", "phone", "identity.kind", "identity.number", "store", "position", "date", "relation", "confirmation"} {
+				fields[key] = []string{"read"}
+			}
+			fields["identity.photo"] = []string{"original"}
+		}
+		// 终止仍只核工号和到岗日，查验不授予工资和银行卡权限。
 		p := object{"fields": fields, "states": []string{"READY", "CHECKING", "BLOCKED"}, "flow": "confirm", "node": "execute"}
 		items = append(items, object{"id": "per." + action, "resource": "personnel", "action": action, "name": "执行" + action, "objects": items[0]["objects"], "profile": p})
 	}

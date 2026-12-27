@@ -87,10 +87,47 @@ func (s *ExecutionRecord) readInspection(ctx context.Context, tx *ent.Tx) error 
 // confirmed 同一次报到的不同事实相互印证，亲验不得早于实际报到。
 func (s *ExecutionRecord) confirmed(first, last *ent.HcmPerArrival) bool {
 	v := s.Confirmation
-	return first.Kind == "REPORT" && first.ID == v.ArrivalID && last.ID == *v.InspectionID && last.Kind == "INSPECT" &&
+	return first.ID == v.ArrivalID && last.ID == *v.InspectionID && s.sameVisit(first, last)
+}
+
+// sameVisit 首次确认和已确认回读核对同一报到和当代生效日。
+func (s *ExecutionRecord) sameVisit(first, last *ent.HcmPerArrival) bool {
+	return first.Kind == "REPORT" && last.Kind == "INSPECT" && first.FactNo < last.FactNo &&
 		first.EpisodeKey == last.EpisodeKey && last.PriorID != nil && *last.PriorID == first.ID && last.InspectedAt != nil && !last.InspectedAt.After(s.At) &&
 		first.ActualDay != nil && last.ActualDay != nil && first.ActualDay.Equal(*last.ActualDay) && last.ActualDay.Equal(s.Instruction.EffectiveDay) &&
 		first.ProofRef != "" && last.ProofRef != "" && last.BasisDigest != ""
+}
+
+// PendingVisit 仅在原指令首次确认时读取最新亲验，已作废的签名不能复用。
+func (s *ExecutionRecord) PendingVisit(ctx context.Context, tx *ent.Tx) error {
+	e, previous := s.Row, s.Confirmation
+	if e.State != "READY" || e.AttemptNo != 0 || previous != nil && previous.State != "INVALID" {
+		return flow.ErrConflict
+	}
+	q := tx.HcmPerArrival.Query().Where(a.TenantID(e.TenantID), a.BookID(e.BookID), a.CaseID(s.Docket.CaseID), a.RevisionID(e.RevisionID))
+	last, err := q.Clone().Order(ent.Desc(a.FieldFactNo), ent.Desc(a.FieldID)).First(ctx)
+	if ent.IsNotFound(err) || err == nil && !s.newInspection(last) {
+		return flow.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	// 查验的唯一前件必须是本次实际报到，按关联键查原版。
+	report, err := q.Where(a.ID(*last.PriorID)).Only(ctx)
+	if ent.IsNotFound(err) || err == nil && !s.sameVisit(report, last) {
+		return flow.ErrConflict
+	}
+	s.Inspection = last
+	return err
+}
+
+// newInspection 重签应晚于原尝试作废，且仍引用同一报到。
+func (s *ExecutionRecord) newInspection(row *ent.HcmPerArrival) bool {
+	if row.Kind != "INSPECT" || row.PriorID == nil || row.InspectedAt == nil || row.CreatedAt.After(s.At) {
+		return false
+	}
+	old := s.Confirmation
+	return old == nil || old.ArrivalID == *row.PriorID && old.InspectionID != nil && *old.InspectionID != row.ID && !row.InspectedAt.Before(old.CreatedAt)
 }
 
 // ExecutionEvidence 锁内记录原始身份、原因和状态，尝试与回执分别关联同一批准。
