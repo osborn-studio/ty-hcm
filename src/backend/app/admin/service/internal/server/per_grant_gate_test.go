@@ -9,10 +9,21 @@ import (
 	"time"
 )
 
+// approvedProfile 首管真实初始化后只提供一项合成管理案例。
+func approvedProfile(t *testing.T) *fixture {
+	t.Helper()
+	f := approvedEnterprise(t)
+	c := allocationCase{fixture: f}
+	c.source = c.storeCatalog(t)
+	c.publish(t)
+	directFile(t, f, object{"id": "view1", "itemId": "view", "objectId": "a", "title": "一店查看", "text": "合成一店"})
+	return f
+}
+
 // TestPERGrantGate 兼容期原账号可用，正式切换后不得在缺证时另授。
 func TestPERGrantGate(t *testing.T) {
 	t.Setenv(legacySwitch18, "")
-	f := profileFixture(t)
+	f := approvedProfile(t)
 	id, login := bindEditor(t, f)
 	q := directRequest(t, f, id, "GRANT")
 	grantDocument(t, directApproval(t, f, q))
@@ -32,7 +43,7 @@ func TestPERGrantGate(t *testing.T) {
 
 // TestPERGrantExpired 保留原件的情况下结束核准来源，旧令牌和模拟同时失去该项。
 func TestPERGrantExpired(t *testing.T) {
-	f := profileFixture(t)
+	f := approvedProfile(t)
 	id, login := bindEditor(t, f)
 	q := directRequest(t, f, id, "GRANT")
 	grantDocument(t, directApproval(t, f, q))

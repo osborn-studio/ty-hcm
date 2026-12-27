@@ -20,7 +20,7 @@ func perFixture(t *testing.T) *fixture {
 // personnelFixture 在原有目录基础上为特定场景补充独立核准的测试项目。
 func personnelFixture(t *testing.T, extra func([]object) []object) *fixture {
 	t.Helper()
-	c := allocationCase{fixture: enterpriseFixture(t)}
+	c := allocationCase{fixture: approvedEnterprise(t)}
 	c.source = c.storeCatalog(t)
 	items := c.source["items"].([]object)
 	stores := items[0]["objects"]
