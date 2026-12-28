@@ -33,7 +33,11 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 	if err != nil || len(raw) > limit || !scopecatalog.ValidDocument(raw) {
 		return false
 	}
-	// 比对规范消息及原始键值，禁止利用解析器忽略字段。
+	return exactDraftBody(in, raw)
+}
+
+// exactDraftBody 比对规范消息及原始键值，禁止利用解析器忽略字段。
+func exactDraftBody(in proto.Message, raw []byte) bool {
 	standard, err := protojson.Marshal(in)
 	if err != nil {
 		return false
