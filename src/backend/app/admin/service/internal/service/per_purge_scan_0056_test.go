@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -106,4 +107,35 @@ func TestPER0056NoticeCounts(t *testing.T) {
 	if n, err := f.runDue56(t); err != nil || n != 0 {
 		t.Fatal("同日无新投递仍计数", n, err)
 	}
+}
+
+// TestPER0056FailedRetryScan 前五百件因缺删除器反复失败，下一轮仍应清掉第 501 件并在尾页后回绕。
+func TestPER0056FailedRetryScan(t *testing.T) {
+	f := dueFacts56(t)
+	f.retryPrefix56()
+	f.write56(t)
+	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: f.db, Keys: f.keys, Tenant: 1, Journal: f.journal, At: purgeDueAt})
+	if _, err := repo.Seal(f.ctx, f.ref); err != nil {
+		t.Fatal(err)
+	}
+	// 第一、三轮必须保留失败报警，第二轮只处理真实可清的尾件。
+	task := purgeDue{repo: repo, progress: &PurgeProgress{}, svc: PurgeService{Store: repo, WithLock: directLock}}
+	for i, want := range []int{0, 1, 0} {
+		n, err := task.retry(f.ctx, 1)
+		if n != want || want == 0 && !errors.Is(err, ErrPurgeStorage) || want == 1 && err != nil {
+			t.Fatalf("第 %d 轮重试和报警不符 %d %v", i+1, n, err)
+		}
+	}
+	f.assertPurged56(t)
+}
+
+// retryPrefix56 使用单独的删除中对象占满首轮重试名额。
+func (f *dueFixture56) retryPrefix56() {
+	var rows []*ent.HcmPerSecretCreate
+	for i := range purgeDuePages * purgeDuePage {
+		key := fmt.Sprintf("synthetic-pending-%d", i)
+		rows = append(rows, f.db.HcmPerSecret.Create().SetTenantID(1).SetUID(key).SetKeyVersion(1).SetItem("ASSET").
+			SetDigest(digest56(key)).SetObjectKey(key).SetEraseState("DELETING").SetEraseEpoch(1))
+	}
+	f.db.HcmPerSecret.CreateBulk(rows...).ExecX(f.ctx)
 }
