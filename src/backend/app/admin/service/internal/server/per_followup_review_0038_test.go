@@ -34,19 +34,18 @@ func TestPER0038FollowupMatrixColumns(t *testing.T) {
 	hidden["approvalView"]["handover"] = "none"
 	(matrixRecord12{0, "INDEPENDENT", hidden}).save(t, x.a.approvalEnv)
 	x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 403)
-	// 经办列关闭但店长列保留读权限时，店长仍可查看。
-	open := per.InitialFieldMatrix()
-	open["handle"]["handover"] = "none"
-	open["storeView"]["handover"] = "read"
-	open["approvalView"]["handover"] = "none"
-	(matrixRecord12{0, "INDEPENDENT", open}).save(t, x.a.approvalEnv)
-	x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 200)
-	// 经办列关闭但审批列保留读权限时，审批人仍可查看。
-	approver := per.InitialFieldMatrix()
-	approver["handle"]["handover"] = "none"
-	approver["approvalView"]["handover"] = "read"
-	approver["storeView"]["handover"] = "none"
-	(matrixRecord12{0, "INDEPENDENT", approver}).save(t, x.a.approvalEnv)
+	x.checkReadColumn38(t, "storeView", "approvalView")
+	x.checkReadColumn38(t, "approvalView", "storeView")
+}
+
+// checkReadColumn38 只开放指定查看列，禁止依靠另一职责的读权通过。
+func (x *followupTest38) checkReadColumn38(t *testing.T, allow, deny string) {
+	t.Helper()
+	matrix := per.InitialFieldMatrix()
+	matrix["handle"]["handover"] = "none"
+	matrix[allow]["handover"] = "read"
+	matrix[deny]["handover"] = "none"
+	(matrixRecord12{0, "INDEPENDENT", matrix}).save(t, x.a.approvalEnv)
 	x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 200)
 }
 
@@ -81,16 +80,12 @@ func (x *followupTest38) findEvidence38(t *testing.T, followupID any, action str
 	rows := x.a.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(1), hcmperevidence.ProofKind("MANUAL_CHECK"),
 		hcmperevidence.FollowupID(mustID38(t, fmt.Sprint(followupID)))).Order(ent.Desc(hcmperevidence.FieldID)).AllX(ctx)
 	require.Len(t, rows, 1)
-	for _, row := range rows {
-		var basis map[string]any
-		require.NoError(t, json.Unmarshal(row.Basis, &basis))
-		if fmt.Sprint(basis["action"]) == action {
-			basis["row"] = row
-			return basis
-		}
-	}
-	t.Fatal("未找到人工办理证据", action)
-	return nil
+	// 唯一一条证据须与被测动作一致。
+	var basis map[string]any
+	require.NoError(t, json.Unmarshal(rows[0].Basis, &basis))
+	require.Equal(t, action, basis["action"])
+	basis["row"] = rows[0]
+	return basis
 }
 
 // requireEvidenceActor38 证据必须关联原始命令及责任人当时的成员、绑定和自然人。
@@ -150,13 +145,7 @@ func TestPER0038FollowupSupersededRejected(t *testing.T) {
 	x.a.followupAs(t, x.a.reader, followupCall38{"correct", firstBody}, 200)
 	old := x.detailItem38(t, x.id)
 	cmdBefore, eventBefore := x.commandEventCounts38(t)
-	// 旧行最新版本分别携带原凭据和新凭据、新请求号提交。
-	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(old, "correction-old", "proof-old")}, 409)
-	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(old, "correction-new", "proof-new")}, 409)
-	note := x.bodyFor38("note", old, "note-old")
-	note["noteKey"] = "old-note"
-	x.a.followupAs(t, x.a.reader, followupCall38{"note", note}, 409)
-	x.a.followupAs(t, x.a.reader, followupCall38{"close", x.bodyFor38("close", old, "old-close")}, 409)
+	x.rejectOld38(t, old)
 	cmdAfter, eventAfter := x.commandEventCounts38(t)
 	require.Equal(t, cmdBefore, cmdAfter)
 	require.Equal(t, eventBefore, eventAfter)
@@ -345,4 +334,16 @@ func (x *followupTest38) checkRebindAssignment38(t *testing.T, next *fixture, it
 	current := x.detailItemAs38(t, next, x.id)
 	closed := x.a.followupAs(t, next, followupCall38{"close", x.bodyFor38("close", current, "new-binding")}, 200)
 	require.Equal(t, "CLOSED", closed["status"])
+}
+
+// rejectOld38 使用回读后的真实行版本排除过期版本导致的误拒。
+func (x *followupTest38) rejectOld38(t *testing.T, old object) {
+	t.Helper()
+	// 旧行最新版本分别携带原凭据和新凭据、新请求号提交。
+	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(old, "correction-old", "proof-old")}, 409)
+	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(old, "correction-new", "proof-new")}, 409)
+	note := x.bodyFor38("note", old, "note-old")
+	note["noteKey"] = "old-note"
+	x.a.followupAs(t, x.a.reader, followupCall38{"note", note}, 409)
+	x.a.followupAs(t, x.a.reader, followupCall38{"close", x.bodyFor38("close", old, "old-close")}, 409)
 }

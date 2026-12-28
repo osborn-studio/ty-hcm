@@ -28,7 +28,12 @@ func followupPermit(x *workSession, t *approvalTicket, d *ent.HcmPerDocket, writ
 	if !ok {
 		return false
 	}
-	q := followupRequest(x, t, d, write)
+	return permitsFollowupAction(x, t, followupRequest(x, t, d, write), fv)
+}
+
+// permitsFollowupAction 字段矩阵和目录必须允许同一职责，不按职责重复读库。
+func permitsFollowupAction(x *workSession, t *approvalTicket, q policy.Request, fv perstore.FieldVersion) bool {
+	write := q.Fields["handover"] == "write"
 	// 逐个既有动作按各自职责列核矩阵与授权，不拼接不同动作。
 	for _, action := range followupActions(write) {
 		if !fv.Matrix.Allows(action, "handover", write) {

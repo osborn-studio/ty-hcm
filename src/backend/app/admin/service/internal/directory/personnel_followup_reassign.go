@@ -7,6 +7,7 @@ import (
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -33,13 +34,10 @@ func (w Workflow) ReassignFollowup(ctx context.Context, in *api.PersonnelFollowu
 
 // reassign 改派与新责任人办理使用相同的门店及字段写权限。
 func (v *followupWork) reassign(in followupInput, msg *api.PersonnelFollowupReassign) (*api.PersonnelFollowupReceipt, error) {
-	candidate := *v.x
-	candidate.me = v.x.team.Members[uint32(mustRecordID(msg.GetOwnerMemberId()))]
-	// 换绑者不得利用经办身份直接认领原责任人的事项。
-	if !followupPermit(&candidate, v.t, v.d, true) || candidate.me.Person == v.x.me.Person {
-		return nil, roles.ErrForbidden
+	next, err := v.followupCandidate(msg)
+	if err != nil {
+		return nil, err
 	}
-	next := data.FollowupOwner{Member: int64(candidate.me.MembershipID), Binding: candidate.me.BindingID, Key: candidate.me.Person}
 	// 绑定变化后不能静默把旧请求转给另一自然人。
 	req := v.request("PER_FOLLOWUP_REASSIGN", in.request, in.edition, in.version, next, msg.GetProofRef())
 	cmd, old, err := v.begin(req)
@@ -49,14 +47,30 @@ func (v *followupWork) reassign(in followupInput, msg *api.PersonnelFollowupReas
 	if v.row.Version != in.versionNo() || v.row.Edition != in.editionNo() {
 		return nil, ErrConflict
 	}
+	return v.saveAssignment(cmd, next, msg.GetProofRef())
+}
+
+// saveAssignment 指派证据、并发版本和经办事件必须同时成功。
+func (v *followupWork) saveAssignment(cmd *ent.HcmCommand, next data.FollowupOwner, proof string) (*api.PersonnelFollowupReceipt, error) {
 	v.actor.Command = cmd.ID
-	change := data.FollowupAssignment{Actor: v.actor, Previous: v.owner, Next: next, Proof: msg.GetProofRef(), At: v.t.Now}
+	change := data.FollowupAssignment{Actor: v.actor, Previous: v.owner, Next: next, Proof: proof, At: v.t.Now}
 	row, err := change.Save(v.x.ctx, v.x.Tx, v.row)
 	if err != nil {
 		return nil, entryEditError(err)
 	}
-	if err = v.finishCommand(cmd, row, v.row.Version, req.ActionCode); err != nil {
+	if err = v.finishCommand(cmd, row, v.row.Version, cmd.ActionCode); err != nil {
 		return nil, err
 	}
 	return v.receipt(row)
+}
+
+// followupCandidate 仅以候选成员的当前绑定重算交接办理权。
+func (v *followupWork) followupCandidate(msg *api.PersonnelFollowupReassign) (data.FollowupOwner, error) {
+	candidate := *v.x
+	candidate.me = v.x.team.Members[uint32(mustRecordID(msg.GetOwnerMemberId()))]
+	// 换绑者不得利用经办身份直接认领原责任人的事项。
+	if !followupPermit(&candidate, v.t, v.d, true) || candidate.me.Person == v.x.me.Person {
+		return data.FollowupOwner{}, roles.ErrForbidden
+	}
+	return data.FollowupOwner{Member: int64(candidate.me.MembershipID), Binding: candidate.me.BindingID, Key: candidate.me.Person}, nil
 }

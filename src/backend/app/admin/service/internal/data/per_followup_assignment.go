@@ -16,7 +16,6 @@ import (
 
 // FollowupOwners 按登记顺序批量取各事项最后一次明确指派的身份。
 func FollowupOwners(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, items []*ent.HcmPerFollowup) (map[int64]FollowupOwner, error) {
-	owners := make(map[int64]FollowupOwner)
 	initial := make(map[int64]int64)
 	ids := make([]int64, 0, len(items))
 	for _, item := range items {
@@ -24,13 +23,19 @@ func FollowupOwners(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, items 
 		initial[item.ID] = item.OwnerMember
 	}
 	if len(ids) == 0 {
-		return owners, nil
+		return map[int64]FollowupOwner{}, nil
 	}
 	// 每条证据只适用于自己的事项版本，关闭或人工回执不改变责任。
 	rows, err := tx.HcmPerEvidence.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.FollowupIDIn(ids...), ev.ProofKindIn("REGISTER", "MANUAL_CHECK")).Order(ent.Asc(ev.FieldID)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return indexOwners(rows, initial)
+}
+
+// indexOwners 按证据顺序投影当前责任人，忽略与改派无关的人工核对。
+func indexOwners(rows []*ent.HcmPerEvidence, initial map[int64]int64) (map[int64]FollowupOwner, error) {
+	owners := make(map[int64]FollowupOwner)
 	for _, row := range rows {
 		id := followupID(row.FollowupID)
 		owner, err := recordedOwner(row, initial[id])

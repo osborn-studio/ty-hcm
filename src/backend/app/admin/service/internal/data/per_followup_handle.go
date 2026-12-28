@@ -69,7 +69,12 @@ func (c FollowupClose) mark(ctx context.Context, tx *ent.Tx, f *ent.HcmPerFollow
 	if n != 1 {
 		return nil, roles.ErrConflict
 	}
-	updated, err := tx.HcmPerFollowup.Get(ctx, f.ID)
+	return c.closedEvidence(ctx, tx, f.ID)
+}
+
+// closedEvidence 取条件更新后的实际版本，关闭和证据随同一事务提交。
+func (c FollowupClose) closedEvidence(ctx context.Context, tx *ent.Tx, id int64) (*ent.HcmPerFollowup, error) {
+	updated, err := tx.HcmPerFollowup.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}

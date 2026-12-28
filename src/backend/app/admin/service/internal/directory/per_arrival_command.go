@@ -357,9 +357,10 @@ func (v *ArrivalWork) followups(row *ent.HcmPerArrival, cmd int64) error {
 	if err != nil {
 		return ErrConflict
 	}
-	m, owner := v.ticket.me, data.FollowupOwner{}
+	m := v.ticket.me
 	// 登记证据固定责任人当时的绑定和自然人，不能只记到岗操作人。
-	if owner, err = followupDocketOwner(v.ticket.ctx, v.ticket.Tx, v.docket); err != nil {
+	owner, err := followupDocketOwner(v.ticket.ctx, v.ticket.Tx, v.docket)
+	if err != nil {
 		return err
 	}
 	q := data.FollowupRequest{Source: perstore.FollowupSource{TenantID: row.TenantID, Episode: row.EpisodeKey, Kind: "ATTENDANCE", Origin: row.ProofRef},

@@ -235,15 +235,24 @@ func (a *registeredExecution) checkManualEvidence39(t *testing.T, item object) {
 	require.Nil(t, d.ReceiptKey)
 	h := db.HcmPerHandoff.Query().Where(hcmperhandoff.TenantID(1), hcmperhandoff.FollowupID(mustID38(t, fmt.Sprint(item["id"])))).OnlyX(ctx)
 	require.Equal(t, "MANUAL", h.State)
-	rows := db.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(1), hcmperevidence.FollowupID(mustID38(t, fmt.Sprint(item["id"]))),
+	a.checkManualCommands39(t, mustID38(t, fmt.Sprint(item["id"])))
+}
+
+// checkManualCommands39 转人工与待查分别留下当前责任身份和命令依据。
+func (a *registeredExecution) checkManualCommands39(t *testing.T, id int64) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	rows := db.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(1), hcmperevidence.FollowupID(id),
 		hcmperevidence.ProofKind("MANUAL_CHECK")).Order(ent.Desc(hcmperevidence.FieldID)).AllX(ctx)
 	require.Len(t, rows, 2)
+	// 两次办理应对应两条独立命令，一次批量核对。
+	require.Equal(t, 2, db.HcmCommand.Query().Where(hcmcommand.IDIn(rows[0].CommandID, rows[1].CommandID)).CountX(ctx))
 	for _, row := range rows {
 		require.Positive(t, row.MemberID)
 		require.Positive(t, row.BindingID)
 		require.NotEmpty(t, row.ActorKey)
 		require.Positive(t, row.CommandID)
-		require.True(t, db.HcmCommand.Query().Where(hcmcommand.ID(row.CommandID)).ExistX(ctx))
+
 	}
 	var basis map[string]any
 	require.NoError(t, json.Unmarshal(rows[0].Basis, &basis))

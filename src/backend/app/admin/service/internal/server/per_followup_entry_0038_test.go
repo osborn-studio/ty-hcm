@@ -96,6 +96,7 @@ func (x *followupTest38) addNoteAndCheck38(t *testing.T, closed object) {
 	evidences := db.HcmPerEvidence.Query().CountX(ctx)
 	item := object{"id": x.id, "edition": x.edition, "version": x.version}
 	body := x.bodyFor38("note", item, "text-ref")
+	// 同一说明两次提交只留一份证据，全部版本和投递保持原状。
 	body["noteKey"] = "supplement-1"
 	x.a.followupAs(t, x.a.reader, followupCall38{"note", body}, 200)
 	x.a.followupAs(t, x.a.reader, followupCall38{"note", body}, 200)
@@ -195,7 +196,7 @@ func followupItems(items []object) []object {
 	return items
 }
 
-// followupExecution 在既有真实入职原单上准备交接入口测试环境。
+// followupExecution 用 seedDocket0016 仓储夹具补登记稿，提交、核准与后续报到走 HTTP。
 func followupExecution(t *testing.T) *registeredExecution {
 	t.Helper()
 	a := approvalAt(t, func(items []object) []object {

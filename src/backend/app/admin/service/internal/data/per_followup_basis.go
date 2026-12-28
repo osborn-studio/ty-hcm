@@ -213,7 +213,8 @@ func (q FollowupRequest) manualExitCorrection(days []perstore.FollowupDay, rows 
 		return false
 	}
 	monthly := rows[0]
-	if monthly.RevisionID != q.RevisionID || monthly.ReceiptRef != nil || !(monthly.State == "MANUAL" || monthly.Kind == "CUSTOM" && monthly.State == "PENDING") {
+	manual := monthly.State == "MANUAL" || monthly.Kind == "CUSTOM" && monthly.State == "PENDING"
+	if monthly.RevisionID != q.RevisionID || monthly.ReceiptRef != nil || !manual {
 		return false
 	}
 	// 已锁明细按版次升序排列，后续仍由 correct 比对版次、并发版本和更正凭据。
@@ -221,7 +222,11 @@ func (q FollowupRequest) manualExitCorrection(days []perstore.FollowupDay, rows 
 	if len(chain) == 0 {
 		return false
 	}
-	prior := chain[len(chain)-1]
+	return q.closedExitPredecessor(chain[len(chain)-1])
+}
+
+// closedExitPredecessor 已结前件须属于原单及原工作，不能跨修订或接续已失效的行。
+func (q FollowupRequest) closedExitPredecessor(prior *ent.HcmPerFollowup) bool {
 	return prior.ID == q.Change.Prior && prior.CaseID == q.CaseID && prior.RevisionID == q.RevisionID &&
 		followupID(prior.EmploymentID) == q.EmploymentID && prior.Routing == "MANUAL" && prior.Status == "CLOSED" &&
 		prior.ClosedAt != nil && prior.SupersededAt == nil
