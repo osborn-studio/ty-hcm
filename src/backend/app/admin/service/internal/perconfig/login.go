@@ -61,12 +61,13 @@ func selectActor(ctx context.Context, manager *identity.Manager, token string, b
 
 // stdinPassword 拒绝终端回显和空口令，只从管道或私有普通文件读取一次。
 func stdinPassword() ([]byte, error) {
-	info, err := os.Stdin.Stat()
-	if err != nil || info.Mode().IsDir() || info.Mode()&os.ModeCharDevice != 0 {
+	input := os.Stdin
+	info, err := input.Stat()
+	if err != nil || !passwordInputAllowed(info) {
 		return nil, ErrInvalid
 	}
-	raw, err := io.ReadAll(io.LimitReader(os.Stdin, 75))
-	if err != nil || len(raw) > 73 {
+	raw, err := io.ReadAll(io.LimitReader(input, 75))
+	if err != nil || len(raw) > 73 || !passwordInputUnchanged(input, info) {
 		clear(raw)
 		return nil, ErrInvalid
 	}
@@ -78,4 +79,22 @@ func stdinPassword() ([]byte, error) {
 		return nil, ErrInvalid
 	}
 	return raw, nil
+}
+
+// passwordInputAllowed 管道不落盘，普通文件必须由当前用户持有且仅本人有权访问。
+func passwordInputAllowed(info os.FileInfo) bool {
+	mode := info.Mode()
+	if mode&os.ModeNamedPipe != 0 {
+		return true
+	}
+	return mode.IsRegular() && mode.Perm()&0077 == 0 && mode.Perm()&0400 != 0 && passwordFileOwner(info)
+}
+
+// passwordInputUnchanged 重定向后只有已打开的描述符，读取结束再次核验同一文件的权限。
+func passwordInputUnchanged(input *os.File, before os.FileInfo) bool {
+	if !before.Mode().IsRegular() {
+		return true
+	}
+	after, err := input.Stat()
+	return err == nil && os.SameFile(before, after) && passwordInputAllowed(after)
 }

@@ -141,17 +141,41 @@ func TestPERConfigPasswordStdin(t *testing.T) {
 // assertPasswordFile 验证私有普通文件可作为脚本输入。
 func assertPasswordFile(t *testing.T) {
 	t.Helper()
-	f, err := os.Open(configFile(t, "secret\n"))
+	got, err := passwordFromFile(t, 0600)
+	if err != nil || !bytes.Equal(got, []byte("secret")) {
+		t.Fatalf("私有文件口令读取失败：%v", err)
+	}
+}
+
+// passwordFromFile 模拟脚本将合成的普通文件重定向至标准输入。
+func passwordFromFile(t *testing.T, mode os.FileMode) ([]byte, error) {
+	t.Helper()
+	path := configFile(t, "secret\n")
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := os.Stdin
 	os.Stdin = f
-	got, err := stdinPassword()
-	os.Stdin = old
-	_ = f.Close()
+	defer func() { os.Stdin = old; _ = f.Close() }()
+	return stdinPassword()
+}
+
+// TestPERConfigPasswordFilePrivacy 仅允许本人可读的普通文件，组和其他人均不得获得权限。
+func TestPERConfigPasswordFilePrivacy(t *testing.T) {
+	for _, mode := range []os.FileMode{0644, 0640, 0604, 0620} {
+		got, err := passwordFromFile(t, mode)
+		if err != ErrInvalid || got != nil {
+			t.Errorf("应拒绝权限 %04o 的口令文件", mode)
+		}
+	}
+	// 只读私有文件仍可作为脚本输入。
+	got, err := passwordFromFile(t, 0400)
 	if err != nil || !bytes.Equal(got, []byte("secret")) {
-		t.Fatalf("私有文件口令读取失败：%v", err)
+		t.Fatal("只读私有文件读取失败")
 	}
 }
 
