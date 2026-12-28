@@ -208,7 +208,7 @@ func selfMasked(edit EntryEdit) map[string]string {
 // selfCommandRow 暂存、声明与回应共用已受理命令，缺失即视为未受理。
 func selfCommandRow(ctx context.Context, tx *ent.Tx, e data.SelfEntry, key selfCommandKey) (*ent.HcmCommand, error) {
 	row, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(e.Row.TenantID), hcmcommand.BookID(e.Row.BookID),
-		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(key.Code), hcmcommand.RequestKey(key.Request)).Only(ctx)
+		hcmcommand.ActorKey(e.CommandActor()), hcmcommand.ActionCode(key.Code), hcmcommand.RequestKey(key.Request)).Only(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, roles.ErrConflict

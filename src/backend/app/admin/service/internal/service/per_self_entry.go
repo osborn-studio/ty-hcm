@@ -5,11 +5,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -146,7 +147,11 @@ func (r selfSubmitRun) command() (*ent.HcmCommand, bool, error) {
 	if r.declare {
 		code = selfSubmitCommand
 	}
-	return selfCommand(r.ctx, r.tx, r.entry, selfCommandKey{Code: code, Request: r.in.RequestId, Digest: selfDigest(r.in, r.action)})
+	digest, err := r.platform.selfIntent(r.entry, r.intent())
+	if err != nil {
+		return nil, false, err
+	}
+	return selfCommand(r.ctx, r.tx, r.entry, selfCommandKey{Code: code, Request: r.in.RequestId, Digest: digest})
 }
 
 // checkVersion 新请求才核对页面版本，旧页面不能覆盖已推进的填写稿。
@@ -202,7 +207,7 @@ type selfCommandKey struct {
 // selfCommand 请求号唯一，对象和摘要不符时拒绝复用。
 func selfCommand(ctx context.Context, tx *ent.Tx, e data.SelfEntry, key selfCommandKey) (*ent.HcmCommand, bool, error) {
 	row, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(e.Row.TenantID), hcmcommand.BookID(e.Row.BookID),
-		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(key.Code), hcmcommand.RequestKey(key.Request)).Only(ctx)
+		hcmcommand.ActorKey(e.CommandActor()), hcmcommand.ActionCode(key.Code), hcmcommand.RequestKey(key.Request)).Only(ctx)
 	if err == nil {
 		if row.ObjectKey != fmt.Sprintf("case:%d", e.Row.CaseID) || row.Outcome != "COMPLETED" || row.RequestDigest != key.Digest {
 			return nil, false, roles.ErrConflict
@@ -214,27 +219,38 @@ func selfCommand(ctx context.Context, tx *ent.Tx, e data.SelfEntry, key selfComm
 	}
 	// 首次请求登记命令，结果引用先指向原修订。
 	obj := fmt.Sprintf("case:%d", e.Row.CaseID)
-	row, err = tx.HcmCommand.Create().SetTenantID(e.Row.TenantID).SetBookID(e.Row.BookID).SetActorKey(e.Subject()).
+	row, err = tx.HcmCommand.Create().SetTenantID(e.Row.TenantID).SetBookID(e.Row.BookID).SetActorKey(e.CommandActor()).
 		SetActionCode(key.Code).SetObjectKey(obj).SetRequestKey(key.Request).SetRequestDigest(key.Digest).
 		SetTraceID(fmt.Sprintf("%x", rand.Text())).SetOutcome("COMPLETED").SetResultRef(fmt.Sprint(e.Row.RevisionID)).Save(ctx)
 	return row, false, err
 }
 
-// selfDigest 摘要定位、掩码及变更值，命令只存摘要不存资料原文。
-func selfDigest(in *api.MyEntryChange, action string) string {
-	raw, _ := json.Marshal([]any{in.CaseId, in.Revision, in.Version, in.Epoch, action, in.RequestId, in.Mask, hashMap(in.Values), hashMap(in.Confirm), in.Truth})
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+// intent 掩码顺序和允许的数字分隔不改变业务意图，原始资料不写入命令。
+func (r selfSubmitRun) intent() []any {
+	in := r.in
+	mask := slices.Clone(in.Mask)
+	slices.Sort(mask)
+	edit := EntryEdit{Values: maps.Clone(in.Values)}
+	for key, val := range in.Values {
+		if !edit.clean(key, val) {
+			edit.Values[key] = val
+		}
+	}
+	return []any{in.CaseId, in.Revision, in.Version, in.Epoch, r.action, in.RequestId, mask, edit.Values, in.Confirm, in.Truth}
 }
 
-// hashMap 对映射做规范化摘要，同键异值不能复用原受理结果。
-func hashMap[T any](values map[string]T) string {
-	if values == nil {
-		return ""
+// selfIntent 每个新请求和回查都先取当前企业凭据，禁止缺密钥时降级。
+func (p *Platform) selfIntent(e data.SelfEntry, values []any) (string, error) {
+	store, err := (SelfPortImpl{Materials: p.Materials}).store(e.Row.TenantID)
+	if err != nil {
+		return "", err
 	}
-	raw, _ := json.Marshal(values)
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	raw, err := json.Marshal([]any{e.CommandActor(), values})
+	if err != nil {
+		return "", err
+	}
+	defer clear(raw)
+	return store.Keys.EntryIntent(e.Row.TenantID, raw)
 }
 
 // selfChangeInput 只接受当前页面的完整定位和最小变更集合。
@@ -334,7 +350,7 @@ func selfUploadCommand(ctx context.Context, tx *ent.Tx, scope identity.EntryScop
 		return nil, err
 	}
 	row, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(e.Row.TenantID), hcmcommand.BookID(e.Row.BookID),
-		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(selfAssetCommand), hcmcommand.RequestKey(r.in.RequestId)).Only(ctx)
+		hcmcommand.ActorKey(e.CommandActor()), hcmcommand.ActionCode(selfAssetCommand), hcmcommand.RequestKey(r.in.RequestId)).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, nil
 	}
@@ -342,7 +358,11 @@ func selfUploadCommand(ctx context.Context, tx *ent.Tx, scope identity.EntryScop
 		return nil, err
 	}
 	// 命令对象和摘要必须属于本单本次上传。
-	if row.ObjectKey != fmt.Sprintf("case:%d", e.Row.CaseID) || row.RequestDigest != selfUploadDigest(r.in) {
+	digest, err := r.digest(e)
+	if err != nil {
+		return nil, err
+	}
+	if row.Outcome != "COMPLETED" || row.ObjectKey != fmt.Sprintf("case:%d", e.Row.CaseID) || row.RequestDigest != digest {
 		return nil, roles.ErrConflict
 	}
 	return row, nil
@@ -399,7 +419,11 @@ func (r selfUploadRun) command(scope identity.EntryScope, e data.SelfEntry) (*en
 		if _, err := roles.LockPersonnel(ctx, tx, selfActor(scope), roles.AccountOperation{}); err != nil {
 			return nil, err
 		}
-		row, _, err := selfCommand(ctx, tx, e, selfCommandKey{Code: selfAssetCommand, Request: r.in.RequestId, Digest: selfUploadDigest(r.in)})
+		digest, err := r.digest(e)
+		if err != nil {
+			return nil, err
+		}
+		row, _, err := selfCommand(ctx, tx, e, selfCommandKey{Code: selfAssetCommand, Request: r.in.RequestId, Digest: digest})
 		return row, err
 	})
 	return cmd, err
@@ -520,11 +544,10 @@ func selfCategory(category string) bool {
 	return false
 }
 
-// selfUploadDigest 上传意图只摘要槽位和文件指纹。
-func selfUploadDigest(in *api.MyEntryUpload) string {
-	raw, _ := json.Marshal([]any{in.CaseId, in.Revision, in.Category, in.Sequence, in.Edition, in.Size, in.Digest})
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+// digest 三个阶段绑定相同的版本、格式、位置和完整文件指纹。
+func (r selfUploadRun) digest(e data.SelfEntry) (string, error) {
+	in := r.in
+	return r.platform.selfIntent(e, []any{selfAssetCommand, in.RequestId, in.CaseId, in.Revision, in.Version, in.Epoch, in.Category, in.Sequence, in.Edition, in.Extension, in.Size, in.Digest})
 }
 
 // AnswerMyEntry 本人对代录内容确认或逐项报错，命令和证据同一次事务。
@@ -599,7 +622,11 @@ func (r selfAnswerRun) command() (*ent.HcmCommand, bool, error) {
 	if r.in.Action == "DISPUTE" {
 		code = selfDisputeCommand
 	}
-	return selfCommand(r.ctx, r.tx, r.entry, selfCommandKey{Code: code, Request: r.in.RequestId, Digest: selfAnswerDigest(r.in)})
+	digest, err := r.platform.selfIntent(r.entry, r.intent())
+	if err != nil {
+		return nil, false, err
+	}
+	return selfCommand(r.ctx, r.tx, r.entry, selfCommandKey{Code: code, Request: r.in.RequestId, Digest: digest})
 }
 
 // checkVersion 新请求须匹配当前页面版本与填写代次。
@@ -668,12 +695,13 @@ func selfAnswerInput(in *api.MyEntryAnswer) bool {
 	return true
 }
 
-// selfAnswerDigest 只摘要定位、动作和字段集合。
-func selfAnswerDigest(in *api.MyEntryAnswer) string {
-	sum := sha256.Sum256([]byte(in.Reason))
-	raw, _ := json.Marshal([]any{in.CaseId, in.Revision, in.Version, in.Epoch, in.Action, in.RequestId, in.Fields, hex.EncodeToString(sum[:])})
-	out := sha256.Sum256(raw)
-	return hex.EncodeToString(out[:])
+// intent 说明与选中的字段共同受密钥保护，字段顺序不影响受理。
+func (r selfAnswerRun) intent() []any {
+	in := r.in
+	fields := slices.Clone(in.Fields)
+	slices.Sort(fields)
+	reason, _ := per.ProfileText(in.Reason, 500)
+	return []any{in.CaseId, in.Revision, in.Version, in.Epoch, in.Action, in.RequestId, fields, reason}
 }
 
 // selfAttempt0 只要求事务结果，不返回业务值。

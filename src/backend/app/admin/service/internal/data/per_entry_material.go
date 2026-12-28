@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
@@ -58,7 +59,7 @@ func (m EntryMaterials) materialAuthor(ctx context.Context, tx *ent.Tx, f EntryF
 		return nil, err
 	}
 	cmd, err := tx.HcmCommand.Get(ctx, m.Command)
-	if err != nil || cmd.TenantID != row.TenantID || !viewID(cmd.BookID, row.BookID) || cmd.ActorKey != person {
+	if err != nil || cmd.TenantID != row.TenantID || !viewID(cmd.BookID, row.BookID) || row.SubjectKey != person || cmd.ActorKey != selfCommandActor(m.Write.Session) {
 		return nil, roles.ErrForbidden
 	}
 	return &materialForm{f, row, person}, nil
@@ -120,4 +121,12 @@ func (c *FormContent) link(field per.PhotoField, v Comparison) {
 	}
 	v.Generation = c.Comparisons[field].Generation + 1
 	c.Comparisons[field] = v
+}
+
+// CommandActor 账号、成员、绑定与代次都从有效入口派生，本人办理没有代理人。
+func (e SelfEntry) CommandActor() string { return selfCommandActor(e.Scope()) }
+
+// selfCommandActor 密封和归单复验使用与命令登记完全相同的身份。
+func selfCommandActor(s identity.EntryScope) string {
+	return fmt.Sprintf("u:%d:m:%d:b:%d:e:%d", s.User, s.Member, s.Binding, s.Epoch)
 }
