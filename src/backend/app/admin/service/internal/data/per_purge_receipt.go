@@ -76,7 +76,7 @@ func (p *purgeTxn) confirmState(ctx context.Context) error {
 		return err
 	}
 	stage := rows[0].Stage
-	if stage != p.row.EraseState && !(stage == "REFUSED" && p.row.EraseState == "SEALED") {
+	if stage != p.row.EraseState && (stage != "REFUSED" || p.row.EraseState != "SEALED") {
 		return ErrPurgePending
 	}
 	return nil
