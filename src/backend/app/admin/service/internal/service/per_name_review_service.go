@@ -25,29 +25,39 @@ func (s *Platform) GetNameTask(ctx context.Context, in *api.NameTaskQuery) (*api
 func (s *Platform) ReadNameOriginal(ctx context.Context, in *api.NameOriginalQuery) (*api.NameOriginal, error) {
 	ctx = viewer.NewSystemViewerContext(ctx)
 	out, err := approvalCall(ctx, s, in, func(w directory.Workflow) (*api.NameOriginal, error) {
-		q, e := w.NameReviewFor(ctx, in.GetReviewId(), in.GetCandidateId())
-		if e != nil {
-			return nil, e
-		}
-		d, e := s.PersonnelNameDisplay(ctx, q)
-		if e != nil {
-			return nil, e
-		}
-		req, e := d.Access.Request(ctx, in.GetAssetId())
-		if e != nil {
-			return nil, errView
-		}
-		var buf bytes.Buffer
-		key, e := d.Download(ctx, req, func(_ context.Context, b []byte) (int, error) { return buf.Write(b) })
-		if e != nil {
-			return nil, errView
-		}
-		if e = d.Displayed(ctx, per.ViewTicket{Request: req, ReadKey: key}); e != nil {
-			return nil, e
-		}
-		return &api.NameOriginal{Content: buf.Bytes(), ReadKey: key}, nil
+		return s.readNameOriginal(ctx, w, in)
 	})
 	return out, err
+}
+
+// readNameOriginal 重建本任务来源、定位原件并完成受控传输与展示留痕。
+func (s *Platform) readNameOriginal(ctx context.Context, w directory.Workflow, in *api.NameOriginalQuery) (*api.NameOriginal, error) {
+	q, err := w.NameReviewFor(ctx, in.GetReviewId(), in.GetCandidateId())
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.PersonnelNameDisplay(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	req, err := d.Access.Request(ctx, in.GetAssetId())
+	if err != nil {
+		return nil, errView
+	}
+	return downloadNameOriginal(ctx, d, req)
+}
+
+// downloadNameOriginal 只打开本次请求的一份原件并记录已核看。
+func downloadNameOriginal(ctx context.Context, d NameDisplay, req per.ViewRequest) (*api.NameOriginal, error) {
+	var buf bytes.Buffer
+	key, err := d.Download(ctx, req, func(_ context.Context, b []byte) (int, error) { return buf.Write(b) })
+	if err != nil {
+		return nil, errView
+	}
+	if err = d.Displayed(ctx, per.ViewTicket{Request: req, ReadKey: key}); err != nil {
+		return nil, err
+	}
+	return &api.NameOriginal{Content: buf.Bytes(), ReadKey: key}, nil
 }
 
 // DecideNameTask 当面核对结论由目录在锁内重验来源、候选和原件核看。

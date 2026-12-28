@@ -23,34 +23,43 @@ func (a NameOriginals) Repo() data.ViewRepo {
 	return data.ViewRepo{Store: a.Store, Revision: a.revision, Pool: a.pool, Authorize: a.Authorize}
 }
 
+// nameOriginalSource 一个核对行对应的来源适配器、当前行和来源原单。
+type nameOriginalSource struct {
+	Source data.NameSource   // 来源适配器
+	Row    *ent.HcmPerReview // 当前核对行
+	Docket *ent.HcmPerDocket // 来源原单
+}
+
 // source 按核对行找来源原单和适配器，来源类别不写死在共用入口。
-func (a NameOriginals) source(ctx context.Context, db *ent.Client) (data.NameSource, *ent.HcmPerReview, *ent.HcmPerDocket, error) {
+func (a NameOriginals) source(ctx context.Context, db *ent.Client) (nameOriginalSource, error) {
 	q := a.Review
 	s, o := q.Command.Set, q.Operator
+	// 明文原件只返回给本次实际登录的办理人。
 	if db == nil || a.Store.Session.UserID != o.Actor.UserID || a.Store.Session.MembershipID != o.Actor.MembershipID {
-		return nil, nil, nil, roles.ErrForbidden
+		return nameOriginalSource{}, roles.ErrForbidden
 	}
 	row, err := db.HcmPerReview.Query().Where(r.ID(q.Command.Review), r.TenantID(s.Tenant), r.BookID(s.Book), r.RevisionID(s.Revision), r.Kind("NAME")).Only(ctx)
 	if err != nil {
-		return nil, nil, nil, roles.ErrForbidden
+		return nameOriginalSource{}, roles.ErrForbidden
 	}
+	// 核对行所属原单必须已注册对应来源适配器。
 	src, d, err := data.NameSourceForReview(ctx, db, row)
 	if err != nil || d == nil {
-		return nil, nil, nil, roles.ErrForbidden
+		return nameOriginalSource{}, roles.ErrForbidden
 	}
-	return src, row, d, nil
+	return nameOriginalSource{Source: src, Row: row, Docket: d}, nil
 }
 
 // route 定位键取本修订来源原单的实际办理信息，拒绝另一登录用户的池行。
 func (a NameOriginals) route(ctx context.Context, db *ent.Client) (per.ViewRoute, error) {
 	q := a.Review
 	s, o := q.Command.Set, q.Operator
-	_, _, row, err := a.source(ctx, db)
+	found, err := a.source(ctx, db)
 	if err != nil {
 		return per.ViewRoute{}, err
 	}
-	return per.ViewRoute{Tenant: s.Tenant, Book: s.Book, Case: row.CaseID, Revision: s.Revision, User: int64(o.Actor.UserID), Binding: o.Binding,
-		Purpose: "NAME", Review: q.Command.Review, Generation: q.Command.Generation, Pool: q.Source.Pool, OwnerEpoch: row.OwnerEpoch}, nil
+	return per.ViewRoute{Tenant: s.Tenant, Book: s.Book, Case: found.Docket.CaseID, Revision: s.Revision, User: int64(o.Actor.UserID), Binding: o.Binding,
+		Purpose: "NAME", Review: q.Command.Review, Generation: q.Command.Generation, Pool: q.Source.Pool, OwnerEpoch: found.Docket.OwnerEpoch}, nil
 }
 
 // Request 仅组装一个需要在传输事务重新核实的定位，不发放凭证或下载链接。
@@ -100,18 +109,23 @@ func (a NameOriginals) current(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	// 原单办理链与当前组必须仍吻合，再重建来源查重条件。
 	if err = q.current(t); err != nil {
 		return err
 	}
-	src, row, d, err := a.source(ctx, tx.Client())
+	found, err := a.source(ctx, tx.Client())
 	if err != nil {
 		return err
 	}
-	// 从来源当前密封资料重建查重条件，禁止使用表单或客户端摘要查人。
-	actual, err := src.Query(ctx, tx, data.NameSourceInput{Review: row, Docket: d, Store: a.Store, At: q.Operator.At})
+	actual, err := found.Source.Query(ctx, tx, data.NameSourceInput{Review: found.Row, Docket: found.Docket, Store: a.Store, At: q.Operator.At})
 	if err != nil || actual != q.Query {
 		return roles.ErrConflict
 	}
+	return a.currentEvidence(ctx, tx, q, t)
+}
+
+// currentEvidence 比对组摘要和意见依据后，再按当前池授权检查核看资格。
+func (a NameOriginals) currentEvidence(ctx context.Context, tx *ent.Tx, q NameReview, t *approvalTicket) error {
 	changed, err := q.changed(t)
 	if err != nil || changed {
 		return roles.ErrConflict
@@ -146,7 +160,7 @@ func (a NameOriginals) packet(ctx context.Context, tx *ent.Tx) (data.NamePacket,
 	if err != nil {
 		return data.NamePacket{}, err
 	}
-	return data.NamePacket{Repo: a.Repo(), Route: route, Command: a.Review.Command}, nil
+	return data.NamePacket{Repo: a.Repo(), Route: route, Command: a.Review.Command, Query: a.Review.Query}, nil
 }
 
 // CompleteOriginals 同名核查不能代替审批的齐件核验。
@@ -163,7 +177,7 @@ func (a NameOriginals) RequireViewed(ctx context.Context, tx *ent.Tx, r per.View
 	return p.RequireViewed(ctx, tx, r)
 }
 
-// Files 与传输共用实时回避、当前组、来源及用途核准，不生成展示凭据。
+// Files 与传输共用实时回避、当前组、来源及用途核准，无件名单登记本次资料打开，不生成原件展示凭据。
 func (a NameOriginals) Files(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
 	p, err := a.packet(ctx, tx)
 	if err != nil {
