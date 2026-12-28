@@ -6,6 +6,7 @@ import (
 	"time"
 
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
+	f "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 )
@@ -54,7 +55,21 @@ func (a *formalExit52) noRelease51(t *testing.T, end time.Time) {
 	if job.ExitRef == nil || job.ValidUntil == nil || !job.ValidUntil.Equal(end) || db.HcmPerSeat.Query().Where(s.Or(s.RevisionID(a.job.RevisionID), s.State("RELEASED"))).ExistX(ctx) {
 		t.Fatal("免占确认产生虚构退额或影响上级实占")
 	}
-	if db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) {
+	a.checkExitItems51(t)
+}
+
+// checkExitItems51 一次正式报到已登记一项出勤，离职只新增本工作的七项待核交接。
+func (a *formalExit52) checkExitItems51(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
+	all := db.HcmPerFollowup.Query()
+	attendance := all.Clone().Where(f.RevisionID(a.job.RevisionID), f.Kind("ATTENDANCE"), f.ArrivalIDNotNil()).CountX(ctx)
+	if attendance != 1 || all.Clone().CountX(ctx) != len(exitList())+1 {
+		t.Fatal("原报到跟进缺失或出现重复跟进")
+	}
+	// 核实每个离职事项均归本工作且保持未结，不能用报到项抵数。
+	pending := all.Where(f.EmploymentID(a.job.ID), f.ArrivalIDIsNil(), f.Status("VERIFY"), f.Routing("MANUAL"), f.ClosedAtIsNil()).CountX(ctx)
+	if db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) || pending != len(exitList()) || pending != 7 {
 		t.Fatal("交接和跟进未逐项登记")
 	}
 }

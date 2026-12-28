@@ -95,7 +95,8 @@ func (a *formalExit52) replace53(t *testing.T, other *fixture, last time.Time) {
 	}
 	a.ready, a.last = fresh, last
 	a.confirm51(t)
-	if db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerSeat.Query().Where(s.State("RELEASED")).CountX(ctx) != 2 || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) {
+	if db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerSeat.Query().Where(s.State("RELEASED")).CountX(ctx) != 2 {
 		t.Fatal("再次确认未按本次增量退额，或重复交接计期")
 	}
+	a.checkExitItems51(t)
 }

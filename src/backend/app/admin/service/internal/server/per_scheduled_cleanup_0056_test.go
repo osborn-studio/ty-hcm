@@ -11,7 +11,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	as "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
-	fup "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -150,9 +149,10 @@ func TestPER0056FormalHTTPConfirmedExit(t *testing.T) {
 	a.grant52(t, a.account, "confirm_exit")
 	a.confirm51(t)
 	db := a.db.Client
-	if db.HcmPerExitCurrent.Query().OnlyX(a.ctx).State != "CONFIRMED" || db.HcmPerFollowup.Query().Where(fup.Routing("MANUAL"), fup.ClosedAtIsNil()).CountX(a.ctx) != 7 {
+	if db.HcmPerExitCurrent.Query().OnlyX(a.ctx).State != "CONFIRMED" {
 		t.Fatal("缺正式离职确认或未结事项")
 	}
+	a.checkExitItems51(t)
 	// 接入连续副本也不能顶替逐项凭证。
 	journal := newJournalServer56()
 	n, err := service.RunDuePurgesWith(a.ctx, db, a.keys, service.DuePurgeDeps{At: a.last.AddDate(0, 7, 0), Journal: journal})
