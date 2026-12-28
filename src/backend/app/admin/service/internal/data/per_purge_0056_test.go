@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 	"sync"
 	"testing"
 	"time"
@@ -202,9 +203,10 @@ func TestPER0056Rejected(t *testing.T) {
 
 // batchJournal56 检查事件副本单批不超过固定大小，并记录已接收批次。
 type batchJournal56 struct {
-	mu     sync.Mutex   // 保护批次记录
-	latest int64        // 当前水位
-	events []PurgeEvent // 已接收事件
+	purgefixture.Inventory              // 逐件合成盘点
+	mu                     sync.Mutex   // 保护批次记录
+	latest                 int64        // 当前水位
+	events                 []PurgeEvent // 已接收事件
 }
 
 // Current 返回连续水位。

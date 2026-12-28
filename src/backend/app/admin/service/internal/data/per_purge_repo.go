@@ -92,7 +92,10 @@ func (p *purgeTxn) load(ctx context.Context) error {
 	if err := p.bindArchive(ctx); err != nil {
 		return err
 	}
-	return p.verifyJournal(ctx)
+	if err := p.verifyJournal(ctx); err != nil {
+		return err
+	}
+	return p.inventory(ctx)
 }
 
 // loadScope 只读取守卫核定范围，待处理错误保持原语义。

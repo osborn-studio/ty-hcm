@@ -4,6 +4,7 @@ package server_test
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 	"sync"
 	"testing"
 	"time"
@@ -19,9 +20,10 @@ import (
 
 // journalServer56 是定时清除测试的合成连续事件副本，保存水位和回执版本。
 type journalServer56 struct {
-	mu     sync.Mutex
-	latest int64
-	events map[per.PurgeKey]map[int64]bool
+	purgefixture.Inventory // 逐件合成盘点
+	mu                     sync.Mutex
+	latest                 int64
+	events                 map[per.PurgeKey]map[int64]bool
 }
 
 // newJournalServer56 从有效水位开始接收事件。

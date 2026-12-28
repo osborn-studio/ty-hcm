@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 	"sync"
 	"testing"
 	"time"
@@ -16,12 +17,13 @@ import (
 
 // journal56 是测试用连续事件副本，记录每次事件并核对对象版本。
 type journal56 struct {
-	mu      sync.Mutex                      // 保护并发测试的连续水位。
-	latest  int64                           // 企业最新可信水位。
-	fail    bool                            // 模拟副本不可用或进度缺口。
-	events  map[per.PurgeKey]map[int64]bool // 已复制事件的对象版本。
-	appends int                             // 本次实际复制事件数。
-	stages  map[string]int                  // 按阶段统计已复制事件数。
+	purgefixture.Inventory                                 // 逐件合成盘点
+	mu                     sync.Mutex                      // 保护并发测试的连续水位。
+	latest                 int64                           // 企业最新可信水位。
+	fail                   bool                            // 模拟副本不可用或进度缺口。
+	events                 map[per.PurgeKey]map[int64]bool // 已复制事件的对象版本。
+	appends                int                             // 本次实际复制事件数。
+	stages                 map[string]int                  // 按阶段统计已复制事件数。
 }
 
 // newJournal56 从指定水位开始，初始无事件。
@@ -382,4 +384,25 @@ func TestPER0056ScheduledAppliedEntry(t *testing.T) {
 		t.Fatal("未按已核入职原修订关联工作", n, err)
 	}
 	f.assertPurged56(t)
+}
+
+// TestPER0056MissingInventory 正常水位不能替代逐件盘点。
+func TestPER0056MissingInventory(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	journal := struct{ data.PurgeJournal }{f.journal}
+	n, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: journal})
+	if n != 0 || !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil || f.journal.stageCount("PURGED") != 0 {
+		t.Fatal("无盘点凭据仍清除或未告警", n, err)
+	}
+}
+
+// TestPER0056PartialInventory 缺单一暂存去向，即使其他位置齐全也必须停删。
+func TestPER0056PartialInventory(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.journal.Missing = per.TemporaryUpload
+	if n, err := f.runDue56(t); n != 0 || !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil || f.journal.appends != 0 {
+		t.Fatal("盘点缺项仍清除", n, err)
+	}
 }
