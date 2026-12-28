@@ -97,7 +97,11 @@ func (s SelfAccess) ViewPolicy(ctx context.Context, q PolicyViewQuery) (*PolicyI
 		if err != nil {
 			return nil, err
 		}
-		return x.inspectPolicy(r, q, s.User.Admin)
+		v, err := x.policyViewer(r, s.User.Admin)
+		if err != nil {
+			return nil, err
+		}
+		return x.inspectPolicy(v, q)
 	})
 }
 
@@ -164,13 +168,32 @@ func (r personnelRead) hasConfigAccess(confirmOnly bool) bool {
 
 // policyViewer 封装本次查看的授权事实和平台管理资格。
 type policyViewer struct {
-	r     personnelRead // 当前账号与目录快照
-	admin bool          // 平台管理员可查看全部类型
+	aliases map[string]string // 同企业核准的归并关系
+	r       personnelRead     // 当前账号与目录快照
+	admin   bool              // 平台管理员可查看全部类型
+}
+
+// policyViewer 非管理查看必须沿用配置命令的归并事实，链异常不回退到账户键。
+func (x *workSession) policyViewer(r personnelRead, admin bool) (policyViewer, error) {
+	v := policyViewer{r: r, admin: admin}
+	if admin {
+		return v, nil
+	}
+	aliases, err := perstore.PolicyAliases(x.ctx, x.Tx, r.q.Tenant)
+	v.aliases = aliases
+	return v, err
+}
+
+// independentMaker 归并根双方均有效且不同才可借核对资格查看。
+func (v policyViewer) independentMaker(maker string) bool {
+	a := perstore.PolicyPerson(v.r.q.Actor, v.aliases)
+	b := perstore.PolicyPerson(maker, v.aliases)
+	return maker != "" && a != "" && b != "" && a != b
 }
 
 // inspectPolicy 生成版本摘要并附上获准查看的详情。
-func (x *workSession) inspectPolicy(r personnelRead, q PolicyViewQuery, admin bool) (*PolicyInspection, error) {
-	family, err := x.loadPolicyFamily(r, q)
+func (x *workSession) inspectPolicy(viewer policyViewer, q PolicyViewQuery) (*PolicyInspection, error) {
+	family, err := x.loadPolicyFamily(viewer.r, q)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +206,6 @@ func (x *workSession) inspectPolicy(r personnelRead, q PolicyViewQuery, admin bo
 	for _, row := range family.rows {
 		out.Versions = append(out.Versions, policySummaryOf(row))
 	}
-	viewer := policyViewer{r: r, admin: admin}
 	if err = x.attachPolicyDetails(viewer, out, family, makers); err != nil {
 		return nil, err
 	}
@@ -395,7 +417,7 @@ func (v policyViewer) authorize(row *ent.HcmPerPolicy, desc perstore.PolicyDescr
 			Kind: row.Kind, Key: row.PolicyKey, Subtype: desc.Subtype, Company: desc.Company, Books: desc.Books, Units: desc.Units}
 		// 核对资格须由另一位自然人持有，原准备人不能借其确认。
 		if action == per.ConfigConfirm {
-			if maker == "" || maker == v.r.q.Actor {
+			if !v.independentMaker(maker) {
 				continue
 			}
 			grant.Maker = maker

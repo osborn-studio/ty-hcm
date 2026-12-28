@@ -57,6 +57,11 @@ func (x *policyDesk) identities(people []*ent.HcmPersonBinding, aliases map[stri
 	return nil
 }
 
+// PolicyAliases 为锁内政策查看复用配置命令核准自然人的同一份归并关系。
+func PolicyAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
+	return personnelAliases(ctx, tx, tenant)
+}
+
 // personnelAliases 配置和镜像按相同的企业归并事实核实自然人。
 func personnelAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
 	merged, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.Or(p.State("MERGED"), p.CanonicalIDNotNil())).

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
@@ -87,5 +88,25 @@ func noOtherScope(t *testing.T, r personnelRead, g perstore.PolicyGrant) {
 	g.Units = []int64{13}
 	if r.canConfigure(g) {
 		t.Fatal("借用其他组织")
+	}
+}
+
+// TestPERConfigViewMergedMaker 核对人必须与准备人分属不同归并根，链损坏时拒绝。
+func TestPERConfigViewMergedMaker(t *testing.T) {
+	v := policyViewer{r: configRead11(), aliases: map[string]string{"A": "old", "old": "root", "B": "root", "loop": "loop", "missing": ""}}
+	row := &ent.HcmPerPolicy{Kind: "TEMPLATE", PolicyKey: "entry"}
+	d := perstore.PolicyDescriptor{Books: []int64{1}, Units: []int64{11}}
+	for _, maker := range []string{"A", "old", "root", "B", "loop", "missing", ""} {
+		if v.authorize(row, d, maker) {
+			t.Fatalf("错误允许核对查看 %s", maker)
+		}
+	}
+	// 不同自然人且授权覆盖完整门店时仍可查看。
+	if !v.authorize(row, d, "other") {
+		t.Fatal("拒绝了独立核对人")
+	}
+	v.admin = true
+	if !v.authorize(row, d, "B") {
+		t.Fatal("管理查看不应获得核对人的回避限制")
 	}
 }
