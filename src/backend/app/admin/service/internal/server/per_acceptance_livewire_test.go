@@ -43,22 +43,26 @@ type perLabService struct {
 	links     map[string]string // 各白名单变量当前指向的测试原件
 }
 
-// perLabWire 启动真实服务，并在 bookFixture 返回前替换其 HTTP 处理器。
-func perLabWire(t *testing.T, f *fixture) {
+// perLabWire 沿用原联验连接，可另给一份本次合成用途目录，不继承同名系统环境变量。
+func perLabWire(t *testing.T, f *fixture, synthetic ...string) {
 	t.Helper()
-	perLabAttach(t, f, "")
-}
-
-// perLabAttach 在创建进程前固定本次合成用途，禁止继承系统同名环境变量。
-func perLabAttach(t *testing.T, f *fixture, synthetic string) {
-	t.Helper()
-	lab := &perLabService{synthetic: synthetic, fixture: f, root: t.TempDir(), addr: perLabAddress(t), t: t, links: map[string]string{}}
+	lab := &perLabService{fixture: f, root: t.TempDir(), addr: perLabAddress(t), t: t, links: map[string]string{}}
+	if len(synthetic) > 1 {
+		t.Fatal("不得混用多份合成用途登记")
+	}
+	if len(synthetic) == 1 {
+		lab.synthetic = synthetic[0]
+	}
 	lab.client = &http.Transport{Proxy: nil, MaxIdleConns: 100, MaxIdleConnsPerHost: 64}
 	perLabRegistry.Store(f.db, lab)
 	t.Cleanup(func() {
 		// 条件删除只移除本实例，停止操作可安全重复执行。
 		perLabRegistry.CompareAndDelete(f.db, lab)
 		lab.stop(t)
+		// 独立程序退出后复核原端口已释放。
+		if lab.synthetic != "" {
+			perRestorePortClosed(t, lab)
+		}
 	})
 	lab.start(t)
 	f.http = lab

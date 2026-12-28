@@ -245,12 +245,16 @@ func bound0070(r perRouteRow, s acceptanceSpec) acceptanceSpec {
 		"PreviewReschedule", "ReadReschedule", "SubmitReschedule":
 		return acceptanceOf(s.body, 409, "PER_CONFLICT", acceptanceKindOther)
 	}
-	// 列表过滤、单据隐藏、旧发布权限均在当前授权上复核。
-	if strings.HasSuffix(r.path, "/publish") {
+	return byPath0070(r.path, s)
+}
+
+// byPath0070 对共用同一权限顺序的整组入口按路径校验。
+func byPath0070(path string, s acceptanceSpec) acceptanceSpec {
+	if strings.HasSuffix(path, "/publish") {
 		return acceptanceDeny(s.body)
 	}
 	for _, prefix := range []string{"enterprise-personnel-arrival/", "enterprise-personnel-followup/", "my-entry/"} {
-		if strings.HasPrefix(r.path, "/admin/v1/"+prefix) {
+		if strings.HasPrefix(path, "/admin/v1/"+prefix) {
 			return acceptanceHide(s.body)
 		}
 	}

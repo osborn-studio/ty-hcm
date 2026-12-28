@@ -24,9 +24,10 @@ func guard0070(t *testing.T) {
 		t.Fatal("仅允许本轮独立目录、二进制及服务端口")
 	}
 	t.Setenv("PER_LAB_QUIET", "1")
+	// 两个连接须在专用库之间严格分工，禁止同名库或额外的连接选项。
 	for key, db := range map[string]string{"PLAT_TEST_DSN": "plat_test", "PLAT_DSN": "plat_dev"} {
 		u, err := url.Parse(os.Getenv(key))
-		if err != nil || u.Scheme != "postgres" || u.Host != "127.0.0.1:55529" || u.Path != "/"+db || u.User.Username() != "perlab" || u.RawQuery != "sslmode=disable" {
+		if err != nil || u.Scheme != "postgres" || u.Host != "127.0.0.1:55529" || u.Path != "/"+db || u.User == nil || u.User.Username() != "perlab" || u.RawQuery != "sslmode=disable" {
 			t.Fatal("隔离库地址或角色不匹配")
 		}
 	}
@@ -74,7 +75,9 @@ func live0070(t *testing.T, f *fixture, login object) acceptanceClient {
 	// 未配置核准提案时采用显式空集合，避免把不存在的文件传给正式进程。
 	directFile(t, f, []object{}...)
 	grantDocument(t, []object{}...)
-	perLabAttach(t, f, formalKeyFile0037(t, keyRows0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON", "REPORT")))
+	rows := keyRows0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON", "REPORT")
+	defer clear(rows)
+	perLabWire(t, f, formalKeyFile0037(t, rows))
 	f.token = ""
 	f.token = f.call(t, "login", f.login, 200)["access_token"].(string)
 	lab := f.http.(*perLabService)

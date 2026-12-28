@@ -4,6 +4,10 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../../../src/backend"
 export TZ=UTC GOFLAGS=-p=3
+# 清空继承的业务配置，材料和数据库仅使用本次合成夹具。
+for setting in "${!PLAT_@}"; do
+    unset "$setting"
+done
 if [[ $(uname -s) != Darwin ]] || /usr/sbin/lsof -nP -iTCP:55529 -iTCP:55530 -sTCP:LISTEN; then
     echo '平台或分配端口不符，未启动验收。' >&2
     exit 1
@@ -39,8 +43,9 @@ unset PGPASSWORD
 go build -mod=readonly -o "$PER_LAB_BIN" ./app/admin/service/cmd/server
 case "${1:-all}" in
     all) expected=10; suite='TestPER0072(Contract|Samples)|TestPER0070(Movement|Roster|Entries|Visible|Imports)|TestPER0066Bindings|TestPERContractRoutes|TestPER0018Disabled17' ;;
+    http) expected=5; suite='TestPER0070(Movement|Roster|Entries|Visible|Imports)' ;;
     imports) expected=4; suite='TestPER0070Imports|TestPER0057FormalIntake|TestPER0059SameNameReorder|TestPER0060ReturnGroup' ;;
-    *) echo '仅支持 all 或 imports' >&2; exit 1 ;;
+    *) echo '仅支持 all、http 或 imports' >&2; exit 1 ;;
 esac
 go test -tags perlive -mod=readonly -count=1 -v -timeout=30m -run "^($suite)$" ./app/admin/service/internal/server >"$root/check.log" 2>&1 || {
     grep -E '(^[[:space:]]*--- FAIL:|^FAIL|^# |[.]go:[[:digit:]]+:[[:digit:]]+:)' "$root/check.log" >&2
