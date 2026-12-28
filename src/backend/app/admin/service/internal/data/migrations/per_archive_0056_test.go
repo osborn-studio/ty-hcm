@@ -16,6 +16,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -72,7 +73,7 @@ func (a *archiveTrial56) configure(t *testing.T, approval *PERApproval) {
 	checkOK(t, err)
 	// 共享已由测试框架管理生命周期的专库连接。
 	db := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.Postgres, a.db)))
-	a.repo = data.PurgeRepo{Store: data.SecretRepo{DB: db, Keys: ring}, Clock: data.RetentionRepo{}, Record: a.record,
+	a.repo = data.PurgeRepo{Inventory: purgefixture.Inventory{}, Store: data.SecretRepo{DB: db, Keys: ring}, Clock: data.RetentionRepo{}, Record: a.record,
 		Guard: func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
 			return per.PurgeScope{Certificate: true, Verified: true, Locations: per.AllPurgeLocations}, nil
 		}}

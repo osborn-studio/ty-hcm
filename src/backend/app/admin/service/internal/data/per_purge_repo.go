@@ -15,6 +15,7 @@ import (
 
 // PurgeRepo Guard 必须先核同会话对象锁，再按统一序取业务锁，核归属、混件、副本及事件水位。
 type PurgeRepo struct {
+	Inventory   PurgeInventory                                                         // 可独立注入逐件去向核验，缺失时须由库外副本提供
 	verifySplit func(context.Context, *ent.Tx, splitClaim) bool                        // 受控核准与正式引用证明，现有表不足以装配
 	WithLock    func(context.Context, per.PurgeKey, func(context.Context) error) error // 封闭外置件前持有，与投递方共用。
 	Store       SecretRepo                                                             // 复用 0019 正式资料与 0020 归单副本

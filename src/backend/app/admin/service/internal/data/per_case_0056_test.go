@@ -11,6 +11,7 @@ import (
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 )
 
 // trial56 手动给定按用途核定的结论，用于模拟暂缓和副本水位变化。
@@ -30,7 +31,7 @@ func fixture56(t *testing.T) *trial56 {
 	ctx, r, _ := editions19(t)
 	f := &trial56{ctx: ctx, q: write19(t, ctx, r, []byte("synthetic-private"))}
 	f.scope = per.PurgeScope{Certificate: true, Verified: true, Locations: per.AllPurgeLocations}
-	f.repo = PurgeRepo{Store: r, Clock: f, Record: f.record, Guard: func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
+	f.repo = PurgeRepo{Inventory: purgefixture.Inventory{}, Store: r, Clock: f, Record: f.record, Guard: func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
 		return f.scope, nil
 	}}
 	// 清除和读取使用同一份业务判据。
@@ -155,5 +156,14 @@ func (f *trial56) checkInline(t *testing.T, original *ent.HcmPerSecret, previous
 	// 旧版判重和退钥依据仍在。
 	if row.Marker == nil || *row.Marker != *original.Marker || row.KeyVersion != original.KeyVersion {
 		t.Fatal("标记或版号丢失")
+	}
+}
+
+// TestPER0056MaskOnly 即便自定义守卫给了全量掩码，也不能代替逐去向盘点。
+func TestPER0056MaskOnly(t *testing.T) {
+	f := fixture56(t)
+	r := PurgeRepo{Store: f.repo.Store, Clock: f, Record: f.record, Guard: f.repo.Guard}
+	if _, err := r.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || f.row().EraseEpoch != 0 || !f.hasCipher() {
+		t.Fatal("只凭掩码仍能封底或没有标为待处理", err)
 	}
 }

@@ -15,11 +15,11 @@ type PurgeInventory interface {
 
 // inventory 在锁内以实际版本读取受控证据，未接入一律待处理。
 func (p *purgeTxn) inventory(ctx context.Context) error {
-	if p.repo.Journal == nil && p.scope.Locations == per.AllPurgeLocations {
-		return nil
+	source := p.repo.Inventory
+	if source == nil {
+		source, _ = p.repo.Journal.(PurgeInventory)
 	}
-	source, ok := p.repo.Journal.(PurgeInventory)
-	if !ok {
+	if source == nil {
 		return ErrPurgePending
 	}
 	subject := per.PurgeSubject{Key: p.key, Version: p.row.Version}
