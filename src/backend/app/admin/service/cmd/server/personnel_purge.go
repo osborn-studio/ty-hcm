@@ -22,9 +22,10 @@ func startPersonnelPurge(db *ent.Client) (func(), bool) {
 	if len(keys.Tenants()) == 0 {
 		return func() {}, false
 	}
+	progress := &service.PurgeProgress{}
 	task := personnelTask{interval: personnelPurgeInterval, budget: personnelPurgeBudget, code: "PER_PURGE",
 		run: func(ctx context.Context, db *ent.Client, at time.Time) (int, error) {
-			return service.RunDuePurges(ctx, db, keys, at)
+			return service.RunDuePurgesWith(ctx, db, keys, service.DuePurgeDeps{At: at, Progress: progress})
 		}}
 	return task.start(db)
 }
