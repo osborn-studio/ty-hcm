@@ -13,6 +13,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
@@ -181,6 +182,7 @@ func (x *formal0037) openingRevision60(t *testing.T, sent object) int64 {
 func TestPER0060OpeningRosterReview(t *testing.T) {
 	x := openingNameEnv60(t)
 	old := openFirst60(t, x)
+	checkOpeningArchive60(t, x, old)
 	wireOpeningNameHTTP60(t, x)
 	sent := submitOpeningName60(t, x, openingNameRow60("合成上级", "0007", "000099"))
 	page := nameTaskPage28(t, x.checker.call(t, "enterprise-personnel/names/tasks", object{}, 200))
@@ -198,6 +200,16 @@ func TestPER0060OpeningRosterReview(t *testing.T) {
 	supplyMarker60(t, x, old)
 	rosterDecision60(t, x, task, 409)
 	finishRoster60(t, x, task, sent)
+	checkOpeningArchive60(t, x, old)
+}
+
+// checkOpeningArchive60 核证从真实启用结果关联人员，办理前后原名单均不补写入职状态或人员号。
+func checkOpeningArchive60(t *testing.T, x *formal0037, old *ent.HcmPerEmployment) {
+	t.Helper()
+	doc := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.RevisionID(old.RevisionID)).OnlyX(x.ctx)
+	require.Equal(t, "REVIEW", doc.Kind)
+	require.Equal(t, "REVIEW", doc.Stage)
+	require.Nil(t, doc.PersonID)
 }
 
 // checkRosterMissing60 有原名册和在职经历但无已核证件标记，两种结论都拒绝。

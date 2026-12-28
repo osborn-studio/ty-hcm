@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -35,26 +34,10 @@ func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string)
 		return err
 	}
 	// 仅在资料确有缺项时采用现值，完整档案不重写。
-	if plan.Add != (perstore.OpeningProfile{}) {
-		if err = x.openingProfileAdd(in.person, plan.Add); err != nil {
-			return err
-		}
+	if plan.Add == (perstore.OpeningProfile{}) {
+		return nil
 	}
-	return x.appliedOpeningDocket(in.person)
-}
-
-// appliedOpeningDocket 只将本次独立核准且已建档的原名单关联到本人，后续采用失败时一起回滚。
-func (x *openingSession) appliedOpeningDocket(person int64) error {
-	n, err := x.Tx.HcmPerDocket.Update().Where(d.TenantID(x.lookup.Tenant), d.BookID(x.lookup.Book), d.RevisionID(x.rev.ID),
-		d.CaseID(x.rev.CaseID), d.Kind("REVIEW"), d.Stage("REVIEW"), d.SubjectKey(x.frozen.Subject), d.BasisDigest(x.frozen.Facts)).
-		SetPersonID(person).SetStage("APPLIED").AddVersion(1).SetUpdatedAt(x.Now).Save(x.ctx)
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return roles.ErrConflict
-	}
-	return nil
+	return x.openingProfileAdd(in.person, plan.Add)
 }
 
 // beginOpeningInstall 先记同批事件，再按计划确定本人现档。
