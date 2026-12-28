@@ -17,7 +17,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/directory"
-	"go-wind-admin/app/admin/service/internal/per"
 	adminserver "go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 )
@@ -271,16 +270,8 @@ func verifyEntrySubmit28(t *testing.T, v *intake0035, doc *ent.HcmPerDocket) obj
 	t.Helper()
 	v.d = doc
 	v.readDraft0037(t)
-	verifyPhotoFields28(t, v)
+	v.verifyAllEntries37(t)
 	return approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
-}
-
-// verifyPhotoFields28 按正式七项核验入口逐项确认。
-func verifyPhotoFields28(t *testing.T, v *intake0035) {
-	t.Helper()
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
 }
 
 // revokeCheckName28 通过正式直授撤销当前唯一核对人的同名核对权。
