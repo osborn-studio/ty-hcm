@@ -15,10 +15,11 @@ import (
 
 // EntryRefs 受控资料引用，只允许已在本单密封的记录。
 type EntryRefs struct {
-	Offer   int64      `json:"offer,string"`             // 核准安排
-	Reason  int64      `json:"reason,string,omitempty"`  // 代录原因及说明
-	ProxyBy int64      `json:"proxyBy,string,omitempty"` // 实际代录人绑定
-	ProxyAt *time.Time `json:"proxyAt,omitempty"`        // 开始代录时间
+	Rehire  *RehireCopy `json:"-"`                        // 仅本次发单事务可用的复聘授权和资料仓储
+	Offer   int64       `json:"offer,string"`             // 核准安排
+	Reason  int64       `json:"reason,string,omitempty"`  // 代录原因及说明
+	ProxyBy int64       `json:"proxyBy,string,omitempty"` // 实际代录人绑定
+	ProxyAt *time.Time  `json:"proxyAt,omitempty"`        // 开始代录时间
 }
 
 // openDocket 发单时启用首个填写人，不建立正式档案、工号、审批待办或编制预留。

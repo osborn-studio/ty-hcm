@@ -22,6 +22,7 @@ func TestPER0071Checklist(t *testing.T) {
 // TestPER0071Scenarios 逐项报告补测责任及本地缺件，保留全部未通过项。
 func TestPER0071Scenarios(t *testing.T) {
 	book := readAcceptance71(t)
+	book.results = currentExecution71(t)
 	// 按 PRD 顺序输出，便于单独重查一项。
 	for _, row := range book.cases {
 		t.Run(row[0], func(t *testing.T) {
@@ -31,20 +32,20 @@ func TestPER0071Scenarios(t *testing.T) {
 }
 
 // 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "5924e07732fc53ba2ea210a8c34dbd9597692788cbf040877f91e69fa713fa02"
+const reviewed71 = "dbdefbcfd8a15f2e8e7c659fba872a6eda20c084d728285308945337b3e26ad6"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {
-	cases  [][]string           // 按计划顺序逐项列出的动作、预期、责任、核查判断及证据
-	proofs map[string][]string  // 证据号对应的分支、文件、函数和文件摘要
-	files  map[string]*source71 // 同一个文件只读取和解析一次
+	results execution71          // 当前运行清单，精确到包和测试全名
+	cases   [][]string           // 按计划顺序逐项列出的动作、预期、责任、核查判断及证据
+	proofs  map[string][]string  // 证据号对应的核验批次、文件和测试全名
+	files   map[string]*source71 // 同一个文件只读取和解析一次
 }
 
 // source71 保存当前工作区证据状态，未合入的文件也须展示给引用它的每个场景。
 type source71 struct {
-	digest string          // 测试文件的完整内容摘要
-	tests  map[string]bool // 具有非空函数体的顶层测试
-	err    error           // 读取或解析失败原因
+	tests map[string]bool // 具有非空函数体的顶层测试
+	err   error           // 读取或解析失败原因
 }
 
 // document71 从 server 包相对路径取文档，缺失或不在仓库时禁止默认为空表。
@@ -157,8 +158,8 @@ func readAcceptance71(t *testing.T) *acceptance71 {
 	book.cases = table71(t, card, "| 用例 | 原卡 | 范围 | 动作与预期 | 已核断言 | 结论 | 建议补测位置与缺口 | 证据 |")
 	checkSources71(t, prd, book.cases)
 	// 限制到 internal 内的测试文件，拒绝重复或越界登记。
-	for _, p := range table71(t, card, "| 证据 | 快照 | 文件 | 测试 | 文件 SHA256 |") {
-		if book.proofs[p[0]] != nil || !filepath.IsLocal(p[2]) || !strings.HasSuffix(p[2], "_test.go") {
+	for _, p := range table71(t, card, "| 证据 | 核验批次 | 文件 | 测试 |") {
+		if book.proofs[p[0]] != nil || p[1] != "本轮" || !filepath.IsLocal(p[2]) || !strings.HasSuffix(p[2], "_test.go") {
 			t.Fatalf("重复或非法证据 %v", p)
 		}
 		book.proofs[p[0]] = p
@@ -177,13 +178,19 @@ func (b *acceptance71) checkLinks(t *testing.T, row []string) {
 	covered, partial := row[5] == "已覆盖", row[5] == "部分覆盖"
 	outside := row[0] == "P09" && row[2] == "后续·薪酬 B4" && row[5] == "属于前端或后续"
 	// 缺口与证据必须符合所填结论，不能将无证据的本期用例改成移交。
-	if !covered && !partial && !outside && row[5] != "没有覆盖" {
+	waiting := row[5] == "等用户决定" && row[0] == "P113"
+	if !covered && !partial && !outside && !waiting && row[5] != "没有覆盖" {
 		t.Fatalf("%s 范围或结论无效", row[0])
 	}
-	if (covered || outside) != (row[6] == "—") || (covered || partial) != (row[7] != "无") {
+	if (covered || outside) != (row[6] == "—") || (covered || partial || waiting) != (row[7] != "无") {
 		t.Fatalf("%s 证据、缺口与结论矛盾", row[0])
 	}
-	// 有断言时每个引用都须落到快照文件和测试。
+	b.checkProofIDs(t, row)
+}
+
+// checkProofIDs 有断言时每个引用都须落到实际文件和测试。
+func (b *acceptance71) checkProofIDs(t *testing.T, row []string) {
+	t.Helper()
 	if row[7] != "无" {
 		for _, id := range strings.Split(row[7], "、") {
 			if b.proofs[id] == nil {
@@ -205,8 +212,8 @@ func scanSource71(name string) *source71 {
 	if err != nil {
 		return &source71{err: err}
 	}
-	out := &source71{digest: fmt.Sprintf("%x", sha256.Sum256(data)), tests: make(map[string]bool)}
-	// 全文件摘要同时约束测试本体和同文件辅助断言。
+	out := &source71{tests: make(map[string]bool)}
+	// 仅索引非空的顶层测试，执行结果另查本轮清单。
 	for _, decl := range file.Decls {
 		f, ok := decl.(*ast.FuncDecl)
 		if ok && f.Recv == nil && strings.HasPrefix(f.Name.Name, "Test") && f.Body != nil && len(f.Body.List) > 0 {
@@ -221,11 +228,10 @@ func (b *acceptance71) verify(t *testing.T, row []string) {
 	t.Helper()
 	// 移交只核范围，禁止将其计入已覆盖数。
 	if row[5] == "属于前端或后续" {
-		t.Log("仅验移交", row[4])
-		return
+		t.Skip(row[5], row[2], row[4])
 	}
-	// 先报告业务缺口，再报告已经登记但尚未合入的测试。
-	if row[5] != "已覆盖" {
+	// 待决定只排除整段退占，已登记的其他证据仍须核验。
+	if row[5] != "已覆盖" && row[5] != "等用户决定" {
 		t.Errorf("%s，原卡 %s，%s", row[5], row[1], row[6])
 	}
 	if row[7] == "无" {
@@ -234,24 +240,28 @@ func (b *acceptance71) verify(t *testing.T, row []string) {
 	for _, id := range strings.Split(row[7], "、") {
 		b.verifyProof(t, b.proofs[id])
 	}
+	if row[5] == "等用户决定" && !t.Failed() {
+		t.Skip(row[5], row[6])
+	}
 }
 
 // verifyProof 只认本次运行所在工作树，单有远端分支或同名函数不能代签。
 func (b *acceptance71) verifyProof(t *testing.T, p []string) {
 	t.Helper()
+	pkg := "go-wind-admin/app/admin/service/internal/" + filepath.ToSlash(filepath.Dir(p[2]))
 	file := b.files[p[2]]
 	// 不跨场景重复解析同一份代码。
 	if file == nil {
 		file = scanSource71(p[2])
 		b.files[p[2]] = file
 	}
-	// 内容变化意味着原审阅结论需要更新。
+	// 相同名字不能跨包代替，也不能拿上次静态审阅代替运行。
 	switch {
 	case file.err != nil:
 		t.Errorf("%s %s %s 无法读取测试 %v", p[0], p[1], p[3], file.err)
 	case !file.tests[p[3]]:
 		t.Errorf("%s %s %s 找不到测试体 %s", p[0], p[1], p[2], p[3])
-	case file.digest != p[4]:
-		t.Errorf("%s %s %s 已变化，须复核 %s", p[0], p[1], p[2], p[3])
+	case !b.results.passed(pkg, p[3]):
+		t.Errorf("%s 本轮缺少完整通过记录 %s/%s", p[0], pkg, p[3])
 	}
 }

@@ -22,6 +22,7 @@ type IssueProxy struct {
 
 // EntryIssuePlan 是锁前可回读、锁内必须重新核对的发单依据。
 type EntryIssuePlan struct {
+	Rehire  data.RehireAccess          // 锁内的原工作与新单办理权限
 	Source  *api.PersonnelDraftRequest // 原稿引用及本次请求号
 	Issue   data.EntryIssue            // 登记、账号及当前原稿
 	Offer   per.EntryOffer             // 已核用工安排
