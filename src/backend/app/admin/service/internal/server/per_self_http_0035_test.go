@@ -264,7 +264,7 @@ func selfCancelledView0035(t *testing.T, v *intake0035, f *fixture) {
 func TestPER0035SelfEntryProxyHTTP(t *testing.T) {
 	x, v := formalProxy0036(t)
 	x.submitProxy0036(t, v)
-	f := x.selfLogin0037(t, v, x.session0037(t, v))
+	f := x.activateProxy0036(t, v)
 	selfProxyView0035(t, x, v.selfRead0037(t, f))
 	selfProxyConfirm0035(t, v, f)
 	selfProxyEdit0035(t, x, v, f)
@@ -299,9 +299,9 @@ func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture) {
 // selfProxyEdit0035 经办再改银行名称后旧确认作废，本人重读新值并重新确认。
 func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	t.Helper()
-	// HR 代录改写入口由 b36e 线提供，此处沿用其既有正式代录夹具推动原单。
+	// 用正式代录入口修改整卡。
 	x.person.Bank = "示例银行新城支行"
-	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SUBMIT"), map[string]string{"bank.name": x.person.Bank, "bank.number": x.person.Card})
+	v.finalSave0036(t, x, map[string]string{"bank.name": x.person.Bank, "bank.number": x.person.Card}, true)
 	require.Equal(t, "本人未确认", v.selfProxyStatus0035(t).Label())
 	view := v.selfRead0037(t, f)
 	require.Equal(t, x.person.Bank, view["values"].(object)["bank.name"])

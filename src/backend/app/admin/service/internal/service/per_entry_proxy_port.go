@@ -168,7 +168,12 @@ func (p *entryVerifyPort) completeScope(in proxyFactsInput) ProxyScope {
 	review := verificationFromState(in.state, authority)
 	facts := EntryFacts{Form: in.form, Plan: in.plan, Values: in.values, Region: "86", Proxy: in.reason, ProxyStarted: in.started}
 	actor := p.reviewActor(authority)
-	return ProxyScope{Actor: actor, Facts: facts, Review: review, Permitted: p.permitted(in.form.Allowed)}
+	allowed := in.form.Allowed
+	// 交核后本人写掩码已收回，代录改错按当前经办授权重新计算。
+	if in.form.Stage == "VERIFY" || in.form.Stage == "RETURNED" {
+		allowed = per.EntryReviewFields(true, true)
+	}
+	return ProxyScope{Actor: actor, Facts: facts, Review: review, Permitted: p.permitted(allowed)}
 }
 
 // reviewActor 经办、原件和整卡资格分别按同一资料矩阵复核。

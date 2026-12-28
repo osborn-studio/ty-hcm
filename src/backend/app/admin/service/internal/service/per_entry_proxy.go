@@ -190,6 +190,7 @@ func (k ProxyScope) fields(q ProxyInput, rules ProfileRules) (EntryEdit, error) 
 	if err := f.applyFields(&e, q.Values); err != nil {
 		return EntryEdit{}, err
 	}
+	// 整卡和证件须成对提交，其中一项未变不影响另一项实际改正。
 	return f.validateEdit(e, rules)
 }
 

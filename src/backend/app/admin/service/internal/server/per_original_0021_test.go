@@ -74,7 +74,7 @@ func originalKeys21(t *testing.T) (*data.SecretKeys, error) {
 	var match [32]byte
 	rand.Read(match[:])
 	var keyRows []data.SecretKey
-	for _, item := range []string{"ASSET", "REASON"} {
+	for _, item := range []string{"ASSET", "REASON", "NAME", "ID"} {
 		// 每个用途独立密封键，共用同一企业匹配根。
 		var k envelope.EnvelopeKeys
 		k.Tenant, k.Version = 1, 1

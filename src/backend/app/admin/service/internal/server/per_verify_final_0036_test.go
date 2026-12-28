@@ -184,9 +184,11 @@ func (x *formal0037) activateProxy0036(t *testing.T, v *intake0035) *fixture {
 	t.Helper()
 	a := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID)).OnlyX(x.ctx)
 	user := x.db.Client.User.GetX(x.ctx, uint32(a.UserID))
+	require.NotEqual(t, uint32(a.MemberID), v.store.Session.MembershipID)
 	ticket := issue24(t, x.fixture, user.ID, rand.Text())
 	password := newAccountInput(t, x.fixture)["password"].(string)
 	x.fixture.call(t, activationConsumePath, object{"issueNo": ticket.no, "token": ticket.token, "password": password, "requestId": rand.Text()}, 200)
+	x.logins = map[string]string{v.d.SubjectKey: password}
 	return perLoginHTTP(t, x.fixture, object{"username": *user.Username, "password": password, "grant_type": "password"})
 }
 
@@ -216,9 +218,7 @@ func TestPER0036ProxyWitnessHTTP(t *testing.T) {
 	v.verifyAllEntries37(t)
 	v.readDraft0037(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
-	original := v.viewTarget()
-	original["readKey"] = v.viewOriginal21(t, original)
-	v.checker.call(t, verifyPath+"original/shown", original, 200)
+	v.approvalPhoto0036(t, sent)
 	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
 	v.refresh0037(t)
 	require.Equal(t, "ARRIVAL", v.d.Stage)
@@ -232,4 +232,13 @@ func TestPER0036ProxyWitnessHTTP(t *testing.T) {
 	receipt := callVerify0036(t, x, "proxy/witness", q, 200)
 	require.Equal(t, "已当面核对", receipt["confirmation"])
 	require.Equal(t, receipt, callVerify0036(t, x, "proxy/witness", q, 200))
+}
+
+// approvalPhoto0036 按当前件验真，单独下载不允许批准。
+func (v *intake0035) approvalPhoto0036(t *testing.T, sent object) {
+	t.Helper()
+	original := v.viewTarget()
+	original["readKey"] = v.viewOriginal21(t, original)
+	v.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 400)
+	v.checker.call(t, verifyPath+"original/shown", original, 200)
 }
