@@ -15,9 +15,11 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
+		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
-		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelDaily":    {"list": "ListDaily", "detail": "DetailDaily", "export": "ExportDaily"},
+		"PersonnelIntake":   {"template": "TemplateIntake", "begin": "BeginIntake", "part": "PartIntake", "preview": "PreviewIntake", "confirm": "ConfirmIntake"},
 		"PersonnelReissue":  {"reopen": "ReissueEntry"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
@@ -28,10 +30,14 @@ func actions66() map[string]map[string]string {
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 	switch name {
+	case "PersonnelDaily":
+		return admin.File_admin_service_v1_i_personnel_daily_proto, "/admin/v1/enterprise-personnel-daily/"
 	case "PersonnelLegacy":
 		return admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"
 	case "PersonnelOpening":
 		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
+	case "PersonnelIntake":
+		return admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"
 	case "PersonnelEntry":
 		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
 	case "PersonnelReissue":
@@ -64,7 +70,7 @@ func added66(t *testing.T, name string, actions map[string]string) []perRouteRow
 	return rows
 }
 
-// TestPER0066Bindings 六项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
+// TestPER0066Bindings 九项增量服务逐一检查方法、路径、入参、返回及生成客户端服务名。
 func TestPER0066Bindings(t *testing.T) {
 	root := perRoutesRoot(t)
 	for name, actions := range actions66() {
@@ -103,7 +109,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 15 || len(perRoutesIndex(extra)) != 15 {
+	if len(extra) != 22 || len(perRoutesIndex(extra)) != 22 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -143,6 +149,7 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 	case "ReadMyEntryStatus":
 		probe.body = `{"caseId":"1"}`
 	}
+	// 会话拒绝也必须禁止缓存。
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)

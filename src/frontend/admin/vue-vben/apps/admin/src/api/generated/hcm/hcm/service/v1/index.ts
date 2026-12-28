@@ -1845,6 +1845,54 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
+};
+
+// 没有权限的字段不提供键。
+export type DailyRosterLine = {
+  fields: { [key: string]: string } | undefined;
+  key: string | undefined;
+  multiple: boolean | undefined;
+  progress: string | undefined;
+  reentering: boolean | undefined;
+  support: string[] | undefined;
+};
+
+// 导出后仅凭原受理号继续进度和下载。
+export type DailyRosterReply = {
+  fte: string | undefined;
+  items: DailyRosterLine[] | undefined;
+  jobs: number | undefined;
+  page: number | undefined;
+  reset: boolean | undefined;
+  segments: number | undefined;
+  snapshot: string | undefined;
+  total: number | undefined;
+};
+
+// 正式日名册依据每日有效关系按人归并。
+export interface PersonnelDaily {
+}
+
+export function createPersonnelDailyClient(
+  transport: ClientTransport,
+): PersonnelDaily {
+  return {
+  };
+}
 // 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
 export type ActivationIssueRequest = {
   requestId: string | undefined;
@@ -2013,6 +2061,49 @@ export interface PersonnelFields {
 export function createPersonnelFieldsClient(
   transport: ClientTransport,
 ): PersonnelFields {
+  return {
+  };
+}
+// 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
+export type IntakeRequest = {
+  content: string | undefined;
+  count: number | undefined;
+  digest: string | undefined;
+  keys: string[] | undefined;
+  objectId: string | undefined;
+  ordinal: number | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  snapshot: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 只公开本次原件可见的行号、去向和已核原单。
+export type IntakeLine = {
+  caseId: string | undefined;
+  key: string | undefined;
+  needSupervisor: boolean | undefined;
+  row: number | undefined;
+  shortage: boolean | undefined;
+  state: string | undefined;
+};
+
+// 模板与问题清单只在有对应权限时返回。
+export type IntakeReply = {
+  content: string | undefined;
+  lines: IntakeLine[] | undefined;
+  received: number | undefined;
+  snapshot: string | undefined;
+  state: string | undefined;
+};
+
+// 新版正式导入按预发登记、原件分块、逐组确认办理。
+export interface PersonnelIntake {
+}
+
+export function createPersonnelIntakeClient(
+  transport: ClientTransport,
+): PersonnelIntake {
   return {
   };
 }
@@ -2238,8 +2329,10 @@ export type EntryReissueReply = {
 
 export class ApiClient {
   private _personnel?: Personnel;
+  private _personnelDaily?: PersonnelDaily;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
+  private _personnelIntake?: PersonnelIntake;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
   private _personnelRecords?: PersonnelRecords;
@@ -2254,12 +2347,20 @@ export class ApiClient {
     return this._personnel ??= createPersonnelClient(this._transport);
   }
 
+  get personnelDaily(): PersonnelDaily {
+    return this._personnelDaily ??= createPersonnelDailyClient(this._transport);
+  }
+
   get personnelEntry(): PersonnelEntry {
     return this._personnelEntry ??= createPersonnelEntryClient(this._transport);
   }
 
   get personnelFields(): PersonnelFields {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelIntake(): PersonnelIntake {
+    return this._personnelIntake ??= createPersonnelIntakeClient(this._transport);
   }
 
   get personnelLegacy(): PersonnelLegacy {

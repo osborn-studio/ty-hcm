@@ -17,6 +17,19 @@ func (c DetailCopy) fileCategory() bool {
 	return c.Key == "identity.photo"
 }
 
+// opposite 复用原件清单对正反面、不同文件和独立密文的成对校验，详情授权仍按单件取得。
+func (c DetailCopy) opposite(other DetailCopy) bool {
+	if c.Key != "identity.photo" || other.Key != c.Key || c.Source != other.Source || c.Current != other.Current {
+		return false
+	}
+	// 现值必须同一期，历史件必须有同一原单修订。
+	if c.Current && (c.From != other.From || c.Until != other.Until) || !c.Current && !c.Source.valid() {
+		return false
+	}
+	pair := per.OriginalSet{Document: "身份证", Files: []per.Original{c.File, other.File}}
+	return pair.Valid("APPROVAL")
+}
+
 // collectFiles 只保留原单页审核过的定位。不从当期资料补缺或从展示文字解析密文。
 func (v *DetailView) collectFiles(b DetailBasis) error {
 	if !b.Target.Source.valid() {
@@ -24,10 +37,10 @@ func (v *DetailView) collectFiles(b DetailBasis) error {
 	}
 	v.files = map[int64]per.Original{}
 	for _, c := range b.Copies {
-		if !c.matches(b) || !c.fileCategory() {
+		if c.File == (per.Original{}) {
 			continue
 		}
-		if _, ok := c.display(); !ok {
+		if _, ok := c.displayFor(b); !ok {
 			continue
 		}
 		// 受控原件只允许一种确定的用途和版本。

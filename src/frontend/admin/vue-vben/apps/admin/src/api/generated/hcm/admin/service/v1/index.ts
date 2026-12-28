@@ -3567,6 +3567,87 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 正式日名册依据每日有效关系按人归并。
+export interface PersonnelDaily {
+  ListDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  DetailDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  ExportDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_PersonnelExportReply>;
+}
+
+export function createPersonnelDailyClient(
+  transport: ClientTransport,
+): PersonnelDaily {
+  return {
+    ListDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ListDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    DetailDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'DetailDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    ExportDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/export`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ExportDaily',
+      }) as Promise<hcmservicev1_PersonnelExportReply>;
+    },
+  };
+}
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type hcmservicev1_DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
+};
+
+// 导出后仅凭原受理号继续进度和下载。
+export type hcmservicev1_DailyRosterReply = {
+  fte: string | undefined;
+  items: hcmservicev1_DailyRosterLine[] | undefined;
+  jobs: number | undefined;
+  page: number | undefined;
+  reset: boolean | undefined;
+  segments: number | undefined;
+  snapshot: string | undefined;
+  total: number | undefined;
+};
+
+// 没有权限的字段不提供键。
+export type hcmservicev1_DailyRosterLine = {
+  fields: { [key: string]: string } | undefined;
+  key: string | undefined;
+  multiple: boolean | undefined;
+  progress: string | undefined;
+  reentering: boolean | undefined;
+  support: string[] | undefined;
+};
+
 // 当面激活：用户管理发行、本人设密、用户管理回查结果。
 export interface PersonnelActivation {
   IssueActivation(
@@ -3911,6 +3992,103 @@ export type hcmservicev1_FieldRecord = {
 // 公司内的状态提示，按当前绑定核验，不带姓名或改动内容。
 export type hcmservicev1_FieldNoticeList = {
   changedAt: string[] | undefined;
+};
+
+// 新版正式导入按预发登记、原件分块、逐组确认办理。
+export interface PersonnelIntake {
+  TemplateIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  BeginIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  PartIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  PreviewIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  ConfirmIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+}
+
+export function createPersonnelIntakeClient(
+  transport: ClientTransport,
+): PersonnelIntake {
+  return {
+    TemplateIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/template`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'TemplateIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    BeginIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/begin`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'BeginIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    PartIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/part`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'PartIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    PreviewIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'PreviewIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    ConfirmIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/confirm`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'ConfirmIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+  };
+}
+// 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
+export type hcmservicev1_IntakeRequest = {
+  content: string | undefined;
+  count: number | undefined;
+  digest: string | undefined;
+  keys: string[] | undefined;
+  objectId: string | undefined;
+  ordinal: number | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  snapshot: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 模板与问题清单只在有对应权限时返回。
+export type hcmservicev1_IntakeReply = {
+  content: string | undefined;
+  lines: hcmservicev1_IntakeLine[] | undefined;
+  received: number | undefined;
+  snapshot: string | undefined;
+  state: string | undefined;
+};
+
+// 只公开本次原件可见的行号、去向和已核原单。
+export type hcmservicev1_IntakeLine = {
+  caseId: string | undefined;
+  key: string | undefined;
+  needSupervisor: boolean | undefined;
+  row: number | undefined;
+  shortage: boolean | undefined;
 };
 
 // 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
@@ -4273,8 +4451,10 @@ export class ApiClient {
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
   private _personnelActivation?: PersonnelActivation;
+  private _personnelDaily?: PersonnelDaily;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
+  private _personnelIntake?: PersonnelIntake;
   private _personnelIssue?: PersonnelIssue;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
@@ -4320,6 +4500,8 @@ export class ApiClient {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
   }
 
+  get personnelDaily(): PersonnelDaily {
+    return this._personnelDaily ??= createPersonnelDailyClient(this._transport);
   get personnelActivation(): PersonnelActivation {
     return this._personnelActivation ??= createPersonnelActivationClient(this._transport);
   }
@@ -4332,6 +4514,8 @@ export class ApiClient {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
   }
 
+  get personnelIntake(): PersonnelIntake {
+    return this._personnelIntake ??= createPersonnelIntakeClient(this._transport);
   get personnelIssue(): PersonnelIssue {
     return this._personnelIssue ??= createPersonnelIssueClient(this._transport);
   }

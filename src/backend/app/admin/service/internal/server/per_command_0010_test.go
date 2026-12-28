@@ -99,7 +99,7 @@ func TestPER0010NoteReceipt(t *testing.T) {
 	// 保存后的旧页不再适用，但同键必须能按当前权限回查原结果。
 	got := a.reader.call(t, rosterPath+"note", q, 200)
 	again := a.reader.call(t, rosterPath+"note", q, 200)
-	if got["version"] != "2" || again["version"] != got["version"] || commits.Load() != 1 {
+	if got["version"] != "1" || again["version"] != got["version"] || commits.Load() != 1 {
 		t.Fatal("重放未核准唯一版本")
 	}
 	checkPER0010Note(t, a, q, &commits)
@@ -110,13 +110,15 @@ func checkPER0010Note(t *testing.T, a *approvalEnv, q object, commits *atomic.In
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	cmd := a.db.Client.HcmCommand.Query().Where(hcmcommand.RequestKey(q["requestId"].(string))).OnlyX(ctx)
-	if cmd.ActionCode != "PER_NOTE" || cmd.ResultRef != fmt.Sprintf("%s:2", cmd.ObjectKey) {
-		t.Fatal("受理域或人员版本错误")
+	job := a.db.Client.HcmPerEmployment.Query().OnlyIDX(ctx)
+	if cmd.ActionCode != "PER_NOTE" || cmd.ObjectKey != fmt.Sprintf("EMPLOYMENT:%d", job) || cmd.ResultRef != fmt.Sprintf("%s:1", cmd.ObjectKey) {
+		t.Fatal("受理域或工作备注版本错误")
 	}
-	// 换键不能绕过原快照和人员版本。
+	// 换键不能绕过原快照和工作版本。
 	q["requestId"] = rand.Text()
 	a.reader.call(t, rosterPath+"note", q, 409)
-	if commits.Load() != 1 || a.db.Client.HcmPerPerson.Query().OnlyX(ctx).Version != 2 {
+	n := soleNote12(t, a)
+	if commits.Load() != 1 || n.CommandID != cmd.ID || n.EmploymentID != job {
 		t.Fatal("换键重复办理")
 	}
 }
@@ -130,7 +132,7 @@ func TestPER0010NoteAtomic(t *testing.T) {
 	rejectPER0010Event(db)
 	a.reader.call(t, rosterPath+"note", q, 503)
 	cmd := db.HcmCommand.Query().Where(hcmcommand.RequestKey(q["requestId"].(string)))
-	if cmd.ExistX(ctx) || db.HcmPerPerson.Query().OnlyX(ctx).Version != 1 || db.HcmPerChange.Query().CountX(ctx) != before {
+	if cmd.ExistX(ctx) || db.HcmPerNote.Query().ExistX(ctx) || db.HcmPerPerson.Query().OnlyX(ctx).Version != 1 || db.HcmPerChange.Query().CountX(ctx) != before {
 		t.Fatal("失败后残留事实或回执")
 	}
 	a.reader.call(t, rosterPath+"note", q, 200)

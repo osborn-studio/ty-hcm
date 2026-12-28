@@ -205,7 +205,7 @@ func TestPER0012Write(t *testing.T) {
 	in["note"] = "合成备注"
 	saved := a.reader.call(t, rosterPath+"note", in, 200)
 	// 当前有效工作允许写入一次。
-	if saved["note"] != "合成备注" || saved["version"] != "2" {
+	if saved["note"] != "合成备注" || saved["version"] != "1" {
 		t.Fatal("获权备注未按当前主职写入")
 	}
 	// 次日页面可读，但不能提前写入或推进人员版本。
@@ -214,9 +214,7 @@ func TestPER0012Write(t *testing.T) {
 	future := noteInput(t, a, day.AddDate(0, 0, 1).Format(time.DateOnly))
 	future["note"] = "未来备注"
 	fieldClosed(t, a.reader.call(t, rosterPath+"note", future, 403))
-	if a.db.Client.HcmPerPerson.Query().OnlyX(viewer.NewSystemViewerContext(t.Context())).Version != 2 {
-		t.Fatal("越权推进人员版本")
-	}
+	soleNote12(t, a)
 }
 
 // TestPER0012ExplicitDeny 适用拒绝必须覆盖已批准的同动作，旧详情和列表均无数量。
@@ -239,16 +237,16 @@ func TestPER0012WorkEnd(t *testing.T) {
 	ensure(t, err)
 	yesterday := day.AddDate(0, 0, -1)
 	priorRosterSample(t, a, yesterday)
-	// 同一主职仍在当前账套有效，观察日起点不等于生效截止。
-	in := noteInput(t, a, yesterday.Format(time.DateOnly))
+	// 历史页面只读。同一主职仍在当前账套有效时只能从当日登记。
+	past := noteInput(t, a, yesterday.Format(time.DateOnly))
+	fieldClosed(t, a.reader.call(t, rosterPath+"note", past, 403))
+	in := noteInput(t, a, day.Format(time.DateOnly))
 	a.reader.call(t, rosterPath+"note", in, 200)
 	endRosterSample(t, a, day)
 	closed := noteInput(t, a, yesterday.Format(time.DateOnly))
 	closed["note"] = "离职后修改"
 	fieldClosed(t, a.reader.call(t, rosterPath+"note", closed, 403))
-	if a.db.Client.HcmPerPerson.Query().OnlyX(viewer.NewSystemViewerContext(t.Context())).Version != 2 {
-		t.Fatal("离职后仍写入")
-	}
+	soleNote12(t, a)
 }
 
 // fieldStoreHidden 非可选字符串投影为空串，可选卡尾不得进入响应。

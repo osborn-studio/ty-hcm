@@ -96,7 +96,7 @@ func (p OpeningProof) accepted(excluded []string) bool {
 	switch p.Candidate.Photo {
 	case "AVAILABLE":
 		return p.Viewed
-	case "CLEARED", "NEVER":
+	case "CLEARED", "PURGED", "NEVER":
 		return p.Alternate
 	default:
 		return false
