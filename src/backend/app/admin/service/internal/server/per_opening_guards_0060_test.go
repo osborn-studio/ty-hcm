@@ -61,10 +61,14 @@ func TestPER0060OpeningMakerExcluded(t *testing.T) {
 	db, ctx := x.db.Client, x.ctx
 	p := db.HcmPerPerson.GetX(ctx, job.PersonID)
 	bind := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(x.maker.User.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
+	original := bind.PersonKey
 	bind.Update().SetPersonKey(p.PersonKey).ExecX(ctx)
 	// 同一经办代表两个情况，分别命中本人原号和同名候选。
 	t.Run("本人", func(t *testing.T) { rejectSubmit60(t, x, missingRow60(), 403) })
 	t.Run("候选", func(t *testing.T) { rejectSubmit60(t, x, openingNameRow60("合成上级", "0007", "000099"), 403) })
+	// 还原有权的另一自然人，确认原号可由合格经办重新送核。
+	bind.Update().SetPersonKey(original).ExecX(ctx)
+	submitSupplement60(t, x, supplementFile60(t, missingRow60()))
 }
 
 // rejectSubmit60 正式送核拒绝后不得占号、建单、留下待核行。

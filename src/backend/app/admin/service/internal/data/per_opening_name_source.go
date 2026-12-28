@@ -125,8 +125,26 @@ func DispatchOpeningNames(call OpeningNameCall, command int64) error {
 		return err
 	}
 	work, err := call.work(query)
-	if err != nil || len(work.people) == 0 {
+	if err != nil {
 		return err
+	}
+	// 在同一事务内拒绝本人、别名或同名候选经办，包括没有其他候选的情形。
+	return call.dispatchGroup(command, work)
+}
+
+// dispatchGroup 先按自然人回避，再决定是否需要派发同名核对。
+func (call OpeningNameCall) dispatchGroup(command int64, work openingNameWork) error {
+	owner, err := currentOwner(call.Context, call.Tx, call.Docket)
+	if err != nil {
+		return err
+	}
+	maker := per.ProfileGrant{Actor: owner.personKey}
+	excluded := append(openingRoots(work.set), call.Docket.SubjectKey)
+	if !owner.valid || !maker.Independent(work.set.Aliases, excluded) {
+		return roles.ErrForbidden
+	}
+	if len(work.people) == 0 {
+		return nil
 	}
 	// 先按全组候选和原经办范围选来源，再统一写核查和任务池。
 	sources, err := call.sources(work.set)
