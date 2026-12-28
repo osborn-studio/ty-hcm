@@ -5,7 +5,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
-	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // grantOrigin 同名编号按原表分别计算。
@@ -17,16 +17,23 @@ type grantOrigin struct {
 // exitSources 每次送审和实际执行均在企业锁内重新加载。
 type exitSources struct {
 	*termChange
-	links   []*ent.HcmPerAccessLink // 本雇佣的未结束来源
+	links   []*ent.HcmPerAccessLink // 本雇佣在停权时刻仍有效的来源
 	revoke  map[string][]int64      // 移除独立来源后仍需清退的授权
+	shared  map[grantOrigin]bool    // 到期停权时保留原件，仍须使受影响会话失效
 	members map[uint32]bool         // 需失效旧会话的成员
 }
 
 // loadSources 不根据员工号、姓名或账号猜测授权来源。
 func (v *termChange) loadSources() error {
+	return v.collectSources(false)
+}
+
+// collectSources 到期停权使用已经验收的完整依据核实其他工作，旧协议仍按原关系读取。
+func (v *termChange) collectSources(cut bool) error {
 	q := v.q
 	links, err := v.Tx.HcmPerAccessLink.Query().Where(hcmperaccesslink.TenantID(q.Tenant), hcmperaccesslink.EmploymentID(v.job.ID),
-		hcmperaccesslink.EndedAtIsNil()).Order(ent.Asc(hcmperaccesslink.FieldID)).ForUpdate().All(v.ctx)
+		hcmperaccesslink.Or(hcmperaccesslink.EndedAtIsNil(), hcmperaccesslink.EndedAtGT(v.Now))).
+		Order(ent.Asc(hcmperaccesslink.FieldID)).ForUpdate().All(v.ctx)
 	if err != nil || len(links) == 0 {
 		return err
 	}
@@ -36,18 +43,28 @@ func (v *termChange) loadSources() error {
 	ids := make([]int64, 0, len(links))
 	for _, r := range links {
 		if r.BookID != q.Book {
-			return roles.ErrConflict
+			return errManualCut
 		}
 		ids = append(ids, r.GrantRowID)
 	}
-	return x.filterOrigins(ids)
+	return x.filterOrigins(ids, cut)
 }
 
 // filterOrigins 只有同一原表、同一账套、同一授权行的其他生效雇佣才构成独立依据。
-func (x *exitSources) filterOrigins(ids []int64) error {
+func (x *exitSources) filterOrigins(ids []int64, cut bool) error {
 	q := x.q
-	others, err := x.Tx.HcmPerAccessLink.Query().Where(hcmperaccesslink.TenantID(q.Tenant), hcmperaccesslink.BookID(q.Book),
-		hcmperaccesslink.EmploymentIDNEQ(x.job.ID), hcmperaccesslink.EndedAtIsNil(), hcmperaccesslink.GrantRowIDIn(ids...)).ForShare().All(x.ctx)
+	query := x.Tx.HcmPerAccessLink.Query().Where(hcmperaccesslink.TenantID(q.Tenant), hcmperaccesslink.BookID(q.Book),
+		hcmperaccesslink.EmploymentIDNEQ(x.job.ID), hcmperaccesslink.Or(hcmperaccesslink.EndedAtIsNil(), hcmperaccesslink.EndedAtGT(x.Now)),
+		hcmperaccesslink.GrantRowIDIn(ids...))
+	if cut {
+		return x.cutOrigins(query)
+	}
+	return x.legacyOrigins(query)
+}
+
+// legacyOrigins 旧协议原件尚未清点时只按原有雇佣期间判断。
+func (x *exitSources) legacyOrigins(query *ent.HcmPerAccessLinkQuery) error {
+	others, err := query.ForShare().All(x.ctx)
 	if err != nil {
 		return err
 	}
@@ -97,4 +114,21 @@ func independentRows(others []*ent.HcmPerAccessLink, jobs []int64) map[grantOrig
 		}
 	}
 	return active
+}
+
+// cutOrigins 只保留当前仍有同原件有效工作依据的授权。全部受影响成员均须重新登录。
+func (x *exitSources) cutOrigins(query *ent.HcmPerAccessLinkQuery) error {
+	rows, err := query.Where(grantbasis.CurrentWorkLink(x.Now)).ForShare().All(x.ctx)
+	if err != nil {
+		return err
+	}
+	x.shared = make(map[grantOrigin]bool)
+	for _, row := range rows {
+		x.shared[grantOrigin{row.Kind, row.GrantRowID}] = true
+	}
+	// 先查全量受影响的原件，再在核对成员时过滤仍有来源的撤销操作。
+	for _, row := range x.links {
+		x.revoke[row.Kind] = append(x.revoke[row.Kind], row.GrantRowID)
+	}
+	return x.checkAccess()
 }

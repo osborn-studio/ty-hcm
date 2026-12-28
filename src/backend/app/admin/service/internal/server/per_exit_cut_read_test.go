@@ -42,8 +42,17 @@ func TestPERExitCutReadSide(t *testing.T) {
 	fresh.call(t, perCapabilitiesPath, nil, 403)
 }
 
-// readerSession 为当事人另开一个实名账号，只以本份工作为来源授权后登录。
-func (a *formalExit52) readerSession(t *testing.T) (*fixture, object, object) {
+// readerSession 为当事人另开一个实名账号，只以列明的工作为来源授权后登录。
+func (a *formalExit52) readerSession(t *testing.T, other ...int64) (*fixture, object, object) {
+	t.Helper()
+	id, login := a.newExitReader(t)
+	a.readerGrant(t, id, append([]int64{a.job.ID}, other...))
+	user, tokens := a.loginHTTP(t, login)
+	return user, login, tokens
+}
+
+// newExitReader 仅通过平台账号编辑入口绑定离职当事人，由各场景提供授权依据。
+func (a *formalExit52) newExitReader(t *testing.T) (int64, object) {
 	t.Helper()
 	key := a.db.Client.HcmPerPerson.GetX(a.ctx, a.job.PersonID).PersonKey
 	registerPerson(t, key)
@@ -52,20 +61,18 @@ func (a *formalExit52) readerSession(t *testing.T) (*fixture, object, object) {
 	data["username"], in["personKey"] = "exit_reader", key
 	a.call(t, editorPath+"/preview", in, 200)
 	id := int64(a.call(t, editorPath+"/apply", in, 200)["id"].(float64))
-	a.readerGrant(t, id)
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
-	user, tokens := a.loginHTTP(t, login)
-	return user, login, tokens
+	return id, login
 }
 
-// readerGrant 给新账号一份只以本份工作为来源的直授，有效期覆盖之后的属地截止。
-func (a *formalExit52) readerGrant(t *testing.T, id int64) {
+// readerGrant 给新账号一份只以列明的工作为来源的直授，有效期覆盖之后的属地截止。
+func (a *formalExit52) readerGrant(t *testing.T, id int64, jobs []int64) {
 	t.Helper()
 	q := directRequest(t, a.fixture, id, "GRANT")
 	q["itemId"], q["until"] = "per.roster", time.Now().UTC().AddDate(0, 0, 10).Format(time.RFC3339)
 	q["dateTo"] = time.Now().UTC().AddDate(0, 0, 8).Format(time.DateOnly)
 	approval := directApproval(t, a.fixture, q)
-	approval["independent"], approval["jobs"] = false, []int64{a.job.ID}
+	approval["independent"], approval["jobs"] = false, jobs
 	grantDocument(t, approval)
 	directCommit(t, a.fixture, q)
 	binding := a.db.Client.HcmPersonBinding.Query().Where(b.UserID(id)).OnlyX(a.ctx)

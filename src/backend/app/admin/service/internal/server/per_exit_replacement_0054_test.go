@@ -60,6 +60,7 @@ func approvedOriginal0054(t *testing.T, a *termEnv) *closing0017 {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	p := db.HcmPerPerson.Query().OnlyX(ctx)
 	d := docket0015(t, a.approvalEnv, "exit", p.PersonKey)
+	legacyExitInventory(t, a.fixture)
 	db.HcmPerDocket.UpdateOneID(d.ID).SetPersonID(p.ID).AddVersion(1).ExecX(ctx)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))

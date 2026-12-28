@@ -18,6 +18,14 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
+// cutKeyText 以非空文本展示截止键，便于核对替代继承。
+func cutKeyText(key *string) string {
+	if key == nil {
+		return ""
+	}
+	return *key
+}
+
 // TestPER0053NewOwnerRace 恢复后失去原经办和批准权仍可办理，当前提交人失权时不可代办。
 func TestPER0053NewOwnerRace(t *testing.T) {
 	a, done := restoredEnv53(t, 0)
@@ -26,7 +34,7 @@ func TestPER0053NewOwnerRace(t *testing.T) {
 	next := db.HcmPerDelivery.Query().Where(d.InstructionKey(*cut.CutKey)).OnlyX(ctx)
 	a.expirePrevious53(t, cut)
 	db.HcmTenantGuard.Intercept(exitClock51(next.NextAt.Add(time.Minute)))
-	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: next, at: next.NextAt.Add(time.Minute)})
+	a.writeFixtureCut(t, cut, next, next.NextAt.Add(time.Minute))
 	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "CONFIRM_EXIT"), 409)
 	db.HcmDirectGrant.Update().Where(g.ItemID("per.exit"), g.BindingID(cut.SubmitBindingID)).SetDateTo(a.day.AddDate(0, 0, 14)).AddVersion(1).ExecX(ctx)
 	// 两个请求只可关账一次。
@@ -160,20 +168,30 @@ func (a *closing0017) replaceChanged53(t *testing.T, next time.Time) {
 // confirmChanged53 恢复后的第一次截止被改期取消，另两次实际停权均只成功一次。
 func (a *closing0017) confirmChanged53(t *testing.T, active *ent.HcmPerExitCurrent, ready object) {
 	t.Helper()
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	a.nextCut0054(t, active)
 	a.checker.call(t, approvalPath+"preview", entryAction(a.ready, "CONFIRM_EXIT"), 409)
 	q := entryAction(ready, "CONFIRM_EXIT")
 	approvalConfirm(t, a.checker, q)
 	a.checker.call(t, approvalPath+"change", q, 200)
 	a.onceAgain53(t, active)
+	a.verifyChanged53(t, active)
+}
+
+// verifyChanged53 替代未执行原意图时按当前安排另立新键，旧意图取消且同代截止不变。
+func (a *closing0017) verifyChanged53(t *testing.T, active *ent.HcmPerExitCurrent) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	prior := db.HcmPerExitCurrent.Query().Where(c.State("REPLACED")).OnlyX(ctx)
-	if db.HcmPerExitCurrent.Query().CountX(ctx) != 3 || prior.ClosedAt == nil || prior.CutoffEpoch != active.CutoffEpoch || *prior.CutKey != *active.CutKey {
-		t.Fatal("替代未按同代截止封存上一责任人")
+	expected := fmt.Sprintf("EXIT-%d-%d-%d", active.EmploymentID, active.RevisionID, active.CutoffEpoch)
+	n := db.HcmPerExitCurrent.Query().CountX(ctx)
+	if n != 3 || prior.ClosedAt == nil || prior.CutoffEpoch != active.CutoffEpoch || prior.CutKey == nil || active.CutKey == nil ||
+		*prior.CutKey == *active.CutKey || *active.CutKey != expected {
+		t.Fatalf("替代未按同代截止封存上一责任人：count=%d prior=%d/%s/%d/%s closed=%v active=%d/%s/%d/%s expect=%s",
+			n, prior.ID, prior.State, prior.CutoffEpoch, cutKeyText(prior.CutKey), prior.ClosedAt, active.ID, active.State, active.CutoffEpoch, cutKeyText(active.CutKey), expected)
 	}
-	// 生效两次，废弃一次。同一键重试不增发交接、跟进或停权。
+	// 生效两次，改期和替代各取消一次旧意图。同一键重试不增发交接、跟进或停权。
 	cuts := db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"))
-	if cuts.Clone().CountX(ctx) != 3 || cuts.Where(d.State("CANCELLED")).CountX(ctx) != 1 || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) {
-		t.Fatal("废弃投递未保留或重复交接")
+	if cuts.Clone().CountX(ctx) != 4 || cuts.Where(d.State("CANCELLED")).CountX(ctx) != 2 || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) {
+		t.Fatalf("废弃投递未保留或重复交接：all=%d cancelled=%d followup=%d", cuts.Clone().CountX(ctx), cuts.Where(d.State("CANCELLED")).CountX(ctx), db.HcmPerFollowup.Query().CountX(ctx))
 	}
 }

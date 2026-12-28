@@ -20,6 +20,7 @@ func TestPER0033ExitRace(t *testing.T) {
 	a.publishExit0033(t, "row-a")
 	q1, q2 := a.draftExit0033(t, "co1"), a.draftExit0033(t, "co1")
 	installPool0015(t, a.fixture)
+	legacyExitInventory(t, a.fixture)
 	got := a.runExit0033(t, q1, q2)
 	win, lose := perContentionWinner(t, got)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client

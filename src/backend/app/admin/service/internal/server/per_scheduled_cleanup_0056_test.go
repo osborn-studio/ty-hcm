@@ -148,7 +148,7 @@ func TestPER0056FormalHTTPConfirmedExit(t *testing.T) {
 	a := newFormalExit52(t, formalApplicant0037{})
 	a.issue52(t)
 	a.grant52(t, a.account, "confirm_exit")
-	a.confirmAtCutoff(t, entryAction(a.ready, "CONFIRM_EXIT"))
+	a.confirm51(t)
 	db := a.db.Client
 	if db.HcmPerExitCurrent.Query().OnlyX(a.ctx).State != "CONFIRMED" || db.HcmPerFollowup.Query().Where(fup.Routing("MANUAL"), fup.ClosedAtIsNil()).CountX(a.ctx) != 7 {
 		t.Fatal("缺正式离职确认或未结事项")

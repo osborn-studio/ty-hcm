@@ -35,6 +35,9 @@ func personnelStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
 		return kerr.Forbidden("PER_FORBIDDEN", "所选范围不能完整导出手机号，请取消手机号列或缩小范围。")
+	// 离职补核由经办办理，审批人只接收暂停原因。
+	case errors.Is(err, directory.ErrExitInventory):
+		return kerr.Conflict("PER_CONFLICT", "请先完成本企业授权来源清点验收，再办理离职。")
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):
