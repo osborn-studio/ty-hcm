@@ -581,3 +581,26 @@ func selfModeSession0035(t *testing.T, f *fixture) {
 	f.token = "forged"
 	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)
 }
+
+// TestPER0035DeclareChanges 最后一次改值可以和声明一起送交，旧回执不重复签署。
+func TestPER0035DeclareChanges(t *testing.T) {
+	t.Helper()
+	x := startFormal0037(t)
+	x.prepareApplicant0037(t, formalApplicant0037{})
+	v, f := x.selfOpen0035(t, x.register0037(t))
+	v.selfSave0037(t, f, x.person.details0037())
+	v.selfPhoto0037(t, f, "ID_BOTH")
+	v.selfPhoto0037(t, f, "BANK_CARD")
+	// 仅替换一项，签署证据必须取自最终表单。
+	phone := "+8613900000058"
+	body := v.selfBody0037(t, map[string]string{"phone": phone})
+	body["truth"] = true
+	reply := f.call(t, "my-entry/declare", body, 200)
+	require.Equal(t, "VERIFY", reply["stage"])
+	require.Equal(t, phone, v.selfRead0037(t, f)["values"].(object)["phone"])
+	require.Equal(t, reply, f.call(t, "my-entry/declare", body, 200))
+	require.Equal(t, 1, v.selfEvidenceCount(t, "ENTRY_TRUTH"))
+	v.refresh0037(t)
+	proof := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID), hcmperevidence.EventKey("ENTRY_TRUTH")).OnlyX(v.ctx)
+	require.Equal(t, v.d.BasisDigest, proof.Digest)
+}

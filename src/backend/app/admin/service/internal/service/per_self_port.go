@@ -170,7 +170,7 @@ func (p SelfPortImpl) RecordSelf(ctx context.Context, tx *ent.Tx, k identity.Ent
 	// 暂存与声明共用同一受理命令和本单页面版本。
 	write := data.SelfWriteContext{TX: tx, Store: store, Command: cmd.ID}
 	if edit.Submit {
-		return e.Declare(ctx, write, edit.Confirm)
+		return e.Declare(ctx, write, edit.Confirm, selfMasked(edit))
 	}
 	return e.SaveValues(ctx, write, selfMasked(edit))
 }

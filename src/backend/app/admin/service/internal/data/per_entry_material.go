@@ -93,15 +93,24 @@ func (m EntryMaterials) Save(ctx context.Context, tx *ent.Tx, values map[string]
 
 // persist 保存原件和识别依据只取新资料引用的摘要，避免将原文哈希写入原单。
 func (m EntryMaterials) persist(ctx context.Context, tx *ent.Tx, f *materialForm) error {
+	w, err := m.updated(f)
+	if err != nil {
+		return err
+	}
+	return w.saveForm(ctx, tx, f.EntryForm)
+}
+
+// updated 归单、暂存和带变更的签署均使用本次密封后的依据。
+func (m EntryMaterials) updated(f *materialForm) (SelfWrite, error) {
 	w := m.Write
 	w.Command, w.Store = m.Command, m.Store
 	f.Content.Revision = f.Target.Revision
 	raw, err := json.Marshal([]any{f.row.BasisDigest, m.Command, w.Values, f.Content.Originals, f.Content.Card, f.Content.Comparisons})
 	if err != nil {
-		return err
+		return SelfWrite{}, err
 	}
 	w.Digest, w.At = sumText(raw), time.Now().UTC()
-	return w.saveForm(ctx, tx, f.EntryForm)
+	return w, nil
 }
 
 // link 每次录入值或拍照变更提升对应项，旧识别作业不能换到新件。

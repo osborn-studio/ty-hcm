@@ -669,7 +669,7 @@ func (e SelfEntry) Scope() identity.EntryScope {
 }
 
 // Declare 落本人真实性证据并切步，证据与原单版本同一事务。
-func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[string]int64) error {
+func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[string]int64, values map[string]string) error {
 	session := e.Scope()
 	if session.Binding <= 0 || session.User == 0 || session.Member == 0 {
 		return roles.ErrForbidden
@@ -677,7 +677,10 @@ func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[
 	if err := e.enforcePlan(ctx, w.TX, w.Store); err != nil {
 		return err
 	}
-	proof, err := e.truthProof(ctx, w, session)
+	if len(values) > 0 {
+		return e.declareChanges(ctx, w, confirm, values)
+	}
+	proof, err := e.truthProof(ctx, w, session, e.Row.BasisDigest)
 	if err != nil {
 		return err
 	}
@@ -687,10 +690,10 @@ func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[
 }
 
 // truthProof 写入本人真实性证据并返回其编号。
-func (e SelfEntry) truthProof(ctx context.Context, w SelfWriteContext, session identity.EntryScope) (int64, error) {
+func (e SelfEntry) truthProof(ctx context.Context, w SelfWriteContext, session identity.EntryScope, digest string) (int64, error) {
 	row, err := w.TX.HcmPerEvidence.Create().SetTenantID(e.Row.TenantID).SetBookID(e.Row.BookID).SetRevisionID(e.Row.RevisionID).
 		SetCommandID(w.Command).SetMemberID(int64(session.Member)).SetBindingID(session.Binding).SetActorKey(e.Row.SubjectKey).
-		SetEventKey("ENTRY_TRUTH").SetEdition(e.Row.Version).SetBasis([]byte(`{"truth":true}`)).SetDigest(e.Row.BasisDigest).Save(ctx)
+		SetEventKey("ENTRY_TRUTH").SetEdition(e.Row.Version).SetBasis([]byte(`{"truth":true}`)).SetDigest(digest).Save(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -789,4 +792,30 @@ func (w SelfAnswerWrite) reasonRef(ctx context.Context, e SelfEntry) (int64, err
 		return 0, err
 	}
 	return sealed.ID, nil
+}
+
+// declareChanges 只持久化一次，改值、逐项失效、真实性声明和送交共用最终依据。
+func (e SelfEntry) declareChanges(ctx context.Context, w SelfWriteContext, confirm map[string]int64, values map[string]string) error {
+	if e.Form.shared {
+		return roles.ErrForbidden
+	}
+	w.Store.Session = e.Actor()
+	m := EntryMaterials{Store: w.Store, Command: w.Command, Write: SelfWrite{Session: e.Scope(), Target: e.Form.Target, Store: w.Store, Submit: true, Confirm: confirm, Values: map[string]int64{}}}
+	f, err := m.load(ctx, w.TX)
+	if err != nil {
+		return err
+	}
+	// 仅使用本人本步可改字段，证件与卡仍按整组规则密封。
+	if err = m.sealValues(ctx, w.TX, f, values); err != nil {
+		return err
+	}
+	next, err := m.updated(f)
+	if err != nil {
+		return err
+	}
+	next.Truth, err = e.truthProof(ctx, w, next.Session, next.Digest)
+	if err != nil {
+		return err
+	}
+	return next.saveForm(ctx, w.TX, f.EntryForm)
 }
