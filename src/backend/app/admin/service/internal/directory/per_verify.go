@@ -230,6 +230,16 @@ func (x *VerifyWork) prior(q VerifyCommand) error {
 	}
 	x.Request = flow.Request{TenantID: t.Actor.TenantID, BookID: d.BookID, ActorKey: t.personnelActor(x.Actor.BindingID),
 		ActionCode: "PER_PROXY_" + action, ObjectKey: caseRef(d.CaseID), RequestKey: q.Request, Digest: orgDigest(q.Kind, q.Target, q.Summary, x.Actor)}
+	// 首次签署后动作会变成 EDIT，原请求重试仍应按 START 的原摘要回查。
+	if action == "EDIT" {
+		initial := x.Request
+		initial.ActionCode = "PER_PROXY_START"
+		if _, err := t.priorRow(initial); err == nil {
+			x.Request = initial
+		} else if !ent.IsNotFound(err) {
+			return err
+		}
+	}
 	old, err := t.prior(x.Request)
 	if err != nil {
 		return err

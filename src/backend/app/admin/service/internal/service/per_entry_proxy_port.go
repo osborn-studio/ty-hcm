@@ -377,13 +377,7 @@ func (p *entryVerifyPort) RecordProxy(ctx context.Context, tx *ent.Tx, scope Pro
 	if err = p.writeProxy(ctx, tx, record); err != nil {
 		return err
 	}
-	if err = p.work.Refresh(ctx); err != nil {
-		return err
-	}
-	if change.Action == "PROXY_SUBMIT" {
-		return p.appendProxy(ctx, tx, record)
-	}
-	return nil
+	return p.work.Refresh(ctx)
 }
 
 // proxyRecord 一次代录写操作所需的判定、变更和仓储命令。
@@ -416,7 +410,15 @@ func (p *entryVerifyPort) writeProxy(ctx context.Context, tx *ent.Tx, record pro
 		return data.RecordEntryReview(ctx, tx, q)
 	}
 	materials := data.ProxyMaterials{Store: p.store, Review: q}
-	return materials.Save(ctx, tx, change.Edit.Values)
+	// 完整值只参与校验，密封仅限此次修改项，签署由仓储统一追加一次。
+	if change.Edit.Submit && record.scope.Facts.ProxyStarted {
+		var action per.ProxyAction
+		if err := p.correction(ctx, tx, record, &action); err != nil {
+			return err
+		}
+		materials.Correction = action.ReasonRef
+	}
+	return materials.Save(ctx, tx, selfMasked(change.Edit))
 }
 
 // sealReason 代录原因只在本次命令内密封，明文不进入命令摘要和审计。
@@ -442,23 +444,6 @@ func (p *entryVerifyPort) seal(ctx context.Context, tx *ent.Tx, in sealInput) (i
 	use := data.SecretUse{Tenant: d.TenantID, Book: d.BookID, Case: d.CaseID, Command: p.command.ID, Company: d.CompanyKey, Subject: d.SubjectKey, Scope: in.scope}
 	ref, err := p.store.Write(ctx, tx, data.SecretWrite{Use: use, Item: in.item, Plain: in.raw})
 	return ref.ID, err
-}
-
-// appendProxy 初次提交追加 START，本版修改追加 EDIT；异议更正必须另留密封说明。
-func (p *entryVerifyPort) appendProxy(ctx context.Context, tx *ent.Tx, record proxyRecord) error {
-	scope := record.scope
-	kind, reasonRef := "START", scope.Facts.Form.Content.Reason
-	action := per.ProxyAction{Kind: kind, ReasonRef: reasonRef}
-	if scope.Facts.ProxyStarted {
-		action.Kind = "EDIT"
-		action.Checked = scope.Review.Answer.Disputed
-		action.ReasonRef = 0
-		if err := p.correction(ctx, tx, record, &action); err != nil {
-			return err
-		}
-	}
-	event := perstore.ProxyEvent{Command: p.command, Actor: p.work.Actor, Action: action, Reason: scope.Facts.Proxy.Kind}
-	return event.Append(ctx, tx, p.work.Doc)
 }
 
 // correction 异议修改必须留下独立更正说明，普通修改不冒用代录原因。

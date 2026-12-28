@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
@@ -34,7 +35,9 @@ func (m ProxyMaterials) appendSignature(ctx context.Context, tx *ent.Tx, d *ent.
 	if err != nil {
 		return err
 	}
-	if d.Stage != "VERIFY" || d.RevisionID != q.Target.Revision || c.ActorKey != q.Actor || c.RequestDigest != q.Digest {
+	// 正式命令以当次账号、成员和绑定组成审计键，操作人已由 proxyWriter 核实。
+	audited := fmt.Sprintf("u:%d:m:%d:b:%d", m.Store.Session.UserID, q.Member, q.Binding)
+	if d.Stage != "VERIFY" || d.RevisionID != q.Target.Revision || c.ActorKey != q.Actor && c.ActorKey != audited || c.RequestDigest != q.Digest {
 		return roles.ErrConflict
 	}
 	// 核对原绑定与经办签署，不把委托人替换成发起者。
@@ -53,7 +56,7 @@ func (m ProxyMaterials) proxyKind(ctx context.Context, tx *ent.Tx, d *ent.HcmPer
 		return err
 	}
 	if seen {
-		event.Action = per.ProxyAction{Kind: "EDIT"}
+		event.Action = per.ProxyAction{Kind: "EDIT", ReasonRef: m.Correction}
 		return nil
 	}
 	var f FormContent

@@ -76,7 +76,10 @@ func (v *intake0035) finalSave0036(t *testing.T, x *formal0037, values map[strin
 		}
 		q["updateMask"], q["values"] = mask, values
 	}
-	callVerify0036(t, x, "proxy/save", q, 200)
+	receipt := callVerify0036(t, x, "proxy/save", q, 200)
+	if submit {
+		require.Equal(t, receipt, callVerify0036(t, x, "proxy/save", q, 200))
+	}
 	v.refresh0037(t)
 }
 
@@ -120,6 +123,7 @@ func (v *intake0035) finalUpload0036(t *testing.T, x *formal0037, kind string) (
 		rest = rest[len(part):]
 	}
 	done := callVerify0036(t, x, "proxy/upload", selfPhase0037(base, "ATTACH"), 200)
+	require.Equal(t, done, callVerify0036(t, x, "proxy/upload", selfPhase0037(base, "ATTACH"), 200))
 	asset, _ := strconv.ParseInt(fmt.Sprint(done["assetId"]), 10, 64)
 	edition, _ := strconv.ParseInt(fmt.Sprint(done["assetEdition"]), 10, 64)
 	if asset <= 0 || edition <= 0 {
