@@ -77,6 +77,20 @@ type resealBuilder struct {
 	io  maintIO           // 输出和受控环境。
 }
 
+// resealCall 是请求锁内一次重封调用的已核操作人、目标、历史和输出。
+type resealCall struct {
+	actor   maintActor      // 已核操作人。
+	target  resealTarget    // 批次和游标。
+	history maintRequestLog // 同请求已有历史。
+	io      maintIO         // 输出和受控环境。
+}
+
+// request 固定重封请求的企业、账套、动作和请求号，供加锁和读取历史共用。
+func (c resealCall) request() maintRequestScope {
+	return maintRequestScope{TenantID: c.target.Scope.Edition.Tenant, BookID: c.actor.BookID,
+		Action: maintResealAction, RequestKey: c.target.Scope.Operator.RequestKey}
+}
+
 // resealQuery 描述一批待重封库内件的查询条件。
 type resealQuery struct {
 	db      *ent.Client     // 隔离客户端。
@@ -121,7 +135,7 @@ func keyReseal(ctx context.Context, db *localdb.Database) error {
 	return runKeyReseal(ctx, db, maintStdio())
 }
 
-// runKeyReseal 先锁请求历史，再决定只读回执、原结果回放、续跑或拒绝。
+// runKeyReseal 核对登录后在请求锁内决定只读回执、原结果回放、续跑或拒绝。
 func runKeyReseal(ctx context.Context, db *localdb.Database, io maintIO) error {
 	log.Print("【人事-密钥重封】请求={}")
 	builder := resealBuilder{ctx: ctx, db: db, io: io}
@@ -133,39 +147,49 @@ func runKeyReseal(ctx context.Context, db *localdb.Database, io maintIO) error {
 	if err != nil {
 		return errMaintAuth
 	}
-	lock, err := lockMaintRequest(ctx, db, maintRequestScope{TenantID: target.Scope.Edition.Tenant,
-		BookID: actor.BookID, Action: "PER_RESEAL", RequestKey: target.Scope.Operator.RequestKey})
+	// 同一请求号在事务锁内串行，并发重跑只处理和登记一次。
+	receipt, err := builder.locked(resealCall{actor: actor, target: target, io: io})
 	if err != nil {
 		return err
-	}
-	defer cleanup.Finish(lock.Rollback)
-	history, err := loadMaintRequest(ctx, db.Client, maintEventQuery{TenantID: target.Scope.Edition.Tenant,
-		BookID: actor.BookID, Action: "PER_RESEAL", RequestKey: target.Scope.Operator.RequestKey}, target.Digest)
-	if err != nil {
-		return err
-	}
-	receipt, err := builder.runLocked(ctx, target, actor, history, io)
-	if err != nil {
-		return err
-	}
-	if err = lock.Commit(); err != nil {
-		return errMaintGate
 	}
 	return writeMaintJSON(io.Out, receipt)
 }
 
+// locked 在请求事务锁内读取同请求历史并回放或续跑，返回前提交锁事务。
+func (b resealBuilder) locked(call resealCall) (keyResealReceipt, error) {
+	lock, err := lockMaintRequest(b.ctx, b.db, call.request())
+	if err != nil {
+		return keyResealReceipt{}, err
+	}
+	defer cleanup.Finish(lock.Rollback)
+	// 同请求号换了内容在此直接拒绝，不触碰密钥和数据行。
+	call.history, err = loadMaintRequest(b.ctx, b.db.Client, call.request(), call.target.Digest)
+	if err != nil {
+		return keyResealReceipt{}, err
+	}
+	receipt, err := b.runLocked(call)
+	if err != nil {
+		return keyResealReceipt{}, err
+	}
+	// 提交即释放锁，此后同号重跑只回放原结果。
+	if err = lock.Commit(); err != nil {
+		return keyResealReceipt{}, errMaintGate
+	}
+	return receipt, nil
+}
+
 // runLocked 在已取得的请求锁内回放完成结果或执行一次续跑。
-func (b resealBuilder) runLocked(ctx context.Context, target resealTarget, actor maintActor, history maintRequestLog, io maintIO) (keyResealReceipt, error) {
-	if done := history.completed(); done != nil {
-		return resealCompletedReceipt(done, target)
+func (b resealBuilder) runLocked(call resealCall) (keyResealReceipt, error) {
+	if done := call.history.completed(); done != nil {
+		return resealCompletedReceipt(done, call.target)
 	}
 	// 密钥设施缺失即停办，不能把缺钥当作无待处理。
-	repo, err := b.openRepo(target)
+	repo, err := b.openRepo(call.target)
 	if err != nil {
 		return keyResealReceipt{}, errMaintGate
 	}
-	run := resealRun{ctx: viewer.NewSystemViewerContext(ctx), repo: repo, scope: target.Scope,
-		target: target, actor: actor, io: io, db: b.db, history: history}
+	run := resealRun{ctx: viewer.NewSystemViewerContext(b.ctx), repo: repo, scope: call.target.Scope,
+		target: call.target, actor: call.actor, io: call.io, db: b.db, history: call.history}
 	return run.process()
 }
 
@@ -227,7 +251,7 @@ func (r resealRun) process() (keyResealReceipt, error) {
 	return receipt, nil
 }
 
-// execute 续跑已有请求或新建开始历史，处理一个批次并累计进度。
+// execute 续跑已有请求或新建开始历史，处理一个批次并登记累计进度。
 func (r resealRun) execute(pending data.RetirementBlocked, receipt *keyResealReceipt) error {
 	started, prior, err := r.start(pending)
 	if err != nil {
@@ -237,6 +261,14 @@ func (r resealRun) execute(pending data.RetirementBlocked, receipt *keyResealRec
 	if prior.PendingBlock != nil {
 		receipt.Pending = *prior.PendingBlock
 	}
+	if err = r.advance(started, prior, receipt); err != nil {
+		return errMaintGate
+	}
+	return r.finish(started, prior, *receipt)
+}
+
+// advance 处理游标之后的一个批次，批中失败时把已处理数量写回开始历史。
+func (r resealRun) advance(started int64, prior maintEventDetails, receipt *keyResealReceipt) error {
 	query := resealQuery{db: r.db.Client, edition: r.scope.Edition, after: r.target.AfterID, limit: r.target.Batch}
 	rows, err := query.fetch(r.ctx)
 	if err != nil {
@@ -248,14 +280,13 @@ func (r resealRun) execute(pending data.RetirementBlocked, receipt *keyResealRec
 		return errMaintGate
 	}
 	// 完成与否只看处理后的库内真实剩余，跳过的更早旧版行如实计为剩余。
-	receipt.Resealed = prior.Processed + count
-	receipt.NextAfterID = next
+	receipt.Resealed, receipt.NextAfterID = prior.Processed+count, next
 	remaining, err := r.remaining()
 	if err != nil {
 		return errMaintGate
 	}
 	receipt.Remaining, receipt.Done = remaining, remaining == 0
-	return r.finish(started, prior, *receipt)
+	return nil
 }
 
 // start 复用已有开始历史或登记开始事件，返回事件编号和上次进度。
@@ -279,7 +310,7 @@ func (r resealRun) start(pending data.RetirementBlocked) (int64, maintEventDetai
 // event 组装当前请求的一条最小化维护历史。
 func (r resealRun) event(outcome string, detail maintEventDetails) maintEvent {
 	return maintEvent{TenantID: r.scope.Edition.Tenant, BookID: r.actor.BookID, RequestKey: r.scope.Operator.RequestKey,
-		Action: "PER_RESEAL", ObjectKey: maintKeyObject(r.scope.Edition), Outcome: outcome, Actor: r.actor, Details: detail}
+		Action: maintResealAction, ObjectKey: maintKeyObject(r.scope.Edition), Outcome: outcome, Actor: r.actor, Details: detail}
 }
 
 // saveProgress 在批中失败时保留已处理数量，供同请求续跑如实累计。

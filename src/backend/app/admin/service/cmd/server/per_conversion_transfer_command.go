@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -158,7 +159,7 @@ func conversionTransfer(ctx context.Context, db *localdb.Database) error {
 	return runConversionTransfer(ctx, db, maintStdio())
 }
 
-// runConversionTransfer 先锁请求历史，再核身份、公钥和清单并执行或回放。
+// runConversionTransfer 核对登录后在请求锁内决定回放原结果或核验并执行清单。
 func runConversionTransfer(ctx context.Context, db *localdb.Database, io maintIO) error {
 	log.Print("【人事-转换迁出】请求={}")
 	in, err := readTransferInput(db, io)
@@ -173,42 +174,72 @@ func runConversionTransfer(ctx context.Context, db *localdb.Database, io maintIO
 	if err != nil {
 		return err
 	}
-	lock, err := lockMaintRequest(ctx, db, maintRequestScope{TenantID: actor.TenantID, BookID: actor.BookID,
-		Action: maintConversionTransferAction, RequestKey: in.RequestKey})
+	// 同一请求号在事务锁内串行，并发重跑只处理和登记一次。
+	call := transferCall{ctx: ctx, db: db, io: io, in: in, actor: actor, digest: digest}
+	return call.locked()
+}
+
+// request 固定迁出请求的企业、账套和请求号，供加锁和读取请求级历史共用。
+func (c transferCall) request() maintRequestScope {
+	return maintRequestScope{TenantID: c.actor.TenantID, BookID: c.actor.BookID,
+		Action: maintConversionRequestAction, RequestKey: c.in.RequestKey}
+}
+
+// locked 在请求事务锁内回放已完成结果，或预检清单后执行并登记历史。
+func (c transferCall) locked() error {
+	lock, err := lockMaintRequest(c.ctx, c.db, c.request())
 	if err != nil {
 		return err
 	}
 	defer cleanup.Finish(lock.Rollback)
-	history, err := loadMaintRequest(ctx, db.Client, maintEventQuery{TenantID: actor.TenantID, BookID: actor.BookID,
-		Action: maintConversionRequestAction, RequestKey: in.RequestKey}, digest)
+	// 同请求号换了内容在此直接拒绝，不触碰旧源或密钥设施。
+	history, err := loadMaintRequest(c.ctx, c.db.Client, c.request(), c.digest)
 	if err != nil {
 		return err
 	}
-	// 同请求同内容已完成时只回原结果，不再触碰旧源或密钥设施。
+	c.history = history
+	// 同请求同内容已完成时只回原结果，不再读取或推进数据。
 	if history.completed() != nil {
-		receipt := conversionReplayReceipt(in)
-		if err = lock.Commit(); err != nil {
-			return errMaintGate
-		}
-		return writeMaintJSON(io.Out, receipt)
+		return c.replayed(lock)
 	}
+	return c.committed(lock)
+}
+
+// replayed 回写原完成回执后提交锁事务。
+func (c transferCall) replayed(lock *sql.Tx) error {
+	if err := writeMaintJSON(c.io.Out, conversionReplayReceipt(c.in)); err != nil {
+		return err
+	}
+	return lock.Commit()
+}
+
+// committed 预检清单后执行或只回报计划；被拒整单列明原因，锁事务随返回回滚。
+func (c transferCall) committed(lock *sql.Tx) error {
 	// 部署公钥或密钥设施不齐即停办，清单预检失败整单列出被拒件。
-	env, err := prepareTransfer(ctx, db, actor, io)
+	env, err := prepareTransfer(c.ctx, c.db, c.actor, c.io)
 	if err != nil {
 		return err
 	}
-	items, rejects := checkConversions(in.Items, env)
+	items, rejects := checkConversions(c.in.Items, env)
+	// 预检被拒时回执逐项列出原因，整单不进入任何写路径。
 	if len(rejects) > 0 {
-		return rejectTransfer(io.Out, in.RequestKey, items, rejects)
+		return rejectTransfer(c.io.Out, c.in.RequestKey, items, rejects)
 	}
-	call := transferCall{ctx: ctx, db: db, io: io, in: in, actor: actor, items: items, digest: digest, history: history}
-	if err = call.run(); err != nil {
+	c.items = items
+	return c.settled(lock)
+}
+
+// settled 按显式开关执行已核清单或只回报计划，成功后提交锁事务。
+func (c transferCall) settled(lock *sql.Tx) error {
+	receipt, err := c.run()
+	if err != nil {
 		return err
 	}
+	// 提交即释放锁，此后同号重跑只回放原结果。
 	if err = lock.Commit(); err != nil {
 		return errMaintGate
 	}
-	return nil
+	return writeMaintJSON(c.io.Out, receipt)
 }
 
 // conversionReplayReceipt 按原清单重建已完成回执，不再读取或推进数据。
@@ -222,22 +253,19 @@ func conversionReplayReceipt(in conversionTransferInput) conversionTransferRecei
 	return conversionTransferReceipt{RequestKey: in.RequestKey, Executed: true, Items: items}
 }
 
-// run 按显式开关决定只回报计划或执行已核清单。
-func (c transferCall) run() error {
+// run 按显式开关决定只回报计划或执行已核清单，返回待输出的回执。
+func (c transferCall) run() (conversionTransferReceipt, error) {
 	receipt := conversionTransferReceipt{RequestKey: c.in.RequestKey, Executed: maintExecute(c.io.Env), Items: conversionReceipts(c.items)}
 	// 未显式执行开关时只回报计划，不进入任何写事务。
 	if !receipt.Executed {
-		return writeMaintJSON(c.io.Out, receipt)
+		return receipt, nil
 	}
 	run := conversionExecution{ctx: c.ctx, db: c.db, actor: c.actor, requestKey: c.in.RequestKey, items: c.items,
 		receipts: receipt.Items, digest: c.digest, history: c.history}
-	if run.prepare() != nil || run.execute() != nil {
-		return errMaintGate
+	if run.prepare() != nil || run.execute() != nil || run.finish() != nil {
+		return conversionTransferReceipt{}, errMaintGate
 	}
-	if run.finish() != nil {
-		return errMaintGate
-	}
-	return writeMaintJSON(c.io.Out, receipt)
+	return receipt, nil
 }
 
 // readTransferInput 读取并校验私有迁出清单，不连接数据库。
@@ -392,9 +420,10 @@ func (x *conversionExecution) prepare() error {
 	if err != nil {
 		return err
 	}
-	x.done = done
-	x.processed = x.doneCount()
+	// 续跑时已完成件数取自分件历史，不依赖开始事件里的旧进度。
+	x.done, x.processed = done, x.doneCount()
 	detail := maintEventDetails{BindingID: x.actor.BindingID, RequestDigest: x.digest, Pending: len(x.items), Processed: x.processed}
+	// 已有开始事件即沿用其编号和摘要，累计进度写回同一行。
 	if row := x.history.started(); row != nil {
 		prior, err := maintDetailsOf(row)
 		if err != nil {
@@ -413,7 +442,7 @@ func (x *conversionExecution) prepare() error {
 
 // existingDone 按当前请求摘要读取已完成分件，换内容的分件历史直接拒绝。
 func (x *conversionExecution) existingDone() (map[string]bool, error) {
-	rows, err := maintEventsByRequest(x.ctx, x.db.Client, maintEventQuery{TenantID: x.actor.TenantID, BookID: x.actor.BookID,
+	rows, err := maintEventsByRequest(x.ctx, x.db.Client, maintRequestScope{TenantID: x.actor.TenantID, BookID: x.actor.BookID,
 		Action: maintConversionTransferAction, RequestKey: x.requestKey})
 	if err != nil {
 		return nil, err

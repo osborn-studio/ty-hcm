@@ -59,7 +59,7 @@ type maintPersonCheck struct {
 	PersonRoot string          // 当前操作人归并后的自然人键。
 }
 
-// recordMaintEvent 写入一条历史；同键同摘要复用，同键异摘要直接拒绝。
+// recordMaintEvent 写入一条历史；同键同摘要视为已登记，同键异摘要直接拒绝。
 func recordMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) error {
 	if !validMaintEvent(ev) {
 		return errMaintGate
@@ -68,26 +68,31 @@ func recordMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) error 
 	if err != nil {
 		return errMaintGate
 	}
-	system := viewer.NewSystemViewerContext(ctx)
-	rows, err := db.HcmEvent.Query().Where(e.TenantID(ev.TenantID), e.BookID(ev.BookID), e.EventCode(ev.Action),
-		e.ObjectKey(ev.ObjectKey), e.TraceID(ev.RequestKey), e.Outcome(ev.Outcome)).All(system)
-	if err != nil {
-		return errMaintGate
-	}
-	for _, row := range rows {
-		// 同一条历史必须包含相同摘要，不能静默吞掉换内容的写入。
-		if !bytes.Equal(row.Details, payload) {
-			return errMaintGate
-		}
-	}
-	if len(rows) > 0 {
-		return nil
+	// 同键已有历史必须逐字节同摘要，不能静默吞掉换内容的写入。
+	recorded, err := sameMaintEvent(ctx, db, ev, payload)
+	if err != nil || recorded {
+		return err
 	}
 	_, err = insertMaintEvent(ctx, db, ev, payload)
 	return err
 }
 
-// insertMaintEvent 只在首次受理时写入完整维护历史。
+// sameMaintEvent 核对同键历史：全部同摘要返回已登记，任一异摘要即拒绝。
+func sameMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent, payload []byte) (bool, error) {
+	rows, err := db.HcmEvent.Query().Where(e.TenantID(ev.TenantID), e.BookID(ev.BookID), e.EventCode(ev.Action),
+		e.ObjectKey(ev.ObjectKey), e.TraceID(ev.RequestKey), e.Outcome(ev.Outcome)).All(viewer.NewSystemViewerContext(ctx))
+	if err != nil {
+		return false, errMaintGate
+	}
+	for _, row := range rows {
+		if !bytes.Equal(row.Details, payload) {
+			return false, errMaintGate
+		}
+	}
+	return len(rows) > 0, nil
+}
+
+// insertMaintEvent 只在首次受理时写入完整维护历史并返回主键。
 func insertMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent, payload []byte) (int64, error) {
 	row, err := db.HcmEvent.Create().SetTenantID(ev.TenantID).SetBookID(ev.BookID).SetTraceID(ev.RequestKey).
 		SetObjectKey(ev.ObjectKey).SetEventCode(ev.Action).SetActorKey(ev.Actor.accountKey()).
@@ -98,7 +103,7 @@ func insertMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent, payloa
 	return row.ID, nil
 }
 
-// createMaintEvent 为请求级开始事件生成主键，供后续累计进度。
+// createMaintEvent 为请求级开始事件写入历史并返回主键，供后续累计进度。
 func createMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) (int64, error) {
 	if !validMaintEvent(ev) {
 		return 0, errMaintGate
@@ -107,17 +112,7 @@ func createMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) (int64
 	if err != nil {
 		return 0, errMaintGate
 	}
-	_, err = insertMaintEvent(ctx, db, ev, payload)
-	if err != nil {
-		return 0, err
-	}
-	// 重新按请求定位新事件，避免依赖驱动 LastInsertId。
-	rows, err := db.HcmEvent.Query().Where(e.TenantID(ev.TenantID), e.BookID(ev.BookID), e.EventCode(ev.Action),
-		e.ObjectKey(ev.ObjectKey), e.TraceID(ev.RequestKey), e.Outcome(ev.Outcome)).All(viewer.NewSystemViewerContext(ctx))
-	if err != nil || len(rows) == 0 {
-		return 0, errMaintGate
-	}
-	return rows[len(rows)-1].ID, nil
+	return insertMaintEvent(ctx, db, ev, payload)
 }
 
 // maintRetired 核对同一范围是否已有已完成退役历史，已退出版本不得重复办理。

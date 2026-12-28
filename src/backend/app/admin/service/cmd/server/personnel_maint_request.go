@@ -19,9 +19,10 @@ const (
 	maintConversionRequestAction  = "PER_CONVERSION_REQUEST"  // 转换迁出请求级历史。
 	maintConversionTransferAction = "PER_CONVERSION_TRANSFER" // 转换迁出逐件历史。
 	maintConversionRequestObject  = "per-conversion/request"  // 转换迁出请求级对象键。
+	maintResealAction             = "PER_RESEAL"              // 密钥重封历史。
 )
 
-// maintRequestScope 固定一次维护请求的企业、账套、动作和请求号。
+// maintRequestScope 固定一次维护请求的企业、账套、动作和请求号，加锁与查历史共用。
 type maintRequestScope struct {
 	TenantID   int64  // 企业。
 	BookID     int64  // 已选账套。
@@ -29,22 +30,19 @@ type maintRequestScope struct {
 	RequestKey string // 请求号。
 }
 
-// lockKey 生成数据库事务锁内的请求定位，避免不同模式、账套和动作互相串行。
+// valid 要求企业、账套、动作和受控请求号齐全。
+func (s maintRequestScope) valid() bool {
+	return s.TenantID > 0 && s.BookID > 0 && s.Action != "" && maintRequestKey(s.RequestKey)
+}
+
+// lockKey 生成请求锁定位，不同企业、账套、动作和请求号互不串行。
 func (s maintRequestScope) lockKey() string {
 	return strconv.FormatInt(s.TenantID, 10) + "/" + strconv.FormatInt(s.BookID, 10) + "/" + s.Action + "/" + s.RequestKey
 }
 
 // lockMaintRequest 用事务级咨询锁串行同一请求，提交或回滚即释放。
 func lockMaintRequest(ctx context.Context, db *localdb.Database, scope maintRequestScope) (*sql.Tx, error) {
-	if db == nil || scope.TenantID <= 0 || scope.BookID <= 0 || scope.Action == "" || !maintRequestKey(scope.RequestKey) {
-		return nil, errMaintGate
-	}
-	return lockMaintKey(ctx, db, "request/"+scope.lockKey())
-}
-
-// lockMaintKey 按调用方给出的稳定范围键获取事务级咨询锁。
-func lockMaintKey(ctx context.Context, db *localdb.Database, key string) (*sql.Tx, error) {
-	if db == nil || key == "" {
+	if db == nil || !scope.valid() {
 		return nil, errMaintGate
 	}
 	tx, err := db.MaintenanceSQL().BeginTx(ctx, nil)
@@ -52,8 +50,7 @@ func lockMaintKey(ctx context.Context, db *localdb.Database, key string) (*sql.T
 		return nil, errMaintGate
 	}
 	// 当前模式参与散列，测试隔离模式之间不互相占锁。
-	_, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || '/maint/' || $1, 0))`, key)
-	if err != nil {
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || '/maint/' || $1, 0))`, scope.lockKey()); err != nil {
 		_ = tx.Rollback()
 		return nil, errMaintGate
 	}
@@ -68,14 +65,6 @@ func maintDigest(value any) (string, error) {
 	}
 	sum := sha256.Sum256(body)
 	return hex.EncodeToString(sum[:]), nil
-}
-
-// maintEventQuery 定位同一企业的请求级维护历史。
-type maintEventQuery struct {
-	TenantID   int64  // 企业。
-	BookID     int64  // 账套。
-	Action     string // 历史动作。
-	RequestKey string // 请求号（历史追踪号）。
 }
 
 // maintRequestLog 汇总一次请求已有的事件，按写入顺序返回。
@@ -104,24 +93,22 @@ func (l maintRequestLog) started() *ent.HcmEvent {
 }
 
 // loadMaintRequest 读取同请求历史并拒绝同请求号的换内容重放。
-func loadMaintRequest(ctx context.Context, db *ent.Client, q maintEventQuery, digest string) (maintRequestLog, error) {
-	if db == nil || q.TenantID <= 0 || q.BookID <= 0 || q.Action == "" || !maintRequestKey(q.RequestKey) || digest == "" {
+func loadMaintRequest(ctx context.Context, db *ent.Client, scope maintRequestScope, digest string) (maintRequestLog, error) {
+	if digest == "" {
 		return maintRequestLog{}, errMaintGate
 	}
-	rows, err := db.HcmEvent.Query().Where(e.TenantID(q.TenantID), e.BookID(q.BookID), e.EventCode(q.Action), e.TraceID(q.RequestKey)).
-		Order(ent.Asc(e.FieldID)).All(viewer.NewSystemViewerContext(ctx))
+	rows, err := maintEventsByRequest(ctx, db, scope)
 	if err != nil {
-		return maintRequestLog{}, errMaintGate
+		return maintRequestLog{}, err
 	}
-	out := maintRequestLog{Events: rows}
+	// 新写入的请求摘要必须一致；旧历史没有摘要字段时只按原动作兼容读取。
 	for _, row := range rows {
 		detail, err := maintDetailsOf(row)
-		// 新写入的请求摘要必须一致；旧历史没有摘要字段时只按原动作兼容读取。
 		if err != nil || detail.RequestDigest != "" && detail.RequestDigest != digest {
 			return maintRequestLog{}, errMaintGate
 		}
 	}
-	return out, nil
+	return maintRequestLog{Events: rows}, nil
 }
 
 // maintDetailsOf 解码一条历史的最小摘要，损坏摘要按拒绝处理。
@@ -149,12 +136,12 @@ func updateMaintEventDetails(ctx context.Context, db *ent.Client, id int64, deta
 	return nil
 }
 
-// maintEventsByRequest 读取同请求某动作的历史事件，供逐件幂等匹配。
-func maintEventsByRequest(ctx context.Context, db *ent.Client, q maintEventQuery) ([]*ent.HcmEvent, error) {
-	if db == nil || q.TenantID <= 0 || q.BookID <= 0 || q.Action == "" || !maintRequestKey(q.RequestKey) {
+// maintEventsByRequest 读取同请求某动作的历史事件，按写入顺序返回。
+func maintEventsByRequest(ctx context.Context, db *ent.Client, scope maintRequestScope) ([]*ent.HcmEvent, error) {
+	if db == nil || !scope.valid() {
 		return nil, errMaintGate
 	}
-	rows, err := db.HcmEvent.Query().Where(e.TenantID(q.TenantID), e.BookID(q.BookID), e.EventCode(q.Action), e.TraceID(q.RequestKey)).
+	rows, err := db.HcmEvent.Query().Where(e.TenantID(scope.TenantID), e.BookID(scope.BookID), e.EventCode(scope.Action), e.TraceID(scope.RequestKey)).
 		Order(ent.Asc(e.FieldID)).All(viewer.NewSystemViewerContext(ctx))
 	if err != nil {
 		return nil, errMaintGate
