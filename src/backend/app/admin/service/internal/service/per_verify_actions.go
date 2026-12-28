@@ -150,6 +150,9 @@ func (p *entryVerifyPort) witness(ctx context.Context, tx *ent.Tx, q *api.EntryW
 
 // witnessProofs 逐项核对本版代次与真实展示记录，证件、银行卡和手机分别取依据。
 func (p *entryVerifyPort) witnessProofs(ctx context.Context, tx *ent.Tx, scope ProxyScope, items map[string]*api.EntryWitnessItem) (map[string]int64, error) {
+	if err := p.work.WitnessIssue(); err != nil {
+		return nil, err
+	}
 	required := scope.Review.Items()
 	if len(items) != len(required) {
 		return nil, roles.ErrInvalid

@@ -70,3 +70,15 @@ func (x *VerifyWork) HasProxyEvidence(ctx context.Context) (bool, error) {
 	return x.t.Tx.HcmPerEvidence.Query().Where(ev.TenantID(x.Doc.TenantID), ev.BookID(x.Doc.BookID),
 		ev.RevisionID(x.Doc.RevisionID), ev.EventKey("ENTRY_PROXY")).Exist(ctx)
 }
+
+// WitnessIssue 当面核对不得冲销尚未排除的报到异议。
+func (x *VerifyWork) WitnessIssue() error {
+	issue, err := x.t.entryIssue(x.Doc)
+	if err != nil {
+		return err
+	}
+	if issue {
+		return ErrConflict
+	}
+	return nil
+}
