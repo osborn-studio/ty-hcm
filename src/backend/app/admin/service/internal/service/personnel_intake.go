@@ -89,6 +89,9 @@ func intakeBook(j directory.IntakeJob, verified []string) HireWorkbook {
 		if err == nil {
 			err = x.intakeMatches(rows, verified)
 		}
+		if err == nil {
+			err = x.intakeSuspects(ctx, tx, j, rows)
+		}
 		return x, e.Permits, err
 	}
 	return b

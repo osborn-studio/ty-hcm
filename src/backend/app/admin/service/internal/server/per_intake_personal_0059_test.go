@@ -102,3 +102,25 @@ func confirmNames59(t *testing.T, x *formal0037, q object, regs []string) object
 	}
 	return first
 }
+
+// TestPER0059SplitNames 不同批次各一人，第二个号不能借拆表绕过同名同安排核实。
+func TestPER0059SplitNames(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: formalIntake57})
+	one := hireSheet58(publishIntake58(t, x, 2, 0), x)
+	two := swapRows58(one)
+	one[0].Rows = one[0].Rows[:2]
+	two[0].Rows = two[0].Rows[:2]
+	copy(two[0].Rows[1][1:], one[0].Rows[1][1:])
+	require.NotEqual(t, one[0].Rows[1][0], two[0].Rows[1][0])
+	q, _ := preview58(t, x, one)
+	x.reader.call(t, intakePath57+"confirm", q, 200)
+	// 第二个号须另行核实，不能按第一人的登记自动认领。
+	before := counts57(t, x)
+	next, p := preview58(t, x, two)
+	require.Equal(t, "VERIFY", p["lines"].([]any)[0].(object)["state"])
+	require.Equal(t, before, counts57(t, x))
+	next["verifiedNewRegistrations"] = []string{two[0].Rows[1][0]}
+	next["snapshot"] = x.reader.call(t, intakePath57+"preview", next, 200)["snapshot"]
+	x.reader.call(t, intakePath57+"confirm", next, 200)
+	assertCounts58(t, x, before.users+1, before.access+1)
+}

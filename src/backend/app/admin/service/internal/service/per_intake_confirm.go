@@ -91,6 +91,7 @@ type intakeIssuer struct {
 	k          HireKey                 // 本次被选组
 	tx         *ent.Tx                 // 已加锁的事务
 	at         roles.AccountSnapshot   // 实际办理时刻
+	proof      string                  // 发单时重核的企业内安排引用
 	login      string                  // 经平台锁定的登录名
 	row        perfile.Row             // 该登记的原行
 	reg        *ent.HcmPerRegistration // 预发登记
