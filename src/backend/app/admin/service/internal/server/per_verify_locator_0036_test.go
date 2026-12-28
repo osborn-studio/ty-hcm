@@ -16,8 +16,8 @@ import (
 func TestPER0036TaskOriginals(t *testing.T) {
 	x := startFormal0037(t)
 	x.prepareApplicant0037(t, formalApplicant0037{})
-	v, self := x.selfOpen0035(t, x.register0037(t))
-	employeeSubmit36(t, x, v, self)
+	_, self := x.selfOpen0035(t, x.register0037(t))
+	employeeSubmit36(t, x, self)
 	own := taskEntry36(t, x.reader, "mine")
 	id := own["caseId"].(string)
 	q := object{"caseId": id, "purpose": "VERIFY"}
@@ -34,7 +34,7 @@ func TestPER0036TaskOriginals(t *testing.T) {
 }
 
 // employeeSubmit36 除开户登录夹具外，三方请求只取各自页面的单号、版次和件号。
-func employeeSubmit36(t *testing.T, x *formal0037, v *intake0035, self *fixture) {
+func employeeSubmit36(t *testing.T, x *formal0037, self *fixture) {
 	t.Helper()
 	id := taskEntry36(t, x.reader, "mine")["caseId"]
 	values := x.person.details0037()
@@ -52,7 +52,7 @@ func employeeSubmit36(t *testing.T, x *formal0037, v *intake0035, self *fixture)
 		base["category"], base["sequence"], base["extension"], base["edition"] = kind, 1, "png", "1"
 		base["digest"], base["size"] = fmt.Sprintf("%x", sha256.Sum256(raw)), strconv.Itoa(len(raw))
 		self.call(t, "my-entry/photo", selfPhase0037(base, "BEGIN"), 200)
-		v.selfPhotoParts0037(t, self, base, raw)
+		selfPhotoParts0037(t, self, base, raw)
 		self.call(t, "my-entry/photo", selfPhase0037(base, "ATTACH"), 200)
 	}
 	declare := selfPageTarget36(t, self, id)
