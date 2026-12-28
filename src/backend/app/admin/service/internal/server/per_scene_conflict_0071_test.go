@@ -19,6 +19,7 @@ func (x *exitPair70) otherEntry70(t *testing.T, b *crossBook60, day string) stri
 	db, err := x.db.Client.Tx(x.ctx)
 	require.NoError(t, err)
 	defer func() { _ = db.Rollback() }()
+	// 用同一人员号在另一账套登记入职，保留该门店的单据归属。
 	r := x.otherRevision70(t, b, db, day)
 	f := issueInput(t, x.approvalEnv, r)
 	f.subject = db.HcmPerPerson.GetX(x.ctx, x.job.PersonID).PersonKey
@@ -27,6 +28,7 @@ func (x *exitPair70) otherEntry70(t *testing.T, b *crossBook60, day string) stri
 	_, err = q.Open(x.ctx, db)
 	require.NoError(t, err)
 	require.NoError(t, db.Commit())
+	// 从另一账套的工作台回读原单，核实冲突提示所用日期。
 	id := fmt.Sprint(r.CaseID)
 	require.Equal(t, day, e2eDesk(t, loginSelect60(t, x.reader, b.book), "mine", id)["effectiveOn"])
 	return id

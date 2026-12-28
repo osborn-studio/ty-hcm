@@ -106,10 +106,12 @@ func TestDirectFlow(t *testing.T) {
 	q := directRequest(t, f, id, "GRANT")
 	r := directCommit(t, f, q)
 	directSim(t, f, sim, true)
+	// 授权到期时即失效，真实登录仍按当前时刻核权。
 	sim["at"] = q["until"]
 	directSim(t, f, sim, false)
 	actual := directLogin(t, f, login)
 	directRead(t, actual, sim)
+	// 撤销后再用原登录会话读取，确认旧页签不能沿用授权。
 	revoke := directRequest(t, f, id, "REVOKE")
 	revoke["recordId"], revoke["recordVersion"] = r["id"], r["version"]
 	directCommit(t, f, revoke)

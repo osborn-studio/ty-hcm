@@ -34,11 +34,13 @@ func (a *transferEnv) finishPastSupport71(t *testing.T) {
 	c := &closing0017{termEnv: a.termEnv}
 	c.visibleLoan52(t, -1, 1)
 	c.visibleLoan52(t, 0, 1)
+	// 补录离职时先核对预览中的支援末日，再确认执行。
 	c = a.reviewSupport52(t)
 	q := entryAction(c.ready, "CONFIRM_EXIT")
 	preview := c.officer.call(t, approvalPath+"preview", q, 200)
 	require.Equal(t, a.day.AddDate(0, 0, -1).Format(time.DateOnly), preview["assignmentLast"])
 	out := approvalConfirm(t, c.officer, q)
+	// 核实离职已生效，接收店仅能查到截止日前的支援。
 	require.Equal(t, "APPLIED", out["execution"])
 	c.visibleLoan52(t, -1, 1)
 	c.visibleLoan52(t, 0, 0)
