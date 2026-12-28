@@ -4,8 +4,6 @@ package server_test
 import (
 	"slices"
 	"testing"
-
-	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // TestPER0063FormalDesk 本人提交前和核验完成前不得送审，终审人不能越过任务直接入职。
@@ -30,7 +28,7 @@ func TestPER0063FormalDesk(t *testing.T) {
 	x.checkArrived63(t, v, ap)
 }
 
-// checkVerify63 分别核对本人提交后和七项原件核验后的同一单。
+// checkVerify63 分别核对本人提交后和全部逐项核验后的同一单。
 func (v *intake0035) checkVerify63(t *testing.T) {
 	t.Helper()
 	p := liveProgress63(t, v.reader, v.d.CaseID)
@@ -38,9 +36,7 @@ func (v *intake0035) checkVerify63(t *testing.T) {
 		t.Error("未核验即可送审或错误阶段", p)
 	}
 	v.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 409)
-	for _, f := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, f)
-	}
+	v.verifyAllEntries37(t)
 	// 预览和工作台必须基于同一次核实，允许下一步且不授予终审或到岗。
 	p = liveProgress63(t, v.reader, v.d.CaseID)
 	if !slices.Contains(p.Actions, "SUBMIT") || slices.Contains(p.Actions, "APPROVE") || slices.Contains(p.Actions, "ARRIVED") {
