@@ -142,6 +142,7 @@ func (t *entryExecution) readRegistered() error {
 	if err = v.ReadInstruction(t.ctx, t.Tx); err != nil {
 		return err
 	}
+	// 校验执行代后再核准签署人。
 	t.registered = v
 	if err = t.matchInstruction(); err != nil {
 		return err
@@ -264,6 +265,12 @@ func (t *entryExecution) acceptVisit(cmd *ent.HcmCommand) error {
 		return nil
 	}
 	// 原始报到、本人签署和指令代已纳入预览摘要，不从请求补录。
+	return t.confirmVisit(cmd)
+}
+
+// confirmVisit 改期后自动办理时将签署与已落实的修订一同留存。
+func (t *entryExecution) confirmVisit(cmd *ent.HcmCommand) error {
+	v := t.registered
 	r, p := t.row, v.Inspection
 	if p == nil || p.PriorID == nil {
 		return ErrConflict
@@ -273,6 +280,7 @@ func (t *entryExecution) acceptVisit(cmd *ent.HcmCommand) error {
 		SetTryKey(key).SetArrivalID(*p.PriorID).SetInspectionID(p.ID).SetEntryExecID(t.execution.ID).SetEdition(1).
 		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(cmd.ID).SetCreatedAt(t.Now)
 	if t.auto != nil {
+		// 原单处理尝试绑定实际改期的独立结果。
 		check.SetChangeRevisionID(t.auto.revision).SetChangeExecID(t.auto.amend)
 	}
 	row, err := check.Save(t.ctx)

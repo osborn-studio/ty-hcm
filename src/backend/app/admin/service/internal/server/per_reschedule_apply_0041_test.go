@@ -43,7 +43,7 @@ func rescheduleApproved41(t *testing.T) (*formal0037, *intake0035, *ent.HcmPerDo
 }
 
 // submitDate41 通过正式 HTTP 提交一笔改期并返回子单回执。
-func submitDate41(t *testing.T, v *intake0035, original *ent.HcmPerDocket, day, request string) object {
+func (v *intake0035) submitDate41(t *testing.T, original *ent.HcmPerDocket, day, request string) object {
 	t.Helper()
 	return v.reader.call(t, "enterprise-personnel-reschedule/submit", object{
 		"caseId": fmt.Sprint(original.CaseID), "revisionId": fmt.Sprint(original.RevisionID), "day": day,
@@ -54,7 +54,7 @@ func submitDate41(t *testing.T, v *intake0035, original *ent.HcmPerDocket, day, 
 func TestPER0041ApproveAppliesDate(t *testing.T) {
 	x, v, original := rescheduleApproved41(t)
 	day := original.EffectiveOn.AddDate(0, 0, -1).Format(time.DateOnly)
-	out := submitDate41(t, v, original, day, "date-approve")
+	out := v.submitDate41(t, original, day, "date-approve")
 	// 保留原单预留与工号，只新增日期段另有子修订预占。
 	origSeats := x.db.Client.HcmPerSeat.Query().Where(s.RevisionID(original.RevisionID)).AllX(x.ctx)
 	item := dateDeskItem41(t, x, out)
@@ -63,6 +63,7 @@ func TestPER0041ApproveAppliesDate(t *testing.T) {
 	if root.Stage != data.DateApproved {
 		t.Fatal("原单未进入改期已落实", root.Stage)
 	}
+	// 新代回执必须指向成功执行的改期。
 	gen2 := x.db.Client.HcmPerInstruction.Query().Where(hcmperinstruction.ExecutionID(originalExecution41(t, x, original).ID),
 		hcmperinstruction.Generation(2)).OnlyX(x.ctx)
 	if gen2.AmendID == nil || gen2.SealedAt != nil || gen2.EffectiveDay.Format(time.DateOnly) != day {
@@ -81,12 +82,13 @@ func TestPER0041ReturnWithdrawReleaseAdded(t *testing.T) {
 	origSeats := x.db.Client.HcmPerSeat.Query().Where(s.RevisionID(original.RevisionID)).AllX(x.ctx)
 	// 退回新增日期段：原单保持原批准，只把子修订新增的日段退回。
 	day := original.EffectiveOn.AddDate(0, 0, -1).Format(time.DateOnly)
-	out := submitDate41(t, v, original, day, "date-return")
+	out := v.submitDate41(t, original, day, "date-return")
 	child := childRevision41(t, x, out)
 	added := x.db.Client.HcmPerSeat.Query().Where(s.RevisionID(child)).AllX(x.ctx)
 	if len(added) == 0 {
 		t.Fatal("新增日期未登记编制预留")
 	}
+	// 审批人退回后按当前修订复查增量。
 	item := dateDeskItem41(t, x, out)
 	q := approvalAction(item, "RETURN")
 	q["reason"] = "请重新确认到岗日"
@@ -96,10 +98,16 @@ func TestPER0041ReturnWithdrawReleaseAdded(t *testing.T) {
 	}
 	checkReleased41(t, x, child, added)
 	checkOriginalSeats41(t, x, original, origSeats)
-	// 撤回同样只退本次新增，原单预留和工号沿用不动。
-	out = submitDate41(t, v, original, day, "date-withdraw")
-	child = childRevision41(t, x, out)
-	added = x.db.Client.HcmPerSeat.Query().Where(s.RevisionID(child)).AllX(x.ctx)
+	x.checkWithdrawDate41(t, v, original, origSeats)
+}
+
+// checkWithdrawDate41 撤回同样只退本次新增，原单预留和工号沿用不动。
+func (x *formal0037) checkWithdrawDate41(t *testing.T, v *intake0035, original *ent.HcmPerDocket, origSeats []*ent.HcmPerSeat) {
+	t.Helper()
+	day := original.EffectiveOn.AddDate(0, 0, -1).Format(time.DateOnly)
+	out := v.submitDate41(t, original, day, "date-withdraw")
+	child := childRevision41(t, x, out)
+	added := x.db.Client.HcmPerSeat.Query().Where(s.RevisionID(child)).AllX(x.ctx)
 	approvalConfirm(t, v.reader, approvalAction(dateDeskItem41(t, x, out), "WITHDRAW"))
 	if got := x.db.Client.HcmPerDocket.GetX(x.ctx, original.ID); got.Stage != "DATE_WITHDRAWN" {
 		t.Fatal("撤回后原单阶段未回到日期待岗", got.Stage)

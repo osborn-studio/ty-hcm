@@ -49,27 +49,35 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 	var out *api.PersonnelApprovalReceipt
 	var auto *dateContinuation
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
-		rows, err := x.approvalTickets(id)
+		t, err := x.oneDateApproval(id)
 		if err != nil {
 			return err
 		}
-		// 未获权不回显单据内容。
-		if len(rows) != 1 {
-			return roles.ErrNotFound
-		}
 		// 切换前已作出的旧决定可按原号回查，预览和无冻结依据的请求仍停用。
-		restricted := w.restrictLegacy(rows[0], q.Action)
-		if restricted && !rows[0].legacyApprovalLookup(q, write) {
-			return rows[0].legacyActor(q.Action)
+		restricted := w.restrictLegacy(t, q.Action)
+		if restricted && !t.legacyApprovalLookup(q, write) {
+			return t.legacyActor(q.Action)
 		}
-		out, err = rows[0].respond(q, write, restricted)
-		auto = rows[0].auto
+		out, err = t.respond(q, write, restricted)
+		auto = t.auto
 		return err
 	})
 	if err == nil && auto != nil {
 		err = w.continueDate(ctx, auto)
 	}
 	return out, err
+}
+
+// oneDateApproval 只允许单一可见的办理原件，未获权不回显内容。
+func (x *workSession) oneDateApproval(id int64) (*approvalTicket, error) {
+	rows, err := x.approvalTickets(id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
+		return nil, roles.ErrNotFound
+	}
+	return rows[0], nil
 }
 
 // legacyApprovalLookup 只回查切换前已冻结的送审、退回和批准，手动重开后沿原修订核实。

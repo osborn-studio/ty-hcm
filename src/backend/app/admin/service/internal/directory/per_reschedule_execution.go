@@ -20,8 +20,13 @@ func (t *entryExecution) matchAmended(id int64) error {
 	if err != nil {
 		return ErrConflict
 	}
-	// 子单当前批准日必须与未封代完全吻合，不能借用其他改期执行。
-	rev, err := t.Tx.HcmRevision.Query().Where(r.TenantID(doc.TenantID), r.BookID(doc.BookID), r.ID(amend.RevisionID), r.ApprovalState("APPROVED"),
+	return t.matchAmendedRevision(amend.RevisionID)
+}
+
+// matchAmendedRevision 子单当前批准日必须与未封代完全吻合，不能借用其他改期执行。
+func (t *entryExecution) matchAmendedRevision(id int64) error {
+	v, doc := t.registered.Instruction, t.registered.Docket
+	rev, err := t.Tx.HcmRevision.Query().Where(r.TenantID(doc.TenantID), r.BookID(doc.BookID), r.ID(id), r.ApprovalState("APPROVED"),
 		r.BusinessDate(v.EffectiveDay)).Only(t.ctx)
 	if err != nil || rev.EffectiveAt == nil {
 		return ErrConflict

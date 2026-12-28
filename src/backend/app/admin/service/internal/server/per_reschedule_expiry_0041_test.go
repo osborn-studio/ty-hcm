@@ -32,11 +32,11 @@ func TestPER0041ExpiryRecheckHTTP(t *testing.T) {
 	// 没有有权核验的 HR 资格不能下结论，没看原件也不能下结论。
 	v.checker.call(t, "enterprise-personnel-reschedule/expiry", expiry, 403)
 	v.reader.call(t, "enterprise-personnel-reschedule/expiry", expiry, 409)
-	checkExpiryLookup41(t, x, v, original, day)
+	x.checkExpiryLookup41(t, v, original, day)
 }
 
 // checkExpiryLookup41 看原件后重核成功，原核验行不动，换日不再沿用。
-func checkExpiryLookup41(t *testing.T, x *formal0037, v *intake0035, original *ent.HcmPerDocket, day string) {
+func (x *formal0037) checkExpiryLookup41(t *testing.T, v *intake0035, original *ent.HcmPerDocket, day string) {
 	t.Helper()
 	d := x.db.Client.HcmPerDocket.GetX(x.ctx, original.ID)
 	photo, err := data.CurrentPhoto(d, per.IDExpiry, original.EffectiveOn.Format(time.DateOnly), "MANUAL")
@@ -46,6 +46,14 @@ func checkExpiryLookup41(t *testing.T, x *formal0037, v *intake0035, original *e
 	key := fmt.Sprint(body["readKey"])
 	v.reader.call(t, verifyPath+"material/shown", object{
 		"caseId": fmt.Sprint(original.CaseID), "assetId": fmt.Sprint(photo.Asset), "edition": fmt.Sprint(photo.Edition), "readKey": key}, 200)
+	x.replayExpiry41(t, v, original, day)
+	x.previewExpiry41(t, v, original, day)
+	x.delayExpiry41(t, v, original, day)
+}
+
+// replayExpiry41 同号重放只取第一次受理的结论，更换结论必须冲突。
+func (x *formal0037) replayExpiry41(t *testing.T, v *intake0035, original *ent.HcmPerDocket, day string) {
+	t.Helper()
 	before := x.db.Client.HcmPerReview.Query().AllX(x.ctx)
 	expiry := object{"caseId": fmt.Sprint(original.CaseID), "revisionId": fmt.Sprint(original.RevisionID), "day": day,
 		"conclusion": "CURRENT", "requestId": "date-expiry-recheck"}
@@ -58,6 +66,16 @@ func checkExpiryLookup41(t *testing.T, x *formal0037, v *intake0035, original *e
 	if again["day"] != got["day"] || again["conclusion"] != got["conclusion"] {
 		t.Fatal("重放回读结果不符", again)
 	}
+	x.compareReviews41(t, before)
+	// 同一请求换结论必须冲突。
+	changed := object{"caseId": expiry["caseId"], "revisionId": expiry["revisionId"], "day": day, "conclusion": "EXPIRED",
+		"reason": "已核对原件，补办凭据符合要求", "requestId": expiry["requestId"]}
+	v.reader.call(t, "enterprise-personnel-reschedule/expiry", changed, 409)
+}
+
+// compareReviews41 证据只追加，原有核验状态和代次保持不变。
+func (x *formal0037) compareReviews41(t *testing.T, before []*ent.HcmPerReview) {
+	t.Helper()
 	after := x.db.Client.HcmPerReview.Query().AllX(x.ctx)
 	if len(after) != len(before) {
 		t.Fatal("重核改写了原核验行", len(before), len(after))
@@ -70,10 +88,11 @@ func checkExpiryLookup41(t *testing.T, x *formal0037, v *intake0035, original *e
 	if n := x.db.Client.HcmPerEvidence.Query().CountX(x.ctx); n < 1 {
 		t.Fatal("重核结论未追加证据", n)
 	}
-	// 同一请求换结论必须冲突。
-	changed := object{"caseId": expiry["caseId"], "revisionId": expiry["revisionId"], "day": day, "conclusion": "EXPIRED",
-		"reason": "已核对原件，补办凭据符合要求", "requestId": expiry["requestId"]}
-	v.reader.call(t, "enterprise-personnel-reschedule/expiry", changed, 409)
+}
+
+// previewExpiry41 重核只对同一新日期有效。
+func (x *formal0037) previewExpiry41(t *testing.T, v *intake0035, original *ent.HcmPerDocket, day string) {
+	t.Helper()
 	// 重核后原请求可预览并提交，新日期另需重核。
 	pv := v.reader.call(t, "enterprise-personnel-reschedule/preview", object{
 		"caseId": fmt.Sprint(original.CaseID), "revisionId": fmt.Sprint(original.RevisionID), "day": day, "requestId": "date-expiry-pv2"}, 200)
@@ -90,6 +109,11 @@ func checkExpiryLookup41(t *testing.T, x *formal0037, v *intake0035, original *e
 	v.reader.call(t, "enterprise-personnel-reschedule/expiry", object{
 		"caseId": fmt.Sprint(original.CaseID), "revisionId": fmt.Sprint(original.RevisionID), "day": next,
 		"conclusion": "EXPIRED", "requestId": "date-expiry-expired"}, 400)
+}
+
+// delayExpiry41 推迟后释放新日以前的预占，剩余日期沿用原单位。
+func (x *formal0037) delayExpiry41(t *testing.T, v *intake0035, original *ent.HcmPerDocket, day string) {
+	t.Helper()
 	out := v.reader.call(t, "enterprise-personnel-reschedule/submit", object{
 		"caseId": fmt.Sprint(original.CaseID), "revisionId": fmt.Sprint(original.RevisionID), "day": day,
 		"reason": "员工实际到店日变化", "requestId": "date-expiry-submit-ok"}, 200)

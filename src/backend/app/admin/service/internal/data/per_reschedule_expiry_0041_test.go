@@ -40,18 +40,25 @@ func seedExpiry41(t *testing.T, r *root41, day string) (*ent.HcmPerDocket, int64
 		SetOutcome("COMPLETED").SetResultRef("3").SaveX(r.ctx)
 	b := DateExpiryBasis{Revision: r.revA, Day: day, Conclusion: "CURRENT", PhotoBasis: photo.Basis, Asset: photo.Asset,
 		Edition: photo.Edition, ViewProof: 1, Member: 3, Binding: 9, Epoch: 1, Actor: "m1", OwnerEpoch: 1}
+	appendExpiry41(t, r, DateExpiryAppend{Doc: d, Command: cmd.ID, Basis: b, At: date41Old})
+	return d, cmd.ID
+}
+
+// appendExpiry41 证据、命令与照片依据在同一事务中核对。
+func appendExpiry41(t *testing.T, r *root41, q DateExpiryAppend) {
+	t.Helper()
 	tx, err := r.db.Tx(r.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = AppendDateExpiry(r.ctx, tx, DateExpiryAppend{Doc: d, Command: cmd.ID, Basis: b, At: date41Old}); err != nil {
+	if _, err = AppendDateExpiry(r.ctx, tx, q); err != nil {
 		_ = tx.Rollback()
 		t.Fatal("追加有效期证据失败", err)
 	}
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	return d, cmd.ID
+
 }
 
 // TestPER0041DateExpiryBinding 换图或换日不能沿用旧结论，过期结论缺原因不落库。
@@ -59,14 +66,9 @@ func TestPER0041DateExpiryBinding(t *testing.T) {
 	r := seed41(t)
 	day := date41New.Format(timeDateOnly41)
 	d, _ := seedExpiry41(t, r, day)
-	tx, err := r.db.Tx(r.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := FindDateExpiry(r.ctx, tx, DateExpiryLookup{Doc: d, Revision: r.revA, Day: day})
-	_ = tx.Rollback()
-	if err != nil || got == nil || got.Basis.Day != day {
-		t.Fatalf("当前照片重核未匹配 %v %+v", err, got)
+	got := findExpiryTx41(t, r, d, day)
+	if got == nil || got.Basis.Day != day {
+		t.Fatalf("当前照片重核未匹配 %+v", got)
 	}
 	// 换照片版本后旧结论不再匹配。
 	r.db.HcmPerDocket.UpdateOneID(r.dockA).SetForm(expiryForm41(r.revA, 11, 1)).ExecX(r.ctx)
@@ -80,8 +82,13 @@ func TestPER0041DateExpiryBinding(t *testing.T) {
 	if got = findExpiryTx41(t, r, d, date41Old.Format(timeDateOnly41)); got != nil {
 		t.Fatal("换日期后旧重核仍有效", got)
 	}
-	// 已过期仍通过却缺密封说明会被拒绝。
-	_, err = AppendDateExpiry(r.ctx, mustTx41(t, r), DateExpiryAppend{Doc: d, Command: 1, At: date41Old, Basis: DateExpiryBasis{Revision: r.revA, Day: day,
+	checkExpiredReason41(t, r, d, day)
+}
+
+// checkExpiredReason41 已过期仍通过却缺密封说明会被拒绝。
+func checkExpiredReason41(t *testing.T, r *root41, d *ent.HcmPerDocket, day string) {
+	t.Helper()
+	_, err := AppendDateExpiry(r.ctx, mustTx41(t, r), DateExpiryAppend{Doc: d, Command: 1, At: date41Old, Basis: DateExpiryBasis{Revision: r.revA, Day: day,
 		Conclusion: "EXPIRED", PhotoBasis: "basis", Asset: 10, Edition: 2, ViewProof: 1, Member: 3, Binding: 9, Epoch: 1, Actor: "m1", OwnerEpoch: 1}})
 	if !errors.Is(err, flow.ErrInvalid) {
 		t.Fatal("过期且无原因未被拒绝", err)

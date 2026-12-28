@@ -34,6 +34,17 @@ type switch41 struct {
 // db41 每例只使用自动回收的隔离模式，装入原单、两条修订和两条执行。
 func db41(t *testing.T) (*ent.Client, context.Context, switch41) {
 	t.Helper()
+	c, ctx := openInstruction41(t)
+	old, amended := instructionRevisions41(t, c, ctx)
+	entry := execution41(t, c, old, "entry")
+	amend := execution41(t, c, amended, "arrival_date")
+	instruction41(t, c, entry, date41Old)
+	return c, ctx, switch41{Entry: entry.ID, Amend: amend.ID, Day: date41New}
+}
+
+// openInstruction41 初始化每例独立的账套。
+func openInstruction41(t *testing.T) (*ent.Client, context.Context) {
+	t.Helper()
 	dsn := os.Getenv("PLAT_TEST_DSN")
 	if dsn == "" {
 		t.Skip("需专用本机测试库")
@@ -43,6 +54,7 @@ func db41(t *testing.T) (*ent.Client, context.Context, switch41) {
 	if err != nil {
 		t.Fatal("打开隔离模式失败")
 	}
+	// 数据随隔离模式回收。
 	t.Cleanup(db.Close)
 	if err = db.Prepare(ctx); err != nil {
 		t.Fatal(err)
@@ -50,6 +62,12 @@ func db41(t *testing.T) (*ent.Client, context.Context, switch41) {
 	c := db.Client
 	c.HcmTenantGuard.Create().SetID(1).ExecX(ctx)
 	c.HcmBook.Create().SetID(2).SetTenantID(1).SetCode("TEST").SetName("合成").SetTimeZone("UTC").ExecX(ctx)
+	return c, ctx
+}
+
+// instructionRevisions41 在同一个事务内准备两版已批准的原件。
+func instructionRevisions41(t *testing.T, c *ent.Client, ctx context.Context) (*ent.HcmRevision, *ent.HcmRevision) {
+	t.Helper()
 	// 原单当前号与原修订在同一事务内建立，延后外键在提交时校验。
 	tx, err := c.Tx(ctx)
 	if err != nil {
@@ -61,22 +79,26 @@ func db41(t *testing.T) (*ent.Client, context.Context, switch41) {
 	rule := tx.HcmFlowRule.Create().SetTenantID(1).SetBookID(2).SetRuleKey("entry").SetCompanyKey("合成公司").SetBusinessCode("PER").
 		SetFormKey("entry").SetRevisionNo(1).SetScopeSpec([]byte("{}")).SetNodes([]byte("[{}]")).SetPublishedBy(3).
 		SetValidFrom(date41Old.AddDate(-1, 0, 0)).SetValidUntil(date41Old.AddDate(1, 0, 0)).SaveX(ctx)
+	// 两个受理号需共用同一核准规则。
+	old, amended := approvedRevisions41(tx, ctx, rule.ID)
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return old, amended
+}
+
+// approvedRevisions41 改期和入职分别使用自己的受理号。
+func approvedRevisions41(tx *ent.Tx, ctx context.Context, rule int64) (*ent.HcmRevision, *ent.HcmRevision) {
 	old := tx.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(11).SetRevisionNo(1).SetOwnerMemberID(3).
 		SetOwnerBindingID(9).SetSubjectKey("subject").SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).
-		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(rule.ID).
+		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(rule).
 		SetSubmitterBindingID(9).SetAcceptNo("entry-1").SaveX(ctx)
 	// 改期另占一份修订，只记新日及原批准依据。
 	amended := tx.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(11).SetRevisionNo(2).SetOwnerMemberID(3).
 		SetOwnerBindingID(9).SetSubjectKey("subject").SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).
-		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(rule.ID).
+		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(rule).
 		SetSubmitterBindingID(9).SetAcceptNo("date-2").SetPreviousID(old.ID).SaveX(ctx)
-	if err = tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	entry := execution41(t, c, old, "entry")
-	amend := execution41(t, c, amended, "arrival_date")
-	instruction41(t, c, entry, 1, date41Old)
-	return c, ctx, switch41{Entry: entry.ID, Amend: amend.ID, Day: date41New}
+	return old, amended
 }
 
 // execution41 每条修订只有一条执行，指令号与义务键在账套内唯一。
@@ -89,10 +111,10 @@ func execution41(t *testing.T, c *ent.Client, r *ent.HcmRevision, key string) *e
 }
 
 // instruction41 原执行的未封指令代带冻结输入和依据摘要。
-func instruction41(t *testing.T, c *ent.Client, e *ent.HcmExecution, gen int64, day time.Time) *ent.HcmPerInstruction {
+func instruction41(t *testing.T, c *ent.Client, e *ent.HcmExecution, day time.Time) *ent.HcmPerInstruction {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	return c.HcmPerInstruction.Create().SetTenantID(1).SetBookID(2).SetExecutionID(e.ID).SetGeneration(gen).
+	return c.HcmPerInstruction.Create().SetTenantID(1).SetBookID(2).SetExecutionID(e.ID).SetGeneration(1).
 		SetEffectiveDay(day).SetDueAt(e.DueAt).SetInputDigest(e.InputDigest).SetBasisDigest(strings.Repeat("b", 64)).SaveX(ctx)
 }
 
@@ -130,6 +152,13 @@ func TestPER0041InstructionSwitch(t *testing.T) {
 	if sealed.SealedAt == nil || sealed.AmendID != nil || !sealed.EffectiveDay.Equal(date41Old) {
 		t.Fatal("旧代未按原日封存", sealed)
 	}
+	checkRepeat41(t, c, s, row)
+}
+
+// checkRepeat41 同号重复和改日冲突均不能另起一代。
+func checkRepeat41(t *testing.T, c *ent.Client, s switch41, row *ent.HcmPerInstruction) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
 	// 同一改期再次提交不得再升代，回读仍取这一代。
 	again, err := switchIn41(ctx, c, s)
 	if err != nil || again.ID != row.ID || c.HcmPerInstruction.Query().CountX(ctx) != 2 {
@@ -157,21 +186,7 @@ func TestPER0041InstructionAgain(t *testing.T) {
 	if err != nil || first.Generation != 2 {
 		t.Fatal("首次改期未立第二代", err)
 	}
-	// 另一笔关联单有自己的修订和执行，工号与编制归属由原单承接。
-	var prior *ent.HcmRevision
-	tx, err := c.Tx(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	prior = tx.HcmRevision.Query().Where(hcmrevision.CaseID(11)).Order(ent.Desc(hcmrevision.FieldRevisionNo)).FirstX(ctx)
-	next := tx.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(11).SetRevisionNo(3).SetOwnerMemberID(3).
-		SetOwnerBindingID(9).SetSubjectKey("subject").SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).
-		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(1).
-		SetSubmitterBindingID(9).SetAcceptNo("date-3").SetPreviousID(prior.ID).SaveX(ctx)
-	if err = tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	amend := execution41(t, c, next, "arrival_date")
+	amend := secondChange41(t, c, ctx)
 	second, err := switchIn41(ctx, c, switch41{Entry: s.Entry, Amend: amend.ID, Day: date41Old.AddDate(0, 0, 1)})
 	if err != nil || second.Generation != 3 || second.AmendID == nil || *second.AmendID != amend.ID || !second.EffectiveDay.Equal(date41Old.AddDate(0, 0, 1)) {
 		t.Fatal("第二次改期未在前一代上再立一代", err, second)
@@ -183,6 +198,27 @@ func TestPER0041InstructionAgain(t *testing.T) {
 	if got, err := ReadInstructionByAmend(ctx, c, InstructionAmendQuery{Tenant: 1, Book: 2, Amend: s.Amend}); err != nil || got.SealedAt == nil {
 		t.Fatal("首次改期回读未保留已封代", err)
 	}
+}
+
+// secondChange41 为再次改期单独建立同根修订。
+func secondChange41(t *testing.T, c *ent.Client, ctx context.Context) *ent.HcmExecution {
+	t.Helper()
+	// 另一笔关联单有自己的修订和执行，工号与编制归属由原单承接。
+	var prior *ent.HcmRevision
+	tx, err := c.Tx(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 确认前一修订后再建第三版。
+	prior = tx.HcmRevision.Query().Where(hcmrevision.CaseID(11)).Order(ent.Desc(hcmrevision.FieldRevisionNo)).FirstX(ctx)
+	next := tx.HcmRevision.Create().SetTenantID(1).SetBookID(2).SetCaseID(11).SetRevisionNo(3).SetOwnerMemberID(3).
+		SetOwnerBindingID(9).SetSubjectKey("subject").SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).
+		SetApprovalState("APPROVED").SetSubmittedAt(date41Old).SetSnapshot([]byte("{}")).SetFlowRuleID(1).
+		SetSubmitterBindingID(9).SetAcceptNo("date-3").SetPreviousID(prior.ID).SaveX(ctx)
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return execution41(t, c, next, "arrival_date")
 }
 
 // TestPER0041InstructionGuards 越账套、已终止执行和缺失改期执行一律拒绝。

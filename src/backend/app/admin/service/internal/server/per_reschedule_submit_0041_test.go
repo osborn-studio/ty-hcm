@@ -29,12 +29,7 @@ func TestPER0041SubmitRequiresExpiry(t *testing.T) {
 
 // TestPER0041SubmitAndReadHTTP 有效结论下同事务送审，重放只回同一子单。
 func TestPER0041SubmitAndReadHTTP(t *testing.T) {
-	x := startFormal0037(t)
-	first, err := time.Parse(time.DateOnly, x.firstDay)
-	ensure(t, err)
-	x.prepareApplicant0037(t, formalApplicant0037{Entry: first.AddDate(0, 0, 1).Format(time.DateOnly)})
-	original := x.register0037(t)
-	v, _ := approveCurrent0037(t, x, original)
+	x, v, original := rescheduleApproved41(t)
 	day := original.EffectiveOn.AddDate(0, 0, -1).Format(time.DateOnly)
 	q := object{"caseId": fmt.Sprint(original.CaseID), "revisionId": fmt.Sprint(original.RevisionID), "day": day,
 		"reason": "员工实际到店日变化", "requestId": "date-submit-success"}
@@ -43,6 +38,12 @@ func TestPER0041SubmitAndReadHTTP(t *testing.T) {
 		t.Fatal("提交前预览未放行", preview)
 	}
 	out := v.reader.call(t, "enterprise-personnel-reschedule/submit", q, 200)
+	x.checkDateSubmit41(t, v, q, out)
+}
+
+// checkDateSubmit41 提交重放、数据库和按请求回读均指向同一子单。
+func (x *formal0037) checkDateSubmit41(t *testing.T, v *intake0035, q, out object) {
+	t.Helper()
 	again := v.reader.call(t, "enterprise-personnel-reschedule/submit", q, 200)
 	if out["caseId"] == "" || out["caseId"] != again["caseId"] || out["revisionId"] != again["revisionId"] {
 		t.Fatal("重放产生了另一份改期", out, again)
@@ -63,6 +64,17 @@ func approveCurrent0037(t *testing.T, x *formal0037, original *ent.HcmPerDocket)
 	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.CardNumber, per.CardBank, per.CardHolder} {
 		v.verifyField0037(t, field)
 	}
+	v.readCurrent41(t)
+	v.checkCurrent41(t)
+	v.verifyRest0037(t)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, v.checker, sent)
+	return v, approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+}
+
+// readCurrent41 用合成照片走识别服务的领取、读图和结果回传。
+func (v *intake0035) readCurrent41(t *testing.T) {
+	t.Helper()
 	repo, err := v.platform.PersonnelRecognitionRepo(identity22(t, v.reader), "LOCAL")
 	ensure(t, err)
 	job := v.currentPhoto0037(t, per.IDExpiry)
@@ -75,11 +87,17 @@ func approveCurrent0037(t *testing.T, x *formal0037, original *ent.HcmPerDocket)
 	if err != nil || len(image) == 0 {
 		t.Fatal("读取合成证件照片", err)
 	}
+	// 读图后立即擦除原文。
 	clear(image)
 	_, err = repo.Finish(identity22(t, v.reader), lease, per.Observation{Text: "2099-01-01"})
 	if err != nil {
 		t.Fatal("写回有效期识别", err)
 	}
+}
+
+// checkCurrent41 人工核验应沿用未过期的识别结果。
+func (v *intake0035) checkCurrent41(t *testing.T) {
+	t.Helper()
 	reading := v.db.Client.HcmPerRecognition.Query().OnlyX(v.ctx)
 	if reading.Verdict == nil || *reading.Verdict != string(per.CurrentID) {
 		t.Fatal("正式识别结论不是未过期", reading.Verdict)
@@ -89,8 +107,4 @@ func approveCurrent0037(t *testing.T, x *formal0037, original *ent.HcmPerDocket)
 	if review.Verdict == nil || *review.Verdict != "CONFIRMED" || review.State != "PASSED" || review.PhotoState == nil || *review.PhotoState != "CURRENT" {
 		t.Fatal("人工核验未沿用正式识别结论", review.Verdict, review.State)
 	}
-	v.verifyRest0037(t)
-	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
-	v.view(t, v.checker, sent)
-	return v, approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
 }

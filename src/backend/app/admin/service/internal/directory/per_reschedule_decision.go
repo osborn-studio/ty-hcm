@@ -81,6 +81,11 @@ func (t *approvalTicket) applyDateApproved() error {
 	if t.row.BusinessDate == nil || t.execution == nil {
 		return ErrConflict
 	}
+	return t.switchApprovedDate(root)
+}
+
+// switchApprovedDate 只在成功切代后变更预留和接续入职。
+func (t *approvalTicket) switchApprovedDate(root *data.RescheduleRoot) error {
 	q := t.dateApply(root)
 	res, err := data.ApplyDateSwitch(t.ctx, t.Tx, q)
 	if err != nil {
@@ -107,6 +112,7 @@ func (t *approvalTicket) afterDateSwitch(root *data.RescheduleRoot) error {
 	if err != nil || seat.Reserve == nil {
 		return ErrConflict
 	}
+	// 免预占的原单没有可提前退还的预留。
 	if !*seat.Reserve {
 		return nil
 	}

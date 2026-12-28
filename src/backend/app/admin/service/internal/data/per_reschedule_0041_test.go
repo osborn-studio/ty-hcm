@@ -33,7 +33,7 @@ func seed41(t *testing.T) *root41 {
 	rev, rule := seedEntry41(t, db, ctx)
 	dock := entryDocket41(db, rev, "ARRIVAL").SaveX(ctx)
 	exec := execution41(t, db, rev, "entry")
-	instruction41(t, db, exec, 1, date41Old)
+	instruction41(t, db, exec, date41Old)
 	return &root41{db: db, ctx: ctx, caseA: 11, revA: rev.ID, dockA: dock.ID, rule: rule}
 }
 

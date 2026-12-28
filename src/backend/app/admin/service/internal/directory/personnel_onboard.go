@@ -32,10 +32,7 @@ func (t *entryExecution) inspectLocal() error {
 	}
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store, Key: t.body.Key, Version: version, Day: day}
 	if t.body.Issued != nil {
-		if !t.amendedDue.IsZero() {
-			q.Day = t.registered.Instruction.EffectiveDay
-		}
-		return t.inspectIssued(q)
+		return t.inspectIssuedDate(q)
 	}
 	// 旧批准件只对切换前的原单适用。
 	p, row, err := q.EntryApproval(t.ctx, t.Tx.Client(), t.body.Segment)
@@ -48,6 +45,14 @@ func (t *entryExecution) inspectLocal() error {
 	// 服务批准与原单业务字段逐项匹配，外部执行不会进入本地生效。
 	x := &localEntry{entryExecution: t, lookup: q, policyRow: row, proofRow: p}
 	return t.bindLocal(x)
+}
+
+// inspectIssuedDate 原单载荷不动，落实后仅按当前指令的业务日核查。
+func (t *entryExecution) inspectIssuedDate(q perstore.Lookup) error {
+	if !t.amendedDue.IsZero() {
+		q.Day = t.registered.Instruction.EffectiveDay
+	}
+	return t.inspectIssued(q)
 }
 
 // bindLocal 只有与原单完全一致的批准件才能启动本地处理方。

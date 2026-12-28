@@ -113,6 +113,18 @@ func (q SeatDocument) DelaySeats(ctx context.Context, tx *ent.Tx, c DateSeatCut)
 	if err != nil {
 		return err
 	}
+	old, tail, err := c.before(rows)
+	if err != nil {
+		return err
+	}
+	if err = c.cut(ctx, q.dateUpdate(tx, old), len(old)); err != nil || tail == nil {
+		return err
+	}
+	return c.resume(ctx, tx, tail)
+}
+
+// before 标记原段中需要释放的预留以及保留尾段的唯一依据。
+func (c DateSeatCut) before(rows []*ent.HcmPerSeat) ([]*ent.HcmPerSeat, *ent.HcmPerSeat, error) {
 	var old []*ent.HcmPerSeat
 	var tail *ent.HcmPerSeat
 	for _, r := range rows {
@@ -123,18 +135,15 @@ func (q SeatDocument) DelaySeats(ctx context.Context, tx *ent.Tx, c DateSeatCut)
 		// 合法的同一主岗最多有一片跨过新起日。
 		if r.ValidUntil == nil || r.ValidUntil.After(c.Day) {
 			if tail != nil {
-				return orgfacts.ErrConflict
+				return nil, nil, orgfacts.ErrConflict
 			}
 			tail = r
 		}
 	}
 	if len(old) == 0 {
-		return orgfacts.ErrConflict
+		return nil, nil, orgfacts.ErrConflict
 	}
-	if err = c.cut(ctx, q.dateUpdate(tx, old), len(old)); err != nil || tail == nil {
-		return err
-	}
-	return c.resume(ctx, tx, tail)
+	return old, tail, nil
 }
 
 // cut 先关闭原预留再由本次修订接续，更新和补片同事务成功。

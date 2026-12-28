@@ -119,6 +119,12 @@ func TestPER0041UnknownHTTP(t *testing.T) {
 	approvalConfirm(t, f.checker, approve)
 	f.checker.call(t, approvalPath+"change", approve, 200)
 	require.Equal(t, "APPLIED", f.read(t, q)["state"])
+	f.checkUnknown(t, db, before)
+}
+
+// checkUnknown 核对原单未重发，也没有写入目标任职。
+func (f *dateFlow41) checkUnknown(t *testing.T, db *ent.Client, before int) {
+	t.Helper()
 	exec := originalExecution41(t, f.x, f.docket)
 	require.Equal(t, "CHECKING", exec.State)
 	require.EqualValues(t, 1, exec.AttemptNo)

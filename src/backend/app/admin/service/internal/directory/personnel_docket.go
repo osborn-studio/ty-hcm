@@ -76,16 +76,21 @@ func (t *approvalTicket) prepareDocket(action string) error {
 			return err
 		}
 	}
-	if action == "APPROVE" && t.dateChild() {
-		return t.recheckDateParent()
-	}
-	if action == "APPROVE" {
+	return t.prepareDocketAction(d, action)
+}
+
+// prepareDocketAction 关联改期沿用原工号，其他批准仍核验号额。
+func (t *approvalTicket) prepareDocketAction(d *ent.HcmPerDocket, action string) error {
+	switch action {
+	case "APPROVE":
+		if t.dateChild() {
+			return t.recheckDateParent()
+		}
 		return t.approvalNumber()
+	case "SUBMIT":
+		return t.prepareDocketVersions(d)
 	}
-	if action != "SUBMIT" {
-		return nil
-	}
-	return t.prepareDocketVersions(d)
+	return nil
 }
 
 // prepareDocketVersions 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
