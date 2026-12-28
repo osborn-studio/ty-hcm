@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
@@ -34,7 +35,10 @@ func (a *transferEnv) finishPastSupport71(t *testing.T) {
 	c.visibleLoan52(t, -1, 1)
 	c.visibleLoan52(t, 0, 1)
 	c = a.reviewSupport52(t)
-	out := approvalConfirm(t, c.officer, entryAction(c.ready, "CONFIRM_EXIT"))
+	q := entryAction(c.ready, "CONFIRM_EXIT")
+	preview := c.officer.call(t, approvalPath+"preview", q, 200)
+	require.Equal(t, a.day.AddDate(0, 0, -1).Format(time.DateOnly), preview["assignmentLast"])
+	out := approvalConfirm(t, c.officer, q)
 	require.Equal(t, "APPLIED", out["execution"])
 	c.visibleLoan52(t, -1, 1)
 	c.visibleLoan52(t, 0, 0)
