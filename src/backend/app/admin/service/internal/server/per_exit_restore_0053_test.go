@@ -96,6 +96,7 @@ func grantExit53(t *testing.T, f *fixture, id any, action string) {
 	q := directRequest(t, f, id, "GRANT")
 	q["itemId"] = "per." + action
 	q["dateFrom"] = time.Now().UTC().AddDate(0, 0, -7).Format(time.DateOnly)
+	grantDocument(t, directApproval(t, f, q))
 	directCommit(t, f, q)
 }
 

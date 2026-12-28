@@ -52,10 +52,10 @@ func (a *closing0017) scopeGrants52(t *testing.T) {
 	g := transferEnv{termEnv: a.termEnv}
 	perDirect(t, a.fixture, a.userID, "cancel_exit")
 	perDirect(t, a.fixture, agent, "exit_approve")
-	g.transferGrant(t, a.userID, "cancel_exit", "b")
-	g.transferGrant(t, a.account, "exit_approve", "b")
-	g.transferGrant(t, agent, "exit_approve", "b")
-	a.approveDelegate(t, "a").Update().SetValidUntil(time.Now().AddDate(0, 0, 6)).ExecX(ctx)
+	g.exitStoreGrant(t, a.userID, "cancel_exit", "b")
+	g.exitStoreGrant(t, a.account, "exit_approve", "b")
+	g.exitStoreGrant(t, agent, "exit_approve", "b")
+	a.exitDelegate(t).Update().SetValidUntil(time.Now().AddDate(0, 0, 6)).ExecX(ctx)
 	db.HcmDirectGrant.Update().SetValidUntil(time.Now().AddDate(0, 0, 7)).SetDateTo(a.day.AddDate(0, 0, 7)).AddVersion(1).ExecX(ctx)
 }
 

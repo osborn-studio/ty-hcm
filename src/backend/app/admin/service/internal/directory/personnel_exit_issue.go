@@ -93,7 +93,6 @@ func (t *approvalTicket) requestExitIssue(in *api.PersonnelExitIssue) (*api.Pers
 	if old != nil {
 		return t.issuedExitReceipt(old)
 	}
-	// 只在第一次办理时生成原件和交接行。
 	t.body.IssuedExit = req.Digest
 	return t.issueDraft(req, in)
 }
@@ -116,6 +115,10 @@ func (t *approvalTicket) issuedExitReceipt(cmd *ent.HcmCommand) (*api.PersonnelA
 
 // issueDraft 首修订生成后仍在原事务内，登记、密封或审计失败时整笔回滚。
 func (t *approvalTicket) issueDraft(req flow.Request, in *api.PersonnelExitIssue) (*api.PersonnelApprovalReceipt, error) {
+	// 既有命令照常回读，新离职只接受已完成授权来源清点的企业。
+	if err := requireExitInventory(t.ctx, t.Tx, int64(t.Actor.TenantID)); err != nil {
+		return nil, err
+	}
 	if err := t.issueWork(in); err != nil {
 		return nil, err
 	}

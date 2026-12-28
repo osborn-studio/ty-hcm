@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -16,8 +16,8 @@ func TestPER0053RestoreDates(t *testing.T) {
 	a := supportExit52(t)
 	grant := &transferEnv{termEnv: a.termEnv}
 	for _, store := range []string{"a", "b"} {
-		grant.transferGrant(t, a.userID, "restore_exit", store)
-		grant.transferGrant(t, a.account, "restore_exit_approve", store)
+		grant.exitStoreGrant(t, a.userID, "restore_exit", store)
+		grant.exitStoreGrant(t, a.account, "restore_exit_approve", store)
 	}
 	a.extendWindow52(t)
 	a.nextExitRule51(t)

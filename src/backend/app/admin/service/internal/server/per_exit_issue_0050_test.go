@@ -30,6 +30,7 @@ func issueEnv50(t *testing.T) *closing0017 {
 	// 直接办理不预置核准离职或原单的期间政策。
 	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	installPool0015(t, a.fixture)
+	legacyExitInventory(t, a.fixture)
 	// 两个实际会话使用同一企业的独立合成密钥。
 	issueVault50(t, a.reader, officer)
 	return &closing0017{termEnv: a, officer: officer}

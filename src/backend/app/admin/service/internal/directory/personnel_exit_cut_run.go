@@ -3,7 +3,9 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -12,6 +14,7 @@ import (
 	k "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -25,26 +28,37 @@ func RunDueExitCuts(ctx context.Context, db *ent.Client, at time.Time) (int, err
 	if db == nil || at.IsZero() {
 		return 0, roles.ErrInvalid
 	}
-	tasks, err := dueExitCuts(ctx, db, at)
+	// 先区分未验收企业，告警不占用正常企业的处理额度。
+	due := dueExitCuts(db, at)
+	blocked, err := due.Clone().Where(grantbasis.Inventory(false)).Exist(ctx)
 	if err != nil {
 		return 0, err
 	}
-	done, failure := 0, error(nil)
+	tasks, err := due.Where(grantbasis.Inventory(true)).Order(ent.Asc(d.FieldID)).Limit(exitCutBatch).All(ctx)
+	if err != nil {
+		return 0, err
+	}
+	done, err := runCutBatch(ctx, db, tasks)
+	if blocked {
+		return done, errors.Join(ErrExitInventory, err)
+	}
+	return done, err
+}
+
+// runCutBatch 每项只按提交回执计数，所有失败一起交给调度入口记录。
+func runCutBatch(ctx context.Context, db *ent.Client, tasks []*ent.HcmPerDelivery) (int, error) {
+	var failures []error
+	done := 0
 	for _, task := range tasks {
 		cut, err := runExitCutTask(ctx, db, task)
-		// 失败或提交结果不明都不算成功，错误交给调用方记录，任务保持原状态。
+		// 提交未明时不能按事务回调的结果计数。
 		if err != nil {
-			if failure == nil {
-				failure = fmt.Errorf("停权意图 %d: %w", task.ID, err)
-			}
-			continue
-		}
-		// 只有本事务实际停权且提交成功才计数。
-		if cut {
+			failures = append(failures, fmt.Errorf("停权意图 %d: %w", task.ID, err))
+		} else if cut {
 			done++
 		}
 	}
-	return done, failure
+	return done, errors.Join(failures...)
 }
 
 // runExitCutTask 一份意图一个事务，返回本次是否实际停权。
@@ -59,9 +73,8 @@ func runExitCutTask(ctx context.Context, db *ent.Client, task *ent.HcmPerDeliver
 }
 
 // dueExitCuts 入队时刻只作粗筛，是否到期由处理器按锁内授权时刻和现行安排重算。
-func dueExitCuts(ctx context.Context, db *ent.Client, at time.Time) ([]*ent.HcmPerDelivery, error) {
-	return db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("PENDING"), d.NextAtLTE(at), d.Or(d.LeaseUntilIsNil(), d.LeaseUntilLTE(at))).
-		Order(ent.Asc(d.FieldID)).Limit(exitCutBatch).All(ctx)
+func dueExitCuts(db *ent.Client, at time.Time) *ent.HcmPerDeliveryQuery {
+	return db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("PENDING"), d.NextAtLTE(at), d.Or(d.LeaseUntilIsNil(), d.LeaseUntilLTE(at)))
 }
 
 // RunExitCut 后台入口：系统视图事务内按既有锁序取本人账号、企业、雇佣和原单锁，再用同一处理器执行。
@@ -122,6 +135,15 @@ func (r exitCutRun) apply(id int64) (bool, error) {
 	if err != nil || task == nil {
 		return false, err
 	}
+	// 后台、逾期批准和实际办理补做共用锁内验收检查。
+	if err = requireExitInventory(r.ctx, r.tx, task.TenantID); err != nil {
+		return false, err
+	}
+	return r.execute(task)
+}
+
+// execute 仅处理已验收企业锁定的待办。
+func (r exitCutRun) execute(task *ent.HcmPerDelivery) (bool, error) {
 	// 再锁雇佣、原单和当前安排，意图必须仍是这份工作本代的有效截止。
 	docket, cut, err := r.arrangement(task)
 	if err != nil {
@@ -292,4 +314,20 @@ func (r exitCutRun) record(task *ent.HcmPerDelivery, cut *ent.HcmPerExitCurrent)
 	m, err := r.tx.HcmPerDelivery.Update().Where(d.ID(task.ID), d.Version(task.Version), d.State("PENDING"), d.Attempt(0)).
 		SetState("SUCCESS").SetAttempt(1).SetReceiptKey(key).SetReceiptRef(ref).SetUpdatedAt(r.now).AddVersion(1).Save(r.ctx)
 	return exitCount(m, []int64{task.ID}, err)
+}
+
+// ErrExitInventory 授权来源尚未完成整企核对，不能接受新的正式离职或执行停权。
+var ErrExitInventory = errors.New("企业授权来源清点未验收，暂停离职及停权")
+
+// requireExitInventory 在企业排他锁内重查，记录阻断企业，避免输出当事人信息。
+func requireExitInventory(ctx context.Context, tx *ent.Tx, tenant int64) error {
+	ok, err := grantbasis.Required(ctx, tx.Client(), tenant)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		log.Printf("PER_EXIT_INVENTORY tenant=%d %v", tenant, ErrExitInventory)
+		return ErrExitInventory
+	}
+	return nil
 }

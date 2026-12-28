@@ -37,8 +37,7 @@ func Allowed(kind string, at time.Time) func(*sql.Selector) {
 			return
 		}
 		s.Where(sql.P(func(b *sql.Builder) {
-			b.WriteString("(NOT (" + installed + " AND EXISTS (SELECT FROM hcm_event WHERE " + Verified + " AND tenant_id=").
-				Ident(s.C("tenant_id")).WriteString(")) OR ")
+			b.WriteString("(")
 			// 由原件类型固定表名、键名与获授权角色，业务值全部绑定。
 			project(b, s, kind, at)
 			b.WriteString(")")
@@ -68,5 +67,35 @@ func project(b *sql.Builder, s *sql.Selector, kind string, at time.Time) {
 	// 只准受保护的首管沿用没有绑定的原批准。
 	b.WriteString("EXISTS (SELECT FROM (SELECT tenant_id,book_id,id," + columns + ",").Arg(kind).WriteString("::text,").
 		Arg(at).WriteString("::timestamptz FROM " + table + " AS src WHERE src.id=").Ident(s.C(key)).
-		WriteString(") o(tenant_id,book_id,id,member_id,binding_id,kind,at) WHERE " + Qualified + " OR " + FirstAdmin + ")")
+		WriteString(") o(tenant_id,book_id,id,member_id,binding_id,kind,at) WHERE " + accessDecision + ")")
 }
+
+// verifiedTenant 同时核对正式保护和本企业的安装验收，不以其他企业的验收代替。
+const verifiedTenant = installed + " AND EXISTS (SELECT FROM hcm_event WHERE " + Verified + " AND tenant_id="
+
+// Inventory 按业务表的企业筛选已验收或待验收的记录，避免未验收任务占满处理批次。
+func Inventory(verified bool) func(*sql.Selector) {
+	return func(s *sql.Selector) {
+		if s.Dialect() != dialect.Postgres {
+			s.Where(sql.ExprP("?", !verified))
+			return
+		}
+		s.Where(sql.P(func(b *sql.Builder) {
+			b.WriteString("(" + verifiedTenant).Ident(s.C("tenant_id")).WriteString(")) = ").Arg(verified)
+		}))
+	}
+}
+
+// accessDecision 正式企业照常核权。兼容期只对受截止影响的人逐项核实其他工作，不能凭独立管理或未知来源放行。
+const accessDecision = "CASE WHEN " + verifiedTenant + "o.tenant_id) THEN (" + Qualified + " OR " + FirstAdmin +
+	") WHEN " + overduePerson + " THEN " + qualifiedWork + " ELSE true END"
+
+// overduePerson 按成员当前实名绑定找全同企业工作，包括尚未清点、没有任何来源链接的原件。
+const overduePerson = `EXISTS (
+ SELECT FROM sys_memberships m JOIN hcm_person_binding a ON a.user_id=m.user_id AND a.ended_at IS NULL
+ JOIN hcm_per_person p ON (p.tenant_id,p.person_key)=(m.tenant_id,a.person_key)
+ JOIN hcm_per_employment j ON (j.tenant_id,j.person_id)=(p.tenant_id,p.id)
+ JOIN hcm_per_exit_current x ON (x.tenant_id,x.employment_id)=(j.tenant_id,j.id)
+ JOIN hcm_book z ON (z.tenant_id,z.id)=(x.tenant_id,x.book_id)
+ WHERE (m.tenant_id,m.id)=(o.tenant_id,o.member_id) AND x.closed_at IS NULL
+ AND (x.cut_at<=o.at OR x.last_day<(o.at AT TIME ZONE z.time_zone)::date))`

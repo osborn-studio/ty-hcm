@@ -76,6 +76,10 @@ func regularize0017(t *testing.T, sealed bool, kind string) *closing0017 {
 // registerAs 登记已送审的原单，锁期分类仍由冻结表单决定。
 func (a *closing0017) registerAs(t *testing.T, kind string) {
 	t.Helper()
+	// 旧登记模拟正式离职的前提，其他事项不改变授权模式。
+	if kind == "EXIT" {
+		legacyExitInventory(t, a.fixture)
+	}
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	r := a.row
 	p := db.HcmPerPerson.Query().OnlyX(ctx)

@@ -39,15 +39,16 @@ func (a *transferEnv) delegatedIssue50(t *testing.T) *closing0017 {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	agent := db.HcmPersonBinding.Query().Where(b.PersonKey("m3")).OnlyX(ctx)
 	for _, store := range []string{"a", "b"} {
-		a.transferGrant(t, a.userID, "exit", store)
-		a.transferGrant(t, a.userID, "confirm_exit", store)
-		a.transferGrant(t, a.account, "exit_approve", store)
-		a.transferGrant(t, agent.UserID, "exit_approve", store)
+		a.exitStoreGrant(t, a.userID, "exit", store)
+		a.exitStoreGrant(t, a.userID, "confirm_exit", store)
+		a.exitStoreGrant(t, a.account, "exit_approve", store)
+		a.exitStoreGrant(t, agent.UserID, "exit_approve", store)
 	}
 	// 使用实际委托关系进入候选池。
-	a.approveDelegate(t, "a")
+	a.exitDelegate(t)
 	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	installPool0015(t, a.fixture)
+	legacyExitInventory(t, a.fixture)
 	issueVault50(t, a.reader)
 	return &closing0017{termEnv: a.termEnv, officer: officer}
 }
@@ -76,12 +77,13 @@ func TestPER0050EarlierEnd(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	old := db.HcmPerSegment.Query().Where(s.Kind("SECONDMENT")).OnlyX(ctx)
 	a.day = old.ValidUntil.AddDate(0, 0, 1)
-	a.transferGrant(t, a.userID, "exit", "a")
-	a.transferGrant(t, a.userID, "confirm_exit", "a")
-	a.transferGrant(t, a.account, "exit_approve", "a")
+	a.exitStoreGrant(t, a.userID, "exit", "a")
+	a.exitStoreGrant(t, a.userID, "confirm_exit", "a")
+	a.exitStoreGrant(t, a.account, "exit_approve", "a")
 	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	originalUse0033(t, a.termEnv)
 	installPool0015(t, a.fixture)
+	legacyExitInventory(t, a.fixture)
 	issueVault50(t, a.reader)
 	// 原副店止日比主岗实际截止早一日。
 	c := &closing0017{termEnv: a.termEnv, officer: a.reader}

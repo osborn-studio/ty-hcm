@@ -66,7 +66,7 @@ func (a *closing0017) issueDelegate54(t *testing.T) *fixture {
 	perDirect(t, a.fixture, applicant.UserID, "exit_replace")
 	perDirect(t, a.fixture, signer.UserID, "exit_approve")
 	perDirect(t, a.fixture, a.account, "verify_exit_replacement")
-	a.approveDelegate(t, "a")
+	a.exitDelegate(t)
 	// 原办理权限永久终止后才核实。
 	db.HcmPersonBinding.UpdateOneID(a.row.OwnerBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
 	approvalConfirm(t, a.checker, entryAction(a.ready, "VERIFY_EXIT_REPLACEMENT"))
