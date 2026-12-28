@@ -395,7 +395,7 @@ func (w ArrivalWrite) factUsed(ctx context.Context, tx *ent.Tx, id int64) (bool,
 		event.RevisionID(w.Revision), event.PriorID(id), event.KindIn("VERIFY", "INVALID")).Exist(ctx)
 }
 
-// unused 同单已有实到不得再报，受控引用只在整家企业的本人及公司范围判重。
+// unused 同单已有报到或亲验不得再报；兼查相同受控引用，页面来源编号仅作说明，不参与判重。
 func (w ArrivalWrite) unused(ctx context.Context, tx *ent.Tx) error {
 	var refs []int64
 	err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.Or(
