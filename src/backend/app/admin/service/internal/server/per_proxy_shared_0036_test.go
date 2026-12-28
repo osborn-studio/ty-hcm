@@ -39,3 +39,23 @@ func (v *intake0035) submitShared36(t *testing.T, checked any) {
 	v.refresh0037(t)
 	require.Equal(t, "VERIFY", v.d.Stage)
 }
+
+// TestPER0036ProxySupplement 新人本人送核后退补手机号，切代录仍只可补这一项。
+func TestPER0036ProxySupplement(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: proxyCatalog0036})
+	x.prepareApplicant0037(t, formalApplicant0037{})
+	v := x.fill0037(t, x.register0037(t))
+	req := itemRequest36(itemTarget36(t, v.originals21), "phone", 1)
+	delete(req, "pass")
+	delete(req, "verified")
+	req["explanation"] = "请核对合成电话后补交"
+	v.reader.call(t, verifyPath+"item/verify", req, 200)
+	v.finalSwitch0036(t, x, object{"kind": "NO_LOGIN"})
+	// 非退补项不因切换而开放，补交项可以先暂存再提交。
+	other := object{"target": v.finalTarget0036(), "requestId": rand.Text(), "updateMask": []string{"name"}, "values": object{"name": "其他合成名"}}
+	v.reader.call(t, verifyPath+"proxy/save", other, 409)
+	v.finalSave0036(t, x, map[string]string{"phone": "+8613912345678"}, false)
+	v.finalSave0036(t, x, nil, true)
+	require.Equal(t, "VERIFY", v.d.Stage)
+	require.Equal(t, int32(2), v.reviewGeneration36(t, "phone"))
+}

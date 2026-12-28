@@ -424,6 +424,7 @@ func (p *entryVerifyPort) writeProxy(ctx context.Context, tx *ent.Tx, record pro
 // switchWriter 切回本人不重新写入代录原因。
 func (p *entryVerifyPort) switchWriter(ctx context.Context, tx *ent.Tx, record proxyRecord) error {
 	change, q := record.change, record.command
+	q.Matrix = p.work.Fields.Matrix
 	if change.Action == "TO_PROXY" {
 		ref, err := p.sealReason(ctx, tx, change.Reason)
 		if err != nil {
@@ -477,7 +478,7 @@ func (p *entryVerifyPort) correction(ctx context.Context, tx *ent.Tx, record pro
 func (p *entryVerifyPort) currentPlan(ctx context.Context, tx *ent.Tx, form data.EntryForm) (perstore.EntryPlan, error) {
 	root, err := data.EntryProfileRoot(ctx, tx, p.work.Doc)
 	if err != nil || root == 0 {
-		return perstore.EntryProfile{Stage: form.Stage}.Reconcile(), err
+		return form.IndependentPlan(), err
 	}
 	return p.plan(ctx, tx, form, root)
 }

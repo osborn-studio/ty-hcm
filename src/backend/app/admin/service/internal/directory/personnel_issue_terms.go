@@ -349,12 +349,5 @@ func (e *entrySession) issueWritable(store uint32) ([]string, error) {
 	if !ok {
 		return nil, nil
 	}
-	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"}
-	var out []string
-	for _, field := range fields {
-		if policy.Matrix.Allows("selfFill", field, true) {
-			out = append(out, field)
-		}
-	}
-	return out, nil
+	return policy.Matrix.EntryWritable(), nil
 }

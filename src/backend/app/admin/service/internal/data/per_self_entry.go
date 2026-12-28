@@ -119,6 +119,15 @@ func selfBit(key string) perstore.ProfileItems {
 	return 0
 }
 
+// IndependentPlan 新人尚无正式档案，代录与本人按同一份原单提取应补项。
+func (f EntryForm) IndependentPlan() perstore.EntryPlan {
+	plan := perstore.EntryPlan{Stage: f.Stage}
+	if f.Stage == "FILL" || f.Stage == "SUPPLEMENT" {
+		plan.Collect = returns(f.Content.Returns)
+	}
+	return plan
+}
+
 // returns 只把仍需本人改动的补交项计为待补。
 func returns(items map[string]FormReturn) perstore.ProfileItems {
 	var out perstore.ProfileItems
@@ -504,12 +513,8 @@ func (e SelfEntry) ArrivalFact(ctx context.Context, tx *ent.Tx) (string, error) 
 
 // Plan 本人当前步骤只按档案差异和本单待补项计算，在审时同样复核共用资料是否变化。
 func (e SelfEntry) Plan(ctx context.Context, tx *ent.Tx, store SecretRepo) (perstore.EntryPlan, error) {
-	stage := e.Form.Stage
 	if e.Row.PersonID == nil {
-		if stage != "FILL" && stage != "SUPPLEMENT" {
-			return perstore.EntryPlan{Stage: stage}, nil
-		}
-		return perstore.EntryPlan{Stage: stage, Collect: returns(e.Form.Content.Returns)}, nil
+		return e.Form.IndependentPlan(), nil
 	}
 	k := EntryProfileCheck{Operator: EntryOperator{Actor: e.Actor(), Binding: e.binding(), Person: e.Row.SubjectKey,
 		At: time.Now().UTC()}, Revision: e.Row.RevisionID, Root: *e.Row.PersonID,
