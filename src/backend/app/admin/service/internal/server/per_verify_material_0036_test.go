@@ -4,7 +4,9 @@ package server_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
@@ -146,4 +148,24 @@ func TestPER0036VerifyReadRights(t *testing.T) {
 	o.checker.call(t, verifyPath+"material/view", o.viewTarget(), 403)
 	revokeEntry(t, o.fixture, id, grant)
 	o.checker.call(t, verifyPath+"read", q, 403)
+}
+
+// TestPER0036VerifyArrivalScope 待到岗时同店有核验职责的非经办只能查证件，不能看卡。
+func TestPER0036VerifyArrivalScope(t *testing.T) {
+	v := fullIntake36(t)
+	verifyAllItems36(t, v)
+	clearOffer36(t, v)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, v.checker, sent)
+	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	var form data.FormContent
+	ensure(t, json.Unmarshal(v.d.Form, &form))
+	id := v.checkerID(t)
+	grant := perDirect(t, v.fixture, id, "verify")
+	q := v.viewTarget()
+	v.checker.call(t, verifyPath+"material/view", q, 200)
+	q["assetId"], q["edition"] = fmt.Sprint(form.Card.ID), fmt.Sprint(form.Card.Edition)
+	v.checker.call(t, verifyPath+"material/view", q, 403)
+	revokeEntry(t, v.fixture, id, grant)
+	v.checker.call(t, verifyPath+"material/view", v.viewTarget(), 403)
 }
