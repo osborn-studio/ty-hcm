@@ -1,6 +1,6 @@
 # 第 4～6 批入职 HTTP 联验记录
 
-本记录对应与它一同提交的 b456 合并代码。三条完整流程均通过。登记表与其他附件的三项核验仍失败，联合验收尚未完成。
+b456 在 e10eebf4 上通过三条完整流程。合入 attview 5e1b9c08 后，登记表和其他材料的三项核验均通过，另复跑本人同名入职流程通过。固定版本全部测试待协调方验收。
 
 ## 环境和边界
 
@@ -14,14 +14,27 @@
 | P50 本人入口 | enterprise-personnel-entry/list、status 和 my-entry/read | 本人只取得一张待办，登录后可填写，单号与修订匹配。 |
 | P04、P50 本人填写 | my-entry/save、photo、declare | 暂存后按开始、分块、归单上传身份证和卡照，签署后进入核验。 |
 | P52 代录后确认 | enterprise-personnel-verify/read、proxy/save、proxy/upload 和 my-entry/answer | 经办签送后本人核对身份、卡号和工资安排再确认，审批人看到原因与本人已确认。 |
-| P04、P26 经办核验 | enterprise-personnel-verify/read、material/view、material/shown、item/verify | 按当前原件号和版本逐字节核看，十项均有人工结论与决定时间。四张单共核 40 项。登记表和其他附件另见下方失败项。 |
+| P04、P26 经办核验 | enterprise-personnel-verify/read、material/view、material/shown、item/verify | 按当前原件号和版本逐字节核看，十项均有人工结论与决定时间。四张单共核 40 项。登记表和其他材料另见下方复验结果。 |
 | P01 同名异人 | enterprise-personnel/names/tasks、task、original、decide | 第一人通过相同 HTTP 链完成入职。第二人同名、证件不同，未核对送审返回 409。另一位 HR 打开系统派发的候选，查看双方原件并说明异人，待办清空后送审。 |
 | P29 审批看原件 | enterprise-personnel/approvals/desk、preview、change 和 enterprise-personnel-verify/read、original/view、original/shown | 经办借审批用途读取返回 403。审批人只见证件，未展示时批准返回 400，展示并确认后批准。 |
 | P39 到岗前改期 | enterprise-personnel-reschedule/preview、submit、read 和 approvals 待办、预览与确认 | 原约次日，经办改到当日，独立审批后子单已生效，原单指令代为 2。按新日期报到并入职。 |
 | P04、P73 报到、亲验和正式生效 | enterprise-personnel-arrival/detail、report、inspect 和 enterprise-personnel/approvals/preview、change | 每次用详情返回的原单版本写入。只报到未查验时派发返回 409。查验后派发与同请求重放均为 APPLIED。只读核实每单唯一工作、首段、工号与占用，以及生效日和工资归属。 |
 
-## 结果与断点
+## e10eebf4 主流程结果
 
 - TestPEREntryE2EFormalSelf、FormalProxy、Reschedule、PrefixHTTP、SelfHTTP 的最终 UTC 定向运行通过，退出码 0，含启停库约 65 秒。另有 VerifyHTTP、TestPER0042ArrivalBlockedRead、ArrivalIssueGuards、TestPER0066Bindings 和 Modes 通过。0066 逐条核对 80 条增量路径和注册方式。旧 EnterprisePersonnel 契约另核 40 条，保留全文操作与标签计数。
-- TestPER0036VerifyEntryMaterials、TestPER0036VerifyStaleMaterial、TestPER0036VerifyMaterialReplaced 在 material/view 均实得 503，预期 200。含这三项的定向运行退出码 1。原断言与未分类拒绝规则保持，待所有者确认并授权合入 attview 后复验。
 - 发单操作日志当前显示通用 PERSONNEL，作为非阻断项交协调方。生成物由源定义重建。交付前构建、vet、lint 和方法检查通过，专库已清理。固定版本全部测试由协调方安排，未做单独竞态或第二时区复测。
+
+## 合入 attview 后的附件复验
+
+用户于 2026-12-27 确认入职登记表、其他材料由审批人只看核验结果。经办查看原件时须具备本店完整授权。原先在 material/view 返回 503 的三项已用 UTC 复验，未改原断言。
+
+| 用例 | 实测结果 |
+| --- | --- |
+| TestPER0036VerifyEntryMaterials | 经办未查看即核验返回 400。两类原件均能打开并确认展示，十二项核验通过后能送审和批准。 |
+| TestPER0036VerifyStaleMaterial | 错件查阅键返回 409，错版改用文字说明返回 400，未写入核验。 |
+| TestPER0036VerifyMaterialReplaced | 核验通过时送审预览返回 200，换件后再预览返回 409。 |
+
+TestPER0036AttachmentApproval 验证审批页仅给出两个材料项目的通过状态。审批人经 material/view、original/view 读取两类附件均返回 403，身份证原件按原规则核看后仍可批准。AttachmentRights、AttachmentExpiry 和 AttachmentFieldSet 验证缺权、过期和归类不完整均受阻。资料更正证明沿用冻结的更正原件清单，姓名、证件和历史版本三个 HTTP 场景通过。
+
+本次定向回归累计 25 项通过。另有 TestPER0021Verify 在合并前 e10eebf4 和合并后均报“现场核验取得审批回执”，保留原断言，交协调方处理。交付检查构建、vet、lint 和 14,497 个方法均通过。专库已停止并清理，未跑全量。

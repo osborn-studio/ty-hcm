@@ -134,13 +134,13 @@ func (g UseGuard) readDecisions(ctx context.Context, tx *ent.Tx, rows []*ent.Hcm
 	return g.Clock.Classify(ctx, tx, keys)
 }
 
-// certificateAsset 仅识别已核准的证卡照片类别。
+// certificateAsset 登记表和其他材料可能夹带证卡原文，沿用证卡清除范围。
 func certificateAsset(file *ent.HcmPerAsset) bool {
 	if file == nil {
 		return false
 	}
 	switch file.Category {
-	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD":
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD", per.CategoryEntryForm, per.CategoryOther:
 		return true
 	}
 	return false
