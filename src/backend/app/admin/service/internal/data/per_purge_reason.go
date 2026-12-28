@@ -39,6 +39,9 @@ func profileReason(ctx context.Context, tx *ent.Tx, link SecretLink, use *ent.Hc
 // adoptedReason 更正命令必须有对应的已批证件版本及该工作的实际采用用途。
 func adoptedReason(ctx context.Context, tx *ent.Tx, reason *ent.HcmPerSecret, use *ent.HcmPerRetention) (bool, error) {
 	profile, err := tx.HcmPerProfile.Query().Where(v.TenantID(use.TenantID), v.PersonID(*reason.PersonID), v.CommandID(*reason.CommandID), v.FieldCode("ID")).Only(ctx)
+	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
+		return false, nil
+	}
 	if err != nil || profile.SecretID == nil || profile.RevisionID == nil || use.ProfileID != nil && *use.ProfileID != profile.ID {
 		return false, err
 	}

@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -152,6 +153,9 @@ func (r PurgeRepo) Seal(ctx context.Context, ref SecretRef) (per.PurgeKey, error
 		out, result = r.sealRef(c, k, ref.Version)
 		return result
 	})
+	if errors.Is(result, ErrPurgePending) {
+		return per.PurgeKey{}, ErrPurgePending
+	}
 	if err != nil || result != nil {
 		return per.PurgeKey{}, errSecret
 	}

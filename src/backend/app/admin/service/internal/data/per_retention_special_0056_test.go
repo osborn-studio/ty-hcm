@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -251,4 +252,28 @@ func (s *specialFixture56) adoptedID56(t *testing.T, revision int64) SecretRef {
 	s.db.HcmPerRetention.Update().Where(u.SecretID(val.ID)).SetProfileID(profile.ID).ExecX(s.ctx)
 	use.Scope += "/reason"
 	return s.write(t, use, "REASON", "synthetic-reason")
+}
+
+// TestPER0056UnprovenReason 更正命令查不到采用档案时应待处理，便于经办核查。
+func TestPER0056UnprovenReason(t *testing.T) {
+	s := newSpecial56(t, "REASON", "ID")
+	ref := s.profileReason56(t)
+	s.db.HcmPerProfile.Update().SetCommandID(77).ExecX(s.ctx)
+	if _, err := s.guard(t, ref); !errors.Is(err, ErrPurgePending) {
+		t.Fatal("采用来源未核实却没有标为待处理", err)
+	}
+}
+
+// TestPER0056LockedPending 外置互斥不能把来源待核吞成普通拒办。
+func TestPER0056LockedPending(t *testing.T) {
+	f := fixture56(t)
+	f.repo.Guard = func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
+		return per.PurgeScope{}, ErrPurgePending
+	}
+	f.repo.WithLock = func(ctx context.Context, _ per.PurgeKey, run func(context.Context) error) error {
+		return run(ctx)
+	}
+	if _, err := f.repo.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || f.row().EraseEpoch != 0 {
+		t.Fatal("锁内核验缺证未保留待处理结论", err)
+	}
 }
