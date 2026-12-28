@@ -362,3 +362,23 @@ func TestPER0056ScheduledMixedCopy(t *testing.T) {
 	}
 	f.assertPurged56(t)
 }
+
+// TestPER0056ScheduledAppliedEntry 正式入职单仅回填人员号，锁内还须沿原修订复核唯一工作和实际执行。
+func TestPER0056ScheduledAppliedEntry(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	doc := f.db.HcmPerDocket.Query().OnlyX(f.ctx)
+	doc.Update().ClearEmploymentID().SetStage("APPLIED").ExecX(f.ctx)
+	f.db.HcmPerRetention.Update().ClearEmploymentID().ExecX(f.ctx)
+	if n, err := f.runDue56(t); err != nil || n != 0 || f.row56().EraseState != "OPEN" {
+		t.Fatal("无入职执行证明仍清除", n, err)
+	}
+	// 补上同一修订的已执行凭据后，沿已确认离职的原期限清除。
+	f.db.HcmExecution.Create().SetTenantID(1).SetBookID(2).SetRevisionID(doc.RevisionID).SetInitiatorBindingID(9).SetOwnerMemberID(3).
+		SetInstructionKey("entry").SetExecutorKey("synthetic").SetHandlerCode("PER_ENTRY").SetEffectKey("entry").SetInputDigest(digest56("entry")).
+		SetDueAt(purgeDueLast).SetState("APPLIED").SetFinishedAt(purgeDueLast).SetReceiptKey("entry-receipt").SetResultRef("result").ExecX(f.ctx)
+	if n, err := f.runDue56(t); err != nil || n != 1 {
+		t.Fatal("未按已核入职原修订关联工作", n, err)
+	}
+	f.assertPurged56(t)
+}

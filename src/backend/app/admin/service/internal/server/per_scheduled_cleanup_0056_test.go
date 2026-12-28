@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	as "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
+	fup "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -94,6 +95,7 @@ func TestPER0056FormalHTTPScheduledCleanup(t *testing.T) {
 	// 按正式终止日期推进 31 天，再由定时入口清除。
 	c.x.choose0037(t, day.AddDate(0, 0, 31).Format(time.DateOnly))
 	at := time.Now().Add(time.Duration(c.x.offset.Load())).UTC()
+	c.noJournal(t, at)
 	journal := newJournalServer56()
 	done, err := service.RunDuePurgesWith(c.x.ctx, c.x.db.Client, c.x.keys,
 		service.DuePurgeDeps{At: at, Journal: journal})
@@ -128,5 +130,41 @@ func (c *cleanup56) assertPurged(t *testing.T, journal *journalServer56) {
 	}
 	if len(journal.events) == 0 {
 		t.Fatal("未生成库外连续事件副本")
+	}
+}
+
+// noJournal 缺少独立副本时定时入口应明确报待处理，所有原件保留。
+func (c *cleanup56) noJournal(t *testing.T, at time.Time) {
+	t.Helper()
+	a := c.x
+	n, err := service.RunDuePurges(a.ctx, a.db.Client, a.keys, at)
+	if n != 0 || !errors.Is(err, data.ErrPurgePending) || a.db.Client.HcmPerSecret.Query().Where(s.PurgedAtNotNil()).ExistX(a.ctx) {
+		t.Fatal("未接副本仍清除或漏报警", n, err)
+	}
+}
+
+// TestPER0056FormalHTTPConfirmedExit 离职确认后仍有七项待核，即使超过六个月且副本正常也不擦除。
+func TestPER0056FormalHTTPConfirmedExit(t *testing.T) {
+	a := newFormalExit52(t, formalApplicant0037{})
+	a.issue52(t)
+	a.grant52(t, a.account, "confirm_exit")
+	a.confirmAtCutoff(t, entryAction(a.ready, "CONFIRM_EXIT"))
+	db := a.db.Client
+	if db.HcmPerExitCurrent.Query().OnlyX(a.ctx).State != "CONFIRMED" || db.HcmPerFollowup.Query().Where(fup.Routing("MANUAL"), fup.ClosedAtIsNil()).CountX(a.ctx) != 7 {
+		t.Fatal("缺正式离职确认或未结事项")
+	}
+	// 接入连续副本也不能顶替逐项凭证。
+	journal := newJournalServer56()
+	n, err := service.RunDuePurgesWith(a.ctx, db, a.keys, service.DuePurgeDeps{At: a.last.AddDate(0, 7, 0), Journal: journal})
+	if n != 0 || err != nil && !errors.Is(err, data.ErrPurgePending) || len(journal.events) != 0 {
+		t.Fatal("未结事项被跳过", n, err)
+	}
+	var assets []int64
+	ensure(t, db.HcmPerAsset.Query().Where(as.CategoryIn("ID_BOTH", "BANK_CARD")).Select(as.FieldSecretID).Scan(a.ctx, &assets))
+	if len(assets) < 2 || db.HcmPerSecret.Query().Where(s.IDIn(assets...), s.CipherNotNil(), s.EraseState("OPEN")).CountX(a.ctx) != len(assets) {
+		t.Fatal("证卡原件误删")
+	}
+	if db.HcmPerEmployment.GetX(a.ctx, a.job.ID).PersonID != a.job.PersonID {
+		t.Fatal("离职清除改变工作归属")
 	}
 }
