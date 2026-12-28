@@ -119,7 +119,7 @@ func (r selfFactsLoad) responseStaff(f *EntryFacts) error {
 		return err
 	}
 	// 代录确认只在当前步骤和原单模式下开放。
-	f.CanRespond = r.entry.Form.Mode == "PROXY" && (EntryVerification{Stage: stage, Mode: r.entry.Form.Mode}).responseOpen()
+	f.CanRespond = (EntryVerification{Stage: stage, Mode: r.entry.Form.Mode}).responseOpen()
 	if f.Region, err = selfRegion(r.ctx, r.tx, r.k.User); err != nil {
 		return err
 	}
@@ -273,7 +273,8 @@ func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identi
 	v := EntryVerification{Stage: stage, Mode: e.Form.Mode, Version: e.Row.Version,
 		Registration: e.Form.Content.Fields["registration"].Ref > 0, Materials: e.Form.Content.Fields["materials"].Ref > 0}
 	if e.Row.FillMode != "PROXY" {
-		return v, nil
+		v.Answer.State, err = e.ProxyAnswer(ctx, tx)
+		return v, err
 	}
 	return p.proxyVerification(ctx, tx, e, v)
 }
@@ -301,7 +302,7 @@ func (p SelfResponsePort) proxyVerification(ctx context.Context, tx *ent.Tx, e d
 		return EntryVerification{}, err
 	}
 	switch record.Response {
-	case "DISPUTED":
+	case "DISPUTED", "REOPEN":
 		v.Answer.State = "CHECK"
 	case "UPHELD", "CORRECTED":
 		v.Answer.State = "ACCEPT"

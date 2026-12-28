@@ -50,6 +50,12 @@ func LoadSelfEntry(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at ti
 	if err != nil {
 		return SelfEntry{}, err
 	}
+	if form.Target.Version != row.Version {
+		row, err = tx.HcmPerDocket.Get(ctx, row.ID)
+		if err != nil {
+			return SelfEntry{}, err
+		}
+	}
 	return SelfEntry{Form: form, Row: row, Access: access}, nil
 }
 
@@ -703,7 +709,8 @@ func (e SelfEntry) truthProof(ctx context.Context, w SelfWriteContext, session i
 // ProxyAnswer 本人对代录内容的当前结论只取本修订最新证据。
 func (e SelfEntry) ProxyAnswer(ctx context.Context, tx *ent.Tx) (string, error) {
 	if e.Row.FillMode != "PROXY" {
-		return "", nil
+		v, err := SharedDispute(ctx, tx, e.Row)
+		return v.State, err
 	}
 	record, err := perstore.ProxyStatus(ctx, tx, e.Row)
 	if err != nil {
@@ -714,7 +721,7 @@ func (e SelfEntry) ProxyAnswer(ctx context.Context, tx *ent.Tx) (string, error) 
 		return "", err
 	}
 	switch record.Response {
-	case "DISPUTED":
+	case "DISPUTED", "REOPEN":
 		return "CHECK", nil
 	case "UPHELD", "CORRECTED":
 		return "ACCEPT", nil
@@ -762,12 +769,12 @@ type SelfAnswerWrite struct {
 
 // SaveAnswer 本人确认或报错，说明密封后只以引用进入证据。
 func (e SelfEntry) SaveAnswer(ctx context.Context, w SelfAnswerWrite) error {
-	if e.Row.FillMode != "PROXY" {
-		return roles.ErrConflict
-	}
 	ref, err := w.reasonRef(ctx, e)
 	if err != nil {
 		return err
+	}
+	if e.Row.FillMode == "SELF" {
+		return e.sharedAnswer(ctx, w, ref)
 	}
 	cmd, err := w.TX.HcmCommand.Get(ctx, w.Command)
 	if err != nil {
