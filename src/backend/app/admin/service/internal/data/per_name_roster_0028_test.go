@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -151,7 +152,8 @@ func TestPER0028RosterOpen(t *testing.T) {
 	_, err := p.Stamp(ctx, tx)
 	require.Error(t, err)
 	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
-	files, err := p.Originals(ctx, tx)
+	detail, err := p.OpenDetail(ctx, tx)
+	files := detail.Files
 	require.NoError(t, err)
 	require.Empty(t, files)
 	row := tx.HcmPerViewLog.Query().OnlyX(ctx)
@@ -160,7 +162,7 @@ func TestPER0028RosterOpen(t *testing.T) {
 	// 改变号码依据后，旧打开记录不可沿用。
 	tx.HcmPerIdentifier.Update().AddVersion(1).ExecX(ctx)
 	require.Error(t, p.RequireViewed(ctx, tx, p.Route))
-	_, err = p.Originals(ctx, tx)
+	_, err = p.OpenDetail(ctx, tx)
 	require.NoError(t, err)
 	decideRoster28(t, ctx, tx, p)
 }
@@ -172,6 +174,7 @@ func decideRoster28(t *testing.T, ctx context.Context, tx *ent.Tx, p NamePacket)
 	p.Command.Check = e.Check
 	id, err := p.Stamp(ctx, tx)
 	require.NoError(t, err)
+	checkRosterTrace28(t, tx.HcmPerEvidence.GetX(ctx, id).Basis)
 	p.Command.Check.Proof = id
 	require.NoError(t, p.Command.CanViewName())
 	p.Command.ProofFor = p.ProofFor
@@ -186,13 +189,13 @@ func TestPER0028RosterDenied(t *testing.T) {
 	ctx, tx, p := rosterPacket28(t)
 	// 资料在但来源无权，适配器即使交付空清单也必须拒绝。
 	secret := profileSecret(ctx, tx.Client(), ProfileAdoption{Tenant: 1, Person: p.Command.Check.Candidate, Field: "ASSET", Command: 1})
-	_, err := p.Originals(ctx, tx)
+	_, err := p.OpenDetail(ctx, tx)
 	require.Error(t, err)
 	tx.HcmPerSecret.UpdateOneID(secret).SetEraseState("SEALED").AddEraseEpoch(1).ExecX(ctx)
-	_, err = p.Originals(ctx, tx)
+	_, err = p.OpenDetail(ctx, tx)
 	require.Error(t, err)
 	tx.HcmPerSecret.UpdateOneID(secret).ClearPersonID().SetCaseID(p.Route.Case).SetEraseState("OPEN").ExecX(ctx)
-	_, err = p.Originals(ctx, tx)
+	_, err = p.OpenDetail(ctx, tx)
 	require.Error(t, err)
 	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
 }
@@ -216,7 +219,7 @@ func TestPER0028RosterPurge(t *testing.T) {
 func TestPER0028EntryMissing(t *testing.T) {
 	ctx, tx, p := rosterPacket28(t)
 	tx.HcmPerDocket.UpdateOneID(tx.HcmPerDocket.Query().Where(docket.RevisionID(7)).OnlyIDX(ctx)).SetKind("ENTRY").ExecX(ctx)
-	_, err := p.Originals(ctx, tx)
+	_, err := p.OpenDetail(ctx, tx)
 	require.Error(t, err)
 	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
 }
@@ -224,7 +227,7 @@ func TestPER0028EntryMissing(t *testing.T) {
 // TestPER0028RosterRevoked 首次打开后撤权、失去池行或名单读取失败，不能沿用凭据。
 func TestPER0028RosterRevoked(t *testing.T) {
 	ctx, tx, p := rosterPacket28(t)
-	_, err := p.Originals(ctx, tx)
+	_, err := p.OpenDetail(ctx, tx)
 	require.NoError(t, err)
 	src, _, err := NameSourceForReview(ctx, tx.Client(), tx.HcmPerReview.GetX(ctx, p.Command.Review))
 	require.NoError(t, err)
@@ -249,4 +252,46 @@ func TestPER0028RosterResidual(t *testing.T) {
 	tx.HcmPerSecret.UpdateOneID(secret).SetEraseState("PURGED").SetPurgedAt(time.Now()).AddEraseEpoch(1).ExecX(ctx)
 	_, err := NamePhotoProofFor(ctx, tx, g, p.Command.Check.Candidate)
 	require.Error(t, err)
+}
+
+// TestPER0028RosterDetail 纯取件不能代写打开，详情只提供核准资料且内容变化作废。
+func TestPER0028RosterDetail(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	_, err := p.Originals(ctx, tx)
+	require.Error(t, err)
+	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
+	detail, err := p.OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	require.NotNil(t, detail.Roster)
+	require.Equal(t, "REVIEW", detail.Roster.Source)
+	require.Equal(t, "DIFFERENT", detail.Roster.Comparison)
+	require.Len(t, detail.Roster.History, 1)
+	require.Equal(t, "UTC", detail.Roster.History[0].EmploymentNo)
+	require.NoError(t, p.RequireViewed(ctx, tx, p.Route))
+	// 同一代的来源名单更新后须重新打开。
+	tx.HcmPerSecret.UpdateOneID(77).AddVersion(1).ExecX(ctx)
+	require.Error(t, p.RequireViewed(ctx, tx, p.Route))
+}
+
+// TestPER0028SourcePhotos 启用名单适配器与入职共用同一旧档照片判定。
+func TestPER0028SourcePhotos(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	rows := p.Command.Set.Rows
+	rows[0].Photo = "AVAILABLE"
+	require.NoError(t, MarkNamePhotos(ctx, tx, tx.HcmPerDocket.Query().Where(docket.RevisionID(7)).OnlyX(ctx), rows))
+	require.Equal(t, "NEVER", rows[0].Photo)
+}
+
+// checkRosterTrace28 证明按来源和版本追到各项依据，不能复制证件标记或工号值。
+func checkRosterTrace28(t *testing.T, raw []byte) {
+	var seal nameSeal
+	require.NoError(t, json.Unmarshal(raw, &seal))
+	require.NotNil(t, seal.Roster)
+	a := seal.Roster.Proof.Archive
+	require.Equal(t, "DIFFERENT", a.Comparison)
+	require.Positive(t, a.Revision)
+	require.Len(t, a.Identifiers, 1)
+	require.Len(t, a.Jobs, 1)
+	require.NotContains(t, string(raw), strings.Repeat("c", 64))
+	require.NotContains(t, string(raw), "UTC")
 }

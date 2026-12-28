@@ -18,9 +18,12 @@ import (
 
 // nameRosterView 用名单密文定位实际打开的资料，不虚构照片或传输回执。
 type nameRosterView struct {
-	Sheet int64          // 本次名单
-	State string         // 名单一方的缺件事实
-	Proof NamePhotoProof // 候选一方的三项依据及实际号码核对结果
+	Docket         nameFact       // 本次名单原单版本
+	SheetVersion   int64          // 名单密文版本
+	CandidateState string         // 旧档缺件凭据类型
+	Sheet          int64          // 本次名单
+	State          string         // 名单一方的缺件事实
+	Proof          NamePhotoProof // 候选一方的三项依据及实际号码核对结果
 }
 
 // rosterFrame 只有合法的无件名单可跳过原件逐件核看，资格和回避仍须核实。
@@ -63,7 +66,8 @@ func (p NamePacket) rosterDetails(ctx context.Context, tx *ent.Tx) (*nameRosterV
 	if err != nil || proof.Available || !proof.MissingProof {
 		return nil, roles.ErrConflict
 	}
-	return &nameRosterView{Sheet: sheet, State: state, Proof: proof}, nil
+	return &nameRosterView{Docket: nameFact{doc.ID, doc.Version}, Sheet: sheet.ID, SheetVersion: sheet.Version,
+		CandidateState: candidatePhotoState(k.Set, k.Check.Candidate), State: state, Proof: proof}, nil
 }
 
 // rosterSource 名单行在当前事务内由适配器重新读取，禁止从命令提供另一份查重条件。
@@ -86,16 +90,16 @@ func (p NamePacket) rosterSource(ctx context.Context, tx *ent.Tx) (*ent.HcmPerDo
 }
 
 // rosterSheet 来源适配器已按本单重读名单行，打开记录必须落在同一份仍可读的密封名单。
-func rosterSheet(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) (int64, error) {
+func rosterSheet(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) (*ent.HcmPerSecret, error) {
 	var form struct {
 		Ref SecretRef // 原单冻结的名单引用
 	}
 	if json.Unmarshal(doc.Form, &form) != nil || form.Ref.Item != "TEMP" || form.Ref.Tenant != doc.TenantID {
-		return 0, roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
 	ref := form.Ref
 	return tx.HcmPerSecret.Query().Where(secret.TenantID(doc.TenantID), secret.CaseID(doc.CaseID), secret.ID(ref.ID), secret.UID(ref.UID),
-		secret.Item("TEMP"), secret.EraseState("OPEN"), secret.PurgedAtIsNil(), secret.CipherNotNil()).OnlyID(ctx)
+		secret.Item("TEMP"), secret.EraseState("OPEN"), secret.PurgedAtIsNil(), secret.CipherNotNil()).Select(secret.FieldID, secret.FieldVersion).Only(ctx)
 }
 
 // rosterSubjectPhoto 核实名单原单及本人既有档案，封闭或待清的件不能转成无件。
