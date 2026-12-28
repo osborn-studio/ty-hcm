@@ -286,27 +286,66 @@ func prepareTransfer(ctx context.Context, db *localdb.Database, actor maintActor
 	return conversionCheckEnv{ctx: ctx, db: db, actor: actor, keys: keys, public: public}, nil
 }
 
-// checkConversions 逐件核对清单签名、结构、库内来源、期限和已有映射。
+// archiveMapKey 与库内映射唯一键一致，期限、核准依据和归属不参与区分。
+type archiveMapKey struct {
+	tenant, row, edition int64  // 企业、来源行、版本
+	kind, field          string // 来源种类和用途
+}
+
+// mapping 只从签章、窗口和来源均已通过校验的件提取来源映射。
+func (v preparedConversion) mapping() archiveMapKey {
+	p := v.Conversion.Piece
+	return archiveMapKey{tenant: p.Tenant, kind: p.Kind, row: p.Row, field: p.Field, edition: p.Edition}
+}
+
+// checkConversions 逐件预检后按唯一键查重复，任何重复都拒绝整组，不由首件决定保留期限。
 func checkConversions(raw []signedConversionInput, env conversionCheckEnv) ([]preparedConversion, []conversionReject) {
-	out := make([]preparedConversion, 0, len(raw))
-	var rejects []conversionReject
+	items := make([]preparedConversion, len(raw))
+	reasons := make([]string, len(raw))
+	first := make(map[archiveMapKey]int)
 	for i, item := range raw {
-		prepared, reason := env.check(item)
-		// 预演与执行都在整单受理前核签发窗口，逐件写入时再加锁复核。
-		if reason == "" && prepared.Conversion.CheckWindow(env.ctx, env.db.MaintenanceSQL()) != nil {
-			reason = "WINDOW"
-		}
-		// 库内来源或已有映射不符时同样拒绝该件并保留安全定位。
-		if reason == "" && prepared.Conversion.Piece.Validate(env.ctx, env.db.MaintenanceSQL()) != nil {
-			reason = "SOURCE"
-		}
-		if reason != "" {
-			rejects = append(rejects, conversionReject{Position: i + 1, Reason: reason})
+		items[i], reasons[i] = env.preflight(item)
+		if reasons[i] != "" {
 			continue
 		}
-		out = append(out, prepared)
+		// 先记录全部命中位置，按输入顺序输出，不能让未签发项影响有效件的分类。
+		key := items[i].mapping()
+		if j, ok := first[key]; ok {
+			reasons[j], reasons[i] = "SOURCE", "SOURCE"
+		} else {
+			first[key] = i
+		}
 	}
-	return out, rejects
+	return checkedConversions(items, reasons)
+}
+
+// preflight 预演和执行共用写前校验，逐件实写时仍在安装锁内重核。
+func (env conversionCheckEnv) preflight(item signedConversionInput) (preparedConversion, string) {
+	prepared, reason := env.check(item)
+	if reason != "" {
+		return prepared, reason
+	}
+	if prepared.Conversion.CheckWindow(env.ctx, env.db.MaintenanceSQL()) != nil {
+		return prepared, "WINDOW"
+	}
+	if prepared.Conversion.Piece.Validate(env.ctx, env.db.MaintenanceSQL()) != nil {
+		return prepared, "SOURCE"
+	}
+	return prepared, ""
+}
+
+// checkedConversions 拒绝时只交回序号和固定原因，不放行其余件单独迁出。
+func checkedConversions(items []preparedConversion, reasons []string) ([]preparedConversion, []conversionReject) {
+	var rejects []conversionReject
+	for i, reason := range reasons {
+		if reason != "" {
+			rejects = append(rejects, conversionReject{Position: i + 1, Reason: reason})
+		}
+	}
+	if len(rejects) > 0 {
+		return nil, rejects
+	}
+	return items, nil
 }
 
 // rejectTransfer 拒绝时只返回序号和固定原因，排除请求号、清单定位和其余件的明细。

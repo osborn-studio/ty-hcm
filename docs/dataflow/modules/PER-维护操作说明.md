@@ -86,6 +86,7 @@ unset PER_MAINT_PASSWORD
 - **限制（已接受）。** 旧表没有保留期和核准依据列，系统不能验证清单里核准依据的真伪和期限来源，只核对签名、前后一致和到期日不早于来源行 `created_at`；也不核对原指令是否就是写入该修订的那一条，只核对其同企业同账套且已完成。`ARTIFACT` 类不按受理指令结果核对：导入导出的受理指令只记 `ACCEPTED`，签发完成以件本身的 `ISSUED` 状态和 `hcm_per_artifact.archive_ref` 为准。
 - `ARTIFACT` 类首次迁出以库内 `hcm_per_artifact.archive_ref` 核对核准依据；`expires_at` 是取件截止，不作为保存期限。
 - 清单没有到期日，或到期日早于库内能查到的业务起算日（来源记录 `hcm_file_ref`/`hcm_per_artifact` 的 `created_at`），拒绝该件并列入回执的 `rejected`；不使用默认值。
+- 一份清单内，企业、对象类别、来源行、用途和版本相同的映射只能列一次。即使单件签名都有效，期限不同、核准依据不同或完全相同的重复件也全部按 `SOURCE` 拒绝。请核清归属、依据及期限后仅保留一件。
 - 已有 `hcm_per_archive_map`/`hcm_per_retention` 记录时，续跑或恢复必须与库内 `proof_ref`/`due_at` 一致，不一致即停。
 
 **默认和执行。** 不带执行开关时，命令只核对身份、部署公钥、清单结构、签名、签发有效期、目标库及模式、冻结围栏和库内约束并输出计划；带 `PLAT_PER_MAINT_EXECUTE=1` 才在同一整单预检通过后逐件迁出，执行时仍在安装锁内重核签发窗口。清单任意一件被改动、签名不匹配、被拒或校验失败，整单在写入前拒绝，被拒件以 `rejected` 列表逐件列出（按清单顺序从 1 编号，原因分类为 `INVALID`、`DUE`、`TENANT`、`BOOK`、`SIGNATURE`、`KEY`、`WINDOW`、`SOURCE`）。
