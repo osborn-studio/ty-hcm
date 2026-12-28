@@ -165,16 +165,8 @@ func (t *approvalTicket) moveDocket(row *ent.HcmPerDocket, stage string) error {
 		SetRevisionID(t.row.ID).SetStage(stage).AddVersion(1).SetUpdatedAt(t.Now)
 	// 同名核对行绑定旧修订，换稿前关闭全组来源，旧原件链接也随池行失效。
 	if row.RevisionID != t.row.ID && (row.Kind == "ENTRY" || row.Kind == "IDENTITY" && t.body.Profile != nil && t.body.Profile.Field == "NAME") {
-		in := nameRefreshInput{ticket: t, at: t.Now}
-		rows, err := in.active(row)
-		if err != nil {
+		if err := t.reviseNameGroup(row, update); err != nil {
 			return err
-		}
-		if err = in.expire(row, rows); err != nil {
-			return err
-		}
-		if row.Kind == "IDENTITY" || len(rows) > 0 {
-			update.AddMatchEpoch(1)
 		}
 	}
 	return t.advanceEntryForm(row, update)
@@ -189,4 +181,39 @@ func (t *approvalTicket) reopenDocket() error {
 	}
 	t.Value = next
 	return t.reviseEntry()
+}
+
+// legacyNameGroup 仅保留无新稿材料可重冻的旧已结组，正式发单和未决项仍随换稿失效。
+func (t *approvalTicket) legacyNameGroup(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) bool {
+	var source struct{ Revision int64 }
+	if d.Kind != "ENTRY" || t.body.Issued != nil || len(rows) == 0 || json.Unmarshal(d.Form, &source) != nil || source.Revision != 0 {
+		return false
+	}
+	// 旧结论不授权新稿送审，接手须靠原核对人的身份判定回避和换代。
+	for _, row := range rows {
+		if row.State != "COMPLETED" || row.MatchEpoch == nil || *row.MatchEpoch != d.MatchEpoch {
+			return false
+		}
+	}
+	return true
+}
+
+// reviseNameGroup 有材料的新稿另冻查重依据，旧目录已结组在接手时重查。
+func (t *approvalTicket) reviseNameGroup(row *ent.HcmPerDocket, update *ent.HcmPerDocketUpdateOne) error {
+	in := nameRefreshInput{ticket: t, at: t.Now}
+	rows, err := in.active(row)
+	if err != nil {
+		return err
+	}
+	// 两种换稿均立即关闭旧核对来源。
+	if t.legacyNameGroup(row, rows) {
+		return in.closeNameSources(row, nameReviewIDs(rows))
+	}
+	if err = in.expire(row, rows); err != nil {
+		return err
+	}
+	if row.Kind == "IDENTITY" || len(rows) > 0 {
+		update.AddMatchEpoch(1)
+	}
+	return nil
 }

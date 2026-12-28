@@ -189,10 +189,7 @@ func (in nameRefreshInput) expire(d *ent.HcmPerDocket, rows []*ent.HcmPerReview)
 	if len(rows) == 0 {
 		return nil
 	}
-	ids := make([]int64, 0, len(rows))
-	for _, row := range rows {
-		ids = append(ids, row.ID)
-	}
+	ids := nameReviewIDs(rows)
 	// 旧组只标失效，原意见、证据和核看记录仍保留。
 	n, err := in.ticket.Tx.HcmPerReview.Update().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.IDIn(ids...), r.StateNEQ("INVALID")).
 		SetState("INVALID").SetUpdatedAt(in.at).AddVersion(1).Save(in.ticket.ctx)
@@ -202,7 +199,21 @@ func (in nameRefreshInput) expire(d *ent.HcmPerDocket, rows []*ent.HcmPerReview)
 	if n != len(ids) {
 		return roles.ErrConflict
 	}
-	_, err = in.ticket.Tx.HcmPerTaskPool.Update().Where(pool.TenantID(d.TenantID), pool.BookID(d.BookID), pool.ReviewIDIn(ids...), pool.ClosedAtIsNil()).
+	return in.closeNameSources(d, ids)
+}
+
+// nameReviewIDs 提取本次已锁定的整组编号。
+func nameReviewIDs(rows []*ent.HcmPerReview) []int64 {
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	return ids
+}
+
+// closeNameSources 旧核对凭据只能回查，换稿后立即关闭原件访问和办理来源。
+func (in nameRefreshInput) closeNameSources(d *ent.HcmPerDocket, ids []int64) error {
+	_, err := in.ticket.Tx.HcmPerTaskPool.Update().Where(pool.TenantID(d.TenantID), pool.BookID(d.BookID), pool.ReviewIDIn(ids...), pool.ClosedAtIsNil()).
 		SetClosedAt(in.at).SetUpdatedAt(in.at).AddVersion(1).Save(in.ticket.ctx)
 	return err
 }
