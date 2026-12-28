@@ -4,6 +4,8 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
@@ -28,32 +30,108 @@ type EntryUnsealQuery struct {
 
 // Read 逐个打开本单当前引用的密文，未获权、跨单或已失效的字段不返回。
 func (u EntryUnseal) Read(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery) (map[string]string, error) {
-	if ctx == nil || tx == nil || u.Store.Keys == nil || u.Store.Uses.Clock == nil || u.Store.Uses.Scopes == nil {
-		return nil, errSecretFault
-	}
-	if err := q.check(u.Store.Keys.tenant); err != nil {
-		return nil, err
-	}
-	keys, err := q.wanted()
+	keys, err := u.ready(ctx, tx, q)
 	if err != nil {
 		return nil, err
 	}
-	// 逐项独立判定，任何一项失败即整批拒绝。
+	if len(keys) == 0 {
+		return map[string]string{}, nil
+	}
+	return u.openBatch(ctx, tx, q, keys)
+}
+
+// openBatch 仅对明确授权字段批量锁密文，整卡两个叶项共用一个用途。
+func (u EntryUnseal) openBatch(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery, keys []string) (map[string]string, error) {
+	ids, err := q.currentRefs(keys)
+	if err != nil {
+		return nil, err
+	}
+	d := q.Docket
+	rows, err := tx.HcmPerSecret.Query().Where(s.IDIn(ids...), s.TenantID(d.TenantID), s.CaseID(d.CaseID),
+		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).Order(s.ByID()).ForUpdate().All(ctx)
+	if err != nil || len(rows) != len(ids) {
+		return nil, roles.ErrConflict
+	}
+	// 先按主键归并，再一次核对本批所有用途。
+	batch, links := q.groupBatch(rows)
+	batch.uses, err = u.Store.Uses.readable(ctx, tx, links)
+	if err != nil {
+		return nil, err
+	}
+	return batch.values(tx, u.Store, keys)
+}
+
+// groupBatch 同一整卡密文只占用一次读用范围。
+func (q EntryUnsealQuery) groupBatch(rows []*ent.HcmPerSecret) (unsealBatch, []SecretLink) {
+	batch := unsealBatch{byID: map[int64]*ent.HcmPerSecret{}, query: q}
+	links := make([]SecretLink, 0, len(rows))
+	for _, row := range rows {
+		batch.byID[row.ID] = row
+		links = append(links, reference(row).Freeze())
+	}
+	return batch, links
+}
+
+// currentRefs 只认已锁原单的当前引用、版次和来源，不能以同版页面夹带旧字段。
+func (q EntryUnsealQuery) currentRefs(keys []string) ([]int64, error) {
+	var c FormContent
+	if json.Unmarshal(q.Docket.Form, &c) != nil || c.Revision != q.Form.Content.Revision {
+		return nil, roles.ErrConflict
+	}
+	ids := map[int64]bool{}
+	for _, key := range keys {
+		ref := unsealRef(q.Form, key)
+		if ref <= 0 || ref != unsealRef(EntryForm{Content: c}, key) || c.Fields[key] != q.Form.Content.Fields[key] {
+			return nil, roles.ErrConflict
+		}
+		ids[ref] = true
+	}
+	return slices.Sorted(maps.Keys(ids)), nil
+}
+
+// unsealBatch 当前事务内已经锁好的密文及用途，查询完成后按授权字段解封。
+type unsealBatch struct {
+	query EntryUnsealQuery            // 已核字段范围
+	byID  map[int64]*ent.HcmPerSecret // 当版密文
+	uses  []*ent.HcmPerRetention      // 当前使用份额
+}
+
+// values 任意一项核验失败即拒绝整批，不返回部分结果。
+func (b unsealBatch) values(tx *ent.Tx, store SecretRepo, keys []string) (map[string]string, error) {
 	out := make(map[string]string, len(keys))
 	for _, key := range keys {
-		v, err := u.read(ctx, tx, q, key)
+		row := b.byID[unsealRef(b.query.Form, key)]
+		field, item := entrySecretScope(key)
+		if row == nil || row.Item != item {
+			return nil, roles.ErrConflict
+		}
+		if err := (entryUseCheck{store, b.query.Docket}).check(tx, row, field, b.uses); err != nil {
+			return nil, err
+		}
+		// 只在本项用途核准后从密文中拆值。
+		value, err := openEntryValue(store, row, key)
 		if err != nil {
 			return nil, err
 		}
-		out[key] = v
+		out[key] = value
 	}
 	return out, nil
+}
+
+// openEntryValue 密钥验证后只拆出有权字段，随即清除临时明文。
+func openEntryValue(store SecretRepo, row *ent.HcmPerSecret, key string) (string, error) {
+	raw, err := store.Keys.verify(row)
+	defer clear(raw)
+	if err != nil {
+		return "", err
+	}
+	return entrySecretValue(key, raw)
 }
 
 // check 企业、原单、修订和填写代次必须与已锁原单及当版表单一致。
 func (q EntryUnsealQuery) check(tenant int64) error {
 	d := q.Docket
-	if d == nil || d.Kind != "ENTRY" || d.TenantID != tenant || q.Form.Content.Revision != d.RevisionID {
+	if d == nil || d.Kind != "ENTRY" || d.TenantID != tenant || q.Form.Content.Revision != 0 && q.Form.Content.Revision != d.RevisionID {
 		return roles.ErrForbidden
 	}
 	if q.Form.Target != formTarget(d) {
@@ -87,29 +165,12 @@ func (q EntryUnsealQuery) wanted() ([]string, error) {
 	return out, nil
 }
 
-// read 锁住本单该字段当前引用的密文，核用途后返回明文。
-func (u EntryUnseal) read(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery, key string) (string, error) {
-	d := q.Docket
-	ref := q.Form.Content.Fields[key].Ref
-	if ref <= 0 {
-		return "", roles.ErrConflict
+// unsealRef 普通字段取当前引用，代录原因取表单内的独立受控引用。
+func unsealRef(form EntryForm, key string) int64 {
+	if key == "proxy.reason" {
+		return form.Content.Reason
 	}
-	field, item := entrySecretScope(key)
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(ref), s.TenantID(d.TenantID), s.CaseID(d.CaseID), s.Item(item),
-		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForUpdate().Only(ctx)
-	if err != nil {
-		return "", roles.ErrConflict
-	}
-	// 使用本单实际修订的材料用途，不接受其他修订的同名字段。
-	if err := (entryUseCheck{u.Store, d}).require(ctx, tx, row, field); err != nil {
-		return "", err
-	}
-	raw, err := u.Store.Keys.verify(row)
-	defer clear(raw)
-	if err != nil {
-		return "", err
-	}
-	return entrySecretValue(key, raw)
+	return form.Content.Fields[key].Ref
 }
 
 // entryUseCheck 一次解封的用途核对上下文，持锁原单一经确定不再更换。
@@ -120,18 +181,32 @@ type entryUseCheck struct {
 
 // require 同一密文按该字段验证账套、公司、登记人和计期。
 func (c entryUseCheck) require(ctx context.Context, tx *ent.Tx, row *ent.HcmPerSecret, field string) error {
-	d := c.docket
 	uses, err := c.store.Uses.readable(ctx, tx, []SecretLink{reference(row).Freeze()})
 	if err != nil {
 		return err
 	}
-	q := SecretRead{Ref: reference(row), Book: d.BookID, Scope: entryUse(d, 0, field).Scope}
+	return c.check(tx, row, field, uses)
+}
+
+// check 成对补交和批量解封统一按已锁使用份额核对字段。
+func (c entryUseCheck) check(tx *ent.Tx, row *ent.HcmPerSecret, field string, uses []*ent.HcmPerRetention) error {
+	d := c.docket
+	q := SecretRead{Ref: reference(row), Book: d.BookID, Scope: unsealScope(d, field)}
 	share := comparisonShare(q, uses)
+	// 用途必须仍开放，并绑定本单、本人和公司。
 	if share == nil || !usable(share) || !viewID(share.CaseID, d.CaseID) || share.SubjectKey == nil || *share.SubjectKey != d.SubjectKey || share.CompanyKey == nil || *share.CompanyKey != d.CompanyKey {
 		return roles.ErrConflict
 	}
 	targetGuard(tx, share)
 	return nil
+}
+
+// unsealScope 普通资料随修订隔离，代录原因使用发单时已核准的独立用途。
+func unsealScope(d *ent.HcmPerDocket, field string) string {
+	if field == "proxy.reason" {
+		return "entry/proxy"
+	}
+	return entryUse(d, 0, field).Scope
 }
 
 // entrySecretScope 两个卡字段共用开户行名下的同一份密文用途，证件按各自用途读取。
@@ -145,6 +220,8 @@ func entrySecretScope(key string) (string, string) {
 		return key, "ID"
 	case "bank.name", "bank.number":
 		return "bank.name", "CARD"
+	case "proxy.reason":
+		return key, "REASON"
 	default:
 		return key, "PROFILE"
 	}
@@ -164,4 +241,47 @@ func entrySecretValue(key string, raw []byte) (string, error) {
 		return card["name"], nil
 	}
 	return card["number"], nil
+}
+
+// CurrentValues 授权交集内的普通字段走本单解封，锁内核准的共用字段走本人现值读取。
+func (u EntryUnseal) CurrentValues(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery) (map[string]string, error) {
+	keys, err := u.ready(ctx, tx, q)
+	if err != nil {
+		return nil, err
+	}
+	own, shared := q.currentGroups(keys)
+	// 共用字段也必须是本单当前引用，且当前工作已经核实。
+	if _, err = q.currentRefs(shared); err != nil {
+		return nil, err
+	}
+	if len(shared) > 0 && !q.Form.shared {
+		return nil, roles.ErrConflict
+	}
+	r := selfValueRead{entry: SelfEntry{Form: q.Form, Row: q.Docket}, ctx: ctx, tx: tx, store: u.Store, out: map[string]string{}}
+	if err = r.own(own); err != nil {
+		return nil, err
+	}
+	if err = r.shared(shared); err != nil {
+		return nil, err
+	}
+	return r.out, nil
+}
+
+// currentGroups 先按字段授权收窄，再分别核对本单密文和共用现值。
+func (q EntryUnsealQuery) currentGroups(keys []string) ([]string, []string) {
+	own, shared := selfValueGroups(q.Form)
+	filter := func(k string) bool { return !slices.Contains(keys, k) }
+	own, shared = slices.DeleteFunc(own, filter), slices.DeleteFunc(shared, filter)
+	return own, shared
+}
+
+// ready 密钥和使用范围缺一不可，入口不接受未持锁单据。
+func (u EntryUnseal) ready(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery) ([]string, error) {
+	if ctx == nil || tx == nil || u.Store.Keys == nil || u.Store.Uses.Clock == nil || u.Store.Uses.Scopes == nil {
+		return nil, errSecretFault
+	}
+	if err := q.check(u.Store.Keys.tenant); err != nil {
+		return nil, err
+	}
+	return q.wanted()
 }

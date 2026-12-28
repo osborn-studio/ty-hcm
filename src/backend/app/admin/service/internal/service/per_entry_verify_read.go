@@ -32,7 +32,7 @@ func confirmationLabel(st directory.VerifyState) string {
 		return "本人已确认"
 	case "WITNESSED":
 		return "已当面核对"
-	case "DISPUTED", "UPHELD", "CORRECTED":
+	case "DISPUTED", "UPHELD", "CORRECTED", "REOPEN":
 		return "本人说有误"
 	default:
 		return "本人未确认"
@@ -46,6 +46,8 @@ func disputeState(p directory.VerifyPerson) string {
 		return "CHECK"
 	case "UPHELD", "CORRECTED":
 		return "ACCEPT"
+	case "REOPEN":
+		return "REOPEN"
 	default:
 		return ""
 	}

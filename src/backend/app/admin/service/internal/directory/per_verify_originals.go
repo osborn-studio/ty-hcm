@@ -39,15 +39,15 @@ func (a EntryOriginalAccess) Route(ctx context.Context, id, asset, edition int64
 // 同一阶段、核验职责、当前经办和当前件版都在进入仓储前先拒绝。
 func (t *approvalTicket) entryVerifyRoute(asset, edition int64) (per.ViewRoute, error) {
 	d := t.owners.docket
-	if t.me == nil || !verifyDocketStage(d.Stage) || !t.verifyPermit(t.me, "") {
+	if t.me == nil || !verifyDocketStage(d.Stage) {
 		return per.ViewRoute{}, ErrForbidden
 	}
-	// 核验阶段只认当前经办；待到岗阶段只按核验职责放开证件页。
+	// 核验阶段只认当前经办；待到岗按改期核验或当面核对分权。
 	if d.Stage != "ARRIVAL" && (int64(t.me.MembershipID) != d.OwnerMember || t.me.BindingID != d.OwnerBindingID) {
 		return per.ViewRoute{}, ErrForbidden
 	}
 	set, err := data.VerifyOriginal(d, asset, edition)
-	if err != nil || len(set.Files) != 1 || d.Stage == "ARRIVAL" && !per.IdentityCategory(set.Files[0].Category) {
+	if err != nil || len(set.Files) != 1 || !t.entryOriginalPermit(set.Files[0].Category) {
 		return per.ViewRoute{}, ErrForbidden
 	}
 	return per.ViewRoute{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, User: int64(t.Actor.UserID),
@@ -81,17 +81,14 @@ func (a EntryOriginalAccess) revision(ctx context.Context, tx *ent.Tx, q per.Vie
 	if err != nil {
 		return per.OriginalSet{}, ErrForbidden
 	}
-	// 待到岗阶段只用于改期到期重核，只开放证件页。
-	if doc.Stage == "ARRIVAL" && !per.IdentityCategory(set.Files[0].Category) {
-		return per.OriginalSet{}, ErrForbidden
-	}
+	// 用途授权由 authorize 按本次锁内访问人和实际原件统一判断。
 	return set, nil
 }
 
 // authorize 核验职责和当前经办缺一不可，到岗阶段只放宽经办限制。
 func (a EntryOriginalAccess) authorize(ctx context.Context, tx *ent.Tx, r per.ViewRoute, set per.OriginalSet) (per.ViewGrant, error) {
 	t, d, err := a.current(ctx, tx, r)
-	if err != nil || len(set.Files) != 1 || !t.verifyPermit(t.me, per.OriginalField(set.Files[0].Category)) {
+	if err != nil || len(set.Files) != 1 || !t.entryOriginalPermit(set.Files[0].Category) {
 		return per.ViewGrant{}, ErrForbidden
 	}
 	return per.ViewGrant{Route: r, Member: int64(t.me.MembershipID), Qualification: t.Guard,
@@ -127,7 +124,7 @@ func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.View
 	t := rows[0]
 	d := t.owners.docket
 	if t.me == nil || d.RevisionID != r.Revision || d.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||
-		int64(t.Actor.UserID) != r.User || !verifyDocketStage(d.Stage) || !t.verifyPermit(t.me, "") {
+		int64(t.Actor.UserID) != r.User || !verifyDocketStage(d.Stage) {
 		return nil, nil, ErrForbidden
 	}
 	// 核验阶段只有当前经办可看；待到岗阶段按核验职责放开改期重核。
@@ -157,4 +154,23 @@ func originalPurpose(field string) string {
 		return "original"
 	}
 	return "read"
+}
+
+// entryOriginalPermit 改期核验仅看证件，待到岗代录另须整份当面核对授权才能看卡。
+func (t *approvalTicket) entryOriginalPermit(category string) bool {
+	d := t.owners.docket
+	field := per.OriginalField(category)
+	if (d.Stage == "VERIFY" || per.IdentityCategory(category)) && t.verifyPermit(t.me, field) {
+		return true
+	}
+	// 单有现场查验权、单有核验权或本人填写均不得取代完整当面核对权。
+	if d.Stage != "ARRIVAL" || d.FillMode != "PROXY" {
+		return false
+	}
+	w, err := t.verifyLoad("inPerson")
+	if err != nil {
+		return false
+	}
+	_, ok := w.WitnessRight()
+	return ok && (field == "identity.photo" || field == "bank.photo")
 }

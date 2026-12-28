@@ -30,6 +30,9 @@ func (k reviewDocket) recheckShared(ctx context.Context, tx *ent.Tx, f *EntryFor
 // acceptShared 本人再次打开表单前同时撤回旧的核验和确认。
 func (k reviewDocket) acceptShared(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerProfile, grant sharedIssue) error {
 	f := grant.form
+	if err := k.refreshAccess(ctx, tx, false); err != nil {
+		return err
+	}
 	// 共用资料限于本人有在职用途的版本，按新原单独立登记。
 	if err := grant.authorize(ctx, tx, rows); err != nil {
 		return err

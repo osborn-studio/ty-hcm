@@ -36,10 +36,11 @@ type FormValue struct {
 
 // FormReturn 补交项以退回时的版本为基准，确认只读项不得改值。
 type FormReturn struct {
-	Reason   int64   `json:"reason,string"`      // 逐项原因引用
-	More     []int64 `json:"more,omitempty"`     // 同一补交项的其余独立原因引用
-	Edition  int64   `json:"edition,string"`     // 待更新或重新核对的版本
-	ReadOnly bool    `json:"readOnly,omitempty"` // 只需重认
+	Recollect bool    `json:"recollect,omitempty"` // 末份工作截止后系统点名重采
+	Reason    int64   `json:"reason,string"`       // 逐项原因引用
+	More      []int64 `json:"more,omitempty"`      // 同一补交项的其余独立原因引用
+	Edition   int64   `json:"edition,string"`      // 待更新或重新核对的版本
+	ReadOnly  bool    `json:"readOnly,omitempty"`  // 只需重认
 }
 
 // FormContent 落库值只保存受控引用及核验依赖。
@@ -177,7 +178,7 @@ func (f EntryForm) CanEdit(key string) bool {
 	}
 	item, ok := f.Content.Returns[key]
 	if f.Stage == "SUPPLEMENT" {
-		return ok && (item.Reason > 0 || f.Content.RetakePhoto(key)) && !item.ReadOnly
+		return ok && (item.Reason > 0 || f.Content.requiresRecollection(key)) && !item.ReadOnly
 	}
 	return f.Stage == "FILL" && (!ok || !item.ReadOnly)
 }

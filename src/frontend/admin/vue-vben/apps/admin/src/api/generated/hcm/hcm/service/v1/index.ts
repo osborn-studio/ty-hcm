@@ -3034,11 +3034,38 @@ export type EntryProxySwitchRequest = {
 // 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
 export type EntryProxySaveRequest = {
   checked: { [key: string]: string } | undefined;
+  correctionReason: string | undefined;
   requestId: string | undefined;
   submit: boolean | undefined;
   target: EntryVerifyTarget | undefined;
   updateMask: string[] | undefined;
   values: { [key: string]: string } | undefined;
+};
+
+// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
+export type EntryProxyUploadRequest = {
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 代录上传回执只返回进度和合件后的原件定位。
+export type EntryProxyUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
 };
 
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。

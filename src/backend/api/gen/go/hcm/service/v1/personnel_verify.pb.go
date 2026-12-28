@@ -214,15 +214,16 @@ func (x *EntryProxySwitchRequest) GetReason() *EntryProxyReason {
 
 // 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
 type EntryProxySaveRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Target        *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
-	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Submit        bool                   `protobuf:"varint,3,opt,name=submit,proto3" json:"submit,omitempty"`                                                                             // 提交后进入待核验
-	UpdateMask    []string               `protobuf:"bytes,4,rep,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`                                                    // 实际变更字段
-	Values        map[string]string      `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`    // 仅掩码内字段
-	Checked       map[string]int64       `protobuf:"bytes,6,rep,name=checked,proto3" json:"checked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 经办核过的本版只读项
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Target           *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	RequestId        string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Submit           bool                   `protobuf:"varint,3,opt,name=submit,proto3" json:"submit,omitempty"`                                                                             // 提交后进入待核验
+	UpdateMask       []string               `protobuf:"bytes,4,rep,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`                                                    // 实际变更字段
+	Values           map[string]string      `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`    // 仅掩码内字段
+	Checked          map[string]int64       `protobuf:"bytes,6,rep,name=checked,proto3" json:"checked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 经办核过的本版只读项
+	CorrectionReason string                 `protobuf:"bytes,7,opt,name=correction_reason,json=correctionReason,proto3" json:"correction_reason,omitempty"`                                  // 处理本人异议时的更正说明，由服务器密封保存
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *EntryProxySaveRequest) Reset() {
@@ -297,6 +298,231 @@ func (x *EntryProxySaveRequest) GetChecked() map[string]int64 {
 	return nil
 }
 
+func (x *EntryProxySaveRequest) GetCorrectionReason() string {
+	if x != nil {
+		return x.CorrectionReason
+	}
+	return ""
+}
+
+// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
+type EntryProxyUploadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Phase         string                 `protobuf:"bytes,3,opt,name=phase,proto3" json:"phase,omitempty"`        // BEGIN、PART 或 ATTACH
+	Category      string                 `protobuf:"bytes,4,opt,name=category,proto3" json:"category,omitempty"`  // ID_FRONT、ID_BACK、ID_BOTH、ID_INFO 或 BANK_CARD
+	Sequence      int32                  `protobuf:"varint,5,opt,name=sequence,proto3" json:"sequence,omitempty"` // 同类序号
+	Edition       int64                  `protobuf:"varint,6,opt,name=edition,proto3" json:"edition,omitempty"`   // 服务端要求的下一版
+	Extension     string                 `protobuf:"bytes,7,opt,name=extension,proto3" json:"extension,omitempty"`
+	Size          int64                  `protobuf:"varint,8,opt,name=size,proto3" json:"size,omitempty"`
+	Digest        string                 `protobuf:"bytes,9,opt,name=digest,proto3" json:"digest,omitempty"`
+	Ordinal       int32                  `protobuf:"varint,10,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	Content       []byte                 `protobuf:"bytes,11,opt,name=content,proto3" json:"content,omitempty"`
+	PartDigest    string                 `protobuf:"bytes,12,opt,name=part_digest,json=partDigest,proto3" json:"part_digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryProxyUploadRequest) Reset() {
+	*x = EntryProxyUploadRequest{}
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryProxyUploadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryProxyUploadRequest) ProtoMessage() {}
+
+func (x *EntryProxyUploadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryProxyUploadRequest.ProtoReflect.Descriptor instead.
+func (*EntryProxyUploadRequest) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *EntryProxyUploadRequest) GetTarget() *EntryVerifyTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *EntryProxyUploadRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *EntryProxyUploadRequest) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *EntryProxyUploadRequest) GetCategory() string {
+	if x != nil {
+		return x.Category
+	}
+	return ""
+}
+
+func (x *EntryProxyUploadRequest) GetSequence() int32 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadRequest) GetEdition() int64 {
+	if x != nil {
+		return x.Edition
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadRequest) GetExtension() string {
+	if x != nil {
+		return x.Extension
+	}
+	return ""
+}
+
+func (x *EntryProxyUploadRequest) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadRequest) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *EntryProxyUploadRequest) GetOrdinal() int32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadRequest) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *EntryProxyUploadRequest) GetPartDigest() string {
+	if x != nil {
+		return x.PartDigest
+	}
+	return ""
+}
+
+// 代录上传回执只返回进度和合件后的原件定位。
+type EntryProxyUploadReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UploadId      int64                  `protobuf:"varint,1,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	CommandId     int64                  `protobuf:"varint,2,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Received      int32                  `protobuf:"varint,3,opt,name=received,proto3" json:"received,omitempty"`
+	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	AssetId       int64                  `protobuf:"varint,5,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	AssetEdition  int64                  `protobuf:"varint,6,opt,name=asset_edition,json=assetEdition,proto3" json:"asset_edition,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryProxyUploadReply) Reset() {
+	*x = EntryProxyUploadReply{}
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryProxyUploadReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryProxyUploadReply) ProtoMessage() {}
+
+func (x *EntryProxyUploadReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryProxyUploadReply.ProtoReflect.Descriptor instead.
+func (*EntryProxyUploadReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *EntryProxyUploadReply) GetUploadId() int64 {
+	if x != nil {
+		return x.UploadId
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadReply) GetCommandId() int64 {
+	if x != nil {
+		return x.CommandId
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadReply) GetReceived() int32 {
+	if x != nil {
+		return x.Received
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadReply) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *EntryProxyUploadReply) GetAssetId() int64 {
+	if x != nil {
+		return x.AssetId
+	}
+	return 0
+}
+
+func (x *EntryProxyUploadReply) GetAssetEdition() int64 {
+	if x != nil {
+		return x.AssetEdition
+	}
+	return 0
+}
+
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
 type EntryMaterialViewRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -309,7 +535,7 @@ type EntryMaterialViewRequest struct {
 
 func (x *EntryMaterialViewRequest) Reset() {
 	*x = EntryMaterialViewRequest{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -321,7 +547,7 @@ func (x *EntryMaterialViewRequest) String() string {
 func (*EntryMaterialViewRequest) ProtoMessage() {}
 
 func (x *EntryMaterialViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +560,7 @@ func (x *EntryMaterialViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryMaterialViewRequest.ProtoReflect.Descriptor instead.
 func (*EntryMaterialViewRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *EntryMaterialViewRequest) GetCaseId() string {
@@ -371,7 +597,7 @@ type EntryMaterialBody struct {
 
 func (x *EntryMaterialBody) Reset() {
 	*x = EntryMaterialBody{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -383,7 +609,7 @@ func (x *EntryMaterialBody) String() string {
 func (*EntryMaterialBody) ProtoMessage() {}
 
 func (x *EntryMaterialBody) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -396,7 +622,7 @@ func (x *EntryMaterialBody) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryMaterialBody.ProtoReflect.Descriptor instead.
 func (*EntryMaterialBody) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *EntryMaterialBody) GetContent() []byte {
@@ -440,7 +666,7 @@ type EntryMaterialViewAck struct {
 
 func (x *EntryMaterialViewAck) Reset() {
 	*x = EntryMaterialViewAck{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -452,7 +678,7 @@ func (x *EntryMaterialViewAck) String() string {
 func (*EntryMaterialViewAck) ProtoMessage() {}
 
 func (x *EntryMaterialViewAck) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -465,7 +691,7 @@ func (x *EntryMaterialViewAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryMaterialViewAck.ProtoReflect.Descriptor instead.
 func (*EntryMaterialViewAck) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *EntryMaterialViewAck) GetCaseId() string {
@@ -516,7 +742,7 @@ type EntryItemVerifyRequest struct {
 
 func (x *EntryItemVerifyRequest) Reset() {
 	*x = EntryItemVerifyRequest{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -528,7 +754,7 @@ func (x *EntryItemVerifyRequest) String() string {
 func (*EntryItemVerifyRequest) ProtoMessage() {}
 
 func (x *EntryItemVerifyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -541,7 +767,7 @@ func (x *EntryItemVerifyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryItemVerifyRequest.ProtoReflect.Descriptor instead.
 func (*EntryItemVerifyRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EntryItemVerifyRequest) GetTarget() *EntryVerifyTarget {
@@ -634,7 +860,7 @@ type EntryDisputeResolveRequest struct {
 
 func (x *EntryDisputeResolveRequest) Reset() {
 	*x = EntryDisputeResolveRequest{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -646,7 +872,7 @@ func (x *EntryDisputeResolveRequest) String() string {
 func (*EntryDisputeResolveRequest) ProtoMessage() {}
 
 func (x *EntryDisputeResolveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -659,7 +885,7 @@ func (x *EntryDisputeResolveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryDisputeResolveRequest.ProtoReflect.Descriptor instead.
 func (*EntryDisputeResolveRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{8}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *EntryDisputeResolveRequest) GetTarget() *EntryVerifyTarget {
@@ -701,7 +927,7 @@ type EntryWitnessItem struct {
 
 func (x *EntryWitnessItem) Reset() {
 	*x = EntryWitnessItem{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[9]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +939,7 @@ func (x *EntryWitnessItem) String() string {
 func (*EntryWitnessItem) ProtoMessage() {}
 
 func (x *EntryWitnessItem) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[9]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +952,7 @@ func (x *EntryWitnessItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryWitnessItem.ProtoReflect.Descriptor instead.
 func (*EntryWitnessItem) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{9}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *EntryWitnessItem) GetGeneration() int32 {
@@ -757,7 +983,7 @@ type EntryWitnessRequest struct {
 
 func (x *EntryWitnessRequest) Reset() {
 	*x = EntryWitnessRequest{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[10]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +995,7 @@ func (x *EntryWitnessRequest) String() string {
 func (*EntryWitnessRequest) ProtoMessage() {}
 
 func (x *EntryWitnessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[10]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,7 +1008,7 @@ func (x *EntryWitnessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryWitnessRequest.ProtoReflect.Descriptor instead.
 func (*EntryWitnessRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{10}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *EntryWitnessRequest) GetTarget() *EntryVerifyTarget {
@@ -830,7 +1056,7 @@ type EntryVerifyReadRequest struct {
 
 func (x *EntryVerifyReadRequest) Reset() {
 	*x = EntryVerifyReadRequest{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -842,7 +1068,7 @@ func (x *EntryVerifyReadRequest) String() string {
 func (*EntryVerifyReadRequest) ProtoMessage() {}
 
 func (x *EntryVerifyReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -855,7 +1081,7 @@ func (x *EntryVerifyReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryVerifyReadRequest.ProtoReflect.Descriptor instead.
 func (*EntryVerifyReadRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{11}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *EntryVerifyReadRequest) GetCaseId() string {
@@ -881,7 +1107,7 @@ type EntryVerifyItemView struct {
 
 func (x *EntryVerifyItemView) Reset() {
 	*x = EntryVerifyItemView{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +1119,7 @@ func (x *EntryVerifyItemView) String() string {
 func (*EntryVerifyItemView) ProtoMessage() {}
 
 func (x *EntryVerifyItemView) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +1132,7 @@ func (x *EntryVerifyItemView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryVerifyItemView.ProtoReflect.Descriptor instead.
 func (*EntryVerifyItemView) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{12}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *EntryVerifyItemView) GetItem() string {
@@ -973,7 +1199,7 @@ type EntryVerificationView struct {
 
 func (x *EntryVerificationView) Reset() {
 	*x = EntryVerificationView{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[13]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -985,7 +1211,7 @@ func (x *EntryVerificationView) String() string {
 func (*EntryVerificationView) ProtoMessage() {}
 
 func (x *EntryVerificationView) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[13]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -998,7 +1224,7 @@ func (x *EntryVerificationView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryVerificationView.ProtoReflect.Descriptor instead.
 func (*EntryVerificationView) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{13}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *EntryVerificationView) GetTarget() *EntryVerifyTarget {
@@ -1056,7 +1282,7 @@ type EntryVerifyReceipt struct {
 
 func (x *EntryVerifyReceipt) Reset() {
 	*x = EntryVerifyReceipt{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[14]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1068,7 +1294,7 @@ func (x *EntryVerifyReceipt) String() string {
 func (*EntryVerifyReceipt) ProtoMessage() {}
 
 func (x *EntryVerifyReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[14]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1081,7 +1307,7 @@ func (x *EntryVerifyReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryVerifyReceipt.ProtoReflect.Descriptor instead.
 func (*EntryVerifyReceipt) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{14}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EntryVerifyReceipt) GetTarget() *EntryVerifyTarget {
@@ -1124,7 +1350,7 @@ type ApprovalOriginalViewRequest struct {
 
 func (x *ApprovalOriginalViewRequest) Reset() {
 	*x = ApprovalOriginalViewRequest{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[15]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1136,7 +1362,7 @@ func (x *ApprovalOriginalViewRequest) String() string {
 func (*ApprovalOriginalViewRequest) ProtoMessage() {}
 
 func (x *ApprovalOriginalViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[15]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1149,7 +1375,7 @@ func (x *ApprovalOriginalViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalOriginalViewRequest.ProtoReflect.Descriptor instead.
 func (*ApprovalOriginalViewRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{15}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ApprovalOriginalViewRequest) GetCaseId() string {
@@ -1186,7 +1412,7 @@ type ApprovalOriginalViewAck struct {
 
 func (x *ApprovalOriginalViewAck) Reset() {
 	*x = ApprovalOriginalViewAck{}
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1198,7 +1424,7 @@ func (x *ApprovalOriginalViewAck) String() string {
 func (*ApprovalOriginalViewAck) ProtoMessage() {}
 
 func (x *ApprovalOriginalViewAck) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_personnel_verify_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1211,7 +1437,7 @@ func (x *ApprovalOriginalViewAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalOriginalViewAck.ProtoReflect.Descriptor instead.
 func (*ApprovalOriginalViewAck) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{16}
+	return file_hcm_service_v1_personnel_verify_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ApprovalOriginalViewAck) GetCaseId() string {
@@ -1262,7 +1488,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x02 \x01(\tR\trequestId\x12\x14\n" +
 	"\x05proxy\x18\x03 \x01(\bR\x05proxy\x128\n" +
-	"\x06reason\x18\x04 \x01(\v2 .hcm.service.v1.EntryProxyReasonR\x06reason\"\xba\x03\n" +
+	"\x06reason\x18\x04 \x01(\v2 .hcm.service.v1.EntryProxyReasonR\x06reason\"\xe7\x03\n" +
 	"\x15EntryProxySaveRequest\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x1d\n" +
 	"\n" +
@@ -1271,13 +1497,38 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\vupdate_mask\x18\x04 \x03(\tR\n" +
 	"updateMask\x12I\n" +
 	"\x06values\x18\x05 \x03(\v21.hcm.service.v1.EntryProxySaveRequest.ValuesEntryR\x06values\x12L\n" +
-	"\achecked\x18\x06 \x03(\v22.hcm.service.v1.EntryProxySaveRequest.CheckedEntryR\achecked\x1a9\n" +
+	"\achecked\x18\x06 \x03(\v22.hcm.service.v1.EntryProxySaveRequest.CheckedEntryR\achecked\x12+\n" +
+	"\x11correction_reason\x18\a \x01(\tR\x10correctionReason\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
 	"\fCheckedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"h\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xfa\x02\n" +
+	"\x17EntryProxyUploadRequest\x129\n" +
+	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x12\x14\n" +
+	"\x05phase\x18\x03 \x01(\tR\x05phase\x12\x1a\n" +
+	"\bcategory\x18\x04 \x01(\tR\bcategory\x12\x1a\n" +
+	"\bsequence\x18\x05 \x01(\x05R\bsequence\x12\x18\n" +
+	"\aedition\x18\x06 \x01(\x03R\aedition\x12\x1c\n" +
+	"\textension\x18\a \x01(\tR\textension\x12\x12\n" +
+	"\x04size\x18\b \x01(\x03R\x04size\x12\x16\n" +
+	"\x06digest\x18\t \x01(\tR\x06digest\x12\x18\n" +
+	"\aordinal\x18\n" +
+	" \x01(\x05R\aordinal\x12\x18\n" +
+	"\acontent\x18\v \x01(\fR\acontent\x12\x1f\n" +
+	"\vpart_digest\x18\f \x01(\tR\n" +
+	"partDigest\"\xc5\x01\n" +
+	"\x15EntryProxyUploadReply\x12\x1b\n" +
+	"\tupload_id\x18\x01 \x01(\x03R\buploadId\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x02 \x01(\x03R\tcommandId\x12\x1a\n" +
+	"\breceived\x18\x03 \x01(\x05R\breceived\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x19\n" +
+	"\basset_id\x18\x05 \x01(\x03R\aassetId\x12#\n" +
+	"\rasset_edition\x18\x06 \x01(\x03R\fassetEdition\"h\n" +
 	"\x18EntryMaterialViewRequest\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x19\n" +
 	"\basset_id\x18\x02 \x01(\tR\aassetId\x12\x18\n" +
@@ -1384,50 +1635,53 @@ func file_hcm_service_v1_personnel_verify_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_verify_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_verify_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_hcm_service_v1_personnel_verify_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_hcm_service_v1_personnel_verify_proto_goTypes = []any{
 	(*EntryVerifyTarget)(nil),           // 0: hcm.service.v1.EntryVerifyTarget
 	(*EntryProxyReason)(nil),            // 1: hcm.service.v1.EntryProxyReason
 	(*EntryProxySwitchRequest)(nil),     // 2: hcm.service.v1.EntryProxySwitchRequest
 	(*EntryProxySaveRequest)(nil),       // 3: hcm.service.v1.EntryProxySaveRequest
-	(*EntryMaterialViewRequest)(nil),    // 4: hcm.service.v1.EntryMaterialViewRequest
-	(*EntryMaterialBody)(nil),           // 5: hcm.service.v1.EntryMaterialBody
-	(*EntryMaterialViewAck)(nil),        // 6: hcm.service.v1.EntryMaterialViewAck
-	(*EntryItemVerifyRequest)(nil),      // 7: hcm.service.v1.EntryItemVerifyRequest
-	(*EntryDisputeResolveRequest)(nil),  // 8: hcm.service.v1.EntryDisputeResolveRequest
-	(*EntryWitnessItem)(nil),            // 9: hcm.service.v1.EntryWitnessItem
-	(*EntryWitnessRequest)(nil),         // 10: hcm.service.v1.EntryWitnessRequest
-	(*EntryVerifyReadRequest)(nil),      // 11: hcm.service.v1.EntryVerifyReadRequest
-	(*EntryVerifyItemView)(nil),         // 12: hcm.service.v1.EntryVerifyItemView
-	(*EntryVerificationView)(nil),       // 13: hcm.service.v1.EntryVerificationView
-	(*EntryVerifyReceipt)(nil),          // 14: hcm.service.v1.EntryVerifyReceipt
-	(*ApprovalOriginalViewRequest)(nil), // 15: hcm.service.v1.ApprovalOriginalViewRequest
-	(*ApprovalOriginalViewAck)(nil),     // 16: hcm.service.v1.ApprovalOriginalViewAck
-	nil,                                 // 17: hcm.service.v1.EntryProxySaveRequest.ValuesEntry
-	nil,                                 // 18: hcm.service.v1.EntryProxySaveRequest.CheckedEntry
-	nil,                                 // 19: hcm.service.v1.EntryWitnessRequest.ItemsEntry
-	nil,                                 // 20: hcm.service.v1.EntryWitnessRequest.AcknowledgedEntry
+	(*EntryProxyUploadRequest)(nil),     // 4: hcm.service.v1.EntryProxyUploadRequest
+	(*EntryProxyUploadReply)(nil),       // 5: hcm.service.v1.EntryProxyUploadReply
+	(*EntryMaterialViewRequest)(nil),    // 6: hcm.service.v1.EntryMaterialViewRequest
+	(*EntryMaterialBody)(nil),           // 7: hcm.service.v1.EntryMaterialBody
+	(*EntryMaterialViewAck)(nil),        // 8: hcm.service.v1.EntryMaterialViewAck
+	(*EntryItemVerifyRequest)(nil),      // 9: hcm.service.v1.EntryItemVerifyRequest
+	(*EntryDisputeResolveRequest)(nil),  // 10: hcm.service.v1.EntryDisputeResolveRequest
+	(*EntryWitnessItem)(nil),            // 11: hcm.service.v1.EntryWitnessItem
+	(*EntryWitnessRequest)(nil),         // 12: hcm.service.v1.EntryWitnessRequest
+	(*EntryVerifyReadRequest)(nil),      // 13: hcm.service.v1.EntryVerifyReadRequest
+	(*EntryVerifyItemView)(nil),         // 14: hcm.service.v1.EntryVerifyItemView
+	(*EntryVerificationView)(nil),       // 15: hcm.service.v1.EntryVerificationView
+	(*EntryVerifyReceipt)(nil),          // 16: hcm.service.v1.EntryVerifyReceipt
+	(*ApprovalOriginalViewRequest)(nil), // 17: hcm.service.v1.ApprovalOriginalViewRequest
+	(*ApprovalOriginalViewAck)(nil),     // 18: hcm.service.v1.ApprovalOriginalViewAck
+	nil,                                 // 19: hcm.service.v1.EntryProxySaveRequest.ValuesEntry
+	nil,                                 // 20: hcm.service.v1.EntryProxySaveRequest.CheckedEntry
+	nil,                                 // 21: hcm.service.v1.EntryWitnessRequest.ItemsEntry
+	nil,                                 // 22: hcm.service.v1.EntryWitnessRequest.AcknowledgedEntry
 }
 var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.EntryProxySwitchRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
 	1,  // 1: hcm.service.v1.EntryProxySwitchRequest.reason:type_name -> hcm.service.v1.EntryProxyReason
 	0,  // 2: hcm.service.v1.EntryProxySaveRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	17, // 3: hcm.service.v1.EntryProxySaveRequest.values:type_name -> hcm.service.v1.EntryProxySaveRequest.ValuesEntry
-	18, // 4: hcm.service.v1.EntryProxySaveRequest.checked:type_name -> hcm.service.v1.EntryProxySaveRequest.CheckedEntry
-	0,  // 5: hcm.service.v1.EntryItemVerifyRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	0,  // 6: hcm.service.v1.EntryDisputeResolveRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	0,  // 7: hcm.service.v1.EntryWitnessRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	19, // 8: hcm.service.v1.EntryWitnessRequest.items:type_name -> hcm.service.v1.EntryWitnessRequest.ItemsEntry
-	20, // 9: hcm.service.v1.EntryWitnessRequest.acknowledged:type_name -> hcm.service.v1.EntryWitnessRequest.AcknowledgedEntry
-	0,  // 10: hcm.service.v1.EntryVerificationView.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	12, // 11: hcm.service.v1.EntryVerificationView.items:type_name -> hcm.service.v1.EntryVerifyItemView
-	0,  // 12: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	9,  // 13: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	19, // 3: hcm.service.v1.EntryProxySaveRequest.values:type_name -> hcm.service.v1.EntryProxySaveRequest.ValuesEntry
+	20, // 4: hcm.service.v1.EntryProxySaveRequest.checked:type_name -> hcm.service.v1.EntryProxySaveRequest.CheckedEntry
+	0,  // 5: hcm.service.v1.EntryProxyUploadRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	0,  // 6: hcm.service.v1.EntryItemVerifyRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	0,  // 7: hcm.service.v1.EntryDisputeResolveRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	0,  // 8: hcm.service.v1.EntryWitnessRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	21, // 9: hcm.service.v1.EntryWitnessRequest.items:type_name -> hcm.service.v1.EntryWitnessRequest.ItemsEntry
+	22, // 10: hcm.service.v1.EntryWitnessRequest.acknowledged:type_name -> hcm.service.v1.EntryWitnessRequest.AcknowledgedEntry
+	0,  // 11: hcm.service.v1.EntryVerificationView.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	14, // 12: hcm.service.v1.EntryVerificationView.items:type_name -> hcm.service.v1.EntryVerifyItemView
+	0,  // 13: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	11, // 14: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_verify_proto_init() }
@@ -1436,14 +1690,14 @@ func file_hcm_service_v1_personnel_verify_proto_init() {
 		return
 	}
 	file_hcm_service_v1_platform_proto_init()
-	file_hcm_service_v1_personnel_verify_proto_msgTypes[7].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_verify_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_verify_proto_rawDesc), len(file_hcm_service_v1_personnel_verify_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

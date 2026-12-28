@@ -102,10 +102,10 @@ func TestPER0028EditedAfterSubmitHTTP(t *testing.T) {
 	require.Equal(t, first.PersonID, *old.CandidateID)
 	decideRevision28(t, x, d.RevisionID)
 	// 提交后更正证件号码，已完成的异人结论不能再沿用。
-	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SAVE"), map[string]string{"identity.kind": "CN_ID", "identity.number": document0037(9)})
+	v.finalSave0036(t, x, map[string]string{"identity.kind": "CN_ID", "identity.number": document0037(9)}, false)
 	require.Equal(t, "INVALID", x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).State)
 	require.Equal(t, "VERIFY", x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID).Stage)
-	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SUBMIT"), nil)
+	v.finalSave0036(t, x, nil, true)
 	finishReissued28(t, x, v, d)
 }
 
@@ -277,7 +277,7 @@ func verifyEntrySubmit28(t *testing.T, v *intake0035, doc *ent.HcmPerDocket) obj
 	t.Helper()
 	v.d = doc
 	v.readDraft0037(t)
-	verifyPhotoFields28(t, v)
+	v.verifyAllEntries37(t)
 	return approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 }
 

@@ -4,11 +4,11 @@ package directory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	access "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -92,12 +92,8 @@ func (x *VerifyWork) stateBase(form data.EntryForm) (VerifyState, error) {
 	s := VerifyState{Case: d.CaseID, Revision: d.RevisionID, Epoch: d.FillEpoch, Stage: d.Stage, Mode: d.FillMode,
 		Version: d.Version, Start: d.EffectiveOn.Format(time.DateOnly), Generations: map[string]int32{},
 		Owner: VerifyOwner{Member: d.OwnerMember, Binding: d.OwnerBindingID, Epoch: d.OwnerEpoch, Actor: x.Actor.PersonKey}}
-	// 本人入口失效和同名未清都会让核验停在原处，不在这里放宽。
-	ok, err := x.loginUnavailable(x.t.ctx)
-	if err != nil {
-		return VerifyState{}, err
-	}
-	s.LoginUnavailable = ok
+	// 登录状态只作提示，无权代替 HR 的当面无法登录声明。
+	var err error
 	if s.DuplicateClear, err = x.duplicatesClear(); err != nil {
 		return VerifyState{}, err
 	}
@@ -110,26 +106,10 @@ func (x *VerifyWork) duplicatesClear() (bool, error) {
 	if err == nil {
 		return true, nil
 	}
-	if err == ErrConflict {
+	if errors.Is(err, ErrConflict) || errors.Is(err, flow.ErrConflict) {
 		return false, nil
 	}
 	return false, err
-}
-
-// loginUnavailable 本人入口全部失效、过期或从未生效时才算无法登录。
-func (x *VerifyWork) loginUnavailable(ctx context.Context) (bool, error) {
-	d := x.Doc
-	rows, err := x.t.Tx.HcmPerEntryAccess.Query().Where(access.TenantID(d.TenantID), access.BookID(d.BookID),
-		access.CaseID(d.CaseID), access.StateIn("WRITABLE", "READ_ONLY")).All(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, row := range rows {
-		if row.ExpiresAt == nil || row.ExpiresAt.After(x.t.Now) {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 // fillConclusions 取每项最高代的当前结论，作废行不参与。
@@ -225,8 +205,11 @@ type proxyBasis struct {
 
 // fillPerson 本人意见和当面证据只认当前修订最后一份有效代录依据。
 func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
+	if s.Mode == "SELF" {
+		return x.sharedPerson(ctx, s)
+	}
 	rec, err := perstore.ProxyStatus(ctx, x.t.Tx, x.Doc)
-	if err == flow.ErrConflict {
+	if errors.Is(err, flow.ErrConflict) {
 		// 非代录、证据缺失或资料版已变时没有本人结论，按未确认处理。
 		return nil
 	}
@@ -245,7 +228,7 @@ func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
 func personState(rec per.ProxyRecord, row proxyRow, s *VerifyState) VerifyPerson {
 	out := VerifyPerson{Response: rec.Response, Proof: row.ID, WitnessItems: map[string]int32{}}
 	switch {
-	case row.Kind == "DISPUTE":
+	case row.Kind == "DISPUTE" || row.Kind == "UPHOLD" || row.Kind == "REOPEN" || row.Kind == "EDIT":
 		out.Disputed = row.Checked
 	case rec.Response == "CONFIRMED":
 		out.Accepted = s.Version
@@ -277,4 +260,29 @@ func (x *VerifyWork) proxyEvidence(ctx context.Context) (proxyRow, error) {
 type proxyRow struct {
 	ID int64 // 证据编号
 	proxyBasis
+}
+
+// sharedPerson 本人重认后即不再展示历史异议，说明引用只核有效性不向客户端返回。
+func (x *VerifyWork) sharedPerson(ctx context.Context, s *VerifyState) error {
+	if s.Stage != "SUPPLEMENT" {
+		return nil
+	}
+	v, err := data.SharedDispute(ctx, x.t.Tx, x.Doc)
+	if err != nil || v.State == "" {
+		return err
+	}
+	if v.ReasonRef <= 0 || len(v.Fields) == 0 {
+		return roles.ErrConflict
+	}
+	// 复用核验状态展示，不把本人说明带进结果。
+	s.Person.Disputed = v.Fields
+	switch v.State {
+	case "CHECK":
+		s.Person.Response = "DISPUTED"
+	case "ACCEPT":
+		s.Person.Response = "UPHELD"
+	default:
+		return roles.ErrConflict
+	}
+	return nil
 }

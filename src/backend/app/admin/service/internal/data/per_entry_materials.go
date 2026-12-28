@@ -175,7 +175,7 @@ func (m EntryProfileMaterials) compareSharedField(k *EntryProfileCheck, value Fo
 // returns 尚未换版或只读未重认的项目继续保留在原补交集合。
 func (m EntryProfileMaterials) returns(k *EntryProfileCheck, form EntryForm) {
 	for key, item := range form.Content.Returns {
-		if item.ReadOnly || form.Content.RetakePhoto(key) || form.Content.Fields[key].Edition <= item.Edition {
+		if item.ReadOnly || form.Content.requiresRecollection(key) || form.Content.Fields[key].Edition <= item.Edition {
 			k.Profile.PreviousRequired |= entryProfileBit(key)
 		}
 	}
@@ -200,6 +200,11 @@ func (m EntryProfileMaterials) photos(k *EntryProfileCheck, row *ent.HcmPerDocke
 
 // dispute 只有本版仍有效的本人异议及后续核实状态阻止送审。
 func (m EntryProfileMaterials) dispute(ctx context.Context, tx *ent.Tx, k *EntryProfileCheck, row *ent.HcmPerDocket) error {
+	if row.FillMode == "SELF" {
+		v, err := SharedDispute(ctx, tx, row)
+		k.Profile.Disputed = v.State == "CHECK"
+		return err
+	}
 	record, err := perstore.ProxyStatus(ctx, tx, row)
 	if errors.Is(err, flow.ErrConflict) {
 		return nil

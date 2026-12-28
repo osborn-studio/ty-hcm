@@ -26,6 +26,7 @@ const OperationPersonnelVerifyReadEntryVerification = "/admin.service.v1.Personn
 const OperationPersonnelVerifyResolveEntryDispute = "/admin.service.v1.PersonnelVerify/ResolveEntryDispute"
 const OperationPersonnelVerifySaveEntryProxy = "/admin.service.v1.PersonnelVerify/SaveEntryProxy"
 const OperationPersonnelVerifySwitchEntryProxy = "/admin.service.v1.PersonnelVerify/SwitchEntryProxy"
+const OperationPersonnelVerifyUploadEntryProxyPhoto = "/admin.service.v1.PersonnelVerify/UploadEntryProxyPhoto"
 const OperationPersonnelVerifyVerifyEntryItem = "/admin.service.v1.PersonnelVerify/VerifyEntryItem"
 const OperationPersonnelVerifyViewApprovalOriginal = "/admin.service.v1.PersonnelVerify/ViewApprovalOriginal"
 const OperationPersonnelVerifyViewEntryMaterial = "/admin.service.v1.PersonnelVerify/ViewEntryMaterial"
@@ -44,6 +45,8 @@ type PersonnelVerifyHTTPServer interface {
 	SaveEntryProxy(context.Context, *v1.EntryProxySaveRequest) (*v1.EntryVerifyReceipt, error)
 	// SwitchEntryProxy 切换填写方：待填写或待补交时改为代录须写明原因，改回本人不带原因。
 	SwitchEntryProxy(context.Context, *v1.EntryProxySwitchRequest) (*v1.EntryVerifyReceipt, error)
+	// UploadEntryProxyPhoto 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+	UploadEntryProxyPhoto(context.Context, *v1.EntryProxyUploadRequest) (*v1.EntryProxyUploadReply, error)
 	// VerifyEntryItem 逐项通过或退回补交，凭据取自本次实际查看记录并在同一事务回查。
 	VerifyEntryItem(context.Context, *v1.EntryItemVerifyRequest) (*v1.EntryVerifyReceipt, error)
 	// ViewApprovalOriginal 审批人查看本修订必看原件，沿用授准、传送和展示三阶段。
@@ -58,6 +61,7 @@ func RegisterPersonnelVerifyHTTPServer(s *http.Server, srv PersonnelVerifyHTTPSe
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel-verify/proxy/switch", _PersonnelVerify_SwitchEntryProxy0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-verify/proxy/save", _PersonnelVerify_SaveEntryProxy0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-verify/proxy/upload", _PersonnelVerify_UploadEntryProxyPhoto0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-verify/material/view", _PersonnelVerify_ViewEntryMaterial0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-verify/material/shown", _PersonnelVerify_AckEntryMaterialView0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-verify/item/verify", _PersonnelVerify_VerifyEntryItem0_HTTP_Handler(srv))
@@ -108,6 +112,28 @@ func _PersonnelVerify_SaveEntryProxy0_HTTP_Handler(srv PersonnelVerifyHTTPServer
 			return err
 		}
 		reply := out.(*v1.EntryVerifyReceipt)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelVerify_UploadEntryProxyPhoto0_HTTP_Handler(srv PersonnelVerifyHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.EntryProxyUploadRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelVerifyUploadEntryProxyPhoto)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.UploadEntryProxyPhoto(ctx, req.(*v1.EntryProxyUploadRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.EntryProxyUploadReply)
 		return ctx.Result(200, reply)
 	}
 }
@@ -301,6 +327,8 @@ type PersonnelVerifyHTTPClient interface {
 	SaveEntryProxy(ctx context.Context, req *v1.EntryProxySaveRequest, opts ...http.CallOption) (rsp *v1.EntryVerifyReceipt, err error)
 	// SwitchEntryProxy 切换填写方：待填写或待补交时改为代录须写明原因，改回本人不带原因。
 	SwitchEntryProxy(ctx context.Context, req *v1.EntryProxySwitchRequest, opts ...http.CallOption) (rsp *v1.EntryVerifyReceipt, err error)
+	// UploadEntryProxyPhoto 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+	UploadEntryProxyPhoto(ctx context.Context, req *v1.EntryProxyUploadRequest, opts ...http.CallOption) (rsp *v1.EntryProxyUploadReply, err error)
 	// VerifyEntryItem 逐项通过或退回补交，凭据取自本次实际查看记录并在同一事务回查。
 	VerifyEntryItem(ctx context.Context, req *v1.EntryItemVerifyRequest, opts ...http.CallOption) (rsp *v1.EntryVerifyReceipt, err error)
 	// ViewApprovalOriginal 审批人查看本修订必看原件，沿用授准、传送和展示三阶段。
@@ -395,6 +423,20 @@ func (c *PersonnelVerifyHTTPClientImpl) SwitchEntryProxy(ctx context.Context, in
 	pattern := "/admin/v1/enterprise-personnel-verify/proxy/switch"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelVerifySwitchEntryProxy))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UploadEntryProxyPhoto 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+func (c *PersonnelVerifyHTTPClientImpl) UploadEntryProxyPhoto(ctx context.Context, in *v1.EntryProxyUploadRequest, opts ...http.CallOption) (*v1.EntryProxyUploadReply, error) {
+	var out v1.EntryProxyUploadReply
+	pattern := "/admin/v1/enterprise-personnel-verify/proxy/upload"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelVerifyUploadEntryProxyPhoto))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

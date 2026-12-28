@@ -220,6 +220,9 @@ func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, boo
 	if f.Form.Content.RetakePhoto(key) {
 		return "原工作已截止，请重新拍摄并上传", len(item.More) == 0
 	}
+	if item.Recollect && f.Form.CanEdit(key) {
+		return "在职范围已变化，请重新填写资料并重拍证件和银行卡", true
+	}
 	if f.Form.Content.SharedConfirmation(key) {
 		return "在用资料已变化，请核对并确认", len(item.More) == 0
 	}

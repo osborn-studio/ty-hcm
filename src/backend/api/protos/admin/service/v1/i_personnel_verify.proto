@@ -16,6 +16,10 @@ service PersonnelVerify {
   rpc SaveEntryProxy(hcm.service.v1.EntryProxySaveRequest) returns (hcm.service.v1.EntryVerifyReceipt) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/proxy/save" body: "*" };
   }
+  // 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+  rpc UploadEntryProxyPhoto(hcm.service.v1.EntryProxyUploadRequest) returns (hcm.service.v1.EntryProxyUploadReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/proxy/upload" body: "*" };
+  }
   // 核验用查看原件：授准、传送和展示各留一条记录。
   rpc ViewEntryMaterial(hcm.service.v1.EntryMaterialViewRequest) returns (hcm.service.v1.EntryMaterialBody) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-verify/material/view" body: "*" };

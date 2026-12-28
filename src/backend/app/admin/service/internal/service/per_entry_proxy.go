@@ -13,13 +13,14 @@ import (
 
 // ProxyInput 只允许代录选择、说明及明示修改的字段。
 type ProxyInput struct {
-	Checked map[string]int64  // 经办核过的本版只读项
-	Target  data.FormTarget   // 当前办理版本
-	Request string            // 命令请求号
-	Action  string            // 切换、保存或提交
-	Reason  ProxyReason       // 进入代录时必填
-	Mask    []string          // 代录变更字段
-	Values  map[string]string `json:"-"` // 本次录入的值
+	Checked    map[string]int64  // 经办核过的本版只读项
+	Target     data.FormTarget   // 当前办理版本
+	Request    string            // 命令请求号
+	Action     string            // 切换、保存或提交
+	Reason     ProxyReason       // 进入代录时必填
+	Correction string            `json:"-"` // 处理本人异议时的更正说明
+	Mask       []string          // 代录变更字段
+	Values     map[string]string `json:"-"` // 本次录入的值
 }
 
 // ProxyScope 上游持锁复查原经办、逐项资格及其他在职公司。
@@ -32,11 +33,12 @@ type ProxyScope struct {
 
 // ProxyChange 操作人和时间由命令写入，禁止页面指定。
 type ProxyChange struct {
-	Request string            // 当前请求
-	Action  string            // 实际命令
-	Reason  ProxyReason       // 代录原因
-	Edit    EntryEdit         // 已核实的新值
-	Review  EntryVerification // 变更后确认和核验
+	Request    string            // 当前请求
+	Action     string            // 实际命令
+	Reason     ProxyReason       // 代录原因
+	Correction string            `json:"-"` // 本次异议更正说明
+	Edit       EntryEdit         // 已核实的新值
+	Review     EntryVerification // 变更后确认和核验
 }
 
 // ProxyPort 同一事务核权、复核原件用途、密封及写入。
@@ -83,7 +85,8 @@ func (s ProxyService) record(ctx context.Context, tx *ent.Tx, k ProxyScope, in P
 	if err = s.checkFiles(ctx, tx, change); err != nil {
 		return false, err
 	}
-	return true, s.Port.RecordProxy(ctx, tx, k, change)
+	err = s.Port.RecordProxy(ctx, tx, k, change)
+	return err == nil, err
 }
 
 // allows 不能由仅有到岗查验资格的员工代核工资卡。
@@ -118,7 +121,7 @@ func (a ReviewActor) proxyItems(q ProxyInput) bool {
 func (k ProxyScope) prepare(q ProxyInput, rules ProfileRules) (ProxyChange, error) {
 	v := k.Review
 	v.Results, v.Generations = maps.Clone(v.Results), maps.Clone(v.Generations)
-	out := ProxyChange{Request: q.Request, Action: q.Action, Review: v}
+	out := ProxyChange{Request: q.Request, Action: q.Action, Correction: q.Correction, Review: v}
 	if q.Action == "TO_PROXY" || q.Action == "TO_SELF" {
 		return out.toggle(q)
 	}
@@ -142,6 +145,10 @@ func (out ProxyChange) applyEdit(edit EntryEdit) (ProxyChange, error) {
 	}
 	out.Edit = edit
 	if edit.Submit {
+		// 未逐项纠正本人异议，不能仅靠说明或改动其他字段重新签署。
+		if out.Review.Answer.State == "CHECK" || out.Review.Answer.State == "REOPEN" {
+			return ProxyChange{}, roles.ErrConflict
+		}
 		out.Review.Stage = "VERIFY"
 	}
 	return out, nil
@@ -155,6 +162,10 @@ func (c ProxyChange) toggle(q ProxyInput) (ProxyChange, error) {
 	}
 	mode := "SELF"
 	if q.Action == "TO_PROXY" {
+		// 共用现值报错或待重认时，切换填写人不能绕过本人意见。
+		if v.Answer.State != "" {
+			return ProxyChange{}, roles.ErrConflict
+		}
 		mode = "PROXY"
 	}
 	// 切换和直接发起复用相同原因约束。
@@ -187,6 +198,7 @@ func (k ProxyScope) fields(q ProxyInput, rules ProfileRules) (EntryEdit, error) 
 	if err := f.applyFields(&e, q.Values); err != nil {
 		return EntryEdit{}, err
 	}
+	// 整卡和证件须成对提交，其中一项未变不影响另一项实际改正。
 	return f.validateEdit(e, rules)
 }
 

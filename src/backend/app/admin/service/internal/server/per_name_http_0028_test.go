@@ -78,7 +78,7 @@ func TestPER0028FirstDispatchHTTP(t *testing.T) {
 	require.NotEmpty(t, task.Originals)
 	nameHTTP28(x)
 	decideName28(t, x.checker, task)
-	verifyPhotoFields28(t, v)
+	v.verifyAllEntries37(t)
 	approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 }
 

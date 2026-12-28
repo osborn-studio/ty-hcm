@@ -318,6 +318,14 @@
 - **旧入口**：旧的七个规则发布接口继续停用，保持 409 `PER_LEGACY_DISABLED`；目录与入口清单沿用 0066 的核对，不在仓库中另造第二份 HTTP 路由清单。新增的 CLI 入口、动作及 0066 待登记项见[配置命令交接](../../../plans/756044/tasks/0011-config-command-handoff.md)。
 - **后续**：0066 在装配与动作核对中登记上述 CLI 入口和 `config_load`、`config_confirm` 权限动作；0063 可在授权工作台展示准备、核对和备齐结果；0070 联测真实登录、撤权、重放和作废后当日重来。
 
+### 代录正式入口（0036 接线，未完成）
+
+| 路径 | 已实测行为 | 验收用例 |
+| --- | --- | --- |
+| `POST /admin/v1/enterprise-personnel-verify/proxy/switch` | 待填写或待补交切换本人/代录；代录必填 NO_COMPUTER、NO_LOGIN 或带说明的 OTHER。代录人、时间和原因由锁内命令与密封服务生成。 | `TestPER0036ProxyHTTP`（UTC、Asia/Shanghai） |
+| `POST /admin/v1/enterprise-personnel-verify/proxy/save` | 按精确掩码保存；同请求同内容只办一次，同键异义返回 409。照片回执使用 `资产号:版本`，双证件件以逗号分隔。异议更正说明使用 `correctionReason` 密封。 | `TestPER0036ProxyHTTP`、`TestPER0036ProxyAssetRef` |
+
+其余材料核看、逐项核验、异议、当面核对、状态回读和审批原件两个动作尚属骨架，未验收。真实写入开关保持关闭。
 ### 首次入职发单接口（0034/0023 正式入口，选账模式，真实写入关闭）
 
 - `POST /admin/v1/enterprise-personnel/drafts/issue`：`PersonnelIssue.IssuePersonnelEntry`。仅在选账模式注册，目录模式和无选账整合模式不注册；不属于免登录接口。调用方须持有当前选账会话。

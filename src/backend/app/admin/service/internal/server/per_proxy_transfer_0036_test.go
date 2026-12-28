@@ -12,13 +12,16 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 	"testing"
+	"time"
 )
 
 // TestPER0036ProxyTransfer 本人提出异议后，接手人必须接续处理，不能直接送审或抹掉异议。
 func TestPER0036ProxyTransfer(t *testing.T) {
 	a := takeoverFixture(t)
+	a.proxyVault0036(t)
 	self := a.beforeProxy0036(t)
 	a.proxy0036(t, self, "DISPUTE")
 	a.revokeEntry0016(t)
@@ -30,7 +33,17 @@ func TestPER0036ProxyTransfer(t *testing.T) {
 	if status.CanSubmit() || status.Response != "DISPUTED" || status.Clerk != "m2" {
 		t.Fatal("异议或当前责任丢失")
 	}
-	a.proxy0036(t, actor, "UPHOLD")
+	a.resolveProxy0036(t, self, actor)
+}
+
+// resolveProxy0036 接手核实不替代本人的最后认可。
+func (a *takeoverSample) resolveProxy0036(t *testing.T, self, actor roles.Actor) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	doc := a.db.Client.HcmPerDocket.GetX(ctx, a.docket.ID)
+	request := object{"target": verifyTarget0036(doc.Version, doc.FillEpoch, doc.RevisionID, doc.CaseID),
+		"requestId": "dispute-resolve-http", "reason": "两项均已核实无误"}
+	a.checker.call(t, verifyPath+"dispute/resolve", request, 200)
 	if a.status0036(t, actor).CanSubmit() {
 		t.Fatal("异议未经本人重认即生效")
 	}
@@ -40,11 +53,25 @@ func TestPER0036ProxyTransfer(t *testing.T) {
 	}
 }
 
+// proxyVault0036 只在隔离企业安装合成资料密钥。
+func (a *takeoverSample) proxyVault0036(t *testing.T) {
+	t.Helper()
+	// 本夹具只补隔离资料依赖，代录和异议仍全部经正式入口完成。
+	vault := &originals21{approvalEnv: a.approvalEnv}
+	keys := keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER")
+	vault.store = data.SecretRepo{DB: a.db.Client, Keys: keys.Tenant(1), Jobs: server.PersonnelMaterials().Jobs}
+	vault.store.Uses = data.UseGuard{Clock: vault, Scopes: vault.scopes}
+	a.platform.Materials = func(int64) data.SecretRepo { return vault.store }
+}
+
 // beforeProxy0036 使用原经办真实绑定写代录，随后由本人账号表达意见。
 func (a *takeoverSample) beforeProxy0036(t *testing.T) roles.Actor {
 	t.Helper()
+	// 正式核验和当面核对都按当前资料版授权，夹具补一份该公司现行矩阵。
+	seedMatrix12(t, a.approvalEnv, "co1")
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	d := db.HcmPerDocket.UpdateOne(a.docket).SetFillMode("PROXY").SetWriterRef(fmt.Sprint(a.docket.OwnerBindingID)).AddVersion(1).SaveX(ctx)
+	d := db.HcmPerDocket.UpdateOne(a.docket).SetFillMode("PROXY").SetWriterRef(fmt.Sprint(a.docket.OwnerBindingID)).
+		SetEffectiveOn(time.Now().UTC()).SetForm([]byte(`{"offer":"1"}`)).AddVersion(1).SaveX(ctx)
 	who := issueInput(t, a.approvalEnv, a.before)
 	who.subject = d.SubjectKey
 	// 本人开户与核对独立，不以代录人代本人签字。

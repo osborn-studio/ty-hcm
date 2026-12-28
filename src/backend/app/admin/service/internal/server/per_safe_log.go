@@ -38,6 +38,7 @@ var perHTTPActions = map[string]string{
 	// 核验入口使用独立方法名，请求正文与身份均不进入日志。
 	"/admin/v1/enterprise-personnel-verify/proxy/switch":    path.Base(admin.OperationPersonnelVerifySwitchEntryProxy),
 	"/admin/v1/enterprise-personnel-verify/proxy/save":      path.Base(admin.OperationPersonnelVerifySaveEntryProxy),
+	"/admin/v1/enterprise-personnel-verify/proxy/upload":    path.Base(admin.OperationPersonnelVerifyUploadEntryProxyPhoto),
 	"/admin/v1/enterprise-personnel-verify/material/view":   path.Base(admin.OperationPersonnelVerifyViewEntryMaterial),
 	"/admin/v1/enterprise-personnel-verify/material/shown":  path.Base(admin.OperationPersonnelVerifyAckEntryMaterialView),
 	"/admin/v1/enterprise-personnel-verify/item/verify":     path.Base(admin.OperationPersonnelVerifyVerifyEntryItem),

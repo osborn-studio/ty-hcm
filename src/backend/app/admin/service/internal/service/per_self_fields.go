@@ -102,7 +102,7 @@ func (f EntryFacts) validateEdit(edit EntryEdit, rules ProfileRules) (EntryEdit,
 		return EntryEdit{}, err
 	}
 	for _, key := range edit.Mask {
-		if edit.Values[key] == f.Values[key] {
+		if edit.Values[key] == f.Values[key] && !f.proxyPairChanged(edit, key) {
 			return EntryEdit{}, roles.ErrConflict
 		}
 	}
@@ -280,4 +280,14 @@ func (m MissingEntryFields) message() string {
 	}
 	slices.Sort(keys)
 	return "请补齐以下入职资料 " + strings.Join(keys, "、")
+}
+
+// proxyPairChanged 代录整项改错时允许带回未变化的配对值，不能借此完成未改的补交项。
+func (f EntryFacts) proxyPairChanged(e EntryEdit, key string) bool {
+	if f.Form.Mode != "PROXY" || f.Form.Stage == "SUPPLEMENT" {
+		return false
+	}
+	pair := map[string]string{"bank.name": "bank.number", "bank.number": "bank.name", "identity.kind": "identity.number", "identity.number": "identity.kind"}
+	other, ok := pair[key]
+	return ok && slices.Contains(e.Mask, other) && e.Values[other] != f.Values[other]
 }

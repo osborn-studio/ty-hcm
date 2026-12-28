@@ -35,7 +35,7 @@ func baseActions66() map[string]map[string]string {
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
 		"PersonnelSelf": {"read": "ReadMyEntry", "save": "SaveMyEntry", "declare": "DeclareMyEntry",
 			"photo": "UploadMyEntryPhoto", "answer": "AnswerMyEntry"},
-		"PersonnelVerify": {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "material/view": "ViewEntryMaterial",
+		"PersonnelVerify": {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "proxy/upload": "UploadEntryProxyPhoto", "material/view": "ViewEntryMaterial",
 			"material/shown": "AckEntryMaterialView", "item/verify": "VerifyEntryItem", "dispute/resolve": "ResolveEntryDispute",
 			"proxy/witness": "WitnessEntryProxy", "read": "ReadEntryVerification", "original/view": "ViewApprovalOriginal", "original/shown": "AckApprovalOriginal"},
 	}
@@ -187,7 +187,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 74 || len(perRoutesIndex(extra)) != 74 {
+	if len(extra) != 75 || len(perRoutesIndex(extra)) != 75 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

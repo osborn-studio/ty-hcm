@@ -21,8 +21,20 @@ func liveEntryForm(ctx context.Context, tx *ent.Tx, k reviewDocket, at time.Time
 		return form, err
 	}
 	now := ProfileWorkQuery{Tenant: k.row.TenantID, Person: root, At: at}
+	return k.reconcileForm(ctx, tx, form, now)
+}
+
+// reconcileForm 以主库当前有效工作决定重采或重认。
+func (k reviewDocket) reconcileForm(ctx context.Context, tx *ent.Tx, form EntryForm, now ProfileWorkQuery) (EntryForm, error) {
 	uses, err := LockProfileWorks(ctx, tx, now)
-	if err != nil || len(uses) == 0 {
+	if err != nil {
+		return EntryForm{}, err
+	}
+	if len(uses) == 0 {
+		// 本人入口由 StartRetake 同事务撤用旧件并提升账号代次，代录才由经办重开可填项。
+		if form.Mode == "PROXY" {
+			err = k.endShared(ctx, tx, &form, now.At)
+		}
 		return form, err
 	}
 	// 先收回实际在用资料的改写资格，核准现值发生变化再准备本人重认。
@@ -79,6 +91,14 @@ func (q *EntryReviewCommand) restrictProxy(form EntryForm) error {
 	}
 	q.Permitted = slices.DeleteFunc(slices.Clone(q.Permitted), sharedField)
 	return nil
+}
+
+// EntryProfileRoot 已锁原单按正式人员或预登记主体返回当前档案根。
+func EntryProfileRoot(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket) (int64, error) {
+	if tx == nil || row == nil || row.Kind != "ENTRY" {
+		return 0, roles.ErrInvalid
+	}
+	return (reviewDocket{row: row}).profileRoot(ctx, tx)
 }
 
 // EntryFormForDocket 已由办理命令持锁时直接复用原单读取，不再次取锁或反查本人会话。

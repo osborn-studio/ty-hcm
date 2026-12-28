@@ -96,12 +96,9 @@ func (s EntrySubmission) valid() bool {
 // rechecked 已核准资料、代录确认状态、同名核验和在职范围在送审及同意时均重算。
 func (s EntrySubmission) rechecked() bool {
 	r, profile := s.Review, s.Profile
-	if !s.Arrangements || r.ArrivalIssue || r.Mode != "SELF" && r.Mode != "PROXY" || s.nameStep("VERIFY") != "VERIFY" {
-		return false
-	}
 	profile.Stage = r.Stage
-	plan := profile.Reconcile()
-	return !profile.Recovery && !profile.Disputed && !profile.CardPending && !plan.Reconfirm && plan.Stage == r.Stage
+	gate := perstore.EntrySubmission{Plan: profile.Reconcile(), Stage: r.Stage, Mode: r.Mode, Arrangements: s.Arrangements, ArrivalIssue: r.ArrivalIssue}
+	return s.nameStep("VERIFY") == "VERIFY" && !profile.Recovery && gate.Ready()
 }
 
 // nameStep 无同名或唯一已核同人按原身份办理，弱匹配必须整组核对。

@@ -61,9 +61,10 @@ var allowedActions = map[string]struct{}{
 	"AddPersonnelFollowupNote":        {},
 	"ManualCheckPersonnelFollowup":    {},
 	"RecordPersonnelFollowupDelivery": {},
-	// 核验服务的十个独立入口只登记方法名。
+	// 核验服务的十一个独立入口只登记方法名。
 	"SwitchEntryProxy":      {},
 	"SaveEntryProxy":        {},
+	"UploadEntryProxyPhoto": {},
 	"ViewEntryMaterial":     {},
 	"AckEntryMaterialView":  {},
 	"VerifyEntryItem":       {},

@@ -22,7 +22,12 @@ func (s *Platform) SwitchEntryProxy(ctx context.Context, q *api.EntryProxySwitch
 		if !proxySwitchInput(q) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		action := "TO_SELF"
+		if q.GetProxy() {
+			action = "TO_PROXY"
+		}
+		in := ProxyInput{Action: action, Reason: proxyReason(q.GetReason())}
+		return s.runEntryProxy(ctx, w, proxyCall{target: q.GetTarget(), request: q.GetRequestId(), input: in})
 	})
 }
 
@@ -49,7 +54,12 @@ func (s *Platform) SaveEntryProxy(ctx context.Context, q *api.EntryProxySaveRequ
 		if !proxySaveInput(q) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		action := "PROXY_SAVE"
+		if q.GetSubmit() {
+			action = "PROXY_SUBMIT"
+		}
+		in := ProxyInput{Action: action, Mask: q.GetUpdateMask(), Values: q.GetValues(), Checked: q.GetChecked(), Correction: q.GetCorrectionReason()}
+		return s.runEntryProxy(ctx, w, proxyCall{target: q.GetTarget(), request: q.GetRequestId(), input: in})
 	})
 }
 
@@ -61,6 +71,11 @@ func proxySaveInput(q *api.EntryProxySaveRequest) bool {
 	// 掩码与值一一对应，保存不能夹带提交以外的确认。
 	for key := range q.GetValues() {
 		if !proxyMasked(q, key) {
+			return false
+		}
+	}
+	if q.GetCorrectionReason() != "" {
+		if _, ok := per.ProfileText(q.GetCorrectionReason(), 500); !ok {
 			return false
 		}
 	}
@@ -170,6 +185,12 @@ func viewKey(key string) bool {
 	return len(key) >= 16 && len(key) <= 128
 }
 
+// viewReason 异议和登录说明均须为有效文本且不含控制字符。
+func viewReason(reason string) bool {
+	_, ok := per.ProfileText(reason, 500)
+	return ok
+}
+
 // VerifyEntryItem 逐项通过或退回补交，凭据按本次实际查看记录或密封说明回查。
 func (s *Platform) VerifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRequest) (*api.EntryVerifyReceipt, error) {
 	return s.verifyEntryItem(ctx, q)
@@ -178,20 +199,20 @@ func (s *Platform) VerifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRe
 // ResolveEntryDispute 异议核实无误时写明结果。
 func (s *Platform) ResolveEntryDispute(ctx context.Context, q *api.EntryDisputeResolveRequest) (*api.EntryVerifyReceipt, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
-		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil {
+		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || !viewReason(q.GetReason()) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		return s.runEntryDispute(ctx, w, q)
 	})
 }
 
 // WitnessEntryProxy 本人登录不了时由获权 HR 逐项当面核对。
 func (s *Platform) WitnessEntryProxy(ctx context.Context, q *api.EntryWitnessRequest) (*api.EntryVerifyReceipt, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
-		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || len(q.GetItems()) == 0 {
+		if _, err := directory.ParseVerifyTarget(q.GetTarget()); err != nil || len(q.GetItems()) == 0 || !viewReason(q.GetLoginReason()) {
 			return nil, roles.ErrInvalid
 		}
-		return nil, errVerifyDependency
+		return s.runEntryWitness(ctx, w, q)
 	})
 }
 

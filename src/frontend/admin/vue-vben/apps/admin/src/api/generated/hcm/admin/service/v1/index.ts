@@ -5561,6 +5561,10 @@ export interface PersonnelVerify {
   SaveEntryProxy(
     request: hcmservicev1_EntryProxySaveRequest,
   ): Promise<hcmservicev1_EntryVerifyReceipt>;
+  // 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+  UploadEntryProxyPhoto(
+    request: hcmservicev1_EntryProxyUploadRequest,
+  ): Promise<hcmservicev1_EntryProxyUploadReply>;
   // 核验用查看原件：授准、传送和展示各留一条记录。
   ViewEntryMaterial(
     request: hcmservicev1_EntryMaterialViewRequest,
@@ -5614,6 +5618,14 @@ export function createPersonnelVerifyClient(
         service: 'PersonnelVerify',
         method: 'SaveEntryProxy',
       }) as Promise<hcmservicev1_EntryVerifyReceipt>;
+    },
+    UploadEntryProxyPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/proxy/upload`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'UploadEntryProxyPhoto',
+      }) as Promise<hcmservicev1_EntryProxyUploadReply>;
     },
     ViewEntryMaterial(request) {
       const path = `/admin/v1/enterprise-personnel-verify/material/view`;
@@ -5714,11 +5726,38 @@ export type hcmservicev1_EntryVerifyReceipt = {
 // 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
 export type hcmservicev1_EntryProxySaveRequest = {
   checked: { [key: string]: string } | undefined;
+  correctionReason: string | undefined;
   requestId: string | undefined;
   submit: boolean | undefined;
   target: hcmservicev1_EntryVerifyTarget | undefined;
   updateMask: string[] | undefined;
   values: { [key: string]: string } | undefined;
+};
+
+// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
+export type hcmservicev1_EntryProxyUploadRequest = {
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+};
+
+// 代录上传回执只返回进度和合件后的原件定位。
+export type hcmservicev1_EntryProxyUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
 };
 
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。

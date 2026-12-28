@@ -163,7 +163,10 @@ func (t *approvalTicket) issuedFacts(d *ent.HcmPerDocket, reg *ent.HcmPerRegistr
 		return err
 	}
 	refs := issuedEntry{Offer: t.body.Issued.Offer, Post: post.ID, Duty: pay.Duty.ID, Payroll: pay.Payroll.ID}
-	return t.installIssued(reg, refs, a, post.QuotaKey)
+	if err = t.installIssued(reg, refs, a, post.QuotaKey); err != nil {
+		return err
+	}
+	return t.checkSubmission(d)
 }
 
 // issuedPost 先按核准门店及岗位定位，实际可选上级由原发单选择再查有效任职。
