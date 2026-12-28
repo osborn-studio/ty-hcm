@@ -70,6 +70,17 @@ type mirrorLoaded struct {
 // DecideMirrorGroup 在统一企业锁内核对已有镜像。调用方须在同一锁内从冻结原件解出全部门店，
 // 核实每方单份授权后传入，发生任何错误均须回滚调用事务。
 func DecideMirrorGroup(ctx context.Context, tx *ent.Tx, actor roles.Actor, rows []MirrorReview) (string, error) {
+	return mirrorVerdict{state: "APPROVED"}.decide(ctx, tx, actor, rows)
+}
+
+// mirrorVerdict 只从已验明的名单核对入口选择退回，普通镜像仍只能批准。
+type mirrorVerdict struct {
+	state  string // 全部镜像的统一决定
+	reason string // 退回原修订的核实原因
+}
+
+// decide 独立核对及退回共用企业锁、实名和所有镜像的完整性检查。
+func (v mirrorVerdict) decide(ctx context.Context, tx *ent.Tx, actor roles.Actor, rows []MirrorReview) (string, error) {
 	if tx == nil || len(rows) == 0 {
 		return "", flow.ErrInvalid
 	}
@@ -85,15 +96,16 @@ func DecideMirrorGroup(ctx context.Context, tx *ent.Tx, actor roles.Actor, rows 
 	if err != nil {
 		return "", err
 	}
-	return decideMirrors(ctx, tx, rows, now)
+	return v.decideMirrors(ctx, tx, rows, now)
 }
 
 // decideMirrors 先核齐全组事实，再写入同一时刻的决定。
-func decideMirrors(ctx context.Context, tx *ent.Tx, rows []MirrorReview, now time.Time) (string, error) {
+func (v mirrorVerdict) decideMirrors(ctx context.Context, tx *ent.Tx, rows []MirrorReview, now time.Time) (string, error) {
 	group, err := loadMirrorGroup(ctx, tx, rows, now)
 	if err != nil {
 		return "", err
 	}
+	group.verdict = v
 	return group.commit(ctx, tx)
 }
 

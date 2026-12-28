@@ -95,6 +95,9 @@ func (x *openingSession) openingReplay(c *ent.HcmCommand, action string) (*api.O
 		return nil, roles.ErrConflict
 	}
 	x.group = group
+	if action == "PER_REVIEW" && group.State == "FAILED" && group.IssueCode != nil && *group.IssueCode == "RETURNED" {
+		return x.replyOpening("RETURNED"), nil
+	}
 	if action == "PER_REVIEW" {
 		return x.replyOpening("APPLIED"), nil
 	}

@@ -92,6 +92,12 @@ func TestPER0060OpeningEntryBusy(t *testing.T) {
 	sent := submitSupplement60(t, x, supplementFile60(t, missingRow60()))
 	d.Update().SetCompanyKey("co2").SetSubjectKey(x.supervisor).SetPersonID(job.PersonID).ExecX(x.ctx)
 	t.Run("后识别", func(t *testing.T) { assertOpeningBlocked60(t, x, sent) })
+	// 查清尚未执行后，由另一人按原组退回，入职原单不被追改。
+	check := openingCheck60(sent)
+	check["decision"], check["returnReason"] = "RETURN", "确认同一人已有未结入职单"
+	require.Equal(t, "RETURNED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
+	require.Equal(t, "FILL", x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID).Stage)
+	require.Equal(t, 1, x.db.Client.HcmPerEmployment.Query().CountX(x.ctx))
 }
 
 // TestPER0060OpeningEntryFirst 另一家公司填写或待查验均不得先送名单占用原号。

@@ -7696,6 +7696,9 @@ components:
                     type: string
                 decision:
                     type: string
+                returnReason:
+                    type: string
+                    description: 整组退回时填写，由独立核对人说明原因。
             description: 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
         OrgApplication:
             type: object

@@ -17,12 +17,20 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+// validOpeningDecision 退回必须说明原因，批准不得夹带退回意见。
+func (x *openingSession) validOpeningDecision() bool {
+	r := x.in.ReturnReason
+	return x.in.Decision == "PASS" && r == "" || x.in.Decision == "RETURN" && strings.TrimSpace(r) != "" && utf8.RuneCountInString(r) <= 500
+}
 
 // reviewOpening 同一命令重放只回原结果，重新核对不得替换原件。
 func (x *openingSession) reviewOpening() (*api.OpeningReply, error) {
-	if len(x.in.Content) != 0 || x.in.TemplateKey != "" || x.in.Decision != "PASS" {
+	if len(x.in.Content) != 0 || x.in.TemplateKey != "" || !x.validOpeningDecision() {
 		return nil, roles.ErrInvalid
 	}
 	if err := x.openingTarget(); err != nil {
@@ -50,6 +58,9 @@ func (x *openingSession) verifyOpening() (*api.OpeningReply, error) {
 	}
 	if err = x.applyOpening(evidence); err != nil {
 		return nil, err
+	}
+	if evidence.Verdict == "RETURN" {
+		return x.replyOpening("RETURNED"), nil
 	}
 	return x.replyOpening("APPLIED"), nil
 }
@@ -243,10 +254,13 @@ func (x *openingSession) applyOpening(ev OpeningEvidence) error {
 	if err != nil {
 		return err
 	}
-	if decision.Action != "APPLY" {
+	if decision.Action == "RETURN" && ev.Verdict == "RETURN" {
+		return x.returnOpening(ev)
+	}
+	if decision.Action != "APPLY" || ev.Verdict != "PASS" {
 		return roles.ErrConflict
 	}
-	proof, err := x.approveOpening(ev)
+	proof, err := x.signOpening(ev)
 	if err != nil {
 		return err
 	}
@@ -260,8 +274,8 @@ func (x *openingSession) applyOpening(ev OpeningEvidence) error {
 	return x.openingEffect()
 }
 
-// approveOpening 使用已有镜像核对服务，禁止直接把待核改为核准。
-func (x *openingSession) approveOpening(ev OpeningEvidence) (string, error) {
+// signOpening 使用已有镜像核对服务，禁止直接把待核改为核准或退回。
+func (x *openingSession) signOpening(ev OpeningEvidence) (string, error) {
 	req := x.openingRequest("PER_REVIEW")
 	req.ObjectKey = fmt.Sprintf("revision:%d", x.rev.ID)
 	c, err := x.record(req, fmt.Sprint(x.rev.ID), "COMPLETED")
@@ -277,6 +291,9 @@ func (x *openingSession) approveOpening(ev OpeningEvidence) (string, error) {
 		a.Originals[y.row.Line] = perstore.OpeningOriginal{Row: y.row, Store: y.post.OrgID}
 	}
 	a.Checks = map[int64]perstore.OpeningCheckRef{x.lookup.Book: {Version: x.rev.Version, Command: c.ID}}
+	if ev.Verdict == "RETURN" {
+		return a.Return(x.ctx, x.Tx, x.Actor, x.in.ReturnReason)
+	}
 	return a.Approve(x.ctx, x.Tx, x.Actor)
 }
 

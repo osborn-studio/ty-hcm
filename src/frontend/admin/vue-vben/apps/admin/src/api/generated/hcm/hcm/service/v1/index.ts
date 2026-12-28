@@ -2807,6 +2807,8 @@ export type OpeningRequest = {
   groupId: string | undefined;
   objectId: string | undefined;
   requestId: string | undefined;
+  // 整组退回时填写，由独立核对人说明原因。
+  returnReason: string | undefined;
   snapshot: string | undefined;
   templateKey: string | undefined;
 };
