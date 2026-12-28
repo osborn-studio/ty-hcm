@@ -262,7 +262,7 @@ func (t *approvalTicket) adoptProfile(c *ent.HcmCommand, key per.ApprovalKey, p 
 		Secret: a.Secret, Revision: t.row.ID, Proof: p.Proof, At: a.At, OldMarker: oldMarker})
 }
 
-// oldMarker 只从原现行资料对应的密文读取旧标记，不接受页面传入。
+// oldMarker 清除后仍按本人的不可还原标记核对，不取旧号码或原件。
 func (t *approvalTicket) oldMarker(p *profilePayload) (string, error) {
 	if p.Field != "ID" || p.Previous <= 0 {
 		return "", nil
@@ -271,8 +271,11 @@ func (t *approvalTicket) oldMarker(p *profilePayload) (string, error) {
 	if err != nil || row.PersonID != p.Person || row.FieldCode != "ID" || row.SecretID == nil {
 		return "", ErrConflict
 	}
-	old, err := t.Tx.HcmPerSecret.Query().Where(s.ID(*row.SecretID), s.TenantID(row.TenantID), s.PurgedAtIsNil()).Only(t.ctx)
-	if err != nil || old.Marker == nil {
+	old, err := t.Tx.HcmPerSecret.Query().Where(s.ID(*row.SecretID), s.TenantID(row.TenantID), s.PersonID(p.Person), s.Item("ID")).Select(s.FieldMarker).Only(t.ctx)
+	if err != nil {
+		return "", err
+	}
+	if old.Marker == nil {
 		return "", nil
 	}
 	return *old.Marker, nil

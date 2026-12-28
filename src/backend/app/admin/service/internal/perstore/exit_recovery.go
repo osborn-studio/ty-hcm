@@ -98,16 +98,44 @@ func (r *ExitRecovery) checkVersions(ctx context.Context, tx *ent.Tx, tenant int
 		if row.SecretID != nil {
 			ids = append(ids, *row.SecretID)
 		}
-		if row.FieldCode == "CARD" || row.FieldCode == "BANK_CARD" {
-			r.Card = row.ID
-		}
 	}
-	// 不读密文，仅验证每份资料仍可沿用。
-	n, err := tx.HcmPerSecret.Query().Where(k.TenantID(tenant), k.IDIn(ids...), k.EraseState("OPEN"), k.PurgedAtIsNil()).Count(ctx)
-	if err == nil && n != len(ids) {
+	// 只读取状态，不把已清除的证卡当成恢复前置条件。
+	rows, err := tx.HcmPerSecret.Query().Where(k.TenantID(tenant), k.IDIn(ids...)).Select(k.FieldID, k.FieldEraseState, k.FieldPurgedAt).All(ctx)
+	if err != nil {
+		return err
+	}
+	if len(rows) != len(ids) {
 		return flow.ErrConflict
 	}
-	return err
+	return r.availableProfiles(rows)
+}
+
+// availableProfiles 保留未清的有效版，缺件后续由本人重新提供。
+func (r *ExitRecovery) availableProfiles(rows []*ent.HcmPerSecret) error {
+	states := make(map[int64]*ent.HcmPerSecret, len(rows))
+	for _, row := range rows {
+		states[row.ID] = row
+	}
+	active := r.Profiles[:0]
+	for _, row := range r.Profiles {
+		card := row.FieldCode == "CARD" || row.FieldCode == "BANK_CARD"
+		if row.SecretID != nil {
+			state := states[*row.SecretID]
+			if (card || row.FieldCode == "ID") && state.EraseState == "PURGED" && state.PurgedAt != nil {
+				continue
+			}
+			if state.EraseState != "OPEN" || state.PurgedAt != nil {
+				return flow.ErrConflict
+			}
+		}
+		// 现卡引用只指向仍可用的版本。
+		if card {
+			r.Card = row.ID
+		}
+		active = append(active, row)
+	}
+	r.Profiles = active
+	return nil
 }
 
 // CardRef 确无现卡时不制造引用，现卡只有当前版本标识。
