@@ -152,7 +152,20 @@ func TestPER0022LegacyReview(t *testing.T) {
 	q := itemRequest36(itemTarget36(t, o), "name", 1)
 	q["readKey"], q["explanation"] = viewKey36(t, o), "合成说明"
 	legacy := legacyVerifyDigest36(t, o, q)
-	// 仅在首次插入时重现旧版命令编码，不回写已提交历史。
+	// 首次受理以旧编码入库。
+	first, cmd := legacyAccepted36(t, o, q, legacy)
+	// 同义重试回读原受理，不新增命令或结论。
+	assertReplay36(t, first, o.reader.call(t, verifyPath+"item/verify", q, 200))
+	again := legacyCommand36(t, o, q)
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if again.ID != cmd.ID || again.RequestDigest != legacy || o.db.Client.HcmPerReview.Query().CountX(ctx) != 1 {
+		t.Fatal("同义重试未回原受理或重办")
+	}
+}
+
+// legacyAccepted36 仅在首次插入时把命令摘要改写为旧版编码，不回写已提交历史。
+func legacyAccepted36(t *testing.T, o *originals21, q object, legacy string) (object, *ent.HcmCommand) {
+	t.Helper()
 	rewritten := false
 	o.db.Client.HcmCommand.Use(func(next ent.Mutator) ent.Mutator {
 		return hook.HcmCommandFunc(func(ctx context.Context, m *ent.HcmCommandMutation) (ent.Value, error) {
@@ -164,17 +177,12 @@ func TestPER0022LegacyReview(t *testing.T) {
 		})
 	})
 	first := o.reader.call(t, verifyPath+"item/verify", q, 200)
+	// 历史命令的摘要不得被本次受理改写。
 	cmd := legacyCommand36(t, o, q)
 	if cmd.RequestDigest != legacy {
 		t.Fatal("历史命令被改写")
 	}
-	// 同义重试回读原受理，不新增命令或结论。
-	assertReplay36(t, first, o.reader.call(t, verifyPath+"item/verify", q, 200))
-	again := legacyCommand36(t, o, q)
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	if again.ID != cmd.ID || again.RequestDigest != legacy || o.db.Client.HcmPerReview.Query().CountX(ctx) != 1 {
-		t.Fatal("同义重试未回原受理或重办")
-	}
+	return first, cmd
 }
 
 // legacyCommand36 按请求号查本轮唯一命令。
@@ -215,7 +223,7 @@ func TestPER0022ChangedDay(t *testing.T) {
 	ensure(t, err)
 	expiry := v.day
 	v.readForVerify36(t, first, per.Observation{Text: expiry}, per.CurrentID)
-	withVerifyForm36(t, v.originals21, func() { v.expiryChoice22(t, first, false, "", 200) })
+	withVerifyForm36(t, v.originals21, func() { v.expiryChoice22(t, first, expiryChoice{want: 200}) })
 	// 改期一天后入职日晚于证件到期日：本项代次推进、旧结论作废，识别按新入职日判已过期。
 	v.reschedule22(t, day.AddDate(0, 0, 1))
 	next, err := data.CurrentPhoto(v.d, per.IDExpiry, v.day, "synthetic")
@@ -254,24 +262,31 @@ func (v *verification22) expiryGeneration22(t *testing.T) []byte {
 	return raw
 }
 
+// expiryChoice 一次有效期项提交的明确选择、说明和期望状态。
+type expiryChoice struct {
+	expired bool   // 是否已过期
+	note    string // 核实情况说明
+	want    int    // 期望状态码
+}
+
 // expiryChoice22 按明确的有效期选择提交本项。
-func (v *verification22) expiryChoice22(t *testing.T, j per.PhotoRequest, expired bool, note string, want int) {
+func (v *verification22) expiryChoice22(t *testing.T, j per.PhotoRequest, c expiryChoice) {
 	t.Helper()
 	q := itemRequest36(itemTarget36(t, v.originals21), "identity.expiry", j.Generation)
 	q["readKey"] = viewKeyForAsset36(t, v.originals21, j.Asset, j.Edition)
-	q["expired"] = expired
-	if note != "" {
-		q["explanation"] = note
+	q["expired"] = c.expired
+	if c.note != "" {
+		q["explanation"] = c.note
 	}
-	v.reader.call(t, verifyPath+"item/verify", q, want)
+	v.reader.call(t, verifyPath+"item/verify", q, c.want)
 }
 
 // reverifiedExpiry22 旧的未过期结论不抵说明：选未过期或已过期均须写明核实情况后才通过，并按已过期留证。
 func (v *verification22) reverifiedExpiry22(t *testing.T, j per.PhotoRequest) {
 	t.Helper()
-	v.expiryChoice22(t, j, false, "", 400)
-	v.expiryChoice22(t, j, true, "", 400)
-	v.expiryChoice22(t, j, true, "合成证件已提交补办", 200)
+	v.expiryChoice22(t, j, expiryChoice{want: 400})
+	v.expiryChoice22(t, j, expiryChoice{expired: true, want: 400})
+	v.expiryChoice22(t, j, expiryChoice{expired: true, note: "合成证件已提交补办", want: 200})
 	row := v.db.Client.HcmPerReview.Query().Where(hcmperreview.ObjectKey("identity.expiry"), hcmperreview.Generation(j.Generation)).OnlyX(v.ctx)
 	if row.State != "PASSED" || row.PhotoState == nil || *row.PhotoState != "EXPIRED" || row.ReasonRef == nil {
 		t.Fatal("改期后到期结论未按明确选择和说明保存")

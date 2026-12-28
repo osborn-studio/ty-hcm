@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
