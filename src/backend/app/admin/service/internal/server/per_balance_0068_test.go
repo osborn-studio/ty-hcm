@@ -41,6 +41,7 @@ func (r *run68) formal68() string {
  UNION ALL SELECT 'command',id,to_jsonb(a) FROM hcm_command a
  UNION ALL SELECT 'event',id,to_jsonb(a) FROM hcm_event a
  ) SELECT count(DISTINCT k),encode(sha256(convert_to(jsonb_agg(jsonb_build_array(k,v) ORDER BY k,id)::text,'UTF8')),'hex') FROM rows`
+	// 表数和摘要必须同时有效，空表不能用空摘要通过。
 	var digest string
 	var kinds int
 	ensure(r.t, r.db.QueryRowContext(r.t.Context(), stmt).Scan(&kinds, &digest))

@@ -28,6 +28,7 @@ func (c *copy68) record(ctx context.Context, tx *ent.Tx, e data.PurgeEvent) erro
 	if err != nil || n != e.Through {
 		return data.ErrPurgePending
 	}
+	// 保存首次实际签发的水位，复清不得重算。
 	c.proof.Through = n
 	if e.Stage == "SEALED" {
 		c.proof.Seal = e

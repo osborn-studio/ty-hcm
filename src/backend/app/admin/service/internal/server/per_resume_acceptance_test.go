@@ -319,10 +319,16 @@ func (f *recordsLab67) purge68(t *testing.T, run *run68) *copy68 {
 		t.Fatal("未封闭原件")
 	}
 	run.mark("封闭原件")
-	// 中断时原件必须保留且不可读取。
-	interrupted := r
+	f.interrupt68(t, r, key)
+	run.mark("回执故障及拒读")
+	f.retry68(t, r, key, false)
+	return proof
+}
+
+// interrupt68 只在仓储副本中断回执，原件必须保留且不可读取。
+func (f *recordsLab67) interrupt68(t *testing.T, interrupted data.PurgeRepo, key per.PurgeKey) {
 	interrupted.Record = func(context.Context, *ent.Tx, data.PurgeEvent) error { return errors.New("合成回执中断") }
-	if _, err = interrupted.Prepare(f.ctx, key); err == nil {
+	if _, err := interrupted.Prepare(f.ctx, key); err == nil {
 		t.Fatal("无回执仍删除")
 	}
 	row := f.store.DB.HcmPerSecret.GetX(f.ctx, key.ID)
@@ -330,9 +336,6 @@ func (f *recordsLab67) purge68(t *testing.T, run *run68) *copy68 {
 		t.Fatal("删除回滚后未保持封闭")
 	}
 	f.read68(t, false)
-	run.mark("回执故障及拒读")
-	f.retry68(t, r, key, false)
-	return proof
 }
 
 // retry68 回执恢复只核销一次，原凭证继续拒读。

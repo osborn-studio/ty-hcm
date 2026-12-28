@@ -44,6 +44,7 @@ func (c *cleanup56) views67(t *testing.T) []byte {
 		}
 		viewed[r.SecretID] = true
 	}
+	// 从待清原件反查，不能只抽查已有的审计行。
 	for _, a := range c.assets {
 		if !viewed[a.SecretID] {
 			t.Fatal("待清原件没有独立查阅记录")

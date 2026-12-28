@@ -114,6 +114,7 @@ func (p *probe67) checkFile67(path string, entry fs.DirEntry, err error) error {
 	if !entry.Type().IsRegular() {
 		p.t.Fatal("未知临时载体")
 	}
+	// 仅读取用例目录内已确认的普通文件。
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err

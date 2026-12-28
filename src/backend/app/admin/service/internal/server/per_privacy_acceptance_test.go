@@ -83,10 +83,7 @@ func contains67(text, raw string) bool {
 		return false
 	}
 	// 支持掩码宽度和被遮部分长度不同，保留的首尾必须都对得上。
-	if strings.Contains(flat, compact) || compact != raw && encoded67(text, compact) {
-		return true
-	}
-	return partial67(flat, compact)
+	return strings.Contains(flat, compact) || compact != raw && encoded67(text, compact) || partial67(flat, compact)
 }
 
 // partial67 要求首尾均与本次合成标记一致。
