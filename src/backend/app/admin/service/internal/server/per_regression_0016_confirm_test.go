@@ -1,4 +1,4 @@
-// PRD 第 475 行和 P94 只允许持专项执行权的现经办确认，审批仍由另一人办理。
+// PRD 第 475 行和 P94 要求交接后原经办回避，现经办持专项权确认，审批由另一人办理。
 package server_test
 
 import (
@@ -19,18 +19,18 @@ func TestPER0016P94Confirm(t *testing.T) {
 			// 登记离职必须有待截止的工作主号和继续保留的公司主号。
 			if form == "exit" {
 				originalUse0033(t, a)
+				perDirect(t, a.fixture, a.userID, "confirm_exit")
 				require.Equal(t, 2, a.db.Client.HcmPerStaffUse.Query().CountX(viewer.NewSystemViewerContext(t.Context())))
 			}
 			next := a.approvalAgent(t, permission, form+"_takeover", form+"_approve")
 			reasonVault0016(t, next)
-			sent := a.replaced94(t, next, form, permission)
-			approved := a.independent94(t, next, sent)
+			approved := a.independent94(t, next, a.replaced94(t, next, form, permission))
 			// 仅给接手者增加执行权，不改变其他资格或批准。
 			perDirect(t, a.fixture, a.nextID94(t, next), form+"_execute")
-			a.confirmOwner94(t, next, approved)
 			if form == "exit" {
-				a.closedJob94(t)
+				a.confirmExit94(t, next, approved)
 			} else {
+				a.confirmOwner94(t, next, approved, "DISPATCH")
 				a.statusAt(t, 0, "REGULAR")
 			}
 		})
@@ -77,10 +77,24 @@ func (a *termEnv) independent94(t *testing.T, next *fixture, sent object) object
 	return approved
 }
 
-// confirmOwner94 经办人预览成功后，旧经办不能借用确认请求，接手人重复提交也只生效一次。
-func (a *termEnv) confirmOwner94(t *testing.T, next *fixture, approved object) {
+// confirmExit94 登记离职不允许通用派发，停权后按独立确认权复核历任经办。
+func (a *termEnv) confirmExit94(t *testing.T, next *fixture, approved object) {
 	t.Helper()
-	q := pendingAction(t, next, entryAction(approved, "DISPATCH"))
+	next.call(t, approvalPath+"preview", entryAction(approved, "DISPATCH"), 409)
+	c := &closing0017{termEnv: a, officer: next}
+	c.actualCut51(t)
+	next.call(t, approvalPath+"preview", entryAction(approved, "CONFIRM_EXIT"), 403)
+	c.grantConfirm51(t)
+	// 原经办仍有同一专项权限，不得再办理接手后的单据。
+	c.deniedFormer16(t, entryAction(approved, "CONFIRM_EXIT"))
+	a.confirmOwner94(t, next, approved, "CONFIRM_EXIT")
+	a.closedJob94(t)
+}
+
+// confirmOwner94 经办人预览成功后，旧经办不能借用确认请求，接手人重复提交也只生效一次。
+func (a *termEnv) confirmOwner94(t *testing.T, next *fixture, approved object, action string) {
+	t.Helper()
+	q := pendingAction(t, next, entryAction(approved, action))
 	a.reader.call(t, approvalPath+"change", q, 403)
 	for range 2 {
 		out := next.call(t, approvalPath+"change", q, 200)
@@ -130,7 +144,7 @@ func TestPER0016P94Transfer(t *testing.T) {
 	a.transferGrant(t, id, "transfer_execute", "a")
 	next.call(t, approvalPath+"preview", entryAction(approved, "DISPATCH"), 403)
 	a.transferGrant(t, id, "transfer_execute", "b")
-	a.confirmOwner94(t, next, approved)
+	a.confirmOwner94(t, next, approved, "DISPATCH")
 	a.contiguous(t)
 }
 
