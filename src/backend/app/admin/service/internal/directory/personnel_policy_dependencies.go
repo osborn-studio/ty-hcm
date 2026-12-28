@@ -38,8 +38,39 @@ func PolicyDependencies(ctx context.Context, tx *ent.Tx, tenant int64) func(pers
 	}
 }
 
+// PolicyStepStaffing 记录审批规则某一步当前可办理的自然人数。
+type PolicyStepStaffing struct {
+	Step     int    `json:"step"`     // 审批步骤号
+	Action   string `json:"action"`   // 节点动作
+	Eligible int    `json:"eligible"` // 当前合格自然人数
+}
+
+// PolicyStaffing 记录按公司计算的逐步候选人数、经办人数和固定提醒。
+type PolicyStaffing struct {
+	Company   string               `json:"company"`   // 实际业务公司
+	Handlers  int                  `json:"handlers"`  // 可发起该表单的自然人数
+	Steps     []PolicyStepStaffing `json:"steps"`     // 各步骤合格人数
+	Warnings  []PolicyWarning      `json:"warnings"`  // 固定人数与替补提醒
+	CanEnable bool                 `json:"canEnable"` // 每步至少一人时可启用
+}
+
 // qualifyPolicy 固定门店与审批表单共同决定规则号。同一锁内按真实成员、分配及归并身份复核每一步。
 func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) ([]PolicyWarning, bool) {
+	s, ok := x.policyStaffing(q)
+	return s.Warnings, ok
+}
+
+// policyStaffing 复用核准时的团队、表单与授权条件，不另写人数判定。
+func (x *workSession) policyStaffing(q perstore.PolicyRoute) (PolicyStaffing, bool) {
+	t, ok := x.policyTicket(q)
+	if !ok {
+		return PolicyStaffing{Company: q.Company, Steps: []PolicyStepStaffing{}}, false
+	}
+	return t.configStaffing(q)
+}
+
+// policyTicket 固定当前实际团队与表单资格，供核准和查看共用。
+func (x *workSession) policyTicket(q perstore.PolicyRoute) (*approvalTicket, bool) {
 	store := fmt.Sprint(q.Org)
 	if x.entryStore(q.Object) != store || personnelRuleKey(q.Form, q.Company, store) != q.Key || len(q.Steps) == 0 {
 		return nil, false
@@ -52,10 +83,10 @@ func (x *workSession) qualifyPolicy(q perstore.PolicyRoute) ([]PolicyWarning, bo
 		return nil, false
 	}
 	// 当前实际团队已滤掉停用、无权、绑定过期的成员及显式拒绝。
-	t := approvalTicket{ticket: &ticket{workSession: x}, aliases: aliases}
+	t := &approvalTicket{ticket: &ticket{workSession: x}, aliases: aliases}
 	t.body.Object, t.body.Store = q.Object, store
 	t.policyForm(q)
-	return t.configSteps(q)
+	return t, true
 }
 
 // policyForm 与送审共用表单和动作判断，仅设置本次资格核验所需的业务日与表单类型。
@@ -72,21 +103,31 @@ func (t *approvalTicket) policyForm(q perstore.PolicyRoute) {
 	}
 }
 
-// configSteps 每步必须有合格人，独立经办和替补是否充足只作为配置提醒。
-func (t *approvalTicket) configSteps(q perstore.PolicyRoute) ([]PolicyWarning, bool) {
+// configStaffing 逐步统计合格自然人，某一步无人时拒绝启用，人数不足只记录提醒。
+func (t *approvalTicket) configStaffing(q perstore.PolicyRoute) (PolicyStaffing, bool) {
+	out := PolicyStaffing{Company: q.Company, Steps: make([]PolicyStepStaffing, 0, len(q.Steps))}
 	managers := t.approvalManagers()
 	steps := make([]map[string]bool, len(q.Steps))
 	for i, step := range q.Steps {
 		steps[i] = t.stepHolders(step, managers)
+		out.Steps = append(out.Steps, PolicyStepStaffing{Step: i + 1, Action: step.Action, Eligible: len(steps[i])})
 		if len(steps[i]) == 0 {
-			return nil, false
+			return out, false
 		}
 	}
+	return t.staffingTotals(out, steps)
+}
+
+// staffingTotals 补齐经办人数、提醒和可启用结论。
+func (t *approvalTicket) staffingTotals(out PolicyStaffing, steps []map[string]bool) (PolicyStaffing, bool) {
 	handlers, ok := t.policyHandlers()
 	if !ok {
-		return nil, false
+		return out, false
 	}
-	return staffingWarnings(handlers, steps), true
+	out.Handlers = len(handlers)
+	out.Warnings = staffingWarnings(handlers, steps)
+	out.CanEnable = true
+	return out, true
 }
 
 // stepHolders 每一步都要有真实处理人，按自然人去重。

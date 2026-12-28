@@ -58,6 +58,10 @@ func runWithDB(ctx context.Context, db *localdb.Database, args []string, init bo
 	if handled, err := dispatchMaintCommand(ctx, db, args); handled {
 		return err
 	}
+	// 配置命令读取受控文件并核验平台账号，执行后立即退出。
+	if len(args) == 1 && args[0] == "personnel-config" {
+		return configurePersonnel(ctx, db)
+	}
 	return serve(db)
 }
 
