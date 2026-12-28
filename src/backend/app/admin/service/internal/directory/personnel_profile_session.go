@@ -356,12 +356,12 @@ func (p *ProfileSession) grantWork(m *scopeproof.Colleague, q profileGrantQuery,
 
 // allowedProfile 用实际字段掩码验证一条完整许可，不能用声明替代真实变更。
 func (p *ProfileSession) allowedProfile(m *scopeproof.Colleague, q profileGrantQuery, work ProfileWork, match catalogGrant) bool {
-	// 审批按独立流程和待审状态核权，不复用办理阶段的写用途。
-	if q.action == "approve" {
-		return p.approvalAllowed(m, q, work, match)
-	}
+	// 常规资料读取只按实际在职阶段核权，独立审批另由真实审批单办理。
 	if q.read {
 		return p.readAllowed(m, q, work, match)
+	}
+	if q.action == "approve" {
+		return p.approvalAllowed(m, q, work, match)
 	}
 	return p.editAllowed(m, q, work, match)
 }
@@ -400,15 +400,9 @@ func (p *ProfileSession) readAllowed(m *scopeproof.Colleague, q profileGrantQuer
 	req.Date = p.BusinessDay()
 	grant := policy.Grant{Tenant: req.Tenant, Book: match.row.BookID, Member: req.Member, From: req.At, Until: match.row.Until, First: match.row.First, Last: match.row.Last,
 		Enabled: true, Menu: req.Menu, Action: q.action, Flow: match.profile.Flow, Node: match.profile.Node, State: match.profile.States, Fields: match.profile.Fields, Ceiling: req.Objects, Objects: req.Objects}
-	// 同一目录许可的所有阶段逐一取交集，不因查询省略当前步骤。
+	// 当前人员和工作已核实为在职，不借用目录中其他业务步骤。
 	access := per.FieldAccess{Subject: q.subject}
-	for _, state := range match.profile.States {
-		req.State = state
-		if access.AllowsRead(req, q.fields, []policy.Grant{grant}) {
-			return true
-		}
-	}
-	return false
+	return access.AllowsRead(req, q.fields, []policy.Grant{grant})
 }
 
 // fieldKeys 以稳定顺序返回字段键，供掩码和逐叶写入共用。
@@ -443,9 +437,9 @@ func profileReadSpec() []profileReadField {
 	phone := map[string]string{"phone": "read"}
 	id := map[string]string{"identity.kind": "read", "identity.number": "read"}
 	return []profileReadField{
-		{"NAME", name, []string{"requestName", "approve", "handle", "approvalView", "storeView", "selfView", "checkName", "verify"}},
-		{"PHONE", phone, []string{"changePhone", "approve", "handle", "approvalView", "storeView", "arrivalView", "selfView", "verify", "inspect", "arrival"}},
-		{"ID", id, []string{"requestIdentity", "approve", "handle", "approvalView", "selfView", "checkName", "verify", "arrivalView", "inspect", "arrival"}},
+		{"NAME", name, []string{"requestName", "handle", "storeView"}},
+		{"PHONE", phone, []string{"changePhone", "handle", "storeView"}},
+		{"ID", id, []string{"requestIdentity", "handle"}},
 	}
 }
 
@@ -519,20 +513,11 @@ func (scope profileReadScope) readableGrant(grants []per.ProfileGrant, action st
 		if !g.Covers(action, scope.ids) {
 			continue
 		}
-		// 本人只读动作允许本人，其余职责必须与员工是不同自然人。
-		if isSelfReadAction(action) {
-			return true
-		}
 		if g.Independent(scope.aliases, []string{scope.subject}) {
 			return true
 		}
 	}
 	return false
-}
-
-// isSelfReadAction 只把本人只读动作交给统一字段矩阵核本人关系。
-func isSelfReadAction(action string) bool {
-	return action == "selfView"
 }
 
 // Prior 先复核当前授权，再读取同键原命令。
