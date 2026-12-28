@@ -19,7 +19,7 @@ type PurgeJournal interface {
 	Current(ctx context.Context, tx *ent.Tx, tenant int64) (int64, error)
 	// Append 每批复制递增一个连续序号，返回该批回执水位，必须能由 Current 和 Confirm 独立查证。
 	Append(ctx context.Context, tx *ent.Tx, event PurgeEvent) (int64, error)
-	// Confirm 按对象和版本回读全部批次。指定水位时须只返回精确匹配的该批。
+	// Confirm 按水位顺序回读本件本代全部批次。版本为零取所有版，指定阶段或水位时仅取相符批次。
 	Confirm(context.Context, *ent.Tx, PurgeReceipt) ([]PurgeEvent, error)
 }
 

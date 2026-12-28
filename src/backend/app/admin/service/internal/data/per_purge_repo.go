@@ -15,6 +15,7 @@ import (
 
 // PurgeRepo Guard 必须先核同会话对象锁，再按统一序取业务锁，核归属、混件、副本及事件水位。
 type PurgeRepo struct {
+	replay      bool                                                                   // 隔离复清时，库外已有最终清除回执
 	Inventory   PurgeInventory                                                         // 可独立注入逐件去向核验，缺失时须由库外副本提供
 	verifySplit func(context.Context, *ent.Tx, splitClaim) bool                        // 受控核准与正式引用证明，现有表不足以装配
 	WithLock    func(context.Context, per.PurgeKey, func(context.Context) error) error // 封闭外置件前持有，与投递方共用。
@@ -134,7 +135,10 @@ func (p *purgeTxn) loadRow(ctx context.Context) error {
 
 // verifyJournal 已封闭或已清除版本必须有库外连续副本回执，否则保持待处理。
 func (p *purgeTxn) verifyJournal(ctx context.Context) error {
-	if p.repo.Journal == nil || p.row.EraseState == "OPEN" {
+	if p.repo.Journal == nil {
+		return ErrPurgePending
+	}
+	if p.key.Epoch == 0 {
 		return nil
 	}
 	return p.confirmState(ctx)
@@ -175,15 +179,26 @@ func (p *purgeTxn) save(ctx context.Context, b *ent.HcmPerSecretUpdate, event Pu
 		}
 		event.Version++
 	}
-	// 失败由调用者回滚，副本或回执未接收时保留待处理语义。
+	if err := p.recordVerified(ctx, event); err != nil {
+		return err
+	}
+	if p.Commit() != nil {
+		return errSecretFault
+	}
+	return nil
+}
+
+// recordVerified 失败时由调用者回滚，副本或回执未接收时保持待处理。
+func (p *purgeTxn) recordVerified(ctx context.Context, event PurgeEvent) error {
 	if err := p.repo.Record(ctx, p.Tx, event); err != nil {
 		if errors.Is(err, ErrPurgePending) {
 			return err
 		}
 		return errSecretFault
 	}
-	if p.Commit() != nil {
-		return errSecretFault
+	// 自定义记录器也必须能从独立副本读回本版内容。
+	if event.Key.Epoch > 0 && !p.repo.replay {
+		return p.confirmWritten(ctx, event)
 	}
 	return nil
 }

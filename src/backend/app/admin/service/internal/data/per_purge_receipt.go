@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-// PurgeReceipt 新增批次须指定全部字段。历史检索限对象及版次，查同代唯一封底时允许版本为零。
+// PurgeReceipt 新增批次须指定全部字段。历史检索限对象及版次，查同代历史时版本为零。
 type PurgeReceipt struct {
 	Key     per.PurgeKey // 对象与代次
 	Version int64        // 原行版本
@@ -69,22 +69,9 @@ func validBatch(rows []PurgeEvent, i int) bool {
 	return e.Part == prev.Part+1 && e.Total == prev.Total && e.Stage == prev.Stage && e.Through == prev.Through+1
 }
 
-// confirmState 重试只能消费当前状态对应的连续证据。
-func (p *purgeTxn) confirmState(ctx context.Context) error {
-	rows, err := readBatches(ctx, p.Tx, p.repo.Journal, PurgeReceipt{Key: p.key, Version: p.row.Version})
-	if err != nil {
-		return err
-	}
-	stage := rows[0].Stage
-	if stage != p.row.EraseState && (stage != "REFUSED" || p.row.EraseState != "SEALED") {
-		return ErrPurgePending
-	}
-	return nil
-}
-
 // checkPrior 封底前对照全部历史撤权原版，迁出件另走迁出核验。
 func (p *purgeTxn) checkPrior(ctx context.Context, rows []*ent.HcmPerRetention) error {
-	if p.repo.Journal == nil || p.archive != nil {
+	if p.archive != nil {
 		return nil
 	}
 	var prior []PurgeUse
@@ -93,7 +80,8 @@ func (p *purgeTxn) checkPrior(ctx context.Context, rows []*ent.HcmPerRetention) 
 			prior = append(prior, PurgeUse{v.TenantID, v.ID, v.Version - 1})
 		}
 	}
-	return verifyPrior(ctx, p.Tx, p.repo.Journal, priorProof{p.key, p.row.Version, prior})
+	_, err := verifyPrior(ctx, p.Tx, p.repo.Journal, priorProof{p.key, p.row.Version, prior})
+	return err
 }
 
 // priorProof 一次读取同版封底之前的所有独立撤用。
@@ -103,30 +91,44 @@ type priorProof struct {
 	uses    []PurgeUse   // 历史原版清单
 }
 
-// verifyPrior 按用途与版本消耗凭证，缺一、多一、重复均拒绝。
-func verifyPrior(ctx context.Context, tx *ent.Tx, j PurgeJournal, proof priorProof) error {
-	if len(proof.uses) == 0 {
-		return nil
+// verifyPrior 历史原版必须恰好覆盖指定清单，末批水位供核对首次封底。
+func verifyPrior(ctx context.Context, tx *ent.Tx, j PurgeJournal, proof priorProof) (int64, error) {
+	rows, err := priorBatches(ctx, tx, j, proof)
+	if err != nil || len(rows) == 0 {
+		return 0, err
 	}
-	rows, err := readBatches(ctx, tx, j, PurgeReceipt{Key: proof.key, Version: proof.version})
-	if err != nil {
-		return err
-	}
-	// 先排除历史清单本身重复，再与库外记录逐项比对。
 	want := map[PurgeUse]bool{}
 	for _, use := range proof.uses {
 		want[use] = true
 	}
+	// 同一用途前版只允许撤回一次。
 	if len(want) != len(proof.uses) {
-		return ErrPurgePending
+		return 0, ErrPurgePending
 	}
-	return consumePrior(rows, want)
+	return rows[len(rows)-1].Through, consumePrior(rows, want)
+}
+
+// priorBatches 当前没有历史份额也要排除多记和重记的撤权。
+func priorBatches(ctx context.Context, tx *ent.Tx, j PurgeJournal, proof priorProof) ([]PurgeEvent, error) {
+	if j == nil || proof.version < 1 {
+		return nil, ErrPurgePending
+	}
+	q := PurgeReceipt{Key: proof.key, Version: proof.version}
+	if len(proof.uses) > 0 {
+		return readBatches(ctx, tx, j, q)
+	}
+	// 空清单只有在副本明确回读为空时才成立。
+	rows, err := j.Confirm(ctx, tx, q)
+	if err != nil || len(rows) != 0 {
+		return nil, ErrPurgePending
+	}
+	return nil, nil
 }
 
 // consumePrior 仅接受尚未被本次核销的原撤用版本。
 func consumePrior(rows []PurgeEvent, want map[PurgeUse]bool) error {
 	for _, e := range rows {
-		if e.Stage != "CLOSED" && e.Stage != "MIXED" {
+		if len(e.Revoked) == 0 || e.Stage != "CLOSED" && e.Stage != "MIXED" {
 			return ErrPurgePending
 		}
 		for _, use := range e.Revoked {
@@ -147,21 +149,16 @@ func consumePrior(rows []PurgeEvent, want map[PurgeUse]bool) error {
 func (v RestoreProof) VerifyJournal(ctx context.Context, tx *ent.Tx, j PurgeJournal) error {
 	key := v.Seal.Key
 	key.Epoch = 0
-	if err := verifyPrior(ctx, tx, j, priorProof{key, v.Seal.Version - 1, v.Prior}); err != nil {
+	last, err := verifyPrior(ctx, tx, j, priorProof{key, v.Seal.Version - 1, v.Prior})
+	if err != nil {
 		return err
 	}
-	// 回执必须在封底之后，并且不超过已验签的企业水位。
-	var last int64
-	for _, e := range []PurgeEvent{v.Seal, v.Receipt} {
-		batches, err := readBatches(ctx, tx, j, PurgeReceipt{Key: e.Key, Version: e.Version, Stage: e.Stage})
-		if err != nil || batches[0].Through <= last {
-			return ErrPurgePending
-		}
-		// 按分批顺序重建签名中的完整撤用清单。
-		last = batches[len(batches)-1].Through
-		if !slices.Equal(batchUses(batches), e.Revoked) || last > v.Through {
-			return ErrPurgePending
-		}
+	// 库内复清只接受唯一封底和紧随的清除回执。
+	t, err := readTrail(ctx, tx, j, v.Seal.Key)
+	if err != nil || t.seal.Through <= last || t.last.Through > v.Through || t.seal.Version != v.Seal.Version ||
+		t.last.Stage != "PURGED" || t.last.Version != v.Receipt.Version || t.last.Version != t.seal.Version+1 ||
+		!slices.Equal(t.seal.Revoked, v.Seal.Revoked) || len(v.Receipt.Revoked) != 0 {
+		return ErrPurgePending
 	}
 	return nil
 }

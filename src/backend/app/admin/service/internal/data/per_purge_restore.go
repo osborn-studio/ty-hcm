@@ -29,6 +29,9 @@ func (j PurgeRecovery) Reclean(ctx context.Context, key per.PurgeKey) error {
 	if j.Latest == nil || key.Epoch != 1 || !j.Repo.available(key) {
 		return errSecret
 	}
+	// 回放只读已签发的连续事件，不重复追加原撤权和回执。
+	j.Repo.replay = true
+	j.Repo.Record = PurgeVerifyRecord(j.Repo.Journal)
 	row, err := j.Repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(key.Tenant), s.ID(key.ID), s.UID(key.UID), s.Item(key.Item)).Select(s.FieldEraseEpoch).Only(ctx)
 	if err != nil {
 		return errSecret
@@ -102,9 +105,13 @@ func (j PurgeRecovery) pending(ctx context.Context, p *purgeTxn, key per.PurgeKe
 	if p.row.ObjectKey != nil || !p.scope.Ready() {
 		return nil, errSecret
 	}
+	// 原件版本及已签发清单必须和独立流水相符。
 	proof, err := j.Latest(ctx, p.Tx, key)
 	if err != nil || !proof.matches(key, p.row) {
 		return nil, errSecret
+	}
+	if err = proof.VerifyJournal(ctx, p.Tx, p.repo.Journal); err != nil {
+		return nil, err
 	}
 	return p.replayUses(ctx, proof)
 }

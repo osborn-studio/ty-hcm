@@ -35,7 +35,6 @@ func (j PersonnelReclean) Run(ctx context.Context) error {
 	if repo.Store.Keys == nil {
 		return roles.ErrForbidden
 	}
-	repo.Record = data.PurgeVerifyRecord(j.Journal)
 	job := data.PurgeRecovery{Repo: repo, Latest: j.latest}
 	return job.Reclean(ctx, key)
 }
@@ -52,9 +51,6 @@ func (j PersonnelReclean) latest(ctx context.Context, tx *ent.Tx, key per.PurgeK
 	latest, err := j.Journal.Current(ctx, tx, key.Tenant)
 	if err != nil || latest != j.Proof.Through {
 		return data.RestoreProof{}, data.ErrPurgePending
-	}
-	if err = j.Proof.VerifyJournal(ctx, tx, j.Journal); err != nil {
-		return data.RestoreProof{}, err
 	}
 	return j.Proof, nil
 }

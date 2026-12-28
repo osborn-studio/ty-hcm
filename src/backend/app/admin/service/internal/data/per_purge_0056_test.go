@@ -247,6 +247,7 @@ func TestPER0056ManyUsesBatch(t *testing.T) {
 	const extra = 24
 	addManyUses56(t, f, extra)
 	journal := &batchJournal56{latest: 1}
+	f.repo.Journal = journal
 	f.repo.Record = purgeRecordWith(journal)
 	key, err := f.repo.Seal(f.ctx, f.q.Ref)
 	if err != nil || key.Epoch != 1 || !f.hasCipher() {
@@ -308,6 +309,7 @@ func TestPER0056DuplicatedBatch(t *testing.T) {
 	f := fixture56(t)
 	addManyUses56(t, f, 24)
 	j := duplicateBatch56{&batchJournal56{latest: 1}}
+	f.repo.Journal = j
 	f.repo.Record = purgeRecordWith(j)
 	_, err := f.repo.Seal(f.ctx, f.q.Ref)
 	if !errors.Is(err, ErrPurgePending) || f.row().EraseState != "OPEN" || f.repo.Store.DB.HcmPerRetention.Query().Where(u.State("OPEN")).CountX(f.ctx) != 25 {

@@ -26,7 +26,7 @@ func TestPER0056FormalExitSettlement(t *testing.T) {
 	a := x.prepareExit52(t, x.db.Client.HcmPerEmployment.GetX(x.ctx, first.ID))
 	a.issue52(t)
 	a.grant52(t, a.account, "confirm_exit")
-	a.confirmAtCutoff(t, entryAction(a.ready, "CONFIRM_EXIT"))
+	a.confirm51(t)
 	// 未结先拦截，到期清除后再核对仍在职公司的两份独立密文。
 	a.settlementBoundary56(t)
 	a.openOther56(t, second)

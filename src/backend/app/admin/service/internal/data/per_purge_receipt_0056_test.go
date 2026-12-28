@@ -60,7 +60,12 @@ func (f *trial56) reconcile(t *testing.T, key per.PurgeKey) {
 		t.Fatal("查证失败")
 	}
 	receipts := 0
-	f.repo.Record = lostCommit56(&receipts)
+	f.repo.Record = func(ctx context.Context, tx *ent.Tx, e PurgeEvent) error {
+		if err := f.record(ctx, tx, e); err != nil {
+			return err
+		}
+		return lostCommit56(&receipts)(ctx, tx, e)
+	}
 	if f.repo.Confirm(f.ctx, o, result) == nil {
 		t.Fatal("未能模拟提交回执失联")
 	}

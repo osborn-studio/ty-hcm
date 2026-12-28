@@ -2,9 +2,11 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -75,12 +77,20 @@ func (j *journal56) Confirm(_ context.Context, _ *ent.Tx, q data.PurgeReceipt) (
 	if j.fail {
 		return nil, data.ErrPurgePending
 	}
+	// 按指定阶段或版本筛选，零版取本代全部。
 	var out []data.PurgeEvent
-	for _, e := range j.events[q.Key][q.Version] {
-		if q.Through == 0 || e.Through == q.Through {
-			out = append(out, e)
+	for version, batches := range j.events[q.Key] {
+		if q.Version != 0 && version != q.Version {
+			continue
+		}
+		for _, e := range batches {
+			if (q.Stage == "" || e.Stage == q.Stage) && (q.Through == 0 || q.Through == e.Through) {
+				out = append(out, e)
+			}
 		}
 	}
+	// 同代跨行版的历史按独立水位交付。
+	slices.SortFunc(out, func(a, b data.PurgeEvent) int { return cmp.Compare(a.Through, b.Through) })
 	return out, nil
 }
 
@@ -173,11 +183,7 @@ func (s *storage56) Probe(context.Context, per.PurgeOrder) (per.PurgeResult, err
 func TestPER0056ScheduledDeletingProbe(t *testing.T) {
 	f := dueFacts56(t)
 	f.write56(t)
-	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).SetEraseState("DELETING").SetEraseEpoch(1).ClearCipher().
-		SetObjectKey("synthetic-external").ExecX(f.ctx)
-	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(time.Now().UTC()).ExecX(f.ctx)
-	row := f.row56()
-	f.journal.seed(data.PurgeEvent{Key: per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}, Version: row.Version, Stage: "DELETING"}, 1)
+	f.deleting56(t)
 	// 对比缺锁和已持锁两次重试，第一次不得消费原意图。
 	storage := &storage56{}
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage}); err == nil || storage.probes != 0 || f.row56().EraseState != "DELETING" {
@@ -466,42 +472,73 @@ func (f *dueFixture56) originPending56(t *testing.T) {
 
 // TestPER0056RetryMissingTrail 旧封底和只有意图的在途记录都不能代替原撤权。
 func TestPER0056RetryMissingTrail(t *testing.T) {
- for _,stage:=range []string{"SEALED","DELETING"} {
- t.Run(stage,func(t *testing.T){
- f:=dueFacts56(t)
- f.write56(t)
- row:=f.row56()
- change:=row.Update().SetEraseState(stage).SetEraseEpoch(1).AddVersion(1)
- if stage=="DELETING"{change.ClearCipher().SetObjectKey("synthetic-external").SetVersion(row.Version+2)}
- change.ExecX(f.ctx)
- f.db.HcmPerRetention.Update().Where(u.SecretID(row.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).AddVersion(1).ExecX(f.ctx)
- f.checkMissingTrail56(t,stage)
- })
- }
+	for _, stage := range []string{"SEALED", "DELETING"} {
+		t.Run(stage, func(t *testing.T) {
+			f := dueFacts56(t)
+			f.write56(t)
+			row := f.row56()
+			change := row.Update().SetEraseState(stage).SetEraseEpoch(1).AddVersion(1)
+			if stage == "DELETING" {
+				change.ClearCipher().SetObjectKey("synthetic-external").SetVersion(row.Version + 2)
+			}
+			change.ExecX(f.ctx)
+			f.db.HcmPerRetention.Update().Where(u.SecretID(row.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).AddVersion(1).ExecX(f.ctx)
+			f.checkMissingTrail56(t, stage)
+		})
+	}
 }
 
 // checkMissingTrail56 有当前阶段回执但无原撤权时必须保留载体定位。
-func(f *dueFixture56) checkMissingTrail56(t *testing.T,stage string){
- row:=f.row56()
- key:=per.PurgeKey{Tenant:1,ID:row.ID,UID:row.UID,Item:row.Item,Epoch:1}
- f.journal.seed(data.PurgeEvent{Key:key,Version:row.Version,Stage:stage},1)
- storage:=&storage56{}
- n,err:=RunDuePurgesWith(f.ctx,f.db,f.keys,DuePurgeDeps{At:purgeDueAt,Journal:f.journal,Objects:storage,WithLock:storage.lock})
- after:=f.row56()
- if n!=0||!errors.Is(err,data.ErrPurgePending)||after.EraseState!=stage||after.ObjectKey==nil&&after.Cipher==nil||f.journal.stageCount("PURGED")!=0 {t.Fatal("缺旧凭据仍核销",n,err)}
+func (f *dueFixture56) checkMissingTrail56(t *testing.T, stage string) {
+	row := f.row56()
+	key := per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}
+	f.journal.seed(data.PurgeEvent{Key: key, Version: row.Version, Stage: stage}, 1)
+	storage := &storage56{}
+	n, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage, WithLock: storage.lock})
+	after := f.row56()
+	if n != 0 || !errors.Is(err, data.ErrPurgePending) || after.EraseState != stage || after.ObjectKey == nil && after.Cipher == nil || f.journal.stageCount("PURGED") != 0 {
+		t.Fatal("缺旧凭据仍核销", n, err)
+	}
 }
 
 // TestPER0056PriorOrder 不能用封底之后才出现的撤权解释更早的封底。
-func TestPER0056PriorOrder(t *testing.T){
- c:=recleanReady56(t)
- p:=c.proof
- p.Prior=p.Seal.Revoked
- p.Seal.Revoked=nil
- key:=p.Seal.Key
- key.Epoch=0
- c.journal.seed(data.PurgeEvent{Key:key,Version:p.Seal.Version-1,Stage:"CLOSED",Revoked:p.Prior},9)
- c.journal.seed(p.Seal,7)
- c.journal.seed(p.Receipt,8)
- job:=PersonnelReclean{DB:c.f.db,Keys:c.f.keys,At:purgeDueAt,Proof:p,Journal:c.journal,Gate:c.gate}
- if err:=job.Run(c.f.ctx);!errors.Is(err,data.ErrPurgePending)||c.f.row56().EraseState!="OPEN"{t.Fatal("倒序撤权仍复清",err)}
+func TestPER0056PriorOrder(t *testing.T) {
+	c := recleanReady56(t)
+	p := c.proof
+	p.Prior = p.Seal.Revoked
+	p.Seal.Revoked = nil
+	key := p.Seal.Key
+	key.Epoch = 0
+	// 证明内容正确，但撤权实际晚于封底及清除。
+	c.journal.seed(data.PurgeEvent{Key: key, Version: p.Seal.Version - 1, Stage: "CLOSED", Revoked: p.Prior}, 9)
+	c.journal.seed(p.Seal, 7)
+	c.journal.seed(p.Receipt, 8)
+	job := PersonnelReclean{DB: c.f.db, Keys: c.f.keys, At: purgeDueAt, Proof: p, Journal: c.journal, Gate: c.gate}
+	if err := job.Run(c.f.ctx); !errors.Is(err, data.ErrPurgePending) || c.f.row56().EraseState != "OPEN" {
+		t.Fatal("倒序撤权仍复清", err)
+	}
+}
+
+// deleting56 先按真实仓储封底、撤权、登记意图，再模拟发送后失联。
+func (f *dueFixture56) deleting56(t *testing.T) {
+	t.Helper()
+	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).ClearCipher().SetObjectKey("synthetic-external").ExecX(f.ctx)
+	storage := &storage56{}
+	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: f.db, Keys: f.keys, Tenant: 1, At: purgeDueAt, Journal: f.journal, AllowObjects: true})
+	repo.WithLock = storage.lock
+	key, err := repo.Seal(f.ctx, f.ref)
+	if err != nil || key.Epoch != 1 {
+		t.Fatal("封底失败", err)
+	}
+	// 使用与调度相同的外置对象锁。
+	err = storage.lock(f.ctx, key, func(ctx context.Context) error {
+		order, err := repo.Prepare(ctx, key)
+		if err != nil || order.Action != per.PurgeSend {
+			return data.ErrPurgePending
+		}
+		return repo.BeforeSend(ctx, order)
+	})
+	if err != nil {
+		t.Fatal("登记意图失败", err)
+	}
 }

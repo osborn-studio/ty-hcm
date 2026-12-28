@@ -2,9 +2,11 @@
 package server_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -53,12 +55,20 @@ func (j *journalServer56) Append(_ context.Context, _ *ent.Tx, event data.PurgeE
 func (j *journalServer56) Confirm(_ context.Context, _ *ent.Tx, q data.PurgeReceipt) ([]data.PurgeEvent, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	// 按指定阶段或版本筛选，零版取本代全部。
 	var out []data.PurgeEvent
-	for _, e := range j.events[q.Key][q.Version] {
-		if q.Through == 0 || q.Through == e.Through {
-			out = append(out, e)
+	for version, batches := range j.events[q.Key] {
+		if q.Version != 0 && version != q.Version {
+			continue
+		}
+		for _, e := range batches {
+			if (q.Stage == "" || e.Stage == q.Stage) && (q.Through == 0 || q.Through == e.Through) {
+				out = append(out, e)
+			}
 		}
 	}
+	// 同代跨行版的历史按独立水位交付。
+	slices.SortFunc(out, func(a, b data.PurgeEvent) int { return cmp.Compare(a.Through, b.Through) })
 	return out, nil
 }
 
