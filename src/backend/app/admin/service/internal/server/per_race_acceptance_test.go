@@ -52,10 +52,10 @@ func change69(t *testing.T, f *fixture, q object) act69 {
 	return post69(t, f, approvalPath+"change", pendingAction(t, f, q))
 }
 
-// order69 显式指定先行请求及其是否先做独立的姓名预查。
+// order69 显式指定先行请求及其是否先做独立预查。
 type order69 struct {
 	reverse  bool // 后一个动作先行。
-	approval bool // 批准先行时等待第二笔事务。
+	precheck bool // 先行请求的首笔事务只作准备。
 }
 
 // ordered69 普通竞争双方各有一笔办理事务。
@@ -69,7 +69,7 @@ func guard69(ctx context.Context, tx *sql.Tx) error {
 	return tx.QueryRowContext(ctx, "SELECT tenant_id FROM hcm_tenant_guard WHERE tenant_id=$1 FOR UPDATE", 1).Scan(&tenant)
 }
 
-// next69 在姓名预查后排入第二个控制连接，确保批准写事务取得账号锁后再发竞争请求。
+// next69 在前置核查后排入第二个控制连接，等实际办理事务受阻后再发竞争请求。
 func next69(t *testing.T, db *sql.DB, first *sql.Tx, result <-chan int) *sql.Tx {
 	t.Helper()
 	next, err := db.BeginTx(t.Context(), nil)
@@ -107,7 +107,7 @@ func (o order69) run(t *testing.T, f *fixture, calls [2]act69) [2]int {
 	for i, k := range order {
 		go func() { ch[k] <- calls[k]() }()
 		wait69(t, tx, ch[k], i+1)
-		if i == 0 && o.approval {
+		if i == 0 && o.precheck {
 			tx = next69(t, db, tx, ch[k])
 		}
 	}
@@ -181,7 +181,7 @@ func approval69(t *testing.T, reverse bool) {
 	a := approvalSetup(t)
 	out := a.submitApproval(t)
 	approve, withdraw := approvalAction(out, "APPROVE"), approvalAction(out, "WITHDRAW")
-	got := order69{reverse: reverse, approval: !reverse}.run(t, a.fixture, [2]act69{change69(t, a.checker, approve), change69(t, a.reader, withdraw)})
+	got := order69{reverse: reverse, precheck: !reverse}.run(t, a.fixture, [2]act69{change69(t, a.checker, approve), change69(t, a.reader, withdraw)})
 	a.checkRace(t)
 	if reverse {
 		if got != [2]int{409, 200} {
@@ -207,7 +207,7 @@ func revoke69(t *testing.T, reverse bool) {
 	if a.call(t, accessRoot+"preview", revoke, 200)["tasks"] != "1" {
 		t.Fatal("撤权未发现开放待办")
 	}
-	got := order69{reverse: reverse, approval: reverse}.run(t, a.fixture, [2]act69{post69(t, a.fixture, accessRoot+"apply", revoke), change69(t, a.checker, q)})
+	got := order69{reverse: reverse, precheck: reverse}.run(t, a.fixture, [2]act69{post69(t, a.fixture, accessRoot+"apply", revoke), change69(t, a.checker, q)})
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	n := a.db.Client.HcmExecution.Query().CountX(ctx)
 	// 已批准的单据不会因稍后停权而撤回。
