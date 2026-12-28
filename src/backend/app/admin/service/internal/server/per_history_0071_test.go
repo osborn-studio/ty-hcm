@@ -11,7 +11,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
- "go-wind-admin/app/admin/service/internal/data/migrations"
+	"go-wind-admin/app/admin/service/internal/data/migrations"
 )
 
 // TestPER0071ExemptHistory 26 日补办 23 日起劳务，仅免 24 至 25 日兼岗，原主岗继续占编。
@@ -32,14 +32,17 @@ func TestPER0071ExemptHistory(t *testing.T) {
 	})
 	t.Run("整段只退兼岗", func(t *testing.T) {
 		require.Equal(t, []int{1, 1, 0}, a.used71(t, old))
-		a.apply7(t, a.send7(t, relationChange46, q))
+		sent := a.send7(t, relationChange46, q)
+		a.beforeReturn71(t, sent, old)
+		a.apply7(t, sent)
 		require.Equal(t, []int{0, 0, 0}, a.used71(t, old))
 		a.checkHistory71(t, old, main)
 		db, _ := guardDB14(t, a.fixture)
 		require.NoError(t, migrations.Apply(a.ctx, db))
 		// 预览使用短期直授的实际查阅时刻，业务月份仍取自兼岗。
-        a.choose0037(t, "")
-        a.previewPart65(t, a.segment7("PART_TIME"))
+		a.choose0037(t, "")
+		t.Run("核算预检", func(t *testing.T) { a.previewPart65(t, a.segment7("PART_TIME")) })
+		a.afterReturn71(t, db, old)
 	})
 }
 

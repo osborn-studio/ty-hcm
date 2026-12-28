@@ -170,6 +170,9 @@ func (c *payrollSlice) proofOrigin(id int64) {
 // sourceIDs 汇总本片采用的全部来源修订，按修订号排序去重。
 func (c *payrollSlice) sourceIDs() []int64 {
 	ids := []int64{c.subject.job.RevisionID, c.subject.segment.RevisionID}
+	if rev := c.data.returns[c.subject.segment.ID]; rev > 0 {
+		ids = append(ids, rev)
+	}
 	for _, row := range c.basis {
 		ids = append(ids, row.RevisionID)
 	}
