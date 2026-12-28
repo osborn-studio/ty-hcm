@@ -2,7 +2,10 @@
 package main
 
 import (
+	"context"
+	"sync"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/service"
 )
@@ -18,5 +21,25 @@ func TestPER0022RecognitionStartDisabled(t *testing.T) {
 			t.Fatal("缺配置仍启动识别后台")
 		}
 		stop()
+	}
+}
+
+// TestPER0022RecognitionLoopCancel 退出取消后识别循环立即返回，不等待下一次分钟触发。
+func TestPER0022RecognitionLoopCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var done sync.WaitGroup
+	done.Add(1)
+	// 使用空工作器只验证循环取消与等待，不触发真实扫描。
+	go recognitionLoop(ctx, &done, nil)
+	cancel()
+	exited := make(chan struct{})
+	go func() {
+		done.Wait()
+		close(exited)
+	}()
+	select {
+	case <-exited:
+	case <-time.After(time.Second):
+		t.Fatal("取消后识别循环未退出")
 	}
 }

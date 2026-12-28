@@ -9,6 +9,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
@@ -24,6 +25,8 @@ type RecognitionWorker struct {
 	Materials func(int64) data.SecretRepo // 按企业装配的资料仓储
 	Config    LocalRecognition            // 启动时装配的本机识别配置
 	Lease     time.Duration               // 单任务领取租期
+	slot      chan struct{}               // 跨任务共享的本地执行位
+	guard     data.RecognitionGuard       // 跨任务共享的前台等价资格守卫
 	mu        sync.Mutex                  // 保护翻页游标
 	cursor    int64                       // 下一轮继续扫描的原单编号
 }
@@ -33,12 +36,15 @@ func NewRecognitionWorker(db *ent.Client, materials func(int64) data.SecretRepo,
 	if lease <= 0 {
 		lease = time.Minute
 	}
-	return &RecognitionWorker{DB: db, Materials: materials, Config: cfg, Lease: lease}
+	// 轮到任务数受同一执行位限制，超时未退出的读取继续占位。
+	slot := make(chan struct{}, max(1, cfg.Slots))
+	return &RecognitionWorker{DB: db, Materials: materials, Config: cfg, Lease: lease,
+		slot: slot, guard: directory.BackgroundRecognitionGuard(db, cfg.version())}
 }
 
 // Round 执行一轮扫描与识别，配置停用或没有新版本时返回零且不取照片。
 func (w *RecognitionWorker) Round(ctx context.Context, at time.Time) (int, error) {
-	if w == nil || w.DB == nil || w.Materials == nil || !w.Config.Enabled || at.IsZero() {
+	if w == nil || w.DB == nil || w.Materials == nil || !w.Config.Enabled || at.IsZero() || !recognitionWiringReady(w.Materials(0)) {
 		return 0, nil
 	}
 	jobs, from, err := w.collect(ctx, at)
@@ -136,7 +142,12 @@ func (w *RecognitionWorker) runJob(ctx context.Context, j per.PhotoRequest) erro
 	if store.DB == nil || store.Keys == nil {
 		return errRecognition
 	}
-	repo := data.BackgroundRecognition(store, w.Config.version(), w.Lease)
-	_, err := NewRecognitionService(repo, w.Config).Run(ctx, j)
+	repo := data.BackgroundRecognition(store, w.Config.version(), w.Lease, w.guard)
+	_, err := w.service(repo).Run(ctx, j)
 	return err
+}
+
+// service 让同一工作器的全部任务共享执行位，超时未退出的读取继续占位。
+func (w *RecognitionWorker) service(repo RecognitionStore) *RecognitionService {
+	return newRecognitionService(repo, w.Config, w.slot)
 }

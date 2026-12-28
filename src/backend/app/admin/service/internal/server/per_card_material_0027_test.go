@@ -134,6 +134,7 @@ type cardCase27 struct {
 	old        *ent.HcmPerProfile
 	read       object
 	basis      object
+	makerGrant object // 提交人授权凭据
 	checkGrant object // 撤回核对权的凭据
 }
 
@@ -145,10 +146,10 @@ func newCardCase27(t *testing.T) cardCase27 {
 	x.employ0037(t, formalApplicant0037{Company: "co2", Existing: one.PersonID})
 	old := x.cardCurrent27(t, one.PersonID)
 	read := object{"personId": fmt.Sprint(one.PersonID)}
-	perDirect(t, x.fixture, x.maker.User.UserID, "card_edit")
+	maker := perDirect(t, x.fixture, x.maker.User.UserID, "card_edit")
 	grant := perDirect(t, x.fixture, x.account, "card_check")
 	basis := x.reader.call(t, cardPath27+"basis", read, 200)
-	return cardCase27{x: x, person: one.PersonID, old: old, read: read, basis: basis, checkGrant: grant}
+	return cardCase27{x: x, person: one.PersonID, old: old, read: read, basis: basis, checkGrant: grant, makerGrant: maker}
 }
 
 // TestPER0027CardPhotoUploadHTTP 正式上传后提交、核看并采用，未归单前不建正式原件。
@@ -413,4 +414,23 @@ func (c cardCase27) viewAndAdoptReplaced27(t *testing.T, next, second object) {
 	asset := c.x.db.Client.HcmPerAsset.GetX(c.x.ctx, cardID27(t, second["assetId"]))
 	require.Nil(t, asset.SupersededAt)
 	require.Equal(t, int64(2), asset.Edition)
+}
+
+// TestPER0027RecognitionRevoked 领取后撤掉换卡权限，后台不得继续取图或写回。
+func TestPER0027RecognitionRevoked(t *testing.T) {
+	c := newCardCase27(t)
+	upload := c.uploadCard27(t, 1, draftImage(t))
+	_, doc := c.submitUploaded27(t, upload)
+	jobs := cardJobs27(t, c.x, cardID27(t, upload["assetId"]), doc.RevisionID)
+	require.Len(t, jobs, 3)
+	repo := data.BackgroundRecognition(c.x.store, "synthetic-card", time.Minute)
+	lease, err := repo.Claim(c.x.ctx, jobs[0])
+	require.NoError(t, err)
+	// 不能依赖领取当时的旧权限。
+	revokeCardGrant27(t, c.x, "maker", cardGrants27{maker: c.makerGrant})
+	body, err := repo.Photo(c.x.ctx, lease)
+	require.Error(t, err)
+	require.Empty(t, body)
+	_, err = repo.Finish(c.x.ctx, lease, per.Observation{Text: "错误"})
+	require.Error(t, err)
 }

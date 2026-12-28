@@ -45,8 +45,15 @@ var errRecognition = errors.New("照片核验条件已变化，请重新核对")
 
 // NewRecognitionService 只注入受控仓储和本机读取器。
 func NewRecognitionService(repo RecognitionStore, cfg LocalRecognition) *RecognitionService {
-	// 未配置并发上限时仍只允许一个未退出的识别占用原图。
-	return &RecognitionService{repo: repo, config: cfg, slot: make(chan struct{}, max(1, cfg.Slots))}
+	return newRecognitionService(repo, cfg, make(chan struct{}, max(1, cfg.Slots)))
+}
+
+// newRecognitionService 允许后台任务共享同一组执行位，超时未退出仍继续占位。
+func newRecognitionService(repo RecognitionStore, cfg LocalRecognition, slot chan struct{}) *RecognitionService {
+	if slot == nil {
+		slot = make(chan struct{}, max(1, cfg.Slots))
+	}
+	return &RecognitionService{repo: repo, config: cfg, slot: slot}
 }
 
 // Run 按本机配置选择引擎，请求方不可指定去向或版本。

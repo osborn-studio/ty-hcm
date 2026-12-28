@@ -15,11 +15,15 @@ import (
 
 // RecognitionRepo 调用方须配置当前业务身份复核以及任务租期。
 type RecognitionRepo struct {
-	Store SecretRepo                                                                   // 已装载密钥的资料仓储
-	Guard func(context.Context, *ent.Tx, RecognitionAccess) (RecognitionTarget, error) // 复核本人、字段、锁定修订和代次
-	Lease time.Duration                                                                // 独立于本地引擎超时的领取租期
-	job   bool                                                                         // 服务器生成任务，不经页面会话
+	Store       SecretRepo                                                                   // 已装载密钥的资料仓储
+	Guard       func(context.Context, *ent.Tx, RecognitionAccess) (RecognitionTarget, error) // 复核本人、字段、锁定修订和代次
+	Lease       time.Duration                                                                // 独立于本地引擎超时的领取租期
+	job         bool                                                                         // 服务器生成任务，不经页面会话
+	serverCheck bool                                                                         // 已注入前台等价的后台资格守卫
 }
+
+// RecognitionGuard 后台按当前账号、绑定、成员、经办和照片权限重建识别目标。
+type RecognitionGuard func(context.Context, *ent.Tx, RecognitionAccess) (RecognitionTarget, error)
 
 // RecognitionAccess 守卫按实际动作验证权限，领取不能替代核实权。
 type RecognitionAccess struct {
@@ -39,6 +43,7 @@ type RecognitionTarget struct {
 	Binding   int64            // 当前绑定
 	Actor     string           // 实际经办
 	Principal string           // 被代理人
+	Epoch     int64            // 实际账号代次
 }
 
 // recognitionTx 已锁定当前资料的短事务。
