@@ -32,7 +32,7 @@ func (w Workflow) ReadReschedule(ctx context.Context, in *api.RescheduleReadRequ
 // readDateResult 权限和原单重读后再按命令参与记录定位子单。
 func (x *workSession) readDateResult(id int64, request string) (*api.RescheduleReadReply, error) {
 	rows, err := x.approvalTickets(id)
-	if err != nil || len(rows) != 1 {
+	if err != nil || len(rows) != 1 || !rows[0].canReadDate() {
 		return nil, ErrConflict
 	}
 	t := rows[0]

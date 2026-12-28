@@ -189,6 +189,9 @@ func (t *entryExecution) confirmInspector() error {
 	if v.Inspection == nil || !data.ArrivalWindow(v.Docket.Stage, "INSPECT") || v.Inspection.PrincipalKey != nil {
 		return ErrConflict
 	}
+	if a := t.auto; a != nil && (v.Inspection.ID != a.visit.Inspection || valueOf(v.Inspection.PriorID) != a.visit.Fact) {
+		return ErrConflict
+	}
 	// 亲验人不能由接手或管理员身份替代。
 	m := v.Actor
 	if v.Inspection.BindingID != m.BindingID || v.Inspection.MemberID != int64(m.MemberID) || v.Inspection.ActorKey != m.PersonKey || t.partyRoot(m.PersonKey) == t.partyRoot(v.Docket.SubjectKey) {

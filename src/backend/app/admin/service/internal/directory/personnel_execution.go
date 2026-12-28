@@ -106,6 +106,7 @@ func (t *approvalTicket) validInstruction(e flow.Execution) bool {
 // entryExecution 当前请求锁内有效。
 type entryExecution struct {
 	*approvalTicket
+	auto       *dateContinuation         // 已批亲验改期的自动续办来源
 	amendedDue time.Time                 // 已核准改期的执行起点
 	current    flow.Execution            // 本事务读取的指令
 	processor  EntryProcessor            // 应用装配的受控服务

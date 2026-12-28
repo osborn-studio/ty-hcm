@@ -24,11 +24,7 @@ func (w Workflow) SubmitReschedule(ctx context.Context, in *api.RescheduleSubmit
 	}
 	var out *api.RescheduleSubmitReply
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: id}, true, func(x *workSession) error {
-		work, err := x.rescheduleWork(id, in.GetRevisionId(), in.GetDay())
-		if err != nil {
-			return err
-		}
-		out, err = x.submitDateChild(work, in, decide(work, in.GetDay()))
+		out, err = x.submitDateChild(id, in, decide)
 		return err
 	})
 	return out, err
@@ -42,18 +38,23 @@ type dateAccept struct {
 }
 
 // submitDateChild 重试先回原结果，首次受理才创建子单。
-func (x *workSession) submitDateChild(w *RescheduleWork, in *api.RescheduleSubmitRequest, preview *api.ReschedulePreviewReply) (*api.RescheduleSubmitReply, error) {
-	t, err := x.approvalTickets(w.Root.Doc.CaseID)
-	if err != nil || len(t) != 1 {
+func (x *workSession) submitDateChild(id int64, in *api.RescheduleSubmitRequest, decide func(*RescheduleWork, string) *api.ReschedulePreviewReply) (*api.RescheduleSubmitReply, error) {
+	t, err := x.approvalTickets(id)
+	if err != nil || len(t) != 1 || t[0].owners == nil || fmt.Sprint(t[0].row.ID) != in.GetRevisionId() || !t[0].canReadDate() {
 		return nil, ErrConflict
 	}
 	// 同一请求号先回查原受理，未知状态不能当作首次提交。
-	key := orgDigest("RESCHEDULE", w.Root.Rev.ID, in.GetDay(), in.GetReason())
-	req := dateRequest(t[0], w, in, key)
+	key := orgDigest("RESCHEDULE", t[0].row.ID, in.GetDay(), in.GetReason())
+	req := dateRequest(t[0], in, key)
 	old, err := t[0].prior(req)
 	if err != nil || old != nil {
-		return x.dateChildResult(w, old, err)
+		return x.dateChildResult(t[0].owners.docket, old, err)
 	}
+	w, err := x.rescheduleWork(id, in.GetRevisionId(), in.GetDay())
+	if err != nil {
+		return nil, err
+	}
+	preview := decide(w, in.GetDay())
 	// 只有判定层给出可办理结论才建子单送审。
 	if preview.GetAction() != "PLAN" && preview.GetAction() != "ACTUAL" {
 		return nil, ErrConflict
@@ -62,11 +63,12 @@ func (x *workSession) submitDateChild(w *RescheduleWork, in *api.RescheduleSubmi
 }
 
 // dateRequest 请求号绑定原批准、新日期、原因和本次提交人。
-func dateRequest(t *approvalTicket, w *RescheduleWork, in *api.RescheduleSubmitRequest, key string) flow.Request {
-	d := w.Root.Doc
-	return flow.Request{TenantID: uint32(d.TenantID), BookID: d.BookID, ActorKey: t.personnelActor(w.Actor.BindingID),
+func dateRequest(t *approvalTicket, in *api.RescheduleSubmitRequest, key string) flow.Request {
+	d := t.owners.docket
+	actor := workActor(t.me)
+	return flow.Request{TenantID: uint32(d.TenantID), BookID: d.BookID, ActorKey: t.personnelActor(actor.BindingID),
 		ActionCode: "PER_RESCHEDULE", ObjectKey: caseRef(d.CaseID), RequestKey: in.GetRequestId(),
-		Digest: orgDigest(key, w.Actor)}
+		Digest: orgDigest(key, actor)}
 }
 
 // acceptDateChild 命令先作为 HANDLER 依据，后续审批复用同一受理号。
@@ -150,6 +152,9 @@ func datePayload(t *approvalTicket, w *RescheduleWork, caseID int64, day string)
 	body := t.body.entryPayload
 	// 子单只保留本次新日期段，不继承原发号和占用键。
 	body.Issued = nil
+	if w.Fact != nil && w.Inspection != nil {
+		body.DateVisit = &dateVisit{Fact: w.Fact.ID, Inspection: w.Inspection.ID, Signer: w.Actor, ActorKey: t.personnelActor(w.Actor.BindingID)}
+	}
 	body.Owner = w.Actor.PersonKey
 	body.Segment = fmt.Sprintf("ENTRY_DATE-%d", caseID)
 	values := proto.Clone(t.body.Data).(*api.PersonnelDraftData)
@@ -217,11 +222,10 @@ func (t *approvalTicket) submitDate(req flow.Request) (*api.PersonnelApprovalRec
 }
 
 // dateChildResult 同一请求重放只回读关联单，不重新判定当前新日期。
-func (x *workSession) dateChildResult(w *RescheduleWork, old *ent.HcmCommand, prior error) (*api.RescheduleSubmitReply, error) {
+func (x *workSession) dateChildResult(d *ent.HcmPerDocket, old *ent.HcmCommand, prior error) (*api.RescheduleSubmitReply, error) {
 	if prior != nil || old == nil {
 		return nil, ErrConflict
 	}
-	d := w.Root.Doc
 	scope := data.RescheduleScope{Tenant: d.TenantID, Book: d.BookID, Case: d.CaseID}
 	rev, err := x.dateRevision(scope, old)
 	if err != nil {

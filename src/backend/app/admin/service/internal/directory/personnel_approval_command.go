@@ -47,6 +47,7 @@ func (w Workflow) standardApproval(ctx context.Context, id int64, q *api.Personn
 // approvalChange 审批操作不得借用执行版本。
 func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
+	var auto *dateContinuation
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
 		rows, err := x.approvalTickets(id)
 		if err != nil {
@@ -62,8 +63,12 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 			return rows[0].legacyActor(q.Action)
 		}
 		out, err = rows[0].respond(q, write, restricted)
+		auto = rows[0].auto
 		return err
 	})
+	if err == nil && auto != nil {
+		err = w.continueDate(ctx, auto)
+	}
 	return out, err
 }
 

@@ -78,6 +78,9 @@ func (t *approvalTicket) applyDateApproved() error {
 	if err != nil {
 		return dateConflict(err)
 	}
+	if res.Stage == data.DateApproved && t.body.DateVisit != nil {
+		t.auto = &dateContinuation{visit: *t.body.DateVisit, root: root.Doc.CaseID, revision: t.row.ID, amend: t.execution.ID}
+	}
 	return t.finishDateExecution(res)
 }
 

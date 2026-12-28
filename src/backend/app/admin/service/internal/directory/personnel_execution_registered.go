@@ -8,6 +8,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
 // instructApproved 只在原终审事务内追加第一代，不另建审批或执行。
@@ -52,17 +53,20 @@ func (t *entryExecution) registeredOperator(action string) bool {
 }
 
 // arrivalPermit 待到岗首次确认由同一份门店授权覆盖执行和本单必看资料。
-func (t *entryExecution) arrivalPermit() bool {
-	if t.me == nil || t.me.Person == "" || t.body.Data == nil {
+func (t *entryExecution) arrivalPermit() bool { return t.arrivalPermitFor(t.me) }
+
+// arrivalPermitFor 续办时重新核查原查验人当前的完整授权。
+func (t *approvalTicket) arrivalPermitFor(m *scopeproof.Colleague) bool {
+	if m == nil || m.Person == "" || t.body.Data == nil {
 		return false
 	}
-	q := t.approvalRequest(t.me, "execute", "execute", "READY")
+	q := t.approvalRequest(m, "execute", "execute", "READY")
 	doc := *t.owners.docket
 	doc.Stage = "ARRIVAL"
 	for key, use := range docketStep(&doc).reads() {
 		q.Fields[key] = use
 	}
-	return t.storePermit(t.me, q, t.body.Store)
+	return t.storePermit(m, q, t.body.Store)
 }
 
 // handlerParty 已登记异动和离职均按员工本人及历任经办链核实，入职另验到岗资格。
@@ -139,7 +143,10 @@ func (t *entryExecution) readRegistered() error {
 		return err
 	}
 	t.registered = v
-	return t.matchInstruction()
+	if err = t.matchInstruction(); err != nil {
+		return err
+	}
+	return t.dateOperator()
 }
 
 // matchInstruction 原代须能从冻结原单还原，禁止用其他业务的处理方。
@@ -262,9 +269,13 @@ func (t *entryExecution) acceptVisit(cmd *ent.HcmCommand) error {
 		return ErrConflict
 	}
 	key := orgDigest(r.ID, v.Instruction.ID, p.ID, cmd.ID)
-	row, err := t.Tx.HcmPerArrivalCheck.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCaseID(r.CaseID).
+	check := t.Tx.HcmPerArrivalCheck.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCaseID(r.CaseID).
 		SetTryKey(key).SetArrivalID(*p.PriorID).SetInspectionID(p.ID).SetEntryExecID(t.execution.ID).SetEdition(1).
-		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(cmd.ID).SetCreatedAt(t.Now).Save(t.ctx)
+		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(cmd.ID).SetCreatedAt(t.Now)
+	if t.auto != nil {
+		check.SetChangeRevisionID(t.auto.revision).SetChangeExecID(t.auto.amend)
+	}
+	row, err := check.Save(t.ctx)
 	v.Confirmation = row
 	return err
 }
