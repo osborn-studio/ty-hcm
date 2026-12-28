@@ -32,6 +32,11 @@ func batchNameCandidates(ctx context.Context, tx *ent.Tx, queries map[int64]Cand
 	if err := index.loadHits(ctx, tx); err != nil {
 		return nil, err
 	}
+	return index.loadPeople(ctx, tx, at)
+}
+
+// loadPeople 在同一锁序下取得本批所有命中人员的档案和现状。
+func (index nameMatchIndex) loadPeople(ctx context.Context, tx *ent.Tx, at time.Time) (map[int64][]perstore.Candidate, error) {
 	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(index.tenant), p.Or(p.IDIn(slices.Sorted(maps.Keys(index.people))...), p.DisplayNameIn(slices.Sorted(maps.Keys(index.names))...))).Order(p.ByID()).ForUpdate().All(ctx)
 	if err != nil {
 		return nil, err
@@ -45,6 +50,7 @@ func batchNameCandidates(ctx context.Context, tx *ent.Tx, queries map[int64]Cand
 	if err != nil {
 		return nil, err
 	}
+	// 照片用途和现行工作也参与原单摘要，整批补齐后再拆组。
 	if err = markNamePhotos(ctx, tx, &ent.HcmPerDocket{TenantID: index.tenant}, rows); err != nil {
 		return nil, err
 	}
@@ -100,6 +106,7 @@ func (x nameMatchIndex) loadProfiles(ctx context.Context, tx *ent.Tx, secrets ma
 	if err != nil {
 		return err
 	}
+	// 采用版本与密文持有人必须一致才算强命中。
 	for _, v := range rows {
 		if v.SecretID == nil {
 			return roles.ErrConflict
@@ -128,6 +135,7 @@ func (x nameMatchIndex) groups(people []*ent.HcmPerPerson, rows []perstore.Candi
 	out := map[int64][]perstore.Candidate{}
 	for doc, q := range x.queries {
 		hits := x.hits[doc]
+		// 每张原单只消费本单的证件命中，同时保留全体同名档案。
 		for i, row := range rows {
 			row.Strong = hits[row.ID]
 			if row.Strong || people[i].DisplayName == q.Name {

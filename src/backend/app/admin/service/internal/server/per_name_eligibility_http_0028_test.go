@@ -19,18 +19,12 @@ func TestPER0028ReviewerRevokedHTTP(t *testing.T) {
 // revokedStage28 每次使用独立企业，候选不变，只有实际核对人失权。
 func revokedStage28(t *testing.T, stage string) {
 	t.Helper()
-	x, _ := startNameEnv28(t, nameCatalog28)
-	name := "核对资格变动"
-	x.employ0037(t, formalApplicant0037{Name: name})
-	x.prepareApplicant0037(t, formalApplicant0037{Name: name})
-	d := x.register0037(t)
-	v := x.fill0037(t, d)
-	verifyPhotoFields28(t, v)
-	decideRevision28(t, x, d.RevisionID)
+	x, v := reviewedEntry28(t)
 	if stage == "SUBMIT" {
 		revokeAndRetry28(t, x, approvalAction(v.draft, stage))
 	}
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	// 撤权后重新核看原件，避免由旧核看回执提前阻断。
 	if stage == "APPROVE" {
 		revokeCheckName28(t, x)
 		reviewer := reviewAgent28(t, x, "m4", "checkName")
@@ -80,6 +74,7 @@ func retryRevoked28(t *testing.T, x *formal0037, reviewer *fixture, q object) {
 	require.Equal(t, out["state"], f.call(t, approvalPath+"change", q, 200)["state"])
 	states := map[string]string{"SUBMIT": "DRAFT", "APPROVE": "PENDING", "DISPATCH": "APPROVED"}
 	require.Equal(t, states[q["action"].(string)], out["state"])
+	// 检查新核对人收到的任务确是旧组的下一代。
 	page := nameTaskPage28(t, reviewer.call(t, "enterprise-personnel/names/tasks", object{}, 200))
 	require.Len(t, page.Items, 1)
 	item := page.Items[0]
@@ -91,4 +86,18 @@ func retryRevoked28(t *testing.T, x *formal0037, reviewer *fixture, q object) {
 	require.Equal(t, rows[0].Generation+1, rows[1].Generation)
 	require.Equal(t, rows[1].ID, item.ReviewId)
 	decideName28(t, reviewer, nameTask28(t, reviewer, item.ReviewId))
+}
+
+// reviewedEntry28 在核对人的资格有效期间取得实际异人结论。
+func reviewedEntry28(t *testing.T) (*formal0037, *intake0035) {
+	t.Helper()
+	x, _ := startNameEnv28(t, nameCatalog28)
+	name := "核对资格变动"
+	x.employ0037(t, formalApplicant0037{Name: name})
+	x.prepareApplicant0037(t, formalApplicant0037{Name: name})
+	d := x.register0037(t)
+	v := x.fill0037(t, d)
+	verifyPhotoFields28(t, v)
+	decideRevision28(t, x, d.RevisionID)
+	return x, v
 }

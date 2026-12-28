@@ -170,8 +170,7 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	if err != nil {
 		return nil, err
 	}
-	r := t.registered
-	proof := orgDigest(t.Guard, t.current, q.Action, q.Reason, r.Actor, r.Docket.Version, r.Instruction, r.Inspection, r.Confirmation, t.gate, t.facts, next)
+	proof := t.registeredProof(q, next)
 	if t.nameRefresh != nil {
 		return t.confirmNameRefresh(q, req, write, proof)
 	}
@@ -184,10 +183,21 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	if proof != q.Proof {
 		return nil, ErrConflict
 	}
+	return t.persistRegistered(q, req, next, block)
+}
+
+// persistRegistered 锁定期只记录受阻，其他派发只写已签名的步骤。
+func (t *entryExecution) persistRegistered(q *api.PersonnelApprovalAction, req flow.Request, next flow.Execution, block bool) (*api.PersonnelApprovalReceipt, error) {
 	if block {
 		return t.blockDispatch(req)
 	}
 	return t.writeRegistered(q, req, next)
+}
+
+// registeredProof 原批准与亲验凭据必须绑定本次实际执行的步骤。
+func (t *entryExecution) registeredProof(q *api.PersonnelApprovalAction, next flow.Execution) string {
+	r := t.registered
+	return orgDigest(t.Guard, t.current, q.Action, q.Reason, r.Actor, r.Docket.Version, r.Instruction, r.Inspection, r.Confirmation, t.gate, t.facts, next)
 }
 
 // blockDispatch 保留原派发命令和请求号，复核旧尝试及未决取消后只登记受阻。

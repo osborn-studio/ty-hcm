@@ -47,7 +47,12 @@ func CheckNameEvidence(ctx context.Context, tx *ent.Tx, set perstore.CandidateSe
 // hasNameReferences 历史完成态也必须有可追溯的实际来源、核对人和签署时间。
 func hasNameReferences(r *ent.HcmPerReview, s perstore.CandidateSet) bool {
 	return r != nil && r.TenantID == s.Tenant && r.BookID == s.Book && r.RevisionID == s.Revision && r.MatchEpoch != nil && *r.MatchEpoch == s.Epoch &&
-		int64(r.Generation) == s.Epoch && r.ProofID != nil && r.CheckCommandID != nil && r.CheckMemberID != nil && r.CheckBindingID != nil &&
+		int64(r.Generation) == s.Epoch && hasNameDecision(r)
+}
+
+// hasNameDecision 身份、来源、原因和命令同时齐全才允许批量验凭。
+func hasNameDecision(r *ent.HcmPerReview) bool {
+	return r.ProofID != nil && r.CheckCommandID != nil && r.CheckMemberID != nil && r.CheckBindingID != nil &&
 		r.CheckActorKey != nil && r.CheckPrincipalKey == nil && r.SourceKey != nil && *r.SourceKey != "" && r.ReasonRef != nil && r.DecidedAt != nil && r.CandidateID != nil
 }
 

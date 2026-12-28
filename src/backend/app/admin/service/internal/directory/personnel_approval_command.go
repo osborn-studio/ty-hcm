@@ -244,6 +244,11 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 		return nil, err
 	}
 	t.bindApprovalProof()
+	return t.confirmMove(q, req, move, write)
+}
+
+// confirmMove 补核和办理只确认其中一项，两者签名不可互用。
+func (t *approvalTicket) confirmMove(q *api.PersonnelApprovalAction, req flow.Request, move per.ApprovalMove, write bool) (*api.PersonnelApprovalReceipt, error) {
 	if t.nameRefresh != nil {
 		return t.confirmNameRefresh(q, req, write, t.proof)
 	}
@@ -255,7 +260,7 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 		return nil, ErrConflict
 	}
 	before := t.Value.Version
-	if err = t.persistMove(move, q); err != nil {
+	if err := t.persistMove(move, q); err != nil {
 		return nil, err
 	}
 	return t.finishApproval(req, before)

@@ -33,6 +33,7 @@ func (in nameRefreshInput) loadNameBatch(docs []*ent.HcmPerDocket) (nameBatch, e
 	for _, v := range docs {
 		ids = append(ids, v.RevisionID)
 	}
+	// 先取得审批状态，避免已完成的原单重新派发。
 	t := in.ticket
 	revisions, err := t.Tx.HcmRevision.Query().Where(rev.TenantID(t.row.TenantID), rev.IDIn(ids...)).Select(rev.FieldID, rev.FieldApprovalState).All(t.ctx)
 	if err != nil {
@@ -41,15 +42,19 @@ func (in nameRefreshInput) loadNameBatch(docs []*ent.HcmPerDocket) (nameBatch, e
 	for _, v := range revisions {
 		b.state[v.ID] = v.ApprovalState
 	}
-	// 已失效行只作追溯，不再参与当代比较。
+	return b, b.loadReviews(t, ids)
+}
+
+// loadReviews 已失效行只作追溯，不再参与当代比较。
+func (b nameBatch) loadReviews(t *approvalTicket, ids []int64) error {
 	rows, err := t.Tx.HcmPerReview.Query().Where(r.TenantID(t.row.TenantID), r.RevisionIDIn(ids...), r.Kind("NAME"), r.StateNEQ("INVALID")).Order(r.ByID()).ForUpdate().All(t.ctx)
 	if err != nil {
-		return b, err
+		return err
 	}
 	for _, v := range rows {
 		b.rows[v.RevisionID] = append(b.rows[v.RevisionID], v)
 	}
-	return b, b.evidence(t, ids)
+	return b.evidence(t, ids)
 }
 
 // evidence 无候选同样有本代冻结凭据，未完成提交的表单不参与刷新。
@@ -78,6 +83,7 @@ func (b nameBatch) eligible(docs []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, erro
 		if len(b.rows[id]) == 0 && b.sets[[2]int64{id, d.MatchEpoch}] == nil {
 			continue
 		}
+		// 不允许把旧组代或其他账套的行混入本次重派。
 		for _, row := range b.rows[id] {
 			if row.BookID != d.BookID || row.MatchEpoch == nil || *row.MatchEpoch != d.MatchEpoch {
 				return nil, ErrConflict
@@ -98,6 +104,11 @@ func (b nameBatch) changes(in nameRefreshInput, docs []*ent.HcmPerDocket) ([]nam
 	if err != nil {
 		return nil, err
 	}
+	return b.compare(live, sets)
+}
+
+// compare 已装入的组按原单检查，避免无关原单进入写入流程。
+func (b nameBatch) compare(live []*ent.HcmPerDocket, sets map[int64]perstore.CandidateSet) ([]nameChange, error) {
 	var out []nameChange
 	for _, d := range live {
 		rows := b.rows[d.RevisionID]
@@ -105,6 +116,7 @@ func (b nameBatch) changes(in nameRefreshInput, docs []*ent.HcmPerDocket) ([]nam
 		// 唯一证件归属不派人工行，须从本代冻结证据区分已核实无人和唯一命中。
 		if len(rows) == 0 {
 			ev := b.sets[[2]int64{d.RevisionID, d.MatchEpoch}]
+			var err error
 			st.changed, err = perstore.UnassignedChanged(ev, st.set, data.NameOutcome(st.set.Rows))
 			if err != nil {
 				return nil, err

@@ -207,15 +207,19 @@ func (t *approvalTicket) namesReady() error {
 	if t.nameRefresh != nil {
 		return nil
 	}
-	// 补人后允许原经办或接手人重试，审批本身仍停在原步骤。
-	if t.row.FormKey == "entry" && len(op.Names) > 0 && op.Names[0].State == "BLOCKED" {
+	return t.requireNameDecisions(op.Names)
+}
+
+// requireNameDecisions 补人后允许原经办或接手人重试，审批本身仍停在原步骤。
+func (t *approvalTicket) requireNameDecisions(rows []*ent.HcmPerReview) error {
+	if t.row.FormKey == "entry" && len(rows) > 0 && rows[0].State == "BLOCKED" {
 		if t.Value.State != "DRAFT" {
 			return ErrNameReviewersMissing
 		}
 		t.nameRetry = true
 		return nil
 	}
-	return t.passedNames(op.Names)
+	return t.passedNames(rows)
 }
 
 // passedNames 核对每行异人结论及当事人与历任经办的回避关系。

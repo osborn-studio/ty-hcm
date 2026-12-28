@@ -163,12 +163,17 @@ func (s *Takeover) ConfirmNames(ctx context.Context, tx *ent.Tx, h FirstMatch, f
 		return flow.ErrConflict
 	}
 
-	ids := make([]int64, 0, len(h.People))
-	for _, p := range h.People {
+	return checkNameIDs(h.People, frozen.People)
+}
+
+// checkNameIDs 比对冻结行和当下全集，缺失、重复、多行均拒绝。
+func checkNameIDs(people []*ent.HcmPerPerson, expected []int64) error {
+	ids := make([]int64, 0, len(people))
+	for _, p := range people {
 		ids = append(ids, p.ID)
 	}
 	slices.Sort(ids)
-	if !slices.Equal(ids, frozen.People) {
+	if !slices.Equal(ids, expected) {
 		return flow.ErrConflict
 	}
 	return nil

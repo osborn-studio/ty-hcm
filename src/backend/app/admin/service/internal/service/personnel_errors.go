@@ -34,6 +34,7 @@ func personnelStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):
 		return kerr.Conflict("PER_CONFLICT", "原审批步骤已停用，请重新发布审批规则。")
+	// 仅经办入口返回补人提示，不向员工披露候选状态。
 	case errors.Is(err, directory.ErrNameReviewersMissing):
 		return kerr.Conflict("PER_CONFLICT", "没有合格的同名核对人，请补人后重试。")
 	case errors.Is(err, directory.ErrLegacyDisabled):

@@ -64,6 +64,7 @@ func (t *approvalTicket) confirmRedispatch(q *api.PersonnelApprovalAction, write
 	if q.Proof != proof {
 		return nil, ErrConflict
 	}
+	// 原单送审重试沿用原请求号，不能同时受理审批。
 	if q.Action == "SUBMIT" {
 		req, err := t.approvalCommand(q)
 		if err != nil {

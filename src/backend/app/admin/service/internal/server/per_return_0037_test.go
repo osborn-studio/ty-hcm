@@ -55,6 +55,7 @@ func finishLateName0037(t *testing.T, x *formal0037, a *registeredExecution, v *
 	x.reader.call(t, approvalPath+"preview", q, 409)
 	require.False(t, staff.Clone().ExistX(ctx), "未核同名已经发号")
 	decideRevision28(t, x, d.RevisionID)
+	// 原批准仍有效，未完成亲验的原单仍须补齐亲验。
 	if !db.HcmPerArrival.Query().Where(hcmperarrival.RevisionID(d.RevisionID)).ExistX(ctx) {
 		x.reader.call(t, approvalPath+"preview", q, 409)
 		require.Equal(t, "ARRIVAL", db.HcmPerDocket.GetX(ctx, d.ID).Stage)

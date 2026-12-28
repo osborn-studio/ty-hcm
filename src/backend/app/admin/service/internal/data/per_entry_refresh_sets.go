@@ -24,11 +24,16 @@ func (r SecretRepo) EntryRefreshSets(ctx context.Context, tx *ent.Tx, docs []*en
 	if err != nil {
 		return nil, err
 	}
+	// 密文校验全部通过后，再按姓名和证件标记批量查档。
 	matches, err := batchNameCandidates(ctx, tx, queries, at)
 	if err != nil {
 		return nil, err
 	}
-	// 归并关系和经办链每批只取一次。
+	return freezeRefreshSets(ctx, tx, docs, matches)
+}
+
+// freezeRefreshSets 归并关系和经办链每批只取一次。
+func freezeRefreshSets(ctx context.Context, tx *ent.Tx, docs []*ent.HcmPerDocket, matches map[int64][]perstore.Candidate) (map[int64]perstore.CandidateSet, error) {
 	aliases, err := tenantAliases(ctx, tx, docs[0].TenantID)
 	if err != nil {
 		return nil, err
@@ -37,6 +42,7 @@ func (r SecretRepo) EntryRefreshSets(ctx context.Context, tx *ent.Tx, docs []*en
 	if err != nil {
 		return nil, err
 	}
+	// 只共用读取结果，各原单的冻结依据仍然独立。
 	sets := map[int64]perstore.CandidateSet{}
 	for _, d := range docs {
 		set := perstore.FreezeNameGroup(d, matches[d.ID], handlers[d.RootCaseID], aliases)
@@ -68,16 +74,9 @@ func (r SecretRepo) refreshQueries(ctx context.Context, tx *ent.Tx, docs []*ent.
 
 // readNamePairs 一次锁定本批密文和历史用途，按密文号顺序取锁。
 func (r SecretRepo) readNamePairs(ctx context.Context, tx *ent.Tx, pairs []entryPair, links []SecretLink) (map[int64]CandidateQuery, error) {
-	ids := make([]int64, 0, len(links))
-	for _, v := range links {
-		ids = append(ids, v.ID)
-	}
-	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(pairs[0].row.TenantID), s.IDIn(ids...), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
+	rows, err := lockRefreshSecrets(ctx, tx, pairs[0].row.TenantID, links)
 	if err != nil {
 		return nil, err
-	}
-	if len(rows) != len(ids) {
-		return nil, errSecret
 	}
 	uses, err := r.Uses.readable(ctx, tx, links)
 	if err != nil {
@@ -96,6 +95,22 @@ func (r SecretRepo) readNamePairs(ctx context.Context, tx *ent.Tx, pairs []entry
 		}
 	}
 	return result, nil
+}
+
+// lockRefreshSecrets 按主键顺序锁定本批全部仍可读的原件。
+func lockRefreshSecrets(ctx context.Context, tx *ent.Tx, tenant int64, links []SecretLink) ([]*ent.HcmPerSecret, error) {
+	ids := make([]int64, 0, len(links))
+	for _, v := range links {
+		ids = append(ids, v.ID)
+	}
+	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(tenant), s.IDIn(ids...), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != len(ids) {
+		return nil, errSecret
+	}
+	return rows, nil
 }
 
 // batchQuery 核对本单归属后交回单件路径校验证件标记和姓名密文。

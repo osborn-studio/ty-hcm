@@ -36,14 +36,8 @@ func (t *approvalTicket) currentNameChecks(st nameRefreshState) error {
 		return err
 	}
 	// 未决项保持待核，已判异人的每项必须独立具备有效凭据。
-	var passed []*ent.HcmPerReview
-	for _, row := range st.rows {
-		if nameReviewPassed(row) {
-			passed = append(passed, row)
-		}
-	}
 	if valid {
-		valid, err = data.CheckNameEvidence(t.ctx, t.Tx, st.set, passed)
+		valid, err = data.CheckNameEvidence(t.ctx, t.Tx, st.set, passedNameRows(st.rows))
 		if err != nil {
 			return err
 		}
@@ -52,6 +46,17 @@ func (t *approvalTicket) currentNameChecks(st nameRefreshState) error {
 		t.nameRefresh = &st
 	}
 	return nil
+}
+
+// passedNameRows 仅有异人结论的行需要逐项验凭，待核项在送审门槛统一拦截。
+func passedNameRows(rows []*ent.HcmPerReview) []*ent.HcmPerReview {
+	var passed []*ent.HcmPerReview
+	for _, row := range rows {
+		if nameReviewPassed(row) {
+			passed = append(passed, row)
+		}
+	}
+	return passed
 }
 
 // confirmNameRefresh 重派单独签署组摘要和原操作依据，旧预览不得直接执行其他动作。

@@ -412,9 +412,15 @@ func (r SecretRepo) FreezeUnassigned(ctx context.Context, tx *ent.Tx, in NameRev
 	}
 	who := flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: d.OwnerBindingID, PersonKey: actor.PersonKey}
 	submit := nameSubmit{Docket: d, Command: in.Cmd, Actor: who, At: in.At, aliases: aliases}
-	m := EntryNameMatch{State: NameOutcome(in.Set.Rows)}
+	return r.freezeOutcome(ctx, tx, submit, in.Set.Rows)
+}
+
+// freezeOutcome 只有可信唯一命中才读取现行档案，空组直接留证。
+func (r SecretRepo) freezeOutcome(ctx context.Context, tx *ent.Tx, submit nameSubmit, rows []perstore.Candidate) error {
+	m := EntryNameMatch{State: NameOutcome(rows)}
+	var err error
 	if m.State == "UNIQUE" {
-		m.People, err = namePeople(ctx, tx, d, in.Set.Rows)
+		m.People, err = namePeople(ctx, tx, submit.Docket, rows)
 		if err != nil {
 			return err
 		}
