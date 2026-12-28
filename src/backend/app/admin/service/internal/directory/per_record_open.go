@@ -122,10 +122,12 @@ func (t *approvalTicket) savePairDraft() (*api.PersonnelApprovalReceipt, error) 
 	if err != nil || t.owners == nil {
 		return nil, ErrConflict
 	}
+	// 先按原版本保存新摘要，竞争更新必须整笔回滚。
 	row, err := t.Tx.HcmRevision.UpdateOne(t.row).Where(r.Version(t.row.Version)).SetPayload(raw).AddVersion(1).Save(t.ctx)
 	if err != nil {
 		return nil, err
 	}
+	// 登记行同步提升版本，后续核看不能沿用旧摘要。
 	docket, err := t.Tx.HcmPerDocket.UpdateOne(t.owners.docket).Where(d.Version(t.owners.docket.Version), d.RevisionID(row.ID)).
 		SetBasisDigest(t.body.Digest).AddVersion(1).SetUpdatedAt(t.Now).Save(t.ctx)
 	if err != nil {

@@ -83,6 +83,7 @@ func (l *resolutionLock) pendingReviews(rows []*ent.HcmPerDocket) error {
 		}
 	}
 	l.facts.PendingReviews = map[int64]bool{}
+	// 一次批量读取全部换卡待办，避免逐单查询。
 	reviews, err := l.tx.HcmPerReview.Query().Where(review.TenantID(l.Tenant), review.RevisionIDIn(ids...), review.StateIn("PENDING", "BLOCKED")).All(l.ctx)
 	if err != nil {
 		return err
