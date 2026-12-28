@@ -699,11 +699,52 @@ func (a *approvalEnv) cfgCompanyTemplate(t *testing.T, acc cfgAccount, company s
 	a.submit(t, acc, q)
 }
 
+// cfgTwoStoreOffice 保留正常配置登记和授权流程，把目录第二店也对应到真实组织编号。
+func cfgTwoStoreOffice(t *testing.T) *approvalEnv {
+	t.Helper()
+	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
+	f := personnelFixture(t, func(items []object) []object {
+		items[0]["objects"].([]object)[1]["key"] = "4002"
+		return ruleCatalog11(items)
+	})
+	a := approvalChecker(t, entryAt(t, f, "4001", per.ConfigLoad, "upload", "withdraw"))
+	perDirect(t, f, a.account, per.ConfigConfirm)
+	// 复用一店、二店的组织版本和主账环境。授权与配置全部走正式入口。
+	onboardFixture(t, a)
+	(&transferEnv{termEnv: &termEnv{approvalEnv: a}}).receivingOrg(t)
+	return a
+}
+
+// cfgTemporaryStore 先实际登记另一家公司的模板并看到两家，再经正式入口撤掉二店直授。
+func (a *approvalEnv) cfgTemporaryStore(t *testing.T, maker cfgAccount) {
+	t.Helper()
+	id := float64(a.userID(t, maker.name))
+	grant := directRequest(t, a.fixture, id, "GRANT")
+	grant["itemId"], grant["objectId"] = "per."+per.ConfigLoad, "b"
+	receipt := directCommit(t, a.fixture, grant)
+	draft := configDraft11(t, a)
+	var spec object
+	ensure(t, json.Unmarshal(draft.Draft.Spec, &spec))
+	spec["companyKey"], spec["orgScope"] = "hidden", []int64{4002}
+	raw, err := json.Marshal(spec)
+	ensure(t, err)
+	draft.Draft.Spec = raw
+	a.submit(t, maker, draft)
+	// 先断言越界对照确实进入过同一账号的自动推导结果。
+	if len(cfgReadinessCheck(t, a, maker, nil)["companies"].([]any)) != 2 {
+		t.Fatal("授予二店后未覆盖两家已登记公司")
+	}
+	revoke := directRequest(t, a.fixture, id, "REVOKE")
+	revoke["recordId"], revoke["recordVersion"] = receipt["id"], receipt["version"]
+	directCommit(t, a.fixture, revoke)
+}
+
 // TestPERConfigCLIReadinessScope 未获权公司无论主动传入或自动推导均不得返回，管理员可查看全部。
 func TestPERConfigCLIReadinessScope(t *testing.T) {
-	a := ruleOffice11(t)
+	a := cfgTwoStoreOffice(t)
 	maker, checker, _ := cfgStdAccounts(t, a)
 	a.cfgCompanyTemplate(t, maker, "co1")
+	a.cfgTemporaryStore(t, maker)
 	for _, acc := range []cfgAccount{maker, checker} {
 		for _, keys := range [][]string{nil, {"co1", "hidden"}} {
 			got := cfgReadinessCheck(t, a, acc, keys)
