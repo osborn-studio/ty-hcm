@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
@@ -106,9 +107,10 @@ func TestPER0028FinalNewPersonHTTP(t *testing.T) {
 	d := x.register0037(t)
 	v := x.fill0037(t, d)
 	sent := verifyEntrySubmit28(t, v, x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID))
-	v.view(t, v.checker, sent)
 	// 另一份入职完成时，原单已经在审批中。
 	x.employ0037(t, formalApplicant0037{Name: name, Subject: "verified-joiner-2", Login: "joiner2", Identity: document0037(2), Phone: "+8613900000001", Card: "000012345679"})
+	x.platform.Materials = func(int64) data.SecretRepo { return v.store }
+	v.view(t, v.checker, sent)
 	q := approvalAction(sent, "APPROVE")
 	retry := approvalConfirm(t, v.checker, q)
 	require.Equal(t, "PENDING", retry["state"])
@@ -158,6 +160,8 @@ func retryBlocked28(t *testing.T, x *formal0037, v *intake0035, takeover bool) {
 	d := v.d
 	require.Equal(t, 1, countNameRows28(t, x, d.RevisionID, "BLOCKED"))
 	require.Zero(t, x.db.Client.HcmPerTaskPool.Query().Where(hcmpertaskpool.ClosedAtIsNil()).CountX(x.ctx))
+	direct := x.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "REDISPATCH"), 409)
+	require.Contains(t, direct["message"], "补人")
 	out := x.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 409)
 	require.Equal(t, "PER_CONFLICT", out["reason"])
 	require.Contains(t, out["message"], "补人")

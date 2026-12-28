@@ -3,13 +3,19 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+	"go-wind-admin/app/admin/service/internal/flow"
 )
+
+// ErrNameReviewersMissing 只向获权的经办人说明补派所需条件。
+var ErrNameReviewersMissing = errors.New("缺少合格的同名核对人")
 
 // redispatchName 只对受阻同名组重派，预览和确认使用同一企业锁和版本。
 func (w Workflow) redispatchName(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
@@ -38,8 +44,18 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 	if err != nil {
 		return nil, err
 	}
+	st, err := t.availableReviewers(d, rows)
+	if err != nil {
+		return nil, err
+	}
 	// 确认凭据绑定原单版本、组代和受阻行集合，不能跨页沿用。
-	proof := orgDigest("REDISPATCH", q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, d.ID, d.Version, d.MatchEpoch, ids, t.row.Version)
+	return t.confirmRedispatch(q, write, st, ids)
+}
+
+// confirmRedispatch 预览只签当前候选，失效页不能派发或推进审批。
+func (t *approvalTicket) confirmRedispatch(q *api.PersonnelApprovalAction, write bool, st nameRefreshState, ids []int64) (*api.PersonnelApprovalReceipt, error) {
+	d := t.owners.docket
+	proof := orgDigest("REDISPATCH", q.Action, q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, d.ID, d.Version, d.MatchEpoch, ids, t.row.Version, st.set.Digest())
 	if !write {
 		out := t.receipt()
 		out.Proof = proof
@@ -48,7 +64,14 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 	if q.Proof != proof {
 		return nil, ErrConflict
 	}
-	return t.commitRedispatch(q, d, rows)
+	if q.Action == "SUBMIT" {
+		req, err := t.approvalCommand(q)
+		if err != nil {
+			return nil, err
+		}
+		return t.writeNameRefresh(req, st, "BLOCKED")
+	}
+	return t.commitRedispatch(q, st)
 }
 
 // redispatchAllowed 只允许本单现任经办按当前版本和代次发起。
@@ -61,7 +84,7 @@ func (t *approvalTicket) redispatchAllowed(q *api.PersonnelApprovalAction) bool 
 }
 
 // commitRedispatch 同请求重放回执，首次写入真实命令后重建受阻组。
-func (t *approvalTicket) commitRedispatch(q *api.PersonnelApprovalAction, d *ent.HcmPerDocket, rows []*ent.HcmPerReview) (*api.PersonnelApprovalReceipt, error) {
+func (t *approvalTicket) commitRedispatch(q *api.PersonnelApprovalAction, st nameRefreshState) (*api.PersonnelApprovalReceipt, error) {
 	req := t.request("REDISPATCH", q.RequestId, caseRef(t.record.ID), q)
 	req.ActionCode, req.ActorKey = "PER_REDISPATCH", t.personnelActor(t.me.BindingID)
 	old, err := t.prior(req)
@@ -71,15 +94,22 @@ func (t *approvalTicket) commitRedispatch(q *api.PersonnelApprovalAction, d *ent
 	if old != nil {
 		return t.receipt(), nil
 	}
-	// 命令和升代重派同事务，失败整笔回滚。
-	cmd, err := t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
+	return t.writeNameRefresh(req, st, "COMPLETED")
+}
+
+// writeNameRefresh 只登记本次请求，不创建审批或执行结果，重派失败整笔回滚。
+func (t *approvalTicket) writeNameRefresh(req flow.Request, st nameRefreshState, outcome string) (*api.PersonnelApprovalReceipt, error) {
+	d := t.owners.docket
+	cmd, err := t.workSession.record(req, fmt.Sprint(t.row.ID), outcome)
 	if err != nil {
 		return nil, err
 	}
-	if err = t.redispatchBlockedNames(d, rows, cmd.ID); err != nil {
+	in := nameRefreshInput{ticket: t, store: t.nameStore(), at: t.Now, cmd: cmd.ID}
+	if err = in.redispatch(d, st); err != nil {
 		return nil, err
 	}
-	return t.receipt(), nil
+	_, err = t.log(cmd, caseRef(d.CaseID), workLog{Revision: t.Value.Number, Receipt: "NAME_REISSUE"})
+	return t.receipt(), err
 }
 
 // blockedGroup 只接受当前代全为受阻且无未结任务池的同名组。
@@ -103,19 +133,23 @@ func (t *approvalTicket) blockedGroup(d *ent.HcmPerDocket) ([]*ent.HcmPerReview,
 	return rows, ids, nil
 }
 
-// redispatchBlockedNames 复用来源适配器重建整组并升代，补上合格人后写入新池。
-func (t *approvalTicket) redispatchBlockedNames(d *ent.HcmPerDocket, rows []*ent.HcmPerReview, cmd int64) error {
-	store := t.nameStore()
-	if store.Keys == nil {
-		return ErrConflict
-	}
-	in := nameRefreshInput{ticket: t, store: store, trigger: &ent.HcmPerPerson{RevisionID: -1}, cmd: cmd, at: t.Now}
+// availableReviewers 预览和确认都核实当前合格人员，缺人时保持原代及受阻证据。
+func (t *approvalTicket) availableReviewers(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) (nameRefreshState, error) {
+	in := nameRefreshInput{ticket: t, store: t.nameStore(), at: t.Now}
 	st, err := in.rebuild(d, rows)
 	if err != nil {
-		return err
+		return st, err
 	}
-	if st.src == nil {
-		return ErrConflict
+	if st.src == nil || st.set.Digest() == "" {
+		return st, ErrConflict
 	}
-	return in.redispatch(d, st)
+	// 复用实际派发的来源判定，不能以有账号代替有全组资格。
+	sources, err := DispatchNameReviewers(t.ctx, t.Tx, data.NameDispatch{Docket: d, Set: st.set, At: t.Now})
+	if err != nil {
+		return st, err
+	}
+	if len(sources) == 0 {
+		return st, ErrNameReviewersMissing
+	}
+	return st, nil
 }

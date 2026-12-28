@@ -57,6 +57,7 @@ func employSameName28(t *testing.T, x *formal0037, name string) {
 	d := x.register0037(t)
 	v := x.fill0037(t, d)
 	decideRevision28(t, x, d.RevisionID)
+	verifyPhotoFields28(t, v)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)
 	ap := approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))

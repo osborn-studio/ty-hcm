@@ -204,7 +204,20 @@ func (t *approvalTicket) namesReady() error {
 	if err := t.checkHandlerScope(&op); err != nil {
 		return err
 	}
-	for _, r := range op.Names {
+	// 补人后允许原经办或接手人重试，审批本身仍停在原步骤。
+	if t.row.FormKey == "entry" && len(op.Names) > 0 && op.Names[0].State == "BLOCKED" {
+		if t.Value.State != "DRAFT" {
+			return ErrNameReviewersMissing
+		}
+		t.nameRetry = true
+		return nil
+	}
+	return t.passedNames(op.Names)
+}
+
+// passedNames 核对每行异人结论及当事人与历任经办的回避关系。
+func (t *approvalTicket) passedNames(rows []*ent.HcmPerReview) error {
+	for _, r := range rows {
 		if !nameReviewPassed(r) || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
 			return ErrConflict
 		}

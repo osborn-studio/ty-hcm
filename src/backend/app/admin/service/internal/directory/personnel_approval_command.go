@@ -228,6 +228,9 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err != nil {
 		return nil, err
 	}
+	if t.nameRetry {
+		return t.answerRedispatch(q, write)
+	}
 	if err = t.verifyMaterials(q.Action, write); err != nil {
 		return nil, err
 	}
