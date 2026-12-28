@@ -311,18 +311,6 @@ func (q *arrivalRequest) withDay(day string) error {
 	return nil
 }
 
-// arrivalTicket 回读时锁内重验原批准、权限和到岗步骤开放状态。
-func (x *workSession) arrivalTicket(q arrivalRequest) (*ArrivalWork, error) {
-	v, err := x.arrivalBaseTicket(q)
-	if err != nil {
-		return nil, err
-	}
-	if err = v.open(); err != nil {
-		return nil, err
-	}
-	return v, nil
-}
-
 // arrivalReadTicket 受阻后允许核实经办或独立处置人回读，其他状态沿用原到岗读取规则。
 func (x *workSession) arrivalReadTicket(q arrivalRequest) (*ArrivalWork, error) {
 	v, err := x.arrivalBase(q.Case)
