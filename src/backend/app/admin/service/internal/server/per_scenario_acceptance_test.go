@@ -185,7 +185,12 @@ func (b *acceptance71) checkLinks(t *testing.T, row []string) {
 	if (covered || outside) != (row[6] == "—") || (covered || partial || waiting) != (row[7] != "无") {
 		t.Fatalf("%s 证据、缺口与结论矛盾", row[0])
 	}
-	// 有断言时每个引用都须落到快照文件和测试。
+	b.checkProofIDs(t, row)
+}
+
+// checkProofIDs 有断言时每个引用都须落到实际文件和测试。
+func (b *acceptance71) checkProofIDs(t *testing.T, row []string) {
+	t.Helper()
 	if row[7] != "无" {
 		for _, id := range strings.Split(row[7], "、") {
 			if b.proofs[id] == nil {

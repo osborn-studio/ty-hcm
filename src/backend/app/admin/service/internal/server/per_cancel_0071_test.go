@@ -42,6 +42,7 @@ func (a *formalMove7) cancelPart71(t *testing.T, sent object) int64 {
 	q := cancel0017(waiting, "CONFIRM_CANCEL")
 	a.checker.call(t, approvalPath+"preview", q, 403)
 	a.held49(t, true, false)
+	// 二签成功后再比较重放前后的席位版本。
 	done := approvalConfirm(t, a.officer, q)
 	closed := db.HcmPerSeat.GetX(ctx, old.ID)
 	require.Equal(t, "RELEASED", closed.State)

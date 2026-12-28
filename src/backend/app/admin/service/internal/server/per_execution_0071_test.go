@@ -67,13 +67,18 @@ func (list execution71) record(pkg, name, action string) {
 	if sub && action != "skip" && action != "fail" {
 		return
 	}
-	// 同一轮每个顶层用例只能执行一次。
+	list.testResult(key, action)
+}
+
+// testResult 同一轮每个顶层用例只能执行一次。
+func (list execution71) testResult(key [2]string, action string) {
 	switch action {
 	case "run":
 		if list[key] == "" {
 			list[key] = "run"
 			return
 		}
+	// 孤立的通过事件不能代替完整运行。
 	case "pass":
 		if list[key] == "run" {
 			list[key] = "pass"
@@ -138,7 +143,7 @@ func currentExecution71(t *testing.T) execution71 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { require.NoError(t, f.Close()) }()
 	if err = list.decode(f); err != nil {
 		t.Fatal(err)
 	}

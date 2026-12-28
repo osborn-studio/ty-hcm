@@ -42,6 +42,11 @@ func (v *RehireCopy) apply(ctx context.Context, tx *ent.Tx, issue EntryIssue) er
 	if err = v.history(ctx, tx, m); err != nil || len(m.works) == 0 {
 		return err
 	}
+	return m.copyCurrent(ctx, tx, now)
+}
+
+// copyCurrent 只在原职授权通过后载入当前资料。
+func (m *ReissueMaterials) copyCurrent(ctx context.Context, tx *ent.Tx, now ProfileWorkQuery) error {
 	rows, err := now.currentProfiles(ctx, tx)
 	if err != nil {
 		return err
@@ -60,7 +65,12 @@ func (v *RehireCopy) history(ctx context.Context, tx *ent.Tx, m *ReissueMaterial
 	if err != nil {
 		return err
 	}
-	seg, err := tx.HcmPerSegment.Query().Where(s.TenantID(row.TenantID), s.EmploymentID(job.ID), s.Kind("PRIMARY"), s.ReplacedByIsNil(), s.ValidUntil(*job.ValidUntil)).Only(ctx)
+	return v.lastPrimary(ctx, tx, m, job)
+}
+
+// lastPrimary 按原雇佣截止日核对最后主岗，缺少原岗时不复制。
+func (v *RehireCopy) lastPrimary(ctx context.Context, tx *ent.Tx, m *ReissueMaterials, job *ent.HcmPerEmployment) error {
+	seg, err := tx.HcmPerSegment.Query().Where(s.TenantID(m.Doc.TenantID), s.EmploymentID(job.ID), s.Kind("PRIMARY"), s.ReplacedByIsNil(), s.ValidUntil(*job.ValidUntil)).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil
 	}
@@ -105,6 +115,7 @@ func (m *ReissueMaterials) rehireFields(form EntryForm, rows []*ent.HcmPerProfil
 		if p.SecretID == nil || len(keys) == 0 {
 			continue
 		}
+		// 同组字段共用一个原件，缺一项权限就跳过整组。
 		allowed := true
 		for _, key := range keys {
 			allowed = allowed && form.CanEdit(key) && m.Matrix.Allows("handle", key, false)
@@ -151,6 +162,7 @@ func (m *ReissueMaterials) rehireSecrets(tx *ent.Tx, rows []*ent.HcmPerProfile) 
 		if u.BookID != m.Doc.BookID || !usable(u) {
 			continue
 		}
+		// 用途核准后仍须核对原件类别，防止跨项取值。
 		secret := m.secrets[*p.SecretID]
 		if secret.Item != p.FieldCode {
 			return nil, roles.ErrConflict
