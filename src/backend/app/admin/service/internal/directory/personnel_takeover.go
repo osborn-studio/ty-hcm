@@ -350,10 +350,10 @@ func (t *approvalTicket) nameReviewers(op *perstore.Takeover, rows []*ent.HcmPer
 	}
 	// 先排除关联自然人，再独立核实其是否覆盖整组候选。
 	for _, member := range t.team.Members {
-		if blocked[t.partyRoot(member.Person)] || !t.coversCandidates(member, op.Stores) {
+		if blocked[t.partyRoot(member.Person)] {
 			continue
 		}
-		op.Reviewers = append(op.Reviewers, t.nameSources(member)...)
+		op.Reviewers = append(op.Reviewers, t.scopedNameSources(member, op.Stores)...)
 	}
 	// 映射迭代顺序不得影响预览签署。
 	slices.SortFunc(op.Reviewers, func(a, b perstore.NameSource) int { return strings.Compare(a.Digest, b.Digest) })

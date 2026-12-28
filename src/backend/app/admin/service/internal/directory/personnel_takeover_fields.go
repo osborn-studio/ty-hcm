@@ -87,6 +87,9 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	}
 	// 接手人须有权看到全部候选范围。
 	op.Stores = set.Stores
+	if t.owners.docket.Kind == "IDENTITY" {
+		return t.profileNameStores(op)
+	}
 	if !t.coversCandidates(t.team.Members[op.Next.MemberID], set.Stores) {
 		return ErrForbidden
 	}
