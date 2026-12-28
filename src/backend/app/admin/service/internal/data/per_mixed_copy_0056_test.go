@@ -97,8 +97,12 @@ func TestPER0056Preserve(t *testing.T) {
 // TestPER0056PreserveProductionGuard 生产守卫不预置保全标志，只有真实核对副本后才能撤用。
 func TestPER0056PreserveProductionGuard(t *testing.T) {
 	f, use := splitSource56(t)
-	// 模拟生产守卫：只报混件，不信任任何外部保全标志。
+	// 使用真实生产守卫和合成连续副本，不从夹具读取保全标志。
 	f.scope.Preserved = false
+	journal := &batchJournal56{latest: 1}
+	f.repo.Guard = purgeGuardWith(journal, false)
+	f.repo.Journal = journal
+	f.repo.Record = purgeRecordWith(journal)
 	original := f.row()
 	if key, err := f.repo.Seal(f.ctx, f.q.Ref); err != nil || key.Epoch != 0 || !f.hasCipher() {
 		t.Fatal("无真实副本仍封闭清除", err)

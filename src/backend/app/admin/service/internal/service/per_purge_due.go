@@ -352,22 +352,29 @@ func (p purgeDue) closedPage(ctx context.Context, tenant int64, rows []*ent.HcmP
 		if err != nil {
 			continue
 		}
-		if err = p.dispatch(ctx, ref); err != nil && failure == nil {
+		count, err := p.dispatch(ctx, ref)
+		done += count
+		if err != nil && failure == nil {
 			failure = fmt.Errorf("混件接办 %d: %w", row.SecretID, err)
-		} else if err == nil {
-			done++
 		}
 	}
 	return done, failure
 }
 
-// dispatch 先由仓储持锁重算，确认仍需接办后才交给混件任务。
-func (p purgeDue) dispatch(ctx context.Context, ref data.SecretRef) error {
+// dispatch 整件撤用后仍须重核保全进度，无需接办时尝试封底，不能把空操作计作成功。
+func (p purgeDue) dispatch(ctx context.Context, ref data.SecretRef) (int, error) {
 	due, err := p.repo.MixedDue(ctx, ref)
-	if err != nil || !due {
-		return err
+	if err != nil {
+		return 0, err
 	}
-	return p.mixed.Run(ctx, ref)
+	if !due {
+		// 既有用途均已关闭，独立副本到齐后由 Seal 在锁内再次核对。
+		return p.sealOne(ctx, ref.Tenant, ref.ID)
+	}
+	if err = p.mixed.Run(ctx, ref); err != nil {
+		return 0, err
+	}
+	return 1, nil
 }
 
 // openRef 只接办仍未封闭的原件，已清除或已封底的行不再产生投递。

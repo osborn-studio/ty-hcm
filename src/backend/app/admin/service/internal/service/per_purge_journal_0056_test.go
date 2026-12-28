@@ -309,3 +309,14 @@ func TestPER0056ScheduledInvalidReceipt(t *testing.T) {
 		})
 	}
 }
+
+// TestPER0056ScheduledClosedReady 已全撤用整件在后续复核满足清除条件后仍能进入封底流程。
+func TestPER0056ScheduledClosedReady(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).ExecX(f.ctx)
+	if done, err := f.runDue56(t); err != nil || done != 1 || f.row56().EraseState != "PURGED" {
+		t.Fatalf("已无开放用途的可清件遗漏 %d %v %s", done, err, f.row56().EraseState)
+	}
+	f.assertPurged56(t)
+}
