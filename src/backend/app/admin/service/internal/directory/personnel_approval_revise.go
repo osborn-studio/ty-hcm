@@ -164,7 +164,7 @@ func (t *approvalTicket) moveDocket(row *ent.HcmPerDocket, stage string) error {
 	update := t.Tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), d.OwnerEpoch(row.OwnerEpoch)).
 		SetRevisionID(t.row.ID).SetStage(stage).AddVersion(1).SetUpdatedAt(t.Now)
 	// 同名核对行绑定旧修订，换稿前关闭全组来源，旧原件链接也随池行失效。
-	if row.Kind == "IDENTITY" && row.RevisionID != t.row.ID && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
+	if row.RevisionID != t.row.ID && (row.Kind == "ENTRY" || row.Kind == "IDENTITY" && t.body.Profile != nil && t.body.Profile.Field == "NAME") {
 		in := nameRefreshInput{ticket: t, at: t.Now}
 		rows, err := in.active(row)
 		if err != nil {
@@ -173,7 +173,9 @@ func (t *approvalTicket) moveDocket(row *ent.HcmPerDocket, stage string) error {
 		if err = in.expire(row, rows); err != nil {
 			return err
 		}
-		update.AddMatchEpoch(1)
+		if row.Kind == "IDENTITY" || len(rows) > 0 {
+			update.AddMatchEpoch(1)
+		}
 	}
 	return t.advanceEntryForm(row, update)
 }

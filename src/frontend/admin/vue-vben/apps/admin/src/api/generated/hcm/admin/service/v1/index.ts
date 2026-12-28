@@ -5169,11 +5169,19 @@ export type hcmservicev1_ProfileIdentityRequest = {
   extension: string | undefined;
   field: string | undefined;
   kind: string | undefined;
+  nameDocument: hcmservicev1_NameDocument | undefined;
   personId: string | undefined;
   proof: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   value: string | undefined;
+};
+
+// 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
+export type hcmservicev1_NameDocument = {
+  category: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
 };
 
 // 提交回执只返回审批定位，不含姓名或证件原文。

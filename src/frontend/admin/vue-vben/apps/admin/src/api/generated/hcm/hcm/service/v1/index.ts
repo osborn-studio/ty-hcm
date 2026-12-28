@@ -1845,6 +1845,13 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
+export type NameDocument = {
+  category: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+};
+
 // 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
 export type NameCandidate = {
   candidateId: string | undefined;
@@ -2735,6 +2742,7 @@ export type ProfileIdentityRequest = {
   extension: string | undefined;
   field: string | undefined;
   kind: string | undefined;
+  nameDocument: NameDocument | undefined;
   personId: string | undefined;
   proof: string | undefined;
   reason: string | undefined;

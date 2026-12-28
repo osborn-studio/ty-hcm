@@ -116,6 +116,9 @@ func (s *Platform) submitIdentity(session *directory.ProfileSession, repo *profi
 
 // identityInputValid 拒绝缺失证明、超限正文和不支持的证明扩展名。
 func identityInputValid(in *api.ProfileIdentityRequest) bool {
+	if in.GetNameDocument() != nil && in.GetField() != "NAME" {
+		return false
+	}
 	if in.GetRequestId() == "" || in.GetBasis() == "" || in.GetReason() == "" || len(in.GetProof()) == 0 || len(in.GetProof()) > per.MaterialLimit {
 		return false
 	}
@@ -317,7 +320,7 @@ type identityParts struct {
 // submit 只把受控引用和锁内结论交给原单。
 func (p identityParts) submit(session *directory.ProfileSession, repo *profileProduction) directory.ProfileIdentitySubmit {
 	c := p.Scope.Checks
-	return directory.ProfileIdentitySubmit{Person: repo.target.Person, Field: p.Field, Kind: p.In.GetKind(), Secret: p.Refs.Value.ID,
+	return directory.ProfileIdentitySubmit{NameDocument: p.In.GetNameDocument(), Person: repo.target.Person, Field: p.Field, Kind: p.In.GetKind(), Secret: p.Refs.Value.ID,
 		Proof: p.Proof.ID, Reason: p.Refs.Reason.ID, Basis: repo.basis, Profile: p.Scope.Profile, Subject: p.Scope.Subject,
 		Previous: repo.previous, Expected: repo.expectedVersion, Works: repo.works, Submitter: p.Scope.Submitter,
 		Checks: directory.ProfileIdentityChecks{ProofRef: c.ProofRef, Verified: c.Verified, MatchClear: c.MatchClear,
@@ -335,10 +338,14 @@ func (s *Platform) store(session *directory.ProfileSession, repo *profileProduct
 // identityRequest 同键摘要包含字段和业务意图，不写入证明原文。
 func identityRequest(session *directory.ProfileSession, in *api.ProfileIdentityRequest) flow.Request {
 	operator := session.Operator()
+	digest := profileDigest(in.GetPersonId(), in.GetField(), in.GetKind(), in.GetValue(), in.GetReason(), in.GetExpiry(), in.GetExpiryNote(), in.GetExtension(), in.GetProof())
+	if in.GetNameDocument() != nil {
+		digest = profileDigest(digest, in.GetNameDocument())
+	}
 	return flow.Request{TenantID: operator.Actor.TenantID, BookID: operator.Actor.BookID,
 		ActorKey:   fmt.Sprintf("u:%d:m:%d:b:%d", operator.Actor.UserID, operator.Actor.MembershipID, operator.Binding),
 		ActionCode: "PER_IDENTITY_EDIT", ObjectKey: "profile:" + in.GetPersonId(), RequestKey: in.GetRequestId(),
-		Digest: profileDigest(in.GetPersonId(), in.GetField(), in.GetKind(), in.GetValue(), in.GetReason(), in.GetExpiry(), in.GetExpiryNote(), in.GetExtension(), in.GetProof())}
+		Digest: digest}
 }
 
 // toIdentityReply 只映射审批定位，不返回敏感引用。
