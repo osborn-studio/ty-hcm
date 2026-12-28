@@ -431,6 +431,31 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-arrival/notices:
+        post:
+            tags:
+                - PersonnelArrival
+            description: 现经办按原单读取异议与对不上提示。
+            operationId: PersonnelArrival_ArrivalNotices
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelArrivalDetailRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelArrivalNoticeList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-arrival/objection:
         post:
             tags:
@@ -5629,6 +5654,16 @@ components:
                 requestId:
                     type: string
             description: 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+        PersonnelArrivalNoticeList:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                changedAt:
+                    type: array
+                    items:
+                        type: string
+            description: 本单现经办的站内提示只返回单号和通知时点。
         PersonnelArrivalObjection:
             type: object
             properties:

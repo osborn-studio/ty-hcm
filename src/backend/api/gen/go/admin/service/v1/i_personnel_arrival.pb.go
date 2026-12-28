@@ -26,14 +26,15 @@ var File_admin_service_v1_i_personnel_arrival_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_arrival_proto_rawDesc = "" +
 	"\n" +
-	"*admin/service/v1/i_personnel_arrival.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a&hcm/service/v1/personnel_arrival.proto2\x9a\b\n" +
+	"*admin/service/v1/i_personnel_arrival.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a&hcm/service/v1/personnel_arrival.proto2\xc3\t\n" +
 	"\x10PersonnelArrival\x12\xa3\x01\n" +
 	"\x16ReportPersonnelArrival\x12&.hcm.service.v1.PersonnelArrivalReport\x1a'.hcm.service.v1.PersonnelArrivalReceipt\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel-arrival/report\x12\xa6\x01\n" +
 	"\x17InspectPersonnelArrival\x12'.hcm.service.v1.PersonnelArrivalInspect\x1a'.hcm.service.v1.PersonnelArrivalReceipt\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-arrival/inspect\x12\xac\x01\n" +
 	"\x1dRecordPersonnelArrivalMessage\x12'.hcm.service.v1.PersonnelArrivalMessage\x1a'.hcm.service.v1.PersonnelArrivalReceipt\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-arrival/message\x12\xb2\x01\n" +
 	"\x1fRecordPersonnelArrivalObjection\x12).hcm.service.v1.PersonnelArrivalObjection\x1a'.hcm.service.v1.PersonnelArrivalReceipt\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel-arrival/objection\x12\xa3\x01\n" +
 	"\x16VerifyPersonnelArrival\x12&.hcm.service.v1.PersonnelArrivalVerify\x1a'.hcm.service.v1.PersonnelArrivalReceipt\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel-arrival/verify\x12\xac\x01\n" +
-	"\x14ReadPersonnelArrival\x12-.hcm.service.v1.PersonnelArrivalDetailRequest\x1a+.hcm.service.v1.PersonnelArrivalDetailReply\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel-arrival/detailB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x14ReadPersonnelArrival\x12-.hcm.service.v1.PersonnelArrivalDetailRequest\x1a+.hcm.service.v1.PersonnelArrivalDetailReply\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel-arrival/detail\x12\xa6\x01\n" +
+	"\x0eArrivalNotices\x12-.hcm.service.v1.PersonnelArrivalDetailRequest\x1a*.hcm.service.v1.PersonnelArrivalNoticeList\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-arrival/noticesB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_arrival_proto_goTypes = []any{
 	(*v1.PersonnelArrivalReport)(nil),        // 0: hcm.service.v1.PersonnelArrivalReport
@@ -44,6 +45,7 @@ var file_admin_service_v1_i_personnel_arrival_proto_goTypes = []any{
 	(*v1.PersonnelArrivalDetailRequest)(nil), // 5: hcm.service.v1.PersonnelArrivalDetailRequest
 	(*v1.PersonnelArrivalReceipt)(nil),       // 6: hcm.service.v1.PersonnelArrivalReceipt
 	(*v1.PersonnelArrivalDetailReply)(nil),   // 7: hcm.service.v1.PersonnelArrivalDetailReply
+	(*v1.PersonnelArrivalNoticeList)(nil),    // 8: hcm.service.v1.PersonnelArrivalNoticeList
 }
 var file_admin_service_v1_i_personnel_arrival_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.PersonnelArrival.ReportPersonnelArrival:input_type -> hcm.service.v1.PersonnelArrivalReport
@@ -52,14 +54,16 @@ var file_admin_service_v1_i_personnel_arrival_proto_depIdxs = []int32{
 	3, // 3: admin.service.v1.PersonnelArrival.RecordPersonnelArrivalObjection:input_type -> hcm.service.v1.PersonnelArrivalObjection
 	4, // 4: admin.service.v1.PersonnelArrival.VerifyPersonnelArrival:input_type -> hcm.service.v1.PersonnelArrivalVerify
 	5, // 5: admin.service.v1.PersonnelArrival.ReadPersonnelArrival:input_type -> hcm.service.v1.PersonnelArrivalDetailRequest
-	6, // 6: admin.service.v1.PersonnelArrival.ReportPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalReceipt
-	6, // 7: admin.service.v1.PersonnelArrival.InspectPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalReceipt
-	6, // 8: admin.service.v1.PersonnelArrival.RecordPersonnelArrivalMessage:output_type -> hcm.service.v1.PersonnelArrivalReceipt
-	6, // 9: admin.service.v1.PersonnelArrival.RecordPersonnelArrivalObjection:output_type -> hcm.service.v1.PersonnelArrivalReceipt
-	6, // 10: admin.service.v1.PersonnelArrival.VerifyPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalReceipt
-	7, // 11: admin.service.v1.PersonnelArrival.ReadPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalDetailReply
-	6, // [6:12] is the sub-list for method output_type
-	0, // [0:6] is the sub-list for method input_type
+	5, // 6: admin.service.v1.PersonnelArrival.ArrivalNotices:input_type -> hcm.service.v1.PersonnelArrivalDetailRequest
+	6, // 7: admin.service.v1.PersonnelArrival.ReportPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalReceipt
+	6, // 8: admin.service.v1.PersonnelArrival.InspectPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalReceipt
+	6, // 9: admin.service.v1.PersonnelArrival.RecordPersonnelArrivalMessage:output_type -> hcm.service.v1.PersonnelArrivalReceipt
+	6, // 10: admin.service.v1.PersonnelArrival.RecordPersonnelArrivalObjection:output_type -> hcm.service.v1.PersonnelArrivalReceipt
+	6, // 11: admin.service.v1.PersonnelArrival.VerifyPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalReceipt
+	7, // 12: admin.service.v1.PersonnelArrival.ReadPersonnelArrival:output_type -> hcm.service.v1.PersonnelArrivalDetailReply
+	8, // 13: admin.service.v1.PersonnelArrival.ArrivalNotices:output_type -> hcm.service.v1.PersonnelArrivalNoticeList
+	7, // [7:14] is the sub-list for method output_type
+	0, // [0:7] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

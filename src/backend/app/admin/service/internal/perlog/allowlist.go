@@ -35,6 +35,7 @@ var allowedActions = map[string]struct{}{
 	"InspectPersonnelArrival":       {},
 	"RecordPersonnelArrivalMessage": {},
 	"ReadPersonnelArrival":          {},
+	"ArrivalNotices":                {},
 	// 改期四个正式动作只记固定 RPC 名。
 	"PreviewReschedule":       {},
 	"SubmitReschedule":        {},

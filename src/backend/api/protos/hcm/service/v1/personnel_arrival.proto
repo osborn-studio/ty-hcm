@@ -94,3 +94,9 @@ message PersonnelArrivalFact {
   string recorded_at = 10; // 事实登记时刻，RFC3339Nano
   string reference = 11;   // 服务端受控引用
 }
+
+// 本单现经办的站内提示只返回单号和通知时点。
+message PersonnelArrivalNoticeList {
+  string case_id = 1;             // 入职原单
+  repeated string changed_at = 2; // 最近一百次提示，按时点倒序
+}

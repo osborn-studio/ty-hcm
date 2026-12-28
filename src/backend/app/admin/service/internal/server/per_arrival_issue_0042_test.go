@@ -191,3 +191,20 @@ func reasonReadVault42(t *testing.T, f *fixture) {
 		next.ServeHTTP(w, r.WithContext(perstore.WithEnterpriseVault(r.Context(), readVault42{v})))
 	})
 }
+
+// TestPER0042ArrivalNotices 仅本单现经办可读提示，响应只含原单和站内事件时点。
+func TestPER0042ArrivalNotices(t *testing.T) {
+	x, a := approved0043(t)
+	id := fmt.Sprint(a.docket.CaseID)
+	in := object{"caseId": id}
+	a.arrival42(t, "objection", a.objectionBody42(t, "OBJECTION", "本人反映证件号码不符"), 200)
+	// 按事件原始时点比对完整响应，不能附带说明、身份或材料。
+	notice := x.db.Client.HcmEvent.Query().Where(hcmevent.EventCode("PER_ARRIVAL_NOTICE")).OnlyX(x.ctx)
+	out := a.arrival42(t, "notices", in, 200)
+	require.Equal(t, object{"caseId": id, "changedAt": []any{notice.CreatedAt.UTC().Format(time.RFC3339Nano)}}, out)
+	// 有经办资格的另一人也不能代读本单提示。
+	other := a.approvalAgent(t, "entry")
+	code, reply := postAs42(t, other, "notices", in)
+	require.Equal(t, 403, code, reply)
+	a.arrival42(t, "notices", object{"caseId": "0"}, 400)
+}

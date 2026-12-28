@@ -1938,6 +1938,12 @@ export type PersonnelArrivalFact = {
   result: string | undefined;
 };
 
+// 本单现经办的站内提示只返回单号和通知时点。
+export type PersonnelArrivalNoticeList = {
+  caseId: string | undefined;
+  changedAt: string[] | undefined;
+};
+
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;

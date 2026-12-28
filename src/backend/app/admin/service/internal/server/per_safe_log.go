@@ -58,6 +58,7 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-arrival/inspect": path.Base(admin.OperationPersonnelArrivalInspectPersonnelArrival),
 	"/admin/v1/enterprise-personnel-arrival/message": path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalMessage),
 	"/admin/v1/enterprise-personnel-arrival/detail":  path.Base(admin.OperationPersonnelArrivalReadPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/notices": path.Base(admin.OperationPersonnelArrivalArrivalNotices),
 	// 改期预览、提交、回读及证件重核只记录固定动作。
 	"/admin/v1/enterprise-personnel-reschedule/preview": path.Base(admin.OperationPersonnelReschedulePreviewReschedule),
 	"/admin/v1/enterprise-personnel-reschedule/submit":  path.Base(admin.OperationPersonnelRescheduleSubmitReschedule),

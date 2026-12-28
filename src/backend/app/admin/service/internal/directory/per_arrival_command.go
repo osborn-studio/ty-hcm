@@ -640,7 +640,7 @@ func (v *ArrivalWork) resolveIssue(cmd *ent.HcmCommand, kind, reason string) (*a
 func (v *ArrivalWork) notifyIssue(cmd *ent.HcmCommand) error {
 	d := v.docket
 	// 当前经办成员和绑定组成接收提示键，不写原因或个人资料。
-	key := "arrivalNotice:" + orgDigest(d.CaseID, d.OwnerMember, d.OwnerBindingID)
+	key := v.noticeKey()
 	_, err := v.ticket.Tx.HcmEvent.Create().SetTenantID(cmd.TenantID).SetBookID(d.BookID).
 		SetCommandID(cmd.ID).SetTraceID(cmd.TraceID).SetEventCode("PER_ARRIVAL_NOTICE").SetActorKey(cmd.ActorKey).
 		SetObjectKey(key).SetOutcome("COMPLETED").SetDetails([]byte("{}")).Save(v.ticket.ctx)

@@ -20,6 +20,7 @@ var _ = binding.EncodeURL
 
 const _ = http.SupportPackageIsVersion1
 
+const OperationPersonnelArrivalArrivalNotices = "/admin.service.v1.PersonnelArrival/ArrivalNotices"
 const OperationPersonnelArrivalInspectPersonnelArrival = "/admin.service.v1.PersonnelArrival/InspectPersonnelArrival"
 const OperationPersonnelArrivalReadPersonnelArrival = "/admin.service.v1.PersonnelArrival/ReadPersonnelArrival"
 const OperationPersonnelArrivalRecordPersonnelArrivalMessage = "/admin.service.v1.PersonnelArrival/RecordPersonnelArrivalMessage"
@@ -28,6 +29,8 @@ const OperationPersonnelArrivalReportPersonnelArrival = "/admin.service.v1.Perso
 const OperationPersonnelArrivalVerifyPersonnelArrival = "/admin.service.v1.PersonnelArrival/VerifyPersonnelArrival"
 
 type PersonnelArrivalHTTPServer interface {
+	// ArrivalNotices 现经办按原单读取异议与对不上提示。
+	ArrivalNotices(context.Context, *v1.PersonnelArrivalDetailRequest) (*v1.PersonnelArrivalNoticeList, error)
 	// InspectPersonnelArrival 亲验须已有本次报到事实，逐项核本人和证件原件。
 	InspectPersonnelArrival(context.Context, *v1.PersonnelArrivalInspect) (*v1.PersonnelArrivalReceipt, error)
 	// ReadPersonnelArrival 回读本原单已登记的报到、消息和亲验事实。
@@ -50,6 +53,7 @@ func RegisterPersonnelArrivalHTTPServer(s *http.Server, srv PersonnelArrivalHTTP
 	r.POST("/admin/v1/enterprise-personnel-arrival/objection", _PersonnelArrival_RecordPersonnelArrivalObjection0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-arrival/verify", _PersonnelArrival_VerifyPersonnelArrival0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-arrival/detail", _PersonnelArrival_ReadPersonnelArrival0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-arrival/notices", _PersonnelArrival_ArrivalNotices0_HTTP_Handler(srv))
 }
 
 func _PersonnelArrival_ReportPersonnelArrival0_HTTP_Handler(srv PersonnelArrivalHTTPServer) func(ctx http.Context) error {
@@ -184,7 +188,31 @@ func _PersonnelArrival_ReadPersonnelArrival0_HTTP_Handler(srv PersonnelArrivalHT
 	}
 }
 
+func _PersonnelArrival_ArrivalNotices0_HTTP_Handler(srv PersonnelArrivalHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelArrivalDetailRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelArrivalArrivalNotices)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ArrivalNotices(ctx, req.(*v1.PersonnelArrivalDetailRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelArrivalNoticeList)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelArrivalHTTPClient interface {
+	// ArrivalNotices 现经办按原单读取异议与对不上提示。
+	ArrivalNotices(ctx context.Context, req *v1.PersonnelArrivalDetailRequest, opts ...http.CallOption) (rsp *v1.PersonnelArrivalNoticeList, err error)
 	// InspectPersonnelArrival 亲验须已有本次报到事实，逐项核本人和证件原件。
 	InspectPersonnelArrival(ctx context.Context, req *v1.PersonnelArrivalInspect, opts ...http.CallOption) (rsp *v1.PersonnelArrivalReceipt, err error)
 	// ReadPersonnelArrival 回读本原单已登记的报到、消息和亲验事实。
@@ -205,6 +233,20 @@ type PersonnelArrivalHTTPClientImpl struct {
 
 func NewPersonnelArrivalHTTPClient(client *http.Client) PersonnelArrivalHTTPClient {
 	return &PersonnelArrivalHTTPClientImpl{client}
+}
+
+// ArrivalNotices 现经办按原单读取异议与对不上提示。
+func (c *PersonnelArrivalHTTPClientImpl) ArrivalNotices(ctx context.Context, in *v1.PersonnelArrivalDetailRequest, opts ...http.CallOption) (*v1.PersonnelArrivalNoticeList, error) {
+	var out v1.PersonnelArrivalNoticeList
+	pattern := "/admin/v1/enterprise-personnel-arrival/notices"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelArrivalArrivalNotices))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // InspectPersonnelArrival 亲验须已有本次报到事实，逐项核本人和证件原件。

@@ -3593,6 +3593,10 @@ export interface PersonnelArrival {
   ReadPersonnelArrival(
     request: hcmservicev1_PersonnelArrivalDetailRequest,
   ): Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+  // 现经办按原单读取异议与对不上提示。
+  ArrivalNotices(
+    request: hcmservicev1_PersonnelArrivalDetailRequest,
+  ): Promise<hcmservicev1_PersonnelArrivalNoticeList>;
 }
 
 export function createPersonnelArrivalClient(
@@ -3646,6 +3650,14 @@ export function createPersonnelArrivalClient(
         service: 'PersonnelArrival',
         method: 'ReadPersonnelArrival',
       }) as Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+    },
+    ArrivalNotices(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/notices`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ArrivalNotices',
+      }) as Promise<hcmservicev1_PersonnelArrivalNoticeList>;
     },
   };
 }
@@ -3740,6 +3752,12 @@ export type hcmservicev1_PersonnelArrivalFact = {
   reference: string | undefined;
   reportedDay: string | undefined;
   result: string | undefined;
+};
+
+// 本单现经办的站内提示只返回单号和通知时点。
+export type hcmservicev1_PersonnelArrivalNoticeList = {
+  caseId: string | undefined;
+  changedAt: string[] | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
