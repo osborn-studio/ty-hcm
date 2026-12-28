@@ -50,13 +50,14 @@ func (f filling71) prepareCancel43(t *testing.T, stage string) {
 		v.readDraft0037(t)
 	}
 	// 退补只点名手机号，原有资料仍留给本单。
-	if stage == "SUPPLEMENT" {
+	switch stage {
+	case "SUPPLEMENT":
 		req := itemRequest36(itemTarget36(t, v.originals21), "phone", 1)
 		delete(req, "pass")
 		delete(req, "verified")
 		req["explanation"] = "请补交合成电话"
 		v.reader.call(t, verifyPath+"item/verify", req, 200)
-	} else if stage == "RETURNED" {
+	case "RETURNED":
 		f.returnEntry43(t)
 	}
 	v.refresh0037(t)
