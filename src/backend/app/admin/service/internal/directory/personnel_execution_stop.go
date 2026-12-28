@@ -11,7 +11,6 @@ import (
 	f "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	h "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	policy "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
-	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -20,14 +19,16 @@ import (
 
 // EntryStopFacts 预览到签署必须保持一致的到岗、交接和未转实余额。
 type EntryStopFacts struct {
-	Report     *ent.HcmPerArrival  // 本次实到
-	Inspection *ent.HcmPerArrival  // 最近亲验
-	Followup   *ent.HcmPerFollowup // 当日工作核实与交接
-	Proof      *ent.HcmPerEvidence // 已登记的跟进依据
-	Number     bool                // 原号额未使用
-	Seat       bool                // 原席位仍预留
-	Exhausted  bool                // 公司双核号尽且无可沿用旧号
-	LockFinal  bool                // 实到期间确受锁且不存在待核更正
+	rows       []*ent.HcmPerArrival // 锁内原单事实，仅供本次核实使用
+	Correction *ent.HcmPerArrival   // 核实批准资料有误的结论版
+	Report     *ent.HcmPerArrival   // 本次实到
+	Inspection *ent.HcmPerArrival   // 最近亲验
+	Followup   *ent.HcmPerFollowup  // 当日工作核实与交接
+	Proof      *ent.HcmPerEvidence  // 已登记的跟进依据
+	Number     bool                 // 原号额未使用
+	Seat       bool                 // 原席位仍预留
+	Exhausted  bool                 // 公司双核号尽且无可沿用旧号
+	LockFinal  bool                 // 实到期间确受锁且不存在待核更正
 }
 
 // EntryStop 只在实际签署人登录的上下文里交服务层复用独立终止规则。
@@ -86,12 +87,10 @@ func (t *entryExecution) reviewStop(p flow.PersonnelExecutionReview) error {
 
 // readStop 原单所有代均不能有争议或无法关联的报到。已确认的旧尝试仍需查清出勤。
 func (t *entryExecution) readStop() error {
-	rows, err := t.stopRows()
-	if err != nil {
-		return err
+	if t.stop == nil {
+		return ErrConflict
 	}
-	t.stop = &EntryStopFacts{Exhausted: t.exhaustion != nil}
-	if err = t.stop.ReadVisits(rows, t.registered.Docket.RevisionID); err != nil {
+	if err := t.stop.ReadVisits(t.stop.rows, t.registered.Docket.RevisionID); err != nil {
 		return err
 	}
 	return t.stopChecks()
@@ -109,6 +108,10 @@ func (t *entryExecution) stopRows() ([]*ent.HcmPerArrival, error) {
 
 // ReadVisits 终止和重开共用原修订核对，拒绝未核清的消息与异议。
 func (v *EntryStopFacts) ReadVisits(rows []*ent.HcmPerArrival, revision int64) error {
+	// 关单与旧单重开都必须先补报真实到店日，不能把已来消息当作缺勤。
+	if needsArrivalReport(rows, revision) {
+		return ErrConflict
+	}
 	for _, r := range rows {
 		// 终止只处理当前修订事实。
 		if r.RevisionID != revision {
@@ -232,19 +235,12 @@ func (t *entryExecution) stopHolds() error {
 	if err := t.unappliedEntry(); err != nil {
 		return err
 	}
-	d := t.registered.Docket
-	seats, err := t.Tx.HcmPerSeat.Query().Where(s.TenantID(d.TenantID), s.RevisionID(d.RevisionID), s.SupersededByIsNil()).ForShare().All(t.ctx)
+	seats, err := t.seatDocument().ClosingSeats(t.ctx, t.Tx)
 	if err != nil {
-		return err
+		return seatError(err)
 	}
-	// 已退或免占不重复退，只归还仍在本修订预留的部分。
-	for _, r := range seats {
-		if r.State == "USED" {
-			return ErrConflict
-		}
-		t.stop.Seat = t.stop.Seat || r.State == "HELD"
-	}
-	return t.stopNumber(d)
+	t.stop.Seat = len(seats) > 0
+	return t.stopNumber(t.registered.Docket)
 }
 
 // stopNumber 首次写入和预览都不能消费已经归还的号额。
@@ -269,6 +265,9 @@ func (v EntryStopFacts) references() map[string]any {
 	if v.Report != nil {
 		p["state"], p["report"] = v.Report.Kind, v.Report.ID
 		p["handoff"], p["evidence"] = v.Followup.ID, v.Proof.ID
+	}
+	if v.Correction != nil {
+		p["correction"] = v.Correction.ID
 	}
 	if v.Inspection != nil {
 		p["inspection"] = v.Inspection.ID

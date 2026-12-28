@@ -75,12 +75,94 @@ func (t *entryExecution) stopPrecheck(action string) error {
 	if action != "TERMINATE" || t.business() != "ENTRY" {
 		return nil
 	}
+	// 正式入职已在受阻判定时锁定全量事实，旧入口仍单独读取。
+	if t.stop != nil {
+		if arrivalTerminationBlocked(t.stop.rows) {
+			return ErrConflict
+		}
+		return nil
+	}
+	// 未登记正式报到证据的旧入口，仅核实当前修订的消息。
 	d := t.registered.Docket
 	rows, err := t.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID), fact.RevisionID(d.RevisionID)).All(t.ctx)
 	if err != nil {
 		return err
 	}
-	if arrivalTerminationBlocked(rows) {
+	if needsArrivalReport(rows, d.RevisionID) || arrivalTerminationBlocked(rows) {
+		return ErrConflict
+	}
+	return nil
+}
+
+// loadCorrection 只从已批正式入职的本修订异议恢复纠错依据，消息核实不表示资料错误。
+func (t *entryExecution) loadCorrection(action string) error {
+	if t.body.Issued == nil || (action != "BLOCK" && action != "TERMINATE" && action != "RESTORE") {
+		return nil
+	}
+	rows, err := t.stopRows()
+	if err != nil {
+		return err
+	}
+	// 单次事务的预检与签署复用同一批不可变事实。
+	t.stop = &EntryStopFacts{rows: rows, Exhausted: t.exhaustion != nil, Correction: verifiedCorrection(rows, t.row.ID)}
+	return nil
+}
+
+// verifiedCorrection 核实必须直接指向同次资料异议，且具备密封说明及核准摘要。
+func verifiedCorrection(rows []*ent.HcmPerArrival, revision int64) *ent.HcmPerArrival {
+	issues := make(map[int64]*ent.HcmPerArrival)
+	var latest *ent.HcmPerArrival
+	for _, r := range rows {
+		if r.RevisionID != revision {
+			continue
+		}
+		if r.Kind == "OBJECTION" || r.Kind == "MISMATCH" {
+			issues[r.ID] = r
+			continue
+		}
+		// 按事实序号、编号读取，结论必须是相同事件的下一版。
+		issue := issues[valueOf(r.PriorID)]
+		if r.Kind == "VERIFY" && issue != nil && r.EpisodeKey == issue.EpisodeKey && r.FactNo == issue.FactNo+1 &&
+			r.ReasonRef != nil && r.ProofRef != "" && r.BasisDigest != "" && r.CommandID > 0 {
+			latest = r
+		}
+	}
+	return latest
+}
+
+// needsArrivalReport 消息已核实本人到店，仍须同修订的正式报到给出真实日期。
+func needsArrivalReport(rows []*ent.HcmPerArrival, revision int64) bool {
+	verified := false
+	for _, r := range rows {
+		if r.RevisionID != revision {
+			continue
+		}
+		if r.Kind == "REPORT" {
+			return false
+		}
+		// 消息所指日期只作来源说明，不能用于补写实际日。
+		if r.Kind == "MESSAGE" && perstore.ArrivalMessageState(rows, r) == "VERIFY" {
+			verified = true
+		}
+	}
+	return verified
+}
+
+// checkFactState 受阻只允许有完整到岗权限的人补记已核实来过的首次正式报到。
+func (v *ArrivalWork) checkFactState(kind string) error {
+	e, d := v.exec, v.docket
+	if e.current.State == "READY" {
+		return nil
+	}
+	if kind != "REPORT" || e.current.State != "BLOCKED" || d.Kind != "ENTRY" || !e.arrivalPermit() {
+		return ErrConflict
+	}
+	// 当前身份及授权已核对，仍须核实原单消息，禁止借受阻补记其他事实。
+	rows, err := e.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID), fact.RevisionID(d.RevisionID)).ForShare().All(e.ctx)
+	if err != nil {
+		return err
+	}
+	if !needsArrivalReport(rows, d.RevisionID) {
 		return ErrConflict
 	}
 	return nil

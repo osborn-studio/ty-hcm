@@ -27,6 +27,7 @@ func (t *entryExecution) noArrival(reason string) error {
 
 // mayRecordAbsence 工作台和确认命令共用到岗事实，确认时另核实际填写的原因。
 func (t *entryExecution) mayRecordAbsence() error {
+	// 计划已落实或申请已经退撤才开放确未到，仍须核实原单没有生效。
 	if !data.ArrivalWindow(t.registered.Docket.Stage, "NO_SHOW") || t.registered.Docket.EmploymentID != nil {
 		return ErrConflict
 	}

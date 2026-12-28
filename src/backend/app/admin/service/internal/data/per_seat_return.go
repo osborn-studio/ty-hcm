@@ -1,4 +1,4 @@
-// 退回只动本次新预留的号额和席位，不释放原单及已转实的行。
+// 在审子单只退本次新增，整单终止退清原单和已落实改期的剩余席位。
 package data
 
 import (
@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	execution "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
@@ -33,7 +35,11 @@ func (d SeatDocument) Release(ctx context.Context, tx *ent.Tx, r SeatRelease) er
 	if _, err := d.lock(ctx, tx); err != nil {
 		return err
 	}
-	if err := d.checkChildren(ctx, tx); err != nil {
+	// 整单终止须在退号前先核清所有修订的执行结果与历史退占。
+	if r.Reason == "TERMINATE" {
+		return d.closeEntry(ctx, tx, r)
+	}
+	if err := d.CheckChildren(ctx, tx); err != nil {
 		return err
 	}
 	// 先退号再锁编制，不能先释放再发现漏退号。
@@ -108,4 +114,73 @@ func heldUpdate(tx *ent.Tx, tenant, revision int64, returns []perstore.SeatRetur
 	// 只有本次新增、尚未消费的完整批次能被退还。
 	return tx.HcmPerSeat.Update().Where(hcmperseat.TenantID(tenant), hcmperseat.RevisionID(revision),
 		hcmperseat.State("HELD"), hcmperseat.SegmentIDIsNil(), hcmperseat.SupersededByIsNil(), hcmperseat.Or(keys...)).AddVersion(1)
+}
+
+// ClosingSeats 在原单锁内核清所有关联单，预览与实际关闭共用同一组占用。
+func (d SeatDocument) ClosingSeats(ctx context.Context, tx *ent.Tx) ([]*ent.HcmPerSeat, error) {
+	if err := d.CheckChildren(ctx, tx); err != nil {
+		return nil, err
+	}
+	ids, err := d.appliedDates(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	// 原修订与已落实改期的历史释放行也要核验，不跨根单、账套及原修订。
+	rows, err := tx.HcmPerSeat.Query().Where(hcmperseat.TenantID(d.TenantID), hcmperseat.OriginBookID(d.BookID),
+		hcmperseat.RevisionIDIn(append(ids, d.RevisionID)...), hcmperseat.SupersededByIsNil()).Order(ent.Asc(hcmperseat.FieldID)).ForUpdate().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return remainingSeats(rows)
+}
+
+// appliedDates 关联修订已通过结束凭据检查，按执行结果区分落实与退回或终止。
+func (d SeatDocument) appliedDates(ctx context.Context, tx *ent.Tx) ([]int64, error) {
+	var ids []int64
+	err := tx.HcmPerDocket.Query().Where(docket.TenantID(d.TenantID), docket.BookID(d.BookID), docket.RootCaseID(d.CaseID),
+		docket.Kind("ENTRY_DATE"), docket.ParentRevisionID(d.RevisionID)).Select(docket.FieldRevisionID).Scan(ctx, &ids)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	// 有明确成功回执的改期才可能持有本单应退的日期片。
+	var applied []int64
+	err = tx.HcmExecution.Query().Where(execution.TenantID(d.TenantID), execution.BookID(d.BookID), execution.RevisionIDIn(ids...),
+		execution.State("APPLIED")).Select(execution.FieldRevisionID).Scan(ctx, &applied)
+	return applied, err
+}
+
+// remainingSeats 不覆盖已退凭据，转实或状态不明时整单拒绝。
+func remainingSeats(rows []*ent.HcmPerSeat) ([]*ent.HcmPerSeat, error) {
+	held := rows[:0]
+	for _, row := range rows {
+		if row.SegmentID != nil {
+			return nil, orgfacts.ErrConflict
+		}
+		// 推迟时使用改期自己的凭据，不能要求与后来的整单关闭相同。
+		if row.State == "RELEASED" && row.ReleasedAt != nil && row.ReleaseRef != nil && strings.TrimSpace(*row.ReleaseRef) != "" {
+			continue
+		}
+		if row.State != "HELD" || row.ReleasedAt != nil || row.ReleaseRef != nil {
+			return nil, orgfacts.ErrConflict
+		}
+		held = append(held, row)
+	}
+	return held, nil
+}
+
+// closeEntry 号额归原修订，剩余片按各自修订、行号和原版本批量退回。
+func (d SeatDocument) closeEntry(ctx context.Context, tx *ent.Tx, r SeatRelease) error {
+	rows, err := d.ClosingSeats(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if err = d.releaseNumber(ctx, tx, r); err != nil || len(rows) == 0 {
+		return err
+	}
+	// 任意一片发生变化时整个关单事务回滚。
+	n, err := d.dateUpdate(tx, rows).SetState("RELEASED").SetReleaseRef(r.Proof).SetReleasedAt(r.At).Save(ctx)
+	if err == nil && n != len(rows) {
+		return orgfacts.ErrConflict
+	}
+	return err
 }

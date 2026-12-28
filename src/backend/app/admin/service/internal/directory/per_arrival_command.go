@@ -387,13 +387,14 @@ func (v *ArrivalWork) open() error { return v.openFact("") }
 // openFact 在审计划只接受事实登记，亲验必须先结束原申请。
 func (v *ArrivalWork) openFact(kind string) error {
 	d, e := v.docket, v.exec
-	if !data.ArrivalWindow(d.Stage, kind) || d.EmploymentID != nil || e.current.State != "READY" || e.current.TerminateCommandID != 0 {
+	if !data.ArrivalWindow(d.Stage, kind) || d.EmploymentID != nil || e.current.TerminateCommandID != 0 {
 		return ErrConflict
 	}
 	if !e.entryOperator("DISPATCH") || e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
 		return ErrForbidden
 	}
-	return nil
+	// 受阻时仅为已核实本人来过的消息开放补报。
+	return v.checkFactState(kind)
 }
 
 // arrivalVerifyBase 先按当前身份重验核实或处置权，不先判单据是否开放。
