@@ -3,6 +3,7 @@ package directory
 
 import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -56,7 +57,9 @@ func (t *entryExecution) arrivalPermit() bool {
 		return false
 	}
 	q := t.approvalRequest(t.me, "execute", "execute", "READY")
-	for key, use := range docketStep(t.owners.docket).reads() {
+	doc := *t.owners.docket
+	doc.Stage = "ARRIVAL"
+	for key, use := range docketStep(&doc).reads() {
 		q.Fields[key] = use
 	}
 	return t.storePermit(t.me, q, t.body.Store)
@@ -80,7 +83,7 @@ func (t *entryExecution) formerHandler(a flow.Actor) bool {
 // dispatchPermit 现经办确认异动或离职时回避员工本人，仍须有执行权和涉及门店的范围。
 func (t *entryExecution) dispatchPermit(state string) bool {
 	// 首次到岗必须由同一份授权覆盖必看资料。回查不重新开放原件。
-	if t.owners.docket.Kind == "ENTRY" && t.current.State == "READY" && t.current.AttemptNo == 0 && t.owners.docket.Stage == "ARRIVAL" {
+	if t.owners.docket.Kind == "ENTRY" && t.current.State == "READY" && t.current.AttemptNo == 0 && data.ArrivalWindow(t.owners.docket.Stage, "REPORT") {
 		return t.arrivalPermit()
 	}
 	if t.me == nil || !t.handlerParty(t.me.Person) {

@@ -191,7 +191,7 @@ func (x *workSession) createDateDocket(w *RescheduleWork, rev *ent.HcmRevision, 
 		SetSubjectKey(root.Doc.SubjectKey).SetCompanyKey(root.Doc.CompanyKey).SetOrgID(root.Doc.OrgID).
 		SetOwnerMember(int64(w.Actor.MemberID)).SetOwnerBindingID(w.Actor.BindingID).SetEffectiveOn(effective).
 		SetStage("VERIFY").SetFillMode(root.Doc.FillMode).SetFillEpoch(1).SetAllowedFields([]byte("[]")).
-		SetBasisDigest(orgDigest(root.Rev.ID, day)).SetForm(form)
+		SetBasisDigest(orgDigest(root.Rev.ID, day, root.Doc.Version+1, root.Instr.ID)).SetForm(form)
 	return doc.Save(x.ctx)
 }
 

@@ -166,3 +166,17 @@ func dateConflict(err error) error {
 	}
 	return err
 }
+
+// recheckDateParent 在审期间若另有报到、异议、改期或处置，旧计划不能获批。
+func (t *approvalTicket) recheckDateParent() error {
+	root, err := t.dateRoot()
+	if err != nil {
+		return err
+	}
+	d := t.owners.docket
+	if root.Doc.Stage != data.DateApproving || root.Child == nil || root.Child.ID != d.ID ||
+		d.BasisDigest != orgDigest(root.Rev.ID, t.body.Data.GetArrivalDate(), root.Doc.Version, root.Instr.ID) {
+		return ErrConflict
+	}
+	return nil
+}

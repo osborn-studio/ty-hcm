@@ -76,6 +76,9 @@ func (t *approvalTicket) prepareDocket(action string) error {
 			return err
 		}
 	}
+	if action == "APPROVE" && t.dateChild() {
+		return t.recheckDateParent()
+	}
 	if action == "APPROVE" {
 		return t.approvalNumber()
 	}

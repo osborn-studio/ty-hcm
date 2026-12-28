@@ -383,9 +383,12 @@ func (x *workSession) arrivalBase(caseID int64) (*ArrivalWork, error) {
 }
 
 // open 只处理尚未生效、只剩到岗一步且当前有到岗办理权的原单。
-func (v *ArrivalWork) open() error {
+func (v *ArrivalWork) open() error { return v.openFact("") }
+
+// openFact 在审计划只接受事实登记，亲验必须先结束原申请。
+func (v *ArrivalWork) openFact(kind string) error {
 	d, e := v.docket, v.exec
-	if d.Stage != "ARRIVAL" || d.EmploymentID != nil || e.current.State != "READY" || e.current.TerminateCommandID != 0 {
+	if !data.ArrivalWindow(d.Stage, kind) || d.EmploymentID != nil || e.current.State != "READY" || e.current.TerminateCommandID != 0 {
 		return ErrConflict
 	}
 	if !e.entryOperator("DISPATCH") || e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
@@ -450,8 +453,8 @@ func (v *ArrivalWork) report(in *api.PersonnelArrivalReport, q arrivalRequest) (
 	if out, ok, err := v.replayed(req, "REPORT"); err != nil || ok {
 		return out, err
 	}
-	// 只有新请求才检查单据是否仍开放。
-	if err := v.open(); err != nil {
+	// 在审期间保留真实报到，但不能视作亲验。
+	if err := v.openFact("REPORT"); err != nil {
 		return nil, err
 	}
 	// 新请求才核对页面版本并写入实到与原日跟进。
