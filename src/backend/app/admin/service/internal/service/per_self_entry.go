@@ -373,18 +373,7 @@ func (r selfUploadRun) upload(scope identity.EntryScope, e data.SelfEntry) (*api
 		return nil, err
 	}
 	// 目标与文件元数据只取服务端核过的本单。
-	reply, err := projectUpload(r.ctx, r.materials(scope, e, store, cmd), r.plan(e, store, cmd), r.in)
-	if err != nil || r.in.Phase != "ATTACH" {
-		return reply, err
-	}
-	return reply, r.markAttached(cmd.ID, reply)
-}
-
-// markAttached 合件成功后只在本命令记原件定位，供断网重试回读。
-func (r selfUploadRun) markAttached(cmd int64, reply *api.MyEntryUploadReply) error {
-	return selfAttempt0(r.ctx, r.platform.Database, func(ctx context.Context, tx *ent.Tx) error {
-		return tx.HcmCommand.UpdateOneID(cmd).SetResultRef(fmt.Sprintf("asset:%d:%d", reply.AssetId, reply.AssetEdition)).Exec(ctx)
-	})
+	return projectUpload(r.ctx, r.materials(scope, e, store, cmd), r.plan(e, store, cmd), r.in)
 }
 
 // checkPhase 首传必须由服务端计算下一版，不接受页面自报版号。

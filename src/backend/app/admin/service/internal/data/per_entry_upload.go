@@ -113,7 +113,11 @@ func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) err
 		return err
 	}
 	f.row.Version++
-	return entryAudit(ctx, tx, cmd, f.row)
+	if err = entryAudit(ctx, tx, cmd, f.row); err != nil {
+		return err
+	}
+	// 归单和重试定位必须在同一事务提交。
+	return tx.HcmCommand.UpdateOneID(m.Command).SetResultRef(fmt.Sprintf("asset:%d:%d", x.ID, x.Edition)).Exec(ctx)
 }
 
 // previous 证件正反面各自计版，其他证件按序号定位。

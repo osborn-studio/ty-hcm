@@ -197,7 +197,7 @@ func selfSavePhone0035(t *testing.T, v *intake0035, f *fixture) {
 // selfUploadFlow0035 上传证件和银行卡原件，替换证件递增版号。
 func selfUploadFlow0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	t.Helper()
-	_ = x
+	assertAtomicAttach0035(t, x)
 	base := v.selfPhoto0037(t, f, "ID_BOTH")
 	// 合件响应丢失后同请求重试只回读原归单结果，不再换版。
 	before := v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID).Version
@@ -603,4 +603,26 @@ func TestPER0035DeclareChanges(t *testing.T) {
 	v.refresh0037(t)
 	proof := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID), hcmperevidence.EventKey("ENTRY_TRUTH")).OnlyX(v.ctx)
 	require.Equal(t, v.d.BasisDigest, proof.Digest)
+}
+
+// assertAtomicAttach0035 模拟归单已提交后客户端中断，禁止依靠第二个事务回填回执。
+func assertAtomicAttach0035(t *testing.T, x *formal0037) {
+	t.Helper()
+	x.db.Client.HcmCommand.Use(func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, mu ent.Mutation) (ent.Value, error) {
+			m := mu.(*ent.HcmCommandMutation)
+			ref, _ := m.ResultRef()
+			if id, ok := m.ID(); ok && strings.HasPrefix(ref, "asset:") {
+				// 独立连接不得先观察到已归单却没有回执的尝试。
+				row, err := x.db.Client.HcmPerUpload.Get(x.ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				if row.State == "ATTACHED" {
+					return nil, context.Canceled
+				}
+			}
+			return next.Mutate(ctx, mu)
+		})
+	})
 }
