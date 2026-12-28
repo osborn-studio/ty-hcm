@@ -2,8 +2,6 @@
 package directory
 
 import (
-	"strconv"
-
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	effect "go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	rev "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
@@ -160,14 +158,14 @@ func (x *monthSources) bindRate(v *ent.HcmPerPay, digest string) {
 func (x *monthSources) payTerms(v *ent.HcmPerPay, period perroll.Window) (PayTerms, string, error) {
 	var found PayTerms
 	var digest string
-	for _, s := range x.main {
-		days := rosterSpan(s.ValidFrom, s.ValidUntil)
-		span, ok := rosterClip(orgfacts.Period(x.span), orgfacts.Period(period), days)
-		if !ok {
+	for _, post := range x.Posts {
+		// 仅使用已与实际主岗一一核实的责任范围。
+		span, ok := rosterClip(orgfacts.Period(x.span), orgfacts.Period(period), orgfacts.Period(post.Period))
+		if !ok || post.Kind != "PRIMARY" {
 			continue
 		}
 		// 同月换店而不调薪时，所有涉及门店仍须获准。
-		t, d, err := x.checkedPay(v, s.OrgID, perroll.Window(span))
+		t, d, err := x.checkedPay(v, post, perroll.Window(span))
 		if err != nil || digest != "" && (digest != d || t != found) {
 			return PayTerms{}, "", roles.ErrConflict
 		}
@@ -179,9 +177,34 @@ func (x *monthSources) payTerms(v *ent.HcmPerPay, period perroll.Window) (PayTer
 	return found, digest, nil
 }
 
+// policyBook 同一待遇可能跨交接日。逐片核唯一主账，签发本账天数时必须使用本账核权。
+func (x *monthSources) policyBook(post PayPost, span perroll.Window) (int64, error) {
+	parts, err := perroll.Parts(x.Month, span, post.bounds(nil))
+	if err != nil {
+		return 0, err
+	}
+	var book int64
+	for _, part := range parts {
+		// 全段归别账时按实际责任账核原组合，不能套用请求账套。
+		id, err := perroll.Primary(part, post.Books)
+		if err != nil {
+			return 0, err
+		}
+		if book == 0 || id == x.Book {
+			book = id
+		}
+	}
+	return book, nil
+}
+
 // checkedPay 实际审批的公司、账套、门店、时区、组合和期间必须同时覆盖本次片段。
-func (x *monthSources) checkedPay(v *ent.HcmPerPay, org int64, span perroll.Window) (PayTerms, string, error) {
-	q := perstore.Lookup{Tenant: x.Tenant, Day: payrollTime(span.From), Book: x.Book, Store: strconv.FormatInt(org, 10)}
+func (x *monthSources) checkedPay(v *ent.HcmPerPay, post PayPost, span perroll.Window) (PayTerms, string, error) {
+	book, err := x.policyBook(post, span)
+	if err != nil {
+		return PayTerms{}, "", err
+	}
+	// 只替换择期时的实际主账，仍从库内原主岗取得办理门店。
+	q := perstore.Lookup{Tenant: x.Tenant, Day: payrollTime(span.From), Book: book, Store: payrollStore(x.main[post.ID])}
 	policy, err := perstore.ReadPayrollPolicy(x.ctx, x.db, q, x.policies[v.PolicyID])
 	if err != nil {
 		return PayTerms{}, "", err

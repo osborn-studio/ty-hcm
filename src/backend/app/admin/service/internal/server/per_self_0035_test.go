@@ -96,7 +96,12 @@ func (v *intake0035) selfBody0037(t *testing.T, values map[string]string) object
 // selfPhoto0037 按声明、分块、合件三步上传，块大小沿用正式限制，返回原上传定位供重试。
 func (v *intake0035) selfPhoto0037(t *testing.T, f *fixture, kind string) object {
 	t.Helper()
-	raw := draftImage(t)
+	return v.selfPhotoBytes37(t, f, kind, draftImage(t))
+}
+
+// selfPhotoBytes37 实际上传的每一面均需与审批人所见字节一致。
+func (v *intake0035) selfPhotoBytes37(t *testing.T, f *fixture, kind string, raw []byte) object {
+	t.Helper()
 	v.refresh0037(t)
 	base := v.selfPhotoBase0035(t, kind, raw)
 	got := f.call(t, "my-entry/photo", selfPhase0037(base, "BEGIN"), 200)

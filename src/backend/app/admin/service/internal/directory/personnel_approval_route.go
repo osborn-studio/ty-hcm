@@ -2,9 +2,8 @@
 package directory
 
 import (
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdelegation"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
 	"go-wind-admin/app/admin/service/internal/grantbasis"
@@ -14,17 +13,7 @@ import (
 
 // approvalAliases 仅使用企业内已核准的合并关系，禁止通过账号别名绕开回避。
 func (x *workSession) approvalAliases() (map[string]string, error) {
-	rows, err := x.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(int64(x.Actor.TenantID))).
-		Select(hcmperperson.FieldID, hcmperperson.FieldPersonKey, hcmperperson.FieldCanonicalID, hcmperperson.FieldState).All(x.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return approvalAliasMap(rows)
-}
-
-// approvalAliasMap 复用 perstore 的统一快照核验，不维护第二套归并链规则。
-func approvalAliasMap(rows []*ent.HcmPerPerson) (map[string]string, error) {
-	return perstore.AliasMap(rows)
+	return perstore.PersonnelAliases(x.ctx, x.Tx, int64(x.Actor.TenantID))
 }
 
 // approvalDelegates 人事账套没有组织事项时也须按同一委托规则核验代理。

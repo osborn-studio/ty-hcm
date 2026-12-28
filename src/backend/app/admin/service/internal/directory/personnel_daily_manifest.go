@@ -107,6 +107,7 @@ func (x *rosterSession) dailyContent(s SelfAccess, b *ent.HcmPerBatch, e *export
 		return nil, err
 	}
 	content := &exportContent{marks: e.Marks}
+	s = s.forDailyFile(f)
 	if slices.Contains(f.request.Fields, "phone") {
 		run := phoneRun{x: x, batch: b, frozen: f}
 		content.raw, err = run.content(s, download)
@@ -121,6 +122,5 @@ func (x *rosterSession) dailyContent(s SelfAccess, b *ent.HcmPerBatch, e *export
 	if err != nil {
 		return nil, err
 	}
-	content.raw = file.raw
-	return content, nil
+	return &exportContent{marks: e.Marks, raw: file.raw}, nil
 }

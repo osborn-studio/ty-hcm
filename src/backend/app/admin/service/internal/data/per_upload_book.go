@@ -75,6 +75,11 @@ func (b *ImportSource) release() {
 
 // Report 问题清单属于已锁定的上传，不能沿用单人正式副本的人员或原单。
 func (b *ImportSource) Report(ctx context.Context, u SecretUse, rows []perfile.Row) (SecretRef, error) {
+	return b.saveReport(ctx, u, rows, perfile.Report)
+}
+
+// saveReport 两种模板只区分报表渲染，原件用途、受理、有效期和存储登记共用同一核验。
+func (b *ImportSource) saveReport(ctx context.Context, u SecretUse, rows []perfile.Row, render func([]perfile.Row) ([]byte, error)) (SecretRef, error) {
 	if b == nil || b.tx == nil || b.row == nil || b.Ticket != ticket(b.row) || b.plan.Category != "IMPORT" {
 		return SecretRef{}, roles.ErrInvalid
 	}
@@ -82,7 +87,7 @@ func (b *ImportSource) Report(ctx context.Context, u SecretUse, rows []perfile.R
 	if u.Tenant != p.Tenant || u.Book != p.Book || u.Command != p.Command || u.Company == "" || u.Case < 0 || u.Person < 0 {
 		return SecretRef{}, roles.ErrInvalid
 	}
-	body, err := perfile.Report(rows)
+	body, err := render(rows)
 	if err != nil {
 		return SecretRef{}, roles.ErrInvalid
 	}

@@ -94,7 +94,7 @@ func TestPER0027WholeCard(t *testing.T) {
 	require.NoError(t, f.write(run))
 	// 正式录入的整卡和本人姓名分开，卡面姓名仅供核对。
 	m.Write.Target.Version++
-	m.Command = f.command("entry-photo", "registration")
+	m.Command = f.selfMaterialCommand25("entry-photo", m.Write)
 	plan, raw := f.upload25(t, m, "BANK_CARD")
 	_, err = m.Attach(f.ctx, plan, "BANK_CARD")
 	require.NoError(t, err)

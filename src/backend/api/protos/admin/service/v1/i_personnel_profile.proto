@@ -37,4 +37,10 @@ service PersonnelProfile {
   rpc UploadProfileMaterial(hcm.service.v1.ProfileMaterialUpload) returns (hcm.service.v1.ProfileMaterialUploadReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/material" body: "*" };
   }
+  rpc ChangeProfileIdentity(hcm.service.v1.ProfileIdentityRequest) returns (hcm.service.v1.ProfileIdentityReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/identity" body: "*" };
+  }
+  rpc ReadProfileCurrent(hcm.service.v1.ProfileCurrentRequest) returns (hcm.service.v1.ProfileCurrentReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/current" body: "*" };
+  }
 }

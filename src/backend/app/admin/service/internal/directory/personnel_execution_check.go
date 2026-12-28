@@ -201,5 +201,11 @@ func (t *entryExecution) noShowOwner() error {
 	if !t.gate.InitiatorReady(t.current.Identity.HandlerCode) || !t.gate.Frozen {
 		return ErrConflict
 	}
-	return t.namesReady()
+	if err := t.namesReady(); err != nil {
+		return err
+	}
+	if t.nameRetry || t.nameRefresh != nil {
+		return ErrConflict
+	}
+	return nil
 }

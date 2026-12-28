@@ -46,7 +46,8 @@ type payrollCheck struct {
 	// 按职责索引的依据
 	duties map[string][]*ent.HcmPerBasis
 	// 逐行严格解析的批准件
-	proofs map[*ent.HcmPerBasis]EntryProof
+	proofs  map[*ent.HcmPerBasis]EntryProof
+	opening *openingFacts // 同组所有启用依据的共同原件
 	// 主版本共同来源
 	primarySource string
 	// 主版本非成本行的共同摘要
@@ -98,6 +99,9 @@ func (c *payrollCheck) scan(rows []*ent.HcmPerBasis) {
 			c.duties[row.ObjectKey] = append(c.duties[row.ObjectKey], row)
 		}
 		c.checkRow(row)
+	}
+	if c.opening != nil && c.primarySource != "" {
+		c.issues = append(c.issues, errPayrollInvalid)
 	}
 }
 

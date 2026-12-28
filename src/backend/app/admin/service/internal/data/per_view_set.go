@@ -44,21 +44,26 @@ type viewRows struct {
 
 // load 原件和密文按编号稳定锁定，再按冻结的业务顺序生成摘要。
 func (f *viewFrame) load(ctx context.Context, guard UseGuard) error {
-	var assets, secrets []int64
-	for _, v := range f.set.Files {
-		assets = append(assets, v.ID)
-		secrets = append(secrets, v.Secret)
-	}
-	rows, err := f.lockRows(ctx, assets, secrets)
+	rows, err := f.lockFiles(ctx, f.set.Files)
 	if err != nil {
 		return err
 	}
 	// 用途判定覆盖混件内其他账套及已到期的份额，再缩到本件授权。
-	rows.uses, err = guard.readable(ctx, f.Tx, rows.links())
+	rows.uses, err = f.nameUseGuard(guard, rows).readable(ctx, f.Tx, rows.links())
 	if err != nil {
 		return err
 	}
 	return f.collect(rows)
+}
+
+// lockFiles 按单据指定的槽位取原件和密文，统一按编号顺序锁定。
+func (f *viewFrame) lockFiles(ctx context.Context, files []per.Original) (viewRows, error) {
+	var assets, secrets []int64
+	for _, v := range files {
+		assets = append(assets, v.ID)
+		secrets = append(secrets, v.Secret)
+	}
+	return f.lockRows(ctx, assets, secrets)
 }
 
 // links 只以锁定的密文元数据为依据，不能从请求生成用途判定清单。
@@ -96,7 +101,7 @@ func (f *viewFrame) lockRows(ctx context.Context, assets, secrets []int64) (view
 	// 批量核对密文状态，续传不重新加载明文或密文正文。
 	original, err := f.HcmPerSecret.Query().Where(s.TenantID(r.Tenant), s.IDIn(secrets...), s.Item("ASSET"), s.EraseState("OPEN"),
 		s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).Order(s.ByID()).ForUpdate().
-		Select(s.FieldID, s.FieldUID, s.FieldTenantID, s.FieldItem, s.FieldVersion, s.FieldCaseID, s.FieldPersonID).All(ctx)
+		Select(s.FieldID, s.FieldUID, s.FieldTenantID, s.FieldItem, s.FieldVersion, s.FieldCaseID, s.FieldPersonID, s.FieldCommandID).All(ctx)
 	if err != nil || len(original) != len(secrets) {
 		return rows, errSecret
 	}

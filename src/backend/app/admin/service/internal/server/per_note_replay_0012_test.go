@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -17,16 +19,25 @@ func TestPER0012NoteNextDay(t *testing.T) {
 	a := rosterFixture(t)
 	yesterday := time.Now().UTC().AddDate(0, 0, -1)
 	priorRosterSample(t, a, yesterday)
-	first, next := noteDays12(t, a)
+	// 保持保存时的账套时区，按实际业务时钟跨日，不能把同一时刻换算到明天作为写入日。
+	changeNoteDay12(t, a, "UTC")
+	clock := &formalClock0037{zone: time.UTC}
+	a.db.Client.HcmTenantGuard.Intercept(ent.InterceptFunc(clock.shift0037))
+	// 合成时钟前移一天后授权仍须有效，本用例只验跨日回查，不验授权到期。
+	extendNoteGrants12(t, a)
+	first := clock.today0037()
 	q := noteInput(t, a, first)
 	out := a.reader.call(t, rosterPath+"note", q, 200)
 	// 只切换隔离账套的业务日，仍为相同账号、绑定、完整主职和备注权限。
-	changeNoteDay12(t, a, next)
+	clock.choose0037(t, time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly))
 	fresh := oneRoster(t, rosterQuery(t, a.reader, object{"day": first}))
-	if fresh["key"] == out["key"] || fresh["version"] != "2" {
+	if fresh["key"] == out["key"] || fresh["version"] != "1" {
 		t.Fatal("未跨越名册页有效日或首次保存失败")
 	}
 	checkNextDay12(t, a, q, fresh)
+	// 回查断言完成后恢复原业务日，撤权和独立查阅仍走真实入口，不借合成时钟跳过会话核对。
+	clock.choose0037(t, time.Now().UTC().Format(time.DateOnly))
+	verifyNote0012(t, a, q, q)
 	revokeNote12(t, a)
 	a.reader.call(t, rosterPath+"note", q, 403)
 }
@@ -50,12 +61,22 @@ func changeNoteDay12(t *testing.T, a *approvalEnv, zone string) {
 	a.db.Client.HcmBook.UpdateOneID(a.book.ID).SetTimeZone(zone).ExecX(ctx)
 }
 
+// extendNoteGrants12 把当前查阅人的直授有效期推后，避免合成时钟把观察日推到授权到期之后。
+func extendNoteGrants12(t *testing.T, a *approvalEnv) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	id := a.db.Client.User.Query().Where(user.Username(a.reader.login["username"].(string))).OnlyIDX(ctx)
+	until := time.Now().UTC().Add(72 * time.Hour)
+	a.db.Client.HcmDirectGrant.Update().Where(hcmdirectgrant.UserID(int64(id)), hcmdirectgrant.RevokedAtIsNil()).
+		SetValidUntil(until).ExecX(ctx)
+}
+
 // checkNextDay12 回查返回当前可见行，不提升旧凭据为新写权限。
 func checkNextDay12(t *testing.T, a *approvalEnv, q, fresh object) {
 	t.Helper()
 	before := legacyCounts18(t, a.fixture)
 	got := a.reader.call(t, rosterPath+"note", q, 200)
-	if got["key"] != fresh["key"] || got["version"] != "2" || got["note"] != q["note"] || got["name"] != "合***" {
+	if got["key"] != fresh["key"] || got["version"] != "1" || got["note"] != q["note"] || got["name"] != nil {
 		t.Fatal("回查未返回原工作当前可见的受理结果")
 	}
 	// 同键改内容报冲突，旧页换新键仍不能提交。
@@ -67,7 +88,6 @@ func checkNextDay12(t *testing.T, a *approvalEnv, q, fresh object) {
 	if !slices.Equal(before, legacyCounts18(t, a.fixture)) {
 		t.Fatal("跨日重放新增受理或事件")
 	}
-	verifyNote0012(t, a, q, q)
 }
 
 // revokeNote12 仅撤备注权，保留原账套和名册查看权限。

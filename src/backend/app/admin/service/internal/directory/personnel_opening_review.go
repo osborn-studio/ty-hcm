@@ -87,12 +87,13 @@ func (x *openingSession) readOpeningDocket() error {
 }
 
 // reviewSource 受控解封只在本事务内短暂保留，原始经办版本必须一致。
-func (x *openingSession) reviewSource() (*ent.HcmPerImportLine, error) {
+func (x *openingSession) reviewSource() ([]*ent.HcmPerImportLine, error) {
 	q, f := x.lookup, x.frozen
-	line, err := x.Tx.HcmPerImportLine.Query().Where(l.TenantID(q.Tenant), l.GroupID(x.group.ID), l.AttemptKey(f.Attempt), l.BookID(q.Book)).Only(x.ctx)
-	if err != nil || line.CommandID == nil {
+	lines, err := x.Tx.HcmPerImportLine.Query().Where(l.TenantID(q.Tenant), l.GroupID(x.group.ID), l.AttemptKey(f.Attempt), l.BookID(q.Book)).Order(ent.Asc(l.FieldRowNo)).All(x.ctx)
+	if err != nil || len(lines) == 0 || lines[0].CommandID == nil {
 		return nil, roles.ErrConflict
 	}
+	line := lines[0]
 	raw, err := x.vault.OpeningOriginal(x.ctx, x.Tx, x.openingUse(*line.CommandID, line.CompanyKey), f.Ref)
 	if err != nil {
 		return nil, err
@@ -105,52 +106,134 @@ func (x *openingSession) reviewSource() (*ent.HcmPerImportLine, error) {
 	if x.frozen != f || x.unit.Digest != x.group.Digest || x.unit.Key != x.group.GroupKey {
 		return nil, roles.ErrConflict
 	}
-	return line, nil
+	x.linkParts()
+	return lines, nil
 }
 
 // openingEvidence 按原受理和当前公司明细重建两侧回执。
-func (x *openingSession) openingEvidence(line *ent.HcmPerImportLine) (OpeningEvidence, error) {
+func (x *openingSession) openingEvidence(lines []*ent.HcmPerImportLine) (OpeningEvidence, error) {
 	q, f := x.lookup, x.frozen
 	k := perstore.ImportRef{Tenant: q.Tenant, Book: q.Book, Batch: x.group.BatchID, Group: x.group.ID, Attempt: f.Attempt, Key: x.unit.Key, Digest: x.unit.Digest}
-	a := perstore.ImportAttempt{Ref: k, Unit: x.unit, Items: map[int]int64{x.row.Line: line.ItemID}}
-	m := perstore.ImportMirror{Attempt: k.Attempt, Command: *line.CommandID, CommandBook: q.Book, CommandCase: x.rev.CaseID, Revision: x.rev.ID, RevisionBook: q.Book, RevisionCase: x.rev.CaseID, Use: "REVIEW"}
-	link := perstore.ImportLink{Ref: k, Item: line.ItemID, Route: x.unit.Lines[0], Mirror: m}
-	receipt := perstore.ImportReceipt{Ref: k, State: "ACCEPTED", Case: x.rev.CaseID, Revision: x.rev.ID, Lines: []perstore.ImportLink{link}}
+	a := perstore.ImportAttempt{Ref: k, Unit: x.unit, Items: map[int]int64{}}
+	receipt := perstore.ImportReceipt{Ref: k, State: "ACCEPTED", Case: x.rev.CaseID, Revision: x.rev.ID}
+	if len(lines) != len(x.parts) {
+		return OpeningEvidence{}, roles.ErrConflict
+	}
+	// 每行的回指都必须来自受理时的同一命令。
+	for i, line := range lines {
+		route := x.unit.Lines[i]
+		if line.CommandID == nil || int(line.RowNo) != route.Row || *line.CommandID != *lines[0].CommandID {
+			return OpeningEvidence{}, roles.ErrConflict
+		}
+		x.parts[i].line = line
+		a.Items[route.Row] = line.ItemID
+		m := perstore.ImportMirror{Attempt: k.Attempt, Command: *line.CommandID, CommandBook: q.Book, CommandCase: x.rev.CaseID, Revision: x.rev.ID, RevisionBook: q.Book, RevisionCase: x.rev.CaseID, Use: "REVIEW"}
+		receipt.Lines = append(receipt.Lines, perstore.ImportLink{Ref: k, Item: line.ItemID, Route: route, Mirror: m})
+	}
 	// 只有姓名无待核候选时可直接创建。
 	group, err := x.openingGroup()
 	return OpeningEvidence{Attempt: a, Receipt: receipt, Group: group, Verdict: x.in.Decision}, err
 }
 
-// openingGroup 真实主岗与实际容量在采用事务中重算。
-func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
+// openingSetup 汇总本次双人授权与冻结依据。
+type openingSetup struct {
+	maker, checker per.ActionAuthority // 经办与独立核对授权
+	review         perstore.OpeningReview
+	basis          perstore.OpeningBasis
+}
+
+// openingSetup 重新取得当前双人授权及原组冻结依据，并覆盖全部相关公司。
+func (x *openingSession) openingSetup(extra []per.ActionArea) (openingSetup, error) {
 	q, f := x.lookup, x.frozen
-	maker, err := x.openingMaker()
+	maker, err := x.openingMaker(extra)
 	if err != nil {
-		return perstore.OpeningGroup{}, err
+		return openingSetup{}, err
 	}
-	checker, err := x.openingAuthority(x.access, "enroll_check")
+	checker, err := x.openingAuthority("enroll_check", x.checkerActor(), extra)
 	if err != nil {
-		return perstore.OpeningGroup{}, err
+		return openingSetup{}, err
 	}
+	// 人员和双方权限均在本企业锁内重取，不接受旧结论。
 	review := perstore.OpeningReview{Tenant: q.Tenant, Person: f.Subject, Members: []string{f.Subject}, Maker: maker, Checker: checker, Salary: true}
-	b := perstore.OpeningBasis{Group: x.group.ID, Attempt: f.Attempt, Digest: x.unit.Digest, Facts: f.Facts, Maker: f.Maker, Checker: checker.Basis, Count: 1}
-	row := x.openingRow(maker.Areas[0])
-	group := perstore.OpeningGroup{Frozen: b, Current: b, Review: review, Names: perstore.OpeningNames{Epoch: 1, Set: f.Facts}, Rows: []perstore.OpeningRow{row}, Day: x.access.q.Date, Complete: true}
-	// 与正式转实共用外层锁和原占用。
-	job := data.SeatJob{Need: row.Job, Company: x.post.EmployerKey, OrgID: x.post.OrgID, Position: x.post.PositionKey, Share: "1", Occupancy: row.Job.Job}
-	doc := data.SeatDocument{TenantID: q.Tenant, BookID: q.Book, CaseID: x.rev.CaseID, RevisionID: x.rev.ID}
-	order := data.SeatOrder{Document: doc, Jobs: []data.SeatJob{job}}
-	err = order.OpeningCapacity(x.ctx, x.Tx, &group)
+	basis := perstore.OpeningBasis{Group: x.group.ID, Attempt: f.Attempt, Digest: x.unit.Digest, Facts: f.Facts, Maker: f.Maker, Checker: checker.Basis, Count: len(x.parts)}
+	return openingSetup{maker: maker, checker: checker, review: review, basis: basis}, nil
+}
+
+// openingGroup 先取在册现职范围，再按完整双人授权重算主岗与实际容量。
+func (x *openingSession) openingGroup() (perstore.OpeningGroup, error) {
+	group := perstore.OpeningGroup{Day: x.access.q.Date}
+	if err := x.openingLoadFacts(&group); err != nil {
+		return perstore.OpeningGroup{}, err
+	}
+	// 先装载全部现职公司，再按完整范围重核双方授权。
+	setup, err := x.openingSetup(openingWorkAreas(group.Active))
+	if err != nil {
+		return perstore.OpeningGroup{}, err
+	}
+	group.Frozen, group.Current, group.Review = setup.basis, setup.basis, setup.review
+	// 同名候选及其结论按当前代重算，未核清前不能进入采用计划。
+	if err = x.openingNames(&group); err != nil {
+		return perstore.OpeningGroup{}, err
+	}
+	jobs, err := x.openingSeats(&group, setup.maker)
+	if err != nil {
+		return perstore.OpeningGroup{}, err
+	}
+	err = x.openingCapacity(&group, jobs)
+	group.Complete = err == nil
 	return group, err
 }
 
+// openingLoadFacts 仅对在册人员装载现值、在职、号史与在办事实。
+func (x *openingSession) openingLoadFacts(group *perstore.OpeningGroup) error {
+	if x.frozen.Person == 0 {
+		return nil
+	}
+	return x.loadOpeningFacts(group)
+}
+
+// openingCapacity 在已持锁事务内读取实际岗位容量和占用。
+func (x *openingSession) openingCapacity(group *perstore.OpeningGroup, jobs []data.SeatJob) error {
+	q := x.lookup
+	doc := data.SeatDocument{TenantID: q.Tenant, BookID: q.Book, CaseID: x.rev.CaseID, RevisionID: x.rev.ID}
+	return data.SeatOrder{Document: doc, Jobs: jobs}.OpeningCapacity(x.ctx, x.Tx, group)
+}
+
+// openingFacts 在册补缺读取现值、在职、号史与在办，不把文件当现状。
+func (x *openingSession) loadOpeningFacts(group *perstore.OpeningGroup) error {
+	q := x.lookup
+	in := data.OpeningFactQuery{Tenant: q.Tenant, Person: x.frozen.Person, Root: x.frozen.Subject, Keys: x.vault.Keys, At: x.Now, Companies: x.openingCompanies()}
+	return data.LoadOpeningFacts(x.ctx, x.Tx, in, group)
+}
+
+// openingSeats 同时生成岗位计划与实占核对项。
+func (x *openingSession) openingSeats(group *perstore.OpeningGroup, maker per.ActionAuthority) ([]data.SeatJob, error) {
+	var jobs []data.SeatJob
+	for i, y := range x.parts {
+		row, err := y.openingRow(maker.Areas[i])
+		if err != nil {
+			return nil, err
+		}
+		group.Rows = append(group.Rows, row)
+		jobs = append(jobs, data.SeatJob{Need: row.Job, Company: y.post.EmployerKey, OrgID: y.post.OrgID, Position: y.post.PositionKey, Share: "1", Occupancy: row.Job.Job})
+	}
+	return jobs, nil
+}
+
 // openingRow 实占起点和历史入职日分别保存，不能倒推金额和试用。
-func (x *openingSession) openingRow(area per.ActionArea) perstore.OpeningRow {
+func (x *openingSession) openingRow(area per.ActionArea) (perstore.OpeningRow, error) {
 	v, f := x.row.Values, x.frozen
-	profile := perstore.OpeningProfile{Name: f.Ref.UID, Phone: f.Ref.UID, Document: f.Ref.UID, Card: f.Ref.UID}
+	profile, err := x.profileRefs()
+	if err != nil {
+		return perstore.OpeningRow{}, err
+	}
+	pay, err := x.payRef()
+	if err != nil {
+		return perstore.OpeningRow{}, err
+	}
 	day := x.rule.Day.Format(time.DateOnly)
-	job := per.SeatNeed{Kind: "PRIMARY", Job: fmt.Sprintf("open-%d", x.rev.ID), FTE: "1", Quota: x.post.QuotaKey, Period: orgfacts.Period{From: day}}
-	return perstore.OpeningRow{Origin: x.unit.Lines[0].Origin, Area: area, Number: v["原工号"], Person: f.Subject, Profile: profile, Pay: f.Ref.UID, HiredOn: v["入职日期"], TrialEnd: v["试用期结束日期"], Enabled: day, Job: job}
+	job := per.SeatNeed{Kind: "PRIMARY", Job: fmt.Sprintf("open-%d-%d", x.rev.ID, x.row.Line), FTE: "1", Quota: x.post.QuotaKey, Period: orgfacts.Period{From: day}}
+	return perstore.OpeningRow{Origin: x.origin, Area: area, Number: v["原工号"], Person: f.Subject, Profile: profile, Pay: pay, HiredOn: v["入职日期"], TrialEnd: v["试用期结束日期"], Enabled: day, Job: job}, nil
 }
 
 // applyOpening 核对、建档、转实和回执在同一事务，任一步失败均无结果。
@@ -185,8 +268,34 @@ func (x *openingSession) approveOpening(ev OpeningEvidence) (string, error) {
 		return "", err
 	}
 	x.command = c
+	x.linkParts()
 	a := perstore.OpeningSubmission{Attempt: ev.Attempt, Receipt: ev.Receipt, Group: ev.Group, Binding: x.binding}
-	a.Originals = map[int]perstore.OpeningOriginal{x.row.Line: {Row: x.row, Store: x.post.OrgID}}
+	// 按实际核对行对应各自的原件。
+	a.Originals = map[int]perstore.OpeningOriginal{}
+	for _, y := range x.parts {
+		a.Originals[y.row.Line] = perstore.OpeningOriginal{Row: y.row, Store: y.post.OrgID}
+	}
 	a.Checks = map[int64]perstore.OpeningCheckRef{x.lookup.Book: {Version: x.rev.Version, Command: c.ID}}
 	return a.Approve(x.ctx, x.Tx, x.Actor)
+}
+
+// openingNames 从 REVIEW 原单读取候选，并按逐人结论补齐回避与证明。
+func (x *openingSession) openingNames(group *perstore.OpeningGroup) error {
+	q := x.lookup
+	doc, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.RevisionID(x.rev.ID), d.Kind("REVIEW")).Only(x.ctx)
+	if err != nil {
+		return err
+	}
+	// 采用前按原派发口径重核已下结论的同名核对人。
+	repo := x.vault
+	repo.Reviewers = DispatchOpeningNameReviewers
+	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now})
+	if err != nil {
+		return err
+	}
+	group.Names = state.Names
+	group.Review.Candidates = state.Candidates
+	group.Review.Handlers = state.Handlers
+	group.Review.Members = state.Members
+	return nil
 }

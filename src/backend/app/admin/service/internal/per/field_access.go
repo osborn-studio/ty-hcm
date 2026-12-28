@@ -176,6 +176,23 @@ func (a FieldAccess) allows(q policy.Request, grants []policy.Grant, m FieldMatr
 	return step.authorize(q, spec, fields, grants)
 }
 
+// AllowsRead 只按读取语义检查字段，不借用写入动作，供只读查询逐项核权。
+func (a FieldAccess) AllowsRead(q policy.Request, fields map[string]string, grants []policy.Grant) bool {
+	step, known := fieldSteps[q.Action]
+	// 未知动作或身份不符时不得读取任何字段。
+	if !known || !step.applies(q, a.Subject) {
+		return false
+	}
+	// 只读投影不改变字段用途，按读取集合复用统一判定。
+	step.edit = false
+	reads := a.reads(q, step, fields)
+	if len(reads) == 0 {
+		return false
+	}
+	spec := personnelSpec{state: q.State, flow: step.flow, node: q.Node, fields: reads}
+	return step.authorize(q, spec, fields, grants)
+}
+
 // applies 核验自然人、对象和流程上下文，菜单由既有人事目录固定。
 func (s fieldStep) applies(q policy.Request, subject string) bool {
 	// 本人和业务办理人互斥，主体不明无法排除自办。

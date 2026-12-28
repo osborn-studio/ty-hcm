@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"errors"
 	"maps"
 	"slices"
 
@@ -56,6 +57,11 @@ func (o *caseOwners) excluded(key string, aliases map[string]string) bool {
 
 // caseOwners 首先按工作台已加载的本账原单取根，再收齐同根事实。
 func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseOwners, error) {
+	return x.loadCaseOwners(cases, true)
+}
+
+// loadCaseOwners 核对组的本人单独冻结，只有回避表需要将本人一并放入经办集合。
+func (x *workSession) loadCaseOwners(cases map[int64]*ent.HcmCase, includeSubject bool) (map[int64]*caseOwners, error) {
 	ids := slices.Collect(maps.Keys(cases))
 	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.CaseIDIn(ids...)).All(x.ctx)
 	if err != nil || len(rows) == 0 {
@@ -68,9 +74,12 @@ func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseO
 		if roots[row.RootCaseID] == nil {
 			roots[row.RootCaseID] = map[string]bool{}
 		}
-		roots[row.RootCaseID][row.SubjectKey] = true
+		if includeSubject {
+			roots[row.RootCaseID][row.SubjectKey] = true
+		}
 		owners[row.CaseID] = &caseOwners{row, roots[row.RootCaseID], map[int64]flow.Actor{}}
 	}
+	// 同时复原办理参与者和各版发起人，转交不能删除旧经办身份。
 	if err = x.registerOwners(owners, roots); err != nil {
 		return nil, err
 	}
@@ -185,6 +194,10 @@ func (t *approvalTicket) submitDocket() error {
 	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
 		return ErrConflict
 	}
+	// 姓名更正在本稿提交事务派发，批准前逐人核清，不能把旧稿结论作为新稿送审条件。
+	if row.Kind == "IDENTITY" && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
+		return nil
+	}
 	return t.namesReady()
 }
 
@@ -203,8 +216,28 @@ func (t *approvalTicket) namesReady() error {
 	if err := t.checkHandlerScope(&op); err != nil {
 		return err
 	}
-	for _, r := range op.Names {
-		if r.State != "COMPLETED" || valueOf(r.Verdict) != "DISTINCT" || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
+	if t.nameRefresh != nil {
+		return nil
+	}
+	return t.requireNameDecisions(op.Names)
+}
+
+// requireNameDecisions 补人后允许原经办或接手人重试，审批本身仍停在原步骤。
+func (t *approvalTicket) requireNameDecisions(rows []*ent.HcmPerReview) error {
+	if t.row.FormKey == "entry" && len(rows) > 0 && rows[0].State == "BLOCKED" {
+		if t.Value.State != "DRAFT" {
+			return ErrNameReviewersMissing
+		}
+		t.nameRetry = true
+		return nil
+	}
+	return t.passedNames(rows)
+}
+
+// passedNames 核对每行异人结论及当事人与历任经办的回避关系。
+func (t *approvalTicket) passedNames(rows []*ent.HcmPerReview) error {
+	for _, r := range rows {
+		if !nameReviewPassed(r) || r.ProofID == nil || r.SourceKey == nil || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
 			return ErrConflict
 		}
 		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
@@ -214,14 +247,26 @@ func (t *approvalTicket) namesReady() error {
 	return nil
 }
 
+// nameReviewPassed 现行异人结论与历史已完成记录都可续办，其他状态一律停止。
+func nameReviewPassed(r *ent.HcmPerReview) bool {
+	if r == nil {
+		return false
+	}
+	return r.State == "PASSED" && valueOf(r.Verdict) == "DIFFERENT" || r.State == "COMPLETED" && valueOf(r.Verdict) == "DISTINCT"
+}
+
 // compareEntryNames 送审只读比对，不用最新全集覆盖已冻结证据。
 func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 	if t.row.FormKey != "entry" {
 		return nil
 	}
-	// 先算最新全集，未接资料仓储时不做本项判断。
+	// 先算最新全集，缺少查重依赖时禁止送审。
 	m, ok, err := t.entryMatch(op)
 	if err != nil || !ok {
+		// 未能还原本单的核验资料，历史结论即使带着引用号也不能独立放行。
+		if err == nil && len(op.Names) > 0 {
+			return ErrConflict
+		}
 		return err
 	}
 	frozen, err := op.FrozenNames(t.ctx, t.Tx)
@@ -229,25 +274,23 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 		return err
 	}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: frozen.Source, Version: frozen.Version}
+	if m.State == "CANDIDATES" || len(op.Names) > 0 {
+		return t.compareNameGroup(op, h, frozen)
+	}
 	return op.ConfirmNames(t.ctx, t.Tx, h, frozen)
 }
 
 // entryMatch 按最新密封资料重建当前代同组结论，不读明文也不写证据。
 func (t *approvalTicket) entryMatch(op *perstore.Takeover) (data.EntryNameMatch, bool, error) {
 	store := t.nameStore()
-	if store.Keys == nil {
-		return data.EntryNameMatch{}, false, nil
+	m, ok, err := store.EntryNameMatchFor(t.ctx, t.Tx, op.Docket)
+	if errors.Is(err, data.ErrPERDependency) {
+		return data.EntryNameMatch{}, false, err
 	}
-	// 只读本人已核的密封资料，复算受控匹配标记。
-	q, err := store.EntryIdentifier(t.ctx, t.Tx, op.Docket)
-	if err != nil {
-		return data.EntryNameMatch{}, true, ErrConflict
-	}
-	m, err := data.EntryMatches(t.ctx, t.Tx, q)
 	if err != nil || m.State == "CONFLICT" {
 		return data.EntryNameMatch{}, true, ErrConflict
 	}
-	return m, true, nil
+	return m, ok, nil
 }
 
 // checkHandlerScope 审批人和查验人的权限不能替代本代接手人。

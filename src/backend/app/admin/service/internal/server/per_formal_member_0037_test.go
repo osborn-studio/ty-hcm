@@ -39,7 +39,10 @@ func formalKeyFile0037(t *testing.T, keys []data.SecretKey) string {
 func (x *formal0037) manager0037(t *testing.T) data.IssuePosition {
 	t.Helper()
 	if x.supervisor == "" {
+		// 启用夹具的模拟计期只在开立上级时使用，后续核查恢复正式用途。
+		prior := x.store.Uses
 		job := openFirst60(t, x)
+		x.store.Uses = prior
 		db, ctx := x.db.Client, x.ctx
 		x.supervisor = db.HcmPerPerson.GetX(ctx, job.PersonID).PersonKey
 		x.primary = db.HcmPerSegment.Query().Where(hcmpersegment.EmploymentID(job.ID), hcmpersegment.Kind("PRIMARY")).OnlyIDX(ctx)

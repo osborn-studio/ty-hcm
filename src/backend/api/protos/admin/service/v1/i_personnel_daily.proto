@@ -1,0 +1,21 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_daily.proto";
+
+import "hcm/service/v1/personnel.proto";
+
+// 正式日名册依据每日有效关系按人归并。
+service PersonnelDaily {
+  rpc ListDaily(hcm.service.v1.DailyRosterRequest) returns (hcm.service.v1.DailyRosterReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-daily/list" body: "*" };
+  }
+  rpc DetailDaily(hcm.service.v1.DailyRosterRequest) returns (hcm.service.v1.DailyRosterReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-daily/detail" body: "*" };
+  }
+  rpc ExportDaily(hcm.service.v1.DailyRosterRequest) returns (hcm.service.v1.PersonnelExportReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-daily/export" body: "*" };
+  }
+}

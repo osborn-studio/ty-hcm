@@ -125,6 +125,20 @@ func (v *Envelope) Marker(number []byte) (string, error) {
 	return hex.EncodeToString(mac[:]), nil
 }
 
+// OpeningRef 按用途为企业内等值核对派生带密钥引用，不还原原文。
+func (v *Envelope) OpeningRef(item string, plain []byte) (string, error) {
+	if v == nil || v.gcm == nil || item == "" || len(item) > 24 || len(plain) == 0 {
+		return "", errSecret
+	}
+	// 企业、用途和原文逐段有界，避免拼接歧义。
+	scope := binary.BigEndian.AppendUint64(nil, uint64(v.tenant))
+	scope = append(scope, byte(len(item)))
+	scope = append(scope, item...)
+	scope = append(scope, plain...)
+	mac := secretMAC(v.match, "PER/OPENING/", scope)
+	return hex.EncodeToString(mac[:]), nil
+}
+
 // PhotoReviewDigest 在企业内为核验请求单独派生匹配子键，密封换版不改变重试结果。
 func PhotoReviewDigest(v *Envelope, request []byte) (string, error) {
 	if v == nil || v.gcm == nil || len(request) == 0 {

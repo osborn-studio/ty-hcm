@@ -63,6 +63,9 @@ func (t *approvalTicket) sourceKind() string {
 	if t.body.History != nil {
 		return "HISTORY"
 	}
+	if t.body.Profile != nil {
+		return "IDENTITY"
+	}
 	if t.body.Term != nil {
 		return t.body.Term.Axis
 	}

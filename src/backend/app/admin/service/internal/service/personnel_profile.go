@@ -36,66 +36,70 @@ func (s *Platform) ReadProfileBasis(ctx context.Context, in *api.ProfileBasisReq
 // ChangeProfilePhone 由获权 HR 写原因直改手机，采用与审计在同一事务完成。
 func (s *Platform) ChangeProfilePhone(ctx context.Context, in *api.ProfilePhoneRequest) (*api.ProfilePhoneReply, error) {
 	return rosterCall(ctx, s, in, func(access directory.SelfAccess) (*api.ProfilePhoneReply, error) {
-		person, err := profilePhoneTarget(in, s.Materials != nil)
-		if err != nil {
-			return nil, err
+		person, err := phoneTarget(in)
+		if err != nil || s.Materials == nil {
+			return nil, roles.ErrInvalid
 		}
-		var out *api.ProfilePhoneReply
-		call := phoneCall{platform: s, access: access, in: in, person: person, out: &out}
-		err = access.Profile(ctx, directory.ProfileTarget{Person: person}, true, func(session *directory.ProfileSession) error {
-			call.session = session
-			return call.apply()
-		})
-		return out, err
+		return s.applyPhone(ctx, access, in, person)
 	})
 }
 
-// profilePhoneTarget 手机入口只接受人员、请求号、预取依据和已装配密钥。
-func profilePhoneTarget(in *api.ProfilePhoneRequest, ready bool) (int64, error) {
+// phoneTarget 仅接受十进制人员号、手机字段和必要的幂等与范围输入。
+func phoneTarget(in *api.ProfilePhoneRequest) (int64, error) {
+	if in.GetRequestId() == "" || in.GetBasis() == "" || in.GetPhone() == "" || in.GetReason() == "" {
+		return 0, roles.ErrInvalid
+	}
 	person, _, err := profileTarget(in.GetPersonId(), "PHONE")
-	if err != nil || in.GetRequestId() == "" || in.GetBasis() == "" || !ready {
+	if err != nil {
 		return 0, roles.ErrInvalid
 	}
 	return person, nil
 }
 
-// phoneCall 一次手机号直改所需的平台、身份和请求。
-type phoneCall struct {
-	platform *Platform                 // 当前服务
-	access   directory.SelfAccess      // 登录身份
-	session  *directory.ProfileSession // 资料事务
-	in       *api.ProfilePhoneRequest  // 请求
-	person   int64                     // 永久档案
-	out      **api.ProfilePhoneReply   // 回执
+// phoneApply 保存一次手机号直改会话内的输入与回执。
+type phoneApply struct {
+	access directory.SelfAccess     // 当前登录与选账身份
+	in     *api.ProfilePhoneRequest // 正式请求
+	person int64                    // 已核人员根
+	out    *api.ProfilePhoneReply   // 采用后的脱敏回执
 }
 
-// apply 同键先回读，首次由正式资料服务直改并写回执。
-func (c phoneCall) apply() error {
-	repo := &profileProduction{session: c.session, target: directory.ProfileTarget{Person: c.person}, write: true,
-		expected: c.in.GetBasis(), storeRepo: c.platform.Materials(int64(c.access.User.TenantID))}
-	req := profileRequest(c.session, c.in)
-	saved, err := c.session.Prior(req)
+// applyPhone 在资料事务内执行预取、幂等回查和直改。
+func (s *Platform) applyPhone(ctx context.Context, access directory.SelfAccess, in *api.ProfilePhoneRequest, person int64) (*api.ProfilePhoneReply, error) {
+	a := phoneApply{access: access, in: in, person: person}
+	err := access.Profile(ctx, directory.ProfileTarget{Person: person}, true, func(session *directory.ProfileSession) error {
+		return s.phoneSession(session, &a)
+	})
+	return a.out, err
+}
+
+// phoneSession 真实资料锁内完成受理与采用，不接受调用方身份或公司。
+func (s *Platform) phoneSession(session *directory.ProfileSession, a *phoneApply) error {
+	repo := &profileProduction{session: session, target: directory.ProfileTarget{Person: a.person}, write: true,
+		expected: a.in.GetBasis(), storeRepo: s.Materials(int64(a.access.User.TenantID))}
+	req := profileRequest(session, a.in)
+	saved, err := session.Prior(req)
 	if err != nil || saved != nil {
-		return profileReplay(saved, c.out, err)
+		return profileReplay(saved, &a.out, err)
 	}
-	repo.command, err = c.session.Record(req, "PENDING", "ACCEPTED")
+	repo.command, err = session.Record(req, "PENDING", "ACCEPTED")
 	if err != nil {
 		return err
 	}
-	// 修正内容与原因分开校验，规则使用正式属地适配器。
-	correction := Correction{Field: "PHONE", Value: c.in.GetPhone(), Region: c.in.GetRegion(), Reason: c.in.GetReason()}
+	// 直改规则与密封采用共用同一锁内范围。
+	correction := Correction{Field: "PHONE", Value: a.in.GetPhone(), Region: a.in.GetRegion(), Reason: a.in.GetReason()}
 	svc := ProfileService{Repo: repo, Rules: profileRules{}}
-	if err = svc.Change(c.session.Context(), c.session.Tx(), correction); err != nil {
+	if err = svc.Change(session.Context(), session.Tx(), correction); err != nil {
 		return err
 	}
-	*c.out = repo.reply
+	a.out = repo.reply
 	return nil
 }
 
 // profileTarget 仅接受十进制人员号及已开放的字段，路径不能携带企业或操作者。
 func profileTarget(raw, field string) (int64, string, error) {
 	person, err := per.RecordID(raw)
-	if err != nil || fmt.Sprint(person) != raw || field != "PHONE" {
+	if err != nil || fmt.Sprint(person) != raw || field != "PHONE" && field != "NAME" && field != "ID" {
 		return 0, "", roles.ErrInvalid
 	}
 	return person, field, nil

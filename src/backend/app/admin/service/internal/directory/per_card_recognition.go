@@ -58,7 +58,7 @@ func (s *ProfileSession) canRecognizeCard(doc *ent.HcmPerDocket) bool {
 
 // cardSubmitterActive 当前授权不可由多份局部授权合并。
 func (s *ProfileSession) cardSubmitterActive(works []ProfileWork, saved per.ProfileGrant, subject string) bool {
-	grants, err := s.Grants("requestCard", subject, works, []string{"bank.name", "bank.number", "bank.photo"})
+	grants, err := s.Grants("requestCard", subject, works, map[string]string{"bank.name": "read", "bank.number": "read", "bank.photo": "original"})
 	if err != nil {
 		return false
 	}

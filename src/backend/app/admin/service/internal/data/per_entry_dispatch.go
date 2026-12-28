@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -30,32 +31,54 @@ type nameHit struct {
 
 // dispatchWork 一次提交内的候选、经办和派发结果。
 type dispatchWork struct {
-	repo  SecretRepo
-	ctx   context.Context
-	tx    *ent.Tx
-	in    nameSubmit
-	hit   nameHit
-	owner ownerState
-	set   perstore.CandidateSet
-	state string
-	src   []perstore.NameSource
+	repo   SecretRepo
+	ctx    context.Context
+	tx     *ent.Tx
+	in     nameSubmit
+	hit    nameHit
+	owner  ownerState
+	copies *nameCopyBatch
+	set    perstore.CandidateSet
+	state  string
+	src    []perstore.NameSource
 }
 
 // dispatchNames 候选全集来自同一次锁内查重，行与任务池按当前代一次写入。
 func (r SecretRepo) dispatchNames(ctx context.Context, tx *ent.Tx, in nameSubmit, hit nameHit) error {
-	if hit.match.State != "CANDIDATES" || len(hit.match.People) == 0 {
-		return nil
-	}
-	owner, err := currentOwner(ctx, tx, in.Docket)
-	if err != nil {
-		return err
-	}
-	w := &dispatchWork{repo: r, ctx: ctx, tx: tx, in: in, hit: hit, owner: owner}
-	// 摘要必须包含候选的现行工作，和后续核对重建保持同源。
-	if err = w.prepare(); err != nil {
+	w, err := r.newDispatch(ctx, tx, in, hit)
+	if err != nil || w == nil {
 		return err
 	}
 	return w.write()
+}
+
+// newDispatch 先准备本轮候选副本和来源，非候选状态返回空工作。
+func (r SecretRepo) newDispatch(ctx context.Context, tx *ent.Tx, in nameSubmit, hit nameHit) (*dispatchWork, error) {
+	if hit.match.State != "CANDIDATES" || len(hit.match.People) == 0 {
+		return nil, nil
+	}
+	owner, err := currentOwner(ctx, tx, in.Docket)
+	if err != nil {
+		return nil, err
+	}
+	// 候选旧件先生成本任务独立副本，照片状态随同一代冻结。
+	copies, err := loadNameCopyBatch(ctx, tx, in.Docket, hit.match.People)
+	if err != nil {
+		return nil, err
+	}
+	markDispatchPhotos(hit.cands, copies)
+	w := &dispatchWork{repo: r, ctx: ctx, tx: tx, in: in, hit: hit, owner: owner, copies: copies}
+	if err = w.prepare(); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// markDispatchPhotos 用本批旧件状态覆盖候选照片状态，保持与后续重建同源。
+func markDispatchPhotos(cands []perstore.Candidate, copies *nameCopyBatch) {
+	for i := range cands {
+		cands[i].Photo = copies.state(cands[i].ID)
+	}
 }
 
 // prepare 先算摘要再定来源，失权时只写挂起不阻塞提交。
@@ -64,65 +87,44 @@ func (w *dispatchWork) prepare() error {
 	if err != nil {
 		return err
 	}
+	// 摘要与来源同一事务冻结，提交人不能补写候选或指定处理人。
 	w.set = set
 	w.state, w.src, err = w.sources()
 	return err
 }
 
-// dispatchSet 候选的现行工作和归并别名都进同一摘要。
+// dispatchSet 候选的现行工作和整条经办链都进同一摘要。
 func (w *dispatchWork) dispatchSet() (perstore.CandidateSet, error) {
-	d := w.in.Docket
-	q := ProfileWorkQuery{Tenant: d.TenantID, At: w.in.At}
-	if err := q.nameWorks(w.ctx, w.tx, w.hit.cands); err != nil {
-		return perstore.CandidateSet{}, err
-	}
-	aliases, err := tenantAliases(w.ctx, w.tx, d.TenantID)
+	set, err := entryNameSet(w.ctx, w.tx, entrySetInput{Docket: w.in.Docket, Aliases: w.in.aliases, Cands: w.hit.cands, At: w.in.At})
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	set := w.buildSet(aliases)
 	if set.Digest() == "" {
 		return perstore.CandidateSet{}, roles.ErrConflict
 	}
 	return set, nil
 }
 
-// buildSet 只把本单、经办和候选相关人员带入组摘要。
-func (w *dispatchWork) buildSet(aliases map[string]string) perstore.CandidateSet {
-	d, owner := w.in.Docket, w.owner
-	handler := owner.personKey
-	if !owner.valid {
-		handler = d.SubjectKey
-	}
-	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: d.OwnerBindingID,
-		Epoch: d.MatchEpoch, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: []string{handler}, Rows: w.hit.cands}
-	keys := append([]string{d.SubjectKey, handler}, set.Handlers...)
-	for _, v := range w.hit.cands {
-		keys = append(keys, v.Person, v.Owner)
-	}
-	set.Aliases = takeoverAliases(keys, aliases)
-	return set
-}
-
 // sources 现任经办停用、换绑或失权时不再找来源，由接手重派。
 func (w *dispatchWork) sources() (string, []perstore.NameSource, error) {
-	if w.owner.valid && w.repo.Reviewers != nil {
-		rows, err := w.repo.Reviewers(w.ctx, w.tx, NameDispatch{Docket: w.in.Docket, Set: w.set, At: w.in.At})
-		if err != nil {
-			return "", nil, err
-		}
-		if len(rows) > 0 {
-			return "PENDING", rows, nil
-		}
+	if !w.owner.valid || w.repo.Reviewers == nil {
+		return "BLOCKED", nil, nil
 	}
-	return "BLOCKED", nil, nil
+	rows, err := w.repo.Reviewers(w.ctx, w.tx, NameDispatch{Docket: w.in.Docket, Set: w.set, At: w.in.At})
+	if err != nil {
+		return "", nil, err
+	}
+	if len(rows) == 0 {
+		return "BLOCKED", nil, nil
+	}
+	return "PENDING", rows, nil
 }
 
 // write 本代候选行逐个按冻结点写入，来源为空时只留挂起。
 func (w *dispatchWork) write() error {
-	d, actor := w.in.Docket, w.owner.personKey
+	actor := w.owner.personKey
 	if actor == "" {
-		actor = d.SubjectKey
+		actor = w.in.Docket.SubjectKey
 	}
 	for _, person := range w.hit.match.People {
 		if err := w.row(person, actor); err != nil {
@@ -134,27 +136,177 @@ func (w *dispatchWork) write() error {
 
 // row 候选按当前代次和摘要写入，任务池逐条登记来源。
 func (w *dispatchWork) row(person *ent.HcmPerPerson, actor string) error {
-	d, owner := w.in.Docket, w.owner
-	row, err := w.tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
-		SetMemberID(owner.member).SetBindingID(d.OwnerBindingID).SetActorKey(actor).SetCommandID(w.in.Command).
-		SetKind("NAME").SetObjectKey(person.PersonNo).SetCandidateID(person.ID).SetMatchEpoch(d.MatchEpoch).
-		SetSetDigest(w.set.Digest()).SetBasisDigest(d.BasisDigest).SetGeneration(int32(d.MatchEpoch)).SetState(w.state).Save(w.ctx)
+	row, err := w.createRow(person, actor)
 	if err != nil {
 		return err
 	}
-	for _, src := range w.src {
-		if err = w.pool(row, src); err != nil {
+	in := reviewPhotoInput{repo: w.repo, d: w.in.Docket, person: person, row: row, copies: w.copies, cmd: w.in.Command}
+	if err = saveReviewPhoto(w.ctx, w.tx, in); err != nil {
+		return err
+	}
+	return writeNamePools(w.ctx, w.tx, row, w.src)
+}
+
+// createRow 核对行的经办身份只取锁内现任或原单主体，不沿用提交员工。
+func (w *dispatchWork) createRow(person *ent.HcmPerPerson, actor string) (*ent.HcmPerReview, error) {
+	d, owner := w.in.Docket, w.owner
+	return w.tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
+		SetMemberID(owner.member).SetBindingID(d.OwnerBindingID).SetActorKey(actor).SetCommandID(w.in.Command).
+		SetKind("NAME").SetObjectKey(person.PersonNo).SetCandidateID(person.ID).SetMatchEpoch(d.MatchEpoch).
+		SetSetDigest(w.set.Digest()).SetBasisDigest(d.BasisDigest).SetGeneration(int32(d.MatchEpoch)).SetState(w.state).Save(w.ctx)
+}
+
+// reviewPhotoInput 核对行照片状态与候选独立副本的同一批输入。
+type reviewPhotoInput struct {
+	repo   SecretRepo
+	d      *ent.HcmPerDocket
+	person *ent.HcmPerPerson
+	row    *ent.HcmPerReview
+	copies *nameCopyBatch
+	cmd    int64
+}
+
+// saveReviewPhoto 只在有旧件状态时复制副本或记录缺件依据。
+func saveReviewPhoto(ctx context.Context, tx *ent.Tx, in reviewPhotoInput) error {
+	state := in.copies.state(in.person.ID)
+	if state == "" {
+		return nil
+	}
+	if state == "AVAILABLE" {
+		run := nameCopyRun{repo: in.repo, target: in.d, person: in.person, review: in.row.ID, command: in.cmd}
+		if err := in.copies.copy(ctx, tx, run); err != nil {
+			return err
+		}
+	}
+	return tx.HcmPerReview.UpdateOne(in.row).SetPhotoState(state).Exec(ctx)
+}
+
+// writeNamePools 同一候选的每个来源一条任务池，不设默认处理人。
+func writeNamePools(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, sources []perstore.NameSource) error {
+	for _, src := range sources {
+		// 池只绑定当前代次和来源，不能由页面指定办理人。
+		if err := tx.HcmPerTaskPool.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetReviewID(row.ID).SetGeneration(row.Generation).
+			SetMemberID(int64(src.Actor.MemberID)).SetBindingID(src.Actor.BindingID).SetActorKey(src.Actor.PersonKey).
+			SetSourceKey(src.Source).SetBasisDigest(src.Digest).Exec(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// pool 同一候选的每个来源一条任务池，不设默认处理人。
-func (w *dispatchWork) pool(row *ent.HcmPerReview, src perstore.NameSource) error {
-	return w.tx.HcmPerTaskPool.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetReviewID(row.ID).SetGeneration(row.Generation).
-		SetMemberID(int64(src.Actor.MemberID)).SetBindingID(src.Actor.BindingID).SetActorKey(src.Actor.PersonKey).
-		SetSourceKey(src.Source).SetBasisDigest(src.Digest).Exec(w.ctx)
+// NameReviewWrite 重派当前代核对组的已冻结输入，来源可以为空表示挂起。
+type NameReviewWrite struct {
+	Docket  *ent.HcmPerDocket     // 当前原单
+	Set     perstore.CandidateSet // 已冻结晶组
+	Sources []perstore.NameSource // 当前合格来源
+	Cmd     int64                 // 触发命令
+	At      time.Time             // 本次时刻
+}
+
+// WriteNameReviews 按已冻结的整组和来源写当前代核对行及任务池，候选旧件同时复制。
+func (r SecretRepo) WriteNameReviews(ctx context.Context, tx *ent.Tx, in NameReviewWrite) error {
+	if !in.valid(tx) {
+		return roles.ErrConflict
+	}
+	owner, err := currentOwner(ctx, tx, in.Docket)
+	if err != nil {
+		return err
+	}
+	// 人员、旧件和经办同一事务读取，缺任一候选整笔拒绝。
+	people, err := namePeople(ctx, tx, in.Docket, in.Set.Rows)
+	if err != nil {
+		return err
+	}
+	copies, err := loadNameCopyBatch(ctx, tx, in.Docket, people)
+	if err != nil {
+		return err
+	}
+	return r.writeNamePeople(ctx, tx, in, nameWriteBatch{people: people, copies: copies, owner: owner})
+}
+
+// valid 校验重派输入与当前原单代次一致。
+func (in NameReviewWrite) valid(tx *ent.Tx) bool {
+	return tx != nil && in.Docket != nil && in.Cmd > 0 && !in.At.IsZero() && len(in.Set.Rows) > 0 &&
+		in.Set.Digest() != "" && in.Set.Epoch == in.Docket.MatchEpoch
+}
+
+// nameWriteBatch 一次重派共用的人员、旧件和现任经办。
+type nameWriteBatch struct {
+	people []*ent.HcmPerPerson
+	copies *nameCopyBatch
+	owner  ownerState
+}
+
+// writeNamePeople 逐个候选落核对行、照片状态和来源池。
+func (r SecretRepo) writeNamePeople(ctx context.Context, tx *ent.Tx, in NameReviewWrite, b nameWriteBatch) error {
+	state := "PENDING"
+	if len(in.Sources) == 0 {
+		state = "BLOCKED"
+	}
+	actor := b.owner.personKey
+	if actor == "" {
+		actor = in.Docket.SubjectKey
+	}
+	spec := nameRowSpec{cmd: in.Cmd, state: state, owner: b.owner, actor: actor}
+	for _, person := range b.people {
+		// 每个候选的原档号、姓名和版本来自本代冻结组。
+		row := nameRowWrite{repo: r, d: in.Docket, person: person, set: in.Set, sources: in.Sources, copies: b.copies, spec: spec}
+		if err := r.writeNameRow(ctx, tx, row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// nameRowSpec 同一批核对行共用的命令、状态和锁内经办。
+type nameRowSpec struct {
+	cmd   int64
+	state string
+	owner ownerState
+	actor string
+}
+
+// nameRowWrite 单个候选核对行的完整写入输入。
+type nameRowWrite struct {
+	repo    SecretRepo
+	d       *ent.HcmPerDocket
+	person  *ent.HcmPerPerson
+	set     perstore.CandidateSet
+	sources []perstore.NameSource
+	copies  *nameCopyBatch
+	spec    nameRowSpec
+}
+
+// writeNameRow 只为本代候选创建核对行，照片状态与独立副本同事务生效。
+func (r SecretRepo) writeNameRow(ctx context.Context, tx *ent.Tx, in nameRowWrite) error {
+	d, spec := in.d, in.spec
+	row, err := tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
+		SetMemberID(spec.owner.member).SetBindingID(d.OwnerBindingID).SetActorKey(spec.actor).SetCommandID(spec.cmd).
+		SetKind("NAME").SetObjectKey(in.person.PersonNo).SetCandidateID(in.person.ID).SetMatchEpoch(d.MatchEpoch).
+		SetSetDigest(in.set.Digest()).SetBasisDigest(d.BasisDigest).SetGeneration(int32(d.MatchEpoch)).SetState(spec.state).Save(ctx)
+	if err != nil {
+		return err
+	}
+	// 核对行与候选旧件副本同事务，旧件不跨任务共享。
+	photo := reviewPhotoInput{repo: r, d: d, person: in.person, row: row, copies: in.copies, cmd: spec.cmd}
+	if err = saveReviewPhoto(ctx, tx, photo); err != nil {
+		return err
+	}
+	return writeNamePools(ctx, tx, row, in.sources)
+}
+
+// namePeople 按候选原档号升序取回本批人员，任一缺失整笔拒绝。
+func namePeople(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, rows []perstore.Candidate) ([]*ent.HcmPerPerson, error) {
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(d.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
+	if err != nil || len(people) != len(ids) {
+		return nil, roles.ErrConflict
+	}
+	sort.Slice(people, func(i, j int) bool { return people[i].ID < people[j].ID })
+	return people, nil
 }
 
 // ownerState 只取本单锁内重读的现任经办，不沿用提交员工身份。
@@ -189,31 +341,5 @@ func currentOwner(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (ownerSt
 
 // tenantAliases 与审批入口同源建立企业内归并链，缺失目标不能继续。
 func tenantAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant)).
-		Select(p.FieldID, p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return mergeAliases(rows)
-}
-
-// mergeAliases 只接受已生效归并且有目标键的别名。
-func mergeAliases(rows []*ent.HcmPerPerson) (map[string]string, error) {
-	names := map[int64]string{}
-	for _, r := range rows {
-		names[r.ID] = r.PersonKey
-	}
-	// 只有生效归并才映射到目标自然人键。
-	out := map[string]string{}
-	for _, r := range rows {
-		if r.CanonicalID == nil {
-			continue
-		}
-		key := names[*r.CanonicalID]
-		if key == "" || r.State != "MERGED" {
-			return nil, roles.ErrConflict
-		}
-		out[r.PersonKey] = key
-	}
-	return out, nil
+	return perstore.PersonnelAliases(ctx, tx, tenant)
 }

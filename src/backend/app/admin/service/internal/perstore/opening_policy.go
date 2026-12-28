@@ -20,8 +20,8 @@ type OpeningPolicy struct {
 	Rule   NumberRule        // 永久号计数器
 }
 
-// OpeningPolicy 同一适用范围不允许重复命中。
-func (q Lookup) OpeningPolicy(ctx context.Context, db *ent.Client, company string) (OpeningPolicy, error) {
+// OpeningPolicy 同一适用范围不允许重复命中，已在册补缺不另取永久号规则。
+func (q Lookup) OpeningPolicy(ctx context.Context, db *ent.Client, company string, existing bool) (OpeningPolicy, error) {
 	row, err := q.openingRule(ctx, db, company, "ENABLE")
 	if err != nil {
 		return OpeningPolicy{}, err
@@ -34,8 +34,11 @@ func (q Lookup) OpeningPolicy(ctx context.Context, db *ent.Client, company strin
 	if err != nil || day.After(q.Day) {
 		return OpeningPolicy{}, roles.ErrConflict
 	}
-	// 永久号不按实际雇主分域。
-	rule, err := q.personSeries(ctx, db)
+	// 仅在新建档时需要企业永久号序列，既有档案只补工作。
+	var rule NumberRule
+	if !existing {
+		rule, err = q.personSeries(ctx, db)
+	}
 	return OpeningPolicy{Enable: row, Day: day, Zone: spec.enable.Zone, Rule: rule}, err
 }
 

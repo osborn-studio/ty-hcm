@@ -23,7 +23,7 @@ func (f *entryGuard) originals28(t *testing.T) (directory.NameReview, data.Secre
 	values := map[string]string{"name": f.draft.Registration.Name, "identity.kind": "CN_ID", "identity.number": "SYNTHETIC28"}
 	require.NoError(t, f.write(func(tx *ent.Tx) error { return m.Save(f.ctx, tx, values) }))
 	m.Write.Target.Version++
-	m.Command = f.command("entry-photo", "registration")
+	m.Command = f.selfMaterialCommand25("entry-photo", m.Write)
 	plan, raw := f.upload25(t, m, "ID_BOTH")
 	_, err := m.Attach(f.ctx, plan, "ID_BOTH")
 	require.NoError(t, err)

@@ -419,7 +419,7 @@ func TestPER0016ReopenedNames(t *testing.T) {
 	}
 }
 
-// submittedNames16 甲经办，乙曾逐项核清异人，丙有退回和独立重核权。
+// submittedNames16 甲经办，已送审的历史单保有缺凭据的旧组，丙有退回和独立重核权。
 func submittedNames16(t *testing.T) (*takeoverSample, object) {
 	t.Helper()
 	a := takeoverFixtureItems(t, func(items []object) []object { return grantOriginal0015(takeoverItems(items)) })
@@ -431,11 +431,20 @@ func submittedNames16(t *testing.T) (*takeoverSample, object) {
 		perDirect(t, a.fixture, float64(grant.UserID), action)
 	}
 	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m3"}), 200)
+	asset0015(t, a.approvalEnv, a.docket)
+	sent := approvalConfirm(t, a.reader, approvalAction(a.inForSubmit16(), "SUBMIT"))
+	// 复现旧系统已在审的残缺记录，不能依赖当前送审入口放过无凭据结论。
 	a.nameRow(t, "P0008")
 	a.nameRow(t, "P0009")
 	a.distinctSource16(t)
-	asset0015(t, a.approvalEnv, a.docket)
-	return a, approvalConfirm(t, a.reader, approvalAction(a.inForSubmit16(), "SUBMIT"))
+	return a, sent
+}
+
+// TestPER0016OldNameProof 历史单的原件核看完成也不能以无逐项凭据的异人记录批准。
+func TestPER0016OldNameProof(t *testing.T) {
+	a, sent := submittedNames16(t)
+	completeView0015(t, a.approvalEnv, "approval_agent")
+	a.officer.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 409)
 }
 
 // distinctSource16 同名组中一人已改名，另一人同时具备旧来源的有效独立异人核准。

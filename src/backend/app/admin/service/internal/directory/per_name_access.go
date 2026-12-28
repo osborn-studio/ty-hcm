@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -16,6 +17,15 @@ func (a OriginalAccess) NameViews(q NameReview) NameOriginals {
 	store.Session = a.Workflow.Editor.Actor
 	v := NameOriginals{Review: q, Store: store}
 	v.Authorize = func(ctx context.Context, tx *ent.Tx, r per.ViewRoute, _ per.OriginalSet) (per.ViewGrant, error) {
+		found, err := v.source(ctx, tx.Client())
+		if err != nil {
+			return per.ViewGrant{}, err
+		}
+		if found.Docket.Kind != "ENTRY" {
+			in := data.NameSourceInput{Review: found.Row, Docket: found.Docket, Store: store, At: q.Operator.At, Command: q.Command}
+			return in.SourceGrant(ctx, tx, found.Source, r)
+		}
+		// 入职单仍按原核准目录和门店范围实时授权。
 		t, err := a.materialTicket(ctx, tx, r.Case)
 		if err != nil || t.owners == nil || t.row.ID != r.Revision || t.me.BindingID != r.Binding {
 			return per.ViewGrant{}, ErrForbidden
@@ -27,10 +37,15 @@ func (a OriginalAccess) NameViews(q NameReview) NameOriginals {
 
 // nameGrant 池内的单一来源必须仍覆盖完整候选组，不能继承旧授权或给直接来源添代理。
 func (t *approvalTicket) nameGrant(q NameReview, r per.ViewRoute) (per.ViewGrant, error) {
-	if q.Command.Check.Grant.Principal != "" || !t.nameCoverage(q) {
+	return t.nameGrantFrom(q, r, t.nameCoverage(q))
+}
+
+// nameGrantFrom 单笔和批量核对使用同一池行、来源摘要和资格截止规则。
+func (t *approvalTicket) nameGrantFrom(q NameReview, r per.ViewRoute, sources []perstore.NameSource) (per.ViewGrant, error) {
+	if q.Command.Check.Grant.Principal != "" {
 		return per.ViewGrant{}, ErrForbidden
 	}
-	for _, s := range t.nameSources(t.me) {
+	for _, s := range sources {
 		if s.Source != q.Source.Key || s.Digest != q.Source.Basis {
 			continue
 		}
@@ -48,15 +63,18 @@ func (t *approvalTicket) nameGrant(q NameReview, r per.ViewRoute) (per.ViewGrant
 }
 
 // nameCoverage 与先前的接手重派相同，跨店和已归并的候选也要核权。
-func (t *approvalTicket) nameCoverage(q NameReview) bool {
+func (t *approvalTicket) nameCoverage(q NameReview) []perstore.NameSource {
 	var ids []int64
 	for _, v := range q.Command.Set.Rows {
 		ids = append(ids, v.ID)
 	}
 	rows, err := t.Tx.HcmPerPerson.Query().Where(p.TenantID(t.row.TenantID), p.IDIn(ids...)).All(t.ctx)
 	if err != nil || len(rows) == 0 || len(rows) != len(ids) {
-		return false
+		return nil
 	}
 	op := perstore.Takeover{Next: workActor(t.me)}
-	return t.candidateStores(&op, rows) == nil
+	if t.candidateStores(&op, rows) != nil {
+		return nil
+	}
+	return t.scopedNameSources(t.me, op.Stores)
 }

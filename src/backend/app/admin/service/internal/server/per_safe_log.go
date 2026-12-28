@@ -74,16 +74,31 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-followup/result":   path.Base(admin.OperationPersonnelFollowupRecordPersonnelFollowupDelivery),
 	"/admin/v1/enterprise-personnel-opening/preview":   path.Base(admin.OperationPersonnelOpeningPreviewOpening),
 	"/admin/v1/enterprise-personnel-opening/submit":    path.Base(admin.OperationPersonnelOpeningSubmitOpening),
-	"/admin/v1/enterprise-personnel-opening/review":    path.Base(admin.OperationPersonnelOpeningReviewOpening),
-	"/admin/v1/enterprise-personnel-legacy/receipt":    path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
+	// 名单、资料更正和同名核对只登记受控动作，不记录正文。
+	"/admin/v1/enterprise-personnel-daily/list":       path.Base(admin.OperationPersonnelDailyListDaily),
+	"/admin/v1/enterprise-personnel-daily/detail":     path.Base(admin.OperationPersonnelDailyDetailDaily),
+	"/admin/v1/enterprise-personnel-daily/export":     path.Base(admin.OperationPersonnelDailyExportDaily),
+	"/admin/v1/enterprise-personnel-intake/template":  path.Base(admin.OperationPersonnelIntakeTemplateIntake),
+	"/admin/v1/enterprise-personnel-intake/begin":     path.Base(admin.OperationPersonnelIntakeBeginIntake),
+	"/admin/v1/enterprise-personnel-intake/part":      path.Base(admin.OperationPersonnelIntakePartIntake),
+	"/admin/v1/enterprise-personnel-intake/preview":   path.Base(admin.OperationPersonnelIntakePreviewIntake),
+	"/admin/v1/enterprise-personnel-intake/confirm":   path.Base(admin.OperationPersonnelIntakeConfirmIntake),
+	"/admin/v1/enterprise-personnel-profile/basis":    path.Base(admin.OperationPersonnelProfileReadProfileBasis),
+	"/admin/v1/enterprise-personnel-profile/phone":    path.Base(admin.OperationPersonnelProfileChangeProfilePhone),
+	"/admin/v1/enterprise-personnel-profile/identity": path.Base(admin.OperationPersonnelProfileChangeProfileIdentity),
+	"/admin/v1/enterprise-personnel-profile/current":  path.Base(admin.OperationPersonnelProfileReadProfileCurrent),
+	"/admin/v1/enterprise-personnel/names/tasks":      path.Base(admin.OperationNameReviewListNameTasks),
+	"/admin/v1/enterprise-personnel/names/task":       path.Base(admin.OperationNameReviewGetNameTask),
+	"/admin/v1/enterprise-personnel/names/original":   path.Base(admin.OperationNameReviewReadNameOriginal),
+	"/admin/v1/enterprise-personnel/names/decide":     path.Base(admin.OperationNameReviewDecideNameTask),
+	"/admin/v1/enterprise-personnel-opening/review":   path.Base(admin.OperationPersonnelOpeningReviewOpening),
+	"/admin/v1/enterprise-personnel-legacy/receipt":   path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
 	// 本人专用入口每次只受理本人当前单据，字段名和内容均不进入日志。
 	"/admin/v1/my-entry/read":                             path.Base(admin.OperationPersonnelSelfReadMyEntry),
 	"/admin/v1/my-entry/save":                             path.Base(admin.OperationPersonnelSelfSaveMyEntry),
 	"/admin/v1/my-entry/declare":                          path.Base(admin.OperationPersonnelSelfDeclareMyEntry),
 	"/admin/v1/my-entry/photo":                            path.Base(admin.OperationPersonnelSelfUploadMyEntryPhoto),
 	"/admin/v1/my-entry/answer":                           path.Base(admin.OperationPersonnelSelfAnswerMyEntry),
-	"/admin/v1/enterprise-personnel-profile/basis":        path.Base(admin.OperationPersonnelProfileReadProfileBasis),
-	"/admin/v1/enterprise-personnel-profile/phone":        path.Base(admin.OperationPersonnelProfileChangeProfilePhone),
 	"/admin/v1/enterprise-personnel-profile/card/basis":   path.Base(admin.OperationPersonnelProfileReadCardBasis),
 	"/admin/v1/enterprise-personnel-profile/card/submit":  path.Base(admin.OperationPersonnelProfileSubmitCard),
 	"/admin/v1/enterprise-personnel-profile/card/reviews": path.Base(admin.OperationPersonnelProfileListCardReviews),
@@ -146,6 +161,7 @@ func isPersonnelHTTP(r *http.Request) bool {
 		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-profile/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-verify/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/my-entry/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-daily/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-intake/") ||
 		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-followup/")
 }
 

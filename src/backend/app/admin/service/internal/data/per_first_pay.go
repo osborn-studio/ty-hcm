@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
@@ -24,6 +25,7 @@ type FirstPay struct {
 	Unit       string    // 计薪单位
 	Amount     string    `json:"-"` // 本次批准的十进制原文
 	Proof      string    // 首段生效凭据
+	Since      time.Time // 补缺待遇的实际起日，零值取工作起始日
 }
 
 // FirstPayResult 供原事件登记三条业务变更，不含工资金额原文。
@@ -45,17 +47,32 @@ func (a FirstPay) Install(ctx context.Context, tx *ent.Tx, repo SecretRepo) (*Fi
 	if err != nil {
 		return nil, err
 	}
-	// 先复核主职与工资组合，避免为错误工作生成金额密文。
+	// 新入职按工作起始日，在册补缺从启用日起，不补造此前待遇。
+	a.Since = a.payFrom(job)
 	if err = a.checkGroup(ctx, tx, job); err != nil {
 		return nil, err
 	}
-	amount := []byte(a.Amount)
-	defer clear(amount)
-	ref, err := repo.Write(ctx, tx, SecretWrite{Use: a.Use, Item: "SALARY", Plain: amount})
+	ref, err := a.writeSalary(ctx, tx, repo)
 	if err != nil {
 		return nil, err
 	}
 	return a.persist(ctx, tx, job, ref.ID)
+}
+
+// writeSalary 密封本次核准金额并按独立用途登记，不产生额外查询。
+func (a FirstPay) writeSalary(ctx context.Context, tx *ent.Tx, repo SecretRepo) (SecretRef, error) {
+	// 原文只在本次密封调用期间短暂保留，返回前清除。
+	amount := []byte(a.Amount)
+	defer clear(amount)
+	return repo.Write(ctx, tx, SecretWrite{Use: a.Use, Item: "SALARY", Plain: amount})
+}
+
+// payFrom 缺失待遇的起点不早于原工作起日，也不追溯本次启用之前。
+func (a FirstPay) payFrom(job *ent.HcmPerEmployment) time.Time {
+	if a.Since.After(job.ValidFrom) {
+		return a.Since
+	}
+	return job.ValidFrom
 }
 
 // lockJob 同一雇佣的待遇不能从第二次首版写入覆盖。
@@ -75,11 +92,11 @@ func (a FirstPay) lockJob(ctx context.Context, tx *ent.Tx) (*ent.HcmPerEmploymen
 // checkGroup 重新按实际门店、起日和雇主读两份核准原件。长期工作不允许跨越有限批准。
 func (a FirstPay) checkGroup(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment) error {
 	seg, err := tx.HcmPerSegment.Query().Where(s.TenantID(job.TenantID), s.EmploymentID(job.ID), s.Kind("PRIMARY"), s.RevisionID(job.RevisionID),
-		s.ValidFrom(job.ValidFrom), s.ReplacedByIsNil(), s.PayGroup(a.Group), s.Currency(a.Currency)).ForShare().Only(ctx)
+		s.ValidFromLTE(a.Since), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(a.Since)), s.ReplacedByIsNil(), s.PayGroup(a.Group), s.Currency(a.Currency)).ForShare().Only(ctx)
 	if err != nil {
 		return err
 	}
-	q := perstore.Lookup{Tenant: job.TenantID, Book: job.OriginBookID, Store: fmt.Sprint(seg.OrgID), Day: job.ValidFrom}
+	q := perstore.Lookup{Tenant: job.TenantID, Book: job.OriginBookID, Store: fmt.Sprint(seg.OrgID), Day: a.Since}
 	f, err := q.Duty(ctx, tx.Client(), perstore.DutyRequest{Company: job.EmployerKey, Group: a.Group})
 	if err != nil {
 		return err
@@ -100,14 +117,14 @@ func (a FirstPay) checkGroup(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmp
 func (a FirstPay) persist(ctx context.Context, tx *ent.Tx, job *ent.HcmPerEmployment, amount int64) (*FirstPayResult, error) {
 	pay, err := tx.HcmPerPay.Create().SetTenantID(job.TenantID).SetOriginBookID(job.OriginBookID).SetRevisionID(job.RevisionID).SetEmploymentID(job.ID).
 		SetPayGroup(a.Group).SetCurrency(a.Currency).SetUnitKey(a.Unit).SetPolicyID(a.Policy).SetAmountID(amount).
-		SetValidFrom(job.ValidFrom).SetNillableValidUntil(job.ValidUntil).Save(ctx)
+		SetValidFrom(a.Since).SetNillableValidUntil(job.ValidUntil).Save(ctx)
 	if err != nil {
 		return nil, err
 	}
 	// 两条属性都保留原始业务修订，便于日后独立切段。
 	axis := func(kind, value string) *ent.HcmPerTermCreate {
 		return tx.HcmPerTerm.Create().SetTenantID(job.TenantID).SetOriginBookID(job.OriginBookID).SetRevisionID(job.RevisionID).SetEmploymentID(job.ID).
-			SetAxis(kind).SetValueKey(value).SetProofRef(a.Proof).SetValidFrom(job.ValidFrom).SetNillableValidUntil(job.ValidUntil)
+			SetAxis(kind).SetValueKey(value).SetProofRef(a.Proof).SetValidFrom(a.Since).SetNillableValidUntil(job.ValidUntil)
 	}
 	rows, err := tx.HcmPerTerm.CreateBulk(axis("PAY_BASIS", fmt.Sprint(pay.ID)), axis("RELATION", job.RelationKind)).Save(ctx)
 	if err != nil {

@@ -31,6 +31,7 @@ type ViewRepo struct {
 
 // viewFrame 本次锁内核对的资料集合，每次交付、回执和同意均重新构建。
 type viewFrame struct {
+	roster  *nameRosterView // 仅启用名单无件时绑定核证资料
 	*ent.Tx                 // 不跨事务复用
 	grant   per.ViewGrant   // 当前单一来源
 	set     per.OriginalSet // 原件集合
@@ -59,6 +60,19 @@ func (r ViewRepo) current(ctx context.Context, tx *ent.Tx, q per.ViewRequest) (*
 
 // authorized 来源通过后按附件顺序加锁，核准全部用途及最早截止。
 func (r ViewRepo) authorized(ctx context.Context, tx *ent.Tx, route per.ViewRoute, set per.OriginalSet) (*viewFrame, error) {
+	f, err := r.granted(ctx, tx, route, set)
+	if err != nil {
+		return nil, err
+	}
+	if err = f.load(ctx, r.Store.Uses); err != nil || !f.live(ctx) {
+		return nil, errSecret
+	}
+	f.guardCommit()
+	return f, nil
+}
+
+// granted 有件与无件核对共用同一授权、当前池行和资格复验。
+func (r ViewRepo) granted(ctx context.Context, tx *ent.Tx, route per.ViewRoute, set per.OriginalSet) (*viewFrame, error) {
 	grant, err := r.Authorize(ctx, tx, route, set)
 	if err != nil || !grant.Valid(route) || !r.eligible(ctx, tx, grant) {
 		return nil, errSecret
@@ -66,10 +80,6 @@ func (r ViewRepo) authorized(ctx context.Context, tx *ent.Tx, route per.ViewRout
 	// 同一绝对时间由不同进程读取时不受本机时区影响。
 	grant.Until = grant.Until.UTC()
 	f := &viewFrame{Tx: tx, grant: grant, set: set, until: grant.Until}
-	if err = f.load(ctx, r.Store.Uses); err != nil || !f.live(ctx) {
-		return nil, errSecret
-	}
-	f.guardCommit()
 	return f, nil
 }
 

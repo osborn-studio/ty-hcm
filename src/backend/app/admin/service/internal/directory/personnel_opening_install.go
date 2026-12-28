@@ -11,26 +11,106 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// installOpening 与入职共用工作、状态、主职和待遇的首版写入。
+// openingInstall 本次采用已核的凭据、人员和事件，不携带客户端参数。
+type openingInstall struct {
+	proof  string // 已核核对凭据
+	person int64  // 本次采用的现档主键
+	event  int64  // 同批审计事件
+}
+
+// installOpening 只为核准计划中的新增工作建档，原在职缺项不重写。
 func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string) error {
-	if len(plan.Create) != 1 || len(plan.Pay) != 0 || proof == "" {
+	if proof == "" || len(plan.Create) > len(x.parts) {
 		return roles.ErrConflict
 	}
+	in, err := x.beginOpeningInstall(plan, proof)
+	if err != nil {
+		return err
+	}
+	if err = x.installOpeningRows(plan, in); err != nil {
+		return err
+	}
+	if err = x.openingFillPay(plan, in); err != nil {
+		return err
+	}
+	// 仅在资料确有缺项时采用现值，完整档案不重写。
+	if plan.Add == (perstore.OpeningProfile{}) {
+		return nil
+	}
+	return x.openingProfileAdd(in.person, plan.Add)
+}
+
+// beginOpeningInstall 先记同批事件，再按计划确定本人现档。
+func (x *openingSession) beginOpeningInstall(plan perstore.OpeningPlan, proof string) (openingInstall, error) {
 	event, err := x.log(x.command, x.command.ObjectKey, workLog{Before: x.rev.Version, After: x.rev.Version + 1, Receipt: x.group.ID})
 	if err != nil {
-		return err
+		return openingInstall{}, err
 	}
-	p, err := x.openingPerson(proof)
+	// 现档由原身份和本次计划共同确定，缺失即回滚。
+	p, err := x.openingInstallPerson(plan, proof)
+	if err != nil {
+		return openingInstall{}, err
+	}
+	return openingInstall{proof: proof, person: p.ID, event: event}, nil
+}
+
+// openingProfileAdd 在锁内重算完整在职用途后只补缺失资料。
+func (x *openingSession) openingProfileAdd(person int64, add perstore.OpeningProfile) error {
+	uses, err := x.openingUses(person)
 	if err != nil {
 		return err
 	}
-	// 工作及首个主职来自同一计划。
-	rows := x.openingRows(plan.Create[0], proof, p.ID, event)
-	emp, segment, err := rows.Insert(x.ctx, x.Tx)
+	return x.openingProfile(person, add, uses)
+}
+
+// openingInstallPerson 在册补缺复用有效现档，首次建档须整组新增。
+func (x *openingSession) openingInstallPerson(plan perstore.OpeningPlan, proof string) (*ent.HcmPerPerson, error) {
+	if x.frozen.Person > 0 {
+		p, err := x.openingActivePerson(x.frozen.Person)
+		if err != nil || p.PersonKey != x.frozen.Subject {
+			return nil, roles.ErrConflict
+		}
+		return p, nil
+	}
+	if len(plan.Create) != len(x.parts) {
+		return nil, roles.ErrConflict
+	}
+	return x.openingPerson(proof)
+}
+
+// installOpeningRows 按来源只新增计划已核准的公司工作。
+func (x *openingSession) installOpeningRows(plan perstore.OpeningPlan, in openingInstall) error {
+	byOrigin := x.openingOrigins()
+	for _, row := range plan.Create {
+		y := byOrigin[row.Origin]
+		if y == nil {
+			return roles.ErrConflict
+		}
+		delete(byOrigin, row.Origin)
+		if err := y.installOpeningRow(row, in); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// installOpeningRow 在所属公司原单事务内建立工作、主岗和首版待遇。
+func (y *openingSession) installOpeningRow(row perstore.OpeningRow, in openingInstall) error {
+	rows := y.openingRows(row, in.proof, in.person, in.event)
+	emp, segment, err := rows.Insert(y.ctx, y.Tx)
 	if err != nil {
 		return err
 	}
-	return x.installOpeningDetails(rows, emp, segment)
+	return y.installOpeningDetails(rows, emp, segment)
+}
+
+// openingOrigins 按来源关联每行的实际公司。
+func (x *openingSession) openingOrigins() map[string]*openingSession {
+	byOrigin := map[string]*openingSession{}
+	for _, y := range x.parts {
+		byOrigin[y.origin] = y
+	}
+	return byOrigin
 }
 
 // installOpeningDetails 原号归属和首版待遇均不可晚于实占。
@@ -42,10 +122,10 @@ func (x *openingSession) installOpeningDetails(rows perstore.OnboardRows, emp, s
 	if err = x.openingPay(rows, emp); err != nil {
 		return err
 	}
-	if err = x.openingProfile(rows, emp); err != nil {
+	if err = x.openingDate(emp); err != nil {
 		return err
 	}
-	return x.openingBasis(rows, segment)
+	return x.openingBasis(rows, emp, segment)
 }
 
 // openingPerson 先按核准企业序列取号，同事务失败时一并撤销。
@@ -62,7 +142,7 @@ func (x *openingSession) openingPerson(proof string) (*ent.HcmPerPerson, error) 
 func (x *openingSession) openingRows(row perstore.OpeningRow, proof string, person, event int64) perstore.OnboardRows {
 	p, d := x.post, x.duty
 	return perstore.OnboardRows{Tenant: x.lookup.Tenant, Book: x.lookup.Book, Revision: x.rev.ID, PersonID: person, EventID: event, OrgID: p.OrgID, Day: x.rule.Day, Company: p.EmployerKey,
-		Relation: "FULL_TIME", Proof: proof, Status: d.Status, StaffNo: row.Number, EmploymentNo: fmt.Sprintf("opening-%d", x.rev.ID), Segment: row.Job.Job, Worksite: d.Worksite,
+		Relation: "FULL_TIME", Proof: proof, Status: d.Status, StaffNo: row.Number, EmploymentNo: fmt.Sprintf("opening-%d-%d", x.rev.ID, x.row.Line), Segment: row.Job.Job, Worksite: d.Worksite,
 		Zone: x.rule.Zone, Position: p.PositionKey, Share: "1", FTE: row.Job.FTE, Quota: row.Job.Quota, Occupancy: row.Job.Job, PayGroup: d.PayGroup, Payor: d.Payor, Currency: d.Currency}
 }
 
@@ -94,24 +174,35 @@ func (x *openingSession) openingPay(r perstore.OnboardRows, emp int64) error {
 }
 
 // openingBasis 原始政策逐项引用，不能以工资组合代替岗位版本。
-func (x *openingSession) openingBasis(r perstore.OnboardRows, segment int64) error {
+func (x *openingSession) openingBasis(r perstore.OnboardRows, emp, segment int64) error {
 	post, err := x.Tx.HcmPerPolicy.Get(x.ctx, x.post.PolicyID)
 	if err != nil {
 		return err
 	}
+	origin := perstore.OpeningPay{Rows: r, Job: emp, Segment: segment, Line: x.line, GroupDigest: x.group.Digest, Check: x.command.ID, Post: x.post, Enable: x.rule.Enable, Duty: x.duty}
 	var rows []*ent.HcmPerBasisCreate
-	add := func(p *ent.HcmPerPolicy, kind, key string) {
-		rows = append(rows, x.Tx.HcmPerBasis.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentID(segment).
-			SetValidFrom(r.Day).SetKind(kind).SetSourceKey(p.PolicyKey).SetObjectKey(key).SetSourceVersion(p.RevisionNo).SetEvidence(r.Proof).SetDigest(p.Digest).SetFacts(p.Spec))
-	}
-	// 任职与核算责任分别追溯。
-	add(post, "ORG", fmt.Sprint(r.OrgID))
-	add(post, "POSITION", r.Position)
-	add(post, "QUOTA", r.Quota)
-	add(x.duty.Payroll, "PAY_GROUP", r.PayGroup)
-	add(x.duty.Duty, "COST", x.duty.Center)
-	for _, rule := range (&localEntry{proofRow: x.duty.EntryProof}).duties(orgfacts.Assignment{}) {
-		add(x.duty.Duty, "RESPONSIBILITY", rule.Duty)
+	for _, item := range x.openingPolicies(r, post) {
+		row := x.Tx.HcmPerBasis.Create()
+		if err := origin.Stamp(row, item.policy, item.kind, item.key); err != nil {
+			return err
+		}
+		rows = append(rows, row)
 	}
 	return x.Tx.HcmPerBasis.CreateBulk(rows...).Exec(x.ctx)
+}
+
+// openingPolicyRow 任职与工资责任分别指向各自核准的版本。
+type openingPolicyRow struct {
+	policy    *ent.HcmPerPolicy // 实际核准政策
+	kind, key string            // 引用类别和对象
+}
+
+// openingPolicies 六项责任沿用正式入职的职责清单。
+func (x *openingSession) openingPolicies(r perstore.OnboardRows, post *ent.HcmPerPolicy) []openingPolicyRow {
+	rows := []openingPolicyRow{{post, "ORG", fmt.Sprint(r.OrgID)}, {post, "POSITION", r.Position}, {post, "QUOTA", r.Quota},
+		{x.duty.Payroll, "PAY_GROUP", r.PayGroup}, {x.duty.Duty, "COST", x.duty.Center}}
+	for _, rule := range (&localEntry{proofRow: x.duty.EntryProof}).duties(orgfacts.Assignment{}) {
+		rows = append(rows, openingPolicyRow{x.duty.Duty, "RESPONSIBILITY", rule.Duty})
+	}
+	return rows
 }

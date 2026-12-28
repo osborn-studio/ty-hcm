@@ -30,7 +30,16 @@ type profileProduction struct {
 	previous        int64                     // 当前资料行
 	expectedVersion int64                     // 当前资料行版本
 	basis           string                    // 本次范围版本
+	subject         string                    // 已核自然人键
 	reply           *api.ProfilePhoneReply    // 已脱敏回执
+}
+
+// profileInput 装配一次资料范围核验所需的已核事实。
+type profileInput struct {
+	person *ent.HcmPerPerson       // 已核人员根
+	grants []per.ProfileGrant      // 当前成员完整授权候选
+	works  []directory.ProfileWork // 全部在职工作
+	book   int64                   // 办理账套
 }
 
 // LockProfile 按当前人员、全部工作和一份完整授权构造规则输入。
@@ -39,7 +48,6 @@ func (r *profileProduction) LockProfile(ctx context.Context, tx *ent.Tx, in Corr
 		return ProfileContext{}, roles.ErrInvalid
 	}
 	operator := r.session.Operator()
-	// 直改需持锁，预览只读同一事务。
 	if r.write {
 		if err := operator.Lock(ctx, tx, r.target.Revision, []int64{r.target.Person}); err != nil {
 			return ProfileContext{}, err
@@ -49,25 +57,43 @@ func (r *profileProduction) LockProfile(ctx context.Context, tx *ent.Tx, in Corr
 	if err != nil {
 		return ProfileContext{}, err
 	}
+	// 锁内工作集合固定后真实授权与现值摘要才可比较。
 	r.works = works
 	return r.profileContext(in, operator, works)
 }
 
 // profileContext 装配人员主体、授权、现值摘要和在办状态。
 func (r *profileProduction) profileContext(in Correction, operator data.EntryOperator, works []directory.ProfileWork) (ProfileContext, error) {
-	person, err := r.session.Person(r.target.Person)
-	if err != nil || person.TenantID != int64(operator.Actor.TenantID) {
-		return ProfileContext{}, roles.ErrNotFound
-	}
-	// 授权、别名、冻结入职和现值都在同一锁内取得。
-	scope, err := r.profileScope(in, operator.Actor.BookID, person, works)
+	person, err := r.profilePerson(operator)
 	if err != nil {
 		return ProfileContext{}, err
 	}
+	grants, err := r.session.Grants(profileAction(in.Field), person.PersonKey, works, profileFields(in.Field))
+	if err != nil {
+		return ProfileContext{}, err
+	}
+	return r.profileScope(in, profileInput{person: person, grants: grants, works: works, book: operator.Actor.BookID})
+}
+
+// profilePerson 只读取本企业人员根，不信任请求覆盖企业和状态。
+func (r *profileProduction) profilePerson(operator data.EntryOperator) (*ent.HcmPerPerson, error) {
+	person, err := r.session.Person(r.target.Person)
+	if err != nil || person.TenantID != int64(operator.Actor.TenantID) {
+		return nil, roles.ErrNotFound
+	}
+	return person, nil
+}
+
+// profileScope 聚合现值、别名、在办与授权后校验页面范围摘要。
+func (r *profileProduction) profileScope(in Correction, x profileInput) (ProfileContext, error) {
+	scope, err := r.profileState(in, x)
+	if err != nil {
+		return ProfileContext{}, err
+	}
+	// 授权及在办状态通过后才计算页面摘要。
 	if !scope.allows(profileAction(in.Field)) {
 		return ProfileContext{}, roles.ErrForbidden
 	}
-	// 回执中的冻结依据必须与当前范围一致，旧页面不能沿用。
 	r.basis = profileDigest(scope.Basis, scope.Profile, scope.Submitter.Authority)
 	if r.expected != "" && r.expected != r.basis {
 		return ProfileContext{}, roles.ErrConflict
@@ -75,44 +101,47 @@ func (r *profileProduction) profileContext(in Correction, operator data.EntryOpe
 	return scope, nil
 }
 
-// profileFacts 一次锁内读取授权、别名、冻结入职和现值，不循环查库。
-type profileFacts struct {
-	grants   []per.ProfileGrant   // 全部办理授权
-	aliases  map[string]string    // 已核别名
-	sent     bool                 // 已有冻结入职
-	profiles []*ent.HcmPerProfile // 本人全部资料版本
-}
-
-// profileFacts 读取本次范围所需的全部受控事实。
-func (r *profileProduction) profileFacts(in Correction, person *ent.HcmPerPerson, works []directory.ProfileWork) (profileFacts, error) {
-	var f profileFacts
-	var err error
-	if f.grants, err = r.session.Grants(profileAction(in.Field), person.PersonKey, works, profileFields(in.Field)); err != nil {
-		return f, err
-	}
-	if f.aliases, err = r.session.Aliases(); err != nil {
-		return f, err
-	}
-	if f.sent, err = r.session.EntrySubmitted(person.ID, person.PersonKey); err != nil {
-		return f, err
-	}
-	f.profiles, err = r.session.CurrentProfiles(person.ID)
-	return f, err
-}
-
-// profileScope 按人员、工作集和真实现值形成本次范围摘要。
-func (r *profileProduction) profileScope(in Correction, book int64, person *ent.HcmPerPerson, works []directory.ProfileWork) (ProfileContext, error) {
-	f, err := r.profileFacts(in, person, works)
+// profileState 读取锁内别名、在办、现值版本和本次真实工作摘要。
+func (r *profileProduction) profileState(in Correction, x profileInput) (ProfileContext, error) {
+	ids := profileWorkIDs(x.works)
+	submitter := firstProfileGrant(x.grants, profileAction(in.Field), ids)
+	// 别名、在办与现值必须在同一锁内读取。
+	aliases, err := r.session.Aliases()
 	if err != nil {
 		return ProfileContext{}, err
 	}
-	// 现值版本与提交范围同时冻结，后续任一变化都使旧依据失配。
-	r.previous, r.expectedVersion = profileVersion(f.profiles, in.Field)
-	ids := profileWorkIDs(works)
-	submitter := firstProfileGrant(f.grants, profileAction(in.Field), ids)
-	return ProfileContext{Tenant: person.TenantID, Book: book, Subject: person.PersonKey, Works: ids,
-		Submitter: submitter, Aliases: f.aliases, EntrySubmitted: f.sent,
-		Basis: profileDigest(person.ID, works, f.grants), Profile: profileDigest(f.profiles)}, nil
+	sent, err := r.session.EntrySubmitted(x.person.ID, x.person.PersonKey)
+	if err != nil {
+		return ProfileContext{}, err
+	}
+	profiles, err := r.session.CurrentProfiles(x.person.ID)
+	if err != nil {
+		return ProfileContext{}, err
+	}
+	return r.profileFill(in, x, profileStateInput{ids: ids, submitter: submitter, aliases: aliases, sent: sent, profiles: profiles})
+}
+
+// profileStateInput 保存范围、提交人和现值摘要的已读事实。
+type profileStateInput struct {
+	ids       []int64              // 全部工作编号
+	submitter per.ProfileGrant     // 已核提交授权
+	aliases   map[string]string    // 已核并人员关系
+	sent      bool                 // 关联入职已送审
+	profiles  []*ent.HcmPerProfile // 全部资料现值
+}
+
+// profileFill 复核在办占用并生成范围上下文。
+func (r *profileProduction) profileFill(in Correction, x profileInput, y profileStateInput) (ProfileContext, error) {
+	r.previous, r.expectedVersion = profileVersion(y.profiles, in.Field)
+	r.subject = x.person.PersonKey
+	if r.write {
+		if err := r.session.ProfileInFlight(x.person.ID, x.person.PersonKey); err != nil {
+			return ProfileContext{}, err
+		}
+	}
+	return ProfileContext{Tenant: x.person.TenantID, Book: x.book, Subject: x.person.PersonKey, Works: y.ids,
+		Submitter: y.submitter, Aliases: y.aliases, EntrySubmitted: y.sent,
+		Basis: profileDigest(x.person.ID, x.works, x.grants), Profile: profileDigest(y.profiles)}, nil
 }
 
 // profileVersion 找到当前在用版本，缺项时明确使用首版。
@@ -126,16 +155,16 @@ func profileVersion(rows []*ent.HcmPerProfile, field string) (int64, int64) {
 }
 
 // profileFields 只向权限层提供本次真实修改字段。
-func profileFields(field string) []string {
+func profileFields(field string) map[string]string {
 	switch field {
 	case "PHONE":
-		return []string{"phone"}
+		return map[string]string{"phone": "read"}
 	case "NAME":
-		return []string{"name", "changeProof"}
+		return map[string]string{"name": "read", "changeProof": "original"}
 	case "ID":
-		return []string{"identity.kind", "identity.number", "identity.photo", "changeProof"}
+		return map[string]string{"identity.kind": "read", "identity.number": "read", "identity.photo": "original", "changeProof": "original"}
 	case "CARD":
-		return []string{"bank.name", "bank.number", "bank.photo"}
+		return map[string]string{"bank.name": "read", "bank.number": "read", "bank.photo": "original"}
 	}
 	return nil
 }
@@ -171,13 +200,13 @@ func (r *profileProduction) SaveProfile(ctx context.Context, tx *ent.Tx, w Profi
 	if err != nil {
 		return err
 	}
-	// 采用先复验密文和原因引用，再写回执与变更事件。
+	// 采用与命令回执同事务，任一校验失败整体回滚。
 	application := ProfileApplication{Operator: r.session.Operator(), Decision: ProfileDecision{Field: w.Field, Current: w.Scope}, Version: adoption}
 	application.Materials = profileMaterialProof(refs)
 	if err = application.Apply(ctx, tx); err != nil {
 		return err
 	}
-	return r.finishPhone(ctx, tx, phoneDone{write: w, refs: refs, adoption: application.Version})
+	return r.finishPhone(ctx, tx, phoneFinish{write: w, refs: refs, adoption: application.Version})
 }
 
 // sealPhone 使用本次命令建立独立用途和新密文，不改变当前版本。
@@ -217,24 +246,24 @@ func profileMaterialProof(refs ProfileRefs) func(context.Context, *ent.Tx, Profi
 	}
 }
 
-// phoneDone 手机号采用结果与密封引用，回写事件和可重放回执。
-type phoneDone struct {
-	write    ProfileWrite         // 本次已核直改
+// phoneFinish 保存手机号采用结果和受控引用。
+type phoneFinish struct {
+	write    ProfileWrite         // 本次直改资料
 	refs     ProfileRefs          // 新值与原因引用
 	adoption data.ProfileAdoption // 已采用版本
 }
 
 // finishPhone 采用成功后补齐变更事件和可重放回执。
-func (r *profileProduction) finishPhone(ctx context.Context, tx *ent.Tx, done phoneDone) error {
-	row, err := currentProfileRow(ctx, tx, done.adoption)
+func (r *profileProduction) finishPhone(ctx context.Context, tx *ent.Tx, in phoneFinish) error {
+	row, err := currentProfileRow(ctx, tx, in.adoption)
 	if err != nil {
 		return err
 	}
-	if err = r.session.RecordChange(r.command, row, fmt.Sprint(done.adoption.Previous), done.refs.Value.UID); err != nil {
+	// 变更事件只引用版本、命令和脱敏后的结果。
+	if err = r.session.RecordChange(r.command, row, fmt.Sprint(in.adoption.Previous), in.refs.Value.UID); err != nil {
 		return err
 	}
-	// 回执只给掩码和版本，不出明文号码或原因。
-	r.reply = &api.ProfilePhoneReply{State: "APPLIED", Masked: maskProfilePhone(done.write.Value), ProfileId: fmt.Sprint(row.ID), Edition: row.Edition}
+	r.reply = &api.ProfilePhoneReply{State: "APPLIED", Masked: maskProfilePhone(in.write.Value), ProfileId: fmt.Sprint(row.ID), Edition: row.Edition}
 	return r.session.FinishCommand(r.command, r.reply)
 }
 

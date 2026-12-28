@@ -62,6 +62,8 @@
 
 1. **来源引用**由 `objectId`、`sourceKey` 和 `sourceVersion` 组成。查重首次不传 `traceId`。按结果分别处理未命中、唯一、候选、冲突和待核。待核只保留跟踪号，用原来源和 `traceId` 回查。不得从隐藏结果推断人数。只有可见候选才显示脱敏姓名、号码和依据。
 2. **同名核对**由受控来源独立核准。不能在客户端勾选“异人”绕过查重。同名且同工号时，按企业、原公司和观察日回查。已归并、多候选、强标识冲突或旧核准失效时，保持阻断并交核准人员处理。
+
+   `POST /admin/v1/enterprise-personnel/names/task` 的 `roster` 供获权的无图旧档核证使用。本人和候选的照片状态分别为 `subjectPhotoState`、`candidatePhotoState`，NEVER 表示从未收取，PURGED 表示已清除，AVAILABLE 表示有本人新证。入职详情同时返回本人新证引用和旧档核证，两类均须实际查阅。`source` 和 `sourceRevision` 指向候选已核准的 ENTRY 或 REVIEW，本单使用任务的 `revisionId`。`comparison` 只返回 SAME、DIFFERENT 或 UNKNOWN，不返回证件号码或标记。`history` 仅含当前候选获权期间的雇佣号 `employmentNo`、有效起止日 `validFrom` 和 `validUntil`。依据不足不能下结论。名单、标识或工作版本改变后须重新打开。列表和纯取件不登记名册打开记录。
 3. **人工草稿**以 `origin=MANUAL` 创建。保留 `caseId`、`revisionId`、`revisionNo`、`version`、`segmentNo`。按 `missing` 提示缺项。保存时带 `expectedVersion`，用英文逗号分隔的 `updateMask` 列明 `data` 中本次确实修改的字段。草稿段号用于关联材料，不计正式在职。
 4. **原件**用 `target`、`fileName` 和 Base64 的 `content` 上传。仅精确材料上传入口放宽普通 64 KiB 请求体限制，解码后原件上限 20 MiB。下载要提交原目标、文件 ID、版本、摘要和扩展名组成的材料引用。只保存受控字节及文件类型，不拼接服务器路径。
 5. **送审、批准和执行**沿用原单 `caseId`、`revisionNo` 与当前 `expectedVersion`，有待办代次时带 `generation`，执行动作另带 `executionVersion`。先用 `action` 预览，确认仍是原操作后追加该次 `proof` 和请求号再提交。经办人送审、独立审批人批准和执行投递均分别预览。禁止转交旧证明或用换号、代理绕过本人回避。跨店调动、别店兼岗和临时支援发布两步规则时，第一步只核接收、第二步终审；同一合格人可依次办理，接收后 `current_step=2` 且不建执行，终审通过才创建唯一执行。旧接收版本重放返回冲突，接收和终审分别以 `RECEIVE`、`APPROVER` 留参与记录。
@@ -273,18 +275,26 @@
 - **旧入口**：旧的七个规则发布接口继续停用，保持 409 `PER_LEGACY_DISABLED`；目录与入口清单沿用 0066 的核对，不在仓库中另造第二份 HTTP 路由清单。新增的 CLI 入口、动作及 0066 待登记项见[配置命令交接](../../../plans/756044/tasks/0011-config-command-handoff.md)。
 - **后续**：0066 在装配与动作核对中登记上述 CLI 入口和 `config_load`、`config_confirm` 权限动作；0063 可在授权工作台展示准备、核对和备齐结果；0070 联测真实登录、撤权、重放和作废后当日重来。
 
+
+
 ## 在职共用资料 · 手机号直接更正（b04p 实测）
 
 以下入口独立绑定到 `PersonnelProfile`，仅在选账整合服务注册，目录与无选账整合模式为 404。请求仍须有效会话，真实业务写入总开关保持关闭。
 
 | 方法 | 路径 | 请求要点 | 实测结果 |
 | --- | --- | --- | --- |
-| ReadProfileBasis | `POST /admin/v1/enterprise-personnel-profile/basis` | `personId` 为十进制字符串，`field` 首批仅 `PHONE` | 返回 `basis`，包含全部在职工作、现值版本和当前授权摘要；无完整授权或本人操作返回 403 |
+| ReadProfileBasis | `POST /admin/v1/enterprise-personnel-profile/basis` | `personId` 为十进制字符串，`field` 为 `PHONE`、`NAME` 或 `ID` | 返回 `basis`，包含全部在职工作、现值版本和当前授权摘要；无完整授权或本人操作返回 403 |
 | ChangeProfilePhone | `POST /admin/v1/enterprise-personnel-profile/phone` | `personId`、`requestId`、`basis`、`region`、`phone`、`reason` | 写原因直改，返回 `state=APPLIED`、`masked`、`profileId`、`edition`；不返回完整号码或原因，不创建审批修订 |
+| ChangeProfileIdentity | `POST /admin/v1/enterprise-personnel-profile/identity` | `personId`、`requestId`、`basis`、`field`（`NAME`/`ID`）、`kind`、`value`、`reason`、`proof`、`extension`；证件另需 `expiry`（YYYY-MM-DD），过期须带 `expiryNote` | 只建立独立一步审批并返回 `state=PENDING` 及原单定位，不写现值；证明、原因分别密文保存，证件查重与过期复核通过后才可送审 |
+| ReadProfileCurrent | `POST /admin/v1/enterprise-personnel-profile/current` | `personId` 为十进制字符串，`date` 为账套当地业务日 YYYY-MM-DD | 按业务日返回该人姓名、手机号、证件的现行版本、版号、来源和脱敏展示；同日多版取最新，工资卡不在此入口返回 |
 
-`basis` 之后增加工作、原资料或授权变化时，旧提交返回 409。相同请求号和载荷回读同一回执；同键异义返回 409。新版 PHONE 与命令、变更、事件同事务提交，旧版关闭，每份真实在职工作取得新的用途。
+`basis` 之后增加工作、原资料或授权变化时，旧提交返回 409。相同请求号和载荷回读同一回执；同键异义返回 409。新版 PHONE 与命令、变更、事件同事务提交，旧版关闭，每份真实在职工作取得新的用途。姓名和证件更正批准时重新核实原提交人/批准人各自完整授权、现行版本、全部在职用途、回避和证明引用；批准后自动采用并关闭原版与在办占用。证件更正采用新 VERIFIED 标记、旧标记指向同一核准修订并追加 NUMBER 更明细。
+
+实测：`TestPER0026FormalPhone`、`TestPER0026FormalPhoneRace`、`TestPER0026FormalIdentity`、`TestPER0026FormalIdentityGuards`、`TestPER0026FormalCurrent`；`TestPER0066Bindings`、`TestPER0066Modes` 核对路由、OpenAPI、生成客户端及三种装配模式。
 
 实测：`TestPER0026FormalPhone` 从空库正式入职得到同一员工的两份工作，验证无权 HR 403、旧 basis 409、两工作采用、回执幂等和异义 409；UTC、Asia/Shanghai 均通过。`TestPER0066Bindings`、`TestPER0066Modes` 核对路由、OpenAPI、生成客户端及三种装配模式。
+
+### 756044 第 2 批 · 配置命令（命令行入口，不新增 HTTP）
 
 ## 在职共用资料 · 换工资卡（b04k 实测）
 
@@ -301,3 +311,9 @@
 | ReturnCard | `POST /admin/v1/enterprise-personnel-profile/card/return` | `personId`、`requestId`、`reviewId`、`generation`、`reason` | 只关闭本代待核与来源并释放排他，返回 `state=RETURNED`，原卡不变 |
 
 原资料、原卡版本、提交人授权变化或核对人失权时，确认触发重核回收：内容变化整单失效，单纯核对人失权关闭旧来源并升代挂起，均不写现值。实测 `TestPER0027FormalCardConfirm`、`TestPER0027CardReassess`、`TestPER0027CardConfirmRace` 在 UTC、Asia/Shanghai 通过，concurrent `-race` 通过；0066 路由登记清单见 `plans/756044/tasks/0027-b04k-handoff.md`。
+
+- **入口**：`src/backend/app/admin/service/cmd/server` 的 `personnel-config` 子命令，只从 `PLAT_PER_CONFIG_FILE` 指向的私有文件读取业务内容，口令从标准输入管道读取，不接受命令行参数中的业务内容或口令。执行后立即退出，不监听端口。
+- **动作与权限动作对应**：`submit` 使用 `per.config_load` 准备；`view` 使用 `per.config_load` 或 `per.config_confirm` 查看差异与逐步候选人数；`confirm`、`void`、`decline` 使用 `per.config_confirm` 独立核对、同日作废换版或拒绝待核；`check` 检查各公司备齐情况；`init-key` 初始化 `PLAT_PER_KEYS_FILE` 校验值；`catalog-check` 核对 `PLAT_SCOPE_CATALOG_FILE` 覆盖全部代码人事动作。身份、自然人回避、企业锁、请求号与摘要仍复用现有 `ConfigurePolicy`，不另建发布逻辑。
+- **结果回读**：命令输出 JSON 回执；`view` 显示当前有效版、待核版、脱敏差异和审批规则按公司计算的逐步候选人数。核对前业务读取仍经既有 HTTP 规则与办理入口，未核对内容不可被业务读取。
+- **旧入口**：旧的七个规则发布接口继续停用，保持 409 `PER_LEGACY_DISABLED`；目录与入口清单沿用 0066 的核对，不在仓库中另造第二份 HTTP 路由清单。新增的 CLI 入口、动作及 0066 待登记项见[配置命令交接](../../../plans/756044/tasks/0011-config-command-handoff.md)。
+- **后续**：0066 在装配与动作核对中登记上述 CLI 入口和 `config_load`、`config_confirm` 权限动作；0063 可在授权工作台展示准备、核对和备齐结果；0070 联测真实登录、撤权、重放和作废后当日重来。

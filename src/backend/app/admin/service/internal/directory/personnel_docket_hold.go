@@ -2,8 +2,12 @@
 package directory
 
 import (
+	"context"
+	"errors"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -28,7 +32,7 @@ func (t *approvalTicket) reserveDocket() error {
 func (t *approvalTicket) reserveMove(d *ent.HcmPerDocket) error {
 	slot := *d
 	slot.Kind = t.sourceKind()
-	if err := perstore.ReserveDocket(t.ctx, t.Tx, &slot); err != nil {
+	if err := reserveDocket(t.ctx, t.Tx, &slot); err != nil {
 		return err
 	}
 	p := t.body.Term
@@ -36,7 +40,19 @@ func (t *approvalTicket) reserveMove(d *ent.HcmPerDocket) error {
 		return nil
 	}
 	slot.CompanyKey = p.Target.Company
-	return perstore.ReserveDocket(t.ctx, t.Tx, &slot)
+	return reserveDocket(t.ctx, t.Tx, &slot)
+}
+
+// reserveDocket 将唯一占用冲突折算为业务冲突，保留原锁定与原因。
+func reserveDocket(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
+	err := perstore.ReserveDocket(ctx, tx, d)
+	if errors.Is(err, flow.ErrInvalid) {
+		return ErrInvalid
+	}
+	if errors.Is(err, flow.ErrConflict) {
+		return ErrConflict
+	}
+	return err
 }
 
 // openDocketExclusion 保留企业级排他，但只能归还本原单当前修订持有的键。

@@ -121,6 +121,7 @@ func (t *approvalTicket) transferOwner(row *ent.HcmPerDocket, q *api.PersonnelAp
 		return nil, err
 	}
 	op := &perstore.Takeover{Docket: row, Revision: t.row, Officer: workActor(t.me), Next: workActor(candidate), At: t.Now, Aliases: t.aliases}
+	op.NameCopies = t.nameCopyHook(row)
 	if err := t.takeoverHistory(op); err != nil {
 		return nil, err
 	}
@@ -246,12 +247,33 @@ func (t *approvalTicket) nameScope(op *perstore.Takeover, handler flow.Actor) ([
 	return rows, nil
 }
 
-// latestNames 按登录账套的当前营业日重新读取本版核准来源。
+// latestNames 自填来源按本单密封资料重建，其他来源仍读核准目录。
 func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson, error) {
+	op.InProgress = CandidateDockets(t.ctx, t.Tx, t.row.TenantID)
+	m, ok, err := t.entryMatch(op)
+	if err != nil {
+		return nil, err
+	}
+	// 有密封姓名证件的自填来源不套外部核准目录。
+	if ok {
+		return t.rebuildDirectNames(op, m)
+	}
+	return t.approvedNames(op)
+}
+
+// rebuildDirectNames 按本单已核姓名证件重建整组候选。
+func (t *approvalTicket) rebuildDirectNames(op *perstore.Takeover, m data.EntryNameMatch) ([]*ent.HcmPerPerson, error) {
+	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: op.Docket.BasisDigest, Version: t.row.Version}
+	return m.People, op.RebuildDirectNames(t.ctx, t.Tx, h)
+}
+
+// approvedNames 按当前业务日、门店和执行回执确认在办登记。
+func (t *approvalTicket) approvedNames(op *perstore.Takeover) ([]*ent.HcmPerPerson, error) {
 	version, err := per.RecordID(t.body.Version)
 	if err != nil {
 		return nil, ErrConflict
 	}
+	// 业务日按门店时区解释后再定位核准目录。
 	date, err := orgclock.Day(t.Now, t.team.Book.TimeZone)
 	if err != nil {
 		return nil, err
@@ -260,9 +282,7 @@ func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson
 	if err != nil {
 		return nil, err
 	}
-	// 各类命中均按同一当前版和执行回执确认哪些登记仍在办。
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Day: day, Store: t.body.Store, Key: t.body.Key, Version: version}
-	op.InProgress = CandidateDockets(t.ctx, t.Tx, t.row.TenantID)
 	return op.RebuildNames(t.ctx, t.Tx, q, t.body.Digest)
 }
 
@@ -290,8 +310,22 @@ func (t *approvalTicket) readNameCandidates(op *perstore.Takeover) error {
 	return t.nameStore().TakeoverNameSet(t.ctx, t.Tx, op, rows)
 }
 
+// nameCopyHook 正式接管时在命令事务内为新代复制候选原件，未接资料仓储时不写。
+func (t *approvalTicket) nameCopyHook(d *ent.HcmPerDocket) func(context.Context, *ent.Tx, *ent.HcmCommand, []*ent.HcmPerReview) error {
+	store := t.nameStore()
+	if store.Keys == nil {
+		return nil
+	}
+	return func(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, rows []*ent.HcmPerReview) error {
+		return store.CopyNameOriginals(ctx, tx, data.NameCopyInput{Cmd: cmd, Docket: d, Rows: rows})
+	}
+}
+
 // nameStore 只借用本次审批的企业资料库，不接收外部标记或姓名。
 func (t *approvalTicket) nameStore() data.SecretRepo {
+	if a, ok := t.approvalViews.(interface{ NameSourceStore() data.SecretRepo }); ok {
+		return a.NameSourceStore()
+	}
 	switch a := t.approvalViews.(type) {
 	case OriginalAccess:
 		return a.Store
@@ -316,10 +350,10 @@ func (t *approvalTicket) nameReviewers(op *perstore.Takeover, rows []*ent.HcmPer
 	}
 	// 先排除关联自然人，再独立核实其是否覆盖整组候选。
 	for _, member := range t.team.Members {
-		if blocked[t.partyRoot(member.Person)] || !t.coversCandidates(member, op.Stores) {
+		if blocked[t.partyRoot(member.Person)] {
 			continue
 		}
-		op.Reviewers = append(op.Reviewers, t.nameSources(member)...)
+		op.Reviewers = append(op.Reviewers, t.scopedNameSources(member, op.Stores)...)
 	}
 	// 映射迭代顺序不得影响预览签署。
 	slices.SortFunc(op.Reviewers, func(a, b perstore.NameSource) int { return strings.Compare(a.Digest, b.Digest) })

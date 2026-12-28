@@ -1,0 +1,45 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 新版正式导入按预发登记、原件分块、逐组确认办理。
+service PersonnelIntake {
+  rpc TemplateIntake(IntakeRequest) returns (IntakeReply);
+  rpc BeginIntake(IntakeRequest) returns (IntakeReply);
+  rpc PartIntake(IntakeRequest) returns (IntakeReply);
+  rpc PreviewIntake(IntakeRequest) returns (IntakeReply);
+  rpc ConfirmIntake(IntakeRequest) returns (IntakeReply);
+}
+
+// 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
+message IntakeRequest {
+  string object_id = 1;
+  string request_id = 2;
+  string template_key = 3;
+  int32 count = 4;
+  string size = 5;
+  string digest = 6;
+  int32 ordinal = 7;
+  bytes content = 8;
+  string snapshot = 9;
+  repeated string keys = 10;
+}
+
+// 只公开本次原件可见的行号、去向和已核原单。
+message IntakeLine {
+  int32 row = 1;
+  string key = 2;
+  string state = 3;
+  string case_id = 4;
+  bool shortage = 5;
+  bool need_supervisor = 6;
+}
+
+// 模板与问题清单只在有对应权限时返回。
+message IntakeReply {
+  string state = 1;
+  bytes content = 2;
+  string snapshot = 3;
+  int32 received = 4;
+  repeated IntakeLine lines = 5;
+}

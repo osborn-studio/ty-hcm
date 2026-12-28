@@ -26,7 +26,7 @@ var File_admin_service_v1_i_personnel_profile_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_profile_proto_rawDesc = "" +
 	"\n" +
-	"*admin/service/v1/i_personnel_profile.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a&hcm/service/v1/personnel_profile.proto2\xfc\v\n" +
+	"*admin/service/v1/i_personnel_profile.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a&hcm/service/v1/personnel_profile.proto2\xbe\x0e\n" +
 	"\x10PersonnelProfile\x12\x93\x01\n" +
 	"\x10ReadProfileBasis\x12#.hcm.service.v1.ProfileBasisRequest\x1a!.hcm.service.v1.ProfileBasisReply\"7\x82\xd3\xe4\x93\x021:\x01*\",/admin/v1/enterprise-personnel-profile/basis\x12\x95\x01\n" +
 	"\x12ChangeProfilePhone\x12#.hcm.service.v1.ProfilePhoneRequest\x1a!.hcm.service.v1.ProfilePhoneReply\"7\x82\xd3\xe4\x93\x021:\x01*\",/admin/v1/enterprise-personnel-profile/phone\x12\x8f\x01\n" +
@@ -39,7 +39,9 @@ const file_admin_service_v1_i_personnel_profile_proto_rawDesc = "" +
 	"\vConfirmCard\x12\".hcm.service.v1.CardConfirmRequest\x1a .hcm.service.v1.CardConfirmReply\">\x82\xd3\xe4\x93\x028:\x01*\"3/admin/v1/enterprise-personnel-profile/card/confirm\x12\x8f\x01\n" +
 	"\rReadCardPhoto\x12 .hcm.service.v1.CardPhotoRequest\x1a\x1e.hcm.service.v1.CardPhotoReply\"<\x82\xd3\xe4\x93\x026:\x01*\"1/admin/v1/enterprise-personnel-profile/card/photo\x12\x98\x01\n" +
 	"\x10DisplayCardPhoto\x12\".hcm.service.v1.CardDisplayRequest\x1a .hcm.service.v1.CardDisplayReply\">\x82\xd3\xe4\x93\x028:\x01*\"3/admin/v1/enterprise-personnel-profile/card/display\x12\xa6\x01\n" +
-	"\x15UploadProfileMaterial\x12%.hcm.service.v1.ProfileMaterialUpload\x1a*.hcm.service.v1.ProfileMaterialUploadReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel-profile/materialB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x15UploadProfileMaterial\x12%.hcm.service.v1.ProfileMaterialUpload\x1a*.hcm.service.v1.ProfileMaterialUploadReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel-profile/material\x12\xa1\x01\n" +
+	"\x15ChangeProfileIdentity\x12&.hcm.service.v1.ProfileIdentityRequest\x1a$.hcm.service.v1.ProfileIdentityReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel-profile/identity\x12\x9b\x01\n" +
+	"\x12ReadProfileCurrent\x12%.hcm.service.v1.ProfileCurrentRequest\x1a#.hcm.service.v1.ProfileCurrentReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-profile/currentB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_profile_proto_goTypes = []any{
 	(*v1.ProfileBasisRequest)(nil),        // 0: hcm.service.v1.ProfileBasisRequest
@@ -52,16 +54,20 @@ var file_admin_service_v1_i_personnel_profile_proto_goTypes = []any{
 	(*v1.CardPhotoRequest)(nil),           // 7: hcm.service.v1.CardPhotoRequest
 	(*v1.CardDisplayRequest)(nil),         // 8: hcm.service.v1.CardDisplayRequest
 	(*v1.ProfileMaterialUpload)(nil),      // 9: hcm.service.v1.ProfileMaterialUpload
-	(*v1.ProfileBasisReply)(nil),          // 10: hcm.service.v1.ProfileBasisReply
-	(*v1.ProfilePhoneReply)(nil),          // 11: hcm.service.v1.ProfilePhoneReply
-	(*v1.CardBasisReply)(nil),             // 12: hcm.service.v1.CardBasisReply
-	(*v1.CardSubmitReply)(nil),            // 13: hcm.service.v1.CardSubmitReply
-	(*v1.CardReviewListReply)(nil),        // 14: hcm.service.v1.CardReviewListReply
-	(*v1.CardReturnReply)(nil),            // 15: hcm.service.v1.CardReturnReply
-	(*v1.CardConfirmReply)(nil),           // 16: hcm.service.v1.CardConfirmReply
-	(*v1.CardPhotoReply)(nil),             // 17: hcm.service.v1.CardPhotoReply
-	(*v1.CardDisplayReply)(nil),           // 18: hcm.service.v1.CardDisplayReply
-	(*v1.ProfileMaterialUploadReply)(nil), // 19: hcm.service.v1.ProfileMaterialUploadReply
+	(*v1.ProfileIdentityRequest)(nil),     // 10: hcm.service.v1.ProfileIdentityRequest
+	(*v1.ProfileCurrentRequest)(nil),      // 11: hcm.service.v1.ProfileCurrentRequest
+	(*v1.ProfileBasisReply)(nil),          // 12: hcm.service.v1.ProfileBasisReply
+	(*v1.ProfilePhoneReply)(nil),          // 13: hcm.service.v1.ProfilePhoneReply
+	(*v1.CardBasisReply)(nil),             // 14: hcm.service.v1.CardBasisReply
+	(*v1.CardSubmitReply)(nil),            // 15: hcm.service.v1.CardSubmitReply
+	(*v1.CardReviewListReply)(nil),        // 16: hcm.service.v1.CardReviewListReply
+	(*v1.CardReturnReply)(nil),            // 17: hcm.service.v1.CardReturnReply
+	(*v1.CardConfirmReply)(nil),           // 18: hcm.service.v1.CardConfirmReply
+	(*v1.CardPhotoReply)(nil),             // 19: hcm.service.v1.CardPhotoReply
+	(*v1.CardDisplayReply)(nil),           // 20: hcm.service.v1.CardDisplayReply
+	(*v1.ProfileMaterialUploadReply)(nil), // 21: hcm.service.v1.ProfileMaterialUploadReply
+	(*v1.ProfileIdentityReply)(nil),       // 22: hcm.service.v1.ProfileIdentityReply
+	(*v1.ProfileCurrentReply)(nil),        // 23: hcm.service.v1.ProfileCurrentReply
 }
 var file_admin_service_v1_i_personnel_profile_proto_depIdxs = []int32{
 	0,  // 0: admin.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
@@ -74,18 +80,22 @@ var file_admin_service_v1_i_personnel_profile_proto_depIdxs = []int32{
 	7,  // 7: admin.service.v1.PersonnelProfile.ReadCardPhoto:input_type -> hcm.service.v1.CardPhotoRequest
 	8,  // 8: admin.service.v1.PersonnelProfile.DisplayCardPhoto:input_type -> hcm.service.v1.CardDisplayRequest
 	9,  // 9: admin.service.v1.PersonnelProfile.UploadProfileMaterial:input_type -> hcm.service.v1.ProfileMaterialUpload
-	10, // 10: admin.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
-	11, // 11: admin.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
-	12, // 12: admin.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
-	13, // 13: admin.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
-	14, // 14: admin.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
-	15, // 15: admin.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
-	16, // 16: admin.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
-	17, // 17: admin.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
-	18, // 18: admin.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
-	19, // 19: admin.service.v1.PersonnelProfile.UploadProfileMaterial:output_type -> hcm.service.v1.ProfileMaterialUploadReply
-	10, // [10:20] is the sub-list for method output_type
-	0,  // [0:10] is the sub-list for method input_type
+	10, // 10: admin.service.v1.PersonnelProfile.ChangeProfileIdentity:input_type -> hcm.service.v1.ProfileIdentityRequest
+	11, // 11: admin.service.v1.PersonnelProfile.ReadProfileCurrent:input_type -> hcm.service.v1.ProfileCurrentRequest
+	12, // 12: admin.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
+	13, // 13: admin.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
+	14, // 14: admin.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
+	15, // 15: admin.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
+	16, // 16: admin.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
+	17, // 17: admin.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
+	18, // 18: admin.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
+	19, // 19: admin.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
+	20, // 20: admin.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
+	21, // 21: admin.service.v1.PersonnelProfile.UploadProfileMaterial:output_type -> hcm.service.v1.ProfileMaterialUploadReply
+	22, // 22: admin.service.v1.PersonnelProfile.ChangeProfileIdentity:output_type -> hcm.service.v1.ProfileIdentityReply
+	23, // 23: admin.service.v1.PersonnelProfile.ReadProfileCurrent:output_type -> hcm.service.v1.ProfileCurrentReply
+	12, // [12:24] is the sub-list for method output_type
+	0,  // [0:12] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name

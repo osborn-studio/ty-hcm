@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package hcm.service.v1;
+
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+message NameCandidate {
+  int64 candidate_id = 1;
+  int64 version = 2;
+  string display_name = 3;
+  string person_no = 4;
+}
+
+// NameTask 一次待核候选及其当前结论。
+message NameTask {
+  int64 review_id = 1;
+  int64 case_id = 2;
+  int64 revision_id = 3;
+  int32 generation = 4;
+  string state = 5;
+  int64 candidate_id = 6;
+  string verdict = 7;
+  int64 version = 8;
+  repeated NameCandidate candidates = 9;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  repeated NameOriginalRef originals = 10;
+  // 仅当前候选的无照片核证详情，列表不返回。
+  NameRosterDetail roster = 11;
+}
+
+// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+message NameRosterDetail {
+  // ENTRY 或 REVIEW。
+  string source = 1;
+  // 旧档原单修订，本次来源取任务修订。
+  int64 source_revision = 2;
+  // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+  string comparison = 3;
+  // 仅当前候选的实际雇佣。
+  repeated NameEmployment history = 4;
+  // 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+  string subject_photo_state = 5;
+  // 候选旧档。NEVER 从未收取，PURGED 已清除。
+  string candidate_photo_state = 6;
+}
+
+// NameEmployment 不包含工资、账户或证件内容。
+message NameEmployment {
+  // 雇佣号。
+  string employment_no = 1;
+  // 有效起日。
+  string valid_from = 2;
+  // 有效止日，空表示未登记。
+  string valid_until = 3;
+}
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+message NameOriginalRef {
+  int64 asset_id = 1;
+  int64 edition = 2;
+  string category = 3;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  bool candidate = 4;
+}
+
+// NameTaskQuery 查询本人待办或指定任务。
+message NameTaskQuery {
+  int64 review_id = 1;
+}
+
+// NameTaskPage 仅返回当前账号有资格的待办。
+message NameTaskPage {
+  repeated NameTask items = 1;
+}
+
+// NameDecision 提交一次当面核对结论，expected 为任务版本。
+message NameDecision {
+  int64 review_id = 1;
+  int64 expected = 2;
+  int32 generation = 3;
+  int64 candidate_id = 4;
+  string verdict = 5;
+  string reason = 6;
+  string request_id = 7;
+}
+
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+message NameOriginalQuery {
+  int64 review_id = 1;
+  int64 candidate_id = 2;
+  int64 asset_id = 3;
+}
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+message NameOriginal {
+  bytes content = 1;
+  string read_key = 2;
+}
+
+// NameDecisionReply 回读竞争后的任务状态。
+message NameDecisionReply {
+  NameTask task = 1;
+}

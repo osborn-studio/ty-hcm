@@ -19,6 +19,12 @@ import (
 func actions66() map[string]map[string]string {
 	out := baseActions66()
 	maps.Copy(out, addedActions66())
+	maps.Copy(out, map[string]map[string]string{
+
+		"NameReview":      {"names/tasks": "ListNameTasks", "names/task": "GetNameTask", "names/original": "ReadNameOriginal", "names/decide": "DecideNameTask"},
+		"PersonnelDaily":  {"list": "ListDaily", "detail": "DetailDaily", "export": "ExportDaily"},
+		"PersonnelIntake": {"template": "TemplateIntake", "begin": "BeginIntake", "part": "PartIntake", "preview": "PreviewIntake", "confirm": "ConfirmIntake"},
+	})
 	return out
 }
 
@@ -43,7 +49,7 @@ func issueActions66() map[string]map[string]string {
 		"PersonnelProfile": {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone",
 			"card/basis": "ReadCardBasis", "card/submit": "SubmitCard", "card/reviews": "ListCardReviews",
 			"card/return": "ReturnCard", "card/confirm": "ConfirmCard", "card/photo": "ReadCardPhoto", "card/display": "DisplayCardPhoto",
-			"material": "UploadProfileMaterial"},
+			"identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent", "material": "UploadProfileMaterial"},
 		"PersonnelEntry":   {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
 		"PersonnelReissue": {"reopen": "ReissueEntry"},
 		"PersonnelOpening": {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
@@ -92,6 +98,9 @@ type extraService66 struct {
 // extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
 var extraServices66 = map[string]extraService66{
 	"PersonnelProfile": {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
+	"NameReview":       {admin.File_admin_service_v1_i_name_review_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelDaily":   {admin.File_admin_service_v1_i_personnel_daily_proto, "/admin/v1/enterprise-personnel-daily/"},
+	"PersonnelIntake":  {admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"},
 	"PersonnelVerify":  {admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"},
 	"PersonnelSelf":    {admin.File_admin_service_v1_i_personnel_self_proto, "/admin/v1/my-entry/"},
 	"PersonnelLegacy":  {admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"},
@@ -178,7 +187,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 60 || len(perRoutesIndex(extra)) != 60 {
+	if len(extra) != 74 || len(perRoutesIndex(extra)) != 74 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

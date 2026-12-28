@@ -33,7 +33,11 @@ func personnelStatus(err error) *kerr.Error {
 	if errors.As(err, &missing) {
 		return kerr.BadRequest("PER_INVALID", missing.message())
 	}
-	// 先处理可说明的本人资料错误，再交给通用状态映射。
+	return personnelWorkflowStatus(err)
+}
+
+// personnelWorkflowStatus 先处理可说明的本人资料和流程错误，再交给通用状态映射。
+func personnelWorkflowStatus(err error) *kerr.Error {
 	switch {
 	case errors.Is(err, errEntryDocument):
 		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
@@ -52,7 +56,10 @@ func personnelStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):
 		return kerr.Conflict("PER_CONFLICT", "原审批步骤已停用，请重新发布审批规则。")
-		// 停用的旧入口仍保留原请求号查验提示。
+	// 仅经办入口返回补人提示，不向员工披露候选状态。
+	case errors.Is(err, directory.ErrNameReviewersMissing):
+		return kerr.Conflict("PER_CONFLICT", "没有合格的同名核对人，请补人后重试。")
+	// 停用的旧入口仍保留原请求号查验提示。
 	case errors.Is(err, directory.ErrLegacyDisabled):
 		return kerr.Conflict("PER_LEGACY_DISABLED", "旧入口已停用，请使用新流程。已受理请求可按原请求号回查。")
 	default:
