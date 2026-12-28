@@ -274,6 +274,7 @@ func (x *VerifyWork) sharedPerson(ctx context.Context, s *VerifyState) error {
 	if v.ReasonRef <= 0 || len(v.Fields) == 0 {
 		return roles.ErrConflict
 	}
+	// 复用核验状态展示，不把本人说明带进结果。
 	s.Person.Disputed = v.Fields
 	switch v.State {
 	case "CHECK":

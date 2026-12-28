@@ -460,12 +460,10 @@ func selfProfileReconfirm0035(t *testing.T, v *intake0035, f *fixture, view obje
 	v.readDraft0037(t)
 }
 
-// selfProfileSubmit0035 七项核验后送审进入审批在审。
+// selfProfileSubmit0035 完整核验后送审进入审批在审。
 func selfProfileSubmit0035(t *testing.T, v *intake0035, f *fixture) {
 	t.Helper()
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	require.Equal(t, "PENDING", sent["state"])
 	v.refresh0037(t)
@@ -597,6 +595,7 @@ func TestPER0035SharedDisputeHTTP(t *testing.T) {
 	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", q, 200)["state"])
 	selfSharedBlocked0035(t, v, f, view)
 	v.resolveShared0036(t, f)
+	v.correctShared0036(t, x, f)
 }
 
 // selfSharedBlocked0035 不能直接确认或以新请求提交先前的确认版本。
@@ -642,4 +641,19 @@ func (v *intake0035) countShared0036(t *testing.T) int {
 		require.NotContains(t, string(row.Basis), "核对现行姓名资料与原件一致")
 	}
 	return len(rows)
+}
+
+// correctShared0036 确有错误等共用值逐项换版，不能借原核实结果自动认同新版本。
+func (v *intake0035) correctShared0036(t *testing.T, x *formal0037, f *fixture) {
+	t.Helper()
+	sharedSwap0035{x: x, v: v, field: "NAME", value: "合成姓名改版"}.swap(t)
+	view := v.selfRead0037(t, f)
+	q := v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Fields: []string{"name"}, Reason: "新姓名仍有误"})
+	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", q, 200)["state"])
+	sharedSwap0035{x: x, v: v, field: "NAME", value: "合成姓名更正"}.swap(t)
+	corrected := v.selfRead0037(t, f)
+	require.NotEqual(t, view["confirm"], corrected["confirm"])
+	require.Equal(t, "SUPPLEMENT", corrected["stage"])
+	selfProfileReconfirm0035(t, v, f, corrected)
+	require.Equal(t, "VERIFY", v.d.Stage)
 }

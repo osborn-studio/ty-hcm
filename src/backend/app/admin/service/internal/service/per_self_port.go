@@ -272,6 +272,7 @@ func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identi
 	}
 	v := EntryVerification{Stage: stage, Mode: e.Form.Mode, Version: e.Row.Version,
 		Registration: e.Form.Content.Fields["registration"].Ref > 0, Materials: e.Form.Content.Fields["materials"].Ref > 0}
+	// 共用现值异议与代录意见分别读取。
 	if e.Row.FillMode != "PROXY" {
 		v.Answer.State, err = e.ProxyAnswer(ctx, tx)
 		return v, err

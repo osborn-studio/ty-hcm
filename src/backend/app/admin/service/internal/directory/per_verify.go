@@ -141,7 +141,7 @@ func (t *approvalTicket) verifyRead() (*VerifyWork, error) {
 		actions = []string{"proxyFill"}
 	}
 	// 任一份阶段内实际办理动作获权即可回读状态。
-	var last error = ErrForbidden
+	last := ErrForbidden
 	for _, action := range actions {
 		work, err := t.verifyLoad(action)
 		if err == nil {

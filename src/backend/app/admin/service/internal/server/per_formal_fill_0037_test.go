@@ -2,8 +2,6 @@
 package server_test
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -13,7 +11,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/identity"
-	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -47,17 +44,6 @@ func (v *intake0035) login0037(t *testing.T, use data.ActivationUse, password st
 	use.PasswordHash = hash
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error { return data.ConsumeActivation(ctx, tx, use) }).Err)
 	return v.loginKnown0037(t, use.Verified.User, password)
-}
-
-// uploadParts0037 分块摘要逐块计算，不能把整件作为超长单块传送。
-func (v *intake0035) uploadParts0037(t *testing.T, u data.UploadRepo, p data.UploadPlan, raw []byte) {
-	t.Helper()
-	for i := int32(1); len(raw) > 0; i++ {
-		part := raw[:min(len(raw), perstore.ChunkSize)]
-		_, err := u.Receive(v.ctx, data.UploadPart{Plan: p, Ordinal: i, Digest: fmt.Sprintf("%x", sha256.Sum256(part)), Size: int64(len(part)), Content: bytes.NewReader(part)})
-		ensure(t, err)
-		raw = raw[len(part):]
-	}
 }
 
 // fill0037 本人经专用入口完成读取、暂存、上传和声明，不修改原单阶段和密封版本。

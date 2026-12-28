@@ -30,6 +30,7 @@ func (q EntryCapacity) CheckShared(ctx context.Context, tx *ent.Tx, at time.Time
 		return err
 	}
 	now := ProfileWorkQuery{Tenant: d.TenantID, Person: *d.PersonID, At: at}
+	// 确认现值前须排除本人未决异议。
 	if err = checkObjection(ctx, tx, d); err != nil {
 		return err
 	}

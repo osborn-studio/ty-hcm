@@ -11,7 +11,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -194,7 +193,7 @@ func (x *formal0037) activateProxy0036(t *testing.T, v *intake0035) *fixture {
 	require.NotEqual(t, uint32(a.MemberID), v.store.Session.MembershipID)
 	ticket := issue24(t, x.fixture, user.ID, rand.Text())
 	password := newAccountInput(t, x.fixture)["password"].(string)
-	x.fixture.call(t, activationConsumePath, object{"issueNo": ticket.no, "token": ticket.token, "password": password, "requestId": rand.Text()}, 200)
+	x.call(t, activationConsumePath, object{"issueNo": ticket.no, "token": ticket.token, "password": password, "requestId": rand.Text()}, 200)
 	x.logins = map[string]string{v.d.SubjectKey: password}
 	return perLoginHTTP(t, x.fixture, object{"username": *user.Username, "password": password, "grant_type": "password"})
 }
@@ -207,8 +206,7 @@ func (v *intake0035) witnessItems0036(t *testing.T, a finalAssets0036) object {
 	items := object{"phone": object{"generation": 1}, "identity.photo": object{"generation": 1, "readKey": id}, "bank.photo": object{"generation": 1, "readKey": card}}
 	// 原件派生项使用对应照片的真实查阅键。
 	for _, spec := range photoSpec36 {
-		j, err := data.CurrentPhoto(v.d, spec.field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
-		ensure(t, err)
+		j := v.currentPhoto0037(t, spec.field)
 		key := id
 		if j.Asset == a.card {
 			key = card
