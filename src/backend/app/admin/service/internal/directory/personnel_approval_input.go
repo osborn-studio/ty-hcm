@@ -72,7 +72,7 @@ func (t *approvalTicket) submitEnd() error {
 	// 重提沿用原提交日与摘要，按当前规则阶段重新核对。
 	v, err := t.loadTerm()
 	if err != nil {
-		return conflictOf(err)
+		return err
 	}
 	return t.checkSubmitEnd(v, again)
 }

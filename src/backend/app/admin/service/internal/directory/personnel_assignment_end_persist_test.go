@@ -12,6 +12,7 @@ import (
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/enttest"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
@@ -106,4 +107,59 @@ func TestPER0045EndPersistenceSystemError(t *testing.T) {
 	t.Run("segment", func(t *testing.T) { endSegmentFailure45(t, ctx, client) })
 	t.Run("basis", func(t *testing.T) { endBasisFailure45(t, ctx, client, db) })
 	t.Run("seat", func(t *testing.T) { endSeatFailure45(t, ctx, client, db) })
+}
+
+// endSubmitFailure45 提交装载遇回滚事务时必须保留原始数据库错误。
+func endSubmitFailure45(t *testing.T, ctx context.Context, client *ent.Client) {
+	t.Helper()
+	tx, err := client.Tx(ctx)
+	endEnsure(t, err)
+	endEnsure(t, tx.Rollback())
+	v := endTestChange(ctx, tx, 1)
+	ticket := v.approvalTicket
+	ticket.team.Book = &ent.HcmBook{TimeZone: "UTC"}
+	ticket.Actor = roles.Actor{TenantID: 1, BookID: 1}
+	day := "2026-12-02"
+	ticket.body.Data = &api.PersonnelDraftData{ArrivalDate: &day}
+	ticket.body.Version, ticket.body.Key, ticket.body.Store = "1", "end-key", "1"
+	ticket.body.Term.Day, ticket.body.Term.Job, ticket.body.Term.Segment = day, "job", "seg"
+	endTestError(t, ticket.submitEnd(), "sql:")
+}
+
+// endDispatchFailure45 派出读取遇回滚事务时不能转成业务冲突。
+func endDispatchFailure45(t *testing.T, ctx context.Context, client *ent.Client) {
+	t.Helper()
+	tx, err := client.Tx(ctx)
+	endEnsure(t, err)
+	endEnsure(t, tx.Rollback())
+	v := endTestChange(ctx, tx, 1)
+	v.proof.Company, v.proof.Day, v.proof.Segment = "co", "2026-12-02", "seg"
+	v.subject = "subject"
+	v.job = &ent.HcmPerEmployment{ID: 1, PersonID: 1}
+	v.segment = &ent.HcmPerSegment{ID: 1}
+	_, _, err = v.endEvidence("2026-12-03")
+	endTestError(t, err, "sql:")
+}
+
+// endTargetFailure45 目标段权限预检遇回滚事务时不得伪装成无权。
+func endTargetFailure45(t *testing.T, ctx context.Context, client *ent.Client) {
+	t.Helper()
+	tx, err := client.Tx(ctx)
+	endEnsure(t, err)
+	endEnsure(t, tx.Rollback())
+	v := endTestChange(ctx, tx, 1)
+	v.body.Term.Job, v.body.Term.Segment = "job", "seg"
+	site, ok := v.endTargetSite()
+	if ok || site != nil {
+		t.Fatal("故障事务返回了目标门店")
+	}
+	endTestError(t, v.endErr, "sql:")
+}
+
+// TestPER0045EndReadSystemError 提交装载、派出读取和目标段预检均保留原始系统错误。
+func TestPER0045EndReadSystemError(t *testing.T) {
+	ctx, client, _ := endTestDB(t)
+	t.Run("submit", func(t *testing.T) { endSubmitFailure45(t, ctx, client) })
+	t.Run("dispatch", func(t *testing.T) { endDispatchFailure45(t, ctx, client) })
+	t.Run("target", func(t *testing.T) { endTargetFailure45(t, ctx, client) })
 }

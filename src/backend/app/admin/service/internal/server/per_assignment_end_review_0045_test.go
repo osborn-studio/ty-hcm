@@ -2,11 +2,14 @@
 package server_test
 
 import (
+	"context"
 	"crypto/rand"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperiodlock"
@@ -174,15 +177,33 @@ func (a *formalMove7) setPrimaryStore45(t *testing.T, changed bool) {
 	a.db.Client.HcmPerSegment.UpdateOneID(a.segment7("PRIMARY").ID).SetOrgID(org).ExecX(a.ctx)
 }
 
-// cutBook45 临时截断原主职门店的主核算映射，返回恢复函数。
+// noPrimarySegment45 目标段读取后模拟当前 PRIMARY 已消失，不改持久行业务事实。
+func noPrimarySegment45(n *atomic.Int32) ent.Interceptor {
+	return ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			if n.Add(1) == 2 {
+				return []*ent.HcmPerSegment{}, nil
+			}
+			return next.Query(ctx, q)
+		})
+	})
+}
+
+// cutBook45 临时在所选末日截断原主职门店的主核算映射，返回恢复函数。
 func (a *formalMove7) cutBook45(t *testing.T) func() {
+	t.Helper()
+	return a.cutBookOn45(t, a.date7(2))
+}
+
+// cutBookOn45 临时在指定日截断原主职门店的主核算映射，返回恢复函数。
+func (a *formalMove7) cutBookOn45(t *testing.T, day string) func() {
 	t.Helper()
 	db, ctx := a.db.Client, a.ctx
 	link := db.HcmBookOrg.Query().Where(hcmbookorg.BookID(a.book.ID), hcmbookorg.Business("HR"),
 		hcmbookorg.Purpose("PRIMARY"), hcmbookorg.OrgID(4001)).OnlyX(ctx)
 	loc, err := time.LoadLocation(a.book.TimeZone)
 	ensure(t, err)
-	cut, err := time.ParseInLocation(time.DateOnly, a.date7(2), loc)
+	cut, err := time.ParseInLocation(time.DateOnly, day, loc)
 	ensure(t, err)
 	old := link.ValidUntil
 	db.HcmBookOrg.UpdateOneID(link.ID).SetValidUntil(cut).ExecX(ctx)
@@ -224,6 +245,18 @@ func TestPER0045FormalEndStaleAuthority(t *testing.T) {
 	}
 }
 
+// TestPER0045FormalEndCurrentBookAfterLastDay 末日后执行仍须核对当天主账，旧账不得沿用历史覆盖。
+func TestPER0045FormalEndCurrentBookAfterLastDay(t *testing.T) {
+	a, segment := endReady45(t)
+	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	a.advance7(t, 3)
+	// 所选末日第 2 天仍有旧账覆盖，执行当天第 3 天已无该主账。
+	restore := a.cutBookOn45(t, a.date7(3))
+	a.officer.call(t, approvalPath+"preview", entryAction(ready, "DISPATCH"), 409)
+	restore()
+}
+
 // sameEndReply45 忽略跟踪元数据，拒绝内容必须与不存在完全一致。
 func sameEndReply45(t *testing.T, left, right object) {
 	t.Helper()
@@ -232,6 +265,40 @@ func sameEndReply45(t *testing.T, left, right object) {
 	if left["reason"] != "PER_FORBIDDEN" || !reflect.DeepEqual(left, right) {
 		t.Fatal("无权与不存在的提前结束结果可区分", left, right)
 	}
+}
+
+// sameEndHiddenReply45 有原店权限时，无权与不存在也必须返回同一 PER_NOT_FOUND。
+func sameEndHiddenReply45(t *testing.T, left, right object) {
+	t.Helper()
+	delete(left, "metadata")
+	delete(right, "metadata")
+	if left["reason"] != "PER_NOT_FOUND" || !reflect.DeepEqual(left, right) {
+		t.Fatal("有原店权限时仍可探测提前结束关系", left, right)
+	}
+}
+
+// TestPER0045FormalEndWrongSourceHidesLookup 有原店权限但非实际主职门店时也不得探测工作、段或主职状态。
+func TestPER0045FormalEndWrongSourceHidesLookup(t *testing.T) {
+	a, segment := endReady45(t)
+	existing := a.end45(segment, a.date7(2))
+	missing := a.end45("missing00", a.date7(2))
+	absent := a.reader.call(t, postEndPreview45, missing, 404)
+	before := a.db.Client.HcmCase.Query().CountX(a.ctx)
+	// 主职门店不符时，预览和正式创建都与不存在一致。
+	a.setPrimaryStore45(t, true)
+	seen := a.reader.call(t, postEndPreview45, existing, 404)
+	sameEndHiddenReply45(t, absent, seen)
+	created := a.reader.call(t, postEnd45, existing, 404)
+	sameEndHiddenReply45(t, absent, created)
+	if a.db.Client.HcmCase.Query().CountX(a.ctx) != before {
+		t.Fatal("主职门店不符的无权创建登记了原单")
+	}
+	a.setPrimaryStore45(t, false)
+	// 无有效主职同样不能通过 409 暴露段存在。
+	var queries atomic.Int32
+	a.db.Client.HcmPerSegment.Intercept(noPrimarySegment45(&queries))
+	noPrimary := a.reader.call(t, postEndPreview45, existing, 404)
+	sameEndHiddenReply45(t, absent, noPrimary)
 }
 
 // TestPER0045FormalEndUnauthorizedHidesLookup 先验原店发起权限，不查人和任职段，且不登记原单。

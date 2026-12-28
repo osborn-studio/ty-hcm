@@ -156,10 +156,14 @@ func (x *workSession) endTicket(t *approvalTicket, seg *ent.HcmPerSegment, in *a
 	}
 	store, err := x.endStore(seg.EmploymentID, day)
 	if err != nil {
+		// 发起阶段无有效主职与查无关系同样隐藏，系统错误仍原样返回。
+		if errors.Is(err, roles.ErrConflict) {
+			return nil, roles.ErrNotFound
+		}
 		return nil, err
 	}
 	if t.body.Store != store {
-		return nil, ErrForbidden
+		return nil, roles.ErrNotFound
 	}
 	// 固定异动原引用按当前主职门店重建，接收门店由服务端反查后核权。
 	t.body.entryPayload = x.endPayload(seg, in, day, store)
@@ -201,15 +205,23 @@ func (t *approvalTicket) endTargetSite() (*endStoreSite, bool) {
 	// 目标段须仍是该工作未替代的当前兼岗或支援段。
 	job, err := t.Tx.HcmPerEmployment.Query().Where(j.TenantID(t.row.TenantID), j.EmploymentNo(t.body.Term.Job)).OnlyID(t.ctx)
 	if err != nil {
-		return nil, false
+		return t.endSiteFailure(err)
 	}
 	seg, err := t.Tx.HcmPerSegment.Query().Where(s.TenantID(t.row.TenantID), s.EmploymentID(job), s.SegmentNo(t.body.Term.Segment),
 		s.ReplacedByIsNil(), s.KindIn("PART_TIME", "SECONDMENT")).Only(t.ctx)
 	if err != nil {
-		return nil, false
+		return t.endSiteFailure(err)
 	}
 	t.endSite = t.endSiteOf(seg)
 	return t.endSite, t.endSite != nil
+}
+
+// endSiteFailure 不存在仍按无权隐藏，其他数据库错误留给业务拒绝出口原样返回。
+func (t *approvalTicket) endSiteFailure(err error) (*endStoreSite, bool) {
+	if !ent.IsNotFound(err) {
+		t.endErr = err
+	}
+	return nil, false
 }
 
 // endSiteOf 目标段门店键和目录对象必须唯一对应。
@@ -392,7 +404,7 @@ func (v *termChange) reviewBound(job *ent.HcmPerEmployment, segment *ent.HcmPerS
 	return v.resolveNatural(job, segment)
 }
 
-// endOriginal 当前主职门店或主账已变化即拒绝，复用现有 authority 核对主职组织与主账。
+// endOriginal 当前主职门店或主账已变化即拒绝，同时核所选末日与当天的主账覆盖。
 func (v *termChange) endOriginal(job *ent.HcmPerEmployment, today string) error {
 	primary, err := v.endPrimary(job.ID, today)
 	if err != nil {
@@ -403,6 +415,15 @@ func (v *termChange) endOriginal(job *ent.HcmPerEmployment, today string) error 
 	}
 	check := *v
 	check.segment = primary
+	// 先保留普通异动的所选末日覆盖口径。
+	if err = check.authority(); err != nil {
+		return err
+	}
+	if check.proof.Day == today {
+		return nil
+	}
+	// 迟办还须核对办理当天的当前主账，其他异动不进入此分支。
+	check.proof.Day = today
 	return check.authority()
 }
 
@@ -525,7 +546,7 @@ func (v *termChange) endEvidence(natural string) ([]per.Matter, []orgfacts.Perio
 	dispatches, err := perstore.EndDispatches(v.ctx, v.Tx, perstore.EndDispatchQuery{Tenant: v.q.Tenant, PersonID: v.job.PersonID,
 		Subject: v.subject, Company: p.Company, Segment: p.Segment, ParentID: v.segment.ID, Period: period})
 	if err != nil {
-		return nil, nil, conflictOf(err)
+		return nil, nil, err
 	}
 	locks, err := v.endLocks(period)
 	return dispatches, locks, err
