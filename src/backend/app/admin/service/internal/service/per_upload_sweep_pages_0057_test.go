@@ -164,3 +164,71 @@ func TestPER0057SweepMiddleFailure(t *testing.T) {
 	f.assertSwept57(t, first, key)
 	f.assertSwept57(t, first+2, tail)
 }
+
+// TestPER0057SweepGrowing 持续新增满页也要回绕，重试早期失败和中途才过期的上传。
+func TestPER0057SweepGrowing(t *testing.T) {
+	f, first, key := sweepFixture57(t)
+	due := purgeDueAt.Add(time.Minute)
+	f.db.HcmPerUpload.UpdateOneID(first).SetFirstAt(due.Add(-24 * time.Hour)).SetDeadline(due).ExecX(f.ctx)
+	failed := f.extendSweep57(t, first, first+1)
+	block := blockPrefix57(t, failed)
+	tail := f.extendSweep57(t, first+1, first+500)
+	done, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
+	require.Error(t, err)
+	require.Equal(t, 4, done)
+	require.Equal(t, "READY", f.part57(first).State)
+	require.Equal(t, "CLOSED", f.part57(first+1).State)
+	f.assertSwept57(t, first+500, tail)
+	// 恢复第一次失败的前缀，再加满五页；新到期的小号与失败项必须得到重扫。
+	require.NoError(t, os.Remove(block))
+	f.extendSweep57(t, first+500, first+1000)
+	_, err = RunDueUploadSweeps(f.ctx, f.db, f.keys, due)
+	require.NoError(t, err)
+	f.assertSwept57(t, first, key)
+	f.assertSwept57(t, first+1, failed)
+}
+
+// TestPER0057SweepCancelSeal 封闭已提交后停机，尚未开始的外删必须停止且不能确认已清。
+func TestPER0057SweepCancelSeal(t *testing.T) {
+	f, id, key := sweepFixture57(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	defer cancel()
+	cancelSealed57(f.db, cancel)
+	done, err := RunDueUploadSweeps(ctx, f.db, f.keys, purgeDueAt)
+	require.Error(t, err)
+	require.Zero(t, done)
+	require.Equal(t, "CLOSED", f.part57(id).State)
+	area := perstore.PartArea{Tenant: 1, Upload: id}
+	_, read := area.Sealed(key)
+	require.NoError(t, read)
+	require.ErrorIs(t, err, context.Canceled)
+	// 必须释放文件互斥，下一次对账能删除并回填原分块。
+	retry, stop := context.WithTimeout(f.ctx, 5*time.Second)
+	defer stop()
+	_, err = RunDueUploadSweeps(retry, f.db, f.keys, purgeDueAt)
+	require.NoError(t, err)
+	f.assertSwept57(t, id, key)
+}
+
+// cancelSealed57 只在数据库封闭成功后触发取消，不替代真实提交。
+func cancelSealed57(db *ent.Client, cancel context.CancelFunc) {
+	db.HcmPerUpload.Use(func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			tx, err := m.(*ent.HcmPerUploadMutation).Tx()
+			if err != nil {
+				return nil, err
+			}
+			// 先让封闭事务成功，再阻止进入文件删除。
+			tx.OnCommit(func(c ent.Committer) ent.Committer {
+				return ent.CommitFunc(func(ctx context.Context, tx *ent.Tx) error {
+					err := c.Commit(ctx, tx)
+					if err == nil {
+						cancel()
+					}
+					return err
+				})
+			})
+			return next.Mutate(ctx, m)
+		})
+	})
+}
