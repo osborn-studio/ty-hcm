@@ -42,46 +42,60 @@ func (j MixedJob) At(now func() time.Time) MixedJob {
 
 // Run 首次消费 MIXED 事件时执行，之后每天按企业清单重入。失败保持封闭待重试。
 func (j MixedJob) Run(ctx context.Context, ref SecretRef) error {
+	_, err := j.Enqueue(ctx, ref)
+	return err
+}
+
+// Enqueue 只有实际写入新接办或提醒后才返回一。
+func (j MixedJob) Enqueue(ctx context.Context, ref SecretRef) (int, error) {
 	if j.department == nil {
 		j.department = MixedDepartment
 	}
 	if ref.Version <= 0 {
-		return errSecret
+		return 0, errSecret
 	}
 	k := per.PurgeKey{Tenant: ref.Tenant, ID: ref.ID, UID: ref.UID, Item: ref.Item}
 	if j.Repo.WithLock == nil {
 		return j.dispatch(ctx, k, ref.Version)
 	}
-	// 外置件共用同会话对象锁。
-	return j.Repo.WithLock(ctx, k, func(c context.Context) error { return j.dispatch(c, k, ref.Version) })
+	// 外置件必须实际进入同会话锁回调。
+	count, result := 0, errSecret
+	err := j.Repo.WithLock(ctx, k, func(c context.Context) error {
+		count, result = j.dispatch(c, k, ref.Version)
+		return result
+	})
+	if err != nil || result != nil {
+		return 0, errSecret
+	}
+	return count, nil
 }
 
 // dispatch 复用 locked 内的 lockUseJob 和 roles.LockPersonnelJob，锁内重核版本与整件封闭。
-func (j MixedJob) dispatch(ctx context.Context, k per.PurgeKey, version int64) error {
+func (j MixedJob) dispatch(ctx context.Context, k per.PurgeKey, version int64) (int, error) {
 	p, err := j.Repo.locked(ctx, k)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer cleanup.Finish(p.Rollback)
 	if p.row.Version != version || p.row.ObjectKey != nil && j.Repo.WithLock == nil {
-		return errSecret
+		return 0, errSecret
 	}
 	// 到期清单中的未处理份额须先由封闭流程撤用。
 	plan, err := p.inspect(ctx)
 	if err == nil && p.scope.Mixed && p.scope.Preserved {
-		return nil
+		return 0, nil
 	}
 	if err != nil || !plan.mixed || len(plan.revoke) > 0 || p.row.EraseState != "OPEN" {
-		return errSecret
+		return 0, errSecret
 	}
 	return j.schedule(ctx, p)
 }
 
 // schedule 取本次原始归属后按当地日期决定派单。
-func (j MixedJob) schedule(ctx context.Context, p *purgeTxn) error {
+func (j MixedJob) schedule(ctx context.Context, p *purgeTxn) (int, error) {
 	source, err := p.mixedSource(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// 等待业务锁及复核后才确定接办时点。
 	source.At = j.dispatchAt()
@@ -158,36 +172,39 @@ func (j MixedJob) recipient(ctx context.Context, tx *ent.Tx, src *MixedSource) (
 }
 
 // enqueue 接办和提醒复用投递表唯一业务键，办理日按原账套时区。
-func (j MixedJob) enqueue(ctx context.Context, p *purgeTxn, src MixedSource) error {
+func (j MixedJob) enqueue(ctx context.Context, p *purgeTxn, src MixedSource) (int, error) {
 	book, err := p.HcmBook.Query().Where(b.TenantID(src.Tenant), b.ID(src.Book)).Only(ctx)
 	if err != nil {
-		return errSecret
+		return 0, errSecret
 	}
 	recipient, err := j.recipient(ctx, p.Tx, &src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// 提醒业务日必须与最后一次资格核定一致。
 	p.now = src.At
 	day, err := orgclock.Day(p.now, book.TimeZone)
 	if err != nil {
-		return errSecret
+		return 0, errSecret
 	}
 	return p.dailyMixed(ctx, src, day, recipient)
 }
 
 // dailyMixed 企业锁内按同一原件、版次和业务日核实投递历史。
-func (p *purgeTxn) dailyMixed(ctx context.Context, src MixedSource, day, recipient string) error {
+func (p *purgeTxn) dailyMixed(ctx context.Context, src MixedSource, day, recipient string) (int, error) {
 	prefix := fmt.Sprintf("MIXED.%d.%d.", p.key.ID, p.row.Version)
 	previous, err := p.HcmPerDelivery.Query().Where(d.TenantID(src.Tenant), d.BookID(src.Book), d.KindIn("MIXED_ASSIGN", "MIXED_REMIND"),
 		d.InstructionKeyHasPrefix(prefix)).Order(ent.Desc(d.FieldInstructionKey)).First(ctx)
 	if err != nil && !ent.IsNotFound(err) {
-		return errSecretFault
+		return 0, errSecretFault
 	}
 	if previous != nil && previous.InstructionKey >= prefix+day {
-		return nil
+		return 0, nil
 	}
-	return p.queueMixed(ctx, src, mixedNotice{prefix + day, recipient, previous == nil})
+	if err = p.queueMixed(ctx, src, mixedNotice{prefix + day, recipient, previous == nil}); err != nil {
+		return 0, err
+	}
+	return 1, nil
 }
 
 // mixedNotice 每件每天最多一条，无个人资料。

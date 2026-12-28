@@ -38,17 +38,24 @@ var ErrPurgeStorage = errors.New("资料删除器或对象互斥未配置，待�
 
 // Run 同一投递版最多发送一次，只有明确封止的请求才可回封重判。
 func (s PurgeService) Run(ctx context.Context, k per.PurgeKey) error {
+	_, err := s.count(ctx, k)
+	return err
+}
+
+// count 仅统计本次新提交的清除，回读已有回执返回零。
+func (s PurgeService) count(ctx context.Context, k per.PurgeKey) (int, error) {
 	ctx, err := perlog.Begin(ctx, "PERSONNEL")
 	if err != nil {
-		return errPurge
+		return 0, errPurge
 	}
-	if err = s.run(ctx, k); err != nil {
-		return s.failure(ctx, err)
+	n, err := s.run(ctx, k)
+	if err != nil {
+		return 0, s.failure(ctx, err)
 	}
 	if perlog.Record(ctx, "OK", nil) != nil {
-		return errPurge
+		return 0, errPurge
 	}
-	return nil
+	return n, nil
 }
 
 // failure 保留待处理和缺少删除器的稳定错误，其余统一为安全清除失败。
@@ -73,30 +80,41 @@ func purgeFailure(ctx context.Context, err error) error {
 }
 
 // run 没有进入锁回调或回调失败均不报告完成。
-func (s PurgeService) run(ctx context.Context, k per.PurgeKey) error {
+func (s PurgeService) run(ctx context.Context, k per.PurgeKey) (int, error) {
 	if s.WithLock == nil || s.Store == nil || k.Tenant <= 0 || k.ID <= 0 || k.UID == "" || k.Item == "" || k.Epoch <= 0 {
-		return errPurge
+		return 0, errPurge
 	}
-	result := errPurge
-	// 整个准备、发送与回执阶段都由同一会话锁覆盖。
+	count, result := 0, errPurge
+	// 同一会话内核对真实变更，未调用回调或回调失败都不能记数。
 	err := s.WithLock(ctx, k, func(held context.Context) error {
-		order, e := s.Store.Prepare(held, k)
-		if e != nil || order.Key != k {
-			if errors.Is(e, data.ErrPurgePending) {
-				return e
-			}
-			return errPurge
-		}
-		if order.Action == per.PurgeDone {
-			result = nil
-			return nil
-		}
-		// 回调结束前完成查证和登记，结果与错误一并回传。
-		result = s.execute(held, order) // 同锁内完成查证与回执
-		// 回调返回后不再持有新授权，调用方仅读取本次结果。
-		return result // 仅交回本次结果
+		count, result = s.process(held, k)
+		return result
 	})
-	return errors.Join(err, result)
+	if err != nil || result != nil {
+		return 0, errors.Join(err, result)
+	}
+	return count, nil
+}
+
+// process 已有回执不再发令，新意图只在明确查证或删除完成时计数。
+func (s PurgeService) process(ctx context.Context, k per.PurgeKey) (int, error) {
+	order, err := s.Store.Prepare(ctx, k)
+	if errors.Is(err, data.ErrPurgePending) {
+		return 0, err
+	}
+	if err != nil || order.Key != k {
+		return 0, errPurge
+	}
+	if order.Action == per.PurgeDone {
+		if order.Replay {
+			return 0, nil
+		}
+		return 1, nil
+	}
+	if err = s.execute(ctx, order); err != nil {
+		return 0, err
+	}
+	return 1, nil
 }
 
 // execute 结果未知、返回值与故障矛盾时均保留已登记意图。

@@ -21,7 +21,7 @@ func (r PurgeRepo) Prepare(ctx context.Context, k per.PurgeKey) (per.PurgeOrder,
 	// 查询和核销既有意图不会造成新的物理删除。
 	switch p.row.EraseState {
 	case "PURGED":
-		return per.PurgeOrder{Key: k, Action: per.PurgeDone}, nil
+		return per.PurgeOrder{Key: k, Action: per.PurgeDone, Replay: true}, nil
 	case "DELETING":
 		return p.order(per.PurgeCheck)
 	case "SEALED":

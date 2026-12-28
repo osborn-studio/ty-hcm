@@ -65,6 +65,7 @@ const (
 
 // PurgeOrder 仅供内部对象适配器使用，行版本同时区分同一意图下已封止的投递。
 type PurgeOrder struct {
+	Replay  bool        `json:"-"` // 已提交清除回执的幂等回读
 	Key     PurgeKey    `json:"-"` // 唯一删除意图
 	Version int64       // 本次投递版本
 	Object  string      `json:"-"` // 不可复用版本键

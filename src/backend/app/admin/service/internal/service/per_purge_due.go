@@ -160,13 +160,14 @@ func (p purgeDue) retryPage(ctx context.Context, tenant int64, rows []*ent.HcmPe
 		}
 		// 每份按原对象版本单独执行，失败只记首个错误。
 		key := per.PurgeKey{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: row.EraseEpoch}
-		if err := p.svc.Run(ctx, key); err != nil {
+		count, err := p.svc.count(ctx, key)
+		if err != nil {
 			if failure == nil {
 				failure = fmt.Errorf("重试清除 %d: %w", row.ID, err)
 			}
 			continue
 		}
-		done++
+		done += count
 	}
 	return done, failure
 }
@@ -231,10 +232,7 @@ func (p purgeDue) sealOne(ctx context.Context, tenant, id int64) (int, error) {
 		return 0, nil
 	}
 	// 删除不在请求路径上等待，同一轮由正式清除编排异步完成。
-	if err = p.svc.Run(ctx, key); err != nil {
-		return 0, err
-	}
-	return 1, nil
+	return p.svc.count(ctx, key)
 }
 
 // sealedByOther 并发调度已封闭或清除且无开放用途时按原回执回读，不重复告警。
@@ -356,10 +354,7 @@ func (p purgeDue) dispatch(ctx context.Context, ref data.SecretRef) (int, error)
 		// 既有用途均已关闭，独立副本到齐后由 Seal 在锁内再次核对。
 		return p.sealOne(ctx, ref.Tenant, ref.ID)
 	}
-	if err = p.mixed.Run(ctx, ref); err != nil {
-		return 0, err
-	}
-	return 1, nil
+	return p.mixed.Enqueue(ctx, ref)
 }
 
 // openRefs 一次重查本页原件，数据库故障必须上报。

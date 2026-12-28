@@ -68,3 +68,40 @@ func TestPER0056ClosedScan(t *testing.T) {
 		t.Fatal("底件读取故障被吞掉")
 	}
 }
+
+// TestPER0056RetryCounts 两个领取者都已拿到同一份已封底清单，只有提交者可以计数。
+func TestPER0056RetryCounts(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: f.db, Keys: f.keys, Tenant: 1, Journal: f.journal, At: purgeDueAt})
+	if _, err := repo.Seal(f.ctx, f.ref); err != nil {
+		t.Fatal(err)
+	}
+	task := purgeDue{repo: repo, svc: PurgeService{Store: repo, WithLock: directLock}}
+	rows, err := task.retryRows(f.ctx, 1, 0)
+	if err != nil || len(rows) != 1 {
+		t.Fatal("未领取同一封底件", err)
+	}
+	results := make(chan purgeRun56, 2)
+	for range 2 {
+		go func() { n, e := task.retryPage(f.ctx, 1, rows); results <- purgeRun56{n, e} }()
+	}
+	a, b := <-results, <-results
+	if a.err != nil || b.err != nil || a.total+b.total != 1 || f.journal.stageCount("PURGED") != 1 {
+		t.Fatal("回读重复计数", a, b)
+	}
+}
+
+// TestPER0056NoticeCounts 当日无新增投递时返回零。
+func TestPER0056NoticeCounts(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.addMixed56(t)
+	f.grantLeader56(t)
+	if n, err := f.runDue56(t); err != nil || n != 1 {
+		t.Fatal("未记录新增投递", n, err)
+	}
+	if n, err := f.runDue56(t); err != nil || n != 0 {
+		t.Fatal("同日无新投递仍计数", n, err)
+	}
+}
