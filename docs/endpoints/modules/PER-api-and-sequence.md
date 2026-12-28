@@ -29,12 +29,12 @@
 
 新详情投影对命中筛查的旧备注仅标示“暂不可显示”，不返回正文或上一版，其他已获权字段照常可读。重复版本及无效日期仍按冲突处理。该状态的外部消息字段待接口接入后核实。
 
-调用 `POST /admin/v1/enterprise-personnel/roster/note` 时，字段掩码 `updateMask` 只填 `note`。下面的合成示例把版本 `"1"` 的备注改为“交接确认”。实际请求要把 `<day>`、`<snapshot>` 和 `<key>` 换成同一次获权查询的业务日、快照和行键，使用该行当前版本，并为这次修改生成独立的 `<requestId>`。
+调用 `POST /admin/v1/enterprise-personnel/roster/note` 时，字段掩码 `updateMask` 只填 `note`。下面的合成示例首次填写当前工作的备注，从版本 `"0"` 推进到 `"1"`，内容为“交接确认”。实际请求要把 `<day>`、`<snapshot>` 和 `<key>` 换成同一次获权查询的业务日、快照和行键，使用该行当前版本，并为这次修改生成独立的 `<requestId>`。
 
 <!-- PER-NOTE-REQUEST -->
 ```json
 {
-  "expectedVersion": "1",
+  "expectedVersion": "0",
   "note": "交接确认",
   "requestId": "<requestId>",
   "target": {
@@ -54,7 +54,7 @@
 ```json
 {
   "note": "交接确认",
-  "version": "2"
+  "version": "1"
 }
 ```
 
