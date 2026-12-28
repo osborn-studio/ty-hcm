@@ -25,7 +25,7 @@ func rejectHistory71(t *testing.T, db *sql.DB, statement string, args ...any) {
 	}
 	var pg *pq.Error
 	require.ErrorAs(t, err, &pg)
-	require.Equal(t, pq.ErrorCode("23514"), pg.Code)
+	require.Equal(t, "23514", string(pg.Code))
 }
 
 // beforeReturn71 真实申请尚未获批，不能用它、另一张已经办成的单或无凭据的改动退占。

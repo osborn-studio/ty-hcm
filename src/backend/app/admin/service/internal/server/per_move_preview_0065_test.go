@@ -68,7 +68,7 @@ func changedProof65(t *testing.T, rows []*ent.HcmPerBasis, key string, value any
 // previewPart65 计薪行须保留兼岗自己的段号和份额，预检不能产生签发记录。
 func (a *formalMove7) previewPart65(t *testing.T, part *ent.HcmPerSegment) {
 	t.Helper()
-	q := object{"bookId": fmt.Sprint(a.book.ID), "company": a.job.EmployerKey, "payGroup": part.PayGroup, "month": a.date7(1)[:7]}
+	q := object{"bookId": fmt.Sprint(a.book.ID), "company": a.job.EmployerKey, "payGroup": part.PayGroup, "month": part.ValidFrom.Format("2006-01")}
 	before := payrollWriteCounts(t, a.approvalEnv)
 	reply := payrollPreview(t, a.reader, q, 200)
 	require.Equal(t, before, payrollWriteCounts(t, a.approvalEnv))
