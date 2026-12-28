@@ -74,7 +74,7 @@ func (e *entrySession) draftPlan(in *api.PersonnelIssueRequest, b *draftBuild, i
 	if !ok {
 		return nil, roles.ErrInvalid
 	}
-	return &EntryIssuePlan{Source: in.GetDraft(), Issue: v, Offer: terms.Offer, Catalog: terms.Catalog, Proxy: proxy,
+	return &EntryIssuePlan{Rehire: e.access.rehireAccess, Source: in.GetDraft(), Issue: v, Offer: terms.Offer, Catalog: terms.Catalog, Proxy: proxy,
 		Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login, Digest: intent}, nil
 }
 

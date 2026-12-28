@@ -77,7 +77,7 @@ func (e *entrySession) directPlan(in *api.PersonnelIssueRequest, b *directBuild)
 		return nil, roles.ErrInvalid
 	}
 	v := b.Issue
-	return &EntryIssuePlan{Issue: v, Offer: b.Terms.Offer, Catalog: b.Terms.Catalog, Proxy: proxy, Tenant: int64(v.Registration.Tenant),
+	return &EntryIssuePlan{Rehire: e.access.rehireAccess, Issue: v, Offer: b.Terms.Offer, Catalog: b.Terms.Catalog, Proxy: proxy, Tenant: int64(v.Registration.Tenant),
 		Login: v.Registration.Login, Digest: issueDigest(in)}, nil
 }
 

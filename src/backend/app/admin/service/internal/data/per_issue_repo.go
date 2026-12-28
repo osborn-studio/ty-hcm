@@ -181,5 +181,6 @@ func (v EntryIssue) publish(ctx context.Context, tx *ent.Tx, seal SealEntry) (in
 	if err = v.verifyIssued(ctx, tx); err != nil {
 		return 0, err
 	}
-	return v.Registration.Case, nil
+	// 确认档案归属后才可带入本单可编辑副本。
+	return v.Registration.Case, refs.Rehire.apply(ctx, tx, v)
 }
