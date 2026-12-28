@@ -18,6 +18,7 @@ import (
 	se "go-wind-admin/app/admin/service/internal/data/ent/hcmperseries"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -108,19 +109,50 @@ func (s SelfAccess) CheckConfigReadiness(ctx context.Context, q ConfigReadinessQ
 			return nil, err
 		}
 		// 配置人员或平台管理员可查看备齐情况，其他账号不暴露配置缺口。
-		if !s.User.Admin && !r.hasConfigAccess() {
+		if !s.User.Admin && !r.hasConfigAccess(false) {
 			return nil, roles.ErrForbidden
 		}
 		return x.readiness(r, q)
 	})
 }
 
+// WithConfigAccess 在锁内重核当前登录和配置资格，文件操作只能接收会话企业。
+func (s SelfAccess) WithConfigAccess(ctx context.Context, confirmOnly bool, run func(int64) error) error {
+	mode := personnelReadOnly
+	if confirmOnly {
+		mode = personnelWrite
+	}
+	_, err := personnelWork(ctx, s, mode, func(x *workSession) (*struct{}, error) {
+		tenant, err := s.configTenant(x, confirmOnly)
+		if err != nil {
+			return nil, err
+		}
+		return &struct{}{}, run(tenant)
+	})
+	return err
+}
+
+// configTenant 管理员按当前平台身份和选账复核，业务账号必须另有配置资格。
+func (s SelfAccess) configTenant(x *workSession, confirmOnly bool) (int64, error) {
+	if s.User.Admin {
+		return int64(s.User.TenantID), identity.RecheckBook(x.ctx, x.Tx.Client(), s.User)
+	}
+	r, err := s.personnelSnapshot(x.ctx, x.Tx.Client(), x.Now)
+	if err != nil {
+		return 0, err
+	}
+	if !r.hasConfigAccess(confirmOnly) {
+		return 0, roles.ErrForbidden
+	}
+	return r.q.Tenant, nil
+}
+
 // hasConfigAccess 核当前账号是否拥有任一配置动作的现时授权。
-func (r personnelRead) hasConfigAccess() bool {
+func (r personnelRead) hasConfigAccess(confirmOnly bool) bool {
 	items := personnelItems(r.cat)
 	for _, row := range r.proof.Rows {
 		it, ok := items[row.ItemID]
-		if !ok || (it.Action != per.ConfigLoad && it.Action != per.ConfigConfirm) || r.proof.Denied(r.cat, it.ID, row.ObjectID) {
+		if !ok || (it.Action != per.ConfigConfirm && (confirmOnly || it.Action != per.ConfigLoad)) || r.proof.Denied(r.cat, it.ID, row.ObjectID) {
 			continue
 		}
 		if personnelCapability(r.q, it, row) {

@@ -15,9 +15,12 @@ type KeyCheckInitReport struct {
 	Unchanged   int // 原本已有且匹配校验值的登记行数。
 }
 
-// InitializePersonnelKeyChecks 读取受控私有密钥文件，为未登记校验值的行生成既有校验值；
+// InitializePersonnelKeyChecks 读取受控私有密钥文件，仅为本企业未登记校验值的行生成既有校验值；
 // 已登记但错配、使用重复密钥、宽权限或非普通文件时整份拒绝且不改文件。
-func InitializePersonnelKeyChecks(path string) (KeyCheckInitReport, error) {
+func InitializePersonnelKeyChecks(path string, tenant int64) (KeyCheckInitReport, error) {
+	if tenant <= 0 {
+		return KeyCheckInitReport{}, errSecret
+	}
 	var report KeyCheckInitReport
 	rows, err := readKeyRows(path)
 	defer clear(rows)
@@ -25,12 +28,8 @@ func InitializePersonnelKeyChecks(path string) (KeyCheckInitReport, error) {
 		// 无法读取私有文件时不得回退到其他密钥来源。
 		return report, errSecret
 	}
-	changed, err := fillKeyChecks(rows, &report)
+	changed, err := fillKeyChecks(rows, tenant, &report)
 	if err != nil {
-		return KeyCheckInitReport{}, err
-	}
-	// 任一企业、用途或版本重复都在写回前整份拒绝。
-	if err = validateKeyRows(rows); err != nil {
 		return KeyCheckInitReport{}, err
 	}
 	if changed {
@@ -64,17 +63,26 @@ func validateKeyRows(rows []personnelKeyFileRow) error {
 	return nil
 }
 
-// fillKeyChecks 逐行补齐缺失校验值，任一行错配即整份拒绝。
-func fillKeyChecks(rows []personnelKeyFileRow, report *KeyCheckInitReport) (bool, error) {
-	changed := false
-	for i := range rows {
-		rowChanged, err := fillKeyCheck(&rows[i], report)
+// fillKeyChecks 仅在临时副本补全其他企业以校验全局重复和错配，原登记只更新本企业。
+func fillKeyChecks(rows []personnelKeyFileRow, tenant int64, report *KeyCheckInitReport) (bool, error) {
+	checked := append([]personnelKeyFileRow(nil), rows...)
+	defer clear(checked)
+	for i := range checked {
+		var other KeyCheckInitReport
+		target := &other
+		if checked[i].Tenant == tenant {
+			target = report
+		}
+		changed, err := fillKeyCheck(&checked[i], target)
 		if err != nil {
 			return false, err
 		}
-		changed = changed || rowChanged
+		// 不统计、不写回其他企业的任何校验值。
+		if changed && checked[i].Tenant == tenant {
+			rows[i] = checked[i]
+		}
 	}
-	return changed, nil
+	return report.Initialized > 0, validateKeyRows(checked)
 }
 
 // fillKeyCheck 只补齐缺失或全零的校验值，已存在但与实际密钥不匹配时拒绝。

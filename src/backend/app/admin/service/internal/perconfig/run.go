@@ -98,15 +98,18 @@ func executeWith(ctx context.Context, service directory.SelfAccess, in Input, ou
 	switch in.Operation {
 	case OpSubmit, OpConfirm, OpVoid, OpDecline:
 		return runCommand(ctx, service, in, out)
-	// 查看、备齐检查、密钥和目录核对只读执行。
+	// 查看和备齐检查复用业务读取授权，部署命令另外核权。
 	case OpView:
 		return runView(ctx, service, in, out)
 	case OpCheck:
 		return runCheck(ctx, service, in, out)
-	case OpInitKey:
-		return runKeyInit(out)
-	case OpCatalogCheck:
-		return runCatalogCheck(out)
+	case OpInitKey, OpCatalogCheck:
+		return service.WithConfigAccess(ctx, in.Operation == OpInitKey, func(tenant int64) error {
+			if in.Operation == OpInitKey {
+				return runKeyInit(out, tenant)
+			}
+			return runCatalogCheck(out)
+		})
 	}
 	return ErrInvalid
 }
@@ -181,8 +184,8 @@ func runCheck(ctx context.Context, service directory.SelfAccess, in Input, out i
 }
 
 // runKeyInit 初始化受控密钥文件中的校验值，不输出密钥内容。
-func runKeyInit(out io.Writer) error {
-	report, err := data.InitializePersonnelKeyChecks(os.Getenv("PLAT_PER_KEYS_FILE"))
+func runKeyInit(out io.Writer, tenant int64) error {
+	report, err := data.InitializePersonnelKeyChecks(os.Getenv("PLAT_PER_KEYS_FILE"), tenant)
 	if err != nil {
 		return err
 	}

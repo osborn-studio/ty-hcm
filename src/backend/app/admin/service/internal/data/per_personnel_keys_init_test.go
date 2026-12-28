@@ -49,7 +49,7 @@ func writeInitKeyFile(t *testing.T, rows []initKeyRow) (string, []byte) {
 func TestPERConfigKeyCheckInit(t *testing.T) {
 	rows := initKeyRows()
 	path, before := writeInitKeyFile(t, rows)
-	report, err := InitializePersonnelKeyChecks(path)
+	report, err := InitializePersonnelKeyChecks(path, 7)
 	if err != nil || report.Initialized != len(rows) || report.Unchanged != 0 {
 		t.Fatalf("初始化计数错误：%+v %v", report, err)
 	}
@@ -91,7 +91,7 @@ func assertInitIdempotent(t *testing.T, path string, rows []initKeyRow) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := InitializePersonnelKeyChecks(path)
+	second, err := InitializePersonnelKeyChecks(path, 7)
 	if err != nil || second.Initialized != 0 || second.Unchanged != len(rows) {
 		t.Fatalf("重复初始化不幂等：%+v %v", second, err)
 	}
@@ -106,7 +106,7 @@ func TestPERConfigKeyCheckReject(t *testing.T) {
 	rows := initKeyRows()
 	rows[0].SealCheck[0] = 1
 	path, before := writeInitKeyFile(t, rows)
-	if report, err := InitializePersonnelKeyChecks(path); err == nil || report.Initialized != 0 {
+	if report, err := InitializePersonnelKeyChecks(path, 7); err == nil || report.Initialized != 0 {
 		t.Fatal("接受了错误校验值")
 	}
 	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, before) {
@@ -131,11 +131,11 @@ func assertRejectKeyVariants(t *testing.T) {
 	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := InitializePersonnelKeyChecks(path); err == nil {
+	if _, err := InitializePersonnelKeyChecks(path, 7); err == nil {
 		t.Fatal("接受共享权限的密钥文件")
 	}
 	// 不存在的文件不得当作可初始化。
-	if _, err := InitializePersonnelKeyChecks(filepath.Join(t.TempDir(), "missing.json")); err == nil {
+	if _, err := InitializePersonnelKeyChecks(filepath.Join(t.TempDir(), "missing.json"), 7); err == nil {
 		t.Fatal("缺失文件仍成功")
 	}
 }
@@ -143,6 +143,41 @@ func assertRejectKeyVariants(t *testing.T) {
 // rejectInitKeyFile 确认非法文件在初始化时被拒绝。
 func rejectInitKeyFile(t *testing.T, path string) bool {
 	t.Helper()
-	_, err := InitializePersonnelKeyChecks(path)
+	_, err := InitializePersonnelKeyChecks(path, 7)
 	return err == nil
+}
+
+// TestPERConfigKeyCheckTenant 两企业共用合成登记，未选企业的空值和本企已有值均须保留。
+func TestPERConfigKeyCheckTenant(t *testing.T) {
+	rows, other := initKeyRows(), initKeyRows()
+	for i := range other {
+		other[i].Tenant = 8
+	}
+	rows[0].SealCheck, rows[0].MatchCheck = rows[0].Checks()
+	path, _ := writeInitKeyFile(t, append(rows, other...))
+	report, err := InitializePersonnelKeyChecks(path, 7)
+	if err != nil || report.Initialized != 1 || report.Unchanged != 1 {
+		t.Fatal("计数必须限于本企业", err)
+	}
+	assertTenantKeys(t, path, rows[0], other)
+	// 另一企业单独选账时仍须自行补齐两条记录。
+	report, err = InitializePersonnelKeyChecks(path, 8)
+	if err != nil || report.Initialized != 2 || report.Unchanged != 0 {
+		t.Fatal("第二企业未独立补齐", err)
+	}
+}
+
+// assertTenantKeys 直接比对合成登记，不向测试输出密钥。
+func assertTenantKeys(t *testing.T, path string, first initKeyRow, other []initKeyRow) {
+	t.Helper()
+	// 直接比对合成登记，不向测试输出密钥。
+	got, err := readKeyRows(path)
+	if err != nil || len(got) != 4 || got[0].EnvelopeKeys != first.EnvelopeKeys {
+		t.Fatal("已有登记被更改")
+	}
+	for i, row := range other {
+		if got[i+2].EnvelopeKeys != row.EnvelopeKeys {
+			t.Fatal("触及其他企业登记")
+		}
+	}
 }

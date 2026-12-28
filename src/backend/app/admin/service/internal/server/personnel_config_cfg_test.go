@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"os"
 	"path/filepath"
 	"slices"
@@ -551,7 +553,9 @@ func TestPERConfigCLIKeyAndCatalog(t *testing.T) {
 	maker := cfgAccount{"unified_member", "maker-secret-051"}
 	a.setLogin(t, maker)
 	// 先初始化密钥校验值再核对部署目录。
-	cfgInitKeys(t, a, maker)
+	checker := cfgAccount{"independent_checker", rand.Text()}
+	a.setLogin(t, checker)
+	cfgInitKeys(t, a, checker)
 	actions := per.PersonnelActionNames()
 	cfgWriteCatalog(t, actions)
 	ok, err := a.cli(t, maker, map[string]any{"operation": "catalog-check", "username": maker.name, "bookId": fmt.Sprint(a.book.ID)})
@@ -559,6 +563,7 @@ func TestPERConfigCLIKeyAndCatalog(t *testing.T) {
 	if ok["ok"] != true {
 		t.Fatalf("完整目录未通过：%v", ok)
 	}
+	// 删除一个部署动作后必须明确指出该缺项。
 	cfgDropCatalogAction(t, actions[0])
 	bad, err := a.cli(t, maker, map[string]any{"operation": "catalog-check", "username": maker.name, "bookId": fmt.Sprint(a.book.ID)})
 	ensure(t, err)
@@ -636,4 +641,45 @@ func cfgDropCatalogAction(t *testing.T, action string) {
 		})
 	}
 	cfgSaveCatalog(t, catalogs)
+}
+
+// cfgStatic 走完整文件、平台登录和选账入口执行静态命令。
+func (a *approvalEnv) cfgStatic(t *testing.T, acc cfgAccount, op string) (object, error) {
+	t.Helper()
+	return a.cli(t, acc, object{"operation": op, "username": acc.name, "bookId": fmt.Sprint(a.book.ID)})
+}
+
+// TestPERConfigCLIStaticScopes 仅业务选账无配置权不得读取目录或初始化，准备权不能代替核对。
+func TestPERConfigCLIStaticScopes(t *testing.T) {
+	a := ruleOffice11(t)
+	maker, checker, plain := cfgStdAccounts(t, a)
+	perDirect(t, a.fixture, float64(a.userID(t, plain.name)), "roster")
+	t.Setenv("PLAT_PER_KEYS_FILE", cfgWriteKeyRows(t, cfgKeyRows(t)))
+	// 只有通过选账后返回的具体授权拒绝才算通过。
+	for _, tc := range []struct {
+		acc cfgAccount
+		op  string
+	}{{plain, "init-key"}, {plain, "catalog-check"}, {maker, "init-key"}} {
+		if _, err := a.cfgStatic(t, tc.acc, tc.op); !errors.Is(err, roles.ErrForbidden) {
+			t.Errorf("%s 未按权限拒绝，错误 %v", tc.op, err)
+		}
+	}
+	// 核对人仍可补齐全部缺失行，且可检查目录。
+	got, err := a.cfgStatic(t, checker, "init-key")
+	ensure(t, err)
+	if got["initialized"] != float64(2) {
+		t.Fatal("未授权请求已修改校验值")
+	}
+	_, err = a.cfgStatic(t, checker, "catalog-check")
+	ensure(t, err)
+}
+
+// TestPERConfigCLIAdminStatic 平台管理员无需人员业务核对授权即可执行部署动作。
+func TestPERConfigCLIAdminStatic(t *testing.T) {
+	a := ruleOffice11(t)
+	admin := cfgAccount{a.fixture.login["username"].(string), rand.Text()}
+	a.setLogin(t, admin)
+	cfgInitKeys(t, a, admin)
+	_, err := a.cfgStatic(t, admin, "catalog-check")
+	ensure(t, err)
 }
