@@ -53,6 +53,7 @@ func TestPER0060CrossBookSupplement(t *testing.T) {
 	submitBookSupplement60(t, b, person.ID)
 	assertCrossBookUnchanged60(t, x, before)
 	assertCrossBookAdded60(t, x, person.ID)
+	assertOpeningShares60(t, x)
 }
 
 // TestPER0060CrossBookScope 任一方缺少主账范围即拒绝，整组不写入第二账套任职。
@@ -392,4 +393,57 @@ func (b *crossBook60) grantIn(t *testing.T, book int64, user uint32, action stri
 	g := b.x.db.Client.HcmDirectGrant.Query().Where(hcmdirectgrant.TenantID(1), hcmdirectgrant.BookID(book),
 		hcmdirectgrant.UserID(int64(user)), hcmdirectgrant.ItemID("per."+action)).OnlyX(b.x.ctx)
 	return g
+}
+
+// TestPER0060OpeningBookObject 两个独立目录中的门店对象编号不必相同。
+func TestPER0060OpeningBookObject(t *testing.T) {
+	x := startFormal0037(t)
+	b := setupCrossBook60(t, x)
+	first, err := scopecatalog.Load(1, x.book.ID)
+	require.NoError(t, err)
+	second, err := scopecatalog.Load(1, b.book)
+	require.NoError(t, err)
+	// 保持对象的业务键和授权门店一致，只改主账内部编号。
+	renameOpeningObject60(t, x, first)
+	raw, err := json.Marshal([]scopecatalog.Catalog{first, second})
+	require.NoError(t, err)
+	file := filepath.Join(t.TempDir(), "local-scopes.json")
+	require.NoError(t, os.WriteFile(file, raw, 0600))
+	t.Setenv("PLAT_SCOPE_CATALOG_FILE", file)
+	person, _ := bookEmployee60(t, b, "co1")
+	submitBookSupplement60(t, b, person.ID)
+}
+
+// renameOpeningObject60 目录与合法授权同步换号，乙账仍指向原编号。
+func renameOpeningObject60(t *testing.T, x *formal0037, cat scopecatalog.Catalog) {
+	t.Helper()
+	for _, item := range cat.Items {
+		for j := range item.Objects {
+			if item.Objects[j].ID == "a" {
+				item.Objects[j].ID = "first"
+			}
+		}
+	}
+	n := x.db.Client.HcmDirectGrant.Update().Where(hcmdirectgrant.BookID(x.book.ID), hcmdirectgrant.ObjectID("a")).SetObjectID("first").SaveX(x.ctx)
+	require.Positive(t, n)
+}
+
+// TestPER0060OpeningBookDate 主账授权只覆盖当地今天，另一账套的日历值不能代替。
+func TestPER0060OpeningBookDate(t *testing.T) {
+	x := startFormal0037(t)
+	b := setupCrossBook60(t, x)
+	day, err := time.Parse(time.DateOnly, x.day)
+	require.NoError(t, err)
+	// 在两个相距二十五小时的时区中选择和甲不同日的一侧。
+	zone := "Pacific/Kiritimati"
+	loc, err := time.LoadLocation(zone)
+	require.NoError(t, err)
+	if time.Now().In(loc).Format(time.DateOnly) == x.day {
+		zone = "Pacific/Pago_Pago"
+	}
+	x.db.Client.HcmBook.UpdateOneID(b.book).SetTimeZone(zone).ExecX(x.ctx)
+	g := b.grantIn(t, x.book.ID, x.maker.User.UserID, "enroll_submit")
+	g.Update().SetDateFrom(day).SetDateTo(day).ExecX(x.ctx)
+	q := book2Supplement60(t, b)
+	require.Equal(t, "ELIGIBLE", b.makerUI.call(t, openingPath60+"preview", q, 200)["state"])
 }
