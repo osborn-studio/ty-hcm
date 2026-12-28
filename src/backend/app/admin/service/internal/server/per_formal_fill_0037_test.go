@@ -69,7 +69,7 @@ func (v *intake0035) save0037(t *testing.T, s identity.EntryScope, a formalAppli
 }
 
 // photo0037 本人按用途逐件声明、分块并合件，送审不依赖旧 file 记录。
-func (v *intake0035) photo0037(t *testing.T, m *data.EntryMaterials, kind string) {
+func (v *intake0035) photo0037(t *testing.T, m *data.EntryMaterials, kind string) []byte {
 	t.Helper()
 	b := draftImage(t)
 	m.Command = v.command(t, "PER_ASSET").ID
@@ -89,6 +89,7 @@ func (v *intake0035) photo0037(t *testing.T, m *data.EntryMaterials, kind string
 	if kind == "ID_BOTH" {
 		v.body = b
 	}
+	return b
 }
 
 // uploadParts0037 分块摘要逐块计算，不能把整件作为超长单块传送。
@@ -139,14 +140,7 @@ func (v *intake0035) declare0037(tx *ent.Tx, w data.SelfWrite, cmd int64) error 
 // fill0037 不修改原单阶段、本人绑定和密封资料的既有版本。
 func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	t.Helper()
-	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
-	v := &intake0035{originals21: o, ctx: x.ctx}
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
-	s := x.session0037(t, v)
-	t.Log("本人独立登录")
-	m := v.save0037(t, s, x.person)
-	t.Log("资料密封")
+	v, m := x.beginFill0037(t, d)
 	confirmed := m.Write.Confirm
 	m.Write.Confirm = nil
 	v.photo0037(t, &m, "ID_BOTH")
@@ -182,4 +176,18 @@ func (x *formal0037) approve0037(t *testing.T, d *ent.HcmPerDocket) (*intake0035
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)
 	return v, approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+}
+
+// beginFill0037 共用本人激活和资料密封，后续可按本单真实槽位分别上传。
+func (x *formal0037) beginFill0037(t *testing.T, d *ent.HcmPerDocket) (*intake0035, data.EntryMaterials) {
+	t.Helper()
+	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
+	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
+	v := &intake0035{originals21: o, ctx: x.ctx}
+	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
+	s := x.session0037(t, v)
+	t.Log("本人独立登录")
+	m := v.save0037(t, s, x.person)
+	t.Log("资料密封")
+	return v, m
 }
