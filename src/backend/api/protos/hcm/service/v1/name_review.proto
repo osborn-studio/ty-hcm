@@ -25,6 +25,30 @@ message NameTask {
   repeated NameCandidate candidates = 9;
   // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
   repeated NameOriginalRef originals = 10;
+  // 仅当前候选的无照片核证详情，列表不返回。
+  NameRosterDetail roster = 11;
+}
+
+// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+message NameRosterDetail {
+  // ENTRY 或 REVIEW。
+  string source = 1;
+  // 旧档原单修订，本次来源取任务修订。
+  int64 source_revision = 2;
+  // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+  string comparison = 3;
+  // 仅当前候选的实际雇佣。
+  repeated NameEmployment history = 4;
+}
+
+// NameEmployment 不包含工资、账户或证件内容。
+message NameEmployment {
+  // 雇佣号。
+  string employment_no = 1;
+  // 有效起日。
+  string valid_from = 2;
+  // 有效止日，空表示未登记。
+  string valid_until = 3;
 }
 
 // NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。

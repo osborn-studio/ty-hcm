@@ -25,28 +25,33 @@ type NamePacket struct {
 	Command NameCommand    // 整组候选和本项意见
 }
 
-// Originals 只返回经当前任务、候选、用途和完整资料权限核准的定位，无件名单仅登记资料打开记录。
+// Originals 只返回经当前任务、候选、用途和完整资料权限核准的定位，无件名单须改用详情入口。
 func (p NamePacket) Originals(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
 	frame, err := p.nameBatch(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
 	if frame.roster != nil {
-		return nil, frame.openRoster(ctx)
+		return nil, roles.ErrConflict
 	}
 	return frame.set.Files, nil
 }
 
 // viewed 在同一授权下加载全部原件，仍按逐件展示时的摘要验读。
-func (p NamePacket) viewed(ctx context.Context, tx *ent.Tx) ([]string, error) {
+func (p NamePacket) viewed(ctx context.Context, tx *ent.Tx) (*nameViews, error) {
 	frame, err := p.nameBatch(ctx, tx)
 	if err != nil || frame.digest != p.Command.Check.Set {
 		return nil, roles.ErrConflict
 	}
 	if frame.roster != nil {
-		return frame.rosterHistory(ctx)
+		scopes, err := frame.rosterHistory(ctx)
+		// 展示内容只写入响应，签署时仅保留摘要和逐项引用。
+		recorded := *frame.roster
+		recorded.Proof.history = nil
+		return &nameViews{Scopes: scopes, Roster: &recorded}, err
 	}
-	return frame.nameHistory(ctx)
+	scopes, err := frame.nameHistory(ctx)
+	return &nameViews{Scopes: scopes}, err
 }
 
 // RequireViewed 与同意守卫相同的事务边界，只允许同名用途。
@@ -60,13 +65,15 @@ func (p NamePacket) RequireViewed(ctx context.Context, tx *ent.Tx, v per.ViewRou
 
 // NamePhotoProof 无照片旧档逐人核证的五项依据，全部由当前事务重算。
 type NamePhotoProof struct {
-	Available    bool   // 候选原件仍可核看
-	MissingProof bool   // 未收照片或已按规定清除有据
-	Marker       bool   // 两方标记齐备且已比对
-	MarkerMatch  bool   // 实际比对结果，只有 Marker 成立才适用
-	Basis        string // 旧档依据版本摘要
-	Register     bool   // 已有已核名册记录
-	History      bool   // 已有工号经历
+	Archive      nameArchiveTrace // 旧档取证定位
+	history      []NameEmployment // 仅出示给获权者
+	Available    bool             // 候选原件仍可核看
+	MissingProof bool             // 未收照片或已按规定清除有据
+	Marker       bool             // 两方标记齐备且已比对
+	MarkerMatch  bool             // 实际比对结果，只有 Marker 成立才适用
+	Basis        string           // 旧档依据版本摘要
+	Register     bool             // 已有已核名册记录
+	History      bool             // 已有工号经历
 }
 
 // NamePhotoGroup 冻结组与本事务来源适配器重读的查重条件。
@@ -118,12 +125,12 @@ func (g NamePhotoGroup) archiveEvidence(ctx context.Context, tx *ent.Tx, row per
 	}
 	// 工号经历只取实际雇佣，登记标识不能顶替。
 	jobs, err := tx.HcmPerEmployment.Query().Where(emp.TenantID(g.Set.Tenant), emp.PersonIDIn(ids...), emp.EmploymentNoNEQ(""), emp.ValidFromLTE(now)).
-		Select(emp.FieldID, emp.FieldVersion).Order(emp.ByID()).All(ctx)
+		Select(emp.FieldID, emp.FieldVersion, emp.FieldEmploymentNo, emp.FieldValidFrom, emp.FieldValidUntil).Order(emp.ByID()).All(ctx)
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
 	proof := NamePhotoProof{MissingProof: true, Register: doc != nil, History: len(jobs) > 0}
-	proof.compareMarkers(g.Query, markers)
+	proof.archiveTrace(doc, g.Query, markers, jobs)
 	raw, err := json.Marshal([]any{doc.ID, doc.Version, doc.RevisionID, doc.Kind, g.Query.Marker, markers, jobs})
 	if err != nil {
 		return NamePhotoProof{}, err
@@ -173,12 +180,19 @@ func (p NamePacket) expected(ctx context.Context, tx *ent.Tx) (NameEvidence, err
 		Version: c.Version, Epoch: s.Epoch, Digest: c.Set}, nil
 }
 
-// nameSeal 证据正文只保留不可逆的逐单签署摘要和候选定位，不复写姓名或号码。
+// nameViews 签署的范围及无图名册逐项依据。
+type nameViews struct {
+	Scopes []string        // 打开时的范围
+	Roster *nameRosterView // 可追溯的名册和比对引用
+}
+
+// nameSeal 证据正文保存证明摘要与核对依据，不复写姓名或号码。
 type nameSeal struct {
-	Review    int64  // 核查
-	Candidate int64  // 原档
-	Version   int64  // 原档版
-	Digest    string // 当前核查的完整依据
+	Roster    *nameRosterView `json:"roster,omitempty"` // 无图核证的原始引用
+	Review    int64           // 核查
+	Candidate int64           // 原档
+	Version   int64           // 原档版
+	Digest    string          // 当前核查的完整依据
 }
 
 // seal 按已经闭合的每份展示、实际人和当前意见形成受控证据。
@@ -195,7 +209,7 @@ func (p NamePacket) seal(ctx context.Context, tx *ent.Tx) (nameSeal, error) {
 	if err != nil {
 		return nameSeal{}, err
 	}
-	return nameSeal{v.Review, v.Candidate, v.Version, sumText(raw)}, nil
+	return nameSeal{Review: v.Review, Candidate: v.Candidate, Version: v.Version, Digest: sumText(raw), Roster: scopes.Roster}, nil
 }
 
 // Stamp 同一已核命令、实际人、修订和原档只能留下对应本次展示的证明。
@@ -255,7 +269,7 @@ func (p NamePacket) savedSeal(ctx context.Context, tx *ent.Tx, in nameSealCheck)
 		e.Digest(in.seal.Digest)).Only(ctx)
 	var saved nameSeal
 	// JSONB 读取时可能调整属性顺序，逐字段比对。
-	if err != nil || json.Unmarshal(row.Basis, &saved) != nil || saved != in.seal {
+	if err != nil || json.Unmarshal(row.Basis, &saved) != nil || !reflect.DeepEqual(saved, in.seal) {
 		return roles.ErrConflict
 	}
 	return nil

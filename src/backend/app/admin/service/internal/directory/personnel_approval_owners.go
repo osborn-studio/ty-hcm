@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"errors"
 	"maps"
 	"slices"
 
@@ -227,7 +228,7 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 	if t.row.FormKey != "entry" {
 		return nil
 	}
-	// 先算最新全集，未接资料仓储时不做本项判断。
+	// 先算最新全集，缺少查重依赖时禁止送审。
 	m, ok, err := t.entryMatch(op)
 	if err != nil || !ok {
 		return err
@@ -244,6 +245,9 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 func (t *approvalTicket) entryMatch(op *perstore.Takeover) (data.EntryNameMatch, bool, error) {
 	store := t.nameStore()
 	m, ok, err := store.EntryNameMatchFor(t.ctx, t.Tx, op.Docket)
+	if errors.Is(err, data.ErrPERDependency) {
+		return data.EntryNameMatch{}, false, err
+	}
 	if err != nil || m.State == "CONFLICT" {
 		return data.EntryNameMatch{}, true, ErrConflict
 	}

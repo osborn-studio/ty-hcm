@@ -173,11 +173,19 @@ func (x *workSession) nameTaskFiles(p *ent.HcmPerTaskPool, out *api.NameTask) er
 	if err != nil {
 		return err
 	}
-	files, err := res.Originals.NameViews(res.Review).Files(x.ctx, x.Tx)
+	packet, err := res.Originals.NameViews(res.Review).packet(x.ctx, x.Tx)
 	if err != nil {
 		return err
 	}
-	out.Originals = nameOriginalRefs(files)
+	// 详情签发打开凭据，单纯取件不能替代。
+	detail, err := packet.OpenDetail(x.ctx, x.Tx)
+	if err != nil {
+		return err
+	}
+	out.Originals = nameOriginalRefs(detail.Files)
+	if detail.Roster != nil {
+		applyRosterDetail(out, detail.Roster)
+	}
 	return nil
 }
 

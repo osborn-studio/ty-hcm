@@ -77,9 +77,7 @@ func (r SecretRepo) newDispatch(ctx context.Context, tx *ent.Tx, in nameSubmit, 
 // markDispatchPhotos 用本批旧件状态覆盖候选照片状态，保持与后续重建同源。
 func markDispatchPhotos(cands []perstore.Candidate, copies *nameCopyBatch) {
 	for i := range cands {
-		if st := copies.state(cands[i].ID); st != "" {
-			cands[i].Photo = st
-		}
+		cands[i].Photo = copies.state(cands[i].ID)
 	}
 }
 
@@ -97,7 +95,7 @@ func (w *dispatchWork) prepare() error {
 
 // dispatchSet 候选的现行工作和整条经办链都进同一摘要。
 func (w *dispatchWork) dispatchSet() (perstore.CandidateSet, error) {
-	set, err := entryNameSet(w.ctx, w.tx, entrySetInput{Docket: w.in.Docket, Cands: w.hit.cands, At: w.in.At})
+	set, err := entryNameSet(w.ctx, w.tx, entrySetInput{Docket: w.in.Docket, Aliases: w.in.aliases, Cands: w.hit.cands, At: w.in.At})
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
@@ -343,31 +341,5 @@ func currentOwner(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (ownerSt
 
 // tenantAliases 与审批入口同源建立企业内归并链，缺失目标不能继续。
 func tenantAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant)).
-		Select(p.FieldID, p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return mergeAliases(rows)
-}
-
-// mergeAliases 只接受已生效归并且有目标键的别名。
-func mergeAliases(rows []*ent.HcmPerPerson) (map[string]string, error) {
-	names := map[int64]string{}
-	for _, r := range rows {
-		names[r.ID] = r.PersonKey
-	}
-	// 只有生效归并才映射到目标自然人键。
-	out := map[string]string{}
-	for _, r := range rows {
-		if r.CanonicalID == nil {
-			continue
-		}
-		key := names[*r.CanonicalID]
-		if key == "" || r.State != "MERGED" {
-			return nil, roles.ErrConflict
-		}
-		out[r.PersonKey] = key
-	}
-	return out, nil
+	return perstore.PersonnelAliases(ctx, tx, tenant)
 }
