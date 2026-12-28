@@ -108,7 +108,7 @@ func TestPER0042ArrivalReportInspectVerifiesMessage(t *testing.T) {
 	require.Zero(t, x.db.Client.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.KindIn("VERIFY", "INVALID")).CountX(x.ctx))
 }
 
-// TestPER0042ArrivalVerifyValidStillBlocksClose 核实消息属实后仍不得按未到确认或终止。
+// TestPER0042ArrivalVerifyValidStillBlocksClose 核实消息属实后仍不得按未到确认。
 func TestPER0042ArrivalVerifyValidStillBlocksClose(t *testing.T) {
 	a, q := waiting43(t, "PENDING")
 	day := a.before.BusinessDate.Format(time.DateOnly)
@@ -117,8 +117,49 @@ func TestPER0042ArrivalVerifyValidStillBlocksClose(t *testing.T) {
 	msg := a.arrival42(t, "message", a.messageBody42(day, "81"), 200)
 	a.verify42(t, verify42Case{msg["arrivalId"].(string), "VERIFY", "门店核实消息属实且本人已到", 200})
 	a.officer.call(t, approvalPath+"preview", q, 409)
-	blocked := a.blockArrivalMessage43(t)
-	a.checker.call(t, approvalPath+"preview", endRequest(blocked), 409)
+}
+
+// TestPER0042ArrivalVerifiedMessageStop 已来消息核实属实后补报到亲验，仍可受阻后独立终止。
+func TestPER0042ArrivalVerifiedMessageStop(t *testing.T) {
+	x, a := approved0043(t)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	msg := a.arrival42(t, "message", a.messageBody42(day, "82"), 200)
+	a.verify42(t, verify42Case{msg["arrivalId"].(string), "VERIFY", "门店核实本人已到", 200})
+	a.officer.call(t, approvalPath+"preview", cancel0017(a.ready, "NO_SHOW"), 409)
+	report := a.report42(t, day, "84")
+	a.inspect42(t, report["arrivalId"].(string), 200)
+	x.closeVerified42(t, a, report)
+}
+
+// TestPER0042ArrivalVerifiedIssueStop 资料确有错只能受阻后独立终止，不得确认或报未入职。
+func TestPER0042ArrivalVerifiedIssueStop(t *testing.T) {
+	for _, kind := range []string{"OBJECTION", "MISMATCH"} {
+		t.Run(kind, func(t *testing.T) {
+			x, a := approved0043(t)
+			report := a.report42(t, a.before.BusinessDate.Format(time.DateOnly), "85")
+			a.inspect42(t, report["arrivalId"].(string), 200)
+			issue := a.arrival42(t, "objection", a.objectionBody42(t, kind, "证件号码有误"), 200)
+			a.verify42(t, verify42Case{issue["arrivalId"].(string), "VERIFY", "核实证件号码确有误", 200})
+			// 亲验不能覆盖属实的资料错误。
+			a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+			a.officer.call(t, approvalPath+"preview", cancel0017(a.ready, "NO_SHOW"), 409)
+			x.closeVerified42(t, a, report)
+		})
+	}
+}
+
+// closeVerified42 经独立处置人终止，关单证据沿用报到和当天出勤交接。
+func (x *formal0037) closeVerified42(t *testing.T, a *registeredExecution, report object) {
+	t.Helper()
+	row := a.arrivalRow42(t, report)
+	handoff := x.attendance0043(t, a, row)
+	q := endRequest(a.blockArrivalMessage43(t))
+	q["reason"] = "资料需修改且原经办绑定永久结束，终止重审"
+	x.closed0043(t, a, q)
+	stop := x.stopProof0043(t, a)
+	require.Equal(t, "REPORT", stop["state"])
+	require.EqualValues(t, row.ID, stop["report"])
+	require.EqualValues(t, handoff, stop["handoff"])
 }
 
 // TestPER0042ArrivalVerifyGuards 核实只接受已有消息、合法结果和受控原因。
