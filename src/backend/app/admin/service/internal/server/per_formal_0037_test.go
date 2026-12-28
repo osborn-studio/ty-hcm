@@ -245,8 +245,12 @@ func (x *formal0037) issueLoginName0037(key string) (string, string) {
 func (x *formal0037) issueTerms0037() object {
 	p := x.terms0037()
 	terms := object{"company": p.Company, "store": strconv.FormatUint(uint64(p.Store), 10), "position": p.Position,
-		"start": p.Start, "employment": p.Employment, "noProbation": p.NoProbation, "supervisor": p.Supervisor,
+		"start": p.Start, "employment": p.Employment, "supervisor": p.Supervisor,
 		"seat": p.Seat, "payGroup": p.PayGroup, "amount": p.Amount}
+	// 发单只接受规范 JSON，约定试用时省略布尔默认值。
+	if p.NoProbation {
+		terms["noProbation"] = true
+	}
 	if p.ProbationEnd != "" {
 		terms["probationEnd"] = p.ProbationEnd
 	}
