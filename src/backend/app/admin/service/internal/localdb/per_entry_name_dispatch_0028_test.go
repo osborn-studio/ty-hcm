@@ -109,3 +109,26 @@ func TestPER0028FirstAlias(t *testing.T) {
 	saved := c.HcmPerEvidence.Query().Where(evidence.RevisionID(d.RevisionID), evidence.EventKey("NAME_SET"), evidence.Edition(d.MatchEpoch)).OnlyX(f.ctx)
 	require.NotEmpty(t, saved.Digest)
 }
+
+// TestPER0028NameDependencies 缺少查重仓储或提交命令时原单、证据、任务必须一起回滚。
+func TestPER0028NameDependencies(t *testing.T) {
+	for _, missing := range []string{"keys", "command"} {
+		t.Run(missing, func(t *testing.T) {
+			f := issuedGuard(t)
+			w := f.dispatchDraft28(t, false)
+			if missing == "keys" {
+				w.Store.Keys = nil
+			} else {
+				w.Command = 0
+			}
+			before := f.db.Client.HcmPerDocket.Query().OnlyX(f.ctx)
+			require.ErrorIs(t, f.write(func(tx *ent.Tx) error { return data.SaveEntryForm(f.ctx, tx, w) }), data.ErrPERDependency)
+			// 不得因为缺少依赖而跳过核对后进入核验。
+			after := f.db.Client.HcmPerDocket.Query().OnlyX(f.ctx)
+			require.Equal(t, before.Stage, after.Stage)
+			require.Equal(t, before.Version, after.Version)
+			require.Zero(t, f.db.Client.HcmPerEvidence.Query().Where(evidence.EventKey("NAME_SET")).CountX(f.ctx))
+			require.Zero(t, f.db.Client.HcmPerReview.Query().Where(review.Kind("NAME")).CountX(f.ctx))
+		})
+	}
+}

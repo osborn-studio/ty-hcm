@@ -69,9 +69,7 @@ func (f *entryGuard) materials25(t *testing.T) data.EntryMaterials {
 	t.Helper()
 	w := f.activeForm(t)
 	w.Truth, w.Submit = 0, false
-	s := w.Session
-	actor := roles.Actor{TenantID: s.Tenant, UserID: s.User, MembershipID: s.Member, BookID: s.Book, Epoch: 1}
-	return data.EntryMaterials{Store: f.store25(t, actor), Write: w, Command: f.command("entry-material", "registration")}
+	return data.EntryMaterials{Store: w.Store, Write: w, Command: f.command("entry-material", "registration")}
 }
 
 // upload25 首块之前的意图和实际合件指向同一原单本版。
