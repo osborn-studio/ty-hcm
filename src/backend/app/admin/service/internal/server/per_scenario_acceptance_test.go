@@ -32,7 +32,7 @@ func TestPER0071Scenarios(t *testing.T) {
 }
 
 // 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "c883362595f006ce01456a2dc6ce0e6089d39b17b39b3d5949e184e161f9e44c"
+const reviewed71 = "ee26687659109422b238611b2a3adb292efc7a7e1f783a13c9bef4fdff3a6e49"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {

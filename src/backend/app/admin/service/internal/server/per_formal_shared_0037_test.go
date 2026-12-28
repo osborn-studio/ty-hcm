@@ -20,9 +20,10 @@ import (
 
 // known0037 原账号由第一单的受理结果取得，指向原本人的实际绑定。
 type known0037 struct {
-	person *ent.HcmPerPerson // 确认过的人员
-	source *ent.HcmPerDocket // 已生效的首次原单
-	owner  data.EntryOwner   // 原账号与绑定
+	supplied string            // 原件清除后只能用本次重新提供的证件核对保留标记
+	person   *ent.HcmPerPerson // 确认过的人员
+	source   *ent.HcmPerDocket // 已生效的首次原单
+	owner    data.EntryOwner   // 原账号与绑定
 }
 
 // existing0037 既有人员选项只选择原证件的来源，仍须在发单事务重新核对。
@@ -68,7 +69,7 @@ func (x *formal0037) identify0037(tx *ent.Tx, a *data.EntryRegistration) error {
 	}
 	d := x.prior.source
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	q, err := o.store.EntryCandidate(x.ctx, tx, d)
+	q, err := x.prior.matchQuery71(x.ctx, tx, o.store)
 	if err != nil {
 		return fmt.Errorf("原件匹配 %w", err)
 	}

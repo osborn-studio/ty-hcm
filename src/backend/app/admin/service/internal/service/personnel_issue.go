@@ -47,5 +47,9 @@ func validIssueRequest(q *api.PersonnelIssueRequest) bool {
 // issueSeal 用资料服务真实密封安排和代录原因，失败必须回滚开户与登记。
 func (s *Platform) issueSeal(ctx context.Context, tx *ent.Tx, id int64, plan directory.EntryIssuePlan) (data.EntryRefs, error) {
 	terms := IssuedTerms{Offer: plan.Offer, Proxy: ProxyReason{Kind: plan.Proxy.Kind, Detail: plan.Proxy.Detail}}
-	return terms.Seal(s.Materials(plan.Tenant), plan.Issue)(ctx, tx, id)
+	store := s.Materials(plan.Tenant)
+	refs, err := terms.Seal(store, plan.Issue)(ctx, tx, id)
+	// 只在普通发单路径装配，按原内容重开继续走其独立的复用规则。
+	refs.Rehire = &data.RehireCopy{Store: store, Access: plan.Rehire}
+	return refs, err
 }
