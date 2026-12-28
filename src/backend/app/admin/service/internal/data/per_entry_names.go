@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
@@ -58,6 +59,7 @@ func (r SecretRepo) entryPair(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDo
 
 // entryNameRows 只锁本单两份仍开放且未清除的密文，缺失即视为未核。
 func (r SecretRepo) entryNameRows(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, form FormContent) ([]*ent.HcmPerSecret, error) {
+	// 共用现值可引用本人在其他原单的密文，范围由后续用途登记核对。
 	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(row.TenantID), s.IDIn(form.Fields["name"].Ref, form.Fields["identity.number"].Ref),
 		entrySecrets(row), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(rows) != 2 {
@@ -75,20 +77,102 @@ func namedPair(row *ent.HcmPerDocket, form FormContent, rows []*ent.HcmPerSecret
 	if nameRow.Item != "NAME" || idRow.Item != "ID" {
 		return entryPair{}, errSecret
 	}
+	// 共用现值按只读用途登记，本人新填仍按本修订的对应字段登记。
+	nameScope, idScope := entryScopes(row, form)
 	return entryPair{row: row, kind: form.Originals.Document,
-		name: Comparison{Value: reference(nameRow).Freeze(), Scope: namePayloadScope(row, form, "name", "name")},
-		id:   Comparison{Value: reference(idRow).Freeze(), Scope: namePayloadScope(row, form, "identity.number", "identity.number")}}, nil
+		name: Comparison{Value: reference(nameRow).Freeze(), Scope: nameScope},
+		id:   Comparison{Value: reference(idRow).Freeze(), Scope: idScope}}, nil
 }
 
-// namePayloadScope 共用资料沿用换版登记的使用范围，自有字段按本单原修订登记。
-func namePayloadScope(row *ent.HcmPerDocket, form FormContent, field, key string) string {
-	if form.Fields[field].Source == "SHARED" {
-		return entryUse(row, 0, "shared/"+key).Scope
+// entryScopes 四项共用现值有独立用途键，不能按本人新填的用途读取。
+func entryScopes(row *ent.HcmPerDocket, form FormContent) (string, string) {
+	nameScope, idScope := entryUse(row, 0, "name").Scope, entryUse(row, 0, "identity.number").Scope
+	if form.Fields["name"].Source == "SHARED" {
+		nameScope = entryUse(row, 0, "shared/name").Scope
 	}
-	return entryUse(row, 0, field).Scope
+	if form.Fields["identity.number"].Source == "SHARED" {
+		idScope = entryUse(row, 0, "shared/identity.number").Scope
+	}
+	return nameScope, idScope
 }
 
-// settleEntryNames 员工提交事务内按当前代重查并写入证据，缺证时保持无证据。
+// nameSubmit 提交留证所需的本单、经办和命令。
+type nameSubmit struct {
+	Docket  *ent.HcmPerDocket // 提交后的当前原单。
+	Actor   flow.Actor        // 实际提交经办。
+	Command int64             // 本次提交命令。
+	At      time.Time         // 提交时刻。
+}
+
+// SettleNames 提交事务内按当前代查重并留证，本人提交和代录完成共用。
+func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) error {
+	if r.Keys == nil || in.Command <= 0 || in.Docket == nil {
+		return nil
+	}
+	// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
+	done, err := r.namesRecorded(ctx, tx, in.Docket)
+	if err != nil || done {
+		return err
+	}
+	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
+	q, ok, err := r.entryNameQuery(ctx, tx, in.Docket)
+	if err != nil || !ok {
+		return err
+	}
+	return r.settleMatches(ctx, tx, in, q)
+}
+
+// settleMatches 候选在同事务派发，冲突只留证据不派任务。
+func (r SecretRepo) settleMatches(ctx context.Context, tx *ent.Tx, in nameSubmit, q CandidateQuery) error {
+	m, cands, err := entryMatches(ctx, tx, q)
+	if err != nil {
+		return err
+	}
+	if err = r.dispatchNames(ctx, tx, in, nameHit{match: m, cands: cands}); err != nil {
+		return err
+	}
+	if m.State == "CONFLICT" {
+		return nil
+	}
+	return r.firstNames(ctx, tx, in, m)
+}
+
+// entryNameQuery 只领取姓名和证件都已填的原单，其余合法跳过。
+func (r SecretRepo) entryNameQuery(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (CandidateQuery, bool, error) {
+	form, err := decodeForm(d)
+	if err != nil {
+		return CandidateQuery{}, false, err
+	}
+	if form.Content.Fields["name"].Ref <= 0 || form.Content.Fields["identity.number"].Ref <= 0 {
+		return CandidateQuery{}, false, nil
+	}
+	q, err := r.EntryIdentifier(ctx, tx, d)
+	return q, err == nil, err
+}
+
+// namesRecorded 同代已有证据即复用，避免重复提交追加第二份。
+func (r SecretRepo) namesRecorded(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, error) {
+	return tx.HcmPerEvidence.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.RevisionID(d.RevisionID),
+		ev.EventKey("NAME_SET"), ev.Edition(d.MatchEpoch)).Exist(ctx)
+}
+
+// firstNames 复用接手的冻结和留证函数，写当前代而不是接手后的新代。
+func (r SecretRepo) firstNames(ctx context.Context, tx *ent.Tx, in nameSubmit, m EntryNameMatch) error {
+	// 证据必须与提交命令同事务，不接受后补。
+	cmd, err := tx.HcmCommand.Get(ctx, in.Command)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	rev, err := tx.HcmRevision.Get(ctx, in.Docket.RevisionID)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	op := perstore.Takeover{Docket: in.Docket, At: in.At, Officer: in.Actor, Next: in.Actor, InProgress: FirstDockets}
+	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: in.Docket.BasisDigest, Version: rev.Version}
+	return op.FirstNames(ctx, tx, cmd, h)
+}
+
+// settleEntryNames 本人提交后重读本单并补当前经办身份，再走共用留证。
 func (w SelfWrite) settleEntryNames(ctx context.Context, tx *ent.Tx) error {
 	if w.Store.Keys == nil || w.Command <= 0 {
 		return nil
@@ -97,26 +181,12 @@ func (w SelfWrite) settleEntryNames(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
-	// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
-	done, err := w.namesRecorded(ctx, tx, d)
-	if err != nil || done {
-		return err
-	}
-	q, err := w.Store.EntryIdentifier(ctx, tx, d)
+	b, err := tx.HcmPersonBinding.Get(ctx, w.Session.Binding)
 	if err != nil {
-		return nil
+		return roles.ErrConflict
 	}
-	m, err := EntryMatches(ctx, tx, q)
-	if err != nil || m.State == "CONFLICT" {
-		return err
-	}
-	return w.firstNames(ctx, tx, d, m)
-}
-
-// namesRecorded 同代已有证据即复用，避免重复提交追加第二份。
-func (w SelfWrite) namesRecorded(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, error) {
-	return tx.HcmPerEvidence.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.RevisionID(d.RevisionID),
-		ev.EventKey("NAME_SET"), ev.Edition(d.MatchEpoch)).Exist(ctx)
+	actor := flow.Actor{MemberID: uint32(w.Session.Member), BindingID: w.Session.Binding, PersonKey: b.PersonKey}
+	return w.Store.SettleNames(ctx, tx, nameSubmit{Docket: d, Actor: actor, Command: w.Command, At: w.At})
 }
 
 // submittedDocket 提交后按当前修订重读同一原单，含刚升代的候选组代次。
@@ -126,41 +196,25 @@ func (w SelfWrite) submittedDocket(ctx context.Context, tx *ent.Tx) (*ent.HcmPer
 		d.RevisionID(w.Target.Revision), d.Kind("ENTRY")).Only(ctx)
 }
 
-// firstNames 复用接手的冻结和留证函数，写当前代而不是接手后的新代。
-func (w SelfWrite) firstNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, m EntryNameMatch) error {
-	// 证据记录人取本次本人绑定的真实自然人。
-	b, err := tx.HcmPersonBinding.Get(ctx, w.Session.Binding)
-	if err != nil {
-		return roles.ErrConflict
-	}
-	// 证据必须与提交命令同事务，不接受后补。
-	cmd, err := tx.HcmCommand.Get(ctx, w.Command)
-	if err != nil {
-		return roles.ErrConflict
-	}
-	rev, err := tx.HcmRevision.Get(ctx, d.RevisionID)
-	if err != nil {
-		return roles.ErrConflict
-	}
-	actor := flow.Actor{MemberID: uint32(w.Session.Member), BindingID: w.Session.Binding, PersonKey: b.PersonKey}
-	op := perstore.Takeover{Docket: d, At: w.At, Officer: actor, Next: actor, InProgress: FirstDockets}
-	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: d.BasisDigest, Version: rev.Version}
-	return op.FirstNames(ctx, tx, cmd, h)
-}
-
 // EntryMatches 与审批查重共用原件标记和整组锁定，结论仅取当前代。
 func EntryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameMatch, error) {
+	m, _, err := entryMatches(ctx, tx, q)
+	return m, err
+}
+
+// entryMatches 同一次锁定同时给出结论和候选全集，派发不再查第二遍。
+func entryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameMatch, []perstore.Candidate, error) {
 	cands, err := LockCandidates(ctx, tx, q)
 	if err != nil || len(cands) == 0 {
-		return EntryNameMatch{State: "NONE"}, err
+		return EntryNameMatch{State: "NONE"}, cands, err
 	}
 	ids, strong, weak := candidateIDs(cands)
 	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
 	if err != nil || len(people) != len(ids) {
-		return EntryNameMatch{}, roles.ErrConflict
+		return EntryNameMatch{}, nil, roles.ErrConflict
 	}
 	state, _ := per.ClassifyMatch(strong, weak)
-	return EntryNameMatch{People: people, State: state}, nil
+	return EntryNameMatch{People: people, State: state}, cands, nil
 }
 
 // candidateIDs 只按证件强命中区分唯一同一人，其余同名都进入人工核对。

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/perfile"
@@ -49,8 +48,6 @@ func openingFile60(t *testing.T, x *formal0037) string {
 // openFirst60 复用正式配置，在确认前没有任何雇佣，核对成功后同号回查原工作。
 func openFirst60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
 	t.Helper()
-	o := &originals21{approvalEnv: x.approvalEnv, store: x.store}
-	x.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	perDirect(t, x.fixture, x.maker.User.UserID, "enroll_submit")
 	perDirect(t, x.fixture, x.checkerHR.User.UserID, "enroll_check")
 	perDirect(t, x.fixture, x.maker.User.UserID, "enroll_check")

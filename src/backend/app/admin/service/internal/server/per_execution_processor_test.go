@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/accounts"
 	"go-wind-admin/app/admin/service/internal/adminchange"
 	"go-wind-admin/app/admin/service/internal/allocation"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/server"
@@ -74,12 +76,20 @@ func restartPersonnel(t *testing.T, f *fixture) {
 	auth, r := identity.New(db, f.key), roles.New(db)
 	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, r), Authority: adminchange.New(r)}
 	platform := service.NewPlatform(auth, r, accounts.New(r, auth), m)
-	// 重启使用同一测试企业的资料仓储，不能从人员明文补回。
-	platform.Materials, platform.Database = f.platform.Materials, f.db.Client
-	next := server.NewHTTP(platform)
-	// 重启后的平台即测试观察的唯一实例，后续装配的仓储和密钥由此生效。
-	f.platform, f.http = platform, next
+	platform.Database = f.db.Client
+	f.http = restartedHTTP(platform, f)
+	f.platform = platform
 	f.token = perLoginHTTP(t, f, f.login).token
+}
+
+// restartedHTTP 已登记库外密钥时沿用正式材料装配，其他旧夹具保留原仓储。
+func restartedHTTP(platform *service.Platform, f *fixture) http.Handler {
+	if os.Getenv("PLAT_PER_KEYS_FILE") != "" {
+		return server.NewPersonnelHTTP(platform, f.db.Client, data.InstalledPersonnelKeys())
+	}
+	// 无密钥旧用例不得借重启获得新材料权限。
+	platform.Materials = f.platform.Materials
+	return server.NewHTTP(platform)
 }
 
 // install 在保留原身份服务时仅增加受控处理方。

@@ -31,6 +31,10 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-records/open":     path.Base(admin.OperationPersonnelRecordsOpenPersonnelRecordPair),
 	"/admin/v1/enterprise-personnel-records/inspect":  path.Base(admin.OperationPersonnelRecordsInspectPersonnelRecordPair),
 	"/admin/v1/enterprise-personnel-records/review":   path.Base(admin.OperationPersonnelRecordsReviewPersonnelRecordPair),
+	// 当面激活只记录固定方法名，凭据和口令永不进入日志。
+	"/admin/v1/enterprise-personnel-activation/issue":  path.Base(admin.OperationPersonnelActivationIssueActivation),
+	"/admin/v1/personnel-activation/consume":           path.Base(admin.OperationPersonnelActivationConsumeActivation),
+	"/admin/v1/enterprise-personnel-activation/result": path.Base(admin.OperationPersonnelActivationReadActivationResult),
 	// 本人状态独立登记，参数永不进入日志。
 	"/admin/v1/enterprise-personnel-entry/list":   path.Base(admin.OperationPersonnelEntryListMyEntries),
 	"/admin/v1/enterprise-personnel-entry/status": path.Base(admin.OperationPersonnelEntryReadMyEntryStatus),
@@ -101,7 +105,7 @@ var perHTTPActions = map[string]string{
 
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
 func isPersonnelHTTP(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
+	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/my-entry/") ||
 		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/")

@@ -27,7 +27,7 @@ import (
 // Injectors from wire.go:
 
 // wireServer 会话、账号与角色服务在本进程中各构造一次。
-func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
+func wireServer(db *ent.Client, key string, mode directory.Mode) (*http.Server, error) {
 	manager := identity.New(db, key)
 	store := roles.New(db)
 	accountsStore := accounts.New(store, manager)
@@ -41,6 +41,10 @@ func wireServer(db *ent.Client, key string, mode directory.Mode) *http.Server {
 	}
 	platform := service.NewPlatform(manager, store, accountsStore, management)
 	personnelKeys := data.InstalledPersonnelKeys()
-	httpServer := server.NewPersonnelHTTP(platform, db, personnelKeys)
-	return httpServer
+	materialWiring := server.PersonnelMaterials()
+	httpServer, err := server.PersonnelServer(platform, db, personnelKeys, materialWiring)
+	if err != nil {
+		return nil, err
+	}
+	return httpServer, nil
 }

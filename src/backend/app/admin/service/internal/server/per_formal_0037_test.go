@@ -4,22 +4,21 @@ package server_test
 import (
 	"context"
 	"crypto/rand"
-	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -145,78 +144,104 @@ func (x *formal0037) policies0037(t *testing.T) {
 	x.confirmDraft11(t, x.maker, x.checkerHR, d)
 	// 与登记、密封、核验及审批共用企业，不直接注入审批核看结论。
 	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON")
-	x.store = data.SecretRepo{DB: x.db.Client, Keys: x.keys.Tenant(1), Jobs: photoJobs0035()}
-	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
+	// 正式构造器连接本人入口、受控用途和临时件互斥，测试仅提供合成企业目录。
+	x.http = server.NewPersonnelHTTP(x.platform, x.db.Client, x.keys)
+	x.reader.http, x.checker.http = x.http, x.http
+	x.store = x.platform.Materials(1)
 	x.platform.ApprovalViews = nil
 	if x.db.Client.HcmPerPolicy.Query().Where(hcmperpolicy.StateNEQ("CONFIRMED")).ExistX(x.ctx) {
 		t.Fatal("正式政策之外还出现了其他来源")
 	}
 }
 
-// register0037 既有独立上级按任职资格核对。申请人没有任何档案或编号。
+// register0037 经前台发单入口发起，同一事务开户、登记、原单与在办占用。
 func (x *formal0037) register0037(t *testing.T) *ent.HcmPerDocket {
 	t.Helper()
-	day, err := time.Parse(time.DateOnly, x.day)
+	x.manager0037(t)
+	key := x.seedIssueRegistration0037(t)
+	got := x.reader.call(t, issuePath, x.issueRequest0037(key), 200)
+	require.Equal(t, "FILL", got["state"])
+	id, err := strconv.ParseInt(got["docketId"].(string), 10, 64)
 	ensure(t, err)
-	pos := x.manager0037(t)
-	v := x.issue0037(t)
-	pos.Subject = v.Registration.Subject
-	a := x.maker.User
-	actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
-	// 账号与企业锁位于发单事务内，事前不创建来源及修订。
-	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
-		if _, e := roles.LockPersonnel(x.ctx, tx, actor, account0037(v.Registration)); e != nil {
-			return e
-		}
-		if err := x.identify0037(tx, &v.Registration); err != nil {
-			return err
-		}
-		return x.seal0037(tx, v, pos, day)
-	})
-	ensure(t, result.Err)
-	return x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.SubjectKey(v.Registration.Subject), hcmperdocket.CompanyKey(v.Registration.Company)).OnlyX(x.ctx)
+	return x.db.Client.HcmPerDocket.GetX(x.ctx, id)
 }
 
-// issue0037 本次真实经办人、已核本人及一次发单命令。
-func (x *formal0037) issue0037(t *testing.T) data.EntryIssue {
+// seedIssueRegistration0037 先按原证件核对既有本人，再预置本次已核登记。
+func (x *formal0037) seedIssueRegistration0037(t *testing.T) string {
 	t.Helper()
-	db, ctx, u := x.db.Client, x.ctx, x.maker.User
-	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(u.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
-	g := data.EntryRegistration{Tenant: u.TenantID, Book: u.BookID, Issuer: u.MembershipID, Company: x.person.Company, Key: rand.Text(), Subject: x.person.Subject,
-		VerifiedRef: "verified", BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: x.person.Login, Name: x.person.Name, At: time.Now().UTC()}
-	g.Command = db.HcmCommand.Create().SetTenantID(int64(g.Tenant)).SetBookID(g.Book).SetActorKey(b.PersonKey).SetActionCode("PER_ISSUE").
-		SetObjectKey(g.Key).SetRequestKey(rand.Text()).SetRequestDigest(g.BodyDigest).SetTraceID(rand.Text()).SetOutcome("ACCEPTED").SetResultRef("accepted").SaveX(ctx).ID
-	// 只按当前登记真实归根，禁止预分配正式人员。
-	g.AfterVerified = data.AssociateEntry(g.Tenant)
+	key := "reg-" + rand.Text()
+	subject, verified := x.person.Subject, "verified"
+	// 复用既有人员时先按原证件核实身份并记下受控引用。
 	if x.prior != nil {
-		g.Owner, g.VerifiedRef = &x.prior.owner, ""
+		v := data.EntryRegistration{Tenant: x.maker.User.TenantID, Book: x.maker.User.BookID, Issuer: x.maker.User.MembershipID,
+			Company: x.person.Company, Key: key, Subject: subject, BodyDigest: strings.Repeat("a", 64),
+			ScopeDigest: strings.Repeat("b", 64), Login: x.person.Login, Name: x.person.Name, At: time.Now().UTC()}
+		v.Owner = &x.prior.owner
+		// 同一事务持人员锁，确保原归属未被并发改变。
+		result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
+			a := x.maker.User
+			actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
+			// 锁内复核原账号和证件归属。
+			if _, e := roles.LockPersonnel(x.ctx, tx, actor, account0037(v)); e != nil {
+				return e
+			}
+			return x.identify0037(tx, &v)
+		})
+		ensure(t, result.Err)
+		subject, verified = v.Subject, v.VerifiedRef
 	}
-	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"}
-	return data.EntryIssue{Registration: g, Binding: b.ID, Store: 4001, Start: x.day, Mode: x.mode0036(), Writable: fields}
+	return x.seedRegistration0037(t, key, subject, verified)
 }
 
-// seal0037 密封时工资与单位来自正式组合，门店与上级由发单岗位重新核准。
-func (x *formal0037) seal0037(tx *ent.Tx, v data.EntryIssue, pos data.IssuePosition, day time.Time) error {
-	q := perstore.Lookup{Tenant: 1, Book: x.book.ID, Store: "4001", Day: day}
-	duty, err := q.Duty(x.ctx, tx.Client(), perstore.DutyRequest{Company: x.person.Company, Group: "pay2"})
-	if err != nil {
-		return fmt.Errorf("取正式职责 %w", err)
-	}
+// issueRequest0037 只提交已核登记和本次用工安排，员工账号与范围由服务端核对。
+func (x *formal0037) issueRequest0037(key string) object {
 	p := x.terms0037()
-	terms := per.IssueTerms{PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit, NoTrial: true, Capacity: p.Seat, Reason: p.ExemptReason}
-	terms.Arrangement = per.EntryArrangement{Company: p.Company, Store: "4001", Position: p.Position, Relation: x.person.Relation, Start: x.day, Supervisor: p.Supervisor, PayAmount: p.Amount}
-	a, err := pos.Arrange(x.ctx, tx, terms)
-	if err != nil {
-		return fmt.Errorf("岗位 %w", err)
+	login, name := x.person.Login, x.person.Name
+	// 复用原账号时不改原登录名和姓名。
+	if x.prior != nil {
+		login, name = "reuse-"+key, "复用原账号"
 	}
-	// 使用第 4 批的密封格式与传递用途。
-	plan, err := p.Resolve(per.EntryCatalog{Company: a.Company, Store: 4001, Position: a.Position, Department: a.Department, Worksite: a.Location, Eligible: []string{a.Supervisor}, CanExempt: p.Employment == "LABOR", PayGroup: p.PayGroup, Currency: duty.Currency, Unit: duty.Unit})
-	if err != nil {
-		return err
+	// 发单只提交登记和本次选择，服务端复核组织和账号。
+	q := object{"registration": key, "login": login, "name": name, "mode": x.mode0036(), "terms": issueTerms0037(p),
+		"requestId": rand.Text(), "confirmed": true}
+	// 代录发单只追加原因，不携带其他身份字段。
+	if x.mode0036() == "PROXY" {
+		x.proxyRequest0037(q)
 	}
-	seal := (service.IssuedTerms{Offer: plan, Proxy: x.proxy}).Seal(x.store, v)
-	_, err = data.IssueEntry(x.ctx, tx, v, seal)
-	return err
+	return q
+}
+
+// issueTerms0037 把已核用工安排投影成发单请求字段。
+func issueTerms0037(p per.EntryTerms) object {
+	terms := object{"company": p.Company, "store": strconv.FormatUint(uint64(p.Store), 10), "position": p.Position,
+		"start": p.Start, "employment": p.Employment, "noProbation": p.NoProbation, "supervisor": p.Supervisor,
+		"seat": p.Seat, "payGroup": p.PayGroup, "amount": p.Amount}
+	// 试用末日和免占原因只在明确存在时提交。
+	if p.ProbationEnd != "" {
+		terms["probationEnd"] = p.ProbationEnd
+	}
+	if p.ExemptReason != "" {
+		terms["exemptReason"] = p.ExemptReason
+	}
+	return terms
+}
+
+// proxyRequest0037 把本次代录原因追加到发单请求。
+func (x *formal0037) proxyRequest0037(q object) {
+	q["proxyKind"] = x.proxy.Kind
+	// 其他原因必须带具体说明。
+	if x.proxy.Detail != "" {
+		q["proxyDetail"] = x.proxy.Detail
+	}
+}
+
+// seedRegistration0037 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。
+func (x *formal0037) seedRegistration0037(t *testing.T, key, subject, verified string) string {
+	t.Helper()
+	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
+		SetCompanyKey(x.person.Company).SetRegKey(key).SetSubjectKey(subject).SetState("VERIFIED").SetVerifiedRef(verified).
+		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
+	return key
 }
 
 // TestPER0037FormalCycle 第一份新单不得依赖旧来源或旧占编批准件。

@@ -79,6 +79,9 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelReissueHTTPServer(s, svc)
 		// 代录、逐项核验、当面核对和审批原件核看同样只在选账整合服务注册。
 		admin.RegisterPersonnelVerifyHTTPServer(s, svc)
+		// 当面激活的三个入口共用同一登录会话和命令事务。
+		admin.RegisterPersonnelActivationHTTPServer(s, svc)
+		admin.RegisterPersonnelIssueHTTPServer(s, svc)
 	}
 }
 

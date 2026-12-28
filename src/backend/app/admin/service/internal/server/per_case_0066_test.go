@@ -21,9 +21,10 @@ func actions66() map[string]map[string]string {
 		"PersonnelReissue":  {"reopen": "ReissueEntry"},
 		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":   {"receipt": "ReadLegacyReceipt"},
-		"PersonnelVerify":   {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "material/view": "ViewEntryMaterial",
+		"PersonnelVerify": {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "material/view": "ViewEntryMaterial",
 			"material/shown": "AckEntryMaterialView", "item/verify": "VerifyEntryItem", "dispute/resolve": "ResolveEntryDispute",
 			"proxy/witness": "WitnessEntryProxy", "read": "ReadEntryVerification", "original/view": "ViewApprovalOriginal", "original/shown": "AckApprovalOriginal"},
+		"PersonnelIssue": {"drafts/issue": "IssuePersonnelEntry"},
 	}
 }
 
@@ -40,6 +41,8 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 		return admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"
 	case "PersonnelVerify":
 		return admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"
+	case "PersonnelIssue":
+		return admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"
 	default:
 		// 办理人和资料矩阵沿用同一描述符。
 		return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
@@ -105,7 +108,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 24 || len(perRoutesIndex(extra)) != 24 {
+	if len(extra) != 25 || len(perRoutesIndex(extra)) != 25 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

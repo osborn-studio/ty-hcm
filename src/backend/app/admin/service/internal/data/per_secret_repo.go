@@ -22,19 +22,21 @@ type SecretRepo struct {
 	DB              *ent.Client                                                // 用于建立查阅凭据的独立事务
 	Keys            *SecretKeys                                                // 库外核准的用途版本
 	Authorize       func(context.Context, *ent.Tx, SecretRead) (string, error) // 复核会话、绑定、对象、字段及动作，返回授权摘要
+	Reviewers       NameReviewers                                              // 同名候选的核对人解析，未装即不派发。
 }
 
 // SecretUse 表示已由业务层核准的单份使用范围。
 type SecretUse struct {
-	Tenant  int64      // 企业
-	Book    int64      // 办理账套
-	Command int64      // 写入依据
-	Case    int64      // 原单，可未分配
-	Person  int64      // 永久号，可未分配
-	Company string     // 所属公司
-	Subject string     // 已核主体
-	Scope   string     // 独立事项
-	Due     *time.Time // 有保留截止的用途必须指定
+	Tenant     int64      // 企业
+	Book       int64      // 办理账套
+	Command    int64      // 写入依据
+	Case       int64      // 原单，可未分配
+	Person     int64      // 永久号，可未分配
+	Employment int64      // 工作，可未分配
+	Company    string     // 所属公司
+	Subject    string     // 已核主体
+	Scope      string     // 独立事项
+	Due        *time.Time // 有保留截止的用途必须指定
 }
 
 // SecretWrite 敏感入参只在受控事务内短暂存在。ID 的 Plain 必须是已按种类规范化的完整号码，禁止结构化载荷。
@@ -141,6 +143,10 @@ func (u SecretUse) retain(ctx context.Context, tx *ent.Tx, id int64, now time.Ti
 	// 非原单来源不伪造单号。
 	if u.Case > 0 {
 		b.SetCaseID(u.Case)
+	}
+	// 工作备注与任职共用既有用途归属，供同一计期实现复核。
+	if u.Employment > 0 {
+		b.SetEmploymentID(u.Employment)
 	}
 	return b.Exec(ctx)
 }

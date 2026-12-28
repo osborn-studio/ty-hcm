@@ -30,6 +30,8 @@ var allowedActions = map[string]struct{}{
 	"ReadLegacyReceipt":  {},
 	"PreviewOpening":     {}, "SubmitOpening": {}, "ReviewOpening": {},
 	"ReissueEntry": {},
+	// 当面激活的三个入口只记录固定方法名。
+	"IssueActivation": {}, "ConsumeActivation": {}, "ReadActivationResult": {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

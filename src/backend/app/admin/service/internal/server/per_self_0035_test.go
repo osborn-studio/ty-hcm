@@ -23,9 +23,7 @@ const selfRead0037Path = "my-entry/read"
 func (x *formal0037) selfOpen0035(t *testing.T, d *ent.HcmPerDocket) (*intake0035, *fixture) {
 	t.Helper()
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	v := &intake0035{originals21: o, ctx: x.ctx}
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
 	s := x.session0037(t, v)
 	return v, x.selfLogin0037(t, v, s)
 }
