@@ -121,6 +121,12 @@ func prepare69(t *testing.T, s scale69) (probe69, []byte) {
 	if err := s.seed(t.Context(), d); err != nil {
 		t.Fatal(err)
 	}
+	// 一次性建立本随机模式的查询统计，避免刚装载的万行表被误估为单行。
+	const stats = `ANALYZE hcm_per_person, hcm_per_employment, hcm_per_segment,
+		hcm_per_identifier, hcm_per_term, hcm_per_registration, sys_org_units`
+	if _, err := d.db.ExecContext(t.Context(), stats); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.verify(t.Context(), d); err != nil {
 		t.Fatal(err)
 	}
@@ -130,4 +136,17 @@ func prepare69(t *testing.T, s scale69) (probe69, []byte) {
 		t.Fatal(err)
 	}
 	return probe69{d: d, s: s}, raw
+}
+
+// TestPER0069Statistics 装载后立即预热，不能等后台统计碰巧赶上第一轮读取。
+func TestPER0069Statistics(t *testing.T) {
+	p, _ := prepare69(t, loadScale69(false))
+	const sql = `SELECT count(DISTINCT tablename) FROM pg_stats
+	WHERE schemaname=current_schema() AND tablename IN
+	('hcm_per_person','hcm_per_employment','hcm_per_segment','hcm_per_identifier',
+	'hcm_per_term','hcm_per_registration','sys_org_units')`
+	var tables int
+	if err := p.d.db.QueryRowContext(t.Context(), sql).Scan(&tables); err != nil || tables != 7 {
+		t.Fatal("预检与读取缺少合成数据统计", tables, err)
+	}
 }
