@@ -329,6 +329,8 @@
 | `POST /admin/v1/enterprise-personnel-verify/read` | 传 `caseId` 默认只看状态。指定 `purpose` 时重新核本次身份和当前原单。VERIFY 为经办核验，PROXY 为代录重认，WITNESS 为到岗当面核对，APPROVAL 为独立审批任务。 | `TestPER0036TaskOriginals`、`TestPER0036VerifyReadRights`、`TestPER0036ProxySharedRenew`、`TestPER0036ProxyWitnessHTTP` |
 | `POST /admin/v1/enterprise-personnel-verify/material/view`、`material/shown`、`original/view`、`original/shown` | 核验、当面核对走 material，审批走 original。单件用 `caseId`、`assetId`、`edition` 查看，实际展示后另传本次 `readKey` 回执。 | `TestPER0036TaskOriginals` |
 
+仅 `purpose=VERIFY` 且核验人获准查看原件和对应项时，`items[].recognitionHint` 提供当代比对提示。未识别为 `MANUAL`，一致或未过期为 `MATCH`。不一致 `DIFFERENCE`、看不清 `BLURRED`、卡上无姓名 `UNNAMED`、已过期 `EXPIRED` 的待核项优先展示，核实后通过须填说明。该提示不含机器原文，不替代人工结论。本人声明保留未改项，换件、换人或改值后重判。见 `TestPER0036VerifyWorkerHTTP` 和 `TestPER0036ReadingNameHTTP`。
+
 `originals` 只含本步有权打开的各件定位、类别和同类序号，不能作展示凭据。核验及当面核对按权限返回 `values` 和原异议项 `disputed`，代录另回需核实的只读项版本 `checked`。审批只列当前开放任务的证件，代录时提示原因类别和确认状态，不回卡照、卡号或填写值。查阅留证不写正文。真实写入开关保持关闭。
 ### 首次入职发单接口（0034/0023 正式入口，选账模式，真实写入关闭）
 

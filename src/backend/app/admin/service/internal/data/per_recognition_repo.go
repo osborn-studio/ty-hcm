@@ -170,9 +170,7 @@ func (t *recognitionTx) permitted(ctx context.Context) bool {
 
 // reading 重拍或字段摘要变化才建立新的比对依据。
 func (t *recognitionTx) reading() *ent.HcmPerRecognitionQuery {
-	j := t.Job
-	return t.HcmPerRecognition.Query().Where(m.TenantID(j.Tenant), m.AssetID(j.Asset),
-		m.FieldCode(string(j.Field)), m.BasisDigest(j.Basis), m.State("DONE"))
+	return t.HcmPerRecognition.Query().Where(readingFilter(t.Job))
 }
 
 // task 最新一版照片、字段、引擎和业务依据共同确定唯一识别任务。

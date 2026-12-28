@@ -6248,6 +6248,9 @@ components:
                     type: string
                 manual:
                     type: boolean
+                recognitionHint:
+                    type: string
+                    description: 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
             description: 单项核验结果，说明只向有权者解封。
         EntryVerifyReadRequest:
             type: object
