@@ -4,17 +4,11 @@ package data
 import (
 	"context"
 	"encoding/json"
-	"sort"
-	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	identifier "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
-	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	profile "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
-	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
-	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	revision "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -31,34 +25,21 @@ type profileNamePayload struct {
 	} `json:"Profile"`
 }
 
-// ProfileNameState 当前资料更正查重结果及整组摘要。
-type ProfileNameState struct {
-	State        string               // NONE、UNIQUE、CANDIDATES 或 CONFLICT
-	Digest       string               // 整组候选摘要
-	CandidateIDs []int64              // 候选人员号升序
-	People       []*ent.HcmPerPerson  // 候选人员
-	Rows         []perstore.Candidate // 候选全集
-}
-
-// profileNameSource 资料更正来源适配器。
-type profileNameSource struct{}
+// ProfileNameSource 资料更正来源适配器。
+type ProfileNameSource struct{}
 
 // Query 从本单新姓名与本人现行证件重建受控查重条件，排除本人根。
-func (profileNameSource) Query(ctx context.Context, tx *ent.Tx, in NameSourceInput) (CandidateQuery, error) {
+func (ProfileNameSource) Query(ctx context.Context, tx *ent.Tx, in NameSourceInput) (CandidateQuery, error) {
 	return profileNameQuery(ctx, tx, in.Docket, in.Store)
 }
 
 // Candidates 按同一锁内全集重建整组摘要，和首次派发保持同源。
-func (profileNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSourceInput, q CandidateQuery) (perstore.CandidateSet, error) {
-	cands, err := LockCandidates(ctx, tx, q)
-	if err != nil {
-		return perstore.CandidateSet{}, err
-	}
-	return entryNameSet(ctx, tx, entrySetInput{Docket: in.Docket, Cands: cands, At: in.At})
+func (ProfileNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSourceInput, q CandidateQuery) (perstore.CandidateSet, error) {
+	return (entryNameSource{}).Candidates(ctx, tx, in, q)
 }
 
 // Originals 同名核对只交候选独立副本，申请人新名证明不混入候选原件集。
-func (profileNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceInput, v per.ViewRoute) ([]per.Original, error) {
+func (ProfileNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceInput, v per.ViewRoute) ([]per.Original, error) {
 	k, d := in.Command, in.Docket
 	if in.Review == nil || d == nil || d.MatchEpoch != k.Set.Epoch || d.OwnerEpoch != v.OwnerEpoch || d.BasisDigest != k.Set.Basis {
 		return nil, roles.ErrConflict
@@ -148,159 +129,29 @@ func profileDocumentMarker(ctx context.Context, tx *ent.Tx, tenant, personID int
 	return ident.Namespace, *sec.Marker, nil
 }
 
-// ProfileNameCheck 重算当前候选、整组摘要和判定，不写入证据或任务。
-func ProfileNameCheck(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, store SecretRepo, at time.Time) (ProfileNameState, error) {
-	q, err := profileNameQuery(ctx, tx, d, store)
-	if err != nil {
-		return ProfileNameState{}, err
-	}
-	cands, err := LockCandidates(ctx, tx, q)
-	if err != nil {
-		return ProfileNameState{}, err
-	}
-	set, err := entryNameSet(ctx, tx, entrySetInput{Docket: d, Cands: cands, At: at})
-	if err != nil {
-		return ProfileNameState{}, err
-	}
-	out := ProfileNameState{Digest: set.Digest(), Rows: cands}
-	if len(cands) == 0 {
-		out.State = "NONE"
-		out.CandidateIDs = []int64{}
-		return out, nil
-	}
-	ids, strong, weak := candidateIDs(cands)
-	people, err := tx.HcmPerPerson.Query().Where(person.TenantID(d.TenantID), person.IDIn(ids...)).Order(ent.Asc(person.FieldID)).All(ctx)
-	if err != nil || len(people) != len(ids) {
-		return ProfileNameState{}, roles.ErrConflict
-	}
-	state, _ := per.ClassifyMatch(strong, weak)
-	out.State, out.CandidateIDs, out.People = state, ids, people
-	return out, nil
-}
-
-// SettleProfileNames 在提交或重派事务写当前代空组/整组证据并派共用同名任务。
-func (r SecretRepo) SettleProfileNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, command int64, at time.Time) error {
-	if r.Keys == nil || tx == nil || d == nil || command <= 0 {
-		return roles.ErrConflict
-	}
-	if _, err := tx.HcmCommand.Get(ctx, command); err != nil {
-		return roles.ErrConflict
-	}
-	done, err := r.namesRecorded(ctx, tx, d)
-	if err != nil || done {
-		return err
-	}
-	state, err := ProfileNameCheck(ctx, tx, d, r, at)
+// SettleProfileNames 复用共用派发、独立副本与空组证据，强证件冲突不能送审。
+func (in NameSourceInput) SettleProfileNames(ctx context.Context, tx *ent.Tx, command int64) error {
+	d := in.Docket
+	q, err := (ProfileNameSource{}).Query(ctx, tx, in)
 	if err != nil {
 		return err
 	}
-	if state.State == "UNIQUE" || state.State == "CONFLICT" {
+	match, cands, err := entryMatches(ctx, tx, q)
+	if err != nil {
+		return err
+	}
+	if match.State != "NONE" && match.State != "CANDIDATES" {
 		return roles.ErrConflict
 	}
+	// 经办以锁内现任为准，不能由核对人替代。
 	owner, err := currentOwner(ctx, tx, d)
 	if err != nil {
 		return err
 	}
 	actor := flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: d.OwnerBindingID, PersonKey: owner.personKey}
-	in := nameSubmit{Docket: d, Actor: actor, Command: command, At: at}
-	if state.State == "CANDIDATES" {
-		hit := nameHit{match: EntryNameMatch{State: "CANDIDATES", People: state.People}, cands: state.Rows}
-		if err = r.dispatchNames(ctx, tx, in, hit); err != nil {
-			return err
-		}
-	}
-	return r.firstNames(ctx, tx, in, EntryNameMatch{State: state.State, People: state.People})
-}
-
-// RefreshProfileNames 候选组变化时作废旧组、升代并重建，不改变原审批步骤。
-func (r SecretRepo) RefreshProfileNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, at time.Time) (bool, error) {
-	if r.Keys == nil || tx == nil || d == nil {
-		return false, roles.ErrConflict
-	}
-	state, err := ProfileNameCheck(ctx, tx, d, r, at)
-	if err != nil {
-		return false, err
-	}
-	if state.State == "UNIQUE" || state.State == "CONFLICT" {
-		return false, roles.ErrConflict
-	}
-	rows, err := activeProfileNames(ctx, tx, d)
-	if err != nil {
-		return false, err
-	}
-	if state.State == "NONE" {
-		if len(rows) == 0 {
-			return false, nil
-		}
-		return true, r.refreshProfileNames(ctx, tx, d, rows, at)
-	}
-	if sameProfileNames(rows, state) {
-		return false, nil
-	}
-	return true, r.refreshProfileNames(ctx, tx, d, rows, at)
-}
-
-// refreshProfileNames 旧组逐行失效关池，升代后按最新候选重写证据和任务。
-func (r SecretRepo) refreshProfileNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, rows []*ent.HcmPerReview, at time.Time) error {
-	if len(rows) > 0 {
-		ids := make([]int64, 0, len(rows))
-		for _, row := range rows {
-			ids = append(ids, row.ID)
-		}
-		if err := tx.HcmPerReview.Update().Where(review.TenantID(d.TenantID), review.BookID(d.BookID), review.IDIn(ids...), review.StateNEQ("INVALID")).
-			SetState("INVALID").SetUpdatedAt(at).AddVersion(1).Exec(ctx); err != nil {
-			return err
-		}
-		if err := tx.HcmPerTaskPool.Update().Where(pool.TenantID(d.TenantID), pool.BookID(d.BookID), pool.ReviewIDIn(ids...), pool.ClosedAtIsNil()).
-			SetClosedAt(at).SetUpdatedAt(at).AddVersion(1).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	command, err := profileNameCommand(ctx, tx, d)
-	if err != nil {
+	sub := nameSubmit{Docket: d, Actor: actor, Command: command, At: in.At}
+	if err = in.Store.dispatchNames(ctx, tx, sub, nameHit{match: match, cands: cands}); err != nil {
 		return err
 	}
-	epoch := d.MatchEpoch + 1
-	if _, err = tx.HcmPerDocket.UpdateOneID(d.ID).SetMatchEpoch(epoch).SetUpdatedAt(at).AddVersion(1).Save(ctx); err != nil {
-		return err
-	}
-	d.MatchEpoch, d.Version = epoch, d.Version+1
-	return r.SettleProfileNames(ctx, tx, d, command, at)
-}
-
-// activeProfileNames 当前有效组，已作废旧代不再参与比对。
-func activeProfileNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) ([]*ent.HcmPerReview, error) {
-	return tx.HcmPerReview.Query().Where(review.TenantID(d.TenantID), review.BookID(d.BookID), review.RevisionID(d.RevisionID),
-		review.Kind("NAME"), review.StateNEQ("INVALID")).Order(ent.Asc(review.FieldCandidateID), ent.Asc(review.FieldID)).All(ctx)
-}
-
-// sameProfileNames 人数、候选号和整组摘要全部一致才视为同组。
-func sameProfileNames(rows []*ent.HcmPerReview, state ProfileNameState) bool {
-	if len(rows) != len(state.CandidateIDs) || state.Digest == "" {
-		return false
-	}
-	ids := make([]int64, 0, len(rows))
-	for _, row := range rows {
-		if row.CandidateID == nil || row.SetDigest == nil || *row.SetDigest != state.Digest {
-			return false
-		}
-		ids = append(ids, *row.CandidateID)
-	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	for i := range ids {
-		if ids[i] != state.CandidateIDs[i] {
-			return false
-		}
-	}
-	return true
-}
-
-// profileNameCommand 复用提交命令记入新代证据，缺原始命令即拒绝重派。
-func profileNameCommand(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (int64, error) {
-	rows, err := tx.HcmPerEvidence.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.RevisionID(d.RevisionID),
-		ev.EventKey("NAME_SET")).Order(ent.Desc(ev.FieldID)).Limit(1).All(ctx)
-	if err == nil && len(rows) == 1 && rows[0].CommandID > 0 {
-		return rows[0].CommandID, nil
-	}
-	return 0, roles.ErrConflict
+	return in.Store.firstNames(ctx, tx, sub, match)
 }

@@ -174,11 +174,8 @@ func (s *Platform) nameEvidence(session *directory.ProfileSession, x identityEvi
 	if err != nil || !doc {
 		return IdentityChecks{}, evidenceError(err)
 	}
-	same, err := session.NameExists(x.repo.target.Person, x.c.Value)
-	if err != nil {
-		return IdentityChecks{}, err
-	}
-	return IdentityChecks{ProofRef: x.proof.ID, MatchClear: !same, DocumentName: doc, Holder: card, EffectiveDay: x.day}, nil
+	// 同名候选由送审事务在企业锁内统一核查和派发。
+	return IdentityChecks{ProofRef: x.proof.ID, DocumentName: doc, Holder: card, EffectiveDay: x.day}, nil
 }
 
 // documentEvidence 改证件重查号码规则、有效期和过期另行核实说明。

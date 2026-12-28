@@ -9,9 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/directory"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/server"
-	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // profileNameCatalog26 同时登记资料更正和同名核对两项正式目录。
@@ -22,22 +20,7 @@ func profileNameCatalog26(rows []object) []object {
 // startProfileNameFormal26 按正式切换流程安装资料更正、同名核对和原终审人权限。
 func startProfileNameFormal26(t *testing.T) *formal0037 {
 	t.Helper()
-	t.Setenv(legacySwitch18, "1")
-	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
-	dir := t.TempDir()
-	t.Setenv("PLAT_PER_SOURCE_DIR", dir)
-	options := formalOptions0037{Extend: profileNameCatalog26}
-	f := personnelFixture(t, options.catalog0037)
-	id, login := bindEditor(t, f)
-	for _, action := range []string{"entry", per.ConfigLoad, "upload", "withdraw", "verify"} {
-		perDirect(t, f, id, action)
-	}
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	book := f.db.Client.HcmBook.Query().OnlyX(ctx)
-	a := approvalChecker(t, &matchEnv{"4001", f, perLoginHTTP(t, f, login), book, dir})
-	perDirect(t, f, a.account, per.ConfigConfirm)
-	perDirect(t, f, a.account, "checkName")
-	x := options.begin0037(t, a, ctx)
+	x := startNameFormalWith0037(t, profileNameCatalog26)
 	x.store.Reviewers = directory.DispatchNameReviewers
 	profileRule26(t, x)
 	return x

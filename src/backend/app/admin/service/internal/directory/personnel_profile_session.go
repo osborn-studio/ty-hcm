@@ -12,14 +12,15 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/orgclock"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
@@ -172,16 +173,61 @@ func (p *ProfileSession) mainSegments(uses []data.ProfileUse, at time.Time) (map
 	for _, use := range uses {
 		ids = append(ids, use.Work)
 	}
-	rows, err := p.x.Tx.HcmPerSegment.Query().Where(hcmpersegment.EmploymentIDIn(ids...), hcmpersegment.Kind("PRIMARY"),
-		hcmpersegment.ValidFromLTE(at), hcmpersegment.Or(hcmpersegment.ValidUntilIsNil(), hcmpersegment.ValidUntilGT(at)), hcmpersegment.ReplacedByIsNil()).All(p.x.ctx)
+	days, err := p.profileDays(uses, at)
+	if err != nil {
+		return nil, err
+	}
+	// 日期列按雇佣原账套业务日筛选，避免驱动把办理时刻转换为主机日期。
+	rows, err := p.x.Tx.HcmPerSegment.Query().Where(hcmpersegment.EmploymentIDIn(ids...), hcmpersegment.Kind("PRIMARY"), hcmpersegment.ReplacedByIsNil()).All(p.x.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return currentMainSegments(rows, days)
+}
+
+// profileDays 批量读取每份工作原账套的时区。
+func (p *ProfileSession) profileDays(uses []data.ProfileUse, at time.Time) (map[int64]string, error) {
+	ids := make([]int64, 0, len(uses))
+	for _, use := range uses {
+		ids = append(ids, use.Book)
+	}
+	books, err := p.x.Tx.HcmBook.Query().Where(hcmbook.TenantID(int64(p.x.Actor.TenantID)), hcmbook.IDIn(ids...)).All(p.x.ctx)
+	if err != nil {
+		return nil, err
+	}
+	zones := map[int64]string{}
+	for _, book := range books {
+		zones[book.ID] = book.TimeZone
+	}
+	// 与工作截止计算采用相同业务日。
+	days := map[int64]string{}
+	for _, use := range uses {
+		day, err := orgclock.Day(at, zones[use.Book])
+		if err != nil {
+			return nil, err
+		}
+		days[use.Work] = day
+	}
+	return days, nil
+}
+
+// currentMainSegments 每份工作在业务日必须恰有一条生效的主职段。
+func currentMainSegments(rows []*ent.HcmPerSegment, days map[int64]string) (map[int64]*ent.HcmPerSegment, error) {
 	out := map[int64]*ent.HcmPerSegment{}
 	for _, row := range rows {
+		day := days[row.EmploymentID]
+		if row.ValidFrom.Format(time.DateOnly) > day || row.ValidUntil != nil && row.ValidUntil.Format(time.DateOnly) <= day {
+			continue
+		}
+		if out[row.EmploymentID] != nil {
+			return nil, ErrConflict
+		}
 		out[row.EmploymentID] = row
 	}
-	if err == nil && len(out) != len(uses) {
+	if len(out) != len(days) {
 		return nil, ErrConflict
 	}
-	return out, err
+	return out, nil
 }
 
 // Grants 按每份独立授权来源核全部工作，不能跨角色或对象拼接权限。
@@ -518,12 +564,6 @@ func (p *ProfileSession) ActiveProfile(person int64, field string) (bool, error)
 	}
 	return p.x.Tx.HcmPerSecret.Query().Where(hcmpersecret.ID(*rows[0].SecretID), hcmpersecret.TenantID(int64(p.x.Actor.TenantID)),
 		hcmpersecret.PersonID(person), hcmpersecret.Item(field), hcmpersecret.PurgedAtIsNil(), hcmpersecret.EraseState("OPEN"), hcmpersecret.CipherNotNil()).Exist(p.x.ctx)
-}
-
-// NameExists 同名候选人另交独立审批核对，不把同名直接当同一人。
-func (p *ProfileSession) NameExists(person int64, name string) (bool, error) {
-	return p.x.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(int64(p.x.Actor.TenantID)), hcmperperson.DisplayName(name),
-		hcmperperson.State("ACTIVE"), hcmperperson.IDNEQ(person)).Exist(p.x.ctx)
 }
 
 // CurrentProfiles 读取指定人员的资料版本，调用方负责业务日和权限过滤。
