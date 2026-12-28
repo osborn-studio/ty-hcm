@@ -434,16 +434,18 @@ func TestPER0060OpeningBookDate(t *testing.T) {
 	b := setupCrossBook60(t, x)
 	day, err := time.Parse(time.DateOnly, x.day)
 	require.NoError(t, err)
-	// 在两个相距二十五小时的时区中选择和甲不同日的一侧。
-	zone := "Pacific/Kiritimati"
-	loc, err := time.LoadLocation(zone)
+	// 业务时钟推进至甲次日凌晨，乙仍在启用日，避免撞到模板尚未生效。
+	day = day.AddDate(0, 0, 1)
+	at, err := time.ParseInLocation(time.DateOnly, day.Format(time.DateOnly), x.zone)
 	require.NoError(t, err)
-	if time.Now().In(loc).Format(time.DateOnly) == x.day {
-		zone = "Pacific/Pago_Pago"
-	}
-	x.db.Client.HcmBook.UpdateOneID(b.book).SetTimeZone(zone).ExecX(x.ctx)
+	x.offset.Store(int64(max(time.Duration(0), time.Until(at.Add(-3*time.Hour)))))
+	zone := "Pacific/Kiritimati"
+	x.db.Client.HcmBook.UpdateOneID(x.book.ID).SetTimeZone(zone).ExecX(x.ctx)
 	g := b.grantIn(t, x.book.ID, x.maker.User.UserID, "enroll_submit")
 	g.Update().SetDateFrom(day).SetDateTo(day).ExecX(x.ctx)
+	b.grantIn(t, x.book.ID, x.checkerHR.User.UserID, "enroll_check").Update().SetDateFrom(day).SetDateTo(day).ExecX(x.ctx)
 	q := book2Supplement60(t, b)
 	require.Equal(t, "ELIGIBLE", b.makerUI.call(t, openingPath60+"preview", q, 200)["state"])
+	person, _ := bookEmployee60(t, b, "co1")
+	submitBookSupplement60(t, b, person.ID)
 }
