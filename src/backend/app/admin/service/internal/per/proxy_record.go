@@ -48,7 +48,15 @@ func (p ProxyRecord) Current(owner, fill, edition int64) bool {
 	if p.Recorded.IsZero() || p.Clerk == p.Subject || !independentPerson(p.Subject) || !independentPerson(p.Clerk) {
 		return false
 	}
-	return p.Reopened && p.Reason == "" && p.ReasonRef == 0 || p.Reason == "NO_LOGIN" || p.Reason == "NO_COMPUTER" || p.Reason == "OTHER" && p.ReasonRef > 0
+	return p.reasonHeld()
+}
+
+// reasonHeld 未变重开单沿用原说明，其余原因各自须带对应凭据。
+func (p ProxyRecord) reasonHeld() bool {
+	if p.Reopened && p.Reason == "" && p.ReasonRef == 0 {
+		return true
+	}
+	return p.Reason == "NO_LOGIN" || p.Reason == "NO_COMPUTER" || p.Reason == "OTHER" && p.ReasonRef > 0
 }
 
 // Label 展示当前状态，核实无误仍须本人认可。

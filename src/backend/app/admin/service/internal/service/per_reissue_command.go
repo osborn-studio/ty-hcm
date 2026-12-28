@@ -221,14 +221,8 @@ func (r *reissueRepo) CreateOnce(ctx context.Context, tx *ent.Tx, p ReissuePlan)
 
 // save 从新单反查新修订，替换全部已复制引用，禁止沿用原核验和本人声明。
 func (r *reissueRepo) save(ctx context.Context, tx *ent.Tx, id int64, p ReissuePlan) error {
-	row, err := tx.HcmPerDocket.Query().Where(d.CaseID(id), d.BookID(p.Key.Book), d.TenantID(p.Key.Tenant), d.Stage("FILL")).Only(ctx)
+	row, err := r.reopenedRow(ctx, tx, id, p)
 	if err != nil {
-		return err
-	}
-	if row.SubjectKey != r.work.Doc.SubjectKey || row.CompanyKey != r.work.Doc.CompanyKey || row.OrgID != r.work.Doc.OrgID {
-		return roles.ErrConflict
-	}
-	if err = perstore.CheckDocket(ctx, tx, row, "ISSUE"); err != nil {
 		return err
 	}
 	if err = r.replaceForm(ctx, tx, row, p); err != nil {
@@ -243,6 +237,18 @@ func (r *reissueRepo) save(ctx context.Context, tx *ent.Tx, id int64, p ReissueP
 		return err
 	}
 	return r.recordLink(ctx, tx, row, p)
+}
+
+// reopenedRow 新单须仍是同主体、企业和组织的待填写稿，并通过发单校验。
+func (r *reissueRepo) reopenedRow(ctx context.Context, tx *ent.Tx, id int64, p ReissuePlan) (*ent.HcmPerDocket, error) {
+	row, err := tx.HcmPerDocket.Query().Where(d.CaseID(id), d.BookID(p.Key.Book), d.TenantID(p.Key.Tenant), d.Stage("FILL")).Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if row.SubjectKey != r.work.Doc.SubjectKey || row.CompanyKey != r.work.Doc.CompanyKey || row.OrgID != r.work.Doc.OrgID {
+		return nil, roles.ErrConflict
+	}
+	return row, perstore.CheckDocket(ctx, tx, row, "ISSUE")
 }
 
 // replaceForm 新用途密封完成后同时切换写入范围与办理步骤。

@@ -226,10 +226,12 @@ func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
 	if err != nil {
 		return err
 	}
+	// 本人尚未确认时只记状态，不产生意见。
 	if rec.Response == "UNCONFIRMED" {
 		s.Person.Response = rec.Response
 		return nil
 	}
+	// 已确认或异议都落到当前修订的代录凭据。
 	row, err := x.proxyEvidence(ctx)
 	if err != nil {
 		return err

@@ -46,6 +46,7 @@ func reopenedBasis(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket) (prox
 	if row == nil || row.Kind != "ENTRY" || row.FillMode != "SELF" {
 		return proxyBasis{}, nil
 	}
+	// 只认本修订的重开来源凭据，没有凭据即普通本人单。
 	proof, err := tx.HcmPerEvidence.Query().Where(e.TenantID(row.TenantID), e.BookID(row.BookID), e.RevisionID(row.RevisionID), e.EventKey("ENTRY_REISSUE")).Only(ctx)
 	if ent.IsNotFound(err) {
 		return proxyBasis{}, nil
@@ -53,6 +54,7 @@ func reopenedBasis(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket) (prox
 	if err != nil {
 		return proxyBasis{}, err
 	}
+	// 没有冻结摘要的不取得例外。
 	v, err := readReissueBasis(proof, row)
 	if err != nil || v.Confirmation == "" {
 		return proxyBasis{}, err
@@ -79,15 +81,18 @@ func readReissueBasis(proof *ent.HcmPerEvidence, row *ent.HcmPerDocket) (Reissue
 
 // confirmation 新单、来源结束版、登记与受理命令必须同属一个核准的重开关系。
 func (v ReissueBasis) confirmation(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, proof *ent.HcmPerEvidence) (proxyBasis, error) {
+	// 新单必须登记为来源单的更正。
 	ok, err := tx.HcmCase.Query().Where(c.ID(row.CaseID), c.TenantID(row.TenantID), c.BookID(row.BookID), c.CorrectionOfID(v.Source)).Exist(ctx)
 	if err != nil || !ok {
 		return proxyBasis{}, flow.ErrConflict
 	}
+	// 来源结束版须在同一企业、主体下已经取消或终止。
 	ok, err = tx.HcmPerDocket.Query().Where(d.TenantID(row.TenantID), d.BookID(row.BookID), d.CaseID(v.Source), d.RevisionID(v.Revision), d.Version(v.Version),
 		d.CompanyKey(row.CompanyKey), d.OrgID(row.OrgID), d.SubjectKey(row.SubjectKey), d.StageIn("CANCELLED", "TERMINATED")).Exist(ctx)
 	if err != nil || !ok || v.Source <= 0 || v.Version <= 0 {
 		return proxyBasis{}, flow.ErrConflict
 	}
+	// 授权例外的命令须与本单登记一致。
 	if err = v.registration(ctx, tx, row, proof); err != nil {
 		return proxyBasis{}, err
 	}

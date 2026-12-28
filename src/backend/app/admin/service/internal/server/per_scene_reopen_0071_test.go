@@ -176,6 +176,7 @@ func (g reopenGuard71) damage(t *testing.T, x *formal0037, tx *ent.Tx) *ent.HcmP
 	t.Helper()
 	candidate := *g.next
 	switch g.kind {
+	// 资料正文改动后，冻结摘要不再匹配。
 	case "资料已变":
 		var form data.FormContent
 		ensure(t, json.Unmarshal(candidate.Form, &form))
@@ -183,6 +184,7 @@ func (g reopenGuard71) damage(t *testing.T, x *formal0037, tx *ent.Tx) *ent.HcmP
 		raw, err := json.Marshal(form)
 		ensure(t, err)
 		candidate.Form = raw
+	// 来源关系被解除或结束版升版，重开凭据随之失效。
 	case "来源已变":
 		tx.HcmCase.UpdateOneID(g.next.CaseID).ClearCorrectionOfID().ExecX(x.ctx)
 	case "结束版已变":

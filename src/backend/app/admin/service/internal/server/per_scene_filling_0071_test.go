@@ -27,9 +27,11 @@ type filling71 struct {
 func TestPER0071LateFilling(t *testing.T) {
 	f := openFilling71(t)
 	f.late(t)
+	// 逾期后记下本人已填的值和材料，作为回切后比对的基线。
 	before := f.v.selfRead0037(t, f.self)
 	form := f.content(t)
 	f.proxy(t)
+	// 以显式 proxy=false 切回本人填写，不能依赖默认省略。
 	q := object{"target": f.v.finalTarget0036(), "requestId": rand.Text(), "proxy": false}
 	raw, err := json.Marshal(q)
 	ensure(t, err)
@@ -37,6 +39,7 @@ func TestPER0071LateFilling(t *testing.T) {
 	f.v.refresh0037(t)
 	t.Logf("回切结果：状态码%d，实际模式%s", code, f.v.d.FillMode)
 	require.Equal(t, 200, code)
+	// 回切后仍待填写，已填值、原件和银行卡都保留。
 	after := f.v.selfRead0037(t, f.self)
 	require.Equal(t, "SELF", f.v.d.FillMode)
 	require.Equal(t, "FILL", after["stage"])
@@ -49,6 +52,7 @@ func TestPER0071LateFilling(t *testing.T) {
 func TestPER0071FillingSubmitRace(t *testing.T) {
 	f := openFilling71(t)
 	f.late(t)
+	// 员工旧页带着本人声明，与 HR 代录页同时提交。
 	old := f.v.selfChangeBody0035(t, nil, rand.Text())
 	old["truth"] = true
 	form := f.content(t)
@@ -56,6 +60,7 @@ func TestPER0071FillingSubmitRace(t *testing.T) {
 	hr := object{"target": f.v.finalTarget0036(), "requestId": rand.Text(), "submit": true}
 	f.race(t, old, hr)
 	f.v.refresh0037(t)
+	// 只有 HR 送核成功，填写方式仍是代录，材料未丢，也没有留下本人声明。
 	require.Equal(t, "VERIFY", f.v.d.Stage)
 	require.Equal(t, "PROXY", f.v.d.FillMode)
 	require.Zero(t, f.v.selfEvidenceCount(t, "ENTRY_TRUTH"))

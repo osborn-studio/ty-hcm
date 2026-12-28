@@ -91,6 +91,7 @@ func checkProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, action str
 	if d.Kind != "ENTRY" || action == "ISSUE" || action == "LINK" {
 		return nil
 	}
+	// 只有需要本人确认的入职单才核对代录状态。
 	required, err := NeedsEntryConfirmation(ctx, tx, d)
 	if err != nil || !required {
 		return err
@@ -99,6 +100,7 @@ func checkProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, action str
 	if err != nil {
 		return err
 	}
+	// 送审和审批允许本人未确认，派发到岗必须已有本人确认或当面证据。
 	if !v.CanSubmit() || action == "DISPATCH" && !v.Ready() {
 		return flow.ErrConflict
 	}
