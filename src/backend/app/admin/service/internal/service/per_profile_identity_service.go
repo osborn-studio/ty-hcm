@@ -174,8 +174,11 @@ func (s *Platform) nameEvidence(session *directory.ProfileSession, x identityEvi
 	if err != nil || !doc {
 		return IdentityChecks{}, evidenceError(err)
 	}
-	// 同名候选由送审事务在企业锁内统一核查和派发。
-	return IdentityChecks{ProofRef: x.proof.ID, DocumentName: doc, Holder: card, EffectiveDay: x.day}, nil
+	// 只为实际证件核验通过的本人签发标志。同名候选由送审事务另行派发。
+	if err = session.VerifyNameDocument(x.repo.target.Person); err != nil {
+		return IdentityChecks{}, err
+	}
+	return IdentityChecks{ProofRef: x.proof.ID, MatchClear: true, DocumentName: doc, Holder: card, EffectiveDay: x.day}, nil
 }
 
 // documentEvidence 改证件重查号码规则、有效期和过期另行核实说明。

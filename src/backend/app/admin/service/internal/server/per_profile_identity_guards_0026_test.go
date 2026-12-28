@@ -15,12 +15,14 @@ import (
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 )
 
-// nextDay26 返回本地业务日的次日日期文本。
-func nextDay26(t *testing.T, day string) string {
+// nextDay26 切至账套次日零点，避免次日中午超过本次直授的二十四小时有效期。
+func (x *formal0037) nextDay26(t *testing.T, day string) {
 	t.Helper()
-	d, err := time.Parse(time.DateOnly, day)
+	d, err := time.ParseInLocation(time.DateOnly, day, x.zone)
 	require.NoError(t, err)
-	return d.AddDate(0, 0, 1).Format(time.DateOnly)
+	next := d.AddDate(0, 0, 1)
+	x.offset.Store(int64(time.Until(next)))
+	require.Equal(t, next.Format(time.DateOnly), x.today0037())
 }
 
 // basisProfile26 用正式预取取得人员和字段的范围摘要。
@@ -137,7 +139,7 @@ func guardApprovalExpiry26(t *testing.T) {
 	in := x.identityInputFor26(t, one.PersonID, "ID", object{"expiry": day})
 	out := x.reader.call(t, profilePath26+"identity", in, 200)
 	before := x.current26(t, one.PersonID, "ID")
-	x.choose0037(t, nextDay26(t, day))
+	x.nextDay26(t, day)
 	q := pendingAction(t, x.checker, approvalAction(out, "APPROVE"))
 	x.checker.call(t, approvalPath+"change", q, 409)
 	require.Equal(t, before.ID, x.current26(t, one.PersonID, "ID").ID)
@@ -253,7 +255,7 @@ func TestPER0026FormalCurrent(t *testing.T) {
 	require.False(t, hasCard)
 	require.Equal(t, fmt.Sprint(x.current26(t, one.PersonID, "NAME").ID), old["NAME"]["profileId"])
 	require.Equal(t, "***", old["PHONE"]["masked"])
-	x.choose0037(t, nextDay26(t, day0))
+	x.nextDay26(t, day0)
 	// 次日改名后同日取最新版，回看前一日仍为旧版。
 	day1 := x.today0037()
 	x.approveIdentity26(t, one.PersonID, "合成更正姓名丙")

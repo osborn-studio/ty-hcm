@@ -566,6 +566,18 @@ func (p *ProfileSession) ActiveProfile(person int64, field string) (bool, error)
 		hcmpersecret.PersonID(person), hcmpersecret.Item(field), hcmpersecret.PurgedAtIsNil(), hcmpersecret.EraseState("OPEN"), hcmpersecret.CipherNotNil()).Exist(p.x.ctx)
 }
 
+// VerifyNameDocument 改名前按现行证件核准归属，同名不能代替同证判定。
+func (p *ProfileSession) VerifyNameDocument(person int64) error {
+	tenant := int64(p.x.Actor.TenantID)
+	row, err := p.x.Tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(tenant), hcmperprofile.PersonID(person),
+		hcmperprofile.FieldCode("ID"), hcmperprofile.ActiveUntilIsNil(), hcmperprofile.SecretIDNotNil()).Only(p.x.ctx)
+	if err != nil {
+		return ErrConflict
+	}
+	a := data.ProfileAdoption{Keys: p.x.profileStore.Keys, Tenant: tenant, Person: person, Field: "ID", Secret: *row.SecretID}
+	return a.RequireDocumentOwner(p.x.ctx, p.x.Tx)
+}
+
 // CurrentProfiles 读取指定人员的资料版本，调用方负责业务日和权限过滤。
 func (p *ProfileSession) CurrentProfiles(person int64) ([]*ent.HcmPerProfile, error) {
 	return p.x.Tx.HcmPerProfile.Query().Where(hcmperprofile.TenantID(int64(p.x.Actor.TenantID)), hcmperprofile.PersonID(person)).Order(ent.Asc(hcmperprofile.FieldID)).All(p.x.ctx)

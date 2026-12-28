@@ -13,7 +13,7 @@ import (
 type IdentityChecks struct {
 	ProofRef     int64  // 对应本次修订的证明
 	Verified     bool   // 已核证件及本人
-	MatchClear   bool   // 已排除他人或同名冲突
+	MatchClear   bool   // 已排除本人归并链以外的同证冲突
 	DocumentName bool   // 证件姓名及改名证明已核
 	Holder       bool   // 持卡人已重核
 	EffectiveDay string // 当地生效日
@@ -25,7 +25,7 @@ type IdentityChecks struct {
 func (s ProfileService) identityCorrection(w ProfileWrite) (ProfileWrite, error) {
 	checks := w.Scope.Checks
 	// 姓名同名交独立核对，证件重复仍须提交前排除。
-	if checks.ProofRef <= 0 || (w.Field == "ID" && !checks.MatchClear) {
+	if checks.ProofRef <= 0 || !checks.MatchClear {
 		return ProfileWrite{}, roles.ErrConflict
 	}
 	w.Decision = "SUBMIT"
