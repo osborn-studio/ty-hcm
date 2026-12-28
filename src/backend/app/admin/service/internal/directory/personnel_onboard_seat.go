@@ -111,6 +111,10 @@ func (t *approvalTicket) reserveSeats(number *data.NumberRequest) error {
 	}
 	q.Number = number
 	result, err := q.Reserve(t.ctx, t.Tx)
+	// 变更用工类型允许同单有多种占免方向，须与锁内逐岗计划完全一致。
+	if err == nil && t.relation != nil {
+		return t.relation.matchDelta(result.Seats)
+	}
 	if err == nil && len(q.Carry) > 0 && (len(result.Seats.Add) != 0 || len(result.Seats.Release) != 0 || len(result.Seats.Keep) == 0) {
 		return ErrConflict
 	}

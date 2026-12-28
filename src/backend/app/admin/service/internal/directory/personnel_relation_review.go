@@ -2,6 +2,10 @@
 package directory
 
 import (
+	"errors"
+	"slices"
+
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -15,10 +19,18 @@ func (w *relationWork) reviewSeats() error {
 	}
 	w.order.Document = w.seatDocument()
 	plan, err := w.order.RelationPlan(w.ctx, w.Tx, c, w.needs)
+	// 锁期冲突交由执行入口复查实际锁和签署依据，不能在登记受阻之前退出。
+	if len(c.Locked) > 0 && errors.Is(err, orgfacts.ErrConflict) {
+		return roles.ErrConflict
+	}
 	if err != nil {
 		return seatError(err)
 	}
-	// 旧工作和审批内容不能被名额重算改写。
+	return w.reconcilePlan(c, plan)
+}
+
+// reconcilePlan 旧工作和审批内容不能被名额重算改写。
+func (w *relationWork) reconcilePlan(c per.RelationChange, plan per.RelationPlan) error {
 	if plan.Relation.Period != c.Application.Period || plan.Status != w.status.ValueKey || plan.Trial != c.Trial {
 		return roles.ErrConflict
 	}
@@ -26,6 +38,7 @@ func (w *relationWork) reviewSeats() error {
 	if w.row.FlowRuleID != nil && hold {
 		return roles.ErrConflict
 	}
+	w.expected = plan.Seats
 	w.seat.Reserve = &hold
 	return nil
 }
@@ -36,6 +49,7 @@ func (w *relationWork) planInputs() (per.RelationChange, error) {
 	if err != nil {
 		return c, err
 	}
+	c.Exemptions = w.exemptions
 	c.Work, c.Kind, c.Status = rosterSpan(w.job.ValidFrom, w.job.ValidUntil), w.proof.Value, w.status.ValueKey
 	if w.status.PlannedUntil != nil {
 		c.Trial = rosterSpan(w.status.ValidFrom, w.status.PlannedUntil)
@@ -61,6 +75,15 @@ func (w *relationWork) lockDates(c *per.RelationChange) error {
 	for _, lock := range p.Locks {
 		span := rosterSpan(lock.ValidFrom, lock.ValidUntil)
 		c.Locked = append(c.Locked, span)
+	}
+	return nil
+}
+
+// matchDelta 沿用、释放和补占同时存在时也逐片核对，不允许受理阶段增加任一差额。
+func (w *relationWork) matchDelta(actual per.SeatDelta) error {
+	p := w.expected
+	if !slices.Equal(p.Add, actual.Add) || !slices.Equal(p.Keep, actual.Keep) || !slices.Equal(p.Release, actual.Release) {
+		return ErrConflict
 	}
 	return nil
 }
