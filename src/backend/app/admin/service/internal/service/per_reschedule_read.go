@@ -37,8 +37,11 @@ func rescheduleExpiry(st directory.VerifyState) ExpiryCheck {
 		return ExpiryCheck{}
 	}
 	// 只有明确的两种有效期结论才可参与改期判定。
+	if row.Verdict == "CONFIRMED" {
+		row.Verdict = row.PhotoState
+	}
 	switch row.Verdict {
-	case "CURRENT", "CONFIRMED", string(per.CurrentID):
+	case "CURRENT", string(per.CurrentID):
 		return ExpiryCheck{State: "CURRENT", Basis: st.Start}
 	case "EXPIRED", string(per.ExpiredID):
 		return ExpiryCheck{State: "EXPIRED", Basis: st.Start}

@@ -85,10 +85,11 @@ func approveCurrent0037(t *testing.T, x *formal0037, original *ent.HcmPerDocket)
 		t.Fatal("正式识别结论不是未过期", reading.Verdict)
 	}
 	v.verifyField0037(t, per.IDExpiry)
-	review := v.db.Client.HcmPerReview.Query().Where(r.ObjectKey(string(per.IDExpiry))).OnlyX(v.ctx)
-	if review.Verdict == nil || *review.Verdict != string(per.CurrentID) || review.State != "PASS" {
+	review := v.db.Client.HcmPerReview.Query().Where(r.ObjectKey("identity.expiry")).OnlyX(v.ctx)
+	if review.Verdict == nil || *review.Verdict != "CONFIRMED" || review.State != "PASSED" || review.PhotoState == nil || *review.PhotoState != "CURRENT" {
 		t.Fatal("人工核验未沿用正式识别结论", review.Verdict, review.State)
 	}
+	v.verifyRest0037(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)
 	return v, approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))

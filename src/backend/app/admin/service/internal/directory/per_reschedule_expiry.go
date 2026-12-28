@@ -137,7 +137,7 @@ func (x *workSession) newDateExpiry(t *approvalTicket, d *ent.HcmPerDocket, p da
 		return nil, ErrConflict
 	}
 	// 客户端不传证据引用，服务端按当前用户和原件版本查找查看记录。
-	proof, err := x.dateExpiryViewProof(t, d, photo)
+	proof, err := x.dateExpiryViewProof(t, access, photo)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,8 @@ func (t *approvalTicket) dateExpiryRequest(p dateExpiryInput) flow.Request {
 }
 
 // dateExpiryViewProof 由服务端查找最近一次完整展示记录并回查当前原件版本。
-func (x *workSession) dateExpiryViewProof(t *approvalTicket, d *ent.HcmPerDocket, photo per.PhotoRequest) (int64, error) {
+func (x *workSession) dateExpiryViewProof(t *approvalTicket, access EntryOriginalAccess, photo per.PhotoRequest) (int64, error) {
+	d := t.owners.docket
 	row, err := x.Tx.HcmPerViewLog.Query().Where(v.TenantID(d.TenantID), v.BookID(d.BookID), v.UserID(int64(t.Actor.UserID)),
 		v.BindingID(t.me.BindingID), v.CaseID(d.CaseID), v.RevisionID(d.RevisionID), v.OwnerEpoch(d.OwnerEpoch),
 		v.Purpose("VERIFY"), v.Phase("VIEWED"), v.AssetID(photo.Asset), v.SetDigestNotNil()).
@@ -174,12 +175,12 @@ func (x *workSession) dateExpiryViewProof(t *approvalTicket, d *ent.HcmPerDocket
 	if err != nil {
 		return 0, ErrConflict
 	}
-	id, err := data.ReadEntryViewProof(x.ctx, x.Tx, data.EntryViewProofQuery{Docket: d, User: int64(t.Actor.UserID),
-		Binding: t.me.BindingID, Asset: photo.Asset, Edition: photo.Edition, Key: row.ReadKey})
+	route, err := t.entryVerifyRoute(photo.Asset, photo.Edition)
 	if err != nil {
-		return 0, ErrConflict
+		return 0, err
 	}
-	return id, nil
+	// 通过当前登录的核验仓储复核同一企业锁内的展示凭据。
+	return access.Proof(x.ctx, x.Tx, per.ViewRequest{Route: route, Asset: photo.Asset, Edition: photo.Edition}, row.ReadKey)
 }
 
 // writeDateExpiry 命令、密封说明、证据行和审计事件同事务追加。

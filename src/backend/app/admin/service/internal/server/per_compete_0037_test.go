@@ -9,7 +9,6 @@ import (
 	n "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -45,16 +44,14 @@ func (v *intake0035) fillReviewed0037(t *testing.T, other bool) {
 	}
 	ensure(t, v.capture0035(q))
 	// HR 必须独立处理两个原件的每项实际比对。
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 }
 
 // reviewSet0037 保留审核依据、命令、版号及证据的持久化摘要，不记录员工资料。
 func (v *intake0035) reviewSet0037(t *testing.T) string {
 	t.Helper()
-	rows := v.db.Client.HcmPerReview.Query().Where(r.RevisionID(v.d.RevisionID), r.State("PASS")).Order(ent.Asc(r.FieldID)).AllX(v.ctx)
-	if len(rows) != 7 {
+	rows := v.db.Client.HcmPerReview.Query().Where(r.RevisionID(v.d.RevisionID), r.State("PASSED")).Order(ent.Asc(r.FieldID)).AllX(v.ctx)
+	if len(rows) != 10 {
 		t.Fatal("缺少七项人工核验", len(rows))
 	}
 	_, sum := digestSpec(t, object{"checks": rows})

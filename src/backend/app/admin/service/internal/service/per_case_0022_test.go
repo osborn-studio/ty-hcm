@@ -146,32 +146,6 @@ func TestPER0022Timeout(t *testing.T) {
 	}
 }
 
-// Review 测试仓储只接受配置版本和显式操作。
-func (r *repo22) Review(_ context.Context, j per.PhotoRequest, d per.PhotoReview) (per.PhotoConclusion, error) {
-	if r.denied || j.Engine != "synthetic" || d.Choice != "PASS" {
-		return per.PhotoConclusion{}, errors.New("合成敏感原因")
-	}
-	return per.PhotoConclusion{PhotoVersion: j.PhotoVersion, Choice: d.Choice}, nil
-}
-
-// TestPER0022HR 停用识别仍可核实，不能以请求中的引擎版本切换比对依据。
-func TestPER0022HR(t *testing.T) {
-	repo := &repo22{}
-	svc := NewRecognitionService(repo, LocalRecognition{Version: "synthetic"})
-	j := job22()
-	j.Engine = "untrusted"
-	d := per.PhotoReview{RequestKey: "review-22", Choice: "PASS", Checked: true}
-	got, err := svc.Review(t.Context(), j, d)
-	if err != nil || got.Choice != "PASS" || repo.reads != 0 {
-		t.Fatal("停用时人工核实受阻")
-	}
-	// 模拟权限撤销并检查错误回显。
-	repo.denied = true
-	if _, err = svc.Review(t.Context(), j, d); err == nil || strings.Contains(err.Error(), "敏感") {
-		t.Fatal("权限错误回显")
-	}
-}
-
 // TestPER0022NoNetwork 配置中的地址不能当作引擎版本，未装本机引擎时不取图。
 func TestPER0022NoNetwork(t *testing.T) {
 	r := &repo22{}

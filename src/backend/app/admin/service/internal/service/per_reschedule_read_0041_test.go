@@ -24,3 +24,11 @@ func TestPER0041VerifyProjection(t *testing.T) {
 	require.Equal(t, "reviewer", got.Results["identity.expiry"].SeenBy.Actor)
 	require.True(t, got.DuplicateClear)
 }
+
+// TestPER0041ExplicitExpiry 逐项通过只说明核验完成，不能代替有效期结论。
+func TestPER0041ExplicitExpiry(t *testing.T) {
+	st := directory.VerifyState{Start: "2028-02-24", Results: []directory.VerifyConclusion{{Item: "identity.expiry", Pass: true, Verdict: "CONFIRMED"}}}
+	require.Empty(t, rescheduleExpiry(st))
+	st.Results[0].PhotoState = "EXPIRED"
+	require.Equal(t, "EXPIRED", rescheduleExpiry(st).State)
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/policy"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
@@ -87,6 +88,17 @@ func (x *VerifyWork) Audit(cmd *ent.HcmCommand, before, after int64, receipt map
 	if x == nil || x.t == nil || cmd == nil {
 		return ErrForbidden
 	}
-	_, err := x.t.log(cmd, x.Request.ObjectKey, workLog{Revision: x.t.row.RevisionNo, Before: before, After: after, Receipt: receipt})
-	return err
+	event, err := x.t.log(cmd, x.Request.ObjectKey, workLog{Revision: x.t.row.RevisionNo, Before: before, After: after, Receipt: receipt})
+	if err != nil {
+		return err
+	}
+	// 与旧核实记录保持同一追溯链，变更写入失败时整笔回滚。
+	tx, ctx := x.t.Tx, x.t.ctx
+	row, err := tx.HcmPerReview.Query().Where(hcmperreview.CommandID(cmd.ID), hcmperreview.RevisionID(x.Doc.RevisionID), hcmperreview.Kind("FIELD")).Only(ctx)
+	if err != nil {
+		return err
+	}
+	return tx.HcmPerChange.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetRevisionID(row.RevisionID).
+		SetCommandID(cmd.ID).SetEventID(event).SetObjectKind("REVIEW").SetObjectID(row.ID).SetObjectVersion(row.Version).
+		SetAfterRef(cmd.ResultRef).Exec(ctx)
 }

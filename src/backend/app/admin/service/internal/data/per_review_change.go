@@ -167,7 +167,12 @@ func (q EntryReviewCommand) checkCurrent(ctx context.Context, tx *ent.Tx) error 
 	if err != nil {
 		return err
 	}
-	// 同代或有效旧结论均不得重办，作废后须升代。
+	// 经办改变时解除旧结论占用，保留原始核验行。
+	current, err = q.activeReviews(ctx, tx, current)
+	if err != nil {
+		return err
+	}
+	// 同一经办代次内仍禁止覆盖。
 	if err = q.currentItems(current); err != nil {
 		return err
 	}
@@ -220,11 +225,11 @@ func (q EntryReviewCommand) verifyViewProofs(ctx context.Context, tx *ent.Tx, fo
 	return s.verify(ctx, tx, items, form)
 }
 
-// verifyPhoneProofs 手机号只认本命令密封的电话核实说明。
+// verifyPhoneProofs 手机号和无原件材料只认本命令密封的核实说明。
 func (q EntryReviewCommand) verifyPhoneProofs(ctx context.Context, tx *ent.Tx) error {
 	var ids []int64
 	for _, item := range q.Items {
-		if item.ProofKind == "PHONE" {
+		if item.ProofKind == "PHONE" || item.ProofKind == "NOTE" {
 			ids = append(ids, item.Proof)
 		}
 	}
@@ -277,6 +282,17 @@ func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 // row 核验人和实际命令由上层身份锁确定，原件说明一律只存引用。
 func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerReviewCreate {
 	b := q.rowBase(tx, item)
+	if item.PhotoState != "" {
+		b.SetPhotoState(item.PhotoState)
+	}
+	// 只保存人工判断，不推算证件到期日期。
+	if item.Key == "identity.expiry" && item.Expired != nil {
+		status := "CURRENT"
+		if *item.Expired {
+			status = "EXPIRED"
+		}
+		b.SetPhotoState(status)
+	}
 	q.rowEvidence(b, item)
 	return q.rowVerdict(b, item)
 }
@@ -288,7 +304,7 @@ func (q EntryReviewCommand) rowBase(tx *ent.Tx, item EntryItemDecision) *ent.Hcm
 		basis = item.Basis
 	}
 	return tx.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetRevisionID(q.Target.Revision).
-		SetKind("FIELD").SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(basis).
+		SetKind("FIELD").SetSetDigest(ownerStamp(q.Member, q.Binding, q.OwnerEpoch)).SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(basis).
 		SetActorKey(q.Actor).SetMemberID(q.Member).SetBindingID(q.Binding).SetCommandID(q.Command).SetDecidedAt(q.At)
 }
 

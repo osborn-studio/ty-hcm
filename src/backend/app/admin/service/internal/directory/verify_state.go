@@ -32,6 +32,7 @@ type VerifyConclusion struct {
 	Generation int32     // 结论代次
 	Pass       bool      // 通过或退回
 	Proof      int64     // 本次核看的证据编号
+	PhotoState string    // 照片项独立结论，包括证件是否已过期
 	Verdict    string    // 原始识别或人工结论，已过期通过不得改写为未过期
 	State      string    // 当前结论的受理状态
 	Epoch      int64     // 核看时的经办代次
@@ -145,7 +146,7 @@ func (x *VerifyWork) fillConclusions(ctx context.Context, s *VerifyState) error 
 	}
 	// 同一项只保留最高代，低代结论不覆盖新代。
 	for _, row := range rows {
-		if row.Generation <= 0 || s.Generations[row.ObjectKey] >= row.Generation {
+		if !data.CurrentEntryReviewer(d, row) || row.Generation <= 0 || s.Generations[row.ObjectKey] >= row.Generation {
 			continue
 		}
 		item := conclusion(row)
@@ -170,7 +171,7 @@ func conclusion(row *ent.HcmPerReview) VerifyConclusion {
 	}
 	pass := row.State == "PASSED" || row.State == "PASS" || row.Verdict != nil && *row.Verdict == "CONFIRMED"
 	return VerifyConclusion{Item: row.ObjectKey, Generation: row.Generation, Pass: pass, Proof: proof,
-		Verdict: valueOf(row.Verdict), State: row.State, Actor: row.ActorKey, Principal: principal,
+		PhotoState: valueOf(row.PhotoState), Verdict: valueOf(row.Verdict), State: row.State, Actor: row.ActorKey, Principal: principal,
 		Member: int64(row.MemberID), Binding: row.BindingID, At: at}
 }
 
