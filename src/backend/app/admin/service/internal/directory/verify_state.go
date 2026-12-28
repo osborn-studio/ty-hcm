@@ -142,7 +142,7 @@ func (x *VerifyWork) fillConclusions(ctx context.Context, s *VerifyState) error 
 	}
 	// 同一项只保留最高代，低代结论不覆盖新代。
 	for _, row := range rows {
-		if row.Generation <= 0 || s.Generations[row.ObjectKey] >= row.Generation {
+		if !data.CurrentEntryReviewer(d, row) || row.Generation <= 0 || s.Generations[row.ObjectKey] >= row.Generation {
 			continue
 		}
 		s.Results = append(s.Results, conclusion(row))

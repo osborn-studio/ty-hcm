@@ -69,7 +69,9 @@ func (q EntryReviews) decisions(ctx context.Context, tx *ent.Tx, docs []*ent.Hcm
 func (q EntryReviews) apply(docs map[int64]*ent.HcmPerDocket, rows []*ent.HcmPerReview) {
 	byID := map[int64][]*ent.HcmPerReview{}
 	for _, row := range rows {
-		byID[row.RevisionID] = append(byID[row.RevisionID], row)
+		if CurrentEntryReviewer(docs[row.RevisionID], row) {
+			byID[row.RevisionID] = append(byID[row.RevisionID], row)
+		}
 	}
 	for id, doc := range docs {
 		// 逐项入口只认 PASSED/CONFIRMED，旧照片核验已退役。

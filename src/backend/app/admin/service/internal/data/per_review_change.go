@@ -167,7 +167,12 @@ func (q EntryReviewCommand) checkCurrent(ctx context.Context, tx *ent.Tx) error 
 	if err != nil {
 		return err
 	}
-	// 同代或有效旧结论均不得重办，作废后须升代。
+	// 经办改变时解除旧结论占用，保留原始核验行。
+	current, err = q.activeReviews(ctx, tx, current)
+	if err != nil {
+		return err
+	}
+	// 同一经办代次内仍禁止覆盖。
 	if err = q.currentItems(current); err != nil {
 		return err
 	}
@@ -288,7 +293,7 @@ func (q EntryReviewCommand) rowBase(tx *ent.Tx, item EntryItemDecision) *ent.Hcm
 		basis = item.Basis
 	}
 	return tx.HcmPerReview.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetRevisionID(q.Target.Revision).
-		SetKind("FIELD").SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(basis).
+		SetKind("FIELD").SetSetDigest(ownerStamp(q.Member, q.Binding, q.OwnerEpoch)).SetObjectKey(item.Key).SetGeneration(item.Generation).SetBasisDigest(basis).
 		SetActorKey(q.Actor).SetMemberID(q.Member).SetBindingID(q.Binding).SetCommandID(q.Command).SetDecidedAt(q.At)
 }
 
