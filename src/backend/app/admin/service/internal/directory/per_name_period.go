@@ -97,6 +97,7 @@ func (b *nameQueue) queuePeriods() error {
 	if len(rows) == 0 {
 		return nil
 	}
+	// 列表和详情都按当前账套的业务日核准历史主岗。
 	day, err := orgclock.Day(b.Now, b.team.Book.TimeZone)
 	if err != nil {
 		return err

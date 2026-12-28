@@ -88,7 +88,7 @@ func (p NamePacket) rosterSource(ctx context.Context, tx *ent.Tx, kind string) (
 		return nil, err
 	}
 	src, doc, err := NameSourceForReview(ctx, tx.Client(), row)
-	if err != nil || (doc.Kind != kind && !(kind == "ENTRY" && doc.Kind == "IDENTITY")) || doc.CaseID != r.Case || doc.MatchEpoch != k.Set.Epoch || doc.SubjectKey != k.Set.Subject || doc.BasisDigest != k.Set.Basis {
+	if err != nil || !rosterKind(doc, kind) || doc.CaseID != r.Case || doc.MatchEpoch != k.Set.Epoch || doc.SubjectKey != k.Set.Subject || doc.BasisDigest != k.Set.Basis {
 		return nil, roles.ErrConflict
 	}
 	// 当前名单的核准标记必须与本组查重所用的完整条件相同。
@@ -97,6 +97,11 @@ func (p NamePacket) rosterSource(ctx context.Context, tx *ent.Tx, kind string) (
 		return nil, roles.ErrConflict
 	}
 	return doc, nil
+}
+
+// rosterKind 本人交新证只适用于入职及姓名更正，无件名单保持其独立来源。
+func rosterKind(doc *ent.HcmPerDocket, kind string) bool {
+	return doc != nil && (doc.Kind == kind || kind == "ENTRY" && doc.Kind == "IDENTITY")
 }
 
 // rosterSheet 来源适配器已按本单重读名单行，打开记录必须落在同一份仍可读的密封名单。
