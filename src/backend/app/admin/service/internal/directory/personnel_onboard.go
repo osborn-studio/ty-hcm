@@ -13,6 +13,7 @@ import (
 
 // localEntry 仅在持有当前企业锁的业务事务中有效。
 type localEntry struct {
+	priorSegment int64 // 调动或兼岗办理时已核准的原段
 	*entryExecution
 	lookup        perstore.Lookup             // 原始来源
 	proofRow      perstore.EntryProof         // 实际到岗

@@ -234,7 +234,7 @@ func (x *transferChange) prepareReceiving() (*localEntry, error) {
 		return nil, err
 	}
 	// 复用接收方的组织、日历和支付责任检查。
-	n := &localEntry{entryExecution: e, proofRow: d.EntryProof, policyRow: x.source, lookup: x.q}
+	n := &localEntry{priorSegment: x.segment.ID, entryExecution: e, proofRow: d.EntryProof, policyRow: x.source, lookup: x.q}
 	n.proofRow.Org, n.proofRow.Arrival = d.Store, p.Day
 	n.rows = x.receivingRows(int64(id))
 	return n, x.receivingDepartment(n)

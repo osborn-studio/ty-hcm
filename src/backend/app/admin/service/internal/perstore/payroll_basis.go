@@ -47,6 +47,7 @@ type payrollCheck struct {
 	duties map[string][]*ent.HcmPerBasis
 	// 逐行严格解析的批准件
 	proofs  map[*ent.HcmPerBasis]EntryProof
+	current *payrollProof // 直接入职或异动的共同核准来源
 	opening *openingFacts // 同组所有启用依据的共同原件
 	// 主版本共同来源
 	primarySource string
@@ -93,6 +94,10 @@ func (c *payrollCheck) scan(rows []*ent.HcmPerBasis) {
 		if row == nil {
 			c.issues = append(c.issues, ErrPayrollMissing)
 			continue
+		}
+		// 同一组只允许空标识和 LEGACY 等价，新格式不可混用。
+		if rows[0] != nil && payrollSchema(row) != payrollSchema(rows[0]) {
+			c.add(row, errPayrollInvalid)
 		}
 		c.items[row.Kind] = append(c.items[row.Kind], row)
 		if row.Kind == "RESPONSIBILITY" {
@@ -208,4 +213,12 @@ func payrollDutyValue(p EntryProof, duty string) string {
 		return p.Legal
 	}
 	return ""
+}
+
+// payrollSchema 升级前的空标识只等同于旧版。
+func payrollSchema(row *ent.HcmPerBasis) string {
+	if row.ProofSchema == "" {
+		return "LEGACY"
+	}
+	return row.ProofSchema
 }

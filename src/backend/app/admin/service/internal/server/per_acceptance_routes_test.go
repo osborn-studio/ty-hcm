@@ -284,6 +284,7 @@ func acceptanceSpecs() map[string]acceptanceSpec {
 	all["drafts/issue"] = acceptanceDeny(acceptanceIssue)
 	maps.Copy(all, acceptanceNameSpecs())
 	maps.Copy(all, acceptanceOwnershipSpecs())
+	maps.Copy(all, acceptanceMovementSpecs())
 	return all
 }
 
@@ -312,7 +313,7 @@ func acceptanceRoutes(t *testing.T, specs map[string]acceptanceSpec) []acceptanc
 	defer cleanup.Finish(file.Close)
 	routes := acceptanceScan(bufio.NewScanner(file))
 	// 路径数量必须与预期表和验收口径完全一致，新增或删除入口都要先更新预期。
-	if len(routes) != len(specs) || len(routes) != 52 {
+	if len(routes) != len(specs) || len(routes) != 59 {
 		t.Fatalf("OpenAPI 人员路径 %d 条，预期 %d 条", len(routes), len(specs))
 	}
 	acceptanceBound(t, routes, specs)
@@ -635,7 +636,39 @@ func acceptanceCheck(t *testing.T, c acceptanceClient) {
 	checkAcceptanceUndocumented(t, c)
 }
 
-// TestPERAcceptanceRoutes 以真实 OpenAPI 的 52 条人员路径逐一核对协议方法、未登录、无权和非法请求。
+// TestPERAcceptanceRoutes 以真实 OpenAPI 的 59 条人员路径逐一核对协议方法、未登录、无权和非法请求。
 func TestPERAcceptanceRoutes(t *testing.T) {
 	acceptanceCheck(t, acceptanceSetup(t).client)
+}
+
+// acceptanceMovementSpecs 四个独立服务共享人员前缀，正文按各自正式建单和查阅入口提供。
+func acceptanceMovementSpecs() map[string]acceptanceSpec {
+	const base = `{"requestId":"work-test","objectId":"a","employmentNo":"E999999","expectedVersion":"1",`
+	const start = base + `"effectiveOn":"2026-01-01","reason":"合成变动",`
+	const end = base + `"segmentNo":"S999999","lastDay":"2026-01-03","reason":"合成结束"}`
+	return map[string]acceptanceSpec{
+		"moves/create":            acceptanceHide(start + `"kind":"PROBATION"}`),
+		"moves/pay":               acceptanceHide(`{"requestId":"pay-test","caseId":"999999"}`),
+		"assignments/create":      acceptanceHide(start + `"kind":"PART_TIME","targetObjectId":"a","departmentId":"4001","positionKey":"post2","payGroup":"pay2","fte":"0.25","occupy":true}`),
+		"assignments/end/preview": acceptanceDeny(end),
+		"assignments/end":         acceptanceHide(end),
+		"relations/create":        acceptanceHide(start + `"relation":"FULL_TIME","occupy":true}`),
+		"exits/issue":             acceptanceHide(base + `"lastDay":"2026-01-03","reason":"CONTRACT_END","explanation":"合成离职"}`),
+	}
+}
+
+// TestPER0066BoundMovement 登录且已具人员绑定但未获异动或离职授权时，写入不得靠查无原单挡住。
+func TestPER0066BoundMovement(t *testing.T) {
+	f := perFixture(t)
+	id, login := bindEditor(t, f)
+	directCommit(t, f, directRequest(t, f, id, "GRANT"))
+	who := perLoginHTTP(t, f, login)
+	client := acceptanceLoopback(t, f.http, who.token)
+	// 每项使用与未绑定账号相同的完整规范正文，只改变会话身份。
+	for name, spec := range acceptanceMovementSpecs() {
+		t.Run(name, func(t *testing.T) {
+			probe := acceptanceProbe{method: http.MethodPost, path: acceptanceRoot + name, body: spec.body, session: acceptanceValid}
+			acceptanceWant(t, probe, client.send(t, probe), acceptanceDeny(spec.body))
+		})
+	}
 }

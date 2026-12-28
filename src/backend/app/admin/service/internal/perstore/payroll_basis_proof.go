@@ -11,6 +11,7 @@ import (
 // payrollProof 保存入职正文或异动正文中的实际接收信息。
 type payrollProof struct {
 	// 入职或接收方字段
+	origin *PayrollOrigin // 正式核准来源
 	entry  EntryProof
 	exempt *int64 // 入职批准的独立免占依据
 	// 非入职时的异动顶层原单
@@ -76,14 +77,15 @@ func (c *payrollCheck) rowKind(row *ent.HcmPerBasis) error {
 // readPayrollProof 先核规范化摘要，再严格解析平面或嵌套批准件。
 func readPayrollProof(row *ent.HcmPerBasis) (payrollProof, error) {
 	// 直接以同一条原件的标识裁定，不能通过单独传入的版本把新版正文降为旧版。
-	if row.ProofSchema != "" && row.ProofSchema != "LEGACY" {
-		return payrollProof{}, errPayrollInvalid
-	}
+
 	body, err := normalizedSpec(row.Facts)
 	if err != nil || digest(body) != row.Digest {
 		return payrollProof{}, errPayrollInvalid
 	}
 	// 入职为平面 EntryProof，调动及借调为带 Target 的嵌套结构，均按严格字段解析。
+	if row.ProofSchema != "" && row.ProofSchema != "LEGACY" {
+		return readCurrentProof(row)
+	}
 	var entry entryBasis
 	if decode(row.Facts, &entry) == nil && entry.validExemption() {
 		return payrollProof{entry: entry.EntryProof, exempt: entry.ExemptRef}, nil
@@ -104,6 +106,9 @@ func legacyPayrollTarget(d *TransferTarget) bool {
 // proofVersion 按真实批准件类型核对原单及生效版本。
 func (c *payrollCheck) proofVersion(row *ent.HcmPerBasis, proof payrollProof) error {
 	if proof.term != nil {
+		if proof.origin != nil {
+			return c.currentTerm(*proof.term)
+		}
 		return c.termVersion(*proof.term)
 	}
 	return c.entryVersion(row, proof.entry)
@@ -186,6 +191,9 @@ func (c *payrollCheck) proofValues(p EntryProof) error {
 
 // proofSource 主版本对齐原段凭证，职责换版可采用独立来源。
 func (c *payrollCheck) proofSource(row *ent.HcmPerBasis, proof payrollProof) error {
+	if proof.origin != nil {
+		return c.checkCurrent(row, proof)
+	}
 	if row.Kind == "RESPONSIBILITY" && row.RevisionID != c.seg.RevisionID {
 		return nil
 	}

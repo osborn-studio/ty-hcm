@@ -6,6 +6,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	term "go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"time"
 )
 
 // persist 任一写入失败，原业务事务包括执行结果一起回滚。
@@ -110,19 +112,42 @@ func (x *entryChanges) writeBasis(segment int64) error {
 			return err
 		}
 	}
-	rows := make([]*ent.HcmPerBasisCreate, 0, 11)
-	add := func(kind, key string) {
-		rows = append(rows, x.Tx.HcmPerBasis.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentID(segment).
-			SetValidFrom(r.Day).SetNillableValidUntil(r.Until).SetKind(kind).SetSourceKey(p.PolicyKey).SetObjectKey(key).SetSourceVersion(p.RevisionNo).SetEvidence(r.Proof).SetDigest(p.Digest).SetFacts(p.Spec))
+	return x.writeApprovalBasis(segment, &p)
+}
+
+// payrollOrigin 只给正式登记且已核准的来源写新版标识，旧原单保留原格式。
+func (x *entryChanges) payrollOrigin(segment int64) perstore.PayrollOrigin {
+	r, p := x.rows, x.policyRow
+	o := perstore.PayrollOrigin{Version: 1, Tenant: r.Tenant, Job: r.EmploymentNo, Segment: segment, Prior: x.priorSegment,
+		Revision: r.Revision, From: r.Day.Format(time.DateOnly), Evidence: r.Proof, Policy: p.ID, Key: p.PolicyKey, Edition: p.RevisionNo, Approval: p.ApprovalRef,
+		System: x.body.SourceSystem, Claim: x.claimKey(), ClaimVersion: x.body.Version, ClaimDigest: x.claimDigest()}
+	if r.Until != nil {
+		o.Until = r.Until.Format(time.DateOnly)
 	}
-	// 核心引用及逐项责任均可按原业务日回查。
-	add("ORG", x.proofRow.Org)
-	add("POSITION", r.Position)
-	add("QUOTA", r.Quota)
-	add("PAY_GROUP", r.PayGroup)
-	add("COST", x.proofRow.Center)
+	if x.issued != nil {
+		o.Schema = "DIRECT"
+	} else if x.owners != nil && (x.body.Selection != nil || x.body.AssignmentDept != "") {
+		o.Schema = "MOVE"
+	}
+	return o
+}
+
+// writeApprovalBasis 一次构造整段全部对象，编码失败时不保存任何依据。
+func (x *entryChanges) writeApprovalBasis(segment int64, p *ent.HcmPerPolicy) error {
+	r, o := x.rows, x.payrollOrigin(segment)
+	keys := [][2]string{{"ORG", x.proofRow.Org}, {"POSITION", r.Position}, {"QUOTA", r.Quota}, {"PAY_GROUP", r.PayGroup}, {"COST", x.proofRow.Center}}
 	for _, rule := range x.duties(x.assignment(x.body.Key)) {
-		add("RESPONSIBILITY", rule.Duty)
+		keys = append(keys, [2]string{"RESPONSIBILITY", rule.Duty})
+	}
+	rows := make([]*ent.HcmPerBasisCreate, 0, len(keys))
+	// 核准行和实际对象逐行对应。
+	for _, k := range keys {
+		row := x.Tx.HcmPerBasis.Create().SetTenantID(r.Tenant).SetOriginBookID(r.Book).SetRevisionID(r.Revision).SetSegmentID(segment).
+			SetValidFrom(r.Day).SetNillableValidUntil(r.Until).SetKind(k[0]).SetSourceKey(p.PolicyKey).SetObjectKey(k[1]).SetSourceVersion(p.RevisionNo).SetEvidence(r.Proof)
+		if err := o.Stamp(row, p, k[0], k[1]); err != nil {
+			return err
+		}
+		rows = append(rows, row)
 	}
 	return x.storeBasis(rows)
 }
