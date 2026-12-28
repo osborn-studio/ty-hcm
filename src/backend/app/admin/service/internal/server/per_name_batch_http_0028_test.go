@@ -24,12 +24,47 @@ func TestPER0028RefreshBatchHTTP(t *testing.T) {
 	single := batchQueries28(t, x, store, docs[:1])
 	one := count.Swap(0)
 	all := batchQueries28(t, x, store, docs)
+	// 先取完查询计数，再独立读取首派和新增员工后的实际行。
 	require.Positive(t, one)
 	require.Equal(t, one, count.Load())
 	require.Equal(t, single[docs[0].ID].Digest(), all[docs[0].ID].Digest())
 	require.Len(t, all[docs[1].ID].Rows, 1)
 	require.Empty(t, all[docs[2].ID].Rows)
 	t.Logf("预载一张与三张均为 %d 次查询", one)
+	checkBatchRefresh28(t, x, docs, all)
+}
+
+// checkBatchRefresh28 实际建档同时触发两张原单，无关申请仍停在原代。
+func checkBatchRefresh28(t *testing.T, x *formal0037, docs []*ent.HcmPerDocket, sets map[int64]perstore.CandidateSet) {
+	t.Helper()
+	for _, d := range docs[:2] {
+		require.Equal(t, *onlyNameReview28(t, x, d).SetDigest, sets[d.ID].Digest())
+	}
+	employNamedApplicant28(t, x, formalApplicant0037{Name: "批量在办申请"}.applicant0037(5))
+	for _, d := range docs[:2] {
+		rows := nameRows28(t, x, d)
+		require.Len(t, rows, 3)
+		require.Equal(t, "INVALID", rows[0].State)
+		require.Len(t, activeNameRows28(t, x, d.RevisionID), 2)
+	}
+	require.Equal(t, docs[2].MatchEpoch, x.db.Client.HcmPerDocket.GetX(x.ctx, docs[2].ID).MatchEpoch)
+}
+
+// TestPER0028RefreshUniqueHTTP 另一单以同一证件建档只留唯一归属证据，后续无关建档不重复升代。
+func TestPER0028RefreshUniqueHTTP(t *testing.T) {
+	x, _ := startNameEnv28(t, nameCatalog28)
+	x.prepareApplicant0037(t, formalApplicant0037{Name: "唯一命中申请"}.applicant0037(1))
+	d := x.register0037(t)
+	x.fill0037(t, d)
+	before := x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID)
+	x.employ0037(t, formalApplicant0037{Name: "证件归属人", Identity: document0037(1)}.applicant0037(2))
+	after := x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID)
+	require.Equal(t, before.MatchEpoch+1, after.MatchEpoch)
+	require.Empty(t, nameRows28(t, x, d))
+	// 再建一位不相关员工，旧唯一归属仍应可用。
+	x.employ0037(t, formalApplicant0037{Name: "无关建档"}.applicant0037(3))
+	require.Equal(t, after.MatchEpoch, x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID).MatchEpoch)
+	require.Empty(t, nameRows28(t, x, d))
 }
 
 // submittedDockets28 由三名独立申请人提交，不能在测试里预写任何核对结论。

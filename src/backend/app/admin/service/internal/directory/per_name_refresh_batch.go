@@ -2,17 +2,19 @@
 package directory
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	rev "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // nameBatch 仅保留本次预载的原单状态，不跨事务复用。
 type nameBatch struct {
-	state map[int64]string              // 修订审批状态
-	rows  map[int64][]*ent.HcmPerReview // 每个修订有效组
-	sets  map[[2]int64]bool             // 修订和组代对应的冻结记录
+	state map[int64]string                 // 修订审批状态
+	rows  map[int64][]*ent.HcmPerReview    // 每个修订有效组
+	sets  map[[2]int64]*ent.HcmPerEvidence // 修订和组代对应的冻结记录
 }
 
 // nameChange 已核准的原单和本次要派发的候选清单。
@@ -23,7 +25,7 @@ type nameChange struct {
 
 // loadNameBatch 同企业原单按修订批量取数，锁定核对行时按主键顺序。
 func (in nameRefreshInput) loadNameBatch(docs []*ent.HcmPerDocket) (nameBatch, error) {
-	b := nameBatch{state: map[int64]string{}, rows: map[int64][]*ent.HcmPerReview{}, sets: map[[2]int64]bool{}}
+	b := nameBatch{state: map[int64]string{}, rows: map[int64][]*ent.HcmPerReview{}, sets: map[[2]int64]*ent.HcmPerEvidence{}}
 	if len(docs) == 0 {
 		return b, nil
 	}
@@ -52,12 +54,12 @@ func (in nameRefreshInput) loadNameBatch(docs []*ent.HcmPerDocket) (nameBatch, e
 
 // evidence 无候选同样有本代冻结凭据，未完成提交的表单不参与刷新。
 func (b nameBatch) evidence(t *approvalTicket, ids []int64) error {
-	rows, err := t.Tx.HcmPerEvidence.Query().Where(ev.TenantID(t.row.TenantID), ev.RevisionIDIn(ids...), ev.EventKey("NAME_SET")).Select(ev.FieldEdition, ev.FieldRevisionID).All(t.ctx)
+	rows, err := t.Tx.HcmPerEvidence.Query().Where(ev.TenantID(t.row.TenantID), ev.RevisionIDIn(ids...), ev.EventKey("NAME_SET")).Select(ev.FieldEdition, ev.FieldRevisionID, ev.FieldBasis, ev.FieldDigest, ev.FieldBookID).All(t.ctx)
 	if err != nil {
 		return err
 	}
 	for _, v := range rows {
-		b.sets[[2]int64{v.RevisionID, v.Edition}] = true
+		b.sets[[2]int64{v.RevisionID, v.Edition}] = v
 	}
 	return nil
 }
@@ -73,7 +75,7 @@ func (b nameBatch) eligible(docs []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, erro
 		if !nameRefreshStage(b.state[id], d.Stage) {
 			continue
 		}
-		if len(b.rows[id]) == 0 && !b.sets[[2]int64{id, d.MatchEpoch}] {
+		if len(b.rows[id]) == 0 && b.sets[[2]int64{id, d.MatchEpoch}] == nil {
 			continue
 		}
 		for _, row := range b.rows[id] {
@@ -100,6 +102,14 @@ func (b nameBatch) changes(in nameRefreshInput, docs []*ent.HcmPerDocket) ([]nam
 	for _, d := range live {
 		rows := b.rows[d.RevisionID]
 		st := markNameRefresh(nameRefreshState{set: sets[d.ID], rows: rows}, rows)
+		// 唯一证件归属不派人工行，须从本代冻结证据区分已核实无人和唯一命中。
+		if len(rows) == 0 {
+			ev := b.sets[[2]int64{d.RevisionID, d.MatchEpoch}]
+			st.changed, err = perstore.UnassignedChanged(ev, st.set, data.NameOutcome(st.set.Rows))
+			if err != nil {
+				return nil, err
+			}
+		}
 		if st.changed {
 			out = append(out, nameChange{d, st})
 		}

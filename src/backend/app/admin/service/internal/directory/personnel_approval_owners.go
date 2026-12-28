@@ -247,6 +247,10 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 	// 先算最新全集，缺少查重依赖时禁止送审。
 	m, ok, err := t.entryMatch(op)
 	if err != nil || !ok {
+		// 未能还原本单的核验资料，历史结论即使带着引用号也不能独立放行。
+		if err == nil && len(op.Names) > 0 {
+			return ErrConflict
+		}
 		return err
 	}
 	frozen, err := op.FrozenNames(t.ctx, t.Tx)

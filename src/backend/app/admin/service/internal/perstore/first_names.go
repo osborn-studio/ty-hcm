@@ -125,6 +125,27 @@ func checkEmptyMembers(members []nameMember) error {
 	return nil
 }
 
+// UnassignedChanged 无核对行时比对已核实无人或唯一归属，缺行的人工组不得被刷新覆盖。
+func UnassignedChanged(row *ent.HcmPerEvidence, set CandidateSet, outcome string) (bool, error) {
+	var g takeoverNames
+	if row == nil || row.BookID != set.Book || json.Unmarshal(row.Basis, &g) != nil || g.Source == "" || g.Version <= 0 || len(g.Members) > 0 {
+		return false, flow.ErrConflict
+	}
+	raw, err := json.Marshal(g)
+	if err != nil || digest(raw) != row.Digest {
+		return false, flow.ErrConflict
+	}
+	// 唯一命中的直接档案写在关联清单末尾，归并前的同根档案不算直接命中。
+	if outcome == "NONE" {
+		return len(g.Related) > 0, nil
+	}
+	if outcome != "UNIQUE" || len(g.Related) == 0 || len(set.Rows) != 1 {
+		return true, nil
+	}
+	last, now := g.Related[len(g.Related)-1], set.Rows[0]
+	return last.ID != now.ID || last.Root != now.Owner || last.Version != now.Version, nil
+}
+
 // ConfirmNames 送审只读比对冻结组和最新全集，不覆盖也不补写证据。
 func (s *Takeover) ConfirmNames(ctx context.Context, tx *ent.Tx, h FirstMatch, frozen FrozenNames) error {
 	if frozen.Source == "" || frozen.Digest == "" {
