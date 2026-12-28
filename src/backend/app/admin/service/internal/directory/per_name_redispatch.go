@@ -143,6 +143,9 @@ func (t *approvalTicket) availableReviewers(d *ent.HcmPerDocket, rows []*ent.Hcm
 	if st.src == nil || st.set.Digest() == "" {
 		return st, ErrConflict
 	}
+	if data.NameOutcome(st.set.Rows) != "CANDIDATES" {
+		return st, nil
+	}
 	// 复用实际派发的来源判定，不能以有账号代替有全组资格。
 	sources, err := DispatchNameReviewers(t.ctx, t.Tx, data.NameDispatch{Docket: d, Set: st.set, At: t.Now})
 	if err != nil {

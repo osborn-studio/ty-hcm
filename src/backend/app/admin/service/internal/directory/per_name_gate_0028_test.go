@@ -2,6 +2,8 @@
 package directory
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,4 +24,20 @@ func TestPER0028MissingNameProof(t *testing.T) {
 func TestPER0028PendingWindow(t *testing.T) {
 	require.True(t, nameRefreshStage("PENDING", "PENDING"))
 	require.False(t, nameRefreshStage("APPROVED", "APPLIED"))
+}
+
+// TestPER0028RefreshDependency 无仓储不得静默通过，缺来源也不能重派。
+func TestPER0028RefreshDependency(t *testing.T) {
+	a, _ := docketFixture14()
+	require.Error(t, a.refreshOtherNames(&ent.HcmPerPerson{ID: 1}, 1))
+}
+
+// TestPER0028RefreshOutcome 可信唯一命中仅重留证据，多根冲突停止，普通同名才派任务。
+func TestPER0028RefreshOutcome(t *testing.T) {
+	strong := perstore.Candidate{ID: 1, Root: 1, Strong: true}
+	weak := perstore.Candidate{ID: 2, Root: 2}
+	require.Equal(t, "UNIQUE", data.NameOutcome([]perstore.Candidate{strong}))
+	require.Equal(t, "CONFLICT", data.NameOutcome([]perstore.Candidate{strong, weak}))
+	require.Equal(t, "CANDIDATES", data.NameOutcome([]perstore.Candidate{weak}))
+	require.Equal(t, "NONE", data.NameOutcome(nil))
 }

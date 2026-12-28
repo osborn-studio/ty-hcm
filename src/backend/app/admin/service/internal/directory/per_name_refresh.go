@@ -35,12 +35,12 @@ type nameRefreshState struct {
 
 // refreshOtherNames 只重查同企业尚未入职的在办入职单，已是新人的本单不重查自己。
 func (t *approvalTicket) refreshOtherNames(trigger *ent.HcmPerPerson, cmd int64) error {
-	if t == nil || t.Tx == nil || trigger == nil || cmd <= 0 {
-		return nil
+	if t == nil || t.ticket == nil || t.workSession == nil || t.Tx == nil || trigger == nil || cmd <= 0 {
+		return data.ErrPERDependency
 	}
 	store := t.nameStore()
 	if store.Keys == nil {
-		return nil
+		return data.ErrPERDependency
 	}
 	in := nameRefreshInput{ticket: t, store: store, trigger: trigger, cmd: cmd, at: t.Now}
 	return in.run()
@@ -64,7 +64,7 @@ func (in nameRefreshInput) run() error {
 	return nil
 }
 
-// dockets 只要尚未入职且处于送审待核或批准后待到岗的入职原单。
+// dockets 取送审前、在审或批准后仍未办成的入职原单。
 func (in nameRefreshInput) dockets() ([]*ent.HcmPerDocket, error) {
 	return in.ticket.Tx.HcmPerDocket.Query().Where(dk.TenantID(in.ticket.row.TenantID), dk.Kind("ENTRY"),
 		dk.PersonIDIsNil(), dk.StageIn("VERIFY", "PENDING", "ARRIVAL", "BLOCKED")).Order(ent.Asc(dk.FieldID)).All(in.ticket.ctx)
@@ -87,7 +87,7 @@ func (in nameRefreshInput) one(d *ent.HcmPerDocket) error {
 			return err
 		}
 	}
-	// 只有组摘要变化才作废旧组，未变化保持原住。
+	// 只有组摘要变化才作废旧组，未变化保持原代。
 	st, err := in.rebuild(d, rows)
 	if err != nil || !st.changed {
 		return err
@@ -95,7 +95,7 @@ func (in nameRefreshInput) one(d *ent.HcmPerDocket) error {
 	return in.redispatch(d, st)
 }
 
-// nameRefreshStage 草稿只在待核验重查，已批准只在待到岗或受阻时补核。
+// nameRefreshStage 在审期间继续补核，不推进或重开审批。
 func nameRefreshStage(approval, stage string) bool {
 	if approval == "PENDING" {
 		return stage == "PENDING"
@@ -122,8 +122,11 @@ func (in nameRefreshInput) hasSet(d *ent.HcmPerDocket) (bool, error) {
 func (in nameRefreshInput) rebuild(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) (nameRefreshState, error) {
 	review := nameReviewSeed(d, rows)
 	src, srcDoc, err := data.NameSourceForReview(in.ticket.ctx, in.ticket.Tx.Client(), review)
-	if err != nil || srcDoc == nil || srcDoc.ID != d.ID {
-		return nameRefreshState{}, nil
+	if err != nil {
+		return nameRefreshState{}, err
+	}
+	if src == nil || srcDoc == nil || srcDoc.ID != d.ID {
+		return nameRefreshState{}, ErrConflict
 	}
 	// 来源原单必须就是当前原单，再按最新资料重建整组。
 	q, set, err := in.sourceSet(src, review, d)
@@ -168,6 +171,9 @@ func markNameRefresh(st nameRefreshState, rows []*ent.HcmPerReview) nameRefreshS
 
 // redispatch 同一事务作废旧组、升组代并创建新一代核对行和任务池。
 func (in nameRefreshInput) redispatch(d *ent.HcmPerDocket, st nameRefreshState) error {
+	if data.NameOutcome(st.set.Rows) == "CONFLICT" {
+		return ErrConflict
+	}
 	if err := in.expire(d, st.rows); err != nil {
 		return err
 	}
@@ -196,10 +202,10 @@ func (in nameRefreshInput) nextDocket(d *ent.HcmPerDocket) (*ent.HcmPerDocket, e
 
 // writeNext 按新代次重建摘要后派发来源并写新组。
 func (in nameRefreshInput) writeNext(st nameRefreshState, next *ent.HcmPerDocket) error {
-	input := data.NameSourceInput{Review: st.review, Docket: next, Store: in.store, At: in.at}
-	set, err := st.src.Candidates(in.ticket.ctx, in.ticket.Tx, input, st.query)
-	if err != nil {
-		return err
+	set := st.set
+	set.Epoch = next.MatchEpoch
+	if data.NameOutcome(set.Rows) != "CANDIDATES" {
+		return in.store.FreezeUnassigned(in.ticket.ctx, in.ticket.Tx, data.NameReviewWrite{Docket: next, Set: set, Cmd: in.cmd, At: in.at})
 	}
 	// 来源按新代候选集重算，合格人为空时写受阻行。
 	sources, err := DispatchNameReviewers(in.ticket.ctx, in.ticket.Tx, data.NameDispatch{Docket: next, Set: set, At: in.at})
