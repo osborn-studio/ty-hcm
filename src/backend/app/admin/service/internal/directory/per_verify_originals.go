@@ -95,13 +95,13 @@ func (a EntryOriginalAccess) authorize(ctx context.Context, tx *ent.Tx, r per.Vi
 		return per.ViewGrant{}, ErrForbidden
 	}
 	return per.ViewGrant{Route: r, Member: int64(t.me.MembershipID), Qualification: t.Guard,
-		Source: orgDigest("verify", d.CaseID, d.RevisionID, d.Version, d.OwnerEpoch, d.Stage),
+		Source: orgDigest("verify", d.CaseID, d.RevisionID, d.Version, d.OwnerEpoch, d.Stage, d.EffectiveOn),
 		Scope:  orgDigest("verify", d.CaseID, d.RevisionID, d.OwnerEpoch, t.Actor.Epoch, t.team.Catalog.Version), Allowed: true}, nil
 }
 
 // Proof 核验命令在自己的事务内回查本次展示记录，返回记录编号。
 func (a EntryOriginalAccess) Proof(ctx context.Context, tx *ent.Tx, q per.ViewRequest, key string) (int64, error) {
-	id, err := a.Repo().Proof(ctx, tx, q, key)
+	id, err := data.ReadEntryViewProof(ctx, tx, data.EntryViewProofQuery{Repo: a.Repo(), Request: q, Key: key})
 	if errors.Is(err, data.ErrViewProof) {
 		return 0, ErrConflict
 	}

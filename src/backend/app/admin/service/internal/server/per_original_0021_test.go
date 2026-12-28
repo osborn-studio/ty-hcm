@@ -23,10 +23,11 @@ import (
 // originals21 从已登录的实际服务取授权和处理人。
 type originals21 struct {
 	*approvalEnv
-	store data.SecretRepo   // 隔离密钥和同一个连接池。
-	d     *ent.HcmPerDocket // 当前登记。
-	file  per.Original      // 最新受控引用。
-	body  []byte            // 随机像素。
+	verifyGrant object            // 合成核验授权回执，用于撤权测试。
+	store       data.SecretRepo   // 隔离密钥和同一个连接池。
+	d           *ent.HcmPerDocket // 当前登记。
+	file        per.Original      // 最新受控引用。
+	body        []byte            // 随机像素。
 }
 
 // Classify 只给本次隔离模式中传入的用途出具保留结论。

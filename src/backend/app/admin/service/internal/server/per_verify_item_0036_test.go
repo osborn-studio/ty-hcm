@@ -138,11 +138,12 @@ func checkProofLookup36(t *testing.T, o *originals21, key string) {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	d := o.db.Client.HcmPerDocket.GetX(ctx, o.d.ID)
-	binding := o.db.Client.HcmPersonBinding.GetX(ctx, d.OwnerBindingID)
+	q := proofQuery36(t, o, d, key)
 	tx, err := o.db.Client.Tx(ctx)
 	ensure(t, err)
 	// 查询条件只由当前原单和绑定重建。
-	q := data.EntryViewProofQuery{Docket: d, User: binding.UserID, Binding: binding.ID, Asset: o.file.ID, Edition: o.file.Edition, Key: key}
+	_, err = roles.LockPersonnel(ctx, tx, q.Repo.Store.Session, roles.AccountOperation{})
+	ensure(t, err)
 	if id, err := data.ReadEntryViewProof(ctx, tx, q); err != nil || id <= 0 {
 		t.Fatal("当前展示凭据未回查成功", err)
 	}
@@ -159,12 +160,13 @@ func checkStaleProof36(t *testing.T, o *originals21, key string) {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	d := o.db.Client.HcmPerDocket.GetX(ctx, o.d.ID)
-	binding := o.db.Client.HcmPersonBinding.GetX(ctx, d.OwnerBindingID)
+	q := proofQuery36(t, o, d, key)
 	tx, err := o.db.Client.Tx(ctx)
 	ensure(t, err)
 	defer func() { ensure(t, tx.Rollback()) }()
 	// 旧件和新版本不能拼成有效凭据。
-	q := data.EntryViewProofQuery{Docket: d, User: binding.UserID, Binding: binding.ID, Asset: o.file.ID, Edition: o.file.Edition, Key: key}
+	_, err = roles.LockPersonnel(ctx, tx, q.Repo.Store.Session, roles.AccountOperation{})
+	ensure(t, err)
 	if _, err := data.ReadEntryViewProof(ctx, tx, q); err == nil {
 		t.Fatal("换件后旧凭据仍可回查")
 	}

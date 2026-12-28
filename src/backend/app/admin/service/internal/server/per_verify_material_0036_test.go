@@ -30,7 +30,7 @@ func verifyCatalog0036(items []object) []object {
 func prepareVerify36(t *testing.T) (*originals21, object) {
 	t.Helper()
 	o := realOriginalsWith21(t, approvalAt(t, verifyCatalog0036, "4001"))
-	perDirect(t, o.fixture, o.readerID(t), "verify")
+	o.verifyGrant = perDirect(t, o.fixture, o.readerID(t), "verify")
 	onboardFixture(t, o.approvalEnv)
 	draft := o.completeEntry(t, true)
 	o.call(t, approvalPath+"publish", approvalRule(t, o.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
