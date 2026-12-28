@@ -26,6 +26,7 @@ func (s *Platform) cardDisplay(ctx context.Context, access directory.SelfAccess,
 	target := directory.ProfileTarget{Person: person}
 	err := access.Profile(ctx, target, false, func(session *directory.ProfileSession) error {
 		var err error
+		// 只携带核对账号和原照定位，后续传输重查整份授权。
 		store := s.Materials(int64(access.User.TenantID))
 		store.Session = session.Operator().Actor
 		view, err = session.LoadCardView(store, person, review)

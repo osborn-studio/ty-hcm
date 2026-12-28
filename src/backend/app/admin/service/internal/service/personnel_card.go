@@ -187,7 +187,11 @@ func applyCardReturn(session *directory.ProfileSession, c cardReturn) error {
 	if saved != nil {
 		return cardReplay(saved, c.out, nil)
 	}
-	// 命令先按待核登记，只有本代来源可退。
+	return c.close(session, row, req)
+}
+
+// close 登记退回、关池并记录同键回执。
+func (c cardReturn) close(session *directory.ProfileSession, row *ent.HcmPerReview, req flow.Request) error {
 	cmd, err := session.Record(req, "PENDING", "ACCEPTED")
 	if err != nil {
 		return err

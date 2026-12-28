@@ -251,15 +251,7 @@ func (p *ProfileSession) delegatedGrantsFor(m *scopeproof.Colleague, direct []pe
 
 // delegatedFor 一条有效委托为每份直授生成独立代理依据。
 func (p *ProfileSession) delegatedFor(m *scopeproof.Colleague, d flow.Delegation, direct []per.ProfileGrant, scope GrantScope) []per.ProfileGrant {
-	principal := p.x.team.Members[d.Principal.MemberID]
-	if principal == nil {
-		return nil
-	}
-	principalGrants := p.directGrants(principal, scope)
-	// 委托方也须有一条独立授权覆盖全部在职工作。
-	if scope.Action == "checkCard" {
-		principalGrants = slices.DeleteFunc(principalGrants, func(g per.ProfileGrant) bool { return len(g.Works) != len(scope.Works) })
-	}
+	principalGrants := p.principalGrants(d, scope)
 	if len(principalGrants) == 0 {
 		return nil
 	}
@@ -279,6 +271,20 @@ func (p *ProfileSession) delegatedFor(m *scopeproof.Colleague, d flow.Delegation
 		out = append(out, delegated)
 	}
 	return out
+}
+
+// principalGrants 委托关系不替代委托人的当前整份许可。
+func (p *ProfileSession) principalGrants(d flow.Delegation, scope GrantScope) []per.ProfileGrant {
+	principal := p.x.team.Members[d.Principal.MemberID]
+	if principal == nil {
+		return nil
+	}
+	principalGrants := p.directGrants(principal, scope)
+	// 委托方也须有一条独立授权覆盖全部在职工作。
+	if scope.Action == "checkCard" {
+		principalGrants = slices.DeleteFunc(principalGrants, func(g per.ProfileGrant) bool { return len(g.Works) != len(scope.Works) })
+	}
+	return principalGrants
 }
 
 // grantSource 逐工作检查动作、对象、字段、流程及业务日，只保存获准工作号。

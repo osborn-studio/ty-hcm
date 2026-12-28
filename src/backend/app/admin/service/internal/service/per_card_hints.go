@@ -18,15 +18,7 @@ func cardHints(s *directory.ProfileSession, row *ent.HcmPerReview) (map[string]s
 		return nil, err
 	}
 	// 历史单若无可比对字段，仍按原照人工核对。
-	current := map[string]per.PhotoRequest{}
-	var basis []string
-	for _, field := range []per.PhotoField{per.CardBank, per.CardNumber, per.CardHolder} {
-		job, err := data.CurrentPhoto(doc, field, "", "MANUAL")
-		if err == nil {
-			current[job.Basis] = job
-			basis = append(basis, job.Basis)
-		}
-	}
+	current, basis := cardPhotoBases(doc)
 	if len(basis) == 0 {
 		return nil, nil
 	}
@@ -36,6 +28,20 @@ func cardHints(s *directory.ProfileSession, row *ent.HcmPerReview) (map[string]s
 		return nil, err
 	}
 	return cardHintCodes(rows, current), nil
+}
+
+// cardPhotoBases 按单据当前版计算三项依据，后续一次查询所有结论。
+func cardPhotoBases(doc *ent.HcmPerDocket) (map[string]per.PhotoRequest, []string) {
+	current := map[string]per.PhotoRequest{}
+	var basis []string
+	for _, field := range []per.PhotoField{per.CardBank, per.CardNumber, per.CardHolder} {
+		job, err := data.CurrentPhoto(doc, field, "", "MANUAL")
+		if err == nil {
+			current[job.Basis] = job
+			basis = append(basis, job.Basis)
+		}
+	}
+	return current, basis
 }
 
 // cardHintCodes 缺失或不可用的结果留给人工，禁止透传未知值。

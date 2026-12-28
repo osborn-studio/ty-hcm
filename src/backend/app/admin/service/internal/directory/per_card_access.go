@@ -58,10 +58,20 @@ func (s *ProfileSession) CurrentCardSource(person int64, row *ent.HcmPerReview) 
 	if err != nil {
 		return nil, err
 	}
+	// 同一核对授权须完整覆盖现有工作和原照。
 	grants, err := s.CheckCardGrants(row.ActorKey, parties.Subject(), works)
 	if err != nil {
 		return nil, err
 	}
+	pools, err := s.cardPoolRows(row)
+	if err != nil {
+		return nil, err
+	}
+	return parties.chooseCardSource(pools, grants, works)
+}
+
+// cardPoolRows 按代次、经办资格及回执阶段批量查询候选。
+func (s *ProfileSession) cardPoolRows(row *ent.HcmPerReview) ([]*ent.HcmPerTaskPool, error) {
 	// 稳定保留同一来源，避免将多份局部许可拼接。
 	o := s.Operator()
 	query := s.Tx().HcmPerTaskPool.Query().Where(p.TenantID(row.TenantID), p.BookID(row.BookID), p.ReviewID(row.ID),
@@ -72,11 +82,7 @@ func (s *ProfileSession) CurrentCardSource(person int64, row *ent.HcmPerReview) 
 	} else {
 		query.Where(p.ClosedAtIsNil())
 	}
-	pools, err := query.Order(ent.Asc(p.FieldID)).All(s.Context())
-	if err != nil {
-		return nil, err
-	}
-	return parties.chooseCardSource(pools, grants, works)
+	return query.Order(ent.Asc(p.FieldID)).All(s.Context())
 }
 
 // chooseCardSource 来源同时匹配委托关系、代次及入池时工作摘要。

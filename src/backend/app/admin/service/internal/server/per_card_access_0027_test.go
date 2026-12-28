@@ -76,20 +76,25 @@ func (c cardCase27) revokeAfterFirst27(t *testing.T) *int {
 		checks++
 		// 首次续传是只读事务，在实际释放锁以后撤销授权。
 		if checks == 2 {
-			tx.OnRollback(func(next ent.Rollbacker) ent.Rollbacker {
-				return ent.RollbackFunc(func(ctx context.Context, tx *ent.Tx) error {
-					if err := next.Rollback(ctx, tx); err != nil {
-						return err
-					}
-					revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
-					return nil
-				})
-			})
+			c.revokeOnRollback27(t, tx)
 		}
 		return scopes(ctx, tx, links)
 	}
 	f.Materials = func(int64) data.SecretRepo { return store }
 	return &checks
+}
+
+// revokeOnRollback27 先释放本块事务，再走独立 HTTP 撤权命令。
+func (c cardCase27) revokeOnRollback27(t *testing.T, tx *ent.Tx) {
+	tx.OnRollback(func(next ent.Rollbacker) ent.Rollbacker {
+		return ent.RollbackFunc(func(ctx context.Context, tx *ent.Tx) error {
+			if err := next.Rollback(ctx, tx); err != nil {
+				return err
+			}
+			revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
+			return nil
+		})
+	})
 }
 
 // TestPER0027NoEligible 核对来源只剩经办时必须提示，补足授权后可直接重试。
@@ -121,12 +126,14 @@ func redispatch27(t *testing.T, later bool) {
 	x := c.x
 	x.viewCard27(t, item, c.read)
 	revokeCardGrant27(t, x, "checker", cardGrants27{checker: c.checkGrant})
+	// 分别覆盖撤权时已有替补和挂起后再补权。
 	var other *fixture
 	if !later {
 		other = x.approvalAgent(t, "card_check")
 	}
 	x.checker.call(t, cardPath27+"confirm", cardConfirm27(c.read, item), 409)
 	row := x.db.Client.HcmPerReview.GetX(x.ctx, cardID27(t, item["reviewId"]))
+	// 两种情形都不得复用第一代。
 	require.Equal(t, int32(2), row.Generation)
 	if later {
 		require.Equal(t, "BLOCKED", row.State)

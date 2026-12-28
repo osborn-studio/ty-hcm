@@ -53,10 +53,7 @@ func (s *ProfileSession) canRecognizeCard(doc *ent.HcmPerDocket) bool {
 		return false
 	}
 	works, err := s.Works(person, s.Now())
-	if err != nil {
-		return false
-	}
-	return s.cardSubmitterActive(works, body.Submitter, doc.SubjectKey)
+	return err == nil && s.cardSubmitterActive(works, body.Submitter, doc.SubjectKey)
 }
 
 // cardSubmitterActive 当前授权不可由多份局部授权合并。

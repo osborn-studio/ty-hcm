@@ -88,13 +88,21 @@ func (c *cardChecks) ReadCard(ctx context.Context, tx *ent.Tx, key CardReviewKey
 		return CardCheck{}, err
 	}
 	// 采用前再取当前提示，页面自报一致不能覆盖后台的差异。
-	hints, err := cardHints(c.session, row)
-	if err != nil {
+	if err = c.refreshHints(row); err != nil {
 		return CardCheck{}, err
 	}
-	c.verdict.recognition = cardVerdictHint(c.verdict.recognition, hints)
 	c.viewed = c.loadView(ctx, tx, key)
 	return c.decision(row, payload, now), nil
+}
+
+// refreshHints 只合并当前单的逐项比对提示，保留人工判断。
+func (c *cardChecks) refreshHints(row *ent.HcmPerReview) error {
+	hints, err := cardHints(c.session, row)
+	if err != nil {
+		return err
+	}
+	c.verdict.recognition = cardVerdictHint(c.verdict.recognition, hints)
+	return nil
 }
 
 // review 原申请必须是本代仍待核的换卡行。
