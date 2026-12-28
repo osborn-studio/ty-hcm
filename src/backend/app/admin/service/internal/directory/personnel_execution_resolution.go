@@ -75,10 +75,12 @@ func (t *entryExecution) nextClosure(q *api.PersonnelApprovalAction, id int64) (
 	case "BLOCK":
 		return t.resolveBlock(p, id)
 	case "RESTORE":
-		if c.Cause != "" || e.State != "BLOCKED" || c.Block == nil {
+		// 实到日恢复只开放重验，仍不能按原计划派发。
+		gate, visit := t.restoreVisit()
+		if c.Cause != "" && !visit || e.State != "BLOCKED" || c.Block == nil {
 			return e, ErrConflict
 		}
-		return per.GateEntry(e, p.Request, t.gate)
+		return per.GateEntry(e, p.Request, gate)
 	// 已受阻的正式单另核实到和未结出勤。
 	case "TERMINATE":
 		return t.terminateClosure(p)

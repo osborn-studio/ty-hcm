@@ -76,6 +76,7 @@ func (c *EntryClosure) stopConditions(q directory.EntryStop) {
 	} else {
 		c.Attempts, c.Sealed = p.Result.Outcome, p.Result.Sealed && p.Result.AttemptNo == r.AttemptNo && p.ClosedThrough == r.AttemptNo
 	}
+	c.ApprovedError = q.Facts.Correction != nil
 	c.PermanentLoss = q.Closing.Cause == "PER_IDENTITY_LOST"
 	c.ExhaustionFinal = q.Facts.Exhausted
 	if len(q.Closing.Periods.Locks) > 0 {

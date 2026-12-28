@@ -352,7 +352,7 @@ func (v *ArrivalWork) blockedRead(e *entryExecution) (*ArrivalWork, error) {
 func (v *ArrivalWork) blockedReadable() bool {
 	d, e := v.docket, v.exec
 	// 已入职或非到岗步骤不得按受阻读取。
-	if d.EmploymentID != nil || d.Stage != "ARRIVAL" && d.Stage != "ARRIVAL_LOCKED" {
+	if d.EmploymentID != nil || !data.ArrivalWindow(d.Stage, "VERIFY") && d.Stage != "ARRIVAL_LOCKED" {
 		return false
 	}
 	return e.current.State == "BLOCKED"
@@ -387,13 +387,14 @@ func (v *ArrivalWork) open() error { return v.openFact("") }
 // openFact 在审计划只接受事实登记，亲验必须先结束原申请。
 func (v *ArrivalWork) openFact(kind string) error {
 	d, e := v.docket, v.exec
-	if !data.ArrivalWindow(d.Stage, kind) || d.EmploymentID != nil || e.current.State != "READY" || e.current.TerminateCommandID != 0 {
+	if !data.ArrivalWindow(d.Stage, kind) || d.EmploymentID != nil || e.current.TerminateCommandID != 0 {
 		return ErrConflict
 	}
 	if !e.entryOperator("DISPATCH") || e.partyRoot(e.me.Person) == e.partyRoot(d.SubjectKey) {
 		return ErrForbidden
 	}
-	return nil
+	// 受阻时仅为已核实本人来过的消息开放补报。
+	return v.checkFactState(kind)
 }
 
 // arrivalVerifyBase 先按当前身份重验核实或处置权，不先判单据是否开放。
@@ -416,7 +417,7 @@ func (x *workSession) arrivalVerifyBase(q arrivalRequest) (*ArrivalWork, error) 
 // verifyOpen 新核实请求只允许在待到岗或受阻时追加，重放由原受理回执处理。
 func (v *ArrivalWork) verifyOpen() error {
 	d, e := v.docket, v.exec
-	if d.Stage != "ARRIVAL" || d.EmploymentID != nil {
+	if !data.ArrivalWindow(d.Stage, "VERIFY") || d.EmploymentID != nil {
 		return ErrConflict
 	}
 	// 待到岗由到岗办理人或经办 HR 核实。
@@ -488,7 +489,7 @@ func (v *ArrivalWork) inspect(in *api.PersonnelArrivalInspect, q arrivalRequest)
 		return out, err
 	}
 	// 新请求才检查单据是否仍开放并核对原报到。
-	if err := v.open(); err != nil {
+	if err := v.open(); err != nil && !v.supplementVisit() {
 		return nil, err
 	}
 	// 新请求才追加亲验事实。
@@ -505,18 +506,25 @@ func (v *ArrivalWork) newInspect(req flow.Request, q arrivalRequest) (*api.Perso
 	if err != nil {
 		return nil, err
 	}
+	return v.saveInspection(report, cmd, replay)
+}
+
+// saveInspection 重放只回原事实，不重记审核或查验受阻。
+func (v *ArrivalWork) saveInspection(report *ent.HcmPerArrival, cmd *ent.HcmCommand, replay bool) (*api.PersonnelArrivalReceipt, error) {
+	if err := v.replaceLostVisit(report, cmd); err != nil {
+		return nil, err
+	}
 	row, err := v.append(v.visit(report, cmd))
 	if err != nil {
 		return nil, err
 	}
-	// 重放只回原事实，不再写审计。
 	if !replay {
+		if err = v.inspectDateLock(row, cmd); err != nil {
+			return nil, err
+		}
 		err = v.trace(cmd, row, "")
 	}
-	if err != nil {
-		return nil, err
-	}
-	return v.receipt(row, "INSPECTED"), nil
+	return v.receipt(row, "INSPECTED"), err
 }
 
 // message 每条消息只记来源待核和消息所指日，重放先查原受理，新请求才判开放。
@@ -567,7 +575,7 @@ func (v *ArrivalWork) mismatch(in *api.PersonnelArrivalInspect, q arrivalRequest
 		return out, err
 	}
 	// 新请求才核对单据是否开放及原报到是否存在。
-	if err := v.issueOpen(); err != nil {
+	if err := v.issueOpen("MISMATCH"); err != nil {
 		return nil, err
 	}
 	if _, err := v.reported(q.Source); err != nil {
@@ -584,17 +592,17 @@ func (v *ArrivalWork) objection(in *api.PersonnelArrivalObjection, issue arrival
 		return out, err
 	}
 	// 新请求才检查单据是否仍开放。
-	if err := v.issueOpen(); err != nil {
+	if err := v.issueOpen(issue.Kind); err != nil {
 		return nil, err
 	}
 	return v.newIssue(req, issue)
 }
 
 // issueOpen 异议只允许待办理入职单在待到岗或受阻时登记，不重新开放终态。
-func (v *ArrivalWork) issueOpen() error {
+func (v *ArrivalWork) issueOpen(kind string) error {
 	d, e := v.docket, v.exec
 	// 原单仍须处于到岗步骤且尚未生效。
-	if d.Stage != "ARRIVAL" || d.EmploymentID != nil {
+	if !data.ArrivalWindow(d.Stage, kind) || d.EmploymentID != nil {
 		return ErrConflict
 	}
 	// 待到岗或执行受阻均可登记到场情况。

@@ -129,7 +129,12 @@ func (x *workSession) recheckDateExpiry(t *approvalTicket, p dateExpiryInput, ac
 
 // newDateExpiry 新日期必须不同于当前有效日，并回查本次完整展示的证件原件。
 func (x *workSession) newDateExpiry(t *approvalTicket, d *ent.HcmPerDocket, p dateExpiryInput, access EntryOriginalAccess) (*api.RescheduleExpiryReply, error) {
-	if d.EffectiveOn == nil || d.EffectiveOn.Format(time.DateOnly) == p.day {
+	root, err := t.dateRoot()
+	if err != nil {
+		return nil, err
+	}
+	// 办理稿保留原批准日，连续改期后只能按未封指令的有效日判同日。
+	if root.Instr.EffectiveDay.Format(time.DateOnly) == p.day {
 		return nil, ErrInvalid
 	}
 	photo, err := data.CurrentPhoto(d, per.IDExpiry, p.day, "MANUAL")

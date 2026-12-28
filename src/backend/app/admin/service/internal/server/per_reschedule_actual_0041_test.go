@@ -95,6 +95,7 @@ func TestPER0041ActualReturnHTTP(t *testing.T) {
 	q := approvalAction(item, "RETURN")
 	q["reason"] = "实际日已锁定"
 	approvalConfirm(t, f.checker, q)
+	require.Equal(t, "BLOCKED", originalExecution41(t, f.x, f.docket).State)
 	f.signVisit(t, f.reader, report)
 	f.reader.call(t, datePath41+"submit", f.input(0, "locked-visit"), 409)
 	require.Equal(t, f.before.ID, f.x.db.Client.HcmPerSeat.Query().Where(s.State("HELD")).OnlyX(f.x.ctx).RevisionID)

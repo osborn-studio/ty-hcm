@@ -139,7 +139,18 @@ func (s *ExecutionRecord) newInspection(row *ent.HcmPerArrival) bool {
 		return false
 	}
 	old := s.Confirmation
-	return old == nil || old.ArrivalID == *row.PriorID && old.InspectionID != nil && *old.InspectionID != row.ID && !row.InspectedAt.Before(old.CreatedAt)
+	if old == nil {
+		return true
+	}
+	if old.ArrivalID != *row.PriorID || row.InspectedAt.Before(old.CreatedAt) {
+		return false
+	}
+	// 在审计划结束时只有报到未亲验，须有明确的实到锁定依据。
+	if old.InspectionID == nil {
+		var blocks []struct{ Code string }
+		return old.State == "INVALID" && json.Unmarshal(old.Blocks, &blocks) == nil && len(blocks) > 0 && blocks[0].Code == "PER_PERIOD_LOCK"
+	}
+	return *old.InspectionID != row.ID
 }
 
 // ExecutionEvidence 锁内记录原始身份、原因和状态，尝试与回执分别关联同一批准。

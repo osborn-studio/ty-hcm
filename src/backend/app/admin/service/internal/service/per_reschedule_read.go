@@ -104,7 +104,7 @@ func rescheduleCase(w *directory.RescheduleWork) (ArrivalCase, ArrivalGrant) {
 	}
 	v := ArrivalCase{Key: key, Version: doc.Version, Zone: w.Zone, Now: w.Now, Subject: doc.SubjectKey,
 		Aliases: w.Aliases, Approved: true, Execution: r.Exec.State, Change: r.DateState(), Review: review,
-		Fact: ArrivalFact{State: "ABSENT"}}
+		NumberWaiting: w.NumberWaiting, NumberExhausted: w.NumberExhausted, Fact: ArrivalFact{State: "ABSENT"}}
 	v.Review.Stage = rescheduleStage(doc.Stage)
 	v.loadDateVisit(w, grant)
 	return v, grant

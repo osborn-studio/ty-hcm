@@ -27,6 +27,10 @@ func (w Workflow) SubmitReschedule(ctx context.Context, in *api.RescheduleSubmit
 		out, err = x.submitDateChild(id, in, decide)
 		return err
 	})
+	// 受阻尝试和原执行已经提交，再向本次送审返回冲突。
+	if err == nil && out == nil {
+		return nil, ErrConflict
+	}
 	return out, err
 }
 
@@ -54,12 +58,19 @@ func (x *workSession) submitDateChild(id int64, in *api.RescheduleSubmitRequest,
 	if err != nil {
 		return nil, err
 	}
-	preview := decide(w, in.GetDay())
+	return x.submitDateResult(t[0], w, dateAccept{in: in, req: req, key: key}, decide(w, in.GetDay()))
+}
+
+// submitDateResult 已核实的实际日锁单独留证，普通拒绝不写受理。
+func (x *workSession) submitDateResult(t *approvalTicket, w *RescheduleWork, a dateAccept, preview *api.ReschedulePreviewReply) (*api.RescheduleSubmitReply, error) {
+	if preview.GetAction() == "BLOCKED" && len(preview.GetBlocks()) > 0 {
+		return nil, x.rejectLockedDate(t, w)
+	}
 	// 只有判定层给出可办理结论才建子单送审。
 	if preview.GetAction() != "PLAN" && preview.GetAction() != "ACTUAL" {
 		return nil, ErrConflict
 	}
-	return x.acceptDateChild(t[0], w, dateAccept{in: in, req: req, key: key})
+	return x.acceptDateChild(t, w, a)
 }
 
 // dateRequest 请求号绑定原批准、新日期、原因和本次提交人。

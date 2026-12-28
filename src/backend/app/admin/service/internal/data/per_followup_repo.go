@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	execution "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
@@ -131,8 +133,23 @@ func (q FollowupRequest) resolveOwner(ctx context.Context, tx *ent.Tx) (Followup
 	if err != nil || member.UserID == nil {
 		return q, roles.ErrInvalid
 	}
-	// 原单指定的身份不得被当前绑定悄悄替换。
-	row, err := tx.HcmPersonBinding.Query().Where(binding.UserID(int64(*member.UserID)), binding.EndedAtIsNil()).Only(ctx)
+	return q.bindOwner(ctx, tx, int64(*member.UserID))
+}
+
+// bindOwner 原单指定的身份不得被当前绑定悄悄替换。受阻补报仅保存原绑定证据，不授予办理权。
+func (q FollowupRequest) bindOwner(ctx context.Context, tx *ent.Tx, user int64) (FollowupRequest, error) {
+	query := tx.HcmPersonBinding.Query().Where(binding.UserID(user))
+	blocked, err := q.blockedReport(ctx, tx)
+	if err != nil {
+		return q, err
+	}
+	if blocked {
+		query.Where(binding.ID(q.OwnerBinding), binding.PersonKey(q.OwnerKey))
+	} else {
+		query.Where(binding.EndedAtIsNil())
+	}
+	// 错绑、归属不符和缺失均拒绝。
+	row, err := query.Only(ctx)
 	if err != nil || !per.TermReference(row.PersonKey) {
 		return q, roles.ErrInvalid
 	}
@@ -141,6 +158,20 @@ func (q FollowupRequest) resolveOwner(ctx context.Context, tx *ent.Tx) (Followup
 	}
 	q.OwnerBinding, q.OwnerKey = row.ID, row.PersonKey
 	return q, nil
+}
+
+// blockedReport 补报必须对应同账套受阻执行和原入职单的责任成员与绑定。
+func (q FollowupRequest) blockedReport(ctx context.Context, tx *ent.Tx) (bool, error) {
+	if q.ArrivalID == 0 || q.EmploymentID != 0 || q.Source.Kind != "ATTENDANCE" || q.OwnerBinding <= 0 {
+		return false, nil
+	}
+	tenant := q.Source.TenantID
+	blocked, err := tx.HcmExecution.Query().Where(execution.TenantID(tenant), execution.BookID(q.BookID), execution.RevisionID(q.RevisionID), execution.State("BLOCKED")).Exist(ctx)
+	if err != nil || !blocked {
+		return false, err
+	}
+	return tx.HcmPerDocket.Query().Where(docket.TenantID(tenant), docket.BookID(q.BookID), docket.CaseID(q.CaseID), docket.RevisionID(q.RevisionID),
+		docket.Kind("ENTRY"), docket.OwnerMember(q.OwnerMember), docket.OwnerBindingID(q.OwnerBinding)).Exist(ctx)
 }
 
 // register 同一事务内批量核对全部受影响日。

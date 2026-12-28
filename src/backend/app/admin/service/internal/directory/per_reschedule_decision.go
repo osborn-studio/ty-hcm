@@ -32,17 +32,18 @@ func (t *approvalTicket) advanceDateDocket() error {
 // expireDateVisit 实际改期退回或撤回只作废该次签署，保留报到和全部查验事实。
 func (t *approvalTicket) expireDateVisit(c *ent.HcmCommand) error {
 	v := t.body.DateVisit
-	if v == nil || !t.dateChild() || (t.Value.State != "RETURNED" && t.Value.State != "WITHDRAWN") {
+	if !t.dateChild() || (t.Value.State != "RETURNED" && t.Value.State != "WITHDRAWN") {
 		return nil
 	}
 	root, err := t.dateRoot()
 	if err != nil {
 		return err
 	}
-	d := root.Doc
-	return t.Tx.HcmPerArrivalCheck.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCaseID(d.CaseID).
-		SetTryKey(orgDigest(d.RevisionID, v.Inspection, c.ID)).SetArrivalID(v.Fact).SetInspectionID(v.Inspection).SetEntryExecID(root.Exec.ID).
-		SetChangeRevisionID(t.row.ID).SetEdition(1).SetState("INVALID").SetBlocks([]byte("[]")).SetCommandID(c.ID).SetCreatedAt(t.Now).Exec(t.ctx)
+	if v == nil {
+		return t.checkReportedPlan(root, c)
+	}
+	a := dateAttempt{report: v.Fact, visit: v.Inspection, change: t.row.ID}
+	return t.checkDateLock(root, t.body.Data.GetArrivalDate(), a, c)
 }
 
 // moveDateRoot 原单日期阶段按当前值条件推进，旧页或并行改期一律冲突。
@@ -222,6 +223,24 @@ func (t *approvalTicket) recheckDateParent() error {
 	if err := t.recheckDateNames(root); err != nil {
 		return err
 	}
+	if err = t.reviewDateNumber(root); err != nil {
+		return err
+	}
+	return t.reviewDateFacts(root)
+}
+
+// reviewDateFacts 终审重读当前报到和消息，旧版本取得的预览不能替代本次核实。
+func (t *approvalTicket) reviewDateFacts(root *data.RescheduleRoot) error {
+	w := &RescheduleWork{Root: root}
+	if err := t.rescheduleArrivalFacts(w); err != nil {
+		return err
+	}
+	if w.Issue || !t.matchesVisit(w) {
+		return ErrConflict
+	}
+	if v := t.body.DateVisit; v != nil && !t.visitValid(v.Signer, true) {
+		return ErrConflict
+	}
 	return t.recheckDateLocks(root)
 }
 
@@ -235,6 +254,15 @@ func (t *approvalTicket) recheckDateLocks(root *data.RescheduleRoot) error {
 		return ErrConflict
 	}
 	return t.reviewDateDelta(root)
+}
+
+// matchesVisit 计划必须尚无报到，按实改期须引用最新的有效亲验。
+func (t *approvalTicket) matchesVisit(w *RescheduleWork) bool {
+	v := t.body.DateVisit
+	if v == nil {
+		return w.Fact == nil
+	}
+	return w.Fact != nil && w.Inspection != nil && w.Fact.ID == v.Fact && w.Inspection.ID == v.Inspection
 }
 
 // reviewDateDelta 终审按当前核准额度和本次额外预留再算，不补占或改变原工号。
