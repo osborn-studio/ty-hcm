@@ -139,7 +139,7 @@ func (in EntryRegistration) claimSubject(ctx context.Context, tx *ent.Tx, row *e
 	if row.SubjectKey == in.Key || row.SubjectKey == in.Subject {
 		return nil
 	}
-	ok, err := mergedSubject(ctx, tx, in.Tenant, row.SubjectKey, in.Subject)
+	ok, err := mergedSubject(ctx, tx, subjectMerge{Tenant: in.Tenant, OldKey: row.SubjectKey, NewKey: in.Subject})
 	if err != nil {
 		return err
 	}

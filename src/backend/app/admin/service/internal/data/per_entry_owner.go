@@ -93,7 +93,7 @@ func (in EntryRegistration) ownerBinding(ctx context.Context, tx *ent.Tx) error 
 		return nil
 	}
 	// 合并旧档的账号绑定可能保存旧别名键，沿核准归并链确认同一人。
-	ok, err := mergedSubject(ctx, tx, in.Tenant, b.PersonKey, in.Subject)
+	ok, err := mergedSubject(ctx, tx, subjectMerge{Tenant: in.Tenant, OldKey: b.PersonKey, NewKey: in.Subject})
 	if err != nil {
 		return err
 	}
