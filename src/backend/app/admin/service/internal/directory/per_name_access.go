@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -16,6 +17,15 @@ func (a OriginalAccess) NameViews(q NameReview) NameOriginals {
 	store.Session = a.Workflow.Editor.Actor
 	v := NameOriginals{Review: q, Store: store}
 	v.Authorize = func(ctx context.Context, tx *ent.Tx, r per.ViewRoute, _ per.OriginalSet) (per.ViewGrant, error) {
+		found, err := v.source(ctx, tx.Client())
+		if err != nil {
+			return per.ViewGrant{}, err
+		}
+		if found.Docket.Kind != "ENTRY" {
+			in := data.NameSourceInput{Review: found.Row, Docket: found.Docket, Store: store, At: q.Operator.At, Command: q.Command}
+			return in.SourceGrant(ctx, tx, found.Source, r)
+		}
+		// 入职单仍按原核准目录和门店范围实时授权。
 		t, err := a.materialTicket(ctx, tx, r.Case)
 		if err != nil || t.owners == nil || t.row.ID != r.Revision || t.me.BindingID != r.Binding {
 			return per.ViewGrant{}, ErrForbidden

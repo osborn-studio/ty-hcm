@@ -23,6 +23,11 @@ func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.View
 	if err := k.currentName(ctx, tx, v); err != nil {
 		return nil, err
 	}
+	return k.sourceOriginals(ctx, tx, v, store)
+}
+
+// sourceOriginals 取件权限只属于本次核对来源，不能从普通查看继承。
+func (k NameCommand) sourceOriginals(ctx context.Context, tx *ent.Tx, v per.ViewRoute, store SecretRepo) ([]per.Original, error) {
 	row, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision), r.Kind("NAME")).Only(ctx)
 	if err != nil {
 		return nil, roles.ErrConflict
@@ -34,6 +39,11 @@ func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.View
 	}
 	// 可看原件由来源适配器按本任务候选和授权生成。
 	in := NameSourceInput{Review: row, Docket: d, Store: store, At: k.At, Command: k}
+	if d.Kind != "ENTRY" {
+		if _, err = in.SourceGrant(ctx, tx, src, v); err != nil {
+			return nil, err
+		}
+	}
 	return src.Originals(ctx, tx, in, v)
 }
 

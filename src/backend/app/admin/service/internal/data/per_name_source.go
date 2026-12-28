@@ -223,3 +223,30 @@ func entryNameHandlers(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) ([]
 	slices.Sort(handlers)
 	return slices.Compact(handlers), nil
 }
+
+// NameViewGranter 可选的来源授权能力，非入职来源必须独立核准本次请求。
+type NameViewGranter interface {
+	NameViewGrant(ctx context.Context, tx *ent.Tx, in NameSourceInput, route per.ViewRoute) (per.ViewGrant, error)
+}
+
+// SourceGrant 核验来源真实定位和授权返回的整条路径，不允许跨任务复用。
+func (in NameSourceInput) SourceGrant(ctx context.Context, tx *ent.Tx, src NameSource, v per.ViewRoute) (per.ViewGrant, error) {
+	a, ok := src.(NameViewGranter)
+	k := in.Command
+	if !ok || tx == nil || !in.matchesRoute(v) {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	g, err := a.NameViewGrant(ctx, tx, in, v)
+	// 同一实际人、办理来源和冻结组才可交给公共核看及池行检查。
+	if err != nil || !g.Valid(v) || g.Member != k.Check.Grant.Member || g.Source != k.Check.Grant.Authority || g.Group != k.Set.Digest() {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	return g, nil
+}
+
+// matchesRoute 只允许当前登录和来源原单本代的核对请求。
+func (in NameSourceInput) matchesRoute(v per.ViewRoute) bool {
+	d := in.Docket
+	return d != nil && in.Review != nil && v.Purpose == "NAME" && d.CaseID == v.Case && d.TenantID == v.Tenant && d.BookID == v.Book &&
+		d.RevisionID == v.Revision && d.OwnerEpoch == v.OwnerEpoch && in.Review.ID == v.Review && v.User == int64(in.Store.Session.UserID)
+}
