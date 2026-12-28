@@ -105,18 +105,6 @@ func (s ActivationService) Issue(ctx context.Context, tx *ent.Tx) (data.Activati
 	})
 }
 
-// Consume 复用平台设密策略，不重新实现口令传输。
-func (s ActivationService) Consume(ctx context.Context, tx *ent.Tx, in ActivationInput) error {
-	_, err := personnelAction(ctx, func(ctx context.Context) (bool, error) {
-		a, err := s.verify(ctx, tx, "CONSUME")
-		if err != nil {
-			return false, err
-		}
-		return true, s.ConsumeLocked(ctx, tx, a, in)
-	})
-	return err
-}
-
 // ConsumeLocked 在已核身份上按原密码协议设密，只允许本次受核人自行办理。
 func (s ActivationService) ConsumeLocked(ctx context.Context, tx *ent.Tx, a data.Activation, in ActivationInput) error {
 	if a.User != a.Operator || s.Identity == nil {
@@ -127,15 +115,4 @@ func (s ActivationService) ConsumeLocked(ctx context.Context, tx *ent.Tx, a data
 		return err
 	}
 	return data.ConsumeActivation(ctx, tx, data.ActivationUse{Verified: a, Ticket: in.Ticket, PasswordHash: hash})
-}
-
-// Used 仅允许本人复查消费结果。
-func (s ActivationService) Used(ctx context.Context, tx *ent.Tx, number int64) (bool, error) {
-	return personnelAction(ctx, func(ctx context.Context) (bool, error) {
-		a, err := s.verify(ctx, tx, "RESULT")
-		if err != nil {
-			return false, err
-		}
-		return data.ActivationUsed(ctx, tx.Client(), a, number)
-	})
 }

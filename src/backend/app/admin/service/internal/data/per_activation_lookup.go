@@ -38,19 +38,85 @@ func LocateActivation(ctx context.Context, c *ent.Client, number int64, token st
 	if c == nil || number <= 0 || token == "" {
 		return Activation{}, accountwrite.ErrForbidden
 	}
+	// 先按票据摘要和主凭据定位本人账号。
+	row, err := locateCredential(ctx, c, number, token)
+	if err != nil {
+		return Activation{}, err
+	}
+	out := Activation{Tenant: *row.TenantID, User: *row.UserID, Epoch: *row.IssueEpoch}
+	// 再取当前待入职入口所属成员和账套。
+	return withActivationRoute(ctx, c, out)
+}
+
+// locateCredential 票据摘要、序号和未消费状态必须唯一匹配。
+func locateCredential(ctx context.Context, c *ent.Client, number int64, token string) (*ent.UserCredential, error) {
 	row, err := c.UserCredential.Query().Where(cred.ActivateTokenHash(ticketDigest(token)), cred.IssueNo(number),
 		cred.ActivateTokenUsedAtIsNil(), cred.DeletedAtIsNil(), cred.IsPrimary(true)).Only(ctx)
 	// 不存在、已用或摘要不符都不暴露额外信息。
 	if ent.IsNotFound(err) {
-		return Activation{}, accountwrite.ErrForbidden
+		return nil, accountwrite.ErrForbidden
 	}
+	if err != nil {
+		return nil, err
+	}
+	// 缺少本人或代次的旧凭据不得定位。
+	if row.TenantID == nil || *row.TenantID == 0 || row.UserID == nil || *row.UserID == 0 || row.IssueEpoch == nil || *row.IssueEpoch <= 0 {
+		return nil, accountwrite.ErrForbidden
+	}
+	return row, nil
+}
+
+// withActivationRoute 补齐当前待入职入口的主人成员和账套。
+func withActivationRoute(ctx context.Context, c *ent.Client, out Activation) (Activation, error) {
+	rows, err := c.HcmPerEntryAccess.Query().Where(entry.TenantID(int64(out.Tenant)), entry.UserID(int64(out.User)),
+		entry.StateNEQ("INVALID")).Order(ent.Asc(entry.FieldID)).All(ctx)
 	if err != nil {
 		return Activation{}, err
 	}
-	if row.TenantID == nil || *row.TenantID == 0 || row.UserID == nil || *row.UserID == 0 || row.IssueEpoch == nil || *row.IssueEpoch <= 0 {
+	if len(rows) == 0 {
+		return out, nil
+	}
+	// 只从待入职入口读取，不按全局账套猜测。
+	out.Member, out.Book, err = activationRoute(rows)
+	return out, err
+}
+
+// activationRoute 只从待入职入口取本代主成员与首个待入职单账套，不按全局最早启用账套猜测。
+func activationRoute(rows []*ent.HcmPerEntryAccess) (uint32, int64, error) {
+	member, book := rows[0].MemberID, rows[0].BookID
+	// 主成员与账套必须有效。
+	if member <= 0 || int64(uint32(member)) != member || book <= 0 {
+		return 0, 0, accountwrite.ErrForbidden
+	}
+	// 多个入口只能属于同一主成员。
+	for _, row := range rows {
+		if row.MemberID != member {
+			return 0, 0, accountwrite.ErrConflict
+		}
+	}
+	return uint32(member), book, nil
+}
+
+// ActivationRoute 锁内读取当前待入职入口的主成员和账套，供命令域定位。
+func ActivationRoute(ctx context.Context, tx *ent.Tx, tenant, user uint32) (Activation, error) {
+	if tx == nil || tenant == 0 || user == 0 {
 		return Activation{}, accountwrite.ErrForbidden
 	}
-	return Activation{Tenant: *row.TenantID, User: *row.UserID, Epoch: *row.IssueEpoch}, nil
+	// 只查询未失效入口并按固定顺序取账套。
+	rows, err := tx.HcmPerEntryAccess.Query().Where(entry.TenantID(int64(tenant)), entry.UserID(int64(user)),
+		entry.StateNEQ("INVALID")).Order(ent.Asc(entry.FieldID)).All(ctx)
+	if err != nil {
+		return Activation{}, err
+	}
+	if len(rows) == 0 {
+		return Activation{}, accountwrite.ErrForbidden
+	}
+	// 主成员和账套由同一批入口校验。
+	member, book, err := activationRoute(rows)
+	if err != nil {
+		return Activation{}, err
+	}
+	return Activation{Tenant: tenant, User: user, Member: member, Book: book}, nil
 }
 
 // PendingActivation 在锁内重核待激活账号、当前代次、全部未失效入口及同一已核主体。
@@ -68,21 +134,40 @@ func PendingActivation(ctx context.Context, tx *ent.Tx, in ActivationAccount) (A
 	if err != nil {
 		return Activation{}, err
 	}
+	// 形状不一致时直接拒绝，不补选其他入口。
 	if err = pendingShape(rows, version, in.At); err != nil {
 		return Activation{}, err
 	}
+	return pendingVerified(ctx, tx, pendingState{in: in, version: version, rows: rows})
+}
+
+// pendingState 保存同一锁内已通过的账号、代次和入口快照。
+type pendingState struct {
+	in      ActivationAccount        // 锁内账号输入
+	version int64                    // 账号当前代次
+	rows    []*ent.HcmPerEntryAccess // 本代全部未失效入口
+}
+
+// pendingVerified 核对唯一已核主体并组装锁内激活依据。
+func pendingVerified(ctx context.Context, tx *ent.Tx, state pendingState) (Activation, error) {
 	// 所有原登记必须指向同一已核主体。
-	subject, proof, err := pendingSubject(ctx, tx, in, rows)
+	subject, proof, err := pendingSubject(ctx, tx, state.in, state.rows)
 	if err != nil {
 		return Activation{}, err
 	}
-	return pendingBuild(ctx, tx, in, pendingProof{Version: version, Member: rows[0].MemberID, Subject: subject, Proof: proof})
+	// 账套和成员从同一批待入职入口读取。
+	member, book, err := activationRoute(state.rows)
+	if err != nil {
+		return Activation{}, err
+	}
+	return pendingBuild(ctx, tx, state.in, pendingProof{Version: state.version, Member: member, Book: book, Subject: subject, Proof: proof})
 }
 
 // pendingProof 锁内核实的代次、主成员、主体和当面核实引用。
 type pendingProof struct {
 	Version int64  // 账号当前代次
-	Member  int64  // 主成员
+	Member  uint32 // 主成员
+	Book    int64  // 待入职单账套
 	Subject string // 已核主体
 	Proof   string // 当面核实引用
 }
@@ -90,8 +175,8 @@ type pendingProof struct {
 // pendingBuild 组装锁内核实结果，并复核主成员仍是同一有效本人。
 func pendingBuild(ctx context.Context, tx *ent.Tx, in ActivationAccount, p pendingProof) (Activation, error) {
 	a := Activation{Tenant: in.Tenant, User: in.User, Operator: in.Operator, Command: in.Command, Epoch: p.Version,
-		Subject: p.Subject, Proof: p.Proof, At: in.At, Expires: in.At.Add(activationTTL)}
-	if err := a.checkMember(ctx, tx, p.Member); err != nil {
+		Member: p.Member, Book: p.Book, Subject: p.Subject, Proof: p.Proof, At: in.At, Expires: in.At.Add(activationTTL)}
+	if err := a.checkMember(ctx, tx, int64(p.Member)); err != nil {
 		return Activation{}, err
 	}
 	return a, nil
