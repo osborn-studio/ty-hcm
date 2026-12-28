@@ -48,7 +48,29 @@ func TestPER0043FilledReissue(t *testing.T) {
 	v := x.fill0037(t, x.register0037(t))
 	x.cancelDraft43(t, v.d)
 	old := x.db.Client.HcmPerDocket.GetX(x.ctx, v.d.ID)
+	x.checkCancelledUse43(t, old)
 	x.reissue43(t, other, old)
+}
+
+// checkCancelledUse43 原单正式取消后仍在保留期，缺少在办解除凭据则不准读。
+func (x *formal0037) checkCancelledUse43(t *testing.T, old *ent.HcmPerDocket) {
+	t.Helper()
+	var form data.FormContent
+	ensure(t, json.Unmarshal(old.Form, &form))
+	tx, err := x.db.Client.Tx(x.ctx)
+	ensure(t, err)
+	defer tx.Rollback()
+	u := tx.HcmPerRetention.Query().Where(ret.SecretID(form.Offer)).OnlyX(x.ctx)
+	k := data.PurgeUse{Tenant: u.TenantID, ID: u.ID, Version: u.Version}
+	check := func(want data.PurgeDecision) {
+		out, err := (data.RetentionRepo{}).Classify(x.ctx, tx, []data.PurgeUse{k})
+		ensure(t, err)
+		require.Equal(t, want, out[k])
+	}
+	// 仅在回滚事务内移走凭据，不改变后续重开使用的真实原单。
+	check(data.PurgeKeep)
+	tx.HcmPerExclusion.Update().Where(e.CaseID(old.CaseID)).ClearClosedAt().ExecX(x.ctx)
+	check(data.PurgePending)
 }
 
 // doubleClick43 使用独立连接与不同请求号，验证原单结束版唯一关联。
