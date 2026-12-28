@@ -127,6 +127,10 @@ func (t *approvalTicket) termReplay(ref string) (*api.PersonnelApprovalReceipt, 
 	if !current.body.Handover && !current.permit(t.me, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
 	}
+	// 合拆未送审草稿按当前原件重新核对，已冻结修订仍只重放。
+	if current.body.Pair != nil {
+		return current.replayPairDraft()
+	}
 	return current.receipt(), nil
 }
 

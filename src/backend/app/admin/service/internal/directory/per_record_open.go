@@ -10,6 +10,8 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
@@ -96,6 +98,41 @@ func (t *approvalTicket) openPair(in *api.RecordPairRequest) (*api.PersonnelAppr
 		return nil, ErrForbidden
 	}
 	return t.insertTerm(req, v.originalCase)
+}
+
+// replayPairDraft 未送审草稿换卡后刷新系统依据，原修订和请求号保持不变。
+func (t *approvalTicket) replayPairDraft() (*api.PersonnelApprovalReceipt, error) {
+	if t.row.ApprovalState != "DRAFT" {
+		return t.receipt(), nil
+	}
+	change, err := t.loadTerm()
+	if err != nil {
+		return nil, err
+	}
+	if change.digest == t.body.Digest {
+		return t.receipt(), nil
+	}
+	t.bindChange(change)
+	return t.savePairDraft()
+}
+
+// savePairDraft 以原版本条件更新草稿及登记摘要，避免并发覆盖。
+func (t *approvalTicket) savePairDraft() (*api.PersonnelApprovalReceipt, error) {
+	raw, err := t.revisionPayload(t.body.entryPayload)
+	if err != nil || t.owners == nil {
+		return nil, ErrConflict
+	}
+	row, err := t.Tx.HcmRevision.UpdateOne(t.row).Where(r.Version(t.row.Version)).SetPayload(raw).AddVersion(1).Save(t.ctx)
+	if err != nil {
+		return nil, err
+	}
+	docket, err := t.Tx.HcmPerDocket.UpdateOne(t.owners.docket).Where(d.Version(t.owners.docket.Version), d.RevisionID(row.ID)).
+		SetBasisDigest(t.body.Digest).AddVersion(1).SetUpdatedAt(t.Now).Save(t.ctx)
+	if err != nil {
+		return nil, err
+	}
+	t.row, t.owners.docket, t.Value.Version = row, docket, row.Version
+	return t.receipt(), nil
 }
 
 // registerPair 业务登记、初始经办、受控原因和命令同生共灭。
