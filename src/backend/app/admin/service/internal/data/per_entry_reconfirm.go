@@ -37,6 +37,8 @@ func (k reviewDocket) acceptShared(ctx context.Context, tx *ent.Tx, rows []*ent.
 	if err := grant.authorize(ctx, tx, rows); err != nil {
 		return err
 	}
+	// 首次采用现值即把引用和本修订用途一起固化，不依赖后续上传。
+	f.Content.Revision = f.Target.Revision
 	// 保留已有应补项和未涉及的核验，旧确认不再适用于新现值。
 	f.Content.Truth = 0
 	if f.Stage != "FILL" {

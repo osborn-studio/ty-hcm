@@ -180,3 +180,69 @@ func (t *recognitionTx) comparisonSecrets(ctx context.Context) (predicate.HcmPer
 	}
 	return entrySecrets(doc), nil
 }
+
+// bindLegacyShare 只修复有本单独立用途的历史空修订，不给旧引用新增授权。
+func (k reviewDocket) bindLegacyShare(ctx context.Context, tx *ent.Tx, f *EntryForm, at time.Time) error {
+	if f.Mode != "SELF" || f.Content.Revision != 0 || f.Content.independentValues() == nil {
+		return nil
+	}
+	// 已送审及终态禁止在读单时修改。
+	switch f.Stage {
+	case "FILL", "VERIFY", "RETURNED", "SUPPLEMENT":
+	default:
+		return nil
+	}
+	if err := k.verifyLegacyShare(ctx, tx, f.Content); err != nil {
+		return err
+	}
+	f.Content.Revision = f.Target.Revision
+	return k.refreshShared(ctx, tx, f, EntryReviewCommand{Target: f.Target, OwnerEpoch: k.row.OwnerEpoch, At: at})
+}
+
+// verifyLegacyShare 只读当前账套、本单、本公司和本修订已有的四类用途。
+func (k reviewDocket) verifyLegacyShare(ctx context.Context, tx *ent.Tx, c FormContent) error {
+	d := k.row
+	scopes, err := c.legacyScopes(d)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.HcmPerRetention.Query().Where(u.TenantID(d.TenantID), u.BookID(d.BookID), u.CaseID(d.CaseID),
+		u.CompanyKey(d.CompanyKey), u.SubjectKey(d.SubjectKey), u.ScopeKeyIn(slices.Collect(maps.Keys(scopes))...),
+		u.State("OPEN"), u.ClosedAtIsNil()).Order(u.ByID()).ForShare().All(ctx)
+	if err != nil {
+		return err
+	}
+	// 各项目须分别命中原密文，不借用同一人的另一张单。
+	for _, r := range rows {
+		if scopes[r.ScopeKey] == r.SecretID && usable(r) {
+			delete(scopes, r.ScopeKey)
+		}
+	}
+	if len(scopes) != 0 {
+		return roles.ErrConflict
+	}
+	return nil
+}
+
+// legacyScopes 证件种类和号码、开户行和卡号须成对绑定同一份资料。
+func (c FormContent) legacyScopes(d *ent.HcmPerDocket) (map[string]int64, error) {
+	scopes := map[string]int64{}
+	for key, v := range c.Fields {
+		if v.Source != "SHARED" {
+			continue
+		}
+		if d.PersonID == nil || !sharedField(key) || v.Ref <= 0 || v.Edition <= 0 {
+			return nil, roles.ErrConflict
+		}
+		field, _ := entrySecretScope(key)
+		if key == "identity.kind" {
+			field = "identity.number"
+		}
+		// 同项两个字段不能沿用不同版次。
+		if c.Fields[field] != v {
+			return nil, roles.ErrConflict
+		}
+		scopes[entryUse(d, 0, "shared/"+field).Scope] = v.Ref
+	}
+	return scopes, nil
+}
