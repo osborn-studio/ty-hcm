@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	secret56 "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
@@ -104,6 +105,12 @@ func TestPER0056RecognitionReasonScope(t *testing.T) {
 	if got, err := s.guard(t, reason); err != nil || !got.Certificate || !got.Covers("REASON") {
 		t.Fatal("证卡照片核验说明未定位为可清除", got, err)
 	}
+	// 照片已换版，旧引用不得继续为说明提供依据。
+	asset.Update().SetEdition(2).ExecX(s.ctx)
+	if _, err := s.guard(t, reason); err == nil {
+		t.Fatal("照片版本不符仍清除说明")
+	}
+	asset.Update().SetEdition(1).ExecX(s.ctx)
 	// 同一说明若指向非证卡类别，不能借照片核验取得原件最短期限。
 	asset.Update().SetCategory("OTHER").ExecX(s.ctx)
 	if _, err := s.guard(t, reason); err == nil {
@@ -128,6 +135,7 @@ func reportFixture56(t *testing.T, scope string) (*specialFixture56, SecretRef) 
 	}
 	use := use19()
 	use.Case, use.Person, use.Scope = 0, 0, scope
+	use.Subject, use.Due = upload.ActorKey, &upload.Deadline
 	return s, s.write(t, use, "REPORT", "synthetic-report")
 }
 
@@ -150,5 +158,41 @@ func TestPER0056ReportScope(t *testing.T) {
 	// 已登记用途仍能按既有检查回到未到期，不因定位规则自身删除。
 	if n := s.db.HcmPerRetention.Query().Where(u.SecretID(ref.ID)).CountX(s.ctx); n != 1 {
 		t.Fatal("报告用途登记缺失")
+	}
+}
+
+// TestPER0056ReportDeadline 无人员单的限时报告必须在原上传截止前保留，到期后才可真正擦除。
+func TestPER0056ReportDeadline(t *testing.T) {
+	f, ref := reportFixture56(t, "")
+	deadline := f.db.HcmPerUpload.Query().OnlyX(f.ctx).Deadline
+	journal := &batchJournal56{latest: 1}
+	repo := PurgeRepo{Store: f.r, Journal: journal, Record: purgeRecordWith(journal), Guard: purgeGuardWith(journal, false)}
+	repo.Clock = RetentionRepo{}.At(deadline.Add(-time.Second))
+	if k, err := repo.Seal(f.ctx, ref); err != nil || k.Epoch != 0 || f.db.HcmPerRetention.Query().OnlyX(f.ctx).State != "OPEN" {
+		t.Fatal("提前清除报告", k, err)
+	}
+	// 截止由首次上传固定，无需伪造人员、任职或申请。
+	repo.Clock = RetentionRepo{}.At(deadline)
+	k, err := repo.Seal(f.ctx, ref)
+	if err != nil || k.Epoch != 1 {
+		t.Fatal("到期报告不能封底", k, err)
+	}
+	order, err := repo.Prepare(f.ctx, k)
+	if err != nil || order.Action != per.PurgeDone || !f.db.HcmPerSecret.Query().Where(secret56.ID(ref.ID), secret56.CipherIsNil(), secret56.EraseState("PURGED")).ExistX(f.ctx) {
+		t.Fatal("到期报告未物理清除", err)
+	}
+}
+
+// TestPER0056ReportMismatch 上传人、命令或截止不一致时不能使用上传期限。
+func TestPER0056ReportMismatch(t *testing.T) {
+	f, ref := reportFixture56(t, "")
+	upload := f.db.HcmPerUpload.Query().OnlyX(f.ctx)
+	upload.Update().SetActorKey("another").ExecX(f.ctx)
+	if _, err := f.guard(t, ref); err == nil {
+		t.Fatal("错上传人仍清除报告")
+	}
+	upload.Update().SetActorKey(upload.ActorKey).SetDeadline(upload.Deadline.Add(time.Minute)).ExecX(f.ctx)
+	if _, err := f.guard(t, ref); err == nil {
+		t.Fatal("错截止仍清除报告")
 	}
 }

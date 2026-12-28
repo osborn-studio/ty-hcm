@@ -79,7 +79,7 @@ func scopeRows(ctx context.Context, tx *ent.Tx, links []SecretLink) ([]*ent.HcmP
 		ids[i] = link.ID
 	}
 	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(links[0].Tenant), u.SecretIDIn(ids...)).
-		Select(u.FieldSecretID, u.FieldSubjectKey, u.FieldScopeKey, u.FieldBookID).All(ctx)
+		Select(u.FieldID, u.FieldSecretID, u.FieldSubjectKey, u.FieldScopeKey, u.FieldBookID, u.FieldCaseID, u.FieldEmploymentID, u.FieldProfileID, u.FieldDueAt).All(ctx)
 	if err != nil {
 		return nil, nil, errSecretFault
 	}
@@ -103,7 +103,7 @@ func groupScopesMode(links []SecretLink, uses []*ent.HcmPerRetention, files map[
 		// 普通资料走既有分类，特殊类别清除时才允许先保留未定位形态。
 		scope, ok := readScope(v, group[v.ID], files[v.ID])
 		if !ok && purge && specialItem(v.Item) {
-			scope, ok = specialScope(v, group[v.ID])
+			scope, ok = scopeSubjects(group[v.ID])
 		}
 		if !ok {
 			return nil, errSecret

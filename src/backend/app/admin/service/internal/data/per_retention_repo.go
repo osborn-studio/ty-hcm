@@ -56,6 +56,7 @@ func (clock RetentionRepo) Classify(ctx context.Context, tx *ent.Tx, keys []Purg
 
 // retentionBatch 仅存本次事务内的原始事实，不跨事务缓存结论。
 type retentionBatch struct {
+	reports        map[int64]bool              // 已核实上传归属和原截止的问题报告
 	archived       map[int64]bool              // 已封闭且有受控迁出凭据的用途
 	retentionHolds                             // 逐日事项、暂缓和更正
 	retentionWork                              // 同批工作及确认依据
@@ -125,6 +126,11 @@ func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 	if err := f.workFacts(ctx, tx, rows); err != nil {
 		return err
 	}
+	var err error
+	f.reports, err = verifiedReports(ctx, tx, f.tenant, rows)
+	if err != nil {
+		return err
+	}
 	return f.loadHolds(ctx, tx, rows)
 }
 
@@ -184,6 +190,13 @@ func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 	clock := per.RetentionClock{Zone: f.zones[v.BookID]}
 	if _, err := orgclock.Day(f.at, clock.Zone); err != nil || v.SubjectKey == nil || v.CompanyKey == nil || *v.SubjectKey == "" || *v.CompanyKey == "" {
 		return PurgePending
+	}
+	// 已核上传报告按原件截止独立计期，仍由 checked 统一拦截暂缓。
+	if f.reports[v.ID] {
+		if f.at.Before(*v.DueAt) {
+			return PurgeKeep
+		}
+		return PurgeExpired
 	}
 	if f.archived[v.ID] {
 		return f.archiveDeadline(v)

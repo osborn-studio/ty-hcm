@@ -11,8 +11,10 @@ package data
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
@@ -25,52 +27,28 @@ import (
 // specialItem 只含当前可由库内引用定位的说明和报告，备注不在此列。
 func specialItem(item string) bool { return item == "REASON" || item == "REPORT" }
 
-// specialScope 先核主体归属和跨人标记，内容证卡资格必须另从库内引用取得。
-func specialScope(_ SecretLink, uses []*ent.HcmPerRetention) (per.PurgeScope, bool) {
-	scope := per.PurgeScope{}
-	for _, v := range uses {
-		if v.SubjectKey == nil || *v.SubjectKey == "" {
-			return scope, false
-		}
-		if *v.SubjectKey != *uses[0].SubjectKey {
-			scope.Mixed = true
-		}
-	}
-	return scope, len(uses) > 0
-}
-
-// classifySpecialScopes 只给能定位到证卡资料或受控上传报告的说明、报告置证卡标记。
+// classifySpecialScopes 守卫仅核单一原件，多件请求不共用归属证据。
 func classifySpecialScopes(ctx context.Context, tx *ent.Tx, out map[SecretLink]per.PurgeScope, uses []*ent.HcmPerRetention) error {
-	group := map[int64][]*ent.HcmPerRetention{}
-	for _, v := range uses {
-		group[v.SecretID] = append(group[v.SecretID], v)
+	if len(out) != 1 || len(uses) == 0 {
+		return errSecret
 	}
-	for link := range out {
-		// 非特殊类别保留既有证卡分类，不能被本步骤覆盖。
-		if !specialItem(link.Item) {
-			continue
-		}
-		ok, err := specialCertificate(ctx, tx, link, group[link.ID])
-		if err != nil {
-			return err
-		}
-		scope := out[link]
-		scope.Certificate = ok
-		out[link] = scope
+	var link SecretLink
+	for k := range out {
+		link = k
 	}
-	return nil
-}
-
-// specialCertificate 按固定库内定位取得资格，没有证据返回 false。
-func specialCertificate(ctx context.Context, tx *ent.Tx, link SecretLink, rows []*ent.HcmPerRetention) (bool, error) {
+	scope := out[link]
+	var err error
 	switch link.Item {
 	case "REASON":
-		return reasonCertificate(ctx, tx, link, rows)
+		scope.Certificate, err = reasonCertificate(ctx, tx, link, uses)
 	case "REPORT":
-		return reportCertificate(ctx, tx, link, rows)
-	default:
-		return false, nil
+		// 每份用途均须独立匹配对应上传尝试。
+		var verified map[int64]bool
+		verified, err = verifiedReports(ctx, tx, link.Tenant, uses)
+		scope.Certificate = len(verified) == len(uses)
 	}
+	out[link] = scope
+	return err
 }
 
 // reasonCertificate 只接受证件更正原因或绑定到证卡照片核验的说明。
@@ -101,90 +79,91 @@ func profileIDReason(scope string) bool {
 	return err == nil && value > 0 && strconv.FormatInt(value, 10) == id
 }
 
-// recognitionReason 沿照片核验说明引用回查原照片类别，类别不是证卡即拒绝。
+// recognitionReason 按核验记录引用的完整照片编号和版次批量回查证卡类别。
 func recognitionReason(ctx context.Context, tx *ent.Tx, link SecretLink) (bool, error) {
 	reviews, err := tx.HcmPerReview.Query().Where(rv.TenantID(link.Tenant), rv.ReasonRef(link.ID)).Select(rv.FieldSourceKey).All(ctx)
 	if err != nil || len(reviews) == 0 {
 		return false, err
 	}
-	for _, row := range reviews {
-		if row.SourceKey == nil {
+	sources := map[int64]string{}
+	for _, r := range reviews {
+		if r.SourceKey == nil {
 			return false, nil
 		}
-		ok, err := certificateAssetSource(ctx, tx, link.Tenant, *row.SourceKey)
-		if err != nil || !ok {
-			return false, err
+		parts := strings.Split(*r.SourceKey, "/")
+		if len(parts) != 3 || parts[0] != "ASSET" {
+			return false, nil
 		}
+		id, e := strconv.ParseInt(parts[1], 10, 64)
+		// 同编号指向不同版次即证据冲突。
+		if e != nil || id <= 0 || sources[id] != "" && sources[id] != *r.SourceKey {
+			return false, nil
+		}
+		sources[id] = *r.SourceKey
 	}
-	return true, nil
+	return certificateSources(ctx, tx, link.Tenant, sources)
 }
 
-// certificateAssetSource 解析 ASSET/<编号>/<版次>，按既有证卡照片类别判断。
-func certificateAssetSource(ctx context.Context, tx *ent.Tx, tenant int64, source string) (bool, error) {
-	parts := strings.Split(source, "/")
-	if len(parts) != 3 || parts[0] != "ASSET" {
-		return false, nil
+// certificateSources 按企业批量取照片归类，不从其他版次借用证据。
+func certificateSources(ctx context.Context, tx *ent.Tx, tenant int64, sources map[int64]string) (bool, error) {
+	ids := make([]int64, 0, len(sources))
+	for id := range sources {
+		ids = append(ids, id)
 	}
-	id, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != parts[1] {
-		return false, nil
-	}
-	file, err := tx.HcmPerAsset.Query().Where(a.TenantID(tenant), a.ID(id)).Select(a.FieldCategory).Only(ctx)
-	if ent.IsNotFound(err) {
-		return false, nil
-	}
-	return err == nil && certificateAsset(file), err
-}
-
-// reportCertificate 只接受 source=import/<上传>/report 且与上传命令一致的受控报告。
-func reportCertificate(ctx context.Context, tx *ent.Tx, link SecretLink, rows []*ent.HcmPerRetention) (bool, error) {
-	if len(rows) == 0 {
-		return false, nil
-	}
-	command, ok, err := reportCommand(ctx, tx, link)
-	if err != nil || !ok {
+	files, err := tx.HcmPerAsset.Query().Where(a.TenantID(tenant), a.IDIn(ids...)).Select(a.FieldID, a.FieldEdition, a.FieldCategory).All(ctx)
+	if err != nil || len(files) != len(ids) {
 		return false, err
 	}
-	check := reportCheck{ctx: ctx, tx: tx, tenant: link.Tenant, command: command}
-	// 每份用途都必须对应同命令的真实上传记录。
-	for _, row := range rows {
-		ok, err = check.row(row)
-		if err != nil || !ok {
-			return false, err
+	for _, file := range files {
+		if !certificateAsset(file) || file.Edition <= 0 || sources[file.ID] != fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition) {
+			return false, nil
 		}
 	}
 	return true, nil
 }
 
-// reportCheck 复用同一企业和原命令核对受控上传报告。
-type reportCheck struct {
-	ctx     context.Context
-	tx      *ent.Tx
-	tenant  int64
-	command int64
+// verifiedReports 批量查验受控问题报告，计期与最终清除守卫使用相同依据。
+func verifiedReports(ctx context.Context, tx *ent.Tx, tenant int64, rows []*ent.HcmPerRetention) (map[int64]bool, error) {
+	var ids, uploads []int64
+	for _, row := range rows {
+		if id, ok := importReportScope(row.ScopeKey); ok {
+			ids = append(ids, row.SecretID)
+			uploads = append(uploads, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	// 只核对标识，不读取原密文。
+	secrets, err := tx.HcmPerSecret.Query().Where(s.TenantID(tenant), s.IDIn(ids...), s.Item("REPORT"), s.CaseIDIsNil(), s.CommandIDNotNil()).Select(s.FieldID, s.FieldCommandID).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	attempts, err := tx.HcmPerUpload.Query().Where(up.TenantID(tenant), up.IDIn(uploads...)).Select(up.FieldID, up.FieldBookID, up.FieldCommandID, up.FieldActorKey, up.FieldDeadline, up.FieldFirstAt).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return matchReports(rows, retentionIndex(secrets, func(v *ent.HcmPerSecret) int64 { return v.ID }), retentionIndex(attempts, func(v *ent.HcmPerUpload) int64 { return v.ID })), nil
 }
 
-// reportCommand 读取报告原密文的命令和单据归属，人员单据报告不走此路。
-func reportCommand(ctx context.Context, tx *ent.Tx, link SecretLink) (int64, bool, error) {
-	secret, err := tx.HcmPerSecret.Query().Where(s.TenantID(link.Tenant), s.ID(link.ID)).Select(s.FieldCommandID, s.FieldCaseID).Only(ctx)
-	if err != nil || secret.CommandID == nil || secret.CaseID != nil {
-		return 0, false, err
+// matchReports 受控报告继承原上传者与截止，不能借用其他命令、主体或随意填入的期限。
+func matchReports(rows []*ent.HcmPerRetention, secrets map[int64]*ent.HcmPerSecret, attempts map[int64]*ent.HcmPerUpload) map[int64]bool {
+	out := map[int64]bool{}
+	for _, v := range rows {
+		id, ok := importReportScope(v.ScopeKey)
+		a, secret := attempts[id], secrets[v.SecretID]
+		if !ok || secret == nil || a == nil || secret.CommandID == nil || a.CommandID != *secret.CommandID || a.BookID != v.BookID {
+			continue
+		}
+		// 问题清单不挂人员单，归单副本有自己的保留时钟。
+		if v.CaseID != nil || v.EmploymentID != nil || v.ProfileID != nil || v.SubjectKey == nil || *v.SubjectKey != a.ActorKey {
+			continue
+		}
+		if v.DueAt != nil && v.DueAt.Equal(a.Deadline) && a.FirstAt.Before(a.Deadline) && !a.Deadline.After(a.FirstAt.Add(24*time.Hour)) {
+			out[v.ID] = true
+		}
 	}
-	return *secret.CommandID, true, nil
-}
-
-// row 核对一条用途的上传编号与真实上传命令。
-func (c reportCheck) row(row *ent.HcmPerRetention) (bool, error) {
-	uploadID, ok := importReportScope(row.ScopeKey)
-	if !ok {
-		return false, nil
-	}
-	found, err := c.tx.HcmPerUpload.Query().Where(up.TenantID(c.tenant), up.ID(uploadID), up.BookID(row.BookID),
-		up.CommandID(c.command)).Select(up.FieldID).Only(c.ctx)
-	if ent.IsNotFound(err) {
-		return false, nil
-	}
-	return err == nil && found.ID == uploadID, err
+	return out
 }
 
 // importReportScope 只定位预检问题报告的标准用途键。
