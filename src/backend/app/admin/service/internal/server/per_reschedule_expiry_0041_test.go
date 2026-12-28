@@ -3,6 +3,8 @@ package server_test
 
 import (
 	"fmt"
+	"github.com/stretchr/testify/require"
+	instruction "go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"testing"
 	"time"
@@ -125,4 +127,22 @@ func (x *formal0037) delayExpiry41(t *testing.T, v *intake0035, original *ent.Hc
 	if held.ValidFrom.Format(time.DateOnly) != day {
 		t.Fatal("推迟后仍保留提前期间", held.ValidFrom, day)
 	}
+}
+
+// TestPER0041ExpiryBackToOriginalHTTP 提前后重新申请推回原批准日，按当代指令判断是否换日。
+func TestPER0041ExpiryBackToOriginalHTTP(t *testing.T) {
+	f, v := currentDates43(t, 1)
+	f.approve(t, f.reader.call(t, datePath41+"submit", f.input(0, "advance-original"), 200))
+	f.delay43(t, v, 1)
+	db, ctx := f.x.db.Client, f.x.ctx
+	exec := originalExecution41(t, f.x, f.docket)
+	current := db.HcmPerInstruction.Query().Where(instruction.ExecutionID(exec.ID), instruction.SealedAtIsNil()).OnlyX(ctx)
+	require.EqualValues(t, 3, current.Generation)
+	require.True(t, current.EffectiveDay.Equal(*f.before.BusinessDate))
+	require.Equal(t, f.before.ID, db.HcmPerSeat.Query().Where(s.State("HELD")).OnlyX(ctx).RevisionID)
+	// 重新获批后该日成为当前有效日，不再接受同日重核新请求。
+	q := f.input(1, "same-day-after-delay")
+	delete(q, "reason")
+	q["conclusion"] = "CURRENT"
+	f.reader.call(t, datePath41+"expiry", q, 400)
 }
