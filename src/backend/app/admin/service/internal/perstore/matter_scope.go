@@ -154,15 +154,22 @@ func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, 
 		return nil
 	}
 	if row.Kind == "CARD" {
-		m.Stage, err = cards.stage(row, rev)
-		if err != nil {
-			return err
-		}
-		// 未提交和结案的换卡不参与冲突，也不影响发单的空集合判断。
-		if m.Stage == "DRAFT" || m.Stage == "CLOSED" {
-			return nil
-		}
+		return x.appendCard(row, rev, cards, m)
 	}
+	x.appendRelated(m)
+	return nil
+}
+
+// appendCard 未提交和结案的换卡不参与冲突，也不影响发单的空集合判断。
+func (x *matterScope) appendCard(row *ent.HcmPerDocket, rev *ent.HcmRevision, cards cardStages, m per.Matter) error {
+	stage, err := cards.stage(row, rev)
+	if err != nil {
+		return err
+	}
+	if stage == "DRAFT" || stage == "CLOSED" {
+		return nil
+	}
+	m.Stage = stage
 	x.appendRelated(m)
 	return nil
 }
