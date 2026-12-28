@@ -9,6 +9,7 @@ import (
 	batch "go-wind-admin/app/admin/service/internal/data/ent/hcmperbatch"
 	line "go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
 	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
@@ -17,12 +18,22 @@ import (
 // lockRegistration 先锁定企业原登记，再查受理行，冲突时停止。
 func (x *intakeIssuer) lockRegistration(ctx context.Context) error {
 	p, f := x.job.Intake.Upload, x.k.Person
-	v, err := x.tx.HcmPerRegistration.Query().Where(reg.TenantID(p.Tenant), reg.RegKey(f.RegKey), reg.SubjectKey(f.Subject), reg.TemplateID(p.Edition),
+	v, err := x.tx.HcmPerRegistration.Query().Where(reg.TenantID(p.Tenant), reg.RegKey(f.RegKey), reg.TemplateID(p.Edition),
 		reg.IssueBookID(p.Book), reg.CompanyKey(f.Company), reg.IssuerMember(p.Member), reg.AliasIDIsNil()).ForUpdate().Only(ctx)
 	if err != nil {
 		return err
 	}
+	// 锁内按预发或已受理状态还原预检主体，防止中途换人。
+	if directory.IntakeSubject(v) != f.Subject {
+		return roles.ErrConflict
+	}
 	x.reg = v
+	return x.checkRegistration(ctx)
+}
+
+// checkRegistration 只接受有原单的重放和未曾受理的预发号。
+func (x *intakeIssuer) checkRegistration(ctx context.Context) error {
+	v := x.reg
 	if v.State == "VERIFIED" && v.CaseID != nil {
 		return nil
 	}
@@ -125,6 +136,6 @@ func (x *intakeIssuer) accept(ctx context.Context, r perstore.ImportReceipt) err
 		return err
 	}
 	return x.tx.HcmPerImportLine.Create().SetTenantID(k.Tenant).SetBookID(k.Book).SetSourceBookID(k.Book).SetAttemptKey(k.Attempt).
-		SetSubjectKey(x.reg.SubjectKey).SetRegistrationID(x.reg.ID).SetCompanyKey(x.job.Company).SetBatchID(k.Batch).SetGroupID(k.Group).
+		SetSubjectKey(x.k.Person.Subject).SetRegistrationID(x.reg.ID).SetCompanyKey(x.job.Company).SetBatchID(k.Batch).SetGroupID(k.Group).
 		SetItemID(l.Item).SetRowNo(int32(l.Route.Row)).SetCommandID(l.Mirror.Command).SetCaseID(r.Case).SetRevisionID(r.Revision).SetState("DRAFT").Exec(ctx)
 }

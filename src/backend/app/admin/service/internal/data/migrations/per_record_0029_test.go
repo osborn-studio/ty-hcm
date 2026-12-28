@@ -8,8 +8,8 @@ func TestPER0029CardGuardInstall(t *testing.T) {
 	fresh := orgDB(t)
 	checkOK(t, applyPERGuard(t.Context(), fresh))
 	current := guardFingerprint9(t, fresh)
-	if current != perCardOwnerFingerprint || current == perMultiOriginFingerprint {
-		t.Fatal("仍是多原单保护，未安装合并整卡引用规则")
+	if current != PERGuardFingerprint() || current == perCardOwnerFingerprint || current == perMultiOriginFingerprint {
+		t.Fatal("未安装整卡之后的整段退占保护")
 	}
 	requireStoredBodies9(t, fresh, current)
 	repeatGuard9(t, fresh)
@@ -19,6 +19,9 @@ func TestPER0029CardGuardInstall(t *testing.T) {
 	previous := incrementGuardDDL + "\n" + releaseGuardDDL + "\n" + relationGuardDDL + "\n" + monthGuardDDL + "\n" + recutGuardDDL + "\n" + seatReviewDDL
 	mustExec(t, db, perInstallSQL(previous))
 	requireStoredBodies9(t, db, perMultiOriginFingerprint)
+	// 精确构建上一版，保证未在更早版本中混入整段退占例外。
+	mustExec(t, db, perInstallSQL(cardOwnerDDL))
+	requireStoredBodies9(t, db, perCardOwnerFingerprint)
 	checkOK(t, applyPERGuard(t.Context(), db))
 	requireStoredBodies9(t, db, current)
 	repeatGuard9(t, db)

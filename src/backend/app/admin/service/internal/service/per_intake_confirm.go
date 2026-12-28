@@ -14,15 +14,21 @@ import (
 	"strings"
 )
 
+// intakeRow 受控副本沿用预检和锁内复核的人员键。
+type intakeRow struct {
+	perfile.Row
+	subject string // 实际发单主体
+}
+
 // intakeDesk 限本次确认使用，按登记找已核原行，结束即释放。
 type intakeDesk struct {
-	job  directory.IntakeJob    // 本次原件凭据
-	rows map[string]perfile.Row // 锁内复核时的受控副本
+	job  directory.IntakeJob  // 本次原件凭据
+	rows map[string]intakeRow // 锁内复核时的受控副本
 }
 
 // confirmIntake 每组独立事务，回执只有当前有权且真正已收的原单。
 func confirmIntake(ctx context.Context, j directory.IntakeJob, in *api.IntakeRequest) (*api.IntakeReply, error) {
-	d := intakeDesk{job: j, rows: map[string]perfile.Row{}}
+	d := intakeDesk{job: j, rows: map[string]intakeRow{}}
 	b := d.source(in.VerifiedNewRegistrations)
 	sel := directory.ImportSelection{Snapshot: in.Snapshot, Keys: in.Keys}
 	results, err := b.Confirm(ctx, sel, HireFiling{Check: d.check, Resolve: d.binding, Use: d.destination})
@@ -49,7 +55,7 @@ func (d intakeDesk) source(verified []string) HireWorkbook {
 		x, p, err := inspect(ctx, tx, rows)
 		for _, r := range rows {
 			if f, ok := x.Index.Facts[r.Line]; ok {
-				d.rows[f.Origin(x.Index.Tenant)] = r
+				d.rows[f.Origin(x.Index.Tenant)] = intakeRow{r, f.Subject}
 			}
 		}
 		return x, p, err
@@ -79,7 +85,7 @@ func (d intakeDesk) binding(k HireKey) (HireBinding, error) {
 	b := HireBinding{Username: login}
 	b.Related = func(context.Context, *ent.Tx) ([]uint32, error) { return nil, nil }
 	b.Issuer = func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) (HireIssuer, error) {
-		x := &intakeIssuer{intakeDesk: d, k: k, tx: tx, at: s, login: login, row: d.rows[k.Group.Key]}
+		x := &intakeIssuer{intakeDesk: d, k: k, tx: tx, at: s, login: login, row: d.rows[k.Group.Key].Row}
 		return x, x.verify(ctx)
 	}
 	return b, nil
@@ -137,7 +143,7 @@ func (d intakeDesk) destination(ctx context.Context, tx *ent.Tx, r perstore.Impo
 	}
 	m := r.Lines[0].Mirror
 	row := d.rows[r.Ref.Key]
-	u := data.SecretUse{Tenant: r.Ref.Tenant, Book: r.Ref.Book, Command: m.Command, Case: r.Case, Company: d.job.Company, Subject: row.Values["入职登记号"], Scope: "entry/import"}
+	u := data.SecretUse{Tenant: r.Ref.Tenant, Book: r.Ref.Book, Command: m.Command, Case: r.Case, Company: d.job.Company, Subject: row.subject, Scope: "entry/import"}
 	a := data.Adoption{Use: u}
 	// 单人原件与原命令在同一个事件中可追溯。
 	a.Bind = func(ctx context.Context, tx *ent.Tx, asset data.UploadedAsset) error {

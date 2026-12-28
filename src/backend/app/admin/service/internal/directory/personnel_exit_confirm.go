@@ -150,6 +150,10 @@ func (v *exitReview) exitPermit(action string) bool {
 	if action != "CONFIRM_EXIT" {
 		return v.authorizedExit(workActor(v.me), action)
 	}
+	// 接手重送后，旧经办即使仍持专项确认权也不得再办理本单。
+	if v.formerHandler(workActor(v.me)) {
+		return false
+	}
 	q := v.approvalRequest(v.me, "execute", "execute", "READY")
 	q.Action = "confirm_exit"
 	q.Actor, q.Maker = v.partyRoot(v.me.Person), v.partyRoot(v.owners.docket.SubjectKey)

@@ -37,7 +37,10 @@ const perMultiOriginFingerprint = "ff70e4f8c2d373da64e8e2e3f05af3d155631174ae78c
 // perCardOwnerFingerprint 多原单保护之后只允许核准合并事务引用原主正在使用的那一版卡。
 const perCardOwnerFingerprint = "f50346919accb98a753c382afa3c0a4f256c8ad7a14fbf0387d7093148c35dee"
 
+// perRelationReturnFingerprint 整卡保护之后允许已批准的追溯劳务整段退占。
+const perRelationReturnFingerprint = "c8147c97189b5b14ff50093ee30c0715f140a7d920cb040a015f52ac8439a013"
+
 // PERGuardFingerprint 返回签发保护阶段许可的登记目标，独立于任何待检数据库。
 func PERGuardFingerprint() string {
-	return perCardOwnerFingerprint
+	return perRelationReturnFingerprint
 }

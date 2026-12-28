@@ -39,7 +39,7 @@ func (r personnelRead) rehireMatrix(job *ent.HcmPerEmployment, seg *ent.HcmPerSe
 		if row.Kind != "STORE" || row.Key != key || row.Group != "" && row.Group != seg.PayGroup || r.proof.Denied(r.cat, it.ID, row.ObjectID) {
 			continue
 		}
-		// 名册许可仍须覆盖原任职日期和公司字段版本。
+		// 必须由同一条离职名册授权覆盖原工作与字段范围。
 		grant, ok := r.rosterPermit(row, it, "EXITED")
 		if ok && grant.Action == "roster" && grant.limitFields(job.EmployerKey, v).allowed(q) {
 			return v.Matrix, nil

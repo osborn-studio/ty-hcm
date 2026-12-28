@@ -111,7 +111,7 @@ func (x HireIndex) intakeMatches(rows []perfile.Row, verified []string) error {
 	for _, v := range rows {
 		f, r := x.Index.Facts[v.Line], x.Index.Reviews[v.Line]
 		m := HireMatch{Registration: f.RegKey, Subject: f.Subject, Decision: "NEW", Login: v.Values["登录账号"]}
-		if pending[f.RegKey] && r.Checked && !r.VerifyPerson && r.RegistrationID > 0 && f.Subject == f.RegKey {
+		if pending[f.RegKey] && r.Checked && !r.VerifyPerson && r.RegistrationID > 0 && f.Subject == directory.EntrySubject(x.Index.Tenant, f.RegKey) {
 			m.Verified = r.RegistrationID
 			delete(pending, f.RegKey)
 		}

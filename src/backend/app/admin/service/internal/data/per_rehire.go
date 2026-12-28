@@ -42,16 +42,7 @@ func (v *RehireCopy) apply(ctx context.Context, tx *ent.Tx, issue EntryIssue) er
 	if err = v.history(ctx, tx, m); err != nil || len(m.works) == 0 {
 		return err
 	}
-	return m.copyCurrent(ctx, tx, now)
-}
-
-// copyCurrent 只在原职授权通过后载入当前资料。
-func (m *ReissueMaterials) copyCurrent(ctx context.Context, tx *ent.Tx, now ProfileWorkQuery) error {
-	rows, err := now.currentProfiles(ctx, tx)
-	if err != nil {
-		return err
-	}
-	return m.copyRehire(ctx, tx, rows)
+	return m.copyRehire(ctx, tx, now)
 }
 
 // history 仅核离职已落实的最后一份工作及其末段，不从客户输入选取原单。
@@ -65,12 +56,14 @@ func (v *RehireCopy) history(ctx context.Context, tx *ent.Tx, m *ReissueMaterial
 	if err != nil {
 		return err
 	}
-	return v.lastPrimary(ctx, tx, m, job)
+	// 只查与离职日期衔接的主岗，不能借用更早门店的权限。
+	return v.authorizeRehire(ctx, tx, m, job)
 }
 
-// lastPrimary 按原雇佣截止日核对最后主岗，缺少原岗时不复制。
-func (v *RehireCopy) lastPrimary(ctx context.Context, tx *ent.Tx, m *ReissueMaterials, job *ent.HcmPerEmployment) error {
-	seg, err := tx.HcmPerSegment.Query().Where(s.TenantID(m.Doc.TenantID), s.EmploymentID(job.ID), s.Kind("PRIMARY"), s.ReplacedByIsNil(), s.ValidUntil(*job.ValidUntil)).Only(ctx)
+// authorizeRehire 由原工作末段确认经办权限，只有已授权的工作参与复制。
+func (v *RehireCopy) authorizeRehire(ctx context.Context, tx *ent.Tx, m *ReissueMaterials, job *ent.HcmPerEmployment) error {
+	row := m.Doc
+	seg, err := tx.HcmPerSegment.Query().Where(s.TenantID(row.TenantID), s.EmploymentID(job.ID), s.Kind("PRIMARY"), s.ReplacedByIsNil(), s.ValidUntil(*job.ValidUntil)).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil
 	}
@@ -86,11 +79,16 @@ func (v *RehireCopy) lastPrimary(ctx context.Context, tx *ent.Tx, m *ReissueMate
 }
 
 // copyRehire 仅取仍有效的本人现版资料，清空或过期的项留给本人重新填写。
-func (m *ReissueMaterials) copyRehire(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerProfile) error {
+func (m *ReissueMaterials) copyRehire(ctx context.Context, tx *ent.Tx, now ProfileWorkQuery) error {
+	rows, err := now.currentProfiles(ctx, tx)
+	if err != nil {
+		return err
+	}
 	form, err := decodeForm(m.Doc)
 	if err != nil {
 		return err
 	}
+	// 按新单可编辑范围筛选后，只锁定本次能带入的原件。
 	ids := m.rehireFields(form, rows)
 	if len(ids) == 0 {
 		return nil
@@ -115,7 +113,7 @@ func (m *ReissueMaterials) rehireFields(form EntryForm, rows []*ent.HcmPerProfil
 		if p.SecretID == nil || len(keys) == 0 {
 			continue
 		}
-		// 同组字段共用一个原件，缺一项权限就跳过整组。
+		// 卡号与银行等组合字段必须全部可读且可填，不能只带入部分内容。
 		allowed := true
 		for _, key := range keys {
 			allowed = allowed && form.CanEdit(key) && m.Matrix.Allows("handle", key, false)
@@ -162,7 +160,7 @@ func (m *ReissueMaterials) rehireSecrets(tx *ent.Tx, rows []*ent.HcmPerProfile) 
 		if u.BookID != m.Doc.BookID || !usable(u) {
 			continue
 		}
-		// 用途核准后仍须核对原件类别，防止跨项取值。
+		// 提交前再次复核这份用途，复制不能延长旧资料期限。
 		secret := m.secrets[*p.SecretID]
 		if secret.Item != p.FieldCode {
 			return nil, roles.ErrConflict

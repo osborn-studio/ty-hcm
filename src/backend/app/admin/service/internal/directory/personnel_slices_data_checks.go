@@ -182,7 +182,7 @@ func (c *payrollSlice) axisIssue(count int) {
 func (c *payrollSlice) checkBasis() {
 	s := c.subject
 	c.basis = payrollActive(c.data.basis[s.segment.ID], c.part)
-	err := perstore.CheckPayrollBasis(s.job, s.segment, c.basis)
+	err := perstore.CheckPayrollBasis(s.job, c.originalAssignment(), c.basis)
 	// 成本、重叠和其余缺版分别映射为受控代码。
 	switch {
 	case errors.Is(err, perstore.ErrPayrollCost):

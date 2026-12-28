@@ -51,6 +51,7 @@ func (w *relationWork) writeAxis(log *changeBatch) error {
 
 // relationSeats 变更日之前有免占期间的另开接续段，整段转占的保留原稳定段号。
 type relationSeats struct {
+	history    []*transferPart           // 整段退占只标替代号，不改原件日期
 	whole, cut []predicate.HcmPerSegment // 两类原段的精确版本条件
 	prior      []*ent.HcmPerBasis        // 要随原段截止的任职依据
 	next       []*transferPart           // 要接续的原岗位
@@ -69,6 +70,9 @@ func (w *relationWork) seatChanges() relationSeats {
 		// 原来已免占且本次继续免占的段没有实占行可退。
 		if w.exemptRef(r) == nil {
 			c.numbers = append(c.numbers, w.needs[i].Job)
+		} else if !r.ValidFrom.Before(w.q.Day) {
+			c.history = append(c.history, p)
+			continue
 		} else {
 			c.release = append(c.release, p.Seats...)
 		}
@@ -91,6 +95,9 @@ func (c *relationSeats) splitPost(p *transferPart, day time.Time) {
 
 // apply 按两类批量处理，整段转占的原核准说明保留在历史 QUOTA 依据。
 func (c *relationSeats) apply(w *relationWork, log *changeBatch) error {
+	if err := w.retireHistory(log, c.history); err != nil {
+		return err
+	}
 	if err := w.convert(c.whole, nil); err != nil {
 		return err
 	}
