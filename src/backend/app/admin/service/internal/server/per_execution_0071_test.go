@@ -58,6 +58,10 @@ type execution71 map[[2]string]string
 
 // record 跳过任一子项即视为整项证据不全，禁止后到的父项通过覆盖它。
 func (list execution71) record(pkg, name, action string) {
+	if name == "" {
+		list.packageResult(pkg, action)
+		return
+	}
 	top, _, sub := strings.Cut(name, "/")
 	key := [2]string{pkg, top}
 	if sub && action != "skip" && action != "fail" {
@@ -71,7 +75,7 @@ func (list execution71) record(pkg, name, action string) {
 			return
 		}
 	case "pass":
-		if list[key] == "run" || (name == "" && list[key] == "") {
+		if list[key] == "run" {
 			list[key] = "pass"
 			return
 		}
@@ -82,9 +86,25 @@ func (list execution71) record(pkg, name, action string) {
 	list[key] = "invalid"
 }
 
+// packageResult 每批单独收尾，缺失包结果的测试不得借下一批的通过记录。
+func (list execution71) packageResult(pkg, action string) {
+	if action != "pass" && action != "fail" && action != "skip" && action != "start" {
+		return
+	}
+	for key, state := range list {
+		if key[0] != pkg || state != "pass" && state != "run" {
+			continue
+		}
+		list[key] = "invalid"
+		if action == "pass" && state == "pass" {
+			list[key] = "complete"
+		}
+	}
+}
+
 // passed 包失败、清单截断、缺少顶层运行事件均无效。
 func (list execution71) passed(pkg, name string) bool {
-	return list[[2]string{pkg, name}] == "pass" && list[[2]string{pkg, ""}] == "pass"
+	return list[[2]string{pkg, name}] == "complete"
 }
 
 // decode 顺序处理本轮逐包 go test -json 的原始事件，不依赖文本日志或文件摘要。
@@ -123,4 +143,21 @@ func currentExecution71(t *testing.T) execution71 {
 		t.Fatal(err)
 	}
 	return list
+}
+
+// TestPER0071Batches 同包分次执行可以合并，尾批缺结论不能借用前一批包结果。
+func TestPER0071Batches(t *testing.T) {
+	list := executionList71(t, "p", "TestA", "pass")
+	list.record("p", "", "start")
+	list.record("p", "TestB", "run")
+	list.record("p", "TestB", "pass")
+	require.False(t, list.passed("p", "TestB"))
+	list.record("p", "", "pass")
+	require.True(t, list.passed("p", "TestA"))
+	require.True(t, list.passed("p", "TestB"))
+	list.record("p", "", "start")
+	list.record("p", "TestC", "run")
+	list.record("p", "TestC", "pass")
+	list.record("p", "", "fail")
+	require.False(t, list.passed("p", "TestC"))
 }

@@ -32,7 +32,7 @@ func TestPER0071Scenarios(t *testing.T) {
 }
 
 // 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "ee26687659109422b238611b2a3adb292efc7a7e1f783a13c9bef4fdff3a6e49"
+const reviewed71 = "b4b2da3bf201b81525dfeaae44eca02460e965386f264c3a98d11b996ef3fc0c"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {
@@ -159,7 +159,7 @@ func readAcceptance71(t *testing.T) *acceptance71 {
 	checkSources71(t, prd, book.cases)
 	// 限制到 internal 内的测试文件，拒绝重复或越界登记。
 	for _, p := range table71(t, card, "| 证据 | 核验批次 | 文件 | 测试 |") {
-		if book.proofs[p[0]] != nil || !validBatch71(p) || !filepath.IsLocal(p[2]) || !strings.HasSuffix(p[2], "_test.go") {
+		if book.proofs[p[0]] != nil || p[1] != "本轮" || !filepath.IsLocal(p[2]) || !strings.HasSuffix(p[2], "_test.go") {
 			t.Fatalf("重复或非法证据 %v", p)
 		}
 		book.proofs[p[0]] = p
@@ -178,7 +178,7 @@ func (b *acceptance71) checkLinks(t *testing.T, row []string) {
 	covered, partial := row[5] == "已覆盖", row[5] == "部分覆盖"
 	outside := row[0] == "P09" && row[2] == "后续·薪酬 B4" && row[5] == "属于前端或后续"
 	// 缺口与证据必须符合所填结论，不能将无证据的本期用例改成移交。
-	waiting := row[5] == "等合入复跑" && slices.Contains([]string{"P15", "P16", "P24", "P44", "P45", "P104"}, row[0])
+	waiting := row[5] == "等用户决定" && row[0] == "P113"
 	if !covered && !partial && !outside && !waiting && row[5] != "没有覆盖" {
 		t.Fatalf("%s 范围或结论无效", row[0])
 	}
@@ -222,11 +222,11 @@ func scanSource71(name string) *source71 {
 func (b *acceptance71) verify(t *testing.T, row []string) {
 	t.Helper()
 	// 移交只核范围，禁止将其计入已覆盖数。
-	if row[5] == "属于前端或后续" || row[5] == "等合入复跑" {
+	if row[5] == "属于前端或后续" {
 		t.Skip(row[5], row[2], row[4])
 	}
-	// 先报告业务缺口，再报告已经登记但尚未合入的测试。
-	if row[5] != "已覆盖" {
+	// 待决定只排除整段退占，已登记的其他证据仍须核验。
+	if row[5] != "已覆盖" && row[5] != "等用户决定" {
 		t.Errorf("%s，原卡 %s，%s", row[5], row[1], row[6])
 	}
 	if row[7] == "无" {
@@ -235,15 +235,14 @@ func (b *acceptance71) verify(t *testing.T, row []string) {
 	for _, id := range strings.Split(row[7], "、") {
 		b.verifyProof(t, b.proofs[id])
 	}
+	if row[5] == "等用户决定" && !t.Failed() {
+		t.Skip(row[5], row[6])
+	}
 }
 
 // verifyProof 只认本次运行所在工作树，单有远端分支或同名函数不能代签。
 func (b *acceptance71) verifyProof(t *testing.T, p []string) {
 	t.Helper()
-	if p[1] == "等合入复跑" {
-		t.Log(p[0], p[1])
-		return
-	}
 	pkg := "go-wind-admin/app/admin/service/internal/" + filepath.ToSlash(filepath.Dir(p[2]))
 	file := b.files[p[2]]
 	// 不跨场景重复解析同一份代码。
@@ -260,14 +259,4 @@ func (b *acceptance71) verifyProof(t *testing.T, p []string) {
 	case !b.results.passed(pkg, p[3]):
 		t.Errorf("%s 本轮缺少完整通过记录 %s/%s", p[0], pkg, p[3])
 	}
-}
-
-// validBatch71 仅导入和启用名单四张卡的测试可以暂缓，不能扩大到整个混合场景。
-func validBatch71(p []string) bool {
-	for _, prefix := range []string{"TestPER0057", "TestPER0058", "TestPER0059", "TestPER0060"} {
-		if strings.HasPrefix(p[3], prefix) {
-			return p[1] == "等合入复跑"
-		}
-	}
-	return p[1] == "本轮"
 }
