@@ -37,10 +37,15 @@ func (a OriginalAccess) NameViews(q NameReview) NameOriginals {
 
 // nameGrant 池内的单一来源必须仍覆盖完整候选组，不能继承旧授权或给直接来源添代理。
 func (t *approvalTicket) nameGrant(q NameReview, r per.ViewRoute) (per.ViewGrant, error) {
+	return t.nameGrantFrom(q, r, t.nameCoverage(q))
+}
+
+// nameGrantFrom 单笔和批量核对使用同一池行、来源摘要和资格截止规则。
+func (t *approvalTicket) nameGrantFrom(q NameReview, r per.ViewRoute, sources []perstore.NameSource) (per.ViewGrant, error) {
 	if q.Command.Check.Grant.Principal != "" {
 		return per.ViewGrant{}, ErrForbidden
 	}
-	for _, s := range t.nameCoverage(q) {
+	for _, s := range sources {
 		if s.Source != q.Source.Key || s.Digest != q.Source.Basis {
 			continue
 		}

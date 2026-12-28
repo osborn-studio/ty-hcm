@@ -57,6 +57,11 @@ func (o *caseOwners) excluded(key string, aliases map[string]string) bool {
 
 // caseOwners 首先按工作台已加载的本账原单取根，再收齐同根事实。
 func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseOwners, error) {
+	return x.loadCaseOwners(cases, true)
+}
+
+// loadCaseOwners 核对组的本人单独冻结，只有回避表需要将本人一并放入经办集合。
+func (x *workSession) loadCaseOwners(cases map[int64]*ent.HcmCase, includeSubject bool) (map[int64]*caseOwners, error) {
 	ids := slices.Collect(maps.Keys(cases))
 	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.CaseIDIn(ids...)).All(x.ctx)
 	if err != nil || len(rows) == 0 {
@@ -69,7 +74,9 @@ func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseO
 		if roots[row.RootCaseID] == nil {
 			roots[row.RootCaseID] = map[string]bool{}
 		}
-		roots[row.RootCaseID][row.SubjectKey] = true
+		if includeSubject {
+			roots[row.RootCaseID][row.SubjectKey] = true
+		}
 		owners[row.CaseID] = &caseOwners{row, roots[row.RootCaseID], map[int64]flow.Actor{}}
 	}
 	if err = x.registerOwners(owners, roots); err != nil {

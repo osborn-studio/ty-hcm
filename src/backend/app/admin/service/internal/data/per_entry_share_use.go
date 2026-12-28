@@ -144,9 +144,19 @@ func (k sharedIssue) retain(ctx context.Context, tx *ent.Tx, selected map[int64]
 // entrySecrets 本单以外只认本人的四项只读原值。锁定密文后仍逐件查本单使用范围。
 func entrySecrets(doc *ent.HcmPerDocket) predicate.HcmPerSecret {
 	same := s.CaseID(doc.CaseID)
+	// 无论照片属于哪个人，只接受本单实际上传的文件。
+	ids := entrySharedIDs(doc)
+	if len(ids) == 0 {
+		return same
+	}
+	return s.Or(same, s.And(s.PersonID(*doc.PersonID), s.IDIn(ids...), s.ItemIn("ID", "NAME", "PHONE", "CARD")))
+}
+
+// entrySharedIDs 原档只开放本单实际填写的共享引用。
+func entrySharedIDs(doc *ent.HcmPerDocket) []int64 {
 	var f FormContent
 	if doc.PersonID == nil || json.Unmarshal(doc.Form, &f) != nil || f.Revision != doc.RevisionID {
-		return same
+		return nil
 	}
 	ids := make([]int64, 0, 4)
 	for _, key := range []string{"name", "phone", "identity.number", "bank.name"} {
@@ -155,11 +165,7 @@ func entrySecrets(doc *ent.HcmPerDocket) predicate.HcmPerSecret {
 			ids = append(ids, v.Ref)
 		}
 	}
-	// 无论照片属于哪个人，只接受本单实际上传的文件。
-	if len(ids) == 0 {
-		return same
-	}
-	return s.Or(same, s.And(s.PersonID(*doc.PersonID), s.IDIn(ids...), s.ItemIn("ID", "NAME", "PHONE", "CARD")))
+	return ids
 }
 
 // comparisonSecrets 比对可以使用本单的只读原值，不能扩大到员工其他申请。

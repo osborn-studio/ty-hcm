@@ -82,6 +82,11 @@ func profileNameRef(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*prof
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
+	return decodeProfileNameRef(row, d)
+}
+
+// decodeProfileNameRef 只允许当前本人本稿的姓名引用。
+func decodeProfileNameRef(row *ent.HcmRevision, d *ent.HcmPerDocket) (*profileNameChange, error) {
 	var body profileNamePayload
 	if json.Unmarshal(row.Payload, &body) != nil || body.Profile == nil || body.Profile.Field != "NAME" ||
 		body.Profile.Person <= 0 || body.Profile.Secret <= 0 || body.Profile.Person != *d.PersonID {
@@ -97,7 +102,11 @@ func (ref *profileNameChange) profileDecryptedName(ctx context.Context, tx *ent.
 	if err != nil {
 		return "", roles.ErrConflict
 	}
-	// 密文完整性通过后才允许规范化姓名。
+	return profileClearName(store, row)
+}
+
+// profileClearName 密文完整性通过后才允许规范化姓名。
+func profileClearName(store SecretRepo, row *ent.HcmPerSecret) (string, error) {
 	raw, err := store.Keys.verify(row)
 	defer clear(raw)
 	if err != nil {

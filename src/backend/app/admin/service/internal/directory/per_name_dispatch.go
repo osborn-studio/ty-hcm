@@ -103,12 +103,17 @@ func (t *approvalTicket) fillEntryBody(ctx context.Context, tx *ent.Tx, d *ent.H
 	if err != nil {
 		return err
 	}
-	t.body = approvalPayload{entryPayload: entryPayload{Object: t.issuedObject(fmt.Sprint(d.OrgID)), Store: fmt.Sprint(d.OrgID), Owner: b.PersonKey, Data: &api.PersonnelDraftData{}}}
+	t.setDispatchBody(d, b.PersonKey)
+	return nil
+}
+
+// setDispatchBody 批量待办和派发按相同的原单门店与当前经办构造授权输入。
+func (t *approvalTicket) setDispatchBody(d *ent.HcmPerDocket, person string) {
+	t.body = approvalPayload{entryPayload: entryPayload{Object: t.issuedObject(fmt.Sprint(d.OrgID)), Store: fmt.Sprint(d.OrgID), Owner: person, Data: &api.PersonnelDraftData{}}}
 	if d.EffectiveOn != nil {
 		day := d.EffectiveOn.Format(time.DateOnly)
 		t.body.Data.ArrivalDate = &day
 	}
-	return nil
 }
 
 // dispatchSources 门店范围按候选实际归属重算，核对人须覆盖整组候选和本店。

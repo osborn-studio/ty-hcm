@@ -45,3 +45,13 @@ func (k ReviewClaim) CloseReviewPool(ctx context.Context, tx *ent.Tx, tenant int
 	}
 	return err
 }
+
+// MatchesPool 对本事务预载的本人直办池行执行与 Require 相同的定位、版本及来源约束。
+func (s ReviewSource) MatchesPool(row *ent.HcmPerTaskPool, tenant int64, k ReviewClaim) bool {
+	if s.Pool <= 0 || s.Version <= 0 || s.Key == "" || !digestOK(s.Basis) || !k.assigned() || k.Principal != "" {
+		return false
+	}
+	return row != nil && row.TenantID == tenant && row.BookID == k.Book && row.ID == s.Pool && row.Version == s.Version && row.TaskID == nil &&
+		row.ReviewID != nil && *row.ReviewID == k.ID && row.Generation == k.Generation && row.ClosedAt == nil && row.MemberID == k.Member &&
+		row.BindingID == k.Binding && row.ActorKey == k.Actor && row.PrincipalKey == nil && row.SourceKey == s.Key && row.BasisDigest == s.Basis
+}
