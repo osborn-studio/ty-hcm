@@ -45,6 +45,15 @@ func TestPERExitCutReadSide(t *testing.T) {
 // readerSession 为当事人另开一个实名账号，只以列明的工作为来源授权后登录。
 func (a *formalExit52) readerSession(t *testing.T, other ...int64) (*fixture, object, object) {
 	t.Helper()
+	id, login := a.newExitReader(t)
+	a.readerGrant(t, id, append([]int64{a.job.ID}, other...))
+	user, tokens := a.loginHTTP(t, login)
+	return user, login, tokens
+}
+
+// newExitReader 仅通过平台账号编辑入口绑定离职当事人，由各场景提供授权依据。
+func (a *formalExit52) newExitReader(t *testing.T) (int64, object) {
+	t.Helper()
 	key := a.db.Client.HcmPerPerson.GetX(a.ctx, a.job.PersonID).PersonKey
 	registerPerson(t, key)
 	in := editorInput(t, a.fixture)
@@ -52,10 +61,8 @@ func (a *formalExit52) readerSession(t *testing.T, other ...int64) (*fixture, ob
 	data["username"], in["personKey"] = "exit_reader", key
 	a.call(t, editorPath+"/preview", in, 200)
 	id := int64(a.call(t, editorPath+"/apply", in, 200)["id"].(float64))
-	a.readerGrant(t, id, append([]int64{a.job.ID}, other...))
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
-	user, tokens := a.loginHTTP(t, login)
-	return user, login, tokens
+	return id, login
 }
 
 // readerGrant 给新账号一份只以列明的工作为来源的直授，有效期覆盖之后的属地截止。
