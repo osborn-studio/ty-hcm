@@ -108,6 +108,10 @@ func (t *entryExecution) stopRows() ([]*ent.HcmPerArrival, error) {
 
 // ReadVisits 终止和重开共用原修订核对，拒绝未核清的消息与异议。
 func (v *EntryStopFacts) ReadVisits(rows []*ent.HcmPerArrival, revision int64) error {
+	// 关单与旧单重开都必须先补报真实到店日，不能把已来消息当作缺勤。
+	if needsArrivalReport(rows, revision) {
+		return ErrConflict
+	}
 	for _, r := range rows {
 		// 终止只处理当前修订事实。
 		if r.RevisionID != revision {
