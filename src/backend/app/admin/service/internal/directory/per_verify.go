@@ -154,6 +154,10 @@ func (t *approvalTicket) verifyRead() (*VerifyWork, error) {
 
 // verifyWork 只限当前账套、本店在职单上的获权经办，页面版本必须与锁内一致。
 func (t *approvalTicket) verifyWork(q VerifyCommand) (*VerifyWork, error) {
+	// 待到岗核实只准当前经办按完整当面核对权限处理，不能再用代录写权。
+	if q.Action == "UPHOLD" && t.owners != nil && t.owners.docket != nil && t.owners.docket.Stage == "ARRIVAL" {
+		q.Kind = "inPerson"
+	}
 	x, err := t.verifyLoad(q.Kind)
 	if err != nil {
 		return nil, err

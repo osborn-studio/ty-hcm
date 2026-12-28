@@ -61,3 +61,24 @@ func TestPER0036SavedDispute(t *testing.T) {
 	self.call(t, "my-entry/answer", v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM"}), 200)
 	require.Equal(t, "CONFIRMED", v.selfProxyStatus0035(t).Response)
 }
+
+// TestPER0036ProxyArrivalUphold 已批本人报错，核实无误仍须本人重新认可。
+func TestPER0036ProxyArrivalUphold(t *testing.T) {
+	x, v, _ := finalProxySaveFlow0036(t)
+	self := x.activateProxy0036(t, v)
+	v.verifyAllEntries37(t)
+	v.readDraft0037(t)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.approvalPhoto0036(t, sent)
+	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	// 核实不改变批准结果，也不能替本人认可。
+	self.call(t, "my-entry/answer", v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Fields: []string{"phone"}, Reason: "电话请再核对"}), 200)
+	v.refresh0037(t)
+	q := object{"target": v.finalTarget0036(), "requestId": rand.Text(), "reason": "已与本人核对无误"}
+	x.reader.call(t, verifyPath+"dispute/resolve", q, 200)
+	require.Equal(t, "UPHELD", v.selfProxyStatus0035(t).Response)
+	self.call(t, "my-entry/answer", v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM"}), 200)
+	require.True(t, v.selfProxyStatus0035(t).Ready())
+	v.refresh0037(t)
+	require.Equal(t, "ARRIVAL", v.d.Stage)
+}

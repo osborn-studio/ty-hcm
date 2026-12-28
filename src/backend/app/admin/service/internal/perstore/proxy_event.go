@@ -33,6 +33,10 @@ func (q ProxyEvent) Append(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket)
 		return err
 	}
 	q.Action.Actor, q.Action.Stage = q.Actor.PersonKey, d.Stage
+	// matches 已核当前成员与绑定。到岗接手仅转交核实责任。
+	if q.Action.Kind == "UPHOLD" || q.Action.Kind == "REOPEN" {
+		q.Action.Handler = q.Actor.PersonKey
+	}
 	next, err := q.next(d, prev)
 	if err != nil {
 		return err
