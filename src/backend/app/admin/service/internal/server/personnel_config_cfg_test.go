@@ -185,7 +185,7 @@ func parseID(t *testing.T, value any) int64 {
 	return id
 }
 
-// cfgStdAccounts 准备已知口令的准备人、核对人和只有登录权限的账号。
+// cfgStdAccounts 准备已知口令的准备人、核对人和仅有名册权限的账号。
 func cfgStdAccounts(t *testing.T, a *approvalEnv) (cfgAccount, cfgAccount, cfgAccount) {
 	t.Helper()
 	maker := cfgAccount{"unified_member", "maker-secret-001"}
@@ -195,6 +195,8 @@ func cfgStdAccounts(t *testing.T, a *approvalEnv) (cfgAccount, cfgAccount, cfgAc
 	a.setLogin(t, checker)
 	_ = a.approvalAgent(t)
 	a.setLogin(t, loginOnly)
+	// 以无关名册授权取得真实选账资格，不能让认证失败冒充配置拒绝。
+	perDirect(t, a.fixture, float64(a.userID(t, loginOnly.name)), "roster")
 	return maker, checker, loginOnly
 }
 
@@ -209,7 +211,7 @@ func TestPERConfigCLITemplateLifecycle(t *testing.T) {
 	id1 := fmt.Sprint(cfgFirstSubmit(t, a, maker, firstIn)["policyId"])
 	pending := cfgPending(t, a.view(t, checker, id1))
 	a.assertDenied(t, maker, pending, "同一自然人核对自己准备的规则")
-	a.assertDenied(t, loginOnly, pending, "只有登录权限的账号取得核对权")
+	a.assertDenied(t, loginOnly, pending, "仅有名册权限的账号取得核对权")
 	a.confirmFirst(t, checker, pending)
 	a.replay(t, maker, firstIn, id1)
 	assertLoginOnlyViewDenied(t, a, loginOnly, id1)
@@ -218,18 +220,18 @@ func TestPERConfigCLITemplateLifecycle(t *testing.T) {
 // assertDenied 确认无核对资格或自核时命令返回错误。
 func (a *approvalEnv) assertDenied(t *testing.T, acc cfgAccount, pending map[string]any, reason string) {
 	t.Helper()
-	if _, err := a.decide(t, acc, cfgDecisionArg{op: "confirm", pending: pending}); err == nil {
-		t.Fatal(reason)
+	if _, err := a.decide(t, acc, cfgDecisionArg{op: "confirm", pending: pending}); !errors.Is(err, roles.ErrForbidden) {
+		t.Errorf("%s，预期配置授权拒绝，得到 %v", reason, err)
 	}
 }
 
-// assertLoginOnlyViewDenied 只有登录权限的账号不能查看配置内容。
+// assertLoginOnlyViewDenied 仅有名册权限的账号不能查看配置内容。
 func assertLoginOnlyViewDenied(t *testing.T, a *approvalEnv, acc cfgAccount, id string) {
 	t.Helper()
 	_, err := a.cli(t, acc, map[string]any{"operation": "view", "username": acc.name,
 		"bookId": fmt.Sprint(a.book.ID), "target": map[string]any{"policyId": id}})
-	if err == nil {
-		t.Fatal("只有登录权限的账号读到了配置内容")
+	if !errors.Is(err, roles.ErrForbidden) {
+		t.Fatalf("查看未进入配置授权拒绝，得到 %v", err)
 	}
 }
 
@@ -653,7 +655,6 @@ func (a *approvalEnv) cfgStatic(t *testing.T, acc cfgAccount, op string) (object
 func TestPERConfigCLIStaticScopes(t *testing.T) {
 	a := ruleOffice11(t)
 	maker, checker, plain := cfgStdAccounts(t, a)
-	perDirect(t, a.fixture, float64(a.userID(t, plain.name)), "roster")
 	t.Setenv("PLAT_PER_KEYS_FILE", cfgWriteKeyRows(t, cfgKeyRows(t)))
 	// 只有通过选账后返回的具体授权拒绝才算通过。
 	for _, tc := range []struct {
