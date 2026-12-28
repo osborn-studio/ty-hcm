@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -37,12 +38,14 @@ func TestPER0038FollowupMatrixColumns(t *testing.T) {
 	open := per.InitialFieldMatrix()
 	open["handle"]["handover"] = "none"
 	open["storeView"]["handover"] = "read"
+	open["approvalView"]["handover"] = "none"
 	(matrixRecord12{0, "INDEPENDENT", open}).save(t, x.a.approvalEnv)
 	x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 200)
 	// 经办列关闭但审批列保留读权限时，审批人仍可查看。
 	approver := per.InitialFieldMatrix()
 	approver["handle"]["handover"] = "none"
 	approver["approvalView"]["handover"] = "read"
+	approver["storeView"]["handover"] = "none"
 	(matrixRecord12{0, "INDEPENDENT", approver}).save(t, x.a.approvalEnv)
 	x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 200)
 }
@@ -77,6 +80,7 @@ func (x *followupTest38) findEvidence38(t *testing.T, followupID any, action str
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	rows := x.a.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(1), hcmperevidence.ProofKind("MANUAL_CHECK"),
 		hcmperevidence.FollowupID(mustID38(t, fmt.Sprint(followupID)))).Order(ent.Desc(hcmperevidence.FieldID)).AllX(ctx)
+	require.Len(t, rows, 1)
 	for _, row := range rows {
 		var basis map[string]any
 		require.NoError(t, json.Unmarshal(row.Basis, &basis))
@@ -95,6 +99,13 @@ func requireEvidenceActor38(t *testing.T, x *followupTest38, basis map[string]an
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	row := basis["row"].(*ent.HcmPerEvidence)
 	require.NotNil(t, row.ProofKey)
+	require.Equal(t, x.a.docket.OwnerBindingID, row.BindingID)
+	require.Equal(t, x.a.docket.OwnerMember, row.MemberID)
+	require.Equal(t, x.a.db.Client.HcmPersonBinding.GetX(ctx, row.BindingID).PersonKey, row.ActorKey)
+	// 签名取证据原文，数据库可能规范化 JSON 排版。
+	raw, err := json.Marshal(map[string]any{"action": basis["action"], "proof": basis["proof"], "edition": basis["edition"]})
+	require.NoError(t, err)
+	require.Equal(t, fmt.Sprintf("%x", sha256.Sum256(raw)), row.Digest)
 	require.Positive(t, row.CommandID)
 	require.Positive(t, row.MemberID)
 	require.Positive(t, row.BindingID)
@@ -145,6 +156,7 @@ func TestPER0038FollowupSupersededRejected(t *testing.T) {
 	note := x.bodyFor38("note", old, "note-old")
 	note["noteKey"] = "old-note"
 	x.a.followupAs(t, x.a.reader, followupCall38{"note", note}, 409)
+	x.a.followupAs(t, x.a.reader, followupCall38{"close", x.bodyFor38("close", old, "old-close")}, 409)
 	cmdAfter, eventAfter := x.commandEventCounts38(t)
 	require.Equal(t, cmdBefore, cmdAfter)
 	require.Equal(t, eventBefore, eventAfter)

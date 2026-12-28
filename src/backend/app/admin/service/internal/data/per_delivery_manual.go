@@ -100,13 +100,13 @@ func (q ManualDeliveryResult) valid() bool {
 
 // manualResult 区分真实终态回执与仍待核实的人工记录。
 func (d lockedDelivery) manualResult(ctx context.Context, tx *ent.Tx, q ManualDeliveryResult) (DeliveryResult, error) {
-	if isManualTerminal(q.Result) {
-		return d.manualTerminal(ctx, tx, q)
-	}
-	// 待查结果只追加人工依据，投递保持人工核对状态。
+	// 人工核对依据独立于回执，终态也须保留人工办理命令与核对凭据。
 	proof := manualProof(d, q.Actor, q.Key, map[string]any{"action": "RESULT", "result": q.Result, "proof": q.Proof})
 	if err := proof.record(ctx, tx); err != nil {
 		return DeliveryResult{}, err
+	}
+	if isManualTerminal(q.Result) {
+		return d.manualTerminal(ctx, tx, q)
 	}
 	return DeliveryResult{Action: "MANUAL"}, nil
 }

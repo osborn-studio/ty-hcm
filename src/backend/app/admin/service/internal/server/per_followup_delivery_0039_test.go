@@ -34,6 +34,7 @@ func TestPER0039FollowupManual(t *testing.T) {
 	a.followupAs(t, a.reader, followupCall38{"manual", body}, 409)
 	// 未转人工前也不能用人工终态或待查登记绕行。
 	a.followupAs(t, a.reader, followupCall38{"result", a.resultBody39(item, deliveryResult39{"CLOSED", "row-1", "signed-1", "manual-proof"})}, 409)
+	a.followupAs(t, a.reader, followupCall38{"result", a.resultBody39(item, deliveryResult39{"UNRESOLVED", "", "", "pending-check"})}, 409)
 	a.checkManualPending39(t, item)
 }
 
@@ -97,7 +98,11 @@ func (a *registeredExecution) checkManualSuccess39(t *testing.T, item, got objec
 	require.Equal(t, "CONFIRMED", h.State)
 	require.NotNil(t, h.ReceiptRef)
 	require.Equal(t, "signed-2", *h.ReceiptRef)
-	require.Equal(t, 1, db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_DELIVERY_RESULT")).CountX(ctx))
+	// 同请求重放不得再生成结果命令和证据。
+	cmd := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_DELIVERY_RESULT")).OnlyX(ctx)
+	proofs := db.HcmPerEvidence.Query().Where(hcmperevidence.CommandID(cmd.ID), hcmperevidence.FollowupID(row.ID))
+	require.Equal(t, 1, proofs.Clone().Where(hcmperevidence.ProofKind("MANUAL_CHECK")).CountX(ctx))
+	require.Equal(t, 1, proofs.Where(hcmperevidence.ProofKind("RECEIPT")).CountX(ctx))
 }
 
 // workDeliveryFixture39 用正式入职与报到建立真实工作，再登记一条带下游意图的逐日事项。

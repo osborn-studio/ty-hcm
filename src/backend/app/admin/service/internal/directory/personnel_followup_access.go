@@ -21,10 +21,18 @@ func followupPermit(x *workSession, t *approvalTicket, d *ent.HcmPerDocket, writ
 	if x.me == nil || x.me.Person == "" || d == nil || d.OrgID == 0 || d.TenantID != int64(x.Actor.TenantID) || d.BookID != x.Actor.BookID {
 		return false
 	}
+	fields, err := perstore.LoadFieldVersions(x.ctx, x.Tx.Client(), d.TenantID, []string{d.CompanyKey})
+	if err != nil {
+		return false
+	}
+	fv, ok := fields.Resolve(d.CompanyKey, d.OrgID)
+	if !ok {
+		return false
+	}
 	q := followupRequest(x, t, d, write)
 	// 逐个既有动作按各自职责列核矩阵与授权，不拼接不同动作。
 	for _, action := range followupActions(write) {
-		if !followupMatrix(x, d, action, write) {
+		if !fv.Matrix.Allows(action, "handover", write) {
 			continue
 		}
 		q.Action = action
@@ -33,16 +41,6 @@ func followupPermit(x *workSession, t *approvalTicket, d *ent.HcmPerDocket, writ
 		}
 	}
 	return false
-}
-
-// followupMatrix 按当前公司及门店版本核对当前职责列的交接字段读写上限。
-func followupMatrix(x *workSession, d *ent.HcmPerDocket, action string, write bool) bool {
-	fields, err := perstore.LoadFieldVersions(x.ctx, x.Tx.Client(), d.TenantID, []string{d.CompanyKey})
-	if err != nil {
-		return false
-	}
-	fv, ok := fields.Resolve(d.CompanyKey, d.OrgID)
-	return ok && fv.Matrix.Allows(action, "handover", write)
 }
 
 // followupActions 办理只用经办动作，查看同时允许本店负责人和审批人。
