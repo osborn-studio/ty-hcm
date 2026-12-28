@@ -25,11 +25,19 @@ func RunDueUploadSweeps(ctx context.Context, db *ent.Client, keys *data.Personne
 		return 0, roles.ErrInvalid
 	}
 	done, failure := 0, error(nil)
-	for _, tenant := range keys.Tenants() {
-		count, err := sweepTenant(ctx, tenantSweep{db: db, keys: keys, tenant: tenant, at: at})
+	ids := keys.Tenants()
+	first := firstSweepTenant(db, len(ids))
+	// 本轮按剩余企业数分配可用时间，前一家提前结束时余量留给后面。
+	for i := range ids {
+		if ctx.Err() != nil {
+			return done, errors.Join(failure, ctx.Err())
+		}
+		tenant := ids[(first+i)%len(ids)]
+		in := tenantSweep{db: db, keys: keys, tenant: tenant, at: at}
+		count, err := in.run(ctx, len(ids)-i)
 		done += count
-		if err != nil && failure == nil {
-			failure = fmt.Errorf("企业 %d: %w", tenant, err)
+		if err != nil {
+			failure = errors.Join(failure, fmt.Errorf("企业 %d: %w", tenant, err))
 		}
 	}
 	return done, failure
@@ -100,4 +108,39 @@ func (s sweepScope) save(start, next data.SweepWindow) {
 		return
 	}
 	sweepOffsets.CompareAndSwap(s, start, next)
+}
+
+// sweepTurns 每个客户端独立轮换首家企业，锁不覆盖清扫和数据库访问。
+var sweepTurns = struct {
+	sync.Mutex
+	next map[weak.Pointer[ent.Client]]int // 下一轮首家在企业列表中的下标。
+}{next: make(map[weak.Pointer[ent.Client]]int)}
+
+// firstSweepTenant 先保留下轮起点，即使本轮因超时提前返回仍可轮到后续企业。
+func firstSweepTenant(db *ent.Client, count int) int {
+	if count < 2 {
+		return 0
+	}
+	sweepTurns.Lock()
+	defer sweepTurns.Unlock()
+	// 客户端已关闭且不再被引用时，清除其调度位置。
+	for key := range sweepTurns.next {
+		if key.Value() == nil {
+			delete(sweepTurns.next, key)
+		}
+	}
+	key := weak.Make(db)
+	first := sweepTurns.next[key] % count
+	sweepTurns.next[key] = (first + 1) % count
+	return first
+}
+
+// run 共用调度方截止，按尚未处理的企业数分配本次等待和清扫预算。
+func (in tenantSweep) run(ctx context.Context, remaining int) (int, error) {
+	if deadline, ok := ctx.Deadline(); ok && remaining > 1 {
+		limited, cancel := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(remaining))
+		defer cancel()
+		return sweepTenant(limited, in)
+	}
+	return sweepTenant(ctx, in)
 }
