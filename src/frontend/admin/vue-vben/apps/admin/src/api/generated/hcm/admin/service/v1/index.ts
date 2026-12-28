@@ -4696,6 +4696,24 @@ export interface PersonnelIssue {
   HandleEntryOwnership(
     request: hcmservicev1_EntryOwnershipRequest,
   ): Promise<hcmservicev1_EntryOwnershipReply>;
+  PrepareOldStaff(
+    request: hcmservicev1_OldStaffPreparation,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  UploadOldStaff(
+    request: hcmservicev1_OldStaffUpload,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  ListOldStaff(
+    request: hcmservicev1_OldStaffQuery,
+  ): Promise<hcmservicev1_OldStaffPage>;
+  ViewOldStaff(
+    request: hcmservicev1_OldStaffView,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  ShowOldStaff(
+    request: hcmservicev1_OldStaffView,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  DecideOldStaff(
+    request: hcmservicev1_OldStaffDecision,
+  ): Promise<hcmservicev1_OldStaffReply>;
 }
 
 export function createPersonnelIssueClient(
@@ -4717,6 +4735,54 @@ export function createPersonnelIssueClient(
         service: 'PersonnelIssue',
         method: 'HandleEntryOwnership',
       }) as Promise<hcmservicev1_EntryOwnershipReply>;
+    },
+    PrepareOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/prepare`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'PrepareOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    UploadOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/upload`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'UploadOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    ListOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/tasks`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'ListOldStaff',
+      }) as Promise<hcmservicev1_OldStaffPage>;
+    },
+    ViewOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/view`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'ViewOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    ShowOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/shown`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'ShowOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    DecideOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/decide`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'DecideOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
     },
   };
 }
@@ -4787,6 +4853,87 @@ export type hcmservicev1_EntryOwnershipReply = {
   state: string | undefined;
   suspendedUserId: number | undefined;
   version: string | undefined;
+};
+
+// 原号核对只收独立证明和登记依据，不在发单字段中开放填号。
+export type hcmservicev1_OldStaffPreparation = {
+  company: string | undefined;
+  digest: string | undefined;
+  extension: string | undefined;
+  formerName: string | undefined;
+  from: string | undefined;
+  issue: hcmservicev1_PersonnelIssueRequest | undefined;
+  note: string | undefined;
+  number: string | undefined;
+  previousId: string | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  store: string | undefined;
+  until: string | undefined;
+};
+
+// 工号核对页只读回本次授权所需资料。
+export type hcmservicev1_OldStaffReply = {
+  company: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  formerName: string | undefined;
+  from: string | undefined;
+  name: string | undefined;
+  note: string | undefined;
+  number: string | undefined;
+  proof: string | undefined;
+  readKey: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  store: string | undefined;
+  until: string | undefined;
+  version: string | undefined;
+};
+
+// 受控证明分块和归单。
+export type hcmservicev1_OldStaffUpload = {
+  content: string | undefined;
+  expectedVersion: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 工作台核实原工号。
+export type hcmservicev1_OldStaffQuery = {
+  mine: boolean | undefined;
+  name: string | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+};
+
+// 先授权再分页。
+export type hcmservicev1_OldStaffPage = {
+  items: hcmservicev1_OldStaffReply[] | undefined;
+  total: string | undefined;
+};
+
+// 本人、原册和查看凭据按修订重新核验。
+export type hcmservicev1_OldStaffView = {
+  expectedVersion: string | undefined;
+  readKey: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 复核须逐项确认。
+export type hcmservicev1_OldStaffDecision = {
+  company: boolean | undefined;
+  decision: string | undefined;
+  expectedVersion: string | undefined;
+  history: boolean | undefined;
+  number: boolean | undefined;
+  person: boolean | undefined;
+  readKey: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
 };
 
 // 兼容期存量命令只读回查。

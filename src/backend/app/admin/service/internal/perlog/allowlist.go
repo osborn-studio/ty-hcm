@@ -46,6 +46,8 @@ var allowedActions = map[string]struct{}{
 	"IssuePersonnelEntry":   {},
 	"ReissueEntry":          {},
 	// 同名核对只记录固定方法名，不记录候选、证件或结论。
+	// 缺档原工号核对只允许固定动作名。
+	"PrepareOldStaff": {}, "UploadOldStaff": {}, "ListOldStaff": {}, "ViewOldStaff": {}, "ShowOldStaff": {}, "DecideOldStaff": {},
 	"ListNameTasks": {}, "GetNameTask": {}, "ReadNameOriginal": {}, "DecideNameTask": {},
 	// 当面激活的三个入口只记录固定方法名。
 	"IssueActivation": {}, "ConsumeActivation": {}, "ReadActivationResult": {},

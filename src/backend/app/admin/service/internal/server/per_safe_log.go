@@ -154,6 +154,13 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel/drafts/void":     path.Base(admin.OperationEnterprisePersonnelVoidPersonnelDraft),
 	"/admin/v1/enterprise-personnel/drafts/upload":   path.Base(admin.OperationEnterprisePersonnelUploadPersonnelMaterial),
 	"/admin/v1/enterprise-personnel/drafts/download": path.Base(admin.OperationEnterprisePersonnelDownloadPersonnelMaterial),
+	// 原册核对只登记操作名，不记录证明、姓名或工号。
+	"/admin/v1/enterprise-personnel/old-staff/prepare": path.Base(admin.OperationPersonnelIssuePrepareOldStaff),
+	"/admin/v1/enterprise-personnel/old-staff/upload":  path.Base(admin.OperationPersonnelIssueUploadOldStaff),
+	"/admin/v1/enterprise-personnel/old-staff/tasks":   path.Base(admin.OperationPersonnelIssueListOldStaff),
+	"/admin/v1/enterprise-personnel/old-staff/view":    path.Base(admin.OperationPersonnelIssueViewOldStaff),
+	"/admin/v1/enterprise-personnel/old-staff/shown":   path.Base(admin.OperationPersonnelIssueShowOldStaff),
+	"/admin/v1/enterprise-personnel/old-staff/decide":  path.Base(admin.OperationPersonnelIssueDecideOldStaff),
 	// 查重、能力、工资及导出。
 	"/admin/v1/enterprise-personnel/match":            path.Base(admin.OperationEnterprisePersonnelMatchPersonnel),
 	"/admin/v1/enterprise-personnel/pending":          path.Base(admin.OperationEnterprisePersonnelPendingPersonnel),

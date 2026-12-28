@@ -26,27 +26,52 @@ var File_admin_service_v1_i_personnel_issue_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_issue_proto_rawDesc = "" +
 	"\n" +
-	"(admin/service/v1/i_personnel_issue.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_issue.proto2\xcd\x02\n" +
+	"(admin/service/v1/i_personnel_issue.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_issue.proto2\x9a\t\n" +
 	"\x0ePersonnelIssue\x12\x99\x01\n" +
 	"\x13IssuePersonnelEntry\x12%.hcm.service.v1.PersonnelIssueRequest\x1a#.hcm.service.v1.PersonnelIssueReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/drafts/issue\x12\x9e\x01\n" +
-	"\x14HandleEntryOwnership\x12%.hcm.service.v1.EntryOwnershipRequest\x1a#.hcm.service.v1.EntryOwnershipReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel/drafts/ownershipB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x14HandleEntryOwnership\x12%.hcm.service.v1.EntryOwnershipRequest\x1a#.hcm.service.v1.EntryOwnershipReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel/drafts/ownership\x12\x92\x01\n" +
+	"\x0fPrepareOldStaff\x12#.hcm.service.v1.OldStaffPreparation\x1a\x1d.hcm.service.v1.OldStaffReply\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel/old-staff/prepare\x12\x8b\x01\n" +
+	"\x0eUploadOldStaff\x12\x1e.hcm.service.v1.OldStaffUpload\x1a\x1d.hcm.service.v1.OldStaffReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel/old-staff/upload\x12\x86\x01\n" +
+	"\fListOldStaff\x12\x1d.hcm.service.v1.OldStaffQuery\x1a\x1c.hcm.service.v1.OldStaffPage\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel/old-staff/tasks\x12\x85\x01\n" +
+	"\fViewOldStaff\x12\x1c.hcm.service.v1.OldStaffView\x1a\x1d.hcm.service.v1.OldStaffReply\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel/old-staff/view\x12\x86\x01\n" +
+	"\fShowOldStaff\x12\x1c.hcm.service.v1.OldStaffView\x1a\x1d.hcm.service.v1.OldStaffReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel/old-staff/shown\x12\x8d\x01\n" +
+	"\x0eDecideOldStaff\x12 .hcm.service.v1.OldStaffDecision\x1a\x1d.hcm.service.v1.OldStaffReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel/old-staff/decideB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_issue_proto_goTypes = []any{
 	(*v1.PersonnelIssueRequest)(nil), // 0: hcm.service.v1.PersonnelIssueRequest
 	(*v1.EntryOwnershipRequest)(nil), // 1: hcm.service.v1.EntryOwnershipRequest
-	(*v1.PersonnelIssueReply)(nil),   // 2: hcm.service.v1.PersonnelIssueReply
-	(*v1.EntryOwnershipReply)(nil),   // 3: hcm.service.v1.EntryOwnershipReply
+	(*v1.OldStaffPreparation)(nil),   // 2: hcm.service.v1.OldStaffPreparation
+	(*v1.OldStaffUpload)(nil),        // 3: hcm.service.v1.OldStaffUpload
+	(*v1.OldStaffQuery)(nil),         // 4: hcm.service.v1.OldStaffQuery
+	(*v1.OldStaffView)(nil),          // 5: hcm.service.v1.OldStaffView
+	(*v1.OldStaffDecision)(nil),      // 6: hcm.service.v1.OldStaffDecision
+	(*v1.PersonnelIssueReply)(nil),   // 7: hcm.service.v1.PersonnelIssueReply
+	(*v1.EntryOwnershipReply)(nil),   // 8: hcm.service.v1.EntryOwnershipReply
+	(*v1.OldStaffReply)(nil),         // 9: hcm.service.v1.OldStaffReply
+	(*v1.OldStaffPage)(nil),          // 10: hcm.service.v1.OldStaffPage
 }
 var file_admin_service_v1_i_personnel_issue_proto_depIdxs = []int32{
-	0, // 0: admin.service.v1.PersonnelIssue.IssuePersonnelEntry:input_type -> hcm.service.v1.PersonnelIssueRequest
-	1, // 1: admin.service.v1.PersonnelIssue.HandleEntryOwnership:input_type -> hcm.service.v1.EntryOwnershipRequest
-	2, // 2: admin.service.v1.PersonnelIssue.IssuePersonnelEntry:output_type -> hcm.service.v1.PersonnelIssueReply
-	3, // 3: admin.service.v1.PersonnelIssue.HandleEntryOwnership:output_type -> hcm.service.v1.EntryOwnershipReply
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0,  // 0: admin.service.v1.PersonnelIssue.IssuePersonnelEntry:input_type -> hcm.service.v1.PersonnelIssueRequest
+	1,  // 1: admin.service.v1.PersonnelIssue.HandleEntryOwnership:input_type -> hcm.service.v1.EntryOwnershipRequest
+	2,  // 2: admin.service.v1.PersonnelIssue.PrepareOldStaff:input_type -> hcm.service.v1.OldStaffPreparation
+	3,  // 3: admin.service.v1.PersonnelIssue.UploadOldStaff:input_type -> hcm.service.v1.OldStaffUpload
+	4,  // 4: admin.service.v1.PersonnelIssue.ListOldStaff:input_type -> hcm.service.v1.OldStaffQuery
+	5,  // 5: admin.service.v1.PersonnelIssue.ViewOldStaff:input_type -> hcm.service.v1.OldStaffView
+	5,  // 6: admin.service.v1.PersonnelIssue.ShowOldStaff:input_type -> hcm.service.v1.OldStaffView
+	6,  // 7: admin.service.v1.PersonnelIssue.DecideOldStaff:input_type -> hcm.service.v1.OldStaffDecision
+	7,  // 8: admin.service.v1.PersonnelIssue.IssuePersonnelEntry:output_type -> hcm.service.v1.PersonnelIssueReply
+	8,  // 9: admin.service.v1.PersonnelIssue.HandleEntryOwnership:output_type -> hcm.service.v1.EntryOwnershipReply
+	9,  // 10: admin.service.v1.PersonnelIssue.PrepareOldStaff:output_type -> hcm.service.v1.OldStaffReply
+	9,  // 11: admin.service.v1.PersonnelIssue.UploadOldStaff:output_type -> hcm.service.v1.OldStaffReply
+	10, // 12: admin.service.v1.PersonnelIssue.ListOldStaff:output_type -> hcm.service.v1.OldStaffPage
+	9,  // 13: admin.service.v1.PersonnelIssue.ViewOldStaff:output_type -> hcm.service.v1.OldStaffReply
+	9,  // 14: admin.service.v1.PersonnelIssue.ShowOldStaff:output_type -> hcm.service.v1.OldStaffReply
+	9,  // 15: admin.service.v1.PersonnelIssue.DecideOldStaff:output_type -> hcm.service.v1.OldStaffReply
+	8,  // [8:16] is the sub-list for method output_type
+	0,  // [0:8] is the sub-list for method input_type
+	0,  // [0:0] is the sub-list for extension type_name
+	0,  // [0:0] is the sub-list for extension extendee
+	0,  // [0:0] is the sub-list for field type_name
 }
 
 func init() { file_admin_service_v1_i_personnel_issue_proto_init() }

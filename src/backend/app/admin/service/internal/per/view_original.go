@@ -29,9 +29,8 @@ type OriginalSet struct {
 
 // Valid 按职责验清单，证件两面必须独立或明确同件。
 func (s OriginalSet) Valid(purpose string) bool {
-	// 资料更正只核看独立证明，不得混进入职证件集合或其他用途。
-	if s.Document == "PROFILE_PROOF" {
-		return purpose == "APPROVAL" && !s.Other && !s.Confirmed && len(s.Files) == 1 && s.Files[0].Category == "PROOF" && s.Files[0].located()
+	if s.Document == "OLD_STAFF" || s.Document == "PROFILE_PROOF" {
+		return s.validProof(purpose)
 	}
 	if len(s.Files) == 0 || !s.Files[0].valid() {
 		return false
@@ -40,6 +39,12 @@ func (s OriginalSet) Valid(purpose string) bool {
 		return strings.TrimSpace(s.Document) != "" && s.required()
 	}
 	return len(s.Files) == 1 && singleOriginalAllowed(purpose, s.Files[0].Category)
+}
+
+// validProof 原册供核验人查看，资料更正供审批人查看，均只接受单件证明。
+func (s OriginalSet) validProof(purpose string) bool {
+	allowed := s.Document == "OLD_STAFF" && purpose == "VERIFY" || s.Document == "PROFILE_PROOF" && purpose == "APPROVAL"
+	return allowed && !s.Other && !s.Confirmed && len(s.Files) == 1 && s.Files[0].Category == "PROOF" && s.Files[0].located()
 }
 
 // singleOriginalAllowed 只在单件原件已通过基本校验后检查用途和类别。

@@ -72,3 +72,84 @@ message EntryOwnershipReply {
   uint32 suspended_user_id = 8; // 存疑账号
   string reason = 9; // 当前待核原因或依据
 }
+
+// 原号核对只收独立证明和登记依据，不在发单字段中开放填号。
+message OldStaffPreparation {
+  PersonnelIssueRequest issue = 1; // 已确认的本次入职安排
+  string company = 2; // 原公司
+  string store = 3; // 原门店
+  string former_name = 4; // 原姓名
+  string number = 5; // 保留前零
+  string from = 6; // 原任职首日
+  string until = 7; // 原任职首个失效日
+  string note = 8; // 本人核实说明
+  string request_id = 9; // 受理键
+  string extension = 10; // 证明格式
+  int64 size = 11; // 总字节
+  string digest = 12; // 文件摘要
+  string previous_id = 13; // 退补前修订
+}
+
+// 受控证明分块和归单。
+message OldStaffUpload {
+  string revision_id = 1; // 当前修订
+  string expected_version = 2; // 核对版本
+  string phase = 3; // BEGIN、PART、ATTACH
+  int32 ordinal = 4; // 块序号
+  string part_digest = 5; // 块摘要
+  bytes content = 6; // 当前块
+}
+
+// 工作台核实原工号。
+message OldStaffQuery {
+  string name = 1; // 新名或原名
+  uint32 page = 2; // 从一开始
+  uint32 page_size = 3; // 每页行数
+  bool mine = 4; // 经办人查看自己的办理进度和待补证
+}
+
+// 本人、原册和查看凭据按修订重新核验。
+message OldStaffView {
+  string revision_id = 1; // 核对修订
+  string expected_version = 2; // 核对版本
+  string read_key = 3; // 仅确认展示时提交
+}
+
+// 复核须逐项确认。
+message OldStaffDecision {
+  string revision_id = 1; // 核对修订
+  string expected_version = 2; // 核对版本
+  string request_id = 3; // 本次命令
+  string decision = 4; // CONFIRM、RETURN
+  string read_key = 5; // 本次已展示回执
+  bool person = 6; // 本人
+  bool company = 7; // 公司
+  bool history = 8; // 经历
+  bool number = 9; // 文本工号
+}
+
+// 工号核对页只读回本次授权所需资料。
+message OldStaffReply {
+  string revision_id = 1; // 本案修订
+  string version = 2; // 当前版本
+  string state = 3; // 当前状态
+  string proof = 4; // 核准凭据
+  string registration = 5; // 本次登记
+  string name = 6; // 姓名
+  string former_name = 7; // 原姓名
+  string company = 8; // 公司
+  string store = 9; // 原门店
+  string from = 10; // 原任职首日
+  string until = 11; // 首个失效日
+  string number = 12; // 原工号
+  string note = 13; // 本人核实说明
+  string read_key = 14; // 本次查阅键
+  bytes content = 15; // 已核准返回的证明
+  string extension = 16; // 证明格式
+}
+
+// 先授权再分页。
+message OldStaffPage {
+  repeated OldStaffReply items = 1; // 待核或本人经办案
+  int64 total = 2; // 可见行数
+}

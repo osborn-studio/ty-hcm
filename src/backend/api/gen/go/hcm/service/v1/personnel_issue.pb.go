@@ -598,6 +598,689 @@ func (x *EntryOwnershipReply) GetReason() string {
 	return ""
 }
 
+// 原号核对只收独立证明和登记依据，不在发单字段中开放填号。
+type OldStaffPreparation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Issue         *PersonnelIssueRequest `protobuf:"bytes,1,opt,name=issue,proto3" json:"issue,omitempty"`                              // 已确认的本次入职安排
+	Company       string                 `protobuf:"bytes,2,opt,name=company,proto3" json:"company,omitempty"`                          // 原公司
+	Store         string                 `protobuf:"bytes,3,opt,name=store,proto3" json:"store,omitempty"`                              // 原门店
+	FormerName    string                 `protobuf:"bytes,4,opt,name=former_name,json=formerName,proto3" json:"former_name,omitempty"`  // 原姓名
+	Number        string                 `protobuf:"bytes,5,opt,name=number,proto3" json:"number,omitempty"`                            // 保留前零
+	From          string                 `protobuf:"bytes,6,opt,name=from,proto3" json:"from,omitempty"`                                // 原任职首日
+	Until         string                 `protobuf:"bytes,7,opt,name=until,proto3" json:"until,omitempty"`                              // 原任职首个失效日
+	Note          string                 `protobuf:"bytes,8,opt,name=note,proto3" json:"note,omitempty"`                                // 本人核实说明
+	RequestId     string                 `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`     // 受理键
+	Extension     string                 `protobuf:"bytes,10,opt,name=extension,proto3" json:"extension,omitempty"`                     // 证明格式
+	Size          int64                  `protobuf:"varint,11,opt,name=size,proto3" json:"size,omitempty"`                              // 总字节
+	Digest        string                 `protobuf:"bytes,12,opt,name=digest,proto3" json:"digest,omitempty"`                           // 文件摘要
+	PreviousId    string                 `protobuf:"bytes,13,opt,name=previous_id,json=previousId,proto3" json:"previous_id,omitempty"` // 退补前修订
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OldStaffPreparation) Reset() {
+	*x = OldStaffPreparation{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffPreparation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffPreparation) ProtoMessage() {}
+
+func (x *OldStaffPreparation) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffPreparation.ProtoReflect.Descriptor instead.
+func (*OldStaffPreparation) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *OldStaffPreparation) GetIssue() *PersonnelIssueRequest {
+	if x != nil {
+		return x.Issue
+	}
+	return nil
+}
+
+func (x *OldStaffPreparation) GetCompany() string {
+	if x != nil {
+		return x.Company
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetFormerName() string {
+	if x != nil {
+		return x.FormerName
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetUntil() string {
+	if x != nil {
+		return x.Until
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetExtension() string {
+	if x != nil {
+		return x.Extension
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *OldStaffPreparation) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *OldStaffPreparation) GetPreviousId() string {
+	if x != nil {
+		return x.PreviousId
+	}
+	return ""
+}
+
+// 受控证明分块和归单。
+type OldStaffUpload struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RevisionId      string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                // 当前修订
+	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 核对版本
+	Phase           string                 `protobuf:"bytes,3,opt,name=phase,proto3" json:"phase,omitempty"`                                            // BEGIN、PART、ATTACH
+	Ordinal         int32                  `protobuf:"varint,4,opt,name=ordinal,proto3" json:"ordinal,omitempty"`                                       // 块序号
+	PartDigest      string                 `protobuf:"bytes,5,opt,name=part_digest,json=partDigest,proto3" json:"part_digest,omitempty"`                // 块摘要
+	Content         []byte                 `protobuf:"bytes,6,opt,name=content,proto3" json:"content,omitempty"`                                        // 当前块
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *OldStaffUpload) Reset() {
+	*x = OldStaffUpload{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffUpload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffUpload) ProtoMessage() {}
+
+func (x *OldStaffUpload) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffUpload.ProtoReflect.Descriptor instead.
+func (*OldStaffUpload) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *OldStaffUpload) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *OldStaffUpload) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *OldStaffUpload) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *OldStaffUpload) GetOrdinal() int32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
+}
+
+func (x *OldStaffUpload) GetPartDigest() string {
+	if x != nil {
+		return x.PartDigest
+	}
+	return ""
+}
+
+func (x *OldStaffUpload) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+// 工作台核实原工号。
+type OldStaffQuery struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                          // 新名或原名
+	Page          uint32                 `protobuf:"varint,2,opt,name=page,proto3" json:"page,omitempty"`                         // 从一开始
+	PageSize      uint32                 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // 每页行数
+	Mine          bool                   `protobuf:"varint,4,opt,name=mine,proto3" json:"mine,omitempty"`                         // 经办人查看自己的办理进度和待补证
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OldStaffQuery) Reset() {
+	*x = OldStaffQuery{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffQuery) ProtoMessage() {}
+
+func (x *OldStaffQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffQuery.ProtoReflect.Descriptor instead.
+func (*OldStaffQuery) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *OldStaffQuery) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *OldStaffQuery) GetPage() uint32 {
+	if x != nil {
+		return x.Page
+	}
+	return 0
+}
+
+func (x *OldStaffQuery) GetPageSize() uint32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *OldStaffQuery) GetMine() bool {
+	if x != nil {
+		return x.Mine
+	}
+	return false
+}
+
+// 本人、原册和查看凭据按修订重新核验。
+type OldStaffView struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RevisionId      string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                // 核对修订
+	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 核对版本
+	ReadKey         string                 `protobuf:"bytes,3,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`                         // 仅确认展示时提交
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *OldStaffView) Reset() {
+	*x = OldStaffView{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffView) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffView) ProtoMessage() {}
+
+func (x *OldStaffView) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffView.ProtoReflect.Descriptor instead.
+func (*OldStaffView) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *OldStaffView) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *OldStaffView) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *OldStaffView) GetReadKey() string {
+	if x != nil {
+		return x.ReadKey
+	}
+	return ""
+}
+
+// 复核须逐项确认。
+type OldStaffDecision struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RevisionId      string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                // 核对修订
+	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 核对版本
+	RequestId       string                 `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次命令
+	Decision        string                 `protobuf:"bytes,4,opt,name=decision,proto3" json:"decision,omitempty"`                                      // CONFIRM、RETURN
+	ReadKey         string                 `protobuf:"bytes,5,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`                         // 本次已展示回执
+	Person          bool                   `protobuf:"varint,6,opt,name=person,proto3" json:"person,omitempty"`                                         // 本人
+	Company         bool                   `protobuf:"varint,7,opt,name=company,proto3" json:"company,omitempty"`                                       // 公司
+	History         bool                   `protobuf:"varint,8,opt,name=history,proto3" json:"history,omitempty"`                                       // 经历
+	Number          bool                   `protobuf:"varint,9,opt,name=number,proto3" json:"number,omitempty"`                                         // 文本工号
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *OldStaffDecision) Reset() {
+	*x = OldStaffDecision{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffDecision) ProtoMessage() {}
+
+func (x *OldStaffDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffDecision.ProtoReflect.Descriptor instead.
+func (*OldStaffDecision) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *OldStaffDecision) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *OldStaffDecision) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *OldStaffDecision) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *OldStaffDecision) GetDecision() string {
+	if x != nil {
+		return x.Decision
+	}
+	return ""
+}
+
+func (x *OldStaffDecision) GetReadKey() string {
+	if x != nil {
+		return x.ReadKey
+	}
+	return ""
+}
+
+func (x *OldStaffDecision) GetPerson() bool {
+	if x != nil {
+		return x.Person
+	}
+	return false
+}
+
+func (x *OldStaffDecision) GetCompany() bool {
+	if x != nil {
+		return x.Company
+	}
+	return false
+}
+
+func (x *OldStaffDecision) GetHistory() bool {
+	if x != nil {
+		return x.History
+	}
+	return false
+}
+
+func (x *OldStaffDecision) GetNumber() bool {
+	if x != nil {
+		return x.Number
+	}
+	return false
+}
+
+// 工号核对页只读回本次授权所需资料。
+type OldStaffReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RevisionId    string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"` // 本案修订
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`                         // 当前版本
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`                             // 当前状态
+	Proof         string                 `protobuf:"bytes,4,opt,name=proof,proto3" json:"proof,omitempty"`                             // 核准凭据
+	Registration  string                 `protobuf:"bytes,5,opt,name=registration,proto3" json:"registration,omitempty"`               // 本次登记
+	Name          string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`                               // 姓名
+	FormerName    string                 `protobuf:"bytes,7,opt,name=former_name,json=formerName,proto3" json:"former_name,omitempty"` // 原姓名
+	Company       string                 `protobuf:"bytes,8,opt,name=company,proto3" json:"company,omitempty"`                         // 公司
+	Store         string                 `protobuf:"bytes,9,opt,name=store,proto3" json:"store,omitempty"`                             // 原门店
+	From          string                 `protobuf:"bytes,10,opt,name=from,proto3" json:"from,omitempty"`                              // 原任职首日
+	Until         string                 `protobuf:"bytes,11,opt,name=until,proto3" json:"until,omitempty"`                            // 首个失效日
+	Number        string                 `protobuf:"bytes,12,opt,name=number,proto3" json:"number,omitempty"`                          // 原工号
+	Note          string                 `protobuf:"bytes,13,opt,name=note,proto3" json:"note,omitempty"`                              // 本人核实说明
+	ReadKey       string                 `protobuf:"bytes,14,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`         // 本次查阅键
+	Content       []byte                 `protobuf:"bytes,15,opt,name=content,proto3" json:"content,omitempty"`                        // 已核准返回的证明
+	Extension     string                 `protobuf:"bytes,16,opt,name=extension,proto3" json:"extension,omitempty"`                    // 证明格式
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OldStaffReply) Reset() {
+	*x = OldStaffReply{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffReply) ProtoMessage() {}
+
+func (x *OldStaffReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffReply.ProtoReflect.Descriptor instead.
+func (*OldStaffReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *OldStaffReply) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetProof() string {
+	if x != nil {
+		return x.Proof
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetRegistration() string {
+	if x != nil {
+		return x.Registration
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetFormerName() string {
+	if x != nil {
+		return x.FormerName
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetCompany() string {
+	if x != nil {
+		return x.Company
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetUntil() string {
+	if x != nil {
+		return x.Until
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetReadKey() string {
+	if x != nil {
+		return x.ReadKey
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *OldStaffReply) GetExtension() string {
+	if x != nil {
+		return x.Extension
+	}
+	return ""
+}
+
+// 先授权再分页。
+type OldStaffPage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*OldStaffReply       `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`  // 待核或本人经办案
+	Total         int64                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"` // 可见行数
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OldStaffPage) Reset() {
+	*x = OldStaffPage{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffPage) ProtoMessage() {}
+
+func (x *OldStaffPage) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffPage.ProtoReflect.Descriptor instead.
+func (*OldStaffPage) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *OldStaffPage) GetItems() []*OldStaffReply {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *OldStaffPage) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
 var File_hcm_service_v1_personnel_issue_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
@@ -673,7 +1356,79 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"conclusion\x12(\n" +
 	"\x10original_user_id\x18\a \x01(\rR\x0eoriginalUserId\x12*\n" +
 	"\x11suspended_user_id\x18\b \x01(\rR\x0fsuspendedUserId\x12\x16\n" +
-	"\x06reason\x18\t \x01(\tR\x06reasonB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x06reason\x18\t \x01(\tR\x06reason\"\x83\x03\n" +
+	"\x13OldStaffPreparation\x12;\n" +
+	"\x05issue\x18\x01 \x01(\v2%.hcm.service.v1.PersonnelIssueRequestR\x05issue\x12\x18\n" +
+	"\acompany\x18\x02 \x01(\tR\acompany\x12\x14\n" +
+	"\x05store\x18\x03 \x01(\tR\x05store\x12\x1f\n" +
+	"\vformer_name\x18\x04 \x01(\tR\n" +
+	"formerName\x12\x16\n" +
+	"\x06number\x18\x05 \x01(\tR\x06number\x12\x12\n" +
+	"\x04from\x18\x06 \x01(\tR\x04from\x12\x14\n" +
+	"\x05until\x18\a \x01(\tR\x05until\x12\x12\n" +
+	"\x04note\x18\b \x01(\tR\x04note\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\t \x01(\tR\trequestId\x12\x1c\n" +
+	"\textension\x18\n" +
+	" \x01(\tR\textension\x12\x12\n" +
+	"\x04size\x18\v \x01(\x03R\x04size\x12\x16\n" +
+	"\x06digest\x18\f \x01(\tR\x06digest\x12\x1f\n" +
+	"\vprevious_id\x18\r \x01(\tR\n" +
+	"previousId\"\xc7\x01\n" +
+	"\x0eOldStaffUpload\x12\x1f\n" +
+	"\vrevision_id\x18\x01 \x01(\tR\n" +
+	"revisionId\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x14\n" +
+	"\x05phase\x18\x03 \x01(\tR\x05phase\x12\x18\n" +
+	"\aordinal\x18\x04 \x01(\x05R\aordinal\x12\x1f\n" +
+	"\vpart_digest\x18\x05 \x01(\tR\n" +
+	"partDigest\x12\x18\n" +
+	"\acontent\x18\x06 \x01(\fR\acontent\"h\n" +
+	"\rOldStaffQuery\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04page\x18\x02 \x01(\rR\x04page\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x12\n" +
+	"\x04mine\x18\x04 \x01(\bR\x04mine\"u\n" +
+	"\fOldStaffView\x12\x1f\n" +
+	"\vrevision_id\x18\x01 \x01(\tR\n" +
+	"revisionId\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x19\n" +
+	"\bread_key\x18\x03 \x01(\tR\areadKey\"\x98\x02\n" +
+	"\x10OldStaffDecision\x12\x1f\n" +
+	"\vrevision_id\x18\x01 \x01(\tR\n" +
+	"revisionId\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x03 \x01(\tR\trequestId\x12\x1a\n" +
+	"\bdecision\x18\x04 \x01(\tR\bdecision\x12\x19\n" +
+	"\bread_key\x18\x05 \x01(\tR\areadKey\x12\x16\n" +
+	"\x06person\x18\x06 \x01(\bR\x06person\x12\x18\n" +
+	"\acompany\x18\a \x01(\bR\acompany\x12\x18\n" +
+	"\ahistory\x18\b \x01(\bR\ahistory\x12\x16\n" +
+	"\x06number\x18\t \x01(\bR\x06number\"\xa8\x03\n" +
+	"\rOldStaffReply\x12\x1f\n" +
+	"\vrevision_id\x18\x01 \x01(\tR\n" +
+	"revisionId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x14\n" +
+	"\x05proof\x18\x04 \x01(\tR\x05proof\x12\"\n" +
+	"\fregistration\x18\x05 \x01(\tR\fregistration\x12\x12\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\x12\x1f\n" +
+	"\vformer_name\x18\a \x01(\tR\n" +
+	"formerName\x12\x18\n" +
+	"\acompany\x18\b \x01(\tR\acompany\x12\x14\n" +
+	"\x05store\x18\t \x01(\tR\x05store\x12\x12\n" +
+	"\x04from\x18\n" +
+	" \x01(\tR\x04from\x12\x14\n" +
+	"\x05until\x18\v \x01(\tR\x05until\x12\x16\n" +
+	"\x06number\x18\f \x01(\tR\x06number\x12\x12\n" +
+	"\x04note\x18\r \x01(\tR\x04note\x12\x19\n" +
+	"\bread_key\x18\x0e \x01(\tR\areadKey\x12\x18\n" +
+	"\acontent\x18\x0f \x01(\fR\acontent\x12\x1c\n" +
+	"\textension\x18\x10 \x01(\tR\textension\"Y\n" +
+	"\fOldStaffPage\x123\n" +
+	"\x05items\x18\x01 \x03(\v2\x1d.hcm.service.v1.OldStaffReplyR\x05items\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05totalB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_issue_proto_rawDescOnce sync.Once
@@ -687,23 +1442,32 @@ func file_hcm_service_v1_personnel_issue_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_issue_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_issue_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_hcm_service_v1_personnel_issue_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_hcm_service_v1_personnel_issue_proto_goTypes = []any{
 	(*PersonnelIssueTerms)(nil),   // 0: hcm.service.v1.PersonnelIssueTerms
 	(*PersonnelIssueRequest)(nil), // 1: hcm.service.v1.PersonnelIssueRequest
 	(*PersonnelIssueReply)(nil),   // 2: hcm.service.v1.PersonnelIssueReply
 	(*EntryOwnershipRequest)(nil), // 3: hcm.service.v1.EntryOwnershipRequest
 	(*EntryOwnershipReply)(nil),   // 4: hcm.service.v1.EntryOwnershipReply
-	(*PersonnelDraftRequest)(nil), // 5: hcm.service.v1.PersonnelDraftRequest
+	(*OldStaffPreparation)(nil),   // 5: hcm.service.v1.OldStaffPreparation
+	(*OldStaffUpload)(nil),        // 6: hcm.service.v1.OldStaffUpload
+	(*OldStaffQuery)(nil),         // 7: hcm.service.v1.OldStaffQuery
+	(*OldStaffView)(nil),          // 8: hcm.service.v1.OldStaffView
+	(*OldStaffDecision)(nil),      // 9: hcm.service.v1.OldStaffDecision
+	(*OldStaffReply)(nil),         // 10: hcm.service.v1.OldStaffReply
+	(*OldStaffPage)(nil),          // 11: hcm.service.v1.OldStaffPage
+	(*PersonnelDraftRequest)(nil), // 12: hcm.service.v1.PersonnelDraftRequest
 }
 var file_hcm_service_v1_personnel_issue_proto_depIdxs = []int32{
-	5, // 0: hcm.service.v1.PersonnelIssueRequest.draft:type_name -> hcm.service.v1.PersonnelDraftRequest
-	0, // 1: hcm.service.v1.PersonnelIssueRequest.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	12, // 0: hcm.service.v1.PersonnelIssueRequest.draft:type_name -> hcm.service.v1.PersonnelDraftRequest
+	0,  // 1: hcm.service.v1.PersonnelIssueRequest.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
+	1,  // 2: hcm.service.v1.OldStaffPreparation.issue:type_name -> hcm.service.v1.PersonnelIssueRequest
+	10, // 3: hcm.service.v1.OldStaffPage.items:type_name -> hcm.service.v1.OldStaffReply
+	4,  // [4:4] is the sub-list for method output_type
+	4,  // [4:4] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_issue_proto_init() }
@@ -718,7 +1482,7 @@ func file_hcm_service_v1_personnel_issue_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_issue_proto_rawDesc), len(file_hcm_service_v1_personnel_issue_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

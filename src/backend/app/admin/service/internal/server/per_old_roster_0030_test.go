@@ -109,8 +109,7 @@ func entryRoster0030(t *testing.T) (*intake0035, object) {
 // TestPER0030NoFileRehire 首份本系统工作不能覆盖原公司核准的首位号主。
 func TestPER0030NoFileRehire(t *testing.T) {
 	x := startFormal0037(t)
-	v := x.fillFormal0037(t, formalApplicant0037{})
-	q := v.registerOld0030(t, "2022-01-01")
+	v, q := x.formalRoster0030(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	db, ctx := v.db.Client, v.ctx
 	proof := db.HcmPerEvidence.Query().Where(e.RevisionID(q.RevisionID), e.EventKey("STAFF_CLAIM")).OnlyX(ctx)

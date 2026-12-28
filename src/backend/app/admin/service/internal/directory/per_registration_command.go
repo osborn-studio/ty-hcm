@@ -226,6 +226,9 @@ func (q EntryRegistrationCommand) requestWork(s SelfAccess, st *issueRequestStat
 
 // requestAccept 按请求是否带稿使用锁内重算后的计划。
 func (q EntryRegistrationCommand) requestAccept(s SelfAccess, x *workSession, st *issueRequestState) error {
+	if err := q.checkOldStaff(x, st.plan.Issue.Registration); err != nil {
+		return err
+	}
 	if q.Request.GetDraft() == nil {
 		// 直接发起使用锁内重算计划，不再读取锁外安排。
 		e := &entrySession{workSession: x, input: &api.PersonnelDraftRequest{ObjectId: q.Request.GetTerms().GetStore()}}
