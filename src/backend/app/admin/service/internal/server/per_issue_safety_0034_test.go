@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -82,6 +84,92 @@ func captureIssueSeal23(x *formal0037, sealed *directory.EntryIssuePlan) func(co
 		terms := service.IssuedTerms{Offer: plan.Offer, Proxy: service.ProxyReason{Kind: plan.Proxy.Kind, Detail: plan.Proxy.Detail}}
 		return terms.Seal(x.store, plan.Issue)(ctx, tx, id)
 	}
+}
+
+// TestPER0034IssueConcurrentOwner 企业锁前真实新增本人绑定会触发重取并采用锁内新账号。
+func TestPER0034IssueConcurrentOwner(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	in := issueProto23(x, issueInput23{Key: key, Login: x.person.Login, Name: x.person.Name, Company: "co1", Position: "post1"})
+	race := newConcurrentOwner23(x)
+	// 第二次控制行读取即企业排他锁，前置提交改变锁内账号集合。
+	x.db.Client.HcmTenantGuard.Intercept(race.interceptor())
+	var sealed directory.EntryIssuePlan
+	seal := captureIssueSeal23(x, &sealed)
+	id, err := x.maker.RegisterEntry(x.ctx, directory.EntryRegistrationCommand{Request: in, IssueSeal: seal})
+	ensure(t, err)
+	require.NotZero(t, id)
+	// 两轮尝试均采用新事实，不得新开首次计划中的待激活账号。
+	require.Equal(t, int32(1), race.changed.Load())
+	require.GreaterOrEqual(t, race.queries.Load(), int32(3))
+	access := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(id)).OnlyX(x.ctx)
+	require.Equal(t, race.userID, access.UserID)
+	require.Equal(t, uint32(race.userID), sealed.Issue.Registration.Owner.User)
+	require.Zero(t, x.db.Client.User.Query().Where(user.Username(x.person.Login)).CountX(x.ctx))
+}
+
+// ownerRace23 保存锁前并发变更及控制行查询计数。
+type ownerRace23 struct {
+	// db 是本次隔离测试客户端。
+	db *ent.Client
+	// book 是新本人档案的来源账套。
+	book int64
+	// subject 是已核登记的原主体键。
+	subject string
+	// name 是新本人档案的展示名。
+	name string
+	// userID 是已有但尚未绑定本人的平台账号。
+	userID int64
+	// queries 统计计划和企业锁读取次数。
+	queries atomic.Int32
+	// changed 确保真实并发提交只发生一次。
+	changed atomic.Int32
+}
+
+// newConcurrentOwner23 预备一个未绑定人员的有效平台账号。
+func newConcurrentOwner23(x *formal0037) *ownerRace23 {
+	db, ctx := x.db.Client, x.ctx
+	u := db.User.Create().SetTenantID(1).SetUsername("owner-" + rand.Text()).SetRealname("并发保留人").SetStatus(user.StatusNormal).SaveX(ctx)
+	db.Membership.Create().SetTenantID(1).SetUserID(u.ID).SetIsPrimary(true).SetStatus("ACTIVE").SaveX(ctx)
+	db.HcmAccountEpoch.Create().SetID(int64(u.ID)).SaveX(ctx)
+	return &ownerRace23{db: db, book: x.book.ID, subject: x.person.Subject, name: x.person.Name, userID: int64(u.ID)}
+}
+
+// interceptor 在首次计划之后、企业排他锁之前提交另一笔真实事务。
+func (r *ownerRace23) interceptor() ent.Interceptor {
+	return ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			if r.queries.Add(1) == 2 {
+				if err := r.createOwner(ctx); err != nil {
+					return nil, err
+				}
+				r.changed.Add(1)
+			}
+			return next.Query(ctx, q)
+		})
+	})
+}
+
+// createOwner 用独立事务提交 ACTIVE 本人和唯一有效绑定。
+func (r *ownerRace23) createOwner(ctx context.Context) error {
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.HcmPerPerson.Create().SetTenantID(1).SetOriginBookID(r.book).SetRevisionID(1).
+		SetPersonKey(r.subject).SetPersonNo("P1099").SetDisplayName(r.name).SetProofRef("concurrent").SetState("ACTIVE").Save(ctx)
+	if err != nil {
+		return err
+	}
+	// 绑定使用锁前已存在的账号，第二次计划必须发现它。
+	_, err = tx.HcmPersonBinding.Create().SetUserID(r.userID).SetPersonKey(r.subject).
+		SetBoundAt(time.Now().Add(-time.Hour)).SetEvidenceRef("concurrent").Save(ctx)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // TestPER0034IssueDigestBinding 已核登记的登录名和姓名必须与请求一致，否则整笔拒绝。

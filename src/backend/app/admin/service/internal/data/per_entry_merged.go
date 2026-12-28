@@ -6,6 +6,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // subjectMerge 保存一次企业内归并链核验的输入。
@@ -23,34 +24,25 @@ func mergedSubject(ctx context.Context, tx *ent.Tx, q subjectMerge) (bool, error
 	if q.OldKey == "" || q.NewKey == "" || q.OldKey == q.NewKey {
 		return false, nil
 	}
-	// 从合并前主体开始，只读取同一企业的档案。
-	row, err := tx.HcmPerPerson.Query().Where(p.TenantID(int64(q.Tenant)), p.PersonKey(q.OldKey)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return false, nil
-	}
+	// 一次读取企业人员快照，后续只在内存中沿链核验。
+	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(int64(q.Tenant))).
+		Select(p.FieldID, p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(ctx)
 	if err != nil {
 		return false, err
 	}
-	return followMergedSubject(ctx, tx, q, row)
+	return mergedSubjectSnapshot(q, rows)
 }
 
-// followMergedSubject 逐层核验保留人，限制层数并拒绝环或非正常目标。
-func followMergedSubject(ctx context.Context, tx *ent.Tx, q subjectMerge, row *ent.HcmPerPerson) (bool, error) {
-	var err error
-	for steps := 0; steps < 32; steps++ {
+// mergedSubjectSnapshot 复用统一别名规则，断链、环和非正常根均拒绝。
+func mergedSubjectSnapshot(q subjectMerge, rows []*ent.HcmPerPerson) (bool, error) {
+	aliases, err := perstore.AliasMap(rows)
+	if err != nil || perstore.PolicyPerson(q.OldKey, aliases) != q.NewKey {
+		return false, nil
+	}
+	// 最终保留人必须存在且为没有后继指向的 ACTIVE 档案。
+	for _, row := range rows {
 		if row.PersonKey == q.NewKey {
 			return row.State == "ACTIVE" && row.CanonicalID == nil, nil
-		}
-		if row.State != "MERGED" || row.CanonicalID == nil {
-			return false, nil
-		}
-		// 下一层必须仍是同企业内已存在的保留人。
-		row, err = tx.HcmPerPerson.Query().Where(p.TenantID(int64(q.Tenant)), p.ID(*row.CanonicalID)).Only(ctx)
-		if ent.IsNotFound(err) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
 		}
 	}
 	return false, nil
