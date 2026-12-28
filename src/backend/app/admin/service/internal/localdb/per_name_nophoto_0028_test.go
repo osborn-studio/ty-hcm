@@ -72,6 +72,7 @@ func (f entryGuard) namePhotoProof28(t *testing.T, set data.NamePhotoGroup, cand
 	var proof data.NamePhotoProof
 	require.NoError(t, f.write(func(tx *ent.Tx) error {
 		var err error
+		set.At = time.Now()
 		proof, err = data.NamePhotoProofFor(f.ctx, tx, set, candidate)
 		return err
 	}))

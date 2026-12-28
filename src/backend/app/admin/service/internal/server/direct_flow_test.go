@@ -43,14 +43,36 @@ func directRequest(t *testing.T, f *fixture, id any, action string) object {
 	p := f.call(t, fmt.Sprint(accessRoot, "panel?userId=", id), nil, 200)
 	q := object{"action": action, "userId": id, "reason": "支援一店", "revision": p["revision"], "guardVersion": p["guardVersion"], "requestKey": rand.Text()}
 	if action != "REVOKE" {
-		now := time.Now().UTC()
+		now := companyNow(t)
 		q["itemId"], q["objectId"] = "view", "a"
-		q["until"] = now.Add(24 * time.Hour).Format(time.RFC3339)
-		// 业务日起止按公司时区取，不能用 UTC 日期，否则上海零点到八点的授权少覆盖一天。
-		today := companyNow(t)
-		q["dateFrom"], q["dateTo"] = today.AddDate(0, 0, -1).Format(time.DateOnly), today.AddDate(0, 0, 2).Format(time.DateOnly)
+		q["until"] = now.UTC().Add(24 * time.Hour).Format(time.RFC3339)
+		// 观察日可按 UTC 或账套日指定，授权时刻仍只持续一天。
+		q["dateFrom"], q["dateTo"] = directDays(now)
 	}
 	return q
+}
+
+// directDays 同一时刻分别取两个日历的昨天和后天，保留早端和晚端。
+func directDays(local time.Time) (string, string) {
+	utc := local.UTC()
+	from := min(local.AddDate(0, 0, -1).Format(time.DateOnly), utc.AddDate(0, 0, -1).Format(time.DateOnly))
+	to := max(local.AddDate(0, 0, 2).Format(time.DateOnly), utc.AddDate(0, 0, 2).Format(time.DateOnly))
+	return from, to
+}
+
+// TestDirectDays 上海刚跨日时，仍能办理 UTC 昨日和上海后天。
+func TestDirectDays(t *testing.T) {
+	zone := companyNow(t).Location()
+	edge := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
+	from, to := directDays(edge.In(zone))
+	if from != "2026-12-30" || to != "2027-01-03" {
+		t.Fatal("跨年授权范围错误", from, to)
+	}
+	// 两个日历仍同日时不额外扩展。
+	from, to = directDays(edge.Add(-time.Second).In(zone))
+	if from != "2026-12-30" || to != "2027-01-02" {
+		t.Fatal("同日授权范围错误", from, to)
+	}
 }
 
 // directCommit 必须有预览且不会因确认重试重复授予。

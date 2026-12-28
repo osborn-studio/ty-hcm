@@ -29,7 +29,7 @@ func (p NamePacket) gapProof(ctx context.Context, tx *ent.Tx) (NamePhotoProof, e
 	}
 	f.guardCommit()
 	// 只接受有明确未收或清除依据的候选，现有原件无权看仍须转办。
-	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: k.Set, Query: p.Query}, k.Check.Candidate)
+	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: k.Set, Query: p.Query, At: k.At}, k.Check.Candidate)
 	if err != nil || !proof.MissingProof || proof.Available {
 		return NamePhotoProof{}, roles.ErrConflict
 	}

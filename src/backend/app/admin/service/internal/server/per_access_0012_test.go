@@ -35,7 +35,7 @@ func fieldRoster(t *testing.T, action string) (*approvalEnv, object, object) {
 	t.Helper()
 	a := approvalAt(t, fieldRosterItems, "4001")
 	spec := onboardFixture(t, a)
-	out := executionReady(t, a)
+	out := rosterReady(t, a)
 	authorizeOnboard(t, a, spec)
 	approvalConfirm(t, a.reader, entryAction(out, "DISPATCH"))
 	verifyOnboard(t, a)

@@ -35,7 +35,7 @@ func TestPER0062Route(t *testing.T) {
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	first := db.HcmPerEmployment.Query().OnlyIDX(ctx)
 	before := db.HcmPerPerson.Query().OnlyX(ctx)
-	day := time.Now().UTC().Format(time.DateOnly)
+	day := spec["arrivalDate"].(string)
 	in := noteInput(t, a, day)
 	a.reader.call(t, rosterPath+"note", in, 200)
 	person := db.HcmPerPerson.Query().OnlyX(ctx)

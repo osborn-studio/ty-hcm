@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	emp "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
-	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -95,6 +93,7 @@ type NamePhotoProof struct {
 
 // NamePhotoGroup 冻结组与本事务来源适配器重读的查重条件。
 type NamePhotoGroup struct {
+	At    time.Time             // 同名核对的锁内时刻。
 	Set   perstore.CandidateSet // 冻结候选组
 	Query CandidateQuery        `json:"-"` // 名单行或本人新证的已核标记
 }
@@ -133,21 +132,13 @@ func nameRootMatches(person *ent.HcmPerPerson, row perstore.Candidate) bool {
 
 // archiveEvidence 核准名册、现行标记和实际雇佣分别取证，旧号与当前根一并核对。
 func (g NamePhotoGroup) archiveEvidence(ctx context.Context, tx *ent.Tx, row perstore.Candidate, copies *nameCopyBatch) (NamePhotoProof, error) {
-	doc := copies.applied[row.ID]
-	ids := []int64{row.ID, row.Root}
-	now := time.Now().UTC()
-	markers, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(g.Set.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"), id.Namespace(g.Query.Document),
-		id.ReplacedByIsNil(), id.ValidFromLTE(now), id.Or(id.ValidUntilIsNil(), id.ValidUntilGT(now))).Select(id.FieldID, id.FieldVersion, id.FieldValueKey, id.FieldProofRef).Order(id.ByID()).All(ctx)
+	call := OpeningNameCall{Context: ctx, Tx: tx, At: g.At}
+	batch, err := call.archiveBatch(g.Query, []int64{row.ID, row.Root}, historyIDs(row))
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
-	// 工号经历只取实际雇佣，登记标识不能顶替。
-	jobs, err := tx.HcmPerEmployment.Query().Where(emp.TenantID(g.Set.Tenant), emp.PersonIDIn(ids...), emp.IDIn(historyIDs(row)...), emp.EmploymentNoNEQ(""), emp.ValidFromLTE(now)).
-		Select(emp.FieldID, emp.FieldVersion, emp.FieldEmploymentNo, emp.FieldValidFrom, emp.FieldValidUntil).Order(emp.ByID()).All(ctx)
-	if err != nil {
-		return NamePhotoProof{}, err
-	}
-	return g.sealArchive(nameArchiveInput{doc, copies.openings[doc.ID], markers, visibleNameJobs(row, jobs), row.History})
+	// 详情、意见与最终采用按同一列集计算凭据。
+	return batch.rosterProof(copies, g, row)
 }
 
 // nameArchiveInput 本次事务读到的名册事实。
@@ -205,7 +196,7 @@ func (p NamePacket) expected(ctx context.Context, tx *ent.Tx) (NameEvidence, err
 	c.Proof = 0
 	c.Viewed, c.Allowed, c.NewID = c.Verdict != "SUPPLEMENT", true, c.Verdict != "SUPPLEMENT"
 	c.MissingProof, c.Register, c.Marker, c.History = false, false, false, false
-	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: s, Query: p.Query}, c.Candidate)
+	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: s, Query: p.Query, At: k.At}, c.Candidate)
 	if err != nil {
 		return NameEvidence{}, err
 	}

@@ -72,7 +72,7 @@ func (p NamePacket) rosterDetails(ctx context.Context, tx *ent.Tx) (*nameRosterV
 	if err != nil || state == "" {
 		return nil, roles.ErrConflict
 	}
-	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: k.Set, Query: p.Query}, k.Check.Candidate)
+	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: k.Set, Query: p.Query, At: k.At}, k.Check.Candidate)
 	if err != nil || proof.Available || !proof.MissingProof {
 		return nil, roles.ErrConflict
 	}
@@ -176,7 +176,7 @@ func (p NamePacket) withNewID(ctx context.Context, tx *ent.Tx, set per.OriginalS
 		return nil, roles.ErrConflict
 	}
 	// 本人展示凭据不能代替候选旧档的三项依据。
-	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: k.Set, Query: p.Query}, k.Check.Candidate)
+	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: k.Set, Query: p.Query, At: k.At}, k.Check.Candidate)
 	if err != nil || !proof.MissingProof || proof.Available {
 		return nil, roles.ErrConflict
 	}

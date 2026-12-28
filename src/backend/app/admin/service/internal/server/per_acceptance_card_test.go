@@ -75,7 +75,7 @@ func c07Session(t *testing.T) *c07Env {
 	perDirect(t, a.fixture, id, "note")
 	perDirect(t, a.fixture, id, "export")
 	spec := onboardFixture(t, a)
-	out := executionReady(t, a)
+	out := rosterReady(t, a)
 	authorizeOnboard(t, a, spec)
 	approvalConfirm(t, a.reader, entryAction(out, "DISPATCH"))
 	return c07Ready(t, a, spec)

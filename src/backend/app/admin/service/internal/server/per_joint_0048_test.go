@@ -20,7 +20,7 @@ func lastNumber48(t *testing.T, transferFirst bool) {
 	a := companyFrom48(t, 99999)
 	a.advance7(t, 0)
 	v := a.fillFormal0037(t, formalApplicant0037{Company: "co2", Entry: a.date7(1)})
-	a.advance7(t, 1)
+	a.nextDayStart7(t)
 	transfer := a.reader.call(t, movePath44, a.companyMove48(), 200)
 	reviews := v.reviewSet0037(t)
 	first, other := transfer, v.draft

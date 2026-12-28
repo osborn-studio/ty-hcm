@@ -12,7 +12,12 @@ import (
 // submitApproval 发布唯一审核人并送审。
 func (a *approvalEnv) submitApproval(t *testing.T) object {
 	t.Helper()
-	saved := a.completeEntry(t, true)
+	return a.submitEntry(t, a.completeEntry(t, true))
+}
+
+// submitEntry 从已填写的原单送审，观察日由夹具明确选定。
+func (a *approvalEnv) submitEntry(t *testing.T, saved object) object {
+	t.Helper()
 	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	return approvalConfirm(t, a.reader, approvalAction(saved, "SUBMIT"))
 }

@@ -241,12 +241,20 @@ type openingDays struct {
 
 // activeDays 一次取齐各工作账套，避免数据库所在时区改变日期比较。
 func (q OpeningFactQuery) activeDays(ctx context.Context, tx *ent.Tx, uses []ProfileUse) (openingDays, error) {
-	scope := openingDays{days: map[int64]string{}}
+	var scope openingDays
 	var books []int64
 	for _, use := range uses {
 		scope.ids = append(scope.ids, use.Work)
 		books = append(books, use.Book)
 	}
+	days, err := q.bookDays(ctx, tx, books)
+	days.ids = scope.ids
+	return days, err
+}
+
+// bookDays 同一锁内时刻按每份事实的来源账套换算业务日。
+func (q OpeningFactQuery) bookDays(ctx context.Context, tx *ent.Tx, books []int64) (openingDays, error) {
+	scope := openingDays{days: map[int64]string{}}
 	rows, err := tx.HcmBook.Query().Where(book.TenantID(q.Tenant), book.IDIn(books...)).All(ctx)
 	if err != nil {
 		return scope, err

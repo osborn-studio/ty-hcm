@@ -9,12 +9,19 @@ import (
 	"time"
 )
 
+// rosterReady 按实际账套当天到岗，备注只能写当前主岗。
+func rosterReady(t *testing.T, a *approvalEnv) object {
+	t.Helper()
+	saved := a.completeEntryOn(t, true, accessFixtureDay(t, time.Now(), a.book.TimeZone))
+	return approvalConfirm(t, a.checker, approvalAction(a.submitEntry(t, saved), "APPROVE"))
+}
+
 // liveRoster 通过独立审批账号建立一份实际可见雇佣。
 func liveRoster(t *testing.T) (*approvalEnv, object) {
 	t.Helper()
 	a := rosterFixture(t)
 	spec := onboardFixture(t, a)
-	out := executionReady(t, a)
+	out := rosterReady(t, a)
 	authorizeOnboard(t, a, spec)
 	approvalConfirm(t, a.reader, entryAction(out, "DISPATCH"))
 	verifyOnboard(t, a)

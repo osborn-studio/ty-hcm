@@ -104,6 +104,17 @@ func (a *formalMove7) advance7(t *testing.T, n int) {
 	a.choose0037(t, a.date7(n))
 }
 
+// nextDayStart7 测试次日办理时取次日零点，避免跳到中午越过当天签发的 24 小时授权。
+func (a *formalMove7) nextDayStart7(t *testing.T) {
+	t.Helper()
+	start, err := time.ParseInLocation(time.DateOnly, a.date7(1), a.zone)
+	ensure(t, err)
+	a.offset.Store(int64(time.Until(start)))
+	if a.today0037() != a.date7(1) {
+		t.Fatal("未推进到入职次日")
+	}
+}
+
 // date7 按同一账套自然日计算预期交集。
 func (a *formalMove7) date7(n int) string { return a.entry.AddDate(0, 0, n).Format(time.DateOnly) }
 

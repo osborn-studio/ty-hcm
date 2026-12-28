@@ -23,7 +23,7 @@ func TestPER0065MovePreview(t *testing.T) {
 	payrollRosterGrant(t, a.fixture, payrollReaderID(t, a.approvalEnv), a.book.TimeZone)
 	a.post7(t, 4001, true)
 	a.assignment7(t, false)
-	a.advance7(t, 1)
+	a.nextDayStart7(t)
 	a.apply7(t, a.part7(t, true))
 	// 分别核验主职和独立占用的新段，再从正式入口核预览。
 	a.verifyBasis65(t, a.segment7("PRIMARY"), "DIRECT")

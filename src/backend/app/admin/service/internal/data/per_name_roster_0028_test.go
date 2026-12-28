@@ -74,6 +74,8 @@ func rosterPacket28(t *testing.T) (context.Context, *ent.Tx, NamePacket) {
 	c.HcmPerReview.UpdateOneID(k.Review).SetPhotoState("NEVER").SetSetDigest(k.Check.Set).ExecX(ctx)
 	rosterDocket28(ctx, c, k)
 	profileEmployment(ctx, c, k.Check.Candidate, "UTC")
+	// 证件标记来自原单账套，雇佣可以来自另一本账。
+	c.HcmBook.Create().SetID(k.Set.Book).SetTenantID(k.Set.Tenant).SetCode("marker").SetName("证件原账").SetTimeZone("UTC").SetStatus("ENABLED").ExecX(ctx)
 	// 旧档号码取人员标识。
 	c.HcmPerIdentifier.Create().SetPersonID(k.Check.Candidate).SetTenantID(1).SetOriginBookID(5).SetRevisionID(6).SetKind("VERIFIED").
 		SetNamespace("ID").SetValueKey(strings.Repeat("c", 64)).SetSourceKey("archive").SetProofRef("proof").SetValidFrom(time.Now().Add(-time.Hour)).ExecX(ctx)
@@ -120,7 +122,7 @@ func replaceRoster28(t *testing.T, src *roster28) {
 // TestPER0028RosterProof 双方标记真实比对，只有一方的标记时两种结论都不得核准。
 func TestPER0028RosterProof(t *testing.T) {
 	ctx, tx, p := rosterPacket28(t)
-	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query}
+	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query, At: p.Command.At}
 	proof, err := NamePhotoProofFor(ctx, tx, g, p.Command.Check.Candidate)
 	require.NoError(t, err)
 	require.True(t, proof.Marker && proof.Register && proof.History && proof.MissingProof)
@@ -204,7 +206,7 @@ func TestPER0028RosterDenied(t *testing.T) {
 // TestPER0028RosterPurge 仅完成清除且留有凭据的原件可作为缺件。
 func TestPER0028RosterPurge(t *testing.T) {
 	ctx, tx, p := rosterPacket28(t)
-	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query}
+	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query, At: p.Command.At}
 	g.Set.Rows[0].Photo = "PURGED"
 	secret := profileSecret(ctx, tx.Client(), ProfileAdoption{Tenant: 1, Person: p.Command.Check.Candidate, Field: "ASSET", Command: 1})
 	tx.HcmPerSecret.UpdateOneID(secret).SetEraseState("PURGED").AddEraseEpoch(1).ExecX(ctx)
@@ -247,7 +249,7 @@ func TestPER0028RosterRevoked(t *testing.T) {
 // TestPER0028RosterResidual 清除日期与仍有密文互相矛盾时必须停在待查。
 func TestPER0028RosterResidual(t *testing.T) {
 	ctx, tx, p := rosterPacket28(t)
-	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query}
+	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query, At: p.Command.At}
 	g.Set.Rows[0].Photo = "PURGED"
 	secret := profileSecret(ctx, tx.Client(), ProfileAdoption{Tenant: 1, Person: p.Command.Check.Candidate, Field: "ASSET", Command: 1})
 	tx.HcmPerSecret.UpdateOneID(secret).SetEraseState("PURGED").SetPurgedAt(time.Now()).AddEraseEpoch(1).ExecX(ctx)
@@ -342,7 +344,7 @@ func TestPER0028ArchiveWorkScope(t *testing.T) {
 	tx.HcmPerEmployment.UpdateOne(old).AddVersion(1).ExecX(ctx)
 	require.NoError(t, p.RequireViewed(ctx, tx, p.Route))
 	// 只有获权的历史工作时，按该工作实际期间核证。
-	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query}
+	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query, At: p.Command.At}
 	g.Set.Rows[0].Works = []int64{old.ID}
 	proof, err := NamePhotoProofFor(ctx, tx, g, id)
 	require.NoError(t, err)
@@ -415,4 +417,29 @@ func TestPER0028ArchivePurgedReason(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "NEVER", d.Roster.SubjectPhotoState)
 	require.Equal(t, "PURGED", d.Roster.CandidatePhotoState)
+}
+
+// archiveDay28 分别断言两个来源账套的有效事实。
+type archiveDay28 struct {
+	hours   int // 相对上海零点的小时数。
+	markers int // 已生效证件数。
+	jobs    int // 已生效雇佣数。
+}
+
+// TestPER0028ArchiveLocalDay 同一时刻按证件和工作各自原账套的日界核对，失效日不含。
+func TestPER0028ArchiveLocalDay(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	tx.HcmBook.UpdateOneID(p.Command.Set.Book).SetTimeZone("Asia/Shanghai").ExecX(ctx)
+	tx.HcmPerIdentifier.Update().SetValidFrom(start).SetValidUntil(start.AddDate(0, 0, 1)).ExecX(ctx)
+	// 上海一日零点，UTC 仍是前日。工作从 UTC 一日零点起才可查。
+	call := OpeningNameCall{Context: ctx, Tx: tx, At: start.Add(-8 * time.Hour)}
+	for _, step := range []archiveDay28{{-1, 0, 0}, {0, 1, 0}, {8, 1, 1}, {24, 0, 1}} {
+		current := call
+		current.At = call.At.Add(time.Duration(step.hours) * time.Hour)
+		b, err := current.archiveBatch(p.Query, []int64{p.Command.Check.Candidate}, p.Command.Set.Rows[0].Works)
+		require.NoError(t, err)
+		require.Len(t, b.markers, step.markers)
+		require.Len(t, b.jobs, step.jobs)
+	}
 }
