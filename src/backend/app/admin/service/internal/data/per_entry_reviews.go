@@ -221,10 +221,9 @@ func itemProofOK(row *ent.HcmPerReview, key string, doc *ent.HcmPerDocket) bool 
 	switch key {
 	case "phone":
 		return row.ReasonRef != nil
-	case "identity.photo":
-		return sourceInFiles(row.SourceKey, doc, false)
-	case "bank.photo":
-		return sourceInFiles(row.SourceKey, doc, true)
+	case "identity.photo", "bank.photo":
+		set, err := EntryPhotoSet(doc, key)
+		return err == nil && row.BasisDigest == EntryPhotoBasis(set) && sourceInFiles(row.SourceKey, doc, key == "bank.photo")
 	case "registration", "materials":
 		return materialRowOK(row, key, doc)
 	default:
@@ -248,12 +247,15 @@ func sourceInFiles(source *string, doc *ent.HcmPerDocket, card bool) bool {
 	}
 	var content struct {
 		Originals per.OriginalSet `json:"originals"` // 证件原件集
+		Cards     []per.Original  `json:"cards"`     // 全部卡照
 		Card      per.Original    `json:"card"`      // 整卡原件
 	}
 	if json.Unmarshal(doc.Form, &content) != nil {
 		return false
 	}
-	if card {
+	if card && len(content.Cards) > 0 {
+		content.Originals.Files = content.Cards
+	} else if card {
 		return content.Card.ID > 0 && *source == fmt.Sprintf("ASSET/%d/%d", content.Card.ID, content.Card.Edition)
 	}
 	for _, file := range content.Originals.Files {

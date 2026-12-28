@@ -15,6 +15,7 @@ func VerifyOriginal(d *ent.HcmPerDocket, asset, edition int64) (per.OriginalSet,
 	}
 	var form struct {
 		Originals per.OriginalSet         `json:"originals"` // 身份证及他证必看件
+		Cards     []per.Original          `json:"cards"`     // 同一银行卡的各页
 		Card      per.Original            `json:"card"`      // 单张工资卡原件
 		Pictures  map[string]per.Original `json:"pictures"`  // 登记表和其他材料原件
 		Fields    map[string]FormValue    `json:"fields"`    // 各字段当前受控引用
@@ -28,6 +29,15 @@ func VerifyOriginal(d *ent.HcmPerDocket, asset, edition int64) (per.OriginalSet,
 	}
 	// 工资卡在办理稿中是单件，按同一件版要求交付。
 	card := per.OriginalSet{Files: []per.Original{form.Card}}
+	if len(form.Cards) > 0 {
+		card, err := EntryPhotoSet(d, "bank.photo")
+		if err != nil {
+			return per.OriginalSet{}, err
+		}
+		if one, ok := singleOriginal(card, asset, edition); ok {
+			return one, nil
+		}
+	}
 	if one, ok := singleOriginal(card, asset, edition); ok {
 		return one, nil
 	}

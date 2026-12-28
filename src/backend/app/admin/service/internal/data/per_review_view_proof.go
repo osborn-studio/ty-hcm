@@ -123,6 +123,11 @@ func (s entryReviewViewScope) formHasOriginal(form *materialForm, id, edition in
 	if form.Content.Card.ID == id && form.Content.Card.Edition == edition {
 		return true
 	}
+	for _, file := range form.Content.Cards {
+		if file.ID == id && file.Edition == edition && file.Category == "BANK_CARD" {
+			return true
+		}
+	}
 	// 登记表和其他材料只认字段仍引用的当前原件版本。
 	for _, file := range form.Content.Pictures {
 		if file.Category != per.CategoryEntryForm && file.Category != per.CategoryOther {

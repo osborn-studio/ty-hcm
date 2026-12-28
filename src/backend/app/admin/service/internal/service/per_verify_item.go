@@ -391,17 +391,19 @@ func (run itemApply) mappedProof(route per.ViewRoute, field per.PhotoField, stat
 	return itemProof{id: id, asset: j.Asset, edition: j.Edition, source: fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition), basis: j.Basis}, nil
 }
 
-// photoProof 整张证件或卡照按当前原件逐个回查，只有当前件版可命中。
+// photoProof 整件全部页面均须有当前展示，操作凭据指向其中已核的一页。
 func (run itemApply) photoProof(route per.ViewRoute) (itemProof, error) {
-	files, err := photoItemFiles(run.work.Doc, run.in.item)
+	set, err := data.EntryPhotoSet(run.work.Doc, run.in.item)
 	if err != nil {
-		return itemProof{}, err
+		return itemProof{}, roles.ErrConflict
 	}
-	for _, file := range files {
-		id, err := run.access.Proof(run.ctx, run.tx, per.ViewRequest{Route: route, Asset: file.ID, Edition: file.Edition}, run.in.readKey)
-		if err == nil {
-			basis := photoItemBasis(run.work.Doc, run.in.item)
-			return itemProof{id: id, asset: file.ID, edition: file.Edition, source: fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition), basis: basis}, nil
+	row, err := run.access.Repo().EntryPhotoProof(run.ctx, run.tx, route, data.EntryPhotoCheck{Set: set, Key: run.in.readKey})
+	if err != nil {
+		return itemProof{}, roles.ErrConflict
+	}
+	for _, file := range set.Files {
+		if file.ID == *row.AssetID {
+			return itemProof{id: row.ID, asset: file.ID, edition: file.Edition, source: fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition), basis: data.EntryPhotoBasis(set)}, nil
 		}
 	}
 	return itemProof{}, roles.ErrConflict
@@ -412,39 +414,4 @@ func itemViewRoute(work *directory.VerifyWork, a directory.EntryOriginalAccess) 
 	actor, d := a.Workflow.Editor.Actor, work.Doc
 	return per.ViewRoute{Tenant: d.TenantID, Book: d.BookID, User: int64(actor.UserID), Binding: work.Actor.BindingID,
 		Case: d.CaseID, Revision: d.RevisionID, OwnerEpoch: d.OwnerEpoch, Purpose: "VERIFY"}
-}
-
-// photoItemFiles 整张证件或卡照的当前原件，只取当前办理稿实际引用的文件。
-func photoItemFiles(doc *ent.HcmPerDocket, item string) ([]per.Original, error) {
-	var content struct {
-		Originals per.OriginalSet `json:"originals"` // 身份证多个面
-		Card      per.Original    `json:"card"`      // 整张卡照
-	}
-	if json.Unmarshal(doc.Form, &content) != nil {
-		return nil, roles.ErrConflict
-	}
-	// 证件整组与卡照分别按当前办理稿定位，不接收其他槽位。
-	if item == "identity.photo" {
-		if len(content.Originals.Files) == 0 {
-			return nil, roles.ErrConflict
-		}
-		return content.Originals.Files, nil
-	}
-	if item == "bank.photo" && content.Card.ID > 0 {
-		return []per.Original{content.Card}, nil
-	}
-	return nil, roles.ErrConflict
-}
-
-// photoItemBasis 整件照片沿用其对照字段的当前依据，便于正式闸门核对。
-func photoItemBasis(doc *ent.HcmPerDocket, item string) string {
-	field := per.CardNumber
-	if item == "identity.photo" {
-		field = per.IDName
-	}
-	j, err := data.CurrentPhoto(doc, field, doc.EffectiveOn.Format(time.DateOnly), "MANUAL")
-	if err != nil {
-		return ""
-	}
-	return j.Basis
 }
