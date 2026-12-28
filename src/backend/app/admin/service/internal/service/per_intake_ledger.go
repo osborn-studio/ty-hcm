@@ -28,6 +28,12 @@ func (x *intakeIssuer) lockRegistration(ctx context.Context) error {
 		return roles.ErrConflict
 	}
 	x.reg = v
+	return x.checkRegistration(ctx)
+}
+
+// checkRegistration 只接受有原单的重放和未曾受理的预发号。
+func (x *intakeIssuer) checkRegistration(ctx context.Context) error {
+	v := x.reg
 	if v.State == "VERIFIED" && v.CaseID != nil {
 		return nil
 	}
