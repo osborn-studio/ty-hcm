@@ -94,6 +94,9 @@ message CardSubmitReply {
 // 待核列表按人员过滤，只返回核对所需定位。
 message CardReviewQuery {
   string person_id = 1;
+  // 同时指定核对行和代次时只回看这一笔结论。
+  string review_id = 2;
+  int32 generation = 3;
 }
 
 // 单条待核不返回卡号原文或原因。
@@ -113,6 +116,16 @@ message CardReviewItem {
 // 待核列表按提交时间排列。
 message CardReviewListReply {
   repeated CardReviewItem items = 1;
+  // 仅点查本人有权回看的已办事项时返回。
+  CardReviewDecision decision = 2;
+}
+
+// 核对结论与本代核实经过或退回原因。
+message CardReviewDecision {
+  string review_id = 1;
+  int32 generation = 2;
+  string state = 3;
+  string reason = 4;
 }
 
 // 退回只关闭本代核对，原卡保持不变。
@@ -166,6 +179,9 @@ message CardPhotoReply {
   string view_key = 2;
   string photo_id = 3;
   int64 photo_edition = 4;
+  // 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+  string bank = 5;
+  string number = 6;
 }
 
 // 仅登记客户端确认已完整展示的原照，不重新授权原件。

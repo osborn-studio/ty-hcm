@@ -21,6 +21,7 @@ import (
 
 // cardChecks 由真实资料会话、当前授权和逐件核看提供核对结论与证据。
 type cardChecks struct {
+	reason  *int64                    // 核对命令密封的本代意见
 	session *directory.ProfileSession // 当前核对事务
 	target  directory.ProfileTarget   // 本次人员
 	store   data.SecretRepo           // 本企业资料仓储
@@ -297,7 +298,7 @@ func (c *cardChecks) StampCard(ctx context.Context, tx *ent.Tx, key CardReviewKe
 		return 0, roles.ErrConflict
 	}
 	raw, err := json.Marshal(map[string]any{"review": key.Review, "generation": key.Generation, "pool": key.Pool,
-		"revision": key.Revision, "photo": c.view.Photo, "edition": c.view.Edition})
+		"revision": key.Revision, "entryVersion": c.view.Entry.Version(), "reasonRef": c.reason, "photo": c.view.Photo, "edition": c.view.Edition})
 	if err != nil {
 		return 0, roles.ErrConflict
 	}
@@ -310,6 +311,7 @@ func (c *cardChecks) evidence(ctx context.Context, tx *ent.Tx, key CardReviewKey
 		SetCommandID(c.command).SetMemberID(key.Member).SetBindingID(key.Binding).SetActorKey(key.Actor).
 		SetEventKey(fmt.Sprintf("card/%d/%d", key.Review, key.Generation)).SetEdition(int64(key.Generation)).
 		SetBasis(raw).SetDigest(fmt.Sprintf("%x", sha256.Sum256(raw)))
+	b.SetNillableReasonRef(c.reason)
 	if key.Principal != "" {
 		b.SetPrincipalKey(key.Principal)
 	}

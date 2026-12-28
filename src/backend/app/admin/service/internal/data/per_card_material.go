@@ -243,7 +243,7 @@ func publishCardDocket(ctx context.Context, tx *ent.Tx, q CardDraftSubmit) (*ent
 // recordCardDraftUse 新代待核与原单排他、参与人同事务落库。
 func recordCardDraftUse(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, in CardRevision) error {
 	// 同主体同公司只允许一笔在办换卡。
-	if err := perstore.ReserveDocket(ctx, tx, doc); err != nil {
+	if err := reserveCard(ctx, tx, doc); err != nil {
 		return err
 	}
 	actor := flow.Actor{MemberID: in.Member, BindingID: in.Binding, PersonKey: in.ActorKey}

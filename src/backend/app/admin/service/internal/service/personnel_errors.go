@@ -51,6 +51,13 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
 		return kerr.Forbidden("PER_FORBIDDEN", "所选范围不能完整导出手机号，请取消手机号列或缩小范围。")
+	}
+	return personnelApprovalStatus(err)
+}
+
+// personnelApprovalStatus 按审批配置、同名核对和旧入口区分处理提示。
+func personnelApprovalStatus(err error) *kerr.Error {
+	switch {
 	// 审批配置变动需要重新发布，不能用同一旧规则重试。
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
