@@ -111,7 +111,7 @@ func (q ProfileWorkQuery) cutoffs(ctx context.Context, tx *ent.Tx, jobs []*ent.H
 	// 不允许同一工作出现两个未关闭截止。
 	cuts := map[int64]*ent.HcmPerExitCurrent{}
 	for _, r := range rows {
-		if cuts[r.EmploymentID] != nil || r.State != "PENDING" {
+		if cuts[r.EmploymentID] != nil || (r.State != "PENDING" && r.State != "CONFIRMED") {
 			return nil, roles.ErrConflict
 		}
 		cuts[r.EmploymentID] = r
@@ -152,6 +152,10 @@ func profileUntil(j *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent, zone stri
 			return nil, roles.ErrConflict
 		}
 		next := cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly)
+		// 确认后截止仍有保留行，工作必须已按该次日结束，不能当成新的待确认。
+		if cut.State == "CONFIRMED" && (j.ExitRef == nil || day != next) {
+			return nil, roles.ErrConflict
+		}
 		if day == "" || next < day {
 			day = next
 		}
