@@ -143,5 +143,5 @@ func certificateAsset(file *ent.HcmPerAsset) bool {
 
 // profileProofScope 限定正式资料上传登记的证明槽位。
 func profileProofScope(scope string) bool {
-	return strings.HasPrefix(scope, "profile/NAME/PROOF/")
+	return strings.HasPrefix(scope, "profile/NAME/PROOF/") || strings.HasPrefix(scope, "profile/ID/PROOF/")
 }

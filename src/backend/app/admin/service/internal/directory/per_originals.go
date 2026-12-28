@@ -160,11 +160,11 @@ func (a OriginalAccess) authorize(ctx context.Context, tx *ent.Tx, r per.ViewRou
 			return per.ViewGrant{}, err
 		}
 	}
-	task, doc, s := t.pool.task, t.pool.docket, t.pool.chosen
-	if task.State != "OPEN" || t.row.ID != r.Revision || doc.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||
-		task.ID != r.Task || task.StepNo != r.Step || task.Generation != r.Generation || s.ID != r.Pool {
+	// 再比对整个核看定位，不接受已替换的任务或来源。
+	if t.pool.task == nil || t.pool.chosen == nil || t.pool.task.State != "OPEN" || t.row.ID != r.Revision || t.originalRoute() != r {
 		return per.ViewGrant{}, ErrForbidden
 	}
+	s := t.pool.chosen
 	grant := per.ViewGrant{Route: r, Member: int64(t.me.MembershipID), Source: s.Key, Allowed: true, Qualification: t.Guard,
 		Scope: orgDigest(s.ViewSet, s.Version, t.team.Catalog.Version, t.Actor.Epoch)}
 	t.originalTerm(&grant)

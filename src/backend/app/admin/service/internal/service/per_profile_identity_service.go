@@ -124,7 +124,7 @@ func identityInputValid(in *api.ProfileIdentityRequest) bool {
 	}
 	// 归单原件与直接传件不能混用，版次不得省略。
 	if in.GetProofId() != 0 || in.GetProofEdition() != 0 {
-		return in.GetField() == "NAME" && in.GetProofId() > 0 && in.GetProofEdition() > 0 && len(in.GetProof()) == 0 && in.GetExtension() == ""
+		return in.GetProofId() > 0 && in.GetProofEdition() > 0 && len(in.GetProof()) == 0 && in.GetExtension() == ""
 	}
 	if len(in.GetProof()) == 0 {
 		return false
