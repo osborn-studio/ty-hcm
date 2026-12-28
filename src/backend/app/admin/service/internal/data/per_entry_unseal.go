@@ -30,13 +30,7 @@ type EntryUnsealQuery struct {
 
 // Read 逐个打开本单当前引用的密文，未获权、跨单或已失效的字段不返回。
 func (u EntryUnseal) Read(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery) (map[string]string, error) {
-	if ctx == nil || tx == nil || u.Store.Keys == nil || u.Store.Uses.Clock == nil || u.Store.Uses.Scopes == nil {
-		return nil, errSecretFault
-	}
-	if err := q.check(u.Store.Keys.tenant); err != nil {
-		return nil, err
-	}
-	keys, err := q.wanted()
+	keys, err := u.ready(ctx, tx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -247,4 +241,47 @@ func entrySecretValue(key string, raw []byte) (string, error) {
 		return card["name"], nil
 	}
 	return card["number"], nil
+}
+
+// CurrentValues 授权交集内的普通字段走本单解封，锁内核准的共用字段走本人现值读取。
+func (u EntryUnseal) CurrentValues(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery) (map[string]string, error) {
+	keys, err := u.ready(ctx, tx, q)
+	if err != nil {
+		return nil, err
+	}
+	own, shared := q.currentGroups(keys)
+	// 共用字段也必须是本单当前引用，且当前工作已经核实。
+	if _, err = q.currentRefs(shared); err != nil {
+		return nil, err
+	}
+	if len(shared) > 0 && !q.Form.shared {
+		return nil, roles.ErrConflict
+	}
+	r := selfValueRead{entry: SelfEntry{Form: q.Form, Row: q.Docket}, ctx: ctx, tx: tx, store: u.Store, out: map[string]string{}}
+	if err = r.own(own); err != nil {
+		return nil, err
+	}
+	if err = r.shared(shared); err != nil {
+		return nil, err
+	}
+	return r.out, nil
+}
+
+// currentGroups 先按字段授权收窄，再分别核对本单密文和共用现值。
+func (q EntryUnsealQuery) currentGroups(keys []string) ([]string, []string) {
+	own, shared := selfValueGroups(q.Form)
+	filter := func(k string) bool { return !slices.Contains(keys, k) }
+	own, shared = slices.DeleteFunc(own, filter), slices.DeleteFunc(shared, filter)
+	return own, shared
+}
+
+// ready 密钥和使用范围缺一不可，入口不接受未持锁单据。
+func (u EntryUnseal) ready(ctx context.Context, tx *ent.Tx, q EntryUnsealQuery) ([]string, error) {
+	if ctx == nil || tx == nil || u.Store.Keys == nil || u.Store.Uses.Clock == nil || u.Store.Uses.Scopes == nil {
+		return nil, errSecretFault
+	}
+	if err := q.check(u.Store.Keys.tenant); err != nil {
+		return nil, err
+	}
+	return q.wanted()
 }

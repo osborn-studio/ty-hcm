@@ -171,7 +171,7 @@ func (m EntryProfileMaterials) compareSharedField(k *EntryProfileCheck, value Fo
 // returns 尚未换版或只读未重认的项目继续保留在原补交集合。
 func (m EntryProfileMaterials) returns(k *EntryProfileCheck, form EntryForm) {
 	for key, item := range form.Content.Returns {
-		if item.ReadOnly || form.Content.Fields[key].Edition <= item.Edition {
+		if item.ReadOnly || item.Recollect || form.Content.Fields[key].Edition <= item.Edition {
 			k.Profile.PreviousRequired |= entryProfileBit(key)
 		}
 	}

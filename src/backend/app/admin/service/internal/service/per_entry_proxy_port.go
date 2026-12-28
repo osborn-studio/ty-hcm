@@ -99,38 +99,31 @@ func (p *entryVerifyPort) plan(ctx context.Context, tx *ent.Tx, form data.EntryF
 func (p *entryVerifyPort) values(ctx context.Context, tx *ent.Tx, form data.EntryForm) (map[string]string, ProxyReason, error) {
 	keys := []string{"name", "phone", "identity.kind", "identity.number", "bank.name", "bank.number"}
 	values := photoValues(form)
-	// 只读共用值不跨单解封，其余字段逐项核用途。
-	allowed := readableProxyKeys(form, p.permitted(keys))
-	if len(allowed) > 0 {
-		q := data.EntryUnsealQuery{Docket: p.work.Doc, Form: form, Fields: allowed, Allowed: allowed}
-		plain, err := (data.EntryUnseal{Store: p.store}).Read(ctx, tx, q)
-		if err != nil {
-			return nil, ProxyReason{}, err
-		}
-		for key, value := range plain {
-			values[key] = value
-		}
+	// 共用现值只按获准字段读取，禁止把外单密文当成本单打开。
+	q := data.EntryUnsealQuery{Docket: p.work.Doc, Form: form, Fields: keys, Allowed: p.permitted(keys)}
+	plain, err := (data.EntryUnseal{Store: p.store}).CurrentValues(ctx, tx, q)
+	if err != nil {
+		return nil, ProxyReason{}, err
+	}
+	for key, value := range plain {
+		values[key] = value
 	}
 	reason, err := p.reason(ctx, tx, form)
 	return values, reason, err
 }
 
-// readableProxyKeys 共用现值由资料版快照提供，跨单密文不能借本单口打开。
-func readableProxyKeys(form data.EntryForm, keys []string) []string {
-	out := make([]string, 0, len(keys))
-	for _, key := range keys {
-		value := form.Content.Fields[key]
-		if value.Ref > 0 && value.Source != "SHARED" {
-			out = append(out, key)
-		}
-	}
-	return out
-}
-
 // photoValues 将当前受控引用转换为与请求一致的资产回执文本。
 func photoValues(form data.EntryForm) map[string]string {
 	out := map[string]string{}
-	for _, key := range []string{"identity.photo", "bank.photo", "registration", "materials"} {
+	c := form.Content
+	if text := proxyIdentityReceipts(c); text != "" {
+		out["identity.photo"] = text
+	}
+	if c.Card.ID > 0 && c.Card.Edition > 0 && c.Card.ID == c.Fields["bank.photo"].Ref {
+		out["bank.photo"] = fmt.Sprintf("%d:%d", c.Card.ID, c.Card.Edition)
+	}
+	// 独立材料保留各自字段版。
+	for _, key := range []string{"registration", "materials"} {
 		v := form.Content.Fields[key]
 		if v.Ref > 0 && v.Edition > 0 {
 			out[key] = fmt.Sprintf("%d:%d", v.Ref, v.Edition)
@@ -237,7 +230,10 @@ func verifyMeeting(st directory.VerifyState, owner ReviewStamp) Meeting {
 }
 
 // ProxyFiles 按上传回执批查真实资产，双证件件以逗号分隔两个回执。
-func (p *entryVerifyPort) ProxyFiles(ctx context.Context, tx *ent.Tx, _ data.FormTarget, values map[string]string) (EntryPhotos, error) {
+func (p *entryVerifyPort) ProxyFiles(ctx context.Context, tx *ent.Tx, target data.FormTarget, values map[string]string) (EntryPhotos, error) {
+	if err := p.checkPhotoReceipts(target, values); err != nil {
+		return EntryPhotos{}, err
+	}
 	refs, err := proxyAssetRefs(values)
 	if err != nil {
 		return EntryPhotos{}, err
@@ -311,7 +307,7 @@ func photoSet(refs []proxyAssetRef, rows map[int64]*ent.HcmPerAsset) (EntryPhoto
 	var out EntryPhotos
 	for _, ref := range refs {
 		row := rows[ref.id]
-		if row.Edition != ref.edition {
+		if row == nil || row.Edition != ref.edition {
 			return out, roles.ErrConflict
 		}
 		if err := out.place(ref.field, row); err != nil {
@@ -470,4 +466,37 @@ func (p *entryVerifyPort) currentPlan(ctx context.Context, tx *ent.Tx, form data
 		return perstore.EntryProfile{Stage: form.Stage}.Reconcile(), err
 	}
 	return p.plan(ctx, tx, form, root)
+}
+
+// proxyIdentityReceipts 证件每一面的资产版次独立于填写字段版次。
+func proxyIdentityReceipts(c data.FormContent) string {
+	var ids []string
+	for _, file := range c.Originals.Files {
+		if file.ID > 0 && file.Edition > 0 {
+			ids = append(ids, fmt.Sprintf("%d:%d", file.ID, file.Edition))
+		}
+	}
+	if len(ids) > 0 && c.Fields["identity.photo"].Ref > 0 {
+		return strings.Join(ids, ",")
+	}
+	return ""
+}
+
+// checkPhotoReceipts 仅核对当前锁定的真实原件，旧版及跨单资产一律拒绝。
+func (p *entryVerifyPort) checkPhotoReceipts(target data.FormTarget, values map[string]string) error {
+	if target != formTarget(p.work.Doc) {
+		return roles.ErrConflict
+	}
+	var content data.FormContent
+	if json.Unmarshal(p.work.Doc.Form, &content) != nil || content.Revision != target.Revision {
+		return roles.ErrConflict
+	}
+	// 只接受当前归单槽位，不能用同一企业不同单据的有效原件。
+	current := photoValues(data.EntryForm{Content: content})
+	for _, key := range []string{"identity.photo", "bank.photo"} {
+		if current[key] != values[key] {
+			return roles.ErrConflict
+		}
+	}
+	return nil
 }

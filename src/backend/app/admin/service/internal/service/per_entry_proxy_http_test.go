@@ -2,6 +2,8 @@
 package service
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -38,4 +40,14 @@ func TestPER0036EntryProfileRules(t *testing.T) {
 	require.False(t, rules.PhoneAllowed("", "13800000000"))
 	require.False(t, rules.PhoneAllowed("86", "abc"))
 	require.False(t, rules.DocumentAllowed("PASSPORT", "E12345678"))
+}
+
+// TestPER0036ProxyBothSlots 核对按实际文件版本，不可只取最后上传的一面或把字段版当作资产版。
+func TestPER0036ProxyBothSlots(t *testing.T) {
+	c := data.FormContent{Fields: map[string]data.FormValue{"identity.photo": {Ref: 42, Edition: 7}, "bank.photo": {Ref: 43, Edition: 4}}}
+	c.Originals.Files = []per.Original{{ID: 41, Edition: 3, Category: "ID_FRONT"}, {ID: 42, Edition: 2, Category: "ID_BACK"}}
+	c.Card = per.Original{ID: 43, Edition: 1, Category: "BANK_CARD"}
+	values := photoValues(data.EntryForm{Content: c})
+	require.Equal(t, "41:3,42:2", values["identity.photo"])
+	require.Equal(t, "43:1", values["bank.photo"])
 }
