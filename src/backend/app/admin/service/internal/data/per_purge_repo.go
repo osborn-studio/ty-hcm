@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -19,6 +20,7 @@ type PurgeRepo struct {
 	Clock    PurgeClock                                                             // 0055 逐用途结论
 	Guard    func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error)   // 缺席拒办
 	Record   func(context.Context, *ent.Tx, PurgeEvent) error                       // 同事务记撤权、意图和回执并交连续事件复制
+	Journal  PurgeJournal                                                           // 快照外连续事件副本，缺失时不清除
 }
 
 // PurgeEvent 不含原文、文件路径、摘要或标记。撤用按每份用途和原版防重。
@@ -79,22 +81,58 @@ func (p *purgeTxn) releaseUnlessHeld() {
 
 // load 行号、企业、用途、不可变编号和代次必须同时一致。
 func (p *purgeTxn) load(ctx context.Context) error {
-	k := p.key
-	scope, err := p.repo.Guard(ctx, p.Tx, k)
-	if err != nil || !scope.Covers(k.Item) {
+	if err := p.loadScope(ctx); err != nil {
+		return err
+	}
+	if err := p.loadRow(ctx); err != nil {
+		return err
+	}
+	// 迁出映射和库外回执都通过后才允许继续。
+	if err := p.bindArchive(ctx); err != nil {
+		return err
+	}
+	return p.verifyJournal(ctx)
+}
+
+// loadScope 只读取守卫核定范围，待处理错误保持原语义。
+func (p *purgeTxn) loadScope(ctx context.Context) error {
+	scope, err := p.repo.Guard(ctx, p.Tx, p.key)
+	if err != nil {
+		if errors.Is(err, ErrPurgePending) {
+			return err
+		}
+		return errSecret
+	}
+	if !scope.Covers(p.key.Item) {
 		return errSecret
 	}
 	p.scope = scope
+	return nil
+}
+
+// loadRow 锁住原行并加载版本、摘要和定位，不加载密文、标记或人员资料。
+func (p *purgeTxn) loadRow(ctx context.Context) error {
+	k := p.key
 	row, err := p.HcmPerSecret.Query().Where(s.ID(k.ID), s.TenantID(k.Tenant), s.UID(k.UID), s.Item(k.Item),
-		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldPersonID, s.FieldCommandID, s.FieldTenantID, s.FieldUID, s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).
-		ForUpdate().Only(ctx)
+		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldPersonID, s.FieldCommandID, s.FieldTenantID, s.FieldUID,
+		s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).ForUpdate().Only(ctx)
 	if err != nil || row.Version <= 0 {
 		return errSecret
 	}
-	// 不加载待清除的密文、匹配标记或任何人员资料。
 	p.row = row
 	p.now = time.Now().UTC()
-	return p.bindArchive(ctx)
+	return nil
+}
+
+// verifyJournal 已封闭或已清除版本必须有库外连续副本回执，否则保持待处理。
+func (p *purgeTxn) verifyJournal(ctx context.Context) error {
+	if p.repo.Journal == nil || p.row.EraseState == "OPEN" {
+		return nil
+	}
+	if err := p.repo.Journal.Confirm(ctx, p.Tx, p.key, p.row.Version); err != nil {
+		return errors.Join(ErrPurgePending, err)
+	}
+	return nil
 }
 
 // purgeCarrier 已清除行不能残存任何载体，其他行必须恰有一种载体。
@@ -132,8 +170,14 @@ func (p *purgeTxn) save(ctx context.Context, b *ent.HcmPerSecretUpdate, event Pu
 		}
 		event.Version++
 	}
-	// 失败由调用者回滚，提交结果不明按原定位重新核对。
-	if p.repo.Record(ctx, p.Tx, event) != nil || p.Commit() != nil {
+	// 失败由调用者回滚，副本或回执未接收时保留待处理语义。
+	if err := p.repo.Record(ctx, p.Tx, event); err != nil {
+		if errors.Is(err, ErrPurgePending) {
+			return err
+		}
+		return errSecretFault
+	}
+	if p.Commit() != nil {
 		return errSecretFault
 	}
 	return nil

@@ -13,7 +13,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 	"go-wind-admin/app/admin/service/internal/orgclock"
-	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
 // TestPERGrantWork 同一人跨两家公司建档不加权，原授权有两份来源时按每份单独判断截止。
@@ -38,16 +37,7 @@ func TestPERGrantWork(t *testing.T) {
 // workGrant 授予的命令和两份工作都必须回到原账套的同一笔直授。
 func (x *formal0037) workGrant(t *testing.T, first, second int64) *ent.HcmDirectGrant {
 	t.Helper()
-	q := directRequest(t, x.fixture, x.prior.owner.User, "GRANT")
-	q["itemId"] = "per.roster"
-	a := directApproval(t, x.fixture, q)
-	a["independent"], a["jobs"] = false, []int64{first, second}
-	grantDocument(t, a)
-	directCommit(t, x.fixture, q)
-	db, ctx := x.db.Client, x.ctx
-	row := db.HcmDirectGrant.Query().Where(d.BindingID(x.prior.owner.Binding)).OnlyX(ctx)
-	require.Equal(t, 2, db.HcmPerAccessLink.Query().Where(l.GrantRowID(row.ID), l.Kind("DIRECT_GRANT")).CountX(ctx))
-	return row
+	return x.jobGrant(t, x.prior.person.ID, first, second)
 }
 
 // readExitLink 按离职侧 loadSources 的实际检索条件回读，核实每条同账套命令和原件。
@@ -105,10 +95,5 @@ func (x *formal0037) workCut(t *testing.T, j *ent.HcmPerEmployment, at time.Time
 // grantRight 使用实时核权读取，禁止把另一个人的工作作为依据。
 func (x *formal0037) grantRight(t *testing.T, at time.Time, count int) {
 	t.Helper()
-	o := x.prior.owner
-	epoch := x.db.Client.HcmAccountEpoch.GetX(x.ctx, int64(o.User))
-	key := scopeproof.Key{TenantID: 1, BookID: x.book.ID, UserID: o.User, MembershipID: o.Member, Epoch: epoch.Version, At: at}
-	rows, err := scopeproof.Current(x.ctx, x.db.Client, key)
-	require.NoError(t, err)
-	require.Len(t, rows, count)
+	x.ownerRight(t, x.prior.owner, at, count)
 }

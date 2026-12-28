@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
@@ -123,6 +124,19 @@ func (v *PersonnelKeys) Tenant(tenant int64) *SecretKeys {
 		return nil
 	}
 	return v.tenants[tenant]
+}
+
+// Tenants 返回已登记密钥的企业号，后台任务只处理这些企业。
+func (v *PersonnelKeys) Tenants() []int64 {
+	if v == nil {
+		return nil
+	}
+	ids := make([]int64, 0, len(v.tenants))
+	for id := range v.tenants {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // Reader 明确指定历史版本。版本零仅用于查当前已登记设施。

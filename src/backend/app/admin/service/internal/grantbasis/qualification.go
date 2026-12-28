@@ -22,7 +22,8 @@ const Qualified = `EXISTS (
  AND ((b.state='INDEPENDENT' AND b.source_key=o.kind AND b.access_link_id IS NULL)
  OR (b.state='WORK' AND ` + working + `)))`
 
-// working 当前来源必须同人、同一授予命令且有工作，不等待清退任务自动收回。
+// working 当前来源必须同人、同一授予命令且有工作；最后工作日仍在册，已实际停权或属地已过最后工作日才不可用，
+// 不等待清退任务自动收回。
 const working = `EXISTS (
  SELECT FROM hcm_per_access_link l
  JOIN hcm_command c ON (c.tenant_id,c.book_id,c.id)=(l.tenant_id,l.book_id,l.command_id)
@@ -34,4 +35,4 @@ const working = `EXISTS (
  AND (l.ended_at IS NULL OR l.ended_at>o.at) AND p.state='ACTIVE' AND p.canonical_id IS NULL AND btrim(j.relation_proof)<>''
  AND daterange(j.valid_from,j.valid_until,'[)') @> (o.at AT TIME ZONE z.time_zone)::date
  AND NOT EXISTS (SELECT FROM hcm_per_exit_current x WHERE (x.tenant_id,x.employment_id)=(j.tenant_id,j.id)
-  AND x.closed_at IS NULL AND (x.cut_at IS NULL OR x.cut_at<=o.at OR x.last_day<(o.at AT TIME ZONE z.time_zone)::date)))`
+  AND x.closed_at IS NULL AND (x.cut_at<=o.at OR x.last_day<(o.at AT TIME ZONE z.time_zone)::date)))`

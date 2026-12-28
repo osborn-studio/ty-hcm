@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -10,6 +11,14 @@ import (
 	up "go-wind-admin/app/admin/service/internal/data/ent/hcmperupload"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
+
+// At 指定调度方的判定时点，未设置时使用服务端当前时刻。
+func (r UploadRepo) At(at time.Time) UploadRepo {
+	if !at.IsZero() {
+		r.now = func() time.Time { return at }
+	}
+	return r
+}
 
 // Sweep 按企业分页。返回零表示本轮到尾，下轮从头重扫已清对象以捕获迟到写。
 func (r UploadRepo) Sweep(ctx context.Context, tenant, after int64) (int64, error) {

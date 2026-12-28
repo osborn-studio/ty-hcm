@@ -221,13 +221,21 @@ func (a *archiveTrial56) replay(t *testing.T, k per.PurgeKey) {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	proof := a.events
-	proof.Isolated, proof.Through, proof.Latest = true, 2, 3
-	job := data.PurgeRecovery{Repo: a.repo, Latest: func(context.Context, *ent.Tx, per.PurgeKey) (data.RestoreProof, error) { return proof, nil }}
+	proof.Through = 2
+	// 外部水位先高于清单，追平后才允许复清。
+	latest := int64(3)
+	job := data.PurgeRecovery{Repo: a.repo, Latest: func(context.Context, *ent.Tx, per.PurgeKey) (data.RestoreProof, error) {
+		if proof.Through != latest {
+			return data.RestoreProof{}, context.DeadlineExceeded
+		}
+		return proof, nil
+	}}
 	if job.Reclean(ctx, k) == nil {
 		t.Fatal("水位未齐仍回放")
 	}
 	requireMoved8(t, a.db, a.piece, a.file)
-	proof.Through = proof.Latest
+	proof.Through = latest
+	// 追平后复清与重复回放均成功且不重复清除。
 	checkOK(t, job.Reclean(ctx, k))
 	checkOK(t, job.Reclean(ctx, k))
 	a.finish(t, k)

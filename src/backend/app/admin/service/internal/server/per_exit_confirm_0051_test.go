@@ -40,14 +40,14 @@ func (a *closing0017) grantConfirm51(t *testing.T) {
 	perDirect(t, a.fixture, float64(uid), "confirm_exit")
 }
 
-// actualCut51 仅模拟 0050 已投递且取得成功回执的结果。
+// actualCut51 仅模拟 0050 已投递且取得成功回执的结果，字段口径与处理器一致。
 func (a *closing0017) actualCut51(t *testing.T) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	// 替代后旧投递已取消，只回报当前有效安排的停权结果。
-	cur := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil(), hcmperexitcurrent.State("PENDING")).OnlyX(ctx)
-	db.HcmPerDelivery.Update().Where(hcmperdelivery.InstructionKey(*cur.CutKey)).SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.UpdateOneID(cur.ID).SetCutAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil(), hcmperexitcurrent.State("PENDING")).OnlyX(ctx)
+	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
+	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: task, at: time.Now().UTC()})
 }
 
 // TestPER0051Confirm 各权限独立，停权前拒绝。回查不重退、不重建交接。

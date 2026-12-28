@@ -93,3 +93,37 @@ func TestPER0056Preserve(t *testing.T) {
 		t.Fatal("保全副本不可用", err)
 	}
 }
+
+// TestPER0056PreserveProductionGuard 生产守卫不预置保全标志，只有真实核对副本后才能撤用。
+func TestPER0056PreserveProductionGuard(t *testing.T) {
+	f, use := splitSource56(t)
+	// 使用真实生产守卫和合成连续副本，不从夹具读取保全标志。
+	f.scope.Preserved = false
+	f.productionGuard56()
+	original := f.row()
+	if key, err := f.repo.Seal(f.ctx, f.q.Ref); err != nil || key.Epoch != 0 || !f.hasCipher() {
+		t.Fatal("无真实副本仍封闭清除", err)
+	}
+	q := f.splitCopy56(t, use)
+	// 错误摘要副本尚未核对通过，即使生产守卫也不得撤用。
+	if key, err := f.repo.Seal(f.ctx, f.q.Ref); err != nil || key.Epoch != 0 || !f.hasCipher() {
+		t.Fatal("伪造副本仍授权清除", err)
+	}
+	db, ctx := f.repo.Store.DB, f.ctx
+	db.HcmPerArchiveMap.Update().SetOriginalDigest(original.Digest).ExecX(ctx)
+	key := f.seal(t)
+	f.finishInline(t, key, original)
+	body, err := f.repo.Store.Read(ctx, q)
+	defer clear(body)
+	if err != nil || string(body) != "synthetic-second" {
+		t.Fatal("真实独立副本未保全", err)
+	}
+}
+
+// productionGuard56 以合成的连续副本装配真实清除守卫。
+func (f *trial56) productionGuard56() {
+	journal := &batchJournal56{latest: 1}
+	f.repo.Guard = purgeGuardWith(journal, false)
+	f.repo.Journal = journal
+	f.repo.Record = purgeRecordWith(journal)
+}

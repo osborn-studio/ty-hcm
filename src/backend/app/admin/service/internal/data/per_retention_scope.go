@@ -46,29 +46,65 @@ func verifyScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int
 }
 
 // readScopes 跨人原件和不同用途混合附件必须保全并切换到独立副本才能继续使用。
-func readScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64) (map[SecretLink]per.PurgeScope, error) {
+func readScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, _ []int64) (map[SecretLink]per.PurgeScope, error) {
+	return readScopesMode(ctx, tx, links, false)
+}
+
+// readPurgeScopes 清除守卫额外接受可由既有库内引用定位的说明和报告，未定位仍拒绝。
+func readPurgeScopes(ctx context.Context, tx *ent.Tx, links []SecretLink) (map[SecretLink]per.PurgeScope, error) {
+	return readScopesMode(ctx, tx, links, true)
+}
+
+// readScopesMode 共用用途和载体读取，是否接特殊类别由调用场景决定。
+func readScopesMode(ctx context.Context, tx *ent.Tx, links []SecretLink, purge bool) (map[SecretLink]per.PurgeScope, error) {
+	uses, files, err := scopeRows(ctx, tx, links)
+	if err != nil {
+		return nil, err
+	}
+	// 聚合读取与特殊类别定位分开，普通读取不进入后一步。
+	out, err := groupScopesMode(links, uses, files, purge)
+	if err != nil || !purge {
+		return out, err
+	}
+	if err = classifySpecialScopes(ctx, tx, out, uses); err != nil {
+		return nil, errSecret
+	}
+	return out, nil
+}
+
+// scopeRows 一次读取用途与载体元数据，不读取任何密文。
+func scopeRows(ctx context.Context, tx *ent.Tx, links []SecretLink) ([]*ent.HcmPerRetention, map[int64]*ent.HcmPerAsset, error) {
+	ids := make([]int64, len(links))
+	for i, link := range links {
+		ids[i] = link.ID
+	}
 	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(links[0].Tenant), u.SecretIDIn(ids...)).
-		Select(u.FieldSecretID, u.FieldSubjectKey).All(ctx)
+		Select(u.FieldID, u.FieldSecretID, u.FieldSubjectKey, u.FieldScopeKey, u.FieldBookID, u.FieldCaseID, u.FieldEmploymentID, u.FieldProfileID, u.FieldDueAt).All(ctx)
 	if err != nil {
-		return nil, errSecretFault
+		return nil, nil, errSecretFault
 	}
-	assets, err := tx.HcmPerAsset.Query().Where(a.TenantID(links[0].Tenant), a.SecretIDIn(ids...)).Select(a.FieldSecretID, a.FieldCategory).All(ctx)
+	// 载体只需分类和长度，不加载正文。
+	assets, err := tx.HcmPerAsset.Query().Where(a.TenantID(links[0].Tenant), a.SecretIDIn(ids...)).
+		Select(a.FieldSecretID, a.FieldCategory, a.FieldSizeBytes).All(ctx)
 	if err != nil {
-		return nil, errSecretFault
+		return nil, nil, errSecretFault
 	}
-	files := retentionIndex(assets, func(v *ent.HcmPerAsset) int64 { return v.SecretID })
-	return groupScopes(links, uses, files)
+	return uses, retentionIndex(assets, func(v *ent.HcmPerAsset) int64 { return v.SecretID }), nil
 }
 
 // groupScopes 按原件聚合，不把同批的其他人当成本件用途。
-func groupScopes(links []SecretLink, uses []*ent.HcmPerRetention, files map[int64]*ent.HcmPerAsset) (map[SecretLink]per.PurgeScope, error) {
+func groupScopesMode(links []SecretLink, uses []*ent.HcmPerRetention, files map[int64]*ent.HcmPerAsset, purge bool) (map[SecretLink]per.PurgeScope, error) {
 	group := make(map[int64][]*ent.HcmPerRetention)
 	for _, v := range uses {
 		group[v.SecretID] = append(group[v.SecretID], v)
 	}
 	out := make(map[SecretLink]per.PurgeScope, len(links))
 	for _, v := range links {
+		// 普通资料走既有分类，特殊类别清除时才允许先保留未定位形态。
 		scope, ok := readScope(v, group[v.ID], files[v.ID])
+		if !ok && purge && specialItem(v.Item) {
+			scope, ok = scopeSubjects(group[v.ID])
+		}
 		if !ok {
 			return nil, errSecret
 		}
@@ -79,6 +115,24 @@ func groupScopes(links []SecretLink, uses []*ent.HcmPerRetention, files map[int6
 
 // readScope 未明确归类的说明、报告和普通附件不能猜测内容。
 func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAsset) (per.PurgeScope, bool) {
+	scope, ok := scopeSubjects(uses)
+	if !ok || len(uses) == 0 {
+		return scope, false
+	}
+	// 结构化字段仍逐份核期，不能把它们归为证卡、跨人混件或附件。
+	if structuredItem(link.Item) {
+		return scope, file == nil && !scope.Mixed
+	}
+	// 证卡槽位须有归档材料证明，混件标记沿用同一原件多份用途。
+	if link.Item == "ASSET" {
+		scope.Mixed = scope.Mixed || len(uses) > 1
+	}
+	scopeItem(link.Item, file, &scope)
+	return scope, scope.Certificate
+}
+
+// scopeSubjects 核每份用途都有主体，并标记跨人混件。
+func scopeSubjects(uses []*ent.HcmPerRetention) (per.PurgeScope, bool) {
 	scope := per.PurgeScope{}
 	for _, v := range uses {
 		if v.SubjectKey == nil || *v.SubjectKey == "" {
@@ -88,18 +142,29 @@ func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAss
 			scope.Mixed = true
 		}
 	}
-	// 证件槽位须有归档材料证明。
-	switch link.Item {
-	case "OFFER", "NAME", "PHONE", "PROFILE":
-		// 结构化字段仍逐份核期。不能把它们归为证卡、跨人混件或附件。
-		return scope, len(uses) > 0 && file == nil && !scope.Mixed
+	return scope, true
+}
+
+// structuredItem 列出不按证卡期限清除的结构化资料类别。
+func structuredItem(item string) bool {
+	switch item {
+	case "OFFER", "NAME", "PHONE", "PROFILE", "NOTE":
+		return true
+	}
+	return false
+}
+
+// scopeItem 只补充证卡、资产类别和文件体积，未知类别不取得证卡资格。
+func scopeItem(item string, file *ent.HcmPerAsset, scope *per.PurgeScope) {
+	switch item {
 	case "ID", "CARD", "READING":
 		scope.Certificate = true
 	case "ASSET":
 		scope.Certificate = certificateAsset(file)
-		scope.Mixed = scope.Mixed || len(uses) > 1
+		if file != nil && file.SizeBytes > 0 {
+			scope.Size = uint64(file.SizeBytes)
+		}
 	}
-	return scope, len(uses) > 0 && scope.Certificate
 }
 
 // readDecisions 直接在本次已锁的用途上附加实时截止，供提交与分段交付复验。

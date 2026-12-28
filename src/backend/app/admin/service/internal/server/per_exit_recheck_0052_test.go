@@ -5,6 +5,7 @@ import (
 	"fmt"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	pf "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	"go-wind-admin/pkg/entgo/viewer"
 	"strings"
@@ -20,8 +21,8 @@ func TestPER0052ApplicantDay(t *testing.T) {
 	sent := approvalConfirm(t, a.reader, a.change52("CANCEL_EXIT"))
 	d := db.HcmPerDelivery.Query().OnlyX(ctx)
 	db.HcmTenantGuard.Intercept(exitClock51(d.NextAt.Add(time.Minute)))
-	db.HcmPerDelivery.UpdateOne(d).SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.Update().SetCutAt(d.NextAt).AddVersion(1).ExecX(ctx)
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: d, at: d.NextAt.Add(time.Minute)})
 	a.requireRecheck52(t, sent)
 	if db.HcmPerExitCurrent.Query().OnlyX(ctx).State != "CANCELLED" {
 		t.Fatal("跨日补核未生效")

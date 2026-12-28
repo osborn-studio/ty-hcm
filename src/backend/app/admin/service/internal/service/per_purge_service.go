@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 )
@@ -32,6 +33,9 @@ type PurgeService struct {
 // errPurge 固定安全错误，调度方据此保持隔离并告警。
 var errPurge = errors.New("资料清除待核对")
 
+// ErrPurgeStorage 表示“删除中”件缺少已配置的删除/查证器，必须报警而非静默跳过。
+var ErrPurgeStorage = errors.New("资料删除器或对象互斥未配置，待核对")
+
 // Run 同一投递版最多发送一次，只有明确封止的请求才可回封重判。
 func (s PurgeService) Run(ctx context.Context, k per.PurgeKey) error {
 	ctx, err := perlog.Begin(ctx, "PERSONNEL")
@@ -39,12 +43,21 @@ func (s PurgeService) Run(ctx context.Context, k per.PurgeKey) error {
 		return errPurge
 	}
 	if err = s.run(ctx, k); err != nil {
-		return purgeFailure(ctx, err)
+		return s.failure(ctx, err)
 	}
 	if perlog.Record(ctx, "OK", nil) != nil {
 		return errPurge
 	}
 	return nil
+}
+
+// failure 保留待处理和缺少删除器的稳定错误，其余统一为安全清除失败。
+func (s PurgeService) failure(ctx context.Context, err error) error {
+	if errors.Is(err, data.ErrPurgePending) || errors.Is(err, ErrPurgeStorage) {
+		_ = perlog.Record(ctx, "FAILED", err)
+		return err
+	}
+	return purgeFailure(ctx, err)
 }
 
 // purgeFailure 禁止泄露路径、载体定位和原始错误。
@@ -65,18 +78,23 @@ func (s PurgeService) run(ctx context.Context, k per.PurgeKey) error {
 		return errPurge
 	}
 	result := errPurge
+	// 整个准备、发送与回执阶段都由同一会话锁覆盖。
 	err := s.WithLock(ctx, k, func(held context.Context) error {
 		order, e := s.Store.Prepare(held, k)
 		if e != nil || order.Key != k {
+			if errors.Is(e, data.ErrPurgePending) {
+				return e
+			}
 			return errPurge
 		}
 		if order.Action == per.PurgeDone {
 			result = nil
 			return nil
 		}
-		// 回调结束前完成查证和登记。
-		result = s.execute(held, order)
-		return result
+		// 回调结束前完成查证和登记，结果与错误一并回传。
+		result = s.execute(held, order) // 同锁内完成查证与回执
+		// 回调返回后不再持有新授权，调用方仅读取本次结果。
+		return result // 仅交回本次结果
 	})
 	return errors.Join(err, result)
 }
@@ -84,6 +102,9 @@ func (s PurgeService) run(ctx context.Context, k per.PurgeKey) error {
 // execute 结果未知、返回值与故障矛盾时均保留已登记意图。
 func (s PurgeService) execute(ctx context.Context, o per.PurgeOrder) error {
 	result, err := s.apply(ctx, o)
+	if errors.Is(err, ErrPurgeStorage) {
+		return err
+	}
 	if err != nil || result == per.PurgeUnknown {
 		return errors.Join(err, errPurge)
 	}
@@ -97,9 +118,10 @@ func (s PurgeService) execute(ctx context.Context, o per.PurgeOrder) error {
 func (s PurgeService) apply(ctx context.Context, o per.PurgeOrder) (per.PurgeResult, error) {
 	switch o.Action {
 	case per.PurgeCheck:
-		if s.Objects != nil {
-			return s.Objects.Probe(ctx, o)
+		if s.Objects == nil {
+			return per.PurgeUnknown, ErrPurgeStorage
 		}
+		return s.Objects.Probe(ctx, o)
 	case per.PurgeSend:
 		if s.Objects == nil || s.Store.BeforeSend(ctx, o) != nil || ctx.Err() != nil {
 			return per.PurgeRefused, nil

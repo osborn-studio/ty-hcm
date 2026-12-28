@@ -34,6 +34,9 @@ func workID(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) int64 {
 
 // workFacts 一次收集本批全部关联，再批量核对修订和执行。
 func (f *retentionBatch) workFacts(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerRetention) error {
+	if err := f.appliedEntries(ctx, tx); err != nil {
+		return err
+	}
 	ids, revisions := f.sources(rows)
 	return f.collectResults(ctx, tx, ids, revisions)
 }
@@ -194,4 +197,45 @@ func retentionCut(cut *ent.HcmPerExitCurrent, book int64, start time.Time) bool 
 func approvedExit(rev, approval *ent.HcmRevision, book int64) bool {
 	return rev != nil && approval != nil && rev.BookID == book && approval.BookID == book && rev.FormKey == "exit" &&
 		rev.AcceptNo != nil && rev.ApprovalState == "APPROVED" && approval.ApprovalState == "APPROVED"
+}
+
+// appliedEntries 正式入职只回填人员号时，按同一入职修订批量核对唯一工作和执行回执。
+func (f *retentionBatch) appliedEntries(ctx context.Context, tx *ent.Tx) error {
+	var ids []int64
+	for _, d := range f.dockets {
+		if d != nil && d.Kind == "ENTRY" && d.Stage == "APPLIED" && d.PersonID != nil && d.EmploymentID == nil {
+			ids = append(ids, d.RevisionID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	jobs, err := tx.HcmPerEmployment.Query().Where(j.TenantID(f.tenant), j.RevisionIDIn(ids...)).
+		Select(j.FieldID, j.FieldPersonID, j.FieldRevisionID, j.FieldEmployerKey, j.FieldOriginBookID).All(ctx)
+	if err != nil {
+		return err
+	}
+	// 仅对同一批准修订已实际执行的入职单补全本次内存投影。
+	if err = f.results(ctx, tx, ids); err != nil {
+		return err
+	}
+	f.matchEntryJobs(retentionIndex(jobs, func(v *ent.HcmPerEmployment) int64 { return v.RevisionID }))
+	return nil
+}
+
+// matchEntryJobs 多工作、跨人、错账套或缺少成功执行凭据时均不建立关联。
+func (f *retentionBatch) matchEntryJobs(jobs map[int64]*ent.HcmPerEmployment) {
+	for _, d := range f.dockets {
+		if d == nil || d.EmploymentID != nil || d.Kind != "ENTRY" || d.Stage != "APPLIED" || d.PersonID == nil {
+			continue
+		}
+		job, exec := jobs[d.RevisionID], f.executions[d.RevisionID]
+		if job == nil || job.PersonID != *d.PersonID || job.EmployerKey != d.CompanyKey || job.OriginBookID != d.BookID {
+			continue
+		}
+		// 后续仍须按工作核定当前人员归属、停权和离职终态。
+		if exec != nil && exec.BookID == d.BookID && exec.HandlerCode == "PER_ENTRY" && exec.State == "APPLIED" && exec.FinishedAt != nil {
+			d.EmploymentID = &job.ID
+		}
+	}
 }

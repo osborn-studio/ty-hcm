@@ -19,12 +19,12 @@ func (p *purgeTxn) classifySource(ctx context.Context, rows []*ent.HcmPerRetenti
 		return nil, errSecret
 	}
 	kept, changed := p.remaining(rows, decisions)
-	if !p.scope.Mixed || !p.scope.Preserved || !changed || len(kept) == 0 {
+	if !p.scope.Mixed || !changed || len(kept) == 0 {
 		return decisions, nil
 	}
-	// 仅有外部保全标志而无拆件凭据时，仍须关闭整件并继续接办。
-	if !p.preserved(ctx, kept) {
-		p.scope.Preserved = false
+	// 不信任外部保全标志，必须按真实独立副本逐份核对后才能撤用原件。
+	p.scope.Preserved = p.preserved(ctx, kept)
+	if !p.scope.Preserved {
 		return decisions, nil
 	}
 	// 此处只撤原件用途，独立副本按自己的真实期限办理。

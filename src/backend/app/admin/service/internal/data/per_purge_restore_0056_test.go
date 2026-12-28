@@ -16,7 +16,7 @@ import (
 func (f *trial56) restored56(t *testing.T) (*ent.HcmPerSecret, *RestoreProof) {
 	old := f.row()
 	use := f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(old.ID)).OnlyX(f.ctx)
-	copy := &RestoreProof{Isolated: true, Through: 43, Latest: 43}
+	copy := &RestoreProof{Through: 43}
 	f.repo.Record = copy.record56
 	// 两次真实提交成功后才将事件副本用于还原。
 	order, err := f.repo.Prepare(f.ctx, f.seal(t))
@@ -42,10 +42,10 @@ func (f *trial56) snapshot56(t *testing.T, old *ent.HcmPerSecret, use *ent.HcmPe
 	}
 }
 
-// recovery56 由快照外核对方逐次提供当前独立证明，不使用还原库里的水位。
-func (f *trial56) recovery56(proof *RestoreProof) PurgeRecovery {
+// recovery56 由快照外核对方逐次提供当前独立证明，最新进度来自外部而非证明自报。
+func (f *trial56) recovery56(proof *RestoreProof, latest int64) PurgeRecovery {
 	return PurgeRecovery{Repo: f.repo, Latest: func(_ context.Context, _ *ent.Tx, k per.PurgeKey) (RestoreProof, error) {
-		if k != proof.Seal.Key {
+		if k != proof.Seal.Key || latest != proof.Through {
 			return RestoreProof{}, errSecret
 		}
 		return *proof, nil
@@ -56,7 +56,7 @@ func (f *trial56) recovery56(proof *RestoreProof) PurgeRecovery {
 func TestPER0056Restore(t *testing.T) {
 	f := overdue55(t)
 	original, proof := f.restored56(t)
-	job, key := f.recovery56(proof), proof.Seal.Key
+	job, key := f.recovery56(proof, proof.Through), proof.Seal.Key
 	f.change55(t, time.Now().UTC().AddDate(0, -1, 0).Truncate(24*time.Hour))
 	if job.Reclean(f.ctx, key) == nil || !f.hasCipher() || f.row().EraseState != "SEALED" {
 		t.Fatal("未先补封闭或未复核最新阻碍")
@@ -92,14 +92,12 @@ func TestPER0056RestoreGap(t *testing.T) {
 	f.change55(t, time.Date(2025, 8, 30, 0, 0, 0, 0, time.UTC))
 	_, proof := f.restored56(t)
 	complete := *proof
-	job, key := f.recovery56(proof), proof.Seal.Key
-	proof.Isolated = false
-	f.isolated56(t, job, key)
-	proof.Isolated = true
+	job, key := f.recovery56(proof, proof.Through), proof.Seal.Key
+	// 外部最新进度与证明不一致时不许复清。
 	proof.Through--
 	f.isolated56(t, job, key)
-	// 恢复完整水位仍需逐项核销原用途和版号。
 	*proof = complete
+	// 恢复完整水位仍需逐项核销原用途和版号。
 	proof.Seal.Revoked = nil
 	f.isolated56(t, job, key)
 	*proof = complete

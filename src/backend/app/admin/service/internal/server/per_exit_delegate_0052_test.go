@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -63,8 +64,8 @@ func (a *closing0017) pastDue52(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	d := db.HcmPerDelivery.Query().OnlyX(ctx)
 	db.HcmTenantGuard.Intercept(exitClock51(d.NextAt.Add(time.Minute)))
-	db.HcmPerDelivery.UpdateOne(d).SetState("SUCCESS").SetReceiptKey("cut-ack").SetReceiptRef("cut-proof").SetAttempt(1).AddVersion(1).ExecX(ctx)
-	db.HcmPerExitCurrent.Update().SetCutAt(d.NextAt).AddVersion(1).ExecX(ctx)
+	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
+	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: d, at: d.NextAt.Add(time.Minute)})
 }
 
 // revokePrincipal52 唯一变化是委托人乙店授权截止日，新旧预览都不应再能批准。

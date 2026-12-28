@@ -12,12 +12,10 @@ import (
 
 // RestoreProof 由独立保管方从本次快照起连续核验，清除事件与撤权清单均来自库外。
 type RestoreProof struct {
-	Isolated bool       // 当前为禁止对外访问的还原库
-	Through  int64      // 已核连续事件水位
-	Latest   int64      // 企业最新可信水位
-	Prior    []PurgeUse // 本次封底件前已经撤权的原用途及版本
-	Seal     PurgeEvent // 原封闭事件
-	Receipt  PurgeEvent // 同一库内件已清除的原回执
+	Through int64      // 已核连续事件水位，必须与外部最新进度一致
+	Prior   []PurgeUse // 本次封底件前已经撤权的原用途及版本
+	Seal    PurgeEvent // 原封闭事件
+	Receipt PurgeEvent // 同一库内件已清除的原回执
 }
 
 // PurgeRecovery 恢复任务独立注入核验方，不能从待恢复库自行声明已追平。
@@ -118,7 +116,7 @@ func (j PurgeRecovery) pending(ctx context.Context, p *purgeTxn, key per.PurgeKe
 
 // matches 库内封闭到回执之间只能有一次版本递增，不套用其他代或失联回执。
 func (v RestoreProof) matches(key per.PurgeKey, row *ent.HcmPerSecret) bool {
-	if !v.Isolated || v.Latest <= 0 || v.Through != v.Latest || v.Seal.Key != key || v.Receipt.Key != key {
+	if v.Through <= 0 || v.Seal.Key != key || v.Receipt.Key != key {
 		return false
 	}
 	if v.Seal.Stage != "SEALED" || v.Receipt.Stage != "PURGED" || v.Seal.Version <= 1 || v.Receipt.Version != v.Seal.Version+1 {

@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -22,7 +23,21 @@ func firstUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) (*ent.Hc
 	return tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret)).Order(u.ByID()).First(ctx)
 }
 
-// lockUseJob 清除仍必须持有本件的保存依据。
+// RegisteredSweep 从登记的任务队列取本企业唯一的临时分块清理指令。
+// 正式调度未登记清理任务时返回拒绝，调用方不得自行构造指令。
+func RegisteredSweep(ctx context.Context, tx *ent.Tx, tenant int64) (*ent.HcmExecution, error) {
+	if tx == nil || tenant <= 0 {
+		return nil, errSecret
+	}
+	row, err := tx.HcmExecution.Query().Where(e.TenantID(tenant), e.HandlerCodeHasPrefix("PER_"), e.EffectKey("SWEEP"), e.State("READY")).
+		Order(e.ByID()).First(ctx)
+	if err != nil {
+		return nil, errSecret
+	}
+	return row, nil
+}
+
+// lockUseJob 按本件持久用途定位，独立清除与重封不代表原经办人办理。
 func lockUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) error {
 	row, err := firstUseJob(ctx, tx, tenant, secret)
 	if err != nil {

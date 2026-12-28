@@ -13,8 +13,8 @@ import (
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 )
 
-// cut52 仅模拟外部停权成功，必须先有服务登记的本代待发意图。
-func (a *formalExit52) cut52(t *testing.T) *ent.HcmPerDelivery {
+// pendingCut52 取服务登记的本代待发意图，核对它与当地截止一致，不直接改写停权结果。
+func (a *formalExit52) pendingCut52(t *testing.T) *ent.HcmPerDelivery {
 	t.Helper()
 	db, ctx := a.db.Client, a.ctx
 	cut := db.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(ctx)
@@ -23,9 +23,7 @@ func (a *formalExit52) cut52(t *testing.T) *ent.HcmPerDelivery {
 	if task.NextAt.In(a.zone).Format(time.DateOnly) != next || task.NextAt.In(a.zone).Hour() != 0 || task.Attempt != 0 || cut.CutAt != nil {
 		t.Fatal("停权意图与当地截止不符")
 	}
-	a.choose0037(t, next)
-	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(task.NextAt).AddVersion(1).ExecX(ctx)
-	return db.HcmPerDelivery.UpdateOne(task).SetState("SUCCESS").SetReceiptKey(fmt.Sprint("ack-", task.ID)).SetReceiptRef(fmt.Sprint("proof-", task.ID)).SetAttempt(1).AddVersion(1).SaveX(ctx)
+	return task
 }
 
 // TestPER0052FormalCrossCancel 跨日后旧批准预览作废，同一单补核后取消。
@@ -36,7 +34,8 @@ func TestPER0052FormalCrossCancel(t *testing.T) {
 	q["reason"] = "双方同意继续在岗"
 	sent := approvalConfirm(t, a.reader, q)
 	old := pendingAction(t, a.checker, approvalAction(sent, "APPROVE"))
-	task := a.cut52(t)
+	// 过原截止后旧批准预览作废，须由当前经办补核。
+	task := a.cutByJob52(t)
 	a.checker.call(t, approvalPath+"change", old, 409)
 	blocked := a.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 409)
 	if !strings.Contains(fmt.Sprint(blocked), "核查") {
@@ -50,6 +49,15 @@ func TestPER0052FormalCrossCancel(t *testing.T) {
 	approvalConfirm(t, a.checker, end)
 	a.checker.call(t, approvalPath+"change", end, 200)
 	a.cancelled52(t, task)
+}
+
+// cutByJob52 用授权时钟越过原截止，再由后台入口按同一处理器停权，返回带回执的意图。
+func (a *formalExit52) cutByJob52(t *testing.T) *ent.HcmPerDelivery {
+	t.Helper()
+	task := a.pendingCut52(t)
+	a.choose0037(t, a.last.AddDate(0, 0, 1).Format(time.DateOnly))
+	ensure(t, a.runCut(t, task))
+	return a.db.Client.HcmPerDelivery.GetX(a.ctx, task.ID)
 }
 
 // cancelled52 取消不洗掉已执行的收权，不解除实占、不生成离职交接。
