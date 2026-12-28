@@ -19,6 +19,7 @@ type NameQueueFacts struct {
 	At      time.Time                      // 事务时刻
 	Docs    map[int64]*ent.HcmPerDocket    // 已核定的本账套原单
 	Revs    map[int64]*ent.HcmRevision     // 当前修订
+	Opening OpeningQueueQuery              // 启用名单来源提供的模板校验
 	Queries map[int64]CandidateQuery       // 仅服务端使用的查重条件
 	Groups  map[int64][]perstore.Candidate // 每稿最新候选全集
 	Uses    []ProfileUse                   // 以工作原账套核对现行主店
@@ -26,7 +27,7 @@ type NameQueueFacts struct {
 	People  map[int64]*ent.HcmPerPerson    // 本次匹配的档案
 }
 
-// Load 先核对两类来源的实际资料，再合并查重，过期的单独来源不取得查重条件。
+// Load 先核对各类来源的实际资料，再合并查重，过期的单独来源不取得查重条件。
 func (b *NameQueueFacts) Load(ctx context.Context, tx *ent.Tx) error {
 	b.Queries = map[int64]CandidateQuery{}
 	b.Groups = map[int64][]perstore.Candidate{}
@@ -37,6 +38,10 @@ func (b *NameQueueFacts) Load(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	if err := b.profiles(ctx, tx); err != nil {
+		return err
+	}
+	// 名单必须显式提供同源解析能力。
+	if err := b.openings(ctx, tx); err != nil {
 		return err
 	}
 	return b.match(ctx, tx)

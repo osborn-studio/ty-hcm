@@ -183,12 +183,12 @@ func (b *NameQueueFacts) details(ctx context.Context, tx *ent.Tx, rows []*ent.Hc
 	return nil
 }
 
-// groupsFor 重算姓名集合，核准证件命中除更正本人及本人别名外均阻断核对。
+// groupsFor 重算姓名集合，核准证件命中除已核实本人及别名外均阻断核对。
 func (b *NameQueueFacts) groupsFor(rev int64, cands []perstore.Candidate, hits map[int64]bool) {
 	q := b.Queries[rev]
 	var group []perstore.Candidate
 	for _, v := range cands {
-		if v.ID == q.ExcludeRoot || v.Root == q.ExcludeRoot {
+		if v.ID == q.ExcludeRoot || v.Root == q.ExcludeRoot || openingSelf(b.Docs[rev], v) {
 			delete(hits, v.ID)
 			continue
 		}
@@ -201,4 +201,9 @@ func (b *NameQueueFacts) groupsFor(rev int64, cands []perstore.Candidate, hits m
 	if len(hits) == 0 {
 		b.Groups[rev] = group
 	}
+}
+
+// openingSelf 名单只排除本行本人及合并到本人的旧号。
+func openingSelf(d *ent.HcmPerDocket, v perstore.Candidate) bool {
+	return d.Kind == "REVIEW" && (v.Owner == d.SubjectKey || v.Person == d.SubjectKey)
 }

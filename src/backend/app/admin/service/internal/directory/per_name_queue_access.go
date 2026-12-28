@@ -56,7 +56,8 @@ func (g *queueGroup) allowed(q NameReview, r *ent.HcmPerReview) bool {
 	}
 	v := per.ViewRoute{Tenant: s.Tenant, Book: s.Book, Case: d.CaseID, Revision: s.Revision, OwnerEpoch: d.OwnerEpoch, User: int64(g.Actor.UserID),
 		Binding: q.Operator.Binding, Purpose: "NAME", Review: r.ID, Generation: r.Generation, Pool: q.Source.Pool}
-	if d.Kind == "ENTRY" || d.Kind == "IDENTITY" {
+	_, batch := g.bind.Source.(openingQueueSource)
+	if d.Kind == "ENTRY" || d.Kind == "IDENTITY" || d.Kind == "REVIEW" && batch {
 		grant, err := g.nameGrantFrom(q, v, g.sources)
 		return err == nil && grant.Valid(v) && grant.Member == q.Command.Check.Grant.Member
 	}

@@ -135,6 +135,10 @@ func (b *nameQueue) groupStores(g *queueGroup) ([]int64, bool) {
 	if d.Kind == "ENTRY" {
 		return stores, g.validEntry()
 	}
+	if source, ok := g.bind.Source.(openingQueueSource); ok && d.Kind == "REVIEW" {
+		g.setDispatchBody(d, g.owners.assigned[d.OwnerBindingID].PersonKey)
+		return stores, source.openingQueueScope(g.approvalTicket)
+	}
 	return b.profileScope(g, stores)
 }
 

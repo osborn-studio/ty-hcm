@@ -14,6 +14,13 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
+// openingQueueSource 名单适配器显式提供批量核权和解析能力，其他来源仍需逐份核准。
+type openingQueueSource interface {
+	data.NameViewGranter
+	OpeningQueueQuery(data.SecretRepo, *ent.HcmPerDocket, []byte) (data.CandidateQuery, error)
+	openingQueueScope(*approvalTicket) bool
+}
+
 // nameQueue 当前请求的工作集，按修订隔离不同原单的候选与授权。
 type nameQueue struct {
 	*workSession
@@ -171,6 +178,10 @@ func (b *nameQueue) tickets(revs []*ent.HcmRevision, roots map[int64]*ent.HcmCas
 func (b *nameQueue) addTicket(g *queueGroup, t *ticket, o *caseOwners, aliases map[string]string) {
 	g.approvalTicket = &approvalTicket{ticket: t, owners: o, aliases: aliases}
 	b.facts.Revs[t.row.ID] = t.row
+	if source, ok := g.bind.Source.(openingQueueSource); ok && o.docket.Kind == "REVIEW" {
+		b.facts.Opening = source.OpeningQueueQuery
+		b.facts.Docs[t.row.ID] = o.docket
+	}
 	if o.docket.Kind == "ENTRY" || o.docket.Kind == "IDENTITY" {
 		b.facts.Docs[t.row.ID] = o.docket
 	}
