@@ -80,5 +80,5 @@ func (a *formalExit52) checkEpochLock(t *testing.T, user uint32) {
 	_, err = tx.HcmAccountEpoch.Query().Where(e.ID(int64(user))).ForUpdate(sql.WithLockAction(sql.NoWait)).Only(a.ctx)
 	var conflict *pq.Error
 	require.ErrorAs(t, err, &conflict)
-	require.Equal(t, pq.ErrorCode("55P03"), conflict.Code)
+	require.Equal(t, "55P03", string(conflict.Code))
 }
