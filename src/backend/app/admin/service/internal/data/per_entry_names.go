@@ -9,7 +9,9 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -98,20 +100,32 @@ func entryScopes(row *ent.HcmPerDocket, form FormContent) (string, string) {
 
 // nameSubmit 提交留证所需的本单、经办和命令。
 type nameSubmit struct {
+	aliases map[string]string // 本次派发和留证共用的企业归并关系
 	Docket  *ent.HcmPerDocket // 提交后的当前原单。
 	Actor   flow.Actor        // 实际提交经办。
 	Command int64             // 本次提交命令。
 	At      time.Time         // 提交时刻。
 }
 
+// nameKeysReady 仅同企业姓名和证件用途齐备时才可区分无候选与依赖未接入。
+func (r SecretRepo) nameKeysReady(d *ent.HcmPerDocket) bool {
+	k := r.Keys
+	if k == nil || d == nil || k.tenant != d.TenantID {
+		return false
+	}
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	return k.active["NAME"] > 0 && k.active["ID"] > 0
+}
+
 // SettleNames 提交事务内按当前代查重并留证，本人提交和代录完成共用。
 func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) error {
-	if r.Keys == nil || in.Command <= 0 || in.Docket == nil {
-		return nil
+	if tx == nil || in.Command <= 0 || !r.nameKeysReady(in.Docket) {
+		return ErrPERDependency
 	}
-	// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
-	done, err := r.namesRecorded(ctx, tx, in.Docket)
-	if err != nil || done {
+	// 受阻组补上来源后可重派，其余同代重复提交只回读已留证据。
+	retry, skip, err := r.settlePlan(ctx, tx, in.Docket)
+	if err != nil || skip {
 		return err
 	}
 	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
@@ -119,7 +133,122 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 	if err != nil || !ok {
 		return err
 	}
+	// 与核对行共用同一批归并关系，留证时才能还原命中旧号的候选族。
+	in.aliases, err = tenantAliases(ctx, tx, in.Docket.TenantID)
+	if err != nil {
+		return err
+	}
+	if retry {
+		return r.retryMatches(ctx, tx, in, q)
+	}
 	return r.settleMatches(ctx, tx, in, q)
+}
+
+// settlePlan 先判断当前组是否受阻可重派，再检查同代证据是否已存在。
+func (r SecretRepo) settlePlan(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, bool, error) {
+	retry, err := r.blockedNames(ctx, tx, d)
+	if err != nil || retry {
+		return retry, retry, err
+	}
+	// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
+	done, err := r.namesRecorded(ctx, tx, d)
+	return false, done, err
+}
+
+// blockedNames 只把当前代全为 BLOCKED 且没有任务池的组视为可重派受阻。
+func (r SecretRepo) blockedNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, error) {
+	rows, err := tx.HcmPerReview.Query().Where(rv.TenantID(d.TenantID), rv.BookID(d.BookID), rv.RevisionID(d.RevisionID),
+		rv.Kind("NAME"), rv.MatchEpoch(d.MatchEpoch), rv.StateNEQ("INVALID")).All(ctx)
+	if err != nil || len(rows) == 0 {
+		return false, err
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.State != "BLOCKED" {
+			return false, nil
+		}
+		ids = append(ids, row.ID)
+	}
+	open, err := tx.HcmPerTaskPool.Query().Where(pool.ReviewIDIn(ids...), pool.ClosedAtIsNil()).Exist(ctx)
+	return !open, err
+}
+
+// retryMatches 来源补齐后升组代并重新派发，仍无来源则保持原受阻组。
+func (r SecretRepo) retryMatches(ctx context.Context, tx *ent.Tx, in nameSubmit, q CandidateQuery) error {
+	m, cands, err := entryMatches(ctx, tx, q)
+	if err != nil {
+		return err
+	}
+	hit := nameHit{match: m, cands: cands}
+	w, err := r.newDispatch(ctx, tx, in, hit)
+	if err != nil || w != nil && len(w.src) == 0 {
+		return err
+	}
+	// 补上来源或候选已变化时先核销旧受阻组，再按新代写入。
+	if err = r.expireBlocked(ctx, tx, in); err != nil {
+		return err
+	}
+	next, err := r.bumpEpoch(ctx, tx, in.Docket, in.At)
+	if err != nil {
+		return err
+	}
+	in.Docket = next
+	return r.resumeRetry(ctx, tx, in, retryState{match: m, hit: hit})
+}
+
+// retryState 一次受阻重查得到的判定和整组候选。
+type retryState struct {
+	match EntryNameMatch // 当前判定
+	hit   nameHit        // 当前候选全集
+}
+
+// resumeRetry 按新的组代重新冻结摘要、写核对行并留当前代证据。
+func (r SecretRepo) resumeRetry(ctx context.Context, tx *ent.Tx, in nameSubmit, st retryState) error {
+	if st.match.State == "CONFLICT" {
+		return nil
+	}
+	if st.match.State != "CANDIDATES" || len(st.match.People) == 0 {
+		return r.firstNames(ctx, tx, in, st.match)
+	}
+	// 候选重新以新代冻结，旧候选摘要不能沿用。
+	w, err := r.newDispatch(ctx, tx, in, st.hit)
+	if err != nil {
+		return err
+	}
+	if err = w.write(); err != nil {
+		return err
+	}
+	return r.firstNames(ctx, tx, in, st.match)
+}
+
+// expireBlocked 只核销已挂起的当前代组并关闭遗留池，不删除原记录。
+func (r SecretRepo) expireBlocked(ctx context.Context, tx *ent.Tx, in nameSubmit) error {
+	d := in.Docket
+	ids, err := tx.HcmPerReview.Query().Where(rv.TenantID(d.TenantID), rv.BookID(d.BookID), rv.RevisionID(d.RevisionID),
+		rv.Kind("NAME"), rv.MatchEpoch(d.MatchEpoch), rv.StateNEQ("INVALID")).IDs(ctx)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	if err = invalidateReviews(ctx, tx, perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID}, ids); err != nil {
+		return err
+	}
+	return tx.HcmPerTaskPool.Update().Where(pool.ReviewIDIn(ids...), pool.ClosedAtIsNil()).
+		SetClosedAt(in.At).SetUpdatedAt(in.At).AddVersion(1).Exec(ctx)
+}
+
+// bumpEpoch 按当前原单版本升一个组代并返回更新后的快照。
+func (r SecretRepo) bumpEpoch(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, at time.Time) (*ent.HcmPerDocket, error) {
+	n, err := tx.HcmPerDocket.Update().Where(d.ID(row.ID), d.TenantID(row.TenantID), d.Version(row.Version), d.MatchEpoch(row.MatchEpoch)).
+		AddMatchEpoch(1).AddVersion(1).SetUpdatedAt(at).Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if n != 1 {
+		return nil, roles.ErrConflict
+	}
+	next := *row
+	next.MatchEpoch, next.Version = row.MatchEpoch+1, row.Version+1
+	return &next, nil
 }
 
 // settleMatches 候选在同事务派发，冲突只留证据不派任务。
@@ -167,15 +296,15 @@ func (r SecretRepo) firstNames(ctx context.Context, tx *ent.Tx, in nameSubmit, m
 	if err != nil {
 		return roles.ErrConflict
 	}
-	op := perstore.Takeover{Docket: in.Docket, At: in.At, Officer: in.Actor, Next: in.Actor, InProgress: FirstDockets}
+	op := perstore.Takeover{Docket: in.Docket, Aliases: in.aliases, At: in.At, Officer: in.Actor, Next: in.Actor, InProgress: FirstDockets}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: in.Docket.BasisDigest, Version: rev.Version}
 	return op.FirstNames(ctx, tx, cmd, h)
 }
 
 // settleEntryNames 本人提交后重读本单并补当前经办身份，再走共用留证。
 func (w SelfWrite) settleEntryNames(ctx context.Context, tx *ent.Tx) error {
-	if w.Store.Keys == nil || w.Command <= 0 {
-		return nil
+	if tx == nil || w.Store.Keys == nil || w.Command <= 0 {
+		return ErrPERDependency
 	}
 	d, err := w.submittedDocket(ctx, tx)
 	if err != nil {
@@ -204,9 +333,10 @@ func EntryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameM
 
 // EntryNameMatchFor 自填和手工来源按已密封的姓名证件重查，未密封或未填两项时返回 false。
 func (r SecretRepo) EntryNameMatchFor(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (EntryNameMatch, bool, error) {
-	if tx == nil || r.Keys == nil || d == nil {
-		return EntryNameMatch{}, false, nil
+	if tx == nil || !r.nameKeysReady(d) {
+		return EntryNameMatch{}, false, ErrPERDependency
 	}
+	// 只读取已密封且姓名、证件两项齐全的原单。
 	form, err := decodeForm(d)
 	if err != nil {
 		return EntryNameMatch{}, false, nil
@@ -214,10 +344,12 @@ func (r SecretRepo) EntryNameMatchFor(ctx context.Context, tx *ent.Tx, d *ent.Hc
 	if form.Content.Fields["name"].Ref <= 0 || form.Content.Fields["identity.number"].Ref <= 0 {
 		return EntryNameMatch{}, false, nil
 	}
+	// 有密封依据时读取失败必须上抛，不能当作没有同名。
 	q, err := r.EntryIdentifier(ctx, tx, d)
 	if err != nil {
 		return EntryNameMatch{}, true, err
 	}
+	// 同一次判定与审批查重共用锁定结果。
 	m, err := EntryMatches(ctx, tx, q)
 	return m, true, err
 }

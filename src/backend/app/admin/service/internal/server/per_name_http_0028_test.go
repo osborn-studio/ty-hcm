@@ -9,11 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
-	adminserver "go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -39,12 +36,14 @@ func startNameFormalWith0037(t *testing.T, extend func([]object) []object) *form
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
 	dir := t.TempDir()
 	t.Setenv("PLAT_PER_SOURCE_DIR", dir)
+	// 目录扩展只影响动作清单，不绕过直授权限校验。
 	options := formalOptions0037{Extend: extend}
 	f := personnelFixture(t, options.catalog0037)
 	id, login := bindEditor(t, f)
 	for _, action := range []string{"entry", per.ConfigLoad, "upload", "withdraw", "verify"} {
 		perDirect(t, f, id, action)
 	}
+	// 独立核对人由正式审批夹具建立，再授予配置确认和同名核对权。
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	book := f.db.Client.HcmBook.Query().OnlyX(ctx)
 	a := approvalChecker(t, &matchEnv{"4001", f, perLoginHTTP(t, f, login), book, dir})
@@ -61,22 +60,25 @@ func TestPER0028FirstDispatchHTTP(t *testing.T) {
 	x.prepareApplicant0037(t, formalApplicant0037{Name: "同名核对员工"})
 	d := x.register0037(t)
 	v := x.fill0037(t, d)
-	row := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME")).OnlyX(x.ctx)
-	require.Equal(t, "PENDING", row.State)
-	page := nameTaskPage28(t, x.checker.call(t, "enterprise-personnel/names/tasks", object{}, 200))
-	require.Len(t, page.Items, 1)
-	task := nameTask28(t, x.checker, page.Items[0].ReviewId)
+	row := pendingNameReview28(t, x, d)
+	require.Equal(t, first.PersonID, *row.CandidateID)
+	// 核对人从 HTTP 打开任务并确认候选及原件清单，再逐件核看交结论。
+	task := openSingleNameTask28(t, x)
 	require.Len(t, task.Candidates, 1)
 	require.Equal(t, first.PersonID, task.Candidates[0].CandidateId)
 	require.NotEmpty(t, task.Originals)
-	handler := adminserver.NewPersonnelHTTP(x.platform, x.db.Client, x.keys)
-	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
-	x.http, x.reader.http, x.checker.http = handler, handler, handler
+	nameHTTP28(x)
 	decideName28(t, x.checker, task)
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	verifyPhotoFields28(t, v)
 	approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+}
+
+// openSingleNameTask28 从 HTTP 任务列表打开唯一待办并回读详情。
+func openSingleNameTask28(t *testing.T, x *formal0037) *api.NameTask {
+	t.Helper()
+	page := nameTaskPage28(t, x.checker.call(t, "enterprise-personnel/names/tasks", object{}, 200))
+	require.Len(t, page.Items, 1)
+	return nameTask28(t, x.checker, page.Items[0].ReviewId)
 }
 
 // nameTaskPage28 按真实 protojson 数字字符串解码 HTTP 回包。

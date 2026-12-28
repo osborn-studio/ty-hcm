@@ -114,24 +114,20 @@ func (t *approvalTicket) fillEntryBody(ctx context.Context, tx *ent.Tx, d *ent.H
 // dispatchSources 门店范围按候选实际归属重算，核对人须覆盖整组候选和本店。
 func dispatchSources(ctx context.Context, tx *ent.Tx, t *approvalTicket, in data.NameDispatch) ([]perstore.NameSource, error) {
 	d := in.Docket
-	ids := make([]int64, 0, len(in.Set.Rows))
-	for _, v := range in.Set.Rows {
-		ids = append(ids, v.ID)
-	}
 	// 候选行必须整组存在，缺一人即视为暂无可派来源。
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(d.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
-	if err != nil || len(rows) != len(ids) {
+	rows, err := dispatchPeople(ctx, tx, d, in.Set.Rows)
+	if err != nil {
 		return nil, err
 	}
 	b, err := tx.HcmPersonBinding.Get(ctx, d.OwnerBindingID)
 	if err != nil {
 		return nil, err
 	}
-	// 核对自己提交或经办的单据，整条经办链都进入回避范围。
 	parties, err := perstore.LoadParties(ctx, tx, d)
 	if err != nil {
 		return nil, err
 	}
+	// 核对自己提交或经办的单据，整条经办链都进入回避范围。
 	op := &perstore.Takeover{Docket: d, Parties: parties, Aliases: t.aliases,
 		Next: flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: d.OwnerBindingID, PersonKey: b.PersonKey}}
 	if err = t.candidateStores(op, rows); err != nil {
@@ -139,4 +135,17 @@ func dispatchSources(ctx context.Context, tx *ent.Tx, t *approvalTicket, in data
 	}
 	t.nameReviewers(op, rows)
 	return op.Reviewers, nil
+}
+
+// dispatchPeople 按冻结候选号取回整组人员，任一缺失都不派发。
+func dispatchPeople(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate) ([]*ent.HcmPerPerson, error) {
+	ids := make([]int64, 0, len(cands))
+	for _, v := range cands {
+		ids = append(ids, v.ID)
+	}
+	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(d.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
+	if err != nil || len(rows) != len(ids) {
+		return nil, err
+	}
+	return rows, nil
 }

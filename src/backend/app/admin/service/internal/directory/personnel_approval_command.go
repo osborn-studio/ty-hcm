@@ -19,6 +19,10 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if err != nil || fmt.Sprint(id) != q.CaseId {
 		return nil, ErrInvalid
 	}
+	// 受阻同名组重派不生成审批步骤，仍走人员企业锁和命令。
+	if q.Action == "REDISPATCH" {
+		return w.redispatchName(ctx, id, q, write)
+	}
 	// 接手只变更办理记录，不执行审批的换人重开逻辑。
 	if q.Action == "TAKEOVER" {
 		return w.takeover(ctx, id, q, write)
@@ -77,7 +81,7 @@ func (t *approvalTicket) legacyApprovalLookup(q *api.PersonnelApprovalAction, wr
 
 // validApproval 预览不受理也不允许预先指定凭据。
 func validApproval(q *api.PersonnelApprovalAction, write bool) bool {
-	if !slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN", "WITHDRAW", "REVISE", "SUSPEND", "REASSIGN", "EXCEPTION_RETURN"}, q.Action) {
+	if !slices.Contains([]string{"SUBMIT", "APPROVE", "RETURN", "WITHDRAW", "REVISE", "SUSPEND", "REASSIGN", "REDISPATCH", "EXCEPTION_RETURN"}, q.Action) {
 		return false
 	}
 	reason := q.Action == "RETURN" || q.Action == "EXCEPTION_RETURN"
@@ -234,12 +238,6 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	// 旧权限、路由、版本和原件都使旧预览失效。
 	if t.proof != q.Proof {
 		return nil, ErrConflict
-	}
-	if t.nameReissue {
-		if err = t.reissueNames(req); err != nil {
-			return nil, err
-		}
-		return t.receipt(), nil
 	}
 	before := t.Value.Version
 	if err = t.persistMove(move, q); err != nil {

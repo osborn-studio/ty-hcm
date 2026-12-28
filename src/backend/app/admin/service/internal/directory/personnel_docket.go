@@ -103,7 +103,7 @@ func (t *approvalTicket) checkHandledEntry(d *ent.HcmPerDocket, action string) e
 	if err := t.approvalPeriods(d, action); err != nil {
 		return err
 	}
-	if action == "APPROVE" && t.row.FormKey == "entry" {
+	if action == "APPROVE" && t.row.FormKey == "entry" && d.OwnerEpoch > 1 {
 		return t.namesReady()
 	}
 	return nil

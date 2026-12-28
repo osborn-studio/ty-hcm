@@ -76,6 +76,7 @@ func (in nameRefreshInput) one(d *ent.HcmPerDocket) error {
 	if err != nil || !nameRefreshStage(row.ApprovalState, d.Stage) {
 		return err
 	}
+	// 当前组行和已留证据决定是否属于本阶段可重查的单。
 	rows, err := in.active(d)
 	if err != nil {
 		return err
@@ -86,6 +87,7 @@ func (in nameRefreshInput) one(d *ent.HcmPerDocket) error {
 			return err
 		}
 	}
+	// 只有组摘要变化才作废旧组，未变化保持原住。
 	st, err := in.rebuild(d, rows)
 	if err != nil || !st.changed {
 		return err
@@ -115,30 +117,50 @@ func (in nameRefreshInput) hasSet(d *ent.HcmPerDocket) (bool, error) {
 
 // rebuild 由来源适配器重建当前组并与冻结摘要比对。
 func (in nameRefreshInput) rebuild(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) (nameRefreshState, error) {
-	review := &ent.HcmPerReview{TenantID: d.TenantID, BookID: d.BookID, RevisionID: d.RevisionID, Kind: "NAME"}
-	if len(rows) > 0 {
-		review = rows[0]
-	}
+	review := nameReviewSeed(d, rows)
 	src, srcDoc, err := data.NameSourceForReview(in.ticket.ctx, in.ticket.Tx.Client(), review)
 	if err != nil || srcDoc == nil || srcDoc.ID != d.ID {
 		return nameRefreshState{}, nil
 	}
-	input := data.NameSourceInput{Review: review, Docket: d, Store: in.store, At: in.at}
-	q, err := src.Query(in.ticket.ctx, in.ticket.Tx, input)
-	if err != nil {
-		return nameRefreshState{}, err
-	}
-	set, err := src.Candidates(in.ticket.ctx, in.ticket.Tx, input, q)
+	// 来源原单必须就是当前原单，再按最新资料重建整组。
+	q, set, err := in.sourceSet(src, review, d)
 	if err != nil {
 		return nameRefreshState{}, err
 	}
 	st := nameRefreshState{src: src, review: review, query: q, set: set, rows: rows}
-	if len(rows) == 0 {
-		st.changed = len(set.Rows) > 0
-		return st, nil
+	return markNameRefresh(st, rows), nil
+}
+
+// nameReviewSeed 有当前组时沿用首行核对行，没有时只按原单定位来源。
+func nameReviewSeed(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) *ent.HcmPerReview {
+	if len(rows) > 0 {
+		return rows[0]
 	}
-	st.changed = rows[0].SetDigest == nil || set.Digest() != *rows[0].SetDigest
-	return st, nil
+	return &ent.HcmPerReview{TenantID: d.TenantID, BookID: d.BookID, RevisionID: d.RevisionID, Kind: "NAME"}
+}
+
+// sourceSet 用已注册来源适配器重查条件与候选全集。
+func (in nameRefreshInput) sourceSet(src data.NameSource, review *ent.HcmPerReview, d *ent.HcmPerDocket) (data.CandidateQuery, perstore.CandidateSet, error) {
+	input := data.NameSourceInput{Review: review, Docket: d, Store: in.store, At: in.at}
+	q, err := src.Query(in.ticket.ctx, in.ticket.Tx, input)
+	if err != nil {
+		return data.CandidateQuery{}, perstore.CandidateSet{}, err
+	}
+	set, err := src.Candidates(in.ticket.ctx, in.ticket.Tx, input, q)
+	if err != nil {
+		return data.CandidateQuery{}, perstore.CandidateSet{}, err
+	}
+	return q, set, nil
+}
+
+// markNameRefresh 空组只有出现新候选才算变化，已有组比对整组摘要。
+func markNameRefresh(st nameRefreshState, rows []*ent.HcmPerReview) nameRefreshState {
+	if len(rows) == 0 {
+		st.changed = len(st.set.Rows) > 0
+		return st
+	}
+	st.changed = rows[0].SetDigest == nil || st.set.Digest() != *rows[0].SetDigest
+	return st
 }
 
 // redispatch 同一事务作废旧组、升组代并创建新一代核对行和任务池。
@@ -146,26 +168,43 @@ func (in nameRefreshInput) redispatch(d *ent.HcmPerDocket, st nameRefreshState) 
 	if err := in.expire(d, st.rows); err != nil {
 		return err
 	}
-	n, err := in.ticket.Tx.HcmPerDocket.Update().Where(dk.ID(d.ID), dk.TenantID(d.TenantID), dk.Version(d.Version), dk.MatchEpoch(d.MatchEpoch)).
-		AddMatchEpoch(1).AddVersion(1).SetUpdatedAt(in.at).Save(in.ticket.ctx)
+	next, err := in.nextDocket(d)
 	if err != nil {
 		return err
 	}
+	// 新代重新取候选和来源，旧代任务池不再使用。
+	return in.writeNext(st, next)
+}
+
+// nextDocket 按锁内版本升一个代次并返回新快照。
+func (in nameRefreshInput) nextDocket(d *ent.HcmPerDocket) (*ent.HcmPerDocket, error) {
+	n, err := in.ticket.Tx.HcmPerDocket.Update().Where(dk.ID(d.ID), dk.TenantID(d.TenantID), dk.Version(d.Version), dk.MatchEpoch(d.MatchEpoch)).
+		AddMatchEpoch(1).AddVersion(1).SetUpdatedAt(in.at).Save(in.ticket.ctx)
+	if err != nil {
+		return nil, err
+	}
 	if n != 1 {
-		return roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
 	next := *d
 	next.MatchEpoch, next.Version = d.MatchEpoch+1, d.Version+1
-	input := data.NameSourceInput{Review: st.review, Docket: &next, Store: in.store, At: in.at}
+	return &next, nil
+}
+
+// writeNext 按新代次重建摘要后派发来源并写新组。
+func (in nameRefreshInput) writeNext(st nameRefreshState, next *ent.HcmPerDocket) error {
+	input := data.NameSourceInput{Review: st.review, Docket: next, Store: in.store, At: in.at}
 	set, err := st.src.Candidates(in.ticket.ctx, in.ticket.Tx, input, st.query)
 	if err != nil {
 		return err
 	}
-	sources, err := DispatchNameReviewers(in.ticket.ctx, in.ticket.Tx, data.NameDispatch{Docket: &next, Set: set, At: in.at})
+	// 来源按新代候选集重算，合格人为空时写受阻行。
+	sources, err := DispatchNameReviewers(in.ticket.ctx, in.ticket.Tx, data.NameDispatch{Docket: next, Set: set, At: in.at})
 	if err != nil {
 		return err
 	}
-	return in.store.WriteNameReviews(in.ticket.ctx, in.ticket.Tx, &next, set, sources, in.cmd, in.at)
+	return in.store.WriteNameReviews(in.ticket.ctx, in.ticket.Tx,
+		data.NameReviewWrite{Docket: next, Set: set, Sources: sources, Cmd: in.cmd, At: in.at})
 }
 
 // expire 只核销旧组状态并关闭池，不清除原意见、证明和核看记录。
@@ -177,6 +216,7 @@ func (in nameRefreshInput) expire(d *ent.HcmPerDocket, rows []*ent.HcmPerReview)
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
+	// 旧组只标失效，原意见、证据和核看记录仍保留。
 	n, err := in.ticket.Tx.HcmPerReview.Update().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.IDIn(ids...), r.StateNEQ("INVALID")).
 		SetState("INVALID").SetUpdatedAt(in.at).AddVersion(1).Save(in.ticket.ctx)
 	if err != nil {

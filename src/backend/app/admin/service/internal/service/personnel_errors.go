@@ -36,8 +36,6 @@ func personnelStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "原审批步骤已停用，请重新发布审批规则。")
 	case errors.Is(err, directory.ErrLegacyDisabled):
 		return kerr.Conflict("PER_LEGACY_DISABLED", "旧入口已停用，请使用新流程。已受理请求可按原请求号回查。")
-	case errors.Is(err, directory.ErrNameReviewersMissing):
-		return kerr.Conflict("PER_CONFLICT", "没有合格的同名核对人，请补人后重试。")
 	default:
 		return personnelAccessStatus(err)
 	}

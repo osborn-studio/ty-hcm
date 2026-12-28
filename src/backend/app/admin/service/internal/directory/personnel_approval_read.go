@@ -38,7 +38,6 @@ type approvalTicket struct {
 	docketBasis *docketSnapshot         // 送审时锁内重读，预览和入库必须一致。
 	owners      *caseOwners             // 同根历代经办及现时办理身份。
 	receiving   *api.PersonnelDraftData // 接收确认的限定回执，原号回查也不能展示整份异动。
-	nameReissue bool                    // 审批或执行前同名候选变化，写事务须先升代重派。
 }
 
 // approvalTickets 仅读当前修订，工作台和具体办理复用同一选账限定。
