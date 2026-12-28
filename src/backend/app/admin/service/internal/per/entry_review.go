@@ -81,3 +81,15 @@ func EntryCorrectionField(key string) string {
 func EntryCorrected(item string, changed []string) bool {
 	return slices.Contains(changed, EntryCorrectionField(item)) || item == "bank.holder" && slices.Contains(changed, "name")
 }
+
+// EntryWritable 发单和切换填写方式都按门店本人填写矩阵确定初始业务范围。
+func (m FieldMatrix) EntryWritable() []string {
+	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"}
+	var out []string
+	for _, field := range fields {
+		if m.Allows("selfFill", field, true) {
+			out = append(out, field)
+		}
+	}
+	return out
+}

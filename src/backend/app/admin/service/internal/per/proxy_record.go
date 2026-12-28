@@ -21,8 +21,16 @@ type ProxyRecord struct {
 	Edition    int64     // 代录资料版
 }
 
+// ProxyRenewal 共用资料换版时由原单记录的待重核起点，不能由提交方指定。
+type ProxyRenewal struct {
+	Revision int64 // 原业务修订
+	Owner    int64 // 换版时的经办代
+	Fill     int64 // 换版前的填写代
+}
+
 // ProxyAction 针对已锁原单当前版本，报错与核实说明只传引用。
 type ProxyAction struct {
+	Handler   string     // 原单核实责任人，接手后与历史代录人分开
 	Kind      string     // 确认、报错、修改、核实或当面核对
 	Actor     string     // 实际办理人
 	Stage     string     // 当前步骤
@@ -84,14 +92,24 @@ func (p ProxyRecord) Decide(a ProxyAction) (ProxyRecord, error) {
 	return p.arrivalDecision(a)
 }
 
-// arrivalDecision 到岗前仅允许当面核对或有误重开。
+// arrivalDecision 当面核对不能冲销异议，当前经办核实后保留原代录人。
 func (p ProxyRecord) arrivalDecision(a ProxyAction) (ProxyRecord, error) {
 	if a.Kind == "WITNESS" && a.Stage == "ARRIVAL" && (p.Response == "UNCONFIRMED" || p.Response == "UPHELD" || p.Response == "CORRECTED") && a.witness(p.Subject) {
 		p.Response = "WITNESSED"
 		return p, nil
 	}
-	// 已核实有误只能终止本次并重开，不得写成核实无误。
-	if a.Kind == "REOPEN" && a.Stage == "ARRIVAL" && a.Actor == p.Clerk && p.Response == "DISPUTED" && a.ReasonRef > 0 {
+	handler := a.Handler
+	if handler == "" {
+		handler = p.Clerk
+	}
+	if a.Stage != "ARRIVAL" || a.Actor != handler || p.Response != "DISPUTED" || a.ReasonRef <= 0 {
+		return ProxyRecord{}, orgfacts.ErrInvalid
+	}
+	// 核实无误仍需本人认可，查实有误只记录须另办终止重开。
+	if a.Kind == "UPHOLD" {
+		return p.review(a)
+	}
+	if a.Kind == "REOPEN" {
 		p.Response = "REOPEN"
 		return p, nil
 	}

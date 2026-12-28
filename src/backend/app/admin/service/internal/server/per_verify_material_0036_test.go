@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"testing"
 
@@ -145,6 +146,10 @@ func TestPER0036VerifyReadRights(t *testing.T) {
 	if out["stage"] != "VERIFY" || len(out["items"].([]any)) != 10 {
 		t.Fatal("回读缺核验阶段或应核项")
 	}
+	// 状态回读不得顺带返回原件或正文。
+	require.Empty(t, out["values"])
+	require.Empty(t, out["originals"])
+	o.checker.call(t, verifyPath+"read", object{"caseId": q["caseId"], "purpose": "VERIFY"}, 403)
 	o.checker.call(t, verifyPath+"material/view", o.viewTarget(), 403)
 	revokeEntry(t, o.fixture, id, grant)
 	o.checker.call(t, verifyPath+"read", q, 403)

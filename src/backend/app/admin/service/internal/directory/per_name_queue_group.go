@@ -70,7 +70,19 @@ func (b *nameQueue) rebuild() error {
 				others = append(others, v.ID)
 			}
 		}
-		g.indexCandidates()
+	}
+	return b.indexGroups(others)
+}
+
+// indexGroups 授权历史段在本次请求内共用，不纳入原单冻结摘要。
+func (b *nameQueue) indexGroups(others []int64) error {
+	if err := b.queuePeriods(); err != nil {
+		return err
+	}
+	for _, g := range b.groups {
+		if g.approvalTicket != nil && len(g.rows) > 0 {
+			g.indexCandidates()
+		}
 	}
 	return b.externalPeople(others)
 }

@@ -6073,6 +6073,19 @@ components:
                 edition:
                     type: string
             description: 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+        EntryOriginalRef:
+            type: object
+            properties:
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                category:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+            description: 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
         EntryProxyReason:
             type: object
             properties:
@@ -6198,6 +6211,24 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/EntryVerifyItemView'
+                originals:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryOriginalRef'
+                values:
+                    type: object
+                    additionalProperties:
+                        type: string
+                disputed:
+                    type: array
+                    items:
+                        type: string
+                checked:
+                    type: object
+                    additionalProperties:
+                        type: string
+                proxyReason:
+                    type: string
             description: 当前核验状态投影，不含工资、编制、查重和内部意见。
         EntryVerifyItemView:
             type: object
@@ -6223,6 +6254,9 @@ components:
             properties:
                 caseId:
                     type: string
+                purpose:
+                    type: string
+                    description: 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
             description: 经办回读当前核验状态，只按原单定位。
         EntryVerifyReceipt:
             type: object
@@ -6922,6 +6956,17 @@ components:
                 task:
                     $ref: '#/components/schemas/NameTask'
             description: NameDecisionReply 回读竞争后的任务状态。
+        NameDocument:
+            type: object
+            properties:
+                category:
+                    type: string
+                extension:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+            description: 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
         NameEmployment:
             type: object
             properties:
@@ -6991,6 +7036,19 @@ components:
                     type: string
                     description: 候选旧档。NEVER 从未收取，PURGED 已清除。
             description: NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+        NameSupplement:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                expected:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                basis:
+                    type: string
+            description: 经办补交的核实依据与退补任务逐一对应。
         NameTask:
             type: object
             properties:
@@ -7024,6 +7082,12 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/NameRosterDetail'
                     description: 仅当前候选的无照片核证详情，列表不返回。
+                supplementReason:
+                    type: string
+                supplementBasis:
+                    type: string
+                documentRequired:
+                    type: boolean
             description: NameTask 一次待核候选及其当前结论。
         NameTaskPage:
             type: object
@@ -7032,11 +7096,25 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/NameTask'
+                caseId:
+                    type: string
+                    description: 仅退补经办视图返回重派所需的当前原单版本。
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
             description: NameTaskPage 仅返回当前账号有资格的待办。
         NameTaskQuery:
             type: object
             properties:
                 reviewId:
+                    type: string
+                supplementCaseId:
+                    type: string
+                supplementGroupId:
                     type: string
             description: NameTaskQuery 查询本人待办或指定任务。
         OpeningReply:
@@ -7340,6 +7418,13 @@ components:
                     type: integer
                     description: 仅接手时指定新经办成员，绑定和资格由服务器重查。
                     format: uint32
+                nameSupplements:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameSupplement'
+                    description: 仅 REDISPATCH 补交当代全部退补项，不修改原申请。
+                nameDocument:
+                    $ref: '#/components/schemas/NameDocument'
             description: 只接受已保存的当前单据，提交人与候选人由服务端确定。
         PersonnelApprovalReceipt:
             type: object
@@ -8922,6 +9007,8 @@ components:
                     type: string
                 expiryNote:
                     type: string
+                nameDocument:
+                    $ref: '#/components/schemas/NameDocument'
             description: 姓名和证件更正只发起独立审批，不直接改现值。
         ProfileMaterialUpload:
             type: object

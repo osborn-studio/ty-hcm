@@ -29,9 +29,18 @@ type FormTarget struct {
 
 // FormValue 仅保存字段密文或材料集合的不可变版引用。
 type FormValue struct {
-	Ref     int64  `json:"ref,string"`     // 受控引用
-	Edition int64  `json:"edition,string"` // 字段版次
-	Source  string `json:"source"`         // 本人、代录或只读现值
+	Ref       int64  `json:"ref,string"`                 // 受控引用
+	Edition   int64  `json:"edition,string"`             // 字段版次
+	Unchanged int64  `json:"unchanged,string,omitempty"` // 整卡或证件配对重封时未变项沿用最后实际修改版
+	Source    string `json:"source"`                     // 本人、代录或只读现值
+}
+
+// ChangedEdition 对应实际改变的叶子，配对项仅换密文不构成更正。
+func (v FormValue) ChangedEdition() int64 {
+	if v.Unchanged > 0 {
+		return v.Unchanged
+	}
+	return v.Edition
 }
 
 // FormReturn 补交项以退回时的版本为基准，确认只读项不得改值。
@@ -45,6 +54,7 @@ type FormReturn struct {
 
 // FormContent 落库值只保存受控引用及核验依赖。
 type FormContent struct {
+	Renewal      *per.ProxyRenewal             `json:"renewal,omitempty"`      // 共用资料重核前件
 	Retake       bool                          `json:"retake,omitempty"`       // 最后一份工作截止后已重置本单基线。
 	Revision     int64                         `json:"revision,omitempty"`     // 原件所属的业务修订
 	Originals    per.OriginalSet               `json:"originals,omitzero"`     // 身份证明独立于银行卡
@@ -54,6 +64,7 @@ type FormContent struct {
 	Registration json.RawMessage               `json:"registration,omitempty"` // 登记表引用快照，具体核验以字段为准
 	Cards        []per.Original                `json:"cards,omitempty"`        // 本版全部卡照原件
 	Phone        *Comparison                   `json:"phone,omitempty"`        // 手机号电话核实用途与代次
+	ReviewFloor  map[string]int32              `json:"reviewFloor,omitempty"`  // 关联变更后核验代下限，与原件版号分离
 	Comparisons  map[per.PhotoField]Comparison `json:"comparisons,omitempty"`  // 与 0022 共用的逐项核验依据
 	EntryRefs                                  // 核准安排和代录记录
 	Fields       map[string]FormValue          `json:"fields,omitempty"`       // 各字段当前版本

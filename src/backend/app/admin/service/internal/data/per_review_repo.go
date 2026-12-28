@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/per"
+	"slices"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -16,6 +18,8 @@ import (
 
 // EntryReviewCommand 来自上游权限、原件、命令和本人范围复核，拒绝客户端自报身份。
 type EntryReviewCommand struct {
+	Matrix     per.FieldMatrix     // 当前门店原单业务字段，不含个人授权
+	Unchanged  []string            // 配对重封的未变叶子
 	Checked    map[string]int64    // 经办核实的只读版本，不生成本人确认
 	Tenant     int64               // 用户企业
 	Book       int64               // 目的账套
@@ -150,9 +154,30 @@ func (q EntryReviewCommand) switchWriter(f *EntryForm) error {
 		return roles.ErrInvalid
 	}
 	// 换人后重新计算写入范围及本人确认资格。
-	f.Allowed = q.Permitted
+	f.Allowed = f.writerFields(q.Matrix)
 	f.Content.Truth = 0
 	return nil
+}
+
+// writerFields 待填按发单矩阵重算，退补只列本单点名可改的项。经办自身权限只在写入时求交。
+func (f EntryForm) writerFields(matrix per.FieldMatrix) []string {
+	fields := slices.Clone(f.Allowed)
+	if f.Stage == "SUPPLEMENT" {
+		fields = nil
+		for key, item := range f.Content.Returns {
+			if entryField(key) && !item.ReadOnly && (item.Reason > 0 || item.recollects(key)) {
+				fields = append(fields, key)
+			}
+		}
+		slices.Sort(fields)
+	} else if matrix != nil {
+		fields = matrix.EntryWritable()
+	}
+	// 共用现值在任一填写方式下均只读。
+	if f.shared {
+		fields = slices.DeleteFunc(fields, sharedField)
+	}
+	return fields
 }
 
 // persist 原单与核验凭据一起提交，切步骤或填写方式必须另升代。

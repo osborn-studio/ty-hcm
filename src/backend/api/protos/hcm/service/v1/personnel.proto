@@ -2,6 +2,7 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/name_review.proto";
 import "hcm/service/v1/platform.proto";
 import "hcm/service/v1/workflow.proto";
 
@@ -200,6 +201,9 @@ message PersonnelApprovalAction {
   string execution_version = 9;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   uint32 takeover_member_id = 10;
+  // 仅 REDISPATCH 补交当代全部退补项，不修改原申请。
+  repeated NameSupplement name_supplements = 11;
+  NameDocument name_document = 12; // 姓名更正另补的本人新证件
 }
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。

@@ -112,7 +112,7 @@ func (t *approvalTicket) issuedDeclaration(d *ent.HcmPerDocket, f data.FormConte
 		if f.Truth <= 0 {
 			return ErrConflict
 		}
-		query.Where(h.ID(f.Truth), h.ActorKey(d.SubjectKey), h.PrincipalKeyIsNil(), h.EventKeyNotIn("PROXY_SAVE", "PROXY_SUBMIT", "ENTRY_REVISE"))
+		return t.issuedTruth(d, f)
 	// 实际代录人和代录原因按本次承担的办理责任确定。
 	case "PROXY":
 		if err := t.issuedProxy(d, f, query); err != nil {

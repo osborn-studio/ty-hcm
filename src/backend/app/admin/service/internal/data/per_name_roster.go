@@ -18,12 +18,13 @@ import (
 
 // nameRosterView 用名单密文定位实际打开的资料，不虚构照片或传输回执。
 type nameRosterView struct {
-	Docket         nameFact       // 本次名单原单版本
-	SheetVersion   int64          // 名单密文版本
-	CandidateState string         // 旧档缺件凭据类型
-	Sheet          int64          // 本次名单
-	State          string         // 名单一方的缺件事实
-	Proof          NamePhotoProof // 候选一方的三项依据及实际号码核对结果
+	Supplement     *nameSupplementRef `json:",omitempty"` // 仅本候选本代的经办补证
+	Docket         nameFact           // 本次名单原单版本
+	SheetVersion   int64              // 名单密文版本
+	CandidateState string             // 旧档缺件凭据类型
+	Sheet          int64              // 本次名单
+	State          string             // 名单一方的缺件事实
+	Proof          NamePhotoProof     // 候选一方的三项依据及实际号码核对结果
 }
 
 // rosterFrame 只有合法的无件名单可跳过原件逐件核看，资格和回避仍须核实。
@@ -37,11 +38,16 @@ func (p NamePacket) rosterFrame(ctx context.Context, tx *ent.Tx) (*viewFrame, er
 		return nil, err
 	}
 	f.guardCommit()
-	return p.bindRoster(f, details)
+	return p.bindRoster(ctx, f, details)
 }
 
 // bindRoster 以本代实际核对人、授权、当前候选、号码比对、核准名册和工号经历共同绑定打开记录。
-func (p NamePacket) bindRoster(f *viewFrame, details *nameRosterView) (*viewFrame, error) {
+func (p NamePacket) bindRoster(ctx context.Context, f *viewFrame, details *nameRosterView) (*viewFrame, error) {
+	var err error
+	details.Supplement, err = p.supplementRef(ctx, f.Tx)
+	if err != nil {
+		return nil, err
+	}
 	raw, err := json.Marshal([]any{f.grant, p.Command.Check.Candidate, details})
 	if err != nil {
 		return nil, err
@@ -82,7 +88,7 @@ func (p NamePacket) rosterSource(ctx context.Context, tx *ent.Tx, kind string) (
 		return nil, err
 	}
 	src, doc, err := NameSourceForReview(ctx, tx.Client(), row)
-	if err != nil || doc.Kind != kind || doc.CaseID != r.Case || doc.MatchEpoch != k.Set.Epoch || doc.SubjectKey != k.Set.Subject || doc.BasisDigest != k.Set.Basis {
+	if err != nil || !rosterKind(doc, kind) || doc.CaseID != r.Case || doc.MatchEpoch != k.Set.Epoch || doc.SubjectKey != k.Set.Subject || doc.BasisDigest != k.Set.Basis {
 		return nil, roles.ErrConflict
 	}
 	// 当前名单的核准标记必须与本组查重所用的完整条件相同。
@@ -91,6 +97,11 @@ func (p NamePacket) rosterSource(ctx context.Context, tx *ent.Tx, kind string) (
 		return nil, roles.ErrConflict
 	}
 	return doc, nil
+}
+
+// rosterKind 本人交新证只适用于入职及姓名更正，无件名单保持其独立来源。
+func rosterKind(doc *ent.HcmPerDocket, kind string) bool {
+	return doc != nil && (doc.Kind == kind || kind == "ENTRY" && doc.Kind == "IDENTITY")
 }
 
 // rosterSheet 来源适配器已按本单重读名单行，打开记录必须落在同一份仍可读的密封名单。
@@ -152,7 +163,7 @@ func (f *viewFrame) rosterHistory(ctx context.Context) ([]string, error) {
 	return []string{f.scope}, nil
 }
 
-// withNewID 入职本人新交件必须全齐。旧档缺图时，另以本次第一件新证定位名册打开记录。
+// withNewID 入职或姓名更正本人新交件必须全齐。旧档缺图时，另以本次第一件新证定位名册打开记录。
 func (p NamePacket) withNewID(ctx context.Context, tx *ent.Tx, set per.OriginalSet) (*viewFrame, error) {
 	f, err := p.Repo.authorized(ctx, tx, p.Route, set)
 	k := p.Command
@@ -171,5 +182,5 @@ func (p NamePacket) withNewID(ctx context.Context, tx *ent.Tx, set per.OriginalS
 	}
 	ref := f.pieces[0].ref
 	detail := &nameRosterView{Docket: nameFact{doc.ID, doc.Version}, Sheet: ref.ID, SheetVersion: ref.Version, State: "AVAILABLE", CandidateState: state, Proof: proof}
-	return p.bindRoster(f, detail)
+	return p.bindRoster(ctx, f, detail)
 }

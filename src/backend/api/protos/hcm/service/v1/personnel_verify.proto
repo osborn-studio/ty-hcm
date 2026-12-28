@@ -127,6 +127,16 @@ message EntryWitnessRequest {
 // 经办回读当前核验状态，只按原单定位。
 message EntryVerifyReadRequest {
   string case_id = 1;
+  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  string purpose = 2;
+}
+
+// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
+message EntryOriginalRef {
+  string asset_id = 1;
+  string edition = 2;
+  string category = 3;
+  int32 sequence = 4;
 }
 
 // 单项核验结果，说明只向有权者解封。
@@ -148,6 +158,11 @@ message EntryVerificationView {
   string confirmation = 4; // 本人未确认、本人已确认、本人说有误或已当面核对
   string dispute = 5;       // 异议处理状态
   repeated EntryVerifyItemView items = 6;
+  repeated EntryOriginalRef originals = 7; // 仅本次任务的获准原件，审批不含银行卡
+  map<string, string> values = 8; // 限本次有权核对的已填项，审批不返回
+  repeated string disputed = 9; // 逐项认可所需的原报错项目
+  map<string, int64> checked = 10; // 代录重核需要逐项确认的只读版本
+  string proxy_reason = 11; // 已签署的代录原因类别
 }
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。

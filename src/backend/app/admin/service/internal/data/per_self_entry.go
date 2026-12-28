@@ -119,6 +119,15 @@ func selfBit(key string) perstore.ProfileItems {
 	return 0
 }
 
+// IndependentPlan 新人尚无正式档案，代录与本人按同一份原单提取应补项。
+func (f EntryForm) IndependentPlan() perstore.EntryPlan {
+	plan := perstore.EntryPlan{Stage: f.Stage}
+	if f.Stage == "FILL" || f.Stage == "SUPPLEMENT" {
+		plan.Collect = returns(f.Content.Returns)
+	}
+	return plan
+}
+
 // returns 只把仍需本人改动的补交项计为待补。
 func returns(items map[string]FormReturn) perstore.ProfileItems {
 	var out perstore.ProfileItems
@@ -512,12 +521,8 @@ func (e SelfEntry) ArrivalFact(ctx context.Context, tx *ent.Tx) (string, error) 
 
 // Plan 本人当前步骤只按档案差异和本单待补项计算，在审时同样复核共用资料是否变化。
 func (e SelfEntry) Plan(ctx context.Context, tx *ent.Tx, store SecretRepo) (perstore.EntryPlan, error) {
-	stage := e.Form.Stage
 	if e.Row.PersonID == nil {
-		if stage != "FILL" && stage != "SUPPLEMENT" {
-			return perstore.EntryPlan{Stage: stage}, nil
-		}
-		return perstore.EntryPlan{Stage: stage, Collect: returns(e.Form.Content.Returns)}, nil
+		return e.Form.IndependentPlan(), nil
 	}
 	k := EntryProfileCheck{Operator: EntryOperator{Actor: e.Actor(), Binding: e.binding(), Person: e.Row.SubjectKey,
 		At: time.Now().UTC()}, Revision: e.Row.RevisionID, Root: *e.Row.PersonID,
@@ -543,7 +548,7 @@ func (e SelfEntry) enforcePlan(ctx context.Context, tx *ent.Tx, store SecretRepo
 		values[key] = 0
 	}
 	scope := entryReviewScope{tenant: e.Row.TenantID, book: e.Row.BookID, revision: e.Row.RevisionID}
-	return scope.invalidateItems(ctx, tx, values)
+	return scope.invalidateItems(ctx, tx, values, &e.Form.Content)
 }
 
 // planKeys 将差异位映射到原核验项，联动范围由同一 EntryRecheck 展开。
@@ -809,6 +814,13 @@ func (e SelfEntry) SaveAnswer(ctx context.Context, w SelfAnswerWrite) error {
 	}
 	event := perstore.ProxyEvent{Command: cmd, Action: per.ProxyAction{Kind: w.Action, ReasonRef: ref, Checked: w.Checked},
 		Actor: flow.Actor{MemberID: uint32(e.Access.MemberID), BindingID: e.binding(), PersonKey: e.Row.SubjectKey}}
+	// 记录提出异议的字段版本，后续暂存不得挪动更正起点。
+	if w.Action == "DISPUTE" {
+		event.Reported = map[string]int64{}
+		for key, value := range e.Form.Content.Fields {
+			event.Reported[key] = value.ChangedEdition()
+		}
+	}
 	return event.Append(ctx, w.TX, e.Row)
 }
 

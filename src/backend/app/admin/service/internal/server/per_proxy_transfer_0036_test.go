@@ -150,11 +150,18 @@ func (s *takeoverSample) arrivalProxy0036(t *testing.T, self roles.Actor) {
 	if !s.status0036(t, actor).Ready() {
 		t.Fatal("本人重认后仍无法核实")
 	}
+	// 已批接手后查实有误，仍由接手人留证，不覆盖原代录人。
+	s.proxy0036(t, self, "DISPUTE")
+	s.proxy0036(t, actor, "REOPEN")
+	after := s.status0036(t, actor)
+	if after.Clerk != v.Clerk || after.Response != "REOPEN" || after.Ready() {
+		t.Fatal("接手核实未阻断到岗或覆盖了历史代录人")
+	}
 }
 
 // proxyReason0036 异议及核实各自绑定当次独立的密封说明。
 func proxyReason0036(ctx context.Context, tx *ent.Tx, q *perstore.ProxyEvent) error {
-	if q.Action.Kind != "DISPUTE" && q.Action.Kind != "UPHOLD" {
+	if q.Action.Kind != "DISPUTE" && q.Action.Kind != "UPHOLD" && q.Action.Kind != "REOPEN" {
 		return nil
 	}
 	k := per.EnvelopeKeys{Tenant: 1, Version: 1}

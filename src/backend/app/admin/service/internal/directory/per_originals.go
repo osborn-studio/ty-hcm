@@ -127,7 +127,11 @@ func (x *workSession) approvalViewRoute(id int64) (per.ViewRoute, error) {
 	if err != nil || len(rows) != 1 {
 		return per.ViewRoute{}, ErrForbidden
 	}
-	t := rows[0]
+	return rows[0].approvalOriginalRoute()
+}
+
+// approvalOriginalRoute 原件清单与单件查看共用当前修订和开放池定位。
+func (t *approvalTicket) approvalOriginalRoute() (per.ViewRoute, error) {
 	// 冻结规则先于池定位解析，当前任务和本人候选来源都由锁内重建。
 	if t.selectRule() != nil || t.pool == nil || t.pool.task == nil || t.pool.chosen == nil || t.me == nil || t.sourceKind() != "ENTRY" ||
 		t.entryStore(t.body.Object) != t.body.Store || !t.matchesDocket(t.pool.docket) {

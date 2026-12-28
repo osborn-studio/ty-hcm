@@ -16,6 +16,9 @@ import (
 
 // ListNameTasks 仅列当前账号未关闭的待核任务，版本和代次随行返回。
 func (w Workflow) ListNameTasks(ctx context.Context, q *api.NameTaskQuery) (*api.NameTaskPage, error) {
+	if q.GetSupplementCaseId() != 0 || q.GetSupplementGroupId() != 0 {
+		return w.nameSupplements(ctx, q)
+	}
 	var out *api.NameTaskPage
 	err := w.run(ctx, false, false, func(x *workSession) error {
 		rows, err := x.namePoolRows(q.GetReviewId())
@@ -45,7 +48,7 @@ func (w Workflow) GetNameTask(ctx context.Context, q *api.NameTaskQuery) (*api.N
 
 // getNameTask 校验编号并只读取本人未关闭池行，再补充本任务原件清单。
 func (x *workSession) getNameTask(q *api.NameTaskQuery) (*api.NameTask, error) {
-	if q.GetReviewId() <= 0 {
+	if q.GetReviewId() <= 0 || q.GetSupplementCaseId() != 0 || q.GetSupplementGroupId() != 0 {
 		return nil, roles.ErrInvalid
 	}
 	rows, err := x.namePools(q.GetReviewId())
@@ -169,6 +172,7 @@ func (x *workSession) nameTaskFiles(p *ent.HcmPerTaskPool, out *api.NameTask) er
 	if err != nil {
 		return err
 	}
+	out.DocumentRequired, out.SupplementBasis = detail.DocumentRequired, detail.SupplementBasis
 	out.Originals = nameOriginalRefs(detail.Files)
 	if detail.Roster != nil {
 		applyRosterDetail(out, detail.Roster)

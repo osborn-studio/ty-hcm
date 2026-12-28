@@ -90,7 +90,7 @@ func (q EntryReviewCommand) finishProxy(ctx context.Context, tx *ent.Tx, f *Entr
 		f.Stage, f.Allowed, f.Content.Returns = "VERIFY", nil, nil
 	}
 	k := entryReviewScope{tenant: q.Tenant, book: q.Book, revision: q.Target.Revision}
-	return k.invalidateItems(ctx, tx, q.Values)
+	return k.invalidateItems(ctx, tx, q.Values, &f.Content)
 }
 
 // merge 只修改有权处理的字段，保留原受控值的历史依据。
@@ -103,7 +103,12 @@ func (q EntryReviewCommand) merge(f *EntryForm) error {
 		if (f.Stage == "FILL" || f.Stage == "SUPPLEMENT") && !f.CanEdit(key) {
 			return roles.ErrForbidden
 		}
-		f.Content.Fields[key] = FormValue{Ref: ref, Source: "PROXY", Edition: old.Edition + 1}
+		// 配对重封时，未改项仍按上一次真正修改的版次判断异议是否解决。
+		value := FormValue{Ref: ref, Source: "PROXY", Edition: old.Edition + 1}
+		if slices.Contains(q.Unchanged, key) {
+			value.Unchanged = old.ChangedEdition()
+		}
+		f.Content.Fields[key] = value
 	}
 	return nil
 }
@@ -122,7 +127,7 @@ type entryReviewScope struct {
 }
 
 // invalidateItems 只撤销本企业、原账套下同一修订的关联核验。
-func (k entryReviewScope) invalidateItems(ctx context.Context, tx *ent.Tx, values map[string]int64) error {
+func (k entryReviewScope) invalidateItems(ctx context.Context, tx *ent.Tx, values map[string]int64, form *FormContent) error {
 	if len(values) == 0 {
 		return nil
 	}
@@ -130,9 +135,42 @@ func (k entryReviewScope) invalidateItems(ctx context.Context, tx *ent.Tx, value
 	if err != nil {
 		return err
 	}
+	// 只为有历史结论的项目提升核验代，不改变原件版和补交版。
+	rows, err := tx.HcmPerReview.Query().Where(r.TenantID(k.tenant), r.BookID(k.book), r.RevisionID(k.revision), r.Kind("FIELD"), r.ObjectKeyIn(keys...)).
+		Select(r.FieldObjectKey, r.FieldGeneration).All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		form.nextReview(row.ObjectKey, row.Generation)
+	}
 	// 旧操作人、决定及实际核看证据仍在原行。
 	return tx.HcmPerReview.Update().Where(r.TenantID(k.tenant), r.BookID(k.book), r.RevisionID(k.revision), r.Kind("FIELD"), r.ObjectKeyIn(keys...), r.StateNEQ("INVALID")).
 		SetState("INVALID").AddVersion(1).Exec(ctx)
+}
+
+// nextReview 受联动影响的七项比对与识别任务共用代次，整件独立重核。
+func (c *FormContent) nextReview(key string, previous int32) {
+	if field := reviewPhotoField(key); field != "" {
+		if item, ok := c.Comparisons[field]; ok && item.Generation <= previous {
+			item.Generation = previous + 1
+			c.Comparisons[field] = item
+		}
+		return
+	}
+	if c.ReviewFloor == nil {
+		c.ReviewFloor = map[string]int32{}
+	}
+	c.ReviewFloor[key] = max(c.ReviewFloor[key], previous+1)
+}
+
+// ReviewGeneration 非比对项目随字段版本更新，整卡联动还需超过旧核验代。
+func (c FormContent) ReviewGeneration(key string) int32 {
+	edition := c.Fields[key].Edition
+	if edition <= 0 || edition >= 1<<31-1 {
+		edition = 1
+	}
+	return max(int32(edition), c.ReviewFloor[key])
 }
 
 // check 一次核验批量写入，不能在同一次提交中更改值或覆盖之前的结论。
@@ -155,7 +193,16 @@ func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, material *mat
 		}
 		rows = append(rows, q.row(tx, item))
 	}
+	f.resumeReturnedReview()
 	return tx.HcmPerReview.CreateBulk(rows...).Exec(ctx)
+}
+
+// resumeReturnedReview 重核通过与点名补交走不同的后续步骤。
+func (f *EntryForm) resumeReturnedReview() {
+	// 审批退回的本人稿首次复核通过即回到待核验，已点名补交的仍留在补交。
+	if f.Stage == "RETURNED" && f.Mode == "SELF" && f.Content.Offer > 0 {
+		f.Stage = "VERIFY"
+	}
 }
 
 // checkVersions 通过和退回均不能被追加核验覆盖，旧代审查件不可复活。

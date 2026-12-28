@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
+	"maps"
 	"slices"
 	"time"
 )
@@ -32,7 +33,7 @@ func (x *workSession) namePeriods(c *perstore.Candidate, set perstore.CandidateS
 		return err
 	}
 	scope := namePeriodScope{workSession: x, day: day, jobs: map[int64]*ent.HcmPerEmployment{}}
-	if err = scope.periods(c, set.Tenant); err != nil {
+	if err = scope.periods([]*perstore.Candidate{c}, set.Tenant); err != nil {
 		return err
 	}
 	// 后续每一步取同一候选的授权期间，空结果也不能回退到所有工作。
@@ -45,9 +46,9 @@ func (x *workSession) namePeriods(c *perstore.Candidate, set perstore.CandidateS
 }
 
 // periods 历史主岗只认本账套真实工作，跨账须另有权限。
-func (n *namePeriodScope) periods(c *perstore.Candidate, tenant int64) error {
-	c.History = []perstore.NamePeriod{}
-	rows, err := n.Tx.HcmPerEmployment.Query().Where(e.TenantID(tenant), e.PersonIDIn(c.ID, c.Root), e.OriginBookID(int64(n.Actor.BookID))).ForShare().All(n.ctx)
+func (n *namePeriodScope) periods(candidates []*perstore.Candidate, tenant int64) error {
+	byPerson := periodCandidates(candidates)
+	rows, err := n.Tx.HcmPerEmployment.Query().Where(e.TenantID(tenant), e.PersonIDIn(slices.Sorted(maps.Keys(byPerson))...), e.OriginBookID(int64(n.Actor.BookID))).ForShare().All(n.ctx)
 	if err != nil || len(rows) == 0 {
 		return err
 	}
@@ -62,9 +63,47 @@ func (n *namePeriodScope) periods(c *perstore.Candidate, tenant int64) error {
 		return err
 	}
 	for _, part := range parts {
-		n.include(c, part)
+		for _, c := range byPerson[n.jobs[part.EmploymentID].PersonID] {
+			n.include(c, part)
+		}
 	}
 	return nil
+}
+
+// periodCandidates 多份申请可命中同一原档，沿每份在办组的实际工作分别核权。
+func periodCandidates(rows []*perstore.Candidate) map[int64][]*perstore.Candidate {
+	out := map[int64][]*perstore.Candidate{}
+	for _, c := range rows {
+		c.History = []perstore.NamePeriod{}
+		out[c.ID] = append(out[c.ID], c)
+		if c.Root != c.ID {
+			out[c.Root] = append(out[c.Root], c)
+		}
+	}
+	return out
+}
+
+// queuePeriods 批量为无现职的缺图候选补上本次可见的历史期间，现职仍用原核验范围。
+func (b *nameQueue) queuePeriods() error {
+	var rows []*perstore.Candidate
+	for _, g := range b.groups {
+		for i := range g.set.Rows {
+			c := &g.set.Rows[i]
+			if len(c.Works) == 0 && (c.Photo == "NEVER" || c.Photo == "PURGED") {
+				rows = append(rows, c)
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	// 列表和详情都按当前账套的业务日核准历史主岗。
+	day, err := orgclock.Day(b.Now, b.team.Book.TimeZone)
+	if err != nil {
+		return err
+	}
+	n := namePeriodScope{workSession: b.workSession, day: day, jobs: map[int64]*ent.HcmPerEmployment{}}
+	return n.periods(rows, int64(b.Actor.TenantID))
 }
 
 // index 工作和公司仅取候选原档或其当前根。

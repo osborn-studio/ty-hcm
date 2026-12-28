@@ -140,7 +140,12 @@ func validNameDecision(in *api.NameDecision) bool {
 		return false
 	}
 	reason := in.GetReason()
-	return (in.GetVerdict() == "SAME" || in.GetVerdict() == "DIFFERENT") && reason != "" && strings.TrimSpace(reason) == reason &&
+	return (in.GetVerdict() == "SAME" || in.GetVerdict() == "DIFFERENT" || in.GetVerdict() == "SUPPLEMENT") && validNameNote(reason)
+}
+
+// validNameNote 核对人和经办的说明都不能省略、超限或带空字节。
+func validNameNote(reason string) bool {
+	return reason != "" && strings.TrimSpace(reason) == reason &&
 		!strings.ContainsRune(reason, 0) && utf8.RuneCountInString(reason) <= 500
 }
 

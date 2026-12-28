@@ -3,7 +3,9 @@ package perstore
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/per"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
@@ -48,10 +50,38 @@ func originalProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, 
 	return *d.WriterRef == id || *d.WriterRef == "binding:"+id, nil
 }
 
-// continued 原代录证据仅在有完整接手轨迹、两代同步变化时可延续，其他失效一律保留。
+// renew 原签名只作更正前件。补交、重送各升一代，原确认不能传入新版。
+func (v *proxyBasis) renew(d *ent.HcmPerDocket) bool {
+	var form struct {
+		Renewal *per.ProxyRenewal `json:"renewal"`
+	}
+	if json.Unmarshal(d.Form, &form) != nil || form.Renewal == nil {
+		return false
+	}
+	p, r := &v.Record, form.Renewal
+	if r.Revision != d.RevisionID || r.Owner != d.OwnerEpoch || !p.Current(r.Owner, r.Fill, p.Edition) {
+		return false
+	}
+	// 避免普通切换填写方式或过期表单取得补交资格。
+	if !renewalStage(d, r) {
+		return false
+	}
+	if p.Ready() {
+		p.Response = "UNCONFIRMED"
+	}
+	p.FillEpoch = d.FillEpoch
+	return true
+}
+
+// renewalStage 只承认退补和紧接其后的重送，越代或未升代均无效。
+func renewalStage(d *ent.HcmPerDocket, r *per.ProxyRenewal) bool {
+	return d.Stage == "SUPPLEMENT" && d.FillEpoch == r.Fill+1 || d.Stage == "VERIFY" && d.FillEpoch == r.Fill+2
+}
+
+// continued 同一经办按原单重核起点换代，跨经办必须核完接手轨迹。
 func (v proxyBasis) continued(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (proxyBasis, error) {
 	p := v.Record
-	if p.Current(d.OwnerEpoch, d.FillEpoch, p.Edition) {
+	if p.Current(d.OwnerEpoch, d.FillEpoch, p.Edition) || v.renew(d) {
 		return v, nil
 	}
 	delta := d.OwnerEpoch - p.OwnerEpoch
