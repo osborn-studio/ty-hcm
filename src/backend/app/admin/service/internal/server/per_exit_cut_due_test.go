@@ -331,6 +331,8 @@ func (x *formal0037) cutSharedJob(t *testing.T, a *formalExit52, grant *ent.HcmD
 // TestPERExitCutLate 过了截止才批准的离职在批准事务内立即停权，确认不必等定时任务。
 func TestPERExitCutLate(t *testing.T) {
 	a := newExitCut52(t)
+	// 固定资格先于授权时钟跨日，避免合成首管自身到期。
+	a.grant52(t, a.account, "confirm_exit")
 	sent := a.sent52(t)
 	// 时间只用可注入的授权时钟越过属地截止，批准本身已经逾期。
 	a.choose0037(t, a.last.AddDate(0, 0, 1).Format(time.DateOnly))
@@ -338,7 +340,6 @@ func TestPERExitCutLate(t *testing.T) {
 	cut, task := a.exitTask(t, a.job.ID)
 	a.cutDone(t, cut, task)
 	// 已有真实回执，确认不必等定时任务。
-	a.grant52(t, a.account, "confirm_exit")
 	done := approvalConfirm(t, a.checker, entryAction(a.ready, "CONFIRM_EXIT"))
 	if done["execution"] != "APPLIED" {
 		t.Fatal("逾期批准的离职未在确认后生效")

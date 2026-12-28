@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	k "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
@@ -158,7 +159,7 @@ func (r exitCutRun) execute(task *ent.HcmPerDelivery) (bool, error) {
 		return false, err
 	}
 	// 清退与回执在同一事务，任一步失败整笔回滚。
-	if err = r.revoke(docket, cut, job); err != nil {
+	if err = r.revoke(task, r.session(docket, cut, job)); err != nil {
 		return false, err
 	}
 	if err = r.record(task, cut); err != nil {
@@ -280,16 +281,20 @@ func (r exitCutRun) due(task *ent.HcmPerDelivery, cut *ent.HcmPerExitCurrent, jo
 }
 
 // revoke 按来源只撤本份工作的授权和预约，仍有其他工作独立依据的授权保留。
-func (r exitCutRun) revoke(docket *ent.HcmPerDocket, cut *ent.HcmPerExitCurrent, job *ent.HcmPerEmployment) error {
-	v := r.session(docket, cut, job)
-	if err := v.loadSources(); err != nil {
+func (r exitCutRun) revoke(task *ent.HcmPerDelivery, v *termChange) error {
+	if err := v.loadSources(); err != nil || v.access == nil {
 		return err
 	}
-	if v.access == nil {
-		return nil
+	// 复用本代指令受理时的真实命令和同账业务事件，缺证时整笔回滚。
+	event, err := r.tx.HcmEvent.Query().Where(ev.TenantID(task.TenantID), ev.BookID(task.BookID), ev.CommandID(task.CommandID)).OnlyID(r.ctx)
+	if err != nil {
+		return termLookupError(err)
 	}
-	// 来源清单只供同事务核对，停权凭据以意图回执和实际时刻为准。
-	return v.access.clearAccess(&changeBatch{ticket: v.approvalTicket})
+	changes := v.changeLog(task.CommandID, event)
+	if err = v.access.clearAccess(changes); err != nil || len(changes.changes) == 0 {
+		return err
+	}
+	return r.tx.HcmPerChange.CreateBulk(changes.changes...).Exec(r.ctx)
 }
 
 // session 后台没有登录人，只为复用离职来源的检索与清退，不代表任何办理资格。

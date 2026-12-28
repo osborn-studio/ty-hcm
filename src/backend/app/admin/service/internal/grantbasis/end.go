@@ -34,18 +34,6 @@ func (e Ending) Close(ctx context.Context, tx *ent.Tx) error {
 		SetEndedAt(e.At).SetUpdatedAt(e.At).AddVersion(1).Exec(ctx)
 }
 
-// CloseBasis 只收紧授权依据结束时刻，不改写已有未来结束时刻的链接。
-func (e Ending) CloseBasis(ctx context.Context, tx *ent.Tx) error {
-	if len(e.Rows) == 0 {
-		return nil
-	}
-	ids, err := tx.HcmPerAccessLink.Query().Where(l.TenantID(e.Tenant), l.Kind(e.Kind), l.GrantRowIDIn(e.Rows...)).IDs(ctx)
-	if err != nil {
-		return err
-	}
-	return e.closeBasis(ctx, tx, ids)
-}
-
 // closeBasis 同号异表通过来源类别或精确的链接主键区分，不能延后原截止。
 func (e Ending) closeBasis(ctx context.Context, tx *ent.Tx, ids []int64) error {
 	return tx.HcmPerGrantBasis.Update().Where(b.TenantID(e.Tenant), b.GrantRowIDIn(e.Rows...),
