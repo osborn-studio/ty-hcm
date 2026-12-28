@@ -33,6 +33,7 @@ type ProxyUpload struct {
 	Actor      string          // 当前经办自然人
 	OwnerEpoch int64           // 当前经办代次
 	Permitted  []string        // 本次可写照片字段
+	Digest     string          // 上传时的经办人及代次摘要
 	Command    int64           // 上传命令
 	Session    roles.Actor     // 当前登录账号
 	Replay     bool            // 已合件回执
@@ -51,6 +52,7 @@ func (w Workflow) PrepareProxyUpload(ctx context.Context, q ProxyUploadCommand) 
 		if err != nil || len(rows) != 1 {
 			return ErrForbidden
 		}
+		// 核准此次上传所依赖的办理资格。
 		t := rows[0]
 		work, err := t.proxyUploadWork(q.Category)
 		if err != nil {
@@ -80,6 +82,7 @@ func (t *approvalTicket) proxyUploadWork(category string) (*VerifyWork, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 同一门店使用当前资料版。
 	f, ok := fields.Resolve(d.CompanyKey, d.OrgID)
 	if !ok {
 		return nil, ErrForbidden
@@ -109,11 +112,19 @@ func (x *VerifyWork) bindProxyUpload(q ProxyUploadCommand) (ProxyUpload, error) 
 	out := ProxyUpload{Target: data.FormTarget{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch},
 		Tenant: d.TenantID, Book: d.BookID, Member: int64(x.Actor.MemberID), Binding: x.Actor.BindingID, Actor: x.Actor.PersonKey,
 		OwnerEpoch: d.OwnerEpoch, Permitted: []string{field}, Session: x.Account}
+	// 接手或换代后即使文件相同也不能借用原命令。
+	q.Digest = orgDigest(q.Digest, d.OwnerEpoch, x.Actor)
+	out.Digest = q.Digest
 	row, err := x.uploadCommand(q)
 	if err != nil {
 		return ProxyUpload{}, err
 	}
 	out.Command = row.ID
+	return out.checkUpload(q, row)
+}
+
+// checkUpload 回执重读不改原单，其余情况逐项校验当前版本。
+func (out ProxyUpload) checkUpload(q ProxyUploadCommand, row *ent.HcmCommand) (ProxyUpload, error) {
 	// 已合件命令在结果引用记录原件定位，仅供合件重试回读。
 	if strings.HasPrefix(row.ResultRef, "asset:") && q.Replay {
 		asset, edition, ok := uploadAttachedRef(row.ResultRef)
@@ -124,7 +135,7 @@ func (x *VerifyWork) bindProxyUpload(q ProxyUploadCommand) (ProxyUpload, error) 
 		return out, nil
 	}
 	// 新请求或未合件重试必须仍持有页面版本；已合件重试只回读结果。
-	if d.RevisionID != q.Target.Revision || d.Version != q.Target.Version || d.FillEpoch != q.Target.Epoch {
+	if out.Target.Revision != q.Target.Revision || out.Target.Version != q.Target.Version || out.Target.Epoch != q.Target.Epoch {
 		return ProxyUpload{}, ErrConflict
 	}
 	return out, nil
@@ -141,6 +152,7 @@ func (x *VerifyWork) uploadCommand(q ProxyUploadCommand) (*ent.HcmCommand, error
 		}
 		return row, nil
 	}
+	// 只有确认没有历史命令才允许登记。
 	if !ent.IsNotFound(err) {
 		return nil, err
 	}

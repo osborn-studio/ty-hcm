@@ -10,7 +10,6 @@ import (
 	adminv1 "go-wind-admin/api/gen/go/admin/service/v1"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -30,10 +29,11 @@ func (s *Platform) UploadEntryProxyPhoto(ctx context.Context, q *api.EntryProxyU
 		if err != nil {
 			return nil, err
 		}
+		// 已归单的重放只回读资产定位。
 		if auth.Replay {
 			return proxyUploadAttached(auth.Command, auth.Asset, auth.Edition), nil
 		}
-		return s.runProxyUpload(ctx, auth, cmd, q)
+		return s.runProxyUpload(ctx, auth, q)
 	})
 }
 
@@ -55,27 +55,27 @@ func parseProxyUpload(q *api.EntryProxyUploadRequest) (directory.ProxyUploadComm
 }
 
 // runProxyUpload 按阶段执行分块接收或归单，并在合件后记录原件定位。
-func (s *Platform) runProxyUpload(ctx context.Context, auth directory.ProxyUpload, cmd directory.ProxyUploadCommand, q *api.EntryProxyUploadRequest) (*api.EntryProxyUploadReply, error) {
+func (s *Platform) runProxyUpload(ctx context.Context, auth directory.ProxyUpload, q *api.EntryProxyUploadRequest) (*api.EntryProxyUploadReply, error) {
 	store := s.Materials(auth.Tenant)
 	if store.DB == nil || store.Keys == nil {
 		return nil, errVerifyDependency
 	}
 	store.Session = auth.Session
-	m := data.ProxyMaterials{Store: store, Review: proxyReviewCommand(auth, cmd)}
-	p := proxyUploadPlan(auth, cmd, q)
+	m := data.ProxyMaterials{Store: store, Review: proxyReviewCommand(auth)}
+	p := proxyUploadPlan(auth, q)
 	// 分块仓储沿用业务流程的显式条件和企业锁，不开放普通用户视角。
 	return s.projectProxyUpload(viewer.NewSystemViewerContext(ctx), m, p, q)
 }
 
 // proxyReviewCommand 上传命令由锁内已核经办和当前页面版本构造。
-func proxyReviewCommand(auth directory.ProxyUpload, cmd directory.ProxyUploadCommand) data.EntryReviewCommand {
+func proxyReviewCommand(auth directory.ProxyUpload) data.EntryReviewCommand {
 	return data.EntryReviewCommand{Tenant: auth.Tenant, Book: auth.Book, Member: auth.Member, Binding: auth.Binding,
 		Actor: auth.Actor, OwnerEpoch: auth.OwnerEpoch, Target: auth.Target, Command: auth.Command,
-		At: time.Now().UTC(), Digest: cmd.Digest, Action: "PROXY_SAVE", Permitted: auth.Permitted}
+		At: time.Now().UTC(), Digest: auth.Digest, Action: "PROXY_SAVE", Permitted: auth.Permitted}
 }
 
 // proxyUploadPlan 目标、槽位和文件指纹只取页面已校验输入和锁内原单。
-func proxyUploadPlan(auth directory.ProxyUpload, cmd directory.ProxyUploadCommand, q *api.EntryProxyUploadRequest) data.UploadPlan {
+func proxyUploadPlan(auth directory.ProxyUpload, q *api.EntryProxyUploadRequest) data.UploadPlan {
 	return data.UploadPlan{Tenant: auth.Tenant, Book: auth.Book, Case: auth.Target.Case, Member: auth.Member, Binding: auth.Binding,
 		Actor: auth.Actor, Command: auth.Command, Target: fmt.Sprintf("entry/%d/%d", auth.Target.Case, auth.Target.Revision),
 		Category: q.GetCategory(), Sequence: q.GetSequence(), Edition: q.GetEdition(), Extension: q.GetExtension(),
@@ -114,19 +114,7 @@ func (s *Platform) attachProxyUpload(ctx context.Context, m data.ProxyMaterials,
 	if err != nil {
 		return nil, err
 	}
-	if err = markProxyUploadAttached(ctx, s.Database, p.Command, asset.ID, asset.Edition); err != nil {
-		return nil, err
-	}
 	return proxyUploadAttached(p.Command, asset.ID, asset.Edition), nil
-}
-
-// markProxyUploadAttached 记录本次合件的原件号和版本供断网重试回读。
-func markProxyUploadAttached(ctx context.Context, db *ent.Client, command, asset, edition int64) error {
-	sys := viewer.NewSystemViewerContext(ctx)
-	attempt := roles.AttemptTransaction(sys, db, func(tx *ent.Tx) error {
-		return tx.HcmCommand.UpdateOneID(command).SetResultRef(fmt.Sprintf("asset:%d:%d", asset, edition)).Exec(sys)
-	})
-	return attempt.Err
 }
 
 // proxyUploadAttached 合件回执只返回原件编号和版本。

@@ -170,9 +170,17 @@ func (m ProxyMaterials) Attach(ctx context.Context, p UploadPlan, declaration st
 	// 编号只能来自已校验合件，锁内重新核对用途、版本和原件槽位。
 	a := Adoption{Use: use}
 	a.Bind = func(ctx context.Context, tx *ent.Tx, x UploadedAsset) error {
-		q.Values = map[string]int64{photoKey(p): x.ID}
-		q.At = time.Now().UTC()
-		return RecordEntryReview(ctx, tx, q)
+		return q.attachPhoto(ctx, tx, photoKey(p), x)
 	}
 	return m.Upload().Attach(ctx, p, a)
+}
+
+// attachPhoto 归单和回执共用上传事务，任一步失败都不能留下半份结果。
+func (q EntryReviewCommand) attachPhoto(ctx context.Context, tx *ent.Tx, field string, x UploadedAsset) error {
+	q.Values = map[string]int64{field: x.ID}
+	q.At = time.Now().UTC()
+	if err := RecordEntryReview(ctx, tx, q); err != nil {
+		return err
+	}
+	return tx.HcmCommand.UpdateOneID(q.Command).SetResultRef(fmt.Sprintf("asset:%d:%d", x.ID, x.Edition)).Exec(ctx)
 }
