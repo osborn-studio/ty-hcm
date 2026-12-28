@@ -19,7 +19,11 @@ func TestPER0028NoPhotoProof(t *testing.T) {
 	p := f.person(rev)
 	// 把夹具原单作为候选旧档的办成记录，未收照片仍保留已核名册。
 	f.archiveProof28(t, rev, p)
-	set := perstore.CandidateSet{Tenant: p.TenantID, Book: p.OriginBookID, Rows: []perstore.Candidate{{ID: p.ID, Root: p.ID, Photo: "NEVER"}}}
+	set := archiveSet28(p)
+	before := f.namePhotoProof28(t, set, p.ID)
+	require.True(t, before.Marker)
+	require.False(t, before.History)
+	f.works(t, p)
 	proof := f.namePhotoProof28(t, set, p.ID)
 	require.False(t, proof.Available)
 	require.True(t, proof.MissingProof && proof.Marker && proof.Register && proof.History)
@@ -29,7 +33,7 @@ func TestPER0028NoPhotoProof(t *testing.T) {
 		SetPersonKey("archive-two").SetPersonNo("archive-two").SetDisplayName(p.DisplayName).SetProofRef("checked").SetState("ACTIVE").SaveX(f.ctx)
 	// 新候选只有已核名册，没有标记和经历。
 	f.switchArchiveDocket(t, p2)
-	missingSet := perstore.CandidateSet{Tenant: p2.TenantID, Book: p2.OriginBookID, Rows: []perstore.Candidate{{ID: p2.ID, Root: p2.ID, Photo: "NEVER"}}}
+	missingSet := archiveSet28(p2)
 	missing := f.namePhotoProof28(t, missingSet, p2.ID)
 	require.True(t, missing.MissingProof)
 	require.False(t, missing.Marker || missing.History)
@@ -57,7 +61,7 @@ func (f entryGuard) switchArchiveDocket(t *testing.T, p *ent.HcmPerPerson) {
 }
 
 // namePhotoProof28 以当前事务读取候选无照片依据。
-func (f entryGuard) namePhotoProof28(t *testing.T, set perstore.CandidateSet, candidate int64) data.NamePhotoProof {
+func (f entryGuard) namePhotoProof28(t *testing.T, set data.NamePhotoGroup, candidate int64) data.NamePhotoProof {
 	t.Helper()
 	var proof data.NamePhotoProof
 	require.NoError(t, f.write(func(tx *ent.Tx) error {
@@ -66,4 +70,11 @@ func (f entryGuard) namePhotoProof28(t *testing.T, set perstore.CandidateSet, ca
 		return err
 	}))
 	return proof
+}
+
+// archiveSet28 两方号码来源独立，旧档号码从事务内已核标识加载。
+func archiveSet28(p *ent.HcmPerPerson) data.NamePhotoGroup {
+	row := perstore.Candidate{ID: p.ID, Root: p.ID, Version: p.Version, RootVersion: p.Version, Person: p.PersonKey, Owner: p.PersonKey, Photo: "NEVER"}
+	return data.NamePhotoGroup{Set: perstore.CandidateSet{Tenant: p.TenantID, Book: p.OriginBookID, Rows: []perstore.Candidate{row}},
+		Query: data.CandidateQuery{Tenant: p.TenantID, Document: "CN_ID", Marker: strings.Repeat("b", 64)}}
 }

@@ -13,20 +13,26 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"reflect"
+	"slices"
+	"time"
 )
 
 // NamePacket 只在已锁定业务事务内使用，核看能力由 0021 提供。
 type NamePacket struct {
-	Repo    ViewRepo      // 0021 的实际核看
-	Route   per.ViewRoute // 当前来源
-	Command NameCommand   // 整组候选和本项意见
+	Query   CandidateQuery `json:"-"` // 由当前来源读出的已核号码条件
+	Repo    ViewRepo       // 0021 的实际核看
+	Route   per.ViewRoute  // 当前来源
+	Command NameCommand    // 整组候选和本项意见
 }
 
-// Originals 只返回经当前任务、候选、用途和完整资料权限核准的定位，不写核看记录。
+// Originals 只返回经当前任务、候选、用途和完整资料权限核准的定位，无件名单仅登记资料打开记录。
 func (p NamePacket) Originals(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
 	frame, err := p.nameBatch(ctx, tx)
 	if err != nil {
 		return nil, err
+	}
+	if frame.roster != nil {
+		return nil, frame.openRoster(ctx)
 	}
 	return frame.set.Files, nil
 }
@@ -36,6 +42,9 @@ func (p NamePacket) viewed(ctx context.Context, tx *ent.Tx) ([]string, error) {
 	frame, err := p.nameBatch(ctx, tx)
 	if err != nil || frame.digest != p.Command.Check.Set {
 		return nil, roles.ErrConflict
+	}
+	if frame.roster != nil {
+		return frame.rosterHistory(ctx)
 	}
 	return frame.nameHistory(ctx)
 }
@@ -51,78 +60,89 @@ func (p NamePacket) RequireViewed(ctx context.Context, tx *ent.Tx, v per.ViewRou
 
 // NamePhotoProof 无照片旧档逐人核证的五项依据，全部由当前事务重算。
 type NamePhotoProof struct {
-	Available    bool // 候选原件仍可核看
-	MissingProof bool // 未收照片或已按规定清除有据
-	Marker       bool // 已核标记
-	Register     bool // 已有已核名册记录
-	History      bool // 已有工号经历
+	Available    bool   // 候选原件仍可核看
+	MissingProof bool   // 未收照片或已按规定清除有据
+	Marker       bool   // 两方标记齐备且已比对
+	MarkerMatch  bool   // 实际比对结果，只有 Marker 成立才适用
+	Basis        string // 旧档依据版本摘要
+	Register     bool   // 已有已核名册记录
+	History      bool   // 已有工号经历
 }
 
-// namePhotoQuery 无照片依据查询共用的租户、候选、根和人员。
-type namePhotoQuery struct {
-	set    perstore.CandidateSet // 冻结组
-	cand   int64                 // 当前候选
-	root   int64                 // 归并根
-	person *ent.HcmPerPerson     // 候选人员
+// NamePhotoGroup 冻结组与本事务来源适配器重读的查重条件。
+type NamePhotoGroup struct {
+	Set   perstore.CandidateSet // 冻结候选组
+	Query CandidateQuery        `json:"-"` // 名单行或本人新证的已核标记
 }
 
-// NamePhotoProofFor 只把真实资料事实作为无照片核对依据，页面不能声明已核。
-func NamePhotoProofFor(ctx context.Context, tx *ent.Tx, s perstore.CandidateSet, candidate int64) (NamePhotoProof, error) {
-	state := candidatePhotoState(s, candidate)
-	if state == "AVAILABLE" {
+// NamePhotoProofFor 以冻结候选版本核对现行旧档，不允许把状态变化解释为无图。
+func NamePhotoProofFor(ctx context.Context, tx *ent.Tx, g NamePhotoGroup, candidate int64) (NamePhotoProof, error) {
+	row, ok := candidateRow(g.Set, candidate)
+	if !ok || tx == nil || g.Query.Tenant != g.Set.Tenant {
+		return NamePhotoProof{}, roles.ErrConflict
+	}
+	if row.Photo == "AVAILABLE" {
 		return NamePhotoProof{Available: true}, nil
 	}
-	if state != "NEVER" && state != "PURGED" {
+	if row.Photo != "NEVER" && row.Photo != "PURGED" {
 		return NamePhotoProof{}, roles.ErrConflict
 	}
-	row, ok := candidateRow(s, candidate)
-	if !ok {
-		return NamePhotoProof{}, roles.ErrConflict
-	}
-	// 缺件事实必须由当前人员和旧件状态重新核实。
+	// 旧号和现行归属都必须仍是冻结时的版本。
 	person, err := tx.HcmPerPerson.Get(ctx, candidate)
-	if err != nil {
+	if err != nil || person.TenantID != g.Set.Tenant || person.Version != row.Version || person.PersonKey != row.Person || !nameRootMatches(person, row) {
 		return NamePhotoProof{}, roles.ErrConflict
 	}
-	q := namePhotoQuery{set: s, cand: candidate, root: row.Root, person: person}
-	return photoProofFor(ctx, tx, q, state)
+	copies, err := loadNameCopyBatch(ctx, tx, &ent.HcmPerDocket{TenantID: g.Set.Tenant}, []*ent.HcmPerPerson{person})
+	if err != nil || copies.state(candidate) != row.Photo {
+		return NamePhotoProof{}, roles.ErrConflict
+	}
+	return g.archiveEvidence(ctx, tx, row, copies.applied[candidate])
 }
 
-// photoProofFor 重算旧件当前状态并按事实取缺件、标记、名册和经历。
-func photoProofFor(ctx context.Context, tx *ent.Tx, q namePhotoQuery, state string) (NamePhotoProof, error) {
-	copies, err := loadNameCopyBatch(ctx, tx, &ent.HcmPerDocket{TenantID: q.set.Tenant, BookID: q.set.Book}, []*ent.HcmPerPerson{q.person})
-	if err != nil {
-		return NamePhotoProof{}, err
+// nameRootMatches 归并后旧档只能使用冻结组指定的根。
+func nameRootMatches(person *ent.HcmPerPerson, row perstore.Candidate) bool {
+	if person.CanonicalID == nil {
+		return row.Root == person.ID
 	}
-	if copies.state(q.cand) != state {
-		return NamePhotoProof{Available: true}, nil
-	}
-	return nameArchiveEvidence(ctx, tx, q)
+	return row.Root == *person.CanonicalID
 }
 
-// nameArchiveEvidence 逐项查询已核名册、标记和工号经历，缺任一项只记待补证。
-func nameArchiveEvidence(ctx context.Context, tx *ent.Tx, q namePhotoQuery) (NamePhotoProof, error) {
-	ids := []int64{q.cand, q.root}
-	proof := NamePhotoProof{MissingProof: true, Register: q.person.ProofRef != "" && q.person.PersonNo != ""}
-	// 已核标记与工号经历分别取现行有效归属行。
-	marker, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.set.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"), id.ReplacedByIsNil()).Exist(ctx)
+// archiveEvidence 核准名册、现行标记和实际雇佣分别取证，旧号与当前根一并核对。
+func (g NamePhotoGroup) archiveEvidence(ctx context.Context, tx *ent.Tx, row perstore.Candidate, doc *ent.HcmPerDocket) (NamePhotoProof, error) {
+	ids := []int64{row.ID, row.Root}
+	now := time.Now().UTC()
+	markers, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(g.Set.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"), id.Namespace(g.Query.Document),
+		id.ReplacedByIsNil(), id.ValidFromLTE(now), id.Or(id.ValidUntilIsNil(), id.ValidUntilGT(now))).Select(id.FieldID, id.FieldVersion, id.FieldValueKey, id.FieldProofRef).Order(id.ByID()).All(ctx)
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
-	history, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.set.Tenant), id.PersonIDIn(ids...)).Exist(ctx)
+	// 工号经历只取实际雇佣，登记标识不能顶替。
+	jobs, err := tx.HcmPerEmployment.Query().Where(emp.TenantID(g.Set.Tenant), emp.PersonIDIn(ids...), emp.EmploymentNoNEQ(""), emp.ValidFromLTE(now)).
+		Select(emp.FieldID, emp.FieldVersion).Order(emp.ByID()).All(ctx)
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
-	// 标记缺失或没有工号经历时不能按缺件规则判定同异。
-	proof.Marker, proof.History = marker, history
-	if !history {
-		employed, e := tx.HcmPerEmployment.Query().Where(emp.TenantID(q.set.Tenant), emp.PersonIDIn(ids...)).Exist(ctx)
-		if e != nil {
-			return NamePhotoProof{}, e
-		}
-		proof.History = employed
+	proof := NamePhotoProof{MissingProof: true, Register: doc != nil, History: len(jobs) > 0}
+	proof.compareMarkers(g.Query, markers)
+	raw, err := json.Marshal([]any{doc.ID, doc.Version, doc.RevisionID, doc.Kind, g.Query.Marker, markers, jobs})
+	if err != nil {
+		return NamePhotoProof{}, err
 	}
+	proof.Basis = sumText(raw)
 	return proof, nil
+}
+
+// compareMarkers 仅在双方标记均有效时记录一次真实比对，兼容旧证件尾位标记。
+func (p *NamePhotoProof) compareMarkers(q CandidateQuery, markers []*ent.HcmPerIdentifier) {
+	if !digestOK(q.Marker) || q.Document == "" {
+		return
+	}
+	for _, m := range markers {
+		if m.ProofRef != "" && digestOK(m.ValueKey) {
+			p.Marker = true
+			p.MarkerMatch = p.MarkerMatch || slices.Contains(q.markers(), m.ValueKey)
+		}
+	}
 }
 
 // candidateRow 取冻结组中指定候选，缺失即不能继续。
@@ -142,7 +162,7 @@ func (p NamePacket) expected(ctx context.Context, tx *ent.Tx) (NameEvidence, err
 	c.Proof = 0
 	c.Viewed, c.Allowed, c.NewID = true, true, true
 	c.MissingProof, c.Register, c.Marker, c.History = false, false, false, false
-	proof, err := NamePhotoProofFor(ctx, tx, s, c.Candidate)
+	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: s, Query: p.Query}, c.Candidate)
 	if err != nil {
 		return NameEvidence{}, err
 	}

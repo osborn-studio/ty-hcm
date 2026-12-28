@@ -94,7 +94,7 @@ func (x *workSession) recordNameDecision(p *ent.HcmPerTaskPool, r *ent.HcmPerRev
 		return err
 	}
 	// 缺件核实标志只由当前资料事实重算，页面不能自行声明。
-	photo, err := data.NamePhotoProofFor(x.ctx, x.Tx, res.Review.Command.Set, res.Candidate.ID)
+	photo, err := data.NamePhotoProofFor(x.ctx, x.Tx, data.NamePhotoGroup{Set: res.Review.Command.Set, Query: res.Review.Query}, res.Candidate.ID)
 	if err != nil {
 		return err
 	}

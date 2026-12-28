@@ -160,7 +160,7 @@ func (a NameOriginals) packet(ctx context.Context, tx *ent.Tx) (data.NamePacket,
 	if err != nil {
 		return data.NamePacket{}, err
 	}
-	return data.NamePacket{Repo: a.Repo(), Route: route, Command: a.Review.Command}, nil
+	return data.NamePacket{Repo: a.Repo(), Route: route, Command: a.Review.Command, Query: a.Review.Query}, nil
 }
 
 // CompleteOriginals 同名核查不能代替审批的齐件核验。
@@ -177,7 +177,7 @@ func (a NameOriginals) RequireViewed(ctx context.Context, tx *ent.Tx, r per.View
 	return p.RequireViewed(ctx, tx, r)
 }
 
-// Files 与传输共用实时回避、当前组、来源及用途核准，不生成展示凭据。
+// Files 与传输共用实时回避、当前组、来源及用途核准，无件名单登记本次资料打开，不生成原件展示凭据。
 func (a NameOriginals) Files(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
 	p, err := a.packet(ctx, tx)
 	if err != nil {
