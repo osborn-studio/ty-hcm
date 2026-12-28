@@ -114,7 +114,8 @@ func certificateSources(ctx context.Context, tx *ent.Tx, tenant int64, sources m
 		return false, err
 	}
 	for _, file := range files {
-		if !certificateAsset(file) || file.Edition <= 0 || sources[file.ID] != fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition) {
+		// 登记表和其他材料原件可能夹带证卡，其说明仍须有直接的证卡照片依据。
+		if !certificatePhoto(file) || file.Edition <= 0 || sources[file.ID] != fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition) {
 			return false, nil
 		}
 	}

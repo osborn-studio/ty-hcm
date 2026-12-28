@@ -16,6 +16,7 @@ func (x *localEntry) coverage(person string) error {
 	if err != nil {
 		return err
 	}
+	x.bookZone = moveBookZone(links, x.rows.Book)
 	a := x.assignment(person)
 	term := per.EmploymentWindow{Tenant: a.TenantID, Person: a.Person, Employer: a.Employer, Employment: a.Employment, Period: a.Period, Proof: a.Evidence}
 	// 同一份批准件明确给出每种职责及唯一全额成本中心。

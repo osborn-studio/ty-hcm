@@ -23,6 +23,10 @@ func (c *payrollCheck) checkRow(row *ent.HcmPerBasis) {
 	c.add(row, c.rowIdentity(row))
 	c.add(row, c.rowVersion(row))
 	c.add(row, c.rowKind(row))
+	if row.ProofSchema == "OPENING" {
+		c.add(row, c.checkOpening(row))
+		return
+	}
 	// 摘要核对通过后才解析正文，解析失败不再核对正文内容。
 	proof, err := readPayrollProof(row)
 	if err != nil {
@@ -224,7 +228,7 @@ func CheckLegacyPayrollBasis(job *ent.HcmPerEmployment, seg *ent.HcmPerSegment, 
 	rows := make([]*ent.HcmPerBasis, len(versions))
 	for i, v := range versions {
 		// 只接受原始未标记行和数据库明确标注的兼容行。
-		if v.Schema != "" && v.Schema != "LEGACY" {
+		if v.Schema != "" && v.Schema != "LEGACY" || v.Row != nil && v.Row.ProofSchema != "" && v.Row.ProofSchema != "LEGACY" {
 			return errPayrollInvalid
 		}
 		rows[i] = v.Row

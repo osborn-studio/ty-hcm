@@ -13,8 +13,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
-// checkChildren 整单终止前先核清每份关联改动。子单自己退新增不受父单影响。
-func (q SeatDocument) checkChildren(ctx context.Context, tx *ent.Tx) error {
+// CheckChildren 整单关闭和重开前先核清每份关联改动。子单自己退新增不受父单影响。
+func (q SeatDocument) CheckChildren(ctx context.Context, tx *ent.Tx) error {
 	open, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.TenantID), d.CaseIDNEQ(q.CaseID),
 		d.Or(d.RootCaseID(q.CaseID), d.ParentRevisionID(q.RevisionID)), pendingChild).Exist(ctx)
 	if err == nil && open {

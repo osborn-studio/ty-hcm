@@ -17,6 +17,12 @@ func (c *identityChange) persist(log *changeBatch) error {
 	if err := c.applyIdentity(log); err != nil {
 		return err
 	}
+	// 合并或拆回改变候选归属时，同事务作废并重派在办同名组。
+	if c.number == nil {
+		if err := c.refreshOtherNames(c.subject, log.cmd); err != nil {
+			return err
+		}
+	}
 	return c.Tx.HcmPerChange.CreateBulk(log.changes...).Exec(c.ctx)
 }
 
@@ -30,6 +36,15 @@ func (c *identityChange) applyIdentity(log *changeBatch) error {
 	}
 	if err := c.canonical(log); err != nil {
 		return err
+	}
+	// 只有双档正式申请才有逐公司核准的主号清单。
+	if c.pair != nil {
+		if err := c.pair.companyNumbers(log); err != nil {
+			return err
+		}
+		if err := c.pair.persistCard(log); err != nil {
+			return err
+		}
 	}
 	return c.handoffs(log)
 }

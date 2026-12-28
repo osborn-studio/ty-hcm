@@ -3,7 +3,9 @@ package directory
 
 import (
 	"context"
+	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -21,6 +23,9 @@ func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest
 		}
 		// 行键不代替门店写权限。
 		line, err := x.noteTarget(in.Target.Key)
+		if errors.Is(err, roles.ErrNotFound) && x.rows[in.Target.Key] == nil {
+			return x.replayNote(in)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -34,6 +39,19 @@ func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest
 
 // noteTarget 先判功能，旧行键不能探测范围外人员，历史、未来和汇总视图均禁止写入。
 func (x *rosterSession) noteTarget(key string) (*rosterLine, error) {
+	line, err := x.authorizedNote(key)
+	if err != nil {
+		return nil, err
+	}
+	if x.query.Day == "" || x.query.Day != x.access.q.Date {
+		return nil, roles.ErrForbidden
+	}
+	// 工作版独立于人员版本，但写入期间仍需锁定同一保留人及其归并关系。
+	return line, checkPersonnelLock(data.LockPERPerson(x.ctx, x.Tx, line.person))
+}
+
+// authorizedNote 无论新写还是已受理命令回读，都须有当前主职、主核算和独立权限。
+func (x *rosterSession) authorizedNote(key string) (*rosterLine, error) {
 	if !slices.ContainsFunc(x.permits, func(p rosterPermit) bool { return p.Action == "note" }) {
 		return nil, roles.ErrForbidden
 	}
@@ -48,7 +66,7 @@ func (x *rosterSession) noteTarget(key string) (*rosterLine, error) {
 		return nil, roles.ErrForbidden
 	}
 	// 备注由上方独立写授权核准，实际观察日与当前主核算仍需复查。
-	if x.query.Day == "" || x.query.Day != x.access.q.Date {
+	if x.query.Day == "" || x.query.Day > x.access.q.Date {
 		return nil, roles.ErrForbidden
 	}
 	return line, x.noteBook(line.currentOrg)

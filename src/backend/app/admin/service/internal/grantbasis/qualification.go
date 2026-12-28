@@ -13,14 +13,19 @@ const FirstAdmin = `(o.kind='ASSIGNMENT' AND o.binding_id IS NULL AND EXISTS (
    AND ev.details->>'scopeId'=s.id::text AND btrim(ev.details->>'approvalDigest')<>''))))`
 
 // Qualified 核实原账套、当事人、授权类别、绑定和实际可用期间，不接受同号异表。
-const Qualified = `EXISTS (
+const Qualified = basisIdentity + ` AND ((b.state='INDEPENDENT' AND b.source_key=o.kind AND b.access_link_id IS NULL)
+ OR (b.state='WORK' AND ` + working + `)))`
+
+// qualifiedWork 兼容期逾期人员仅能沿用另一份仍有效且可追溯的工作授权。
+const qualifiedWork = basisIdentity + " AND b.state='WORK' AND " + working + ")"
+
+// basisIdentity 同一原件、绑定、凭据和有效期间是所有来源的共同前提。
+const basisIdentity = `EXISTS (
  SELECT FROM hcm_per_grant_basis b JOIN hcm_person_binding a ON a.id=b.binding_id
  JOIN sys_memberships m ON (m.tenant_id,m.user_id,m.id)=(o.tenant_id,a.user_id,o.member_id)
  WHERE (b.tenant_id,b.book_id,b.grant_row_id,b.binding_id)=(o.tenant_id,o.book_id,o.id,o.binding_id)
  AND a.bound_at<=b.start_at AND (a.ended_at IS NULL OR a.ended_at>o.at)
- AND b.start_at<=o.at AND (b.end_at IS NULL OR b.end_at>o.at) AND btrim(b.proof_ref)<>'' AND b.kind=b.state
- AND ((b.state='INDEPENDENT' AND b.source_key=o.kind AND b.access_link_id IS NULL)
- OR (b.state='WORK' AND ` + working + `)))`
+ AND b.start_at<=o.at AND (b.end_at IS NULL OR b.end_at>o.at) AND btrim(b.proof_ref)<>'' AND b.kind=b.state`
 
 // working 当前来源必须同人、同一授予命令且有工作；最后工作日仍在册，已实际停权或属地已过最后工作日才不可用，
 // 不等待清退任务自动收回。

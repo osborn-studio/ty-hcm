@@ -115,26 +115,48 @@ func (x *matterScope) dockets(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
-	return x.appendMatters(docs, rows)
+	cards, err := loadCardStages(ctx, tx, docs)
+	if err != nil {
+		return err
+	}
+	return x.appendMatters(docs, rows, cards)
 }
 
 // appendMatters 已退异动不占用，退回的入职仍在；旧主体归入本次锁内判定的根。
-func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRevision) error {
+func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRevision, cards cardStages) error {
 	byID := map[int64]*ent.HcmRevision{}
 	for _, r := range revs {
 		byID[r.ID] = r
 	}
 	for _, row := range docs {
-		if row.Kind != "ENTRY" && (matterStage(row) == "DRAFT" || row.Stage == "RETURNED" || row.Stage == "WITHDRAWN") {
+		if row.Kind != "ENTRY" && row.Kind != "CARD" && (matterStage(row) == "DRAFT" || row.Stage == "RETURNED" || row.Stage == "WITHDRAWN") {
 			continue
 		}
 		// 冻结业务与在办登记相互校验，关联不全不能当作无冲突。
-		m, err := readMatter(row, byID[row.RevisionID])
+		if err := x.appendDocket(row, byID[row.RevisionID], cards); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// appendDocket 普通原单按办理阶段，换卡按当前修订的独立核对进度。
+func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, cards cardStages) error {
+	m, err := readMatter(row, rev)
+	if err != nil {
+		return err
+	}
+	if row.Kind == "CARD" {
+		m.Stage, err = cards.stage(row, rev)
 		if err != nil {
 			return err
 		}
-		x.appendRelated(m)
+		// 未提交和结案的换卡不参与冲突，也不影响发单的空集合判断。
+		if m.Stage == "DRAFT" || m.Stage == "CLOSED" {
+			return nil
+		}
 	}
+	x.appendRelated(m)
 	return nil
 }
 

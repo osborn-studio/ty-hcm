@@ -141,3 +141,32 @@ func TestPER0036SharedProxy(t *testing.T) {
 	require.False(t, f.changes[0].Review.Confirmed())
 	require.Equal(t, "VERIFY", f.changes[0].Review.Stage)
 }
+
+// TestPER0034ProxyNormal 代录原因进入密封前统一规范化，本人模式不得夹带说明。
+func TestPER0034ProxyNormal(t *testing.T) {
+	// 其他代录原因去空白，预设原因只留枚举。
+	r, ok := (ProxyReason{Kind: "OTHER", Detail: " 现场协助 "}).normal("PROXY")
+	require.True(t, ok)
+	require.Equal(t, "现场协助", r.Detail)
+	r, ok = (ProxyReason{Kind: "NO_LOGIN"}).normal("PROXY")
+	require.True(t, ok)
+	require.Equal(t, "NO_LOGIN", r.Kind)
+}
+
+// TestPER0034ProxyReject 缺原因、夹带说明、空白原因、本人夹带及未知模式均拒绝。
+func TestPER0034ProxyReject(t *testing.T) {
+	for _, tc := range []struct {
+		mode   string
+		reason ProxyReason
+	}{
+		{"PROXY", ProxyReason{}},
+		{"PROXY", ProxyReason{Kind: "NO_LOGIN", Detail: "说明"}},
+		{"PROXY", ProxyReason{Kind: "OTHER", Detail: "  "}},
+		{"SELF", ProxyReason{Kind: "OTHER", Detail: "现场协助"}},
+		{"UNKNOWN", ProxyReason{}},
+	} {
+		if _, ok := tc.reason.normal(tc.mode); ok {
+			t.Fatal("非法代录原因被接受", tc)
+		}
+	}
+}

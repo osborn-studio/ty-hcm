@@ -26,12 +26,18 @@ type Takeover struct {
 	Parties    Parties             // 同根参与链。
 	NameDigest string              // 接手后新核查组的当前候选摘要。
 	Names      []*ent.HcmPerReview // 当前同名组。
+	NameBasis  string              // 最新有序集合摘要，绑定接手预览。
+	fresh      *takeoverNames      // 只由本事务的核准来源生成。
+	priorNames []*ent.HcmPerReview // 失效组仅用于追溯历次核对双方。
 	Reviewers  []NameSource        // 真实候选资格。
 	Released   bool                // 已核实旧修订释放。
 	Confirmed  bool                // 已有实际到岗确认。
 	CrossScope bool                // 接手人覆盖触发转办的所有冲突门店。
 	Stores     []int64             // 含候选当前可核实的全部冲突店。
-	delta      takeoverDelta       // 仅成功校验后可提交。
+	InProgress DocketFilter        // 与组织依赖、资料变更共用在办判定。
+	// NameCopies 新代核对行落库后复制本任务原件并回写照片状态。
+	NameCopies func(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, rows []*ent.HcmPerReview) error
+	delta      takeoverDelta // 仅成功校验后可提交。
 }
 
 // Prepare 在预览和写入时用同一套判定，不把经过判定的结果交给客户端。
@@ -46,19 +52,23 @@ func (s *Takeover) Prepare() error {
 	if r.PreviousID != nil && r.ApprovalState == "DRAFT" && row.Stage == "RETURNED" {
 		q.approval = "RETURNED"
 	}
-	s.reviewers(&q)
+	s.reviewers(&q, s.priorNames)
+	s.reviewers(&q, s.Names)
 	// 处置人不能自行认定原办理资格丧失。
 	if q.root(s.Officer.PersonKey) == q.root(q.employee) || s.excludes(s.Officer.PersonKey) {
 		return flow.ErrForbidden
 	}
 	var err error
 	s.delta, err = decideTakeover(q)
+	if s.fresh != nil && s.fresh.changed {
+		s.delta.recheckNames = true
+	}
 	return err
 }
 
 // reviewers 回避整组实际核对人及其被代理人。
-func (s *Takeover) reviewers(q *takeoverInput) {
-	for _, v := range s.Names {
+func (s *Takeover) reviewers(q *takeoverInput, rows []*ent.HcmPerReview) {
+	for _, v := range rows {
 		if v.CheckActorKey != nil {
 			q.reviewers = append(q.reviewers, *v.CheckActorKey)
 		}

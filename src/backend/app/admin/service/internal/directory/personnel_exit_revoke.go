@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
+	gb "go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 )
 
 // clearAccess 独立依据仍有效的行只结束本次雇佣来源。
@@ -23,11 +24,47 @@ func (x *exitSources) clearAccess(log *changeBatch) error {
 	if err := x.invalidateMembers(); err != nil {
 		return err
 	}
-	// 来源记录只许结束一次。
+	// 即使原件仍由其他工作支持，也必须单独结束离职工作的授权依据。
+	if err := x.closeBasis(log); err != nil {
+		return err
+	}
+	return x.endLinks(log)
+}
+
+// closeBasis 用本次工作来源的精确主键收紧依据，已预约结束的链接本身不再改写。
+func (x *exitSources) closeBasis(log *changeBatch) error {
+	ids := make([]int64, 0, len(x.links))
+	for _, row := range x.links {
+		ids = append(ids, row.ID)
+	}
+	rows, err := x.Tx.HcmPerGrantBasis.Query().Where(gb.TenantID(x.q.Tenant), gb.BookID(x.q.Book), gb.AccessLinkIDIn(ids...),
+		gb.Or(gb.EndAtIsNil(), gb.EndAtGT(x.Now))).Order(ent.Asc(gb.FieldID)).ForUpdate().All(x.ctx)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	// 只记录实际推进版本的依据，保留原预约截止早于停权的历史。
+	ids = ids[:0]
+	for _, row := range rows {
+		log.closeRow("GRANT_BASIS", row.ID, row.Version)
+		ids = append(ids, row.ID)
+	}
+	n, err := x.Tx.HcmPerGrantBasis.Update().Where(gb.IDIn(ids...), gb.TenantID(x.q.Tenant), gb.BookID(x.q.Book)).
+		SetEndAt(x.Now).SetUpdatedAt(x.Now).AddVersion(1).Save(x.ctx)
+	return exitCount(n, ids, err)
+}
+
+// endLinks 未结束链接只结束一次；已预约未来结束的链接保留原时刻，由依据收紧阻断。
+func (x *exitSources) endLinks(log *changeBatch) error {
 	ids := make([]int64, 0, len(x.links))
 	for _, r := range x.links {
+		if r.EndedAt != nil {
+			continue
+		}
 		ids = append(ids, r.ID)
 		log.closeRow("ACCESS_LINK", r.ID, r.Version)
+	}
+	if len(ids) == 0 {
+		return nil
 	}
 	n, err := x.Tx.HcmPerAccessLink.Update().Where(hcmperaccesslink.TenantID(x.q.Tenant), hcmperaccesslink.BookID(x.q.Book),
 		hcmperaccesslink.IDIn(ids...), hcmperaccesslink.EndedAtIsNil()).SetEndedAt(x.Now).AddVersion(1).SetUpdatedAt(x.Now).Save(x.ctx)
@@ -62,16 +99,26 @@ func (x *exitSources) revokeAssignments() error {
 
 // revokePersonal 同一雇佣提供的委托、现时与预约许可一并失效。
 func (x *exitSources) revokePersonal() error {
-	ids := x.revoke["DELEGATION"]
-	if len(ids) > 0 {
-		n, err := x.Tx.HcmDelegation.Update().Where(hcmdelegation.TenantID(x.q.Tenant), hcmdelegation.BookID(x.q.Book), hcmdelegation.IDIn(ids...)).
-			SetRevokedAt(x.Now).AddVersion(1).Save(x.ctx)
-		if err = exitCount(n, ids, err); err != nil {
-			return err
-		}
+	if err := x.revokeDelegation(); err != nil {
+		return err
 	}
-	// 直授拒绝仍由原授权系统处理。
-	ids = x.revoke["DIRECT_GRANT"]
+	return x.revokeDirect()
+}
+
+// revokeDelegation 委托双方的原件与来源一并收紧。
+func (x *exitSources) revokeDelegation() error {
+	ids := x.revoke["DELEGATION"]
+	if len(ids) == 0 {
+		return nil
+	}
+	n, err := x.Tx.HcmDelegation.Update().Where(hcmdelegation.TenantID(x.q.Tenant), hcmdelegation.BookID(x.q.Book), hcmdelegation.IDIn(ids...)).
+		SetRevokedAt(x.Now).AddVersion(1).Save(x.ctx)
+	return exitCount(n, ids, err)
+}
+
+// revokeDirect 直授拒绝仍由原授权系统处理，只收紧允许项来源。
+func (x *exitSources) revokeDirect() error {
+	ids := x.revoke["DIRECT_GRANT"]
 	if len(ids) == 0 {
 		return nil
 	}

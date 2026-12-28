@@ -43,6 +43,10 @@ func (q FollowupRequest) validBasis(day perstore.FollowupDay, rows []*ent.HcmPer
 	}
 	// 无补差依据只能接续明确拒收的单发，旧版重试仍回查当时的前件。
 	id := q.Change.PaidBasis
+	if _, ok := q.Legacy[day.Period]; ok {
+		first := h.handoffs[followupID(rows[0].HandoffID)]
+		return first != nil && first.Kind == "ADJUST" && followupID(first.PaidBasisID) == id
+	}
 	for _, row := range rows {
 		if id == 0 && row.ID == q.Change.Prior || id != 0 && followupID(row.HandoffID) == id {
 			return q.paidResult(day, row, h)
@@ -72,6 +76,11 @@ func (q FollowupRequest) paidResult(day perstore.FollowupDay, row *ent.HcmPerFol
 
 // checkLegacy 同一来源可能跨月，按原账、工作和来源批量查旧指令。
 func (q FollowupRequest) checkLegacy(ctx context.Context, tx *ent.Tx, days []perstore.FollowupDay) error {
+	return q.checkLegacyLinks(ctx, tx, days, followupLedger{})
+}
+
+// checkLegacyLinks 读取同一工作、同一来源的旧月件，不从其他月件推断日覆盖。
+func (q FollowupRequest) checkLegacyLinks(ctx context.Context, tx *ent.Tx, days []perstore.FollowupDay, history followupLedger) error {
 	if q.EmploymentID == 0 && len(q.Legacy) == 0 {
 		return nil
 	}
@@ -84,6 +93,10 @@ func (q FollowupRequest) checkLegacy(ctx context.Context, tx *ent.Tx, days []per
 		hcmperhandoff.Kind(kind)).ForUpdate().All(ctx)
 	if err != nil {
 		return err
+	}
+	// 已有人工事项只更正本项核实结论，不生成日件或改写月件。
+	if q.manualExitCorrection(days, rows, history) {
+		return nil
 	}
 	// 同月多版须逐版核清，不自行择一投递。
 	return q.coveredDays(days, rows)
@@ -114,7 +127,7 @@ func (q FollowupRequest) matchMonths(days []perstore.FollowupDay, byMonth map[st
 		}
 		// 同月各日分别采用核过的结论。
 		old := byMonth[d.From.Format("200601")]
-		if ok != (old != nil) || ok && !cover.matches(old) {
+		if ok != (old != nil) || ok && (!cover.matches(old) || !q.monthPayment(cover, old)) {
 			return roles.ErrConflict
 		}
 	}
@@ -129,10 +142,31 @@ func (c LegacyCoverage) matches(h *ent.HcmPerHandoff) bool {
 	return c.State == "CLOSED" && c.Difference == "" || c.State == "OPEN" && perstore.FollowupRef(c.Difference) && c.Difference != h.PayloadRef
 }
 
-// newDay 没有前项不得凭空建立更正。
+// monthPayment 已确认月单发只允许重读已结结果或按本次核准的差额补差。
+func (q FollowupRequest) monthPayment(c LegacyCoverage, old *ent.HcmPerHandoff) bool {
+	if q.Source.Kind != "PAID" {
+		return true
+	}
+	if strings.TrimSpace(c.Receipt) == "" {
+		return false
+	}
+	if q.Change == nil {
+		return c.State == "CLOSED"
+	}
+	return q.Change.PaidBasis == old.ID && q.Change.Difference != old.PayloadRef &&
+		(c.State == "CLOSED" || c.Difference == q.Change.Difference)
+}
+
+// newDay 日版起点只有本日已核过的旧月单发才能直接补差。
 func (q FollowupRequest) newDay(day perstore.FollowupDay) (*dailyFollowup, int64, error) {
-	if q.Change != nil || q.Resume {
+	if q.Resume {
 		return nil, 0, roles.ErrConflict
+	}
+	if c := q.Change; c != nil {
+		if !c.startsMonth(q) || q.Legacy[day.Period].Handoff != c.PaidBasis {
+			return nil, 0, roles.ErrConflict
+		}
+		return &dailyFollowup{day: day}, 0, nil
 	}
 	if q.Legacy[day.Period].State == "CLOSED" {
 		return nil, 0, nil
@@ -171,4 +205,29 @@ func (q FollowupRequest) verifyWork(ctx context.Context, tx *ent.Tx) error {
 	}
 	_, err = tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(s.TenantID), hcmperperson.ID(work.PersonID), hcmperperson.PersonKey(q.Subject)).Only(ctx)
 	return err
+}
+
+// manualExitCorrection 只承接同一离职修订下无期间的已结人工前件，拒绝替代系统回执。
+func (q FollowupRequest) manualExitCorrection(days []perstore.FollowupDay, rows []*ent.HcmPerHandoff, history followupLedger) bool {
+	if q.Change == nil || q.Target != "" || len(q.Legacy) != 0 || len(days) != 1 || days[0].From != nil || len(rows) != 1 {
+		return false
+	}
+	monthly := rows[0]
+	manual := monthly.State == "MANUAL" || monthly.Kind == "CUSTOM" && monthly.State == "PENDING"
+	if monthly.RevisionID != q.RevisionID || monthly.ReceiptRef != nil || !manual {
+		return false
+	}
+	// 已锁明细按版次升序排列，后续仍由 correct 比对版次、并发版本和更正凭据。
+	chain := history.days[days[0].Period]
+	if len(chain) == 0 {
+		return false
+	}
+	return q.closedExitPredecessor(chain[len(chain)-1])
+}
+
+// closedExitPredecessor 已结前件须属于原单及原工作，不能跨修订或接续已失效的行。
+func (q FollowupRequest) closedExitPredecessor(prior *ent.HcmPerFollowup) bool {
+	return prior.ID == q.Change.Prior && prior.CaseID == q.CaseID && prior.RevisionID == q.RevisionID &&
+		followupID(prior.EmploymentID) == q.EmploymentID && prior.Routing == "MANUAL" && prior.Status == "CLOSED" &&
+		prior.ClosedAt != nil && prior.SupersededAt == nil
 }

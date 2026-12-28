@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercapacity"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpercounter"
@@ -71,20 +72,27 @@ func TestPER0011RealNumber(t *testing.T) {
 func TestPER0011RealCapacity(t *testing.T) {
 	a := ruleOffice11(t)
 	guardDocket14(t, a.fixture)
+	row := a.postForCapacity11(t)
+	// 编制引用实际发布的岗位版本，不能用输入里的岗位号代替。
+	capacity := object{"positionKey": "post1", "postId": row.ID, "quotaKey": "quota1", "rosterRevision": 1, "limit": 3}
+	linked := a.publish11(t, a.publication11(t, "APPROVAL", "CAPACITY", capacity), 0)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	count := db.HcmPerCapacity.Query().Where(hcmpercapacity.PolicyID(linked)).OnlyX(ctx)
+	if count.LimitCount != 3 || count.OrgID != 4001 || count.QuotaKey != row.QuotaKey {
+		t.Fatal("编制与原名册不匹配")
+	}
+}
+
+// postForCapacity11 共用同一份经过独立核准的真实名册。
+func (a *approvalEnv) postForCapacity11(t *testing.T) *ent.HcmPerPostVersion {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	org := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001)).OnlyIDX(ctx)
 	pos := db.Position.Query().Where(position.Code("post1")).OnlyIDX(ctx)
 	post := object{"orgVersionId": org, "positionKey": "post1", "employerKey": "co1", "departmentId": 4001,
 		"quotaKey": "quota1", "positionId": pos, "locationKey": "S1", "rosterRevision": 1}
 	id := a.publish11(t, a.publication11(t, "APPROVAL", "POST", post), 0)
-	// 编制引用实际发布的岗位版本，不能用输入里的岗位号代替。
-	row := db.HcmPerPostVersion.Query().Where(hcmperpostversion.PolicyID(id)).OnlyX(ctx)
-	capacity := object{"positionKey": "post1", "postId": row.ID, "quotaKey": "quota1", "rosterRevision": 1, "limit": 3}
-	linked := a.publish11(t, a.publication11(t, "APPROVAL", "CAPACITY", capacity), 0)
-	count := db.HcmPerCapacity.Query().Where(hcmpercapacity.PolicyID(linked)).OnlyX(ctx)
-	if count.LimitCount != 3 || count.OrgID != 4001 || count.QuotaKey != row.QuotaKey {
-		t.Fatal("编制与原名册不匹配")
-	}
+	return db.HcmPerPostVersion.Query().Where(hcmperpostversion.PolicyID(id)).OnlyX(ctx)
 }
 
 // TestPER0011RealFormats 独立准备与核准同时覆盖核算、启用与证件核对配置。

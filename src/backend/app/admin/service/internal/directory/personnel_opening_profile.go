@@ -7,36 +7,60 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
 )
 
-// openingProfile 不把启用日当成真实入职日，原册工作保留独立业务来源。
-func (x *openingSession) openingProfile(r perstore.OnboardRows, emp int64) error {
+// openingDate 不把启用日当成真实入职日，原册工作保留独立业务来源。
+func (x *openingSession) openingDate(emp int64) error {
 	v := x.row.Values
 	day, err := time.Parse(time.DateOnly, v["入职日期"])
 	if err != nil {
 		return err
 	}
-	if err = x.Tx.HcmPerEmployment.UpdateOneID(emp).SetHiredOn(day).SetEpisodeKey(x.unit.Lines[0].Origin).Exec(x.ctx); err != nil {
-		return err
-	}
-	u := data.ProfileUse{Book: r.Book, Company: r.Company, Work: emp}
-	a := data.ProfileAdoption{Keys: x.vault.Keys, Tenant: r.Tenant, Person: r.PersonID, Revision: &r.Revision, Command: x.command.ID, At: x.Now, Uses: []data.ProfileUse{u}}
-	// 现值四类分别建立，不将原件下载权限传播到单项。
-	if err = x.openingField(a, "NAME", []byte(v["姓名"])); err != nil {
-		return err
-	}
-	if err = x.openingField(a, "PHONE", []byte(v["手机号"])); err != nil {
-		return err
-	}
-	if err = x.openingField(a, "ID", []byte(v["证件号码"])); err != nil {
-		return err
-	}
-	return x.openingCard(a)
+	return x.Tx.HcmPerEmployment.UpdateOneID(emp).SetHiredOn(day).SetEpisodeKey(x.origin).Exec(x.ctx)
 }
 
-// openingCard 使用既有开户行和卡号格式，持卡人来自同一份姓名。
-func (x *openingSession) openingCard(a data.ProfileAdoption) error {
+// openingProfile 只补齐计划列明的共用资料，不覆盖既有姓名、手机或工资卡。
+func (x *openingSession) openingProfile(id int64, add perstore.OpeningProfile, uses []data.ProfileUse) error {
+	if len(uses) == 0 || id <= 0 || add == (perstore.OpeningProfile{}) {
+		return roles.ErrInvalid
+	}
+	a := data.ProfileAdoption{Keys: x.vault.Keys, Tenant: x.lookup.Tenant, Person: id, Revision: &x.rev.ID, Command: x.command.ID, At: x.Now, Uses: uses}
+	if err := x.profileFields(a, add); err != nil {
+		return err
+	}
+	return x.openingCard(a, add)
+}
+
+// profileFields 按计划补齐缺失的姓名、手机和证件，不把空项当清除。
+func (x *openingSession) profileFields(a data.ProfileAdoption, add perstore.OpeningProfile) error {
+	v := x.row.Values
+	// 只补计划确认缺失的字段，已有值保持不动。
+	if add.Name != "" {
+		if err := x.openingField(a, "NAME", []byte(v["姓名"])); err != nil {
+			return err
+		}
+	}
+	// 手机号和证件分别按现用途写入。
+	if add.Phone != "" {
+		if err := x.openingField(a, "PHONE", []byte(v["手机号"])); err != nil {
+			return err
+		}
+	}
+	if add.Document != "" {
+		if err := x.openingField(a, "ID", []byte(v["证件号码"])); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// openingCard 仅在计划确需补卡时写入规范银行卡密文。
+func (x *openingSession) openingCard(a data.ProfileAdoption, add perstore.OpeningProfile) error {
+	if add.Card == "" {
+		return nil
+	}
 	v := x.row.Values
 	c, err := per.NewPayCard(v["姓名"], v["开户银行"], v["银行卡号"])
 	if err != nil {

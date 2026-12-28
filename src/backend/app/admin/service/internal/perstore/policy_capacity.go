@@ -2,14 +2,14 @@
 package perstore
 
 import (
-	"strconv"
-	"strings"
+	"errors"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmpercapacity"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	post "go-wind-admin/app/admin/service/internal/data/ent/hcmperpostversion"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -53,11 +53,21 @@ func (x *policyDesk) heldUnits(s *capacityPolicy) error {
 	if err != nil {
 		return err
 	}
+	units, err := SeatUnits(x.ctx, x.tx, rows, map[string]SeatScope{s.Quota: {Company: s.Company, Org: s.Units[0]}})
+	if errors.Is(err, orgfacts.ErrConflict) {
+		return roles.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	return x.checkSeatLimit(s, rows, units)
+}
+
+// checkSeatLimit 映射后的单位必须位于有效版本内且足以覆盖后续在办。
+func (x *policyDesk) checkSeatLimit(s *capacityPolicy, rows []*ent.HcmPerSeat, units map[int64]int32) error {
 	for _, row := range rows {
-		// 原席位键不改写。不明格式无法证明可以由新额度承接。
-		key := strings.TrimPrefix(row.UnitKey, "U")
-		num, err := strconv.ParseInt(key, 10, 32)
-		if err != nil || num < 1 || num > int64(*s.Limit) || key != strconv.FormatInt(num, 10) {
+		// 核准容量不能小于任一已核单位的序号。
+		if units[row.ID] > *s.Limit {
 			return roles.ErrConflict
 		}
 		if until := x.next.ValidUntil; until != nil && (row.ValidUntil == nil || row.ValidUntil.After(*until)) {

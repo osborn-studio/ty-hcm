@@ -19,7 +19,7 @@ import (
 
 // CreateTerm 创建一张异动申请，不从请求取得原值或审核人。
 func (w Workflow) CreateTerm(ctx context.Context, in *api.PersonnelTermRequest) (*api.PersonnelApprovalReceipt, error) {
-	if in.GetAxis() == "RESOLUTION" || in.GetAxis() == "EXIT" || in.GetAxis() == "TRANSFER" || additionalAssignment(in.GetAxis()) {
+	if in.GetAxis() == "RESOLUTION" || in.GetAxis() == "EXIT" || in.GetAxis() == "TRANSFER" || in.GetAxis() == "RELATION" || additionalAssignment(in.GetAxis()) {
 		return nil, ErrInvalid
 	}
 	return w.createPersonnelTerm(ctx, in)
@@ -155,10 +155,7 @@ func (t *approvalTicket) createTermDraft(original *int64) error {
 	t.row, err = t.Tx.HcmRevision.Create().SetTenantID(int64(a.TenantID)).SetBookID(a.BookID).SetCaseID(t.record.ID).
 		SetRevisionNo(1).SetOwnerMemberID(int64(a.MembershipID)).SetOwnerBindingID(t.me.BindingID).SetFormKey(p.form()).SetFormVersion("1").
 		SetSubjectKey(p.Store).SetPayload(raw).SetApprovalState("DRAFT").Save(t.ctx)
-	if err != nil {
-		return err
-	}
-	return nil
+	return err
 }
 
 // firstTerm 回读修订后再记录首个受理事件。
@@ -173,6 +170,9 @@ func (t *approvalTicket) firstTerm(req flow.Request) (*api.PersonnelApprovalRece
 func (t *approvalTicket) recordTerm(req flow.Request) (*api.PersonnelApprovalReceipt, error) {
 	cmd, err := t.workSession.record(req, fmt.Sprint(t.record.ID), "COMPLETED")
 	if err != nil {
+		return nil, err
+	}
+	if err = t.registerPair(cmd); err != nil {
 		return nil, err
 	}
 	_, err = t.log(cmd, caseRef(t.record.ID), workLog{Revision: t.Value.Number, After: 1, Receipt: "DRAFT"})

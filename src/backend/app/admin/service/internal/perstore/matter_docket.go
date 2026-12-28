@@ -79,6 +79,9 @@ func (s *matterScope) check(ctx context.Context, tx *ent.Tx) error {
 
 // matterPayload 只读已有的业务日期、调出资料及目标，不对表单明文做二次存储。
 type matterPayload struct {
+	Payroll *struct {
+		NewAmount bool // 换岗时只有单位或币种变动才核准同单新金额
+	} // 本次调动的调薪互斥依据
 	Replacement *struct {
 		Case     int64 // 被替代的现行原单。
 		Revision int64 // 直接前件的修订。
@@ -90,10 +93,26 @@ type matterPayload struct {
 
 // readMatter 实际受理日和原有效日分开，旧修订状态与当前原单阶段不能互换。
 func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
-	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: d.Kind, Stage: matterStage(d)}
+	kind := d.Kind
+	if kind == "IDENTITY" || kind == "CARD" {
+		kind = "PROFILE"
+	}
+	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: kind, Stage: matterStage(d)}
 	if rev == nil || d.RevisionID != rev.ID || rev.CaseID != d.CaseID || d.BookID != rev.BookID {
 		return m, flow.ErrConflict
 	}
+	// 换卡原单阶段固定，跨单阶段按该修订的独立核对记录恢复。
+	if d.Kind == "CARD" {
+		if d.Stage != "CARD" || rev.FormKey != "card" || rev.SubjectKey == nil || *rev.SubjectKey != d.SubjectKey {
+			return m, flow.ErrConflict
+		}
+		return m, nil
+	}
+	return readDatedMatter(d, rev, m)
+}
+
+// readDatedMatter 仅普通业务从原修订解析期间与改动轴。
+func readDatedMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision, m per.Matter) (per.Matter, error) {
 	// 原修订提供实际改动轴与接收公司，避免只看统一的异动分类。
 	var v matterPayload
 	if json.Unmarshal(rev.Payload, &v) != nil {
@@ -102,6 +121,7 @@ func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 	if !v.linkMatter(d, &m) {
 		return m, flow.ErrConflict
 	}
+	// 已冻结的单据优先按核定业务日判断冲突。
 	m.Period.From = v.entryDate(d, rev)
 	if v.Term != nil {
 		return v.termMatter(m)
@@ -142,12 +162,10 @@ func matterStage(d *ent.HcmPerDocket) string {
 	}
 	switch d.Stage {
 	case "FILL", "SUPPLEMENT", "VERIFY", "SUBMIT", "DRAFT":
-		if d.Kind == "ENTRY" {
-			return "ISSUED"
-		}
-		return "DRAFT"
-	// 待到岗已经批准，审批中和执行结果待核分别保留其办理限制。
-	case "ARRIVAL":
+		return draftMatterStage(d)
+	// 待到岗和改期各阶段都属于已批准的原入职，不重新占在办。
+	case "ARRIVAL", "ARRIVAL_PLAN", "DATE_APPROVING", "DATE_PENDING", "DATE_BLOCKED", "DATE_APPROVED",
+		"DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
 		return "APPROVED"
 	case "APPROVING":
 		return "PENDING"
@@ -156,6 +174,17 @@ func matterStage(d *ent.HcmPerDocket) string {
 	default:
 		return d.Stage
 	}
+}
+
+// draftMatterStage 入职发单即在办，证件更正送审后进入待审。
+func draftMatterStage(d *ent.HcmPerDocket) string {
+	if d.Kind == "ENTRY" {
+		return "ISSUED"
+	}
+	if d.Kind == "IDENTITY" && d.Stage == "SUBMIT" {
+		return "PENDING"
+	}
+	return "DRAFT"
 }
 
 // termMatter 原异动共用 MOVE 登记，必须恢复真实业务轴和受影响首尾日。
@@ -169,7 +198,7 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 		return m, flow.ErrConflict
 	}
 	// 派出段及改写范围确定后，另按各轴核对目标公司和岗位。
-	m.Period, m.ParentSegment = period, p.ParentSegment
+	m.Period, m.ParentSegment, m.Segment = period, p.ParentSegment, p.Segment
 	return v.resolveAxis(m)
 }
 
@@ -185,13 +214,17 @@ func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
 		if p.Axis == "EXIT" && m.Kind == "EXIT_REPLACE" {
 			return m, nil
 		}
-		m.Kind = map[string]string{"EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
+		m.Kind = map[string]string{"RELATION": "TYPE", "EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "END_PART": "END_PART",
+			"END_SUPPORT": "END_SUPPORT", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
 	}
 	return m, nil
 }
 
 // matterPeriod 离职的生效日是首个不在册日。只有支援、兼岗等普通任职把 Last 当期间末日。
 func (p *TermProof) matterPeriod() (orgfacts.Period, error) {
+	if p.Axis == "END_PART" || p.Axis == "END_SUPPORT" {
+		return per.BusinessPeriod(p.Day, p.NaturalLast)
+	}
 	if p.Axis != "EXIT" {
 		return per.BusinessPeriod(p.Day, p.Last)
 	}
@@ -211,6 +244,7 @@ func (v matterPayload) transferMatter(m per.Matter) (per.Matter, error) {
 	}
 	m.Kind = "MOVE"
 	m.GroupChange = v.TransferFrom == nil || dest.PayGroup != v.TransferFrom.GetPayGroup()
+	m.UnitChange = v.Payroll != nil && v.Payroll.NewAmount
 	if dest.Company != m.Company {
 		m.Kind, m.Target = "TRANSFER", dest.Company
 	}

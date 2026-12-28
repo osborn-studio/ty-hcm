@@ -11,7 +11,8 @@ import (
 // plannedChange 计划尚未到，当前经办有办理权但没有现场到岗资格。
 func plannedChange() (ArrivalCase, ArrivalGrant, ArrivalChange) {
 	v, g, _ := absenceSample()
-	v.Review.ValidThrough = "2028-02-28"
+	// 原结论依据到新日当天，且没有过期，改期不需要重看原件。
+	v.Review.Expiry = ExpiryCheck{State: "CURRENT", Basis: "2028-02-28"}
 	g.Actor.Arrival = false
 	d := ArrivalDates{Key: v.Key, Expected: v.Version, Known: true, Day: "2028-02-28"}
 	return v, g, ArrivalChange{Dates: d, Employment: "FULL", ProbationEnd: d.Day}
@@ -21,7 +22,8 @@ func plannedChange() (ArrivalCase, ArrivalGrant, ArrivalChange) {
 func actualChange() (ArrivalCase, ArrivalGrant, ArrivalChange) {
 	v, g, d := arrivalEarly()
 	d.Locks = nil
-	v.Review.ValidThrough = v.Key.Day
+	// 新日就是原结论依据日，原结论仍成立。
+	v.Review.Expiry = ExpiryCheck{State: "CURRENT", Basis: v.Key.Day}
 	return v, g, ArrivalChange{Dates: d, Employment: "FULL", NoProbation: true}
 }
 
@@ -54,12 +56,16 @@ func TestPER0041Dates(t *testing.T) {
 // TestPER0041Expiry 新日证件失效必须有对准本日、本版、原件及核实说明的有权复核。
 func TestPER0041Expiry(t *testing.T) {
 	v, g, c := plannedChange()
-	v.Review.ValidThrough = "2028-02-27"
+	// 原结论依据更早的入职日且已过期，新日更晚必须重核。
+	v.Review.Expiry = ExpiryCheck{State: "EXPIRED", Basis: "2028-02-24"}
 	require.Equal(t, "CHECK_EXPIRY", c.Propose(v, g).Action)
 	e := ArrivalExpiry{Key: v.Key, Day: c.Dates.Day, Version: v.Review.Version, Grant: g, Check: reviewProof("identity.expiry")}
 	e.Check.At = v.Now
 	e.Check.Generation++
 	c.Expiry = &e
+	// 有重核证据但库里还没有对新日期的结论，仍不能放行。
+	require.Equal(t, "CHECK_EXPIRY", c.Propose(v, g).Action)
+	v.Review.Expiry.Day = c.Dates.Day
 	require.Equal(t, "CHECK_EXPIRY", c.Propose(v, g).Action)
 	e.Check.Explanation = "原件已核，补办凭据符合要求"
 	require.Equal(t, "PLAN", c.Propose(v, g).Action)

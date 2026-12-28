@@ -91,7 +91,7 @@ func TestPER0054AlreadyCut(t *testing.T) {
 	old := db.HcmPerExitCurrent.Query().OnlyX(ctx)
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	intent := db.HcmPerDelivery.Query().Where(hcmperdelivery.Kind("EXIT_CUT")).OnlyX(ctx)
-	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: old, task: intent, at: at})
+	a.writeFixtureCut(t, old, intent, at)
 	sent := approvalConfirm(t, a.officer, entryAction(a.ready, "EXIT_REPLACE"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	// 同一已执行的停权和在用编制、交接仍未动。
@@ -148,7 +148,7 @@ func TestPER0054NewOwner(t *testing.T) {
 	requireNewOwner0054(t, a, ready)
 }
 
-// requireNewOwner0054 旧审批人不再有权，新安排仍由当前提交人负责。
+// requireNewOwner0054 旧审批人不再有权，新安排继承已执行停权并由当前提交人确认。
 func requireNewOwner0054(t *testing.T, a *closing0017, ready object) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -161,11 +161,10 @@ func requireNewOwner0054(t *testing.T, a *closing0017, ready object) {
 	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.PersonKey("m4")).OnlyX(ctx)
 	perDirect(t, a.fixture, b.UserID, "confirm_exit")
 	q := entryAction(ready, "CONFIRM_EXIT")
-	signer.call(t, approvalPath+"preview", q, 409)
+	signer.call(t, approvalPath+"preview", q, 200)
 	if db.HcmPerHandoff.Query().ExistX(ctx) || db.HcmPerEmployment.Query().OnlyX(ctx).ExitRef != nil {
 		t.Fatal("未停权已交接")
 	}
-	a.currentCut0054(t)
 	out := approvalConfirm(t, signer, q)
 	signer.call(t, approvalPath+"change", q, 200)
 	if out["execution"] != "APPLIED" || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) {
@@ -176,10 +175,7 @@ func requireNewOwner0054(t *testing.T, a *closing0017, ready object) {
 // currentCut0054 只回报当前有效安排，旧安排不得补记实际时间，字段口径与处理器一致。
 func (a *closing0017) currentCut0054(t *testing.T) {
 	t.Helper()
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	cut := db.HcmPerExitCurrent.Query().Where(hcmperexitcurrent.ClosedAtIsNil()).OnlyX(ctx)
-	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
-	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: task, at: time.Now().UTC()})
+	a.actualCut51(t)
 }
 
 // TestPER0054NoLegacyTermination 有通用终止资格也不能终止旧离职或为未登记单发起替代。

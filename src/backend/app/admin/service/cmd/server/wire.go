@@ -4,7 +4,6 @@
 package main
 
 import (
-	"github.com/go-kratos/kratos/v2/transport/http"
 	"github.com/google/wire"
 	"go-wind-admin/app/admin/service/internal/accounts"
 	"go-wind-admin/app/admin/service/internal/adminchange"
@@ -19,7 +18,7 @@ import (
 )
 
 // wireServer 会话、账号与角色服务在本进程中各构造一次。
-func wireServer(db *ent.Client, key string, mode directory.Mode) (*http.Server, error) {
-	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, data.InstalledPersonnelKeys, server.PersonnelMaterials, server.PersonnelServer)
-	return nil, nil
+func wireServer(db *ent.Client, key string, mode directory.Mode) (serverBundle, error) {
+	wire.Build(identity.New, directory.NewWithMode, roles.New, accounts.New, allocation.New, adminchange.New, wire.Struct(new(service.Management), "*"), service.NewPlatform, service.InstalledRecognition, data.InstalledPersonnelKeys, server.PersonnelMaterials, server.PersonnelServer, wire.Struct(new(serverBundle), "*"))
+	return serverBundle{}, nil
 }

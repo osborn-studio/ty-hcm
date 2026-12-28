@@ -10,27 +10,50 @@ import (
 
 // persist 任一写入失败，原业务事务包括执行结果一起回滚。
 func (x *localEntry) persist(cmd, event int64) error {
+	person, err := x.persistEntry(cmd, event)
+	if err != nil {
+		return err
+	}
+	// 新人的工作和原单全部落定后再按最新全集重查其他在办同名组。
+	return x.refreshOtherNames(person, cmd)
+}
+
+// persistEntry 依次建档、绑定、落生效行并完成依据登记。
+func (x *localEntry) persistEntry(cmd, event int64) (*ent.HcmPerPerson, error) {
 	person, err := x.registerPerson()
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	if err = x.bindEmployee(person); err != nil {
-		return err
+	// 绑定真实账号和门店范围后才能写生效行。
+	if err = x.bindEntry(person); err != nil {
+		return nil, err
 	}
-	if err = x.coverage(person.PersonNo); err != nil {
-		return err
-	}
-	// 绑定原人和本次执行成功的业务事件。
 	x.rows.PersonID, x.rows.EventID = person.ID, event
-	if err = x.exemptAssignment(cmd); err != nil {
+	return x.insertEntry(cmd, person)
+}
+
+// bindEntry 绑定账号并登记门店范围。
+func (x *localEntry) bindEntry(person *ent.HcmPerPerson) error {
+	if err := x.bindEmployee(person); err != nil {
 		return err
 	}
+	return x.coverage(person.PersonNo)
+}
+
+// insertEntry 免职级分配后写生效行并完成批准依据登记。
+func (x *localEntry) insertEntry(cmd int64, person *ent.HcmPerPerson) (*ent.HcmPerPerson, error) {
+	if err := x.exemptAssignment(); err != nil {
+		return nil, err
+	}
+	// 插入工作、任职及首职段后再登记批准依据和审计。
 	emp, segment, err := x.rows.Insert(x.ctx, x.Tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return x.finalize(cmd, emp, segment)
+	if err = x.finalize(cmd, emp, segment); err != nil {
+		return nil, err
+	}
+	return person, nil
 }
 
 // finalize 绑定到真实首职之后，再登记批准依据及业务审计。
@@ -81,8 +104,11 @@ type changeBatch struct {
 // writeBasis 将实际采用的原批准版本随任职归档，原件的摘要与正文相符。
 func (x *entryChanges) writeBasis(segment int64) error {
 	r, p := x.rows, *x.policyRow
-	if err := r.ExemptBasis(&p); err != nil {
-		return err
+	// 正式异动的目标段已随原件冻结免占说明，只有入职须在此补入。
+	if x.body.Term == nil {
+		if err := r.ExemptBasis(&p); err != nil {
+			return err
+		}
 	}
 	rows := make([]*ent.HcmPerBasisCreate, 0, 11)
 	add := func(kind, key string) {

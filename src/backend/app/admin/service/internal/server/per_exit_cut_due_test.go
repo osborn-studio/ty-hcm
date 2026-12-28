@@ -151,7 +151,7 @@ func TestPERExitCutDue(t *testing.T) {
 	a.cutDone(t, cut, task)
 }
 
-// TestPERExitCutSettle 确认前由同一处理器补做到期停权，不调用定时任务；已停权的不二次停权。
+// TestPERExitCutSettle 截止后无停权回执时预览与确认均不补做；已有真实回执后才确认且不二次停权。
 func TestPERExitCutSettle(t *testing.T) {
 	a := newExitCut52(t)
 	a.issue52(t)
@@ -162,8 +162,12 @@ func TestPERExitCutSettle(t *testing.T) {
 	a.checker.call(t, approvalPath+"preview", q, 409)
 	a.notRevoked(t)
 	require.Nil(t, a.db.Client.HcmPerExitCurrent.GetX(a.ctx, cut.ID).CutAt)
-	// 只推进授权时钟：到期停权在确认的同一事务里补做。
-	done := a.confirmAtCutoff(t, q)
+	// 截止后预览仍不写任何内容，必须由后台同一处理器先产生真实回执。
+	a.choose0037(t, cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
+	a.checker.call(t, approvalPath+"preview", q, 409)
+	a.notRevoked(t)
+	ensure(t, a.runCut(t, task))
+	done := approvalConfirm(t, a.checker, q)
 	a.cutDone(t, cut, task)
 	require.Equal(t, "CONFIRMED", a.db.Client.HcmPerExitCurrent.GetX(a.ctx, cut.ID).State)
 	// 重复确认只读旧结果，后台再执行也不再停权。
@@ -171,15 +175,6 @@ func TestPERExitCutSettle(t *testing.T) {
 	require.Equal(t, done["executionVersion"], again["executionVersion"])
 	ensure(t, a.runCut(t, task))
 	a.cutDone(t, cut, task)
-}
-
-// confirmAtCutoff 只用授权时钟越过截止后确认，停权由确认前补做的同一处理器完成。
-// 以当前有效安排的最后工作日为准：替代或恢复后的新安排不沿用原末日。
-func (a *formalExit52) confirmAtCutoff(t *testing.T, q object) object {
-	t.Helper()
-	open := a.db.Client.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(a.ctx)
-	a.choose0037(t, open.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
-	return approvalConfirm(t, a.checker, q)
 }
 
 // TestPERExitCutRace 两个实例同时执行同一份到期意图，只停一次，另一个只读旧结果。
@@ -336,6 +331,8 @@ func (x *formal0037) cutSharedJob(t *testing.T, a *formalExit52, grant *ent.HcmD
 // TestPERExitCutLate 过了截止才批准的离职在批准事务内立即停权，确认不必等定时任务。
 func TestPERExitCutLate(t *testing.T) {
 	a := newExitCut52(t)
+	// 固定资格先于授权时钟跨日，避免合成首管自身到期。
+	a.grant52(t, a.account, "confirm_exit")
 	sent := a.sent52(t)
 	// 时间只用可注入的授权时钟越过属地截止，批准本身已经逾期。
 	a.choose0037(t, a.last.AddDate(0, 0, 1).Format(time.DateOnly))
@@ -343,7 +340,6 @@ func TestPERExitCutLate(t *testing.T) {
 	cut, task := a.exitTask(t, a.job.ID)
 	a.cutDone(t, cut, task)
 	// 已有真实回执，确认不必等定时任务。
-	a.grant52(t, a.account, "confirm_exit")
 	done := approvalConfirm(t, a.checker, entryAction(a.ready, "CONFIRM_EXIT"))
 	if done["execution"] != "APPLIED" {
 		t.Fatal("逾期批准的离职未在确认后生效")

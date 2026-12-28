@@ -49,7 +49,7 @@ func priorProtection(t *testing.T) *sql.DB {
 	db := perRevisionDB(t)
 	seedPERPeople(t, db)
 	checkOK(t, execPER0004(t, db, per0006SecretWrite, 71, "retained", "sealed", per0007Digest))
-	mustExec(t, db, perInstallSQL(baseGuardSQL(true)))
+	mustExec(t, db, perInstallSQL(baseGuardSQL(true)+"\n"+seatReviewDDL))
 	requirePER0003SameFingerprint(t, per0011TrustedFingerprint, guardFingerprint9(t, db))
 	return db
 }

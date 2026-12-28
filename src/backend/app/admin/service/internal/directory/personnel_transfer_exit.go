@@ -19,8 +19,13 @@ type transferExit struct {
 // exitFacts 已预约变更不可因跨雇主接收而隐式取消。
 func (x *transferChange) exitFacts() error {
 	j, q := x.job, x.q
-	terms, err := x.Tx.HcmPerTerm.Query().Where(hcmperterm.TenantID(q.Tenant), hcmperterm.EmploymentID(j.ID), hcmperterm.ReplacedByIsNil(),
-		hcmperterm.Or(hcmperterm.ValidUntilIsNil(), hcmperterm.ValidUntilGT(q.Day))).Order(ent.Asc(hcmperterm.FieldID)).ForShare().All(x.ctx)
+	query := x.Tx.HcmPerTerm.Query().Where(hcmperterm.TenantID(q.Tenant), hcmperterm.EmploymentID(j.ID), hcmperterm.ReplacedByIsNil(),
+		hcmperterm.Or(hcmperterm.ValidUntilIsNil(), hcmperterm.ValidUntilGT(q.Day)))
+	// 同组调店不截止待遇，待遇链及两店覆盖由 groupOrigin 独立核准。
+	if x.keepsPayBasis() {
+		query.Where(hcmperterm.AxisNEQ("PAY_BASIS"))
+	}
+	terms, err := query.Order(ent.Asc(hcmperterm.FieldID)).ForShare().All(x.ctx)
 	if err != nil {
 		return err
 	}
@@ -71,6 +76,10 @@ func canEndTerms(rows []*ent.HcmPerTerm, q perstore.Lookup) bool {
 
 // checkStaff 同一接收公司同一工号在新有效期内不得重叠。
 func (x *transferChange) checkStaff() error {
+	// 新办由号段服务按实际本人历史核实沿用或新发，没有预填工号。
+	if x.body.Selection != nil {
+		return nil
+	}
 	d, q := x.proof.Target, x.q
 	if d.StaffNo == "" {
 		return roles.ErrConflict

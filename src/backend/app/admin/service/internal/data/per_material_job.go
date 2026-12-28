@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
@@ -16,6 +17,26 @@ type MaterialJobs struct {
 	Retire    func(context.Context, *ent.Tx, KeyEdition) (*ent.HcmExecution, error) // 独立的退钥任务。
 	Sweep     func(context.Context, *ent.Tx, int64) (*ent.HcmExecution, error)      // 本企业临时分块清理任务。
 	WithParts func(context.Context, int64, func(context.Context) error) error       // 覆盖同企业临时件的事务外删除互斥。
+}
+
+// RegisteredRetire 从登记的任务队列取本企业唯一的退钥指令，不自行构造任务。
+func RegisteredRetire(ctx context.Context, tx *ent.Tx, k KeyEdition) (*ent.HcmExecution, error) {
+	// 企业、用途和版本必须完整且为受控键，缺项不进入任务查询。
+	if tx == nil || k.Tenant <= 0 || !itemCode.MatchString(k.Item) || k.Version <= 0 {
+		return nil, errSecret
+	}
+	key := fmt.Sprintf("%s/%d", k.Item, k.Version)
+	row, err := tx.HcmExecution.Query().Where(e.TenantID(k.Tenant), e.HandlerCodeHasPrefix("PER_"), e.EffectKey(key), e.State("READY")).
+		Order(e.ByID()).First(ctx)
+	if err != nil {
+		return nil, errSecret
+	}
+	return row, nil
+}
+
+// firstUseJob 只在取锁前定位本件的持久用途。
+func firstUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) (*ent.HcmPerRetention, error) {
+	return tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret)).Order(u.ByID()).First(ctx)
 }
 
 // RegisteredSweep 从登记的任务队列取本企业唯一的临时分块清理指令。
@@ -34,15 +55,20 @@ func RegisteredSweep(ctx context.Context, tx *ent.Tx, tenant int64) (*ent.HcmExe
 
 // lockUseJob 按本件持久用途定位，独立清除与重封不代表原经办人办理。
 func lockUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) error {
-	row, err := tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret)).Order(u.ByID()).First(ctx)
+	row, err := firstUseJob(ctx, tx, tenant, secret)
 	if err != nil {
 		return err
 	}
-	if _, err = roles.LockPersonnelJob(ctx, tx, row, nil); err != nil {
+	return lockKnownUse(ctx, tx, row)
+}
+
+// lockKnownUse 独立清除与重封不代表原经办人办理。
+func lockKnownUse(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRetention) error {
+	if _, err := roles.LockPersonnelJob(ctx, tx, row, nil); err != nil {
 		return err
 	}
 	// 取锁期间保存期若已改挂或换版，本轮放弃。
-	ok, err := tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretID(secret), u.ID(row.ID), u.Version(row.Version)).Exist(ctx)
+	ok, err := tx.HcmPerRetention.Query().Where(u.TenantID(row.TenantID), u.SecretID(row.SecretID), u.ID(row.ID), u.Version(row.Version)).Exist(ctx)
 	if err != nil || !ok {
 		return errSecret
 	}

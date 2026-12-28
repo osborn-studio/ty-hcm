@@ -22,8 +22,25 @@ func LockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation
 	return v, err
 }
 
+// resolveLockName 只处理调用方提供的动态登录名解析，不改变原有账号锁顺序。
+func resolveLockName(ctx context.Context, tx *ent.Tx, op *AccountOperation) error {
+	if op.ResolveUsername == nil {
+		return nil
+	}
+	name, err := op.ResolveUsername(ctx, tx)
+	if err != nil {
+		return err
+	}
+	op.Username = name
+	return nil
+}
+
 // lockPersonnel 人员与服务来源分别校验后共享同一段账号及企业锁。
 func lockPersonnel(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) (int64, []uint32, error) {
+	// 登录名由同一事务内的当前计划给出，避免使用锁外过期计划。
+	if err := resolveLockName(ctx, tx, &op); err != nil {
+		return 0, nil, err
+	}
 	ids, err := op.workAccounts(ctx, tx)
 	if err != nil {
 		return 0, nil, err

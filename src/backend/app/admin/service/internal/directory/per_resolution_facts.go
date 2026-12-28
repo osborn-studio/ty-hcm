@@ -33,7 +33,7 @@ func (k *ResolutionReview) reconcileFacts(t *approvalTicket, f *data.ResolutionF
 func (k *ResolutionReview) detectConflict(caseID int64, f *data.ResolutionFacts) {
 	// 排除本次申请本身，其他未结束的原单均须保留冲突。
 	for _, row := range f.Dockets {
-		if row.CaseID != caseID && row.Stage != "COMPLETED" && row.Stage != "CANCELLED" && row.Stage != "TERMINATED" {
+		if row.CaseID != caseID && row.Stage != "APPLIED" && row.Stage != "COMPLETED" && row.Stage != "CANCELLED" && row.Stage != "TERMINATED" {
 			k.clearance = conflictingPair
 			f.BlockingRevision = row.RevisionID
 			return

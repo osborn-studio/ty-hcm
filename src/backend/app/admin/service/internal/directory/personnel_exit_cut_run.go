@@ -3,15 +3,20 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
+	"math"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	k "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -25,38 +30,61 @@ func RunDueExitCuts(ctx context.Context, db *ent.Client, at time.Time) (int, err
 	if db == nil || at.IsZero() {
 		return 0, roles.ErrInvalid
 	}
-	tasks, err := dueExitCuts(ctx, db, at)
+	// 先区分未验收企业，告警不占用正常企业的处理额度。
+	due := dueExitCuts(db, at)
+	blocked, err := due.Clone().Where(grantbasis.Inventory(false)).Exist(ctx)
 	if err != nil {
 		return 0, err
 	}
-	done, failure := 0, error(nil)
+	done, err := currentCutPage(db).scan(ctx, db, due.Where(grantbasis.Inventory(true)))
+	if blocked {
+		return done, errors.Join(ErrExitInventory, err)
+	}
+	return done, err
+}
+
+// runCutBatch 每项只按提交回执计数，所有失败一起交给调度入口记录。
+func (p *cutPage) runCutBatch(ctx context.Context, db *ent.Client, tasks []*ent.HcmPerDelivery) (int, error) {
+	var failures []error
+	done := 0
 	for _, task := range tasks {
-		// 重复领取时只有实际停权的那一次计数。
-		if cut, err := runExitCutTask(ctx, db, task); cut {
+		if err := ctx.Err(); err != nil {
+			return done, errors.Join(append(failures, err)...)
+		}
+		cut, err := runExitCutTask(ctx, db, task)
+		p.after = task.ID
+		// 提交未明时不能按事务回调的结果计数。
+		if err != nil {
+			failures = append(failures, fmt.Errorf("停权意图 %d: %w", task.ID, err))
+		} else if cut {
 			done++
-		} else if err != nil && failure == nil {
-			// 迟到、已处理或凭据不全的意图同样报告出来，由调用方记录后留待核实。
-			failure = fmt.Errorf("停权意图 %d: %w", task.ID, err)
 		}
 	}
-	return done, failure
+	// 最后一页可能因其他实例已经提交而缩短或变空。
+	if len(tasks) < exitCutBatch {
+		p.after = p.end
+	}
+	return done, errors.Join(failures...)
 }
 
 // runExitCutTask 一份意图一个事务，返回本次是否实际停权。
 func runExitCutTask(ctx context.Context, db *ent.Client, task *ent.HcmPerDelivery) (bool, error) {
 	var cut bool
-	err := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+	attempt := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		var e error
 		cut, e = RunExitCut(ctx, tx, task)
 		return e
-	}).Err
-	return cut, err
+	})
+	// 只在确知原事务已回滚且凭据本身无法执行时转人工。提交失联不允许二次写入。
+	if attempt.RolledBack && errors.Is(attempt.Err, errManualCut) {
+		return false, errors.Join(attempt.Err, markManualCut(ctx, db, task))
+	}
+	return cut && attempt.Err == nil, attempt.Err
 }
 
 // dueExitCuts 入队时刻只作粗筛，是否到期由处理器按锁内授权时刻和现行安排重算。
-func dueExitCuts(ctx context.Context, db *ent.Client, at time.Time) ([]*ent.HcmPerDelivery, error) {
-	return db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("PENDING"), d.NextAtLTE(at), d.Or(d.LeaseUntilIsNil(), d.LeaseUntilLTE(at))).
-		Order(ent.Asc(d.FieldID)).Limit(exitCutBatch).All(ctx)
+func dueExitCuts(db *ent.Client, at time.Time) *ent.HcmPerDeliveryQuery {
+	return db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("PENDING"), d.NextAtLTE(at), d.Or(d.LeaseUntilIsNil(), d.LeaseUntilLTE(at)))
 }
 
 // RunExitCut 后台入口：系统视图事务内按既有锁序取本人账号、企业、雇佣和原单锁，再用同一处理器执行。
@@ -93,7 +121,7 @@ func (j exitCutJob) related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
 	}
 	// 意图必须仍指向一份原单登记。
 	if row.RevisionID == nil {
-		return nil, roles.ErrConflict
+		return nil, errManualCut
 	}
 	docket, err := (exitCutRun{ctx: ctx, tx: tx}).original(row)
 	if err != nil {
@@ -112,11 +140,20 @@ type exitCutRun struct {
 
 // apply 返回本次是否实际停权。已成功或已取消的意图不再执行，其余不明状态一律不猜。
 func (r exitCutRun) apply(id int64) (bool, error) {
-	// 先锁意图行，核对仍是无尝试、无租用的待执行件。
+	// 先锁意图行，核对尚无回执且无有效租约。
 	task, err := r.lockTask(id)
 	if err != nil || task == nil {
 		return false, err
 	}
+	// 后台、逾期批准和实际办理补做共用锁内验收检查。
+	if err = requireExitInventory(r.ctx, r.tx, task.TenantID); err != nil {
+		return false, err
+	}
+	return r.execute(task)
+}
+
+// execute 仅处理已验收企业锁定的待办。
+func (r exitCutRun) execute(task *ent.HcmPerDelivery) (bool, error) {
 	// 再锁雇佣、原单和当前安排，意图必须仍是这份工作本代的有效截止。
 	docket, cut, err := r.arrangement(task)
 	if err != nil {
@@ -131,14 +168,17 @@ func (r exitCutRun) apply(id int64) (bool, error) {
 		return false, err
 	}
 	// 清退与回执在同一事务，任一步失败整笔回滚。
-	if err = r.revoke(docket, cut, job); err != nil {
+	if err = r.revoke(task, r.session(docket, cut, job)); err != nil {
 		return false, err
 	}
-	return true, r.record(task, cut)
+	if err = r.record(task, cut); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
-// settleExitCut 当前安排已过截止且尚未停权时，在同一事务内由同一处理器补做并重新取齐原单和安排。
-// 预览与写入取相同的账号和企业排他锁，补做在这里是安全的；已停权或未到期的不处理，不二次停权。
+// settleExitCut 当前安排已过截止且尚未停权时，仅由实际写入在账号和企业排他锁内补做并重取安排。
+// 预览不调用；已停权或未到期的不处理，不二次停权。
 func (v *exitReview) settleExitCut() error {
 	if v.cut.CutAt != nil {
 		return nil
@@ -170,7 +210,7 @@ func (v *exitReview) pendingCut() (*ent.HcmPerDelivery, error) {
 		d.TargetRef(fmt.Sprint(v.cut.EmploymentID)), d.InstructionKey(*v.cut.CutKey)).Only(v.ctx)
 }
 
-// lockTask 锁定意图行。终态不重复执行，有待尝试、租约或回执的待执行件结果未明。
+// lockTask 锁定意图行。终态不重复执行，有效租约仍由原领取人处理，已过期的可接手。
 func (r exitCutRun) lockTask(id int64) (*ent.HcmPerDelivery, error) {
 	task, err := r.tx.HcmPerDelivery.Query().Where(d.ID(id), d.Kind("EXIT_CUT")).ForUpdate().Only(r.ctx)
 	if err != nil {
@@ -184,9 +224,13 @@ func (r exitCutRun) lockTask(id int64) (*ent.HcmPerDelivery, error) {
 	default:
 		return nil, roles.ErrConflict
 	}
-	// 只有本代零次尝试且没有任何回执或租用的意图才可执行。
-	if task.Attempt != 0 || task.LeaseUntil != nil || task.ReceiptKey != nil || task.ReceiptRef != nil || task.InstructionKey == "" || task.RevisionID == nil {
+	// 候选查询后租约可能已被续用，以锁内数据库时钟为准。
+	if task.LeaseUntil != nil && task.LeaseUntil.After(r.now) {
 		return nil, roles.ErrConflict
+	}
+	// 回执冲突、尝试次数耗尽或未明的无租约尝试只能核实原件。
+	if task.Attempt == math.MaxInt32 || task.Attempt != 0 && task.LeaseUntil == nil || task.ReceiptKey != nil || task.ReceiptRef != nil || task.InstructionKey == "" || task.RevisionID == nil {
+		return nil, errManualCut
 	}
 	return task, nil
 }
@@ -203,7 +247,7 @@ func (r exitCutRun) arrangement(task *ent.HcmPerDelivery) (*ent.HcmPerDocket, *e
 	}
 	// 改期、撤销、替代生效后旧意图不再对应当前安排；已停的安排不重复停权。
 	if cut == nil || cut.CutKey == nil || *cut.CutKey != task.InstructionKey || cut.RevisionID != *task.RevisionID || cut.State != "PENDING" || cut.CutAt != nil {
-		return nil, nil, roles.ErrConflict
+		return nil, nil, errManualCut
 	}
 	page := perstore.ExitPage{ID: cut.ID, Version: cut.Version, Epoch: cut.CutoffEpoch, State: cut.State}
 	if _, err = page.Load(r.ctx, r.tx, docket); err != nil {
@@ -219,7 +263,7 @@ func (r exitCutRun) original(task *ent.HcmPerDelivery) (*ent.HcmPerDocket, error
 		return nil, err
 	}
 	if len(rows) != 1 {
-		return nil, roles.ErrConflict
+		return nil, errManualCut
 	}
 	return rows[0], nil
 }
@@ -243,23 +287,30 @@ func (r exitCutRun) due(task *ent.HcmPerDelivery, cut *ent.HcmPerExitCurrent, jo
 		return err
 	}
 	// 未到期不领取；旧指令日期与现行截止或摘要不一致时不执行。
-	if r.now.Before(status.Cutoff) || !status.Cutoff.Equal(task.NextAt) || task.PayloadDigest != exitIntentDigest(cut, task.NextAt) {
+	if !status.Cutoff.Equal(task.NextAt) || task.PayloadDigest != exitIntentDigest(cut, task.NextAt) || task.TargetRef != fmt.Sprint(job.ID) {
+		return errManualCut
+	}
+	if r.now.Before(status.Cutoff) {
 		return roles.ErrConflict
 	}
 	return nil
 }
 
 // revoke 按来源只撤本份工作的授权和预约，仍有其他工作独立依据的授权保留。
-func (r exitCutRun) revoke(docket *ent.HcmPerDocket, cut *ent.HcmPerExitCurrent, job *ent.HcmPerEmployment) error {
-	v := r.session(docket, cut, job)
-	if err := v.loadSources(); err != nil {
+func (r exitCutRun) revoke(task *ent.HcmPerDelivery, v *termChange) error {
+	if err := v.collectSources(true); err != nil || v.access == nil {
 		return err
 	}
-	if v.access == nil {
-		return nil
+	// 复用本代指令受理时的真实命令和同账业务事件，缺证时整笔回滚。
+	event, err := r.tx.HcmEvent.Query().Where(ev.TenantID(task.TenantID), ev.BookID(task.BookID), ev.CommandID(task.CommandID)).OnlyID(r.ctx)
+	if err != nil {
+		return termLookupError(err)
 	}
-	// 来源清单只供同事务核对，停权凭据以意图回执和实际时刻为准。
-	return v.access.clearAccess(&changeBatch{ticket: v.approvalTicket})
+	changes := v.changeLog(task.CommandID, event)
+	if err = v.access.clearAccess(changes); err != nil || len(changes.changes) == 0 {
+		return err
+	}
+	return r.tx.HcmPerChange.CreateBulk(changes.changes...).Exec(r.ctx)
 }
 
 // session 后台没有登录人，只为复用离职来源的检索与清退，不代表任何办理资格。
@@ -281,7 +332,23 @@ func (r exitCutRun) record(task *ent.HcmPerDelivery, cut *ent.HcmPerExitCurrent)
 	}
 	// 回执键按意图唯一，回执引用按工作和截止代可回查。
 	key, ref := fmt.Sprintf("exit-cut-%d", task.ID), fmt.Sprintf("exit-cut-%d-%d", cut.EmploymentID, cut.CutoffEpoch)
-	m, err := r.tx.HcmPerDelivery.Update().Where(d.ID(task.ID), d.Version(task.Version), d.State("PENDING"), d.Attempt(0)).
-		SetState("SUCCESS").SetAttempt(1).SetReceiptKey(key).SetReceiptRef(ref).SetUpdatedAt(r.now).AddVersion(1).Save(r.ctx)
+	m, err := r.tx.HcmPerDelivery.Update().Where(d.ID(task.ID), d.Version(task.Version), d.State("PENDING"), d.Attempt(task.Attempt)).
+		SetState("SUCCESS").ClearLeaseUntil().AddAttempt(1).SetReceiptKey(key).SetReceiptRef(ref).SetUpdatedAt(r.now).AddVersion(1).Save(r.ctx)
 	return exitCount(m, []int64{task.ID}, err)
+}
+
+// ErrExitInventory 授权来源尚未完成整企核对，不能接受新的正式离职或执行停权。
+var ErrExitInventory = errors.New("企业授权来源清点未验收，暂停离职及停权")
+
+// requireExitInventory 在企业排他锁内重查，记录阻断企业，避免输出当事人信息。
+func requireExitInventory(ctx context.Context, tx *ent.Tx, tenant int64) error {
+	ok, err := grantbasis.Required(ctx, tx.Client(), tenant)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		log.Printf("PER_EXIT_INVENTORY tenant=%d %v", tenant, ErrExitInventory)
+		return ErrExitInventory
+	}
+	return nil
 }

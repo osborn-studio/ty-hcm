@@ -41,6 +41,19 @@ func (o EntryOperator) Lock(ctx context.Context, tx *ent.Tx, revision int64, roo
 	return set.lock(ctx, tx)
 }
 
+// EntryAccountQuery 指定原单和人员根，不夹带锁外身份。
+type EntryAccountQuery struct {
+	Operator EntryOperator // 当前办理人
+	Revision int64         // 可选原单修订
+	Roots    []int64       // 受影响人员根
+}
+
+// RelatedEntryAccounts 在首次企业锁前发现同一人员与原单的全部相关账号。
+func RelatedEntryAccounts(ctx context.Context, tx *ent.Tx, q EntryAccountQuery) ([]uint32, error) {
+	set := entrySubjects{operator: q.Operator, revision: q.Revision, roots: q.Roots}
+	return set.related(ctx, tx)
+}
+
 // lock 复核双方时将原账号也交给公共账号锁，不在企业锁内补锁。
 func (set *entrySubjects) lock(ctx context.Context, tx *ent.Tx) error {
 	if err := set.validateLock(tx); err != nil {
@@ -132,11 +145,17 @@ func (k *entrySubjects) accounts(ctx context.Context, tx *ent.Tx, s *PERApproval
 
 // entryAccounts 待激活用户虽无人员绑定，也要与其他操作共用账号锁。
 func entryAccounts(ctx context.Context, tx *ent.Tx, s *PERApprovalScope, ids []uint32) ([]uint32, error) {
-	entries, err := tx.HcmPerEntryAccess.Query().Where(access.TenantID(s.Tenant), access.CaseIDIn(s.cases...), access.StateNEQ("INVALID")).
+	state := access.StateNEQ("INVALID")
+	if s.Reissue {
+		// 已回收到期的原账号也先加锁，能否恢复另由原绑定和平台停用依据判定。
+		state = access.Or(state, access.And(access.CaseID(s.Case), access.ExpiresAtNotNil()))
+	}
+	entries, err := tx.HcmPerEntryAccess.Query().Where(access.TenantID(s.Tenant), access.CaseIDIn(s.cases...), state).
 		Order(ent.Asc(access.FieldID)).Select(access.FieldUserID).All(ctx)
 	if err != nil {
 		return nil, err
 	}
+	// 所有关联账号只按实际平台编号加锁。
 	for _, entry := range entries {
 		if entry.UserID < 1 || entry.UserID > math.MaxUint32 {
 			return nil, roles.ErrConflict

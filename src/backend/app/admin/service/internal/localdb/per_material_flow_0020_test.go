@@ -43,7 +43,7 @@ func (f *materialFixture) recognition(a data.UploadedAsset) (data.RecognitionRep
 	return r, j
 }
 
-// recognize 真实领取、取图、密封读数及人工说明，不启动引擎或代替审批。
+// recognize 真实领取、取图、密封读数，不启动引擎或代替人工审批。
 func (f *materialFixture) recognize(t *testing.T, a data.UploadedAsset, raw []byte) {
 	r, j := f.recognition(a)
 	l, err := r.Claim(f.ctx, j)
@@ -59,15 +59,6 @@ func (f *materialFixture) recognize(t *testing.T, a data.UploadedAsset, raw []by
 	h, err := r.Finish(f.ctx, l, per.Observation{Text: "合成误读"})
 	if err != nil || h.Result != per.Different {
 		t.Fatal("识别记录未关联", err)
-	}
-	f.review(t, r, j)
-}
-
-// review 有差异必须另写人工核实和说明。
-func (f *materialFixture) review(t *testing.T, r data.RecognitionRepo, j per.PhotoRequest) {
-	d := per.PhotoReview{Checked: true, Choice: "PASS", Reason: "合成说明"}
-	if _, err := r.Review(f.ctx, j, d); err != nil || f.db.Client.HcmPerReview.Query().CountX(f.ctx) != 1 {
-		t.Fatal("核实写入失败", err)
 	}
 }
 

@@ -12,19 +12,21 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	g "go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmflowrule"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	m "go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/roles"
-	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // rosterCommand0030 经办和核准各有一次独立的真实账号操作。
-func rosterCommand0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, actor string) (int64, int64, int64) {
-	binding := tx.HcmPersonBinding.Query().Where(b.PersonKey(actor), b.EndedAtIsNil()).OnlyX(ctx)
+func rosterCommand0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, binding *ent.HcmPersonBinding) (int64, int64, int64) {
+	actor := binding.PersonKey
 	member := tx.Membership.Query().Where(m.UserID(uint32(binding.UserID))).OnlyIDX(ctx)
 	raw, err := json.Marshal(q)
 	if err != nil {
@@ -40,9 +42,16 @@ func rosterCommand0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, acto
 
 // reviewedOwner0030 只准备确认前已核对的双人结论，不预写依据或号主。
 func reviewedOwner0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim) error {
-	q.PreparedBy, q.CheckedBy = "m1", "m2"
-	maker, mb, mc := rosterCommand0030(ctx, tx, q, q.PreparedBy)
-	checker, cb, cc := rosterCommand0030(ctx, tx, q, q.CheckedBy)
+	binding := tx.HcmPersonBinding.Query().Where(b.PersonKey(q.PreparedBy), b.EndedAtIsNil()).OnlyX(ctx)
+	return signedRoster0030(ctx, tx, q, binding)
+}
+
+// signedRoster0030 多账号经办人使用本次原始绑定，避免同一自然人的其他账号代签。
+func signedRoster0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim, binding *ent.HcmPersonBinding) error {
+	reviewer := tx.HcmPersonBinding.Query().Where(b.PersonKey(q.CheckedBy), b.EndedAtIsNil()).OnlyX(ctx)
+	// 双人结论各自保留真实命令、绑定和人员，再写核对行。
+	maker, mb, mc := rosterCommand0030(ctx, tx, q, binding)
+	checker, cb, cc := rosterCommand0030(ctx, tx, q, reviewer)
 	doc := tx.HcmRevision.GetX(ctx, q.RevisionID)
 	cmd := tx.HcmCommand.GetX(ctx, cc)
 	row, err := tx.HcmPerReview.Create().SetTenantID(q.TenantID).SetBookID(doc.BookID).SetRevisionID(q.RevisionID).
@@ -64,7 +73,8 @@ func reviewedOwner0030(ctx context.Context, tx *ent.Tx, q data.RosterClaim) erro
 func (v *intake0035) registerOld0030(t *testing.T, end string) data.RosterClaim {
 	t.Helper()
 	db, ctx := v.db.Client, v.ctx
-	who := issueInput(t, v.approvalEnv, db.HcmRevision.GetX(ctx, v.d.RevisionID)).actor
+	draft := db.HcmRevision.GetX(ctx, v.d.RevisionID)
+	who := issueInput(t, v.approvalEnv, draft).actor
 	q := data.RosterClaim{TenantID: 1, Company: "co1", Subject: v.d.SubjectKey, Number: "0009", Proof: "original-list",
 		Period: orgfacts.Period{From: "2021-01-01", Until: end}, PreparedBy: "m1", CheckedBy: "m2", Verified: true}
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
@@ -72,8 +82,11 @@ func (v *intake0035) registerOld0030(t *testing.T, end string) data.RosterClaim 
 			return err
 		}
 		row := tx.HcmCase.Create().SetTenantID(1).SetBookID(v.book.ID).SetBusinessCode("PER").SetObjectKey("staff-review").SetCompanyKey(q.Company).SaveX(ctx)
-		q.RevisionID = approvedRow(t, tx, row, tx.HcmFlowRule.Query().OnlyX(ctx)).ID
-		return reviewedOwner0030(ctx, tx, q)
+		// 正式企业同时发布多种审批规则，只取本公司入职规则。
+		rule := tx.HcmFlowRule.Query().Where(hcmflowrule.CompanyKey(q.Company), hcmflowrule.FormKey("entry")).OnlyX(ctx)
+		q.RevisionID = approvedRow(t, tx, row, rule).ID
+		binding := tx.HcmPersonBinding.Query().Where(b.ID(draft.OwnerBindingID), b.PersonKey(q.PreparedBy), b.EndedAtIsNil()).OnlyX(ctx)
+		return signedRoster0030(ctx, tx, q, binding)
 	}).Err)
 	return q
 }
@@ -95,20 +108,21 @@ func entryRoster0030(t *testing.T) (*intake0035, object) {
 
 // TestPER0030NoFileRehire 首份本系统工作不能覆盖原公司核准的首位号主。
 func TestPER0030NoFileRehire(t *testing.T) {
-	v, spec := entryRoster0030(t)
-	q := v.registerOld0030(t, "2022-01-01")
+	x := startFormal0037(t)
+	v, q := x.formalRoster0030(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	db, ctx := v.db.Client, v.ctx
 	proof := db.HcmPerEvidence.Query().Where(e.RevisionID(q.RevisionID), e.EventKey("STAFF_CLAIM")).OnlyX(ctx)
-	if proof.ActorKey != q.CheckedBy || db.HcmPerNumberHold.Query().ExistX(ctx) || db.HcmPerEmployment.Query().ExistX(ctx) {
+	if proof.ActorKey != q.CheckedBy || db.HcmPerNumberHold.Query().ExistX(ctx) || db.HcmPerEmployment.Query().Where(hcmperemployment.RevisionID(v.d.RevisionID)).ExistX(ctx) {
 		t.Fatal("缺原册核对依据或多留新号")
 	}
 	// 审批和到岗各自回查原号主，正式工作才产生独立用途。
 	v.view(t, v.checker, sent)
 	ap := approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
-	v.realArrival0030(t, spec, ap)
-	owner := db.HcmPerStaffOwner.Query().OnlyX(ctx)
-	job := db.HcmPerEmployment.Query().OnlyX(ctx)
+	v.realArrival0030(t, float64(x.maker.User.UserID), ap)
+	// 启用上级已有独立档案，返聘只应为本次申请创建一份工作。
+	owner := db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(q.Subject)).OnlyX(ctx)
+	job := db.HcmPerEmployment.Query().Where(hcmperemployment.RevisionID(v.d.RevisionID)).OnlyX(ctx)
 	if owner.StaffNo != q.Number || owner.ProofKey != q.Proof || owner.RevisionID != q.RevisionID || db.HcmPerNumberHold.Query().ExistX(ctx) {
 		t.Fatal("无档返聘错发新号或替换凭据")
 	}
@@ -117,20 +131,24 @@ func TestPER0030NoFileRehire(t *testing.T) {
 	}
 }
 
-// realArrival0030 完成独立审批、查验和实际投递。
-func (v *intake0035) realArrival0030(t *testing.T, spec, ap object) {
+// realArrival0030 亲验不能代替报到，实际派单和重放只生成一份工作和一次确认。
+func (v *intake0035) realArrival0030(t *testing.T, user float64, ap object) {
 	t.Helper()
-	db, ctx := v.db.Client, viewer.NewSystemViewerContext(t.Context())
-	r := db.HcmRevision.GetX(ctx, v.d.RevisionID)
-	spec["arrivalDate"], spec["segmentNo"], spec["revisionId"] = r.BusinessDate.Format(time.DateOnly), v.draft["segmentNo"], fmt.Sprint(r.ID)
-	v.policy(t, "APPROVAL", "entry-"+spec["segmentNo"].(string), spec)
-	maker := db.HcmDirectGrant.Query().Where(g.MembershipID(r.OwnerMemberID), g.ItemID("per.entry")).OnlyX(ctx)
-	perDirect(t, v.fixture, float64(maker.UserID), "execute")
-	(&takeoverSample{approvalEnv: v.approvalEnv, before: r}).confirmArrival(t)
-	out := approvalConfirm(t, v.reader, entryAction(ap, "DISPATCH"))
-	if out["execution"] != "APPLIED" {
-		t.Fatal("入职未生效", out["execution"], out["issue"])
+	db, ctx := v.db.Client, v.ctx
+	if db.HcmPerPerson.Query().Where(hcmperperson.PersonKey(v.d.SubjectKey)).ExistX(ctx) {
+		t.Fatal("无档返聘尚未到岗就已建档")
 	}
+	perDirect(t, v.fixture, user, "execute")
+	r := db.HcmRevision.GetX(ctx, v.d.RevisionID)
+	sample := &takeoverSample{approvalEnv: v.approvalEnv, officer: v.reader, docket: v.d, before: r}
+	a := &registeredExecution{takeoverSample: sample, ready: ap}
+	// 已有旧号主，报到后仍须等本次查验完成才能生效。
+	receipt := a.report42(t, r.BusinessDate.Format(time.DateOnly), "返聘本人到店")
+	report := a.arrivalRow42(t, receipt)
+	v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 409)
+	check := a.arrivalRow42(t, a.inspect42(t, receipt["arrivalId"].(string), 200))
+	a.applyOnce16(t)
+	a.checkConfirmation42(t, report, check)
 }
 
 // TestPER0030NoFileConflict 未核期间的存量号和仍与本次工作重叠的原册都不得沿用。

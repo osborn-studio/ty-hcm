@@ -2,12 +2,14 @@
 package server_test
 
 import (
+	"crypto/rand"
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/service"
 )
 
 // reviewCatalog0037 经办人获准核准证件及银行卡，审批人始终只获证件原件。
@@ -17,9 +19,11 @@ func reviewCatalog0037(items []object) []object {
 		if row["action"] == "verify" {
 			fields := row["profile"].(object)["fields"].(object)
 			fields["bank.photo"] = []string{"original"}
-			for _, key := range []string{"bank.name", "bank.holder", "bank.number"} {
+			for _, key := range []string{"phone", "identity.expiry", "bank.name", "bank.holder", "bank.number"} {
 				fields[key] = []string{"read"}
 			}
+			fields["registration"] = []string{"original"}
+			fields["materials"] = []string{"original"}
 		}
 	}
 	return rows
@@ -38,22 +42,88 @@ func intakeEnv0037(t *testing.T) (*approvalEnv, object) {
 	return a, draft
 }
 
-// verifyField0037 关闭识别引擎仍可按真实权限核实，例外说明照常密封。
+// verifyField0037 照片项须查看当前原件并确认展示后按本项代次通过。
 func (v *intake0035) verifyField0037(t *testing.T, field per.PhotoField) {
 	t.Helper()
-	ctx := identity22(t, v.reader)
-	repo, err := v.platform.PersonnelRecognition(ctx, service.LocalRecognition{})
-	ensure(t, err)
-	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
-	ensure(t, err)
-	d := per.PhotoReview{Choice: "PASS", Checked: true, Reason: "已人工核查合成原件"}
-	if field == per.CardHolder {
-		d.Owner = "CONTACTED"
+	j := v.currentPhoto0037(t, field)
+	// 每一项只提交当前照片版本对应的核验项目键。
+	itemView36{t: t, v: v, item: verifyItemKey37(field), generation: int32(j.Generation), asset: j.Asset, edition: j.Edition,
+		explanation: "已人工核查合成原件", ownerConfirmed: field == per.CardHolder}.run()
+}
+
+// verifyItemKey37 将照片字段映射到逐项核验项目键。
+func verifyItemKey37(field per.PhotoField) string {
+	for _, spec := range photoSpec36 {
+		if spec.field == field {
+			return spec.item
+		}
 	}
-	c, err := repo.Review(ctx, j, d)
-	if err != nil || c.Choice != "PASS" || c.PhotoVersion != j.PhotoVersion {
-		t.Fatal("本版原件核实失败", field, err)
+	return ""
+}
+
+// verifyRest0037 补齐整件证件、整张卡照和电话核实，满足同一送审闸门。
+func (v *intake0035) verifyRest0037(t *testing.T) {
+	t.Helper()
+	var form data.FormContent
+	ensure(t, json.Unmarshal(v.d.Form, &form))
+	// 分拍两面会连续更新整件字段，核验采用当前字段代次。
+	generation := max(int32(form.Fields["identity.photo"].Edition), 1)
+	// 上一核验会刷新办理版本。整件核验在同一版本下逐页确认展示。
+	for i, file := range form.Originals.Files {
+		if i > 0 {
+			viewKeyForAsset36(t, v.originals21, file.ID, file.Edition)
+		}
 	}
+	for _, file := range form.Originals.Files {
+		itemView36{t: t, v: v, item: "identity.photo", generation: generation, asset: file.ID, edition: file.Edition, explanation: "已人工核查合成原件"}.run()
+		break
+	}
+	if form.Card.ID > 0 {
+		itemView36{t: t, v: v, item: "bank.photo", generation: 1, asset: form.Card.ID, edition: form.Card.Edition, explanation: "已人工核查合成原件"}.run()
+	}
+	verifyPhone0037(t, v)
+}
+
+// verifyPhone0037 电话项只提交密封核实说明。
+func verifyPhone0037(t *testing.T, v *intake0035) {
+	t.Helper()
+	withVerifyForm36(t, v.originals21, func() {
+		req := itemRequest36(itemTarget36(t, v.originals21), "phone", 1)
+		req["explanation"] = "已电话核实本人"
+		v.reader.call(t, verifyPath+"item/verify", req, 200)
+	})
+}
+
+// verifyAllEntries37 按新入口逐项核验全部必核项。
+func (v *intake0035) verifyAllEntries37(t *testing.T) {
+	t.Helper()
+	// 七项照片对照按当前版本核实，再补整件原件和电话。
+	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
+		v.verifyField0037(t, field)
+	}
+	v.verifyRest0037(t)
+}
+
+// TestPER0037ReviewRequestKey 逐项核验必须有请求标识，同号重试回读原受理。
+func TestPER0037ReviewRequestKey(t *testing.T) {
+	v := start0035(t)
+	ensure(t, v.capture0035(v.form0035(t)))
+	j := v.currentPhoto0037(t, per.IDType)
+	withVerifyForm36(t, v.originals21, func() {
+		key := viewKeyForAsset36(t, v.originals21, j.Asset, j.Edition)
+		req := itemRequest36(itemTarget36(t, v.originals21), "identity.kind", int32(j.Generation))
+		req["readKey"], req["explanation"] = key, "已人工核查合成原件"
+		// 空请求标识不能冒充一次正式核对。
+		delete(req, "requestId")
+		v.reader.call(t, verifyPath+"item/verify", req, 400)
+		req["requestId"] = "review-id-type-" + rand.Text()[:8]
+		v.reader.call(t, verifyPath+"item/verify", req, 200)
+		before := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
+		// 同号同载荷重试只回读原受理，不新增核验记录。
+		v.reader.call(t, verifyPath+"item/verify", req, 200)
+		replay := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
+		require.Equal(t, before.CommandID, replay.CommandID)
+	})
 }
 
 // submitted0037 核实前和少一项均不得送审。
@@ -66,6 +136,7 @@ func (v *intake0035) submitted0037(t *testing.T) object {
 	}
 	v.reader.call(t, approvalPath+"preview", q, 409)
 	v.verifyField0037(t, per.CardHolder)
+	v.verifyRest0037(t)
 	return approvalConfirm(t, v.reader, q)
 }
 
@@ -90,9 +161,7 @@ func TestPER0037ReviewChange(t *testing.T) {
 	v := start0035(t)
 	q := v.form0035(t)
 	ensure(t, v.capture0035(q))
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 	in := approvalAction(v.draft, "SUBMIT")
 	v.reader.call(t, approvalPath+"preview", in, 200)
 	db, day := v.db.Client, *v.d.EffectiveOn
@@ -103,4 +172,12 @@ func TestPER0037ReviewChange(t *testing.T) {
 	v.reader.call(t, approvalPath+"preview", in, 200)
 	db.HcmPerAsset.UpdateOneID(q.Form.Photos[0].ID).SetSupersededAt(time.Now().UTC()).AddVersion(1).ExecX(v.ctx)
 	v.reader.call(t, approvalPath+"preview", in, 409)
+}
+
+// currentPhoto0037 只从当前生效资料版本取本次识别任务。
+func (v *intake0035) currentPhoto0037(t *testing.T, field per.PhotoField) per.PhotoRequest {
+	t.Helper()
+	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
+	ensure(t, err)
+	return j
 }

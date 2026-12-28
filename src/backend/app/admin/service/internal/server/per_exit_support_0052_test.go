@@ -33,11 +33,11 @@ func supportExit52(t *testing.T) *closing0017 {
 	a.receivingOrg(t)
 	a.allowPeriod(t, "", "")
 	for _, store := range []string{"a", "b"} {
-		a.transferGrant(t, a.userID, "secondment", store)
-		a.transferGrant(t, a.account, "secondment_approve", store)
+		a.exitStoreGrant(t, a.userID, "secondment", store)
+		a.exitStoreGrant(t, a.account, "secondment_approve", store)
 	}
 	// 接收店名册查阅独立授权。
-	a.transferGrant(t, a.account, "roster", "b")
+	a.exitStoreGrant(t, a.account, "roster", "b")
 	a.call(t, loanPath+"publish", a.crossRule15(t, "secondment", "b"), 200)
 	spec := a.loanSpec(t)
 	spec["last"] = a.day.AddDate(0, 0, 3).Format(time.DateOnly)
@@ -54,13 +54,14 @@ func (a *transferEnv) reviewSupport52(t *testing.T) *closing0017 {
 	officer := a.approvalAgent(t, "exit_execute", "exit_terminate")
 	for _, store := range []string{"a", "b"} {
 		for _, action := range []string{"exit", "reschedule_exit", "cancel_exit", "exit_withdraw"} {
-			a.transferGrant(t, a.userID, action, store)
+			a.exitStoreGrant(t, a.userID, action, store)
 		}
-		a.transferGrant(t, a.account, "exit_approve", store)
+		a.exitStoreGrant(t, a.account, "exit_approve", store)
 	}
 	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	// 通过正式建稿同时登记离职，不手工补原单。
 	installPool0015(t, a.fixture)
+	legacyExitInventory(t, a.fixture)
 	issueVault50(t, a.reader, officer, a.checker)
 	c := &closing0017{termEnv: a.termEnv, officer: officer}
 	draft := a.reader.call(t, issuePath50, c.issueInput50(t), 200)
@@ -76,7 +77,7 @@ func (a *closing0017) readySupport52(t *testing.T) {
 	t.Helper()
 	a.grantConfirm51(t)
 	agent := a.db.Client.HcmDirectGrant.Query().Where(g.ItemID("per.confirm_exit")).OnlyX(viewer.NewSystemViewerContext(t.Context()))
-	(&transferEnv{termEnv: a.termEnv}).transferGrant(t, agent.UserID, "confirm_exit", "b")
+	(&transferEnv{termEnv: a.termEnv}).exitStoreGrant(t, agent.UserID, "confirm_exit", "b")
 	a.extendWindow52(t)
 	a.visibleLoan52(t, -1, 1)
 	a.visibleLoan52(t, 0, 0)

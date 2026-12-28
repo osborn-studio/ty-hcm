@@ -28,6 +28,7 @@ type object = map[string]any
 
 // 同一连接池上替换服务实例，核对持久化数据。
 type fixture struct {
+	auth     *identity.Manager // 与选账 HTTP 共用登录态，供事务内核验测试复核。
 	platform *service.Platform // 供接线用例替换独立的材料夹具。
 	views    *views0015        // 仅测试注入，独立实例的核看替身。
 	db       *localdb.Database
@@ -74,6 +75,7 @@ func (f *fixture) restart() {
 	auth := identity.New(f.db.Client, f.key)
 	r := roles.New(f.db.Client)
 	svc := service.NewPlatform(auth, r, accounts.New(r, auth), service.Management{Allocations: allocation.New(f.db.Client, r), Authority: adminchange.New(r)})
+	svc.Database = f.db.Client
 	f.http = server.NewHTTP(svc)
 }
 
@@ -105,7 +107,7 @@ func (f *fixture) call(t *testing.T, path string, input object, want int) object
 	var got object
 	ensure(t, json.Unmarshal(out.Body.Bytes(), &got))
 	if out.Code != want {
-		t.Fatalf("%s 期望 %d 实际 %d 错误码 %v", path, want, out.Code, got["reason"])
+		t.Fatalf("%s 期望 %d 实际 %d 错误码 %v %v", path, want, out.Code, got["reason"], got["message"])
 	}
 	return got
 }

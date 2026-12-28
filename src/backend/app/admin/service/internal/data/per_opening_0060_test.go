@@ -2,9 +2,12 @@
 package data
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -116,4 +119,51 @@ func checkOpeningModes(t *testing.T, c *ent.Client) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// TestPER0060OpeningBookDay 同一瞬间按原任职账套日期判主岗与待遇，不按连接或服务器日期。
+func TestPER0060OpeningBookDay(t *testing.T) {
+	ctx, c := entryDB(t)
+	for i, zone := range []string{"Asia/Shanghai", "UTC"} {
+		c.HcmBook.Create().SetTenantID(1).SetCode(zone).SetName(zone).SetTimeZone(zone).SetStatus("ENABLED").SetID(int64(i + 7)).ExecX(ctx)
+	}
+	tx, err := c.Tx(ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, tx.Rollback()) }()
+	day := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	q := OpeningFactQuery{Tenant: 1, At: day.Add(-time.Hour)}
+	scope, err := q.activeDays(ctx, tx, []ProfileUse{{Book: 7, Work: 1}, {Book: 8, Work: 2}})
+	require.NoError(t, err)
+	// 上海已进入新的一天，UTC 仍适用旧段。
+	for book, want := range map[int64]bool{7: true, 8: false} {
+		got, err := scope.current(book, day, nil)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+		old, err := scope.current(book, day.AddDate(0, 0, -1), &day)
+		require.NoError(t, err)
+		require.Equal(t, !want, old)
+	}
+}
+
+// TestPER0060OpeningSeal 无图旧档采纳异人结论时还要逐项核对留证内容。
+func TestPER0060OpeningSeal(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	_, err := p.OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	decideRoster28(t, ctx, tx, p)
+	row := tx.HcmPerReview.GetX(ctx, p.Command.Review)
+	proof := tx.HcmPerEvidence.GetX(ctx, *row.ProofID)
+	item := perstore.OpeningCandidate{Photo: "NEVER", Version: p.Command.Check.Version}
+	require.True(t, openingSealed(row, item, proof))
+	// 即便凭据编号相同，缺少比对结果或名册依据也不能启用。
+	var seal nameSeal
+	require.NoError(t, json.Unmarshal(proof.Basis, &seal))
+	seal.Roster.Proof.Archive.Comparison = "UNKNOWN"
+	proof.Basis, err = json.Marshal(seal)
+	require.NoError(t, err)
+	require.False(t, openingSealed(row, item, proof))
+	seal.Roster = nil
+	proof.Basis, err = json.Marshal(seal)
+	require.NoError(t, err)
+	require.False(t, openingSealed(row, item, proof))
 }

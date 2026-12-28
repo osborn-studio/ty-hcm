@@ -8,8 +8,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
 
-// PhotoReview 只由获权者在查看本版照片后填写。
-type PhotoReview struct {
+// PhotoDecision 只由获权者在查看本版照片后填写。
+type PhotoDecision struct {
 	Choice  string      // PASS 或 RETURN
 	Checked bool        // 已人工对照该项
 	Reason  string      `json:"-"` // 异常核实说明或退回原因
@@ -19,6 +19,15 @@ type PhotoReview struct {
 
 // Instruction 给 HR 指明逐项核对位置，含其他证件实物复查。
 func (h PhotoHint) Instruction() string {
+	if h.Field == CardHolder {
+		const verify = "无需重拍，请联系本人核实并写明核实方式"
+		switch h.Result {
+		case Unprinted:
+			return h.Source + "（卡上没有姓名），" + verify
+		case NoReading, Obscured:
+			return "请人工核对" + h.Source + "，确认卡上是否印有姓名。未印姓名时" + verify
+		}
+	}
 	if h.Result == NoReading || h.Result == NoComparison {
 		return "请人工核对" + h.Source
 	}
@@ -26,7 +35,7 @@ func (h PhotoHint) Instruction() string {
 }
 
 // Validate 已识别和转人工均须显式选择；任何退回必须有原因。
-func (r PhotoReview) Validate(h PhotoHint) error {
+func (r PhotoDecision) Validate(h PhotoHint) error {
 	if !r.Checked || !h.known() || !r.validFinding(h.Field) || !r.validOwner(h.Field) {
 		return orgfacts.ErrInvalid
 	}
@@ -67,7 +76,7 @@ func (h PhotoHint) known() bool {
 }
 
 // validFinding 人工补充只能加严原比对要求。
-func (r PhotoReview) validFinding(f PhotoField) bool {
+func (r PhotoDecision) validFinding(f PhotoField) bool {
 	if r.Finding == "" {
 		return true
 	}
@@ -76,7 +85,7 @@ func (r PhotoReview) validFinding(f PhotoField) bool {
 }
 
 // validOwner 拒绝未定义的核实方式和非持卡人字段夹带的说明。
-func (r PhotoReview) validOwner(field PhotoField) bool {
+func (r PhotoDecision) validOwner(field PhotoField) bool {
 	if r.Owner == "" {
 		return true
 	}
@@ -84,7 +93,7 @@ func (r PhotoReview) validOwner(field PhotoField) bool {
 }
 
 // ownerChecked 无姓名卡须向本人核实，读成他人的只能说明误读后通过。
-func (r PhotoReview) ownerChecked(h PhotoHint) bool {
+func (r PhotoDecision) ownerChecked(h PhotoHint) bool {
 	if h.Field != CardHolder {
 		return r.Owner == ""
 	}

@@ -3,6 +3,7 @@ package directory
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -19,14 +20,16 @@ type Workflow struct {
 	Endpoint      string            // 后端固定接口名
 	User          identity.Actor    // 原登录与选账代次
 	Editor        UserEditor        // 配置权限复验和 Holo 操作入口
+	ProfileStore  data.SecretRepo   // 资料采用的同企业密钥，批准时只读
 }
 
 // workSession 所有候选人和个人权限均取自同一事务。
 type workSession struct {
-	approvalViews ApprovalViews     // 沿用同笔企业锁与事务。
-	command       *perstore.Command // 仅已接入人事受理保护的命令使用。
-	subject       identity.Actor    // 已登录的目录身份
-	leaderCodes   []string          // 只供已核验的负责人调整使用
+	requireApprovalPolicy bool              // 旧入口停用后，登记单首次送审必须有双人核准原件。
+	approvalViews         ApprovalViews     // 沿用同笔企业锁与事务。
+	command               *perstore.Command // 仅已接入人事受理保护的命令使用。
+	subject               identity.Actor    // 已登录的目录身份
+	leaderCodes           []string          // 只供已核验的负责人调整使用
 	roles.Editor
 	delegates          []flow.Delegation     // 真实已批委托
 	delegationIDs      map[string]int64      // 委托原件索引
@@ -38,6 +41,7 @@ type workSession struct {
 	me                 *scopeproof.Colleague // 本人核实身份，可为空
 	config             bool                  // 本次核准配置资格
 	rules              []*workRule           // 已发布版本
+	profileStore       data.SecretRepo       // 资料采用的同企业密钥
 }
 
 // run 规则配置复用全企业管理资格，业务访问另行授权。
@@ -68,6 +72,7 @@ func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSess
 // loadWorkTeam 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
 func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 	x.approvalViews = w.ApprovalViews
+	x.requireApprovalPolicy = w.LegacyClosing != nil
 	db, a := x.Tx.Client(), x.Actor
 	if err := identity.RecheckBook(x.ctx, db, w.User); err != nil {
 		return ErrForbidden
@@ -87,6 +92,7 @@ func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 
 // begin 仅需办理流程时再读取流程树与批准规则。
 func (x *workSession) begin(w Workflow, config bool) error {
+	x.profileStore = w.ProfileStore
 	if err := x.loadWorkTeam(w, config); err != nil {
 		return err
 	}

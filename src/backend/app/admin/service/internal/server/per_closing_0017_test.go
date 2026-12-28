@@ -76,6 +76,10 @@ func regularize0017(t *testing.T, sealed bool, kind string) *closing0017 {
 // registerAs 登记已送审的原单，锁期分类仍由冻结表单决定。
 func (a *closing0017) registerAs(t *testing.T, kind string) {
 	t.Helper()
+	// 旧登记模拟正式离职的前提，其他事项不改变授权模式。
+	if kind == "EXIT" {
+		legacyExitInventory(t, a.fixture)
+	}
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	r := a.row
 	p := db.HcmPerPerson.Query().OnlyX(ctx)
@@ -219,8 +223,15 @@ func TestPER0017RestoreInvalidates(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	db.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(ctx)
 	approvalConfirm(t, a.officer, entryAction(blocked, "RESTORE"))
+	// 失效签署先留证再返回冲突，首次错误体的跟踪号须能查回原命令和事件。
+	p := watch74(t, a.officer, "change")
 	a.officer.call(t, approvalPath+"change", old, 409)
+	first := *p
+	original := first.saved(t, "TERMINATE")
 	a.officer.call(t, approvalPath+"change", old, 409)
+	if p.id == original.trace || first.saved(t, "TERMINATE") != original {
+		t.Fatal("冲突重放复用入口跟踪号或更改了首次签署记录")
+	}
 	decision := db.HcmPerDecision.Query().OnlyX(ctx)
 	if decision.State != "INVALID" {
 		t.Fatal("恢复后的旧终止签名未留下失效决定")
@@ -454,5 +465,62 @@ func TestPER0017LockWins(t *testing.T) {
 	a.officer.call(t, approvalPath+"change", stale, 409)
 	if db.HcmPerDecision.Query().OnlyX(ctx).State != "INVALID" {
 		t.Fatal("先受阻仍保留双人取消资格")
+	}
+}
+
+// TestPER0017ReadyLockCancel 已启锁但尚未登记受阻的待生效单仍可由两人取消。
+func TestPER0017ReadyLockCancel(t *testing.T) {
+	t.Run("锁先于首签", func(t *testing.T) {
+		a := move0017(t)
+		a.lock(t)
+		a.cancelWhileLocked(t, approvalConfirm(t, a.checker, cancel0017(a.ready, "CANCEL")))
+	})
+	t.Run("首签后启锁", func(t *testing.T) {
+		a := move0017(t)
+		waiting := approvalConfirm(t, a.checker, cancel0017(a.ready, "CANCEL"))
+		a.lock(t)
+		a.cancelWhileLocked(t, waiting)
+	})
+}
+
+// cancelWhileLocked 复核不执行原异动，不能解锁或留下可继续办理的旧预留。
+func (a *closing0017) cancelWhileLocked(t *testing.T, waiting object) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	if waiting["execution"] != "READY" || db.HcmPerDecision.Query().OnlyX(ctx).State != "WAITING" {
+		t.Fatal("首签提前结束待生效异动")
+	}
+	q := cancel0017(waiting, "CONFIRM_CANCEL")
+	approvalConfirm(t, a.officer, q)
+	a.officer.call(t, approvalPath+"change", q, 200)
+	a.closed(t)
+	// 保留原核准锁和旧任职，不得以解除锁定的方式完成取消。
+	e := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.row.ID)).OnlyX(ctx)
+	if e.AttemptNo != 0 || db.HcmPerPeriodLock.Query().OnlyX(ctx).RevokedAt != nil {
+		t.Fatal("双人取消误派发或解锁")
+	}
+	a.statusAt(t, 0, "PROBATION")
+}
+
+// TestPER0017LockAtConfirm 预览后启锁，真实确认核实受阻时原子关闭首签，不得联系处理方。
+func TestPER0017LockAtConfirm(t *testing.T) {
+	a := move0017(t)
+	waiting := approvalConfirm(t, a.checker, cancel0017(a.ready, "CANCEL"))
+	q := pendingAction(t, a.officer, entryAction(waiting, "DISPATCH"))
+	a.lock(t)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 当前预览仍须拒绝，不得凭失配的证明触发任何变更。
+	a.officer.call(t, approvalPath+"preview", entryAction(waiting, "DISPATCH"), 409)
+	bad := maps.Clone(q)
+	_, bad["proof"] = digestSpec(t, q)
+	a.officer.call(t, approvalPath+"change", bad, 409)
+	if db.HcmPerDecision.Query().OnlyX(ctx).State != "WAITING" {
+		t.Fatal("预览或错误签署令首签失效")
+	}
+	got := a.officer.call(t, approvalPath+"change", q, 200)
+	a.blocked(t, got)
+	a.blocked(t, a.officer.call(t, approvalPath+"change", q, 200))
+	if db.HcmPerDecision.Query().OnlyX(ctx).State != "INVALID" {
+		t.Fatal("确认查实锁定后未关闭待复核取消")
 	}
 }

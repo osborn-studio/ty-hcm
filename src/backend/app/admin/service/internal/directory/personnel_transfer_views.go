@@ -8,6 +8,9 @@ import (
 
 // form 使用既有修订中已批准的业务类型。
 func (p entryPayload) form() string {
+	if p.Profile != nil {
+		return "profile"
+	}
 	if p.History != nil {
 		return "history"
 	}
@@ -26,7 +29,7 @@ func (p entryPayload) assignmentForm() string {
 		return "exit"
 	}
 	// 额外任职和调动有各自的固定流程。
-	if additionalAssignment(p.Term.Axis) {
+	if additionalAssignment(p.Term.Axis) || endAssignment(p.Term.Axis) {
 		return "secondment"
 	}
 	if p.Term.Axis == "TRANSFER" {

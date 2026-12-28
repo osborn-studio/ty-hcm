@@ -28,7 +28,7 @@ func (v *termChange) additionalTarget() error {
 	if err != nil {
 		return termLookupError(err)
 	}
-	if v.job.RelationKind != p.Target.Relation || v.entryStore(p.Target.Object) != p.Target.Store {
+	if v.body.AssignmentDept == "" && v.job.RelationKind != p.Target.Relation || v.entryStore(p.Target.Object) != p.Target.Store {
 		return roles.ErrConflict
 	}
 	return v.authorizeAdditional(end)
@@ -36,6 +36,14 @@ func (v *termChange) additionalTarget() error {
 
 // authorizeAdditional 原授权也必须同时覆盖接收店。
 func (v *termChange) authorizeAdditional(end time.Time) error {
+	// 兼岗无明示末日时，以工作排他止日为上限。
+	if end.IsZero() && v.job.ValidUntil != nil {
+		end = *v.job.ValidUntil
+		if !v.q.Day.Before(end) {
+			return roles.ErrConflict
+		}
+		v.proof.Last = end.AddDate(0, 0, -1).Format(time.DateOnly)
+	}
 	if v.row == nil {
 		v.body.Term = &v.proof
 		if !v.permit(v.me, "entry", "submit", "DRAFT") {
@@ -50,6 +58,9 @@ func additionalEnd(p perstore.TermProof) (time.Time, error) {
 	span, err := per.BusinessPeriod(p.Day, p.Last)
 	if err != nil {
 		return time.Time{}, roles.ErrConflict
+	}
+	if p.Axis == "PART_TIME" && span.Until == "" {
+		return time.Time{}, nil
 	}
 	return time.Parse(time.DateOnly, span.Until)
 }
@@ -88,7 +99,7 @@ func (v *termChange) chooseOriginal(query *ent.HcmPerSegmentQuery) error {
 func (v *termChange) reviewAdditional() error {
 	x := &transferChange{termChange: v}
 	v.transfer = x
-	seat, err := v.q.AdditionalSeat(v.ctx, v.Tx.Client(), v.proof)
+	seat, err := v.assignmentSeat()
 	if err != nil {
 		return err
 	}
@@ -118,7 +129,10 @@ func (x *transferChange) verifyAdditionalShare() error {
 func (x *transferChange) availableShare(end time.Time) error {
 	p, q := x.proof, x.q
 	overlap := x.Tx.HcmPerSegment.Query().Where(s.TenantID(q.Tenant), s.EmploymentID(x.job.ID), s.ReplacedByIsNil(),
-		s.ShareKey(p.Share), s.ValidFromLT(end), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(q.Day)))
+		s.ShareKey(p.Share), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(q.Day)))
+	if !end.IsZero() {
+		overlap.Where(s.ValidFromLT(end))
+	}
 	if p.Axis == "SECONDMENT" {
 		overlap.Where(s.Kind("SECONDMENT"))
 	}
@@ -144,8 +158,11 @@ func (x *transferChange) parentSeat(end time.Time) error {
 	if err != nil {
 		return err
 	}
-	if x.segment.OccupancyKey != p.ParentOccupancy || x.segment.ShareKey != p.Share || !coveredOriginal(x.segment, rows) {
+	if x.segment.OccupancyKey != p.ParentOccupancy || x.segment.ShareKey != p.Share {
 		return roles.ErrConflict
+	}
+	if err = x.parentCoverage(rows, end); err != nil {
+		return err
 	}
 	// 业务核准的接收证据明确回指这一组原额。
 	x.original = rows

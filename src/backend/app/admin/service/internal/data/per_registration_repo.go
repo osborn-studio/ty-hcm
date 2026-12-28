@@ -17,6 +17,7 @@ import (
 
 // EntryRegistration 仅由复验发单授权、主体和历史账号后的内部命令构造。
 type EntryRegistration struct {
+	PendingSource int64            `json:"-"` // 重开时尚未激活的原本人入口，仅限同一核实登记
 	AfterVerified EntryAssociation `json:"-"` // 已核正式档案的同事务关联入口
 	Tenant        uint32           // 受理企业
 	Book          int64            // 目的账套
@@ -116,11 +117,13 @@ func (in EntryRegistration) checkCase(ctx context.Context, tx *ent.Tx) error {
 // claim 预发号按版受理，竞争失败交调用方回滚并查原命令。
 func (in EntryRegistration) claim(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRegistration) (*ent.HcmPerRegistration, error) {
 	if row != nil {
-		// 已核主体或已归属的登记不得被重传替换。
+		// 已核主体或已归属的登记不得被重传替换；合并旧档只接受核准归并链。
 		if row.IssueBookID != in.Book || row.ScopeDigest != in.ScopeDigest || row.IssuerMember != int64(in.Issuer) ||
-			(row.SubjectKey != in.Key && row.SubjectKey != in.Subject) || (row.CompanyKey != nil && *row.CompanyKey != in.Company) ||
-			row.CaseID != nil || row.AliasID != nil {
+			(row.CompanyKey != nil && *row.CompanyKey != in.Company) || row.CaseID != nil || row.AliasID != nil {
 			return nil, accountwrite.ErrForbidden
+		}
+		if err := in.claimSubject(ctx, tx, row); err != nil {
+			return nil, err
 		}
 		return tx.HcmPerRegistration.UpdateOne(row).Where(reg.Version(row.Version)).AddVersion(1).SetCompanyKey(in.Company).
 			SetSubjectKey(in.Subject).SetVerifiedRef(in.VerifiedRef).SetBodyDigest(in.BodyDigest).SetCaseID(in.Case).SetState("ACCEPTED").Save(ctx)
@@ -129,6 +132,21 @@ func (in EntryRegistration) claim(ctx context.Context, tx *ent.Tx, row *ent.HcmP
 	return tx.HcmPerRegistration.Create().SetTenantID(int64(in.Tenant)).SetIssueBookID(in.Book).SetIssuerMember(int64(in.Issuer)).
 		SetCompanyKey(in.Company).SetRegKey(in.Key).SetSubjectKey(in.Subject).SetVerifiedRef(in.VerifiedRef).
 		SetBodyDigest(in.BodyDigest).SetScopeDigest(in.ScopeDigest).SetState("ACCEPTED").SetCaseID(in.Case).Save(ctx)
+}
+
+// claimSubject 同一登记只能由原主体或已核准归并到的保留人领取。
+func (in EntryRegistration) claimSubject(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRegistration) error {
+	if row.SubjectKey == in.Key || row.SubjectKey == in.Subject {
+		return nil
+	}
+	ok, err := mergedSubject(ctx, tx, subjectMerge{Tenant: in.Tenant, OldKey: row.SubjectKey, NewKey: in.Subject})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return accountwrite.ErrForbidden
+	}
+	return nil
 }
 
 // attach 禁登开户、本人关联和通知意图不单独提交。
@@ -152,11 +170,15 @@ func (in EntryRegistration) attach(ctx context.Context, tx *ent.Tx, row *ent.Hcm
 
 // reuseAccount 核对原账号及所有公司的在职状态，避免误作专号。
 func (in EntryRegistration) reuseAccount(ctx context.Context, tx *ent.Tx, access *ent.HcmPerEntryAccessCreate, tenant int64) error {
+	if in.PendingSource != 0 {
+		return in.pendingAgain(ctx, tx, access)
+	}
 	employment := entryEmployment{tenant: tenant, key: in.Subject, at: in.At}
 	employed, err := employment.employed(ctx, tx)
 	if err != nil {
 		return err
 	}
+	// 已有本人绑定只按锁内工作重新核实可用状态。
 	epoch, err := in.ownerEpoch(ctx, tx, employed)
 	if err != nil {
 		return err

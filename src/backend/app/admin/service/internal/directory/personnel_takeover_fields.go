@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -74,7 +75,7 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	}
 	// 按当前账套日核实候选人及其归并身份所在门店。
 	now := t.Now.In(zone)
-	set := perstore.CandidateScope{Tenant: t.row.TenantID, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
+	set := perstore.CandidateScope{Tenant: t.row.TenantID, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC), InProgress: CandidateDockets(t.ctx, t.Tx, t.row.TenantID)}
 	for _, v := range rows {
 		set.People = append(set.People, v.ID)
 		if v.CanonicalID != nil {
@@ -84,12 +85,50 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	if err = set.Load(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	// 接手人须有权看到全部候选范围。
-	op.Stores = set.Stores
-	if !t.coversCandidates(t.team.Members[op.Next.MemberID], set.Stores) {
+	return t.coverNameStores(op, set.Stores)
+}
+
+// coverNameStores 接手人须有权看到全部候选范围，资料更正另核本人现行工作。
+func (t *approvalTicket) coverNameStores(op *perstore.Takeover, stores []int64) error {
+	op.Stores = stores
+	if t.owners.docket.Kind == "IDENTITY" {
+		return t.profileNameStores(op)
+	}
+	if !t.coversCandidates(t.team.Members[op.Next.MemberID], stores) {
 		return ErrForbidden
 	}
 	return nil
+}
+
+// CandidateDockets 与组织变动共用当前版和执行凭据，缺引用或凭据不全仍保护两侧门店。
+func CandidateDockets(ctx context.Context, tx *ent.Tx, tenant int64) perstore.DocketFilter {
+	x := personnelImpact{tenant: tenant, tx: tx}
+	return func(rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
+		return x.inProgress(ctx, rows)
+	}
+}
+
+// inProgress 在调用方事务内批量核对这些登记的原单、当前版及办结依据。
+func (x personnelImpact) inProgress(ctx context.Context, rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
+	refs := docketRefs{personnelImpact: x, roots: map[int64]*ent.HcmCase{}, versions: map[int64]*ent.HcmRevision{}, actions: map[int64]*ent.HcmExecution{}}
+	for _, row := range rows {
+		refs.cases = append(refs.cases, row.CaseID)
+		refs.revisions = append(refs.revisions, row.RevisionID)
+	}
+	// 与组织检查相同的原单、修订、执行顺序，不在循环中查询。
+	if err := refs.lockCases(ctx); err != nil {
+		return nil, err
+	}
+	if err := refs.lockActions(ctx); err != nil {
+		return nil, err
+	}
+	var open []*ent.HcmPerDocket
+	for _, row := range rows {
+		if !docketFinished(row, refs.roots[row.CaseID], refs.versions[row.RevisionID], refs.actions[row.RevisionID]) {
+			open = append(open, row)
+		}
+	}
+	return open, nil
 }
 
 // coversCandidates 逐门店分别核对完整授权，不能从本单权推定另一店资格。

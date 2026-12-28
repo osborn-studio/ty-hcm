@@ -10,6 +10,7 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	f "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	h "go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -30,14 +31,31 @@ type exitItemRef struct {
 	Receipt                     string // 同一工作已确认的实际回执。
 }
 
-// itemOwner 指定成员优先，未指定成员的队列随离职单当前经办人。
+// itemOwner 指定成员优先，原经办和提交人同名时取本人成员，其余按成员号稳定选择。
 func (v *exitReview) itemOwner(key string) int64 {
-	for _, m := range v.team.Members {
-		if m.Person == key || fmt.Sprint(m.MembershipID) == key {
-			return int64(m.MembershipID)
+	for _, a := range []flow.Actor{v.Value.Owner, v.Value.Submitter} {
+		if key != "" && a.PersonKey == key && a.MemberID != 0 {
+			return int64(a.MemberID)
 		}
 	}
+	if id := v.memberByKey(key); id != 0 {
+		return id
+	}
 	return v.owners.docket.OwnerMember
+}
+
+// memberByKey 同一自然人的多个成员按最小成员号归属，不受集合遍历顺序影响。
+func (v *exitReview) memberByKey(key string) int64 {
+	var id int64
+	for _, m := range v.team.Members {
+		if m.Person == key || fmt.Sprint(m.MembershipID) == key {
+			if id == 0 || int64(m.MembershipID) < id {
+				id = int64(m.MembershipID)
+			}
+		}
+	}
+	// 未命中时返回零值，由调用方回落到原单经办。
+	return id
 }
 
 // exitUses 锁定同一工作所有现行明细，按受控来源和真实期间逐项归并。

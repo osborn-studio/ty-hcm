@@ -58,6 +58,9 @@ func (x loanReferences) load(f *rosterFacts, parents, children []int64) error {
 	for _, r := range rows {
 		// 保留原段键，供已筛选子段引用。
 		x.parents[r.ID] = r
+		if r.SeatExempt {
+			children = append(children, r.ID)
+		}
 	}
 	if err = x.loadSeats(f, parents); err != nil {
 		return err
@@ -82,7 +85,7 @@ func (x loanReferences) loadSeats(f *rosterFacts, parents []int64) error {
 	return nil
 }
 
-// loadProofs 仅从归档的接收批准行取得原额引用。
+// loadProofs 接收侧的名额引用和免占父岗的原始依据一次读取。
 func (x loanReferences) loadProofs(f *rosterFacts, ids []int64) error {
 	rows, err := f.Tx.HcmPerBasis.Query().Where(b.TenantID(f.access.q.Tenant), b.SegmentIDIn(ids...), b.Kind("QUOTA"), b.ReplacedByIsNil()).All(f.ctx)
 	if err != nil {
@@ -103,8 +106,8 @@ func (x loanReferences) verify(f *rosterFacts) error {
 		if !f.visibleLoans[c.SegmentNo] || c.ParentID == nil {
 			continue
 		}
-		parent, seat := x.parents[*c.ParentID], x.seats[*c.ParentID]
-		if !validParentSeat(c, parent, seat) {
+		parent := x.parents[*c.ParentID]
+		if !x.validSource(c, parent, f.jobs[c.EmploymentID]) {
 			return roles.ErrConflict
 		}
 		// 快照资料还要与原事实和占用版本相符。
@@ -115,10 +118,29 @@ func (x loanReferences) verify(f *rosterFacts) error {
 	return nil
 }
 
+// validSource 免占的原依据必须覆盖整次派出，回查不解密或披露免占原因。
+func (x loanReferences) validSource(c, p *ent.HcmPerSegment, job *ent.HcmPerEmployment) bool {
+	if p == nil || job == nil {
+		return false
+	}
+	if !p.SeatExempt {
+		return validParentSeat(c, p, x.seats[p.ID])
+	}
+	r := x.proofs[p.ID]
+	return parentDates(c, p) && job.RelationKind == "LABOR" && len(x.seats[p.ID]) == 0 &&
+		r != nil && r.RevisionID == p.RevisionID && !r.ValidFrom.After(c.ValidFrom) && (r.ValidUntil == nil || !r.ValidUntil.Before(*c.ValidUntil)) &&
+		perstore.ExemptBasis(p, []*ent.HcmPerBasis{r})
+}
+
+// parentDates 两类父岗均须在同一雇佣完整覆盖支援期间。
+func parentDates(c, p *ent.HcmPerSegment) bool {
+	return c != nil && p != nil && c.ValidUntil != nil && c.TenantID == p.TenantID && p.EmploymentID == c.EmploymentID &&
+		!p.ValidFrom.After(c.ValidFrom) && (p.ValidUntil == nil || !p.ValidUntil.Before(*c.ValidUntil))
+}
+
 // validParentSeat 历史有效的占用可回查，不得超出真正的实占日界。
 func validParentSeat(c, p *ent.HcmPerSegment, rows []*ent.HcmPerSeat) bool {
-	return c != nil && p != nil && c.ValidUntil != nil && c.TenantID == p.TenantID && p.EmploymentID == c.EmploymentID &&
-		!p.ValidFrom.After(c.ValidFrom) && (p.ValidUntil == nil || !p.ValidUntil.Before(*c.ValidUntil)) && coveredOriginal(p, rows)
+	return parentDates(c, p) && coveredOriginal(p, rows)
 }
 
 // verifyProof 实际支援、批准资料和父段必须共同匹配。

@@ -29,29 +29,47 @@ type FormTarget struct {
 
 // FormValue 仅保存字段密文或材料集合的不可变版引用。
 type FormValue struct {
-	Ref     int64  `json:"ref,string"`     // 受控引用
-	Edition int64  `json:"edition,string"` // 字段版次
-	Source  string `json:"source"`         // 本人、代录或只读现值
+	Ref       int64  `json:"ref,string"`                 // 受控引用
+	Edition   int64  `json:"edition,string"`             // 字段版次
+	Unchanged int64  `json:"unchanged,string,omitempty"` // 整卡或证件配对重封时未变项沿用最后实际修改版
+	Source    string `json:"source"`                     // 本人、代录或只读现值
+}
+
+// ChangedEdition 对应实际改变的叶子，配对项仅换密文不构成更正。
+func (v FormValue) ChangedEdition() int64 {
+	if v.Unchanged > 0 {
+		return v.Unchanged
+	}
+	return v.Edition
 }
 
 // FormReturn 补交项以退回时的版本为基准，确认只读项不得改值。
 type FormReturn struct {
-	Reason   int64   `json:"reason,string"`      // 逐项原因引用
-	More     []int64 `json:"more,omitempty"`     // 同一补交项的其余独立原因引用
-	Edition  int64   `json:"edition,string"`     // 待更新或重新核对的版本
-	ReadOnly bool    `json:"readOnly,omitempty"` // 只需重认
+	Recollect bool    `json:"recollect,omitempty"` // 末份工作截止后系统点名重采
+	Reason    int64   `json:"reason,string"`       // 逐项原因引用
+	More      []int64 `json:"more,omitempty"`      // 同一补交项的其余独立原因引用
+	Edition   int64   `json:"edition,string"`      // 待更新或重新核对的版本
+	ReadOnly  bool    `json:"readOnly,omitempty"`  // 只需重认
 }
 
 // FormContent 落库值只保存受控引用及核验依赖。
 type FormContent struct {
-	Revision    int64                         `json:"revision,omitempty"`    // 原件所属的业务修订
-	Originals   per.OriginalSet               `json:"originals,omitzero"`    // 身份证明独立于银行卡
-	Card        per.Original                  `json:"card,omitzero"`         // 独立的整卡原件
-	Comparisons map[per.PhotoField]Comparison `json:"comparisons,omitempty"` // 与 0022 共用的逐项核验依据
-	EntryRefs                                 // 核准安排和代录记录
-	Fields      map[string]FormValue          `json:"fields,omitempty"`       // 各字段当前版本
-	Returns     map[string]FormReturn         `json:"returns,omitempty"`      // 已点名补交
-	Truth       int64                         `json:"truth,string,omitempty"` // 本版真实性证据
+	Renewal      *per.ProxyRenewal             `json:"renewal,omitempty"`      // 共用资料重核前件
+	Retake       bool                          `json:"retake,omitempty"`       // 最后一份工作截止后已重置本单基线。
+	Revision     int64                         `json:"revision,omitempty"`     // 原件所属的业务修订
+	Originals    per.OriginalSet               `json:"originals,omitzero"`     // 身份证明独立于银行卡
+	Card         per.Original                  `json:"card,omitzero"`          // 独立的整卡原件
+	Pictures     map[string]per.Original       `json:"pictures,omitempty"`     // 当前归单的逐槽照片
+	Version      json.RawMessage               `json:"version,omitempty"`      // 归单版本快照，不参与业务判断
+	Registration json.RawMessage               `json:"registration,omitempty"` // 登记表引用快照，具体核验以字段为准
+	Cards        []per.Original                `json:"cards,omitempty"`        // 本版全部卡照原件
+	Phone        *Comparison                   `json:"phone,omitempty"`        // 手机号电话核实用途与代次
+	ReviewFloor  map[string]int32              `json:"reviewFloor,omitempty"`  // 关联变更后核验代下限，与原件版号分离
+	Comparisons  map[per.PhotoField]Comparison `json:"comparisons,omitempty"`  // 与 0022 共用的逐项核验依据
+	EntryRefs                                  // 核准安排和代录记录
+	Fields       map[string]FormValue          `json:"fields,omitempty"`       // 各字段当前版本
+	Returns      map[string]FormReturn         `json:"returns,omitempty"`      // 已点名补交
+	Truth        int64                         `json:"truth,string,omitempty"` // 本版真实性证据
 }
 
 // EntryForm 限同一事务内使用，外部输出另作字段投影。
@@ -75,6 +93,8 @@ type SelfWrite struct {
 	Confirm map[string]int64    // 逐项重认的只读版本
 	Submit  bool                // 本次是否提交
 	Truth   int64               // 提交时新建的真实性证据
+	Command int64               // 本次提交命令
+	Store   SecretRepo          // 提交查重的受控读取
 }
 
 // formTarget 版本和填写代都从当前办理稿取得。
@@ -169,7 +189,7 @@ func (f EntryForm) CanEdit(key string) bool {
 	}
 	item, ok := f.Content.Returns[key]
 	if f.Stage == "SUPPLEMENT" {
-		return ok && item.Reason > 0 && !item.ReadOnly
+		return ok && (item.Reason > 0 || f.Content.requiresRecollection(key)) && !item.ReadOnly
 	}
 	return f.Stage == "FILL" && (!ok || !item.ReadOnly)
 }

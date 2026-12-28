@@ -4,17 +4,21 @@ package data
 import (
 	"context"
 	"fmt"
-	"go-wind-admin/app/admin/service/internal/data/ent"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	"go-wind-admin/app/admin/service/internal/roles"
 	"slices"
 	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // ProxyMaterials 经办命令由办理权限和原单范围核准，不能借用本人的受限会话。
 type ProxyMaterials struct {
-	Store  SecretRepo         // 当前经办的签入身份和资料服务
-	Review EntryReviewCommand // 已核经办、业务原单和准许填写范围
+	Disputed   []string           // 本次已核实的原异议项
+	Correction int64              // 本次异议更正的密封说明引用
+	Store      SecretRepo         // 当前经办的签入身份和资料服务
+	Review     EntryReviewCommand // 已核经办、业务原单和准许填写范围
 }
 
 // load 只允许真实签入经办本人，不能从页面指定原身份或已写好的材料编号。
@@ -58,7 +62,31 @@ func (m ProxyMaterials) Save(ctx context.Context, tx *ent.Tx, values map[string]
 	if err = m.seal(ctx, tx, f, proxyEdit{values, q.Values}); err != nil {
 		return err
 	}
-	return q.saveMaterials(ctx, tx, k, f)
+	if err = q.saveMaterials(ctx, tx, k, f); err != nil {
+		return err
+	}
+	return m.afterSave(ctx, tx, k)
+}
+
+// afterSave 签署后按完成动作留证，普通保存仅签名。
+func (m ProxyMaterials) afterSave(ctx context.Context, tx *ent.Tx, k reviewDocket) error {
+	if err := m.signProxy(ctx, tx, k); err != nil {
+		return err
+	}
+	return m.settleOnSubmit(ctx, tx, k)
+}
+
+// settleOnSubmit 代录提交时按经办身份查重，普通保存不重复留证。
+func (m ProxyMaterials) settleOnSubmit(ctx context.Context, tx *ent.Tx, k reviewDocket) error {
+	if m.Review.Action != "PROXY_SUBMIT" {
+		return nil
+	}
+	d, err := tx.HcmPerDocket.Get(ctx, k.row.ID)
+	if err != nil {
+		return err
+	}
+	a := flow.Actor{MemberID: uint32(m.Review.Member), BindingID: m.Review.Binding, PersonKey: m.Review.Actor}
+	return m.Store.SettleNames(ctx, tx, nameSubmit{Docket: d, Actor: a, Command: m.Review.Command, At: m.Review.At})
 }
 
 // saveMaterials 复用核验失效和经办留证，表单与密文同事务生效。
@@ -142,9 +170,17 @@ func (m ProxyMaterials) Attach(ctx context.Context, p UploadPlan, declaration st
 	// 编号只能来自已校验合件，锁内重新核对用途、版本和原件槽位。
 	a := Adoption{Use: use}
 	a.Bind = func(ctx context.Context, tx *ent.Tx, x UploadedAsset) error {
-		q.Values = map[string]int64{photoKey(p): x.ID}
-		q.At = time.Now().UTC()
-		return RecordEntryReview(ctx, tx, q)
+		return q.attachPhoto(ctx, tx, photoKey(p), x)
 	}
 	return m.Upload().Attach(ctx, p, a)
+}
+
+// attachPhoto 归单和回执共用上传事务，任一步失败都不能留下半份结果。
+func (q EntryReviewCommand) attachPhoto(ctx context.Context, tx *ent.Tx, field string, x UploadedAsset) error {
+	q.Values = map[string]int64{field: x.ID}
+	q.At = time.Now().UTC()
+	if err := RecordEntryReview(ctx, tx, q); err != nil {
+		return err
+	}
+	return tx.HcmCommand.UpdateOneID(q.Command).SetResultRef(fmt.Sprintf("asset:%d:%d", x.ID, x.Edition)).Exec(ctx)
 }

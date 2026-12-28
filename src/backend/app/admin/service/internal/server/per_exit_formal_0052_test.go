@@ -26,7 +26,7 @@ type formalExit52 struct {
 
 // formalExitCatalog52 入职权限已由第 5 批配置，只追加离职动作，避免重发同名目录项。
 func formalExitCatalog52(items []object) []object {
-	base := object{"objects": items[0]["objects"], "profile": object{"fields": object{}}}
+	base := object{"id": "per.entry", "objects": items[0]["objects"], "profile": object{"fields": object{}}}
 	for _, row := range exitCatalog53([]object{base}) {
 		if strings.Contains(fmt.Sprint(row["action"]), "exit") {
 			items = append(items, row)

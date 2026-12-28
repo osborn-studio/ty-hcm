@@ -17,6 +17,10 @@ func (s *Platform) workflow(ctx context.Context, endpoint string) (directory.Wor
 		BookID: a.BookID, Choice: a.Choice, SelectionEnabled: a.SelectionEnabled, RequireShared: true}
 	editor := directory.UserEditor{Store: s.directory, Access: s.roles, Actor: actor, Token: token(ctx)}
 	w := directory.Workflow{User: a, Editor: editor, Endpoint: endpoint, ApprovalViews: s.ApprovalViews}
+	// 资料采用的密钥与原件共用同一企业目录，批准事务内只读。
+	if s.Materials != nil {
+		w.ProfileStore = s.Materials(int64(a.TenantID))
+	}
 	if w.ApprovalViews == nil && s.Materials != nil {
 		w.ApprovalViews = directory.OriginalAccess{Workflow: w, Store: s.Materials(int64(a.TenantID))}
 	}

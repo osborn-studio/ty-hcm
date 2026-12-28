@@ -17,6 +17,12 @@ func transferItems(items []object) []object {
 	items = receptionItems15(termItems(items), "transfer")
 	stores := items[0]["objects"].([]object)
 	stores[1]["key"] = "4002"
+	return transferActions47(items)
+}
+
+// transferActions47 正式入职目录仅增三项独立调动许可，避免重复安装整套旧表单。
+func transferActions47(items []object) []object {
+	stores := items[0]["objects"].([]object)
 	fields := object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "assignment": []string{"write"}}
 	edit := object{"fields": fields, "states": []string{"DRAFT"}, "flow": "submit", "node": "submit"}
 	review := approvalProfile("approve", object{"employmentNo": []string{"read"}, "effectiveOn": []string{"read"}, "assignment": []string{"read"}})
@@ -37,6 +43,8 @@ func (a *transferEnv) transferGrant(t *testing.T, id any, action, store string) 
 	t.Helper()
 	q := directRequest(t, a.fixture, id, "GRANT")
 	q["objectId"], q["itemId"], q["dateFrom"] = ""+store, "per."+action, a.day.AddDate(0, 0, -15).Format(time.DateOnly)
+	// 正式切换后直授须先有独立核准件，再按最新预览令牌提交。
+	grantDocument(t, directApproval(t, a.fixture, q))
 	return directCommit(t, a.fixture, q)
 }
 
@@ -127,6 +135,8 @@ func (a *transferEnv) destination(to string) object {
 		"worksite": "S2", "relation": "full", "zone": a.book.TimeZone, "payGroup": "pay2", "operator": "shop-manager", "legal": to,
 		"declarant": "tax2", "center": "store-2", "calendar": "cal1", "ratio": "1", "payor": to, "currency": "CNY"}
 	if to != "co1" {
+		// 调入新工作采用 0046 正式关系码，同雇主原关系继续使用旧样本。
+		dest["relation"] = "FULL_TIME"
 		dest["staffNo"], dest["status"] = "0008", "PROBATION"
 	}
 	return dest

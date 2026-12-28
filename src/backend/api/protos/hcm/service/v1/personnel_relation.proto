@@ -1,0 +1,22 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 在原工作办理转全职，沿用原试用安排与已占名额。
+service PersonnelRelation {
+  rpc CreatePersonnelRelation(PersonnelRelationRequest) returns (PersonnelApprovalReceipt);
+}
+
+// 公司、工作地、原任职和审批依据由服务端核实。
+message PersonnelRelationRequest {
+  string request_id = 1; // 幂等号
+  string object_id = 2; // 当前授权对象
+  string employment_no = 3; // 工作号
+  string expected_version = 4; // 工作版本
+  string effective_on = 5; // 实际生效首日
+  string reason = 6; // 受控说明
+  string relation = 7; // 本入口只受理 FULL_TIME
+  optional bool occupy = 8; // 全职必须明确占编制，各段按交集补齐
+}

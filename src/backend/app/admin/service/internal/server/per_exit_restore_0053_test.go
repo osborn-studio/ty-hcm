@@ -96,6 +96,7 @@ func grantExit53(t *testing.T, f *fixture, id any, action string) {
 	q := directRequest(t, f, id, "GRANT")
 	q["itemId"] = "per." + action
 	q["dateFrom"] = time.Now().UTC().AddDate(0, 0, -7).Format(time.DateOnly)
+	grantDocument(t, directApproval(t, f, q))
 	directCommit(t, f, q)
 }
 
@@ -265,7 +266,7 @@ func TestPER0053ConfirmAgain(t *testing.T) {
 	// 临近截止后取得新收权回执。
 	db.HcmTenantGuard.Intercept(exitClock51(e.DueAt.Add(time.Minute)))
 	task := db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).OnlyX(ctx)
-	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: task, at: e.DueAt.Add(time.Minute)})
+	a.writeFixtureCut(t, cut, task, e.DueAt.Add(time.Minute))
 	a.ready = object{"caseId": fmt.Sprint(r.CaseID), "revisionNo": "1", "version": fmt.Sprint(r.Version), "generation": 0, "executionVersion": fmt.Sprint(e.Version)}
 	approvalConfirm(t, a.officer, entryAction(a.ready, "CONFIRM_EXIT"))
 	if db.HcmPerFollowup.Query().CountX(ctx) != 7 || db.HcmPerHandoff.Query().CountX(ctx) != 7 || db.HcmPerEmployment.Query().OnlyX(ctx).ExitRef == nil {

@@ -2,7 +2,11 @@
 package directory
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"entgo.io/ent/dialect/sql"
+	"fmt"
+	"go-wind-admin/app/admin/service/internal/data"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -30,7 +34,7 @@ func (x *exitConfirmation) endWork(log *changeBatch) error {
 	if err := x.close.saveExitItems(log, x.uses); err != nil {
 		return err
 	}
-	return x.followItems()
+	return x.followItems(log.cmd)
 }
 
 // endSegments 只缩短确认计划列出的段，相邻已结束的段不再更新。
@@ -114,7 +118,7 @@ func (x *exitConfirmation) releaseSeats(ids []int64, day *time.Time) error {
 }
 
 // followItems 缺日覆盖按事项待核，跨月同一来源只生成一个无日的待核项。
-func (x *exitConfirmation) followItems() error {
+func (x *exitConfirmation) followItems(command int64) error {
 	var rows []*ent.HcmPerFollowupCreate
 	seen := map[string]bool{}
 	for idx, item := range x.body.Term.Items {
@@ -128,7 +132,12 @@ func (x *exitConfirmation) followItems() error {
 	if len(rows) == 0 {
 		return nil
 	}
-	return x.Tx.HcmPerFollowup.CreateBulk(rows...).Exec(x.ctx)
+	// 同一事务批量固化登记时的实际经办人和逐项责任身份。
+	saved, err := x.Tx.HcmPerFollowup.CreateBulk(rows...).Save(x.ctx)
+	if err != nil {
+		return err
+	}
+	return x.registerExitOwners(command, saved)
 }
 
 // manualItem 按实际原单和核定责任人生成待核事项。
@@ -136,11 +145,43 @@ func (x *exitConfirmation) manualItem(u exitItemUse, status, proof string) *ent.
 	d := x.owners.docket
 
 	state := "VERIFY"
-	if status == "MANUAL" {
+	// HR 手工添加且未完成的事项允许责任人办结，系统来源缺结果仍为待核。
+	if status == "MANUAL" || u.Source.Kind == "CUSTOM" && status == "PENDING" {
 		state = "PENDING"
 	}
 	// 人工核查只能跟踪实际凭据，不代理确认原有下游投递。
 	return x.Tx.HcmPerFollowup.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).
 		SetCompanyKey(d.CompanyKey).SetSubjectKey(d.SubjectKey).SetEmploymentID(x.job.ID).SetEpisodeKey(u.Source.Episode).SetOriginLineKey(u.Source.Origin).
 		SetKind(u.Source.Kind).SetItemKey(u.Key).SetRouting("MANUAL").SetEdition(1).SetOwnerMember(u.Owner).SetProofRef(proof).SetStatus(state)
+}
+
+// registerExitOwners 直接沿用离职确认已锁定的团队，禁止按成员逐行查询。
+func (x *exitConfirmation) registerExitOwners(command int64, items []*ent.HcmPerFollowup) error {
+	proofs := make([]*ent.HcmPerEvidenceCreate, 0, len(items))
+	for _, row := range items {
+		m := x.team.Members[uint32(row.OwnerMember)]
+		if m == nil || int64(m.MembershipID) != row.OwnerMember || m.BindingID <= 0 || m.Person == "" {
+			return ErrConflict
+		}
+		owner := data.FollowupOwner{Member: row.OwnerMember, Binding: m.BindingID, Key: m.Person}
+		proof, err := x.exitOwnerProof(command, row, owner)
+		if err != nil {
+			return err
+		}
+		proofs = append(proofs, proof)
+	}
+	return x.Tx.HcmPerEvidence.CreateBulk(proofs...).Exec(x.ctx)
+}
+
+// exitOwnerProof 以事项主键区分不同工作和版本，实际确认人与责任人分别留存。
+func (x *exitConfirmation) exitOwnerProof(command int64, row *ent.HcmPerFollowup, owner data.FollowupOwner) (*ent.HcmPerEvidenceCreate, error) {
+	raw, err := json.Marshal(map[string]any{"owner": owner, "item": row.ItemKey, "proof": row.ProofRef, "edition": row.Edition})
+	if err != nil {
+		return nil, err
+	}
+	key := fmt.Sprintf("exit-owner-%d", row.ID)
+	return x.Tx.HcmPerEvidence.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetRevisionID(row.RevisionID).
+		SetCommandID(command).SetMemberID(int64(x.me.MembershipID)).SetBindingID(x.me.BindingID).SetActorKey(x.me.Person).
+		SetEventKey(key).SetEdition(row.Edition).SetFollowupID(row.ID).SetProofKind("REGISTER").SetProofKey(key).
+		SetBasis(raw).SetDigest(fmt.Sprintf("%x", sha256.Sum256(raw))), nil
 }

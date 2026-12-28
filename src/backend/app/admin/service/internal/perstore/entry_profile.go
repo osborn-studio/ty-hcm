@@ -150,7 +150,7 @@ func (k EntryProfile) openPlan(p EntryPlan) EntryPlan {
 		p.Stage = "SUPPLEMENT"
 	}
 	// 只判本人资料这一项，不能替代提交时其余检查。
-	p.MaySubmit = p.Stage == "VERIFY" && !p.Reconfirm && !k.Disputed && !k.CardPending
+	p.MaySubmit = (p.Stage == "VERIFY" || p.Stage == "RETURNED") && !p.Reconfirm && !k.Disputed && !k.CardPending
 	return p
 }
 

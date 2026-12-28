@@ -17,7 +17,7 @@ func TestPER0025SingleReturn(t *testing.T) {
 			f.returnKeys25(t, m.Store, []string{key})
 			// 只点名一个字段，即便另一个是原值，也不能由请求重新指定。
 			m.Write.Target = f.review().Target
-			m.Command = f.command("correction", "registration")
+			m.Command = f.selfMaterialCommand25("correction", m.Write)
 			f.correctOne25(t, m, key, values)
 			verifyEntryGuard(t, f.db)
 		})

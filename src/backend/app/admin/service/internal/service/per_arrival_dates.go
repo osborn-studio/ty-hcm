@@ -53,7 +53,7 @@ type ArrivalDateResult struct {
 
 // matches 启锁与送审按同一业务范围取交集。
 func (l ArrivalLock) matches(s ArrivalScope) bool {
-	return l.Tenant == s.Tenant && l.Book == s.Book && l.Company == s.Company && l.Business == "PER_ENTRY"
+	return l.Tenant == s.Tenant && l.Book == s.Book && l.Company == s.Company && (l.Business == "PER_ENTRY" || l.Business == "ENTRY" || l.Business == "PER")
 }
 
 // period 锁配置必须包括首尾和启用时刻。没有核准记录不能作已锁结论。

@@ -33,7 +33,13 @@ func routeItems15(items []object) []object {
 // routeTeam15 正式建立原雇佣、接收店、资料版及两个配置账号。尚未发布异动规则。
 func routeTeam15(t *testing.T) *transferEnv {
 	t.Helper()
-	x := approvalAt(t, routeItems15, "4001")
+	return routeCatalog15(t, routeItems15)
+}
+
+// routeCatalog15 保留双店、主职和资料版准备，只替换合成授权目录。
+func routeCatalog15(t *testing.T, items func([]object) []object) *transferEnv {
+	t.Helper()
+	x := approvalAt(t, items, "4001")
 	db, ctx := x.db.Client, viewer.NewSystemViewerContext(t.Context())
 	id := db.User.Query().Where(user.Username(x.reader.login["username"].(string))).OnlyIDX(ctx)
 	now := time.Now().UTC()

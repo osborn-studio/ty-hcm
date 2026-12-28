@@ -49,8 +49,8 @@ func TestPER0036Witness(t *testing.T) {
 	if _, err := p.Decide(v); err == nil {
 		t.Fatal("未逐项核对仍能确认")
 	}
-	// 逐项核实仍以完整资料授权为限。
-	v.Checked = []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.holder", "bank.photo"}
+	// 逐项核实仍以完整资料授权为限，含登记表与材料项目。
+	v.Checked = per.EntryReviewItems(true, true)
 	if got, err := p.Decide(v); err != nil || !got.Ready() {
 		t.Fatal("完整核对被拒", err)
 	}

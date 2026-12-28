@@ -18,7 +18,7 @@ type IssuedProfile struct {
 // Applicant 姓名和证件使用同一份核验稿，不能以外部名单或照片识别值建档。
 func (q EntryCapacity) Applicant(ctx context.Context, tx *ent.Tx, repo SecretRepo) (*IssuedProfile, error) {
 	d := q.Doc
-	if tx == nil || d == nil || d.Kind != "ENTRY" || d.Stage != "ARRIVAL" || d.SubjectKey == "" {
+	if tx == nil || d == nil || d.Kind != "ENTRY" || !ArrivalWindow(d.Stage, "INSPECT") || d.SubjectKey == "" {
 		return nil, roles.ErrConflict
 	}
 	if err := repo.EntryMaterials(d.TenantID, "NAME", "PROFILE", "ID", "PHONE", "CARD", "SALARY"); err != nil {
@@ -76,7 +76,7 @@ func (a *IssuedProfile) installField(ctx context.Context, tx *ent.Tx, p ProfileA
 	if err != nil {
 		return nil, err
 	}
-	_, p.Field = pairScope(key)
+	_, p.Field = entrySecretScope(key)
 	ref, err := a.personalCopy(ctx, tx, p, raw)
 	if err != nil {
 		return nil, err

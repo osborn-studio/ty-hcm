@@ -221,7 +221,8 @@ func (a FollowupActor) evidence(tx *ent.Tx) *ent.HcmPerEvidenceCreate {
 func (q FollowupRequest) basis(f *dailyFollowup, edition int64) ([]byte, error) {
 	return json.Marshal(map[string]any{"source": f.source, "instruction": f.key, "item": f.day.Item, "day": f.day.Period, "edition": edition,
 		"legacy": q.Legacy[f.day.Period], "change": q.Change, "proof": q.Proof, "target": q.Target, "revision": q.RevisionID,
-		"work": q.EmploymentID, "arrival": q.ArrivalID})
+		"work": q.EmploymentID, "arrival": q.ArrivalID,
+		"owner": FollowupOwner{Member: q.OwnerMember, Binding: q.OwnerBinding, Key: q.OwnerKey}})
 }
 
 // samePayload 报到类没有交接行，也必须通过不可变投递摘要验明原义。

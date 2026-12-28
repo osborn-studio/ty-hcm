@@ -2,17 +2,20 @@
 package server_test
 
 import (
+	"encoding/json"
+	"testing"
+	"time"
+
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/pkg/entgo/viewer"
-	"testing"
-	"time"
 )
 
 // replacementCatalog0054 独立核实和申请分别授权，离职本身不能暗含这两个动作。
 func replacementCatalog0054(items []object) []object {
-	items = exitClosingItems(items)
+	items = policyActions11(exitClosingItems(items))
 	return addReplacementReturn0054(items)
 }
 
@@ -51,16 +54,32 @@ func approvedOriginal0054(t *testing.T, a *termEnv) *closing0017 {
 	perDirect(t, a.fixture, a.userID, "exit")
 	perDirect(t, a.fixture, a.account, "exit_approve")
 	a.allowPeriod(t, "", "")
-	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
+	publishExitRule54(t, a)
 	// 在真实目标工作上创建并登记离职。
 	draft := a.reader.call(t, exitPath+"create", a.exitSource(t, exitList()), 200)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	p := db.HcmPerPerson.Query().OnlyX(ctx)
 	d := docket0015(t, a.approvalEnv, "exit", p.PersonKey)
+	legacyExitInventory(t, a.fixture)
 	db.HcmPerDocket.UpdateOneID(d.ID).SetPersonID(p.ID).AddVersion(1).ExecX(ctx)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	return &closing0017{termEnv: a, officer: officer, row: db.HcmRevision.GetX(ctx, d.RevisionID), ready: ready}
+}
+
+// publishExitRule54 切换后新离职另单须有双人核准政策规则，按新入口发布当日规则。
+func publishExitRule54(t *testing.T, a *termEnv) {
+	t.Helper()
+	perDirect(t, a.fixture, a.userID, per.ConfigLoad)
+	perDirect(t, a.fixture, a.account, per.ConfigConfirm)
+	rule := a.routeConfig11(t, "exit", routeSteps11(""))
+	var spec object
+	ensure(t, json.Unmarshal(rule.Draft.Spec, &spec))
+	spec["formKey"], spec["basis"] = "exit", "exit-proof"
+	raw, err := json.Marshal(spec)
+	ensure(t, err)
+	rule.Draft.From, rule.Draft.Spec = a.day.Format(time.DateOnly), raw
+	a.confirmDraft11(t, configActor11(t, a.reader), configActor11(t, a.checker), rule)
 }
 
 // replacementEnv0054 甲提交离职，乙批准并另有独立核实资格，丙只有独立申请资格。

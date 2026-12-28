@@ -14,7 +14,7 @@ import (
 type activationDenied struct{}
 
 // VerifyActivation 未经平台当面核实不得接收凭据。
-func (activationDenied) VerifyActivation(context.Context, *ent.Tx, string) (data.Activation, error) {
+func (activationDenied) VerifyActivation(context.Context, *ent.Tx, ActivationClaim) (data.Activation, error) {
 	return data.Activation{}, roles.ErrForbidden
 }
 
@@ -25,8 +25,9 @@ func TestPER0024HRDenied(t *testing.T) {
 	ticket, err := s.Issue(t.Context(), tx)
 	require.ErrorIs(t, err, roles.ErrForbidden)
 	require.Empty(t, ticket.Token)
-	require.ErrorIs(t, s.Consume(t.Context(), tx, ActivationInput{}), roles.ErrForbidden)
-	used, err := s.Used(t.Context(), tx, 2)
+	// 旧入口已移除，仍核对平台拒绝后不得接受设密或结果目标。
+	_, err = s.VerifyLocked(t.Context(), tx, ActivationClaim{Verb: "CONSUME", Operator: s.Actor.UserID})
 	require.ErrorIs(t, err, roles.ErrForbidden)
-	require.False(t, used)
+	_, err = s.VerifyLocked(t.Context(), tx, ActivationClaim{Verb: "RESULT", Operator: s.Actor.UserID})
+	require.ErrorIs(t, err, roles.ErrForbidden)
 }

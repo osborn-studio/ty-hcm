@@ -14,13 +14,15 @@ import (
 // localEntry 仅在持有当前企业锁的业务事务中有效。
 type localEntry struct {
 	*entryExecution
-	lookup     perstore.Lookup      // 原始来源
-	proofRow   perstore.EntryProof  // 实际到岗
-	policyRow  *ent.HcmPerPolicy    // 核准依据
-	rows       perstore.OnboardRows // 正式行
-	staffOwner int64                // 本次实际使用的永久号主
-	person     *ent.HcmPerPerson    // 同范围独立雇主已核准的原人
-	issued     *issuedWork          // 正式登记仅按当前批准及实际亲验建立工作
+	lookup        perstore.Lookup             // 原始来源
+	proofRow      perstore.EntryProof         // 实际到岗
+	policyRow     *ent.HcmPerPolicy           // 核准依据
+	rows          perstore.OnboardRows        // 正式行
+	bookZone      string                      // 实际接收主账的时区，不能使用工作地点的时区。
+	staffOwner    int64                       // 本次实际使用的永久号主
+	person        *ent.HcmPerPerson           // 同范围独立雇主已核准的原人
+	bindExemption func(int64) (*int64, error) // 本事务核准的免占原因写入器
+	issued        *issuedWork                 // 正式登记仅按当前批准及实际亲验建立工作
 }
 
 // inspectLocal 只有核准服务绑定当前受理版本时才进入本地流程。
@@ -32,7 +34,7 @@ func (t *entryExecution) inspectLocal() error {
 	}
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store, Key: t.body.Key, Version: version, Day: day}
 	if t.body.Issued != nil {
-		return t.inspectIssued(q)
+		return t.inspectIssuedDate(q)
 	}
 	// 旧批准件只对切换前的原单适用。
 	p, row, err := q.EntryApproval(t.ctx, t.Tx.Client(), t.body.Segment)
@@ -45,6 +47,14 @@ func (t *entryExecution) inspectLocal() error {
 	// 服务批准与原单业务字段逐项匹配，外部执行不会进入本地生效。
 	x := &localEntry{entryExecution: t, lookup: q, policyRow: row, proofRow: p}
 	return t.bindLocal(x)
+}
+
+// inspectIssuedDate 原单载荷不动，落实后仅按当前指令的业务日核查。
+func (t *entryExecution) inspectIssuedDate(q perstore.Lookup) error {
+	if !t.amendedDue.IsZero() {
+		q.Day = t.registered.Instruction.EffectiveDay
+	}
+	return t.inspectIssued(q)
 }
 
 // bindLocal 只有与原单完全一致的批准件才能启动本地处理方。

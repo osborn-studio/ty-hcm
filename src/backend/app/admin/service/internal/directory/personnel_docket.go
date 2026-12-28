@@ -41,7 +41,7 @@ func docketKind(form, kind string) bool {
 	if form == "exit" && (exitAction(kind) || kind == "EXIT_REPLACE") {
 		return true
 	}
-	return kind == strings.ToUpper(form) || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
+	return kind == strings.ToUpper(form) || form == "entry" && kind == "ENTRY_DATE" || form == "profile" && kind == "IDENTITY" || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
 }
 
 // docketSnapshot 仅冻结版本、稳定引用和授权依据摘要，不把新的明文抄入原件。
@@ -73,37 +73,50 @@ func (t *approvalTicket) prepareDocket(action string) error {
 	if !t.matchesDocket(d) || t.pool != nil && (t.pool.docket.ID != d.ID || t.pool.docket.Version != d.Version) {
 		return ErrConflict
 	}
-	return t.checkDocketAction(d, action)
-}
-
-// checkDocketAction 替代退撤后只能在原单重新申请。
-func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) error {
+	// 替代退撤后只能在原单重新申请。
 	if d.Kind == "EXIT_REPLACE" && (action == "SUBMIT" || action == "REVISE") {
 		return ErrConflict
 	}
+	return t.checkDocketAction(d, action)
+}
+
+// checkDocketAction 审批冲突检查后，按原申请种类重验依据。
+func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) error {
 	// 退回和撤回仍需允许释放原单，只有将继续办理的请求复核冲突。
 	if t.body.ExitLink != nil {
 		return t.reviewExitLink(action)
 	}
 	if action == "SUBMIT" || action == "APPROVE" {
-		if err := perstore.CheckDocket(t.ctx, t.Tx, d, action); err != nil {
+		if err := t.checkHandledEntry(d, action); err != nil {
 			return err
 		}
 	}
-	// 送审准备版本，终审另查当前批准依据。
+	return t.prepareDocketAction(d, action)
+}
+
+// prepareDocketAction 关联改期沿用原工号，其他批准仍核验号额。
+func (t *approvalTicket) prepareDocketAction(d *ent.HcmPerDocket, action string) error {
 	switch action {
 	case "APPROVE":
-		return t.checkDocketApproval(d)
+		if t.dateChild() {
+			return t.recheckDateParent()
+		}
+		return t.recheckApproval(d)
 	case "SUBMIT":
 		return t.prepareDocketVersions(d)
 	}
 	return nil
 }
 
-// checkDocketApproval 同内容替代仍须重查核实人与原责任人，其他事项沿用发号复核。
-func (t *approvalTicket) checkDocketApproval(d *ent.HcmPerDocket) error {
+// recheckApproval 正式调入先核准接收岗和工资责任，再用同一份接收依据检查工号。
+func (t *approvalTicket) recheckApproval(d *ent.HcmPerDocket) error {
 	if d.Kind == "EXIT_REPLACE" {
 		return t.recheckReplacement()
+	}
+	if t.registeredMove() {
+		if err := t.recheckMove(); err != nil {
+			return err
+		}
 	}
 	return t.approvalNumber()
 }
@@ -115,7 +128,38 @@ func (t *approvalTicket) prepareDocketVersions(d *ent.HcmPerDocket) error {
 		return err
 	}
 	t.docketBasis = basis
+	return t.checkSubmissionPolicy()
+}
+
+// checkHandledEntry 独立终审人不得替接手经办人补足范围，退回和撤回不受影响。
+func (t *approvalTicket) checkHandledEntry(d *ent.HcmPerDocket, action string) error {
+	if err := perstore.CheckDocket(t.ctx, t.Tx, d, action); err != nil {
+		return err
+	}
+	if err := t.approvalPeriods(d, action); err != nil {
+		return err
+	}
+	if action == "APPROVE" && t.row.FormKey == "entry" && !t.dateChild() {
+		return t.namesReady()
+	}
 	return nil
+}
+
+// checkSubmissionPolicy 按送审时的账套自然日核对整套签发节点，随后才按同店或跨店选择实际步骤。
+func (t *approvalTicket) checkSubmissionPolicy() error {
+	if !t.requireApprovalPolicy || t.row.FlowRuleID != nil {
+		return nil
+	}
+	loc, err := time.LoadLocation(t.team.Book.TimeZone)
+	if err != nil {
+		return err
+	}
+	// 唯一规则和稳定键已由 selectRule 验证，禁止改按预计到岗日借用未来版本。
+	now := t.Now.In(loc)
+	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store,
+		Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
+		Key: t.fixed.row.RuleKey, Version: int64(t.fixed.row.RevisionNo)}
+	return q.CheckApprovalRule(t.ctx, t.Tx.Client(), t.fixed.rule)
 }
 
 // docketCompanies 送审、接手和执行都按批准来源核对登记，不能以重复本店代替空的另一门店。

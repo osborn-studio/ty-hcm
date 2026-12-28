@@ -106,12 +106,8 @@ func renew0030(t *testing.T, c *ent.Client) {
 	ctx, old := t.Context(), c.HcmPerPolicy.Query().OnlyX(t.Context())
 	q := reviewedNumbers(t, c, 44, nil)
 	// 政策按本地日交接，两个核准版本不重叠。
-	day := old.ValidFrom.AddDate(0, 0, 1)
-	c.HcmPerPolicy.UpdateOne(old).SetValidUntil(day).AddVersion(1).SaveX(ctx)
 	q.Approval.CheckedAt = q.Approval.CheckedAt.AddDate(0, 0, 1)
-	next := c.HcmPerPolicy.Create().SetTenantID(1).SetKind("NUMBER").SetPolicyKey(old.PolicyKey).SetRevisionNo(2).
-		SetValidFrom(day).SetSpec(old.Spec).SetDigest(old.Digest).SetApprovalRef("review-2").
-		SetMakerBindingID(21).SetCheckerBindingID(23).SetState("CONFIRMED").SetDecisionAt(q.Approval.CheckedAt).SaveX(ctx)
+	next := successor0030(t, c, old, q.Approval.CheckedAt)
 	q.Approval.Review.Rule.PolicyID = next.ID
 	// 复核前不接新号，复核后保留原公司已发记录。
 	if reserveNumber(ctx, c, newApplication(2, "ENTRY")) == nil {
@@ -232,4 +228,24 @@ func readClaim0030(t *testing.T, c *ent.Client, q RosterClaim) perstore.StaffWor
 		t.Fatal("旧号归根不符", err)
 	}
 	return perstore.StaffWork{TenantID: 1, Company: owner.CompanyKey, Number: owner.StaffNo, OriginalSubject: owner.SubjectKey, Root: root.PersonKey, Period: q.Period, Confirmed: true}
+}
+
+// successor0030 模拟核准换版，原序列只改挂政策，不改下一可发号。
+func successor0030(t *testing.T, c *ent.Client, old *ent.HcmPerPolicy, at time.Time) *ent.HcmPerPolicy {
+	t.Helper()
+	ctx, day := t.Context(), old.ValidFrom.AddDate(0, 0, 1)
+	var next *ent.HcmPerPolicy
+	err := staffTransaction(ctx, c, func(tx *ent.Tx) error {
+		// 初始目录只有一版，先封旧版避免两版交叠，再登记后继和接续原计数器。
+		tx.HcmPerPolicy.UpdateOneID(old.ID).SetValidUntil(day).SetClosedBy(old.ID + 1).AddVersion(1).SaveX(ctx)
+		next = tx.HcmPerPolicy.Create().SetID(old.ID + 1).SetTenantID(1).SetKind("NUMBER").SetPolicyKey(old.PolicyKey).SetRevisionNo(2).
+			SetValidFrom(day).SetSpec(old.Spec).SetDigest(old.Digest).SetApprovalRef("review-2").
+			SetMakerBindingID(21).SetCheckerBindingID(23).SetState("CONFIRMED").SetDecisionAt(at).SaveX(ctx)
+		counter := tx.HcmPerCounter.Query().OnlyX(ctx)
+		return tx.HcmPerCounter.UpdateOneID(counter.ID).SetPolicyID(next.ID).AddVersion(1).Exec(ctx)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
 }

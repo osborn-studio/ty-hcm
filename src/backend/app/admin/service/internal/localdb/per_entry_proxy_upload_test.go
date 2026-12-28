@@ -77,6 +77,9 @@ func (f entryGuard) replaceProxy25(t *testing.T, s data.SecretRepo, category str
 	require.Error(t, err)
 	x, err := a.Attach(f.ctx, p, category)
 	require.NoError(t, err)
+	// 归单事务提交时必须同时留下回执，不能等第二笔事务补记。
+	row := f.db.Client.HcmCommand.GetX(f.ctx, p.Command)
+	require.Equal(t, fmt.Sprintf("asset:%d:%d", x.ID, x.Edition), row.ResultRef)
 	_, err = u.Begin(f.ctx, p)
 	require.Error(t, err)
 	return x

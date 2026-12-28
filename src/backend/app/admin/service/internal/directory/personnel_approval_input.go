@@ -24,19 +24,81 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 	}
 	t.useNodes(nodes)
 	// 资料版本按登记范围复核，随后才计算业务日和不可变摘要。
-	if err := t.submitDocket(); err != nil {
+	if err = t.submitDocket(); err != nil {
 		return err
 	}
-	p := t.body
-	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
-		return ErrInvalid
+	if err := t.approvalInputValid(); err != nil {
+		return err
 	}
-	day, err := time.Parse(time.DateOnly, p.Data.GetArrivalDate())
+	day, err := time.Parse(time.DateOnly, t.body.Data.GetArrivalDate())
 	if err != nil {
 		return ErrInvalid
 	}
 	t.day = day
+	// 提前结束按实际提交日重新核对末日和自然止日。
+	if err = t.submitEnd(); err != nil {
+		return err
+	}
 	return t.approvalTime(c)
+}
+
+// approvalInputValid 资料更正只核业务日和受控范围，其他表单核查缺项或名额来源。
+func (t *approvalTicket) approvalInputValid() error {
+	p := t.body
+	// 资料更正只接受与冻结业务日一致的受控载荷。
+	if p.Profile != nil {
+		if p.Profile.Day == "" || p.Data.GetArrivalDate() != p.Profile.Day {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// submitEnd 首次正式提交写入提交日并与摘要同事务更新，退回重提保留首次提交日。
+func (t *approvalTicket) submitEnd() error {
+	p := t.body
+	if p.Term == nil || !endAssignment(p.Term.Axis) {
+		return nil
+	}
+	// 首次提交日只在第一次正式提交时写入，跨日提交与摘要同一事务更新。
+	today, err := t.businessToday()
+	if err != nil {
+		return err
+	}
+	again, err := t.endDraftResubmit()
+	if err != nil {
+		return err
+	}
+	if !again {
+		p.Term.Submitted = today
+	}
+	// 重提沿用原提交日与摘要，按当前规则阶段重新核对。
+	v, err := t.loadTerm()
+	if err != nil {
+		return err
+	}
+	return t.checkSubmitEnd(v, again)
+}
+
+// checkSubmitEnd 首提只接受干净提交；重提沿用原提交日，只接受既有待审或到期退回。
+func (t *approvalTicket) checkSubmitEnd(v *termChange, again bool) error {
+	want := "SUBMIT"
+	if again {
+		want = "PENDING"
+	}
+	// 规则层只允许干净提交，越过自然止日或末日已过都要在此拒绝。
+	if v.end == nil || v.end.plan.Action != want {
+		return ErrConflict
+	}
+	// 首次提交日已变化，必须与冻结摘要一起更新。
+	if !again {
+		t.body.Digest = v.digest
+	}
+	return nil
 }
 
 // approvalTime 以账套当地的到岗日零点冻结执行时间。
@@ -62,6 +124,9 @@ func (t *approvalTicket) approvalTime(c *flow.Decision) error {
 
 // approvalDigest 核准来源、字段、材料及单位与原经办人共同构成送审依据。
 func (t *approvalTicket) approvalDigest(version int64) (string, error) {
+	if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" {
+		return t.dateDigest(version)
+	}
 	if t.body.History != nil {
 		return t.historyDigest(version)
 	}
@@ -69,10 +134,19 @@ func (t *approvalTicket) approvalDigest(version int64) (string, error) {
 	if p.Term != nil {
 		return t.termDigest(version)
 	}
+	// 更正与正式发单按各自的冻结依据计算摘要。
+	if p.Profile != nil {
+		return t.profileDigest(version)
+	}
 	if p.Issued != nil {
 		return t.issuedDigest(version)
 	}
 	return t.entryDigest(version)
+}
+
+// profileDigest 资料类别、范围、证据和受控引用共同冻结。
+func (t *approvalTicket) profileDigest(version int64) (string, error) {
+	return orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, t.body.entryPayload, t.body.Profile), nil
 }
 
 // entryDigest 材料、占用和入职证据共同冻结。

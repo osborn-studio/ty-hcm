@@ -7,6 +7,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
@@ -93,7 +94,8 @@ func assertConfirmed0054(t *testing.T, a *closing0017) {
 	seat := db.HcmPerSeat.Query().OnlyX(ctx)
 	if cut.SubmitBindingID == a.row.OwnerBindingID || seat.State != "RELEASED" || seat.ValidUntil == nil || !seat.ValidUntil.Equal(a.day) ||
 		db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_CONFIRM_EXIT")).CountX(ctx) != 1 ||
-		db.HcmPerDelivery.Query().CountX(ctx) != 1 || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) {
+		db.HcmPerDelivery.Query().Where(hcmperdelivery.InstructionKey(*cut.CutKey)).CountX(ctx) != 1 ||
+		db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) {
 		t.Fatal("确认重复停权、交接或释放")
 	}
 }

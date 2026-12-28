@@ -2,45 +2,18 @@
 package directory
 
 import (
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdelegation"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
 	"go-wind-admin/app/admin/service/internal/grantbasis"
-	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"strconv"
 )
 
 // approvalAliases 仅使用企业内已核准的合并关系，禁止通过账号别名绕开回避。
 func (x *workSession) approvalAliases() (map[string]string, error) {
-	rows, err := x.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(int64(x.Actor.TenantID))).
-		Select(hcmperperson.FieldID, hcmperperson.FieldPersonKey, hcmperperson.FieldCanonicalID, hcmperperson.FieldState).All(x.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return approvalAliasMap(rows)
-}
-
-// approvalAliasMap 通过稳定编号索引企业内人员。
-func approvalAliasMap(rows []*ent.HcmPerPerson) (map[string]string, error) {
-	names := map[int64]string{}
-	for _, r := range rows {
-		names[r.ID] = r.PersonKey
-	}
-	// 合并链允许多级，缺少目标不可继续。
-	out := map[string]string{}
-	for _, r := range rows {
-		if r.CanonicalID == nil {
-			continue
-		}
-		key := names[*r.CanonicalID]
-		if key == "" || r.State != "MERGED" {
-			return nil, ErrConflict
-		}
-		out[r.PersonKey] = key
-	}
-	return out, nil
+	return perstore.PersonnelAliases(x.ctx, x.Tx, int64(x.Actor.TenantID))
 }
 
 // approvalDelegates 人事账套没有组织事项时也须按同一委托规则核验代理。
@@ -65,20 +38,29 @@ func (x *workSession) approvalDelegates() error {
 	return nil
 }
 
-// approvalRoute 只从冻结规则选人，表单不提供候选人或委托人。
+// approvalRoute 新指派和在办任务仍须从冻结节点中唯一确定实办人。
 func (t *approvalTicket) approvalRoute(step int32) flow.Resolution {
+	route := t.approvalCandidates(step)
+	if _, err := flow.Resolve(route); err != nil {
+		route.Candidates = nil
+	}
+	return route
+}
+
+// approvalCandidates 依冻结步骤重验当前成员、委托和别名回避，保留原指派供已办回查逐项核实。
+func (t *approvalTicket) approvalCandidates(step int32) flow.Resolution {
 	if t.fixed == nil || step < 1 || int(step) > len(t.fixed.rule.Nodes) {
 		return flow.Resolution{}
 	}
 	n := t.fixed.rule.Nodes[step-1]
 	base := flow.Resolution{TenantID: t.Actor.TenantID, BookID: t.Actor.BookID, BusinessCode: "PER", ScopeKey: t.body.Object,
 		NodeCode: n.Code, OwnerKey: t.body.Owner, SubmitterKey: t.body.Owner, At: t.Now}
-	in := t.nodeRoute(base, n)
-	// 每一候选人都使用自己的完整授权。
-	for _, m := range t.team.Members {
-		in.Members = append(in.Members, flowroute.Member{Actor: workActor(m), RoleIDs: m.Roles, Allowed: t.permit(m, n.Action, n.Code, "PENDING")})
+	// 与多人审批共用节点授权判定，旧指派仍取本单的经办与提交依据。
+	route, err := t.poolRoute(base, n)
+	if err != nil {
+		return base
 	}
-	return t.checkRoute(in)
+	return route
 }
 
 // nodeRoute 接收委托和主管均严格取目标门店，其他动作按原店核验。
@@ -92,25 +74,6 @@ func (t *approvalTicket) nodeRoute(base flow.Resolution, n flow.Node) flowroute.
 		in.Managers = t.storeManagers(store)
 	}
 	return in
-}
-
-// checkRoute 过滤别名冲突和不再有效的授权。
-func (t *approvalTicket) checkRoute(in flowroute.Input) flow.Resolution {
-	base := in.Base
-	r, err := flowroute.Build(in)
-	if err != nil {
-		return base
-	}
-	// 核对本次变更拟形成的身份映射。
-	aliases, err := t.routeAliases()
-	if err != nil {
-		return base
-	}
-	filtered, err := per.IndependentResolution(r, aliases)
-	if err != nil {
-		return base
-	}
-	return filtered
 }
 
 // approvalManagers 在组织历史中复查门店原始稳定编号，未同步的门店不推断人选。

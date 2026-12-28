@@ -1,0 +1,25 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_intake.proto";
+
+// 新版正式导入按预发登记、原件分块、逐组确认办理。
+service PersonnelIntake {
+  rpc TemplateIntake(hcm.service.v1.IntakeRequest) returns (hcm.service.v1.IntakeReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-intake/template" body: "*" };
+  }
+  rpc BeginIntake(hcm.service.v1.IntakeRequest) returns (hcm.service.v1.IntakeReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-intake/begin" body: "*" };
+  }
+  rpc PartIntake(hcm.service.v1.IntakeRequest) returns (hcm.service.v1.IntakeReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-intake/part" body: "*" };
+  }
+  rpc PreviewIntake(hcm.service.v1.IntakeRequest) returns (hcm.service.v1.IntakeReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-intake/preview" body: "*" };
+  }
+  rpc ConfirmIntake(hcm.service.v1.IntakeRequest) returns (hcm.service.v1.IntakeReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-intake/confirm" body: "*" };
+  }
+}

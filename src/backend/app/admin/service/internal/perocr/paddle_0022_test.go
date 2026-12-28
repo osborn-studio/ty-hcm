@@ -115,3 +115,17 @@ func TestPER0022PaddleSize(t *testing.T) {
 		t.Fatal("超限图片被接受")
 	}
 }
+
+// TestPER0022TypeCode 只有明确的居民身份证才可交登记比对，未知种类及看不清均需人工核实。
+func TestPER0022TypeCode(t *testing.T) {
+	for _, raw := range []string{"=居民身份证", "=临时证件", "=证件", "?"} {
+		got, err := parsed("ID_TYPE", []byte(raw))
+		if raw == "=居民身份证" {
+			if err != nil || got.Obscured || got.Text != "ID" {
+				t.Error("未转换为登记类型码")
+			}
+		} else if err != nil || !got.Obscured || got.Text != "" {
+			t.Error("未知类型作为可比对结果")
+		}
+	}
+}

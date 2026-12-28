@@ -73,21 +73,32 @@ func (b *ImportSource) release() {
 	*b = ImportSource{}
 }
 
-// Report 报告由受控原因字典生成，截止不能晚于首次上传加二十四小时。
+// Report 问题清单属于已锁定的上传，不能沿用单人正式副本的人员或原单。
 func (b *ImportSource) Report(ctx context.Context, u SecretUse, rows []perfile.Row) (SecretRef, error) {
-	if b.tx == nil || !b.plan.belongs(u) {
+	return b.saveReport(ctx, u, rows, perfile.Report)
+}
+
+// saveReport 两种模板只区分报表渲染，原件用途、受理、有效期和存储登记共用同一核验。
+func (b *ImportSource) saveReport(ctx context.Context, u SecretUse, rows []perfile.Row, render func([]perfile.Row) ([]byte, error)) (SecretRef, error) {
+	if b == nil || b.tx == nil || b.row == nil || b.Ticket != ticket(b.row) || b.plan.Category != "IMPORT" {
 		return SecretRef{}, roles.ErrInvalid
 	}
-	body, err := perfile.Report(rows)
+	p := b.plan
+	if u.Tenant != p.Tenant || u.Book != p.Book || u.Command != p.Command || u.Company == "" || u.Case < 0 || u.Person < 0 {
+		return SecretRef{}, roles.ErrInvalid
+	}
+	body, err := render(rows)
 	if err != nil {
 		return SecretRef{}, roles.ErrInvalid
 	}
 	defer clear(body)
-	// 不延长本已更短的期限。
-	if u.Due == nil || b.row.Deadline.Before(*u.Due) {
-		u.Due = &b.row.Deadline
+	// 登记键与新版预检一致，调用方已限定更早到期时也不能延长。
+	use := SecretUse{Tenant: p.Tenant, Book: p.Book, Command: p.Command, Subject: p.Actor, Company: u.Company,
+		Scope: reportScope(b.row.ID), Due: &b.row.Deadline}
+	if u.Due != nil && u.Due.Before(b.row.Deadline) {
+		use.Due = u.Due
 	}
-	return b.repo.Write(ctx, b.tx, SecretWrite{Use: u, Item: "REPORT", Plain: body})
+	return b.repo.Write(ctx, b.tx, SecretWrite{Use: use, Item: "REPORT", Plain: body})
 }
 
 // Adopt 单人组只复制已获准的原始行。调用方的绑定须在同一事务核对行归属并撤该组临时使用。

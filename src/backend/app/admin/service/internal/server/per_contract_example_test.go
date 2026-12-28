@@ -57,8 +57,8 @@ func perExampleSave(t *testing.T, a *approvalEnv, in object) object {
 	// 行键只在同一获权详情内可用，备注沿该目标提交。
 	a.reader.call(t, rosterPath+"detail", target, 200)
 	row := a.reader.call(t, rosterPath+"note", in, 200)
-	// 无权姓名整项缺席，备注原样保存，版本推进到 2。
-	if row["name"] != nil || row["note"] != "交接确认" || row["version"] != "2" {
+	// 无权姓名整项缺席，备注原样保存，工作备注从未填写推进到首版。
+	if row["name"] != nil || row["note"] != "交接确认" || in["expectedVersion"] != "0" || row["version"] != "1" {
 		t.Fatal("备注回执与受限身份回显不符")
 	}
 	// 卡尾是唯一的卡号字段，回执连字段都不应出现。

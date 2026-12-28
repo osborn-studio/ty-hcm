@@ -17,10 +17,12 @@ import (
 
 // PERApprovalScope 只接受当次选账下的原单。关联账套仅用于查键与并发保护，不授予读取权。
 type PERApprovalScope struct {
+	Pair        [2]string     // 合拆首次建单按双方永久号预锁相关账号。
 	moveJob     string        // 直接办理只用真实雇佣号查键，不虚构外部核准来源。
 	Tenant      int64         // 已登录企业。
 	Book        int64         // 当前获准账套。
 	Case        int64         // 操作原单。
+	Reissue     bool          // 重开须连同原单已经到期的账号一起发现。
 	Takeover    uint32        // 仅接手命令指定的同企业成员，资格在锁内重验。
 	Source      PERTermSource // 新建异动的核准来源。
 	jobs        []string      // 需要核验的原雇佣。
@@ -38,7 +40,7 @@ type PERApprovalScope struct {
 
 // Related 按当前修订、接手记录和委托定位账号，返回顺序仅按关联键，不依赖 SQL 默认顺序。
 func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
-	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Source: s.Source, Takeover: s.Takeover, moveJob: s.moveJob}
+	*s = PERApprovalScope{Tenant: s.Tenant, Book: s.Book, Case: s.Case, Pair: s.Pair, Source: s.Source, Takeover: s.Takeover, Reissue: s.Reissue, moveJob: s.moveJob}
 	// 接手候选须先锁其成员所指的真实账号。
 	if s.Takeover != 0 {
 		s.members = append(s.members, s.Takeover)
@@ -58,9 +60,7 @@ func (s *PERApprovalScope) Related(ctx context.Context, tx *ent.Tx) ([]uint32, e
 
 // discover 原单形成前只查受控来源，形成后按修订、待办与真实委托取得关联。
 func (s *PERApprovalScope) discover(ctx context.Context, tx *ent.Tx) error {
-	// 新单尚未生成，按工作号定位涉及的人员、绑定及访问账号。
-	if s.moveJob != "" {
-		s.jobs = []string{s.moveJob}
+	if s.pendingKeys() {
 		return nil
 	}
 	if s.Case == 0 {
@@ -71,6 +71,7 @@ func (s *PERApprovalScope) discover(ctx context.Context, tx *ent.Tx) error {
 	if err := s.dockets(ctx, tx); err != nil {
 		return err
 	}
+	// 登记后追加原提交与历次经办，防止只锁本次发起人。
 	if err := s.owners(ctx, tx); err != nil {
 		return err
 	}
@@ -78,6 +79,19 @@ func (s *PERApprovalScope) discover(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	return s.assignees(ctx, tx)
+}
+
+// pendingKeys 新单尚未生成时只按入参定位。合拆用双方永久号，直接办理用工作号。
+func (s *PERApprovalScope) pendingKeys() bool {
+	if s.Case == 0 && s.Pair[0] != "" {
+		s.numbers = append(s.numbers, s.Pair[:]...)
+		return true
+	}
+	if s.moveJob != "" {
+		s.jobs = []string{s.moveJob}
+		return true
+	}
+	return false
 }
 
 // accounts 仅读取由同一企业真实业务行引用的绑定，不允许界面指定账号。

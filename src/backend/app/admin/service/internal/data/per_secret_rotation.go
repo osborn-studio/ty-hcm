@@ -23,11 +23,16 @@ type KeyEdition struct {
 // 维护事务不交出原文、不改变用途，不按业务准读资格跳过待核或混件，否则旧钥无法退役。
 // SEALED、DELETING 已封闭件不重封。未清完前 Retire 拦截退役，必须保留旧密钥。
 func (r SecretRepo) Reseal(ctx context.Context, ref SecretRef, old int32) (SecretRef, error) {
+	return r.ResealWithProgress(ctx, ref, old, nil)
+}
+
+// ResealWithProgress 在新版密文验读成功后用同一事务登记进度，任一写入失败均回滚。
+func (r SecretRepo) ResealWithProgress(ctx context.Context, ref SecretRef, old int32, record func(*ent.Client) error) (SecretRef, error) {
 	ctx, err := perlog.Begin(ctx, "PERSONNEL")
 	if err != nil {
 		return SecretRef{}, errSecret
 	}
-	next, err := r.reseal(ctx, ref, old)
+	next, err := r.reseal(ctx, ref, old, record)
 	if err != nil {
 		return SecretRef{}, secretFailure(ctx, err)
 	}
@@ -38,31 +43,28 @@ func (r SecretRepo) Reseal(ctx context.Context, ref SecretRef, old int32) (Secre
 }
 
 // reseal 原行和原密钥版本同时参与条件更新。
-func (r SecretRepo) reseal(ctx context.Context, ref SecretRef, old int32) (SecretRef, error) {
+func (r SecretRepo) reseal(ctx context.Context, ref SecretRef, old int32, record func(*ent.Client) error) (SecretRef, error) {
 	if r.DB == nil || r.Keys == nil {
 		return SecretRef{}, errSecretFault
 	}
 	if ref.Tenant != r.Keys.tenant || old <= 0 || old >= r.Keys.active[ref.Item] {
 		return SecretRef{}, errSecret
 	}
-	return r.rotateInTx(ctx, ref, old)
+	return r.rotateInTx(ctx, ref, old, record)
 }
 
 // rotateInTx 共享退役屏障，不持有解密锁等待数据库事务。
-func (r SecretRepo) rotateInTx(ctx context.Context, ref SecretRef, old int32) (SecretRef, error) {
+func (r SecretRepo) rotateInTx(ctx context.Context, ref SecretRef, old int32, record func(*ent.Client) error) (SecretRef, error) {
 	tx, err := r.DB.Tx(ctx)
 	if err != nil {
 		return SecretRef{}, err
 	}
 	defer cleanup.Finish(tx.Rollback)
-	if err = lockUseJob(ctx, tx, ref.Tenant, ref.ID); err != nil {
-		return SecretRef{}, err
+	next, err := r.rotateLocked(ctx, tx, ref, old)
+	// 只在本件已验读时推进请求进度。
+	if err == nil && record != nil {
+		err = record(tx.Client())
 	}
-	// 在同一事务核原版并验读新版。
-	if err = r.Keys.writer(ctx, tx, ref.Tenant, ref.Item); err != nil {
-		return SecretRef{}, err
-	}
-	next, err := r.Keys.rotate(ctx, tx, ref, old)
 	// 提交不明由调用方据原编号查证，不自动重投。
 	if err != nil {
 		return SecretRef{}, err
@@ -71,6 +73,18 @@ func (r SecretRepo) rotateInTx(ctx context.Context, ref SecretRef, old int32) (S
 		return SecretRef{}, err
 	}
 	return next, nil
+}
+
+// rotateLocked 在退役屏障内检查写入版并轮换单件。
+func (r SecretRepo) rotateLocked(ctx context.Context, tx *ent.Tx, ref SecretRef, old int32) (SecretRef, error) {
+	if err := r.lockRotation(ctx, tx, ref, old); err != nil {
+		return SecretRef{}, err
+	}
+	// 轮换不得用过期的写入版。
+	if err := r.Keys.writer(ctx, tx, ref.Tenant, ref.Item); err != nil {
+		return SecretRef{}, err
+	}
+	return r.Keys.rotate(ctx, tx, ref, old)
 }
 
 // rotate 任何已封闭、换版或归属不明的记录均停办。

@@ -1,0 +1,60 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
+service PersonnelAssignment {
+  rpc CreatePersonnelAssignment(PersonnelAssignmentRequest) returns (PersonnelApprovalReceipt);
+  rpc PreviewPersonnelAssignmentEnd(PersonnelAssignmentEndRequest) returns (PersonnelAssignmentEndPreview);
+  rpc CreatePersonnelAssignmentEnd(PersonnelAssignmentEndRequest) returns (PersonnelApprovalReceipt);
+}
+
+// 公司、工作地、原任职和审批依据由服务端核实。
+message PersonnelAssignmentRequest {
+  string request_id = 1; // 幂等号
+  string object_id = 2; // 当前授权对象
+  string employment_no = 3; // 工作号
+  string expected_version = 4; // 工作版本
+  string effective_on = 5; // 实际生效首日
+  string reason = 6; // 受控说明
+  string kind = 7; // PART_TIME 或 SECONDMENT
+  string target_object_id = 8; // 接收店对象
+  string department_id = 9; // 接收部门
+  string position_key = 10; // 接收岗位
+  string pay_group = 11; // 接收工资组
+  string last_day = 12; // 支援必填，兼岗可省略，包含末日
+  string parent_segment = 13; // 仅支援指定派出段
+  string fte = 14; // 兼岗的独立份额，零也须明确填写
+  optional bool occupy = 15; // 兼岗明确选择是否占编制
+  string exempt_reason = 16; // 仅免占劳务填写
+}
+
+// 提前结束只针对当前有效的兼岗或支援，末日和原止日由服务端核对。
+message PersonnelAssignmentEndRequest {
+  string request_id = 1; // 幂等号
+  string object_id = 2; // 当前授权对象
+  string employment_no = 3; // 工作号
+  string expected_version = 4; // 工作版本
+  string segment_no = 5; // 要结束的兼岗或支援段
+  string last_day = 6; // 申请保留的最后一天，包含本日
+  string reason = 7; // 受控说明
+}
+
+// 提前结束预览只返回原止日、所选末日和将退回的实际占用。
+message PersonnelAssignmentEndPreview {
+  string employment_no = 1; // 工作号
+  string segment_no = 2; // 兼岗或支援段
+  string kind = 3; // PART_TIME 或 SECONDMENT
+  string original_last = 4; // 原自然止日，空表示无固定止日
+  string last_day = 5; // 本次保留的最后一天
+  repeated PersonnelAssignmentEndRelease releases = 6; // 生效后不再占用的日期
+}
+
+// 预览中的一段实际占用，日期均为包含末日。
+message PersonnelAssignmentEndRelease {
+  string quota_key = 1; // 名额
+  string from = 2; // 释放首日
+  string until = 3; // 释放末日
+}

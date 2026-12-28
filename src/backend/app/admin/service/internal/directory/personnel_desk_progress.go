@@ -61,7 +61,7 @@ func (t *approvalTicket) previewDeskSubmit(w Workflow, item *api.WorkItem) {
 	}
 	// 复用原入口的经办、同名、资料、预留和候选核对，不签发凭据也不保存命令。
 	q := &api.PersonnelApprovalAction{Action: "SUBMIT", CaseId: fmt.Sprint(item.CaseId), RevisionNo: fmt.Sprint(item.Revision), ExpectedVersion: fmt.Sprint(item.Version), Generation: item.Generation}
-	if _, err := t.respond(q, false); err == nil {
+	if _, err := t.respond(q, false, false); err == nil {
 		item.Actions = append(item.Actions, "SUBMIT")
 	}
 }

@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"fmt"
 	"maps"
+	"strings"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -22,7 +24,7 @@ func takeoverItems(items []object) []object {
 	items[0]["objects"].([]object)[0]["key"] = "4001"
 	items[0]["objects"].([]object)[1]["key"] = "4002"
 	items = approvalItems(items)
-	proxy := object{"fields": object{"name": []string{"write"}}, "states": []string{"VERIFY", "FILL", "SUPPLEMENT", "RETURNED"}}
+	proxy := object{"fields": entryFields0037("write"), "states": []string{"VERIFY", "FILL", "SUPPLEMENT", "RETURNED"}}
 	items = append(items, object{"id": "per.proxyFill", "resource": "personnel", "action": "proxyFill", "name": "代录", "objects": items[0]["objects"], "profile": proxy})
 	fields := object{"staffNo": []string{"read"}, "arrivalDate": []string{"read"}}
 	profile := object{"flow": "confirm", "node": "takeover", "states": []string{"DRAFT", "APPROVED", "PENDING", "RETURNED"}, "fields": fields}
@@ -75,12 +77,18 @@ func unsealedTakeover0016(t *testing.T, catalog func([]object) []object) *takeov
 // seedDocket0016 本人填写材料和核验清单须原样保留。
 func seedDocket0016(t *testing.T, a *approvalEnv, r *ent.HcmRevision) *ent.HcmPerDocket {
 	t.Helper()
+	return seedCompanyDocket16(t, a, r, "co1")
+}
+
+// seedCompanyDocket16 使用核准来源的公司创建入职原单。
+func seedCompanyDocket16(t *testing.T, a *approvalEnv, r *ent.HcmRevision, company string) *ent.HcmPerDocket {
+	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	tx, err := a.db.Client.Tx(ctx)
 	ensure(t, err)
 	defer cleanup.Finish(tx.Rollback)
 	d := tx.HcmPerDocket.Create().SetTenantID(1).SetBookID(1).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).SetRevisionID(r.ID).
-		SetKind("ENTRY").SetSubjectKey("registered").SetCompanyKey("co1").SetOrgID(4001).SetOwnerMember(r.OwnerMemberID).
+		SetKind("ENTRY").SetSubjectKey("registered").SetCompanyKey(company).SetOrgID(4001).SetOwnerMember(r.OwnerMemberID).
 		SetOwnerBindingID(r.OwnerBindingID).SetStage("VERIFY").SetFillMode("SELF").SetWriterRef("employee").SetFillEpoch(1).
 		SetAllowedFields([]byte(`["name"]`)).SetBasisDigest("registration").SetForm([]byte(`{"front":"asset"}`)).SaveX(ctx)
 	ensure(t, perstore.ReserveDocket(ctx, tx, d))
@@ -142,7 +150,7 @@ func (a *takeoverSample) checkTakeoverReplay(t *testing.T) {
 	db.HcmEvent.Query().Where(hcmevent.CommandID(c.ID)).OnlyX(ctx)
 	a.in["requestId"] = c.RequestKey
 	a.officer.call(t, approvalPath+"change", a.in, 200)
-	if db.HcmPerDocket.Query().OnlyX(ctx).Version != 2 {
+	if db.HcmPerDocket.GetX(ctx, a.docket.ID).Version != a.docket.Version+1 {
 		t.Fatal("重试重复升代")
 	}
 }
@@ -387,6 +395,117 @@ func (a *takeoverSample) verifyReturned(t *testing.T, fresh, q object) {
 	submitted := approvalConfirm(t, a.officer, approvalAction(got, "SUBMIT"))
 	completeView0015(t, a.approvalEnv, "independent_checker")
 	approvalConfirm(t, a.checker, approvalAction(submitted, "APPROVE"))
+}
+
+// TestPER0016ReopenedNames 换版不能丢失同一入职原单的核对人和候选范围。
+func TestPER0016ReopenedNames(t *testing.T) {
+	for _, action := range []string{"RETURN", "WITHDRAW"} {
+		t.Run(action, func(t *testing.T) {
+			a, submitted := submittedNames16(t)
+			back, actor := approvalAction(submitted, action), a.reader
+			// 退回由独立审批人操作，撤回只由原人办理。
+			if action == "RETURN" {
+				back["reason"], actor = "修正工号", a.officer
+			}
+			fresh := approvalConfirm(t, actor, back)
+			a.checkLegacyNameSources16(t)
+			// 已改名者只留旧证据，换版后新增的同名者补入本次两人组。
+			a.nameCandidate(t, "P0010")
+			a.revokeEntry0016(t)
+			take := approvalAction(fresh, "TAKEOVER")
+			take["reason"], take["takeoverMemberId"] = a.in["reason"], a.in["takeoverMemberId"]
+			got := approvalConfirm(t, a.officer, take)
+			a.checkReopenedNames16(t, got)
+		})
+	}
+}
+
+// checkLegacyNameSources16 旧登记没有密封材料新稿，历史候选只作回避和重派依据。
+func (a *takeoverSample) checkLegacyNameSources16(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	d := db.HcmPerDocket.Query().OnlyX(ctx)
+	if d.RevisionID == a.before.ID || d.MatchEpoch != a.docket.MatchEpoch {
+		t.Fatal("未重开原单或在接手重查前消耗了旧登记的核对代次")
+	}
+	// 新稿必须封闭旧核对人的来源，实际重派后仍由 checkNames 核对新旧两代。
+	for _, pool := range db.HcmPerTaskPool.Query().AllX(ctx) {
+		if pool.ReviewID != nil && pool.ClosedAt == nil {
+			t.Fatal("换稿后旧核对来源仍可用")
+		}
+	}
+}
+
+// submittedNames16 甲经办，已送审的历史单保有缺凭据的旧组，丙有退回和独立重核权。
+func submittedNames16(t *testing.T) (*takeoverSample, object) {
+	t.Helper()
+	a := takeoverFixtureItems(t, func(items []object) []object { return grantOriginal0015(takeoverItems(items)) })
+	installPool0015(t, a.fixture)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	grant := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.takeover")).OnlyX(ctx)
+	// 本次审批人和接手人分离。
+	for _, action := range []string{"approve", "return", "checkName"} {
+		perDirect(t, a.fixture, float64(grant.UserID), action)
+	}
+	a.call(t, approvalPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m3"}), 200)
+	asset0015(t, a.approvalEnv, a.docket)
+	sent := approvalConfirm(t, a.reader, approvalAction(a.inForSubmit16(), "SUBMIT"))
+	// 复现旧系统已在审的残缺记录，不能依赖当前送审入口放过无凭据结论。
+	a.nameRow(t, "P0008")
+	a.nameRow(t, "P0009")
+	a.distinctSource16(t)
+	return a, sent
+}
+
+// TestPER0016OldNameProof 历史单的原件核看完成也不能以无逐项凭据的异人记录批准。
+func TestPER0016OldNameProof(t *testing.T) {
+	a, sent := submittedNames16(t)
+	completeView0015(t, a.approvalEnv, "approval_agent")
+	a.officer.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 409)
+}
+
+// distinctSource16 同名组中一人已改名，另一人同时具备旧来源的有效独立异人核准。
+func (a *takeoverSample) distinctSource16(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	people := db.HcmPerPerson.Query().Order(ent.Asc("id")).AllX(ctx)
+	db.HcmPerPerson.UpdateOne(people[1]).SetDisplayName("合成新姓名").ExecX(ctx)
+	p := people[0]
+	// 合成建档快照与本例的真实门店一致，受控标记与本次来源不同。
+	_, sum := digestSpec(t, sourceRow())
+	snap, _ := digestSpec(t, object{"fileDigest": sum, "sourceKey": p.PersonNo, "sourceVersion": "1", "store": a.store, "company": "co1"})
+	db.HcmRevision.UpdateOneID(p.RevisionID).SetSnapshot(snap).ExecX(ctx)
+	db.HcmPerIdentifier.Create().SetTenantID(1).SetOriginBookID(1).SetRevisionID(p.RevisionID).SetPersonID(p.ID).
+		SetKind("VERIFIED").SetNamespace("test").SetSourceKey("verify").SetValueKey(strings.Repeat("d", 64)).
+		SetProofRef("approval").SetValidFrom(time.Now().AddDate(-1, 0, 0)).ExecX(ctx)
+	a.policy(t, "APPROVAL", "distinct-row-a", object{"bookId": "1", "store": a.store, "company": "co1",
+		"sourceKey": "row-a", "sourceVersion": "1", "fileDigest": sum, "reviewer": "m2", "decision": "DISTINCT",
+		"candidateKey": p.PersonKey, "candidateVersion": fmt.Sprint(p.Version)})
+}
+
+// inForSubmit16 首次送审使用原稿版本，不继承接手请求字段。
+func (a *takeoverSample) inForSubmit16() object {
+	return object{"caseId": a.in["caseId"], "revisionNo": a.in["revisionNo"], "version": a.in["expectedVersion"]}
+}
+
+// checkReopenedNames16 已具备新稿原件，待核的整组同名仍须独立挡住重送。
+func (a *takeoverSample) checkReopenedNames16(t *testing.T, got object) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	d := db.HcmPerDocket.Query().OnlyX(ctx)
+	asset0015(t, a.approvalEnv, d)
+	// 两个候选必须一起迁到新稿并进入新代，原始结论保留。
+	if d.RevisionID == a.before.ID || d.MatchEpoch != 2 || db.HcmPerReview.Query().CountX(ctx) != 4 {
+		t.Error("退审接手后同名候选未在新稿整组换代")
+	}
+	reviewer := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.checkName")).OnlyX(ctx)
+	a.checkNames(t, reviewer.MembershipID)
+	for _, row := range db.HcmPerReview.Query().AllX(ctx) {
+		if row.Generation == 2 && (row.RevisionID != d.RevisionID || row.State != "PENDING" || row.Verdict != nil) {
+			t.Fatal("新代未绑定当前稿或继承旧结论")
+		}
+	}
+	a.checker.call(t, approvalPath+"preview", approvalAction(got, "SUBMIT"), 409)
 }
 
 // TestPER0016Confirmed 已完成到岗确认即便执行仍未落账也只能另派补查。

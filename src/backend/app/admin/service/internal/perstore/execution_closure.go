@@ -92,6 +92,9 @@ func (s *ExecutionRecord) checkAttempts(ctx context.Context, tx *ent.Tx, v *Clos
 
 // checkAttemptOrder 每次投递序号必须连续，且上一次已取得明确回执。
 func (s *ExecutionRecord) checkAttemptOrder(v *Closure, rows []*ent.HcmPerEvidence) error {
+	// 历史必须自行连续，不能用本次待写回执填补前次封止缺口。
+	pending := v.Last
+	v.Last = flow.Receipt{}
 	var count int32
 	for _, row := range rows {
 		if row.EventKey == s.event("ATTEMPT") {
@@ -105,6 +108,18 @@ func (s *ExecutionRecord) checkAttemptOrder(v *Closure, rows []*ent.HcmPerEviden
 		if err := s.readAttempt(v, row, count); err != nil {
 			return err
 		}
+	}
+	return s.finishAttempts(v, count, pending)
+}
+
+// finishAttempts 仅将本次核实的回执接到尚未封止的末次尝试。
+func (s *ExecutionRecord) finishAttempts(v *Closure, count int32, pending flow.Receipt) error {
+	if pending != (flow.Receipt{}) {
+		if count == 0 || pending.AttemptNo != count || v.Last.AttemptNo == count {
+			return flow.ErrConflict
+		}
+		// 处理方身份、封止及证据由执行判定对照原指令再次核实。
+		v.Last = pending
 	}
 	// 执行行、尝试证据及末次回执必须指向同一次投递。
 	if s.Row.AttemptNo != count || count != v.Last.AttemptNo {

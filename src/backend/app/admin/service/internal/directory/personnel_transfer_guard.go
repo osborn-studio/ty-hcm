@@ -9,15 +9,17 @@ import (
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"time"
 )
 
 // personnelImpact 组织按整个分支匹配，岗位还需匹配原编码。
 type personnelImpact struct {
-	tx       *ent.Tx // 与目录修改共用事务
-	tenant   int64   // 企业锁范围，不局限于当前账套
-	units    []int64 // 受影响的组织
-	position string  // 留空表示整个分支
+	policy   *perstore.PolicyImpact // 仅政策发布限定公司、账套和期间，组织结构调整仍保护整个范围。
+	tx       *ent.Tx                // 与目录修改共用事务
+	tenant   int64                  // 企业锁范围，不局限于当前账套
+	units    []int64                // 受影响的组织
+	position string                 // 留空表示整个分支
 }
 
 // check 截止于变动日的历史段不再占用。
@@ -47,7 +49,8 @@ func (x personnelImpact) promises(ctx context.Context) error {
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(ids...), r.FormKeyIn("entry", "transfer", "secondment"), r.ApprovalState("APPROVED")).Select(r.FieldPayload, r.FieldFormKey).All(ctx)
+	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(ids...), r.FormKeyIn("entry", "transfer", "secondment"), r.ApprovalState("APPROVED")).
+		Select(r.FieldPayload, r.FieldFormKey, r.FieldBookID, r.FieldBusinessDate).All(ctx)
 	if err != nil {
 		return err
 	}
@@ -73,6 +76,9 @@ func (x personnelImpact) match(row *ent.HcmRevision, stores map[string]bool) err
 	var p approvalPayload
 	if json.Unmarshal(row.Payload, &p) != nil || p.Data == nil {
 		return ErrConflict
+	}
+	if x.policy != nil {
+		return orgInUse(x.policyApplies(row, p, row.BusinessDate), nil)
 	}
 	store, position := p.Store, p.Data.GetPositionKey()
 	// 调动单的主体是原店，需要单独读取接收店。

@@ -1,0 +1,103 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+message PersonnelArrivalReport {
+  string case_id = 1;          // 入职原单
+  string expected_version = 2; // 页面上的原单办理版本
+  string actual_day = 3;       // 员工真实到岗日 YYYY-MM-DD
+  string source_ref = 4;       // 门店记录编号文字说明，不作为证据或受控来源
+  string request_id = 5;       // 本次请求号，同一请求只办一次
+}
+
+// 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+message PersonnelArrivalReceipt {
+  string arrival_id = 1; // 报到事实编号
+  string edition = 2;    // 事实版本
+  string kind = 3;       // 事实类别：REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
+  string state = 4;      // 当前状况：未报到、仅有消息、已报到或已亲验
+  string actual_day = 5; // 已登记的实际到岗日
+  string reported_day = 6; // 消息所指的当地业务日，仅消息回执有值
+  string result = 7;       // 核实或失效结果：VERIFY 或 INVALID
+}
+
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
+message PersonnelArrivalInspect {
+  string case_id = 1;          // 入职原单
+  string arrival_id = 2;       // 已提交的报到事实
+  string expected_version = 3; // 页面上的原单办理版本
+  bool person_seen = 4;        // 已见到本人
+  bool original_seen = 5;      // 已对照证件原件
+  bool match = 6;              // 本人与原件一致；false 时登记对不上
+  string request_id = 7;       // 本次请求号
+  string reason = 8;           // 对不上时写明哪里不对
+}
+
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+message PersonnelArrivalObjection {
+  string case_id = 1;          // 入职原单
+  string expected_version = 2; // 页面上的原单办理版本
+  string kind = 3;             // OBJECTION 本人异议或 MISMATCH 查验对不上
+  string reason = 4;           // 哪里不对或异议说明
+  string request_id = 5;       // 本次请求号
+}
+
+// 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+message PersonnelArrivalMessage {
+  string case_id = 1;          // 入职原单
+  string expected_version = 2; // 页面上的原单办理版本
+  string source_ref = 3;       // 门店记录编号文字说明，不作为证据或受控来源
+  string reported_day = 4;     // 消息所指的当地业务日 YYYY-MM-DD
+  string request_id = 5;       // 本次请求号
+}
+
+// 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
+message PersonnelArrivalVerify {
+  string case_id = 1;          // 入职原单
+  string arrival_id = 2;       // 原消息事实编号
+  string expected_version = 3; // 页面上的原单办理版本
+  string result = 4;           // 核实结果：VERIFY 属实或 INVALID 失效
+  string reason = 5;           // 核实结果和依据说明
+  string request_id = 6;       // 本次请求号
+}
+
+// 回读当前原单上已登记的报到、消息和亲验事实。
+message PersonnelArrivalDetailRequest {
+  string case_id = 1; // 入职原单
+}
+
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
+message PersonnelArrivalDetailReply {
+  string case_id = 1;                     // 入职原单
+  string state = 2;                       // 当前状况
+  string actual_day = 3;                  // 已登记的实际到岗日
+  string check_state = 4;                 // 最新查验尝试结论
+  repeated PersonnelArrivalFact facts = 5; // 有序事实
+  string execution_state = 6;             // 当前执行状态
+  string issue = 7;                       // 执行受阻原因类别
+  string lock_basis = 8;                  // 受阻锁定依据摘要 JSON：原因、期间、公司与锁期
+  string block_digest = 9;                // 受阻证据摘要
+  string version = 10;                    // 原单当前办理版本，报到和查验请求回传 expectedVersion
+}
+
+// 单条事实只含编号、类别、版本、业务日和受控结果。
+message PersonnelArrivalFact {
+  string id = 1;          // 事实编号
+  string kind = 2;        // REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
+  string edition = 3;     // 事实版本
+  string actual_day = 4;  // 已登记实际到岗日，仅实到与亲验有值
+  bool inspected = 5;     // 是否已完成亲验
+  string reported_day = 6; // 消息所指业务日
+  string result = 7;       // 核实结果：VERIFY 或 INVALID
+  string reason = 8;       // 受控说明原文，按当前读取权限解封
+  string actor = 9;        // 事实登记或核实自然人键
+  string recorded_at = 10; // 事实登记时刻，RFC3339Nano
+  string reference = 11;   // 服务端受控引用
+}
+
+// 本单现经办的站内提示只返回单号和通知时点。
+message PersonnelArrivalNoticeList {
+  string case_id = 1;             // 入职原单
+  repeated string changed_at = 2; // 最近一百次提示，按时点倒序
+}

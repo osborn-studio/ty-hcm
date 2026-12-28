@@ -16,8 +16,8 @@ func TestPER0053RestoreDates(t *testing.T) {
 	a := supportExit52(t)
 	grant := &transferEnv{termEnv: a.termEnv}
 	for _, store := range []string{"a", "b"} {
-		grant.transferGrant(t, a.userID, "restore_exit", store)
-		grant.transferGrant(t, a.account, "restore_exit_approve", store)
+		grant.exitStoreGrant(t, a.userID, "restore_exit", store)
+		grant.exitStoreGrant(t, a.account, "restore_exit_approve", store)
 	}
 	a.extendWindow52(t)
 	a.nextExitRule51(t)
@@ -27,7 +27,7 @@ func TestPER0053RestoreDates(t *testing.T) {
 	delivery := db.HcmPerDelivery.Query().OnlyX(ctx)
 	due := delivery.NextAt
 	cut := db.HcmPerExitCurrent.Query().Where(c.ClosedAtIsNil()).OnlyX(ctx)
-	writeFixtureCut(t, fixtureCut{db: db, ctx: ctx, cut: cut, task: delivery, at: due})
+	a.writeFixtureCut(t, cut, delivery, due)
 	db.HcmTenantGuard.Intercept(exitClock51(due.AddDate(0, 0, 2).Add(2 * time.Hour)))
 	a.reader.call(t, approvalPath+"preview", a.change52("RESCHEDULE_EXIT"), 409)
 	a.lastActive53(t)

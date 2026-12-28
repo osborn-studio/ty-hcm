@@ -218,8 +218,8 @@ func (t *approvalTicket) poolMove(c flow.Decision) (per.ApprovalMove, error) {
 		}
 	}
 	c.Pool, c.Route, c.Exceptional = t.pool.plan, t.pool.current, c.Action == "EXCEPTION_RETURN"
-	if c.Action == "APPROVE" && t.sourceKind() == "ENTRY" {
-		t.approvalViewed()
+	if err := t.approvalViewed(c.Action); err != nil {
+		return per.ApprovalMove{}, err
 	}
 	// 同一张原单的预览绑定规则、修订、登记版与实际来源。
 	move, err := per.MoveApproval(t.Value, c, valueOf(t.seat.Reserve))

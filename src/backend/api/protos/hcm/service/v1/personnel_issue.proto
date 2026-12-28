@@ -1,0 +1,155 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
+message PersonnelIssueTerms {
+  string company = 1;        // 法定雇主
+  string store = 2;          // 门店组织
+  string position = 3;       // 岗位
+  string start = 4;          // 入职日
+  string employment = 5;     // 用工类型
+  string probation_end = 6;  // 试用末日
+  bool no_probation = 7;     // 明确无试用
+  string supervisor = 8;     // 选定上级
+  string seat = 9;           // 占用或免占
+  string exempt_reason = 10; // 免占依据
+  string pay_group = 11;     // 工资组
+  string amount = 12;        // 工资总额，禁止数值类型传递
+}
+
+// 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+message PersonnelIssueRequest {
+  PersonnelDraftRequest draft = 1; // 待发起稿；直接发起时为空
+  string registration = 2;         // 已核登记号
+  string login = 3;                // 新账号登录名
+  string name = 4;                 // 新账号姓名
+  string mode = 5;                 // SELF 本人填写，PROXY 代录
+  string proxy_kind = 6;           // 代录原因枚举
+  string proxy_detail = 7;         // 其他原因说明
+  PersonnelIssueTerms terms = 8;   // 待核用工安排
+  string request_id = 9;           // 本次命令请求号
+  bool confirmed = 10;             // 再次确认
+}
+
+// 发单回执只返回原单、修订、办理稿和登记引用。
+message PersonnelIssueReply {
+  string case_id = 1;      // 原单号
+  string revision_id = 2;  // 修订号
+  string docket_id = 3;    // 办理稿号
+  string state = 4;        // 当前办理稿状态
+  string registration = 5; // 登记号
+  string login = 6;        // 新账号登录名
+}
+
+// 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+message EntryOwnershipRequest {
+  string case_id = 1; // 原单
+  string revision_id = 2; // 写入时的修订
+  string version = 3; // 写入时的办理版本
+  string request_id = 4; // 单次请求号
+  string action = 5; // READ、PAUSE、CHECK、REVIEW
+  string previous = 6; // 前次办理回执，首次为 0
+  string reason = 7; // 暂停原因或核对依据
+  string conclusion = 8; // TRANSFER、RESTORE、UNRESOLVED
+  uint32 original_user_id = 9; // 交回时选定的原账号
+  bool document_checked = 10; // 已核对本人证件
+  bool history_checked = 11; // 已核对历史绑定
+  bool ownership_checked = 12; // 已核对账号归属
+}
+
+// 仅返回原单版本和处理状态，账号与核对依据仅向独立用户管理员开放。
+message EntryOwnershipReply {
+  string state = 1; // 当前处理状态
+  string receipt = 2; // 当前回执
+  string revision_id = 3; // 当前修订
+  string version = 4; // 办理版本
+  string message = 5; // 办理提示
+  string conclusion = 6; // 待复核结论
+  uint32 original_user_id = 7; // 待复核原账号
+  uint32 suspended_user_id = 8; // 存疑账号
+  string reason = 9; // 当前待核原因或依据
+}
+
+// 原号核对只收独立证明和登记依据，不在发单字段中开放填号。
+message OldStaffPreparation {
+  PersonnelIssueRequest issue = 1; // 已确认的本次入职安排
+  string company = 2; // 原公司
+  string store = 3; // 原门店
+  string former_name = 4; // 原姓名
+  string number = 5; // 保留前零
+  string from = 6; // 原任职首日
+  string until = 7; // 原任职首个失效日
+  string note = 8; // 本人核实说明
+  string request_id = 9; // 受理键
+  string extension = 10; // 证明格式
+  int64 size = 11; // 总字节
+  string digest = 12; // 文件摘要
+  string previous_id = 13; // 退补前修订
+}
+
+// 受控证明分块和归单。
+message OldStaffUpload {
+  string revision_id = 1; // 当前修订
+  string expected_version = 2; // 核对版本
+  string phase = 3; // BEGIN、PART、ATTACH
+  int32 ordinal = 4; // 块序号
+  string part_digest = 5; // 块摘要
+  bytes content = 6; // 当前块
+}
+
+// 工作台核实原工号。
+message OldStaffQuery {
+  string name = 1; // 新名或原名
+  uint32 page = 2; // 从一开始
+  uint32 page_size = 3; // 每页行数
+  bool mine = 4; // 经办人查看自己的办理进度和待补证
+}
+
+// 本人、原册和查看凭据按修订重新核验。
+message OldStaffView {
+  string revision_id = 1; // 核对修订
+  string expected_version = 2; // 核对版本
+  string read_key = 3; // 仅确认展示时提交
+}
+
+// 复核须逐项确认。
+message OldStaffDecision {
+  string revision_id = 1; // 核对修订
+  string expected_version = 2; // 核对版本
+  string request_id = 3; // 本次命令
+  string decision = 4; // CONFIRM、RETURN
+  string read_key = 5; // 本次已展示回执
+  bool person = 6; // 本人
+  bool company = 7; // 公司
+  bool history = 8; // 经历
+  bool number = 9; // 文本工号
+}
+
+// 工号核对页只读回本次授权所需资料。
+message OldStaffReply {
+  string revision_id = 1; // 本案修订
+  string version = 2; // 当前版本
+  string state = 3; // 当前状态
+  string proof = 4; // 核准凭据
+  string registration = 5; // 本次登记
+  string name = 6; // 姓名
+  string former_name = 7; // 原姓名
+  string company = 8; // 公司
+  string store = 9; // 原门店
+  string from = 10; // 原任职首日
+  string until = 11; // 首个失效日
+  string number = 12; // 原工号
+  string note = 13; // 本人核实说明
+  string read_key = 14; // 本次查阅键
+  bytes content = 15; // 已核准返回的证明
+  string extension = 16; // 证明格式
+}
+
+// 先授权再分页。
+message OldStaffPage {
+  repeated OldStaffReply items = 1; // 待核或本人经办案
+  int64 total = 2; // 可见行数
+}

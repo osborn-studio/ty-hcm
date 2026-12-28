@@ -14,6 +14,16 @@ func (r SecretRepo) EntryCandidate(ctx context.Context, tx *ent.Tx, d *ent.HcmPe
 	if tx == nil || r.Keys == nil || d == nil || d.TenantID != r.Keys.tenant {
 		return empty, errSecret
 	}
+	pair, err := entryCandidatePair(d)
+	if err != nil {
+		return empty, err
+	}
+	return pair.current(ctx, tx, r)
+}
+
+// entryCandidatePair 逐项核对本单引用，批量刷新与单件原件核对使用同一约束。
+func entryCandidatePair(d *ent.HcmPerDocket) (entryPair, error) {
+	var empty entryPair
 	form, err := decodeForm(d)
 	if err != nil || form.Content.Revision != d.RevisionID {
 		return empty, errSecret
@@ -25,7 +35,7 @@ func (r SecretRepo) EntryCandidate(ctx context.Context, tx *ent.Tx, d *ent.HcmPe
 		return empty, errSecret
 	}
 	pair := entryPair{name, id, d, c.Originals.Document}
-	return pair.current(ctx, tx, r)
+	return pair, nil
 }
 
 // current 核对真正持有的密文和使用份额，不能越过撤用或换版。
@@ -57,6 +67,11 @@ func (p entryPair) checkUses(ctx context.Context, tx *ent.Tx, r SecretRepo) erro
 	if err != nil {
 		return err
 	}
+	return p.verifyUses(tx, uses)
+}
+
+// verifyUses 在已装入的用途批次中复核每项引用，直到提交前仍受原用途保护。
+func (p entryPair) verifyUses(tx *ent.Tx, uses []*ent.HcmPerRetention) error {
 	d := p.row
 	for _, c := range []Comparison{p.name, p.id} {
 		q := SecretRead{Ref: SecretRef{ID: c.Value.ID, Tenant: d.TenantID}, Scope: c.Scope, Book: d.BookID}

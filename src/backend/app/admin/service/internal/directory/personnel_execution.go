@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"time"
 )
 
 // executionAction 复用预览和确认的请求保护。
@@ -105,6 +106,8 @@ func (t *approvalTicket) validInstruction(e flow.Execution) bool {
 // entryExecution 当前请求锁内有效。
 type entryExecution struct {
 	*approvalTicket
+	auto       *dateContinuation         // 已批亲验改期的自动续办来源
+	amendedDue time.Time                 // 已核准改期的执行起点
 	current    flow.Execution            // 本事务读取的指令
 	processor  EntryProcessor            // 应用装配的受控服务
 	term       *termChange               // 已重新核准的雇佣异动
@@ -162,7 +165,7 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 		return nil, err
 	}
 	if !t.entryOperator(q.Action) {
-		return t.terminalReplay(q, req, write)
+		return t.deniedEntry(q, req, write)
 	}
 	if write {
 		// 该原命令必须确由当前身份提交。
@@ -171,13 +174,21 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 			return nil, err
 		}
 		if old != nil {
-			if t.owners != nil && t.invalidClosure(old.ID) {
-				return nil, ErrConflict
+			if err := t.checkClosureReplay(old); err != nil {
+				return nil, err
 			}
 			return t.receipt(), nil
 		}
 	}
 	return t.changeEntry(q, req, write)
+}
+
+// deniedEntry 目标段系统错误优先于无权或终态回读，其他执行拒绝口径不变。
+func (t *entryExecution) deniedEntry(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if t.endErr != nil {
+		return nil, t.endErr
+	}
+	return t.terminalReplay(q, req, write)
 }
 
 // changeEntry 任一版本变更，必须重新核实。

@@ -60,15 +60,30 @@ var seatExclusionDDL string
 //go:embed migrations/per_increment_guard.sql
 var seatIncrementDDL string
 
-// 整片在截止后才开始时的释放保护。
+// 正式目录还包括退额与用工关系保护。
 //
 //go:embed migrations/per_seat_release.sql
 var seatReleaseDDL string
 
-// seatRelationDDL 在整片释放后安装正式用工关系轴保护。
+// 关系轴使用同版生产脚本。
 //
 //go:embed migrations/per_relation_guard.sql
 var seatRelationDDL string
+
+// 月单发逐日补差按同一登记证据核验。
+//
+//go:embed migrations/per_paid_month.sql
+var seatMonthDDL string
+
+// 限核准的同工作多原单替代。
+//
+//go:embed migrations/per_recut_guard.sql
+var seatRecutDDL string
+
+// 保护增量全部生效后复查旧件。
+//
+//go:embed migrations/per_seat_review.sql
+var seatReviewDDL string
 
 // 历史保留。
 //
@@ -79,6 +94,11 @@ var seatHistoryDDL string
 //
 //go:embed migrations/per_integrity_guard.sql
 var seatIntegrityDDL string
+
+// 合并后原卡归属的最后一层保护，与正式安装顺序一致。
+//
+//go:embed migrations/per_card_owner.sql
+var seatCardOwnerDDL string
 
 // guardedSeats 仅用已有隔离夹具，在空白随机模式构造核准后目录。
 func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
@@ -106,21 +126,16 @@ func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
 func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	t.Helper()
 	run := seatDDLRunner(t, tx)
-	run(seatLockDDL)
-	run(followupDocketDDL)
-	run(followupMaterialDDL)
-	run(followupPeriodDDL)
-	run(followupActionDDL)
-	// 最后装入新键及完整性函数。
-	run(seatReferenceDDL)
-	run(seatKeyDDL)
-	run(seatPolicyDDL)
-	run(seatExclusionDDL)
-	run(seatHistoryDDL)
-	run(seatIntegrityDDL)
-	run(seatIncrementDDL)
-	run(seatReleaseDDL)
-	run(seatRelationDDL)
+	for _, script := range []string{
+		seatLockDDL, followupDocketDDL, followupMaterialDDL, followupPeriodDDL,
+		followupActionDDL, seatReferenceDDL, seatKeyDDL, seatPolicyDDL,
+		seatExclusionDDL, seatHistoryDDL, seatIntegrityDDL, seatIncrementDDL,
+		seatReleaseDDL, seatRelationDDL, seatMonthDDL, seatRecutDDL,
+		seatReviewDDL, seatCardOwnerDDL,
+	} {
+		run(script)
+	}
+	// 全部保护生效后统一检查延迟约束。
 	run("SET CONSTRAINTS ALL IMMEDIATE")
 }
 

@@ -40,7 +40,7 @@ func TestPER0010NoteLock(t *testing.T) {
 	q := noteInput(t, a, spec["arrivalDate"])
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	var locked atomic.Bool
-	db.HcmPerPerson.Use(func(next ent.Mutator) ent.Mutator {
+	db.HcmPerNote.Use(func(next ent.Mutator) ent.Mutator {
 		return ent.MutateFunc(func(c context.Context, mu ent.Mutation) (ent.Value, error) {
 			// 先核实当前根已经按授权事务持锁，再放行条件更新。
 			rows := db.HcmPerPerson.Query().ForUpdate(sql.WithLockAction(sql.SkipLocked)).AllX(ctx)
