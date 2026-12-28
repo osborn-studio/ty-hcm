@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -108,13 +109,20 @@ func (in NameDocumentWrite) bind(ctx context.Context, tx *ent.Tx, doc *ent.HcmPe
 		SetBasis(raw).SetDigest(sumText(raw)).Exec(ctx)
 }
 
+// errNameDocumentMissing 仅确实未交件时向获权核对人提示退补，读件故障不能冒充未交。
+var errNameDocumentMissing = errors.New("本人新证件待补交")
+
 // profileNameDocument 只取本稿最新本人证件，再由公共查阅流程核期并逐件复验。
 func profileNameDocument(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) ([]per.Original, error) {
 	proof, err := tx.HcmPerEvidence.Query().Where(ev.TenantID(doc.TenantID), ev.BookID(doc.BookID), ev.RevisionID(doc.RevisionID),
 		ev.EventKey("NAME_DOCUMENT")).Order(ent.Desc(ev.FieldID)).First(ctx)
+	if ent.IsNotFound(err) {
+		return nil, errNameDocumentMissing
+	}
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
+	// 证件定位必须属于同一修订，不能借用一般姓名证明。
 	var file per.Original
 	if json.Unmarshal(proof.Basis, &file) != nil || file.Scope != fmt.Sprintf("identity/name/%d", doc.RevisionID) || !per.IdentityCategory(file.Category) {
 		return nil, roles.ErrConflict

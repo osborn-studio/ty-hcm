@@ -26,14 +26,26 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 	}
 	// 资料更正证明按原件上限加 JSON 开销，其他入口保留普通正文上限。
 	limit := 65536
-	if _, ok := in.(*api.ProfileIdentityRequest); ok && r.Method == "POST" && r.URL.Path == "/admin/v1/enterprise-personnel-profile/identity" {
-		limit = base64.StdEncoding.EncodedLen(per.MaterialLimit) + 4096
+	if input, ok := in.(*api.ProfileIdentityRequest); ok && r.Method == "POST" && r.URL.Path == "/admin/v1/enterprise-personnel-profile/identity" {
+		limit = base64.StdEncoding.EncodedLen(per.MaterialLimit) + 4096 + nameDocumentSize(input.NameDocument)
+	}
+	if q, ok := in.(*api.PersonnelApprovalAction); ok && q.Action == "REDISPATCH" {
+		limit += nameDocumentSize(q.NameDocument)
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, int64(limit+1)))
 	if err != nil || len(raw) > limit || !scopecatalog.ValidDocument(raw) {
 		return false
 	}
 	return exactDraftBody(in, raw)
+}
+
+// nameDocumentSize 只按实际受控证件内容补足编码体积，空件和超限件均不扩容。
+func nameDocumentSize(file *api.NameDocument) int {
+	n := len(file.GetContent())
+	if n > per.MaterialLimit {
+		return 0
+	}
+	return base64.StdEncoding.EncodedLen(n)
 }
 
 // exactDraftBody 比对规范消息及原始键值，禁止利用解析器忽略字段。

@@ -16,7 +16,7 @@ import (
 // Approval 分离只读预览和实际确认，禁止草稿或组织操作进入。
 func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	id, err := per.RecordID(q.GetCaseId())
-	if err != nil || fmt.Sprint(id) != q.CaseId {
+	if err != nil || fmt.Sprint(id) != q.CaseId || q.Action != "REDISPATCH" && (len(q.NameSupplements) > 0 || q.NameDocument != nil) {
 		return nil, ErrInvalid
 	}
 	// 受阻同名组重派不生成审批步骤，仍走人员企业锁和命令。

@@ -17,6 +17,9 @@ func (p NamePacket) nameBatch(ctx context.Context, tx *ent.Tx) (*viewFrame, erro
 		return nil, roles.ErrConflict
 	}
 	set, err := r.Revision(ctx, tx, per.ViewRequest{Route: v})
+	if err == errNameDocumentMissing {
+		return nil, err
+	}
 	if err != nil || p.Command.CanViewName() != nil {
 		return nil, roles.ErrConflict
 	}

@@ -25,11 +25,12 @@ type nameRefreshInput struct {
 
 // nameRefreshState 一个原单重查后的当前组和是否已变化。
 type nameRefreshState struct {
-	pools   *namePoolChange // 未决来源复核计划
-	src     data.NameSource
-	set     perstore.CandidateSet
-	rows    []*ent.HcmPerReview
-	changed bool
+	supplement *nameSupplementPlan // 经办另交的核实依据
+	pools      *namePoolChange     // 未决来源复核计划
+	src        data.NameSource
+	set        perstore.CandidateSet
+	rows       []*ent.HcmPerReview
+	changed    bool
 }
 
 // refreshOtherNames 只重查同企业尚未入职的在办入职单，已是新人的本单不重查自己。

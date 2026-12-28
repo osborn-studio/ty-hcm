@@ -18,12 +18,13 @@ import (
 
 // nameRosterView 用名单密文定位实际打开的资料，不虚构照片或传输回执。
 type nameRosterView struct {
-	Docket         nameFact       // 本次名单原单版本
-	SheetVersion   int64          // 名单密文版本
-	CandidateState string         // 旧档缺件凭据类型
-	Sheet          int64          // 本次名单
-	State          string         // 名单一方的缺件事实
-	Proof          NamePhotoProof // 候选一方的三项依据及实际号码核对结果
+	Supplement     *nameSupplementRef `json:",omitempty"` // 仅本候选本代的经办补证
+	Docket         nameFact           // 本次名单原单版本
+	SheetVersion   int64              // 名单密文版本
+	CandidateState string             // 旧档缺件凭据类型
+	Sheet          int64              // 本次名单
+	State          string             // 名单一方的缺件事实
+	Proof          NamePhotoProof     // 候选一方的三项依据及实际号码核对结果
 }
 
 // rosterFrame 只有合法的无件名单可跳过原件逐件核看，资格和回避仍须核实。
@@ -37,11 +38,16 @@ func (p NamePacket) rosterFrame(ctx context.Context, tx *ent.Tx) (*viewFrame, er
 		return nil, err
 	}
 	f.guardCommit()
-	return p.bindRoster(f, details)
+	return p.bindRoster(ctx, f, details)
 }
 
 // bindRoster 以本代实际核对人、授权、当前候选、号码比对、核准名册和工号经历共同绑定打开记录。
-func (p NamePacket) bindRoster(f *viewFrame, details *nameRosterView) (*viewFrame, error) {
+func (p NamePacket) bindRoster(ctx context.Context, f *viewFrame, details *nameRosterView) (*viewFrame, error) {
+	var err error
+	details.Supplement, err = p.supplementRef(ctx, f.Tx)
+	if err != nil {
+		return nil, err
+	}
 	raw, err := json.Marshal([]any{f.grant, p.Command.Check.Candidate, details})
 	if err != nil {
 		return nil, err
@@ -171,5 +177,5 @@ func (p NamePacket) withNewID(ctx context.Context, tx *ent.Tx, set per.OriginalS
 	}
 	ref := f.pieces[0].ref
 	detail := &nameRosterView{Docket: nameFact{doc.ID, doc.Version}, Sheet: ref.ID, SheetVersion: ref.Version, State: "AVAILABLE", CandidateState: state, Proof: proof}
-	return p.bindRoster(f, detail)
+	return p.bindRoster(ctx, f, detail)
 }
