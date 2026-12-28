@@ -16,6 +16,7 @@ import (
 
 // EntryReviewCommand 来自上游权限、原件、命令和本人范围复核，拒绝客户端自报身份。
 type EntryReviewCommand struct {
+	Unchanged  []string            // 配对重封的未变叶子
 	Checked    map[string]int64    // 经办核实的只读版本，不生成本人确认
 	Tenant     int64               // 用户企业
 	Book       int64               // 目的账套

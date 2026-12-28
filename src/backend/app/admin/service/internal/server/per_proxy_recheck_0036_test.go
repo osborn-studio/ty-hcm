@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"crypto/rand"
 	"fmt"
 	"testing"
 
@@ -41,4 +42,22 @@ func (v *intake0035) reviewGeneration36(t *testing.T, item string) int32 {
 	}
 	t.Fatalf("未列出核验项目 %s", item)
 	return 0
+}
+
+// TestPER0036SavedDispute 仅暂存无关项不能关闭异议，分步更正后仍须本人重新认可。
+func TestPER0036SavedDispute(t *testing.T) {
+	x, v, _ := finalProxySaveFlow0036(t)
+	self := x.activateProxy0036(t, v)
+	dispute := v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Fields: []string{"phone"}, Reason: "电话有误"})
+	self.call(t, "my-entry/answer", dispute, 200)
+	v.finalSave0036(t, x, map[string]string{"name": "另一合成姓名"}, false)
+	q := object{"target": v.finalTarget0036(), "requestId": rand.Text(), "submit": true, "correctionReason": "已经核实并更正"}
+	x.reader.call(t, verifyPath+"proxy/save", q, 409)
+	// 真正改动电话可以和签署分两次提交。
+	v.finalSave0036(t, x, map[string]string{"phone": "+8613912345678"}, false)
+	q["target"] = v.finalTarget0036()
+	x.reader.call(t, verifyPath+"proxy/save", q, 200)
+	require.Equal(t, "CORRECTED", v.selfProxyStatus0035(t).Response)
+	self.call(t, "my-entry/answer", v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM"}), 200)
+	require.Equal(t, "CONFIRMED", v.selfProxyStatus0035(t).Response)
 }

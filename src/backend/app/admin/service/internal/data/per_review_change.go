@@ -103,7 +103,11 @@ func (q EntryReviewCommand) merge(f *EntryForm) error {
 		if (f.Stage == "FILL" || f.Stage == "SUPPLEMENT") && !f.CanEdit(key) {
 			return roles.ErrForbidden
 		}
-		f.Content.Fields[key] = FormValue{Ref: ref, Source: "PROXY", Edition: old.Edition + 1}
+		value := FormValue{Ref: ref, Source: "PROXY", Edition: old.Edition + 1}
+		if slices.Contains(q.Unchanged, key) {
+			value.Unchanged = old.ChangedEdition()
+		}
+		f.Content.Fields[key] = value
 	}
 	return nil
 }

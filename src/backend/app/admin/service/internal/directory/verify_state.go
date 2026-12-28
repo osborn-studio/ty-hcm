@@ -42,6 +42,7 @@ type VerifyConclusion struct {
 // VerifyPerson 本人意见与当面核对证据，只保留受控字段。
 type VerifyPerson struct {
 	Response     string           // 当前本人或当面结论
+	Reported     map[string]int64 // 未结异议原版
 	Disputed     []string         // 本次异议项目
 	Accepted     int64            // 本人认可的资料版
 	Proof        int64            // 当面核对证据编号
@@ -193,11 +194,12 @@ func verifyPhotoField(key string) (per.PhotoField, bool) {
 
 // proxyBasis 与受控证据的序列化格式一致，只取动作、表单摘要和实际核对项。
 type proxyBasis struct {
-	Record  per.ProxyRecord // 当次处理后的代录结论
-	Form    string          // 表单内容与版本的摘要
-	Kind    string          // 本次处理动作
-	Checked []string        // 当面核对的实际项目
-	Edition int64           // 证据顺序
+	Record   per.ProxyRecord  // 当次处理后的代录结论
+	Form     string           // 表单内容与版本的摘要
+	Kind     string           // 本次处理动作
+	Checked  []string         // 当面核对的实际项目
+	Edition  int64            // 证据顺序
+	Reported map[string]int64 // 本人报错时的字段版本
 }
 
 // fillPerson 本人意见和当面证据只认当前修订最后一份有效代录依据。
@@ -205,7 +207,7 @@ func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
 	if s.Mode == "SELF" {
 		return x.sharedPerson(ctx, s)
 	}
-	rec, err := perstore.ProxyStatus(ctx, x.t.Tx, x.Doc)
+	rec, err := perstore.ProxyReview(ctx, x.t.Tx, x.Doc)
 	if errors.Is(err, flow.ErrConflict) {
 		// 非代录、证据缺失或资料版已变时没有本人结论，按未确认处理。
 		return nil
@@ -226,7 +228,7 @@ func personState(rec per.ProxyRecord, row proxyRow, s *VerifyState) VerifyPerson
 	out := VerifyPerson{Response: rec.Response, Proof: row.ID, WitnessItems: map[string]int32{}}
 	switch {
 	case row.Kind == "DISPUTE" || row.Kind == "UPHOLD" || row.Kind == "REOPEN" || row.Kind == "EDIT":
-		out.Disputed = row.Checked
+		out.Disputed, out.Reported = row.Checked, row.Reported
 	case rec.Response == "CONFIRMED":
 		out.Accepted = s.Version
 	case rec.Response == "WITNESSED":

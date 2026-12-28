@@ -785,6 +785,12 @@ func (e SelfEntry) SaveAnswer(ctx context.Context, w SelfAnswerWrite) error {
 	}
 	event := perstore.ProxyEvent{Command: cmd, Action: per.ProxyAction{Kind: w.Action, ReasonRef: ref, Checked: w.Checked},
 		Actor: flow.Actor{MemberID: uint32(e.Access.MemberID), BindingID: e.binding(), PersonKey: e.Row.SubjectKey}}
+	if w.Action == "DISPUTE" {
+		event.Reported = map[string]int64{}
+		for key, value := range e.Form.Content.Fields {
+			event.Reported[key] = value.ChangedEdition()
+		}
+	}
 	return event.Append(ctx, w.TX, e.Row)
 }
 

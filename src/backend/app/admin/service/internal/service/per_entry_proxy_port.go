@@ -151,6 +151,9 @@ func (p *entryVerifyPort) reason(ctx context.Context, tx *ent.Tx, form data.Entr
 func (p *entryVerifyPort) completeScope(in proxyFactsInput) ProxyScope {
 	authority := fmt.Sprintf("%d:%d", p.work.Fields.Company, p.work.Fields.Store)
 	review := verificationFromState(in.state, authority)
+	if review.Answer.State == "CHECK" && len(in.state.Person.Reported) > 0 {
+		review.resetAnswer(in.savedCorrections())
+	}
 	facts := EntryFacts{Form: in.form, Plan: in.plan, Values: in.values, Region: "86", Proxy: in.reason, ProxyStarted: in.started}
 	actor := p.reviewActor(authority)
 	allowed := in.form.Allowed
@@ -159,6 +162,17 @@ func (p *entryVerifyPort) completeScope(in proxyFactsInput) ProxyScope {
 		allowed = per.EntryReviewFields(true, true)
 	}
 	return ProxyScope{Actor: actor, Facts: facts, Review: review, Permitted: p.permitted(allowed)}
+}
+
+// savedCorrections 先前暂存的实际修改按本人报错时的版本逐项核对。
+func (in proxyFactsInput) savedCorrections() []string {
+	var changed []string
+	for key, version := range in.state.Person.Reported {
+		if version > 0 && in.form.Content.Fields[key].ChangedEdition() > version {
+			changed = append(changed, key)
+		}
+	}
+	return changed
 }
 
 // reviewActor 经办、原件和整卡资格分别按同一资料矩阵复核。
@@ -385,7 +399,7 @@ func (p *entryVerifyPort) reviewCommand(scope ProxyScope, change ProxyChange, co
 	w := p.work
 	return data.EntryReviewCommand{Checked: change.Edit.Confirm, Tenant: w.Doc.TenantID, Book: w.Doc.BookID,
 		Member: int64(w.Actor.MemberID), Binding: w.Actor.BindingID, Actor: w.Actor.PersonKey, OwnerEpoch: w.Doc.OwnerEpoch,
-		Target: scope.Facts.Form.Target, Command: command, At: w.Now, Digest: w.Request.Digest, Action: change.Action, Permitted: scope.Permitted}
+		Target: scope.Facts.Form.Target, Command: command, At: w.Now, Digest: w.Request.Digest, Action: change.Action, Permitted: scope.Permitted, Unchanged: change.Unchanged}
 }
 
 // writeProxy 切换使用同一原单写入，保存交由代录密封服务完成。

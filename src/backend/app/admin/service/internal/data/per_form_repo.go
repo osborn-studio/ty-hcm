@@ -29,9 +29,18 @@ type FormTarget struct {
 
 // FormValue 仅保存字段密文或材料集合的不可变版引用。
 type FormValue struct {
-	Ref     int64  `json:"ref,string"`     // 受控引用
-	Edition int64  `json:"edition,string"` // 字段版次
-	Source  string `json:"source"`         // 本人、代录或只读现值
+	Ref       int64  `json:"ref,string"`                 // 受控引用
+	Edition   int64  `json:"edition,string"`             // 字段版次
+	Unchanged int64  `json:"unchanged,string,omitempty"` // 整卡或证件配对重封时未变项沿用最后实际修改版
+	Source    string `json:"source"`                     // 本人、代录或只读现值
+}
+
+// ChangedEdition 对应实际改变的叶子，配对项仅换密文不构成更正。
+func (v FormValue) ChangedEdition() int64 {
+	if v.Unchanged > 0 {
+		return v.Unchanged
+	}
+	return v.Edition
 }
 
 // FormReturn 补交项以退回时的版本为基准，确认只读项不得改值。

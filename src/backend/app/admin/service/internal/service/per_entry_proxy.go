@@ -33,6 +33,7 @@ type ProxyScope struct {
 
 // ProxyChange 操作人和时间由命令写入，禁止页面指定。
 type ProxyChange struct {
+	Unchanged  []string          // 配对重封的未改项，不能清除本人异议
 	Request    string            // 当前请求
 	Action     string            // 实际命令
 	Reason     ProxyReason       // 代录原因
@@ -133,13 +134,19 @@ func (k ProxyScope) prepare(q ProxyInput, rules ProfileRules) (ProxyChange, erro
 	if err != nil {
 		return ProxyChange{}, err
 	}
+	for _, key := range edit.Mask {
+		if edit.Values[key] == k.Facts.Values[key] {
+			out.Unchanged = append(out.Unchanged, key)
+		}
+	}
 	return out.applyEdit(edit)
 }
 
 // applyEdit 只对实际变化的项目作废旧核验。
 func (out ProxyChange) applyEdit(edit EntryEdit) (ProxyChange, error) {
 	if len(edit.Mask) > 0 {
-		if err := out.Review.Changed(edit.Mask); err != nil {
+		changed := slices.DeleteFunc(slices.Clone(edit.Mask), func(key string) bool { return slices.Contains(out.Unchanged, key) })
+		if err := out.Review.Changed(changed); err != nil {
 			return ProxyChange{}, err
 		}
 	}
