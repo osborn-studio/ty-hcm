@@ -233,6 +233,9 @@ func (r *reissueRepo) save(ctx context.Context, tx *ent.Tx, id int64, p ReissueP
 	if err = r.replaceForm(ctx, tx, row, p); err != nil {
 		return err
 	}
+	if err = r.materials.Store.FreezeReopenedNames(ctx, tx, data.ReopenedNames{Revision: row.RevisionID, Command: r.materials.Command, Actor: r.work.Actor, At: r.work.Now}); err != nil {
+		return err
+	}
 	return r.recordLink(ctx, tx, row, p)
 }
 

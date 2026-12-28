@@ -386,7 +386,13 @@ func (t *approvalTicket) recordDocket(c *ent.HcmCommand) error {
 	if c.ActionCode != "PER_SUBMIT" && t.Value.State != "DRAFT" {
 		return nil
 	}
-	return t.recordHandler(c)
+	if err := t.recordHandler(c); err != nil {
+		return err
+	}
+	if t.owners.docket.Kind == "ENTRY" && t.owners.docket.RevisionID != t.row.ID {
+		return t.nameStore().FreezeReopenedNames(t.ctx, t.Tx, data.ReopenedNames{Revision: t.row.ID, Command: c.ID, Actor: workActor(t.me), At: t.Now})
+	}
+	return nil
 }
 
 // recordHandler 自动开稿和重送均使用办理人，不将退回人误记为经办。
