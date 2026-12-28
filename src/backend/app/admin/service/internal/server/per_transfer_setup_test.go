@@ -37,6 +37,8 @@ func (a *transferEnv) transferGrant(t *testing.T, id any, action, store string) 
 	t.Helper()
 	q := directRequest(t, a.fixture, id, "GRANT")
 	q["objectId"], q["itemId"], q["dateFrom"] = ""+store, "per."+action, a.day.AddDate(0, 0, -15).Format(time.DateOnly)
+	// 正式切换后直授须先有独立核准件，再按最新预览令牌提交。
+	grantDocument(t, directApproval(t, a.fixture, q))
 	return directCommit(t, a.fixture, q)
 }
 

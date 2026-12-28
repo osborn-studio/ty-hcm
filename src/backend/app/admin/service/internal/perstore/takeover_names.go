@@ -122,21 +122,58 @@ func (s *Takeover) invalidateNames(ctx context.Context, tx *ent.Tx, cmd *ent.Hcm
 
 // recreate 旧记录只用于失效和回避。换版后的空组不派空任务。
 func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand) error {
-	if s.fresh != nil {
-		if err := s.saveNameSet(ctx, tx, cmd); err != nil || len(s.fresh.Members) == 0 {
+	stop, err := s.saveFreshSet(ctx, tx, cmd)
+	if err != nil || stop {
+		return err
+	}
+	rows, state, err := s.createNameRows(ctx, tx, cmd)
+	if err != nil {
+		return err
+	}
+	return s.attachNameRows(ctx, tx, nameRowAttach{cmd: cmd, rows: rows, state: state})
+}
+
+// saveFreshSet 写新依据并判断是否为空组，空组只留依据。
+func (s *Takeover) saveFreshSet(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand) (bool, error) {
+	if s.fresh == nil {
+		return false, nil
+	}
+	if err := s.saveNameSet(ctx, tx, cmd); err != nil {
+		return false, err
+	}
+	return len(s.fresh.Members) == 0, nil
+}
+
+// nameRowAttach 新代核对行落库后的复制和派发输入。
+type nameRowAttach struct {
+	cmd   *ent.HcmCommand     // 当前命令
+	rows  []*ent.HcmPerReview // 新代核对行
+	state string              // 当前组状态
+}
+
+// attachNameRows 复制旧件并按挂起或派发状态结算任务池。
+func (s *Takeover) attachNameRows(ctx context.Context, tx *ent.Tx, in nameRowAttach) error {
+	// 新代原件仍按本任务独立复制，旧件不跨任务开放。
+	if s.NameCopies != nil {
+		if err := s.NameCopies(ctx, tx, in.cmd, in.rows); err != nil {
 			return err
 		}
 	}
+	if in.state == "BLOCKED" {
+		return nil
+	}
+	return s.issuePool(ctx, tx, in.rows)
+}
+
+// createNameRows 按核对人是否齐备决定挂起或派发，再批量写新代行。
+func (s *Takeover) createNameRows(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand) ([]*ent.HcmPerReview, string, error) {
 	state := "PENDING"
 	if len(s.Reviewers) == 0 {
 		state = "BLOCKED"
 	}
 	// 核对人不够时只挂起本组，不设默认处理人。
 	rows, err := tx.HcmPerReview.CreateBulk(s.nameCreates(tx, cmd, state)...).Save(ctx)
-	if err != nil || state == "BLOCKED" {
-		return err
-	}
-	return s.issuePool(ctx, tx, rows)
+	return rows, state, err
 }
 
 // nameCreates 新稿按最新原件派发，原修订仍使用该修订的有效组。
@@ -148,7 +185,7 @@ func (s *Takeover) nameCreates(tx *ent.Tx, cmd *ent.HcmCommand, state string) []
 			u := tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
 				SetMemberID(int64(s.Next.MemberID)).SetBindingID(s.Next.BindingID).SetActorKey(s.Next.PersonKey).SetCommandID(cmd.ID).
 				SetKind("NAME").SetObjectKey(m.Number).SetCandidateID(m.ID).SetMatchEpoch(d.MatchEpoch + 1).
-				SetGeneration(int32(d.MatchEpoch + 1)).SetSetDigest(s.NameBasis).SetBasisDigest(s.Basis).SetState(state)
+				SetGeneration(int32(d.MatchEpoch + 1)).SetSetDigest(s.NameDigest).SetBasisDigest(d.BasisDigest).SetState(state)
 			updates = append(updates, u)
 		}
 		return updates

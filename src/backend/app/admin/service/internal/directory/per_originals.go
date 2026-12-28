@@ -22,6 +22,11 @@ type OriginalAccess struct {
 	Store    data.SecretRepo // 本企业的资料仓储。
 }
 
+// NameSourceStore 同名核对沿用同一资料仓储，不改写调用方选账和会话。
+func (a OriginalAccess) NameSourceStore() data.SecretRepo {
+	return a.Store
+}
+
 // CompleteOriginals 针对所有送审修订整批核对，禁止从另一账套补件。
 func (a OriginalAccess) CompleteOriginals(ctx context.Context, tx *ent.Tx, q ApprovalRevisions) (map[int64]bool, error) {
 	actor := a.Workflow.Editor.Actor

@@ -7,6 +7,7 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/service"
 )
@@ -15,7 +16,7 @@ import (
 func NewPersonnelHTTP(svc *service.Platform, db *ent.Client, keys *data.PersonnelKeys) *khttp.Server {
 	svc.Database = db
 	svc.Materials = func(tenant int64) data.SecretRepo {
-		return data.SecretRepo{DB: db, Keys: keys.Tenant(tenant), Jobs: data.MaterialJobs{WithParts: data.PartLock(db)}}
+		return data.SecretRepo{DB: db, Keys: keys.Tenant(tenant), Reviewers: directory.DispatchNameReviewers, Jobs: data.MaterialJobs{WithParts: data.PartLock(db)}}
 	}
 	return newHTTP(svc, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

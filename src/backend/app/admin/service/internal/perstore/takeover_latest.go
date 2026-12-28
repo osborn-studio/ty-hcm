@@ -188,17 +188,18 @@ func (s *Takeover) bindNames(group *takeoverNames, h matches) error {
 		return err
 	}
 	s.fresh, s.NameBasis = group, digest(raw)
-	group.changed = !s.sameNames(group.Members)
+	// 唯一命中没有待核候选不升代；有候选时接手换人必须换核对组，首次派发按档案号和人员号比对冻结组。
+	group.changed = !s.sameNames(group.Members) || len(group.Members) > 0 && s.Next.BindingID > 0
 	if s.Next.BindingID == 0 && group.changed {
 		return flow.ErrConflict
 	}
 	return nil
 }
 
-// sameNames 不把相同数量、不同成员的旧结论当成现行组。
+// sameNames 不把相同数量、不同成员的旧结论当成现行组。组摘要随经办和代次变化，此处只比对冻结成员。
 func (s *Takeover) sameNames(members []nameMember) bool {
 	return slices.EqualFunc(s.Names, members, func(r *ent.HcmPerReview, m nameMember) bool {
-		return *r.CandidateID == m.ID && r.ObjectKey == m.Number && *r.SetDigest == s.NameBasis
+		return *r.CandidateID == m.ID && r.ObjectKey == m.Number
 	})
 }
 

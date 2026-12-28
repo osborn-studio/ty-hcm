@@ -17,6 +17,12 @@ func (c *identityChange) persist(log *changeBatch) error {
 	if err := c.applyIdentity(log); err != nil {
 		return err
 	}
+	// 合并或拆回改变候选归属时，同事务作废并重派在办同名组。
+	if c.number == nil {
+		if err := c.refreshOtherNames(c.subject, log.cmd); err != nil {
+			return err
+		}
+	}
 	return c.Tx.HcmPerChange.CreateBulk(log.changes...).Exec(c.ctx)
 }
 

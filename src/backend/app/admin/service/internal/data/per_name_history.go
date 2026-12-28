@@ -17,13 +17,16 @@ func (p NamePacket) nameBatch(ctx context.Context, tx *ent.Tx) (*viewFrame, erro
 		return nil, roles.ErrConflict
 	}
 	set, err := r.Revision(ctx, tx, per.ViewRequest{Route: v})
-	if err != nil || len(set.Files) == 0 {
+	if err != nil || p.Command.CanViewName() != nil {
 		return nil, roles.ErrConflict
 	}
 	// 复核本次意见所指候选，禁止替换同组另一人的展示依据。
-	files, err := p.Command.NameOriginalSet(ctx, tx, v)
+	files, err := p.Command.NameOriginalSet(ctx, tx, v, p.Repo.Store)
 	if err != nil || !slices.Equal(files, set.Files) {
 		return nil, roles.ErrConflict
+	}
+	if len(files) == 0 {
+		return p.rosterFrame(ctx, tx)
 	}
 	return r.authorized(ctx, tx, v, set)
 }

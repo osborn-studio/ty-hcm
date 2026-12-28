@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"errors"
 	"maps"
 	"slices"
 
@@ -204,7 +205,7 @@ func (t *approvalTicket) namesReady() error {
 		return err
 	}
 	for _, r := range op.Names {
-		if r.State != "COMPLETED" || valueOf(r.Verdict) != "DISTINCT" || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
+		if !nameReviewPassed(r) || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
 			return ErrConflict
 		}
 		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
@@ -214,12 +215,20 @@ func (t *approvalTicket) namesReady() error {
 	return nil
 }
 
+// nameReviewPassed 现行异人结论与历史已完成记录都可续办，其他状态一律停止。
+func nameReviewPassed(r *ent.HcmPerReview) bool {
+	if r == nil {
+		return false
+	}
+	return r.State == "PASSED" && valueOf(r.Verdict) == "DIFFERENT" || r.State == "COMPLETED" && valueOf(r.Verdict) == "DISTINCT"
+}
+
 // compareEntryNames 送审只读比对，不用最新全集覆盖已冻结证据。
 func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 	if t.row.FormKey != "entry" {
 		return nil
 	}
-	// 先算最新全集，未接资料仓储时不做本项判断。
+	// 先算最新全集，缺少查重依赖时禁止送审。
 	m, ok, err := t.entryMatch(op)
 	if err != nil || !ok {
 		return err
@@ -235,19 +244,14 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 // entryMatch 按最新密封资料重建当前代同组结论，不读明文也不写证据。
 func (t *approvalTicket) entryMatch(op *perstore.Takeover) (data.EntryNameMatch, bool, error) {
 	store := t.nameStore()
-	if store.Keys == nil {
-		return data.EntryNameMatch{}, false, nil
+	m, ok, err := store.EntryNameMatchFor(t.ctx, t.Tx, op.Docket)
+	if errors.Is(err, data.ErrPERDependency) {
+		return data.EntryNameMatch{}, false, err
 	}
-	// 只读本人已核的密封资料，复算受控匹配标记。
-	q, err := store.EntryIdentifier(t.ctx, t.Tx, op.Docket)
-	if err != nil {
-		return data.EntryNameMatch{}, true, ErrConflict
-	}
-	m, err := data.EntryMatches(t.ctx, t.Tx, q)
 	if err != nil || m.State == "CONFLICT" {
 		return data.EntryNameMatch{}, true, ErrConflict
 	}
-	return m, true, nil
+	return m, ok, nil
 }
 
 // checkHandlerScope 审批人和查验人的权限不能替代本代接手人。

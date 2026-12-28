@@ -4,6 +4,7 @@ package server_test
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"slices"
 	"testing"
@@ -42,10 +43,14 @@ func grantOriginal0015(items []object) []object {
 
 // views0015 仅注入测试服务，材料详情与逐件日志判断由 0021 独立验证。
 type views0015 struct {
-	full     int64         // 当前拥有完整材料的合成修订。
-	accepted per.ViewRoute // 本人同一来源下材料服务已核实的完整查看。
-	fail     bool          // 模拟核看服务查询失败。
+	keys     *data.SecretKeys // 隔离企业的同名查重密钥
+	full     int64            // 当前拥有完整材料的合成修订。
+	accepted per.ViewRoute    // 本人同一来源下材料服务已核实的完整查看。
+	fail     bool             // 模拟核看服务查询失败。
 }
+
+// NameSourceStore 审批使用当前测试企业的查重能力，缺失时由生产入口拒绝。
+func (v *views0015) NameSourceStore() data.SecretRepo { return data.SecretRepo{Keys: v.keys} }
 
 // CompleteOriginals 合成库只标明本修订集合是否完整。
 func (v *views0015) CompleteOriginals(_ context.Context, tx *ent.Tx, q directory.ApprovalRevisions) (map[int64]bool, error) {

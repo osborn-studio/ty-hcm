@@ -14,7 +14,7 @@ import (
 type activationDenied struct{}
 
 // VerifyActivation 未经平台当面核实不得接收凭据。
-func (activationDenied) VerifyActivation(context.Context, *ent.Tx, string) (data.Activation, error) {
+func (activationDenied) VerifyActivation(context.Context, *ent.Tx, ActivationClaim) (data.Activation, error) {
 	return data.Activation{}, roles.ErrForbidden
 }
 

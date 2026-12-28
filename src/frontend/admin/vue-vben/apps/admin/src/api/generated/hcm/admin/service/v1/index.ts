@@ -3567,6 +3567,88 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 当面激活：用户管理发行、本人设密、用户管理回查结果。
+export interface PersonnelActivation {
+  IssueActivation(
+    request: hcmservicev1_ActivationIssueRequest,
+  ): Promise<hcmservicev1_ActivationIssueReply>;
+  ConsumeActivation(
+    request: hcmservicev1_ActivationConsumeRequest,
+  ): Promise<hcmservicev1_ActivationConsumeReply>;
+  ReadActivationResult(
+    request: hcmservicev1_ActivationResultRequest,
+  ): Promise<hcmservicev1_ActivationResultReply>;
+}
+
+export function createPersonnelActivationClient(
+  transport: ClientTransport,
+): PersonnelActivation {
+  return {
+    IssueActivation(request) {
+      const path = `/admin/v1/enterprise-personnel-activation/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'IssueActivation',
+      }) as Promise<hcmservicev1_ActivationIssueReply>;
+    },
+    ConsumeActivation(request) {
+      const path = `/admin/v1/personnel-activation/consume`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'ConsumeActivation',
+      }) as Promise<hcmservicev1_ActivationConsumeReply>;
+    },
+    ReadActivationResult(request) {
+      const path = `/admin/v1/enterprise-personnel-activation/result`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'ReadActivationResult',
+      }) as Promise<hcmservicev1_ActivationResultReply>;
+    },
+  };
+}
+// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+export type hcmservicev1_ActivationIssueRequest = {
+  requestId: string | undefined;
+  userId: number | undefined;
+};
+
+// 凭据原文只在首次提交后当面返回一次，重放不再返回。
+export type hcmservicev1_ActivationIssueReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  token: string | undefined;
+};
+
+// 本人凭原密码协议提交单次凭据，不携带账号或企业。
+export type hcmservicev1_ActivationConsumeRequest = {
+  issueNo: string | undefined;
+  password: string | undefined;
+  requestId: string | undefined;
+  token: string | undefined;
+};
+
+// 本人只能知道是否已设置，不能再次取密。
+export type hcmservicev1_ActivationConsumeReply = {
+  used: boolean | undefined;
+};
+
+// 用户管理按账号回查激活结果，不返回凭据。
+export type hcmservicev1_ActivationResultRequest = {
+  userId: number | undefined;
+};
+
+// 结果只含状态与受控时刻。
+export type hcmservicev1_ActivationResultReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  status: string | undefined;
+  usedAt: string | undefined;
+};
+
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
 export interface PersonnelEntry {
   ListMyEntries(
@@ -3829,6 +3911,67 @@ export type hcmservicev1_FieldRecord = {
 // 公司内的状态提示，按当前绑定核验，不带姓名或改动内容。
 export type hcmservicev1_FieldNoticeList = {
   changedAt: string[] | undefined;
+};
+
+// 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
+export interface PersonnelIssue {
+  IssuePersonnelEntry(
+    request: hcmservicev1_PersonnelIssueRequest,
+  ): Promise<hcmservicev1_PersonnelIssueReply>;
+}
+
+export function createPersonnelIssueClient(
+  transport: ClientTransport,
+): PersonnelIssue {
+  return {
+    IssuePersonnelEntry(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'IssuePersonnelEntry',
+      }) as Promise<hcmservicev1_PersonnelIssueReply>;
+    },
+  };
+}
+// 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+export type hcmservicev1_PersonnelIssueRequest = {
+  confirmed: boolean | undefined;
+  draft: hcmservicev1_PersonnelDraftRequest | undefined;
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  registration: string | undefined;
+  requestId: string | undefined;
+  terms: hcmservicev1_PersonnelIssueTerms | undefined;
+};
+
+// 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
+export type hcmservicev1_PersonnelIssueTerms = {
+  amount: string | undefined;
+  company: string | undefined;
+  employment: string | undefined;
+  exemptReason: string | undefined;
+  noProbation: boolean | undefined;
+  payGroup: string | undefined;
+  position: string | undefined;
+  probationEnd: string | undefined;
+  seat: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+};
+
+// 发单回执只返回原单、修订、办理稿和登记引用。
+export type hcmservicev1_PersonnelIssueReply = {
+  caseId: string | undefined;
+  docketId: string | undefined;
+  login: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
 };
 
 // 兼容期存量命令只读回查。
@@ -4577,8 +4720,10 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _personnelActivation?: PersonnelActivation;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
+  private _personnelIssue?: PersonnelIssue;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
   private _personnelRecords?: PersonnelRecords;
@@ -4625,12 +4770,20 @@ export class ApiClient {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
   }
 
+  get personnelActivation(): PersonnelActivation {
+    return this._personnelActivation ??= createPersonnelActivationClient(this._transport);
+  }
+
   get personnelEntry(): PersonnelEntry {
     return this._personnelEntry ??= createPersonnelEntryClient(this._transport);
   }
 
   get personnelFields(): PersonnelFields {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
+  }
+
+  get personnelIssue(): PersonnelIssue {
+    return this._personnelIssue ??= createPersonnelIssueClient(this._transport);
   }
 
   get personnelLegacy(): PersonnelLegacy {

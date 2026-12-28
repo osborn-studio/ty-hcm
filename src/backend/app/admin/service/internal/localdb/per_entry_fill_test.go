@@ -12,7 +12,7 @@ import (
 )
 
 // activeForm 用真实激活升代后的入口承接本人填报。
-func (f entryGuard) activeForm(t *testing.T) data.SelfWrite {
+func (f *entryGuard) activeForm(t *testing.T) data.SelfWrite {
 	t.Helper()
 	use := f.ticket(t)
 	use.Verified.Command = f.command("consume", f.draft.Registration.Subject)
@@ -22,7 +22,9 @@ func (f entryGuard) activeForm(t *testing.T) data.SelfWrite {
 	// 校验会话对象来自当前账号和本单，身份票据由 0024 另验。
 	s := identity.EntryScope{Tenant: f.hr.TenantID, Book: d.BookID, Case: d.CaseID, User: uint32(a.UserID), Member: uint32(a.MemberID),
 		Access: a.ID, Version: a.Version, Epoch: a.Epoch, Binding: *a.BindingID}
-	return data.SelfWrite{Session: s, Target: data.FormTarget{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}, At: use.Verified.At,
+	// 本人提交必须随本次声明传入同企业材料仓储和命令。
+	actor := roles.Actor{TenantID: s.Tenant, UserID: s.User, MembershipID: s.Member, BookID: s.Book, Epoch: 1}
+	return data.SelfWrite{Session: s, Store: f.store25(t, actor), Command: f.command("entry-submit", use.Verified.Subject), Target: data.FormTarget{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}, At: use.Verified.At,
 		Digest: d.BasisDigest, Submit: true, Truth: f.proof(d.RevisionID, data.ReviewClaim{Member: a.MemberID, Binding: s.Binding, Actor: use.Verified.Subject})}
 }
 

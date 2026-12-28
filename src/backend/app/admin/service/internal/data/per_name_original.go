@@ -6,38 +6,45 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// NameOriginalSet 先按实际核查行和完整组锁定候选，再取得本修订的新证及本人的候选件。
-func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.ViewRoute) ([]per.Original, error) {
+// NameOriginalSet 先按实际核查行和完整组锁定候选，再由来源适配器给出可看原件。
+func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.ViewRoute, store SecretRepo) ([]per.Original, error) {
 	if tx == nil || v.Purpose != "NAME" || !v.Valid() || v.Review != k.Review || v.Generation != k.Generation || v.Revision != k.Set.Revision {
 		return nil, roles.ErrConflict
 	}
 	if err := k.currentName(ctx, tx, v); err != nil {
 		return nil, err
 	}
-	row, err := tx.HcmPerDocket.Query().Where(d.TenantID(v.Tenant), d.BookID(v.Book), d.CaseID(v.Case), d.RevisionID(v.Revision),
-		d.MatchEpoch(k.Set.Epoch), d.OwnerEpoch(v.OwnerEpoch), d.BasisDigest(k.Set.Basis)).Only(ctx)
+	return k.sourceOriginals(ctx, tx, v, store)
+}
+
+// sourceOriginals 取件权限只属于本次核对来源，不能从普通查看继承。
+func (k NameCommand) sourceOriginals(ctx context.Context, tx *ent.Tx, v per.ViewRoute, store SecretRepo) ([]per.Original, error) {
+	row, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision), r.Kind("NAME")).Only(ctx)
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	// 新证必须是审批所认的完整组合，候选副本不在审批必看件中。
-	fresh, err := DocketOriginals(row)
-	if err != nil {
-		return nil, err
+	// 来源原单按核对行所属类别定位，不写死入职单。
+	src, d, err := NameSourceForReview(ctx, tx.Client(), row)
+	if err != nil || d == nil {
+		return nil, roles.ErrConflict
 	}
-	original, err := k.candidateFile(ctx, tx, v)
-	if err != nil {
-		return nil, err
+	// 可看原件由来源适配器按本任务候选和授权生成。
+	in := NameSourceInput{Review: row, Docket: d, Store: store, At: k.At, Command: k}
+	if d.Kind != "ENTRY" {
+		if _, err = in.SourceGrant(ctx, tx, src, v); err != nil {
+			return nil, err
+		}
 	}
-	return separateNameFiles(fresh, original)
+	return src.Originals(ctx, tx, in, v)
 }
 
 // separateNameFiles 候选的单人副本不能复用本人的现有材料。
@@ -56,13 +63,28 @@ func (k NameCommand) currentName(ctx context.Context, tx *ent.Tx, v per.ViewRout
 	if v.Book != b.Book || v.Tenant != b.Tenant || b.Digest() != c.Set || v.Binding != c.Bound {
 		return roles.ErrConflict
 	}
-	ok, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision),
-		r.Kind("NAME"), r.CandidateID(c.Candidate), r.PhotoState("AVAILABLE"), r.Generation(v.Generation), r.Version(k.Expected),
-		r.State("PENDING"), r.MatchEpoch(b.Epoch), r.SetDigest(c.Set), r.BasisDigest(b.Basis)).Exist(ctx)
-	if err != nil || !ok {
+	row, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision),
+		r.Kind("NAME"), r.CandidateID(c.Candidate), r.Generation(v.Generation), r.Version(k.Expected),
+		r.State("PENDING"), r.MatchEpoch(b.Epoch), r.SetDigest(c.Set), r.BasisDigest(b.Basis)).Only(ctx)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	// 有件候选必须先看原件；无照片旧档须与核对行的缺件状态一致。
+	state := candidatePhotoState(b, c.Candidate)
+	if state == "" || row.PhotoState == nil || *row.PhotoState != state {
 		return roles.ErrConflict
 	}
 	return nil
+}
+
+// candidatePhotoState 从冻结集取候选照片状态，未知状态不得继续。
+func candidatePhotoState(s perstore.CandidateSet, candidate int64) string {
+	for _, row := range s.Rows {
+		if row.ID == candidate {
+			return row.Photo
+		}
+	}
+	return ""
 }
 
 // candidateFile 只准使用当前候选人、当前核查号的单人密封副本，不回退到账套里同名人的照片。
@@ -102,7 +124,8 @@ func (r ViewRepo) NameShown(ctx context.Context, t per.ViewTicket) error {
 // CanViewName 使用核实命令的完整回避和资格规则，核看状态必须由查阅流程随后另验。
 func (k NameCommand) CanViewName() error {
 	c := k.Check
-	c.Viewed, c.Allowed = false, true
+	// 核看资格与能否直接提交分开，已生成的证据号不参与资格判断。
+	c.Viewed, c.Allowed, c.Proof = false, true, 0
 	if k.Set.Check(c) != "SUPPLEMENT" {
 		return roles.ErrForbidden
 	}

@@ -29,7 +29,9 @@ func formFixture(t *testing.T) (context.Context, *ent.Client, SelfWrite) {
 	// 模拟 EntrySession 经核的受限会话。
 	s := identity.EntryScope{Tenant: v.Registration.Tenant, Book: e.BookID, Case: e.CaseID, Access: e.ID, Version: e.Version,
 		Binding: *e.BindingID, Epoch: e.Epoch, Member: uint32(e.MemberID), User: uint32(e.UserID)}
-	return ctx, c, SelfWrite{Session: s, Target: formTarget(d), At: time.Now().UTC(), Digest: strings.Repeat("d", 64), Values: map[string]int64{"name": 501}}
+	keys, err := NewSecretKeys(keys19("NAME", "ID"))
+	require.NoError(t, err)
+	return ctx, c, SelfWrite{Session: s, Store: SecretRepo{DB: c, Keys: keys}, Command: v.Registration.Command, Target: formTarget(d), At: time.Now().UTC(), Digest: strings.Repeat("d", 64), Values: map[string]int64{"name": 501}}
 }
 
 // formTx 由外层事务控制密封、提交和审核证据的原子性。
