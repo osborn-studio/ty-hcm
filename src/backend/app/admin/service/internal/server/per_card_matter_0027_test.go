@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	dk "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
@@ -80,4 +81,67 @@ func (c cardCase27) closeEntryCard27(t *testing.T, item object, state string) {
 	}
 	x.checker.call(t, cardPath27+"confirm", cardConfirm27(c.read, item), code)
 	require.Equal(t, state, x.db.Client.HcmPerReview.GetX(x.ctx, cardID27(t, item["reviewId"])).State)
+}
+
+// TestPER0027CardShared 双向验证合并两端、拆回及跨公司调入，正式上传和旧原件各走一次。
+func TestPER0027CardShared(t *testing.T) {
+	for _, kind := range []string{"MERGE", "REVERSE", "SPLIT", "TRANSFER"} {
+		t.Run(kind, func(t *testing.T) { sharedCard27(t, kind) })
+	}
+}
+
+// sharedCard27 先受理他单必须拒绝换卡，他单撤回后换卡占用，反向再送审也应拒绝。
+func sharedCard27(t *testing.T, kind string) {
+	c := firstEmployer27(t)
+	x := c.x
+	id, edition := x.cardPhoto27(t, c.person)
+	in := c.submitBody27(object{"assetId": id, "assetEdition": edition})
+	upload := c.uploadCard27(t, 1, draftImage(t))
+	d := c.otherDocket27(t, kind)
+	c.checkEntry27(t, d, nil)
+	// 两个入口都应回滚，草稿仍可在撤回后送核。
+	x.reader.call(t, cardPath27+"submit", in, 409)
+	x.reader.call(t, cardPath27+"submit", c.submitBody27(upload), 409)
+	d = x.db.Client.HcmPerDocket.UpdateOne(d).SetStage("WITHDRAWN").AddVersion(1).SaveX(x.ctx)
+	x.submit27(t, c.submitBody27(upload), c.person)
+	c.checkEntry27(t, d, flow.ErrConflict)
+}
+
+// otherDocket27 建立冻结业务正文，反向合并只通过另一端的自然人键关联。
+func (c cardCase27) otherDocket27(t *testing.T, kind string) *ent.HcmPerDocket {
+	x := c.x
+	tx, err := x.db.Client.Tx(x.ctx)
+	require.NoError(t, err)
+	db, ctx := tx.Client(), x.ctx
+	owner := db.HcmPerDocket.Query().Where(dk.Kind("CARD")).OnlyX(ctx)
+	subject, key, term := sharedTerm27(owner, kind)
+	raw, sum := digestSpec(t, object{"Term": term})
+	// 原单和修订同事务满足延后约束。
+	a := db.HcmCase.Create().SetTenantID(owner.TenantID).SetBookID(owner.BookID).SetCompanyKey(owner.CompanyKey).SetBusinessCode("PER").SetObjectKey(rand.Text()).SaveX(ctx)
+	r := db.HcmRevision.Create().SetTenantID(a.TenantID).SetCaseID(a.ID).SetBookID(a.BookID).SetRevisionNo(a.CurrentNo).SetOwnerMemberID(owner.OwnerMember).
+		SetOwnerBindingID(owner.OwnerBindingID).SetFormKey(key).SetFormVersion("v1").SetPayload(raw).SetApprovalState("DRAFT").SaveX(ctx)
+	d := db.HcmPerDocket.Create().SetTenantID(a.TenantID).SetBookID(a.BookID).SetCaseID(a.ID).SetRootCaseID(a.ID).SetRevisionID(r.ID).
+		SetKind("MOVE").SetSubjectKey(subject).SetCompanyKey(owner.CompanyKey).SetOrgID(owner.OrgID).SetOwnerMember(owner.OwnerMember).
+		SetOwnerBindingID(owner.OwnerBindingID).SetStage("APPROVING").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(sum).SetForm([]byte("{}")).SaveX(ctx)
+	require.NoError(t, tx.Commit())
+	return d.Unwrap()
+}
+
+// sharedTerm27 合拆从两端分别发起，调入另一家公司。
+func sharedTerm27(owner *ent.HcmPerDocket, kind string) (string, string, object) {
+	term := object{"company": owner.CompanyKey, "effectiveOn": "2028-02-01"}
+	from, to := owner.SubjectKey, "another-root"
+	if kind == "TRANSFER" {
+		term["axis"], term["target"] = kind, object{"company": "co2"}
+		return from, "transfer", term
+	}
+	if kind == "REVERSE" {
+		from, to, kind = to, from, "MERGE"
+	}
+	sides := object{"fromKey": from, "toKey": to}
+	if kind == "SPLIT" {
+		sides["prior"] = "earlier-merge"
+	}
+	term["axis"], term["value"], term["resolution"] = "RESOLUTION", kind, sides
+	return from, "resolution", term
 }

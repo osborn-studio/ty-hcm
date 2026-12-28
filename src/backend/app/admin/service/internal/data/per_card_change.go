@@ -121,7 +121,7 @@ func (in CardRevision) installDocket(ctx context.Context, tx *ent.Tx, caseID, re
 		return err
 	}
 	// 同一主体同一企业只允许一条在办换卡。
-	if err = perstore.ReserveDocket(ctx, tx, row); err != nil {
+	if err = reserveCard(ctx, tx, row); err != nil {
 		return err
 	}
 	party := perstore.DocketParticipant{Docket: row, CommandID: in.Command, Role: "HANDLER",
@@ -213,4 +213,15 @@ func ReleaseCardDocket(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, a
 // CloseCardPool 退回后关闭本代全部来源，历史核看日志保留。
 func CloseCardPool(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, at time.Time) error {
 	return ReviewClaim{ID: row.ID, Book: row.BookID, Generation: row.Generation}.CloseReviewPool(ctx, tx, row.TenantID, at)
+}
+
+// reserveCard 两种送核入口都在当前修订占位前复核同人全部在办事项，排除原单自身。
+func reserveCard(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) error {
+	if err := perstore.CheckDocket(ctx, tx, doc, "SUBMIT"); err != nil {
+		if errors.Is(err, flow.ErrConflict) {
+			return roles.ErrConflict
+		}
+		return err
+	}
+	return perstore.ReserveDocket(ctx, tx, doc)
 }
