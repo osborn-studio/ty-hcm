@@ -51,6 +51,14 @@ func companySetup48(t *testing.T) *formalMove7 {
 func companyFrom48(t *testing.T, start int) *formalMove7 {
 	t.Helper()
 	a := beginMove44(t, formalApplicant0037{})
+	a.companyRoute48(t, start)
+	a.advance7(t, 1)
+	return a
+}
+
+// companyRoute48 从实际岗位和企业叶子准备双边权限，供生效及终止共用。
+func (a *formalMove7) companyRoute48(t *testing.T, start int) {
+	t.Helper()
 	a.secondCompanyFrom48(t, start)
 	// 两家雇主各有核准的组织叶子，调动范围按公司分别核对。
 	a.transfer7().companyUnit15(t, 4051, "co1")
@@ -65,8 +73,6 @@ func companyFrom48(t *testing.T, start int) *formalMove7 {
 	}
 	a.rule7(t, "transfer", "")
 	a.rule48(t, "co2", "")
-	a.advance7(t, 1)
-	return a
 }
 
 // signedUse48 为入职当月起的工作主号和待遇登记一份已签发片及其引用。

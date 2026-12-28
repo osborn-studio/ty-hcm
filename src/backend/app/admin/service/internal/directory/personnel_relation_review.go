@@ -2,8 +2,10 @@
 package directory
 
 import (
+	"errors"
 	"slices"
 
+	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -17,6 +19,10 @@ func (w *relationWork) reviewSeats() error {
 	}
 	w.order.Document = w.seatDocument()
 	plan, err := w.order.RelationPlan(w.ctx, w.Tx, c, w.needs)
+	// 锁期冲突交由执行入口复查实际锁和签署依据，不能在登记受阻之前退出。
+	if len(c.Locked) > 0 && errors.Is(err, orgfacts.ErrConflict) {
+		return roles.ErrConflict
+	}
 	if err != nil {
 		return seatError(err)
 	}

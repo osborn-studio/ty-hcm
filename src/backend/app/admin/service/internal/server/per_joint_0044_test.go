@@ -24,6 +24,13 @@ func reservationCatalog44(items []object) []object {
 // reservationSetup44 给接收店发布独立岗位、责任和编制，两店分别授权。
 func reservationSetup44(t *testing.T) *formalMove7 {
 	a := beginMoveWithCatalog45(t, formalApplicant0037{}, reservationCatalog44)
+	a.crossShop44(t)
+	return a
+}
+
+// crossShop44 送审前分别发布两店的受理和执行资格。
+func (a *formalMove7) crossShop44(t *testing.T) {
+	t.Helper()
 	a.post7(t, 4002, true)
 	duty := dutyBody44("co1")
 	duty["group"], duty["worksite"] = "pay3", "S2"
@@ -37,7 +44,6 @@ func reservationSetup44(t *testing.T) *formalMove7 {
 	}
 	a.grant7(t, a.checker, "transfer_receive", "b")
 	a.rule7(t, "transfer", "m2")
-	return a
 }
 
 // reservation44 从待接收到终审预约都不放行第二单。
