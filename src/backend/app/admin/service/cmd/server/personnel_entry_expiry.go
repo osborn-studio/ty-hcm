@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -22,7 +23,7 @@ const entryExpiryBudget = 50 * time.Second
 // startPersonnelEntryExpiry 仅具备人事后台资格的唯一服务启动专号到期停用，返回退出时的停止函数和是否已启动。
 // 登录和请求的读取侧按当前工作立即判断，不依赖本任务。
 func startPersonnelEntryExpiry(db *ent.Client) (func(), bool) {
-	if !personnelCleanupEnabled() {
+	if !personnelWritesEnabled() {
 		return func() {}, false
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -64,7 +65,15 @@ func entryExpiryRound(parent context.Context, db *ent.Client) {
 	ctx, cancel := context.WithTimeout(parent, entryExpiryBudget)
 	defer cancel()
 	// 系统视图不受企业范围限制，也不写入经办身份。
-	_, err := data.RunDueEntryExpiry(viewer.NewSystemViewerContext(ctx), db, time.Now())
+	at, err := data.EntryExpiryNow(viewer.NewSystemViewerContext(ctx), db)
+	if err != nil {
+		// 未安装控制行的空库或启动退出都不算失败。
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, roles.ErrNotFound) {
+			log.Printf("PER_ENTRY_EXPIRY_FAILED %v", err)
+		}
+		return
+	}
+	_, err = data.RunDueEntryExpiry(viewer.NewSystemViewerContext(ctx), db, at)
 	// 退出触发的取消不算失败，其余失败留待下一轮重试。
 	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("PER_ENTRY_EXPIRY_FAILED %v", err)

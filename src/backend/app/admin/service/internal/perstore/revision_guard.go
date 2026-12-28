@@ -105,7 +105,7 @@ func (g revisionGuard) checkOriginal() error {
 func revisionForm(r *ent.HcmRevision) bool {
 	// 沿用现行入职、异动和离职表单，不放行未知类型。
 	switch r.FormKey {
-	case draftFormKey, "term", "transfer", "secondment", "exit":
+	case draftFormKey, "term", "transfer", "secondment", "exit", "profile":
 	default:
 		return false
 	}

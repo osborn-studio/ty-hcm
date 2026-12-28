@@ -20,7 +20,11 @@ func TestPER0012InterceptContent(t *testing.T) {
 	row := oneRoster(t, page)
 	q["snapshot"] = page["snapshot"]
 	target := object{"query": q, "key": row["key"]}
-	in := object{"target": target, "expectedVersion": row["version"], "requestId": rand.Text(), "updateMask": "note", "note": per0002BodyMarker}
+	// 门店查看人没有备注版号，使用合法首写版本使请求真正到达授权判断。
+	if row["version"] != "" {
+		t.Fatalf("门店查看人的工作备注版号未留空，实际 %q", row["version"])
+	}
+	in := object{"target": target, "expectedVersion": "0", "requestId": rand.Text(), "updateMask": "note", "note": per0002BodyMarker}
 	raw, err := json.Marshal(in)
 	ensure(t, err)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
@@ -29,7 +33,7 @@ func TestPER0012InterceptContent(t *testing.T) {
 	requireClosed0012(t, a.checker, raw, 403)
 	requireClosed0012(t, a.checker, bytes.Replace(raw, []byte(`"note":`), []byte(`"note":"duplicate","note":`), 1), 400)
 	requireClosed0012(t, a.checker, bytes.Replace(raw, []byte(`"query":`), []byte(`"salary":12345,"query":`), 1), 400)
-	if db.HcmCommand.Query().CountX(ctx) != count || db.HcmPerPerson.Query().OnlyX(ctx).Version != 1 {
+	if db.HcmCommand.Query().CountX(ctx) != count || db.HcmPerPerson.Query().OnlyX(ctx).Version != 1 || db.HcmPerNote.Query().ExistX(ctx) {
 		t.Fatal("被拦截请求进入业务受理或推进人员版本")
 	}
 }

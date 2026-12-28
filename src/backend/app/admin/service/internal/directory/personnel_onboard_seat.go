@@ -22,25 +22,63 @@ func (t *approvalTicket) seatDocument() data.SeatDocument {
 
 // seatOrder 目标公司和门店按受理时核准的接收段取值，支援沿用派出段。
 func (t *approvalTicket) seatOrder() (data.SeatOrder, error) {
-	s := t.seat
-	end, err := t.holdUntil()
-	if err != nil {
-		return data.SeatOrder{}, err
+	if t.relation != nil {
+		return t.relation.order, nil
 	}
+	return t.singleSeatOrder()
+}
+
+// singleSeatOrder 兼岗、调动和入职每次只新增一段。
+func (t *approvalTicket) singleSeatOrder() (data.SeatOrder, error) {
+	s := t.seat
+	// 调入门店不合法时仅在无固定单位时拒绝。
 	id, err := per.PlatformID(s.Store)
 	if err != nil && s.OriginalUnit() == "" {
 		return data.SeatOrder{}, ErrConflict
 	}
+	// 岗位需求按原到岗日和冻结期间组装。
+	need, err := t.rosterNeed(s)
+	if err != nil {
+		return data.SeatOrder{}, err
+	}
+	return t.seatDateOrder(t.seatJob(need, int64(id))), nil
+}
+
+// rosterNeed 原或改期单都从同一冻结到岗日计算岗位需求，不改原段号。
+func (t *approvalTicket) rosterNeed(s perstore.SeatProof) (per.SeatNeed, error) {
+	end, err := t.holdUntil()
+	if err != nil {
+		return per.SeatNeed{}, err
+	}
 	day, err := time.Parse(time.DateOnly, s.Arrival)
 	if err != nil {
-		return data.SeatOrder{}, ErrConflict
+		return per.SeatNeed{}, ErrConflict
 	}
 	need := per.SeatNeed{Job: s.Segment, Kind: "PRIMARY", Quota: s.Quota, Period: rosterSpan(day, end), FTE: s.Amount}
-	// 只有兼职独立占用有限期间，调入取接收段的名额。
-	if end != nil {
+	// 兼岗可以没有结束日，类别始终由原申请决定。
+	if t.body.Term != nil && t.body.Term.Axis == "PART_TIME" {
 		need.Kind = "PART_TIME"
 	}
-	return t.seatJob(need, int64(id)), nil
+	return need, nil
+}
+
+// seatDateOrder 改期子单只把新增日期段按独立段号送入正式分配。
+func (t *approvalTicket) seatDateOrder(order data.SeatOrder) data.SeatOrder {
+	// 非改期子单保持原岗位和原修订。
+	if !t.dateChild() {
+		return order
+	}
+	// 早到只占新增的 [新日, 原日) 段。
+	extra, ok := (data.DateSpan{Original: t.seat.Arrival, Next: t.body.Data.GetArrivalDate()}).Additions()
+	if !ok {
+		return order
+	}
+	return dateSeatOrder(order, extra, t.row.ID)
+}
+
+// dateChild 只有关联改期子单走差额占位，原单保持原规则。
+func (t *approvalTicket) dateChild() bool {
+	return t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE"
 }
 
 // seatJob 调入使用接收岗位和单位，其他业务沿用本人岗位依据。
@@ -52,8 +90,17 @@ func (t *approvalTicket) seatJob(need per.SeatNeed, id int64) data.SeatOrder {
 	}
 	if p := t.body.Term; p != nil && p.Target != nil {
 		j.Position, j.Occupancy = p.Target.Position, p.Target.Occupancy
+		if p.Target.SeatExempt && p.Target.ExemptRef != nil {
+			j.Need.Exempt, j.Need.Labor, j.Need.Reason = true, p.Target.Relation == "LABOR", fmt.Sprint(*p.Target.ExemptRef)
+		}
 	}
-	return data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}
+	// 同岗换组只核原实占，其余业务按接收任职号独立登记。
+	q := data.SeatOrder{Document: t.seatDocument(), Jobs: []data.SeatJob{j}, Original: s}
+	for _, r := range t.continued {
+		q.Jobs[0].Need.Job = r.SegmentNo
+		q.Carry = append(q.Carry, perstore.SeatReturn{ID: r.ID, Version: r.Version})
+	}
+	return q
 }
 
 // reserveSeats 原件经办仍由公共审批检查，名额只走整单预留。
@@ -63,7 +110,10 @@ func (t *approvalTicket) reserveSeats(number *data.NumberRequest) error {
 		return err
 	}
 	q.Number = number
-	_, err = q.Reserve(t.ctx, t.Tx)
+	result, err := q.Reserve(t.ctx, t.Tx)
+	if err == nil && len(q.Carry) > 0 && (len(result.Seats.Add) != 0 || len(result.Seats.Release) != 0 || len(result.Seats.Keep) == 0) {
+		return ErrConflict
+	}
 	return numberError(err)
 }
 
@@ -73,7 +123,10 @@ func (x *localEntry) reserveUnit() error {
 	if err != nil || x.seat.Reserve == nil {
 		return ErrConflict
 	}
-	return seatError(q.ReviewSeats(x.ctx, x.Tx, *x.seat.Reserve))
+	if !x.amendedDue.IsZero() && *x.seat.Reserve {
+		return seatError(q.ReviewDateSeats(x.ctx, x.Tx, x.lookup.Day))
+	}
+	return seatError(q.ReviewSeats(x.ctx, x.Tx, *x.seat.Reserve && len(q.Carry) == 0))
 }
 
 // occupy 免预占政策到实际办理时才预约，随后整组转实并逐片记变更。
@@ -88,6 +141,10 @@ func (x *entryChanges) occupy(segment int64) error {
 		}
 		return nil
 	}
+	// 原岗沿用由锁内原片决定，不能按免预占再选号。
+	if len(x.continued) > 0 {
+		return x.continueOriginalUnits(segment)
+	}
 	if !*x.seat.Reserve {
 		if err := x.reserveSeats(nil); err != nil {
 			return err
@@ -99,7 +156,7 @@ func (x *entryChanges) occupy(segment int64) error {
 // bindReserved 绑定前取全修订的预占片，只有成功后才入审计记录。
 func (x *entryChanges) bindReserved(segment int64) error {
 	doc := x.seatDocument()
-	rows, err := doc.Reserved(x.ctx, x.Tx, x.rows.Segment)
+	rows, err := x.bindEntrySeats(doc, segment)
 	if err != nil {
 		return err
 	}
@@ -107,9 +164,7 @@ func (x *entryChanges) bindReserved(segment int64) error {
 	if len(rows) == 0 {
 		return ErrConflict
 	}
-	if err = doc.BindSeats(x.ctx, x.Tx, segment); err != nil {
-		return seatError(err)
-	}
+
 	for _, row := range rows {
 		x.closeRow("SEAT", row.ID, row.Version)
 	}
@@ -153,4 +208,16 @@ func seatError(err error) error {
 		return ErrConflict
 	}
 	return err
+}
+
+// bindEntrySeats 改期时原单及全部已落实差额须一次性核销。
+func (x *entryChanges) bindEntrySeats(doc data.SeatDocument, segment int64) ([]*ent.HcmPerSeat, error) {
+	if !x.amendedDue.IsZero() {
+		return doc.BindDateSeats(x.ctx, x.Tx, segment)
+	}
+	rows, err := doc.Reserved(x.ctx, x.Tx, x.rows.Segment)
+	if err != nil {
+		return nil, err
+	}
+	return rows, seatError(doc.BindSeats(x.ctx, x.Tx, segment))
 }

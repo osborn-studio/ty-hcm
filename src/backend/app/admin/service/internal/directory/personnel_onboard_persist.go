@@ -42,7 +42,7 @@ func (x *localEntry) bindEntry(person *ent.HcmPerPerson) error {
 
 // insertEntry 免职级分配后写生效行并完成批准依据登记。
 func (x *localEntry) insertEntry(cmd int64, person *ent.HcmPerPerson) (*ent.HcmPerPerson, error) {
-	if err := x.exemptAssignment(cmd); err != nil {
+	if err := x.exemptAssignment(); err != nil {
 		return nil, err
 	}
 	// 插入工作、任职及首职段后再登记批准依据和审计。
@@ -104,8 +104,11 @@ type changeBatch struct {
 // writeBasis 将实际采用的原批准版本随任职归档，原件的摘要与正文相符。
 func (x *entryChanges) writeBasis(segment int64) error {
 	r, p := x.rows, *x.policyRow
-	if err := r.ExemptBasis(&p); err != nil {
-		return err
+	// 正式异动的目标段已随原件冻结免占说明，只有入职须在此补入。
+	if x.body.Term == nil {
+		if err := r.ExemptBasis(&p); err != nil {
+			return err
+		}
 	}
 	rows := make([]*ent.HcmPerBasisCreate, 0, 11)
 	add := func(kind, key string) {

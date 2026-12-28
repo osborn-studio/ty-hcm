@@ -1,0 +1,20 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel.proto";
+import "hcm/service/v1/personnel_assignment.proto";
+
+// 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
+service PersonnelAssignment {
+  rpc CreatePersonnelAssignment(hcm.service.v1.PersonnelAssignmentRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/assignments/create" body: "*" };
+  }
+  rpc PreviewPersonnelAssignmentEnd(hcm.service.v1.PersonnelAssignmentEndRequest) returns (hcm.service.v1.PersonnelAssignmentEndPreview) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/assignments/end/preview" body: "*" };
+  }
+  rpc CreatePersonnelAssignmentEnd(hcm.service.v1.PersonnelAssignmentEndRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/assignments/end" body: "*" };
+  }
+}

@@ -49,11 +49,28 @@ func (v decisionKeys19) check(t *testing.T, cmd int64, q object) int64 {
 	return row.ID
 }
 
+// takeoverRows19 接手预览按同一企业匹配键核对姓名和证件，处置密钥只在正例提供。
+func takeoverRows19(decision bool) []keyRow19 {
+	rows := vaultRows19()
+	if !decision {
+		clear(rows[2:])
+		rows = rows[:2]
+	}
+	// 每种资料独立密封，沿用当前企业的匹配键。
+	for _, item := range []string{"NAME", "ID"} {
+		k := per.EnvelopeKeys{Tenant: 1, Version: 1, MatchKey: rows[0].MatchKey}
+		rand.Read(k.SealKey[:])
+		k.SealCheck, k.MatchCheck = k.Checks()
+		rows = append(rows, keyRow19{item, k})
+	}
+	return rows
+}
+
 // TestPER0019DecisionTakeover 核实接手升代、同号回读与密封说明都只发生一次。
 func TestPER0019DecisionTakeover(t *testing.T) {
 	a := unsealedTakeover0016(t, takeoverItems)
 	a.revokeEntry0016(t)
-	rows := vaultRows19()
+	rows := takeoverRows19(true)
 	defer clear(rows)
 	v := decisionHTTP19(t, a.officer, rows)
 	approvalConfirm(t, a.officer, a.in)
@@ -68,9 +85,9 @@ func TestPER0019DecisionTakeover(t *testing.T) {
 func TestPER0019DecisionMissing(t *testing.T) {
 	a := unsealedTakeover0016(t, takeoverItems)
 	a.revokeEntry0016(t)
-	rows := vaultRows19()
+	rows := takeoverRows19(false)
 	defer clear(rows)
-	decisionHTTP19(t, a.officer, rows[:2])
+	decisionHTTP19(t, a.officer, rows)
 	reasonVault0016(t, a.officer)
 	a.rejectUnsealed0016(t, a.officer, a.in, 0)
 }

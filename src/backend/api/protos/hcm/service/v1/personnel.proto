@@ -2,6 +2,7 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/name_review.proto";
 import "hcm/service/v1/platform.proto";
 import "hcm/service/v1/workflow.proto";
 
@@ -200,6 +201,17 @@ message PersonnelApprovalAction {
   string execution_version = 9;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   uint32 takeover_member_id = 10;
+  // 仅 REDISPATCH 补交当代全部退补项，不修改原申请。
+  repeated NameSupplement name_supplements = 11;
+  NameDocument name_document = 12; // 姓名更正另补的本人新证件
+  // 仅离职改期和更正使用，其他动作带值一律拒绝。
+  PersonnelExitChange exit_change = 13;
+}
+
+// 新末日和撤销互斥，离职变更原因单独密封。
+message PersonnelExitChange {
+  string last_day = 1; // 新的最后工作日，YYYY-MM-DD
+  bool revoke = 2;     // 仅更正时撤销离职，此时 last_day 必须为空
 }
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。

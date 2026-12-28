@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
@@ -41,19 +40,17 @@ func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) *ent.Hcm
 	return x.employed0040(t, d.ID)
 }
 
-// formalVisit0037 仅有批准或报到不产生查验结论、工号和工作。
+// formalVisit0037 实到和亲验只走正式入口，批准与报到不产生查验结论、工号和工作。
 func (a *registeredExecution) formalVisit0037(t *testing.T, v *intake0035) (*ent.HcmPerArrival, *ent.HcmPerArrival) {
 	t.Helper()
 	db, ctx, d, ap := v.db.Client, v.ctx, a.docket, a.ready
-	w := a.arrivalWrite42(t)
-	report := a.append42(t, w)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	report := a.arrivalRow42(t, a.report42(t, day, "37"))
 	v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 409)
 	require.Zero(t, db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey), hcmperstaffowner.CompanyKey(d.CompanyKey)).CountX(ctx))
 	require.Zero(t, db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(d.RevisionID)).CountX(ctx))
-	w.Expected++
-	w.Source++
-	w.Inspection = &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: w.At}
-	return report, a.append42(t, w)
+	inspect := a.arrivalRow42(t, a.inspect42(t, fmt.Sprint(report.ID), 200))
+	return report, inspect
 }
 
 // employed0040 取发单时没有人员号的当事人，核实一次性建档、生效和发号。
@@ -81,7 +78,7 @@ func (x *formal0037) employed0040(t *testing.T, id int64) *ent.HcmPerEmployment 
 	return j
 }
 
-// placement0040 初始主职须写正式岗位核准的部门和上级，未试用不得生成计划结束日。
+// placement0040 初始主职须写正式岗位核准的部门和上级。有试用时保留计划止日，否则不得生成。
 func (x *formal0037) placement0040(t *testing.T, j *ent.HcmPerEmployment, seg *ent.HcmPerSegment) {
 	t.Helper()
 	require.NotNil(t, seg.DepartmentID)
@@ -90,6 +87,14 @@ func (x *formal0037) placement0040(t *testing.T, j *ent.HcmPerEmployment, seg *e
 	db, ctx := x.db.Client, x.ctx
 	require.Equal(t, x.supervisor, db.HcmPerPerson.GetX(ctx, *seg.SupervisorID).PersonKey)
 	status := db.HcmPerTerm.Query().Where(hcmperterm.EmploymentID(j.ID), hcmperterm.Axis("STATUS")).OnlyX(ctx)
+	// 试用只登记计划提醒，正式入职不产生计划结束日。
+	if x.person.TrialDays > 0 {
+		require.Equal(t, "PROBATION", status.ValueKey)
+		require.NotNil(t, status.PlannedUntil)
+		// 计划止日为试用结束次日，只作提醒。
+		require.Equal(t, j.ValidFrom.AddDate(0, 0, x.person.TrialDays+1).Format(time.DateOnly), status.PlannedUntil.Format(time.DateOnly))
+		return
+	}
 	require.Equal(t, "REGULAR", status.ValueKey)
 	require.Nil(t, status.PlannedUntil)
 }

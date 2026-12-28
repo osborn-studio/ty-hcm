@@ -57,7 +57,7 @@ func (v *EntryVerification) Meet(a ReviewActor, m Meeting) error {
 	if v.Mode != "PROXY" || v.Stage != "ARRIVAL" || v.Answer.State != "" && v.Answer.State != "ACCEPT" {
 		return roles.ErrConflict
 	}
-	if !v.LoginUnavailable || !a.Handle || !a.Card || !a.Original || !a.Meet || a.Stamp() != m.By || !m.complete(*v) {
+	if !a.Handle || !a.Card || !a.Original || !a.Meet || a.Stamp() != m.By || !m.complete(*v) {
 		return roles.ErrForbidden
 	}
 	// 保留本人认可项目和待密封原因，不冒充线上确认。

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -26,6 +27,8 @@ type Activation struct {
 	Operator uint32    // 用户管理核实人，消费时须是本人
 	Command  int64     // 操作命令
 	Epoch    int64     // 发行代次
+	Member   uint32    // 当前有效主成员
+	Book     int64     // 本次待入职单所属账套
 	Subject  string    // 核实的登记主体键
 	Proof    string    // 核实依据
 	At       time.Time // 锁内办理时间
@@ -42,6 +45,7 @@ type ActivationTicket struct {
 type ActivationUse struct {
 	Verified     Activation       // 本次核实
 	Ticket       ActivationTicket // 本人持有票据
+	Receipt      string           // 仅本人消费命令的完整请求摘要，不保留有效票据
 	PasswordHash string           // 平台 BCrypt 散列
 }
 
@@ -174,7 +178,7 @@ func (l activationLock) consume(ctx context.Context, tx *ent.Tx, use ActivationU
 		return accountwrite.ErrForbidden
 	}
 	l.Expires = *l.key.ActivateTokenExpiresAt
-	if err := l.enable(ctx, tx, use.PasswordHash); err != nil {
+	if err := l.enable(ctx, tx, use); err != nil {
 		return err
 	}
 	if err := l.bind(ctx, tx); err != nil {
@@ -192,10 +196,18 @@ func (l activationLock) usable(t ActivationTicket) bool {
 }
 
 // enable 启用账号并清除票据，旧密码找回路径不保留授权。
-func (l activationLock) enable(ctx context.Context, tx *ent.Tx, hash string) error {
-	err := tx.UserCredential.UpdateOne(l.key).Where(cred.ActivateTokenUsedAtIsNil(), cred.IssueNo(*l.key.IssueNo)).
-		SetCredential(hash).SetStatus(cred.StatusEnabled).SetActivateTokenUsedAt(l.At).ClearActivateTokenHash().ClearResetTokenHash().ClearResetTokenExpiresAt().Exec(ctx)
-	if err != nil {
+func (l activationLock) enable(ctx context.Context, tx *ent.Tx, use ActivationUse) error {
+	update := tx.UserCredential.UpdateOne(l.key).Where(cred.ActivateTokenUsedAtIsNil(), cred.IssueNo(*l.key.IssueNo)).
+		SetCredential(use.PasswordHash).SetStatus(cred.StatusEnabled).SetActivateTokenUsedAt(l.At).ClearActivateTokenHash().ClearResetTokenHash().ClearResetTokenExpiresAt()
+	// 票据清空后只允许相同请求定位本人，不将令牌或密码写入回执。
+	if use.Receipt != "" {
+		extra, err := activationReceipt(l.key.ExtraInfo, use.Receipt)
+		if err != nil {
+			return err
+		}
+		update.SetExtraInfo(extra)
+	}
+	if err := update.Exec(ctx); err != nil {
 		return err
 	}
 	return tx.User.UpdateOneID(l.User).Where(user.StatusEQ(user.StatusPending)).SetStatus(user.StatusNormal).Exec(ctx)
@@ -209,3 +221,22 @@ func ActivationUsed(ctx context.Context, c *ent.Client, a Activation, no int64) 
 	return c.HcmPerActivation.Query().Where(event.TenantID(int64(a.Tenant)), event.UserID(int64(a.User)), event.CommandID(a.Command),
 		event.Epoch(a.Epoch), event.IssueNo(no), event.Kind("USED")).Exist(ctx)
 }
+
+// activationReceipt 在锁内合并平台凭据扩展信息，只追加消费请求的不可逆回查标记。
+func activationReceipt(old *string, digest string) (string, error) {
+	fields := map[string]json.RawMessage{}
+	if old != nil && (json.Unmarshal([]byte(*old), &fields) != nil || fields == nil) {
+		return "", accountwrite.ErrConflict
+	}
+	// 与命令摘要分域，标记不能用于重新设密。
+	marker, err := json.Marshal(receiptMarker(digest))
+	if err != nil {
+		return "", err
+	}
+	fields[receiptKey] = marker
+	raw, err := json.Marshal(fields)
+	return string(raw), err
+}
+
+// receiptMarker 与可消费的票据摘要互不通用。
+func receiptMarker(digest string) string { return ticketDigest("per-activation-receipt:" + digest) }

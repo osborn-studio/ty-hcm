@@ -55,6 +55,8 @@ type TransferPlan struct {
 
 // Plan 先验两侧，再核工作日期、薪资、预约、编制与工号。任一步失败均丢弃候选。
 func (x CompanyTransfer) Plan(g MoveGuard) (TransferPlan, error) {
+	// 只用两家公司的当地日，不能再叠加调用方或宿主机的日期。
+	g.Today = x.Clock.earlierDay()
 	if err := x.allowed(g); err != nil {
 		return TransferPlan{}, err
 	}
@@ -89,9 +91,6 @@ func (x CompanyTransfer) allowed(g MoveGuard) error {
 		return err
 	}
 	r := g.Ref
-	if !x.Clock.due(r.Day) {
-		return roles.ErrConflict
-	}
 	if r.Kind != "TRANSFER" || !x.Complete || x.Side == nil || x.Number == nil {
 		return roles.ErrConflict
 	}
@@ -207,20 +206,25 @@ type TransferClock struct {
 	Source, Target string    // 调出与接收公司业务时区
 }
 
-// due 两边当地日都已到期才可共同生效，迟办时仍采用原批准日。
-func (c TransferClock) due(day string) bool {
+// earlierDay 两侧中较早的当地日也已到期，才允许按原批准日共同生效。
+func (c TransferClock) earlierDay() string {
 	if c.At.IsZero() {
-		return false
+		return ""
 	}
+	var day string
 	// 两侧分别取业务日，不沿用调出方的当天日期。
 	for _, zone := range []string{c.Source, c.Target} {
 		if zone == "" || zone == "Local" {
-			return false
+			return ""
 		}
 		location, err := time.LoadLocation(zone)
-		if err != nil || c.At.In(location).Format(time.DateOnly) < day {
-			return false
+		if err != nil {
+			return ""
+		}
+		// 公历日固定为四位年与两位月、日。
+		if local := c.At.In(location).Format(time.DateOnly); day == "" || local < day {
+			day = local
 		}
 	}
-	return true
+	return day
 }

@@ -1,10 +1,45 @@
 // 原段席位按企业和真实任职整组校验。保留旧批准单片的摘要格式。
 package directory
 
-import "go-wind-admin/app/admin/service/internal/data/ent"
+import (
+	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// parentCoverage 免占父段须以本人的核准原因与原岗位的有效名额依据覆盖整次支援。
+func (x *transferChange) parentCoverage(rows []*ent.HcmPerSeat, end time.Time) error {
+	p := x.segment
+	if !p.SeatExempt {
+		if p.ExemptRef != nil || !coveredOriginal(p, rows) {
+			return roles.ErrConflict
+		}
+		return nil
+	}
+	// 免占不产生实占，不能用空席位替代受控依据。
+	facts, err := x.Tx.HcmPerBasis.Query().Where(b.TenantID(x.q.Tenant), b.SegmentID(p.ID), b.RevisionID(p.RevisionID),
+		b.Kind("QUOTA"), b.ReplacedByIsNil(), b.ValidFromLTE(x.q.Day), b.Or(b.ValidUntilIsNil(), b.ValidUntilGTE(end))).ForShare().All(x.ctx)
+	if err != nil {
+		return err
+	}
+	if x.job.RelationKind != "LABOR" || len(rows) != 0 || !perstore.ExemptBasis(p, facts) {
+		return roles.ErrConflict
+	}
+	x.digest = orgDigest(x.digest, facts)
+	return x.checkExemptions()
+}
 
 // originalEvidence 冻结本次依赖的全部切片，按业务日及主键稳定排序。
 func (x *transferChange) originalEvidence() any {
+	if len(x.parts) != 0 {
+		return []any{x.original, x.parts}
+	}
+	if len(x.exitProof) != 0 {
+		return x.exitProof
+	}
 	if len(x.original) == 1 {
 		return x.original[0]
 	}

@@ -24,22 +24,30 @@ func (x *transferChange) persistExit(log *changeBatch) error {
 
 // saveHandoffs 一份清单只按原项目与补差分两批入库。
 func (x *transferChange) saveHandoffs(log *changeBatch) error {
+	return x.saveExitItems(log, nil)
+}
+
+// saveExitItems 已有关联的真实日件只查询原投递。
+func (x *transferChange) saveExitItems(log *changeBatch, uses []exitItemUse) error {
 	prior := map[int64]int64{}
 	// 先批量登记单发等原项目，再按回写主键登记补差。
-	if err := x.exitBatch(log, prior, false); err != nil {
+	if err := x.exitBatch(log, prior, uses, false); err != nil {
 		return err
 	}
-	if err := x.exitBatch(log, prior, true); err != nil {
+	if err := x.exitBatch(log, prior, uses, true); err != nil {
 		return err
 	}
 	return x.Tx.HcmPerChange.CreateBulk(log.changes...).Exec(x.ctx)
 }
 
 // exitBatch 无适用交接时仅留审批依据，不生成空指令。
-func (x *transferChange) exitBatch(log *changeBatch, prior map[int64]int64, adjust bool) error {
+func (x *transferChange) exitBatch(log *changeBatch, prior map[int64]int64, uses []exitItemUse, adjust bool) error {
 	var rows []*ent.HcmPerHandoffCreate
 	var numbers []int64
 	for i, v := range x.proof.Items {
+		if i < len(uses) && uses[i].covered() {
+			continue
+		}
 		if (v.Kind == "ADJUST") != adjust || v.State == "NOT_APPLICABLE" {
 			continue
 		}

@@ -39,7 +39,7 @@ func (a *transferEnv) companyMove15(t *testing.T) (object, *ent.HcmPerDocket) {
 	target := c.target(t, a)
 	for key, value := range a.destination("co2") {
 		switch key {
-		case "company", "legal", "payor", "staffNo", "status":
+		case "company", "legal", "payor", "staffNo", "status", "relation":
 			target[key] = value
 		}
 	}

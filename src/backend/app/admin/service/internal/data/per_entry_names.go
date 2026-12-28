@@ -63,7 +63,7 @@ func (r SecretRepo) entryPair(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDo
 func (r SecretRepo) entryNameRows(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, form FormContent) ([]*ent.HcmPerSecret, error) {
 	// 共用现值可引用本人在其他原单的密文，范围由后续用途登记核对。
 	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(row.TenantID), s.IDIn(form.Fields["name"].Ref, form.Fields["identity.number"].Ref),
-		s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
+		entrySecrets(row), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(rows) != 2 {
 		return nil, errSecret
 	}
@@ -360,17 +360,22 @@ func entryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameM
 	if err != nil || len(cands) == 0 {
 		return EntryNameMatch{State: "NONE"}, cands, err
 	}
-	ids, strong, weak := candidateIDs(cands)
+	ids, state := classifiedNames(cands)
 	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
 	if err != nil || len(people) != len(ids) {
 		return EntryNameMatch{}, nil, roles.ErrConflict
 	}
-	state, _ := per.ClassifyMatch(strong, weak)
 	return EntryNameMatch{People: people, State: state}, cands, nil
 }
 
-// candidateIDs 只按证件强命中区分唯一同一人，其余同名都进入人工核对。
-func candidateIDs(cands []perstore.Candidate) ([]int64, []int64, []int64) {
+// NameOutcome 刷新和首派均按原档命中、现根归属区分唯一、冲突和待核组。
+func NameOutcome(rows []perstore.Candidate) string {
+	_, outcome := classifiedNames(rows)
+	return outcome
+}
+
+// classifiedNames 同根多个原号可唯一认领，跨根强弱冲突不得派同名。
+func classifiedNames(cands []perstore.Candidate) ([]int64, string) {
 	ids := make([]int64, 0, len(cands))
 	var strong, weak []int64
 	for _, c := range cands {
@@ -381,10 +386,46 @@ func candidateIDs(cands []perstore.Candidate) ([]int64, []int64, []int64) {
 			weak = append(weak, c.ID)
 		}
 	}
-	return ids, strong, weak
+	state, _ := per.ClassifyMatch(strong, weak)
+	return ids, state
 }
 
 // FirstDockets 首次办理没有既有办理链，保留全部关联登记以免缩小候选门店。
 func FirstDockets(rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
 	return rows, nil
+}
+
+// FreezeUnassigned 无候选或唯一命中时重留当前代证据，绝不建立人工核对行。
+func (r SecretRepo) FreezeUnassigned(ctx context.Context, tx *ent.Tx, in NameReviewWrite) error {
+	d := in.Docket
+	if !r.nameKeysReady(d) || in.Cmd <= 0 || in.Set.Epoch != d.MatchEpoch {
+		return ErrPERDependency
+	}
+	actor, err := tx.HcmPersonBinding.Get(ctx, d.OwnerBindingID)
+	if err != nil {
+		return err
+	}
+	// 使用全企业归并链与首派同源，候选清单仅取本代已核准的原号。
+	aliases, err := tenantAliases(ctx, tx, d.TenantID)
+	if err != nil {
+		return err
+	}
+	who := flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: d.OwnerBindingID, PersonKey: actor.PersonKey}
+	submit := nameSubmit{Docket: d, Command: in.Cmd, Actor: who, At: in.At, aliases: aliases}
+	return r.freezeOutcome(ctx, tx, submit, in.Set.Rows)
+}
+
+// freezeOutcome 只有可信唯一命中才读取现行档案，空组直接留证。
+func (r SecretRepo) freezeOutcome(ctx context.Context, tx *ent.Tx, submit nameSubmit, rows []perstore.Candidate) error {
+	m := EntryNameMatch{State: NameOutcome(rows)}
+	var err error
+	if m.State == "UNIQUE" {
+		m.People, err = namePeople(ctx, tx, submit.Docket, rows)
+		if err != nil {
+			return err
+		}
+	} else if m.State != "NONE" {
+		return roles.ErrConflict
+	}
+	return r.firstNames(ctx, tx, submit, m)
 }

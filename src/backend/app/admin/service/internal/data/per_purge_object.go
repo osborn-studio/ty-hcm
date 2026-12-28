@@ -120,6 +120,9 @@ func (r PurgeRepo) Confirm(ctx context.Context, order per.PurgeOrder, result per
 
 // erase 仅清除载体。保留原身份、退役核对版号、不可还原标记及关联历史。
 func (p *purgeTxn) erase(ctx context.Context) error {
+	if err := p.clearArchive(ctx); err != nil {
+		return err
+	}
 	b := p.change().ClearCipher().ClearObjectKey().SetPurgedAt(p.now).SetEraseState("PURGED")
 	return p.save(ctx, b, PurgeEvent{Stage: "PURGED"})
 }

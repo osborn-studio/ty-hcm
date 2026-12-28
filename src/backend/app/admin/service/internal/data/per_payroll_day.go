@@ -51,6 +51,10 @@ func (q FollowupRequest) payrollDelivery(ctx context.Context, tx *ent.Tx, day pe
 	if err := q.verifyWork(ctx, tx); err != nil {
 		return lockedDelivery{}, err
 	}
+	// 与登记一致，经办本人兼任时补齐省略的身份。显式原件按冻结摘要验证，不用现绑替代。
+	if q.OwnerMember == q.Actor.Member && q.OwnerBinding == 0 && q.OwnerKey == "" {
+		q.OwnerBinding, q.OwnerKey = q.Actor.Binding, q.Actor.Key
+	}
 	h, err := q.readLedger(ctx, tx)
 	if err != nil {
 		return lockedDelivery{}, err

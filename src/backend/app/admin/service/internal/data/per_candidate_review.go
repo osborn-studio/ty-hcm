@@ -29,7 +29,7 @@ func RecordName(ctx context.Context, tx *ent.Tx, in NameCommand) error {
 		return roles.ErrInvalid
 	}
 	verdict := s.Check(k)
-	if verdict != "SAME" && verdict != "DIFFERENT" {
+	if verdict != k.Verdict || (verdict != "SAME" && verdict != "DIFFERENT" && !in.supplement()) {
 		return roles.ErrConflict
 	}
 	// 同一核对人办理别的修订时留下的依据也不能借用。
@@ -53,7 +53,7 @@ func (in NameCommand) claim(ctx context.Context, u *ent.HcmPerReviewUpdate) erro
 		u.SetCheckPrincipalKey(g.Principal)
 	}
 	state := "PASSED" // 同人意见退回经办，禁止按异人通过。
-	if k.Verdict == "SAME" {
+	if k.Verdict != "DIFFERENT" {
 		state = "RETURNED"
 	}
 	u.Where(r.ActorKeyNotIn(keys...), r.Or(r.PrincipalKeyIsNil(), r.PrincipalKeyNotIn(keys...))).

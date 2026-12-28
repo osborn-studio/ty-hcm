@@ -69,6 +69,7 @@ func c07WithCard(t *testing.T) {
 func c07Session(t *testing.T) *c07Env {
 	t.Helper()
 	a := approvalAt(t, c07Items, "4001")
+	material62(t, a)
 	id := rosterExportReaderID(t, a)
 	perDirect(t, a.fixture, id, "roster")
 	perDirect(t, a.fixture, id, "note")
@@ -290,7 +291,7 @@ func c07RejectWrites(t *testing.T, e *c07Env) {
 	c07DenySort(t, e, "cardTail")
 	person := e.a.db.Client.HcmPerPerson.Query().OnlyX(viewer.NewSystemViewerContext(t.Context()))
 	// 两次被拒的写入都不能推进人员版本或写入备注。
-	if person.Version != 1 || person.Note != nil {
+	if person.Version != 1 || person.Note != nil || e.a.db.Client.HcmPerNote.Query().ExistX(viewer.NewSystemViewerContext(t.Context())) {
 		t.Fatal("被拒的写入仍改变了备注或人员版本")
 	}
 }
@@ -334,9 +335,9 @@ func c07NoteEdit(t *testing.T, e *c07Env) {
 	t.Helper()
 	saved := e.a.reader.call(t, rosterPath+"note", noteInput(t, e.a, e.spec["arrivalDate"]), 200)
 	e.card.noTail(t, saved)
-	// 备注按新内容保存，人员版本只推进一次。
-	if saved["note"] != "交接确认" || saved["version"] != "2" {
-		t.Fatal("备注未按新内容保存或人员版本未推进")
+	// 备注按新内容保存，工作备注只推进一次。
+	if saved["note"] != "交接确认" || saved["version"] != "1" {
+		t.Fatal("备注未按新内容保存或工作备注版本不符")
 	}
 	// 重建服务并重新登录，旧快照不再沿用，须从首屏重新进入详情。
 	restartPersonnel(t, e.a.reader)
@@ -346,16 +347,21 @@ func c07NoteEdit(t *testing.T, e *c07Env) {
 	c07Stored(t, e)
 }
 
-// c07Stored 回读隔离库：人员版本已推进，签认记录摘要、正文、批准引用和直授原件均未被触动。
+// c07Stored 回读隔离库：工作备注已密封，签认记录摘要、正文、批准引用和直授原件均未被触动。
 func c07Stored(t *testing.T, e *c07Env) {
 	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), e.a.db.Client
-	person := db.HcmPerPerson.Query().OnlyX(ctx)
+	note := soleNote12(t, e.a)
+	// 用重登后的获权名册回读正文，确认密文仍归属原工作。
+	shown := oneRoster(t, rosterQuery(t, e.a.reader, object{"day": e.spec["arrivalDate"]}))
+	if note.EmploymentID != db.HcmPerEmployment.Query().OnlyIDX(ctx) || shown["note"] != "交接确认" || shown["version"] != "1" {
+		t.Fatal("重登后工作备注归属、正文或版本不符")
+	}
 	row := db.HcmPerPolicy.Query().Where(hcmperpolicy.Kind("APPROVAL"), hcmperpolicy.PolicyKey(e.key)).OnlyX(ctx)
 	_, sum := digestSpec(t, e.record)
-	// 人员版本只因备注写入推进一次，签认记录的摘要与批准引用保持原值。
-	if person.Version != 2 || person.Note == nil || *person.Note != "交接确认" || row.Digest != sum || row.ApprovalRef != "proof-"+e.key {
-		t.Fatal("人员版本或签认记录在备注写入后不符")
+	// 签认记录的摘要与批准引用保持原值。
+	if row.Digest != sum || row.ApprovalRef != "proof-"+e.key {
+		t.Fatal("签认记录在备注写入后不符")
 	}
 	// 正文按对象比较，不受 JSONB 键序与空白的影响。
 	stored := object{}

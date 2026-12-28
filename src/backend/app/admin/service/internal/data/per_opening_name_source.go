@@ -177,18 +177,22 @@ func (c OpeningNameCall) query() (CandidateQuery, error) {
 		return CandidateQuery{}, err
 	}
 	defer clear(raw)
-	// 原名单按已核准的启用模板复读第一行，只用姓名与证件两项。
+	return (OpeningNameSource{}).OpeningQueueQuery(c.Repo, c.Docket, raw)
+}
+
+// OpeningQueueQuery 单笔与批量复用同一名单模板、行号和证件种类。
+func (OpeningNameSource) OpeningQueueQuery(repo SecretRepo, d *ent.HcmPerDocket, raw []byte) (CandidateQuery, error) {
 	rows, err := perfile.OpeningLayout.Check(raw)
 	if err != nil || len(rows) == 0 {
 		return CandidateQuery{}, roles.ErrConflict
 	}
 	name, kind, number := openingRowFields(rows[0].Values)
 	// 标记域与资料现行值一致，缺姓名或证件不得继续查人。
-	marker, err := c.Repo.Keys.DocumentMarker(kind, []byte(number))
+	marker, err := repo.Keys.DocumentMarker(kind, []byte(number))
 	if err != nil || name == "" || marker == "" {
 		return CandidateQuery{}, roles.ErrConflict
 	}
-	return CandidateQuery{Tenant: c.Docket.TenantID, Name: name, Document: kind, Marker: marker}, nil
+	return CandidateQuery{Tenant: d.TenantID, Name: name, Document: kind, Marker: marker}, nil
 }
 
 // openingRowFields 取名单第一行的姓名、证件类别和号码。

@@ -29,6 +29,8 @@ func seedPERAudit(t *testing.T, db *sql.DB) {
  (1,1,1,1,'trace','A','PER_EDIT','U1','OK','{}',1,2),
  (2,1,2,2,'trace','B','PER_EDIT','U1','OK','{}',1,2),
  (3,1,1,3,'trace','C','PER_EDIT','U2','OK','{}',1,2)`)
+	// 显式编号后同步序列，后续按默认序列写入审计事件不撞主键。
+	mustExec(t, db, "SELECT setval(pg_get_serial_sequence('hcm_event','id'), GREATEST((SELECT COALESCE(max(id),0) FROM hcm_event),1))")
 }
 
 // TestPEREffectStoreAudit 不能拼接不同命令、事件或修订，不能覆盖已写入的前后像。

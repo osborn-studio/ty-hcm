@@ -9,24 +9,51 @@ import (
 // persistTerms 交接、旧段结束、新段和审计必须随同一个执行回执提交。
 func (v *termChange) persistTerms(cmd, event int64) error {
 	log := v.changeLog(cmd, event)
-	if v.correction != nil {
-		return v.correction.persist(log)
-	}
-	if v.leaving != nil {
-		return v.leaving.persistExit(log)
-	}
-	// 额外任职与既有调动分别办理。
-	if additionalAssignment(v.proof.Axis) {
-		return v.transfer.persistAdditional(log)
-	}
-	if v.transfer != nil {
-		return v.transfer.persist(log)
+	// 提前结束、身份更正、离职及额外任职各走专用持久化。
+	if done, err := v.persistSpecial(log); done || err != nil {
+		return err
 	}
 	return v.saveAttribute(log)
 }
 
+// persistSpecial 先分派会改写任职段或依据的专用结局。
+func (v *termChange) persistSpecial(log *changeBatch) (bool, error) {
+	switch {
+	case v.end != nil:
+		return true, v.persistEnd(log)
+	case v.correction != nil:
+		return true, v.correction.persist(log)
+	case v.leaving != nil:
+		return true, v.leaving.persistExit(log)
+	case additionalAssignment(v.proof.Axis):
+		return true, v.transfer.persistAdditional(log)
+	case v.transfer != nil:
+		return true, v.persistTransfer(log)
+	default:
+		return false, nil
+	}
+}
+
+// persistTransfer 转移原授权并写入调动双侧任职。
+func (v *termChange) persistTransfer(log *changeBatch) error {
+	if v.access != nil {
+		if err := v.access.clearAccess(log); err != nil {
+			return err
+		}
+	}
+	return v.transfer.persist(log)
+}
+
 // saveAttribute 处理不改变任职的普通属性。
 func (v *termChange) saveAttribute(log *changeBatch) error {
+	if v.relationMove() {
+		return v.relation.apply(log)
+	}
+	if v.salary != nil {
+		if err := v.replaceSalary(log); err != nil {
+			return err
+		}
+	}
 	if v.proof.Value != "" {
 		if err := v.replaceTerm(log); err != nil {
 			return err
@@ -57,8 +84,11 @@ func (v *termChange) replaceTerm(log *changeBatch) error {
 // newTerm 正式待遇只能引用独立核准的版本。
 func (v *termChange) newTerm(log *changeBatch) error {
 	p, q := v.proof, v.q
-	ref := v.source.ApprovalRef
-	if p.Axis == "PAY_BASIS" {
+	ref := v.revisionRef()
+	if v.source != nil {
+		ref = v.source.ApprovalRef
+	}
+	if p.Axis == "PAY_BASIS" && v.salary == nil {
 		ref = p.Proof
 	}
 	// 新行只带受控引用。

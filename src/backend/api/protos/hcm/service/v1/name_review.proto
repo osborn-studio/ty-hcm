@@ -4,6 +4,21 @@ package hcm.service.v1;
 
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+// 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
+message NameDocument {
+  string category = 1;
+  string extension = 2; // png、jpg、jpeg
+  bytes content = 3;
+}
+
+// 经办补交的核实依据与退补任务逐一对应。
+message NameSupplement {
+  int64 review_id = 1;
+  int64 expected = 2;
+  int32 generation = 3;
+  string basis = 4;
+}
+
 // 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
 message NameCandidate {
   int64 candidate_id = 1;
@@ -27,6 +42,9 @@ message NameTask {
   repeated NameOriginalRef originals = 10;
   // 仅当前候选的无照片核证详情，列表不返回。
   NameRosterDetail roster = 11;
+  string supplement_reason = 12; // 仅当前经办的待补证清单
+  string supplement_basis = 13; // 仅重派后核对人打开本候选详情
+  bool document_required = 14; // 姓名更正缺本人新证，需要退补
 }
 
 // NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
@@ -39,6 +57,10 @@ message NameRosterDetail {
   string comparison = 3;
   // 仅当前候选的实际雇佣。
   repeated NameEmployment history = 4;
+  // 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+  string subject_photo_state = 5;
+  // 候选旧档。NEVER 从未收取，PURGED 已清除。
+  string candidate_photo_state = 6;
 }
 
 // NameEmployment 不包含工资、账户或证件内容。
@@ -63,11 +85,18 @@ message NameOriginalRef {
 // NameTaskQuery 查询本人待办或指定任务。
 message NameTaskQuery {
   int64 review_id = 1;
+  int64 supplement_case_id = 2; // 仅经办按原单查看待补证任务
+  int64 supplement_group_id = 3; // 启用经办可按提交回执中的组号定位
 }
 
 // NameTaskPage 仅返回当前账号有资格的待办。
 message NameTaskPage {
   repeated NameTask items = 1;
+  // 仅退补经办视图返回重派所需的当前原单版本。
+  string case_id = 2;
+  string revision_no = 3;
+  string version = 4;
+  int32 generation = 5;
 }
 
 // NameDecision 提交一次当面核对结论，expected 为任务版本。
@@ -76,7 +105,7 @@ message NameDecision {
   int64 expected = 2;
   int32 generation = 3;
   int64 candidate_id = 4;
-  string verdict = 5;
+  string verdict = 5; // SAME、DIFFERENT 或 SUPPLEMENT
   string reason = 6;
   string request_id = 7;
 }

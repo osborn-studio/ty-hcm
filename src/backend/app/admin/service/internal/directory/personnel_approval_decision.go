@@ -9,11 +9,10 @@ import (
 
 // approvalDecision 先校验当前步骤、依据和任务，再由平台决定迁移。
 func (t *approvalTicket) approvalDecision(q *api.PersonnelApprovalAction) (per.ApprovalMove, error) {
-	if q.Action == "APPROVE" && t.body.History != nil {
-		if _, err := t.historyDigest(t.Value.Version); err != nil {
-			return per.ApprovalMove{}, err
-		}
+	if err := t.decisionBasis(q.Action); err != nil {
+		return per.ApprovalMove{}, err
 	}
+	// 只有业务依据有效才允许计算审批迁移。
 	v := t.Value
 	c := flow.Decision{Action: q.Action, Actor: workActor(t.me), Authorized: true, Number: v.Number, ExpectedVersion: v.Version, Generation: v.Generation, Reason: q.Reason}
 	if q.Action == "SUBMIT" {
@@ -21,7 +20,17 @@ func (t *approvalTicket) approvalDecision(q *api.PersonnelApprovalAction) (per.A
 			return per.ApprovalMove{}, err
 		}
 	}
-	// 登记过的新单使用同一修订和副作用判定，只替换指派依据。
+	// 资料更正终审前必须核清最新同名组，审批仍留在原步骤。
+	if q.Action == "APPROVE" && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
+		if err := t.profileNamesReady(); err != nil {
+			return per.ApprovalMove{}, err
+		}
+	}
+	return t.decideAssignment(c)
+}
+
+// decideAssignment 登记过的新单使用同一修订和副作用判定，只替换指派依据。
+func (t *approvalTicket) decideAssignment(c flow.Decision) (per.ApprovalMove, error) {
 	if t.pool != nil {
 		return t.poolMove(c)
 	}

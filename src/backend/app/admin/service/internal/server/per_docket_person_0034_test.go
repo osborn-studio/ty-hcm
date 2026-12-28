@@ -13,6 +13,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -97,6 +98,7 @@ func otherStore0034(t *testing.T, f issueInput14, rev *ent.HcmRevision, id int64
 		if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
 			return err
 		}
+		scope.InProgress = directory.CandidateDockets(ctx, tx, scope.Tenant)
 		return scope.Load(ctx, tx)
 	})
 	ensure(t, attempt.Err)

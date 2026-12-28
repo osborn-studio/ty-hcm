@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -47,6 +48,22 @@ func revisionForm(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, nextID i
 	}
 	f.Content.Revision = nextID
 	return json.Marshal(f.Content)
+}
+
+// SameEntryDeclaration 比较声明覆盖的本人资料和整套原件。仅允许修订用途前缀变化，
+// 核验结果、用工安排和审批记录不属于本人的填写内容。
+func SameEntryDeclaration(a *ent.HcmPerEvidence, f FormContent) bool {
+	var old FormContent
+	if json.Unmarshal(a.Basis, &old) != nil || old.Revision != a.RevisionID || old.Truth != f.Truth || f.Truth <= 0 || len(old.Returns)+len(f.Returns) != 0 {
+		return false
+	}
+	k := revisionUses{from: fmt.Sprintf("entry/%d/", old.Revision), to: fmt.Sprintf("entry/%d/", f.Revision), wanted: map[string]int64{}}
+	if k.rebind(&old) != nil || !maps.Equal(old.Fields, f.Fields) {
+		return false
+	}
+	// 单张卡与证件的当前全部槽位都必须仍是同一件、同一版和同一受控引用。
+	return reflect.DeepEqual(old.Originals, f.Originals) && reflect.DeepEqual(old.Card, f.Card) &&
+		reflect.DeepEqual(old.Pictures, f.Pictures) && reflect.DeepEqual(old.Cards, f.Cards) && reflect.DeepEqual(old.Comparisons, f.Comparisons)
 }
 
 // revisionUses 只映射旧表单中当前仍在使用的原件和字段，旧版历史不重挂。

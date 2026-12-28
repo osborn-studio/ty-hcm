@@ -29,6 +29,23 @@ type PERApproval struct {
 	Vault     *envelope.Envelope // 已验证的加密设施
 }
 
+// CheckWindow 在整单预检时复用执行围栏，结束即释放锁，迁出时仍须锁内重核。
+func (c PERConversion) CheckWindow(ctx context.Context, db *sql.DB) error {
+	if db == nil {
+		return errPERGate
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return errPERGate
+	}
+	defer cleanup.Finish(tx.Rollback)
+	// 同时校验有效期、目标库和模式、旧写者停用、目录版本与未清租约。
+	if !c.frozen(ctx, db, tx) {
+		return errPERGate
+	}
+	return nil
+}
+
 // Transfer 先核签章、冻结和版本锁。重启始终从旧引用核实，不重写原件。
 func (c PERConversion) Transfer(ctx context.Context, db *sql.DB, a PERApproval) error {
 	body, err := json.Marshal(c)

@@ -12,22 +12,53 @@ import (
 
 // DailyCard 限定本企业、本人员和获准工作的现行工资卡。
 func (r SecretRepo) DailyCard(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment) ([]byte, error) {
-	v, err := tx.HcmPerProfile.Query().Where(p.TenantID(j.TenantID), p.PersonID(j.PersonID), p.FieldCode("CARD"), p.ActiveUntilIsNil()).ForShare().Only(ctx)
-	if ent.IsNotFound(err) {
-		return nil, nil
+	d, _, err := r.dailyProfile(ctx, tx, j, "CARD")
+	if err != nil || d.row == nil {
+		return nil, err
 	}
-	if err != nil || v.SecretID == nil {
-		return nil, roles.ErrConflict
-	}
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(*v.SecretID), s.TenantID(j.TenantID), s.PersonID(j.PersonID), s.Item("CARD"), s.PurgedAtIsNil(), s.EraseState("OPEN"), s.CipherNotNil()).ForShare().Only(ctx)
-	if err != nil {
-		return nil, roles.ErrConflict
-	}
-	// 同一份卡的其他工作用途即使可用，也不能替代本次授权。
-	q := SecretRead{Ref: reference(row), Book: j.OriginBookID, Scope: fmt.Sprintf("profile:%d:CARD", j.ID)}
-	use, err := r.Uses.current(ctx, tx, q)
-	if err != nil || !viewID(use.EmploymentID, j.ID) || !viewID(use.ProfileID, v.ID) || use.CompanyKey == nil || *use.CompanyKey != j.EmployerKey {
+	return r.Keys.verify(d.row)
+}
+
+// DailyDocumentRead 受控详情按本工作、本人绑定和字段权限留痕。
+type DailyDocumentRead struct {
+	Job     *ent.HcmPerEmployment // 已获权工作
+	Binding int64                 // 当前操作者绑定
+	Scope   string                // 本次查询和字段范围摘要
+}
+
+// DailyDocument 复核使用期限并在同笔详情事务中记录查阅，未留痕不能交付。
+func (r SecretRepo) DailyDocument(ctx context.Context, tx *ent.Tx, q DailyDocumentRead) ([]byte, error) {
+	if r.Keys == nil || q.Job == nil || int64(r.Session.TenantID) != q.Job.TenantID || r.Session.UserID == 0 || q.Binding <= 0 || !digestCode.MatchString(q.Scope) {
 		return nil, roles.ErrForbidden
 	}
-	return r.Keys.verify(row)
+	d, use, err := r.dailyProfile(ctx, tx, q.Job, "ID")
+	if err != nil || d.row == nil {
+		return nil, err
+	}
+	// 沿用本事务内已核对的用途，统一写入名册查阅审计。
+	d.request.User, d.request.Binding, d.request.Purpose = int64(r.Session.UserID), q.Binding, "DETAIL"
+	d.scope = q.Scope
+	return r.rosterValue(ctx, tx, d, use)
+}
+
+// dailyProfile 按真实工作及现行资料版定位密文，不跨公司拼接用途。
+func (r SecretRepo) dailyProfile(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment, field string) (delivery, *ent.HcmPerRetention, error) {
+	v, err := tx.HcmPerProfile.Query().Where(p.TenantID(j.TenantID), p.PersonID(j.PersonID), p.FieldCode(field), p.ActiveUntilIsNil()).ForShare().Only(ctx)
+	if ent.IsNotFound(err) {
+		return delivery{}, nil, nil
+	}
+	if err != nil || v.SecretID == nil {
+		return delivery{}, nil, roles.ErrConflict
+	}
+	row, err := tx.HcmPerSecret.Query().Where(s.ID(*v.SecretID), s.TenantID(j.TenantID), s.PersonID(j.PersonID), s.Item(field), s.PurgedAtIsNil(), s.EraseState("OPEN"), s.CipherNotNil()).ForShare().Only(ctx)
+	if err != nil {
+		return delivery{}, nil, roles.ErrConflict
+	}
+	// 同一份资料的其他工作用途即使可用，也不能替代本次授权。
+	q := SecretRead{Ref: reference(row), Book: j.OriginBookID, Scope: fmt.Sprintf("profile:%d:%s", j.ID, field)}
+	use, err := r.Uses.current(ctx, tx, q)
+	if err != nil || !viewID(use.EmploymentID, j.ID) || !viewID(use.ProfileID, v.ID) || use.CompanyKey == nil || *use.CompanyKey != j.EmployerKey {
+		return delivery{}, nil, roles.ErrForbidden
+	}
+	return delivery{request: q, row: row}, use, nil
 }

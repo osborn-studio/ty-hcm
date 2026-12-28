@@ -41,9 +41,9 @@ func (r MoveRoute) check(ref MoveRef, from, to MovePost) error {
 	return nil
 }
 
-// moveSteps 门店范围按雇主和门店共同定位。
+// moveSteps 按实际门店判断是否接收，同店换公司另核双方授权。
 func moveSteps(from, to MovePost) []string {
-	if from.Store != to.Store || from.Company != to.Company {
+	if from.Store != to.Store {
 		return []string{"RECEIVE", "APPROVE"}
 	}
 	return []string{"APPROVE"}

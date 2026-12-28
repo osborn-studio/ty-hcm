@@ -36,7 +36,7 @@ func (f entryGuard) sealedProxy25(t *testing.T, m data.EntryMaterials) *ent.HcmP
 	v := map[string]string{"name": "合成甲", "identity.kind": "CN_ID", "identity.number": "SYNTHETIC012345"}
 	require.NoError(t, f.write(func(tx *ent.Tx) error { return m.Save(f.ctx, tx, v) }))
 	m.Write.Target.Version++
-	m.Command = f.command("proxy-before", "registration")
+	m.Command = f.selfMaterialCommand25("proxy-before", m.Write)
 	p, _ := f.upload25(t, m, "ID_BOTH")
 	_, err := m.Attach(f.ctx, p, p.Category)
 	require.NoError(t, err)

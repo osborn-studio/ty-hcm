@@ -31,7 +31,7 @@ func (p NamePacket) Originals(ctx context.Context, tx *ent.Tx) ([]per.Original, 
 	if err != nil {
 		return nil, err
 	}
-	if frame.roster != nil {
+	if len(frame.set.Files) == 0 {
 		return nil, roles.ErrConflict
 	}
 	return frame.set.Files, nil
@@ -43,15 +43,31 @@ func (p NamePacket) viewed(ctx context.Context, tx *ent.Tx) (*nameViews, error) 
 	if err != nil || frame.digest != p.Command.Check.Set {
 		return nil, roles.ErrConflict
 	}
+	return frame.nameViews(ctx)
+}
+
+// nameViews 合并独立核看的新证和旧档，任何一项不足都不允许签署。
+func (frame *viewFrame) nameViews(ctx context.Context) (*nameViews, error) {
+	var err error
+	views := &nameViews{}
+	if len(frame.set.Files) > 0 {
+		views.Scopes, err = frame.nameHistory(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	// 有本人新证时仍须单独核对旧档打开凭据。
 	if frame.roster != nil {
 		scopes, err := frame.rosterHistory(ctx)
-		// 展示内容只写入响应，签署时仅保留摘要和逐项引用。
+		if err != nil {
+			return nil, err
+		}
 		recorded := *frame.roster
 		recorded.Proof.history = nil
-		return &nameViews{Scopes: scopes, Roster: &recorded}, err
+		views.Scopes = append(views.Scopes, scopes...)
+		views.Roster = &recorded
 	}
-	scopes, err := frame.nameHistory(ctx)
-	return &nameViews{Scopes: scopes}, err
+	return views, nil
 }
 
 // RequireViewed 与同意守卫相同的事务边界，只允许同名用途。
@@ -126,12 +142,12 @@ func (g NamePhotoGroup) archiveEvidence(ctx context.Context, tx *ent.Tx, row per
 		return NamePhotoProof{}, err
 	}
 	// 工号经历只取实际雇佣，登记标识不能顶替。
-	jobs, err := tx.HcmPerEmployment.Query().Where(emp.TenantID(g.Set.Tenant), emp.PersonIDIn(ids...), emp.EmploymentNoNEQ(""), emp.ValidFromLTE(now)).
+	jobs, err := tx.HcmPerEmployment.Query().Where(emp.TenantID(g.Set.Tenant), emp.PersonIDIn(ids...), emp.IDIn(historyIDs(row)...), emp.EmploymentNoNEQ(""), emp.ValidFromLTE(now)).
 		Select(emp.FieldID, emp.FieldVersion, emp.FieldEmploymentNo, emp.FieldValidFrom, emp.FieldValidUntil).Order(emp.ByID()).All(ctx)
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
-	return g.sealArchive(nameArchiveInput{doc, copies.openings[doc.ID], markers, jobs})
+	return g.sealArchive(nameArchiveInput{doc, copies.openings[doc.ID], markers, visibleNameJobs(row, jobs), row.History})
 }
 
 // nameArchiveInput 本次事务读到的名册事实。
@@ -140,6 +156,7 @@ type nameArchiveInput struct {
 	opening nameOpening             // 启用链
 	markers []*ent.HcmPerIdentifier // 已核标记
 	jobs    []*ent.HcmPerEmployment // 实际工作
+	periods []perstore.NamePeriod   // 本人可见的主岗期间
 }
 
 // sealArchive 名册、比对结果和工号经历按实际读取的内容冻结。
@@ -150,7 +167,7 @@ func (g NamePhotoGroup) sealArchive(in nameArchiveInput) (NamePhotoProof, error)
 	if v := in.opening; v.Docket > 0 {
 		proof.Opening = &v
 	}
-	raw, err := json.Marshal([]any{doc.ID, doc.Version, doc.RevisionID, doc.Kind, g.Query.Marker, markers, jobs})
+	raw, err := json.Marshal([]any{doc.ID, doc.Version, doc.RevisionID, doc.Kind, g.Query.Marker, markers, jobs, in.periods})
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
@@ -186,7 +203,7 @@ func (p NamePacket) expected(ctx context.Context, tx *ent.Tx) (NameEvidence, err
 	k := p.Command
 	c, s := k.Check, k.Set
 	c.Proof = 0
-	c.Viewed, c.Allowed, c.NewID = true, true, true
+	c.Viewed, c.Allowed, c.NewID = c.Verdict != "SUPPLEMENT", true, c.Verdict != "SUPPLEMENT"
 	c.MissingProof, c.Register, c.Marker, c.History = false, false, false, false
 	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: s, Query: p.Query}, c.Candidate)
 	if err != nil {
@@ -207,6 +224,7 @@ type nameViews struct {
 
 // nameSeal 证据正文保存证明摘要与核对依据，不复写姓名或号码。
 type nameSeal struct {
+	Gap       *NamePhotoProof `json:"gap,omitempty"`    // 待补证仅冻结缺件事实，绝不记为已查看
 	Roster    *nameRosterView `json:"roster,omitempty"` // 无图核证的原始引用
 	Review    int64           // 核查
 	Candidate int64           // 原档
@@ -220,6 +238,10 @@ func (p NamePacket) seal(ctx context.Context, tx *ent.Tx) (nameSeal, error) {
 	if err != nil {
 		return nameSeal{}, err
 	}
+	if v.Check.Verdict == "SUPPLEMENT" {
+		return p.gapSeal(ctx, tx, v)
+	}
+	// 只有同人和异人结论可以记入实际核看证明。
 	scopes, err := p.viewed(ctx, tx)
 	if err != nil {
 		return nameSeal{}, err
@@ -298,4 +320,57 @@ func (p NamePacket) savedSeal(ctx context.Context, tx *ent.Tx, in nameSealCheck)
 func (p NamePacket) sameEvidence(v, want NameEvidence) bool {
 	v.Proof, v.Check.Proof = 0, 0
 	return reflect.DeepEqual(v, want)
+}
+
+// historyIDs 仅取已授权工作，详情明确传入空期间时不能回退。
+func historyIDs(row perstore.Candidate) []int64 {
+	if row.History == nil {
+		return row.Works
+	}
+	var ids []int64
+	for _, v := range row.History {
+		ids = append(ids, v.Work)
+	}
+	return ids
+}
+
+// visibleNameJobs 展示、判据、签署及打开记录统一采用授权区间。
+func visibleNameJobs(row perstore.Candidate, jobs []*ent.HcmPerEmployment) []*ent.HcmPerEmployment {
+	if row.History == nil {
+		return jobs
+	}
+	byID := map[int64]*ent.HcmPerEmployment{}
+	for _, j := range jobs {
+		byID[j.ID] = j
+	}
+	// 本次展示与证据都只消费授权交集。
+	var out []*ent.HcmPerEmployment
+	for _, p := range row.History {
+		j := byID[p.Work]
+		if j == nil {
+			continue
+		}
+		if v := nameJobPeriod(j, p); v != nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// nameJobPeriod 只投影本段有权看到的日期，不能透出更早的入职日。
+func nameJobPeriod(j *ent.HcmPerEmployment, p perstore.NamePeriod) *ent.HcmPerEmployment {
+	v := *j
+	from, err := time.Parse(time.DateOnly, p.From)
+	if err != nil || from.Before(j.ValidFrom) {
+		return nil
+	}
+	v.ValidFrom = from
+	if p.Until != "" {
+		end, err := time.Parse(time.DateOnly, p.Until)
+		if err != nil || !end.After(from) || j.ValidUntil != nil && end.After(*j.ValidUntil) {
+			return nil
+		}
+		v.ValidUntil = &end
+	}
+	return &v
 }

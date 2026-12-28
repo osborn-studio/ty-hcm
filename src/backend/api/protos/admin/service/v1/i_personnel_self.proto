@@ -1,0 +1,25 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_self.proto";
+
+// 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
+service PersonnelSelf {
+  rpc ReadMyEntry(hcm.service.v1.MyEntryViewQuery) returns (hcm.service.v1.MyEntryView) {
+    option (google.api.http) = { post: "/admin/v1/my-entry/read" body: "*" };
+  }
+  rpc SaveMyEntry(hcm.service.v1.MyEntryChange) returns (hcm.service.v1.MyEntryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/my-entry/save" body: "*" };
+  }
+  rpc DeclareMyEntry(hcm.service.v1.MyEntryChange) returns (hcm.service.v1.MyEntryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/my-entry/declare" body: "*" };
+  }
+  rpc UploadMyEntryPhoto(hcm.service.v1.MyEntryUpload) returns (hcm.service.v1.MyEntryUploadReply) {
+    option (google.api.http) = { post: "/admin/v1/my-entry/photo" body: "*" };
+  }
+  rpc AnswerMyEntry(hcm.service.v1.MyEntryAnswer) returns (hcm.service.v1.MyEntryAnswerReply) {
+    option (google.api.http) = { post: "/admin/v1/my-entry/answer" body: "*" };
+  }
+}

@@ -4,6 +4,7 @@ package directory
 import (
 	"encoding/json"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
@@ -26,7 +27,8 @@ func (t *entryExecution) noArrival(reason string) error {
 
 // mayRecordAbsence 工作台和确认命令共用到岗事实，确认时另核实际填写的原因。
 func (t *entryExecution) mayRecordAbsence() error {
-	if t.registered.Docket.Stage != "ARRIVAL" {
+	// 计划已落实或申请已经退撤才开放确未到，仍须核实原单没有生效。
+	if !data.ArrivalWindow(t.registered.Docket.Stage, "NO_SHOW") || t.registered.Docket.EmploymentID != nil {
 		return ErrConflict
 	}
 	if t.registered.Confirmation != nil || t.closing.Waiting != nil || t.current.AttemptNo != 0 || t.current.IssueCode == "PER_CANCEL" {
@@ -35,13 +37,13 @@ func (t *entryExecution) mayRecordAbsence() error {
 	if !t.validAbsence() {
 		return ErrConflict
 	}
-	// 锁内贯穿当前原单的全部修订检查报到或待查记录。
+	// 锁内贯穿当前原单的全部修订检查报到、未核消息和已核实结果。
 	r := t.row
-	reported, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(r.TenantID), a.BookID(r.BookID), a.CaseID(r.CaseID)).Exist(t.ctx)
+	rows, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(r.TenantID), a.BookID(r.BookID), a.CaseID(r.CaseID)).All(t.ctx)
 	if err != nil {
 		return err
 	}
-	if reported {
+	if arrivalAbsenceBlocked(rows) {
 		return ErrConflict
 	}
 	return t.checkExhaustion()

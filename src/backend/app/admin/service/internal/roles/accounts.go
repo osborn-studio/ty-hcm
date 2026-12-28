@@ -24,11 +24,12 @@ type AccountSnapshot struct {
 
 // AccountOperation 只有通过复核才能在本次事务内执行。
 type AccountOperation struct {
-	Related  func(context.Context, *ent.Tx) ([]uint32, error)      // 涉及其他办理人时，在取账号锁前和企业锁后分别查全量账号。
-	Username string                                                // 仅开户时串行核对跨企业登录名
-	TargetID uint32                                                // 新建时为零
-	Write    bool                                                  // 确认时需要排他锁
-	Run      func(context.Context, *ent.Tx, AccountSnapshot) error // 业务回调
+	Related         func(context.Context, *ent.Tx) ([]uint32, error)      // 涉及其他办理人时，在取账号锁前和企业锁后分别查全量账号。
+	ResolveUsername func(context.Context, *ent.Tx) (string, error)        // 在本次事务内解析实际登录名，避免锁前计划过期。
+	Username        string                                                // 仅开户时串行核对跨企业登录名
+	TargetID        uint32                                                // 新建时为零
+	Write           bool                                                  // 确认时需要排他锁
+	Run             func(context.Context, *ent.Tx, AccountSnapshot) error // 业务回调
 }
 
 // WithAccounts 预览和确认均要求仍有完整的管理员权限。

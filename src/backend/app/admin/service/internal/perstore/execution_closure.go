@@ -15,15 +15,16 @@ import (
 
 // Closure 先还原旧尝试、实际采用和仍有效的取消申请，再由业务判定。
 type Closure struct {
-	Parties   Parties             // 同一根下的原单和关联改动。
-	Periods   ExecutionPeriods    // 当前业务时间实际交集。
-	Waiting   *ent.HcmPerDecision // 提出人的原始签署。
-	Block     *ent.HcmPerEvidence // 原受阻事实。
-	Cause     string              // 服务端查实的障碍。
-	Basis     string              // 本次核实的审批、授权和真正事由版本。
-	Last      flow.Receipt        // 最后尝试的不可再投凭据。
-	Permanent bool                // 本次阻碍可独立认定为不可继续。
-	ReasonID  int64               // 受控说明。
+	ReplacementRevision int64               // 替代终审仅排除本次待批修订，普通处置必须为零。
+	Parties             Parties             // 同一根下的原单和关联改动。
+	Periods             ExecutionPeriods    // 当前业务时间实际交集。
+	Waiting             *ent.HcmPerDecision // 提出人的原始签署。
+	Block               *ent.HcmPerEvidence // 原受阻事实。
+	Cause               string              // 服务端查实的障碍。
+	Basis               string              // 本次核实的审批、授权和真正事由版本。
+	Last                flow.Receipt        // 最后尝试的不可再投凭据。
+	Permanent           bool                // 本次阻碍可独立认定为不可继续。
+	ReasonID            int64               // 受控说明。
 }
 
 // ReviewClosure 实际已采用、关联改期未决或关闭决定互斥时不允许另关。
@@ -41,7 +42,7 @@ func (s *ExecutionRecord) ReviewClosure(ctx context.Context, tx *ent.Tx, v *Clos
 	if err != nil {
 		return err
 	}
-	if v.Parties.Unresolved {
+	if v.Parties.Unresolved && !v.Parties.onlyReplacement(s.Docket.RevisionID, v.ReplacementRevision) {
 		return flow.ErrConflict
 	}
 	// 先验当前证据和取消状态，再核对已投递尝试是否全部封止。

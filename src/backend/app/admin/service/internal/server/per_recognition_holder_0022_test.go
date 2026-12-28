@@ -10,7 +10,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/service"
 )
 
 // bankCatalog22 本例经办人在同一份授权内取得工资卡各项核实资格。
@@ -46,7 +45,7 @@ func TestPER0022Holder(t *testing.T) {
 			h, err := svc.Run(v.ctx, j)
 			ensure(t, err)
 			checkHolder22(t, h, result)
-			v.noName22(t, svc, j)
+			v.noName22(t, j)
 		})
 	}
 }
@@ -67,22 +66,23 @@ func checkHolder22(t *testing.T, h per.PhotoHint, want per.PhotoResult) {
 }
 
 // noName22 HR 确认卡上未印名后须联系本人并留说明，不能用看过原件代替。
-func (v *verification22) noName22(t *testing.T, svc *service.RecognitionService, j per.PhotoRequest) {
+func (v *verification22) noName22(t *testing.T, j per.PhotoRequest) {
 	t.Helper()
-	d := per.PhotoReview{RequestKey: "holder", Checked: true, Choice: "PASS", Owner: "SELF", Finding: per.Unprinted, Reason: "合成说明"}
-	if _, err := svc.Review(v.ctx, j, d); err == nil {
-		t.Fatal("未联系本人仍通过")
-	}
-	d.Owner, d.Reason = "CONTACTED", ""
-	if _, err := svc.Review(v.ctx, j, d); err == nil {
-		t.Fatal("未说明核实方式仍通过")
-	}
-	// 已联系且留下说明方可提交。
-	d.Reason = "已电话核实为本人卡"
-	_, err := svc.Review(v.ctx, j, d)
-	ensure(t, err)
+	withVerifyForm36(t, v.originals21, func() {
+		key := viewKeyForAsset36(t, v.originals21, j.Asset, j.Edition)
+		req := itemRequest36(itemTarget36(t, v.originals21), verifyItemKey37(j.Field), j.Generation)
+		req["readKey"], req["explanation"] = key, "合成说明"
+		// 未向本人核实不能通过。
+		v.reader.call(t, verifyPath+"item/verify", req, 400)
+		// 已核实但未写明核实方式仍不能通过。
+		req["ownerConfirmed"], req["explanation"] = true, ""
+		v.reader.call(t, verifyPath+"item/verify", req, 400)
+		// 已联系本人且写明核实方式后方可通过。
+		req["explanation"] = "已电话核实为本人卡"
+		v.reader.call(t, verifyPath+"item/verify", req, 200)
+	})
 	row := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
-	if row.ReasonRef == nil || row.State != "PASS" {
+	if row.ReasonRef == nil || row.State != "PASSED" || row.Verdict == nil || *row.Verdict != "CONFIRMED" {
 		t.Fatal("缺持卡人核实说明")
 	}
 }

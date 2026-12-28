@@ -46,22 +46,30 @@ func checkAcceptanceBroken(t *testing.T, c acceptanceClient, base acceptanceProb
 	acceptanceWant(t, broken, c.send(t, broken), want)
 }
 
-// acceptanceSummary 固定验收口径：无业务授权会话在 40 条路径上的结果分布。
+// acceptanceSummary 分开核对原 45 条与新增 7 条，避免不同入口的拒绝类别互相抵消。
 func acceptanceSummary(t *testing.T, specs map[string]acceptanceSpec) {
 	t.Helper()
-	count := map[string]int{}
-	// 只统计预期表，不发起请求。
-	for _, s := range specs {
+	count, added := map[string]int{}, map[string]int{}
+	ownership := acceptanceOwnershipSpecs()
+	// 归属核实和原号核准都需要办理绑定，不能依靠解析错误阻止访问。
+	for name, s := range specs {
+		if _, ok := ownership[name]; ok {
+			added[s.kind]++
+			continue
+		}
 		count[s.kind]++
 	}
-	t.Logf("无业务授权会话结果分布 %+v", count)
+	t.Logf("无业务授权会话结果分布，原入口 %+v，归属与原号 %+v", count, added)
+	if added[acceptanceKindDenied] != 6 || added[acceptanceKindHidden] != 1 {
+		t.Fatalf("归属与原号结果分布 %+v 与验收口径不符", added)
+	}
 	// 分布与评审口径不一致时说明预期表被改动，需要重新评审。
-	if count[acceptanceKindDenied] != 29 || count[acceptanceKindHidden] != 2 || count[acceptanceKindParsed] != 7 || count[acceptanceKindEmpty] != 2 {
+	if count[acceptanceKindDenied] != 33 || count[acceptanceKindHidden] != 2 || count[acceptanceKindParsed] != 7 || count[acceptanceKindEmpty] != 3 {
 		t.Fatalf("无权结果分布 %+v 与验收口径不符", count)
 	}
 }
 
-// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 40 条路径都只能得到认证拒绝。
+// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 52 条路径都只能得到认证拒绝。
 func TestPERAcceptanceDenialStaleSession(t *testing.T) {
 	e := acceptanceSetup(t)
 	routes := acceptanceRoutes(t, e.specs)

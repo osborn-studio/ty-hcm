@@ -19,6 +19,11 @@ func EntryReviewItems(registration, materials bool) []string {
 	return items
 }
 
+// EntryReviewFields 返回可直接核权的资料字段源；证件有效期由证件照片派生，不作为独立字段。
+func EntryReviewFields(registration, materials bool) []string {
+	return slices.DeleteFunc(EntryReviewItems(registration, materials), func(key string) bool { return key == "identity.expiry" })
+}
+
 // EntryRecheck 合并重复依赖，返回受影响核验项及是否须重新查重。
 func EntryRecheck(fields []string) ([]string, bool, error) {
 	if len(fields) == 0 {
@@ -75,4 +80,16 @@ func EntryCorrectionField(key string) string {
 // EntryCorrected 仅实际更正的项及其直接派生项可转待认可。持卡人固定为本人姓名。
 func EntryCorrected(item string, changed []string) bool {
 	return slices.Contains(changed, EntryCorrectionField(item)) || item == "bank.holder" && slices.Contains(changed, "name")
+}
+
+// EntryWritable 发单和切换填写方式都按门店本人填写矩阵确定初始业务范围。
+func (m FieldMatrix) EntryWritable() []string {
+	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"}
+	var out []string
+	for _, field := range fields {
+		if m.Allows("selfFill", field, true) {
+			out = append(out, field)
+		}
+	}
+	return out
 }

@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -39,7 +40,11 @@ func (q CardApplication) revokeGeneration(ctx context.Context, tx *ent.Tx, v car
 	if err := q.Checks.RevokeCard(ctx, tx, v.key); err != nil {
 		return err
 	}
-	return q.retire(ctx, tx, result)
+	// 受阻保留占用，只有原申请失效才允许重新提交。
+	if err := q.retire(ctx, tx, result); err != nil || result != "INVALID" {
+		return err
+	}
+	return data.ReleaseCardDocket(ctx, tx, v.row, a.At)
 }
 
 // retire 纯失权保留原提交证据，关闭旧池后换代挂起，等公共权限层给出合格新来源。

@@ -46,7 +46,22 @@ func (u EntryUpload) bind(ctx context.Context, tx *ent.Tx, asset UploadedAsset) 
 		return err
 	}
 	files[key] = u.original(asset)
-	raw, err := files.staged(form)
+	// 登记表和其他材料同时登记字段引用，核验查看凭此定位当前原件。
+	if err = u.fieldRef(form, asset); err != nil {
+		return err
+	}
+	return u.finishBind(ctx, tx, doc, entryAttachments{files, form})
+}
+
+// entryAttachments 暂存同一份待签署的引用和上传槽位。
+type entryAttachments struct {
+	files entryPictures              // 当前上传集合
+	form  map[string]json.RawMessage // 原登记
+}
+
+// finishBind 仅在撤用旧件并更新字段后发布新稿。
+func (u EntryUpload) finishBind(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, a entryAttachments) error {
+	raw, err := a.files.staged(a.form)
 	if err != nil {
 		return err
 	}
@@ -82,6 +97,37 @@ func (u EntryUpload) replace(ctx context.Context, tx *ent.Tx, old per.Original) 
 		return roles.ErrConflict
 	}
 	return err
+}
+
+// fieldRef 仅给登记表和其他材料写入当前原件引用及版本。
+func (u EntryUpload) fieldRef(form map[string]json.RawMessage, a UploadedAsset) error {
+	field := materialField(u.plan.Category)
+	if field == "" {
+		return nil
+	}
+	fields := map[string]FormValue{}
+	if raw := form["fields"]; raw != nil && json.Unmarshal(raw, &fields) != nil {
+		return roles.ErrConflict
+	}
+	// 以本次上传版本为准，旧引用不跨版本沿用。
+	fields[field] = FormValue{Ref: a.ID, Edition: a.Edition, Source: "SELF"}
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	form["fields"] = raw
+	return nil
+}
+
+// materialField 将两类材料槽位映射到业务字段键。
+func materialField(category string) string {
+	switch category {
+	case per.CategoryEntryForm:
+		return "registration"
+	case per.CategoryOther:
+		return "materials"
+	}
+	return ""
 }
 
 // staged 换件后原有清单不能进入审批，保留旧比较代供重签时逐项核对。

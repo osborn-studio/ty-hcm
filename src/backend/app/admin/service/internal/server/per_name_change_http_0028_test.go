@@ -17,7 +17,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/directory"
-	"go-wind-admin/app/admin/service/internal/per"
 	adminserver "go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 )
@@ -53,10 +52,17 @@ func employSameName28(t *testing.T, x *formal0037, name string) {
 	t.Helper()
 	// 第三位同名员工使用独立人员键和证件，不占用未到岗的第二位编号。
 	app := formalApplicant0037{Name: name, Subject: "verified-joiner-3", Login: "joiner3", Identity: document0037(3), Phone: "+8613900000002", Card: "000012345680"}
+	employNamedApplicant28(t, x, app)
+}
+
+// employNamedApplicant28 按指定的独立申请号建档，避免与多张在办原单共用身份。
+func employNamedApplicant28(t *testing.T, x *formal0037, app formalApplicant0037) {
+	t.Helper()
 	x.prepareApplicant0037(t, app)
 	d := x.register0037(t)
 	v := x.fill0037(t, d)
 	decideRevision28(t, x, d.RevisionID)
+	verifyPhotoFields28(t, v)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)
 	ap := approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
@@ -96,10 +102,10 @@ func TestPER0028EditedAfterSubmitHTTP(t *testing.T) {
 	require.Equal(t, first.PersonID, *old.CandidateID)
 	decideRevision28(t, x, d.RevisionID)
 	// 提交后更正证件号码，已完成的异人结论不能再沿用。
-	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SAVE"), map[string]string{"identity.kind": "CN_ID", "identity.number": document0037(9)})
+	v.finalSave0036(t, x, map[string]string{"identity.kind": "CN_ID", "identity.number": document0037(9)}, false)
 	require.Equal(t, "INVALID", x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).State)
 	require.Equal(t, "VERIFY", x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID).Stage)
-	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SUBMIT"), nil)
+	v.finalSave0036(t, x, nil, true)
 	finishReissued28(t, x, v, d)
 }
 
@@ -271,16 +277,14 @@ func verifyEntrySubmit28(t *testing.T, v *intake0035, doc *ent.HcmPerDocket) obj
 	t.Helper()
 	v.d = doc
 	v.readDraft0037(t)
-	verifyPhotoFields28(t, v)
+	v.verifyAllEntries37(t)
 	return approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 }
 
-// verifyPhotoFields28 按正式七项核验入口逐项确认。
+// verifyPhotoFields28 保留七项逐一对照，另按正式入口补齐原件和电话核验。
 func verifyPhotoFields28(t *testing.T, v *intake0035) {
 	t.Helper()
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 }
 
 // revokeCheckName28 通过正式直授撤销当前唯一核对人的同名核对权。

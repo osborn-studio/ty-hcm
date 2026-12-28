@@ -136,10 +136,20 @@ func (m PostMove) primaryResult(a MovePost, keep bool) (PrimaryChange, error) {
 
 // validPost 区分明确免占与缺失名额，免占资格由编制服务复核。
 func (p MovePost) validPost(kind string) bool {
-	if p.Job <= 0 || p.Kind != kind || !moveKeys(p.Number, p.Company, p.Store, p.Department, p.Position, p.Share) {
+	return p.Terms.valid() && p.validAssignment(kind)
+}
+
+// validAssignment 任职段未存待遇单位，已生效段只按实际任职和席位核对。
+func (p MovePost) validAssignment(kind string) bool {
+	return moveKeys(p.Department) && p.storedAssignment(kind)
+}
+
+// storedAssignment 历史任职允许部门为空，释放只依赖对应工作、岗位、份额和名额。
+func (p MovePost) storedAssignment(kind string) bool {
+	if p.Job <= 0 || p.Kind != kind || !moveKeys(p.Number, p.Company, p.Store, p.Position, p.Share) {
 		return false
 	}
-	if !p.Terms.valid() || payrollQuantity(p.FTE) == "" {
+	if payrollQuantity(p.FTE) == "" {
 		return false
 	}
 	if p.Exempt {
@@ -161,7 +171,7 @@ func (p MovePost) seat() MoveSeat { return MoveSeat{Company: p.Company, Quota: p
 // checkFirstDay 同公司、门店和岗位都不变且继续占用，才保留原名额。
 func (m PostMove) checkFirstDay(ref MoveRef) (bool, error) {
 	a, b := m.Original, m.Target
-	keep := a.Company == b.Company && a.Store == b.Store && a.Position == b.Position && !a.Exempt && !b.Exempt
+	keep := a.sameOccupiedPost(b)
 	if keep && (a.seat() != b.seat() || a.Share != b.Share || payrollQuantity(a.FTE) != payrollQuantity(b.FTE)) {
 		return false, roles.ErrConflict
 	}
@@ -170,4 +180,9 @@ func (m PostMove) checkFirstDay(ref MoveRef) (bool, error) {
 		return false, roles.ErrConflict
 	}
 	return keep, m.Recheck(FirstDay{Ref: ref, Original: a, Target: b, KeepSeat: keep})
+}
+
+// sameOccupiedPost 换工资组时，任职段号改变不等于另设岗位。
+func (p MovePost) sameOccupiedPost(next MovePost) bool {
+	return p.Company == next.Company && p.Store == next.Store && p.Position == next.Position && !p.Exempt && !next.Exempt
 }

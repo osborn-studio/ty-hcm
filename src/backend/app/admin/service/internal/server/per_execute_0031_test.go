@@ -13,6 +13,7 @@ import (
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -118,12 +119,17 @@ func TestPER0034AppliedScope(t *testing.T) {
 	w := linkWorker{&jobWait0010{db: db}, issueInput(t, a, r).actor}
 	// 对照入职前一天，排除已办原单把旧门店带入工作范围。
 	scope := perstore.CandidateScope{Tenant: 1, People: []int64{p}, Day: r.BusinessDate.AddDate(0, 0, -1)}
-	ensure(t, w.operate(ctx, func(c context.Context, tx *ent.Tx) error { return scope.Load(c, tx) }))
+	load := func(c context.Context, tx *ent.Tx) error {
+		scope.InProgress = directory.CandidateDockets(c, tx, scope.Tenant)
+		return scope.Load(c, tx)
+	}
+	ensure(t, w.operate(ctx, load))
 	if len(scope.Stores) != 0 {
 		t.Fatal("办结原单仍被作为在办门店")
 	}
+	// 入职日重新取锁，判定回调也必须使用新事务。
 	scope.Day = *r.BusinessDate
-	ensure(t, w.operate(ctx, func(c context.Context, tx *ent.Tx) error { return scope.Load(c, tx) }))
+	ensure(t, w.operate(ctx, load))
 	if len(scope.Stores) != 1 || scope.Stores[0] != 4001 {
 		t.Fatal("丢失现任主店")
 	}

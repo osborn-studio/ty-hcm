@@ -104,21 +104,33 @@ func (s *ExecutionRecord) PendingVisit(ctx context.Context, tx *ent.Tx) error {
 	if e.State != "READY" || e.AttemptNo != 0 || previous != nil && previous.State != "INVALID" {
 		return flow.ErrConflict
 	}
-	q := tx.HcmPerArrival.Query().Where(a.TenantID(e.TenantID), a.BookID(e.BookID), a.CaseID(s.Docket.CaseID), a.RevisionID(e.RevisionID))
-	last, err := q.Clone().Order(ent.Desc(a.FieldFactNo), ent.Desc(a.FieldID)).First(ctx)
-	if ent.IsNotFound(err) || err == nil && !s.newInspection(last) {
-		return flow.ErrConflict
+	// 未核清的异议阻断首次确认，即使已有有效亲验也不放行。
+	if err := s.arrivalIssues(ctx, tx); err != nil {
+		return err
 	}
+	last, err := s.latestVisit(ctx, tx)
 	if err != nil {
 		return err
 	}
 	// 查验的唯一前件必须是本次实际报到，按关联键查原版。
-	report, err := q.Where(a.ID(*last.PriorID)).Only(ctx)
+	report, err := tx.HcmPerArrival.Query().Where(a.TenantID(e.TenantID), a.BookID(e.BookID), a.CaseID(s.Docket.CaseID),
+		a.RevisionID(e.RevisionID), a.ID(*last.PriorID)).Only(ctx)
 	if ent.IsNotFound(err) || err == nil && !s.sameVisit(report, last) {
 		return flow.ErrConflict
 	}
 	s.Inspection = last
 	return err
+}
+
+// latestVisit 只在报到和亲验事实中取最新一条，消息、异议和核实行不冒充亲验。
+func (s *ExecutionRecord) latestVisit(ctx context.Context, tx *ent.Tx) (*ent.HcmPerArrival, error) {
+	e := s.Row
+	last, err := tx.HcmPerArrival.Query().Where(a.TenantID(e.TenantID), a.BookID(e.BookID), a.CaseID(s.Docket.CaseID),
+		a.RevisionID(e.RevisionID), a.KindIn("REPORT", "INSPECT")).Order(ent.Desc(a.FieldFactNo), ent.Desc(a.FieldID)).First(ctx)
+	if ent.IsNotFound(err) || err == nil && !s.newInspection(last) {
+		return nil, flow.ErrConflict
+	}
+	return last, err
 }
 
 // newInspection 重签应晚于原尝试作废，且仍引用同一报到。
@@ -127,7 +139,18 @@ func (s *ExecutionRecord) newInspection(row *ent.HcmPerArrival) bool {
 		return false
 	}
 	old := s.Confirmation
-	return old == nil || old.ArrivalID == *row.PriorID && old.InspectionID != nil && *old.InspectionID != row.ID && !row.InspectedAt.Before(old.CreatedAt)
+	if old == nil {
+		return true
+	}
+	if old.ArrivalID != *row.PriorID || row.InspectedAt.Before(old.CreatedAt) {
+		return false
+	}
+	// 在审计划结束时只有报到未亲验，须有明确的实到锁定依据。
+	if old.InspectionID == nil {
+		var blocks []struct{ Code string }
+		return old.State == "INVALID" && json.Unmarshal(old.Blocks, &blocks) == nil && len(blocks) > 0 && blocks[0].Code == "PER_PERIOD_LOCK"
+	}
+	return *old.InspectionID != row.ID
 }
 
 // ExecutionEvidence 锁内记录原始身份、原因和状态，尝试与回执分别关联同一批准。

@@ -10,15 +10,16 @@ import (
 
 // perOpenAPI 保存扫描 OpenAPI 时的状态。
 type perOpenAPI struct {
-	service string                 // 目标服务，标签、操作名前缀须一致
-	paths   map[string]perRouteRow // 增量服务的唯一路径清单，原服务仍核整个前缀
-	t       *testing.T             // 用于报告结构问题
-	open    bool                   // 当前路径块是否属于人员服务
-	want    string                 // 下一处引用所属的位置：in、out 或 other
-	block   perOpenAPIBlock        // 当前人员路径块
-	rows    []perRouteRow          // 已整理出的契约行
-	marks   int                    // 全文以 EnterprisePersonnel_ 开头的操作名行数
-	tagged  int                    // 全文标签为 EnterprisePersonnel 的行数
+	service  string                 // 目标服务，标签、操作名前缀须一致
+	separate map[string]perRouteRow // 由 0066 逐服务另行核对的全部独立入口
+	paths    map[string]perRouteRow // 增量服务的唯一路径清单，原服务仍核整个前缀
+	t        *testing.T             // 用于报告结构问题
+	open     bool                   // 当前路径块是否属于人员服务
+	want     string                 // 下一处引用所属的位置：in、out 或 other
+	block    perOpenAPIBlock        // 当前人员路径块
+	rows     []perRouteRow          // 已整理出的契约行
+	marks    int                    // 全文以 EnterprisePersonnel_ 开头的操作名行数
+	tagged   int                    // 全文标签为 EnterprisePersonnel 的行数
 }
 
 // perOpenAPIBlock 是一条人员路径块内已识别的内容。
@@ -32,13 +33,16 @@ type perOpenAPIBlock struct {
 // perRoutesOpenAPI 解析真实生成的 OpenAPI，返回人员前缀下每个路径块对应的契约行。
 func perRoutesOpenAPI(t *testing.T, root string) []perRouteRow {
 	t.Helper()
-	return perServiceOpenAPI(t, root, "EnterprisePersonnel", nil)
+	return perServiceOpenAPI(t, root, "EnterprisePersonnel", perRoutesIndex(perRoutesContract()))
 }
 
 // perServiceOpenAPI 逐服务复用原有的路径、消息、标签和全文计数检查。
 func perServiceOpenAPI(t *testing.T, root, name string, paths map[string]perRouteRow) []perRouteRow {
 	t.Helper()
 	x := perOpenAPI{t: t, service: name, paths: paths}
+	if paths == nil {
+		x.separate = perRoutesIndex(allAdded66(t))
+	}
 	// 逐行扫描整个文件，人员路径块之外只计数不做比对。
 	for _, line := range perRoutesLines(t, filepath.Join(root, perRoutesOpenAPIFile)) {
 		x.step(line)
@@ -59,7 +63,9 @@ func (x *perOpenAPI) step(line string) {
 	// 恰好四个空格缩进的是路径行。
 	if path, ok := perOpenAPIPath(line); ok {
 		x.close()
-		x.open, x.block = strings.HasPrefix(path, perRoutesPrefix), perOpenAPIBlock{row: perRouteRow{path: path}}
+		// 同前缀内只分出已登记到独立服务的路径，其他陌生路径仍报多出。
+		_, separate := x.separate[path]
+		x.open, x.block = !separate && strings.HasPrefix(path, perRoutesPrefix), perOpenAPIBlock{row: perRouteRow{path: path}}
 		if x.paths != nil {
 			_, x.open = x.paths[path]
 		}

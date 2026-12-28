@@ -43,6 +43,7 @@ type formalOptions0037 struct {
 	Extend func([]object) []object // 在原目录追加动作
 	Entry  string                  // 申请人的实际到岗日
 	Today  string                  // 锁内办理日
+	Limit  *int64                  // 核准岗位编制上限，空值沿用四人
 }
 
 // formalClock0037 只偏移测试占用的企业时刻，仍保留数据库每次加锁后的实际时差。

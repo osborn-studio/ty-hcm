@@ -46,7 +46,7 @@ func (f entryGuard) photoReasons25(t *testing.T, keys []string, state string) {
 // attach25 本人对单个待补原件上传一次，使用最新办理版保存。
 func (f entryGuard) attach25(t *testing.T, m data.EntryMaterials, category string) {
 	t.Helper()
-	m.Command = f.command("photo", "registration")
+	m.Command = f.selfMaterialCommand25("photo", m.Write)
 	m.Write.Target = f.review().Target
 	m.Write.Truth, m.Write.Submit = 0, false
 	p, _ := f.upload25(t, m, category)

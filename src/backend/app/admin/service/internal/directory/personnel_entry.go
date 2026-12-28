@@ -14,14 +14,24 @@ import (
 
 // entryPayload 只保留来源、经办原人及可编辑业务字段。
 type entryPayload struct {
-	Pair         *recordBasis                 `json:",omitempty"` // 直接选择的合拆双方和全体工作范围
-	Issued       *issuedEntry                 `json:",omitempty"` // 正式登记单的发单与职责引用
-	History      *historyBasis                `json:",omitempty"` // 核准历史的原始依据和组摘要
-	Handover     bool                         `json:",omitempty"` // 单店交接草稿需双侧经办重新承接
-	TransferFrom *api.PersonnelAssignmentView `json:",omitempty"` // 转出事实
-	TransferTo   *api.PersonnelAssignmentView `json:",omitempty"` // 接收事实
-	Term         *perstore.TermProof          `json:",omitempty"` // 异动固定资料，入职时省略
-	Owner        string                       // 原经办人稳定键
+	Pair           *recordBasis                 `json:",omitempty"` // 直接选择的合拆双方和全体工作范围
+	RelationRanges []relationRange              `json:",omitempty"` // 按工作及岗位逐段冻结授权范围
+	AssignmentDept string                       `json:",omitempty"` // 兼岗或支援申请中由经办人选定的接收部门
+	Selection      *moveSelection               `json:",omitempty"` // 新办调动的选择和待核状态
+	Issued         *issuedEntry                 `json:",omitempty"` // 正式登记单的发单与职责引用
+	IssuedExit     string                       `json:",omitempty"` // 工作直接发起的密封受理摘要，历史核准件没有此标记。
+	Payroll        *movePayroll                 `json:",omitempty"` // 调动原件只保存核准组合与密文引用
+	ExitItemsFrom  int64                        `json:",omitempty"` // 恢复后沿用首次确认的交接修订。
+	Replacement    *replacementLink             `json:",omitempty"` // 独立申请锁定的原单及核实凭据。
+	ExitLink       *exitLink                    `json:",omitempty"` // 关联离职冻结的原截止和新安排。
+	History        *historyBasis                `json:",omitempty"` // 核准历史的原始依据和组摘要
+	Handover       bool                         `json:",omitempty"` // 单店交接草稿需双侧经办重新承接
+	TransferFrom   *api.PersonnelAssignmentView `json:",omitempty"` // 转出事实
+	TransferTo     *api.PersonnelAssignmentView `json:",omitempty"` // 接收事实
+	Term           *perstore.TermProof          `json:",omitempty"` // 异动固定资料，入职时省略
+	Owner          string                       // 原经办人稳定键
+	DateVisit      *dateVisit                   `json:",omitempty"` // 仅实际到岗改期冻结本次亲验签署
+	Profile        *profilePayload              `json:",omitempty"` // 姓名或证件的独立更正
 	// 原始受理的业务身份。
 	Store   string                  // 核准门店
 	Object  string                  // 目录对象

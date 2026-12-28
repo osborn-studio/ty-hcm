@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
+
 	"testing"
 	"time"
 
@@ -18,6 +18,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -50,21 +51,15 @@ func (a *approvalEnv) openIntake0035(t *testing.T, draft object) *intake0035 {
 	o.d = db.HcmPerDocket.UpdateOne(o.d).SetWriterRef(writer).SetFillMode("SELF").SetStage("FILL").SetEffectiveOn(time.Now().UTC()).SetAllowedFields(raw).AddVersion(1).SaveX(ctx)
 	self.Page.Version = o.d.Version
 	o.platform.ApprovalViews = nil
-	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING")
-	o.store = data.SecretRepo{DB: db, Keys: keys, Session: self.Actor, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
-	o.store.Jobs = photoJobs0035()
-	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
+	o.keyRows = keyRows0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING")
+	t.Cleanup(func() { clear(o.keyRows) })
+	keys := formalKeysFromRows0037(t, o.keyRows)
+	// 正式材料提供器装配后只补本次本人会话，不替换 Uses 或 Jobs。
+	o.reader.http = server.NewPersonnelHTTP(o.platform, db, keys)
+	o.checker.http = o.reader.http
+	o.store = o.platform.Materials(1)
+	o.store.Session = self.Actor
 	return &intake0035{o, self, draft, ctx}
-}
-
-// photoJobs0035 隔离目录的删除互斥只覆盖本例，生产环境须由实际清理服务装配。
-func photoJobs0035() data.MaterialJobs {
-	var lock sync.Mutex
-	return data.MaterialJobs{WithParts: func(ctx context.Context, _ int64, run func(context.Context) error) error {
-		lock.Lock()
-		defer lock.Unlock()
-		return run(ctx)
-	}}
 }
 
 // command 为当前填写人和原单登记单独的业务命令。

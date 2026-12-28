@@ -16,6 +16,11 @@ func TestPER0016P94Confirm(t *testing.T) {
 	for form, permission := range map[string]string{"term": "regularize", "exit": "exit"} {
 		t.Run(form, func(t *testing.T) {
 			a := setupTermCatalog(t, revisions46)
+			// 登记离职必须有待截止的工作主号和继续保留的公司主号。
+			if form == "exit" {
+				originalUse0033(t, a)
+				require.Equal(t, 2, a.db.Client.HcmPerStaffUse.Query().CountX(viewer.NewSystemViewerContext(t.Context())))
+			}
 			next := a.approvalAgent(t, permission, form+"_takeover", form+"_approve")
 			reasonVault0016(t, next)
 			sent := a.replaced94(t, next, form, permission)
@@ -94,6 +99,8 @@ func (a *termEnv) closedJob94(t *testing.T) {
 	require.NotNil(t, job.ValidUntil)
 	require.True(t, job.ValidUntil.Equal(a.day))
 	require.Equal(t, len(exitList()), db.HcmPerHandoff.Query().CountX(ctx))
+	// 仅该次工作主号截止，公司主号仍归原人。
+	(&closing0017{termEnv: a}).exitNumber0030(t, job)
 }
 
 // nextID94 使用接手人登录账号查实当前用户编号。

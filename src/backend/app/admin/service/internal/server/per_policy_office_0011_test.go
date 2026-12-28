@@ -151,16 +151,30 @@ func pendingLock11(t *testing.T) {
 	}
 }
 
-// TestPER0011WarningError 只令资格计算所需的自然人名单读取失败，不能静默核准或写入空提示。
+// TestPER0011WarningError 独立性与替补人数均依赖归并链，任何一次读取失败都不能核准。
 func TestPER0011WarningError(t *testing.T) {
+	t.Run("命令准入", func(t *testing.T) { checkRosterFailure11(t, 1) })
+	t.Run("决定复核", func(t *testing.T) { checkRosterFailure11(t, 2) })
+	t.Run("审批资格", func(t *testing.T) { checkRosterFailure11(t, 3) })
+}
+
+// checkRosterFailure11 独立性检查透传读取错误，资格回调失败则按无权拒绝。
+func checkRosterFailure11(t *testing.T, at int32) {
 	a := ruleOffice11(t)
 	q := a.routeDecision11(t, object{"mode": "PERSON", "personKey": "m2"})
 	checker := configActor11(t, a.checker)
 	before := a.policyWrites11(t)
-	failed := failPolicyRoster11(a)
+	fault := errors.New("合成名单暂不可读")
+	reads := failPolicyRoster11(a, at, fault)
+	want := fault
+	if at == 3 {
+		want = roles.ErrForbidden
+	}
+	// 拒绝须发生在指定环节，且原件仍可按原号办理。
 	out, err := checker.ConfigurePolicy(t.Context(), q)
-	if !failed.Load() || out != nil || !errors.Is(err, roles.ErrForbidden) || a.policyWrites11(t) != before {
-		t.Fatal("提示所需的归并关系读取失败仍可核准", err)
+	row := a.db.Client.HcmPerPolicy.GetX(viewer.NewSystemViewerContext(t.Context()), q.Decision.ID)
+	if reads.Load() != at || out != nil || !errors.Is(err, want) || a.policyWrites11(t) != before || row.State != "REQUESTED" {
+		t.Fatal("归并查询失败未按预期拒绝或回滚", reads.Load(), row.State, err)
 	}
 	// 恢复原依据后同号可重试且只记当次真实提示。
 	out, err = checker.ConfigurePolicy(t.Context(), q)
@@ -168,17 +182,18 @@ func TestPER0011WarningError(t *testing.T) {
 	requireWarnings11(t, out, `[{"code":"PER_POLICY_NO_BACKUP","step":1}]`)
 }
 
-// failPolicyRoster11 只对按企业读取审批归并链的那一次查询注入错误，不替换核验回调或授权数据。
-func failPolicyRoster11(a *approvalEnv) *atomic.Bool {
-	var failed atomic.Bool
+// failPolicyRoster11 对共用归并链查询的指定一次注入故障，不替换核验回调或授权数据。
+func failPolicyRoster11(a *approvalEnv, at int32, fault error) *atomic.Int32 {
+	var reads atomic.Int32
+	fields := []string{hcmperperson.FieldID, hcmperperson.FieldPersonKey, hcmperperson.FieldCanonicalID, hcmperperson.FieldState}
 	a.db.Client.HcmPerPerson.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
 		return ent.QuerierFunc(func(c context.Context, q ent.Query) (ent.Value, error) {
 			x := entgo.QueryFromContext(c)
-			if x != nil && x.Op == entgo.OpQueryAll && slices.Equal(x.Fields, []string{hcmperperson.FieldID, hcmperperson.FieldPersonKey, hcmperperson.FieldCanonicalID, hcmperperson.FieldState}) && !failed.Swap(true) {
-				return nil, errors.New("合成名单暂不可读")
+			if x != nil && x.Op == entgo.OpQueryAll && slices.Equal(x.Fields, fields) && reads.Add(1) == at {
+				return nil, fault
 			}
 			return next.Query(c, q)
 		})
 	}))
-	return &failed
+	return &reads
 }

@@ -17,7 +17,7 @@ func termAction(axis string) string {
 		return "resolve"
 	case "EXIT":
 		return "exit"
-	case "SECONDMENT", "PART_TIME":
+	case "SECONDMENT", "PART_TIME", "END_PART", "END_SUPPORT":
 		return "secondment"
 	case "TRANSFER":
 		return "transfer"
@@ -26,6 +26,8 @@ func termAction(axis string) string {
 		return "regularize"
 	case "GRADE":
 		return "promote"
+	case "RELATION":
+		return "relation_change"
 	case "PAY_BASIS":
 		return "pay_change"
 	}
@@ -34,20 +36,40 @@ func termAction(axis string) string {
 
 // termFields 只有对应异动动作才能写属性，一般入职和其他异动不授予资格。
 func (t *approvalTicket) termFields(q *policy.Request) {
-	if t.body.Term.Axis == "TRANSFER" || additionalAssignment(t.body.Term.Axis) {
+	if t.body.Term.Axis == "TRANSFER" || additionalAssignment(t.body.Term.Axis) || endAssignment(t.body.Term.Axis) {
 		transferFields(q, termAction(t.body.Term.Axis))
 		return
 	}
 	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
-	if t.body.Pair != nil && (q.Action == "entry" || q.Action == "approve") {
-		q.Fields["name"], q.Fields["identity.number"] = "read", "read"
+	if t.specialFields(q) {
+		return
 	}
+	// 首次发起按属性轴改写提交动作，其余照常挂到表单动作后。
 	if q.Action == "entry" {
 		q.Action = termAction(t.body.Term.Axis)
 		q.Fields["term"] = "write"
 		return
 	}
 	q.Action = t.body.form() + "_" + q.Action
+	t.restoreApproval(q)
+}
+
+// specialFields 合拆只读双方身份，调薪只核工资字段，关联送审独立授权。
+func (t *approvalTicket) specialFields(q *policy.Request) bool {
+	if t.body.Pair != nil && (q.Action == "entry" || q.Action == "approve") {
+		q.Fields["name"], q.Fields["identity.number"] = "read", "read"
+	}
+	// 只在发起和终审时要求工资字段，执行人仅有到期确认权。
+	if t.salaryMove() && (q.Action == "entry" || q.Action == "approve") {
+		salaryFields(q)
+		return true
+	}
+	// 关联送审不能重写为原始离职发起。
+	if q.Action == "reschedule_exit" || q.Action == "cancel_exit" || q.Action == "restore_exit" {
+		q.Fields["term"], q.Flow = "write", "submit"
+		return true
+	}
+	return false
 }
 
 // personnelTitle 不把异动待办误标为入职。
@@ -55,13 +77,19 @@ func (t *approvalTicket) personnelTitle() string {
 	if t.body.Term == nil {
 		return "人工入职"
 	}
-	return map[string]string{"RESOLUTION": "身份更正", "EXIT": "离职", "SECONDMENT": "跨店支援", "PART_TIME": "兼职", "TRANSFER": "调店与雇主转移", "STATUS": "试用转正", "GRADE": "晋级", "PAY_BASIS": "调薪交接"}[t.body.Term.Axis]
+	return map[string]string{"RELATION": "转全职", "RESOLUTION": "身份更正", "EXIT": "离职", "SECONDMENT": "跨店支援", "PART_TIME": "兼职", "END_PART": "提前结束兼职", "END_SUPPORT": "提前结束支援", "TRANSFER": "调店与雇主转移", "STATUS": "试用转正", "GRADE": "晋级", "PAY_BASIS": "调薪交接"}[t.body.Term.Axis]
 }
 
 // sourceKind 同雇佣的三条属性轴分别防重。
 func (t *approvalTicket) sourceKind() string {
+	if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" {
+		return "ENTRY_DATE"
+	}
 	if t.body.History != nil {
 		return "HISTORY"
+	}
+	if t.body.Profile != nil {
+		return "IDENTITY"
 	}
 	if t.body.Term != nil {
 		return t.body.Term.Axis
@@ -89,6 +117,9 @@ func (t *approvalTicket) termPrefix() string { return orgDigest(t.body.Term.Job)
 // claimKey 同一雇佣的独立原单可以顺序生效，原单自身的改版仍须走更正。
 func (t *approvalTicket) claimKey() string {
 	if t.body.Term != nil {
+		if t.body.Replacement != nil {
+			return t.termPrefix() + orgDigest("EXIT_REPLACE", t.row.CaseID)
+		}
 		return t.termPrefix() + t.body.Key
 	}
 	return t.body.Key
@@ -100,8 +131,27 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 	if p == nil {
 		return
 	}
+	if l := t.body.ExitLink; l != nil {
+		out.TermAxis, out.EmploymentNo, out.AssignmentLast = l.Action, p.Job, l.Last
+		return
+	}
 	out.TermAxis, out.EmploymentNo, out.TermValue, out.EffectiveOn = p.Axis, p.Job, p.Value, p.Day
+	// 提前结束回读原自然止日，所选末日仍在生效日字段。
+	if endAssignment(p.Axis) {
+		out.AssignmentLast = p.NaturalLast
+	}
+	// 工资密文引用和未获权的离职原因都不进入回执。
+	if t.salaryMove() || p.Axis == "EXIT" && t.owners != nil && !t.showExitReason {
+		out.TermValue = ""
+	}
 	// 离职与接收回执使用各自的核准字段。
+	t.showTermResult(out)
+}
+
+// showTermResult 交接指令只投影原业务凭据。
+func (t *approvalTicket) showTermResult(out *api.PersonnelApprovalReceipt) {
+	p := t.body.Term
+	// 合拆首次建单只核对双方身份，不展示被并入方的身份更正明细。
 	if p.Resolution != nil && t.body.Pair == nil {
 		out.ResolutionItems = p.Resolution.Receipt()
 	}

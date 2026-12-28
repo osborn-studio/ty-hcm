@@ -47,7 +47,7 @@ func (x *policyDesk) rosterCoverage(s *capacityPolicy, row *ent.HcmPerPostVersio
 
 // heldUnits 释放的纯预占不再占位，已转实的历史仍按实际日期计算。有限后版不得遗落更晚的预留。
 func (x *policyDesk) heldUnits(s *capacityPolicy) error {
-	rows, err := x.tx.HcmPerSeat.Query().Where(u.TenantID(x.Tenant), u.QuotaKey(s.Quota), u.SupersededByIsNil(),
+	rows, err := x.tx.HcmPerSeat.Query().Where(SeatPeriod, u.TenantID(x.Tenant), u.QuotaKey(s.Quota), u.SupersededByIsNil(),
 		u.Or(u.StateIn("HELD", "USED"), u.SegmentIDNotNil()), u.Or(u.ValidUntilIsNil(), u.ValidUntilGT(x.next.ValidFrom))).
 		Order(ent.Asc(u.FieldID)).ForShare().All(x.ctx)
 	if err != nil {

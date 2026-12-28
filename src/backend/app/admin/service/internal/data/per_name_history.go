@@ -17,6 +17,9 @@ func (p NamePacket) nameBatch(ctx context.Context, tx *ent.Tx) (*viewFrame, erro
 		return nil, roles.ErrConflict
 	}
 	set, err := r.Revision(ctx, tx, per.ViewRequest{Route: v})
+	if err == errNameDocumentMissing {
+		return nil, err
+	}
 	if err != nil || p.Command.CanViewName() != nil {
 		return nil, roles.ErrConflict
 	}
@@ -28,7 +31,7 @@ func (p NamePacket) nameBatch(ctx context.Context, tx *ent.Tx) (*viewFrame, erro
 	if len(files) == 0 {
 		return p.rosterFrame(ctx, tx)
 	}
-	return r.authorized(ctx, tx, v, set)
+	return p.withNewID(ctx, tx, set)
 }
 
 // nameScopes 在内存中重算单件展示时的授权、文件版次及用途摘要。

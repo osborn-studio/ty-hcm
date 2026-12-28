@@ -32,6 +32,12 @@ func startNameFormal0037(t *testing.T) *formal0037 {
 // startNameFormalWith0037 按需扩展目录后启动正式入职环境，权限仍走正式直授。
 func startNameFormalWith0037(t *testing.T, extend func([]object) []object) *formal0037 {
 	t.Helper()
+	return startNameGrants28(t, extend, nil)
+}
+
+// startNameGrants28 正式切换前允许以原审批流程配置本例所需的额外核对来源。
+func startNameGrants28(t *testing.T, extend func([]object) []object, more func(*approvalEnv)) *formal0037 {
+	t.Helper()
 	t.Setenv(legacySwitch18, "1")
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
 	dir := t.TempDir()
@@ -49,6 +55,9 @@ func startNameFormalWith0037(t *testing.T, extend func([]object) []object) *form
 	a := approvalChecker(t, &matchEnv{"4001", f, perLoginHTTP(t, f, login), book, dir})
 	perDirect(t, f, a.account, per.ConfigConfirm)
 	perDirect(t, f, a.account, "checkName")
+	if more != nil {
+		more(a)
+	}
 	return options.begin0037(t, a, ctx)
 }
 
@@ -69,7 +78,7 @@ func TestPER0028FirstDispatchHTTP(t *testing.T) {
 	require.NotEmpty(t, task.Originals)
 	nameHTTP28(x)
 	decideName28(t, x.checker, task)
-	verifyPhotoFields28(t, v)
+	v.verifyAllEntries37(t)
 	approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 }
 

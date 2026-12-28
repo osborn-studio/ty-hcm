@@ -17,13 +17,14 @@ import (
 
 // nameCopyBatch 一次装载整组来源，避免逐候选查询数据库。
 type nameCopyBatch struct {
-	openings map[int64]nameOpening // 名单办成链
-	files    map[int64][]per.Original
-	applied  map[int64]*ent.HcmPerDocket // 已核准的原名册
-	missing  map[int64]string            // 逐人核实的缺件状态
-	assets   map[int64]*ent.HcmPerAsset
-	secrets  map[int64]*ent.HcmPerSecret
-	uses     []*ent.HcmPerRetention
+	permitted map[int64][]*ent.HcmPerRetention // 事务内动态核准的源件用途，按密文归集
+	openings  map[int64]nameOpening            // 名单办成链
+	files     map[int64][]per.Original
+	applied   map[int64]*ent.HcmPerDocket // 已核准的原名册
+	missing   map[int64]string            // 逐人核实的缺件状态
+	assets    map[int64]*ent.HcmPerAsset
+	secrets   map[int64]*ent.HcmPerSecret
+	uses      []*ent.HcmPerRetention
 }
 
 // loadNameCopyBatch 只取候选已办成单中仍有效的证件原件。
@@ -68,16 +69,14 @@ func (b *nameCopyBatch) state(person int64) string {
 
 // photoHistory 批量重查原单和人员名下的证件密文，禁用、封闭、读取失败均不能推断为已清除。
 func (b *nameCopyBatch) photoHistory(ctx context.Context, tx *ent.Tx, tenant int64) error {
-	var people, cases, refs []int64
-	owners := map[int64]int64{}
+	var people, cases []int64
+	owners := map[int64]*ent.HcmPerDocket{}
 	for person, doc := range b.applied {
 		people = append(people, person)
 		cases = append(cases, doc.CaseID)
-		owners[doc.CaseID] = person
-		for _, file := range b.files[person] {
-			refs = append(refs, file.Secret)
-		}
+		owners[doc.CaseID] = doc
 	}
+	_, refs := b.sourceIDs()
 	if len(people) == 0 {
 		return nil
 	}
@@ -86,13 +85,16 @@ func (b *nameCopyBatch) photoHistory(ctx context.Context, tx *ent.Tx, tenant int
 	if err != nil {
 		return err
 	}
-	b.classifyMissing(rows, owners)
-	return nil
+	copies, err := isolateNameCopies(ctx, tx, owners, rows)
+	if err == nil {
+		b.classifyMissing(rows, owners, copies)
+	}
+	return err
 }
 
 // photoStates 批量核清除终态与密文载体是否一致，不把证件密文读入核对服务。
 func photoStates(ctx context.Context, q *ent.HcmPerSecretQuery) ([]*ent.HcmPerSecret, error) {
-	rows, err := q.Clone().Select(s.FieldID, s.FieldPersonID, s.FieldCaseID, s.FieldEraseState, s.FieldEraseEpoch, s.FieldPurgedAt).All(ctx)
+	rows, err := q.Clone().Select(s.FieldID, s.FieldTenantID, s.FieldCommandID, s.FieldPersonID, s.FieldCaseID, s.FieldEraseState, s.FieldEraseEpoch, s.FieldPurgedAt).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -114,14 +116,14 @@ func photoStates(ctx context.Context, q *ent.HcmPerSecretQuery) ([]*ent.HcmPerSe
 }
 
 // classifyMissing 未收须有已办成的名册，清除须有对应的终态与完成时间。
-func (b *nameCopyBatch) classifyMissing(rows []*ent.HcmPerSecret, owners map[int64]int64) {
+func (b *nameCopyBatch) classifyMissing(rows []*ent.HcmPerSecret, owners map[int64]*ent.HcmPerDocket, copies map[int64]bool) {
 	byPerson := map[int64][]*ent.HcmPerSecret{}
 	for _, row := range rows {
 		if row.PersonID != nil {
 			byPerson[*row.PersonID] = append(byPerson[*row.PersonID], row)
 		}
-		if row.CaseID != nil {
-			person := owners[*row.CaseID]
+		if row.CaseID != nil && !copies[row.ID] && owners[*row.CaseID] != nil {
+			person := *owners[*row.CaseID].PersonID
 			byPerson[person] = append(byPerson[person], row)
 		}
 	}
@@ -261,6 +263,9 @@ type nameCopyRun struct {
 func (b *nameCopyBatch) copy(ctx context.Context, tx *ent.Tx, in nameCopyRun) error {
 	if in.target == nil || in.person == nil || in.person.TenantID != in.target.TenantID || !b.has(in.person.ID) {
 		return roles.ErrConflict
+	}
+	if err := b.permitCopies(ctx, tx, in); err != nil {
+		return err
 	}
 	if in.repo.Keys.guardWriter(ctx, tx, in.target.TenantID, "ASSET") != nil {
 		return errSecret

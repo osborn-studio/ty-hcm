@@ -76,6 +76,10 @@ func regularize0017(t *testing.T, sealed bool, kind string) *closing0017 {
 // registerAs 登记已送审的原单，锁期分类仍由冻结表单决定。
 func (a *closing0017) registerAs(t *testing.T, kind string) {
 	t.Helper()
+	// 旧登记模拟正式离职的前提，其他事项不改变授权模式。
+	if kind == "EXIT" {
+		legacyExitInventory(t, a.fixture)
+	}
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	r := a.row
 	p := db.HcmPerPerson.Query().OnlyX(ctx)
@@ -368,7 +372,7 @@ func exitClosingItems(items []object) []object {
 	for _, action := range []string{"exit_execute", "exit_terminate"} {
 		items = append(items, object{"id": "per." + action, "resource": "personnel", "action": action, "name": "离职" + action, "objects": items[0]["objects"], "profile": profile})
 	}
-	return items
+	return addReplacementItems0054(confirmItems51(items))
 }
 
 // exit0017 离职单由真实发起、送审、登记和批准产生，只有处置权由合成账号提供。

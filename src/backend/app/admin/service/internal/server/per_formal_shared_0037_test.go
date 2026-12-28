@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -33,8 +32,16 @@ func (x *formal0037) existing0037(t *testing.T) {
 	if x.person.Existing == 0 {
 		return
 	}
+	x.prior = x.known0037(t, x.person.Existing)
+	p := x.prior.person
+	x.person.Subject, x.person.Login, x.person.Name = p.PersonKey, "", ""
+}
+
+// known0037 按已生效原单取人员、来源和本人账号，发单和授权共用同一核实。
+func (x *formal0037) known0037(t *testing.T, id int64) *known0037 {
+	t.Helper()
 	db, ctx := x.db.Client, x.ctx
-	p := db.HcmPerPerson.GetX(ctx, x.person.Existing)
+	p := db.HcmPerPerson.GetX(ctx, id)
 	d := db.HcmPerDocket.Query().Where(hcmperdocket.RevisionID(p.RevisionID), hcmperdocket.PersonID(p.ID), hcmperdocket.Stage("APPLIED")).OnlyX(ctx)
 	a := db.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(d.CaseID), hcmperentryaccess.BindingIDNotNil()).OnlyX(ctx)
 	// 既有绑定必须属于当前人员，账号代次由平台再次核准。
@@ -42,8 +49,7 @@ func (x *formal0037) existing0037(t *testing.T) {
 	require.Equal(t, p.PersonKey, b.PersonKey)
 	require.Nil(t, b.EndedAt)
 	epoch := db.HcmAccountEpoch.GetX(ctx, a.UserID)
-	x.prior = &known0037{person: p, source: d, owner: data.EntryOwner{User: uint32(a.UserID), Member: uint32(a.MemberID), Binding: b.ID, Epoch: epoch.Version}}
-	x.person.Subject, x.person.Login, x.person.Name = p.PersonKey, "", ""
+	return &known0037{person: p, source: d, owner: data.EntryOwner{User: uint32(a.UserID), Member: uint32(a.MemberID), Binding: b.ID, Epoch: epoch.Version}}
 }
 
 // account0037 原账号与开户用同一企业锁，不能按姓名推断归属。
@@ -62,7 +68,6 @@ func (x *formal0037) identify0037(tx *ent.Tx, a *data.EntryRegistration) error {
 	}
 	d := x.prior.source
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	q, err := o.store.EntryCandidate(x.ctx, tx, d)
 	if err != nil {
 		return fmt.Errorf("原件匹配 %w", err)
@@ -124,30 +129,6 @@ func (x *formal0037) session0037(t *testing.T, v *intake0035) identity.EntryScop
 	return v.activate0037(t, x.maker.User.UserID, x.logins[key])
 }
 
-// reuse0037 锁内回读现值，只允许确认姓名、证件、手机和本人卡的现版。
-func (v *intake0035) reuse0037(t *testing.T, s identity.EntryScope) data.EntryMaterials {
-	t.Helper()
-	ctx := v.ctx
-	var f data.EntryForm
-	ensure(t, roles.AttemptTransaction(ctx, v.db.Client, func(tx *ent.Tx) error {
-		if _, err := roles.LockPersonnel(ctx, tx, v.store.Session, roles.AccountOperation{}); err != nil {
-			return err
-		}
-		var err error
-		f, err = data.LoadEntryForm(ctx, tx, s, time.Now().UTC())
-		return err
-	}).Err)
-	v.d = v.db.Client.HcmPerDocket.GetX(ctx, v.d.ID)
-	// 不再输入个人资料，照片按新单权限另行补交。
-	w := data.SelfWrite{Session: s, Target: f.Target, Store: v.store, Confirm: map[string]int64{}}
-	for key := range (formalApplicant0037{}).details0037() {
-		require.False(t, f.CanEdit(key))
-		require.True(t, f.Content.SharedConfirmation(key), key)
-		w.Confirm[key] = f.Content.Fields[key].Edition
-	}
-	return data.EntryMaterials{Store: v.store, Write: w, Command: v.command(t, "PER_SELF_SAVE").ID}
-}
-
 // TestPER0037FormalShared 两家公司、同一名在职员工，两份独立雇佣，不得另发人员号或改变共用资料现值。
 func TestPER0037FormalShared(t *testing.T) {
 	x := startFormal0037(t)
@@ -204,5 +185,15 @@ func (x *formal0037) checkWorkUses0037(t *testing.T, j *ent.HcmPerEmployment, id
 	ensure(t, json.Unmarshal(next.Form, &f))
 	for _, image := range []int64{f.Originals.Files[0].Secret, f.Card.Secret} {
 		require.Equal(t, &next.CaseID, db.HcmPerSecret.GetX(ctx, image).CaseID)
+	}
+}
+
+// checkSharedFields0037 从本人页面逐项核对共用字段只读且有本次需要确认的版本。
+func checkSharedFields0037(t *testing.T, view object, values map[string]string) {
+	t.Helper()
+	confirm, _ := view["confirm"].(object)
+	for key := range values {
+		require.NotContains(t, view["allowed"], key)
+		require.NotEmpty(t, confirm[key], key)
 	}
 }

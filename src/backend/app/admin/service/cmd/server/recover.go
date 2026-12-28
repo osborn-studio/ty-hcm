@@ -17,10 +17,12 @@ func options(args []string) (bool, error) {
 		return false, nil
 	}
 	// 每个命令只接受来自独立环境变量的参数。
-	if len(args) == 1 && (args[0] == "init-local" || args[0] == "recover-admin") {
+	if len(args) == 1 && (args[0] == "init-local" || args[0] == "recover-admin" || args[0] == "recover-personnel-purge" || args[0] == "personnel-config" ||
+		args[0] == "per-conversion-trial" || args[0] == "per-conversion-transfer" ||
+		args[0] == "per-key-reseal" || args[0] == "per-key-retire") {
 		return args[0] == "init-local", nil
 	}
-	return false, errors.New("只支持 init-local、recover-admin 或无参数启动")
+	return false, errors.New("只支持 init-local、recover-admin、recover-personnel-purge、personnel-config、受控维护命令或无参数启动")
 }
 
 // recoveryInput 未获批准时不可使用初始化配置兜底。

@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -236,7 +237,7 @@ func (t *approvalTicket) nameScope(op *perstore.Takeover, handler flow.Actor) ([
 	if m == nil || workActor(m) != handler || !t.permit(m, "entry", "submit", "DRAFT") {
 		return nil, ErrForbidden
 	}
-	rows, err := t.latestNames(op)
+	rows, err := t.scopedNames(op)
 	if err != nil {
 		return nil, err
 	}
@@ -245,6 +246,27 @@ func (t *approvalTicket) nameScope(op *perstore.Takeover, handler flow.Actor) ([
 		return nil, ErrForbidden
 	}
 	return rows, nil
+}
+
+// scopedNames 正式单只在未开始填写或本事务刚复核了无待核组时无需再次查源。
+func (t *approvalTicket) scopedNames(op *perstore.Takeover) ([]*ent.HcmPerPerson, error) {
+	if t.body.Issued != nil && len(op.Names) == 0 {
+		// ConfirmNames 已按最新密封资料装入全部相关门店，唯一命中仍须核权。
+		if op.NameBasis != "" || t.unfilledIssue(op.Docket) {
+			return nil, nil
+		}
+	}
+	return t.latestNames(op)
+}
+
+// unfilledIssue 首次发单仅有核准安排，尚无本人资料、历史档案或查重结论。
+func (t *approvalTicket) unfilledIssue(d *ent.HcmPerDocket) bool {
+	if d.Stage != "FILL" || d.PersonID != nil || d.MatchEpoch != 1 || t.row.RevisionNo != 1 {
+		return false
+	}
+	// 不把解析失败或已密封部分字段的办理稿视为空稿。
+	var f data.FormContent
+	return json.Unmarshal(d.Form, &f) == nil && f.Offer == t.body.Issued.Offer && f.Revision == 0 && len(f.Fields) == 0 && f.Truth == 0
 }
 
 // latestNames 自填来源按本单密封资料重建，其他来源仍读核准目录。
@@ -350,10 +372,10 @@ func (t *approvalTicket) nameReviewers(op *perstore.Takeover, rows []*ent.HcmPer
 	}
 	// 先排除关联自然人，再独立核实其是否覆盖整组候选。
 	for _, member := range t.team.Members {
-		if blocked[t.partyRoot(member.Person)] || !t.coversCandidates(member, op.Stores) {
+		if blocked[t.partyRoot(member.Person)] {
 			continue
 		}
-		op.Reviewers = append(op.Reviewers, t.nameSources(member)...)
+		op.Reviewers = append(op.Reviewers, t.scopedNameSources(member, op.Stores)...)
 	}
 	// 映射迭代顺序不得影响预览签署。
 	slices.SortFunc(op.Reviewers, func(a, b perstore.NameSource) int { return strings.Compare(a.Digest, b.Digest) })

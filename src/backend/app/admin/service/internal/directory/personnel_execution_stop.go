@@ -11,7 +11,6 @@ import (
 	f "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	h "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	policy "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
-	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -20,14 +19,16 @@ import (
 
 // EntryStopFacts 预览到签署必须保持一致的到岗、交接和未转实余额。
 type EntryStopFacts struct {
-	Report     *ent.HcmPerArrival  // 本次实到
-	Inspection *ent.HcmPerArrival  // 最近亲验
-	Followup   *ent.HcmPerFollowup // 当日工作核实与交接
-	Proof      *ent.HcmPerEvidence // 已登记的跟进依据
-	Number     bool                // 原号额未使用
-	Seat       bool                // 原席位仍预留
-	Exhausted  bool                // 公司双核号尽且无可沿用旧号
-	LockFinal  bool                // 实到期间确受锁且不存在待核更正
+	rows       []*ent.HcmPerArrival // 锁内原单事实，仅供本次核实使用
+	Correction *ent.HcmPerArrival   // 核实批准资料有误的结论版
+	Report     *ent.HcmPerArrival   // 本次实到
+	Inspection *ent.HcmPerArrival   // 最近亲验
+	Followup   *ent.HcmPerFollowup  // 当日工作核实与交接
+	Proof      *ent.HcmPerEvidence  // 已登记的跟进依据
+	Number     bool                 // 原号额未使用
+	Seat       bool                 // 原席位仍预留
+	Exhausted  bool                 // 公司双核号尽且无可沿用旧号
+	LockFinal  bool                 // 实到期间确受锁且不存在待核更正
 }
 
 // EntryStop 只在实际签署人登录的上下文里交服务层复用独立终止规则。
@@ -86,23 +87,58 @@ func (t *entryExecution) reviewStop(p flow.PersonnelExecutionReview) error {
 
 // readStop 原单所有代均不能有争议或无法关联的报到。已确认的旧尝试仍需查清出勤。
 func (t *entryExecution) readStop() error {
+	if t.stop == nil {
+		return ErrConflict
+	}
+	if err := t.stop.ReadVisits(t.stop.rows, t.registered.Docket.RevisionID); err != nil {
+		return err
+	}
+	return t.stopChecks()
+}
+
+// stopRows 持锁读取本单全部报到、消息和核实事实。
+func (t *entryExecution) stopRows() ([]*ent.HcmPerArrival, error) {
 	d := t.registered.Docket
 	rows, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID)).Order(ent.Asc(a.FieldFactNo), ent.Asc(a.FieldID)).ForShare().All(t.ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	t.stop = &EntryStopFacts{Exhausted: t.exhaustion != nil}
+	return rows, nil
+}
+
+// ReadVisits 终止和重开共用原修订核对，拒绝未核清的消息与异议。
+func (v *EntryStopFacts) ReadVisits(rows []*ent.HcmPerArrival, revision int64) error {
+	// 关单与旧单重开都必须先补报真实到店日，不能把已来消息当作缺勤。
+	if needsArrivalReport(rows, revision) {
+		return ErrConflict
+	}
 	for _, r := range rows {
-		if r.RevisionID != d.RevisionID || !t.stop.consider(r) {
+		// 终止只处理当前修订事实。
+		if r.RevisionID != revision {
+			return ErrConflict
+		}
+		// 核清的消息、异议和结论不参与报到事实判定。
+		if arrivalStopIgnore(rows, r) {
+			continue
+		}
+		// 其余事实必须是唯一报到及其后续亲验。
+		if !v.consider(r) {
 			return ErrConflict
 		}
 	}
-	// 有确认却查不到原报到，绝不是未到。
+	return nil
+}
+
+// stopChecks 有确认却查不到原报到，绝不是未到；已报到须查清当日出勤。
+func (t *entryExecution) stopChecks() error {
 	if t.stop.Report == nil && t.registered.Confirmation != nil {
 		return ErrConflict
 	}
 	if t.stop.Report != nil {
-		if err = t.stopAttendance(t.stop.Report); err != nil {
+		if err := t.stop.ReadAttendance(t.ctx, t.Tx, t.registered.Docket); err != nil {
+			return err
+		}
+		if err := t.finalLock(t.stop.Report); err != nil {
 			return err
 		}
 	}
@@ -172,12 +208,12 @@ func (v *EntryStopFacts) consider(r *ent.HcmPerArrival) bool {
 	return true
 }
 
-// stopAttendance 只读本次报到当日、尚未被更正的出勤核实和交接，不把投递完成当作结清。
-func (t *entryExecution) stopAttendance(r *ent.HcmPerArrival) error {
-	d := t.registered.Docket
-	row, err := t.Tx.HcmPerFollowup.Query().Where(f.TenantID(d.TenantID), f.BookID(d.BookID), f.CaseID(d.CaseID), f.RevisionID(d.RevisionID),
+// ReadAttendance 只读本次报到当日、尚未被更正的出勤核实和交接，不把投递完成当作结清。
+func (v *EntryStopFacts) ReadAttendance(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
+	r := v.Report
+	row, err := tx.HcmPerFollowup.Query().Where(f.TenantID(d.TenantID), f.BookID(d.BookID), f.CaseID(d.CaseID), f.RevisionID(d.RevisionID),
 		f.SubjectKey(d.SubjectKey), f.CompanyKey(d.CompanyKey), f.EpisodeKey(r.EpisodeKey), f.ArrivalID(r.ID), f.EmploymentIDIsNil(),
-		f.Kind("ATTENDANCE"), f.FromDay(*r.ActualDay), f.UntilDay(r.ActualDay.AddDate(0, 0, 1)), f.SupersededAtIsNil()).ForShare().Only(t.ctx)
+		f.Kind("ATTENDANCE"), f.FromDay(*r.ActualDay), f.UntilDay(r.ActualDay.AddDate(0, 0, 1)), f.SupersededAtIsNil()).ForShare().Only(ctx)
 	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
 		return ErrConflict
 	}
@@ -185,13 +221,13 @@ func (t *entryExecution) stopAttendance(r *ent.HcmPerArrival) error {
 		return err
 	}
 	// 跟进必须包含原登记凭据，不能把孤立的待处理行当作已核实。
-	proof, err := t.Tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID),
-		e.FollowupID(row.ID), e.Edition(row.Edition), e.ProofKind("REGISTER")).ForShare().Only(t.ctx)
+	proof, err := tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID),
+		e.FollowupID(row.ID), e.Edition(row.Edition), e.ProofKind("REGISTER")).ForShare().Only(ctx)
 	if err != nil {
 		return err
 	}
-	t.stop.Followup, t.stop.Proof = row, proof
-	return t.finalLock(r)
+	v.Followup, v.Proof = row, proof
+	return nil
 }
 
 // stopHolds 同修订用过的号或已生效的席位须先查清，不得以终止覆盖。
@@ -199,19 +235,12 @@ func (t *entryExecution) stopHolds() error {
 	if err := t.unappliedEntry(); err != nil {
 		return err
 	}
-	d := t.registered.Docket
-	seats, err := t.Tx.HcmPerSeat.Query().Where(s.TenantID(d.TenantID), s.RevisionID(d.RevisionID), s.SupersededByIsNil()).ForShare().All(t.ctx)
+	seats, err := t.seatDocument().ClosingSeats(t.ctx, t.Tx)
 	if err != nil {
-		return err
+		return seatError(err)
 	}
-	// 已退或免占不重复退，只归还仍在本修订预留的部分。
-	for _, r := range seats {
-		if r.State == "USED" {
-			return ErrConflict
-		}
-		t.stop.Seat = t.stop.Seat || r.State == "HELD"
-	}
-	return t.stopNumber(d)
+	t.stop.Seat = len(seats) > 0
+	return t.stopNumber(t.registered.Docket)
 }
 
 // stopNumber 首次写入和预览都不能消费已经归还的号额。
@@ -236,6 +265,9 @@ func (v EntryStopFacts) references() map[string]any {
 	if v.Report != nil {
 		p["state"], p["report"] = v.Report.Kind, v.Report.ID
 		p["handoff"], p["evidence"] = v.Followup.ID, v.Proof.ID
+	}
+	if v.Correction != nil {
+		p["correction"] = v.Correction.ID
 	}
 	if v.Inspection != nil {
 		p["inspection"] = v.Inspection.ID

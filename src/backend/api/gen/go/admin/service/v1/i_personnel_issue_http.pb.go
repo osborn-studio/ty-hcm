@@ -20,15 +20,37 @@ var _ = binding.EncodeURL
 
 const _ = http.SupportPackageIsVersion1
 
+const OperationPersonnelIssueDecideOldStaff = "/admin.service.v1.PersonnelIssue/DecideOldStaff"
+const OperationPersonnelIssueHandleEntryOwnership = "/admin.service.v1.PersonnelIssue/HandleEntryOwnership"
 const OperationPersonnelIssueIssuePersonnelEntry = "/admin.service.v1.PersonnelIssue/IssuePersonnelEntry"
+const OperationPersonnelIssueListOldStaff = "/admin.service.v1.PersonnelIssue/ListOldStaff"
+const OperationPersonnelIssuePrepareOldStaff = "/admin.service.v1.PersonnelIssue/PrepareOldStaff"
+const OperationPersonnelIssueShowOldStaff = "/admin.service.v1.PersonnelIssue/ShowOldStaff"
+const OperationPersonnelIssueUploadOldStaff = "/admin.service.v1.PersonnelIssue/UploadOldStaff"
+const OperationPersonnelIssueViewOldStaff = "/admin.service.v1.PersonnelIssue/ViewOldStaff"
 
 type PersonnelIssueHTTPServer interface {
+	DecideOldStaff(context.Context, *v1.OldStaffDecision) (*v1.OldStaffReply, error)
+	// HandleEntryOwnership 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+	HandleEntryOwnership(context.Context, *v1.EntryOwnershipRequest) (*v1.EntryOwnershipReply, error)
 	IssuePersonnelEntry(context.Context, *v1.PersonnelIssueRequest) (*v1.PersonnelIssueReply, error)
+	ListOldStaff(context.Context, *v1.OldStaffQuery) (*v1.OldStaffPage, error)
+	PrepareOldStaff(context.Context, *v1.OldStaffPreparation) (*v1.OldStaffReply, error)
+	ShowOldStaff(context.Context, *v1.OldStaffView) (*v1.OldStaffReply, error)
+	UploadOldStaff(context.Context, *v1.OldStaffUpload) (*v1.OldStaffReply, error)
+	ViewOldStaff(context.Context, *v1.OldStaffView) (*v1.OldStaffReply, error)
 }
 
 func RegisterPersonnelIssueHTTPServer(s *http.Server, srv PersonnelIssueHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel/drafts/issue", _PersonnelIssue_IssuePersonnelEntry0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/drafts/ownership", _PersonnelIssue_HandleEntryOwnership0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/old-staff/prepare", _PersonnelIssue_PrepareOldStaff0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/old-staff/upload", _PersonnelIssue_UploadOldStaff0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/old-staff/tasks", _PersonnelIssue_ListOldStaff0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/old-staff/view", _PersonnelIssue_ViewOldStaff0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/old-staff/shown", _PersonnelIssue_ShowOldStaff0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/old-staff/decide", _PersonnelIssue_DecideOldStaff0_HTTP_Handler(srv))
 }
 
 func _PersonnelIssue_IssuePersonnelEntry0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
@@ -53,8 +75,170 @@ func _PersonnelIssue_IssuePersonnelEntry0_HTTP_Handler(srv PersonnelIssueHTTPSer
 	}
 }
 
+func _PersonnelIssue_HandleEntryOwnership0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.EntryOwnershipRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssueHandleEntryOwnership)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.HandleEntryOwnership(ctx, req.(*v1.EntryOwnershipRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.EntryOwnershipReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelIssue_PrepareOldStaff0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.OldStaffPreparation
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssuePrepareOldStaff)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.PrepareOldStaff(ctx, req.(*v1.OldStaffPreparation))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.OldStaffReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelIssue_UploadOldStaff0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.OldStaffUpload
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssueUploadOldStaff)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.UploadOldStaff(ctx, req.(*v1.OldStaffUpload))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.OldStaffReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelIssue_ListOldStaff0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.OldStaffQuery
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssueListOldStaff)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ListOldStaff(ctx, req.(*v1.OldStaffQuery))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.OldStaffPage)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelIssue_ViewOldStaff0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.OldStaffView
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssueViewOldStaff)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ViewOldStaff(ctx, req.(*v1.OldStaffView))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.OldStaffReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelIssue_ShowOldStaff0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.OldStaffView
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssueShowOldStaff)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ShowOldStaff(ctx, req.(*v1.OldStaffView))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.OldStaffReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelIssue_DecideOldStaff0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.OldStaffDecision
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssueDecideOldStaff)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.DecideOldStaff(ctx, req.(*v1.OldStaffDecision))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.OldStaffReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelIssueHTTPClient interface {
+	DecideOldStaff(ctx context.Context, req *v1.OldStaffDecision, opts ...http.CallOption) (rsp *v1.OldStaffReply, err error)
+	// HandleEntryOwnership 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+	HandleEntryOwnership(ctx context.Context, req *v1.EntryOwnershipRequest, opts ...http.CallOption) (rsp *v1.EntryOwnershipReply, err error)
 	IssuePersonnelEntry(ctx context.Context, req *v1.PersonnelIssueRequest, opts ...http.CallOption) (rsp *v1.PersonnelIssueReply, err error)
+	ListOldStaff(ctx context.Context, req *v1.OldStaffQuery, opts ...http.CallOption) (rsp *v1.OldStaffPage, err error)
+	PrepareOldStaff(ctx context.Context, req *v1.OldStaffPreparation, opts ...http.CallOption) (rsp *v1.OldStaffReply, err error)
+	ShowOldStaff(ctx context.Context, req *v1.OldStaffView, opts ...http.CallOption) (rsp *v1.OldStaffReply, err error)
+	UploadOldStaff(ctx context.Context, req *v1.OldStaffUpload, opts ...http.CallOption) (rsp *v1.OldStaffReply, err error)
+	ViewOldStaff(ctx context.Context, req *v1.OldStaffView, opts ...http.CallOption) (rsp *v1.OldStaffReply, err error)
 }
 
 type PersonnelIssueHTTPClientImpl struct {
@@ -65,11 +249,103 @@ func NewPersonnelIssueHTTPClient(client *http.Client) PersonnelIssueHTTPClient {
 	return &PersonnelIssueHTTPClientImpl{client}
 }
 
+func (c *PersonnelIssueHTTPClientImpl) DecideOldStaff(ctx context.Context, in *v1.OldStaffDecision, opts ...http.CallOption) (*v1.OldStaffReply, error) {
+	var out v1.OldStaffReply
+	pattern := "/admin/v1/enterprise-personnel/old-staff/decide"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssueDecideOldStaff))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// HandleEntryOwnership 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+func (c *PersonnelIssueHTTPClientImpl) HandleEntryOwnership(ctx context.Context, in *v1.EntryOwnershipRequest, opts ...http.CallOption) (*v1.EntryOwnershipReply, error) {
+	var out v1.EntryOwnershipReply
+	pattern := "/admin/v1/enterprise-personnel/drafts/ownership"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssueHandleEntryOwnership))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *PersonnelIssueHTTPClientImpl) IssuePersonnelEntry(ctx context.Context, in *v1.PersonnelIssueRequest, opts ...http.CallOption) (*v1.PersonnelIssueReply, error) {
 	var out v1.PersonnelIssueReply
 	pattern := "/admin/v1/enterprise-personnel/drafts/issue"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelIssueIssuePersonnelEntry))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelIssueHTTPClientImpl) ListOldStaff(ctx context.Context, in *v1.OldStaffQuery, opts ...http.CallOption) (*v1.OldStaffPage, error) {
+	var out v1.OldStaffPage
+	pattern := "/admin/v1/enterprise-personnel/old-staff/tasks"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssueListOldStaff))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelIssueHTTPClientImpl) PrepareOldStaff(ctx context.Context, in *v1.OldStaffPreparation, opts ...http.CallOption) (*v1.OldStaffReply, error) {
+	var out v1.OldStaffReply
+	pattern := "/admin/v1/enterprise-personnel/old-staff/prepare"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssuePrepareOldStaff))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelIssueHTTPClientImpl) ShowOldStaff(ctx context.Context, in *v1.OldStaffView, opts ...http.CallOption) (*v1.OldStaffReply, error) {
+	var out v1.OldStaffReply
+	pattern := "/admin/v1/enterprise-personnel/old-staff/shown"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssueShowOldStaff))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelIssueHTTPClientImpl) UploadOldStaff(ctx context.Context, in *v1.OldStaffUpload, opts ...http.CallOption) (*v1.OldStaffReply, error) {
+	var out v1.OldStaffReply
+	pattern := "/admin/v1/enterprise-personnel/old-staff/upload"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssueUploadOldStaff))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelIssueHTTPClientImpl) ViewOldStaff(ctx context.Context, in *v1.OldStaffView, opts ...http.CallOption) (*v1.OldStaffReply, error) {
+	var out v1.OldStaffReply
+	pattern := "/admin/v1/enterprise-personnel/old-staff/view"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssueViewOldStaff))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

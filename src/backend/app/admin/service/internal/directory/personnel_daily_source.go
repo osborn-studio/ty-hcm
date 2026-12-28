@@ -49,6 +49,9 @@ func (x *rosterSession) readDay(s SelfAccess, q per.DailyQuery, vault data.Secre
 		return nil, roles.ErrInvalid
 	}
 	x.span = orgfacts.Period{From: q.Day, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+	// 详情查阅留痕绑定本次重验后的账号与自然人。
+	x.binding = binding
+	vault.Session = x.Actor
 	r := &dailyRead{rosterSession: x, vault: vault, rows: map[string]DailyAssignment{}, jobs: map[string]*ent.HcmPerEmployment{}, pending: map[int64]*ent.HcmPerDocket{}}
 	// 进度与已建档分开，不能用在职资格取待入职资料。
 	r.basis = RosterBasis{Today: x.access.q.Date, Principal: x.exportObject(binding), observation: q.Day}

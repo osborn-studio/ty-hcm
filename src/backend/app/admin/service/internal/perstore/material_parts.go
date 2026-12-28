@@ -2,10 +2,12 @@
 package perstore
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"strconv"
@@ -104,50 +106,92 @@ func (a PartArea) Sealed(key string) ([]byte, error) {
 
 // SweepParts 单轮只遍历一次私有根，删除已封闭上传的完整前缀及随机版本键。
 func SweepParts(tenant int64, ids []int64) error {
+	_, err := SweepPartPage(context.Background(), tenant, ids)
+	return err
+}
+
+// SweepPartPage 只有完整遍历私有根后才能确认成功前缀，目录读取失败时整页留待重试。
+func SweepPartPage(ctx context.Context, tenant int64, ids []int64) ([]int64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	root, err := materialRoot()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer cleanup.Finish(root.Close)
 	dir, err := root.Open(".")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer cleanup.Finish(dir.Close)
-	return scanParts(root, dir, tenant, ids)
+	// 跨目录读取批次累计失败，防止后续同前缀的成功删除覆盖早先失败。
+	page := partPage{ctx: ctx, tenant: tenant, ids: ids, failed: make(map[int64]error)}
+	if err := page.scanParts(root, dir); err != nil {
+		return nil, err
+	}
+	return page.confirmed()
+}
+
+// partPage 按上传前缀记录失败，任一版本未删除时整个上传不能回填。
+type partPage struct {
+	ctx    context.Context // 停机或预算耗尽时停止后续外删。
+	tenant int64           // 当前清扫企业。
+	ids    []int64         // 事务已封闭的上传。
+	failed map[int64]error // 尚不能确认删除的前缀。
+}
+
+// confirmed 返回可以独立回填的前缀，并上报本页首个失败。
+func (p partPage) confirmed() ([]int64, error) {
+	var cleared []int64
+	var first error
+	for _, id := range p.ids {
+		if err := p.failed[id]; err == nil {
+			cleared = append(cleared, id)
+		} else if first == nil {
+			first = err
+		}
+	}
+	return cleared, first
 }
 
 // scanParts 逐页扫描，目录之外和不合规范的键一律不动。
-func scanParts(root *os.Root, dir *os.File, tenant int64, ids []int64) error {
-	for {
+func (p partPage) scanParts(root *os.Root, dir fs.ReadDirFile) error {
+	for p.ctx.Err() == nil {
 		entries, read := dir.ReadDir(256)
 		if read != nil && !errors.Is(read, io.EOF) {
 			return read
 		}
-		if err := sweepEntries(root, tenant, ids, entries); err != nil {
-			return err
-		}
+		p.sweepEntries(root, entries)
 		if errors.Is(read, io.EOF) {
-			return nil
+			return p.ctx.Err()
 		}
 	}
+	// 中断时不交出部分成功清单，后续重新扫描确认。
+	return p.ctx.Err()
 }
 
 // sweepEntries 同名重复清除安全，其他错误保留封闭状态供下轮重试。
-func sweepEntries(root *os.Root, tenant int64, ids []int64, entries []os.DirEntry) error {
+func (p partPage) sweepEntries(root *os.Root, entries []os.DirEntry) {
 	for _, entry := range entries {
+		if p.ctx.Err() != nil {
+			return
+		}
 		// 仅匹配当前企业的专用分块键。
-		for _, id := range ids {
-			a := PartArea{Tenant: tenant, Upload: id}
+		for _, id := range p.ids {
+			a := PartArea{Tenant: p.tenant, Upload: id}
 			if !a.valid(entry.Name()) {
 				continue
 			}
+			// 读取期间可能已经停机，删除前再核一次。
+			if p.ctx.Err() != nil {
+				return
+			}
 			err := root.Remove(entry.Name())
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
+				p.failed[id] = err
 			}
 			break
 		}
 	}
-	return nil
 }

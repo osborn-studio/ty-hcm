@@ -4,11 +4,14 @@ package data
 import (
 	"context"
 	"crypto/rand"
+	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
@@ -194,5 +197,85 @@ func TestPER0056Rejected(t *testing.T) {
 	f.scope.Verified = false
 	if f.repo.BeforeSend(f.ctx, next) == nil {
 		t.Fatal("水位失效仍外删")
+	}
+}
+
+// batchJournal56 检查事件副本单批不超过固定大小，并记录已接收批次。
+type batchJournal56 struct {
+	mu     sync.Mutex   // 保护批次记录
+	latest int64        // 当前水位
+	events []PurgeEvent // 已接收事件
+}
+
+// Current 返回连续水位。
+func (j *batchJournal56) Current(context.Context, *ent.Tx, int64) (int64, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return max(j.latest, 1), nil
+}
+
+// Append 拒绝超过单批上限的事件，并累计水位。
+func (j *batchJournal56) Append(_ context.Context, _ *ent.Tx, event PurgeEvent) (int64, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if len(event.Revoked) > 16 {
+		return 0, errors.New("单批过大")
+	}
+	j.latest++
+	j.events = append(j.events, event)
+	return j.latest, nil
+}
+
+// Confirm 测试事件副本视为连续可核。
+func (j *batchJournal56) Confirm(context.Context, *ent.Tx, per.PurgeKey, int64) error { return nil }
+
+// TestPER0056ManyUsesBatch 同一原件超过 16 份用途仍需分批复制撤用清单并完成封闭。
+func TestPER0056ManyUsesBatch(t *testing.T) {
+	f := fixture56(t)
+	const extra = 24
+	addManyUses56(t, f, extra)
+	journal := &batchJournal56{latest: 1}
+	f.repo.Record = purgeRecordWith(journal)
+	key, err := f.repo.Seal(f.ctx, f.q.Ref)
+	if err != nil || key.Epoch != 1 || !f.hasCipher() {
+		t.Fatal("多份用途无法封闭", key, err)
+	}
+	assertManyUses56(t, f, journal, extra)
+}
+
+// addManyUses56 在同一合成原件上追加独立用途，覆盖超过单批上限的边界。
+func addManyUses56(t *testing.T, f *trial56, extra int) {
+	t.Helper()
+	db, ctx := f.repo.Store.DB, f.ctx
+	for i := 0; i < extra; i++ {
+		tx, err := db.Tx(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// 每份用途使用独立用途键，不能互相覆盖。
+		use := use19()
+		use.Scope = fmt.Sprintf("case/4/many-%d", i)
+		if err := use.retain(ctx, tx, f.q.Ref.ID, time.Now().UTC()); err != nil || tx.Commit() != nil {
+			t.Fatal("登记额外用途失败", i, err)
+		}
+	}
+}
+
+// assertManyUses56 断言撤用清单已分批复制且原用途全部关闭。
+func assertManyUses56(t *testing.T, f *trial56, journal *batchJournal56, extra int) {
+	t.Helper()
+	total, batches := 0, 0
+	for _, event := range journal.events {
+		if event.Stage == "SEALED" {
+			batches++
+			total += len(event.Revoked)
+		}
+	}
+	if batches < 2 || total != extra+1 {
+		t.Fatalf("撤用清单未分批复制：batches=%d total=%d", batches, total)
+	}
+	// 事件复制完成后不得残留开放用途。
+	if n := f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(f.q.Ref.ID), u.State("OPEN")).CountX(f.ctx); n != 0 {
+		t.Fatalf("仍有未关闭用途 %d", n)
 	}
 }

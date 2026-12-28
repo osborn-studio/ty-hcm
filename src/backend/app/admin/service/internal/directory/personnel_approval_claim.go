@@ -17,6 +17,10 @@ func (t *approvalTicket) claimEntry() error {
 	if err := t.reserveDocket(); err != nil {
 		return err
 	}
+	// 改期沿用原入职来源，不另占来源，也不另退原单。
+	if t.dateChild() {
+		return nil
+	}
 	return t.sourceClaim().reserve()
 }
 

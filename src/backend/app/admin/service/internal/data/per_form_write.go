@@ -30,9 +30,13 @@ func (w SelfWrite) saveForm(ctx context.Context, tx *ent.Tx, f EntryForm) error 
 	if err := w.merge(f); err != nil {
 		return err
 	}
+	// 恢复在职后，已补齐的系统缺件不再开放重复填写。
+	if f.shared && f.Mode == "SELF" && !f.Content.Retake {
+		f.Content.finishSharedPhotos()
+	}
 	// 修改后关联核验逐项失效，不可再用旧原件结论。
 	k := entryReviewScope{tenant: int64(w.Session.Tenant), book: w.Session.Book, revision: w.Target.Revision}
-	if err := k.invalidateItems(ctx, tx, w.Values); err != nil {
+	if err := k.invalidateItems(ctx, tx, w.Values, &f.Content); err != nil {
 		return err
 	}
 	return w.finish(ctx, tx, f)
@@ -109,7 +113,7 @@ func (f EntryForm) CompleteReturns(confirm map[string]int64) bool {
 // returned 确认项核同一版，修改项核更高版。
 func (f EntryForm) returned(key string, item FormReturn, confirmed int64) bool {
 	current := f.Content.Fields[key]
-	if !entryField(key) || item.Reason <= 0 && !f.Content.SharedConfirmation(key) || current.Ref <= 0 || current.Edition <= 0 {
+	if !entryField(key) || item.Reason <= 0 && !f.Content.SharedConfirmation(key) && !f.Content.requiresRecollection(key) || current.Ref <= 0 || current.Edition <= 0 {
 		return false
 	}
 	if item.ReadOnly {

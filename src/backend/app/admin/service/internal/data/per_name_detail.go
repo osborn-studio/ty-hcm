@@ -12,16 +12,20 @@ import (
 
 // NameDetail 授权后的单项核对资料。
 type NameDetail struct {
-	Files  []per.Original    // 已核原件
-	Roster *NameRosterDetail // 双方无图时的核证内容
+	DocumentRequired bool              // 未交新证件，不签发任何打开凭据
+	SupplementBasis  string            // 仅本候选获权核对人可见的经办说明
+	Files            []per.Original    // 已核原件
+	Roster           *NameRosterDetail // 双方无图时的核证内容
 }
 
 // NameRosterDetail 只返回当前候选获准核对的最小内容。
 type NameRosterDetail struct {
-	Source         string           // 名册来源类别
-	SourceRevision int64            // 名册原修订
-	Comparison     string           // 实际比对结果
-	History        []NameEmployment // 该候选的工作经历
+	SubjectPhotoState   string           // 本人有件、从未收取或已清除
+	CandidatePhotoState string           // 旧档从未收取或已清除
+	Source              string           // 名册来源类别
+	SourceRevision      int64            // 名册原修订
+	Comparison          string           // 实际比对结果
+	History             []NameEmployment // 该候选的工作经历
 }
 
 // NameEmployment 候选实际雇佣编号和有效期间。
@@ -82,20 +86,33 @@ func nameEmployment(j *ent.HcmPerEmployment) NameEmployment {
 // OpenDetail 详情拿到与打开记录相同的内容。空原件本身不能证明核对人看过名册。
 func (p NamePacket) OpenDetail(ctx context.Context, tx *ent.Tx) (NameDetail, error) {
 	f, err := p.nameBatch(ctx, tx)
+	if err == errNameDocumentMissing {
+		_, err = p.gapProof(ctx, tx)
+		return NameDetail{DocumentRequired: true}, err
+	}
 	if err != nil {
 		return NameDetail{}, err
 	}
 	if f.roster == nil {
 		return NameDetail{Files: f.set.Files}, nil
 	}
+	return p.openRosterDetail(ctx, tx, f)
+}
+
+// openRosterDetail 经办依据和核证资料都取齐才登记已打开。
+func (p NamePacket) openRosterDetail(ctx context.Context, tx *ent.Tx, f *viewFrame) (NameDetail, error) {
+	text, err := p.supplementText(ctx, tx, f.roster.Supplement)
+	if err != nil {
+		return NameDetail{}, err
+	}
 	// 只有取到名册定位和核对项目才登记打开。
 	v := f.roster.Proof
 	if v.Archive.Revision <= 0 || v.Archive.Source == "" {
 		return NameDetail{}, roles.ErrConflict
 	}
-	detail := NameRosterDetail{Source: v.Archive.Source, SourceRevision: v.Archive.Revision, Comparison: v.Archive.Comparison, History: v.history}
+	detail := NameRosterDetail{SubjectPhotoState: f.roster.State, CandidatePhotoState: f.roster.CandidateState, Source: v.Archive.Source, SourceRevision: v.Archive.Revision, Comparison: v.Archive.Comparison, History: v.history}
 	if err = f.openRoster(ctx); err != nil {
 		return NameDetail{}, err
 	}
-	return NameDetail{Roster: &detail}, nil
+	return NameDetail{Files: f.set.Files, Roster: &detail, SupplementBasis: text}, nil
 }

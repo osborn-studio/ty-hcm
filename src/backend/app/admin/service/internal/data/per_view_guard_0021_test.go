@@ -183,15 +183,24 @@ func TestPER0021CommitGrant(t *testing.T) {
 // TestPER0021Verify 现场核验单独取得资格，不能代替审批原件核对。
 func TestPER0021Verify(t *testing.T) {
 	f := originals21(t)
-	f.set.Files = f.set.Files[:1]
+	approval, files := f.grant.Route, f.set.Files
+	f.set.Files = files[:1]
 	f.grant.Route = ordinary21("VERIFY")
 	f.repo.Verify = permit21
-	key := f.start(t, 0)
-	if f.repo.Returned(f.ctx, key) != nil || f.repo.Shown(f.ctx, key) == nil {
-		t.Fatal("现场核验取得审批回执")
-	}
+	key := f.view(t, 0)
+	f.require(t, false)
 	f.repo.Verify = nil
 	f.denied(t, f.request(0))
+	// 同一人同一件改走有效审批步骤，核验键不能签收，也不能补齐缺的正面。
+	f.grant.Route, f.set.Files = approval, files
+	key.Request = f.request(0)
+	if f.repo.Shown(f.ctx, key) == nil || f.repo.Store.DB.HcmPerViewLog.Query().Where(v.Purpose("APPROVAL")).ExistX(f.ctx) {
+		t.Fatal("现场核验取得审批回执")
+	}
+	f.view(t, 1)
+	f.require(t, false)
+	f.view(t, 0)
+	f.require(t, true)
 }
 
 // TestPER0021Name 同名组变更要重新核权，不能混用审批池、核对组及旧查阅。

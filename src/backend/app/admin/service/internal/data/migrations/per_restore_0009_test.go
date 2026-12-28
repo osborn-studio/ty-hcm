@@ -10,6 +10,8 @@ import (
 // TestPER0009Restore 仅恢复合成旧件，数据库许可、账面和档案映射保持不变。
 func TestPER0009Restore(t *testing.T) {
 	db := batchDB(t)
+	// 合成审计显式写入事件号，模拟恢复时同步序列，避免重启核验事件与旧号冲突。
+	mustExec(t, db, "SELECT setval(pg_get_serial_sequence('hcm_event','id'), max(id)) FROM hcm_event")
 	raw := []byte("archived-restart")
 	p := fileRef8(t, db, raw)
 	f := legacyFile8(t, db, p, raw)

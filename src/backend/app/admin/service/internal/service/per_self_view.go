@@ -32,17 +32,18 @@ type SelfOffer struct {
 
 // SelfView 仅返回当前有效的本人投影。
 type SelfView struct {
-	Target  data.FormTarget   // 防旧页覆盖
-	Stage   string            // 本人可见阶段
-	Message string            // 办理进度
-	Next    string            // 下一步处理方
-	Actions []string          // 本人操作
-	Staff   string            // 办成后实发工号
-	Offer   SelfOffer         // 只读安排
-	Allowed []string          // 本步可改字段
-	Values  map[string]string // 本人已保存资料
-	Reasons map[string]string // 补交原因
-	Confirm map[string]int64  // 需要重认的只读版本
+	reauthenticate bool              // 提交代次更新后才通知重登。
+	Target         data.FormTarget   // 防旧页覆盖
+	Stage          string            // 本人可见阶段
+	Message        string            // 办理进度
+	Next           string            // 下一步处理方
+	Actions        []string          // 本人操作
+	Staff          string            // 办成后实发工号
+	Offer          SelfOffer         // 只读安排
+	Allowed        []string          // 本步可改字段
+	Values         map[string]string // 本人已保存资料
+	Reasons        map[string]string // 补交原因
+	Confirm        map[string]int64  // 需要重认的只读版本
 }
 
 // Read 先读状态，取消后绝不请求详情，详情另复验会话。
@@ -52,6 +53,9 @@ func (s SelfService) Read(ctx context.Context, tx *ent.Tx, token string, id int6
 		_, f, err := s.load(ctx, tx, q)
 		if err != nil {
 			return SelfView{}, err
+		}
+		if f.Reauthenticate {
+			return SelfView{reauthenticate: true}, nil
 		}
 		if f.Form.Stage == "CANCELLED" {
 			return f.view()
@@ -68,7 +72,7 @@ func (s SelfService) Read(ctx context.Context, tx *ent.Tx, token string, id int6
 
 // view 输出字段显式列出，日期过期不会自动更换阶段。
 func (f EntryFacts) view() (SelfView, error) {
-	v := SelfView{Stage: f.Form.Stage, Next: "HR"}
+	v := SelfView{Stage: f.Form.Stage, Next: "HR", Target: f.Form.Target}
 	if err := v.status(f); err != nil {
 		return SelfView{}, err
 	}
@@ -102,14 +106,14 @@ func (v *SelfView) responseActions(f EntryFacts) {
 	}
 	if f.Form.Mode == "PROXY" {
 		v.Actions = []string{"CONFIRM", "DISPUTE"}
-	} else if len(f.Form.Content.Returns) > 0 {
+	} else if len(v.Confirm) > 0 {
 		v.Actions = append(v.Actions, "DISPUTE")
 	}
 }
 
 // selfMessages 对本人不公开办理受阻的内部意见和核查资料。
 var selfMessages = map[string]string{
-	"VERIFY": "等待 HR 核验", "RETURNED": "等待 HR 处理", "APPROVING": "公司正在审批", "APPROVAL_BLOCKED": "公司正在审批",
+	"VERIFY": "等待 HR 核验", "RETURNED": "等待 HR 处理", "PENDING": "公司正在审批", "APPROVING": "公司正在审批", "APPROVAL_BLOCKED": "公司正在审批",
 	"ARRIVAL": "待到岗", "RESULT_UNKNOWN": "公司正在核实办理结果", "DATE_PENDING": "公司正在核实办理结果", "DATE_APPROVING": "公司正在审批",
 	"BLOCKED": "正在办理", "DATE_BLOCKED": "公司正在核实入职日期", "TERMINATED": "本次入职未办成，请联系 HR",
 	"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",
@@ -213,9 +217,16 @@ func (v *SelfView) expected(f EntryFacts, key string, item data.FormReturn) bool
 
 // returnReasons 核验原因按原提交顺序合并，不附加审批意见或未退回项。
 func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, bool) {
+	if f.Form.Content.RetakePhoto(key) {
+		return "原工作已截止，请重新拍摄并上传", len(item.More) == 0
+	}
+	if item.Recollect && f.Form.CanEdit(key) {
+		return "在职范围已变化，请重新填写资料并重拍证件和银行卡", true
+	}
 	if f.Form.Content.SharedConfirmation(key) {
 		return "在用资料已变化，请核对并确认", len(item.More) == 0
 	}
+	// 手工退补只投影本单有效说明，系统提示不借用密文原因。
 	reasons := make([]string, 0, 1+len(item.More))
 	for _, id := range append([]int64{item.Reason}, item.More...) {
 		text, ok := per.ProfileText(f.Reasons[id], 500)

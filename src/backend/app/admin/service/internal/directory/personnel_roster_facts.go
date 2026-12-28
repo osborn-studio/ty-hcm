@@ -16,11 +16,13 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // rosterFacts 本次查询涉及的正式事实。
 type rosterFacts struct {
+	exits          map[int64]perstore.RosterCut      // 按雇佣隔离的已生效离职安排。
 	previous       map[int64]string                  // 历史永久号
 	former         map[int64][]*ent.HcmPerIdentifier // 旧工号
 	*rosterSession                                   // 当前事务
@@ -43,7 +45,7 @@ func (x *rosterSession) facts() error {
 		return err
 	}
 	// 正式记录都是先取键再取事实。
-	for _, step := range []func() error{f.employments, f.identities, f.origins} {
+	for _, step := range []func() error{f.employments, f.exitPeriods, f.identities, f.origins} {
 		if err := step(); err != nil {
 			return err
 		}
@@ -183,6 +185,7 @@ func (f *rosterFacts) emit(s *ent.HcmPerSegment) error {
 		return roles.ErrConflict
 	}
 	p := f.people[j.PersonID]
+	s, j = f.rosterWork(s, j)
 	span, ok := f.observation(s, j)
 	if !ok || !f.queryable(s, p, span) {
 		return nil
@@ -219,7 +222,7 @@ func (f *rosterFacts) emitPeriod(s *ent.HcmPerSegment, j *ent.HcmPerEmployment, 
 	if r.BookID == f.Actor.BookID {
 		raw.CaseId, raw.RevisionNo, raw.AppliedAt = fmt.Sprint(r.CaseID), fmt.Sprint(r.RevisionNo), e.AppliedAt.UTC().Format(time.RFC3339Nano)
 	}
-	f.sources = append(f.sources, orgDigest(r, e.ID))
+	f.sources = append(f.sources, orgDigest(r, e.ID, f.exits[j.ID]))
 	// 分别保留观察期间与当前主职，用于查看和写入复核。
 	fact := rosterFact{raw: raw, person: p, span: span, org: uint32(s.OrgID), assignment: formalAssignment(s, j, p.PersonNo)}
 	fact.employment = j.ID
