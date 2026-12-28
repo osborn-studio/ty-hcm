@@ -7,8 +7,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	"go-wind-admin/app/admin/service/internal/per"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -146,7 +149,8 @@ func finalProxySaveFlow0036(t *testing.T) (*formal0037, *intake0035, finalAssets
 	v.finalSwitch0036(t, x, object{"kind": "NO_LOGIN"})
 	// 先保存证件类型，再由原始照片归单写入当前证件集合。
 	v.finalSave0036(t, x, x.person.details0037(), false)
-	id, idEdition, _ := v.finalUpload0036(t, x, "ID_BOTH")
+	id, idEdition, raw := v.finalUpload0036(t, x, "ID_BOTH")
+	v.body = raw
 	card, cardEdition, _ := v.finalUpload0036(t, x, "BANK_CARD")
 	v.finalSave0036(t, x, nil, true)
 	require.Equal(t, "VERIFY", v.d.Stage)
@@ -157,7 +161,7 @@ func finalProxySaveFlow0036(t *testing.T) (*formal0037, *intake0035, finalAssets
 func TestPER0036ProxyConfirmHTTP(t *testing.T) {
 	x, v, _ := finalProxySaveFlow0036(t)
 	// 代录提交后本人可在专用入口确认，送审前先取本人登录。
-	self := x.selfLogin0037(t, v, x.session0037(t, v))
+	self := x.activateProxy0036(t, v)
 	view := v.selfRead0037(t, self)
 	require.Equal(t, "VERIFY", view["stage"])
 	verifyAllItems36(t, v)
@@ -165,10 +169,67 @@ func TestPER0036ProxyConfirmHTTP(t *testing.T) {
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	confirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
 	confirmed := self.call(t, "my-entry/answer", confirm, 200)
-	require.Equal(t, "CONFIRMED", confirmed["state"])
+	require.Equal(t, "", confirmed["state"])
+	require.Equal(t, "CONFIRMED", v.selfProxyStatus0035(t).Response)
+	require.Equal(t, confirmed, self.call(t, "my-entry/answer", confirm, 200))
 	v.refresh0037(t)
-	require.Equal(t, "APPROVING", v.d.Stage)
+	require.Equal(t, "PENDING", v.d.Stage)
 	if sent["state"] != "PENDING" {
 		t.Fatal("送审未生成独立待办")
 	}
+}
+
+// activateProxy0036 由用户管理员发一次性凭据，本人设密并独立登录。
+func (x *formal0037) activateProxy0036(t *testing.T, v *intake0035) *fixture {
+	t.Helper()
+	a := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID)).OnlyX(x.ctx)
+	user := x.db.Client.User.GetX(x.ctx, uint32(a.UserID))
+	ticket := issue24(t, x.fixture, user.ID, rand.Text())
+	password := newAccountInput(t, x.fixture)["password"].(string)
+	x.fixture.call(t, activationConsumePath, object{"issueNo": ticket.no, "token": ticket.token, "password": password, "requestId": rand.Text()}, 200)
+	return perLoginHTTP(t, x.fixture, object{"username": *user.Username, "password": password, "grant_type": "password"})
+}
+
+// witnessItems0036 对当前照片逐件查看并逐项选择本版结果。
+func (v *intake0035) witnessItems0036(t *testing.T, a finalAssets0036) object {
+	t.Helper()
+	id := viewKeyForAsset36(t, v.originals21, a.id, a.idEdition)
+	card := viewKeyForAsset36(t, v.originals21, a.card, a.cardEdition)
+	items := object{"phone": object{"generation": 1}, "identity.photo": object{"generation": 1, "readKey": id}, "bank.photo": object{"generation": 1, "readKey": card}}
+	// 原件派生项使用对应照片的真实查阅键。
+	for _, spec := range photoSpec36 {
+		j, err := data.CurrentPhoto(v.d, spec.field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
+		ensure(t, err)
+		key := id
+		if j.Asset == a.card {
+			key = card
+		}
+		items[spec.item] = object{"generation": j.Generation, "readKey": key}
+	}
+	require.Len(t, items, len(per.EntryReviewItems(false, false)))
+	return items
+}
+
+// TestPER0036ProxyWitnessHTTP 未能登录时，到岗前须本人在场并由有权 HR 完整核实。
+func TestPER0036ProxyWitnessHTTP(t *testing.T) {
+	x, v, assets := finalProxySaveFlow0036(t)
+	v.verifyAllEntries37(t)
+	v.readDraft0037(t)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	original := v.viewTarget()
+	original["readKey"] = v.viewOriginal21(t, original)
+	v.checker.call(t, verifyPath+"original/shown", original, 200)
+	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	v.refresh0037(t)
+	require.Equal(t, "ARRIVAL", v.d.Stage)
+	items := v.witnessItems0036(t, assets)
+	q := object{"target": v.finalTarget0036(), "items": items, "requestId": rand.Text(), "loginReason": "本人现场声明登录设备无法使用"}
+	// 错用身份证的展示记录不能代替银行卡核对。
+	bank := items["bank.number"]
+	items["bank.number"] = items["identity.number"]
+	callVerify0036(t, x, "proxy/witness", q, 409)
+	items["bank.number"] = bank
+	receipt := callVerify0036(t, x, "proxy/witness", q, 200)
+	require.Equal(t, "已当面核对", receipt["confirmation"])
+	require.Equal(t, receipt, callVerify0036(t, x, "proxy/witness", q, 200))
 }
