@@ -110,9 +110,3 @@ func (p probe69) previewTime(ctx context.Context, raw []byte) sample69 {
 	result.record(elapsed, err)
 	return result
 }
-
-// report 仅记录成功耗时和分类计数，禁止输出数据行。
-func (s sample69) report(t *testing.T, label string) {
-	t.Helper()
-	t.Logf("%s 成功=%d 失败=%d 超时=%d 缺测人数=%d P95=%s", label, len(s.times), s.failed, s.timeouts, s.missing, s.p95())
-}

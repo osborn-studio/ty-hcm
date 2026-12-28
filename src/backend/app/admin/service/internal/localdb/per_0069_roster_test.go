@@ -6,7 +6,6 @@ package localdb
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -22,9 +21,6 @@ type probe69 struct {
 
 // day69 四段历史结束，第五段开始，适合验证单日去重。
 const day69 = "2028-02-29"
-
-// errProbe69 只报告失败类别，不回显业务字段。
-var errProbe69 = errors.New("合成数据与测量结果不符")
 
 // coverage69 逐人复核半开区间的连续性和每店分布。
 const coverage69 = `WITH cuts AS (

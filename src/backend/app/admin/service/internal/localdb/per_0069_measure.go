@@ -1,6 +1,6 @@
 //go:build perload
 
-// 只测当前随机库和本进程投影，绝不拨号到外部 HTTP 服务。
+// 0069 的内部投影和本机 HTTP 测量共用同一个并发窗口和分位算法。
 package localdb
 
 import (
@@ -8,14 +8,22 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"testing"
 	"time"
 )
+
+// errProbe69 只报告失败类别，不回显业务字段。
+var errProbe69 = errors.New("合成数据与测量结果不符")
 
 // readLimit69 沿用现有名册负载夹具的单次读取硬时限。
 const readLimit69 = 10 * time.Second
 
+// ErrLimited69 单独统计 HTTP 限流，同时计入失败。
+var ErrLimited69 = errors.New("名册限流")
+
 // sample69 按操作独立汇总，失败不进入正常耗时分布。
 type sample69 struct {
+	limited          int             // HTTP 限流次数，已计入失败。
 	missing          int             // 完全未采样人数
 	times            []time.Duration // 成功耗时
 	failed, timeouts int             // 业务或连接失败、截止超时
@@ -26,6 +34,9 @@ func (s *sample69) record(elapsed time.Duration, err error) {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		s.timeouts++
+	case errors.Is(err, ErrLimited69):
+		s.limited++
+		s.failed++
 	case err != nil:
 		s.failed++
 	default:
@@ -60,6 +71,7 @@ func (s *sample69) add(part sample69) {
 		s.missing++
 	}
 	s.times = append(s.times, part.times...)
+	s.limited += part.limited
 	s.failed += part.failed
 	s.timeouts += part.timeouts
 }
@@ -91,7 +103,7 @@ func (m pair69) pass() bool { return m.list.pass(2*time.Second) && m.detail.pass
 
 // run 所有读者先预热，结束后另起一个完整测量窗口。
 func (p clock69) run(ctx context.Context, list, detail read69) (pair69, error) {
-	readers := [2]read69{list, detail}
+	readers := func(int) [2]read69 { return [2]read69{list, detail} }
 	if p.warm > 0 {
 		m := p.phase(ctx, p.warm, readers)
 		if !m.list.good() || !m.detail.good() {
@@ -102,7 +114,7 @@ func (p clock69) run(ctx context.Context, list, detail read69) (pair69, error) {
 }
 
 // phase 同一时刻开始计量，主线程等待所有已发起的请求结束。
-func (p clock69) phase(ctx context.Context, window time.Duration, readers [2]read69) pair69 {
+func (p clock69) phase(ctx context.Context, window time.Duration, readers func(int) [2]read69) pair69 {
 	var ready, done sync.WaitGroup
 	var end time.Time
 	start := make(chan struct{})
@@ -112,7 +124,7 @@ func (p clock69) phase(ctx context.Context, window time.Duration, readers [2]rea
 		done.Go(func() {
 			ready.Done()
 			<-start
-			all[i] = drive69(ctx, i, end, readers)
+			all[i] = drive69(ctx, i, end, readers(i))
 		})
 	}
 	// 所有读者就位后才开跑。
@@ -179,4 +191,40 @@ func (s *sample69) read(ctx context.Context, op read69, n int) bool {
 	}
 	s.record(elapsed, err)
 	return err == nil
+}
+
+// report 仅记录成功耗时和分类计数，禁止输出数据行。
+func (s sample69) report(t *testing.T, label string) {
+	t.Helper()
+	t.Logf("%s 成功=%d 失败=%d 超时=%d 缺测人数=%d P95=%s", label, len(s.times), s.failed, s.timeouts, s.missing, s.p95())
+}
+
+// MeasureDaily69 为每个并发读者绑定独立会话，预热异常也要留存，不能代替正式窗口。
+func MeasureDaily69(t *testing.T, clients []func(context.Context, bool) error) {
+	t.Helper()
+	p := schedule69(true)
+	if len(clients) != p.users {
+		t.Fatal("登录人数不符")
+	}
+	// 列表和详情共用同一用户的快照。
+	readers := func(i int) [2]read69 {
+		return [2]read69{func(ctx context.Context, _ int) error { return clients[i](ctx, false) },
+			func(ctx context.Context, _ int) error { return clients[i](ctx, true) }}
+	}
+	runDaily69(t, p, readers)
+}
+
+// runDaily69 同一组会话预热后再分别核对两项指标。
+func runDaily69(t *testing.T, p clock69, readers func(int) [2]read69) {
+	t.Helper()
+	warm := p.phase(t.Context(), p.warm, readers)
+	warm.list.report(t, "预热列表")
+	warm.detail.report(t, "预热详情")
+	m := p.phase(t.Context(), p.window, readers)
+	m.list.report(t, "列表")
+	m.detail.report(t, "详情")
+	t.Logf("正式窗口 429 列表=%d 详情=%d", m.list.limited, m.detail.limited)
+	if !warm.list.good() || !warm.detail.good() || !m.pass() {
+		t.Error("预热或五分钟容量未达标")
+	}
 }

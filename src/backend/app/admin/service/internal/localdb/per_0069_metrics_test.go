@@ -99,3 +99,14 @@ func TestPER0069Absent(t *testing.T) {
 		t.Fatal("缺读者仍通过")
 	}
 }
+
+// TestPER0069Limited 限流须计为失败且不混入成功分位。
+func TestPER0069Limited(t *testing.T) {
+	var part, all sample69
+	part.record(time.Second, nil)
+	part.record(time.Millisecond, ErrLimited69)
+	all.add(part)
+	if all.limited != 1 || all.failed != 1 || all.p95() != time.Second || all.pass(2*time.Second) {
+		t.Fatal("限流被漏计或计作成功")
+	}
+}

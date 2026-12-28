@@ -45,7 +45,10 @@ func approvedCall[T any](ctx context.Context, w directory.Workflow, run func(dir
 
 // approvalError 保留平台拒绝类别，数据库异常不回显内部细节。
 func approvalError(err error) error {
+	var conflict directory.MatterConflict
 	switch {
+	case errors.As(err, &conflict):
+		return personnelFailure(conflict)
 	case errors.Is(err, directory.ErrInvalid):
 		err = roles.ErrInvalid
 	case errors.Is(err, directory.ErrForbidden):

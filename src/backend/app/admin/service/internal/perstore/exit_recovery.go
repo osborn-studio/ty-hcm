@@ -17,19 +17,21 @@ import (
 
 // ExitRecovery 从原单归根，按实际日批量查他司工作、重入及现卡。
 type ExitRecovery struct {
-	Entries     []int64                 // 尚未送审、恢复生效时需重新核对的他司入职修订。
-	HistoryOnly bool                    // 仅补过去期间，不变动其他公司现卡或在职入口。
-	Day         time.Time               // 属地业务日。
-	At          time.Time               // 本次实际办理时刻。
-	From        time.Time               // 原首个失效日。
-	Jobs        []*ent.HcmPerEmployment // 涉及的工作。
-	Segments    []*ent.HcmPerSegment    // 需核范围。
-	Profiles    []*ent.HcmPerProfile    // 现行资料版，不读明文。
-	Card        int64                   // 已核准沿用的现卡版。
+	BlockingRevision int64                   `json:"-"` // 只用于锁内重验原单可见性，不进入恢复摘要。
+	Entries          []int64                 // 尚未送审、恢复生效时需重新核对的他司入职修订。
+	HistoryOnly      bool                    // 仅补过去期间，不变动其他公司现卡或在职入口。
+	Day              time.Time               // 属地业务日。
+	At               time.Time               // 本次实际办理时刻。
+	From             time.Time               // 原首个失效日。
+	Jobs             []*ent.HcmPerEmployment // 涉及的工作。
+	Segments         []*ent.HcmPerSegment    // 需核范围。
+	Profiles         []*ent.HcmPerProfile    // 现行资料版，不读明文。
+	Card             int64                   // 已核准沿用的现卡版。
 }
 
 // Load 提交和办理均从同一把人员锁下重新核查。
 func (r *ExitRecovery) Load(ctx context.Context, tx *ent.Tx, o *ent.HcmPerDocket) error {
+	r.BlockingRevision = 0
 	x := matterScope{owner: o, next: per.Matter{Tenant: o.TenantID, Subject: o.SubjectKey}}
 	if err := x.subjects(ctx, tx); err != nil {
 		return err

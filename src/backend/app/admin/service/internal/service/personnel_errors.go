@@ -52,7 +52,10 @@ func personnelStatus(err error) *kerr.Error {
 
 // personnelWorkflowStatus 先处理可说明的本人资料和流程错误，再交给通用状态映射。
 func personnelWorkflowStatus(err error) *kerr.Error {
+	var conflict directory.MatterConflict
 	switch {
+	case errors.As(err, &conflict):
+		return kerr.Conflict("PER_CONFLICT", conflict.Message())
 	case errors.Is(err, directory.ErrExitRecheck):
 		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
 	case errors.Is(err, perstore.ErrDutyMissing):

@@ -61,7 +61,7 @@ func (x *exitPair70) correction70() object {
 }
 
 // refused70 检查业务原因，并从数据库核对后单未落地、原截止和雇佣期间未变。
-func (x *exitPair70) refused70(t *testing.T, path string, q object) {
+func (x *exitPair70) refused70(t *testing.T, path string, q object) object {
 	t.Helper()
 	db := x.db.Client
 	before := db.HcmPerDocket.Query().CountX(x.ctx)
@@ -75,6 +75,7 @@ func (x *exitPair70) refused70(t *testing.T, path string, q object) {
 	until := db.HcmPerEmployment.GetX(x.ctx, x.job.ID).ValidUntil
 	require.NotNil(t, until)
 	require.True(t, until.Equal(x.last.AddDate(0, 0, 1)))
+	return reply
 }
 
 // TestPER0071CorrectionBeforePair 更正在审时，合并和撤销合并都不能另开一单。

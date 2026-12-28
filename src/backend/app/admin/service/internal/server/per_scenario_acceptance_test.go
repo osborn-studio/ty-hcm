@@ -48,7 +48,7 @@ func (b *acceptance71) verifySupplement(t *testing.T) {
 }
 
 // 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "6d40d5330cb347f2dba90047a8205479f4a7ff5fd225c1e3a42ba1016c7ff268"
+const reviewed71 = "197d7b35168965b5b703f3bad4539674aaed2c46ce7ae833a22f471a8ae419ed"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {

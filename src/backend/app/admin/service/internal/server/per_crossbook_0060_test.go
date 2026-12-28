@@ -127,12 +127,13 @@ func secondCatalog60(t *testing.T, cat scopecatalog.Catalog, book int64) scopeca
 	require.NoError(t, json.Unmarshal(body, &other))
 	other.BookID = fmt.Sprint(book)
 	for i := range other.Items {
-		// 每个事项的同一对象编号都指向本账独立门店。
+		// 公司对象保留原键，只把门店映射到另账独立门店。
 		for j := range other.Items[i].Objects {
-			if other.Items[i].Objects[j].ID == "a" {
-				other.Items[i].Objects[j].Key = "4002"
-			} else {
-				other.Items[i].Objects[j].Key = "4003"
+			obj := &other.Items[i].Objects[j]
+			if obj.ID == "a" {
+				obj.Key = "4002"
+			} else if obj.Kind != "COMPANY" {
+				obj.Key = "4003"
 			}
 		}
 	}

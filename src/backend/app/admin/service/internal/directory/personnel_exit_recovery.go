@@ -27,17 +27,8 @@ func (v *exitReview) checkCutReceipt() error {
 
 // recoverExit 在批准事务内先核现卡和各公司的有效工作，再判两人的原绑定范围。
 func (v *exitReview) recoverExit(actor flow.Actor) error {
-	st, err := v.arrangement().At(v.Now)
+	r, err := v.loadRecovery()
 	if err != nil {
-		return err
-	}
-	day, err := time.Parse(time.DateOnly, v.Now.In(st.Cutoff.Location()).Format(time.DateOnly))
-	if err != nil {
-		return err
-	}
-	r := &perstore.ExitRecovery{Day: day, At: v.Now, From: v.cut.LastDay.AddDate(0, 0, 1)}
-	r.HistoryOnly = v.link.Action == "RESTORE_EXIT" && !v.link.Revoke && v.link.Last < day.Format(time.DateOnly)
-	if err = r.Load(v.ctx, v.Tx, v.owners.docket); err != nil {
 		return err
 	}
 	// 依据去掉精确时钟，保留业务日和现行资料引用。
@@ -47,6 +38,28 @@ func (v *exitReview) recoverExit(actor flow.Actor) error {
 		return nil
 	}
 	return v.recoveryScope(actor)
+}
+
+// loadRecovery 从原失效日开始检查，遇在办时需独立核实可见范围。
+func (v *exitReview) loadRecovery() (*perstore.ExitRecovery, error) {
+	st, err := v.arrangement().At(v.Now)
+	if err != nil {
+		return nil, err
+	}
+	day, err := time.Parse(time.DateOnly, v.Now.In(st.Cutoff.Location()).Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	r := &perstore.ExitRecovery{Day: day, At: v.Now, From: v.cut.LastDay.AddDate(0, 0, 1)}
+	r.HistoryOnly = v.link.Action == "RESTORE_EXIT" && !v.link.Revoke && v.link.Last < day.Format(time.DateOnly)
+	if err = r.Load(v.ctx, v.Tx, v.owners.docket); err != nil {
+		// 仅对已定位的原单生成权限提示。
+		if r.BlockingRevision > 0 {
+			return nil, v.blockedBy(r.BlockingRevision)
+		}
+		return nil, err
+	}
+	return r, nil
 }
 
 // recoveryScope 申请环节只核实际经办的完整范围。

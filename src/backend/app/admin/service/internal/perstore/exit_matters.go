@@ -52,13 +52,25 @@ func (r *ExitRecovery) matchMatters(x matterScope, docs []*ent.HcmPerDocket, byI
 		if err != nil {
 			return err
 		}
+		// 仅供内部定位，不能将冲突结果直接交给客户端。
+		m.Visible = true
 		r.addMatter(&x, row, m)
 	}
-	// 对外不泄露无权查阅的公司、人员和申请号。
-	if _, err := per.CheckMatters(x.next, x.rows); err != nil {
+	if hit, err := per.CheckMatters(x.next, x.rows); err != nil {
+		r.locateConflict(docs, hit.CaseID)
 		return flow.ErrConflict
 	}
 	return nil
+}
+
+// locateConflict 只记录实际拦截的修订，展示须另核目标账套当前权限。
+func (r *ExitRecovery) locateConflict(docs []*ent.HcmPerDocket, id int64) {
+	for _, docket := range docs {
+		if docket.CaseID == id {
+			r.BlockingRevision = docket.RevisionID
+			return
+		}
+	}
 }
 
 // addMatter 已发未送的他司入职在恢复办理后失效，不能因未填日期阻断恢复。

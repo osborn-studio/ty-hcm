@@ -219,9 +219,14 @@ func (z *recordCheck) checkSides() error {
 	// 不把当前申请自身算作冲突。
 	k.detectConflict(id, z.facts)
 	if k.clearance == changedPair || k.clearance == conflictingPair {
-		return ErrConflict
+		return z.blockedBy(z.facts.BlockingRevision)
 	}
-	owners, state := k.owners()
+	return z.assignOwners()
+}
+
+// assignOwners 互斥检查通过后再确认公司归属。
+func (z *recordCheck) assignOwners() error {
+	owners, state := z.check.owners()
 	if state != "" {
 		return ErrConflict
 	}
