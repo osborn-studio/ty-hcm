@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 )
 
 // filling71 本人未提交的新单，始终使用真实的独立员工与 HR 登录。
@@ -23,10 +24,11 @@ type filling71 struct {
 	self *fixture    // 员工登录
 }
 
-// TestPER0071LateFilling 已过约定日仍待填写，切回本人保留已填值及全部原件。
+// TestPER0071LateFilling 已过约定日仍待填写，定时轮次跑过也不取消，切回本人保留已填值及全部原件。
 func TestPER0071LateFilling(t *testing.T) {
 	f := openFilling71(t)
 	f.late(t)
+	f.timer(t)
 	// 逾期后记下本人已填的值和材料，作为回切后比对的基线。
 	before := f.v.selfRead0037(t, f.self)
 	form := f.content(t)
@@ -96,6 +98,21 @@ func (f filling71) late(t *testing.T) {
 	require.Contains(t, view["actions"], "SUBMIT")
 	f.v.refresh0037(t)
 	require.Equal(t, "DRAFT", f.x.db.Client.HcmRevision.GetX(f.x.ctx, f.v.d.RevisionID).ApprovalState)
+}
+
+// timer 在约定日 60 天后跑正式定时到期入口：未取消的待填写单没有到期任务，轮次不处理，不停号也不取消。
+func (f filling71) timer(t *testing.T) {
+	t.Helper()
+	ctx, db := f.x.ctx, f.x.db.Client
+	day, err := time.Parse(time.DateOnly, f.x.day)
+	ensure(t, err)
+	done, err := data.RunDueEntryExpiry(ctx, db, day.AddDate(0, 0, 60))
+	ensure(t, err)
+	require.Zero(t, done)
+	require.False(t, db.HcmPerDelivery.Query().Where(d.Kind("ENTRY_EXPIRY")).ExistX(ctx))
+	f.v.refresh0037(t)
+	require.Equal(t, "FILL", f.v.d.Stage)
+	require.Contains(t, f.v.selfRead0037(t, f.self)["actions"], "SUBMIT")
 }
 
 // proxy 正式切换只能改变填写职责，之前员工上传的材料仍属于同一新单。
