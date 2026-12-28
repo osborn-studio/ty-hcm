@@ -100,16 +100,28 @@ func entryScopes(row *ent.HcmPerDocket, form FormContent) (string, string) {
 
 // nameSubmit 提交留证所需的本单、经办和命令。
 type nameSubmit struct {
+	aliases map[string]string // 本次派发和留证共用的企业归并关系
 	Docket  *ent.HcmPerDocket // 提交后的当前原单。
 	Actor   flow.Actor        // 实际提交经办。
 	Command int64             // 本次提交命令。
 	At      time.Time         // 提交时刻。
 }
 
+// nameKeysReady 仅同企业姓名和证件用途齐备时才可区分无候选与依赖未接入。
+func (r SecretRepo) nameKeysReady(d *ent.HcmPerDocket) bool {
+	k := r.Keys
+	if k == nil || d == nil || k.tenant != d.TenantID {
+		return false
+	}
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	return k.active["NAME"] > 0 && k.active["ID"] > 0
+}
+
 // SettleNames 提交事务内按当前代查重并留证，本人提交和代录完成共用。
 func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) error {
-	if r.Keys == nil || in.Command <= 0 || in.Docket == nil {
-		return nil
+	if tx == nil || in.Command <= 0 || !r.nameKeysReady(in.Docket) {
+		return ErrPERDependency
 	}
 	// 受阻组补上来源后可重派，其余同代重复提交只回读已留证据。
 	retry, skip, err := r.settlePlan(ctx, tx, in.Docket)
@@ -119,6 +131,11 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
 	q, ok, err := r.entryNameQuery(ctx, tx, in.Docket)
 	if err != nil || !ok {
+		return err
+	}
+	// 与核对行共用同一批归并关系，留证时才能还原命中旧号的候选族。
+	in.aliases, err = tenantAliases(ctx, tx, in.Docket.TenantID)
+	if err != nil {
 		return err
 	}
 	if retry {
@@ -279,15 +296,15 @@ func (r SecretRepo) firstNames(ctx context.Context, tx *ent.Tx, in nameSubmit, m
 	if err != nil {
 		return roles.ErrConflict
 	}
-	op := perstore.Takeover{Docket: in.Docket, At: in.At, Officer: in.Actor, Next: in.Actor, InProgress: FirstDockets}
+	op := perstore.Takeover{Docket: in.Docket, Aliases: in.aliases, At: in.At, Officer: in.Actor, Next: in.Actor, InProgress: FirstDockets}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: in.Docket.BasisDigest, Version: rev.Version}
 	return op.FirstNames(ctx, tx, cmd, h)
 }
 
 // settleEntryNames 本人提交后重读本单并补当前经办身份，再走共用留证。
 func (w SelfWrite) settleEntryNames(ctx context.Context, tx *ent.Tx) error {
-	if w.Store.Keys == nil || w.Command <= 0 {
-		return nil
+	if tx == nil || w.Store.Keys == nil || w.Command <= 0 {
+		return ErrPERDependency
 	}
 	d, err := w.submittedDocket(ctx, tx)
 	if err != nil {
@@ -316,8 +333,8 @@ func EntryMatches(ctx context.Context, tx *ent.Tx, q CandidateQuery) (EntryNameM
 
 // EntryNameMatchFor 自填和手工来源按已密封的姓名证件重查，未密封或未填两项时返回 false。
 func (r SecretRepo) EntryNameMatchFor(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (EntryNameMatch, bool, error) {
-	if tx == nil || r.Keys == nil || d == nil {
-		return EntryNameMatch{}, false, nil
+	if tx == nil || !r.nameKeysReady(d) {
+		return EntryNameMatch{}, false, ErrPERDependency
 	}
 	// 只读取已密封且姓名、证件两项齐全的原单。
 	form, err := decodeForm(d)

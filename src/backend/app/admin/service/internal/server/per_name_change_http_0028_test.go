@@ -100,6 +100,12 @@ func TestPER0028EditedAfterSubmitHTTP(t *testing.T) {
 	require.Equal(t, "INVALID", x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).State)
 	require.Equal(t, "VERIFY", x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID).Stage)
 	v.proxySave0036(t, v.proxyMaterial0036(t, "EDIT", "PROXY_SUBMIT"), nil)
+	finishReissued28(t, x, v, d)
+}
+
+// finishReissued28 更正与归并后都应只有新代待办，再由核对人交结论、经办人送审。
+func finishReissued28(t *testing.T, x *formal0037, v *intake0035, d *ent.HcmPerDocket) {
+	t.Helper()
 	doc := x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID)
 	rows := activeNameRows28(t, x, d.RevisionID)
 	require.Len(t, rows, 1)
@@ -139,13 +145,7 @@ func TestPER0028MergedCandidateHTTP(t *testing.T) {
 	require.Equal(t, "APPLIED", merged["execution"])
 	require.Equal(t, "INVALID", x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).State)
 	require.NotNil(t, x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).Verdict)
-	doc := x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID)
-	rows := activeNameRows28(t, x, d.RevisionID)
-	require.Len(t, rows, 1)
-	requireReissuedRow28(t, x, d, rows[0])
-	decideRevision28(t, x, d.RevisionID)
-	sent := verifyEntrySubmit28(t, v, doc)
-	require.Equal(t, "PENDING", sent["state"])
+	finishReissued28(t, x, v, d)
 }
 
 // TestPER0028ApprovedNewPersonHTTP 审批通过后新增同名员工只补核，核对完回原步骤且不重新审批。
@@ -185,10 +185,18 @@ func TestPER0028BlockedRetryHTTP(t *testing.T) {
 	d := x.register0037(t)
 	v := proxyIntake28(t, x, d)
 	x.submitProxy0036(t, v)
-	old := pendingNameReview28(t, x, d)
+	// 无合格核对人只能冻结候选，不得预派任何待办。
+	old := onlyNameReview28(t, x, d)
 	require.Equal(t, "BLOCKED", old.State)
 	require.Equal(t, first.PersonID, *old.CandidateID)
 	require.Zero(t, x.db.Client.HcmPerTaskPool.Query().Where(hcmpertaskpool.ReviewID(old.ID)).CountX(x.ctx))
+	resumeBlocked28(t, x, v, old)
+}
+
+// resumeBlocked28 核实重派后新代只有一个可用来源，并走完核对和送审。
+func resumeBlocked28(t *testing.T, x *formal0037, v *intake0035, old *ent.HcmPerReview) {
+	t.Helper()
+	d := v.d
 	// 补上合格核对人后由现任经办正式重派，受阻组按新代重建。
 	perDirect(t, x.fixture, x.account, "checkName")
 	v.d = x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID)
@@ -224,9 +232,15 @@ func nameHTTP28(x *formal0037) nethttp.Handler {
 // pendingNameReview28 回读当前修订唯一待核同名行并断言仍待处理。
 func pendingNameReview28(t *testing.T, x *formal0037, d *ent.HcmPerDocket) *ent.HcmPerReview {
 	t.Helper()
-	row := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME")).OnlyX(x.ctx)
+	row := onlyNameReview28(t, x, d)
 	require.Equal(t, "PENDING", row.State)
 	return row
+}
+
+// onlyNameReview28 取首派唯一同名行，是否有合格核对人决定其状态。
+func onlyNameReview28(t *testing.T, x *formal0037, d *ent.HcmPerDocket) *ent.HcmPerReview {
+	t.Helper()
+	return x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME")).OnlyX(x.ctx)
 }
 
 // activeNameRows28 读取当前修订未失效的同名行。

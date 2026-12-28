@@ -148,11 +148,11 @@ func includeNameWorks(rows []perstore.Candidate, roots map[int64]int64, jobs []*
 
 // takeoverSet 接手人纳入历任经办回避，只将本组用到的别名纳入冻结。
 func takeoverSet(op *perstore.Takeover, rows []perstore.Candidate) perstore.CandidateSet {
-	d := op.Docket
+	// 用接手生效后的快照装配，当前原单仍供本事务校验旧代。
+	next := *op.Docket
+	next.MatchEpoch++
+	next.OwnerBindingID = op.Next.BindingID
 	handlers := append(slices.Clone(op.Parties.Handlers), op.Next.PersonKey)
-	slices.Sort(handlers)
-	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: op.Next.BindingID,
-		Epoch: d.MatchEpoch + 1, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: slices.Compact(handlers), Rows: rows}
 	// 不继承旧经办的可见性，新核对人须重新验权。
 	photos := map[int64]string{}
 	for _, n := range op.Names {
@@ -160,30 +160,17 @@ func takeoverSet(op *perstore.Takeover, rows []perstore.Candidate) perstore.Cand
 			photos[*n.CandidateID] = *n.PhotoState
 		}
 	}
-	keys := append([]string{d.SubjectKey}, set.Handlers...)
 	for i, r := range rows {
-		// 来源已核实可复制的照片优先，否则沿用旧代记录的照片状态。
 		if rows[i].Photo == "" {
 			rows[i].Photo = photos[r.ID]
 		}
-		keys = append(keys, r.Person, r.Owner)
 	}
-	set.Aliases = takeoverAliases(keys, op.Aliases)
-	return set
+	return perstore.FreezeNameGroup(&next, rows, handlers, op.Aliases)
 }
 
-// takeoverAliases 其他人的归并不应影响本次摘要。
+// takeoverAliases 名单来源与入职核对选取相同的相关归并链。
 func takeoverAliases(keys []string, aliases map[string]string) map[string]string {
-	var out map[string]string
-	for _, k := range keys {
-		if owner := aliases[k]; owner != "" {
-			if out == nil {
-				out = map[string]string{}
-			}
-			out[k] = owner
-		}
-	}
-	return out
+	return perstore.NameAliases(keys, aliases)
 }
 
 // NameCopyInput 接手新代核对行的候选旧件复制输入。
