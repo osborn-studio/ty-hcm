@@ -127,27 +127,26 @@ func TestPER0010PriorApproval(t *testing.T) {
 
 // TestPER0010RelatedRebind 账号集合相同但另一方绑定版本已经变化，也须退回重取，不能只复核当前人。
 func TestPER0010RelatedRebind(t *testing.T) {
+	t.Run("同名预查", func(t *testing.T) { relatedRebind0010(t, 1) })
+	t.Run("批准写入", func(t *testing.T) { relatedRebind0010(t, 2) })
+}
+
+// relatedRebind0010 两笔独立事务分别注入一次改绑，只有命中的事务须整笔重取。
+func relatedRebind0010(t *testing.T, changeAt int32) {
+	t.Helper()
 	a := approvalSetup(t)
 	q := pendingAction(t, a.checker, approvalAction(a.submitApproval(t), "APPROVE"))
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	other := db.HcmRevision.Query().OnlyX(ctx).OwnerBindingID
 	var locks, probes atomic.Int32
 	db.HcmPerDocket.Intercept(countRootProbes(&probes))
-	db.HcmAccountEpoch.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
-		return ent.QuerierFunc(func(c context.Context, q ent.Query) (ent.Value, error) {
-			// 记录前置同名检查和实际审批的取锁轮次。
-			v, err := next.Query(c, q)
-			rows, _ := v.([]*ent.HcmAccountEpoch)
-			// 第一轮为独立的同名重查，在实际审批首次取锁时由另一连接改绑。
-			if probes.Load()%2 == 1 && len(rows) >= 2 && locks.Add(1) == 2 {
-				db.HcmPersonBinding.UpdateOneID(other).AddVersion(1).ExecX(ctx)
-			}
-			return v, err
-		})
+	before := db.HcmPersonBinding.GetX(ctx, other).Version
+	db.HcmAccountEpoch.Intercept(rebindDuringLock0010(&probes, &locks, changeAt, func() {
+		db.HcmPersonBinding.UpdateOneID(other).AddVersion(1).ExecX(ctx)
 	}))
+	// 同名预查与批准各一次，改绑只触发一次额外重取，每次均有前后两次查根。
 	a.checker.call(t, approvalPath+"change", q, 200)
-	// 扣除同名重查的一轮，实际审批必须整笔重取且仅生成一次执行。
-	if locks.Load()-1 != 2 || probes.Load()-2 != 4 || db.HcmExecution.Query().CountX(ctx) != 1 {
+	if db.HcmPersonBinding.GetX(ctx, other).Version != before+1 || locks.Load() != 3 || probes.Load() != 6 || db.HcmExecution.Query().CountX(ctx) != 1 {
 		t.Fatalf("关联改绑后取锁次数为 %d，查根次数为 %d", locks.Load(), probes.Load())
 	}
 }
@@ -160,6 +159,21 @@ func countRootProbes(probes *atomic.Int32) ent.Interceptor {
 				probes.Add(1)
 			}
 			return next.Query(c, q)
+		})
+	})
+}
+
+// rebindDuringLock0010 只在指定事务已查根且写锁已取时，从另一连接改变绑定版本。
+func rebindDuringLock0010(probes, locks *atomic.Int32, changeAt int32, change func()) ent.Interceptor {
+	return ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(c context.Context, q ent.Query) (ent.Value, error) {
+			v, err := next.Query(c, q)
+			rows, _ := v.([]*ent.HcmAccountEpoch)
+			// 排除读取候选人时的团队账号查询。
+			if probes.Load()%2 == 1 && len(rows) >= 2 && locks.Add(1) == changeAt {
+				change()
+			}
+			return v, err
 		})
 	})
 }
