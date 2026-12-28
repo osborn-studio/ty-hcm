@@ -457,3 +457,25 @@ func TestPER0027CardWorkerHints(t *testing.T) {
 	confirm["explanation"] = "已当面核实本人原卡"
 	require.Equal(t, "APPLIED", c.x.checker.call(t, cardPath27+"confirm", confirm, 200)["state"])
 }
+
+// TestPER0027ProfileUploads 经办按资料更正权上传证件和证明，同一证件单复用，姓名单隔离。
+func TestPER0027ProfileUploads(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: profileCatalog26})
+	one := x.employ0037(t, formalApplicant0037{})
+	perDirect(t, x.fixture, x.maker.User.UserID, "identity_edit")
+	raw := draftImage(t)
+	base := cardUploadBase27(cardUpload27Input{personID: fmt.Sprint(one.PersonID), requestID: rand.Text(), edition: 1, raw: raw})
+	delete(base, "basis")
+	base["purpose"], base["category"] = "ID", "ID_BOTH"
+	id := runMaterialUpload27(t, x.reader, base, raw)
+	require.Equal(t, id, uploadAttach27(t, x.reader, base))
+	// 同一资料单的第二槽位与姓名更正的同类槽位互不覆盖。
+	base["requestId"], base["category"] = rand.Text(), "PROOF"
+	proof := runMaterialUpload27(t, x.reader, base, raw)
+	require.Equal(t, id["caseId"], proof["caseId"])
+	require.NotEqual(t, id["assetId"], proof["assetId"])
+	base["requestId"], base["purpose"] = rand.Text(), "NAME"
+	name := runMaterialUpload27(t, x.reader, base, raw)
+	require.NotEqual(t, id["caseId"], name["caseId"])
+	require.Equal(t, name, uploadAttach27(t, x.reader, base))
+}

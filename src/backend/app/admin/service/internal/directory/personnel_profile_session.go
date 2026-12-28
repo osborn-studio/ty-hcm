@@ -352,6 +352,13 @@ func (p *ProfileSession) grantAccess(g grantInput) per.FieldAccess {
 		return per.FieldAccess{Subject: g.subject}
 	}
 	access := per.FieldAccess{Subject: g.subject, UpdateMask: g.fields, Data: map[string]any{}}
+	// 与资料更正保持一致，证明必须同时覆盖所属姓名或证件号码。
+	switch g.action {
+	case "requestName":
+		access.Sources = []string{"name"}
+	case "requestIdentity":
+		access.Sources = []string{"identity.number"}
+	}
 	for _, key := range g.fields {
 		putFieldLeaf(access.Data, key)
 	}
