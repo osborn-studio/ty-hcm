@@ -30,7 +30,12 @@ func proxyStore36(t *testing.T, ctx context.Context, c *ent.Client) SecretRepo {
 	form.Originals.Document = "ID"
 	raw, err := json.Marshal(form)
 	require.NoError(t, err)
-	c.HcmPerDocket.UpdateOne(d).SetForm(raw).ExecX(ctx)
+	// 代录换图既要经办获权，也要发单时明确允许本单填写证件照片。
+	var allowed []string
+	require.NoError(t, json.Unmarshal(d.AllowedFields, &allowed))
+	fields, err := entryWritable(append(allowed, "identity.photo"))
+	require.NoError(t, err)
+	c.HcmPerDocket.UpdateOne(d).SetForm(raw).SetAllowedFields(fields).ExecX(ctx)
 	return SecretRepo{DB: c, Keys: ring}
 }
 
