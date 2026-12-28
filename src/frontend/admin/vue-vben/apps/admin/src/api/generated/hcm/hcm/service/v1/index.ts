@@ -2430,6 +2430,16 @@ export type EntryWitnessRequest = {
 // 经办回读当前核验状态，只按原单定位。
 export type EntryVerifyReadRequest = {
   caseId: string | undefined;
+  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  purpose: string | undefined;
+};
+
+// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
+export type EntryOriginalRef = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
 };
 
 // 单项核验结果，说明只向有权者解封。
@@ -2445,12 +2455,17 @@ export type EntryVerifyItemView = {
 
 // 当前核验状态投影，不含工资、编制、查重和内部意见。
 export type EntryVerificationView = {
+  checked: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
+  disputed: string[] | undefined;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
+  originals: EntryOriginalRef[] | undefined;
+  proxyReason: string | undefined;
   stage: string | undefined;
   target: EntryVerifyTarget | undefined;
+  values: { [key: string]: string } | undefined;
 };
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。

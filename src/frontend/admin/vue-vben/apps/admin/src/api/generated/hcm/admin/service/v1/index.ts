@@ -4836,16 +4836,23 @@ export type hcmservicev1_EntryWitnessItem = {
 // 经办回读当前核验状态，只按原单定位。
 export type hcmservicev1_EntryVerifyReadRequest = {
   caseId: string | undefined;
+  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  purpose: string | undefined;
 };
 
 // 当前核验状态投影，不含工资、编制、查重和内部意见。
 export type hcmservicev1_EntryVerificationView = {
+  checked: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
+  disputed: string[] | undefined;
   items: hcmservicev1_EntryVerifyItemView[] | undefined;
   mode: string | undefined;
+  originals: hcmservicev1_EntryOriginalRef[] | undefined;
+  proxyReason: string | undefined;
   stage: string | undefined;
   target: hcmservicev1_EntryVerifyTarget | undefined;
+  values: { [key: string]: string } | undefined;
 };
 
 // 单项核验结果，说明只向有权者解封。
@@ -4857,6 +4864,14 @@ export type hcmservicev1_EntryVerifyItemView = {
   manual: boolean | undefined;
   state: string | undefined;
   verdict: string | undefined;
+};
+
+// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
+export type hcmservicev1_EntryOriginalRef = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
 };
 
 // 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。

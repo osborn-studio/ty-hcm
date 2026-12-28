@@ -4831,6 +4831,19 @@ components:
                 edition:
                     type: string
             description: 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+        EntryOriginalRef:
+            type: object
+            properties:
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                category:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+            description: 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
         EntryProxyReason:
             type: object
             properties:
@@ -4956,6 +4969,24 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/EntryVerifyItemView'
+                originals:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryOriginalRef'
+                values:
+                    type: object
+                    additionalProperties:
+                        type: string
+                disputed:
+                    type: array
+                    items:
+                        type: string
+                checked:
+                    type: object
+                    additionalProperties:
+                        type: string
+                proxyReason:
+                    type: string
             description: 当前核验状态投影，不含工资、编制、查重和内部意见。
         EntryVerifyItemView:
             type: object
@@ -4981,6 +5012,9 @@ components:
             properties:
                 caseId:
                     type: string
+                purpose:
+                    type: string
+                    description: 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
             description: 经办回读当前核验状态，只按原单定位。
         EntryVerifyReceipt:
             type: object

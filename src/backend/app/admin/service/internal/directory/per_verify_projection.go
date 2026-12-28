@@ -1,0 +1,163 @@
+// 按本次任务核准原件及核验所需的字段。只读状态不能取得资料。
+package directory
+
+import (
+	"context"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"slices"
+)
+
+// EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
+type EntryReviewPage struct {
+	State    VerifyState       // 当版状态
+	Files    []per.Original    // 当前获准件
+	Values   map[string]string `json:"-"` // 已有字段值
+	Checked  map[string]int64  // 共用资料确认版
+	Disputed []string          // 有权处理的异议项
+	Reason   string            // 签署的代录事由类别
+}
+
+// ApprovalPage 按实际待办核实当前池和审批人，不带出银行卡、核验结果或未授权明文。
+func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReviewPage, error) {
+	var page EntryReviewPage
+	err := a.Workflow.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
+		rows, err := x.approvalTickets(id)
+		if err != nil || len(rows) != 1 {
+			return ErrForbidden
+		}
+		t := rows[0]
+		route, err := t.approvalOriginalRoute()
+		if err != nil {
+			return err
+		}
+		page.Files, err = a.Repo().ApprovalFiles(x.ctx, x.Tx, route)
+		if err != nil {
+			return err
+		}
+		return page.approvalNotice(t)
+	})
+	return page, err
+}
+
+// approvalNotice 审批只给出签署时的原因类别及确认状态。
+func (p *EntryReviewPage) approvalNotice(t *approvalTicket) error {
+	d := t.pool.docket
+	p.State = VerifyState{Case: d.CaseID, Revision: d.RevisionID, Stage: d.Stage, Mode: d.FillMode, Version: d.Version, Epoch: d.FillEpoch}
+	if d.FillMode != "PROXY" {
+		return nil
+	}
+	record, err := perstore.ProxyStatus(t.ctx, t.Tx, d)
+	if err != nil {
+		return err
+	}
+	p.State.Person.Response, p.Reason = record.Response, record.Reason
+	return nil
+}
+
+// ReviewPage 只有明示用途才加载本步授权的内容，保留不带用途的状态回读。
+func (x *VerifyWork) ReviewPage(ctx context.Context, purpose string, store data.SecretRepo) (EntryReviewPage, error) {
+	state, err := x.ReadVerifyState(ctx)
+	page := EntryReviewPage{State: state}
+	if err != nil || purpose == "" {
+		return page, err
+	}
+	if !x.pageAllowed(purpose) {
+		return EntryReviewPage{}, ErrForbidden
+	}
+	form, err := data.EntryFormForDocket(ctx, x.t.Tx, x.Doc, x.Now)
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
+	// 逐字段授权后才按本单用途解封和留证。
+	q := x.reviewFields(form, purpose)
+	store.Session = x.Account
+	page.Values, err = (data.EntryUnseal{Store: store}).ReviewValues(ctx, x.t.Tx, q, x.Actor.BindingID)
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
+	page.include(x, purpose, q)
+	return page, nil
+}
+
+// pageAllowed 当面核对不限定原经办。核验和代录均须仍是本单经办。
+func (x *VerifyWork) pageAllowed(purpose string) bool {
+	d := x.Doc
+	if purpose == "WITNESS" {
+		_, ok := x.WitnessRight()
+		return d.Stage == "ARRIVAL" && d.FillMode == "PROXY" && ok
+	}
+	if d.OwnerMember != int64(x.Actor.MemberID) || d.OwnerBindingID != x.Actor.BindingID {
+		return false
+	}
+	switch purpose {
+	case "VERIFY":
+		return d.Stage == "VERIFY" && x.t.handlerPermit(x.t.me, "verify", d.Stage)
+	case "PROXY":
+		return d.FillMode == "PROXY" && x.t.handlerPermit(x.t.me, "proxyFill", d.Stage)
+	}
+	return false
+}
+
+// reviewFields 按本步职责和当前门店资料矩阵逐叶求交，未写入的字段不读取。
+func (x *VerifyWork) reviewFields(f data.EntryForm, purpose string) data.EntryUnsealQuery {
+	q := data.EntryUnsealQuery{Docket: x.Doc, Form: f, Fields: []string{"name", "phone", "identity.kind", "identity.number", "bank.name", "bank.number"}}
+	for _, key := range q.Fields {
+		if f.Content.Fields[key].Ref > 0 && x.pageField(purpose, key) {
+			q.Allowed = append(q.Allowed, key)
+		}
+	}
+	return q
+}
+
+// pageField 当面核对已在入口核全套授权，代录和核验分别检查本次用途。
+func (x *VerifyWork) pageField(purpose, key string) bool {
+	switch purpose {
+	case "WITNESS":
+		return x.Fields.Matrix.Allows("inPerson", key, false)
+	case "PROXY":
+		_, ok := x.FieldRight("proxyFill", []string{key})
+		return ok
+	default:
+		return x.Fields.Matrix.Allows("verify", key, false) && x.t.verifyFieldPermit(x.t.me, key, verifyItemPurpose(key), x.Doc.Stage)
+	}
+}
+
+// include 代录重认只列可核对字段，核验原件按当前页资料类别逐件筛选。
+func (p *EntryReviewPage) include(x *VerifyWork, purpose string, q data.EntryUnsealQuery) {
+	if purpose == "PROXY" {
+		p.Checked = map[string]int64{}
+		for _, key := range q.Allowed {
+			if item := q.Form.Content.Returns[key]; item.ReadOnly {
+				p.Checked[key] = item.Edition
+			}
+		}
+	} else {
+		p.Files = x.pageFiles(purpose)
+	}
+	// 原始争议项用于逐项认可，核验状态本身不授予查看权。
+	for _, key := range p.State.Person.Disputed {
+		if slices.Contains(q.Allowed, key) || x.pageField(purpose, key) {
+			p.Disputed = append(p.Disputed, key)
+		}
+	}
+}
+
+// pageFiles 当前目录及授权矩阵均允许才能给出定位。打开和展示时再次检查。
+func (x *VerifyWork) pageFiles(purpose string) []per.Original {
+	var out []per.Original
+	for _, f := range data.ReviewFiles(x.Doc) {
+		key := per.OriginalField(f.Category)
+		if purpose == "WITNESS" && key != "identity.photo" && key != "bank.photo" {
+			continue
+		}
+		if !x.pageField(purpose, key) {
+			continue
+		}
+		if set, err := data.VerifyOriginal(x.Doc, f.ID, f.Edition); err == nil && set.Valid("VERIFY") {
+			out = append(out, f)
+		}
+	}
+	return out
+}

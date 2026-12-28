@@ -2,6 +2,8 @@
 package service
 
 import (
+	"context"
+	"go-wind-admin/app/admin/service/internal/data"
 	"strconv"
 	"time"
 
@@ -101,4 +103,44 @@ func verifyVerdict(c directory.VerifyConclusion) string {
 		return "CONFIRMED"
 	}
 	return "RETURNED"
+}
+
+// reviewStore 普通状态回读不接触资料库。
+func (s *Platform) reviewStore(w *directory.VerifyWork, purpose string) data.SecretRepo {
+	if purpose == "" || s.Materials == nil {
+		return data.SecretRepo{}
+	}
+	return s.Materials(w.Doc.TenantID)
+}
+
+// approvalPage 只从当前独立审批任务取得必看件，不返回经办核验和填写内容。
+func approvalPage(ctx context.Context, w directory.Workflow, id int64) (*api.EntryVerificationView, error) {
+	access, err := approvalOriginals(w)
+	if err != nil {
+		return nil, err
+	}
+	page, err := access.ApprovalPage(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	v := &api.EntryVerificationView{Target: verifyTargetView(page.State), Stage: page.State.Stage, Mode: page.State.Mode,
+		Confirmation: confirmationLabel(page.State), ProxyReason: page.Reason}
+	return withOriginals(v, page), nil
+}
+
+// entryReviewView 普通回读保持状态投影，明示用途才有对应字段。
+func entryReviewView(page directory.EntryReviewPage) *api.EntryVerificationView {
+	v := verificationView(page.State)
+	v.Values, v.Disputed, v.Checked = page.Values, page.Disputed, page.Checked
+	return withOriginals(v, page)
+}
+
+// withOriginals 只给出核准槽位及在用资产版，不暴露密文、路径或用途标识。
+func withOriginals(v *api.EntryVerificationView, page directory.EntryReviewPage) *api.EntryVerificationView {
+	seq := map[string]int32{}
+	for _, file := range page.Files {
+		seq[file.Category]++
+		v.Originals = append(v.Originals, &api.EntryOriginalRef{AssetId: strconv.FormatInt(file.ID, 10), Edition: strconv.FormatInt(file.Edition, 10), Category: file.Category, Sequence: seq[file.Category]})
+	}
+	return v
 }

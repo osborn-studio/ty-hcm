@@ -223,12 +223,21 @@ func TestPER0036ProxyWitnessHTTP(t *testing.T) {
 	v.verifyAllEntries37(t)
 	v.readDraft0037(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	review := v.checker.call(t, verifyPath+"read", object{"caseId": sent["caseId"], "purpose": "APPROVAL"}, 200)
+	require.Equal(t, "NO_LOGIN", review["proxyReason"])
+	require.Equal(t, "本人未确认", review["confirmation"])
+	require.Empty(t, review["values"])
 	v.approvalPhoto0036(t, sent)
 	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
 	v.refresh0037(t)
 	require.Equal(t, "ARRIVAL", v.d.Stage)
 	// 已获审批权的其他人未取得当面看卡权。
 	v.checker.call(t, verifyPath+"material/view", object{"caseId": fmt.Sprint(v.d.CaseID), "assetId": fmt.Sprint(assets.card), "edition": fmt.Sprint(assets.cardEdition)}, 403)
+	q := object{"caseId": sent["caseId"], "purpose": "WITNESS"}
+	v.checker.call(t, verifyPath+"read", q, 403)
+	meeting := v.reader.call(t, verifyPath+"read", q, 200)
+	require.Len(t, meeting["originals"], 2)
+	require.Equal(t, x.person.Card, meeting["values"].(object)["bank.number"])
 	v.checkWitness0036(t, x, assets)
 }
 

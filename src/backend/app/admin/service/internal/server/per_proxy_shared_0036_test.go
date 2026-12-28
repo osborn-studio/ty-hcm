@@ -24,9 +24,10 @@ func TestPER0036ProxySharedRenew(t *testing.T) {
 	// 重认必须按换版后的电话，旧本人确认不可继承。
 	selfProxyConfirm0035(t, v, self)
 	sharedSwap0035{x: x, v: v, field: "PHONE", value: "+8613900000008"}.swap(t)
-	state := x.reader.call(t, verifyPath+"read", object{"caseId": fmt.Sprint(v.d.CaseID)}, 200)
+	state := x.reader.call(t, verifyPath+"read", object{"caseId": fmt.Sprint(v.d.CaseID), "purpose": "PROXY"}, 200)
 	require.Equal(t, "SUPPLEMENT", state["stage"])
-	v.submitShared36(t, object{"phone": "2"})
+	require.Equal(t, object{"phone": "2"}, state["checked"])
+	v.submitShared36(t, state["checked"])
 	require.Equal(t, "UNCONFIRMED", v.selfProxyStatus0035(t).Response)
 }
 

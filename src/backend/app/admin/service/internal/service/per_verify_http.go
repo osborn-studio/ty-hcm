@@ -224,14 +224,16 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 		if err != nil || caseID <= 0 {
 			return nil, roles.ErrInvalid
 		}
-		// 回读只投影状态，不写命令、不生成审计事件。
+		if q.GetPurpose() == "APPROVAL" {
+			return approvalPage(ctx, w, caseID)
+		}
 		var out *api.EntryVerificationView
 		err = w.VerifyEntryRead(ctx, caseID, func(ctx context.Context, _ *ent.Tx, work *directory.VerifyWork) error {
-			state, err := work.ReadVerifyState(ctx)
+			page, err := work.ReviewPage(ctx, q.GetPurpose(), s.reviewStore(work, q.GetPurpose()))
 			if err != nil {
 				return err
 			}
-			out = verificationView(state)
+			out = entryReviewView(page)
 			return nil
 		})
 		return out, err
