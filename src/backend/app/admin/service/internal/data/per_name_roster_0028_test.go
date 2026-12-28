@@ -56,7 +56,8 @@ func rosterDocket28(ctx context.Context, c *ent.Client, k NameCommand) {
 			SetSubjectKey(subject).SetCompanyKey("company").SetOrgID(1).SetOwnerMember(7).SetOwnerBindingID(s.Binding).SetOwnerEpoch(1).SetMatchEpoch(s.Epoch).
 			SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(s.Basis)
 	}
-	create(6, "subject").SetPersonID(k.Check.Candidate).SetStage("APPLIED").SetForm([]byte("{}")).ExecX(ctx)
+	create(6, "subject").SetStage("REVIEW").SetForm([]byte("{}")).ExecX(ctx)
+	rosterOpening28(ctx, c, k)
 	// 登录详情核对的是本次密封名单，不能以候选本人的原件日志代替。
 	c.HcmPerSecret.Create().SetID(77).SetTenantID(1).SetCaseID(7).SetUID("sheet").SetItem("TEMP").SetCommandID(1).SetCipher([]byte("sheet")).SetKeyVersion(1).SetDigest(s.Basis).ExecX(ctx)
 	create(7, s.Subject).SetStage("REVIEW").SetForm([]byte(`{"Ref":{"id":"77","tenant":"1","uid":"sheet","item":"TEMP"}}`)).ExecX(ctx)
@@ -287,6 +288,7 @@ func checkRosterTrace28(t *testing.T, raw []byte) {
 	var seal nameSeal
 	require.NoError(t, json.Unmarshal(raw, &seal))
 	require.NotNil(t, seal.Roster)
+	require.NotNil(t, seal.Roster.Proof.Opening)
 	a := seal.Roster.Proof.Archive
 	require.Equal(t, "DIFFERENT", a.Comparison)
 	require.Positive(t, a.Revision)
@@ -294,4 +296,18 @@ func checkRosterTrace28(t *testing.T, raw []byte) {
 	require.Len(t, a.Jobs, 1)
 	require.NotContains(t, string(raw), strings.Repeat("c", 64))
 	require.NotContains(t, string(raw), "UTC")
+}
+
+// TestPER0028RosterChain 缺少执行或错用来源账套时不能用原单阶段替代办成链。
+func TestPER0028RosterChain(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	tx.HcmPerDocket.Update().Where(docket.RevisionID(6)).SetStage("APPLIED").ExecX(ctx)
+	tx.HcmExecution.Update().SetState("READY").ExecX(ctx)
+	_, err := p.OpenDetail(ctx, tx)
+	require.Error(t, err)
+	tx.HcmExecution.Update().SetState("APPLIED").ExecX(ctx)
+	tx.HcmPerImportLine.Update().SetSourceBookID(9).ExecX(ctx)
+	_, err = p.OpenDetail(ctx, tx)
+	require.Error(t, err)
+	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
 }

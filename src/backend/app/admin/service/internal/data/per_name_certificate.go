@@ -65,6 +65,7 @@ func (p NamePacket) RequireViewed(ctx context.Context, tx *ent.Tx, v per.ViewRou
 
 // NamePhotoProof 无照片旧档逐人核证的五项依据，全部由当前事务重算。
 type NamePhotoProof struct {
+	Opening      *nameOpening     `json:",omitempty"` // 采用的名单行与实际办成证据
 	Archive      nameArchiveTrace // 旧档取证定位
 	history      []NameEmployment // 仅出示给获权者
 	Available    bool             // 候选原件仍可核看
@@ -103,7 +104,7 @@ func NamePhotoProofFor(ctx context.Context, tx *ent.Tx, g NamePhotoGroup, candid
 	if err != nil || copies.state(candidate) != row.Photo {
 		return NamePhotoProof{}, roles.ErrConflict
 	}
-	return g.archiveEvidence(ctx, tx, row, copies.applied[candidate])
+	return g.archiveEvidence(ctx, tx, row, copies)
 }
 
 // nameRootMatches 归并后旧档只能使用冻结组指定的根。
@@ -115,7 +116,8 @@ func nameRootMatches(person *ent.HcmPerPerson, row perstore.Candidate) bool {
 }
 
 // archiveEvidence 核准名册、现行标记和实际雇佣分别取证，旧号与当前根一并核对。
-func (g NamePhotoGroup) archiveEvidence(ctx context.Context, tx *ent.Tx, row perstore.Candidate, doc *ent.HcmPerDocket) (NamePhotoProof, error) {
+func (g NamePhotoGroup) archiveEvidence(ctx context.Context, tx *ent.Tx, row perstore.Candidate, copies *nameCopyBatch) (NamePhotoProof, error) {
+	doc := copies.applied[row.ID]
 	ids := []int64{row.ID, row.Root}
 	now := time.Now().UTC()
 	markers, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(g.Set.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"), id.Namespace(g.Query.Document),
@@ -129,8 +131,25 @@ func (g NamePhotoGroup) archiveEvidence(ctx context.Context, tx *ent.Tx, row per
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
+	return g.sealArchive(nameArchiveInput{doc, copies.openings[doc.ID], markers, jobs})
+}
+
+// nameArchiveInput 本次事务读到的名册事实。
+type nameArchiveInput struct {
+	doc     *ent.HcmPerDocket       // 原档
+	opening nameOpening             // 启用链
+	markers []*ent.HcmPerIdentifier // 已核标记
+	jobs    []*ent.HcmPerEmployment // 实际工作
+}
+
+// sealArchive 名册、比对结果和工号经历按实际读取的内容冻结。
+func (g NamePhotoGroup) sealArchive(in nameArchiveInput) (NamePhotoProof, error) {
+	doc, markers, jobs := in.doc, in.markers, in.jobs
 	proof := NamePhotoProof{MissingProof: true, Register: doc != nil, History: len(jobs) > 0}
 	proof.archiveTrace(doc, g.Query, markers, jobs)
+	if v := in.opening; v.Docket > 0 {
+		proof.Opening = &v
+	}
 	raw, err := json.Marshal([]any{doc.ID, doc.Version, doc.RevisionID, doc.Kind, g.Query.Marker, markers, jobs})
 	if err != nil {
 		return NamePhotoProof{}, err
