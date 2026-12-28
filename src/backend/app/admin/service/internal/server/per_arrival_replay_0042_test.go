@@ -55,6 +55,37 @@ func TestPER0042ArrivalReplayRevalidatesIdentity(t *testing.T) {
 	require.Equal(t, report["arrivalId"], again["arrivalId"])
 }
 
+// TestPER0042ArrivalReplayBlocked 执行受阻后同请求仍返回原回执，换请求号的新请求才被单据状态拒绝。
+func TestPER0042ArrivalReplayBlocked(t *testing.T) {
+	x, a := approved0043(t)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	reportReq := a.reportBody42(day, "87")
+	report := a.arrival42(t, "report", reportReq, 200)
+	inspectReq := arrivalInspectBody42(t, a, report["arrivalId"].(string))
+	inspected := a.arrival42(t, "inspect", inspectReq, 200)
+	messageReq := a.messageBody42(day, "88")
+	message := a.arrival42(t, "message", messageReq, 200)
+	arrivalLock44(t, x, a, day)
+	require.Equal(t, "BLOCKED", approvalConfirm(t, a.reader, entryAction(a.ready, "BLOCK"))["execution"])
+	// 受阻后原请求重放仍回原事实，不因执行不再 READY 而冲突。
+	a.checkBlockedReplay42(t, "report", reportReq, report)
+	a.checkBlockedReplay42(t, "inspect", inspectReq, inspected)
+	a.checkBlockedReplay42(t, "message", messageReq, message)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	require.Equal(t, 3, db.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID)).CountX(ctx))
+	// 换请求号的新请求仍按受阻状态拒绝。
+	code, out := postAs42(t, a.reader, "message", a.messageBody42(day, "89"))
+	require.Equal(t, 409, code, out)
+}
+
+// checkBlockedReplay42 受阻后按原请求体重放，回执的事实编号与状态须与原受理一致。
+func (a *registeredExecution) checkBlockedReplay42(t *testing.T, action string, body, want object) {
+	t.Helper()
+	again := a.arrival42(t, action, body, 200)
+	require.Equal(t, want["arrivalId"], again["arrivalId"])
+	require.Equal(t, want["state"], again["state"])
+}
+
 // arrivalInspectBody42 构造指定报到事实的现场亲验请求体。
 func arrivalInspectBody42(t *testing.T, a *registeredExecution, id string) object {
 	t.Helper()
