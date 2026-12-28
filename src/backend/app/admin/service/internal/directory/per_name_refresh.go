@@ -7,7 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	dk "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -26,8 +26,6 @@ type nameRefreshInput struct {
 // nameRefreshState 一个原单重查后的当前组和是否已变化。
 type nameRefreshState struct {
 	src     data.NameSource
-	review  *ent.HcmPerReview
-	query   data.CandidateQuery
 	set     perstore.CandidateSet
 	rows    []*ent.HcmPerReview
 	changed bool
@@ -52,12 +50,17 @@ func (in nameRefreshInput) run() error {
 	if err != nil {
 		return err
 	}
-	for _, d := range dockets {
-		// 新人自己的原单不能因本人建档而作废自己的核对组。
-		if d.RevisionID == in.trigger.RevisionID {
-			continue
-		}
-		if err = in.one(d); err != nil {
+	batch, err := in.loadNameBatch(dockets)
+	if err != nil {
+		return err
+	}
+	// 仅对确认发生变化的单据执行有条件的写入，避免按全企业每张原单重新查库。
+	changes, err := batch.changes(in, dockets)
+	if err != nil {
+		return err
+	}
+	for _, item := range changes {
+		if err = in.redispatch(item.docket, item.state); err != nil {
 			return err
 		}
 	}
@@ -67,32 +70,7 @@ func (in nameRefreshInput) run() error {
 // dockets 取送审前、在审或批准后仍未办成的入职原单。
 func (in nameRefreshInput) dockets() ([]*ent.HcmPerDocket, error) {
 	return in.ticket.Tx.HcmPerDocket.Query().Where(dk.TenantID(in.ticket.row.TenantID), dk.Kind("ENTRY"),
-		dk.PersonIDIsNil(), dk.StageIn("VERIFY", "PENDING", "ARRIVAL", "BLOCKED")).Order(ent.Asc(dk.FieldID)).All(in.ticket.ctx)
-}
-
-// one 先核审批状态，再判断当前同名组是否已随新候选或归并变化。
-func (in nameRefreshInput) one(d *ent.HcmPerDocket) error {
-	row, err := in.ticket.Tx.HcmRevision.Get(in.ticket.ctx, d.RevisionID)
-	if err != nil || !nameRefreshStage(row.ApprovalState, d.Stage) {
-		return err
-	}
-	// 当前组行和已留证据决定是否属于本阶段可重查的单。
-	rows, err := in.active(d)
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		ok, err := in.hasSet(d)
-		if err != nil || !ok {
-			return err
-		}
-	}
-	// 只有组摘要变化才作废旧组，未变化保持原代。
-	st, err := in.rebuild(d, rows)
-	if err != nil || !st.changed {
-		return err
-	}
-	return in.redispatch(d, st)
+		dk.PersonIDIsNil(), dk.RevisionIDNEQ(in.trigger.RevisionID), dk.StageIn("VERIFY", "PENDING", "ARRIVAL", "BLOCKED")).Order(ent.Asc(dk.FieldID)).All(in.ticket.ctx)
 }
 
 // nameRefreshStage 在审期间继续补核，不推进或重开审批。
@@ -106,18 +84,6 @@ func nameRefreshStage(approval, stage string) bool {
 	return approval == "APPROVED" && (stage == "ARRIVAL" || stage == "BLOCKED")
 }
 
-// active 读取当前修订未失效的同名组，已失效旧组只作追溯。
-func (in nameRefreshInput) active(d *ent.HcmPerDocket) ([]*ent.HcmPerReview, error) {
-	return in.ticket.Tx.HcmPerReview.Query().Where(r.TenantID(d.TenantID), r.BookID(d.BookID), r.RevisionID(d.RevisionID),
-		r.Kind("NAME"), r.StateNEQ("INVALID")).Order(r.ByID()).ForUpdate().All(in.ticket.ctx)
-}
-
-// hasSet 已提交过查重的空组仍留有当前代 NAME_SET 证据，不能当作从未核对。
-func (in nameRefreshInput) hasSet(d *ent.HcmPerDocket) (bool, error) {
-	return in.ticket.Tx.HcmPerEvidence.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.RevisionID(d.RevisionID),
-		ev.EventKey("NAME_SET"), ev.Edition(d.MatchEpoch)).Exist(in.ticket.ctx)
-}
-
 // rebuild 由来源适配器重建当前组并与冻结摘要比对。
 func (in nameRefreshInput) rebuild(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) (nameRefreshState, error) {
 	review := nameReviewSeed(d, rows)
@@ -129,11 +95,11 @@ func (in nameRefreshInput) rebuild(d *ent.HcmPerDocket, rows []*ent.HcmPerReview
 		return nameRefreshState{}, ErrConflict
 	}
 	// 来源原单必须就是当前原单，再按最新资料重建整组。
-	q, set, err := in.sourceSet(src, review, d)
+	_, set, err := in.sourceSet(src, review, d)
 	if err != nil {
 		return nameRefreshState{}, err
 	}
-	st := nameRefreshState{src: src, review: review, query: q, set: set, rows: rows}
+	st := nameRefreshState{src: src, set: set, rows: rows}
 	return markNameRefresh(st, rows), nil
 }
 
