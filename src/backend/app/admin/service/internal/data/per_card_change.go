@@ -11,7 +11,6 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -196,20 +195,19 @@ func CloseCardReview(ctx context.Context, tx *ent.Tx, k CardClose) error {
 	return err
 }
 
-// ReleaseCardDocket 退回后释放本人同一企业的换卡排他，旧原单与核看记录保留。
+// ReleaseCardDocket 换卡终结必须精确释放原修订占用，缺原单也应回滚。
 func ReleaseCardDocket(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, at time.Time) error {
 	if tx == nil || row == nil || row.Kind != "CARD" || at.IsZero() {
 		return roles.ErrInvalid
 	}
-	docket, err := tx.HcmPerDocket.Query().Where(d.RevisionID(row.RevisionID), d.Kind("CARD")).Only(ctx)
+	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(row.TenantID), d.BookID(row.BookID), d.RevisionID(row.RevisionID), d.Kind("CARD")).Only(ctx)
 	if ent.IsNotFound(err) {
-		return nil
+		return roles.ErrConflict
 	}
 	if err != nil {
 		return err
 	}
-	return tx.HcmPerExclusion.Update().Where(e.CaseID(docket.CaseID), e.RevisionID(docket.RevisionID), e.Kind("CARD"),
-		e.ClosedAtIsNil()).SetClosedAt(at).AddVersion(1).Exec(ctx)
+	return closeCardExclusion(ctx, tx, doc, at)
 }
 
 // CloseCardPool 退回后关闭本代全部来源，历史核看日志保留。

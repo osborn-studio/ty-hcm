@@ -436,10 +436,13 @@ func retirePendingReview(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview,
 	return err
 }
 
-// closeCardExclusion 收回照片替换后不再适用的在办换卡排他。
+// closeCardExclusion 仅释放本修订的唯一在办占用，版本冲突或缺失都不允许结单。
 func closeCardExclusion(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, at time.Time) error {
-	_, err := tx.HcmPerExclusion.Update().Where(ex.CaseID(doc.CaseID), ex.RevisionID(doc.RevisionID), ex.Kind("CARD"),
-		ex.ClosedAtIsNil()).SetClosedAt(at).AddVersion(1).Save(ctx)
+	n, err := tx.HcmPerExclusion.Update().Where(ex.TenantID(doc.TenantID), ex.CaseID(doc.CaseID), ex.RevisionID(doc.RevisionID), ex.Kind("CARD"),
+		ex.ClosedAtIsNil()).SetClosedAt(at).SetUpdatedAt(at).AddVersion(1).Save(ctx)
+	if err == nil && n != 1 {
+		return roles.ErrConflict
+	}
 	return err
 }
 
