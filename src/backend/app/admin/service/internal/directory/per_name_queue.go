@@ -18,7 +18,7 @@ import (
 func (w Workflow) ListNameTasks(ctx context.Context, q *api.NameTaskQuery) (*api.NameTaskPage, error) {
 	var out *api.NameTaskPage
 	err := w.run(ctx, false, false, func(x *workSession) error {
-		rows, err := x.namePools(q.GetReviewId())
+		rows, err := x.namePoolRows(q.GetReviewId())
 		if err != nil {
 			return err
 		}
@@ -84,8 +84,30 @@ func (w Workflow) NameReviewFor(ctx context.Context, reviewID, candidate int64) 
 	return out, err
 }
 
-// namePools 只取本人待核池。多来源必须在重验后才能去重。
+// namePools 详情、原件和结论须选用同一份有效来源，不能固定选择失效的首行。
 func (x *workSession) namePools(id int64) ([]*ent.HcmPerTaskPool, error) {
+	if id <= 0 {
+		return nil, roles.ErrForbidden
+	}
+	rows, err := x.namePoolRows(id)
+	if err != nil || len(rows) < 2 {
+		return rows, err
+	}
+	b := nameQueue{workSession: x}
+	if err = b.load(rows); err != nil {
+		return nil, err
+	}
+	// 同审多来源按原派发顺序取第一份仍能独立覆盖全组的资格。
+	for _, row := range rows {
+		if b.visibleTask(row) != nil {
+			return []*ent.HcmPerTaskPool{row}, nil
+		}
+	}
+	return nil, roles.ErrForbidden
+}
+
+// namePoolRows 只取本人待核池。多来源必须在重验后才能去重。
+func (x *workSession) namePoolRows(id int64) ([]*ent.HcmPerTaskPool, error) {
 	a := x.Actor
 	q := x.Tx.HcmPerTaskPool.Query().Where(pool.TenantID(int64(a.TenantID)), pool.BookID(a.BookID),
 		pool.MemberID(int64(a.MembershipID)), pool.ReviewIDNotNil(), pool.TaskIDIsNil(), pool.PrincipalKeyIsNil(), pool.ClosedAtIsNil())
