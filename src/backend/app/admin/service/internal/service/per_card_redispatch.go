@@ -12,89 +12,98 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// finishReassessment 已关闭原代，能立即找到合格替补时在同一命令复开。
+// finishReassessment 重评后再次使用本事务的原单和代次，读库出错必须回滚。
 func (c *cardConfirm) finishReassessment(cmd *ent.HcmCommand, decision string) error {
 	state := cardRetiredState(decision)
 	if decision == "REASSIGN" {
 		row, err := c.session.PendingCard(c.person)
-		if err != nil || row == nil || row.ID != c.review || row.State != "BLOCKED" {
-			return roles.ErrConflict
-		}
-		next, err := replacementPool(c.session, c.person, row)
 		if err != nil {
 			return err
 		}
-		// 无替补时保留受阻代，后续补权无需原核对人参与。
-		if len(next) == 0 {
-			state = "BLOCKED"
-		} else if err = publishReplacement(c.session, row, next); err != nil {
+		if row == nil || row.ID != c.review || row.State != "BLOCKED" {
+			return roles.ErrConflict
+		}
+		plan, err := replacementPool(c.session, c.person, row)
+		if err != nil {
+			return err
+		}
+		// 已经升代，无候选时只需保留受阻状态。
+		state, err = plan.apply(c.session, row)
+		if err != nil {
 			return err
 		}
 	}
 	return c.session.FinishCommand(cmd, &cardReassessReply{State: state})
 }
 
-// replacementPool 只有当前申请依据仍有效才能向替补派件。
-func replacementPool(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) ([]data.CardSource, error) {
+// cardReplacement 将原申请是否失效与暂时找不到候选分开。
+type cardReplacement struct {
+	valid   bool              // 冻结依据是否仍可使用
+	sources []data.CardSource // 当前独立核对来源
+	works   []int64           // 升代需按原工作集重建来源摘要
+}
+
+// replacementPool 只有事实全部读出，才允许判断原申请或筛选替补。
+func replacementPool(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) (cardReplacement, error) {
 	parties, err := s.CardPartiesFor(person, row)
 	if err != nil {
-		return nil, err
+		return cardReplacement{}, err
 	}
 	checks := cardChecks{session: s, target: directory.ProfileTarget{Person: person}}
 	payload, err := checks.payload(s.Context(), s.Tx(), row.RevisionID)
 	if err != nil {
-		return nil, err
+		return cardReplacement{}, err
 	}
 	now, err := checks.current(s.Context(), s.Tx(), row, payload)
-	if err != nil || !sameCardSubmission(payload, now) {
-		return nil, err
+	if err != nil {
+		return cardReplacement{}, err
 	}
-	// 全团队只取一次委托，候选逐个在内存内筛选。
-	candidates := s.CardCheckers(now.subject, row.ActorKey, now.works)
+	// 失效时仍要核实是否由合格替补触发，不向无关人开放结单。
+	candidates, err := s.CardCheckers(now.subject, row.ActorKey, now.works)
+	if err != nil {
+		return cardReplacement{}, err
+	}
 	repo := cardProduction{checkers: candidates, workIDs: profileWorkIDs(now.works)}
-	return repo.cardSources(row, parties), nil
+	return cardReplacement{valid: sameCardSubmission(payload, now), sources: repo.cardSources(row, parties), works: repo.workIDs}, nil
 }
 
 // refreshCardPool 原核对人可触发失权回收，新获完整权限的人可触发恢复。
 func refreshCardPool(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) (*ent.HcmPerReview, error) {
-	next, err := replacementPool(s, person, row)
-	if err != nil || next == nil {
+	plan, err := replacementPool(s, person, row)
+	if err != nil {
 		return nil, err
 	}
-	eligible := includesChecker(next, s.Operator())
-	// 只允许失权原人或新合格人触发。仍有旧来源时不打断正在办理的人。
+	eligible := includesChecker(plan.sources, s.Operator())
+	ready := eligible
 	if row.State == "PENDING" {
-		ready, err := staleCardPool(s, row, next, eligible)
-		if err != nil || !ready {
-			return nil, err
+		// 原申请失效时不存在可保留的旧来源。
+		live := plan.sources
+		if !plan.valid {
+			live = nil
 		}
-	} else if !eligible || len(next) == 0 {
-		return nil, nil
+		ready, err = staleCardPool(s, row, live, eligible)
 	}
-	// 写入恢复命令后仍只向新代获权人返回待核信息。
-	if err = recordReplacement(s, person, row, next); err != nil {
+	if err != nil || !ready {
 		return nil, err
 	}
-	if !eligible {
-		return nil, nil
+	// 失效和回收结果均不返回旧明细。
+	if err = recordReplacement(s, person, row, plan); err != nil || !eligible || !plan.valid {
+		return nil, err
 	}
 	return row, nil
 }
 
-// recordReplacement 将换代、派发或受阻与受理记录置于同一事务。
-func recordReplacement(s *directory.ProfileSession, person int64, row *ent.HcmPerReview, next []data.CardSource) error {
+// recordReplacement 将失效、换代或受阻与受理记录置于同一事务。
+func recordReplacement(s *directory.ProfileSession, person int64, row *ent.HcmPerReview, plan cardReplacement) error {
 	key := fmt.Sprintf("card:%d:%d:%d", row.ID, row.Generation, row.Version)
 	req := cardRequestIn{session: s, body: key, person: person}.of(key, "PER_CARD_REASSESS")
 	cmd, err := s.Record(req, "PENDING", "ACCEPTED")
 	if err != nil {
 		return err
 	}
-	if err = replaceStalePool(s, person, row, next); err != nil {
+	state, err := plan.apply(s, row)
+	if err != nil {
 		return err
-	}
-	state := "REASSIGNED"
-	if row.State == "BLOCKED" {
-		state = "BLOCKED"
 	}
 	return s.FinishCommand(cmd, &cardReassessReply{State: state})
 }
@@ -132,20 +141,35 @@ func staleCardPool(s *directory.ProfileSession, row *ent.HcmPerReview, next []da
 	return eligible, nil
 }
 
-// replaceStalePool 无人再能接旧代时关闭旧来源、重算下一代摘要。
-func replaceStalePool(s *directory.ProfileSession, person int64, row *ent.HcmPerReview, next []data.CardSource) error {
+// apply 失效直接终结；有效申请只在旧池存在时升代并重算已核来源摘要。
+func (plan cardReplacement) apply(s *directory.ProfileSession, row *ent.HcmPerReview) (string, error) {
+	if !plan.valid {
+		return "INVALID", data.InvalidateCardReview(s.Context(), s.Tx(), row, s.Now())
+	}
 	if row.State == "PENDING" {
 		if err := data.CloseCardPool(s.Context(), s.Tx(), row, s.Now()); err != nil {
-			return err
+			return "", err
 		}
 		row.Generation++
-		var err error
-		next, err = replacementPool(s, person, row)
-		if err != nil {
-			return err
-		}
+		plan.renewBasis(row)
+	} else if len(plan.sources) == 0 {
+		return "BLOCKED", nil
 	}
-	return publishReplacement(s, row, next)
+	// 新池写入成功后按实际状态回填受理结果。
+	if err := publishReplacement(s, row, plan.sources); err != nil {
+		return "", err
+	}
+	if row.State == "BLOCKED" {
+		return "BLOCKED", nil
+	}
+	return "REASSIGNED", nil
+}
+
+// renewBasis 仅代次变化，复用锁内完整工作与权限读取结果。
+func (plan cardReplacement) renewBasis(row *ent.HcmPerReview) {
+	for i, g := range plan.sources {
+		plan.sources[i].Basis = profileDigest(row.ID, row.Generation, plan.works, g.Source)
+	}
 }
 
 // publishReplacement 升代或解除受阻、清空旧证明、下发新来源全部成功才提交。

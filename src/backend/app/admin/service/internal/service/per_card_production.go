@@ -158,8 +158,9 @@ func (r *cardProduction) bindScope(scope ProfileContext, person *ent.HcmPerPerso
 		return roles.ErrConflict
 	}
 	// 待核来源按团队逐一复算，本人和经办都被排除。
-	r.checkers = r.session.CardCheckers(person.PersonKey, submitter.Actor, works)
-	return nil
+	var err error
+	r.checkers, err = r.session.CardCheckers(person.PersonKey, submitter.Actor, works)
+	return err
 }
 
 // cardOrg 门店稳定号即门店标识，解析失败时按缺省门店处理。
@@ -363,24 +364,38 @@ func (r *cardProduction) cardSources(row *ent.HcmPerReview, parties directory.Ca
 // cardPhoto 只接受本企业、本人仍在用的整卡原件和实际版本。
 func cardPhoto(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson, id int64) (int64, error) {
 	row, err := tx.HcmPerAsset.Query().Where(a.ID(id), a.TenantID(person.TenantID), a.Category("BANK_CARD"), a.SupersededAtIsNil()).Only(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return 0, err
+	}
 	if err != nil || row.Edition <= 0 {
 		return 0, roles.ErrNotFound
 	}
+	// 密文已清除时原件失效，查询故障不能视为已清除。
 	secret, err := tx.HcmPerSecret.Query().Where(s.ID(row.SecretID), s.TenantID(person.TenantID), s.Item("ASSET"),
 		s.CipherNotNil(), s.PurgedAtIsNil(), s.EraseState("OPEN")).Only(ctx)
-	if err != nil {
+	if ent.IsNotFound(err) {
 		return 0, roles.ErrForbidden
 	}
-	// 本人入职原件以用途归属本人主体，其他人员共用照片不因入职上传被接受。
+	if err != nil {
+		return 0, err
+	}
+	if err = cardPhotoOwner(ctx, tx, person, secret); err != nil {
+		return 0, err
+	}
+	return row.Edition, nil
+}
+
+// cardPhotoOwner 入职原件按真实主体用途核对，查询故障交给上层回滚。
+func cardPhotoOwner(ctx context.Context, tx *ent.Tx, person *ent.HcmPerPerson, secret *ent.HcmPerSecret) error {
 	if secret.PersonID != nil && *secret.PersonID == person.ID {
-		return row.Edition, nil
+		return nil
 	}
 	ok, err := tx.HcmPerRetention.Query().Where(u.SecretID(secret.ID), u.TenantID(person.TenantID),
 		u.SubjectKey(person.PersonKey), u.State("OPEN"), u.ClosedAtIsNil()).Exist(ctx)
-	if err != nil || !ok {
-		return 0, roles.ErrForbidden
+	if err == nil && !ok {
+		return roles.ErrForbidden
 	}
-	return row.Edition, nil
+	return err
 }
 
 // cardPending 同一人员的整卡申请只能有一笔待核。

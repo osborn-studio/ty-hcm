@@ -30,10 +30,22 @@ func (s *ProfileSession) CardPartiesFor(person int64, row *ent.HcmPerReview) (Ca
 	if err != nil {
 		return CardParties{}, err
 	}
-	doc, rev := parties.ticket.owners.docket, parties.ticket.row
+	doc := parties.ticket.owners.docket
 	// 企业、账套和人员不能从请求或旧来源推断。
 	employee, err := s.Person(person)
-	if err != nil || employee.TenantID != row.TenantID || employee.PersonKey != doc.SubjectKey || doc.PersonID == nil || *doc.PersonID != person ||
+	if err != nil && !ent.IsNotFound(err) {
+		return CardParties{}, err
+	}
+	if err != nil || employee.TenantID != row.TenantID || employee.PersonKey != doc.SubjectKey {
+		return CardParties{}, roles.ErrForbidden
+	}
+	return parties.verifyCardDocket(person, row)
+}
+
+// verifyCardDocket 关联待核行、原单和冻结修订。
+func (parties CardParties) verifyCardDocket(person int64, row *ent.HcmPerReview) (CardParties, error) {
+	doc, rev := parties.ticket.owners.docket, parties.ticket.row
+	if doc.PersonID == nil || *doc.PersonID != person ||
 		doc.TenantID != row.TenantID || doc.BookID != row.BookID || doc.RevisionID != row.RevisionID || doc.CaseID != rev.CaseID ||
 		row.ObjectKey != fmt.Sprintf("card:%d", person) || doc.BasisDigest != row.BasisDigest {
 		return CardParties{}, roles.ErrForbidden

@@ -205,7 +205,12 @@ func (p *ProfileSession) CheckCardGrants(maker, subject string, works []ProfileW
 
 // MemberGrants 复算指定成员当前授权，换卡重核不改用核对人的权限。
 func (p *ProfileSession) MemberGrants(memberID int64, scope GrantScope) ([]per.ProfileGrant, error) {
-	return p.grantsFor(p.x.team.Members[uint32(memberID)], scope)
+	m := p.x.team.Members[uint32(memberID)]
+	// 当前团队已无原提交人时，其原授权失效。
+	if m == nil {
+		return nil, nil
+	}
+	return p.grantsFor(m, scope)
 }
 
 // grantsFor 同一成员的直授和委托分别保留，不把两种来源合并。

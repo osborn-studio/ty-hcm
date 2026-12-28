@@ -412,10 +412,18 @@ func invalidateStaleCardReview(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerD
 	if err != nil {
 		return err
 	}
-	if err = retirePendingReview(ctx, tx, row, at); err != nil {
+	return InvalidateCardReview(ctx, tx, row, at)
+}
+
+// InvalidateCardReview 换照和重派均须关闭旧来源、撤销证明并释放原修订占用。
+func InvalidateCardReview(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, at time.Time) error {
+	if row == nil || row.Kind != "CARD" || (row.State != "PENDING" && row.State != "BLOCKED") {
+		return roles.ErrConflict
+	}
+	if err := retirePendingReview(ctx, tx, row, at); err != nil {
 		return err
 	}
-	return closeCardExclusion(ctx, tx, doc, at)
+	return ReleaseCardDocket(ctx, tx, row, at)
 }
 
 // retirePendingReview 关闭来源池并把本代待核标为失效。

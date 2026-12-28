@@ -118,6 +118,9 @@ func (c *cardChecks) review(ctx context.Context, tx *ent.Tx, key CardReviewKey) 
 // payload 修订正文只带受控定位和冻结摘要。
 func (c *cardChecks) payload(ctx context.Context, tx *ent.Tx, revision int64) (cardPayload, error) {
 	row, err := tx.HcmRevision.Query().Where(hr.ID(revision)).Only(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return cardPayload{}, err
+	}
 	if err != nil {
 		return cardPayload{}, roles.ErrConflict
 	}
@@ -136,7 +139,10 @@ func (c *cardChecks) current(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRev
 	}
 	now := cardNow{person: person, works: works, subject: person.PersonKey, name: person.DisplayName, maker: row.ActorKey}
 	// 原照缺失或已换版时版本为零，由决策判为失效。
-	now.edition, _ = cardPhoto(ctx, tx, person, payload.Photo)
+	now.edition, err = cardPhoto(ctx, tx, person, payload.Photo)
+	if err != nil && !errors.Is(err, roles.ErrNotFound) && !errors.Is(err, roles.ErrForbidden) {
+		return cardNow{}, err
+	}
 	if err = c.currentFacts(ctx, tx, &now, row); err != nil {
 		return cardNow{}, err
 	}
@@ -182,6 +188,9 @@ func (c *cardChecks) subject(ctx context.Context) (*ent.HcmPerPerson, []director
 		return nil, nil, err
 	}
 	person, err := c.session.Person(c.target.Person)
+	if err != nil && !ent.IsNotFound(err) {
+		return nil, nil, err
+	}
 	if err != nil || person.TenantID != int64(c.session.Operator().Actor.TenantID) {
 		return nil, nil, roles.ErrNotFound
 	}

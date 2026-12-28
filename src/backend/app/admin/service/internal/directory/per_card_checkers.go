@@ -11,13 +11,13 @@ import (
 )
 
 // CardCheckers 同一授权必须覆盖全部工作和卡面五项，局部授权不能相加。
-func (p *ProfileSession) CardCheckers(subject, maker string, works []ProfileWork) []per.ProfileGrant {
+func (p *ProfileSession) CardCheckers(subject, maker string, works []ProfileWork) ([]per.ProfileGrant, error) {
 	p.cardMaker = maker
 	fields := []string{"name", "bank.name", "bank.number", "bank.holder", "bank.photo"}
 	scope := GrantScope{Action: "checkCard", Subject: subject, Works: works, Fields: fields}
 	// 委托一次加载，全团队只在内存中匹配双方资格。
 	if err := p.x.approvalDelegates(); err != nil {
-		return nil
+		return nil, err
 	}
 	var out []per.ProfileGrant
 	for _, m := range p.x.team.Members {
@@ -26,7 +26,7 @@ func (p *ProfileSession) CardCheckers(subject, maker string, works []ProfileWork
 	}
 	// 同一来源只派发一次，同人有多份来源时核看和确认使用相同顺序。
 	slices.SortFunc(out, compareCardGrant)
-	return slices.CompactFunc(out, func(a, b per.ProfileGrant) bool { return compareCardGrant(a, b) == 0 })
+	return slices.CompactFunc(out, func(a, b per.ProfileGrant) bool { return compareCardGrant(a, b) == 0 }), nil
 }
 
 // compareCardGrant 稳定区分代理和直授来源，受委托的核对任务独立留痕。

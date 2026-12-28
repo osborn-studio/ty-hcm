@@ -56,6 +56,9 @@ func currentCardRow(ctx context.Context, db *ent.Client, q CardQuery, row *ent.H
 	}
 	value, err := db.HcmPerSecret.Query().Where(s.ID(*row.SecretID), s.TenantID(q.Tenant), s.PersonID(q.Person),
 		s.Item("CARD"), s.CipherNotNil(), s.PurgedAtIsNil(), s.EraseState("OPEN")).Only(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return CardCurrent{}, err
+	}
 	if err != nil {
 		return CardCurrent{}, roles.ErrNotFound
 	}
