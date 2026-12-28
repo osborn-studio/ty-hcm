@@ -205,6 +205,9 @@ type proxyBasis struct {
 
 // fillPerson 本人意见和当面证据只认当前修订最后一份有效代录依据。
 func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
+	if s.Mode == "SELF" {
+		return x.sharedPerson(ctx, s)
+	}
 	rec, err := perstore.ProxyStatus(ctx, x.t.Tx, x.Doc)
 	if errors.Is(err, flow.ErrConflict) {
 		// 非代录、证据缺失或资料版已变时没有本人结论，按未确认处理。
@@ -257,4 +260,28 @@ func (x *VerifyWork) proxyEvidence(ctx context.Context) (proxyRow, error) {
 type proxyRow struct {
 	ID int64 // 证据编号
 	proxyBasis
+}
+
+// sharedPerson 本人重认后即不再展示历史异议，说明引用只核有效性不向客户端返回。
+func (x *VerifyWork) sharedPerson(ctx context.Context, s *VerifyState) error {
+	if s.Stage != "SUPPLEMENT" {
+		return nil
+	}
+	v, err := data.SharedDispute(ctx, x.t.Tx, x.Doc)
+	if err != nil || v.State == "" {
+		return err
+	}
+	if v.ReasonRef <= 0 || len(v.Fields) == 0 {
+		return roles.ErrConflict
+	}
+	s.Person.Disputed = v.Fields
+	switch v.State {
+	case "CHECK":
+		s.Person.Response = "DISPUTED"
+	case "ACCEPT":
+		s.Person.Response = "UPHELD"
+	default:
+		return roles.ErrConflict
+	}
+	return nil
 }

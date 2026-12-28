@@ -162,6 +162,10 @@ func (c ProxyChange) toggle(q ProxyInput) (ProxyChange, error) {
 	}
 	mode := "SELF"
 	if q.Action == "TO_PROXY" {
+		// 共用现值报错或待重认时，切换填写人不能绕过本人意见。
+		if v.Answer.State != "" {
+			return ProxyChange{}, roles.ErrConflict
+		}
 		mode = "PROXY"
 	}
 	// 切换和直接发起复用相同原因约束。

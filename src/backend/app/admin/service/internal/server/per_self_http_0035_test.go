@@ -596,6 +596,7 @@ func TestPER0035SharedDisputeHTTP(t *testing.T) {
 	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", q, 200)["state"])
 	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", q, 200)["state"])
 	selfSharedBlocked0035(t, v, f, view)
+	v.resolveShared0036(t, f)
 }
 
 // selfSharedBlocked0035 不能直接确认或以新请求提交先前的确认版本。
@@ -611,4 +612,34 @@ func selfSharedBlocked0035(t *testing.T, v *intake0035, f *fixture, view object)
 	last := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID), hcmperevidence.EventKey("ENTRY_SHARED")).OnlyX(v.ctx)
 	require.NotNil(t, last.ReasonRef)
 	require.NotContains(t, string(last.Basis), "共用姓名有误")
+}
+
+// resolveShared0036 本人有误期间不能切代录，核实人须留痕，核实无误后仍由本人重认。
+func (v *intake0035) resolveShared0036(t *testing.T, f *fixture) {
+	t.Helper()
+	v.refresh0037(t)
+	target := v.finalTarget0036()
+	sw := object{"target": target, "proxy": true, "reason": object{"kind": "NO_LOGIN"}, "requestId": rand.Text()}
+	v.reader.call(t, verifyPath+"proxy/switch", sw, 409)
+	req := object{"target": target, "reason": "核对现行姓名资料与原件一致", "requestId": rand.Text()}
+	v.checker.call(t, verifyPath+"dispute/resolve", req, 403)
+	got := v.reader.call(t, verifyPath+"dispute/resolve", req, 200)
+	require.Equal(t, got, v.reader.call(t, verifyPath+"dispute/resolve", req, 200))
+	require.Equal(t, 2, v.countShared0036(t))
+	// 不能借经办核实直接跳过本人重认。
+	view := v.selfRead0037(t, f)
+	require.Equal(t, "SUPPLEMENT", view["stage"])
+	selfProfileReconfirm0035(t, v, f, view)
+	require.Equal(t, "VERIFY", v.d.Stage)
+}
+
+// countShared0036 仅本修订两份证据，说明分开密封，不进入依据。
+func (v *intake0035) countShared0036(t *testing.T) int {
+	t.Helper()
+	rows := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID), hcmperevidence.EventKey("ENTRY_SHARED")).AllX(v.ctx)
+	for _, row := range rows {
+		require.NotNil(t, row.ReasonRef)
+		require.NotContains(t, string(row.Basis), "核对现行姓名资料与原件一致")
+	}
+	return len(rows)
 }

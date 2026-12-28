@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -93,7 +94,19 @@ func (p *entryVerifyPort) recordDecision(ctx context.Context, tx *ent.Tx, review
 	if err != nil {
 		return err
 	}
-	event := perstore.ProxyEvent{Command: cmd, Actor: p.work.Actor, Action: d.action}
+	return p.appendDecision(ctx, tx, d.action)
+}
+
+// appendDecision 共用资料核实只记核实人和密封说明，后续必须由本人确认当版现值。
+func (p *entryVerifyPort) appendDecision(ctx context.Context, tx *ent.Tx, action per.ProxyAction) error {
+	if p.work.Doc.FillMode == "SELF" {
+		if action.Kind != "UPHOLD" || p.work.Doc.Stage != "SUPPLEMENT" {
+			return roles.ErrConflict
+		}
+		resolution := data.SharedResolution{Command: p.command.ID, ReasonRef: action.ReasonRef, Actor: p.work.Actor}
+		return data.ResolveSharedDispute(ctx, tx, p.work.Doc, resolution)
+	}
+	event := perstore.ProxyEvent{Command: p.command, Actor: p.work.Actor, Action: action}
 	return event.Append(ctx, tx, p.work.Doc)
 }
 
