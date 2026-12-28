@@ -44,9 +44,14 @@ func TestPER0048SignedCompanyTransfer(t *testing.T) {
 
 // companySetup48 两家雇主各自核准组织和单步审批，生效日为到岗次日。
 func companySetup48(t *testing.T) *formalMove7 {
+	return companyFrom48(t, 1)
+}
+
+// companyFrom48 只改变接收公司核准的首个待发号，不改调入工作和授权。
+func companyFrom48(t *testing.T, start int) *formalMove7 {
 	t.Helper()
 	a := beginMove44(t, formalApplicant0037{})
-	a.secondCompany0037(t)
+	a.secondCompanyFrom48(t, start)
 	// 两家雇主各有核准的组织叶子，调动范围按公司分别核对。
 	a.transfer7().companyUnit15(t, 4051, "co1")
 	a.transfer7().companyUnit15(t, 4052, "co2")
