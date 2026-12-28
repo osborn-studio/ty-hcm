@@ -183,6 +183,10 @@ func (r RecognitionRepo) Claim(ctx context.Context, j per.PhotoRequest) (per.Pho
 	if r.Lease <= 0 {
 		return per.PhotoLease{}, errSecret
 	}
+	// 领取前按本企业核对识别用到的每一种用途密钥，缺任一种都不领取。
+	if r.materials(j) != nil {
+		return per.PhotoLease{}, errSecret
+	}
 	t, err := r.open(ctx, j, "CLAIM")
 	if err != nil {
 		return per.PhotoLease{}, errSecret

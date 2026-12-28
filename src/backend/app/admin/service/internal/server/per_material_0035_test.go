@@ -51,7 +51,9 @@ func (a *approvalEnv) openIntake0035(t *testing.T, draft object) *intake0035 {
 	o.d = db.HcmPerDocket.UpdateOne(o.d).SetWriterRef(writer).SetFillMode("SELF").SetStage("FILL").SetEffectiveOn(time.Now().UTC()).SetAllowedFields(raw).AddVersion(1).SaveX(ctx)
 	self.Page.Version = o.d.Version
 	o.platform.ApprovalViews = nil
-	keys := keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING")
+	o.keyRows = keyRows0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING")
+	t.Cleanup(func() { clear(o.keyRows) })
+	keys := formalKeysFromRows0037(t, o.keyRows)
 	// 正式材料提供器装配后只补本次本人会话，不替换 Uses 或 Jobs。
 	o.reader.http = server.NewPersonnelHTTP(o.platform, db, keys)
 	o.checker.http = o.reader.http

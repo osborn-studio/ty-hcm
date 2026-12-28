@@ -125,7 +125,9 @@ func TestPER0022FormalAssemblyMaterials(t *testing.T) {
 func formalMaterialPlatform22(t *testing.T, v *intake0035, cfg service.LocalRecognition) *service.Platform {
 	t.Helper()
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
-	t.Setenv("PLAT_PER_KEYS_FILE", formalKeyFile0037(t, "ASSET", "READING", "REASON"))
+	rows := keyRows0034(t, "ASSET", "READING", "REASON")
+	defer clear(rows)
+	t.Setenv("PLAT_PER_KEYS_FILE", formalKeyFile0037(t, rows))
 	platform := service.NewPlatform(nil, nil, nil, service.Management{Recognition: cfg})
 	server.NewPersonnelHTTP(platform, v.db.Client, data.InstalledPersonnelKeys())
 	return platform
