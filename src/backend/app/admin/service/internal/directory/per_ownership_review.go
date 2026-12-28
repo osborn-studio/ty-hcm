@@ -48,7 +48,9 @@ func validOwnershipDecision(q *api.EntryOwnershipRequest) bool {
 	if !q.DocumentChecked || !q.HistoryChecked || !q.OwnershipChecked {
 		return false
 	}
-	if !(q.Conclusion == "RESTORE" && q.OriginalUserId == 0 || q.Conclusion == "TRANSFER" && q.OriginalUserId > 0) {
+	restore := q.Conclusion == "RESTORE" && q.OriginalUserId == 0
+	transfer := q.Conclusion == "TRANSFER" && q.OriginalUserId > 0
+	if !restore && !transfer {
 		return false
 	}
 	return q.Action == "CHECK" && ownershipNote(q.Reason) || q.Action == "REVIEW" && q.Reason == ""
