@@ -133,7 +133,10 @@ func TestPER0067Import(t *testing.T) {
 	sheet := hireFile57(t, x)
 	p := observe67(t, x.fixture)
 	p.watch(x.reader)
+	p.watchFiles67(x.reader)
 	p.markers["误填证件"], p.markers["误填卡号"] = document0037(671), randomDigits67(16)
+	p.markers["误填手机"] = "139" + randomDigits67(8)
+	sheet[0].Rows[1][8] = p.markers["误填手机"]
 	sheet[0].Rows[1][9], sheet[0].Rows[2][9] = p.markers["误填证件"], p.markers["误填卡号"]
 	q := uploadIntake57(t, x, sheet)
 	out := x.reader.call(t, intakePath57+"preview", q, 200)
