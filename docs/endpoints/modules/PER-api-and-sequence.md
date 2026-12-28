@@ -2,6 +2,8 @@
 
 这是后端协议及调用说明。页面交付边界见 [移交清单](../../../HANDOFF-02.md)。协议和消息以 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_enterprise_personnel.proto)、[人员消息](../../../src/backend/api/protos/hcm/service/v1/personnel.proto) 和 [OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 为准。
 
+[第 4～6 批接口与字段](PER-entry-contract.md)按办理顺序列出 80 个操作的完整路径、请求、响应和错误处理。见[联合验收记录](../../../plans/756044/handover/0075-0077-acceptance.md)。隔离验收通过，真实写入仍关闭。
+
 入口协商涉及两个 GET 请求，路径分别为 `/admin/v1/routes` 和 `/admin/v1/enterprise-personnel/capabilities`。新版服务仅在无查询参数且收到唯一的 `X-Hcm-Personnel-Entry: 1` 声明时识别该版本。权限、选账和有效期仍由服务端独立校验。联调前先阅读移交清单中的前端缺口。
 
 ## 1. 会话与请求约定
@@ -79,7 +81,7 @@
 5. **送审、批准和执行**沿用原单 `caseId`、`revisionNo` 与当前 `expectedVersion`，有待办代次时带 `generation`，执行动作另带 `executionVersion`。先用 `action` 预览，确认仍是原操作后追加该次 `proof` 和请求号再提交。经办人送审、独立审批人批准和执行投递均分别预览。禁止转交旧证明或用换号、代理绕过本人回避。跨店调动、别店兼岗和临时支援发布两步规则时，第一步只核接收、第二步终审；同一合格人可依次办理，接收后 `current_step=2` 且不建执行，终审通过才创建唯一执行。旧接收版本重放返回冲突，接收和终审分别以 `RECEIVE`、`APPROVER` 留参与记录。
 6. **结果展示**分开读取审批 `state`、受理号 `acceptNo`、执行 `execution` 及 `issue`。批准后未到生效日继续显示预约。执行受阻时先按原单核清身份、来源、名额和投递状态。服务资格恢复仍须获权预览，发起人重新绑定后不能接管旧指令。终止后按新修订办理。只有执行已生效并回查到对应关系才计为正式变动。
 
-### 已登记入职的预留与到岗（756044 第 5 批定向联调）
+### 已登记入职的预留与到岗（756044 第 5 批）
 
 合成登记通过 `POST /admin/v1/enterprise-personnel/approvals/preview` 预览、`POST /admin/v1/enterprise-personnel/approvals/change` 确认。两者均使用 `PersonnelApprovalAction` 和 `PersonnelApprovalReceipt`。本节只记录在已登记原单上的实测行为。真实写入关闭。联调用合成照片、密钥和用途时钟。已发单后的本人填写使用真实分块和归单，待核验前的本人签署切步暂由夹具完成。核验、送审、逐件展示与批准沿用现有服务，不另开放开户或填写路由。
 
@@ -254,7 +256,7 @@
 - 仍在职的原经办仅失去范围时，恢复原资格后再办。服务端查实原绑定已经终结，登记受阻后显示 `BLOCKED` 和 `PER_IDENTITY_LOST`，占用保留。独立处置人另行终止。原件版本变更或原因消失时，旧凭据返回 409，重新核对现况后按需登记。见 `TestPER0016ReboundTermination`、`TestPER0016ScopeTermination` 和 `TestPER0016BindingVersion`。
 - 接手、登记受阻、取消或终止收到 403 时，检查当前办理资格。缺少说明密封服务时返回 503 和 `PER_UNAVAILABLE`，待服务恢复后重试。两者均无业务写入，真正无权才留一条不含说明及个人资料的 `WF_DENIED`。见 `TestPER0016VaultRequired`、`TestPER0017ReasonDependencyHTTP` 和 `TestPER0018MissingVault`。
 
-### 756044 第 6 批 · 报到、亲验与仅有消息（0042，未正式验收）
+### 756044 第 6 批 · 报到、亲验与仅有消息（0042，隔离验收通过）
 
 [到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。七条 POST 均只接受 JSON 正文；编号、版本、原消息号必须为规范十进制字符串，缺失或非规范写法返回 400。报到与消息的 `sourceRef` 只作“门店记录编号”文字说明（非空、无控制字符，最多 500 字），不解析为数字、不作证据或来源判重；各事实的 `proof_ref`/回读 `reference` 均由服务端按原单、门店、登记人、服务端时间与受理命令生成受控引用（`arr:...`）。说明文字另记在对应事实事件的 `storeRecord` 字段，不进入受控引用。
 
@@ -279,7 +281,7 @@
 - 权限沿用配置的本店到岗资格和原单范围；待到岗的核实允许到岗办理人或当前经办 HR，受阻后允许当前核实经办或独立处置人回读本单报到、查验结论与锁定依据（`issue`、`lockBasis`、`blockDigest`）；普通到岗确认人仍按原到岗读取规则关闭。复核时核对 `codex/per-756044-b45` 的 0043 处置入口只有内部 `EntryStop` 读取、没有可直接复用的明细读接口，因此复用既有执行权限判定并新增到岗回读投影，未改表。未取得相应资格返回 403 和 `PER_FORBIDDEN`。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
 - 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalInspectMismatch`、`TestPER0042ArrivalSelfObjection`、`TestPER0042ArrivalIssueGuards`、`TestPER0042ArrivalBlockedRead`、`TestPER0042ArrivalControlledSource`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
 
-### 756044 交接事项办理、更正与人工核对（0038/0039/0051，未正式验收）
+### 756044 交接事项办理、更正与人工核对（0038、0039 已隔离验收，0051 另验）
 
 [交接事项消息](../../../src/backend/api/protos/hcm/service/v1/personnel_followup.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_followup.proto) 独立声明 PersonnelFollowup。七条 POST 均只接受 JSON 正文，`caseId`、`followupId`、`expectedEdition`、`expectedVersion` 等一律使用十进制字符串，缺失或非规范写法返回 400。
 
@@ -301,9 +303,9 @@
 
 ### 后续接口与页面
 
-目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期由 0041 接入。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。
+目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期见 [0041 预览、重核、提交与回读](PER-entry-contract.md#flow-6)。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。
 
-### 第 4 批本人入口定向联验（0024，未正式验收）
+### 第 4 批本人入口（0024，隔离验收通过）
 
 [本人查询绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_entry.proto)独立声明 PersonnelEntry。使用平台登录签发的访问令牌，专号不选账，在职账号保留原访问方式。两条 POST 均只接受 JSON 正文。服务端按当前企业、主成员、账号代次、本人绑定及单据归属重新过滤。
 
@@ -312,7 +314,7 @@
 | `/admin/v1/enterprise-personnel-entry/list` | `{"page":1,"pageSize":20}` | 先过滤再分页，按本人入口编号升序，返回 `items` 和十进制字符串 `total`。页码从 1 开始，每页 1～100。多传 userId 或超限返回 400。 |
 | `/admin/v1/enterprise-personnel-entry/status` | `{"caseId":"1"}` | 单号须为正十进制字符串。返回字段仅有 `caseId` 和 `accessState`，与列表单项相同。实测 WRITABLE 和 CANCELLED。换单无权与不存在统一 404，单号传数值返回 400。 |
 
-缺登录令牌或绑定失效返回 401。专号调用普通人事能力入口返回 401。状态只说明本单的访问方式，不能据此推断审批结果、入职是否生效或恢复任职。真实资料、原件、填写和当面交付尚未完成端到端验收。
+缺登录令牌或绑定失效返回 401。专号调用普通人事能力入口返回 401。状态只说明本单的访问方式，不能据此推断审批结果、入职是否生效或恢复任职。[当面激活及本人填写](PER-entry-contract.md#flow-1)已用合成资料验证，不发送短信。
 
 ### 入职与调动共用的算薪责任资料
 
@@ -384,7 +386,7 @@
 - **旧入口**：旧的七个规则发布接口继续停用，保持 409 `PER_LEGACY_DISABLED`；目录与入口清单沿用 0066 的核对，不在仓库中另造第二份 HTTP 路由清单。新增的 CLI 入口、动作及 0066 待登记项见[配置命令交接](../../../plans/756044/tasks/0011-config-command-handoff.md)。
 - **后续**：0066 在装配与动作核对中登记上述 CLI 入口和 `config_load`、`config_confirm` 权限动作；0063 可在授权工作台展示准备、核对和备齐结果；0070 联测真实登录、撤权、重放和作废后当日重来。
 
-### 代录正式入口（0036 接线，未完成）
+### 代录与核验入口（0036，隔离验收通过）
 
 | 路径 | 已实测行为 | 验收用例 |
 | --- | --- | --- |
@@ -393,9 +395,13 @@
 | `POST /admin/v1/enterprise-personnel-verify/read` | 传 `caseId` 默认只看状态。指定 `purpose` 时重新核本次身份和当前原单。VERIFY 为经办核验，PROXY 为代录重认，WITNESS 为到岗当面核对，APPROVAL 为独立审批任务。 | `TestPER0036TaskOriginals`、`TestPER0036VerifyReadRights`、`TestPER0036ProxySharedRenew`、`TestPER0036ProxyWitnessHTTP` |
 | `POST /admin/v1/enterprise-personnel-verify/material/view`、`material/shown`、`original/view`、`original/shown` | 核验、当面核对走 material，审批走 original。单件用 `caseId`、`assetId`、`edition` 查看，实际展示后另传本次 `readKey` 回执。 | `TestPER0036TaskOriginals` |
 
+[逐项核验和异议处理](PER-entry-contract.md#flow-5)沿用本次查阅与展示凭据。登记表和其他材料由有完整授权的经办核看，审批人仅见核验结果。换件后先前的展示凭据失效。
+
 仅 `purpose=VERIFY` 且核验人获准查看原件和对应项时，`items[].recognitionHint` 提供当代比对提示。未识别为 `MANUAL`，一致或未过期为 `MATCH`。不一致 `DIFFERENCE`、看不清 `BLURRED`、卡上无姓名 `UNNAMED`、已过期 `EXPIRED` 的待核项优先展示，核实后通过须填说明。该提示不含机器原文，不替代人工结论。本人声明保留未改项，换件、换人或改值后重判。见 `TestPER0036VerifyWorkerHTTP` 和 `TestPER0036ReadingNameHTTP`。
 
 `originals` 只含本步有权打开的各件定位、类别和同类序号，不能作展示凭据。核验及当面核对按权限返回 `values` 和原异议项 `disputed`，代录另回需核实的只读项版本 `checked`。审批只列当前开放任务的证件，代录时提示原因类别和确认状态，不回卡照、卡号或填写值。查阅留证不写正文。真实写入开关保持关闭。
+<a id="entry-issue"></a>
+
 ### 首次入职发单接口（0034/0023 正式入口，选账模式，真实写入关闭）
 
 - `POST /admin/v1/enterprise-personnel/drafts/issue`：`PersonnelIssue.IssuePersonnelEntry`。仅在选账模式注册，目录模式和无选账整合模式不注册；不属于免登录接口。调用方须持有当前选账会话。

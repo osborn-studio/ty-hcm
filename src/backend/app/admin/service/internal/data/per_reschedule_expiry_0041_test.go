@@ -2,6 +2,7 @@
 package data
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -115,10 +116,16 @@ func findExpiryTx41(t *testing.T, r *root41, d *ent.HcmPerDocket, day string) *D
 // mustTx41 建立独立事务供一次性写入断言使用，测试结束回滚。
 func mustTx41(t *testing.T, r *root41) *ent.Tx {
 	t.Helper()
-	tx, err := r.db.Tx(r.ctx)
+	// 让清理函数在测试上下文取消后仍能回滚。
+	tx, err := r.db.Tx(context.WithoutCancel(r.ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = tx.Rollback() })
+	t.Cleanup(func() {
+		// 过期拒绝路径必须完整回滚。
+		if err := tx.Rollback(); err != nil {
+			t.Error(err)
+		}
+	})
 	return tx
 }
