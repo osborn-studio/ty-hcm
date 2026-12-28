@@ -73,12 +73,13 @@ type conversionItemReceipt struct {
 
 // conversionReject 只列出被拒清单项的安全定位和原因分类。
 type conversionReject struct {
-	Kind    string `json:"kind"`           // 原对象类别。
-	Row     int64  `json:"row,string"`     // 原记录号。
-	Field   string `json:"field"`          // 原用途。
-	Edition int64  `json:"edition,string"` // 已核版本。
-	Command int64  `json:"command,string"` // 迁出指令。
-	Reason  string `json:"reason"`         // 固定原因分类。
+	Position int    `json:"position"`       // 原清单序号，从一开始。
+	Kind     string `json:"kind"`           // 原对象类别。
+	Row      int64  `json:"row,string"`     // 原记录号。
+	Field    string `json:"field"`          // 原用途。
+	Edition  int64  `json:"edition,string"` // 已核版本。
+	Command  int64  `json:"command,string"` // 迁出指令。
+	Reason   string `json:"reason"`         // 固定原因分类。
 }
 
 // conversionTransferReceipt 是本次清单的最小化回执。
@@ -294,14 +295,18 @@ func prepareTransfer(ctx context.Context, db *localdb.Database, actor maintActor
 func checkConversions(raw []signedConversionInput, env conversionCheckEnv) ([]preparedConversion, []conversionReject) {
 	out := make([]preparedConversion, 0, len(raw))
 	var rejects []conversionReject
-	for _, item := range raw {
+	for i, item := range raw {
 		prepared, reason := env.check(item)
+		// 预演与执行都在整单受理前核签发窗口，逐件写入时再加锁复核。
+		if reason == "" && prepared.Conversion.CheckWindow(env.ctx, env.db.MaintenanceSQL()) != nil {
+			reason = "WINDOW"
+		}
 		// 库内来源或已有映射不符时同样拒绝该件并保留安全定位。
 		if reason == "" && prepared.Conversion.Piece.Validate(env.ctx, env.db.MaintenanceSQL()) != nil {
 			reason = "SOURCE"
 		}
 		if reason != "" {
-			rejects = append(rejects, rejectItem(item, reason))
+			rejects = append(rejects, rejectItem(i+1, item, reason))
 			continue
 		}
 		out = append(out, prepared)
@@ -310,9 +315,9 @@ func checkConversions(raw []signedConversionInput, env conversionCheckEnv) ([]pr
 }
 
 // rejectItem 只复制清单定位并附固定原因分类，不回显签名或正文。
-func rejectItem(raw signedConversionInput, reason string) conversionReject {
+func rejectItem(position int, raw signedConversionInput, reason string) conversionReject {
 	p := raw.Conversion.Piece
-	return conversionReject{Kind: p.Kind, Row: p.Row, Field: p.Field, Edition: p.Edition, Command: p.Command, Reason: reason}
+	return conversionReject{Position: position, Kind: p.Kind, Row: p.Row, Field: p.Field, Edition: p.Edition, Command: p.Command, Reason: reason}
 }
 
 // rejectTransfer 回执逐项列出被拒件，整单不进入任何写路径。
