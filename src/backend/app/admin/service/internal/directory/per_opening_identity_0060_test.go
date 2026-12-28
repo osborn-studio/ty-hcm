@@ -70,7 +70,7 @@ func (f identityFixture60) session(person int64, companies ...string) *openingSe
 	}
 	return &openingSession{importSession: &importSession{workSession: &workSession{ctx: f.ctx,
 		Editor: roles.Editor{Tx: f.tx, AccountSnapshot: roles.AccountSnapshot{Now: f.now}}}},
-		lookup: perstore.Lookup{Tenant: 1}, frozen: openingFrozen{Person: person}, parts: parts}
+		lookup: perstore.Lookup{Tenant: 1, Day: f.now.UTC().Truncate(24 * time.Hour)}, frozen: openingFrozen{Person: person}, parts: parts}
 }
 
 // openingSeed60 写入身份和在职用途所需的独立事务外测试数据。
@@ -92,4 +92,22 @@ func (s openingSeed60) uses(root, alias *ent.HcmPerPerson) {
 	use(root.ID, "co2", s.now.AddDate(0, -1, 0))
 	use(alias.ID, "co2", s.now.AddDate(0, -1, 0))
 	use(root.ID, "co3", s.now.AddDate(0, 1, 0))
+}
+
+// TestPER0060OpeningOwnerDay 当地已经跨日的原工号仍可用于补缺，未来生效用途继续排除。
+func TestPER0060OpeningOwnerDay(t *testing.T) {
+	ctx, db := dirEntFixture(t)
+	root, alias := seedOpeningIdentity60(t, ctx, db)
+	day := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	openingSeed60{t: t, ctx: ctx, db: db, now: day.AddDate(0, 1, 0)}.uses(root, alias)
+	tx, err := db.Tx(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	// 上海 07:00 对应 UTC 前一日 23:00。
+	f := identityFixture60{ctx: ctx, tx: tx, now: day.Add(-time.Hour)}
+	x := f.session(root.ID, "co2", "co3", "co4")
+	x.lookup.Day = day
+	assertOpeningAlias60(t, x, root, alias)
 }

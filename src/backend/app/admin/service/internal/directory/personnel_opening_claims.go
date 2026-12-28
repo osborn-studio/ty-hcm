@@ -33,14 +33,14 @@ func (x *openingSession) activeOwnerCompanies() (map[string]bool, error) {
 	if x.frozen.Person <= 0 || len(companies) == 0 {
 		return out, nil
 	}
-	// 根和已合并别名当前有效的在职公司都算补缺范围，未来生效不算现职。
+	// 按本批名单的账套业务日核实根和已合并别名的工号用途，不按数据库时刻截日。
 	ids, err := x.openingPersonAliases()
 	if err != nil {
 		return nil, err
 	}
 	rows, err := x.Tx.HcmPerStaffUse.Query().Where(use.TenantID(x.lookup.Tenant), use.PersonIDIn(ids...),
-		use.Role("WORK"), use.ReplacedByIsNil(), use.CompanyKeyIn(companies...), use.ValidFromLTE(x.Now),
-		use.Or(use.ValidUntilIsNil(), use.ValidUntilGT(x.Now))).Select(use.FieldCompanyKey).Strings(x.ctx)
+		use.Role("WORK"), use.ReplacedByIsNil(), use.CompanyKeyIn(companies...), use.ValidFromLTE(x.lookup.Day),
+		use.Or(use.ValidUntilIsNil(), use.ValidUntilGT(x.lookup.Day))).Select(use.FieldCompanyKey).Strings(x.ctx)
 	if err != nil {
 		return nil, err
 	}
