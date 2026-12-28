@@ -3,11 +3,18 @@ package server_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/data/ent/hook"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/pkg/entgo/viewer"
 	"testing"
@@ -137,4 +144,64 @@ func (v *intake0035) checkDecision54(t *testing.T, j per.PhotoRequest, row *ent.
 		t.Fatal("本项依据或经办人错误", j.Field)
 	}
 	return per.PhotoConclusion{PhotoVersion: j.PhotoVersion, Choice: "PASS"}
+}
+
+// TestPER0022LegacyReview 升级前按普通摘要受理的同一请求仍只回读原受理，不改写旧摘要也不重办。
+func TestPER0022LegacyReview(t *testing.T) {
+	o := prepareItem36(t)
+	q := itemRequest36(itemTarget36(t, o), "name", 1)
+	q["readKey"], q["explanation"] = viewKey36(t, o), "合成说明"
+	legacy := legacyVerifyDigest36(t, o, q)
+	// 仅在首次插入时重现旧版命令编码，不回写已提交历史。
+	rewritten := false
+	o.db.Client.HcmCommand.Use(func(next ent.Mutator) ent.Mutator {
+		return hook.HcmCommandFunc(func(ctx context.Context, m *ent.HcmCommandMutation) (ent.Value, error) {
+			if !rewritten && m.Op().Is(ent.OpCreate) {
+				m.SetRequestDigest(legacy)
+				rewritten = true
+			}
+			return next.Mutate(ctx, m)
+		})
+	})
+	first := o.reader.call(t, verifyPath+"item/verify", q, 200)
+	cmd := legacyCommand36(t, o, q)
+	if cmd.RequestDigest != legacy {
+		t.Fatal("历史命令被改写")
+	}
+	// 同义重试回读原受理，不新增命令或结论。
+	assertReplay36(t, first, o.reader.call(t, verifyPath+"item/verify", q, 200))
+	again := legacyCommand36(t, o, q)
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if again.ID != cmd.ID || again.RequestDigest != legacy || o.db.Client.HcmPerReview.Query().CountX(ctx) != 1 {
+		t.Fatal("同义重试未回原受理或重办")
+	}
+}
+
+// legacyCommand36 按请求号查本轮唯一命令。
+func legacyCommand36(t *testing.T, o *originals21, q object) *ent.HcmCommand {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	rows := o.db.Client.HcmCommand.Query().Where(hcmcommand.RequestKey(q["requestId"].(string))).AllX(ctx)
+	if len(rows) != 1 {
+		t.Fatal("原命令不唯一")
+	}
+	return rows[0]
+}
+
+// legacyVerifyDigest36 固定升级前 item/verify 的字段顺序和普通摘要编码，不调用当前受理逻辑。
+func legacyVerifyDigest36(t *testing.T, o *originals21, q object) string {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	d := o.db.Client.HcmPerDocket.GetX(ctx, o.d.ID)
+	target := directory.VerifyTarget{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch}
+	raw, err := json.Marshal([]any{target.Case, target.Revision, target.Version, target.Epoch, q["item"], q["generation"],
+		q["pass"], q["verified"], q["readKey"], q["explanation"], false, false})
+	ensure(t, err)
+	sum := sha256.Sum256(raw)
+	// 原摘要再与动作、页面版本和经办身份一起做外层普通摘要。
+	binding := o.db.Client.HcmPersonBinding.GetX(ctx, d.OwnerBindingID)
+	actor := flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: d.OwnerBindingID, PersonKey: binding.PersonKey}
+	body, err := json.Marshal([]any{"verify", target, hex.EncodeToString(sum[:]), actor})
+	ensure(t, err)
+	return fmt.Sprintf("%x", sha256.Sum256(body))
 }

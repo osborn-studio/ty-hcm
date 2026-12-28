@@ -26,10 +26,11 @@ type VerifyTarget struct {
 
 // VerifyCommand 一次经办类受理：动作权限名、页面版本、请求号和服务端规范化摘要。
 type VerifyCommand struct {
-	Target  VerifyTarget // 页面版本
-	Kind    string       // 资料目录的原子动作：proxyFill、verify 或 inPerson
-	Request string       // 请求号
-	Summary string       // 服务端对规范化业务值算出的受控摘要
+	Target        VerifyTarget // 页面版本
+	Kind          string       // 资料目录的原子动作：proxyFill、verify 或 inPerson
+	Request       string       // 请求号
+	Summary       string       // 服务端对规范化业务值算出的受控摘要
+	LegacySummary string       // 同一业务值在升级前的普通摘要编码，只用于回读已按该编码受理的原命令
 }
 
 // VerifyWork 只在一次受理的回调内有效。调用人不提供身份、归属、权限及原登记。
@@ -186,12 +187,29 @@ func (x *VerifyWork) prior(q VerifyCommand) error {
 	t, d := x.t, x.Doc
 	x.Request = flow.Request{TenantID: t.Actor.TenantID, BookID: d.BookID, ActorKey: t.personnelActor(x.Actor.BindingID),
 		ActionCode: "PER_VERIFY_" + q.Kind, ObjectKey: caseRef(d.CaseID), RequestKey: q.Request, Digest: orgDigest(q.Kind, q.Target, q.Summary, x.Actor)}
+	// 升级前按普通摘要受理的同一请求，只在原命令已存在时沿用其摘要回读。
+	x.Request.Digest = x.recordedDigest(q)
 	old, err := t.prior(x.Request)
 	if err != nil {
 		return err
 	}
 	x.Prior = old != nil
 	return nil
+}
+
+// recordedDigest 原命令摘要恰等于本次业务值的升级前编码时沿用，否则保持本次受控摘要，不做失败回退。
+func (x *VerifyWork) recordedDigest(q VerifyCommand) string {
+	if q.LegacySummary == "" {
+		return x.Request.Digest
+	}
+	old, err := x.t.priorRow(x.Request)
+	if err != nil || old == nil || old.RequestDigest == x.Request.Digest {
+		return x.Request.Digest
+	}
+	if legacy := orgDigest(q.Kind, q.Target, q.LegacySummary, x.Actor); old.RequestDigest == legacy {
+		return legacy
+	}
+	return x.Request.Digest
 }
 
 // Record 受理与审计事件同事务提交；回执只含步骤和确认状态，不含资料。
