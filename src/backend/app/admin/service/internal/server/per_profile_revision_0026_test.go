@@ -101,4 +101,7 @@ func assertProfileReopen26(t *testing.T, x *formal0037, next object) {
 	require.NoError(t, err)
 	open := x.db.Client.HcmPerExclusion.Query().Where(e.CaseID(caseID), e.ClosedAtIsNil()).CountX(x.ctx)
 	require.Equal(t, 1, open)
+	// 释放后的下一稿也必须能够批准，不能只停在待审。
+	approved := approvalConfirm(t, x.checker, approvalAction(sent, "APPROVE"))
+	require.Equal(t, "APPROVED", approved["state"])
 }

@@ -34,7 +34,7 @@ func (t *approvalTicket) reviseEntry() error {
 
 // createRevision 获权的原经办人方可重建材料引用。
 func (t *approvalTicket) createRevision(original *ent.HcmRevision, p entryPayload, same bool) error {
-	raw, err := json.Marshal(p)
+	raw, err := t.revisionPayload(p)
 	if err != nil {
 		return err
 	}
@@ -51,6 +51,14 @@ func (t *approvalTicket) createRevision(original *ent.HcmRevision, p entryPayloa
 		return nil
 	}
 	return t.rebindMaterials(original)
+}
+
+// revisionPayload 资料更正重送保留原来源域，清空前稿审批进度及批准人。
+func (t *approvalTicket) revisionPayload(p entryPayload) ([]byte, error) {
+	if p.Profile == nil {
+		return json.Marshal(p)
+	}
+	return json.Marshal(approvalPayload{entryPayload: p, SourceSystem: t.body.SourceSystem})
 }
 
 // rebindMaterials 仅批量增加引用，新旧修订均保留独立的归属凭据。

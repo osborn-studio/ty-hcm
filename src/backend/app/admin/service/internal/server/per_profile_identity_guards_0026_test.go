@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
+	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 )
 
 // nextDay26 返回本地业务日的次日日期文本。
@@ -174,12 +175,48 @@ func guardOldValueChanged26(t *testing.T) {
 	one := x.employ0037(t, formalApplicant0037{})
 	first := x.identityInputFor26(t, one.PersonID, "NAME", object{"value": "合成更正姓名甲"})
 	outA := x.reader.call(t, profilePath26+"identity", first, 200)
-	qA := pendingAction(t, x.checker, approvalAction(outA, "APPROVE"))
+	// 先撤回释放互斥，另一单据经独立审批正式换版。
+	next := approvalConfirm(t, x.reader, approvalAction(outA, "WITHDRAW"))
+	x.approveIdentity26(t, one.PersonID, "合成更正姓名乙")
 	before := x.current26(t, one.PersonID, "NAME")
-	// 模拟批准前另一办理已更新同一现行版，批准必须发现旧版不一致。
-	require.NoError(t, x.db.Client.HcmPerProfile.UpdateOne(before).AddVersion(1).Exec(x.ctx))
+	require.Equal(t, "合成更正姓名乙", x.db.Client.HcmPerPerson.GetX(x.ctx, one.PersonID).DisplayName)
+	// 旧稿仍保存原来的现值依据，批准不得覆盖后来采用的版本。
+	sent := approvalConfirm(t, x.reader, approvalAction(next, "SUBMIT"))
+	qA := pendingAction(t, x.checker, approvalAction(sent, "APPROVE"))
 	x.checker.call(t, approvalPath+"change", qA, 409)
 	require.Equal(t, before.ID, x.current26(t, one.PersonID, "NAME").ID)
+}
+
+// TestPER0026FormalIdentityRace 同一现值的两份独立姓名申请并发提交，只有一份能够占用并获批。
+func TestPER0026FormalIdentityRace(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: profileCatalog26})
+	profileRule26(t, x)
+	one := x.employ0037(t, formalApplicant0037{})
+	before := x.current26(t, one.PersonID, "NAME")
+	basis := x.basisProfile26(t, one.PersonID, "NAME")
+	var inputs []object
+	for _, name := range []string{"并发更正甲", "并发更正乙"} {
+		inputs = append(inputs, identityInput26(t, identityCase26{field: "NAME", value: name}, basis))
+	}
+	// 同一屏障后并发请求；在办不改变当前姓名。
+	srv := httptest.NewServer(x.reader.http)
+	defer srv.Close()
+	got := raceProfile26(srv, x.reader.token, inputs, "identity")
+	statuses := []int{got[0].status, got[1].status}
+	slices.Sort(statuses)
+	require.Equal(t, []int{200, 409}, statuses)
+	require.Equal(t, before.ID, x.current26(t, one.PersonID, "NAME").ID)
+	verifyWinner26(t, x, raceWinner26(got).body, one.PersonID)
+}
+
+// verifyWinner26 正式批准唯一胜者，回读修订与冻结的批准人证据。
+func verifyWinner26(t *testing.T, x *formal0037, out object, person int64) {
+	require.Equal(t, "PENDING", out["state"])
+	approveIdentityCase26(t, x, out)
+	now := x.current26(t, person, "NAME")
+	require.NotNil(t, now.RevisionID)
+	require.Equal(t, fmt.Sprint(out["revisionId"]), fmt.Sprint(*now.RevisionID))
+	require.Equal(t, 1, x.db.Client.HcmPerEvidence.Query().Where(ev.RevisionID(*now.RevisionID), ev.EventKey("PROFILE_APPROVER")).CountX(x.ctx))
 }
 
 // currentItems26 从正式回执取出资料项并按字段索引。
@@ -232,13 +269,13 @@ type phoneResult26 struct {
 	body   object // 业务回执
 }
 
-// racePhone26 两个请求到同一屏障后并行发出并逐请求返回结果。
-func racePhone26(srv *httptest.Server, token string, inputs []object) []phoneResult26 {
+// raceProfile26 两个请求到同一屏障后并行发出并逐请求返回结果。
+func raceProfile26(srv *httptest.Server, token string, inputs []object, operation string) []phoneResult26 {
 	start, results := make(chan struct{}), make(chan phoneResult26, len(inputs))
 	for _, in := range inputs {
 		go func(q object) {
 			<-start
-			status, out := personnelPost(srv, token, profilePath26+"phone", q)
+			status, out := personnelPost(srv, token, profilePath26+operation, q)
 			results <- phoneResult26{status: status, body: out}
 		}(in)
 	}
@@ -288,7 +325,7 @@ func phoneRaceSame26(t *testing.T) {
 	in := x.phoneInputs26(t, person, []string{"139-0000-9988"})[0]
 	srv := httptest.NewServer(x.reader.http)
 	defer srv.Close()
-	got := racePhone26(srv, x.reader.token, []object{in, maps.Clone(in)})
+	got := raceProfile26(srv, x.reader.token, []object{in, maps.Clone(in)}, "phone")
 	// 两次受理必须返回同一回执并只产生一个命令。
 	require.Equal(t, 200, got[0].status)
 	require.Equal(t, 200, got[1].status)
@@ -302,7 +339,7 @@ func phoneRaceDifferent26(t *testing.T) {
 	old := x.current26(t, person, "PHONE")
 	srv := httptest.NewServer(x.reader.http)
 	defer srv.Close()
-	got := racePhone26(srv, x.reader.token, x.phoneInputs26(t, person, []string{"13900009988", "13800000077"}))
+	got := raceProfile26(srv, x.reader.token, x.phoneInputs26(t, person, []string{"13900009988", "13800000077"}), "phone")
 	// 胜者唯一，同旧版第二笔必须冲突。
 	statuses := []int{got[0].status, got[1].status}
 	slices.Sort(statuses)
