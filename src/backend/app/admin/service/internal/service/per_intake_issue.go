@@ -58,12 +58,20 @@ func (x *intakeIssuer) entry(ctx context.Context) (data.EntryIssue, error) {
 		return data.EntryIssue{}, err
 	}
 	g := data.EntryRegistration{Tenant: a.TenantID, Book: p.Book, Issuer: a.MembershipID, Company: x.job.Company, Command: cmd.ID, Key: x.reg.RegKey, Subject: x.reg.SubjectKey,
-		VerifiedRef: fmt.Sprintf("registration:%d", x.reg.ID), BodyDigest: key.Digest, ScopeDigest: x.reg.ScopeDigest, Login: x.login, Name: x.row.Values["姓名"], At: x.at.Now}
+		VerifiedRef: x.intakeProof(cmd.ID), BodyDigest: key.Digest, ScopeDigest: x.reg.ScopeDigest, Login: x.login, Name: x.row.Values["姓名"], At: x.at.Now}
 	// 不预建人员，原单只关联待核主体。
 	g.AfterVerified = func(ctx context.Context, tx *ent.Tx, v data.VerifiedEntry) error {
 		return (perstore.DocketLink{Tenant: p.Tenant, Registration: v.ID, Version: v.Version, Revision: v.Revision}).Associate(ctx, tx)
 	}
 	return x.writable(ctx, g)
+}
+
+// intakeProof 逐人核实随发单事务留存经办命令和登记引用，普通登记沿用原引用。
+func (x *intakeIssuer) intakeProof(command int64) string {
+	if x.k.Match.Verified > 0 {
+		return fmt.Sprintf("intake:new:%d:%d", x.reg.ID, command)
+	}
+	return fmt.Sprintf("registration:%d", x.reg.ID)
 }
 
 // writable 本人只填写经当前正式矩阵允许的字段。

@@ -82,10 +82,11 @@ type ImportPreflight struct {
 
 // ImportReview 由批量读取的字段授权、登记归属、公司岗位、账号和资料核验产生。
 type ImportReview struct {
-	Checked        bool // 0012 整行核权和业务依据均通过
-	VerifyPerson   bool // 存疑登记或同名同安排，须先核实
-	NeedSupervisor bool // 送审前须指定上级
-	Shortage       bool // 新人只提醒，启用名单不可写
+	RegistrationID int64 // 当前经办、模板和公司均匹配的预发登记主键
+	Checked        bool  // 0012 整行核权和业务依据均通过
+	VerifyPerson   bool  // 存疑登记或同名同安排，须先核实
+	NeedSupervisor bool  // 送审前须指定上级
+	Shortage       bool  // 新人只提醒，启用名单不可写
 }
 
 // CheckedImport 仅在受控内存使用，原文和报告交由上传方加密、继承原截止。

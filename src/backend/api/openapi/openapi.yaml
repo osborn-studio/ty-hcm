@@ -6993,6 +6993,11 @@ components:
                     type: array
                     items:
                         type: string
+                verifiedNewRegistrations:
+                    type: array
+                    items:
+                        type: string
+                    description: 经办逐人核实为新员工的本批登记号，预检和确认均须提交，不能用于绑定已有账号。
             description: 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
         LoginRequest:
             type: object

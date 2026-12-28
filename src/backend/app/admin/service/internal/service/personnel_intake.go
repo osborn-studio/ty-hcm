@@ -36,6 +36,9 @@ func (s *Platform) intakeCall(ctx context.Context, in *api.IntakeRequest, step s
 
 // intakeStep 已确认身份后分流唯一业务动作。
 func intakeStep(ctx context.Context, j directory.IntakeJob, in *api.IntakeRequest, step string) (*api.IntakeReply, error) {
+	if len(in.VerifiedNewRegistrations) > 0 && step != "preview" && step != "confirm" {
+		return nil, roles.ErrInvalid
+	}
 	switch step {
 	case "begin":
 		t, e := j.Repo.Begin(ctx, j.Intake.Upload)
@@ -45,7 +48,7 @@ func intakeStep(ctx context.Context, j directory.IntakeJob, in *api.IntakeReques
 	case "confirm":
 		return confirmIntake(ctx, j, in)
 	case "preview":
-		return intakePreview(ctx, j)
+		return intakePreview(ctx, j, in.VerifiedNewRegistrations)
 	}
 	return nil, roles.ErrForbidden
 }
@@ -78,23 +81,48 @@ func (s *Platform) ConfirmIntake(ctx context.Context, in *api.IntakeRequest) (*a
 }
 
 // intakeBook 只以原始登记作新人主体，登录账号缺少核实依据不能采用。
-func intakeBook(j directory.IntakeJob) HireWorkbook {
+func intakeBook(j directory.IntakeJob, verified []string) HireWorkbook {
 	b := HireWorkbook{Repo: j.Repo, Intake: j.Intake}
 	b.Inspect = func(ctx context.Context, tx *ent.Tx, rows []perfile.Row) (HireIndex, map[int]directory.ImportPermit, error) {
 		e, err := j.IntakeEvidence(ctx, tx, rows)
 		x := HireIndex{Index: e.Index, Matches: map[int]HireMatch{}}
-		for _, v := range rows {
-			f := x.Index.Facts[v.Line]
-			x.Matches[v.Line] = HireMatch{Registration: f.RegKey, Subject: f.Subject, Decision: "NEW", Login: v.Values["登录账号"]}
+		if err == nil {
+			err = x.intakeMatches(rows, verified)
 		}
 		return x, e.Permits, err
 	}
 	return b
 }
 
+// intakeMatches 经办只标注本人核为新人的登记号，凭据及所属原行从锁内实际登记获取。
+func (x HireIndex) intakeMatches(rows []perfile.Row, verified []string) error {
+	pending := map[string]bool{}
+	for _, key := range verified {
+		if key == "" || pending[key] {
+			return roles.ErrInvalid
+		}
+		pending[key] = true
+	}
+	// 既有账号、指回旧号、归属不清或其他批次的登记均不得改作新人。
+	for _, v := range rows {
+		f, r := x.Index.Facts[v.Line], x.Index.Reviews[v.Line]
+		m := HireMatch{Registration: f.RegKey, Subject: f.Subject, Decision: "NEW", Login: v.Values["登录账号"]}
+		if pending[f.RegKey] && r.Checked && !r.VerifyPerson && r.RegistrationID > 0 && f.Subject == f.RegKey {
+			m.Verified = r.RegistrationID
+			delete(pending, f.RegKey)
+		}
+		x.Matches[v.Line] = m
+	}
+	if len(pending) > 0 {
+		return roles.ErrInvalid
+	}
+	return nil
+}
+
 // intakePreview 原件结构错误和行错误都只用安全字典，拒绝显示原始资料。
-func intakePreview(ctx context.Context, j directory.IntakeJob) (*api.IntakeReply, error) {
-	p, _, err := intakeBook(j).review(ctx, true)
+func intakePreview(ctx context.Context, j directory.IntakeJob, verified []string) (*api.IntakeReply, error) {
+	// 核实后的试算重读同一原件，不重复登记首传报告或延长其期限。
+	p, _, err := intakeBook(j, verified).review(ctx, len(verified) == 0)
 	var issue interface{ Report() []byte }
 	if err != nil {
 		if errors.As(err, &issue) && j.DownloadIssues(ctx) == nil {
