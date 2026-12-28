@@ -119,10 +119,24 @@ func (x HireIndex) intakeMatches(rows []perfile.Row, verified []string) error {
 	return nil
 }
 
+// intakeEstimate 只在预检试算编制，正式发单不计为预留。
+func intakeEstimate(j directory.IntakeJob, verified []string) HireWorkbook {
+	// 核实后的试算重读同一原件，不重复登记首传报告或延长其期限。
+	book := intakeBook(j, verified)
+	inspect := book.Inspect
+	book.Inspect = func(ctx context.Context, tx *ent.Tx, rows []perfile.Row) (HireIndex, map[int]directory.ImportPermit, error) {
+		index, permits, err := inspect(ctx, tx, rows)
+		if err == nil {
+			err = index.previewSeats(ctx, tx, j, rows)
+		}
+		return index, permits, err
+	}
+	return book
+}
+
 // intakePreview 原件结构错误和行错误都只用安全字典，拒绝显示原始资料。
 func intakePreview(ctx context.Context, j directory.IntakeJob, verified []string) (*api.IntakeReply, error) {
-	// 核实后的试算重读同一原件，不重复登记首传报告或延长其期限。
-	p, _, err := intakeBook(j, verified).review(ctx, len(verified) == 0)
+	p, _, err := intakeEstimate(j, verified).review(ctx, len(verified) == 0)
 	var issue interface{ Report() []byte }
 	if err != nil {
 		if errors.As(err, &issue) && j.DownloadIssues(ctx) == nil {
