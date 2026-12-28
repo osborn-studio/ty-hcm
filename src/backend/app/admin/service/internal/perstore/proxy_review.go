@@ -80,7 +80,7 @@ func proxyStatus(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, review bo
 	if err != nil {
 		return per.ProxyRecord{}, err
 	}
-	if v.Edition == 0 || v.Form != digest(d.Form) && !(review && v.Record.Response == "DISPUTED") {
+	if v.Edition == 0 || v.Form != digest(d.Form) && (!review || v.Record.Response != "DISPUTED") {
 		return per.ProxyRecord{}, flow.ErrConflict
 	}
 	return v.Record, nil

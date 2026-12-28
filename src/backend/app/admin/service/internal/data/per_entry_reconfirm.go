@@ -95,10 +95,7 @@ func (c FormContent) SharedConfirmation(key string) bool {
 // refreshShared 在当前原单内升版，按实际变化收回旧查重、核验及填写资格，再把新版本交给本人。
 func (k reviewDocket) refreshShared(ctx context.Context, tx *ent.Tx, f *EntryForm, q EntryReviewCommand) error {
 	d := k.row
-	// 只在本修订从已交核转补交时记录换代，连续换版不抬高原始起点。
-	if f.Mode == "PROXY" && f.Stage == "SUPPLEMENT" && (d.Stage == "VERIFY" || d.Stage == "RETURNED") {
-		f.Content.Renewal = &per.ProxyRenewal{Revision: d.RevisionID, Owner: d.OwnerEpoch, Fill: d.FillEpoch}
-	}
+	k.keepProxyRenewal(f)
 	raw, err := json.Marshal([]any{d.BasisDigest, f.Content.Fields})
 	if err != nil {
 		return err
@@ -112,11 +109,25 @@ func (k reviewDocket) refreshShared(ctx context.Context, tx *ent.Tx, f *EntryFor
 	if err = q.persist(ctx, tx, k, *f); err != nil {
 		return err
 	}
-	row, err := tx.HcmPerDocket.Get(ctx, d.ID)
+	return k.reloadShared(ctx, tx, f)
+}
+
+// reloadShared 保留调用方持有的原单指针，改用同事务刚落库的版本定位。
+func (k reviewDocket) reloadShared(ctx context.Context, tx *ent.Tx, f *EntryForm) error {
+	row, err := tx.HcmPerDocket.Get(ctx, k.row.ID)
 	if err != nil {
 		return err
 	}
-	*d = *row
+	*k.row = *row
 	f.Target = formTarget(row)
 	return nil
+}
+
+// keepProxyRenewal 保留需要重新核对共用资料的原始代录代次。
+func (k reviewDocket) keepProxyRenewal(f *EntryForm) {
+	d := k.row
+	// 只在本修订从已交核转补交时记录换代，连续换版不抬高原始起点。
+	if f.Mode == "PROXY" && f.Stage == "SUPPLEMENT" && (d.Stage == "VERIFY" || d.Stage == "RETURNED") {
+		f.Content.Renewal = &per.ProxyRenewal{Revision: d.RevisionID, Owner: d.OwnerEpoch, Fill: d.FillEpoch}
+	}
 }

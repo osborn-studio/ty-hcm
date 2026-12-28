@@ -50,6 +50,16 @@ func (u EntryUnseal) ReviewValues(ctx context.Context, tx *ent.Tx, q EntryUnseal
 	if err != nil {
 		return nil, err
 	}
+	ids := q.reviewIDs(values)
+	// 普通查阅只记授准，不写原件展示阶段。
+	if err = q.logReview(ctx, tx, ids, reviewReader{int64(u.Store.Session.UserID), binding}); err != nil {
+		return nil, err
+	}
+	return values, nil
+}
+
+// reviewIDs 移除配对密文中未获权的字段，同份密文只留一条查阅记录。
+func (q EntryUnsealQuery) reviewIDs(values map[string]string) map[int64]string {
 	ids := map[int64]string{}
 	for key := range values {
 		if !slices.Contains(q.Allowed, key) {
@@ -62,11 +72,7 @@ func (u EntryUnseal) ReviewValues(ctx context.Context, tx *ent.Tx, q EntryUnseal
 		}
 		ids[v.Ref] = item
 	}
-	// 普通查阅只记授准，不写原件展示阶段。
-	if err = q.logReview(ctx, tx, ids, reviewReader{int64(u.Store.Session.UserID), binding}); err != nil {
-		return nil, err
-	}
-	return values, nil
+	return ids
 }
 
 // reviewReader 来自当前账套和登录绑定，不能由页面指定。
@@ -86,6 +92,7 @@ func (q EntryUnsealQuery) logReview(ctx context.Context, tx *ent.Tx, ids map[int
 		if id <= 0 || item == "" || a.binding <= 0 || a.user <= 0 {
 			return roles.ErrConflict
 		}
+		// 用本单版本、经办代次和实际读者绑定定位这次查阅。
 		scope := sumText([]byte(fmt.Sprintf("entry-review/%d/%d/%d/%d/%d", d.RevisionID, d.Version, d.OwnerEpoch, a.binding, id)))
 		row := tx.HcmPerViewLog.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).
 			SetUserID(a.user).SetBindingID(a.binding).SetPurpose("DETAIL").SetFieldCode(item).SetSecretID(id).

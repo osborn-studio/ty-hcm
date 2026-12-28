@@ -121,6 +121,7 @@ func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.View
 	if err != nil || len(rows) != 1 {
 		return nil, nil, ErrForbidden
 	}
+	// 原件每次读取都要复查当前稿和领取人，不能沿用旧经办的资格。
 	t := rows[0]
 	d := t.owners.docket
 	if t.me == nil || d.RevisionID != r.Revision || d.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||

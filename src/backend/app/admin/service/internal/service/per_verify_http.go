@@ -227,6 +227,7 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 		if q.GetPurpose() == "APPROVAL" {
 			return approvalPage(ctx, w, caseID)
 		}
+		// 其他页面从当前原单读取，每类用途在锁内单独核权。
 		var out *api.EntryVerificationView
 		err = w.VerifyEntryRead(ctx, caseID, func(ctx context.Context, _ *ent.Tx, work *directory.VerifyWork) error {
 			page, err := work.ReviewPage(ctx, q.GetPurpose(), s.reviewStore(work, q.GetPurpose()))

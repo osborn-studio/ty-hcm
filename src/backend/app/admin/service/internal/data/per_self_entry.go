@@ -814,6 +814,7 @@ func (e SelfEntry) SaveAnswer(ctx context.Context, w SelfAnswerWrite) error {
 	}
 	event := perstore.ProxyEvent{Command: cmd, Action: per.ProxyAction{Kind: w.Action, ReasonRef: ref, Checked: w.Checked},
 		Actor: flow.Actor{MemberID: uint32(e.Access.MemberID), BindingID: e.binding(), PersonKey: e.Row.SubjectKey}}
+	// 记录提出异议的字段版本，后续暂存不得挪动更正起点。
 	if w.Action == "DISPUTE" {
 		event.Reported = map[string]int64{}
 		for key, value := range e.Form.Content.Fields {

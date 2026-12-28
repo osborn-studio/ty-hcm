@@ -103,6 +103,7 @@ func (q EntryReviewCommand) merge(f *EntryForm) error {
 		if (f.Stage == "FILL" || f.Stage == "SUPPLEMENT") && !f.CanEdit(key) {
 			return roles.ErrForbidden
 		}
+		// 配对重封时，未改项仍按上一次真正修改的版次判断异议是否解决。
 		value := FormValue{Ref: ref, Source: "PROXY", Edition: old.Edition + 1}
 		if slices.Contains(q.Unchanged, key) {
 			value.Unchanged = old.ChangedEdition()
@@ -192,11 +193,16 @@ func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, material *mat
 		}
 		rows = append(rows, q.row(tx, item))
 	}
+	f.resumeReturnedReview()
+	return tx.HcmPerReview.CreateBulk(rows...).Exec(ctx)
+}
+
+// resumeReturnedReview 重核通过与点名补交走不同的后续步骤。
+func (f *EntryForm) resumeReturnedReview() {
 	// 审批退回的本人稿首次复核通过即回到待核验，已点名补交的仍留在补交。
 	if f.Stage == "RETURNED" && f.Mode == "SELF" && f.Content.Offer > 0 {
 		f.Stage = "VERIFY"
 	}
-	return tx.HcmPerReview.CreateBulk(rows...).Exec(ctx)
 }
 
 // checkVersions 通过和退回均不能被追加核验覆盖，旧代审查件不可复活。

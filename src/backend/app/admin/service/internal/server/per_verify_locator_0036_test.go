@@ -45,6 +45,15 @@ func employeeSubmit36(t *testing.T, x *formal0037, self *fixture) {
 	}
 	save["values"], save["mask"] = values, mask
 	self.call(t, "my-entry/save", save, 200)
+	employeePhotos36(t, self, id)
+	declare := selfPageTarget36(t, self, id)
+	declare["truth"] = true
+	self.call(t, "my-entry/declare", declare, 200)
+}
+
+// employeePhotos36 本人独立取得每个原件槽位的上传定位。
+func employeePhotos36(t *testing.T, self *fixture, id any) {
+	t.Helper()
 	// 新稿首次按槽位传件，只用页面返回的版本，归件回执不得传给经办。
 	for _, kind := range []string{"ID_BOTH", "BANK_CARD"} {
 		raw := draftImage(t)
@@ -55,9 +64,6 @@ func employeeSubmit36(t *testing.T, x *formal0037, self *fixture) {
 		selfPhotoParts0037(t, self, base, raw)
 		self.call(t, "my-entry/photo", selfPhase0037(base, "ATTACH"), 200)
 	}
-	declare := selfPageTarget36(t, self, id)
-	declare["truth"] = true
-	self.call(t, "my-entry/declare", declare, 200)
 }
 
 // selfPageTarget36 本人只按本次回读版本写入。
@@ -87,6 +93,7 @@ func verifyPage36(t *testing.T, user *fixture, page object) {
 		key := row["item"].(string)
 		req := itemRequest36(target, key, int32(row["generation"].(float64)))
 		req["explanation"] = "已与本人核对合成资料"
+		// 电话只提供核实说明，照片项还要提交刚确认展示的凭据。
 		if key != "phone" {
 			file := taskFile36(t, page, strings.HasPrefix(key, "bank."))
 			req["readKey"] = showTaskFile36(t, user, file, "material")

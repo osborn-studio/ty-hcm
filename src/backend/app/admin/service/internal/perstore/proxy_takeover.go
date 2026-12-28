@@ -63,7 +63,7 @@ func (v *proxyBasis) renew(d *ent.HcmPerDocket) bool {
 		return false
 	}
 	// 避免普通切换填写方式或过期表单取得补交资格。
-	if !(d.Stage == "SUPPLEMENT" && d.FillEpoch == r.Fill+1 || d.Stage == "VERIFY" && d.FillEpoch == r.Fill+2) {
+	if !renewalStage(d, r) {
 		return false
 	}
 	if p.Ready() {
@@ -71,6 +71,11 @@ func (v *proxyBasis) renew(d *ent.HcmPerDocket) bool {
 	}
 	p.FillEpoch = d.FillEpoch
 	return true
+}
+
+// renewalStage 只承认退补和紧接其后的重送，越代或未升代均无效。
+func renewalStage(d *ent.HcmPerDocket, r *per.ProxyRenewal) bool {
+	return d.Stage == "SUPPLEMENT" && d.FillEpoch == r.Fill+1 || d.Stage == "VERIFY" && d.FillEpoch == r.Fill+2
 }
 
 // continued 同一经办按原单重核起点换代，跨经办必须核完接手轨迹。

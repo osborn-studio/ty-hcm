@@ -32,6 +32,7 @@ func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReview
 		if err != nil {
 			return err
 		}
+		// 审批资料只走待办池中的当前证件集合。
 		page.Files, err = a.Repo().ApprovalFiles(x.ctx, x.Tx, route)
 		if err != nil {
 			return err
@@ -88,6 +89,7 @@ func (x *VerifyWork) pageAllowed(purpose string) bool {
 		_, ok := x.WitnessRight()
 		return d.Stage == "ARRIVAL" && d.FillMode == "PROXY" && ok
 	}
+	// 核验和代录均须本人仍持有原单。
 	if d.OwnerMember != int64(x.Actor.MemberID) || d.OwnerBindingID != x.Actor.BindingID {
 		return false
 	}
