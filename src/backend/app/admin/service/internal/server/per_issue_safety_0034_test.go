@@ -4,6 +4,9 @@ package server_test
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -11,6 +14,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/accounts"
+	"go-wind-admin/app/admin/service/internal/adminchange"
+	"go-wind-admin/app/admin/service/internal/allocation"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
@@ -20,6 +26,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 )
 
@@ -170,6 +179,85 @@ func (r *ownerRace23) createOwner(ctx context.Context) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// sourceRule23 保存一份合成来源规则的类别、键和正文。
+type sourceRule23 struct {
+	kind string // 政策类别
+	key  string // 来源规则键
+	spec object // 核准正文
+}
+
+// confirmDraftPolicy23 按数据库核准约束保存一份长期有效的合成来源规则。
+func confirmDraftPolicy23(t *testing.T, x *formal0037, rule sourceRule23) {
+	t.Helper()
+	specRaw, digest := digestSpec(t, rule.spec)
+	maker := x.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(x.maker.User.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(x.ctx)
+	checker := x.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(x.checkerHR.User.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(x.ctx)
+	row := x.db.Client.HcmPerPolicy.Create().SetTenantID(1).SetKind(rule.kind).SetPolicyKey(rule.key).SetRevisionNo(1).
+		SetValidFrom(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)).SetApprovalRef("draft-source").SetSpec(specRaw).SetDigest(digest).
+		SetState("REQUESTED").SetMakerBindingID(maker.ID).SaveX(x.ctx)
+	x.db.Client.HcmPerPolicy.UpdateOne(row).SetState("CONFIRMED").SetCheckerBindingID(checker.ID).SetDecisionAt(time.Now().UTC()).AddVersion(1).ExecX(x.ctx)
+}
+
+// sourceForDraft23 用正式双人配置发布草稿来源及其实际文件。
+func sourceForDraft23(t *testing.T, x *formal0037) {
+	t.Helper()
+	raw, sum := digestSpec(t, sourceRow())
+	ensure(t, os.WriteFile(filepath.Join(x.dir, sum+".json"), raw, 0600))
+	confirmDraftPolicy23(t, x, sourceRule23{"MATCH", "draft-match", object{"domain": "ext", "company": "co1", "verifiedType": "test"}})
+	spec := object{"owner": "checker", "tracking": rand.Text(), "bookId": fmt.Sprint(x.book.ID), "store": "4001", "company": "co1",
+		"fileDigest": sum, "domain": "ext", "matchRule": "draft-match", "numberRule": "person-no-1"}
+	confirmDraftPolicy23(t, x, sourceRule23{"APPROVAL", "row-a", spec})
+}
+
+// restartDraft23 按当前旧入口配置重建平台和人员 HTTP，并保留正式材料仓储。
+func restartDraft23(t *testing.T, x *formal0037) {
+	t.Helper()
+	auth := identity.New(x.db.Client, x.key)
+	r := roles.New(x.db.Client)
+	svc := service.NewPlatform(auth, r, accounts.New(r, auth), service.Management{Directory: directory.NewWithMode(x.db.Client, auth, directory.BooksMode),
+		Allocations: allocation.New(x.db.Client, r), Authority: adminchange.New(r)})
+	x.platform, x.http = svc, server.NewHTTP(svc)
+	x.reader = perLoginHTTP(t, x.fixture, x.reader.login)
+	x.reader.http = server.NewPersonnelHTTP(x.reader.platform, x.db.Client, x.keys)
+}
+
+// savedDraft23 用旧保存入口生成真实首稿，再恢复正式禁用配置。
+func savedDraft23(t *testing.T, x *formal0037) object {
+	t.Helper()
+	sourceForDraft23(t, x)
+	q := draftCreate()
+	q["updateMask"] = "staffNo,arrivalDate,employerKey,relation,worksiteKey,positionKey,payGroup,quotaKey,occupancyKey"
+	q["data"] = object{"staffNo": "0007", "arrivalDate": x.day, "employerKey": "co1", "relation": "FULL_TIME", "worksiteKey": "S1",
+		"positionKey": "post1", "payGroup": "pay2", "quotaKey": "quota1", "occupancyKey": "occ1"}
+	t.Setenv(legacySwitch18, "")
+	restartDraft23(t, x)
+	saved := x.reader.call(t, draftPath+"create", q, 200)
+	t.Setenv(legacySwitch18, "1")
+	restartDraft23(t, x)
+	return saved
+}
+
+// TestPER0034IssueSavedDraftHTTP 已保存草稿从 HTTP 发单并按原请求号重放，只产生一份结果。
+func TestPER0034IssueSavedDraftHTTP(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	saved := savedDraft23(t, x)
+	in := issueBody23("reg-"+rand.Text(), x.person.Login, x.person.Name, x.day)
+	in["terms"].(object)["supervisor"] = x.supervisor
+	in["draft"] = object{"sourceKey": "row-a", "sourceVersion": "1", "objectId": "a", "revisionId": saved["revisionId"],
+		"revisionNo": saved["revisionNo"], "expectedVersion": saved["version"]}
+	before := x.db.Client.User.Query().CountX(x.ctx)
+	got := x.reader.call(t, issuePath, in, 200)
+	require.Equal(t, "FILL", got["state"])
+	// 重放回执相同，且本单只留一套命令、办理稿和入口。
+	require.Equal(t, got, x.reader.call(t, issuePath, in, 200))
+	require.Equal(t, before+1, x.db.Client.User.Query().CountX(x.ctx))
+	require.Equal(t, 1, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
+	caseID := int64Must23(t, got["caseId"])
+	require.Equal(t, 1, x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(caseID)).CountX(x.ctx))
+	require.Equal(t, 1, x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(caseID)).CountX(x.ctx))
 }
 
 // TestPER0034IssueDigestBinding 已核登记的登录名和姓名必须与请求一致，否则整笔拒绝。
