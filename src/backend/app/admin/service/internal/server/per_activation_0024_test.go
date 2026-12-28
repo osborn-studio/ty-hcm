@@ -40,7 +40,7 @@ type pending24 struct {
 func pendingActivation24(t *testing.T, x *formal0037, login string) pending24 {
 	t.Helper()
 	x.manager0037(t)
-	key := seedRegistration23(t, x)
+	key := seedRegistration23For(t, x, login, "合成待激活")
 	q := issueBody23(key, login, "合成待激活", x.day)
 	q["terms"].(object)["supervisor"] = x.supervisor
 	x.reader.call(t, issuePath, q, 200)

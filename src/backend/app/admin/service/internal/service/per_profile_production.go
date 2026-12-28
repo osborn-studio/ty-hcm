@@ -20,6 +20,7 @@ import (
 
 // profileProduction 只保存当前事务所需的非敏感状态，不跨请求复用。
 type profileProduction struct {
+	proofDraft      *data.MaterialDraft       // 已核经办、当前依据和槽位的证明来源
 	session         *directory.ProfileSession // 统一事务及授权适配
 	target          directory.ProfileTarget   // 本次人员与原单
 	write           bool                      // 直改需持锁，预览只读

@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/server"
 )
 
@@ -44,6 +46,7 @@ type e2eCase struct {
 func TestPEREntryE2EPrefixHTTP(t *testing.T) {
 	t.Run("self", func(t *testing.T) {
 		e := startE2EFormal(t, e2eMode{mode: "SELF"})
+		e.checkBinding(t)
 		if e.docket == "" || e.token == "" {
 			t.Fatal("本人办理的发起或激活未完成")
 		}
@@ -54,6 +57,18 @@ func TestPEREntryE2EPrefixHTTP(t *testing.T) {
 			t.Fatal("代录办理的发起或激活未完成")
 		}
 	})
+}
+
+// checkBinding 手工核实凭据保留在原登记，账号绑定按编号可追溯同一主体。
+func (e *e2eCase) checkBinding(t *testing.T) {
+	t.Helper()
+	db, ctx := e.x.db.Client, e.x.ctx
+	reg := db.HcmPerRegistration.Query().Where(hcmperregistration.CaseID(int64Must23(t, e.caseID))).OnlyX(ctx)
+	bind := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(e.userID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
+	require.Equal(t, reg.SubjectKey, bind.PersonKey)
+	require.NotNil(t, reg.VerifiedRef)
+	require.Regexp(t, "^manual:[0-9a-f]{64}$", *reg.VerifiedRef)
+	require.Equal(t, fmt.Sprintf("registration:%d", reg.ID), bind.EvidenceRef)
 }
 
 // TestPEREntryE2EFormalSelf 本人填写到正式入职的端到端用例，缺入口时明确失败。

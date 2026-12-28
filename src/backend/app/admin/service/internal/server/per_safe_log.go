@@ -162,14 +162,19 @@ var perHTTPActions = map[string]string{
 
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
 func isPersonnelHTTP(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reschedule/") ||
-		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
-		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
-		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-profile/") ||
-		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-verify/") ||
-		strings.HasPrefix(r.URL.Path, "/admin/v1/my-entry/") ||
-		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-daily/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-intake/") ||
-		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-followup/")
+	for _, prefix := range []string{
+		"/admin/v1/enterprise-personnel-reschedule/", "/admin/v1/enterprise-personnel-reissue/", "/admin/v1/enterprise-personnel-activation/",
+		"/admin/v1/personnel-activation/", "/admin/v1/enterprise-personnel-records/", "/admin/v1/enterprise-personnel-entry/",
+		"/admin/v1/enterprise-personnel-profile/", "/admin/v1/enterprise-personnel-verify/", "/admin/v1/my-entry/",
+		"/admin/v1/enterprise-personnel-daily/", "/admin/v1/enterprise-personnel-intake/", perHTTPPrefix,
+		"/admin/v1/enterprise-personnel-fields/", "/admin/v1/enterprise-personnel-legacy/", "/admin/v1/enterprise-personnel-opening/",
+		"/admin/v1/enterprise-personnel-arrival/", "/admin/v1/enterprise-personnel-followup/",
+	} {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。

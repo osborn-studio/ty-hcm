@@ -5216,6 +5216,8 @@ export type hcmservicev1_ProfileIdentityRequest = {
   nameDocument: hcmservicev1_NameDocument | undefined;
   personId: string | undefined;
   proof: string | undefined;
+  proofEdition: string | undefined;
+  proofId: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   value: string | undefined;

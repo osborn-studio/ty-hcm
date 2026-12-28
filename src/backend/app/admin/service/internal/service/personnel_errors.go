@@ -47,6 +47,7 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "换卡照片与当前申请不一致，请按当前办理依据重新归单。")
 	case errors.Is(err, data.ErrCardChecker):
 		return kerr.Conflict("PER_CONFLICT", "没有合格的核对人，请为其他人员补齐全部在职范围和原照核对权限后重试。")
+	// 导出时区分未登记手机号与超出可见范围。
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):

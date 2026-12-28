@@ -157,6 +157,13 @@ func (t *approvalTicket) profileRefs(p *profilePayload) error {
 		return ErrConflict
 	}
 	for _, row := range rows {
+		// 归单证明只认该原单已核看的附件，原因仍按原资料用途核验。
+		if p.Attached && row.ID == p.Proof {
+			if row.Item != "ASSET" || row.CaseID == nil || *row.CaseID != t.record.ID {
+				return ErrConflict
+			}
+			continue
+		}
 		if row.Item != "PROFILE" && row.Item != "REASON" {
 			return ErrConflict
 		}

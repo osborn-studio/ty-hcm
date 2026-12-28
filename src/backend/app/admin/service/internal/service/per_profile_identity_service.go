@@ -119,7 +119,14 @@ func identityInputValid(in *api.ProfileIdentityRequest) bool {
 	if in.GetNameDocument() != nil && in.GetField() != "NAME" {
 		return false
 	}
-	if in.GetRequestId() == "" || in.GetBasis() == "" || in.GetReason() == "" || len(in.GetProof()) == 0 || len(in.GetProof()) > per.MaterialLimit {
+	if in.GetRequestId() == "" || in.GetBasis() == "" || in.GetReason() == "" || len(in.GetProof()) > per.MaterialLimit {
+		return false
+	}
+	// 归单原件与直接传件不能混用，版次不得省略。
+	if in.GetProofId() != 0 || in.GetProofEdition() != 0 {
+		return in.GetProofId() > 0 && in.GetProofEdition() > 0 && len(in.GetProof()) == 0 && in.GetExtension() == ""
+	}
+	if len(in.GetProof()) == 0 {
 		return false
 	}
 	switch strings.ToLower(in.GetExtension()) {
@@ -289,6 +296,10 @@ func (s *Platform) sealExpiryNote(session *directory.ProfileSession, repo *profi
 
 // sealProof 证明只以受控引用进入审批，不写明文摘要。
 func (s *Platform) sealProof(session *directory.ProfileSession, repo *profileProduction, in *api.ProfileIdentityRequest, field string) (data.SecretRef, error) {
+	// 已归单证明沿用原件密文，不解密复制或重建来源。
+	if in.GetProofId() > 0 {
+		return repo.attachedProof(in)
+	}
 	use := identityUse(session, repo, field)
 	use.Scope += "/proof"
 	store := s.store(session, repo)
@@ -320,7 +331,7 @@ type identityParts struct {
 // submit 只把受控引用和锁内结论交给原单。
 func (p identityParts) submit(session *directory.ProfileSession, repo *profileProduction) directory.ProfileIdentitySubmit {
 	c := p.Scope.Checks
-	return directory.ProfileIdentitySubmit{NameDocument: p.In.GetNameDocument(), Person: repo.target.Person, Field: p.Field, Kind: p.In.GetKind(), Secret: p.Refs.Value.ID,
+	return directory.ProfileIdentitySubmit{Draft: repo.proofDraft, NameDocument: p.In.GetNameDocument(), Person: repo.target.Person, Field: p.Field, Kind: p.In.GetKind(), Secret: p.Refs.Value.ID,
 		Proof: p.Proof.ID, Reason: p.Refs.Reason.ID, Basis: repo.basis, Profile: p.Scope.Profile, Subject: p.Scope.Subject,
 		Previous: repo.previous, Expected: repo.expectedVersion, Works: repo.works, Submitter: p.Scope.Submitter,
 		Checks: directory.ProfileIdentityChecks{ProofRef: c.ProofRef, Verified: c.Verified, MatchClear: c.MatchClear,
@@ -339,6 +350,10 @@ func (s *Platform) store(session *directory.ProfileSession, repo *profileProduct
 func identityRequest(session *directory.ProfileSession, in *api.ProfileIdentityRequest) flow.Request {
 	operator := session.Operator()
 	digest := profileDigest(in.GetPersonId(), in.GetField(), in.GetKind(), in.GetValue(), in.GetReason(), in.GetExpiry(), in.GetExpiryNote(), in.GetExtension(), in.GetProof())
+	// 兼容原有直传幂等摘要，归单时同时冻结件号和版次。
+	if in.GetProofId() > 0 {
+		digest = profileDigest(digest, in.GetProofId(), in.GetProofEdition())
+	}
 	if in.GetNameDocument() != nil {
 		digest = profileDigest(digest, in.GetNameDocument())
 	}
@@ -437,4 +452,17 @@ func formatTime(v *time.Time) string {
 		return ""
 	}
 	return v.Format(time.RFC3339)
+}
+
+// attachedProof 锁内重查归单证明及该经办在同一账套、人员与业务版本上的草稿。
+func (r *profileProduction) attachedProof(in *api.ProfileIdentityRequest) (data.SecretRef, error) {
+	o := r.session.Operator()
+	q := data.MaterialDraftQuery{Tenant: int64(o.Actor.TenantID), Book: o.Actor.BookID, Person: r.target.Person, Subject: r.subject,
+		OwnerMember: int64(o.Actor.MembershipID), OwnerBinding: o.Binding, Company: r.works[0].Use.Company, Basis: r.basis, Purpose: in.GetField(), Edition: in.GetProofEdition()}
+	draft, proof, err := data.ProfileProofDraft(r.session.Context(), r.session.Tx(), q, in.GetProofId())
+	if err != nil {
+		return data.SecretRef{}, err
+	}
+	r.proofDraft = draft
+	return proof, nil
 }

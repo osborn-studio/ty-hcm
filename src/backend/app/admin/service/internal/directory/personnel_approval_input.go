@@ -87,6 +87,7 @@ func (t *approvalTicket) approvalDigest(version int64) (string, error) {
 	if p.Term != nil {
 		return t.termDigest(version)
 	}
+	// 更正与正式发单按各自的冻结依据计算摘要。
 	if p.Profile != nil {
 		return t.profileDigest(version)
 	}

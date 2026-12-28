@@ -35,6 +35,7 @@ type ActivationService struct {
 // ActivationInput 本人通过原密码协议提交的单次票据及口令密文。
 type ActivationInput struct {
 	Ticket  data.ActivationTicket // 激活票据
+	Receipt string                // 仅由受理命令提供回查依据
 	Encoded string                // 传输密文
 }
 
@@ -114,5 +115,5 @@ func (s ActivationService) ConsumeLocked(ctx context.Context, tx *ent.Tx, a data
 	if err != nil {
 		return err
 	}
-	return data.ConsumeActivation(ctx, tx, data.ActivationUse{Verified: a, Ticket: in.Ticket, PasswordHash: hash})
+	return data.ConsumeActivation(ctx, tx, data.ActivationUse{Verified: a, Ticket: in.Ticket, PasswordHash: hash, Receipt: in.Receipt})
 }

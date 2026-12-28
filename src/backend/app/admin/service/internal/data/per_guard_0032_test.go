@@ -126,26 +126,16 @@ func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
 func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	t.Helper()
 	run := seatDDLRunner(t, tx)
-	run(seatLockDDL)
-	run(followupDocketDDL)
-	run(followupMaterialDDL)
-	run(followupPeriodDDL)
-	run(followupActionDDL)
-	// 最后装入新键及完整性函数。
-	run(seatReferenceDDL)
-	run(seatKeyDDL)
-	run(seatPolicyDDL)
-	run(seatExclusionDDL)
-	run(seatHistoryDDL)
-	run(seatIntegrityDDL)
-	run(seatIncrementDDL)
-	// 补齐后续增量，最后一次性检查延迟约束。
-	run(seatReleaseDDL)
-	run(seatRelationDDL)
-	run(seatMonthDDL)
-	run(seatRecutDDL)
-	run(seatReviewDDL)
-	run(seatCardOwnerDDL)
+	for _, script := range []string{
+		seatLockDDL, followupDocketDDL, followupMaterialDDL, followupPeriodDDL,
+		followupActionDDL, seatReferenceDDL, seatKeyDDL, seatPolicyDDL,
+		seatExclusionDDL, seatHistoryDDL, seatIntegrityDDL, seatIncrementDDL,
+		seatReleaseDDL, seatRelationDDL, seatMonthDDL, seatRecutDDL,
+		seatReviewDDL, seatCardOwnerDDL,
+	} {
+		run(script)
+	}
+	// 全部保护生效后统一检查延迟约束。
 	run("SET CONSTRAINTS ALL IMMEDIATE")
 }
 

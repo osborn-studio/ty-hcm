@@ -194,6 +194,12 @@ func (t *approvalTicket) submitDocket() error {
 	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
 		return ErrConflict
 	}
+	return t.submitNames()
+}
+
+// submitNames 按单据来源决定何时核对同名结论。
+func (t *approvalTicket) submitNames() error {
+	row := t.owners.docket
 	// 改期预览已在原单锁内复核同名结论，子单没有第二套发单查重来源。
 	if row.Kind == "ENTRY_DATE" {
 		return nil

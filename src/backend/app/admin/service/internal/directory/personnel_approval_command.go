@@ -45,14 +45,14 @@ func (w Workflow) standardApproval(ctx context.Context, id int64, q *api.Personn
 	if !validApproval(q, write) {
 		return nil, ErrInvalid
 	}
+	if err := w.prepareProfileNames(ctx, id, q); err != nil {
+		return nil, err
+	}
 	return w.approvalChange(ctx, id, q, write)
 }
 
 // approvalChange 审批操作不得借用执行版本。
 func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if err := w.prepareProfileNames(ctx, id, q); err != nil {
-		return nil, err
-	}
 	var out *api.PersonnelApprovalReceipt
 	var auto *dateContinuation
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
@@ -69,6 +69,7 @@ func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.Personnel
 		auto = t.auto
 		return err
 	})
+	// 仅已成功提交的改期才继续后续处理。
 	if err == nil && auto != nil {
 		err = w.continueDate(ctx, auto)
 	}

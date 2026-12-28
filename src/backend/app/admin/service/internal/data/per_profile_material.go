@@ -733,3 +733,57 @@ func materialPurpose(doc *ent.HcmPerDocket) string {
 	}
 	return "NAME"
 }
+
+// ProfileProofDraft 用本企业当前附件反查原稿，只接受同一经办与用途的未送审证明。
+func ProfileProofDraft(ctx context.Context, tx *ent.Tx, q MaterialDraftQuery, asset int64) (*MaterialDraft, SecretRef, error) {
+	l := materialRefLoader{ctx: ctx, db: tx.Client(), q: MaterialRefQuery{Tenant: q.Tenant, AssetID: asset, Edition: q.Edition}}
+	if err := l.load(); err != nil {
+		if ent.IsNotFound(err) {
+			return nil, SecretRef{}, roles.ErrConflict
+		}
+		return nil, SecretRef{}, err
+	}
+	// 当前槽位、人员、经办和依据须完全一致，不能借用旧稿或另一类材料。
+	doc, ref := l.doc, l.result()
+	if doc.Kind != "IDENTITY" || doc.Stage != "DRAFT" || doc.OwnerMember != q.OwnerMember || doc.OwnerBindingID != q.OwnerBinding ||
+		doc.BasisDigest != q.Basis || ref.Book != q.Book || ref.Person != q.Person || ref.Subject != q.Subject || ref.Company != q.Company ||
+		ref.Purpose != q.Purpose || ref.Category != "PROOF" || !ref.inProofSlot(doc) {
+		return nil, SecretRef{}, roles.ErrConflict
+	}
+	draft, err := loadMaterialDraft(ctx, tx, doc, q.Purpose)
+	if err != nil {
+		return nil, SecretRef{}, err
+	}
+	return draft, reference(l.secret), nil
+}
+
+// inProofSlot 只使用本次草稿表单中仍在用的证明文件。
+func (r ProfileMaterialRef) inProofSlot(doc *ent.HcmPerDocket) bool {
+	var form profileMaterialForm
+	if json.Unmarshal(doc.Form, &form) != nil || form.Field != r.Purpose || form.Basis != doc.BasisDigest {
+		return false
+	}
+	// 对照资产、密文和用途的完整定位。
+	for _, slot := range form.Materials {
+		f := slot.Original
+		if slot.Category == "PROOF" && f.Category == "PROOF" && f.ID == r.AssetID && f.Edition == r.Edition && f.Secret == r.SecretID && f.UID == r.SecretUID && f.Scope == r.Scope {
+			return true
+		}
+	}
+	return false
+}
+
+// ProfileProofSet 只准审批查看冻结的更正证明，不得带出同稿其余原件。
+func ProfileProofSet(doc *ent.HcmPerDocket, secret int64) (per.OriginalSet, error) {
+	var form profileMaterialForm
+	if doc == nil || doc.Kind != "IDENTITY" || json.Unmarshal(doc.Form, &form) != nil {
+		return per.OriginalSet{}, errSecret
+	}
+	// 槽位由已核准的密文定位，不接受客户端指定材料类别。
+	for _, slot := range form.Materials {
+		if slot.Original.Secret == secret && slot.Category == "PROOF" && slot.Original.Category == "PROOF" {
+			return per.OriginalSet{Document: "PROFILE_PROOF", Files: []per.Original{slot.Original}}, nil
+		}
+	}
+	return per.OriginalSet{}, errSecret
+}

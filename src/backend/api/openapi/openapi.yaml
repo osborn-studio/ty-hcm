@@ -9009,6 +9009,10 @@ components:
                     type: string
                 nameDocument:
                     $ref: '#/components/schemas/NameDocument'
+                proofId:
+                    type: string
+                proofEdition:
+                    type: string
             description: 姓名和证件更正只发起独立审批，不直接改现值。
         ProfileMaterialUpload:
             type: object

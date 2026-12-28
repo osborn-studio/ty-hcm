@@ -241,7 +241,7 @@ func (s *Platform) ConsumeActivation(ctx context.Context, req *api.ActivationCon
 	}))
 }
 
-// consumeActivation 先按请求号回查原结果，再按票据定位本人并在锁内重核。
+// consumeActivation 先由主凭据核定企业和本人，再查原命令或在锁内重核。
 func (s *Platform) consumeActivation(ctx context.Context, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, error) {
 	var out *api.ActivationConsumeReply
 	err := s.directory.PersonnelTransaction(ctx, func(ctx context.Context, tx *ent.Tx) error {
@@ -255,24 +255,43 @@ func (s *Platform) consumeActivation(ctx context.Context, req *api.ActivationCon
 	return out, nil
 }
 
-// consumeLocked 已消费票据按完整请求摘要定位原命令，首次设密再走锁内定位。
+// consumeLocked 未匹配票据或回执不访问命令；已消费回执不能进入设密流程。
 func (s *Platform) consumeLocked(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, error) {
-	if out, ok, err := consumeReplay(ctx, tx, req); err != nil || ok {
+	number, err := activationNumber(req.GetIssueNo())
+	if err != nil {
+		return nil, err
+	}
+	ticket := data.ActivationTicket{Number: number, Token: req.GetToken()}
+	found, err := data.LocateActivationRequest(ctx, tx.Client(), ticket, consumeDigest(req))
+	if err != nil {
+		return nil, err
+	}
+	// 同一请求只能回查本票所属企业和账号，不能从命令反推票据归属。
+	out, ok, err := consumeReplay(ctx, tx, found, req)
+	if err != nil || ok {
 		return out, err
 	}
-	return s.consumeGuarded(ctx, tx, req)
+	if found.Command > 0 {
+		return nil, errActivationReplayIntegrity
+	}
+	return s.consumeGuarded(ctx, tx, req, found)
 }
 
-// consumeReplay 只按动作、请求号和完整摘要找回已完成的唯一原命令。
-func consumeReplay(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, bool, error) {
+// consumeReplay 可信企业和目标账号内最多取两行，重复或不一致均拒绝。
+func consumeReplay(ctx context.Context, tx *ent.Tx, found data.Activation, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, bool, error) {
 	digest := consumeDigest(req)
-	rows, err := tx.HcmCommand.Query().Where(hcmcommand.ActionCode(activationConsumeAction),
-		hcmcommand.RequestKey(req.GetRequestId()), hcmcommand.RequestDigest(digest)).All(ctx)
+	query := tx.HcmCommand.Query().Where(hcmcommand.TenantID(int64(found.Tenant)), hcmcommand.ObjectKey(fmt.Sprintf("user:%d", found.User)),
+		hcmcommand.ActionCode(activationConsumeAction), hcmcommand.RequestKey(req.GetRequestId()), hcmcommand.RequestDigest(digest))
+	// 票据已用时再按消费事件的主键定位原命令。
+	if found.Command > 0 {
+		query.Where(hcmcommand.ID(found.Command))
+	}
+	rows, err := query.Limit(2).All(ctx)
 	if err != nil || len(rows) == 0 {
 		return nil, false, err
 	}
-	// 同一完整请求指向多行命令按数据完整性错误拒绝。
-	if len(rows) > 1 || !activationReplayValid(rows[0], digest) {
+	// 原账号代次、已用事件与命令必须同时一致，不能借其他企业或他人命令确认。
+	if len(rows) > 1 || !activationReplayValid(rows[0], digest, found.Epoch, req.GetIssueNo()) {
 		return nil, false, errActivationReplayIntegrity
 	}
 	return consumeReplayScoped(ctx, tx, rows[0], digest)
@@ -299,7 +318,7 @@ func consumeDigest(req *api.ActivationConsumeRequest) string {
 }
 
 // activationReplayValid 原命令的企业、账套、账号、动作和请求号须自洽。
-func activationReplayValid(row *ent.HcmCommand, digest string) bool {
+func activationReplayValid(row *ent.HcmCommand, digest string, epoch int64, issue string) bool {
 	if row == nil || row.TenantID <= 0 || row.BookID == nil || *row.BookID <= 0 ||
 		row.Outcome != "COMPLETED" || row.ActionCode != activationConsumeAction || row.RequestDigest != digest {
 		return false
@@ -310,23 +329,19 @@ func activationReplayValid(row *ent.HcmCommand, digest string) bool {
 	}
 	// 操作者须为同一账号且含有效成员和代次。
 	actor, ok := activationActorParts(row.ActorKey)
-	if !ok || actor.User != user || actor.Member == 0 || actor.Epoch <= 0 {
+	if !ok || actor.User != user || actor.Member == 0 || actor.Epoch != epoch {
 		return false
 	}
-	number, err := strconv.ParseInt(row.ResultRef, 10, 64)
-	return err == nil && number > 0
+	number, err := activationNumber(issue)
+	return err == nil && row.ResultRef == strconv.FormatInt(number, 10)
 }
 
 // consumeGuarded 按票据定位本人，取统一人事锁并从待入职单取账套和成员。
-func (s *Platform) consumeGuarded(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, error) {
-	// 先按未消费票据定位本人，再取统一人事锁。
-	found, err := consumeFound(ctx, tx, req)
-	if err != nil {
-		return nil, err
-	}
+func (s *Platform) consumeGuarded(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest, found data.Activation) (*api.ActivationConsumeReply, error) {
+	// 首次激活只用预查定位取锁，锁内仍完整核对票据。
 	login := identity.Actor{TenantID: found.Tenant, UserID: found.User, Epoch: found.Epoch}
 	svc := ActivationService{Actor: rolesFrom(login), Target: found.User, Platform: activationVerifier{Actor: login, Target: found.User}, Identity: s.auth}
-	if err = svc.Lock(ctx, tx); err != nil {
+	if err := svc.Lock(ctx, tx); err != nil {
 		return nil, err
 	}
 	// 锁内从待入职单取成员和账套，再查同域原命令。
@@ -395,20 +410,11 @@ func (s *Platform) consumeApply(ctx context.Context, a consumeAttempt) error {
 	if err != nil {
 		return err
 	}
-	in := ActivationInput{Ticket: claim.Ticket, Encoded: a.req.GetPassword()}
+	in := ActivationInput{Ticket: claim.Ticket, Encoded: a.req.GetPassword(), Receipt: a.cmd.RequestDigest}
 	if err = svc.ConsumeLocked(ctx, a.tx, verified, in); err != nil {
 		return err
 	}
 	return activationComplete(ctx, a.tx, a.cmd, a.number)
-}
-
-// consumeFound 只按票号和未消费票据定位本人，其他差异由后续锁内复核。
-func consumeFound(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (data.Activation, error) {
-	number, err := activationNumber(req.GetIssueNo())
-	if err != nil {
-		return data.Activation{}, err
-	}
-	return data.LocateActivation(ctx, tx.Client(), number, req.GetToken())
 }
 
 // activationNumber 票号只接受正十进制整数。

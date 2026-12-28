@@ -62,8 +62,8 @@ func TestPER0024ActivationConsumeAmbiguous(t *testing.T) {
 	no, token := issue24(t, f, joiner, "ambiguous-issue")
 	password := encoded24(t, f, "Jx7!mQ2#pL9a")
 	digest := consumeDigest24(no, token, password, "ambiguous-use")
-	seedOtherTenantCommand24(t, f, "ambiguous-use", digest)
-	seedOtherTenantCommand24(t, f, "ambiguous-use", digest)
+	seedAmbiguousCommand24(t, x, joiner, digest)
+	seedAmbiguousCommand24(t, x, joiner, digest)
 	consume24(t, f, consumeCall24{no: no, token: token, request: "ambiguous-use", want: 503})
 	if got := f.db.Client.User.GetX(x.ctx, joiner).Status; got == nil || string(*got) != "PENDING" {
 		t.Fatal("多行命令仍消费了票据")
@@ -168,11 +168,9 @@ func pendingScoped24(t *testing.T, x *formal0037, login string) uint32 {
 	t.Helper()
 	x.manager0037(t)
 	key := "reg-" + rand.Text()
-	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
-		SetCompanyKey("co1").SetRegKey(key).SetSubjectKey("subject-" + rand.Text()[:8]).SetState("VERIFIED").SetVerifiedRef("verified").
-		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
-	q := issueBody23(key, login, "合成待激活"+login, x.day)
-	q["terms"].(object)["supervisor"] = x.supervisor
+	in := issueInput23{Key: key, Login: login, Name: "合成待激活" + login, Company: "co1", Position: "post1"}
+	seedVerifiedSubject23(t, x, "subject-"+rand.Text()[:8], in)
+	q := issueBodyForCompany23(x, in)
 	x.reader.call(t, issuePath, q, 200)
 	return x.db.Client.User.Query().Where(user.Username(login)).OnlyX(x.ctx).ID
 }
@@ -384,4 +382,15 @@ func registrationCreate24(tx *ent.Tx, reg *ent.HcmPerRegistration, bookID, caseI
 // repoint 把入口指向新原单、新登记和新账套。
 func (m bookMove24) repoint(caseID, regID int64) error {
 	return m.tx.HcmPerEntryAccess.UpdateOneID(m.accessID).SetBookID(m.bookID).SetCaseID(caseID).SetRegistrationID(regID).Exec(m.x.ctx)
+}
+
+// seedAmbiguousCommand24 同一企业同一目标账号跨账套出现重复消费证据仍须封闭。
+func seedAmbiguousCommand24(t *testing.T, x *formal0037, user uint32, digest string) {
+	t.Helper()
+	book := x.db.Client.HcmBook.Create().SetTenantID(1).SetCode("amb-" + rand.Text()[:8]).SetName("冲突账套" + rand.Text()[:8]).SetStatus("ENABLED").SetTimeZone("UTC").SaveX(x.ctx)
+	entry := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.UserID(int64(user))).OnlyX(x.ctx)
+	actor := fmt.Sprintf("user:%d:member:%d:epoch:%d", user, entry.MemberID, entry.Epoch)
+	// 只有账套不同，其余定位及请求摘要须与当前本人一致。
+	x.db.Client.HcmCommand.Create().SetTenantID(1).SetBookID(book.ID).SetActorKey(actor).SetActionCode("PER_ACTIVATION_CONSUME").
+		SetObjectKey(fmt.Sprintf("user:%d", user)).SetRequestKey("ambiguous-use").SetRequestDigest(digest).SetTraceID(rand.Text()).SetOutcome("COMPLETED").SetResultRef("1").ExecX(x.ctx)
 }
