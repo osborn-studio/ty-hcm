@@ -18,8 +18,8 @@ func (e SelfEntry) NextEntryEdition(ctx context.Context, db *ent.Client, p Uploa
 	d := e.Row
 	scope := entryUse(d, 0, fmt.Sprintf("%s/%s/%d", photoKey(p), p.Category, p.Sequence))
 	var ids []int64
- err := db.HcmPerRetention.Query().Where(u.TenantID(d.TenantID), u.BookID(d.BookID), u.CaseID(d.CaseID),
-		u.SubjectKey(d.SubjectKey), u.CompanyKey(d.CompanyKey), u.ScopeKey(scope.Scope)).Select(u.FieldSecretID).Scan(ctx,&ids)
+	err := db.HcmPerRetention.Query().Where(u.TenantID(d.TenantID), u.BookID(d.BookID), u.CaseID(d.CaseID),
+		u.SubjectKey(d.SubjectKey), u.CompanyKey(d.CompanyKey), u.ScopeKey(scope.Scope)).Select(u.FieldSecretID).Scan(ctx, &ids)
 	if err != nil {
 		return 0, err
 	}
@@ -65,6 +65,7 @@ func (c FormContent) withdrawPhotos(ctx context.Context, tx *ent.Tx, p UploadPla
 	if p.Category == "BANK_CARD" && c.Card.ID > 0 {
 		cond = append(cond, a.And(a.ID(c.Card.ID), a.SecretID(c.Card.Secret), a.Category(p.Category), a.Edition(c.Card.Edition)))
 	}
+	// 批量撤用须全部命中，否则原单和新件一起回滚。
 	if len(cond) == 0 {
 		return nil
 	}

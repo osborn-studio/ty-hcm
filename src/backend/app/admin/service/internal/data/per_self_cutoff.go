@@ -59,6 +59,7 @@ func (f *EntryForm) retakeItems() map[string]int64 {
 	}
 	c.Retake, c.Truth = true, 0
 	changed := map[string]int64{}
+	// 原只读项逐个绑定重认版本，保留已有退回说明。
 	for key, v := range c.Fields {
 		if sharedField(key) && v.Source == "SHARED" {
 			r := c.Returns[key]
@@ -66,14 +67,7 @@ func (f *EntryForm) retakeItems() map[string]int64 {
 			c.Returns[key], changed[key] = r, v.Ref
 		}
 	}
-	for _, key := range []string{"identity.photo", "bank.photo"} {
-		r := c.Returns[key]
-		r.ReadOnly, r.Edition = false, c.Fields[key].Edition
-		c.Returns[key], changed[key] = r, 0
-		if !slices.Contains(f.Allowed, key) {
-			f.Allowed = append(f.Allowed, key)
-		}
-	}
+	f.requireRetake(changed)
 	if f.Stage != "FILL" {
 		f.Stage = "SUPPLEMENT"
 	}
@@ -99,6 +93,7 @@ func (r selfSharedRead) priorValue(key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// 原始公司工作已经结束，重新校验本修订独立保留的用途。
 	if err = (entryUseCheck{r.store, d}).require(r.ctx, r.tx, row, "shared/"+field); err != nil {
 		return "", err
 	}
@@ -118,6 +113,7 @@ func (e SelfEntry) confirmedCopy(ctx context.Context, w SelfWriteContext, confir
 	if err != nil {
 		return err
 	}
+	// 新密文属于本次声明命令，历史资料与核验按原版保留。
 	f := materialForm{EntryForm: e.Form, row: e.Row}
 	m := EntryMaterials{Store: w.Store, Command: w.Command, Write: SelfWrite{Session: e.Scope(), Target: f.Target, Store: w.Store, Submit: true, Values: map[string]int64{}}}
 	if err = m.copyConfirmed(ctx, w.TX, &f, values); err != nil {
@@ -127,6 +123,12 @@ func (e SelfEntry) confirmedCopy(ctx context.Context, w SelfWriteContext, confir
 	if err != nil {
 		return err
 	}
+	return e.signCopy(ctx, w, next, f)
+}
+
+// signCopy 逐项重认已通过后，真实性证据必须和独立副本使用同一摘要。
+func (e SelfEntry) signCopy(ctx context.Context, w SelfWriteContext, next SelfWrite, f materialForm) error {
+	var err error
 	// 仅替换已确认的密文引用，原提交签署链和逐项失效照常执行。
 	next.Truth, err = e.truthProof(ctx, w, next.Session, next.Digest)
 	if err != nil {
@@ -171,4 +173,17 @@ func (r *selfValueRead) priorValues(keys []string) error {
 		r.out[key] = v
 	}
 	return nil
+}
+
+// requireRetake 合并照片基线，不丢失原退回原因和其他可补交项。
+func (f *EntryForm) requireRetake(changed map[string]int64) {
+	c := &f.Content
+	for _, key := range []string{"identity.photo", "bank.photo"} {
+		r := c.Returns[key]
+		r.ReadOnly, r.Edition = false, c.Fields[key].Edition
+		c.Returns[key], changed[key] = r, 0
+		if !slices.Contains(f.Allowed, key) {
+			f.Allowed = append(f.Allowed, key)
+		}
+	}
 }

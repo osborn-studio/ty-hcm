@@ -50,6 +50,7 @@ func (m EntryProfileMaterials) Read(ctx context.Context, tx *ent.Tx, k *EntryPro
 	if err = m.lastConfirmation(ctx, tx, k, loaded.row.CaseID); err != nil {
 		return err
 	}
+	// 截止后已在本单建立重拍基线，不再重复提升代次。
 	if loaded.form.Content.Retake {
 		k.Profile.WasShared = false
 	}
@@ -112,7 +113,7 @@ func (m EntryProfileMaterials) differences(ctx context.Context, tx *ent.Tx, k *E
 func (m EntryProfileMaterials) readableValues(k *EntryProfileCheck, form EntryForm, keys []string) []string {
 	out := make([]string, 0, len(keys))
 	for _, key := range keys {
-		if form.Content.Fields[key].Ref > 0 && !(form.Content.Retake && form.Content.Fields[key].Source == "SHARED") {
+		if form.Content.Fields[key].Ref > 0 && (!form.Content.Retake || form.Content.Fields[key].Source != "SHARED") {
 			out = append(out, key)
 		}
 	}

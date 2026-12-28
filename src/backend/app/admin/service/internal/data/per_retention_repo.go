@@ -178,6 +178,11 @@ func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 			return PurgePending
 		}
 	}
+	return f.classifySource(v, doc, clock)
+}
+
+// classifySource 不同原件与业务关联分别使用自己的计期依据。
+func (f *retentionBatch) classifySource(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, clock per.RetentionClock) PurgeDecision {
 	// 启用上级的原批只在本次独立核对的原始截止内可用。
 	if doc != nil && doc.Kind == "REVIEW" {
 		return f.openingSource(v, doc)
@@ -235,14 +240,7 @@ func (f *retentionBatch) applicationEnd(doc *ent.HcmPerDocket) (*time.Time, bool
 		if action == nil || action.BookID != doc.BookID || action.HandlerCode != "PER_ENTRY" || rev.AcceptNo == nil {
 			return nil, false
 		}
-		if action.State == "TERMINATED" {
-			return action.FinishedAt, action.FinishedAt != nil && (doc.Stage == "TERMINATED" || doc.Stage == "CANCELLED")
-		}
-		// 已亲验的本地入职在已受理尝试内重验原件，未收到回执前不得提前到期。
-		if action.State == "CHECKING" {
-			return nil, doc.Stage == "ARRIVAL" && action.FinishedAt == nil
-		}
-		return nil, (action.State == "READY" || action.State == "BLOCKED") && continuingEntry(doc.Stage)
+		return executionEnd(doc, action)
 	case "DRAFT", "RETURNED", "WITHDRAWN", "PENDING", "BLOCKED":
 		return nil, !exists && continuingEntry(doc.Stage)
 	}
@@ -298,4 +296,16 @@ func (f *retentionBatch) openingSource(v *ent.HcmPerRetention, doc *ent.HcmPerDo
 		return PurgePending
 	}
 	return PurgeKeep
+}
+
+// executionEnd 按原执行的实际回执区分终止、查验中和等待到岗。
+func executionEnd(doc *ent.HcmPerDocket, action *ent.HcmExecution) (*time.Time, bool) {
+	if action.State == "TERMINATED" {
+		return action.FinishedAt, action.FinishedAt != nil && (doc.Stage == "TERMINATED" || doc.Stage == "CANCELLED")
+	}
+	// 已亲验的本地入职在已受理尝试内重验原件，未收到回执前不得提前到期。
+	if action.State == "CHECKING" {
+		return nil, doc.Stage == "ARRIVAL" && action.FinishedAt == nil
+	}
+	return nil, (action.State == "READY" || action.State == "BLOCKED") && continuingEntry(doc.Stage)
 }

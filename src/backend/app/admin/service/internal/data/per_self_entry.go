@@ -46,6 +46,12 @@ func LoadSelfEntry(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at ti
 	if row.Stage == "CANCELLED" || access.State == "CANCELLED" || access.State == "INVALID" {
 		return SelfEntry{Form: EntryForm{Target: formTarget(row), Stage: row.Stage, Mode: row.FillMode}, Row: row, Access: access}, nil
 	}
+	return (SelfEntry{Row: row, Access: access}).loadForm(ctx, tx, k, at)
+}
+
+// loadForm 动态换版后按本次事务已刷新原单重建定位。
+func (e SelfEntry) loadForm(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at time.Time) (SelfEntry, error) {
+	row, access := e.Row, e.Access
 	form, err := LoadEntryForm(ctx, tx, k, at)
 	if err != nil {
 		return SelfEntry{}, err
@@ -211,6 +217,11 @@ func (r *selfValueRead) shared(keys []string) error {
 		return err
 	}
 	read := selfSharedRead{entry: r.entry, ctx: r.ctx, tx: r.tx, store: r.store, rows: rows}
+	return r.readShared(keys, read)
+}
+
+// readShared 只将当前原单仍可使用的现值加入本人回读。
+func (r *selfValueRead) readShared(keys []string, read selfSharedRead) error {
 	// 逐项读取与当前档案现值一致的共用字段。
 	for _, key := range keys {
 		text, err := read.text(key)
@@ -686,6 +697,7 @@ func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[
 	if err := e.enforcePlan(ctx, w.TX, w.Store); err != nil {
 		return err
 	}
+	// 工作截止需先把已确认的资料转为本单合法副本。
 	if e.Form.Content.Retake && e.Form.Content.independentValues() != nil {
 		if len(values) > 0 {
 			return roles.ErrConflict
@@ -695,6 +707,12 @@ func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[
 	if len(values) > 0 {
 		return e.declareChanges(ctx, w, confirm, values)
 	}
+	return e.declareSaved(ctx, w, confirm)
+}
+
+// declareSaved 未随本次签署改值时沿用原单当前依据。
+func (e SelfEntry) declareSaved(ctx context.Context, w SelfWriteContext, confirm map[string]int64) error {
+	session := e.Scope()
 	proof, err := e.truthProof(ctx, w, session, e.Row.BasisDigest)
 	if err != nil {
 		return err
@@ -825,6 +843,11 @@ func (e SelfEntry) declareChanges(ctx context.Context, w SelfWriteContext, confi
 	if err = m.sealValues(ctx, w.TX, f, values); err != nil {
 		return err
 	}
+	return e.signChanges(ctx, w, m, f)
+}
+
+// signChanges 将最终改值版本与本人签署绑定。
+func (e SelfEntry) signChanges(ctx context.Context, w SelfWriteContext, m EntryMaterials, f *materialForm) error {
 	next, err := m.updated(f)
 	if err != nil {
 		return err

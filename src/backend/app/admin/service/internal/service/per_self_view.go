@@ -223,6 +223,7 @@ func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, boo
 	if f.Form.Content.SharedConfirmation(key) {
 		return "在用资料已变化，请核对并确认", len(item.More) == 0
 	}
+	// 手工退补只投影本单有效说明，系统提示不借用密文原因。
 	reasons := make([]string, 0, 1+len(item.More))
 	for _, id := range append([]int64{item.Reason}, item.More...) {
 		text, ok := per.ProfileText(f.Reasons[id], 500)

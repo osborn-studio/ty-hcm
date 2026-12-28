@@ -19,6 +19,7 @@ func TestPER0035EditionHTTP(t *testing.T) {
 	x.prepareApplicant0037(t, formalApplicant0037{})
 	v, f := x.selfOpen0035(t, x.register0037(t))
 	v.selfSave0037(t, f, x.person.details0037())
+	// 只从合件响应取原件号，最后核对所有旧件状态。
 	var ids []int64
 	for _, kind := range []string{"ID_BOTH", "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_BACK", "ID_FRONT", "ID_BOTH"} {
 		done := v.photoWithoutEdition0035(t, f, kind)

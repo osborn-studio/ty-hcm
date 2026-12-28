@@ -49,6 +49,7 @@ func projectProgress0035(id int64, closed bool) ent.Interceptor {
 				if r.ID != id {
 					continue
 				}
+				// 两个投影互斥，不改已核报到事实和原密封安排。
 				if closed {
 					r.Stage = "TERMINATED"
 				} else if r.EffectiveOn != nil {

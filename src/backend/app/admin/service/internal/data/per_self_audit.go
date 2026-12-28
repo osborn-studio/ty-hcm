@@ -25,6 +25,7 @@ func (e SelfEntry) LogDetail(ctx context.Context, tx *ent.Tx, values map[string]
 		}
 		ids[val.Ref] = item
 	}
+	// 本人能看到的退回说明也按独立密文登记。
 	for id := range reasons {
 		ids[id] = "REASON"
 	}

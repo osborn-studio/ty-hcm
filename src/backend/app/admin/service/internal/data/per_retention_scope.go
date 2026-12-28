@@ -89,6 +89,11 @@ func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAss
 			scope.Mixed = true
 		}
 	}
+	return classifyReadScope(link, uses, file, scope)
+}
+
+// classifyReadScope 识别已批准内容类别，未知用途保持拒绝。
+func classifyReadScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAsset, scope per.PurgeScope) (per.PurgeScope, bool) {
 	// 证件槽位须有归档材料证明。
 	switch link.Item {
 	case "TEMP":

@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
+
 	"testing"
 	"time"
 
@@ -58,16 +58,6 @@ func (a *approvalEnv) openIntake0035(t *testing.T, draft object) *intake0035 {
 	o.store = o.platform.Materials(1)
 	o.store.Session = self.Actor
 	return &intake0035{o, self, draft, ctx}
-}
-
-// photoJobs0035 隔离目录的删除互斥只覆盖本例，生产环境须由实际清理服务装配。
-func photoJobs0035() data.MaterialJobs {
-	var lock sync.Mutex
-	return data.MaterialJobs{WithParts: func(ctx context.Context, _ int64, run func(context.Context) error) error {
-		lock.Lock()
-		defer lock.Unlock()
-		return run(ctx)
-	}}
 }
 
 // command 为当前填写人和原单登记单独的业务命令。

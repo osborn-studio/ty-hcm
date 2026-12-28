@@ -29,6 +29,7 @@ func (q EntryCapacity) CheckShared(ctx context.Context, tx *ent.Tx, at time.Time
 	if err != nil {
 		return err
 	}
+	// 本人未解决的异议与在职范围均须在同一事务核清。
 	now := ProfileWorkQuery{Tenant: d.TenantID, Person: *d.PersonID, At: at}
 	if err = checkObjection(ctx, tx, d); err != nil {
 		return err

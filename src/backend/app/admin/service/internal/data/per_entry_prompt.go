@@ -206,9 +206,15 @@ func (e SelfEntry) EntryDates(ctx context.Context, tx *ent.Tx, sealed string) (s
 	if err != nil || rev.PreviousID == nil {
 		return "", day, err
 	}
+	return e.priorDay(ctx, tx, *rev.PreviousID, day)
+}
+
+// priorDay 仅在前一修订确有不同日期时显示原日。
+func (e SelfEntry) priorDay(ctx context.Context, tx *ent.Tx, prior int64, day string) (string, string, error) {
+	doc := e.Row
 	// 跨人、跨账套、其他公司和其他单的历史不参与本人进度。
 	old, err := tx.HcmPerDocket.Query().Where(docket.TenantID(doc.TenantID), docket.BookID(doc.BookID), docket.CaseID(doc.CaseID),
-		docket.SubjectKey(doc.SubjectKey), docket.CompanyKey(doc.CompanyKey), docket.Kind("ENTRY"), docket.RevisionID(*rev.PreviousID)).
+		docket.SubjectKey(doc.SubjectKey), docket.CompanyKey(doc.CompanyKey), docket.Kind("ENTRY"), docket.RevisionID(prior)).
 		Select(docket.FieldEffectiveOn).Only(ctx)
 	if ent.IsNotFound(err) {
 		return "", day, nil

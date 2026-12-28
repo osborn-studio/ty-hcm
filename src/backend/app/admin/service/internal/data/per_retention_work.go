@@ -215,6 +215,12 @@ func (f *retentionBatch) appliedJobs(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
+	f.matchAppliedJobs(jobs)
+	return nil
+}
+
+// matchAppliedJobs 只在同一公司、同一人和同一修订一致时补全本次判期。
+func (f *retentionBatch) matchAppliedJobs(jobs []*ent.HcmPerEmployment) {
 	byRev := retentionIndex(jobs, func(job *ent.HcmPerEmployment) int64 { return job.RevisionID })
 	for _, doc := range f.dockets {
 		if doc == nil || doc.EmploymentID != nil || doc.PersonID == nil {
@@ -224,5 +230,4 @@ func (f *retentionBatch) appliedJobs(ctx context.Context, tx *ent.Tx) error {
 			doc.EmploymentID = &job.ID
 		}
 	}
-	return nil
 }

@@ -58,11 +58,20 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 		f.Reauthenticate = true
 		return f, e.StartRetake(ctx, tx)
 	}
+	load := selfFactsLoad{port: p, ctx: ctx, tx: tx, k: k, entry: e}
+	return load.project(f, action)
+}
+
+// project 办成、终止与取消只读取各自允许的进度。
+func (load selfFactsLoad) project(f EntryFacts, action string) (EntryFacts, error) {
+	e, ctx, tx := load.entry, load.ctx, load.tx
+	var err error
 	if e.Form.Stage == "APPLIED" || e.Form.Stage == "COMPLETED" {
 		f.Form.Stage = "COMPLETED"
 		f.Staff, err = e.IssuedStaff(ctx, tx)
 		return f, err
 	}
+	// 终止提示只引用报到事实，不能在此解封其他字段。
 	if e.Form.Stage == "TERMINATED" && action == "DETAIL" {
 		f.ArrivalState, err = e.ArrivalFact(ctx, tx)
 		return f, err
@@ -70,7 +79,13 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 	if e.Form.Stage == "CANCELLED" || action == "STATUS" {
 		return f, nil
 	}
-	load := selfFactsLoad{port: p, ctx: ctx, tx: tx, k: k, entry: e}
+	return load.detail(f, action)
+}
+
+// detail 只为对外详情登记查阅，内部校验不产生新的查看授准。
+func (load selfFactsLoad) detail(f EntryFacts, action string) (EntryFacts, error) {
+	e, ctx, tx := load.entry, load.ctx, load.tx
+	var err error
 	if err = load.fill(&f); err != nil {
 		return EntryFacts{}, err
 	}
@@ -117,6 +132,7 @@ func (r selfFactsLoad) planValues(store data.SecretRepo, f *EntryFacts) error {
 	if f.Reasons, err = r.entry.Reasons(r.ctx, r.tx, store); err != nil {
 		return err
 	}
+	// 保留用工安排的原日期，按本单核准的业务日决定当前日期。
 	f.Offer, err = offerOf(r.ctx, r.tx, r.entry, store)
 	if err != nil {
 		return err
@@ -283,6 +299,7 @@ func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identi
 	if err != nil {
 		return EntryVerification{}, err
 	}
+	// 代录回应与共用异议使用各自的本单证据。
 	v := EntryVerification{Stage: stage, Mode: e.Form.Mode, Version: e.Row.Version,
 		Registration: e.Form.Content.Fields["registration"].Ref > 0, Materials: e.Form.Content.Fields["materials"].Ref > 0}
 	if e.Row.FillMode != "PROXY" {

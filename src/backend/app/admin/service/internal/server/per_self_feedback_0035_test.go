@@ -22,6 +22,7 @@ func TestPER0035FeedbackHTTP(t *testing.T) {
 		body := v.selfBody0037(t, map[string]string{"identity.kind": "PASSPORT", "identity.number": "X00000001"})
 		require.Contains(t, f.call(t, "my-entry/save", body, 400)["message"], "证件类型")
 	})
+	// 本人保存同一请求两次后，仍只应有一次变更。
 	body := v.selfBody0037(t, x.person.details0037())
 	f.call(t, "my-entry/save", body, 200)
 	f.call(t, "my-entry/save", body, 200)

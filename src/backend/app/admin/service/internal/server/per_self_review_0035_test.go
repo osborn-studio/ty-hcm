@@ -20,6 +20,7 @@ func TestPER0035CommandHTTP(t *testing.T) {
 	a := v.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID), hcmperentryaccess.State("WRITABLE")).OnlyX(v.ctx)
 	cmd := v.db.Client.HcmCommand.Query().Where(hcmcommand.RequestKey(body["requestId"].(string))).OnlyX(v.ctx)
 	require.Equal(t, fmt.Sprintf("u:%d:m:%d:b:%d:e:%d", a.UserID, a.MemberID, *a.BindingID, a.Epoch), cmd.ActorKey)
+	// 只改回放意图中的一个字段，最后再重发原参数。
 	base := v.selfPhoto0037(t, f, "ID_BOTH")
 	for k, value := range objectChanges0035() {
 		q := selfPhase0037(base, "ATTACH")

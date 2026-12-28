@@ -107,6 +107,11 @@ func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) err
 	if err = m.persist(ctx, tx, f); err != nil {
 		return err
 	}
+	return m.attachReceipt(ctx, tx, f, x)
+}
+
+// attachReceipt 只在归单事务内确认新版本与回执。
+func (m EntryMaterials) attachReceipt(ctx context.Context, tx *ent.Tx, f *materialForm, x UploadedAsset) error {
 	// 审计只引用本次已成功换版的原单。
 	cmd, err := tx.HcmCommand.Get(ctx, m.Command)
 	if err != nil {

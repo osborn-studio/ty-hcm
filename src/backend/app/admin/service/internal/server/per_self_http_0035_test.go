@@ -23,6 +23,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -577,8 +578,8 @@ func selfModeRegistered0035(t *testing.T, f *fixture, path string) bool {
 // selfModeSession0035 选账入口必须按专用会话拒绝空令牌与伪造令牌。
 func selfModeSession0035(t *testing.T, f *fixture) {
 	t.Helper()
-	// 会话校验先于资料服务装配，缺令牌同样要求重新登录。
-	f.platform.Materials = func(int64) data.SecretRepo { return data.SecretRepo{} }
+	// 会话校验在正式材料入口仍须先于资料读取。
+	f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, keysFormal0037(t, "ID", "REASON"))
 	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)
 	f.token = "forged"
 	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)

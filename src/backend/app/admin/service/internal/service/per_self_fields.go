@@ -234,6 +234,7 @@ func (e EntryEdit) verify(p EntryPhotos) error {
 			missing = append(missing, "identity.front")
 		}
 	}
+	// 优先报告可补齐的字段，再判定同件或证件形态冲突。
 	if len(missing) > 0 {
 		return missing
 	}

@@ -360,6 +360,11 @@ func selfUploadCommand(ctx context.Context, tx *ent.Tx, scope identity.EntryScop
 	if err != nil {
 		return nil, err
 	}
+	return r.verifyUploadReceipt(e, row)
+}
+
+// verifyUploadReceipt 业务版本变化后也必须按原意图回放。
+func (r selfUploadRun) verifyUploadReceipt(e data.SelfEntry, row *ent.HcmCommand) (*ent.HcmCommand, error) {
 	// 回执已提交后从原件回执还原服务端版号，未提交则交后续锁内流程。
 	_, edition, attached := selfAttachedRef(row.ResultRef)
 	if !attached {

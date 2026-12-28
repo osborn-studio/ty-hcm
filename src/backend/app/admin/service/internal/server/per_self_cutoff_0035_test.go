@@ -26,6 +26,7 @@ func selfCutoff0035(t *testing.T, stage string) {
 	v.selfRead0037(t, f)
 	v.selfPhoto0037(t, f, "ID_BOTH")
 	v.selfPhoto0037(t, f, "BANK_CARD")
+	// 待核和补交必须先由本人完成一次真实声明。
 	if stage != "FILL" {
 		v.selfDeclare0037(t, f, v.selfRead0037(t, f))
 	}
@@ -69,6 +70,7 @@ func (v *intake0035) retake0035(t *testing.T, f *fixture, old object) {
 	require.Contains(t, view["allowed"], "bank.photo")
 	require.Len(t, view["confirm"], 6)
 	require.Equal(t, old["values"].(object)["name"], view["values"].(object)["name"])
+	// 每次补一项，另一项仍沿用截止时的旧件基线。
 	for _, kind := range []string{"ID_BOTH", "BANK_CARD"} {
 		body := v.selfBody0037(t, nil)
 		body["truth"], body["confirm"] = true, view["confirm"]
