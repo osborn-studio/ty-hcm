@@ -45,7 +45,7 @@ func selfEntry59(t *testing.T, x *formal0037, a *ent.HcmPerEntryAccess, other in
 	require.Equal(t, "FILL", doc.Stage)
 	no, ticket := issue24(t, x.fixture, user.ID, rand.Text())
 	password := encoded24(t, x.fixture, "Ax9!"+rand.Text()[:10])
-	x.fixture.call(t, activationConsumePath, object{"issueNo": no, "token": ticket, "password": password, "requestId": rand.Text()}, 200)
+	x.call(t, activationConsumePath, object{"issueNo": no, "token": ticket, "password": password, "requestId": rand.Text()}, 200)
 	// 业务会话不携管理员权限，其他人的编号不可探知。
 	self := perLoginHTTP(t, x.fixture, object{"username": *user.Username, "password": password, "grant_type": "password"})
 	self.call(t, "routes", nil, 401)
