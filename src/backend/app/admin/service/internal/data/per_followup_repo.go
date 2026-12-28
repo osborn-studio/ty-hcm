@@ -152,7 +152,7 @@ func (q FollowupRequest) register(ctx context.Context, tx *ent.Tx, days []persto
 	if err != nil {
 		return nil, err
 	}
-	if err = q.checkLegacy(ctx, tx, days); err != nil {
+	if err = q.checkLegacyLinks(ctx, tx, days, history); err != nil {
 		return nil, err
 	}
 	// 所有来源一致后才写入新增或更正的日期。

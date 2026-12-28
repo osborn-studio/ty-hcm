@@ -35,7 +35,13 @@
 - 更正与说明都按 `RegisterFollowups`/`AddFollowupNote` 的原凭据去重；同请求号由命令域先回读，同凭据异内容返回 409。
 - 有下游投递的事项不能由本入口直接结清。`manual` 只把已有尝试、无在途租约的投递意图转人工核对（状态 `MANUAL`，不调用发送或查询）；`result` 只登记人工核对结果。终态回执只有在已有真实尝试（`attempt>0`）且人工提供受控回执键和引用时，才复用既有确认、交接和结清规则回写；没有真实尝试时返回 409，不伪造对方。
 - `correctDay` 与 `reviewDay` 仍只有测试调用，没有正式生产入口：按 PRD 6.13 与设计 15.8，月度工资更正补差归薪酬模块（B4）后续实现，当前无 B4 任务卡；正式重签入口本身也尚未建立（`payrollSigning` 仅测试装配，生产导出仍走 `payrollBatch`）。本轮未接线，未伪造已核准工资月来源，详见 0065 与 0072 卡记录。
-- 0051 在本分支的离职确认仍只写旧月件 `hcm_per_handoff`（`format_code=LEGACY`），没有按日 `hcm_per_followup` 行；对旧月件的追加更正受现有 `ux_per_handoff_item` 唯一键和 `tr_per_handoff_result` 已确认不可改触发器限制。本轮正式入口覆盖 `hcm_per_followup` 逐日事项；旧月件的追加更正需由 0051/相应批次的迁移或新版本设计另行批准，未改表改约束。
+- 0051 的正式离职确认在第 7、8 批合并线启用。本分支单独运行仍只有旧离职月件。无期间的人工更正只接续同一工作同一修订的已结现行项，不改旧月件、不生成逐日投递。未核系统项保持待核。
+
+## 第 7、8 批合并线启用
+
+1. 合入本分支后，在仓库根对照 b78 的 `dfb430b2`。其 `directory/personnel_exit_end.go` 直接批量新增跟进，缺少责任人登记证据，且把自填未完成的 CUSTOM 也设为 VERIFY。对该版本执行 `git apply --check --unidiff-zero docs/handoff/PER-0038-b78-exit-owner.patch` 后执行相同命令去掉 `--check`。若文件已经变化，按补丁内容合入对应方法，避免按旧行号应用。补丁在离职确认事务内批量存证，保留系统项待核，仅开放手工未结事项的本人办结。
+2. 在 `src/backend` 的隔离测试环境运行 `go test -tags per_batch78 -count=1 -run '^TestPER0051FollowupFormalExit$' ./app/admin/service/internal/server`。文件为 `server/per_followup_exit_0051_test.go`，启用常规回归时去掉首行构建标签。依赖 0050 发起和 0051 确认夹具。用 HTTP 正式发起、提交、终审、模拟当代停权回执、确认、仅查看自己一项、办结、追加更正，核对原月件全字段不变和其他七项仍待核。
+3. 本线在临时目录试装上述组合，不往 b78 推送。报到用例的登记稿来自 `seedDocket0016`，报到、亲验和到岗走 HTTP。工作交接登记和本地尝试使用 `RegisterFollowups`、`ClaimDelivery` 仓储夹具，当前没有正式工作投递后台调用者。没有对外发送或验证真实回执。
 
 ## 测试对应
 
