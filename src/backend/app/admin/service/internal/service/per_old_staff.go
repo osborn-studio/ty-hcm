@@ -59,6 +59,7 @@ func (s *Platform) ViewOldStaff(ctx context.Context, q *api.OldStaffView) (*api.
 		if err != nil {
 			return nil, err
 		}
+		// 原件读取成功后才返回本次核看凭据。
 		receipt, err := (ViewService{Store: v.Repo}).Receive(viewer.NewSystemViewerContext(ctx), v.Request)
 		if err != nil {
 			return nil, err

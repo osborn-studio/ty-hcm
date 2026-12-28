@@ -22,6 +22,7 @@ func (w Workflow) PersonnelApprovalDesk(ctx context.Context, q *api.DeskQuery) (
 				addWork(out, q.Tab, item)
 			}
 		}
+		// 将独立核对案纳入本页快照及计数。
 		if err = x.oldStaffDesk(out, q.Tab); err != nil {
 			return err
 		}

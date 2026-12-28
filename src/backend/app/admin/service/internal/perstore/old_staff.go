@@ -29,19 +29,24 @@ func (q Lookup) CheckOldStaff(ctx context.Context, tx *ent.Tx, old OldStaffRecor
 		return err
 	}
 	for _, row := range rows {
-		var a approval
-		if decode(row.Spec, &a) != nil || !digestText.MatchString(a.FileDigest) || row.ApprovalRef == "" {
-			continue
-		}
-		raw, err := normalizedSpec(row.Spec)
-		if err != nil || digest(raw) != row.Digest {
-			return roles.ErrConflict
-		}
-		if err = q.compareOld(a, old); err != nil {
+		if err = q.checkOldApproval(row, old); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// checkOldApproval 仅对带来源引用的核准记录校验摘要并比对原册。
+func (q Lookup) checkOldApproval(row *ent.HcmPerPolicy, old OldStaffRecord) error {
+	var a approval
+	if decode(row.Spec, &a) != nil || !digestText.MatchString(a.FileDigest) || row.ApprovalRef == "" {
+		return nil
+	}
+	raw, err := normalizedSpec(row.Spec)
+	if err != nil || digest(raw) != row.Digest {
+		return roles.ErrConflict
+	}
+	return q.compareOld(a, old)
 }
 
 // compareOld 缺少原册文件不作为核准依据，只有同公司同号才校对范围和经历。
@@ -57,6 +62,7 @@ func (q Lookup) compareOld(a approval, old OldStaffRecord) error {
 	if decode(raw, &e) != nil {
 		return roles.ErrConflict
 	}
+	// 其他公司的同号记录不影响本次认领。
 	if e.OriginalCompany != old.Company || e.StaffNo != old.Number {
 		return nil
 	}

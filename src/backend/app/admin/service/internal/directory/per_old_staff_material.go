@@ -51,6 +51,7 @@ func (x *oldStaffCase) upload(ctx context.Context, q *api.OldStaffUpload) (*api.
 		_, err = repo.Begin(ctx, plan)
 	case "PART":
 		_, err = repo.Receive(ctx, data.UploadPart{Plan: plan, Ordinal: q.Ordinal, Size: int64(len(q.Content)), Digest: q.PartDigest, Content: bytes.NewReader(q.Content)})
+	// 归单时才绑定证明并更新待核版本。
 	case "ATTACH":
 		_, err = repo.Attach(ctx, plan, data.Adoption{Use: x.use(data.OldStaffProof), Bind: x.attach})
 		reply = x.reply()
@@ -62,7 +63,7 @@ func (x *oldStaffCase) upload(ctx context.Context, q *api.OldStaffUpload) (*api.
 
 // refresh 分块和查阅走仓储自有企业锁，回调仅重建资格，不另开事务。
 func (x *oldStaffCase) refresh(ctx context.Context, tx *ent.Tx, mine bool) error {
-	s, err := x.OldStaffAccess.session(ctx, tx)
+	s, err := x.session(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -130,6 +131,7 @@ func (a OldStaffAccess) OldStaffView(ctx context.Context, q *api.OldStaffView) (
 		if x.doc.Stage != "PENDING" {
 			return nil, ErrOldStaffChanged
 		}
+		// 展示回执无需再次读取核实说明。
 		v := x.view()
 		if q.ReadKey == "" {
 			route := v.Request.Route

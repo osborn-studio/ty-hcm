@@ -63,6 +63,7 @@ func (s *oldStaffSession) prepare(q *api.OldStaffPreparation, g data.EntryRegist
 	if err = x.validate(q); err != nil {
 		return nil, err
 	}
+	// 登记和发单内容分别绑定，防止更换登记对象或到岗条件。
 	x.form.RegistrationDigest, err = x.registrationDigest()
 	if err != nil {
 		return nil, err
@@ -86,15 +87,19 @@ func (x *oldStaffCase) validate(q *api.OldStaffPreparation) error {
 	if note, ok := per.ProfileText(q.Note, 500); !ok || note != q.Note {
 		return roles.ErrInvalid
 	}
-	// 已有账号不得按未建档新人登记，避免核对人以自己账号认领。
-	taken, err := x.tx.User.Query().Where(user.UsernameEQ(q.Issue.Login), user.DeletedAtIsNil()).Exist(viewer.NewSystemViewerContext(x.ctx))
+	return x.checkApplicant(q.Issue.Login)
+}
+
+// checkApplicant 已有账号不得按未建档新人登记，避免核对人以自己账号认领。
+func (x *oldStaffCase) checkApplicant(login string) error {
+	taken, err := x.tx.User.Query().Where(user.UsernameEQ(login), user.DeletedAtIsNil()).Exist(viewer.NewSystemViewerContext(x.ctx))
 	if err != nil {
 		return err
 	}
 	if taken {
 		return ErrOldStaffTaken
 	}
-	if err := x.loadFields([]string{f.Company}); err != nil {
+	if err := x.loadFields([]string{x.form.Company}); err != nil {
 		return err
 	}
 	if !x.allowed(true) {
@@ -169,17 +174,26 @@ func (x *oldStaffCase) create(q *api.OldStaffPreparation) (*api.OldStaffReply, e
 	if err != nil {
 		return nil, err
 	}
-	note := []byte(q.Note)
-	defer clear(note)
-	ref, err := x.Materials.Write(x.ctx, x.tx, data.SecretWrite{Use: x.use(data.OldStaffNote), Item: "REASON", Plain: note})
-	if err != nil {
+	// 取得受理命令后才能密封说明，防止不同修订共用说明。
+	if err = x.sealNote(q.Note); err != nil {
 		return nil, err
 	}
-	x.form.Note = ref.ID
 	if err = x.revision(root); err != nil {
 		return nil, err
 	}
 	return x.reply(), nil
+}
+
+// sealNote 修订只引用同案、同命令密封的核实说明。
+func (x *oldStaffCase) sealNote(text string) error {
+	note := []byte(text)
+	defer clear(note)
+	ref, err := x.Materials.Write(x.ctx, x.tx, data.SecretWrite{Use: x.use(data.OldStaffNote), Item: "REASON", Plain: note})
+	if err != nil {
+		return err
+	}
+	x.form.Note = ref.ID
+	return nil
 }
 
 // use 证明与说明的使用范围不能互换。
@@ -200,6 +214,7 @@ func (x *oldStaffCase) revision(root *ent.HcmCase) error {
 	if err != nil {
 		return err
 	}
+	// 工作台和经办人记录同时指向新修订。
 	doc.RevisionID = r.ID
 	if err = x.docket(raw); err != nil {
 		return err

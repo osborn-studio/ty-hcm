@@ -28,6 +28,7 @@ func (a OldStaffAccess) DecideOldStaff(ctx context.Context, q *api.OldStaffDecis
 	if !validKey(q.RequestId) || !confirm && !back {
 		return nil, roles.ErrInvalid
 	}
+	// 退回也要回避本人及原经办人。
 	return oldStaffWork(ctx, a, func(s *oldStaffSession) (*api.OldStaffReply, error) {
 		x, err := s.current(q.RevisionId, q.ExpectedVersion, false)
 		if err != nil {
@@ -43,12 +44,11 @@ func (a OldStaffAccess) DecideOldStaff(ctx context.Context, q *api.OldStaffDecis
 // decide 只认本次修订上真实的经办签字及证明。
 func (x *oldStaffCase) decide(q *api.OldStaffDecision) (*api.OldStaffReply, error) {
 	doc := x.doc
-	row, err := x.tx.HcmPerReview.Query().Where(r.TenantID(doc.TenantID), r.BookID(doc.BookID), r.RevisionID(doc.RevisionID), r.Kind("OLD_STAFF"),
-		r.State("PENDING"), r.BasisDigest(doc.BasisDigest), r.ObjectKey(doc.BasisDigest), r.SourceKey(doc.CompanyKey), r.ReasonRef(x.form.Note),
-		r.ActorKey(x.form.Maker), r.CommandID(x.form.Command), r.MemberID(doc.OwnerMember), r.BindingID(doc.OwnerBindingID)).ForUpdate().Only(x.ctx)
+	row, err := x.pendingReview()
 	if err != nil {
 		return nil, ErrOldStaffChanged
 	}
+	// 只有认领成功才结束核对案，退回时不建立任何号主。
 	stage := "RETURNED"
 	if q.Decision == "CONFIRM" {
 		stage = "COMPLETED"
@@ -58,6 +58,21 @@ func (x *oldStaffCase) decide(q *api.OldStaffDecision) (*api.OldStaffReply, erro
 	} else if err = x.sign(row, q, "RETURNED", doc.BasisDigest); err != nil {
 		return nil, err
 	}
+	return x.finishReview(stage)
+}
+
+// pendingReview 经办人、原册和核实说明须与提交时的签字一致。
+func (x *oldStaffCase) pendingReview() (*ent.HcmPerReview, error) {
+	doc := x.doc
+	return x.tx.HcmPerReview.Query().Where(r.TenantID(doc.TenantID), r.BookID(doc.BookID), r.RevisionID(doc.RevisionID), r.Kind("OLD_STAFF"),
+		r.State("PENDING"), r.BasisDigest(doc.BasisDigest), r.ObjectKey(doc.BasisDigest), r.SourceKey(doc.CompanyKey), r.ReasonRef(x.form.Note),
+		r.ActorKey(x.form.Maker), r.CommandID(x.form.Command), r.MemberID(doc.OwnerMember), r.BindingID(doc.OwnerBindingID)).ForUpdate().Only(x.ctx)
+}
+
+// finishReview 仅核准后的核对案可以返回认领凭据。
+func (x *oldStaffCase) finishReview(stage string) (*api.OldStaffReply, error) {
+	doc := x.doc
+	var err error
 	x.doc, err = x.tx.HcmPerDocket.UpdateOne(doc).Where(d.Version(doc.Version), d.Stage("PENDING")).SetStage(stage).AddVersion(1).Save(x.ctx)
 	if err != nil {
 		return nil, err
@@ -99,6 +114,11 @@ func (x *oldStaffCase) confirm(row *ent.HcmPerReview, q *api.OldStaffDecision) e
 	if err := x.crossCheck(); err != nil {
 		return err
 	}
+	return x.claim(row, q)
+}
+
+// claim 核对人签署认领内容的摘要，原号被占用时整个事务回滚。
+func (x *oldStaffCase) claim(row *ent.HcmPerReview, q *api.OldStaffDecision) error {
 	f := x.form
 	claim := data.RosterClaim{TenantID: x.doc.TenantID, Company: f.Company, Subject: f.Subject, Number: f.Number, Proof: row.ObjectKey,
 		RevisionID: x.doc.RevisionID, Period: f.period(), PreparedBy: f.Maker, CheckedBy: x.me.Person, Verified: true}
@@ -109,6 +129,7 @@ func (x *oldStaffCase) confirm(row *ent.HcmPerReview, q *api.OldStaffDecision) e
 	if err = x.sign(row, q, "PASS", fmt.Sprintf("%x", sha256.Sum256(raw))); err != nil {
 		return err
 	}
+	// 归属和认领都经由同一事务中的正式认领入口写入。
 	_, err = data.ClaimRosterOwner(x.ctx, x.tx, claim)
 	if errors.Is(err, orgfacts.ErrConflict) || ent.IsConstraintError(err) {
 		return ErrOldStaffTaken
@@ -143,6 +164,7 @@ func (q EntryRegistrationCommand) checkOldStaff(x *workSession, g data.EntryRegi
 	if err != nil || doc.Stage != "COMPLETED" {
 		return ErrOldStaffPending
 	}
+	// 核准后仍须检查当前发单人的原店可见范围。
 	a := OldStaffAccess{SelfAccess: SelfAccess{User: x.subject}}
 	s, err := a.session(x.ctx, x.Tx)
 	if err != nil {

@@ -90,17 +90,20 @@ func (a OldStaffAccess) session(ctx context.Context, tx *ent.Tx) (*oldStaffSessi
 	if err != nil || me == nil || me.UserID != u.UserID || me.BindingID <= 0 {
 		return nil, ErrOldStaffDenied
 	}
-	// 任一别名均参与本人和经办回避。
-	aliases, err := perstore.PersonnelAliases(ctx, tx, int64(u.TenantID))
-	if err != nil {
-		return nil, err
-	}
-	loc, err := time.LoadLocation(team.Book.TimeZone)
-	if err != nil {
-		return nil, err
-	}
 	a.Materials.Session = a.personnelActor()
-	return &oldStaffSession{OldStaffAccess: a, ctx: ctx, tx: tx, team: team, me: me, aliases: aliases, now: now, day: now.In(loc).Format(time.DateOnly)}, nil
+	s := &oldStaffSession{OldStaffAccess: a, ctx: ctx, tx: tx, team: team, me: me, now: now}
+	return s, s.loadContext()
+}
+
+// loadContext 工作台与单案共用账套营业日和本人回避的归并链。
+func (s *oldStaffSession) loadContext() error {
+	loc, err := time.LoadLocation(s.team.Book.TimeZone)
+	if err != nil {
+		return err
+	}
+	s.day = s.now.In(loc).Format(time.DateOnly)
+	s.aliases, err = perstore.PersonnelAliases(s.ctx, s.tx, int64(s.User.TenantID))
+	return err
 }
 
 // oldStaffWork 只允许在平台选账人员事务内读写。
@@ -140,6 +143,7 @@ func (x *oldStaffCase) history(m *scopeproof.Colleague) bool {
 		if row.Kind != "STORE" || row.Key != x.form.Store || row.Group != "" {
 			continue
 		}
+		// 只接纳能查看该公司离职名单的原店授权。
 		p, ok := read.rosterPermit(row, items[row.ItemID], "EXITED")
 		if ok && rosterReader(p.Action) && p.limitFields(x.form.Company, v).allowed(read.q) {
 			return true
@@ -218,6 +222,7 @@ func (s *oldStaffSession) current(id, version string, mine bool) (*oldStaffCase,
 	if err != nil || fmt.Sprint(doc.Version) != version {
 		return nil, ErrOldStaffChanged
 	}
+	// 锁定当前版本后再核验两人的范围。
 	x, err := s.decodeOldStaff(doc)
 	if err != nil {
 		return nil, err

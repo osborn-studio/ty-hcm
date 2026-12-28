@@ -77,6 +77,7 @@ func (z *oldStaff0030) check0030(t *testing.T) object {
 	require.Equal(t, z.form["note"], read["note"])
 	q := maps.Clone(z.target)
 	q["readKey"] = read["readKey"]
+	// 只收到文件但尚无展示回执时不能核准。
 	d := maps.Clone(q)
 	d["requestId"], d["decision"] = rand.Text(), "CONFIRM"
 	d["person"], d["company"], d["history"], d["number"] = true, true, true, true

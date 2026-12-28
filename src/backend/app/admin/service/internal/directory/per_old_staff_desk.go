@@ -3,12 +3,10 @@ package directory
 
 import (
 	"fmt"
-	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // queue 按同一批公司读当前字段版。无案时不装载人员归并链。
@@ -23,6 +21,7 @@ func (s *oldStaffSession) queue(mine bool) ([]*ent.HcmPerDocket, error) {
 	if err != nil || len(docs) == 0 {
 		return nil, err
 	}
+	// 批量装载，避免逐案读取字段权限。
 	companies := make([]string, 0, len(docs))
 	for _, doc := range docs {
 		companies = append(companies, doc.CompanyKey)
@@ -40,13 +39,7 @@ func (w *workSession) oldStaffDesk(out *api.WorkDesk, tab string) error {
 	if err != nil || len(docs) == 0 {
 		return err
 	}
-	loc, err := time.LoadLocation(w.team.Book.TimeZone)
-	if err != nil {
-		return err
-	}
-	s.day = w.Now.In(loc).Format(time.DateOnly)
-	s.aliases, err = perstore.PersonnelAliases(w.ctx, w.Tx, int64(w.Actor.TenantID))
-	if err != nil {
+	if err = s.loadContext(); err != nil {
 		return err
 	}
 	return s.addTasks(out, tab, docs)
