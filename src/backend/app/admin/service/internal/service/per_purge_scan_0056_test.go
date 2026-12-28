@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
 	"time"
 )
@@ -138,4 +139,81 @@ func (f *dueFixture56) retryPrefix56() {
 			SetDigest(digest56(key)).SetObjectKey(key).SetEraseState("DELETING").SetEraseEpoch(1))
 	}
 	f.db.HcmPerSecret.CreateBulk(rows...).ExecX(f.ctx)
+}
+
+// slowRetry56 模拟首件在对象锁等待至本轮预算耗尽。
+func (f *dueFixture56) slowRetry56(uid string) int64 {
+	return f.db.HcmPerSecret.Create().SetTenantID(1).SetUID(uid).SetKeyVersion(1).SetItem("ASSET").
+		SetDigest(digest56(uid)).SetCipher([]byte("synthetic")).SetEraseState("SEALED").SetEraseEpoch(1).SaveX(f.ctx).ID
+}
+
+// timedSweep56 只让特定重试件占满截止前的预算，其他件使用真实仓储。
+func (f *dueFixture56) timedSweep56(progress *PurgeProgress, slow ...int64) (int, error) {
+	ctx, cancel := context.WithTimeout(f.ctx, 400*time.Millisecond)
+	defer cancel()
+	lock := func(ctx context.Context, k per.PurgeKey, run func(context.Context) error) error {
+		for _, id := range slow {
+			if k.ID == id {
+				<-ctx.Done()
+				return ctx.Err()
+			}
+		}
+		return run(ctx)
+	}
+	return RunDuePurgesWith(ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Progress: progress, Journal: f.journal, WithLock: lock, dispatchNow: func() time.Time { return purgeDueAt }})
+}
+
+// TestPER0056TimeoutResume 短页首件超时后，次轮从实际尝试的对象之后开始。
+func TestPER0056TimeoutResume(t *testing.T) {
+	f := dueFacts56(t)
+	slow := f.slowRetry56("first")
+	f.write56(t)
+	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: f.db, Keys: f.keys, Tenant: 1, Journal: f.journal, At: purgeDueAt})
+	if _, err := repo.Seal(f.ctx, f.ref); err != nil {
+		t.Fatal(err)
+	}
+	progress := &PurgeProgress{}
+	if n, err := f.timedSweep56(progress, slow); n != 0 || err == nil || f.row56().EraseState != "SEALED" {
+		t.Fatal("首轮未在首件超时", n, err)
+	}
+	// 第二件的清除不得依赖首件成功。
+	if n, err := f.timedSweep56(progress, slow); n != 1 || err != nil {
+		t.Fatal("次轮仍被首件阻塞", n, err)
+	}
+	f.assertPurged56(t)
+}
+
+// TestPER0056TimeoutDispatch 连续两件分别占满两轮时，关闭队列仍应先获得机会。
+func TestPER0056TimeoutDispatch(t *testing.T) {
+	f := dueFacts56(t)
+	first, second := f.slowRetry56("first"), f.slowRetry56("second")
+	f.write56(t)
+	f.addMixed56(t)
+	f.grantLeader56(t)
+	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: f.db, Keys: f.keys, Tenant: 1, Journal: f.journal, At: purgeDueAt})
+	if key, err := repo.Seal(f.ctx, f.ref); err != nil || key.Epoch != 0 {
+		t.Fatal("未准备待接办混件", key, err)
+	}
+	// 第二轮即使重试阶段再次超时，也必须完成前一轮遗漏的接办。
+	progress := &PurgeProgress{}
+	for i := range 2 {
+		n, err := f.timedSweep56(progress, first, second)
+		if err == nil || n != i || f.db.HcmPerDelivery.Query().CountX(f.ctx) != i {
+			t.Fatal("接办未获轮换机会", i, n, err)
+		}
+	}
+}
+
+// TestPER0056TimeoutTenants 每个企业的每个阶段都应有机会优先使用整轮预算。
+func TestPER0056TimeoutTenants(t *testing.T) {
+	progress := &PurgeProgress{}
+	seen := map[purgePhase]bool{}
+	for range 6 {
+		phases := progress.phases([]int64{1, 2})
+		if len(phases) != 6 || seen[phases[0]] {
+			t.Fatal("反复从同一企业或阶段开始", phases)
+		}
+		seen[phases[0]] = true
+		progress.resume(phases[1])
+	}
 }

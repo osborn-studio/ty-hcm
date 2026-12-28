@@ -1,11 +1,17 @@
 // 调度实例只在内存保留分页位置。重启从头复核，进度永远不作为清除依据。
 package service
 
-import "sync"
+import (
+	"context"
+	"slices"
+	"sync"
+	"sync/atomic"
+)
 
 // PurgeProgress 由一个定时任务持有，按企业和阶段独立回绕。
 type PurgeProgress struct {
-	positions sync.Map // purgePhase 对应已扫行号
+	next      atomic.Pointer[purgePhase] // 超时后优先处理的企业和阶段
+	positions sync.Map                   // purgePhase 对应已扫行号
 }
 
 // purgePhase 区分不同队列的编号空间。
@@ -40,4 +46,39 @@ func (c purgeCursor) save(id int64) {
 	if c.owner != nil {
 		c.owner.positions.Store(c.key, id)
 	}
+}
+
+// phases 通常按登记企业顺序扫描，超时后从下一队列开始并回绕，企业退出则重头扫描。
+func (p *PurgeProgress) phases(tenants []int64) []purgePhase {
+	phases := make([]purgePhase, 0, 3*len(tenants))
+	for _, id := range tenants {
+		phases = append(phases, purgePhase{id, "retry"}, purgePhase{id, "open"}, purgePhase{id, "closed"})
+	}
+	if p != nil {
+		if next := p.next.Load(); next != nil {
+			if i := slices.Index(phases, *next); i > 0 {
+				return append(phases[i:], phases[:i]...)
+			}
+		}
+	}
+	return phases
+}
+
+// resume 单次调用无跨轮状态，定时器只保留下一队列的身份。
+func (p *PurgeProgress) resume(next purgePhase) {
+	if p != nil {
+		p.next.Store(&next)
+	}
+}
+
+// finished 超时保留最后尝试的行，完整扫完尾页才从头再来。
+func (c purgeCursor) finished(ctx context.Context, n int) bool {
+	if ctx.Err() != nil {
+		return true
+	}
+	if n < purgeDuePage {
+		c.save(0)
+		return true
+	}
+	return false
 }

@@ -47,14 +47,19 @@ func RunDuePurgesWith(ctx context.Context, db *ent.Client, keys *data.PersonnelK
 		return 0, roles.ErrInvalid
 	}
 	done, failure := 0, error(nil)
-	for _, tenant := range keys.Tenants() {
-		// 每个企业独立构造本轮依赖，不共享半成品状态。
-		count, err := runTenantPurge(ctx, tenantPurge{db: db, keys: keys, tenant: tenant, at: deps.At, deps: deps})
-		done += count
-		// 单企业失败不影响其余企业，首个失败由调用方记录后留待下一轮。
-		if err != nil && failure == nil {
-			failure = fmt.Errorf("企业 %d: %w", tenant, err)
+	phases := deps.Progress.phases(keys.Tenants())
+	for i, phase := range phases {
+		if ctx.Err() != nil {
+			return done, errors.Join(failure, ctx.Err())
 		}
+		// 每个阶段都有独立预算起点，耗完整轮后下次先做下一队列。
+		in := tenantPurge{db: db, keys: keys, tenant: phase.tenant, at: deps.At, deps: deps}
+		count, err := runTenantPurge(ctx, in, phase.stage)
+		done += count
+		if err != nil && failure == nil {
+			failure = fmt.Errorf("企业 %d: %w", phase.tenant, err)
+		}
+		deps.Progress.resume(phases[(i+1)%len(phases)])
 	}
 	return done, failure
 }
@@ -68,8 +73,8 @@ type tenantPurge struct {
 	deps   DuePurgeDeps        // 库外副本、删除器与部门资格
 }
 
-// runTenantPurge 一个企业复用同一集合的清除依赖和混件接办器。
-func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
+// runTenantPurge 各阶段独立装配同一企业的受控依赖。
+func runTenantPurge(ctx context.Context, in tenantPurge, stage string) (int, error) {
 	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: in.db, Keys: in.keys, Tenant: in.tenant,
 		At: in.at, Journal: in.deps.Journal, AllowObjects: in.deps.Objects != nil && in.deps.WithLock != nil})
 	if repo.Store.Keys == nil {
@@ -83,11 +88,20 @@ func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
 		task.svc.WithLock = directLock
 	}
 	task.mixed = data.MixedJob{Repo: repo}.At(in.deps.dispatchNow)
-	sealed, first := task.retry(ctx, in.tenant)
-	opens, second := task.open(ctx, in.tenant)
-	mixed, third := task.closed(ctx, in.tenant)
-	// 各阶段独立汇总，任一失败仍返回已处理数量。
-	return sealed + opens + mixed, errors.Join(first, second, third)
+	return task.runPhase(ctx, purgePhase{in.tenant, stage})
+}
+
+// runPhase 只在本阶段使用已核准的企业密钥和锁。
+func (p purgeDue) runPhase(ctx context.Context, phase purgePhase) (int, error) {
+	switch phase.stage {
+	case "retry":
+		return p.retry(ctx, phase.tenant)
+	case "open":
+		return p.open(ctx, phase.tenant)
+	case "closed":
+		return p.closed(ctx, phase.tenant)
+	}
+	return 0, roles.ErrInvalid
 }
 
 // directLock 库内密文只依赖行锁和版本条件，本装配没有外置对象需要会话级互斥。
@@ -118,13 +132,11 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 		// 每页逐件执行并对账，下一页沿用原始行号游标。
 		count, first := p.retryPage(ctx, tenant, rows)
 		done, failure = done+count, errors.Join(failure, first)
-		// 尾页回绕，否则从本页最后一行继续。
-		if len(rows) < purgeDuePage {
-			cursor.save(0)
-			break
+		// 超时保留最后尝试位置，完整处理尾页才回绕。
+		if cursor.finished(ctx, len(rows)) {
+			return done, errors.Join(failure, ctx.Err())
 		}
 		after = rows[len(rows)-1].ID
-		cursor.save(after)
 	}
 	return done, failure
 }
@@ -151,26 +163,28 @@ func excludeLegacy(field string) func(*sql.Selector) {
 // retryPage 每份已封闭件单独执行；删除中无删除器时明确报警，不静默跳过。
 func (p purgeDue) retryPage(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) (int, error) {
 	done, failure := 0, error(nil)
+	cursor := p.progress.cursor(tenant, "retry")
 	for _, row := range rows {
-		// 删除中且未配置删除器时必须明确报警，不能静默跳过。
-		if (row.EraseState == "DELETING" || row.ObjectKey != nil) && (p.svc.Objects == nil || p.repo.WithLock == nil) {
-			if failure == nil {
-				failure = fmt.Errorf("重试清除 %d: %w", row.ID, ErrPurgeStorage)
-			}
-			continue
+		if ctx.Err() != nil {
+			break
 		}
-		// 每份按原对象版本单独执行，失败只记首个错误。
-		key := per.PurgeKey{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: row.EraseEpoch}
-		count, err := p.svc.count(ctx, key)
-		if err != nil {
-			if failure == nil {
-				failure = fmt.Errorf("重试清除 %d: %w", row.ID, err)
-			}
-			continue
-		}
+		count, err := p.retryOne(ctx, tenant, row)
+		cursor.save(row.ID)
 		done += count
+		if err != nil && failure == nil {
+			failure = fmt.Errorf("重试清除 %d: %w", row.ID, err)
+		}
 	}
 	return done, failure
+}
+
+// retryOne 外置件没有对象锁或删除器时保留定位并告警。
+func (p purgeDue) retryOne(ctx context.Context, tenant int64, row *ent.HcmPerSecret) (int, error) {
+	if (row.EraseState == "DELETING" || row.ObjectKey != nil) && (p.svc.Objects == nil || p.repo.WithLock == nil) {
+		return 0, ErrPurgeStorage
+	}
+	key := per.PurgeKey{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: row.EraseEpoch}
+	return p.svc.count(ctx, key)
 }
 
 // open 到期清单只作粗筛，封读和清除代次均由仓储在锁内按现行事实重算。
@@ -188,13 +202,11 @@ func (p purgeDue) open(ctx context.Context, tenant int64) (int, error) {
 		}
 		count, first := p.openPage(ctx, tenant, rows, seen)
 		done, failure = done+count, errors.Join(failure, first)
-		// 尾页回绕，否则从本页最后一行继续。
-		if len(rows) < purgeDuePage {
-			cursor.save(0)
-			break
+		// 超时保留最后尝试位置，完整处理尾页才回绕。
+		if cursor.finished(ctx, len(rows)) {
+			return done, errors.Join(failure, ctx.Err())
 		}
 		after = rows[len(rows)-1].ID
-		cursor.save(after)
 	}
 	return done, failure
 }
@@ -205,18 +217,32 @@ func (p purgeDue) openPage(ctx context.Context, tenant int64, rows []*ent.HcmPer
 	if err != nil {
 		return 0, err
 	}
+	cursor := p.progress.cursor(tenant, "open")
+	return cursor.visit(ctx, rows, seen, func(id int64) (int, error) {
+		if !expired[id] {
+			return 0, nil
+		}
+		seen[id] = true
+		return p.sealOne(ctx, tenant, id)
+	})
+}
+
+// visit 按用途扫描行而非原件编号续扫，处理完或尝试过才保存位置。
+func (c purgeCursor) visit(ctx context.Context, rows []*ent.HcmPerRetention, seen map[int64]bool, run func(int64) (int, error)) (int, error) {
 	done, failure := 0, error(nil)
-	// 同一原件有多份用途时，本轮只封闭和清除一次。
 	for _, row := range rows {
-		if !expired[row.SecretID] || seen[row.SecretID] {
-			continue
+		if ctx.Err() != nil {
+			break
 		}
-		seen[row.SecretID] = true
-		count, err := p.sealOne(ctx, tenant, row.SecretID)
-		done += count
-		if err != nil && failure == nil {
-			failure = fmt.Errorf("封闭 %d: %w", row.SecretID, err)
+		// 多份用途只需办理一次，但必须逐行推进游标。
+		if !seen[row.SecretID] {
+			count, err := run(row.SecretID)
+			done += count
+			if err != nil && failure == nil {
+				failure = fmt.Errorf("资料办理 %d: %w", row.SecretID, err)
+			}
 		}
+		c.save(row.ID)
 	}
 	return done, failure
 }
@@ -314,37 +340,31 @@ func (p purgeDue) closed(ctx context.Context, tenant int64) (int, error) {
 		}
 		count, first := p.closedPage(ctx, tenant, rows, seen)
 		done, failure = done+count, errors.Join(failure, first)
-		// 尾页回绕，否则从本页最后一行继续。
-		if len(rows) < purgeDuePage {
-			cursor.save(0)
-			break
+		// 超时保留最后尝试位置，完整处理尾页才回绕。
+		if cursor.finished(ctx, len(rows)) {
+			return done, errors.Join(failure, ctx.Err())
 		}
 		after = rows[len(rows)-1].ID
-		cursor.save(after)
 	}
 	return done, failure
 }
 
 // closedPage 复核是否仍有未拆清的整件，只有仍需接办时登记当日投递。
 func (p purgeDue) closedPage(ctx context.Context, tenant int64, rows []*ent.HcmPerRetention, seen map[int64]bool) (int, error) {
-	done, failure := 0, error(nil)
 	refs, err := p.openRefs(ctx, tenant, rows)
 	if err != nil {
 		return 0, err
 	}
-	// 复查前已经完成的原件自然退出，其余每件只派一次。
-	for _, ref := range refs {
-		if seen[ref.ID] {
-			continue
+	cursor := p.progress.cursor(tenant, "closed")
+	// 批量重查的原件顺序不影响逐用途进度。
+	return cursor.visit(ctx, rows, seen, func(id int64) (int, error) {
+		ref, ok := refs[id]
+		if !ok {
+			return 0, nil
 		}
-		seen[ref.ID] = true
-		count, err := p.dispatch(ctx, ref)
-		done += count
-		if err != nil && failure == nil {
-			failure = fmt.Errorf("混件接办 %d: %w", ref.ID, err)
-		}
-	}
-	return done, failure
+		seen[id] = true
+		return p.dispatch(ctx, ref)
+	})
 }
 
 // dispatch 整件撤用后仍须重核保全进度，无需接办时尝试封底，不能把空操作计作成功。
@@ -361,7 +381,7 @@ func (p purgeDue) dispatch(ctx context.Context, ref data.SecretRef) (int, error)
 }
 
 // openRefs 一次重查本页原件，数据库故障必须上报。
-func (p purgeDue) openRefs(ctx context.Context, tenant int64, rows []*ent.HcmPerRetention) ([]data.SecretRef, error) {
+func (p purgeDue) openRefs(ctx context.Context, tenant int64, rows []*ent.HcmPerRetention) (map[int64]data.SecretRef, error) {
 	ids := make([]int64, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.SecretID)
@@ -375,9 +395,9 @@ func (p purgeDue) openRefs(ctx context.Context, tenant int64, rows []*ent.HcmPer
 		return nil, errors.New("混件原件读取失败")
 	}
 	// 只返回定位字段，不读取原文。
-	out := make([]data.SecretRef, 0, len(live))
+	out := make(map[int64]data.SecretRef, len(live))
 	for _, v := range live {
-		out = append(out, data.SecretRef{Tenant: tenant, ID: v.ID, UID: v.UID, Item: v.Item, Version: v.Version})
+		out[v.ID] = data.SecretRef{Tenant: tenant, ID: v.ID, UID: v.UID, Item: v.Item, Version: v.Version}
 	}
 	return out, nil
 }
