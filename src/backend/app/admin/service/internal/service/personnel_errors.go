@@ -28,13 +28,17 @@ var errEntryDocument = errors.New("证件类型尚未配置核验规则或号码
 
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
+	var missing MissingEntryFields
+	if errors.As(err, &missing) {
+		return kerr.BadRequest("PER_INVALID", missing.message())
+	}
 	switch {
+	case errors.Is(err, errEntryDocument):
+		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
 		return kerr.Forbidden("PER_FORBIDDEN", "所选范围不能完整导出手机号，请取消手机号列或缩小范围。")
-	case errors.Is(err, errEntryDocument):
-		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):
