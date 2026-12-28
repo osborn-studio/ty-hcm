@@ -1,6 +1,8 @@
-# 员工与任职 · 第 4～6 批 HTTP 接口与字段
+# 员工与任职 · HTTP 接口与字段
 
-适用版本为 `fbe36471`。按[联合验收记录](../../../plans/756044/handover/0075-0077-acceptance.md)中的业务范围整理初验涉及的 73 个操作和后补的 7 个入口，共 77 个人员操作及查用户、登录、组织发布 3 个复用操作。完整人员路由共 127 个，旧版和其他批次另见[模块主契约](PER-api-and-sequence.md)。以下字段按[生成的 OpenAPI](../../../src/backend/api/openapi/openapi.yaml)核对，在线 Swagger 未挂载。
+[134 个操作与实测请求](#http-0070) · [错误恢复](#errors) · [字段字典](#messages) · [办理时序与交付边界](PER-api-and-sequence.md)
+
+适用后端 `49391ec2`，同版 [OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 在本地读取。独立选账服务只使用合成资料，真实写入关闭。下列分场景说明保留[第 4～6 批联合验收](../../../plans/756044/handover/0075-0077-acceptance.md)的 77 个人员操作和查用户、登录、组织发布 3 个平台操作。逐口表只统计人员操作。
 
 [开户、激活与会话](#flow-1) · [本人填写、资料更正和换卡](#flow-2) · [同名核实与档案合拆](#flow-3) · [缺档返聘与原号核准](#flow-4) · [代录、异议与审批核验](#flow-5) · [到岗、改期与重开](#flow-6) · [逐日交接与人工核对](#flow-7) · [关联读取与旧模式对照](#flow-8) · [错误处理](#errors) · [字段表](#messages)
 
@@ -151,7 +153,7 @@
 
 ## 关联读取与旧模式对照
 
-以下操作分别用于名单回读、组织发布冲突验证和旧稿过渡。其余批次的发布、批量导入、导出和启用仍按各自计划验收。
+下列为第 4～6 批联验场景用到的关联读取和旧模式对照。新版导入、启用与导出见[逐口实测](#http-0070)。
 
 | 操作 | 请求 | 200 响应 | 调用条件和结果 |
 | --- | --- | --- | --- |
@@ -171,6 +173,7 @@
 
 | HTTP 和原因 | 文案示例 | 处理 |
 | --- | --- | --- |
+| 400 `CODEC` | 正文无法解码 | 检查 JSON、数组和消息类型。损坏的 POST 正文会先于会话校验被拒绝 |
 | 400 `PER_INVALID` | 请检查请求参数 | 核对必填项、字段掩码、声明、证明与说明 |
 | 401 `SESSION_INVALID` | 请重新登录 | 仅清除对应失效会话，重新核实身份 |
 | 403 `PER_FORBIDDEN` | 当前账套无此权限 | 停止展示原件和失权数据，用户管理员重新核实授权 |
@@ -182,11 +185,285 @@
 | 429 `PER_BUSY` | 请求较多，请稍后重试 | 若有 Retry-After 则按指示等待 |
 | 503 `PER_UNAVAILABLE` | 人员服务暂不可用 | 先查原指令，避免重复开户、发单或投递 |
 
+<a id="http-0070"></a>
+
+## 134 个操作与实测请求
+
+[本人入口与账号](#ops-1) · [发单、归属与原号](#ops-2) · [核验与代录](#ops-3) · [到岗与改期](#ops-4) · [逐日交接](#ops-5) · [共用资料和换卡](#ops-6) · [档案合拆](#ops-7) · [异动与离职](#ops-8) · [审批与待办](#ops-9) · [名册、工作和文件](#ops-10) · [办理人与字段矩阵](#ops-11) · [新员工导入与名单启用](#ops-12) · [存量批次、草稿与回查](#ops-13) · [切换后停用的 17 个操作](#ops-14)
+
+每行可按生成客户端的方法名检索。点消息名查看请求和成功响应的全部字段。办理条件还须满足当前企业、账套、对象、字段、期限和流程步骤。除明确列出的掩码外，不给其他命令追加 `mask` 或 `updateMask`。
+
+**示例用于复验权限边界。** 使用已绑定、已选账、只有普通业务权限的合成成员。文件片段、编号、证明和快照为占位样本，不能用于成功提交。最后一列是这一身份的结果，撤销临时名册权后以原会话连送两次得到相同状态与原因。成功办理按上方流程和[主契约](PER-api-and-sequence.md)使用服务返回的真值。
+
+未登录的 133 个会话操作均为 401 `SESSION_INVALID`。公开设密以空请求验 400。损坏的 POST 正文为 400 `CODEC`。普通样本得到 87 个 403、25 个 404、16 个 409、5 个 200 空集合和 1 个 400。409 表示该样本前置不成立，不能据此判定有无操作权。具体恢复见[错误处理](#errors)。
+
+复验用 [0070 运行脚本](../../../plans/756044/handover/per-0070-http.sh) 和 [0070 分组结果](../../../plans/756044/tasks/0070-756044-task.md)。以下按组列出相关用例。名称仅用于查找证据，各业务用例的运行批次以任务卡为准。
+
+<a id="ops-1"></a>
+
+### 本人入口与账号
+
+TestPER0024ActivationIssueReplayChecks、TestPER0066Modes。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `IssueActivation` | `/admin/v1/enterprise-personnel-activation/issue` POST | [ActivationIssueRequest](#msg-activationissuerequest) → [ActivationIssueReply](#msg-activationissuereply) | 用户管理员，目标账号管理权 | `{"userId":1,"requestId":"1"}` | 403 `PER_FORBIDDEN` |
+| `ReadActivationResult` | `/admin/v1/enterprise-personnel-activation/result` POST | [ActivationResultRequest](#msg-activationresultrequest) → [ActivationResultReply](#msg-activationresultreply) | 用户管理员，原账号范围 | `{"userId":1}` | 403 `PER_FORBIDDEN` |
+| `ConsumeActivation` | `/admin/v1/personnel-activation/consume` POST | [ActivationConsumeRequest](#msg-activationconsumerequest) → [ActivationConsumeReply](#msg-activationconsumereply) | 公开入口，需单次凭据，空参数拒绝 | `{}` | 400 `PER_INVALID` |
+| `ListMyEntries` | `/admin/v1/enterprise-personnel-entry/list` POST | [MyEntriesQuery](#msg-myentriesquery) → [MyEntriesReply](#msg-myentriesreply) | 本人登录，只列本人登记 | `{"page":1,"pageSize":1}` | 200 空集合 |
+| `ReadMyEntryStatus` | `/admin/v1/enterprise-personnel-entry/status` POST | [MyEntryQuery](#msg-myentryquery) → [MyEntryStatus](#msg-myentrystatus) | 本人登录，原单归属一致 | `{"caseId":"1"}` | 404 `PER_NOT_FOUND` |
+| `ReadMyEntry` | `/admin/v1/my-entry/read` POST | [MyEntryViewQuery](#msg-myentryviewquery) → [MyEntryView](#msg-myentryview) | 本人可见的当前登记 | `{"caseId":"1"}` | 404 `PER_NOT_FOUND` |
+| `SaveMyEntry` | `/admin/v1/my-entry/save` POST | [MyEntryChange](#msg-myentrychange) → [MyEntryReceipt](#msg-myentryreceipt) | 本人可填阶段，mask 为字段名数组 | `{"caseId":"1","epoch":"1","mask":["name"],"requestId":"self-probe","revision":"1","values":{"name":"合成姓名"},"version":"1"}` | 404 `PER_NOT_FOUND` |
+| `DeclareMyEntry` | `/admin/v1/my-entry/declare` POST | [MyEntryChange](#msg-myentrychange) → [MyEntryReceipt](#msg-myentryreceipt) | 本人可提交阶段，核实声明 | `{"caseId":"1","epoch":"1","requestId":"self-probe","revision":"1","truth":true,"version":"1"}` | 404 `PER_NOT_FOUND` |
+| `UploadMyEntryPhoto` | `/admin/v1/my-entry/photo` POST | [MyEntryUpload](#msg-myentryupload) → [MyEntryUploadReply](#msg-myentryuploadreply) | 本人可填阶段，当前材料类别 | `{"caseId":"1","category":"ID_BOTH","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","edition":"1","epoch":"1","extension":"png","phase":"BEGIN","requestId":"self-probe","revision":"1","sequence":1,"size":"1","version":"1"}` | 404 `PER_NOT_FOUND` |
+| `AnswerMyEntry` | `/admin/v1/my-entry/answer` POST | [MyEntryAnswer](#msg-myentryanswer) → [MyEntryAnswerReply](#msg-myentryanswerreply) | 本人待答复的当前修订 | `{"action":"CONFIRM","caseId":"1","epoch":"1","requestId":"self-probe","revision":"1","version":"1"}` | 404 `PER_NOT_FOUND` |
+
+<a id="ops-2"></a>
+
+### 发单、归属与原号
+
+第 4～6 批联合验收，TestPER0028ReviewerRevokedHTTP。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `IssuePersonnelEntry` | `/admin/v1/enterprise-personnel/drafts/issue` POST | [PersonnelIssueRequest](#msg-personnelissuerequest) → [PersonnelIssueReply](#msg-personnelissuereply) | 获权入职经办，核准登记和用工范围 | `{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}}` | 403 `PER_FORBIDDEN` |
+| `HandleEntryOwnership` | `/admin/v1/enterprise-personnel/drafts/ownership` POST | [EntryOwnershipRequest](#msg-entryownershiprequest) → [EntryOwnershipReply](#msg-entryownershipreply) | 原单可见，交回与复核分人 | `{"action":"READ","caseId":"999999"}` | 403 `PER_FORBIDDEN` |
+| `PrepareOldStaff` | `/admin/v1/enterprise-personnel/old-staff/prepare` POST | [OldStaffPreparation](#msg-oldstaffpreparation) → [OldStaffReply](#msg-oldstaffreply) | 返聘经办，原公司与原店范围 | `{"issue":{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}},"company":"co1","store":"4001","formerName":"合成员工","number":"0009","from":"2021-01-01","until":"2022-01-01","note":"核对本人原件","requestId":"old-test","extension":"png","size":"1","digest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}` | 403 `PER_FORBIDDEN` |
+| `UploadOldStaff` | `/admin/v1/enterprise-personnel/old-staff/upload` POST | [OldStaffUpload](#msg-oldstaffupload) → [OldStaffReply](#msg-oldstaffreply) | 原号证明经办，当前修订和版次 | `{"revisionId":"999999","expectedVersion":"1","phase":"BEGIN"}` | 409 `PER_CONFLICT` |
+| `ListOldStaff` | `/admin/v1/enterprise-personnel/old-staff/tasks` POST | [OldStaffQuery](#msg-oldstaffquery) → [OldStaffPage](#msg-oldstaffpage) | 原号待核任务范围 | `{"page":1,"pageSize":20}` | 200 空集合 |
+| `ViewOldStaff` | `/admin/v1/enterprise-personnel/old-staff/view` POST | [OldStaffView](#msg-oldstaffview) → [OldStaffReply](#msg-oldstaffreply) | 当前核对人，原件查阅权 | `{"revisionId":"999999","expectedVersion":"1"}` | 409 `PER_CONFLICT` |
+| `ShowOldStaff` | `/admin/v1/enterprise-personnel/old-staff/shown` POST | [OldStaffView](#msg-oldstaffview) → [OldStaffReply](#msg-oldstaffreply) | 同一核对人，须回传查看回执 | `{"revisionId":"999999","expectedVersion":"1","readKey":"read-test"}` | 409 `PER_CONFLICT` |
+| `DecideOldStaff` | `/admin/v1/enterprise-personnel/old-staff/decide` POST | [OldStaffDecision](#msg-oldstaffdecision) → [OldStaffReply](#msg-oldstaffreply) | 独立核对人，当前版本 | `{"revisionId":"999999","expectedVersion":"1","requestId":"decide-test","decision":"RETURN"}` | 409 `PER_CONFLICT` |
+| `ListNameTasks` | `/admin/v1/enterprise-personnel/names/tasks` POST | [NameTaskQuery](#msg-nametaskquery) → [NameTaskPage](#msg-nametaskpage) | 只列派给本人的同名任务 | `{}` | 200 空集合 |
+| `GetNameTask` | `/admin/v1/enterprise-personnel/names/task` POST | [NameTaskQuery](#msg-nametaskquery) → [NameTask](#msg-nametask) | 派给本人的任务 | `{"reviewId":"999999"}` | 403 `PER_FORBIDDEN` |
+| `ReadNameOriginal` | `/admin/v1/enterprise-personnel/names/original` POST | [NameOriginalQuery](#msg-nameoriginalquery) → [NameOriginal](#msg-nameoriginal) | 获派核对人，有原件查看权 | `{"reviewId":"999999","candidateId":"1","assetId":"1"}` | 403 `PER_FORBIDDEN` |
+| `DecideNameTask` | `/admin/v1/enterprise-personnel/names/decide` POST | [NameDecision](#msg-namedecision) → [NameDecisionReply](#msg-namedecisionreply) | 获派核对人，最新核对代次 | `{"reviewId":"999999","candidateId":"1","expected":"1","generation":1,"verdict":"DIFFERENT","reason":"当面核对确属异人","requestId":"name-test"}` | 403 `PER_FORBIDDEN` |
+| `ReissueEntry` | `/admin/v1/enterprise-personnel-reissue/reopen` POST | [EntryReissueRequest](#msg-entryreissuerequest) → [EntryReissueReply](#msg-entryreissuereply) | 原单已终止且允许重开，入职经办 | `{"caseId":"999999","endVersion":"1","requestId":"verify-1"}` | 403 `PER_FORBIDDEN` |
+
+<a id="ops-3"></a>
+
+### 核验与代录
+
+第 4～6 批联合验收，0035～0037。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `ReadEntryVerification` | `/admin/v1/enterprise-personnel-verify/read` POST | [EntryVerifyReadRequest](#msg-entryverifyreadrequest) → [EntryVerificationView](#msg-entryverificationview) | 原单核验或审批人，按用途过滤 | `{"caseId":"999999"}` | 403 `PER_FORBIDDEN` |
+| `ResolveEntryDispute` | `/admin/v1/enterprise-personnel-verify/dispute/resolve` POST | [EntryDisputeResolveRequest](#msg-entrydisputeresolverequest) → [EntryVerifyReceipt](#msg-entryverifyreceipt) | 核验经办，当前异议和修订 | `{"target":{"caseId":"999999","revisionId":"1","version":"1","fillEpoch":"1"},"requestId":"verify-1","reason":"合成核对"}` | 403 `PER_FORBIDDEN` |
+| `VerifyEntryItem` | `/admin/v1/enterprise-personnel-verify/item/verify` POST | [EntryItemVerifyRequest](#msg-entryitemverifyrequest) → [EntryVerifyReceipt](#msg-entryverifyreceipt) | 核验人，逐项核对版次和查看凭据 | `{"target":{"caseId":"999999","revisionId":"1","version":"1","fillEpoch":"1"},"requestId":"verify-1","item":"name","generation":1,"verified":true,"readKey":"synthetic-view-0001","pass":true}` | 403 `PER_FORBIDDEN` |
+| `ViewEntryMaterial` | `/admin/v1/enterprise-personnel-verify/material/view` POST | [EntryMaterialViewRequest](#msg-entrymaterialviewrequest) → [EntryMaterialBody](#msg-entrymaterialbody) | 当前核验人，有核验原件权 | `{"caseId":"999999","assetId":"1","edition":"1"}` | 403 `PER_FORBIDDEN` |
+| `AckEntryMaterialView` | `/admin/v1/enterprise-personnel-verify/material/shown` POST | [EntryMaterialViewAck](#msg-entrymaterialviewack) → [Empty](#msg-empty) | 原查看人，完整展示后回传 readKey | `{"caseId":"999999","assetId":"1","edition":"1","readKey":"synthetic-view-0001"}` | 403 `PER_FORBIDDEN` |
+| `ViewApprovalOriginal` | `/admin/v1/enterprise-personnel-verify/original/view` POST | [ApprovalOriginalViewRequest](#msg-approvaloriginalviewrequest) → [EntryMaterialBody](#msg-entrymaterialbody) | 本审批步骤有原件查看权 | `{"caseId":"999999","assetId":"1","edition":"1"}` | 403 `PER_FORBIDDEN` |
+| `AckApprovalOriginal` | `/admin/v1/enterprise-personnel-verify/original/shown` POST | [ApprovalOriginalViewAck](#msg-approvaloriginalviewack) → [Empty](#msg-empty) | 审批原查看人，展示后回传 readKey | `{"caseId":"999999","assetId":"1","edition":"1","readKey":"synthetic-view-0001"}` | 403 `PER_FORBIDDEN` |
+| `SwitchEntryProxy` | `/admin/v1/enterprise-personnel-verify/proxy/switch` POST | [EntryProxySwitchRequest](#msg-entryproxyswitchrequest) → [EntryVerifyReceipt](#msg-entryverifyreceipt) | 允许切换代录的经办人 | `{"target":{"caseId":"999999","revisionId":"1","version":"1","fillEpoch":"1"},"requestId":"verify-1","proxy":true,"reason":{"kind":"OTHER","detail":"合成说明"}}` | 403 `PER_FORBIDDEN` |
+| `SaveEntryProxy` | `/admin/v1/enterprise-personnel-verify/proxy/save` POST | [EntryProxySaveRequest](#msg-entryproxysaverequest) → [EntryVerifyReceipt](#msg-entryverifyreceipt) | 代录经办，updateMask 为字段名数组 | `{"target":{"caseId":"999999","revisionId":"1","version":"1","fillEpoch":"1"},"requestId":"verify-1","updateMask":["name"],"values":{"name":"合成姓名"}}` | 403 `PER_FORBIDDEN` |
+| `UploadEntryProxyPhoto` | `/admin/v1/enterprise-personnel-verify/proxy/upload` POST | [EntryProxyUploadRequest](#msg-entryproxyuploadrequest) → [EntryProxyUploadReply](#msg-entryproxyuploadreply) | 代录经办，当前轮次与类别 | `{"target":{"caseId":"999999","revisionId":"1","version":"1","fillEpoch":"1"},"requestId":"verify-1","phase":"BEGIN","category":"ID_BOTH","sequence":1,"edition":"1","extension":"png","size":"1","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}` | 403 `PER_FORBIDDEN` |
+| `WitnessEntryProxy` | `/admin/v1/enterprise-personnel-verify/proxy/witness` POST | [EntryWitnessRequest](#msg-entrywitnessrequest) → [EntryVerifyReceipt](#msg-entryverifyreceipt) | 可看完整代录资料的当面核对人 | `{"target":{"caseId":"999999","revisionId":"1","version":"1","fillEpoch":"1"},"requestId":"verify-1","acknowledged":{"name":1},"loginReason":"合成当面核对","items":{"name":{"generation":1}}}` | 403 `PER_FORBIDDEN` |
+
+<a id="ops-4"></a>
+
+### 到岗与改期
+
+TestPER0042ArrivalReplay、TestPER0041ExpiryRecheckHTTP。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `ArrivalNotices` | `/admin/v1/enterprise-personnel-arrival/notices` POST | [PersonnelArrivalDetailRequest](#msg-personnelarrivaldetailrequest) → [PersonnelArrivalNoticeList](#msg-personnelarrivalnoticelist) | 当前接收人，只回可见提示 | `{"caseId":"999999"}` | 404 `PER_NOT_FOUND` |
+| `ReadPersonnelArrival` | `/admin/v1/enterprise-personnel-arrival/detail` POST | [PersonnelArrivalDetailRequest](#msg-personnelarrivaldetailrequest) → [PersonnelArrivalDetailReply](#msg-personnelarrivaldetailreply) | 原单及到岗记录查看权 | `{"caseId":"999999"}` | 404 `PER_NOT_FOUND` |
+| `InspectPersonnelArrival` | `/admin/v1/enterprise-personnel-arrival/inspect` POST | [PersonnelArrivalInspect](#msg-personnelarrivalinspect) → [PersonnelArrivalReceipt](#msg-personnelarrivalreceipt) | 获权亲验人，须本人和原件在场 | `{"caseId":"999999","arrivalId":"1","expectedVersion":"1","personSeen":true,"originalSeen":true,"match":true,"requestId":"verify-1","reason":"合成核对"}` | 404 `PER_NOT_FOUND` |
+| `RecordPersonnelArrivalMessage` | `/admin/v1/enterprise-personnel-arrival/message` POST | [PersonnelArrivalMessage](#msg-personnelarrivalmessage) → [PersonnelArrivalReceipt](#msg-personnelarrivalreceipt) | 原单消息登记权，不代替亲验 | `{"caseId":"999999","expectedVersion":"1","sourceRef":"source-1","reportedDay":"2026-01-01","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `RecordPersonnelArrivalObjection` | `/admin/v1/enterprise-personnel-arrival/objection` POST | [PersonnelArrivalObjection](#msg-personnelarrivalobjection) → [PersonnelArrivalReceipt](#msg-personnelarrivalreceipt) | 当前原单异议登记权 | `{"caseId":"999999","expectedVersion":"1","kind":"OBJECTION","reason":"合成核对","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `ReportPersonnelArrival` | `/admin/v1/enterprise-personnel-arrival/report` POST | [PersonnelArrivalReport](#msg-personnelarrivalreport) → [PersonnelArrivalReceipt](#msg-personnelarrivalreceipt) | 到岗报告权，核实际日期及来源 | `{"caseId":"999999","expectedVersion":"1","actualDay":"2026-01-01","sourceRef":"source-1","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `VerifyPersonnelArrival` | `/admin/v1/enterprise-personnel-arrival/verify` POST | [PersonnelArrivalVerify](#msg-personnelarrivalverify) → [PersonnelArrivalReceipt](#msg-personnelarrivalreceipt) | 获权核实人，当前到岗记录 | `{"caseId":"999999","arrivalId":"1","expectedVersion":"1","result":"VERIFY","reason":"合成核对","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `ReadReschedule` | `/admin/v1/enterprise-personnel-reschedule/read` POST | [RescheduleReadRequest](#msg-reschedulereadrequest) → [RescheduleReadReply](#msg-reschedulereadreply) | 原单和原请求查阅权 | `{"caseId":"999999","requestId":"verify-1"}` | 409 `PER_CONFLICT` |
+| `PreviewReschedule` | `/admin/v1/enterprise-personnel-reschedule/preview` POST | [ReschedulePreviewRequest](#msg-reschedulepreviewrequest) → [ReschedulePreviewReply](#msg-reschedulepreviewreply) | 改期经办，当前修订 | `{"caseId":"999999","revisionId":"1","day":"2026-01-01","requestId":"verify-1"}` | 409 `PER_CONFLICT` |
+| `SubmitReschedule` | `/admin/v1/enterprise-personnel-reschedule/submit` POST | [RescheduleSubmitRequest](#msg-reschedulesubmitrequest) → [RescheduleSubmitReply](#msg-reschedulesubmitreply) | 改期经办，核对预览版与新日期 | `{"caseId":"999999","revisionId":"1","day":"2026-01-01","reason":"合成核对","requestId":"verify-1"}` | 409 `PER_CONFLICT` |
+| `RecheckRescheduleExpiry` | `/admin/v1/enterprise-personnel-reschedule/expiry` POST | [RescheduleExpiryRequest](#msg-rescheduleexpiryrequest) → [RescheduleExpiryReply](#msg-rescheduleexpiryreply) | 核验 HR 先看原件，再按新日期复核 | `{"caseId":"999999","revisionId":"1","day":"2026-01-01","conclusion":"CURRENT","requestId":"verify-1"}` | 409 `PER_CONFLICT` |
+
+<a id="ops-5"></a>
+
+### 逐日交接
+
+TestPER0038FollowupEntries、TestPER0051DailyChain。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `ReadPersonnelFollowups` | `/admin/v1/enterprise-personnel-followup/detail` POST | [PersonnelFollowupQuery](#msg-personnelfollowupquery) → [PersonnelFollowupReply](#msg-personnelfollowupreply) | 原单及交接事项查看权 | `{"caseId":"999999"}` | 404 `PER_NOT_FOUND` |
+| `ClosePersonnelFollowup` | `/admin/v1/enterprise-personnel-followup/close` POST | [PersonnelFollowupClose](#msg-personnelfollowupclose) → [PersonnelFollowupReceipt](#msg-personnelfollowupreceipt) | 当前责任人，最新事项版和证据 | `{"caseId":"999999","followupId":"1","expectedEdition":"1","expectedVersion":"1","proofRef":"proof-1","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `CorrectPersonnelFollowup` | `/admin/v1/enterprise-personnel-followup/correct` POST | [PersonnelFollowupCorrect](#msg-personnelfollowupcorrect) → [PersonnelFollowupReceipt](#msg-personnelfollowupreceipt) | 获权更正人，原项与差异依据 | `{"caseId":"999999","followupId":"1","expectedEdition":"1","expectedVersion":"1","correctionKey":"correct-1","proofRef":"proof-1","differenceRef":"diff-1","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `ManualCheckPersonnelFollowup` | `/admin/v1/enterprise-personnel-followup/manual` POST | [PersonnelFollowupManualCheck](#msg-personnelfollowupmanualcheck) → [PersonnelFollowupDeliveryReceipt](#msg-personnelfollowupdeliveryreceipt) | 人工核对权，原投递依据 | `{"caseId":"999999","followupId":"1","expectedVersion":"1","proofRef":"proof-1","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `AddPersonnelFollowupNote` | `/admin/v1/enterprise-personnel-followup/note` POST | [PersonnelFollowupNoteRequest](#msg-personnelfollowupnoterequest) → [PersonnelFollowupReceipt](#msg-personnelfollowupreceipt) | 当前事项补记权，独立补记号 | `{"caseId":"999999","followupId":"1","expectedEdition":"1","expectedVersion":"1","noteKey":"note-1","proofRef":"proof-1","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `ReassignPersonnelFollowup` | `/admin/v1/enterprise-personnel-followup/reassign` POST | [PersonnelFollowupReassign](#msg-personnelfollowupreassign) → [PersonnelFollowupReceipt](#msg-personnelfollowupreceipt) | 改派权和目标接手范围 | `{"caseId":"999999","followupId":"1","expectedEdition":"1","expectedVersion":"1","ownerMemberId":"1","proofRef":"proof-1","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+| `RecordPersonnelFollowupDelivery` | `/admin/v1/enterprise-personnel-followup/result` POST | [PersonnelFollowupDeliveryResult](#msg-personnelfollowupdeliveryresult) → [PersonnelFollowupDeliveryReceipt](#msg-personnelfollowupdeliveryreceipt) | 人工结果登记权，不调用外部系统 | `{"caseId":"999999","followupId":"1","expectedVersion":"1","result":"ACCEPTED","receiptKey":"receipt-1","receiptRef":"ref-1","proofRef":"proof-1","requestId":"verify-1"}` | 404 `PER_NOT_FOUND` |
+
+<a id="ops-6"></a>
+
+### 共用资料和换卡
+
+第 4～6 批联合验收，TestPER0027RevokedQueue。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `ReadProfileCurrent` | `/admin/v1/enterprise-personnel-profile/current` POST | [ProfileCurrentRequest](#msg-profilecurrentrequest) → [ProfileCurrentReply](#msg-profilecurrentreply) | 在职共用资料查看权，按日过滤 | `{"personId":"999999","date":"2026-01-01"}` | 404 `PER_NOT_FOUND` |
+| `ReadProfileBasis` | `/admin/v1/enterprise-personnel-profile/basis` POST | [ProfileBasisRequest](#msg-profilebasisrequest) → [ProfileBasisReply](#msg-profilebasisreply) | 原人员及目标字段更正权 | `{"personId":"999999","field":"PHONE"}` | 409 `PER_CONFLICT` |
+| `ChangeProfileIdentity` | `/admin/v1/enterprise-personnel-profile/identity` POST | [ProfileIdentityRequest](#msg-profileidentityrequest) → [ProfileIdentityReply](#msg-profileidentityreply) | 姓名或证件更正权，独立审批 | `{"personId":"999999","requestId":"profile-1","basis":"basis-1","field":"NAME","value":"合成姓名","reason":"合成更正","proofId":"1","proofEdition":"1"}` | 409 `PER_CONFLICT` |
+| `ChangeProfilePhone` | `/admin/v1/enterprise-personnel-profile/phone` POST | [ProfilePhoneRequest](#msg-profilephonerequest) → [ProfilePhoneReply](#msg-profilephonereply) | 手机号更正权，当前依据 | `{"personId":"999999","requestId":"profile-1","basis":"basis-1","region":"CN","phone":"13800000000","reason":"合成更正"}` | 409 `PER_CONFLICT` |
+| `UploadProfileMaterial` | `/admin/v1/enterprise-personnel-profile/material` POST | [ProfileMaterialUpload](#msg-profilematerialupload) → [ProfileMaterialUploadReply](#msg-profilematerialuploadreply) | 本次更正的材料用途与上传权 | `{"personId":"999999","requestId":"profile-1","purpose":"CARD","category":"BANK_CARD","phase":"BEGIN","basis":"basis-1","sequence":1,"edition":"1","extension":"png","size":"1","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}` | 409 `PER_CONFLICT` |
+| `ReadCardBasis` | `/admin/v1/enterprise-personnel-profile/card/basis` POST | [CardBasisRequest](#msg-cardbasisrequest) → [CardBasisReply](#msg-cardbasisreply) | 换卡经办，原工作可见 | `{"personId":"999999"}` | 409 `PER_CONFLICT` |
+| `SubmitCard` | `/admin/v1/enterprise-personnel-profile/card/submit` POST | [CardSubmitRequest](#msg-cardsubmitrequest) → [CardSubmitReply](#msg-cardsubmitreply) | 换卡经办，已上传当前版卡照 | `{"personId":"999999","requestId":"profile-1","basis":"basis-1","bank":"合成银行","number":"000000000001","holder":"合成员工","photoId":"1","photoEdition":"1","reason":"合成更正"}` | 409 `PER_CONFLICT` |
+| `ListCardReviews` | `/admin/v1/enterprise-personnel-profile/card/reviews` POST | [CardReviewQuery](#msg-cardreviewquery) → [CardReviewListReply](#msg-cardreviewlistreply) | 只列当前可核对任务 | `{"personId":"999999"}` | 200 空集合 |
+| `ReadCardPhoto` | `/admin/v1/enterprise-personnel-profile/card/photo` POST | [CardPhotoRequest](#msg-cardphotorequest) → [CardPhotoReply](#msg-cardphotoreply) | 独立核对人，本代卡照查看权 | `{"personId":"999999","reviewId":"1","generation":1}` | 403 `PER_FORBIDDEN` |
+| `DisplayCardPhoto` | `/admin/v1/enterprise-personnel-profile/card/display` POST | [CardDisplayRequest](#msg-carddisplayrequest) → [CardDisplayReply](#msg-carddisplayreply) | 同一核对人，展示后确认 | `{"personId":"999999","reviewId":"1","generation":1,"viewKey":"view-1"}` | 403 `PER_FORBIDDEN` |
+| `ReturnCard` | `/admin/v1/enterprise-personnel-profile/card/return` POST | [CardReturnRequest](#msg-cardreturnrequest) → [CardReturnReply](#msg-cardreturnreply) | 独立核对人，填写退回原因 | `{"personId":"999999","requestId":"profile-1","reviewId":"1","generation":1,"basis":"basis-1","reason":"合成更正"}` | 409 `PER_CONFLICT` |
+| `ConfirmCard` | `/admin/v1/enterprise-personnel-profile/card/confirm` POST | [CardConfirmRequest](#msg-cardconfirmrequest) → [CardConfirmReply](#msg-cardconfirmreply) | 独立核对人，复核原件及当前依据 | `{"personId":"999999","requestId":"profile-1","reviewId":"1","generation":1,"basis":"basis-1","photoViewed":true}` | 409 `PER_CONFLICT` |
+
+<a id="ops-7"></a>
+
+### 档案合拆
+
+第 4～6 批联合验收，0029。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `OpenPersonnelRecordPair` | `/admin/v1/enterprise-personnel-records/open` POST | [RecordPairRequest](#msg-recordpairrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 合拆经办，两边人员均在范围内 | `{"kind":"MERGE","fromNumber":"P0001","toNumber":"P0002","objectId":"a","reason":"合并核对","requestId":"record-1"}` | 403 `PER_FORBIDDEN` |
+| `InspectPersonnelRecordPair` | `/admin/v1/enterprise-personnel-records/inspect` POST | [RecordPairTarget](#msg-recordpairtarget) → [RecordPairInventory](#msg-recordpairinventory) | 原合拆单据和当前修订可见 | `{"caseId":"999999","revisionId":"1"}` | 403 `PER_FORBIDDEN` |
+| `ReadPersonnelRecordIdentity` | `/admin/v1/enterprise-personnel-records/identity` POST | [RecordPairTarget](#msg-recordpairtarget) → [RecordIdentityView](#msg-recordidentityview) | 获权核看人，按当前修订记查阅 | `{"caseId":"999999","revisionId":"1"}` | 403 `PER_FORBIDDEN` |
+| `ReviewPersonnelRecordPair` | `/admin/v1/enterprise-personnel-records/review` POST | [RecordPairReview](#msg-recordpairreview) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 经办送审或独立审批，两侧均核权 | `{"action":{"caseId":"999999","action":"APPROVE","revisionNo":"1","expectedVersion":"1"},"from":{},"to":{}}` | 403 `PER_FORBIDDEN` |
+
+<a id="ops-8"></a>
+
+### 异动与离职
+
+TestPER0044FormalRegularize、TestPER0045FormalEnd、TestPER0046FormalFullTime、TestPER0047FormalPay、TestPER0048CompanyRead、TestPER0050Issue。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `CreatePersonnelMove` | `/admin/v1/enterprise-personnel/moves/create` POST | [PersonnelMoveRequest](#msg-personnelmoverequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 对应异动经办，调动核原店及接收方 | `{"requestId":"work-test","objectId":"a","employmentNo":"E999999","expectedVersion":"1","effectiveOn":"2026-01-01","reason":"合成变动","kind":"PROBATION"}` | 403 `PER_FORBIDDEN` |
+| `ReadPersonnelMovePay` | `/admin/v1/enterprise-personnel/moves/pay` POST | [PersonnelMovePayQuery](#msg-personnelmovepayquery) → [PersonnelMovePayReply](#msg-personnelmovepayreply) | 原经办或当前审批人，工资查看权 | `{"requestId":"pay-test","caseId":"999999"}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelAssignment` | `/admin/v1/enterprise-personnel/assignments/create` POST | [PersonnelAssignmentRequest](#msg-personnelassignmentrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 兼岗或支援经办，两店完整授权 | `{"requestId":"work-test","objectId":"a","employmentNo":"E999999","expectedVersion":"1","effectiveOn":"2026-01-01","reason":"合成变动","kind":"PART_TIME","targetObjectId":"a","departmentId":"4001","positionKey":"post2","payGroup":"pay2","fte":"0.25","occupy":true}` | 403 `PER_FORBIDDEN` |
+| `PreviewPersonnelAssignmentEnd` | `/admin/v1/enterprise-personnel/assignments/end/preview` POST | [PersonnelAssignmentEndRequest](#msg-personnelassignmentendrequest) → [PersonnelAssignmentEndPreview](#msg-personnelassignmentendpreview) | 原工作和两店授权，核末日与退额 | `{"requestId":"work-test","objectId":"a","employmentNo":"E999999","expectedVersion":"1","segmentNo":"S999999","lastDay":"2026-01-03","reason":"合成结束"}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelAssignmentEnd` | `/admin/v1/enterprise-personnel/assignments/end` POST | [PersonnelAssignmentEndRequest](#msg-personnelassignmentendrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原工作和两店授权，按预览提交 | `{"requestId":"work-test","objectId":"a","employmentNo":"E999999","expectedVersion":"1","segmentNo":"S999999","lastDay":"2026-01-03","reason":"合成结束"}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelRelation` | `/admin/v1/enterprise-personnel/relations/create` POST | [PersonnelRelationRequest](#msg-personnelrelationrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 用工变更经办，核各段占编 | `{"requestId":"work-test","objectId":"a","employmentNo":"E999999","expectedVersion":"1","effectiveOn":"2026-01-01","reason":"合成变动","relation":"FULL_TIME","occupy":true}` | 403 `PER_FORBIDDEN` |
+| `IssuePersonnelExit` | `/admin/v1/enterprise-personnel/exits/issue` POST | [PersonnelExitIssue](#msg-personnelexitissue) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原工作离职经办，核末日和原因 | `{"requestId":"work-test","objectId":"a","employmentNo":"E999999","expectedVersion":"1","lastDay":"2026-01-03","reason":"CONTRACT_END","explanation":"合成离职"}` | 403 `PER_FORBIDDEN` |
+
+<a id="ops-9"></a>
+
+### 审批与待办
+
+TestPER0063FormalDesk、TestPER0054Replay。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `PersonnelApprovalDesk` | `/admin/v1/enterprise-personnel/approvals/desk` POST | [DeskQuery](#msg-deskquery) → [WorkDesk](#msg-workdesk) | 本人可见的待办、发起或已办 | `{}` | 200 空集合 |
+| `PersonnelRules` | `/admin/v1/enterprise-personnel/approvals/rules` POST | [Empty](#msg-empty) → [WorkRules](#msg-workrules) | 规则管理权限 | `{}` | 403 `PER_FORBIDDEN` |
+| `PreviewPersonnelApproval` | `/admin/v1/enterprise-personnel/approvals/preview` POST | [PersonnelApprovalAction](#msg-personnelapprovalaction) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 该单当前步骤及动作，按版本预览 | `{"action":"APPROVE","caseId":"999999","revisionNo":"1","expectedVersion":"1"}` | 404 `PER_NOT_FOUND` |
+| `ChangePersonnelApproval` | `/admin/v1/enterprise-personnel/approvals/change` POST | [PersonnelApprovalAction](#msg-personnelapprovalaction) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 同一动作复核版本和证明，执行另验权 | `{"action":"APPROVE","caseId":"999999","revisionNo":"1","expectedVersion":"1","requestId":"r","proof":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}` | 404 `PER_NOT_FOUND` |
+
+<a id="ops-10"></a>
+
+### 名册、工作和文件
+
+TestPER0070Visible、TestPER0061FormalDaily、TestPER0062RevokeSecond、TestPER0064FormalDownload、TestPER0065MovePreview。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `PersonnelCapabilities` | `/admin/v1/enterprise-personnel/capabilities` GET | 无正文 → [PersonnelCapabilitiesReply](#msg-personnelcapabilitiesreply) | 选账后至少一项有效人员授权 | `无正文` | 403 `PER_FORBIDDEN` |
+| `PersonnelRoster` | `/admin/v1/enterprise-personnel/roster/list` POST | [PersonnelRosterQuery](#msg-personnelrosterquery) → [PersonnelRosterReply](#msg-personnelrosterreply) | 名册查看权，按范围和字段过滤 | `{"day":"2026-01-01"}` | 403 `PER_FORBIDDEN` |
+| `PersonnelDetail` | `/admin/v1/enterprise-personnel/roster/detail` POST | [PersonnelRosterTarget](#msg-personnelrostertarget) → [PersonnelRosterReply](#msg-personnelrosterreply) | 名册查看权及同一行、快照 | `{"query":{"day":"2026-01-01"}}` | 403 `PER_FORBIDDEN` |
+| `SavePersonnelNote` | `/admin/v1/enterprise-personnel/roster/note` POST | [PersonnelNoteRequest](#msg-personnelnoterequest) → [PersonnelRosterItem](#msg-personnelrosteritem) | 在职工作备注写权，updateMask 仅 note | `{"requestId":"r","target":{"query":{"day":"2026-01-01"}}}` | 403 `PER_FORBIDDEN` |
+| `ListDaily` | `/admin/v1/enterprise-personnel-daily/list` POST | [DailyRosterRequest](#msg-dailyrosterrequest) → [DailyRosterReply](#msg-dailyrosterreply) | 日名册当前工作及字段授权 | `{"day":"2026-01-01","tab":"ACTIVE"}` | 403 `PER_FORBIDDEN` |
+| `DetailDaily` | `/admin/v1/enterprise-personnel-daily/detail` POST | [DailyRosterRequest](#msg-dailyrosterrequest) → [DailyRosterReply](#msg-dailyrosterreply) | 获权行与原快照，原文字段另验 | `{"day":"2026-01-01","tab":"ACTIVE","snapshot":"s","key":"row"}` | 403 `PER_FORBIDDEN` |
+| `ExportDaily` | `/admin/v1/enterprise-personnel-daily/export` POST | [DailyRosterRequest](#msg-dailyrosterrequest) → [PersonnelExportReply](#msg-personnelexportreply) | 可见工作、全部申请列及导出权 | `{"day":"2026-01-01","tab":"ACTIVE","snapshot":"s","requestId":"r","fields":["name"]}` | 403 `PER_FORBIDDEN` |
+| `PersonnelPayrollPreview` | `/admin/v1/enterprise-personnel/payroll/preview` POST | [PersonnelPayrollQuery](#msg-personnelpayrollquery) → [PersonnelPayrollReply](#msg-personnelpayrollreply) | 核算预检权、主账与工资组范围 | `{"month":"2026-01","company":"co1","bookId":"1","payGroup":"pay1"}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelExport` | `/admin/v1/enterprise-personnel/exports/create` POST | [PersonnelExportRequest](#msg-personnelexportrequest) → [PersonnelExportReply](#msg-personnelexportreply) | 原查询快照与对应签发权 | `{"requestId":"r","kind":"EXPORT","roster":{"day":"2026-01-01","snapshot":"s"},"fields":["name"]}` | 403 `PER_FORBIDDEN` |
+| `PersonnelExportProgress` | `/admin/v1/enterprise-personnel/exports/progress` POST | [PersonnelExportQuery](#msg-personnelexportquery) → [PersonnelExportReply](#msg-personnelexportreply) | 原受理人，当前账套及范围 | `{"requestId":"r"}` | 404 `PER_NOT_FOUND` |
+| `DownloadPersonnelExport` | `/admin/v1/enterprise-personnel/exports/download` POST | [PersonnelExportDownloadRequest](#msg-personnelexportdownloadrequest) → [PersonnelImportFileReply](#msg-personnelimportfilereply) | 原受理人，当前范围与独立下载权 | `{"requestId":"r","batchId":"1","version":"v","digest":"d"}` | 404 `PER_NOT_FOUND` |
+
+<a id="ops-11"></a>
+
+### 办理人与字段矩阵
+
+TestPER0012ScopeAndRevoke、TestPER0013P64History。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `ReadStewards` | `/admin/v1/enterprise-personnel-fields/stewards/read` POST | [StewardQuery](#msg-stewardquery) → [StewardList](#msg-stewardlist) | 系统管理员，公司范围 | `{"companyKey":"co1"}` | 403 `PER_FORBIDDEN` |
+| `SetStewards` | `/admin/v1/enterprise-personnel-fields/stewards/set` POST | [StewardChange](#msg-stewardchange) → [StewardList](#msg-stewardlist) | 系统管理员，updateMask 为 memberIds | `{"companyKey":"co1","memberIds":[1],"expectedVersion":"1","reason":"合成核对","requestKey":"field-1","updateMask":"memberIds"}` | 403 `PER_FORBIDDEN` |
+| `ReadFieldMatrix` | `/admin/v1/enterprise-personnel-fields/read` POST | [FieldScope](#msg-fieldscope) → [FieldPreview](#msg-fieldpreview) | 有效负责人，当前公司或门店 | `{"companyKey":"co1"}` | 403 `PER_FORBIDDEN` |
+| `PreviewFieldMatrix` | `/admin/v1/enterprise-personnel-fields/preview` POST | [FieldChange](#msg-fieldchange) → [FieldPreview](#msg-fieldpreview) | 负责人，独立用 data,mode 继承用 mode | `{"scope":{"companyKey":"co1"},"mode":"INDEPENDENT","updateMask":"data,mode"}` | 403 `PER_FORBIDDEN` |
+| `SaveFieldMatrix` | `/admin/v1/enterprise-personnel-fields/save` POST | [FieldChange](#msg-fieldchange) → [FieldPreview](#msg-fieldpreview) | 负责人，沿预览掩码及 proof 提交 | `{"scope":{"companyKey":"co1"},"mode":"INDEPENDENT","companyVersion":"1","updateMask":"data,mode","requestKey":"field-1","reason":"合成核对"}` | 403 `PER_FORBIDDEN` |
+| `FieldHistory` | `/admin/v1/enterprise-personnel-fields/history` POST | [FieldHistoryQuery](#msg-fieldhistoryquery) → [FieldHistoryPage](#msg-fieldhistorypage) | 有效负责人，授权公司或门店历史 | `{"scope":{"companyKey":"co1"},"reason":"合成核对","page":1,"pageSize":20}` | 403 `PER_FORBIDDEN` |
+| `FieldNotices` | `/admin/v1/enterprise-personnel-fields/notices` POST | [StewardQuery](#msg-stewardquery) → [FieldNoticeList](#msg-fieldnoticelist) | 当前公司有效负责人，仅本人提示 | `{"companyKey":"co1"}` | 403 `PER_FORBIDDEN` |
+
+<a id="ops-12"></a>
+
+### 新员工导入与名单启用
+
+TestPER0057FormalIntake、TestPER0058FormalRetransmit、TestPER0059SameNameReorder、TestPER0060ReturnGroup。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `TemplateIntake` | `/admin/v1/enterprise-personnel-intake/template` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 模板下载权及预发登记范围 | `{"objectId":"a","requestId":"import-1","templateKey":"rule-ENTRY","count":1}` | 403 `PER_FORBIDDEN` |
+| `BeginIntake` | `/admin/v1/enterprise-personnel-intake/begin` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 导入经办，核准模板、原档摘要 | `{"objectId":"a","requestId":"import-1","templateKey":"rule-ENTRY","size":"1","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}` | 403 `PER_FORBIDDEN` |
+| `PartIntake` | `/admin/v1/enterprise-personnel-intake/part` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 同一上传人和请求号，分块序号 | `{"objectId":"a","requestId":"import-1","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ordinal":1,"content":"eA=="}` | 403 `PER_FORBIDDEN` |
+| `PreviewIntake` | `/admin/v1/enterprise-personnel-intake/preview` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 导入经办，逐行核准登记 | `{"objectId":"a","requestId":"import-1"}` | 403 `PER_FORBIDDEN` |
+| `ConfirmIntake` | `/admin/v1/enterprise-personnel-intake/confirm` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 同一经办人，回传快照和获准组 | `{"objectId":"a","requestId":"import-1","snapshot":"s","keys":["r1"]}` | 403 `PER_FORBIDDEN` |
+| `PreviewOpening` | `/admin/v1/enterprise-personnel-opening/preview` POST | [OpeningRequest](#msg-openingrequest) → [OpeningReply](#msg-openingreply) | 启用或补缺经办，核准名单模板 | `{"objectId":"a","templateKey":"rule-ENTRY","requestId":"import-1","content":"eA=="}` | 403 `PER_FORBIDDEN` |
+| `SubmitOpening` | `/admin/v1/enterprise-personnel-opening/submit` POST | [OpeningRequest](#msg-openingrequest) → [OpeningReply](#msg-openingreply) | 原经办和同一份文件、快照 | `{"objectId":"a","templateKey":"rule-ENTRY","requestId":"import-1","content":"eA==","snapshot":"s"}` | 403 `PER_FORBIDDEN` |
+| `ReviewOpening` | `/admin/v1/enterprise-personnel-opening/review` POST | [OpeningRequest](#msg-openingrequest) → [OpeningReply](#msg-openingreply) | 独立核对人，全组授权并回避本人 | `{"objectId":"a","requestId":"import-1","groupId":"1","decision":"RETURN","returnReason":"合成退回"}` | 403 `PER_FORBIDDEN` |
+
+<a id="ops-13"></a>
+
+### 存量批次、草稿与回查
+
+TestPER0018LegacyImport、TestPER0018SavedReceipt、TestPER0018DraftEdges。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `ReadLegacyReceipt` | `/admin/v1/enterprise-personnel-legacy/receipt` POST | [PersonnelLegacyQuery](#msg-personnellegacyquery) → [PersonnelLegacyReceipt](#msg-personnellegacyreceipt) | 原操作者、原账及原动作权限 | `{"operation":"CreatePersonnelDraft","draft":{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","origin":"MANUAL","requestId":"r"}}` | 403 `PER_FORBIDDEN` |
+| `ReadPersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/read` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 旧稿当前查看权 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1"}` | 403 `PER_FORBIDDEN` |
+| `VoidPersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/void` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 原稿可丢弃且有撤销权 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1","requestId":"r","confirm":true}` | 403 `PER_FORBIDDEN` |
+| `UploadPersonnelMaterial` | `/admin/v1/enterprise-personnel/drafts/upload` POST | [PersonnelUploadRequest](#msg-personneluploadrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 原稿材料上传权及可办状态 | `{"target":{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1","requestId":"r"},"content":"eA=="}` | 403 `PER_FORBIDDEN` |
+| `DownloadPersonnelMaterial` | `/admin/v1/enterprise-personnel/drafts/download` POST | [PersonnelDownloadRequest](#msg-personneldownloadrequest) → [PersonnelMaterialBody](#msg-personnelmaterialbody) | 当前原件下载权及有效用途 | `{"target":{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1"},"material":{}}` | 403 `PER_FORBIDDEN` |
+| `PersonnelImportTemplate` | `/admin/v1/enterprise-personnel/imports/template` POST | [PersonnelImportTemplateRequest](#msg-personnelimporttemplaterequest) → [PersonnelImportFileReply](#msg-personnelimportfilereply) | 原模板下载权限，切换后勿开新批 | `{}` | 403 `PER_FORBIDDEN` |
+| `UploadPersonnelImport` | `/admin/v1/enterprise-personnel/imports/upload` POST | [PersonnelImportPartRequest](#msg-personnelimportpartrequest) → [PersonnelImportProgressReply](#msg-personnelimportprogressreply) | 原批上传资格，切换后勿开新批 | `{"objectId":"a","tab":"人员","format":"xlsx","version":"PER-1","mode":"CREATE","source":"staff","first":"2026-01-01","last":"2026-01-01","requestId":"r"}` | 403 `PER_FORBIDDEN` |
+| `PersonnelImportProgress` | `/admin/v1/enterprise-personnel/imports/progress` POST | [PersonnelImportQueryRequest](#msg-personnelimportqueryrequest) → [PersonnelImportProgressReply](#msg-personnelimportprogressreply) | 原批本人和当前范围 | `{}` | 403 `PER_FORBIDDEN` |
+| `PersonnelImportReport` | `/admin/v1/enterprise-personnel/imports/report` POST | [PersonnelImportQueryRequest](#msg-personnelimportqueryrequest) → [PersonnelImportFileReply](#msg-personnelimportfilereply) | 原批本人及报告下载权 | `{}` | 403 `PER_FORBIDDEN` |
+| `PersonnelImportGroups` | `/admin/v1/enterprise-personnel/imports/groups` POST | [PersonnelImportBatchRequest](#msg-personnelimportbatchrequest) → [PersonnelImportGroupsReply](#msg-personnelimportgroupsreply) | 原批分组查看权 | `{}` | 403 `PER_FORBIDDEN` |
+| `PersonnelImportSelect` | `/admin/v1/enterprise-personnel/imports/select` POST | [PersonnelImportSelectRequest](#msg-personnelimportselectrequest) → [PersonnelImportSelectionReply](#msg-personnelimportselectionreply) | 原批组选择权，切换后勿开新批 | `{"batch":{},"keys":["k"]}` | 403 `PER_FORBIDDEN` |
+| `PersonnelImportConfirm` | `/admin/v1/enterprise-personnel/imports/confirm` POST | [PersonnelImportConfirmRequest](#msg-personnelimportconfirmrequest) → [PersonnelImportGroupsReply](#msg-personnelimportgroupsreply) | 原批确认权，切换后只核旧受理 | `{"batch":{},"commandId":"c"}` | 403 `PER_FORBIDDEN` |
+
+<a id="ops-14"></a>
+
+### 切换后停用的 17 个操作
+
+TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `PublishPersonnelRule` | `/admin/v1/enterprise-personnel/approvals/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/create` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","origin":"MANUAL","requestId":"r"}` | 403 `PER_FORBIDDEN` |
+| `PreviewPersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/preview` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1"}` | 403 `PER_FORBIDDEN` |
+| `SavePersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/save` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1","requestId":"r","updateMask":"name","data":{}}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelExit` | `/admin/v1/enterprise-personnel/exits/create` POST | [PersonnelExitRequest](#msg-personnelexitrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","lastDay":"2026-01-01","requestId":"r"}` | 403 `PER_FORBIDDEN` |
+| `PublishPersonnelExitRule` | `/admin/v1/enterprise-personnel/exits/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
+| `PublishPersonnelHistoryRule` | `/admin/v1/enterprise-personnel/imports/history/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
+| `MatchPersonnel` | `/admin/v1/enterprise-personnel/match` POST | [PersonnelMatchRequest](#msg-personnelmatchrequest) → [PersonnelMatchReply](#msg-personnelmatchreply) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1"}` | 403 `PER_FORBIDDEN` |
+| `PendingPersonnel` | `/admin/v1/enterprise-personnel/pending` POST | [PersonnelMatchRequest](#msg-personnelmatchrequest) → [PersonnelMatchReply](#msg-personnelmatchreply) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","traceId":"t"}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelResolution` | `/admin/v1/enterprise-personnel/resolutions/create` POST | [PersonnelTermRequest](#msg-personneltermrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","effectiveOn":"2026-01-01","axis":"RESOLUTION","requestId":"r"}` | 403 `PER_FORBIDDEN` |
+| `PublishPersonnelResolutionRule` | `/admin/v1/enterprise-personnel/resolutions/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelSecondment` | `/admin/v1/enterprise-personnel/secondments/create` POST | [PersonnelTermRequest](#msg-personneltermrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","effectiveOn":"2026-01-01","axis":"SECONDMENT","requestId":"r"}` | 403 `PER_FORBIDDEN` |
+| `PublishPersonnelSecondmentRule` | `/admin/v1/enterprise-personnel/secondments/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelTerm` | `/admin/v1/enterprise-personnel/terms/create` POST | [PersonnelTermRequest](#msg-personneltermrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","effectiveOn":"2026-01-01","axis":"STATUS","requestId":"r"}` | 403 `PER_FORBIDDEN` |
+| `PublishPersonnelTermRule` | `/admin/v1/enterprise-personnel/terms/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
+| `CreatePersonnelTransfer` | `/admin/v1/enterprise-personnel/transfers/create` POST | [PersonnelTransferRequest](#msg-personneltransferrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","effectiveOn":"2026-01-01","requestId":"r"}` | 403 `PER_FORBIDDEN` |
+| `PublishPersonnelTransferRule` | `/admin/v1/enterprise-personnel/transfers/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
+
 <a id="messages"></a>
 
 ## 字段表
 
-按消息名排序。无类型后缀的字段为 JSON 字符串，`int32`、`uint32` 为整数，`boolean` 为布尔值，`bytes` 为 Base64 字符串，`[]` 表示数组，`map<T>` 表示以字符串为键、以 T 为值的对象。其余类型名对应表内同名消息。字段表列出协议可用字段，按当前操作、阶段和授权选取，不表示每次必传或必返。
+按同版 OpenAPI 的消息名排列。无类型后缀表示字符串，64 位编号和版本原样保留为字符串。`int32`、`uint32` 为 JSON 整数，`boolean` 为布尔值，`bytes` 为 Base64 字符串，`[]` 表示数组，`map<T>` 的键为字符串。其余类型在表中按同名消息继续查找。字段可用性由当前动作、阶段与授权决定。
 
 ### A
 
@@ -238,7 +515,7 @@
 
 | 消息 | 字段 |
 | --- | --- |
-| <a id="msg-empty"></a>`Empty` | 空对象 `{}` |
+| <a id="msg-empty"></a>`Empty` | 空消息 |
 | <a id="msg-entrydisputeresolverequest"></a>`EntryDisputeResolveRequest` | `target EntryVerifyTarget`、`requestId`、`reason`、`wrong boolean` |
 | <a id="msg-entryitemverifyrequest"></a>`EntryItemVerifyRequest` | `target EntryVerifyTarget`、`requestId`、`item`、`generation int32`、`pass boolean`、`verified boolean`、`readKey`、`explanation`、`otherOwner boolean`、`ownerConfirmed boolean`、`expired boolean` |
 | <a id="msg-entrymaterialbody"></a>`EntryMaterialBody` | `content bytes`、`mediaType`、`extension`、`readKey` |
@@ -261,6 +538,31 @@
 | <a id="msg-entryverifytarget"></a>`EntryVerifyTarget` | `caseId`、`revisionId`、`version`、`fillEpoch` |
 | <a id="msg-entrywitnessitem"></a>`EntryWitnessItem` | `generation int32`、`readKey` |
 | <a id="msg-entrywitnessrequest"></a>`EntryWitnessRequest` | `target EntryVerifyTarget`、`requestId`、`loginReason`、`items map<EntryWitnessItem>`、`acknowledged map<int32>` |
+| <a id="msg-exithandover"></a>`ExitHandover` | `title`、`owner`、`completed boolean`、`note` |
+
+### F
+
+| 消息 | 字段 |
+| --- | --- |
+| <a id="msg-fieldchange"></a>`FieldChange` | `scope FieldScope`、`data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`updateMask`、`proof`、`requestKey`、`reason` |
+| <a id="msg-fieldcolumn"></a>`FieldColumn` | `duty`、`cells map<string>` |
+| <a id="msg-fielddifference"></a>`FieldDifference` | `duty`、`field`、`before`、`after` |
+| <a id="msg-fieldhistorypage"></a>`FieldHistoryPage` | `items FieldRecord[]`、`total` |
+| <a id="msg-fieldhistoryquery"></a>`FieldHistoryQuery` | `scope FieldScope`、`duty`、`field`、`memberId uint32`、`before`、`after`、`reason`、`from`、`until`、`page uint32`、`pageSize uint32` |
+| <a id="msg-fieldnoticelist"></a>`FieldNoticeList` | `changedAt string[]` |
+| <a id="msg-fieldpreview"></a>`FieldPreview` | `data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`differences FieldDifference[]`、`affected uint32[]`、`unchanged uint32[]`、`inProgress uint32`、`blocked uint32`、`proof`、`commandId`、`mandatoryViolation boolean`、`eligible uint32` |
+| <a id="msg-fieldrecord"></a>`FieldRecord` | `commandId`、`changedAt`、`memberId uint32`、`reason`、`mode`、`differences FieldDifference[]`、`affected uint32[]`、`companyVersion`、`storeVersion` |
+| <a id="msg-fieldscope"></a>`FieldScope` | `companyKey`、`orgId uint32` |
+| <a id="msg-fixedrule"></a>`FixedRule` | `id`、`business`、`objectId`、`from`、`until`、`nodes FlowTarget[]`、`revision int32`、`name` |
+| <a id="msg-flowtarget"></a>`FlowTarget` | `mode`、`personKey`、`roleId uint32` |
+
+### I
+
+| 消息 | 字段 |
+| --- | --- |
+| <a id="msg-intakeline"></a>`IntakeLine` | `row int32`、`key`、`state`、`caseId`、`shortage boolean`、`needSupervisor boolean` |
+| <a id="msg-intakereply"></a>`IntakeReply` | `state`、`content bytes`、`snapshot`、`received int32`、`lines IntakeLine[]` |
+| <a id="msg-intakerequest"></a>`IntakeRequest` | `objectId`、`requestId`、`templateKey`、`count int32`、`size`、`digest`、`ordinal int32`、`content bytes`、`snapshot`、`keys string[]`、`verifiedNewRegistrations string[]` |
 
 ### L
 
@@ -315,13 +617,15 @@
 | <a id="msg-oldstaffreply"></a>`OldStaffReply` | `revisionId`、`version`、`state`、`proof`、`registration`、`name`、`formerName`、`company`、`store`、`from`、`until`、`number`、`note`、`readKey`、`content bytes`、`extension` |
 | <a id="msg-oldstaffupload"></a>`OldStaffUpload` | `revisionId`、`expectedVersion`、`phase`、`ordinal int32`、`partDigest`、`content bytes` |
 | <a id="msg-oldstaffview"></a>`OldStaffView` | `revisionId`、`expectedVersion`、`readKey` |
+| <a id="msg-openingreply"></a>`OpeningReply` | `state`、`snapshot`、`groupId` |
+| <a id="msg-openingrequest"></a>`OpeningRequest` | `objectId`、`templateKey`、`requestId`、`content bytes`、`snapshot`、`groupId`、`decision`、`returnReason` |
 | <a id="msg-orgapplication"></a>`OrgApplication` | `approvalId`、`guardVersion`、`requestKey` |
 
 ### P
 
 | 消息 | 字段 |
 | --- | --- |
-| <a id="msg-personnelapprovalaction"></a>`PersonnelApprovalAction` | `action`、`caseId`、`revisionNo`、`expectedVersion`、`generation int32`、`reason`、`requestId`、`proof`、`executionVersion`、`takeoverMemberId uint32`、`nameSupplements NameSupplement[]`、`nameDocument NameDocument` |
+| <a id="msg-personnelapprovalaction"></a>`PersonnelApprovalAction` | `action`、`caseId`、`revisionNo`、`expectedVersion`、`generation int32`、`reason`、`requestId`、`proof`、`executionVersion`、`takeoverMemberId uint32`、`nameSupplements NameSupplement[]`、`nameDocument NameDocument`、`exitChange PersonnelExitChange` |
 | <a id="msg-personnelapprovalreceipt"></a>`PersonnelApprovalReceipt` | `caseId`、`revisionId`、`revisionNo`、`version`、`generation int32`、`state`、`proof`、`acceptNo`、`execution`、`segmentNo`、`data PersonnelDraftData`、`executionVersion`、`issue`、`termAxis`、`employmentNo`、`termValue`、`handoffId`、`effectiveOn`、`transferFrom PersonnelAssignmentView`、`transferTo PersonnelAssignmentView`、`handoverOnly boolean`、`receivingEmploymentNo`、`assignmentLast`、`exitItems PersonnelExitItem[]`、`resolutionItems PersonnelResolutionItem[]` |
 | <a id="msg-personnelarrivaldetailreply"></a>`PersonnelArrivalDetailReply` | `caseId`、`state`、`actualDay`、`checkState`、`facts PersonnelArrivalFact[]`、`executionState`、`issue`、`lockBasis`、`blockDigest`、`version` |
 | <a id="msg-personnelarrivaldetailrequest"></a>`PersonnelArrivalDetailRequest` | `caseId` |
@@ -333,13 +637,27 @@
 | <a id="msg-personnelarrivalreceipt"></a>`PersonnelArrivalReceipt` | `arrivalId`、`edition`、`kind`、`state`、`actualDay`、`reportedDay`、`result` |
 | <a id="msg-personnelarrivalreport"></a>`PersonnelArrivalReport` | `caseId`、`expectedVersion`、`actualDay`、`sourceRef`、`requestId` |
 | <a id="msg-personnelarrivalverify"></a>`PersonnelArrivalVerify` | `caseId`、`arrivalId`、`expectedVersion`、`result`、`reason`、`requestId` |
+| <a id="msg-personnelassignmentendpreview"></a>`PersonnelAssignmentEndPreview` | `employmentNo`、`segmentNo`、`kind`、`originalLast`、`lastDay`、`releases PersonnelAssignmentEndRelease[]` |
+| <a id="msg-personnelassignmentendrelease"></a>`PersonnelAssignmentEndRelease` | `quotaKey`、`from`、`until` |
+| <a id="msg-personnelassignmentendrequest"></a>`PersonnelAssignmentEndRequest` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`segmentNo`、`lastDay`、`reason` |
+| <a id="msg-personnelassignmentrequest"></a>`PersonnelAssignmentRequest` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`reason`、`kind`、`targetObjectId`、`departmentId`、`positionKey`、`payGroup`、`lastDay`、`parentSegment`、`fte`、`occupy boolean`、`exemptReason` |
 | <a id="msg-personnelassignmentview"></a>`PersonnelAssignmentView` | `company`、`store`、`position`、`worksite`、`quota`、`payGroup`、`segmentNo`、`shareKey`、`payor`、`effectiveOn` |
 | <a id="msg-personnelcandidate"></a>`PersonnelCandidate` | `maskedName`、`maskedNumber`、`basis` |
 | <a id="msg-personnelcandidates"></a>`PersonnelCandidates` | `items PersonnelCandidate[]` |
+| <a id="msg-personnelcapabilitiesreply"></a>`PersonnelCapabilitiesReply` | `items PersonnelCapability[]`、`rosterEntries PersonnelRosterEntry[]` |
+| <a id="msg-personnelcapability"></a>`PersonnelCapability` | `action`、`objectId`、`until` |
+| <a id="msg-personneldownloadrequest"></a>`PersonnelDownloadRequest` | `target PersonnelDraftRequest`、`material PersonnelMaterial` |
 | <a id="msg-personneldraftdata"></a>`PersonnelDraftData` | `staffNo`、`arrivalDate`、`employerKey`、`relation`、`worksiteKey`、`positionKey`、`payGroup`、`quotaKey`、`occupancyKey`、`note` |
 | <a id="msg-personneldraftreply"></a>`PersonnelDraftReply` | `caseId`、`revisionId`、`revisionNo`、`version`、`state`、`segmentNo`、`objectId`、`sourceKey`、`sourceVersion`、`data PersonnelDraftData`、`missing string[]`、`materials PersonnelMaterial[]` |
 | <a id="msg-personneldraftrequest"></a>`PersonnelDraftRequest` | `objectId`、`sourceKey`、`sourceVersion`、`origin`、`requestId`、`revisionId`、`revisionNo`、`expectedVersion`、`data PersonnelDraftData`、`updateMask`、`confirm boolean`、`clearNote boolean` |
+| <a id="msg-personnelexitchange"></a>`PersonnelExitChange` | `lastDay`、`revoke boolean` |
+| <a id="msg-personnelexitissue"></a>`PersonnelExitIssue` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`lastDay`、`reason`、`explanation`、`handovers ExitHandover[]` |
 | <a id="msg-personnelexititem"></a>`PersonnelExitItem` | `kind`、`sourceItem`、`periodKey`、`owner`、`state`、`proof`、`receipt`、`instruction`、`priorInstruction` |
+| <a id="msg-personnelexitrequest"></a>`PersonnelExitRequest` | `objectId`、`sourceKey`、`sourceVersion`、`lastDay`、`requestId` |
+| <a id="msg-personnelexportdownloadrequest"></a>`PersonnelExportDownloadRequest` | `requestId`、`batchId`、`version`、`digest` |
+| <a id="msg-personnelexportquery"></a>`PersonnelExportQuery` | `requestId` |
+| <a id="msg-personnelexportreply"></a>`PersonnelExportReply` | `requestId`、`batchId`、`state`、`kind`、`version`、`digest`、`generatedAt`、`expiresAt`、`issue`、`rows uint32` |
+| <a id="msg-personnelexportrequest"></a>`PersonnelExportRequest` | `requestId`、`kind`、`roster PersonnelRosterQuery`、`payroll PersonnelPayrollQuery`、`fields string[]` |
 | <a id="msg-personnelfollowupclose"></a>`PersonnelFollowupClose` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`proofRef`、`requestId` |
 | <a id="msg-personnelfollowupcorrect"></a>`PersonnelFollowupCorrect` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`correctionKey`、`proofRef`、`differenceRef`、`requestId` |
 | <a id="msg-personnelfollowupdeliveryreceipt"></a>`PersonnelFollowupDeliveryReceipt` | `followupId`、`deliveryId`、`state`、`version`、`attempt`、`action` |
@@ -353,16 +671,46 @@
 | <a id="msg-personnelfollowupreceipt"></a>`PersonnelFollowupReceipt` | `followupId`、`edition`、`version`、`status`、`kind`、`routing`、`day`、`proofRef`、`priorId`、`correctionKey`、`deliveryState` |
 | <a id="msg-personnelfollowupreply"></a>`PersonnelFollowupReply` | `caseId`、`items PersonnelFollowupItem[]`、`notes PersonnelFollowupNote[]` |
 | <a id="msg-personnelfteperiod"></a>`PersonnelFtePeriod` | `first`、`last`、`value` |
+| <a id="msg-personnelimportbatchrequest"></a>`PersonnelImportBatchRequest` | `objectId`、`requestId`、`batchId`、`digest` |
+| <a id="msg-personnelimportconfirmrequest"></a>`PersonnelImportConfirmRequest` | `batch PersonnelImportBatchRequest`、`commandId`、`selection` |
+| <a id="msg-personnelimportfilereply"></a>`PersonnelImportFileReply` | `version`、`name`、`content bytes`、`digest` |
+| <a id="msg-personnelimportgroup"></a>`PersonnelImportGroup` | `key`、`state`、`caseId`、`revisionId`、`issue`、`rows uint32` |
+| <a id="msg-personnelimportgroupsreply"></a>`PersonnelImportGroupsReply` | `groups PersonnelImportGroup[]`、`state` |
+| <a id="msg-personnelimportpartrequest"></a>`PersonnelImportPartRequest` | `objectId`、`tab`、`format`、`version`、`mode`、`source`、`first`、`last`、`requestId`、`digest`、`part uint32`、`parts uint32`、`content bytes`、`mapping map<string>` |
+| <a id="msg-personnelimportprogressreply"></a>`PersonnelImportProgressReply` | `batchId`、`state`、`count uint32`、`errors uint32`、`eligible boolean`、`digest`、`expiresAt`、`receivedPart uint32`、`issue` |
+| <a id="msg-personnelimportqueryrequest"></a>`PersonnelImportQueryRequest` | `objectId`、`requestId` |
+| <a id="msg-personnelimportselectrequest"></a>`PersonnelImportSelectRequest` | `batch PersonnelImportBatchRequest`、`keys string[]`、`previous` |
+| <a id="msg-personnelimportselectionreply"></a>`PersonnelImportSelectionReply` | `selection`、`count uint32` |
+| <a id="msg-personnelimporttemplaterequest"></a>`PersonnelImportTemplateRequest` | `objectId`、`tab`、`format` |
 | <a id="msg-personnelissuereply"></a>`PersonnelIssueReply` | `caseId`、`revisionId`、`docketId`、`state`、`registration`、`login` |
 | <a id="msg-personnelissuerequest"></a>`PersonnelIssueRequest` | `draft PersonnelDraftRequest`、`registration`、`login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms PersonnelIssueTerms`、`requestId`、`confirmed boolean` |
 | <a id="msg-personnelissueterms"></a>`PersonnelIssueTerms` | `company`、`store`、`position`、`start`、`employment`、`probationEnd`、`noProbation boolean`、`supervisor`、`seat`、`exemptReason`、`payGroup`、`amount` |
+| <a id="msg-personnellegacyquery"></a>`PersonnelLegacyQuery` | `operation`、`draft PersonnelDraftRequest`、`term PersonnelTermRequest`、`transfer PersonnelTransferRequest`、`exit PersonnelExitRequest`、`rule PersonnelRuleRequest` |
+| <a id="msg-personnellegacyreceipt"></a>`PersonnelLegacyReceipt` | `commandId`、`requestId`、`outcome`、`caseId`、`revisionId`、`revisionNo`、`version`、`state`、`ruleId`、`acceptNo` |
 | <a id="msg-personnelmatchreply"></a>`PersonnelMatchReply` | `outcome`、`traceId`、`candidates PersonnelCandidates` |
 | <a id="msg-personnelmatchrequest"></a>`PersonnelMatchRequest` | `sourceKey`、`sourceVersion`、`objectId`、`traceId` |
 | <a id="msg-personnelmaterial"></a>`PersonnelMaterial` | `fileId`、`fileVersion`、`digest`、`extension` |
+| <a id="msg-personnelmaterialbody"></a>`PersonnelMaterialBody` | `content bytes`、`mediaType`、`extension` |
+| <a id="msg-personnelmovepayquery"></a>`PersonnelMovePayQuery` | `requestId`、`caseId` |
+| <a id="msg-personnelmovepayreply"></a>`PersonnelMovePayReply` | `before`、`after`、`unit`、`currency`、`payGroup`、`afterUnit`、`afterCurrency`、`afterPayGroup` |
+| <a id="msg-personnelmoverequest"></a>`PersonnelMoveRequest` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`kind`、`reason`、`amount`、`targetKey`、`targetVersion`、`payPolicyKey`、`target PersonnelMoveTarget` |
+| <a id="msg-personnelmovetarget"></a>`PersonnelMoveTarget` | `grade`、`company`、`objectId`、`departmentId`、`position`、`relation`、`payGroup`、`occupy boolean`、`exemptReason`、`transferType` |
+| <a id="msg-personnelnoterequest"></a>`PersonnelNoteRequest` | `target PersonnelRosterTarget`、`requestId`、`expectedVersion`、`updateMask`、`note`、`clear boolean`、`confirm boolean` |
+| <a id="msg-personnelpayrollquery"></a>`PersonnelPayrollQuery` | `month`、`company`、`bookId`、`payGroup`、`snapshot`、`page int32`、`size int32` |
+| <a id="msg-personnelpayrollreply"></a>`PersonnelPayrollReply` | `items PersonnelPayrollRow[]`、`issues string[]`、`people uint32`、`employments uint32`、`segments uint32`、`payable uint32`、`rows uint32`、`eligible boolean`、`snapshot` |
+| <a id="msg-personnelpayrollrow"></a>`PersonnelPayrollRow` | `personNo`、`staffNo`、`employmentNo`、`segmentNo`、`kind`、`company`、`store`、`worksite`、`orgId`、`orgVersion`、`position`、`share`、`fte`、`payGroup`、`payor`、`currency`、`first`、`last`、`monthFirst`、`monthLast`、`parentSegment`、`caseId`、`revisionId`、`approvalVersion`、`bookId`、`digest`、`nonPayable boolean` |
+| <a id="msg-personnelrelationrequest"></a>`PersonnelRelationRequest` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`reason`、`relation`、`occupy boolean`、`exemptReason`、`exemptSegments string[]` |
 | <a id="msg-personnelresolutionitem"></a>`PersonnelResolutionItem` | `targetType`、`targetKey`、`beforeRef`、`afterRef`、`originalNumber`、`correctedNumber` |
+| <a id="msg-personnelrosterentry"></a>`PersonnelRosterEntry` | `action`、`objectId`、`until`、`groupRestricted boolean` |
 | <a id="msg-personnelrosteritem"></a>`PersonnelRosterItem` | `key`、`name`、`personNo`、`staffNo`、`company`、`employmentNo`、`segmentNo`、`store`、`department`、`position`、`payGroup`、`relation`、`status`、`first`、`last`、`caseId`、`revisionNo`、`note`、`version`、`kind`、`appliedAt`、`cardTail` |
 | <a id="msg-personnelrosterquery"></a>`PersonnelRosterQuery` | `day`、`month`、`first`、`last`、`view`、`grain`、`page int32`、`size int32`、`orderBy`、`descending boolean`、`snapshot`、`name`、`personNo`、`staffNo`、`company`、`store`、`department`、`payGroup`、`relation`、`status`、`employmentNo`、`segmentNo` |
 | <a id="msg-personnelrosterreply"></a>`PersonnelRosterReply` | `items PersonnelRosterItem[]`、`snapshot`、`page int32`、`size int32`、`total int32`、`people int32`、`employments int32`、`segments int32`、`ftePeriods PersonnelFtePeriod[]` |
+| <a id="msg-personnelrostertarget"></a>`PersonnelRosterTarget` | `query PersonnelRosterQuery`、`key` |
+| <a id="msg-personnelrulerequest"></a>`PersonnelRuleRequest` | `source PersonnelMatchRequest`、`change RuleChange` |
+| <a id="msg-personnelrulereview"></a>`PersonnelRuleReview` | `ruleId`、`formKey`、`kind`、`subtype`、`state`、`policyId`、`revision`、`from`、`until` |
+| <a id="msg-personneltermrequest"></a>`PersonnelTermRequest` | `objectId`、`sourceKey`、`sourceVersion`、`effectiveOn`、`axis`、`requestId` |
+| <a id="msg-personneltransferrequest"></a>`PersonnelTransferRequest` | `objectId`、`sourceKey`、`sourceVersion`、`effectiveOn`、`requestId`、`draftCaseId` |
+| <a id="msg-personneluploadrequest"></a>`PersonnelUploadRequest` | `target PersonnelDraftRequest`、`fileName`、`content bytes` |
 | <a id="msg-profilebasisreply"></a>`ProfileBasisReply` | `personId`、`field`、`basis` |
 | <a id="msg-profilebasisrequest"></a>`ProfileBasisRequest` | `personId`、`field` |
 | <a id="msg-profilecurrentitem"></a>`ProfileCurrentItem` | `field`、`masked`、`profileId`、`edition`、`revisionId`、`commandId`、`activeFrom`、`activeUntil` |
@@ -397,6 +745,15 @@
 | <a id="msg-reschedulereadrequest"></a>`RescheduleReadRequest` | `caseId`、`requestId` |
 | <a id="msg-reschedulesubmitreply"></a>`RescheduleSubmitReply` | `caseId`、`revisionId`、`state` |
 | <a id="msg-reschedulesubmitrequest"></a>`RescheduleSubmitRequest` | `caseId`、`revisionId`、`day`、`reason`、`requestId` |
+| <a id="msg-rulechange"></a>`RuleChange` | `requestKey`、`guard`、`rule FixedRule`、`reason` |
+
+### S
+
+| 消息 | 字段 |
+| --- | --- |
+| <a id="msg-stewardchange"></a>`StewardChange` | `companyKey`、`memberIds uint32[]`、`expectedVersion`、`reason`、`requestKey`、`updateMask` |
+| <a id="msg-stewardlist"></a>`StewardList` | `memberIds uint32[]`、`version`、`needsBackup boolean`、`commandId` |
+| <a id="msg-stewardquery"></a>`StewardQuery` | `companyKey` |
 
 ### T
 
@@ -411,3 +768,4 @@
 | <a id="msg-workchoice"></a>`WorkChoice` | `id`、`name`、`business`、`orgId uint32`、`kind`、`code`、`brand` |
 | <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean` |
 | <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean` |
+| <a id="msg-workrules"></a>`WorkRules` | `guard`、`rules FixedRule[]`、`scopes WorkChoice[]`、`people WorkChoice[]`、`roles WorkChoice[]`、`reviews PersonnelRuleReview[]` |

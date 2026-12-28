@@ -38,8 +38,8 @@ export PLAT_DSN="postgres://perlab:${PGPASSWORD}@127.0.0.1:55529/plat_dev?sslmod
 unset PGPASSWORD
 go build -mod=readonly -o "$PER_LAB_BIN" ./app/admin/service/cmd/server
 case "${1:-all}" in
-    all) suite='TestPER0070(Movement|Roster|Entries|Visible|Imports)|TestPER0066Bindings|TestPERContractRoutes|TestPER0018Disabled17' ;;
-    imports) suite='TestPER0070Imports|TestPER0057FormalIntake|TestPER0059SameNameReorder|TestPER0060ReturnGroup' ;;
+    all) expected=10; suite='TestPER0072(Contract|Samples)|TestPER0070(Movement|Roster|Entries|Visible|Imports)|TestPER0066Bindings|TestPERContractRoutes|TestPER0018Disabled17' ;;
+    imports) expected=4; suite='TestPER0070Imports|TestPER0057FormalIntake|TestPER0059SameNameReorder|TestPER0060ReturnGroup' ;;
     *) echo '仅支持 all 或 imports' >&2; exit 1 ;;
 esac
 go test -tags perlive -mod=readonly -count=1 -v -timeout=30m -run "^($suite)$" ./app/admin/service/internal/server >"$root/check.log" 2>&1 || {
@@ -49,4 +49,4 @@ go test -tags perlive -mod=readonly -count=1 -v -timeout=30m -run "^($suite)$" .
 # 只有实际命中且没有跳过才交付，日志不保留请求和响应。
 grep -E '^--- PASS: |^ok[[:space:]]' "$root/check.log"
 if grep -q -- '--- SKIP:' "$root/check.log"; then exit 1; fi
-grep -q '^--- PASS: TestPER0070' "$root/check.log"
+[[ $(grep -c '^--- PASS: TestPER' "$root/check.log") == "$expected" ]]
