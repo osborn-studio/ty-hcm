@@ -47,7 +47,7 @@ func (q EntryReviews) decisions(ctx context.Context, tx *ent.Tx, docs []*ent.Hcm
 	var ids []int64
 	selected := map[int64]*ent.HcmPerDocket{}
 	for _, doc := range docs {
-		if needsEntryReview(doc) {
+		if doc.Stage != "ARRIVAL" {
 			ids = append(ids, doc.RevisionID)
 			selected[doc.RevisionID] = doc
 		}
@@ -62,6 +62,9 @@ func (q EntryReviews) decisions(ctx context.Context, tx *ent.Tx, docs []*ent.Hcm
 		return err
 	}
 	q.apply(selected, rows)
+	if len(selected) == 0 {
+		return nil
+	}
 	return q.currentCards(ctx, tx, selected)
 }
 
@@ -69,12 +72,23 @@ func (q EntryReviews) decisions(ctx context.Context, tx *ent.Tx, docs []*ent.Hcm
 func (q EntryReviews) apply(docs map[int64]*ent.HcmPerDocket, rows []*ent.HcmPerReview) {
 	byID := map[int64][]*ent.HcmPerReview{}
 	for _, row := range rows {
-		if CurrentEntryReviewer(docs[row.RevisionID], row) {
+		if _, ok := byID[row.RevisionID]; !ok {
+			byID[row.RevisionID] = nil
+		}
+		if row.State != "INVALID" && CurrentEntryReviewer(docs[row.RevisionID], row) {
 			byID[row.RevisionID] = append(byID[row.RevisionID], row)
 		}
 	}
 	for id, doc := range docs {
-		// 逐项入口只认 PASSED/CONFIRMED，旧照片核验已退役。
+		// 没有逐项填写的旧单沿用原件核看，有照片核验记录时仍须核经办。
+		if !needsEntryReview(doc) {
+			if history, ok := byID[id]; ok {
+				q.Complete[id] = legacyPhotos(doc, history)
+			}
+			delete(docs, id)
+			continue
+		}
+		// 有逐项填写的原单始终核对完整项目。
 		q.Complete[id] = q.reviewedModern(doc, byID[id])
 	}
 }

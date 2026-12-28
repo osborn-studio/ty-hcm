@@ -3,10 +3,12 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"entgo.io/ent/dialect/sql"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // ownerStamp 将核验人的实际成员、绑定和代次纳入本次核验集合摘要。
@@ -48,4 +50,29 @@ func (q EntryReviewCommand) activeReviews(ctx context.Context, tx *ent.Tx, rows 
 		u.Set(r.FieldObjectKey, sql.Expr("concat(object_key, '@', id)"))
 	}).Exec(ctx)
 	return current, err
+}
+
+// legacyPhotos 无逐项填写的旧登记仅识别完整七项签署，不允许以单个照片结论放行。
+func legacyPhotos(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview) bool {
+	var f FormContent
+	if json.Unmarshal(doc.Form, &f) != nil || f.Revision != doc.RevisionID {
+		return false
+	}
+	checked := map[per.PhotoField]bool{}
+	for _, row := range rows {
+		field := per.PhotoField(row.ObjectKey)
+		if reviewItemKey(field) == "" {
+			continue
+		}
+		// 本代每项须有唯一签署、来源和依据。
+		if checked[field] || row.State != "PASS" || row.CommandID <= 0 || row.Generation <= 0 || !digestOK(row.BasisDigest) {
+			return false
+		}
+		card := field == per.CardBank || field == per.CardHolder || field == per.CardNumber
+		if !sourceInFiles(row.SourceKey, doc, card) {
+			return false
+		}
+		checked[field] = true
+	}
+	return len(checked) == len(reviewPhotoItems)
 }

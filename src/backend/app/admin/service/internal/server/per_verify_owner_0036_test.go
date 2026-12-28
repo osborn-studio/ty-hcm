@@ -2,7 +2,11 @@
 package server_test
 
 import (
+	"encoding/json"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"testing"
 )
 
@@ -34,4 +38,44 @@ func TestPER0036VerifyOwnerStamp(t *testing.T) {
 	clearOffer36(t, v)
 	v.db.Client.HcmPerReview.Update().Where(hcmperreview.ObjectKey("phone")).ClearSetDigest().ExecX(v.ctx)
 	v.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 409)
+}
+
+// TestPER0036VerifyOwnerLegacy 旧格式登记有人工照片结论时同样不能沿用旧经办。
+func TestPER0036VerifyOwnerLegacy(t *testing.T) {
+	v := fullIntake36(t)
+	verifyPhotoFields36(t, v)
+	// 将实际核验结果映射到既有七项旧格式，保留来源和经办印记。
+	for _, spec := range photoSpec36 {
+		v.db.Client.HcmPerReview.Update().Where(hcmperreview.ObjectKey(spec.item)).SetObjectKey(string(spec.field)).SetState("PASS").SetVerdict("MATCH").ExecX(v.ctx)
+	}
+	var raw map[string]json.RawMessage
+	ensure(t, json.Unmarshal(v.d.Form, &raw))
+	for _, k := range []string{"offer", "comparisons", "pictures"} {
+		delete(raw, k)
+	}
+	body, err := json.Marshal(raw)
+	ensure(t, err)
+	v.d = v.db.Client.HcmPerDocket.UpdateOneID(v.d.ID).SetForm(body).SaveX(v.ctx)
+	q := approvalAction(v.draft, "SUBMIT")
+	v.reader.call(t, approvalPath+"preview", q, 200)
+	v.db.Client.HcmPerDocket.UpdateOneID(v.d.ID).AddOwnerEpoch(1).ExecX(v.ctx)
+	v.reader.call(t, approvalPath+"preview", q, 409)
+}
+
+// TestPER0036VerifyOwnerArrival 已批准的原件不因接手重新要求核验。
+func TestPER0036VerifyOwnerArrival(t *testing.T) {
+	v := fullIntake36(t)
+	verifyAllItems36(t, v)
+	clearOffer36(t, v)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, v.checker, sent)
+	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	db := v.db.Client
+	d := db.HcmPerDocket.UpdateOneID(v.d.ID).AddOwnerEpoch(1).SaveX(v.ctx)
+	q := data.EntryReviews{Store: v.store, Tenant: d.TenantID, Book: d.BookID, Complete: map[int64]bool{d.RevisionID: true}}
+	// 批准后的接手不会再走送审入口，直接复核同一原件门槛。
+	ensure(t, roles.AttemptTransaction(v.ctx, db, func(tx *ent.Tx) error { return q.Require(v.ctx, tx) }).Err)
+	if d.Stage != "ARRIVAL" || !q.Complete[d.RevisionID] {
+		t.Fatal("批准后接手不应重开核验")
+	}
 }
