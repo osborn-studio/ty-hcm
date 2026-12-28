@@ -194,8 +194,13 @@ func (in nameRefreshInput) refreshProfile(d *ent.HcmPerDocket) error {
 	if err != nil {
 		return ErrConflict
 	}
-	// 失效和重派同一事务提交，不推进审批步骤。
-	if err = in.expire(d, st.rows); err != nil {
+	return in.replaceProfileNames(d, st.rows, evidence.CommandID)
+}
+
+// replaceProfileNames 失效和重派同一事务提交，不推进审批步骤。
+func (in nameRefreshInput) replaceProfileNames(d *ent.HcmPerDocket, rows []*ent.HcmPerReview, command int64) error {
+	t := in.ticket
+	if err := in.expire(d, rows); err != nil {
 		return err
 	}
 	next, err := in.nextDocket(d)
@@ -203,5 +208,42 @@ func (in nameRefreshInput) refreshProfile(d *ent.HcmPerDocket) error {
 		return err
 	}
 	input := data.NameSourceInput{Docket: next, Store: in.store, At: t.Now}
-	return input.SettleProfileNames(t.ctx, t.Tx, evidence.CommandID)
+	return input.SettleProfileNames(t.ctx, t.Tx, command)
+}
+
+// profileRedispatchAllowed 只允许仍具全部在职工作更正资格的现任经办为本稿补派。
+func (t *approvalTicket) profileRedispatchAllowed() bool {
+	p, d := t.body.Profile, t.owners.docket
+	if p == nil || p.Field != "NAME" || d == nil || d.Kind != "IDENTITY" || d.RevisionID != t.row.ID || !t.currentOwner() || t.row.ApprovalState != "PENDING" {
+		return false
+	}
+	session := ProfileSession{x: t.workSession}
+	works, err := session.Works(p.Person, t.Now)
+	if err != nil || len(works) == 0 || t.profileCurrent(p) != nil {
+		return false
+	}
+	// 仅实际办理人符合身份与当前授权的同一完整来源可重派。
+	grants, err := session.Grants(p.Action, p.Subject, works, profileEditFields(p.Field))
+	if err != nil {
+		return false
+	}
+	for _, g := range grants {
+		if g.Covers(p.Action, profileWorkIDList(works)) && g.Independent(t.aliases, []string{p.Subject}) {
+			return true
+		}
+	}
+	return false
+}
+
+// reissueProfileNames 全组受阻才可按本稿当前资料重新派发，禁止部分重置已核结论。
+func (t *approvalTicket) reissueProfileNames(d *ent.HcmPerDocket, rows []*ent.HcmPerReview, command int64) error {
+	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now}
+	active, err := in.active(d)
+	if err != nil {
+		return err
+	}
+	if len(active) != len(rows) || len(rows) == 0 || in.store.Keys == nil {
+		return ErrConflict
+	}
+	return in.replaceProfileNames(d, active, command)
 }
