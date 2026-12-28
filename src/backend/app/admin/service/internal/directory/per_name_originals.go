@@ -177,7 +177,7 @@ func (a NameOriginals) RequireViewed(ctx context.Context, tx *ent.Tx, r per.View
 	return p.RequireViewed(ctx, tx, r)
 }
 
-// Files 与传输共用实时回避、当前组、来源及用途核准，不生成展示凭据。
+// Files 与传输共用实时回避、当前组、来源及用途核准，无件名单登记本次资料打开，不生成原件展示凭据。
 func (a NameOriginals) Files(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
 	p, err := a.packet(ctx, tx)
 	if err != nil {

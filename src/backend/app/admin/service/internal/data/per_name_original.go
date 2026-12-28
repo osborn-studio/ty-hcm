@@ -124,7 +124,8 @@ func (r ViewRepo) NameShown(ctx context.Context, t per.ViewTicket) error {
 // CanViewName 使用核实命令的完整回避和资格规则，核看状态必须由查阅流程随后另验。
 func (k NameCommand) CanViewName() error {
 	c := k.Check
-	c.Viewed, c.Allowed = false, true
+	// 核看资格与能否直接提交分开，已生成的证据号不参与资格判断。
+	c.Viewed, c.Allowed, c.Proof = false, true, 0
 	if k.Set.Check(c) != "SUPPLEMENT" {
 		return roles.ErrForbidden
 	}

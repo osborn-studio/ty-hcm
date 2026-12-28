@@ -81,13 +81,35 @@ func (b *nameCopyBatch) photoHistory(ctx context.Context, tx *ent.Tx, tenant int
 		return nil
 	}
 	// 不读证件内容，只取清除凭据和原始归属。
-	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(tenant), s.Item("ASSET"), s.Or(s.PersonIDIn(people...), s.CaseIDIn(cases...), s.IDIn(refs...))).
-		Select(s.FieldID, s.FieldPersonID, s.FieldCaseID, s.FieldEraseState, s.FieldEraseEpoch, s.FieldPurgedAt).All(ctx)
+	rows, err := photoStates(ctx, tx.HcmPerSecret.Query().Where(s.TenantID(tenant), s.Item("ASSET"), s.Or(s.PersonIDIn(people...), s.CaseIDIn(cases...), s.IDIn(refs...))))
 	if err != nil {
 		return err
 	}
 	b.classifyMissing(rows, owners)
 	return nil
+}
+
+// photoStates 批量核清除终态与密文载体是否一致，不把证件密文读入核对服务。
+func photoStates(ctx context.Context, q *ent.HcmPerSecretQuery) ([]*ent.HcmPerSecret, error) {
+	rows, err := q.Clone().Select(s.FieldID, s.FieldPersonID, s.FieldCaseID, s.FieldEraseState, s.FieldEraseEpoch, s.FieldPurgedAt).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var purged []int64
+	for _, r := range rows {
+		if r.EraseState == "PURGED" {
+			purged = append(purged, r.ID)
+		}
+	}
+	if len(purged) == 0 {
+		return rows, nil
+	}
+	// 仍有密文或对象地址时，清除日期不足以证明已清。
+	residual, err := q.Where(s.IDIn(purged...), s.Or(s.CipherNotNil(), s.ObjectKeyNotNil())).Exist(ctx)
+	if err != nil || residual {
+		return nil, roles.ErrConflict
+	}
+	return rows, nil
 }
 
 // classifyMissing 未收须有已办成的名册，清除须有对应的终态与完成时间。

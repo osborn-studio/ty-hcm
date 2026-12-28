@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -17,12 +18,16 @@ import (
 
 // roster28 测试替身只提供核准来源和号码，实际旧档和留证从数据库回读。
 type roster28 struct {
-	query CandidateQuery // 本次名单行的查重条件
-	deny  bool           // 当前授权是否被撤销
+	failed bool           // 名单读取故障
+	query  CandidateQuery // 本次名单行的查重条件
+	deny   bool           // 当前授权是否被撤销
 }
 
 // Query 复用名单行的受控号码。
 func (s *roster28) Query(context.Context, *ent.Tx, NameSourceInput) (CandidateQuery, error) {
+	if s.failed {
+		return CandidateQuery{}, roles.ErrConflict
+	}
 	return s.query, nil
 }
 
@@ -138,4 +143,110 @@ func requireSupplement28(t *testing.T, p NamePacket, proof NamePhotoProof) {
 		k.Verdict = verdict
 		require.Equal(t, "SUPPLEMENT", p.Command.Set.Check(k))
 	}
+}
+
+// TestPER0028RosterOpen 无件也要先打开本组资料，再由原核对人在本代写结论。
+func TestPER0028RosterOpen(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	_, err := p.Stamp(ctx, tx)
+	require.Error(t, err)
+	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
+	files, err := p.Originals(ctx, tx)
+	require.NoError(t, err)
+	require.Empty(t, files)
+	row := tx.HcmPerViewLog.Query().OnlyX(ctx)
+	require.Nil(t, row.AssetID)
+	require.Equal(t, "OPENED", row.Phase)
+	// 改变号码依据后，旧打开记录不可沿用。
+	tx.HcmPerIdentifier.Update().AddVersion(1).ExecX(ctx)
+	require.Error(t, p.RequireViewed(ctx, tx, p.Route))
+	_, err = p.Originals(ctx, tx)
+	require.NoError(t, err)
+	decideRoster28(t, ctx, tx, p)
+}
+
+// decideRoster28 在同一事务完成留证、验签和抢占。
+func decideRoster28(t *testing.T, ctx context.Context, tx *ent.Tx, p NamePacket) {
+	e, err := p.expected(ctx, tx)
+	require.NoError(t, err)
+	p.Command.Check = e.Check
+	id, err := p.Stamp(ctx, tx)
+	require.NoError(t, err)
+	p.Command.Check.Proof = id
+	require.NoError(t, p.Command.CanViewName())
+	p.Command.ProofFor = p.ProofFor
+	require.NoError(t, RecordName(ctx, tx, p.Command))
+	row := tx.HcmPerReview.GetX(ctx, p.Command.Review)
+	require.Equal(t, "DIFFERENT", *row.Verdict)
+	require.Equal(t, "PASSED", row.State)
+}
+
+// TestPER0028RosterDenied 无权、状态待查、旧档或本人有件时均不能按缺图记打开。
+func TestPER0028RosterDenied(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	// 资料在但来源无权，适配器即使交付空清单也必须拒绝。
+	secret := profileSecret(ctx, tx.Client(), ProfileAdoption{Tenant: 1, Person: p.Command.Check.Candidate, Field: "ASSET", Command: 1})
+	_, err := p.Originals(ctx, tx)
+	require.Error(t, err)
+	tx.HcmPerSecret.UpdateOneID(secret).SetEraseState("SEALED").AddEraseEpoch(1).ExecX(ctx)
+	_, err = p.Originals(ctx, tx)
+	require.Error(t, err)
+	tx.HcmPerSecret.UpdateOneID(secret).ClearPersonID().SetCaseID(p.Route.Case).SetEraseState("OPEN").ExecX(ctx)
+	_, err = p.Originals(ctx, tx)
+	require.Error(t, err)
+	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
+}
+
+// TestPER0028RosterPurge 仅完成清除且留有凭据的原件可作为缺件。
+func TestPER0028RosterPurge(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query}
+	g.Set.Rows[0].Photo = "PURGED"
+	secret := profileSecret(ctx, tx.Client(), ProfileAdoption{Tenant: 1, Person: p.Command.Check.Candidate, Field: "ASSET", Command: 1})
+	tx.HcmPerSecret.UpdateOneID(secret).SetEraseState("PURGED").AddEraseEpoch(1).ExecX(ctx)
+	_, err := NamePhotoProofFor(ctx, tx, g, p.Command.Check.Candidate)
+	require.Error(t, err)
+	tx.HcmPerSecret.UpdateOneID(secret).SetPurgedAt(time.Now()).ClearCipher().ExecX(ctx)
+	proof, err := NamePhotoProofFor(ctx, tx, g, p.Command.Check.Candidate)
+	require.NoError(t, err)
+	require.True(t, proof.MissingProof)
+}
+
+// TestPER0028EntryMissing 入职单本人没有新证时不允许借名单例外通过。
+func TestPER0028EntryMissing(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	tx.HcmPerDocket.UpdateOneID(tx.HcmPerDocket.Query().Where(docket.RevisionID(7)).OnlyIDX(ctx)).SetKind("ENTRY").ExecX(ctx)
+	_, err := p.Originals(ctx, tx)
+	require.Error(t, err)
+	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
+}
+
+// TestPER0028RosterRevoked 首次打开后撤权、失去池行或名单读取失败，不能沿用凭据。
+func TestPER0028RosterRevoked(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	_, err := p.Originals(ctx, tx)
+	require.NoError(t, err)
+	src, _, err := NameSourceForReview(ctx, tx.Client(), tx.HcmPerReview.GetX(ctx, p.Command.Review))
+	require.NoError(t, err)
+	current := src.(*roster28)
+	current.deny = true
+	require.Error(t, p.RequireViewed(ctx, tx, p.Route))
+	current.deny = false
+	// 实际来源重读失败不可视作从未收取。
+	current.failed = true
+	require.Error(t, p.RequireViewed(ctx, tx, p.Route))
+	current.failed = false
+	p.Repo.Pool = func(context.Context, *ent.Tx, per.ViewGrant) error { return roles.ErrForbidden }
+	require.Error(t, p.RequireViewed(ctx, tx, p.Route))
+}
+
+// TestPER0028RosterResidual 清除日期与仍有密文互相矛盾时必须停在待查。
+func TestPER0028RosterResidual(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query}
+	g.Set.Rows[0].Photo = "PURGED"
+	secret := profileSecret(ctx, tx.Client(), ProfileAdoption{Tenant: 1, Person: p.Command.Check.Candidate, Field: "ASSET", Command: 1})
+	tx.HcmPerSecret.UpdateOneID(secret).SetEraseState("PURGED").SetPurgedAt(time.Now()).AddEraseEpoch(1).ExecX(ctx)
+	_, err := NamePhotoProofFor(ctx, tx, g, p.Command.Check.Candidate)
+	require.Error(t, err)
 }

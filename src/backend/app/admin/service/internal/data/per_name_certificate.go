@@ -25,11 +25,14 @@ type NamePacket struct {
 	Command NameCommand    // 整组候选和本项意见
 }
 
-// Originals 只返回经当前任务、候选、用途和完整资料权限核准的定位，不写核看记录。
+// Originals 只返回经当前任务、候选、用途和完整资料权限核准的定位，无件名单仅登记资料打开记录。
 func (p NamePacket) Originals(ctx context.Context, tx *ent.Tx) ([]per.Original, error) {
 	frame, err := p.nameBatch(ctx, tx)
 	if err != nil {
 		return nil, err
+	}
+	if frame.roster != nil {
+		return nil, frame.openRoster(ctx)
 	}
 	return frame.set.Files, nil
 }
@@ -39,6 +42,9 @@ func (p NamePacket) viewed(ctx context.Context, tx *ent.Tx) ([]string, error) {
 	frame, err := p.nameBatch(ctx, tx)
 	if err != nil || frame.digest != p.Command.Check.Set {
 		return nil, roles.ErrConflict
+	}
+	if frame.roster != nil {
+		return frame.rosterHistory(ctx)
 	}
 	return frame.nameHistory(ctx)
 }
