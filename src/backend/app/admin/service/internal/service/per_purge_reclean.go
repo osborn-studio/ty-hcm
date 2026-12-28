@@ -53,16 +53,8 @@ func (j PersonnelReclean) latest(ctx context.Context, tx *ent.Tx, key per.PurgeK
 	if err != nil || latest != j.Proof.Through {
 		return data.RestoreProof{}, data.ErrPurgePending
 	}
-	if j.confirmEvent(ctx, tx, key, j.Proof.Seal.Version) != nil || j.confirmEvent(ctx, tx, key, j.Proof.Receipt.Version) != nil {
-		return data.RestoreProof{}, data.ErrPurgePending
+	if err = j.Proof.VerifyJournal(ctx, tx, j.Journal); err != nil {
+		return data.RestoreProof{}, err
 	}
 	return j.Proof, nil
-}
-
-// confirmEvent 核对外部连续副本已有该对象版本的既有事件。
-func (j PersonnelReclean) confirmEvent(ctx context.Context, tx *ent.Tx, key per.PurgeKey, version int64) error {
-	if err := j.Journal.Confirm(ctx, tx, key, version); err != nil {
-		return errors.Join(data.ErrPurgePending, err)
-	}
-	return nil
 }

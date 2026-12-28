@@ -19,8 +19,8 @@ type PurgeJournal interface {
 	Current(ctx context.Context, tx *ent.Tx, tenant int64) (int64, error)
 	// Append 每批复制递增一个连续序号，返回该批回执水位，必须能由 Current 和 Confirm 独立查证。
 	Append(ctx context.Context, tx *ent.Tx, event PurgeEvent) (int64, error)
-	// Confirm 校对对象版本事件已在连续副本内。
-	Confirm(ctx context.Context, tx *ent.Tx, key per.PurgeKey, version int64) error
+	// Confirm 按对象和版本回读全部批次。指定水位时须只返回精确匹配的该批。
+	Confirm(context.Context, *ent.Tx, PurgeReceipt) ([]PurgeEvent, error)
 }
 
 // purgeEventValid 限定进入副本的事件只含固定阶段和有效撤用引用。
@@ -63,16 +63,15 @@ func PurgeVerifyRecord(journal PurgeJournal) func(context.Context, *ent.Tx, Purg
 		if journal == nil {
 			return ErrPurgePending
 		}
-		if err := journal.Confirm(ctx, tx, event.Key, event.Version); err != nil {
-			return errors.Join(ErrPurgePending, err)
-		}
-		return nil
+		_, err := readBatches(ctx, tx, journal, PurgeReceipt{Key: event.Key, Version: event.Version, Stage: event.Stage})
+		return err
 	}
 }
 
 // purgeEventBatches 按固定大小拆分撤用清单，超过单批不再拒绝整件。
 func purgeEventBatches(event PurgeEvent) []PurgeEvent {
 	const batchSize = 16
+	event.Part, event.Total = 1, max(1, (len(event.Revoked)+batchSize-1)/batchSize)
 	if len(event.Revoked) <= batchSize {
 		event.Revoked = append([]PurgeUse(nil), event.Revoked...)
 		return []PurgeEvent{event}
@@ -80,6 +79,7 @@ func purgeEventBatches(event PurgeEvent) []PurgeEvent {
 	out := make([]PurgeEvent, 0, (len(event.Revoked)+batchSize-1)/batchSize)
 	for _, batch := range chunkPurgeUses(event.Revoked, batchSize) {
 		item := event
+		item.Part = len(out) + 1
 		item.Revoked = batch
 		out = append(out, item)
 	}
@@ -118,6 +118,8 @@ func appendPurgeBatch(ctx context.Context, tx *ent.Tx, journal PurgeJournal, bat
 	if err != nil || before <= 0 {
 		return errors.Join(ErrPurgePending, err)
 	}
+	batch.Through = before + 1
+	want := batch.Receipt()
 	receipt, err := journal.Append(ctx, tx, batch)
 	if err != nil || receipt <= before || receipt != before+1 {
 		return errors.Join(ErrPurgePending, err)
@@ -127,5 +129,9 @@ func appendPurgeBatch(ctx context.Context, tx *ent.Tx, journal PurgeJournal, bat
 	if err != nil || latest != receipt {
 		return errors.Join(ErrPurgePending, err)
 	}
-	return journal.Confirm(ctx, tx, batch.Key, batch.Version)
+	stored, err := journal.Confirm(ctx, tx, want)
+	if err != nil || len(stored) != 1 || stored[0].Receipt() != want {
+		return ErrPurgePending
+	}
+	return nil
 }

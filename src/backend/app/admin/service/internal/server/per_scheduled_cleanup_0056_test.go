@@ -23,12 +23,12 @@ type journalServer56 struct {
 	purgefixture.Inventory // 逐件合成盘点
 	mu                     sync.Mutex
 	latest                 int64
-	events                 map[per.PurgeKey]map[int64]bool
+	events                 map[per.PurgeKey]map[int64][]data.PurgeEvent
 }
 
 // newJournalServer56 从有效水位开始接收事件。
 func newJournalServer56() *journalServer56 {
-	return &journalServer56{latest: 1, events: map[per.PurgeKey]map[int64]bool{}}
+	return &journalServer56{latest: 1, events: map[per.PurgeKey]map[int64][]data.PurgeEvent{}}
 }
 
 // Current 返回当前连续水位。
@@ -43,21 +43,24 @@ func (j *journalServer56) Append(_ context.Context, _ *ent.Tx, event data.PurgeE
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.events[event.Key] == nil {
-		j.events[event.Key] = map[int64]bool{}
+		j.events[event.Key] = map[int64][]data.PurgeEvent{}
 	}
-	j.events[event.Key][event.Version] = true
+	j.events[event.Key][event.Version] = append(j.events[event.Key][event.Version], event)
 	j.latest++
 	return j.latest, nil
 }
 
-// Confirm 只有已记录版本的回执核对通过。
-func (j *journalServer56) Confirm(_ context.Context, _ *ent.Tx, key per.PurgeKey, version int64) error {
+// Confirm 仅返回相同对象和版本的真实批次。
+func (j *journalServer56) Confirm(_ context.Context, _ *ent.Tx, q data.PurgeReceipt) ([]data.PurgeEvent, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if !j.events[key][version] {
-		return data.ErrPurgePending
+	var out []data.PurgeEvent
+	for _, e := range j.events[q.Key][q.Version] {
+		if q.Through == 0 || q.Through == e.Through {
+			out = append(out, e)
+		}
 	}
-	return nil
+	return out, nil
 }
 
 // cleanup56 一次经 HTTP 终止的合成入职及清除前证卡快照。

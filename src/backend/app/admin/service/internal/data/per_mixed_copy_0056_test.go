@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -126,6 +127,13 @@ func TestPER0056PreserveProductionGuard(t *testing.T) {
 // productionGuard56 以合成的连续副本装配真实清除守卫。
 func (f *trial56) productionGuard56() {
 	journal := &batchJournal56{latest: 1}
+	row := f.row()
+	key := per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item}
+	e := PurgeEvent{Key: key, Version: row.Version, Stage: "MIXED", Part: 1, Total: 1, Through: 1}
+	for _, use := range f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(row.ID)).AllX(f.ctx) {
+		e.Revoked = append(e.Revoked, PurgeUse{1, use.ID, use.Version - 1})
+	}
+	journal.events = []PurgeEvent{e}
 	f.repo.Guard = purgeGuardWith(journal, false)
 	f.repo.Journal = journal
 	f.repo.Record = purgeRecordWith(journal)

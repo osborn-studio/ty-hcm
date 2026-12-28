@@ -27,6 +27,9 @@ type PurgeRepo struct {
 // PurgeEvent 不含原文、文件路径、摘要或标记。撤用按每份用途和原版防重。
 // 删除意图按对象和代次唯一，封止后重判的尝试另按行版区分。
 type PurgeEvent struct {
+	Part    int          // 批序，从一开始
+	Total   int          // 本事件批数
+	Through int64        // 该批对应的库外连续序号
 	Key     per.PurgeKey // 资料及代次
 	Version int64        // 转换后的行版
 	Stage   string       // 关闭用途、混件告警、封闭、投递、回封或清除
@@ -133,10 +136,7 @@ func (p *purgeTxn) verifyJournal(ctx context.Context) error {
 	if p.repo.Journal == nil || p.row.EraseState == "OPEN" {
 		return nil
 	}
-	if err := p.repo.Journal.Confirm(ctx, p.Tx, p.key, p.row.Version); err != nil {
-		return errors.Join(ErrPurgePending, err)
-	}
-	return nil
+	return p.confirmState(ctx)
 }
 
 // purgeCarrier 已清除行不能残存任何载体，其他行必须恰有一种载体。

@@ -17,18 +17,18 @@ import (
 
 // journal56 是测试用连续事件副本，记录每次事件并核对对象版本。
 type journal56 struct {
-	purgefixture.Inventory                                 // 逐件合成盘点
-	mu                     sync.Mutex                      // 保护并发测试的连续水位。
-	latest                 int64                           // 企业最新可信水位。
-	fail                   bool                            // 模拟副本不可用或进度缺口。
-	events                 map[per.PurgeKey]map[int64]bool // 已复制事件的对象版本。
-	appends                int                             // 本次实际复制事件数。
-	stages                 map[string]int                  // 按阶段统计已复制事件数。
+	purgefixture.Inventory                                              // 逐件合成盘点
+	mu                     sync.Mutex                                   // 保护并发测试的连续水位。
+	latest                 int64                                        // 企业最新可信水位。
+	fail                   bool                                         // 模拟副本不可用或进度缺口。
+	events                 map[per.PurgeKey]map[int64][]data.PurgeEvent // 已复制事件的对象版本。
+	appends                int                                          // 本次实际复制事件数。
+	stages                 map[string]int                               // 按阶段统计已复制事件数。
 }
 
 // newJournal56 从指定水位开始，初始无事件。
 func newJournal56(latest int64) *journal56 {
-	return &journal56{latest: latest, events: map[per.PurgeKey]map[int64]bool{}, stages: map[string]int{}}
+	return &journal56{latest: latest, events: map[per.PurgeKey]map[int64][]data.PurgeEvent{}, stages: map[string]int{}}
 }
 
 // Current 只有连续可用的副本才返回最新水位。
@@ -51,10 +51,10 @@ func (j *journal56) Append(_ context.Context, _ *ent.Tx, event data.PurgeEvent) 
 	// 同一对象按版本登记既有回执，再推进连续水位。
 	byVersion := j.events[event.Key]
 	if byVersion == nil {
-		byVersion = map[int64]bool{}
+		byVersion = map[int64][]data.PurgeEvent{}
 		j.events[event.Key] = byVersion
 	}
-	byVersion[event.Version] = true
+	byVersion[event.Version] = append(byVersion[event.Version], event)
 	j.latest++
 	j.appends++
 	j.stages[event.Stage]++
@@ -68,26 +68,31 @@ func (j *journal56) stageCount(stage string) int {
 	return j.stages[stage]
 }
 
-// Confirm 只有该对象版本已在连续副本中才通过。
-func (j *journal56) Confirm(_ context.Context, _ *ent.Tx, key per.PurgeKey, version int64) error {
+// Confirm 仅回读实际存入的批次。
+func (j *journal56) Confirm(_ context.Context, _ *ent.Tx, q data.PurgeReceipt) ([]data.PurgeEvent, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.fail || !j.events[key][version] {
-		return data.ErrPurgePending
+	if j.fail {
+		return nil, data.ErrPurgePending
 	}
-	return nil
+	var out []data.PurgeEvent
+	for _, e := range j.events[q.Key][q.Version] {
+		if q.Through == 0 || e.Through == q.Through {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }
 
-// seed 将既有回执版本加入合成副本，不推进企业最新水位。
-func (j *journal56) seed(key per.PurgeKey, versions ...int64) {
+// seed 恢复或重试用例提供独立的既有事件，不推进当前水位。
+func (j *journal56) seed(e data.PurgeEvent, through int64) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.events[key] == nil {
-		j.events[key] = map[int64]bool{}
+	e.Part, e.Total, e.Through = 1, 1, through
+	if j.events[e.Key] == nil {
+		j.events[e.Key] = map[int64][]data.PurgeEvent{}
 	}
-	for _, v := range versions {
-		j.events[key][v] = true
-	}
+	j.events[e.Key][e.Version] = []data.PurgeEvent{e}
 }
 
 // TestPER0056ScheduledPending 未接入库外副本时不得清除，返回待处理而非成功。
@@ -130,7 +135,7 @@ func TestPER0056ScheduledJournalGap(t *testing.T) {
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: journal}); err == nil {
 		t.Fatal("先建立封闭回执失败")
 	}
-	journal.events = map[per.PurgeKey]map[int64]bool{}
+	journal.events = map[per.PurgeKey]map[int64][]data.PurgeEvent{}
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.Add(time.Second), Journal: journal}); !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil {
 		t.Fatalf("回执缺失仍清除：%v", err)
 	}
@@ -172,7 +177,7 @@ func TestPER0056ScheduledDeletingProbe(t *testing.T) {
 		SetObjectKey("synthetic-external").ExecX(f.ctx)
 	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(time.Now().UTC()).ExecX(f.ctx)
 	row := f.row56()
-	f.journal.seed(per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}, row.Version)
+	f.journal.seed(data.PurgeEvent{Key: per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}, Version: row.Version, Stage: "DELETING"}, 1)
 	// 对比缺锁和已持锁两次重试，第一次不得消费原意图。
 	storage := &storage56{}
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage}); err == nil || storage.probes != 0 || f.row56().EraseState != "DELETING" {
@@ -332,7 +337,10 @@ func TestPER0056ScheduledInvalidReceipt(t *testing.T) {
 func TestPER0056ScheduledClosedReady(t *testing.T) {
 	f := dueFacts56(t)
 	f.write56(t)
-	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).ExecX(f.ctx)
+	old := f.db.HcmPerRetention.Query().Where(u.SecretID(f.ref.ID)).OnlyX(f.ctx)
+	old.Update().SetState("CLOSED").SetClosedAt(purgeDueLast).AddVersion(1).ExecX(f.ctx)
+	key := per.PurgeKey{Tenant: 1, ID: f.ref.ID, UID: f.ref.UID, Item: f.ref.Item}
+	f.journal.seed(data.PurgeEvent{Key: key, Version: f.ref.Version, Stage: "CLOSED", Revoked: []data.PurgeUse{{Tenant: 1, ID: old.ID, Version: old.Version}}}, 1)
 	if done, err := f.runDue56(t); err != nil || done != 1 || f.row56().EraseState != "PURGED" {
 		t.Fatalf("已无开放用途的可清件遗漏 %d %v %s", done, err, f.row56().EraseState)
 	}
@@ -404,5 +412,15 @@ func TestPER0056PartialInventory(t *testing.T) {
 	f.journal.Missing = per.TemporaryUpload
 	if n, err := f.runDue56(t); n != 0 || !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil || f.journal.appends != 0 {
 		t.Fatal("盘点缺项仍清除", n, err)
+	}
+}
+
+// TestPER0056MissingPrior 已关闭用途在副本没有历史撤权时不得封底。
+func TestPER0056MissingPrior(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).AddVersion(1).ExecX(f.ctx)
+	if n, err := f.runDue56(t); n != 0 || !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil || f.journal.appends != 0 {
+		t.Fatal("缺历史撤权仍封底", n, err)
 	}
 }

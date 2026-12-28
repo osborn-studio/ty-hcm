@@ -37,7 +37,10 @@ func (r PurgeRepo) mixedDueRef(ctx context.Context, k per.PurgeKey, version int6
 		return false, errSecret
 	}
 	plan, err := p.inspect(ctx)
-	if err != nil || len(plan.revoke) > 0 {
+	if err != nil {
+		return false, err
+	}
+	if len(plan.revoke) > 0 {
 		return false, errSecret
 	}
 	return plan.mixed, nil

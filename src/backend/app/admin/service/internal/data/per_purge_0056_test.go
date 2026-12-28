@@ -228,8 +228,18 @@ func (j *batchJournal56) Append(_ context.Context, _ *ent.Tx, event PurgeEvent) 
 	return j.latest, nil
 }
 
-// Confirm 测试事件副本视为连续可核。
-func (j *batchJournal56) Confirm(context.Context, *ent.Tx, per.PurgeKey, int64) error { return nil }
+// Confirm 从独立存放的事件返回对应版本或指定水位。
+func (j *batchJournal56) Confirm(_ context.Context, _ *ent.Tx, q PurgeReceipt) ([]PurgeEvent, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var out []PurgeEvent
+	for _, v := range j.events {
+		if v.Key == q.Key && v.Version == q.Version && (q.Through == 0 || q.Through == v.Through) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
 
 // TestPER0056ManyUsesBatch 同一原件超过 16 份用途仍需分批复制撤用清单并完成封闭。
 func TestPER0056ManyUsesBatch(t *testing.T) {
@@ -279,5 +289,28 @@ func assertManyUses56(t *testing.T, f *trial56, journal *batchJournal56, extra i
 	// 事件复制完成后不得残留开放用途。
 	if n := f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(f.q.Ref.ID), u.State("OPEN")).CountX(f.ctx); n != 0 {
 		t.Fatalf("仍有未关闭用途 %d", n)
+	}
+}
+
+// duplicateBatch56 保持水位递增，但把第一批内容重复存入第二批。
+type duplicateBatch56 struct{ *batchJournal56 }
+
+// Append 故意错存撤权清单，不能用同版旧回执完成新批。
+func (j duplicateBatch56) Append(ctx context.Context, tx *ent.Tx, e PurgeEvent) (int64, error) {
+	if len(j.events) > 0 {
+		e.Revoked = j.events[0].Revoked
+	}
+	return j.batchJournal56.Append(ctx, tx, e)
+}
+
+// TestPER0056DuplicatedBatch 同版多批的第二批内容错误必须回滚本地撤权。
+func TestPER0056DuplicatedBatch(t *testing.T) {
+	f := fixture56(t)
+	addManyUses56(t, f, 24)
+	j := duplicateBatch56{&batchJournal56{latest: 1}}
+	f.repo.Record = purgeRecordWith(j)
+	_, err := f.repo.Seal(f.ctx, f.q.Ref)
+	if !errors.Is(err, ErrPurgePending) || f.row().EraseState != "OPEN" || f.repo.Store.DB.HcmPerRetention.Query().Where(u.State("OPEN")).CountX(f.ctx) != 25 {
+		t.Fatal("重复批仍封底或丢失用途", err)
 	}
 }

@@ -58,7 +58,11 @@ func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
 	if err != nil || len(decisions) != len(rows) {
 		return purgePlan{}, errSecret
 	}
-	return (useRules{p.scope, p.key.Epoch}).evaluate(rows, decisions, held)
+	plan, err := (useRules{p.scope, p.key.Epoch}).evaluate(rows, decisions, held)
+	if err == nil && plan.ready && p.key.Epoch == 0 {
+		err = p.checkPrior(ctx, rows)
+	}
+	return plan, err
 }
 
 // purgeUses 只把本次锁定的用途定位传给期限计算方。

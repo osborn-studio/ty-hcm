@@ -29,7 +29,8 @@ func recleanReady56(t *testing.T) *recleanCase56 {
 	}
 	proof := recleanProof56(retention, f.ref.UID)
 	journal := newJournal56(proof.Through)
-	journal.seed(proof.Seal.Key, proof.Seal.Version, proof.Receipt.Version)
+	journal.seed(proof.Seal, proof.Through-1)
+	journal.seed(proof.Receipt, proof.Through)
 	gate := func(context.Context) error { return nil }
 	f.restore56(original, retention)
 	return &recleanCase56{f: f, proof: proof, journal: journal, gate: gate}
