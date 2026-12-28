@@ -65,6 +65,7 @@ const (
 
 // PurgeOrder 仅供内部对象适配器使用，行版本同时区分同一意图下已封止的投递。
 type PurgeOrder struct {
+	Replay  bool        `json:"-"` // 已提交清除回执的幂等回读
 	Key     PurgeKey    `json:"-"` // 唯一删除意图
 	Version int64       // 本次投递版本
 	Object  string      `json:"-"` // 不可复用版本键
@@ -81,3 +82,17 @@ const (
 	PurgeAbsent                     // 确认已删或确切版本已不存在
 	PurgeRefused                    // 确定未发或遭拒，且此前请求已封止
 )
+
+// PurgeSubject 标定持锁盘点对象，状态变化后需重新获取证据。
+type PurgeSubject struct {
+	Key     PurgeKey // 对象及代次
+	Version int64    // 当前行版本
+}
+
+// PurgeFinding 每一处独立给出核验结论，未知、重复和无法追溯均不放行。
+type PurgeFinding struct {
+	Subject  PurgeSubject  // 盘点对象
+	Location PurgeLocation // 单一去向
+	Result   string        // ABSENT、CLEARED、INDEPENDENT 或待本次清除的原载体
+	Proof    string        // 受控证明引用
+}

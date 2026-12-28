@@ -37,7 +37,7 @@ func TestPER0056Dispatch(t *testing.T) {
 	f := mixed56(t)
 	ctx, db := f.ctx, f.repo.Store.DB
 	now := time.Date(2026, 12, 27, 15, 59, 0, 0, time.UTC)
-	job := MixedJob{Repo: f.repo, Department: leader56, now: func() time.Time { return now }}
+	job := MixedJob{Repo: f.repo, department: leader56, now: func() time.Time { return now }}
 	if job.Run(viewer.WithMember(ctx, 7, 1), f.q.Ref) == nil {
 		t.Fatal("请求冒充后台任务")
 	}
@@ -70,7 +70,7 @@ func (f *trial56) runMixed56(t *testing.T, job MixedJob, want int) {
 func TestPER0056MissingOwner(t *testing.T) {
 	f := mixed56(t)
 	f.repo.Store.DB.OrgUnit.UpdateOneID(1).ClearLeaderID().ExecX(f.ctx)
-	job := MixedJob{Repo: f.repo, Department: leader56}
+	job := MixedJob{Repo: f.repo, department: leader56}
 	if job.Run(f.ctx, f.q.Ref) == nil || f.repo.Store.DB.HcmPerDelivery.Query().ExistX(f.ctx) {
 		t.Fatal("无负责人仍已投递")
 	}

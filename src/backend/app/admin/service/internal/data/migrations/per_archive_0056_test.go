@@ -16,19 +16,21 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // archiveTrial56 迁出和清除共用同一份合成原件及专库。
 type archiveTrial56 struct {
-	db     *sql.DB            // 保护库
-	piece  PERPiece           // 已签发原件
-	vault  *envelope.Envelope // 合成迁出验读设施
-	file   archiveFile8       // 隔离目录
-	repo   data.PurgeRepo     // 实际清除事务
-	ref    data.SecretRef     // 封存定位
-	events data.RestoreProof  // 已成功提交的测试事件
-	fail   string             // 模拟清单落账失败
+	db      *sql.DB            // 保护库
+	piece   PERPiece           // 已签发原件
+	vault   *envelope.Envelope // 合成迁出验读设施
+	file    archiveFile8       // 隔离目录
+	repo    data.PurgeRepo     // 实际清除事务
+	ref     data.SecretRef     // 封存定位
+	journal archiveJournal56   // 独立按水位保存的迁出回执
+	events  data.RestoreProof  // 已成功提交的测试事件
+	fail    string             // 模拟清单落账失败
 }
 
 // moved56 从兼容库迁出，安装保护后才允许保存期任务接手。
@@ -72,17 +74,23 @@ func (a *archiveTrial56) configure(t *testing.T, approval *PERApproval) {
 	checkOK(t, err)
 	// 共享已由测试框架管理生命周期的专库连接。
 	db := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.Postgres, a.db)))
-	a.repo = data.PurgeRepo{Store: data.SecretRepo{DB: db, Keys: ring}, Clock: data.RetentionRepo{}, Record: a.record,
+	a.repo = data.PurgeRepo{Journal: &a.journal, Inventory: purgefixture.Inventory{}, Store: data.SecretRepo{DB: db, Keys: ring}, Clock: data.RetentionRepo{}, Record: a.record,
 		Guard: func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
 			return per.PurgeScope{Certificate: true, Verified: true, Locations: per.AllPurgeLocations}, nil
 		}}
 }
 
 // record 验证只有成功封闭与清除事件能够提交。
-func (a *archiveTrial56) record(_ context.Context, _ *ent.Tx, event data.PurgeEvent) error {
+func (a *archiveTrial56) record(ctx context.Context, tx *ent.Tx, event data.PurgeEvent) error {
 	if a.fail == event.Stage {
 		return errPERGate
 	}
+	// 迁出已封闭的唯一用途无新增撤权，实际流水只需一批。
+	event.Part, event.Total, event.Through = 1, 1, int64(len(a.journal.events))+2
+	if _, err := a.journal.Append(ctx, tx, event); err != nil {
+		return err
+	}
+	// 分别保留两次原始事件用于签名清单。
 	switch event.Stage {
 	case "SEALED":
 		a.events.Seal = event
@@ -269,4 +277,38 @@ func (a *archiveTrial56) verify(t *testing.T) bool {
 	checkOK(t, err)
 	defer cleanup.Finish(tx.Rollback)
 	return a.piece.verified(t.Context(), tx, a.vault, a.ref.ID)
+}
+
+// archiveJournal56 迁出件每次重新开库仍从独立流水回读，不从清除状态推断。
+type archiveJournal56 struct {
+	events []data.PurgeEvent // 从初始水位一之后逐批接收
+}
+
+// Current 本例仅有企业一。
+func (j *archiveJournal56) Current(_ context.Context, _ *ent.Tx, tenant int64) (int64, error) {
+	if tenant != 1 {
+		return 0, errPERGate
+	}
+	return int64(len(j.events)) + 1, nil
+}
+
+// Append 对照实际迁出事件形态及连续水位。
+func (j *archiveJournal56) Append(ctx context.Context, tx *ent.Tx, e data.PurgeEvent) (int64, error) {
+	n, err := j.Current(ctx, tx, e.Key.Tenant)
+	if err != nil || e.Through != n+1 || e.Part != 1 || e.Total != 1 || len(e.Revoked) != 0 {
+		return 0, errPERGate
+	}
+	j.events = append(j.events, e)
+	return e.Through, nil
+}
+
+// Confirm 按实际写入的对象、代次、行版和水位回读。
+func (j *archiveJournal56) Confirm(_ context.Context, _ *ent.Tx, q data.PurgeReceipt) ([]data.PurgeEvent, error) {
+	var out []data.PurgeEvent
+	for _, e := range j.events {
+		if q.Key == e.Key && (q.Version == 0 || q.Version == e.Version) && (q.Stage == "" || q.Stage == e.Stage) && (q.Through == 0 || q.Through == e.Through) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }

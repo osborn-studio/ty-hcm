@@ -17,7 +17,12 @@ func (f *trial56) restored56(t *testing.T) (*ent.HcmPerSecret, *RestoreProof) {
 	old := f.row()
 	use := f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(old.ID)).OnlyX(f.ctx)
 	copy := &RestoreProof{Through: 43}
-	f.repo.Record = copy.record56
+	f.repo.Record = func(ctx context.Context, tx *ent.Tx, e PurgeEvent) error {
+		if err := f.record(ctx, tx, e); err != nil {
+			return err
+		}
+		return copy.record56(ctx, tx, e)
+	}
 	// 两次真实提交成功后才将事件副本用于还原。
 	order, err := f.repo.Prepare(f.ctx, f.seal(t))
 	if err != nil || order.Action != per.PurgeDone || f.hasCipher() {

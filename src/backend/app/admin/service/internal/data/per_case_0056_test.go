@@ -11,6 +11,7 @@ import (
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 )
 
 // trial56 手动给定按用途核定的结论，用于模拟暂缓和副本水位变化。
@@ -30,7 +31,7 @@ func fixture56(t *testing.T) *trial56 {
 	ctx, r, _ := editions19(t)
 	f := &trial56{ctx: ctx, q: write19(t, ctx, r, []byte("synthetic-private"))}
 	f.scope = per.PurgeScope{Certificate: true, Verified: true, Locations: per.AllPurgeLocations}
-	f.repo = PurgeRepo{Store: r, Clock: f, Record: f.record, Guard: func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
+	f.repo = PurgeRepo{Journal: &batchJournal56{latest: 1}, Inventory: purgefixture.Inventory{}, Store: r, Clock: f, Record: f.record, Guard: func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
 		return f.scope, nil
 	}}
 	// 清除和读取使用同一份业务判据。
@@ -64,11 +65,11 @@ func (f *trial56) Classify(_ context.Context, _ *ent.Tx, uses []PurgeUse) (map[P
 }
 
 // record 在真实事务提交边界验证失败不会产生半份回执。
-func (f *trial56) record(_ context.Context, _ *ent.Tx, event PurgeEvent) error {
+func (f *trial56) record(ctx context.Context, tx *ent.Tx, event PurgeEvent) error {
 	if event.Stage == f.fail {
 		return errors.New("synthetic-event")
 	}
-	return nil
+	return purgeRecordWith(f.repo.Journal)(ctx, tx, event)
 }
 
 // second 独立用途在同一载体上登记，不靠新件延寿。
@@ -156,4 +157,89 @@ func (f *trial56) checkInline(t *testing.T, original *ent.HcmPerSecret, previous
 	if row.Marker == nil || *row.Marker != *original.Marker || row.KeyVersion != original.KeyVersion {
 		t.Fatal("标记或版号丢失")
 	}
+}
+
+// TestPER0056MaskOnly 即便自定义守卫给了全量掩码，也不能代替逐去向盘点。
+func TestPER0056MaskOnly(t *testing.T) {
+	f := fixture56(t)
+	r := PurgeRepo{Store: f.repo.Store, Clock: f, Journal: struct{ PurgeJournal }{f.repo.Journal}, Record: f.record, Guard: f.repo.Guard}
+	if _, err := r.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || f.row().EraseEpoch != 0 || !f.hasCipher() {
+		t.Fatal("只凭掩码仍能封底或没有标为待处理", err)
+	}
+}
+
+// TestPER0056NoJournal 独立盘点及自定义记录器不能替代历史回读。
+func TestPER0056NoJournal(t *testing.T) {
+	f := fixture56(t)
+	f.repo.Journal = nil
+	if _, err := f.repo.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || f.row().EraseEpoch != 0 {
+		t.Fatal("无副本仍封底", err)
+	}
+}
+
+// TestPER0056CustomNoJournal 即使自定义守卫和记录器都通过，也不能无凭核销已封件。
+func TestPER0056CustomNoJournal(t *testing.T) {
+	f := fixture56(t)
+	key := f.seal(t)
+	f.repo.Journal = nil
+	f.repo.Record = func(context.Context, *ent.Tx, PurgeEvent) error { return nil }
+	order, err := f.repo.Prepare(f.ctx, key)
+	if !errors.Is(err, ErrPurgePending) || order.Action == per.PurgeDone || !f.hasCipher() || f.row().EraseState != "SEALED" {
+		t.Fatal("缺少独立流水仍擦除或报完成", order, err)
+	}
+}
+
+// TestPER0056UnrecordedSeal 自定义记录器返回成功也须独立读回封底内容。
+func TestPER0056UnrecordedSeal(t *testing.T) {
+	f := fixture56(t)
+	f.repo.Journal = &batchJournal56{latest: 1}
+	f.repo.Record = func(context.Context, *ent.Tx, PurgeEvent) error { return nil }
+	if _, err := f.repo.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || f.row().EraseState != "OPEN" || !f.hasCipher() {
+		t.Fatal("假成功没有回滚封底", err)
+	}
+}
+
+// TestPER0056InventoryConflict 盘点与库内实际载体矛盾时，封底、擦除、已清重放均应停止。
+func TestPER0056InventoryConflict(t *testing.T) {
+	f := fixture56(t)
+	f.repo.Inventory = purgefixture.Inventory{Original: "CLEARED"}
+	if _, err := f.repo.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || !f.hasCipher() || f.row().EraseState != "OPEN" {
+		t.Fatal("仍有密文却通过已清盘点", err)
+	}
+	f.repo.Inventory = purgefixture.Inventory{}
+	key := f.seal(t)
+	f.repo.Inventory = purgefixture.Inventory{Original: "CLEARED"}
+	if _, err := f.repo.Prepare(f.ctx, key); !errors.Is(err, ErrPurgePending) || !f.hasCipher() {
+		t.Fatal("封底后矛盾盘点仍擦除", err)
+	}
+	// 正确盘点恢复后清除；再次回读出现矛盾必须告警。
+	f.repo.Inventory = purgefixture.Inventory{}
+	f.finishInline(t, key, f.row())
+	f.repo.Inventory = purgefixture.Inventory{Original: "ORIGINAL"}
+	if o, err := f.repo.Prepare(f.ctx, key); !errors.Is(err, ErrPurgePending) || o.Action == per.PurgeDone {
+		t.Fatal("仍有原件却认可清除回执", err)
+	}
+}
+
+// TestPER0056InventoryProbe 盘点外置对象已清只允许查证，不再外发删除或按拒绝回封。
+func TestPER0056InventoryProbe(t *testing.T) {
+	f := fixture56(t)
+	key := f.external(t)
+	order, err := f.repo.Prepare(f.ctx, key)
+	if err != nil || order.Action != per.PurgeSend {
+		t.Fatal("缺投递意图", err)
+	}
+	f.repo.Inventory = purgefixture.Inventory{Original: "CLEARED"}
+	if err = f.repo.BeforeSend(f.ctx, order); !errors.Is(err, ErrPurgePending) {
+		t.Fatal("盘点已清仍发送", err)
+	}
+	// 定位在库中用于查证，不能代替查证结论。
+	probe, err := f.repo.Prepare(f.ctx, key)
+	if err != nil || probe.Action != per.PurgeCheck || f.row().ObjectKey == nil {
+		t.Fatal("丢失查证定位", err)
+	}
+	if err = f.repo.Confirm(f.ctx, probe, per.PurgeRefused); !errors.Is(err, ErrPurgePending) {
+		t.Fatal("盘点已清却回封", err)
+	}
+	f.checkReceipt(t, probe)
 }

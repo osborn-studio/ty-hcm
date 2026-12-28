@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -48,6 +49,11 @@ func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
 	if p.archive != nil && (len(rows) != 1 || !archivedUse(rows[0]) || rows[0].DueAt.After(p.now)) {
 		return purgePlan{}, errSecret
 	}
+	return p.inspectUses(ctx, rows)
+}
+
+// inspectUses 以同一批已锁定的用途核对暂缓、拆件及历史撤权。
+func (p *purgeTxn) inspectUses(ctx context.Context, rows []*ent.HcmPerRetention) (purgePlan, error) {
 	uses, ids := purgeUses(rows)
 	// 一份用途可被多份跟进暂缓，旧事项办结不能覆盖未结的新事项。
 	held, err := p.HcmPerHold.Query().Where(h.TenantID(p.key.Tenant), h.RetentionIDIn(ids...), h.EndedAtIsNil()).Exist(ctx)
@@ -55,10 +61,18 @@ func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
 		return purgePlan{}, errSecretFault
 	}
 	decisions, err := p.classifySource(ctx, rows, uses)
+	if errors.Is(err, ErrPurgePending) {
+		return purgePlan{}, ErrPurgePending
+	}
 	if err != nil || len(decisions) != len(rows) {
 		return purgePlan{}, errSecret
 	}
-	return (useRules{p.scope, p.key.Epoch}).evaluate(rows, decisions, held)
+	// 仅首次封底需要核对零代历史。
+	plan, err := (useRules{p.scope, p.key.Epoch}).evaluate(rows, decisions, held)
+	if err == nil && plan.ready && p.key.Epoch == 0 {
+		err = p.checkPrior(ctx, rows)
+	}
+	return plan, err
 }
 
 // purgeUses 只把本次锁定的用途定位传给期限计算方。
@@ -143,6 +157,9 @@ func (r PurgeRepo) Seal(ctx context.Context, ref SecretRef) (per.PurgeKey, error
 		out, result = r.sealRef(c, k, ref.Version)
 		return result
 	})
+	if errors.Is(result, ErrPurgePending) {
+		return per.PurgeKey{}, ErrPurgePending
+	}
 	if err != nil || result != nil {
 		return per.PurgeKey{}, errSecret
 	}

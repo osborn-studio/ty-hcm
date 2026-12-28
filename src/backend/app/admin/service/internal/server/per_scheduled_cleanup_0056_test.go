@@ -2,8 +2,11 @@
 package server_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -18,14 +21,15 @@ import (
 
 // journalServer56 是定时清除测试的合成连续事件副本，保存水位和回执版本。
 type journalServer56 struct {
-	mu     sync.Mutex
-	latest int64
-	events map[per.PurgeKey]map[int64]bool
+	purgefixture.Inventory // 逐件合成盘点
+	mu                     sync.Mutex
+	latest                 int64
+	events                 map[per.PurgeKey]map[int64][]data.PurgeEvent
 }
 
 // newJournalServer56 从有效水位开始接收事件。
 func newJournalServer56() *journalServer56 {
-	return &journalServer56{latest: 1, events: map[per.PurgeKey]map[int64]bool{}}
+	return &journalServer56{latest: 1, events: map[per.PurgeKey]map[int64][]data.PurgeEvent{}}
 }
 
 // Current 返回当前连续水位。
@@ -40,21 +44,32 @@ func (j *journalServer56) Append(_ context.Context, _ *ent.Tx, event data.PurgeE
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.events[event.Key] == nil {
-		j.events[event.Key] = map[int64]bool{}
+		j.events[event.Key] = map[int64][]data.PurgeEvent{}
 	}
-	j.events[event.Key][event.Version] = true
+	j.events[event.Key][event.Version] = append(j.events[event.Key][event.Version], event)
 	j.latest++
 	return j.latest, nil
 }
 
-// Confirm 只有已记录版本的回执核对通过。
-func (j *journalServer56) Confirm(_ context.Context, _ *ent.Tx, key per.PurgeKey, version int64) error {
+// Confirm 仅返回相同对象和版本的真实批次。
+func (j *journalServer56) Confirm(_ context.Context, _ *ent.Tx, q data.PurgeReceipt) ([]data.PurgeEvent, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if !j.events[key][version] {
-		return data.ErrPurgePending
+	// 按指定阶段或版本筛选，零版取本代全部。
+	var out []data.PurgeEvent
+	for version, batches := range j.events[q.Key] {
+		if q.Version != 0 && version != q.Version {
+			continue
+		}
+		for _, e := range batches {
+			if (q.Stage == "" || e.Stage == q.Stage) && (q.Through == 0 || q.Through == e.Through) {
+				out = append(out, e)
+			}
+		}
 	}
-	return nil
+	// 同代跨行版的历史按独立水位交付。
+	slices.SortFunc(out, func(a, b data.PurgeEvent) int { return cmp.Compare(a.Through, b.Through) })
+	return out, nil
 }
 
 // cleanup56 一次经 HTTP 终止的合成入职及清除前证卡快照。

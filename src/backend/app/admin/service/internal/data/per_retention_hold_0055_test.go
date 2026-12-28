@@ -3,7 +3,10 @@ package data
 
 import (
 	"context"
+	"fmt"
 	"go-wind-admin/app/admin/service/internal/cleanup"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 	"testing"
 	"time"
 
@@ -45,25 +48,51 @@ func TestPER0055HoldFacts(t *testing.T) {
 	h := f.hold(id, old.ID)
 	f.expectHeld55(t, old.ID, true)
 	// 第一日结清，更正后新版本仍未结；第二日独立。
-	f.close55(old, h)
+	f.close55(t, old, h)
 	next := f.day55(24, old)
 	second := f.day55(25, nil)
 	changed := f.hold(id, next.ID)
 	open := f.hold(id, second.ID)
 	f.checkHolds55(t, old, next)
-	f.close55(second, open)
+	f.close55(t, second, open)
 	f.decision55(t, time.Now(), PurgePending)
-	f.close55(next, changed)
+	f.close55(t, next, changed)
 	f.decision55(t, time.Now(), PurgeExpired)
 	f.expectHeld55(t, next.ID, false)
 	f.seal(t)
 }
 
 // close55 同一用途的其他事项不随本条结束。
-func (f *trial56) close55(item *ent.HcmPerFollowup, h *ent.HcmPerHold) {
-	now := time.Now()
-	item.Update().SetClosedAt(now).SetStatus("CLOSED").ExecX(f.ctx)
-	h.Update().SetEndedAt(now).ExecX(f.ctx)
+func (f *trial56) close55(t *testing.T, item *ent.HcmPerFollowup, h *ent.HcmPerHold) {
+	t.Helper()
+	tx, err := f.repo.Store.DB.Tx(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup.Finish(tx.Rollback)
+	q := purgefixture.Settlement{Row: item, Member: item.OwnerMember, Binding: 9, Actor: "synthetic", Proof: fmt.Sprintf("settled-%d", item.ID)}
+	cmd := q.Command(t, tx).SaveX(f.ctx)
+	// 按登记时成员、绑定和本人冻结责任身份，再走正式人工办结写方。
+	f.register55(tx, item)
+	actor := FollowupActor{Member: q.Member, Binding: q.Binding, Key: q.Actor, Command: cmd.ID}
+	at := time.Now().UTC()
+	_, err = CloseFollowup(f.ctx, tx, FollowupClose{Tenant: 1, Book: 2, Followup: item.ID, Actor: actor, Proof: q.Proof, Edition: item.Edition, Version: item.Version, At: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx.HcmPerHold.UpdateOneID(h.ID).SetEndedAt(at).ExecX(f.ctx)
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// register55 合成原登记冻结责任人和实际事项，不把登记凭据当核结结论。
+func (f *trial56) register55(tx *ent.Tx, item *ent.HcmPerFollowup) {
+	raw := []byte(fmt.Sprintf(`{"day":"%s","edition":%d,"item":"salary","owner":{"binding":9,"key":"synthetic","member":3},"proof":"proof"}`, followupPeriod(item), item.Edition))
+	key := fmt.Sprintf("register-%d", item.ID)
+	tx.HcmPerEvidence.Create().SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").
+		SetCommandID(3).SetRevisionID(item.RevisionID).SetEventKey(key).SetEdition(item.Edition).SetFollowupID(item.ID).
+		SetProofKind("REGISTER").SetProofKey(key).SetBasis(raw).SetDigest(sumText(raw)).ExecX(f.ctx)
 }
 
 // checkHolds55 封读后原事项仅能凭当前权限查阅，不可借旧版或改作他用。
@@ -99,7 +128,7 @@ func TestPER0055PendingChange(t *testing.T) {
 	f := overdue55(t)
 	row := f.day55(24, nil)
 	id := f.repo.Store.DB.HcmPerRetention.Query().OnlyIDX(f.ctx)
-	f.close55(row, f.hold(id, row.ID))
+	f.close55(t, row, f.hold(id, row.ID))
 	pending := f.proof55(row, "PENDING_CHANGE").SaveX(f.ctx)
 	f.decision55(t, time.Now(), PurgePending)
 	f.proof55(row, "CHANGE_REPLY").SetReplyTo(pending.ID).ExecX(f.ctx)
@@ -143,4 +172,49 @@ func rejectStale55(t *testing.T, f *trial56, tx *ent.Tx, rows []*ent.HcmPerReten
 	if _, err := guard.Clock.Classify(f.ctx, tx, keys); err == nil {
 		t.Fatal("旧版本得到结论")
 	}
+}
+
+// TestPER0056ManualStatus 关闭时间和版本都已更新，仍不能只凭登记时的待核引用清除。
+func TestPER0056ManualStatus(t *testing.T) {
+	f := overdue55(t)
+	item := f.day55(24, nil)
+	item.Update().SetStatus("CLOSED").SetClosedAt(time.Now().UTC()).AddVersion(1).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+	if key, err := f.repo.Seal(f.ctx, f.q.Ref); err == nil && key.Epoch != 0 || !f.hasCipher() {
+		t.Fatal("无核结依据仍封底", err)
+	}
+}
+
+// TestPER0056ManualProof 真实办结可清，错人、错版、命令错挂或只有说明均应继续保留。
+func TestPER0056ManualProof(t *testing.T) {
+	f := overdue55(t)
+	item := f.day55(24, nil)
+	db := f.repo.Store.DB
+	f.close55(t, item, f.hold(db.HcmPerRetention.Query().OnlyIDX(f.ctx), item.ID))
+	f.decision55(t, time.Now(), PurgeExpired)
+	ev := db.HcmPerEvidence.Query().Where(e.ProofKind("MANUAL_CHECK")).OnlyX(f.ctx)
+	ev.Update().SetMemberID(7).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+	ev.Update().SetMemberID(ev.MemberID).SetEdition(2).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+	// 只有原命令、原版本和真实 CLOSE 正文同时存在才允许重判到期。
+	ev.Update().SetEdition(ev.Edition).SetBasis([]byte(`{"action":"NOTE"}`)).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+	ev.Update().SetBasis(ev.Basis).ExecX(f.ctx)
+	f.commandProof56(t, ev)
+	// 即使命令无误，原登记覆盖日也不能借给另一天。
+	item.Update().SetFromDay(item.FromDay.AddDate(0, 0, 1)).SetUntilDay(item.UntilDay.AddDate(0, 0, 1)).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+}
+
+// commandProof56 命令必须核销本事项且摘要绑定办结前版本。
+func (f *trial56) commandProof56(t *testing.T, ev *ent.HcmPerEvidence) {
+	t.Helper()
+	cmd := f.repo.Store.DB.HcmCommand.GetX(f.ctx, ev.CommandID)
+	cmd.Update().SetResultRef("999").ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+	cmd.Update().SetResultRef(cmd.ResultRef).SetRequestDigest(sumText([]byte("wrong-version"))).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgePending)
+	cmd.Update().SetRequestDigest(cmd.RequestDigest).ExecX(f.ctx)
+	f.decision55(t, time.Now(), PurgeExpired)
 }

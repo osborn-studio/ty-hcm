@@ -4,10 +4,13 @@ package data
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -42,15 +45,31 @@ func firstUseJob(ctx context.Context, tx *ent.Tx, tenant, secret int64) (*ent.Hc
 // RegisteredSweep 从登记的任务队列取本企业唯一的临时分块清理指令。
 // 正式调度未登记清理任务时返回拒绝，调用方不得自行构造指令。
 func RegisteredSweep(ctx context.Context, tx *ent.Tx, tenant int64) (*ent.HcmExecution, error) {
-	if tx == nil || tenant <= 0 {
+	if tx == nil || tenant <= 0 || tenant > math.MaxUint32 {
 		return nil, errSecret
 	}
-	row, err := tx.HcmExecution.Query().Where(e.TenantID(tenant), e.HandlerCodeHasPrefix("PER_"), e.EffectKey("SWEEP"), e.State("READY")).
-		Order(e.ByID()).First(ctx)
+	row, err := tx.HcmExecution.Query().Where(e.TenantID(tenant), e.HandlerCode("PER_UPLOAD_SWEEP"), e.EffectKey("SWEEP"), e.State("READY")).Only(ctx)
 	if err != nil {
 		return nil, errSecret
 	}
+	// 由 lockScheduled 在企业锁前后复验。调度方传入的时刻不能提前启用预约作业。
+	now, err := roles.CurrentTime(ctx, tx, uint32(tenant))
+	if err != nil || now.Before(row.DueAt) || !approvedSweep(ctx, tx, row) {
+		return nil, errSecret
+	}
 	return row, nil
+}
+
+// approvedSweep 只认同企业同账套原单的当前核准修订，不能沿用退回或已被替换的旧稿。
+func approvedSweep(ctx context.Context, tx *ent.Tx, row *ent.HcmExecution) bool {
+	rev, err := tx.HcmRevision.Query().Where(r.ID(row.RevisionID), r.TenantID(row.TenantID), r.BookID(row.BookID),
+		r.ApprovalState("APPROVED")).Select(r.FieldCaseID, r.FieldRevisionNo).Only(ctx)
+	if err != nil {
+		return false
+	}
+	ok, err := tx.HcmCase.Query().Where(c.TenantID(row.TenantID), c.BookID(row.BookID), c.ID(rev.CaseID),
+		c.BusinessCode("PER"), c.CurrentNo(rev.RevisionNo)).Exist(ctx)
+	return err == nil && ok
 }
 
 // lockUseJob 按本件持久用途定位，独立清除与重封不代表原经办人办理。

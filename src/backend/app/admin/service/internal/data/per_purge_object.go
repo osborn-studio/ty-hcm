@@ -21,7 +21,7 @@ func (r PurgeRepo) Prepare(ctx context.Context, k per.PurgeKey) (per.PurgeOrder,
 	// 查询和核销既有意图不会造成新的物理删除。
 	switch p.row.EraseState {
 	case "PURGED":
-		return per.PurgeOrder{Key: k, Action: per.PurgeDone}, nil
+		return per.PurgeOrder{Key: k, Action: per.PurgeDone, Replay: true}, nil
 	case "DELETING":
 		return p.order(per.PurgeCheck)
 	case "SEALED":
@@ -86,6 +86,9 @@ func (r PurgeRepo) BeforeSend(ctx context.Context, order per.PurgeOrder) error {
 		return err
 	}
 	defer cleanup.Finish(p.Rollback)
+	if p.objectCleared {
+		return ErrPurgePending
+	}
 	if !p.match(order) {
 		return errSecret
 	}
@@ -113,6 +116,9 @@ func (r PurgeRepo) Confirm(ctx context.Context, order per.PurgeOrder, result per
 	// 一份回执只能核销当前投递。
 	if result == per.PurgeAbsent {
 		return p.erase(ctx)
+	}
+	if p.objectCleared {
+		return ErrPurgePending
 	}
 	// 只在旧请求已封止且证实没有删除时允许下次从封闭状态重判。
 	return p.save(ctx, p.change().SetEraseState("SEALED"), PurgeEvent{Stage: "REFUSED"})

@@ -29,6 +29,9 @@ func (j PurgeRecovery) Reclean(ctx context.Context, key per.PurgeKey) error {
 	if j.Latest == nil || key.Epoch != 1 || !j.Repo.available(key) {
 		return errSecret
 	}
+	// 回放只读已签发的连续事件，不重复追加原撤权和回执。
+	j.Repo.replay = true
+	j.Repo.Record = PurgeVerifyRecord(j.Repo.Journal)
 	row, err := j.Repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(key.Tenant), s.ID(key.ID), s.UID(key.UID), s.Item(key.Item)).Select(s.FieldEraseEpoch).Only(ctx)
 	if err != nil {
 		return errSecret
@@ -93,14 +96,29 @@ func (j PurgeRecovery) finish(ctx context.Context, key per.PurgeKey) error {
 
 // pending 核对还原库中真实存在的全部用途，禁止按人或按字段笼统撤权。
 func (j PurgeRecovery) pending(ctx context.Context, p *purgeTxn, key per.PurgeKey) ([]PurgeUse, error) {
+	// 生产守卫不预置保全结果。只有真实的锁内复核才能解除混件阻断。
+	if p.scope.Mixed {
+		if _, err := p.inspect(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if p.row.ObjectKey != nil || !p.scope.Ready() {
 		return nil, errSecret
 	}
+	// 原件版本及已签发清单必须和独立流水相符。
 	proof, err := j.Latest(ctx, p.Tx, key)
 	if err != nil || !proof.matches(key, p.row) {
 		return nil, errSecret
 	}
-	rows, err := lockedUses(ctx, p.Tx, key.Tenant, []int64{key.ID})
+	if err = proof.VerifyJournal(ctx, p.Tx, p.repo.Journal); err != nil {
+		return nil, err
+	}
+	return p.replayUses(ctx, proof)
+}
+
+// replayUses 核对该件全部历史用途，不能用其他对象的撤用清单替代。
+func (p *purgeTxn) replayUses(ctx context.Context, proof RestoreProof) ([]PurgeUse, error) {
+	rows, err := lockedUses(ctx, p.Tx, p.key.Tenant, []int64{p.key.ID})
 	if err != nil || len(rows) == 0 {
 		return nil, errSecret
 	}

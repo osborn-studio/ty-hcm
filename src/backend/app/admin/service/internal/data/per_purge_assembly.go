@@ -46,7 +46,7 @@ func purgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bo
 		scope.Size = 0
 	}
 	// 位置和库外副本水位由后续受控步骤补齐。
-	scope.Locations = per.AllPurgeLocations
+	scope.Locations = 0
 	scope.Verified = false
 	return scope, nil
 }

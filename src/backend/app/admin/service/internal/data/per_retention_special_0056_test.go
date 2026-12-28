@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -70,22 +71,29 @@ func reasonUse56(scope string) SecretUse {
 }
 
 // assertScope 核对指定说明用途是否取得清除资格。
-func (s *specialFixture56) assertScope(t *testing.T, scope string, want bool) {
+func (s *specialFixture56) assertScope(t *testing.T, ref SecretRef, want bool) {
 	t.Helper()
-	ref := s.write(t, reasonUse56(scope), "REASON", "synthetic-reason")
+
 	got, err := s.guard(t, ref)
 	if (err == nil) != want || want && !got.Certificate {
-		t.Fatal("说明定位结果不符", scope, got, err)
+		t.Fatal("说明定位结果不符", ref.ID, got, err)
 	}
 }
 
 // TestPER0056ReasonScope 仅证件更正原因与证卡照片核验说明可取得清除资格。
 func TestPER0056ReasonScope(t *testing.T) {
 	s := newSpecial56(t, "REASON", "REPORT", "ID")
-	s.assertScope(t, "profile:31:ID/reason", true)
+	ref := s.profileReason56(t)
+	s.assertScope(t, ref, true)
+	// 同名工作错挂、档案采用命令不一致均不能借期限。
+	s.db.HcmPerRetention.Update().Where(u.SecretID(ref.ID)).SetEmploymentID(32).ExecX(s.ctx)
+	s.assertScope(t, ref, false)
+	s.db.HcmPerRetention.Update().Where(u.SecretID(ref.ID)).SetEmploymentID(31).ExecX(s.ctx)
+	s.db.HcmPerProfile.Update().SetCommandID(77).ExecX(s.ctx)
+	s.assertScope(t, ref, false)
 	// 姓名、手机、代录原因不能借证件期限清除。
 	for _, scope := range []string{"profile:31:NAME/reason", "profile:31:PHONE/reason", "entry/proxy"} {
-		s.assertScope(t, scope, false)
+		s.assertScope(t, s.write(t, reasonUse56(scope), "REASON", "synthetic-reason"), false)
 	}
 }
 
@@ -218,5 +226,73 @@ func TestPER0056ReportMismatch(t *testing.T) {
 	upload.Update().SetActorKey(upload.ActorKey).SetDeadline(upload.Deadline.Add(time.Minute)).ExecX(f.ctx)
 	if _, err := f.guard(t, ref); err == nil {
 		t.Fatal("错截止仍清除报告")
+	}
+}
+
+// TestPER0056ReasonConflict 用途键与真实工作不符、无采用记录时，不能借用证件期限。
+func TestPER0056ReasonConflict(t *testing.T) {
+	s := newSpecial56(t, "REASON", "ID")
+	use := reasonUse56("profile:32:ID/reason")
+	use.Person, use.Employment = 11, 31
+	ref := s.write(t, use, "REASON", "synthetic-conflict")
+	if _, err := s.guard(t, ref); err == nil {
+		t.Fatal("错工作仍认作证件更正")
+	}
+	s.assertScope(t, s.write(t, reasonUse56("profile:31:ID/reason"), "REASON", "synthetic-reason"), false)
+}
+
+// profileReason56 按本人同一修订、同一命令登记独立证件版本及实际工作。
+func (s *specialFixture56) profileReason56(t *testing.T) SecretRef {
+	t.Helper()
+	tx, err := s.db.Tx(s.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	tx.OrgUnit.Create().SetID(1).SetTenantID(1).SetCode("store").SetName("合成").ExecX(s.ctx)
+	tx.HcmCase.Create().SetID(81).SetTenantID(1).SetBookID(2).SetCompanyKey("synthetic").SetBusinessCode("PER").SetObjectKey("identity").ExecX(s.ctx)
+	// 把正式工作和已批证件更正关联到同一来源。
+	rev := revision55(tx, "APPROVED", 81).SetFormKey("identity").SaveX(s.ctx)
+	f := trial56{ctx: s.ctx}
+	f.job55(tx, rev.ID, time.Date(2025, 8, 30, 0, 0, 0, 0, time.UTC))
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return s.adoptedID56(t, rev.ID)
+}
+
+// adoptedID56 说明与证件值分别密封，采用记录只引用证件值。
+func (s *specialFixture56) adoptedID56(t *testing.T, revision int64) SecretRef {
+	t.Helper()
+	use := reasonUse56("profile:31:ID")
+	use.Person, use.Employment = 11, 31
+	val := s.write(t, use, "ID", "synthetic-id")
+	profile := s.db.HcmPerProfile.Create().SetTenantID(1).SetCommandID(use.Command).SetEdition(1).SetPersonID(11).SetFieldCode("ID").SetSecretID(val.ID).SetRevisionID(revision).SetActiveFrom(time.Now()).SaveX(s.ctx)
+	s.db.HcmPerRetention.Update().Where(u.SecretID(val.ID)).SetProfileID(profile.ID).ExecX(s.ctx)
+	use.Scope += "/reason"
+	return s.write(t, use, "REASON", "synthetic-reason")
+}
+
+// TestPER0056UnprovenReason 更正命令查不到采用档案时应待处理，便于经办核查。
+func TestPER0056UnprovenReason(t *testing.T) {
+	s := newSpecial56(t, "REASON", "ID")
+	ref := s.profileReason56(t)
+	s.db.HcmPerProfile.Update().SetCommandID(77).ExecX(s.ctx)
+	if _, err := s.guard(t, ref); !errors.Is(err, ErrPurgePending) {
+		t.Fatal("采用来源未核实却没有标为待处理", err)
+	}
+}
+
+// TestPER0056LockedPending 外置互斥不能把来源待核吞成普通拒办。
+func TestPER0056LockedPending(t *testing.T) {
+	f := fixture56(t)
+	f.repo.Guard = func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error) {
+		return per.PurgeScope{}, ErrPurgePending
+	}
+	f.repo.WithLock = func(ctx context.Context, _ per.PurgeKey, run func(context.Context) error) error {
+		return run(ctx)
+	}
+	if _, err := f.repo.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || f.row().EraseEpoch != 0 {
+		t.Fatal("锁内核验缺证未保留待处理结论", err)
 	}
 }

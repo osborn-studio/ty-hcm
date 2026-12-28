@@ -91,7 +91,7 @@ func TestPER0056ConcurrentRead(t *testing.T) {
 		if !waiters56(ctx, tx) {
 			t.Error("封闭提交前未观察到两个等待锁的访问方")
 		}
-		return nil
+		return f.record(ctx, tx, event)
 	}
 	key, err := f.repo.Seal(f.ctx, f.q.Ref)
 	if err != nil || blocked == nil || !<-blocked || !<-blocked {

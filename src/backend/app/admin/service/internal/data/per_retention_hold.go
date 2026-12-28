@@ -15,6 +15,7 @@ import (
 
 // retentionHolds 所有回执均以真实跟进编号索引，不能用日期或月份顶替。
 type retentionHolds struct {
+	manual     map[int64]bool                // 已核实本版人工办结依据
 	open       map[int64]map[int64]bool      // 每份用途当前挂起的明细
 	items      []*ent.HcmPerFollowup         // 本批工作、报到及原单的相关明细
 	pending    map[int64]bool                // 尚无答复的更正
@@ -92,16 +93,16 @@ func (f *retentionBatch) receipts(ctx context.Context, tx *ent.Tx) error {
 	return f.changes(ctx, tx, ids)
 }
 
-// changes 只读取待核与答复定位，不解析业务正文。
+// changes 批量加载更正、责任登记和人工核结，分别核对。
 func (f *retentionBatch) changes(ctx context.Context, tx *ent.Tx, ids []int64) error {
-	proofs, err := tx.HcmPerEvidence.Query().Where(e.TenantID(f.tenant), e.FollowupIDIn(ids...), e.Or(e.ProofKind("PENDING_CHANGE"), e.ReplyToNotNil())).
-		Select(e.FieldID, e.FieldFollowupID, e.FieldProofKind, e.FieldProofKey, e.FieldReplyTo, e.FieldBookID, e.FieldEdition).All(ctx)
+	proofs, err := tx.HcmPerEvidence.Query().Where(e.TenantID(f.tenant), e.FollowupIDIn(ids...), e.Or(e.ProofKindIn("PENDING_CHANGE", "REGISTER", "MANUAL_CHECK"), e.ReplyToNotNil())).
+		Order(ent.Asc(e.FieldID)).All(ctx)
 	if err != nil {
 		return err
 	}
 	f.pending = unansweredRetention(proofs)
 	f.checkVersions()
-	return nil
+	return f.manualClosures(ctx, tx, proofs)
 }
 
 // unansweredRetention 只接受同账、同一版、同一更正凭据的明确回复。
@@ -174,7 +175,7 @@ func (f *retentionBatch) received(v *ent.HcmPerFollowup) bool {
 	delivery, exists := f.deliveries[v.ID]
 	handoff, linked := f.handoffs[v.ID]
 	if v.Routing == "MANUAL" {
-		return !exists && !linked && v.HandoffID == nil
+		return f.manualReceived(v, exists, linked)
 	}
 	_, key, err := perstore.FollowupKeys(v.ID)
 	if err != nil || delivery == nil || delivery.BookID != v.BookID || delivery.State != "SUCCESS" || delivery.Kind != "HANDOFF" ||
@@ -185,6 +186,11 @@ func (f *retentionBatch) received(v *ent.HcmPerFollowup) bool {
 		return !linked && v.HandoffID == nil && v.ArrivalID != nil && v.EmploymentID == nil
 	}
 	return dailyReceipt(v, handoff, delivery)
+}
+
+// manualReceived 人工核结不能替代已有投递或交接。
+func (f *retentionBatch) manualReceived(v *ent.HcmPerFollowup, exists, linked bool) bool {
+	return !exists && !linked && v.HandoffID == nil && f.manual[v.ID]
 }
 
 // dailyReceipt 日键取本版实际覆盖日，不以同月的其他交接代替。

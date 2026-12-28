@@ -35,7 +35,6 @@ func (j PersonnelReclean) Run(ctx context.Context) error {
 	if repo.Store.Keys == nil {
 		return roles.ErrForbidden
 	}
-	repo.Record = data.PurgeVerifyRecord(j.Journal)
 	job := data.PurgeRecovery{Repo: repo, Latest: j.latest}
 	return job.Reclean(ctx, key)
 }
@@ -53,16 +52,5 @@ func (j PersonnelReclean) latest(ctx context.Context, tx *ent.Tx, key per.PurgeK
 	if err != nil || latest != j.Proof.Through {
 		return data.RestoreProof{}, data.ErrPurgePending
 	}
-	if j.confirmEvent(ctx, tx, key, j.Proof.Seal.Version) != nil || j.confirmEvent(ctx, tx, key, j.Proof.Receipt.Version) != nil {
-		return data.RestoreProof{}, data.ErrPurgePending
-	}
 	return j.Proof, nil
-}
-
-// confirmEvent 核对外部连续副本已有该对象版本的既有事件。
-func (j PersonnelReclean) confirmEvent(ctx context.Context, tx *ent.Tx, key per.PurgeKey, version int64) error {
-	if err := j.Journal.Confirm(ctx, tx, key, version); err != nil {
-		return errors.Join(data.ErrPurgePending, err)
-	}
-	return nil
 }

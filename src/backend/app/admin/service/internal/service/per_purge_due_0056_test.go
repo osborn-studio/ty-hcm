@@ -155,7 +155,7 @@ func (f *dueFixture56) addMixed56(t *testing.T) {
 // runDue56 从正式定时入口执行一轮，重复与并发均由调用方决定。
 func (f *dueFixture56) runDue56(t *testing.T) (int, error) {
 	t.Helper()
-	return RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal})
+	return RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, dispatchNow: func() time.Time { return purgeDueAt }})
 }
 
 // row56 读取当前资料行。
@@ -299,13 +299,20 @@ func (f *dueFixture56) expired56() error {
 // assertPurged56 只看可核状态：载体已清、用途关闭、不可逆标记与人员归属仍在。
 func (f *dueFixture56) assertPurged56(t *testing.T) {
 	t.Helper()
+	f.assertPurgedUses56(t, 1)
+}
+
+// assertPurgedUses56 清除只能撤用，不得丢失任一原用途。
+func (f *dueFixture56) assertPurgedUses56(t *testing.T, count int) {
+	t.Helper()
 	row := f.row56()
 	asset := f.db.HcmPerAsset.Query().Where(hcmperasset.SecretID(row.ID)).CountX(f.ctx)
 	cleared := f.db.HcmPerSecret.Query().Where(hcmpersecret.ID(row.ID), hcmpersecret.CipherIsNil(), hcmpersecret.ObjectKeyIsNil()).CountX(f.ctx)
 	if row.EraseState != "PURGED" || row.PurgedAt == nil || cleared != 1 || asset != 1 {
 		t.Fatal("资料未按库内载体清除")
 	}
-	if row.Marker == nil || row.PersonID == nil || *row.PersonID != 11 || f.db.HcmPerRetention.Query().Where(hcmperretention.SecretID(row.ID)).OnlyX(f.ctx).State != "CLOSED" {
+	uses := f.db.HcmPerRetention.Query().Where(hcmperretention.SecretID(row.ID))
+	if row.Marker == nil || row.PersonID == nil || *row.PersonID != 11 || uses.Clone().CountX(f.ctx) != count || uses.Where(hcmperretention.State("CLOSED")).CountX(f.ctx) != count {
 		t.Fatal("不可逆标记或人员归属被改动")
 	}
 }
@@ -350,14 +357,14 @@ func TestPER0056ScheduledMixed(t *testing.T) {
 // assertMixedReminder56 次日只在系统内补一条提醒，同日重入仍不重复。
 func assertMixedReminder56(t *testing.T, f *dueFixture56) {
 	t.Helper()
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal}); err != nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal, dispatchNow: func() time.Time { return purgeDueAt.AddDate(0, 0, 1) }}); err != nil {
 		t.Fatal("次日提醒失败", err)
 	}
 	rows := f.db.HcmPerDelivery.Query().Order(ent.Asc(hcmperdelivery.FieldID)).AllX(f.ctx)
 	if len(rows) != 2 || rows[1].Kind != "MIXED_REMIND" || rows[1].State != "PENDING" {
 		t.Fatal("次日未生成系统内提醒", len(rows))
 	}
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal}); err != nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal, dispatchNow: func() time.Time { return purgeDueAt.AddDate(0, 0, 1) }}); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 2 {

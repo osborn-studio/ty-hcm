@@ -14,7 +14,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/localdb"
-	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // recleanTestKey 生成仅用于本测试的签发密钥。
@@ -283,9 +282,9 @@ func (j *recleanJournalTest) Append(context.Context, *ent.Tx, data.PurgeEvent) (
 }
 
 // Confirm 记录测试回执核对。
-func (j *recleanJournalTest) Confirm(context.Context, *ent.Tx, per.PurgeKey, int64) error {
+func (j *recleanJournalTest) Confirm(context.Context, *ent.Tx, data.PurgeReceipt) ([]data.PurgeEvent, error) {
 	j.calls++
-	return nil
+	return nil, data.ErrPurgePending
 }
 
 // TestPersonnelRecleanRequiresIsolation 部署扩展门禁不能替代命令本身的隔离声明和数据库检查。
