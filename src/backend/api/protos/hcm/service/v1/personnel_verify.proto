@@ -37,6 +37,32 @@ message EntryProxySaveRequest {
   string correction_reason = 7;     // 处理本人异议时的更正说明，由服务器密封保存
 }
 
+// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
+message EntryProxyUploadRequest {
+  EntryVerifyTarget target = 1;
+  string request_id = 2;
+  string phase = 3;      // BEGIN、PART 或 ATTACH
+  string category = 4;   // ID_FRONT、ID_BACK、ID_BOTH、ID_INFO 或 BANK_CARD
+  int32 sequence = 5;    // 同类序号
+  int64 edition = 6;     // 服务端要求的下一版
+  string extension = 7;
+  int64 size = 8;
+  string digest = 9;
+  int32 ordinal = 10;
+  bytes content = 11;
+  string part_digest = 12;
+}
+
+// 代录上传回执只返回进度和合件后的原件定位。
+message EntryProxyUploadReply {
+  int64 upload_id = 1;
+  int64 command_id = 2;
+  int32 received = 3;
+  string state = 4;
+  int64 asset_id = 5;
+  int64 asset_edition = 6;
+}
+
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
 message EntryMaterialViewRequest {
   string case_id = 1;

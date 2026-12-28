@@ -113,9 +113,6 @@ func (f *viewFrame) matches(row *ent.HcmPerViewLog) bool {
 	return false
 }
 
-// ViewID 缺失的非适用关联必须保持为空，供锁内凭据回查复用。
-func ViewID[T int32 | int64](value *T, want T) bool { return viewID(value, want) }
-
 // viewID 缺失的非适用关联必须保持为空。
 func viewID[T int32 | int64](value *T, want T) bool {
 	return want == 0 && value == nil || want > 0 && value != nil && *value == want

@@ -177,6 +177,10 @@ func (p *entryVerifyPort) reviewActor(authority string) ReviewActor {
 	_, original := p.work.FieldRight("proxyFill", all)
 	_, card := p.work.FieldRight("proxyFill", []string{"bank.name", "bank.number", "bank.holder", "bank.photo"})
 	_, meet := p.work.WitnessRight()
+	// 到岗当面核对的完整授权同时覆盖证件与银行卡原件。
+	if meet {
+		original, card = true, true
+	}
 	return ReviewActor{Member: int64(a.MemberID), Binding: a.BindingID, Epoch: p.work.Doc.OwnerEpoch, Actor: a.PersonKey,
 		Authority: authority, Handle: true, Original: original, Card: card, Meet: meet}
 }
@@ -363,6 +367,7 @@ func (p *entryVerifyPort) RecordProxy(ctx context.Context, tx *ent.Tx, scope Pro
 	}
 	cmd, err := p.work.RecordProxyAction(kind, p.work.Doc.Version, p.work.Doc.Version+1, receipt)
 	if err != nil {
+		println("RPR_DEBUG cmd", err.Error())
 		return err
 	}
 	// 统一命令编号同时绑定密封、原单写入和证据追加。
@@ -370,6 +375,7 @@ func (p *entryVerifyPort) RecordProxy(ctx context.Context, tx *ent.Tx, scope Pro
 	q := p.reviewCommand(scope, change, cmd.ID)
 	record := proxyRecord{scope: scope, change: change, command: q}
 	if err = p.writeProxy(ctx, tx, record); err != nil {
+		println("RPR_DEBUG write", err.Error())
 		return err
 	}
 	if err = p.work.Refresh(ctx); err != nil {

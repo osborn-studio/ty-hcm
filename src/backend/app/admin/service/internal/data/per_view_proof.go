@@ -75,12 +75,8 @@ func (q EntryViewProofQuery) viewTarget(ctx context.Context, tx *ent.Tx) (*ent.H
 	if err != nil || len(set.Files) != 1 {
 		return nil, per.Original{}, false
 	}
-	file := set.Files[0]
-	// 待到岗阶段只为改期复核证件有效期开放证件页。
-	if d.Stage == "ARRIVAL" && !per.IdentityCategory(file.Category) {
-		return nil, per.Original{}, false
-	}
-	return d, file, true
+	// 凭据只回查已实际签发的展示记录，是否允许查看由签发时的定位和权限决定。
+	return d, set.Files[0], true
 }
 
 // valid 企业、账套、原单、修订、身份和阶段必须同时明确。

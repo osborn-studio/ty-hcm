@@ -26,10 +26,11 @@ var File_admin_service_v1_i_personnel_verify_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_verify_proto_rawDesc = "" +
 	"\n" +
-	")admin/service/v1/i_personnel_verify.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a%hcm/service/v1/personnel_verify.proto\x1a\x1dhcm/service/v1/platform.proto2\xd0\f\n" +
+	")admin/service/v1/i_personnel_verify.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a%hcm/service/v1/personnel_verify.proto\x1a\x1dhcm/service/v1/platform.proto2\xf9\r\n" +
 	"\x0fPersonnelVerify\x12\x9e\x01\n" +
 	"\x10SwitchEntryProxy\x12'.hcm.service.v1.EntryProxySwitchRequest\x1a\".hcm.service.v1.EntryVerifyReceipt\"=\x82\xd3\xe4\x93\x027:\x01*\"2/admin/v1/enterprise-personnel-verify/proxy/switch\x12\x98\x01\n" +
-	"\x0eSaveEntryProxy\x12%.hcm.service.v1.EntryProxySaveRequest\x1a\".hcm.service.v1.EntryVerifyReceipt\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel-verify/proxy/save\x12\xa0\x01\n" +
+	"\x0eSaveEntryProxy\x12%.hcm.service.v1.EntryProxySaveRequest\x1a\".hcm.service.v1.EntryVerifyReceipt\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel-verify/proxy/save\x12\xa6\x01\n" +
+	"\x15UploadEntryProxyPhoto\x12'.hcm.service.v1.EntryProxyUploadRequest\x1a%.hcm.service.v1.EntryProxyUploadReply\"=\x82\xd3\xe4\x93\x027:\x01*\"2/admin/v1/enterprise-personnel-verify/proxy/upload\x12\xa0\x01\n" +
 	"\x11ViewEntryMaterial\x12(.hcm.service.v1.EntryMaterialViewRequest\x1a!.hcm.service.v1.EntryMaterialBody\">\x82\xd3\xe4\x93\x028:\x01*\"3/admin/v1/enterprise-personnel-verify/material/view\x12\x94\x01\n" +
 	"\x14AckEntryMaterialView\x12$.hcm.service.v1.EntryMaterialViewAck\x1a\x15.hcm.service.v1.Empty\"?\x82\xd3\xe4\x93\x029:\x01*\"4/admin/v1/enterprise-personnel-verify/material/shown\x12\x9b\x01\n" +
 	"\x0fVerifyEntryItem\x12&.hcm.service.v1.EntryItemVerifyRequest\x1a\".hcm.service.v1.EntryVerifyReceipt\"<\x82\xd3\xe4\x93\x026:\x01*\"1/admin/v1/enterprise-personnel-verify/item/verify\x12\xa7\x01\n" +
@@ -42,42 +43,46 @@ const file_admin_service_v1_i_personnel_verify_proto_rawDesc = "" +
 var file_admin_service_v1_i_personnel_verify_proto_goTypes = []any{
 	(*v1.EntryProxySwitchRequest)(nil),     // 0: hcm.service.v1.EntryProxySwitchRequest
 	(*v1.EntryProxySaveRequest)(nil),       // 1: hcm.service.v1.EntryProxySaveRequest
-	(*v1.EntryMaterialViewRequest)(nil),    // 2: hcm.service.v1.EntryMaterialViewRequest
-	(*v1.EntryMaterialViewAck)(nil),        // 3: hcm.service.v1.EntryMaterialViewAck
-	(*v1.EntryItemVerifyRequest)(nil),      // 4: hcm.service.v1.EntryItemVerifyRequest
-	(*v1.EntryDisputeResolveRequest)(nil),  // 5: hcm.service.v1.EntryDisputeResolveRequest
-	(*v1.EntryWitnessRequest)(nil),         // 6: hcm.service.v1.EntryWitnessRequest
-	(*v1.EntryVerifyReadRequest)(nil),      // 7: hcm.service.v1.EntryVerifyReadRequest
-	(*v1.ApprovalOriginalViewRequest)(nil), // 8: hcm.service.v1.ApprovalOriginalViewRequest
-	(*v1.ApprovalOriginalViewAck)(nil),     // 9: hcm.service.v1.ApprovalOriginalViewAck
-	(*v1.EntryVerifyReceipt)(nil),          // 10: hcm.service.v1.EntryVerifyReceipt
-	(*v1.EntryMaterialBody)(nil),           // 11: hcm.service.v1.EntryMaterialBody
-	(*v1.Empty)(nil),                       // 12: hcm.service.v1.Empty
-	(*v1.EntryVerificationView)(nil),       // 13: hcm.service.v1.EntryVerificationView
+	(*v1.EntryProxyUploadRequest)(nil),     // 2: hcm.service.v1.EntryProxyUploadRequest
+	(*v1.EntryMaterialViewRequest)(nil),    // 3: hcm.service.v1.EntryMaterialViewRequest
+	(*v1.EntryMaterialViewAck)(nil),        // 4: hcm.service.v1.EntryMaterialViewAck
+	(*v1.EntryItemVerifyRequest)(nil),      // 5: hcm.service.v1.EntryItemVerifyRequest
+	(*v1.EntryDisputeResolveRequest)(nil),  // 6: hcm.service.v1.EntryDisputeResolveRequest
+	(*v1.EntryWitnessRequest)(nil),         // 7: hcm.service.v1.EntryWitnessRequest
+	(*v1.EntryVerifyReadRequest)(nil),      // 8: hcm.service.v1.EntryVerifyReadRequest
+	(*v1.ApprovalOriginalViewRequest)(nil), // 9: hcm.service.v1.ApprovalOriginalViewRequest
+	(*v1.ApprovalOriginalViewAck)(nil),     // 10: hcm.service.v1.ApprovalOriginalViewAck
+	(*v1.EntryVerifyReceipt)(nil),          // 11: hcm.service.v1.EntryVerifyReceipt
+	(*v1.EntryProxyUploadReply)(nil),       // 12: hcm.service.v1.EntryProxyUploadReply
+	(*v1.EntryMaterialBody)(nil),           // 13: hcm.service.v1.EntryMaterialBody
+	(*v1.Empty)(nil),                       // 14: hcm.service.v1.Empty
+	(*v1.EntryVerificationView)(nil),       // 15: hcm.service.v1.EntryVerificationView
 }
 var file_admin_service_v1_i_personnel_verify_proto_depIdxs = []int32{
 	0,  // 0: admin.service.v1.PersonnelVerify.SwitchEntryProxy:input_type -> hcm.service.v1.EntryProxySwitchRequest
 	1,  // 1: admin.service.v1.PersonnelVerify.SaveEntryProxy:input_type -> hcm.service.v1.EntryProxySaveRequest
-	2,  // 2: admin.service.v1.PersonnelVerify.ViewEntryMaterial:input_type -> hcm.service.v1.EntryMaterialViewRequest
-	3,  // 3: admin.service.v1.PersonnelVerify.AckEntryMaterialView:input_type -> hcm.service.v1.EntryMaterialViewAck
-	4,  // 4: admin.service.v1.PersonnelVerify.VerifyEntryItem:input_type -> hcm.service.v1.EntryItemVerifyRequest
-	5,  // 5: admin.service.v1.PersonnelVerify.ResolveEntryDispute:input_type -> hcm.service.v1.EntryDisputeResolveRequest
-	6,  // 6: admin.service.v1.PersonnelVerify.WitnessEntryProxy:input_type -> hcm.service.v1.EntryWitnessRequest
-	7,  // 7: admin.service.v1.PersonnelVerify.ReadEntryVerification:input_type -> hcm.service.v1.EntryVerifyReadRequest
-	8,  // 8: admin.service.v1.PersonnelVerify.ViewApprovalOriginal:input_type -> hcm.service.v1.ApprovalOriginalViewRequest
-	9,  // 9: admin.service.v1.PersonnelVerify.AckApprovalOriginal:input_type -> hcm.service.v1.ApprovalOriginalViewAck
-	10, // 10: admin.service.v1.PersonnelVerify.SwitchEntryProxy:output_type -> hcm.service.v1.EntryVerifyReceipt
-	10, // 11: admin.service.v1.PersonnelVerify.SaveEntryProxy:output_type -> hcm.service.v1.EntryVerifyReceipt
-	11, // 12: admin.service.v1.PersonnelVerify.ViewEntryMaterial:output_type -> hcm.service.v1.EntryMaterialBody
-	12, // 13: admin.service.v1.PersonnelVerify.AckEntryMaterialView:output_type -> hcm.service.v1.Empty
-	10, // 14: admin.service.v1.PersonnelVerify.VerifyEntryItem:output_type -> hcm.service.v1.EntryVerifyReceipt
-	10, // 15: admin.service.v1.PersonnelVerify.ResolveEntryDispute:output_type -> hcm.service.v1.EntryVerifyReceipt
-	10, // 16: admin.service.v1.PersonnelVerify.WitnessEntryProxy:output_type -> hcm.service.v1.EntryVerifyReceipt
-	13, // 17: admin.service.v1.PersonnelVerify.ReadEntryVerification:output_type -> hcm.service.v1.EntryVerificationView
-	11, // 18: admin.service.v1.PersonnelVerify.ViewApprovalOriginal:output_type -> hcm.service.v1.EntryMaterialBody
-	12, // 19: admin.service.v1.PersonnelVerify.AckApprovalOriginal:output_type -> hcm.service.v1.Empty
-	10, // [10:20] is the sub-list for method output_type
-	0,  // [0:10] is the sub-list for method input_type
+	2,  // 2: admin.service.v1.PersonnelVerify.UploadEntryProxyPhoto:input_type -> hcm.service.v1.EntryProxyUploadRequest
+	3,  // 3: admin.service.v1.PersonnelVerify.ViewEntryMaterial:input_type -> hcm.service.v1.EntryMaterialViewRequest
+	4,  // 4: admin.service.v1.PersonnelVerify.AckEntryMaterialView:input_type -> hcm.service.v1.EntryMaterialViewAck
+	5,  // 5: admin.service.v1.PersonnelVerify.VerifyEntryItem:input_type -> hcm.service.v1.EntryItemVerifyRequest
+	6,  // 6: admin.service.v1.PersonnelVerify.ResolveEntryDispute:input_type -> hcm.service.v1.EntryDisputeResolveRequest
+	7,  // 7: admin.service.v1.PersonnelVerify.WitnessEntryProxy:input_type -> hcm.service.v1.EntryWitnessRequest
+	8,  // 8: admin.service.v1.PersonnelVerify.ReadEntryVerification:input_type -> hcm.service.v1.EntryVerifyReadRequest
+	9,  // 9: admin.service.v1.PersonnelVerify.ViewApprovalOriginal:input_type -> hcm.service.v1.ApprovalOriginalViewRequest
+	10, // 10: admin.service.v1.PersonnelVerify.AckApprovalOriginal:input_type -> hcm.service.v1.ApprovalOriginalViewAck
+	11, // 11: admin.service.v1.PersonnelVerify.SwitchEntryProxy:output_type -> hcm.service.v1.EntryVerifyReceipt
+	11, // 12: admin.service.v1.PersonnelVerify.SaveEntryProxy:output_type -> hcm.service.v1.EntryVerifyReceipt
+	12, // 13: admin.service.v1.PersonnelVerify.UploadEntryProxyPhoto:output_type -> hcm.service.v1.EntryProxyUploadReply
+	13, // 14: admin.service.v1.PersonnelVerify.ViewEntryMaterial:output_type -> hcm.service.v1.EntryMaterialBody
+	14, // 15: admin.service.v1.PersonnelVerify.AckEntryMaterialView:output_type -> hcm.service.v1.Empty
+	11, // 16: admin.service.v1.PersonnelVerify.VerifyEntryItem:output_type -> hcm.service.v1.EntryVerifyReceipt
+	11, // 17: admin.service.v1.PersonnelVerify.ResolveEntryDispute:output_type -> hcm.service.v1.EntryVerifyReceipt
+	11, // 18: admin.service.v1.PersonnelVerify.WitnessEntryProxy:output_type -> hcm.service.v1.EntryVerifyReceipt
+	15, // 19: admin.service.v1.PersonnelVerify.ReadEntryVerification:output_type -> hcm.service.v1.EntryVerificationView
+	13, // 20: admin.service.v1.PersonnelVerify.ViewApprovalOriginal:output_type -> hcm.service.v1.EntryMaterialBody
+	14, // 21: admin.service.v1.PersonnelVerify.AckApprovalOriginal:output_type -> hcm.service.v1.Empty
+	11, // [11:22] is the sub-list for method output_type
+	0,  // [0:11] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name
