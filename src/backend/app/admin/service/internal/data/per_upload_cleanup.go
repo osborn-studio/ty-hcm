@@ -76,11 +76,12 @@ func (r UploadRepo) sweep(ctx context.Context, tenant, after int64) (int64, erro
 	if err != nil {
 		return last, errSecret
 	}
-	// 某个前缀无法删除时只滑过一条，避免同页后面的对象每轮都被该前缀挡住。
-	if perstore.SweepParts(tenant, ids) != nil {
-		return ids[0], errSecret
+	// 同页成功项独立回填，外删失败项仍然封闭，扫尾回绕后再试。
+	cleared, failure := perstore.SweepPartPage(tenant, ids)
+	if len(cleared) != 0 && r.confirmSweep(ctx, tenant, cleared) != nil {
+		return last, errSecret
 	}
-	if err = r.confirmSweep(ctx, tenant, ids); err != nil {
+	if failure != nil {
 		return last, errSecret
 	}
 	return last, nil

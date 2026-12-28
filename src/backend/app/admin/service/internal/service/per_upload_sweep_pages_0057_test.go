@@ -130,12 +130,7 @@ func TestPER0057SweepAttached(t *testing.T) {
 func TestPER0057SweepBlockedPrefix(t *testing.T) {
 	f, first, key := sweepFixture57(t)
 	tail := f.extendSweep57(t, first, first+1)
-	// 用非空目录模拟外部删除失败，权限不同的测试进程均可复现。
-	path := filepath.Join(os.Getenv("PLAT_PER_MATERIAL_DIR"), key)
-	require.NoError(t, os.Remove(path))
-	require.NoError(t, os.Mkdir(path, 0700))
-	block := filepath.Join(path, "blocked")
-	require.NoError(t, os.WriteFile(block, []byte("synthetic"), 0600))
+	block := blockPrefix57(t, key)
 	_, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
 	require.Error(t, err)
 	require.Equal(t, "CLOSED", f.part57(first).State)
@@ -144,4 +139,28 @@ func TestPER0057SweepBlockedPrefix(t *testing.T) {
 	require.NoError(t, os.Remove(block))
 	require.NoError(t, sweepOnce57(f))
 	f.assertSwept57(t, first, key)
+}
+
+// blockPrefix57 用非空目录模拟外部删除失败，权限不同的测试进程均可复现。
+func blockPrefix57(t *testing.T, key string) string {
+	t.Helper()
+	path := filepath.Join(os.Getenv("PLAT_PER_MATERIAL_DIR"), key)
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Mkdir(path, 0700))
+	block := filepath.Join(path, "blocked")
+	require.NoError(t, os.WriteFile(block, []byte("synthetic"), 0600))
+	return block
+}
+
+// TestPER0057SweepMiddleFailure 页中一项失败时，前后两侧的成功件都要独立回填。
+func TestPER0057SweepMiddleFailure(t *testing.T) {
+	f, first, key := sweepFixture57(t)
+	middle := f.extendSweep57(t, first, first+1)
+	tail := f.extendSweep57(t, first+1, first+2)
+	blockPrefix57(t, middle)
+	_, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
+	require.Error(t, err)
+	require.Equal(t, "CLOSED", f.part57(first+1).State)
+	f.assertSwept57(t, first, key)
+	f.assertSwept57(t, first+2, tail)
 }
