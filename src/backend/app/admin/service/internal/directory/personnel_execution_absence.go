@@ -1,4 +1,4 @@
-// 未到取消只关闭本次入职单和对应本人入口，执行保留终止证据。
+// 入职取消只关闭本次入职单和对应本人入口，执行保留终止证据。
 package directory
 
 import (
@@ -7,9 +7,8 @@ import (
 	access "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 )
 
-// cancelAbsent 与原决定同一事务，未发本人入口的单无需生成到期任务。
-func (t *entryExecution) cancelAbsent(cmd *ent.HcmCommand) error {
-	d := t.registered.Docket
+// closeCancelledEntry 与原决定同一事务，未发本人入口的单无需生成到期任务。
+func (t *approvalTicket) closeCancelledEntry(d *ent.HcmPerDocket, cmd *ent.HcmCommand) error {
 	if err := t.moveDocket(d, "CANCELLED"); err != nil {
 		return err
 	}

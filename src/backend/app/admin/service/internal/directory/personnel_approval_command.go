@@ -49,6 +49,10 @@ func (w Workflow) routeApproval(ctx context.Context, id int64, q *api.PersonnelA
 		}
 		return w.executionEntry(ctx, id, q, write)
 	}
+	// 无执行版本的取消只处理已经发给员工的入职单。
+	if q.Action == "CANCEL" {
+		return w.cancelIssuedEntry(ctx, id, q, write)
+	}
 	return w.standardApproval(ctx, id, q, write)
 }
 

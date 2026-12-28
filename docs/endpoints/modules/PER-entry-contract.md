@@ -112,6 +112,10 @@
 | `POST /admin/v1/enterprise-personnel/approvals/preview` | [PersonnelApprovalAction](#msg-personnelapprovalaction) | [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 预览当前动作与依据，不代表批准或正式生效 |
 | `POST /admin/v1/enterprise-personnel/approvals/change` | [PersonnelApprovalAction](#msg-personnelapprovalaction) | [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 按修订、版本和代次送审、批准或执行。报到未亲验时 DISPATCH 返回 409 |
 
+**审批前取消办理**（PRD 6.6、P60）。当前经办或已接手的 HR 持本店入职办理权限，在待填写、待补交、待核验或审批退回时，向 `approvals/preview` 传 `action=CANCEL`、`caseId`、`revisionNo`、`expectedVersion`（当前修订版本）和 `reason`（去空白后 1～500 字），不传 `executionVersion`。再以原参数加 `proof` 和唯一 `requestId` 调用 `approvals/change`。预览不写入。审批中先撤回，待到岗后按原未入职或终止流程办理。本人专用会话返回 401，无权者 403，原因不合法 400，状态或预览依据已变 409。
+
+提交回执 `state=CANCELLED`，`version` 是办理结束版。原单不可恢复，同号同内容重放不延长期限。系统记录操作人与密封原因，解除本单占用，员工只见已取消和提示。申请资料从结束次日起计 30 天，专用账号满 30 天且无其他有效办理及在职工作时停用。重开将结束版作为 `endVersion` 交给 `enterprise-personnel-reissue/reopen`，生成新单并重新核验。
+
 <a id="flow-6"></a>
 
 ## 到岗、改期与重开
@@ -131,7 +135,7 @@
 | `POST /admin/v1/enterprise-personnel-reschedule/expiry` | [RescheduleExpiryRequest](#msg-rescheduleexpiryrequest) | [RescheduleExpiryReply](#msg-rescheduleexpiryreply) | CHECK_EXPIRY 时由核验人展示原件后提交 CURRENT 或 EXPIRED 及相应理由，换件或换日失效 |
 | `POST /admin/v1/enterprise-personnel-reschedule/submit` | [RescheduleSubmitRequest](#msg-reschedulesubmitrequest) | [RescheduleSubmitReply](#msg-reschedulesubmitreply) | 按新日和原因生成关联单。受阻或查验已过期时返回 409 |
 | `POST /admin/v1/enterprise-personnel-reschedule/read` | [RescheduleReadRequest](#msg-reschedulereadrequest) | [RescheduleReadReply](#msg-reschedulereadreply) | 以原单和请求号查该次改期。未知结果只回查原指令 |
-| `POST /admin/v1/enterprise-personnel-reissue/reopen` | [EntryReissueRequest](#msg-entryreissuerequest) | [EntryReissueReply](#msg-entryreissuereply) | 确未到关单或独立终止后凭取消版 endVersion 重开。只回新单号，重新填写核验 |
+| `POST /admin/v1/enterprise-personnel-reissue/reopen` | [EntryReissueRequest](#msg-entryreissuerequest) | [EntryReissueReply](#msg-entryreissuereply) | 审批前取消、确未到关单或独立终止后凭结束版 endVersion 重开。只回新单号，重新填写核验 |
 
 <a id="flow-7"></a>
 
