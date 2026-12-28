@@ -28,7 +28,7 @@ func (q SeatOrder) RelationPlan(ctx context.Context, tx *ent.Tx, change per.Rela
 	if err != nil {
 		return per.RelationPlan{}, err
 	}
-	if !q.matchesRelation(p) || len(p.Seats.Release) != 0 {
+	if !q.matchesRelation(p) || !authorizedRelease(p, change) {
 		return per.RelationPlan{}, orgfacts.ErrConflict
 	}
 	return p, nil
@@ -41,4 +41,14 @@ func (q SeatOrder) matchesRelation(p per.RelationPlan) bool {
 		needs = append(needs, j.Need)
 	}
 	return slices.Equal(needs, p.Needs)
+}
+
+// authorizedRelease 仅允许退还明确选择免占且有受控原因的劳务岗位。
+func authorizedRelease(plan per.RelationPlan, change per.RelationChange) bool {
+	for _, part := range plan.Seats.Release {
+		if change.Kind != "LABOR" || change.Exemptions[part.Job] == "" {
+			return false
+		}
+	}
+	return true
 }

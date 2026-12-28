@@ -232,6 +232,8 @@
 | PersonnelRelation | /admin/v1/enterprise-personnel/relations/create | CreatePersonnelRelation | PersonnelRelationRequest | PersonnelApprovalReceipt | 用工类型变更 |
 | PersonnelExit | /admin/v1/enterprise-personnel/exits/issue | IssuePersonnelExit | PersonnelExitIssue | PersonnelApprovalReceipt | 正式离职建稿 |
 
+用工类型变更沿用工作号、版本与生效日。relation 取 FULL_TIME、PART_TIME、INTERN、LABOR，occupy 必填。true 表示全部岗位占用，不传免占资料。只有 LABOR 可选 false，须提交 exemptReason（字段 9），多段时以 exemptSegments（字段 10）明确免占的原段号，其余段占用。单段可省略段号。只在生效时退原实占，重新核准劳务免占另存受控原因。
+
 审批动作使用 PersonnelApprovalAction。姓名补件沿用字段 11、12，离职变更 exitChange 使用字段 13，JSON 名称不变。
 
 ### 756044 第 7 批 · 提前结束兼岗和支援（b07e，2026-12-27）

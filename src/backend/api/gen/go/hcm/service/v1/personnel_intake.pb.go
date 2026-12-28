@@ -23,19 +23,21 @@ const (
 
 // 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
 type IntakeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ObjectId      string                 `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`
-	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	TemplateKey   string                 `protobuf:"bytes,3,opt,name=template_key,json=templateKey,proto3" json:"template_key,omitempty"`
-	Count         int32                  `protobuf:"varint,4,opt,name=count,proto3" json:"count,omitempty"`
-	Size          string                 `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
-	Digest        string                 `protobuf:"bytes,6,opt,name=digest,proto3" json:"digest,omitempty"`
-	Ordinal       int32                  `protobuf:"varint,7,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
-	Content       []byte                 `protobuf:"bytes,8,opt,name=content,proto3" json:"content,omitempty"`
-	Snapshot      string                 `protobuf:"bytes,9,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	Keys          []string               `protobuf:"bytes,10,rep,name=keys,proto3" json:"keys,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ObjectId    string                 `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`
+	RequestId   string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	TemplateKey string                 `protobuf:"bytes,3,opt,name=template_key,json=templateKey,proto3" json:"template_key,omitempty"`
+	Count       int32                  `protobuf:"varint,4,opt,name=count,proto3" json:"count,omitempty"`
+	Size        string                 `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
+	Digest      string                 `protobuf:"bytes,6,opt,name=digest,proto3" json:"digest,omitempty"`
+	Ordinal     int32                  `protobuf:"varint,7,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	Content     []byte                 `protobuf:"bytes,8,opt,name=content,proto3" json:"content,omitempty"`
+	Snapshot    string                 `protobuf:"bytes,9,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	Keys        []string               `protobuf:"bytes,10,rep,name=keys,proto3" json:"keys,omitempty"`
+	// 经办逐人核实为新员工的本批登记号，预检和确认均须提交，不能用于绑定已有账号。
+	VerifiedNewRegistrations []string `protobuf:"bytes,11,rep,name=verified_new_registrations,json=verifiedNewRegistrations,proto3" json:"verified_new_registrations,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *IntakeRequest) Reset() {
@@ -134,6 +136,13 @@ func (x *IntakeRequest) GetSnapshot() string {
 func (x *IntakeRequest) GetKeys() []string {
 	if x != nil {
 		return x.Keys
+	}
+	return nil
+}
+
+func (x *IntakeRequest) GetVerifiedNewRegistrations() []string {
+	if x != nil {
+		return x.VerifiedNewRegistrations
 	}
 	return nil
 }
@@ -304,7 +313,7 @@ var File_hcm_service_v1_personnel_intake_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_intake_proto_rawDesc = "" +
 	"\n" +
-	"%hcm/service/v1/personnel_intake.proto\x12\x0ehcm.service.v1\"\x94\x02\n" +
+	"%hcm/service/v1/personnel_intake.proto\x12\x0ehcm.service.v1\"\xd2\x02\n" +
 	"\rIntakeRequest\x12\x1b\n" +
 	"\tobject_id\x18\x01 \x01(\tR\bobjectId\x12\x1d\n" +
 	"\n" +
@@ -317,7 +326,8 @@ const file_hcm_service_v1_personnel_intake_proto_rawDesc = "" +
 	"\acontent\x18\b \x01(\fR\acontent\x12\x1a\n" +
 	"\bsnapshot\x18\t \x01(\tR\bsnapshot\x12\x12\n" +
 	"\x04keys\x18\n" +
-	" \x03(\tR\x04keys\"\xa4\x01\n" +
+	" \x03(\tR\x04keys\x12<\n" +
+	"\x1averified_new_registrations\x18\v \x03(\tR\x18verifiedNewRegistrations\"\xa4\x01\n" +
 	"\n" +
 	"IntakeLine\x12\x10\n" +
 	"\x03row\x18\x01 \x01(\x05R\x03row\x12\x10\n" +

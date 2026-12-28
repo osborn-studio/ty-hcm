@@ -26,6 +26,11 @@ type formalCompany0037 struct {
 
 // secondCompany0037 第二家公司的独立双核，不复用第一家公司的岗位、容量和待遇。
 func (x *formal0037) secondCompany0037(t *testing.T) {
+	x.secondCompanyFrom48(t, 1)
+}
+
+// secondCompanyFrom48 以独立双人核准的起号模拟已有历史流水的接收公司。
+func (x *formal0037) secondCompanyFrom48(t *testing.T, start int) {
 	t.Helper()
 	db, ctx := x.db.Client, x.ctx
 	seedMatrix12(t, x.approvalEnv, "co2")
@@ -35,7 +40,7 @@ func (x *formal0037) secondCompany0037(t *testing.T) {
 	post := db.HcmPerPostVersion.Query().Where(hcmperpostversion.CompanyKey("co2")).OnlyIDX(ctx)
 	x.secondPolicy0037(t, "APPROVAL", "CAPACITY", object{"positionKey": "post2", "postId": post, "quotaKey": "quota2", "rosterRevision": 1, "limit": 4})
 	// 工号、工资组和审批都以实际雇主独立发布。
-	x.secondPolicy0037(t, "NUMBER", "STAFF", object{"seriesKey": "staff-no-co2", "prefix": "NT", "width": 5, "start": 1, "maxEvidence": "max-c"})
+	x.secondPolicy0037(t, "NUMBER", "STAFF", object{"seriesKey": "staff-no-co2", "prefix": "NT", "width": 5, "start": start, "maxEvidence": "max-c"})
 	x.secondPolicy0037(t, "APPROVAL", "DUTY", dutyBody44("co2"))
 	x.secondPolicy0037(t, "APPROVAL", "PAYROLL", object{"group": "pay2", "payor": "co2", "currency": "CNY", "unit": "MONTH", "responsibilityVersion": 1})
 	x.secondRoute0037(t)
@@ -43,7 +48,7 @@ func (x *formal0037) secondCompany0037(t *testing.T) {
 	if x.supervisor != "" {
 		x.secondSupervisor0037(t, db.HcmPerPostVersion.GetX(ctx, post))
 	}
-	x.companies["co2"] = &formalCompany0037{post: post, position: "post2", prefix: "NT"}
+	x.companies["co2"] = &formalCompany0037{post: post, position: "post2", prefix: "NT", issued: start - 1}
 }
 
 // secondSupervisor0037 第二家公司须有本公司有效上级，不能借用只在一家公司任职的上级。

@@ -15,6 +15,7 @@ import (
 // entryPayload 只保留来源、经办原人及可编辑业务字段。
 type entryPayload struct {
 	Pair           *recordBasis                 `json:",omitempty"` // 直接选择的合拆双方和全体工作范围
+	RelationExempt *relationExemption           `json:",omitempty"` // 本次申请的免占范围和原因
 	RelationRanges []relationRange              `json:",omitempty"` // 按工作及岗位逐段冻结授权范围
 	AssignmentDept string                       `json:",omitempty"` // 兼岗或支援申请中由经办人选定的接收部门
 	Selection      *moveSelection               `json:",omitempty"` // 新办调动的选择和待核状态

@@ -67,10 +67,16 @@ func (g *mirrorGroup) proof() (mirrorDecision, error) {
 	for _, row := range g.rows {
 		rows = append(rows, row.proof())
 	}
-	// 证据和摘要使用完全相同的序列化明细。
+	// 退回凭证与批准凭证不能互换，既有批准依据维持原格式。
 	raw, err := json.Marshal(rows)
 	if err != nil {
 		return mirrorDecision{}, err
+	}
+	if g.verdict.state == "RETURNED" {
+		raw, err = json.Marshal(map[string]any{"decision": g.verdict.state, "rows": rows})
+		if err != nil {
+			return mirrorDecision{}, err
+		}
 	}
 	basis, err := json.Marshal(map[string]any{"group": g.group(), "mirrors": json.RawMessage(raw)})
 	return mirrorDecision{proof: digest(raw), basis: basis}, err
@@ -112,7 +118,7 @@ func (g *mirrorGroup) createProof(ctx context.Context, tx *ent.Tx, row *mirrorLo
 func (g *mirrorGroup) saveDecision(ctx context.Context, tx *ent.Tx, row *mirrorLoaded, proofID int64) error {
 	c := row.input.Checker
 	b := tx.HcmPerReview.UpdateOne(row.review).Where(hcmperreview.Version(row.input.Revision.Expected), hcmperreview.State("PENDING"), hcmperreview.ProofIDIsNil()).
-		SetState("APPROVED").SetVerdict("APPROVED").SetProofID(proofID).SetCheckMemberID(c.Member).SetCheckBindingID(c.Binding).
+		SetState(g.verdict.state).SetVerdict(g.verdict.state).SetProofID(proofID).SetCheckMemberID(c.Member).SetCheckBindingID(c.Binding).
 		SetCheckActorKey(c.Actor).SetCheckCommandID(c.Command).SetDecidedAt(g.now).AddVersion(1).SetUpdatedAt(g.now)
 	if c.Principal != "" {
 		b.SetCheckPrincipalKey(c.Principal)
@@ -139,19 +145,22 @@ func (g *mirrorGroup) saveLines(ctx context.Context, tx *ent.Tx, row *mirrorLoad
 	}
 	n, err := tx.HcmPerImportLine.Update().Where(hcmperimportline.TenantID(g.tenant()), hcmperimportline.RevisionID(row.revision.ID),
 		hcmperimportline.ReviewID(row.review.ID), hcmperimportline.State("PENDING"), hcmperimportline.Or(filter...)).
-		SetState("APPROVED").AddVersion(1).SetUpdatedAt(g.now).Save(ctx)
+		SetState(g.verdict.state).AddVersion(1).SetUpdatedAt(g.now).Save(ctx)
 	if err == nil && n != len(row.lines) {
 		return flow.ErrConflict
 	}
 	return mirrorConflict(err)
 }
 
-// saveRevision 核对通过只更新原镜像，不生成执行或业务行。
+// saveRevision 核对只更新原镜像，不生成执行或业务行。
 func (g *mirrorGroup) saveRevision(ctx context.Context, tx *ent.Tx, row *mirrorLoaded) error {
 	r := row.revision
-	err := tx.HcmRevision.UpdateOne(r).Where(hcmrevision.Version(row.input.Revision.Expected), hcmrevision.ApprovalState("PENDING"), hcmrevision.CurrentStep(1)).
-		SetApprovalState("APPROVED").ClearCurrentStep().SetDecidedAt(g.now).AddVersion(1).SetUpdatedAt(g.now).Exec(ctx)
-	return mirrorConflict(err)
+	u := tx.HcmRevision.UpdateOne(r).Where(hcmrevision.Version(row.input.Revision.Expected), hcmrevision.ApprovalState("PENDING"), hcmrevision.CurrentStep(1)).
+		SetApprovalState(g.verdict.state).ClearCurrentStep().SetDecidedAt(g.now).AddVersion(1).SetUpdatedAt(g.now)
+	if g.verdict.state == "RETURNED" {
+		u.SetDecisionReason(g.verdict.reason)
+	}
+	return mirrorConflict(u.Exec(ctx))
 }
 
 // mirrorConflict 只归一版本或约束冲突，数据库故障保留给外层分类。

@@ -114,7 +114,7 @@ func (v *termChange) originalKind(in moveInput) string {
 func (t *approvalTicket) sealIntent(job *ent.HcmPerEmployment, in moveInput) error {
 	switch q := in.(type) {
 	case *api.PersonnelRelationRequest:
-		return nil
+		return t.sealRelation(job, q)
 	case *api.PersonnelMoveRequest:
 		return t.sealMoveInput(job, q)
 	case *api.PersonnelAssignmentEndRequest:
