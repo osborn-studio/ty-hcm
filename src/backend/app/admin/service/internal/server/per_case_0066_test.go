@@ -40,6 +40,10 @@ func baseActions66() map[string]map[string]string {
 // issueActions66 本人查询、重开、启用和首次发单的既有入口。
 func issueActions66() map[string]map[string]string {
 	return map[string]map[string]string{
+		"PersonnelProfile": {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone",
+			"card/basis": "ReadCardBasis", "card/submit": "SubmitCard", "card/reviews": "ListCardReviews",
+			"card/return": "ReturnCard", "card/confirm": "ConfirmCard", "card/photo": "ReadCardPhoto", "card/display": "DisplayCardPhoto",
+			"material": "UploadProfileMaterial"},
 		"PersonnelEntry":   {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
 		"PersonnelReissue": {"reopen": "ReissueEntry"},
 		"PersonnelOpening": {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
@@ -87,6 +91,7 @@ type extraService66 struct {
 
 // extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
 var extraServices66 = map[string]extraService66{
+	"PersonnelProfile": {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
 	"PersonnelVerify":  {admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"},
 	"PersonnelSelf":    {admin.File_admin_service_v1_i_personnel_self_proto, "/admin/v1/my-entry/"},
 	"PersonnelLegacy":  {admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"},
@@ -173,7 +178,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 50 || len(perRoutesIndex(extra)) != 50 {
+	if len(extra) != 60 || len(perRoutesIndex(extra)) != 60 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

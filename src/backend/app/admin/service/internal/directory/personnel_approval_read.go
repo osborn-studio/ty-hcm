@@ -67,7 +67,7 @@ func (x *workSession) approvalRows(ids []int64, byID map[int64]*ent.HcmCase) ([]
 		return nil, ErrForbidden
 	}
 	rows, err := x.Tx.HcmRevision.Query().Where(hcmrevision.TenantID(int64(x.Actor.TenantID)), hcmrevision.BookID(x.Actor.BookID),
-		hcmrevision.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history"), hcmrevision.FormVersion("1"), hcmrevision.CaseIDIn(ids...)).Order(ent.Desc(hcmrevision.FieldID)).All(x.ctx)
+		hcmrevision.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history", "profile"), hcmrevision.FormVersion("1"), hcmrevision.CaseIDIn(ids...)).Order(ent.Desc(hcmrevision.FieldID)).All(x.ctx)
 	if err != nil {
 		return nil, err
 	}

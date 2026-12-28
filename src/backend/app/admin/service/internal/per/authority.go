@@ -44,6 +44,11 @@ var catalogSpecs = map[string]personnelSpec{
 	"enroll_check":    {state: "STATELESS", fields: map[string]string{"file": "write", "salary": "read"}},
 	"import":          {state: "STATELESS", fields: map[string]string{"file": "write"}},
 	"import_download": {state: "STATELESS", fields: map[string]string{"file": "read"}},
+	// 换卡提交写四项新卡资料，核对只读卡面并单列原照用途。
+	"requestCard": {state: "ACTIVE", flow: "submit", node: "submit", fields: map[string]string{
+		"bank.name": "write", "bank.number": "write", "bank.holder": "write", "bank.photo": "write"}},
+	"checkCard": {state: "VERIFY", flow: "review", node: "card", fields: map[string]string{
+		"name": "read", "bank.name": "read", "bank.number": "read", "bank.holder": "read", "bank.photo": "original"}},
 	// 名册生成与工资签发是各自的文件写入资格，不继承查看或导入资格。
 	"export":        {state: "STATELESS", fields: map[string]string{"file": "write"}},
 	"payroll_issue": {state: "STATELESS", fields: map[string]string{"file": "write"}},

@@ -25,6 +25,8 @@ func (f entryGuard) cardDocket(t *testing.T, in data.CardCommand) {
 		SetRevisionID(r.ID).SetKind("CARD").SetSubjectKey(*r.SubjectKey).SetCompanyKey(a.Company).SetOrgID(int64(f.draft.Store)).
 		SetOwnerMember(int64(a.Issuer)).SetOwnerBindingID(f.draft.Binding).SetStage("VERIFY").SetFillMode("SELF").SetFillEpoch(1).
 		SetAllowedFields([]byte("[]")).SetBasisDigest(a.BodyDigest).SetForm([]byte("{}")).SaveX(ctx)
+	// 与正式提交流程一致，先占用本次换卡再登记参与人。
+	require.NoError(t, f.write(func(tx *ent.Tx) error { return perstore.ReserveDocket(ctx, tx, d) }))
 	// 当前提交人仍是原经办，待核人为另一名成员。
 	actor := flow.Actor{MemberID: a.Issuer, BindingID: f.draft.Binding, PersonKey: "operator"}
 	f.cardParty(t, perstore.DocketParticipant{Docket: d, Actor: actor, Role: "HANDLER"})

@@ -101,8 +101,8 @@ func TestPER0027Photo(t *testing.T) {
 	r.PhotoViewed = false
 	require.Equal(t, "DENY", r.Next())
 	r.PhotoViewed = true
-	// 模糊、无姓名和材料差异均需额外核实。
-	for _, state := range []string{"DIFFERENCE", "BLURRED", "UNNAMED"} {
+	// 过期、模糊、无姓名和材料差异均需额外核实。
+	for _, state := range []string{"DIFFERENCE", "BLURRED", "UNNAMED", "EXPIRED"} {
 		r.Recognition, r.Explanation = state, ""
 		require.Equal(t, "SUPPLEMENT", r.Next())
 		r.Explanation = "已当面核本人"

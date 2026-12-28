@@ -76,10 +76,12 @@ var fieldSteps = map[string]fieldStep{
 	"verify":      {duty: handling, edit: true, states: []string{"VERIFY"}},
 	"arrange":     {duty: handling, edit: true, states: []string{"FILL", "VERIFY", "RETURNED"}},
 	// 在职直改电话与改名申请不共用动作，备注只可单独改。
-	"changePhone": {duty: handling, edit: true, states: []string{"ACTIVE"}},
-	"requestName": {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
-	"note":        {duty: handling, edit: true, states: []string{"ACTIVE"}},
-	"exit":        {duty: handling, edit: true, states: []string{"EXIT"}},
+	"changePhone":     {duty: handling, edit: true, states: []string{"ACTIVE"}},
+	"requestName":     {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
+	"requestIdentity": {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
+	"requestCard":     {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
+	"note":            {duty: handling, edit: true, states: []string{"ACTIVE"}},
+	"exit":            {duty: handling, edit: true, states: []string{"EXIT"}},
 }
 
 // arrivalEvidence 是亲验和确认到岗都必须核对的身份及任职依据。
@@ -239,6 +241,10 @@ func (a FieldAccess) editable(action, key, editor string) bool {
 	// 改名送审不含改电话，电话直改也不能改名。
 	case "requestName":
 		return key == "name" || key == "changeProof"
+	case "requestIdentity":
+		return key == "identity.kind" || key == "identity.number" || key == "identity.photo" || key == "changeProof"
+	case "requestCard":
+		return key == "bank.name" || key == "bank.number" || key == "bank.photo"
 	case "changePhone":
 		return key == "phone"
 	}

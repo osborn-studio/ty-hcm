@@ -40,7 +40,7 @@ func CurrentPhoto(d *ent.HcmPerDocket, field per.PhotoField, day, engine string)
 // request 本次代次、经办责任和录入值决定结果是否仍有效，密钥轮换不改变身份。
 func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, engine string) (per.PhotoRequest, error) {
 	c, file, ok := f.source(field)
-	if !ok || !c.registered(d.TenantID) || d.Kind != "ENTRY" || d.OwnerEpoch <= 0 || d.FillEpoch <= 0 {
+	if !ok || !c.registered(d.TenantID) || (d.Kind != "ENTRY" && d.Kind != "CARD") || d.OwnerEpoch <= 0 || d.FillEpoch <= 0 {
 		return per.PhotoRequest{}, errSecret
 	}
 	if field != per.IDExpiry {

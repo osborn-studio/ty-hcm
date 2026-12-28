@@ -23,7 +23,7 @@ func PersonnelActions(form string, count int) ([]string, error) {
 		if count == 2 {
 			return []string{"receive", "approve"}, nil
 		}
-	case "entry", "term", "exit", "resolution", "history":
+	case "entry", "term", "exit", "resolution", "history", "profile":
 		// 这些表单没有接收店。
 	default:
 		return nil, ErrInvalid

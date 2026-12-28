@@ -1,0 +1,40 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_profile.proto";
+
+// 在职共用资料的独立管理端入口。
+service PersonnelProfile {
+  rpc ReadProfileBasis(hcm.service.v1.ProfileBasisRequest) returns (hcm.service.v1.ProfileBasisReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/basis" body: "*" };
+  }
+  rpc ChangeProfilePhone(hcm.service.v1.ProfilePhoneRequest) returns (hcm.service.v1.ProfilePhoneReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/phone" body: "*" };
+  }
+  rpc ReadCardBasis(hcm.service.v1.CardBasisRequest) returns (hcm.service.v1.CardBasisReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/basis" body: "*" };
+  }
+  rpc SubmitCard(hcm.service.v1.CardSubmitRequest) returns (hcm.service.v1.CardSubmitReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/submit" body: "*" };
+  }
+  rpc ListCardReviews(hcm.service.v1.CardReviewQuery) returns (hcm.service.v1.CardReviewListReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/reviews" body: "*" };
+  }
+  rpc ReturnCard(hcm.service.v1.CardReturnRequest) returns (hcm.service.v1.CardReturnReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/return" body: "*" };
+  }
+  rpc ConfirmCard(hcm.service.v1.CardConfirmRequest) returns (hcm.service.v1.CardConfirmReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/confirm" body: "*" };
+  }
+  rpc ReadCardPhoto(hcm.service.v1.CardPhotoRequest) returns (hcm.service.v1.CardPhotoReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/photo" body: "*" };
+  }
+  rpc DisplayCardPhoto(hcm.service.v1.CardDisplayRequest) returns (hcm.service.v1.CardDisplayReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/card/display" body: "*" };
+  }
+  rpc UploadProfileMaterial(hcm.service.v1.ProfileMaterialUpload) returns (hcm.service.v1.ProfileMaterialUploadReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-profile/material" body: "*" };
+  }
+}

@@ -1041,6 +1041,246 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/basis:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadProfileBasis
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileBasisRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileBasisReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/basis:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadCardBasis
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardBasisRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardBasisReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/confirm:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ConfirmCard
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardConfirmRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardConfirmReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/display:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_DisplayCardPhoto
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardDisplayRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardDisplayReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/photo:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadCardPhoto
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardPhotoRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardPhotoReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/return:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReturnCard
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardReturnRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardReturnReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/reviews:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ListCardReviews
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardReviewQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardReviewListReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/card/submit:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_SubmitCard
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CardSubmitRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CardSubmitReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/material:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_UploadProfileMaterial
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileMaterialUpload'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileMaterialUploadReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/phone:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ChangeProfilePhone
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfilePhoneRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfilePhoneReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-records/identity:
         post:
             tags:
@@ -4650,6 +4890,214 @@ components:
                 bookId:
                     type: string
             description: 当前会话选账，服务端全量复查。
+        CardBasisReply:
+            type: object
+            properties:
+                personId:
+                    type: string
+                basis:
+                    type: string
+                profileId:
+                    type: string
+                edition:
+                    type: string
+                bank:
+                    type: string
+                masked:
+                    type: string
+                holder:
+                    type: string
+                photoId:
+                    type: string
+                photoEdition:
+                    type: string
+                pending:
+                    type: boolean
+            description: 换卡依据只给版本和掩码，原文仍走受控查看。
+        CardBasisRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+            description: 换卡预取只指定人员，卡号和原因永不回显。
+        CardConfirmReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                profileId:
+                    type: string
+                edition:
+                    type: string
+            description: 确认回执给采用的资料版本。
+        CardConfirmRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                basis:
+                    type: string
+                proof:
+                    type: string
+                photoViewed:
+                    type: boolean
+                recognition:
+                    type: string
+                explanation:
+                    type: string
+                otherOwner:
+                    type: boolean
+                ownerConfirmed:
+                    type: boolean
+            description: 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+        CardDisplayReply:
+            type: object
+            properties:
+                state:
+                    type: string
+            description: 展示回执闭合后才能被确认渠道的核看证明接受。
+        CardDisplayRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                viewKey:
+                    type: string
+            description: 仅登记客户端确认已完整展示的原照，不重新授权原件。
+        CardPhotoReply:
+            type: object
+            properties:
+                content:
+                    type: string
+                    format: bytes
+                viewKey:
+                    type: string
+                photoId:
+                    type: string
+                photoEdition:
+                    type: string
+            description: 原照正文与一次性查看键，展示回执必须使用同一代次。
+        CardPhotoRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+            description: 核对人取原照只按本代待核定位，不接受任意原件编号。
+        CardReturnReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                reviewId:
+                    type: string
+            description: 退回回执给关闭状态。
+        CardReturnRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                basis:
+                    type: string
+                reason:
+                    type: string
+            description: 退回只关闭本代核对，原卡保持不变。
+        CardReviewItem:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                personId:
+                    type: string
+                state:
+                    type: string
+                bank:
+                    type: string
+                masked:
+                    type: string
+                submittedAt:
+                    type: string
+                basis:
+                    type: string
+                recognitionHints:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+            description: 单条待核不返回卡号原文或原因。
+        CardReviewListReply:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/CardReviewItem'
+            description: 待核列表按提交时间排列。
+        CardReviewQuery:
+            type: object
+            properties:
+                personId:
+                    type: string
+            description: 待核列表按人员过滤，只返回核对所需定位。
+        CardSubmitReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+            description: 提交回执只给待核号和代次。
+        CardSubmitRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                basis:
+                    type: string
+                bank:
+                    type: string
+                number:
+                    type: string
+                holder:
+                    type: string
+                photoId:
+                    type: string
+                photoEdition:
+                    type: string
+                reason:
+                    type: string
+            description: 换卡提交由获权 HR 填写新卡、原因和本人照片。
         Codes:
             type: object
             properties:
@@ -7505,6 +7953,116 @@ components:
                     type: string
                     description: 只有唯一且获准的管理账套可以返回名称。
             description: 当前登录成员。角色编码只用于展示。
+        ProfileBasisReply:
+            type: object
+            properties:
+                personId:
+                    type: string
+                field:
+                    type: string
+                basis:
+                    type: string
+            description: 范围摘要包含全部工作、现值版本和当前授权依据。
+        ProfileBasisRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                field:
+                    type: string
+            description: 预取只指定当前人员和字段，企业账套从会话取得。
+        ProfileMaterialUpload:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                purpose:
+                    type: string
+                category:
+                    type: string
+                phase:
+                    type: string
+                basis:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                edition:
+                    type: string
+                extension:
+                    type: string
+                size:
+                    type: string
+                digest:
+                    type: string
+                ordinal:
+                    type: integer
+                    format: int32
+                content:
+                    type: string
+                    format: bytes
+                partDigest:
+                    type: string
+            description: 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+        ProfileMaterialUploadReply:
+            type: object
+            properties:
+                uploadId:
+                    type: string
+                commandId:
+                    type: string
+                received:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                assetId:
+                    type: string
+                assetEdition:
+                    type: string
+                category:
+                    type: string
+                scope:
+                    type: string
+                secretId:
+                    type: string
+                secretUid:
+                    type: string
+            description: 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+        ProfilePhoneReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                masked:
+                    type: string
+                profileId:
+                    type: string
+                edition:
+                    type: string
+            description: 手机号回执不返回完整号码或原因。
+        ProfilePhoneRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                basis:
+                    type: string
+                region:
+                    type: string
+                phone:
+                    type: string
+                reason:
+                    type: string
+            description: 手机号请求只允许区号、本地号码、原因及预取版本。
         RecordIdentityView:
             type: object
             properties:
@@ -8520,6 +9078,8 @@ tags:
       description: 兼容期存量命令只读回查。
     - name: PersonnelOpening
       description: 正式启用独立核对，不进入入职审批。
+    - name: PersonnelProfile
+      description: 在职共用资料的独立管理端入口。
     - name: PersonnelRecords
       description: 档案双向核对独立于已停用的纠错来源。
     - name: PersonnelReissue

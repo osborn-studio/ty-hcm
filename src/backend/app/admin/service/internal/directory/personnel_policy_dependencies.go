@@ -101,6 +101,10 @@ func (t *approvalTicket) policyForm(q perstore.PolicyRoute) {
 	if q.Form == "history" {
 		t.body.History = &historyBasis{}
 	}
+	// 资料更正按独立表单和动作选人，不借用入职或合拆规则。
+	if q.Form == "profile" {
+		t.body.Profile = &profilePayload{Field: "NAME"}
+	}
 }
 
 // configStaffing 逐步统计合格自然人，某一步无人时拒绝启用，人数不足只记录提醒。

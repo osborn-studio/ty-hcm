@@ -52,6 +52,10 @@ func backgroundGuardTarget(ctx context.Context, tx *ent.Tx, q data.RecognitionAc
 	if err != nil {
 		return data.RecognitionTarget{}, ErrForbidden
 	}
+	// 换卡复用后台身份与原件守卫，另按换卡经办授权核完整工作。
+	if doc.Kind == "CARD" {
+		return backgroundCardTarget(ctx, tx, doc, q.Job)
+	}
 	// 只对当前草稿入职稿的本人填写、代录和核验步骤取图。
 	switch docketStep(doc).action {
 	case "selfFill":
@@ -62,10 +66,10 @@ func backgroundGuardTarget(ctx context.Context, tx *ent.Tx, q data.RecognitionAc
 	return data.RecognitionTarget{}, ErrForbidden
 }
 
-// backgroundDocket 只定位当前草稿入职稿，具体版本和权限由后续同一事务复核。
+// backgroundDocket 只定位当前入职或换卡稿，具体版本和权限由后续同一事务复核。
 func backgroundDocket(ctx context.Context, tx *ent.Tx, j per.PhotoRequest) (*ent.HcmPerDocket, error) {
-	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(j.Tenant), d.BookID(j.Book), d.RevisionID(j.Revision), d.Kind("ENTRY")).Only(ctx)
-	if err != nil || doc.CaseID <= 0 || doc.SubjectKey == "" || doc.OwnerMember <= 0 || doc.OwnerBindingID <= 0 || doc.EffectiveOn == nil {
+	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(j.Tenant), d.BookID(j.Book), d.RevisionID(j.Revision), d.KindIn("ENTRY", "CARD")).Only(ctx)
+	if err != nil || doc.CaseID <= 0 || doc.SubjectKey == "" || doc.OwnerMember <= 0 || doc.OwnerBindingID <= 0 || doc.Kind == "ENTRY" && doc.EffectiveOn == nil {
 		return nil, ErrForbidden
 	}
 	return doc, nil

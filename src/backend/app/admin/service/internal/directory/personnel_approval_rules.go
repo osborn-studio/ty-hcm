@@ -37,7 +37,7 @@ func (w Workflow) PersonnelRules(ctx context.Context, _ *api.Empty) (*api.WorkRu
 func (x *workSession) approvalRules() ([]*workRule, error) {
 	a := x.Actor
 	rows, err := x.Tx.HcmFlowRule.Query().Where(hcmflowrule.TenantID(int64(a.TenantID)), hcmflowrule.BookID(a.BookID),
-		hcmflowrule.BusinessCode("PER"), hcmflowrule.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history")).Order(ent.Desc(hcmflowrule.FieldID)).All(x.ctx)
+		hcmflowrule.BusinessCode("PER"), hcmflowrule.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history", "profile")).Order(ent.Desc(hcmflowrule.FieldID)).All(x.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -134,5 +134,5 @@ func (x *workSession) entryStore(id string) string {
 
 // publicationCode 规则回查和发布共用固定表单对应的原受理域。
 func publicationCode(form string) string {
-	return map[string]string{"history": "PER_HISTORY_RULE", "entry": "PER_RULE", "term": "PER_TERM_RULE", "transfer": "PER_TRANSFER_RULE", "secondment": "PER_AUX_RULE", "exit": "PER_EXIT_RULE", "resolution": "PER_RESOLUTION_RULE"}[form]
+	return map[string]string{"history": "PER_HISTORY_RULE", "profile": "PER_PROFILE_RULE", "entry": "PER_RULE", "term": "PER_TERM_RULE", "transfer": "PER_TRANSFER_RULE", "secondment": "PER_AUX_RULE", "exit": "PER_EXIT_RULE", "resolution": "PER_RESOLUTION_RULE"}[form]
 }

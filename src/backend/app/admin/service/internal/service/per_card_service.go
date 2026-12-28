@@ -130,9 +130,6 @@ func (r CardCheck) verdict() string {
 
 // explained 复用入职核卡的人工核对规则，识别不可用时不凭空要求填写差异。
 func (r CardCheck) explained() bool {
-	if r.Recognition == "EXPIRED" {
-		return false
-	}
 	_, ok := per.ProfileText(r.Explanation, 500)
 	item := ItemCheck{Recognition: r.Recognition, OwnerConfirmed: r.OwnerConfirmed, Field: "bank.number"}
 	return item.hasExplanation(ok)

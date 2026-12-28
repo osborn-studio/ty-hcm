@@ -220,15 +220,15 @@ func recognitionOwnerFor(ctx context.Context, tx *ent.Tx, j per.PhotoRequest) (r
 	return recognitionOwner{actor: actor, doc: doc, user: binding.UserID, member: doc.OwnerMember, binding: binding.ID, epoch: epoch, key: binding.PersonKey}, nil
 }
 
-// activeEntryDoc 只接受草稿修订上仍在填写或核验中的入职办理稿。
+// activeEntryDoc 接受草稿修订上仍在办理的入职稿或待核换卡稿。
 func activeEntryDoc(ctx context.Context, tx *ent.Tx, j per.PhotoRequest) (*ent.HcmPerDocket, error) {
-	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(j.Tenant), d.BookID(j.Book), d.RevisionID(j.Revision), d.Kind("ENTRY")).Only(ctx)
-	if err != nil || !recognitionStage(doc.Stage) || doc.OwnerBindingID <= 0 || doc.OwnerMember <= 0 || doc.EffectiveOn == nil {
+	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(j.Tenant), d.BookID(j.Book), d.RevisionID(j.Revision), d.KindIn("ENTRY", "CARD")).Only(ctx)
+	if err != nil || !recognitionOwnerDocStage(doc) {
 		return nil, errSecret
 	}
 	// 仅草稿修订上的当前照片属于待识别任务。
 	rev, err := tx.HcmRevision.Get(ctx, j.Revision)
-	if err != nil || rev.TenantID != j.Tenant || rev.BookID != j.Book || rev.CaseID != doc.CaseID || rev.FormKey != "entry" || rev.ApprovalState != "DRAFT" {
+	if err != nil || rev.TenantID != j.Tenant || rev.BookID != j.Book || !recognitionRevisionMatches(doc, rev) {
 		return nil, errSecret
 	}
 	return doc, nil

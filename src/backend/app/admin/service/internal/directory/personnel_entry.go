@@ -16,6 +16,7 @@ import (
 type entryPayload struct {
 	Pair         *recordBasis                 `json:",omitempty"` // 直接选择的合拆双方和全体工作范围
 	Issued       *issuedEntry                 `json:",omitempty"` // 正式登记单的发单与职责引用
+	Profile      *profilePayload              `json:",omitempty"` // 姓名或证件的独立更正
 	History      *historyBasis                `json:",omitempty"` // 核准历史的原始依据和组摘要
 	Handover     bool                         `json:",omitempty"` // 单店交接草稿需双侧经办重新承接
 	TransferFrom *api.PersonnelAssignmentView `json:",omitempty"` // 转出事实

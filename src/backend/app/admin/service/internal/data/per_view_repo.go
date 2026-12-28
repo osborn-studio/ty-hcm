@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -87,7 +88,7 @@ func (f *viewFrame) guardCommit() {
 // eligible 不以经办、普通资料查看或现场查验替代审批资格。
 func (r ViewRepo) eligible(ctx context.Context, tx *ent.Tx, g per.ViewGrant) bool {
 	switch g.Route.Purpose {
-	case "APPROVAL", "NAME":
+	case "APPROVAL", "NAME", "CARD":
 		return r.Pool != nil && r.Pool(ctx, tx, g) == nil
 	case "VERIFY":
 		return r.Verify != nil && r.Verify(ctx, tx, g) == nil
@@ -181,7 +182,8 @@ func (r ViewRepo) openContent(ctx context.Context, f *viewFrame, p *viewPiece, t
 
 // RequireViewed 只证明本次审批步骤具备全部原件回执，不代替审批决定或核验结论。
 func (r ViewRepo) RequireViewed(ctx context.Context, tx *ent.Tx, route per.ViewRoute) error {
-	if route.Purpose != "APPROVAL" {
+	// 核对用途只在本代来源仍开放时成立，其余用途仍在入口拒绝。
+	if route.Purpose != "APPROVAL" && route.Purpose != "CARD" {
 		return flow.ErrIncomplete
 	}
 	f, err := r.current(ctx, tx, per.ViewRequest{Route: route})
@@ -204,5 +206,14 @@ func viewProofError(err error) error {
 	if err == errSecret {
 		return flow.ErrIncomplete
 	}
+	return err
+}
+
+// CardShown 只为换卡核对用途闭合展示环节，普通预览或审批记录均不可替代。
+func (r ViewRepo) CardShown(ctx context.Context, t per.ViewTicket) error {
+	if t.Request.Route.Purpose != "CARD" {
+		return roles.ErrForbidden
+	}
+	_, err := r.transition(ctx, t, "VIEWED")
 	return err
 }

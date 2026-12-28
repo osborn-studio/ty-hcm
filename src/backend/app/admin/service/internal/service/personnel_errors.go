@@ -7,6 +7,7 @@ import (
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
 	"go-wind-admin/app/admin/service/internal/accountwrite"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -36,10 +37,17 @@ func personnelStatus(err error) *kerr.Error {
 	switch {
 	case errors.Is(err, errEntryDocument):
 		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
+	case errors.Is(err, data.ErrCardSlot):
+		return kerr.Conflict("PER_CONFLICT", "换卡照片从第 1 版开始，换照请沿用原序号并将版号加一。")
+	case errors.Is(err, data.ErrCardReattach):
+		return kerr.Conflict("PER_CONFLICT", "换卡照片与当前申请不一致，请按当前办理依据重新归单。")
+	case errors.Is(err, data.ErrCardChecker):
+		return kerr.Conflict("PER_CONFLICT", "没有合格的核对人，请为其他人员补齐全部在职范围和原照核对权限后重试。")
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
 		return kerr.Forbidden("PER_FORBIDDEN", "所选范围不能完整导出手机号，请取消手机号列或缩小范围。")
+	// 审批配置变动需要重新发布，不能用同一旧规则重试。
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):

@@ -4475,6 +4475,320 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 在职共用资料的独立管理端入口。
+export interface PersonnelProfile {
+  ReadProfileBasis(
+    request: hcmservicev1_ProfileBasisRequest,
+  ): Promise<hcmservicev1_ProfileBasisReply>;
+  ChangeProfilePhone(
+    request: hcmservicev1_ProfilePhoneRequest,
+  ): Promise<hcmservicev1_ProfilePhoneReply>;
+  ReadCardBasis(
+    request: hcmservicev1_CardBasisRequest,
+  ): Promise<hcmservicev1_CardBasisReply>;
+  SubmitCard(
+    request: hcmservicev1_CardSubmitRequest,
+  ): Promise<hcmservicev1_CardSubmitReply>;
+  ListCardReviews(
+    request: hcmservicev1_CardReviewQuery,
+  ): Promise<hcmservicev1_CardReviewListReply>;
+  ReturnCard(
+    request: hcmservicev1_CardReturnRequest,
+  ): Promise<hcmservicev1_CardReturnReply>;
+  ConfirmCard(
+    request: hcmservicev1_CardConfirmRequest,
+  ): Promise<hcmservicev1_CardConfirmReply>;
+  ReadCardPhoto(
+    request: hcmservicev1_CardPhotoRequest,
+  ): Promise<hcmservicev1_CardPhotoReply>;
+  DisplayCardPhoto(
+    request: hcmservicev1_CardDisplayRequest,
+  ): Promise<hcmservicev1_CardDisplayReply>;
+  UploadProfileMaterial(
+    request: hcmservicev1_ProfileMaterialUpload,
+  ): Promise<hcmservicev1_ProfileMaterialUploadReply>;
+}
+
+export function createPersonnelProfileClient(
+  transport: ClientTransport,
+): PersonnelProfile {
+  return {
+    ReadProfileBasis(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/basis`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadProfileBasis',
+      }) as Promise<hcmservicev1_ProfileBasisReply>;
+    },
+    ChangeProfilePhone(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/phone`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ChangeProfilePhone',
+      }) as Promise<hcmservicev1_ProfilePhoneReply>;
+    },
+    ReadCardBasis(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/basis`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadCardBasis',
+      }) as Promise<hcmservicev1_CardBasisReply>;
+    },
+    SubmitCard(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/submit`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'SubmitCard',
+      }) as Promise<hcmservicev1_CardSubmitReply>;
+    },
+    ListCardReviews(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/reviews`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ListCardReviews',
+      }) as Promise<hcmservicev1_CardReviewListReply>;
+    },
+    ReturnCard(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/return`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReturnCard',
+      }) as Promise<hcmservicev1_CardReturnReply>;
+    },
+    ConfirmCard(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/confirm`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ConfirmCard',
+      }) as Promise<hcmservicev1_CardConfirmReply>;
+    },
+    ReadCardPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/photo`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadCardPhoto',
+      }) as Promise<hcmservicev1_CardPhotoReply>;
+    },
+    DisplayCardPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/display`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'DisplayCardPhoto',
+      }) as Promise<hcmservicev1_CardDisplayReply>;
+    },
+    UploadProfileMaterial(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/material`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'UploadProfileMaterial',
+      }) as Promise<hcmservicev1_ProfileMaterialUploadReply>;
+    },
+  };
+}
+// 预取只指定当前人员和字段，企业账套从会话取得。
+export type hcmservicev1_ProfileBasisRequest = {
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+export type hcmservicev1_ProfileBasisReply = {
+  basis: string | undefined;
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+export type hcmservicev1_ProfilePhoneRequest = {
+  basis: string | undefined;
+  personId: string | undefined;
+  phone: string | undefined;
+  reason: string | undefined;
+  region: string | undefined;
+  requestId: string | undefined;
+};
+
+// 手机号回执不返回完整号码或原因。
+export type hcmservicev1_ProfilePhoneReply = {
+  edition: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 换卡预取只指定人员，卡号和原因永不回显。
+export type hcmservicev1_CardBasisRequest = {
+  personId: string | undefined;
+};
+
+// 换卡依据只给版本和掩码，原文仍走受控查看。
+export type hcmservicev1_CardBasisReply = {
+  bank: string | undefined;
+  basis: string | undefined;
+  edition: string | undefined;
+  holder: string | undefined;
+  masked: string | undefined;
+  pending: boolean | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  profileId: string | undefined;
+};
+
+// 换卡提交由获权 HR 填写新卡、原因和本人照片。
+export type hcmservicev1_CardSubmitRequest = {
+  bank: string | undefined;
+  basis: string | undefined;
+  holder: string | undefined;
+  number: string | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 提交回执只给待核号和代次。
+export type hcmservicev1_CardSubmitReply = {
+  generation: number | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 待核列表按人员过滤，只返回核对所需定位。
+export type hcmservicev1_CardReviewQuery = {
+  personId: string | undefined;
+};
+
+// 待核列表按提交时间排列。
+export type hcmservicev1_CardReviewListReply = {
+  items: hcmservicev1_CardReviewItem[] | undefined;
+};
+
+// 单条待核不返回卡号原文或原因。
+export type hcmservicev1_CardReviewItem = {
+  bank: string | undefined;
+  basis: string | undefined;
+  generation: number | undefined;
+  masked: string | undefined;
+  personId: string | undefined;
+  // 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+  recognitionHints: { [key: string]: string } | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+  submittedAt: string | undefined;
+};
+
+// 退回只关闭本代核对，原卡保持不变。
+export type hcmservicev1_CardReturnRequest = {
+  basis: string | undefined;
+  generation: number | undefined;
+  personId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 退回回执给关闭状态。
+export type hcmservicev1_CardReturnReply = {
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+export type hcmservicev1_CardConfirmRequest = {
+  basis: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  personId: string | undefined;
+  photoViewed: boolean | undefined;
+  proof: string | undefined;
+  recognition: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 确认回执给采用的资料版本。
+export type hcmservicev1_CardConfirmReply = {
+  edition: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 核对人取原照只按本代待核定位，不接受任意原件编号。
+export type hcmservicev1_CardPhotoRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 原照正文与一次性查看键，展示回执必须使用同一代次。
+export type hcmservicev1_CardPhotoReply = {
+  content: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 仅登记客户端确认已完整展示的原照，不重新授权原件。
+export type hcmservicev1_CardDisplayRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 展示回执闭合后才能被确认渠道的核看证明接受。
+export type hcmservicev1_CardDisplayReply = {
+  state: string | undefined;
+};
+
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+export type hcmservicev1_ProfileMaterialUpload = {
+  basis: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  personId: string | undefined;
+  phase: string | undefined;
+  purpose: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+};
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+export type hcmservicev1_ProfileMaterialUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  caseId: string | undefined;
+  category: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  revisionId: string | undefined;
+  scope: string | undefined;
+  secretId: string | undefined;
+  secretUid: string | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
 // 档案双向核对独立于已停用的纠错来源。
 export interface PersonnelRecords {
   OpenPersonnelRecordPair(
@@ -5122,6 +5436,7 @@ export class ApiClient {
   private _personnelIssue?: PersonnelIssue;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
   private _personnelSelf?: PersonnelSelf;
@@ -5196,6 +5511,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelProfile(): PersonnelProfile {
+    return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {

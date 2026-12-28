@@ -2337,6 +2337,210 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 预取只指定当前人员和字段，企业账套从会话取得。
+export type ProfileBasisRequest = {
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+export type ProfileBasisReply = {
+  basis: string | undefined;
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+export type ProfilePhoneRequest = {
+  basis: string | undefined;
+  personId: string | undefined;
+  phone: string | undefined;
+  reason: string | undefined;
+  region: string | undefined;
+  requestId: string | undefined;
+};
+
+// 手机号回执不返回完整号码或原因。
+export type ProfilePhoneReply = {
+  edition: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 换卡预取只指定人员，卡号和原因永不回显。
+export type CardBasisRequest = {
+  personId: string | undefined;
+};
+
+// 换卡依据只给版本和掩码，原文仍走受控查看。
+export type CardBasisReply = {
+  bank: string | undefined;
+  basis: string | undefined;
+  edition: string | undefined;
+  holder: string | undefined;
+  masked: string | undefined;
+  pending: boolean | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  profileId: string | undefined;
+};
+
+// 换卡提交由获权 HR 填写新卡、原因和本人照片。
+export type CardSubmitRequest = {
+  bank: string | undefined;
+  basis: string | undefined;
+  holder: string | undefined;
+  number: string | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 提交回执只给待核号和代次。
+export type CardSubmitReply = {
+  generation: number | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 待核列表按人员过滤，只返回核对所需定位。
+export type CardReviewQuery = {
+  personId: string | undefined;
+};
+
+// 单条待核不返回卡号原文或原因。
+export type CardReviewItem = {
+  bank: string | undefined;
+  basis: string | undefined;
+  generation: number | undefined;
+  masked: string | undefined;
+  personId: string | undefined;
+  // 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+  recognitionHints: { [key: string]: string } | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+  submittedAt: string | undefined;
+};
+
+// 待核列表按提交时间排列。
+export type CardReviewListReply = {
+  items: CardReviewItem[] | undefined;
+};
+
+// 退回只关闭本代核对，原卡保持不变。
+export type CardReturnRequest = {
+  basis: string | undefined;
+  generation: number | undefined;
+  personId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 退回回执给关闭状态。
+export type CardReturnReply = {
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+export type CardConfirmRequest = {
+  basis: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  personId: string | undefined;
+  photoViewed: boolean | undefined;
+  proof: string | undefined;
+  recognition: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 确认回执给采用的资料版本。
+export type CardConfirmReply = {
+  edition: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 核对人取原照只按本代待核定位，不接受任意原件编号。
+export type CardPhotoRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 原照正文与一次性查看键，展示回执必须使用同一代次。
+export type CardPhotoReply = {
+  content: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 仅登记客户端确认已完整展示的原照，不重新授权原件。
+export type CardDisplayRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 展示回执闭合后才能被确认渠道的核看证明接受。
+export type CardDisplayReply = {
+  state: string | undefined;
+};
+
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+export type ProfileMaterialUpload = {
+  basis: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  personId: string | undefined;
+  phase: string | undefined;
+  purpose: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+};
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+export type ProfileMaterialUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  caseId: string | undefined;
+  category: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  revisionId: string | undefined;
+  scope: string | undefined;
+  secretId: string | undefined;
+  secretUid: string | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
+// 在职共用资料预取与手机号直接更正。
+export interface PersonnelProfile {
+}
+
+export function createPersonnelProfileClient(
+  transport: ClientTransport,
+): PersonnelProfile {
+  return {
+  };
+}
 // 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
 export type RecordPairRequest = {
   fromNumber: string | undefined;
@@ -2713,6 +2917,7 @@ export class ApiClient {
   private _personnelFields?: PersonnelFields;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
@@ -2739,6 +2944,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelProfile(): PersonnelProfile {
+    return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {
