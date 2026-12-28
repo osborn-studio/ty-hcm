@@ -41,6 +41,7 @@ var allowedActions = map[string]struct{}{
 	"ChangeProfilePhone":    {},
 	"ChangeProfileIdentity": {},
 	"ReadProfileCurrent":    {},
+	"IssuePersonnelEntry":   {},
 	"ReissueEntry":          {},
 	// 同名核对只记录固定方法名，不记录候选、证件或结论。
 	"ListNameTasks": {}, "GetNameTask": {}, "ReadNameOriginal": {}, "DecideNameTask": {},

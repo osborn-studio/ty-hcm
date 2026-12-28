@@ -11,13 +11,14 @@ import (
 
 // EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
 type EntryReviewPage struct {
-	State               VerifyState       // 当版状态
-	Files               []per.Original    // 当前获准件
-	Values              map[string]string `json:"-"` // 已有字段值
-	Checked             map[string]int64  // 共用资料确认版
-	Disputed            []string          // 有权处理的异议项
-	Reason              string            // 签署的代录事由类别
-	VerifiedAttachments []string          // 本次审批可见的已核验附件项目
+	Readings            map[per.PhotoField]per.PhotoResult // 限当前核验人及已授权原件的逐项提示
+	State               VerifyState                        // 当版状态
+	Files               []per.Original                     // 当前获准件
+	Values              map[string]string                  `json:"-"` // 已有字段值
+	Checked             map[string]int64                   // 共用资料确认版
+	Disputed            []string                           // 有权处理的异议项
+	Reason              string                             // 签署的代录事由类别
+	VerifiedAttachments []string                           // 本次审批可见的已核验附件项目
 }
 
 // ApprovalPage 按实际待办核实当前池和审批人，仅给出证件和已核验附件状态。
@@ -71,6 +72,11 @@ func (x *VerifyWork) ReviewPage(ctx context.Context, purpose string, store data.
 	if !x.pageAllowed(purpose) {
 		return EntryReviewPage{}, ErrForbidden
 	}
+	return x.loadReviewPage(ctx, purpose, store, page)
+}
+
+// loadReviewPage 已核本次用途，逐项筛选资料、照片和提示后再投影。
+func (x *VerifyWork) loadReviewPage(ctx context.Context, purpose string, store data.SecretRepo, page EntryReviewPage) (EntryReviewPage, error) {
 	form, err := data.EntryFormForDocket(ctx, x.t.Tx, x.Doc, x.Now)
 	if err != nil {
 		return EntryReviewPage{}, err
@@ -83,7 +89,11 @@ func (x *VerifyWork) ReviewPage(ctx context.Context, purpose string, store data.
 		return EntryReviewPage{}, err
 	}
 	page.include(x, purpose, q)
-	return page, nil
+	// 代录、见证、普通状态及独立审批不取机器提示。
+	if purpose == "VERIFY" {
+		page.Readings, err = data.EntryPhotoResults(ctx, x.t.Tx, x.readingJobs(page))
+	}
+	return page, err
 }
 
 // pageAllowed 当面核对不限定原经办。核验和代录均须仍是本单经办。
@@ -193,4 +203,27 @@ func (p *EntryReviewPage) approvalAttachments(t *approvalTicket) error {
 		}
 	}
 	return nil
+}
+
+// readingJobs 仅投影获准查看原件和比对字段的本项当代读数，换件后不显示旧结论。
+func (x *VerifyWork) readingJobs(page EntryReviewPage) []per.PhotoRequest {
+	var jobs []per.PhotoRequest
+	for key, generation := range page.State.Generations {
+		field, ok := verifyPhotoField(key)
+		// 有效期是核验动作下的独立读权，资料矩阵沿用证件原件列。
+		if !ok || !x.t.verifyFieldPermit(x.t.me, key, verifyItemPurpose(key), "VERIFY") {
+			continue
+		}
+		// 同一授权须覆盖照片及关联来源，包括卡面持卡人依赖的姓名。
+		if !x.t.photoGrant(fieldStep{state: "VERIFY", action: "verify", writes: []string{"verification"}}, photoSources(field)) {
+			continue
+		}
+		j, err := data.CurrentReadingPhoto(x.Doc, field, page.State.Start)
+		if err == nil && j.Generation == generation && slices.ContainsFunc(page.Files, func(f per.Original) bool {
+			return f.ID == j.Asset && f.Edition == j.Edition
+		}) {
+			jobs = append(jobs, j)
+		}
+	}
+	return jobs
 }

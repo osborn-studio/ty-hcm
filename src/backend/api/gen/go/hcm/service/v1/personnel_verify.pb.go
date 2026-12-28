@@ -1171,16 +1171,18 @@ func (x *EntryOriginalRef) GetSequence() int32 {
 
 // 单项核验结果，说明只向有权者解封。
 type EntryVerifyItemView struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Item          string                 `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
-	Generation    int32                  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // 待核、通过、退回或失效
-	Verdict       string                 `protobuf:"bytes,4,opt,name=verdict,proto3" json:"verdict,omitempty"`
-	Explanation   string                 `protobuf:"bytes,5,opt,name=explanation,proto3" json:"explanation,omitempty"`
-	DecidedAt     string                 `protobuf:"bytes,6,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"` // RFC3339
-	Manual        bool                   `protobuf:"varint,7,opt,name=manual,proto3" json:"manual,omitempty"`                       // 人工替代识别
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Item        string                 `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	Generation  int32                  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	State       string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // 待核、通过、退回或失效
+	Verdict     string                 `protobuf:"bytes,4,opt,name=verdict,proto3" json:"verdict,omitempty"`
+	Explanation string                 `protobuf:"bytes,5,opt,name=explanation,proto3" json:"explanation,omitempty"`
+	DecidedAt   string                 `protobuf:"bytes,6,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"` // RFC3339
+	Manual      bool                   `protobuf:"varint,7,opt,name=manual,proto3" json:"manual,omitempty"`                       // 人工替代识别
+	// 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+	RecognitionHint string `protobuf:"bytes,8,opt,name=recognition_hint,json=recognitionHint,proto3" json:"recognition_hint,omitempty"` // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *EntryVerifyItemView) Reset() {
@@ -1260,6 +1262,13 @@ func (x *EntryVerifyItemView) GetManual() bool {
 		return x.Manual
 	}
 	return false
+}
+
+func (x *EntryVerifyItemView) GetRecognitionHint() string {
+	if x != nil {
+		return x.RecognitionHint
+	}
+	return ""
 }
 
 // 当前核验状态投影，不含工资、编制、查重和内部意见。
@@ -1713,7 +1722,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x18\n" +
 	"\aedition\x18\x02 \x01(\tR\aedition\x12\x1a\n" +
 	"\bcategory\x18\x03 \x01(\tR\bcategory\x12\x1a\n" +
-	"\bsequence\x18\x04 \x01(\x05R\bsequence\"\xd2\x01\n" +
+	"\bsequence\x18\x04 \x01(\x05R\bsequence\"\xfd\x01\n" +
 	"\x13EntryVerifyItemView\x12\x12\n" +
 	"\x04item\x18\x01 \x01(\tR\x04item\x12\x1e\n" +
 	"\n" +
@@ -1724,7 +1733,8 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\vexplanation\x18\x05 \x01(\tR\vexplanation\x12\x1d\n" +
 	"\n" +
 	"decided_at\x18\x06 \x01(\tR\tdecidedAt\x12\x16\n" +
-	"\x06manual\x18\a \x01(\bR\x06manual\"\x84\x05\n" +
+	"\x06manual\x18\a \x01(\bR\x06manual\x12)\n" +
+	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHint\"\x84\x05\n" +
 	"\x15EntryVerificationView\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +

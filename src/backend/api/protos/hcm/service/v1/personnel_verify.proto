@@ -148,6 +148,8 @@ message EntryVerifyItemView {
   string explanation = 5;
   string decided_at = 6;   // RFC3339
   bool manual = 7;         // 人工替代识别
+  // 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+  string recognition_hint = 8; // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 }
 
 // 当前核验状态投影，不含工资、编制、查重和内部意见。

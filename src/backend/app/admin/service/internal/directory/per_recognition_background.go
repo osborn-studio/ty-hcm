@@ -3,7 +3,6 @@ package directory
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -146,16 +145,15 @@ func backgroundTicket(x *workSession, doc *ent.HcmPerDocket, j per.PhotoRequest)
 	if err != nil {
 		return nil, ErrForbidden
 	}
-	// 请求载荷必须属于同一审批主干和当前草稿。
-	body, err := backgroundPayload(rev)
-	if err != nil {
-		return nil, ErrForbidden
-	}
 	owners, err := x.caseOwners(map[int64]*ent.HcmCase{caseRow.ID: caseRow})
 	if err != nil || owners[caseRow.ID] == nil || owners[caseRow.ID].docket.ID != doc.ID || owners[caseRow.ID].docket.RevisionID != rev.ID {
 		return nil, ErrForbidden
 	}
-	t := &approvalTicket{ticket: &ticket{workSession: x, record: caseRow, row: rev}, owners: owners[caseRow.ID], body: body}
+	t := &approvalTicket{ticket: &ticket{workSession: x, record: caseRow, row: rev}, owners: owners[caseRow.ID]}
+	// 直接发单的空载荷须从现行原单和指派重建，旧稿同样复用前台身份与修订校验。
+	if !t.decode() || t.body.form() != rev.FormKey || t.body.Owner == "" || t.body.Object == "" || t.body.Store == "" {
+		return nil, ErrForbidden
+	}
 	if err := backgroundTicketFields(x, t, doc); err != nil {
 		return nil, ErrForbidden
 	}
@@ -174,15 +172,6 @@ func backgroundCaseRevision(x *workSession, doc *ent.HcmPerDocket, j per.PhotoRe
 		return nil, nil, ErrForbidden
 	}
 	return caseRow, rev, nil
-}
-
-// backgroundPayload 解出与前景相同的审批载荷并核对主体一致。
-func backgroundPayload(rev *ent.HcmRevision) (approvalPayload, error) {
-	var body approvalPayload
-	if json.Unmarshal(rev.Payload, &body) != nil || body.Data == nil || body.Store == "" || body.Object == "" || body.Owner == "" || rev.SubjectKey == nil || *rev.SubjectKey != body.Store {
-		return approvalPayload{}, ErrForbidden
-	}
-	return body, nil
 }
 
 // backgroundTicketFields 对齐前台字段矩阵和人员别名，不改变授权原件。

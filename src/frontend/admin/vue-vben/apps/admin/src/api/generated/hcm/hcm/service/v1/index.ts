@@ -3273,6 +3273,8 @@ export type EntryVerifyItemView = {
   generation: number | undefined;
   item: string | undefined;
   manual: boolean | undefined;
+  // 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+  recognitionHint: string | undefined;
   state: string | undefined;
   verdict: string | undefined;
 };
