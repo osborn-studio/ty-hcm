@@ -110,7 +110,7 @@ func (t *approvalTicket) issuedDeclaration(d *ent.HcmPerDocket, f data.FormConte
 	switch d.FillMode {
 	case "SELF":
 		if f.Truth <= 0 {
-			return ErrConflict
+			return t.reopenedDeclaration(d)
 		}
 		return t.issuedTruth(d, f)
 	// 实际代录人和代录原因按本次承担的办理责任确定。

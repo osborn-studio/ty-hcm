@@ -6,7 +6,21 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	h "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
+
+// reopenedDeclaration 齐全未变的受控重开允许未确认送审，到岗仍受同一确认门槛限制。
+func (t *approvalTicket) reopenedDeclaration(d *ent.HcmPerDocket) error {
+	ok, err := perstore.ReopenedEntry(t.ctx, t.Tx, d)
+	if err != nil || !ok {
+		return ErrConflict
+	}
+	record, err := perstore.ProxyStatus(t.ctx, t.Tx, d)
+	if err == nil && !record.CanSubmit() {
+		return ErrConflict
+	}
+	return err
+}
 
 // issuedTruth 本人本次声明直接核对，历史声明还必须核实同一原单和本人资料。
 func (t *approvalTicket) issuedTruth(d *ent.HcmPerDocket, f data.FormContent) error {

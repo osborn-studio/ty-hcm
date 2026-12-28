@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/tx7do/go-utils/crypto"
 	"go-wind-admin/app/admin/service/internal/accounts"
@@ -85,6 +86,14 @@ func ensure(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// companyNow 按公司时区取当前时刻，夹具的业务日和授权起止日都由它推算；UTC 日期在上海零点到八点比公司当天早一天。
+func companyNow(t *testing.T) time.Time {
+	t.Helper()
+	zone, err := time.LoadLocation("Asia/Shanghai")
+	ensure(t, err)
+	return time.Now().In(zone)
 }
 
 // 按前端格式发送真实 HTTP 消息，验证状态码。

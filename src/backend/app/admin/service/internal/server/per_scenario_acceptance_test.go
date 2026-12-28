@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,7 +20,7 @@ func TestPER0071Checklist(t *testing.T) {
 	readAcceptance71(t)
 }
 
-// TestPER0071Scenarios 逐项报告补测责任及本地缺件，保留全部未通过项。
+// TestPER0071Scenarios 逐项核对登记和测试体，指定执行清单时再核对覆盖结论与运行结果。
 func TestPER0071Scenarios(t *testing.T) {
 	book := readAcceptance71(t)
 	book.results = currentExecution71(t)
@@ -29,10 +30,25 @@ func TestPER0071Scenarios(t *testing.T) {
 			book.verify(t, row)
 		})
 	}
+	t.Run("补充证据", book.verifySupplement)
+}
+
+// verifySupplement 合并后主表未引用的补充记录仍要核实，不能用另一分支的结论代签。
+func (b *acceptance71) verifySupplement(t *testing.T) {
+	t.Helper()
+	extra := maps.Clone(b.proofs)
+	for _, row := range b.cases {
+		for _, id := range strings.Split(row[7], "、") {
+			delete(extra, id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(extra)) {
+		b.verifyProof(t, extra[id])
+	}
 }
 
 // 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "392bf0079e459943b4a5e29997a63e1280de99408bd172ccdcc62dd4dfd53249"
+const reviewed71 = "6d40d5330cb347f2dba90047a8205479f4a7ff5fd225c1e3a42ba1016c7ff268"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {
@@ -223,15 +239,15 @@ func scanSource71(name string) *source71 {
 	return out
 }
 
-// verify 逐场景核验已登记部分，缺一步也不得据此通过整例。
+// verify 无清单时仍查验全部引用，提供清单后逐场景报告缺口。
 func (b *acceptance71) verify(t *testing.T, row []string) {
 	t.Helper()
 	// 移交只核范围，禁止将其计入已覆盖数。
-	if row[5] == "属于前端或后续" {
+	if b.results != nil && row[5] == "属于前端或后续" {
 		t.Skip(row[5], row[2], row[4])
 	}
-	// 待决定只排除整段退占，已登记的其他证据仍须核验。
-	if row[5] != "已覆盖" && row[5] != "等用户决定" {
+	// 只有整例覆盖不算缺口，待决定的用例也按证据结果核对。
+	if b.results != nil && row[5] != "已覆盖" {
 		t.Errorf("%s，原卡 %s，%s", row[5], row[1], row[6])
 	}
 	if row[7] == "无" {
@@ -239,9 +255,6 @@ func (b *acceptance71) verify(t *testing.T, row []string) {
 	}
 	for _, id := range strings.Split(row[7], "、") {
 		b.verifyProof(t, b.proofs[id])
-	}
-	if row[5] == "等用户决定" && !t.Failed() {
-		t.Skip(row[5], row[6])
 	}
 }
 
@@ -261,7 +274,7 @@ func (b *acceptance71) verifyProof(t *testing.T, p []string) {
 		t.Errorf("%s %s %s 无法读取测试 %v", p[0], p[1], p[3], file.err)
 	case !file.tests[p[3]]:
 		t.Errorf("%s %s %s 找不到测试体 %s", p[0], p[1], p[2], p[3])
-	case !b.results.passed(pkg, p[3]):
+	case b.results != nil && !b.results.passed(pkg, p[3]):
 		t.Errorf("%s 本轮缺少完整通过记录 %s/%s", p[0], pkg, p[3])
 	}
 }

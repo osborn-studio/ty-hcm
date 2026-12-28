@@ -15,6 +15,9 @@ import (
 
 // proxyWriter 当前可编辑稿只认本代经办。待到岗的填写引用须指向真实原代录人。
 func proxyWriter(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, error) {
+	if d != nil && d.FillMode == "SELF" {
+		return ReopenedEntry(ctx, tx, d)
+	}
 	if proxyDocket(d) {
 		return true, nil
 	}

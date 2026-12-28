@@ -101,15 +101,21 @@ func (t *entryExecution) logReopen(req flow.Request) (*api.PersonnelApprovalRece
 
 // completeDocket 关闭本修订的在办，编制和工号由原单释放流程统一退回。
 func (t *entryExecution) completeDocket(cmd *ent.HcmCommand, next flow.Execution) error {
-	r, d := t.row, t.registered.Docket
-	err := t.Tx.HcmPerExclusion.Update().Where(x.TenantID(r.TenantID), x.CaseID(r.CaseID), x.RevisionID(r.ID),
-		x.SubjectKey(d.SubjectKey), x.ClosedAtIsNil()).SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
+	d := t.registered.Docket
+	_, err := t.closeDocketExclusions(d)
 	if err != nil {
 		return err
 	}
 	// 正式入职整单关闭均开始取消计期，异常终止不写未到事实。
 	if next.State == "TERMINATED" && (cmd.ActionCode == "PER_NO_SHOW" || t.body.Issued != nil && cmd.ActionCode == "PER_TERMINATE") {
-		return t.cancelAbsent(cmd)
+		return t.closeCancelledEntry(d, cmd)
 	}
 	return t.moveDocket(d, next.State)
+}
+
+// closeDocketExclusions 同时限定企业、原单、当前修订和主体，历史解占时间不得重写。
+func (t *approvalTicket) closeDocketExclusions(d *ent.HcmPerDocket) (int, error) {
+	r := t.row
+	return t.Tx.HcmPerExclusion.Update().Where(x.TenantID(r.TenantID), x.CaseID(r.CaseID), x.RevisionID(r.ID),
+		x.SubjectKey(d.SubjectKey), x.ClosedAtIsNil()).SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
 }

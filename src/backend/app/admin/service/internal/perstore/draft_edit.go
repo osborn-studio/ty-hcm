@@ -10,6 +10,7 @@ import (
 	// 按当前修订限制数据库写入条件。
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -34,7 +35,7 @@ type DraftEdit struct {
 	Action   string     // SAVE 或 VOID。
 	Number   int32      // 页面持有的业务修订号。
 	Version  int64      // 页面持有的旧版本。
-	Payload  []byte     // 暂存时提交的表单对象，作废时忽略。
+	Payload  []byte     // 暂存表单或作废时由服务端重建的无资料回执。
 	Now      time.Time  // 服务端时间，写入更新时间。
 }
 
@@ -106,8 +107,8 @@ func (e DraftEdit) Save(ctx context.Context, db *ent.Client, row *ent.HcmRevisio
 	if err != nil {
 		return nil, err
 	}
-	// 没有客户端就没有条件更新的执行者，按无效输入处理。
-	if db == nil {
+	// 写入时暂存稿和服务端的作废回执都必须是完整对象。
+	if db == nil || !draftObject(e.Payload) {
 		return nil, flow.ErrInvalid
 	}
 	// 发单后只能带原因整单取消，不能让旧草稿作废留下未关闭的在办。
@@ -126,24 +127,32 @@ func (e DraftEdit) Save(ctx context.Context, db *ent.Client, row *ent.HcmRevisio
 
 // checkUnissuedDraft 在原单锁内按原单查办理登记，当前修订和经办人不变也算已发。
 func checkUnissuedDraft(ctx context.Context, db *ent.Client, row *ent.HcmRevision) error {
+	if row.RevisionNo != 1 || row.PreviousID != nil || row.SubmittedAt != nil || row.AcceptNo != nil {
+		return flow.ErrConflict
+	}
 	issued, err := db.HcmPerDocket.Query().Where(hcmperdocket.TenantID(row.TenantID),
 		hcmperdocket.BookID(row.BookID), hcmperdocket.CaseID(row.CaseID)).Exist(ctx)
+	if err != nil {
+		return err
+	}
 	if issued {
+		return flow.ErrConflict
+	}
+	// 缺少办理登记也不可删除已有本人账号入口的原单，包括失效的旧代。
+	opened, err := db.HcmPerEntryAccess.Query().Where(hcmperentryaccess.TenantID(row.TenantID), hcmperentryaccess.CaseID(row.CaseID)).Exist(ctx)
+	if opened {
 		return flow.ErrConflict
 	}
 	return err
 }
 
-// draftUpdate 只组装备好条件的更新：写新版本、状态和服务时刻；暂存才覆盖表单对象，作废保留原稿。
+// draftUpdate 只组装备好条件的更新：写新版本、状态和服务时刻；作废同步替换为无个人资料的回执。
 func (e DraftEdit) draftUpdate(db *ent.Client, row *ent.HcmRevision, next flow.Revision) *ent.HcmRevisionUpdateOne {
 	u := db.HcmRevision.UpdateOneID(row.ID).Where(draftConditions(row)...).
 		SetVersion(next.Version).SetApprovalState(next.State).SetUpdatedAt(e.Now)
 	// 模块语言版本仍是 go1.25，手写文件不能直接点名载荷类型，故借行内字段的类型复制字节；
 	// 零容量保证不共用请求方的底层数组。
-	if e.Action == draftSave {
-		u.SetPayload(append(row.Payload[:0:0], e.Payload...))
-	}
-	return u
+	return u.SetPayload(append(row.Payload[:0:0], e.Payload...))
 }
 
 // draftConditions 是条件更新的全部前提，任一不符即不得覆盖原稿。

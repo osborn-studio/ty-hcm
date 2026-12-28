@@ -132,13 +132,13 @@ func (list execution71) decode(r io.Reader) error {
 	}
 }
 
-// currentExecution71 未交清单时仍逐项报告缺证，后续验证不受影响。
+// currentExecution71 仅在未指定清单时返回 nil，空文件仍须逐项核对执行结果。
 func currentExecution71(t *testing.T) execution71 {
-	list := make(execution71)
 	name := os.Getenv("PER0071_RESULTS")
 	if name == "" {
-		return list
+		return nil
 	}
+	list := make(execution71)
 	f, err := os.Open(name)
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +148,19 @@ func currentExecution71(t *testing.T) execution71 {
 		t.Fatal(err)
 	}
 	return list
+}
+
+// TestPER0071ResultsMode 只有未指定清单时可以单独核对登记。
+func TestPER0071ResultsMode(t *testing.T) {
+	t.Setenv("PER0071_RESULTS", "")
+	require.Nil(t, currentExecution71(t))
+	f, err := os.CreateTemp(t.TempDir(), "results")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	t.Setenv("PER0071_RESULTS", f.Name())
+	list := currentExecution71(t)
+	require.NotNil(t, list)
+	require.False(t, list.passed("p", "TestA"))
 }
 
 // TestPER0071Batches 同包分次执行可以合并，尾批缺结论不能借用前一批包结果。

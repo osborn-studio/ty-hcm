@@ -32,7 +32,7 @@ func TestPER0071Reapprove(t *testing.T) {
 
 // blocked71 按账套时钟选下一月，推进真实企业锁时刻，避免依赖运行当天是几号。
 func blocked71(t *testing.T, prepare func(*formal0037)) (*dateFlow41, object) {
-	now := time.Now().UTC()
+	now := companyNow(t)
 	actual := time.Date(now.Year(), now.Month()+1, 24, 0, 0, 0, 0, time.UTC)
 	day := func(n int) string { return actual.AddDate(0, 0, n).Format(time.DateOnly) }
 	extend := func(items []object) []object { return followupHandleExtend(dateCatalog41(items)) }

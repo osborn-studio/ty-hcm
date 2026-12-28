@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
 )
 
@@ -158,15 +159,21 @@ func (t *approvalTicket) entryOriginalPermit(category string) bool {
 		return err == nil && w.attachmentPermit(fields)
 	}
 	field := per.OriginalField(category)
-	// 本人填写的待到岗证件照按到岗执行权读取，其他阶段不得沿用。
-	if d.Stage == "ARRIVAL" && per.IdentityCategory(category) {
-		return t.arrivalIdentityPermit(category, field)
-	}
+	// 改期重核与到岗执行分别授权，不能要求核验人员同时具备到岗执行权。
 	if (t.verificationStep(d) == "VERIFY" || per.IdentityCategory(category)) && t.verifyFieldPermit(t.me, field, verifyItemPurpose(field), "VERIFY") {
 		return true
 	}
+	if per.IdentityCategory(category) && t.arrivalIdentityPermit(field) {
+		return true
+	}
+	return t.witnessOriginalPermit(field)
+}
+
+// witnessOriginalPermit 代录或重开后仍需当面核对时，独立检查当面核对权。
+func (t *approvalTicket) witnessOriginalPermit(field string) bool {
+	d := t.owners.docket
 	// 单有现场查验权、单有核验权或本人填写均不得取代完整当面核对权。
-	if d.Stage != "ARRIVAL" || d.FillMode != "PROXY" {
+	if d.Stage != "ARRIVAL" || !perstore.EntryConfirmationAllowed(t.ctx, t.Tx, d) {
 		return false
 	}
 	w, err := t.verifyLoad("inPerson")
@@ -178,7 +185,7 @@ func (t *approvalTicket) entryOriginalPermit(category string) bool {
 }
 
 // arrivalIdentityPermit 待执行且没有改期在审时，按到岗职责开放本单证件照。
-func (t *approvalTicket) arrivalIdentityPermit(category, field string) bool {
+func (t *approvalTicket) arrivalIdentityPermit(field string) bool {
 	doc, exec := t.owners.docket, t.execution
 	if doc.Stage != "ARRIVAL" || exec == nil || exec.State != "READY" {
 		return false
@@ -193,5 +200,5 @@ func (t *approvalTicket) arrivalIdentityPermit(category, field string) bool {
 	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(t.me.MembershipID), At: t.Now,
 		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "execute", State: "READY", Actor: t.me.Person, Maker: t.body.Owner, Node: "execute", Flow: "confirm",
 		Objects: []string{t.body.Object}, Fields: map[string]string{field: verifyItemPurpose(field)}}
-	return per.IdentityCategory(category) && t.storePermit(t.me, q, t.body.Store)
+	return t.storePermit(t.me, q, t.body.Store)
 }

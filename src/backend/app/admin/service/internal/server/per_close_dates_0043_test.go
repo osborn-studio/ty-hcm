@@ -98,7 +98,7 @@ func (f *dateFlow41) checkDateReturns43(t *testing.T, before []*ent.HcmPerSeat) 
 // currentDates43 初审采用证件有效的核验结论，供推迟时按新日重新查验。
 func currentDates43(t *testing.T, offset int) (*dateFlow41, *intake0035) {
 	t.Helper()
-	x := startFormalWith0037(t, formalOptions0037{Today: time.Now().UTC().Format(time.DateOnly)})
+	x := startFormalWith0037(t, formalOptions0037{Today: companyNow(t).Format(time.DateOnly)})
 	today, err := time.Parse(time.DateOnly, x.firstDay)
 	require.NoError(t, err)
 	x.prepareApplicant0037(t, formalApplicant0037{Entry: today.AddDate(0, 0, offset).Format(time.DateOnly)})
