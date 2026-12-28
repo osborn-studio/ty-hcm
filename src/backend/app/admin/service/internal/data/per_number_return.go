@@ -21,7 +21,7 @@ func ReturnNumber(ctx context.Context, tx *ent.Tx, q NumberRequest, reason strin
 	}
 	// 不能从单独退号入口绕开关联改期保护。
 	doc := SeatDocument{TenantID: q.Lookup.TenantID, CaseID: q.CaseID, RevisionID: q.Revision}
-	if err := doc.checkChildren(ctx, tx); err != nil {
+	if err := doc.CheckChildren(ctx, tx); err != nil {
 		return err
 	}
 	return q.returnLocked(ctx, tx)

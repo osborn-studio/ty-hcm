@@ -39,7 +39,7 @@ func (d SeatDocument) Release(ctx context.Context, tx *ent.Tx, r SeatRelease) er
 	if r.Reason == "TERMINATE" {
 		return d.closeEntry(ctx, tx, r)
 	}
-	if err := d.checkChildren(ctx, tx); err != nil {
+	if err := d.CheckChildren(ctx, tx); err != nil {
 		return err
 	}
 	// 先退号再锁编制，不能先释放再发现漏退号。
@@ -118,7 +118,7 @@ func heldUpdate(tx *ent.Tx, tenant, revision int64, returns []perstore.SeatRetur
 
 // ClosingSeats 在原单锁内核清所有关联单，预览与实际关闭共用同一组占用。
 func (d SeatDocument) ClosingSeats(ctx context.Context, tx *ent.Tx) ([]*ent.HcmPerSeat, error) {
-	if err := d.checkChildren(ctx, tx); err != nil {
+	if err := d.CheckChildren(ctx, tx); err != nil {
 		return nil, err
 	}
 	ids, err := d.appliedDates(ctx, tx)
