@@ -127,6 +127,7 @@ func (x *formal0037) guard27(t *testing.T, out, in map[string]any, person int64)
 	mine := x.checker.call(t, cardPath27+"reviews", read, 200)
 	require.Contains(t, fmt.Sprint(mine), fmt.Sprint(out["reviewId"]))
 	x.checker.call(t, cardPath27+"confirm", confirm, 409)
+	back["basis"] = x.cardItem27(t, x.checker, read, out)["basis"]
 	x.returnCard27(t, return27{read: read, back: back, review: cardID27(t, out["reviewId"]), person: person}, in)
 }
 

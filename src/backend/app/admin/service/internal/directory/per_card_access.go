@@ -64,9 +64,15 @@ func (s *ProfileSession) CurrentCardSource(person int64, row *ent.HcmPerReview) 
 	}
 	// 稳定保留同一来源，避免将多份局部许可拼接。
 	o := s.Operator()
-	pools, err := s.Tx().HcmPerTaskPool.Query().Where(p.TenantID(row.TenantID), p.BookID(row.BookID), p.ReviewID(row.ID),
-		p.Generation(row.Generation), p.MemberID(int64(o.Actor.MembershipID)), p.BindingID(o.Binding), p.ActorKey(o.Person),
-		p.ClosedAtIsNil()).Order(ent.Asc(p.FieldID)).All(s.Context())
+	query := s.Tx().HcmPerTaskPool.Query().Where(p.TenantID(row.TenantID), p.BookID(row.BookID), p.ReviewID(row.ID),
+		p.Generation(row.Generation), p.MemberID(int64(o.Actor.MembershipID)), p.BindingID(o.Binding), p.ActorKey(o.Person))
+	// 同键退回重放只核已关闭的历史来源。
+	if row.State == "RETURNED" {
+		query.Where(p.ClosedAtNotNil())
+	} else {
+		query.Where(p.ClosedAtIsNil())
+	}
+	pools, err := query.Order(ent.Asc(p.FieldID)).All(s.Context())
 	if err != nil {
 		return nil, err
 	}

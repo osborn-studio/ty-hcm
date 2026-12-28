@@ -12,7 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
-	p "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -170,18 +170,23 @@ type cardReturn struct {
 func applyCardReturn(session *directory.ProfileSession, c cardReturn) error {
 	req := cardRequestIn{session: session, body: c.request, person: c.person}.of(c.request.GetRequestId(), "PER_CARD_RETURN")
 	saved, err := session.Prior(req)
-	if err != nil || saved != nil {
-		return cardReplay(saved, c.out, err)
+	if err != nil {
+		return err
+	}
+	// 幂等重试也必须重查原办理人此刻是否仍有核对权限。
+	row, err := c.returnable(session, saved != nil)
+	if err != nil {
+		return err
+	}
+	if saved != nil {
+		return cardReplay(saved, c.out, nil)
 	}
 	// 命令先按待核登记，只有本代来源可退。
 	cmd, err := session.Record(req, "PENDING", "ACCEPTED")
 	if err != nil {
 		return err
 	}
-	row, err := cardReturnable(session, c.review, c.request.GetGeneration())
-	if err != nil {
-		return err
-	}
+
 	// 关闭本代行、来源和排他，原卡与其他版本都不动。
 	if err = closeCardReturn(session, row, session.Now()); err != nil {
 		return err
@@ -202,18 +207,25 @@ func closeCardReturn(session *directory.ProfileSession, row *ent.HcmPerReview, a
 	return data.ReleaseCardDocket(ctx, tx, row, at)
 }
 
-// cardReturnable 退回人须有本代仍开放的来源，且核对行仍在同一修订待核。
-func cardReturnable(session *directory.ProfileSession, review int64, generation int32) (*ent.HcmPerReview, error) {
+// returnable 先核实待核与人员的对应关系，再重算核对人资格，最后比对页面依据。
+func (c cardReturn) returnable(session *directory.ProfileSession, replay bool) (*ent.HcmPerReview, error) {
 	o := session.Operator()
-	row, err := session.Tx().HcmPerReview.Query().Where(rv.ID(review), rv.Kind("CARD"), rv.State("PENDING"), rv.Generation(generation),
+	state := "PENDING"
+	if replay {
+		state = "RETURNED"
+	}
+	row, err := session.Tx().HcmPerReview.Query().Where(rv.ID(c.review), rv.Kind("CARD"), rv.State(state),
+		rv.Generation(c.request.GetGeneration()), rv.ObjectKey(fmt.Sprintf("card:%d", c.person)),
 		rv.TenantID(int64(o.Actor.TenantID)), rv.BookID(o.Actor.BookID)).Only(session.Context())
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	ok, err := session.Tx().HcmPerTaskPool.Query().Where(p.ReviewID(row.ID), p.Generation(row.Generation), p.MemberID(int64(o.Actor.MembershipID)),
-		p.BindingID(o.Binding), p.ActorKey(o.Person), p.ClosedAtIsNil()).Exist(session.Context())
-	if err != nil || !ok {
-		return nil, roles.ErrForbidden
+	// 已关池仅允许同键回读，不能再次退回。
+	if _, err = session.CurrentCardSource(c.person, row); err != nil {
+		return nil, err
+	}
+	if row.BasisDigest != c.request.GetBasis() {
+		return nil, roles.ErrConflict
 	}
 	return row, nil
 }

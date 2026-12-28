@@ -25,3 +25,18 @@ func TestPER0027RevokedQueue(t *testing.T) {
 	list := c.x.checker.call(t, cardPath27+"reviews", c.read, 200)
 	require.Empty(t, list["items"])
 }
+
+// TestPER0027ReturnScope 退回只允许同一人员和本次依据，撤权后原命令也不能再用。
+func TestPER0027ReturnScope(t *testing.T) {
+	c, _, back := pendingAccess27(t)
+	for _, field := range []string{"basis", "personId"} {
+		bad := clone27(back)
+		bad[field] = "999999"
+		c.x.checker.call(t, cardPath27+"return", bad, 409)
+	}
+	// 错误请求不消耗本代待核，撤权后拒绝真实依据。
+	revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
+	c.x.checker.call(t, cardPath27+"return", back, 403)
+	row := c.x.db.Client.HcmPerReview.GetX(c.x.ctx, cardID27(t, back["reviewId"]))
+	require.Equal(t, "PENDING", row.State)
+}
