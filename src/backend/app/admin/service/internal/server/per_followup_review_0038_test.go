@@ -6,9 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -189,9 +189,16 @@ func TestPER0038FollowupOwnerVisibility(t *testing.T) {
 	// 无整单查看权且非任何事项负责人时拒绝。
 	x.a.followupAs(t, x.a.officer, followupCall38{"detail", x.query}, 403)
 	// 授整单经办权后照旧看到全部版本。
+	x.a.grantFollowup38(t)
+	note := x.bodyFor38("note", first, "private-owner-proof")
+	note["noteKey"] = "owner-only"
+	x.a.followupAs(t, x.a.reader, followupCall38{"note", note}, 200)
+	own := x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 200)
+	require.Empty(t, own["notes"])
 	perDirect(t, x.a.fixture, x.a.account, "handle")
 	all := x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 200)
 	require.Len(t, all["items"], 2)
+	require.Len(t, all["notes"], 1)
 }
 
 // addOwnerFollowup38 为审批人增加一位独立负责人的手工事项与登记证据。
@@ -200,13 +207,8 @@ func addOwnerFollowup38(t *testing.T, x *followupTest38) (int64, int64, string) 
 	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	checker := db.User.Query().Where(user.Username(fmt.Sprint(x.a.checker.login["username"]))).OnlyX(ctx)
 	member := db.Membership.Query().Where(membership.TenantID(1), membership.UserID(checker.ID), membership.IsPrimary(true)).OnlyX(ctx)
-	binding := db.HcmPersonBinding.Query().Where().Order(ent.Asc("id")).FirstX(ctx)
-	// 使用审批人当前真实绑定，避免借用原经办人。
-	for _, b := range db.HcmPersonBinding.Query().AllX(ctx) {
-		if b.UserID == int64(checker.ID) && b.EndedAt == nil {
-			binding = b
-		}
-	}
+	// 仅取审批人自己的当前有效绑定。
+	binding := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(checker.ID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
 	command := db.HcmPerEvidence.Query().Where(hcmperevidence.ProofKind("REGISTER")).FirstX(ctx)
 	d := x.a.docket
 	tag := rand.Text()
@@ -217,7 +219,7 @@ func addOwnerFollowup38(t *testing.T, x *followupTest38) (int64, int64, string) 
 	db.HcmPerEvidence.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetMemberID(int64(member.ID)).
 		SetBindingID(binding.ID).SetActorKey(binding.PersonKey).SetCommandID(command.CommandID).SetEventKey("owner-" + tag).
 		SetEdition(1).SetFollowupID(row.ID).SetProofKind("REGISTER").SetProofKey("owner-" + tag).
-		SetBasis([]byte(`{"owner":true}`)).SetDigest(strings.Repeat("a", 64)).ExecX(ctx)
+		SetBasis([]byte(`{}`)).SetDigest(strings.Repeat("a", 64)).ExecX(ctx)
 	return row.ID, binding.ID, binding.PersonKey
 }
 
@@ -227,9 +229,19 @@ func TestPER0038FollowupRegistrationOwnerEvidence(t *testing.T) {
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	ev := db.HcmPerEvidence.Query().Where(hcmperevidence.ProofKind("REGISTER"), hcmperevidence.RevisionID(a.docket.RevisionID)).OnlyX(ctx)
 	binding := db.HcmPersonBinding.GetX(ctx, a.docket.OwnerBindingID)
-	require.Equal(t, a.docket.OwnerMember, ev.MemberID)
-	require.Equal(t, a.docket.OwnerBindingID, ev.BindingID)
-	require.Equal(t, binding.PersonKey, ev.ActorKey)
+	var basis struct {
+		Owner struct {
+			Member  int64  // 登记责任成员
+			Binding int64  // 登记绑定
+			Key     string // 自然人
+		} // 冻结责任人
+	}
+	require.NoError(t, json.Unmarshal(ev.Basis, &basis))
+	require.Equal(t, a.docket.OwnerMember, basis.Owner.Member)
+	require.Equal(t, a.docket.OwnerBindingID, basis.Owner.Binding)
+	require.Equal(t, binding.PersonKey, basis.Owner.Key)
+	require.NotEqual(t, binding.ID, ev.BindingID)
+	require.Equal(t, "m3", ev.ActorKey)
 }
 
 // TestPER0039FollowupVersionRequired 转人工核对和结果登记缺少或非法 expectedVersion 返回 400。
@@ -247,70 +259,90 @@ func TestPER0039FollowupVersionRequired(t *testing.T) {
 	a.followupAs(t, a.reader, followupCall38{"result", result}, 400)
 }
 
-// TestPER0038FollowupReassignRecorded 经既有接手记录重新指派后现责任人可办理，旧责任人被拒绝且旧行归属不改。
+// TestPER0038FollowupReassignRecorded 正式登记后单项改派，只有新责任人可办结，原件归属不变。
 func TestPER0038FollowupReassignRecorded(t *testing.T) {
 	x := newFollowupTest38(t)
 	x.a.grantFollowup38(t)
 	item := x.item38(t)
-	oldMember := x.a.docket.OwnerMember
-	checkerBinding := markFollowupTakeover38(t, x)
-	perDirect(t, x.a.fixture, x.a.account, "handle")
-	// 旧责任人失去办理权，新责任人可办结并写自己的证据，旧行仍保留原责任人。
-	x.a.followupAs(t, x.a.reader, followupCall38{"close", x.bodyFor38("close", item, "old-close")}, 403)
-	closed := x.a.followupAs(t, x.a.checker, followupCall38{"close", x.bodyFor38("close", item, "new-close")}, 200)
-	require.Equal(t, "CLOSED", closed["status"])
-	row := x.a.db.Client.HcmPerFollowup.GetX(viewer.NewSystemViewerContext(t.Context()), mustID38(t, fmt.Sprint(item["id"])))
-	require.Equal(t, oldMember, row.OwnerMember)
-	require.Positive(t, checkerBinding)
-}
-
-// markFollowupTakeover38 按既有接手入口落库形态记录新责任人和接手参与记录。
-func markFollowupTakeover38(t *testing.T, x *followupTest38) int64 {
-	t.Helper()
+	other, checkerBinding, _ := addOwnerFollowup38(t, x)
 	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	checker := db.User.Query().Where(user.Username(fmt.Sprint(x.a.checker.login["username"]))).OnlyX(ctx)
-	member := db.Membership.Query().Where(membership.TenantID(1), membership.UserID(checker.ID), membership.IsPrimary(true)).OnlyX(ctx)
-	var binding *ent.HcmPersonBinding
-	for _, b := range db.HcmPersonBinding.Query().AllX(ctx) {
-		if b.UserID == int64(checker.ID) && b.EndedAt == nil {
-			binding = b
-		}
-	}
-	require.NotNil(t, binding)
-	d := x.a.docket
-	db.HcmPerDocket.UpdateOneID(d.ID).SetOwnerMember(int64(member.ID)).SetOwnerBindingID(binding.ID).SetOwnerEpoch(d.OwnerEpoch + 1).ExecX(ctx)
-	cmd := db.HcmCommand.Query().Order(ent.Desc(hcmcommand.FieldID)).FirstX(ctx)
-	db.HcmPerInvolvement.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRootCaseID(d.RootCaseID).
-		SetRevisionID(d.RevisionID).SetRoleCode("TAKEOVER").SetCommandID(cmd.ID).SetMemberID(int64(member.ID)).
-		SetBindingID(binding.ID).SetActorKey(binding.PersonKey).SetRoleMemberID(int64(member.ID)).SetRoleBindingID(binding.ID).
-		SetRolePersonKey(binding.PersonKey).SetOwnerEpoch(d.OwnerEpoch + 1).SetBasisDigest(strings.Repeat("a", 64)).ExecX(ctx)
-	return binding.ID
+	next := db.HcmPerFollowup.GetX(ctx, other).OwnerMember
+	body := x.bodyFor38("reassign", item, "change-owner")
+	body["ownerMemberId"] = fmt.Sprint(next)
+	// 非经办人不可指派，候选人也需有交接办理权。
+	x.a.followupAs(t, x.a.checker, followupCall38{"reassign", body}, 403)
+	x.a.followupAs(t, x.a.reader, followupCall38{"reassign", body}, 403)
+	perDirect(t, x.a.fixture, x.a.account, "handle")
+	x.reassignOnce38(t, body)
+	x.checkReassigned38(t, item, checkerBinding)
 }
 
-// TestPER0038FollowupRebindRejected 换绑后同一成员的新自然人不能接管旧责任人的事项。
+// reassignOnce38 原请求回读，过期页面再次提交不能追加记录。
+func (x *followupTest38) reassignOnce38(t *testing.T, body object) {
+	t.Helper()
+	call := followupCall38{"reassign", body}
+	out := x.a.followupAs(t, x.a.reader, call, 200)
+	require.Equal(t, out, x.a.followupAs(t, x.a.reader, call, 200))
+	body["requestId"] = rand.Text()
+	x.a.followupAs(t, x.a.reader, call, 409)
+	// 核对独立命令、登记依据和实际指派人。
+	ev := x.findEvidence38(t, x.id, "REASSIGN")
+	require.Equal(t, "change-owner", ev["proof"])
+	row := ev["row"].(*ent.HcmPerEvidence)
+	require.Equal(t, x.a.docket.OwnerBindingID, row.BindingID)
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	cmd := x.a.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_FOLLOWUP_REASSIGN")).OnlyX(ctx)
+	require.Equal(t, cmd.ID, row.CommandID)
+}
+
+// checkReassigned38 重新指派只变当前责任，不覆盖登记责任或原单经办。
+func (x *followupTest38) checkReassigned38(t *testing.T, item object, binding int64) {
+	t.Helper()
+	current := x.detailItem38(t, x.id)
+	require.NotEqual(t, item["ownerMemberId"], current["ownerMemberId"])
+	x.a.followupAs(t, x.a.reader, followupCall38{"close", x.bodyFor38("close", current, "old-close")}, 403)
+	closed := x.a.followupAs(t, x.a.checker, followupCall38{"close", x.bodyFor38("close", current, "new-close")}, 200)
+	require.Equal(t, "CLOSED", closed["status"])
+	// 原登记成员和原单经办身份始终保留。
+	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	row := db.HcmPerFollowup.GetX(ctx, mustID38(t, x.id))
+	require.Equal(t, x.a.docket.OwnerMember, row.OwnerMember)
+	require.Equal(t, x.a.docket.OwnerBindingID, db.HcmPerDocket.GetX(ctx, x.a.docket.ID).OwnerBindingID)
+	ev := db.HcmPerEvidence.Query().Where(hcmperevidence.FollowupID(row.ID), hcmperevidence.ProofKind("MANUAL_CHECK")).Order(ent.Desc(hcmperevidence.FieldID)).FirstX(ctx)
+	require.Equal(t, binding, ev.BindingID)
+}
+
+// TestPER0038FollowupRebindRejected 通过编辑器换绑并重新授权，同成员新自然人仍不能接管旧事项。
 func TestPER0038FollowupRebindRejected(t *testing.T) {
 	x := newFollowupTest38(t)
-	x.a.grantFollowup38(t)
 	item := x.item38(t)
-	rebindFollowupOwner38(t, x)
+	id := float64(followupUser(t, x.a))
+	authorityRebind(t, x.a.approvalEnv, id, "m3")
+	perDirect(t, x.a.fixture, id, "handle")
 	next := perLoginHTTP(t, x.a.fixture, x.a.reader.login)
+	// 能以经办身份查看整单，排除权限不足造成的假阳性。
+	x.a.followupAs(t, next, followupCall38{"detail", x.query}, 200)
 	beforeCmd, beforeEvent := x.commandEventCounts38(t)
 	body := x.bodyFor38("close", item, "rebind-close")
 	x.a.followupAs(t, next, followupCall38{"close", body}, 403)
 	afterCmd, afterEvent := x.commandEventCounts38(t)
 	require.Equal(t, beforeCmd, afterCmd)
 	require.Equal(t, beforeEvent, afterEvent)
+	x.checkRebindAssignment38(t, next, item)
 }
 
-// rebindFollowupOwner38 结束原责任人绑定并生成同成员新自然人的有效绑定。
-func rebindFollowupOwner38(t *testing.T, x *followupTest38) {
+// checkRebindAssignment38 新绑定不可自行认领旧项，其他有权经办明确指派后才可办理。
+func (x *followupTest38) checkRebindAssignment38(t *testing.T, next *fixture, item object) {
 	t.Helper()
-	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	d := x.a.docket
-	member := db.Membership.GetX(ctx, uint32(d.OwnerMember))
-	binding := db.HcmPersonBinding.GetX(ctx, d.OwnerBindingID)
-	db.HcmPersonBinding.UpdateOneID(binding.ID).SetEndedAt(time.Now().UTC().Add(-time.Second)).ExecX(ctx)
-	db.HcmPersonBinding.Create().SetUserID(int64(*member.UserID)).SetPersonKey("rebind-" + rand.Text()[:8]).
-		SetBoundAt(time.Now().UTC().Add(-time.Second)).SetEvidenceRef("rebind").ExecX(ctx)
-	db.HcmAccountEpoch.UpdateOneID(int64(*member.UserID)).AddVersion(1).ExecX(ctx)
+	body := x.bodyFor38("reassign", item, "rebind-reviewed")
+	body["ownerMemberId"] = item["ownerMemberId"]
+	call := followupCall38{"reassign", body}
+	x.a.followupAs(t, next, call, 403)
+	// 经办重新核定同一成员的新绑定，原页面随之失效。
+	perDirect(t, x.a.fixture, x.a.account, "handle")
+	x.a.followupAs(t, x.a.checker, call, 200)
+	x.a.followupAs(t, next, followupCall38{"close", x.bodyFor38("close", item, "old-version")}, 409)
+	current := x.detailItemAs38(t, next, x.id)
+	closed := x.a.followupAs(t, next, followupCall38{"close", x.bodyFor38("close", current, "new-binding")}, 200)
+	require.Equal(t, "CLOSED", closed["status"])
 }

@@ -25,6 +25,7 @@ const OperationPersonnelFollowupClosePersonnelFollowup = "/admin.service.v1.Pers
 const OperationPersonnelFollowupCorrectPersonnelFollowup = "/admin.service.v1.PersonnelFollowup/CorrectPersonnelFollowup"
 const OperationPersonnelFollowupManualCheckPersonnelFollowup = "/admin.service.v1.PersonnelFollowup/ManualCheckPersonnelFollowup"
 const OperationPersonnelFollowupReadPersonnelFollowups = "/admin.service.v1.PersonnelFollowup/ReadPersonnelFollowups"
+const OperationPersonnelFollowupReassignPersonnelFollowup = "/admin.service.v1.PersonnelFollowup/ReassignPersonnelFollowup"
 const OperationPersonnelFollowupRecordPersonnelFollowupDelivery = "/admin.service.v1.PersonnelFollowup/RecordPersonnelFollowupDelivery"
 
 type PersonnelFollowupHTTPServer interface {
@@ -34,10 +35,12 @@ type PersonnelFollowupHTTPServer interface {
 	ClosePersonnelFollowup(context.Context, *v1.PersonnelFollowupClose) (*v1.PersonnelFollowupReceipt, error)
 	// CorrectPersonnelFollowup 已完成事项只能追加更正，原版本和原结论保留。
 	CorrectPersonnelFollowup(context.Context, *v1.PersonnelFollowupCorrect) (*v1.PersonnelFollowupReceipt, error)
-	// ManualCheckPersonnelFollowup 未接外部系统时将已落库的投递意图转人工核对，不发送。
+	// ManualCheckPersonnelFollowup 已有投递尝试后将未结事项转人工核对，不发送。
 	ManualCheckPersonnelFollowup(context.Context, *v1.PersonnelFollowupManualCheck) (*v1.PersonnelFollowupDeliveryReceipt, error)
 	// ReadPersonnelFollowups 回读原单上的逐日交接事项、历次版本和说明。
 	ReadPersonnelFollowups(context.Context, *v1.PersonnelFollowupQuery) (*v1.PersonnelFollowupReply, error)
+	// ReassignPersonnelFollowup 有权经办按单项重新指派，原责任人及历次指派留存。
+	ReassignPersonnelFollowup(context.Context, *v1.PersonnelFollowupReassign) (*v1.PersonnelFollowupReceipt, error)
 	// RecordPersonnelFollowupDelivery 登记人工核对结果；真实回执仅按既有确认规则回写本地。
 	RecordPersonnelFollowupDelivery(context.Context, *v1.PersonnelFollowupDeliveryResult) (*v1.PersonnelFollowupDeliveryReceipt, error)
 }
@@ -45,6 +48,7 @@ type PersonnelFollowupHTTPServer interface {
 func RegisterPersonnelFollowupHTTPServer(s *http.Server, srv PersonnelFollowupHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel-followup/detail", _PersonnelFollowup_ReadPersonnelFollowups0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-followup/reassign", _PersonnelFollowup_ReassignPersonnelFollowup0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-followup/close", _PersonnelFollowup_ClosePersonnelFollowup0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-followup/correct", _PersonnelFollowup_CorrectPersonnelFollowup0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-followup/note", _PersonnelFollowup_AddPersonnelFollowupNote0_HTTP_Handler(srv))
@@ -70,6 +74,28 @@ func _PersonnelFollowup_ReadPersonnelFollowups0_HTTP_Handler(srv PersonnelFollow
 			return err
 		}
 		reply := out.(*v1.PersonnelFollowupReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelFollowup_ReassignPersonnelFollowup0_HTTP_Handler(srv PersonnelFollowupHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelFollowupReassign
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelFollowupReassignPersonnelFollowup)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ReassignPersonnelFollowup(ctx, req.(*v1.PersonnelFollowupReassign))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelFollowupReceipt)
 		return ctx.Result(200, reply)
 	}
 }
@@ -191,10 +217,12 @@ type PersonnelFollowupHTTPClient interface {
 	ClosePersonnelFollowup(ctx context.Context, req *v1.PersonnelFollowupClose, opts ...http.CallOption) (rsp *v1.PersonnelFollowupReceipt, err error)
 	// CorrectPersonnelFollowup 已完成事项只能追加更正，原版本和原结论保留。
 	CorrectPersonnelFollowup(ctx context.Context, req *v1.PersonnelFollowupCorrect, opts ...http.CallOption) (rsp *v1.PersonnelFollowupReceipt, err error)
-	// ManualCheckPersonnelFollowup 未接外部系统时将已落库的投递意图转人工核对，不发送。
+	// ManualCheckPersonnelFollowup 已有投递尝试后将未结事项转人工核对，不发送。
 	ManualCheckPersonnelFollowup(ctx context.Context, req *v1.PersonnelFollowupManualCheck, opts ...http.CallOption) (rsp *v1.PersonnelFollowupDeliveryReceipt, err error)
 	// ReadPersonnelFollowups 回读原单上的逐日交接事项、历次版本和说明。
 	ReadPersonnelFollowups(ctx context.Context, req *v1.PersonnelFollowupQuery, opts ...http.CallOption) (rsp *v1.PersonnelFollowupReply, err error)
+	// ReassignPersonnelFollowup 有权经办按单项重新指派，原责任人及历次指派留存。
+	ReassignPersonnelFollowup(ctx context.Context, req *v1.PersonnelFollowupReassign, opts ...http.CallOption) (rsp *v1.PersonnelFollowupReceipt, err error)
 	// RecordPersonnelFollowupDelivery 登记人工核对结果；真实回执仅按既有确认规则回写本地。
 	RecordPersonnelFollowupDelivery(ctx context.Context, req *v1.PersonnelFollowupDeliveryResult, opts ...http.CallOption) (rsp *v1.PersonnelFollowupDeliveryReceipt, err error)
 }
@@ -249,7 +277,7 @@ func (c *PersonnelFollowupHTTPClientImpl) CorrectPersonnelFollowup(ctx context.C
 	return &out, nil
 }
 
-// ManualCheckPersonnelFollowup 未接外部系统时将已落库的投递意图转人工核对，不发送。
+// ManualCheckPersonnelFollowup 已有投递尝试后将未结事项转人工核对，不发送。
 func (c *PersonnelFollowupHTTPClientImpl) ManualCheckPersonnelFollowup(ctx context.Context, in *v1.PersonnelFollowupManualCheck, opts ...http.CallOption) (*v1.PersonnelFollowupDeliveryReceipt, error) {
 	var out v1.PersonnelFollowupDeliveryReceipt
 	pattern := "/admin/v1/enterprise-personnel-followup/manual"
@@ -269,6 +297,20 @@ func (c *PersonnelFollowupHTTPClientImpl) ReadPersonnelFollowups(ctx context.Con
 	pattern := "/admin/v1/enterprise-personnel-followup/detail"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelFollowupReadPersonnelFollowups))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ReassignPersonnelFollowup 有权经办按单项重新指派，原责任人及历次指派留存。
+func (c *PersonnelFollowupHTTPClientImpl) ReassignPersonnelFollowup(ctx context.Context, in *v1.PersonnelFollowupReassign, opts ...http.CallOption) (*v1.PersonnelFollowupReceipt, error) {
+	var out v1.PersonnelFollowupReceipt
+	pattern := "/admin/v1/enterprise-personnel-followup/reassign"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelFollowupReassignPersonnelFollowup))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

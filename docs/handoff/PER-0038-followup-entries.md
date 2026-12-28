@@ -7,6 +7,7 @@
 | RPC | HTTP 路径 | 动作名（日志/命令） | 请求消息 | 回执消息 |
 | --- | --- | --- | --- | --- |
 | `ReadPersonnelFollowups` | `POST /admin/v1/enterprise-personnel-followup/detail` | `ReadPersonnelFollowups` | `PersonnelFollowupQuery` | `PersonnelFollowupReply` |
+| `ReassignPersonnelFollowup` | `POST /admin/v1/enterprise-personnel-followup/reassign` | `PER_FOLLOWUP_REASSIGN` | `PersonnelFollowupReassign` | `PersonnelFollowupReceipt` |
 | `ClosePersonnelFollowup` | `POST /admin/v1/enterprise-personnel-followup/close` | `PER_FOLLOWUP_CLOSE` | `PersonnelFollowupClose` | `PersonnelFollowupReceipt` |
 | `CorrectPersonnelFollowup` | `POST /admin/v1/enterprise-personnel-followup/correct` | `PER_FOLLOWUP_CORRECT` | `PersonnelFollowupCorrect` | `PersonnelFollowupReceipt` |
 | `AddPersonnelFollowupNote` | `POST /admin/v1/enterprise-personnel-followup/note` | `PER_FOLLOWUP_NOTE` | `PersonnelFollowupNoteRequest` | `PersonnelFollowupReceipt` |
@@ -17,9 +18,9 @@
 
 ## 0066 需要登记的项
 
-1. 安全日志动作名：`ReadPersonnelFollowups`、`ClosePersonnelFollowup`、`CorrectPersonnelFollowup`、`AddPersonnelFollowupNote`、`ManualCheckPersonnelFollowup`、`RecordPersonnelFollowupDelivery`，已加入 `perlog/allowlist.go` 静态许可表。
-2. 安全日志路径：`/admin/v1/enterprise-personnel-followup/{detail,close,correct,note,manual,result}`，已加入 `server/per_safe_log.go` 的 `perHTTPActions` 与 `isPersonnelHTTP` 前缀。
-3. 命令动作码：`PER_FOLLOWUP_CLOSE`、`PER_FOLLOWUP_CORRECT`、`PER_FOLLOWUP_NOTE`、`PER_DELIVERY_MANUAL`、`PER_DELIVERY_RESULT`；均由正式入口在同一事务写入 `HcmCommand`，同请求号同内容只回读，换内容拒绝。
+1. 安全日志动作名：`ReassignPersonnelFollowup`、`ReadPersonnelFollowups`、`ClosePersonnelFollowup`、`CorrectPersonnelFollowup`、`AddPersonnelFollowupNote`、`ManualCheckPersonnelFollowup`、`RecordPersonnelFollowupDelivery`，已加入 `perlog/allowlist.go` 静态许可表。
+2. 安全日志路径：`/admin/v1/enterprise-personnel-followup/{detail,reassign,close,correct,note,manual,result}`，已加入 `server/per_safe_log.go` 的 `perHTTPActions` 与 `isPersonnelHTTP` 前缀。
+3. 命令动作码：`PER_FOLLOWUP_REASSIGN`、`PER_FOLLOWUP_CLOSE`、`PER_FOLLOWUP_CORRECT`、`PER_FOLLOWUP_NOTE`、`PER_DELIVERY_MANUAL`、`PER_DELIVERY_RESULT`；均由正式入口在同一事务写入 `HcmCommand`，同请求号同内容只回读，换内容拒绝。
 4. 权限动作（复用现有动作名，不新增面向前端的动作）：办理复用 `handle`（需 `handover` 的 `write`），查看复用 `handle`、`storeView`、`approvalView`（需 `handover` 的 `read`）。部署目录需为交接动作提供无流程节点限制（`flow=""`、`node=""`）且状态覆盖 `FILL/SUPPLEMENT/VERIFY/RETURNED/APPROVING/ARRIVAL/COMPLETED/ACTIVE/EXIT` 的条目；动作仍为既有 `handle`、`storeView`、`approvalView`。
 5. 表结构无新增或改动：复用既有 `hcm_per_followup`、`hcm_per_handoff`、`hcm_per_delivery`、`hcm_per_evidence`、`hcm_command`。新增证据类别仅为 `hcm_per_evidence.proof_kind` 的取值 `MANUAL_CHECK`，不改列和允许值约束。
 6. 新增仓储方法：`data.CloseFollowup`、`data.MarkDeliveryManual`、`data.RecordManualDeliveryResult`；`perstore.DecideExitFollowup` 只封装既有 `exitFollowup.decide` 判定，供正式入口复用。更正与说明仍调用既有 `data.RegisterFollowups`、`data.AddFollowupNote`。
@@ -27,10 +28,12 @@
 
 ## 行为与边界
 
+- 整单查看分别核对每项授权对应的职责列。没有整单权限时先按事项登记或最新指派的成员、绑定和自然人筛选，仅投影本人事项、说明和投递。无匹配项返回 403。
+- 0016 接手仅接管待提交原单。已确认后的 `reassign` 沿用候选成员锁，要求双方都有同门店交接经办写权，不能自行认领。只推进指定项并发版本，写入命令、事件和含前后身份与依据的 `MANUAL_CHECK/REASSIGN`，保留原登记和办理稿。换绑或缺少可还原的登记身份时，须另由经办改派。已替代行不能发起新命令。
 - 查看、办结、更正、说明都先按当前账号绑定、门店和既有权限动作重验，再核对原单事项责任人；只有责任人本人可以办结、更正或追加说明。
-- 人工事项（`routing=MANUAL`，无下游投递）由责任人 `CLOSE` 办结，保存结论依据、办结时刻和版本；已办结后不能改回，只能由责任人对最新现行版 `CORRECT` 追加下一版，旧版保留为只读前件（仅失去现行性）。同日两次更正依次指向前一版，同时提交同一前件只成一笔。
+- 人工事项（`routing=MANUAL`，无下游投递）由责任人 `CLOSE` 办结，保存结论依据、办结时刻和版本，并同事务追加带命令和身份的 `MANUAL_CHECK` 证据；已办结后不能改回，只能由责任人对最新现行版 `CORRECT` 追加下一版，旧版保留为只读前件（仅失去现行性）。同日两次更正依次指向前一版，同时提交同一前件只成一笔。
 - 更正与说明都按 `RegisterFollowups`/`AddFollowupNote` 的原凭据去重；同请求号由命令域先回读，同凭据异内容返回 409。
-- 有下游投递的事项不能由本入口直接结清。`manual` 只把无在途租约的投递意图转人工核对（状态 `MANUAL`，不调用发送或查询）；`result` 只登记人工核对结果。终态回执只有在已有真实尝试（`attempt>0`）且人工提供受控回执键和引用时，才复用既有确认、交接和结清规则回写；没有真实尝试时返回 409，不伪造对方。
+- 有下游投递的事项不能由本入口直接结清。`manual` 只把已有尝试、无在途租约的投递意图转人工核对（状态 `MANUAL`，不调用发送或查询）；`result` 只登记人工核对结果。终态回执只有在已有真实尝试（`attempt>0`）且人工提供受控回执键和引用时，才复用既有确认、交接和结清规则回写；没有真实尝试时返回 409，不伪造对方。
 - `correctDay` 与 `reviewDay` 仍只有测试调用，没有正式生产入口：按 PRD 6.13 与设计 15.8，月度工资更正补差归薪酬模块（B4）后续实现，当前无 B4 任务卡；正式重签入口本身也尚未建立（`payrollSigning` 仅测试装配，生产导出仍走 `payrollBatch`）。本轮未接线，未伪造已核准工资月来源，详见 0065 与 0072 卡记录。
 - 0051 在本分支的离职确认仍只写旧月件 `hcm_per_handoff`（`format_code=LEGACY`），没有按日 `hcm_per_followup` 行；对旧月件的追加更正受现有 `ux_per_handoff_item` 唯一键和 `tr_per_handoff_result` 已确认不可改触发器限制。本轮正式入口覆盖 `hcm_per_followup` 逐日事项；旧月件的追加更正需由 0051/相应批次的迁移或新版本设计另行批准，未改表改约束。
 
@@ -38,7 +41,7 @@
 
 - `TestPER0038FollowupEntries`：查看权限、责任人限制、办结、重放、不可改回、追加说明、连续两次更正各指最新前件、原记录只读。
 - `TestPER0038FollowupRace`：两个更正竞争同一前件只成一笔，现行链唯一。
-- `TestPER0039FollowupManual`：人工核对不发送，未尝试时终端回执被拒，待核结果只登记本地依据。
+- `TestPER0039FollowupManual`：人工核对不发送，未尝试时转人工与结果均被拒。已有尝试见 `TestPER0039FollowupManualAttempted`，待核结果只登记本地依据。
 - `TestPER0039FollowupManualResult`：已有真实尝试时人工取回受控回执按既有确认/交接/结清规则回写。
 - `TestPER0043FollowupTerminateRace`：跟进办结与异动终止并发，锁序串行、结果一致。
 - `TestPER0043FollowupReissueRace`：跟进办结与重开并发，只建一份新单，原单和跟进状态一致。

@@ -8,7 +8,6 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
@@ -108,54 +107,6 @@ func followupState(t *approvalTicket, d *ent.HcmPerDocket) string {
 	}
 }
 
-// followupOwner 只允许登记时的责任人本人或经接手重新指派的现责任人办理。
-func followupOwner(x *workSession, d *ent.HcmPerDocket, row *ent.HcmPerFollowup) (data.FollowupOwner, bool, error) {
-	owner, reassigned, err := followupOwnerState(x.ctx, x.Tx, d, row)
-	if err != nil {
-		return data.FollowupOwner{}, false, err
-	}
-	if !followupActorMatches(x, owner) {
-		return data.FollowupOwner{}, false, roles.ErrForbidden
-	}
-	return owner, reassigned, nil
-}
-
-// followupOwnerState 对照登记证据、当前办理稿责任人和合法接手记录。
-func followupOwnerState(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, row *ent.HcmPerFollowup) (data.FollowupOwner, bool, error) {
-	registered, err := data.RegistrationOwner(ctx, tx, d.TenantID, d.BookID, row.ID)
-	if err != nil {
-		return data.FollowupOwner{}, false, err
-	}
-	current, err := followupDocketOwner(ctx, tx, d)
-	if err != nil {
-		return data.FollowupOwner{}, false, err
-	}
-	// 登记证据齐全时必须与原责任成员一致；换绑旧绑定不能接管。
-	if followupOwnerReady(registered) {
-		if registered.Member != row.OwnerMember {
-			return data.FollowupOwner{}, false, roles.ErrForbidden
-		}
-		if sameFollowupOwner(registered, current) {
-			return registered, false, nil
-		}
-		// 已记录接手时现办理稿责任人为新责任人；否则仍回原登记责任人，
-		// 以支持同一原单中分别指派给不同责任人的事项。
-		ok, err := followupTakeoverRecorded(ctx, tx, d, current)
-		if err != nil {
-			return data.FollowupOwner{}, false, err
-		}
-		if ok {
-			return current, true, nil
-		}
-		return registered, false, nil
-	}
-	// 旧行缺登记责任人时只按原单当前责任人且成员一致还原。
-	if current.Member != row.OwnerMember {
-		return data.FollowupOwner{}, false, roles.ErrForbidden
-	}
-	return current, false, nil
-}
-
 // followupDocketOwner 读取当前办理稿责任人成员、绑定及绑定上的自然人。
 func followupDocketOwner(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (data.FollowupOwner, error) {
 	if d.OwnerMember <= 0 || d.OwnerBindingID <= 0 {
@@ -168,27 +119,9 @@ func followupDocketOwner(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (
 	return data.FollowupOwner{Member: d.OwnerMember, Binding: binding.ID, Key: binding.PersonKey}, nil
 }
 
-// followupTakeoverRecorded 当前办理稿责任变更须有同代接手参与记录。
-func followupTakeoverRecorded(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, owner data.FollowupOwner) (bool, error) {
-	return tx.HcmPerInvolvement.Query().Where(hcmperinvolvement.TenantID(d.TenantID), hcmperinvolvement.BookID(d.BookID),
-		hcmperinvolvement.CaseID(d.CaseID), hcmperinvolvement.RoleCode("TAKEOVER"), hcmperinvolvement.RoleMemberID(owner.Member),
-		hcmperinvolvement.RoleBindingID(owner.Binding), hcmperinvolvement.RolePersonKey(owner.Key),
-		hcmperinvolvement.OwnerEpoch(d.OwnerEpoch)).Exist(ctx)
-}
-
-// followupOwnerReady 责任人成员、绑定和自然人三项必须具备。
-func followupOwnerReady(owner data.FollowupOwner) bool {
-	return owner.Member > 0 && owner.Binding > 0 && owner.Key != ""
-}
-
-// sameFollowupOwner 成员、绑定和自然人三项都相同才算同一责任人。
-func sameFollowupOwner(a, b data.FollowupOwner) bool {
-	return a.Member == b.Member && a.Binding == b.Binding && a.Key == b.Key
-}
-
 // followupActorMatches 当前登录会话必须仍是该责任人的有效绑定。
 func followupActorMatches(x *workSession, owner data.FollowupOwner) bool {
-	return x.me != nil && x.me.Person != "" && followupOwnerReady(owner) &&
+	return x.me != nil && x.me.Person != "" && owner.Binding > 0 &&
 		int64(x.me.MembershipID) == owner.Member && x.me.BindingID == owner.Binding && x.me.Person == owner.Key
 }
 

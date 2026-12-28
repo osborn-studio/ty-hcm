@@ -751,7 +751,7 @@ paths:
         post:
             tags:
                 - PersonnelFollowup
-            description: 未接外部系统时将已落库的投递意图转人工核对，不发送。
+            description: 已有投递尝试后将未结事项转人工核对，不发送。
             operationId: PersonnelFollowup_ManualCheckPersonnelFollowup
             requestBody:
                 content:
@@ -783,6 +783,31 @@ paths:
                     application/json:
                         schema:
                             $ref: '#/components/schemas/PersonnelFollowupNoteRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelFollowupReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-followup/reassign:
+        post:
+            tags:
+                - PersonnelFollowup
+            description: 有权经办按单项重新指派，原责任人及历次指派留存。
+            operationId: PersonnelFollowup_ReassignPersonnelFollowup
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelFollowupReassign'
                 required: true
             responses:
                 "200":
@@ -5501,7 +5526,7 @@ components:
                     type: string
                 requestId:
                     type: string
-            description: 登记人工核对结果；没有真实尝试或真实凭据时只登记待查事实。
+            description: 登记人工核对结果；未尝试不受理，终态需回执依据。
         PersonnelFollowupItem:
             type: object
             properties:
@@ -5545,7 +5570,7 @@ components:
                     type: string
                 requestId:
                     type: string
-            description: 未接外部系统时把投递意图转人工核对，不发送也不伪造对方。
+            description: 已有投递尝试后把未结事项转人工核对，不发送也不伪造对方。
         PersonnelFollowupNote:
             type: object
             properties:
@@ -5580,6 +5605,24 @@ components:
                 caseId:
                     type: string
             description: 交接事项（逐日跟进）按原单回读、办结、追加更正与说明；所有长编号为十进制字符串。
+        PersonnelFollowupReassign:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                followupId:
+                    type: string
+                expectedEdition:
+                    type: string
+                expectedVersion:
+                    type: string
+                ownerMemberId:
+                    type: string
+                proofRef:
+                    type: string
+                requestId:
+                    type: string
+            description: 经办 HR 对当前事项逐项指定新的责任人。
         PersonnelFollowupReceipt:
             type: object
             properties:

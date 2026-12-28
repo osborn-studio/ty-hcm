@@ -17,9 +17,9 @@ import (
 
 // FollowupOwner 记录登记时责任人的成员、绑定和自然人，不依赖会变化的当前会话。
 type FollowupOwner struct {
-	Member  int64  // 责任成员
-	Binding int64  // 当时有效绑定
-	Key     string // 当时自然人键
+	Member  int64  `json:"member"`  // 责任成员
+	Binding int64  `json:"binding"` // 当时有效绑定
+	Key     string `json:"key"`     // 当时自然人键
 }
 
 // valid 责任人身份三项必须同时具备。
@@ -119,45 +119,28 @@ func RegisterFollowups(ctx context.Context, tx *ent.Tx, q FollowupRequest) ([]in
 
 // resolveOwner 补齐并核对登记时责任人的成员、绑定和自然人。
 func (q FollowupRequest) resolveOwner(ctx context.Context, tx *ent.Tx) (FollowupRequest, error) {
-	// 显式提供的身份先校验绑定和成员归属。
-	if q.OwnerBinding > 0 || q.OwnerKey != "" {
-		if err := q.verifyOwner(ctx, tx, FollowupOwner{Member: q.OwnerMember, Binding: q.OwnerBinding, Key: q.OwnerKey}); err != nil {
-			return q, err
-		}
-		return q, nil
-	}
-	// 规格未单列责任人时，仅在当前办理人就是责任人的旧调用中使用其可信身份。
-	if q.OwnerMember == q.Actor.Member {
+	// 经办本人沿用已在上层核过的身份，其他责任人按本企业成员取有效绑定。
+	if q.OwnerMember == q.Actor.Member && q.OwnerBinding == 0 && q.OwnerKey == "" {
 		q.OwnerBinding, q.OwnerKey = q.Actor.Binding, q.Actor.Key
 		return q, nil
 	}
-	// 否则按责任人成员当前有效绑定补齐。
-	member, err := tx.Membership.Query().Where(membership.TenantID(uint32(q.Source.TenantID)), membership.ID(uint32(q.OwnerMember)), membership.DeletedAtIsNil()).Only(ctx)
-	if err != nil {
+	if int64(uint32(q.OwnerMember)) != q.OwnerMember {
 		return q, roles.ErrInvalid
 	}
-	row, err := tx.HcmPersonBinding.Query().Where(binding.UserID(int64(*member.UserID)), binding.EndedAtIsNil()).Order(ent.Asc(binding.FieldID)).Only(ctx)
-	if err != nil {
+	member, err := tx.Membership.Query().Where(membership.TenantID(uint32(q.Source.TenantID)), membership.ID(uint32(q.OwnerMember)), membership.DeletedAtIsNil()).Only(ctx)
+	if err != nil || member.UserID == nil {
+		return q, roles.ErrInvalid
+	}
+	// 原单指定的身份不得被当前绑定悄悄替换。
+	row, err := tx.HcmPersonBinding.Query().Where(binding.UserID(int64(*member.UserID)), binding.EndedAtIsNil()).Only(ctx)
+	if err != nil || !per.TermReference(row.PersonKey) {
+		return q, roles.ErrInvalid
+	}
+	if (q.OwnerBinding != 0 || q.OwnerKey != "") && (q.OwnerBinding != row.ID || q.OwnerKey != row.PersonKey) {
 		return q, roles.ErrInvalid
 	}
 	q.OwnerBinding, q.OwnerKey = row.ID, row.PersonKey
-	return q, q.verifyOwner(ctx, tx, FollowupOwner{Member: q.OwnerMember, Binding: q.OwnerBinding, Key: q.OwnerKey})
-}
-
-// verifyOwner 绑定、自然人和成员必须一一对应，禁止借用他人的登记身份。
-func (q FollowupRequest) verifyOwner(ctx context.Context, tx *ent.Tx, owner FollowupOwner) error {
-	if !owner.valid() {
-		return roles.ErrInvalid
-	}
-	row, err := tx.HcmPersonBinding.Query().Where(binding.ID(owner.Binding), binding.PersonKey(owner.Key), binding.EndedAtIsNil()).Only(ctx)
-	if err != nil {
-		return roles.ErrInvalid
-	}
-	member, err := tx.Membership.Query().Where(membership.TenantID(uint32(q.Source.TenantID)), membership.ID(uint32(owner.Member)), membership.DeletedAtIsNil()).Only(ctx)
-	if err != nil || int64(*member.UserID) != row.UserID {
-		return roles.ErrInvalid
-	}
-	return nil
+	return q, nil
 }
 
 // register 同一事务内批量核对全部受影响日。
