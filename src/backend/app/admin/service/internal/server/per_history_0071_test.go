@@ -32,16 +32,32 @@ func TestPER0071ExemptHistory(t *testing.T) {
 		require.Equal(t, []int{1, 1, 0}, a.used71(t, old))
 		sent := a.send7(t, relationChange46, q)
 		a.beforeReturn71(t, sent, old)
+		// 正式执行及重放均由同一张单核对。
 		a.apply7(t, sent)
 		require.Equal(t, []int{0, 0, 0}, a.used71(t, old))
 		a.checkHistory71(t, old, main)
-		db, _ := guardDB14(t, a.fixture)
-		require.NoError(t, migrations.Apply(a.ctx, db))
-		// 预览使用短期直授的实际查阅时刻，业务月份仍取自兼岗。
-		a.choose0037(t, "")
-		t.Run("核算预检", func(t *testing.T) { a.previewPart65(t, a.segment7("PART_TIME")) })
-		a.afterReturn71(t, db, old)
+		a.reviewReturn71(t, old)
 	})
+}
+
+// reviewReturn71 重新安装后按每个业务日验证批准明细，再经正式核算入口读取。
+func (a *formalMove7) reviewReturn71(t *testing.T, old *ent.HcmPerSeat) {
+	t.Helper()
+	db, _ := guardDB14(t, a.fixture)
+	require.NoError(t, migrations.Apply(a.ctx, db))
+	const days = `SELECT count(DISTINCT day) FROM hcm_per_seat u
+ JOIN hcm_per_evidence e ON (e.tenant_id,e.revision_id)=(u.tenant_id,u.superseded_by)
+ CROSS JOIN LATERAL generate_series(u.valid_from,u.valid_until-1,'1 day'::interval) day
+ WHERE u.id=$1 AND e.event_key='SEAT_REPLACE' AND per_relation_return(u,e)
+ AND day::date >= (e.basis->(u.id::text)->'removed'->0->>'validFrom')::date
+ AND day::date < (e.basis->(u.id::text)->'removed'->0->>'validUntil')::date`
+	var count int
+	require.NoError(t, db.QueryRowContext(a.ctx, days, old.ID).Scan(&count))
+	require.Equal(t, 2, count)
+	// 预览使用短期直授的实际查阅时刻，业务月份仍取自兼岗。
+	a.choose0037(t, "")
+	t.Run("核算预检", func(t *testing.T) { a.previewPart65(t, a.segment7("PART_TIME")) })
+	a.afterReturn71(t, db, old)
 }
 
 // occupiedHistory71 建立一份持续主岗和一份已经结束的实占兼岗。
@@ -55,6 +71,7 @@ func occupiedHistory71(t *testing.T) *formalMove7 {
 	a.post7(t, 4001, true)
 	a.assignment7(t, false)
 	a.term7(t, "relation_change")
+	// 在实际开始日办成兼岗，再推进到自然止日之后。
 	a.advance7(t, 2)
 	p := a.partInput7(true)
 	p["effectiveOn"], p["lastDay"] = a.date7(2), a.date7(3)

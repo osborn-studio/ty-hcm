@@ -18,6 +18,7 @@ func (d *payrollData) loadReturns() error {
 	if len(ids) == 0 {
 		return nil
 	}
+	// 每个核算批次只批量读取一次历史，不在日片循环中访问数据库。
 	b := d.batch
 	rows, err := b.Tx.HcmPerSeat.Query().Where(u.TenantID(b.access.q.Tenant), u.SegmentIDIn(ids...), u.SupersededByNotNil(), u.State("USED"), approvedReturn).
 		Order(ent.Asc(u.FieldValidFrom, u.FieldID)).All(b.ctx)
@@ -46,22 +47,28 @@ func (d *payrollData) indexReturns(rows []*ent.HcmPerSeat) {
 	}
 	d.returns = map[int64]int64{}
 	for _, s := range d.segments {
-		pieces := parts[s.ID]
-		if len(pieces) == 0 {
-			continue
-		}
-		rev, next := *pieces[0].SupersededBy, s.ValidFrom
-		for _, p := range pieces {
-			if *p.SupersededBy != rev || !p.ValidFrom.Equal(next) || p.ValidUntil == nil {
-				rev = 0
-				break
-			}
-			next = *p.ValidUntil
-		}
-		if rev > 0 && s.ValidUntil != nil && next.Equal(*s.ValidUntil) {
+		if rev := coveredReturn(s, parts[s.ID]); rev > 0 {
 			d.returns[s.ID] = rev
 		}
 	}
+}
+
+// coveredReturn 每个连续原片必须归属于同一张退占单，日期从起点覆盖到排他止日。
+func coveredReturn(s *ent.HcmPerSegment, pieces []*ent.HcmPerSeat) int64 {
+	if len(pieces) == 0 || s.ValidUntil == nil {
+		return 0
+	}
+	rev, next := *pieces[0].SupersededBy, s.ValidFrom
+	for _, p := range pieces {
+		if *p.SupersededBy != rev || !p.ValidFrom.Equal(next) || p.ValidUntil == nil {
+			return 0
+		}
+		next = *p.ValidUntil
+	}
+	if !next.Equal(*s.ValidUntil) {
+		return 0
+	}
+	return rev
 }
 
 // originalAssignment 原依据按当时的实占核验，当前免占修订单独核对并计入本片摘要。

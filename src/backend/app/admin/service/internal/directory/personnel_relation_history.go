@@ -71,9 +71,14 @@ func (w *relationWork) retireHistory(log *changeBatch, rows []*transferPart) err
 	if err := w.markHistory(log, seats); err != nil {
 		return err
 	}
+	return w.exemptHistory(segments)
+}
+
+// exemptHistory 只写入本次核准原因，原岗版本不符则整单回滚。
+func (w *relationWork) exemptHistory(segments []predicate.HcmPerSegment) error {
 	n, err := w.Tx.HcmPerSegment.Update().Where(s.TenantID(w.q.Tenant), s.EmploymentID(w.job.ID), s.ReplacedByIsNil(), s.Or(segments...)).
 		SetSeatExempt(true).SetExemptRef(w.body.RelationExempt.Ref).AddVersion(1).SetUpdatedAt(w.Now).Save(w.ctx)
-	if err == nil && n != len(rows) {
+	if err == nil && n != len(segments) {
 		return ErrConflict
 	}
 	return err
