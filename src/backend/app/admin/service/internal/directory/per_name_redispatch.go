@@ -108,9 +108,10 @@ func (t *approvalTicket) writeNameRefresh(req flow.Request, st nameRefreshState,
 	if err != nil {
 		return nil, err
 	}
-	in := nameRefreshInput{ticket: t, store: t.nameStore(), at: t.Now, cmd: cmd.ID}
+	// 只有资料更正需要在原审批稿上重建整组。
+	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now, cmd: cmd.ID}
 	if t.row.FormKey == "profile" {
-		err = t.reissueProfileNames(d, st.rows, cmd.ID)
+		err = in.replaceProfileNames(d, st.rows, cmd.ID)
 	} else {
 		err = in.redispatch(d, st)
 	}
@@ -145,7 +146,7 @@ func (t *approvalTicket) blockedGroup(d *ent.HcmPerDocket) ([]*ent.HcmPerReview,
 // availableReviewers 预览和确认都核实当前合格人员，缺人时保持原代及受阻证据。
 func (t *approvalTicket) availableReviewers(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) (nameRefreshState, error) {
 	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now}
-	st, err := in.rebuild(d, rows)
+	st, err := in.retryGroup(d, rows)
 	if err != nil {
 		return st, err
 	}

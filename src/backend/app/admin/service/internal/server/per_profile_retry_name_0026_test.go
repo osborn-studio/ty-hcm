@@ -15,6 +15,9 @@ func TestPER0026FormalRetryName(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, "BLOCKED", rows[0].State)
 	x.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 409)
+	// 补人前仍没有独立核对来源，不能先签重派预览或改变原代。
+	x.reader.call(t, approvalPath+"preview", approvalAction(out, "REDISPATCH"), 409)
+	require.Equal(t, "BLOCKED", x.db.Client.HcmPerReview.GetX(x.ctx, rows[0].ID).State)
 	// 只改变人员授权，同名组、在职人员和审批步骤均未改变。
 	perDirect(t, x.fixture, x.account, "checkName")
 	sent := approvalConfirm(t, x.reader, approvalAction(out, "REDISPATCH"))
