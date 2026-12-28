@@ -29,8 +29,9 @@ func rosterOpening28(ctx context.Context, c *ent.Client, k NameCommand) {
 // rosterExecution28 执行回执和生效来源必须指向同一实际采用组。
 func rosterExecution28(ctx context.Context, c *ent.Client, group *ent.HcmPerGroup) {
 	result := fmt.Sprintf("group:%d", group.ID)
+	doc := c.HcmCase.Create().SetID(6).SetTenantID(1).SetBookID(5).SetBusinessCode("PER").SetCompanyKey("company").SetObjectKey("opening-case").SaveX(ctx)
 	run := c.HcmExecution.Create().SetTenantID(1).SetBookID(5).SetRevisionID(6).SetHandlerCode("PER_OPENING").SetInstructionKey("opening-6").
-		SetInputDigest(group.Digest).SetEffectKey(group.GroupKey).SetResultRef(result).SetInitiatorBindingID(7).SetOwnerMemberID(7).
+		SetInputDigest(group.Digest).SetEffectKey(doc.ObjectKey).SetResultRef(result).SetInitiatorBindingID(7).SetOwnerMemberID(7).
 		SetExecutorKey("auditor").SetState("APPLIED").SetDueAt(time.Now()).SetAttemptNo(1).SaveX(ctx)
 	c.HcmPerEffect.Create().SetTenantID(1).SetBookID(5).SetRevisionID(6).SetSourceSystem("PER").SetSourceKind("OPENING").
 		SetSourceKey("line").SetSourceVersion("1").SetDigest(group.Digest).SetExecutionID(run.ID).SetResultRef(result).SetAppliedAt(time.Now()).ExecX(ctx)

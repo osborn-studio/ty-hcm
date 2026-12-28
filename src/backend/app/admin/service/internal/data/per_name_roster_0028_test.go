@@ -311,3 +311,20 @@ func TestPER0028RosterChain(t *testing.T) {
 	require.Error(t, err)
 	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
 }
+
+// TestPER0028RosterCase 执行只认本企业、本账、本案的对象键，组键和其他案均不可替代。
+func TestPER0028RosterCase(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	tx.HcmExecution.Update().SetEffectKey("opening").ExecX(ctx)
+	_, err := p.OpenDetail(ctx, tx)
+	require.Error(t, err)
+	tx.HcmExecution.Update().SetEffectKey("opening-case").ExecX(ctx)
+	tx.HcmCase.UpdateOneID(6).SetTenantID(2).ExecX(ctx)
+	_, err = p.OpenDetail(ctx, tx)
+	require.Error(t, err)
+	// 账套不符也不能用同一对象键证明生效。
+	tx.HcmCase.UpdateOneID(6).SetTenantID(1).SetBookID(7).ExecX(ctx)
+	_, err = p.OpenDetail(ctx, tx)
+	require.Error(t, err)
+	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
+}
