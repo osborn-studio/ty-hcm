@@ -286,9 +286,21 @@ func TestPER0022ManualService(t *testing.T) {
 	j := v.job(t, per.IDExpiry)
 	svc, err := v.platform.PersonnelRecognition(v.ctx, service.LocalRecognition{})
 	ensure(t, err)
+	// 机读依据不能通过改引擎名转为人工任务，也不能留下领取记录。
+	db := v.db.Client
+	if _, err = svc.Run(v.ctx, j); err == nil || db.HcmPerRecognition.Query().ExistX(v.ctx) {
+		t.Fatal("人工服务接受了机读依据或留下领取记录")
+	}
+	// 停用时只落当前字段的转人工状态，不读取照片或代替人工决定。
+	j, err = data.CurrentPhoto(v.d, j.Field, v.day, "MANUAL")
+	ensure(t, err)
 	h, err := svc.Run(v.ctx, j)
 	ensure(t, err)
-	if h.Result != per.NoReading || v.db.Client.HcmPerViewLog.Query().ExistX(v.ctx) {
+	row := db.HcmPerRecognition.Query().OnlyX(v.ctx)
+	if row.EngineVersion != "MANUAL" || row.State != "MANUAL" || row.ResultSecretID != nil || row.BasisDigest != j.Basis {
+		t.Fatal("未按当前依据转人工或产生了识别读数")
+	}
+	if h.Result != per.NoReading || db.HcmPerViewLog.Query().ExistX(v.ctx) || db.HcmPerReview.Query().ExistX(v.ctx) {
 		t.Fatal("停用识别仍读取了原件或给出自动结果")
 	}
 	itemCall36{t: t, o: v.originals21, item: verifyItemKey37(j.Field), generation: j.Generation, asset: j.Asset, edition: j.Edition, pass: true, note: "合成人工说明"}.call()
