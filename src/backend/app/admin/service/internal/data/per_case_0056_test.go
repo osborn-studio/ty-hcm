@@ -167,3 +167,10 @@ func TestPER0056MaskOnly(t *testing.T) {
 		t.Fatal("只凭掩码仍能封底或没有标为待处理", err)
 	}
 }
+
+// TestPER0056NoJournal 独立盘点及自定义记录器不能替代历史回读。
+func TestPER0056NoJournal(t *testing.T){
+ f:=fixture56(t)
+ f.repo.Journal=nil
+ if _,err:=f.repo.Seal(f.ctx,f.q.Ref);!errors.Is(err,ErrPurgePending)||f.row().EraseEpoch!=0{t.Fatal("无副本仍封底",err)}
+}

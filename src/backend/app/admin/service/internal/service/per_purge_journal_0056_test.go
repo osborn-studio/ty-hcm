@@ -463,3 +463,45 @@ func (f *dueFixture56) originPending56(t *testing.T) {
 		t.Fatal("错挂原件未停删", n, err)
 	}
 }
+
+// TestPER0056RetryMissingTrail 旧封底和只有意图的在途记录都不能代替原撤权。
+func TestPER0056RetryMissingTrail(t *testing.T) {
+ for _,stage:=range []string{"SEALED","DELETING"} {
+ t.Run(stage,func(t *testing.T){
+ f:=dueFacts56(t)
+ f.write56(t)
+ row:=f.row56()
+ change:=row.Update().SetEraseState(stage).SetEraseEpoch(1).AddVersion(1)
+ if stage=="DELETING"{change.ClearCipher().SetObjectKey("synthetic-external").SetVersion(row.Version+2)}
+ change.ExecX(f.ctx)
+ f.db.HcmPerRetention.Update().Where(u.SecretID(row.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).AddVersion(1).ExecX(f.ctx)
+ f.checkMissingTrail56(t,stage)
+ })
+ }
+}
+
+// checkMissingTrail56 有当前阶段回执但无原撤权时必须保留载体定位。
+func(f *dueFixture56) checkMissingTrail56(t *testing.T,stage string){
+ row:=f.row56()
+ key:=per.PurgeKey{Tenant:1,ID:row.ID,UID:row.UID,Item:row.Item,Epoch:1}
+ f.journal.seed(data.PurgeEvent{Key:key,Version:row.Version,Stage:stage},1)
+ storage:=&storage56{}
+ n,err:=RunDuePurgesWith(f.ctx,f.db,f.keys,DuePurgeDeps{At:purgeDueAt,Journal:f.journal,Objects:storage,WithLock:storage.lock})
+ after:=f.row56()
+ if n!=0||!errors.Is(err,data.ErrPurgePending)||after.EraseState!=stage||after.ObjectKey==nil&&after.Cipher==nil||f.journal.stageCount("PURGED")!=0 {t.Fatal("缺旧凭据仍核销",n,err)}
+}
+
+// TestPER0056PriorOrder 不能用封底之后才出现的撤权解释更早的封底。
+func TestPER0056PriorOrder(t *testing.T){
+ c:=recleanReady56(t)
+ p:=c.proof
+ p.Prior=p.Seal.Revoked
+ p.Seal.Revoked=nil
+ key:=p.Seal.Key
+ key.Epoch=0
+ c.journal.seed(data.PurgeEvent{Key:key,Version:p.Seal.Version-1,Stage:"CLOSED",Revoked:p.Prior},9)
+ c.journal.seed(p.Seal,7)
+ c.journal.seed(p.Receipt,8)
+ job:=PersonnelReclean{DB:c.f.db,Keys:c.f.keys,At:purgeDueAt,Proof:p,Journal:c.journal,Gate:c.gate}
+ if err:=job.Run(c.f.ctx);!errors.Is(err,data.ErrPurgePending)||c.f.row56().EraseState!="OPEN"{t.Fatal("倒序撤权仍复清",err)}
+}
