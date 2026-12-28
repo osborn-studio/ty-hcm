@@ -144,36 +144,29 @@ func TestPER0036SharedProxy(t *testing.T) {
 
 // TestPER0034ProxyNormal 代录原因进入密封前统一规范化，本人模式不得夹带说明。
 func TestPER0034ProxyNormal(t *testing.T) {
+	// 其他代录原因去空白，预设原因只留枚举。
 	r, ok := (ProxyReason{Kind: "OTHER", Detail: " 现场协助 "}).normal("PROXY")
 	require.True(t, ok)
 	require.Equal(t, "现场协助", r.Detail)
-	requireProxyRejects(t)
 	r, ok = (ProxyReason{Kind: "NO_LOGIN"}).normal("PROXY")
 	require.True(t, ok)
 	require.Equal(t, "NO_LOGIN", r.Kind)
 }
 
-// requireProxyRejects 缺原因、夹带说明、空白说明或未知模式一律拒绝。
-func requireProxyRejects(t *testing.T) {
-	t.Helper()
-	// 每项异常原因都必须返回失败。
-	if _, ok := (ProxyReason{}).normal("PROXY"); ok {
-		t.Fatal("代录缺少原因")
-	}
-	// 预设原因不能另带说明。
-	if _, ok := (ProxyReason{Kind: "NO_LOGIN", Detail: "说明"}).normal("PROXY"); ok {
-		t.Fatal("预设原因夹带说明")
-	}
-	// 其他原因不能只有空白。
-	if _, ok := (ProxyReason{Kind: "OTHER", Detail: "  "}).normal("PROXY"); ok {
-		t.Fatal("其他原因空白")
-	}
-	// 本人模式不能夹带代录原因。
-	if _, ok := (ProxyReason{Kind: "OTHER", Detail: "现场协助"}).normal("SELF"); ok {
-		t.Fatal("本人模式夹带代录说明")
-	}
-	// 未知填写方式一律拒绝。
-	if _, ok := (ProxyReason{}).normal("UNKNOWN"); ok {
-		t.Fatal("未知填写方式")
+// TestPER0034ProxyReject 缺原因、夹带说明、空白原因、本人夹带及未知模式均拒绝。
+func TestPER0034ProxyReject(t *testing.T) {
+	for _, tc := range []struct {
+		mode   string
+		reason ProxyReason
+	}{
+		{"PROXY", ProxyReason{}},
+		{"PROXY", ProxyReason{Kind: "NO_LOGIN", Detail: "说明"}},
+		{"PROXY", ProxyReason{Kind: "OTHER", Detail: "  "}},
+		{"SELF", ProxyReason{Kind: "OTHER", Detail: "现场协助"}},
+		{"UNKNOWN", ProxyReason{}},
+	} {
+		if _, ok := tc.reason.normal(tc.mode); ok {
+			t.Fatal("非法代录原因被接受", tc)
+		}
 	}
 }

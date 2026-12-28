@@ -3,6 +3,7 @@ package directory
 
 import (
 	"fmt"
+	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -13,6 +14,8 @@ import (
 	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -76,10 +79,19 @@ type draftBuild struct {
 // checkIssueDraft 页面版本与当前修订必须一致，已发起稿只允许同一命令回查。
 func (e *entrySession) checkIssueDraft(d entryRecord, in *api.PersonnelIssueRequest) error {
 	q := in.GetDraft()
-	if d.row.ApprovalState != "DRAFT" || d.body.Data == nil {
+	if d.row.ApprovalState != "DRAFT" || d.body.Data == nil || q.GetRevisionNo() != fmt.Sprint(d.row.RevisionNo) {
 		return roles.ErrConflict
 	}
-	if q.GetExpectedVersion() != fmt.Sprint(d.row.Version) || q.GetRevisionNo() != fmt.Sprint(d.row.RevisionNo) {
+	if q.GetExpectedVersion() == fmt.Sprint(d.row.Version) {
+		return nil
+	}
+	// 已发草稿版本推进会改变当前版本，只有已有办理稿才允许原命令按旧版本回读。
+	seen, err := per.RecordID(q.GetExpectedVersion())
+	if err != nil || seen <= 0 || seen >= d.row.Version {
+		return roles.ErrConflict
+	}
+	version, err := e.docketVersion(d.row.CaseID, d.row.ID)
+	if err != nil || version == 0 {
 		return roles.ErrConflict
 	}
 	return nil
@@ -92,9 +104,12 @@ func (e *entrySession) issueRegistrationEntry(in *api.PersonnelIssueRequest, cas
 	if ent.IsNotFound(err) {
 		return e.newRegistration(in), nil
 	}
-	if err != nil || row.State != "VERIFIED" && row.State != "ISSUED" || row.CompanyKey == nil || *row.CompanyKey != e.company ||
-		row.SubjectKey == "" || row.AliasID != nil || row.CaseID != nil && caseID != 0 && *row.CaseID != caseID || row.VerifiedRef == nil || row.BodyDigest == nil {
+	if err != nil || !e.verifiedRow(row, caseID) {
 		return data.EntryRegistration{}, roles.ErrConflict
+	}
+	// 已核登记的正文与范围摘要必须和本次账号选择及来源一致。
+	if err := e.checkEntryDigest(row, in); err != nil {
+		return data.EntryRegistration{}, err
 	}
 	// 直接发起重放沿用已占用原单，首次发起仍为零。
 	occupied := caseID
@@ -106,14 +121,42 @@ func (e *entrySession) issueRegistrationEntry(in *api.PersonnelIssueRequest, cas
 		Login: in.GetLogin(), Name: in.GetName(), At: e.Now}, nil
 }
 
+// verifiedRow 已核登记必须属于本公司和当前原单且未被归并占用。
+func (e *entrySession) verifiedRow(row *ent.HcmPerRegistration, caseID int64) bool {
+	if row.State != "VERIFIED" && row.State != "ISSUED" && row.State != "ACCEPTED" || row.CompanyKey == nil || *row.CompanyKey != e.company {
+		return false
+	}
+	if row.SubjectKey == "" || row.AliasID != nil || row.VerifiedRef == nil || row.BodyDigest == nil {
+		return false
+	}
+	return row.CaseID == nil || caseID == 0 || *row.CaseID == caseID
+}
+
+// checkEntryDigest 账号选择和来源变化不能沿用旧登记摘要。
+func (e *entrySession) checkEntryDigest(row *ent.HcmPerRegistration, in *api.PersonnelIssueRequest) error {
+	digests := e.entryDigests(row.RegKey, in.GetLogin(), in.GetName())
+	if digests.Body != *row.BodyDigest || digests.Scope != row.ScopeDigest {
+		return roles.ErrConflict
+	}
+	return nil
+}
+
+// entryDigests 按当前会话来源和门店生成登记规范摘要。
+func (e *entrySession) entryDigests(key, login, name string) EntryRegistrationDigests {
+	return NewEntryRegistrationDigests(EntryRegistrationDigestInput{
+		Tenant: e.Actor.TenantID, Book: e.Actor.BookID, Company: e.company, Store: e.store,
+		SourceKey: e.input.GetSourceKey(), SourceVersion: e.input.GetSourceVersion(), SourceDigest: e.digest,
+		Key: key, Login: login, Name: name,
+	})
+}
+
 // newRegistration 人工来源没有预发号，主体只由本次原人和登记号确定。
 func (e *entrySession) newRegistration(in *api.PersonnelIssueRequest) data.EntryRegistration {
 	key := in.GetRegistration()
+	digests := e.entryDigests(key, in.GetLogin(), in.GetName())
 	return data.EntryRegistration{Tenant: e.Actor.TenantID, Book: e.Actor.BookID, Issuer: e.owner.MemberID, Company: e.company, Key: key,
-		Subject:     orgDigest("PER_ENTRY_SUBJECT", e.Actor.TenantID, key),
-		VerifiedRef: fmt.Sprintf("source:%s:%s", e.input.SourceKey, e.input.SourceVersion),
-		BodyDigest:  orgDigest("PER_ENTRY_BODY", e.digest, key, in.GetLogin(), in.GetName()),
-		ScopeDigest: orgDigest("PER_ENTRY_SCOPE", e.digest, e.store, e.company, key), Login: in.GetLogin(), Name: in.GetName(), At: e.Now}
+		Subject: orgDigest("PER_ENTRY_SUBJECT", e.Actor.TenantID, key), VerifiedRef: digests.VerifiedRef,
+		BodyDigest: digests.Body, ScopeDigest: digests.Scope, Login: in.GetLogin(), Name: in.GetName(), At: e.Now}
 }
 
 // issueFromDraft 复用原稿当前版本和办理稿版本，已发起稿仍允许同一命令回查。
@@ -124,7 +167,7 @@ func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryReco
 		return data.EntryIssue{}, err
 	}
 	// 已有办理稿只作为同一命令重放依据。
-	dv, err := e.docketVersion(d.row.CaseID, d.row.ID)
+	expected, dv, err := e.issueVersions(d, in)
 	if err != nil {
 		return data.EntryIssue{}, err
 	}
@@ -138,8 +181,25 @@ func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryReco
 	if err != nil {
 		return data.EntryIssue{}, err
 	}
-	return data.EntryIssue{Registration: g, Store: store, Revision: d.row.ID, Expected: d.row.Version, DocketVersion: dv,
+	return data.EntryIssue{Registration: g, Store: store, Revision: d.row.ID, Expected: expected, DocketVersion: dv,
 		Start: t.Offer.Start, Mode: in.GetMode(), Writable: w}, nil
+}
+
+// issueVersions 首次取当前版本，重放按原请求及首次无办理稿版本回查。
+func (e *entrySession) issueVersions(d entryRecord, in *api.PersonnelIssueRequest) (int64, int64, error) {
+	dv, err := e.docketVersion(d.row.CaseID, d.row.ID)
+	if err != nil {
+		return 0, 0, err
+	}
+	expected := in.GetDraft().GetExpectedVersion()
+	if expected != fmt.Sprint(d.row.Version) {
+		dv = 0
+	}
+	version, err := per.RecordID(expected)
+	if err != nil {
+		return 0, 0, roles.ErrInvalid
+	}
+	return version, dv, nil
 }
 
 // docketVersion 未发起稿为零，已有办理稿只作重放依据，不能覆盖为第二次发单。
@@ -155,47 +215,101 @@ func (e *entrySession) docketVersion(caseID, revision int64) (int64, error) {
 	return row.Version, nil
 }
 
-// attachOwner 已有自然人必须沿用当前绑定和账号，禁用原因不明时不能改为新开号。
+// subjectResolution 登记主体归并后的当前根、是否存在及企业归并链。
+type subjectResolution struct {
+	root     string            // 当前有效根或新登记主体
+	existing bool              // 是否存在正式人员档案
+	aliases  map[string]string // 已核准企业归并链
+}
+
+// attachOwner 已有自然人必须沿用归并后的当前绑定和账号，禁用原因不明时不能改为新开号。
 func (e *entrySession) attachOwner(g *data.EntryRegistration) error {
-	owner, err := e.issueOwner(g.Subject)
-	if err != nil || owner == nil {
+	res, err := e.resolveSubject(g.Subject)
+	if err != nil {
 		return err
 	}
-	// 复用账号时姓名和登录名只取原账号，页面输入仅用于新开号。
+	// 新主体没有正式档案时可新开户，已存在旧档必须找到唯一原账号。
+	if !res.existing {
+		return nil
+	}
+	owner, err := e.issueOwner(res.root, g.Subject, res.aliases)
+	if err != nil || owner == nil {
+		if err != nil {
+			return err
+		}
+		return roles.ErrConflict
+	}
+	g.Subject = res.root
 	g.Owner, g.Login, g.Name = owner, "", ""
 	return nil
 }
 
-// issueOwner 只按登记主体查当前有效主成员和绑定。
-func (e *entrySession) issueOwner(subject string) (*data.EntryOwner, error) {
-	p, err := e.activePerson(subject)
-	if err != nil || p == nil {
-		return nil, err
-	}
-	b, err := e.activeBinding(p.PersonKey)
+// resolveSubject 按已核准归并链把旧主体归到当前正常保留人。
+func (e *entrySession) resolveSubject(subject string) (subjectResolution, error) {
+	aliases, err := e.approvalAliases()
 	if err != nil {
-		return nil, err
+		return subjectResolution{}, err
 	}
-	return e.ownerClock(b)
+	root := perstore.PolicyPerson(subject, aliases)
+	if root == "" {
+		return subjectResolution{}, roles.ErrConflict
+	}
+	// 已归并旧键沿链找到保留人，目标必须是当前正常根。
+	if root != subject {
+		return e.activeRoot(root, aliases)
+	}
+	return e.plainSubject(subject, aliases)
 }
 
-// activePerson 已归并或停用的人员不能作为本次账号归属。
-func (e *entrySession) activePerson(subject string) (*ent.HcmPerPerson, error) {
-	p, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.PersonKey(subject), person.State("ACTIVE"),
-		person.CanonicalIDIsNil()).Only(e.ctx)
+// plainSubject 无归并键时只把尚未建档当作新主体，停用或旧档均拒绝。
+func (e *entrySession) plainSubject(subject string, aliases map[string]string) (subjectResolution, error) {
+	p, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.PersonKey(subject)).Only(e.ctx)
 	if ent.IsNotFound(err) {
-		return nil, nil
+		return subjectResolution{root: subject, aliases: aliases}, nil
 	}
-	return p, err
+	if err != nil {
+		return subjectResolution{}, err
+	}
+	if p.State != "ACTIVE" || p.CanonicalID != nil {
+		return subjectResolution{}, roles.ErrConflict
+	}
+	return subjectResolution{root: subject, existing: true, aliases: aliases}, nil
 }
 
-// activeBinding 人员存在但缺少当前绑定视为冲突，不能改为新开号。
-func (e *entrySession) activeBinding(subject string) (*ent.HcmPersonBinding, error) {
-	b, err := e.Tx.HcmPersonBinding.Query().Where(binding.PersonKey(subject), binding.BoundAtLTE(e.Now), binding.EndedAtIsNil()).Only(e.ctx)
+// activeRoot 只承认 ACTIVE 且没有后继指向的保留人。
+func (e *entrySession) activeRoot(root string, aliases map[string]string) (subjectResolution, error) {
+	_, err := e.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(e.Actor.TenantID)), person.PersonKey(root),
+		person.State("ACTIVE"), person.CanonicalIDIsNil()).OnlyID(e.ctx)
+	if ent.IsNotFound(err) {
+		return subjectResolution{}, roles.ErrConflict
+	}
 	if err != nil {
+		return subjectResolution{}, err
+	}
+	return subjectResolution{root: root, existing: true, aliases: aliases}, nil
+}
+
+// issueOwner 按保留人及其全部已核准别名查唯一有效绑定，缺失或重复均拒绝。
+func (e *entrySession) issueOwner(root, original string, aliases map[string]string) (*data.EntryOwner, error) {
+	// 归并链上的旧别名绑定和新根绑定都属于同一人。
+	keys := []string{root, original}
+	for key := range aliases {
+		if perstore.PolicyPerson(key, aliases) == root {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	// 只接受当前生效且唯一的绑定，缺失或重复不能退回新开户。
+	rows, err := e.Tx.HcmPersonBinding.Query().Where(binding.PersonKeyIn(keys...), binding.BoundAtLTE(e.Now),
+		binding.EndedAtIsNil()).Order(ent.Asc(binding.FieldID)).Limit(2).All(e.ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
 		return nil, roles.ErrConflict
 	}
-	return b, nil
+	return e.ownerClock(rows[0])
 }
 
 // ownerClock 绑定、成员和企业代次全部就绪才允许复用账号。

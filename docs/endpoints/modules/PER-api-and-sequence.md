@@ -317,3 +317,13 @@
 - **结果回读**：命令输出 JSON 回执；`view` 显示当前有效版、待核版、脱敏差异和审批规则按公司计算的逐步候选人数。核对前业务读取仍经既有 HTTP 规则与办理入口，未核对内容不可被业务读取。
 - **旧入口**：旧的七个规则发布接口继续停用，保持 409 `PER_LEGACY_DISABLED`；目录与入口清单沿用 0066 的核对，不在仓库中另造第二份 HTTP 路由清单。新增的 CLI 入口、动作及 0066 待登记项见[配置命令交接](../../../plans/756044/tasks/0011-config-command-handoff.md)。
 - **后续**：0066 在装配与动作核对中登记上述 CLI 入口和 `config_load`、`config_confirm` 权限动作；0063 可在授权工作台展示准备、核对和备齐结果；0070 联测真实登录、撤权、重放和作废后当日重来。
+
+### 首次入职发单接口（0034/0023 正式入口，选账模式，真实写入关闭）
+
+- `POST /admin/v1/enterprise-personnel/drafts/issue`：`PersonnelIssue.IssuePersonnelEntry`。仅在选账模式注册，目录模式和无选账整合模式不注册；不属于免登录接口。调用方须持有当前选账会话。
+- 请求 `PersonnelIssueRequest`：可带已保存稿 `draft`（`sourceKey`、`sourceVersion`、`objectId`、`revisionId`、`revisionNo`、`expectedVersion`，不可夹带保存字段）；或直接发起（省略 `draft`，使用 `registration`、`login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms`、`requestId`、`confirmed`）。`terms` 含 `company`、`store`、`position`、`start`、`employment`、`probationEnd`、`noProbation`、`supervisor`、`seat`、`exemptReason`、`payGroup`、`amount`。本人填写 `mode=SELF` 不得带代录原因；`mode=PROXY` 必须带合法 `proxyKind`（`NO_COMPUTER`、`NO_LOGIN`、`OTHER`，`OTHER` 必须带 1～500 字说明）。
+- 应答 `PersonnelIssueReply`：`caseId`、`revisionId`、`docketId`、`state`（首次为 `FILL`）、`registration`、`login`；编号均为十进制字符串。同一 `requestId` 重放只回读原命令，不产生第二个账号、原单或办理稿。
+- 校验与失败：未确认、请求号含空白或超过 128 字符、模式未知、登记号或公司不匹配、上级无效、无权账号等 400/403/409 拒绝且整笔回滚；登录名重复返回 409 `PER_LOGIN_CONFLICT`；开户失败不改变待发起稿。响应不返回密码，账号为待激活且凭据未验证。真实业务写入总开关保持关闭。
+- 已核登记绑定：请求的 `login`、`name` 必须与登记的规范正文摘要（`directory.NewEntryRegistrationDigests`）一致，不一致返回 409 `PER_CONFLICT` 且整笔回滚；合并旧档按已核准企业归并链归到 `ACTIVE` 保留人并复用唯一有效绑定账号，断链、停用、缺失绑定或不唯一均返回 409，不能改为新开账号；直接发起无外部来源时使用 `manual:<digest>` 受控标记而非空来源字符串。
+- 锁内重算与重放：正式入口不在锁外提交计划，计划、账号归属、登录名和锁键在命令事务内重算，锁集合变化经 `ErrWorkSetChanged` 回滚重试；同一原单仅有一份当前办理稿（`ux_per_docket_case`），重放按原单回读当前办理稿而不依赖旧修订号。
+- 对应测试：`TestPER0023FormalIssue`、`TestPER0023DirectTakenLogin`、`TestPER0023OpeningFailure`、`TestPER0034FormalIssue`、`TestPER0034WrongSupervisor`、`TestPER0034ExemptLabor`、`TestPER0034IssueGuard`、`TestPER0034IssueLockedPlan`、`TestPER0034IssueDigestBinding`、`TestPER0034ManualSourceMarker`、`TestPER0034MergedIssueOwner`、`TestPER0034ProxyNormal`，及 `TestPER0037FormalCycle`/`FormalTeam`/`FormalTypes`/`FormalShared`、`TestPER0036FormalProxy`、`TestPER0043*`、`TestPER0029Formal*` 等正式链路。

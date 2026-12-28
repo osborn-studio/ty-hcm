@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -174,50 +173,65 @@ func (x *formal0037) seedIssueRegistration0037(t *testing.T) string {
 	subject, verified := x.person.Subject, "verified"
 	// 复用既有人员时先按原证件核实身份并记下受控引用。
 	if x.prior != nil {
-		v := data.EntryRegistration{Tenant: x.maker.User.TenantID, Book: x.maker.User.BookID, Issuer: x.maker.User.MembershipID,
-			Company: x.person.Company, Key: key, Subject: subject, BodyDigest: strings.Repeat("a", 64),
-			ScopeDigest: strings.Repeat("b", 64), Login: x.person.Login, Name: x.person.Name, At: time.Now().UTC()}
-		v.Owner = &x.prior.owner
-		// 同一事务持人员锁，确保原归属未被并发改变。
-		result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
-			a := x.maker.User
-			actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
-			// 锁内复核原账号和证件归属。
-			if _, e := roles.LockPersonnel(x.ctx, tx, actor, account0037(v)); e != nil {
-				return e
-			}
-			return x.identify0037(tx, &v)
-		})
-		ensure(t, result.Err)
-		subject, verified = v.Subject, v.VerifiedRef
+		subject, verified = x.identifySeed0037(t, key, subject)
 	}
 	return x.seedRegistration0037(t, key, subject, verified)
 }
 
+// identifySeed0037 在锁内按原证件强命中确认既有人员根和核实引用。
+func (x *formal0037) identifySeed0037(t *testing.T, key, subject string) (string, string) {
+	t.Helper()
+	login, name := x.issueLoginName0037(key)
+	d := directory.NewEntryRegistrationDigests(directory.EntryRegistrationDigestInput{
+		Tenant: 1, Book: x.book.ID, Company: x.person.Company, Store: "4001", Key: key, Login: login, Name: name,
+	})
+	v := data.EntryRegistration{Tenant: x.maker.User.TenantID, Book: x.maker.User.BookID, Issuer: x.maker.User.MembershipID,
+		Company: x.person.Company, Key: key, Subject: subject, BodyDigest: d.Body, ScopeDigest: d.Scope,
+		Login: login, Name: name, At: time.Now().UTC()}
+	v.Owner = &x.prior.owner
+	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
+		a := x.maker.User
+		actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
+		// 沿用真实上级开启的账号、登录名和原企业锁。
+		if _, e := roles.LockPersonnel(x.ctx, tx, actor, account0037(v)); e != nil {
+			return e
+		}
+		// 只有强命中落在原人员根才保留核实引用。
+		return x.identify0037(tx, &v)
+	})
+	ensure(t, result.Err)
+	return v.Subject, v.VerifiedRef
+}
+
 // issueRequest0037 只提交已核登记和本次用工安排，员工账号与范围由服务端核对。
 func (x *formal0037) issueRequest0037(key string) object {
-	p := x.terms0037()
-	login, name := x.person.Login, x.person.Name
-	// 复用原账号时不改原登录名和姓名。
-	if x.prior != nil {
-		login, name = "reuse-"+key, "复用原账号"
-	}
-	// 发单只提交登记和本次选择，服务端复核组织和账号。
-	q := object{"registration": key, "login": login, "name": name, "mode": x.mode0036(), "terms": issueTerms0037(p),
+	login, name := x.issueLoginName0037(key)
+	q := object{"registration": key, "login": login, "name": name, "mode": x.mode0036(), "terms": x.issueTerms0037(),
 		"requestId": rand.Text(), "confirmed": true}
-	// 代录发单只追加原因，不携带其他身份字段。
+	// 代录只带本次原因，本人模式不夹带说明。
 	if x.mode0036() == "PROXY" {
-		x.proxyRequest0037(q)
+		q["proxyKind"] = x.proxy.Kind
+		if x.proxy.Detail != "" {
+			q["proxyDetail"] = x.proxy.Detail
+		}
 	}
 	return q
 }
 
-// issueTerms0037 把已核用工安排投影成发单请求字段。
-func issueTerms0037(p per.EntryTerms) object {
+// issueLoginName0037 返回本次请求的账号选择；复用原账号只带占位文本。
+func (x *formal0037) issueLoginName0037(key string) (string, string) {
+	if x.prior != nil {
+		return "reuse-" + key, "复用原账号"
+	}
+	return x.person.Login, x.person.Name
+}
+
+// issueTerms0037 按正式入口的 JSON 默认值投影本次用工安排。
+func (x *formal0037) issueTerms0037() object {
+	p := x.terms0037()
 	terms := object{"company": p.Company, "store": strconv.FormatUint(uint64(p.Store), 10), "position": p.Position,
 		"start": p.Start, "employment": p.Employment, "noProbation": p.NoProbation, "supervisor": p.Supervisor,
 		"seat": p.Seat, "payGroup": p.PayGroup, "amount": p.Amount}
-	// 试用末日和免占原因只在明确存在时提交。
 	if p.ProbationEnd != "" {
 		terms["probationEnd"] = p.ProbationEnd
 	}
@@ -227,21 +241,16 @@ func issueTerms0037(p per.EntryTerms) object {
 	return terms
 }
 
-// proxyRequest0037 把本次代录原因追加到发单请求。
-func (x *formal0037) proxyRequest0037(q object) {
-	q["proxyKind"] = x.proxy.Kind
-	// 其他原因必须带具体说明。
-	if x.proxy.Detail != "" {
-		q["proxyDetail"] = x.proxy.Detail
-	}
-}
-
-// seedRegistration0037 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。
+// seedRegistration0037 预置已核登记；无真实核实入口时按同一规范摘要生成引用。
 func (x *formal0037) seedRegistration0037(t *testing.T, key, subject, verified string) string {
 	t.Helper()
+	login, name := x.issueLoginName0037(key)
+	d := directory.NewEntryRegistrationDigests(directory.EntryRegistrationDigestInput{
+		Tenant: 1, Book: x.book.ID, Company: x.person.Company, Store: "4001", Key: key, Login: login, Name: name,
+	})
 	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
 		SetCompanyKey(x.person.Company).SetRegKey(key).SetSubjectKey(subject).SetState("VERIFIED").SetVerifiedRef(verified).
-		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
+		SetBodyDigest(d.Body).SetScopeDigest(d.Scope).SaveX(x.ctx)
 	return key
 }
 
