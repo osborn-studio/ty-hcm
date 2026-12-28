@@ -452,10 +452,10 @@ func TestPERConfigCLIApprovalFewPeople(t *testing.T) {
 // TestPERConfigCLICheckReadiness 缺资料时写明哪家公司缺哪一项，配置后对应缺项消失。
 func TestPERConfigCLICheckReadiness(t *testing.T) {
 	a := ruleOffice11(t)
-	maker := cfgAccount{"unified_member", "maker-secret-041"}
-	checker := cfgAccount{"independent_checker", "checker-secret-042"}
-	a.setLogin(t, maker)
-	a.setLogin(t, checker)
+	maker, checker, _ := cfgStdAccounts(t, a)
+	// 两家公司先经获权门店的正式配置命令建立范围，待核模板不能算备齐。
+	a.cfgCompanyTemplate(t, maker, "co1")
+	a.cfgCompanyTemplate(t, maker, "co2")
 	// 缺项结果必须同时写明公司和缺少的项目。
 	got := cfgReadinessCheck(t, a, maker, []string{"co1", "co2"})
 	text := cfgJSON(t, got)
@@ -683,4 +683,41 @@ func TestPERConfigCLIAdminStatic(t *testing.T) {
 	cfgInitKeys(t, a, admin)
 	_, err := a.cfgStatic(t, admin, "catalog-check")
 	ensure(t, err)
+}
+
+// cfgCompanyTemplate 以正式准备命令登记一份指定公司的待核模板。
+func (a *approvalEnv) cfgCompanyTemplate(t *testing.T, acc cfgAccount, company string) {
+	t.Helper()
+	q := configDraft11(t, a)
+	var spec object
+	ensure(t, json.Unmarshal(q.Draft.Spec, &spec))
+	spec["companyKey"] = company
+	q.Draft.Key = "entry-" + company
+	raw, err := json.Marshal(spec)
+	ensure(t, err)
+	q.Draft.Spec = raw
+	a.submit(t, acc, q)
+}
+
+// TestPERConfigCLIReadinessScope 未获权公司无论主动传入或自动推导均不得返回，管理员可查看全部。
+func TestPERConfigCLIReadinessScope(t *testing.T) {
+	a := ruleOffice11(t)
+	maker, checker, _ := cfgStdAccounts(t, a)
+	a.cfgCompanyTemplate(t, maker, "co1")
+	for _, acc := range []cfgAccount{maker, checker} {
+		for _, keys := range [][]string{nil, {"co1", "hidden"}} {
+			got := cfgReadinessCheck(t, a, acc, keys)
+			rows := got["companies"].([]any)
+			if len(rows) != 1 || rows[0].(object)["company"] != "co1" {
+				t.Errorf("公司范围超出授权或漏报，返回 %d 项", len(rows))
+			}
+		}
+	}
+	// 管理员没有普通人员绑定也应能查看当前企业全部缺口。
+	admin := cfgAccount{a.fixture.login["username"].(string), rand.Text()}
+	a.setLogin(t, admin)
+	all := cfgReadinessCheck(t, a, admin, []string{"co1", "hidden"})
+	if len(all["companies"].([]any)) != 2 {
+		t.Fatal("管理员未获全量结果")
+	}
 }

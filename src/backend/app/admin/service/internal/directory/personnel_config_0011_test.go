@@ -110,3 +110,37 @@ func TestPERConfigViewMergedMaker(t *testing.T) {
 		t.Fatal("管理查看不应获得核对人的回避限制")
 	}
 }
+
+// TestPERConfigReadinessStores 同一公司跨店时，仅本店事实能够消除本店缺项。
+func TestPERConfigReadinessStores(t *testing.T) {
+	r := configRead11()
+	r.proof.Rows = r.proof.Rows[:1]
+	scope := r.readinessStores()
+	for _, tc := range []struct {
+		ids     []int64
+		allowed bool
+	}{{[]int64{11}, true}, {[]int64{12}, false}, {[]int64{11, 12}, false}, {nil, false}} {
+		if scope.covers(tc.ids) != tc.allowed {
+			t.Fatal("门店事实判定不符", tc.ids)
+		}
+	}
+	// 工资组授权不能扩大为整个门店。
+	r.proof.Rows[0].Group = "limited"
+	if r.readinessStores().covers([]int64{11}) {
+		t.Fatal("限组授权越界")
+	}
+}
+
+// TestPERConfigReadinessAssignments 两份独立授权不能合并查看跨店规则。
+func TestPERConfigReadinessAssignments(t *testing.T) {
+	r := configRead11()
+	both := []int64{11, 12}
+	if !r.readinessStores().covers(both) {
+		t.Fatal("整条规则均获授权")
+	}
+	r.proof.Rows[1].AssignmentID++
+	scope := r.readinessStores()
+	if scope.covers(both) || !scope.covers(both[:1]) || !scope.covers(both[1:]) {
+		t.Fatal("独立授权只能分别覆盖本店")
+	}
+}

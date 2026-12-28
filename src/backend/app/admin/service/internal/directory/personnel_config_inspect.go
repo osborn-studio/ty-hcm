@@ -108,7 +108,7 @@ func (s SelfAccess) ViewPolicy(ctx context.Context, q PolicyViewQuery) (*PolicyI
 // CheckConfigReadiness 按公司检查工号、审批、算薪、查重、模板、启用及锁期是否备齐。
 func (s SelfAccess) CheckConfigReadiness(ctx context.Context, q ConfigReadinessQuery) (*ConfigReadiness, error) {
 	return personnelWork(ctx, s, personnelReadOnly, func(x *workSession) (*ConfigReadiness, error) {
-		_, r, err := x.policyState(s)
+		r, err := s.readinessAccess(x)
 		if err != nil {
 			return nil, err
 		}
@@ -468,6 +468,10 @@ func (x *workSession) readiness(r personnelRead, q ConfigReadinessQuery) (*Confi
 		return nil, err
 	}
 	facts := effectiveFacts(rows, day, r.q.Book)
+	// 管理员保留完整检查，其余账号同时裁剪公司清单与用于消除缺项的事实。
+	if !x.subject.Admin {
+		return x.scopedReadiness(r, companies, rows, facts)
+	}
 	return readinessCompaniesResult(companies, r.q.Tenant, r.q.Book, facts), nil
 }
 
