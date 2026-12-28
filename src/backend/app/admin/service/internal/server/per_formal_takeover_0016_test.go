@@ -44,6 +44,10 @@ func (x *formal0037) checkOwner16(t *testing.T, a *takeoverSample, next *fixture
 	if !bytes.Equal(d.Form, a.docket.Form) || d.WriterRef == nil || *d.WriterRef != *a.docket.WriterRef {
 		t.Fatal("接手改变了原安排或本人填写资格")
 	}
+	// 本人尚未填写，接手不能凭空创建同名组或推进查重代次。
+	if d.MatchEpoch != a.docket.MatchEpoch {
+		t.Fatal("待填接手提前改变同名组")
+	}
 	a.checkTakeoverReplay(t)
 	x.continue16(t, d, next)
 }
@@ -56,9 +60,14 @@ func (x *formal0037) continue16(t *testing.T, d *ent.HcmPerDocket, next *fixture
 	x.reader = next
 	x.maker = configActor11(t, next)
 	v := x.fill0037(t, d)
+	// 同名全集由本人提交冻结，送审只读复核本代证据。
+	frozen := nameSetEvidence0037(x, v.d)
 	old.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 403)
 	if v.submitted0037(t)["state"] != "PENDING" {
 		t.Fatal("新经办核验后未能送审")
+	}
+	if after := nameSetEvidence0037(x, v.d); after.ID != frozen.ID || after.Digest != frozen.Digest {
+		t.Fatal("接手后送审覆盖本人提交的同名证据")
 	}
 	r := x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)
 	if r.SubmitterBindingID == nil || *r.SubmitterBindingID != d.OwnerBindingID || r.OwnerBindingID == d.OwnerBindingID {
