@@ -48,7 +48,8 @@ func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, 
 	} else if _, err := time.Parse(time.DateOnly, day); err != nil {
 		return per.PhotoRequest{}, errSecret
 	}
-	b, err := json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, d.FillEpoch, d.BasisDigest, field, c, file, f.Originals.Document, day})
+	// 人工核验按本项代次、录入引用、原件、经办和本项日期判断，机器任务仍核整单版本。
+	b, err := photoDigestInput(d, c, file, photoContext{engine, field, f.Originals.Document, day})
 	if err != nil {
 		return per.PhotoRequest{}, errSecret
 	}
@@ -59,6 +60,25 @@ func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, 
 		return per.PhotoRequest{}, errSecret
 	}
 	return j, nil
+}
+
+// photoContext 当前项目的识别方式、证件类型和有效期核对日。
+type photoContext struct {
+	engine   string         // 本机识别或人工比对
+	field    per.PhotoField // 核验项
+	document string         // 身份证件种类
+	day      string         // 仅有效期核验传入
+}
+
+// photoDigestInput 手机、材料或补交阶段变化不能影响未变的证件和银行卡。
+func photoDigestInput(d *ent.HcmPerDocket, c Comparison, file per.Original, p photoContext) ([]byte, error) {
+	if p.engine == "MANUAL" {
+		if file.Category == "BANK_CARD" {
+			p.document = ""
+		}
+		return json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, p.field, c, file, p.document, p.day})
+	}
+	return json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, d.FillEpoch, d.BasisDigest, p.field, c, file, p.document, p.day})
 }
 
 // source 持卡人只能取员工姓名，不能从请求或其他人员提供姓名。

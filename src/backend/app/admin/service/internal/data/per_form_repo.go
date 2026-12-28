@@ -53,6 +53,7 @@ type FormContent struct {
 	Registration json.RawMessage               `json:"registration,omitempty"` // 登记表引用快照，具体核验以字段为准
 	Cards        []per.Original                `json:"cards,omitempty"`        // 本版全部卡照原件
 	Phone        *Comparison                   `json:"phone,omitempty"`        // 手机号电话核实用途与代次
+	ReviewFloor  map[string]int32              `json:"reviewFloor,omitempty"`  // 关联变更后核验代下限，与原件版号分离
 	Comparisons  map[per.PhotoField]Comparison `json:"comparisons,omitempty"`  // 与 0022 共用的逐项核验依据
 	EntryRefs                                  // 核准安排和代录记录
 	Fields       map[string]FormValue          `json:"fields,omitempty"`       // 各字段当前版本

@@ -100,7 +100,7 @@ func (k reviewDocket) refreshShared(ctx context.Context, tx *ent.Tx, f *EntryFor
 	}
 	q.Digest = sumText(raw)
 	scope := entryReviewScope{tenant: d.TenantID, book: d.BookID, revision: d.RevisionID}
-	if err = scope.invalidateItems(ctx, tx, q.Values); err != nil {
+	if err = scope.invalidateItems(ctx, tx, q.Values, &f.Content); err != nil {
 		return err
 	}
 	// 更新、重读同一持锁版本，不把旧页面据此升级为新版本的写请求。

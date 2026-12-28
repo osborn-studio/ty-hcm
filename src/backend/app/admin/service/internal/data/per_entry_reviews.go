@@ -190,12 +190,9 @@ func reviewItemKey(field per.PhotoField) string { return reviewPhotoItems[field]
 
 // itemRowChecked 非照片比对项按当前代次和本项凭据逐项核实。
 func itemRowChecked(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview, key string, form EntryForm) bool {
-	generation := form.Content.Fields[key].Edition
-	if generation <= 0 {
-		generation = 1
-	}
+	generation := form.Content.ReviewGeneration(key)
 	for _, row := range rows {
-		if itemRowMatch(row, doc, key, int32(generation)) {
+		if itemRowMatch(row, doc, key, generation) {
 			return true
 		}
 	}

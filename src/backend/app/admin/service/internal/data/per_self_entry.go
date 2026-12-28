@@ -535,7 +535,7 @@ func (e SelfEntry) enforcePlan(ctx context.Context, tx *ent.Tx, store SecretRepo
 		values[key] = 0
 	}
 	scope := entryReviewScope{tenant: e.Row.TenantID, book: e.Row.BookID, revision: e.Row.RevisionID}
-	return scope.invalidateItems(ctx, tx, values)
+	return scope.invalidateItems(ctx, tx, values, &e.Form.Content)
 }
 
 // planKeys 将差异位映射到原核验项，联动范围由同一 EntryRecheck 展开。

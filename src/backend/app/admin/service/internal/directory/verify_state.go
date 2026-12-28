@@ -164,10 +164,7 @@ func entryGeneration(form data.EntryForm, key string) int32 {
 			return c.Generation
 		}
 	}
-	if edition := form.Content.Fields[key].Edition; edition > 0 && edition < 1<<31-1 {
-		return int32(edition)
-	}
-	return 1
+	return form.Content.ReviewGeneration(key)
 }
 
 // verifyPhotoField 只把有照片依据的核验项映射到第 3 批的比对代次。
