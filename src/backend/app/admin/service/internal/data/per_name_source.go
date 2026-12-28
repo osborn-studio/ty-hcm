@@ -171,7 +171,7 @@ func (entryNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceI
 	if state == "NEVER" || state == "PURGED" {
 		return fresh.Files, nil
 	}
-	original, err := k.candidateFile(ctx, tx, v)
+	original, err := k.candidateFiles(ctx, tx, v)
 	if err != nil {
 		return nil, err
 	}

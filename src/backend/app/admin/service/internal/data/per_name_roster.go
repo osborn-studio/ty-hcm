@@ -116,7 +116,7 @@ func rosterSubjectPhoto(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) 
 	if err != nil {
 		return "", err
 	}
-	return archivePhotoState(doc, per.Original{}, rows), nil
+	return archivePhotoState(doc, nil, rows), nil
 }
 
 // openRoster 只由获准打开详情触发，列待办、试交意见和取件都不能代写。
