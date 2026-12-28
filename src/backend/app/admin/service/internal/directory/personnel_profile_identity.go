@@ -17,6 +17,7 @@ import (
 
 // ProfileIdentitySubmit 服务层已完成密封与锁内授权，只把受控引用交给审批。
 type ProfileIdentitySubmit struct {
+	Draft        *data.MaterialDraft   // 正式上传并核验的资料草稿
 	NameDocument *api.NameDocument     `json:"-"` // 本人新证件，仅在本次事务单独归档
 	Person       int64                 // 已核人员根
 	Field        string                // NAME 或 ID
@@ -105,6 +106,10 @@ func (p *ProfileSession) createIdentityCase(cmd *ent.HcmCommand, person *ent.Hcm
 	if _, err := strconv.ParseInt(primary.Store, 10, 64); err != nil || primary.Store == "0" {
 		return 0, ErrInvalid
 	}
+	// 归单时已建原单，提交只冻结原草稿及其证明。
+	if in.Draft != nil {
+		return p.submitProofDraft(person, in)
+	}
 	row, err := p.x.Tx.HcmCase.Create().SetTenantID(int64(p.x.Actor.TenantID)).SetBookID(p.x.Actor.BookID).
 		SetBusinessCode("PER").SetObjectKey(fmt.Sprintf("profile:%s:%d", person.PersonKey, cmd.ID)).
 		SetCompanyKey(primary.Use.Company).SetCurrentNo(1).Save(p.x.ctx)
@@ -133,7 +138,7 @@ func (p *ProfileSession) fillIdentityCase(row *ent.HcmCase, person *ent.HcmPerPe
 
 // identityPayload 只存受控引用、范围和证据，不复制姓名或证件号码。
 func (p *ProfileSession) identityPayload(primary ProfileWork, person *ent.HcmPerPerson, in ProfileIdentitySubmit) approvalPayload {
-	profile := &profilePayload{Field: in.Field, Person: in.Person, Secret: in.Secret, Proof: in.Proof, Reason: in.Reason,
+	profile := &profilePayload{Attached: in.Draft != nil, Field: in.Field, Person: in.Person, Secret: in.Secret, Proof: in.Proof, Reason: in.Reason,
 		Kind: in.Kind, Basis: in.Basis, Profile: in.Profile, Subject: in.Subject, Previous: in.Previous, Expected: in.Expected,
 		Submitter: in.Submitter, Checks: profileIdentityChecks(in.Checks), Action: in.Action, Day: in.Day}
 	for _, w := range in.Works {
@@ -253,4 +258,25 @@ func profileAction(field string) string {
 		return "requestIdentity"
 	}
 	return ""
+}
+
+// submitProofDraft 在已核归单修订上写入审批载荷；保留证明原件的来源单和有效用途。
+func (p *ProfileSession) submitProofDraft(person *ent.HcmPerPerson, in ProfileIdentitySubmit) (int64, error) {
+	d, rev := in.Draft.Docket, in.Draft.Revision
+	if rev.ApprovalState != "DRAFT" || fmt.Sprint(d.OrgID) != in.Works[0].Store || rev.OwnerMemberID != d.OwnerMember || rev.OwnerBindingID != d.OwnerBindingID {
+		return 0, ErrConflict
+	}
+	raw, err := json.Marshal(p.identityPayload(in.Works[0], person, in))
+	if err != nil {
+		return 0, err
+	}
+	// 经办与原单不变，送审后不再作为可上传草稿。
+	if err = p.x.Tx.HcmRevision.UpdateOne(rev).SetSubjectKey(in.Works[0].Store).SetPayload(raw).Exec(p.x.ctx); err != nil {
+		return 0, err
+	}
+	day, err := time.Parse(time.DateOnly, in.Day)
+	if err != nil {
+		return 0, ErrInvalid
+	}
+	return d.CaseID, p.x.Tx.HcmPerDocket.UpdateOne(d).SetEmploymentID(in.Works[0].Use.Work).SetEffectiveOn(day).SetStage("SUBMIT").AddVersion(1).Exec(p.x.ctx)
 }

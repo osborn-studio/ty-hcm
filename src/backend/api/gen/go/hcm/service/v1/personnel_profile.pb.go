@@ -1786,18 +1786,20 @@ func (x *ProfileMaterialUploadReply) GetSecretUid() string {
 // 姓名和证件更正只发起独立审批，不直接改现值。
 type ProfileIdentityRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`              // 人员编号
-	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`           // 幂等请求号
-	Basis         string                 `protobuf:"bytes,3,opt,name=basis,proto3" json:"basis,omitempty"`                                    // 预取范围摘要
-	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`                                    // NAME 或 ID
-	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                                      // 证件类型，仅证件更正
-	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`                                    // 新姓名或新证件号码
-	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                                  // 变更原因
-	Proof         []byte                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`                                    // 本次上传的证明原件
-	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`                            // 证明文件扩展名
-	Expiry        string                 `protobuf:"bytes,10,opt,name=expiry,proto3" json:"expiry,omitempty"`                                 // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
-	ExpiryNote    string                 `protobuf:"bytes,11,opt,name=expiry_note,json=expiryNote,proto3" json:"expiry_note,omitempty"`       // 证件已过期时另行核实的说明
-	NameDocument  *NameDocument          `protobuf:"bytes,12,opt,name=name_document,json=nameDocument,proto3" json:"name_document,omitempty"` // 仅 NAME。与改名证明分开，只供同名核对使用。
+	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`               // 人员编号
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`            // 幂等请求号
+	Basis         string                 `protobuf:"bytes,3,opt,name=basis,proto3" json:"basis,omitempty"`                                     // 预取范围摘要
+	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`                                     // NAME 或 ID
+	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                                       // 证件类型，仅证件更正
+	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`                                     // 新姓名或新证件号码
+	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                                   // 变更原因
+	Proof         []byte                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`                                     // 兼容直接提交，与归单证明互斥
+	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`                             // 证明文件扩展名
+	Expiry        string                 `protobuf:"bytes,10,opt,name=expiry,proto3" json:"expiry,omitempty"`                                  // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
+	ExpiryNote    string                 `protobuf:"bytes,11,opt,name=expiry_note,json=expiryNote,proto3" json:"expiry_note,omitempty"`        // 证件已过期时另行核实的说明
+	NameDocument  *NameDocument          `protobuf:"bytes,12,opt,name=name_document,json=nameDocument,proto3" json:"name_document,omitempty"`  // 仅 NAME。与改名证明分开，只供同名核对使用。
+	ProofId       int64                  `protobuf:"varint,13,opt,name=proof_id,json=proofId,proto3" json:"proof_id,omitempty"`                // 归单证明原件号，取上传回执 assetId
+	ProofEdition  int64                  `protobuf:"varint,14,opt,name=proof_edition,json=proofEdition,proto3" json:"proof_edition,omitempty"` // 归单证明版次，取上传回执 assetEdition
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1914,6 +1916,20 @@ func (x *ProfileIdentityRequest) GetNameDocument() *NameDocument {
 		return x.NameDocument
 	}
 	return nil
+}
+
+func (x *ProfileIdentityRequest) GetProofId() int64 {
+	if x != nil {
+		return x.ProofId
+	}
+	return 0
+}
+
+func (x *ProfileIdentityRequest) GetProofEdition() int64 {
+	if x != nil {
+		return x.ProofEdition
+	}
+	return 0
 }
 
 // 提交回执只返回审批定位，不含姓名或证件原文。
@@ -2396,7 +2412,7 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	" \x01(\tR\x05scope\x12\x1b\n" +
 	"\tsecret_id\x18\v \x01(\x03R\bsecretId\x12\x1d\n" +
 	"\n" +
-	"secret_uid\x18\f \x01(\tR\tsecretUid\"\xf2\x02\n" +
+	"secret_uid\x18\f \x01(\tR\tsecretUid\"\xb2\x03\n" +
 	"\x16ProfileIdentityRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1d\n" +
 	"\n" +
@@ -2412,7 +2428,9 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	" \x01(\tR\x06expiry\x12\x1f\n" +
 	"\vexpiry_note\x18\v \x01(\tR\n" +
 	"expiryNote\x12A\n" +
-	"\rname_document\x18\f \x01(\v2\x1c.hcm.service.v1.NameDocumentR\fnameDocument\"\xc1\x01\n" +
+	"\rname_document\x18\f \x01(\v2\x1c.hcm.service.v1.NameDocumentR\fnameDocument\x12\x19\n" +
+	"\bproof_id\x18\r \x01(\x03R\aproofId\x12#\n" +
+	"\rproof_edition\x18\x0e \x01(\x03R\fproofEdition\"\xc1\x01\n" +
 	"\x14ProfileIdentityReply\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +

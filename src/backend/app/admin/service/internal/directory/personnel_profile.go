@@ -10,6 +10,7 @@ import (
 
 // profilePayload 保存审批所需的资料类别，敏感内容只经受控引用关联。
 type profilePayload struct {
+	Attached  bool                  `json:",omitempty"` // 是否须核看正式归单证明
 	Field     string                // NAME 或 ID
 	Person    int64                 // 已核人员根
 	Secret    int64                 // 新值密文

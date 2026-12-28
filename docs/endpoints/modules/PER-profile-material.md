@@ -27,3 +27,9 @@
 1. 经办按 personId 调用 basis，上传归单后将 assetId、assetEdition 分别作为 photoId、photoEdition 随整卡和依据提交到 submit。正式换卡照片必须属于同一经办、当前办理依据和原修订。经办或依据改变后，旧件提交返回 409，请按新依据重新归单。已核实为本人的入职卡照可继续使用。无合格核对人返回 409，补权后可重试。
 2. 独立核对人按 personId 调用 reviews。原核对人仍有权时，也要重核原经办授权、工作范围、整卡和原照等依据，全部有效才保留原代。核对人失权后不再返回旧项。无人可办且补权后，合格替补打开列表会在锁内恢复仍有效的待核。原申请已失效则关闭旧单并释放占用，读取失败则回滚，稍后重试。新代不沿用旧核看。recognitionHints 只提供当前版 CARD_BANK、CARD_NUMBER、CARD_HOLDER 的 MATCH、DIFFERENCE、BLURRED、UNNAMED 或 UNAVAILABLE，不含识别原文。
 3. 按 personId、reviewId、generation 调用 photo，完整展示后用同次 viewKey 调用 display。取照、逐块传送和登记展示都要重核双方授权及原申请，失效即拒绝，无须先刷新列表。confirm 和 return 另带各自 requestId 和本代列表的 basis。差异、模糊、无印名或过期要有说明，核对人须确认本人。后台不自动采用。采用、退回或失效后释放本次换卡占用，同人可另行申请。换照片后原核对失效，须按新照片版重新提交。
+
+## 姓名更正与审批看件
+
+1. 经办用 `POST /admin/v1/enterprise-personnel-profile/basis` 获取人员与字段的依据，按上文上传 NAME / PROOF。每个请求只选一份证明。
+2. 向同目录下的 `identity` 提交 personId、requestId、basis、field、value、reason，另将归单回执的 assetId、assetEdition 作为十进制字符串 proofId、proofEdition。不得同时发送旧版直传字段 proof、extension。更正受理后沿用原 caseId、revisionId。旧件、其他经办或用途、过期依据均不可借用。同请求重试使用原回执。命中同名须先通过同名待办核清，证明不能充作本人的新证件。
+3. 独立审批人向 `POST /admin/v1/enterprise-personnel-verify/original/view` 提交 caseId、assetId、edition（即 assetEdition）。完整展示原件后向同目录的 `shown` 提交上述字段和本次 readKey。仅下载不得批准。再走审批 preview、change，采用后按日花名册与现行资料查询分别回读人员和版本。

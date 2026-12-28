@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -65,6 +66,10 @@ func (a OriginalAccess) revision(ctx context.Context, tx *ent.Tx, q per.ViewRequ
 	if err != nil {
 		return per.OriginalSet{}, ErrForbidden
 	}
+	// 送审时已冻结证明密文号，不能由请求选择同稿的其他材料。
+	if doc.Kind == "IDENTITY" {
+		return profileOriginals(ctx, tx, doc)
+	}
 	return data.DocketOriginals(doc)
 }
 
@@ -100,7 +105,7 @@ func (a OriginalAccess) materialTicket(ctx context.Context, tx *ent.Tx, id int64
 		return nil, ErrForbidden
 	}
 	t := all[0]
-	if t.pool == nil || t.sourceKind() != "ENTRY" || t.entryStore(t.body.Object) != t.body.Store || !t.matchesDocket(t.pool.docket) {
+	if !t.originalSource() {
 		return nil, ErrForbidden
 	}
 	return t, nil
@@ -129,14 +134,18 @@ func (x *workSession) approvalViewRoute(id int64) (per.ViewRoute, error) {
 	}
 	t := rows[0]
 	// 冻结规则先于池定位解析，当前任务和本人候选来源都由锁内重建。
-	if t.selectRule() != nil || t.pool == nil || t.pool.task == nil || t.pool.chosen == nil || t.me == nil || t.sourceKind() != "ENTRY" ||
-		t.entryStore(t.body.Object) != t.body.Store || !t.matchesDocket(t.pool.docket) {
+	if t.selectRule() != nil || t.pool == nil || t.pool.task == nil || t.pool.chosen == nil || t.me == nil || !t.originalSource() {
 		return per.ViewRoute{}, ErrForbidden
 	}
+	return t.originalRoute(), nil
+}
+
+// originalRoute 取件、展示及批准使用完全相同的任务与授权代次。
+func (t *approvalTicket) originalRoute() per.ViewRoute {
 	doc, task, s := t.pool.docket, t.pool.task, t.pool.chosen
 	return per.ViewRoute{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, User: int64(t.Actor.UserID), Binding: t.me.BindingID,
 		Case: doc.CaseID, Revision: doc.RevisionID, OwnerEpoch: doc.OwnerEpoch, Task: task.ID, Step: task.StepNo, Generation: task.Generation,
-		Pool: s.ID, Purpose: "APPROVAL"}, nil
+		Pool: s.ID, Purpose: "APPROVAL"}
 }
 
 // authorize 同一节点必须被审批规则和原件矩阵同时选中，禁止把新资格拼到旧来源。
@@ -144,6 +153,12 @@ func (a OriginalAccess) authorize(ctx context.Context, tx *ent.Tx, r per.ViewRou
 	t, err := a.materialTicket(ctx, tx, r.Case)
 	if err != nil || t.selectRule() != nil || !t.canAct("APPROVE") {
 		return per.ViewGrant{}, ErrForbidden
+	}
+	// 证明每次读取与登记都要复验全部在职范围、原件资格和自然人回避。
+	if t.attachedProfile() {
+		if _, err = t.approverGrant(t.body.Profile); err != nil {
+			return per.ViewGrant{}, err
+		}
 	}
 	task, doc, s := t.pool.task, t.pool.docket, t.pool.chosen
 	if task.State != "OPEN" || t.row.ID != r.Revision || doc.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||
@@ -204,4 +219,33 @@ func materialSnapshot(ctx context.Context, tx *ent.Tx, tenant int64) (roles.Acco
 		return roles.AccountSnapshot{}, ErrForbidden
 	}
 	return roles.AccountSnapshot{Now: rows[0].Stamp, Guard: rows[0].Version}, nil
+}
+
+// attachedProfile 只有正式归单的资料更正才有可核看的证明。
+func (t *approvalTicket) attachedProfile() bool {
+	return t.body.Profile != nil && t.body.Profile.Attached
+}
+
+// originalSource 仅限当前门店、原单和办理修订一致的入职或资料证明。
+func (t *approvalTicket) originalSource() bool {
+	return t.pool != nil && (t.sourceKind() == "ENTRY" || t.attachedProfile()) &&
+		t.entryStore(t.body.Object) == t.body.Store && t.matchesDocket(t.pool.docket)
+}
+
+// profileOriginals 以同一修订中的密文号定位归单证明。
+func profileOriginals(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) (per.OriginalSet, error) {
+	rev, err := tx.HcmRevision.Get(ctx, doc.RevisionID)
+	if err != nil {
+		return per.OriginalSet{}, err
+	}
+	row, err := tx.HcmCase.Get(ctx, doc.CaseID)
+	if err != nil {
+		return per.OriginalSet{}, err
+	}
+	var body approvalPayload
+	// 只接受当前人员同一更正稿冻结的原件。
+	if !docketRevisionMatches(doc, row, rev) || json.Unmarshal(rev.Payload, &body) != nil || body.Profile == nil || !body.Profile.Attached || doc.PersonID == nil || *doc.PersonID != body.Profile.Person {
+		return per.OriginalSet{}, ErrForbidden
+	}
+	return data.ProfileProofSet(doc, body.Profile.Proof)
 }

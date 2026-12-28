@@ -222,7 +222,7 @@ func (f *retentionBatch) matches(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) 
 	root, rev := f.cases[doc.CaseID], f.revisions[doc.RevisionID]
 	return root != nil && root.BusinessCode == "PER" && rev != nil && root.CompanyKey == doc.CompanyKey && root.BookID == doc.BookID &&
 		rev.CaseID == doc.CaseID && rev.BookID == doc.BookID && rev.RevisionNo == root.CurrentNo &&
-		(retentionSubject(doc, rev) || nameDocumentSubject(v, doc, rev))
+		(retentionSubject(doc, rev) || nameDocumentSubject(v, doc, rev) || profileProofSubject(v, doc, rev))
 }
 
 // applicationEnd 只有正式作废或终止能开始计期，退回与待续办不计。
@@ -309,4 +309,10 @@ func executionEnd(doc *ent.HcmPerDocket, action *ent.HcmExecution) (*time.Time, 
 	}
 	// 已批准的改期沿用入职原执行，撤回、退回或待核时仍须核实执行未结束。
 	return nil, (action.State == "READY" || action.State == "BLOCKED") && action.FinishedAt == nil && (continuingEntry(doc.Stage) || ArrivalRecheckStage(doc.Stage))
+}
+
+// profileProofSubject 证明只在同人同工作、当前更正修订及所属门店上核期。
+func profileProofSubject(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, rev *ent.HcmRevision) bool {
+	return doc.Kind == "IDENTITY" && rev.FormKey == "profile" && doc.EmploymentID != nil && doc.PersonID != nil &&
+		doc.OrgID > 0 && rev.SubjectKey != nil && *rev.SubjectKey == strconv.FormatInt(doc.OrgID, 10) && profileProofScope(v.ScopeKey)
 }

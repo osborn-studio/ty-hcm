@@ -95,18 +95,29 @@ func (t *approvalTicket) originalPermit(a flow.Actor, n flow.Node, row scopeproo
 	return access.AllowsVersion(q, []policy.Grant{approvalGrant(q, profile, row)}, t.pool.fields.Matrix)
 }
 
-// approvalViewed 只在本人入职同意时核看，使用已锁定来源。不在工作台或组池的循环中核看。
+// approvalViewed 同意时在锁内核看入职证件或更正证明，不在工作台组池中核看。
 func (t *approvalTicket) approvalViewed(action string) error {
 	p := t.pool
+	if action == "APPROVE" && t.attachedProfile() {
+		if t.approvalViews == nil || p.task == nil || p.chosen == nil {
+			return flow.ErrIncomplete
+		}
+		return t.approvalViews.RequireViewed(t.ctx, t.Tx, t.originalRoute())
+	}
+	// 入职仍按规则指定的整套证件核看。
 	if action != "APPROVE" || t.approvalViews == nil || t.sourceKind() != "ENTRY" {
 		return nil
 	}
+	return t.entryViewed()
+}
+
+// entryViewed 只为入职规则指定的必看集合确认核看。
+func (t *approvalTicket) entryViewed() error {
+	p := t.pool
 	if p.task == nil || p.chosen == nil || p.chosen.ViewSet == "" || !p.complete {
 		return nil
 	}
-	a, d, s := p.task, p.docket, p.chosen
-	r := per.ViewRoute{Tenant: d.TenantID, Book: d.BookID, User: int64(t.Actor.UserID), Binding: t.me.BindingID,
-		Case: d.CaseID, Revision: t.row.ID, OwnerEpoch: d.OwnerEpoch, Task: a.ID, Step: a.StepNo, Pool: s.ID, Generation: a.Generation, Purpose: "APPROVAL"}
+	r := t.originalRoute()
 	// 凭据缺失与查询故障都阻止批准，只有前者需要用户补看。
 	if !r.Valid() {
 		return flow.ErrIncomplete
@@ -114,7 +125,7 @@ func (t *approvalTicket) approvalViewed(action string) error {
 	if err := t.approvalViews.RequireViewed(t.ctx, t.Tx, r); err != nil {
 		return err
 	}
-	p.plan.ConfirmViewed(workActor(t.me), s.ViewSet)
+	p.plan.ConfirmViewed(workActor(t.me), p.chosen.ViewSet)
 	return nil
 }
 

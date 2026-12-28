@@ -2782,6 +2782,8 @@ export type ProfileIdentityRequest = {
   nameDocument: NameDocument | undefined;
   personId: string | undefined;
   proof: string | undefined;
+  proofEdition: string | undefined;
+  proofId: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   value: string | undefined;

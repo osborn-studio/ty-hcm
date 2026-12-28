@@ -29,6 +29,10 @@ type OriginalSet struct {
 
 // Valid 按职责验清单，证件两面必须独立或明确同件。
 func (s OriginalSet) Valid(purpose string) bool {
+	// 资料更正只核看独立证明，不得混进入职证件集合或其他用途。
+	if s.Document == "PROFILE_PROOF" {
+		return purpose == "APPROVAL" && !s.Other && !s.Confirmed && len(s.Files) == 1 && s.Files[0].Category == "PROOF" && s.Files[0].located()
+	}
 	if len(s.Files) == 0 || !s.Files[0].valid() {
 		return false
 	}
@@ -91,7 +95,7 @@ func (s OriginalSet) pages() bool {
 
 // valid 未知材料分类拒绝，下游授权仍需覆盖混合内容的所有字段。
 func (f Original) valid() bool {
-	if f.ID <= 0 || f.Edition <= 0 || f.Secret <= 0 || strings.TrimSpace(f.UID) == "" || strings.TrimSpace(f.Scope) == "" {
+	if !f.located() {
 		return false
 	}
 	switch f.Category {
@@ -127,4 +131,9 @@ func OriginalField(category string) string {
 func OriginalBytes(extension string, body []byte) bool {
 	ext, err := CheckMaterial("original."+extension, body)
 	return err == nil && ext == extension
+}
+
+// located 原件必须能同时定位资产版本、密文和受控用途。
+func (f Original) located() bool {
+	return f.ID > 0 && f.Edition > 0 && f.Secret > 0 && strings.TrimSpace(f.UID) != "" && strings.TrimSpace(f.Scope) != ""
 }

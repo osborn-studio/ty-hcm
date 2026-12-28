@@ -240,11 +240,13 @@ message ProfileIdentityRequest {
   string kind = 5; // 证件类型，仅证件更正
   string value = 6; // 新姓名或新证件号码
   string reason = 7; // 变更原因
-  bytes proof = 8; // 本次上传的证明原件
+  bytes proof = 8; // 兼容直接提交，与归单证明互斥
   string extension = 9; // 证明文件扩展名
   string expiry = 10; // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
   string expiry_note = 11; // 证件已过期时另行核实的说明
   NameDocument name_document = 12; // 仅 NAME。与改名证明分开，只供同名核对使用。
+  int64 proof_id = 13; // 归单证明原件号，取上传回执 assetId
+  int64 proof_edition = 14; // 归单证明版次，取上传回执 assetEdition
 }
 
 // 提交回执只返回审批定位，不含姓名或证件原文。

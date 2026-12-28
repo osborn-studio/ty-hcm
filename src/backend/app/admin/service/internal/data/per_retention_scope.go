@@ -108,6 +108,10 @@ func classifyReadScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.H
 	case "ID", "CARD", "READING":
 		scope.Certificate = true
 	case "ASSET":
+		// 资料更正证明按单一工作用途独立核期，不能混作证卡。
+		if file != nil && file.Category == "PROOF" {
+			return scope, len(uses) == 1 && profileProofScope(uses[0].ScopeKey)
+		}
 		scope.Certificate = certificateAsset(file)
 		scope.Mixed = scope.Mixed || len(uses) > 1
 	}
@@ -135,4 +139,9 @@ func certificateAsset(file *ent.HcmPerAsset) bool {
 		return true
 	}
 	return false
+}
+
+// profileProofScope 限定正式资料上传登记的证明槽位。
+func profileProofScope(scope string) bool {
+	return strings.HasPrefix(scope, "profile/NAME/PROOF/")
 }
