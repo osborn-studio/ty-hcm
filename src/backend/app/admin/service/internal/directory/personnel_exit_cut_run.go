@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -65,12 +66,16 @@ func runCutBatch(ctx context.Context, db *ent.Client, tasks []*ent.HcmPerDeliver
 // runExitCutTask 一份意图一个事务，返回本次是否实际停权。
 func runExitCutTask(ctx context.Context, db *ent.Client, task *ent.HcmPerDelivery) (bool, error) {
 	var cut bool
-	err := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
+	attempt := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		var e error
 		cut, e = RunExitCut(ctx, tx, task)
 		return e
-	}).Err
-	return cut, err
+	})
+	// 只在确知原事务已回滚且凭据本身无法执行时转人工。提交失联不允许二次写入。
+	if attempt.RolledBack && errors.Is(attempt.Err, errManualCut) {
+		return false, errors.Join(attempt.Err, markManualCut(ctx, db, task))
+	}
+	return cut && attempt.Err == nil, attempt.Err
 }
 
 // dueExitCuts 入队时刻只作粗筛，是否到期由处理器按锁内授权时刻和现行安排重算。
@@ -112,7 +117,7 @@ func (j exitCutJob) related(ctx context.Context, tx *ent.Tx) ([]uint32, error) {
 	}
 	// 意图必须仍指向一份原单登记。
 	if row.RevisionID == nil {
-		return nil, roles.ErrConflict
+		return nil, errManualCut
 	}
 	docket, err := (exitCutRun{ctx: ctx, tx: tx}).original(row)
 	if err != nil {
@@ -131,7 +136,7 @@ type exitCutRun struct {
 
 // apply 返回本次是否实际停权。已成功或已取消的意图不再执行，其余不明状态一律不猜。
 func (r exitCutRun) apply(id int64) (bool, error) {
-	// 先锁意图行，核对仍是无尝试、无租用的待执行件。
+	// 先锁意图行，核对尚无回执且无有效租约。
 	task, err := r.lockTask(id)
 	if err != nil || task == nil {
 		return false, err
@@ -201,7 +206,7 @@ func (v *exitReview) pendingCut() (*ent.HcmPerDelivery, error) {
 		d.TargetRef(fmt.Sprint(v.cut.EmploymentID)), d.InstructionKey(*v.cut.CutKey)).Only(v.ctx)
 }
 
-// lockTask 锁定意图行。终态不重复执行，有待尝试、租约或回执的待执行件结果未明。
+// lockTask 锁定意图行。终态不重复执行，有效租约仍由原领取人处理，已过期的可接手。
 func (r exitCutRun) lockTask(id int64) (*ent.HcmPerDelivery, error) {
 	task, err := r.tx.HcmPerDelivery.Query().Where(d.ID(id), d.Kind("EXIT_CUT")).ForUpdate().Only(r.ctx)
 	if err != nil {
@@ -215,9 +220,13 @@ func (r exitCutRun) lockTask(id int64) (*ent.HcmPerDelivery, error) {
 	default:
 		return nil, roles.ErrConflict
 	}
-	// 只有本代零次尝试且没有任何回执或租用的意图才可执行。
-	if task.Attempt != 0 || task.LeaseUntil != nil || task.ReceiptKey != nil || task.ReceiptRef != nil || task.InstructionKey == "" || task.RevisionID == nil {
+	// 候选查询后租约可能已被续用，以锁内数据库时钟为准。
+	if task.LeaseUntil != nil && task.LeaseUntil.After(r.now) {
 		return nil, roles.ErrConflict
+	}
+	// 回执冲突、尝试次数耗尽或未明的无租约尝试只能核实原件。
+	if task.Attempt == math.MaxInt32 || task.Attempt != 0 && task.LeaseUntil == nil || task.ReceiptKey != nil || task.ReceiptRef != nil || task.InstructionKey == "" || task.RevisionID == nil {
+		return nil, errManualCut
 	}
 	return task, nil
 }
@@ -234,7 +243,7 @@ func (r exitCutRun) arrangement(task *ent.HcmPerDelivery) (*ent.HcmPerDocket, *e
 	}
 	// 改期、撤销、替代生效后旧意图不再对应当前安排；已停的安排不重复停权。
 	if cut == nil || cut.CutKey == nil || *cut.CutKey != task.InstructionKey || cut.RevisionID != *task.RevisionID || cut.State != "PENDING" || cut.CutAt != nil {
-		return nil, nil, roles.ErrConflict
+		return nil, nil, errManualCut
 	}
 	page := perstore.ExitPage{ID: cut.ID, Version: cut.Version, Epoch: cut.CutoffEpoch, State: cut.State}
 	if _, err = page.Load(r.ctx, r.tx, docket); err != nil {
@@ -250,7 +259,7 @@ func (r exitCutRun) original(task *ent.HcmPerDelivery) (*ent.HcmPerDocket, error
 		return nil, err
 	}
 	if len(rows) != 1 {
-		return nil, roles.ErrConflict
+		return nil, errManualCut
 	}
 	return rows[0], nil
 }
@@ -274,7 +283,10 @@ func (r exitCutRun) due(task *ent.HcmPerDelivery, cut *ent.HcmPerExitCurrent, jo
 		return err
 	}
 	// 未到期不领取；旧指令日期与现行截止或摘要不一致时不执行。
-	if r.now.Before(status.Cutoff) || !status.Cutoff.Equal(task.NextAt) || task.PayloadDigest != exitIntentDigest(cut, task.NextAt) {
+	if !status.Cutoff.Equal(task.NextAt) || task.PayloadDigest != exitIntentDigest(cut, task.NextAt) || task.TargetRef != fmt.Sprint(job.ID) {
+		return errManualCut
+	}
+	if r.now.Before(status.Cutoff) {
 		return roles.ErrConflict
 	}
 	return nil
@@ -316,8 +328,8 @@ func (r exitCutRun) record(task *ent.HcmPerDelivery, cut *ent.HcmPerExitCurrent)
 	}
 	// 回执键按意图唯一，回执引用按工作和截止代可回查。
 	key, ref := fmt.Sprintf("exit-cut-%d", task.ID), fmt.Sprintf("exit-cut-%d-%d", cut.EmploymentID, cut.CutoffEpoch)
-	m, err := r.tx.HcmPerDelivery.Update().Where(d.ID(task.ID), d.Version(task.Version), d.State("PENDING"), d.Attempt(0)).
-		SetState("SUCCESS").SetAttempt(1).SetReceiptKey(key).SetReceiptRef(ref).SetUpdatedAt(r.now).AddVersion(1).Save(r.ctx)
+	m, err := r.tx.HcmPerDelivery.Update().Where(d.ID(task.ID), d.Version(task.Version), d.State("PENDING"), d.Attempt(task.Attempt)).
+		SetState("SUCCESS").ClearLeaseUntil().AddAttempt(1).SetReceiptKey(key).SetReceiptRef(ref).SetUpdatedAt(r.now).AddVersion(1).Save(r.ctx)
 	return exitCount(m, []int64{task.ID}, err)
 }
 

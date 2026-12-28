@@ -5,7 +5,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
-	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // grantOrigin 同名编号按原表分别计算。
@@ -37,7 +36,7 @@ func (v *termChange) loadSources() error {
 	ids := make([]int64, 0, len(links))
 	for _, r := range links {
 		if r.BookID != q.Book {
-			return roles.ErrConflict
+			return errManualCut
 		}
 		ids = append(ids, r.GrantRowID)
 	}
