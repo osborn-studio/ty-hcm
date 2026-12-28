@@ -37,6 +37,11 @@ func CurrentPhoto(d *ent.HcmPerDocket, field per.PhotoField, day, engine string)
 	return f.request(d, field, day, engine)
 }
 
+// CurrentReadingPhoto 按机器任务的整单依据查找已完成读数。查询跨引擎，不能用人工核验的逐项依据。
+func CurrentReadingPhoto(d *ent.HcmPerDocket, field per.PhotoField, day string) (per.PhotoRequest, error) {
+	return CurrentPhoto(d, field, day, "READING")
+}
+
 // request 本次代次、经办责任和录入值决定结果是否仍有效，密钥轮换不改变身份。
 func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, engine string) (per.PhotoRequest, error) {
 	c, file, ok := f.source(field)

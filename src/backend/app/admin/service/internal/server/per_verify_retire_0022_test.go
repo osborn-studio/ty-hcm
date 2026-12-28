@@ -35,8 +35,8 @@ func TestPER0022Pending(t *testing.T) {
 	// 人工可在等待结果时先确定本项。
 	itemCall36{t: t, o: v.originals21, item: "name", generation: 1, asset: j.Asset, edition: j.Edition, pass: true}.call()
 	row := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
-	if row.PhotoState == nil || *row.PhotoState != "MANUAL" {
-		t.Error("未记录人工核实")
+	if row.PhotoState == nil || *row.PhotoState != "MANUAL" || row.ReasonRef != nil {
+		t.Error("未记录人工核实或凭空生成了说明")
 	}
 	if _, err = repo.Finish(v.ctx, lease, per.Observation{Text: "合成姓名"}); err == nil {
 		t.Error("人工结论后仍采纳迟到结果")

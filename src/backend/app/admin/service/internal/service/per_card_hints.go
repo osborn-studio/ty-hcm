@@ -35,7 +35,7 @@ func cardPhotoBases(doc *ent.HcmPerDocket) (map[string]per.PhotoRequest, []strin
 	current := map[string]per.PhotoRequest{}
 	var basis []string
 	for _, field := range []per.PhotoField{per.CardBank, per.CardNumber, per.CardHolder} {
-		job, err := data.CurrentPhoto(doc, field, "", "MANUAL")
+		job, err := data.CurrentReadingPhoto(doc, field, "")
 		if err == nil {
 			current[job.Basis] = job
 			basis = append(basis, job.Basis)

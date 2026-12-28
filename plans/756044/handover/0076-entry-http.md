@@ -38,3 +38,9 @@ b456 在 e10eebf4 上通过三条完整流程。合入 attview 5e1b9c08 后，�
 TestPER0036AttachmentApproval 验证审批页仅给出两个材料项目的通过状态。审批人经 material/view、original/view 读取两类附件均返回 403，身份证原件按原规则核看后仍可批准。AttachmentRights、AttachmentExpiry 和 AttachmentFieldSet 验证缺权、过期和归类不完整均受阻。资料更正证明沿用冻结的更正原件清单，姓名、证件和历史版本三个 HTTP 场景通过。
 
 本次定向回归累计 25 项通过。另有 TestPER0021Verify 在合并前 e10eebf4 和合并后均报“现场核验取得审批回执”，保留原断言，交协调方处理。交付检查构建、vet、lint 和 14,497 个方法均通过。专库已停止并清理，未跑全量。
+
+## 逐项核验补验
+
+补齐旧识别入口退役后的断言时，TestPER0022MismatchDecision、TestPER0036VerifyReading 复现异常读数无说明即通过，TestPER0027CardWorkerHints 复现换卡差异显示为不可用。已按机器任务的整单依据查读数，人工凭据仍按逐项依据核对。三项均由失败转为通过。
+
+UTC 定向累计 10 项通过，另七项为 TestPER0022VerifyRevoked、PendingRevoked、VerifyConflict、Pending、Holder、Type、ChangedDay。撤权统一返回 403，同号退回、改核实标记、改过期结论和改代次均返回 409。换号不能覆盖同代结论。识别判定和人工决定时间均保留，合成授权限定本次经办和单项说明，通过资料仓储回读与提交一致，密文不含说明原文。构建、vet、lint 和 14,507 个方法检查均通过。

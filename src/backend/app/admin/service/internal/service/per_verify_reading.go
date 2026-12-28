@@ -20,7 +20,7 @@ func (run itemApply) recognition() (string, error) {
 		return "", roles.ErrConflict
 	}
 	// 依据由锁内现行表单和当前入职日共同生成。
-	j, err := data.CurrentPhoto(doc, field, doc.EffectiveOn.Format(time.DateOnly), "MANUAL")
+	j, err := data.CurrentReadingPhoto(doc, field, doc.EffectiveOn.Format(time.DateOnly))
 	if err != nil || j.Generation != run.in.generation {
 		return "", roles.ErrConflict
 	}
