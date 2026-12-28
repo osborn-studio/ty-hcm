@@ -103,3 +103,21 @@ func TestPER0041WithdrawnAbsenceHTTP(t *testing.T) {
 	q["reason"] = "已与本人和店长核实确未到岗"
 	require.Equal(t, "TERMINATED", approvalConfirm(t, f.reader, q)["execution"])
 }
+
+// TestPER0041LateMessageHTTP 亲验后另日到店消息须先核实，核清后只办一次改期及入职。
+func TestPER0041LateMessageHTTP(t *testing.T) {
+	f := beginDate41(t, 1)
+	perDirect(t, f.fixture, float64(f.x.maker.User.UserID), "arrival")
+	reasonVault0016(t, f.reader)
+	f.signVisit(t, f.reader, f.report42(t, f.x.firstDay, "门店报到"))
+	msg := f.arrival42(t, "message", f.messageBody42(f.today.AddDate(0, 0, -1).Format(time.DateOnly), "另一天报到"), 200)
+	in := f.input(0, "late-message")
+	f.reader.call(t, datePath41+"submit", in, 409)
+	require.Equal(t, "READY", originalExecution41(t, f.x, f.docket).State)
+	// 核实后，同日补充消息不再另外阻断已完成的亲验。
+	f.verify42(t, verify42Case{msg["arrivalId"].(string), "INVALID", "门店核实另一天错误", 200})
+	f.arrival42(t, "message", f.messageBody42(f.x.firstDay, "当天补充记录"), 200)
+	child := f.reader.call(t, datePath41+"submit", in, 200)
+	f.approve(t, child)
+	f.checkEntry(t, child)
+}

@@ -17,16 +17,23 @@ func (s *ExecutionRecord) arrivalIssues(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	// 只有明确核实异议失效后才放行，缺失核实结果仍阻断。
-	if ArrivalIssuePending(rows) {
+	if ArrivalPending(rows) {
 		return flow.ErrConflict
 	}
-	// 仅首次确认另查消息，改期仍沿用原有的异议判定。
+	return nil
+}
+
+// ArrivalPending 改期与首次到岗确认使用相同的异议、消息和查验覆盖规则。
+func ArrivalPending(rows []*ent.HcmPerArrival) bool {
+	if ArrivalIssuePending(rows) {
+		return true
+	}
 	for _, row := range rows {
 		if row.Kind == "MESSAGE" && ArrivalMessageState(rows, row) == "" {
-			return flow.ErrConflict
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 // ArrivalIssuePending 任一对不上或本人异议未被 INVALID 结论消除即阻断确认。

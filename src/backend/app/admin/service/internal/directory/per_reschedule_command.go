@@ -199,7 +199,7 @@ func (x *workSession) rescheduleArrivalFacts(w *RescheduleWork) error {
 	if err != nil {
 		return err
 	}
-	w.Issue = perstore.ArrivalIssuePending(rows)
+	w.Issue = perstore.ArrivalPending(rows)
 	for _, row := range rows {
 		// 实到与亲验分别保留最新一条，消息不覆盖实到。
 		if row.Kind == "REPORT" {

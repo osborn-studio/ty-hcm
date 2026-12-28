@@ -219,6 +219,18 @@ func (t *approvalTicket) recheckDateParent() error {
 		d.BasisDigest != orgDigest(root.Rev.ID, t.body.Data.GetArrivalDate(), root.Doc.Version, root.Instr.ID) {
 		return ErrConflict
 	}
+	return t.reviewDateFacts(root)
+}
+
+// reviewDateFacts 终审重读当前报到和消息，旧版本取得的预览不能替代本次核实。
+func (t *approvalTicket) reviewDateFacts(root *data.RescheduleRoot) error {
+	w := &RescheduleWork{Root: root}
+	if err := t.rescheduleArrivalFacts(w); err != nil {
+		return err
+	}
+	if w.Issue || !t.matchesVisit(w) {
+		return ErrConflict
+	}
 	if v := t.body.DateVisit; v != nil && !t.visitValid(v.Signer, true) {
 		return ErrConflict
 	}
@@ -231,6 +243,15 @@ func (t *approvalTicket) recheckDateParent() error {
 		return ErrConflict
 	}
 	return t.reviewDateDelta(root)
+}
+
+// matchesVisit 计划必须尚无报到，按实改期须引用最新的有效亲验。
+func (t *approvalTicket) matchesVisit(w *RescheduleWork) bool {
+	v := t.body.DateVisit
+	if v == nil {
+		return w.Fact == nil
+	}
+	return w.Fact != nil && w.Inspection != nil && w.Fact.ID == v.Fact && w.Inspection.ID == v.Inspection
 }
 
 // reviewDateDelta 终审按当前核准额度和本次额外预留再算，不补占或改变原工号。
