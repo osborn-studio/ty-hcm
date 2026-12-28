@@ -1,6 +1,6 @@
-//go:build perlive && linux
+//go:build perlive && (linux || darwin)
 
-// 本文件只管理本轮 Linux 子进程组及其回环监听。
+// 本文件只管理本轮子进程组及其回环监听。
 package server_test
 
 import (
@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -92,8 +93,12 @@ func (l *perLabService) environment() []string {
 			env = append(env, key+"="+value)
 		}
 	}
+	// 仅限本轮测试创建的合成目录，未提供时保留原装配。
+	if l.synthetic != "" {
+		env = append(env, legacySwitch18+"=1", "PLAT_PER_KEYS_FILE="+l.synthetic)
+	}
 	// 子进程只见私有固定路径，父测试可安全修改原环境变量。
-	for _, key := range perLabMaterialKeys {
+	for _, key := range l.materialKeys() {
 		env = append(env, key+"="+filepath.Join(l.root, key))
 	}
 	return env
@@ -139,6 +144,12 @@ func (l *perLabService) stop(t *testing.T) {
 
 // ownsSocket 将监听套接字 inode 与本进程组任一成员的文件描述符对应。
 func (l *perLabService) ownsSocket() bool {
+	// macOS 没有 procfs，显式匹配二进制 PID、IPv4 回环地址和端口。
+	if runtime.GOOS == "darwin" {
+		pid := strconv.Itoa(l.cmd.Process.Pid)
+		out, err := exec.Command("/usr/sbin/lsof", "-nP", "-a", "-p", pid, "-iTCP@"+l.addr, "-sTCP:LISTEN", "-Fn").Output()
+		return err == nil && strings.Contains(string(out), "\nn"+l.addr+"\n")
+	}
 	raw, err := os.ReadFile("/proc/net/tcp")
 	if err != nil {
 		return false
