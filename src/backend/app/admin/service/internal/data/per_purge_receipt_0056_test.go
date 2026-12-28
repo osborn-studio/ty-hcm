@@ -60,12 +60,8 @@ func (f *trial56) reconcile(t *testing.T, key per.PurgeKey) {
 		t.Fatal("查证失败")
 	}
 	receipts := 0
-	f.repo.Record = func(ctx context.Context, tx *ent.Tx, e PurgeEvent) error {
-		if err := f.record(ctx, tx, e); err != nil {
-			return err
-		}
-		return lostCommit56(&receipts)(ctx, tx, e)
-	}
+	// 先独立记录，再让提交后的调用者丢失响应。
+	f.repo.Record = f.lostCommit56(&receipts)
 	if f.repo.Confirm(f.ctx, o, result) == nil {
 		t.Fatal("未能模拟提交回执失联")
 	}
@@ -77,8 +73,11 @@ func (f *trial56) reconcile(t *testing.T, key per.PurgeKey) {
 }
 
 // lostCommit56 故障发生在实际提交后，不得依赖内存中的成功标记。
-func lostCommit56(receipts *int) func(context.Context, *ent.Tx, PurgeEvent) error {
-	return func(_ context.Context, tx *ent.Tx, e PurgeEvent) error {
+func (f *trial56) lostCommit56(receipts *int) func(context.Context, *ent.Tx, PurgeEvent) error {
+	return func(ctx context.Context, tx *ent.Tx, e PurgeEvent) error {
+		if err := f.record(ctx, tx, e); err != nil {
+			return err
+		}
 		if e.Stage != "PURGED" {
 			return errors.New("synthetic-stage")
 		}

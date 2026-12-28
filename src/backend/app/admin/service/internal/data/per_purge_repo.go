@@ -180,6 +180,7 @@ func (p *purgeTxn) save(ctx context.Context, b *ent.HcmPerSecretUpdate, event Pu
 		}
 		event.Version++
 	}
+	// 在提交本地行版前核实库外凭据，避免载体与回执分离。
 	if err := p.recordVerified(ctx, event); err != nil {
 		return err
 	}

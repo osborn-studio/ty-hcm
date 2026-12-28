@@ -175,7 +175,7 @@ func (f *retentionBatch) received(v *ent.HcmPerFollowup) bool {
 	delivery, exists := f.deliveries[v.ID]
 	handoff, linked := f.handoffs[v.ID]
 	if v.Routing == "MANUAL" {
-		return !exists && !linked && v.HandoffID == nil && f.manual[v.ID]
+		return f.manualReceived(v, exists, linked)
 	}
 	_, key, err := perstore.FollowupKeys(v.ID)
 	if err != nil || delivery == nil || delivery.BookID != v.BookID || delivery.State != "SUCCESS" || delivery.Kind != "HANDOFF" ||
@@ -186,6 +186,11 @@ func (f *retentionBatch) received(v *ent.HcmPerFollowup) bool {
 		return !linked && v.HandoffID == nil && v.ArrivalID != nil && v.EmploymentID == nil
 	}
 	return dailyReceipt(v, handoff, delivery)
+}
+
+// manualReceived 人工核结不能替代已有投递或交接。
+func (f *retentionBatch) manualReceived(v *ent.HcmPerFollowup, exists, linked bool) bool {
+	return !exists && !linked && v.HandoffID == nil && f.manual[v.ID]
 }
 
 // dailyReceipt 日键取本版实际覆盖日，不以同月的其他交接代替。
