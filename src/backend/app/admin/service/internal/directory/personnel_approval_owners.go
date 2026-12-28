@@ -243,19 +243,11 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 // entryMatch 按最新密封资料重建当前代同组结论，不读明文也不写证据。
 func (t *approvalTicket) entryMatch(op *perstore.Takeover) (data.EntryNameMatch, bool, error) {
 	store := t.nameStore()
-	if store.Keys == nil {
-		return data.EntryNameMatch{}, false, nil
-	}
-	// 只读本人已核的密封资料，复算受控匹配标记。
-	q, err := store.EntryIdentifier(t.ctx, t.Tx, op.Docket)
-	if err != nil {
-		return data.EntryNameMatch{}, true, ErrConflict
-	}
-	m, err := data.EntryMatches(t.ctx, t.Tx, q)
+	m, ok, err := store.EntryNameMatchFor(t.ctx, t.Tx, op.Docket)
 	if err != nil || m.State == "CONFLICT" {
 		return data.EntryNameMatch{}, true, ErrConflict
 	}
-	return m, true, nil
+	return m, ok, nil
 }
 
 // checkHandlerScope 审批人和查验人的权限不能替代本代接手人。

@@ -19,21 +19,34 @@ func TestPersonnelEntryExpiryGate(t *testing.T) {
 	// 记录任何写库尝试并拒绝，资格不足时一次都不应出现。
 	writes := entryExpiryRejectWrites(db.Client)
 	for _, miss := range [][2]string{{"PLAT_BOOKS", "0"}, {"PLAT_WORKSPACE", "0"}, {"PLAT_DIRECTORY_ONLY", "1"}} {
-		entryExpiryEnableWrites(t)
-		t.Setenv(miss[0], miss[1])
-		stop, running := startPersonnelEntryExpiry(db.Client)
-		if running {
-			t.Fatal("资格不满足仍启动了专号到期停用", miss)
-		}
-		stop()
-		if writes.Load() != 0 {
-			t.Fatal("资格不满足仍尝试写库", miss)
-		}
+		requireEntryExpiryDenied(t, db.Client, writes, miss)
 	}
+	requireEntryExpiryReady(t, db.Client, writes)
+}
+
+// requireEntryExpiryDenied 缺任一资格条件时不启动且不写库。
+func requireEntryExpiryDenied(t *testing.T, db *ent.Client, writes *atomic.Int32, miss [2]string) {
+	t.Helper()
+	entryExpiryEnableWrites(t)
+	t.Setenv(miss[0], miss[1])
+	stop, running := startPersonnelEntryExpiry(db)
+	if running {
+		t.Fatal("资格不满足仍启动了专号到期停用", miss)
+	}
+	// 即使失败退出也需释放停止回调且不留下写入。
+	stop()
+	if writes.Load() != 0 {
+		t.Fatal("资格不满足仍尝试写库", miss)
+	}
+}
+
+// requireEntryExpiryReady 资格齐备时空库启动不产生写入，并可在退出前停止。
+func requireEntryExpiryReady(t *testing.T, db *ent.Client, writes *atomic.Int32) {
+	t.Helper()
 	// 旧入口停用开关不参与这道门，空库启动也不产生写入。
 	entryExpiryEnableWrites(t)
 	t.Setenv("PLAT_PER_LEGACY_DISABLED", "1")
-	stop, running := startPersonnelEntryExpiry(db.Client)
+	stop, running := startPersonnelEntryExpiry(db)
 	if !running {
 		t.Fatal("具备资格时未启动专号到期停用")
 	}

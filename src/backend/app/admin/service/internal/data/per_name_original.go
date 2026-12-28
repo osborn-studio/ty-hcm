@@ -11,6 +11,7 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -22,15 +23,27 @@ func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.View
 	if err := k.currentName(ctx, tx, v); err != nil {
 		return nil, err
 	}
+	return k.sourceOriginals(ctx, tx, v, store)
+}
+
+// sourceOriginals 取件权限只属于本次核对来源，不能从普通查看继承。
+func (k NameCommand) sourceOriginals(ctx context.Context, tx *ent.Tx, v per.ViewRoute, store SecretRepo) ([]per.Original, error) {
 	row, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision), r.Kind("NAME")).Only(ctx)
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
+	// 来源原单按核对行所属类别定位，不写死入职单。
 	src, d, err := NameSourceForReview(ctx, tx.Client(), row)
 	if err != nil || d == nil {
 		return nil, roles.ErrConflict
 	}
+	// 可看原件由来源适配器按本任务候选和授权生成。
 	in := NameSourceInput{Review: row, Docket: d, Store: store, At: k.At, Command: k}
+	if d.Kind != "ENTRY" {
+		if _, err = in.SourceGrant(ctx, tx, src, v); err != nil {
+			return nil, err
+		}
+	}
 	return src.Originals(ctx, tx, in, v)
 }
 
@@ -50,13 +63,28 @@ func (k NameCommand) currentName(ctx context.Context, tx *ent.Tx, v per.ViewRout
 	if v.Book != b.Book || v.Tenant != b.Tenant || b.Digest() != c.Set || v.Binding != c.Bound {
 		return roles.ErrConflict
 	}
-	ok, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision),
-		r.Kind("NAME"), r.CandidateID(c.Candidate), r.PhotoState("AVAILABLE"), r.Generation(v.Generation), r.Version(k.Expected),
-		r.State("PENDING"), r.MatchEpoch(b.Epoch), r.SetDigest(c.Set), r.BasisDigest(b.Basis)).Exist(ctx)
-	if err != nil || !ok {
+	row, err := tx.HcmPerReview.Query().Where(r.ID(v.Review), r.TenantID(v.Tenant), r.BookID(v.Book), r.RevisionID(v.Revision),
+		r.Kind("NAME"), r.CandidateID(c.Candidate), r.Generation(v.Generation), r.Version(k.Expected),
+		r.State("PENDING"), r.MatchEpoch(b.Epoch), r.SetDigest(c.Set), r.BasisDigest(b.Basis)).Only(ctx)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	// 有件候选必须先看原件；无照片旧档须与核对行的缺件状态一致。
+	state := candidatePhotoState(b, c.Candidate)
+	if state == "" || row.PhotoState == nil || *row.PhotoState != state {
 		return roles.ErrConflict
 	}
 	return nil
+}
+
+// candidatePhotoState 从冻结集取候选照片状态，未知状态不得继续。
+func candidatePhotoState(s perstore.CandidateSet, candidate int64) string {
+	for _, row := range s.Rows {
+		if row.ID == candidate {
+			return row.Photo
+		}
+	}
+	return ""
 }
 
 // candidateFile 只准使用当前候选人、当前核查号的单人密封副本，不回退到账套里同名人的照片。

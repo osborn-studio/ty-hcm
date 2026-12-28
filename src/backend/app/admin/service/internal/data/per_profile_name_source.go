@@ -54,7 +54,7 @@ func (profileNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSour
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	return entryNameSet(ctx, tx, in.Docket, cands, in.At)
+	return entryNameSet(ctx, tx, entrySetInput{Docket: in.Docket, Cands: cands, At: in.At})
 }
 
 // Originals 同名核对只交候选独立副本，申请人新名证明不混入候选原件集。
@@ -158,7 +158,7 @@ func ProfileNameCheck(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, stor
 	if err != nil {
 		return ProfileNameState{}, err
 	}
-	set, err := entryNameSet(ctx, tx, d, cands, at)
+	set, err := entryNameSet(ctx, tx, entrySetInput{Docket: d, Cands: cands, At: at})
 	if err != nil {
 		return ProfileNameState{}, err
 	}

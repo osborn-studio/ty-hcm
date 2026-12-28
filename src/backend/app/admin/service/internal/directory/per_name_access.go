@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -16,30 +17,22 @@ func (a OriginalAccess) NameViews(q NameReview) NameOriginals {
 	store.Session = a.Workflow.Editor.Actor
 	v := NameOriginals{Review: q, Store: store}
 	v.Authorize = func(ctx context.Context, tx *ent.Tx, r per.ViewRoute, _ per.OriginalSet) (per.ViewGrant, error) {
-		t, err := a.nameTicket(ctx, tx, r.Case)
+		found, err := v.source(ctx, tx.Client())
+		if err != nil {
+			return per.ViewGrant{}, err
+		}
+		if found.Docket.Kind != "ENTRY" {
+			in := data.NameSourceInput{Review: found.Row, Docket: found.Docket, Store: store, At: q.Operator.At, Command: q.Command}
+			return in.SourceGrant(ctx, tx, found.Source, r)
+		}
+		// 入职单仍按原核准目录和门店范围实时授权。
+		t, err := a.materialTicket(ctx, tx, r.Case)
 		if err != nil || t.owners == nil || t.row.ID != r.Revision || t.me.BindingID != r.Binding {
 			return per.ViewGrant{}, ErrForbidden
 		}
 		return t.nameGrant(q, r)
 	}
 	return v
-}
-
-// nameTicket 同名核对复用当前审批票据，但不限定入职来源，资料更正按本人原单核名。
-func (a OriginalAccess) nameTicket(ctx context.Context, tx *ent.Tx, id int64) (*approvalTicket, error) {
-	x, err := a.materialSession(ctx, tx)
-	if err != nil {
-		return nil, ErrForbidden
-	}
-	all, err := x.approvalTickets(id)
-	if err != nil || len(all) != 1 {
-		return nil, ErrForbidden
-	}
-	t := all[0]
-	if t.owners == nil || t.row.ApprovalState != "PENDING" || t.entryStore(t.body.Object) != t.body.Store {
-		return nil, ErrForbidden
-	}
-	return t, nil
 }
 
 // nameGrant 池内的单一来源必须仍覆盖完整候选组，不能继承旧授权或给直接来源添代理。
