@@ -45,9 +45,14 @@ type keyResealReceipt struct {
 
 // resealRow 是单批重封所需的最小定位和行版本。
 type resealRow struct {
-	ID      int64  // 密文行。
-	UID     string // 不可变编号。
-	Version int64  // 当前行版本。
+	ID      int64  `json:"id"`      // 密文行。
+	UID     string `json:"uid"`     // 不可变随机编号。
+	Version int64  `json:"version"` // 当前行版本。
+}
+
+// resealPlan 保存首次选定的有序行，空批次与缺少计划的旧历史明确区分。
+type resealPlan struct {
+	Rows []resealRow `json:"rows"` // 固定行号、随机标识和版本，不含密文或原值。
 }
 
 // resealTarget 是已校验的范围和批次参数。
@@ -241,8 +246,8 @@ func (r resealRun) process() (keyResealReceipt, error) {
 	}
 	receipt := keyResealReceipt{TenantID: r.scope.Edition.Tenant, Item: r.scope.Edition.Item, OldVersion: r.scope.Edition.Version,
 		Pending: pending, Remaining: pending.Inline, NextAfterID: r.target.AfterID, Done: pending.Inline == 0, Executed: maintExecute(r.io.Env)}
-	// 默认或没有待重封库内件时不进入写路径。
-	if !receipt.Executed || pending.Inline == 0 {
+	// 最后一件已换版时仍须给未完成的请求补写回执。
+	if !receipt.Executed || pending.Inline == 0 && r.history.started() == nil {
 		return receipt, nil
 	}
 	if err = r.execute(pending, &receipt); err != nil {
@@ -251,87 +256,71 @@ func (r resealRun) process() (keyResealReceipt, error) {
 	return receipt, nil
 }
 
-// execute 续跑已有请求或新建开始历史，处理一个批次并登记累计进度。
+// execute 同号只处理首次选中的行，最后一件已提交时直接补齐完成事件。
 func (r resealRun) execute(pending data.RetirementBlocked, receipt *keyResealReceipt) error {
-	started, prior, err := r.start(pending)
+	id, progress, err := r.start(pending)
+	if err != nil || progress.Batch == nil || progress.PendingBlock == nil {
+		return errMaintGate
+	}
+	if err = r.advance(id, &progress); err != nil {
+		return errMaintGate
+	}
+	// 累计件数和游标来自与换版同事务保存的进度。
+	receipt.Pending, receipt.Resealed, receipt.NextAfterID = *progress.PendingBlock, progress.Processed, progress.NextAfterID
+	receipt.Remaining, err = r.remaining()
 	if err != nil {
 		return errMaintGate
 	}
-	// 续跑沿用首次请求的盘点口径和已完成数量。
-	if prior.PendingBlock != nil {
-		receipt.Pending = *prior.PendingBlock
-	}
-	if err = r.advance(started, prior, receipt); err != nil {
-		return errMaintGate
-	}
-	return r.finish(started, prior, *receipt)
+	receipt.Done = receipt.Remaining == 0
+	progress.Remaining, progress.Done, progress.Batch = receipt.Remaining, receipt.Done, nil
+	return recordMaintEvent(r.ctx, r.db.Client, r.event("COMPLETED", progress))
 }
 
-// advance 处理游标之后的一个批次，批中失败时把已处理数量写回开始历史。
-func (r resealRun) advance(started int64, prior maintEventDetails, receipt *keyResealReceipt) error {
-	query := resealQuery{db: r.db.Client, edition: r.scope.Edition, after: r.target.AfterID, limit: r.target.Batch}
-	rows, err := query.fetch(r.ctx)
-	if err != nil {
+// advance 严格按原批次顺序推进，已提交的前缀即逐件完成记录。
+func (r resealRun) advance(id int64, progress *maintEventDetails) error {
+	rows := progress.Batch.Rows
+	if progress.Processed < 0 || progress.Processed > len(rows) || len(rows) > r.target.Batch {
 		return errMaintGate
 	}
-	next, count, err := resealRows(r.ctx, r.repo, r.scope.Edition, rows)
-	if err != nil {
-		r.saveProgress(started, prior, count)
-		return errMaintGate
+	edition := r.scope.Edition
+	for _, row := range rows[progress.Processed:] {
+		ref := data.SecretRef{Tenant: edition.Tenant, ID: row.ID, UID: row.UID, Item: edition.Item, Version: row.Version}
+		// 只有单件换版与进度均提交成功才继续下一件。
+		_, err := r.repo.ResealWithProgress(r.ctx, ref, edition.Version, func(client *ent.Client) error {
+			progress.Processed++
+			progress.NextAfterID = row.ID
+			return updateMaintEventDetails(r.ctx, client, id, *progress)
+		})
+		if err != nil {
+			return errMaintGate
+		}
 	}
-	// 完成与否只看处理后的库内真实剩余，跳过的更早旧版行如实计为剩余。
-	receipt.Resealed, receipt.NextAfterID = prior.Processed+count, next
-	remaining, err := r.remaining()
-	if err != nil {
-		return errMaintGate
-	}
-	receipt.Remaining, receipt.Done = remaining, remaining == 0
 	return nil
 }
 
-// start 复用已有开始历史或登记开始事件，返回事件编号和上次进度。
+// start 首次请求先固化选中行，之后只从原开始事件恢复。
 func (r resealRun) start(pending data.RetirementBlocked) (int64, maintEventDetails, error) {
 	if row := r.history.started(); row != nil {
 		detail, err := maintDetailsOf(row)
-		if err != nil {
-			return 0, maintEventDetails{}, errMaintGate
-		}
-		return row.ID, detail, nil
+		return row.ID, detail, err
 	}
-	detail := maintEventDetails{BindingID: r.actor.BindingID, RequestDigest: r.target.Digest, Item: r.scope.Edition.Item,
-		Version: r.scope.Edition.Version, Pending: pending.Inline, PendingBlock: &pending}
-	id, err := createMaintEvent(r.ctx, r.db.Client, r.event("STARTED", detail))
+	query := resealQuery{db: r.db.Client, edition: r.scope.Edition, after: r.target.AfterID, limit: r.target.Batch}
+	rows, err := query.fetch(r.ctx)
 	if err != nil {
 		return 0, maintEventDetails{}, errMaintGate
 	}
-	return id, detail, nil
+	// 固定原始盘点、起点和本批行版本，不在重试时重新选行。
+	detail := maintEventDetails{BindingID: r.actor.BindingID, RequestDigest: r.target.Digest, Item: r.scope.Edition.Item,
+		Version: r.scope.Edition.Version, Pending: pending.Inline, PendingBlock: &pending,
+		Batch: &resealPlan{Rows: rows}, NextAfterID: r.target.AfterID}
+	id, err := createMaintEvent(r.ctx, r.db.Client, r.event("STARTED", detail))
+	return id, detail, err
 }
 
 // event 组装当前请求的一条最小化维护历史。
 func (r resealRun) event(outcome string, detail maintEventDetails) maintEvent {
 	return maintEvent{TenantID: r.scope.Edition.Tenant, BookID: r.actor.BookID, RequestKey: r.scope.Operator.RequestKey,
 		Action: maintResealAction, ObjectKey: maintKeyObject(r.scope.Edition), Outcome: outcome, Actor: r.actor, Details: detail}
-}
-
-// saveProgress 在批中失败时保留已处理数量，供同请求续跑如实累计。
-func (r resealRun) saveProgress(id int64, prior maintEventDetails, added int) {
-	detail := prior
-	detail.Processed += added
-	_ = updateMaintEventDetails(r.ctx, r.db.Client, id, detail)
-}
-
-// finish 更新开始进度并登记完成回执，供同号重放直接返回原结果。
-func (r resealRun) finish(id int64, prior maintEventDetails, receipt keyResealReceipt) error {
-	progress := prior
-	progress.Processed = receipt.Resealed
-	progress.Remaining, progress.NextAfterID, progress.Done = receipt.Remaining, receipt.NextAfterID, receipt.Done
-	if updateMaintEventDetails(r.ctx, r.db.Client, id, progress) != nil {
-		return errMaintGate
-	}
-	detail := maintEventDetails{BindingID: r.actor.BindingID, RequestDigest: r.target.Digest, Item: r.scope.Edition.Item,
-		Version: r.scope.Edition.Version, Pending: receipt.Pending.Inline, PendingBlock: &receipt.Pending,
-		Processed: receipt.Resealed, Remaining: receipt.Remaining, NextAfterID: receipt.NextAfterID, Done: receipt.Done}
-	return recordMaintEvent(r.ctx, r.db.Client, r.event("COMPLETED", detail))
 }
 
 // remaining 按与待重封同一条件统计库内真实剩余旧版行，不受游标影响。
@@ -358,19 +347,4 @@ func (q resealQuery) fetch(ctx context.Context) ([]resealRow, error) {
 		out = append(out, resealRow{ID: v.ID, UID: v.UID, Version: v.Version})
 	}
 	return out, nil
-}
-
-// resealRows 逐件调用既有 Reseal，每件单独提交，失败保留已完成进度。
-func resealRows(ctx context.Context, repo data.SecretRepo, e data.KeyEdition, rows []resealRow) (int64, int, error) {
-	var next int64
-	var count int
-	for _, row := range rows {
-		ref := data.SecretRef{Tenant: e.Tenant, ID: row.ID, UID: row.UID, Item: e.Item, Version: row.Version}
-		// 单件失败立即停止，已提交件由原版本过滤自动跳过。
-		if _, err := repo.Reseal(ctx, ref, e.Version); err != nil {
-			return next, count, err
-		}
-		next, count = row.ID, count+1
-	}
-	return next, count, nil
 }

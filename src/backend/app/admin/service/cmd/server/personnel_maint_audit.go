@@ -21,6 +21,7 @@ type maintEventDetails struct {
 	Item          string                  `json:"item,omitempty"`          // 资料用途。
 	Version       int32                   `json:"version,omitempty"`       // 旧密钥版本。
 	Pending       int                     `json:"pending,omitempty"`       // 处理前待核数量。
+	Batch         *resealPlan             `json:"batch,omitempty"`         // 重封原批次的固定行序，前 Processed 件已提交。
 	Processed     int                     `json:"processed,omitempty"`     // 本请求累计实际处理数量。
 	Kind          string                  `json:"kind,omitempty"`          // 转换来源类别。
 	Row           int64                   `json:"row,omitempty"`           // 转换来源记录。
