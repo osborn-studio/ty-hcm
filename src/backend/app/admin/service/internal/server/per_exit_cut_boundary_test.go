@@ -21,12 +21,7 @@ func TestPERExitCutInventoryMissing(t *testing.T) {
 	id, login := a.newExitReader(t)
 	a.issue52(t)
 	a.unverifyExitInventory(t)
-	q := directRequest(t, a.fixture, id, "GRANT")
-	q["itemId"], q["until"] = "per.roster", time.Now().UTC().AddDate(0, 0, 10).Format(time.RFC3339)
-	q["dateTo"] = time.Now().UTC().AddDate(0, 0, 8).Format(time.DateOnly)
-	directCommit(t, a.fixture, q)
-	row := a.db.Client.HcmDirectGrant.Query().Where(g.UserID(id)).OnlyX(a.ctx)
-	pendingSource(t, a.fixture, "DIRECT_GRANT", row.ID)
+	a.pendingReaderGrant(t, id)
 	// 两次请求使用完全相同的凭据，只有工作截止发生变化。
 	user, _ := a.loginHTTP(t, login)
 	checkPERProjection(t, user.call(t, perCapabilitiesPath, nil, 200), "roster")
@@ -64,4 +59,15 @@ func (a *exitCut52) foreignCutLink(t *testing.T) *ent.HcmPerAccessLink {
 		SetRequestDigest(strings.Repeat("d", 64)).SetOutcome("COMPLETED").SetResultRef(fmt.Sprint(row.ID)).SaveX(ctx)
 	return db.HcmPerAccessLink.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetEmploymentID(a.job.ID).
 		SetKind("ASSIGNMENT").SetGrantRowID(row.ID).SetCommandID(cmd.ID).SetProofRef("foreign-cut").SaveX(ctx)
+}
+
+// pendingReaderGrant 从平台直授入口生成一项未清点的存量来源。
+func (a *formalExit52) pendingReaderGrant(t *testing.T, id int64) {
+	t.Helper()
+	q := directRequest(t, a.fixture, id, "GRANT")
+	q["itemId"], q["until"] = "per.roster", time.Now().UTC().AddDate(0, 0, 10).Format(time.RFC3339)
+	q["dateTo"] = time.Now().UTC().AddDate(0, 0, 8).Format(time.DateOnly)
+	directCommit(t, a.fixture, q)
+	row := a.db.Client.HcmDirectGrant.Query().Where(g.UserID(id)).OnlyX(a.ctx)
+	pendingSource(t, a.fixture, "DIRECT_GRANT", row.ID)
 }

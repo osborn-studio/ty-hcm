@@ -91,10 +91,12 @@ const accessDecision = "CASE WHEN " + verifiedTenant + "o.tenant_id) THEN (" + Q
 	") WHEN " + overduePerson + " THEN " + qualifiedWork + " ELSE true END"
 
 // overduePerson 按成员当前实名绑定找全同企业工作，包括尚未清点、没有任何来源链接的原件。
+// 数据库约束只允许旧档直接指向同企业有效根。这里只比较根，授权证明仍逐项核验工作原人。
 const overduePerson = `EXISTS (
  SELECT FROM sys_memberships m JOIN hcm_person_binding a ON a.user_id=m.user_id AND a.ended_at IS NULL
  JOIN hcm_per_person p ON (p.tenant_id,p.person_key)=(m.tenant_id,a.person_key)
- JOIN hcm_per_employment j ON (j.tenant_id,j.person_id)=(p.tenant_id,p.id)
+ JOIN hcm_per_person owner ON owner.tenant_id=p.tenant_id AND coalesce(owner.canonical_id,owner.id)=coalesce(p.canonical_id,p.id)
+ JOIN hcm_per_employment j ON (j.tenant_id,j.person_id)=(owner.tenant_id,owner.id)
  JOIN hcm_per_exit_current x ON (x.tenant_id,x.employment_id)=(j.tenant_id,j.id)
  JOIN hcm_book z ON (z.tenant_id,z.id)=(x.tenant_id,x.book_id)
  WHERE (m.tenant_id,m.id)=(o.tenant_id,o.member_id) AND x.closed_at IS NULL
