@@ -30,6 +30,10 @@ func (w SelfWrite) saveForm(ctx context.Context, tx *ent.Tx, f EntryForm) error 
 	if err := w.merge(f); err != nil {
 		return err
 	}
+	// 恢复在职后，已补齐的系统缺件不再开放重复填写。
+	if f.shared && f.Mode == "SELF" && !f.Content.Retake {
+		f.Content.finishSharedPhotos()
+	}
 	// 修改后关联核验逐项失效，不可再用旧原件结论。
 	k := entryReviewScope{tenant: int64(w.Session.Tenant), book: w.Session.Book, revision: w.Target.Revision}
 	if err := k.invalidateItems(ctx, tx, w.Values); err != nil {
