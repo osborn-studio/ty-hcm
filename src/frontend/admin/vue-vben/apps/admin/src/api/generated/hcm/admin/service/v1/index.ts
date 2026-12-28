@@ -4165,6 +4165,7 @@ export type hcmservicev1_EntryMaterialViewAck = {
 
 // 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
 export type hcmservicev1_EntryItemVerifyRequest = {
+  expired?: boolean;
   explanation: string | undefined;
   generation: number | undefined;
   item: string | undefined;

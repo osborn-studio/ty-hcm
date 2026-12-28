@@ -34,6 +34,7 @@ type itemInput struct {
 	pass           bool                   // 通过或退回
 	verified       bool                   // 已人工对照
 	otherOwner     bool                   // 已确认他人卡
+	expired        *bool                  // 有效期项须显式选择是否已过期
 	ownerConfirmed bool                   // 已向本人核实无印名卡
 }
 
@@ -85,13 +86,13 @@ func parseItemInput(q *api.EntryItemVerifyRequest) (itemInput, error) {
 	}
 	return itemInput{target: target, item: q.GetItem(), requestID: q.GetRequestId(), readKey: q.GetReadKey(), note: note,
 		generation: q.GetGeneration(), pass: q.GetPass(), verified: q.GetVerified(),
-		otherOwner: q.GetOtherOwner(), ownerConfirmed: q.GetOwnerConfirmed()}, nil
+		otherOwner: q.GetOtherOwner(), ownerConfirmed: q.GetOwnerConfirmed(), expired: q.Expired}, nil
 }
 
 // verifyItemSummary 同请求号下业务字段必须完全一致，重试才能回读原受理。
 func verifyItemSummary(in itemInput) string {
 	raw, _ := json.Marshal([]any{in.target.Case, in.target.Revision, in.target.Version, in.target.Epoch, in.item, in.generation,
-		in.pass, in.verified, in.readKey, in.note, in.otherOwner, in.ownerConfirmed})
+		in.pass, in.verified, in.readKey, in.note, in.otherOwner, in.ownerConfirmed, in.expired})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
@@ -155,12 +156,23 @@ func (run itemApply) check(actor ReviewActor, state directory.VerifyState) error
 		return roles.ErrInvalid
 	}
 	rule := entryRuleFromState(state, actor)
-	return rule.Check(actor, run.itemCheck(actor))
+	p := run.itemCheck(actor)
+	reading, err := run.recognition()
+	if err != nil {
+		return err
+	}
+	p.Recognition = reading
+	return rule.Check(actor, p)
 }
 
 // inputValid 手机只带说明，材料按有无原件区分查看凭据或密封说明。
 func (run itemApply) inputValid() bool {
+	if run.in.item != "identity.expiry" && run.in.expired != nil {
+		return false
+	}
 	switch run.in.item {
+	case "identity.expiry":
+		return run.in.readKey != "" && (!run.in.pass || run.in.expired != nil)
 	case "phone":
 		return run.in.note != "" && run.in.readKey == ""
 	case "bank.holder":
@@ -178,7 +190,7 @@ func (run itemApply) inputValid() bool {
 // itemCheck 把已验证输入映射为规则层的项核验凭据。
 func (run itemApply) itemCheck(actor ReviewActor) ItemCheck {
 	return ItemCheck{Field: run.in.item, Generation: run.in.generation, SeenBy: actor.Stamp(), Proof: 1, At: run.work.Now,
-		Recognition: "MANUAL", Verified: run.in.verified, Pass: run.in.pass, Explanation: run.in.note,
+		ExpiredChoice: run.in.expired, Verified: run.in.verified, Pass: run.in.pass, Explanation: run.in.note,
 		OtherOwner: run.in.otherOwner, OwnerConfirmed: run.in.ownerConfirmed}
 }
 
@@ -203,7 +215,7 @@ func (run itemApply) persist(rights directory.VerifyRights, state directory.Veri
 
 // decision 按项目来源生成凭据引用：手机密封说明，其余回查本次展示记录。
 func (run itemApply) decision(state directory.VerifyState, command int64) (data.EntryItemDecision, error) {
-	d := data.EntryItemDecision{Key: run.in.item, Generation: run.in.generation, Pass: run.in.pass}
+	d := data.EntryItemDecision{Expired: run.in.expired, Key: run.in.item, Generation: run.in.generation, Pass: run.in.pass}
 	if run.in.item == "phone" {
 		return run.phoneDecision(d, command)
 	}
@@ -309,8 +321,7 @@ func entryRuleFromState(state directory.VerifyState, actor ReviewActor) EntryVer
 	v := EntryVerification{LoginUnavailable: state.LoginUnavailable, Stage: state.Stage, Mode: state.Mode, Start: state.Start,
 		Version: state.Version, Owner: actor.Stamp(), Registration: state.Registration, Materials: state.Materials,
 		DuplicateClear: state.DuplicateClear, Generations: state.Generations, Results: map[string]ItemResult{}}
-	// 当前记录有日期来源时按实际截止日判断；无来源时保持不误判已过期。
-	v.ValidThrough = state.Start
+	// 未存到期日，逐项核验只采信本次明确选择。
 	for _, r := range state.Results {
 		if r.Generation != state.Generations[r.Item] {
 			continue

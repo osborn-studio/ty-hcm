@@ -509,6 +509,7 @@ type EntryItemVerifyRequest struct {
 	Explanation    string                 `protobuf:"bytes,8,opt,name=explanation,proto3" json:"explanation,omitempty"`                               // 退回原因或例外说明
 	OtherOwner     bool                   `protobuf:"varint,9,opt,name=other_owner,json=otherOwner,proto3" json:"other_owner,omitempty"`              // 已确认为他人卡，只能退回
 	OwnerConfirmed bool                   `protobuf:"varint,10,opt,name=owner_confirmed,json=ownerConfirmed,proto3" json:"owner_confirmed,omitempty"` // 已向本人核实无印名卡
+	Expired        *bool                  `protobuf:"varint,11,opt,name=expired,proto3,oneof" json:"expired,omitempty"`                               // 证件有效期通过时必选，已过期须附核实情况及原因
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -609,6 +610,13 @@ func (x *EntryItemVerifyRequest) GetOtherOwner() bool {
 func (x *EntryItemVerifyRequest) GetOwnerConfirmed() bool {
 	if x != nil {
 		return x.OwnerConfirmed
+	}
+	return false
+}
+
+func (x *EntryItemVerifyRequest) GetExpired() bool {
+	if x != nil && x.Expired != nil {
+		return *x.Expired
 	}
 	return false
 }
@@ -1284,7 +1292,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x19\n" +
 	"\basset_id\x18\x02 \x01(\tR\aassetId\x12\x18\n" +
 	"\aedition\x18\x03 \x01(\tR\aedition\x12\x19\n" +
-	"\bread_key\x18\x04 \x01(\tR\areadKey\"\xdd\x02\n" +
+	"\bread_key\x18\x04 \x01(\tR\areadKey\"\x88\x03\n" +
 	"\x16EntryItemVerifyRequest\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x1d\n" +
 	"\n" +
@@ -1300,7 +1308,10 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\vother_owner\x18\t \x01(\bR\n" +
 	"otherOwner\x12'\n" +
 	"\x0fowner_confirmed\x18\n" +
-	" \x01(\bR\x0eownerConfirmed\"\xa4\x01\n" +
+	" \x01(\bR\x0eownerConfirmed\x12\x1d\n" +
+	"\aexpired\x18\v \x01(\bH\x00R\aexpired\x88\x01\x01B\n" +
+	"\n" +
+	"\b_expired\"\xa4\x01\n" +
 	"\x1aEntryDisputeResolveRequest\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x1d\n" +
 	"\n" +
@@ -1425,6 +1436,7 @@ func file_hcm_service_v1_personnel_verify_proto_init() {
 		return
 	}
 	file_hcm_service_v1_platform_proto_init()
+	file_hcm_service_v1_personnel_verify_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

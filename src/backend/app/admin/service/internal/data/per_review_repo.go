@@ -37,6 +37,7 @@ type EntryReviewCommand struct {
 
 // EntryItemDecision 上游逐项核验和核看后给出的不可变凭据。
 type EntryItemDecision struct {
+	Expired    *bool  // 人工明确选择的证件有效期结论
 	Key        string // 核验字段
 	Generation int32  // 本次核验代
 	Proof      int64  // 证据引用，按 ProofKind 解释为证据、核看记录或密封核实说明

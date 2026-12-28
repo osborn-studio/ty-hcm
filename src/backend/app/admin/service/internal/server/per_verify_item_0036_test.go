@@ -111,7 +111,11 @@ func itemTarget36(t *testing.T, o *originals21) object {
 
 // itemRequest36 组装逐项核验请求，默认通过并已人工核对。
 func itemRequest36(target object, item string, generation int32) object {
-	return object{"target": target, "requestId": rand.Text(), "item": item, "generation": generation, "pass": true, "verified": true}
+	q := object{"target": target, "requestId": rand.Text(), "item": item, "generation": generation, "pass": true, "verified": true}
+	if item == "identity.expiry" {
+		q["expired"] = false
+	}
+	return q
 }
 
 // viewKey36 取得当前证件原件的核验查阅键并确认已展示。

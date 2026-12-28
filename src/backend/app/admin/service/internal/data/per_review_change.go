@@ -282,6 +282,14 @@ func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 // row 核验人和实际命令由上层身份锁确定，原件说明一律只存引用。
 func (q EntryReviewCommand) row(tx *ent.Tx, item EntryItemDecision) *ent.HcmPerReviewCreate {
 	b := q.rowBase(tx, item)
+	// 只保存人工判断，不推算证件到期日期。
+	if item.Key == "identity.expiry" && item.Expired != nil {
+		status := "CURRENT"
+		if *item.Expired {
+			status = "EXPIRED"
+		}
+		b.SetPhotoState(status)
+	}
 	q.rowEvidence(b, item)
 	return q.rowVerdict(b, item)
 }
