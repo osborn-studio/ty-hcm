@@ -46,10 +46,8 @@ func formalProxy0036(t *testing.T) (*formal0037, *intake0035) {
 	d := x.register0037(t)
 	require.Equal(t, "PROXY", d.FillMode)
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	v := &intake0035{originals21: o, ctx: x.ctx}
 	v.store.Session = proxyActor0036(t, v.reader)
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
 	return x, v
 }
 

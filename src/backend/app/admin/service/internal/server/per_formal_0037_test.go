@@ -18,6 +18,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -144,8 +145,10 @@ func (x *formal0037) policies0037(t *testing.T) {
 	x.confirmDraft11(t, x.maker, x.checkerHR, d)
 	// 与登记、密封、核验及审批共用企业，不直接注入审批核看结论。
 	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON")
-	x.store = data.SecretRepo{DB: x.db.Client, Keys: x.keys.Tenant(1), Jobs: photoJobs0035()}
-	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
+	// 正式构造器连接本人入口、受控用途和临时件互斥，测试仅提供合成企业目录。
+	x.http = server.NewPersonnelHTTP(x.platform, x.db.Client, x.keys)
+	x.reader.http, x.checker.http = x.http, x.http
+	x.store = x.platform.Materials(1)
 	x.platform.ApprovalViews = nil
 	if x.db.Client.HcmPerPolicy.Query().Where(hcmperpolicy.StateNEQ("CONFIRMED")).ExistX(x.ctx) {
 		t.Fatal("正式政策之外还出现了其他来源")

@@ -150,7 +150,7 @@ func (f *retentionBatch) applications(ctx context.Context, tx *ent.Tx, ids []int
 // results 作废取正式修订，已批未入职和异常终止取执行实际结束时间。
 func (f *retentionBatch) results(ctx context.Context, tx *ent.Tx, ids []int64) error {
 	revisions, err := tx.HcmRevision.Query().Where(r.TenantID(f.tenant), r.IDIn(ids...)).
-		Select(r.FieldID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldSubjectKey, r.FieldApprovalState, r.FieldDecidedAt, r.FieldUpdatedAt, r.FieldFormKey, r.FieldAcceptNo).All(ctx)
+		Select(r.FieldID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldSubjectKey, r.FieldApprovalState, r.FieldSubmittedAt, r.FieldDecidedAt, r.FieldUpdatedAt, r.FieldFormKey, r.FieldAcceptNo).All(ctx)
 	if err != nil {
 		return err
 	}
@@ -177,6 +177,15 @@ func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 		if !f.matches(v, doc) {
 			return PurgePending
 		}
+	}
+	return f.classifySource(v, doc, clock)
+}
+
+// classifySource 不同原件与业务关联分别使用自己的计期依据。
+func (f *retentionBatch) classifySource(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, clock per.RetentionClock) PurgeDecision {
+	// 启用上级的原批只在本次独立核对的原始截止内可用。
+	if doc != nil && doc.Kind == "REVIEW" {
+		return f.openingSource(v, doc)
 	}
 	// 已建工作使用本次工作的期限，其他公司的申请另算。
 	if id := workID(v, doc); id != 0 {
@@ -231,10 +240,7 @@ func (f *retentionBatch) applicationEnd(doc *ent.HcmPerDocket) (*time.Time, bool
 		if action == nil || action.BookID != doc.BookID || action.HandlerCode != "PER_ENTRY" || rev.AcceptNo == nil {
 			return nil, false
 		}
-		if action.State == "TERMINATED" {
-			return action.FinishedAt, action.FinishedAt != nil && (doc.Stage == "TERMINATED" || doc.Stage == "CANCELLED")
-		}
-		return nil, (action.State == "READY" || action.State == "BLOCKED") && continuingEntry(doc.Stage)
+		return executionEnd(doc, action)
 	case "DRAFT", "RETURNED", "WITHDRAWN", "PENDING", "BLOCKED":
 		return nil, !exists && continuingEntry(doc.Stage)
 	}
@@ -279,4 +285,27 @@ func continuingEntry(stage string) bool {
 		return true
 	}
 	return false
+}
+
+// openingSource 限定在待核启用名单的本修订，不能借其他单据延长原批时限。
+func (f *retentionBatch) openingSource(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) PurgeDecision {
+	r := f.revisions[doc.RevisionID]
+	if doc.Stage != "REVIEW" || r.FormKey != "review" || r.ApprovalState != "PENDING" || r.SubmittedAt == nil ||
+		v.ScopeKey != "opening:"+strconv.FormatInt(r.ID, 10) || v.DueAt == nil || !f.at.Before(*v.DueAt) ||
+		v.DueAt.After(r.SubmittedAt.Add(24*time.Hour)) {
+		return PurgePending
+	}
+	return PurgeKeep
+}
+
+// executionEnd 按原执行的实际回执区分终止、查验中和等待到岗。
+func executionEnd(doc *ent.HcmPerDocket, action *ent.HcmExecution) (*time.Time, bool) {
+	if action.State == "TERMINATED" {
+		return action.FinishedAt, action.FinishedAt != nil && (doc.Stage == "TERMINATED" || doc.Stage == "CANCELLED")
+	}
+	// 已亲验的本地入职在已受理尝试内重验原件，未收到回执前不得提前到期。
+	if action.State == "CHECKING" {
+		return nil, doc.Stage == "ARRIVAL" && action.FinishedAt == nil
+	}
+	return nil, (action.State == "READY" || action.State == "BLOCKED") && continuingEntry(doc.Stage)
 }

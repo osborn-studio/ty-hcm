@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"strings"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
@@ -48,7 +49,7 @@ func verifyScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int
 // readScopes 跨人原件和不同用途混合附件必须保全并切换到独立副本才能继续使用。
 func readScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, ids []int64) (map[SecretLink]per.PurgeScope, error) {
 	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(links[0].Tenant), u.SecretIDIn(ids...)).
-		Select(u.FieldSecretID, u.FieldSubjectKey).All(ctx)
+		Select(u.FieldSecretID, u.FieldSubjectKey, u.FieldScopeKey).All(ctx)
 	if err != nil {
 		return nil, errSecretFault
 	}
@@ -88,8 +89,19 @@ func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAss
 			scope.Mixed = true
 		}
 	}
+	return classifyReadScope(link, uses, file, scope)
+}
+
+// classifyReadScope 识别已批准内容类别，未知用途保持拒绝。
+func classifyReadScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAsset, scope per.PurgeScope) (per.PurgeScope, bool) {
 	// 证件槽位须有归档材料证明。
 	switch link.Item {
+	case "TEMP":
+		// 仅独立的启用名单原批可核期，其他临时件保持关闭。
+		return scope, len(uses) == 1 && file == nil && strings.HasPrefix(uses[0].ScopeKey, "opening:")
+	case "REASON":
+		// 本单代录和本人异议说明只允许单一已核用途，不通用放行附件。
+		return scope, len(uses) == 1 && file == nil && uses[0].ScopeKey == "entry/proxy"
 	case "OFFER", "NAME", "PHONE", "PROFILE", "NOTE":
 		// 结构化字段仍逐份核期。不能把它们归为证卡、跨人混件或附件。
 		return scope, len(uses) > 0 && file == nil && !scope.Mixed

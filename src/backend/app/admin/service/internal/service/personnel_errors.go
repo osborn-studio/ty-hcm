@@ -23,9 +23,19 @@ func personnelFailure(err error) error {
 	return e.WithMetadata(map[string]string{"traceId": trace})
 }
 
+// errEntryDocument 不回显未核的证件类型和号码。
+var errEntryDocument = errors.New("证件类型尚未配置核验规则或号码不符合规则，请核对后联系 HR")
+
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
+	var missing MissingEntryFields
+	if errors.As(err, &missing) {
+		return kerr.BadRequest("PER_INVALID", missing.message())
+	}
+	// 先处理可说明的本人资料错误，再交给通用状态映射。
 	switch {
+	case errors.Is(err, errEntryDocument):
+		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
@@ -34,6 +44,7 @@ func personnelStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):
 		return kerr.Conflict("PER_CONFLICT", "原审批步骤已停用，请重新发布审批规则。")
+		// 停用的旧入口仍保留原请求号查验提示。
 	case errors.Is(err, directory.ErrLegacyDisabled):
 		return kerr.Conflict("PER_LEGACY_DISABLED", "旧入口已停用，请使用新流程。已受理请求可按原请求号回查。")
 	default:

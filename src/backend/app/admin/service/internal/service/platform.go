@@ -32,14 +32,15 @@ type Management struct {
 
 // Platform 所有方法复用同一会话管理器和角色仓储。
 type Platform struct {
-	Materials      func(int64) data.SecretRepo // 按已选企业提供独立密钥和用途守卫。
-	Database       *ent.Client                 // 本人入口的独立事务，不使用普通选账锁。
-	ApprovalViews  directory.ApprovalViews     // 批次 3 接入材料服务，未接入时不认定核看。
-	legacyDisabled bool                        // 启动时固定的旧入口切换状态
-	recognition    LocalRecognition            // 启动时装配的本机识别配置
-	directory      *directory.Store            // 通用目录
-	authority      *adminchange.Store          // 管理员变更
-	allocations    *allocation.Store           // 业务上限与成员授权
+	EntryDocuments func(kind, number string) bool // 仅装配已批准的非居民证件规则，未装配时拒绝。
+	Materials      func(int64) data.SecretRepo    // 按已选企业提供独立密钥和用途守卫。
+	Database       *ent.Client                    // 本人入口的独立事务，不使用普通选账锁。
+	ApprovalViews  directory.ApprovalViews        // 批次 3 接入材料服务，未接入时不认定核看。
+	legacyDisabled bool                           // 启动时固定的旧入口切换状态
+	recognition    LocalRecognition               // 启动时装配的本机识别配置
+	directory      *directory.Store               // 通用目录
+	authority      *adminchange.Store             // 管理员变更
+	allocations    *allocation.Store              // 业务上限与成员授权
 	auth           *identity.Manager
 	roles          *roles.Store    // 平台角色
 	accounts       *accounts.Store // 企业账号

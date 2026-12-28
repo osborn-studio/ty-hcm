@@ -61,7 +61,6 @@ func (x *formal0037) identify0037(tx *ent.Tx, a *data.EntryRegistration) error {
 	}
 	d := x.prior.source
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	q, err := o.store.EntryCandidate(x.ctx, tx, d)
 	if err != nil {
 		return fmt.Errorf("原件匹配 %w", err)

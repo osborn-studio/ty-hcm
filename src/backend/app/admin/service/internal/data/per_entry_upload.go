@@ -29,10 +29,10 @@ func (m EntryMaterials) uploadGuard(ctx context.Context, tx *ent.Tx, p UploadPla
 	if err != nil {
 		return err
 	}
-	if p.Actor != f.actor || !f.CanEdit(photoKey(p)) || !f.Content.nextAsset(p) {
+	if f.NeedsRetake() || p.Actor != f.actor || !f.CanEdit(photoKey(p)) {
 		return roles.ErrConflict
 	}
-	return nil
+	return f.verifyEdition(ctx, tx, p)
 }
 
 // photoKey 卡片、证件和两项材料只允许按自己的字段范围写入。
@@ -122,7 +122,7 @@ func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) err
 	if err != nil || f.row.SubjectKey != u.use.Subject || f.row.CompanyKey != u.use.Company {
 		return roles.ErrConflict
 	}
-	if err = u.replace(ctx, tx, f.Content.previous(p)); err != nil {
+	if err = f.Content.withdrawPhotos(ctx, tx, p); err != nil {
 		return err
 	}
 	f.Content.place(u.original(x), p.Sequence)
@@ -130,13 +130,22 @@ func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) err
 	if err = m.persist(ctx, tx, f); err != nil {
 		return err
 	}
+	return m.attachReceipt(ctx, tx, f, x)
+}
+
+// attachReceipt 只在归单事务内确认新版本与回执。
+func (m EntryMaterials) attachReceipt(ctx context.Context, tx *ent.Tx, f *materialForm, x UploadedAsset) error {
 	// 审计只引用本次已成功换版的原单。
 	cmd, err := tx.HcmCommand.Get(ctx, m.Command)
 	if err != nil {
 		return err
 	}
 	f.row.Version++
-	return entryAudit(ctx, tx, cmd, f.row)
+	if err = entryAudit(ctx, tx, cmd, f.row); err != nil {
+		return err
+	}
+	// 归单和重试定位必须在同一事务提交。
+	return tx.HcmCommand.UpdateOneID(m.Command).SetResultRef(fmt.Sprintf("asset:%d:%d", x.ID, x.Edition)).Exec(ctx)
 }
 
 // previous 证件正反面各自计版，其他证件按序号定位。
