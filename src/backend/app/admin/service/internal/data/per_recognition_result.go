@@ -40,6 +40,10 @@ func (r RecognitionRepo) photo(ctx context.Context, l per.PhotoLease) ([]byte, e
 	if l.Manual || l.Job.Engine == "MANUAL" || r.Store.Authorize == nil {
 		return nil, errSecret
 	}
+	// 取图前再核一次，领取后用途密钥被撤走时已领取的租约也不解密。
+	if r.materials(l.Job) != nil {
+		return nil, errSecret
+	}
 	t, err := r.open(ctx, l.Job, "PHOTO")
 	if err != nil {
 		return nil, errSecret

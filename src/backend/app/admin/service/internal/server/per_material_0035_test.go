@@ -50,7 +50,10 @@ func (a *approvalEnv) openIntake0035(t *testing.T, draft object) *intake0035 {
 	o.d = db.HcmPerDocket.UpdateOne(o.d).SetWriterRef(writer).SetFillMode("SELF").SetStage("FILL").SetEffectiveOn(time.Now().UTC()).SetAllowedFields(raw).AddVersion(1).SaveX(ctx)
 	self.Page.Version = o.d.Version
 	o.platform.ApprovalViews = nil
-	keys := keys0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING")
+	// 保留登记行，需要裁剪用途的识别用例可从同一组密钥派生密钥簿。
+	o.keyRows = keyRows0034(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING")
+	keys, err := data.NewSecretKeys(o.keyRows)
+	ensure(t, err)
 	o.store = data.SecretRepo{DB: db, Keys: keys, Session: self.Actor, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
 	o.store.Jobs = photoJobs0035()
 	o.platform.Materials = func(int64) data.SecretRepo { return o.store }

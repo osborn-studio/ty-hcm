@@ -23,8 +23,9 @@ import (
 // originals21 从已登录的实际服务取授权和处理人。
 type originals21 struct {
 	*approvalEnv
-	store data.SecretRepo   // 隔离密钥和同一个连接池。
-	d     *ent.HcmPerDocket // 当前登记。
+	store   data.SecretRepo   // 隔离密钥和同一个连接池。
+	keyRows []data.SecretKey  // 本例合成密钥登记行，供裁剪用途的用例派生密钥簿。
+	d       *ent.HcmPerDocket // 当前登记。
 	file  per.Original      // 最新受控引用。
 	body  []byte            // 随机像素。
 }
