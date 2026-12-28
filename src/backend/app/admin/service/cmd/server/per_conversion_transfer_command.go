@@ -73,13 +73,8 @@ type conversionItemReceipt struct {
 
 // conversionReject 只列出被拒清单项的安全定位和原因分类。
 type conversionReject struct {
-	Position int    `json:"position"`       // 原清单序号，从一开始。
-	Kind     string `json:"kind"`           // 原对象类别。
-	Row      int64  `json:"row,string"`     // 原记录号。
-	Field    string `json:"field"`          // 原用途。
-	Edition  int64  `json:"edition,string"` // 已核版本。
-	Command  int64  `json:"command,string"` // 迁出指令。
-	Reason   string `json:"reason"`         // 固定原因分类。
+	Position int    `json:"position"` // 原清单序号，从一开始。
+	Reason   string `json:"reason"`   // 固定原因分类。
 }
 
 // conversionTransferReceipt 是本次清单的最小化回执。
@@ -224,7 +219,7 @@ func (c transferCall) committed(lock *sql.Tx) error {
 	items, rejects := checkConversions(c.in.Items, env)
 	// 预检被拒时回执逐项列出原因，整单不进入任何写路径。
 	if len(rejects) > 0 {
-		return rejectTransfer(c.io.Out, c.in.RequestKey, items, rejects)
+		return rejectTransfer(c.io.Out, rejects)
 	}
 	c.items = items
 	return c.settled(lock)
@@ -306,7 +301,7 @@ func checkConversions(raw []signedConversionInput, env conversionCheckEnv) ([]pr
 			reason = "SOURCE"
 		}
 		if reason != "" {
-			rejects = append(rejects, rejectItem(i+1, item, reason))
+			rejects = append(rejects, conversionReject{Position: i + 1, Reason: reason})
 			continue
 		}
 		out = append(out, prepared)
@@ -314,15 +309,11 @@ func checkConversions(raw []signedConversionInput, env conversionCheckEnv) ([]pr
 	return out, rejects
 }
 
-// rejectItem 只复制清单定位并附固定原因分类，不回显签名或正文。
-func rejectItem(position int, raw signedConversionInput, reason string) conversionReject {
-	p := raw.Conversion.Piece
-	return conversionReject{Position: position, Kind: p.Kind, Row: p.Row, Field: p.Field, Edition: p.Edition, Command: p.Command, Reason: reason}
-}
-
-// rejectTransfer 回执逐项列出被拒件，整单不进入任何写路径。
-func rejectTransfer(out io.Writer, request string, items []preparedConversion, rejects []conversionReject) error {
-	receipt := conversionTransferReceipt{RequestKey: request, Items: conversionReceipts(items), Rejected: rejects}
+// rejectTransfer 拒绝时只返回序号和固定原因，排除请求号、清单定位和其余件的明细。
+func rejectTransfer(out io.Writer, rejects []conversionReject) error {
+	receipt := struct {
+		Rejected []conversionReject `json:"rejected"` // 本次未通过预检的件。
+	}{Rejected: rejects}
 	if writeMaintJSON(out, receipt) != nil {
 		return errMaintOutput
 	}

@@ -35,12 +35,7 @@ func (state g1ResumeState) assertWindowRefusal(t *testing.T, execute string) {
 	s := state.base
 	state.env["PLAT_PER_MAINT_EXECUTE"] = execute
 	out, err := s.call(runConversionTransfer, s.transferInput, state.env)
-	var receipt struct {
-		Rejected []struct {
-			Position int    `json:"position"` // 从一开始的清单序号。
-			Reason   string `json:"reason"`   // 固定拒绝原因。
-		} `json:"rejected"` // 拒绝清单。
-	}
+	var receipt expectedRejectOutput
 	if err == nil || json.Unmarshal([]byte(out), &receipt) != nil || len(receipt.Rejected) != 1 ||
 		receipt.Rejected[0].Position != 2 || receipt.Rejected[0].Reason != "WINDOW" {
 		t.Errorf("执行开关 %q 未指出第二件窗口无效", execute)
