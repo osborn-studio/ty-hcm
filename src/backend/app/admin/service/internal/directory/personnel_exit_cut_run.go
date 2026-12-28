@@ -31,12 +31,17 @@ func RunDueExitCuts(ctx context.Context, db *ent.Client, at time.Time) (int, err
 	}
 	done, failure := 0, error(nil)
 	for _, task := range tasks {
-		// 重复领取时只有实际停权的那一次计数。
-		if cut, err := runExitCutTask(ctx, db, task); cut {
+		cut, err := runExitCutTask(ctx, db, task)
+		// 失败或提交结果不明都不算成功，错误交给调用方记录，任务保持原状态。
+		if err != nil {
+			if failure == nil {
+				failure = fmt.Errorf("停权意图 %d: %w", task.ID, err)
+			}
+			continue
+		}
+		// 只有本事务实际停权且提交成功才计数。
+		if cut {
 			done++
-		} else if err != nil && failure == nil {
-			// 迟到、已处理或凭据不全的意图同样报告出来，由调用方记录后留待核实。
-			failure = fmt.Errorf("停权意图 %d: %w", task.ID, err)
 		}
 	}
 	return done, failure
@@ -134,7 +139,10 @@ func (r exitCutRun) apply(id int64) (bool, error) {
 	if err = r.revoke(docket, cut, job); err != nil {
 		return false, err
 	}
-	return true, r.record(task, cut)
+	if err = r.record(task, cut); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // settleExitCut 当前安排已过截止且尚未停权时，仅由实际写入在账号和企业排他锁内补做并重取安排。
