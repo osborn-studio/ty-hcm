@@ -58,6 +58,10 @@ func newHTTP(svc *service.Platform, filters ...http.FilterFunc) *http.Server {
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
 	registerPersonnel(s, svc)
+	// 本人表单入口按设计 15.4 单独按装配条件注册，不进入免登录名单也不走普通选账。
+	if svc.Database != nil {
+		admin.RegisterPersonnelSelfHTTPServer(s, svc)
+	}
 	return s
 }
 
@@ -78,6 +82,8 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelIssueHTTPServer(s, svc)
 		admin.RegisterPersonnelArrivalHTTPServer(s, svc)
 		admin.RegisterPersonnelFollowupHTTPServer(s, svc)
+		// 代录、逐项核验、当面核对和审批原件核看同样只在选账整合服务注册。
+		admin.RegisterPersonnelVerifyHTTPServer(s, svc)
 	}
 }
 

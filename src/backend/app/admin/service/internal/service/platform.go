@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"log"
 	"runtime/debug"
@@ -32,6 +33,7 @@ type Management struct {
 // Platform 所有方法复用同一会话管理器和角色仓储。
 type Platform struct {
 	Materials      func(int64) data.SecretRepo // 按已选企业提供独立密钥和用途守卫。
+	Database       *ent.Client                 // 本人入口的独立事务，不使用普通选账锁。
 	ApprovalViews  directory.ApprovalViews     // 批次 3 接入材料服务，未接入时不认定核看。
 	legacyDisabled bool                        // 启动时固定的旧入口切换状态
 	recognition    LocalRecognition            // 启动时装配的本机识别配置

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -62,14 +63,8 @@ func (f EntryFacts) disputeBlocks(action string) bool {
 // prepare 只接收当前步骤及精确字段掩码。
 func (f EntryFacts) prepare(q SelfInput, rules ProfileRules) (EntryEdit, error) {
 	form := f.Form
-	if f.disputeBlocks(q.Action) {
-		return EntryEdit{}, roles.ErrConflict
-	}
-	if !form.Writable || form.Mode != "SELF" || form.Target != q.Target || form.Stage != f.Plan.Stage {
-		return EntryEdit{}, roles.ErrConflict
-	}
-	if form.Stage != "FILL" && form.Stage != "SUPPLEMENT" || q.Action != "SAVE" && (q.Action == "SUPPLEMENT") != (form.Stage == "SUPPLEMENT") {
-		return EntryEdit{}, roles.ErrForbidden
+	if err := f.prepareGuard(form, q); err != nil {
+		return EntryEdit{}, err
 	}
 	// 允许补交且只读重认时零修改，不能替他人重新填写。
 	edit := EntryEdit{Target: q.Target, Request: q.Request, Values: selfFields(f.Values), Mask: slices.Clone(q.Mask), Submit: q.Truth, Confirm: maps.Clone(q.Confirm)}
@@ -77,6 +72,28 @@ func (f EntryFacts) prepare(q SelfInput, rules ProfileRules) (EntryEdit, error) 
 		return EntryEdit{}, err
 	}
 	return f.validateEdit(edit, rules)
+}
+
+// prepareGuard 核对异议、版本、在审步骤和当前可写性。
+func (f EntryFacts) prepareGuard(form data.EntryForm, q SelfInput) error {
+	if f.disputeBlocks(q.Action) {
+		return roles.ErrConflict
+	}
+	if form.Target != q.Target {
+		return errSelfVersion
+	}
+	// 在审或审批受阻的资料变化必须先撤回或退回，不能直接覆盖原稿。
+	if slices.Contains(perstore.FrozenEntryStages(), form.Stage) || form.Stage == "APPROVING" || form.Stage == "APPROVAL_BLOCKED" ||
+		form.Stage != f.Plan.Stage && f.Plan.Stage == "RETURN_FIRST" {
+		return errSelfInReview
+	}
+	if !form.Writable || form.Mode != "SELF" || form.Stage != f.Plan.Stage {
+		return roles.ErrConflict
+	}
+	if form.Stage != "FILL" && form.Stage != "SUPPLEMENT" || q.Action != "SAVE" && (q.Action == "SUPPLEMENT") != (form.Stage == "SUPPLEMENT") {
+		return roles.ErrForbidden
+	}
+	return nil
 }
 
 // validateEdit 先按正式格式规范化，再检查补交是否实际改变。
@@ -99,14 +116,27 @@ func (f EntryFacts) validateEdit(edit EntryEdit, rules ProfileRules) (EntryEdit,
 func (f EntryFacts) applyFields(edit *EntryEdit, changes map[string]string) error {
 	seen := map[string]bool{}
 	for _, key := range edit.Mask {
-		v, ok := changes[key]
-		if !ok || seen[key] || !f.writable(key) || v == "" {
-			return roles.ErrInvalid
+		if err := f.fieldChange(key, changes, seen); err != nil {
+			return err
 		}
-		edit.Values[key] = v
-		seen[key] = true
+		edit.Values[key], seen[key] = changes[key], true
 	}
 	return nil
+}
+
+// fieldChange 已有资料项当前不可写时按状态冲突处理，未知字段仍按参数错误。
+func (f EntryFacts) fieldChange(key string, changes map[string]string, seen map[string]bool) error {
+	v, ok := changes[key]
+	if !ok || seen[key] || v == "" {
+		return roles.ErrInvalid
+	}
+	if f.writable(key) {
+		return nil
+	}
+	if entryProfileKeys[key] != 0 || key == "registration" || key == "materials" {
+		return roles.ErrConflict
+	}
+	return roles.ErrInvalid
 }
 
 // reconfirmed 只读项逐版认可，改动项可以是本次更新或先前已保存的新版本。

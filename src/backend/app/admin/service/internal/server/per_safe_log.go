@@ -64,6 +64,12 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-opening/submit":   path.Base(admin.OperationPersonnelOpeningSubmitOpening),
 	"/admin/v1/enterprise-personnel-opening/review":   path.Base(admin.OperationPersonnelOpeningReviewOpening),
 	"/admin/v1/enterprise-personnel-legacy/receipt":   path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
+	// 本人专用入口每次只受理本人当前单据，字段名和内容均不进入日志。
+	"/admin/v1/my-entry/read":    path.Base(admin.OperationPersonnelSelfReadMyEntry),
+	"/admin/v1/my-entry/save":    path.Base(admin.OperationPersonnelSelfSaveMyEntry),
+	"/admin/v1/my-entry/declare": path.Base(admin.OperationPersonnelSelfDeclareMyEntry),
+	"/admin/v1/my-entry/photo":   path.Base(admin.OperationPersonnelSelfUploadMyEntryPhoto),
+	"/admin/v1/my-entry/answer":  path.Base(admin.OperationPersonnelSelfAnswerMyEntry),
 	// 原始四十项操作。
 	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
 	"/admin/v1/enterprise-personnel/imports/groups":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportGroups),
@@ -115,6 +121,7 @@ var perHTTPActions = map[string]string{
 func isPersonnelHTTP(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/my-entry/") ||
 		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-followup/")
 }
 

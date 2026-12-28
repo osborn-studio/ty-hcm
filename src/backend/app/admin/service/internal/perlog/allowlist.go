@@ -56,7 +56,12 @@ var allowedActions = map[string]struct{}{
 	"CreatePersonnelTerm":       {},
 	"CreatePersonnelTransfer":   {},
 	// 导出、材料读取、查重及能力入口。
+	"AnswerMyEntry":             {},
+	"DeclareMyEntry":            {},
 	"DownloadPersonnelExport":   {},
+	"ReadMyEntry":               {},
+	"SaveMyEntry":               {},
+	"UploadMyEntryPhoto":        {},
 	"DownloadPersonnelMaterial": {},
 	"MatchPersonnel":            {},
 	"PendingPersonnel":          {},

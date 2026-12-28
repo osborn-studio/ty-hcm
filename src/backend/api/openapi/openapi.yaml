@@ -1136,6 +1136,256 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/dispute/resolve:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 异议核实无误时写明结果，本人仍须重新认可。
+            operationId: PersonnelVerify_ResolveEntryDispute
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryDisputeResolveRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryVerifyReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/item/verify:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 逐项通过或退回补交，凭据取自本次实际查看记录并在同一事务回查。
+            operationId: PersonnelVerify_VerifyEntryItem
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryItemVerifyRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryVerifyReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/material/shown:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 客户端回传查阅键确认已完整展示。
+            operationId: PersonnelVerify_AckEntryMaterialView
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryMaterialViewAck'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Empty'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/material/view:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 核验用查看原件：授准、传送和展示各留一条记录。
+            operationId: PersonnelVerify_ViewEntryMaterial
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryMaterialViewRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryMaterialBody'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/original/shown:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 审批人回传查阅键确认已完整展示，同一键只回执一次。
+            operationId: PersonnelVerify_AckApprovalOriginal
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ApprovalOriginalViewAck'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Empty'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/original/view:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 审批人查看本修订必看原件，沿用授准、传送和展示三阶段。
+            operationId: PersonnelVerify_ViewApprovalOriginal
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ApprovalOriginalViewRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryMaterialBody'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/proxy/save:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 代录保存或提交：改过的项目重新比对，本人原确认作废。
+            operationId: PersonnelVerify_SaveEntryProxy
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryProxySaveRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryVerifyReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/proxy/switch:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 切换填写方：待填写或待补交时改为代录须写明原因，改回本人不带原因。
+            operationId: PersonnelVerify_SwitchEntryProxy
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryProxySwitchRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryVerifyReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/proxy/witness:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+            operationId: PersonnelVerify_WitnessEntryProxy
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryWitnessRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryVerifyReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/read:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 经办回读当前核验状态。
+            operationId: PersonnelVerify_ReadEntryVerification
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryVerifyReadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryVerificationView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/approvals/change:
         post:
             tags:
@@ -3042,6 +3292,126 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/answer:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_AnswerMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryAnswer'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryAnswerReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/declare:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_DeclareMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/photo:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_UploadMyEntryPhoto
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryUpload'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryUploadReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/read:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_ReadMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryViewQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/my-entry/save:
+        post:
+            tags:
+                - PersonnelSelf
+            operationId: PersonnelSelf_SaveMyEntry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MyEntryChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyEntryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/org-units:
         get:
             tags:
@@ -4138,6 +4508,28 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/ScopeContext'
                     description: 仅提供当前已复验的选账快照。
+        ApprovalOriginalViewAck:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                readKey:
+                    type: string
+            description: 审批人确认已完整展示本次查阅，同一查阅键只回执一次。
+        ApprovalOriginalViewRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                assetId:
+                    type: string
+                edition:
+                    type: string
+            description: 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
         BookApproval:
             type: object
             properties:
@@ -4544,6 +4936,120 @@ components:
             type: object
             properties: {}
             description: 无参数的登录态请求与空响应。
+        EntryDisputeResolveRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                requestId:
+                    type: string
+                reason:
+                    type: string
+                wrong:
+                    type: boolean
+            description: 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。
+        EntryItemVerifyRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                requestId:
+                    type: string
+                item:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                pass:
+                    type: boolean
+                verified:
+                    type: boolean
+                readKey:
+                    type: string
+                explanation:
+                    type: string
+                otherOwner:
+                    type: boolean
+                ownerConfirmed:
+                    type: boolean
+            description: 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+        EntryMaterialBody:
+            type: object
+            properties:
+                content:
+                    type: string
+                    format: bytes
+                mediaType:
+                    type: string
+                extension:
+                    type: string
+                readKey:
+                    type: string
+            description: 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
+        EntryMaterialViewAck:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                readKey:
+                    type: string
+            description: 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
+        EntryMaterialViewRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                assetId:
+                    type: string
+                edition:
+                    type: string
+            description: 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+        EntryProxyReason:
+            type: object
+            properties:
+                kind:
+                    type: string
+                detail:
+                    type: string
+            description: 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
+        EntryProxySaveRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                requestId:
+                    type: string
+                submit:
+                    type: boolean
+                updateMask:
+                    type: array
+                    items:
+                        type: string
+                values:
+                    type: object
+                    additionalProperties:
+                        type: string
+                checked:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
+        EntryProxySwitchRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                requestId:
+                    type: string
+                proxy:
+                    type: boolean
+                reason:
+                    $ref: '#/components/schemas/EntryProxyReason'
+            description: 切换填写方只接受原因，不接受任何资料值。
         EntryReissueReply:
             type: object
             properties:
@@ -4560,6 +5066,101 @@ components:
                 requestId:
                     type: string
             description: 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+        EntryVerificationView:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                stage:
+                    type: string
+                mode:
+                    type: string
+                confirmation:
+                    type: string
+                dispute:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryVerifyItemView'
+            description: 当前核验状态投影，不含工资、编制、查重和内部意见。
+        EntryVerifyItemView:
+            type: object
+            properties:
+                item:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                verdict:
+                    type: string
+                explanation:
+                    type: string
+                decidedAt:
+                    type: string
+                manual:
+                    type: boolean
+            description: 单项核验结果，说明只向有权者解封。
+        EntryVerifyReadRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+            description: 经办回读当前核验状态，只按原单定位。
+        EntryVerifyReceipt:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                stage:
+                    type: string
+                mode:
+                    type: string
+                confirmation:
+                    type: string
+            description: 写入类入口统一回读页面版本、步骤和本人确认状态。
+        EntryVerifyTarget:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                version:
+                    type: string
+                fillEpoch:
+                    type: string
+            description: 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
+        EntryWitnessItem:
+            type: object
+            properties:
+                generation:
+                    type: integer
+                    format: int32
+                readKey:
+                    type: string
+            description: 当面核对每一项都记本次查看凭据和代次。
+        EntryWitnessRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                requestId:
+                    type: string
+                loginReason:
+                    type: string
+                items:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/EntryWitnessItem'
+                acknowledged:
+                    type: object
+                    additionalProperties:
+                        type: integer
+                        format: int32
+            description: 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
         FieldChange:
             type: object
             properties:
@@ -4885,12 +5486,116 @@ components:
                 total:
                     type: string
             description: 总数为本次本人会话获准的原单数。
+        MyEntryAnswer:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                requestId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                action:
+                    type: string
+                fields:
+                    type: array
+                    items:
+                        type: string
+                reason:
+                    type: string
+            description: MyEntryAnswer 本人确认或逐项报错。
+        MyEntryAnswerReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                version:
+                    type: string
+                state:
+                    type: string
+            description: MyEntryAnswerReply 只返回本单版本与处理状态。
+        MyEntryChange:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                requestId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                action:
+                    type: string
+                mask:
+                    type: array
+                    items:
+                        type: string
+                values:
+                    type: object
+                    additionalProperties:
+                        type: string
+                confirm:
+                    type: object
+                    additionalProperties:
+                        type: string
+                truth:
+                    type: boolean
+            description: MyEntryChange 一次保存或带真实性声明的提交。
+        MyEntryOffer:
+            type: object
+            properties:
+                company:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+                department:
+                    type: string
+                worksite:
+                    type: string
+                supervisor:
+                    type: string
+                employment:
+                    type: string
+                start:
+                    type: string
+                previousStart:
+                    type: string
+                probationEnd:
+                    type: string
+                noProbation:
+                    type: boolean
+                amount:
+                    type: string
+                currency:
+                    type: string
+                unit:
+                    type: string
+            description: MyEntryOffer 只含本人可读的用工安排。
         MyEntryQuery:
             type: object
             properties:
                 caseId:
                     type: string
             description: 原单编号在 JSON 中保持十进制字符串。
+        MyEntryReceipt:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                version:
+                    type: string
+                stage:
+                    type: string
+            description: MyEntryReceipt 同一请求号只返回本单已提交版本。
         MyEntryStatus:
             type: object
             properties:
@@ -4899,6 +5604,108 @@ components:
                 accessState:
                     type: string
             description: 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+        MyEntryUpload:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                requestId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                phase:
+                    type: string
+                category:
+                    type: string
+                edition:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                extension:
+                    type: string
+                size:
+                    type: string
+                digest:
+                    type: string
+                ordinal:
+                    type: integer
+                    format: int32
+                content:
+                    type: string
+                    format: bytes
+                partDigest:
+                    type: string
+            description: MyEntryUpload 声明、分块与合件共用同一上传意图。
+        MyEntryUploadReply:
+            type: object
+            properties:
+                uploadId:
+                    type: string
+                commandId:
+                    type: string
+                received:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                assetId:
+                    type: string
+                assetEdition:
+                    type: string
+            description: MyEntryUploadReply 只返回进度和合件后的原件定位。
+        MyEntryView:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revision:
+                    type: string
+                version:
+                    type: string
+                epoch:
+                    type: string
+                stage:
+                    type: string
+                message:
+                    type: string
+                next:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                staff:
+                    type: string
+                offer:
+                    $ref: '#/components/schemas/MyEntryOffer'
+                allowed:
+                    type: array
+                    items:
+                        type: string
+                values:
+                    type: object
+                    additionalProperties:
+                        type: string
+                reasons:
+                    type: object
+                    additionalProperties:
+                        type: string
+                confirm:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: MyEntryView 当前本人可见内容及后续动作。
+        MyEntryViewQuery:
+            type: object
+            properties:
+                caseId:
+                    type: string
+            description: MyEntryViewQuery 只接受本人当前单据号。
         OpeningReply:
             type: object
             properties:
@@ -7672,7 +8479,11 @@ tags:
       description: 档案双向核对独立于已停用的纠错来源。
     - name: PersonnelReissue
       description: 已选账的本店人事经办从取消单发起独立的新入职登记。
+    - name: PersonnelSelf
+      description: 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
     - name: PersonnelStewards
       description: 员工资料权限管理，复用当前企业和账套。
+    - name: PersonnelVerify
+      description: 已选账的本店人事经办办理代录、逐项核验、当面核对及审批原件核看，不进入选账以外的模式。
     - name: PlatformDirectory
       description: 仅为独立通用验收实例公开目录操作。

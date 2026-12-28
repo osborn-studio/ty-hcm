@@ -80,3 +80,11 @@ func (q *EntryReviewCommand) restrictProxy(form EntryForm) error {
 	q.Permitted = slices.DeleteFunc(slices.Clone(q.Permitted), sharedField)
 	return nil
 }
+
+// EntryFormForDocket 已由办理命令持锁时直接复用原单读取，不再次取锁或反查本人会话。
+func EntryFormForDocket(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, at time.Time) (EntryForm, error) {
+	if tx == nil || row == nil || row.Kind != "ENTRY" || at.IsZero() {
+		return EntryForm{}, roles.ErrInvalid
+	}
+	return liveEntryForm(ctx, tx, reviewDocket{row: row}, at)
+}

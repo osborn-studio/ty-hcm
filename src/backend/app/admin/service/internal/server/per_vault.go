@@ -38,6 +38,7 @@ func PersonnelServer(svc *service.Platform, db *ent.Client, keys *data.Personnel
 	if svc == nil || db == nil || keys == nil || w.Uses.Clock == nil || w.Uses.Scopes == nil || w.Jobs.WithParts == nil {
 		return nil, errors.New("人员材料仓储缺少企业目录、用途计期、范围核对或分块互斥")
 	}
+	svc.Database = db
 	previous := svc.Materials
 	svc.Materials = func(tenant int64) data.SecretRepo {
 		repo := data.SecretRepo{Reviewers: directory.DispatchNameReviewers}

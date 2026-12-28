@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	admin "go-wind-admin/api/gen/go/admin/service/v1"
+	"go-wind-admin/app/admin/service/internal/server"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -25,6 +27,11 @@ func baseActions66() map[string]map[string]string {
 	out := map[string]map[string]string{
 		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
 		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelSelf": {"read": "ReadMyEntry", "save": "SaveMyEntry", "declare": "DeclareMyEntry",
+			"photo": "UploadMyEntryPhoto", "answer": "AnswerMyEntry"},
+		"PersonnelVerify": {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "material/view": "ViewEntryMaterial",
+			"material/shown": "AckEntryMaterialView", "item/verify": "VerifyEntryItem", "dispute/resolve": "ResolveEntryDispute",
+			"proxy/witness": "WitnessEntryProxy", "read": "ReadEntryVerification", "original/view": "ViewApprovalOriginal", "original/shown": "AckApprovalOriginal"},
 	}
 	maps.Copy(out, issueActions66())
 	return out
@@ -80,6 +87,8 @@ type extraService66 struct {
 
 // extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
 var extraServices66 = map[string]extraService66{
+	"PersonnelVerify":  {admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"},
+	"PersonnelSelf":    {admin.File_admin_service_v1_i_personnel_self_proto, "/admin/v1/my-entry/"},
 	"PersonnelLegacy":  {admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"},
 	"PersonnelOpening": {admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"},
 	"PersonnelEntry":   {admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"},
@@ -140,6 +149,10 @@ func TestPER0066Modes(t *testing.T) {
 	for _, mode := range modes {
 		t.Run(mode.name, func(t *testing.T) {
 			f := mode.newFixture(t)
+			// 本人入口先核对材料依赖，使用同一选账平台和合成登记装配全部入口。
+			if mode.want == http.StatusUnauthorized {
+				f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, keysFormal0037(t, "ASSET"))
+			}
 			// 无人员入口的模式先登录通用目录，证明有效会话也不能进入。
 			if mode.want == 404 {
 				perInventoryDirectory(t, f, mode.name)
@@ -160,7 +173,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 34 || len(perRoutesIndex(extra)) != 34 {
+	if len(extra) != 49 || len(perRoutesIndex(extra)) != 49 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -175,7 +188,7 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 	}
 	ensure(t, f.http.(*khttp.Server).WalkRoute(func(r khttp.RouteInfo) error {
 		// 人员前缀之外的公开激活设密入口也只按增量清单核对。
-		if !strings.HasPrefix(r.Path, "/admin/v1/enterprise-personnel") {
+		if !strings.HasPrefix(r.Path, "/admin/v1/enterprise-personnel") && !strings.HasPrefix(r.Path, "/admin/v1/my-entry/") {
 			if _, ok := want[r.Path]; !ok {
 				return nil
 			}
@@ -195,7 +208,7 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 // checkSession66 只认可会话拒绝，不能把参数报错或异常当成鉴权通过。
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
-	probe := sessionProbe66(row)
+	probe := sessionProbe66(t, row)
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)
@@ -216,14 +229,16 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 }
 
 // sessionProbe66 为需要先过参数的入口准备规范正文。
-func sessionProbe66(row perRouteRow) acceptanceProbe {
+func sessionProbe66(t *testing.T, row perRouteRow) acceptanceProbe {
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
 	// 本人入口和激活入口先核参数，合法请求才能真实核验会话。
 	switch row.rpc {
 	case "ListMyEntries":
 		probe.body = `{"page":1,"pageSize":1}`
-	case "ReadMyEntryStatus":
+	case "ReadMyEntryStatus", "ReadMyEntry":
 		probe.body = `{"caseId":"1"}`
+	case "SaveMyEntry", "DeclareMyEntry", "UploadMyEntryPhoto", "AnswerMyEntry":
+		probe.body = selfProbe66(t, row.rpc)
 	case "IssueActivation":
 		probe.body = `{"userId":1,"requestId":"1"}`
 	case "ReadActivationResult":
@@ -273,4 +288,25 @@ func checkNotice66(t *testing.T, raw string) {
 	}
 	_, e := time.Parse(time.RFC3339Nano, stamp)
 	ensure(t, e)
+}
+
+// selfProbe66 用最小合法参数核实请求必须先取得本人会话。
+func selfProbe66(t *testing.T, rpc string) string {
+	t.Helper()
+	q := object{"caseId": "1", "revision": "1", "version": "1", "epoch": "1", "requestId": "self-probe"}
+	switch rpc {
+	case "SaveMyEntry":
+		q["mask"], q["values"] = []string{"name"}, object{"name": "合成姓名"}
+	case "DeclareMyEntry":
+		q["truth"] = true
+	case "UploadMyEntryPhoto":
+		q["phase"], q["category"], q["extension"] = "BEGIN", "ID_BOTH", "png"
+		q["sequence"], q["edition"], q["size"], q["digest"] = 1, "1", "1", strings.Repeat("a", 64)
+	case "AnswerMyEntry":
+		q["action"] = "CONFIRM"
+	}
+	// 全部通过管理端相同的 JSON 字段编码。
+	raw, err := json.Marshal(q)
+	ensure(t, err)
+	return string(raw)
 }

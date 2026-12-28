@@ -3,6 +3,13 @@ package server_test
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/server"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,15 +27,16 @@ type e2eMode struct {
 
 // e2eCase 一次端到端发起后的原单与本人登录信息。
 type e2eCase struct {
-	x        *formal0037 // 已配置的隔离企业和办理人
-	caseID   string      // 原单号
-	revision string      // 当前修订号
-	docket   string      // 办理稿号
-	login    string      // 本人登录名
-	userID   uint32      // 待激活账号
-	token    string      // 本人专用会话
-	day      string      // 本次约定到岗日
-	approved object      // 终审通过回执
+	x        *formal0037         // 已配置的隔离企业和办理人
+	caseID   string              // 原单号
+	revision string              // 当前修订号
+	docket   string              // 办理稿号
+	login    string              // 本人登录名
+	userID   uint32              // 待激活账号
+	token    string              // 本人专用会话
+	day      string              // 本次约定到岗日
+	photos   map[string]e2ePhoto // 本人两次归单的原件回执与合成字节
+	approved object              // 终审通过回执
 }
 
 // TestPEREntryE2EPrefixHTTP 已有入口的发起、用户管理核实发行和本人激活登录全程走 HTTP。
@@ -85,10 +93,81 @@ func e2eContinueToEmployment(t *testing.T, e *e2eCase) {
 	e2eDispatch(t, e)
 }
 
-// e2eFillSelf 本人填写、上传和签署等待 b35e 的本人专用入口。
-func e2eFillSelf(t *testing.T, _ *e2eCase) {
+// e2ePhoto 只用本人归单回执定位 HR 要核看的原件。
+type e2ePhoto struct {
+	id      string // 归单原件号
+	edition string // 本次原件版本
+	body    []byte // 预期展示的实际上传内容
+}
+
+// TestPEREntryE2ESelfHTTP 独立验收本人从正式发起到声明后进入核验。
+func TestPEREntryE2ESelfHTTP(t *testing.T) {
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	e2eFillSelf(t, &e)
+}
+
+// e2eFillSelf 本人读取并暂存本次登记的资料，分别上传证件与银行卡后声明。
+func e2eFillSelf(t *testing.T, e *e2eCase) {
 	t.Helper()
-	pendingE2E(t, "本人填写、上传、签署", "b35e", "/admin/v1/my-entry/read|save|photo|declare")
+	f := e2eGuest(e.x.fixture)
+	f.token = e.token
+	view := e.selfView(t, f)
+	selfAssertFirstView0035(t, view)
+	q := e2eTarget(view)
+	values := e.x.person.details0037()
+	q["values"], q["mask"] = values, slices.Sorted(maps.Keys(values))
+	saved := f.call(t, "my-entry/save", q, 200)
+	require.Equal(t, e.caseID, saved["caseId"])
+	require.Equal(t, "FILL", saved["stage"])
+	// 两份原件分别按最新页面上传，保留各自回执供经办人核看。
+	e.photos = make(map[string]e2ePhoto)
+	for _, kind := range []string{"ID_BOTH", "BANK_CARD"} {
+		e.photos[kind] = e.uploadSelf(t, f, kind)
+	}
+	e.declareSelf(t, f)
+}
+
+// selfView 只从本人页面取最新版本，单据号与修订都须符合发单回执。
+func (e *e2eCase) selfView(t *testing.T, f *fixture) object {
+	t.Helper()
+	view := f.call(t, selfRead0037Path, object{"caseId": e.caseID}, 200)
+	require.Equal(t, e.caseID, view["caseId"])
+	require.Equal(t, e.revision, view["revision"])
+	return view
+}
+
+// e2eTarget 新请求只沿用本人页面定位，不从持久层补入版本。
+func e2eTarget(view object) object {
+	return object{"caseId": view["caseId"], "revision": view["revision"], "version": view["version"], "epoch": view["epoch"], "requestId": rand.Text()}
+}
+
+// uploadSelf 本人首次上传，声明、分块和归单沿用同一请求号与页面版本。
+func (e *e2eCase) uploadSelf(t *testing.T, f *fixture, kind string) e2ePhoto {
+	t.Helper()
+	raw := draftImage(t)
+	q := e2eTarget(e.selfView(t, f))
+	q["category"], q["sequence"], q["edition"], q["extension"] = kind, 1, "1", "png"
+	q["size"], q["digest"] = strconv.Itoa(len(raw)), fmt.Sprintf("%x", sha256.Sum256(raw))
+	begin := f.call(t, "my-entry/photo", selfPhase0037(q, "BEGIN"), 200)
+	require.NotEmpty(t, begin["uploadId"])
+	selfPhotoParts0037(t, f, q, raw)
+	done := f.call(t, "my-entry/photo", selfPhase0037(q, "ATTACH"), 200)
+	require.NotEmpty(t, done["assetId"])
+	require.NotEqual(t, "0", done["assetId"])
+	require.Equal(t, "1", done["assetEdition"])
+	return e2ePhoto{id: done["assetId"].(string), edition: done["assetEdition"].(string), body: raw}
+}
+
+// declareSelf 本人签署真实性声明，回读同一原单核对步骤和版本。
+func (e *e2eCase) declareSelf(t *testing.T, f *fixture) {
+	t.Helper()
+	q := e2eTarget(e.selfView(t, f))
+	q["truth"] = true
+	got := f.call(t, "my-entry/declare", q, 200)
+	require.Equal(t, "VERIFY", got["stage"])
+	view := e.selfView(t, f)
+	require.Equal(t, "VERIFY", view["stage"])
+	require.Equal(t, got["version"], view["version"])
 }
 
 // e2eProxyFill 经办代录等待 b36e 的正式代录入口。
@@ -185,6 +264,11 @@ func startE2EFormal(t *testing.T, mode e2eMode) e2eCase {
 	t.Helper()
 	x := startFormal0037(t)
 	x.manager0037(t)
+	// 为同一组已登录账号装配正式材料仓储和上传互斥。
+	x.platform.Materials = nil
+	x.http = server.NewPersonnelHTTP(x.platform, x.db.Client, x.keys)
+	x.reader.http, x.checker.http = x.http, x.http
+	x.person.Name = "端到端新人"
 	e := e2eIssue(t, x, mode)
 	e.x, e.userID = x, e2ePendingUser(t, x, e.login)
 	e2eActivate(t, x, &e)
@@ -195,7 +279,7 @@ func startE2EFormal(t *testing.T, mode e2eMode) e2eCase {
 func e2eIssue(t *testing.T, x *formal0037, mode e2eMode) e2eCase {
 	t.Helper()
 	login := "e2e-" + strings.ToLower(rand.Text())
-	q := issueBody23("reg-"+rand.Text(), login, "端到端新人", x.day)
+	q := issueBody23("reg-"+rand.Text(), login, x.person.Name, x.day)
 	q["terms"].(object)["supervisor"] = x.supervisor
 	// 代录发起只追加原因和方式，不携带其他身份字段。
 	if mode.mode == "PROXY" {
