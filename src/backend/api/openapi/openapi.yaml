@@ -1036,6 +1036,31 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-verify/proxy/upload:
+        post:
+            tags:
+                - PersonnelVerify
+            description: 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+            operationId: PersonnelVerify_UploadEntryProxyPhoto
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryProxyUploadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryProxyUploadReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-verify/proxy/witness:
         post:
             tags:
@@ -1749,6 +1774,102 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/PersonnelMatchReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/decide:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_DecideNameTask
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameDecision'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameDecisionReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/original:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_ReadNameOriginal
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameOriginalQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameOriginal'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/task:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_GetNameTask
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameTaskQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameTask'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/tasks:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_ListNameTasks
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameTaskQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameTaskPage'
                 default:
                     description: Default error response
                     content:
@@ -4754,6 +4875,54 @@ components:
                 reason:
                     $ref: '#/components/schemas/EntryProxyReason'
             description: 切换填写方只接受原因，不接受任何资料值。
+        EntryProxyUploadReply:
+            type: object
+            properties:
+                uploadId:
+                    type: string
+                commandId:
+                    type: string
+                received:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                assetId:
+                    type: string
+                assetEdition:
+                    type: string
+            description: 代录上传回执只返回进度和合件后的原件定位。
+        EntryProxyUploadRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                requestId:
+                    type: string
+                phase:
+                    type: string
+                category:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                edition:
+                    type: string
+                extension:
+                    type: string
+                size:
+                    type: string
+                digest:
+                    type: string
+                ordinal:
+                    type: integer
+                    format: int32
+                content:
+                    type: string
+                    format: bytes
+                partDigest:
+                    type: string
+            description: 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
         EntryReissueReply:
             type: object
             properties:
@@ -5410,6 +5579,119 @@ components:
                 caseId:
                     type: string
             description: MyEntryViewQuery 只接受本人当前单据号。
+        NameCandidate:
+            type: object
+            properties:
+                candidateId:
+                    type: string
+                version:
+                    type: string
+                displayName:
+                    type: string
+                personNo:
+                    type: string
+            description: 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+        NameDecision:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                expected:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                candidateId:
+                    type: string
+                verdict:
+                    type: string
+                reason:
+                    type: string
+                requestId:
+                    type: string
+            description: NameDecision 提交一次当面核对结论，expected 为任务版本。
+        NameDecisionReply:
+            type: object
+            properties:
+                task:
+                    $ref: '#/components/schemas/NameTask'
+            description: NameDecisionReply 回读竞争后的任务状态。
+        NameOriginal:
+            type: object
+            properties:
+                content:
+                    type: string
+                    format: bytes
+                readKey:
+                    type: string
+            description: NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+        NameOriginalQuery:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                candidateId:
+                    type: string
+                assetId:
+                    type: string
+            description: NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+        NameOriginalRef:
+            type: object
+            properties:
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                category:
+                    type: string
+                candidate:
+                    type: boolean
+                    description: true 为本任务候选的独立副本，false 为本单本人新证。
+            description: NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+        NameTask:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                candidateId:
+                    type: string
+                verdict:
+                    type: string
+                version:
+                    type: string
+                candidates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameCandidate'
+                originals:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameOriginalRef'
+                    description: 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+            description: NameTask 一次待核候选及其当前结论。
+        NameTaskPage:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameTask'
+            description: NameTaskPage 仅返回当前账号有资格的待办。
+        NameTaskQuery:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+            description: NameTaskQuery 查询本人待办或指定任务。
         OpeningReply:
             type: object
             properties:
@@ -7821,6 +8103,8 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
+    - name: NameReview
+      description: 同名核对由被派到的 HR 在本人待办内办理。
     - name: PersonnelActivation
       description: 当面激活：用户管理发行、本人设密、用户管理回查结果。
     - name: PersonnelEntry

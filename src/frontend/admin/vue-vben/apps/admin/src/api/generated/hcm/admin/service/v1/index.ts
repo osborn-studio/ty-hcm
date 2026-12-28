@@ -3567,6 +3567,131 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 同名核对由被派到的 HR 在本人待办内办理。
+export interface NameReview {
+  ListNameTasks(
+    request: hcmservicev1_NameTaskQuery,
+  ): Promise<hcmservicev1_NameTaskPage>;
+  GetNameTask(
+    request: hcmservicev1_NameTaskQuery,
+  ): Promise<hcmservicev1_NameTask>;
+  ReadNameOriginal(
+    request: hcmservicev1_NameOriginalQuery,
+  ): Promise<hcmservicev1_NameOriginal>;
+  DecideNameTask(
+    request: hcmservicev1_NameDecision,
+  ): Promise<hcmservicev1_NameDecisionReply>;
+}
+
+export function createNameReviewClient(
+  transport: ClientTransport,
+): NameReview {
+  return {
+    ListNameTasks(request) {
+      const path = `/admin/v1/enterprise-personnel/names/tasks`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'ListNameTasks',
+      }) as Promise<hcmservicev1_NameTaskPage>;
+    },
+    GetNameTask(request) {
+      const path = `/admin/v1/enterprise-personnel/names/task`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'GetNameTask',
+      }) as Promise<hcmservicev1_NameTask>;
+    },
+    ReadNameOriginal(request) {
+      const path = `/admin/v1/enterprise-personnel/names/original`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'ReadNameOriginal',
+      }) as Promise<hcmservicev1_NameOriginal>;
+    },
+    DecideNameTask(request) {
+      const path = `/admin/v1/enterprise-personnel/names/decide`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'DecideNameTask',
+      }) as Promise<hcmservicev1_NameDecisionReply>;
+    },
+  };
+}
+// NameTaskQuery 查询本人待办或指定任务。
+export type hcmservicev1_NameTaskQuery = {
+  reviewId: string | undefined;
+};
+
+// NameTaskPage 仅返回当前账号有资格的待办。
+export type hcmservicev1_NameTaskPage = {
+  items: hcmservicev1_NameTask[] | undefined;
+};
+
+// NameTask 一次待核候选及其当前结论。
+export type hcmservicev1_NameTask = {
+  candidateId: string | undefined;
+  candidates: hcmservicev1_NameCandidate[] | undefined;
+  caseId: string | undefined;
+  generation: number | undefined;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  originals: hcmservicev1_NameOriginalRef[] | undefined;
+  reviewId: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  verdict: string | undefined;
+  version: string | undefined;
+};
+
+// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+export type hcmservicev1_NameCandidate = {
+  candidateId: string | undefined;
+  displayName: string | undefined;
+  personNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+export type hcmservicev1_NameOriginalRef = {
+  assetId: string | undefined;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  candidate: boolean | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+export type hcmservicev1_NameOriginalQuery = {
+  assetId: string | undefined;
+  candidateId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+export type hcmservicev1_NameOriginal = {
+  content: string | undefined;
+  readKey: string | undefined;
+};
+
+// NameDecision 提交一次当面核对结论，expected 为任务版本。
+export type hcmservicev1_NameDecision = {
+  candidateId: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+  verdict: string | undefined;
+};
+
+// NameDecisionReply 回读竞争后的任务状态。
+export type hcmservicev1_NameDecisionReply = {
+  task: hcmservicev1_NameTask | undefined;
+};
+
 // 当面激活：用户管理发行、本人设密、用户管理回查结果。
 export interface PersonnelActivation {
   IssueActivation(
@@ -4448,6 +4573,10 @@ export interface PersonnelVerify {
   SaveEntryProxy(
     request: hcmservicev1_EntryProxySaveRequest,
   ): Promise<hcmservicev1_EntryVerifyReceipt>;
+  // 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+  UploadEntryProxyPhoto(
+    request: hcmservicev1_EntryProxyUploadRequest,
+  ): Promise<hcmservicev1_EntryProxyUploadReply>;
   // 核验用查看原件：授准、传送和展示各留一条记录。
   ViewEntryMaterial(
     request: hcmservicev1_EntryMaterialViewRequest,
@@ -4501,6 +4630,14 @@ export function createPersonnelVerifyClient(
         service: 'PersonnelVerify',
         method: 'SaveEntryProxy',
       }) as Promise<hcmservicev1_EntryVerifyReceipt>;
+    },
+    UploadEntryProxyPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/proxy/upload`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'UploadEntryProxyPhoto',
+      }) as Promise<hcmservicev1_EntryProxyUploadReply>;
     },
     ViewEntryMaterial(request) {
       const path = `/admin/v1/enterprise-personnel-verify/material/view`;
@@ -4607,6 +4744,32 @@ export type hcmservicev1_EntryProxySaveRequest = {
   target: hcmservicev1_EntryVerifyTarget | undefined;
   updateMask: string[] | undefined;
   values: { [key: string]: string } | undefined;
+};
+
+// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
+export type hcmservicev1_EntryProxyUploadRequest = {
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+};
+
+// 代录上传回执只返回进度和合件后的原件定位。
+export type hcmservicev1_EntryProxyUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
 };
 
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
@@ -4720,6 +4883,7 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _nameReview?: NameReview;
   private _personnelActivation?: PersonnelActivation;
   private _personnelEntry?: PersonnelEntry;
   private _personnelFields?: PersonnelFields;
@@ -4768,6 +4932,10 @@ export class ApiClient {
 
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
+  }
+
+  get nameReview(): NameReview {
+    return this._nameReview ??= createNameReviewClient(this._transport);
   }
 
   get personnelActivation(): PersonnelActivation {
