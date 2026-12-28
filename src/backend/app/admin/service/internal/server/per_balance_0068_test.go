@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/migrations"
 )
 
 // TestPER0068FormalBalance 从开户、本人填报、识别核验和审批看证走到改期待办。
@@ -46,4 +48,29 @@ func (r *run68) formal68() string {
 		r.t.Fatal("正式盘点缺少样本", kinds)
 	}
 	return digest
+}
+
+// TestPER0068Forward 新政策、开户及凭据落地后，旧基线只能用来对账，不得再次安装。
+func TestPER0068Forward(t *testing.T) {
+	x := startFormal0037(t)
+	r := freeze68(t, x.fixture)
+	x.prepareApplicant0037(t, formalApplicant0037{})
+	r.forward68("启用政策和首份工作")
+	d := x.register0037(t)
+	r.forward68("新发单和专号")
+	v, f := x.selfOpen0035(t, d)
+	r.forward68("本人激活")
+	selfSaveFlow0035(t, x, v, f)
+	r.forward68("本人资料写入")
+}
+
+// forward68 每次只对照上一时点，拒绝旧许可后新事实及结构必须原样保留。
+func (r *run68) forward68(stage string) {
+	current := r.mark(stage)
+	drift := migrations.PERDrift(r.before, current)
+	if len(drift) != 1 || drift[0] != 1 || r.activate(r.before) == nil {
+		r.t.Fatal(stage, "未识别新增事实或错误接受旧安装依据")
+	}
+	r.before = current
+	r.same(r.mark("保留新事实"))
 }

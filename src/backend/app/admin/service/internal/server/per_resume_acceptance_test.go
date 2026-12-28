@@ -53,15 +53,15 @@ func TestPER0068Restore(t *testing.T) {
 	revoked := time.Now().UTC().Truncate(time.Microsecond)
 	f.revoke68(t, revoked)
 	run.mark("快照后撤权")
-	f.purge68(t, run)
+	proof := f.purge68(t, run)
 	run.mark("快照后撤权清除")
 	// 恢复后的旧授权尚未核销，此时禁止直接复清。
 	run.restore(snapshot)
-	f.rejectEarly68(t)
+	f.rejectEarly68(t, proof)
 	run.same(run.mark("拒绝未撤权复清"))
 	f.revoke68(t, revoked)
 	run.mark("恢复后先补撤权")
-	f.purge68(t, run)
+	f.reclean68(t, run, proof)
 	run.mark("复清及旧凭据拒读")
 }
 
@@ -302,16 +302,17 @@ func (expire68) Classify(_ context.Context, _ *ent.Tx, uses []data.PurgeUse) (ma
 }
 
 // rejectEarly68 恢复后未补撤权不得进入封闭或清除。
-func (f *recordsLab67) rejectEarly68(t *testing.T) {
-	r := data.PurgeRepo{Store: f.store, Clock: expire68{}, Record: f.receipt68, Guard: f.guard68}
+func (f *recordsLab67) rejectEarly68(t *testing.T, proof *copy68) {
+	r := data.PurgeRepo{Store: f.store, Clock: expire68{}, Record: proof.record, Guard: f.guard68, Journal: proof.journalServer56}
 	if _, err := r.Seal(f.ctx, f.id.Ref); err == nil || f.store.DB.HcmEvent.Query().CountX(f.ctx) != 0 {
 		t.Fatal("未撤权已触发清除")
 	}
 }
 
 // purge68 先封读，模拟删除回执失败，再按原代次重试两次。
-func (f *recordsLab67) purge68(t *testing.T, run *run68) {
-	r := data.PurgeRepo{Store: f.store, Clock: expire68{}, Record: f.receipt68, Guard: f.guard68}
+func (f *recordsLab67) purge68(t *testing.T, run *run68) *copy68 {
+	proof := &copy68{journalServer56: newJournalServer56(), f: f}
+	r := data.PurgeRepo{Store: f.store, Clock: expire68{}, Record: proof.record, Guard: f.guard68, Journal: proof.journalServer56}
 	key, err := r.Seal(f.ctx, f.id.Ref)
 	ensure(t, err)
 	if key.Epoch != 1 {
@@ -319,8 +320,9 @@ func (f *recordsLab67) purge68(t *testing.T, run *run68) {
 	}
 	run.mark("封闭原件")
 	// 中断时原件必须保留且不可读取。
-	r.Record = func(context.Context, *ent.Tx, data.PurgeEvent) error { return errors.New("合成回执中断") }
-	if _, err = r.Prepare(f.ctx, key); err == nil {
+	interrupted := r
+	interrupted.Record = func(context.Context, *ent.Tx, data.PurgeEvent) error { return errors.New("合成回执中断") }
+	if _, err = interrupted.Prepare(f.ctx, key); err == nil {
 		t.Fatal("无回执仍删除")
 	}
 	row := f.store.DB.HcmPerSecret.GetX(f.ctx, key.ID)
@@ -329,17 +331,22 @@ func (f *recordsLab67) purge68(t *testing.T, run *run68) {
 	}
 	f.read68(t, false)
 	run.mark("回执故障及拒读")
-	f.retry68(t, r, key)
+	f.retry68(t, r, key, false)
+	return proof
 }
 
 // retry68 回执恢复只核销一次，原凭证继续拒读。
-func (f *recordsLab67) retry68(t *testing.T, r data.PurgeRepo, key per.PurgeKey) {
-	r.Record = f.receipt68
+func (f *recordsLab67) retry68(t *testing.T, r data.PurgeRepo, key per.PurgeKey, replay bool) {
 	done, err := r.Prepare(f.ctx, key)
 	ensure(t, err)
 	again, err := r.Prepare(f.ctx, key)
 	ensure(t, err)
-	if done.Action != per.PurgeDone || again != done {
+	want := per.PurgeOrder{Key: key, Action: per.PurgeDone, Replay: replay}
+	if done != want {
+		t.Fatal("清除指令或首笔重放状态错误")
+	}
+	want.Replay = true
+	if again != want {
 		t.Fatal("复清重试不一致")
 	}
 	f.checkPurged68(t)
