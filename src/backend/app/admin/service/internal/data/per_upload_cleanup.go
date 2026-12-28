@@ -45,6 +45,10 @@ func (r UploadRepo) SweepPage(ctx context.Context, tenant int64, window SweepWin
 		return failure
 	})
 	next.Through = window.Through
+	// 等锁、文件扫描和回填的取消都要让调度方识别，不能包装为普通清理失败。
+	if err != nil && ctx.Err() != nil {
+		return next, ctx.Err()
+	}
 	return next, err
 }
 
@@ -90,7 +94,7 @@ func (r UploadRepo) sweep(ctx context.Context, tenant int64, window *SweepWindow
 		return last, errSecret
 	}
 	// 同页成功项独立回填，外删失败项仍然封闭，扫尾回绕后再试。
-	cleared, failure := perstore.SweepPartPage(tenant, ids)
+	cleared, failure := perstore.SweepPartPage(ctx, tenant, ids)
 	if len(cleared) != 0 && r.confirmSweep(ctx, tenant, cleared) != nil {
 		return last, errSecret
 	}
