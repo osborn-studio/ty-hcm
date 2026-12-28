@@ -140,7 +140,7 @@ func decisionOf(in Input) *perstore.PolicyDecision {
 	}
 	d := in.Decision
 	return &perstore.PolicyDecision{Kind: d.Kind, Key: d.Key, ID: d.PolicyID, Revision: d.Revision, Version: d.Version,
-		Digest: d.Digest, Previous: d.Previous, Void: d.Void || in.Operation == OpVoid, Decline: d.Decline || in.Operation == OpDecline}
+		Digest: d.Digest, Previous: d.Previous, Void: in.Operation == OpVoid, Decline: in.Operation == OpDecline}
 }
 
 // warningsOf 只输出固定提醒码、步骤和业务说明，不回显人数或账号。

@@ -85,9 +85,9 @@ unset PER_CONFIG_PASSWORD
 | --- | --- | --- | --- |
 | `submit` | 准备一份规则或资料 | `requestKey`；`draft` 含 `kind`、`key`、`revision`、`from`、可选 `until`、`proof`、`spec` | `config_load` |
 | `view` | 查看规则或资料、当前版与待核版差异、审批规则逐步人数 | `target` 含 `policyId`，或 `kind` 与 `key` | `config_load` 或 `config_confirm` |
-| `confirm` | 核对启用待核版本 | `requestKey`；`decision` 含 `policyId`、`kind`、`key`、`revision`、`version`、`digest`，跨日换版时 `previous` 为前版原号 | `config_confirm` |
-| `void` | 同日作废未采用的已核版，同时启用同日起的新版 | 同 `confirm`，且 `decision.previous` 必填、`void` 为真 | `config_confirm` |
-| `decline` | 拒绝待核版本，不改变当前生效版 | 同 `confirm`，且 `decision.decline` 为真 | `config_confirm` |
+| `confirm` | 核对启用待核版本 | `requestKey`；`decision` 含 `policyId`、`kind`、`key`、`revision`、`version`、`digest`，不允许启用 `void` 或 `decline` 标记，跨日换版时 `previous` 为前版原号 | `config_confirm` |
+| `void` | 同日作废未采用的已核版，同时启用同日起的新版 | 填写待核版本引用，`decision.previous` 必填、`void` 为真、`decline` 为假 | `config_confirm` |
+| `decline` | 拒绝待核版本，不改变当前生效版 | 填写待核版本引用，`decision.decline` 为真，不得作废或指定前版 | `config_confirm` |
 | `check` | 检查各公司规则和资料是否备齐 | 可选 `companies`（公司键数组，省略时按现有资料推导公司） | 配置人员或平台管理员 |
 | `init-key` | 仅补齐当前企业缺失的密钥校验值 | 无 | 平台管理员或 `config_confirm` |
 | `catalog-check` | 核对部署权限目录覆盖全部代码人事动作 | 无 | 平台管理员、`config_load` 或 `config_confirm` |

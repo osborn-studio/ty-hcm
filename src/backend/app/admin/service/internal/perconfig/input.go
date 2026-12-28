@@ -164,15 +164,24 @@ func validDecisionShape(d *Decision) bool {
 	return d.PolicyID > 0 && d.Kind != "" && d.Key != "" && d.Revision > 0 && d.Version > 0 && d.Digest != ""
 }
 
-// validDecisionOperation 作废须指定前版，拒绝不得夹带作废标记。
+// validDecisionOperation 文件动作必须与唯一决定一致，跨日正常换版可引用前版。
 func validDecisionOperation(op string, d *Decision) error {
-	if op == OpVoid && (d.Decline || d.Previous <= 0) {
-		return ErrInvalid
+	switch op {
+	case OpConfirm:
+		if !d.Void && !d.Decline && d.Previous >= 0 {
+			return nil
+		}
+	// 作废只能针对明确的前版，拒绝则不得指向前版。
+	case OpVoid:
+		if d.Void && !d.Decline && d.Previous > 0 {
+			return nil
+		}
+	case OpDecline:
+		if d.Decline && !d.Void && d.Previous == 0 {
+			return nil
+		}
 	}
-	if op == OpDecline && (d.Void || d.Previous != 0) {
-		return ErrInvalid
-	}
-	return nil
+	return ErrInvalid
 }
 
 // validateView 查看命令只接受显式目标，不夹带写命令字段。

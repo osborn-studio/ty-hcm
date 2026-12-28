@@ -171,3 +171,21 @@ func assertPasswordDevice(t *testing.T) {
 		t.Fatal("接受了字符设备口令")
 	}
 }
+
+// TestPERConfigDecisionFlags 文件动作、作废标记和拒绝标记必须完全一致。
+func TestPERConfigDecisionFlags(t *testing.T) {
+	const head = `{"username":"operator","bookId":"1","requestKey":"r","operation":"`
+	const body = `","decision":{"policyId":"9","kind":"TEMPLATE","key":"entry","revision":"2","version":"1","digest":"abc"`
+	for _, tc := range []struct{ op, extra string }{
+		{"confirm", `,"decline":true`}, {"confirm", `,"void":true,"previous":"8"`}, {"void", `,"previous":"8"`},
+		{"void", `,"void":true,"previous":"8","decline":true`}, {"decline", ""}, {"decline", `,"decline":true,"previous":"8"`},
+	} {
+		if _, err := readPersonnelConfig(configFile(t, head+tc.op+body+tc.extra+"}}")); err != ErrInvalid {
+			t.Errorf("%s 动作与标记不一致仍被接受", tc.op)
+		}
+	}
+	// 跨日换版仍允许明确的前版原号。
+	if _, err := readPersonnelConfig(configFile(t, head+"confirm"+body+`,"previous":"8"}}`)); err != nil {
+		t.Fatal(err)
+	}
+}
