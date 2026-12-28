@@ -37,8 +37,13 @@ func (t *approvalTicket) currentNameChecks(st nameRefreshState) error {
 	}
 	if !valid {
 		t.nameRefresh = &st
+		return nil
 	}
-	return nil
+	st.pools, err = t.pendingPools(st)
+	if err == nil && st.pools != nil {
+		t.nameRefresh = &st
+	}
+	return err
 }
 
 // passedNameRows 仅有异人结论的行需要逐项验凭，待核项在送审门槛统一拦截。
@@ -55,7 +60,7 @@ func passedNameRows(rows []*ent.HcmPerReview) []*ent.HcmPerReview {
 // confirmNameRefresh 重派单独签署组摘要和原操作依据，旧预览不得直接执行其他动作。
 func (t *approvalTicket) confirmNameRefresh(q *api.PersonnelApprovalAction, req flow.Request, write bool, base string) (*api.PersonnelApprovalReceipt, error) {
 	st, d := t.nameRefresh, t.owners.docket
-	proof := orgDigest("REDISPATCH", base, q.Action, d.Version, d.MatchEpoch, st.set.Digest())
+	proof := orgDigest("REDISPATCH", base, q.Action, d.Version, d.MatchEpoch, st.set.Digest(), st.pools)
 	if !write {
 		out := t.receipt()
 		out.Proof = proof

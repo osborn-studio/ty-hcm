@@ -25,6 +25,7 @@ type nameRefreshInput struct {
 
 // nameRefreshState 一个原单重查后的当前组和是否已变化。
 type nameRefreshState struct {
+	pools   *namePoolChange // 未决来源复核计划
 	src     data.NameSource
 	set     perstore.CandidateSet
 	rows    []*ent.HcmPerReview

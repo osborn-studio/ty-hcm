@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -40,6 +41,14 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 		return nil, ErrForbidden
 	}
 	d := t.owners.docket
+	in := nameRefreshInput{ticket: t, at: t.Now}
+	active, err := in.active(d)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(active, func(r *ent.HcmPerReview) bool { return r.State == "PENDING" }) {
+		return t.pendingRedispatch(q, write, active)
+	}
 	rows, ids, err := t.blockedGroup(d)
 	if err != nil {
 		return nil, err
@@ -55,7 +64,7 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 // confirmRedispatch 预览只签当前候选，失效页不能派发或推进审批。
 func (t *approvalTicket) confirmRedispatch(q *api.PersonnelApprovalAction, write bool, st nameRefreshState, ids []int64) (*api.PersonnelApprovalReceipt, error) {
 	d := t.owners.docket
-	proof := orgDigest("REDISPATCH", q.Action, q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, d.ID, d.Version, d.MatchEpoch, ids, t.row.Version, st.set.Digest())
+	proof := orgDigest("REDISPATCH", q.Action, q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, d.ID, d.Version, d.MatchEpoch, ids, t.row.Version, st.set.Digest(), st.pools)
 	if !write {
 		out := t.receipt()
 		out.Proof = proof
@@ -108,9 +117,11 @@ func (t *approvalTicket) writeNameRefresh(req flow.Request, st nameRefreshState,
 	if err != nil {
 		return nil, err
 	}
-	// 只有资料更正需要在原审批稿上重建整组。
+	// 仅失去部分来源时保持当前代，其余情形按最新全集重派。
 	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now, cmd: cmd.ID}
-	if t.row.FormKey == "profile" {
+	if st.pools != nil && !st.pools.Renew {
+		err = in.closeLostPools(d, st.pools)
+	} else if t.row.FormKey == "profile" {
 		err = in.replaceProfileNames(d, st.rows, cmd.ID)
 	} else {
 		err = in.redispatch(d, st)
