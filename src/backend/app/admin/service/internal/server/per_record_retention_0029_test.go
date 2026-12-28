@@ -4,6 +4,7 @@ package server_test
 import (
 	"context"
 	"crypto/rand"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,8 +16,9 @@ import (
 
 // expiredPair29 只对已调用的单份合成材料设置 0055 到期结果。
 type expiredPair29 struct {
-	key    int64    // 实际密文
-	stages []string // 两次事务的回执
+	key     int64            // 实际密文
+	stages  []string         // 两次事务的回执
+	journal *journalServer56 // 独立连续事件副本，复用正式清除测试的合成提供方
 }
 
 // Classify 模拟计期结论，不改任何已建工作、期间或资料行。
@@ -30,11 +32,24 @@ func (*expiredPair29) Classify(_ context.Context, _ *ent.Tx, uses []data.PurgeUs
 
 // guard 仅已指定的实际封存件通过其合成副本清单核对。
 func (w *expiredPair29) guard(_ context.Context, _ *ent.Tx, k per.PurgeKey) (per.PurgeScope, error) {
-	return per.PurgeScope{Certificate: k.ID == w.key, Verified: true, Locations: per.AllPurgeLocations}, nil
+	return per.PurgeScope{Certificate: k.ID == w.key, Verified: true}, nil
 }
 
-// record 供断言核实先封后清。
-func (w *expiredPair29) record(_ context.Context, _ *ent.Tx, e data.PurgeEvent) error {
+// record 独立复制本件用途后回读水位和批次，成功才计入先封后清断言。
+func (w *expiredPair29) record(ctx context.Context, tx *ent.Tx, e data.PurgeEvent) error {
+	latest, err := w.journal.Current(ctx, tx, e.Key.Tenant)
+	if err != nil || len(e.Revoked) > 16 {
+		return data.ErrPurgePending
+	}
+	// 本例用途不超过单批，副本不得共享事务内撤用切片。
+	e.Part, e.Total, e.Through = 1, 1, latest+1
+	e.Revoked = slices.Clone(e.Revoked)
+	if _, err = w.journal.Append(ctx, tx, e); err != nil {
+		return err
+	}
+	if err = data.PurgeVerifyRecord(w.journal)(ctx, tx, e); err != nil {
+		return err
+	}
 	w.stages = append(w.stages, e.Stage)
 	return nil
 }
@@ -43,8 +58,8 @@ func (w *expiredPair29) record(_ context.Context, _ *ent.Tx, e data.PurgeEvent) 
 func expirePair29(t *testing.T, x *formal0037, id int64) {
 	t.Helper()
 	row := x.db.Client.HcmPerSecret.GetX(x.ctx, id)
-	w := &expiredPair29{key: id}
-	r := data.PurgeRepo{Store: x.store, Guard: w.guard, Record: w.record, Clock: w}
+	w := &expiredPair29{key: id, journal: newJournalServer56()}
+	r := data.PurgeRepo{Store: x.store, Guard: w.guard, Record: w.record, Clock: w, Journal: w.journal, Inventory: w.journal}
 	key, err := r.Seal(x.ctx, data.SecretRef{ID: id, Tenant: row.TenantID, Version: row.Version, UID: row.UID, Item: row.Item})
 	require.NoError(t, err)
 	_, err = r.Prepare(x.ctx, key)
