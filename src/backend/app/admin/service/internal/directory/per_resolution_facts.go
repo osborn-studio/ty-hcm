@@ -33,6 +33,10 @@ func (k *ResolutionReview) reconcileFacts(t *approvalTicket, f *data.ResolutionF
 func (k *ResolutionReview) detectConflict(caseID int64, f *data.ResolutionFacts) {
 	// 排除本次申请本身，其他未结束的原单均须保留冲突。
 	for _, row := range f.Dockets {
+		// 换卡登记阶段不表示仍在办理，按本代核对状态判断是否阻断。
+		if row.Kind == "CARD" && !f.PendingReviews[row.RevisionID] {
+			continue
+		}
 		if row.CaseID != caseID && row.Stage != "APPLIED" && row.Stage != "COMPLETED" && row.Stage != "CANCELLED" && row.Stage != "TERMINATED" {
 			k.clearance = conflictingPair
 			f.BlockingRevision = row.RevisionID

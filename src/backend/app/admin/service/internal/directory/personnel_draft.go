@@ -28,7 +28,19 @@ type entrySession struct {
 
 // Draft 读写请求使用相同的身份及范围核对，失败不回显局部结果。
 func (s SelfAccess) Draft(ctx context.Context, action string, in *api.PersonnelDraftRequest) (*api.PersonnelDraftReply, error) {
-	return s.entryOperation(ctx, action, in, nil)
+	if action != "VOID" {
+		return s.entryOperation(ctx, action, in, nil)
+	}
+	files := &entryFiles{}
+	out, err := s.entryOperation(ctx, action, in, files)
+	if err != nil {
+		return nil, err
+	}
+	// 仅已提交的作废才可丢弃独占对象，清理失败允许原请求重试。
+	if err = files.discardDraft(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // entryOperation 共用读写、原件流转和提交前的企业级授权复核。
@@ -59,6 +71,10 @@ func (e *entrySession) process(s SelfAccess, action string) (*api.PersonnelDraft
 	// 错误依赖不能产生成功空响应。
 	if result == nil {
 		return nil, roles.ErrConflict
+	}
+	// 兼容历史作废回执，不返回旧稿正文、字段缺口或附件。
+	if result.State == "VOID" {
+		return &api.PersonnelDraftReply{CaseId: result.CaseId, RevisionId: result.RevisionId, RevisionNo: result.RevisionNo, Version: result.Version, State: result.State}, nil
 	}
 	e.projectEntry(result)
 	return result, nil

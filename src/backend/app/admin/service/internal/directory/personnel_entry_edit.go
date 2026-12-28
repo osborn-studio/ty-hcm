@@ -29,6 +29,11 @@ func (e *entrySession) editEntry(action string) (*api.PersonnelDraftReply, error
 	if err = e.patchEntry(d.body.Data); err != nil {
 		return nil, err
 	}
+	// 删除只保留校验旧命令所需的经办、门店和来源，去掉所有个人字段。
+	if action == "VOID" {
+		p := d.body
+		d.body = entryPayload{Owner: p.Owner, Store: p.Store, Object: p.Object, Key: p.Key, Version: p.Version, Digest: p.Digest, Segment: p.Segment, Data: &api.PersonnelDraftData{}}
+	}
 	return e.persistEntry(d, action)
 }
 

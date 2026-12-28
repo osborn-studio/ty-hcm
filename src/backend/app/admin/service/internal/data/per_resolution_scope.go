@@ -11,6 +11,7 @@ import (
 	handoff "go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	profile "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	retention "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
+	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	segment "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	owner "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
@@ -67,7 +68,30 @@ func (l *resolutionLock) dockets() error {
 		Select(docket.FieldID, docket.FieldCaseID, docket.FieldRevisionID, docket.FieldKind, docket.FieldStage, docket.FieldVersion, docket.FieldCreatedAt, docket.FieldUpdatedAt).
 		Order(ent.Asc(docket.FieldID)).ForUpdate().All(l.ctx)
 	l.facts.Dockets = rows
-	return err
+	if err != nil {
+		return err
+	}
+	return l.pendingReviews(rows)
+}
+
+// pendingReviews 批量核对待办换卡，办结登记不妨碍后续合并。
+func (l *resolutionLock) pendingReviews(rows []*ent.HcmPerDocket) error {
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.Kind == "CARD" {
+			ids = append(ids, row.RevisionID)
+		}
+	}
+	l.facts.PendingReviews = map[int64]bool{}
+	// 一次批量读取全部换卡待办，避免逐单查询。
+	reviews, err := l.tx.HcmPerReview.Query().Where(review.TenantID(l.Tenant), review.RevisionIDIn(ids...), review.StateIn("PENDING", "BLOCKED")).All(l.ctx)
+	if err != nil {
+		return err
+	}
+	for _, row := range reviews {
+		l.facts.PendingReviews[row.RevisionID] = true
+	}
+	return nil
 }
 
 // numbers 号码用途按人员和工作追溯，原号主不重写。
