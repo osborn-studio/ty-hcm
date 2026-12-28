@@ -60,7 +60,7 @@ func (x *intakeIssuer) entry(ctx context.Context) (data.EntryIssue, error) {
 	if err != nil {
 		return data.EntryIssue{}, err
 	}
-	g := data.EntryRegistration{Tenant: a.TenantID, Book: p.Book, Issuer: a.MembershipID, Company: x.job.Company, Command: cmd.ID, Key: x.reg.RegKey, Subject: x.reg.SubjectKey,
+	g := data.EntryRegistration{Tenant: a.TenantID, Book: p.Book, Issuer: a.MembershipID, Company: x.job.Company, Command: cmd.ID, Key: x.reg.RegKey, Subject: x.k.Person.Subject,
 		VerifiedRef: x.proof, BodyDigest: key.Digest, ScopeDigest: x.reg.ScopeDigest, Login: x.login, Name: x.row.Values["姓名"], At: x.at.Now}
 	// 不预建人员，原单只关联待核主体。
 	g.AfterVerified = func(ctx context.Context, tx *ent.Tx, v data.VerifiedEntry) error {
@@ -151,7 +151,7 @@ func (x *intakeIssuer) position(ctx context.Context, q perstore.Lookup) (data.Is
 	if err != nil {
 		return data.IssuePosition{}, err
 	}
-	p := data.IssuePosition{Tenant: q.Tenant, Book: q.Book, Store: store, Subject: x.reg.SubjectKey, Post: row.ID}
+	p := data.IssuePosition{Tenant: q.Tenant, Book: q.Book, Store: store, Subject: x.k.Person.Subject, Post: row.ID}
 	// 实际在职及本人排除均由共用岗位核对完成。
 	if row.ReportsTo != nil {
 		p.Segments, err = x.tx.HcmPerSegment.Query().Where(seg.TenantID(q.Tenant), seg.OrgID(store), seg.PositionKey(*row.ReportsTo), seg.ReplacedByIsNil(),

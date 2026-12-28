@@ -71,13 +71,21 @@ func (j IntakeJob) registrations(x *importSession, rows []perfile.Row) (map[stri
 	return out, nil
 }
 
+// IntakeSubject 预检按本次发单将要绑定的主体冻结摘要，预发登记仍只存占位键。
+func IntakeSubject(r *ent.HcmPerRegistration) string {
+	if r.State == "ISSUED" && r.CaseID == nil && r.SubjectKey == r.RegKey {
+		return EntrySubject(r.TenantID, r.RegKey)
+	}
+	return r.SubjectKey
+}
+
 // addIntake 账号归属未经核实时保留逐人核实提示，不能盲目开户。
 func (x ImportIndex) addIntake(r perfile.Row, reg *ent.HcmPerRegistration, j IntakeJob) {
 	v := r.Values
 	if reg == nil || v["公司"] != j.Company || v["门店"] != j.Intake.Lookup.Store {
 		return
 	}
-	x.Facts[r.Line] = perfile.ImportIdentity{Book: reg.IssueBookID, RegKey: reg.RegKey, Company: j.Company, Subject: reg.SubjectKey}
+	x.Facts[r.Line] = perfile.ImportIdentity{Book: reg.IssueBookID, RegKey: reg.RegKey, Company: j.Company, Subject: IntakeSubject(reg)}
 	x.Reviews[r.Line] = ImportReview{RegistrationID: reg.ID, Checked: reg.State == "ISSUED" || reg.State == "VERIFIED" && reg.CaseID != nil, VerifyPerson: reg.AliasID != nil || v["登录账号"] != "", NeedSupervisor: true}
 }
 

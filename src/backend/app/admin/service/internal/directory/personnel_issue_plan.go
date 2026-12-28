@@ -169,12 +169,17 @@ func (e *entrySession) entryDigests(key, login, name string) EntryRegistrationDi
 	})
 }
 
+// EntrySubject 手工发单与批量发单按企业和登记号确定同一个新人主体。
+func EntrySubject(tenant int64, key string) string {
+	return orgDigest("PER_ENTRY_SUBJECT", tenant, key)
+}
+
 // newRegistration 人工来源没有预发号，主体只由本次原人和登记号确定。
 func (e *entrySession) newRegistration(in *api.PersonnelIssueRequest) data.EntryRegistration {
 	key := in.GetRegistration()
 	digests := e.entryDigests(key, in.GetLogin(), in.GetName())
 	return data.EntryRegistration{Tenant: e.Actor.TenantID, Book: e.Actor.BookID, Issuer: e.owner.MemberID, Company: e.company, Key: key,
-		Subject: orgDigest("PER_ENTRY_SUBJECT", e.Actor.TenantID, key), VerifiedRef: digests.VerifiedRef,
+		Subject: EntrySubject(int64(e.Actor.TenantID), key), VerifiedRef: digests.VerifiedRef,
 		BodyDigest: digests.Body, ScopeDigest: digests.Scope, Login: in.GetLogin(), Name: in.GetName(), At: e.Now}
 }
 
