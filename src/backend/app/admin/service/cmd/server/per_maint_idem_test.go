@@ -33,11 +33,12 @@ func TestMaintConversionReplayOriginal(t *testing.T) {
 }
 
 // failSourceFile 破坏旧源登记，阻止任何实际迁出处理。
-func failSourceFile(t *testing.T, f *maintFixture, fileID int64) error {
+func failSourceFile(t *testing.T, f *maintFixture, fileID int64) {
 	t.Helper()
-	_, err := f.db.MaintenanceSQL().ExecContext(t.Context(),
-		`UPDATE files SET content_hash=repeat('c',64) WHERE tenant_id=$1 AND id=$2`, f.tenantID, fileID)
-	return err
+	if _, err := f.db.MaintenanceSQL().ExecContext(t.Context(),
+		`UPDATE files SET content_hash=repeat('c',64) WHERE tenant_id=$1 AND id=$2`, f.tenantID, fileID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // TestMaintConversionSameKeyChangedRejected 同号换清单直接拒绝且不迁出第二件。

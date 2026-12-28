@@ -54,23 +54,39 @@ func cliReplayTransfer(t *testing.T, runner cliRunner) {
 	pieceA, _ := s.seed(t, fileSeed{rowID: 84, fileID: 27, revisionID: 101, slot: "PER_a", raw: []byte("synthetic-cli-replay-a")})
 	pieceB, keyB := s.seed(t, fileSeed{rowID: 85, fileID: 28, revisionID: 102, slot: "PER_b", raw: []byte("synthetic-cli-replay-b")})
 	// 两件由同一签发方签署，首单只含第一件。
-	signed, env := s.transfer(t, "cli-replay", pieceA, pieceB)
-	in := signed
-	in.Items = signed.Items[:1]
-	first := s.run(t, runner, in, env)
+	call := cliReplayCall{s: s, keyB: keyB}
+	call.signed, call.env = s.transfer(t, "cli-replay", pieceA, pieceB)
+	in := call.signed
+	in.Items = call.signed.Items[:1]
+	first := s.run(t, runner, in, call.env)
 	// 破坏第一件源登记：重放若再进入迁出必然失败。
-	if failSourceFile(t, s.f, pieceA.File); first.err != nil {
+	failSourceFile(t, s.f, pieceA.File)
+	if first.err != nil {
 		t.Fatalf("首次迁出失败：%v %s", first.err, first.stderr)
 	}
-	second := s.run(t, runner, in, env)
+	second := s.run(t, runner, in, call.env)
 	if second.err != nil || second.stdout != first.stdout || countTable(t, s.f, "hcm_per_archive_map") != 1 ||
 		countEvents(t, s.f, maintConversionRequestAction) != 2 {
 		t.Fatalf("同号重放未回原结果或重复登记：%v %s / %s", second.err, second.stdout, first.stdout)
 	}
-	// 同一请求号只换清单内容必须拒绝，且不迁出第二件。
-	changed := signed
-	changed.Items = signed.Items[1:]
-	if res := s.run(t, runner, changed, env); res.err == nil || countTable(t, s.f, "hcm_per_archive_map") != 1 || !fileExists(s.root+"/"+keyB) {
+	cliChangedManifest(t, runner, call)
+}
+
+// cliReplayCall 保存同号重放场景的两件已签清单、执行环境和第二件旧件键。
+type cliReplayCall struct {
+	s      cliG1State              // 迁出现场。
+	signed conversionTransferInput // 两件已签清单。
+	env    map[string]string       // 执行环境。
+	keyB   string                  // 第二件旧件键。
+}
+
+// cliChangedManifest 同一请求号只换清单内容必须拒绝，且不迁出第二件。
+func cliChangedManifest(t *testing.T, runner cliRunner, call cliReplayCall) {
+	t.Helper()
+	changed := call.signed
+	changed.Items = call.signed.Items[1:]
+	if res := call.s.run(t, runner, changed, call.env); res.err == nil ||
+		countTable(t, call.s.f, "hcm_per_archive_map") != 1 || !fileExists(call.s.root+"/"+call.keyB) {
 		t.Fatalf("同号换内容仍被接受或已迁出第二件：%v %s", res.err, res.stdout)
 	}
 }
