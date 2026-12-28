@@ -34,6 +34,9 @@ func workID(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) int64 {
 
 // workFacts 一次收集本批全部关联，再批量核对修订和执行。
 func (f *retentionBatch) workFacts(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerRetention) error {
+	if err := f.appliedJobs(ctx, tx); err != nil {
+		return err
+	}
 	ids, revisions := f.sources(rows)
 	return f.collectResults(ctx, tx, ids, revisions)
 }
@@ -194,4 +197,32 @@ func retentionCut(cut *ent.HcmPerExitCurrent, book int64, start time.Time) bool 
 func approvedExit(rev, approval *ent.HcmRevision, book int64) bool {
 	return rev != nil && approval != nil && rev.BookID == book && approval.BookID == book && rev.FormKey == "exit" &&
 		rev.AcceptNo != nil && rev.ApprovalState == "APPROVED" && approval.ApprovalState == "APPROVED"
+}
+
+// appliedJobs 入职刚生效时按原修订查唯一雇佣，仅在本批计期快照中补充工作关联。
+func (f *retentionBatch) appliedJobs(ctx context.Context, tx *ent.Tx) error {
+	var revs []int64
+	for _, doc := range f.dockets {
+		if doc != nil && doc.Kind == "ENTRY" && doc.EmploymentID == nil && doc.Stage == "APPLIED" && doc.PersonID != nil {
+			revs = append(revs, doc.RevisionID)
+		}
+	}
+	if len(revs) == 0 {
+		return nil
+	}
+	// 同人不同公司和复聘的工作均不可混用。
+	jobs, err := tx.HcmPerEmployment.Query().Where(j.TenantID(f.tenant), j.RevisionIDIn(revs...)).All(ctx)
+	if err != nil {
+		return err
+	}
+	byRev := retentionIndex(jobs, func(job *ent.HcmPerEmployment) int64 { return job.RevisionID })
+	for _, doc := range f.dockets {
+		if doc == nil || doc.EmploymentID != nil || doc.PersonID == nil {
+			continue
+		}
+		if job := byRev[doc.RevisionID]; job != nil && job.OriginBookID == doc.BookID && job.PersonID == *doc.PersonID && job.EmployerKey == doc.CompanyKey {
+			doc.EmploymentID = &job.ID
+		}
+	}
+	return nil
 }
