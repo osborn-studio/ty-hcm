@@ -207,8 +207,8 @@ func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
 	if err = op.ReadNames(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	// 即使首稿尚无核对行，也按本次锁内的完整事实查重。
-	if t.row.FormKey == "entry" {
+	// 正式发单沿用本单已冻结的同名核对，旧草稿才按来源最新全集重算。
+	if t.row.FormKey == "entry" && t.body.Issued == nil {
 		return t.reviewLatestNames(op)
 	}
 	return t.readNameCandidates(op)
