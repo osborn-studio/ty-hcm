@@ -127,8 +127,12 @@ func dispatchSources(ctx context.Context, tx *ent.Tx, t *approvalTicket, in data
 	if err != nil {
 		return nil, err
 	}
-	// 接手口径的门店范围要覆盖候选实际归属，不是只覆盖本店。
-	op := &perstore.Takeover{Docket: d,
+	// 核对自己提交或经办的单据，整条经办链都进入回避范围。
+	parties, err := perstore.LoadParties(ctx, tx, d)
+	if err != nil {
+		return nil, err
+	}
+	op := &perstore.Takeover{Docket: d, Parties: parties, Aliases: t.aliases,
 		Next: flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: d.OwnerBindingID, PersonKey: b.PersonKey}}
 	if err = t.candidateStores(op, rows); err != nil {
 		return nil, nil

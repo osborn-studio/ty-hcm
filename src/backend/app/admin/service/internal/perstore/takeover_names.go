@@ -133,8 +133,17 @@ func (s *Takeover) recreate(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand
 	}
 	// 核对人不够时只挂起本组，不设默认处理人。
 	rows, err := tx.HcmPerReview.CreateBulk(s.nameCreates(tx, cmd, state)...).Save(ctx)
-	if err != nil || state == "BLOCKED" {
+	if err != nil {
 		return err
+	}
+	// 新代原件仍按本任务独立复制，旧件不跨任务开放。
+	if s.NameCopies != nil {
+		if err = s.NameCopies(ctx, tx, cmd, rows); err != nil {
+			return err
+		}
+	}
+	if state == "BLOCKED" {
+		return nil
 	}
 	return s.issuePool(ctx, tx, rows)
 }

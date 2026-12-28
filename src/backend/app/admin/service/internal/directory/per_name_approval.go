@@ -54,6 +54,16 @@ func (t *approvalTicket) namesReady() error {
 	return t.requirePassedNames(&op)
 }
 
+// entryMatch 按最新密封资料重建当前代同组结论，不读明文也不写证据。
+func (t *approvalTicket) entryMatch(op *perstore.Takeover) (data.EntryNameMatch, bool, error) {
+	store := t.nameStore()
+	m, ok, err := store.EntryNameMatchFor(t.ctx, t.Tx, op.Docket)
+	if err != nil || m.State == "CONFLICT" {
+		return data.EntryNameMatch{}, true, ErrConflict
+	}
+	return m, ok, nil
+}
+
 // latestEntryNames 只读重建最新候选全集，未接资料仓储时保持旧口径。
 func (t *approvalTicket) latestEntryNames() (entryNameCurrent, error) {
 	store := t.nameStore()

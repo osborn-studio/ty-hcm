@@ -9,6 +9,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -101,7 +102,35 @@ func (entryNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSource
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
+	if err = markNamePhotos(ctx, tx, in.Docket, cands); err != nil {
+		return perstore.CandidateSet{}, err
+	}
 	return entryNameSet(ctx, tx, in.Docket, cands, in.At)
+}
+
+// markNamePhotos 候选仍有可复制的已办成旧件时，摘要按可核看照片状态冻结。
+func markNamePhotos(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate) error {
+	if d == nil || len(cands) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(cands))
+	for _, c := range cands {
+		ids = append(ids, c.ID)
+	}
+	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(d.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
+	if err != nil || len(people) != len(ids) {
+		return roles.ErrConflict
+	}
+	copies, err := loadNameCopyBatch(ctx, tx, d, people)
+	if err != nil {
+		return err
+	}
+	for i := range cands {
+		if copies.has(cands[i].ID) {
+			cands[i].Photo = "AVAILABLE"
+		}
+	}
+	return nil
 }
 
 // Originals 只取本修订新证和当前候选的独立副本，不借用他人或其他用途原件。

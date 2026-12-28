@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -152,6 +153,89 @@ func (w *dispatchWork) pool(row *ent.HcmPerReview, src perstore.NameSource) erro
 	return w.tx.HcmPerTaskPool.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetReviewID(row.ID).SetGeneration(row.Generation).
 		SetMemberID(int64(src.Actor.MemberID)).SetBindingID(src.Actor.BindingID).SetActorKey(src.Actor.PersonKey).
 		SetSourceKey(src.Source).SetBasisDigest(src.Digest).Exec(w.ctx)
+}
+
+// WriteNameReviews 按已冻结的整组和来源写当前代核对行及任务池，候选旧件同时复制。
+func (r SecretRepo) WriteNameReviews(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, set perstore.CandidateSet, sources []perstore.NameSource, cmd int64, at time.Time) error {
+	if tx == nil || d == nil || cmd <= 0 || at.IsZero() || len(set.Rows) == 0 || set.Digest() == "" || set.Epoch != d.MatchEpoch {
+		return roles.ErrConflict
+	}
+	owner, err := currentOwner(ctx, tx, d)
+	if err != nil {
+		return err
+	}
+	people, err := namePeople(ctx, tx, d, set.Rows)
+	if err != nil {
+		return err
+	}
+	copies, err := loadNameCopyBatch(ctx, tx, d, people)
+	if err != nil {
+		return err
+	}
+	state := "PENDING"
+	if len(sources) == 0 {
+		state = "BLOCKED"
+	}
+	actor := owner.personKey
+	if actor == "" {
+		actor = d.SubjectKey
+	}
+	for _, row := range people {
+		if err = r.writeNameRow(ctx, tx, d, row, set, sources, copies, nameRowSpec{cmd: cmd, state: state, owner: owner, actor: actor}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// nameRowSpec 同一批核对行共用的命令、状态和锁内经办。
+type nameRowSpec struct {
+	cmd   int64
+	state string
+	owner ownerState
+	actor string
+}
+
+// writeNameRow 只为本代候选创建核对行，照片状态与独立副本同事务生效。
+func (r SecretRepo) writeNameRow(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, person *ent.HcmPerPerson, set perstore.CandidateSet,
+	sources []perstore.NameSource, copies *nameCopyBatch, spec nameRowSpec) error {
+	row, err := tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
+		SetMemberID(spec.owner.member).SetBindingID(d.OwnerBindingID).SetActorKey(spec.actor).SetCommandID(spec.cmd).
+		SetKind("NAME").SetObjectKey(person.PersonNo).SetCandidateID(person.ID).SetMatchEpoch(d.MatchEpoch).
+		SetSetDigest(set.Digest()).SetBasisDigest(d.BasisDigest).SetGeneration(int32(d.MatchEpoch)).SetState(spec.state).Save(ctx)
+	if err != nil {
+		return err
+	}
+	if copies.has(person.ID) {
+		if err = copies.copy(ctx, tx, r, d, person, row.ID, spec.cmd); err != nil {
+			return err
+		}
+		if err = tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(ctx); err != nil {
+			return err
+		}
+	}
+	for _, src := range sources {
+		if err = tx.HcmPerTaskPool.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetReviewID(row.ID).SetGeneration(row.Generation).
+			SetMemberID(int64(src.Actor.MemberID)).SetBindingID(src.Actor.BindingID).SetActorKey(src.Actor.PersonKey).
+			SetSourceKey(src.Source).SetBasisDigest(src.Digest).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// namePeople 按候选原档号升序取回本批人员，任一缺失整笔拒绝。
+func namePeople(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, rows []perstore.Candidate) ([]*ent.HcmPerPerson, error) {
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(d.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
+	if err != nil || len(people) != len(ids) {
+		return nil, roles.ErrConflict
+	}
+	sort.Slice(people, func(i, j int) bool { return people[i].ID < people[j].ID })
+	return people, nil
 }
 
 // FirstNameSet 首次派发与 HR 回读共用同一摘要口径。
