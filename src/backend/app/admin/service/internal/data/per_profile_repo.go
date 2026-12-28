@@ -147,13 +147,10 @@ func profileUntil(j *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent, zone stri
 	if j.ValidUntil != nil {
 		day = j.ValidUntil.Format(time.DateOnly)
 	}
-	if cut != nil { // 先排除跨账套的错误截止。
-		if cut.BookID != j.OriginBookID {
-			return nil, roles.ErrConflict
-		}
+	if cut != nil {
 		next := cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly)
-		// 确认后截止仍有保留行，工作必须已按该次日结束，不能当成新的待确认。
-		if cut.State == "CONFIRMED" && (j.ExitRef == nil || day != next) {
+		// 确认后的截止必须和本账套的工作止日一致。
+		if cut.BookID != j.OriginBookID || cut.State == "CONFIRMED" && (j.ExitRef == nil || day != next) {
 			return nil, roles.ErrConflict
 		}
 		if day == "" || next < day {

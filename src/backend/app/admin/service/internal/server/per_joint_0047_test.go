@@ -20,6 +20,7 @@ func TestPER0047FormalGroupRestore(t *testing.T) {
 	sent := a.send7(t, movePath44, q)
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	a.restoreGroup47(t, g, ready)
+	// 同时核对计薪政策、实际金额、原岗实占及期间轴。
 	next := a.pay7()
 	if next.PolicyID != g.policy || next.AmountID == g.old.AmountID || next.UnitKey != "HOUR" || next.Currency != "USD" || next.PayGroup != "pay3" {
 		t.Fatal("单位、币种、金额未同时变更")

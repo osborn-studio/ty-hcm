@@ -49,6 +49,7 @@ func endExit45(t *testing.T, exitFirst bool) {
 	a.grant7(t, a.reader, "exit", "b")
 	a.grant7(t, a.checker, "exit_approve", "b")
 	a.grant7(t, a.checker, "confirm_exit", "b")
+	// 两单都须在支援已经实际生效后发起。
 	a.advance7(t, 1)
 	a.createSupport45(t, a.segment7("PRIMARY"))
 	a.advance7(t, 2)
@@ -72,6 +73,7 @@ func (a *formalMove7) endExitResult45(t *testing.T, exitFirst bool) {
 		t.Fatal("支援末日或占用不符")
 	}
 	seat := db.HcmPerSeat.Query().Where(hcmperseat.SegmentID(main.ID)).OnlyX(ctx)
+	// 只有离职会关闭主岗并退还原实占。
 	if !exitFirst {
 		if main.ValidUntil != nil || seat.State != "USED" || seat.ValidUntil != nil || db.HcmPerExitCurrent.Query().ExistX(ctx) {
 			t.Fatal("提前结束支援误办离职或退额")

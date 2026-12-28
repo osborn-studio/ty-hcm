@@ -26,7 +26,11 @@ func (w *relationWork) reviewSeats() error {
 	if err != nil {
 		return seatError(err)
 	}
-	// 旧工作和审批内容不能被名额重算改写。
+	return w.reconcilePlan(c, plan)
+}
+
+// reconcilePlan 旧工作和审批内容不能被名额重算改写。
+func (w *relationWork) reconcilePlan(c per.RelationChange, plan per.RelationPlan) error {
 	if plan.Relation.Period != c.Application.Period || plan.Status != w.status.ValueKey || plan.Trial != c.Trial {
 		return roles.ErrConflict
 	}

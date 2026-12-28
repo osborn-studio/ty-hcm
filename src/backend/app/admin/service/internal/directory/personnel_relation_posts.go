@@ -34,7 +34,12 @@ func (w *relationWork) positions() error {
 	if err = w.authority(); err != nil {
 		return err
 	}
-	if err = w.selectExemptions(facts); err != nil {
+	return w.preparePosts(facts)
+}
+
+// preparePosts 先核本次选择，再逐岗复核原有占用和受控原因。
+func (w *relationWork) preparePosts(facts []*transferPart) error {
+	if err := w.selectExemptions(facts); err != nil {
 		return err
 	}
 	return w.collectPosts(facts)
@@ -67,9 +72,6 @@ func (w *relationWork) postFacts(rows []*ent.HcmPerSegment) ([]*transferPart, er
 // collectPosts 原段、凭证、实际席位及受控原因任何一项变化都须重新核准。
 func (w *relationWork) collectPosts(facts []*transferPart) error {
 	var refs []int64
-	if e := w.body.RelationExempt; e != nil {
-		refs = append(refs, e.Ref)
-	}
 	var ranges []relationRange
 	for _, p := range facts {
 		if err := w.addPost(p); err != nil {
@@ -92,6 +94,9 @@ func (w *relationWork) collectPosts(facts []*transferPart) error {
 
 // exemptReasons 无免占时不读取受控原件。
 func (w *relationWork) exemptReasons(refs []int64) error {
+	if e := w.body.RelationExempt; e != nil {
+		refs = append([]int64{e.Ref}, refs...)
+	}
 	if len(refs) == 0 {
 		return nil
 	}

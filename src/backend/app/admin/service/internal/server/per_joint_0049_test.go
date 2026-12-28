@@ -48,7 +48,6 @@ func (a *formalMove7) prepare49(t *testing.T, form string) {
 	from, until := a.date7(3), a.date7(5)
 	at := a.lockActivation45(t, from)
 	if form == "transfer" {
-
 		q := a.publication11(t, "APPROVAL", "LOCK", object{"businessCode": "TRANSFER", "activatedAt": at})
 		q.Draft.Key, q.Draft.From, q.Draft.Until = "period-lock", from, until
 		a.confirmDraft11(t, a.maker, a.checkerHR, q)

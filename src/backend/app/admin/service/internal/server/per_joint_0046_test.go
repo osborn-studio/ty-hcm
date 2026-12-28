@@ -25,9 +25,7 @@ func trialExit46(t *testing.T, exitFirst bool) {
 	e := a.jointExit45(t, 3)
 	a.advance7(t, 3)
 	old := a.status44(t)
-	q := a.action7(3)
-	q["relation"], q["occupy"] = "FULL_TIME", true
-	typ := a.reader.call(t, relationChange46, q, 200)
+	typ := a.reader.call(t, relationChange46, a.fullTimeRequest46(), 200)
 	exit := e.exitDraft45(t)
 	// 离职审批占位与变更实办互斥。
 	if exitFirst {
@@ -105,9 +103,7 @@ func (a *formalMove7) renewLabor46(t *testing.T, prior *ent.HcmPerSegment) {
 	// 免占续批和恢复实占属于不同生效日。
 	a.advance7(t, 3)
 	a.reload7()
-	q = a.action7(3)
-	q["relation"], q["occupy"] = "FULL_TIME", true
-	a.apply7(t, a.send7(t, relationChange46, q))
+	a.apply7(t, a.send7(t, relationChange46, a.fullTimeRequest46()))
 	seat := a.seat44(t, a.currentPost46().ID)
 	if seat.ValidFrom.Format(time.DateOnly) != a.date7(3) || a.axis7("STATUS").ValueKey != "REGULAR" || a.axis7("RELATION").ValueKey != "FULL_TIME" {
 		t.Fatal("转回全职重复占编或重开试用")
@@ -128,9 +124,7 @@ func TestPER0046FormalMixedSeats(t *testing.T) {
 	// 免占续批和恢复实占属于不同生效日。
 	a.advance7(t, 3)
 	a.reload7()
-	q := a.action7(3)
-	q["relation"], q["occupy"] = "FULL_TIME", true
-	sent := a.send7(t, relationChange46, q)
+	sent := a.send7(t, relationChange46, a.fullTimeRequest46())
 	if a.db.Client.HcmPerSeat.Query().Where(u.State("HELD")).OnlyX(a.ctx).QuotaKey != "quota1" {
 		t.Fatal("补占范围错误")
 	}
@@ -138,6 +132,13 @@ func TestPER0046FormalMixedSeats(t *testing.T) {
 	if now := a.seat44(t, part.ID); now.ID != before.ID || now.Version != before.Version || a.seat44(t, a.currentPost46().ID).ValidFrom.Format(time.DateOnly) != a.date7(3) {
 		t.Fatal("转全职未保留兼岗实占或主岗未按日补额")
 	}
+}
+
+// fullTimeRequest46 第三日统一转全职，明确占编，工作版取最近一次重读结果。
+func (a *formalMove7) fullTimeRequest46() object {
+	q := a.action7(3)
+	q["relation"], q["occupy"] = "FULL_TIME", true
+	return q
 }
 
 // onlyPrimary46 多段工作不依据顺序推断申请目标，错误段号拒绝。

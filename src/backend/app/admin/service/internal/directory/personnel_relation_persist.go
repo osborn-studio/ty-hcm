@@ -66,22 +66,27 @@ func (w *relationWork) seatChanges() relationSeats {
 		if !r.SeatExempt && w.exemptRef(r) == nil {
 			continue
 		}
-		key := relationSegmentKey(r)
+		// 原来已免占且本次继续免占的段没有实占行可退。
 		if w.exemptRef(r) == nil {
 			c.numbers = append(c.numbers, w.needs[i].Job)
 		} else {
 			c.release = append(c.release, p.Seats...)
 		}
-		if !r.ValidFrom.Before(w.q.Day) {
-			c.whole = append(c.whole, key)
-			continue
-		}
-		// 原段仍可回查免占原因和当时的完整核准件。
-		c.cut = append(c.cut, key)
-		c.prior = append(c.prior, p.Basis...)
-		c.next = append(c.next, p)
+		c.splitPost(p, w.q.Day)
 	}
 	return c
+}
+
+// splitPost 变更日以前的原段仍可回查原免占原因和当时的完整核准件。
+func (c *relationSeats) splitPost(p *transferPart, day time.Time) {
+	key := relationSegmentKey(p.Post)
+	if !p.Post.ValidFrom.Before(day) {
+		c.whole = append(c.whole, key)
+		return
+	}
+	c.cut = append(c.cut, key)
+	c.prior = append(c.prior, p.Basis...)
+	c.next = append(c.next, p)
 }
 
 // apply 按两类批量处理，整段转占的原核准说明保留在历史 QUOTA 依据。

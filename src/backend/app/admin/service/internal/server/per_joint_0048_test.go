@@ -27,6 +27,7 @@ func lastNumber48(t *testing.T, transferFirst bool) {
 	if !transferFirst {
 		first, other = other, first
 	}
+	// 败方使用竞争前的真实预览提交，核对锁内重读。
 	second := pendingAction(t, a.reader, approvalAction(other, "SUBMIT"))
 	sent := approvalConfirm(t, a.reader, approvalAction(first, "SUBMIT"))
 	a.reader.call(t, approvalPath+"change", second, 409)

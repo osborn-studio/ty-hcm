@@ -61,6 +61,11 @@ func (w *relationWork) selectExemptions(facts []*transferPart) error {
 	if e.Ref <= 0 || w.proof.Value != "LABOR" || len(e.Segments) == 0 && len(facts) != 1 {
 		return ErrConflict
 	}
+	return w.matchExemptions(facts, e)
+}
+
+// matchExemptions 只在本次可切分的原段上建立原因索引。
+func (w *relationWork) matchExemptions(facts []*transferPart, e *relationExemption) error {
 	w.exemptions = map[string]string{}
 	// 收到的每个段号都必须属于这份工作和本次变更期间。
 	for _, p := range facts {

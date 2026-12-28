@@ -33,6 +33,7 @@ func (a *formalMove7) target49(t *testing.T, kind string) object {
 		target["objectId"], target["departmentId"], target["payGroup"] = "b", "4002", "pay3"
 		return q
 	}
+	// 同店调动不经过跨店接收，但调入仍需两家公司叶子。
 	a.grant7(t, a.officer, "transfer_execute", "a")
 	if kind == "company" {
 		a.companyRoute48(t, 1)
@@ -56,6 +57,19 @@ func (a *formalMove7) held49(t *testing.T, seat, number bool) {
 func assignment49(t *testing.T, kind string) {
 	exempt := kind == "exempt" || kind == "endExempt"
 	support := kind == "support" || kind == "endSupport"
+	a := setupAssignment49(t, exempt, support)
+	path, q := a.assignmentRequest49(t, kind, exempt)
+	before := a.facts49(t)
+	sent := a.send7(t, path, q)
+	if kind == "support" {
+		sent = a.transfer7().receive15(t, sent)
+	}
+	a.held49(t, kind == "add", false)
+	a.terminate49(t, sent, before)
+}
+
+// setupAssignment49 支援核对两店，免占兼岗先由正式劳务入职取得资格。
+func setupAssignment49(t *testing.T, exempt, support bool) *formalMove7 {
 	opt := formalApplicant0037{}
 	if exempt {
 		opt = formalApplicant0037{Relation: "LABOR", Exempt: true, Reason: "核准的短期劳务免占"}
@@ -69,14 +83,7 @@ func assignment49(t *testing.T, kind string) {
 	}
 	a.assignment7(t, support)
 	a.prepare49(t, "secondment")
-	path, q := a.assignmentRequest49(t, kind, exempt)
-	before := a.facts49(t)
-	sent := a.send7(t, path, q)
-	if kind == "support" {
-		sent = a.transfer7().receive15(t, sent)
-	}
-	a.held49(t, kind == "add", false)
-	a.terminate49(t, sent, before)
+	return a
 }
 
 // assignmentRequest49 免占兼岗不设止日，支援沿用原岗额度。
