@@ -8,6 +8,7 @@ import (
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -40,12 +41,17 @@ func (s *Platform) cardDisplay(ctx context.Context, access directory.SelfAccess,
 }
 
 // Download 复用 0021 的逐块复权、截止和传输失败留痕。
-func (d CardDisplay) Download(ctx context.Context, q per.ViewRequest, send ViewWriter) (string, error) {
-	v := ViewService{Store: d.Access.Repo()}
+func (d CardDisplay) Download(ctx context.Context, q per.ViewRequest, send ViewWriter, out *api.CardPhotoReply) (string, error) {
+	transfer := &data.CardTransfer{ViewRepo: d.Access.Repo(), Entry: d.Access.Entry, Person: d.Access.Person}
+	v := ViewService{Store: transfer}
 	if d.ctx != nil {
 		ctx = d.ctx
 	}
-	return v.Download(ctx, q, send)
+	key, err := v.Download(ctx, q, send)
+	if err == nil {
+		out.Bank, out.Number = transfer.Bank, transfer.Number
+	}
+	return key, err
 }
 
 // Displayed 只在本人核对用途闭合展示，普通查阅或审批回执不可替代。
@@ -117,13 +123,14 @@ func cardPhotoTarget(rawPerson, rawReview string, generation int32, ready bool) 
 // cardPhotoBody 同步收齐受控交付的字节后返回一次性查看键。
 func cardPhotoBody(ctx context.Context, display CardDisplay, in *api.CardPhotoRequest) (*api.CardPhotoReply, error) {
 	req := per.ViewRequest{Route: display.Access.Route(), Asset: display.Access.Photo, Edition: display.Access.Edition}
+	reply := &api.CardPhotoReply{PhotoId: fmt.Sprint(display.Access.Photo), PhotoEdition: display.Access.Edition}
 	var out bytes.Buffer
 	key, err := display.Download(ctx, req, func(_ context.Context, body []byte) (int, error) {
 		return out.Write(body)
-	})
+	}, reply)
 	if err != nil {
 		return nil, errView
 	}
-	return &api.CardPhotoReply{Content: out.Bytes(), ViewKey: key, PhotoId: fmt.Sprint(display.Access.Photo),
-		PhotoEdition: display.Access.Edition}, nil
+	reply.Content, reply.ViewKey = out.Bytes(), key
+	return reply, nil
 }

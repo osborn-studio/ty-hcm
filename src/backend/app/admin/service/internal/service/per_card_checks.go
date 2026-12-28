@@ -297,7 +297,7 @@ func (c *cardChecks) StampCard(ctx context.Context, tx *ent.Tx, key CardReviewKe
 		return 0, roles.ErrConflict
 	}
 	raw, err := json.Marshal(map[string]any{"review": key.Review, "generation": key.Generation, "pool": key.Pool,
-		"revision": key.Revision, "photo": c.view.Photo, "edition": c.view.Edition})
+		"revision": key.Revision, "entryVersion": c.view.Entry.Version(), "photo": c.view.Photo, "edition": c.view.Edition})
 	if err != nil {
 		return 0, roles.ErrConflict
 	}

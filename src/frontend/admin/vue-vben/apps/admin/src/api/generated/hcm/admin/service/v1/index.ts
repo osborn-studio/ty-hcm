@@ -5090,7 +5090,10 @@ export type hcmservicev1_CardPhotoRequest = {
 
 // 原照正文与一次性查看键，展示回执必须使用同一代次。
 export type hcmservicev1_CardPhotoReply = {
+  // 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+  bank: string | undefined;
   content: string | undefined;
+  number: string | undefined;
   photoEdition: string | undefined;
   photoId: string | undefined;
   viewKey: string | undefined;

@@ -5324,6 +5324,11 @@ components:
                     type: string
                 photoEdition:
                     type: string
+                bank:
+                    type: string
+                    description: 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+                number:
+                    type: string
             description: 原照正文与一次性查看键，展示回执必须使用同一代次。
         CardPhotoRequest:
             type: object

@@ -164,6 +164,9 @@ message CardPhotoReply {
   string view_key = 2;
   string photo_id = 3;
   int64 photo_edition = 4;
+  // 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+  string bank = 5;
+  string number = 6;
 }
 
 // 仅登记客户端确认已完整展示的原照，不重新授权原件。

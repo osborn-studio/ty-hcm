@@ -1208,11 +1208,14 @@ func (x *CardPhotoRequest) GetGeneration() int32 {
 
 // 原照正文与一次性查看键，展示回执必须使用同一代次。
 type CardPhotoReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Content       []byte                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
-	ViewKey       string                 `protobuf:"bytes,2,opt,name=view_key,json=viewKey,proto3" json:"view_key,omitempty"`
-	PhotoId       string                 `protobuf:"bytes,3,opt,name=photo_id,json=photoId,proto3" json:"photo_id,omitempty"`
-	PhotoEdition  int64                  `protobuf:"varint,4,opt,name=photo_edition,json=photoEdition,proto3" json:"photo_edition,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Content      []byte                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	ViewKey      string                 `protobuf:"bytes,2,opt,name=view_key,json=viewKey,proto3" json:"view_key,omitempty"`
+	PhotoId      string                 `protobuf:"bytes,3,opt,name=photo_id,json=photoId,proto3" json:"photo_id,omitempty"`
+	PhotoEdition int64                  `protobuf:"varint,4,opt,name=photo_edition,json=photoEdition,proto3" json:"photo_edition,omitempty"`
+	// 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+	Bank          string `protobuf:"bytes,5,opt,name=bank,proto3" json:"bank,omitempty"`
+	Number        string `protobuf:"bytes,6,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1273,6 +1276,20 @@ func (x *CardPhotoReply) GetPhotoEdition() int64 {
 		return x.PhotoEdition
 	}
 	return 0
+}
+
+func (x *CardPhotoReply) GetBank() string {
+	if x != nil {
+		return x.Bank
+	}
+	return ""
+}
+
+func (x *CardPhotoReply) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
 }
 
 // 仅登记客户端确认已完整展示的原照，不重新授权原件。
@@ -2213,12 +2230,14 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x03 \x01(\x05R\n" +
-	"generation\"\x85\x01\n" +
+	"generation\"\xb1\x01\n" +
 	"\x0eCardPhotoReply\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\fR\acontent\x12\x19\n" +
 	"\bview_key\x18\x02 \x01(\tR\aviewKey\x12\x19\n" +
 	"\bphoto_id\x18\x03 \x01(\tR\aphotoId\x12#\n" +
-	"\rphoto_edition\x18\x04 \x01(\x03R\fphotoEdition\"\x89\x01\n" +
+	"\rphoto_edition\x18\x04 \x01(\x03R\fphotoEdition\x12\x12\n" +
+	"\x04bank\x18\x05 \x01(\tR\x04bank\x12\x16\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\x89\x01\n" +
 	"\x12CardDisplayRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1b\n" +
 	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
