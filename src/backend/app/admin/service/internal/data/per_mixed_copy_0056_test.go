@@ -115,8 +115,7 @@ func TestPER0056PreserveProductionGuard(t *testing.T) {
 	db, ctx := f.repo.Store.DB, f.ctx
 	db.HcmPerArchiveMap.Update().SetOriginalDigest(original.Digest).ExecX(ctx)
 	f.approved56(q)
-	key := f.seal(t)
-	f.finishInline(t, key, original)
+	f.finishInline(t, f.seal(t), original)
 	body, err := f.repo.Store.Read(ctx, q)
 	defer clear(body)
 	if err != nil || string(body) != "synthetic-second" {
@@ -184,6 +183,7 @@ func TestPER0056MixedExternalRetry(t *testing.T) {
 	f.productionGuard56()
 	f.repo.Guard = guard
 	key := f.external(t)
+	// 同代首次明确拒绝，二次重试须重新核实并完成。
 	for _, result := range []per.PurgeResult{per.PurgeRefused, per.PurgeAbsent} {
 		order, err := f.repo.Prepare(f.ctx, key)
 		if err != nil || f.repo.BeforeSend(f.ctx, order) != nil {

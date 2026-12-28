@@ -106,7 +106,12 @@ func (j PurgeRecovery) pending(ctx context.Context, p *purgeTxn, key per.PurgeKe
 	if err != nil || !proof.matches(key, p.row) {
 		return nil, errSecret
 	}
-	rows, err := lockedUses(ctx, p.Tx, key.Tenant, []int64{key.ID})
+	return p.replayUses(ctx, proof)
+}
+
+// replayUses 核对该件全部历史用途，不能用其他对象的撤用清单替代。
+func (p *purgeTxn) replayUses(ctx context.Context, proof RestoreProof) ([]PurgeUse, error) {
+	rows, err := lockedUses(ctx, p.Tx, p.key.Tenant, []int64{p.key.ID})
 	if err != nil || len(rows) == 0 {
 		return nil, errSecret
 	}

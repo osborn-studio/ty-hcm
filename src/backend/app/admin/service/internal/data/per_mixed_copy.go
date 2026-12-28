@@ -129,10 +129,7 @@ func (p *purgeTxn) verifyCopies(ctx context.Context, ids []int64, maps []*ent.Hc
 	// 逐件匹配同一拆分命令，禁止用其他命令的副本顶替。
 	links := retentionIndex(maps, func(v *ent.HcmPerArchiveMap) int64 { return *v.SecretID })
 	targets := make(map[string]int64, len(ids))
-	originals := map[string]*ent.HcmPerRetention{}
-	for _, v := range kept {
-		originals[fmt.Sprintf("%s.%d", p.key.Item, v.ID)] = v
-	}
+	originals := p.byField(kept)
 	for _, copy := range copies {
 		link := links[copy.ID]
 		if link == nil || copy.CommandID == nil || *copy.CommandID != link.CommandID || !p.soundCopy(copy) {
@@ -146,6 +143,15 @@ func (p *purgeTxn) verifyCopies(ctx context.Context, ids []int64, maps []*ent.Hc
 		targets[link.FieldCode] = copy.ID
 	}
 	return p.copyUses(ctx, ids, targets, kept)
+}
+
+// byField 拆件的原用途采用同一原件下的字段与用途号定位。
+func (p *purgeTxn) byField(kept []*ent.HcmPerRetention) map[string]*ent.HcmPerRetention {
+	out := make(map[string]*ent.HcmPerRetention, len(kept))
+	for _, v := range kept {
+		out[fmt.Sprintf("%s.%d", p.key.Item, v.ID)] = v
+	}
+	return out
 }
 
 // soundCopy 只验读密文和绑定的不可变身份，不交付、记录或比较明文。

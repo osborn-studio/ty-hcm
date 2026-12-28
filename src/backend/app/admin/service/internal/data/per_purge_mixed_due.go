@@ -36,6 +36,7 @@ func (r PurgeRepo) mixedDueRef(ctx context.Context, k per.PurgeKey, version int6
 	if p.row.Version != version || p.row.ObjectKey != nil && r.WithLock == nil || p.row.EraseState != "OPEN" {
 		return false, errSecret
 	}
+	// 先区分证据缺口和仍需撤用，待处理错误必须原样传回。
 	plan, err := p.inspect(ctx)
 	if err != nil {
 		return false, err

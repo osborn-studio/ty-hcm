@@ -48,6 +48,11 @@ func (p *purgeTxn) inspect(ctx context.Context) (purgePlan, error) {
 	if p.archive != nil && (len(rows) != 1 || !archivedUse(rows[0]) || rows[0].DueAt.After(p.now)) {
 		return purgePlan{}, errSecret
 	}
+	return p.inspectUses(ctx, rows)
+}
+
+// inspectUses 以同一批已锁定的用途核对暂缓、拆件及历史撤权。
+func (p *purgeTxn) inspectUses(ctx context.Context, rows []*ent.HcmPerRetention) (purgePlan, error) {
 	uses, ids := purgeUses(rows)
 	// 一份用途可被多份跟进暂缓，旧事项办结不能覆盖未结的新事项。
 	held, err := p.HcmPerHold.Query().Where(h.TenantID(p.key.Tenant), h.RetentionIDIn(ids...), h.EndedAtIsNil()).Exist(ctx)

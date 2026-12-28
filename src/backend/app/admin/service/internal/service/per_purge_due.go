@@ -118,6 +118,7 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 		// 每页逐件执行并对账，下一页沿用原始行号游标。
 		count, first := p.retryPage(ctx, tenant, rows)
 		done, failure = done+count, errors.Join(failure, first)
+		// 尾页回绕，否则从本页最后一行继续。
 		if len(rows) < purgeDuePage {
 			cursor.save(0)
 			break
@@ -187,6 +188,7 @@ func (p purgeDue) open(ctx context.Context, tenant int64) (int, error) {
 		}
 		count, first := p.openPage(ctx, tenant, rows, seen)
 		done, failure = done+count, errors.Join(failure, first)
+		// 尾页回绕，否则从本页最后一行继续。
 		if len(rows) < purgeDuePage {
 			cursor.save(0)
 			break
@@ -312,6 +314,7 @@ func (p purgeDue) closed(ctx context.Context, tenant int64) (int, error) {
 		}
 		count, first := p.closedPage(ctx, tenant, rows, seen)
 		done, failure = done+count, errors.Join(failure, first)
+		// 尾页回绕，否则从本页最后一行继续。
 		if len(rows) < purgeDuePage {
 			cursor.save(0)
 			break

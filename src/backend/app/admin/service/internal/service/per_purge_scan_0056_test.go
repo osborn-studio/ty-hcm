@@ -61,6 +61,7 @@ func TestPER0056ClosedScan(t *testing.T) {
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, deps); err != nil || f.db.HcmPerDelivery.Query().CountX(f.ctx) != 1 {
 		t.Fatal("本轮未接办", err)
 	}
+	// 查询中断与确实没有开放件分别处理。
 	ctx, cancel := context.WithCancel(f.ctx)
 	cancel()
 	task := purgeDue{repo: data.PurgeRepo{Store: f.store}}
@@ -82,6 +83,7 @@ func TestPER0056RetryCounts(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatal("未领取同一封底件", err)
 	}
+	// 共享同一页候选，模拟领取完成后的并发重试。
 	results := make(chan purgeRun56, 2)
 	for range 2 {
 		go func() { n, e := task.retryPage(f.ctx, 1, rows); results <- purgeRun56{n, e} }()

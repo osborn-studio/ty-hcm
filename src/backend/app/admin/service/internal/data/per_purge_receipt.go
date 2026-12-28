@@ -112,6 +112,7 @@ func verifyPrior(ctx context.Context, tx *ent.Tx, j PurgeJournal, proof priorPro
 	if err != nil {
 		return err
 	}
+	// 先排除历史清单本身重复，再与库外记录逐项比对。
 	want := map[PurgeUse]bool{}
 	for _, use := range proof.uses {
 		want[use] = true
@@ -119,6 +120,11 @@ func verifyPrior(ctx context.Context, tx *ent.Tx, j PurgeJournal, proof priorPro
 	if len(want) != len(proof.uses) {
 		return ErrPurgePending
 	}
+	return consumePrior(rows, want)
+}
+
+// consumePrior 仅接受尚未被本次核销的原撤用版本。
+func consumePrior(rows []PurgeEvent, want map[PurgeUse]bool) error {
 	for _, e := range rows {
 		if e.Stage != "CLOSED" && e.Stage != "MIXED" {
 			return ErrPurgePending
@@ -130,6 +136,7 @@ func verifyPrior(ctx context.Context, tx *ent.Tx, j PurgeJournal, proof priorPro
 			delete(want, use)
 		}
 	}
+	// 有剩余说明至少一项既往撤权缺少独立凭证。
 	if len(want) != 0 {
 		return ErrPurgePending
 	}
@@ -150,14 +157,20 @@ func (v RestoreProof) VerifyJournal(ctx context.Context, tx *ent.Tx, j PurgeJour
 		if err != nil || batches[0].Through <= last {
 			return ErrPurgePending
 		}
-		var got []PurgeUse
-		for _, b := range batches {
-			got = append(got, b.Revoked...)
-			last = b.Through
-		}
-		if !slices.Equal(got, e.Revoked) || last > v.Through {
+		// 按分批顺序重建签名中的完整撤用清单。
+		last = batches[len(batches)-1].Through
+		if !slices.Equal(batchUses(batches), e.Revoked) || last > v.Through {
 			return ErrPurgePending
 		}
 	}
 	return nil
+}
+
+// batchUses 只在连续序号和批数核对完后重建原顺序。
+func batchUses(batches []PurgeEvent) []PurgeUse {
+	var got []PurgeUse
+	for _, b := range batches {
+		got = append(got, b.Revoked...)
+	}
+	return got
 }

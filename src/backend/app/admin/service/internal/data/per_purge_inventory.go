@@ -27,7 +27,11 @@ func (p *purgeTxn) inventory(ctx context.Context) error {
 	if err != nil {
 		return ErrPurgePending
 	}
-	// 每个位置恰有一份属于本版的完整结论。
+	return p.acceptInventory(subject, items)
+}
+
+// acceptInventory 每个位置恰有一份属于本版的完整结论。
+func (p *purgeTxn) acceptInventory(subject per.PurgeSubject, items []per.PurgeFinding) error {
 	p.scope.Locations = 0
 	for _, v := range items {
 		if v.Subject != subject || !validFinding(v) || p.scope.Locations&v.Location != 0 {

@@ -105,6 +105,7 @@ func (s PurgeService) process(ctx context.Context, k per.PurgeKey) (int, error) 
 	if err != nil || order.Key != k {
 		return 0, errPurge
 	}
+	// 已清状态不再交给外置删除器。
 	if order.Action == per.PurgeDone {
 		if order.Replay {
 			return 0, nil

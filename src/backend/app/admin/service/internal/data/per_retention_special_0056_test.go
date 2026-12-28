@@ -231,17 +231,23 @@ func (s *specialFixture56) profileReason56(t *testing.T) SecretRef {
 	defer func() { _ = tx.Rollback() }()
 	tx.OrgUnit.Create().SetID(1).SetTenantID(1).SetCode("store").SetName("合成").ExecX(s.ctx)
 	tx.HcmCase.Create().SetID(81).SetTenantID(1).SetBookID(2).SetCompanyKey("synthetic").SetBusinessCode("PER").SetObjectKey("identity").ExecX(s.ctx)
+	// 把正式工作和已批证件更正关联到同一来源。
 	rev := revision55(tx, "APPROVED", 81).SetFormKey("identity").SaveX(s.ctx)
 	f := trial56{ctx: s.ctx}
 	f.job55(tx, rev.ID, time.Date(2025, 8, 30, 0, 0, 0, 0, time.UTC))
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	// 说明与证件值分别密封，采用记录只引用证件值。
+	return s.adoptedID56(t, rev.ID)
+}
+
+// adoptedID56 说明与证件值分别密封，采用记录只引用证件值。
+func (s *specialFixture56) adoptedID56(t *testing.T, revision int64) SecretRef {
+	t.Helper()
 	use := reasonUse56("profile:31:ID")
 	use.Person, use.Employment = 11, 31
 	val := s.write(t, use, "ID", "synthetic-id")
-	profile := s.db.HcmPerProfile.Create().SetTenantID(1).SetCommandID(use.Command).SetEdition(1).SetPersonID(11).SetFieldCode("ID").SetSecretID(val.ID).SetRevisionID(rev.ID).SetActiveFrom(time.Now()).SaveX(s.ctx)
+	profile := s.db.HcmPerProfile.Create().SetTenantID(1).SetCommandID(use.Command).SetEdition(1).SetPersonID(11).SetFieldCode("ID").SetSecretID(val.ID).SetRevisionID(revision).SetActiveFrom(time.Now()).SaveX(s.ctx)
 	s.db.HcmPerRetention.Update().Where(u.SecretID(val.ID)).SetProfileID(profile.ID).ExecX(s.ctx)
 	use.Scope += "/reason"
 	return s.write(t, use, "REASON", "synthetic-reason")
