@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"testing"
+	"time"
 )
 
 // TestPER0056FairScan 前五百条长期待核时，后面的到期件仍要取得机会。
@@ -14,7 +15,7 @@ func TestPER0056FairScan(t *testing.T) {
 	f := dueFacts56(t)
 	f.prefix56("OPEN")
 	f.write56(t)
-	deps := DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Progress: &PurgeProgress{}}
+	deps := DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Progress: &PurgeProgress{}, dispatchNow: func() time.Time { return purgeDueAt }}
 	for i := range 2 {
 		n, err := RunDuePurgesWith(f.ctx, f.db, f.keys, deps)
 		if n != i {
@@ -56,7 +57,7 @@ func TestPER0056ClosedScan(t *testing.T) {
 	f.write56(t)
 	f.addMixed56(t)
 	f.grantLeader56(t)
-	deps := DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Progress: &PurgeProgress{}}
+	deps := DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Progress: &PurgeProgress{}, dispatchNow: func() time.Time { return purgeDueAt }}
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, deps); err != nil || f.db.HcmPerDelivery.Query().CountX(f.ctx) != 1 {
 		t.Fatal("本轮未接办", err)
 	}

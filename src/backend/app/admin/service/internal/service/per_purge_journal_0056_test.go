@@ -424,3 +424,16 @@ func TestPER0056MissingPrior(t *testing.T) {
 		t.Fatal("缺历史撤权仍封底", n, err)
 	}
 }
+
+// TestPER0056DispatchAtLock 调度开始时有权，前序清除结束后已经过期，不能继续取旧时点派单。
+func TestPER0056DispatchAtLock(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.addMixed56(t)
+	f.grantLeader56(t)
+	f.db.HcmDirectGrant.Update().SetValidUntil(purgeDueAt.Add(time.Second)).ExecX(f.ctx)
+	deps := DuePurgeDeps{At: purgeDueAt, Journal: f.journal, dispatchNow: func() time.Time { return purgeDueAt.Add(2 * time.Second) }}
+	if n, err := RunDuePurgesWith(f.ctx, f.db, f.keys, deps); n != 0 || err == nil || f.db.HcmPerDelivery.Query().ExistX(f.ctx) {
+		t.Fatal("派单时已过授权截止", n, err)
+	}
+}

@@ -25,14 +25,14 @@ const purgeDuePage = 100
 // purgeDuePages 单轮每阶段最多翻页数，避免一次触发占用整轮预算。
 const purgeDuePages = 5
 
-// DuePurgeDeps 是调度方注入的时点、库外副本、删除器和混件部门来源；缺失时不得假报成功。
+// DuePurgeDeps 是调度方注入的时点、库外副本和删除器；缺失时不得假报成功。
 type DuePurgeDeps struct {
-	Progress   *PurgeProgress                                                         // 由定时器跨轮保留，独立调用不截断扫描
-	At         time.Time                                                              // 本轮判定时点
-	Journal    data.PurgeJournal                                                      // 快照外连续事件副本
-	Objects    PurgeStorage                                                           // 外置删除与查证器
-	WithLock   func(context.Context, per.PurgeKey, func(context.Context) error) error // 与外置资料竞争写者共用同一会话互斥
-	Department func(context.Context, *ent.Tx, data.MixedSource) (uint32, error)       // 混件接办部门资格
+	Progress    *PurgeProgress                                                         // 由定时器跨轮保留，独立调用不截断扫描
+	At          time.Time                                                              // 本轮判定时点
+	Journal     data.PurgeJournal                                                      // 快照外连续事件副本
+	Objects     PurgeStorage                                                           // 外置删除与查证器
+	WithLock    func(context.Context, per.PurgeKey, func(context.Context) error) error // 与外置资料竞争写者共用同一会话互斥
+	dispatchNow func() time.Time                                                       // 隔离用例模拟等待授权过期，生产在锁内取系统时间
 }
 
 // RunDuePurges 定时入口：先重试已封闭待清除，再按锁内重算封闭到期用途，最后接办混件。
@@ -75,18 +75,14 @@ func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
 	if repo.Store.Keys == nil {
 		return 0, nil
 	}
-	// 同一轮清除、混件共用一份已核依赖和时点。
+	// 计期共用一轮时点，接办权限另在派单时重取。
 	repo.WithLock = in.deps.WithLock
 	task := purgeDue{repo: repo, at: in.at, progress: in.deps.Progress}
 	task.svc = PurgeService{Store: repo, Objects: in.deps.Objects, WithLock: repo.WithLock}
 	if repo.WithLock == nil {
 		task.svc.WithLock = directLock
 	}
-	department := in.deps.Department
-	if department == nil {
-		department = data.MixedDepartment
-	}
-	task.mixed = data.MixedJob{Repo: repo, Department: department}.At(func() time.Time { return in.at })
+	task.mixed = data.MixedJob{Repo: repo}.At(in.deps.dispatchNow)
 	sealed, first := task.retry(ctx, in.tenant)
 	opens, second := task.open(ctx, in.tenant)
 	mixed, third := task.closed(ctx, in.tenant)

@@ -24,13 +24,13 @@ type MixedSource struct {
 	Tenant, Book         int64     // 原办理企业和账套
 	Command, Case, Batch int64     // 原命令、原单或原批
 	Leader               uint32    // 第二次复核时提供当前部门负责人账号
-	At                   time.Time // 本次调度判定时刻，资格与成员有效期均按此时核对
+	At                   time.Time // 锁内派单时刻，资格与成员有效期均按此时核对
 }
 
 // MixedJob 由后台调度，部门解析方须先核原经办部门，并在拿到负责人后复核当前 HR 办理资格。
 type MixedJob struct {
 	Repo       PurgeRepo                                                   // 沿用同一会话、企业锁和范围守卫
-	Department func(context.Context, *ent.Tx, MixedSource) (uint32, error) // 原部门和接办权限
+	department func(context.Context, *ent.Tx, MixedSource) (uint32, error) // 原部门和接办权限
 	now        func() time.Time                                            // 隔离测试的时点
 }
 
@@ -42,7 +42,10 @@ func (j MixedJob) At(now func() time.Time) MixedJob {
 
 // Run 首次消费 MIXED 事件时执行，之后每天按企业清单重入。失败保持封闭待重试。
 func (j MixedJob) Run(ctx context.Context, ref SecretRef) error {
-	if j.Department == nil || ref.Version <= 0 {
+	if j.department == nil {
+		j.department = MixedDepartment
+	}
+	if ref.Version <= 0 {
 		return errSecret
 	}
 	k := per.PurgeKey{Tenant: ref.Tenant, ID: ref.ID, UID: ref.UID, Item: ref.Item}
@@ -80,10 +83,8 @@ func (j MixedJob) schedule(ctx context.Context, p *purgeTxn) error {
 	if err != nil {
 		return err
 	}
-	if j.now != nil {
-		p.now = j.now()
-	}
-	source.At = p.now
+	// 等待业务锁及复核后才确定接办时点。
+	source.At = j.dispatchAt()
 	return j.enqueue(ctx, p, source)
 }
 
@@ -127,9 +128,17 @@ func (p *purgeTxn) mixedCase(ctx context.Context, src MixedSource, id *int64) (M
 	return src, nil
 }
 
+// dispatchAt 只在实际派单临界段读取服务端时间。
+func (j MixedJob) dispatchAt() time.Time {
+	if j.now != nil {
+		return j.now()
+	}
+	return time.Now().UTC()
+}
+
 // recipient 接办前重新取当前负责人，未核资格不可降级到该部门任意成员。
-func (j MixedJob) recipient(ctx context.Context, tx *ent.Tx, src MixedSource) (string, error) {
-	org, err := j.Department(ctx, tx, src)
+func (j MixedJob) recipient(ctx context.Context, tx *ent.Tx, src *MixedSource) (string, error) {
+	org, err := j.department(ctx, tx, *src)
 	if err != nil || org == 0 {
 		return "", errSecret
 	}
@@ -140,7 +149,8 @@ func (j MixedJob) recipient(ctx context.Context, tx *ent.Tx, src MixedSource) (s
 	}
 	// 验证原部门没变且该人具有当前 HR 接办资格。
 	src.Leader = *unit.LeaderID
-	current, err := j.Department(ctx, tx, src)
+	src.At = j.dispatchAt()
+	current, err := j.department(ctx, tx, *src)
 	if err != nil || org != current {
 		return "", errSecret
 	}
@@ -153,13 +163,15 @@ func (j MixedJob) enqueue(ctx context.Context, p *purgeTxn, src MixedSource) err
 	if err != nil {
 		return errSecret
 	}
+	recipient, err := j.recipient(ctx, p.Tx, &src)
+	if err != nil {
+		return err
+	}
+	// 提醒业务日必须与最后一次资格核定一致。
+	p.now = src.At
 	day, err := orgclock.Day(p.now, book.TimeZone)
 	if err != nil {
 		return errSecret
-	}
-	recipient, err := j.recipient(ctx, p.Tx, src)
-	if err != nil {
-		return err
 	}
 	return p.dailyMixed(ctx, src, day, recipient)
 }
