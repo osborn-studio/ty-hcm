@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/migrations"
 	"go-wind-admin/app/admin/service/internal/localdb"
@@ -104,22 +105,30 @@ type preparedConversion struct {
 
 // transferCall 汇总读取、核验和返回迁出回执的调用上下文。
 type transferCall struct {
-	ctx   context.Context         // 命令上下文。
-	db    *localdb.Database       // 启动连接池。
-	io    maintIO                 // 输出和受控环境。
-	in    conversionTransferInput // 已校验的清单输入。
-	actor maintActor              // 已核操作人。
-	items []preparedConversion    // 已核清单。
+	ctx     context.Context         // 命令上下文。
+	db      *localdb.Database       // 启动连接池。
+	io      maintIO                 // 输出和受控环境。
+	in      conversionTransferInput // 已校验的清单输入。
+	actor   maintActor              // 已核操作人。
+	items   []preparedConversion    // 已核清单。
+	digest  string                  // 本请求内容摘要。
+	history maintRequestLog         // 同请求已有请求级历史。
 }
 
 // conversionExecution 是一次显式执行的清单上下文。
 type conversionExecution struct {
-	ctx        context.Context         // 命令上下文。
-	db         *localdb.Database       // 启动连接池。
-	actor      maintActor              // 已核操作人。
-	requestKey string                  // 本轮请求号。
-	items      []preparedConversion    // 已核清单。
-	receipts   []conversionItemReceipt // 回执中的逐件结果。
+	ctx           context.Context         // 命令上下文。
+	db            *localdb.Database       // 启动连接池。
+	actor         maintActor              // 已核操作人。
+	requestKey    string                  // 本轮请求号。
+	items         []preparedConversion    // 已核清单。
+	receipts      []conversionItemReceipt // 回执中的逐件结果。
+	digest        string                  // 本请求内容摘要。
+	history       maintRequestLog         // 同请求已有请求级历史。
+	startedID     int64                   // 请求开始事件编号。
+	startedDetail maintEventDetails       // 请求开始摘要。
+	done          map[string]bool         // 已登记完成的清单件。
+	processed     int                     // 本请求累计完成件数。
 }
 
 // operator 提取平台身份条件。
@@ -149,7 +158,7 @@ func conversionTransfer(ctx context.Context, db *localdb.Database) error {
 	return runConversionTransfer(ctx, db, maintStdio())
 }
 
-// runConversionTransfer 先核身份、部署签发公钥和全部清单，再按显式开关执行。
+// runConversionTransfer 先锁请求历史，再核身份、公钥和清单并执行或回放。
 func runConversionTransfer(ctx context.Context, db *localdb.Database, io maintIO) error {
 	log.Print("【人事-转换迁出】请求={}")
 	in, err := readTransferInput(db, io)
@@ -160,6 +169,29 @@ func runConversionTransfer(ctx context.Context, db *localdb.Database, io maintIO
 	if err != nil {
 		return errMaintAuth
 	}
+	digest, err := maintDigest(in)
+	if err != nil {
+		return err
+	}
+	lock, err := lockMaintRequest(ctx, db, maintRequestScope{TenantID: actor.TenantID, BookID: actor.BookID,
+		Action: maintConversionTransferAction, RequestKey: in.RequestKey})
+	if err != nil {
+		return err
+	}
+	defer cleanup.Finish(lock.Rollback)
+	history, err := loadMaintRequest(ctx, db.Client, maintEventQuery{TenantID: actor.TenantID, BookID: actor.BookID,
+		Action: maintConversionRequestAction, RequestKey: in.RequestKey}, digest)
+	if err != nil {
+		return err
+	}
+	// 同请求同内容已完成时只回原结果，不再触碰旧源或密钥设施。
+	if history.completed() != nil {
+		receipt := conversionReplayReceipt(in)
+		if err = lock.Commit(); err != nil {
+			return errMaintGate
+		}
+		return writeMaintJSON(io.Out, receipt)
+	}
 	// 部署公钥或密钥设施不齐即停办，清单预检失败整单列出被拒件。
 	env, err := prepareTransfer(ctx, db, actor, io)
 	if err != nil {
@@ -169,7 +201,25 @@ func runConversionTransfer(ctx context.Context, db *localdb.Database, io maintIO
 	if len(rejects) > 0 {
 		return rejectTransfer(io.Out, in.RequestKey, items, rejects)
 	}
-	return transferCall{ctx: ctx, db: db, io: io, in: in, actor: actor, items: items}.run()
+	call := transferCall{ctx: ctx, db: db, io: io, in: in, actor: actor, items: items, digest: digest, history: history}
+	if err = call.run(); err != nil {
+		return err
+	}
+	if err = lock.Commit(); err != nil {
+		return errMaintGate
+	}
+	return nil
+}
+
+// conversionReplayReceipt 按原清单重建已完成回执，不再读取或推进数据。
+func conversionReplayReceipt(in conversionTransferInput) conversionTransferReceipt {
+	items := make([]conversionItemReceipt, 0, len(in.Items))
+	for _, raw := range in.Items {
+		p := raw.Conversion.Piece
+		items = append(items, conversionItemReceipt{Tenant: p.Tenant, Kind: p.Kind, Row: p.Row, Field: p.Field,
+			Edition: p.Edition, Command: p.Command, Status: "VERIFIED"})
+	}
+	return conversionTransferReceipt{RequestKey: in.RequestKey, Executed: true, Items: items}
 }
 
 // run 按显式开关决定只回报计划或执行已核清单。
@@ -179,8 +229,12 @@ func (c transferCall) run() error {
 	if !receipt.Executed {
 		return writeMaintJSON(c.io.Out, receipt)
 	}
-	run := conversionExecution{ctx: c.ctx, db: c.db, actor: c.actor, requestKey: c.in.RequestKey, items: c.items, receipts: receipt.Items}
-	if run.execute() != nil {
+	run := conversionExecution{ctx: c.ctx, db: c.db, actor: c.actor, requestKey: c.in.RequestKey, items: c.items,
+		receipts: receipt.Items, digest: c.digest, history: c.history}
+	if run.prepare() != nil || run.execute() != nil {
+		return errMaintGate
+	}
+	if run.finish() != nil {
 		return errMaintGate
 	}
 	return writeMaintJSON(c.io.Out, receipt)
@@ -332,26 +386,116 @@ func itemReceipt(conv migrations.PERConversion, status string) conversionItemRec
 	return conversionItemReceipt{Tenant: p.Tenant, Kind: p.Kind, Row: p.Row, Field: p.Field, Edition: p.Edition, Command: p.Command, Status: status}
 }
 
-// execute 逐件调用既有 Transfer，中断后重跑由原映射安全续做。
-func (x conversionExecution) execute() error {
+// prepare 读取已完成分件并创建或复用请求开始历史。
+func (x *conversionExecution) prepare() error {
+	done, err := x.existingDone()
+	if err != nil {
+		return err
+	}
+	x.done = done
+	x.processed = x.doneCount()
+	detail := maintEventDetails{BindingID: x.actor.BindingID, RequestDigest: x.digest, Pending: len(x.items), Processed: x.processed}
+	if row := x.history.started(); row != nil {
+		prior, err := maintDetailsOf(row)
+		if err != nil {
+			return err
+		}
+		x.startedID, x.startedDetail = row.ID, prior
+		return nil
+	}
+	id, err := createMaintEvent(x.ctx, x.db.Client, x.event(maintConversionRequestAction, maintConversionRequestObject, "STARTED", detail))
+	if err != nil {
+		return err
+	}
+	x.startedID, x.startedDetail = id, detail
+	return nil
+}
+
+// existingDone 按当前请求摘要读取已完成分件，换内容的分件历史直接拒绝。
+func (x *conversionExecution) existingDone() (map[string]bool, error) {
+	rows, err := maintEventsByRequest(x.ctx, x.db.Client, maintEventQuery{TenantID: x.actor.TenantID, BookID: x.actor.BookID,
+		Action: maintConversionTransferAction, RequestKey: x.requestKey})
+	if err != nil {
+		return nil, err
+	}
+	done := map[string]bool{}
+	for _, row := range rows {
+		detail, err := maintDetailsOf(row)
+		if err != nil || detail.RequestDigest != "" && detail.RequestDigest != x.digest {
+			return nil, errMaintGate
+		}
+		done[row.ObjectKey] = true
+	}
+	return done, nil
+}
+
+// doneCount 统计当前清单中已经登记完成的分件数量。
+func (x *conversionExecution) doneCount() int {
+	count := 0
+	for _, item := range x.items {
+		if x.done[conversionObjectKey(item.Conversion.Piece)] {
+			count++
+		}
+	}
+	return count
+}
+
+// execute 跳过已完成分件，逐件迁出并登记本请求累计进度。
+func (x *conversionExecution) execute() error {
 	for i, item := range x.items {
+		key := conversionObjectKey(item.Conversion.Piece)
+		if x.done[key] {
+			x.receipts[i].Status = "VERIFIED"
+			continue
+		}
 		if item.Conversion.Transfer(x.ctx, x.db.MaintenanceSQL(), item.Approval) != nil {
+			x.saveProgress()
 			return errMaintGate
 		}
 		x.receipts[i].Status = "VERIFIED"
-		// 每件完成后登记不含原文的历史。
+		// 每件完成后登记不含原文的分件历史。
 		if x.record(item.Conversion) != nil {
+			x.saveProgress()
 			return errMaintGate
 		}
+		x.processed++
 	}
 	return nil
 }
 
-// record 记录单件迁出结果，只含清单标识和计数。
+// saveProgress 批中失败时把已处理数量写回开始历史，供续跑累计。
+func (x *conversionExecution) saveProgress() {
+	detail := x.startedDetail
+	detail.Processed = x.processed
+	_ = updateMaintEventDetails(x.ctx, x.db.Client, x.startedID, detail)
+}
+
+// finish 更新请求累计进度并登记完成历史。
+func (x *conversionExecution) finish() error {
+	progress := x.startedDetail
+	progress.Processed = x.processed
+	if updateMaintEventDetails(x.ctx, x.db.Client, x.startedID, progress) != nil {
+		return errMaintGate
+	}
+	detail := maintEventDetails{BindingID: x.actor.BindingID, RequestDigest: x.digest, Pending: len(x.items), Processed: x.processed}
+	return recordMaintEvent(x.ctx, x.db.Client, x.event(maintConversionRequestAction, maintConversionRequestObject, "COMPLETED", detail))
+}
+
+// event 组装当前请求或分件的一条最小化历史。
+func (x conversionExecution) event(action, object, outcome string, detail maintEventDetails) maintEvent {
+	return maintEvent{TenantID: x.actor.TenantID, BookID: x.actor.BookID, RequestKey: x.requestKey, Action: action,
+		ObjectKey: object, Outcome: outcome, Actor: x.actor, Details: detail}
+}
+
+// conversionObjectKey 同一记录按字段和版本分别登记历史，防止清单件互相覆盖。
+func conversionObjectKey(p migrations.PERPiece) string {
+	return "per-conversion/" + p.Kind + "/" + strconv.FormatInt(p.Row, 10) + "/" + p.Field + "/" + strconv.FormatInt(p.Edition, 10)
+}
+
+// record 记录单件迁出结果，只含清单标识和请求摘要。
 func (x conversionExecution) record(conv migrations.PERConversion) error {
 	p := conv.Piece
-	ev := maintEvent{TenantID: p.Tenant, BookID: x.actor.BookID, RequestKey: x.requestKey, Action: "PER_CONVERSION_TRANSFER",
-		ObjectKey: "per-conversion/" + p.Kind + "/" + strconv.FormatInt(p.Row, 10), Outcome: "COMPLETED", Actor: x.actor,
-		Details: maintEventDetails{BindingID: x.actor.BindingID, Kind: p.Kind, Row: p.Row, Edition: p.Edition, Command: p.Command}}
-	return recordMaintEvent(x.ctx, x.db.Client, ev)
+	detail := maintEventDetails{BindingID: x.actor.BindingID, RequestDigest: x.digest, Kind: p.Kind, Row: p.Row,
+		Field: p.Field, Edition: p.Edition, Command: p.Command}
+	return recordMaintEvent(x.ctx, x.db.Client, x.event(maintConversionTransferAction, conversionObjectKey(p), "COMPLETED", detail))
 }

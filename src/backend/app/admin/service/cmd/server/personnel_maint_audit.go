@@ -2,9 +2,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
@@ -14,16 +16,22 @@ import (
 
 // maintEventDetails 是维护历史的最小摘要，所有字段均不含凭据或原文。
 type maintEventDetails struct {
-	BindingID int64  `json:"bindingId"`           // 当前自然人绑定。
-	Item      string `json:"item,omitempty"`      // 资料用途。
-	Version   int32  `json:"version,omitempty"`   // 旧密钥版本。
-	Pending   int    `json:"pending,omitempty"`   // 处理前待核数量。
-	Processed int    `json:"processed,omitempty"` // 本次实际处理数量。
-	Kind      string `json:"kind,omitempty"`      // 转换来源类别。
-	Row       int64  `json:"row,omitempty"`       // 转换来源记录。
-	Edition   int64  `json:"edition,omitempty"`   // 转换来源版本。
-	Command   int64  `json:"command,omitempty"`   // 转换来源指令。
-	Evidence  string `json:"evidence,omitempty"`  // 独立核对或签发依据引用。
+	BindingID     int64                   `json:"bindingId"`               // 当前自然人绑定。
+	RequestDigest string                  `json:"requestDigest,omitempty"` // 本次请求内容摘要。
+	Item          string                  `json:"item,omitempty"`          // 资料用途。
+	Version       int32                   `json:"version,omitempty"`       // 旧密钥版本。
+	Pending       int                     `json:"pending,omitempty"`       // 处理前待核数量。
+	Processed     int                     `json:"processed,omitempty"`     // 本请求累计实际处理数量。
+	Kind          string                  `json:"kind,omitempty"`          // 转换来源类别。
+	Row           int64                   `json:"row,omitempty"`           // 转换来源记录。
+	Field         string                  `json:"field,omitempty"`         // 转换来源原用途。
+	Edition       int64                   `json:"edition,omitempty"`       // 转换来源版本。
+	Command       int64                   `json:"command,omitempty"`       // 转换来源指令。
+	Evidence      string                  `json:"evidence,omitempty"`      // 独立核对或签发依据引用。
+	PendingBlock  *data.RetirementBlocked `json:"pendingBlock,omitempty"`  // 重封开始前的完整盘点口径。
+	Remaining     int                     `json:"remaining,omitempty"`     // 处理后的库内真实剩余。
+	NextAfterID   int64                   `json:"nextAfterId,omitempty"`   // 下一批续跑游标。
+	Done          bool                    `json:"done,omitempty"`          // 本范围是否已完成。
 }
 
 // maintEvent 是一次受控维护动作的历史登记内容。
@@ -51,37 +59,65 @@ type maintPersonCheck struct {
 	PersonRoot string          // 当前操作人归并后的自然人键。
 }
 
-// recordMaintEvent 在系统视图下写入一条不含敏感信息的历史，同一请求结果不重复堆叠。
+// recordMaintEvent 写入一条历史；同键同摘要复用，同键异摘要直接拒绝。
 func recordMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) error {
 	if !validMaintEvent(ev) {
 		return errMaintGate
 	}
-	system := viewer.NewSystemViewerContext(ctx)
-	// 同一请求号、动作、范围和结果重跑只复用既有历史，不追加重复记录。
-	exists, err := db.HcmEvent.Query().Where(e.TenantID(ev.TenantID), e.EventCode(ev.Action),
-		e.ObjectKey(ev.ObjectKey), e.TraceID(ev.RequestKey), e.Outcome(ev.Outcome)).Exist(system)
-	if err != nil {
-		return errMaintGate
-	}
-	if exists {
-		return nil
-	}
-	return insertMaintEvent(ctx, db, ev)
-}
-
-// insertMaintEvent 只在首次受理时写入完整维护历史。
-func insertMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) error {
 	payload, err := json.Marshal(ev.Details)
 	if err != nil {
 		return errMaintGate
 	}
-	_, err = db.HcmEvent.Create().SetTenantID(ev.TenantID).SetBookID(ev.BookID).SetTraceID(ev.RequestKey).
-		SetObjectKey(ev.ObjectKey).SetEventCode(ev.Action).SetActorKey(ev.Actor.accountKey()).
-		SetOutcome(ev.Outcome).SetDetails(payload).Save(viewer.NewSystemViewerContext(ctx))
+	system := viewer.NewSystemViewerContext(ctx)
+	rows, err := db.HcmEvent.Query().Where(e.TenantID(ev.TenantID), e.BookID(ev.BookID), e.EventCode(ev.Action),
+		e.ObjectKey(ev.ObjectKey), e.TraceID(ev.RequestKey), e.Outcome(ev.Outcome)).All(system)
 	if err != nil {
 		return errMaintGate
 	}
-	return nil
+	for _, row := range rows {
+		// 同一条历史必须包含相同摘要，不能静默吞掉换内容的写入。
+		if !bytes.Equal(row.Details, payload) {
+			return errMaintGate
+		}
+	}
+	if len(rows) > 0 {
+		return nil
+	}
+	_, err = insertMaintEvent(ctx, db, ev, payload)
+	return err
+}
+
+// insertMaintEvent 只在首次受理时写入完整维护历史。
+func insertMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent, payload []byte) (int64, error) {
+	row, err := db.HcmEvent.Create().SetTenantID(ev.TenantID).SetBookID(ev.BookID).SetTraceID(ev.RequestKey).
+		SetObjectKey(ev.ObjectKey).SetEventCode(ev.Action).SetActorKey(ev.Actor.accountKey()).
+		SetOutcome(ev.Outcome).SetDetails(payload).Save(viewer.NewSystemViewerContext(ctx))
+	if err != nil {
+		return 0, errMaintGate
+	}
+	return row.ID, nil
+}
+
+// createMaintEvent 为请求级开始事件生成主键，供后续累计进度。
+func createMaintEvent(ctx context.Context, db *ent.Client, ev maintEvent) (int64, error) {
+	if !validMaintEvent(ev) {
+		return 0, errMaintGate
+	}
+	payload, err := json.Marshal(ev.Details)
+	if err != nil {
+		return 0, errMaintGate
+	}
+	_, err = insertMaintEvent(ctx, db, ev, payload)
+	if err != nil {
+		return 0, err
+	}
+	// 重新按请求定位新事件，避免依赖驱动 LastInsertId。
+	rows, err := db.HcmEvent.Query().Where(e.TenantID(ev.TenantID), e.BookID(ev.BookID), e.EventCode(ev.Action),
+		e.ObjectKey(ev.ObjectKey), e.TraceID(ev.RequestKey), e.Outcome(ev.Outcome)).All(viewer.NewSystemViewerContext(ctx))
+	if err != nil || len(rows) == 0 {
+		return 0, errMaintGate
+	}
+	return rows[len(rows)-1].ID, nil
 }
 
 // maintRetired 核对同一范围是否已有已完成退役历史，已退出版本不得重复办理。
