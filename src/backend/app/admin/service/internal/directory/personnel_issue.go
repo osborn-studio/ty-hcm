@@ -22,13 +22,14 @@ type IssueProxy struct {
 
 // EntryIssuePlan 是锁前可回读、锁内必须重新核对的发单依据。
 type EntryIssuePlan struct {
-	Source *api.PersonnelDraftRequest // 原稿引用及本次请求号
-	Issue  data.EntryIssue            // 登记、账号及当前原稿
-	Offer  per.EntryOffer             // 已核用工安排
-	Proxy  IssueProxy                 // 已规范化的代录原因
-	Tenant int64                      // 密封所属企业
-	Login  string                     // 回执中的登录名
-	Digest string                     // 本次请求的唯一摘要
+	Source  *api.PersonnelDraftRequest // 原稿引用及本次请求号
+	Issue   data.EntryIssue            // 登记、账号及当前原稿
+	Offer   per.EntryOffer             // 已核用工安排
+	Catalog per.EntryCatalog           // 同一已核安排的可选范围
+	Proxy   IssueProxy                 // 已规范化的代录原因
+	Tenant  int64                      // 密封所属企业
+	Login   string                     // 回执中的登录名
+	Digest  string                     // 本次请求的唯一摘要
 }
 
 // IssueSeal 由资料服务在命令事务内实现，目录层不持有密钥。
@@ -75,7 +76,7 @@ func (p IssueProxy) normal(mode string) (IssueProxy, bool) {
 	}
 }
 
-// PlanIssue 在只读事务内复核原稿、登记和用工安排，写事务仍由 RegisterEntry 重做。
+// PlanIssue 只供只读预览复查原稿、登记和用工安排，写事务由 RegisterEntry 在锁内重算。
 func (s SelfAccess) PlanIssue(ctx context.Context, in *api.PersonnelIssueRequest) (*EntryIssuePlan, error) {
 	if s.Store == nil || !validIssueInput(in) {
 		return nil, roles.ErrInvalid
@@ -86,28 +87,21 @@ func (s SelfAccess) PlanIssue(ctx context.Context, in *api.PersonnelIssueRequest
 	})
 }
 
-// IssueEntry 复用草稿授权、公共命令和原单事务，密封失败不得留下任何开户结果。
+// IssueEntry 复用同一发单写入口，正式请求不携带锁外计划，计划全部在锁内重算。
 func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueRequest, seal IssueSeal) (*api.PersonnelIssueReply, error) {
 	// 没有真实密封实现时不得开立任何账号。
-	if seal == nil {
+	if seal == nil || in == nil {
 		return nil, roles.ErrInvalid
 	}
-	// 无草稿走直接发起，二者共用同一发单仓储。
-	if in != nil && in.GetDraft() == nil {
-		return s.IssueDirect(ctx, in, seal)
+	if in.GetDraft() == nil {
+		if !validDirectInput(in) {
+			return nil, roles.ErrInvalid
+		}
+	} else if !validIssueInput(in) {
+		return nil, roles.ErrInvalid
 	}
-	// 有草稿先在只读事务复核已保存版本。
-	plan, err := s.PlanIssue(ctx, in)
-	if err != nil || plan == nil {
-		return nil, err
-	}
-	// 命令请求号必须是本次点击号，不能沿用草稿保存号。
-	if plan, err = plan.withRequest(in.GetRequestId()); err != nil {
-		return nil, err
-	}
-	// 写事务重新核权、核版本并回查原命令。
-	command := EntryRegistrationCommand{Source: plan.Source, Issue: plan.Issue, Seal: plan.seal(seal)}
-	id, err := s.RegisterEntry(ctx, command)
+	// 写事务统一经 RegisterEntry 在锁内重算计划、核对锁键并回查原命令。
+	id, plan, err := s.registerEntryPlan(ctx, EntryRegistrationCommand{Request: in, IssueSeal: seal})
 	if err != nil {
 		return nil, err
 	}
@@ -134,9 +128,9 @@ func (p *EntryIssuePlan) seal(s IssueSeal) data.SealEntry {
 // issueReply 只回读本次原单的当前办理稿，不把内部字段返回给页面。
 func (s SelfAccess) issueReply(ctx context.Context, id int64, p *EntryIssuePlan) (*api.PersonnelIssueReply, error) {
 	out, err := personnelWork(ctx, s, personnelReadOnly, func(w *workSession) (*api.PersonnelIssueReply, error) {
-		// 回读本次原单当前办理稿。
+		// 同一原单只有一份当前办理稿，重放按原登记和原单回读而不依赖旧修订号。
 		row, err := w.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(p.Issue.Registration.Tenant)),
-			docket.BookID(p.Issue.Registration.Book), docket.CaseID(id), docket.RevisionID(p.Issue.Revision)).Only(w.ctx)
+			docket.BookID(p.Issue.Registration.Book), docket.CaseID(id)).Only(w.ctx)
 		// 没有办理稿说明事务未留下可回执结果。
 		if err != nil {
 			return nil, err

@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/data/ent/usercredential"
+	"go-wind-admin/app/admin/service/internal/directory"
 )
 
 const issuePath = "enterprise-personnel/drafts/issue"
@@ -42,13 +43,23 @@ func TestPER0023FormalIssue(t *testing.T) {
 	require.Equal(t, 1, x.db.Client.HcmPerEntryAccess.Query().CountX(x.ctx))
 }
 
-// seedRegistration23 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。
+// seedRegistration23 预置已核登记；无真实核实入口时由同一规范摘要生成稳定引用。
 func seedRegistration23(t *testing.T, x *formal0037) string {
 	t.Helper()
+	return seedRegistration23For(t, x, x.person.Login, x.person.Name)
+}
+
+// seedRegistration23For 按指定账号选择生成已核登记的规范摘要。
+func seedRegistration23For(t *testing.T, x *formal0037, login, name string) string {
+	t.Helper()
 	key := "reg-" + rand.Text()
-	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
-		SetCompanyKey("co1").SetRegKey(key).SetSubjectKey(x.person.Subject).SetState("VERIFIED").SetVerifiedRef("verified").
-		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
+	d := directory.NewEntryRegistrationDigests(directory.EntryRegistrationDigestInput{
+		Tenant: 1, Book: x.book.ID, Company: x.person.Company, Store: "4001", Key: key, Login: login, Name: name,
+	})
+	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).
+		SetIssuerMember(int64(x.maker.User.MembershipID)).SetCompanyKey(x.person.Company).SetRegKey(key).
+		SetSubjectKey(x.person.Subject).SetState("VERIFIED").SetVerifiedRef("verified").
+		SetBodyDigest(d.Body).SetScopeDigest(d.Scope).SaveX(x.ctx)
 	return key
 }
 
@@ -77,15 +88,20 @@ func managerLogin23(t *testing.T, x *formal0037) string {
 func TestPER0023DirectTakenLogin(t *testing.T) {
 	x := startFormal0037(t)
 	x.manager0037(t)
-	key := seedRegistration23(t, x)
-	bad := issueBody23(key, managerLogin23(t, x), x.person.Name, x.day)
+	taken := managerLogin23(t, x)
+	key := seedRegistration23For(t, x, taken, x.person.Name)
+	bad := issueBody23(key, taken, x.person.Name, x.day)
 	bad["terms"].(object)["supervisor"] = x.supervisor
 	accessBefore, docketBefore := x.db.Client.HcmPerEntryAccess.Query().CountX(x.ctx), x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
 	got := x.reader.call(t, issuePath, bad, 409)
 	require.Equal(t, "PER_LOGIN_CONFLICT", got["reason"])
 	checkNoIssue23(t, x, key, issueCounts{accessBefore, docketBefore})
-	// 新请求号与未被占用的登录名可完成首次发单。
-	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	// 同一登记不能换登录名；重新核实出新的账号选择后可完成首次发单。
+	same := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	same["terms"].(object)["supervisor"] = x.supervisor
+	x.reader.call(t, issuePath, same, 409)
+	free := seedRegistration23For(t, x, x.person.Login, x.person.Name)
+	good := issueBody23(free, x.person.Login, x.person.Name, x.day)
 	good["terms"].(object)["supervisor"] = x.supervisor
 	x.reader.call(t, issuePath, good, 200)
 }
@@ -94,14 +110,16 @@ func TestPER0023DirectTakenLogin(t *testing.T) {
 func TestPER0023OpeningFailure(t *testing.T) {
 	x := startFormal0037(t)
 	x.manager0037(t)
-	key := seedRegistration23(t, x)
-	bad := issueBody23(key, strings.Repeat("a", 129), x.person.Name, x.day)
+	badLogin := strings.Repeat("a", 129)
+	key := seedRegistration23For(t, x, badLogin, x.person.Name)
+	bad := issueBody23(key, badLogin, x.person.Name, x.day)
 	bad["terms"].(object)["supervisor"] = x.supervisor
 	accessBefore, docketBefore := x.db.Client.HcmPerEntryAccess.Query().CountX(x.ctx), x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
 	x.reader.call(t, issuePath, bad, 400)
 	checkNoIssue23(t, x, key, issueCounts{accessBefore, docketBefore})
-	// 失败后原登记仍可用新请求号重试。
-	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	// 失败后另一次已核账号选择可用新请求号完成首次发单。
+	free := seedRegistration23For(t, x, x.person.Login, x.person.Name)
+	good := issueBody23(free, x.person.Login, x.person.Name, x.day)
 	good["terms"].(object)["supervisor"] = x.supervisor
 	x.reader.call(t, issuePath, good, 200)
 }
@@ -136,4 +154,77 @@ func TestPER0034FormalIssue(t *testing.T) {
 type issueCounts struct {
 	Access int // 本人可填写权限行
 	Docket int // 办理稿
+}
+
+// TestPER0034WrongSupervisor 指定非当日有效上级整笔拒绝，改回唯一上级后成功。
+func TestPER0034WrongSupervisor(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	bad := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	bad["terms"].(object)["supervisor"] = "missing-supervisor"
+	got := x.reader.call(t, issuePath, bad, 409)
+	require.Equal(t, "PER_CONFLICT", got["reason"])
+	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	good["terms"].(object)["supervisor"] = x.supervisor
+	x.reader.call(t, issuePath, good, 200)
+}
+
+// TestPER0034ExemptLabor 劳务免占必须带原因并独立密封，不能只改页面座位字段。
+func TestPER0034ExemptLabor(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	terms := q["terms"].(object)
+	terms["employment"], terms["seat"], terms["exemptReason"] = "LABOR", "EXEMPT", "合成免占原因"
+	terms["supervisor"] = x.supervisor
+	got := x.reader.call(t, issuePath, q, 200)
+	require.Equal(t, "FILL", got["state"])
+	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("OFFER")).CountX(x.ctx))
+}
+
+// TestPER0034IssueGuard 正式入口拒绝未确认、异常请求号、未知模式、错公司、缺上级及无权经办。
+func TestPER0034IssueGuard(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	dockets := x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
+	// 每种非法输入都整笔拒绝且不回写。
+	for _, tc := range issueGuardCases() {
+		q := issueGuardBody(x, key)
+		tc.edit(q)
+		x.reader.call(t, issuePath, q, tc.want)
+	}
+	// 越权账号不能借用他人入口发单。
+	x.checker.call(t, issuePath, issueGuardBody(x, key), 403)
+	// 失败不留下原单、账号或命令，合法请求仍可办理。
+	require.Equal(t, dockets, x.db.Client.HcmPerDocket.Query().CountX(x.ctx))
+	require.Zero(t, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
+	x.reader.call(t, issuePath, issueGuardBody(x, key), 200)
+}
+
+// issueGuardCase 单条非法发单请求及期望拒绝状态。
+type issueGuardCase struct {
+	edit func(object) // 修改请求字段
+	want int          // 期望 HTTP 状态
+}
+
+// issueGuardCases 覆盖入口参数、模式、公司及上级校验。
+func issueGuardCases() []issueGuardCase {
+	return []issueGuardCase{
+		{func(q object) { q["confirmed"] = false }, 400},
+		{func(q object) { q["requestId"] = "x " }, 400},
+		{func(q object) { q["requestId"] = strings.Repeat("1", 129) }, 400},
+		{func(q object) { q["mode"] = "UNKNOWN" }, 400},
+		{func(q object) { q["terms"].(object)["company"] = "co2" }, 409},
+		{func(q object) { delete(q["terms"].(object), "supervisor") }, 409},
+	}
+}
+
+// issueGuardBody 生成一份合法的直接发单请求。
+func issueGuardBody(x *formal0037, key string) object {
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	q["terms"].(object)["supervisor"] = x.supervisor
+	return q
 }
