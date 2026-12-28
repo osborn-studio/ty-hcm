@@ -505,6 +505,9 @@ func (v *ArrivalWork) newInspect(req flow.Request, q arrivalRequest) (*api.Perso
 	if err != nil {
 		return nil, err
 	}
+	if err = v.replaceLostVisit(report, cmd); err != nil {
+		return nil, err
+	}
 	row, err := v.append(v.visit(report, cmd))
 	if err != nil {
 		return nil, err

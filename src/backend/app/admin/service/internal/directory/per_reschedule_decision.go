@@ -218,6 +218,9 @@ func (t *approvalTicket) recheckDateParent() error {
 		d.BasisDigest != orgDigest(root.Rev.ID, t.body.Data.GetArrivalDate(), root.Doc.Version, root.Instr.ID) {
 		return ErrConflict
 	}
+	if v := t.body.DateVisit; v != nil && !t.visitValid(v.Signer, true) {
+		return ErrConflict
+	}
 	// 不能凭送审时的锁期判断终审时是否仍能办理。
 	locks, err := t.dateLocks(root, t.body.Data.GetArrivalDate())
 	if err != nil {

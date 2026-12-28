@@ -14,6 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
 // PreviewReschedule 只读预览不写命令，service 回调只运行既有判定层。
@@ -120,13 +121,18 @@ func (x *workSession) rescheduleBase(t *approvalTicket, w *RescheduleWork) (Veri
 
 // rescheduleArrivalPermit 到岗确认人使用 arrival 动作和 submit 流程，不借用入职提交权。
 func (t *approvalTicket) rescheduleArrivalPermit() bool {
-	if t.me == nil || t.owners == nil {
+	return t.datePermitFor(t.me)
+}
+
+// datePermitFor 对指定亲验人的当前门店和提请权限复核，不能借用审批人的授权。
+func (t *approvalTicket) datePermitFor(m *scopeproof.Colleague) bool {
+	if m == nil || t.owners == nil {
 		return false
 	}
-	q := t.approvalRequest(t.me, "arrival", "arrival", "ARRIVAL")
-	q.Actor, q.Maker = t.partyRoot(t.me.Person), t.partyRoot(t.owners.docket.SubjectKey)
+	q := t.approvalRequest(m, "arrival", "arrival", "ARRIVAL")
+	q.Actor, q.Maker = t.partyRoot(m.Person), t.partyRoot(t.owners.docket.SubjectKey)
 	q.Flow = "submit"
-	return t.storePermit(t.me, q, t.body.Store)
+	return t.storePermit(m, q, t.body.Store)
 }
 
 // rescheduleDependencies 锁期与新增编制在同批锁内读取，没有新增日则不查空位。
