@@ -94,7 +94,7 @@ func MixedDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (uint3
 	}
 	// 第二次调用携带负责人，必须重新核其当前人事办理资格。
 	if source.Leader != 0 {
-		if err = mixedLeaderAllowed(ctx, tx, source); err != nil {
+		if err = mixedLeaderAllowed(ctx, tx, source, org); err != nil {
 			return 0, err
 		}
 	}
@@ -124,7 +124,7 @@ func mixedCaseDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (u
 
 // mixedBatchDepartment 原批只按发起成员的当前有效主组织定位。
 func mixedBatchDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (uint32, error) {
-	batch, err := tx.HcmPerBatch.Query().Where(b.TenantID(source.Tenant), b.ID(source.Batch)).
+	batch, err := tx.HcmPerBatch.Query().Where(b.TenantID(source.Tenant), b.BookID(source.Book), b.ID(source.Batch)).
 		Select(b.FieldOwnerID).Only(ctx)
 	if err != nil || batch.OwnerID <= 0 || batch.OwnerID > math.MaxUint32 {
 		return 0, errSecret

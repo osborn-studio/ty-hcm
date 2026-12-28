@@ -188,6 +188,11 @@ func TestPER0056ScheduledMixedRevokedHR(t *testing.T) {
 			f.db.HcmDirectGrant.Update().SetRevokedAt(purgeDueAt.Add(-time.Hour)).ExecX(f.ctx)
 		},
 		func(f *dueFixture56) { f.db.Membership.UpdateOneID(7).SetStatus("DISABLED").ExecX(f.ctx) },
+		// 只读、错店或字段不足的授权都不能办理。
+		func(f *dueFixture56) { f.db.HcmDirectGrant.Update().SetActionCode("roster").ExecX(f.ctx) },
+		func(f *dueFixture56) { f.db.HcmDirectGrant.Update().SetScopeKey("2").ExecX(f.ctx) },
+		func(f *dueFixture56) { f.db.HcmDirectGrant.Update().SetFieldPolicy([]byte("{}")).ExecX(f.ctx) },
+		func(f *dueFixture56) { f.db.HcmAccountEpoch.DeleteOneID(7).ExecX(f.ctx) },
 		func(f *dueFixture56) { f.db.User.UpdateOneID(7).SetStatus("DISABLED").ExecX(f.ctx) },
 	} {
 		f := dueFacts56(t)

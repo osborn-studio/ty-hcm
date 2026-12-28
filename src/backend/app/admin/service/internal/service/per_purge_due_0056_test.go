@@ -20,6 +20,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
+	"go-wind-admin/app/admin/service/internal/scopeitem"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -134,12 +135,14 @@ func (f *dueFixture56) write56(t *testing.T) {
 // grantLeader56 为 7 号负责人登记当前有效的人事办理直授，混合件调度测试使用。
 func (f *dueFixture56) grantLeader56(t *testing.T) {
 	t.Helper()
+	link := f.leaderCatalog56(t)
 	f.db.HcmDirectGrant.Create().SetTenantID(1).SetBookID(2).SetUserID(7).SetMembershipID(7).SetBindingID(9).
 		SetAssignedBy(7).SetVersion(1).SetValidFrom(purgeDueAt.AddDate(-1, 0, 0)).SetValidUntil(purgeDueAt.AddDate(1, 0, 0)).
 		SetDateFrom(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)).SetDateTo(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)).
-		SetPermissionID(1).SetMenuID(1).SetMenuEnabled(true).SetItemID("per.entry").SetObjectID("1").SetSourceVersion("v1").
+		SetPermissionID(link.PermissionID).SetMenuID(link.MenuID).SetMenuEnabled(true).SetItemID("per.entry").SetObjectID("1").SetSourceVersion("v1").
 		SetScopeKind("STORE").SetScopeKey("1").SetEffect("ALLOW").SetResourceCode("personnel").SetActionCode("entry").
-		SetFieldPolicy([]byte("{}")).SetStateSet([]byte("[]")).SetCeiling([]byte("[]")).SetReason("proof").ExecX(f.ctx)
+		SetFieldPolicy([]byte(`{"staffNo":["write"],"name":["write"]}`)).SetStateSet([]byte(`["DRAFT"]`)).SetFlowAction("submit").SetNodeCode("submit").
+		SetCeiling([]byte(`[{"kind":"STORE","key":"1","group":"","source":"v1"}]`)).SetReason("proof").ExecX(f.ctx)
 }
 
 // addMixed56 同一原件另立他人用途，构成待拆的整件。
@@ -335,7 +338,9 @@ func TestPER0056ScheduledMixed(t *testing.T) {
 		t.Fatal("混件未按原部门接办", len(first))
 	}
 	// 第二次执行同日不新增投递。
-	_, _ = f.runDue56(t)
+	if _, err := f.runDue56(t); err != nil {
+		t.Fatal(err)
+	}
 	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 1 {
 		t.Fatal("同日重复接办", n)
 	}
@@ -352,7 +357,9 @@ func assertMixedReminder56(t *testing.T, f *dueFixture56) {
 	if len(rows) != 2 || rows[1].Kind != "MIXED_REMIND" || rows[1].State != "PENDING" {
 		t.Fatal("次日未生成系统内提醒", len(rows))
 	}
-	_, _ = RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal})
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal}); err != nil {
+		t.Fatal(err)
+	}
 	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 2 {
 		t.Fatal("提醒在同日重复登记", n)
 	}
@@ -369,4 +376,35 @@ func TestPER0056ScheduledKeepsName(t *testing.T) {
 	if person.DisplayName != "合成甲" || person.PersonNo != "0007" || f.db.HcmPerEmployment.GetX(f.ctx, 31).EmploymentNo != "job-31" {
 		t.Fatal("清除改动了不可逆标记以外的资料")
 	}
+}
+
+// leaderCatalog56 按正式办理条件准备合成授权目录与平台菜单投影。
+func (f *dueFixture56) leaderCatalog56(t *testing.T) scopeitem.Link {
+	t.Helper()
+	f.db.HcmBook.UpdateOneID(2).SetStatus("ENABLED").ExecX(f.ctx)
+	f.db.HcmAccountEpoch.Create().SetID(7).ExecX(f.ctx)
+	const catalog = `[{"tenantId":1,"bookId":"2","version":"v1","managers":[],"items":[
+	{"id":"per.entry","name":"办理入职","resource":"personnel","action":"entry","profile":{"fields":{"staffNo":["write"],"name":["write"]},"states":["DRAFT"],"flow":"submit","node":"submit"},
+	"objects":[{"id":"1","name":"合成门店","kind":"STORE","key":"1","group":""}]}]}]`
+	path := filepath.Join(t.TempDir(), "catalog.json")
+	if err := os.WriteFile(path, []byte(catalog), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PLAT_SCOPE_CATALOG_FILE", path)
+	return f.leaderMenu56(t)
+}
+
+// leaderMenu56 与正式目录共用同一平台权限和菜单映射。
+func (f *dueFixture56) leaderMenu56(t *testing.T) scopeitem.Link {
+	t.Helper()
+	tx, err := f.db.Tx(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup.Finish(tx.Rollback)
+	link, err := scopeitem.Ensure(f.ctx, tx, scopeitem.Item{Resource: "personnel", Action: "entry", Name: "办理入职"})
+	if err != nil || tx.Commit() != nil {
+		t.Fatal("登记授权目录失败", err)
+	}
+	return link
 }

@@ -1,143 +1,89 @@
-// 混件接办人必须是当前有效且持有人事办理权限的负责人，缺资格时不派单并报警。
+// 混件接办复用正式人事经办核权，目录或真实身份不完整时停止派单。
 package data
 
 import (
 	"context"
-	"time"
+	"math"
+	"strconv"
 
-	"go-wind-admin/app/admin/service/internal/assignmenttime"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	ga "go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
-	dg "go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
-	gr "go-wind-admin/app/admin/service/internal/data/ent/hcmgrant"
-	ms "go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
-	pb "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
-	"go-wind-admin/app/admin/service/internal/data/ent/membership"
-	mr "go-wind-admin/app/admin/service/internal/data/ent/membershiprole"
-	usr "go-wind-admin/app/admin/service/internal/data/ent/user"
+	m "go-wind-admin/app/admin/service/internal/data/ent/membership"
+	"go-wind-admin/app/admin/service/internal/orgclock"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/policy"
+	"go-wind-admin/app/admin/service/internal/scopecatalog"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
-// mixedLeaderCheck 固定一次调度的企业与核验时刻，避免逐项查询漂移。
-type mixedLeaderCheck struct {
-	ctx    context.Context // 当前事务上下文
-	tx     *ent.Tx         // 已锁企业管理事务
-	source MixedSource     // 原单或原批来源与负责人
-	at     time.Time       // 本次调度判定时点
-}
-
-// mixedLeaderAllowed 只接受当前有效成员、真实绑定且有有效人事办理授权的负责人。
-func mixedLeaderAllowed(ctx context.Context, tx *ent.Tx, source MixedSource) error {
-	at := source.At
-	if at.IsZero() {
-		at = time.Now().UTC()
-	}
-	check := mixedLeaderCheck{ctx: ctx, tx: tx, source: source, at: at}
-	member, binding, err := check.identity()
+// mixedLeaderAllowed 在企业锁内按原部门和负责人当前账号代次核验直授、角色和显式拒绝。
+func mixedLeaderAllowed(ctx context.Context, tx *ent.Tx, source MixedSource, org uint32) error {
+	k, err := mixedLeaderKey(ctx, tx, source)
 	if err != nil {
-		return err
+		return errSecret
 	}
-	// 直授覆盖即可，否则回查当前角色授权及成员范围。
-	ok, err := check.direct(member, binding)
-	if err != nil || ok {
-		return err
+	team, err := scopeproof.TeamAt(ctx, tx.Client(), k)
+	if err != nil || team.Book == nil {
+		return errSecret
 	}
-	ok, err = check.roleAllowed(member, binding)
-	if err != nil || ok {
-		return err
+	// 只有当前绑定且能在原门店办理的负责人可接收待办。
+	member := team.Members[k.MembershipID]
+	day, err := orgclock.Day(k.At, team.Book.TimeZone)
+	if err != nil || member == nil || member.UserID != source.Leader {
+		return errSecret
 	}
-	return errSecret
+	q := policy.Request{Tenant: source.Tenant, Book: k.BookID, Member: int64(k.MembershipID), At: k.At, Date: day, Actor: member.Person, Action: "entry"}
+	if !mixedStoreAllowed(q, team.Catalog, member.Rows, strconv.FormatUint(uint64(org), 10)) {
+		return errSecret
+	}
+	return nil
 }
 
-// identity 当前账号、唯一有效成员和唯一有效人员绑定都必须可核。
-func (c mixedLeaderCheck) identity() (*ent.Membership, *ent.HcmPersonBinding, error) {
-	active, err := c.tx.User.Query().Where(usr.ID(c.source.Leader), usr.TenantID(uint32(c.source.Tenant)),
-		usr.StatusEQ(usr.StatusNormal), usr.DeletedAtIsNil(), usr.Or(usr.LockedUntilIsNil(), usr.LockedUntilLTE(c.at))).Exist(c.ctx)
-	if err != nil || !active {
-		return nil, nil, errSecret
+// mixedLeaderKey 按调度时刻唯一定位当前成员，交统一团队投影再次复核。
+func mixedLeaderKey(ctx context.Context, tx *ent.Tx, src MixedSource) (scopeproof.Key, error) {
+	if src.Tenant > math.MaxUint32 || src.At.IsZero() {
+		return scopeproof.Key{}, errSecret
 	}
-	// 同一账号在有效期内只允许一条成员记录。
-	member, err := c.tx.Membership.Query().Where(membership.TenantID(uint32(c.source.Tenant)), membership.UserID(c.source.Leader),
-		membership.StatusEQ(membership.StatusActive), membership.DeletedAtIsNil(),
-		membership.Or(membership.StartAtIsNil(), membership.StartAtLTE(c.at)), membership.Or(membership.EndAtIsNil(), membership.EndAtGT(c.at))).Only(c.ctx)
-	if err != nil || member.ID == 0 {
-		return nil, nil, errSecret
-	}
-	// 当前绑定必须唯一且带稳定自然人标识。
-	bindings, err := c.tx.HcmPersonBinding.Query().Where(pb.UserID(int64(c.source.Leader)), pb.BoundAtLTE(c.at), pb.EndedAtIsNil()).Limit(2).All(c.ctx)
-	if err != nil || len(bindings) != 1 || bindings[0].PersonKey == "" {
-		return nil, nil, errSecret
-	}
-	return member, bindings[0], nil
-}
-
-// direct 直授必须有效、允许、已启用菜单且覆盖当前业务日。
-func (c mixedLeaderCheck) direct(member *ent.Membership, binding *ent.HcmPersonBinding) (bool, error) {
-	return c.tx.HcmDirectGrant.Query().Where(dg.TenantID(c.source.Tenant), dg.BookID(c.source.Book), dg.UserID(int64(c.source.Leader)),
-		dg.MembershipID(int64(member.ID)), dg.BindingID(binding.ID), dg.Effect("ALLOW"), dg.MenuEnabled(true), dg.ResourceCode("personnel"),
-		dg.ValidFromLTE(c.at), dg.ValidUntilGT(c.at), dg.Or(dg.RevokedAtIsNil(), dg.RevokedAtGT(c.at)),
-		dg.DateFromLTE(c.at), dg.DateToGTE(c.at)).Exist(c.ctx)
-}
-
-// roleAllowed 角色授权必须同时有当前成员角色、有效分配、有效授权和成员范围。
-func (c mixedLeaderCheck) roleAllowed(member *ent.Membership, binding *ent.HcmPersonBinding) (bool, error) {
-	roleIDs, err := c.memberRoles(member.ID)
-	if err != nil || len(roleIDs) == 0 {
-		return false, err
-	}
-	assignmentIDs, err := c.assignments(member, binding, roleIDs)
-	if err != nil || len(assignmentIDs) == 0 {
-		return false, err
-	}
-	// 授权仍需当前有效且启用人事资源。
-	grants, err := c.tx.HcmGrant.Query().Where(gr.TenantID(c.source.Tenant), gr.BookID(c.source.Book), gr.RoleIDIn(roleIDs...),
-		gr.Effect("ALLOW"), gr.MenuEnabled(true), gr.ResourceCode("personnel"), gr.ValidFromLTE(c.at), gr.ValidUntilGT(c.at),
-		gr.Or(gr.RevokedAtIsNil(), gr.RevokedAtGT(c.at))).Select(gr.FieldID, gr.FieldRoleID).All(c.ctx)
+	member, err := tx.Membership.Query().Where(m.TenantID(uint32(src.Tenant)), m.UserID(src.Leader),
+		m.StatusEQ(m.StatusActive), m.DeletedAtIsNil(), m.Or(m.StartAtIsNil(), m.StartAtLTE(src.At)), m.Or(m.EndAtIsNil(), m.EndAtGT(src.At))).OnlyID(ctx)
 	if err != nil {
-		return false, err
+		return scopeproof.Key{}, errSecret
 	}
-	return c.scopeAllowed(grants, assignmentIDs)
+	// 不根据人员号猜测账号代次。
+	epoch, err := tx.HcmAccountEpoch.Get(ctx, int64(src.Leader))
+	if err != nil || epoch.Version <= 0 {
+		return scopeproof.Key{}, errSecret
+	}
+	return scopeproof.Key{TenantID: uint32(src.Tenant), UserID: src.Leader, MembershipID: member, BookID: src.Book, At: src.At, Epoch: epoch.Version}, nil
 }
 
-// memberRoles 只取当前生效成员角色。
-func (c mixedLeaderCheck) memberRoles(membershipID uint32) ([]int64, error) {
-	rows, err := c.tx.MembershipRole.Query().Where(mr.TenantID(uint32(c.source.Tenant)), mr.MembershipID(membershipID),
-		mr.RoleIDGT(0), assignmenttime.Current(c.at, c.source.Book)).Select(mr.FieldRoleID).All(c.ctx)
-	if err != nil {
-		return nil, err
+// mixedStoreAllowed 只认同一份经办授权覆盖的门店、节点、状态和字段，不拼接多个角色。
+func mixedStoreAllowed(q policy.Request, cat scopecatalog.Catalog, rows []scopeproof.Row, store string) bool {
+	for _, it := range cat.Items {
+		if it.Resource != "personnel" || it.Action != q.Action {
+			continue
+		}
+		return mixedEntryAllowed(q, it, rows, store)
 	}
-	ids := make([]int64, 0, len(rows))
+	return false
+}
+
+// mixedEntryAllowed 用正式人事动作目录复核每一条有效授权。
+func mixedEntryAllowed(q policy.Request, it scopecatalog.Item, rows []scopeproof.Row, store string) bool {
+	profile, err := scopecatalog.NormalizeProfile(it.Profile)
+	if err != nil {
+		return false
+	}
+	// TeamAt 已按同一投影排除全部适用的显式拒绝。
 	for _, row := range rows {
-		if row.RoleID != nil {
-			ids = append(ids, int64(*row.RoleID))
+		if row.ItemID != it.ID || row.Kind != "STORE" || row.Key != store || row.Group != "" {
+			continue
+		}
+		q.Objects = []string{row.ObjectID}
+		g := policy.Grant{Tenant: q.Tenant, Book: row.BookID, Member: q.Member, From: q.At, Until: row.Until, First: row.First, Last: row.Last,
+			Enabled: true, Menu: it.Resource, Action: it.Action, Flow: profile.Flow, Node: profile.Node, State: profile.States, Fields: profile.Fields, Ceiling: q.Objects, Objects: q.Objects}
+		if per.Allows(q, []policy.Grant{g}) {
+			return true
 		}
 	}
-	return ids, nil
-}
-
-// assignments 只接受当前分配、真实绑定和账套内的角色。
-func (c mixedLeaderCheck) assignments(member *ent.Membership, binding *ent.HcmPersonBinding, roleIDs []int64) ([]int64, error) {
-	rows, err := c.tx.HcmAssignment.Query().Where(ga.TenantID(c.source.Tenant), ga.BookID(c.source.Book), ga.MembershipID(int64(member.ID)),
-		ga.BindingID(binding.ID), ga.RoleIDIn(roleIDs...), ga.ValidFromLTE(c.at), ga.ValidUntilGT(c.at),
-		ga.Or(ga.RevokedAtIsNil(), ga.RevokedAtGT(c.at))).Select(ga.FieldID, ga.FieldRoleID).All(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]int64, 0, len(rows))
-	for _, row := range rows {
-		ids = append(ids, row.ID)
-	}
-	return ids, nil
-}
-
-// scopeAllowed 角色授权仍须有同角色分配的成员范围，不能只凭授权表。
-func (c mixedLeaderCheck) scopeAllowed(grants []*ent.HcmGrant, assignmentIDs []int64) (bool, error) {
-	for _, grant := range grants {
-		ok, err := c.tx.HcmMemberScope.Query().Where(ms.TenantID(c.source.Tenant), ms.BookID(c.source.Book), ms.GrantID(grant.ID),
-			ms.RoleID(grant.RoleID), ms.AssignmentIDIn(assignmentIDs...), ms.ValidFromLTE(c.at), ms.ValidUntilGT(c.at),
-			ms.Or(ms.RevokedAtIsNil(), ms.RevokedAtGT(c.at)), ms.DateFromLTE(c.at), ms.DateToGTE(c.at)).Exist(c.ctx)
-		if err != nil || ok {
-			return ok, err
-		}
-	}
-	return false, nil
+	return false
 }
