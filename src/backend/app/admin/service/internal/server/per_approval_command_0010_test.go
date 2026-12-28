@@ -135,18 +135,19 @@ func TestPER0010RelatedRebind(t *testing.T) {
 	db.HcmPerDocket.Intercept(countRootProbes(&probes))
 	db.HcmAccountEpoch.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
 		return ent.QuerierFunc(func(c context.Context, q ent.Query) (ent.Value, error) {
-			// 首轮完成预查后，在另一连接上更新原经办绑定依据。
+			// 记录前置同名检查和实际审批的取锁轮次。
 			v, err := next.Query(c, q)
 			rows, _ := v.([]*ent.HcmAccountEpoch)
-			// 查根两次之间才是写锁，排除读取候选人时的团队账号查询。
-			if probes.Load()%2 == 1 && len(rows) >= 2 && locks.Add(1) == 1 {
+			// 第一轮为独立的同名重查，在实际审批首次取锁时由另一连接改绑。
+			if probes.Load()%2 == 1 && len(rows) >= 2 && locks.Add(1) == 2 {
 				db.HcmPersonBinding.UpdateOneID(other).AddVersion(1).ExecX(ctx)
 			}
 			return v, err
 		})
 	}))
 	a.checker.call(t, approvalPath+"change", q, 200)
-	if locks.Load() != 2 || probes.Load() != 4 || db.HcmExecution.Query().CountX(ctx) != 1 {
+	// 扣除同名重查的一轮，实际审批必须整笔重取且仅生成一次执行。
+	if locks.Load()-1 != 2 || probes.Load()-2 != 4 || db.HcmExecution.Query().CountX(ctx) != 1 {
 		t.Fatalf("关联改绑后取锁次数为 %d，查根次数为 %d", locks.Load(), probes.Load())
 	}
 }
