@@ -176,3 +176,22 @@ func closeTail0031(t *testing.T, c *ent.Client, first, last NumberRequest) {
 		t.Fatal("末号回绕或重复发号")
 	}
 }
+
+// TestPER0031MixedRelease 推迟已退片与终止已退片并存，任一错误凭据均不可借另一片放行。
+func TestPER0031MixedRelease(t *testing.T) {
+	at := newSeatOrder(2).Number.At
+	delay, stop := "delay", "terminate"
+	rows := []*ent.HcmPerSeat{
+		{State: "RELEASED", ReleaseRef: &delay, ReleasedAt: &at},
+		{State: "RELEASED", ReleaseRef: &stop, ReleasedAt: &at},
+	}
+	// 两种依据独立生效，全部退完也要逐片核原件。
+	if held, err := remainingSeats(rows, map[string]bool{delay: true, stop: true}); err != nil || len(held) != 0 {
+		t.Fatal("合法历史被拒或重复释放", err)
+	}
+	for _, proof := range []string{delay, stop} {
+		if _, err := remainingSeats(rows, map[string]bool{proof: true}); !errors.Is(err, orgfacts.ErrConflict) {
+			t.Fatal("混用退还凭据", proof, err)
+		}
+	}
+}
