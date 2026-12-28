@@ -109,6 +109,15 @@ func retentionIndex[T any](rows []*T, key func(*T) int64) map[int64]*T {
 
 // load 按本批实际涉及的账套和原单取数。
 func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerRetention) error {
+	books, cases := retentionSources(rows)
+	if err := f.zonedCases(ctx, tx, books, cases); err != nil {
+		return err
+	}
+	return f.loadOrigins(ctx, tx, rows)
+}
+
+// retentionSources 收集本批所需的账套和原单编号。
+func retentionSources(rows []*ent.HcmPerRetention) ([]int64, []int64) {
 	var books, cases []int64
 	for _, v := range rows {
 		books = append(books, v.BookID)
@@ -116,9 +125,11 @@ func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 			cases = append(cases, *v.CaseID)
 		}
 	}
-	if err := f.zonedCases(ctx, tx, books, cases); err != nil {
-		return err
-	}
+	return books, cases
+}
+
+// loadOrigins 独立核对工作、旧件、上传及未决事项。
+func (f *retentionBatch) loadOrigins(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerRetention) error {
 	// 旧迁出件没有原单或工作编号，单独按原映射验明。
 	if err := f.archiveFacts(ctx, tx, rows); err != nil {
 		return err
@@ -201,6 +212,11 @@ func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 	if f.archived[v.ID] {
 		return f.archiveDeadline(v)
 	}
+	return f.documentDecision(v, clock)
+}
+
+// documentDecision 先核单据，再按实际工作或未入职申请选择期限。
+func (f *retentionBatch) documentDecision(v *ent.HcmPerRetention, clock per.RetentionClock) PurgeDecision {
 	doc, valid := f.retentionDocument(v)
 	if !valid {
 		return PurgePending

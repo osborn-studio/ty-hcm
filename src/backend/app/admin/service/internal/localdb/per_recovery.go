@@ -14,6 +14,7 @@ func (d *Database) CheckRecoveryIsolation(ctx context.Context) error {
 	if d == nil || d.db == nil || ctx == nil {
 		return errRecoveryBusy
 	}
+	// 状态不可见、活动会话和已准备未决的事务均不足以证明停写。
 	const q = `SELECT NOT EXISTS (
 		SELECT FROM pg_stat_activity
 		WHERE datname = current_database() AND pid <> pg_backend_pid()

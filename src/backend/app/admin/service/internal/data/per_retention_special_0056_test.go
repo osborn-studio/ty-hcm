@@ -105,7 +105,12 @@ func TestPER0056RecognitionReasonScope(t *testing.T) {
 	if got, err := s.guard(t, reason); err != nil || !got.Certificate || !got.Covers("REASON") {
 		t.Fatal("证卡照片核验说明未定位为可清除", got, err)
 	}
-	// 照片已换版，旧引用不得继续为说明提供依据。
+	s.rejectChangedReview(t, asset, reason)
+}
+
+// rejectChangedReview 照片已换版，旧引用不得继续为说明提供依据。
+func (s *specialFixture56) rejectChangedReview(t *testing.T, asset *ent.HcmPerAsset, reason SecretRef) {
+	t.Helper()
 	asset.Update().SetEdition(2).ExecX(s.ctx)
 	if _, err := s.guard(t, reason); err == nil {
 		t.Fatal("照片版本不符仍清除说明")

@@ -159,7 +159,7 @@ func matchReports(rows []*ent.HcmPerRetention, secrets map[int64]*ent.HcmPerSecr
 		if v.CaseID != nil || v.EmploymentID != nil || v.ProfileID != nil || v.SubjectKey == nil || *v.SubjectKey != a.ActorKey {
 			continue
 		}
-		if v.DueAt != nil && v.DueAt.Equal(a.Deadline) && a.FirstAt.Before(a.Deadline) && !a.Deadline.After(a.FirstAt.Add(24*time.Hour)) {
+		if originalReportDeadline(v, a) {
 			out[v.ID] = true
 		}
 	}
@@ -174,4 +174,9 @@ func importReportScope(scope string) (int64, bool) {
 	id := strings.TrimSuffix(strings.TrimPrefix(scope, "import/"), "/report")
 	value, err := strconv.ParseInt(id, 10, 64)
 	return value, err == nil && value > 0 && strconv.FormatInt(value, 10) == id
+}
+
+// originalReportDeadline 截止必须与上传记录相同且不超过首次上传后一天。
+func originalReportDeadline(v *ent.HcmPerRetention, a *ent.HcmPerUpload) bool {
+	return v.DueAt != nil && v.DueAt.Equal(a.Deadline) && a.FirstAt.Before(a.Deadline) && !a.Deadline.After(a.FirstAt.Add(24*time.Hour))
 }

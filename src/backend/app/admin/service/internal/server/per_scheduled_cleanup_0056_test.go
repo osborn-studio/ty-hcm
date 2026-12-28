@@ -159,6 +159,13 @@ func TestPER0056FormalHTTPConfirmedExit(t *testing.T) {
 	if n != 0 || err != nil && !errors.Is(err, data.ErrPurgePending) || len(journal.events) != 0 {
 		t.Fatal("未结事项被跳过", n, err)
 	}
+	a.checkRetained56(t)
+}
+
+// checkRetained56 批量核对待核期间的全部原件和工作归属。
+func (a *formalExit52) checkRetained56(t *testing.T) {
+	t.Helper()
+	db := a.db.Client
 	var assets []int64
 	ensure(t, db.HcmPerAsset.Query().Where(as.CategoryIn("ID_BOTH", "BANK_CARD")).Select(as.FieldSecretID).Scan(a.ctx, &assets))
 	if len(assets) < 2 || db.HcmPerSecret.Query().Where(s.IDIn(assets...), s.CipherNotNil(), s.EraseState("OPEN")).CountX(a.ctx) != len(assets) {

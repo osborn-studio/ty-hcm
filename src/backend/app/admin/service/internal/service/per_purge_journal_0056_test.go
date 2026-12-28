@@ -171,6 +171,7 @@ func TestPER0056ScheduledDeletingProbe(t *testing.T) {
 	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(time.Now().UTC()).ExecX(f.ctx)
 	row := f.row56()
 	f.journal.seed(per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}, row.Version)
+	// 对比缺锁和已持锁两次重试，第一次不得消费原意图。
 	storage := &storage56{}
 	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage}); err == nil || storage.probes != 0 || f.row56().EraseState != "DELETING" {
 		t.Fatal("缺少对象互斥仍查证或核销", err)

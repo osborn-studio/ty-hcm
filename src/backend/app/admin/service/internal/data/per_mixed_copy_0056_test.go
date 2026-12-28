@@ -99,10 +99,7 @@ func TestPER0056PreserveProductionGuard(t *testing.T) {
 	f, use := splitSource56(t)
 	// 使用真实生产守卫和合成连续副本，不从夹具读取保全标志。
 	f.scope.Preserved = false
-	journal := &batchJournal56{latest: 1}
-	f.repo.Guard = purgeGuardWith(journal, false)
-	f.repo.Journal = journal
-	f.repo.Record = purgeRecordWith(journal)
+	f.productionGuard56()
 	original := f.row()
 	if key, err := f.repo.Seal(f.ctx, f.q.Ref); err != nil || key.Epoch != 0 || !f.hasCipher() {
 		t.Fatal("无真实副本仍封闭清除", err)
@@ -121,4 +118,12 @@ func TestPER0056PreserveProductionGuard(t *testing.T) {
 	if err != nil || string(body) != "synthetic-second" {
 		t.Fatal("真实独立副本未保全", err)
 	}
+}
+
+// productionGuard56 以合成的连续副本装配真实清除守卫。
+func (f *trial56) productionGuard56() {
+	journal := &batchJournal56{latest: 1}
+	f.repo.Guard = purgeGuardWith(journal, false)
+	f.repo.Journal = journal
+	f.repo.Record = purgeRecordWith(journal)
 }
