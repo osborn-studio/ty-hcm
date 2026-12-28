@@ -145,10 +145,16 @@ func (t *entryExecution) readRegistered() error {
 // matchInstruction 原代须能从冻结原单还原，禁止用其他业务的处理方。
 func (t *entryExecution) matchInstruction() error {
 	v := t.registered.Instruction
-	if v.AmendID != nil || v.Generation != 1 || v.BasisDigest != t.approvedInstruction() || !v.DueAt.Equal(t.current.DueAt) || !v.EffectiveDay.Equal(*t.row.BusinessDate) {
+	if !v.DueAt.Equal(t.current.DueAt) {
 		return ErrConflict
 	}
 	if t.business() == "" || !t.matchesDocket(t.registered.Docket) {
+		return ErrConflict
+	}
+	if v.AmendID != nil {
+		return t.matchAmended(*v.AmendID)
+	}
+	if v.Generation != 1 || v.BasisDigest != t.approvedInstruction() || !v.EffectiveDay.Equal(*t.row.BusinessDate) {
 		return ErrConflict
 	}
 	return nil
@@ -209,7 +215,13 @@ func (t *entryExecution) registeredStep(q *api.PersonnelApprovalAction, block bo
 		return e, ErrConflict
 	}
 	c := flow.Command{Action: q.Action, ExpectedVersion: e.Version, At: t.Now, Authorized: true}
-	return per.GateEntry(e, c, t.gate)
+	// 仅按已核准新代的生效时刻判定能否派发，原执行的冻结时刻不改写。
+	if !t.amendedDue.IsZero() {
+		e.DueAt = t.amendedDue
+	}
+	next, err := per.GateEntry(e, c, t.gate)
+	next.DueAt = t.current.DueAt
+	return next, err
 }
 
 // writeRegistered 先提交尝试与投递凭证，回查和重放均不得创建投递意图。

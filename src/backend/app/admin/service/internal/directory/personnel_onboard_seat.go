@@ -103,6 +103,9 @@ func (x *localEntry) reserveUnit() error {
 	if err != nil || x.seat.Reserve == nil {
 		return ErrConflict
 	}
+	if !x.amendedDue.IsZero() && *x.seat.Reserve {
+		return seatError(q.ReviewDateSeats(x.ctx, x.Tx, x.lookup.Day))
+	}
 	return seatError(q.ReviewSeats(x.ctx, x.Tx, *x.seat.Reserve))
 }
 
@@ -129,7 +132,7 @@ func (x *entryChanges) occupy(segment int64) error {
 // bindReserved 绑定前取全修订的预占片，只有成功后才入审计记录。
 func (x *entryChanges) bindReserved(segment int64) error {
 	doc := x.seatDocument()
-	rows, err := doc.Reserved(x.ctx, x.Tx, x.rows.Segment)
+	rows, err := x.bindEntrySeats(doc, segment)
 	if err != nil {
 		return err
 	}
@@ -137,9 +140,7 @@ func (x *entryChanges) bindReserved(segment int64) error {
 	if len(rows) == 0 {
 		return ErrConflict
 	}
-	if err = doc.BindSeats(x.ctx, x.Tx, segment); err != nil {
-		return seatError(err)
-	}
+
 	for _, row := range rows {
 		x.closeRow("SEAT", row.ID, row.Version)
 	}
@@ -183,4 +184,16 @@ func seatError(err error) error {
 		return ErrConflict
 	}
 	return err
+}
+
+// bindEntrySeats 改期时原单及全部已落实差额须一次性核销。
+func (x *entryChanges) bindEntrySeats(doc data.SeatDocument, segment int64) ([]*ent.HcmPerSeat, error) {
+	if !x.amendedDue.IsZero() {
+		return doc.BindDateSeats(x.ctx, x.Tx, segment)
+	}
+	rows, err := doc.Reserved(x.ctx, x.Tx, x.rows.Segment)
+	if err != nil {
+		return nil, err
+	}
+	return rows, seatError(doc.BindSeats(x.ctx, x.Tx, segment))
 }

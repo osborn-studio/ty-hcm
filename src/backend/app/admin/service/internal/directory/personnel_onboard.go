@@ -32,6 +32,9 @@ func (t *entryExecution) inspectLocal() error {
 	}
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Store: t.body.Store, Key: t.body.Key, Version: version, Day: day}
 	if t.body.Issued != nil {
+		if !t.amendedDue.IsZero() {
+			q.Day = t.registered.Instruction.EffectiveDay
+		}
 		return t.inspectIssued(q)
 	}
 	// 旧批准件只对切换前的原单适用。

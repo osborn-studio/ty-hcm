@@ -3,6 +3,7 @@ package directory
 
 import (
 	"encoding/json"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -185,7 +186,7 @@ func (t *entryExecution) loadVisit(action string) error {
 // confirmInspector 派发前复查亲验人、原始凭据和同名核实，不能由接手指派代替。
 func (t *entryExecution) confirmInspector() error {
 	v := t.registered
-	if v.Inspection == nil || v.Docket.Stage != "ARRIVAL" || v.Inspection.PrincipalKey != nil {
+	if v.Inspection == nil || !data.ArrivalWindow(v.Docket.Stage, "INSPECT") || v.Inspection.PrincipalKey != nil {
 		return ErrConflict
 	}
 	// 亲验人不能由接手或管理员身份替代。

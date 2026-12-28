@@ -106,6 +106,7 @@ func rescheduleCase(w *directory.RescheduleWork) (ArrivalCase, ArrivalGrant) {
 		Aliases: w.Aliases, Approved: true, Execution: r.Exec.State, Change: r.DateState(), Review: review,
 		Fact: ArrivalFact{State: "ABSENT"}}
 	v.Review.Stage = rescheduleStage(doc.Stage)
+	v.loadDateVisit(w, grant)
 	return v, grant
 }
 
@@ -146,4 +147,29 @@ func rescheduleLock(row *ent.HcmPerPeriodLock) ArrivalLock {
 		lock.Effective = row.ActivatedAt
 	}
 	return lock
+}
+
+// loadDateVisit 实到与亲验分别从原单读取，只有同一次现场签署可以提出实到日。
+func (v *ArrivalCase) loadDateVisit(w *directory.RescheduleWork, g ArrivalGrant) {
+	v.Review.ArrivalIssue = w.Issue
+	r, p := w.Fact, w.Inspection
+	if r == nil {
+		return
+	}
+	v.Fact.State = r.Kind
+	if r.ActualDay == nil {
+		return
+	}
+	source, err := arrivalSource(r.ProofRef, r.ID)
+	if err != nil {
+		return
+	}
+	v.Fact = ArrivalFact{ID: r.ID, Edition: r.FactNo, State: r.Kind, Episode: r.EpisodeKey, Source: source, Actual: r.ActualDay.Format(time.DateOnly), ReportedAt: r.CreatedAt}
+	// 亲验事实仅由已见本人、已核对原件且对得上的入口签发。
+	if p == nil || p.InspectedAt == nil || p.ActualDay == nil || p.PriorID == nil || p.EpisodeKey != r.EpisodeKey || p.PrincipalKey != nil || p.ProofRef == "" {
+		return
+	}
+	by := ReviewStamp{Actor: p.ActorKey, Member: p.MemberID, Binding: p.BindingID, Epoch: g.Actor.Epoch, Authority: w.Authority}
+	v.Inspection = ArrivalInspection{ID: p.ID, Key: v.Key, Fact: *p.PriorID, Edition: r.FactNo, Actual: p.ActualDay.Format(time.DateOnly), By: by,
+		At: *p.InspectedAt, Person: true, Original: true, Match: true, Current: p.FactNo > r.FactNo}
 }

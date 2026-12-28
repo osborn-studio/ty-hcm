@@ -76,7 +76,7 @@ func (x *workSession) fillReschedule(t *approvalTicket, w *RescheduleWork, day s
 	}
 	w.Handle = t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")
 	w.Arrival = t.rescheduleArrivalPermit()
-	w.Original = w.Arrival
+	w.Original = w.Arrival && (&entryExecution{approvalTicket: t}).arrivalPermit()
 	return x.rescheduleDependencies(t, w, day)
 }
 
@@ -119,7 +119,11 @@ func (x *workSession) rescheduleBase(t *approvalTicket, w *RescheduleWork) (Veri
 
 // rescheduleArrivalPermit 到岗确认人使用 arrival 动作和 submit 流程，不借用入职提交权。
 func (t *approvalTicket) rescheduleArrivalPermit() bool {
-	q := t.approvalRequest(t.me, "arrival", "submit", "ARRIVAL")
+	if t.me == nil || t.owners == nil {
+		return false
+	}
+	q := t.approvalRequest(t.me, "arrival", "arrival", "ARRIVAL")
+	q.Actor, q.Maker = t.partyRoot(t.me.Person), t.partyRoot(t.owners.docket.SubjectKey)
 	q.Flow = "submit"
 	return t.storePermit(t.me, q, t.body.Store)
 }
@@ -172,12 +176,12 @@ func (x *workSession) rescheduleVacancy(t *approvalTicket, root *data.Reschedule
 	}, nil
 }
 
-// dateSeatOrder 独立段号避免原修订被当重放，原岗位与免占依据保持不变。
+// dateSeatOrder 预留分属子修订，但段号、占用和份额始终归原入职。
 func dateSeatOrder(order data.SeatOrder, extra orgfacts.Period, revision int64) data.SeatOrder {
 	order.Document.RevisionID = revision
 	order.Original = perstore.SeatProof{}
 	order.Jobs = append([]data.SeatJob(nil), order.Jobs...)
-	order.Jobs[0].Need.Job += ":DATE"
+	order.Jobs[0].Occupancy = order.Jobs[0].Need.Job
 	order.Jobs[0].Need.Period = extra
 	order.Jobs[0].Need.Scope = orgfacts.Period{}
 	return order
@@ -191,6 +195,7 @@ func (x *workSession) rescheduleArrivalFacts(w *RescheduleWork) error {
 	if err != nil {
 		return err
 	}
+	w.Issue = perstore.ArrivalIssuePending(rows)
 	for _, row := range rows {
 		// 实到与亲验分别保留最新一条，消息不覆盖实到。
 		if row.Kind == "REPORT" {
