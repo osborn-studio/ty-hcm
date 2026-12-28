@@ -176,7 +176,7 @@ func (f *FrozenRoster) original(now time.Time, action string, check ExportRechec
 	if f == nil || now.Before(f.created) || !now.Before(f.created.Add(24*time.Hour)) {
 		return nil, roles.ErrConflict
 	}
-	current, list, err := f.request.project(action, check)
+	current, err := f.request.grant(action, check)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,29 @@ func (f *FrozenRoster) original(now time.Time, action string, check ExportRechec
 	if current.Basis.Principal != f.owner || !exportContainsMarks(f.coverage, current.Coverage) {
 		return nil, roles.ErrForbidden
 	}
+	// 按人选代表行之前先取原工作交集，避免增权后新工作挤掉已受理的工作。
+	list, _, err := f.originalBasis(current.Basis).currentList(f.request.Query)
+	if err != nil {
+		return nil, err
+	}
 	return f.resolve(list, current.phones)
+}
+
+// originalBasis 只保留当前仍获权的同人、同公司、同工作、同段，沿用原筛选及后续逐列重验。
+func (f *FrozenRoster) originalBasis(b RosterBasis) RosterBasis {
+	ids := make(map[string]bool, len(f.marks))
+	for _, mark := range f.marks {
+		ids[mark.identity] = true
+	}
+	// 新建切片，不能改变本次授权数据源或后续名册的代表行。
+	works := make([]per.DailyWork, 0, len(ids))
+	for _, work := range b.Works {
+		if ids[dailyIdentity(work)] {
+			works = append(works, work)
+		}
+	}
+	b.Works = works
+	return b
 }
 
 // resolve 全部原工作和所选列仍获权时，内容变化按版本冲突要求重新导出。

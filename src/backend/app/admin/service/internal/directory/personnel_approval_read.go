@@ -23,6 +23,9 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
+	nameRefresh    *nameRefreshState       // 当前锁内重查发现旧结论失效，仅可升代补核。
+	nameRetry      bool                    // 当前入职单受阻，送审重试只补派核对。
+	auto           *dateContinuation       // 仅本次实际改期成功时产生
 	pairReason     string                  // 只在首次登记的受理事务内交给企业密封设施。
 	pairReview     *api.RecordPairReview   // 本次经办或独立核对，不能随修订保存临时号码。
 	pair           *recordCheck            // 当前事务内重建的归属清单。
@@ -45,6 +48,8 @@ type approvalTicket struct {
 	substitution   *replacementCheck       // 本事务已复核的替代依据。
 	owners         *caseOwners             // 同根历代经办及现时办理身份。
 	receiving      *api.PersonnelDraftData // 接收确认的限定回执，原号回查也不能展示整份异动。
+	endSite        *endStoreSite           // 提前结束由服务端按目标段反查的接收门店与目录对象。
+	endErr         error                   // 提前结束目标段预检的系统错误，不得伪装成无权。
 }
 
 // approvalTickets 仅读当前修订，工作台和具体办理复用同一选账限定。
@@ -74,7 +79,7 @@ func (x *workSession) approvalRows(ids []int64, byID map[int64]*ent.HcmCase) ([]
 		return nil, ErrForbidden
 	}
 	rows, err := x.Tx.HcmRevision.Query().Where(hcmrevision.TenantID(int64(x.Actor.TenantID)), hcmrevision.BookID(x.Actor.BookID),
-		hcmrevision.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history"), hcmrevision.FormVersion("1"), hcmrevision.CaseIDIn(ids...)).Order(ent.Desc(hcmrevision.FieldID)).All(x.ctx)
+		hcmrevision.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history", "profile"), hcmrevision.FormVersion("1"), hcmrevision.CaseIDIn(ids...)).Order(ent.Desc(hcmrevision.FieldID)).All(x.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +100,7 @@ func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*
 		}
 		// 单据必须与库内关联身份一致。
 		t := &approvalTicket{ticket: &ticket{workSession: x, record: c, row: r}, owners: owners[c.ID]}
-		if !t.decode() || r.FormKey != t.body.form() || ((r.FormKey == "transfer" || r.FormKey == "secondment") && t.body.Term.Target == nil) {
+		if !t.decode() || r.FormKey != t.body.form() || ((r.FormKey == "transfer" || r.FormKey == "secondment") && t.body.Term.Target == nil && !endAssignment(t.body.Term.Axis)) {
 			return nil, ErrConflict
 		}
 		out = append(out, t)

@@ -89,6 +89,8 @@ func payrollRosterGrant(t *testing.T, f *fixture, id uint32, zone string) object
 	q["itemId"] = "per.roster"
 	days := payrollRosterDays(t, zone)
 	q["dateFrom"], q["dateTo"] = days.first, days.last
+	// 上下月的业务日范围也属于这次独立直授的签署内容。
+	grantDocument(t, directApproval(t, f, q))
 	receipt := directCommit(t, f, q)
 	requirePayrollRosterGrant(t, f, receipt, days)
 	return receipt

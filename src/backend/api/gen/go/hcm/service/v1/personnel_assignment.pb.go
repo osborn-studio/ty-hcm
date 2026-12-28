@@ -186,6 +186,245 @@ func (x *PersonnelAssignmentRequest) GetExemptReason() string {
 	return ""
 }
 
+// 提前结束只针对当前有效的兼岗或支援，末日和原止日由服务端核对。
+type PersonnelAssignmentEndRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 幂等号
+	ObjectId        string                 `protobuf:"bytes,2,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`                      // 当前授权对象
+	EmploymentNo    string                 `protobuf:"bytes,3,opt,name=employment_no,json=employmentNo,proto3" json:"employment_no,omitempty"`          // 工作号
+	ExpectedVersion string                 `protobuf:"bytes,4,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 工作版本
+	SegmentNo       string                 `protobuf:"bytes,5,opt,name=segment_no,json=segmentNo,proto3" json:"segment_no,omitempty"`                   // 要结束的兼岗或支援段
+	LastDay         string                 `protobuf:"bytes,6,opt,name=last_day,json=lastDay,proto3" json:"last_day,omitempty"`                         // 申请保留的最后一天，包含本日
+	Reason          string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 受控说明
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PersonnelAssignmentEndRequest) Reset() {
+	*x = PersonnelAssignmentEndRequest{}
+	mi := &file_hcm_service_v1_personnel_assignment_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelAssignmentEndRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelAssignmentEndRequest) ProtoMessage() {}
+
+func (x *PersonnelAssignmentEndRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_assignment_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelAssignmentEndRequest.ProtoReflect.Descriptor instead.
+func (*PersonnelAssignmentEndRequest) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_assignment_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PersonnelAssignmentEndRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRequest) GetObjectId() string {
+	if x != nil {
+		return x.ObjectId
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRequest) GetEmploymentNo() string {
+	if x != nil {
+		return x.EmploymentNo
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRequest) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRequest) GetSegmentNo() string {
+	if x != nil {
+		return x.SegmentNo
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRequest) GetLastDay() string {
+	if x != nil {
+		return x.LastDay
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// 提前结束预览只返回原止日、所选末日和将退回的实际占用。
+type PersonnelAssignmentEndPreview struct {
+	state         protoimpl.MessageState           `protogen:"open.v1"`
+	EmploymentNo  string                           `protobuf:"bytes,1,opt,name=employment_no,json=employmentNo,proto3" json:"employment_no,omitempty"` // 工作号
+	SegmentNo     string                           `protobuf:"bytes,2,opt,name=segment_no,json=segmentNo,proto3" json:"segment_no,omitempty"`          // 兼岗或支援段
+	Kind          string                           `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                     // PART_TIME 或 SECONDMENT
+	OriginalLast  string                           `protobuf:"bytes,4,opt,name=original_last,json=originalLast,proto3" json:"original_last,omitempty"` // 原自然止日，空表示无固定止日
+	LastDay       string                           `protobuf:"bytes,5,opt,name=last_day,json=lastDay,proto3" json:"last_day,omitempty"`                // 本次保留的最后一天
+	Releases      []*PersonnelAssignmentEndRelease `protobuf:"bytes,6,rep,name=releases,proto3" json:"releases,omitempty"`                             // 生效后不再占用的日期
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PersonnelAssignmentEndPreview) Reset() {
+	*x = PersonnelAssignmentEndPreview{}
+	mi := &file_hcm_service_v1_personnel_assignment_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelAssignmentEndPreview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelAssignmentEndPreview) ProtoMessage() {}
+
+func (x *PersonnelAssignmentEndPreview) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_assignment_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelAssignmentEndPreview.ProtoReflect.Descriptor instead.
+func (*PersonnelAssignmentEndPreview) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_assignment_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PersonnelAssignmentEndPreview) GetEmploymentNo() string {
+	if x != nil {
+		return x.EmploymentNo
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndPreview) GetSegmentNo() string {
+	if x != nil {
+		return x.SegmentNo
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndPreview) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndPreview) GetOriginalLast() string {
+	if x != nil {
+		return x.OriginalLast
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndPreview) GetLastDay() string {
+	if x != nil {
+		return x.LastDay
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndPreview) GetReleases() []*PersonnelAssignmentEndRelease {
+	if x != nil {
+		return x.Releases
+	}
+	return nil
+}
+
+// 预览中的一段实际占用，日期均为包含末日。
+type PersonnelAssignmentEndRelease struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	QuotaKey      string                 `protobuf:"bytes,1,opt,name=quota_key,json=quotaKey,proto3" json:"quota_key,omitempty"` // 名额
+	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`                         // 释放首日
+	Until         string                 `protobuf:"bytes,3,opt,name=until,proto3" json:"until,omitempty"`                       // 释放末日
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PersonnelAssignmentEndRelease) Reset() {
+	*x = PersonnelAssignmentEndRelease{}
+	mi := &file_hcm_service_v1_personnel_assignment_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelAssignmentEndRelease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelAssignmentEndRelease) ProtoMessage() {}
+
+func (x *PersonnelAssignmentEndRelease) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_assignment_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelAssignmentEndRelease.ProtoReflect.Descriptor instead.
+func (*PersonnelAssignmentEndRelease) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_assignment_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PersonnelAssignmentEndRelease) GetQuotaKey() string {
+	if x != nil {
+		return x.QuotaKey
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRelease) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *PersonnelAssignmentEndRelease) GetUntil() string {
+	if x != nil {
+		return x.Until
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_assignment_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_assignment_proto_rawDesc = "" +
@@ -210,9 +449,33 @@ const file_hcm_service_v1_personnel_assignment_proto_rawDesc = "" +
 	"\x03fte\x18\x0e \x01(\tR\x03fte\x12\x1b\n" +
 	"\x06occupy\x18\x0f \x01(\bH\x00R\x06occupy\x88\x01\x01\x12#\n" +
 	"\rexempt_reason\x18\x10 \x01(\tR\fexemptReasonB\t\n" +
-	"\a_occupy2\x88\x01\n" +
+	"\a_occupy\"\xfd\x01\n" +
+	"\x1dPersonnelAssignmentEndRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
+	"\tobject_id\x18\x02 \x01(\tR\bobjectId\x12#\n" +
+	"\remployment_no\x18\x03 \x01(\tR\femploymentNo\x12)\n" +
+	"\x10expected_version\x18\x04 \x01(\tR\x0fexpectedVersion\x12\x1d\n" +
+	"\n" +
+	"segment_no\x18\x05 \x01(\tR\tsegmentNo\x12\x19\n" +
+	"\blast_day\x18\x06 \x01(\tR\alastDay\x12\x16\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\"\x82\x02\n" +
+	"\x1dPersonnelAssignmentEndPreview\x12#\n" +
+	"\remployment_no\x18\x01 \x01(\tR\femploymentNo\x12\x1d\n" +
+	"\n" +
+	"segment_no\x18\x02 \x01(\tR\tsegmentNo\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12#\n" +
+	"\roriginal_last\x18\x04 \x01(\tR\foriginalLast\x12\x19\n" +
+	"\blast_day\x18\x05 \x01(\tR\alastDay\x12I\n" +
+	"\breleases\x18\x06 \x03(\v2-.hcm.service.v1.PersonnelAssignmentEndReleaseR\breleases\"f\n" +
+	"\x1dPersonnelAssignmentEndRelease\x12\x1b\n" +
+	"\tquota_key\x18\x01 \x01(\tR\bquotaKey\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x14\n" +
+	"\x05until\x18\x03 \x01(\tR\x05until2\x80\x03\n" +
 	"\x13PersonnelAssignment\x12q\n" +
-	"\x19CreatePersonnelAssignment\x12*.hcm.service.v1.PersonnelAssignmentRequest\x1a(.hcm.service.v1.PersonnelApprovalReceiptB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x19CreatePersonnelAssignment\x12*.hcm.service.v1.PersonnelAssignmentRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\x12}\n" +
+	"\x1dPreviewPersonnelAssignmentEnd\x12-.hcm.service.v1.PersonnelAssignmentEndRequest\x1a-.hcm.service.v1.PersonnelAssignmentEndPreview\x12w\n" +
+	"\x1cCreatePersonnelAssignmentEnd\x12-.hcm.service.v1.PersonnelAssignmentEndRequest\x1a(.hcm.service.v1.PersonnelApprovalReceiptB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_assignment_proto_rawDescOnce sync.Once
@@ -226,19 +489,27 @@ func file_hcm_service_v1_personnel_assignment_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_assignment_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_assignment_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hcm_service_v1_personnel_assignment_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_hcm_service_v1_personnel_assignment_proto_goTypes = []any{
-	(*PersonnelAssignmentRequest)(nil), // 0: hcm.service.v1.PersonnelAssignmentRequest
-	(*PersonnelApprovalReceipt)(nil),   // 1: hcm.service.v1.PersonnelApprovalReceipt
+	(*PersonnelAssignmentRequest)(nil),    // 0: hcm.service.v1.PersonnelAssignmentRequest
+	(*PersonnelAssignmentEndRequest)(nil), // 1: hcm.service.v1.PersonnelAssignmentEndRequest
+	(*PersonnelAssignmentEndPreview)(nil), // 2: hcm.service.v1.PersonnelAssignmentEndPreview
+	(*PersonnelAssignmentEndRelease)(nil), // 3: hcm.service.v1.PersonnelAssignmentEndRelease
+	(*PersonnelApprovalReceipt)(nil),      // 4: hcm.service.v1.PersonnelApprovalReceipt
 }
 var file_hcm_service_v1_personnel_assignment_proto_depIdxs = []int32{
-	0, // 0: hcm.service.v1.PersonnelAssignment.CreatePersonnelAssignment:input_type -> hcm.service.v1.PersonnelAssignmentRequest
-	1, // 1: hcm.service.v1.PersonnelAssignment.CreatePersonnelAssignment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: hcm.service.v1.PersonnelAssignmentEndPreview.releases:type_name -> hcm.service.v1.PersonnelAssignmentEndRelease
+	0, // 1: hcm.service.v1.PersonnelAssignment.CreatePersonnelAssignment:input_type -> hcm.service.v1.PersonnelAssignmentRequest
+	1, // 2: hcm.service.v1.PersonnelAssignment.PreviewPersonnelAssignmentEnd:input_type -> hcm.service.v1.PersonnelAssignmentEndRequest
+	1, // 3: hcm.service.v1.PersonnelAssignment.CreatePersonnelAssignmentEnd:input_type -> hcm.service.v1.PersonnelAssignmentEndRequest
+	4, // 4: hcm.service.v1.PersonnelAssignment.CreatePersonnelAssignment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	2, // 5: hcm.service.v1.PersonnelAssignment.PreviewPersonnelAssignmentEnd:output_type -> hcm.service.v1.PersonnelAssignmentEndPreview
+	4, // 6: hcm.service.v1.PersonnelAssignment.CreatePersonnelAssignmentEnd:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	4, // [4:7] is the sub-list for method output_type
+	1, // [1:4] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_assignment_proto_init() }
@@ -254,7 +525,7 @@ func file_hcm_service_v1_personnel_assignment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_assignment_proto_rawDesc), len(file_hcm_service_v1_personnel_assignment_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

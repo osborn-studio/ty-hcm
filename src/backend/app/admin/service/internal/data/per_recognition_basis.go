@@ -37,10 +37,15 @@ func CurrentPhoto(d *ent.HcmPerDocket, field per.PhotoField, day, engine string)
 	return f.request(d, field, day, engine)
 }
 
+// CurrentReadingPhoto 按机器任务的实际依据查找已完成读数。查询跨引擎，不能用人工核验的逐项依据。
+func CurrentReadingPhoto(d *ent.HcmPerDocket, field per.PhotoField, day string) (per.PhotoRequest, error) {
+	return CurrentPhoto(d, field, day, "READING")
+}
+
 // request 本次代次、经办责任和录入值决定结果是否仍有效，密钥轮换不改变身份。
 func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, engine string) (per.PhotoRequest, error) {
 	c, file, ok := f.source(field)
-	if !ok || !c.registered(d.TenantID) || d.Kind != "ENTRY" || d.OwnerEpoch <= 0 || d.FillEpoch <= 0 {
+	if !ok || !c.registered(d.TenantID) || (d.Kind != "ENTRY" && d.Kind != "CARD") || d.OwnerEpoch <= 0 || d.FillEpoch <= 0 {
 		return per.PhotoRequest{}, errSecret
 	}
 	if field != per.IDExpiry {
@@ -48,7 +53,8 @@ func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, 
 	} else if _, err := time.Parse(time.DateOnly, day); err != nil {
 		return per.PhotoRequest{}, errSecret
 	}
-	b, err := json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, d.FillEpoch, d.BasisDigest, field, c, file, f.Originals.Document, day})
+	// 人工核验按本项代次、录入引用、原件、经办和本项日期判断，机器读数另绑定业务主体。
+	b, err := photoDigestInput(d, c, file, photoContext{engine, field, f.Originals.Document, day})
 	if err != nil {
 		return per.PhotoRequest{}, errSecret
 	}
@@ -59,6 +65,30 @@ func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, 
 		return per.PhotoRequest{}, errSecret
 	}
 	return j, nil
+}
+
+// photoContext 当前项目的识别方式、证件类型和有效期核对日。
+type photoContext struct {
+	engine   string         // 本机识别或人工比对
+	field    per.PhotoField // 核验项
+	document string         // 身份证件种类
+	day      string         // 仅有效期核验传入
+}
+
+// photoDigestInput 手机、材料或补交阶段变化不能影响未变的证件和银行卡。
+func photoDigestInput(d *ent.HcmPerDocket, c Comparison, file per.Original, p photoContext) ([]byte, error) {
+	// 换卡独立单沿用原有整单依据。入职卡照不依赖身份证类型。
+	if file.Category == "BANK_CARD" && (d.Kind == "ENTRY" || p.engine == "MANUAL") {
+		p.document = ""
+	}
+	if p.engine == "MANUAL" {
+		return json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, p.field, c, file, p.document, p.day})
+	}
+	// 本人声明会切填写代次和整单摘要，核验仅沿用同一主体、经办和同一项的读数。
+	if d.Kind == "ENTRY" {
+		return json.Marshal([]any{d.CaseID, d.RevisionID, d.SubjectKey, d.OwnerEpoch, d.OwnerBindingID, p.field, c, file, p.document, p.day})
+	}
+	return json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, d.FillEpoch, d.BasisDigest, p.field, c, file, p.document, p.day})
 }
 
 // source 持卡人只能取员工姓名，不能从请求或其他人员提供姓名。

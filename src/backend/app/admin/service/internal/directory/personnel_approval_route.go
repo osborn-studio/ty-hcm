@@ -2,44 +2,18 @@
 package directory
 
 import (
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdelegation"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
 	"go-wind-admin/app/admin/service/internal/grantbasis"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"strconv"
 )
 
 // approvalAliases 仅使用企业内已核准的合并关系，禁止通过账号别名绕开回避。
 func (x *workSession) approvalAliases() (map[string]string, error) {
-	rows, err := x.Tx.HcmPerPerson.Query().Where(hcmperperson.TenantID(int64(x.Actor.TenantID))).
-		Select(hcmperperson.FieldID, hcmperperson.FieldPersonKey, hcmperperson.FieldCanonicalID, hcmperperson.FieldState).All(x.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return approvalAliasMap(rows)
-}
-
-// approvalAliasMap 通过稳定编号索引企业内人员。
-func approvalAliasMap(rows []*ent.HcmPerPerson) (map[string]string, error) {
-	names := map[int64]string{}
-	for _, r := range rows {
-		names[r.ID] = r.PersonKey
-	}
-	// 合并链允许多级，缺少目标不可继续。
-	out := map[string]string{}
-	for _, r := range rows {
-		if r.CanonicalID == nil {
-			continue
-		}
-		key := names[*r.CanonicalID]
-		if key == "" || r.State != "MERGED" {
-			return nil, ErrConflict
-		}
-		out[r.PersonKey] = key
-	}
-	return out, nil
+	return perstore.PersonnelAliases(x.ctx, x.Tx, int64(x.Actor.TenantID))
 }
 
 // approvalDelegates 人事账套没有组织事项时也须按同一委托规则核验代理。

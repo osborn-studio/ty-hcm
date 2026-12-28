@@ -178,10 +178,14 @@ func (q NameReview) record(t *approvalTicket) error {
 		return roles.ErrForbidden
 	}
 	// 只有公共核看记录与本代办理来源吻合才允许记下意见。
-	if err := q.Views.RequireViewed(t.ctx, t.Tx, route); err != nil {
-		return err
+	if v.Check.Verdict == "SUPPLEMENT" {
+		v.Check.Viewed, v.Check.NewID = false, false
+	} else {
+		if err := q.Views.RequireViewed(t.ctx, t.Tx, route); err != nil {
+			return err
+		}
+		v.Check.Viewed = true
 	}
-	v.Check.Viewed = true
 	if err := data.RecordName(t.ctx, t.Tx, v); err != nil {
 		return err
 	}

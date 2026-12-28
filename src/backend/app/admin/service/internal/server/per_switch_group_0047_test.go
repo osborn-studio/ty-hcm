@@ -30,10 +30,10 @@ type switchGroup47 struct {
 }
 
 // transferRule47 同店单步审批，通过正式配置准备和核准。
-func (x *formal0037) transferRule47(t *testing.T) {
+func (x *formalMove7) transferRule47(t *testing.T) {
 	t.Helper()
-	perDirect(t, x.fixture, x.maker.User.UserID, "transfer")
-	perDirect(t, x.fixture, x.account, "transfer_approve")
+	x.grant7(t, x.reader, "transfer", "a")
+	x.grant7(t, x.checker, "transfer_approve", "a")
 	q := routeDraft11(t, x.approvalEnv, object{"mode": "PERSON", "personKey": "m2"})
 	var spec object
 	ensure(t, json.Unmarshal(q.Draft.Spec, &spec))
@@ -60,7 +60,7 @@ func (x *formal0037) startSwitch47(t *testing.T, job *ent.HcmPerEmployment) *swi
 	// 首笔期间必须完整存在，随后才发布目标组和单步审批。
 	g.checkRelation47(t)
 	x.formalOnly47(t)
-	x.transferRule47(t)
+	(&formalMove7{formal0037: x, entry: job.ValidFrom}).transferRule47(t)
 	g.policy = x.nextGroup47(t, g.day)
 	return g
 }
@@ -204,7 +204,11 @@ func formalSwitch47(t *testing.T) (*switchGroup47, *fixture) {
 	x := startFormalWith0037(t, formalOptions0037{Extend: transferActions47})
 	job := x.employ0037(t, formalApplicant0037{})
 	// 真实调动从同一企业密钥目录解封入职时的工资，不替换金额引用。
-	officer := x.approvalAgent(t, "transfer_execute")
+	officer := x.approvalAgent(t)
+	// 与办理、终审一样，执行资格须覆盖次日锁内时刻。
+	m := &formalMove7{formal0037: x, entry: job.ValidFrom}
+	m.grant7(t, officer, "transfer_execute", "a")
+	officer = perLoginHTTP(t, x.fixture, officer.login)
 	for _, actor := range []*fixture{x.reader, x.checker, officer} {
 		actor.http = server.NewPersonnelHTTP(actor.platform, actor.db.Client, x.keys)
 	}

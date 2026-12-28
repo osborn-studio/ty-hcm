@@ -3,8 +3,10 @@ package server_test
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
@@ -138,7 +140,8 @@ func TestPER0079JointSignedExitAndRaise(t *testing.T) {
 // signedRaiseThenExit78 先按签发引用保留原待遇另立当前行，再离职并保留签发工作主号。
 func signedRaiseThenExit78(t *testing.T) {
 	c := signedExitSetup78(t)
-	use := c.m.signedUse48(t)
+	// 保证签发片越过离职截止，即使入职恰逢月末。
+	use := c.m.signedUse48(t, c.m.entry.AddDate(0, 0, 5))
 	old := signedOldPay78(t, c.m)
 	raiseSigned78(t, c.m)
 	checkSignedRaise78(t, c.m, old)
@@ -153,7 +156,8 @@ func signedRaiseThenExit78(t *testing.T) {
 // signedExitThenRaise78 离职生效后同一工作不得再调薪，签发引用和待遇保持原样。
 func signedExitThenRaise78(t *testing.T) {
 	c := signedExitSetup78(t)
-	use := c.m.signedUse48(t)
+	// 保证签发片越过离职截止，即使入职恰逢月末。
+	use := c.m.signedUse48(t, c.m.entry.AddDate(0, 0, 5))
 	c.e.issue52(t)
 	c.e.confirm51(t)
 	c.m.reload7()
@@ -234,13 +238,13 @@ func checkSignedUntouched78(t *testing.T, m *formalMove7, use *ent.HcmPerStaffUs
 
 // TestPER0079JointAttendanceReissue 实到后经独立终止关闭原单，再重开的新单独立于原记录。
 func TestPER0079JointAttendanceReissue(t *testing.T) {
-	x := startFormal0037(t)
+	x := startFormalWith0037(t, formalOptions0037{Extend: followupHandleExtend})
 	a := x.waiting0043(t)
-	report := a.append42(t, a.arrivalWrite42(t))
+	report := a.arrivalRow42(t, a.report42(t, a.before.BusinessDate.Format(time.DateOnly), "45"))
+	x.closeAttendance78(t, a, x.attendance0043(t, a, report))
 	b := a.blocked0043(t)
 	q := endRequest(b)
 	q["reason"] = "已到店但未生效，原经办绑定永久结束"
-	x.attendance0043(t, a, report)
 	x.closed0043(t, a, q)
 	// 原独立终止人再获重开与核对资格，其他账号不能代为重开。
 	id := x.db.Client.User.Query().Where(user.Username(a.officer.login["username"].(string))).OnlyIDX(x.ctx)
@@ -249,6 +253,18 @@ func TestPER0079JointAttendanceReissue(t *testing.T) {
 	reissueAttendance78(t, x, a.officer, old)
 	if x.db.Client.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.Kind("REPORT")).CountX(x.ctx) != 1 {
 		t.Fatal("实到记录未保留")
+	}
+}
+
+// closeAttendance78 绑定结束前由当日登记的责任人核清出勤，原单终止不能替代本人办结。
+func (x *formal0037) closeAttendance78(t *testing.T, a *registeredExecution, id int64) {
+	t.Helper()
+	perDirect(t, x.fixture, float64(x.maker.User.UserID), "handle")
+	item := findItem43(t, x.reader, a.docket.CaseID, id)
+	q := object{"caseId": fmt.Sprint(a.docket.CaseID), "followupId": item["id"], "expectedEdition": item["edition"],
+		"expectedVersion": item["version"], "proofRef": "attendance-confirmed", "requestId": rand.Text()}
+	if postFollowup38(t, x.reader, followupCall38{"close", q}, 200)["status"] != "CLOSED" {
+		t.Fatal("报到的出勤交接未办结")
 	}
 }
 

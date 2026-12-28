@@ -30,12 +30,10 @@ func TestPER0051FromDraft(t *testing.T) {
 	a.confirmDraft51(t, ready)
 }
 
-// confirmDraft51 实际回执之前拒绝，回执之后核各项写入。
+// confirmDraft51 终审已由同一处理器完成到期停权，专用确认一次写入并核各项结果。
 func (a *closing0017) confirmDraft51(t *testing.T, ready object) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	a.officer.call(t, approvalPath+"preview", entryAction(ready, "CONFIRM_EXIT"), 409)
-	a.actualCut51(t)
 	q := entryAction(ready, "CONFIRM_EXIT")
 	approvalConfirm(t, a.officer, q)
 	a.officer.call(t, approvalPath+"change", q, 200)

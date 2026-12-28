@@ -2,7 +2,6 @@
 package server_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -11,26 +10,19 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
 )
-
-// fixtureCut 一份外部停权结果及其原始定位。
-type fixtureCut struct {
-	db   *ent.Client            // 隔离企业库
-	ctx  context.Context        // 系统上下文
-	cut  *ent.HcmPerExitCurrent // 原离职安排
-	task *ent.HcmPerDelivery    // 原停权投递
-	at   time.Time              // 实际停权时刻
-}
 
 // writeFixtureCut 按真实处理器的字段口径模拟外部停权成功，只写停权结果本身。
 // 账号代次和来源结束由处理器按 access_link 完成，独立直授场景没有来源可结束。
-func writeFixtureCut(t *testing.T, in fixtureCut) {
+func (a *closing0017) writeFixtureCut(t *testing.T, cut *ent.HcmPerExitCurrent, task *ent.HcmPerDelivery, at time.Time) {
 	t.Helper()
-	in.db.HcmPerExitCurrent.UpdateOne(in.cut).SetCutAt(in.at).AddVersion(1).ExecX(in.ctx)
-	in.db.HcmPerDelivery.UpdateOne(in.task).SetState("SUCCESS").SetAttempt(1).
-		SetReceiptKey(fmt.Sprintf("exit-cut-%d", in.task.ID)).
-		SetReceiptRef(fmt.Sprintf("exit-cut-%d-%d", in.cut.EmploymentID, in.cut.CutoffEpoch)).
-		AddVersion(1).ExecX(in.ctx)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerExitCurrent.UpdateOne(cut).SetCutAt(at).AddVersion(1).ExecX(ctx)
+	db.HcmPerDelivery.UpdateOne(task).SetState("SUCCESS").SetAttempt(1).
+		SetReceiptKey(fmt.Sprintf("exit-cut-%d", task.ID)).
+		SetReceiptRef(fmt.Sprintf("exit-cut-%d-%d", cut.EmploymentID, cut.CutoffEpoch)).
+		AddVersion(1).ExecX(ctx)
 }
 
 // TestPERExitCutFixtureParity 同一离职单由真实处理器停权后，cut_at、回执、尝试次数、版本和账号代次与夹具口径逐项一致。
@@ -39,40 +31,32 @@ func TestPERExitCutFixtureParity(t *testing.T) {
 	a.issue52(t)
 	cut, task := a.exitTask(t, a.job.ID)
 	a.choose0037(t, cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
-	// 取同一注入时钟下的锁内时刻，处理器只会晚几毫秒。
+	at := a.cutClock52(t)
+	ensure(t, a.runCut(t, task))
+	a.assertCutParity52(t, cut, task, at)
+}
+
+// cutClock52 取同一注入时钟下的锁内时刻，处理器只会晚几毫秒。
+func (a *exitCut52) cutClock52(t *testing.T) time.Time {
+	t.Helper()
 	tx, err := a.db.Client.Tx(a.ctx)
 	ensure(t, err)
 	at, err := roles.CurrentTime(a.ctx, tx, 1)
 	ensure(t, err)
 	ensure(t, tx.Rollback())
-	ensure(t, a.runCut(t, task))
-	assertFixtureCutParity(t, parityCut{a: a, cut: cut, task: task, at: at})
+	return at
 }
 
-// parityCut 真实处理结果与夹具原版本的对照输入。
-type parityCut struct {
-	a    *exitCut52             // 真实服务与授权来源
-	cut  *ent.HcmPerExitCurrent // 原离职版本
-	task *ent.HcmPerDelivery    // 原投递版本
-	at   time.Time              // 锁内停权时刻
-}
-
-// assertFixtureCutParity 逐项核对实际时刻、回执、版本和账号代次。
-func assertFixtureCutParity(t *testing.T, in parityCut) {
+// assertCutParity52 逐项核对处理器写出的实际时刻、回执、版本和账号来源。
+func (a *exitCut52) assertCutParity52(t *testing.T, cut *ent.HcmPerExitCurrent, task *ent.HcmPerDelivery, at time.Time) {
 	t.Helper()
-	a, cut, task := in.a, in.cut, in.task
 	now := a.db.Client.HcmPerExitCurrent.GetX(a.ctx, cut.ID)
 	done := a.db.Client.HcmPerDelivery.GetX(a.ctx, task.ID)
+	// 实际时刻不能退回成旧指令或截止时刻。
 	require.NotNil(t, now.CutAt)
-	require.WithinDuration(t, in.at, *now.CutAt, 10*time.Second)
+	require.WithinDuration(t, at, *now.CutAt, 10*time.Second)
 	require.False(t, now.CutAt.Before(task.NextAt))
-	assertFixtureCutReceipt(t, in, now, done)
-}
-
-// assertFixtureCutReceipt 回执串、尝试次数、版本和账号代次只推进一次。
-func assertFixtureCutReceipt(t *testing.T, in parityCut, now *ent.HcmPerExitCurrent, done *ent.HcmPerDelivery) {
-	t.Helper()
-	a, cut, task := in.a, in.cut, in.task
+	// 回执串、尝试次数和两边版本按同一口径推进一次。
 	require.Equal(t, "SUCCESS", done.State)
 	require.Equal(t, int32(1), done.Attempt)
 	require.Equal(t, fmt.Sprintf("exit-cut-%d", task.ID), *done.ReceiptKey)

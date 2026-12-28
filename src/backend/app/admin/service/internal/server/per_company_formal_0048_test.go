@@ -33,7 +33,8 @@ func TestPER0048FormalCompanyTransfer(t *testing.T) {
 // TestPER0048SignedCompanyTransfer 已签发工资片引用的工作主号不原地缩短，调入后另立当前片。
 func TestPER0048SignedCompanyTransfer(t *testing.T) {
 	a := companySetup48(t)
-	use := a.signedUse48(t)
+	until := time.Date(a.job.ValidFrom.Year(), a.job.ValidFrom.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, 0)
+	use := a.signedUse48(t, until)
 	before := a.segment7("PRIMARY")
 	sent := a.send7(t, movePath44, a.companyMove48())
 	a.apply7(t, sent)
@@ -64,13 +65,13 @@ func companySetup48(t *testing.T) *formalMove7 {
 }
 
 // signedUse48 为入职当月起的工作主号和待遇登记一份已签发片及其引用。
-func (a *formalMove7) signedUse48(t *testing.T) *ent.HcmPerStaffUse {
+func (a *formalMove7) signedUse48(t *testing.T, until time.Time) *ent.HcmPerStaffUse {
 	t.Helper()
 	db, ctx := a.db.Client, a.ctx
 	seg := a.segment7("PRIMARY")
 	pay := db.HcmPerPay.Query().Where(hcmperpay.EmploymentID(a.job.ID), hcmperpay.ReplacedByIsNil()).Order(ent.Asc(hcmperpay.FieldID)).FirstX(ctx)
 	use := db.HcmPerStaffUse.Query().Where(hcmperstaffuse.EmploymentID(a.job.ID), hcmperstaffuse.Role("WORK"), hcmperstaffuse.ReplacedByIsNil()).OnlyX(ctx)
-	slice := a.signedSlice48(t, seg, a.signedBasis48(t, seg))
+	slice := a.signedSlice48(t, seg, a.signedBasis48(t, seg), until)
 	// 签发引用锁定原待遇与工作主号，后续期间校验以该片为准。
 	db.HcmPerSliceProof.Create().SetTenantID(a.job.TenantID).SetBookID(a.book.ID).SetSliceID(slice.ID).
 		SetPayID(pay.ID).SetUseID(use.ID).SetRevisionID(a.job.RevisionID).SetSourceRows([]byte(`{"rows":[]}`)).
@@ -78,12 +79,11 @@ func (a *formalMove7) signedUse48(t *testing.T) *ent.HcmPerStaffUse {
 	return use
 }
 
-// signedSlice48 在同一事务内登记受理命令、工资批次和覆盖入职当月的签发片。
-func (a *formalMove7) signedSlice48(t *testing.T, seg *ent.HcmPerSegment, basis *ent.HcmPerBasis) *ent.HcmPerSlice {
+// signedSlice48 在同一事务内登记受理命令、工资批次和覆盖指定期间的签发片。
+func (a *formalMove7) signedSlice48(t *testing.T, seg *ent.HcmPerSegment, basis *ent.HcmPerBasis, until time.Time) *ent.HcmPerSlice {
 	t.Helper()
 	db, ctx := a.db.Client, a.ctx
 	bind := db.HcmPersonBinding.Query().Order(ent.Asc("id")).FirstX(ctx)
-	until := time.Date(a.job.ValidFrom.Year(), a.job.ValidFrom.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, 0)
 	tx, err := db.Tx(ctx)
 	ensure(t, err)
 	cmd := tx.HcmCommand.Create().SetTenantID(a.job.TenantID).SetBookID(a.book.ID).SetActorKey("signed48").
@@ -93,7 +93,7 @@ func (a *formalMove7) signedSlice48(t *testing.T, seg *ent.HcmPerSegment, basis 
 		SetBindingID(bind.ID).SetCommandID(cmd.ID).SetScopeDigest(strings.Repeat("d", 64)).SetSnapshotVersion(1).
 		SetCriteria([]byte(fmt.Sprintf(`{"version":1,"first":%q,"last":%q}`, a.job.ValidFrom.Format(time.DateOnly), until.AddDate(0, 0, -1).Format(time.DateOnly)))).
 		SetDigest(strings.Repeat("e", 64)).SetState("RECEIVED").SetExpiresAt(time.Now().Add(time.Hour)).SaveX(ctx)
-	// 签发片沿用正式批次，只冻结本月实际在职区间。
+	// 签发片沿用正式批次，只冻结指定的在职区间。
 	slice := tx.HcmPerSlice.Create().SetTenantID(a.job.TenantID).SetBookID(a.book.ID).SetBatchID(batch.ID).SetOrdinal(1).
 		SetSegmentID(seg.ID).SetSegmentVersion(seg.Version).SetFromDay(a.job.ValidFrom).SetUntilDay(until).
 		SetPrimaryBookID(a.book.ID).SetBasisIds([]byte(fmt.Sprintf("[%d]", basis.ID))).SetSourceRef("source48").

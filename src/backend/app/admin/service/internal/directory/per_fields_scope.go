@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/orgperiod"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"slices"
 	"time"
@@ -163,7 +164,7 @@ func (s *fieldSession) loadFieldPeople(companies []string) error {
 		return err
 	}
 	// 先还原全部有效别名，防止同一人以多个账号占用核准名额。
-	s.aliases, err = approvalAliasMap(people)
+	s.aliases, err = perstore.AliasMap(people)
 	if err != nil {
 		return err
 	}

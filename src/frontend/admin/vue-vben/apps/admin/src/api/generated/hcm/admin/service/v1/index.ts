@@ -1933,12 +1933,30 @@ export type hcmservicev1_PersonnelApprovalAction = {
   exitChange: hcmservicev1_PersonnelExitChange | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
+  nameDocument: hcmservicev1_NameDocument | undefined;
+  // 仅 REDISPATCH 补交当代全部退补项，不修改原申请。
+  nameSupplements: hcmservicev1_NameSupplement[] | undefined;
   proof: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
+};
+
+// 经办补交的核实依据与退补任务逐一对应。
+export type hcmservicev1_NameSupplement = {
+  basis: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reviewId: string | undefined;
+};
+
+// 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
+export type hcmservicev1_NameDocument = {
+  category: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
 };
 
 // 新末日和撤销互斥，离职变更原因单独密封。
@@ -3575,10 +3593,455 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
+// 同名核对由被派到的 HR 在本人待办内办理。
+export interface NameReview {
+  ListNameTasks(
+    request: hcmservicev1_NameTaskQuery,
+  ): Promise<hcmservicev1_NameTaskPage>;
+  GetNameTask(
+    request: hcmservicev1_NameTaskQuery,
+  ): Promise<hcmservicev1_NameTask>;
+  ReadNameOriginal(
+    request: hcmservicev1_NameOriginalQuery,
+  ): Promise<hcmservicev1_NameOriginal>;
+  DecideNameTask(
+    request: hcmservicev1_NameDecision,
+  ): Promise<hcmservicev1_NameDecisionReply>;
+}
+
+export function createNameReviewClient(
+  transport: ClientTransport,
+): NameReview {
+  return {
+    ListNameTasks(request) {
+      const path = `/admin/v1/enterprise-personnel/names/tasks`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'ListNameTasks',
+      }) as Promise<hcmservicev1_NameTaskPage>;
+    },
+    GetNameTask(request) {
+      const path = `/admin/v1/enterprise-personnel/names/task`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'GetNameTask',
+      }) as Promise<hcmservicev1_NameTask>;
+    },
+    ReadNameOriginal(request) {
+      const path = `/admin/v1/enterprise-personnel/names/original`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'ReadNameOriginal',
+      }) as Promise<hcmservicev1_NameOriginal>;
+    },
+    DecideNameTask(request) {
+      const path = `/admin/v1/enterprise-personnel/names/decide`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'DecideNameTask',
+      }) as Promise<hcmservicev1_NameDecisionReply>;
+    },
+  };
+}
+// NameTaskQuery 查询本人待办或指定任务。
+export type hcmservicev1_NameTaskQuery = {
+  reviewId: string | undefined;
+  supplementCaseId: string | undefined;
+  supplementGroupId: string | undefined;
+};
+
+// NameTaskPage 仅返回当前账号有资格的待办。
+export type hcmservicev1_NameTaskPage = {
+  // 仅退补经办视图返回重派所需的当前原单版本。
+  caseId: string | undefined;
+  generation: number | undefined;
+  items: hcmservicev1_NameTask[] | undefined;
+  revisionNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameTask 一次待核候选及其当前结论。
+export type hcmservicev1_NameTask = {
+  candidateId: string | undefined;
+  candidates: hcmservicev1_NameCandidate[] | undefined;
+  caseId: string | undefined;
+  documentRequired: boolean | undefined;
+  generation: number | undefined;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  originals: hcmservicev1_NameOriginalRef[] | undefined;
+  reviewId: string | undefined;
+  revisionId: string | undefined;
+  // 仅当前候选的无照片核证详情，列表不返回。
+  roster: hcmservicev1_NameRosterDetail | undefined;
+  state: string | undefined;
+  supplementBasis: string | undefined;
+  supplementReason: string | undefined;
+  verdict: string | undefined;
+  version: string | undefined;
+};
+
+// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+export type hcmservicev1_NameCandidate = {
+  candidateId: string | undefined;
+  displayName: string | undefined;
+  personNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+export type hcmservicev1_NameOriginalRef = {
+  assetId: string | undefined;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  candidate: boolean | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
+// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+export type hcmservicev1_NameRosterDetail = {
+  // 候选旧档。NEVER 从未收取，PURGED 已清除。
+  candidatePhotoState: string | undefined;
+  // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+  comparison: string | undefined;
+  // 仅当前候选的实际雇佣。
+  history: hcmservicev1_NameEmployment[] | undefined;
+  // ENTRY 或 REVIEW。
+  source: string | undefined;
+  // 旧档原单修订，本次来源取任务修订。
+  sourceRevision: string | undefined;
+  // 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+  subjectPhotoState: string | undefined;
+};
+
+// NameEmployment 不包含工资、账户或证件内容。
+export type hcmservicev1_NameEmployment = {
+  // 雇佣号。
+  employmentNo: string | undefined;
+  // 有效起日。
+  validFrom: string | undefined;
+  // 有效止日，空表示未登记。
+  validUntil: string | undefined;
+};
+
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+export type hcmservicev1_NameOriginalQuery = {
+  assetId: string | undefined;
+  candidateId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+export type hcmservicev1_NameOriginal = {
+  content: string | undefined;
+  readKey: string | undefined;
+};
+
+// NameDecision 提交一次当面核对结论，expected 为任务版本。
+export type hcmservicev1_NameDecision = {
+  candidateId: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+  verdict: string | undefined;
+};
+
+// NameDecisionReply 回读竞争后的任务状态。
+export type hcmservicev1_NameDecisionReply = {
+  task: hcmservicev1_NameTask | undefined;
+};
+
+// 当面激活：用户管理发行、本人设密、用户管理回查结果。
+export interface PersonnelActivation {
+  IssueActivation(
+    request: hcmservicev1_ActivationIssueRequest,
+  ): Promise<hcmservicev1_ActivationIssueReply>;
+  ConsumeActivation(
+    request: hcmservicev1_ActivationConsumeRequest,
+  ): Promise<hcmservicev1_ActivationConsumeReply>;
+  ReadActivationResult(
+    request: hcmservicev1_ActivationResultRequest,
+  ): Promise<hcmservicev1_ActivationResultReply>;
+}
+
+export function createPersonnelActivationClient(
+  transport: ClientTransport,
+): PersonnelActivation {
+  return {
+    IssueActivation(request) {
+      const path = `/admin/v1/enterprise-personnel-activation/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'IssueActivation',
+      }) as Promise<hcmservicev1_ActivationIssueReply>;
+    },
+    ConsumeActivation(request) {
+      const path = `/admin/v1/personnel-activation/consume`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'ConsumeActivation',
+      }) as Promise<hcmservicev1_ActivationConsumeReply>;
+    },
+    ReadActivationResult(request) {
+      const path = `/admin/v1/enterprise-personnel-activation/result`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelActivation',
+        method: 'ReadActivationResult',
+      }) as Promise<hcmservicev1_ActivationResultReply>;
+    },
+  };
+}
+// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+export type hcmservicev1_ActivationIssueRequest = {
+  requestId: string | undefined;
+  userId: number | undefined;
+};
+
+// 凭据原文只在首次提交后当面返回一次，重放不再返回。
+export type hcmservicev1_ActivationIssueReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  token: string | undefined;
+};
+
+// 本人凭原密码协议提交单次凭据，不携带账号或企业。
+export type hcmservicev1_ActivationConsumeRequest = {
+  issueNo: string | undefined;
+  password: string | undefined;
+  requestId: string | undefined;
+  token: string | undefined;
+};
+
+// 本人只能知道是否已设置，不能再次取密。
+export type hcmservicev1_ActivationConsumeReply = {
+  used: boolean | undefined;
+};
+
+// 用户管理按账号回查激活结果，不返回凭据。
+export type hcmservicev1_ActivationResultRequest = {
+  userId: number | undefined;
+};
+
+// 结果只含状态与受控时刻。
+export type hcmservicev1_ActivationResultReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  status: string | undefined;
+  usedAt: string | undefined;
+};
+
+// 已选账的本店 HR 或门店按真实日期办理报到、亲验和收到消息待核。
+export interface PersonnelArrival {
+  // 报到只登记真实到店，不代替本人确认或批准。
+  ReportPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalReport,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 亲验须已有本次报到事实，逐项核本人和证件原件。
+  InspectPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalInspect,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 仅有消息时只记来源待核，不算实到。
+  RecordPersonnelArrivalMessage(
+    request: hcmservicev1_PersonnelArrivalMessage,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+  RecordPersonnelArrivalObjection(
+    request: hcmservicev1_PersonnelArrivalObjection,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 对消息来源追加核实或失效事实，不改原消息行。
+  VerifyPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalVerify,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 回读本原单已登记的报到、消息和亲验事实。
+  ReadPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalDetailRequest,
+  ): Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+  // 现经办按原单读取异议与对不上提示。
+  ArrivalNotices(
+    request: hcmservicev1_PersonnelArrivalDetailRequest,
+  ): Promise<hcmservicev1_PersonnelArrivalNoticeList>;
+}
+
+export function createPersonnelArrivalClient(
+  transport: ClientTransport,
+): PersonnelArrival {
+  return {
+    ReportPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/report`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ReportPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    InspectPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/inspect`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'InspectPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    RecordPersonnelArrivalMessage(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/message`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'RecordPersonnelArrivalMessage',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    RecordPersonnelArrivalObjection(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/objection`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'RecordPersonnelArrivalObjection',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    VerifyPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/verify`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'VerifyPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    ReadPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ReadPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+    },
+    ArrivalNotices(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/notices`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ArrivalNotices',
+      }) as Promise<hcmservicev1_PersonnelArrivalNoticeList>;
+    },
+  };
+}
+// 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+export type hcmservicev1_PersonnelArrivalReport = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+export type hcmservicev1_PersonnelArrivalReceipt = {
+  actualDay: string | undefined;
+  arrivalId: string | undefined;
+  edition: string | undefined;
+  kind: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
+  state: string | undefined;
+};
+
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
+export type hcmservicev1_PersonnelArrivalInspect = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  match: boolean | undefined;
+  originalSeen: boolean | undefined;
+  personSeen: boolean | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+export type hcmservicev1_PersonnelArrivalMessage = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reportedDay: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+export type hcmservicev1_PersonnelArrivalObjection = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
+export type hcmservicev1_PersonnelArrivalVerify = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  result: string | undefined;
+};
+
+// 回读当前原单上已登记的报到、消息和亲验事实。
+export type hcmservicev1_PersonnelArrivalDetailRequest = {
+  caseId: string | undefined;
+};
+
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
+export type hcmservicev1_PersonnelArrivalDetailReply = {
+  actualDay: string | undefined;
+  blockDigest: string | undefined;
+  caseId: string | undefined;
+  checkState: string | undefined;
+  executionState: string | undefined;
+  facts: hcmservicev1_PersonnelArrivalFact[] | undefined;
+  issue: string | undefined;
+  lockBasis: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 单条事实只含编号、类别、版本、业务日和受控结果。
+export type hcmservicev1_PersonnelArrivalFact = {
+  actor: string | undefined;
+  actualDay: string | undefined;
+  edition: string | undefined;
+  id: string | undefined;
+  inspected: boolean | undefined;
+  kind: string | undefined;
+  reason: string | undefined;
+  recordedAt: string | undefined;
+  reference: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
+};
+
+// 本单现经办的站内提示只返回单号和通知时点。
+export type hcmservicev1_PersonnelArrivalNoticeList = {
+  caseId: string | undefined;
+  changedAt: string[] | undefined;
+};
+
 // 兼岗和支援由经办人选择岗位，原占用和实际工作由服务端核对。
 export interface PersonnelAssignment {
   CreatePersonnelAssignment(
     request: hcmservicev1_PersonnelAssignmentRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+  PreviewPersonnelAssignmentEnd(
+    request: hcmservicev1_PersonnelAssignmentEndRequest,
+  ): Promise<hcmservicev1_PersonnelAssignmentEndPreview>;
+  CreatePersonnelAssignmentEnd(
+    request: hcmservicev1_PersonnelAssignmentEndRequest,
   ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
 }
 
@@ -3592,6 +4055,22 @@ export function createPersonnelAssignmentClient(
       return transport.unary(path, 'POST', body, {
         service: 'PersonnelAssignment',
         method: 'CreatePersonnelAssignment',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+    PreviewPersonnelAssignmentEnd(request) {
+      const path = `/admin/v1/enterprise-personnel/assignments/end/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelAssignment',
+        method: 'PreviewPersonnelAssignmentEnd',
+      }) as Promise<hcmservicev1_PersonnelAssignmentEndPreview>;
+    },
+    CreatePersonnelAssignmentEnd(request) {
+      const path = `/admin/v1/enterprise-personnel/assignments/end`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelAssignment',
+        method: 'CreatePersonnelAssignmentEnd',
       }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
     },
   };
@@ -3614,6 +4093,115 @@ export type hcmservicev1_PersonnelAssignmentRequest = {
   reason: string | undefined;
   requestId: string | undefined;
   targetObjectId: string | undefined;
+};
+
+// 提前结束只针对当前有效的兼岗或支援，末日和原止日由服务端核对。
+export type hcmservicev1_PersonnelAssignmentEndRequest = {
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  segmentNo: string | undefined;
+};
+
+// 提前结束预览只返回原止日、所选末日和将退回的实际占用。
+export type hcmservicev1_PersonnelAssignmentEndPreview = {
+  employmentNo: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  originalLast: string | undefined;
+  releases: hcmservicev1_PersonnelAssignmentEndRelease[] | undefined;
+  segmentNo: string | undefined;
+};
+
+// 预览中的一段实际占用，日期均为包含末日。
+export type hcmservicev1_PersonnelAssignmentEndRelease = {
+  from: string | undefined;
+  quotaKey: string | undefined;
+  until: string | undefined;
+};
+
+// 正式日名册依据每日有效关系按人归并。
+export interface PersonnelDaily {
+  ListDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  DetailDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  ExportDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_PersonnelExportReply>;
+}
+
+export function createPersonnelDailyClient(
+  transport: ClientTransport,
+): PersonnelDaily {
+  return {
+    ListDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ListDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    DetailDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'DetailDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    ExportDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/export`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ExportDaily',
+      }) as Promise<hcmservicev1_PersonnelExportReply>;
+    },
+  };
+}
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type hcmservicev1_DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
+};
+
+// 导出后仅凭原受理号继续进度和下载。
+export type hcmservicev1_DailyRosterReply = {
+  fte: string | undefined;
+  items: hcmservicev1_DailyRosterLine[] | undefined;
+  jobs: number | undefined;
+  page: number | undefined;
+  reset: boolean | undefined;
+  segments: number | undefined;
+  snapshot: string | undefined;
+  total: number | undefined;
+};
+
+// 没有权限的字段不提供键。
+export type hcmservicev1_DailyRosterLine = {
+  fields: { [key: string]: string } | undefined;
+  key: string | undefined;
+  multiple: boolean | undefined;
+  progress: string | undefined;
+  reentering: boolean | undefined;
+  support: string[] | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
@@ -3921,6 +4509,573 @@ export type hcmservicev1_FieldNoticeList = {
   changedAt: string[] | undefined;
 };
 
+// 选账后的责任人按原单查看、办结、追加更正与人工核对下游交接；不增加对外发送。
+export interface PersonnelFollowup {
+  // 回读原单上的逐日交接事项、历次版本和说明。
+  ReadPersonnelFollowups(
+    request: hcmservicev1_PersonnelFollowupQuery,
+  ): Promise<hcmservicev1_PersonnelFollowupReply>;
+  // 有权经办按单项重新指派，原责任人及历次指派留存。
+  ReassignPersonnelFollowup(
+    request: hcmservicev1_PersonnelFollowupReassign,
+  ): Promise<hcmservicev1_PersonnelFollowupReceipt>;
+  // 责任人办结本人在无下游系统时负责的人工事项。
+  ClosePersonnelFollowup(
+    request: hcmservicev1_PersonnelFollowupClose,
+  ): Promise<hcmservicev1_PersonnelFollowupReceipt>;
+  // 已完成事项只能追加更正，原版本和原结论保留。
+  CorrectPersonnelFollowup(
+    request: hcmservicev1_PersonnelFollowupCorrect,
+  ): Promise<hcmservicev1_PersonnelFollowupReceipt>;
+  // 追加纯说明证据，不另升事项版本或生成下游投递。
+  AddPersonnelFollowupNote(
+    request: hcmservicev1_PersonnelFollowupNoteRequest,
+  ): Promise<hcmservicev1_PersonnelFollowupReceipt>;
+  // 已有投递尝试后将未结事项转人工核对，不发送。
+  ManualCheckPersonnelFollowup(
+    request: hcmservicev1_PersonnelFollowupManualCheck,
+  ): Promise<hcmservicev1_PersonnelFollowupDeliveryReceipt>;
+  // 登记人工核对结果；真实回执仅按既有确认规则回写本地。
+  RecordPersonnelFollowupDelivery(
+    request: hcmservicev1_PersonnelFollowupDeliveryResult,
+  ): Promise<hcmservicev1_PersonnelFollowupDeliveryReceipt>;
+}
+
+export function createPersonnelFollowupClient(
+  transport: ClientTransport,
+): PersonnelFollowup {
+  return {
+    ReadPersonnelFollowups(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'ReadPersonnelFollowups',
+      }) as Promise<hcmservicev1_PersonnelFollowupReply>;
+    },
+    ReassignPersonnelFollowup(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/reassign`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'ReassignPersonnelFollowup',
+      }) as Promise<hcmservicev1_PersonnelFollowupReceipt>;
+    },
+    ClosePersonnelFollowup(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/close`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'ClosePersonnelFollowup',
+      }) as Promise<hcmservicev1_PersonnelFollowupReceipt>;
+    },
+    CorrectPersonnelFollowup(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/correct`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'CorrectPersonnelFollowup',
+      }) as Promise<hcmservicev1_PersonnelFollowupReceipt>;
+    },
+    AddPersonnelFollowupNote(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/note`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'AddPersonnelFollowupNote',
+      }) as Promise<hcmservicev1_PersonnelFollowupReceipt>;
+    },
+    ManualCheckPersonnelFollowup(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/manual`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'ManualCheckPersonnelFollowup',
+      }) as Promise<hcmservicev1_PersonnelFollowupDeliveryReceipt>;
+    },
+    RecordPersonnelFollowupDelivery(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/result`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'RecordPersonnelFollowupDelivery',
+      }) as Promise<hcmservicev1_PersonnelFollowupDeliveryReceipt>;
+    },
+  };
+}
+// 交接事项（逐日跟进）按原单回读、办结、追加更正与说明；所有长编号为十进制字符串。
+export type hcmservicev1_PersonnelFollowupQuery = {
+  caseId: string | undefined;
+};
+
+// 原单全部事项版本及说明，按稳定明细和版次排列。
+export type hcmservicev1_PersonnelFollowupReply = {
+  caseId: string | undefined;
+  items: hcmservicev1_PersonnelFollowupItem[] | undefined;
+  notes: hcmservicev1_PersonnelFollowupNote[] | undefined;
+};
+
+// 单条事项版本只回传受控编号、期间与结论，不返回人员资料原文。
+export type hcmservicev1_PersonnelFollowupItem = {
+  correctionKey: string | undefined;
+  day: string | undefined;
+  deliveryState: string | undefined;
+  edition: string | undefined;
+  id: string | undefined;
+  kind: string | undefined;
+  ownerMemberId: string | undefined;
+  priorId: string | undefined;
+  proofRef: string | undefined;
+  routing: string | undefined;
+  status: string | undefined;
+  superseded: boolean | undefined;
+  version: string | undefined;
+};
+
+// 纯说明只追加证据，不另起事项版本。
+export type hcmservicev1_PersonnelFollowupNote = {
+  edition: string | undefined;
+  key: string | undefined;
+  proof: string | undefined;
+};
+
+// 经办 HR 对当前事项逐项指定新的责任人。
+export type hcmservicev1_PersonnelFollowupReassign = {
+  caseId: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  ownerMemberId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 只回传本次受理后的受控编号与当前结论。
+export type hcmservicev1_PersonnelFollowupReceipt = {
+  correctionKey: string | undefined;
+  day: string | undefined;
+  deliveryState: string | undefined;
+  edition: string | undefined;
+  followupId: string | undefined;
+  kind: string | undefined;
+  priorId: string | undefined;
+  proofRef: string | undefined;
+  routing: string | undefined;
+  status: string | undefined;
+  version: string | undefined;
+};
+
+// 责任人办结本人人工事项，完成后只能追加更正。
+export type hcmservicev1_PersonnelFollowupClose = {
+  caseId: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 已完成事项误点时只能追加下一版，不修改原记录。
+export type hcmservicev1_PersonnelFollowupCorrect = {
+  caseId: string | undefined;
+  correctionKey: string | undefined;
+  differenceRef: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 补充说明不改结论，原事项和版本保持不变。
+export type hcmservicev1_PersonnelFollowupNoteRequest = {
+  caseId: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  noteKey: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 已有投递尝试后把未结事项转人工核对，不发送也不伪造对方。
+export type hcmservicev1_PersonnelFollowupManualCheck = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 人工核对只回传本地投递状态，不承接外部发送。
+export type hcmservicev1_PersonnelFollowupDeliveryReceipt = {
+  action: string | undefined;
+  attempt: string | undefined;
+  deliveryId: string | undefined;
+  followupId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 登记人工核对结果；未尝试不受理，终态需回执依据。
+export type hcmservicev1_PersonnelFollowupDeliveryResult = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  receiptKey: string | undefined;
+  receiptRef: string | undefined;
+  requestId: string | undefined;
+  result: string | undefined;
+};
+
+// 新版正式导入按预发登记、原件分块、逐组确认办理。
+export interface PersonnelIntake {
+  TemplateIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  BeginIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  PartIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  PreviewIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+  ConfirmIntake(
+    request: hcmservicev1_IntakeRequest,
+  ): Promise<hcmservicev1_IntakeReply>;
+}
+
+export function createPersonnelIntakeClient(
+  transport: ClientTransport,
+): PersonnelIntake {
+  return {
+    TemplateIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/template`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'TemplateIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    BeginIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/begin`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'BeginIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    PartIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/part`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'PartIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    PreviewIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'PreviewIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+    ConfirmIntake(request) {
+      const path = `/admin/v1/enterprise-personnel-intake/confirm`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIntake',
+        method: 'ConfirmIntake',
+      }) as Promise<hcmservicev1_IntakeReply>;
+    },
+  };
+}
+// 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
+export type hcmservicev1_IntakeRequest = {
+  content: string | undefined;
+  count: number | undefined;
+  digest: string | undefined;
+  keys: string[] | undefined;
+  objectId: string | undefined;
+  ordinal: number | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  snapshot: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 模板与问题清单只在有对应权限时返回。
+export type hcmservicev1_IntakeReply = {
+  content: string | undefined;
+  lines: hcmservicev1_IntakeLine[] | undefined;
+  received: number | undefined;
+  snapshot: string | undefined;
+  state: string | undefined;
+};
+
+// 只公开本次原件可见的行号、去向和已核原单。
+export type hcmservicev1_IntakeLine = {
+  caseId: string | undefined;
+  key: string | undefined;
+  needSupervisor: boolean | undefined;
+  row: number | undefined;
+  shortage: boolean | undefined;
+  state: string | undefined;
+};
+
+// 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
+export interface PersonnelIssue {
+  IssuePersonnelEntry(
+    request: hcmservicev1_PersonnelIssueRequest,
+  ): Promise<hcmservicev1_PersonnelIssueReply>;
+  // 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+  HandleEntryOwnership(
+    request: hcmservicev1_EntryOwnershipRequest,
+  ): Promise<hcmservicev1_EntryOwnershipReply>;
+  PrepareOldStaff(
+    request: hcmservicev1_OldStaffPreparation,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  UploadOldStaff(
+    request: hcmservicev1_OldStaffUpload,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  ListOldStaff(
+    request: hcmservicev1_OldStaffQuery,
+  ): Promise<hcmservicev1_OldStaffPage>;
+  ViewOldStaff(
+    request: hcmservicev1_OldStaffView,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  ShowOldStaff(
+    request: hcmservicev1_OldStaffView,
+  ): Promise<hcmservicev1_OldStaffReply>;
+  DecideOldStaff(
+    request: hcmservicev1_OldStaffDecision,
+  ): Promise<hcmservicev1_OldStaffReply>;
+}
+
+export function createPersonnelIssueClient(
+  transport: ClientTransport,
+): PersonnelIssue {
+  return {
+    IssuePersonnelEntry(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'IssuePersonnelEntry',
+      }) as Promise<hcmservicev1_PersonnelIssueReply>;
+    },
+    HandleEntryOwnership(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/ownership`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'HandleEntryOwnership',
+      }) as Promise<hcmservicev1_EntryOwnershipReply>;
+    },
+    PrepareOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/prepare`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'PrepareOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    UploadOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/upload`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'UploadOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    ListOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/tasks`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'ListOldStaff',
+      }) as Promise<hcmservicev1_OldStaffPage>;
+    },
+    ViewOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/view`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'ViewOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    ShowOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/shown`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'ShowOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+    DecideOldStaff(request) {
+      const path = `/admin/v1/enterprise-personnel/old-staff/decide`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'DecideOldStaff',
+      }) as Promise<hcmservicev1_OldStaffReply>;
+    },
+  };
+}
+// 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
+export type hcmservicev1_PersonnelIssueRequest = {
+  confirmed: boolean | undefined;
+  draft: hcmservicev1_PersonnelDraftRequest | undefined;
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  registration: string | undefined;
+  requestId: string | undefined;
+  terms: hcmservicev1_PersonnelIssueTerms | undefined;
+};
+
+// 发单只接收用工安排和代录选择，登记、账号和范围均由服务端复核。
+export type hcmservicev1_PersonnelIssueTerms = {
+  amount: string | undefined;
+  company: string | undefined;
+  employment: string | undefined;
+  exemptReason: string | undefined;
+  noProbation: boolean | undefined;
+  payGroup: string | undefined;
+  position: string | undefined;
+  probationEnd: string | undefined;
+  seat: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+};
+
+// 发单回执只返回原单、修订、办理稿和登记引用。
+export type hcmservicev1_PersonnelIssueReply = {
+  caseId: string | undefined;
+  docketId: string | undefined;
+  login: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
+// 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+export type hcmservicev1_EntryOwnershipRequest = {
+  action: string | undefined;
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  documentChecked: boolean | undefined;
+  historyChecked: boolean | undefined;
+  originalUserId: number | undefined;
+  ownershipChecked: boolean | undefined;
+  previous: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 仅返回原单版本和处理状态，账号与核对依据仅向独立用户管理员开放。
+export type hcmservicev1_EntryOwnershipReply = {
+  conclusion: string | undefined;
+  message: string | undefined;
+  originalUserId: number | undefined;
+  reason: string | undefined;
+  receipt: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  suspendedUserId: number | undefined;
+  version: string | undefined;
+};
+
+// 原号核对只收独立证明和登记依据，不在发单字段中开放填号。
+export type hcmservicev1_OldStaffPreparation = {
+  company: string | undefined;
+  digest: string | undefined;
+  extension: string | undefined;
+  formerName: string | undefined;
+  from: string | undefined;
+  issue: hcmservicev1_PersonnelIssueRequest | undefined;
+  note: string | undefined;
+  number: string | undefined;
+  previousId: string | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  store: string | undefined;
+  until: string | undefined;
+};
+
+// 工号核对页只读回本次授权所需资料。
+export type hcmservicev1_OldStaffReply = {
+  company: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  formerName: string | undefined;
+  from: string | undefined;
+  name: string | undefined;
+  note: string | undefined;
+  number: string | undefined;
+  proof: string | undefined;
+  readKey: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  store: string | undefined;
+  until: string | undefined;
+  version: string | undefined;
+};
+
+// 受控证明分块和归单。
+export type hcmservicev1_OldStaffUpload = {
+  content: string | undefined;
+  expectedVersion: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 工作台核实原工号。
+export type hcmservicev1_OldStaffQuery = {
+  mine: boolean | undefined;
+  name: string | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+};
+
+// 先授权再分页。
+export type hcmservicev1_OldStaffPage = {
+  items: hcmservicev1_OldStaffReply[] | undefined;
+  total: string | undefined;
+};
+
+// 本人、原册和查看凭据按修订重新核验。
+export type hcmservicev1_OldStaffView = {
+  expectedVersion: string | undefined;
+  readKey: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 复核须逐项确认。
+export type hcmservicev1_OldStaffDecision = {
+  company: boolean | undefined;
+  decision: string | undefined;
+  expectedVersion: string | undefined;
+  history: boolean | undefined;
+  number: boolean | undefined;
+  person: boolean | undefined;
+  readKey: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
 // 兼容期存量命令只读回查。
 export interface PersonnelLegacy {
   ReadLegacyReceipt(
@@ -4105,6 +5260,411 @@ export type hcmservicev1_OpeningReply = {
   groupId: string | undefined;
   snapshot: string | undefined;
   state: string | undefined;
+};
+
+// 在职共用资料的独立管理端入口。
+export interface PersonnelProfile {
+  ReadProfileBasis(
+    request: hcmservicev1_ProfileBasisRequest,
+  ): Promise<hcmservicev1_ProfileBasisReply>;
+  ChangeProfilePhone(
+    request: hcmservicev1_ProfilePhoneRequest,
+  ): Promise<hcmservicev1_ProfilePhoneReply>;
+  ReadCardBasis(
+    request: hcmservicev1_CardBasisRequest,
+  ): Promise<hcmservicev1_CardBasisReply>;
+  SubmitCard(
+    request: hcmservicev1_CardSubmitRequest,
+  ): Promise<hcmservicev1_CardSubmitReply>;
+  ListCardReviews(
+    request: hcmservicev1_CardReviewQuery,
+  ): Promise<hcmservicev1_CardReviewListReply>;
+  ReturnCard(
+    request: hcmservicev1_CardReturnRequest,
+  ): Promise<hcmservicev1_CardReturnReply>;
+  ConfirmCard(
+    request: hcmservicev1_CardConfirmRequest,
+  ): Promise<hcmservicev1_CardConfirmReply>;
+  ReadCardPhoto(
+    request: hcmservicev1_CardPhotoRequest,
+  ): Promise<hcmservicev1_CardPhotoReply>;
+  DisplayCardPhoto(
+    request: hcmservicev1_CardDisplayRequest,
+  ): Promise<hcmservicev1_CardDisplayReply>;
+  UploadProfileMaterial(
+    request: hcmservicev1_ProfileMaterialUpload,
+  ): Promise<hcmservicev1_ProfileMaterialUploadReply>;
+  ChangeProfileIdentity(
+    request: hcmservicev1_ProfileIdentityRequest,
+  ): Promise<hcmservicev1_ProfileIdentityReply>;
+  ReadProfileCurrent(
+    request: hcmservicev1_ProfileCurrentRequest,
+  ): Promise<hcmservicev1_ProfileCurrentReply>;
+}
+
+export function createPersonnelProfileClient(
+  transport: ClientTransport,
+): PersonnelProfile {
+  return {
+    ReadProfileBasis(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/basis`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadProfileBasis',
+      }) as Promise<hcmservicev1_ProfileBasisReply>;
+    },
+    ChangeProfilePhone(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/phone`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ChangeProfilePhone',
+      }) as Promise<hcmservicev1_ProfilePhoneReply>;
+    },
+    ReadCardBasis(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/basis`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadCardBasis',
+      }) as Promise<hcmservicev1_CardBasisReply>;
+    },
+    SubmitCard(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/submit`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'SubmitCard',
+      }) as Promise<hcmservicev1_CardSubmitReply>;
+    },
+    ListCardReviews(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/reviews`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ListCardReviews',
+      }) as Promise<hcmservicev1_CardReviewListReply>;
+    },
+    ReturnCard(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/return`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReturnCard',
+      }) as Promise<hcmservicev1_CardReturnReply>;
+    },
+    ConfirmCard(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/confirm`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ConfirmCard',
+      }) as Promise<hcmservicev1_CardConfirmReply>;
+    },
+    ReadCardPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/photo`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadCardPhoto',
+      }) as Promise<hcmservicev1_CardPhotoReply>;
+    },
+    DisplayCardPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/card/display`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'DisplayCardPhoto',
+      }) as Promise<hcmservicev1_CardDisplayReply>;
+    },
+    UploadProfileMaterial(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/material`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'UploadProfileMaterial',
+      }) as Promise<hcmservicev1_ProfileMaterialUploadReply>;
+    },
+    ChangeProfileIdentity(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/identity`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ChangeProfileIdentity',
+      }) as Promise<hcmservicev1_ProfileIdentityReply>;
+    },
+    ReadProfileCurrent(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/current`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadProfileCurrent',
+      }) as Promise<hcmservicev1_ProfileCurrentReply>;
+    },
+  };
+}
+// 预取只指定当前人员和字段，企业账套从会话取得。
+export type hcmservicev1_ProfileBasisRequest = {
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+export type hcmservicev1_ProfileBasisReply = {
+  basis: string | undefined;
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+export type hcmservicev1_ProfilePhoneRequest = {
+  basis: string | undefined;
+  personId: string | undefined;
+  phone: string | undefined;
+  reason: string | undefined;
+  region: string | undefined;
+  requestId: string | undefined;
+};
+
+// 手机号回执不返回完整号码或原因。
+export type hcmservicev1_ProfilePhoneReply = {
+  edition: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 换卡预取只指定人员，卡号和原因永不回显。
+export type hcmservicev1_CardBasisRequest = {
+  personId: string | undefined;
+};
+
+// 换卡依据只给版本和掩码，原文仍走受控查看。
+export type hcmservicev1_CardBasisReply = {
+  bank: string | undefined;
+  basis: string | undefined;
+  edition: string | undefined;
+  holder: string | undefined;
+  masked: string | undefined;
+  pending: boolean | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  profileId: string | undefined;
+};
+
+// 换卡提交由获权 HR 填写新卡、原因和本人照片。
+export type hcmservicev1_CardSubmitRequest = {
+  bank: string | undefined;
+  basis: string | undefined;
+  holder: string | undefined;
+  number: string | undefined;
+  personId: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 提交回执只给待核号和代次。
+export type hcmservicev1_CardSubmitReply = {
+  generation: number | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 待核列表按人员过滤，只返回核对所需定位。
+export type hcmservicev1_CardReviewQuery = {
+  generation: number | undefined;
+  personId: string | undefined;
+  // 同时指定核对行和代次时只回看这一笔结论。
+  reviewId: string | undefined;
+};
+
+// 待核列表按提交时间排列。
+export type hcmservicev1_CardReviewListReply = {
+  // 仅点查本人有权回看的已办事项时返回。
+  decision: hcmservicev1_CardReviewDecision | undefined;
+  items: hcmservicev1_CardReviewItem[] | undefined;
+};
+
+// 单条待核不返回卡号原文或原因。
+export type hcmservicev1_CardReviewItem = {
+  bank: string | undefined;
+  basis: string | undefined;
+  generation: number | undefined;
+  masked: string | undefined;
+  personId: string | undefined;
+  // 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+  recognitionHints: { [key: string]: string } | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+  submittedAt: string | undefined;
+};
+
+// 核对结论与本代核实经过或退回原因。
+export type hcmservicev1_CardReviewDecision = {
+  generation: number | undefined;
+  reason: string | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 退回只关闭本代核对，原卡保持不变。
+export type hcmservicev1_CardReturnRequest = {
+  basis: string | undefined;
+  generation: number | undefined;
+  personId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 退回回执给关闭状态。
+export type hcmservicev1_CardReturnReply = {
+  reviewId: string | undefined;
+  state: string | undefined;
+};
+
+// 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+export type hcmservicev1_CardConfirmRequest = {
+  basis: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  personId: string | undefined;
+  photoViewed: boolean | undefined;
+  proof: string | undefined;
+  recognition: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 确认回执给采用的资料版本。
+export type hcmservicev1_CardConfirmReply = {
+  edition: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 核对人取原照只按本代待核定位，不接受任意原件编号。
+export type hcmservicev1_CardPhotoRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// 原照正文与一次性查看键，展示回执必须使用同一代次。
+export type hcmservicev1_CardPhotoReply = {
+  // 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+  bank: string | undefined;
+  content: string | undefined;
+  number: string | undefined;
+  photoEdition: string | undefined;
+  photoId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 仅登记客户端确认已完整展示的原照，不重新授权原件。
+export type hcmservicev1_CardDisplayRequest = {
+  generation: number | undefined;
+  personId: string | undefined;
+  reviewId: string | undefined;
+  viewKey: string | undefined;
+};
+
+// 展示回执闭合后才能被确认渠道的核看证明接受。
+export type hcmservicev1_CardDisplayReply = {
+  state: string | undefined;
+};
+
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+export type hcmservicev1_ProfileMaterialUpload = {
+  basis: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  personId: string | undefined;
+  phase: string | undefined;
+  purpose: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+};
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+export type hcmservicev1_ProfileMaterialUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  caseId: string | undefined;
+  category: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  revisionId: string | undefined;
+  scope: string | undefined;
+  secretId: string | undefined;
+  secretUid: string | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
+// 姓名和证件更正只发起独立审批，不直接改现值。
+export type hcmservicev1_ProfileIdentityRequest = {
+  basis: string | undefined;
+  expiry: string | undefined;
+  expiryNote: string | undefined;
+  extension: string | undefined;
+  field: string | undefined;
+  kind: string | undefined;
+  nameDocument: hcmservicev1_NameDocument | undefined;
+  personId: string | undefined;
+  proof: string | undefined;
+  proofEdition: string | undefined;
+  proofId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  value: string | undefined;
+};
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+export type hcmservicev1_ProfileIdentityReply = {
+  caseId: string | undefined;
+  generation: number | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 按人员与业务日查询现行资料。
+export type hcmservicev1_ProfileCurrentRequest = {
+  date: string | undefined;
+  personId: string | undefined;
+};
+
+// 现行资料只列出该业务日有效的版本。
+export type hcmservicev1_ProfileCurrentReply = {
+  date: string | undefined;
+  items: hcmservicev1_ProfileCurrentItem[] | undefined;
+  personId: string | undefined;
+};
+
+// 单项资料版本及来源，不返回密文或原文。
+export type hcmservicev1_ProfileCurrentItem = {
+  activeFrom: string | undefined;
+  activeUntil: string | undefined;
+  commandId: string | undefined;
+  edition: string | undefined;
+  field: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  revisionId: string | undefined;
 };
 
 // 档案双向核对独立于已停用的纠错来源。
@@ -4323,6 +5883,632 @@ export type hcmservicev1_PersonnelRelationRequest = {
   requestId: string | undefined;
 };
 
+// 已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。
+// 审批、退回和撤回仍走现有审批入口，本服务不另造审批。
+export interface PersonnelReschedule {
+  PreviewReschedule(
+    request: hcmservicev1_ReschedulePreviewRequest,
+  ): Promise<hcmservicev1_ReschedulePreviewReply>;
+  SubmitReschedule(
+    request: hcmservicev1_RescheduleSubmitRequest,
+  ): Promise<hcmservicev1_RescheduleSubmitReply>;
+  ReadReschedule(
+    request: hcmservicev1_RescheduleReadRequest,
+  ): Promise<hcmservicev1_RescheduleReadReply>;
+  RecheckRescheduleExpiry(
+    request: hcmservicev1_RescheduleExpiryRequest,
+  ): Promise<hcmservicev1_RescheduleExpiryReply>;
+}
+
+export function createPersonnelRescheduleClient(
+  transport: ClientTransport,
+): PersonnelReschedule {
+  return {
+    PreviewReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'PreviewReschedule',
+      }) as Promise<hcmservicev1_ReschedulePreviewReply>;
+    },
+    SubmitReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/submit`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'SubmitReschedule',
+      }) as Promise<hcmservicev1_RescheduleSubmitReply>;
+    },
+    ReadReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'ReadReschedule',
+      }) as Promise<hcmservicev1_RescheduleReadReply>;
+    },
+    RecheckRescheduleExpiry(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/expiry`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'RecheckRescheduleExpiry',
+      }) as Promise<hcmservicev1_RescheduleExpiryReply>;
+    },
+  };
+}
+// 入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
+// 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
+export type hcmservicev1_ReschedulePreviewRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 受阻时逐条给出原因，缺额只列新增日，新增期间为半开区间。
+export type hcmservicev1_ReschedulePreviewReply = {
+  action: string | undefined;
+  blocks: string[] | undefined;
+  extraFrom: string | undefined;
+  extraUntil: string | undefined;
+  missing: string[] | undefined;
+};
+
+// 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
+export type hcmservicev1_RescheduleSubmitRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 关联单号与新修订只返回给有权办理的人，回执按命令键回读。
+export type hcmservicev1_RescheduleSubmitReply = {
+  caseId: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
+// 回读按原单和请求号取本次改期结果，不返回其他关联单。
+export type hcmservicev1_RescheduleReadRequest = {
+  caseId: string | undefined;
+  requestId: string | undefined;
+};
+
+// 结果未知时只回查对应指令，新日与指令代次由服务端权威值给出。
+export type hcmservicev1_RescheduleReadReply = {
+  blocks: string[] | undefined;
+  caseId: string | undefined;
+  day: string | undefined;
+  generation: string | undefined;
+  originalDay: string | undefined;
+  state: string | undefined;
+};
+
+// 证件有效期只存结论，不存到期日；重核单独一个动作，由有权核验的 HR 看原件后给出。
+// 服务端把结论绑定原单已批修订、证件照片版本、新日期、核验人和本次查看凭据，换照片或换日期即作废。
+export type hcmservicev1_RescheduleExpiryRequest = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 只回本次结论，证据引用留在服务端，页面不能拿它替代下一次查找。
+export type hcmservicev1_RescheduleExpiryReply = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
+};
+
+// 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
+export interface PersonnelSelf {
+  ReadMyEntry(
+    request: hcmservicev1_MyEntryViewQuery,
+  ): Promise<hcmservicev1_MyEntryView>;
+  SaveMyEntry(
+    request: hcmservicev1_MyEntryChange,
+  ): Promise<hcmservicev1_MyEntryReceipt>;
+  DeclareMyEntry(
+    request: hcmservicev1_MyEntryChange,
+  ): Promise<hcmservicev1_MyEntryReceipt>;
+  UploadMyEntryPhoto(
+    request: hcmservicev1_MyEntryUpload,
+  ): Promise<hcmservicev1_MyEntryUploadReply>;
+  AnswerMyEntry(
+    request: hcmservicev1_MyEntryAnswer,
+  ): Promise<hcmservicev1_MyEntryAnswerReply>;
+}
+
+export function createPersonnelSelfClient(
+  transport: ClientTransport,
+): PersonnelSelf {
+  return {
+    ReadMyEntry(request) {
+      const path = `/admin/v1/my-entry/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'ReadMyEntry',
+      }) as Promise<hcmservicev1_MyEntryView>;
+    },
+    SaveMyEntry(request) {
+      const path = `/admin/v1/my-entry/save`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'SaveMyEntry',
+      }) as Promise<hcmservicev1_MyEntryReceipt>;
+    },
+    DeclareMyEntry(request) {
+      const path = `/admin/v1/my-entry/declare`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'DeclareMyEntry',
+      }) as Promise<hcmservicev1_MyEntryReceipt>;
+    },
+    UploadMyEntryPhoto(request) {
+      const path = `/admin/v1/my-entry/photo`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'UploadMyEntryPhoto',
+      }) as Promise<hcmservicev1_MyEntryUploadReply>;
+    },
+    AnswerMyEntry(request) {
+      const path = `/admin/v1/my-entry/answer`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelSelf',
+        method: 'AnswerMyEntry',
+      }) as Promise<hcmservicev1_MyEntryAnswerReply>;
+    },
+  };
+}
+// MyEntryViewQuery 只接受本人当前单据号。
+export type hcmservicev1_MyEntryViewQuery = {
+  caseId: string | undefined;
+};
+
+// MyEntryView 当前本人可见内容及后续动作。
+export type hcmservicev1_MyEntryView = {
+  actions: string[] | undefined;
+  allowed: string[] | undefined;
+  caseId: string | undefined;
+  confirm: { [key: string]: string } | undefined;
+  epoch: string | undefined;
+  message: string | undefined;
+  next: string | undefined;
+  offer: hcmservicev1_MyEntryOffer | undefined;
+  reasons: { [key: string]: string } | undefined;
+  revision: string | undefined;
+  staff: string | undefined;
+  stage: string | undefined;
+  values: { [key: string]: string } | undefined;
+  version: string | undefined;
+};
+
+// MyEntryOffer 只含本人可读的用工安排。
+export type hcmservicev1_MyEntryOffer = {
+  amount: string | undefined;
+  company: string | undefined;
+  currency: string | undefined;
+  department: string | undefined;
+  employment: string | undefined;
+  noProbation: boolean | undefined;
+  position: string | undefined;
+  previousStart: string | undefined;
+  probationEnd: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+  unit: string | undefined;
+  worksite: string | undefined;
+};
+
+// MyEntryChange 一次保存或带真实性声明的提交。
+export type hcmservicev1_MyEntryChange = {
+  action: string | undefined;
+  caseId: string | undefined;
+  confirm: { [key: string]: string } | undefined;
+  epoch: string | undefined;
+  mask: string[] | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  truth: boolean | undefined;
+  values: { [key: string]: string } | undefined;
+  version: string | undefined;
+};
+
+// MyEntryReceipt 同一请求号只返回本单已提交版本。
+export type hcmservicev1_MyEntryReceipt = {
+  caseId: string | undefined;
+  stage: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryUpload 声明、分块与合件共用同一上传意图。
+export type hcmservicev1_MyEntryUpload = {
+  caseId: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  epoch: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryUploadReply 只返回进度和合件后的原件定位。
+export type hcmservicev1_MyEntryUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
+// MyEntryAnswer 本人确认或逐项报错。
+export type hcmservicev1_MyEntryAnswer = {
+  action: string | undefined;
+  caseId: string | undefined;
+  epoch: string | undefined;
+  fields: string[] | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryAnswerReply 只返回本单版本与处理状态。
+export type hcmservicev1_MyEntryAnswerReply = {
+  caseId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 已选账的本店人事经办办理代录、逐项核验、当面核对及审批原件核看，不进入选账以外的模式。
+export interface PersonnelVerify {
+  // 切换填写方：待填写或待补交时改为代录须写明原因，改回本人不带原因。
+  SwitchEntryProxy(
+    request: hcmservicev1_EntryProxySwitchRequest,
+  ): Promise<hcmservicev1_EntryVerifyReceipt>;
+  // 代录保存或提交：改过的项目重新比对，本人原确认作废。
+  SaveEntryProxy(
+    request: hcmservicev1_EntryProxySaveRequest,
+  ): Promise<hcmservicev1_EntryVerifyReceipt>;
+  // 代录上传证件或银行卡照片，沿用本人分块上传与归单，只改经办授权。
+  UploadEntryProxyPhoto(
+    request: hcmservicev1_EntryProxyUploadRequest,
+  ): Promise<hcmservicev1_EntryProxyUploadReply>;
+  // 核验用查看原件：授准、传送和展示各留一条记录。
+  ViewEntryMaterial(
+    request: hcmservicev1_EntryMaterialViewRequest,
+  ): Promise<hcmservicev1_EntryMaterialBody>;
+  // 客户端回传查阅键确认已完整展示。
+  AckEntryMaterialView(
+    request: hcmservicev1_EntryMaterialViewAck,
+  ): Promise<hcmservicev1_Empty>;
+  // 逐项通过或退回补交，凭据取自本次实际查看记录并在同一事务回查。
+  VerifyEntryItem(
+    request: hcmservicev1_EntryItemVerifyRequest,
+  ): Promise<hcmservicev1_EntryVerifyReceipt>;
+  // 异议核实无误时写明结果，本人仍须重新认可。
+  ResolveEntryDispute(
+    request: hcmservicev1_EntryDisputeResolveRequest,
+  ): Promise<hcmservicev1_EntryVerifyReceipt>;
+  // 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+  WitnessEntryProxy(
+    request: hcmservicev1_EntryWitnessRequest,
+  ): Promise<hcmservicev1_EntryVerifyReceipt>;
+  // 经办回读当前核验状态。
+  ReadEntryVerification(
+    request: hcmservicev1_EntryVerifyReadRequest,
+  ): Promise<hcmservicev1_EntryVerificationView>;
+  // 审批人查看本修订必看原件，沿用授准、传送和展示三阶段。
+  ViewApprovalOriginal(
+    request: hcmservicev1_ApprovalOriginalViewRequest,
+  ): Promise<hcmservicev1_EntryMaterialBody>;
+  // 审批人回传查阅键确认已完整展示，同一键只回执一次。
+  AckApprovalOriginal(
+    request: hcmservicev1_ApprovalOriginalViewAck,
+  ): Promise<hcmservicev1_Empty>;
+}
+
+export function createPersonnelVerifyClient(
+  transport: ClientTransport,
+): PersonnelVerify {
+  return {
+    SwitchEntryProxy(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/proxy/switch`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'SwitchEntryProxy',
+      }) as Promise<hcmservicev1_EntryVerifyReceipt>;
+    },
+    SaveEntryProxy(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/proxy/save`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'SaveEntryProxy',
+      }) as Promise<hcmservicev1_EntryVerifyReceipt>;
+    },
+    UploadEntryProxyPhoto(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/proxy/upload`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'UploadEntryProxyPhoto',
+      }) as Promise<hcmservicev1_EntryProxyUploadReply>;
+    },
+    ViewEntryMaterial(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/material/view`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'ViewEntryMaterial',
+      }) as Promise<hcmservicev1_EntryMaterialBody>;
+    },
+    AckEntryMaterialView(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/material/shown`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'AckEntryMaterialView',
+      }) as Promise<hcmservicev1_Empty>;
+    },
+    VerifyEntryItem(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/item/verify`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'VerifyEntryItem',
+      }) as Promise<hcmservicev1_EntryVerifyReceipt>;
+    },
+    ResolveEntryDispute(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/dispute/resolve`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'ResolveEntryDispute',
+      }) as Promise<hcmservicev1_EntryVerifyReceipt>;
+    },
+    WitnessEntryProxy(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/proxy/witness`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'WitnessEntryProxy',
+      }) as Promise<hcmservicev1_EntryVerifyReceipt>;
+    },
+    ReadEntryVerification(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'ReadEntryVerification',
+      }) as Promise<hcmservicev1_EntryVerificationView>;
+    },
+    ViewApprovalOriginal(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/original/view`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'ViewApprovalOriginal',
+      }) as Promise<hcmservicev1_EntryMaterialBody>;
+    },
+    AckApprovalOriginal(request) {
+      const path = `/admin/v1/enterprise-personnel-verify/original/shown`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelVerify',
+        method: 'AckApprovalOriginal',
+      }) as Promise<hcmservicev1_Empty>;
+    },
+  };
+}
+// 切换填写方只接受原因，不接受任何资料值。
+export type hcmservicev1_EntryProxySwitchRequest = {
+  proxy: boolean | undefined;
+  reason: hcmservicev1_EntryProxyReason | undefined;
+  requestId: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+};
+
+// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
+export type hcmservicev1_EntryVerifyTarget = {
+  caseId: string | undefined;
+  fillEpoch: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
+export type hcmservicev1_EntryProxyReason = {
+  detail: string | undefined;
+  kind: string | undefined;
+};
+
+// 写入类入口统一回读页面版本、步骤和本人确认状态。
+export type hcmservicev1_EntryVerifyReceipt = {
+  confirmation: string | undefined;
+  mode: string | undefined;
+  stage: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+};
+
+// 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
+export type hcmservicev1_EntryProxySaveRequest = {
+  checked: { [key: string]: string } | undefined;
+  correctionReason: string | undefined;
+  requestId: string | undefined;
+  submit: boolean | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+  updateMask: string[] | undefined;
+  values: { [key: string]: string } | undefined;
+};
+
+// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
+export type hcmservicev1_EntryProxyUploadRequest = {
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+};
+
+// 代录上传回执只返回进度和合件后的原件定位。
+export type hcmservicev1_EntryProxyUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
+// 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+export type hcmservicev1_EntryMaterialViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+};
+
+// 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
+export type hcmservicev1_EntryMaterialBody = {
+  content: string | undefined;
+  extension: string | undefined;
+  mediaType: string | undefined;
+  readKey: string | undefined;
+};
+
+// 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
+export type hcmservicev1_EntryMaterialViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
+};
+
+// 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+export type hcmservicev1_EntryItemVerifyRequest = {
+  expired?: boolean;
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  pass: boolean | undefined;
+  readKey: string | undefined;
+  requestId: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+  verified: boolean | undefined;
+};
+
+// 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。
+export type hcmservicev1_EntryDisputeResolveRequest = {
+  reason: string | undefined;
+  requestId: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+  wrong: boolean | undefined;
+};
+
+// 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+export type hcmservicev1_EntryWitnessRequest = {
+  acknowledged: { [key: string]: number } | undefined;
+  items: { [key: string]: hcmservicev1_EntryWitnessItem } | undefined;
+  loginReason: string | undefined;
+  requestId: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+};
+
+// 当面核对每一项都记本次查看凭据和代次。
+export type hcmservicev1_EntryWitnessItem = {
+  generation: number | undefined;
+  readKey: string | undefined;
+};
+
+// 经办回读当前核验状态，只按原单定位。
+export type hcmservicev1_EntryVerifyReadRequest = {
+  caseId: string | undefined;
+  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  purpose: string | undefined;
+};
+
+// 当前核验状态投影，不含工资、编制、查重和内部意见。
+export type hcmservicev1_EntryVerificationView = {
+  checked: { [key: string]: string } | undefined;
+  confirmation: string | undefined;
+  dispute: string | undefined;
+  disputed: string[] | undefined;
+  items: hcmservicev1_EntryVerifyItemView[] | undefined;
+  mode: string | undefined;
+  originals: hcmservicev1_EntryOriginalRef[] | undefined;
+  proxyReason: string | undefined;
+  stage: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+  values: { [key: string]: string } | undefined;
+};
+
+// 单项核验结果，说明只向有权者解封。
+export type hcmservicev1_EntryVerifyItemView = {
+  decidedAt: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  manual: boolean | undefined;
+  // 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+  recognitionHint: string | undefined;
+  state: string | undefined;
+  verdict: string | undefined;
+};
+
+// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
+export type hcmservicev1_EntryOriginalRef = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
+};
+
+// 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
+export type hcmservicev1_ApprovalOriginalViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+};
+
+// 审批人确认已完整展示本次查阅，同一查阅键只回执一次。
+export type hcmservicev1_ApprovalOriginalViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
+};
+
 export class ApiClient {
   private _enterpriseAccess?: EnterpriseAccess;
   private _enterpriseBooks?: EnterpriseBooks;
@@ -4332,17 +6518,28 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _nameReview?: NameReview;
+  private _personnelActivation?: PersonnelActivation;
+  private _personnelArrival?: PersonnelArrival;
   private _personnelAssignment?: PersonnelAssignment;
+  private _personnelDaily?: PersonnelDaily;
   private _personnelEntry?: PersonnelEntry;
   private _personnelExit?: PersonnelExit;
   private _personnelFields?: PersonnelFields;
+  private _personnelFollowup?: PersonnelFollowup;
+  private _personnelIntake?: PersonnelIntake;
+  private _personnelIssue?: PersonnelIssue;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
   private _personnelRelation?: PersonnelRelation;
+  private _personnelReschedule?: PersonnelReschedule;
+  private _personnelSelf?: PersonnelSelf;
   private _personnelStewards?: PersonnelStewards;
+  private _personnelVerify?: PersonnelVerify;
   private _platformDirectory?: PlatformDirectory;
   private readonly _transport: ClientTransport;
 
@@ -4382,8 +6579,24 @@ export class ApiClient {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
   }
 
+  get nameReview(): NameReview {
+    return this._nameReview ??= createNameReviewClient(this._transport);
+  }
+
+  get personnelActivation(): PersonnelActivation {
+    return this._personnelActivation ??= createPersonnelActivationClient(this._transport);
+  }
+
+  get personnelArrival(): PersonnelArrival {
+    return this._personnelArrival ??= createPersonnelArrivalClient(this._transport);
+  }
+
   get personnelAssignment(): PersonnelAssignment {
     return this._personnelAssignment ??= createPersonnelAssignmentClient(this._transport);
+  }
+
+  get personnelDaily(): PersonnelDaily {
+    return this._personnelDaily ??= createPersonnelDailyClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {
@@ -4398,6 +6611,18 @@ export class ApiClient {
     return this._personnelFields ??= createPersonnelFieldsClient(this._transport);
   }
 
+  get personnelFollowup(): PersonnelFollowup {
+    return this._personnelFollowup ??= createPersonnelFollowupClient(this._transport);
+  }
+
+  get personnelIntake(): PersonnelIntake {
+    return this._personnelIntake ??= createPersonnelIntakeClient(this._transport);
+  }
+
+  get personnelIssue(): PersonnelIssue {
+    return this._personnelIssue ??= createPersonnelIssueClient(this._transport);
+  }
+
   get personnelLegacy(): PersonnelLegacy {
     return this._personnelLegacy ??= createPersonnelLegacyClient(this._transport);
   }
@@ -4408,6 +6633,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelProfile(): PersonnelProfile {
+    return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {
@@ -4422,8 +6651,20 @@ export class ApiClient {
     return this._personnelRelation ??= createPersonnelRelationClient(this._transport);
   }
 
+  get personnelReschedule(): PersonnelReschedule {
+    return this._personnelReschedule ??= createPersonnelRescheduleClient(this._transport);
+  }
+
+  get personnelSelf(): PersonnelSelf {
+    return this._personnelSelf ??= createPersonnelSelfClient(this._transport);
+  }
+
   get personnelStewards(): PersonnelStewards {
     return this._personnelStewards ??= createPersonnelStewardsClient(this._transport);
+  }
+
+  get personnelVerify(): PersonnelVerify {
+    return this._personnelVerify ??= createPersonnelVerifyClient(this._transport);
   }
 
   get platformDirectory(): PlatformDirectory {

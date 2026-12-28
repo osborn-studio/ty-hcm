@@ -55,7 +55,9 @@ func (x *exitSources) activeDirect(rows []*ent.HcmDirectGrant, count int) error 
 		if r.Effect != "ALLOW" {
 			return roles.ErrConflict
 		}
-		active = append(active, r.ID)
+		if !x.shared[grantOrigin{"DIRECT_GRANT", r.ID}] {
+			active = append(active, r.ID)
+		}
 		x.members[uint32(r.MembershipID)] = true
 	}
 	x.revoke["DIRECT_GRANT"] = active
@@ -86,7 +88,9 @@ func (x *exitSources) activeDelegation(rows []*ent.HcmDelegation, count int) err
 		if !x.liveGrant(r.ValidUntil, r.RevokedAt) {
 			continue
 		}
-		active = append(active, r.ID)
+		if !x.shared[grantOrigin{"DELEGATION", r.ID}] {
+			active = append(active, r.ID)
+		}
 		x.members[uint32(r.PrincipalMemberID)] = true
 		x.members[uint32(r.DelegateMemberID)] = true
 	}
@@ -118,7 +122,9 @@ func (x *exitSources) activeRoles(rows []*ent.HcmAssignment, count int) error {
 		if !x.liveGrant(r.ValidUntil, r.RevokedAt) {
 			continue
 		}
-		active, roleIDs = append(active, r.ID), append(roleIDs, r.RoleID)
+		if !x.shared[grantOrigin{"ASSIGNMENT", r.ID}] {
+			active, roleIDs = append(active, r.ID), append(roleIDs, r.RoleID)
+		}
 		x.members[uint32(r.MembershipID)] = true
 	}
 	x.revoke["ASSIGNMENT"] = active

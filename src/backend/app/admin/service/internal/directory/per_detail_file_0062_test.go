@@ -70,3 +70,65 @@ func TestPER0062OriginalScope(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0062BothSides 同一原单两件独立授权的身份证照片都可逐件核看。
+func TestPER0062BothSides(t *testing.T) {
+	q, b, front := photo62()
+	back := b.Copies[len(b.Copies)-1]
+	back.File = per.Original{ID: 31, Edition: 3, Secret: 78, UID: "back-uid", Scope: front.Scope, Category: "ID_BACK"}
+	back.Value = "背面引用"
+	b.Copies = append(b.Copies, back)
+	v, err := q.Read(readDetail(b))
+	if err != nil {
+		t.Fatal("双面原单无法打开", err)
+	}
+	// 核对每一件独立的版号与用途。
+	route := per.ViewRoute{Tenant: 1, Book: 2, User: 7, Binding: 9, Case: q.Target.Source.Case, Revision: q.Target.Source.Revision, Purpose: "DETAIL"}
+	for _, file := range []per.Original{front, back.File} {
+		req := per.ViewRequest{Route: route, Asset: file.ID, Edition: file.Edition}
+		if got, e := v.OriginalFile(req); e != nil || got != file {
+			t.Fatal("漏件或串版", e)
+		}
+		rejectFiles62(t, v, req)
+	}
+	checkPhotoPair62(t, q, b, v)
+}
+
+// checkPhotoPair62 鉴别同类重件和审计失效，不能借已获权的正面附带背面。
+func checkPhotoPair62(t *testing.T, q DetailRequest, b DetailBasis, v DetailView) {
+	t.Helper()
+	last := &b.Copies[len(b.Copies)-1]
+	if len(v.files) != 2 || v.Private["identity.photo"].Value != "受控引用\n背面引用" {
+		t.Fatal("未呈现证件")
+	}
+	last.File.Category = "ID_FRONT"
+	if _, err := q.Read(readDetail(b)); err == nil {
+		t.Fatal("重复正面")
+	}
+	// 背面未审计时仍仅可查看正面。
+	last.File.Category, last.Audited = "ID_BACK", false
+	one, err := q.Read(readDetail(b))
+	if err != nil || len(one.files) != 1 || one.files[last.File.ID].ID != 0 {
+		t.Fatal("背面未单独授权", err)
+	}
+}
+
+// TestPER0062CurrentSides 当前同一工作、同一生效期的两面照片可见，但不授予原单下载。
+func TestPER0062CurrentSides(t *testing.T) {
+	q, b := detailFixture()
+	a, z := b.Copies[0], b.Copies[0]
+	a.Key, a.Value = "identity.photo", "正面"
+	z.Key, z.Value = "identity.photo", "背面"
+	a.File = per.Original{ID: 33, Edition: 1, Secret: 80, UID: "front", Scope: "id", Category: "ID_FRONT"}
+	z.File = per.Original{ID: 34, Edition: 2, Secret: 81, UID: "back", Scope: "id", Category: "ID_BACK"}
+	b.Copies = append(b.Copies, a, z)
+	v, err := q.Read(readDetail(b))
+	if err != nil || v.Private[a.Key].Value != "正面\n背面" || len(v.files) != 0 {
+		t.Fatal("当前双面证件显示或原单范围错误", err)
+	}
+	// 两份都覆盖今天，但生效期不同，不能拼成一套当前证件。
+	b.Copies[2].From = "2026-11-01"
+	if _, err = q.Read(readDetail(b)); err == nil {
+		t.Fatal("不同生效期混用")
+	}
+}

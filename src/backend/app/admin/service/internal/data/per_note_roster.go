@@ -33,13 +33,18 @@ func ReadRosterNote(ctx context.Context, tx *ent.Tx, w WorkNotes, q NoteRead) ([
 
 // rosterNote 先核期限，再验密文并记查阅。失败不得向页面传递解密后的资料。
 func (r SecretRepo) rosterNote(ctx context.Context, tx *ent.Tx, d delivery) ([]byte, error) {
-	ctx, err := perlog.Begin(ctx, "PERSONNEL")
-	if err != nil {
-		return nil, errSecretFault
-	}
 	use, err := r.Uses.current(ctx, tx, d.request)
 	if err != nil || !usable(use) {
 		return nil, roles.ErrForbidden
+	}
+	return r.rosterValue(ctx, tx, d, use)
+}
+
+// rosterValue 在名册事务内按已核使用期解密并登记，记录失败不交付。
+func (r SecretRepo) rosterValue(ctx context.Context, tx *ent.Tx, d delivery, use *ent.HcmPerRetention) ([]byte, error) {
+	ctx, err := perlog.Begin(ctx, "PERSONNEL")
+	if err != nil {
+		return nil, errSecretFault
 	}
 	body, err := r.Keys.verify(d.row)
 	if err != nil {

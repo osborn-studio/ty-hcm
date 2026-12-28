@@ -1,0 +1,138 @@
+// 工作、状态和工号取查询日交集，已确认离职取实际最后工作日。
+package directory
+
+import (
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"time"
+)
+
+// dailyJobs 只加载所选页签需要的正式工作。
+func (r *dailyRead) dailyJobs(q per.DailyQuery) error {
+	if q.Tab == "PENDING" {
+		return nil
+	}
+	if q.Tab != "EXITED" {
+		if err := r.jobsAt(q, "ACTIVE"); err != nil {
+			return err
+		}
+	}
+	if q.Tab == "ALL" || q.Tab == "EXITED" {
+		return r.jobsAt(q, "EXITED")
+	}
+	return nil
+}
+
+// jobsAt 在职按日，已离职只取覆盖最后工作日的原任职段。
+func (r *dailyRead) jobsAt(q per.DailyQuery, view string) error {
+	r.query = &api.PersonnelRosterQuery{View: view, StaffNo: q.Search}
+	f := r.newRosterFacts()
+	if err := f.find(); err != nil || len(f.segments) == 0 {
+		return err
+	}
+	for _, load := range []func() error{f.employments, f.dailyPeople, f.origins} {
+		if err := load(); err != nil {
+			return err
+		}
+	}
+	// 原件和人员归根均按这一批的版本检查。
+	for _, s := range f.segments {
+		if err := r.dailySegment(f, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dailySegment 不以在职工作或未来失效日期推断已离职。
+func (r *dailyRead) dailySegment(f *rosterFacts, s *ent.HcmPerSegment) error {
+	j := f.jobs[s.EmploymentID]
+	if j == nil || f.people[j.PersonID] == nil {
+		return roles.ErrConflict
+	}
+	// 以查询日次日作有限上界，长期有效的两份期间也有当日交集。
+	span, ok := rosterClip(orgfacts.Period{Until: r.span.Until}, rosterSpan(s.ValidFrom, s.ValidUntil), rosterSpan(j.ValidFrom, j.ValidUntil))
+	if !ok {
+		return nil
+	}
+	day, state := r.dailyDay(f.query.View, j, s)
+	if day == "" {
+		return nil
+	}
+	// 主岗替换后不能把旧段计为在职。
+	if day < span.From || span.Until != "" && day >= span.Until {
+		return nil
+	}
+	w, err := f.newDailyWork(s, j, span, day)
+	if err != nil {
+		return err
+	}
+	return r.offer(w, s.OrgID, state, j)
+}
+
+// dailyDay 已确认离职只取末段。
+func (r *dailyRead) dailyDay(view string, j *ent.HcmPerEmployment, s *ent.HcmPerSegment) (string, string) {
+	day, state := r.span.From, "ACTIVE"
+	if view == "EXITED" {
+		if j.ExitRef == nil || s.ValidUntil == nil || j.ValidUntil == nil || !s.ValidUntil.Equal(*j.ValidUntil) || s.ValidUntil.Format(time.DateOnly) > day {
+			return "", ""
+		}
+		day, state = j.ValidUntil.AddDate(0, 0, -1).Format(time.DateOnly), "EXIT"
+	}
+	return day, state
+}
+
+// newDailyWork 真实入职日独立于本次启用日和岗位生效日。
+func (f *rosterFacts) newDailyWork(s *ent.HcmPerSegment, j *ent.HcmPerEmployment, span orgfacts.Period, day string) (per.DailyWork, error) {
+	rev, e := f.revisions[s.RevisionID], f.effects[s.RevisionID]
+	if rev == nil || e == nil || rev.BookID != s.OriginBookID || e.BookID != rev.BookID {
+		return per.DailyWork{}, roles.ErrConflict
+	}
+	w := per.DailyWork{Root: f.people[j.PersonID].PersonKey, ID: s.ID, Job: j.EmploymentNo, Segment: s.SegmentNo, Kind: s.Kind, From: span.From, Until: span.Until, Entry: j.ValidFrom.Format(time.DateOnly)}
+	if j.HiredOn != nil {
+		w.Entry = j.HiredOn.Format(time.DateOnly)
+	}
+	if j.ExitRef != nil && j.ValidUntil != nil {
+		w.Confirmed = true
+		w.LastDay = j.ValidUntil.AddDate(0, 0, -1).Format(time.DateOnly)
+	}
+	// 只读取原工作所属人员资料和工号。
+	dep, err := f.department(uint32(s.OrgID), day)
+	if err != nil {
+		return w, err
+	}
+	w.Fields = map[string]string{"name": "", "staffNo": "", "company": j.EmployerKey, "store": fmt.Sprint(s.OrgID), "position": s.PositionKey, "department": dep, "relation": j.RelationKind, "date": w.Entry, "payGroup": s.PayGroup}
+	err = f.dayValues(&w, j, day)
+	return w, err
+}
+
+// dayValues 各项期间只能有一个有效值，不使用上一日缺省值。
+func (f *rosterFacts) dayValues(w *per.DailyWork, j *ent.HcmPerEmployment, day string) error {
+	for _, v := range f.states[j.ID] {
+		if atDay(day, rosterSpan(v.ValidFrom, v.ValidUntil)) {
+			if w.Fields["status"] != "" {
+				return roles.ErrConflict
+			}
+			w.Fields["status"] = v.ValueKey
+		}
+	}
+	return rosterDependency(w.Fields["status"] != "")
+}
+
+// atDay 左闭右开的业务日判断。
+func atDay(day string, p orgfacts.Period) bool {
+	return day >= p.From && (p.Until == "" || day < p.Until)
+}
+
+// dailyPeople 正式工号稍后由 ProjectStored 按工作用途核定。
+func (f *rosterFacts) dailyPeople() error {
+	var ids []int64
+	for _, j := range f.jobs {
+		ids = append(ids, j.PersonID)
+	}
+	return f.workPeople(f.access.q.Tenant, ids)
+}

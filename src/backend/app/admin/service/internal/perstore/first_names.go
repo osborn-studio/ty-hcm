@@ -13,10 +13,11 @@ import (
 
 // FirstMatch 首次办理由已核姓名证件得到的查重结论。
 type FirstMatch struct {
-	Outcome string              // 无候选、唯一同一人或全部候选
-	People  []*ent.HcmPerPerson // 直接命中档案
-	Source  string              // 本次核定依据摘要
-	Version int64               // 本次核定版次
+	SetDigest string              // 按当前代、原档、现根、版本、别名、工作和照片重建的候选组摘要。
+	Outcome   string              // 无候选、唯一同一人或全部候选
+	People    []*ent.HcmPerPerson // 直接命中档案
+	Source    string              // 本次核定依据摘要
+	Version   int64               // 本次核定版次
 }
 
 // FirstNames 首次办理仍停留在当前代，唯一同一人和确实无人都留证且不派空任务。
@@ -58,6 +59,22 @@ func (s *Takeover) firstFamily(ctx context.Context, tx *ent.Tx, g *takeoverNames
 	return nil
 }
 
+// RebuildDirectNames 自填和手工来源按本单已核资料重建同名组，不要求外部来源文件摘要。
+func (s *Takeover) RebuildDirectNames(ctx context.Context, tx *ent.Tx, h FirstMatch) error {
+	d := s.Docket
+	if tx == nil || d == nil || h.Source == "" || h.Version <= 0 || len(h.People) > 100 {
+		return flow.ErrConflict
+	}
+	if h.Outcome != "NONE" && h.Outcome != "UNIQUE" && h.Outcome != "CANDIDATES" {
+		return flow.ErrConflict
+	}
+	g := &takeoverNames{Source: h.Source, Version: h.Version}
+	if err := s.firstFamily(ctx, tx, g, h.People); err != nil {
+		return err
+	}
+	return s.bindNames(g, matches{outcome: h.Outcome, people: h.People})
+}
+
 // FrozenNames 已冻结组摘要及其复核参数，候选行未存版次时以人员集合比对。
 type FrozenNames struct {
 	Source  string  // 冻结时的原件摘要。
@@ -97,7 +114,36 @@ func (s *Takeover) FrozenNames(ctx context.Context, tx *ent.Tx) (FrozenNames, er
 	if json.Unmarshal(row.Basis, &g) != nil || g.Source == "" || g.Version <= 0 {
 		return FrozenNames{}, flow.ErrConflict
 	}
-	return FrozenNames{Source: g.Source, Version: g.Version, Digest: row.Digest, People: memberIDs(g.Members)}, nil
+	return FrozenNames{Source: g.Source, Version: g.Version, Digest: row.Digest}, checkEmptyMembers(g.Members)
+}
+
+// checkEmptyMembers 首代没有核查行时只接受真正空组或可信唯一命中。
+func checkEmptyMembers(members []nameMember) error {
+	if len(members) > 0 {
+		return flow.ErrConflict
+	}
+	return nil
+}
+
+// UnassignedChanged 无核对行时比对已核实无人或唯一归属，缺行的人工组不得被刷新覆盖。
+func UnassignedChanged(row *ent.HcmPerEvidence, set CandidateSet, outcome string) (bool, error) {
+	var g takeoverNames
+	if row == nil || row.BookID != set.Book || json.Unmarshal(row.Basis, &g) != nil || g.Source == "" || g.Version <= 0 || len(g.Members) > 0 {
+		return false, flow.ErrConflict
+	}
+	raw, err := json.Marshal(g)
+	if err != nil || digest(raw) != row.Digest {
+		return false, flow.ErrConflict
+	}
+	// 唯一命中的直接档案写在关联清单末尾，归并前的同根档案不算直接命中。
+	if outcome == "NONE" {
+		return len(g.Related) > 0, nil
+	}
+	if outcome != "UNIQUE" || len(g.Related) == 0 || len(set.Rows) != 1 {
+		return true, nil
+	}
+	last, now := g.Related[len(g.Related)-1], set.Rows[0]
+	return last.ID != now.ID || last.Root != now.Owner || last.Version != now.Version, nil
 }
 
 // ConfirmNames 送审只读比对冻结组和最新全集，不覆盖也不补写证据。
@@ -112,13 +158,22 @@ func (s *Takeover) ConfirmNames(ctx context.Context, tx *ent.Tx, h FirstMatch, f
 		}
 		return nil
 	}
-	// 候选行只存摘要和人员，未存版次时以同组档案不变为准。
-	ids := make([]int64, 0, len(h.People))
-	for _, p := range h.People {
+	// 候选行和 NAME_SET 使用不同摘要，组内先比完整依据，再独立核对成员，防止漏行。
+	if h.Outcome != "CANDIDATES" || h.SetDigest != frozen.Digest {
+		return flow.ErrConflict
+	}
+
+	return checkNameIDs(h.People, frozen.People)
+}
+
+// checkNameIDs 比对冻结行和当下全集，缺失、重复、多行均拒绝。
+func checkNameIDs(people []*ent.HcmPerPerson, expected []int64) error {
+	ids := make([]int64, 0, len(people))
+	for _, p := range people {
 		ids = append(ids, p.ID)
 	}
 	slices.Sort(ids)
-	if !slices.Equal(ids, frozen.People) {
+	if !slices.Equal(ids, expected) {
 		return flow.ErrConflict
 	}
 	return nil
@@ -131,16 +186,6 @@ func (s *Takeover) candidateIDs() []int64 {
 		if r.CandidateID != nil {
 			ids = append(ids, *r.CandidateID)
 		}
-	}
-	slices.Sort(ids)
-	return ids
-}
-
-// memberIDs 组内候选档案按升序取出，不含只作归属依据的同根人。
-func memberIDs(members []nameMember) []int64 {
-	ids := make([]int64, 0, len(members))
-	for _, m := range members {
-		ids = append(ids, m.ID)
 	}
 	slices.Sort(ids)
 	return ids

@@ -131,10 +131,11 @@ func reportFixture56(t *testing.T, scope string) (*specialFixture56, SecretRef) 
 	cmd := s.db.HcmCommand.Create().SetID(3).SetTenantID(1).SetBookID(2).SetActorKey("synthetic").SetActionCode("PER_UPLOAD").
 		SetObjectKey("import").SetRequestKey("upload-report").SetRequestDigest(strings.Repeat("a", 64)).SetTraceID("trace").
 		SetOutcome("COMPLETED").SetResultRef("result").SaveX(s.ctx)
-	upload := s.db.HcmPerUpload.Create().SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").
-		SetCommandID(cmd.ID).SetRootID(1).SetAttempt(1).SetTargetKey("import").SetFirstAt(time.Now().UTC()).
+	s.db.HcmPerUpload.Create().SetID(cmd.ID).SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").
+		SetCommandID(cmd.ID).SetRootID(cmd.ID).SetAttempt(1).SetTargetKey("import").SetFirstAt(time.Now().UTC()).
 		SetDeadline(time.Now().UTC().Add(time.Hour)).SetExpectedDigest(strings.Repeat("a", 64)).SetState("RECEIVING").SaveX(s.ctx)
-	upload.Update().SetRootID(upload.ID).ExecX(s.ctx)
+	// 命令号即上传号，按数据库精度核对原上传期限。
+	upload := s.db.HcmPerUpload.GetX(s.ctx, cmd.ID)
 	if scope == "" {
 		scope = fmt.Sprintf("import/%d/report", upload.ID)
 	}
@@ -142,6 +143,26 @@ func reportFixture56(t *testing.T, scope string) (*specialFixture56, SecretRef) 
 	use.Case, use.Person, use.Scope = 0, 0, scope
 	use.Subject, use.Due = upload.ActorKey, &upload.Deadline
 	return s, s.write(t, use, "REPORT", "synthetic-report")
+}
+
+// legacyReport56 还原旧库错挂件，正式写入口已拒绝此类用途，仍要单独验证清除守卫。
+func (s *specialFixture56) legacyReport56(t *testing.T, scope string) SecretRef {
+	t.Helper()
+	tx, err := s.db.Tx(s.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// 只模拟来源错挂，密文和用途仍按同一个事务登记。
+	w := SecretWrite{Use: reasonUse56(scope), Item: "REPORT", Plain: []byte("synthetic-report")}
+	ref, err := s.r.writeNew(s.ctx, tx, secretOrigin{SecretWrite: w}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return ref
 }
 
 // TestPER0056ReportScope 预检问题报告须与真实上传及原命令对应才可清除。
@@ -153,9 +174,7 @@ func TestPER0056ReportScope(t *testing.T) {
 	// 无对应上传记录的伪作用域和普通报告不能套用该资格。
 	for _, scope := range []string{"import/999999/report", "upload/report"} {
 		// 同命令新伪造报告记录，仍须被上传存在性拒绝。
-		bad := reasonUse56(scope)
-		bad.Case, bad.Person = 0, 0
-		other := s.write(t, bad, "REPORT", "synthetic-report")
+		other := s.legacyReport56(t, scope)
 		if _, err := s.guard(t, other); err == nil {
 			t.Fatal("未定位上传报告的说明被清除", scope)
 		}

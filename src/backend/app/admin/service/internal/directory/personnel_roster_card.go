@@ -106,17 +106,22 @@ type DetailValue struct {
 // private 仅使用独立敏感项，拒绝同一叶子有多份可用原值的歧义。
 func (b DetailBasis) private() (map[string]DetailValue, error) {
 	values := map[string]DetailValue{}
+	var photo DetailCopy
 	for _, c := range b.Copies {
-		if !c.matches(b) {
-			continue
-		}
 		// 先确认副本属于当前目标，再读取获权的展示内容。
-		v, ok := c.display()
+		v, ok := c.displayFor(b)
 		if !ok {
 			continue
 		}
+		// 只有同一来源的正反两件可以共用证件照片展示项。
 		if _, dup := values[c.Key]; dup {
-			return nil, roles.ErrConflict
+			if !photo.opposite(c) {
+				return nil, roles.ErrConflict
+			}
+			v.Value = photo.Value + "\n" + c.Value
+			photo = DetailCopy{}
+		} else if c.Key == "identity.photo" {
+			photo = c
 		}
 		values[c.Key] = v
 	}
@@ -150,9 +155,9 @@ func (c DetailCopy) covers(day string) bool {
 	return err == nil && day < c.Until
 }
 
-// display 独立块不能输出旧掩码、内部识别内容或其他字段。
-func (c DetailCopy) display() (DetailValue, bool) {
-	if c.File != (per.Original{}) && !c.fileCategory() {
+// displayFor 同一目标的展示与下载索引共用归属和内容检查。
+func (c DetailCopy) displayFor(b DetailBasis) (DetailValue, bool) {
+	if !c.matches(b) || c.File != (per.Original{}) && !c.fileCategory() {
 		return DetailValue{}, false
 	}
 	if strings.TrimSpace(c.Value) == "" || strings.ContainsAny(c.Value, "*＊") {

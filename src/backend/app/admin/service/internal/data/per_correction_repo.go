@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
@@ -138,9 +139,13 @@ func (a ProfileAdoption) closeUses(ctx context.Context, tx *ent.Tx, id int64) er
 
 // addUses 一次批量建立本次资料的每份合法工作用途。
 func (a ProfileAdoption) addUses(ctx context.Context, tx *ent.Tx, id int64) error {
+	subject, err := profileSubject(ctx, tx, a.Tenant, a.Person)
+	if err != nil {
+		return err
+	}
 	bulk := make([]*ent.HcmPerRetentionCreate, 0, len(a.Uses))
 	for _, u := range a.Uses {
-		bulk = append(bulk, a.profileUse(tx, id, u))
+		bulk = append(bulk, a.profileUse(tx, id, u).SetSubjectKey(subject))
 	}
 	return tx.HcmPerRetention.CreateBulk(bulk...).Exec(ctx)
 }
@@ -151,4 +156,16 @@ func (a ProfileAdoption) profileUse(tx *ent.Tx, id int64, u ProfileUse) *ent.Hcm
 	return tx.HcmPerRetention.Create().SetTenantID(a.Tenant).SetBookID(u.Book).SetCompanyKey(u.Company).
 		SetSecretID(a.Secret).SetProfileID(id).SetEmploymentID(u.Work).SetScopeKey(key).SetState("OPEN").
 		SetFromAt(a.At).SetNillableUseUntil(u.Until).SetNillableDueAt(u.Due)
+}
+
+// profileSubject 工作用途和原单用途共用企业内已核实的人员主体。
+func profileSubject(ctx context.Context, tx *ent.Tx, tenant, id int64) (string, error) {
+	row, err := tx.HcmPerPerson.Query().Where(person.TenantID(tenant), person.ID(id)).Only(ctx)
+	if err != nil {
+		return "", err
+	}
+	if row.PersonKey == "" {
+		return "", roles.ErrConflict
+	}
+	return row.PersonKey, nil
 }

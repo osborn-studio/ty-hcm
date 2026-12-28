@@ -70,6 +70,7 @@ func (a *formalMove7) assignment7(t *testing.T, receive bool) {
 	t.Helper()
 	a.grant7(t, a.reader, "secondment", "a")
 	a.grant7(t, a.checker, "secondment_approve", "a")
+	a.grant7(t, a.checker, "secondment_return", "a")
 	if !receive {
 		a.rule7(t, "secondment", "")
 		return

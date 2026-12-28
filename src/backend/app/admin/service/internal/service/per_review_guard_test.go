@@ -40,18 +40,20 @@ func TestPER0036AssignmentGuard(t *testing.T) {
 	require.Equal(t, q.Fields, f.state.Answer.Keys)
 }
 
-// TestPER0036LoginRequired 能登录的须由本人核对，登录不了要另留有效原因。
+// TestPER0036LoginRequired 登录状态只作提示，HR 的当面声明和原因才构成核对依据。
 func TestPER0036LoginRequired(t *testing.T) {
 	v := verifiedSample(t)
 	v.Stage = "ARRIVAL"
 	m := fullMeeting(v)
-	require.Error(t, v.Meet(reviewHR(), m))
-	v.LoginUnavailable = true
+	// 账号入口存在或已激活都不能替代有权 HR 的当面声明。
+	require.NoError(t, v.Meet(reviewHR(), m))
+	require.True(t, v.MayArrive(arrivalActor()))
 	for _, bad := range []string{"", " ", "不\n能"} {
+		v := verifiedSample(t)
+		v.Stage = "ARRIVAL"
 		m.LoginReason = bad
 		require.Error(t, v.Meet(reviewHR(), m))
 	}
-	require.False(t, v.MayArrive(arrivalActor()))
 }
 
 // TestPER0036MeetingConsent 先处理自己的异议，再逐项核对本人当场认可。

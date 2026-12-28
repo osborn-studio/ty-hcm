@@ -48,6 +48,7 @@ func extendExitScope0054(t *testing.T, a *closing0017) {
 		directCommit(t, a.fixture, revoke)
 		q := directRequest(t, a.fixture, r.UserID, "GRANT")
 		q["itemId"], q["dateTo"] = r.ItemID, a.day.AddDate(0, 0, 6).Format(time.DateOnly)
+		grantDocument(t, directApproval(t, a.fixture, q))
 		directCommit(t, a.fixture, q)
 	}
 }

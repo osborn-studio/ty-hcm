@@ -30,6 +30,8 @@ type entryPayload struct {
 	TransferTo     *api.PersonnelAssignmentView `json:",omitempty"` // 接收事实
 	Term           *perstore.TermProof          `json:",omitempty"` // 异动固定资料，入职时省略
 	Owner          string                       // 原经办人稳定键
+	DateVisit      *dateVisit                   `json:",omitempty"` // 仅实际到岗改期冻结本次亲验签署
+	Profile        *profilePayload              `json:",omitempty"` // 姓名或证件的独立更正
 	// 原始受理的业务身份。
 	Store   string                  // 核准门店
 	Object  string                  // 目录对象

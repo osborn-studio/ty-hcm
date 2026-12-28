@@ -9,7 +9,7 @@ import (
 	n "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
-	"go-wind-admin/app/admin/service/internal/per"
+	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -45,17 +45,15 @@ func (v *intake0035) fillReviewed0037(t *testing.T, other bool) {
 	}
 	ensure(t, v.capture0035(q))
 	// HR 必须独立处理两个原件的每项实际比对。
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 }
 
 // reviewSet0037 保留审核依据、命令、版号及证据的持久化摘要，不记录员工资料。
 func (v *intake0035) reviewSet0037(t *testing.T) string {
 	t.Helper()
-	rows := v.db.Client.HcmPerReview.Query().Where(r.RevisionID(v.d.RevisionID), r.State("PASS")).Order(ent.Asc(r.FieldID)).AllX(v.ctx)
-	if len(rows) != 7 {
-		t.Fatal("缺少七项人工核验", len(rows))
+	rows := v.db.Client.HcmPerReview.Query().Where(r.RevisionID(v.d.RevisionID), r.State("PASSED")).Order(ent.Asc(r.FieldID)).AllX(v.ctx)
+	if len(rows) != 10 {
+		t.Fatal("缺少十项人工核验", len(rows))
 	}
 	_, sum := digestSpec(t, object{"checks": rows})
 	return sum
@@ -83,12 +81,14 @@ func (v *intake0035) rejectVacancy0037(t *testing.T) {
 	}
 }
 
-// TestPER0037DifferentApplicants 两名员工同时送审，失败的一方保留原核验并可在胜方撤回后直接送审。
+// TestPER0037DifferentApplicants 两名正式申请同时送审，败方保留原核验并可在胜方撤回后直接送审。
 func TestPER0037DifferentApplicants(t *testing.T) {
-	first := vacancy0037(t, 1)
-	second := first.otherIntake0035(t)
-	first.fillReviewed0037(t, false)
-	second.fillReviewed0037(t, true)
+	limit := int64(2)
+	x := startFormalWith0037(t, formalOptions0037{Limit: &limit})
+	first := x.fillFormal0037(t, formalApplicant0037{})
+	x2 := *x
+	x2.people = 1
+	second := x2.fillFormal0037(t, formalApplicant0037{})
 	a, b := first.reviewSet0037(t), second.reviewSet0037(t)
 	one := pendingAction(t, first.reader, approvalAction(first.draft, "SUBMIT"))
 	two := pendingAction(t, second.reader, approvalAction(second.draft, "SUBMIT"))
@@ -130,7 +130,7 @@ func (v *intake0035) onlySeat0037(t *testing.T) {
 	db, ctx := v.db.Client, v.ctx
 	held := db.HcmPerSeat.Query().Where(s.State("HELD")).OnlyX(ctx)
 	number := db.HcmPerNumberHold.Query().Where(n.EndedAtIsNil()).OnlyX(ctx)
-	if held.RevisionID != v.d.RevisionID || number.RevisionID != v.d.RevisionID || number.State != "RESERVED" || db.HcmPerStaffOwner.Query().ExistX(ctx) {
+	if held.RevisionID != v.d.RevisionID || number.RevisionID != v.d.RevisionID || number.State != "RESERVED" || db.HcmPerStaffOwner.Query().Where(o.RevisionID(v.d.RevisionID)).ExistX(ctx) {
 		t.Fatal("非受理员工占用或提前发号")
 	}
 }

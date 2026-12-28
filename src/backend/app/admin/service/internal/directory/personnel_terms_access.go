@@ -17,7 +17,7 @@ func termAction(axis string) string {
 		return "resolve"
 	case "EXIT":
 		return "exit"
-	case "SECONDMENT", "PART_TIME":
+	case "SECONDMENT", "PART_TIME", "END_PART", "END_SUPPORT":
 		return "secondment"
 	case "TRANSFER":
 		return "transfer"
@@ -36,7 +36,7 @@ func termAction(axis string) string {
 
 // termFields 只有对应异动动作才能写属性，一般入职和其他异动不授予资格。
 func (t *approvalTicket) termFields(q *policy.Request) {
-	if t.body.Term.Axis == "TRANSFER" || additionalAssignment(t.body.Term.Axis) {
+	if t.body.Term.Axis == "TRANSFER" || additionalAssignment(t.body.Term.Axis) || endAssignment(t.body.Term.Axis) {
 		transferFields(q, termAction(t.body.Term.Axis))
 		return
 	}
@@ -77,13 +77,19 @@ func (t *approvalTicket) personnelTitle() string {
 	if t.body.Term == nil {
 		return "人工入职"
 	}
-	return map[string]string{"RELATION": "转全职", "RESOLUTION": "身份更正", "EXIT": "离职", "SECONDMENT": "跨店支援", "PART_TIME": "兼职", "TRANSFER": "调店与雇主转移", "STATUS": "试用转正", "GRADE": "晋级", "PAY_BASIS": "调薪交接"}[t.body.Term.Axis]
+	return map[string]string{"RELATION": "转全职", "RESOLUTION": "身份更正", "EXIT": "离职", "SECONDMENT": "跨店支援", "PART_TIME": "兼职", "END_PART": "提前结束兼职", "END_SUPPORT": "提前结束支援", "TRANSFER": "调店与雇主转移", "STATUS": "试用转正", "GRADE": "晋级", "PAY_BASIS": "调薪交接"}[t.body.Term.Axis]
 }
 
 // sourceKind 同雇佣的三条属性轴分别防重。
 func (t *approvalTicket) sourceKind() string {
+	if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" {
+		return "ENTRY_DATE"
+	}
 	if t.body.History != nil {
 		return "HISTORY"
+	}
+	if t.body.Profile != nil {
+		return "IDENTITY"
 	}
 	if t.body.Term != nil {
 		return t.body.Term.Axis
@@ -130,6 +136,10 @@ func (t *approvalTicket) termReceipt(out *api.PersonnelApprovalReceipt) {
 		return
 	}
 	out.TermAxis, out.EmploymentNo, out.TermValue, out.EffectiveOn = p.Axis, p.Job, p.Value, p.Day
+	// 提前结束回读原自然止日，所选末日仍在生效日字段。
+	if endAssignment(p.Axis) {
+		out.AssignmentLast = p.NaturalLast
+	}
 	// 工资密文引用和未获权的离职原因都不进入回执。
 	if t.salaryMove() || p.Axis == "EXIT" && t.owners != nil && !t.showExitReason {
 		out.TermValue = ""

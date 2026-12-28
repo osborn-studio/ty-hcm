@@ -8,15 +8,15 @@ import (
 	"time"
 )
 
-// TestPER0054GrantExpired 在原单批准后模拟授权跨日自然结束，替代不得重复清退。
+// TestPER0054GrantExpired 原单批准前授权已自然到期，替代不得重复清退。
 func TestPER0054GrantExpired(t *testing.T) {
 	a := setupTermCatalog(t, replacementCatalog0054)
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.roster")).OnlyX(ctx)
+	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.promote")).OnlyX(ctx)
+	// 授权期限已过，原离职资料不发生任何变更。
+	db.HcmDirectGrant.UpdateOne(g).SetValidUntil(time.Now().UTC().Add(-time.Second)).ExecX(ctx)
 	a.exitLink(t, "DIRECT_GRANT", g.ID)
 	c := approvedOriginal0054(t, a)
-	// 模拟授权期限已过，原离职资料不发生任何变更。
-	db.HcmDirectGrant.UpdateOne(g).SetValidUntil(time.Now().UTC().Add(-time.Second)).ExecX(ctx)
 	verifyOriginal0054(t, prepareReplacement0054(t, c))
 	sent := approvalConfirm(t, c.officer, entryAction(c.ready, "EXIT_REPLACE"))
 	approvalConfirm(t, c.checker, approvalAction(sent, "APPROVE"))

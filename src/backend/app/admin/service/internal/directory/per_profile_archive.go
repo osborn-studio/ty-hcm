@@ -129,6 +129,8 @@ func (a ProfileArchive) business(k per.ApprovalKey, id int64) error {
 	switch kind {
 	case "PER_ENTRY":
 		kind = "ENTRY"
+	case "NAME", "ID":
+		kind = "IDENTITY"
 	case "MERGE", "SPLIT":
 		kind = "RESOLUTION"
 	}

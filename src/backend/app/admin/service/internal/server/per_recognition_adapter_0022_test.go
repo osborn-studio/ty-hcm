@@ -31,11 +31,11 @@ func TestPER0022Type(t *testing.T) {
 	if db.HcmPerReview.Query().ExistX(v.ctx) {
 		t.Fatal("识别自动作出决定")
 	}
-	_, err = svc.Review(v.ctx, j, per.PhotoReview{RequestKey: "type", Choice: "PASS", Checked: true})
-	ensure(t, err)
+	itemCall36{t: t, o: v.originals21, item: verifyItemKey37(j.Field), generation: j.Generation, asset: j.Asset, edition: j.Edition, pass: true}.call()
 	row := db.HcmPerReview.Query().OnlyX(v.ctx)
-	if row.Verdict == nil || *row.Verdict != string(per.Same) || row.ReasonRef != nil {
-		t.Fatal("核验未采用实际比对结果")
+	// 识别只作提示，人工结论固定为确认，不写识别读数作结论。
+	if row.Verdict == nil || *row.Verdict != "CONFIRMED" || row.ReasonRef != nil {
+		t.Fatal("人工核验结论或说明不符合新入口")
 	}
 }
 

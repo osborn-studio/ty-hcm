@@ -1,0 +1,38 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_arrival.proto";
+
+// 已选账的本店 HR 或门店按真实日期办理报到、亲验和收到消息待核。
+service PersonnelArrival {
+  // 报到只登记真实到店，不代替本人确认或批准。
+  rpc ReportPersonnelArrival(hcm.service.v1.PersonnelArrivalReport) returns (hcm.service.v1.PersonnelArrivalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/report" body: "*" };
+  }
+  // 亲验须已有本次报到事实，逐项核本人和证件原件。
+  rpc InspectPersonnelArrival(hcm.service.v1.PersonnelArrivalInspect) returns (hcm.service.v1.PersonnelArrivalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/inspect" body: "*" };
+  }
+  // 仅有消息时只记来源待核，不算实到。
+  rpc RecordPersonnelArrivalMessage(hcm.service.v1.PersonnelArrivalMessage) returns (hcm.service.v1.PersonnelArrivalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/message" body: "*" };
+  }
+  // 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+  rpc RecordPersonnelArrivalObjection(hcm.service.v1.PersonnelArrivalObjection) returns (hcm.service.v1.PersonnelArrivalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/objection" body: "*" };
+  }
+  // 对消息来源追加核实或失效事实，不改原消息行。
+  rpc VerifyPersonnelArrival(hcm.service.v1.PersonnelArrivalVerify) returns (hcm.service.v1.PersonnelArrivalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/verify" body: "*" };
+  }
+  // 回读本原单已登记的报到、消息和亲验事实。
+  rpc ReadPersonnelArrival(hcm.service.v1.PersonnelArrivalDetailRequest) returns (hcm.service.v1.PersonnelArrivalDetailReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/detail" body: "*" };
+  }
+  // 现经办按原单读取异议与对不上提示。
+  rpc ArrivalNotices(hcm.service.v1.PersonnelArrivalDetailRequest) returns (hcm.service.v1.PersonnelArrivalNoticeList) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/notices" body: "*" };
+  }
+}

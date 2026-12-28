@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -57,42 +58,69 @@ func (p PERPiece) stage(ctx context.Context, db *sql.DB, v *envelope.Envelope, d
 	return id, nil
 }
 
+// Validate 只读核对来源、期限和已有映射，不写任何记录。
+func (p PERPiece) Validate(ctx context.Context, db *sql.DB) error {
+	if db == nil {
+		return errPERGate
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return errPERGate
+	}
+	defer cleanup.Finish(tx.Rollback)
+	// 预检失败即整件拒绝，不留下部分写入。
+	if !p.proven(ctx, tx) {
+		return errPERGate
+	}
+	return nil
+}
+
 // proven 原签发凭据、指令和已核主体必须仍与部署清单相符。
 func (p PERPiece) proven(ctx context.Context, tx *sql.Tx) bool {
-	return p.allowedTime(ctx, tx) && p.approvedSource(ctx, tx)
-}
-
-// approvedSource 复清已销毁件和迁出共同核对原签发关系，时限分别由各自的凭据判定。
-func (p PERPiece) approvedSource(ctx context.Context, tx *sql.Tx) bool {
-	const artifact = `SELECT true FROM hcm_per_artifact a
- JOIN hcm_per_person u ON u.tenant_id=a.tenant_id AND u.id=$7 AND u.person_key=$8
- JOIN hcm_command c ON c.tenant_id=a.tenant_id AND c.book_id=a.book_id AND c.id=$9
- WHERE a.tenant_id=$1 AND a.book_id=$2 AND a.id=$3 AND a.file_id=$4 AND a.file_version=$5
- AND a.digest=$6 AND a.state='ISSUED' AND a.archive_ref IS NOT NULL
- FOR UPDATE OF a`
-	q := artifact
-	// 附件必须仍是该修订上的有效人事材料，不能借用其他模块的文件号。
-	if p.Kind == "FILE" {
-		q = sourceFile8
-	} else if p.Kind != "ARTIFACT" {
+	if p.Proof == "" || p.Company == "" || p.Edition <= 0 || p.Due.IsZero() {
 		return false
 	}
-	var ok bool
-	// 只接受核实过的单项，拒绝不明快照或缺失的迁出依据。
-	return p.Proof != "" && p.Company != "" && p.Edition > 0 &&
-		tx.QueryRowContext(ctx, q, p.Tenant, p.Book, p.Row, p.File, p.Version, p.Digest, p.Person, p.Subject, p.Command).Scan(&ok) == nil && ok
+	start, ok := p.provenSource(ctx, tx)
+	if !ok {
+		return false
+	}
+	// 已有映射按库内依据和到期日核对，续跑和恢复不得改写。
+	mapped, match := p.mapped(ctx, tx)
+	if mapped {
+		return match
+	}
+	return !p.Due.Before(start)
 }
 
-// allowedTime 到期后只允许复清已核迁出的恢复副本，禁止新建映射。
-func (p PERPiece) allowedTime(ctx context.Context, tx *sql.Tx) bool {
-	if p.Due.After(time.Now()) {
-		return true
-	}
-	const q = `SELECT EXISTS(SELECT FROM hcm_per_archive_map WHERE tenant_id=$1
- AND object_kind=$2 AND row_id=$3 AND field_code=$4 AND edition=$5 AND original_digest=$6
- AND state='MOVED' AND secret_id IS NOT NULL AND proof_ref=$7)`
+// provenSource 核对来源行、主体和旧指令，返回库内能查到的业务起算时刻。
+func (p PERPiece) provenSource(ctx context.Context, tx *sql.Tx) (time.Time, bool) {
+	var start time.Time
 	var ok bool
-	return tx.QueryRowContext(ctx, q, p.Tenant, p.Kind, p.Row, p.Field, p.Edition, p.Digest, p.Proof).Scan(&ok) == nil && ok
+	var err error
+	switch p.Kind {
+	case "FILE":
+		err = tx.QueryRowContext(ctx, sourceFile8, p.Tenant, p.Book, p.Row, p.File, p.Version,
+			p.Digest, p.Person, p.Subject, p.Command).Scan(&ok, &start)
+	case "ARTIFACT":
+		err = tx.QueryRowContext(ctx, artifactProven8, p.Tenant, p.Book, p.Row, p.File, p.Version,
+			p.Digest, p.Person, p.Subject, p.Command, p.Proof).Scan(&ok, &start)
+	default:
+		return start, false
+	}
+	return start, err == nil && ok
+}
+
+// mapped 已有映射的依据和到期日必须与库内完全一致，续跑与恢复不得改写。
+func (p PERPiece) mapped(ctx context.Context, tx *sql.Tx) (bool, bool) {
+	const q = `SELECT m.proof_ref=$6 AND r.due_at=$7 FROM hcm_per_archive_map m
+ LEFT JOIN hcm_per_retention r ON (r.tenant_id,r.secret_id)=(m.tenant_id,m.secret_id)
+ WHERE m.tenant_id=$1 AND m.object_kind=$2 AND m.row_id=$3 AND m.field_code=$4 AND m.edition=$5 FOR UPDATE OF m`
+	var match bool
+	err := tx.QueryRowContext(ctx, q, p.Tenant, p.Kind, p.Row, p.Field, p.Edition, p.Proof, p.Due).Scan(&match)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false
+	}
+	return true, err == nil && match
 }
 
 // record 已有记录无论处于哪个清除阶段都不得重新建档。
@@ -163,10 +191,19 @@ func (p PERPiece) verified(ctx context.Context, tx *sql.Tx, v *envelope.Envelope
 	return err == nil && archiveDigest(plain) == p.Digest
 }
 
-// sourceFile8 文件归属、版本及摘要必须来自旧修订，已移除的资料不能复活。
-const sourceFile8 = `SELECT true FROM hcm_file_ref f
+// sourceFile8 文件归属、版本及摘要必须来自旧修订，已移除的资料不能复活；原指令须已完成。
+const sourceFile8 = `SELECT true, f.created_at FROM hcm_file_ref f
  JOIN hcm_per_person u ON u.tenant_id=f.tenant_id AND u.id=$7 AND u.person_key=$8
- JOIN hcm_command c ON c.tenant_id=f.tenant_id AND c.book_id=f.book_id AND c.id=$9
+ JOIN hcm_command c ON c.tenant_id=f.tenant_id AND c.book_id=f.book_id AND c.id=$9 AND c.outcome='COMPLETED'
  WHERE f.tenant_id=$1 AND f.book_id=$2 AND f.id=$3 AND f.file_id=$4 AND f.file_version=$5
  AND f.content_digest=$6 AND left(f.slot_key,4)='PER_' AND f.removed_at IS NULL
  FOR UPDATE OF f`
+
+// artifactProven8 签发件首次迁出以库内归档凭证核对清单依据，不以取件截止作保存期限。
+// 导入导出的受理指令只记 ACCEPTED，签发完成以件本身的 ISSUED 状态和归档凭证为准，不按指令结果核对。
+const artifactProven8 = `SELECT true, a.created_at FROM hcm_per_artifact a
+ JOIN hcm_per_person u ON u.tenant_id=a.tenant_id AND u.id=$7 AND u.person_key=$8
+ JOIN hcm_command c ON c.tenant_id=a.tenant_id AND c.book_id=a.book_id AND c.id=$9
+ WHERE a.tenant_id=$1 AND a.book_id=$2 AND a.id=$3 AND a.file_id=$4 AND a.file_version=$5
+ AND a.digest=$6 AND a.state='ISSUED' AND a.archive_ref IS NOT NULL AND a.archive_ref=$10
+ FOR UPDATE OF a`

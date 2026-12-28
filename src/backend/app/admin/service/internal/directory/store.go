@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/directorychange"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 	"slices"
 	"strconv"
@@ -28,6 +29,15 @@ type Store struct {
 // New 复用同一登录管理器，不再开第二套会话。
 func New(db *ent.Client, auth *identity.Manager, enabled bool) *Store {
 	return &Store{db: db, auth: auth, Enabled: enabled}
+}
+
+// PersonnelTransaction 在系统视图下开一笔人事事务，调用方负责业务锁与提交结果。
+func (s *Store) PersonnelTransaction(ctx context.Context, fn func(context.Context, *ent.Tx) error) error {
+	if s == nil || s.db == nil || fn == nil {
+		return ErrInvalid
+	}
+	ctx = viewer.NewSystemViewerContext(ctx)
+	return roles.AttemptTransaction(ctx, s.db, func(tx *ent.Tx) error { return fn(ctx, tx) }).Err
 }
 
 // Access 返回当前会话可以访问的目录。
@@ -184,10 +194,28 @@ func loadVersions(ctx context.Context, db *ent.Client, rows []*api.DirectoryItem
 	if len(rows) == 0 {
 		return nil
 	}
+	ids := directoryIDs(rows)
+	revisions, err := directoryRevisions(ctx, db, ids, key)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		r.Version = strconv.FormatInt(revisions[r.Id], 10)
+	}
+	return nil
+}
+
+// directoryIDs 收集本次要回读审计版本的记录标识。
+func directoryIDs(rows []*api.DirectoryItem) []uint32 {
 	ids := make([]uint32, 0, len(rows))
 	for _, r := range rows {
 		ids = append(ids, r.Id)
 	}
+	return ids
+}
+
+// directoryRevisions 按企业和资源一次取各记录的最大审计版本。
+func directoryRevisions(ctx context.Context, db *ent.Client, ids []uint32, key objectKey) (map[uint32]int64, error) {
 	var values []struct {
 		ObjectID uint32 `json:"object_id"` // 目标
 		Revision int64  `json:"revision"`  // 审计版本
@@ -195,14 +223,11 @@ func loadVersions(ctx context.Context, db *ent.Client, rows []*api.DirectoryItem
 	err := db.DirectoryChange.Query().Where(directorychange.TenantID(key.tenant), directorychange.Resource(key.kind), directorychange.ObjectIDIn(ids...)).
 		GroupBy(directorychange.FieldObjectID).Aggregate(ent.As(ent.Max(directorychange.FieldID), "revision")).Scan(ctx, &values)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	revisions := map[uint32]int64{}
 	for _, v := range values {
 		revisions[v.ObjectID] = v.Revision
 	}
-	for _, r := range rows {
-		r.Version = strconv.FormatInt(revisions[r.Id], 10)
-	}
-	return nil
+	return revisions, nil
 }

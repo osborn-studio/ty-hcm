@@ -76,7 +76,10 @@ func restartPersonnel(t *testing.T, f *fixture) {
 	auth, r := identity.New(db, f.key), roles.New(db)
 	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, r), Authority: adminchange.New(r)}
 	platform := service.NewPlatform(auth, r, accounts.New(r, auth), m)
+	platform.Database = db
+	// 旧平台提供原材料仓储，重启后的请求和观察均使用新平台。
 	f.http = restartedHTTP(platform, f)
+	f.platform = platform
 	f.token = perLoginHTTP(t, f, f.login).token
 }
 

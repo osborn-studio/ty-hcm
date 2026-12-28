@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	emp "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 )
 
@@ -125,7 +126,8 @@ func pairView29(t *testing.T, f *fixture, target, body object) {
 func pairNumbers29(t *testing.T, x *formal0037, primary, other int64) {
 	t.Helper()
 	db, ctx := x.db.Client, x.ctx
-	jobs := db.HcmPerEmployment.Query().AllX(ctx)
+	// 第二家公司夹具上级是支撑角色，不计入本案两份工作与启用员工的核对。
+	jobs := db.HcmPerEmployment.Query().Where(emp.EmploymentNoNEQ("SUP-CO2")).AllX(ctx)
 	require.Len(t, jobs, 3)
 	byID := map[int64]int64{}
 	for _, j := range jobs {

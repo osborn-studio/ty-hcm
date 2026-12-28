@@ -63,6 +63,7 @@ type workLog struct {
 	Reason       string // 受控原因码
 	ReasonDigest string // 说明摘要
 	Receipt      any    // 非敏感受理回执
+	StoreRecord  string // 页面传来的门店记录编号文字说明，不作证据
 }
 
 // log 审计失败必须回滚全部变更。

@@ -41,7 +41,7 @@ func docketKind(form, kind string) bool {
 	if form == "exit" && (exitAction(kind) || kind == "EXIT_REPLACE") {
 		return true
 	}
-	return kind == strings.ToUpper(form) || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
+	return kind == strings.ToUpper(form) || form == "entry" && kind == "ENTRY_DATE" || form == "profile" && kind == "IDENTITY" || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
 }
 
 // docketSnapshot 仅冻结版本、稳定引用和授权依据摘要，不把新的明文抄入原件。
@@ -91,9 +91,16 @@ func (t *approvalTicket) checkDocketAction(d *ent.HcmPerDocket, action string) e
 			return err
 		}
 	}
-	// 送审准备版本，终审另查当前批准依据。
+	return t.prepareDocketAction(d, action)
+}
+
+// prepareDocketAction 关联改期沿用原工号，其他批准仍核验号额。
+func (t *approvalTicket) prepareDocketAction(d *ent.HcmPerDocket, action string) error {
 	switch action {
 	case "APPROVE":
+		if t.dateChild() {
+			return t.recheckDateParent()
+		}
 		return t.recheckApproval(d)
 	case "SUBMIT":
 		return t.prepareDocketVersions(d)
@@ -132,7 +139,7 @@ func (t *approvalTicket) checkHandledEntry(d *ent.HcmPerDocket, action string) e
 	if err := t.approvalPeriods(d, action); err != nil {
 		return err
 	}
-	if action == "APPROVE" && t.row.FormKey == "entry" && d.OwnerEpoch > 1 {
+	if action == "APPROVE" && t.row.FormKey == "entry" && !t.dateChild() {
 		return t.namesReady()
 	}
 	return nil

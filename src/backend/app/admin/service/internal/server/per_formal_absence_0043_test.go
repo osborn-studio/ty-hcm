@@ -97,7 +97,7 @@ func TestPER0043FormalVisitRejects(t *testing.T) {
 	x, a := approved0043(t)
 	q := cancel0017(a.ready, "NO_SHOW")
 	q["reason"] = "联系本人核实到岗"
-	a.append42(t, a.arrivalWrite42(t))
+	a.report42(t, a.before.BusinessDate.Format(time.DateOnly), "46")
 	a.officer.call(t, approvalPath+"preview", q, 409)
 	require.Equal(t, "ARRIVAL", x.db.Client.HcmPerDocket.GetX(x.ctx, a.docket.ID).Stage)
 	require.Zero(t, x.db.Client.HcmPerDecision.Query().Where(hcmperdecision.RevisionID(a.before.ID)).CountX(x.ctx))

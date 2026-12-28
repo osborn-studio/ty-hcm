@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -16,6 +17,7 @@ func TestPERAccessErrors(t *testing.T) {
 	cases := map[error]int32{
 		roles.ErrInvalid: 400, identity.ErrUnauthenticated: 401, identity.ErrBookForbidden: 403,
 		roles.ErrForbidden: 403, roles.ErrNotFound: 404, roles.ErrConflict: 409,
+		directory.ErrNameReviewersMissing: 409, directory.ErrLegacyDisabled: 409,
 		errPERBusy: 429, identity.ErrBookUnavailable: 503, errors.New("salary attachment idCard"): 503,
 	}
 	// 对每个原因检查状态、可定位性及脱敏内容。

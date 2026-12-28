@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // payrollForms 尚未办结的人员原单所用的固定表单，其他业务的修订不参与待核排查。
@@ -25,13 +26,14 @@ type payrollShare struct {
 
 // payrollData 保存一次预览所需的批量事实和受控来源。
 type payrollData struct {
-	batch     *payrollBatch                 // 冻结契约的当前请求
-	facts     *rosterFacts                  // 复用名册批量加载结果
-	segments  []*ent.HcmPerSegment          // 本月同雇主同工资组的全部正式段
-	parents   map[int64]*ent.HcmPerSegment  // 借调实际父段
-	basis     map[int64][]*ent.HcmPerBasis  // 按段归档的批准依据
-	revisions map[int64]*ent.HcmRevision    // 来源原单修订
-	effects   map[int64][]*ent.HcmPerEffect // 来源实际生效凭证
+	batch     *payrollBatch                   // 冻结契约的当前请求
+	facts     *rosterFacts                    // 复用名册批量加载结果
+	segments  []*ent.HcmPerSegment            // 本月同雇主同工资组的全部正式段
+	parents   map[int64]*ent.HcmPerSegment    // 借调实际父段
+	basis     map[int64][]*ent.HcmPerBasis    // 按段归档的批准依据
+	revisions map[int64]*ent.HcmRevision      // 来源原单修订
+	effects   map[int64][]*ent.HcmPerEffect   // 来源实际生效凭证
+	opening   *perstore.OpeningPayrollSources // 启用单的独立核准、来源及政策
 	// 以下为内存索引，渲染阶段不再访问数据库。
 	shares        map[payrollShare][]*ent.HcmPerSegment // 同雇佣同份额的非借调段索引
 	accounts      map[uint32]payrollAccount             // 按门店缓存的核算范围
@@ -129,7 +131,8 @@ func (d *payrollData) loadBasis() error {
 	for _, row := range rows {
 		d.basis[row.SegmentID] = append(d.basis[row.SegmentID], row)
 	}
-	return nil
+	d.opening, err = perstore.LoadOpeningPayroll(b.ctx, b.Tx.Client(), b.access.q.Tenant, rows)
+	return err
 }
 
 // payrollSegmentIDs 提取正式段主键，主键天然不重复。

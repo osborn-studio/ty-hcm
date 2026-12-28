@@ -75,9 +75,32 @@ func (in EntryRegistration) checkOwner(ctx context.Context, tx *ent.Tx) error {
 	if err := o.activeMember(ctx, tx, in.Tenant, in.At); err != nil {
 		return err
 	}
-	// 同一人的已核身份必须与发单时锁定的原绑定一致。
-	return entryProof(tx.HcmPersonBinding.Query().Where(binding.ID(o.Binding), binding.UserID(int64(o.User)), binding.PersonKey(in.Subject),
-		binding.BoundAtLTE(in.At), binding.EndedAtIsNil()).Exist(ctx))
+	return in.ownerBinding(ctx, tx)
+}
+
+// ownerBinding 同一人的已核身份必须与发单时锁定的原绑定一致。
+func (in EntryRegistration) ownerBinding(ctx context.Context, tx *ent.Tx) error {
+	o := in.Owner
+	b, err := tx.HcmPersonBinding.Query().Where(binding.ID(o.Binding), binding.UserID(int64(o.User)),
+		binding.BoundAtLTE(in.At), binding.EndedAtIsNil()).Only(ctx)
+	if ent.IsNotFound(err) {
+		return accountwrite.ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if b.PersonKey == in.Subject {
+		return nil
+	}
+	// 合并旧档的账号绑定可能保存旧别名键，沿核准归并链确认同一人。
+	ok, err := mergedSubject(ctx, tx, subjectMerge{Tenant: in.Tenant, OldKey: b.PersonKey, NewKey: in.Subject})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return accountwrite.ErrForbidden
+	}
+	return nil
 }
 
 // activeMember 受理、签发和消费都锁定本人有效主成员。

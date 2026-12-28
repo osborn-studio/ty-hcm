@@ -11,6 +11,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/perroll"
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // storedMonth65 复用 0061 真实归并工作，实际主号在元旦切换，月中只改工资版。
@@ -25,7 +26,7 @@ func storedMonth65(t *testing.T) (context.Context, *ent.Client, PayrollMonth) {
 	p := PayrollMonth{Tenant: 1, Book: 8, Month: "2027-01", Zone: "Asia/Shanghai", Job: 31, Employment: "0009", Period: span, Posts: []PayPost{post}}
 	// 已生效原件及双人核准工资组均来自本次隔离库。
 	payrollApproval65(ctx, db)
-	payrollGroup65(ctx, db)
+	payrollPolicy65(ctx, db, 8, 81)
 	payrollRates65(ctx, db)
 	return ctx, db, p
 }
@@ -41,12 +42,12 @@ func payrollApproval65(ctx context.Context, db *ent.Client) {
 	}
 }
 
-// payrollGroup65 工资组合从已核准的业务政策恢复，原工作行不自带单位。
-func payrollGroup65(ctx context.Context, db *ent.Client) {
-	spec := map[string]any{"schemaVersion": 1, "subtype": "PAYROLL", "companyKey": "company", "bookScope": []int64{8}, "orgScope": []int64{11}, "zone": "Asia/Shanghai",
+// payrollPolicy65 工资组合从各自账套的已核准业务政策恢复，原工作行不自带单位。
+func payrollPolicy65(ctx context.Context, db *ent.Client, book, id int64) {
+	spec := map[string]any{"schemaVersion": 1, "subtype": "PAYROLL", "companyKey": "company", "bookScope": []int64{book}, "orgScope": []int64{11}, "zone": "Asia/Shanghai",
 		"business": "PER", "basis": "合成核准", "group": "组", "payor": "company", "unit": "月", "currency": "CNY", "responsibilityVersion": 1}
 	raw, _ := json.Marshal(spec)
-	db.HcmPerPolicy.Create().SetID(81).SetTenantID(1).SetValidFrom(payrollTime("2026-01-01")).SetKind("APPROVAL").SetPolicyKey("组合").SetRevisionNo(1).
+	db.HcmPerPolicy.Create().SetID(id).SetTenantID(1).SetValidFrom(payrollTime("2026-01-01")).SetKind("APPROVAL").SetPolicyKey(fmt.Sprint("组合", book)).SetRevisionNo(1).
 		SetSpec(raw).SetApprovalRef("approved").SetDigest(fmt.Sprintf("%x", sha256.Sum256(raw))).SetState("CONFIRMED").SetMakerBindingID(1).SetCheckerBindingID(2).SetDecisionAt(time.Now()).ExecX(ctx)
 }
 
@@ -105,4 +106,51 @@ func TestPER0065StoredDenied(t *testing.T) {
 	db.HcmPerPolicy.UpdateOneID(81).SetCheckerBindingID(2).ExecX(ctx)
 	db.HcmRevision.UpdateOneID(4).SetApprovalState("VOID").ExecX(ctx)
 	reject()
+}
+
+// TestPER0065StoredBookChange 两本账只核本账的天数，实际政策也仅覆盖各自的责任账套。
+func TestPER0065StoredBookChange(t *testing.T) {
+	ctx, db, p := storedMonth65(t)
+	payrollPolicy65(ctx, db, 9, 82)
+	db.HcmPerPay.UpdateOneID(9007199254740994).SetPolicyID(82).ExecX(ctx)
+	p.Posts[0].Books[0].Period.Until = "2027-01-14"
+	p.Posts[0].Books = append(p.Posts[0].Books, perroll.Book{ID: 9, Period: perroll.Window{From: "2027-01-14"}})
+	// 两次请求均先从库内还原工资批准件，再检验各自切片。
+	days := map[string]int{}
+	countPayrollDays(t, p.storedBook65(t, db, "2027-01-01", "2027-01-14"), days)
+	p.Book = 9
+	countPayrollDays(t, p.storedBook65(t, db, "2027-01-14", "2027-02-01"), days)
+	if len(days) != 31 {
+		t.Fatal("月内责任缺日")
+	}
+	for day, n := range days {
+		if n != 1 {
+			t.Fatal("重复计薪", day)
+		}
+	}
+	p.rejectWrongBook65(t, db)
+}
+
+// storedBook65 每份签发只应覆盖该账套的精确半开区间。
+func (p PayrollMonth) storedBook65(t *testing.T, db *ent.Client, from, until string) []PaySlice {
+	t.Helper()
+	m, err := p.StoredAxes(viewer.NewSystemViewerContext(t.Context()), db)
+	if err != nil {
+		t.Fatal("分账政策读取失败", p.Book, err)
+	}
+	rows, err := m.Preview()
+	if err != nil || len(rows) != 1 || rows[0].Period != (perroll.Window{From: from, Until: until}) {
+		t.Fatal("账套承担期间不符", p.Book, err)
+	}
+	return rows
+}
+
+// rejectWrongBook65 跨账套不得沿用只对原主账有效的政策，即使两者工资组完全相同。
+func (p PayrollMonth) rejectWrongBook65(t *testing.T, db *ent.Client) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerPay.UpdateOneID(9007199254740994).SetPolicyID(81).ExecX(ctx)
+	if _, err := p.StoredAxes(ctx, db); err == nil {
+		t.Fatal("使用了前账专属政策")
+	}
 }

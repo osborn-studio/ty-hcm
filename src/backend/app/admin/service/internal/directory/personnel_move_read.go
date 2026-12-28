@@ -11,7 +11,12 @@ import (
 
 // registeredMove 直接填报与使用核准目标的原单均须在批准时重验。
 func (t *approvalTicket) registeredMove() bool {
-	return t.directMove() || t.registeredTransfer() || t.registeredGrade() || t.body.AssignmentDept != ""
+	return t.directMove() || t.registeredTransfer() || t.registeredGrade() || t.registeredEnd() || t.body.AssignmentDept != ""
+}
+
+// registeredEnd 已登记的提前结束没有接收目标，但仍属正式异动。
+func (t *approvalTicket) registeredEnd() bool {
+	return t.owners != nil && t.owners.docket.Kind == "MOVE" && t.body.Term != nil && endAssignment(t.body.Term.Axis)
 }
 
 // registeredGrade 只处理已登记的职级变更。

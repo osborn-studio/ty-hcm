@@ -122,3 +122,33 @@ func TestPER0065DailyCorrection(t *testing.T) {
 		t.Fatal("未确认更正视作采用")
 	}
 }
+
+// TestPER0065DailyOwner 登记经办就是责任人时，两种请求应核到同一原件，不能借旧成员换人。
+func TestPER0065DailyOwner(t *testing.T) {
+	ctx, c, q := t.Context(), followupDatabase(t), dailyRequest()
+	lease := mustClaim(t, c, deliveryClaim(t, c), "SEND")
+	answerDelivery(t, c, lease, deliveryAnswer(lease, "ACCEPTED"))
+	explicit := q
+	explicit.OwnerBinding, explicit.OwnerKey = q.Actor.Binding, q.Actor.Key
+	want, err := reviewDay65(ctx, c, explicit, q.Proof)
+	if err != nil || want.Followup != lease.Followup {
+		t.Fatal("原责任人未核对", err)
+	}
+	rejectWrongOwner65(t, c, q, explicit)
+	if got, err := reviewDay65(ctx, c, q, q.Proof); err != nil || got != want {
+		t.Fatal("同一责任人原件不一致", err)
+	}
+}
+
+// rejectWrongOwner65 不得将换绑后的经办或错误明示身份替换为登记时的责任人。
+func rejectWrongOwner65(t *testing.T, c *ent.Client, q, explicit FollowupRequest) {
+	t.Helper()
+	wrong := []FollowupRequest{q, explicit}
+	wrong[0].Actor.Binding++
+	wrong[1].OwnerKey = "another"
+	for _, bad := range wrong {
+		if _, err := reviewDay65(t.Context(), c, bad, q.Proof); err == nil {
+			t.Fatal("错绑沿用回执")
+		}
+	}
+}

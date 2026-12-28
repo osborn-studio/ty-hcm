@@ -3,7 +3,6 @@ package data
 
 import (
 	"context"
-	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -70,12 +69,12 @@ func (a pairReader) companion(ctx context.Context, tx *ent.Tx, key string) (stri
 	if err != nil {
 		return "", err
 	}
-	return pairValue(key, raw)
+	return entrySecretValue(key, raw)
 }
 
 // openField 补交配对和正式建档均按本单的真实密文和未到期用途取值，调用方用毕清除。
 func (a pairReader) openField(ctx context.Context, tx *ent.Tx, key string) ([]byte, error) {
-	field, item := pairScope(key)
+	field, item := entrySecretScope(key)
 	f, d := a.form, a.form.row
 	row, err := tx.HcmPerSecret.Query().Where(s.ID(f.Content.Fields[key].Ref), s.TenantID(d.TenantID), s.CaseID(d.CaseID),
 		s.Item(item), s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForUpdate().Only(ctx)
@@ -83,57 +82,10 @@ func (a pairReader) openField(ctx context.Context, tx *ent.Tx, key string) ([]by
 		return nil, err
 	}
 	// 使用本单实际修订的材料用途，不接受其他修订的同名字段。
-	if err = a.requireUse(ctx, tx, row, field); err != nil {
+	if err = (entryUseCheck{a.store, d}).require(ctx, tx, row, field); err != nil {
 		return nil, err
 	}
 	return a.store.Keys.verify(row)
-}
-
-// pairScope 两个卡字段共用开户行名下的同一份密文用途，证件按各自用途读取。
-func pairScope(key string) (string, string) {
-	switch key {
-	case "name":
-		return key, "NAME"
-	case "phone":
-		return key, "PHONE"
-	case "identity.number":
-		return key, "ID"
-	case "bank.name", "bank.number":
-		return "bank.name", "CARD"
-	default:
-		return key, "PROFILE"
-	}
-}
-
-// requireUse 同一密文按该字段验证账套、公司、登记人和计期。
-func (a pairReader) requireUse(ctx context.Context, tx *ent.Tx, row *ent.HcmPerSecret, field string) error {
-	d := a.form.row
-	uses, err := a.store.Uses.readable(ctx, tx, []SecretLink{reference(row).Freeze()})
-	if err != nil {
-		return err
-	}
-	q := SecretRead{Ref: reference(row), Book: d.BookID, Scope: entryUse(d, 0, field).Scope}
-	u := comparisonShare(q, uses)
-	if u == nil || !usable(u) || !viewID(u.CaseID, d.CaseID) || u.SubjectKey == nil || *u.SubjectKey != d.SubjectKey || u.CompanyKey == nil || *u.CompanyKey != d.CompanyKey {
-		return roles.ErrConflict
-	}
-	targetGuard(tx, u)
-	return nil
-}
-
-// pairValue 整卡保持同一密封版本，证件则按字段分别保存。
-func pairValue(key string, raw []byte) (string, error) {
-	if key == "identity.kind" || key == "identity.number" {
-		return string(raw), nil
-	}
-	var card map[string]string
-	if json.Unmarshal(raw, &card) != nil {
-		return "", roles.ErrInvalid
-	}
-	if key == "bank.name" {
-		return card["name"], nil
-	}
-	return card["number"], nil
 }
 
 // keepPair 未申请变更的字段仅跟随整组引用换版，不能进入本次本人改动清单。

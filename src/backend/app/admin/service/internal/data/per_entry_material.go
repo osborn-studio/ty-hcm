@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
@@ -58,7 +59,7 @@ func (m EntryMaterials) materialAuthor(ctx context.Context, tx *ent.Tx, f EntryF
 		return nil, err
 	}
 	cmd, err := tx.HcmCommand.Get(ctx, m.Command)
-	if err != nil || cmd.TenantID != row.TenantID || !viewID(cmd.BookID, row.BookID) || cmd.ActorKey != person {
+	if err != nil || cmd.TenantID != row.TenantID || !viewID(cmd.BookID, row.BookID) || row.SubjectKey != person || cmd.ActorKey != selfCommandActor(m.Write.Session) {
 		return nil, roles.ErrForbidden
 	}
 	return &materialForm{f, row, person}, nil
@@ -93,15 +94,24 @@ func (m EntryMaterials) Save(ctx context.Context, tx *ent.Tx, values map[string]
 
 // persist 保存原件和识别依据只取新资料引用的摘要，避免将原文哈希写入原单。
 func (m EntryMaterials) persist(ctx context.Context, tx *ent.Tx, f *materialForm) error {
+	w, err := m.updated(f)
+	if err != nil {
+		return err
+	}
+	return w.saveForm(ctx, tx, f.EntryForm)
+}
+
+// updated 归单、暂存和带变更的签署均使用本次密封后的依据。
+func (m EntryMaterials) updated(f *materialForm) (SelfWrite, error) {
 	w := m.Write
 	w.Command, w.Store = m.Command, m.Store
 	f.Content.Revision = f.Target.Revision
 	raw, err := json.Marshal([]any{f.row.BasisDigest, m.Command, w.Values, f.Content.Originals, f.Content.Card, f.Content.Comparisons})
 	if err != nil {
-		return err
+		return SelfWrite{}, err
 	}
 	w.Digest, w.At = sumText(raw), time.Now().UTC()
-	return w.saveForm(ctx, tx, f.EntryForm)
+	return w, nil
 }
 
 // link 每次录入值或拍照变更提升对应项，旧识别作业不能换到新件。
@@ -111,4 +121,12 @@ func (c *FormContent) link(field per.PhotoField, v Comparison) {
 	}
 	v.Generation = c.Comparisons[field].Generation + 1
 	c.Comparisons[field] = v
+}
+
+// CommandActor 账号、成员、绑定与代次都从有效入口派生，本人办理没有代理人。
+func (e SelfEntry) CommandActor() string { return selfCommandActor(e.Scope()) }
+
+// selfCommandActor 密封和归单复验使用与命令登记完全相同的身份。
+func selfCommandActor(s identity.EntryScope) string {
+	return fmt.Sprintf("u:%d:m:%d:b:%d:e:%d", s.User, s.Member, s.Binding, s.Epoch)
 }

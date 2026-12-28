@@ -16,8 +16,8 @@ func additionalExit0050(t *testing.T, kind string) *transferEnv {
 	})
 	a.allowPeriod(t, "", "")
 	for _, store := range []string{"a", "b"} {
-		a.transferGrant(t, a.userID, "secondment", store)
-		a.transferGrant(t, a.account, "secondment_approve", store)
+		a.exitStoreGrant(t, a.userID, "secondment", store)
+		a.exitStoreGrant(t, a.account, "secondment_approve", store)
 	}
 	a.call(t, loanPath+"publish", a.crossRule15(t, "secondment", "b"), 200)
 	a.applyWork0050(t, kind)
@@ -47,18 +47,19 @@ func TestPER0050Stores(t *testing.T) {
 	for _, kind := range []string{"SECONDMENT", "PART_TIME"} {
 		t.Run(kind, func(t *testing.T) {
 			a := additionalExit0050(t, kind)
-			a.transferGrant(t, a.userID, "exit", "a")
+			a.exitStoreGrant(t, a.userID, "exit", "a")
 			installPool0015(t, a.fixture)
+			legacyExitInventory(t, a.fixture)
 			issueVault50(t, a.reader)
 			q := (&closing0017{termEnv: a.termEnv}).issueInput50(t)
 			a.reader.call(t, issuePath50, q, 403)
-			a.transferGrant(t, a.userID, "exit", "b")
+			a.exitStoreGrant(t, a.userID, "exit", "b")
 			draft := a.reader.call(t, issuePath50, q, 200)
 			// 预览和审批均须复核副店。
-			a.transferGrant(t, a.account, "exit_approve", "a")
+			a.exitStoreGrant(t, a.account, "exit_approve", "a")
 			a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 			a.reader.call(t, approvalPath+"preview", approvalAction(draft, "SUBMIT"), 409)
-			a.transferGrant(t, a.account, "exit_approve", "b")
+			a.exitStoreGrant(t, a.account, "exit_approve", "b")
 			sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 			approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 			a.checkOriginal0050(t, kind)
@@ -80,7 +81,7 @@ func (a *transferEnv) checkOriginal0050(t *testing.T, kind string) {
 func TestPER0050LegacySide(t *testing.T) {
 	a := additionalExit0050(t, "SECONDMENT")
 	for _, store := range []string{"a", "b"} {
-		a.transferGrant(t, a.userID, "exit", store)
+		a.exitStoreGrant(t, a.userID, "exit", store)
 	}
 	a.reader.call(t, exitPath+"create", a.exitSource(t, exitList()), 409)
 	a.checkOriginal0050(t, "SECONDMENT")

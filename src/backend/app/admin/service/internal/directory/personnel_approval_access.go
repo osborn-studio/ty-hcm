@@ -48,6 +48,10 @@ func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Requ
 	if t.relationMove() {
 		return t.relationPermit(m, q)
 	}
+	// 提前结束的接收门店由目标段服务端反查，两侧都要有同一动作权限。
+	if t.body.Term != nil && endAssignment(t.body.Term.Axis) {
+		return t.endAssignmentPermit(m, q)
+	}
 	if t.body.Term == nil || t.body.Term.Target == nil {
 		return true
 	}
@@ -58,6 +62,16 @@ func (t *approvalTicket) assignmentPermit(m *scopeproof.Colleague, q policy.Requ
 		return t.companyMovePermit(m, q)
 	}
 	return t.targetPermit(m, q)
+}
+
+// endAssignmentPermit 接收门店权限按反查门店与当前动作复核，不能借原店许可。
+func (t *approvalTicket) endAssignmentPermit(m *scopeproof.Colleague, q policy.Request) bool {
+	site, ok := t.endTargetSite()
+	if !ok {
+		return false
+	}
+	q.Objects = []string{site.object}
+	return t.storePermit(m, q, site.store)
 }
 
 // targetPermit 接收店对象、门店编号以及本次授权必须同时一致。
@@ -137,9 +151,7 @@ func approvalGrant(q policy.Request, p scopecatalog.Profile, row scopeproof.Row)
 
 // approvalRequest 核对审批或原经办授权的实际使用目的。
 func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, state string) policy.Request {
-	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now, Date: t.approvalDate(),
-		Menu: "personnel", Action: action, Flow: action, Node: node, State: state, Actor: m.Person, Objects: []string{t.body.Object},
-		Fields: map[string]string{"staffNo": "read", "arrivalDate": "read"}}
+	q := t.approvalBaseRequest(m, action, node, state)
 	if action == "entry" {
 		q.Flow = "submit"
 		q.Fields = map[string]string{"name": "write", "staffNo": "write"}
@@ -155,8 +167,31 @@ func (t *approvalTicket) approvalRequest(m *scopeproof.Colleague, action, node, 
 		q.Maker = t.partyRoot(t.owners.docket.SubjectKey)
 		q.Actor = t.partyRoot(m.Person)
 	}
+	if t.body.Profile != nil {
+		t.profileRequest(&q)
+	}
 	t.reviewFields(&q)
 	return q
+}
+
+// approvalBaseRequest 固定本次真实成员、门店与通用查看字段，不接受页面角色或对象。
+func (t *approvalTicket) approvalBaseRequest(m *scopeproof.Colleague, action, node, state string) policy.Request {
+	return policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now, Date: t.approvalDate(),
+		Menu: "personnel", Action: action, Flow: action, Node: node, State: state, Actor: m.Person, Objects: []string{t.body.Object},
+		Fields: map[string]string{"staffNo": "read", "arrivalDate": "read"}}
+}
+
+// profileRequest 资料更正经办和终审分别核动作与原件，不沿入职字段授权。
+func (t *approvalTicket) profileRequest(q *policy.Request) {
+	field := t.body.Profile.Field
+	if q.Action == "entry" {
+		q.Action, q.Flow, q.Node, q.State = "identity_edit", "submit", "submit", "ACTIVE"
+		q.Fields = profileEditFields(field)
+		return
+	}
+	if q.Action == "approve" {
+		q.Fields = profileReadFields(field)
+	}
 }
 
 // reviewFields 在通用字段上按冻结的业务用途选取专属审批动作。
@@ -176,6 +211,9 @@ func (t *approvalTicket) canAct(action string) bool {
 	if action == "SUBMIT" || action == "REVISE" {
 		if t.body.Handover {
 			return false
+		}
+		if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" && action == "SUBMIT" {
+			return actor == t.Value.Owner && (t.permit(t.me, "entry", "submit", "DRAFT") || t.rescheduleArrivalPermit())
 		}
 		return actor == t.Value.Owner && t.permit(t.me, "entry", "submit", "DRAFT")
 	}
