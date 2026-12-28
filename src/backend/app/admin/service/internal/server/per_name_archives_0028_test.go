@@ -90,3 +90,38 @@ func viewSides28(t *testing.T, x *formal0037, task *api.NameTask) {
 	}
 	rosterDecision60(t, x, task, 200)
 }
+
+// TestPER0028EntryArchiveHTTP 入职本人有新证，已启用旧档无图，必须分别核看。
+func TestPER0028EntryArchiveHTTP(t *testing.T) {
+	x := openingNameEnv60(t)
+	x.prepareApplicant0037(t, formalApplicant0037{Name: "合成上级"})
+	old := x.db.Client.HcmPerEmployment.Query().OnlyX(x.ctx)
+	marker, err := x.store.Keys.DocumentMarker("CN_ID", []byte("11010519491231002X"))
+	require.NoError(t, err)
+	x.db.Client.HcmPerIdentifier.Create().SetTenantID(1).SetOriginBookID(old.OriginBookID).SetRevisionID(old.RevisionID).
+		SetPersonID(old.PersonID).SetKind("VERIFIED").SetNamespace("CN_ID").SetSourceKey("verify").SetValueKey(marker).
+		SetValidFrom(old.ValidFrom).SetProofRef(old.RelationProof).ExecX(x.ctx)
+	v := x.fill0037(t, x.register0037(t))
+	task := openSingleNameTask28(t, x)
+	require.Equal(t, old.PersonID, task.CandidateId)
+	verifyEntryArchive28(t, x, task)
+	verifyPhotoFields28(t, v)
+	approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+}
+
+// verifyEntryArchive28 看过旧档但未看新证、看过新证但旧依据变化时都须停办。
+func verifyEntryArchive28(t *testing.T, x *formal0037, task *api.NameTask) {
+	require.Len(t, task.Originals, 1)
+	require.NotNil(t, task.Roster)
+	require.Equal(t, "REVIEW", task.Roster.Source)
+	require.Equal(t, "DIFFERENT", task.Roster.Comparison)
+	require.Len(t, task.Roster.History, 1)
+	rosterDecision60(t, x, task, 409)
+	nameHTTP28(x)
+	x.checker.call(t, "enterprise-personnel/names/original", object{"reviewId": fmt.Sprint(task.ReviewId), "candidateId": fmt.Sprint(task.CandidateId), "assetId": fmt.Sprint(task.Originals[0].AssetId)}, 200)
+	// 旧依据换版后只剩新证已看，重新打开旧依据后才能签署。
+	x.db.Client.HcmPerIdentifier.Update().AddVersion(1).ExecX(x.ctx)
+	rosterDecision60(t, x, task, 409)
+	reopened := nameTask28(t, x.checker, task.ReviewId)
+	rosterDecision60(t, x, reopened, 200)
+}

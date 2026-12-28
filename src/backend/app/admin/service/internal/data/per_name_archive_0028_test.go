@@ -122,3 +122,38 @@ func TestPER0028ArchivePurge(t *testing.T) {
 	rows[1].CaseID = nil
 	require.Empty(t, archivePhotoState(doc, f.set.Files, rows))
 }
+
+// deniedPage28 只撤销第二件的当前用途，原始静态日期保持有效。
+type deniedPage28 int64
+
+// Classify 锁内重判某一页过期，其他页允许使用。
+func (deny deniedPage28) Classify(ctx context.Context, tx *ent.Tx, uses []PurgeUse) (map[PurgeUse]PurgeDecision, error) {
+	d, err := clock56(PurgeKeep).Classify(ctx, tx, uses)
+	for _, k := range uses {
+		if k.ID == int64(deny) {
+			d[k] = PurgeExpired
+		}
+	}
+	return d, err
+}
+
+// TestPER0028ArchiveCopyGuard 整套授权完成前不解密第一件，也不写入任何副本。
+func TestPER0028ArchiveCopyGuard(t *testing.T) {
+	for _, mode := range []string{"expired", "denied"} {
+		f := archivePages28(t, false)
+		b, tx := archiveBatch28(t, f, archive28(t, f.set, 6))
+		require.True(t, b.has(1))
+		old := tx.HcmPerSecret.Query().CountX(f.ctx)
+		uses := tx.HcmPerRetention.Query().CountX(f.ctx)
+		run := nameCopyRun{repo: f.repo.Store, target: &ent.HcmPerDocket{TenantID: 1, BookID: 2, CaseID: 99, CompanyKey: "synthetic"}, person: &ent.HcmPerPerson{ID: 1, TenantID: 1, PersonKey: "subject"}, review: 900, command: 91}
+		// 分别验证服务端逐份撤权和复制用途被拒。
+		if mode == "expired" {
+			run.repo.Uses.Clock = deniedPage28(tx.HcmPerRetention.Query().Where(u.SecretID(f.set.Files[1].Secret)).OnlyIDX(f.ctx))
+		} else {
+			run.repo.Authorize = func(context.Context, *ent.Tx, SecretRead) (string, error) { return "", errSecret }
+		}
+		require.Error(t, b.copy(f.ctx, tx, run), mode)
+		require.Equal(t, old, tx.HcmPerSecret.Query().CountX(f.ctx))
+		require.Equal(t, uses, tx.HcmPerRetention.Query().CountX(f.ctx))
+	}
+}

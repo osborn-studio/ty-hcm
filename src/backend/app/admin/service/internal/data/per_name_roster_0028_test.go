@@ -328,3 +328,54 @@ func TestPER0028RosterCase(t *testing.T) {
 	require.Error(t, err)
 	require.Zero(t, tx.HcmPerViewLog.Query().CountX(ctx))
 }
+
+// TestPER0028ArchiveWorkScope 未获权的历史工作不进入响应、判据或打开摘要，获权后才按期间展示。
+func TestPER0028ArchiveWorkScope(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	id := p.Command.Check.Candidate
+	old := profileEmployment(ctx, tx.Client(), id, "Asia/Shanghai")
+	tx.HcmPerEmployment.UpdateOne(old).SetValidUntil(old.ValidFrom.AddDate(0, 1, 0)).ExecX(ctx)
+	d, err := p.OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	require.Len(t, d.Roster.History, 1)
+	require.Equal(t, "UTC", d.Roster.History[0].EmploymentNo)
+	tx.HcmPerEmployment.UpdateOne(old).AddVersion(1).ExecX(ctx)
+	require.NoError(t, p.RequireViewed(ctx, tx, p.Route))
+	// 只有获权的历史工作时，按该工作实际期间核证。
+	g := NamePhotoGroup{Set: p.Command.Set, Query: p.Query}
+	g.Set.Rows[0].Works = []int64{old.ID}
+	proof, err := NamePhotoProofFor(ctx, tx, g, id)
+	require.NoError(t, err)
+	require.Equal(t, []nameFact{{old.ID, old.Version + 1}}, proof.Archive.Jobs)
+	require.Equal(t, "2026-02-01", proof.history[0].ValidUntil)
+}
+
+// TestPER0028ArchivePeer 同案另一任务独立副本不属于名单本人，错挂或来源不明仍拒绝。
+func TestPER0028ArchivePeer(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	db := tx.Client()
+	peer := profilePerson(ctx, db, "other", nil)
+	s := p.Command.Set
+	r := db.HcmPerReview.Create().SetTenantID(1).SetBookID(5).SetRevisionID(7).SetKind("NAME").SetObjectKey("peer").
+		SetGeneration(1).SetMatchEpoch(s.Epoch).SetCandidateID(peer.ID).SetSetDigest(s.Digest()).SetPhotoState("AVAILABLE").
+		SetState("PENDING").SetBasisDigest(s.Basis).SetCommandID(1).SetMemberID(7).SetBindingID(8).SetActorKey("maker").SaveX(ctx)
+	v := db.HcmPerSecret.Create().SetTenantID(1).SetCaseID(7).SetPersonID(peer.ID).SetUID("peer").SetItem("ASSET").SetCommandID(1).SetCipher([]byte("photo")).SetKeyVersion(1).SetDigest(s.Basis).SaveX(ctx)
+	u := db.HcmPerRetention.Create().SetTenantID(1).SetBookID(5).SetCaseID(7).SetSecretID(v.ID).SetScopeKey(nameCopyScope(r.ID, 1, 0)).SetSubjectKey(peer.PersonKey).SetCompanyKey("company").SetFromAt(time.Now()).SetState("OPEN").SaveX(ctx)
+	_, err := p.OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	// 用途不再匹配时不能按他人件忽略。
+	db.HcmPerRetention.UpdateOne(u).SetScopeKey("orphan").ExecX(ctx)
+	_, err = p.OpenDetail(ctx, tx)
+	require.Error(t, err)
+}
+
+// TestPER0028ArchiveReason 无图时分别返回两方有据的照片状态，不以文件数量代替。
+func TestPER0028ArchiveReason(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	d, err := p.OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	raw, err := json.Marshal(d.Roster)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"SubjectPhotoState":"NEVER"`)
+	require.Contains(t, string(raw), `"CandidatePhotoState":"NEVER"`)
+}
